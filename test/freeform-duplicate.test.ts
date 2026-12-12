@@ -76,10 +76,10 @@ describe("复制的命令（mesh.duplicate / mesh.duplicate_move）", () => {
   function boxDoc(): Document {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
     return d;
   }
-  const run = (d: Document, name: string, args: Record<string, unknown>) => d.runGesture([{ name, args: { asset: G, ...args } as never }]);
+  const run = (d: Document, name: string, args: Record<string, unknown>) => d.runGesture([{ name, args: { asset: G, ...args } }]);
   const count = (d: Document) => (["point", "edge", "face"] as const).map((k) => d.reader.table(G, k)!.count).join("/");
   const sel = (d: Document) => (["point", "edge", "face"] as const).map((k) => selectedElements(d.reader, G, k).length).join("/");
 

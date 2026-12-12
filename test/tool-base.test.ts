@@ -12,7 +12,8 @@ import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
-import type { Call } from "../src/document-model/undo/index.ts";
+import type { ApiCall } from "../src/systems/api/index.ts";
+import type { ThroughApi } from "../src/systems/api/through.ts";
 import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -39,11 +40,13 @@ const cfgWith = (...sets: readonly (readonly [string, string, unknown])[]): Conf
 import { look as jsonLook } from "./document-walk-kit.ts";
 import { snapsNow } from "../src/controller/stance.ts";
 
+/** 测试里的文档：照总接线那样包过一层，叫命令经 APIRegistry。 */
+type Doc = ThroughApi<Document>;
 const ROOT = "00000000-0000-4000-8000-000000000001", BOX = "00000000-0000-4000-8000-000000000002", SCENE = "00000000-0000-4000-8000-000000000003";
 const PART = "00000000-0000-4000-9000-000000000001";
 const VP = { w: 800, h: 600 };
 
-function makeDoc(): Document {
+function makeDoc(): Doc {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
@@ -51,7 +54,7 @@ function makeDoc(): Document {
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-  ] as never);
+  ]);
   // 变换这一族交的是 selection.*（系统层的命令，登记在 APIRegistry）：文档照总接线那样包一层，叫命令经 APIRegistry（部件引擎工单第 6 刀）
   return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
 }
@@ -61,7 +64,7 @@ function camera(): OrbitCamera {
 }
 /** 记下每个手势落定的那一份调用（最后一次 frame / typed 交的）。给了 d：每一帧问工具时比一下文档的样子 = 按下那一刻的样子。
  *  UX 表第 38 件起归默认选择行为的那一下不经工具的 begin：那一份调用由 recordingDoc 在底座往文档里跑的时候记。 */
-function recording(tools: readonly ToolClass[], log: { last: readonly Call[] | null }, d?: Document): ToolClass[] {
+function recording(tools: readonly ToolClass[], log: { last: readonly ApiCall[] | null }, d?: Doc): ToolClass[] {
   /** 包一层：每个口问工具时比一下文档的样子，frame / typed / secondary 交的那一份记下来。 */
   const wrap = (id: string, g: ToolGesture, at0: string): ToolGesture => {
     const same = (how: string) => { if (d) eq(look(d), at0, `${id} ${how}：问工具的时候读到的不是这一下开头的样子`); };
@@ -82,19 +85,17 @@ function recording(tools: readonly ToolClass[], log: { last: readonly Call[] | n
   });
 }
 /** 底座看到的文档：每一帧（退回记号之后）往里跑的那串调用记进 log.last（底座自己交给默认选择行为的那一下也记得到）。 */
-function recordingDoc(d: Document, log: { last: readonly Call[] | null }): Document {
-  let cur: Call[] = [];
+function recordingDoc(d: Doc, log: { last: readonly ApiCall[] | null }): Doc {
+  let cur: ApiCall[] = [];
   return new Proxy(d, { get(t, k) {
     if (k === "rollbackToMark") return (m: number) => { cur = []; log.last = null; t.rollbackToMark(m); };
-    if (k === "appendCommand") return (name: string, args?: Call["args"]) => { const out = t.appendCommand(name, args); cur.push({ name, args } as Call); log.last = cur.slice(); return out; };
-    // 底座整条递（APIRegistry 的 appendCall；给 API 加类型的工单第 4 刀）：这里的文档没过 APIRegistry，照同一个口接到文档的 appendCommand
-    if (k === "appendCall") return (c: Call) => { const out = t.appendCommand(c.name, c.args); cur.push({ name: c.name, args: c.args } as Call); log.last = cur.slice(); return out; };
+    if (k === "appendCall") return (c: ApiCall) => { const out = t.appendCall(c); cur.push(c); log.last = cur.slice(); return out; };
     const v = Reflect.get(t, k, t) as unknown;
     return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
   } });
 }
 /** 文档的样子：JSON（jsonLook）+ 每张表的活行和每一格（挪点、选区都在表里，只比 JSON 看不出来）。 */
-function look(d: Document): string {
+function look(d: Doc): string {
   const r = d.reader, out: unknown[] = [jsonLook(d)];
   for (const g of [...r.guids()].sort()) for (const k of r.domains(g)) {
     const t = r.table(g, k)!, alive: number[] = [];
@@ -105,8 +106,8 @@ function look(d: Document): string {
 }
 /** 撤销栈里有几步（撤到头数、再重做回来；锁着时撤销也被拒，先放开锁再数）。 */
 // 门不让时放行哪些地方由装门的人交（上岸表第 116 件）：这里的「锁」放行选区和现在在哪一层，清单的内容碰巧和不算改过的地方一样
-const steps = (d: Document, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); if (gate) d.setWriteLock(gate, STANDARD_UNSTAMPED); return n; };
-const countSteps = (d: Document): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
+const steps = (d: Doc, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); if (gate) d.setWriteLock(gate, STANDARD_UNSTAMPED); return n; };
+const countSteps = (d: Doc): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
 const ALL = [...TOOLS, ...makeTransformTools(FREEFORM.transformElements), ...FREEFORM.tools];   // 底座登记的全部工具（src/user-space/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
@@ -119,7 +120,7 @@ function feeder(base: ToolBase): (e: Evt) => void {
 }
 /** 现在在哪一层住工作台的视图里（上岸表第 125 件）：测试里每个底座自己拿一格，开着的时候站在方块那一层。 */
 const layerDeps = () => { let p: readonly string[] = [PART]; return { layerPath: () => p, setLayerPath: (q: readonly string[]) => { p = q; } }; };
-function rig(d: Document, tools: readonly ToolClass[] = ALL, opts?: Config, log?: { last: readonly Call[] | null }) {
+function rig(d: Doc, tools: readonly ToolClass[] = ALL, opts?: Config, log?: { last: readonly ApiCall[] | null }) {
   const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: log ? recordingDoc(d, log) : d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => toolRow(t, opts.get) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   /** 顶面上离开 Z 轴的一点：点顶面又不想落在把手上时用（2026-12-11 轴上缩放块搬到箭头尖外面之后，顶面中心在屏幕上正好挨着 Z 的缩放块）。 */
@@ -132,7 +133,7 @@ function rig(d: Document, tools: readonly ToolClass[] = ALL, opts?: Config, log?
   return { base, pointer, snap, c, top, topSide, P, key, cam };
 }
 /** BOX 这张几何点那张表第 from 行往后的点，米（经吸附对象读，和工具读的是同一份；部件没摆放 = 世界）。 */
-function pointsFrom(d: Document, from: number): { x: number; y: number; z: number }[] {
+function pointsFrom(d: Doc, from: number): { x: number; y: number; z: number }[] {
   const sh = snapTargetsOf(d).fromScratch(BOX)!, P = sh.points, out: { x: number; y: number; z: number }[] = [];
   for (let i = 0; i < P.count; i++) if (P.row[i] >= from) out.push({ x: P.position[3 * i], y: P.position[3 * i + 1], z: P.position[3 * i + 2] });
   return out;
@@ -144,7 +145,7 @@ describe("工具的底座（第三十八刀）", () => {
   it("① 随机的指针 / 键经底座跑 = 同一串命令调用直接跑", () => {
     let totalWaited = 0;
     for (const seed of [1, 2, 3, 4, 5]) {
-      const A = makeDoc(), B = makeDoc(), log = { last: null as readonly Call[] | null };
+      const A = makeDoc(), B = makeDoc(), log = { last: null as readonly ApiCall[] | null };
       const r = rig(A, recording(ALL, log, A), undefined, log), R = rnd(seed);
       let committed = 0, waited = 0;
       for (let g = 0; g < 24; g++) {
@@ -447,7 +448,7 @@ describe("工具的底座（第三十八刀）", () => {
     eq(selectedElements(d.reader, BOX, "point").length, 2, "选着两个点");
     const item = lastItem(a);
     assert(item && item.calls, "Active 是选着的点：出「到最后一个」");
-    d.runGesture(item!.calls!() as never);
+    d.runGesture(item!.calls!());
     const after = pointsFrom(d, 0), at = (p: { x: number; y: number; z: number }) => after.filter((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1e-6).length;
     eq(at(B), 1, "并到了 Active（后点的那个）的位置"); eq(at(A), 0, "先点的那个的位置上没有点了");
     base.close(); snap.close();
@@ -763,14 +764,14 @@ describe("工具的底座（第三十八刀）", () => {
 // 上岸表第 95 件（created 2026-11-29 by Claude Fable 5.2）：元婴的行号反查被问到就建、建了就留着；哪一样还用得着由壳来说（src/user-space/tools/follow-edit-layer.ts）。
 describe("根定义自己带几何（2026-12-07，user：「根可以是mesh，默认cube是根的几何」）", () => {
   /** 新文档开局的样子（src/app/boot.ts seedNewDocument）：根是一份 mesh，方块是它的几何，没有部件；人站在根这一层。 */
-  function rootMeshDoc(): Document {
+  function rootMeshDoc(): Doc {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
     d.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-    ] as never);
+    ]);
     return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
   }
   const hasExit = (base: ToolBase): boolean => base.state.keys.some((k) => k.does === "退一层");   // 提示行那一排（光标在空处时）
@@ -800,7 +801,7 @@ describe("根定义自己带几何（2026-12-07，user：「根可以是mesh，�
 
 describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 件）", () => {
   const OTHER = "00000000-0000-4000-8000-0000000000aa";
-  const prim = (g: string): Call[] => [
+  const prim = (g: string): ApiCall[] => [
     { name: "document.asset.add", args: { asset: g, type: "definitions", properties: { name: { value: "other" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.add_primitive", args: { asset: g, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ] as never;
@@ -814,9 +815,9 @@ describe("行号反查只给当前编辑到的这一层留着（上岸表第 95 
     A.runGesture(prim(OTHER));
     eq(others(), "[]", "落定之后：不是当前这一层（BOX）的被放掉");
     A.undo(); eq(others(), "[]", "撤销之后"); A.redo(); eq(others(), "[]", "重做之后");
-    A.runGesture([{ name: "mesh.delete_elements", args: { asset: OTHER, faces: [0] } }] as never);   // 放了之后再改它的拓扑：命令和填洞重新问，照样对
+    A.runGesture([{ name: "mesh.delete_elements", args: { asset: OTHER, faces: [0] } }]);   // 放了之后再改它的拓扑：命令和填洞重新问，照样对
     eq(others(), "[]", "再落定之后又放掉");
-    eq(look(A), (() => { B.runGesture([{ name: "mesh.delete_elements", args: { asset: OTHER, faces: [0] } }] as never); return look(B); })(), "放过反查的那一份和没放过的那一份，文档逐格一样");
+    eq(look(A), (() => { B.runGesture([{ name: "mesh.delete_elements", args: { asset: OTHER, faces: [0] } }]); return look(B); })(), "放过反查的那一份和没放过的那一份，文档逐格一样");
     r.base.close();
   });
 });
@@ -866,7 +867,7 @@ import { addModifierCalls } from "../src/controller/modifier-options.ts";
 describe("在修改器算出来的那一半上起手（修改器工单第 3、4 刀）", () => {
   const MIRROR = "00000000-0000-4000-a000-000000000001";
   /** 根是一份 mesh：方块摆在 x = 2 那一侧，挂一个 x 的 mirror（另一半在 x = −2 那一侧）。 */
-  function mirrorDoc(): Document {
+  function mirrorDoc(): Doc {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
     const x = commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
@@ -875,11 +876,11 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [2, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
       { name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: MIRROR, params: { axis: "x" } } },
-    ] as never);
+    ]);
     return x;
   }
   /** 吸附对象里的点（米）：存着的那一次出现（没有位移换算、或者是单位阵）和另一次出现分开。 */
-  function occurrences(d: Document): { stored: Map<number, { x: number; y: number; z: number }>; moved: Map<number, { x: number; y: number; z: number }> } {
+  function occurrences(d: Doc): { stored: Map<number, { x: number; y: number; z: number }>; moved: Map<number, { x: number; y: number; z: number }> } {
     const sh = snapTargetsOf(d).fromScratch(ROOT)!, P = sh.points, M = sh.motion.points, stored = new Map(), moved = new Map();
     for (let i = 0; i < P.count; i++) {
       const p = { x: P.position[3 * i], y: P.position[3 * i + 1], z: P.position[3 * i + 2] };
@@ -945,7 +946,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "plane", frame: { o: [0.6, 0, 0.5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.8, 0.8, 0] } },
       { name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: MIRROR, params: { axis: "x" } } },
-    ] as never);
+    ]);
     const cam = camera(), w = openSnapCache(d, "Snap").world(ROOT, []);
     const planes = [{ origin: { x: 0, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 } }];
     const s = cam.project({ x: 0, y: 0.3, z: 0.5 }, VP)!;   // 方片在 z = 0.5：落点不在三根轴上
@@ -998,7 +999,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "plane", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 0] } },
       ...(addModifierCalls(ROOT, "mirror", MIRROR, { axis: "x" }, "positive") as never[]),
-    ] as never);
+    ]);
     const cam = camera(), snap = openSnapCache(d, "Snap");
     cam.halfH = Math.tan(cam.fovY / 2) * 4;
     let t = 0;

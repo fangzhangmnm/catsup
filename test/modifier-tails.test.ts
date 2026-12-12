@@ -10,13 +10,14 @@ import { addModifierCalls, setModifierCalls } from "../src/controller/modifier-o
 import { modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { emptyMeshCalls } from "./mesh-def-kit.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../src/derived-data/display-geometry/from-mesh.ts";
-import type { Call } from "../src/document-model/undo/index.ts";
+import type { ApiCall } from "../src/systems/api/registry.ts";
 
 const G = "00000000-0000-4000-8000-0000000000a1", MOD = "00000000-0000-4000-8000-0000000000b1";
-const box = (center: readonly number[], frame?: { x: number[]; y: number[]; z: number[] }): Call => ({ name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: [...center], ...(frame ?? { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }) }, size: [2, 2, 2] } } as Call);
+type V3 = readonly [number, number, number];
+const box = (center: V3, frame?: { x: V3; y: V3; z: V3 }): ApiCall => ({ name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: center, ...(frame ?? { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }) }, size: [2, 2, 2] } });
 function fresh() {
   const doc = withGeometryReadings(productDocument([MESH_DISPLAY_REGISTRATION as never])), api = new APIRegistry(doc, PRODUCT_API_MODULES);
-  api.runGesture(emptyMeshCalls(G) as Call[]);
+  api.runGesture(emptyMeshCalls(G));
   const P = () => { const t = doc.reader.table(G, "point")!, c = t.column("position"), out: { row: number; x: number; y: number; z: number }[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) out.push({ row: r, x: c[3 * r] / 1e6, y: c[3 * r + 1] / 1e6, z: c[3 * r + 2] / 1e6 }); return out; };
   const count = (d: string) => { const t = doc.reader.table(G, d)!; let n = 0; for (let r = 0; r < t.end; r++) if (t.alive(r)) n++; return n; };
   /** 算出来的（两半）围起来的体积，带正负：面朝外 = 正。 */
@@ -40,7 +41,7 @@ function fresh() {
 describe("修改器收尾：新造的几何落到镜像面另一侧", () => {
   it("整块落在不留的那一侧 = 翻到存着的那一半，面朝外，看到的位置不变", () => {
     const { api, P, count, volume } = fresh();
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
     api.runGesture([box([-3, 0, 0])]);
     assert(P().every((p) => p.x > 0), `存着的点都翻到了正的一侧：${P().map((p) => p.x).join(",")}`);
     eq(count("face"), 6, "整个方块六张面");
@@ -49,7 +50,7 @@ describe("修改器收尾：新造的几何落到镜像面另一侧", () => {
   });
   it("跨着镜像面 = 同一条命令里沿面切开、清掉另一侧", () => {
     const { api, P, count } = fresh();
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
     api.runGesture([box([0.5, 0, 0])]);
     assert(P().every((p) => p.x >= 0), "存着的都在正的一侧");
     eq(count("face"), 5, "切开的半个方块");
@@ -58,11 +59,11 @@ describe("修改器收尾：新造的几何落到镜像面另一侧", () => {
   });
   it("落在留的那一侧的不动；留负的那一半时反过来", () => {
     const a = fresh();
-    a.api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+    a.api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
     a.api.runGesture([box([3, 0, 0])]);
     assert(a.P().every((p) => p.x >= 2), "原样");
     const b = fresh();
-    b.api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "negative") as unknown as Call[]);
+    b.api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "negative"));
     b.api.runGesture([box([3, 0, 0])]);
     assert(b.P().every((p) => p.x <= -2), "留负的：翻到负的一侧");
   });
@@ -85,13 +86,13 @@ describe("修改器收尾：挤出各自的面", () => {
   it("两头都在镜像面上的那条边不长侧面", () => {
     const { api, count, P, doc } = fresh();
     api.runGesture([box([0, 0, 0])]);
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
     eq(count("face"), 5, "半个方块");
     // 顶面：四个点 z = 2（方块的原点在底面中心）
     const top = (() => { const t = doc.reader.table(G, "face")!, cs = doc.reader.table(G, "corner")!, fc = t.column("corner"), cp = cs.column("point"), cn = cs.column("next"), pz = new Map(P().map((p) => [p.row, p.z]));
       for (let f = 0; f < t.end; f++) { if (!t.alive(f)) continue; const ring: number[] = []; for (let c = fc[f]; ring.length < 10; ) { ring.push(cp[c]); c = cn[c]; if (c === fc[f]) break; } if (ring.every((r) => pz.get(r) === 2)) return f; } return -1; })();
     assert(top >= 0, "找到顶面");
-    api.runGesture([{ name: "mesh.extrude_faces", args: { asset: G, faces: [top], along: 0.5 } }] as Call[]);
+    api.runGesture([{ name: "mesh.extrude_faces", args: { asset: G, faces: [top], along: 0.5 } }]);
     eq(count("face"), 5 - 1 + 1 + 3, "原来的顶面删掉、复制的一张、三张侧面（镜像面上那条边不长）");
     assert(P().every((p) => p.x >= 0), "都在正的一侧");
   });
@@ -102,7 +103,7 @@ describe("对称时内插（2026-12-09，user 截图：镜像面上多出一张�
   function halfBoxTop() {
     const f = fresh(), { api, doc, P } = f;
     api.runGesture([box([0, 0, 0])]);
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
     const rings = () => { const t = doc.reader.table(G, "face")!, cs = doc.reader.table(G, "corner")!, fc = t.column("corner"), cp = cs.column("point"), cn = cs.column("next"), out: { f: number; ring: number[] }[] = [];
       for (let q = 0; q < t.end; q++) { if (!t.alive(q)) continue; const ring: number[] = []; for (let c = fc[q]; ring.length < 10; ) { ring.push(cp[c]); c = cn[c]; if (c === fc[q]) break; } out.push({ f: q, ring }); } return out; };
     const at = () => new Map(P().map((p) => [p.row, p]));
@@ -112,7 +113,7 @@ describe("对称时内插（2026-12-09，user 截图：镜像面上多出一张�
   }
   it("区域内插：镜像面上的开口边不插（同挤出），镜像面上的点沿镜像面滑；没有躺在镜像面里的面", () => {
     const t = halfBoxTop();
-    t.api.runGesture([{ name: "mesh.inset_faces", args: { asset: G, faces: [t.top], distance: 0.1 } }] as Call[]);
+    t.api.runGesture([{ name: "mesh.inset_faces", args: { asset: G, faces: [t.top], distance: 0.1 } }]);
     eq(t.inPlane(), 0, "没有躺在镜像面里的面");
     eq(t.count("face"), 5 + 3, "长了三张（镜像面那条边不长）");
     const inner = t.rings().find((r) => r.f === t.top)!.ring.map((r) => t.at().get(r)!), xs = inner.map((p) => p.x).sort((a, b) => a - b), ys = inner.map((p) => Math.abs(p.y));
@@ -121,7 +122,7 @@ describe("对称时内插（2026-12-09，user 截图：镜像面上多出一张�
   });
   it("各自内插：每张面各自往里收，靠镜像面的那条边也收（内圈的点离开镜像面）；没有躺在镜像面里的面", () => {
     const t = halfBoxTop();
-    t.api.runGesture([{ name: "mesh.inset_faces", args: { asset: G, faces: [t.top], distance: 0.1, individual: true } }] as Call[]);
+    t.api.runGesture([{ name: "mesh.inset_faces", args: { asset: G, faces: [t.top], distance: 0.1, individual: true } }]);
     eq(t.inPlane(), 0, "没有躺在镜像面里的面");
     eq(t.count("face"), 5 + 4, "长了四张");
     const xs = t.rings().find((r) => r.f === t.top)!.ring.map((r) => +t.at().get(r)!.x.toFixed(9)).sort((a, b) => a - b);
@@ -133,35 +134,35 @@ describe("修改器收尾：重切", () => {
   it("改轴 = 同一步里沿新的镜像面切开、清掉不留的那一半", () => {
     const { api, P, doc } = fresh();
     api.runGesture([box([0, 0, 0])]);
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
     const it = { params: { axis: "x", keep: "positive" }, enabled: true };
-    api.runGesture(setModifierCalls(G, "mirror", MOD, it, { params: { axis: "y" } }) as unknown as Call[]);
+    api.runGesture(setModifierCalls(G, "mirror", MOD, it, { params: { axis: "y" } }));
     assert(P().every((p) => p.x >= 0 && p.y >= 0), "两次切开之后只剩四分之一");
     eq(modifierClipPlanes(doc.reader, G).map((p) => p.axis).join(), "1", "镜像面换成了 y");
   });
   it("改留哪一半 = 照新的一侧再切一次（清掉原来留的那一半）", () => {
     const { api, count } = fresh();
     api.runGesture([box([0.5, 0, 0])]);
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
-    api.runGesture(setModifierCalls(G, "mirror", MOD, { params: { axis: "x", keep: "positive" }, enabled: true }, { params: { keep: "negative" } }) as unknown as Call[]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
+    api.runGesture(setModifierCalls(G, "mirror", MOD, { params: { axis: "x", keep: "positive" }, enabled: true }, { params: { keep: "negative" } }));
     eq(count("face"), 0, "正的一侧整个清掉了：这是人自己换了一侧（一步能撤销）");
     api.undo();
     eq(count("face"), 5, "撤销回到半个方块");
   });
   it("关着的打开 = 再切一次；关掉、开着时改别的不切", () => {
     const { api, P } = fresh();
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
-    api.runGesture(setModifierCalls(G, "mirror", MOD, { params: { axis: "x", keep: "positive" }, enabled: true }, { enabled: false }) as unknown as Call[]);
+    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive"));
+    api.runGesture(setModifierCalls(G, "mirror", MOD, { params: { axis: "x", keep: "positive" }, enabled: true }, { enabled: false }));
     api.runGesture([box([0, 0, 0])]);   // 关着：跨着面的方块原样
     assert(P().some((p) => p.x < 0), "关着时不管");
     const calls = setModifierCalls(G, "mirror", MOD, { params: { axis: "x", keep: "positive" }, enabled: false }, { enabled: true });
     eq(calls.map((c) => c.name).join(), "mesh.bisect,modifier.set", "打开 = 先切再开");
-    api.runGesture(calls as unknown as Call[]);
+    api.runGesture(calls);
     assert(P().every((p) => p.x >= 0), "打开之后切掉了另一半");
   });
   it("老的条目（参数里没有 keep，号 1.0.0）照留正的那一半", () => {
     const { api, doc, P } = fresh();
-    api.runGesture([{ name: "document.asset.set_property_values", args: { asset: G, at: [], ids: ["modifiers"], values: [{ items: [{ guid: MOD, type: "mirror", scope: "attributes", enabled: true, _version: "1.0.0", params: { axis: "x" } }] }] } }] as Call[]);
+    api.runGesture([{ name: "document.asset.set_property_values", args: { asset: G, at: [], ids: ["modifiers"], values: [{ items: [{ guid: MOD, type: "mirror", scope: "attributes", enabled: true, _version: "1.0.0", params: { axis: "x" } }] }] } }]);
     eq(JSON.stringify(modifierClipPlanes(doc.reader, G)), JSON.stringify([{ axis: 0, keep: 1 }]), "夹住的面：x，留正的");
     api.runGesture([box([-3, 0, 0])]);
     assert(P().every((p) => p.x > 0), "新造的翻到正的一侧");
@@ -172,18 +173,18 @@ describe("修改器收尾：部件的覆盖里写修改器", () => {
   it("document.part.add 带着 modifiers 的覆盖、document.part.set_property 写 modifiers / default_smooth_mode = 拒，说一句，一格没写", () => {
     const { api, doc } = fresh();
     const OWNER = "00000000-0000-4000-8000-0000000000c1", PART = "00000000-0000-4000-8000-0000000000d1", PART2 = "00000000-0000-4000-8000-0000000000d2";
-    api.runGesture([{ name: "document.asset.add", args: { asset: OWNER, type: "definitions", properties: { name: { value: "owner" }, geometry_type: { value: "empty" } } } }] as Call[]);
-    api.runGesture([{ name: "document.part.add", args: { owner: OWNER, entry: { guid: PART, asset: G } } }] as Call[]);
+    api.runGesture([{ name: "document.asset.add", args: { asset: OWNER, type: "definitions", properties: { name: { value: "owner" }, geometry_type: { value: "empty" } } } }]);
+    api.runGesture([{ name: "document.part.add", args: { owner: OWNER, entry: { guid: PART, asset: G } } }]);
     eq((doc.reader.find(OWNER, ["parts", "items"]) as unknown[]).length, 1, "不带覆盖的照常加");
     const before = JSON.stringify(doc.reader.find(OWNER, []));
-    api.runGesture([{ name: "document.part.add", args: { owner: OWNER, entry: { guid: PART2, asset: G, override: { modifiers: { items: [] } } } } }] as Call[]);
+    api.runGesture([{ name: "document.part.add", args: { owner: OWNER, entry: { guid: PART2, asset: G, override: { modifiers: { items: [] } } } } }]);
     assert(api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), `说了一句：${api.lastComments().map((c) => c.code).join()}`);
     for (const name of ["modifiers", "default_smooth_mode"]) {
-      api.runGesture([{ name: "document.part.set_property", args: { owner: OWNER, parts: [PART], property: name, value: { value: 1 } } }] as Call[]);
+      api.runGesture([{ name: "document.part.set_property", args: { owner: OWNER, parts: [PART], property: name, value: { value: 1 } } }]);
       assert(api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), `${name}：说了一句`);
     }
     eq(JSON.stringify(doc.reader.find(OWNER, [])), before, "一格没写");
-    api.runGesture([{ name: "document.part.set_property", args: { owner: OWNER, parts: [PART], property: "hidden", value: { value: true } } }] as Call[]);
+    api.runGesture([{ name: "document.part.set_property", args: { owner: OWNER, parts: [PART], property: "hidden", value: { value: true } } }]);
     assert(!api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), "别的 property 照常写");
   });
 });

@@ -9,6 +9,7 @@
 //   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
 //   第四十一刀（底座补齐）开头加一道：④ mesh.add_primitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
+import type { Json } from "../src/document-model/undo/index.ts";
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { describe, it, eq, assert, todo } from "./runner.mjs";
@@ -255,7 +256,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   if (!gs.length) return;
   const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flip_faces", args: { asset: g, faces: pickF } as never };
-  d.runGesture([{ name: "document.asset.add_attribute", args: { asset: g, domain: "corner", spec: { name: "flipcheck", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } as never }]);
+  d.runGesture([{ name: "document.asset.add_attribute", args: { asset: g, domain: "corner", spec: { name: "flipcheck", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } }]);
   const before = snap(d.reader, g);
   try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);
@@ -307,10 +308,10 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     const odd = [...dir].filter(([k, n]) => n !== 1 || dir.get(k.split(">").reverse().join(">")) !== 1).map(([k]) => k);
     return { v: v / 6, ext, odd };
   }
-  function made(kind: string, frame: unknown, size: number[]): { d: Document; g: Guid } {
+  function made(kind: string, frame: Json, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
-    d.runGesture([{ name: "document.asset.add", args: { asset: g, type: "definitions", properties: { name: { value: "shape" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: g, kind, frame, size, segments: 12 } }] as never);
+    d.runGesture([{ name: "document.asset.add", args: { asset: g, type: "definitions", properties: { name: { value: "shape" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: g, kind, frame, size, segments: 12 } }]);
     return { d, g };
   }
   it("④ 方块 / 圆柱 / 圆锥 / 球：转过的坐标架上有向边两两相反、有向体积是正的；方块（不转）的有向体积 = 包围盒长宽高的乘积", async () => {
@@ -364,7 +365,7 @@ describe("第 65 刀：拆边、拆点", () => {
     d.runGesture(emptyMeshCalls(g, { name: { value: "shape" } }));
     return d;
   }
-  const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }] as never); return out; };
+  const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }]); return out; };
   // 上岸表第 100 件：对不对问几何类型的规矩（整份从头查）
   const meshOk = (d: Document): string => { const ps = d.checkRules(); return ps.length ? ps.map((p) => p.detail).join("; ") : "mesh"; };
   const onEdge = (A: EditMesh, e: number, cs: readonly number[]): number => cs.filter((c) => A.cornerEdge(c) === e).length;

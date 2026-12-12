@@ -29,10 +29,10 @@ function scene(): Document {
     def(GROUP, { parts: { items: [part(3, BOX)] } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, GROUP)] } }),
     box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-  ] as never, { label: "scene" });
+  ], { label: "scene" });
   return d;
 }
-const run = (d: Document, ...cs: Call[]): void => { d.runGesture(cs as never, { label: "step" }); };
+const run = (d: Document, ...cs: Call[]): void => { d.runGesture(cs, { label: "step" }); };
 const P = (...ps: number[]): string => ps.map(pid).join("/");
 /** 全场：路 → 掩码。 */
 const masks = (d: Document): Record<string, number> => { const p = placementsOf(d, ROOT), s = p.scene(); return Object.fromEntries(s.rows.map((id, k) => [p.table.path(id).join("/"), s.mask[k]])); };

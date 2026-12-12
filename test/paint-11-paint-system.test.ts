@@ -10,7 +10,7 @@ import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document } from "../src/document-model/document/index.ts";
-import type { Call } from "../src/document-model/undo/index.ts";
+import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage, type ImagePixels } from "../src/systems/paint/index.ts";
 import { UV_LAYOUT } from "../src/systems/uv/index.ts";
@@ -30,7 +30,7 @@ installDomParserShim();
 const ROOT = gid(1), IMAGE = gid(2), MOD = gid(3), COL = "UVMap", DENSITY = 48;
 const GRAPHICS = softPaintingGraphics(), graphics = () => GRAPHICS;
 const SOFT: TipShape = { hardness: 0.5, accumulate: "max", pixel: false };
-const BRUSH = { color: [0.9, 0.35, 0.2], hardness: 0.5, accumulate: "max" };
+const BRUSH: ApiCommandMap["paint.stroke"]["brush"] = { color: [0.9, 0.35, 0.2], hardness: 0.5, accumulate: "max" };
 
 type Scene = { d: Document; api: APIRegistry };
 /** 根 = 一个 1 米见方的方块。 */
@@ -39,13 +39,13 @@ function scene(): Scene {
   api.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-  ] as never);
+  ]);
   return { d, api };
 }
-const run = (s: Scene, name: string, args: Record<string, unknown>): unknown => (s.api.runGesture([{ name, args }] as never) as unknown[])[0];
+const run = (s: Scene, call: ApiCall): unknown => s.api.runGesture([call])[0];
 const said = (s: Scene): string => s.api.lastComments().map((c) => c.code).join(" ");
-const start = (s: Scene, more: Record<string, unknown> = {}): unknown => run(s, "paint.add_image", { asset: ROOT, new_image: IMAGE, texel_density: DENSITY, ...more });
-const stroke = (s: Scene, tips: Float64Array, brush: Record<string, unknown> = BRUSH): number => ((run(s, "paint.stroke", { asset: ROOT, tips, brush }) as { cells: number } | undefined)?.cells ?? -1);
+const start = (s: Scene, more: Partial<ApiCommandMap["paint.add_image"]> = {}): unknown => run(s, { name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: DENSITY, ...more } });
+const stroke = (s: Scene, tips: Float64Array, brush: ApiCommandMap["paint.stroke"]["brush"] = BRUSH): number => ((run(s, { name: "paint.stroke", args: { asset: ROOT, tips, brush } }) as { cells: number } | undefined)?.cells ?? -1);
 const paintingOf = (d: Document): Painting => d.reader.blob(IMAGE) as Painting;
 const pictureOf = (d: Document): { width: number; height: number; rgba: Uint8Array } => { const p = paintingOf(d).picture(); if (!p) throw new Error("no picture"); return { width: p.width, height: p.height, rgba: p.rgba.slice() }; };
 const propertyOf = (d: Document, key: string): string => JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>)[key] ?? null);
@@ -113,7 +113,7 @@ describe("绘制工单第 11 刀：开始画", () => {
   it("这一行已经有图 = 不做，说 semanticTaken；方法给 manual = 一张不铺，图 1 × 1", () => {
     const s = scene();
     start(s);
-    eq(run(s, "paint.add_image", { asset: ROOT, new_image: gid(9), texel_density: DENSITY }), undefined); eq(said(s), "semanticTaken");
+    eq(run(s, { name: "paint.add_image", args: { asset: ROOT, new_image: gid(9), texel_density: DENSITY } }), undefined); eq(said(s), "semanticTaken");
     const m = scene();
     const out = start(m, { method: "manual" }) as { width: number; height: number };
     eq(out.width, 1); eq(out.height, 1);
@@ -164,7 +164,7 @@ describe("绘制工单第 11 刀：一笔", () => {
     stroke(s, tipsAt([pointOn(s.d, 0)], 0.2));
     const kept = pictureOf(s.d);
     // 另一个方块：新长出来的面在这一列上没有位置
-    run(s, "mesh.add_primitive", { asset: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
+    run(s, { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } });
     eq(owners(s.d).polygons.length, 6, "新面还没有位置");
     const far = tipsAt([[3, 0, 0.5]], 0.6);
     const cells = stroke(s, far);
@@ -179,7 +179,7 @@ describe("绘制工单第 11 刀：一笔", () => {
     eq(owners(s.d).polygons.length, 6, "撤销：新面又没有位置了");
     same(pictureOf(s.d).rgba, kept.rgba, "撤销：像素回到那一笔之前");
     // 改成手动：不铺，说一句，一格不画
-    run(s, "uv.layout", { asset: ROOT, uv_map: COL, method: "manual" });
+    run(s, { name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "manual" } });
     eq(stroke(s, far), 0); eq(said(s), "uvLayoutManual");
     eq(owners(s.d).polygons.length, 6, "手动的列上新面照旧没有位置");
   });
@@ -193,7 +193,7 @@ describe("绘制工单第 11 刀：mirror、细分开着", () => {
   it("mirror：一格有两个主人；在一点画和在它镜过去的那一点画，落下的像素一样；每一格 = 笨办法", () => {
     const pictureAfter = (flip: boolean): Uint8Array => {
       const s = scene();
-      s.api.runGesture(addModifierCalls(ROOT, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
+      s.api.runGesture(addModifierCalls(ROOT, "mirror", MOD, { axis: "x" }, "positive"));
       start(s);
       const o = owners(s.d), k = o.polygonFaces.findIndex((f) => f.length === 2);
       assert(k >= 0, "有一块多边形是两张面共用的");
@@ -208,7 +208,7 @@ describe("绘制工单第 11 刀：mirror、细分开着", () => {
   });
   it("细分：照最后那一份（光滑的那一份）画；笔碰到的没有位置的面回到存着的面去铺", () => {
     const s = scene();
-    s.api.runGesture(addModifierCalls(ROOT, "subdivision", MOD, { levels: 2 }) as unknown as Call[]);
+    s.api.runGesture(addModifierCalls(ROOT, "subdivision", MOD, { levels: 2 }));
     start(s);
     const o = owners(s.d);
     assert(o.polygons.length > 6, `细分出来的面各有一块（${o.polygons.length}）`);

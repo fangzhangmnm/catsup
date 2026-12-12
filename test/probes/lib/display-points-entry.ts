@@ -3,6 +3,7 @@
 //   选区 → 选中的标记（派生数据）→ 引擎的标记；点长什么样问画风（pointLooks）。不经界面、手势、工具。
 // 开机内容照 boot.ts：根（empty）里一个部件 PART 摆着方块 BOX，编辑器场景站在 PART 里（「现在在哪一层」= 方块那份摆放）。
 // 由 test/probes/probe-display-points.mjs 打包（esbuild，three 照 build.sh 的 alias）后塞进空白页。
+import type { Call } from "../../../src/document-model/undo/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../../../src/document-model/document/index.ts";
 import { readEditorScene } from "../../../lib/editor-scene/index.ts";
 import { FREEFORM } from "../../../src/freeform/index.ts";
@@ -24,7 +25,7 @@ doc.runGesture([
   { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
   { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   { name: "mesh.add_primitive", args: { asset: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-] as never, { label: "开机" });
+], { label: "开机" });
 const root = readEditorScene(doc.reader, SCENE)!.root;
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
@@ -44,10 +45,10 @@ function pointsOfBox(): { row: number; at: [number, number, number] }[] {
 }
 /** 选这几行的点（照选的系统写 selected 列的样子：没有列先加一列）。 */
 function selectPoints(rows: number[]): void {
-  const calls: unknown[] = [];
+  const calls: Call[] = [];
   if (!doc.reader.table(BOX, "point")!.columns().some((c) => c.name === "selected")) calls.push({ name: "document.asset.add_attribute", args: { asset: BOX, domain: "point", spec: { name: "selected", type: "bool" } } });
   calls.push({ name: "document.asset.set_attribute_values", args: { asset: BOX, domain: "point", attribute: "selected", indices: rows, values: rows.map(() => 1) } });
-  doc.runGesture(calls as never, { label: "选点" });
+  doc.runGesture(calls, { label: "选点" });
 }
 /** 换「现在在哪一层」：[] = 站在根上（方块那份摆放不是这一层）。 */
 let layerPath: string[] = [PART];   // 现在在哪一层住工作台的视图里（上岸表第 125 件）；这一页没有工作台，自己拿着

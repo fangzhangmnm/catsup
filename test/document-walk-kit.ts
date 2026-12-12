@@ -23,6 +23,8 @@ import { finalSurfaceHit } from "../src/derived-data/final-surface-hit/index.ts"
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf } from "./document-file-kit.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
+import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
+import type { PlacementArg, RouteArg, TransformArg } from "../src/systems/api/transform-schema.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document, Registration } from "../src/document-model/document/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiDocument, type ApiModule } from "../src/systems/api/index.ts";   // 部件引擎工单第 3 刀：系统层的命令经 APIRegistry 走
@@ -273,7 +275,7 @@ function baseCommand(rnd: () => number, d?: Document): Call {
 }
 
 /** 文档的样子：经读的面倒出全部东西（含戳和表的种类）。 */
-export function look(d: Document): string {
+export function look(d: Pick<Document, "reader">): string {
   const r = d.reader;
   return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
@@ -424,7 +426,9 @@ export function walkApiOf(d: Document): APIRegistry {
 }
 let partEngineFresh = 0;
 /** 一条随机的部件引擎命令：九成挑文档里真有的主人和它的部件，参数多半对，少数乱写（转轴是 0、缩放是 0、新的 GUID 撞了、份数对不上）。 */
-function partEngineCall(rnd: () => number, d: Document): Call {
+type Vec3 = [number, number, number];
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+function partEngineCall(rnd: () => number, d: Document): ApiCall {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const owners = [...d.reader.guids()].filter((g) => { const L = (d.reader.find(g, ["parts", "items"]) as Json | undefined); return Array.isArray(L) && L.length > 0; });
   const owner = owners.length && rnd() < 0.9 ? pick(owners) : gid(1 + Math.floor(rnd() * 6));
@@ -432,20 +436,20 @@ function partEngineCall(rnd: () => number, d: Document): Call {
   const ids = Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && typeof x.guid === "string" ? [x.guid] : [])) : [];
   const parts = ids.length && rnd() < 0.9 ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(ids)))] : [pid(1 + Math.floor(rnd() * 5))];
   const num = () => Math.round((rnd() * 4 - 2) * 4) / 4;
-  const v3 = (): Json => [num(), num(), num()];
-  const transform = (): Json => {
-    const t: { [k: string]: Json } = {};
+  const v3 = (): Vec3 => [num(), num(), num()];
+  const transform = (): TransformArg => {
+    const t: Mutable<TransformArg> = {};
     if (rnd() < 0.6) t.translation = v3();
-    if (rnd() < 0.5) t.rotation = { axis: rnd() < 0.05 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
-    if (rnd() < 0.4) t.scale = rnd() < 0.05 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
+    if (rnd() < 0.5) t.rotation = { axis: rnd() < 0.05 ? [0, 0, 0] : pick<Vec3>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
+    if (rnd() < 0.4) t.scale = rnd() < 0.05 ? [1, 0, 1] : pick<Vec3>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
     return t;
   };
-  const placement = (): Json => { const { translation, ...rest } = transform() as { [k: string]: Json }; return translation === undefined ? rest : { position: translation, ...rest }; };   // 一份摆放（PlacementArg）：骰子和 transform() 掷得一样，挪的那一样叫 position
+  const placement = (): PlacementArg => { const { translation, ...rest } = transform(); return translation === undefined ? rest : { position: translation, ...rest }; };   // 一份摆放（PlacementArg）：骰子和 transform() 掷得一样，挪的那一样叫 position
   const freshPart = () => (rnd() < 0.1 && ids.length ? pick(ids) : `00000000-0000-4000-9100-${(++partEngineFresh).toString(16).padStart(12, "0")}`);
   switch (Math.floor(rnd() * 10)) {
     case 8: case 9: {   // 原点复位、应用缩放（2026-12-06）：多半挑主人里一个部件，少数乱写的
       const part = ids.length && rnd() < 0.9 ? pick(ids) : pid(1 + Math.floor(rnd() * 5));
-      return { name: rnd() < 0.5 ? "part.reset_origin" : "part.apply_scale", args: { owner, part } };
+      return rnd() < 0.5 ? { name: "part.reset_origin", args: { owner, part } } : { name: "part.apply_scale", args: { owner, part } };
     }
     case 7: {   // 合并进这一个（2026-12-06）：into 多半是不在 parts 里的另一个，偶尔就是其中一个（该拒）；GUID 个数照炸开
       const into = ids.length && rnd() < 0.9 ? pick(ids) : pid(1 + Math.floor(rnd() * 5)), others = ids.filter((g) => g !== into);
@@ -481,7 +485,7 @@ function partEngineCall(rnd: () => number, d: Document): Call {
       const args = { owner, parts, new_parts: rnd() < 0.05 ? [freshPart()] : parts.map(freshPart) };
       if (rnd() < 0.3) return { name: "part.duplicate", args };
       const dest = owners.length && rnd() < 0.8 ? pick(owners) : gid(1 + Math.floor(rnd() * 6));
-      const some = (): Json[] => Array.from({ length: Math.floor(rnd() * 3) }, (): Json => { const { translation, ...rest } = transform() as { [k: string]: Json }; return translation === undefined ? rest : { position: translation, ...rest }; });   // 路线的一段是一份摆放（position），不是一块变换（translation）
+      const some = (): PlacementArg[] => Array.from({ length: Math.floor(rnd() * 3) }, (): PlacementArg => { const { translation, ...rest } = transform(); return translation === undefined ? rest : { position: translation, ...rest }; });   // 路线的一段是一份摆放（position），不是一块变换（translation）
       return { name: "part.duplicate", args: { ...args, dest, ...(rnd() < 0.7 ? { route: { ...(rnd() < 0.7 ? { up: some() } : {}), ...(rnd() < 0.7 ? { down: some() } : {}) } } : {}) } };
     }
     case 2: return { name: "part.create_parent", args: { owner, parts, new_asset: rnd() < 0.1 ? gid(1 + Math.floor(rnd() * 6)) : gid(0x700000 + ++partEngineFresh), new_part: freshPart(), ...(rnd() < 0.5 ? { name: "parent" } : {}), ...(rnd() < 0.6 ? { placement: placement() } : {}), ...(rnd() < 0.3 ? { geometry_type: pick(["empty", "mesh"]) } : {}) } };
@@ -491,46 +495,46 @@ function partEngineCall(rnd: () => number, d: Document): Call {
 
 /** 换主人、世界里不动（part.set_parent；2026-12-06，层级窗口里拖一行）：单独一个动作，不放进 partEngineCall 那十样里（放进去别的命令的份额变小、原来的乱走抽不全）。
  *  新主人多半是文件里的一样东西（常常会摆出圈、常常就是原来的主人 = 该拒），路线随机，before 偶尔乱写。 */
-function setParentCall(rnd: () => number, d: Document): Call {
+function setParentCall(rnd: () => number, d: Document): ApiCall {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const idsOf = (g: string): string[] => { const L = d.reader.has(g) ? d.reader.find(g, ["parts", "items"]) as Json | undefined : undefined; return Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const all = [...d.reader.guids()], owners = all.filter((g) => idsOf(g).length > 0);
   const owner = owners.length && rnd() < 0.9 ? pick(owners) : gid(1 + Math.floor(rnd() * 6)), ids = idsOf(owner);
   const parts = ids.length && rnd() < 0.9 ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(ids)))] : [pid(1 + Math.floor(rnd() * 5))];
   const to = all.length && rnd() < 0.9 ? pick(all) : gid(1 + Math.floor(rnd() * 6)), tids = idsOf(to);
-  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4, v3 = (): Json => [num(), num(), num()];
-  const transform = (): Json => {
-    const t: { [k: string]: Json } = {};
+  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4, v3 = (): Vec3 => [num(), num(), num()];
+  const transform = (): PlacementArg => {
+    const t: Mutable<PlacementArg> = {};
     if (rnd() < 0.6) t.position = v3();
-    if (rnd() < 0.5) t.rotation = { axis: rnd() < 0.05 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
-    if (rnd() < 0.3) t.scale = rnd() < 0.05 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
+    if (rnd() < 0.5) t.rotation = { axis: rnd() < 0.05 ? [0, 0, 0] : pick<Vec3>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
+    if (rnd() < 0.3) t.scale = rnd() < 0.05 ? [1, 0, 1] : pick<Vec3>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
     return t;
   };
-  const route: { [k: string]: Json } = {};
+  const route: Mutable<RouteArg> = {};
   if (rnd() < 0.5) route.up = Array.from({ length: 1 + Math.floor(rnd() * 2) }, transform);
   if (rnd() < 0.5) route.down = Array.from({ length: 1 + Math.floor(rnd() * 2) }, transform);
   return { name: "part.set_parent", args: { owner, parts, new_owner: to, ...(Object.keys(route).length ? { route } : {}), ...(rnd() < 0.3 ? { before: tids.length && rnd() < 0.8 ? pick(tids) : pid(3) } : {}) } };
 }
 /** 把摆放写成给的数（part.set_transform；2026-12-07，物件设置窗口里的摆放那几格）：单独一个动作，不放进 partEngineCall 那十样里（同 part.set_parent：放进去会改掉原来的乱走的随机序列）。
  *  多半挑一个有部件的主人里的一两个部件，少数乱写的；给的值里轴偶尔是零（该拒）、缩放偶尔有 0（照写）。 */
-function setPlacementCall(rnd: () => number, d: Document): Call {
+function setPlacementCall(rnd: () => number, d: Document): ApiCall {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const idsOf = (g: string): string[] => { const L = d.reader.has(g) ? d.reader.find(g, ["parts", "items"]) as Json | undefined : undefined; return Array.isArray(L) ? L.flatMap((x) => (x && typeof x === "object" && !Array.isArray(x) && typeof x.guid === "string" ? [x.guid] : [])) : []; };
   const owners = [...d.reader.guids()].filter((g) => idsOf(g).length > 0);
   const owner = owners.length && rnd() < 0.9 ? pick(owners) : gid(1 + Math.floor(rnd() * 6)), ids = idsOf(owner);
   const parts = ids.length && rnd() < 0.9 ? [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 2) }, () => pick(ids)))] : [pid(1 + Math.floor(rnd() * 5))];
-  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4, v3 = (): Json => [num(), num(), num()];
-  const placement: { [k: string]: Json } = {};
+  const num = () => Math.round((rnd() * 4 - 2) * 4) / 4, v3 = (): Vec3 => [num(), num(), num()];
+  const placement: Mutable<PlacementArg> = {};
   if (rnd() < 0.6) placement.position = v3();
-  if (rnd() < 0.5) placement.rotation = { axis: rnd() < 0.1 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
-  if (rnd() < 0.4) placement.scale = rnd() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
+  if (rnd() < 0.5) placement.rotation = { axis: rnd() < 0.1 ? [0, 0, 0] : pick<Vec3>([[0, 0, 1], [1, 0, 0], [1, 1, 0], v3()]), angle: pick([90, 45, -30, 180, 17]) };
+  if (rnd() < 0.4) placement.scale = rnd() < 0.1 ? [1, 0, 1] : pick<Vec3>([[2, 2, 2], [1, 3, 1], [-1, 1, 1], [0.5, 2, 1]]);
   return { name: "part.set_transform", args: { owner, parts, placement } };
 }
 /** part.set_transform 跑了几次、说了什么（键 = "done" 或者说的那一句的代号）。 */
 export const SET_PLACEMENT_SEEN: Record<string, number> = {};
 export const SET_PLACEMENT_ACTION: WalkAction = Object.freeze({ name: "setPlacement", run: (x: Document, r: () => number) => {
   const api = walkApiOf(x), c = setPlacementCall(r, x);
-  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
   const key = api.lastComments().length ? api.lastComments()[0].code : "done";
   SET_PLACEMENT_SEEN[key] = (SET_PLACEMENT_SEEN[key] ?? 0) + 1;
 } });
@@ -539,7 +543,7 @@ export const SET_PLACEMENT_ACTION: WalkAction = Object.freeze({ name: "setPlacem
 export const SET_PARENT_SEEN: Record<string, number> = {};
 export const SET_PARENT_ACTION: WalkAction = Object.freeze({ name: "setParent", run: (x: Document, r: () => number) => {
   const api = walkApiOf(x), c = setParentCall(r, x);
-  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
   const key = api.lastComments().length ? api.lastComments()[0].code : "done";
   SET_PARENT_SEEN[key] = (SET_PARENT_SEEN[key] ?? 0) + 1;
 } });
@@ -549,7 +553,7 @@ export const PART_ENGINE_SEEN: Record<string, number> = {};
 /** 部件引擎的命令经 APIRegistry 走的动作（一步开着 = 追加进去；没开 = 一条一步）。不在底座自带的那一组里（加进去会改掉别的乱走的随机序列），要走的人放进 opts.actions。 */
 export const PART_ENGINE_ACTION: WalkAction = Object.freeze({ name: "partEngine", run: (x: Document, r: () => number) => {
   const api = walkApiOf(x), c = partEngineCall(r, x);
-  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
   const key = `${c.name}${(c.args as { dest?: unknown }).dest !== undefined ? "+dest" : ""}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   PART_ENGINE_SEEN[key] = (PART_ENGINE_SEEN[key] ?? 0) + 1;
 } });
@@ -573,14 +577,14 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
   const hasSub = Array.isArray(L) && L.some((it) => it && typeof it === "object" && !Array.isArray(it) && it.type === "subdivision");
   const sub = !hasSub && faces < 40 && r() < 0.35, levels = r() < 0.1 ? 0 : 1;
   const addParams: Json | undefined = sub ? (r() < 0.7 ? { levels } : undefined) : r() < 0.7 ? { axis } : undefined;
-  const c: Call = k < 5 || !ids.length
+  const c: ApiCall = k < 5 || !ids.length
     ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : sub ? "subdivision" : "mirror", new_modifier: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(addParams !== undefined ? { params: addParams } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
     : k < 8 ? { name: "modifier.set", args: { asset, modifier: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
     : k < 9 ? { name: "modifier.apply", args: { asset, modifier: item } }   // 修改器工单第 5 刀（2026-12-08）
     : k < 10 ? { name: "modifier.move", args: { asset, modifier: item, ...(ids.length && r() < 0.6 ? { before: pick(ids) } : {}) } }   // 修改器工单第 6 刀（2026-12-08）
     : { name: "modifier.remove", args: { asset, modifier: item } };
   const api = walkApiOf(x);
-  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   MODIFIER_SEEN[key] = (MODIFIER_SEEN[key] ?? 0) + 1;
 } });
@@ -599,12 +603,12 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
   // 点名的面：多半是活着的面，少数乱写（不在的行号）
   const some = (): Int32Array => Int32Array.from(new Set(Array.from({ length: 1 + Math.floor(r() * 4) }, () => (live.length && r() < 0.93 ? pick(live) : faces + Math.floor(r() * 3)))));
   const k = Math.floor(r() * 10);
-  const c: Call = corner && !has
+  const c: ApiCall = corner && !has
     ? { name: "document.asset.add_attribute", args: { asset: guid, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
     : k < 7 ? { name: "uv.layout", args: { asset: guid, uv_map: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { texel_density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}), ...(r() < 0.4 ? { existing: r() < 0.1 ? "sideways" : "move" } : {}) } }
     : { name: "uv.snap", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);
-  if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]);
+  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   UV_SEEN[key] = (UV_SEEN[key] ?? 0) + 1;
   // 绘制工单第 6 刀（2026-12-09）：问一句「每一格归谁」才留着一份，每一下之后名单上「留着的 = 从头算的」才比得到它（挪点 = 补，改 UV、长面 = 从头算）；
@@ -635,19 +639,19 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
     layer.push(p.guid); at = p.asset.ref;
   }
   if (r() < 0.05) layer.push(pid(9));   // 走不通的路
-  const run = (c: Call): void => { if (x.gestureOpen) api.appendCommand(c.name, c.args); else api.runGesture([c]); };
+  const run = (c: ApiCall): void => { if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]); };
   if (r() < 0.5) { try { for (const c of wholeLayerCalls(x.reader, SCENE, layer, "all", () => true)) run(c); } catch { /* 场景读不出、路走不通：下面那一条自己会说 */ } }
   const sel = selectionAt(x.reader, SCENE, layer), n = sel ? sel.parts.length : 0;
-  const num = () => Math.round((r() * 4 - 2) * 4) / 4, v3 = (): Json => [num(), num(), num()];
+  const num = () => Math.round((r() * 4 - 2) * 4) / 4, v3 = (): Vec3 => [num(), num(), num()];
   const fresh = () => `00000000-0000-4000-9200-${(++selectionFresh).toString(16).padStart(12, "0")}`;
   const base = { scene: SCENE, active_path: layer };
-  let c: Call;
+  let c: ApiCall;
   switch (Math.floor(r() * 6)) {
     case 4: {   // 第 10 刀（2026-12-06）：做成组件 / 创建父物体。新的那一份的摆放一半给（挪、转、缩；偶尔缩放有 0）
-      const t: { [k: string]: Json } = {};
+      const t: Mutable<PlacementArg> = {};
       if (r() < 0.7) t.position = v3();
-      if (r() < 0.4) t.rotation = { axis: pick<Json>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
-      if (r() < 0.3) t.scale = r() < 0.1 ? [1, 0, 1] : pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
+      if (r() < 0.4) t.rotation = { axis: pick<Vec3>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
+      if (r() < 0.3) t.scale = r() < 0.1 ? [1, 0, 1] : pick<Vec3>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
       c = { name: "selection.create_parent", args: { ...base, new_asset: r() < 0.05 ? root : gid(0x710000 + ++selectionFresh), new_part: fresh(), ...(r() < 0.5 ? { placement: t } : {}), ...(r() < 0.3 ? { name: "component", ...(layer.length ? { dest_path: layer.slice(0, -1) } : {}) } : {}) } }; break;   // 起了名字的那几次、不在根：给 dest（分离成同级，2026-12-07；不多掷骰子，别的步照旧）
     }
     case 5: {   // 第 10 刀：炸开这一层选着的部件
@@ -661,14 +665,14 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
       c = { name: "selection.explode", args: { ...base, new_parts: Array.from({ length: r() < 0.1 ? out + 1 : out }, fresh), ...(child ? { new_child_assets: Array.from({ length: n }, () => gid(0x710000 + ++selectionFresh)), new_child_parts: Array.from({ length: n }, fresh) } : {}), ...(out % 2 === 1 ? { weld: 0.0001 } : {}) } }; break;   // 出来的部件是单数的那几次带上焊接（2026-12-07；不多掷骰子）
     }
     case 0: {
-      const t: { [k: string]: Json } = {};
+      const t: Mutable<TransformArg> = {};
       if (r() < 0.7) t.translation = v3();
-      if (r() < 0.4) t.rotation = { axis: r() < 0.05 ? [0, 0, 0] : pick<Json>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
-      if (r() < 0.3) t.scale = pick<Json>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
+      if (r() < 0.4) t.rotation = { axis: r() < 0.05 ? [0, 0, 0] : pick<Vec3>([[0, 0, 1], [1, 1, 1], v3()]), angle: pick([90, 45, -30, 120]) };
+      if (r() < 0.3) t.scale = pick<Vec3>([[2, 2, 2], [1, 3, 1], [0.5, 2, 1]]);
       c = { name: "selection.transform", args: { ...base, transform: t, ...(r() < 0.5 ? { pivot: v3() } : {}) } }; break;
     }
     case 1: {   // 第 9 刀（2026-12-06）：一半的时候带 dest（从根顺着部件随机走 0 到 2 段的另一层），多半带上新建子物体用的两个 GUID
-      const args: { [k: string]: Json } = { ...base, new_parts: Array.from({ length: r() < 0.1 ? n + 1 : n }, fresh) };
+      const args: Mutable<ApiCommandMap["selection.duplicate"]> = { ...base, new_parts: Array.from({ length: r() < 0.1 ? n + 1 : n }, fresh) };
       if (r() < 0.7) {
         const dest: string[] = [];
         let to: string | null = root;

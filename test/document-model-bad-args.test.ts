@@ -6,7 +6,7 @@
 // 第一次跑查出来、当时补在元婴里的五处：字节不是 0 到 255 的整数（setBlob / setBlobRange）；摆的不是引用、覆盖不是字典、覆盖里夹着数的数组（document.part.add）；
 //   摆的不是字符串（document.part.set_asset）；property 的名字不是字符串（document.part.set_property / revertProperty）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { DOCUMENT_MODEL_API, compileParams, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
+import { DOCUMENT_MODEL_API, compileParams, type ApiCommandSpec, type ApiModule, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
 import { defaultOpening, look, gid, pid } from "./document-walk-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
@@ -55,7 +55,7 @@ function attack(seed: number, rounds: number) {
   const show = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? `<${x.constructor.name} ${Array.from(x as any)}>` : typeof x === "number" && !Number.isFinite(x) ? String(x) : x));
   
   const bad: string[] = []; let tried = 0, threw = 0, said = 0, wrote = 0;
-  const cmds = DOCUMENT_MODEL_API.flatMap((m) => m.commands);
+  const cmds = DOCUMENT_MODEL_API.flatMap((m: ApiModule): readonly ApiCommandSpec[] => m.commands);
   for (let round = 0; round < rounds; round++) for (const c of cmds) {
     const { mismatch } = compileParams(c.params, c.name);
     let args = fields(c.params) as Record<string, unknown>;
@@ -65,7 +65,9 @@ function attack(seed: number, rounds: number) {
     if (why === null || /unknown (arg|key)/.test(why)) continue;   // 样子其实对的、只是多了不认识的键的：不算
     const d = make(), before = look(d); tried++;
     d.beginGesture("bad-args");
-    let thrown = false; try { d.appendCommand(c.name, args as never); } catch { thrown = true; }
+    let thrown = false;
+    // @ts-expect-error 故意把垃圾直接交给元婴（这个测试要看的就是元婴自己拒不拒）
+    try { d.appendCommand(c.name, args); } catch { thrown = true; }
     const comments = thrown ? [] : d.lastComments();
     if (d.gestureOpen) { try { d.commitGesture(); } catch { thrown = true; if (d.gestureOpen) d.cancelGesture(); } }
     const after = look(d);

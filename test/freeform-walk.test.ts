@@ -458,37 +458,37 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
     return d;
   }
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name))])]; }));
   const refuses = (d: Document, name: string, args: Record<string, unknown>, re: RegExp) => {
     const before = cols(d); let e: unknown = null;
-    try { d.runGesture([{ name, args: { asset: G, ...args } as never }]); } catch (x) { e = x; }
+    try { d.runGesture([{ name, args: { asset: G, ...args } }]); } catch (x) { e = x; }
     assert(e !== null && re.test(String(e)), `${name} 该拒：${String(e)}`);
     eq(cols(d), before, `${name} 拒了：一格没写`);
   };
   it("角上有 uv：挤出、环切照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
-    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: { name: "uv", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } as never }]);
+    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: { name: "uv", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
-    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [0], mark: "sharp", on: true } as never }]);
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0], matrix: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } as never }]);
+    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [0], mark: "sharp", on: true } }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0], matrix: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } }]);
     eq(uv(), u0, "uv 原样留着");
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：挤出换到新的底层动作后照来历带着角上的列走（以前老内核带不走只好拒）：新长的角个个有 uv
-    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
+    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } }]);
     eq(d.reader.table(G, "corner")!.count > n, true, "挤出之后角多了（uv 跟着新角走；每一格永远有值）");
     // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：环切也换到新的底层动作，照来历带着角上的列走（以前老内核带不走只好拒）
-    d.runGesture([{ name: "mesh.loop_cut", args: { asset: G, edge: 0 } as never }]);
+    d.runGesture([{ name: "mesh.loop_cut", args: { asset: G, edge: 0 } }]);
   });
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
-    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } as never }]);
-    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [1], mark: "uv_seam", on: true } as never }]);
+    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array(n).fill(1) } }]);
+    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [1], mark: "uv_seam", on: true } }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
     // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）
-    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } as never }]);
+    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } }]);
     const ft = d.reader.table(G, "face")!, wt = ft.column("weight");
     for (let f = 0; f < ft.end; f++) if (ft.alive(f)) eq(wt[f], 1, `挤出之后面 ${f} 的 weight`);
   });
@@ -506,37 +506,37 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
   const I = [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0];   // 沿 x 挪 5 米
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } as never }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } as never }]);
+    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
     return d;
   }
   const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];
   it("挪同一个变换：重复的点只挪一次，抱怨一句", () => {
     const d = boxDoc(), x0 = xOf(d, 0), x1 = xOf(d, 1);
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [1, 0, 1, 1], matrix: I } as never }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [1, 0, 1, 1], matrix: I } }]);
     eq(J([xOf(d, 0) - x0, xOf(d, 1) - x1]), J([5, 5]), "两个点各挪了一次 5 米");
     eq(J(d.lastComments().filter((c) => c.code === "rowsGivenTwice").map((c) => [c.kind, c.count])), J([["point", 2]]), "抱怨：点，多给了 2 个");
   });
   it("行号从小到大、没有重复：什么都不说", () => {
     const d = boxDoc();
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 1, 2], matrix: I } as never }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 1, 2], matrix: I } }]);
     eq(d.lastComments().length, 0, "照做，没有话");
   });
   it("删面：重复的面删一次，抱怨一句", () => {
     const d = boxDoc(), n = () => d.reader.table(G as Guid, "face")!.end;   // 步与步之间表里没有死行：末尾 = 活着的面数
     const before = n();
-    d.runGesture([{ name: "mesh.delete_elements", args: { asset: G, faces: [0, 0] } as never }]);
+    d.runGesture([{ name: "mesh.delete_elements", args: { asset: G, faces: [0, 0] } }]);
     eq(J([before, n()]), J([6, 5]), "删掉了一张");
     assert(d.lastComments().some((c) => c.code === "rowsGivenTwice" && c.kind === "face" && c.count === 1), "抱怨：面，多给了 1 个");
   });
   it("每个点给一个新位置：同一个点给两遍 = 说一句 badArgs，一格不动", () => {
     const d = boxDoc(), x0 = xOf(d, 0);
-    d.runGesture([{ name: "mesh.move_points", args: { asset: G, points: [0, 0], new_positions: [1, 1, 1, 2, 2, 2] } as never }]);
+    d.runGesture([{ name: "mesh.move_points", args: { asset: G, points: [0, 0], new_positions: [1, 1, 1, 2, 2, 2] } }]);
     eq(xOf(d, 0), x0, "没动");
     assert(d.lastComments().some((c) => c.code === "badArgs"), "说了一句 badArgs");
   });
   it("死行：照旧说一句 rowNotAlive，一格不动", () => {
     const d = boxDoc();
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 999], matrix: I } as never }]);
+    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 999], matrix: I } }]);
     assert(d.lastComments().some((c) => c.code === "rowNotAlive"), "说了一句 rowNotAlive");
   });
 });

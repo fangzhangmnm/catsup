@@ -49,14 +49,14 @@ async function packageOf(): Promise<Uint8Array> {
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
     { name: "probe.painting", args: { guid: IMAGE } },
-  ] as never, { label: "scene" });
+  ], { label: "scene" });
   // 每个角的 UV：它的点的位置（米）斜着投到图上
   const r = d.reader, corner = r.table(ROOT, "corner")!, cp = corner.column("point"), pos = r.table(ROOT, "point")!.column("position"), per = unitEntry(POINT_POSITION_UNIT)!.perSI, values: number[] = [];
   for (let c = 0; c < corner.end; c++) { const p = 3 * cp[c], x = pos[p] / per, y = pos[p + 1] / per, z = pos[p + 2] / per; values.push(4 + 40 * x + 16 * z, 4 + 40 * y + 16 * z); }
   d.runGesture([
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet" } }, values } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
-  ] as never, { label: "uv" });
+  ], { label: "uv" });
   return packageBytes(file.copy(), streamZipCodec);
 }
 

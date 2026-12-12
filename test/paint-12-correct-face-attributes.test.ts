@@ -16,7 +16,7 @@ import { emptyMeshCalls } from "./mesh-def-kit.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
-import type { Call } from "../src/document-model/undo/index.ts";
+import type { ApiCall } from "../src/systems/api/registry.ts";
 
 const G = "00000000-0000-4000-8000-0000000000a1";
 const UV = { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
@@ -30,7 +30,7 @@ function fresh(kind: "box" | "plane") {
   const doc = withGeometryReadings(createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++stamp}`, now: () => `t${stamp}` }, unstamped: STANDARD_UNSTAMPED, devChecks: true,
     registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION] }));
   const api = new APIRegistry(doc, PRODUCT_API_MODULES);
-  const run = (calls: unknown[]) => { api.runGesture(calls as Call[]); };
+  const run = (calls: readonly ApiCall[]) => { api.runGesture(calls); };
   run([...emptyMeshCalls(G), { name: "mesh.add_primitive", args: { asset: G, kind, frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, kind === "box" ? 2 : 0] } }]);
   const t = () => attributeTablesOf(doc.reader, G);
   return { doc, run, t, paint };
@@ -123,7 +123,7 @@ describe("绘制工单第 12 刀：correctFaceAttributes", () => {
     const t0 = a.t(), p = 0, was = posOf(t0, p), photo = Array.from(t0.column("corner", "UVMap")).join(" ");
     // 沿着这个 point 上的一条 edge 往邻居走 0.3 米
     const ep = t0.column("edge", "point"), e = alive(t0, "edge").find((x) => ep[2 * x] === p || ep[2 * x + 1] === p)!, q = ep[2 * e] === p ? ep[2 * e + 1] : ep[2 * e], to = posOf(t0, q);
-    const len = Math.hypot(to[0] - was[0], to[1] - was[1], to[2] - was[2]), step = [0, 1, 2].map((i) => ((to[i] - was[i]) / len) * 0.3);
+    const len = Math.hypot(to[0] - was[0], to[1] - was[1], to[2] - was[2]), d = (i: number) => ((to[i] - was[i]) / len) * 0.3, step: [number, number, number] = [d(0), d(1), d(2)];
     a.run([{ name: "mesh.transform", args: { asset: G, points: [p], transform: { translation: step } } }]);
     eq(Array.from(a.t().column("corner", "UVMap")).join(" "), photo, "默认关：值一格不动");
     const b = fresh("box"); b.paint();

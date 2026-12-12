@@ -35,7 +35,7 @@ function seed(doc: Document): { activePath: readonly string[] } {
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-  ] as never, { label: "新的文档" });
+  ], { label: "新的文档" });
   doc.clearHistory();
   return { activePath: [PART] };
 }
@@ -66,7 +66,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
       rename: async () => null,
     });
   const deps: LifecycleDeps<Document> = {
-    codec: streamZipCodec, build: () => documentBuild(options()), seed, runStep: (doc, commands, label) => { doc.runGesture(commands as never, { label }); }, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
+    codec: streamZipCodec, build: () => documentBuild(options()), seed, runStep: (doc, commands, label) => { doc.runGesture(commands, { label }); }, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
     fits: () => null,
     // 装的那一步照总接线的做法：一份文档一个工作台，读进文件带来的三个文件
     show: (doc, start) => {
@@ -104,7 +104,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
-const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["name"], values: [{ value: name }] } }] as never, { label: "改名字" }); };
+const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["name"], values: [{ value: name }] } }], { label: "改名字" }); };
 
 describe("上岸表第 168 件：doc.* 经 API 里在文档外面的那一类叫（文档的生命周期是系统层的一家）", () => {
   it("经登记处新建、改、存、解锁、再存 = 和直接叫文档的生命周期一样：字节逐个相同；交回的是文档的生命周期交回的", async () => {
@@ -134,7 +134,14 @@ describe("上岸表第 168 件：doc.* 经 API 里在文档外面的那一类叫
     const d = disk(), a = shell(d, script()), api = new OutsideDocumentRegistry([docModule(a.life)]);
     a.life.start(); edit(a.doc(), "house");
     let threw = 0;
-    for (const call of [() => api.call("doc.nope"), () => api.call("doc.save", { extra: 1 }), () => api.call("doc.save", 3)]) { try { await call(); } catch { threw++; } }
+    const wrong = [
+      // @ts-expect-error 故意叫没有的名字：编译器拦，运行时照旧抛
+      () => api.call("doc.nope"),
+      () => api.call("doc.save", { extra: 1 }),
+      // @ts-expect-error 故意给不是一份参数的东西
+      () => api.call("doc.save", 3),
+    ];
+    for (const call of wrong) { try { await call(); } catch { threw++; } }
     eq(threw, 3); eq(d.files.size, 0, "没存"); eq(a.life.state().dirty, true);
     eq(api.has("doc.carried"), false); eq(api.has("doc.gallery"), false);
     eq(JSON.stringify(api.entries().map((e) => e.name)), JSON.stringify(DOC_SURFACE.entries.map((e) => e.name).sort()));
@@ -658,7 +665,7 @@ describe("文件协议收尾工单第 5 刀：带着的东西人看得见、清�
     await c.carriedList();
     assert(labels(c.carriedRows.last).includes("/hidden"), "撤销 = 原样回来，又在单子上");
     c.picks.push("/hidden"); await c.carriedList();
-    c.doc().runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }] as never, { label: "名字空出来了，照常能写" });
+    c.doc().runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["hidden"], values: [{ value: true }] } }], { label: "名字空出来了，照常能写" });
 
     eq((await c.life.save())!.k, "written");
     const back = await unpack(d.files.get("odd.catsup")!.bytes);

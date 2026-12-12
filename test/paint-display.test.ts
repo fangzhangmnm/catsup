@@ -4,6 +4,7 @@
 //   对照都是算出来的：UV 属性的每一格 = 同一个三角形顶点的位置照同一条式子算的；像素 = 造那张画时写进去的字节。
 //   常驻的是「存了再开」那一条（包里的文件夹叫 images、主 JSON 叫 image.json，再开回来显示入口交的一样）；别的是开发时用的。
 //   有角是 NaN 的面：「存了再开」那一条里倒角一条边（绘制工单第 3 刀合了之后补的）。没测的：渲染引擎画出来的样子（无头浏览器的截图探针 scripts/probe-paint-display.mjs）。
+import type { Call, Json } from "../src/document-model/undo/index.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -33,7 +34,7 @@ async function oraBytes(): Promise<Uint8Array> {
   return x instanceof Uint8Array ? x : new Uint8Array(await x.arrayBuffer());
 }
 /** 写一个 property（整个值）。 */
-const setProperty = (guid: Guid, name: string, value: unknown) => ({ name: "document.asset.set_property_values", args: { asset: guid, at: [], ids: [name], values: [value] } });
+const setProperty = (guid: Guid, name: string, value: Json): Call => ({ name: "document.asset.set_property_values", args: { asset: guid, at: [], ids: [name], values: [value] } });
 /** 一个角的 UV = 它的点的位置照这一条算的（只为了有一个算得出来的对照）。 */
 const uvOf = (x: number, y: number, z: number): [number, number] => [Math.fround(1 + 2 * x + 0.5 * z), Math.fround(3 * y + 0.25 * z)];
 
@@ -47,19 +48,19 @@ const blobRegistration = (ora: Uint8Array) => Object.freeze({
 });
 const options = (ora: Uint8Array): DocumentOptions => { let n = 0; return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, PAINT_REGISTRATION, blobRegistration(ora)], unstamped: STANDARD_UNSTAMPED, devChecks: true }; };
 
-function scene(ora: Uint8Array, mapping: unknown): Document {
+function scene(ora: Uint8Array, mapping: Json | undefined): Document {
   const d = withGeometryReadings(createDocument(options(ora)));
   d.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
     { name: "testkit.painting", args: { guid: IMAGE } },
-  ] as never, { label: "scene" });
+  ], { label: "scene" });
   // 角上的 UV 列（值由 writeUvs 另写）
   d.runGesture([
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
     ...(mapping === undefined ? [] : [setProperty(ROOT, "image_mapping", mapping)]),
-  ] as never, { label: "uv" });
+  ], { label: "uv" });
   return d;
 }
 /** 把每个角的 UV 写成它的点的位置照 uvOf 算的：位置从显示交出来的三角形读（米），角从「三角形顶点的位置 = 哪个点」对回去。 */
@@ -70,7 +71,7 @@ function writeUvs(d: Document, src: AssetSceneSource): void {
   for (let i = 0; i < pts.count; i++) at.set(pts.point[i], [pts.attributes.position.array[3 * i], pts.attributes.position.array[3 * i + 1], pts.attributes.position.array[3 * i + 2]]);
   const rows: number[] = [], values: number[] = [];
   for (let c = 0; c < corner.end; c++) { if (!corner.alive(c)) continue; const p = at.get(cp[c])!; rows.push(c); values.push(...uvOf(p[0], p[1], p[2])); }
-  d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: "UVMap", indices: rows, values } }] as never, { label: "uv values" });
+  d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: "UVMap", indices: rows, values } }], { label: "uv values" });
 }
 const MAPPING = { items: { color: { image: { own: IMAGE }, uv: "UVMap" }, tile_uv: { uv: "UVMap" } } };
 /** 等摊开的那一下（它是异步的）。 */
@@ -114,9 +115,9 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     const images = openPaintImagePixels(d, (m) => { throw new Error(m); }), src = new AssetSceneSource(d, ROOT, images);
     eq(JSON.stringify(src.geometry(ROOT)!.imageMapping), JSON.stringify([{ name: "a", uv: "uv:UVMap" }]), "只有读得懂、列在的那一行");
     eq(Object.keys(src.geometry(ROOT)!.tris.attributes).filter((k) => k.startsWith("uv:")).join(" "), "uv:UVMap");
-    d.runGesture([setProperty(ROOT, "image_mapping", { items: [] })] as never, { label: "bad" });
+    d.runGesture([setProperty(ROOT, "image_mapping", { items: [] })], { label: "bad" });
     eq((src.geometry(ROOT)!.imageMapping ?? []).length, 0, "items 不是字典 = 一行都不交");
-    d.runGesture([setProperty(IMAGE, "color_settings", { data: "label", colorspace: "sRGB", alpha_mode: "STRAIGHT" })] as never, { label: "label" });
+    d.runGesture([setProperty(IMAGE, "color_settings", { data: "label", colorspace: "sRGB", alpha_mode: "STRAIGHT" })], { label: "label" });
     eq(src.texture(IMAGE), null, "不认识的 data：这张图的像素这个程序读不了");
     await settle();
     eq(src.texture(IMAGE), null, "等多久都一样（没有去摊开它）");
@@ -124,9 +125,9 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
   });
   it("image_mapping 只住定义：部件的覆盖里写它，命令拒", async () => {
     const d = scene(await oraBytes(), MAPPING), PART = gid(40), HOST = gid(41);
-    d.runGesture([{ name: "document.asset.add", args: { asset: HOST, type: "definitions", properties: {} } }] as never, { label: "host" });
+    d.runGesture([{ name: "document.asset.add", args: { asset: HOST, type: "definitions", properties: {} } }], { label: "host" });
     let threw = "";
-    try { d.runGesture([{ name: "document.part.add", args: { owner: HOST, entry: { guid: PART, asset: ROOT, override: { image_mapping: MAPPING } } } }] as never, { label: "part" }); } catch (e) { threw = String(e); }
+    try { d.runGesture([{ name: "document.part.add", args: { owner: HOST, entry: { guid: PART, asset: ROOT, override: { image_mapping: MAPPING } } } }], { label: "part" }); } catch (e) { threw = String(e); }
     const items = d.reader.find(HOST, ["parts", "items"]);
     assert(threw !== "" || items === undefined || (Array.isArray(items) && items.length === 0), `写不进覆盖里（${threw || "没有抛、也没有加上"}）`);
   });
@@ -145,7 +146,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
       { name: "testkit.painting", args: { guid: IMAGE } },
       { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
       setProperty(ROOT, "image_mapping", MAPPING),
-    ] as never, { label: "scene" });
+    ], { label: "scene" });
     let wrote = false;
     const look = async (doc: Document): Promise<string> => {
       const images = openPaintImagePixels(doc, (m) => { throw new Error(m); }), src = new AssetSceneSource(doc, ROOT, images);
@@ -159,7 +160,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
     };
     await look(d);   // 这一下把 UV 写上
     // 有角是 NaN 的面（绘制工单第 3 刀合了之后补的，2026-12-09）：倒角带是凭空长出来的面，UV 列写了 grown: "nan"，它的角没有位置
-    d.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.2 } }] as never, { label: "bevel" });
+    d.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.2 } }], { label: "bevel" });
     const before = await look(d);
     assert(before.includes("null"), "倒角带的顶点的 UV 是 NaN（拍成 JSON 是 null），原样交给渲染引擎");
     const files = await file.copy().files();

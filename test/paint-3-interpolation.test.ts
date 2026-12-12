@@ -19,7 +19,7 @@ import { memoryFiles } from "../src/catsup-file/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
-import type { Call } from "../src/document-model/undo/index.ts";
+import type { ApiCall } from "../src/systems/api/registry.ts";
 import type { Registration } from "../src/document-model/document/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
@@ -57,7 +57,7 @@ function fresh(weld = false) {
   const doc = withGeometryReadings(createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++stamp}`, now: () => `t${stamp}` }, unstamped: STANDARD_UNSTAMPED, devChecks: true,
     registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, ...(weld ? [WELD] : [])] }));
   const api = weld ? null : new APIRegistry(doc, PRODUCT_API_MODULES);
-  const run = (calls: unknown[]) => { if (api) api.runGesture(calls as Call[]); else doc.runGesture(calls as Call[]); };
+  const run = (calls: readonly ApiCall[]) => { if (api) api.runGesture(calls); else doc.runGesture(calls); };
   run([...emptyMeshCalls(G), { name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
   const t = () => attributeTablesOf(doc.reader, G);
   const s = t(), n = s.rows("corner"), cp = s.column("corner", "point"), pos = s.column("point", "position"), uv: number[] = [], tag: number[] = [];
@@ -133,7 +133,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     // 同时走这两个点的面：焊完各少一个角，那两个角挤成一个
     const both: number[] = [];
     for (let f = 0; f < t().rows("face"); f++) { const ps = ringOf(t(), f).points; if (ps.includes(pa) && ps.includes(pb)) both.push(f); }
-    doc.runGesture([{ name: "testkit.weld_between", args: { guid: G, points: [pa, pb], weights: [1, 3] } }] as Call[]);
+    doc.runGesture([{ name: "testkit.weld_between", args: { guid: G, points: [pa, pb], weights: [1, 3] } }]);
     eq(count(t(), "corner"), before - both.length, "走这两个点的面各少一个角");
     const now = t(), pos = now.column("point", "position"), uv = now.column("corner", "UVMap");
     for (const f of both) {
@@ -144,7 +144,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
   });
   it("细分（修改器）：写了 linear 的小数列混，写了 nearest 的小数列不混", () => {
     const { doc, run, t } = fresh();
-    run(addModifierCalls(G, "subdivision", SD, { levels: 1 }) as unknown[]);
+    run(addModifierCalls(G, "subdivision", SD, { levels: 1 }));
     const a = derivedAttributesOf(doc).get(G);
     if (typeof a === "string") throw new Error(a);
     const last = a.final, stored = t(), had = new Set<string>();
@@ -176,7 +176,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     eq(JSON.stringify(t2.columns("corner").find((c) => c.name === "UVMap")!.inheritance), JSON.stringify(UV.inheritance), "声明四栏都在");
     eq(d2.checkRules().length, 0, "规矩都过");
     // 应用：整份表过一遍 JSON（NaN 写成 null）再写回
-    run(addModifierCalls(G, "subdivision", SD, { levels: 1 }) as unknown[]);
+    run(addModifierCalls(G, "subdivision", SD, { levels: 1 }));
     run([{ name: "modifier.apply", args: { asset: G, modifier: SD } }]);
     const after = t().column("corner", "UVMap");
     let nan = 0;

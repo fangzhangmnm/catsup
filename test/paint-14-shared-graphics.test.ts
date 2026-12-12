@@ -8,7 +8,7 @@ import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document } from "../src/document-model/document/index.ts";
-import { APIRegistry } from "../src/systems/api/registry.ts";
+import { APIRegistry, type ApiCommandMap } from "../src/systems/api/registry.ts";
 import { openPaintImagePixels } from "../src/systems/paint/index.ts";
 import { Painting, type PaintingGraphics } from "../src/paint-blob/painting.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
@@ -20,7 +20,7 @@ import { softPaintingGraphics } from "./painting-kit.ts";
 installDomParserShim();
 
 const ROOT = gid(1), IMAGE = gid(2), COL = "UVMap";
-const BRUSH = { color: [0.9, 0.35, 0.2], hardness: 0.5, accumulate: "max" };
+const BRUSH: ApiCommandMap["paint.stroke"]["brush"] = { color: [0.9, 0.35, 0.2], hardness: 0.5, accumulate: "max" };
 
 /** 软件的显卡接口，装成「建在别人的显卡画面上」的样子；reads = 读回了几次。 */
 function sharedSoft(): { graphics: PaintingGraphics; reads: () => number; handles: unknown[] } {
@@ -35,8 +35,8 @@ function scene(graphics: PaintingGraphics): Scene {
   api.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-  ] as never);
-  api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 48 } }] as never);
+  ]);
+  api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 48 } }]);
   return { d, api };
 }
 /** 画布上第 k 块多边形中间那一点在空间里的位置上点一笔。 */
@@ -46,7 +46,7 @@ function dab(s: Scene, k: number): void {
   for (let i = 0; i < poly.length; i += 2) { u += poly[i]; v += poly[i + 1]; }
   const at = o.positionOn(o.polygonFaces[k][0], u / (poly.length / 2), v / (poly.length / 2))!;
   const tips = new Float64Array(TIP_STRIDE); tips.set([at[0], at[1], at[2], 0.1, 1]);
-  s.api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips, brush: BRUSH } }] as never);
+  s.api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips, brush: BRUSH } }]);
 }
 const paintingOf = (d: Document): Painting => d.reader.blob(IMAGE) as Painting;
 const same = (a: ArrayLike<number>, b: ArrayLike<number>, what: string): void => {

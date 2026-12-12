@@ -51,7 +51,7 @@ doc.runGesture([
   ...emptyMesh(BOX, { name: { value: "box" } }),
   ...emptyMesh(ROOT, { name: { value: "root" }, parts: { items: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] } }),
   { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-] as never);
+]);
 const root = readEditorScene(doc.reader, SCENE)!.root;
 /** 现在在哪一层：住工作台的视图里（上岸表第 125 件）；这一页没有工作台，自己拿着。进一层 / 退一层不是命令。 */
 let layerPath: string[] = [];
@@ -162,7 +162,7 @@ function info() {
   return { pools, skipped: source.skipped };
 }
 (globalThis as { __engineView?: unknown }).__engineView = {
-  run(commands: { name: string; args?: unknown }[]): unknown[] { return doc.runGesture(commands as never); },
+  run(commands: { name: string; args?: unknown }[]): unknown[] { return doc.runGesture(commands); },
   draw, info,
   /** 在屏幕 (x, y)（视口的 px）点一下：交回 pickAt 的结果；面 / 边换成标记、点盖一个小方块（下一次 draw 生效）。 */
   pick(x: number, y: number, opts?: PickOptions): PickHit | null {
@@ -186,7 +186,7 @@ function info() {
   /** 大刀第三十五刀：在屏幕 (x, y) 点一下 = 选（replace / toggle）：pickAt → clickCalls → 一步（进撤销）；没有要写的 = 不开一步。之后高亮照数据。 */
   click(x: number, y: number, mode: SelectMode = "replace"): { hit: PickHit | null; calls: number } {
     const { w, ix } = pickWorld(), hit = pickAt(w, ix, cam, vp, x, y, { tolerance: 8 }), cs = clickCalls(doc.reader, SCENE, layerPath, hit, mode);
-    if (cs.length) doc.runGesture(cs as never);
+    if (cs.length) doc.runGesture(cs);
     dot.style.display = "none"; fromData = true;
     return { hit, calls: cs.length };
   },

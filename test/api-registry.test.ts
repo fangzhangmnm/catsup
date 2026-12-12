@@ -3,7 +3,7 @@
 //   那个文件里各种样子的用例（CASES）和「只有登记册叫底下那张表的 define」的守卫原样搬过来。
 // 产品的登记从 scripts/gen-commands.mts 拿（文件模型 API + 自由建模）；系统层的命令现在产品里一条都没有，这里用一个测试的模块 test.* 验。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { APIRegistry, CommandCanceled, commandsThroughApi, compileParams, type ApiModule, type ParameterSchema } from "../src/systems/api/index.ts";
+import { APIRegistry, CommandCanceled, commandsThroughApi, compileParams, defineCommand, type ApiCommandMap, type ApiModule, type CallResult, type CommandContext, type InferArgs, type ParameterSchema } from "../src/systems/api/index.ts";
 import { version } from "../src/backward-compatibility/index.ts";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { PRODUCT_API_MODULES, commandsPage, productDocument } from "../scripts/gen-commands.mts";
@@ -61,20 +61,48 @@ describe("参数的 schema（API 的；十一种里的十种 + 整份参数）",
 });
 
 // ---- 一个测试的系统层模块 ----
+// 给 API 加类型的工单第 5 刀（2026-12-12，Claude Fable 5.2）：test.* 不进 ApiCommandMap（进了，总接线「登记的命令 = 表」那一句断言就红）。
+//   这个文件自己立一张表 TestCommandMap = 产品的表 + test.*，登记处和命令的上下文各照这张表看一眼（TestRegistry、testContext）：
+//   整个文件里只有 fresh() 和 testContext() 两处把登记处、上下文换成照这张表的样子；叫命令的名字和参数不强转。
 const LAYER = (g: string) => ({ asset: g, type: "layers", properties: { name: { value: "x" } } });
 const GUIDP = { schema: { kind: "guid" } } as const;
-const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "system", commands: [
-  { name: "test.add_two", doc: "Adds two layers.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.b as string)); return 2; } },
-  { name: "test.add_then_throw", doc: "Adds a layer, then throws.", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); throw new Error("test.addThenThrow: not now"); } },
-  { name: "test.add_then_refused", doc: "Adds a layer, then adds it again (the document refuses).", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.a as string)); } },
-  { name: "test.add_then_cancel", doc: "Adds a layer, then says it cannot go on.", params: { a: GUIDP }, run(ctx, x, comment) { comment({ code: "early" }); ctx.call("document.asset.add", LAYER(x.a as string)); throw new CommandCanceled({ code: "cannotGoOn", guid: x.a as string }); } },
-  { name: "test.nest", doc: "Calls test.addTwo, a command with bad args, and says a word itself.", params: { a: GUIDP, b: GUIDP }, run(ctx, x, comment) { ctx.call("test.add_two", { a: x.a, b: x.b }); ctx.call("document.asset.add", { asset: 3 }); comment({ code: "nested", count: 2 }); return ctx.reader.has(x.a as string); } },
-  { name: "test.nothing", doc: "Does nothing.", params: {}, run() { /* 什么都不做 */ } },
+const P_A = { a: GUIDP } as const, P_AB = { a: GUIDP, b: GUIDP } as const, P_NONE = {} as const;
+/** test.* 的命令名 → 参数类型（先写类型、声明照它用同一份参数表：声明里的 run 要叫 test.*，表从声明推会绕回自己）。 */
+type TestCommandMap = ApiCommandMap & { "test.add_two": InferArgs<typeof P_AB>; "test.add_then_throw": InferArgs<typeof P_A>; "test.add_then_refused": InferArgs<typeof P_A>; "test.add_then_cancel": InferArgs<typeof P_A>; "test.nest": InferArgs<typeof P_AB>; "test.nothing": InferArgs<typeof P_NONE>; "test.results": InferArgs<typeof P_AB> };
+const TEST_COMMANDS = [
+  defineCommand({ name: "test.add_two", doc: "Adds two layers.", params: P_AB, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a)); ctx.call("document.asset.add", LAYER(x.b)); return 2; } }),
+  defineCommand({ name: "test.add_then_throw", doc: "Adds a layer, then throws.", params: P_A, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a)); throw new Error("test.addThenThrow: not now"); } }),
+  defineCommand({ name: "test.add_then_refused", doc: "Adds a layer, then adds it again (the document refuses).", params: P_A, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a)); ctx.call("document.asset.add", LAYER(x.a)); } }),
+  defineCommand({ name: "test.add_then_cancel", doc: "Adds a layer, then says it cannot go on.", params: P_A, run(ctx, x, comment) { comment({ code: "early" }); ctx.call("document.asset.add", LAYER(x.a)); throw new CommandCanceled({ code: "cannotGoOn", guid: x.a }); } }),
+  defineCommand({ name: "test.nest", doc: "Calls test.addTwo, a command with bad args, and says a word itself.", params: P_AB, run(ctx, x, comment) {
+    testContext(ctx).call("test.add_two", { a: x.a, b: x.b });
+    // @ts-expect-error 故意给 schema 不对的参数：编译器拦，运行时说 badArgs
+    ctx.call("document.asset.add", { asset: 3 });
+    comment({ code: "nested", count: 2 }); return ctx.reader.has(x.a);
+  } }),
+  defineCommand({ name: "test.nothing", doc: "Does nothing.", params: P_NONE, run() { /* 什么都不做 */ } }),
   // call 交回做没做成（2026-12-05）：加一样 → 删一个不在的主人的部件（元婴说做不了）→ 样子不对的参数 → 叫一条自己说做不了的系统层的命令；把四次交回的原样交出去
-  { name: "test.results", doc: "Gives back what four calls gave back.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { return [ctx.call("document.asset.add", LAYER(x.a as string)), ctx.call("document.part.delete", { owner: x.b, parts: ["p"] }), ctx.call("document.asset.add", { asset: 3 }), ctx.call("test.add_then_cancel", { a: x.b })]; } },
-] };
+  defineCommand({ name: "test.results", doc: "Gives back what four calls gave back.", params: P_AB, run(ctx, x) {
+    return [
+      ctx.call("document.asset.add", LAYER(x.a)),
+      ctx.call("document.part.delete", { owner: x.b, parts: ["p"] }),
+      // @ts-expect-error 故意给 schema 不对的参数
+      ctx.call("document.asset.add", { asset: 3 }),
+      testContext(ctx).call("test.add_then_cancel", { a: x.b }),
+    ];
+  } }),
+] as const;
+const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "system", commands: TEST_COMMANDS };
+type TestCall = { [N in keyof TestCommandMap]: { readonly name: N; readonly args?: TestCommandMap[N] } }[keyof TestCommandMap];
+/** 装着 test.* 的登记处：叫命令的四个入口照 TestCommandMap 收，别的口原样。 */
+interface TestRegistry extends Omit<APIRegistry, "appendCommand" | "runGesture" | "adjustLastGesture"> {
+  appendCommand<N extends keyof TestCommandMap>(name: N, args: TestCommandMap[N]): unknown;
+  runGesture(commands: readonly TestCall[]): unknown[];
+  adjustLastGesture(step: number, commands: readonly TestCall[]): number | null;
+}
+function testContext(ctx: CommandContext): { call<N extends keyof TestCommandMap>(name: N, args: TestCommandMap[N]): CallResult } { return ctx as unknown as ReturnType<typeof testContext>; }
 const A = gid(0xa1), B = gid(0xa2), C = gid(0xa3), D = gid(0xa4);
-function fresh() { const doc = productDocument(); return { doc, api: new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]) }; }
+function fresh(): { doc: ReturnType<typeof productDocument>; api: TestRegistry; raw: APIRegistry } { const doc = productDocument(), raw = new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]); return { doc, raw, api: raw as unknown as TestRegistry }; }
 const there = (doc: { reader: { has(g: string): boolean } }, ...gs: string[]) => gs.map((g) => (doc.reader.has(g) ? "1" : "0")).join("");
 
 describe("APIRegistry：登记", () => {
@@ -106,6 +134,7 @@ describe("APIRegistry：查参数的 schema，交给该跑的那一家", () => {
     api.beginGesture("t");
     const before = [...doc.reader.guids()].length;
     for (const c of api.commands()) {
+      // @ts-expect-error 名字是变量、参数故意多一个不认识的键：每条命令都要在运行时说 badArgs
       eq(api.appendCommand(c.name, { zzzNotAParam: 1 }), undefined, `${c.name} 交回 undefined`);
       const said = api.lastComments();
       assert(said.length === 1 && said[0].code === "badArgs" && String(said[0].why).startsWith(`${c.name}: `), `${c.name} 说一句 badArgs，实得 ${J(said)}`);
@@ -117,6 +146,7 @@ describe("APIRegistry：查参数的 schema，交给该跑的那一家", () => {
     const { doc, api } = fresh();
     api.beginGesture("t");
     api.appendCommand("document.asset.add", LAYER(A));
+    // @ts-expect-error 故意叫没登记的名字：编译器拦，运行时抛
     throwsRe(() => api.appendCommand("nope.nope", {}), /no command named nope\.nope/, "没登记的名字");
     throwsRe(() => api.appendCommand("document.asset.add", LAYER(A)), /./, "元婴拒了");
     eq(J(api.lastComments()), "[]", "抛了 = 没说话");
@@ -198,10 +228,11 @@ describe("APIRegistry：系统层的命令", () => {
 
 describe("叫命令经 APIRegistry 的包装（commandsThroughApi）", () => {
   it("手势和历史的口走 APIRegistry；APIRegistry 上没有的叫命令的口碰了就抛；读照旧是文档的", () => {
-    const { doc, api } = fresh(), d = commandsThroughApi(doc, api);
-    d.runGesture([{ name: "test.add_two", args: { a: A, b: B } }] as never);
+    const { doc, raw } = fresh(), d = commandsThroughApi(doc, raw);
+    // 系统层的命令用产品里的一条（part.add_child）：包装照 ApiCommandMap 收，test.* 不在那张表里
+    d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { geometry_type: { value: "empty" } } } }, { name: "part.add_child", args: { owner: A, geometry_type: "empty", new_asset: B, new_part: C } }]);
     eq(there(d, A, B), "11", "系统层的命令叫得到（直接对着文档叫不到）");
-    throwsRe(() => doc.runGesture([{ name: "test.add_two", args: { a: C, b: D } }] as never), /./, "对照：文档不认识系统层的命令");
+    throwsRe(() => doc.runGesture([{ name: "part.add_child", args: { owner: A, geometry_type: "empty", new_asset: D, new_part: C } }]), /./, "对照：文档不认识系统层的命令");
     for (const k of ["modifyPreviousCommand", "gestureCommands", "commandNames"] as const) throwsRe(() => (d as unknown as Record<string, unknown>)[k], /commands go through the APIRegistry/, k);
     eq(d.canUndo(), true); eq(typeof d.checkRules, "function");
   });

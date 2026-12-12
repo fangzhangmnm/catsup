@@ -20,10 +20,10 @@ api.runGesture([
   { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
   { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
   { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
-] as never);
+]);
 // 加的列默认填 0；「开始画」那一步会把现有的角全部写成 NaN（数据契约第二节）。这里照它做一遍：直接对着文档写（API 的参数的 schema只收有限的数）。
 const corners = d.reader.table(ROOT, "corner")!.end;
-d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
+d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }], { label: "no place" });
 
 /** 每张活着的、有位置的面在画布上的多边形。 */
 function polygons(): Map<number, number[][]> {
@@ -55,12 +55,12 @@ function draw(file: string, title: string, fresh: ReadonlySet<number>): void {
   console.log(`${file}: ${title} · ${w} × ${h} · ${P.size} faces`);
 }
 
-const first = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }] as never) as [{ placed: number[] }])[0];
+const first = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }])[0];
 draw("1-first.svg", "头一次铺（一米 16 格）", new Set(first.placed));
-api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0, 5], width: 0.2 } }] as never);
-api.runGesture([{ name: "mesh.extrude_faces", args: { asset: ROOT, faces: [1], along: 0.25 } }] as never);
+api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0, 5], width: 0.2 } }]);
+api.runGesture([{ name: "mesh.extrude_faces", args: { asset: ROOT, faces: [1], along: 0.25 } }]);
 console.log("after edits:", api.lastComments().map((c) => c.code).join(" ") || "ok");
-const keep = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }] as never) as [{ placed: number[] }])[0];
+const keep = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }])[0];
 draw("2-keep.svg", "改了几刀之后再铺（keep）：蓝 = 这一次铺的", new Set(keep.placed));
-const move = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }] as never) as [{ placed: number[] }])[0];
+const move = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }]) as [{ placed: number[] }])[0];
 draw("3-move.svg", "重排（move）：每张面都重新找地方", new Set(move.placed));

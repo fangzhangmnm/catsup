@@ -3,7 +3,8 @@
 // 几何类型的规矩：mesh 的定义每条命令之后真相六列都在（可以一行都没有）。上岸表第 112 件（2026-11-30）起标准的登记单里 document.asset.add 在同一条命令里把六列建好，
 //   emptyMeshCalls 只剩那一条 document.asset.add；testkit.newMesh 给不走 document.asset.add 的测试命令用（自己建，已经在的不动）。
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
-import type { Call, Json } from "../src/document-model/undo/index.ts";
+import type { Json } from "../src/document-model/undo/index.ts";
+import type { ApiCall } from "../src/systems/api/registry.ts";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
@@ -15,7 +16,7 @@ const SPECS = MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({
   spec: { name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) },
 }));
 /** 一个手势里跑的几条命令：建一个 mesh 的定义，带着一行都没有的真相六列。properties = 别的 property（名字、部件……）。 */
-export function emptyMeshCalls(guid: string, properties: Readonly<Record<string, Json>> = {}): Call[] {
+export function emptyMeshCalls(guid: string, properties: Readonly<Record<string, Json>> = {}): Extract<ApiCall, { readonly name: "document.asset.add" }>[] {
   return [
     // 上岸表第 112 件（2026-11-30）：标准的登记单里 document.asset.add 在同一条命令里照几何类型的登记建真相六列，不用再跟六条 document.asset.add_attribute
     { name: "document.asset.add", args: { asset: guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
