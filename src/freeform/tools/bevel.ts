@@ -18,6 +18,24 @@ import type { CommandComment } from "../../document-model/undo/index.ts";
 import type { ApiCall, ApiCommandMap } from "../../systems/api/index.ts";
 /** mesh.bevel_edges 的参数去掉点名的那一格（mesh.bevel_points 的参数是它的一部分）。 */
 type BevelSharedArgs = Omit<ApiCommandMap["mesh.bevel_edges"], "edges">;
+/** 工具条、调整面板交给命令的那几个参数各是哪一种（和 src/freeform/commands.ts 的 BEVEL_PARAMS 一致；对不上编译器报）。percent 是工具自己的（百分比量法下的宽）。 */
+const BEVEL_EXTRA_KIND = {
+  offset_type: "string", segments: "number", profile: "number", clamp_overlap: "boolean", loop_slide: "boolean", mark_seam: "boolean", mark_sharp: "boolean",
+  miter_outer: "string", miter_inner: "string", spread: "number", vmesh_method: "string", percent: "number",
+} as const satisfies { [K in BevelExtraKey]: BevelSharedArgs[K] extends string | undefined ? "string" : BevelSharedArgs[K] extends number | undefined ? "number" : "boolean" } & { percent: "number" };
+type BevelExtraKey = "offset_type" | "segments" | "profile" | "clamp_overlap" | "loop_slide" | "mark_seam" | "mark_sharp" | "miter_outer" | "miter_inner" | "spread" | "vmesh_method";
+/** 工具选项的值进倒角的唯一一道门：每个键照 BEVEL_EXTRA_KIND 收窄；值不是那一种（工具选项的声明和命令的参数对不上，写程序的人的错）= 抛，工具的底座接成「没做成：……」。 */
+function admitExtra(from: string, raw: Readonly<Record<string, unknown>>): Partial<Pick<BevelSharedArgs, BevelExtraKey>> & { percent?: number } {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v === undefined) continue;
+    const want = (BEVEL_EXTRA_KIND as Readonly<Record<string, string>>)[k];
+    if (want === undefined) throw new Error(`倒角：${from}给了不认识的选项 ${k}`);
+    if (typeof v !== want) throw new Error(`倒角：${from}的选项 ${k} 要 ${want}，给的是 ${JSON.stringify(v)}（${typeof v}）`);
+    out[k] = v as string | number | boolean;
+  }
+  return out as Partial<Pick<BevelSharedArgs, BevelExtraKey>> & { percent?: number };
+}
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
@@ -90,25 +108,22 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   let shiftAt: number | null = null, cur = 0;
   const what = kind === "edges" ? `${rows.length} 条边` : `${rows.length} 个点`, verb = kind === "edges" ? "倒角" : "倒点";
   let width = 0, typed: number | null = null, last = at, done: number | null = null;
-  let segKeep: string | number | boolean | null = null;   // 打了 /N、*N 之前的段数（份数删掉时回到它）
+  let segKeep: number | null = null;   // 打了 /N、*N 之前的段数（份数删掉时回到它）
   /** 宽度以外的那些（Blender 调整面板的全套）：起头 = 工具条上设好的（配置表 offset 那一行的 bevel* 几格；user 11-28「选了边或点就露倒角的选项」），落定后的小窗里再改。 */
-  type Extra = Readonly<Record<string, string | number | boolean>>;
+  type Extra = Readonly<Partial<Pick<BevelSharedArgs, BevelExtraKey>> & { percent?: number }>;
   const tb = ctx.config.options;
   const TB: readonly (readonly [string, string])[] = [["bevelOffsetType", "offset_type"], ["bevelSegments", "segments"], ["bevelProfile", "profile"], ["bevelClamp", "clamp_overlap"],
     ["bevelVmesh", "vmesh_method"], ["bevelMarkSeam", "mark_seam"], ["bevelMarkSharp", "mark_sharp"],
     ...(kind === "edges" ? [["bevelLoopSlide", "loop_slide"], ["bevelMiterOuter", "miter_outer"], ["bevelMiterInner", "miter_inner"], ["bevelSpread", "spread"]] as const : [])];
-  let extra: Extra = Object.fromEntries(TB.filter(([k]) => tb[k] !== undefined).map(([k, a]) => [a, tb[k]]));
+  let extra: Extra = admitExtra("工具条", Object.fromEntries(TB.filter(([k]) => tb[k] !== undefined).map(([k, a]) => [a, tb[k]])));
   const pctMode = extra.offset_type === "percent";
   /** 百分比量法：鼠标走一英寸 = 100%（照 Blender value_scale_per_inch；英寸 = 96 个度量单位）。宽（小窗起头用）= 百分数 × 量宽那条边的长度。 */
   const refLen = len3(applyM(lin, d));
   const callsFor = (wd: number, ex: Extra, rows: readonly number[] = rows0): readonly ApiCall[] => {
     const pct = ex.offset_type === "percent";
-    // 工具选项的值只知道是字、数、真假之一：照命令的参数各是哪一种收进来（不是那一种的不带）
-    const args: { -readonly [K in keyof BevelSharedArgs]: BevelSharedArgs[K] } = { asset: layer, width: pct ? Number(ex.percent) : wd / scale };
-    for (const k of ["offset_type", "miter_outer", "miter_inner", "vmesh_method"] as const) { const v = ex[k]; if (typeof v === "string") args[k] = v; }
-    for (const k of ["segments", "profile"] as const) { const v = ex[k]; if (typeof v === "number") args[k] = v; }
-    for (const k of ["clamp_overlap", "loop_slide", "mark_seam", "mark_sharp"] as const) { const v = ex[k]; if (typeof v === "boolean") args[k] = v; }
-    if (ex.spread !== undefined) args.spread = Number(ex.spread) / scale;
+    // ex 进门时（admitExtra）已经照命令的参数收窄过：直接展开
+    const { percent, spread, ...rest } = ex;
+    const args: BevelSharedArgs = { ...rest, asset: layer, width: pct ? Number(percent) : wd / scale, ...(spread !== undefined ? { spread: spread / scale } : {}) };
     return [...(rows === rows0 ? adopt : []), kind === "edges" ? { name: "mesh.bevel_edges", args: { ...args, edges: rows } } : { name: "mesh.bevel_points", args: { ...args, points: rows } }];
   };
   const run = (c: ToolCtx, s: PointerSample): readonly ApiCall[] | null => {
@@ -185,7 +200,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
         { key: "mark_seam", def: bo("标接缝", false) },
         { key: "mark_sharp", def: bo("标硬边", false) },
       ];
-      const values: Record<string, string | number | boolean> = Object.fromEntries(fields.map((f) => [f.key, extra[f.key] ?? f.def.def]));
+      const values: Record<string, string | number | boolean> = Object.fromEntries(fields.map((f) => [f.key, (extra as Readonly<Record<string, string | number | boolean | undefined>>)[f.key] ?? f.def.def]));
       values.width = done;
       return {
         title: verb, fields, values,
@@ -193,11 +208,12 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
           const wd = Number(v.width), seg = Math.round(Number(v.segments)), pf = Number(v.profile);
           if (!(wd > 0) || !(seg >= 1 && seg <= BEVEL_SEGMENTS_MAX) || !(pf >= 0 && pf <= 1)) return null;
           if (v.offset_type === "percent" && !(Number(v.percent) > 0 && Number(v.percent) <= 100)) return null;
-          const ex: Record<string, string | number | boolean> = {};
-          for (const f of fields) if (f.key !== "width" && f.key !== "percent" && v[f.key] !== undefined) ex[f.key] = v[f.key] as string | number | boolean;
-          ex.segments = seg;
-          if (v.offset_type === "percent") ex.percent = Number(v.percent);
-          if (!E) for (const k of ["loop_slide", "miter_outer", "miter_inner", "spread"]) delete ex[k];
+          const raw: Record<string, unknown> = {};
+          for (const f of fields) if (f.key !== "width" && f.key !== "percent" && v[f.key] !== undefined) raw[f.key] = v[f.key];
+          raw.segments = seg;
+          if (v.offset_type === "percent") raw.percent = Number(v.percent);
+          if (!E) for (const k of ["loop_slide", "miter_outer", "miter_inner", "spread"]) delete raw[k];
+          const ex = admitExtra("调整面板", raw);
           extra = ex;
           return callsFor(wd, ex);
         },
