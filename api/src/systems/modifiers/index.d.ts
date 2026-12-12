@@ -1,6 +1,7 @@
-import type { ApiModule } from "../api/registry.ts";
+import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { type AssetReader, type Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
+import { modifierCommands } from "./commands.ts";
 import type { ClipPlaneOf } from "./modifier.ts";
 import { ModifierRegistry } from "./registry.ts";
 export { Modifier } from "./modifier.ts";
@@ -13,7 +14,7 @@ export type { ModifierStanding } from "./registry.ts";
 /** 产品里有哪几种修改器。 */
 export declare const MODIFIER_REGISTRY: ModifierRegistry;
 /** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）；1.2.0 = 加了 modifier.move（工单第 6 刀，2026-12-08）。 */
-export declare const MODIFIERS_API: ApiModule;
+export declare const MODIFIERS_API: ApiModule<CommandNamesOf<ReturnType<typeof modifierCommands>>>;
 /** 清单从哪来（递给 derived attributes）。 */
 export declare const MODIFIER_STEPS: import("../../derived-data/derived-attributes/step.ts").StepSource;
 /** 一样东西挪点时夹在哪几个坐标面上（递给管几何的那一家；它不认识修改器）：清单里这一刻算的每个修改器交的 clipPlanes 合起来。人关着的、不算的不交。 */

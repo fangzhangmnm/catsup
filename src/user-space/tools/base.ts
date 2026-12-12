@@ -57,7 +57,8 @@
 //   · state.handles 是算出来的数据：底座开一本文档的账，页面来取账（cursor().take）或者读 state 时，先看文档的账和 handles 那组选项变没变，
 //     有变才重算（撤销、重做、马后炮改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Call, CommandComment } from "../../document-model/undo/index.ts";
+import type { CommandComment } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/editor-scene/index.ts";
@@ -213,7 +214,8 @@ export interface ToolDoc {
   beginGesture(label: string): void;
   insertMark(): number;
   rollbackToMark(mark: number): void;
-  appendCommand(name: string, args?: Call["args"]): unknown;
+  /** 跑一条（APIRegistry 的同名口）：整条递，名字和参数的对应在类型上不丢。 */
+  appendCall(call: ApiCall): unknown;
   publishFrame(): void;
   commitGesture(): "committed" | "nothing";
   cancelGesture(): void;
@@ -224,7 +226,7 @@ export interface ToolDoc {
   /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */
   topHistoryStep(): number | null;
   /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
-  runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
+  runGesture(commands: readonly ApiCall[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
   readonly writeLocked: boolean;   // 第六十刀：照办那一小段锁着时不问
   /** 行号反查的放法（文档现成的两个口 + 订阅；上岸表第 95 件）：底座自己不碰，只递给 followEditLayer（只给当前编辑到的这一层留着）。 */
   thingsWithRowReferrers(): Guid[];
@@ -522,7 +524,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing, g.last) : g.gesture.frame(ctx, g.last);
     const comments: CommandComment[] = [];
     try {
-      if (calls) for (const c of calls) { doc.appendCommand(c.name, c.args); comments.push(...doc.lastComments()); }
+      if (calls) for (const c of calls) { doc.appendCall(c); comments.push(...doc.lastComments()); }
       doc.publishFrame();
     } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     g.comments = comments;
@@ -684,11 +686,12 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const secondary = (at: PointerSample): void => {
     if (!g) return;
     const gs = g.gesture;
-    let calls: readonly Call[] | null = null;
-    if (gs.secondary && !atMark(() => { calls = gs.secondary!(ctxOf(), at); })) return;
+    const got: { calls: readonly ApiCall[] | null } = { calls: null };
+    if (gs.secondary && !atMark(() => { got.calls = gs.secondary!(ctxOf(), at); })) return;
+    const calls = got.calls;
     if (!calls) { endGesture("cancel", "取消了这一下"); return; }
     const comments: CommandComment[] = [];
-    try { for (const c of calls as readonly Call[]) { doc.appendCommand(c.name, c.args); comments.push(...doc.lastComments()); } doc.publishFrame(); }
+    try { for (const c of calls) { doc.appendCall(c); comments.push(...doc.lastComments()); } doc.publishFrame(); }
     catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     g.comments = comments;
     flushMarks();
@@ -940,7 +943,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const r = f ? f(ctx, at) : null;
       flushMarks();
       if (r?.first?.length) {   // 弹之前先跑的一步（先只选点中的那一个）：一步、进撤销；被拒 = 不弹、提示行说为什么
-        try { doc.beginGesture("选"); for (const c of r.first) doc.appendCommand(c.name, c.args); doc.publishFrame(); doc.commitGesture(); }
+        try { doc.beginGesture("选"); for (const c of r.first) doc.appendCall(c); doc.publishFrame(); doc.commitGesture(); }
         catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `没做成：${(e as Error).message}` }); return; }
       }
       const bands = r ? layoutContextMenu(r) : [];   // 排成几栏归中心表（context-menu.ts；2026-12-02 胶囊退役）

@@ -8,7 +8,7 @@
 //   · 吸附（总开关开着）：取整 = 距离取吸附长度的整数倍；吸到几何 = 抓住的那一点落到吸到的点在法向上的投影。Shift = 微调（× 0.1）。
 //   · 打数 = 走多远（带单位；负数 = 收缩）。不认份数（/N、*N）：膨胀没有「几份」的意思。
 //   · 等厚（Blender 的 Offset Even，默认关）：工具仪表盘上的一格、马后炮里也能改；拖着时按一下 Alt = 这一下切等厚（2026-12-08，user「那么做」；底座的 altToggles）。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -57,7 +57,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);
   const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
-  let t: Target, adopt: readonly Call[] = [];
+  let t: Target, adopt: readonly ApiCall[] = [];
   if (own && !inSel) {   // 按在选区外的东西上 = 膨胀它，选区先换成它（同挤出）
     t = { faces: hit.domain === "face" ? [hit.row] : [], edges: hit.domain === "edge" ? [hit.row] : [], points: hit.domain === "point" ? [hit.row] : [] };
     adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");
@@ -98,14 +98,14 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const v = amountAlong(s);
     return snapOn && so.snapToGrid === true ? Math.round(v / Ls) * Ls || 0 : v;
   };
-  const callsFor = (d: number, on: { readonly t: Target; readonly adopt: readonly Call[] } = { t, adopt }): readonly Call[] => {
+  const callsFor = (d: number, on: { readonly t: Target; readonly adopt: readonly ApiCall[] } = { t, adopt }): readonly ApiCall[] => {
     const geom = { ...(on.t.faces.length ? { faces: on.t.faces } : {}), ...(on.t.edges.length ? { edges: on.t.edges } : {}), ...(on.t.points.length ? { points: on.t.points } : {}) };
     return [...on.adopt, { name: "mesh.shrink_fatten", args: { asset: layer, ...geom, distance: d / alongScale, ...(even ? { even: true } : {}) } }];
   };
   const say = (c: ToolCtx, s: PointerSample, d: number): void => {
     c.hint(`${d < 0 ? "收缩" : "膨胀"} ${what} ${fmtLen(Math.abs(d))}（每个点沿自己的法向${even ? "、等厚" : ""}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
   };
-  const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+  const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly ApiCall[] | null => {
     even = c.config.options.even === true;
     const d = solve(c, s, typed);
     say(c, s, d); done = d;
@@ -129,7 +129,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
         { key: "even", def: { kind: "bool", label: "等厚", def: even, scope: "session" } as OptionDef },
       ];
       /** 再做一次上一步（Shift+R）：对现在的选区（读活的）照这些参数再做一次。换了一层、没有选区 = null。 */
-      const again = (now: Guid | null, d: number): readonly Call[] | null => {
+      const again = (now: Guid | null, d: number): readonly ApiCall[] | null => {
         if (now !== layer) return null;
         const live: Target = { faces: selectedElements(ctx.reader, layer, "face"), edges: selectedElements(ctx.reader, layer, "edge"), points: selectedElements(ctx.reader, layer, "point") };
         return live.faces.length + live.edges.length + live.points.length ? callsFor(d, { t: live, adopt: [] }) : null;

@@ -17,7 +17,7 @@
 //   下一刀统筹定那个口）；落定之后提示行不说「拉出了 X：落在 Y 上」（底座没有落定之后的口）；点一下还是拖看输入抽象层分的 at.motion（2026-11-30 前是自己量挪了多远）；
 //   落点在按下那一刻定一次（老的每帧按按下那一点重找一遍，转视角会跳）；第一步里打数不起作用（底座照样收字，这一步不看它）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { worldPerPx } from "../../view/camera.ts";
@@ -270,18 +270,18 @@ export const CREATE_TOOL: ToolClass = {
       // 第二步：拖出来的尺寸、朝向 = base + (指针现在绕法向的角 − refAng)
       let phase: "size" | "orient" = "size", size = 0, aspect = 1, spin = 0, base = 0, refAng: number | null = null;
       let pressAt: { x: number; y: number } | null = null, turning = false;
-      let lastCalls: readonly Call[] | null = null;   // 第一步最后一帧交的（第一步里打了数：底座改问 typed，交回这一份，样子不变）
+      let lastCalls: readonly ApiCall[] | null = null;   // 第一步最后一帧交的（第一步里打了数：底座改问 typed，交回这一份，样子不变）
       let typedAng: number | null = null;   // 第二步里打着的角度（打了数底座问 typed、不问 frame；frame 来了 = 没在打）：右键落定时按它
 
       const align0 = alignOf(A);
       /** 圆的段数：手势里滚轮改（只管这一下）。 */
       let seg = SEGMENTS;
-      const callOf = (sizeW: number, sp: number, asp: number, align: Align, seg: number): Call => {
+      const callOf = (sizeW: number, sp: number, asp: number, align: Align, seg: number): ApiCall => {
         const { frame, size: sz } = plan(sizeW, sp, asp, align);
-        return { name: "mesh.add_primitive", args: { asset: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } } as Call;
+        return { name: "mesh.add_primitive", args: { asset: layer, kind, frame: { o: xyz(frame.o), x: xyz(frame.x), y: xyz(frame.y), z: xyz(frame.z) }, size: sz, ...(P.round ? { segments: seg } : {}) } };
       };
       let last: { sizeW: number; sp: number; asp: number } | null = null;   // 最近交出去的那一份的参数（落定的就是最后一帧的：小窗从它起）
-      const callFor = (sizeW: number, sp: number, asp: number): Call => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, seg); };
+      const callFor = (sizeW: number, sp: number, asp: number): ApiCall => { last = { sizeW, sp, asp }; return callOf(sizeW, sp, asp, align0, seg); };
       const say = (sizeW: number, sp: number, asp: number): string =>
         `拉出${P.label}（${Math.abs(asp - 1) > 1e-9 ? `宽 ${fmtLen(sizeW)} × 深 ${fmtLen(sizeW * asp)}` : `${P.measure} ${fmtLen(sizeW)}`}${sp ? ` · 朝向 ${fmtDeg(sp)}` : ""}${P.round ? ` · ${seg} 段` : ""}）`;
       /** 拖出来的尺寸（世界长度：边长 / 直径 = 拖的距离 × 2）；没拖 / 量不出 = null。 */
@@ -332,7 +332,7 @@ export const CREATE_TOOL: ToolClass = {
         c.guides(gs);
       };
       /** 第二步的一帧：环 + 提示（还没转 = 怎么用；转了 = 现在多大、朝哪）+ 调用。 */
-      const orientCalls = (c: ToolCtx, sp: number): readonly Call[] => {
+      const orientCalls = (c: ToolCtx, sp: number): readonly ApiCall[] => {
         ring(c, sp);
         c.hint(sp ? say(size, sp, aspect) : "拉出 ②/②：转一转定朝向（鼠标绕着环转 / 笔按下拖着转；每 90° 和贴轴会吸）");
         return [callFor(size, sp, aspect)];

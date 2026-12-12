@@ -8,7 +8,7 @@
 //     开着时标题后面写焊掉了几个点（命令说的 merged）/ 没焊（weldSkipped）。
 // 用它的那一项只交一样东西：给一个焊接距离（不焊 = null）要交哪几条调用。
 
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { LastStepEdit } from "./tool.ts";
 
 /** 自动焊接的出厂距离 = mesh.merge 的 distance 的默认（0.0001 米，同按距离合并）。 */
@@ -21,7 +21,7 @@ export function weldedCount(said: readonly { readonly code: string }[]): number 
 }
 
 /** 带自动焊接的马后炮。title = 那一步的名字；callsOf(焊接距离 | null) = 照这个参数重做那一步要交的调用（落定时交的那一份 = callsOf(null)）。 */
-export function autoWeldLastStepEdit(title: string, callsOf: (weld: number | null) => readonly Call[]): LastStepEdit {
+export function autoWeldLastStepEdit(title: string, callsOf: (weld: number | null) => readonly ApiCall[]): LastStepEdit {
   const S = "session" as const;
   let welding = false;
   return {

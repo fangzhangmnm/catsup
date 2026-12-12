@@ -13,9 +13,9 @@ import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.
 import { copyJson, type Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
-import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf, type GeometryCommandName, type GeometryInstruction, type GeometryInstructionArgsMap } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PLACEMENT_SCHEMA, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type TransformArg } from "../api/transform-schema.ts";
+import { PLACEMENT_SCHEMA, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg, type Vec3Arg } from "../api/transform-schema.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { IDENTITY, axisAngleOf, fold, originMoved, overParent, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
@@ -27,10 +27,16 @@ function cancel(cmd: string, code: string, fields: Readonly<Record<string, strin
 }
 
 /** 叫一条命令；那一条没做 = 外面这一条跟着不做（抛它说的那一句：APIRegistry 把这一条退回去、说那一句）。 */
-function call(ctx: CommandContext, name: string, args: Json): unknown {
-  const r: CallResult = ctx.call(name, args);
+function call<N extends keyof ApiCommandMap>(ctx: CommandContext, name: N, args: ApiCommandMap[N]): unknown {
+  return outOf(ctx.call(name, args));
+}
+function outOf(r: CallResult): unknown {
   if (!r.done) throw new CommandCanceled(r.said);
   return r.out;
+}
+/** 同 call，叫的是 ctx.geometryCommand 交回的那条命令：参数 = 那件事定死的那一份。 */
+function callGeometry<W extends GeometryInstruction>(ctx: CommandContext, name: GeometryCommandName<W>, args: GeometryInstructionArgsMap[W]): unknown {
+  return outOf(ctx.call(name, args));
 }
 
 // ---- 读 ----
@@ -70,7 +76,7 @@ function writeBlock(block: Json | undefined, p: Vec3, R: Mat3 | null, S: Vec3 | 
 }
 
 // ---- 参数里的一块变换 ----
-const vec3Shape = VEC3_SCHEMA, transformShape = TRANSFORM_SCHEMA;   // 三条变换的命令共用的样子（src/systems/api/transform-schema.ts）
+const vec3Schema = VEC3_SCHEMA, transformSchema = TRANSFORM_SCHEMA;   // 三条变换的命令共用的 schema（src/systems/api/transform-schema.ts）
 const OWNER = { schema: { kind: "guid" }, doc: "The asset whose parts list is edited." } as const satisfies Param;
 const PARTS_P = { schema: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." } as const satisfies Param;
 
@@ -97,8 +103,8 @@ const TRANSFORM_CMD = defineCommand({
   doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scale_axes_rotation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
   params: {
     owner: OWNER, parts: PARTS_P,
-    transform: { schema: transformShape, doc: "What to do; a key left out is not done." },
-    pivot: { schema: vec3Shape, optional: true, doc: "The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin)." },
+    transform: { schema: transformSchema, doc: "What to do; a key left out is not done." },
+    pivot: { schema: vec3Schema, optional: true, doc: "The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin)." },
   },
   run(ctx, a) {
     const C = "part.transform", owner = a.owner, ids = a.parts, t = a.transform;
@@ -235,8 +241,7 @@ const CREATE_PARENT_CMD = defineCommand({
       });
     }
     call(ctx, "document.asset.add", { asset: asset, type: "definitions", properties: newDefinitionProperties((a.geometry_type) ?? "empty", a.name) });
-    const parentPart: { [k: string]: Json } = { guid: part, asset }, ov = overrideOf(t);
-    if (ov) parentPart.override = ov;
+    const ov = overrideOf(t), parentPart = { guid: part, asset, ...(ov ? { override: ov } : {}) };
     const movedIds = ordered.map((x) => x.guid);   // 先记下来：下面一写，清单里读出来的那几项就不是现在的了（第 10 刀开着开发检查跑出来的）
     call(ctx, "document.part.add", { owner, entry: parentPart, before: movedIds[0] });
     for (const g of movedIds) call(ctx, "document.part.set_owner", { owner, part: g, new_owner: asset });
@@ -287,8 +292,7 @@ const ADD_CHILD_CMD = defineCommand({
     if (ctx.reader.has(asset)) cancel(C, "guidAlreadyUsed", { guid: asset }, `guid ${asset} is already there`);
     if (L.some((x) => x.guid === part)) cancel(C, "partAlreadyInOwner", { part, owner }, `part ${part} is already in the parts of ${owner}`);
     call(ctx, "document.asset.add", { asset: asset, type: "definitions", properties: newDefinitionProperties(type, a.name) });
-    const p: { [k: string]: Json } = { guid: part, asset }, ov = overrideOf(t);
-    if (ov) p.override = ov;
+    const ov = overrideOf(t), p = { guid: part, asset, ...(ov ? { override: ov } : {}) };
     call(ctx, "document.part.add", { owner, entry: p });
   },
 });
@@ -314,7 +318,7 @@ function placersOf(C: string, ctx: CommandContext, asset: Guid): { owner: Guid; 
   return placed;
 }
 /** 整份挪这个定义的几何的那条命令（问 API 的登记；这里不认识任何一种几何）；没有几何 = undefined；有几何、没有哪一家会整份挪 = noGeometryCommand。 */
-function moverOf(C: string, ctx: CommandContext, asset: Guid): string | undefined {
+function moverOf(C: string, ctx: CommandContext, asset: Guid): GeometryCommandName<"transformAll"> | undefined {
   const type = geometryTypeName(ctx.reader, asset), mover = type === null ? undefined : ctx.geometryCommand(type, "transformAll");
   if (!mover && ctx.reader.domains(asset).length) cancel(C, "noGeometryCommand", { guid: asset, geometryType: type ?? "unknown" }, `${asset} has geometry of type ${type ?? "unknown"}, and no engine can move that as a whole`);
   return mover;
@@ -324,8 +328,8 @@ const SET_ORIGIN_CMD = defineCommand({
   doc: "Moves the origin of a definition to the given point of its current coordinates, and optionally turns its axes (rotation), and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its placement compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, when it has geometry no engine can move as a whole, or when turning the axes would give a part that places it a shear (its scale is not uniform; wouldShear).",
   params: {
     asset: { schema: { kind: "guid" }, doc: "The definition whose origin moves." },
-    origin: { schema: vec3Shape, doc: "The new origin, in the definition's current coordinates." },
-    rotation: { schema: { kind: "record", fields: { axis: { schema: vec3Shape, doc: "Not zero; need not be unit length." }, angle: { schema: { kind: "number" }, doc: "Degrees." } } }, optional: true, doc: "The new axes: the current axes turned by this rotation (about the new origin). Default: the axes stay." },
+    origin: { schema: vec3Schema, doc: "The new origin, in the definition's current coordinates." },
+    rotation: { schema: { kind: "record", fields: { axis: { schema: vec3Schema, doc: "Not zero; need not be unit length." }, angle: { schema: { kind: "number" }, doc: "Degrees." } } }, optional: true, doc: "The new axes: the current axes turned by this rotation (about the new origin). Default: the axes stay." },
   },
   run(ctx, a) {
     const C = "part.set_origin", asset = a.asset, o = a.origin, rot = a.rotation;
@@ -342,12 +346,12 @@ const SET_ORIGIN_CMD = defineCommand({
       if (!n) cancel(C, "wouldShear", { part: it.guid }, `turning the axes of ${asset} would shear part ${it.guid} (its scale is not uniform)`);
       return writeBlock(block, n.p, n.R, n.S);
     }));
-    const back: { [k: string]: Json } = turn
+    const back: TransformArg = turn
       ? { translation: [neg(o[0]), neg(o[1]), neg(o[2])], rotation: { axis: [turn.axis[0], turn.axis[1], turn.axis[2]], angle: -turn.angle } }
       : { translation: [neg(o[0]), neg(o[1]), neg(o[2])] };
     // 一块变换 = 先转、再挪，转绕 pivot：x ↦ o + Rnᵀ·(x − o) − o = Rnᵀ·(x − o)（不转 = 只挪 −o，不用 pivot）
-    const pivot: { [k: string]: Json } = turn ? { pivot: [o[0], o[1], o[2]] } : {};
-    if (mover) call(ctx, mover, { asset, transform: back, ...pivot });
+    const pivot: { readonly pivot?: Vec3Arg } = turn ? { pivot: [o[0], o[1], o[2]] } : {};
+    if (mover) callGeometry(ctx, mover, { asset, transform: back, ...pivot });
     if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: back, ...pivot });
     placed.forEach(({ owner, items }, i) => call(ctx, "document.part.set_property", { owner, parts: items.map((x) => x.guid), property: TRANSFORM, values: values[i] }));
   },
@@ -407,19 +411,19 @@ const EXPLODE_CMD = defineCommand({
     const need = plans.reduce((n, p) => n + p.inner.length, 0);
     if (news.length !== need) cancel(C, "needPartGuids", { count: need }, `${need} parts come out, new_parts has ${news.length}`);
     for (const p of plans) {
-      const route: { readonly [k: string]: Json } = Object.keys(p.up).length ? { route: { up: [p.up] } } : {};
+      const route: { readonly route?: RouteArg } = Object.keys(p.up).length ? { route: { up: [p.up] } } : {};
       if (p.inner.length) call(ctx, "part.duplicate", { owner: p.D, parts: p.inner, new_parts: p.guids, dest: owner, ...route });
       if (p.copier && p.fits) {
-        const rows = call(ctx, p.copier, { asset: p.D, dest: owner, ...route }) as { readonly points?: readonly number[] } | undefined;
+        const rows = callGeometry(ctx, p.copier, { asset: p.D, dest: owner, ...route }) as { readonly points?: readonly number[] } | undefined;
         if (weld !== null && rows?.points?.length) {
           const welder = ctx.geometryCommand(p.type!, "weldElements");
-          if (welder) call(ctx, welder, { asset: owner, points: [...rows.points], group: "by_distance", only_unselected: true, distance: weld });
+          if (welder) callGeometry(ctx, welder, { asset: owner, points: [...rows.points], group: "by_distance", only_unselected: true, distance: weld });
           else if (!weldSkipped) { weldSkipped = true; comment({ code: "weldSkipped", geometryType: p.type!, why: `${C}: ${p.type} geometry has no weld` }); }
         }
       }
       else if (p.copier && p.child) {
         call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { placement: p.up } : {}) });
-        call(ctx, p.copier, { asset: p.D, dest: p.child.asset });
+        callGeometry(ctx, p.copier, { asset: p.D, dest: p.child.asset });
         comment({ code: "geometryWentIntoChild", part: p.part, child: p.child.part, geometryType: p.type!, why: `${C}: ${owner} can't hold ${p.type} geometry itself; the geometry of part ${p.part} went into the new child ${p.child.part}` });
       }
     }
@@ -530,8 +534,8 @@ const APPLY_SCALE_CMD = defineCommand({
       const block = blockOf(ctx, x), pl = placementOf(C, x.guid, block);
       return writeBlock(block, pl.p, null, x.guid === part ? [1, 1, 1] : [pl.S[0] / S[0], pl.S[1] / S[1], pl.S[2] / S[2]]);
     }));
-    const scale = { scale: [S[0], S[1], S[2]] };
-    if (mover) call(ctx, mover, { asset, transform: scale });
+    const scale: TransformArg = { scale: [S[0], S[1], S[2]] };
+    if (mover) callGeometry(ctx, mover, { asset, transform: scale });
     if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: scale });
     placed.forEach(({ owner: o, items }, i) => call(ctx, "document.part.set_property", { owner: o, parts: items.map((x) => x.guid), property: TRANSFORM, values: values[i] }));
   },

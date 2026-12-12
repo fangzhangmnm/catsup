@@ -6,7 +6,8 @@
 // 拖箭头 / 平面片 / 中心 = 挪原点（吸附开着 = 原点吸到光标下的点、线、面）；拖环 = 绕那根轴转轴。每一帧交一条 part.set_origin（底座照常先退回上一帧）。
 // 跟着的小页（工具的小窗）：X、Y、Z 各自归零、全部归零（part.reset_origin）、轴对齐（part.align_axes）、应用缩放（part.apply_scale）。逐轴归零只在这里有（user 12-11）。
 // 只是「挪原点」，不是坐标架：坐标架（SketchUp 的 Axes，画图用的那一套轴，视图态）以后再想要不要，左栏那一格两把合租（user 12-11「改成原点工具，然后合租座标架，以后慢慢想要不要」）。
-import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { partsOf } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
@@ -72,7 +73,7 @@ const KEYS: ToolKeys = (() => { const h = [{ keys: "拖手柄", does: "挪原点
 function pageItems(ctx: ToolCtx, T: Target): ToolPageItem[] {
   const pl = placementNow(ctx, T);
   if (!pl) return [];
-  const out: ToolPageItem[] = [], reset = (axes?: readonly ("x" | "y" | "z")[]): readonly Call[] => [{ name: "part.reset_origin", args: { owner: T.owner, part: T.part, ...(axes ? { axes: [...axes] } : {}) } }];
+  const out: ToolPageItem[] = [], reset = (axes?: readonly ("x" | "y" | "z")[]): readonly ApiCall[] => [{ name: "part.reset_origin", args: { owner: T.owner, part: T.part, ...(axes ? { axes: [...axes] } : {}) } }];
   (["x", "y", "z"] as const).forEach((k, i) => { if (pl.p[i] !== 0) out.push({ id: `zero_${k}`, label: `${k.toUpperCase()} 归零`, calls: () => reset([k]) }); });
   if (out.length > 1) out.push({ id: "zero_all", label: "位置归零", icon: "origin-reset", calls: () => reset() });
   if (pl.angle !== 0) out.push({ id: "align_axes", label: "轴对齐", icon: "orient-world", calls: () => [{ name: "part.align_axes", args: { owner: T.owner, part: T.part } }] });
@@ -97,13 +98,13 @@ function startOrigin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   type Done = { k: "move"; d: Pt3 } | { k: "rotate"; axis: Pt3; th: number };
   let done: Done | null = null, blocked: string | null = null;
   /** 一下 → 交的调用：挪 = 新原点在定义自己的坐标里；转 = 世界里的轴换算到定义的坐标里（这一份摆得「转 × 等比缩」才换得成）。 */
-  const callsOf = (x: Done): readonly Call[] | null => {
+  const callsOf = (x: Done): readonly ApiCall[] | null => {
     blocked = null;
     if (x.k === "move") return [{ name: "part.set_origin", args: { asset: T.asset, origin: v3(applyPt(T.Winv, add3(O, x.d))) } }];
     if (!conf) { blocked = "没做：这一份（或者它外面的哪一层）缩放不均匀，转轴会带切变。先应用缩放"; return null; }
     if (x.th === 0) return [];
     const axis = normalize3(applyDir(T.Winv, x.axis)), angle = (x.th * 180 / Math.PI) * conf.sign;
-    return [{ name: "part.set_origin", args: { asset: T.asset, origin: [0, 0, 0], rotation: { axis: v3(axis), angle } as unknown as Json } }];
+    return [{ name: "part.set_origin", args: { asset: T.asset, origin: [0, 0, 0], rotation: { axis: v3(axis), angle } } }];
   };
   const guide = (c: ToolCtx, s: PointerSample, dir: Pt3 | null, toCenter: boolean): void => {
     const out: Guide[] = toCenter ? [centerLine(s, O)] : [];
@@ -139,7 +140,7 @@ function startOrigin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     c.hint(`转轴 ${(th * 180 / Math.PI).toFixed(1)}°（东西不动）`);
     return { k: "rotate", axis, th };
   };
-  const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+  const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly ApiCall[] | null => {
     const x = solve(c, s, typed);
     if (!x) return null;
     done = x;

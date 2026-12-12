@@ -907,7 +907,7 @@ declare const DOCUMENT_PART_COMMANDS: readonly [ApiCommandSpec<"document.part.ad
     };
 }>];
 /** 文件模型 API 的模块。 */
-export declare const DOCUMENT_MODEL_API: readonly ApiModule[];
+export declare const DOCUMENT_MODEL_API: readonly [ApiModule<"document.asset.remap_users" | "document.asset.shallow_copy" | "document.asset.add" | "document.asset.set_property_values" | "document.asset.insert_property_items" | "document.asset.delete_property_values" | "document.asset.delete_unsupported_version_properties" | "document.asset.delete" | "document.asset.copy" | "document.asset.add_elements" | "document.asset.delete_elements" | "document.asset.add_attribute" | "document.asset.delete_attribute" | "document.asset.set_attribute_values" | "document.asset.set_geometry_metadata" | "document.asset.delete_geometry_metadata" | "document.asset.set_blob" | "document.asset.delete_blob" | "document.asset.set_blob_range" | "document.asset.set_blob_length" | "document.asset.create_blob" | "document.asset.edit_blob">, ApiModule<"document.part.add" | "document.part.delete" | "document.part.reorder" | "document.part.revert_property_override" | "document.part.set_asset" | "document.part.set_owner" | "document.part.set_property">, ApiModule<never>];
 declare module "./registry.ts" {
     interface ApiCommandMap extends CommandMapOf<typeof DOCUMENT_ASSET_COMMANDS>, CommandMapOf<typeof DOCUMENT_PART_COMMANDS> {
     }

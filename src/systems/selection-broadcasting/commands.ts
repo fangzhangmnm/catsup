@@ -13,9 +13,10 @@
 // 被叫的一条没做 = 外面这一条整条不做、说那一句（和部件引擎一样）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../api/index.ts";
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
-import { defineCommand, type CallResult, type CommandContext, type CommandMapOf, type GeometryInstruction } from "../api/registry.ts";
+import { defineCommand, type CallResult, type CommandContext, type CommandMapOf, type GeometryCommandName, type GeometryElements, type GeometryInstruction, type GeometryInstructionArgsMap } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { PLACEMENT_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-schema.ts";
 import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
@@ -30,7 +31,7 @@ type Rows = { readonly points: readonly number[]; readonly edges: readonly numbe
 // 图元 → 看这一层摆的那个定义的几何类型的名字，问 API 的登记「这种几何类型的这件事叫哪条命令」（ctx.geometryCommand；管那种几何的那一家在自己的模块上声明的）。
 //   没有哪一家声明 = 这种几何没有这条指令。参数怎么拼是定死的（src/systems/api/registry.ts 的 GeometryInstruction）：{ asset, points?, edges?, faces?, …这条指令自己的 }。
 // 加一家引擎（硬表面）= 那一家在自己的模块上声明，这里不用改（部件引擎工单第 8 刀，2026-12-06 Claude Fable 5.2：原来这里的一张表搬成了自由建模的声明）。
-const INSTRUCTION: { readonly [K in Instruction]: GeometryInstruction } = { transform: "transformElements", duplicate: "duplicateElements", separate: "separateElements", delete: "deleteElements", hide: "hideElements" };
+const INSTRUCTION = { transform: "transformElements", duplicate: "duplicateElements", separate: "separateElements", delete: "deleteElements", hide: "hideElements" } as const satisfies { readonly [K in Instruction]: GeometryInstruction };
 const rowArgs = (r: Rows) => ({ ...(r.points.length ? { points: [...r.points] } : {}), ...(r.edges.length ? { edges: [...r.edges] } : {}), ...(r.faces.length ? { faces: [...r.faces] } : {}) });
 const GEOMETRY_TYPES = standardGeometryTypes();
 
@@ -38,8 +39,14 @@ function cancel(cmd: string, code: string, fields: Readonly<Record<string, strin
   throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
 }
 /** 叫一条命令；那一条没做 = 外面这一条跟着不做。 */
-function call(ctx: CommandContext, c: Call): unknown {
-  const r: CallResult = ctx.call(c.name, c.args);
+function call(ctx: CommandContext, c: ApiCall): unknown {
+  return outOf(ctx.call(c.name, c.args));
+}
+/** 同 call，叫的是 ctx.geometryCommand 交回的那条命令：参数 = 那件事定死的那一份。 */
+function callGeometry<W extends GeometryInstruction>(ctx: CommandContext, name: GeometryCommandName<W>, args: GeometryInstructionArgsMap[W]): unknown {
+  return outOf(ctx.call(name, args));
+}
+function outOf(r: CallResult): unknown {
   if (!r.done) throw new CommandCanceled(r.said);
   return r.out;
 }
@@ -54,11 +61,12 @@ function held(cmd: string, ctx: CommandContext, scene: Guid, layer: readonly str
   const t = any ? GEOMETRY_TYPES.of(ctx.reader, sel.owner) : undefined;
   return { sel, rows: any ? { points: sel.point, edges: sel.edge, faces: sel.face } : null, geometryType: t && t !== "unknown" ? t.name : any ? "unknown" : null };
 }
-/** 图元那一边：这种几何有这条指令 = 要叫的命令；没有 = 说一句 notSupported、交回 null。部件那一边也没有东西可做 = 整条不做。 */
-function elementCall(ctx: CommandContext, cmd: string, what: Instruction, h: Held, more: { readonly [k: string]: Json }, comment: (c: CommandComment) => void, partsDo: boolean): Call | null {
+/** 图元那一边：这种几何有这条指令 = 要叫的命令的名字（带着是哪件事）和点名的图元；没有 = 说一句 notSupported、交回 null。部件那一边也没有东西可做 = 整条不做。
+ *  这件事自己的参数（transform、dest、route……）由叫的那一处照 GeometryInstructionArgsMap 补上。 */
+function elementCommand<I extends Instruction>(ctx: CommandContext, cmd: string, what: I, h: Held, comment: (c: CommandComment) => void, partsDo: boolean): { readonly name: GeometryCommandName<(typeof INSTRUCTION)[I]>; readonly elements: GeometryElements } | null {
   if (!h.rows) return null;
   const name = ctx.geometryCommand(h.geometryType!, INSTRUCTION[what]);
-  if (name) return { name, args: { asset: h.sel.owner, ...rowArgs(h.rows), ...more } };
+  if (name) return { name, elements: { asset: h.sel.owner, ...rowArgs(h.rows) } };
   const said: CommandComment = { code: "notSupported", instruction: what, geometryType: h.geometryType!, why: `${cmd}: ${h.geometryType} elements have no ${what}` };
   if (!partsDo) throw new CommandCanceled(said);
   comment(said);
@@ -79,8 +87,8 @@ const TRANSFORM_CMD = defineCommand({
   run(ctx, a, comment) {
     const C = "selection.transform", h = held(C, ctx, a.scene, a.active_path);
     const more = { transform: a.transform, ...(a.pivot !== undefined ? { pivot: a.pivot } : {}) };
-    const el = elementCall(ctx, C, "transform", h, more, comment, h.sel.parts.length > 0);
-    if (el) call(ctx, el);
+    const el = elementCommand(ctx, C, "transform", h, comment, h.sel.parts.length > 0);
+    if (el) callGeometry(ctx, el.name, { ...el.elements, ...more });
     if (h.sel.parts.length) call(ctx, { name: "part.transform", args: { owner: h.sel.owner, parts: [...h.sel.parts], ...more } });
   },
 });
@@ -114,8 +122,8 @@ const DUPLICATE_CMD = defineCommand({
     const dest = a.dest_path;
     if (dest === undefined) {
       if (a.new_child_asset !== undefined || a.new_child_part !== undefined) cancel(C, "badArgs", {}, "new_child_asset and new_child_part are only for dest_path");
-      const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
-      if (el) call(ctx, el);
+      const el = elementCommand(ctx, C, "duplicate", h, comment, parts.length > 0);
+      if (el) callGeometry(ctx, el.name, el.elements);
       if (parts.length) {
         call(ctx, { name: "part.duplicate", args: { owner: h.sel.owner, parts: [...parts], new_parts: [...guids] } });
         const active = h.sel.activePart === null ? null : guids[parts.indexOf(h.sel.activePart)];
@@ -125,9 +133,9 @@ const DUPLICATE_CMD = defineCommand({
     }
     const to = selectionAt(ctx.reader, scene, dest);
     if (!to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
-    const route = routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest), more: { readonly [k: string]: Json } = Object.keys(route).length ? { route } : {};
+    const route = routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest), more: { readonly route?: RouteArg } = Object.keys(route).length ? { route } : {};
     // 图元：目标那一层摆的定义是同一种几何类型 = 直接抄进它；不是 = 新建一个子物体装着
-    const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
+    const el = elementCommand(ctx, C, "duplicate", h, comment, parts.length > 0);
     const child = { asset: a.new_child_asset, part: a.new_child_part };
     let childUsed = false;
     if (el) {
@@ -137,7 +145,7 @@ const DUPLICATE_CMD = defineCommand({
         call(ctx, { name: "part.add_child", args: { owner: to.owner, geometry_type: h.geometryType!, new_asset: child.asset, new_part: child.part } });
         childUsed = true;
       }
-      call(ctx, { name: el.name, args: { ...(el.args as { readonly [k: string]: Json }), dest: fits ? to.owner : child.asset!, ...more } });
+      callGeometry(ctx, el.name, { ...el.elements, dest: fits ? to.owner : child.asset!, ...more });
     }
     if (!childUsed && (child.asset !== undefined || child.part !== undefined)) comment({ code: "childNotNeeded", why: `${C}: no new child was made; new_child_asset / new_child_part were not used` });
     if (parts.length) {
@@ -153,8 +161,8 @@ const DELETE_CMD = defineCommand({
   params: { scene: SCENE, active_path: LAYER },
   run(ctx, a, comment) {
     const C = "selection.delete", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
-    const el = elementCall(ctx, C, "delete", h, {}, comment, parts.length > 0);
-    if (el) call(ctx, el);
+    const el = elementCommand(ctx, C, "delete", h, comment, parts.length > 0);
+    if (el) callGeometry(ctx, el.name, el.elements);
     if (parts.length) {
       for (const c of dropPartsCalls(ctx.reader, scene, layer, parts)) call(ctx, c);
       call(ctx, { name: "document.part.delete", args: { owner: h.sel.owner, parts: [...parts] } });
@@ -168,8 +176,8 @@ const HIDE_CMD = defineCommand({
   params: { scene: SCENE, active_path: LAYER },
   run(ctx, a, comment) {
     const C = "selection.hide", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
-    const el = elementCall(ctx, C, "hide", h, {}, comment, parts.length > 0);
-    if (el) call(ctx, el);
+    const el = elementCommand(ctx, C, "hide", h, comment, parts.length > 0);
+    if (el) callGeometry(ctx, el.name, el.elements);
     if (parts.length) {
       for (const c of partFlagCalls(ctx.reader, scene, layer, h.sel.owner, parts, HIDDEN, true)) call(ctx, c);
     }
@@ -205,14 +213,14 @@ const CREATE_PARENT_CMD = defineCommand({
     // 路线在动手之前读（新的那一份还没有；它摆在这一层里，所以它到 dest 的路线 = 这一层到 dest 的路线）
     const route = dest === undefined ? null : routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest);
     const asset = a.new_asset, part = a.new_part, t = a.placement;
-    const sep = elementCall(ctx, C, "separate", h, {}, comment, parts.length > 0);
+    const sep = elementCommand(ctx, C, "separate", h, comment, parts.length > 0);
     const elements = !!sep;
     const made = { new_asset: asset, new_part: part, ...(a.name !== undefined ? { name: a.name } : {}), ...(t ? { placement: t } : {}) };
     if (parts.length) call(ctx, { name: "part.create_parent", args: { owner: h.sel.owner, parts: [...parts], ...made, ...(elements ? { geometry_type: h.geometryType! } : {}) } });
     else call(ctx, { name: "part.add_child", args: { owner: h.sel.owner, geometry_type: h.geometryType!, ...made } });
     if (elements) {
       const down: PlacementArg = t ?? {};
-      call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } } : {}) } });
+      callGeometry(ctx, sep.name, { ...sep.elements, dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } } : {}) });
       // 修改器跟着分出来的几何走（2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」）：只照名字叫修改器系统，这里不认识修改器
       if (a.new_modifiers !== undefined) call(ctx, { name: "modifier.copy_all", args: { asset: h.sel.owner, dest: asset, new_modifiers: a.new_modifiers } });
     } else if (a.new_modifiers !== undefined) cancel(C, "badArgs", {}, "new_modifiers is only for separating points / edges / faces");

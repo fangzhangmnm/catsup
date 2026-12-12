@@ -1,6 +1,7 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
-import type { Call, CommandComment } from "../../document-model/undo/index.ts";
+import type { CommandComment } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
@@ -161,7 +162,7 @@ export interface SelectionWindowItem {
     readonly hint?: string;
     readonly disabled?: boolean;
     readonly action?: string;
-    calls?(): readonly Call[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */
+    calls?(): readonly ApiCall[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */
     lastStepEdit?(): LastStepEdit | null; /** calls 跑完（没被拒）之后叫一次：写视图这类不是命令的事（新建子物体之后进到它里面；部件引擎工单第 7 刀）。命令可能自己说了做不了，这里先看文档现在的样子再做。 */
     afterDone?(): void;
     readonly children?: readonly SelectionWindowItem[]; /** 点完弹出不关（扩一圈、缩一圈可以连按）。 */
@@ -182,7 +183,7 @@ export interface ContextPopup {
     readonly where: ContextWhere;
     readonly on: ContextTarget;
     readonly fp: ContextFingerprint;
-    readonly first?: readonly Call[];
+    readonly first?: readonly ApiCall[];
     readonly items: readonly SelectionWindowItem[];
 }
 /** 排好的一栏（编辑 / 选择 / 这一层）：格子一行四格，按顺序往下排；null = 空着的格（推荐格不够时留着位置）。recommended = 推荐格（照选区换的那几格）。 */
@@ -235,7 +236,7 @@ export interface ToolPageItem {
     readonly icon?: string;
     readonly hint?: string;
     readonly action?: string;
-    calls?(): readonly Call[];
+    calls?(): readonly ApiCall[];
     lastStepEdit?(): LastStepEdit | null;
 }
 export interface ToolPage {
@@ -327,10 +328,10 @@ export interface ToolGesture {
      *  松手 / 回车 / Esc、再点最后那个点、锁轴、打数、Ctrl 反吸附归底座，不用写。 */
     readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
     /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
-    frame(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
+    frame(ctx: ToolCtx, at: PointerSample): readonly ApiCall[] | null;
     /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
      *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
-    typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly Call[] | null;
+    typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly ApiCall[] | null;
     /** 打数认不认份数（「量 /N」「量 *N」，typed-repeat.ts）：写了 = 认，提示行说份数那一句；不写 = 只认一个量（2026-12-08：原来提示行对所有收打数的手势都说份数）。 */
     readonly typedRepeats?: true;
     /** 多步手势等下一下的时候挂的把手（2026-12-03）：哪一家、原点和轴。底座只在「等着」的时候问；等着时再按下，按在这副把手的哪一个上经 ctx.grip 交给 press。
@@ -364,7 +365,7 @@ export interface ToolGesture {
         readonly alt: boolean;
     }): boolean;
     /** 手势里按了右键。交回一串调用 = 照它落定（挤出的「原地留下」、拉出的「直接落定」）；没有这个口或者交回 null = 取消。读到的是手势开头的样子。 */
-    secondary?(ctx: ToolCtx, at: PointerSample): readonly Call[] | null;
+    secondary?(ctx: ToolCtx, at: PointerSample): readonly ApiCall[] | null;
     /** 每一帧的调用跑完叫一次（部件引擎工单第 6 刀）：comments = 这一帧里每条命令说的话。有一条说做不了（部件会带切变）= 交回一句原因进提示行；不写 / 不交 = 不说。只读，不能再叫命令。 */
     said?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
     /** 落定之后叫一次。comments = 这一步里每条命令说的话（照交出去的那串调用的先后；第四十九刀）。只许交回一句提示；这里不能再叫命令、不能写数据。 */
@@ -383,11 +384,11 @@ export interface LastStepEdit {
         readonly def: OptionDef;
     }[];
     readonly values: Readonly<Record<string, OptionValue>>;
-    changed(values: Readonly<Record<string, OptionValue>>): readonly Call[] | null;
+    changed(values: Readonly<Record<string, OptionValue>>): readonly ApiCall[] | null;
     /** 再做一次上一步（UX 表第 68 件，2026-12-02；Blender 的 Repeat Last，Shift+R）：对现在的选区、照这些参数再做一次要交的调用。
      *  layer = 现在在哪一层的那样东西（没有 = null）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
      *  做不了（换了一层、没有选区）= null；不写这个口 = 这一步不能再做一次。 */
-    repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid | null): readonly Call[] | null;
+    repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid | null): readonly ApiCall[] | null;
     /** 这一步做了什么的一句（写在马后炮上；2026-12-07，user：「能预览看见有多少个点被合并在马中炮吗……这里太不透明了」）：
      *  said = 刚跑的那一串命令说的话（代号 + 各自带的几栏）；落定时、每改一次值之后各问一次。没有可说的 = null；不写这个口 = 不写。 */
     note?(said: readonly {

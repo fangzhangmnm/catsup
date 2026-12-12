@@ -9,7 +9,7 @@ import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { attributeTablesOf, tablesToJson } from "../../utilities/attribute-tables/index.ts";
 import { copyJson, type Json } from "../../document-model/undo/index.ts";
-import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf, type GeometryCommandName, type GeometryInstruction, type GeometryInstructionArgsMap } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { ITEM, MODIFIERS, MODIFIER_ITEMS, readModifiers, type ModifierItem, type ModifierSlot } from "./property.ts";
 import type { ModifierRegistry } from "./registry.ts";
@@ -22,10 +22,16 @@ const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
   throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
 }
-function call(ctx: CommandContext, name: string, args: Json): unknown {
-  const r: CallResult = ctx.call(name, args);
+function call<N extends keyof ApiCommandMap>(ctx: CommandContext, name: N, args: ApiCommandMap[N]): unknown {
+  return outOf(ctx.call(name, args));
+}
+function outOf(r: CallResult): unknown {
   if (!r.done) throw new CommandCanceled(r.said);
   return r.out;
+}
+/** 同 call，叫的是 ctx.geometryCommand 交回的那条命令：参数 = 那件事定死的那一份。 */
+function callGeometry<W extends GeometryInstruction>(ctx: CommandContext, name: GeometryCommandName<W>, args: GeometryInstructionArgsMap[W]): unknown {
+  return outOf(ctx.call(name, args));
 }
 /** 这样东西现在的清单。东西不在 = assetNotFound；整个值读不懂 = modifiersUnreadable（不当成没写：不替人修）。written = 这个 property 写着没有。 */
 function slotsOf(cmd: string, ctx: CommandContext, asset: Guid): { readonly slots: readonly ModifierSlot[]; readonly written: boolean } {
@@ -134,7 +140,7 @@ export function modifierCommands(registry: ModifierRegistry) {
       const geometry = geometryTypeName(ctx.reader, asset), write = geometry === null ? undefined : ctx.geometryCommand(geometry, "replaceAll");
       if (!write) cancel("modifier.apply", "noGeometryCommand", { asset, modifier: guid }, `geometry type ${geometry ?? "(none)"} has no replaceAll`);
       const running = runningItems(registry, ctx.reader, asset), upTo = running.slice(0, running.findIndex((x) => x.guid === guid) + 1);
-      call(ctx, write, { asset, tables: tablesToJson(runSteps(attributeTablesOf(ctx.reader, asset), upTo.map((x) => x.step))) as unknown as Json });
+      callGeometry(ctx, write, { asset, tables: tablesToJson(runSteps(attributeTablesOf(ctx.reader, asset), upTo.map((x) => x.step))) as unknown as Json });
       const ids = upTo.map((x) => x.guid);
       call(ctx, "document.asset.delete_property_values", { asset, at: [MODIFIERS, MODIFIER_ITEMS], ids, by: ITEM.guid });
       return ids;

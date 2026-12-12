@@ -1,4 +1,5 @@
 import { type BlobFactories, type Build, type ContainerTenant, type FileSide, type Json, type PackageDoor, type Problem, type Thumbnail, type ZipCodec } from "./document-file.ts";
+import type { ApiCall } from "../api/index.ts";
 import { type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./ports.ts";
 import { type LibraryLockState, type LockState } from "./edit-lock.ts";
@@ -170,10 +171,7 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
     };
     /** 在这一份文档上跑一串命令 = 一步、进撤销（带着的单子上清掉元婴里的东西用）。被拒 = 抛，什么都没变。
      *  叫命令只经 APIRegistry 这一个门（部件引擎工单第 2 刀）：这个文件不认识它，由总接线递。 */
-    runStep(doc: Document, commands: readonly {
-        readonly name: string;
-        readonly args?: unknown;
-    }[], label: string): void;
+    runStep(doc: Document, commands: readonly ApiCall[], label: string): void;
     /** 这一份能不能装到页面上。不能 = 一句为什么（英文，同别的 Problem）。 */
     fits(doc: Document): string | null;
     /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。

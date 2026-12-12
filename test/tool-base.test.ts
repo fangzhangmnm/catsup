@@ -87,6 +87,8 @@ function recordingDoc(d: Document, log: { last: readonly Call[] | null }): Docum
   return new Proxy(d, { get(t, k) {
     if (k === "rollbackToMark") return (m: number) => { cur = []; log.last = null; t.rollbackToMark(m); };
     if (k === "appendCommand") return (name: string, args?: Call["args"]) => { const out = t.appendCommand(name, args); cur.push({ name, args } as Call); log.last = cur.slice(); return out; };
+    // 底座整条递（APIRegistry 的 appendCall；给 API 加类型的工单第 4 刀）：这里的文档没过 APIRegistry，照同一个口接到文档的 appendCommand
+    if (k === "appendCall") return (c: Call) => { const out = t.appendCommand(c.name, c.args); cur.push({ name: c.name, args: c.args } as Call); log.last = cur.slice(); return out; };
     const v = Reflect.get(t, k, t) as unknown;
     return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
   } });

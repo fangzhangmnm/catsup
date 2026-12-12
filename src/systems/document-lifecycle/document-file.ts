@@ -30,6 +30,7 @@ import { DirectoryClient, KERNEL, TYPES, blobSource, folderOf, hasType, memorySi
 import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Notice } from "../../backward-compatibility/index.ts";
 import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../api/index.ts";
 import { GEOMETRY_TYPE_KEY, geometryTypeNameIn } from "../../document-model/geometry-type/index.ts";
 import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../../document-model/document/index.ts";
 
@@ -292,7 +293,7 @@ export interface CarriedItem {
   /** 人清掉了、还没存（只有 tenant / field 会是 true：别的清了就不在单子上了）。 */
   readonly cleared: boolean;
   /** 怎么清：一串命令 = 跑成一步；"on-save" = clearCarried / restoreCarried；null = 这一版清不了。 */
-  readonly clean: readonly { readonly name: string; readonly args: Json }[] | "on-save" | null;
+  readonly clean: readonly ApiCall[] | "on-save" | null;
 }
 const STORE_BYTES: Readonly<Record<string, number>> = { f64: 8, i32: 4, u8: 1, bool: 1 };
 const jsonBytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? "").length;

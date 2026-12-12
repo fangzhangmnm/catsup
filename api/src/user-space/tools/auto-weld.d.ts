@@ -1,4 +1,4 @@
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { LastStepEdit } from "./tool.ts";
 /** 自动焊接的出厂距离 = mesh.merge 的 distance 的默认（0.0001 米，同按距离合并）。 */
 export declare const AUTO_WELD_DISTANCE = 0.0001;
@@ -7,4 +7,4 @@ export declare function weldedCount(said: readonly {
     readonly code: string;
 }[]): number | null;
 /** 带自动焊接的马后炮。title = 那一步的名字；callsOf(焊接距离 | null) = 照这个参数重做那一步要交的调用（落定时交的那一份 = callsOf(null)）。 */
-export declare function autoWeldLastStepEdit(title: string, callsOf: (weld: number | null) => readonly Call[]): LastStepEdit;
+export declare function autoWeldLastStepEdit(title: string, callsOf: (weld: number | null) => readonly ApiCall[]): LastStepEdit;

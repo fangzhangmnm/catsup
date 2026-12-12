@@ -52,9 +52,13 @@ export class OutsideDocumentRegistry {
       }
     }
   }
-  has(name: string): boolean { return this.#entries.has(name); }
-  /** 照名字叫一条。没有这一条、参数对不上 = 抛，什么都没做。 */
-  async call(name: string, args: unknown = {}): Promise<unknown> {
+  /** 有没有这一条。有 = 这个名字可以拿去 call（登记的条目和 ApiOutsideCommandMap 是同一批声明）。 */
+  has(name: string): name is keyof ApiOutsideCommandMap { return this.#entries.has(name); }
+  /** 照名字叫一条。没有这一条、参数对不上 = 抛，什么都没做。
+   *  名字只收表里的（ApiOutsideCommandMap），参数照名字取类型，参数全都可以省的那几条才可以不写（给 API 加类型的工单第 4 刀，2026-12-12）；
+   *  运行时照旧：不给参数 = 空的一份，照参数表查。 */
+  async call<N extends keyof ApiOutsideCommandMap>(name: N, ...rest: {} extends ApiOutsideCommandMap[N] ? [args?: ApiOutsideCommandMap[N]] : [args: ApiOutsideCommandMap[N]]): Promise<unknown> {
+    const args: unknown = rest[0] ?? {};
     const e = this.#entries.get(name);
     if (!e) throw new Error(`outside-document: no entry "${name}"`);
     const bad = e.mismatch(args);

@@ -20,7 +20,7 @@
 //   · 切完小窗里改几刀、滑多少、平滑度。没搬的：Blender 滑的时候的 E 等宽、F 翻边、C 夹住、Shift 微调。
 //   选区照 Blender：先清掉这一层的选区，切完选连出来的那一圈边。
 //   Ctrl+R = 这个工具类型的快捷工具的变体，直接指令式快捷工具：进来不起手，等下一下按下（UX 表第 40 件）。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { applyM, invM, layerGeom, selectionSphere, type M34 } from "./layer-points.ts";
@@ -367,8 +367,8 @@ function startLoopCut(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   let held: string | null = ctx.grip?.id ?? null, slideBase = 0, slideT0 = t0;
   let waited = false, factor = 0, done: (LoopArgs & { edge: number }) | null = null;
   const clear = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace");   // Blender：先全不选，切完选连出来的那一圈
-  const callsFor = (e: number, a: LoopArgs): readonly Call[] => [...clear, { name: "mesh.loop_cut", args: { asset: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
-  const emit = (c: ToolCtx, f: number): readonly Call[] => {
+  const callsFor = (e: number, a: LoopArgs): readonly ApiCall[] => [...clear, { name: "mesh.loop_cut", args: { asset: layer, edge: e, cuts: a.cuts, ...(a.factor ? { factor: a.factor } : {}), ...(a.smoothness ? { smoothness: a.smoothness } : {}) } }];
+  const emit = (c: ToolCtx, f: number): readonly ApiCall[] => {
     const n = cutsOf(c);
     factor = f;
     c.hint(`环切 ${n} 刀，${f ? `滑 ${f}` : "正中"}：${waited ? "挪 = 沿边滑，点一下 = 落定" : tapped ? "切在正中" : "拖 = 沿边滑，松手 = 落定"}；右键 = 回正中落定；滚轮 = 几刀；打数 = 滑多少；Esc 取消`);

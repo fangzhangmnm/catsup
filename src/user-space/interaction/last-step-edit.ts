@@ -10,7 +10,7 @@
 //   · 落定后数字不自动进马后炮（user 11-30：「只有马中和回车马后才会override键盘」）：按 F9 = typeInto()，要界面打开条上第一格的输入框（11-30 定的是回车；12-07 user 定回车 = 确定，没有手势时回车 = dismiss）；
 //     给上一步打数（反引号）不归这里：那是工具的底座把刚落定的手势重新打开（base.retypeLast），这个模块不认识打数；
 //     打字框里的键归浏览器（键盘输入路由：焦点在能打字的控件上 = 给浏览器），打完回车 = 照常改值。UX 表第 44 件。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import type { LastStepEdit } from "../tools/tool.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -20,10 +20,10 @@ export interface LastStepEditDoc {
   readonly gestureOpen: boolean;
   topHistoryStep(): number | null;
   /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；一个字没变 = 原来那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
-  adjustLastGesture(step: number, commands: readonly Call[]): number | null;
+  adjustLastGesture(step: number, commands: readonly ApiCall[]): number | null;
   lastComments(): readonly unknown[];
   /** 接一步新的（马后炮还没有那一步时用：按距离合并第一次什么都没并上）。 */
-  runGesture(commands: readonly Call[], opts: { readonly label: string }): unknown;
+  runGesture(commands: readonly ApiCall[], opts: { readonly label: string }): unknown;
 }
 /** 马后炮这一刻的样子（交互内核照它拼 display.lastStepEdit）。 */
 export interface LastStepEditNow {
@@ -85,7 +85,7 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
       if (!c.edit.fields.some((f) => f.key === key)) throw new Error(`lastStepEdit.change: no field ${key}`);
       if (c.values[key] === value) return null;
       const next = { ...c.values, [key]: value };
-      let calls: readonly Call[] | null;
+      let calls: readonly ApiCall[] | null;
       try { calls = c.edit.changed(next); } catch (e) { return `没改成：${why(e)}`; }
       if (!calls || !calls.length) return `${title}：按这个值做不成，没改`;
       if (doc.topHistoryStep() !== (c.step ?? c.anchor)) { cur = null; reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
@@ -110,7 +110,7 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
       if (doc.gestureOpen) return "再做一次：先把手上这一下做完";
       if (!rep || doc.topHistoryStep() !== rep.step || !rep.edit.repeat) return "再做一次：上一步不能再做一次";
       const r = rep, title = r.edit.title;
-      let calls: readonly Call[] | null;
+      let calls: readonly ApiCall[] | null;
       try { calls = r.edit.repeat!(r.values, layer); } catch (e) { return `再做一次（${title}）：没做成（${why(e)}）`; }
       if (!calls || !calls.length) return `再做一次（${title}）：现在没有能做的选区`;
       try { doc.runGesture(calls, { label: title }); } catch (e) { return `再做一次（${title}）：没做成（${why(e)}）`; }

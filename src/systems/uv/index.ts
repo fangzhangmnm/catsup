@@ -8,11 +8,11 @@
 // 对外交两样：UV_API（命令的登记）、UV_REGISTRATION（uv_layout 的定义，放进文档的登记单）。
 // 登记：总接线 src/app/boot.ts 的 API_MODULES、scripts/gen-commands.mts 的 PRODUCT_API_MODULES 各一行。
 import { version } from "../../backward-compatibility/index.ts";
-import type { ApiModule } from "../api/registry.ts";
+import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { UV_COMMANDS } from "./commands.ts";
 
 export { LAYOUT_ENTRY, LAYOUT_METHOD, UV_LAYOUT, UV_LAYOUT_ITEMS, UV_LAYOUT_VERSION, UV_REGISTRATION, readUvLayoutEntry } from "./property.ts";
 export type { UvLayoutEntry } from "./property.ts";
 
 /** uv 这个模块。号从 1.0.0 起：uv.layout、uv.snap。1.1.0（2026-12-10，绘制工单第 10 刀）：uv.layout 多一个可以省的参数 method；方法和密度记在 uv_layout 里。 */
-export const UV_API: ApiModule = Object.freeze({ prefix: "uv", version: version(2, 0, 0), layer: "system", commands: UV_COMMANDS });
+export const UV_API: ApiModule<CommandNamesOf<typeof UV_COMMANDS>> = Object.freeze({ prefix: "uv", version: version(2, 0, 0), layer: "system", commands: UV_COMMANDS });

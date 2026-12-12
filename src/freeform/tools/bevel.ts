@@ -14,7 +14,10 @@
 //   同日（user「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）：倒角的设置在工具条上（配置表 offset 那一行的 bevel* 几格，
 //   选区没面有边 / 只有点时露），拖的时候照它倒，小窗从它起头；百分比量法时拖的距离按量宽那条边的长度换成百分之几，打数 = 百分数。
 //   · 落定后的提示：命令说的话照实说（跳过了几条 / 宽度被夹到多少 / 一样都没倒成）。
-import type { Call, CommandComment } from "../../document-model/undo/index.ts";
+import type { CommandComment } from "../../document-model/undo/index.ts";
+import type { ApiCall, ApiCommandMap } from "../../systems/api/index.ts";
+/** mesh.bevel_edges 的参数去掉点名的那一格（mesh.bevel_points 的参数是它的一部分）。 */
+type BevelSharedArgs = Omit<ApiCommandMap["mesh.bevel_edges"], "edges">;
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
@@ -44,7 +47,7 @@ const BEVEL_SEGMENTS_MAX = 1000;
 export type BevelKind = "edges" | "points";
 
 /** 倒角的手势。keyboard = 键盘起手（不拾取）。倒不了（没选中该选的）= null，提示行说为什么。 */
-export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, withFaceEdges: boolean, /** 按在选区外的一条边 / 一个点上 = 只倒它：那一行，和落定那一步里先把选区换成它的调用。 */ own?: { readonly row: number; readonly adopt: readonly Call[] }): ToolGesture | null {
+export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, withFaceEdges: boolean, /** 按在选区外的一条边 / 一个点上 = 只倒它：那一行，和落定那一步里先把选区换成它的调用。 */ own?: { readonly row: number; readonly adopt: readonly ApiCall[] }): ToolGesture | null {
   const G = layerGeom(ctx), view = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
   const { layer, M } = G, sel = ctx.selection;
@@ -98,14 +101,17 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   const pctMode = extra.offset_type === "percent";
   /** 百分比量法：鼠标走一英寸 = 100%（照 Blender value_scale_per_inch；英寸 = 96 个度量单位）。宽（小窗起头用）= 百分数 × 量宽那条边的长度。 */
   const refLen = len3(applyM(lin, d));
-  const callsFor = (wd: number, ex: Extra, rows: readonly number[] = rows0): readonly Call[] => {
+  const callsFor = (wd: number, ex: Extra, rows: readonly number[] = rows0): readonly ApiCall[] => {
     const pct = ex.offset_type === "percent";
-    const args: Record<string, unknown> = { asset: layer, width: pct ? Number(ex.percent) : wd / scale };
-    for (const k of ["offset_type", "segments", "profile", "clamp_overlap", "loop_slide", "miter_outer", "miter_inner", "vmesh_method", "mark_seam", "mark_sharp"]) if (ex[k] !== undefined) args[k] = ex[k];
+    // 工具选项的值只知道是字、数、真假之一：照命令的参数各是哪一种收进来（不是那一种的不带）
+    const args: { -readonly [K in keyof BevelSharedArgs]: BevelSharedArgs[K] } = { asset: layer, width: pct ? Number(ex.percent) : wd / scale };
+    for (const k of ["offset_type", "miter_outer", "miter_inner", "vmesh_method"] as const) { const v = ex[k]; if (typeof v === "string") args[k] = v; }
+    for (const k of ["segments", "profile"] as const) { const v = ex[k]; if (typeof v === "number") args[k] = v; }
+    for (const k of ["clamp_overlap", "loop_slide", "mark_seam", "mark_sharp"] as const) { const v = ex[k]; if (typeof v === "boolean") args[k] = v; }
     if (ex.spread !== undefined) args.spread = Number(ex.spread) / scale;
     return [...(rows === rows0 ? adopt : []), kind === "edges" ? { name: "mesh.bevel_edges", args: { ...args, edges: rows } } : { name: "mesh.bevel_points", args: { ...args, points: rows } }];
   };
-  const run = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
+  const run = (c: ToolCtx, s: PointerSample): readonly ApiCall[] | null => {
     last = s;
     let v: number;
     if (typed !== null) v = typed;

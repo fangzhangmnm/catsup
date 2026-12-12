@@ -40,7 +40,7 @@ import { EXPORT_MENU } from "../user-space/interaction/ui-interface.ts";
 import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
-import { APIRegistry, DOCUMENT_MODEL_API, OutsideDocumentRegistry, commandsThroughApi, type ApiModule } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
+import { APIRegistry, DOCUMENT_MODEL_API, OutsideDocumentRegistry, commandsThroughApi, type ModulesMatchCommandMap } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
 import { UV_API, UV_REGISTRATION } from "../systems/uv/index.ts";   // 绘制工单第 5 刀：UV 系统的命令（uv.layout、uv.snap）
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../systems/modifiers/index.ts";   // 修改器工单第 2 刀：修改器系统的命令、modifiers 这个 property 的定义
 import { PARTS_API } from "../systems/parts/index.ts";   // 部件引擎工单第 3 刀：部件引擎的命令
@@ -222,7 +222,11 @@ const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VER
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob；paint.add_image 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
-const API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API];
+const API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API] as const;
+// 静态检查（给 API 加类型的工单第 4 刀，2026-12-12；user：「这个运行时要接住，然后也希望加上静态检查」）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差。
+//   名单里少一家（它的命令在表里、叫得过编译、到运行时才抛「没有这条命令」）、多一家没进表的 = 这一行编译不过，类型里写着差的是哪几条。
+const API_MODULES_MATCH_COMMAND_MAP: ModulesMatchCommandMap<typeof API_MODULES> = true;
+void API_MODULES_MATCH_COMMAND_MAP;
 /** 一份文档一个 APIRegistry（叫命令的唯一一个门；第一次问才建）。 */
 const apis = new WeakMap<Document, APIRegistry>();
 function apiOf(doc: Document): APIRegistry { let a = apis.get(doc); if (!a) apis.set(doc, a = new APIRegistry(doc, API_MODULES)); return a; }
@@ -237,7 +241,7 @@ function seedNewDocument(doc: Document): { activePath: readonly string[] } {
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-  ] as never, { label: "新的文档" });
+  ], { label: "新的文档" });
   doc.clearHistory();
   return { activePath: [] };
 }
@@ -452,7 +456,7 @@ const pwa = initPwaShell({
 if (new URLSearchParams(location.search).has("reset")) showNotice({ text: `已清缓存重启 · ${APP_VERSION}`, level: "info" });
 
 const libraryHost = mountLibrary();
-const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands as never, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts });
+const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。

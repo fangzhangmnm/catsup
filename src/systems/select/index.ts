@@ -16,7 +16,7 @@
 // replace：先清这一层的（那份几何三张表里选着的行、selected 里这一层的直接部件），再选点中的；空处 = 只清。
 // toggle：翻点中的那一个；空处 = 什么都不做。别的层的选区一律不碰。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../api/index.ts";
 import { assetAtPath, readEditorScene, selectedElements, type EditorScene } from "../../../lib/editor-scene/index.ts";
 import { HIDDEN, SELECT_LOCKED, partsOf } from "../../document-model/expansion/index.ts";
 import { activeSelectionOf, builtinColumnOf, builtinTableOf, standardGeometryTypes, type ActiveSelection } from "../../document-model/geometry-type/index.ts";
@@ -37,13 +37,13 @@ function need(reader: AssetReader, scene: Guid, layerPath: readonly string[], wh
   if (layer === null) throw new Error(`${who}: the active path ${JSON.stringify(layerPath)} does not lead anywhere from the root ${sc.root}`);
   return { sc, layer };
 }
-const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): Call =>
+const viewCall = (scene: Guid, selected: readonly (readonly string[])[], active: readonly string[] | null): ApiCall =>
   ({ name: "document.asset.set_property_values", args: { asset: scene, at: ["view_layer"], ids: ["selected", "active"], values: [selected.map((p) => p.slice()), active ? active.slice() : null] } });
-const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boolean): Call =>
+const setSelect = (asset: Guid, domain: string, rows: readonly number[], on: boolean): ApiCall =>
   ({ name: "document.asset.set_attribute_values", args: { asset: asset, domain, attribute: "selected", indices: rows.slice(), values: rows.map(() => (on ? 1 : 0)) } });
 const GEOMETRY_TYPES = standardGeometryTypes();
 /** 那张表还没有 selected 列 = 先加一列（不给值 = 都是 0 = 都没选）。声明问这份几何的几何类型（上岸表第 114 件）；那种类型没有内置的选中列 = 抛。 */
-function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Call[]): void {
+function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: ApiCall[]): void {
   const t = reader.table(asset, domain)!;
   if (t.columns().some((c) => c.name === "selected")) return;
   const type = GEOMETRY_TYPES.of(reader, asset), spec = type && type !== "unknown" ? builtinColumnOf(type, domain, "selected") : null;
@@ -52,7 +52,7 @@ function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Cal
 }
 const ACTIVE = "active";
 /** 清 Active Selection 那一格（有才清；清 = 写 −1）。排在取消选中的前面。 */
-function clearActive(reader: AssetReader, asset: Guid, out: Call[]): void {
+function clearActive(reader: AssetReader, asset: Guid, out: ApiCall[]): void {
   const now = activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
   if (!now || !t) return;
   let row = 0;
@@ -61,7 +61,7 @@ function clearActive(reader: AssetReader, asset: Guid, out: Call[]): void {
 }
 /** 设 Active Selection（排在选中的后面）。cleared = 这一串里前面已经清过那一格。这种几何类型没有 active 这张内置的表 = 不设。
  *  表和那一行在建定义时就有；定义上没有的（别处来的文件）这里补建（声明问几何类型）。 */
-function setActive(reader: AssetReader, asset: Guid, to: ActiveSelection, cleared: boolean, out: Call[]): void {
+function setActive(reader: AssetReader, asset: Guid, to: ActiveSelection, cleared: boolean, out: ApiCall[]): void {
   const type = GEOMETRY_TYPES.of(reader, asset), decl = type && type !== "unknown" ? builtinTableOf(type, ACTIVE) : null;
   if (!decl) return;
   const now = cleared ? null : activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
@@ -95,7 +95,7 @@ export function selectionView(reader: AssetReader, scene: Guid, layerPath: reado
   return { parts: sc.selected.filter((p) => directPart(p, ap)), layerPath: ap, face: rows("face"), edge: rows("edge"), point: rows("point"), active: layer === null ? null : activeSelectionOf(reader, layer) };
 }
 
-export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit | null, mode: SelectMode): readonly Call[] {
+export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit | null, mode: SelectMode): readonly ApiCall[] {
   const C = "clickCalls";
   if (mode !== "replace" && mode !== "toggle") throw new Error(`${C}: mode is "replace" or "toggle"`);
   const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath;
@@ -104,7 +104,7 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
   const ok = hit !== null && !hit.selectLocked;
   const own = ok && same(hit.path, lp) && hit.asset === layer && reader.table(layer, hit.domain) !== undefined;
   const part = ok && !own && hit.path.length > lp.length && startsWith(hit.path, lp) ? hit.path.slice(0, lp.length + 1) : null;
-  const out: Call[] = [];
+  const out: ApiCall[] = [];
   if (mode === "toggle") {
     if (own) {
       const was = selectedAt(reader, layer, hit.domain, hit.row);
@@ -143,8 +143,8 @@ export function clickCalls(reader: AssetReader, scene: Guid, layerPath: readonly
 
 /** 点在已经选着的这一层自己的图元上、不按修饰键 → 要跑的命令：选区不变，点中的那一个成为 Active Selection（上岸表第 126 件，user 2026-12-02「同意」；
  *  Blender 的 EDBM_select_pick 里点中已经选着的也成为 Active）。点中这一层已经选着的直接部件 = 它成为 view_layer.active（UX 表第 42 件）。已经是它、没选着 = 空。 */
-export function activeCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit): readonly Call[] {
-  const { sc, layer } = need(reader, scene, layerPath, "activeCalls"), out: Call[] = [];
+export function activeCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], hit: PickHit): readonly ApiCall[] {
+  const { sc, layer } = need(reader, scene, layerPath, "activeCalls"), out: ApiCall[] = [];
   // 点中的是这一层的直接部件（或它里面的东西）：那个部件已经选着 = 选区不变、它成为 view_layer.active（UX 表第 42 件，2026-12-02 Claude Opus 5.5：左键、右键同一条规矩，右键菜单「进到这个部件里」进的就是它）
   if (!hit.selectLocked && hit.path.length > layerPath.length && startsWith(hit.path, layerPath)) {
     const part = hit.path.slice(0, layerPath.length + 1);
@@ -160,10 +160,10 @@ export function activeCalls(reader: AssetReader, scene: Guid, layerPath: readonl
  *  范围 = 这一层：这一层自己的点 / 边 / 面三张表里活着的行，加上这一层的直接部件（view_layer.selected）；别的层的选区一律不碰。
  *  canSelect(路径) = 那一个摆放选不选得中（调的人照摆放表 src/derived-data/placements 答：画着并且能选）；这一层自己选不中 = 它的图元不选，选不中的直接部件不选。
  *  全不选、反选清掉选着的不看 canSelect（清不受锁的拦）。 */
-export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], op: "all" | "none" | "invert", canSelect: (path: readonly string[]) => boolean): readonly Call[] {
+export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], op: "all" | "none" | "invert", canSelect: (path: readonly string[]) => boolean): readonly ApiCall[] {
   const C = "wholeLayerCalls";
   if (op !== "all" && op !== "none" && op !== "invert") throw new Error(`${C}: op is "all", "none" or "invert"`);
-  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: Call[] = [];
+  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: ApiCall[] = [];
   const rowsOk = op !== "none" && canSelect(lp);
   if (op !== "all") clearActive(reader, layer, out);   // 全不选、反选：Active Selection 指着的那一行要被取消选中，先清；全选不动它
   for (const d of DOMAINS) {
@@ -192,7 +192,7 @@ export function wholeLayerCalls(reader: AssetReader, scene: Guid, layerPath: rea
  *  范围 = 这一层的直接部件，别的层的选区、这一层的图元一律不碰。canSelect(路径) = 那一个部件选不选得中（叫的人照吸附的世界或者摆放表答；藏着的、锁定了选择的不选）。
  *  mode：replace = 这一层选着的直接部件换成这几个；add = 加上；remove = 去掉。active：replace / add = part（选得中才是），remove = 原来的 active 被去掉就清空。
  *  part 不是这一层的直接部件、这一层的清单读不出 = 空（什么都不变）。 */
-export function sameAssetCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: "replace" | "add" | "remove", canSelect: (path: readonly string[]) => boolean): readonly Call[] {
+export function sameAssetCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: "replace" | "add" | "remove", canSelect: (path: readonly string[]) => boolean): readonly ApiCall[] {
   const C = "sameAssetCalls";
   if (mode !== "replace" && mode !== "add" && mode !== "remove") throw new Error(`${C}: mode is "replace", "add" or "remove"`);
   const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath;
@@ -212,9 +212,9 @@ export function sameAssetCalls(reader: AssetReader, scene: Guid, layerPath: read
 
 /** 框选 / 套索 → 要跑的命令（2026-11-28 Claude Opus 5.5，上岸表第 15 件）。rows = 框进来的这一层自己的点 / 边 / 面（行号）。
  *  replace：先清这一层的（三张表里选着的、selected 里这一层的直接部件），再选框进来的；add：框进来的加上；subtract：框进来的去掉。别的层的选区一律不碰。 */
-export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract" | "xor"): readonly Call[] {
+export function areaCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], rows: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] }, mode: "replace" | "add" | "subtract" | "xor"): readonly ApiCall[] {
   const C = "areaCalls";
-  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: Call[] = [];
+  const { sc, layer } = need(reader, scene, layerPath, C), lp = layerPath, out: ApiCall[] = [];
   // 框选（替换）：清空（Blender 先全不选，选择清单跟着清）；框掉 Active Selection 那一个：清空；框选（加）：不动
   const act = activeSelectionOf(reader, layer);
   if (act && (mode === "replace" || ((mode === "subtract" || mode === "xor") && rows[act.domain].includes(act.row) && selectedElements(reader, layer, act.domain).includes(act.row)))) clearActive(reader, layer, out);
@@ -272,7 +272,7 @@ export function rootOf(reader: AssetReader, scene: Guid): Guid {
 }
 
 /** 从 Selection 里拿掉这一层的这几个直接部件 → 要跑的命令（没有一个选着 = 空）。active 是其中一个 = 清空。 */
-export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly Call[] {
+export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly ApiCall[] {
   const sc = readEditorScene(reader, scene);
   if (!sc) throw new Error(`dropPartsCalls: ${scene} is not an editor scene this program can read`);
   const gone = (p: readonly string[]) => directPart(p, layerPath) && guids.includes(p[p.length - 1]);
@@ -284,13 +284,13 @@ export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: read
  *  写成藏起、锁定选择 = 它们选不中了，先从 Selection 里拿掉（锁只是不能改，选着照旧）。
  *  这一件事只有这一份（2026-12-07 Claude Opus 5.5，UX 表第 102 件）：层级窗口行尾的眼睛和两格锁、H / Shift+H / Alt+H、selection.hide、以后的物件设置窗口都叫它，不各写一遍。
  *  flag = 那个 property 的名字（文件模型交出来的常量）。 */
-export function partFlagCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], owner: Guid, guids: readonly string[], flag: string, on: boolean): readonly Call[] {
+export function partFlagCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], owner: Guid, guids: readonly string[], flag: string, on: boolean): readonly ApiCall[] {
   const drops = on && (flag === HIDDEN || flag === SELECT_LOCKED) ? dropPartsCalls(reader, scene, layerPath, guids) : [];
   return [...drops, { name: "document.part.set_property", args: { owner, parts: [...guids], property: flag, value: { value: on } } }];
 }
 
 /** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */
-export function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[], active: string | null): readonly Call[] {
+export function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[], active: string | null): readonly ApiCall[] {
   const sc = readEditorScene(reader, scene);
   if (!sc) throw new Error(`replacePartsCalls: ${scene} is not an editor scene this program can read`);
   if (active !== null && !guids.includes(active)) throw new Error(`replacePartsCalls: active ${active} is not one of the parts`);
@@ -301,7 +301,7 @@ export function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: r
 
 /** 一个部件换了地方（路径从 from 变成 to：换了主人，或者上面哪一层换了主人）→ 要跑的命令：Selection 里从 from 开头的路径都换成从 to 开头（它自己和它里面选着的），
  *  active 同样。没有一条要换 = 空。（层级窗口里拖一行换主人，2026-12-06 Claude Fable 5.2。）在换主人之前、之后跑都行：这里只换路径，不问路径走不走得通。 */
-export function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly string[], to: readonly string[]): readonly Call[] {
+export function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly string[], to: readonly string[]): readonly ApiCall[] {
   const sc = readEditorScene(reader, scene);
   if (!sc) throw new Error(`movedPartCalls: ${scene} is not an editor scene this program can read`);
   const under = (p: readonly string[]) => p.length >= from.length && startsWith(p, from);
@@ -312,7 +312,7 @@ export function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly 
 
 /** 点了这一层的一个直接部件（不经拾取：层级窗口里点一行）→ 要跑的命令。和画布上点中这个部件是同一条规矩（clickCalls 里「点中的是这一层的直接部件」那一支）。
  *  能不能选（锁定了选择）由叫的人先问过。（2026-12-06 Claude Fable 5.2。） */
-export function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode): readonly Call[] {
+export function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode): readonly ApiCall[] {
   return clickCalls(reader, scene, layerPath, partHit([...layerPath, part], { locked: false, selectLocked: false }), mode);
 }
 /** 「点中的是 path 那一份部件」（不是画布上拾取来的：清单里点、右键一行）。只有 path 和两个锁有意思：路径比这一层长 = 不是这一层自己的图元；

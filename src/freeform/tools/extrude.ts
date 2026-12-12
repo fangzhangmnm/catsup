@@ -14,7 +14,7 @@
 //   · 挤法（工具条，2026-11-29 Claude Opus 5.5 照 Blender 的 E 和 Alt+E 补）：挤出（E）/ 沿各自法向（mesh.extrude_region along，等厚 = Blender 收缩 / 膨胀的 Offset Even）/
 //     各自的面（mesh.extrude_faces）/ 流形（mesh.extrude_region dissolve_ortho，拖法同挤出）。后三样只在选了面时有分别；没有面 = 照挤出做、提示行说一句。
 //     沿各自法向、各自的面拖的是「沿法向走多远」，锁轴和手柄中心不管用（Blender 的收缩 / 膨胀也没有轴）。落定后的小窗多一个「翻法向」（Blender 的 Flip Normals）。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -71,7 +71,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);
   const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
-  let t: Target, adopt: readonly Call[] = [];
+  let t: Target, adopt: readonly ApiCall[] = [];
   if (own && !inSel && (hasSel || hit.domain === "face")) {   // 按在选区外的东西上 = 挤它（没选区只认面）
     t = { faces: hit.domain === "face" ? [hit.row] : [], edges: hit.domain === "edge" ? [hit.row] : [], points: hit.domain === "point" ? [hit.row] : [] };
     adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace");   // 没有选区时也先选上它：挤完新长的选着，照 Blender（2026-12-02，user「三个和blender对齐」；以前没选区 = 做完不留选区）
@@ -143,13 +143,13 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   };
   const amountOf = (m: Motion): number => ("along" in m ? Math.abs(m.along) : len3(m.off));
   /** m = 打的 / 拖的那个量；份数照 rep 拆成每节多少、几节（/N = 一共 m，*N = 每节 m）。 */
-  const callsFor = (m: Motion, r: TypedRepeat | null = rep, on: { readonly t: Target; readonly adopt: readonly Call[] } = { t, adopt }): readonly Call[] => {
+  const callsFor = (m: Motion, r: TypedRepeat | null = rep, on: { readonly t: Target; readonly adopt: readonly ApiCall[] } = { t, adopt }): readonly ApiCall[] => {
     const { t, adopt } = on;   // 再做一次上一步（UX 表第 68 件）= 换成现在的选区、不带换选区的那几条
     const { each, steps } = perStep(1, r), k = each;
     m = "along" in m ? { along: m.along * k } : { off: scale3(m.off, k) };
     const st: { steps?: number } = steps > 1 ? { steps } : {};
     const geom = { ...(t.faces.length ? { faces: t.faces } : {}), ...(t.edges.length ? { edges: t.edges } : {}), ...(t.points.length ? { points: t.points } : {}) };
-    const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] }; })();
+    const how = "along" in m ? { along: m.along / alongScale } : (() => { const o = lin(Minv, m.off); return { offset: [o.x, o.y, o.z] as const }; })();
     if (mode === "individual") return [...adopt, { name: "mesh.extrude_faces", args: { asset: layer, faces: t.faces, ...("along" in how ? how : {}), ...st } }];
     const extra = { ...(flipN ? { normal_flip: true } : {}), ...(mode === "manifold" ? { dissolve_ortho: true } : {}), ...(mode === "normals" && even ? { even: true } : {}) };
     return [...adopt, { name: "mesh.extrude_region", args: { asset: layer, ...geom, ...how, ...extra, ...st } }];
@@ -158,7 +158,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     const how = mode === "normals" ? `沿各自法向${even ? "、等厚" : ""}` : mode === "individual" ? "各自的面，沿各自法向" : c.grip ? `手柄：${c.grip.say}` : t.faces.length ? "沿法向拖" : "屏幕平面随手拖";
     c.hint(`${mode === "manifold" ? "流形挤出" : "挤出"} ${what}${modeNote} ${fmtLen(amountOf(m))}${repeatSay(rep, "节")}（${how}）${c.snaps(s) ? "" : "；吸附关着（右上角的钮）"}`);
   };
-  const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+  const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly ApiCall[] | null => {
     last = s;
     const m = solve(c, s, typed);
     say(c, s, m); done = m;
@@ -192,7 +192,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       const per = r0?.op ?? "*", stepsField = [{ key: "steps", def: { kind: "number", label: per === "/" ? "节数（平分）" : "节数", def: r0?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef }];
       const repOf = (v: Readonly<Record<string, OptionValue>>): TypedRepeat | null => { const n = Math.round(Number(v.steps)); return n >= 1 && n <= 1000 ? { op: per, n } : null; };
       /** 再做一次上一步（UX 表第 68 件；Blender 的 Repeat Last）：对现在的选区（读活的）照这些参数再挤一次。换了一层、没有选区（各自的面：没选着面）= null。 */
-      const again = (now: Guid | null, m: Motion, r: TypedRepeat | null): readonly Call[] | null => {
+      const again = (now: Guid | null, m: Motion, r: TypedRepeat | null): readonly ApiCall[] | null => {
         if (now !== layer || !r) return null;
         const live: Target = { faces: selectedElements(ctx.reader, layer, "face"), edges: selectedElements(ctx.reader, layer, "edge"), points: selectedElements(ctx.reader, layer, "point") };
         if (!(mode === "individual" ? live.faces.length : live.faces.length + live.edges.length + live.points.length)) return null;

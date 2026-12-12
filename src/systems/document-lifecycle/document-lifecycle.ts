@@ -54,6 +54,7 @@
 //       开机挂上图库之后 reopenLast 照记下的打开（开着的还是那一份一笔没动的新文档才开；加密的、手上没口令 = 不问人，说一句）。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
 import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type BlobFactories, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
+import type { ApiCall } from "../api/index.ts";
 import { formatVersion } from "../../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
 import type { Picked } from "./ports.ts";
@@ -195,7 +196,7 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   seed(doc: Document): { readonly activePath: readonly string[] };
   /** 在这一份文档上跑一串命令 = 一步、进撤销（带着的单子上清掉元婴里的东西用）。被拒 = 抛，什么都没变。
    *  叫命令只经 APIRegistry 这一个门（部件引擎工单第 2 刀）：这个文件不认识它，由总接线递。 */
-  runStep(doc: Document, commands: readonly { readonly name: string; readonly args?: unknown }[], label: string): void;
+  runStep(doc: Document, commands: readonly ApiCall[], label: string): void;
   /** 这一份能不能装到页面上。不能 = 一句为什么（英文，同别的 Problem）。 */
   fits(doc: Document): string | null;
   /** 把一份文档装到页面上；收掉装着的那一份（没装着 = 什么都不做）。

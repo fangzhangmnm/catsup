@@ -138,7 +138,7 @@ user 12-12：「大厂里再用的jargon合法，你提出的词必须按照命�
 | 1（2026-12-12 做了） | 基建：`InferSchema`、`InferArgs`、`defineCommand`、`CommandMapOf`、空的 `ApiCommandMap`、`ApiCall`；`transform-schema.ts` 的手写类型改成推出来的。系统层五家（部件引擎、selection-broadcasting、修改器、UV、绘制）的声明改用 `defineCommand`、登记进总表，处理函数拿推出来的类型。门的签名这一刀不换（调用处照旧不查）。 | 五家的 `commands.ts` 里没有 `a.x as T`；总表里有五家的命令。 |
 | 2 | 自由建模：`src/freeform/commands.ts` 的 51 处 `def` 从 `registerFreeformCommands` 的函数体搬到模块顶层的一串声明，登记进总表，处理函数拿推出来的类型；函数体里夹着的局部帮手（`kindOf`、`flagArg`、`runDuplicate`、`BEVEL_PARAMS`、`SEL3` 等）跟着搬到顶层。逻辑不改，每条程序开头自己照样子查一遍的那一道留着。 | 文件里没有 `a.x as T`；`mesh.*` 53 条在总表里；公共的随机乱走照旧过。 |
 | 3 | 文件模型 API 的声明（`src/systems/api/document-model-api.ts`）写成带字面量类型的常量、登记进总表；`doc.*`（`src/systems/document-lifecycle/api.ts`，在文档外面的那一类，另一个登记处 `outside-document.ts`）同样处理：声明带类型、`run` 的参数拿推出来的类型，另立一张总表或者并进同一张由施工的会话照代码定并写明依据。元婴：加 28 条命令的参数类型表，处理函数拿这份类型、强转去掉，行为不改；API 的声明和它对账（第三节第 5 条）。 | 111 条命令全部在总表里；元婴的命令文件里没有 `a.x as T`；改元婴类型里一个键、不改 API 的声明，编译不过（试一次、改回去）。 |
-| 4 | 换门：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call` 换成有类型的签名，加 `appendCall`；几何指令的类型表和声明处的核对；`src` 里约 160 处调用处照编译器报的红改，用户态的 `Call` 换成 `ApiCall`；五家系统里各自的 `call(ctx, name, args)` 帮手换成有类型的。总接线和 `scripts/gen-commands.mts` 的静态检查（第三节第 8 条）。运行时那一半：把用户态叫命令的每一处列出来，逐处核对「没登记的名字抛出来之后接成『没做成』、开着的那一步退回去、页面照常能用」，没接住的补上；设计会话只抽查了工具的底座（`src/user-space/tools/base.ts`）和交互的动作门（`src/user-space/interaction/actions.ts`、`kernel.ts`），都接住了。 | `src` 里类型检查绿；从总接线的名单里去掉一家，`boot.ts` 编译不过（试一次、改回去）。 |
+| 4（2026-12-12 做了） | 换门：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call` 换成有类型的签名，加 `appendCall`；几何指令的类型表和声明处的核对；`src` 里约 160 处调用处照编译器报的红改，用户态的 `Call` 换成 `ApiCall`；五家系统里各自的 `call(ctx, name, args)` 帮手换成有类型的。总接线和 `scripts/gen-commands.mts` 的静态检查（第三节第 8 条）。运行时那一半：把用户态叫命令的每一处列出来，逐处核对「没登记的名字抛出来之后接成『没做成』、开着的那一步退回去、页面照常能用」，没接住的补上；设计会话只抽查了工具的底座（`src/user-space/tools/base.ts`）和交互的动作门（`src/user-space/interaction/actions.ts`、`kernel.ts`），都接住了。 | `src` 里类型检查绿；从总接线的名单里去掉一家，`boot.ts` 编译不过（试一次、改回去）。 |
 | 5 | 测试和脚本：`test/`、`scripts/`、`experiments/` 里经 APIRegistry 叫的约 570 处照红改；乱走的出题器（`test/freeform-walk-kit.ts`、`test/document-walk-kit.ts`、`test/column-sums-kit.ts`）和故意写错参数的测试照第三节第 6 条；直接对着元婴文档叫的不动。加守卫：一条搜字眼的测试，`src` 和 `test` 里（登记处自己除外）不许把东西强转成 `ApiCall`、`keyof ApiCommandMap`，不许对叫命令的名字和参数写 `as any`、`as never`。三维仓 `CLAUDE.md` 第五节「APIRegistry」一条补「加一条命令怎么写」的新写法，大局图、API 表要不要动由施工的会话核对。欠账表（`ai-docs/20261123-v2-debt-ledger.md`）和 `ai-docs/20261212-todos-after-account-switch.md` 第 1 条划掉。 | 全套和基线一样；守卫绿。 |
 
 ## 六、约束
@@ -247,3 +247,39 @@ user 12-12：「catsup api第 3 刀：文件模型 API 和 doc.*。……你会�
   - **第 4 刀要知道**：`OutsideDocumentRegistry.call(name: string, args)` 的签名这一刀没换（工单第 4 刀列的门里没有它）。要换成 `call<N extends keyof ApiOutsideCommandMap>(name: N, args: ApiOutsideCommandMap[N])`，叫它的地方照红改。
 - **一次改名能不能两处一起跟到**（工单第三节第 5 条要试的）：不能。元婴类型里的参数名和 API 声明里的参数名是两个符号：在元婴的表里对 `document.asset.copy` 的 `new_asset` 找引用，到得了处理函数里的 `a.new_asset`，到不了 API 的声明；反过来也一样。改一个 `document.*` 的参数名 = 两边各改一次（`node scripts/ts-lang.mts rename`），漏改的一边由断言红出来。另外看到一件第 4 刀会遇到的事：从 API 声明里的参数名找引用，列不出经 `ApiCommandMap` 写的调用处；从调用处找，找得到声明，从调用处改名也两处一起改（`--dry` 看过）。这是语言服务对 mapped type（`CommandMapOf`、`InferArgs` 里带 `as` 的键）找引用不对称，第 1 刀的系统层同样。
 - **核对**：类型检查绿；全套和开工前一样（1029 过、0 红、7 待办）；`api/commands.md` 重新生成一字不差；`api/src` 的接口头文件重打了（`document-model-api.d.ts` 带上了声明的字面量类型，30 KB）。元婴三个命令文件里搜不到 `a.x as`、`pa.x as`。
+
+## 第 4 刀做出来的样子（2026-12-12，Claude Fable 5.2）
+
+user 12-12：「Catsup 第 4 刀：换入口。 叫命令的入口只收表里的名字和对应的参数，src 里的调用处照编译器报的红改；几何指令九件事变成强类型；总接线登记的命令和表不一致就编译不过；没登记的名字在运行时每一处都接成「没做成」。」worktree `typed-api-4`。
+
+- **入口的签名**（`src/systems/api/registry.ts`；运行时一行没变，`#call` 照旧收字符串、照参数表查）：
+  - `appendCommand<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N])`；新加 `appendCall(call: ApiCall)`；`runGesture`、`adjustLastGesture` 收 `readonly ApiCall[]`。
+  - `CommandContext.call` 两个重载：照表里的名字叫；照 `geometryCommand` 交回的名字（`GeometryCommandName<W>`）叫、参数 = `GeometryInstructionArgsMap[W]`。
+  - `ApiCall` 收紧了一处：参数全都可以省的命令，`args` 才可以不写（第 1 刀的写法里每条的 `args` 都可以不写，漏了必有的参数也过）。
+  - `OutsideDocumentRegistry.call<N extends keyof ApiOutsideCommandMap>(name: N, ...)`（验收时补的第 ① 件）：参数全都可以省的那几条可以不写参数，运行时照旧「不给 = 空的一份」。`has(name)` 改成类型守卫（`name is keyof ApiOutsideCommandMap`）：总接线里「界面交回的动作名在不在这一类里」那一处，问过 `has` 之后就能叫。
+  - `commandsThroughApi` 交回的类型如实写成 `ThroughApi<D>`（手势和历史的口是 APIRegistry 的，`modifyPreviousCommand`、`gestureCommands`、`commandNames` 三个没有）；以前写的是 `D`，文档自己那个收字符串的 `appendCommand` 的类型就漏给了用户态。Proxy 上有一句 `as unknown as ThroughApi<D>`。
+- **几何指令九件事**：定死的参数从注释改成 `GeometryInstructionArgsMap`（`GeometryInstruction` = 它的键）。`GeometryCommandName<W>` 是带记号的字符串，只有 `APIRegistry.geometryCommand` 造得出来（那里一句 `as`）。声明处的核对 = `GeometryCommands.commands` 的每一格是 `GeometryCommandFor<W>`：定死的那一份里有这条命令不认识的参数名、这条命令有定死的那一份里没有的必有参数、同名的参数类型收不下，三种都编译不过。
+  - 试过（改坏、看红、改回去）：自由建模的声明里 `transformAll` 写成 `mesh.delete_elements`、`mesh.duplicate_all` = 红。写成 `mesh.transform` = 不红：`mesh.transform` 收得下 `{ asset, transform, pivot? }`（点名的三格都可以省），类型上分不出「整份」和「点名的」。
+  - selection-broadcasting 的 `elementCall`（交回一条拼了一半的调用、叫的那一处再强转着补参数）改成 `elementCommand`：交回带记号的名字和点名的图元，这件事自己的参数由叫的那一处照类型补。第 1 刀留下的两处 `el.args as …`、`sep.args as …` 没有了。
+- **五家系统的 `call` 帮手**：`call<N extends keyof ApiCommandMap>(ctx, name: N, args: ApiCommandMap[N])`；部件引擎、修改器、selection-broadcasting 另有 `callGeometry<W>(ctx, name: GeometryCommandName<W>, args)`。第 1 刀留下的 UV、绘制两处 `as unknown as Json` 没有了（参数里的数的数组，照名字取的类型收得下）。修改器 `tablesToJson(…) as unknown as Json`、部件引擎 `copyJson(…) as PlacementArg` 照旧留着（不是叫命令的名字和参数的对应）。
+- **总接线的静态检查**：`ApiModule<N>` 带着命令名的字面量类型（各家写 `ApiModule<CommandNamesOf<typeof 自己的声明>>`）；`ModulesMatchCommandMap<typeof 名单>` 在 `src/app/boot.ts` 的 `API_MODULES`、`scripts/gen-commands.mts` 的 `PRODUCT_API_MODULES` 各断言一句。试过：从 `API_MODULES` 去掉 `UV_API`，那一行红，类型里写着 `inApiCommandMapButNotRegistered: "uv.layout" | "uv.snap"`；改回去。在文档外面的那一类（`doc.*`）没有加同一种断言。
+- **`src` 里的调用处**：用户态、自由建模的工具、「选」、selection-broadcasting 里从元婴 import 的 `Call` 全部换成 `ApiCall`（27 个文件）；`ToolDoc` 的 `appendCommand(name: string, …)` 换成 `appendCall(call: ApiCall)`，底座三处转手的循环整条递。换完编译器报了 30 来处，逐处改；改的时候去掉的强转：
+  - 先拼进 `Record<string, unknown>`、`{ [k: string]: Json }` 再传的：倒角工具、橡皮、选成环、做成组件、炸开、合并进这个、部件引擎的 `document.part.add`——改成有类型的变量或者直接写对象字面量。
+  - `as unknown as Json`：路线、摆放、轴加角度（6 处）——照名字取的类型本来就收得下。
+  - `as ApiCall`、`as unknown as readonly ApiCall[]`、`as never`：建基本体、橡皮、加对称、加细分、物件设置窗口的修改器那一页（3 处）、做成唯一、总接线的 `seedNewDocument` 和 `runStep`。`src/controller/modifier-options.ts` 里自己写的 `CallOf`（名字是 `string`）换成 `ApiCall`；带着的单子上的 `clean`、文档的生命周期的 `runStep` 同样。
+  - 编译器查出来的一处：选成环（`loopCalls`）以前把可能是 `null` 的 `ctx.layer` 强转着交给 `asset`；前面的 `own()` 其实已经保证不是 `null`，条件里补了一句 `layer === null`，行为没变。
+  - 倒角工具：工具选项的值只知道是字、数、真假之一，现在照命令的每个参数是哪一种收（不是那一种的不带）；以前原样带上、由运行时的参数检查拒。
+- **现在 `src` 里和叫命令有关的强转**只剩登记处自己的两句（`geometryCommand`、`commandsThroughApi`）和第 1、2、3 刀写明留着的 `defineCommand` 那一类放宽。selection-broadcasting 的 `call(ctx, c: ApiCall)` 里是 `ctx.call(c.name, c.args)`：整条拆开之后名字和参数的对应在类型上丢了（编译得过，是因为两边都是整张表的并集）；`CommandContext` 上没有收整条的口，这一刀没加。
+- **验收时补的第 ② 件**：`src/systems/parts/commands.ts` 的 `vec3Shape`、`transformShape` → `vec3Schema`、`transformSchema`（`node scripts/ts-lang.mts rename`）。别的命令文件里搜过驼峰的 `…Shape`：`selectionShape`、`profileShape`、`primitiveShape` 都是另一个词，没动。
+- **验收时补的第 ③ 件：从文件模型 API 的声明处改参数名，`src` 里的调用处跟不跟**——跟。在 `document-model-api.ts` 里 `document.part.add` 的 `entry` 上 `refs` 和 `rename --dry`：声明 1 处 + 部件引擎里 4 处调用处；从调用处起头同样是这 5 处。元婴那一侧（`DocumentModelCommandMap` 里的 `entry`、处理函数里的 `a.entry`）不跟，和第 3 刀记的一样，漏改由断言红出来。
+- **运行时那一半：没登记的名字抛出来之后，用户态每一处接没接住**。用户态和总接线里叫命令的地方一共这些，逐处读过，外面都有接：
+  - 工具的底座 `src/user-space/tools/base.ts` 三处：每一帧（`rerun`）、等着的时候又按下（`secondary`）= 取消这一下、提示行「没做成：……」；右键弹之前先跑的一步 = 取消那一步、不弹、提示行「没做成：……」。
+  - 交互的动作门 `src/user-space/interaction/actions.ts` 两处：`step` = 提示行「……：做不成」、交回 false；造面 = 「造面：做不成」。
+  - 马后炮 `src/user-space/interaction/last-step-edit.ts` 三处：「没改成，还是原来那样」「没改成」「再做一次……：没做成」。
+  - 文档的生命周期清带着的数据（`runStep`）=「没清掉 ……」；`doc.*`（总接线的 `outsideApi.call`）= `.catch` 进控制台。
+  - 总接线的 `seedNewDocument`（新文档放开局的东西）外面没有专门接：三条命令的名字是写死的、现在过编译器，没有补。
+  - 用开发时的探针跑过（没留进常驻的那一套）：照总接线装交互内核，登记处故意少部件引擎和 selection-broadcasting 两家。按 G 起手 = 没有东西抛到外面、手势收了、文档和历史不变、提示行「没做成：APIRegistry: no command named selection.transform」；右键页点「删除」= 提示行「删除：做不成」、文档不变；之后按 A 全选照常做成。没有要补的地方。
+- **测试动了一处**：`test/tool-base.test.ts` 的假文档（记底座往里跑了哪些调用的 Proxy）补了 `appendCall`——底座现在整条递，假文档上只有 `appendCommand` 时底座每一帧都取消。别的测试一个字没动。
+- **类型检查现在的样子**：`src`、`scripts/gen-commands.mts` 0 红；`test/` 里 149 处红、13 个文件（`modifier-tails`、`api-registry`、`modifier-apply`、`mirror-cut-weld`、`document-walk-kit`、`tool-base`、`origin-on-separate`、`document-model-bad-args` 这几个最多），是第 5 刀的活。`npm run typecheck` 在第 5 刀做完之前整体是红的；`scripts/gen-api.sh` 因为 tsc 交回非零会停，这一刀的接口头文件是照它的步骤手动重打的。
+- **核对**：全套和开工前一样（1029 过、0 红、7 待办；测试是 Node 直接跑，不看类型）；`api/commands.md` 重新生成一字不差；`api/src` 重打了。
+

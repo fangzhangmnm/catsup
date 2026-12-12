@@ -34,7 +34,7 @@ import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE, tipCoverage, type CoverageCells } from "../../utilities/tip-coverage/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
-import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
@@ -75,8 +75,10 @@ const LAYOUT_DECLINED: ReadonlySet<string> = new Set(["uvLayoutManual", "uvLayou
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
   throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
 }
-function call(ctx: CommandContext, name: string, args: Json): unknown {
-  const r: CallResult = ctx.call(name, args);
+function call<N extends keyof ApiCommandMap>(ctx: CommandContext, name: N, args: ApiCommandMap[N]): unknown {
+  return outOf(ctx.call(name, args));
+}
+function outOf(r: CallResult): unknown {
   if (!r.done) throw new CommandCanceled(r.said);
   return r.out;
 }
@@ -318,7 +320,7 @@ const STROKE = defineCommand({
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
     let fresh: ReadonlySet<number> = new Set();
     if (toLay.size) {
-      const laid = ctx.call("uv.layout", { asset: guid, uv_map: column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) } as unknown as Json);
+      const laid = ctx.call("uv.layout", { asset: guid, uv_map: column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) });
       if (!laid.done) {
         if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
       } else {

@@ -11,7 +11,7 @@
 // 和老的不一样：没有选区时在空处拖不框选（新页面的移动 / 旋转 / 缩放也没有）。
 // 2026-11-29（Claude Opus 5.5，照 Blender 的 editmesh_inset.cc 补）：拖着时按 I = 各自 / 区域、B = 破口也插、O = 往外插，只管这一下（Blender 改的是这一次操作的值，不是工具设置）；
 //   按住 Shift = 微调（按下那一刻的值起，之后的变化乘 0.1；松开跳回不微调的值，Blender 也这样）。工具条和小窗多「往外插」「选外圈」。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格：照点的位置那一列写的单位查（上岸表第 97 件）
@@ -73,7 +73,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);   // 按在圆圈加号上 = 对选区做，不看加号后面是什么
   const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
-  let faces: number[], adopt: readonly Call[] = [];
+  let faces: number[], adopt: readonly ApiCall[] = [];
   if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
   else if (sel.face.length) faces = [...sel.face];
   else { ctx.hint(keyboard ? "插入：先选要插的面" : "插入：在一张面上按下拖，或者先选面"); return null; }
@@ -110,13 +110,13 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
   let shiftOn = false, shiftAt = 0;   // 微调：按下 Shift 那一刻的值
   let done: { thick: number; depth: number; flags: Flags; rep: TypedRepeat | null } | null = null, rep: TypedRepeat | null = null;
   /** th / dp = 打的 / 拖的那个量；份数照 r 拆成每圈多少、几圈（/N = 一共，*N = 每圈）。 */
-  const callsFor = (th: number, dp: number, fl: Flags, r: TypedRepeat | null = rep, on: { readonly faces: readonly number[]; readonly adopt: readonly Call[] } = { faces, adopt }): readonly Call[] => {
-    const { each, steps } = perStep(1, r), one: Call = { name: "mesh.inset_faces", args: { asset: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...flagArgs(fl) } };
+  const callsFor = (th: number, dp: number, fl: Flags, r: TypedRepeat | null = rep, on: { readonly faces: readonly number[]; readonly adopt: readonly ApiCall[] } = { faces, adopt }): readonly ApiCall[] => {
+    const { each, steps } = perStep(1, r), one: ApiCall = { name: "mesh.inset_faces", args: { asset: layer, faces: on.faces, distance: th * each / scale, ...(dp !== 0 ? { depth: dp * each / scale } : {}), ...flagArgs(fl) } };
     return [...on.adopt, ...Array.from({ length: steps }, () => one)];
   };
   const say = (c: ToolCtx, fl: Flags): void => c.hint(`${fl.outset && !fl.individual ? "往外插" : "插入"} ${faces.length} 张面（${fl.individual ? "各自" : "区域"}${!fl.individual && !fl.boundary ? "，破口不插" : ""}）${fmtLen(thick)}${depth !== 0 ? `，抬高 ${fmtLen(depth)}` : ""}${repeatSay(rep, "圈")}`);
   const flagsNow = (c: ToolCtx): Flags => { const fl = flagsOf(c.config.options); for (const k of Object.keys(flip) as (keyof typeof flip)[]) fl[k] = !fl[k]; return fl; };
-  const solve = (c: ToolCtx, s: PointerSample): readonly Call[] | null => {
+  const solve = (c: ToolCtx, s: PointerSample): readonly ApiCall[] | null => {
     last = s;
     if (s.mods.ctrl && !ctrlMode) { ctrlMode = true; tBase = thick; dBase = depth; anchorD = s; if (shiftOn) shiftAt = depth; }
     else if (!s.mods.ctrl && ctrlMode) { ctrlMode = false; tBase = thick; anchorT = s; if (shiftOn) shiftAt = thick; }

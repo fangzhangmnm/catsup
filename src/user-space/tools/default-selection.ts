@@ -14,7 +14,7 @@
 import { activeCalls, clickCalls, sameAssetCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { ContextFingerprint, ContextPopup, ContextTarget, ContextWhere, KeyHint, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "./select-extra.ts";
 import { clickModeNow, multiClickModeNow } from "../../controller/stance.ts";
@@ -81,7 +81,7 @@ function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
     return { label, frame: () => r.calls };
   }
   const first = how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace") : [];   // 替换：先只剩它（mesh.select_linked 自己不清）
-  const off = how === "remove", grow: Call = { name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } };
+  const off = how === "remove", grow: ApiCall = { name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } };
   const label = `${verb}连着的一整块`;
   ctx.hint(label);
   return { label, frame: () => [...first, grow] };
@@ -101,14 +101,14 @@ function clickOrBox(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture 
   const shiftOnly = at.mods.shift && !at.mods.ctrl && !at.mods.alt;
   const onSel = !hit.selectLocked && was && ((plain && how === "add") || shiftOnly);
   const path = at.mods.ctrl && !at.mods.shift && !at.mods.alt && own(ctx, hit) ? pathCalls(ctx, hit) : null;   // Ctrl+点 = 最短路径（Blender 的发起键）
-  const toggle = (): readonly Call[] => clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "toggle");
+  const toggle = (): readonly ApiCall[] => clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "toggle");
   const click = onSel ? activeCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit) : path ?? (how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace")
     : how === "toggle" ? toggle() : how === "add" ? (was ? [] : toggle()) : (was ? toggle() : []));   // 加选：没选的才加；减选：选着的才去掉
   return { label: path ? "最短路径" : "选", frame: () => (click.length ? click : null) };
 }
 /** Ctrl+点 = 最短路径（mesh.select_shortest_path），照 Blender：从 Active Selection 连到点中的那一个（上岸表第 126 件，2026-12-02；起点不给，命令自己读）。
  *  没有 Active Selection、或者它和点中的不是同一种图元 = null：这一下当普通的点（Blender 的 edbm_shortest_path_pick_invoke 这时放过去给点选）。 */
-function pathCalls(ctx: ToolCtx, hit: PickHit): readonly Call[] | null {
+function pathCalls(ctx: ToolCtx, hit: PickHit): readonly ApiCall[] | null {
   const act = activeSelectionOf(ctx.reader, ctx.layer!);
   if (!act || act.domain !== hit.domain) return null;
   return [{ name: "mesh.select_shortest_path", args: { asset: ctx.layer!, domain: hit.domain, to: hit.row } }];
@@ -132,7 +132,7 @@ const CONTEXT_BY_WHERE: Record<ContextWhere, (ctx: ToolCtx, at: PointerSample, h
   empty: (ctx, at) => ({ where: "empty", on: "self", fp: "none", items: [...selectCells(ctx, at, null), ...selectMenu(ctx, null)] }),
 };
 /** 点在东西上（选着的 / 没选着的）：点中的是这一层自己的图元 = 对它的那几项都出；是部件 = 只有对整份的（部件上没有一圈、一环、扩一圈可选）。 */
-function onElement(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, where: ContextWhere, first: readonly Call[]): ContextPopup {
+function onElement(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, where: ContextWhere, first: readonly ApiCall[]): ContextPopup {
   const mine = hit && own(ctx, hit) ? hit : null;
   const on: ContextTarget = mine ? "element" : "child";   // 点中的不是这一层自己的图元 = 这一层的孩子（拾取只交这一层和它下面的）
   const fp: ContextFingerprint = !mine ? "part" : where === "unselected" ? mine.domain : fingerprintOf(ctx, mine);
@@ -214,20 +214,19 @@ function invert(m: Float64Array): number[] | null {
   return r;
 }
 /** 选成环要跑的调用（Alt 点、选择小窗的「一圈」）：mode = replace / toggle，ring = 边圈。点中的不是这一层自己的图元 = 交回一句为什么。 */
-function loopCalls(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, mode: "replace" | "toggle" | "add" | "remove", ring: boolean): { label: string; calls: readonly Call[] } | string {
+function loopCalls(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, mode: "replace" | "toggle" | "add" | "remove", ring: boolean): { label: string; calls: readonly ApiCall[] } | string {
   const layer = ctx.layer;
-  if (!hit || !own(ctx, hit)) return "选成环：要点在这一层的点、边或面上";
-  const args: Record<string, unknown> = { asset: layer, [hit.domain]: hit.row, mode };
-  if (ring) args.ring = true;
+  if (!hit || layer === null || !own(ctx, hit)) return "选成环：要点在这一层的点、边或面上";
+  let rayArg: number[] | null = null;
   if (hit.domain !== "edge") {
     const M = ctx.activeMatrix(), inv = M ? invert(M) : null;
     if (!inv) return "选成环：这一层的矩阵是奇异的";
     const ray = at.pf.ray(at.x, at.y, at.vp), o = ray.origin, d = ray.dir;
-    args.ray = [inv[0] * o.x + inv[1] * o.y + inv[2] * o.z + inv[3], inv[4] * o.x + inv[5] * o.y + inv[6] * o.z + inv[7], inv[8] * o.x + inv[9] * o.y + inv[10] * o.z + inv[11],
+    rayArg = [inv[0] * o.x + inv[1] * o.y + inv[2] * o.z + inv[3], inv[4] * o.x + inv[5] * o.y + inv[6] * o.z + inv[7], inv[8] * o.x + inv[9] * o.y + inv[10] * o.z + inv[11],
       inv[0] * d.x + inv[1] * d.y + inv[2] * d.z, inv[4] * d.x + inv[5] * d.y + inv[6] * d.z, inv[8] * d.x + inv[9] * d.y + inv[10] * d.z];
   }
   // 替换时这一层直接选着的部件也清（clickCalls 空处 replace 的部件那一半；网格自己的选区由命令清，清之前它要数「已经选着没有」）
   const parts = mode === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace").filter((c) => c.name === "document.asset.set_property_values") : [];
   const what = hit.domain === "face" ? "面环" : ring ? "边圈" : "边环";
-  return { label: `选${what}`, calls: [...parts, { name: "mesh.select_loop", args: args as Call["args"] }] };
+  return { label: `选${what}`, calls: [...parts, { name: "mesh.select_loop", args: { asset: layer, ...(hit.domain === "edge" ? { edge: hit.row } : hit.domain === "point" ? { point: hit.row } : { face: hit.row }), mode, ...(ring ? { ring: true } : {}), ...(rayArg ? { ray: rayArg } : {}) } }] };
 }

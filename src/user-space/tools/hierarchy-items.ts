@@ -15,7 +15,8 @@
 //   所以这里照「弹出之后选着的是哪几个」判交不交；真跑的时候从文档现读 Selection。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { AssetDoc } from "../../document-model/asset-workpiece/index.ts";
-import type { Call, Json } from "../../document-model/undo/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import type { ApiCall, ApiCommandMap } from "../../systems/api/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import { replacePartsCalls, selectionAt, type LayerSelection } from "../../systems/select/index.ts";
@@ -175,7 +176,7 @@ function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[],
     const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
     return {
       id: `newChild:${t.geometryType}`, label: t.label, ...(t.icon ? { icon: t.icon } : {}),
-      calls: () => [{ name: "part.add_child", args: { owner, geometry_type: t.geometryType, new_asset: asset, new_part: part, name: t.label, ...(at ? { placement: at as unknown as Json } : {}) } }],
+      calls: () => [{ name: "part.add_child", args: { owner, geometry_type: t.geometryType, new_asset: asset, new_part: part, name: t.label, ...(at ? { placement: at } : {}) } }],
       afterDone: () => {
         const L = partsOf(ctx.reader, owner);
         if (L === "unreadable" || !L.some((x) => x.guid === part)) return;   // 命令说了做不了：不进去
@@ -198,7 +199,7 @@ function modifierGuids(ctx: ToolCtx, owner: Guid): string[] | null {
 }
 
 /** 分出来的那一块（做成组件、分离成同级）新物体的原点的马后炮：一格「新物体的原点」，照 choices 里算得出的几档。 */
-function originLastStepEdit(title: string, label: string, choices: Partial<Record<Origin, PlacementArg>>, origin: Origin, labels: Partial<Record<Origin, string>>, callsOf: (t: PlacementArg) => readonly Call[]): LastStepEdit | null {
+function originLastStepEdit(title: string, label: string, choices: Partial<Record<Origin, PlacementArg>>, origin: Origin, labels: Partial<Record<Origin, string>>, callsOf: (t: PlacementArg) => readonly ApiCall[]): LastStepEdit | null {
   const ids = (Object.keys(ORIGIN_VALUES) as Origin[]).filter((k) => choices[k]);
   if (ids.length < 2) return null;
   const def: EnumOption = { kind: "enum", label, values: ids.map((k) => ({ id: k, ...ORIGIN_VALUES[k], ...(labels[k] ? { label: labels[k]! } : {}) })), def: origin, scope: "session", onBar: true };
@@ -214,11 +215,9 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
   const label = one ? "创建父物体" : "做成组件";
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
   let ran: { choices: Partial<Record<Origin, PlacementArg>>; origin: Origin; mods: string[] | null } | null = null;
-  const callsOf = (t: PlacementArg): readonly Call[] => {
-    const args: { [k: string]: Json } = { scene, active_path: lp, new_asset: asset, new_part: part };
-    if (t.position || t.rotation || t.scale) args.placement = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
-    if (ran?.mods) args.new_modifiers = ran.mods;
-    return [{ name: "selection.create_parent", args }];
+  const callsOf = (t: PlacementArg): readonly ApiCall[] => {
+    // 不挪不转不缩 = 不给 placement（摆在这一层的原点）
+    return [{ name: "selection.create_parent", args: { scene, active_path: lp, new_asset: asset, new_part: part, ...(t.position || t.rotation || t.scale ? { placement: t } : {}), ...(ran?.mods ? { new_modifiers: ran.mods } : {}) } }];
   };
   return {
     id: one ? "createParent" : "makeComponent", label, ...(KEY.make ? { hint: KEY.make } : {}),
@@ -244,10 +243,10 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
  *  新物体的原点（2026-12-11，user：「都默认不动原点，安全」）：默认 = 跟原来的物体（原点、轴、缩放都一样，同 Blender 的 Separate）；马后炮里换中间、底面中间（只挪位置，轴照旧）。修改器跟着抄过去。 */
 function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPoints): SelectionWindowItem {
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath], dest = lp.slice(0, -1);
-  let ran: { choices: Partial<Record<Origin, PlacementArg>>; base: { [k: string]: Json } } | null = null;
-  const callsOf = (t: PlacementArg): readonly Call[] => {
+  let ran: { choices: Partial<Record<Origin, PlacementArg>>; base: ApiCommandMap["selection.create_parent"] } | null = null;
+  const callsOf = (t: PlacementArg): readonly ApiCall[] => {
     if (!ran) return [];
-    return [{ name: "selection.create_parent", args: { ...ran.base, ...(t.position || t.rotation || t.scale ? { placement: t as unknown as Json } : {}) } }];
+    return [{ name: "selection.create_parent", args: { ...ran.base, ...(t.position || t.rotation || t.scale ? { placement: t } : {}) } }];
   };
   return { id: "separateSibling", label: "分离成同级", ...(KEY.separate ? { hint: KEY.separate } : {}), calls: () => {
     const sel = selectionAt(ctx.reader, scene, lp), up = selectionAt(ctx.reader, scene, dest);
@@ -267,8 +266,8 @@ function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPo
 function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowItem {
   const lp = [...ctx.layerPath];
   /** 跑的那一刻交的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
-  let ran: { [k: string]: Json } | null = null;
-  const callsOf = (args: { [k: string]: Json }, weld: number | null): readonly Call[] => [{ name: "selection.explode", args: { ...args, ...(weld !== null ? { weld } : {}) } }];
+  let ran: ApiCommandMap["selection.explode"] | null = null;
+  const callsOf = (args: ApiCommandMap["selection.explode"], weld: number | null): readonly ApiCall[] => [{ name: "selection.explode", args: { ...args, ...(weld !== null ? { weld } : {}) } }];
   return { id: "explode", label: "炸开", ...(KEY.explode ? { hint: KEY.explode } : {}), calls: () => {
     const parts = selectionAt(ctx.reader, scene, lp)?.parts ?? [], L = partsOf(ctx.reader, owner);
     if (!parts.length || L === "unreadable") return [];
@@ -291,8 +290,8 @@ function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowIte
 function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): SelectionWindowItem {
   const lp = [...ctx.layerPath];
   /** 跑的那一刻交的 part.join 的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
-  let ran: { [k: string]: Json } | null = null;
-  const callsOf = (args: { [k: string]: Json }, weld: number | null): readonly Call[] =>
+  let ran: ApiCommandMap["part.join"] | null = null;
+  const callsOf = (args: ApiCommandMap["part.join"], weld: number | null): readonly ApiCall[] =>
     [{ name: "part.join", args: { ...args, ...(weld !== null ? { weld } : {}) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
   return { id: "mergeInto", label: "合并进这个", ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
     const rest = (selectionAt(ctx.reader, scene, lp)?.parts ?? []).filter((g) => g !== into), L = partsOf(ctx.reader, owner);
@@ -429,7 +428,7 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     // 这一下 = 存着的几何沿镜像面切开、清掉不留的那一半，再加修改器（addModifierCalls）。留哪一半 = 点下去的那一点在哪一侧；马后炮里能换轴、换留哪一半。
     const sideOf = (axis: string): "positive" | "negative" => (clicked && (axis === "x" ? clicked.x : axis === "y" ? clicked.y : clicked.z) < 0 ? "negative" : "positive");
     // 马后炮多一格「清掉另一半」（2026-12-09，试行）：默认开着；关了 = 只切开、不清
-    const callsOf = (axis: string, keep: "positive" | "negative", clear: boolean): readonly Call[] => addModifierCalls(asset, "mirror", guid, { axis }, keep, clear) as unknown as readonly Call[];
+    const callsOf = (axis: string, keep: "positive" | "negative", clear: boolean): readonly ApiCall[] => addModifierCalls(asset, "mirror", guid, { axis }, keep, clear);
     let ran = false;
     out.push({
       id: "addMirror", label: "加对称",
@@ -447,7 +446,7 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     const guid = crypto.randomUUID();
     let top = 1;
     while (top < 12 && (modifierOutputRows(ctx.reader, asset, "subdivision", { levels: top + 1 })?.face ?? 0) <= SUBDIVISION_ASK_FACES) top++;
-    const callsOf = (levels: number): readonly Call[] => addModifierCalls(asset, "subdivision", guid, { levels }) as unknown as readonly Call[];
+    const callsOf = (levels: number): readonly ApiCall[] => addModifierCalls(asset, "subdivision", guid, { levels });
     let ran = false;
     out.push({
       id: "addSubdivision", label: "加细分",

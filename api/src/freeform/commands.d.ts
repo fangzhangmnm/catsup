@@ -1,6 +1,6 @@
 import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
 import { type CommandRegistry } from "../document-model/command-registry/index.ts";
-import { type ApiCommandSpec, type ApiModule, type Params } from "../systems/api/index.ts";
+import { type ApiCommandSpec, type ApiModule, type CommandNamesOf, type Params } from "../systems/api/index.ts";
 import type { WritePass } from "../document-model/undo/index.ts";
 import { type ClipPlane } from "./kernel/edit-mesh-on-asset.ts";
 type Args = Readonly<Record<string, unknown>>;
@@ -2743,5 +2743,5 @@ export declare const freeformRegistration: (clip: ClipSource) => {
     readonly name: "freeform";
     commands(reg: CommandRegistry<AssetWriter>): void;
 };
-export declare const FREEFORM_API_MODULE: ApiModule;
+export declare const FREEFORM_API_MODULE: ApiModule<CommandNamesOf<typeof FREEFORM_COMMANDS>>;
 export {};

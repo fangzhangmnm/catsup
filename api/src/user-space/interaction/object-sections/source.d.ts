@@ -1,5 +1,5 @@
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../../document-model/undo/index.ts";
+import type { ApiCall } from "../../../systems/api/index.ts";
 import type { DepReads } from "../../../document-model/dependency/index.ts";
 import type { OptionValue } from "../../../controller/tool-options.ts";
 import type { ObjectSection } from "../ui-interface.ts";
@@ -19,7 +19,7 @@ export interface ObjectSectionDeps {
     };
     readonly scene: Guid;
     /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。done = 做成了说的那一句。 */
-    step(calls: readonly Call[], label: string, o?: {
+    step(calls: readonly ApiCall[], label: string, o?: {
         readonly done?: string;
     }): boolean;
     say(text: string): void;

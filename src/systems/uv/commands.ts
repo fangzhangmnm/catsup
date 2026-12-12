@@ -23,7 +23,7 @@ import { attributeTablesOf, type AttributeNumbers, type AttributeTables } from "
 import { unitEntry } from "../../utilities/units/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { pack } from "../../utilities/uv-packing/index.ts";
-import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { flattenRing } from "./flatten.ts";
 import { LAYOUT_ENTRY, LAYOUT_METHOD, UV_LAYOUT, UV_LAYOUT_ITEMS, isLayoutMethod, readUvLayoutEntry } from "./property.ts";
@@ -37,8 +37,10 @@ const GEOMETRY = "mesh";
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
   throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
 }
-function call(ctx: CommandContext, name: string, args: Json): unknown {
-  const r: CallResult = ctx.call(name, args);
+function call<N extends keyof ApiCommandMap>(ctx: CommandContext, name: N, args: ApiCommandMap[N]): unknown {
+  return outOf(ctx.call(name, args));
+}
+function outOf(r: CallResult): unknown {
   if (!r.done) throw new CommandCanceled(r.said);
   return r.out;
 }
@@ -106,7 +108,7 @@ function namedFaces(cmd: string, s: Sheet, guid: Guid, given: unknown): readonly
 function write(ctx: CommandContext, s: Sheet, guid: Guid, column: string, faces: readonly number[], polys: readonly Float64Array[]): void {
   const rows: number[] = [], values: number[] = [];
   faces.forEach((f, i) => { const ring = s.ring(f), p = polys[i]; for (let k = 0; k < ring.length; k++) { rows.push(ring[k]); values.push(p[2 * k], p[2 * k + 1]); } });
-  if (rows.length) call(ctx, "document.asset.set_attribute_values", { asset: guid, domain: "corner", attribute: column, indices: Int32Array.from(rows), values: Float64Array.from(values) } as unknown as Json);
+  if (rows.length) call(ctx, "document.asset.set_attribute_values", { asset: guid, domain: "corner", attribute: column, indices: Int32Array.from(rows), values: Float64Array.from(values) });
 }
 
 const P = {

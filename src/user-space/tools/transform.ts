@@ -19,7 +19,8 @@
 //     这一层自己被不均匀地缩过、世界里的转和缩到了这一层里说不成挪转缩时：只选着图元 = 照矩阵做（那一家的命令）；选着部件 = 拦下说原因。
 //   · 软选择、沿边滑只对图元起作用，交的是那一家自己的命令，和 selection.* 放在同一步；沿边滑在选着部件时不起作用（照常移动）。
 //   · 「挪」按在没选着的东西上不过 Selection（它动的不是 Selection）：直接叫那一样东西的那一家的变换命令（图元 = 那一家交的，部件 = part.transform）。
-import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { atan2, cos, hypot, pow, sin } from "../../utilities/exact-math/index.ts";
@@ -182,12 +183,12 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     if (!H) return null;
     const { M, Minv } = H, what = sayOf(tgt);
     /** 落定的那一步里选区换成按下的那一样（挪 = 不换）。 */
-    const adopt: readonly Call[] = outside && !keepSelection ? clickCalls(ctx.reader, scene, lp, hit, "replace") : [];
+    const adopt: readonly ApiCall[] = outside && !keepSelection ? clickCalls(ctx.reader, scene, lp, hit, "replace") : [];
     /** 这一下不过 Selection（挪按在没选着的东西上）：直接对那一样东西下指令。 */
     const direct = outside && keepSelection;
     // 新部件的 GUID（复制、阵列）：第 i 次复制用第 i 组，同一下手势里每一帧用同一组
     const minted: string[][] = [];
-    const dupCall = (i: number): Call => {
+    const dupCall = (i: number): ApiCall => {
       while (minted.length <= i) minted.push(tgt.parts.map(() => crypto.randomUUID()));
       return { name: "selection.duplicate", args: { scene, active_path: [...lp], ...(tgt.parts.length ? { new_parts: minted[i] } : {}) } };
     };
@@ -272,7 +273,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       return { transform: { scale: [across, across, along], scale_axes_rotation: { axis: [-e.y, e.x, 0], angle: atan2(hypot(e.x, e.y), e.z) * 180 / Math.PI } }, pivot: pv };
     };
     /** 这一下变换要交的调用；说不成又选着部件 = { blocked }。 */
-    const emit = (x: Xf): readonly Call[] | { readonly blocked: string } => {
+    const emit = (x: Xf): readonly ApiCall[] | { readonly blocked: string } => {
       const a = argOf(x);
       if ("why" in a) {
         if (H.parts.length || !H.el) return { blocked: `没做：${a.why}，部件的摆放存不了切变` };
@@ -289,7 +290,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     };
     // ---- 软选择（只对图元；那一家备好，交的是那一家自己的命令）----
     const soft = !duplicate && o.proportional === true && H.el ? E.soft(ctx, layer, M, H.el.rows, r0.dir) : null;
-    let softNote = "", softCall: Call | null = null;
+    let softNote = "", softCall: ApiCall | null = null;
     const softFrame = (c: ToolCtx, x: Xf | null) => {
       softNote = ""; softCall = null;
       if (!soft) return;
@@ -300,7 +301,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     };
     let blockedSay: string | null = null;
     /** 一下变换 → 这一帧交的全部调用（换选区、复制、变换、软选择带动的点）。 */
-    const callsFor = (x: Xf, c: ToolCtx): readonly Call[] | null => {
+    const callsFor = (x: Xf, c: ToolCtx): readonly ApiCall[] | null => {
       blockedSay = null;
       const e = emit(x);
       if ("blocked" in e) { blockedSay = e.blocked; return null; }
@@ -392,7 +393,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       return { k: "scale", ax, pn, f, c: pivot };
     };
     /** 量一下、交这一帧的调用。 */
-    const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+    const run = (c: ToolCtx, s: PointerSample, typed: number | null): readonly ApiCall[] | null => {
       if (soft) softFrame(c, null);   // 先数这一帧带动几个点（提示行里那一句），量完再照这一下变换算它们摆到哪
       const x = solve(c, s, typed);
       if (!x) return null;
@@ -404,7 +405,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     // ---- 沿边滑（只对图元、选着部件时不起作用；那一家备好轨道）----
     const rails = kind === "move" && !ctx.grip && !duplicate && H.el && !H.parts.length ? E.slide(ctx, layer, M, H.el.rows, H.el.world, prim) : null;
     const slideOn = (c: ToolCtx): boolean => rails !== null && c.config.options.slide === true;
-    const slideRun = (c: ToolCtx, s: PointerSample, typed: number | null): readonly Call[] | null => {
+    const slideRun = (c: ToolCtx, s: PointerSample, typed: number | null): readonly ApiCall[] | null => {
       const r = rails!.frame(s, at, typed);
       if ("say" in r) { c.hint(r.say); return null; }
       c.hint(`沿边滑 ${(r.t * 100).toFixed(0)}%`);
@@ -412,7 +413,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       return [...adopt, ...r.calls];
     };
     // ---- 再做一次上一步：对现在的 Selection（读活的）再做一次；xfAt = 照现在 Selection 的中心给这一下变换 ----
-    const repeatWith = (c: ToolCtx, now: Guid | null, xfAt: (center: Pt3) => Xf | null): readonly Call[] | null => {
+    const repeatWith = (c: ToolCtx, now: Guid | null, xfAt: (center: Pt3) => Xf | null): readonly ApiCall[] | null => {
       if (soft || now !== layer) return null;
       const live = selectionAt(c.reader, scene, lp);
       if (!live) return null;
@@ -423,7 +424,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       if (!x) return null;
       const a = argOf(x);
       if ("why" in a) return live.parts.length || !LH.el ? null : [E.matrixCall(layer, LH.el.rows, mul(Minv, mul(matrixOf(x), M)))];
-      const xform: Call = { name: "selection.transform", args: { scene, active_path: [...lp], transform: a.transform, ...(a.pivot ? { pivot: a.pivot } : {}) } };
+      const xform: ApiCall = { name: "selection.transform", args: { scene, active_path: [...lp], transform: a.transform, ...(a.pivot ? { pivot: a.pivot } : {}) } };
       return duplicate ? [{ name: "selection.duplicate", args: { scene, active_path: [...lp], ...(live.parts.length ? { new_parts: live.parts.map(() => crypto.randomUUID()) } : {}) } }, xform] : [xform];
     };
     const lastStepEdit = (c: ToolCtx): LastStepEdit | null => {
@@ -480,17 +481,17 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     let arr: TypedRepeat | null = null;
     /** 一段（t = 1 是打的 / 拖的那一整下）。缩放按乘方，倍数 ≤ 0 = null。 */
     const stepOf = (d: Xf, t: number): Xf | null => (d.k === "move" ? { k: "move", d: scale3(d.d, t) } : d.k === "rotate" ? { ...d, th: d.th * t } : d.f > 0 ? { ...d, f: pow(d.f, t) } : null);
-    const arrayCalls = (d: Xf, r: TypedRepeat): readonly Call[] | { readonly blocked: string } | null => {
+    const arrayCalls = (d: Xf, r: TypedRepeat): readonly ApiCall[] | { readonly blocked: string } | null => {
       const step = stepOf(d, r.op === "/" ? 1 / r.n : 1);
       if (!step) return null;
       const e = emit(step);
       if ("blocked" in e) return e;
-      const out: Call[] = [...adopt];
+      const out: ApiCall[] = [...adopt];
       for (let i = 0; i < r.n; i++) out.push(dupCall(i), ...e);
       return out;
     };
     /** 这一下按阵列交：先照量（打的或鼠标）量一遍定下 done，再换成阵列的那一串。 */
-    const arrayRun = (c: ToolCtx, calls: readonly Call[] | null): readonly Call[] | null => {
+    const arrayRun = (c: ToolCtx, calls: readonly ApiCall[] | null): readonly ApiCall[] | null => {
       if (!arr || !done || done.k === "slide") return calls;
       const out = arrayCalls(done, arr);
       if (!out) { c.hint(`${verb}：倍数要大于 0 才能复制成份`); return null; }

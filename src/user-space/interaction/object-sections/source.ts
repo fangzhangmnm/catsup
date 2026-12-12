@@ -7,7 +7,7 @@
 //   · 往窗里加一摊东西（默认平滑、图层那一格、材质和贴图、带标记的物体自己的字段）= 照这个形状写一家、在交互内核递给 openObjectWindow 的那一串里加一行。
 // 一格的 key、一个钮的 id 在整扇窗里不许撞：每一家用自己的前缀。
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../../document-model/undo/index.ts";
+import type { ApiCall } from "../../../systems/api/index.ts";
 import type { DepReads } from "../../../document-model/dependency/index.ts";
 import type { OptionValue } from "../../../controller/tool-options.ts";
 import type { ObjectSection } from "../ui-interface.ts";
@@ -20,7 +20,7 @@ export interface ObjectSectionDeps {
   readonly doc: { readonly reader: AssetReader; readonly dependency: DepReads };
   readonly scene: Guid;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。done = 做成了说的那一句。 */
-  step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean;
+  step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
   refuse(text: string): void;
   /** 要一个新的 GUID；不给 = crypto.randomUUID。 */

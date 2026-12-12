@@ -128,7 +128,7 @@ export const partSections: ObjectSectionSourceOf = (d) => {
     act(s, id) {
       if (id !== OBJECT_MAKE_UNIQUE) return false;
       if (s.owner === null || s.part === null) { d.say("做成唯一：盯着的不是一份部件"); return true; }
-      d.step([makeUniqueCall(doc.dependency, s.owner, [s.part], s.asset, () => (d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid)))] as never, "做成唯一", { done: `「${assetLabel(doc.reader, s.asset)}」的这一份做成了唯一的` });
+      d.step([makeUniqueCall(doc.dependency, s.owner, [s.part], s.asset, () => (d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid)))], "做成唯一", { done: `「${assetLabel(doc.reader, s.asset)}」的这一份做成了唯一的` });
       return true;
     },
   };

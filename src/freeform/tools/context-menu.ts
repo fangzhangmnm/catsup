@@ -26,7 +26,7 @@
 //        Blender 一串连着选上的点只拿两头（中间的跳过），这里中间的也算；Blender 在凹的面上查切线合不合法（BM_face_splits_check_legal），这里不查。
 //      落到 mesh.knife（刀网的刀点都在老点上，刀线说它在哪张面里），不加新命令。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { ContextTarget, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "../../user-space/tools/tool.ts";
 import type { OptionDef } from "../../controller/tool-options.ts";
 import type { ShelfEntry } from "../../user-space/command-shelf.ts";
@@ -50,12 +50,12 @@ interface MenuDef {
   readonly needsPointHit?: true;
   /** Active 是这一层选着的一个点才出（到最后一个）。 */
   readonly needsActivePoint?: true;
-  calls(g: Guid, ctx: ToolCtx, sel: Sel, hitPoint: number | null): readonly Call[];
+  calls(g: Guid, ctx: ToolCtx, sel: Sel, hitPoint: number | null): readonly ApiCall[];
   /** 马后炮（UX 表第 43 件，2026-12-02）：照刚跑过的那串调用交能回头改的参数；没有 = 不出。 */
-  edit?(g: Guid, ran: readonly Call[], ctx: ToolCtx): LastStepEdit | null;
+  edit?(g: Guid, ran: readonly ApiCall[], ctx: ToolCtx): LastStepEdit | null;
 }
 /** 按距离合并的马后炮：距离（Blender Merge by Distance 的 Merge Distance）、也并到没选中的点上（Unselected）。点 = 跑的时候那一组，不变。 */
-const mergeDistanceEdit = (g: Guid, ran: readonly Call[], ctx: ToolCtx): LastStepEdit | null => {
+const mergeDistanceEdit = (g: Guid, ran: readonly ApiCall[], ctx: ToolCtx): LastStepEdit | null => {
   const a = ran.find((c) => c.name === "mesh.merge" && (c.args as { group?: unknown } | undefined)?.group === "by_distance")?.args as { points: readonly number[]; distance?: number; unselected?: boolean } | undefined;
   if (!a) return null;
   const S = "session" as const;
@@ -114,7 +114,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   if (anySel) {
     let geo: Record<string, number[]> | null = null;
     const geom = (s: Sel): Record<string, number[]> => ({ ...(s.face.length ? { faces: s.face } : {}), ...(s.edge.length ? { edges: s.edge } : {}), ...(s.point.length ? { points: s.point } : {}) });
-    const call = (along: number): Call => ({ name: "mesh.extrude_region", args: { asset: g, ...geo!, along } });
+    const call = (along: number): ApiCall => ({ name: "mesh.extrude_region", args: { asset: g, ...geo!, along } });
     out.push({ id: "extrude", label: "挤出", hint: keyTextOf("modal:extrude"), calls: () => { geo = geom(liveSel(ctx, g)); return [call(d0)]; },
       lastStepEdit: () => (geo ? editOf("挤出", [len("along", "距离", d0)], (v) => [call(Number(v.along))],
         (v, now) => { const s = now === g ? liveSel(ctx, g) : null; return s && s.point.length + s.edge.length + s.face.length ? [{ name: "mesh.extrude_region", args: { asset: g, ...geom(s), along: Number(v.along) } }] : null; }) : null) });   // 再做一次（UX 表第 68 件）：现在的选区
@@ -131,7 +131,7 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   if (bevelEdges.length) {
     let edges: number[] | null = null;
     const num = (key: string, label: string, def: number, min: number, max: number, step: number, unit?: string) => ({ key, def: { kind: "number", label, def, min, max, step, ...(unit ? { unit } : {}), scope: S } as OptionDef });
-    const call = (edges: readonly number[], pct: number, seg: number, pf: number): Call => ({ name: "mesh.bevel_edges", args: { asset: g, edges: [...edges], width: pct, offset_type: "percent", segments: seg, profile: pf } });
+    const call = (edges: readonly number[], pct: number, seg: number, pf: number): ApiCall => ({ name: "mesh.bevel_edges", args: { asset: g, edges: [...edges], width: pct, offset_type: "percent", segments: seg, profile: pf } });
     out.push({ id: "bevel", label: "倒角", hint: keyTextOf("modal:bevel"), calls: () => { edges = edgesOf(ctx, g, liveSel(ctx, g)); return [call(edges, 10, 1, 0.5)]; },
       lastStepEdit: () => edges && editOf("倒角", [num("percent", "百分比", 10, 0.1, 100, 1, "%"), num("segments", "段数", 1, 1, 100, 1), num("profile", "形状", 0.5, 0, 1, 0.05)],
         (v) => { const pc = Number(v.percent), sg = Math.round(Number(v.segments)), pf = Number(v.profile); return pc > 0 && pc <= 100 && sg >= 1 && pf >= 0 && pf <= 1 ? [call(edges!, pc, sg, pf)] : null; },
@@ -139,8 +139,8 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
   }
   const hitEdge = own && hit.domain === "edge" ? hit.row : null;
   if (hitEdge !== null) {
-    const clear = (): readonly Call[] => clickCallsOf(ctx);   // 照 Blender：先全不选，切完选连出来的那一圈（同环切工具）
-    const call = (cuts: number, factor: number): Call => ({ name: "mesh.loop_cut", args: { asset: g, edge: hitEdge, cuts, ...(factor ? { factor } : {}) } });
+    const clear = (): readonly ApiCall[] => clickCallsOf(ctx);   // 照 Blender：先全不选，切完选连出来的那一圈（同环切工具）
+    const call = (cuts: number, factor: number): ApiCall => ({ name: "mesh.loop_cut", args: { asset: g, edge: hitEdge, cuts, ...(factor ? { factor } : {}) } });
     out.push({ id: "loop_cut", label: "环切", hint: keyTextOf("modal:loop_cut"), calls: () => [...clear(), call(1, 0)],
       lastStepEdit: () => editOf("环切", [{ key: "cuts", def: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: S } }, { key: "factor", def: { kind: "number", label: "滑到", def: 0, min: -1, max: 1, step: 0.05, scope: S } }],
         (v) => { const c = Math.round(Number(v.cuts)), f = Number(v.factor); return c >= 1 && c <= 64 && f >= -1 && f <= 1 ? [...clear(), call(c, f)] : null; }) });
@@ -204,7 +204,7 @@ function mergeItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindowIt
   const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
   const activeNow = activePointOf(ctx, g, liveSel(ctx, g));
   return MERGE.filter((m) => (!m.needsPointHit || hitPoint !== null) && (!m.needsActivePoint || activeNow !== null)).map((m): SelectionWindowItem => {
-    let ran: readonly Call[] = [];   // 点的那一刻算出来的调用（马后炮照它起头）
+    let ran: readonly ApiCall[] = [];   // 点的那一刻算出来的调用（马后炮照它起头）
     return { id: m.id, label: m.label, ...(m.icon ? { icon: m.icon } : {}), calls: () => (ran = m.calls(g, ctx, liveSel(ctx, g), hitPoint)), ...(m.edit ? { lastStepEdit: () => m.edit!(g, ran, ctx) } : {}) };
   });
 }
@@ -216,7 +216,7 @@ function connectItem(ctx: ToolCtx, g: Guid): SelectionWindowItem {
 
 /** 连线（照 Blender bmo_connect_verts 的大意，没对齐的两处见文件头 ②）：选着的点（同 pointsOf）落在哪几张面上；每张面上选着的点照圈上的先后排，两个 = 连这两个，
  *  三个以上 = 首尾相接两两连；圈上挨着的、已经有边的不连。连不出任何一刀 = 空。 */
-function connectCalls(ctx: ToolCtx, g: Guid, sel: Sel): Call[] {
+function connectCalls(ctx: ToolCtx, g: Guid, sel: Sel): ApiCall[] {
   const view = meshViewOf(ctx.reader, g);
   if (!view) return [];
   const pts = new Set(pointsOf(ctx, g, sel));
@@ -254,4 +254,4 @@ function edgesOf(ctx: ToolCtx, g: Guid, sel: Sel): number[] {
 }
 
 /** 全不选（环切切之前；同环切工具 knife.ts 的 clear）。 */
-function clickCallsOf(ctx: ToolCtx): readonly Call[] { return clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace"); }
+function clickCallsOf(ctx: ToolCtx): readonly ApiCall[] { return clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, null, "replace"); }

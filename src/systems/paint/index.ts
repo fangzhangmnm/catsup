@@ -15,8 +15,8 @@ export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type Pain
 export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 import { version } from "../../backward-compatibility/index.ts";
-import type { ApiModule } from "../api/registry.ts";
+import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { PAINT_COMMANDS } from "./commands.ts";
 
 /** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。 */
-export const PAINT_API: ApiModule = Object.freeze({ prefix: "paint", version: version(2, 0, 0), layer: "system", commands: PAINT_COMMANDS });
+export const PAINT_API: ApiModule<CommandNamesOf<typeof PAINT_COMMANDS>> = Object.freeze({ prefix: "paint", version: version(2, 0, 0), layer: "system", commands: PAINT_COMMANDS });

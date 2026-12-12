@@ -5,7 +5,7 @@
 // 这里不碰 DOM：要弹小菜单 = 交给 kernel.ts 放进 display.popup；藏起所有窗 = display.chrome；提示行 = deps.say（只有交互内核一个说话的）。
 // 键表这几个动作写配置的规矩照搬来之前的样子，没有改手感：软选择（O、[ ]）、拾取范围（1 2 3）、格点开关写的是常驻的值，手势里按也是；
 //   只有 G G（这一下沿边滑）走底座的 setOption（手势中 = 空心）。接口上的 set 一律走底座的规矩（手势中改 = 空心）。两边要不要对齐由 user 定。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { assetAtPath, readEditorScene } from "../../../lib/editor-scene/index.ts";
 import { HIDDEN, effectiveProperty, hiddenOf, partsOf } from "../../document-model/expansion/index.ts";
@@ -30,7 +30,7 @@ import { sayAfterCommands, type Said } from "./command-say.ts";
 
 /** 文档上用到的口（document 只由 app 壳装配，这里不 import 它；照 base.ts 的 ToolDoc 写成结构类型）。 */
 export type InteractionDoc = ToolDoc & Parameters<typeof placementsOf>[0] & {
-  runGesture(calls: readonly Call[], opts: { readonly label: string }): unknown;
+  runGesture(calls: readonly ApiCall[], opts: { readonly label: string }): unknown;
   lastComments(): readonly Said[];
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
 };
@@ -85,7 +85,7 @@ export interface Actions {
   /** 跑一串调用 = 一步（右键弹出的项用）。 */
   /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
   /** said.done = 做成了说的那一句（不给 = 照命令说的话拼）。 */
-  step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null, said?: { readonly done?: string }): boolean;
+  step(calls: readonly ApiCall[], label: string, edit?: () => LastStepEdit | null, said?: { readonly done?: string }): boolean;
   /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
   anySelected(): boolean;
   /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */
@@ -103,7 +103,7 @@ export function openActions(d: ActionDeps): Actions {
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
   /** 一步：跑、照命令说的话说一句。被拒 = 什么都不变、说 refused。 */
   /** 交回跑没跑（被拒 = false；命令自己说做不了的那一句不算被拒，叫的人照文档现在的样子再看）。 */
-  const step = (calls: readonly Call[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): boolean => {
+  const step = (calls: readonly ApiCall[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): boolean => {
     const before = doc.topHistoryStep();
     try { if (calls.length) doc.runGesture(calls, { label }); }
     catch (err) { d.refuse(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return false; }
@@ -138,7 +138,7 @@ export function openActions(d: ActionDeps): Actions {
     if (base.state.gesture) return;
     const sc = sceneNow();
     if (!sc) { d.say(`${WHOLE_LABEL[op]}：现在这一层走不通`); return; }
-    let calls: readonly Call[];
+    let calls: readonly ApiCall[];
     // 选不选得中照摆放表：画着并且能选（藏着的不在拾取的世界里，点不中，这里也不选）。按一下才过一遍整个场景。
     const pl = placementsOf(doc, sc.root), sp = pl.scene(), ok = new Set<string>();
     sp.rows.forEach((id, k) => { if ((sp.mask[k] & (DRAWN | SELECTABLE)) === (DRAWN | SELECTABLE)) ok.add(pl.table.path(id).join("/")); });
@@ -166,7 +166,7 @@ export function openActions(d: ActionDeps): Actions {
     if (!hasRows(s) && !parts.length) { d.say(kind === "delete" ? "删除：没有选中的" : "溶解：没有选中的点、边、面"); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     // 删除 = 对 Selection 的指令：一条 selection.delete，图元和部件各归谁由 selection-broadcasting 分（部件引擎工单第 5 刀）。溶解只有 mesh 有，直接叫 mesh 的命令。
-    const calls: Call[] = kind === "delete" ? [{ name: "selection.delete", args: { scene, active_path: [...s.layerPath] } }] : [{ name: "mesh.dissolve", args: { asset: layer, ...rowsOf(s) } }];
+    const calls: ApiCall[] = kind === "delete" ? [{ name: "selection.delete", args: { scene, active_path: [...s.layerPath] } }] : [{ name: "mesh.dissolve", args: { asset: layer, ...rowsOf(s) } }];
     step(calls, kind === "delete" ? "删除" : "溶解", { done: kind === "delete" ? "删除了选中的" : "溶解了选中的" });
   }
   function deleteMenu(): void {
@@ -185,7 +185,7 @@ export function openActions(d: ActionDeps): Actions {
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     // 做不成时造面的算法自己带了人话原因（make-face.ts 的 why）：照实说那一句，不只报代号（UX 表第 40 件查 F「时灵时不灵」：
     //   常见的选法都做得成，做不成的那几种以前提示行只显示「造面（facesGiven）」这样的代号，看上去像按了没反应）。
-    const calls: readonly Call[] = [{ name: "mesh.make_edge_face", args: { asset: layer, ...rowsOf(s) } }];
+    const calls: readonly ApiCall[] = [{ name: "mesh.make_edge_face", args: { asset: layer, ...rowsOf(s) } }];
     try { doc.runGesture(calls, { label: "造面" }); }
     catch (err) { d.say("造面：做不成"); console.warn("造面 refused:", err); return; }
     const said = doc.lastComments(), why = said.map((c) => (c as { why?: unknown }).why).filter((w): w is string => typeof w === "string");
@@ -205,7 +205,7 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 选相似（Shift+G：弹菜单，按选区里有的几种图元分节）、非流形、镜像 ----------
   /** 一条选择命令 = 一步；没变说一句。 */
-  function selectOp(calls: readonly Call[], label: string): void {
+  function selectOp(calls: readonly ApiCall[], label: string): void {
     if (!layerNow()) { d.say(`${label}：现在这一层走不通`); return; }
     step(calls, label, { refused: `${label}：这一层不是自由建模的网格` });
   }
@@ -236,7 +236,7 @@ export function openActions(d: ActionDeps): Actions {
     if (!s || !hasRows(s)) { d.say(`${name}：先选几个点`); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     const go = (it: (typeof items)[number]) => (): void => {
-      let calls: readonly Call[];
+      let calls: readonly ApiCall[];
       try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
       step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined);
     };
@@ -252,7 +252,7 @@ export function openActions(d: ActionDeps): Actions {
     if (!it) { d.refuse(`${(HIERARCHY_KEYS as Record<string, string>)[action] ?? action}：现在用不了`); return; }   // 手势里
     if (it.disabled) { d.refuse(it.hint ?? `${it.label}：没做`); return; }
     if (lockedAt(layerPath())) { d.refuse(`${it.label}：没做，这一层锁着，不能改`); return; }
-    let calls: readonly Call[];
+    let calls: readonly ApiCall[];
     try { calls = it.calls ? it.calls() : []; } catch (err) { d.refuse(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
     if (!calls.length) { d.refuse(`${it.label}：没做，选着的东西读不懂`); return; }
     if (step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
@@ -279,7 +279,7 @@ export function openActions(d: ActionDeps): Actions {
     }
     const guids = chosen.map((p) => p.guid);
     // 藏起选中的 = 对 Selection 的指令（selection.hide）；藏起没选中的、全部显示对的不是选着的东西，留在这里直接叫部件清单的命令。
-    const calls: Call[] = which === "selected" ? [{ name: "selection.hide", args: { scene, active_path: [...s.layerPath] } }]
+    const calls: ApiCall[] = which === "selected" ? [{ name: "selection.hide", args: { scene, active_path: [...s.layerPath] } }]
       : [...partFlagCalls(doc.reader, scene, s.layerPath, layer, guids, HIDDEN, which !== "showAll")];
     const label = which === "showAll" ? "全部显示" : which === "selected" ? "藏起选中的" : "藏起没选中的";
     step(calls, label, { done: `${label}：${guids.length} 个物体` });

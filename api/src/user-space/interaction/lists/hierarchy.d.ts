@@ -1,5 +1,5 @@
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../../document-model/undo/index.ts";
+import type { ApiCall } from "../../../systems/api/index.ts";
 import { type Occurrences } from "../../../document-model/expansion/index.ts";
 import type { PickHit } from "../../../systems/pick/index.ts";
 import type { InteractionList } from "./list.ts";
@@ -22,7 +22,7 @@ export interface HierarchyDeps {
     /** 点了行上修改器的小图标：看这一份（从根下来的路）的修改器（交互内核递：物件设置窗口盯着它、开「修改器」那一页）。不递 = 点了什么都不做。 */
     showModifiers?(path: readonly string[]): void;
     /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。说的话：done = 做成了说的那一句。 */
-    step(calls: readonly Call[], label: string, o?: {
+    step(calls: readonly ApiCall[], label: string, o?: {
         readonly done?: string;
     }): boolean;
     say(text: string): void;

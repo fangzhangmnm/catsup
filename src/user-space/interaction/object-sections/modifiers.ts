@@ -113,7 +113,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       const title = labelOf(slot.item.type);
       const now = { params: slot.item.params, enabled: slot.item.enabled };
       // 对称改轴、改留哪一半、打开 = 同一步里再切一次（setModifierCalls；2026-12-09，试行）
-      if (what === "enabled") d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { enabled: value === true }) as never, value === true ? "打开修改器" : "关掉修改器", { done: `${value === true ? "打开了" : "关掉了"}「${title}」` });
+      if (what === "enabled") d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { enabled: value === true }), value === true ? "打开修改器" : "关掉修改器", { done: `${value === true ? "打开了" : "关掉了"}「${title}」` });
       else if (what === "param" && name) {
         if (slot.item.params[name] === value) return true;
         // 细分的级数：估计的面数很大 = 先问一句、不改；同一个数再改一次 = 照做（慢的事先问，不替人决定不做）
@@ -126,7 +126,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
           }
         }
         asked = null;
-        d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { params: { [name]: value as string | number | boolean } }) as never, "改修改器的参数", { done: `改了「${title}」的参数` });
+        d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { params: { [name]: value as string | number | boolean } }), "改修改器的参数", { done: `改了「${title}」的参数` });
       }
       return true;
     },
@@ -154,7 +154,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
         const type = id.slice(ADD.length);
         // mirror：存着的几何先沿镜像面切开、清掉另一半（addModifierCalls）。窗里没有点下去的那一点，留坐标是正的那一半；要留另一半 = 右键点在那一半上「加对称」
         const m = MODIFIER_REGISTRY.get(type), defaults = m ? (m.params.defaults as { readonly [k: string]: string | number | boolean }) : undefined;
-        d.step(addModifierCalls(s.asset, type, d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid), defaults) as never, `加${labelOf(type)}`, { done: `加了「${labelOf(type)}」` });
+        d.step(addModifierCalls(s.asset, type, d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid), defaults), `加${labelOf(type)}`, { done: `加了「${labelOf(type)}」` });
         return true;
       }
       return false;

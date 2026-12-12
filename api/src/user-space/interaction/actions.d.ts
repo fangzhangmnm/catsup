@@ -1,4 +1,4 @@
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
@@ -11,7 +11,7 @@ import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { type Said } from "./command-say.ts";
 /** 文档上用到的口（document 只由 app 壳装配，这里不 import 它；照 base.ts 的 ToolDoc 写成结构类型）。 */
 export type InteractionDoc = ToolDoc & Parameters<typeof placementsOf>[0] & {
-    runGesture(calls: readonly Call[], opts: {
+    runGesture(calls: readonly ApiCall[], opts: {
         readonly label: string;
     }): unknown;
     lastComments(): readonly Said[];
@@ -68,7 +68,7 @@ export interface Actions {
     /** 跑一串调用 = 一步（右键弹出的项用）。 */
     /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
     /** said.done = 做成了说的那一句（不给 = 照命令说的话拼）。 */
-    step(calls: readonly Call[], label: string, edit?: () => LastStepEdit | null, said?: {
+    step(calls: readonly ApiCall[], label: string, edit?: () => LastStepEdit | null, said?: {
         readonly done?: string;
     }): boolean;
     /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */

@@ -18,7 +18,7 @@
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
 import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
 import { CommandCanceled, type CommandRegistry } from "../document-model/command-registry/index.ts";
-import { ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, compileParams, type ApiCommandSpec, type ApiModule, type CommandMapOf, type GeometryCommands, type InferArgs, type InferSchema, type Param, type Params, type PlacementArg, type RouteArg, type ParameterSchema, type TransformArg } from "../systems/api/index.ts";
+import { ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, compileParams, type ApiCommandSpec, type ApiModule, type CommandMapOf, type CommandNamesOf, type GeometryCommands, type InferArgs, type InferSchema, type Param, type Params, type PlacementArg, type RouteArg, type ParameterSchema, type TransformArg } from "../systems/api/index.ts";
 import { version } from "../backward-compatibility/index.ts";
 import type { CommandComment, WritePass } from "../document-model/undo/index.ts";
 import { copyRowsAcross, openEditMesh, type ClipPlane, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
@@ -1698,7 +1698,7 @@ export const freeformRegistration = (clip: ClipSource): { readonly name: "freefo
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.merge", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
-export const FREEFORM_API_MODULE: ApiModule = Object.freeze({
+export const FREEFORM_API_MODULE: ApiModule<CommandNamesOf<typeof FREEFORM_COMMANDS>> = Object.freeze({
   prefix: "mesh", version: version(2, 0, 0), layer: "adapter" as const, geometry: GEOMETRY,
-  commands: Object.freeze(FREEFORM_COMMANDS.map(({ name, doc, params }): ApiCommandSpec => Object.freeze({ name, doc, params }))),
+  commands: Object.freeze(FREEFORM_COMMANDS.map(({ name, doc, params }): ApiCommandSpec<CommandNamesOf<typeof FREEFORM_COMMANDS>> => Object.freeze({ name, doc, params }))),
 });

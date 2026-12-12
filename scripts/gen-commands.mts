@@ -12,7 +12,7 @@
 //   号的快照就是这一页（user 2026-12-05「可以考虑，试行」）：升 app 的版本号时 scripts/api-out-the-door.mts 拿这一页和上一次升号时的那一页比。
 import type { ApiOutsideSurface } from "../src/systems/api/index.ts";
 import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
-import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
+import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ModulesMatchCommandMap, type CommandLayer, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { UV_API, UV_REGISTRATION } from "../src/systems/uv/index.ts";
@@ -92,7 +92,10 @@ export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] =
 /** 产品里在文档外面的那一类有哪些模块（和总接线 src/app/boot.ts 建登记处时递的一样）。 */
 export const PRODUCT_OUTSIDE: readonly ApiOutsideSurface[] = [DOC_SURFACE];
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
-export const PRODUCT_API_MODULES: readonly ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API];
+export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API] as const;
+// 静态检查（同 src/app/boot.ts 的 API_MODULES 那一句）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差；差了这一行编译不过。
+const PRODUCT_API_MODULES_MATCH_COMMAND_MAP: ModulesMatchCommandMap<typeof PRODUCT_API_MODULES> = true;
+void PRODUCT_API_MODULES_MATCH_COMMAND_MAP;
 /** 脚本和测试里一张画怎么建：graphics = 画画内核的显卡接口（不给 = 画落不了层；只生成命令清单的用不着）。 */
 export const scriptPaintingOpts = (graphics?: () => PaintingGraphics | null) => Object.freeze({ wroteWith: "CatsUp script", warn: (msg: string) => console.warn(msg), ...(graphics ? { graphics } : {}) });
 /** 照产品的登记建一份空的文档（more = 另外加的登记单；graphics = 画画内核的显卡接口，要画的才给）。 */

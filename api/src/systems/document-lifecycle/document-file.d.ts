@@ -2,6 +2,7 @@ import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSourc
 import { type Carried, type CarriedEntry, type Notice } from "../../backward-compatibility/index.ts";
 import { type AssetReader, type RuleProblem } from "../../document-model/asset-workpiece/index.ts";
 import { type WorkpieceBlob } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../api/index.ts";
 import { type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../../document-model/document/index.ts";
 export { DirectoryClient };
 export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
@@ -116,10 +117,7 @@ export interface CarriedItem {
     /** 人清掉了、还没存（只有 tenant / field 会是 true：别的清了就不在单子上了）。 */
     readonly cleared: boolean;
     /** 怎么清：一串命令 = 跑成一步；"on-save" = clearCarried / restoreCarried；null = 这一版清不了。 */
-    readonly clean: readonly {
-        readonly name: string;
-        readonly args: Json;
-    }[] | "on-save" | null;
+    readonly clean: readonly ApiCall[] | "on-save" | null;
 }
 /** 一份开着的文档和它那个包的关系：约定、谁写的、改没改过、钉一份要写的、写成之后回话。 */
 export declare class DocumentFile<D extends FileSide> {

@@ -8,7 +8,7 @@
 import { version } from "../../backward-compatibility/index.ts";
 import type { DocumentModelCommandMap } from "../../document-model/command-registry/index.ts";
 import type { Json, Numbers } from "../../document-model/undo/index.ts";
-import { defineCommand, type ApiModule, type CommandMapOf } from "./registry.ts";
+import { defineCommand, type ApiModule, type CommandMapOf, type CommandNamesOf } from "./registry.ts";
 
 const V1 = version(1, 0, 0);
 // document.asset 1.1.0（2026-12-09，绘制工单第 3 刀）：document.asset.addAttribute 的 spec.inherit 多一栏可以省的 interpolation、grown 多一个词 nan；老的叫法照样叫得通。
@@ -173,7 +173,7 @@ const DOCUMENT_ASSET_COMMANDS = [
       } }),
 ] as const;
 
-const DOCUMENT_ASSET: ApiModule = {
+const DOCUMENT_ASSET: ApiModule<CommandNamesOf<typeof DOCUMENT_ASSET_COMMANDS>> = {
   prefix: "document.asset", version: ASSET_VERSION, layer: "document-model", commands: DOCUMENT_ASSET_COMMANDS,
 };
 
@@ -230,14 +230,14 @@ const DOCUMENT_PART_COMMANDS = [
       } }),
 ] as const;
 
-const DOCUMENT_PART: ApiModule = {
+const DOCUMENT_PART: ApiModule<CommandNamesOf<typeof DOCUMENT_PART_COMMANDS>> = {
   prefix: "document.part", version: version(2, 0, 0),   // 1.0.1（2026-12-09）：document.part.add、setProperty 拒只认定义上的 property（Registration.definitionOnly：modifiers、default_smooth_mode）
   layer: "document-model",
   commands: DOCUMENT_PART_COMMANDS,
 };
 
 /** 历史的两个动作：不是编辑命令，是文档的 undo / redo 两个口；只登记名字和说明。 */
-const HISTORY: ApiModule = {
+const HISTORY: ApiModule<never> = {
   prefix: "history", version: V1, layer: "document-model", commands: [],
   actions: [
     { name: "history.undo", doc: "Undo the last committed gesture. Not an edit command: it does not run inside a gesture, does not enter the history, and cannot be previewed." },
@@ -246,7 +246,7 @@ const HISTORY: ApiModule = {
 };
 
 /** 文件模型 API 的模块。 */
-export const DOCUMENT_MODEL_API: readonly ApiModule[] = Object.freeze([DOCUMENT_ASSET, DOCUMENT_PART, HISTORY]);
+export const DOCUMENT_MODEL_API = Object.freeze([DOCUMENT_ASSET, DOCUMENT_PART, HISTORY] as const);
 
 // ---- 登记进 ApiCommandMap，并且和元婴自己写的参数类型对账（给 API 加类型的工单第 3 刀，2026-12-12 Claude Opus 5.5；工单 ai-docs/20261212-typed-api-workorder.md 第三节第 5 条）----
 declare module "./registry.ts" {

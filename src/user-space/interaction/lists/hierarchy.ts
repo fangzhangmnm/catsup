@@ -15,7 +15,8 @@
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：展开着哪些、合不合成一行进工作台的视图；标题栏上「合成一行」的开关；行尾锁、锁定选择两格；右键一行。
 import { modifierBadges } from "../modifier-badges.ts";
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
-import type { Call, Json } from "../../../document-model/undo/index.ts";
+import type { Json } from "../../../document-model/undo/index.ts";
+import type { ApiCall } from "../../../systems/api/index.ts";
 import { HIDDEN, LOCKED, SELECT_LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf, selectLockedOf, type OccurrenceId, type Occurrences } from "../../../document-model/expansion/index.ts";
 import { readEditorScene } from "../../../../lib/editor-scene/index.ts";
 import { movedPartCalls, partClickCalls, partFlagCalls, partHit, sameAssetCalls } from "../../../systems/select/index.ts";
@@ -36,7 +37,7 @@ export interface HierarchyDeps {
   /** 点了行上修改器的小图标：看这一份（从根下来的路）的修改器（交互内核递：物件设置窗口盯着它、开「修改器」那一页）。不递 = 点了什么都不做。 */
   showModifiers?(path: readonly string[]): void;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。说的话：done = 做成了说的那一句。 */
-  step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean;
+  step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
   refuse(text: string): void;
   /** 展开着哪些、合不合成一行（工作台的视图；按这个场景记）。 */
@@ -278,7 +279,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const route = routeBetween(doc.reader, root, from, q);
     if ("unreadable" in route) { d.refuse("换父亲：路上有一层的摆放读不懂"); return; }
     const np = [...q, g];
-    const calls: Call[] = [{ name: "part.set_parent", args: { owner: O, parts: [g], new_owner: D, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(before !== null ? { before } : {}) } },
+    const calls: ApiCall[] = [{ name: "part.set_parent", args: { owner: O, parts: [g], new_owner: D, ...(Object.keys(route).length ? { route } : {}), ...(before !== null ? { before } : {}) } },
       ...movedPartCalls(doc.reader, scene, p, np)];
     if (!d.step(calls, "换父亲", { done: `把「${name}」挪到了「${labelOf(D)}」底下（位置不动）` })) return;
     if (doc.occurrences(root).occurrence(np) === undefined) return;   // 命令自己说了做不了：什么都没变

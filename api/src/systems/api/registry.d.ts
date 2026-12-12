@@ -3,10 +3,11 @@ import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { Occurrences } from "../../derived-data/occurrences/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
-import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
+import type { Arg, CommandComment, Json } from "../../document-model/undo/index.ts";
 import { CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
 import { type Args, type InferArgs, type Param, type Params } from "./parameter-schema.ts";
+import type { RouteArg, TransformArg, Vec3Arg } from "./transform-schema.ts";
 export { CommandCanceled, isCanceledComment };
 export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
@@ -33,27 +34,83 @@ export interface CommandContext {
     /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
      *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
      *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
-    call(name: string, args?: Arg): CallResult;
-    /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。 */
-    geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined;
+    call<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): CallResult;
+    /** 叫 geometryCommand 交回的那条命令：参数 = 那件事定死的那一份（GeometryInstructionArgsMap）。 */
+    call<W extends GeometryInstruction>(name: GeometryCommandName<W>, args: GeometryInstructionArgsMap[W]): CallResult;
+    /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。
+     *  交回的名字带着「是哪件事」（GeometryCommandName<W>）：只能照那件事定死的参数叫。 */
+    geometryCommand<W extends GeometryInstruction>(geometryType: string, what: W): GeometryCommandName<W> | undefined;
 }
-/** 统筹的系统能交给「管一种几何的那一家」的事。每件事的参数定死在这里，声明的那条命令要收得下：
- *  · transformElements：{ asset, points?, edges?, faces?, transform, pivot? } —— 点名的图元做一块变换（TransformArg）。
- *  · duplicateElements：{ asset, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-schema.ts；第 9 刀）。
- *  · separateElements：{ asset, points?, edges?, faces?, dest, route? } —— 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。
- *  · deleteElements、hideElements：{ asset, points?, edges?, faces? }。
- *  · weldElements：{ asset, points?, edges?, faces?, group: "by_distance", only_unselected: true, distance } —— （group、only_unselected 两样 2026-12-11 加：mesh 的焊接并进了 mesh.merge，这件事定死的参数里写明是哪一种合并）点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
- *  · transformAll：{ asset, transform, pivot? } —— 这样东西的整份几何做一块变换。
- *  · duplicateAll：{ asset, dest, route? } —— 这样东西的整份几何抄进另一个定义（同一种几何类型；route 同 duplicateElements）。一样东西都没有 = 什么都不做、不算没做成（第 10 刀：炸开）。
- *  · replaceAll：{ asset, tables } —— 这样东西的整份几何换成给的这一份表（AttributeTablesJson，src/utilities/attribute-tables）：存着的行在前、行号不变，多出来的在末尾（修改器工单第 5 刀「应用」，2026-12-08）。
- *    是一条命令：这种几何的规矩只在写完之后查一次。给的表过不了这种几何的规矩 = 元婴拒。
+/** 统筹的系统能交给「管一种几何的那一家」的事，和每件事定死的参数（给 API 加类型的工单第 4 刀，2026-12-12：从注释改成类型）。
+ *  声明的那条命令要收得下这一份参数：由编译器在声明处核对（GeometryCommands）。
  *  asset = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
-export type GeometryInstruction = "transformElements" | "duplicateElements" | "separateElements" | "deleteElements" | "hideElements" | "weldElements" | "transformAll" | "duplicateAll" | "replaceAll";
+export interface GeometryInstructionArgsMap {
+    /** 点名的图元做一块变换。 */
+    transformElements: GeometryElements & {
+        readonly transform: TransformArg;
+        readonly pivot?: Vec3Arg;
+    };
+    /** 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（./transform-schema.ts；部件引擎工单第 9 刀）。 */
+    duplicateElements: GeometryElements & {
+        readonly dest?: Guid;
+        readonly route?: RouteArg;
+    };
+    /** 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。 */
+    separateElements: GeometryElements & {
+        readonly dest: Guid;
+        readonly route?: RouteArg;
+    };
+    deleteElements: GeometryElements;
+    hideElements: GeometryElements;
+    /** 点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
+     *  group、only_unselected 两样 2026-12-11 加：mesh 的焊接并进了 mesh.merge，这件事定死的参数里写明是哪一种合并。 */
+    weldElements: GeometryElements & {
+        readonly group: "by_distance";
+        readonly only_unselected: true;
+        readonly distance: number;
+    };
+    /** 这样东西的整份几何做一块变换。 */
+    transformAll: {
+        readonly asset: Guid;
+        readonly transform: TransformArg;
+        readonly pivot?: Vec3Arg;
+    };
+    /** 这样东西的整份几何抄进另一个定义（同一种几何类型；route 同 duplicateElements）。一样东西都没有 = 什么都不做、不算没做成（部件引擎工单第 10 刀：炸开）。 */
+    duplicateAll: {
+        readonly asset: Guid;
+        readonly dest: Guid;
+        readonly route?: RouteArg;
+    };
+    /** 这样东西的整份几何换成给的这一份表（AttributeTablesJson，src/utilities/attribute-tables）：存着的行在前、行号不变，多出来的在末尾（修改器工单第 5 刀「应用」，2026-12-08）。
+     *  是一条命令：这种几何的规矩只在写完之后查一次。给的表过不了这种几何的规矩 = 元婴拒。 */
+    replaceAll: {
+        readonly asset: Guid;
+        readonly tables: Json;
+    };
+}
+/** 点名的图元：哪个定义、它自己的表里的哪几行。 */
+export interface GeometryElements {
+    readonly asset: Guid;
+    readonly points?: readonly number[];
+    readonly edges?: readonly number[];
+    readonly faces?: readonly number[];
+}
+export type GeometryInstruction = keyof GeometryInstructionArgsMap;
+declare const GEOMETRY_INSTRUCTION: unique symbol;
+/** geometryCommand 交回的命令名：带着「是哪件事」。只有 APIRegistry 造得出来；拿它叫命令（ctx.call）= 照那件事定死的参数叫。 */
+export type GeometryCommandName<W extends GeometryInstruction> = string & {
+    readonly [GEOMETRY_INSTRUCTION]: W;
+};
+/** 收得下这件事定死的参数的命令名（声明处的核对）。不在里面的三种：定死的那一份里有这条命令不认识的参数名；
+ *  这条命令有定死的那一份里没有的必有参数；同名的参数类型收不下。 */
+export type GeometryCommandFor<W extends GeometryInstruction> = {
+    [N in keyof ApiCommandMap]: [keyof GeometryInstructionArgsMap[W]] extends [keyof ApiCommandMap[N]] ? GeometryInstructionArgsMap[W] extends ApiCommandMap[N] ? N : never : never;
+}[keyof ApiCommandMap];
 /** 管一种几何类型的那一家的声明：这几件事各叫这个模块里的哪条命令。没写的那一件 = 这种几何没有这件事。 */
 export interface GeometryCommands {
     readonly geometryType: string;
     readonly commands: {
-        readonly [K in GeometryInstruction]?: string;
+        readonly [K in GeometryInstruction]?: GeometryCommandFor<K>;
     };
 }
 /** 系统层的命令叫一条命令交回的（2026-12-05，user：「call 把『被拒了』交回来」）。 */
@@ -78,11 +135,14 @@ export interface ApiCommandSpec<N extends string = string, P extends Params = Pa
  *  叫的人照名字查这张表，不 import 那一家——系统之间不互相 import 的规矩不破。和 TypeScript 标准库的 HTMLElementTagNameMap 同一种用法。 */
 export interface ApiCommandMap {
 }
-/** 一条调用（名字 + 这个名字的参数）：discriminated union，照 name 分。 */
+/** 一条调用（名字 + 这个名字的参数）：discriminated union，照 name 分。参数全都可以省的那些命令，args 才可以不写。 */
 export type ApiCall = {
-    [N in keyof ApiCommandMap]: {
+    [N in keyof ApiCommandMap]: {} extends ApiCommandMap[N] ? {
         readonly name: N;
         readonly args?: ApiCommandMap[N];
+    } : {
+        readonly name: N;
+        readonly args: ApiCommandMap[N];
     };
 }[keyof ApiCommandMap];
 /** 一串声明 → 它们的「命令名 → 参数类型」。约束只看 name、params，不看 run（带上 run，第二个模块往 ApiCommandMap 登记时编译器报类型实例化过深）。 */
@@ -106,15 +166,31 @@ export interface ApiActionSpec {
     readonly doc: string;
 }
 /** 一个模块（一个前缀一个）：号是它自己的三个数，意思和文件协议的一样；号管的是对外的样子。 */
-export interface ApiModule {
+/** N = 这个模块的命令名的字面量类型（总接线的静态检查用，见 ModulesMatchCommandMap）；不写 = 只知道是字符串。 */
+export interface ApiModule<N extends string = string> {
     readonly prefix: string;
     readonly version: Version;
     readonly layer: CommandLayer;
-    readonly commands: readonly ApiCommandSpec[];
+    readonly commands: readonly ApiCommandSpec<N>[];
     readonly actions?: readonly ApiActionSpec[];
     /** 这一家管哪几种几何类型、每种的几件事各叫哪条命令（可以不写）。一种几何类型只许一家声明。 */
     readonly geometry?: readonly GeometryCommands[];
 }
+/** 一串声明的命令名（写模块的类型用：`ApiModule<CommandNamesOf<typeof 自己的声明>>`）。 */
+export type CommandNamesOf<L extends readonly {
+    readonly name: string;
+}[]> = L[number]["name"];
+type ModuleCommandNames<M> = M extends ApiModule<infer N> ? N : never;
+/** 总接线的静态检查（user 2026-12-12：「也希望加上静态检查」）：名单里各模块的命令名并起来 = keyof ApiCommandMap，一字不差 = true；
+ *  差了 = 一个写着差在哪的类型（true 赋不进去，编译不过）。用法：`const X: ModulesMatchCommandMap<typeof 名单> = true;`
+ *  名单里有一个模块没带着命令名的字面量类型（标成了光的 ApiModule）= 也不过。 */
+export type ModulesMatchCommandMap<L extends readonly ApiModule[]> = [
+    keyof ApiCommandMap
+] extends [ModuleCommandNames<L[number]>] ? [ModuleCommandNames<L[number]>] extends [keyof ApiCommandMap] ? true : {
+    readonly registeredButNotInApiCommandMap: Exclude<ModuleCommandNames<L[number]>, keyof ApiCommandMap>;
+} : {
+    readonly inApiCommandMapButNotRegistered: Exclude<keyof ApiCommandMap, ModuleCommandNames<L[number]>>;
+};
 export interface ApiCommandInfo {
     readonly name: string;
     readonly module: string;
@@ -180,7 +256,7 @@ export declare class APIRegistry {
     commands(): readonly ApiCommandInfo[];
     get(name: string): ApiCommandInfo | undefined;
     /** 这种几何类型的这件事叫哪条命令；没有哪一家声明 = undefined。 */
-    geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined;
+    geometryCommand<W extends GeometryInstruction>(geometryType: string, what: W): GeometryCommandName<W> | undefined;
     get gestureOpen(): boolean;
     /** 最近一次叫命令时说了什么（连同里面叫的那几条说的）：appendCommand = 那一条说的；runGesture / adjustLastGesture = 那一串每一条说的、照先后接起来（2026-12-07 改：以前只算最后一条，一步交好几条时前面说的丢了——合并进这个的自动焊接马后炮读不到并掉了几个点）。抛了 = 空。 */
     lastComments(): readonly CommandComment[];
@@ -190,8 +266,11 @@ export declare class APIRegistry {
     beginGesture(label: string, opts?: {
         readonly joinTopHistoryStep?: false;
     }): void;
-    /** 跑一条。抛了（没登记的名字、元婴拒了、程序抛了）= 文档回到这一条之前，原样往外抛。 */
-    appendCommand(name: string, args?: Arg): unknown;
+    /** 跑一条。抛了（没登记的名字、元婴拒了、程序抛了）= 文档回到这一条之前，原样往外抛。
+     *  名字只收表里的（ApiCommandMap），参数照名字取类型（给 API 加类型的工单第 4 刀，2026-12-12）。运行时照旧查：从没查过类型的地方来的名字、参数，没登记 = 抛，参数的 schema 不对 = badArgs。 */
+    appendCommand<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): unknown;
+    /** 同 appendCommand，收整条：转手的代码（手上是一条 ApiCall，不知道是哪一条）整条递，名字和参数之间的对应在类型上不丢。 */
+    appendCall(call: ApiCall): unknown;
     /** = 这一步里人已经叫了几条命令。 */
     insertMark(): number;
     rollbackToMark(mark: number): void;
@@ -204,11 +283,11 @@ export declare class APIRegistry {
      *  交 "nothing" = 和原来一字不差或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
     reopenGesture(): boolean;
     /** 开一步、照先后跑、落定；中途抛了 = 取消这一步，原样往外抛。joinTopHistoryStep 被拒 = 交回 { refused }，一条都没跑。 */
-    runGesture(commands: readonly Call[], opts: {
+    runGesture(commands: readonly ApiCall[], opts: {
         readonly label?: string;
         readonly joinTopHistoryStep: true;
     }): unknown[] | JoinRefused;
-    runGesture(commands: readonly Call[], opts?: {
+    runGesture(commands: readonly ApiCall[], opts?: {
         readonly label?: string;
         readonly joinTopHistoryStep?: false;
     }): unknown[];
@@ -216,7 +295,7 @@ export declare class APIRegistry {
      *  step 不是最上面那一步、有一步开着、最上面那一步打不开 = 抛。
      *  新的一串跑出来和原来那一步一字不差 = 原来那一步原样回来，交回原来的 step；跑出来什么都没变 = 原来那一步原样留着，交回 null；
      *  成了 = 新的那一步顶替原来那一步（历史里不多一步），交回新的号。中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。 */
-    adjustLastGesture(step: number, commands: readonly Call[]): number | null;
+    adjustLastGesture(step: number, commands: readonly ApiCall[]): number | null;
     undo(): boolean;
     redo(): boolean;
     canUndo(): boolean;

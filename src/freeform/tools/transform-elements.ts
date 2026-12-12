@@ -6,7 +6,7 @@
 //     照系数算每个点（移动乘位移、旋转乘角度、缩放乘位移 = 工具给的 xf(w)），交 mesh.move_points——只有跟着动的那些没选中的点；选中的点归 selection.transform。
 //   · 沿边滑（照 Blender Edge / Vertex Slide 的轨道）：轨道 = 每个被挪的点连出去、另一头不在被挪的点里的边。拖出方向的第一帧挑轨：主点挑屏幕上和拖的方向最像的那条，
 //     别的点挑世界里方向和主点那条最像的；之后不换轨。拖的量换成沿主点那条轨的比例 t ∈ [0, 1]，每个点沿自己那条走同样的 t；没有轨的点不动。交 mesh.move_points。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
@@ -71,7 +71,7 @@ export const FREEFORM_TRANSFORM_ELEMENTS: TransformElements = {
     const wp = (o: number) => { const q = view.pointAt(o); return applyM(M, { x: q[0], y: q[1], z: q[2] }); };
     const rails = rows.map((p) => view.edgesOfPoint(p).map((e) => { const [a, b] = view.edgePoints(e); return a === p ? b : a; }).filter((o, i, xs) => !moving.has(o) && xs.indexOf(o) === i).map((o) => ({ o, w: wp(o) })));
     let pick: (Pt3 | null)[] | null = null;
-    const at = (t: number): readonly Call[] | null => {
+    const at = (t: number): readonly ApiCall[] | null => {
       if (!pick) return null;
       const xyz: number[] = [];
       world.forEach((p, i) => { const o = pick![i], w = o ? add3(p, scale3(sub3(o, p), t)) : p, q = applyM(Minv, w); xyz.push(q.x, q.y, q.z); });

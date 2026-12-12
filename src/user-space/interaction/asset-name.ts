@@ -5,7 +5,7 @@
 // 名字住定义的 property name（只有一个值的 property：{ value: 字符串 }）；同一个定义的每一份一起变。
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { valueIn } from "../../document-model/asset-workpiece/index.ts";
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 
 const NAME = "name";
@@ -17,7 +17,7 @@ export function assetName(reader: AssetReader, asset: Guid): string | null {
 /** 给人看的叫法：没起名 = 定义的 GUID 的头四位（随手的标签，不是身份）。 */
 export const assetLabel = (reader: AssetReader, asset: Guid): string => assetName(reader, asset) ?? asset.slice(0, 4);
 /** 把这个定义改名成 to（两头的空白去掉）：是一步、进撤销。空的 = 不改、说一句；和现在一样 = 什么都不做。 */
-export function renameAsset(reader: AssetReader, asset: Guid, to: string, d: { step(calls: readonly Call[], label: string, o?: { readonly done?: string }): boolean; refuse(text: string): void }): void {
+export function renameAsset(reader: AssetReader, asset: Guid, to: string, d: { step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean; refuse(text: string): void }): void {
   const name = to.trim();
   if (name === "") { d.refuse("改名：名字是空的，没改"); return; }
   if (name === assetName(reader, asset)) return;

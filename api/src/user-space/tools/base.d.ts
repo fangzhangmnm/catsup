@@ -1,5 +1,6 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Call, CommandComment } from "../../document-model/undo/index.ts";
+import type { CommandComment } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -182,7 +183,8 @@ export interface ToolDoc {
     beginGesture(label: string): void;
     insertMark(): number;
     rollbackToMark(mark: number): void;
-    appendCommand(name: string, args?: Call["args"]): unknown;
+    /** 跑一条（APIRegistry 的同名口）：整条递，名字和参数的对应在类型上不丢。 */
+    appendCall(call: ApiCall): unknown;
     publishFrame(): void;
     commitGesture(): "committed" | "nothing";
     cancelGesture(): void;
@@ -193,7 +195,7 @@ export interface ToolDoc {
     /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */
     topHistoryStep(): number | null;
     /** 照自适应的规则办事用（第五十九刀）：接在最上面那一条后面跑一串；被拒交回 { refused }。 */
-    runGesture(commands: readonly Call[], opts: {
+    runGesture(commands: readonly ApiCall[], opts: {
         readonly label?: string;
         readonly joinTopHistoryStep: true;
     }): unknown[] | {

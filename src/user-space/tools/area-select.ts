@@ -11,7 +11,7 @@ import { areaModeNow } from "../../controller/stance.ts";
 import { CIRCLE_SELECT_PX, unitPx } from "../../controller/feel.ts";
 import { cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import type { ScreenArea } from "../../systems/pick/index.ts";
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { PointerSample, ToolCtx, ToolGesture } from "./tool.ts";
 
 /** 拖出一块区域的三种样子（配置表「空处拖」的三档）。 */
@@ -50,7 +50,7 @@ export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture 
       }
       const mode = areaModeNow(String(c.config.options.mode ?? "replace"), s.mods);
       c.hint(`${LABEL[how]}（${mode === "replace" ? "换" : mode === "add" ? "加" : mode === "subtract" ? "减" : "切换"}）：${rows.point.length} 个点、${rows.edge.length} 条边、${rows.face.length} 张面`);
-      const calls: readonly Call[] = areaCalls(c.reader, c.sceneGuid, c.layerPath, rows, mode);
+      const calls: readonly ApiCall[] = areaCalls(c.reader, c.sceneGuid, c.layerPath, rows, mode);
       return calls.length ? calls : null;
     },
   };

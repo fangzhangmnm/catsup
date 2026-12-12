@@ -13,7 +13,7 @@
 // 落定后的提示（第四十一刀，ToolGesture.settled）：删除 = 「删除了 N 处」（N = 刮到的个数，照老的话；删除不会跳过）；
 //   溶解不说「溶解了 N 处」：跳过了几处问不到，说了可能是谎报，提示行留着预演时那句「溶解 N 处」。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { PointerSample, ToolClass, ToolCtx, ToolKeys } from "../../user-space/tools/tool.ts";
 import { preselectHit } from "../../user-space/tools/preselect.ts";
 import { selectionSphere } from "./layer-points.ts";
@@ -62,11 +62,8 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
           const n = got.point.size + got.edge.size + got.face.size;
           if (!n) { c.hint(dissolve ? "溶解：刮过要溶解的边 / 点" : "删除：刮过要删的点 / 边 / 面"); return null; }
           c.hint(`${verb} ${n} 处`);
-          const args: Record<string, unknown> = { asset: layer };
-          if (got.point.size) args.points = sorted(got.point);
-          if (got.edge.size) args.edges = sorted(got.edge);
-          if (got.face.size) args.faces = sorted(got.face);
-          return [{ name: dissolve ? "mesh.dissolve" : "mesh.delete_elements", args } as Call];
+          const args = { asset: layer, ...(got.point.size ? { points: sorted(got.point) } : {}), ...(got.edge.size ? { edges: sorted(got.edge) } : {}), ...(got.face.size ? { faces: sorted(got.face) } : {}) };
+          return [dissolve ? { name: "mesh.dissolve", args } : { name: "mesh.delete_elements", args }];
         },
         settled() {
           if (dissolve) return;

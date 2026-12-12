@@ -4,6 +4,7 @@
 // 给人看的名字、几选一有哪几档、图标是界面的知识，只写在这一张表里；物件设置窗口的修改器那一页、右键「加对称」的马后炮都读它。
 // 加一种修改器 = 这里加一行。表里没有的种类：窗里照参数的类型给最朴素的格子（数、开关、文字），名字用条目里的 type。
 import type { FieldDef } from "./tool-options.ts";
+import type { ApiCall } from "../systems/api/index.ts";
 
 export interface ModifierFace {
   readonly label: string;
@@ -27,14 +28,13 @@ export const SUBDIVISION_ASK_FACES = 200000;
 export const MIRROR_KEEP: FieldDef = { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", onBar: true };
 /** 「加对称」的马后炮里「清掉另一半」那一格（2026-12-09，修改器收尾，试行）：默认开着；关了 = 只切开、不清，存着的另一半留着（镜出来会叠着）。 */
 export const MIRROR_CLEAR: FieldDef = { kind: "bool", label: "清掉另一半", def: true, scope: "session", onBar: true };
-type CallOf = { readonly name: string; readonly args: { readonly [k: string]: unknown } };
 /** 沿镜像面切开、清掉不留的那一半（clear = false：只切）。 */
-const bisectCall = (asset: string, axis: string, keep: "positive" | "negative", clear = true): CallOf =>
+const bisectCall = (asset: string, axis: string, keep: "positive" | "negative", clear = true): ApiCall =>
   ({ name: "mesh.bisect", args: { asset: asset, axis, ...(clear ? { clear: keep === "positive" ? "negative" : "positive" } : {}) } });
 /** 「加上一个修改器」这一下交哪几条命令（右键「加对称」、物件设置窗口的「加修改器」都用这一份；2026-12-08）。
  *  mirror（考古 ai-docs/talks/20261207-mirror-cut-weld-archaeology.md 第五节第 1 条）：先把存着的几何沿镜像面切开、清掉不留的那一半（mesh.bisect），再加修改器；两条是一步。
  *  keep = 留哪一半，写进条目的参数（2026-12-09）；clear = false 只切不清（马后炮里「清掉另一半」关掉）。别的种类只有 modifier.add。 */
-export function addModifierCalls(asset: string, type: string, guid: string, params: { readonly [k: string]: string | number | boolean } | undefined, keep: "positive" | "negative" = "positive", clear = true): CallOf[] {
+export function addModifierCalls(asset: string, type: string, guid: string, params: { readonly [k: string]: string | number | boolean } | undefined, keep: "positive" | "negative" = "positive", clear = true): ApiCall[] {
   if (type !== "mirror") return [{ name: "modifier.add", args: { asset, type, new_modifier: guid, ...(params ? { params } : {}) } }];
   const axis = typeof params?.axis === "string" ? params.axis : "x";
   return [bisectCall(asset, axis, keep, clear), { name: "modifier.add", args: { asset, type, new_modifier: guid, params: { ...(params ?? {}), axis, keep } } }];
@@ -43,8 +43,8 @@ export function addModifierCalls(asset: string, type: string, guid: string, para
  *  mirror 改了轴、改了留哪一半、从关着打开（这之后它算着）= 同一步里沿新的镜像面再切一次、清掉不留的那一半，和「加对称」一样；
  *  存着的几何没有跨着面 = 切开那一条什么都不做（说一句「没有要切的」）。别的 = 只有 modifier.set。
  *  now = 条目现在的参数和开没开；change = 这一下改的。 */
-export function setModifierCalls(asset: string, type: string, guid: string, now: { readonly params: { readonly [k: string]: unknown }; readonly enabled: boolean }, change: { readonly params?: { readonly [k: string]: string | number | boolean }; readonly enabled?: boolean }): CallOf[] {
-  const set: CallOf = { name: "modifier.set", args: { asset, modifier: guid, ...(change.params ? { params: change.params } : {}), ...(change.enabled !== undefined ? { enabled: change.enabled } : {}) } };
+export function setModifierCalls(asset: string, type: string, guid: string, now: { readonly params: { readonly [k: string]: unknown }; readonly enabled: boolean }, change: { readonly params?: { readonly [k: string]: string | number | boolean }; readonly enabled?: boolean }): ApiCall[] {
+  const set: ApiCall = { name: "modifier.set", args: { asset, modifier: guid, ...(change.params ? { params: change.params } : {}), ...(change.enabled !== undefined ? { enabled: change.enabled } : {}) } };
   if (type !== "mirror") return [set];
   const params = { ...now.params, ...(change.params ?? {}) }, enabled = change.enabled ?? now.enabled;
   const axisChanged = change.params?.axis !== undefined && change.params.axis !== now.params.axis;

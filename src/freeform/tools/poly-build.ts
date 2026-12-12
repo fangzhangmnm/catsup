@@ -9,7 +9,7 @@
 //   · 点回第一个点 = 合上、完成（三个点以上）；点到已经点过的别的点 = 不认，提示行说一句。
 //   · 每一帧预演就是落定时交的那一串：相邻两个点之间没有边的先连一条边（mesh.make_edge_face 两个点 = 一条边），三个点以上再把最后一个点连回第一个、照这一圈造面
 //     （mesh.make_edge_face 只给点 = 照选中点之间开口的边找一圈）。这一圈造不出面（会打结、在一条线上、已经有这张面……）= 只连线，提示行照造面的规矩说为什么。
-import type { Call } from "../../document-model/undo/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { faceBlocker } from "../ops/make-face.ts";
 import { type M34, applyM, layerGeom } from "./layer-points.ts";
@@ -62,9 +62,9 @@ function start(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   let closeNow = false, why = "";
   const W = (p: number): Pt3 => applyM(M, toPt([...V.pointAt(p)]));
   /** 落定时交的那一串（也是每一帧的预演）。读的是手势开头的样子（V）：边在不在照它判。 */
-  const calls = (): readonly Call[] | null => {
+  const calls = (): readonly ApiCall[] | null => {
     why = "";
-    const out: Call[] = [];
+    const out: ApiCall[] = [];
     const link = (a: number, b: number): void => { if (!V.edgeRowsOfPair(a, b).length) out.push({ name: "mesh.make_edge_face", args: { asset: layer, points: [a, b] } }); };
     for (let i = 0; i + 1 < pts.length; i++) link(pts[i], pts[i + 1]);
     if (pts.length >= 3) {

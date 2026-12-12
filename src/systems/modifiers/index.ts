@@ -12,7 +12,7 @@
 //   · modifierOutputRows —— 一种修改器用一份参数吐出来大约多少行（修改器自己估的；2026-12-08）：界面在会很大的时候先问一句用。
 // 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。现在两种：mirror（./mirror.ts）、细分（./subdivision.ts，2026-12-08）。
 import { version } from "../../backward-compatibility/index.ts";
-import type { ApiModule } from "../api/registry.ts";
+import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { GEOMETRY_TYPE_KEY } from "../../document-model/geometry-type/index.ts";
 import { valueIn, type AssetReader, type Guid } from "../../document-model/asset-workpiece/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
@@ -36,7 +36,7 @@ export type { ModifierStanding } from "./registry.ts";
 /** 产品里有哪几种修改器。 */
 export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier(), new SubdivisionModifier()]);
 /** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）；1.2.0 = 加了 modifier.move（工单第 6 刀，2026-12-08）。 */
-export const MODIFIERS_API: ApiModule = Object.freeze({ prefix: "modifier", version: version(2, 1, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
+export const MODIFIERS_API: ApiModule<CommandNamesOf<ReturnType<typeof modifierCommands>>> = Object.freeze({ prefix: "modifier", version: version(2, 1, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
 /** 清单从哪来（递给 derived attributes）。 */
 export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
 
