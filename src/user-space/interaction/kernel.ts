@@ -70,7 +70,7 @@ import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
-import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, POPUP_DISMISS, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -141,6 +141,18 @@ export interface PageMenuPort {
   cursor(): { take(): boolean; close(): void };
   act(id: string): void;
 }
+/**
+ * 开着的菜单的口（输入模块施工单第 17 刀，2026-12-11）：网页上弹出来的菜单（壳的弹出菜单、下拉层、多级菜单，适配器画的右键弹出那一页）开着时登记在壳那一侧的名册上
+ * （src/app/ui/open-menus.ts）。按在外面关菜单只在这里定（下面 input.pressAnywhere）；落点 where 对这里不透明，只有名册看得懂。
+ */
+export interface OpenMenusPort {
+  /** 有菜单开着。 */
+  open(): boolean;
+  /** 这一下落在哪个开着的菜单的地盘里（菜单本身、打开它的钮、从它开出来的下一层）。 */
+  inside(where: unknown): boolean;
+  /** 把这一下落在外面的开着的菜单都关掉；关了几个以上 = true。 */
+  closeOutside(where: unknown): boolean;
+}
 export interface InteractionKernelDeps {
   readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
   readonly scene: Guid;
@@ -164,6 +176,8 @@ export interface InteractionKernelDeps {
   readonly windows?: PageWindowsPort;
   /** 页面这一级的动作（☰ 里文档那几项后面）。不给 = 没有。 */
   readonly pageMenu?: PageMenuPort;
+  /** 开着的菜单（点外面关）。不给 = 只有这里自己弹出的那一份（按下一律算在它外面）。 */
+  readonly menus?: OpenMenusPort;
 }
 
 const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
@@ -510,7 +524,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     act(id) {
       if (!open) throw new Error("InteractionKernel: closed");
       pull();
-      if (id === POPUP_DISMISS) { if (popup) setPopup(null); return; }
       if (id === LAST_STEP_EDIT_OPEN || id === LAST_STEP_EDIT_FOLD) { lastStep.setOpen(id === LAST_STEP_EDIT_OPEN); stale = true; return; }
       if (id === LAST_STEP_EDIT_DISMISS) { lastStep.dismiss(); stale = true; return; }
       if (id.startsWith("popup:")) {
@@ -623,6 +636,20 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
     pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hard ? { hard: true } : {}) }); },
     cursor(at) { last = at; },
+    // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
+    //   没有菜单开着 = 不管。落在开着的菜单的地盘里 = 不管（菜单自己处理）。不然 = 把这一下外面的菜单都关掉（这里弹出的那一份也算），
+    //   落在视口上 = 吃掉（不清选区、不起手势；以前出过「点外面关菜单的同时起了一笔」）；落在界面元素上（工具栏的钮……）= 网页照常，一下就换到那颗钮。
+    pressAnywhere(e) {
+      if (!open) return false;
+      const menus = deps.menus;
+      if (!popup && !(menus?.open() ?? false)) return false;
+      const inside = menus?.inside(e.where) ?? false;
+      const closed = menus?.closeOutside(e.where) ?? false;
+      const own = popup !== null && !inside;
+      if (own) setPopup(null);
+      if (!own && !closed) return false;
+      return e.onViewport;
+    },
     rightClick(at) {   // 「右键」音位只这一个口（输入模块施工单第 16 刀）：手势开着 = 问工具（原地留下、取消）；没有 = 弹菜单
       if (!open) return;
       last = at;

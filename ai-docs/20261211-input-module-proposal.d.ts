@@ -59,6 +59,9 @@ export interface InputReceiver {
   cancel(e: ConfirmCancelInput): void;    // 「取消」音位（Esc）；面不接的才到这里
   pointer(e: Classified<InputSample>): void;
   cursor(at: InputSample): void;
+  /** 页面上每一下指针按下，不管落在哪（第 17 刀回写，2026-12-11 Claude Opus 5.5）：onViewport = 落在画布上；where = 落点（composedPath，对交互内核不透明，只有开着的菜单的名册 src/app/ui/open-menus.ts 认）。
+   *  答 true = 吃掉。菜单开着时按在外面：关不关、吃不吃只在交互内核定（以前四个菜单零件各自在 document 上挂 pointerdown）。 */
+  pressAnywhere(e: { readonly onViewport: boolean; readonly where: unknown }): boolean;
   rightClick(at: InputSample): void;   // 「右键」音位（第 16 刀回写，原来手势外 context()、手势里 pointer 的 secondary）；一下只交一次
   /** 视角音位（第 13 刀回写，2026-12-11 Claude Opus 5.5）：原来是 camera 的 orbit / pan / zoomAt 三个口，设备层自己定了转还是平移；现在原样交，
    *  转 / 平移 / 缩放归摄像机模块 src/user-space/camera/（不归输入模块），交不交给它归交互内核。 */

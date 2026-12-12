@@ -66,6 +66,14 @@ export interface LookPointer {
     readonly y: number;
     readonly toolHeld: boolean;
 }
+/**
+ * 一下指针按下，不管落在哪（输入模块施工单第 17 刀，2026-12-11）：落在视口（画布）上没有、落点（这一下的 composedPath，原样，不透明：只有登记了地盘的那一方看得懂）。
+ * 收的那一方答 true = 吃掉：这里当场停住这一下（不传给画布、不起工具指针、不转视角）。用来「菜单开着时按在外面只关菜单」，关不关、吃不吃不归这里。
+ */
+export interface AnyPress {
+    readonly onViewport: boolean;
+    readonly where: unknown;
+}
 export interface GestureOpts {
     /** 输入闸（第二层自检）：这一下能不能进场景。门口没吞到的（程序发的事件、以后别的输入适配器）在这里挡。 */
     admits?(source: "pointer" | "touch" | "wheel"): boolean;
@@ -88,6 +96,8 @@ export interface GestureOpts {
     longPressEnabled?(): boolean;
     /** 认设备（devices.ts）：每一下指针记一笔。 */
     devices?: Devices;
+    /** 页面上每一下指针按下（不管落在画布上还是界面元素上，AnyPress）：答 true = 吃掉。document 捕获阶段问，排在画布自己的监听前面。 */
+    onAnyPress?(p: AnyPress): boolean;
     /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */
     onCursor?(p: ToolPointer): void;
 }

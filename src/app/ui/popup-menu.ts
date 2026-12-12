@@ -1,11 +1,12 @@
-// popup-menu.ts —— 弹出菜单最小替身：挂 body、锚定、外点关/Escape 关/栈式互斥。
+// popup-menu.ts —— 弹出菜单最小替身：挂 body、锚定、外点关（交互内核定，这里登记地盘：open-menus.ts）/Escape 关/栈式互斥。
 // 签名照抄 WeebPaint src/ui/popup-menu.ts 的消费者面（items 函数现算 / onPick 返回 "keep" 不关 / toggle）；
 // 实现是 CatsUp 自己的 80 行——等 @internal/ui 包立户后整文件删掉换 import（2026-09-06 与 WeebPaint agent 约定）。
 // created 2026-09-06 by Claude Fable 5.1
 
 import { iconHtml } from "./icon.ts";
 import { type ChoiceLayerHandle, choiceLayerOn, choiceLayerOpen, closeChoiceLayer, openSingleSelect, openSubmenu } from "./choice-layer.ts";
-import { dismissPress, inputGate } from "../input-dom.ts";
+import { inputGate } from "../input-dom.ts";
+import { registerOpenMenu } from "./open-menus.ts";
 
 export interface PopupMenuItem<Id extends string = string> {
   id: Id;
@@ -79,7 +80,7 @@ let _openAnchor: HTMLElement | null = null;
 export function closePopupMenu(): void { _open?.close(); }
 /** 开着 = 记着的那个菜单自己说开着、而且它的元素还在页面上（被别处删了 = 当它关了：闸不能因为一块不在了的菜单吞键盘；2026-11-11 名册审计，v0.19.50）。 */
 export function isPopupOpen(): boolean { return !!_open && _open.isOpen() && _open.el.isConnected; }
-// 输入闸的名册：菜单 / 下拉层 / 子菜单开着 = 键盘归它（user 11-05「吞掉」：别的快捷键不穿过去，菜单不留着）；Esc 先收最上面那层。外点关菜单归下面的 onDocDown。
+// 输入闸的名册：菜单 / 下拉层 / 子菜单开着 = 键盘归它（user 11-05「吞掉」：别的快捷键不穿过去，菜单不留着）；Esc 先收最上面那层。外点关菜单归交互内核（开着的菜单登记在 open-menus.ts）。
 inputGate.face({ kind: "menu", label: "菜单", rank: 300, root: ".popup-menu", up: () => isPopupOpen() || choiceLayerOpen(), esc: () => { if (choiceLayerOpen()) closeChoiceLayer(); else closePopupMenu(); return true; } });
 
 export function togglePopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): PopupMenuHandle | null {
@@ -262,20 +263,15 @@ export function openPopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): Popup
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
   };
-  const onDocDown = (ev: Event): void => {
-    const path = ev.composedPath();
-    if (path.includes(el) || path.includes(opts.anchor)) return;
-    // 子弹层不算外面（同 workbench-elements 0.1.3 / WeebPaint 09-11 规则）：从菜单里开出来的下拉层（multi-select.ts）里点，上层菜单不关
-    if (path.some((n) => n instanceof HTMLElement && n.dataset.popupChild === "1")) return;
-    close();
-    dismissPress(ev);
-  };
+  // 按在外面关：归交互内核（输入模块施工单第 17 刀，2026-12-11）。这里只登记地盘：菜单本身、打开它的钮、从它开出来的下一层
+  //   （子弹层不算外面，同 workbench-elements 0.1.3 / WeebPaint 09-11 规则：从菜单里开出来的下拉层里点，上层菜单不关）。
+  let unlist = (): void => {};   // 画好了才登记（下面）：画抛了，名册上别留一行
   const close = (): void => {
     if (!open) return;
     open = false;
-    // 先清账、摘外点监听，再做别的（2026-11-11 名册审计，v0.19.50）：以前这几步排在最后，收子菜单 / 删元素半路一抛，「开着」的账留着（键盘进不了编辑器、Esc 也救不回），
+    // 先清账、退开着的菜单的名册，再做别的（2026-11-11 名册审计，v0.19.50）：以前这几步排在最后，收子菜单 / 删元素半路一抛，「开着」的账留着（键盘进不了编辑器、Esc 也救不回），
     // 外点监听也留着、每次把按在画布上的那一下吞掉，只能刷新。
-    document.removeEventListener("pointerdown", onDocDown, true);
+    unlist();
     window.removeEventListener("resize", position);
     if (_open === handle) { _open = null; _openAnchor = null; }
     try { body.closeSubs(); closeChoiceLayer(); }   // 从这里开出来的子菜单 / 下拉层跟着关
@@ -286,9 +282,11 @@ export function openPopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): Popup
   try { render(); } catch (e) { el.remove(); throw e; }   // 画抛了：元素别留在页面上（还没记成「开着」，没人会去删它）
   if (opts.at) firstItem()?.focus({ preventScroll: true });   // 回车 = 第一项（焦点在菜单里，输入闸放行）
   opts.anchor.classList.add("is-open");
-  // 下一拍再挂外点关（本次点击的 pointerdown 已经过去了，click 触发的 open 不会被自己关掉）
-  setTimeout(() => { if (open) document.addEventListener("pointerdown", onDocDown, true); }, 0);
   window.addEventListener("resize", position);
+  unlist = registerOpenMenu({
+    contains: (path) => path.includes(el) || path.includes(opts.anchor) || path.some((n) => n instanceof HTMLElement && n.dataset.popupChild === "1"),
+    close: () => close(),
+  });
   _open = handle;
   _openAnchor = opts.anchor;
   return handle;

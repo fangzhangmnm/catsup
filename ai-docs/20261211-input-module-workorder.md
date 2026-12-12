@@ -28,7 +28,7 @@
 | 14 | **立场表 `PEN_PRESS` 改成每把工具自己声明音系**（原第 5 刀） | `stance.ts`、各工具 | 做了（12-11，af64d0f6） |
 | 15 | **确定、取消成为音位，各交一次**：中心化抽象层把回车交成「确定」、Esc 交成「取消」，不再当键交；交互内核照 golden 第七节的先后认（旁边的小窗 → 菜单开着 → 手势里问工具 → 马后炮 → 键表 → 底座），底座收「确定」「取消」而不是认 Enter / Escape 这两个键名；界面上的「完成」「取消」钮直接走同一条路，不再假装按键。键表里写着 Enter、Escape 的那几行改认音位 | `input-abstraction/`、`input-devices/keyboard-input-router.ts`、`interaction/kernel.ts`、`tools/base.ts`、键表 | 做了（12-11，v0.23.60；第十二节） |
 | 16 | **右键一个口**：右键这个音位只交一次（现在手势外走 `context()`、手势里走 pointer 的 `secondary`）；手势外弹菜单、手势里问工具，由交互内核分。设备层定「右键按下就是右键，还是拖成视角」时照旧问 `gestureInProgress()` | `input-abstraction/index.ts`、`input-devices/dom.ts`、`kernel.ts`、`tools/base.ts` | 做了（12-11，v0.23.61；第十三节） |
-| 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」。**同一刀顺带**（user 12-11「你随便放在哪个刀里面让他一起做了」）：`app/ui/field-strip.ts` 在自己的钮上另写的那份长按计时（长按 = 右键菜单）收掉，长按怎么判只留输入模块一份 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件、`app/ui/field-strip.ts` | 第 15 刀之后 |
+| 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」。**同一刀顺带**（user 12-11「你随便放在哪个刀里面让他一起做了」）：`app/ui/field-strip.ts` 在自己的钮上另写的那份长按计时（长按 = 右键菜单）收掉，长按怎么判只留输入模块一份 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件、`app/ui/field-strip.ts` | 做了（12-11，v0.23.62；第十四节） |
 | 18 | **显示按键从输入模块拿**：`app/ui/key-cast.ts` 不再自己在 window 上听 keydown、在画布上听 pointerdown；输入模块给一个只看不拿的口（交出去的键和按下抄一份给它），显示按键订这个口 | `app/ui/key-cast.ts`、`input-abstraction/index.ts`、`boot.ts` | **可以发**（和第 15–17 刀不碰同一块，可以并行） |
 | 19 | **上第二层守卫**：从 `src/app/boot.ts` 走得到的文件里，`input-devices/`、`input-abstraction/` 以外不许在 window、document、画布上监听指针、键盘、滚轮、右键事件（在自己的界面元素上监听可以；输入框里的回车、Esc 可以）；现有守卫「键盘只在输入抽象层听」（`interaction-ui-interface.test.ts`，只扫 `boot.ts`、`ui-adapter/`、`interaction/`）并进这一条 | 新守卫测试 | 第 15–18 刀都做完 |
 
@@ -178,3 +178,17 @@ user 12-11：「catsup 输入 16 右键只走一个口。现在手势外和手�
 - **和以前不一样的两处**（有意的）：① 手势里的右键带的是右键那一点，以前带的是工具指针最后的一下（鼠标在画布上时两者就是同一点）。② 触屏的系统 contextmenu 事件以前在手势里会当成手势里的右键（安卓上手势里按住一根手指转视角，到时间会把手势原地留下或者取消），现在不认。还有一处细节：以前手势里的右键经通道会先交出笔的抬笔宽限里压着的那一下抬起，现在右键不经通道，压着的那一下照宽限到点再交。
 - **测试**：类型检查过；全套 989 过、4 红，红的四条和第 15 刀记的一样（随机乱走的吸附数、`scripts/probe-paint-display.mts` 撞 import 守卫），和这一刀无关。底座测试的右键改成叫 `base.secondary`；`interaction-ui-interface.test.ts` 的成员名单 `context` → `rightClick`。没在浏览器里按过。
 - **顺手**：golden 第七节表里「现在」那一栏，第 15 刀做完的两行（一下键、「完成」「取消」钮）和这一刀的右键一行改成「做了」；节头「AI 拟，等 user 看」没动。
+
+## 十四、第 17 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-17`，v0.23.62）
+
+user 12-11：「catsup 输入 17 点外面关菜单只留一处，归交互内核。设备层把每一下按下都报上来，带上落在哪里。菜单开着时，这一下只关菜单、被吃掉。现在管这件事的五处都收掉：输入闸，加上 4 个界面零件各自挂在 document 上的监听。以及一个顺便的小活 开worktree做，做好合」。
+
+- **设备层**（`dom.ts`）：document 的捕获阶段挂一个 pointerdown（排在画布自己的监听前面），每一下都交 `GestureOpts.onAnyPress`，带 `AnyPress { onViewport, where }`：落在画布上没有、落点 = 这一下的 composedPath（原样，不透明）。答 true = 当场停住（不传给画布、不起工具指针、不转视角）。输入闸的门口在它前面（window 捕获），模态面开着时外面的按下到不了这里。
+- **抽象层**（`index.ts`）：原样转成 `InputReceiver.pressAnywhere(PressAnywhereInput)`，成员从十二个变成十三个（`interaction-ui-interface.test.ts` 的名单跟着改）。
+- **交互内核**（`kernel.ts` 的 `pressAnywhere`）：没菜单开着（自己弹出的那一份、网页上的菜单）= 不管；落在开着的菜单的地盘里 = 不管；不然把这一下外面的菜单都关掉（自己弹出的那一份 `setPopup(null)`，网页上的经口关），落在画布上 = 吃掉，落在别的界面元素上 = 不吃（钮照常，一下就换到那颗钮，同以前）。新口 `InteractionKernelDeps.menus`（`OpenMenusPort`：`open` / `inside` / `closeOutside`），装配 `assembly.ts`、总接线 `boot.ts` 递。
+- **开着的菜单的名册**：新文件 `src/app/ui/open-menus.ts`（什么都不 import）。弹出菜单（`popup-menu.ts`；地盘 = 菜单、打开它的钮、带 `data-popup-child` 的下一层）、下拉层和子菜单（`choice-layer.ts`）、多级菜单（`nav-menu.ts`）、右键弹出那一页（`ui-adapter/context-popup.ts`）开的时候登记、关的时候退名册；各自的 document 监听、「下一拍再挂」的 setTimeout 都拿掉了。画好了才登记（画抛了名册上不留一行）。
+- **跟着拿掉的**：`src/app/input-dom.ts` 的 `dismissPress`；交互接口的保留 id `POPUP_DISMISS`（`popup.dismiss`，只有右键弹出那一页按在外面时交回，现在交互内核自己关，没人用了；交互接口的形状少了一样，披露）。
+- **输入闸**：查了代码，菜单那一类（`kind: "menu"`）本来就不挡指针（`blocks` 只吞地盘外的键，`admits` 放指针），设计稿第 56 行也写着「键盘不放，指针放（外点关菜单）」；表里「输入闸里 menu 那一类挡指针」和 golden 第七节「菜单开着时挡指针的是输入闸」和代码对不上，照代码。闸里菜单那两行照旧，只管键盘和 Esc（第 15 刀的事）。golden 第七节「指针按下」那一行改了。
+- **顺带的小活**：`app/ui/field-strip.ts` 盒子总开关钮上那份长按计时（450 ms，长按 = 弹出这一盒的其余几格）收掉。现在弹出 = 小三角、右键（浏览器的 contextmenu：鼠标右键，安卓上长按也是它）；iPad 上没有 contextmenu，只剩小三角。左栏 `tool-rail.ts` 也有一份同样的长按计时（450 ms），这一刀没点名，没动。
+- **和以前不一样的**：① 菜单开着时，落在画布上的那一下不再交给工具：以前也是，只是由四个零件各自判；② 开菜单的那一下：以前外点监听下一拍才挂，现在名册当场登记，开菜单的 pointerdown 早就过去了，结果一样；③ 两个菜单同时开着（不常见）时，按在其中一个里面 = 哪个都不关（以前各管各的：按在 ☰ 里会关掉右键弹出那一页）。
+- **测试**：类型检查过；全套 987 过、4 红（照旧那 4 条：随机乱走的吸附数三条、`scripts/probe-paint-display.mts` 撞 import 守卫）。`workpiece-view-imports-guard` 把新文件 `open-menus.ts` 加进新的线（新写的，不是翻译层）。无头浏览器在构建出来的页面上按了一遍（开发用的探针，不进仓）：没菜单点画布 = 画布收到；右键弹出后点画布 = 弹出关了、画布没收到，再点一下画布收到；☰ 开着点画布 = 关了、画布没收到；再点 ☰ = 收起；点 ☰ 里的页签 = 不关；☰ 开着点右上角「视图设置」= ☰ 关了、视图设置那扇窗开了、画布没收到；页面没报错。多级菜单、下拉层没在浏览器里点。

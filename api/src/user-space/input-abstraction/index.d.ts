@@ -7,7 +7,7 @@ import type { Devices } from "../input-devices/devices.ts";
 export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 export { PenDriver } from "../input-devices/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
-export { attachGestures, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
@@ -110,6 +110,9 @@ export interface InputReceiver {
     pointer(e: Classified<InputSample>): void;
     /** 鼠标 / 笔在整个窗口上挪到了哪（不分在不在画布上）。 */
     cursor(at: InputSample): void;
+    /** 页面上每一下指针按下，不管落在画布上还是界面元素上（施工单第 17 刀，2026-12-11）：答 true = 吃掉，这一下不再往下走（不进工具指针、不转视角）。
+     *  用处 = 菜单开着时按在外面：关不关菜单、吃不吃由收的那一方定。落在画布上的那一下没被吃掉的，照常再从 pointer / look 交一遍。 */
+    pressAnywhere(e: PressAnywhereInput): boolean;
     /** 「右键」音位（鼠标右键没拖成视角、笔或手指长按）：一下只交一次，手势里外都是这一个口。手势外弹菜单、手势里问工具，由收的那一方分（施工单第 16 刀，2026-12-11；
      *  以前手势外交 context()、手势里经工具指针的通道交 pointer 的 secondary）。 */
     rightClick(at: InputSample): void;
@@ -129,6 +132,14 @@ export interface InputReceiver {
         readonly w: number;
         readonly h: number;
     };
+}
+/**
+ * 一下指针按下，不管落在哪（施工单第 17 刀）。onViewport = 落在视口（画布）上；where = 落点，对收的那一方不透明
+ * （网页上是这一下的 composedPath，原样交给登记了地盘的菜单去认；交互内核只转手，不看里面）。
+ */
+export interface PressAnywhereInput {
+    readonly onViewport: boolean;
+    readonly where: unknown;
 }
 /** 输入闸里输入抽象层要问的口（src/controller/input-gate.ts 的 InputGate 满足；装配时递进来）。 */
 export interface InputGateLike extends KeyGate {

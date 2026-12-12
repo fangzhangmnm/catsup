@@ -85,6 +85,12 @@ export interface LookPointer {
   readonly toolHeld: boolean;
 }
 
+/**
+ * 一下指针按下，不管落在哪（输入模块施工单第 17 刀，2026-12-11）：落在视口（画布）上没有、落点（这一下的 composedPath，原样，不透明：只有登记了地盘的那一方看得懂）。
+ * 收的那一方答 true = 吃掉：这里当场停住这一下（不传给画布、不起工具指针、不转视角）。用来「菜单开着时按在外面只关菜单」，关不关、吃不吃不归这里。
+ */
+export interface AnyPress { readonly onViewport: boolean; readonly where: unknown }
+
 /** look = 视角手势（原来分 orbit / pan 两种，2026-12-11 施工单第 13 刀并成一种：转还是平移归摄像机模块）。 */
 type Role = "tool" | "look" | "hold" | "multi";
 interface Tracked { type: string; role: Role; button: number; mods: { shift: boolean; ctrl: boolean; alt: boolean }; x: number; y: number; downX: number; downY: number; downAt: number; lastAt: number; }
@@ -108,6 +114,8 @@ export interface GestureOpts {
   longPressEnabled?(): boolean;
   /** 认设备（devices.ts）：每一下指针记一笔。 */
   devices?: Devices;
+  /** 页面上每一下指针按下（不管落在画布上还是界面元素上，AnyPress）：答 true = 吃掉。document 捕获阶段问，排在画布自己的监听前面。 */
+  onAnyPress?(p: AnyPress): boolean;
   /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */
   onCursor?(p: ToolPointer): void;
 }
@@ -357,6 +365,14 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     lastTool = lastSeen;
     editor.pointerMove(lastSeen);
   };
+  // 每一下按下先报上去（施工单第 17 刀）：document 的捕获阶段，在画布自己的 onDown 之前；吃掉 = 停住，画布收不到。
+  //   输入闸的门口（src/app/input-dom.ts，window 捕获、开机最早装）在它前面：模态面开着时外面的按下在那里就吞了，到不了这里。
+  const doc = canvas.ownerDocument;
+  const onAnyDown = (ev: PointerEvent): void => {
+    if (!opts.onAnyPress) return;
+    if (opts.onAnyPress({ onViewport: ev.target === canvas, where: ev.composedPath() })) { ev.stopPropagation(); ev.preventDefault(); }
+  };
+  doc.addEventListener("pointerdown", onAnyDown, true);
   window.addEventListener("pointermove", onWindowMove);
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
@@ -369,6 +385,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     penEverSeen: () => penEverSeen,
     lastPointer: () => lastSeen,
     dispose() {
+      doc.removeEventListener("pointerdown", onAnyDown, true);
       window.removeEventListener("pointermove", onWindowMove);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);

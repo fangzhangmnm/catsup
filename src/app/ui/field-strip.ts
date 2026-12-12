@@ -109,7 +109,7 @@ function sheet(fields: readonly StripField[], cb: FieldStripCallbacks, zero: boo
 }
 
 /** 画一条进 root（整条重画）。root 里正在打字 = 不重画，交回 false（宿主下一次再画）。 */
-/** 盒子的总开关：图标钮 + 右下角小三角；小三角 / 长按 / 右键 = 弹出这一盒的其余几格。 */
+/** 盒子的总开关：图标钮 + 右下角小三角；小三角 / 右键 = 弹出这一盒的其余几格。 */
 function boxMaster(master: StripField, members: readonly StripField[], cb: FieldStripCallbacks): HTMLElement {
   const w = document.createElement("span"); w.className = "fstrip-box";
   const b = iconToggle(master, cb); w.appendChild(b);
@@ -127,15 +127,11 @@ function boxMaster(master: StripField, members: readonly StripField[], cb: Field
     cb.onChange(f, k === "b" ? f.value !== true : v.join(":"));
   } });
   caret.addEventListener("click", (e) => { e.stopPropagation(); open(); });
+  // 右键（浏览器的 contextmenu：鼠标右键，安卓上手指长按也是它）= 弹出。这颗钮上自己另写的那份长按计时 2026-12-11 收掉了
+  //   （输入模块施工单第 17 刀顺带，user 12-11 定：长按怎么判只留输入模块一份）；没有 contextmenu 的设备（iPad）点小三角。
   b.addEventListener("contextmenu", (e) => { e.preventDefault(); open(); });
-  let timer = 0, long = false;
-  b.addEventListener("pointerdown", () => { long = false; timer = window.setTimeout(() => { long = true; open(); }, LONG_PRESS_MS); });
-  for (const t of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(t, () => window.clearTimeout(timer));
-  b.addEventListener("click", (e) => { if (long) { e.stopImmediatePropagation(); long = false; } }, true);   // 长按弹出了 = 这一下不算点钮
   return w;
 }
-/** 长按多久算长按（毫秒）：和左栏小三角同一个手感。 */
-const LONG_PRESS_MS = 450;
 /** 条上同一行两样之间的空（像素）：和 styles.css 里 .fstrip-bar > .line 的 gap 同一个数。 */
 const BAR_GAP_PX = 8;
 

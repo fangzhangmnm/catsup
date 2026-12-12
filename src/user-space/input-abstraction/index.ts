@@ -13,6 +13,7 @@
 //   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的驱动，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、视角手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
 //     右键（施工单第 16 刀）：鼠标右键没拖成视角、笔或手指长按 = 交一次 rightClick，不分手势里外；不经工具指针的通道。
+//     每一下按下（施工单第 17 刀）：页面上不管落在哪，先交一次 pressAnywhere（带落没落在视口上、落点）；收的那一方答吃掉 = 这一下到此为止。点外面关菜单只在交互内核里定。
 //   视角（施工单第 13 刀，2026-12-11；user 12-11「照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」「只给摄像机用叫 LookX…现在只有摄像机用，叫 Look，中文沿用视角」）：
 //     设备层归类出视角手势、交 LookPointer，这里原样转成 LookInput 交 receiver.look；转 / 平移 / 缩放归摄像机模块 src/user-space/camera/，交不交给它归交互内核。输入模块不认识相机。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停由每把工具自己声明（ToolClass.phonology，交互内核照手上那把工具答音系；施工单第 14 刀）。这里不认识任何一把工具。
@@ -35,7 +36,7 @@ export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "..
 // 硬件驱动层
 export { PenDriver } from "../input-devices/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
-export { attachGestures, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
@@ -144,6 +145,9 @@ export interface InputReceiver {
   pointer(e: Classified<InputSample>): void;
   /** 鼠标 / 笔在整个窗口上挪到了哪（不分在不在画布上）。 */
   cursor(at: InputSample): void;
+  /** 页面上每一下指针按下，不管落在画布上还是界面元素上（施工单第 17 刀，2026-12-11）：答 true = 吃掉，这一下不再往下走（不进工具指针、不转视角）。
+   *  用处 = 菜单开着时按在外面：关不关菜单、吃不吃由收的那一方定。落在画布上的那一下没被吃掉的，照常再从 pointer / look 交一遍。 */
+  pressAnywhere(e: PressAnywhereInput): boolean;
   /** 「右键」音位（鼠标右键没拖成视角、笔或手指长按）：一下只交一次，手势里外都是这一个口。手势外弹菜单、手势里问工具，由收的那一方分（施工单第 16 刀，2026-12-11；
    *  以前手势外交 context()、手势里经工具指针的通道交 pointer 的 secondary）。 */
   rightClick(at: InputSample): void;
@@ -161,6 +165,11 @@ export interface InputReceiver {
   /** 问：这一刻的视口（CSS px）。 */
   viewport(): { readonly w: number; readonly h: number };
 }
+/**
+ * 一下指针按下，不管落在哪（施工单第 17 刀）。onViewport = 落在视口（画布）上；where = 落点，对收的那一方不透明
+ * （网页上是这一下的 composedPath，原样交给登记了地盘的菜单去认；交互内核只转手，不看里面）。
+ */
+export interface PressAnywhereInput { readonly onViewport: boolean; readonly where: unknown }
 /** 输入闸里输入抽象层要问的口（src/controller/input-gate.ts 的 InputGate 满足；装配时递进来）。 */
 export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer" | "touch" | "wheel"): boolean }
 
@@ -212,6 +221,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
     onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
     onCursor: (p) => receiver.cursor(sampleOf(p)),
+    onAnyPress: (p) => receiver.pressAnywhere({ onViewport: p.onViewport, where: p.where }),   // 菜单开着时按在外面：关不关、吃不吃归交互内核（施工单第 17 刀）
     onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
   return { dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); } };

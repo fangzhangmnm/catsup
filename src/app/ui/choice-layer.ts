@@ -6,7 +6,7 @@
 // 子菜单（2026-10-27 Opus；user「新建能不能收到一个子菜单里面…需要把菜单的深模块做成支持子菜单的，还要防止跑到屏幕外面」）：同一个壳，带图标的普通菜单项，
 //   先往右开（桌面子菜单的习惯）、右边放不下往左、两边都放不下摆下面；太高自己滚（.choice-layer 的 max-height），上下夹在屏幕里。
 // 以后和 select-field 一起抬进 @internal/workbench-elements（总账 #30）。前身 = multi-select.ts（同日，只有多选）。
-import { dismissPress } from "../input-dom.ts";
+import { registerOpenMenu } from "./open-menus.ts";
 import { iconHtml } from "./icon.ts";
 
 export interface ChoiceOption { id: string; label: string; group?: string; hint?: string; icon?: string; disabled?: boolean }
@@ -140,16 +140,11 @@ function openLayer(opts: LayerOpts): ChoiceLayerHandle {
     if (top < 6) top = 6;
     el.style.left = `${left}px`; el.style.top = `${top}px`;
   };
-  const onDocDown = (ev: Event): void => {
-    const path = ev.composedPath();
-    if (path.includes(el) || path.includes(opts.anchor)) return;
-    close();
-    dismissPress(ev);
-  };
+  let unlist = (): void => {};   // 按在外面关归交互内核（输入模块施工单第 17 刀）：画好了才登记地盘（这一层、打开它的那一行），见下面
   const close = (): void => {
     if (!open) return;
-    open = false;   // 先清账、摘监听，再删元素（和 popup-menu.ts 一个次序；2026-11-11 名册审计）
-    document.removeEventListener("pointerdown", onDocDown, true);
+    open = false;   // 先清账、退名册、摘监听，再删元素（和 popup-menu.ts 一个次序；2026-11-11 名册审计）
+    unlist();
     window.removeEventListener("resize", position);
     if (current === handle) current = null;
     el.remove(); opts.anchor.classList.remove("is-open");
@@ -158,7 +153,7 @@ function openLayer(opts: LayerOpts): ChoiceLayerHandle {
   try { render(); position(); } catch (e) { el.remove(); throw e; }   // 画抛了：元素别留在页面上
   if (!opts.multi) el.querySelector<HTMLElement>(".menu-item.on")?.scrollIntoView({ block: "nearest" });   // 长列表：开的时候滚到勾着的那项
   opts.anchor.classList.add("is-open");
-  setTimeout(() => { if (open) document.addEventListener("pointerdown", onDocDown, true); }, 0);
+  unlist = registerOpenMenu({ contains: (path) => path.includes(el) || path.includes(opts.anchor), close: () => close() });
   window.addEventListener("resize", position);   // Esc 归输入闸的名册（popup-menu.ts 那一行：先收这一层）
   current = handle;
   return handle;

@@ -12,7 +12,8 @@ import { renderIconBands, type IconGridBand, type IconGridCell } from "./icon-gr
 import type { PopupMenuItem } from "./popup-menu.ts";
 import { AnchoredWindow } from "./anchored-window.ts";
 import type { AnchorRule } from "./anchored-placement.ts";
-import { dismissPress, inputGate } from "../input-dom.ts";
+import { inputGate } from "../input-dom.ts";
+import { registerOpenMenu } from "./open-menus.ts";
 
 /** 一层：标题（路径上那一段的字；最外面那一层可以空着）+ 几栏格子或者几行文字。 */
 export interface NavLevel { readonly title: string; readonly bands?: readonly IconGridBand[]; readonly rows?: readonly PopupMenuItem<string>[] }
@@ -89,16 +90,11 @@ export function toggleNavMenuPopup(opts: { readonly anchor: HTMLElement; readonl
   if (same) return;
   const win = new AnchoredWindow(opts.anchor, opts.place === "above" ? ABOVE : BESIDE, "nav-menu-pop");
   let open = true;
-  const onDocDown = (ev: Event): void => {
-    const path = ev.composedPath();
-    if (path.includes(win.el) || path.includes(opts.anchor)) return;
-    close();
-    dismissPress(ev);
-  };
+  let unlist = (): void => {};   // 按在外面关归交互内核（输入模块施工单第 17 刀）：摆好了才登记地盘（这个窗、打开它的钮），见下面
   const close = (): void => {
     if (!open) return;
     open = false;
-    document.removeEventListener("pointerdown", onDocDown, true);
+    unlist();
     if (_pop === me) _pop = null;
     win.dispose(); opts.anchor.classList.remove("is-open");
   };
@@ -106,6 +102,6 @@ export function toggleNavMenuPopup(opts: { readonly anchor: HTMLElement; readonl
   try { mountNavMenu(win.el, { root: { title: "", bands: opts.bands }, onPick: (id) => { close(); opts.onPick(id); } }); } catch (e) { win.dispose(); throw e; }
   win.place();
   opts.anchor.classList.add("is-open");
-  setTimeout(() => { if (open) document.addEventListener("pointerdown", onDocDown, true); }, 0);   // 这一次点击的 pointerdown 已经过去了
+  unlist = registerOpenMenu({ contains: (path) => path.includes(win.el) || path.includes(opts.anchor), close: () => close() });
   _pop = me;
 }

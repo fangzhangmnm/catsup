@@ -506,8 +506,6 @@ export interface InteractionUiCursor {
     take(): ReadonlySet<InteractionDisplayColumn> | null;
     close(): void;
 }
-/** 界面零件人弹出的东西关了（点在外面、按了 Esc）时交回的 id。 */
-export declare const POPUP_DISMISS = "popup.dismiss";
 /** 交互内核和界面之间的抽象接口。 */
 export interface InteractionUiInterface {
     /** 往外：一份算出来的只读数据。 */

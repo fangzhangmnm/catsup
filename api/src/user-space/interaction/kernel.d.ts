@@ -93,6 +93,18 @@ export interface PageMenuPort {
     };
     act(id: string): void;
 }
+/**
+ * 开着的菜单的口（输入模块施工单第 17 刀，2026-12-11）：网页上弹出来的菜单（壳的弹出菜单、下拉层、多级菜单，适配器画的右键弹出那一页）开着时登记在壳那一侧的名册上
+ * （src/app/ui/open-menus.ts）。按在外面关菜单只在这里定（下面 input.pressAnywhere）；落点 where 对这里不透明，只有名册看得懂。
+ */
+export interface OpenMenusPort {
+    /** 有菜单开着。 */
+    open(): boolean;
+    /** 这一下落在哪个开着的菜单的地盘里（菜单本身、打开它的钮、从它开出来的下一层）。 */
+    inside(where: unknown): boolean;
+    /** 把这一下落在外面的开着的菜单都关掉；关了几个以上 = true。 */
+    closeOutside(where: unknown): boolean;
+}
 export interface InteractionKernelDeps {
     readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
     readonly scene: Guid;
@@ -116,5 +128,7 @@ export interface InteractionKernelDeps {
     readonly windows?: PageWindowsPort;
     /** 页面这一级的动作（☰ 里文档那几项后面）。不给 = 没有。 */
     readonly pageMenu?: PageMenuPort;
+    /** 开着的菜单（点外面关）。不给 = 只有这里自己弹出的那一份（按下一律算在它外面）。 */
+    readonly menus?: OpenMenusPort;
 }
 export declare function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel;

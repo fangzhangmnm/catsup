@@ -16,7 +16,7 @@
 //   · 界面那一侧原样交回 id，不解释 id 做什么；可以照 id 把一项摆到某个位置（撤销钮、重做钮）。
 //   · 五个成员和四种东西的形状要改 = 先报 user；display 多一栏、多一项、多一个配置组不用等批，做完披露（user 12-01）。
 //   · 落定后改的参数（马后炮）、物体面板上的 property 不是用户配置字段（user 12-01：「落定后改的参数是transient的」）。
-//     马后炮的参数照旧走 set，配置组写保留的 LAST_STEP_EDIT_GROUP（同 POPUP_DISMISS 是 act 的保留 id），交互内核转给马后炮模块，不进配置（UX 表第 43 件，2026-12-02；
+//     马后炮的参数照旧走 set，配置组写保留的 LAST_STEP_EDIT_GROUP，交互内核转给马后炮模块，不进配置（UX 表第 43 件，2026-12-02；
 //     user 12-02 回「做」，没单独拍走 set 还是另开一个口）。物体面板以后另说。
 // 现在 display 里有的栏：rail、shortcutTool、fixed、popup、page（跟着选区的小页，UX 表第 74 件加的）、pointerIcon（画布上的光标换成工具图标，2026-12-03）、pointerBadge（带把手的工具在箭头右下挂的角标，2026-12-10）、status、refused（提示行这一句是不是做不了，2026-12-06）、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
 //   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）、
@@ -431,8 +431,6 @@ export interface InteractionUiCursor {
   take(): ReadonlySet<InteractionDisplayColumn> | null;
   close(): void;
 }
-/** 界面零件人弹出的东西关了（点在外面、按了 Esc）时交回的 id。 */
-export const POPUP_DISMISS = "popup.dismiss";
 /** 交互内核和界面之间的抽象接口。 */
 export interface InteractionUiInterface {
   /** 往外：一份算出来的只读数据。 */
