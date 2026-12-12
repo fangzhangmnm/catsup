@@ -14,6 +14,7 @@
 - **定了**：用 string literal type 叫命令、总表由各模块中心登记（declaration merging）。user 12-12：「string literal type（单例类型） 好……那么按照modern typescript的best practice去做吧」；问了「能不能每个系统中心化地登记，这个会简单问题复杂化吗」，设计会话答的是每家多一行、和运行时的登记是同一件事。同日 user 明说：「Declaration merging 看懂了，可以，我本来就喜欢这么写」。
 - **定了**：元婴自己给 28 条命令写参数的类型，API 的声明和它对账（第三节第 5 条）。user 12-12：「如果这个类型不是api需要类型，而是元婴地interface没有做typed的话，那么方案B确实应该」。
 - **定了**：不设不查类型的口。user 12-12：「好那么不要untypedcall」。
+- **定了**：`Shape` 改名 `ParameterSchema`，在五刀之前单独做（「改名的一刀」，第五节表的上面）。user 12-12：「提议 同意，定，更新docs，以及第零刀是不是可以让他小返工一下对齐，更干净？」——后半句设计会话读作：改名用第零刀的脚本先做一遍，后面五刀从干净的名字起步。
 - **第零刀做了（2026-12-12）**：语言服务。user 12-12：「第零刀还是开一个session我们一起装一下插件，或者评估一下是否需要装」；评估之后 user：「好，那么拍，不装语言服务」。不装插件，仓里放脚本 `scripts/ts-lang.mts`（找引用、转到定义、看类型、照符号改名）。本页说「F2」「语言服务的重命名」的地方 = `node scripts/ts-lang.mts rename`。见本页末尾「第零刀做出来的样子」。
 - **没定、不挡施工**：系统层要不要立一家专管元婴的系统、别人不直接叫元婴（user 12-12 提的选项；12-04 的记录是「门开在元婴上，只开文件模型 API 这一档，不包」）。和加类型互不相干，这张工单不做。
 - **批了**：自由建模 51 处 `def` 搬到模块顶层（第 2 刀）。user 12-12：「丙、自由建模 51 条命令的搬动 要做」。
@@ -31,7 +32,7 @@
 
 ## 三、设计
 
-1. **类型的主人 = `src/systems/api/`。**「一种样子对应哪种 TS 类型」和参数的样子（`Shape`）是同一样知识，加在 `shape.ts`。运行时照样子查参数的程序不动。
+1. **类型的主人 = `src/systems/api/`。**「一种 schema 对应哪种 TS 类型」和参数的 schema（`ParameterSchema`，改名之前叫 `Shape`、「参数的样子」）是同一样知识，加在 `parameter-schema.ts`（改名之前 `shape.ts`）。运行时照样子查参数的程序不动。
 2. **一条命令的声明写成常量，类型从声明推**（`const` 类型参数保住字面量；公用的参数常量写 `as const`，不标成 `Param`）。不引库。`src/systems/api/transform-shape.ts` 里手写的 `TransformArg`、`PlacementArg`、`RouteArg`、`Vec3Arg` 改成从样子推，只剩一份。
 3. **命令名 → 参数类型的总表 = 一个空的 interface `ApiCommandMap`，各模块用 `declare module` 往里登记。** 运行时 APIRegistry 在类型上的对应物：叫的人照名字叫、不 import 那一家；系统之间不互相 import 的规矩不破。
 4. **叫命令的门按名字取参数类型**：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call`。调用处 `{ name, args }` 的写法不变。门另加一个收整条的入口 `appendCall(c: ApiCall)`：工具的底座、交互的动作门里转手的代码（`for (const c of calls) doc.appendCommand(c.name, c.args)`）把一条拆成名字和参数之后，两样之间的对应在类型上会丢（correlated union），整条递就不丢。用户态现在从元婴 import 的 `Call` 换成 API 的 `ApiCall`。
@@ -40,14 +41,14 @@
    - 几何指令（九件）：每件事定死的参数从注释改成类型表 `GeometryInstructionArgsMap`；`geometryCommand` 交回带类型的名字 `GeometryCommandName<W>`；模块声明「这件事叫我的哪条命令」的地方，由编译器核对那条命令收得下定死的参数。
    - 循环里登记的只有 `mesh.select_more` / `mesh.select_less`，拆成两条声明共用一个函数。
    - 不设不查类型的口。故意写错参数的测试用 `// @ts-expect-error`（编译器不报错它反而红，顺带当了类型的测试）；乱走的出题器里名字是写死的照常有类型，名字是变量的那几处改成写死名字的分支，或者直接对着元婴文档叫。以后做 MCP、脚本的入口时，在登记处加一个照角色起名的门（收文字和 `unknown`，只做运行时检查），不在这张工单里。施工时遇到非强转不可的地方 = 停下来报 user。
-7. `json` 样子的参数（20 处）推出来是 `Json`，样子不改。
+7. schema 是 `json` 的参数（20 处）推出来是 `Json`，schema 不改。
 8. **总接线的静态检查**（user 12-12 要的）：`src/app/boot.ts` 的 `API_MODULES`、`scripts/gen-commands.mts` 的 `PRODUCT_API_MODULES` 各写一句类型上的断言——名单里各模块的命令名并起来 = `keyof ApiCommandMap`，两边一字不差。要做到这一条，`ApiModule` 得带着它的命令名的字面量类型。
 
 ## 四、接口提案（.h；名字都是 TS 内部的，是提案）
 
 ```ts
-// src/systems/api/shape.ts（新增）
-export type TypeOfShape<S>;   // guid→Guid  string→string  number→number  boolean→boolean  json→Json
+// src/systems/api/parameter-schema.ts（现在的 shape.ts；新增）
+export type InferSchema<S>;   // guid→Guid  string→string  number→number  boolean→boolean  json→Json
                               // numbers→Numbers | readonly number[]   list→readonly T[]   map→{ readonly [k: string]: T }
                               // tuple→定长   union→几种之一   record→InferArgs<fields>
 export type InferArgs<P>;        // 一张参数表 → 参数的类型；optional 的可以省
@@ -86,8 +87,8 @@ declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMap
 
 ```ts
 export type InferArgs<P> =
-  { readonly [K in keyof P as P[K] extends { optional: true } ? never : K]: P[K] extends { shape: infer S } ? TypeOfShape<S> : never } &
-  { readonly [K in keyof P as P[K] extends { optional: true } ? K : never]?: P[K] extends { shape: infer S } ? TypeOfShape<S> : never };
+  { readonly [K in keyof P as P[K] extends { optional: true } ? never : K]: P[K] extends { schema: infer S } ? InferSchema<S> : never } &
+  { readonly [K in keyof P as P[K] extends { optional: true } ? K : never]?: P[K] extends { schema: infer S } ? InferSchema<S> : never };
 export type CommandMapOf<L extends readonly { readonly name: string; readonly params: Params }[]> = { [C in L[number] as C["name"]]: InferArgs<C["params"]> };
 ```
 
@@ -106,21 +107,29 @@ user 12-12：「大厂里再用的jargon合法，你提出的词必须按照命�
 | `CommandMapOf<L>`、`GeometryInstructionArgsMap`、`DocumentModelCommandMap` | 同上 |
 | `defineCommand(...)` | `defineComponent`（Vue）、`defineConfig`（Vite）；仓里现成的 `reg.define`。自由建模里的 `def` 第 2 刀换成它（不缩写） |
 | `InferArgs<P>` | zod 的 `z.infer`、tRPC 的 `inferRouterInputs` |
-| `TypeOfShape<S>` | 等 `Shape` 改不改名：改成 `Schema` 的话，这个叫 `InferSchema<S>` |
+| `InferSchema<S>` | zod 的 `z.infer`；跟着 `ParameterSchema` |
 | `ApiCall`、`appendCall` | 跟着仓里现成的 `Call`、`appendCommand` |
 | `GeometryCommandName<W>` | branded type（TypeScript 圈子的通用叫法），名字是直接描述 |
 
 文档和对话里的说法：handler（处理函数）、type assertion（强转）、string literal type、declaration merging、mapped type、conditional type、discriminated union、compile-time assertion（设计会话叫过「对账」）、entry point（设计会话叫过「门」；仓里 12-05 的提案已经写明「门」不是官方词）。
 
-仓里现成的、不是这张工单起的、要不要改由 user 定：`Shape` / 「参数的样子」（行业里叫 schema：JSON Schema、OpenAPI 的 parameter schema、MCP 的 `inputSchema`）。
+**`Shape` → `ParameterSchema`（user 12-12 定：「提议 同意，定，更新docs」）。** 它形容的是一个值的类型描述（递归：清单的项、record 的字段各自又是一个），不是整套 API，所以不叫 APISchema。对应 OpenAPI 的 Schema Object，`Param` 对应 Parameter Object（里面装它的字段就叫 `schema`），`ApiCommandSpec` 对应 Operation Object / MCP 的 Tool。`Param`、`ApiCommandSpec`、`params`、`doc` 不改（类型名大写单数、字段名小写复数，和行业一样）。中文从「参数的样子」换成「参数的 schema」。本页这一节以上有几处「对外的样子」说的是 API 对外长什么样，不是这个词，没有换。
 
 ## 五、五刀
 
-先后：第 1 刀 → 第 2、3 刀（两刀互不相干，谁先都行）→ 第 4 刀 → 第 5 刀。每刀：开 worktree 做、类型检查和 `npm test` 绿、提交、`bash scripts/ship-main.sh <分支>` 合回 main；都是架构改动，不推开发版、不升补丁号。每刀开工时先跑一次全套记下基线，收工时和基线比。每刀收工时重新生成 `api/commands.md`，和开工前比要一字不差。每刀做完在本页末尾写「第 N 刀做出来的样子」。
+**改名的一刀（在第 1 刀之前）**：`Shape` → `ParameterSchema`。只改名，不改结构、不改行为。
+
+- 改什么：类型 `Shape` → `ParameterSchema`；`Param` 的键 `shape` → `schema`（源码里约 30 个文件、400 处）；常量 `VEC3_SHAPE`、`TRANSFORM_SHAPE`、`PLACEMENT_SHAPE`、`ROUTE_SHAPE` 和各命令文件里同一类的局部常量 → `…_SCHEMA`；文件 `src/systems/api/shape.ts` → `parameter-schema.ts`、`transform-shape.ts` → `transform-schema.ts`（import 跟着改）；注释、三维仓 `CLAUDE.md`、`ai-docs/golden/` 里现行的页上「参数的样子」→「参数的 schema」（历史的页、talks 不动）。
+- 怎么改：先用 `node scripts/ts-lang.mts rename`；没标类型的对象（`as const` 的参数常量）脚本跟不到，照类型检查报的红补。
+- 不碰的：`kind: "record"` 的 `fields`、十一种 `kind` 的名字；`src/look`、`src/minccino` 里的 `shape`（像素形状，另一个词）；命令说明和参数名里的 shape（`profile_shape` 这个 published 的参数名、「Profile shape 0 to 1」这类英文说明）是另一个词，一个字不动——所以不许照字面整仓替换。运行时报错的英文句子里的 shape（`shape.ts` 里「fits none of its 2 shapes」「a shape is { kind, … }」这一类）是这个词，换成 schema；有测试钉着这几句的，测试跟着改。
+- 做完的标志：类型检查和全套绿；`src` 里（上面不碰的除外）搜不到 `Shape`、`shape:`；`api/commands.md` 重新生成，和改名之前一字不差（设计会话看过：那一页里现有的 5 处 shape 都是上面说的另一个词）。
+- 起手句：「catsup：照 ai-docs/20261212-typed-api-workorder.md 做改名的一刀，开 worktree 做，做好合」。
+
+先后：改名的一刀 → 第 1 刀 → 第 2、3 刀（两刀互不相干，谁先都行）→ 第 4 刀 → 第 5 刀。每刀：开 worktree 做、类型检查和 `npm test` 绿、提交、`bash scripts/ship-main.sh <分支>` 合回 main；都是架构改动，不推开发版、不升补丁号。每刀开工时先跑一次全套记下基线，收工时和基线比。每刀收工时重新生成 `api/commands.md`，和开工前比要一字不差。每刀做完在本页末尾写「第 N 刀做出来的样子」。
 
 | 刀 | 做什么 | 做完的标志 |
 | --- | --- | --- |
-| 1 | 基建：`TypeOfShape`、`InferArgs`、`defineCommand`、`CommandMapOf`、空的 `ApiCommandMap`、`ApiCall`；`transform-shape.ts` 的手写类型改成推出来的。系统层五家（部件引擎、selection-broadcasting、修改器、UV、绘制）的声明改用 `defineCommand`、登记进总表，处理函数拿推出来的类型。门的签名这一刀不换（调用处照旧不查）。 | 五家的 `commands.ts` 里没有 `a.x as T`；总表里有五家的命令。 |
+| 1 | 基建：`InferSchema`、`InferArgs`、`defineCommand`、`CommandMapOf`、空的 `ApiCommandMap`、`ApiCall`；`transform-schema.ts` 的手写类型改成推出来的。系统层五家（部件引擎、selection-broadcasting、修改器、UV、绘制）的声明改用 `defineCommand`、登记进总表，处理函数拿推出来的类型。门的签名这一刀不换（调用处照旧不查）。 | 五家的 `commands.ts` 里没有 `a.x as T`；总表里有五家的命令。 |
 | 2 | 自由建模：`src/freeform/commands.ts` 的 51 处 `def` 从 `registerFreeformCommands` 的函数体搬到模块顶层的一串声明，登记进总表，处理函数拿推出来的类型；函数体里夹着的局部帮手（`kindOf`、`flagArg`、`runDuplicate`、`BEVEL_PARAMS`、`SEL3` 等）跟着搬到顶层。逻辑不改，每条程序开头自己照样子查一遍的那一道留着。 | 文件里没有 `a.x as T`；`mesh.*` 53 条在总表里；公共的随机乱走照旧过。 |
 | 3 | 文件模型 API 的声明（`src/systems/api/document-model-api.ts`）写成带字面量类型的常量、登记进总表；`doc.*`（`src/systems/document-lifecycle/api.ts`，在文档外面的那一类，另一个登记处 `outside-document.ts`）同样处理：声明带类型、`run` 的参数拿推出来的类型，另立一张总表或者并进同一张由施工的会话照代码定并写明依据。元婴：加 28 条命令的参数类型表，处理函数拿这份类型、强转去掉，行为不改；API 的声明和它对账（第三节第 5 条）。 | 111 条命令全部在总表里；元婴的命令文件里没有 `a.x as T`；改元婴类型里一个键、不改 API 的声明，编译不过（试一次、改回去）。 |
 | 4 | 换门：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call` 换成有类型的签名，加 `appendCall`；几何指令的类型表和声明处的核对；`src` 里约 160 处调用处照编译器报的红改，用户态的 `Call` 换成 `ApiCall`；五家系统里各自的 `call(ctx, name, args)` 帮手换成有类型的。总接线和 `scripts/gen-commands.mts` 的静态检查（第三节第 8 条）。运行时那一半：把用户态叫命令的每一处列出来，逐处核对「没登记的名字抛出来之后接成『没做成』、开着的那一步退回去、页面照常能用」，没接住的补上；设计会话只抽查了工具的底座（`src/user-space/tools/base.ts`）和交互的动作门（`src/user-space/interaction/actions.ts`、`kernel.ts`），都接住了。 | `src` 里类型检查绿；从总接线的名单里去掉一家，`boot.ts` 编译不过（试一次、改回去）。 |
