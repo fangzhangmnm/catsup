@@ -56,9 +56,6 @@ export interface RawPointerSample {
 export interface PointerSample extends RawPointerSample {
   readonly clicks: number;
   readonly motion: Motion;
-  /** 笔尖碰到就算的工具里，这一下在分出点还是拖之前判到过重按（输入抽象层判好的，press.ts；工具不读压力）。现在只有默认选择行为认它：重按 = 加选，重按拖 = 刷选（2026-12-11）。
-   *  同日施工单第 9 刀由 hardPress 改名（原来那一格 hard 只给闪一圈用，闪一圈搬到硬件驱动层后并成这一格）。 */
-  readonly hard?: boolean;
 }
 /** 吸附 / 拾取的标记：at = 那一点（世界坐标）；kind = 吸到哪一类（标记的颜色）；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮画它；UX 表第 6 件）。 */
 export interface SnapMark { readonly at: Pt3; readonly kind: string; readonly on?: ElementRef | null }

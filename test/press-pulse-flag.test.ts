@@ -12,7 +12,7 @@ function pen(segs: readonly [number, number][], p0 = 0.02): { t: number; p: numb
 }
 /** 经接线喂一串笔的样本（第 i 个样本在 x = 100 + i × step，好认出闪在哪一点；step = 0 = 笔尖不挪）；交回分好的事件和 onHard 报的点。 */
 const feedAll = (samples: readonly { t: number; p: number }[], penLight: "hover" | "press", step = 1) => {
-  const ev: { kind: string; x: number; hard?: true }[] = [], flashes: { x: number; y: number }[] = [];
+  const ev: { kind: string; x: number }[] = [], flashes: { x: number; y: number }[] = [];
   const ch = openToolChannel<DeviceSample>({ phonology: () => ({ penLight }), sink: (e) => ev.push(e), onHard: (at) => flashes.push(at), timer: { set: () => 0, clear: () => {}, now: () => 0 } });
   const at = (i: number) => ({ x: 100 + i * step, y: 200, t: samples[i].t, device: "pen" as const, pressure: samples[i].p, vp: { h: 800 } });
   samples.forEach((_, i) => ch.feed(i === 0 ? "down" : "move", at(i)));
@@ -38,8 +38,8 @@ describe("重按：硬件驱动层当场报（界面在笔尖闪一圈）", () =
     eq(feedAll(LIGHT, "hover").flashes.length, 0); eq(feedAll(LIGHT, "press").flashes.length, 0);
     eq(feedAll(BLANK, "hover").flashes.length, 0); eq(feedAll(BLANK, "press").flashes.length, 0);
   });
-  it("交出去的 hard 只在轻按算点选的音系里有", () => {
-    assert(!feedAll(TWICE, "hover", 0).ev.some((e) => e.hard), "轻按是悬停：不带");
-    eq(feedAll(TWICE, "press", 0).ev.filter((e) => e.hard).map((e) => e.kind).join(","), "tap", "轻按算点选、笔尖不挪：分出「点」之前重按过，点带 hard");
+  it("交出去的音位里没有「重按过没有」：轻按算点选的音系里轻重并成一个，重按只闪一圈（2026-12-11 拿掉了 hard）", () => {
+    for (const ph of ["hover", "press"] as const) assert(!feedAll(TWICE, ph, 0).ev.some((e) => "hard" in e), `${ph}：不带 hard`);
+    eq(feedAll(TWICE, "press", 0).ev.filter((e) => e.kind === "tap").length, 1, "轻按算点选、笔尖不挪：还是一下点");
   });
 });

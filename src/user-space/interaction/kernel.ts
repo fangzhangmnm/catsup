@@ -635,7 +635,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
-    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion, ...(e.hard ? { hard: true } : {}) }); },
+    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
     cursor(at) { last = at; },
     // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
     //   没有菜单开着 = 不管。落在开着的菜单的地盘里 = 不管（菜单自己处理）。不然 = 把这一下外面的菜单都关掉（这里弹出的那一份也算），

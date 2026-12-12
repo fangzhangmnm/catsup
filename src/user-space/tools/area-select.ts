@@ -5,7 +5,7 @@
 // 刷选（2026-12-11，Claude Opus 5.5；user：「选择模式除了框，套索之外，还有一个画，blender里面也有这个，和blender的名字对齐」= Blender 的 Select Circle，中文版叫刷选）：
 //   按住拖过去，一个圆刷过的地方（每两下之间连成一条胶囊）都算，刷到就算（拾取的 rule = crossing：点在圈里；实体显示下边、面上看得见的任何一处在圈里，X 光下边上任何一处、面心在圈里；
 //   判法在 src/systems/pick/index.ts 的 pickArea，输入模块工单第 10 刀 2026-12-11 改）；刷过的越攒越多，一笔一步。
-//   圆的半径 = 手感表 CIRCLE_SELECT_PX（照 800 px 高的视口折）。笔重按拖 = 刷选，不看这一格（default-selection.ts，试行）。
+//   圆的半径 = 手感表 CIRCLE_SELECT_PX（照 800 px 高的视口折）。
 import { areaCalls, clickCalls } from "../../systems/select/index.ts";
 import { areaModeNow } from "../../controller/stance.ts";
 import { CIRCLE_SELECT_PX, unitPx } from "../../controller/feel.ts";
@@ -20,10 +20,10 @@ const LABEL: Readonly<Record<AreaShape, string>> = { box: "框选", lasso: "套�
 type Pt = { readonly x: number; readonly y: number };
 type Rows = { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
 
-/** shape 不给 = 照这把工具那一行的「空处拖」。 */
-export function areaSelectGesture(ctx: ToolCtx, at: PointerSample, shape?: AreaShape): ToolGesture | null {
+/** 样子照这把工具那一行的「空处拖」。 */
+export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   if (!ctx.scene || !ctx.layer) return null;
-  const how: AreaShape = shape ?? (ctx.config.options.drag === "lasso" ? "lasso" : ctx.config.options.drag === "circle" ? "circle" : "box");
+  const how: AreaShape = ctx.config.options.drag === "lasso" ? "lasso" : ctx.config.options.drag === "circle" ? "circle" : "box";
   const path: Pt[] = [{ x: at.x, y: at.y }];
   const drag = at.motion === "drag";   // 2026-11-30（UX 表第 2 件）：点还是拖由输入抽象层分（笔的容差大一些，防误滑），这里不再自己量
   const brushed = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };   // 刷选：这一笔刷到过的
