@@ -186,9 +186,6 @@ export interface ToolBase {
   gestureWheel(notches: number, mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }): boolean;
   /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
   layerChanged(): void;
-  /** 选区现在算在哪一次出现上（2026-12-10）：最近一次点选点中的是这一层自己的算出来的那一行、选区还是那时候的 = 它的位移换算；不然 = null（存着的那一次）。
-   *  和把手出在哪一半是同一个 picked；这里不看手上的工具收不收。总接线拿它告诉选中的标记亮哪一半。 */
-  pickedOccurrence(): Float64Array | null;
   /** 给界面那一侧的状态（没有画面上的标记那五栏）。 */
   readonly state: ToolUiState;
   /** 画面上的标记（和 state 同一刻的）。 */
@@ -969,13 +966,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       return true;
     },
     layerChanged() { if (!open) return; pickMemo = null; picked = null; hDirty = true; follow.align(); },
-    pickedOccurrence() {
-      if (!open || !picked) return null;
-      if (g) return picked.motion;   // 手势还开着（点选的那一下还没落定）：选区还会变，先不对
-      const sig = selectionSig();
-      if (picked.sig === null) picked.sig = sig; else if (picked.sig !== sig) { picked = null; return null; }
-      return picked.motion;
-    },
     cursor() {
       const c = { changed: null as Set<ToolField> | null };
       cursors.add(c);

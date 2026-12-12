@@ -29,8 +29,7 @@ export interface Mark {
     readonly pool: PoolId;
     readonly id: number;
     readonly domain: "face" | "edge" | "point";
-    readonly rows?: ArrayLike<number>; /** 只改画这几行里「第几份」那一格（几何交的 copy）等于这个数的那些三角形 / 线段 / 点；这一行没有一格等于它 = 这一行的都改画。不给、几何没交 copy = 都改画（2026-12-10）。 */
-    readonly copy?: number;
+    readonly rows?: ArrayLike<number>;
     readonly material: FaceSlot | LineSlot | "pointSelected" | "pointActive";
 }
 /** 软边淡线的画法（上岸表第 110 件；画风给）：颜色（sRGB）、不透明度（不给 = 1）。画成 1 像素线，被挡住不画。 */
@@ -111,7 +110,7 @@ export interface RenderProvider extends HeldSource {
     dispose(): void;
     render(input: FrameInput): void;
     resize(vp: ViewportSize, dpr: number): void;
-    /** 离屏截图（缩略图）：照现在的画风拍 viewport 那么大，RGBA、行序自上而下。dpr = 拍出来的几个像素算一个 CSS 像素（缺省 1）：线宽、像素块照它算。 */
+    /** 离屏截图（缩略图）：照现在的画风拍，RGBA、行序自上而下。viewport = CSS 尺寸（同 resize）；dpr = 几个像素算一个 CSS 像素（缺省 1）：交回 (w × dpr) × (h × dpr) 个像素，线宽、像素块照它算。 */
     captureRgba(input: FrameInput, dpr?: number): Uint8Array;
     setLoop(cb: ((timeMs: number, frame?: unknown) => void) | null): void;
     setSource(src: SceneSource | null): void;

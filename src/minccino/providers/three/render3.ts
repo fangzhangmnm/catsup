@@ -96,8 +96,6 @@ interface GpuPool {
   faces: { geo: any; count: number } | null;
   lines: { geo: any; count: number; instanced: boolean } | null;
   face: Int32Array; edge: Int32Array;
-  /** 每个三角形 / 线段 / 点是那一行的第几份（几何交的 copy；没交 = null）。 */
-  faceCopy: Int32Array | null; edgeCopy: Int32Array | null; pointCopy: Int32Array | null;
   /** 反过来的表（行号 → 三角形 / 线段）：有人指到这一份时才建，几何重拿时作废。 */
   faceRev: Rev | null; edgeRev: Rev | null;
   /** 点（上岸表第 102 件）：显卡上的那一份（位置）+ 每格是点表的哪一行；反过来的表（行号 → 第几格）有人指着若干行时才建，几何重拿时作废。 */
@@ -1120,7 +1118,7 @@ export class Renderer3 implements RenderProvider {
     if (pl.count === 0) { this.dropPool(pool); return false; }
     let g = this.gpus.get(pool), fresh = false;
     if (!g) {
-      const made: GpuPool = g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceCopy: null, edgeCopy: null, pointCopy: null, faceRev: null, edgeRev: null, points: null, point: EMPTY_I32, pointRev: null, sphere: null, mats: pl.matrices, ids: pl.ids, nodes: [], bytes: 0, heldGeo: null, heldPlace: null,
+      const made: GpuPool = g = { faces: null, lines: null, face: EMPTY_I32, edge: EMPTY_I32, faceRev: null, edgeRev: null, points: null, point: EMPTY_I32, pointRev: null, sphere: null, mats: pl.matrices, ids: pl.ids, nodes: [], bytes: 0, heldGeo: null, heldPlace: null,
         map: null, bind: (_r, _s, _c, _g, material) => this.bindMap(made.map, material) };
       this.gpus.set(pool, g); fresh = true;
     }
@@ -1146,7 +1144,7 @@ export class Renderer3 implements RenderProvider {
   private upload(pool: PoolId, thick: boolean): void {
     const g = this.gpus.get(pool)!;
     g.faces?.geo.dispose(); g.lines?.geo.dispose(); g.points?.geo.dispose();
-    g.faces = null; g.lines = null; g.faceRev = null; g.edgeRev = null; g.sphere = null; g.bytes = 0; g.face = EMPTY_I32; g.edge = EMPTY_I32; g.faceCopy = null; g.edgeCopy = null; g.pointCopy = null;
+    g.faces = null; g.lines = null; g.faceRev = null; g.edgeRev = null; g.sphere = null; g.bytes = 0; g.face = EMPTY_I32; g.edge = EMPTY_I32;
     g.points = null; g.point = EMPTY_I32; g.pointRev = null; g.map = null;
     for (const n of g.nodes) { for (const k of [...n.marked.keys()]) this.dropMarked(n.marked, k); this.dropThickOwn(n); n.markKey = "\u0000"; for (const e of n.pts.values()) { this.dropPtOwn(e); e.obj.geometry = this.emptyGeo; e.obj.visible = false; e.key = "\u0000"; } }
     const pg = this.source!.geometry(pool);
@@ -1176,7 +1174,7 @@ export class Renderer3 implements RenderProvider {
         if (!this.textures.has(row.texture)) this.fetchTexture(row.texture);
       }
       geo.setDrawRange(0, V); geo.boundingSphere = bs;   // three 排序时要包围球：给上，它就不去读（已经放掉的）数组
-      g.faces = { geo, count: V }; g.face = pg.tris.face; g.faceCopy = pg.tris.copy ?? null;
+      g.faces = { geo, count: V }; g.face = pg.tris.face;
     }
     if (pg.lines.count > 0) {
       const n = pg.lines.count, A = pg.lines.attributes, a = A.a.array, b = A.b.array, w1 = A.w1.array, w2 = A.w2.array, fl = A.flag.array;
@@ -1209,13 +1207,13 @@ export class Renderer3 implements RenderProvider {
         geo.setDrawRange(0, 2 * n);
       }
       geo.boundingSphere = bs;
-      g.lines = { geo, count: n, instanced: thick }; g.edge = pg.lines.edge; g.edgeCopy = pg.lines.copy ?? null;
+      g.lines = { geo, count: n, instanced: thick }; g.edge = pg.lines.edge;
     }
     if (pg.points && pg.points.count > 0) {   // 点（上岸表第 102 件）：位置双精度转单精度，传上去之后数组放掉；行号对照留着
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", keep(new THREE.BufferAttribute(f32(pg.points.attributes.position.array), 3)));
       geo.setDrawRange(0, pg.points.count); geo.boundingSphere = bs;
-      g.points = { geo, count: pg.points.count }; g.point = pg.points.point; g.pointCopy = pg.points.copy ?? null;
+      g.points = { geo, count: pg.points.count }; g.point = pg.points.point;
     }
     g.bytes = bytes;
   }
@@ -1289,7 +1287,7 @@ export class Renderer3 implements RenderProvider {
       const es = edgesOf(m);
       if (!es) { out.push(m); continue; }
       act.set(`${m.pool}#${m.id}`, es);
-      out.push({ pool: m.pool, id: m.id, domain: "edge", rows: Int32Array.from(es), material: "edgeActive", ...(m.copy !== undefined ? { copy: m.copy } : {}) });
+      out.push({ pool: m.pool, id: m.id, domain: "edge", rows: Int32Array.from(es), material: "edgeActive" });
     }
     for (const m of marks) {
       if (m.domain === "face" && m.material === "faceActive") continue;
@@ -1298,7 +1296,7 @@ export class Renderer3 implements RenderProvider {
       if (!es) { out.push(m); continue; }
       const a = act.get(`${m.pool}#${m.id}`);
       const rows = [...es].filter((e) => !a?.has(e));
-      if (rows.length) out.push({ pool: m.pool, id: m.id, domain: "edge", rows: Int32Array.from(rows), material: "edgeSelected", ...(m.copy !== undefined ? { copy: m.copy } : {}) });
+      if (rows.length) out.push({ pool: m.pool, id: m.id, domain: "edge", rows: Int32Array.from(rows), material: "edgeSelected" });
     }
     return out;
   }
@@ -1307,7 +1305,7 @@ export class Renderer3 implements RenderProvider {
     for (const m of marks) { if (m.domain === "point") continue; const k = `${m.pool}#${m.id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }   // 点的标记归 syncPoints
     for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
       const ms = byNode.get(`${pool}#${g.ids[i]}`) ?? [];
-      const key = ms.length ? ms.map((m) => `${m.domain}:${m.material}:${m.copy ?? ""}:${m.rows ? Array.from(m.rows).join(",") : "*"}`).sort().join("|") : "";
+      const key = ms.length ? ms.map((m) => `${m.domain}:${m.material}:${m.rows ? Array.from(m.rows).join(",") : "*"}`).sort().join("|") : "";
       if (n.markKey === key) return;
       n.markKey = key;
       const fdim = ms.some((m) => m.domain === "face" && m.material === "faceDim" && !m.rows);   // 变淡 = 整个摆放（不给 rows）
@@ -1341,7 +1339,7 @@ export class Renderer3 implements RenderProvider {
       const material = m.material as FaceSlot;
       if (!m.rows) { out.push({ start: 0, count: V, material }); continue; }
       const rev = (g.faceRev ??= revOf(g.face));
-      for (const r of Array.from(m.rows)) forCopy(rev, r, m.copy, g.faceCopy, (k) => out.push({ start: 3 * k, count: 3, material }));
+      for (const r of Array.from(m.rows)) { if (!(r >= 0 && r + 1 < rev.off.length)) continue; for (let k = rev.off[r]; k < rev.off[r + 1]; k++) out.push({ start: 3 * rev.at[k], count: 3, material }); }
     }
     return out;
   }
@@ -1354,7 +1352,7 @@ export class Renderer3 implements RenderProvider {
       const material = m.material as LineSlot;
       if (!m.rows) { for (let s = 0; s < n; s++) out.push({ s, material }); continue; }
       const rev = (g.edgeRev ??= revOf(g.edge));
-      for (const r of Array.from(m.rows)) forCopy(rev, r, m.copy, g.edgeCopy, (s) => out.push({ s, material }));
+      for (const r of Array.from(m.rows)) { if (!(r >= 0 && r + 1 < rev.off.length)) continue; for (let k = rev.off[r]; k < rev.off[r + 1]; k++) out.push({ s: rev.at[k], material }); }
     }
     return out;
   }
@@ -1541,11 +1539,11 @@ export class Renderer3 implements RenderProvider {
   private ptMats = new Map<string, any>();
   private syncPoints(marks: readonly Mark[], editing: { readonly pool: PoolId; readonly id: number } | null, looks: Readonly<Record<PointSlot, PointLook>> | null, mainScale: number): void {
     this.ptPasses.clear();
-    const byNode = new Map<string, { material: PointSlot; rows?: ArrayLike<number>; copy?: number }[]>();
-    const add = (pool: PoolId, id: number, m: { material: PointSlot; rows?: ArrayLike<number>; copy?: number }): void => { const k = `${pool}#${id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); };
+    const byNode = new Map<string, { material: PointSlot; rows?: ArrayLike<number> }[]>();
+    const add = (pool: PoolId, id: number, m: { material: PointSlot; rows?: ArrayLike<number> }): void => { const k = `${pool}#${id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); };
     if (looks) {
       if (editing) add(editing.pool, editing.id, { material: "point" });   // 正在编辑的那一层的全部点（第 110 件：不是标记）
-      for (const m of marks) if (m.domain === "point" && (m.material === "pointSelected" || m.material === "pointActive")) add(m.pool, m.id, { material: m.material, rows: m.rows, copy: m.copy });   // 标记里的点只认选中的、Active Selection 那一个（UX 表第 39 件）
+      for (const m of marks) if (m.domain === "point" && (m.material === "pointSelected" || m.material === "pointActive")) add(m.pool, m.id, { material: m.material, rows: m.rows });   // 标记里的点只认选中的、Active Selection 那一个（UX 表第 39 件）
     }
     const mats = new Map<PointSlot, { mat: any; layer: number; order: number }>();
     if (looks && byNode.size) for (const sl of Renderer3.POINT_SLOTS) {
@@ -1565,13 +1563,13 @@ export class Renderer3 implements RenderProvider {
           const obj = new THREE.Points(this.emptyGeo, look.mat); obj.frustumCulled = false; obj.visible = false;
           n.root.add(obj); e = { obj, own: null, key: "\u0000" }; n.pts.set(sl, e);
         }
-        const all = mine.some((m) => !m.rows), copy = mine.find((m) => m.copy !== undefined)?.copy, rowsKey = all ? "*" : [...new Set(mine.flatMap((m) => Array.from(m.rows!)))].sort((a, b) => a - b).join(","), key = all ? "*" : `${copy ?? ""}:${rowsKey}`;
+        const all = mine.some((m) => !m.rows), key = all ? "*" : [...new Set(mine.flatMap((m) => Array.from(m.rows!)))].sort((a, b) => a - b).join(",");
         if (e.key !== key) {
           e.key = key;
           if (all) { this.dropPtOwn(e); e.obj.geometry = P.geo; }
           else {
             const rev = (g.pointRev ??= revOf(g.point));   // 同一个行号可以有好几格（修改器镜出来的那一个和存着的是同一行；修改器工单第 2 刀）
-            const idx: number[] = []; for (const t of rowsKey.split(",")) forCopy(rev, Number(t), copy, g.pointCopy, (q) => idx.push(q));   // 指着不在的行 = 当没有
+            const idx: number[] = []; for (const t of key.split(",")) { const r = Number(t); if (r >= 0 && r + 1 < rev.off.length) for (let q = rev.off[r]; q < rev.off[r + 1]; q++) idx.push(rev.at[q]); }   // 指着不在的行 = 当没有
             this.dropPtOwn(e);
             const geo = new THREE.BufferGeometry(); geo.setAttribute("position", P.geo.attributes.position);   // 属性共享，不拷
             const index = new THREE.BufferAttribute(new Uint32Array(idx), 1); geo.setIndex(index); geo.boundingSphere = P.geo.boundingSphere;
@@ -1804,14 +1802,6 @@ function sphereOf(g: PoolGeometry): { c: Vec3; r: number } | null {
   return { c, r: Math.sqrt(r2) };
 }
 /** 行号 → 段的反查表（CSR）。负的行号（补出来的、不在表里的）不进表。 */
-/** 行号 r 画出来的那几格里，「第几份」等于 copy 的那些（2026-12-10）；没说 copy、几何没交那一格、这一行没有一格等于它 = 这一行的全部。指着不在的行 = 当没有。 */
-function forCopy(rev: Rev, r: number, copy: number | undefined, chan: Int32Array | null, each: (k: number) => void): void {
-  if (!(r >= 0 && r + 1 < rev.off.length)) return;
-  const a = rev.off[r], b = rev.off[r + 1];
-  let some = false;
-  if (copy !== undefined && chan) for (let q = a; q < b; q++) if (chan[rev.at[q]] === copy) { some = true; break; }
-  for (let q = a; q < b; q++) if (!some || chan![rev.at[q]] === copy) each(rev.at[q]);
-}
 function revOf(map: Int32Array): Rev {
   let max = -1; for (let k = 0; k < map.length; k++) if (map[k] > max) max = map[k];
   const off = new Int32Array(max + 2);

@@ -25,8 +25,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import { DRAWN, placementsOf, type Placements } from "../placements/index.ts";
 import { boxCorners, type GeometryBounds } from "../geometry-bounds/index.ts";
-import { displayGeometriesOf, geometryBoundsOf } from "../of-document.ts";
-import type { DisplayGeometries } from "../display-geometry/index.ts";
+import { geometryBoundsOf } from "../of-document.ts";
 
 /** 选区（选的系统 selectionView 交的那个样子里用到的几样）。 */
 export interface SelectionInput {
@@ -39,7 +38,7 @@ export interface SelectionInput {
   readonly active: { readonly domain: "point" | "edge" | "face"; readonly row: number } | null;
 }
 /** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
-export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; /** 只亮这几行的第几次出现（那份几何交给显示的 copies 里的第几个；引擎的 Mark.copy）。 */ readonly copy?: number; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim" | "edgeHidden" }
+export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim" | "edgeHidden" }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer { readonly pool: string; readonly id: number }
 export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[]; readonly editingLayer: EditingLayer | null; readonly layerBox: readonly number[] | null }
@@ -75,21 +74,14 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
   readonly selection = new DerivedDataInputParameter<SelectionInput | null>(null, sameSelection);
   /** X 光开没开（壳照视图里那一格 set；不 set = 关着）。 */
   readonly xray = new DerivedDataInputParameter<boolean>(false, (a, b) => a === b);
-  /** 「现在在哪一层」上选着的点、边、面亮在哪一次出现上（2026-12-10，user「只画在光标所在的那一半…其实选择我也想这么画」）：那一次出现的位移换算（12 个数；
-   *  壳照工具的底座记着的「最近一次点选点中的那一次」set）；null = 存着的那一次。同一个行号只画出一份的几何不看它。这一行没有那一次出现（比如镜像面上的点）= 这一行的都亮（引擎的规矩）。 */
-  readonly occurrence = new DerivedDataInputParameter<Float64Array | null>(null, (a, b) => a === b || (a !== null && b !== null && a.length === b.length && a.every((x, i) => x === b[i])));
   readonly #pl: Placements;
   readonly #bounds: GeometryBounds;
-  readonly #display: DisplayGeometries;
   constructor(src: Src, root: Guid) {
     super(`SelectionMarks:${root}`, src.derived);
     this.#pl = placementsOf(src, root);
     this.#bounds = geometryBoundsOf(src);
     this.listen(this.selection, (_c, mark) => mark(ONE, "rebuild"));
     this.listen(this.xray, (_c, mark) => mark(ONE, "rebuild"));
-    this.#display = displayGeometriesOf(src);
-    this.listen(this.occurrence, (_c, mark) => mark(ONE, "rebuild"));
-    this.listen(this.#display, (_c, mark) => mark(ONE, "rebuild"));
     this.listen(this.#pl, (_c, mark) => mark(ONE, "rebuild"));
     this.listen(this.#bounds, (_c, mark) => mark(ONE, "rebuild"));
   }
@@ -147,23 +139,19 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
     if (id !== undefined) {
       const pool = t.asset(id);
       editingLayer = { pool, id };
-      // 亮在哪一次出现上：这份几何交给显示的 copies 里和 occurrence 一样的那一个；没有 copies（每一行只画一份）= 不说
-      const copies = read(this.#display, pool), list = copies !== null && typeof copies === "object" ? copies.copies : undefined, occ = this.occurrence.value;
-      const found = list ? (occ ? list.findIndex((m) => m !== null && m.every((x, i) => x === occ[i])) : 0) : -1;
-      const copy = list ? { copy: found < 0 ? 0 : found } : {};
       // Active Selection 那一个从选中的行里拿出来，单独打一条（UX 表第 39 件）：一行只在一条标记里，渲染引擎不用管谁盖谁。
       const act = sel.active;
       for (const d of ["face", "edge", "point"] as const) {
         const all = sel[d], a = act && act.domain === d && all.includes(act.row) ? act.row : null;
         const rows = a === null ? all : all.filter((r) => r !== a);
-        if (rows.length) marks.push({ pool, id, domain: d, rows, material: `${d}Selected`, ...copy });
-        if (a !== null) marks.push({ pool, id, domain: d, rows: [a], material: `${d}Active`, ...copy });
+        if (rows.length) marks.push({ pool, id, domain: d, rows, material: `${d}Selected` });
+        if (a !== null) marks.push({ pool, id, domain: d, rows: [a], material: `${d}Active` });
       }
     }
     if (xray) marks.push(...hiddenEdges());
     return { boxes, marks, editingLayer, layerBox };
   }
-  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null, ...(m.copy !== undefined ? [m.copy] : [])]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null, layerBox: v.layerBox ? [...v.layerBox] : null }; }
+  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, m.rows ? [...m.rows] : null]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null, layerBox: v.layerBox ? [...v.layerBox] : null }; }
 }
 
 const OPEN = new WeakMap<object, Map<Guid, SelectionMarks>>();

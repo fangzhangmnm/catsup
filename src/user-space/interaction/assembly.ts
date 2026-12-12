@@ -33,8 +33,6 @@ export interface Interaction {
   readonly marks: InteractionMarks;
   /** 现在在哪一层变了（工作台的视图那一格）：听视图的那一处叫一次。 */
   layerChanged(): void;
-  /** 选区现在算在哪一次出现上（工具的底座的 pickedOccurrence；总接线拿它告诉选中的标记亮哪一半）。 */
-  pickedOccurrence(): Float64Array | null;
   close(): void;
 }
 export interface InteractionParts {
@@ -100,5 +98,5 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
   const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
-  return { ui: kernel.ui, input: kernel.input, marks, layerChanged: () => base.layerChanged(), pickedOccurrence: () => base.pickedOccurrence(), close() { kernel.close(); base.close(); snap.close(); } };
+  return { ui: kernel.ui, input: kernel.input, marks, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); snap.close(); } };
 }

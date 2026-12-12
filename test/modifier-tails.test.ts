@@ -187,24 +187,3 @@ describe("修改器收尾：部件的覆盖里写修改器", () => {
     assert(!api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), "别的 property 照常写");
   });
 });
-
-describe("交给显示的几何记下每一格是第几次出现（2026-12-10，选中的标记只亮一半）", () => {
-  it("没有修改器 = 不交 copies；开了 mirror = 两次出现，三角形、线、点各自一半是第 0 次、一半是第 1 次（镜像面上的点、线只有第 0 次）", async () => {
-    const { displayGeometriesOf } = await import("../src/derived-data/of-document.ts");
-    const { doc, api } = fresh();
-    api.runGesture([box([2, 0, 0])]);
-    const plain = displayGeometriesOf(doc).geometry(G)!;
-    eq(plain.copies, undefined, "没有修改器不交 copies"); eq(plain.tris.copy, undefined, "三角形不带 copy");
-    api.runGesture(addModifierCalls(G, "mirror", MOD, { axis: "x" }, "positive") as unknown as Call[]);
-    const g = displayGeometriesOf(doc).geometry(G)!;
-    eq(g.copies?.length, 2, "两次出现"); eq(g.copies?.[0], null, "第 0 个 = 存着的那一次");
-    const tally = (c: Int32Array | undefined) => { const n = [0, 0]; for (const x of c ?? []) n[x]++; return n; };
-    const t = tally(g.tris.copy), l = tally(g.lines.copy), p = tally(g.points.copy);
-    eq(t[0], t[1], "三角形两半一样多"); assert(t[0] > 0, "有三角形");
-    eq(l[0], l[1], "线两半一样多（这个方块不碰镜像面）"); eq(p[0], p[1], "点两半一样多");
-    // 同一个行号的两格：一格第 0 次、一格第 1 次
-    const seen = new Map<number, number[]>();
-    g.points.point.forEach((r, i) => { const a = seen.get(r) ?? []; a.push(g.points.copy![i]); seen.set(r, a); });
-    for (const [r, a] of seen) eq(a.slice().sort().join(","), "0,1", `点 ${r} 的两次出现`);
-  });
-});
