@@ -119,7 +119,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
     if (parts.length) out.push(explodeItem(ctx, scene, owner));
     const hit = parts.length >= 2 ? ctx.pick(at) : null, lp = ctx.layerPath, into = hit && hit.path.length > lp.length ? hit.path[lp.length] : null;
     if (into !== null && parts.includes(into)) out.push(mergeIntoItem(ctx, scene, owner, into));
-    if (parts.length === 1) out.push(...placementItems(ctx, owner, parts[0]));
+    if (parts.length === 1) { const it = originMenuItem(ctx, scene, { owner, part: parts[0], path: [...ctx.layerPath, parts[0]] }, elementPoints, false); if (it) out.push(it); }
   }
   // 点在这一层自己的点、边、面上：选中的东西做成组件（第 10 刀）；新建子物体建在点中的那一点（照老程序 11-13 的做法：落在点中的那一点）
   if (pop.on === "element") {
@@ -131,8 +131,12 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
   }
   // 修改器的最小的入口（修改器工单第 2 刀）：点在一个部件上 = 它摆的那个定义；点在这一层的图元上、空处 = 这一层的定义
   out.push(...modifierItems(ctx, pop.on === "child" ? onePartAsset(ctx, owner, partsAfterFirst(ctx, at, pop)) : owner, clickedIn(ctx, at, pop.on === "child")));
-  // 设置原点：这一层是被部件摆着的（不是场景的根：根的原点挪了世界会动，命令会拒），这一层里量得出东西
-  if (ctx.layerPath.length > 0 && originTargets(ctx, scene, owner, elementPoints).whole) out.push(setOriginItem(ctx, scene, owner, elementPoints));
+  // 原点 ›（点在空处、这一层的图元上 = 这一层自己；点在一个部件上 = 那一个，上面）：这一层是被部件摆着的（不是场景的根：根没有摆放，挪原点世界会动，命令会拒）
+  if (pop.on !== "child" && ctx.layerPath.length > 0) {
+    const lp = ctx.layerPath, up = selectionAt(ctx.reader, scene, lp.slice(0, -1));
+    const it = up ? originMenuItem(ctx, scene, { owner: up.owner, part: lp[lp.length - 1], path: [...lp] }, elementPoints, true) : null;
+    if (it) out.push(it);
+  }
   return out;
 }
 
@@ -163,18 +167,6 @@ export function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action
 function underCursor(ctx: ToolCtx, at: PointerSample): string | null {
   const hit = ctx.pick(at), lp = ctx.layerPath;
   return hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path[lp.length] : null;
-}
-
-/** 原点复位、应用缩放（2026-12-06，Claude Opus 5.5；UX 表第 93 件）：只选着一个部件时、这一刻有得做才交（位置不是 0 / 缩放不是 1）。 */
-function placementItems(ctx: ToolCtx, owner: Guid, part: string): SelectionWindowItem[] {
-  const L = partsOf(ctx.reader, owner), it = L === "unreadable" ? undefined : L.find((x) => x.guid === part);
-  if (!it) return [];
-  const own = (ctx.reader.find(it.asset.ref, []) as AssetDoc | undefined)?.[TRANSFORM], block = placementValue(it.override, own), t = block === undefined ? {} : parseTransform(block);
-  if (!t) return [];
-  const out: SelectionWindowItem[] = [];
-  if (t.position && t.position.some((x) => x !== 0)) out.push({ id: "resetOrigin", label: "原点复位", calls: () => [{ name: "part.reset_origin", args: { owner, part } }] });
-  if (t.scale && t.scale.some((x) => x !== 1)) out.push({ id: "applyScale", label: "应用缩放", calls: () => [{ name: "part.apply_scale", args: { owner, part } }] });
-  return out;
 }
 
 /** 新建子物体 ›：每种一格。建在这一层：点在空处 = 这一层的原点，点在图元上 = 点中的那一点（at，这一层的坐标）；建完进到它里面（写视图，不是命令；照老程序 11-13 的做法）。 */
@@ -350,51 +342,52 @@ const boxOf = (pts: readonly (readonly number[])[]): Box | null => {
 };
 const mid = (b: Box, bottom = false): [number, number, number] => [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, bottom ? b.lo[2] : (b.lo[2] + b.hi[2]) / 2];
 
-/** 这一刻原点能挪到的几处（这一层的定义自己的坐标）：whole = 这一层里全部东西的包围盒（没有东西 = null）；selection = 选着的东西的包围盒中间（没选着 = 没有）。 */
-function originTargets(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: ElementPoints): { whole: Box | null; choices: Partial<Record<OriginTo, [number, number, number]>> } {
-  const M = ctx.activeMatrix(), Minv = M ? inverse34(M) : null;
-  if (!Minv) return { whole: null, choices: {} };
-  const lp = ctx.layerPath, w = ctx.world(), all: number[][] = [];
+/** 一个物体（摆在 path 的那一份部件）的原点能挪到的几处，在它摆的定义自己的坐标里：center、bottom = 它里面全部东西的包围盒；
+ *  selection = 选着的东西的包围盒中间（只在 own = 对着的是现在这一层时有：选区是这一层的）。量不出 = 没有那一处。 */
+function originTargets(ctx: ToolCtx, scene: Guid, path: readonly string[], own: boolean, elementPoints: ElementPoints): Partial<Record<OriginTo, [number, number, number]>> {
+  const m = ctx.matrixAt(path), Minv = m ? inverse34(m) : null;
+  if (!Minv) return {};
+  const w = ctx.world(), all: number[][] = [];
   for (let k = 0; k < w.count; k++) {
-    const path = w.path(k);
-    if (path.length < lp.length || !lp.every((x, i) => path[i] === x)) continue;
-    const P = w.shape(k).points, m = w.matrix(k);
-    for (let i = 0; i < P.count; i++) all.push(apply(Minv, { x: m[0] * P.position[3 * i] + m[1] * P.position[3 * i + 1] + m[2] * P.position[3 * i + 2] + m[3], y: m[4] * P.position[3 * i] + m[5] * P.position[3 * i + 1] + m[6] * P.position[3 * i + 2] + m[7], z: m[8] * P.position[3 * i] + m[9] * P.position[3 * i + 1] + m[10] * P.position[3 * i + 2] + m[11] }));
+    const p = w.path(k);
+    if (p.length < path.length || !path.every((x, i) => p[i] === x)) continue;
+    const P = w.shape(k).points, mm = w.matrix(k);
+    for (let i = 0; i < P.count; i++) all.push(apply(Minv, { x: mm[0] * P.position[3 * i] + mm[1] * P.position[3 * i + 1] + mm[2] * P.position[3 * i + 2] + mm[3], y: mm[4] * P.position[3 * i] + mm[5] * P.position[3 * i + 1] + mm[6] * P.position[3 * i + 2] + mm[7], z: mm[8] * P.position[3 * i] + mm[9] * P.position[3 * i + 1] + mm[10] * P.position[3 * i + 2] + mm[11] }));
   }
   const whole = boxOf(all), choices: Partial<Record<OriginTo, [number, number, number]>> = {};
-  const sel = selectionAt(ctx.reader, scene, lp);
+  const sel = own ? selectionAt(ctx.reader, scene, path) : null;
   if (sel) {
-    const e = sel.point.length + sel.edge.length + sel.face.length ? elementPoints(ctx, owner, sel) : null;
+    const e = sel.point.length + sel.edge.length + sel.face.length ? elementPoints(ctx, sel.owner, sel) : null;
     const held: number[][] = e ? e.local.map((p) => [p.x, p.y, p.z]) : [];
     for (const pc of partsCloud(ctx, sel.parts)) for (const q of pc.points) held.push(apply(Minv, q));
     const b = boxOf(held);
     if (b) choices.selection = mid(b);
   }
   if (whole) { choices.center = mid(whole); choices.bottom = mid(whole, true); }
-  return { whole, choices };
+  return choices;
 }
 
-/** 设置原点：这一层的定义的原点挪到选区中间（没选着 = 底面中间）；马后炮里换挪到哪。几处都在点下去那一刻量好：换一处重做时文档先退回那一刻。 */
-function setOriginItem(ctx: ToolCtx, scene: Guid, owner: Guid, elementPoints: ElementPoints): SelectionWindowItem {
-  let ran: { choices: Partial<Record<OriginTo, [number, number, number]>>; to: OriginTo } | null = null;
-  const callsOf = (o: readonly number[]): readonly Call[] => [{ name: "part.set_origin", args: { asset: owner, origin: [o[0], o[1], o[2]] } }];
-  return {
-    id: "setOrigin", label: "设置原点",
-    calls: () => {
-      const { choices } = originTargets(ctx, scene, owner, elementPoints), to: OriginTo | null = choices.selection ? "selection" : choices.bottom ? "bottom" : null;
-      if (!to) return [];
-      ran = { choices, to };
-      return callsOf(choices[to]!);
-    },
-    lastStepEdit: (): LastStepEdit | null => {
-      if (!ran) return null;
-      const r = ran, ids = (Object.keys(ORIGIN_TO) as OriginTo[]).filter((k) => r.choices[k]);
-      if (ids.length < 2) return null;
-      const def: EnumOption = { kind: "enum", label: "原点挪到", values: ids.map((k) => ({ id: k, ...ORIGIN_TO[k] })), def: r.to, scope: "session", onBar: true };
-      return { title: "设置原点", fields: [{ key: "to", def }], values: { to: r.to },
-        changed: (v) => { const o = r.choices[String(v.to) as OriginTo]; return o ? callsOf(o) : null; } };
-    },
-  };
+/** 原点 ›（2026-12-11 并成一格；user 12-11：「轴对齐，xyz all复位，应用缩放大概这么几个选项，xyz单独复位只在工具的小窗里面有」「不喜欢blender的ctrl a分的这么细，也不喜欢这个快捷键」）：
+ *  对着一个物体（摆在 who.path 的那一份部件，在 who.owner 的清单里）。下一层：原点挪到选区中间 / 中间 / 底面中间（part.set_origin）、轴对齐（part.align_axes）、
+ *  原点复位（part.reset_origin，三格一起）、应用缩放（part.apply_scale），每样这一刻做得到才给；最后一格「用把手调…」拿起原点工具。没有键。
+ *  own = 对着的是现在这一层（选区中间只在这时有）。一样都没有 = null。 */
+function originMenuItem(ctx: ToolCtx, scene: Guid, who: { readonly owner: Guid; readonly part: string; readonly path: readonly string[] }, elementPoints: ElementPoints, own: boolean): SelectionWindowItem | null {
+  const L = partsOf(ctx.reader, who.owner), it = L === "unreadable" ? undefined : L.find((x) => x.guid === who.part);
+  if (!it) return null;
+  const asset = it.asset.ref, children: SelectionWindowItem[] = [];
+  const choices = originTargets(ctx, scene, who.path, own, elementPoints);
+  for (const k of ["selection", "center", "bottom"] as const) {
+    const o = choices[k];
+    if (o) children.push({ id: `origin.${k}`, label: `原点到${ORIGIN_TO[k].label}`, icon: ORIGIN_TO[k].icon, calls: () => [{ name: "part.set_origin", args: { asset, origin: [o[0], o[1], o[2]] } }] });
+  }
+  const own0 = (ctx.reader.find(asset, []) as AssetDoc | undefined)?.[TRANSFORM], block = placementValue(it.override, own0), t = block === undefined ? {} : parseTransform(block);
+  if (t) {
+    if (t.rotation && t.rotation.angle !== 0) children.push({ id: "origin.alignAxes", label: "轴对齐", icon: "orient-world", calls: () => [{ name: "part.align_axes", args: { owner: who.owner, part: who.part } }] });
+    if (t.position && t.position.some((x) => x !== 0)) children.push({ id: "origin.reset", label: "原点复位", icon: "origin-reset", calls: () => [{ name: "part.reset_origin", args: { owner: who.owner, part: who.part } }] });
+    if (t.scale && t.scale.some((x) => x !== 1)) children.push({ id: "origin.applyScale", label: "应用缩放", icon: "scale-uniform", calls: () => [{ name: "part.apply_scale", args: { owner: who.owner, part: who.part } }] });
+  }
+  children.push({ id: "origin.tool", label: "用把手调…", icon: "pivot-object", action: "tool:origin" });
+  return { id: "origin", label: "原点", children };
 }
 
 // ---- 修改器的最小的入口（修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）----
