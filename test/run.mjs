@@ -50,6 +50,7 @@ import "./index-walk.test.ts";   // 大刀第二十四刀第 3 节：行号进�
 import "./document-reopen.test.ts";   // 大刀第二十四刀第 1 段：document.reopenGesture（2026-11-25 Opus）
 import "./file-protocol-columns.test.ts";   // 文件协议收尾：用户挂的列存了再开（不认识的键、不认识的种类、默认的继承规则；2026-12-04 Fable）
 import "./document-lifecycle.test.ts";   // 上岸表第 132 件：文档的生命周期，存了再开，从 app 壳这一层走（2026-12-02 Fable）
+import "./sealed-cover.test.ts";   // 图库卡片上加密件的封面：登记成 zip 包 + 封面口（2026-12-11 Opus）
 import "./reference-window-guard.test.ts";   // 参考窗的接缝：只有宿主认识库，宿主不认识生命周期和内核（2026-12-03 Fable）
 import "./deployment-guard.test.ts";   // 上岸表第 136 件：部署方式只认一次、开关表逐格、浏览器里存的东西全带自家前缀（2026-12-02 Fable）
 import "./edit-lock.test.ts";   // 上岸表第 134 件：修改锁（无地的一半）的「一处回答」和守卫（2026-12-02 Fable）
