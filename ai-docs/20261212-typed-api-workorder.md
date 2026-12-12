@@ -354,3 +354,15 @@ user 12-12：「catsup api第5刀做」。worktree `typed-api-5`。`src` 一行�
 **规矩**：开 worktree 做；类型检查和 `npm test` 绿；`bash scripts/ship-main.sh --local <分支>` 合回 main；不推开发版、不升补丁号。收工时在本页末尾写「第 6 刀做出来的样子」，里面一行测试记录（跑了哪一档、结果、在哪个提交上）。起名、说话照用语规范；接不上的地方停下来报。
 
 **记一笔（不在这一刀里做）**：倒角工具这一段的根子是工具选项的值在类型上只知道是「字、数、真假之一」（`OptionValue`），每个选项的声明其实知道自己是哪一种。哪一天第二把工具也要把选项的值交给命令的参数，就该让工具选项的声明带着字面量类型、读出来的值照声明有类型，和这张工单对命令做的是同一件事；到那时候单开一件。
+
+## 第 6 刀做出来的样子（2026-12-12，Claude Opus 5.5）
+
+user 12-12：「catsup api第六刀 做」。worktree `typed-api-6`，三个提交（①②③ 各一个）；运行时只有 ① 的进门检查是新的，别的只动类型。
+
+- **① 倒角工具**（`src/freeform/tools/bevel.ts`）：文件顶上一张 `BEVEL_EXTRA_KIND`（十一个命令参数 + 工具自己的 `percent` 各是哪一种），用 `satisfies` 和命令的参数类型对账，对不上编译器报。唯一的门 `admitExtra(来源, 值)`：起手读工具条的那一处、调整面板写回的那一处各过一次；值不是那一种、键不认识 = 抛（「倒角：工具条的选项 segments 要 number，给的是 …」）。`Extra` 的类型 = `Partial<Pick<BevelSharedArgs, …>> & { percent?: number }`，`callsFor` 里直接展开，三个照 `typeof` 收的循环删了。`tool-options.ts` 里没有按种类读值的现成函数（`coerceOption` 是照声明夹值，不是这件事），没改它。
+  - **和工单写的不一样的一处**：调整面板（`changed`）抛的话由工具的底座接成「没做成：……」；起手那一处在 `tool.begin` 里，底座在那里是原样往外抛（`src/user-space/tools/base.ts` 第 586 行一带），不会变成提示行上的一句，会是控制台里一条没接住的错。照样不是「不带、不说话」；要它也进提示行得改底座，这一刀没动。
+  - 正常的选项值进命令的参数和改之前一样（`spread` 照旧除以 `scale`，百分比量法照旧用 `percent` 当宽）。没有测试直接走倒角工具；`test/freeform-bevel.test.ts` 测的是命令。
+- **② `doc.*` 的编译时断言**：`ApiOutsideInfo` / `ApiOutsideSpec` / `ApiOutsideSurface` / `ApiOutsideModule` 带一个名字的类型参数（不写 = `string`，和 `ApiModule<N>` 同一种做法）；新类型 `OutsideModulesMatchCommandMap`（`src/systems/api/outside-document.ts`）。`DOC_SURFACE`、`docModule` 带着 doc 的十四条名字。总接线 `src/app/boot.ts` 多一张名单 `OUTSIDE_MODULES` 和断言一句；`scripts/gen-commands.mts` 的 `PRODUCT_OUTSIDE` 改成 `as const`、断言一句。试过：名单里去掉 doc 这一家，那一行编译不过、报出缺的十四条；改回去 0 红。`gen-commands.mts` 用一份临时配置单独查过，没红。
+- **③ `CommandContext.call(c: ApiCall)`**：`src/systems/api/registry.ts` 加一个重载，登记处建上下文时认两种收法、都走 `#call`。`src/systems/selection-broadcasting/commands.ts` 的 `call(ctx, c)` 整条递。别的系统里没有第二处拆开再叫；`test/` 里还有几处 `appendCommand(c.name, c.args)`，都是直接对元婴文档叫、收元婴的 `Call`，不是这一件，没动。
+- **④ 绘制的探针页**：`node experiments/20261210-paint-14-shared-graphics/run.mjs <输出文件夹>` 无头跑过，没改。结果和绘制工单第十八节记的一样：六笔之后那一帧带像素的上传 0 次、屏幕变 6662 格，撤销重做差 0 格，交字节那条路一次 97×146 的上传、两条路差 0 格，丢了又恢复差 0 格。控制台十三条「object does not belong to this context」，第十八节记过（恢复时放掉丢之前的对象）。
+- **测试记录**：在提交 95ec1dae 上——类型检查 0 红；全套（`npm test`）1031 过、0 红、7 待办，红线守卫过，画画内核那一套过 637；`api/commands.md` 重新生成一字不差。只跑了这一档和上面的探针。
