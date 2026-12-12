@@ -29,6 +29,9 @@ export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture 
   const brushed = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };   // 刷选：这一笔刷到过的
   return {
     label: LABEL[how],
+    // 拖着的每一帧照这一下的 Shift 重算怎么合进选区（下面 areaModeNow），所以拖着时 Shift 有意思：屏幕上的 Shift 钮照它露着、写「加选」
+    // （2026-12-11，Claude Opus 5.5；没写的时候手势一开钮就藏了，界面小部件当场松开 Shift，按着 Shift 起的框选拖到第二下就变回「换」）。
+    shift: "加选",
     frame(c, s) {
       if (!drag) { c.hint(""); return clickCalls(c.reader, c.sceneGuid, c.layerPath, null, "replace"); }   // 点空处 = 清掉这一层的
       const last = path[path.length - 1];

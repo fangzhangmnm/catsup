@@ -13,14 +13,17 @@ const SHIFT = "shift", MENU = "menu";
 
 export function onScreenKeysPart(ui: InteractionUiInterface, el: HTMLElement, holdKey?: (key: "shift", down: boolean) => void, tapKey?: (key: "menu") => void): AdapterPart {
   const tc = ui.cursor();
-  const row = mountOnScreenKeyRow(el, { hold: (id, down) => { if (id === SHIFT) holdKey?.("shift", down); }, tap: (id) => { if (id === MENU) tapKey?.("menu"); } });
-  const push = (): void => {
+  // 按着的时候钮不藏（界面小部件的规矩：松开只来自手指）；这一刻 Shift 没有意思（起了一个不读 Shift 的手势）= 钮上只写键名，不留上一刻的意思（2026-12-11）。
+  let held = false;
+  const row = mountOnScreenKeyRow(el, { hold: (id, down) => { if (id !== SHIFT) return; held = down; holdKey?.("shift", down); push(); }, tap: (id) => { if (id === MENU) tapKey?.("menu"); } });
+  function push(): void {
     const s = ui.display.shiftKey;
     row.set({
-      ...(holdKey && s ? { hold: { id: SHIFT, label: s.does, icon: "key-shift", title: `按住 = Shift：${s.does}` } } : {}),
+      ...(holdKey && s ? { hold: { id: SHIFT, label: s.does, icon: "key-shift", title: `按住 = Shift：${s.does}` } }
+        : holdKey && held ? { hold: { id: SHIFT, label: "Shift", icon: "key-shift", title: "按着 Shift：这一下里 Shift 没有意思，松开之后照工具藏起来" } } : {}),
       ...(tapKey ? { tap: { id: MENU, label: "右键", icon: "more", title: "点一下 = 右键（在最后点过的地方弹菜单；手势里和右键一样）" } } : {}),
     });
-  };
+  }
   push();
   return {
     sync() { const f = tc.take(); if (f && !f.has("shiftKey")) return; push(); },
