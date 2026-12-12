@@ -18,8 +18,8 @@ describe("每把工具自己声明音系（输入模块第 14 刀）", () => {
     for (const t of tools) eq(phonologyOf(t.id).penLight, penPressOf("freeform", t.id as Tool) ? "hover" : "press", t.id);
     eq(tools.filter((t) => phonologyOf(t.id).penLight === "hover").map((t) => t.id).sort().join(" "), "copy create knife loop_cut move poly_build rotate scale");
   });
-  it("长按 = 右键：只有选择工具", () => {
-    eq(tools.filter((t) => phonologyOf(t.id).longPress === "rightClick").map((t) => t.id).join(" "), "select");
+  it("长按不在音系里（第 24 刀）：音系只有笔的轻按一格", () => {
+    eq(Object.keys(DEFAULT_PHONOLOGY).join(" "), "penLight");
   });
   it("没写的格子照默认音系", () => {
     eq(JSON.stringify(phonologyOf("transform")), JSON.stringify(DEFAULT_PHONOLOGY));

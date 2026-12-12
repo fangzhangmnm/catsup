@@ -15,6 +15,8 @@ export interface RailGroup {
     readonly budget: number;
     /** 用过的不够 budget 格时，按 pool 的顺序补满（这一段平时也露着）。自由建模第一组用（user 2026-11-30「复制和创建应该有一个是可见的」）；缺 = 没用过就只有「…」。 */
     readonly fill?: boolean;
+    /** 栏上有空位时这一组最多露几格（补空位的上限）；缺 = budget。用过才长出来仍只到 budget（矮屏不因为用过的多就出滚动）。 */
+    readonly room?: number;
 }
 /** 形状格的一组（矩形 / 中心矩形 / 圆角矩形 / 圆 / 弧）。橡皮格的一组 = tool-ids.ts ERASERS（SSoT 在那）。 */
 export declare const SHAPES: readonly Tool[];

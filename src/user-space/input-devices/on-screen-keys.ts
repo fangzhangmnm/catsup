@@ -5,7 +5,11 @@
 //   按下、松开各交一下键；按着的时候每一下指针、视角、滚轮、键带的修饰键里这一位是真。中心化抽象层、交互内核、工具分不出它是虚拟的。
 //   不算按过实体键盘（Devices 不记它：界面不因为它印键名）。
 // 按住才算（不是 Caps 那种按一下锁住）：钮那一头按下叫 press、松开 / 取消 / 丢了指针叫 release。同一颗键有几处按着（两颗钮、两根手指）= 都松开才算松开。
-// 这里不认识界面：钮画在哪、什么时候露是界面那一头的事（ui-adapter/toolbar.ts 照交互内核的 display.shiftKey 画）。
+// 这里不认识界面：钮画在哪、什么时候露是界面那一头的事（☰ 下面那一行，ui-adapter/on-screen-keys.ts 照交互内核的 display.shiftKey 画；只在触屏设备上，壳照 hasTouchScreen 给）。
+// 2026-12-11 晚加「…」钮（menu）：user：「shift右边再加一个...键，用来弹右键菜单，这个和shift都是只有触屏的时候才会有的」。
+//   右键音位的昵称本来就是【...】（golden 输入模块的定义第六节），这颗钮是右键音位的又一个变体，和鼠标右键、手指长按同一个音位：
+//   点一下 = tap("menu")，输入模块交一次 rightClick，位置 = 画布上最后一下指针的落点（鼠标右键在光标那一点，这里没有光标，借最后那一下）。
+//   弹不弹菜单、手势里算什么归交互内核（手势外 = 弹菜单，手势里 = 问工具），这里和中心化抽象层都不做事。
 // 老程序的「键名芯片锁住的修饰键」（src/app/main.ts latchedMods，按一下锁住 = Caps 的做法）不进新程序；dom.ts 原来留给它的 latched 口换成这里。
 
 export type OnScreenModifier = "shift" | "ctrl" | "alt";
@@ -14,6 +18,9 @@ export interface HeldModifiers { readonly shift: boolean; readonly ctrl: boolean
 export const MODIFIER_KEY: Readonly<Record<OnScreenModifier, { readonly key: string; readonly code: string }>> = {
   shift: { key: "Shift", code: "ShiftLeft" }, ctrl: { key: "Control", code: "ControlLeft" }, alt: { key: "Alt", code: "AltLeft" },
 };
+
+/** 点一下就算的钮（不是按住）。menu = 「…」，交成右键音位。 */
+export type OnScreenTap = "menu";
 
 export class OnScreenKeys {
   private readonly count: Record<OnScreenModifier, number> = { shift: 0, ctrl: 0, alt: 0 };
@@ -28,5 +35,10 @@ export class OnScreenKeys {
   held(): HeldModifiers { return { shift: this.count.shift > 0, ctrl: this.count.ctrl > 0, alt: this.count.alt > 0 }; }
   /** 一颗键从松开变按着、从按着变松开时叫（输入模块的接线听它，交出一下键）。交回拆掉。 */
   listen(fn: (key: OnScreenModifier, down: boolean) => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+  /** 点了一下这颗钮（「…」）。 */
+  tap(key: OnScreenTap): void { for (const fn of [...this.tapListeners]) fn(key); }
+  /** 点一下的钮被点时叫（输入模块的接线听它，交出那个音位）。交回拆掉。 */
+  listenTap(fn: (key: OnScreenTap) => void): () => void { this.tapListeners.add(fn); return () => { this.tapListeners.delete(fn); }; }
+  private readonly tapListeners = new Set<(key: OnScreenTap) => void>();
   private emit(key: OnScreenModifier, down: boolean): void { for (const fn of [...this.listeners]) fn(key, down); }
 }

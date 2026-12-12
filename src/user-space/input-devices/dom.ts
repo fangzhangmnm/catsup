@@ -31,6 +31,7 @@
 //      任何 down 前清掉 8s 没动静的 touch。
 // Editor 只吃工具指针（pointerDown/Move/Up/Leave）；相机改动直接打 editor.cam 再 draw。
 
+import { LongPressTimer, type LongPressCount } from "./long-press.ts";
 import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_DRAG_GUARD_MS, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
 import { hypot } from "../../utilities/exact-math/index.ts";
 import type { Devices } from "./devices.ts";
@@ -116,18 +117,26 @@ export interface GestureOpts {
   onRightClick?(x: number, y: number, clientX: number, clientY: number): void;
   /** 屏幕上的修饰键这一刻按着哪几颗（on-screen-keys.ts；2026-12-11 由老程序的 latched 换来）：并进每一下指针、视角、滚轮、按下带的修饰键，和实体键盘的一样。 */
   heldKeys?(): { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean };
-  /** 长按是否可用（main：只在选择工具里）。 */
-  longPressEnabled?(): boolean;
+  /** 「在数长按」（笔重按之后停着；./long-press.ts 的 LongPressCount）：画特效的那一方收。 */
+  onLongPress?(e: LongPressCount): void;
   /** 认设备（devices.ts）：每一下指针记一笔。 */
   devices?: Devices;
   /** 页面上每一下指针按下（不管落在画布上还是界面元素上，AnyPress）：答 true = 吃掉。document 捕获阶段问，排在画布自己的监听前面。 */
   onAnyPress?(p: AnyPress): boolean;
   /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */
   onCursor?(p: ToolPointer): void;
+  /**
+   * 「键盘归哪一块」的那一点挪了（输入模块施工单第 22 刀，2026-12-11）：where = 这一下的 composedPath，不透明。
+   * 有悬停的设备（鼠标、近屏的笔）每挪一下、每按一下都报；手指只在按下时报（user 12-11 暂定：「有悬停的看指针在哪，没有悬停的看最后按在哪」）。
+   * 手势开着时不报：键盘跟着手势走（G 拖着经过别的窗，打数、回车照旧进这一下）。
+   */
+  onKeyboardPlace?(where: unknown): void;
 }
 
 
-export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, opts: GestureOpts): { dispose(): void; penEverSeen(): boolean; lastPointer(): ToolPointer | null } {
+export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, opts: GestureOpts): { dispose(): void; penEverSeen(): boolean; lastPointer(): ToolPointer | null;
+  /** 笔的驱动判到一下重按（画布本地坐标；这支笔报压感）：长按从这里起算（第 24 刀）。 */
+  penHard(at: { readonly x: number; readonly y: number }): void } {
   const pointers = new Map<number, Tracked>();
   let penEverSeen = false;
   let lastPenActivity = -Infinity;
@@ -176,23 +185,26 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
 
   // 右键 / 长按 → 右键（交一次，意思不归这里）
   let rightDown: { x: number; y: number; moved: boolean } | null = null;
-  let longPress: { id: number; timer: number; x: number; y: number; cx: number; cy: number } | null = null;
-  const clearLongPress = (): void => { if (longPress) { clearTimeout(longPress.timer); longPress = null; } };
-  const armLongPress = (ev: PointerEvent, t: Tracked): void => {
-    clearLongPress();
-    if (!opts.onRightClick || !(opts.longPressEnabled?.() ?? false)) return;
-    if (ev.pointerType === "mouse") return;
-    if (!(t.role === "tool" || (ev.pointerType === "touch" && t.role === "look" && touches().length === 1))) return;
-    const id = ev.pointerId, x = t.x, y = t.y, cx = ev.clientX, cy = ev.clientY;
-    const timer = window.setTimeout(() => {
-      longPress = null;
+  // 长按 → 右键（输入模块施工单第 24 刀，2026-12-11）：计时在 ./long-press.ts（笔要先重按、手指按下就算、不分工具、手势开着不起算）。
+  //   到点：这一下余下的都归它（角色变 hold）；工具指针上起的那一下作废（选择工具的框选起手作废，选区保留）。
+  const longPress = new LongPressTimer({
+    ms: LONG_PRESS_MS, slop: GESTURE_TAP_MAX_MOVE,
+    timer: { set: (ms, fn) => window.setTimeout(fn, ms), clear: (h) => clearTimeout(h as number) },
+    gestureInProgress: () => editor.gestureInProgress(),
+    fire: (id, at) => {
       const cur = pointers.get(id);
-      if (!cur || hypot(cur.x - x, cur.y - y) > GESTURE_TAP_MAX_MOVE) return;
-      if (cur.role === "tool") editor.abortGesture();   // 选择工具的框选起手作废，选区保留
+      if (!cur || !opts.onRightClick) return;
+      if (cur.role === "tool") editor.abortGesture();
       cur.role = "hold";
-      opts.onRightClick!(x, y, cx, cy);
-    }, LONG_PRESS_MS);
-    longPress = { id, timer, x, y, cx, cy };
+      opts.onRightClick(at.x, at.y, at.cx, at.cy);
+    },
+    ...(opts.onLongPress ? { onCount: opts.onLongPress } : {}),
+  });
+  const clearLongPress = (): void => longPress.clear();
+  const armLongPress = (ev: PointerEvent, t: Tracked): void => {
+    const device = ev.pointerType === "pen" || ev.pointerType === "touch" ? ev.pointerType : "mouse";
+    const eligible = !!opts.onRightClick && (t.role === "tool" || (ev.pointerType === "touch" && t.role === "look" && touches().length === 1));
+    longPress.down(ev.pointerId, device, { x: t.x, y: t.y, cx: ev.clientX, cy: ev.clientY }, eligible);
   };
 
   function onDown(ev: PointerEvent): void {
@@ -243,7 +255,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   }
 
   function onMove(ev: PointerEvent): void {
-    if (longPress && longPress.id === ev.pointerId) { const q = local(ev); if (hypot(q.x - longPress.x, q.y - longPress.y) > GESTURE_TAP_MAX_MOVE) clearLongPress(); }
+    { const q = local(ev); longPress.move(ev.pointerId, q.x, q.y); }
     const t = pointers.get(ev.pointerId);
     const s = local(ev);
     if (!t) {
@@ -291,7 +303,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
 
   function onUp(ev: PointerEvent, cancelled: boolean): void {
     const t = pointers.get(ev.pointerId);
-    if (longPress && longPress.id === ev.pointerId) clearLongPress();
+    longPress.up(ev.pointerId);
     if (!t) return;
     pointers.delete(ev.pointerId);
     if (ev.pointerType === "mouse" && ev.button === 2 && rightDown) rightDown.moved = hypot(t.x - rightDown.x, t.y - rightDown.y) > GESTURE_TAP_MAX_MOVE;
@@ -367,6 +379,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   let lastSeen: ToolPointer | null = null;
   const onWindowMove = (ev: PointerEvent): void => {
     if (ev.pointerType === "touch") return;
+    if (!editor.gestureInProgress()) opts.onKeyboardPlace?.(ev.composedPath());   // 有悬停的：键盘归指针底下那一块（第 22 刀）
     lastSeen = tp(ev);
     opts.onCursor?.(lastSeen);
     if (ev.target === canvas || pointers.size > 0 || !editor.gestureInProgress() || opts.toolBlocked?.()) return;
@@ -377,6 +390,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   //   输入闸的门口（src/app/input-dom.ts，window 捕获、开机最早装）在它前面：模态面开着时外面的按下在那里就吞了，到不了这里。
   const doc = canvas.ownerDocument;
   const onAnyDown = (ev: PointerEvent): void => {
+    if (!editor.gestureInProgress()) opts.onKeyboardPlace?.(ev.composedPath());   // 按在哪：手指只认这一下（第 22 刀）
     if (!opts.onAnyPress) return;
     const device: Device = ev.pointerType === "pen" || ev.pointerType === "touch" ? ev.pointerType : "mouse";
     const L = held(), mods = { shift: ev.shiftKey || L.shift, ctrl: ev.ctrlKey || L.ctrl, alt: ev.altKey || L.alt, meta: ev.metaKey };
@@ -392,9 +406,14 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", onCtx);
   return {
+    penHard: (at) => {   // 笔的驱动判到重按（第 24 刀）：按着的那支笔从这一点起算长按
+      const r = canvas.getBoundingClientRect();
+      longPress.hard({ x: at.x, y: at.y, cx: r.left + at.x, cy: r.top + at.y });
+    },
     penEverSeen: () => penEverSeen,
     lastPointer: () => lastSeen,
     dispose() {
+      longPress.clear();
       doc.removeEventListener("pointerdown", onAnyDown, true);
       window.removeEventListener("pointermove", onWindowMove);
       canvas.removeEventListener("pointerdown", onDown);

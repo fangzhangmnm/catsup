@@ -3,7 +3,7 @@
 //   ② 按着 Shift 按下 = 交给「选」不再只限鼠标（立场表 selectsFirst；笔、手指以前没有 Shift 走不到这一格）。
 //   各把工具这一刻 Shift 是什么意思在 tool-base.test.ts「⑯」。
 import { describe, it, eq } from "./runner.mjs";
-import { OnScreenKeys } from "../src/user-space/input-abstraction/index.ts";
+import { OnScreenKeys, hasTouchScreen } from "../src/user-space/input-abstraction/index.ts";
 import { selectsFirst } from "../src/controller/stance.ts";
 
 describe("屏幕上的修饰键（2026-12-11）", () => {
@@ -25,5 +25,19 @@ describe("屏幕上的修饰键（2026-12-11）", () => {
     eq(selectsFirst("pen", false, none), false, "笔不按 Shift = 先问工具");
     eq(selectsFirst("pen", true, none), false, "笔按在抓不到的地方 = 先问工具（UX30 照旧）");
     eq(selectsFirst("mouse", true, none), true, "鼠标按在抓不到的地方 = 选");
+  });
+  it("③ 「…」钮（2026-12-11 晚）：点一下报一次，不改按着的修饰键；拆掉之后不再报", () => {
+    const k = new OnScreenKeys(), log: string[] = [];
+    const off = k.listenTap((key) => log.push(key));
+    k.tap("menu"); k.tap("menu");
+    eq(log.join(" "), "menu menu", "点两下报两次");
+    eq(k.held().shift, false, "不碰修饰键");
+    off(); k.tap("menu");
+    eq(log.length, 2, "拆掉之后不报");
+  });
+  it("④ 有没有触屏 = 报的触点数 > 0（屏幕上的钮只在触屏设备上给）", () => {
+    eq(hasTouchScreen({ maxTouchPoints: 5 }), true, "iPad");
+    eq(hasTouchScreen({ maxTouchPoints: 0 }), false, "台式机");
+    eq(hasTouchScreen({}), false, "不报 = 没有");
   });
 });

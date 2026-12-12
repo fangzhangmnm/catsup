@@ -3,15 +3,12 @@ import type { Phonology } from "./phonology.ts";
 /** 这一下是点还是拖；悬停、移出、键盘起手 = null。 */
 export type Motion = "tap" | "drag" | null;
 export type InputKind = "hover" | "press" | "repress" | "tap" | "dragStart" | "drag" | "release" | "cancel" | "leave";
-/** hard（2026-12-11，user：「在笔输入范式，选择gizmos交互范式下……我们可以用对空白可选东西的重按来当多选」）：笔的轻按算点选的音系里（penLight = "press"），
- *  这一下在分出点还是拖之前判到过重按（特征 hardAt）；按下、点、开始拖、拖、松开都带。只报，意思归用的人（现在只有默认选择行为认它）。
- *  轻按是悬停的音系里不带：那里每一下点选本来就是重按，轻重已经用在「悬停 / 点选」上；带了的话环切里双击会被默认选择行为当成加选。
- *  同日施工单第 9 刀第 2 项：原来这一格叫 hardPress，另有一格 hard 只给笔尖闪一圈用；闪一圈搬到硬件驱动层（接线那一处照笔的特征当场报）之后并成这一格。 */
+/** 笔的轻按算点选的音系里（penLight = "press"），轻按、重按并成一个音位「点选」，重按不另报（2026-12-11 拿掉了交出去的 hard：它被默认选择行为读成「按着 Shift」，
+ *  轻重从默认音系里并掉的区别又从旁边分了回来；多选改由工具栏上屏幕上的 Shift 钮给，input-devices/on-screen-keys.ts）。重按那一刻闪一圈照旧，归硬件驱动层（openToolChannel 的 onHard）。 */
 export type Classified<S extends DeviceSample> = S & {
     readonly kind: InputKind;
     readonly clicks: number;
     readonly motion: Motion;
-    readonly hard?: true;
 };
 export declare class PressClassifier<S extends DeviceSample> {
     private c;

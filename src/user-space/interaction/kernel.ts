@@ -590,6 +590,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   // 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：照 golden《输入模块的定义》第七节的先后认——
   //   ① 旁边的小窗（beside）：只认文档的动作，确定、取消都不是 → 不接。② 菜单开着：取消 = 关菜单。
+  //   ③ 取消：没有手势、马后炮亮着 = 收起马后炮（第 21 刀）。
   //   ③ 手势开着：工具的 gesture.key 只认键（插入拖着时 I / B / O），不认这两个音位，直接往下。④ 马后炮亮着：确定 = 收起。
   //   ⑤ 键表 + 上下文认成动作（resolvePhoneme；取消 = 退一层）。⑥ 都不认：交底座（确定 = 落定、取消 = 取消这一下 / 丢改过的轴 / 退出快捷工具）。
   //   界面上多步手势小页的「完成」「取消」钮也走这两个函数。
@@ -604,6 +605,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const cancel = (e: ConfirmCancelInput): void => {
     if (e.beside) return;
     if (popup) { setPopup(null); return; }   // ② 弹出的东西开着：取消只关它
+    // ③ 没有手势、马后炮亮着 = 收起马后炮，右下只剩工具的仪表盘（输入模块施工单第 21 刀；user 12-11「esc先后一层一层关，先右键」「马后炮esc收之后变成马前炮（仪表盘）」）。
+    //    手势里不走这一条：取消照旧取消这一下。
+    if (!base.state.gesture && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
     const r = resolvePhoneme(keyContext(), "cancel");   // ⑤
     if (r && r !== "swallow" && runAction(r.action, r.label)) return;
     base.cancel();   // ⑥
@@ -628,8 +632,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       // ②⅝ 正在给上一步打数时再按一次反引号 = 退出、不改（手势里键表不接键，所以在这里认；UX 表第 103 件）
       if (base.state.gesture?.again && !e.repeat && chordOf({ key: e.key, code: e.code, ...e.mods }) === "`") { base.retypeLast(); return; }
       // ③ 键表认出的动作，和界面的 act 进同一个门。键叫出来的小菜单开着时不接（只认上面的 Esc）
+      //    右键弹出的那一页开着时认出了动作 = 先关页、再照做：快捷键就是页上的一颗钮（输入模块施工单第 21 刀；user 12-11「右键菜单开的时候快捷键，相当于这个快捷键是菜单上一个实体按钮，然后用户按了它。所以应该就是右键菜单关掉」）。
+      //    认不出动作的键（数字、修饰键）照旧往下走，没定。
       const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
-      if (r && r !== "swallow" && !(popup && popup.fromBase === null) && runAction(r.action, r.label)) return;
+      if (r && r !== "swallow" && !(popup && popup.fromBase === null)) {
+        if (popup && popup.fromBase !== null) setPopup(null);
+        if (runAction(r.action, r.label)) return;
+      }
       // ④ 都不接的交给底座：锁轴、打数
       base.key(ki);
     },
@@ -675,7 +684,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const st = base.state, ph = base.phonologyOf(st.gesture?.tool ?? st.shortcutTool ?? st.tool);
       return {
         penLight: ph.penLight,   // 刀、环切、面、拉出、移动、旋转、缩放、复制声明了「hover」：笔轻按是悬停、重按才算点选
-        longPress: st.gesture === null && !st.shortcutTool ? ph.longPress : "none",   // 长按 = 右键只有选择工具声明（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回）；手势里、快捷工具里不认
       };
     },
     viewport: () => deps.vp,

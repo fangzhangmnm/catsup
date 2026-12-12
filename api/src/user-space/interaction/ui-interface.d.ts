@@ -55,12 +55,13 @@ export interface InteractionTooltipText {
     /** 正在打的数；没在打 = null。 */
     readonly typing: string | null;
 }
-/** 左栏的一组：常驻的几把 + 用过才长出来的那一段（最多露 budget 格；fill = 用过的不够时按顺序补满）。「这次会话用过哪几把」是界面那一侧的排版记忆。 */
+/** 左栏的一组：常驻的几把 + 用过才长出来的那一段（最多露 budget 格；栏上有空位时最多补到 room 格；fill = 用过的不够时按顺序补满）。「这次会话用过哪几把」是界面那一侧的排版记忆。 */
 export interface RailGroup {
     readonly id: string;
     readonly pinned: readonly InteractionActionItem[];
     readonly pool: readonly InteractionActionItem[];
     readonly budget: number;
+    readonly room: number;
     readonly fill: boolean;
 }
 /** 钉在三维位置上的页钉在哪（UX 表第 74 件，2026-12-02）：世界里的一个球（center、radius；radius 0 = 一个点），球里面是人关心的东西，页贴在球外面。
@@ -444,6 +445,11 @@ export interface InteractionDisplay {
     readonly rail: readonly RailGroup[];
     /** 进着的快捷工具（左栏底部那一格；点它 = act(它的 id) = 退出快捷工具）；没有 = null。 */
     readonly shortcutTool: InteractionActionItem | null;
+    /** 工具栏上屏幕上的 Shift 钮（2026-12-11）：does = 这一刻按着 Shift 是什么意思（工具声明的）；这一刻 Shift 没有意思 = null（钮不露）。
+     *  钮按住 = 屏幕上的修饰键按着，不经交互内核：界面那一头直接交给输入模块（input-devices/on-screen-keys.ts），交互内核收到的是和实体键盘一样的 Shift。 */
+    readonly shiftKey: {
+        readonly does: string;
+    } | null;
     /** 常驻的钮：撤销、重做。 */
     readonly fixed: readonly InteractionActionItem[];
     readonly popup: InteractionPopup | null;
