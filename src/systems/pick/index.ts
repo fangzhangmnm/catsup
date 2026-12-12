@@ -7,6 +7,7 @@
 // 规矩（施工单第三节那张表；意思照老的 src/editor/pick.ts、solver.ts 的 occludedBy，代码没抄）：
 //   ① 量距离只经指针的度量（pf.distTo / distToSeg），不看屏幕坐标。
 //   ② 默认 点 > 边 > 面；调的人可以给另一个先后（order，工具类型声明的 pickOrder；2026-12-11）：照先后一级一级问，哪一级拾到了就交哪一级。
+//      点紧排在边前面、又给了 pointShare 时，点和边都拾到了 = 按光标落在那条边上的位置分（见 PickOptions.pointShare；2026-12-11）。
 //      点、边取容差之内度量上最近的；面取沿射线最近的（两面都算）。
 //   ③ 点、边只在看得见的时候参赛：从它沿 pf.viewDir 往眼睛那边，碰到别的三角形 = 被挡住，不算。
 //      贴在面上（沿视线 SURFACE 之内）不算挡。
@@ -53,6 +54,12 @@ export interface PickHit {
 export interface PickOptions {
   readonly tolerance: number;               // 边的容差，本帧的量纲
   readonly pointTolerance?: number;         // 点自己的半径；不给 = tolerance
+  /** 挤的时候点和边怎么分（2026-12-11，Claude Opus 5.5；user：「我想拾取线的时候总是点到点……在比较挤得时候，我们是按照百分比分配得吗？」）：
+   *  点紧排在边前面、点和边都拾到了的时候，点只在「离那条边的一头不到边长的这个比例」时才赢，别处归边。
+   *  判法只用度量：光标到边两头的距离 da、db，到点的距离 dp；dp ≤ pointShare × (da + db) = 点赢。光标在边上时 da + db = 这条边在屏幕上的长度，
+   *  所以 0.25 = 两头各占四分之一、中间一半归边；短到两头的圈盖满整条边的边照样点得中。点自己的半径（pointTolerance）照旧是上限。
+   *  不给 = 点拾到了就交点（以前的样子）。 */
+  readonly pointShare?: number;
   readonly kinds?: { readonly points?: boolean; readonly edges?: boolean; readonly faces?: boolean };
   /** 点、边、面谁先（2026-12-11；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面……bevel优先边」）：照这个先后一级一级问，
    *  哪一级拾到了就交哪一级，后面的不问。没写进来的那一级排在最后（照默认的先后）。不给 = 点 > 边 > 面。
@@ -107,6 +114,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   const count = (lp: LivePart, k: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris).length : k === 0 ? lp.shape.points.count : k === 1 ? lp.shape.segments.count : lp.shape.tris.count; };
 
   const occluded = occlusionOf(P, index, pf, vp, xray);
+  let pointDist = Infinity, edgeSpan = Infinity;   // 最近一次 points() 交的那个点的距离；edges() 交的那条边两头的距离之和（pointShare 用）
 
   // 点（世界里的点，再加调的人带来的点）
   const points = (): PickHit | ExtraSnapTargetHit | null => {
@@ -120,7 +128,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (!(dd <= bd)) continue;
         const own = sh.points.face.subarray(sh.points.faceStart[i], sh.points.faceStart[i + 1]);
         if (occluded(p, lp, (f) => own.includes(f))) continue;
-        bd = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.points, i) };
+        bd = dd; pointDist = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.points, i) };
       }
     }
     const XP = X?.points;
@@ -128,7 +136,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       const p = XP[i], dd = pf.distTo(x, y, p, vp);
       if (!(dd <= bd) || (best && dd === bd)) continue;
       if (occluded(p, null, () => false)) continue;
-      bd = dd; best = { domain: "extra", kind: "point", index: i, at: p };
+      bd = dd; pointDist = dd; best = { domain: "extra", kind: "point", index: i, at: p };
     }
     return best;
   };
@@ -147,7 +155,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
         const own = sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);   // 这条边两侧的面（吸附对象里现成的）
         if (occluded(q, lp, (f) => own.includes(f))) continue;
-        bd = d; best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
+        bd = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
       }
     }
     const XS = X?.segments;
@@ -156,7 +164,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       if (!(d <= bd) || (best && d === bd)) continue;
       const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
       if (occluded(q, null, () => false)) continue;
-      bd = d; best = { domain: "extra", kind: "segment", index: i, at: q, t };
+      bd = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { domain: "extra", kind: "segment", index: i, at: q, t };
     }
     return best;
   };
@@ -194,7 +202,17 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   // ② 照先后一级一级问；没写进 order 的那一级照默认的先后排在后面
   const level = { point: points, edge: edges, face: faces };
   const order = opts.order ? [...new Set([...opts.order, ...DEFAULT_PICK_ORDER])] : DEFAULT_PICK_ORDER;
-  for (const d of order) { const h = level[d](); if (h) return h; }
+  const share = opts.pointShare;
+  for (let i = 0; i < order.length; i++) {
+    const h = level[order[i]]();
+    if (!h) continue;
+    // 点紧排在边前面：边也拾到了，就按光标在那条边上的位置分（pointShare）
+    if (order[i] === "point" && order[i + 1] === "edge" && share !== undefined) {
+      const e = edges();
+      if (e && !(pointDist <= share * edgeSpan)) return e;
+    }
+    return h;
+  }
   return null;
 }
 

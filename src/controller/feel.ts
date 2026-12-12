@@ -16,6 +16,9 @@ export const EPS = { point: 10, edge: 7, line: 3.5, combo: 12 } as const;
 export const SNAP_PX = 8, HIT_PX = 6;
 /** 自由建模里点的拾取半径（同一套度量）：点比边好抓，常量不按大小比例（FM165 user「还是常量比较好」「大小成比例手感不好」）。 */
 export const MESH_VERT_HIT_PX = 14;
+/** 挤的时候点和边怎么分：点和边都拾到了，点只在离那条边的一头不到边长的这个比例时赢，中间归边（拾取的 pointShare；2026-12-11，Claude Opus 5.5，user 问「挤的时候是按百分比分配的吗」之后加的）。
+ *  0.25 = 两头各四分之一、中间一半归边。没量纲（边在屏幕上的长度的比例）；没在 user 的设备上调过。 */
+export const MESH_POINT_SHARE = 0.25;
 /** 刷选（Blender 的 Select Circle）那个圆的半径，CSS px（照 800 px 高的视口，用的时候乘 unitPx）。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
 export const CIRCLE_SELECT_PX = 25;
 /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */

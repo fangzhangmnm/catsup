@@ -22,7 +22,7 @@ import { ACTIVE_PATH, XRAY } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { TOOL_OPTIONS, optionGroup, pickKindsOf, storedKey, selectionShape, toolRow, type SelectionShape } from "../../controller/tool-options.ts";
 import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.ts";
-import { HIT_PX, MESH_VERT_HIT_PX, unitPx } from "../../controller/feel.ts";
+import { HIT_PX, MESH_POINT_SHARE, MESH_VERT_HIT_PX, unitPx } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { DOM_LABEL, SIMILAR_MENU, similarCall } from "../tools/select-extra.ts";
 import { HIERARCHY_KEYS } from "../tools/hierarchy-items.ts";
@@ -197,7 +197,7 @@ export function openActions(d: ActionDeps): Actions {
     const at = d.cursorAt(), sc = sceneNow(), layer = layerNow();
     if (!at || !sc || !layer) { d.say("选连着的：先把光标放到画布上"); return; }
     const w = world(), kinds = pickKindsOf(toolRow(base.state.tool, wb.config.get));
-    const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), xray: wb.view.get(XRAY, scene), ...(kinds ? { kinds } : {}) });   // X 光开着 = 不判遮挡（同底座的点选）
+    const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), pointShare: MESH_POINT_SHARE, xray: wb.view.get(XRAY, scene), ...(kinds ? { kinds } : {}) });   // X 光开着 = 不判遮挡（同底座的点选）
     if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, layerPath())) { d.say("选连着的：光标下没有这一层的点、边、面"); return; }
     const label = off ? "拿掉连着的" : "选连着的";
     step([{ name: "mesh.select_linked", args: { asset: layer, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } }], label, { done: off ? "拿掉了连着的一块" : "选上了连着的一块", refused: `${label}：这一层不是自由建模的网格` });
