@@ -7,7 +7,7 @@
 
 ## 一、马上要做的
 
-1. **给 API 加类型**（插队；12-11 Fable 没额度留下的）。命令名、参数声明、处理函数、调用处四样连上编译器：写错命令名、参数名编译时就红，改参数名能 F2。先出设计（接口的 .h 提案）给 user 看，再施工；会碰几乎每个命令文件，做完再放别的活。交接 = `ai-docs/20261211-handoff-typed-api.md`。起手句（user 给的）：「catsup：照 ai-docs/20261211-handoff-typed-api.md 给 API 加类型，先出设计」。相关：语言服务（typescript-lsp 插件）的研究等 user 自己装插件。
+1. **给 API 加类型**（插队；12-11 Fable 没额度留下的）。命令名、参数声明、处理函数、调用处四样连上编译器：写错命令名、参数名编译时就红，改参数名能 F2。先出设计（接口的 .h 提案）给 user 看，再施工；会碰几乎每个命令文件，做完再放别的活。交接 = `ai-docs/20261211-handoff-typed-api.md`。**设计出了、拆成五刀（2026-12-12，Claude Fable 5.2）：工单 = `ai-docs/20261212-typed-api-workorder.md`**，四样提案 user 还没批，见工单第一节。起手句（user 给的）：「catsup：照 ai-docs/20261211-handoff-typed-api.md 给 API 加类型，先出设计」。相关：语言服务（typescript-lsp 插件）的研究等 user 自己装插件。
 
 2. **绘制（第二站：带贴图）**——上岸后排第一的功能。脚本里已经能画、撤销、存了再开（第 1–12、14 刀）；剩下：
    - 第 13 刀 remap（把一批 face 的画从一个 uv attribute 搬到另一个）：设计谈到一半，续接 = `talks/20261210-paint-12-correct-face-attributes-and-remap.md`「五·七」。
