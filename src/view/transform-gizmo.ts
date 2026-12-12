@@ -79,13 +79,15 @@ export function facingSides(axes: Readonly<Record<AxisName, Pt3>>, toCam: Pt3, p
 /** mirror = 移动箭头、轴上缩放块在每根轴的两头都有（user 2026-12-11「move axis, move plane, scale可以其他象限也做全吗，不然有时候不好点」）；两头是同一个把手（同一个 id），哪头都一样抓。
  *  planeSide = 平面片放在哪个象限（缺 = 正的那个）；平面片不放全四个象限，翻到朝相机的那个（user 同日「比起全象限，不如判断用户的视角方向自动判断」→ 混合：箭头、方块两头，平面片朝相机）。
  *  等比块、环不受影响。 */
-export interface XformLayout { readonly mirror?: boolean; readonly planeSide?: Readonly<Record<AxisName, 1 | -1>>; readonly cubePx?: number; /** 箭杆从离原点多远起（CSS px）；缺省 = 环外面（变换那一家的摆法）。挤出只有一根法向的箭头，杆从中心的圆点旁边起（2026-12-02）。 */ readonly arrowStartPx?: number }
+export interface XformLayout { /** 箭头尖离原点多远（CSS px）；缺省 = XG_ARROW_PX。 */ readonly arrowPx?: number; readonly mirror?: boolean; readonly planeSide?: Readonly<Record<AxisName, 1 | -1>>; readonly cubePx?: number; /** 箭杆从离原点多远起（CSS px）；缺省 = 环外面（变换那一家的摆法）。挤出只有一根法向的箭头，杆从中心的圆点旁边起（2026-12-02）。 */ readonly arrowStartPx?: number }
 export function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay: XformLayout = {}): XformGizmoGeom {
   // 量尺的方向垂直于视线（2026-10-26；现在由 worldPerPx 自己保证）：沿红轴量的话，红轴斜着时别的轴箭头在屏上短一截，红轴正对镜头时整个手柄被算得巨大
   const wpp = worldPerPx(pf, vp, g.origin) ?? 0.01;
-  return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: (lay.arrowStartPx ?? XG_ARROW_START_PX) * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
+  return { ...g, arrow: (lay.arrowPx ?? XG_ARROW_PX) * wpp, ring: XG_RING_PX * wpp, start: (lay.arrowStartPx ?? XG_ARROW_START_PX) * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
     view: pf.viewDir(g.origin), mirror: !!lay.mirror, planeSide: lay.planeSide ?? POSITIVE_SIDES };
 }
+/** 三个旋转环只画朝镜头的半圈（v0.23.80 试过）还是整圈：user 2026-12-11「试一下画完整的环」→ 先整圈；半圈的那一支留着对比。 */
+export const RING_HALF = false;
 /** 环几乎正对镜头（环面的法向和视线夹角很小）时前后两半分不出来：环上离镜头最近那一侧的「朝镜头」分量小于这个数 = 画整圈。 */
 export const RING_FACE_ON = 0.1;
 /** 绕 axis 的环上看得见的那一段：朝镜头的半圈（用过原点、垂直于视线的那个面——视线环所在的面——截掉后半圈；user 2026-12-11「轴环只做180度」）；
@@ -94,7 +96,7 @@ export function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[] {
   const n = G.axes[ax], ref = ax === "z" ? G.axes.x : ax === "x" ? G.axes.y : G.axes.z;
   const u = normalize3(sub3(ref, scale3(n, dot3(ref, n)))), v = cross3(n, u), out: Pt3[] = [];
   const c = dot3(u, G.view), s = dot3(v, G.view), at = (a: number): Pt3 => add3(G.origin, add3(scale3(u, G.ring * cos(a)), scale3(v, G.ring * sin(a))));
-  if (hypot(c, s) < RING_FACE_ON) { for (let i = 0; i <= XG_RING_SEGS; i++) out.push(at((2 * Math.PI * i) / XG_RING_SEGS)); return out; }
+  if (!RING_HALF || hypot(c, s) < RING_FACE_ON) { for (let i = 0; i <= XG_RING_SEGS; i++) out.push(at((2 * Math.PI * i) / XG_RING_SEGS)); return out; }
   const mid = atan2(s, c), half = XG_RING_SEGS / 2;   // 朝镜头最多的那个角度；前后各 90°
   for (let i = 0; i <= half; i++) out.push(at(mid - Math.PI / 2 + (Math.PI * i) / half));
   return out;

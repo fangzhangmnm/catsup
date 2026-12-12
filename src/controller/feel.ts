@@ -151,7 +151,9 @@ export const GIZMO_PX = 64, HANDLE_PX = 16, ROT_STEP_DEG = 15, AXIS_SNAP_DEG = 4
  *  三个旋转环只画朝镜头的半圈（视线环那个面截掉后半圈；正对镜头时整圈）；轴上缩放块搬到箭头尖外面（110，箭头尖 100）；
  *  等比块搬到视线环外面（74，在屏幕上量：朝镜头的那一角的方向），不再落在三个环围出的那一角里。 */
 export const XG_UNIFORM_PX = 74;
-export const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 110, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 4.5;
+export const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 110, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 5.5;   // 平面片半边 4.5 → 5.5（user 2026-12-11「平面可以稍微大一点点」）
+/** 只有轴、没有环的手柄（挪那一家；变换只给挪的时候，比如选区只有一个点）：箭头不用绕开环，往里收（user 2026-12-11「只有轴的时候可以画的小一点啊」）。箭杆从这里起 / 箭头尖在这里（CSS px）。 */
+export const XG_COMPACT_ARROW_START_PX = 22, XG_COMPACT_ARROW_PX = 66;
 /** 导航把手上的拖柄：按下后挪过这么多才算拖（CSS px；笔点下去手抖几 px 不误缩放）。 */
 export const VIEW_GIZMO_DRAG_SLOP_PX = 6;
 /** 按住修饰键多久不按别的键 = 状态行露出「这一层按住它是什么」（接线清单第 5 条；比长按短：是看一眼，不是动作）。毫秒。 */
