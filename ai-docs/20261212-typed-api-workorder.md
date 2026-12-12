@@ -308,3 +308,14 @@ user 12-12：「catsup api第5刀做」。worktree `typed-api-5`。`src` 一行�
 - **改名现在跟到哪**（`node scripts/ts-lang.mts rename … --dry`，没有写文件）：从 `uv.layout` 的声明处改参数名 `texel_density` = 40 处、8 个文件（声明、处理函数、`src` 和 `test` 里的调用处）；从声明处改命令名 `uv.snap` = 8 处、6 个文件。
 - **没做、留着的**：selection-broadcasting 的 `call(ctx, c: ApiCall)` 里拆开再叫（第 4 刀记的，`CommandContext` 上没有收整条的入口）；在文档外面的那一类（`doc.*`）没有「登记的命令 = 表」的断言（第 4 刀记的）。
 - **测试记录**：在提交 bb540cbf 的那一份代码上——类型检查（`npm run typecheck`）0 红；全套（`npm test`，一分钟以内的那一档：92 个文件 + 红线守卫 + 画画内核那一套）= 1031 过、0 红、7 待办（基线 1029 过，多的 2 条是新加的守卫），红线守卫过，画画内核那一套过 637；`api/commands.md` 重新生成一字不差，`api/src` 重打没有变化。没有跑探针整跑、没有跑无头浏览器。
+
+## 收工：第 4、5 刀的验收和留下的四件小事（设计会话，Claude Fable 5.2，2026-12-12）
+
+照家族根「验收不重跑施工会话已经跑过的测试」验收的：读了记录、提交和改动，采信施工会话报的测试结果（提交 bb540cbf 上类型检查 0 红、全套 1031 过 0 红 7 待办、`api/commands.md` 一字不差），没有重跑；读代码时只看了倒角工具一处的改动。五刀全部完成，交接页里「做完再放行别的活」解除。
+
+留下的四件小事，都不挡别的活，谁碰到谁做：
+
+1. **倒角工具（`src/freeform/tools/bevel.ts` 的 `callsFor`）**：工具选项的值照「字、数、真假」收进命令的参数，不是那一种的不带、不说话。第 4 刀之前是原样带上、由运行时的参数检查拒并说一句。工具选项声明的类型和命令的参数对不上时，现在的表现是选项不起作用、没有提示。让工具选项的声明带着类型，这段过滤就不用写。
+2. **`doc.*`（在文档外面的那一类）没有「登记的命令 = `ApiOutsideCommandMap`」的编译时断言**；一份文档里的 110 条有（`ModulesMatchCommandMap`）。
+3. **`CommandContext` 没有收整条 `ApiCall` 的入口**：selection-broadcasting 的 `call(ctx, c: ApiCall)` 里拆成 `ctx.call(c.name, c.args)`，名字和参数的对应编译器没有查（correlated union）。
+4. **`experiments/20261210-paint-14-shared-graphics/page.ts`** 照现行的命令名改过，没有在无头浏览器里跑。
