@@ -10,7 +10,8 @@
 //   · 字节原样存（没有转码器）。单张超过 ASK_ABOVE 先问「存进文件 / 只放内存 / 不要」；音频、视频照库的默认只放内存（存的时候不带字节，下次是空位，同名文件拖回来补上）。
 //   · 修改锁：三维的锁只管文件、不管内存（user 2026-12-02），所以不接库的 canEdit——锁着时窗里照常加卡、删卡，存不存由文档的生命周期定。
 //   · 窗开没开、摆在哪：这一页上的状态，换文档不动；现在不存（存在哪 user 没定）。打码也不存。
-//   · 粘贴看焦点：窗有焦点 = 贴进窗；没有 = 不管。键盘的去向不在这里定：总接线在输入闸的名册上登记「参考窗有焦点」，键盘输入路由照名册办。
+//   · 粘贴看焦点：窗有焦点 = 贴进窗；没有 = 不管。键盘的去向不在这里定：键盘归哪一块由输入模块答（有悬停的看指针在哪、手指看最后按在哪；输入模块施工单第 22 刀），
+//     总接线照它在输入闸的名册上登记「键盘归参考窗」、让浏览器的焦点跟过去，键盘输入路由照名册办。
 import { REF_LOW_RES_MODES } from "@internal/reference-window";
 import type { WpReferenceWindow, RefMenuPort, RefMenuOpts, RefPanelRect, RefImportQuestion, RefImportChoice, RefLowResMode } from "@internal/reference-window";
 import { encodeDeck, decodeDeck, deckDir, mimeForName, DeckManifestTooNewError } from "@internal/reference-window/deck";

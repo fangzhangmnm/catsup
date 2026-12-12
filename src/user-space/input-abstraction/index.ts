@@ -192,6 +192,12 @@ export interface WatchedPress {
   readonly device: Device; readonly button: number;
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly meta: boolean };
 }
+/**
+ * attachInput 交回的（施工单第 22 刀，2026-12-11）：keyboardPlace = 键盘现在归哪一块的那一点（不透明；网页上 = 那一下的 composedPath；还没有 = null）。
+ * 规矩（user 12-11 暂定）：有悬停的设备（鼠标、近屏的笔）= 指针底下那一块；没有悬停的（手指）= 最后按在哪一块；手势开着时不挪。
+ * 焦点在能打字的控件上照旧先给浏览器（键盘路由在这之前就分走了）。「这一点在不在我的地盘里」由宿主认，输入闸和这里都不看里面。
+ */
+export interface InputAttachment { dispose(): void; keyboardPlace(): unknown }
 /** 输入闸里输入抽象层要问的口（src/controller/input-gate.ts 的 InputGate 满足；装配时递进来）。 */
 export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer" | "touch" | "wheel"): boolean }
 
@@ -199,7 +205,9 @@ export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
-export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys } = {}): { dispose(): void } {
+export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
+  /** 「键盘归哪一块」的那一点挪了（施工单第 22 刀）：where 不透明（网页上 = composedPath），在不在自己的地盘里由宿主认。 */
+  readonly onKeyboardPlace?: (where: unknown) => void } = {}): InputAttachment {
   const watch = opts.watch, onScreen = opts.onScreen;
   const sampleOf = (p: ToolPointer): InputSample => ({
     x: p.x, y: p.y, t: p.at ?? performance.now(),
@@ -240,6 +248,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   const feed = (kind: RawKind, p: ToolPointer): void => { last = sampleOf(p); channel.feed(kind, last); };
   const cancel = (): void => { if (last && (receiver.gestureInProgress() || channel.contact)) channel.feed("cancel", last); };
   const notches = new WheelNotches();
+  let place: unknown = null;   // 键盘归哪一块的那一点（第 22 刀）
   const target: RouteTarget = {
     pointerDown: (p) => feed("down", p),
     pointerMove: (p) => feed("move", p),
@@ -262,6 +271,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
     onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
     onCursor: (p) => receiver.cursor(sampleOf(p)),
+    onKeyboardPlace: (where) => { if (where === place) return; place = where; opts.onKeyboardPlace?.(where); },
     onAnyPress: (p) => {   // 菜单开着时按在外面：关不关、吃不吃归交互内核（施工单第 17 刀）
       const eaten = receiver.pressAnywhere({ onViewport: p.onViewport, where: p.where });
       if (!eaten && p.onViewport) watch?.press?.({ device: p.device, button: p.button, mods: p.mods });   // 只看的口（第 18 刀）
@@ -269,5 +279,5 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     },
     onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
-  return { dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); if (onScreen) { win.removeEventListener("blur", releaseHeld); onScreen.releaseAll(); } } };
+  return { keyboardPlace: () => place, dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); if (onScreen) { win.removeEventListener("blur", releaseHeld); onScreen.releaseAll(); } } };
 }
