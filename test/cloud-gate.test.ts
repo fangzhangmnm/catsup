@@ -248,8 +248,8 @@ describe("闸门栈（同步闸门的形状，WeebPaint lockSyncGate）", () => 
     a.close("x"); eq(await a.result, "x"); assert(!s.isUp());
     a.close("y"); eq(await a.result, "x", "只结一次");
   });
-  it("闸门进输入闸的名册（吞不吞的规则在 input-gate.test.ts）；门口在 window 捕获阶段吞键盘和按下，不吞 pointerup（手势正按着时别卡死）", () => {
-    const sheets = readFileSync("src/app/ui/sheets.ts", "utf8"), dom = readFileSync("src/app/input-dom.ts", "utf8");
+  it("闸门进输入闸的名册（吞不吞的规则在 input-gate.test.ts）；门口（老程序 src/app/main.ts）在 window 捕获阶段吞键盘和按下，不吞 pointerup（手势正按着时别卡死）", () => {
+    const sheets = readFileSync("src/app/ui/sheets.ts", "utf8"), dom = readFileSync("src/app/main.ts", "utf8");
     assert(/label: "同步闸门", rank: 450, root: "#syncGate", up: \(\) => _gate\.isUp\(\)/.test(sheets), "闸门在名册上");
     const m = /GUARDED: [^=]*= \{([^}]*)\}/.exec(dom); assert(m, "清单");
     for (const t of ["keydown", "pointerdown", "wheel", "contextmenu"]) assert(m![1].includes(`${t}:`), t);

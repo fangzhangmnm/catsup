@@ -78,6 +78,7 @@ import "./look-axes.test.ts";   // 画风工单第 2 刀：七条轴 → 引擎�
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
 import "./input-module-entry-guard.test.ts";   // 输入模块的入口：两个目录以外只从 input-abstraction/index.ts 取，设备层不认识上层（施工单第 11 刀，2026-12-11 Opus）
+import "./input-listen-guard.test.ts";   // 输入模块的第二层守卫：从 boot.ts 走得到的代码里，输入模块以外不在 window、document、画布上听输入（施工单第 19 刀，2026-12-11 Opus）
 import "./camera-module.test.ts";   // 摄像机模块：视角音位 → 转 / 平移 / 缩放（输入模块施工单第 13 刀，2026-12-11 Opus）
 import "./tool-phonology.test.ts";   // 每把工具自己声明音系（输入模块施工单第 14 刀，2026-12-11 Opus）
 import "./tool-base.test.ts";   // 大刀第三十八刀：工具的底座三道常驻检查（经底座跑 = 直接跑、取消不留痕、锁着能选不能动）（2026-11-26 Opus）

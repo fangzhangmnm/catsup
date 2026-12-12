@@ -14,7 +14,8 @@ import { resolvedBrushOf, strokeSmoothOf, brushUnusableWhy, CANVAS_HOST, BRUSHES
 import { StrokeClock } from "../controller/stroke-clock.ts";
 import { createPaintBrushes } from "./paint-brushes.ts";
 import { CHECK_EVERY, displayDiag, DISPLAY_PATHS, DISPLAY_PATH_LABELS, MIPS_OF } from "../paint/display-diag.ts";
-import { inputGate, installInputDom } from "./input-dom.ts";
+import { inputGate } from "./input-dom.ts";
+import type { Source } from "../controller/input-gate.ts";
 import { planeLockLabel } from "../editor/locks.ts";
 import { snapSwitchLook, snapSwitchSay } from "../editor/grid-state.ts";
 import { PICK_KINDS, pickAfter, pickSay, type PickKind, type PickSet } from "../controller/pick-kinds.ts";
@@ -251,6 +252,50 @@ const HINT_EDIT = "原地编辑：镜头钉在这里，工具照常用（右键�
 const HINT_WALK_TOUCH = "步行：左边按住拖 = 走（推出圈外 = 跑）· 右边拖 = 看 · 跳 / 蹲 · 上面「原地编辑」「离开」";
 const HINT_LOCKED = "锁着：看、选、量、进去走都行，改不了；☰「解锁」放开";   // 演示锁（周账 F-124）：锁着时的常驻提示；工具指针被挡在手势路由（toolBlocked）时也说这句
 const hintDefault = (): string => (vr?.isPresenting() ? HINT_VR : locomotion?.isPlacing() ? HINT_PLACE : locomotion?.isEditInPlace() ? HINT_EDIT : locomotion?.isWalking() ? (TouchControls.available() ? HINT_WALK_TOUCH : `${HINT_WALK} · Tab 原地编辑 · Esc 离开`) : editor?.locked ? HINT_LOCKED : HINT_DEFAULT);
+
+// ---------- 输入闸的门口（老程序专用）----------
+// 2026-12-11 从 src/app/input-dom.ts 原样搬来（输入模块施工单第 19 刀，Claude Opus 5.5）：只有老程序装它；新程序从 src/app/boot.ts 走得到的代码不在 window 上听输入。
+// 这里只管「事件 → 问闸 → 吞不吞」。从 sheets.ts 搬来（工单 C 的同步闸门输入锁，WeebPaint QA 2026-08-21 同一课：遮罩挡得住指针，挡不住 window 上的键盘分发），推广到所有写了 root 的模态面。
+//   pointerup / pointermove / keyup 不吞：面升起的时候手势可能正按着，吞了抬起会把手势和键态卡死（升起之后的新按下才吞）。
+const GUARDED: Readonly<Record<string, Source>> = {
+  keydown: "key", keypress: "key",
+  pointerdown: "pointer", mousedown: "pointer", dblclick: "pointer", click: "pointer", contextmenu: "pointer",
+  touchstart: "touch", wheel: "wheel",
+};
+
+/** 这一下归浏览器、不归 app：Tab 挪焦点（面开着时要能挪到面上的钮）、刷新、开发者工具。面卡死的时候人还得能刷新。 */
+function browserKey(e: KeyboardEvent): boolean {
+  if (e.key === "Tab" || e.key === "F5" || e.key === "F12") return true;
+  return (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r";
+}
+function swallow(e: Event): void { e.stopImmediatePropagation(); e.preventDefault(); }
+
+function guard(e: Event): void {
+  const source = GUARDED[e.type];
+  if (e.type === "keydown" && (e as KeyboardEvent).key === "Escape") {
+    if (inputGate.escape() !== "none") swallow(e);   // Esc 只给最上面那个面，不往下传（以前关完弹窗再传到编辑器，顺手把人从组件里退出来）
+    return;
+  }
+  if (!e.isTrusted) return;   // 程序发的不是人按的：下载的 a.click()、文件框的 input.click() 在忙碌遮罩底下也得走通；第二层（消费者自检）还会再问一次
+  if (source === "key" && browserKey(e as KeyboardEvent)) return;
+  const target = e.target as { closest?: (sel: string) => unknown } | null;
+  if (inputGate.blocks(source, (root) => !!target?.closest?.(root as string))) swallow(e);
+}
+
+/** 焦点在能打字的控件上：键盘归它（数值框、改名框、搜索框）。看 activeElement，不看事件目标：闸要能在没有事件的时候回答。 */
+function isTextEl(el: Element | null): boolean {
+  if (!el) return false;
+  return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable === true;
+}
+
+let installed = false;
+/** 开机最早装：window 上的捕获监听按注册先后跑，门口要排第一。 */
+function installInputDom(): void {
+  if (installed) return;
+  installed = true;
+  for (const type of Object.keys(GUARDED)) window.addEventListener(type, guard, { capture: true, passive: false });
+  inputGate.face({ kind: "text", label: "文本框", rank: 10, up: () => isTextEl(document.activeElement) });
+}
 
 // ---------- Editor ----------
 let _session: Session | null = null;   // editor.host.changed 要同步喂 session（lazyblank 首笔安家）；session 在 editor 之后才建

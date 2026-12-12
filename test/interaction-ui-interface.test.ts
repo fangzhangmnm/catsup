@@ -52,12 +52,7 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     const marks = (await read("src/user-space/interaction/periphery/marks.ts")).replace(/^\s*\/\/.*$/gm, "");
     assert(!/\b0x[0-9a-fA-F]{6}\b|Px\b/.test(marks), "翻译里不出现颜色值和像素数（归画风 src/look/aux.ts）");
   });
-  // UX 表第 36 件（2026-12-02 Claude Fable 5.2）：整页只在输入抽象层听键盘；输入只进交互内核的 kernel.input。
-  it("键盘只在输入抽象层听：总接线、适配器、交互内核里没有键盘的监听", async () => {
-    const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[] };
-    const files = ["src/app/boot.ts", ...["src/user-space/ui-adapter", "src/user-space/interaction"].flatMap((d) => fs.readdirSync(new URL(`../${d}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${d}/${n}`))];
-    for (const f of files) assert(!/["'`]key(down|up|press)["'`]/.test(await read(f)), `${f} 里有键盘的监听（键盘只在 src/user-space/input-devices/keyboard-input-router.ts 听，键经 kernel.input.key 进交互内核）`);
-  });
+  // UX 表第 36 件「键盘只在输入抽象层听」（2026-12-02 Claude Fable 5.2）2026-12-11 并进了 test/input-listen-guard.test.ts（输入模块施工单第 19 刀：从 boot.ts 走得到的代码，输入模块以外不在整页、画布上听输入）。
   it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是十三个成员（2026-12-02 加 wheel，user「同意」；12-11 输入模块施工单第 15 刀加 confirm、cancel，第 17 刀加 pressAnywhere）", async () => {
     const boot = await read("src/app/boot.ts");
     assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart|borrow|putBack|gestureWheel)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");

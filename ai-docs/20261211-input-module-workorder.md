@@ -204,3 +204,14 @@ user 12-11：「catsup 输入 18 显示按键改成从输入模块拿。 输入�
 - **测试**：类型检查过；全套 989 过、4 红（照旧那 4 条：随机乱走的吸附数三条、`scripts/probe-paint-display.mts` 撞 import 守卫），和这一刀无关。没在浏览器里按过：无头浏览器的探针这次被这台机器的权限拦下了。
 - 第 19 刀（上第二层守卫）前面的四刀到这里都做完了。
 
+
+## 十六、第 19 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-19`，v0.23.64）
+
+user 12-11：「catsup 输入 19 上第二层守卫。输入模块以外，从 boot.ts 能走到的代码，不许在 window、document、画布上听指针、键盘、滚轮、右键。在自己的界面元素上听可以，输入框里的回车、Esc 也可以。现有那条「键盘只在输入抽象层听」的守卫并进来 开worktree做，做好合」。
+
+- **守卫** = `test/input-listen-guard.test.ts`（登记在 `test/run.mjs`）：顺着相对 import 从 `src/app/boot.ts` 走（第三方的 `vendor/` 不看），`input-devices/`、`input-abstraction/` 以外，去掉注释之后找 `addEventListener` 和 `on<事件> =`：事件是指针（含 mouse、touch）、键盘、滚轮、右键、点，对象是 window、self、globalThis、document（和它的 body、documentElement）、ownerDocument、defaultView、不写对象的、名字里带 canvas 的 = 红。事件不是字面量的（循环里递的）挂在这些对象上也算。挂在自己元素上的不管，所以界面元素听自己、输入框听自己的回车和 Esc 都不用写例外。头一条测试是认法本身的对照（几段写好的代码认不认）。没有例外名单。
+- **并进来的**：`test/interaction-ui-interface.test.ts` 里「键盘只在输入抽象层听」那一条拿掉了，留一行注释指过来。老的那条在 `boot.ts`、`ui-adapter/`、`interaction/` 里连「在自己元素上听 keydown」都不许；新的照 user 的定义，在自己元素上听可以。
+- **唯一撞上的：输入闸的门口**（`src/app/input-dom.ts` 的 `installInputDom`：window 捕获阶段听按下、键盘、滚轮、右键，问闸、吞不吞）。新程序从没装过它（只有老程序 `src/app/main.ts` 叫；新程序里问闸的是 `attachInput` 的 `gate`），但 `boot.ts` 引 `input-dom.ts` 拿闸的实例，代码走得到。改成：门口那段原样搬进老程序 `src/app/main.ts`（不导出），`input-dom.ts` 只剩闸的实例 `inputGate`。新程序的行为不变。`test/cloud-gate.test.ts` 里查门口吞哪几种事件的那一条改读 `main.ts`。
+- **守卫看不到的**（不在这个仓的代码里）：内部库自己在整页上听的——界面零件库的 `tree-drag`（拖的时候 window 上听 pointermove / up / cancel、keydown）、`popup-menu`（document 上听 pointerdown、keydown），图库包的图库页（document 上听 pointerdown / up / cancel）。新程序用没用到零件库那两样没核。拖文件进来（`document-page.ts` 的 window dragover / drop）、参考窗的 window paste 不算输入的事件，守卫不管。
+- **测试**：类型检查过；全套 990 过、4 红（照旧那 4 条：随机乱走三条、自由建模模块的边一条）。反证：把 main 上的 `input-dom.ts` 放回去，守卫红在 `src/app/input-dom.ts：type @ window`。`api/` 重打（`input-dom.d.ts` 少了 `installInputDom`）。
+- 这张表的 15–19 刀到这里都做完了。
