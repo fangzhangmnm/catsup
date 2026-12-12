@@ -319,3 +319,38 @@ user 12-12：「catsup api第5刀做」。worktree `typed-api-5`。`src` 一行�
 2. **`doc.*`（在文档外面的那一类）没有「登记的命令 = `ApiOutsideCommandMap`」的编译时断言**；一份文档里的 110 条有（`ModulesMatchCommandMap`）。
 3. **`CommandContext` 没有收整条 `ApiCall` 的入口**：selection-broadcasting 的 `call(ctx, c: ApiCall)` 里拆成 `ctx.call(c.name, c.args)`，名字和参数的对应编译器没有查（correlated union）。
 4. **`experiments/20261210-paint-14-shared-graphics/page.ts`** 照现行的命令名改过，没有在无头浏览器里跑。
+
+## 第 6 刀（补的）：收工时留下的四件小事
+
+> 2026-12-12，设计会话（Claude Fable 5.2）写。user：「倒角工具我能开一个opus一口气做一下吗，写一下补充的工单第六刀」。一个会话做完；建议模型 = Opus。
+> 起手句：「catsup：照 ai-docs/20261212-typed-api-workorder.md 做第 6 刀，开 worktree 做，做好合」。
+
+先读本页第三节（设计）和上面「收工」一节。四件互不相干，照下面的先后做，每件一个提交也行、合成一个也行。
+
+**① 倒角工具：工具选项的值进命令参数的那一段（主要的一件）**
+
+- 现在的样子（`src/freeform/tools/bevel.ts`）：工具选项读进 `extra`，类型是 `Record<string, string | number | boolean>`（第 95–100 行一带）；`callsFor` 里三个循环照 `typeof` 把值收进命令的参数，不是那一种的不带、不说话（第 107–110 行）。
+- 要的样子：
+  - 类型只在一处收窄：工具选项的值进 `extra` 的那一处（读 `tb[k]` 的地方，和「给上一步打数」的面板把值写回 `ex` 的地方）。`Extra` 的类型改成从命令的参数类型来的——`Partial<Pick<BevelSharedArgs, 那十个键>>` 加上 `percent`——之后 `callsFor` 里直接展开进参数，三个 `typeof` 的循环删掉。
+  - 进门那一处遇到值不是这个参数要的那一种（工具选项的声明和命令的参数对不上，是写程序的人的错）= 抛，报出是哪个选项、要的是哪一种、给的是什么。工具的底座会把它接成「没做成：……」。不许不带、不说话。
+  - 怎么知道每个键要哪一种：照 `src/controller/tool-options.ts` 里这把工具每个选项的声明（`en` / `bo` / 数的那几种）；先看那个文件有没有现成的按种类读值的函数，有就用，没有就在倒角工具里写一个小的，不改 `tool-options.ts` 的对外的样子。
+- 不做的：不把整个工具选项系统改成带类型的（见下面「记一笔」）。
+- 核对：类型检查；`npm test`；倒角工具有测试就点名跑。行为上正常的选项值和改之前一样（参数一样）。
+
+**② `doc.*`：登记的命令 = `ApiOutsideCommandMap` 的编译时断言**
+
+- 照一份文档里那 110 条的做法（`ModulesMatchCommandMap`，`src/app/boot.ts` 的 `API_MODULES` 旁边那一句）：在文档外面的那一类的模块带着命令名的字面量类型，建 `OutsideDocumentRegistry` 的地方（总接线）和 `scripts/gen-commands.mts` 各断言一句。
+- 核对：从名单里临时去掉 `doc` 这一家，那一行编译不过；改回去。
+
+**③ `CommandContext` 加收整条的入口**
+
+- `CommandContext.call` 加一个重载：`call(c: ApiCall): CallResult`（登记处的 `#call` 照旧，只是多一种收法）。`src/systems/selection-broadcasting/commands.ts` 里的 `call(ctx, c: ApiCall)` 改成整条递，不拆成名字和参数。
+- 别的系统里有同一种「拆开再叫」的一起改。
+
+**④ 绘制的探针页在无头浏览器里跑一次**
+
+- `node experiments/20261210-paint-14-shared-graphics/run.mjs <输出文件夹>`（无头）。第 5 刀照现行的命令名改过 `page.ts`，没有跑过。跑不过 = 照报的错改探针页；是程序的毛病就停下来报，不在这一刀里修程序。
+
+**规矩**：开 worktree 做；类型检查和 `npm test` 绿；`bash scripts/ship-main.sh --local <分支>` 合回 main；不推开发版、不升补丁号。收工时在本页末尾写「第 6 刀做出来的样子」，里面一行测试记录（跑了哪一档、结果、在哪个提交上）。起名、说话照用语规范；接不上的地方停下来报。
+
+**记一笔（不在这一刀里做）**：倒角工具这一段的根子是工具选项的值在类型上只知道是「字、数、真假之一」（`OptionValue`），每个选项的声明其实知道自己是哪一种。哪一天第二把工具也要把选项的值交给命令的参数，就该让工具选项的声明带着字面量类型、读出来的值照声明有类型，和这张工单对命令做的是同一件事；到那时候单开一件。
