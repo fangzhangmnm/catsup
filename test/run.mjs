@@ -77,6 +77,8 @@ import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放�
 import "./look-axes.test.ts";   // 画风工单第 2 刀：七条轴 → 引擎的旋钮、入口树的叶子、文件里的检查（前身 = minccino-preset.test.ts，大刀第三十三刀从 run-old.mjs 挪来；2026-12-10 Opus）
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
+import "./kernel-cancel-and-keys.test.ts";   // 交互内核：取消的先后、右键页开着时按快捷键（输入模块施工单第 21 刀，2026-12-11 Opus）
+import "./input-long-press.test.ts";   // 输入模块：长按 → 右键，笔要先重按（施工单第 24 刀，2026-12-11 Opus）
 import "./on-screen-keys.test.ts";   // 屏幕上的修饰键：工具栏上的 Shift 钮（2026-12-11 Opus）
 import "./input-module-entry-guard.test.ts";   // 输入模块的入口：两个目录以外只从 input-abstraction/index.ts 取，设备层不认识上层（施工单第 11 刀，2026-12-11 Opus）
 import "./input-listen-guard.test.ts";   // 输入模块的第二层守卫：从 boot.ts 走得到的代码里，输入模块以外不在 window、document、画布上听输入（施工单第 19 刀，2026-12-11 Opus）

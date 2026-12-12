@@ -27,5 +27,6 @@ export interface UiAdapterPlaces {
  *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
 export declare function mountUiAdapter(d: {
     readonly ui: InteractionUiInterface;
-    readonly places: UiAdapterPlaces;
+    readonly places: UiAdapterPlaces; /** 屏幕上的修饰键按住、松开（工具栏上的 Shift 钮；壳接到输入模块）。不给 = 钮不露。 */
+    readonly holdKey?: (key: "shift", down: boolean) => void;
 }): readonly AdapterPart[];

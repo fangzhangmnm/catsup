@@ -1,5 +1,5 @@
 import type { ContextBand, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
-type Band = "edit" | "hierarchy" | "select" | "layer";
+type Band = "edit" | "part" | "parent" | "modifier" | "select" | "layer";
 /** fixed = 编辑的固定段；cell = 摆成格子（编辑里 = 推荐的候选，同时也进「更多编辑」）；more = 只在「更多 ›」里。 */
 type Tier = "fixed" | "cell" | "more";
 interface Row {

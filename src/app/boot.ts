@@ -61,8 +61,8 @@ import { resolvedLook } from "../look/stored.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-groups.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { Devices, OnScreenKeys, attachInput } from "../user-space/input-abstraction/index.ts";
-import { pressPulse } from "./ui/press-pulse.ts";
+import { Devices, OnScreenKeys, attachInput, isTextControl } from "../user-space/input-abstraction/index.ts";
+import { pressPulse, longPressRing } from "./ui/press-pulse.ts";
 import { openMenusPort } from "./ui/open-menus.ts";
 import { inputGate } from "./input-dom.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
@@ -186,8 +186,20 @@ const pageWindows = {
     });
   },
 };
-// 输入闸的名册：参考窗有焦点 = 键盘归它（空格、← →、逗号句号 = 播放、逐帧），不进交互内核。
-inputGate.face({ kind: "refwin", label: "参考窗", rank: 20, up: () => referenceHost.hasFocus() });
+// 键盘归哪一块（输入模块施工单第 22 刀，2026-12-11；user 12-11 暂定：「有悬停的（鼠标、近屏的笔）看指针在哪，没有悬停的（手指）看最后按在哪」）：
+//   那一点由输入模块答（attachInput 交回的 keyboardPlace；网页上 = 那一下的 composedPath），在不在参考窗的地盘里在这里认。
+//   以前看浏览器的焦点：点过窗身再点视口，按在画布上不挪焦点（画布的按下 preventDefault），键一直留在窗上、进不了三维。
+let keyboardPlace: () => unknown = () => null;
+const inReferenceWindow = (where: unknown): boolean => referenceHost.isOpen() && Array.isArray(where) && where.includes(referenceHost.el);
+// 输入闸的名册：键盘归参考窗 = 键（空格、← →、逗号句号 = 播放、逐帧）给它，不进交互内核。
+inputGate.face({ kind: "refwin", label: "参考窗", rank: 20, up: () => inReferenceWindow(keyboardPlace()) });
+/** 浏览器的焦点跟着键盘归的那一块走（库自己的键、粘贴照焦点认；焦点留在窗上而键归三维 = 一下键两边都收）。焦点在能打字的控件上不动（打字不跟着指针走）。 */
+const followKeyboard = (where: unknown): void => {
+  const on = inReferenceWindow(where);
+  if (isTextControl(document.activeElement)) return;
+  if (on) { if (!referenceHost.hasFocus()) referenceHost.el.focus({ preventScroll: true }); }
+  else if (referenceHost.hasFocus()) referenceHost.el.blur();
+};
 
 // ---------- 相机：工作台的值 ↔ OrbitCamera ----------
 const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
@@ -312,7 +324,8 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
-  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse, watch: keyCast.watch, onScreen: onScreenKeys });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse, onLongPress: (e) => longPressRing(e), watch: keyCast.watch, onScreen: onScreenKeys, onKeyboardPlace: followKeyboard });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  keyboardPlace = input.keyboardPlace;
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
   const uiParts = mountUiAdapter({ ui: interaction.ui, places, holdKey: (key, down) => (down ? onScreenKeys.press(key) : onScreenKeys.release(key)) });
