@@ -405,6 +405,8 @@ export const TOOL_OPTIONS = {
     segments: { kind: "number", label: "段数", def: 12, min: 2, max: 96, step: 1, scope: "session" },
   },
   /** 轴工具两种（user 2026-10-25「轴工具能不能不设置方向，就设置点，有两种模式？」「默认是只设置点」）：只设原点 = 点一下、朝向不变；原点 + 方向 = 原来的三下。 */
+  /** 原点工具（2026-12-11）：拖把手挪原点、转轴；吸附那一组和变换共用（share）。 */
+  origin: { ...ALIGN },
   axes: {
     mode: { kind: "enum", label: "设什么", values: [{ id: "point", label: "只设原点" }, { id: "full", label: "原点 + 方向" }], def: "point", scope: "session" },
   },

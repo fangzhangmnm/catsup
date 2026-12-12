@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 108 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 110 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -16,10 +16,10 @@ API 总的号：2.0.0
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.0.0（adapter）
-- `modifier` 2.0.0（系统层）
+- `modifier` 2.1.0（系统层）
 - `paint` 2.0.0（系统层）
-- `part` 2.0.0（系统层）
-- `selection` 2.0.0（系统层）
+- `part` 2.1.0（系统层）
+- `selection` 2.1.0（系统层）
 - `uv` 2.0.0（系统层）
 - `doc` 2.0.0（在文档外面）
 
@@ -1037,7 +1037,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（27 条）
+## 系统层（29 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1061,6 +1061,16 @@ Applies a modifier: what the definition's modifiers make, from the first item up
 - 参数：
   - `asset`（必有）：guid — The definition that carries the modifiers.
   - `modifier`（必有）：guid — The modifier item, by its guid.
+
+### modifier.copy_all
+
+Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. Used when elements are separated into a new definition (Blender's Separate keeps the modifiers). The source has no modifiers = nothing is written.
+
+- 模块：modifier
+- 参数：
+  - `asset`（必有）：guid — The definition whose modifiers are copied.
+  - `dest`（必有）：guid — The definition that gets the copies.
+  - `new_modifiers`（必有）：list of guid（不许重）（可以空） — One new guid per item of the source's modifiers list, in its order. The wrong count = nothing is done (needModifierGuids says how many).
 
 ### modifier.move
 
@@ -1138,6 +1148,15 @@ Makes a new empty definition of the given geometry type (no geometry yet) and pl
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees.
     - `scale`（可省）：tuple [number, number, number]
+
+### part.align_axes
+
+Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is: a part whose scale is not uniform would shear (wouldShear; apply its scale first).
+
+- 模块：part
+- 参数：
+  - `owner`（必有）：guid — The asset whose parts list is edited.
+  - `part`（必有）：string — The part, in the owner's parts.
 
 ### part.apply_scale
 
@@ -1221,21 +1240,25 @@ Copies the one asset the given parts place to a new guid and makes those parts p
 
 ### part.reset_origin
 
-Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero, its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).
+Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero (or only the given components of it, in the owner's coordinates), its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).
 
 - 模块：part
 - 参数：
   - `owner`（必有）：guid — The asset whose parts list is edited.
   - `part`（必有）：string — The part, in the owner's parts.
+  - `axes`（可省）：list of string（不许重） — x / y / z: which components of the part's position become zero, in the owner's coordinates (2026-12-11; the origin tool's per-axis buttons). Default: all three.
 
 ### part.set_origin
 
-Moves the origin of a definition to the given point of its current coordinates, and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its position compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, or when it has geometry no engine can move as a whole.
+Moves the origin of a definition to the given point of its current coordinates, and optionally turns its axes (rotation), and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its placement compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, when it has geometry no engine can move as a whole, or when turning the axes would give a part that places it a shear (its scale is not uniform; wouldShear).
 
 - 模块：part
 - 参数：
   - `asset`（必有）：guid — The definition whose origin moves.
   - `origin`（必有）：tuple [number, number, number] — The new origin, in the definition's current coordinates.
+  - `rotation`（可省）：record { axis, angle } — The new axes: the current axes turned by this rotation (about the new origin). Default: the axes stay.
+    - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
+    - `angle`（必有）：number — Degrees.
 
 ### part.set_parent
 
@@ -1304,6 +1327,7 @@ Makes what is selected in this layer a component (SketchUp's Make Component; wit
     - `scale`（可省）：tuple [number, number, number]
   - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer.
   - `before`（可省）：string — Only with dest_path: the part of dest_path the new part is put in front of (default: last).
+  - `new_modifiers`（可省）：list of guid（不许重）（可以空） — Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along.
 
 ### selection.delete
 

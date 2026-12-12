@@ -133,6 +133,21 @@ export const applyDir = (m: Xform, d: Pt3): Pt3 => ({
   y: m[4] * d.x + m[5] * d.y + m[6] * d.z,
   z: m[8] * d.x + m[9] * d.y + m[10] * d.z,
 });
+/** 3×4 仿射变换的逆；不可逆（线性那一块的行列式是 0）= null。（2026-12-11 Claude Opus 5.5：transform.ts、hierarchy-items.ts、create.ts、selection-marks 各抄过一份，新写的用这一份。） */
+export function invertXform(m: ArrayLike<number>): Xform | null {
+  const [a, b, c, tx, d, e, f, ty, g, h, i, tz] = Array.from(m);
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+  if (!det || !Number.isFinite(det)) return null;
+  const r = [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((x) => x / det);
+  return [r[0], r[1], r[2], -(r[0] * tx + r[1] * ty + r[2] * tz), r[3], r[4], r[5], -(r[3] * tx + r[4] * ty + r[5] * tz), r[6], r[7], r[8], -(r[6] * tx + r[7] * ty + r[8] * tz)];
+}
+/** 线性那一块是不是「旋转 × 等比缩放」（可以带镜像）：交回 { s = 缩放倍数, det 的正负 }；不是（不等比、带切变）= null。 */
+export function conformalOf(m: ArrayLike<number>): { readonly s: number; readonly sign: 1 | -1 } | null {
+  const cx = { x: m[0], y: m[4], z: m[8] }, cy = { x: m[1], y: m[5], z: m[9] }, cz = { x: m[2], y: m[6], z: m[10] };
+  const sx = dot3(cx, cx), sy = dot3(cy, cy), sz = dot3(cz, cz), tol = 1e-9 * Math.max(sx, sy, sz);
+  if (Math.abs(sx - sy) > tol || Math.abs(sx - sz) > tol || Math.abs(dot3(cx, cy)) > tol || Math.abs(dot3(cx, cz)) > tol || Math.abs(dot3(cy, cz)) > tol) return null;
+  return { s: Math.sqrt(sx), sign: dot3(cx, cross3(cy, cz)) < 0 ? -1 : 1 };
+}
 
 // rayPlane / closestOnAxis：上岸表第 101 件从 src/view/camera.ts 原样搬来（纯数学，吸附和相机都用；吸附不 import 相机目录）。moved 2026-11-29 by Claude Opus 5.5
 /** 射线∩平面（n·p=d）；近平行 → null。 */

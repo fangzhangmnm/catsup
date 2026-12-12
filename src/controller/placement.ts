@@ -85,7 +85,8 @@ export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>
     { id: "edit", pinned: ["knife", "extrude"], pool: ["loop_cut", "inset", "bevel", "poly_build", "target_weld", "shrink", "scale", "bridge", "loft"], budget: 3, room: 9 },
     { id: "mark", pinned: ["edge_mark"], pool: [], budget: 0 },   // 三区只留边标注（user 12-11「三区只留一个边标注（以后退役）」）
     // 四区只留坐标架（user 12-11）；卷尺、量角器、圆规不上栏，只在「…」里
-    { id: "measure", pinned: ["axes"], pool: ["tape", "protractor", "compass"], budget: 0 },
+    // 那一格现在是原点工具，坐标架（还没做）和它合租、排在「…」里（user 2026-12-11：「改成原点工具，然后合租座标架，以后慢慢想要不要」）
+    { id: "measure", pinned: ["origin"], pool: ["axes", "tape", "protractor", "compass"], budget: 0 },
   ],
 };
 
