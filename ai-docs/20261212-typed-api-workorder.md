@@ -11,7 +11,7 @@
   - 「这种错要到运行时才报「没有这条命令」。 这个运行时要接住，然后也希望加上静态检查」——定了，写进第 4 刀。
   - 「我想要一个是方便吃书改名字，不光是名字还有签名。我还希望能自动生成api documentation之类的东西或者快捷键表」——改名字、改签名是这张工单的目标；快捷键表不在这张工单里（键位住 `src/controller/keymap.ts`，不在 API 里）。
   - 活的量大就要工单：「如果是后者的话那么你给我工单」。
-- **定了**：用 string literal type 叫命令、总表由各模块中心登记（declaration merging）。user 12-12：「string literal type（单例类型） 好……那么按照modern typescript的best practice去做吧」；问了「能不能每个系统中心化地登记，这个会简单问题复杂化吗」，设计会话答的是每家多一行、和运行时的登记是同一件事。user 没有逐字说「declaration merging 可以」，是设计会话照上面两句读的。
+- **定了**：用 string literal type 叫命令、总表由各模块中心登记（declaration merging）。user 12-12：「string literal type（单例类型） 好……那么按照modern typescript的best practice去做吧」；问了「能不能每个系统中心化地登记，这个会简单问题复杂化吗」，设计会话答的是每家多一行、和运行时的登记是同一件事。同日 user 明说：「Declaration merging 看懂了，可以，我本来就喜欢这么写」。
 - **定了**：元婴自己给 28 条命令写参数的类型，API 的声明和它对账（第三节第 5 条）。user 12-12：「如果这个类型不是api需要类型，而是元婴地interface没有做typed的话，那么方案B确实应该」。
 - **定了**：不设不查类型的口。user 12-12：「好那么不要untypedcall」。
 - **第零刀做了（2026-12-12）**：语言服务。user 12-12：「第零刀还是开一个session我们一起装一下插件，或者评估一下是否需要装」；评估之后 user：「好，那么拍，不装语言服务」。不装插件，仓里放脚本 `scripts/ts-lang.mts`（找引用、转到定义、看类型、照符号改名）。本页说「F2」「语言服务的重命名」的地方 = `node scripts/ts-lang.mts rename`。见本页末尾「第零刀做出来的样子」。
