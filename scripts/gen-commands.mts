@@ -10,7 +10,7 @@
 // edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：照 APIRegistry 写——每条命令的说明和参数的 schema 现在住 API 那边（src/systems/api）；
 //   按「程序在哪一层」分段（文件模型 API / adapter / 系统层）；页首多一节「模块和号」（API 总的号、每个模块的号）。
 //   号的快照就是这一页（user 2026-12-05「可以考虑，试行」）：升 app 的版本号时 scripts/api-out-the-door.mts 拿这一页和上一次升号时的那一页比。
-import type { ApiOutsideSurface } from "../src/systems/api/index.ts";
+import type { ApiOutsideSurface, OutsideModulesMatchCommandMap } from "../src/systems/api/index.ts";
 import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ModulesMatchCommandMap, type CommandLayer, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
@@ -90,7 +90,10 @@ export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] =
 }
 
 /** 产品里在文档外面的那一类有哪些模块（和总接线 src/app/boot.ts 建登记处时递的一样）。 */
-export const PRODUCT_OUTSIDE: readonly ApiOutsideSurface[] = [DOC_SURFACE];
+export const PRODUCT_OUTSIDE = [DOC_SURFACE] as const satisfies readonly ApiOutsideSurface[];
+// 静态检查（同 src/app/boot.ts 的 OUTSIDE_MODULES 那一句）：这张名单里各模块的条目名并起来 = ApiOutsideCommandMap 的名字，一字不差；差了这一行编译不过。
+const PRODUCT_OUTSIDE_MATCH_COMMAND_MAP: OutsideModulesMatchCommandMap<typeof PRODUCT_OUTSIDE> = true;
+void PRODUCT_OUTSIDE_MATCH_COMMAND_MAP;
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
 export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API] as const;
 // 静态检查（同 src/app/boot.ts 的 API_MODULES 那一句）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差；差了这一行编译不过。

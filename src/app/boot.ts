@@ -40,7 +40,7 @@ import { EXPORT_MENU } from "../user-space/interaction/ui-interface.ts";
 import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
-import { APIRegistry, DOCUMENT_MODEL_API, OutsideDocumentRegistry, commandsThroughApi, type ModulesMatchCommandMap } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
+import { APIRegistry, DOCUMENT_MODEL_API, OutsideDocumentRegistry, commandsThroughApi, type ModulesMatchCommandMap, type OutsideModulesMatchCommandMap } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
 import { UV_API, UV_REGISTRATION } from "../systems/uv/index.ts";   // 绘制工单第 5 刀：UV 系统的命令（uv.layout、uv.snap）
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../systems/modifiers/index.ts";   // 修改器工单第 2 刀：修改器系统的命令、modifiers 这个 property 的定义
 import { PARTS_API } from "../systems/parts/index.ts";   // 部件引擎工单第 3 刀：部件引擎的命令
@@ -462,7 +462,11 @@ showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。
 //   交互内核的「文档的口」：doc.* 里登记过的经登记处叫（界面点的、键表认出的、以后的脚本和 MCP 是同一个门）；只有界面才有的图库页交给文档的生命周期；读不了的数据那一页（大纲窗）经 carried / carriedToggle。
 //   做成没成从 state().note 出来；这里只接住没人接的错。
-const outsideApi = new OutsideDocumentRegistry([docModule(lifecycle)]);
+const OUTSIDE_MODULES = [docModule(lifecycle)] as const;
+// 静态检查（同上面 API_MODULES 那一句；给 API 加类型的工单第 6 刀）：这张名单里各模块的条目名并起来 = ApiOutsideCommandMap 的名字，一字不差；差了这一行编译不过。
+const OUTSIDE_MODULES_MATCH_COMMAND_MAP: OutsideModulesMatchCommandMap<typeof OUTSIDE_MODULES> = true;
+void OUTSIDE_MODULES_MATCH_COMMAND_MAP;
+const outsideApi = new OutsideDocumentRegistry(OUTSIDE_MODULES);
 const documentPort = {
   state: () => lifecycle.state(),
   cursor: () => lifecycle.cursor(),
