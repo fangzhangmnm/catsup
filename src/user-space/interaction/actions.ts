@@ -289,7 +289,8 @@ export function openActions(d: ActionDeps): Actions {
   function zoom(toSelection: boolean): void {
     const w = world(), s = selectionView(doc.reader, scene, layerPath()), pts: { x: number; y: number; z: number }[] = [];
     const push = (k: number, i: number) => { const M = w.matrix(k), P = w.shape(k).points.position, x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; pts.push({ x: M[0] * x + M[1] * y + M[2] * z + M[3], y: M[4] * x + M[5] * y + M[6] * z + M[7], z: M[8] * x + M[9] * y + M[10] * z + M[11] }); };
-    if (!toSelection) { for (let k = 0; k < w.count; k++) for (let i = 0; i < w.shape(k).points.count; i++) push(k, i); }
+    // 缩放到全部 = 现在这一层里的全部（这一层自己和它下面的；根上 = 整个场景）。user 2026-12-11：「zoom to fit应该是当前层级」
+    if (!toSelection) { const L = layerPath(); for (let k = 0; k < w.count; k++) { const pk = w.path(k); if (pk.length >= L.length && L.every((x, i) => x === pk[i])) for (let i = 0; i < w.shape(k).points.count; i++) push(k, i); } }
     else if (s) {
       const k = w.find(s.layerPath);
       if (k >= 0) {
@@ -301,7 +302,7 @@ export function openActions(d: ActionDeps): Actions {
       }
       for (const part of s.parts) for (let j = 0; j < w.count; j++) { const pj = w.path(j); if (pj.length >= part.length && part.every((x, i) => x === pj[i])) for (let i = 0; i < w.shape(j).points.count; i++) push(j, i); }
     }
-    if (!pts.length) { d.say(toSelection ? "缩放到选区：没有选中的" : "缩放到全部：场景里没有东西"); return; }
+    if (!pts.length) { d.say(toSelection ? "缩放到选区：没有选中的" : layerPath().length ? "缩放到全部：这一层里没有东西" : "缩放到全部：场景里没有东西"); return; }
     d.camAct((c) => c.fitPoints(pts, d.vp));
     d.say(toSelection ? "缩放到选区" : "缩放到全部");
   }

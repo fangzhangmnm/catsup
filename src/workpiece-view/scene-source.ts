@@ -134,7 +134,7 @@ export class AssetSceneSource implements SceneSource {
     if (made) return made;   // 同一份留着的几何 = 同一份交出去的（没动的时候两次问是同一份）
     const attributes: Record<string, AttrArray> = { ...g.tris.attributes };
     for (const [column, a] of Object.entries(g.uvs)) attributes[uvAttribute(column)] = a;
-    const out: PoolGeometry = { tris: { count: g.tris.count, attributes, face: g.tris.face, ...(g.tris.copy ? { copy: g.tris.copy } : {}) }, groups: g.groups, lines: g.lines, points: g.points, ...(g.faceEdges ? { faceEdges: g.faceEdges } : {}),
+    const out: PoolGeometry = { tris: { count: g.tris.count, attributes, face: g.tris.face }, groups: g.groups, lines: g.lines, points: g.points, ...(g.faceEdges ? { faceEdges: g.faceEdges } : {}),
       imageMapping: g.imageMapping.map((r) => (r.image === null ? { name: r.name, uv: uvAttribute(r.uv) } : { name: r.name, texture: r.image, uv: uvAttribute(r.uv) })) };
     this.#withImages.set(g, out);
     return out;
