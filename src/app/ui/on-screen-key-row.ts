@@ -35,11 +35,22 @@ export function mountOnScreenKeyRow(el: HTMLElement, on: { readonly hold: (id: s
   holdBtn.addEventListener("touchstart", (ev) => { if (ev.cancelable) ev.preventDefault(); }, { passive: false });
   holdBtn.addEventListener("pointerdown", (ev) => {
     ev.preventDefault();   // 不抢焦点、不起选字
-    if (holding || !holdNow) return;
+    if (holding) { holding = { id: holding.id, pointer: ev.pointerId }; return; }   // 按着的时候又按一下 = 换成跟这根手指（前一根的抬起丢了也不会一直卡着）
+    if (!holdNow) return;
     holding = { id: holdNow.id, pointer: ev.pointerId }; holdBtn.classList.add("held"); on.hold(holdNow.id, true);
   });
   const onPointerEnd = (ev: PointerEvent): void => { if (holding && ev.pointerId === holding.pointer) letGo(); };
   for (const t of ["pointerup", "pointercancel", "lostpointercapture"] as const) holdBtn.addEventListener(t, onPointerEnd);
+  // ④ 松开另认触摸自己的抬起（v0.23.76 起 iPad 上按着时笔能多选了，但手指松开钮弹不起来；user 12-11：「按钮卡住的时候可以多选，但是按钮弹不起来」）：
+  //   拦了 touchstart、又不显式捕获之后，这根手指抬起的 pointerup 在 iOS 上没交到钮上。触摸事件一定交回按下时的那个元素：
+  //   屏幕上已经没有落在钮上的手指了 = 松开。
+  const onTouchEnd = (ev: TouchEvent): void => {
+    if (!holding) return;
+    for (const t of Array.from(ev.touches)) if (t.target instanceof Node && holdBtn.contains(t.target)) return;   // 还有手指按在钮上
+    letGo();
+  };
+  holdBtn.addEventListener("touchend", onTouchEnd);
+  holdBtn.addEventListener("touchcancel", onTouchEnd);
   tapBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());   // 不抢焦点
   tapBtn.addEventListener("click", () => { if (tapNow) on.tap(tapNow.id); });
   const drawn = new Map<HTMLButtonElement, string>();
