@@ -11,7 +11,8 @@
 //   2. 用过才长出来：pool 里的项，这次会话里变成实心过的（solid）按最近使用长出来，最多 budget 格；其余藏着。「用过哪几项」是控件自己的记忆，只记这次会话。
 //      有空位就先上屏：画法量出栏上还空着几格（spare）递给逻辑，逻辑把一组里没用满的 budget 格照优先级补上——组的先后、组里 pool 的先后就是优先级
 //      （2026-12-03 Claude Opus 5.5；user：「如果屏幕能放这些候选的话先把最优先的候选也上屏」）。补上去的不算用过，空位没了就退回「…」里。
-//   3. 唯一的「…」：有任何一项藏着就在末尾画一个；点开 = 所有组的 pool（露着的也在里面，照组的先后，组和组之间一条分隔线）；带成员的项在菜单里是一行孩子菜单。
+//      补空位的上限 = 组的 room（缺 = budget）：「用过才长出来」最多 budget 格，空位多的时候可以补到 room 格（2026-12-11 Claude Opus 5.5；user：「多余的空间都给二区的后备队员」）。
+//   3. 唯一的「…」：有任何一项藏着就在末尾画一个；点开 = 栏上没排上的项（照组的先后，组和组之间一条分隔线；栏上露着的不再重复，user 12-11「只显示没排上的工具」）；带成员的项在菜单里是一行孩子菜单。
 //   4. 小三角：一项带成员（members）= 一格装一组，格子显示这一组里最近实心过的那一个（没有 = 第一个）；点格子 = 点显示着的那一个；
 //      点右下角的小三角 / 长按 / 右键 = 弹出整组。
 // 「…」和小三角弹出来的都是图标格子（./nav-menu.ts 的 toggleNavMenuPopup：一个窗、多级时上面带路径），和右键弹出同一种；栏上的钮里面的画法（图标 + 下面小字 + 右上角键）也是图标格子那一份 iconCellHtml。
@@ -43,6 +44,8 @@ export interface ToolRailGroup {
   readonly pinned: readonly ToolRailItem[];
   readonly pool: readonly ToolRailItem[];
   readonly budget: number;
+  /** 栏上有空位时这一组最多露几格（补空位的上限）；缺 = budget。 */
+  readonly room?: number;
   readonly fill: boolean;
 }
 export interface ToolRailInput {
@@ -73,7 +76,7 @@ export interface ToolRailMoreEntry { readonly cell: ToolRailCell; readonly first
 /** 排好的结果。 */
 export interface ToolRailArrangement {
   readonly groups: readonly ToolRailArrangedGroup[];
-  /** 所有组的 pool（露着的也在里面）；没有一项藏着 = null（不画「…」）。 */
+  /** 栏上没排上的项（照组的先后）；没有一项藏着 = null（不画「…」）。 */
   readonly more: readonly ToolRailMoreEntry[] | null;
   /** 藏着的项里有空心的（空心框画在「…」上）。 */
   readonly moreHollow: boolean;
@@ -90,7 +93,7 @@ export class ToolRailModel {
   private readonly lastMember = new Map<string, string>();
   private solidWas = "";
 
-  /** spare = 栏上还空着几格（画法量的；VR 的 grid 照自己的版面给）：每组没用满的 budget 格照优先级补上，合计最多 spare 格。不给 = 0。 */
+  /** spare = 栏上还空着几格（画法量的；VR 的 grid 照自己的版面给）：每组补到它的 room 格（缺 = budget），照优先级，合计最多 spare 格。不给 = 0。 */
   arrange(input: ToolRailInput, spare = 0): ToolRailArrangement {
     this.remember(input.groups);
     const cell = (item: ToolRailItem): ToolRailCell => ({ item, face: this.faceOf(item) });
@@ -100,16 +103,18 @@ export class ToolRailModel {
     for (let gi = 0; gi < input.groups.length && spare > 0; gi++) {
       for (const it of input.groups[gi]!.pool) {
         if (spare <= 0) break;
-        if (shownAll[gi]!.length >= input.groups[gi]!.budget) break;   // 一组最多露 budget 格，补也不超
+        const g = input.groups[gi]!;
+        if (shownAll[gi]!.length >= Math.max(g.budget, g.room ?? g.budget)) break;   // 补空位最多补到 room 格
         if (shownAll[gi]!.includes(it)) continue;
         shownAll[gi]!.push(it); spare--;
       }
     }
     const groups = input.groups.map((g, gi): ToolRailArrangedGroup => {
       const shown = shownAll[gi]!;
-      g.pool.forEach((it, i) => {
-        more.push({ cell: cell(it), firstOfGroup: i === 0 });
+      let first = true;
+      g.pool.forEach((it) => {
         if (shown.includes(it)) return;
+        more.push({ cell: cell(it), firstOfGroup: first }); first = false;
         hidden = true;
         if (it.look === "hollow" || it.members?.some((m) => m.look === "hollow")) moreHollow = true;
       });

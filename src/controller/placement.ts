@@ -19,6 +19,8 @@ export interface RailGroup {
   readonly id: string; readonly pinned: readonly Tool[]; readonly pool: readonly Tool[]; readonly budget: number;
   /** 用过的不够 budget 格时，按 pool 的顺序补满（这一段平时也露着）。自由建模第一组用（user 2026-11-30「复制和创建应该有一个是可见的」）；缺 = 没用过就只有「…」。 */
   readonly fill?: boolean;
+  /** 栏上有空位时这一组最多露几格（补空位的上限）；缺 = budget。用过才长出来仍只到 budget（矮屏不因为用过的多就出滚动）。 */
+  readonly room?: number;
 }
 
 /** 形状格的一组（矩形 / 中心矩形 / 圆角矩形 / 圆 / 弧）。橡皮格的一组 = tool-ids.ts ERASERS（SSoT 在那）。 */
@@ -77,10 +79,13 @@ export const RAIL_MEMBERS: Readonly<Partial<Record<ModeId, Readonly<Partial<Reco
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
     { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1, fill: true },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）；平时露着一格（fill），没用过 = 复制
-    // 先后 = 优先级（user 12-03：「刀 挤出 环切 倒角 面 插入 桥接 放样 | 边标注 | 量角器 圆规」）：栏上有空位时 pool 里排在前面的先上屏（界面小部件 src/app/ui/tool-rail.ts）
-    { id: "edit", pinned: ["knife", "extrude"], pool: ["loop_cut", "bevel", "poly_build", "inset", "shrink", "bridge", "loft"], budget: 3 },   // 桥接、放样（user 11-30 放进第二组）；膨胀（shrink，2026-12-08 user「左栏的那种工具模式也要，叫做膨胀」）排在插入后面
-    { id: "mark", pinned: [], pool: ["edge_mark"], budget: 1 },   // 边标注单独一组（user 12-03 前后各一条「|」）
-    { id: "measure", pinned: ["tape", "axes"], pool: ["protractor", "compass"], budget: 2 },
+    // 先后 = 优先级（user 12-11：「优先级是刀，挤出 环切 插入 倒角 面 膨胀，缩放（占位，以后设计）」；12-03 那版是「刀 挤出 环切 倒角 面 插入 桥接 放样」）：
+    // 栏上有空位时 pool 里排在前面的先上屏（界面小部件 src/app/ui/tool-rail.ts）。多余的空间都给这一组（user 12-11「多余的空间都给二区的后备队员」）= room 放到整个 pool。
+    // 缩放（scale）自由建模里还没有模式工具，左栏上是灰的占位。桥接、放样 12-11 的清单里没提，排在最后。
+    { id: "edit", pinned: ["knife", "extrude"], pool: ["loop_cut", "inset", "bevel", "poly_build", "shrink", "scale", "bridge", "loft"], budget: 3, room: 8 },
+    { id: "mark", pinned: ["edge_mark"], pool: [], budget: 0 },   // 三区只留边标注（user 12-11「三区只留一个边标注（以后退役）」）
+    // 四区只留坐标架（user 12-11）；卷尺、量角器、圆规不上栏，只在「…」里
+    { id: "measure", pinned: ["axes"], pool: ["tape", "protractor", "compass"], budget: 0 },
   ],
 };
 

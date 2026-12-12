@@ -76,12 +76,13 @@ export interface InteractionTooltipText {
   /** 正在打的数；没在打 = null。 */
   readonly typing: string | null;
 }
-/** 左栏的一组：常驻的几把 + 用过才长出来的那一段（最多露 budget 格；fill = 用过的不够时按顺序补满）。「这次会话用过哪几把」是界面那一侧的排版记忆。 */
+/** 左栏的一组：常驻的几把 + 用过才长出来的那一段（最多露 budget 格；栏上有空位时最多补到 room 格；fill = 用过的不够时按顺序补满）。「这次会话用过哪几把」是界面那一侧的排版记忆。 */
 export interface RailGroup {
   readonly id: string;
   readonly pinned: readonly InteractionActionItem[];
   readonly pool: readonly InteractionActionItem[];
   readonly budget: number;
+  readonly room: number;
   readonly fill: boolean;
 }
 /** 钉在三维位置上的页钉在哪（UX 表第 74 件，2026-12-02）：世界里的一个球（center、radius；radius 0 = 一个点），球里面是人关心的东西，页贴在球外面。
