@@ -25,7 +25,7 @@ import type { Call, CommandComment } from "../../document-model/undo/index.ts";
 import type { EditorScene } from "../../../lib/editor-scene/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
-import type { AreaHit, AreaRule, ExtraSnapTargetHit, ExtraSnapTargets, PickHit, ScreenArea } from "../../systems/pick/index.ts";
+import type { AreaHit, AreaRule, ExtraSnapTargetHit, ExtraSnapTargets, PickDomain, PickHit, ScreenArea } from "../../systems/pick/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
@@ -257,6 +257,10 @@ export interface ToolClass {
    *  手上是这把工具时（手势里 = 起手势的那一把，快捷工具里 = 那把快捷工具），交互内核照它答输入模块的 phonology()（ToolBase.phonologyOf）。
    *  每把工具自己声明（输入模块施工单第 14 刀，2026-12-11；之前住立场表 controller/stance.ts 的 PEN_PRESS，按工具名查）。 */
   readonly phonology?: Partial<Phonology>;
+  /** 点、边、面谁先拾（2026-12-11；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面（现在小面点不到），bevel优先边」）。
+   *  手上是这把工具时，底座的 ctx.pick 照它递给拾取（src/systems/pick 的 order）：悬停的预选、按下归工具还是归默认选择行为、点一下选的是什么都跟着它。
+   *  不写 = 拾取的默认（点 > 边 > 面）。和拾取范围的三个开关是两件事：开关管哪几级参赛，这一格管参赛的谁先。 */
+  readonly pickOrder?: readonly PickDomain[];
 }
 export interface ToolGesture {
   readonly label: string;

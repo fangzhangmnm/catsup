@@ -6,7 +6,8 @@
 //   点 = 那一份 point.position 活着的行；点、边挨着哪几张面 = 每张面的角照先后（lib/mesh 的 readMesh 读圈；对不对由几何类型保证）+ 角指着的点。
 // 规矩（施工单第三节那张表；意思照老的 src/editor/pick.ts、solver.ts 的 occludedBy，代码没抄）：
 //   ① 量距离只经指针的度量（pf.distTo / distToSeg），不看屏幕坐标。
-//   ② 点 > 边 > 面。点、边取容差之内度量上最近的；面取沿射线最近的（两面都算）。
+//   ② 默认 点 > 边 > 面；调的人可以给另一个先后（order，工具类型声明的 pickOrder；2026-12-11）：照先后一级一级问，哪一级拾到了就交哪一级。
+//      点、边取容差之内度量上最近的；面取沿射线最近的（两面都算）。
 //   ③ 点、边只在看得见的时候参赛：从它沿 pf.viewDir 往眼睛那边，碰到别的三角形 = 被挡住，不算。
 //      贴在面上（沿视线 SURFACE 之内）不算挡。
 //   ④ 一个点不被自己挨着的面挡；边上的点不被这条边两侧的面挡（按角的表判挨着，不按贴不贴在平面上判）。
@@ -32,6 +33,10 @@ import { motionAt } from "../../derived-data/snap-target/index.ts";
 import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.ts";
 
 type Vec3 = Ray["origin"];
+/** 拾取的三级。 */
+export type PickDomain = "point" | "edge" | "face";
+/** 默认的先后（② ）。 */
+export const DEFAULT_PICK_ORDER: readonly PickDomain[] = ["point", "edge", "face"];
 
 export interface PickHit {
   readonly path: readonly string[];        // 从根下来的部件 GUID（和 placementOf 的路径同一种）
@@ -49,6 +54,10 @@ export interface PickOptions {
   readonly tolerance: number;               // 边的容差，本帧的量纲
   readonly pointTolerance?: number;         // 点自己的半径；不给 = tolerance
   readonly kinds?: { readonly points?: boolean; readonly edges?: boolean; readonly faces?: boolean };
+  /** 点、边、面谁先（2026-12-11；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面……bevel优先边」）：照这个先后一级一级问，
+   *  哪一级拾到了就交哪一级，后面的不问。没写进来的那一级排在最后（照默认的先后）。不给 = 点 > 边 > 面。
+   *  面排在点、边前面 = 射线打到这一层的面就交面，这张面上的边和点要拾就得关掉面那个开关；开关和先后是两件事，各管各的。 */
+  readonly order?: readonly PickDomain[];
   /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
   readonly kindsOnly?: (path: readonly string[]) => boolean;
   readonly xray?: boolean;
@@ -100,7 +109,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   const occluded = occlusionOf(P, index, pf, vp, xray);
 
   // 点（世界里的点，再加调的人带来的点）
-  {
+  const points = (): PickHit | ExtraSnapTargetHit | null => {
     let best: PickHit | ExtraSnapTargetHit | null = null, bd = opts.pointTolerance ?? opts.tolerance;
     if (kinds.points !== false || limited) for (const lp of P) {
       if (!on(lp, "points")) continue;
@@ -121,11 +130,11 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       if (occluded(p, null, () => false)) continue;
       bd = dd; best = { domain: "extra", kind: "point", index: i, at: p };
     }
-    if (best) return best;
-  }
+    return best;
+  };
 
   // 边：样子里的线段（补出来的、没有行号的本来就不在），再加调的人带来的线段
-  {
+  const edges = (): PickHit | ExtraSnapTargetHit | null => {
     let best: PickHit | ExtraSnapTargetHit | null = null, bd = opts.tolerance;
     if (kinds.edges !== false || limited) for (const lp of P) {
       if (!on(lp, "edges")) continue;
@@ -149,37 +158,44 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       if (occluded(q, null, () => false)) continue;
       bd = d; best = { domain: "extra", kind: "segment", index: i, at: q, t };
     }
-    if (best) return best;
-  }
+    return best;
+  };
 
-  // ⑤ X 光只拾点和边
-  if (xray) return null;
-  // 面：沿射线最近的三角形，交它的面；再加调的人带来的三角形
-  let best: PickHit | ExtraSnapTargetHit | null = null, bt = Infinity;
-  const o = r.origin, dv = r.dir;
-  if (kinds.faces !== false || limited) for (const lp of P) {
-    if (!on(lp, "faces")) continue;
-    const sh = lp.shape, C = sh.tris.corners;
-    for (let n = 0, m = count(lp, 2); n < m; n++) {
-      const t = at(lp, 2, n);
-      const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
-      if (s > 0 && s < bt) {
-        bt = s;
-        best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.faces, sh.tris.face[t]) };
+  // 面：沿射线最近的三角形，交它的面；再加调的人带来的三角形。⑤ X 光只拾点和边
+  const faces = (): PickHit | ExtraSnapTargetHit | null => {
+    if (xray) return null;
+    let best: PickHit | ExtraSnapTargetHit | null = null, bt = Infinity;
+    const o = r.origin, dv = r.dir;
+    if (kinds.faces !== false || limited) for (const lp of P) {
+      if (!on(lp, "faces")) continue;
+      const sh = lp.shape, C = sh.tris.corners;
+      for (let n = 0, m = count(lp, 2); n < m; n++) {
+        const t = at(lp, 2, n);
+        const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
+        if (s > 0 && s < bt) {
+          bt = s;
+          best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.faces, sh.tris.face[t]) };
+        }
       }
     }
-  }
-  const XT = X?.tris;
-  if (XT) {
-    const wp = new Float64Array(9);
-    for (let i = 0; i < XT.length; i++) {
-      const T = XT[i];
-      for (let k = 0; k < 3; k++) { wp[3 * k] = T[k].x; wp[3 * k + 1] = T[k].y; wp[3 * k + 2] = T[k].z; }
-      const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, wp, 0, 1, 2);
-      if (s > 0 && s < bt) { bt = s; best = { domain: "extra", kind: "tri", index: i, at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z } }; }
+    const XT = X?.tris;
+    if (XT) {
+      const wp = new Float64Array(9);
+      for (let i = 0; i < XT.length; i++) {
+        const T = XT[i];
+        for (let k = 0; k < 3; k++) { wp[3 * k] = T[k].x; wp[3 * k + 1] = T[k].y; wp[3 * k + 2] = T[k].z; }
+        const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, wp, 0, 1, 2);
+        if (s > 0 && s < bt) { bt = s; best = { domain: "extra", kind: "tri", index: i, at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z } }; }
+      }
     }
-  }
-  return best;
+    return best;
+  };
+
+  // ② 照先后一级一级问；没写进 order 的那一级照默认的先后排在后面
+  const level = { point: points, edge: edges, face: faces };
+  const order = opts.order ? [...new Set([...opts.order, ...DEFAULT_PICK_ORDER])] : DEFAULT_PICK_ORDER;
+  for (const d of order) { const h = level[d](); if (h) return h; }
+  return null;
 }
 
 /** ③④ 挡没挡（单击和框选共用一台；self = null：这一点不属于任何一份，没有自己挨着的面）：从 p 沿 viewDir 往眼睛那边（不设上限），碰到别的三角形（self 这一份里 own 认的面除外）= 挡住。X 光 = 永远不挡。 */

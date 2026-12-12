@@ -3,7 +3,7 @@
 // 谁走到这里由底座照每把工具声明的「和选区的关系」判（base.ts pressGoesTo）；各把工具不 import 这个文件。
 // 规矩（照 Blender，user 11-30 定；双击、三击照 SketchUp）：
 //   点图元 = 换成它（选区方式是替换时，点中已经选着的也只选它；user 12-02 改）；Shift 点 = 加选、点中选着的换成 Active（不去掉；user 12-02）；Ctrl 点 = 最短路径（从 Active Selection 起）；
-//   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 点：它和周围，边：边环，面：面环；三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
+//   Alt 点 = 选一圈（Shift+Alt = 翻那一圈，Ctrl+Alt = 一环）；双击 = 点：点环，边：边环，面：面环（点、面的方向照光标最近的那条边）；三击 = 连着的一整块；点空白 = 全不选；拖 = 框选 / 套索（不分方向，Shift 加、Ctrl 减；area-select.ts）；
 //   双击一个部件 = 进到它里面，双击空处 = 退一层（都是写视图，不是命令；user 12-07：「这是一个坏选择，取消，双击进入。选全部右键菜单」——12-02 的「双击部件 = 选当前层级下所有同一定义」作废，
 //   那一样只在右键选择栏「选当前层级下所有同一定义」）。选区是看法：锁着也能写（STANDARD_UNSTAMPED）。
 // 笔重按 = 按着 Shift（2026-12-11 下午做的试行，同晚拿掉；user：「这个好像不太灵，拿掉」）：笔要加选 = 按住工具栏上屏幕上的 Shift 钮（input-devices/on-screen-keys.ts），
@@ -27,7 +27,7 @@ const ON_ELEMENT = [{ keys: "点", does: "只选它" }, { keys: "三击", does: 
 const withDouble = (does: string, el: readonly KeyHint[] = ON_ELEMENT): KeyHint[] => [el[0], { keys: "双击", does }, { keys: "Shift / Ctrl 双击", does: "加上 / 去掉" }, ...el.slice(1)];
 const ON_NONE = [{ keys: "点", does: "清掉选区" }, { keys: "拖", does: "框选" }] as const;
 const KEYS_INSIDE: ToolKeys = {
-  point: withDouble("选它和相邻的点"), edge: [...withDouble("选一圈"), { keys: "Ctrl Alt 点", does: "选一环" }], face: withDouble("选面环"),
+  point: withDouble("选一圈"), edge: [...withDouble("选一圈"), { keys: "Ctrl Alt 点", does: "选一环" }], face: withDouble("选面环"),
   part: [{ keys: "点", does: "选这个部件" }, { keys: "双击", does: "进到里面" }, { keys: "拖", does: "框选" }],
   none: [...ON_NONE, { keys: "双击", does: "退一层" }],
 };
@@ -47,7 +47,7 @@ export function defaultSelectionGesture(ctx: ToolCtx, at: PointerSample): ToolGe
   if (!ctx.scene) { ctx.hint("这里没有能读的编辑器场景"); return null; }
   const hit = ctx.pick(at), lp = ctx.layerPath;
   if (at.clicks >= 2 && at.motion === "tap") {
-    if (hit && own(ctx, hit)) return multiClick(ctx, at, hit);   // 这一层自己的图元：双击 = 它和周围，三击 = 连着的一整块
+    if (hit && own(ctx, hit)) return multiClick(ctx, at, hit);   // 这一层自己的图元：双击 = 选环，三击 = 连着的一整块
     if (at.clicks > 2) return null;   // 部件上、空处只认双击（三击不再进一层、退一层）
     const part = hit && hit.path.length > lp.length && lp.every((x, i) => hit.path[i] === x) ? hit.path[lp.length] : null;
     // 双击部件 = 进到它里面 = 写视图（user 12-07 改回；选当前层级下所有同一定义只在右键）：不是命令、不起手势、不占撤销步
@@ -64,23 +64,25 @@ export function defaultSelectionGesture(ctx: ToolCtx, at: PointerSample): ToolGe
 }
 
 /** 双击、三击这一层自己的图元（user 11-30「各种工具选择的时候恢复双击和三击的功能，双击是选择它和周围。三击是 L」；「周围」= SketchUp 那种，user 随后纠正）：
- *  双击：边 = 选环（同 Alt 点）；面 = 选面环（同 Alt 点面，方向照光标最近的那条边；user 2026-12-02「面双击的时候可以选面环吗」）；点 = 它 + 有边相连的点（mesh.select_around）；三击 = 连着的一整块（mesh.select_linked，同 L）。
+ *  双击：边 = 选环（同 Alt 点）；面 = 选面环（同 Alt 点面，方向照光标最近的那条边；user 2026-12-02「面双击的时候可以选面环吗」）；
+ *  点 = 选点环（同 Alt 点点，方向照光标最近的那条边，Blender 点模式的 Loop Select；user 2026-12-11「点双击还是选环比较方便」，取代 11-30 的「它和相邻的点」mesh.select_around）；
+ *  三击 = 连着的一整块（mesh.select_linked，同 L）。
  *  怎么合进选区（2026-12-02 理过，user「shift的时候双击的逻辑有点乱，理一下」；规矩在立场表 multiClickModeNow）：结果只看这一次，不管前面那一下单击做了什么——
  *  替换 = 只剩长大的那一块；Shift = 加上（不会去掉）；Ctrl = 去掉。以前 Shift 双击边是「翻那一圈」，紧跟着的第一下单击已经把那条边加上了，于是又被翻掉。锁了选择的 = 不做。 */
 function multiClick(ctx: ToolCtx, at: PointerSample, hit: PickHit): ToolGesture | null {
   if (hit.selectLocked) { ctx.hint("锁定了选择，选不了"); return null; }
   const how = multiClickModeNow(String(ctx.config.options.mode), at.mods), g = ctx.layer!, linked = at.clicks >= 3;
   const verb = how === "add" ? "加上" : how === "remove" ? "去掉" : "选";
-  if (!linked && hit.domain !== "point") {   // 双击边 = 边环（user 11-30「边双击选环」）、双击面 = 面环（user 12-02），同 Alt 点
+  if (!linked) {   // 双击边 = 边环（user 11-30「边双击选环」）、双击面 = 面环（user 12-02）、双击点 = 点环（user 12-11），同 Alt 点
     const r = loopCalls(ctx, at, hit, how, false);
     if (typeof r === "string") { ctx.hint(r); return null; }
     const label = r.label.replace(/^选/, verb);
     ctx.hint(label);
     return { label, frame: () => r.calls };
   }
-  const first = how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace") : [];   // 替换：先只剩它（mesh.select_around / selectLinked 自己不清）
-  const off = how === "remove", grow: Call = linked ? { name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } } : { name: "mesh.select_around", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } };
-  const label = `${verb}${linked ? "连着的一整块" : "它和相邻的点"}`;
+  const first = how === "replace" ? clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace") : [];   // 替换：先只剩它（mesh.select_linked 自己不清）
+  const off = how === "remove", grow: Call = { name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } };
+  const label = `${verb}连着的一整块`;
   ctx.hint(label);
   return { label, frame: () => [...first, grow] };
 }

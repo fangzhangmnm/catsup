@@ -259,6 +259,7 @@ const BEVEL_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "倒角它
 const kindOf = (sel: ToolCtx["selection"]): BevelKind => (sel.edge.length || sel.face.length ? "edges" : "points");
 export const BEVEL_TOOL: ToolClass = {
   id: "bevel",
+  pickOrder: ["edge", "point", "face"],   // 边先（user 2026-12-11「bevel优先边」）：点挨着的边离光标都是 0，所以点在这把工具里点不中，倒点 = 先选点再 Ctrl+Shift+B
   mode: {
     kind: "immediate-selection-command",
     movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）

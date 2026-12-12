@@ -351,8 +351,8 @@
 <text x="958" y="2620" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Blender</text>
 <rect x="30" y="2631" width="1340" height="30" rx="0" fill="#ffffff" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2650" font-size="13" fill="#222" font-weight="normal" text-anchor="start">双击</text>
-<text x="258" y="2650" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 = 它和相邻的点；边 = 一圈；面 = 面环。Shift / Ctrl 双击 = 加上 / 去掉</text>
-<text x="958" y="2650" font-size="13" fill="#222" font-weight="normal" text-anchor="start">SketchUp（11-30 定）</text>
+<text x="258" y="2650" font-size="13" fill="#222" font-weight="normal" text-anchor="start">点 = 点环；边 = 一圈；面 = 面环（点、面的方向照光标最近的那条边）。Shift / Ctrl 双击 = 加上 / 去掉</text>
+<text x="958" y="2650" font-size="13" fill="#222" font-weight="normal" text-anchor="start">SketchUp（11-30 定）；点双击 = 点环 12-11 改</text>
 <rect x="30" y="2661" width="1340" height="30" rx="0" fill="#f7f9fa" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2680" font-size="13" fill="#222" font-weight="normal" text-anchor="start">三击</text>
 <text x="258" y="2680" font-size="13" fill="#222" font-weight="normal" text-anchor="start">连着的一整块</text>
@@ -376,7 +376,7 @@
 <text x="258" y="2832" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有意思的工具里露；只在触屏设备上有）；它右边的「…」= 右键。按着 Shift / Ctrl 按下归「选」不分设备</text>
 <text x="958" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start">12-11 定（取代当天的笔重按 = Shift）</text>
 <text x="30" y="2861" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选区方式（替换 / 加选 / 减选 / 切换）、拾取范围（点 / 线 / 面）和空处拖（框 / 套索 / 刷选，12-11 起）常驻在工具仪表盘的条上。判法（user 12-02）：人一看就知道的不用披露；会让人觉得「为什么</text>
-<text x="30" y="2881" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选不了、为什么上一个没了」的要披露。</text>
+<text x="30" y="2881" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选不了、为什么上一个没了」的要披露。点、边、面谁先拾由手上那把工具类型声明（pickOrder，12-11）：默认点 &gt; 边 &gt; 面；挤出、插入面先；倒角边先。</text>
 <text x="30" y="2923" font-size="22" fill="#111" font-weight="bold" text-anchor="start">七、屏幕上的几处</text>
 <text x="230" y="2923" font-size="14" fill="#666" font-weight="normal" text-anchor="start">各管一件事</text>
 <line x1="30" y1="2933" x2="1370" y2="2933" stroke="#ccc"/>
