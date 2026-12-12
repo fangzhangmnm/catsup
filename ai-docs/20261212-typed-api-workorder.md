@@ -203,11 +203,25 @@ user 12-12：「catsup api 第 1 刀：基建，加系统层五家。」worktree
   - 用一个临时文件试过（没进仓）：`keyof ApiCommandMap` 是 29 个名字；对 `ApiCall` 写错命令名、漏必有的参数、参数的类型不对、写错参数名，四种都红；`paint.stroke`（record、tuple、numbers）、`modifier.add`（json）、`uv.layout`（numbers 给普通的清单）写对的都过。
   - `node scripts/ts-lang.mts rename` 在 `part.transform` 的声明处改 `pivot`：声明和处理函数里的那一处一起跟到（调用处要等第 4 刀换了门）。
 
+## 第 2 刀做出来的样子（2026-12-12，Claude Opus 5.5）
+
+user 12-12：「catsup api第 2 刀：自由建模。51 处 def 从函数体搬到模块顶层，mesh.* 的命令进表，处理函数不再写强转。你会和第三刀并行」。worktree `typed-api-2`。只动了 `src/freeform/commands.ts`（和重打的 `api/src/freeform/commands.d.ts`），没碰第 1 刀的基建文件，也没碰元婴和文件模型 API 的声明（第 3 刀的地盘）。
+
+- **搬动**：51 处 `def` 从 `registerFreeformCommands` 的函数体搬到模块顶层。照原来的先后分成八串 `as const` 的声明（`ADD_MOVE_AND_PICK_COMMANDS`、`SELECT_MORE_LESS_COMMANDS`、`SELECT_AND_EXTRUDE_COMMANDS`、`DUPLICATE_COMMANDS`、`BRIDGE_CUT_DELETE_INSET_COMMANDS`、`BEVEL_COMMANDS`、`MERGE_FACE_MARK_COMMANDS`、`POSITION_ADJUST_BISECT_FLIP_COMMANDS`），中间夹着的局部帮手（`kindOf`、`putSel`、`flagArg`、`runDuplicate`、`runDuplicateInto`、`selectOnly`、`BEVEL_PARAMS`、`bevelOptions`、`bevelGlue`、`merged`、位置调整那一组、`SEL3` 等）原地变成模块顶层的常量。合起来是 `FREEFORM_COMMANDS`（顺序 = 命令清单上的顺序），末尾一句 `declare module "../systems/api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof FREEFORM_COMMANDS> {} }`。总表里多了 52 条 `mesh.*`（工单写的 53 是估的，命令清单上一直是 52 条）。
+- **`defineFreeformCommand`**（`defineCommand` 的自由建模变体，照第六节第 ② 条写在自己的文件里）：收 `(name, doc, params, program)`，`program` 收 `(写入口, 通行证, 参数, 命令名)`，参数拿 `InferArgs<P>`；声明时 `compileParams` 一次，交回 `{ name, doc, params, program, mismatch }`。和 `defineCommand` 一样有一句 `program as FreeformProgram`（类型上放宽成收查过的参数），自由建模里只这一处。
+- **跑的那一圈**从 `def` 的闭包里拿出来成 `runFreeform`（查参数 → 程序 → 收尾：落到夹住的面不留的那一侧、correctFaceAttributes、夹住了几下、Active Selection、中间层的话），逻辑一行没改。`registerFreeformCommands(reg, clip)` 只剩一个循环；第二个参数 `described` 删了（只有 `FREEFORM_API_MODULE` 用它，现在直接从 `FREEFORM_COMMANDS` 取 `{ name, doc, params }`，不再借一本假的登记册）。`edgeSnap`（倒角两个帮手之间传的一份表）跟着搬成模块顶层的 `let`，和原来的 `opened`、`clipSource` 一个做法。
+- **扩选 / 缩选**：原来的循环拆成两条声明，共用参数表 `SELECT_MORE_LESS_PARAMS` 和程序 `selectMoreOrLess(more)`。
+- **去掉的强转**：`a.asset as Guid` 64 处、`a.transform as TransformArg`、`a.route as RouteArg`、`a.dest as Guid`、`a.frame`、`a.matrix`、`a.new_positions`、`a.ray`、`a.points` / `a.edges`（刀）、`a.sections`、`a.axes`。「先查是不是某几个字之一、再强转」的（`kind`、`type`、`compare`、`mark`、`method`、桥接的 `type` / `interpolation` / `profile_shape`、环切的 `falloff`、有限溶解的 `delimit`、倒角的 `pick`、位置调整的 `oneOf`）换成一个类型守卫 `isOneOf(xs, v)`；`bisect` 的 `axis` 直接写成 0 / 1 / 2 的三目；倒角的 `custom_profile` 换成一个类型守卫 `isPairs`。报错的英文句子一个字没改。可以不给的参数里有三处原来写 `has(a, k) ? a.k : 默认`，换成 `a.k ?? 默认`、`a.ray === undefined`（查过参数的普通字典上两种写法一样）。
+- **公用的参数常量**照第 1 刀的写法改成带字面量类型：`GUID`、`NUM`、`VEC3`、`BOOL`（新）、`CORRECT(…)`、`INFLUENCE`、`GROUPS`、`ORIGIN`、`AXES` 是 `as const satisfies Param / ParameterSchema`；`BEVEL_PARAMS` 是 `as const satisfies Params`；`ROWS(…)` 写成两个重载（给不给 `optional`），实现照旧。复制几条共用的帮手收 `DuplicateArgs`（`asset`、三列行号、`route`），`runDuplicateInto` 的 `dest` 改成单独一个参数。
+- **留着的强转**（都不是处理函数读参数）：每条程序开头那一道自己查参数用的小函数（`intIn`、`vec`、`rowsOf` 收 `unknown`）；读列交回的值（`mat(f) as number | null`、倒角里的 `n as (typeof EDGE_COLS)[number]`）；`runFreeform` 里查过参数之后的 `a as Args`。
+- **核对**：类型检查绿；全套和开工前一样（1029 过、0 红、7 待办）；`api/commands.md` 重新生成，一字不差；`api/src/freeform/commands.d.ts` 重打了。用一个临时文件试过（没进仓）：总表里 `mesh.` 开头的正好 52 个；对 `ApiCall` 写错命令名、漏必有的参数、参数的类型不对、写错参数名，四种都红；`mesh.smooth_points` 的 `axes`（布尔的三元组）写对的过。`node scripts/ts-lang.mts rename` 在 `mesh.transform` 的声明处改 `pivot`：声明和处理函数里的那一处一起跟到（`has(a, "pivot")` 这种字符串里的跟不到，照旧 grep）。
+- **和第 3 刀**：两边都只在自己的文件里加东西；第 3 刀给元婴的 `reg.define` 加类型时，自由建模这边经 `registerFreeformCommands` 登记的名字不在元婴那张表里，要照旧登记得进去（第六节第 ① 条）。
+
 ## 第 3 刀做出来的样子（2026-12-12，Claude Opus 5.5）
 
 user 12-12：「catsup api第 3 刀：文件模型 API 和 doc.*。……你会和第二刀并行」。worktree `typed-api-3`。没碰第 1 刀的基建文件（`registry.ts`、`parameter-schema.ts`、`transform-schema.ts`）。
 
-- **数目和工单不一样**：元婴的命令是 29 条（`document.asset.*` 22 + `document.part.*` 7），不是 28；自由建模 `mesh.*` 是 52 条，不是 53。所以总数 = 29（第 1 刀）+ 52（第 2 刀）+ 29（这一刀）= 110，不是 111；`node scripts/gen-commands.mts` 报的也是 110。这一刀合完 `ApiCommandMap` 里 58 条，第 2 刀合进来之后 = 110 = 全部登记了的命令。`doc.*` 14 条不在这 110 里（见下）。
+- **数目和工单不一样**：元婴的命令是 29 条（`document.asset.*` 22 + `document.part.*` 7），不是 28；自由建模 `mesh.*` 是 52 条，不是 53。所以总数 = 29（第 1 刀）+ 52（第 2 刀）+ 29（这一刀）= 110，不是 111；`node scripts/gen-commands.mts` 报的也是 110。这一刀自己加了 58 条；并上第 2 刀之后 `ApiCommandMap` 里 110 条 = 全部登记了的命令（合回 main 之前并过 main、数过）。`doc.*` 14 条不在这 110 里（见下）。
 - **元婴**（不 import `src/systems/api`）：
   - `src/document-model/command-registry/index.ts`：空的 `DocumentModelCommandMap`、`NumbersArg`（数的数组或普通的数的清单）、`CommandArgs<N>`（在表里的照表，不在的 = 原来的 `Args`）；`CommandSpec<W, N>`、`define<const N>`。`define` 里有一句放宽（`run` 的参数从 `CommandArgs<N>` 放宽成 `Args`），元婴里只这一处；依据写在那里：元婴这一层不查参数，这张表是写给叫的人的契约，不对的参数照旧由写的面拒。
   - 表由三个命令文件各自在文件末尾用 declaration merging 登记（`asset-commands/index.ts` 20 条、`dependency/commands.ts` 2 条、`expansion/part-commands.ts` 7 条），类型和处理函数在一个文件里。没有照工单字面写成一个文件里的一张表：和 `ApiCommandMap` 同一种写法，改一条命令时类型就在处理函数下面。
