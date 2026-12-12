@@ -30,6 +30,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
   // 上岸表第 99 件：不再中途把东西标成网格体（几何类型不能直接改写）；mesh 的定义出生时就是 mesh（test/document-walk-kit.ts 开场的 3、4 和 testkit.newMesh）
   // 第三十三刀：偶尔把有几何的东西摆进 gid(1) / gid(2)（显示对照要走到「一份几何好几个放置」「放置变了几何没变」）
   if (withGeo.includes(g) && rnd() < 0.15) return { name: "document.part.add", args: { owner: gid(1 + Math.floor(rnd() * 2)), entry: { guid: `00000000-0000-4000-a000-${(1 + Math.floor(rnd() * 6)).toString(16).padStart(12, "0")}`, asset: g } } };
+  // 2026-12-11：对拍不再从这张名单里抽（改成在对拍名单里轮着来，test/freeform-walk.test.ts 的 CROSS_TURN）；下面注释里几处「多抽一格（掉到对拍要的 3 次以下）」是那之前的理由，权重没动（动了随机序列跟着换）。
   const name = !withGeo.includes(g) || rnd() < 0.08 ? "mesh.add_primitive" : only ?? pick([
     "mesh.add_primitive", "mesh.transform_points", "mesh.transform_points", "mesh.transform", "mesh.transform", "mesh.extrude_region", "mesh.extrude_region", "mesh.knife", "mesh.loop_cut", "mesh.loop_cut",
     "mesh.delete_elements", "mesh.inset_faces", "mesh.bevel_edges", "mesh.bevel_points", "mesh.merge:all", "mesh.make_edge_face", "mesh.set_edge_marks", "mesh.flip_faces",
@@ -54,15 +55,15 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     const o: Record<string, unknown> = {};
     if (r() < 0.3) o.segments = pk([2, 3, 4]);
     if (r() < 0.3) o.profile = pk([0, 0.25, 0.5, 0.9, 1]);
-    if (r() < 0.2) o.offsetType = pk(["width", "depth", "absolute"]);
-    if (r() < 0.3) o.clampOverlap = true;
-    if (r() < 0.2) o.miterOuter = pk(["patch", "arc"]);
-    if (r() < 0.2) o.miterInner = "arc";
-    if (r() < 0.2) o.vmeshMethod = "cutoff";
-    if (r() < 0.1) o.loopSlide = false;
-    if (r() < 0.1) o.markSeam = true;
-    if (r() < 0.1) o.markSharp = true;
-    if (wild && r() < 0.5) o.offsetType = "teapot";
+    if (r() < 0.2) o.offset_type = pk(["width", "depth", "absolute"]);
+    if (r() < 0.3) o.clamp_overlap = true;
+    if (r() < 0.2) o.miter_outer = pk(["patch", "arc"]);
+    if (r() < 0.2) o.miter_inner = "arc";
+    if (r() < 0.2) o.vmesh_method = "cutoff";
+    if (r() < 0.1) o.loop_slide = false;
+    if (r() < 0.1) o.mark_seam = true;
+    if (r() < 0.1) o.mark_sharp = true;
+    if (wild && r() < 0.5) o.offset_type = "teapot";
     return o;
   };
   switch (name) {
@@ -111,7 +112,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
       const move: Record<string, number | number[]> = rnd() < 0.25 ? { along: rnd() - 0.3 } : rnd() < 0.1 ? {} : { offset: v3(1) };   // 2026-11-28：沿各自的法向 / 原地 / 平移（上岸表第 12 件）
       // 2026-11-29：翻法向、流形、等厚从挪法那个随机数里派生（不多抽随机数）
       const u = "along" in move ? (move.along as number) + 0.3 : "offset" in move ? Math.abs((move.offset as number[])[0]) % 1 : 0.5;
-      const extra = { ...(u < 0.2 ? { normalFlip: true } : {}), ...(u > 0.7 ? { dissolveOrtho: true } : {}), ...("along" in move && u > 0.5 ? { even: true } : {}),
+      const extra = { ...(u < 0.2 ? { normal_flip: true } : {}), ...(u > 0.7 ? { dissolve_ortho: true } : {}), ...("along" in move && u > 0.5 ? { even: true } : {}),
         ...(u > 0.35 && u < 0.45 ? { steps: 2 + Math.floor((u - 0.35) * 30) } : {}) };   // 2026-12-02（UX 表第 44 件）：连挤几节（Extrude Repeat），同样从这个随机数派生
       return { name, args: { asset: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...move, ...extra } };
     }
@@ -146,8 +147,8 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     case "mesh.delete_elements": { const which = pick(["faces", "faces", "edges", "points"]); return { name, args: { asset: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", 2)), ...(rnd() < 0.3 ? { only: true } : {}) } }; }   // 2026-11-28：只删不清（给点时带它 = 被拒，也走到）
     case "mesh.dissolve_limited": {
       const o: Record<string, unknown> = {};
-      if (rnd() < 0.7) o.angleLimit = wild ? 9 : rnd() * Math.PI;
-      if (rnd() < 0.2) o.dissolveBoundaries = true;
+      if (rnd() < 0.7) o.angle_limit = wild ? 9 : rnd() * Math.PI;
+      if (rnd() < 0.2) o.dissolve_boundaries = true;
       if (rnd() < 0.4) o.delimit = wild ? ["glow"] : pick([[], ["normal"], ["normal", "material"], ["uv_seam", "sharp"], ["normal", "material", "uv_seam", "sharp"]]);
       return { name, args: { asset: g, edges: rnd() < 0.5 ? live(g, "edge") : uniq(rows("edge", 6)), points: rnd() < 0.5 ? live(g, "point") : uniq(rows("point", 6)), ...o } };
     }
@@ -155,10 +156,10 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     case "mesh.delete_loose": return { name, args: { asset: g, points: live(g, "point"), edges: live(g, "edge"), faces: live(g, "face") } };
     case "mesh.dissolve": {   // 2026-11-28：点 / 边 / 面各一种，Blender 的选项随机带上
       const which = pick(["faces", "edges", "edges", "points", "points"]), o: Record<string, boolean | number> = {};
-      if (rnd() < 0.3) o.useVerts = rnd() < 0.5;
-      if (rnd() < 0.25) o.faceSplit = true;
-      if (rnd() < 0.2) o.boundaryTear = true;
-      if (rnd() < 0.2) o.angleThreshold = wild ? 9 : rnd() * Math.PI;
+      if (rnd() < 0.3) o.use_points = rnd() < 0.5;
+      if (rnd() < 0.25) o.face_split = true;
+      if (rnd() < 0.2) o.boundary_tear = true;
+      if (rnd() < 0.2) o.angle_threshold = wild ? 9 : rnd() * Math.PI;
       return { name, args: { asset: g, [which]: uniq(rows(which === "faces" ? "face" : which === "edges" ? "edge" : "point", which === "faces" ? 4 : 2)), ...o } };
     }
     case "mesh.merge:connected": return { name: "mesh.merge", args: { asset: g, group: "connected", edges: uniq(rows("edge", 3)) } };   // 2026-12-11：四条合并并成 mesh.merge，出题的名单里照 group 分三个名字，交出去的都是 mesh.merge
@@ -166,9 +167,9 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
     case "mesh.bridge_edge_loops": {
       const o: Record<string, unknown> = {};
       if (rnd() < 0.3) o.type = wild ? "spiral" : pick(["single", "closed", "pairs"]);
-      if (rnd() < 0.15) { o.merge = true; if (rnd() < 0.5) o.mergeFactor = wild ? 2 : rnd(); }
+      if (rnd() < 0.15) { o.merge = true; if (rnd() < 0.5) o.merge_factor = wild ? 2 : rnd(); }
       if (rnd() < 0.2) o.twist = Math.floor(rnd() * 5) - 2;
-      if (rnd() < 0.4) { o.cuts = 1 + Math.floor(rnd() * 3); if (rnd() < 0.5) o.interpolation = pick(["linear", "path", "surface"]); if (rnd() < 0.3) o.profileFactor = rnd() * 2 - 1; if (rnd() < 0.3) o.smoothness = rnd() * 2; if (rnd() < 0.2) o.profileShape = pick(["smooth", "sphere", "root", "inverse_square", "sharp", "linear"]); }
+      if (rnd() < 0.4) { o.cuts = 1 + Math.floor(rnd() * 3); if (rnd() < 0.5) o.interpolation = pick(["linear", "path", "surface"]); if (rnd() < 0.3) o.profile_factor = rnd() * 2 - 1; if (rnd() < 0.3) o.smoothness = rnd() * 2; if (rnd() < 0.2) o.profile_shape = pick(["smooth", "sphere", "root", "inverse_square", "sharp", "linear"]); }
       const es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 8));
       return { name, args: { asset: g, edges: es, ...(rnd() < 0.2 ? { faces: uniq(rows("face", 2)) } : {}), ...o } };
     }

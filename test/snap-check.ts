@@ -57,8 +57,8 @@ const J = (x: unknown) => JSON.stringify(x);
 const VP = { w: 800, h: 600 };
 
 /** 显示那一层画出来的全部三角形和线段（世界坐标，每个摆放一份）：判「挡没挡」「附近干不干净」用。 */
-function worldGeo(src: AssetSceneSource): { tris: { pool: string; k: number; a: V; b: V; c: V }[]; segs: { pool: string; k: number; a: V; b: V }[]; pts: V[] } {
-  const tris: { pool: string; k: number; a: V; b: V; c: V }[] = [], segs: { pool: string; k: number; a: V; b: V }[] = [], pts: V[] = [];   // pts：显示几何的点那一份（孤立的点也在里面，吸附吸得到；2026-12-02 UX 表第 47 件撞到）
+function worldGeo(src: AssetSceneSource): { tris: { pool: string; k: number; face: number; a: V; b: V; c: V }[]; segs: { pool: string; k: number; a: V; b: V }[]; pts: V[] } {
+  const tris: { pool: string; k: number; face: number; a: V; b: V; c: V }[] = [], segs: { pool: string; k: number; a: V; b: V }[] = [], pts: V[] = [];   // pts：显示几何的点那一份（孤立的点也在里面，吸附吸得到；2026-12-02 UX 表第 47 件撞到）
   for (const pool of src.pools()) {
     const g = src.geometry(pool), pl = src.placements(pool);
     if (!g) continue;
@@ -66,7 +66,7 @@ function worldGeo(src: AssetSceneSource): { tris: { pool: string; k: number; a: 
     for (let k = 0; k < pl.count; k++) {
       const m = pl.matrices.subarray(12 * k, 12 * k + 12);
       const w = (x: ArrayLike<number>, j: number): V => [0, 1, 2].map((r) => m[4 * r] * x[3 * j] + m[4 * r + 1] * x[3 * j + 1] + m[4 * r + 2] * x[3 * j + 2] + m[4 * r + 3]) as V;
-      if (pos) for (let t = 0; t < g.tris.face.length; t++) tris.push({ pool, k, a: w(pos, 3 * t), b: w(pos, 3 * t + 1), c: w(pos, 3 * t + 2) });
+      if (pos) for (let t = 0; t < g.tris.face.length; t++) tris.push({ pool, k, face: g.tris.face[t], a: w(pos, 3 * t), b: w(pos, 3 * t + 1), c: w(pos, 3 * t + 2) });
       if (la && lb) for (let e = 0; e < g.lines.count; e++) segs.push({ pool, k, a: w(la, e), b: w(lb, e) });
       if (pp) for (let j = 0; j < g.points.count; j++) pts.push(w(pp, j));
     }
@@ -105,6 +105,41 @@ function triPx(cam: OrbitCamera, a: V, b: V, c: V, x: number, y: number): number
   return Math.min(segPx(cam, a, b, x, y), segPx(cam, b, c, x, y), segPx(cam, c, a, x, y));
 }
 
+/** 两条线段之间最近的距离（Ericson《Real-Time Collision Detection》5.1.9）。 */
+function segSeg(p1: V, q1: V, p2: V, q2: V): number {
+  const d1 = sub(q1, p1), d2 = sub(q2, p2), r = sub(p1, p2), a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r);
+  let s: number, t: number;
+  if (a <= 1e-30 && e <= 1e-30) return len(r);
+  if (a <= 1e-30) { s = 0; t = Math.max(0, Math.min(1, f / e)); }
+  else {
+    const c = dot(d1, r);
+    if (e <= 1e-30) { t = 0; s = Math.max(0, Math.min(1, -c / a)); }
+    else {
+      const b = dot(d1, d2), den = a * e - b * b;
+      s = den > 1e-30 ? Math.max(0, Math.min(1, (b * f - c * e) / den)) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) { t = 0; s = Math.max(0, Math.min(1, -c / a)); } else if (t > 1) { t = 1; s = Math.max(0, Math.min(1, (b - c) / a)); }
+    }
+  }
+  const c1: V = [p1[0] + d1[0] * s, p1[1] + d1[1] * s, p1[2] + d1[2] * s], c2: V = [p2[0] + d2[0] * t, p2[1] + d2[1] * t, p2[2] + d2[2] * t];
+  return len(sub(c1, c2));
+}
+/** ① 的视线（眼睛 → 那一点）擦着别的三角形的棱过去（离棱不到百万分之一米，按那一点离原点多远放大）：挡没挡只看浮点舍入，两套吸附和这里谁从哪头打射线都可能得出不同的结论——两个都对。
+ *  2026-12-11（Claude Opus 5.5）撞到的：推歪的方块上，相机「法线 + 0.3 × 朝中心」正好躺在相邻一张面的平面里，视线擦着那张面对边的棱；
+ *  这里从眼睛打判成没挡，硬表面对齐从点往眼睛打判成挡了、退到边上（上岸表第 177 件）。从那一点出发的棱不算（视线在那一点上本来就挨着它们）。 */
+function grazes(E: V, corner: V, all: readonly { a: V; b: V; c: V }[]): boolean {
+  const scale = Math.max(1, len(corner)), tol = 1e-6 * scale, at = (p: V) => len(sub(p, corner)) <= 1e-6 * scale;
+  return all.some((q) => ([[q.a, q.b], [q.b, q.c], [q.c, q.a]] as [V, V][]).some(([a, b]) => !at(a) && !at(b) && segSeg(E, corner, a, b) <= tol));
+}
+
+/** ④ 的视线在重心那一深度还打到别的三角形（重合的面：同一圈点上两层面，比如一张四边形和盖住它的两个三角形）：
+ *  光标射线先打到哪一张是平手，挑到哪一张「线压过面」那条让路规矩就照哪一张算（那条线是不是它的边）——两个都对。
+ *  2026-12-11（Claude Opus 5.5）撞到的：四边形 [0,2,1,3] 和三角形 [0,3,1]、[2,0,1] 重合，问三角形的重心，吸附打到的是四边形，0–1 不是它的边，交回了边（上岸表第 177 件）。 */
+function overlapped(E: V, dir: V, far: number, mine: { pool: string; k: number; face: number }, all: readonly { pool: string; k: number; face: number; a: V; b: V; c: V }[]): boolean {
+  const tol = 1e-6 * Math.max(1, far);
+  return all.some((q) => !(q.pool === mine.pool && q.k === mine.k && q.face === mine.face) && Math.abs(hit(E, dir, q.a, q.b, q.c) - far) <= tol);   // 问的那张面自己不算；别的面（显示那一层切出来的三角形可能和它三个角一样）在同一深度 = 重合
+}
+
 /** 吸附那一道：两套各问 ①② 一下；不对 = 交回说明，对 / 没东西可查 = null。 */
 export function snapCheck(d: Document, root: string, src: AssetSceneSource, cache: SnapCache, r: () => number): string | null {
   const cands: Cand[] = [];
@@ -135,6 +170,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       const cam = cameraAt(corner, w, 1), eye = cam.eye(), E: V = [eye.x, eye.y, eye.z];
       const dv = sub(corner, E), dist = len(dv), dir: V = [dv[0] / dist, dv[1] / dist, dv[2] / dist];
       if (all.some((q) => { const s = hit(E, dir, q.a, q.b, q.c); return s > 1e-9 && s < dist * (1 - 1e-7) - 1e-7; })) continue;   // 被挡住了：换一个
+      if (grazes(E, corner, all)) continue;   // 视线擦着别的三角形的棱：挡没挡只看浮点舍入，两个都对，换一个
       const at0 = scr(cam, corner); if (!at0) continue;
       const ang = 2 * Math.PI * r(), at = { x: at0.x + 3 * Math.cos(ang), y: at0.y + 3 * Math.sin(ang) };
       const ctol = 1e-6 * Math.max(1, len(corner));
@@ -253,6 +289,7 @@ export function snapCheck(d: Document, root: string, src: AssetSceneSource, cach
       const at = scr(cam, I); if (!at) continue;
       const dv = sub(I, E), far = len(dv), dir: V = [dv[0] / far, dv[1] / far, dv[2] / far];
       if (all.some((q) => { const s = hit(E, dir, q.a, q.b, q.c); return s > 1e-9 && s < far * (1 - 1e-7) - 1e-7; })) continue;   // 重心被挡住
+      if (overlapped(E, dir, far, { pool: c.pool, k, face }, all)) continue;   // 重心上还贴着别的面（重合的面）：打到哪一张是平手，两个都对，换一个
       const R = SNAP_PX + 2, ctol = 1e-6 * Math.max(1, len(I));
       const mineP = (p: V) => [A, B, C].some((q) => len(sub(p, q)) <= ctol);
       const nearP = (p: V) => { const q = scr(cam, p); return !q || Math.hypot(q.x - at.x, q.y - at.y) <= R; };

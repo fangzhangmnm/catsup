@@ -69,7 +69,7 @@ export const USER_VALUES: WalkAction = Object.freeze({ name: "userColumnValues",
   if (!rows.length) return;
   const calls = COLUMNS.map((col): Call => ({ name: "document.asset.set_attribute_values", args: { asset: g, domain, attribute: col.name, indices: rows, values: Array.from({ length: rows.length * (t.columns().find((c) => c.name === col.name)!.tuple_size ?? 1) }, () => col.value(rnd)) } }));
   if (d.gestureOpen) for (const c of calls) d.appendCommand(c.name, c.args); else d.runGesture(calls);
-  for (const c of calls) if ((c.args as { values: number[] }).values.some((v) => v !== 0)) { const k = `${domain}.${(c.args as { name: string }).name}`; USER_WRITES[k] = (USER_WRITES[k] ?? 0) + 1; }
+  for (const c of calls) if ((c.args as { values: number[] }).values.some((v) => v !== 0)) { const k = `${domain}.${(c.args as { attribute: string }).attribute}`; USER_WRITES[k] = (USER_WRITES[k] ?? 0) + 1; }
 } });
 
 /** 每样东西每张表的样子，只留两边该一样的：行数、死活、每一列的名字、一行几个数、继承规则、数（列照名字排）。种类、存法、带着的键不在里面（两边本来就不一样）。 */

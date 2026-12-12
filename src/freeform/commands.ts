@@ -335,6 +335,7 @@ export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, desc
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
     if (t.scale_axes_rotation && t.scale_axes_rotation.axis.every((x) => x === 0)) fail(C, "scale_axes_rotation.axis is zero");
     const points = rowsOf(C, mesh, "point", a.points, "points"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), faces = rowsOf(C, mesh, "face", a.faces, "faces");   // 同一个变换：重复无害
+    if (!points.length && !edges.length && !faces.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");   // 2026-12-11：以前照常结束、什么都不说（公共乱走「不许悄悄什么都没做」那一道撞到）；同 mesh.shrink_fatten
     const c = has(a, "pivot") ? vec(C, "pivot", a.pivot) : { x: 0, y: 0, z: 0 };
     if (!t.translation && !t.rotation && !t.scale) return NONE;
     const x = affineOf(t, [c.x, c.y, c.z]);

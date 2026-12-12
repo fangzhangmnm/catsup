@@ -67,6 +67,11 @@ const READABLE: WalkAction = Object.freeze({ name: "meshReadable", run: (d: Docu
 //   位置差在 1e-9 m 以内算一样：表里存微米（乘 1e6 再除回来可能差最后一位），比的是接口那一层（米）。只在没有手势开着时比（新行填哪个空槽要从一步的开头算）。
 // 2026-11-28：落定时文档那边填洞（洞拿末尾的活行填上），内存版不填——比之前把内存版的样子照同一条规矩填一遍（packSnapshot），mesh.delete_elements 照比。
 const CROSS = ["mesh.add_primitive", "mesh.delete_elements", "mesh.make_edge_face", "mesh.flip_faces", "mesh.transform_points", "mesh.dissolve", "mesh.merge", "mesh.dissolve_limited", "mesh.dissolve_degenerate", "mesh.delete_loose", "mesh.move_points", "mesh.duplicate", "mesh.duplicate_move", "mesh.transform", "mesh.transform_all", "mesh.shrink_fatten"] as const;   // 2026-11-28：合并、溶解四条也对拍；同日加有限溶解、溶解退化的、删松散的
+/** 对拍轮着来（2026-12-11，Claude Opus 5.5）：每一下对拍轮到这张单子上的下一条，参数照旧由出题器 meshCall 照文档现在的样子随机出（合并在出题器里按 group 分三个名字）。
+ *  以前是从出题的整张名单里随机抽、抽到对拍的才比：名单里每加一条命令整条随机序列就换，某条命令的对拍次数掉到「至少 3 次」以下就红，
+ *  只好去名单里给它「多抽一格」（出题名单的注释里有三处）。轮着来之后每条命令被比的次数只看对拍了几下、它自己被拒了几回，和出题名单长短、权重无关。 */
+const CROSS_TURN: readonly string[] = CROSS.flatMap((n) => (n === "mesh.merge" ? ["mesh.merge:connected", "mesh.merge:by_distance", "mesh.merge:all"] : [n]));
+const crossTurn = new WeakMap<Document, number>();   // 每份文档各自轮到第几条（同一个种子的孪生那一遍轮到的一样）
 /** 容器落定时填洞的规矩，照定义另写一遍（不 import 容器的）：活着 L 行；洞 = 号小于 L 的死行，从小到大；要搬的 = 号不小于 L 的活行，从大到小；一对一对配。
  *  交回 旧号 → 新号（没搬的 = 原号；死的 = -1）。 */
 function packMap(rows: readonly (unknown | null)[]): number[] {
@@ -277,10 +282,18 @@ function crossCheckInto(d: Document, c: Call): void {
 const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: Document, rnd: () => number) => {
   if (d.gestureOpen) return;
   let c: Call | null = null;
-  for (let k = 0; k < 40 && !c; k++) { const x = meshCall(d, rnd, shrinkOn && rnd() < 0.5 ? "mesh.shrink_fatten" : undefined); if ((CROSS as readonly string[]).includes(x.name)) c = x; }
+  const turn = crossTurn.get(d) ?? 0, want = shrinkOn && rnd() < 0.5 ? "mesh.shrink_fatten" : CROSS_TURN[turn % CROSS_TURN.length];
+  // 有限溶解的分界里读列的那三种（接缝 / 棱 / 材质）：内存版没有列，比不了（文档那边照样在「不许悄悄什么都没做」那一道里跑到）——再出一题
+  const comparable = (x: Call) => !(x.name === "mesh.dissolve_limited" && ((x.args as Record<string, unknown>).delimit as string[] | undefined)?.some((v) => v !== "normal"));
+  // 先等点名的那一条；40 题都没出到（比如还没有几何时出题器只出「加一个基本体」）就比别的能比的，这一下不算它的、下一回还点它
+  let other: Call | null = null;
+  for (let k = 0; k < 40 && !c; k++) {
+    const x = meshCall(d, rnd, want);
+    if (!(CROSS as readonly string[]).includes(x.name) || !comparable(x)) continue;
+    if (x.name === want.split(":")[0]) c = x; else other ??= x;
+  }
+  if (c) crossTurn.set(d, turn + 1); else c = other;
   if (!c) return;
-  // 有限溶解的分界里读列的那三种（接缝 / 棱 / 材质）：内存版没有列，不比（文档那边照样在「不许悄悄什么都没做」那一道里跑到）
-  if (c.name === "mesh.dissolve_limited" && ((c.args as Record<string, unknown>).delimit as string[] | undefined)?.some((x) => x !== "normal")) return;
   const g = (c.args as Record<string, unknown>).asset as Guid, before = snapOf(d, g);
   if (!before) return;
   try { d.runGesture([c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
