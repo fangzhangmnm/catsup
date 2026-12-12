@@ -955,10 +955,12 @@ export class Renderer3 implements RenderProvider {
   captureRgba(input: FrameInput, dpr = 1): Uint8Array {
     if (this.renderer.xr.isPresenting) throw new Error("captureRgba: not available during an XR session");
     this.ownGraphics();
-    const vp = input.viewport, d = Math.max(1, Math.round(dpr));
+    // viewport = CSS 尺寸（和 resize 一样）；交回 (w × d) × (h × d) 个像素。2026-12-11 Claude Opus 5.5：以前这里把 viewport 当成拍出来的像素数，
+    //   叫的人（src/app/boot.ts 拍缩略图）照合同递 CSS 边长、要 side × dpr，两倍那条路拍出来少了一半 → 抛 → 默认画风存的包里没有缩略图（12-10 起）。
+    const vp = input.viewport, d = Math.max(1, Math.round(dpr)), W = vp.w * d, H = vp.h * d;
     const styled = planFrame(this.passes(), ["frame"]).order.includes("upscale");
-    const down = styled && d > 1 && vp.w % d === 0 && vp.h % d === 0;   // 屏幕那条路：小一号画、再原样放大
-    const rw = down ? vp.w / d : vp.w, rh = down ? vp.h / d : vp.h, rd = down ? 1 : d;
+    const down = styled && d > 1;   // 屏幕那条路：照 CSS 尺寸、一倍画，再每格原样放大 d 倍
+    const rw = down ? vp.w : W, rh = down ? vp.h : H, rd = down ? 1 : d;
     const flat0 = this.flatRes, dpr0 = this.dpr;
     const rt = new THREE.WebGLRenderTarget(rw, rh, { depthBuffer: true });
     this.dressKey = "";   // 强制重穿衣服；选区 / 悬停不进缩略图 = 调用方递的是干净视图（叠加层里没有高亮，画家自己藏）
@@ -969,9 +971,9 @@ export class Renderer3 implements RenderProvider {
       this.render({ ...input, viewport: { w: rw / rd, h: rh / rd } });
       const buf = new Uint8Array(rw * rh * 4);
       this.renderer.readRenderTargetPixels(rt, 0, 0, rw, rh, buf);
-      const out = new Uint8Array(vp.w * vp.h * 4), f = down ? d : 1;
-      for (let y = 0; y < vp.h; y++) for (let x = 0; x < vp.w; x++) {
-        const s = ((rh - 1 - Math.floor(y / f)) * rw + Math.floor(x / f)) * 4, t = (y * vp.w + x) * 4;
+      const out = new Uint8Array(W * H * 4), f = down ? d : 1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const s = ((rh - 1 - Math.floor(y / f)) * rw + Math.floor(x / f)) * 4, t = (y * W + x) * 4;
         out[t] = buf[s]; out[t + 1] = buf[s + 1]; out[t + 2] = buf[s + 2]; out[t + 3] = buf[s + 3];
       }
       return out;
