@@ -9,7 +9,7 @@
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import { worldPerPx } from "../../view/camera.ts";
-import { type AxisName, type XformGizmo, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, planeRingPoints, screenDistToPolyline, slideArrowSegs, splitArrowSegs, splitWedges, xformGizmoGeom } from "../../view/transform-gizmo.ts";
+import { type AxisName, type XformGizmo, POSITIVE_SIDES, facingSides, type XformHandle, type XformLayout, hitXformGizmo, planeAxes, planeRingPoints, screenDistToPolyline, slideArrowSegs, splitArrowSegs, splitWedges, xformGizmoGeom } from "../../view/transform-gizmo.ts";
 import { pickHandle } from "../../view/handle-pick.ts";
 import type { HandleDraw, HandlePart } from "../../view/handle-aux.ts";
 import { HIT_PX, XG_ARROW_PX, XG_CUBE_PX } from "../../controller/feel.ts";
@@ -82,7 +82,7 @@ const PART_OF = (h: XformHandle): HandlePart => (h === "rv" ? "viewRing" : h ===
 /** 挤出那一根法向的箭头，杆从离中心的圆点多远起（CSS 像素）。 */
 const PULL_ARROW_START_PX = 12;
 /** 缩放没有箭头：方块挪到箭头尖那里、杆从环外画到方块（= 方头箭头）；不挤在中心旁边，手指也分得开。 */
-const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: {}, rotate: {}, scale: { cubePx: XG_ARROW_PX - XG_CUBE_PX }, pull: { arrowStartPx: PULL_ARROW_START_PX }, arrow: { arrowStartPx: PULL_ARROW_START_PX }, transform: {}, plus: {}, plusSlide: {}, ring: {}, split: {} };
+const LAYOUT: Readonly<Record<HandleFamily, XformLayout>> = { move: { mirror: true }, rotate: {}, scale: { mirror: true, cubePx: XG_ARROW_PX - XG_CUBE_PX }, pull: { arrowStartPx: PULL_ARROW_START_PX }, arrow: { arrowStartPx: PULL_ARROW_START_PX }, transform: { mirror: true }, plus: {}, plusSlide: {}, ring: {}, split: {} };   // mirror：箭头、缩放块两头都有，平面片四个象限都有（user 2026-12-11）
 const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随手拖", rotate: "中心 = 绕视线转", scale: "中心 = 等比缩放", pull: "圆点 = 任意拖", arrow: "", transform: "中心 = 随手挪", plus: "按住拖 = 定量，点一下 = 照默认的量做", plusSlide: "点一下 = 落定", ring: "", split: "" };
 const OP_OF = (h: XformHandle | "mc"): HandleOp => (h === "mc" || h[0] === "m" || h[0] === "p" ? "move" : h[0] === "r" ? "rotate" : "scale");
 const OP_SAY: Readonly<Record<HandleOp, string>> = { move: "挪", rotate: "转", scale: "缩放" };
@@ -118,7 +118,7 @@ export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, v
   const parts = partsOf(family, g.ops), tiers: { id: XformHandle | "mc"; d: number; z: number }[][] = [[], [], [], []];
   const q = parts.includes("center") ? pf.project?.(g.origin, vp) : null;
   if (q) tiers[0].push({ id: "mc", d: hypot(q.x - sx, q.y - sy), z: -1 });
-  for (const c of hitXformGizmo(g, pf, vp, sx, sy, LAYOUT[family])) if (grabbable(family, parts, c.handle)) tiers[TIER(c.handle)].push({ id: c.handle, d: c.d, z: c.z });
+  for (const c of hitXformGizmo(g, pf, vp, sx, sy, { ...LAYOUT[family], planeSide: shownSides })) if (grabbable(family, parts, c.handle)) tiers[TIER(c.handle)].push({ id: c.handle, d: c.d, z: c.z });
   const hit = pf.eps?.(vp).hit ?? HIT_PX;
   let p: { id: XformHandle | "mc"; d: number; z: number } | null = null;
   for (const t of tiers) { const i = pickHandle(t, hit); if (i >= 0) { p = t[i]; break; } }
@@ -165,7 +165,11 @@ const SINGLE: ReadonlySet<HandleFamily> = new Set(["pull", "arrow", "plus", "plu
 const RING_PX = 100;   // 75（Blender 插入工具的圆圈）试过，user 12-03「改成100吧」
 /** 环在世界里的半径：RING_PX 个像素在把手原点那里有多长。 */
 const ringRadius = (g: XformGizmo, pf: PointerFrame, vp: Viewport): number => RING_PX * (worldPerPx(pf, vp, g.origin) ?? 0.01);
+/** 平面片这一刻摆在哪个象限：画的时候照视线定（facingSides，带回滞），按下的时候照屏幕上画着的抓（gripAt 只读不改）。
+ *  指着某个把手（hot）时不翻：不让光标底下的平面片跳走（user 2026-12-11 平面片朝相机）。 */
+let shownSides: Readonly<Record<AxisName, 1 | -1>> = POSITIVE_SIDES;
 export function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw {
-  const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, LAYOUT[h.family]);
+  if (h.hot === null) shownSides = facingSides(h.axes, pf.viewDir(h.origin), shownSides);
+  const G = xformGizmoGeom({ origin: h.origin, axes: h.axes }, pf, vp, { ...LAYOUT[h.family], planeSide: shownSides });
   return { ...G, hot: h.hot, parts: partsOf(h.family, h.ops), ...(h.purpose === "copy" || h.family === "plus" || h.family === "plusSlide" ? { center: "plus" as const } : {}), ...(h.radius !== undefined ? { dragRadius: h.radius } : h.family === "ring" ? { dragRadius: ringRadius(h, pf, vp) } : {}), ...(SINGLE.has(h.family) ? { single: true as const } : {}), ...(h.dirs ? { splitDirs: h.dirs } : {}), ...(h.wedgeAlong ? { splitWedgeAlong: h.wedgeAlong } : {}) };   // 画和拾取用同一张筛过的表
 }

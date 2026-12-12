@@ -6,7 +6,7 @@
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
 import { hypot } from "../utilities/exact-math/index.ts";
 import type { AuxColor, AuxItem } from "../look/aux.ts";
-import { planeRingPoints, ringPoints, screenRingPoints, slideArrowSegs, splitArrowSegs, splitWedges, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
+import { planeCenterOf, planeRingPoints, ringPoints, screenRingPoints, sidesOf, slideArrowSegs, splitArrowSegs, splitWedges, uniformCenter, type XformGizmoGeom } from "./transform-gizmo.ts";
 
 /** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比块（2026-11-30）只有点名要的那一家画。 */
 /** normalArrow = 只有一根箭头，沿把手的 Z（工具把法向放在 Z 上），用法向的颜色（挤出那一家：建议的拖动方向）。 */
@@ -48,8 +48,9 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   for (const ax of ["x", "y", "z"] as const) {
     const d = xg.axes[ax];
     const hm: AuxColor = xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], hr: AuxColor = xg.hot === `r${ax}` ? "gizmoHot" : AXIS_COLOR[ax];
-    if (has("arrows") || (ax === "z" && xg.parts?.includes("normalArrow"))) push(at(d, xg.start), at(d, xg.arrow - (has("arrows") ? (xg.arrow - xg.start) * 0.32 : xg.cubeHalf * NORMAL_CONE)), has("arrows") ? hm : xg.hot === "mz" ? "gizmoOneHot" : "gizmo");   // 箭杆；箭头 = 实心锥（下面的标记）
-    else if (xg.parts?.includes("cubes")) push(at(d, xg.start), at(d, xg.cube - xg.cubeHalf), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
+    if (has("arrows")) for (const sg of sidesOf(xg)) push(at(d, sg * xg.start), at(d, sg * (xg.arrow - (xg.arrow - xg.start) * 0.32)), hm);   // 箭杆（mirror = 两头）；箭头 = 实心锥（下面的标记）
+    else if (ax === "z" && xg.parts?.includes("normalArrow")) push(at(d, xg.start), at(d, xg.arrow - xg.cubeHalf * NORMAL_CONE), xg.hot === "mz" ? "gizmoOneHot" : "gizmo");
+    else if (xg.parts?.includes("cubes")) for (const sg of sidesOf(xg)) push(at(d, sg * xg.start), at(d, sg * (xg.cube - xg.cubeHalf)), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
     if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 整圈，和拾取同一份点
   }
   const screenRing = (radius: number, c: AuxColor): void => { const R = screenRingPoints(xg, radius); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], c); };
@@ -70,9 +71,9 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   const onlyNormal = !has("arrows") && !!xg.parts?.includes("normalArrow");
   if (has("arrows") || onlyNormal) {
     const hl = onlyNormal ? xg.cubeHalf * NORMAL_CONE : (xg.arrow - xg.start) * 0.32;   // 法向那一根的杆从中心起、很长：箭头的锥照小方块的大小定，不照杆长
-    for (const ax of onlyNormal ? (["z"] as const) : (["x", "y", "z"] as const)) {
-      const d = xg.axes[ax], mid = xg.arrow - hl / 2;
-      out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: onlyNormal ? (xg.hot === `m${ax}` ? "gizmoOneHot" : "gizmo") : xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
+    for (const ax of onlyNormal ? (["z"] as const) : (["x", "y", "z"] as const)) for (const sg of onlyNormal ? ([1] as const) : sidesOf(xg)) {
+      const d = { x: xg.axes[ax].x * sg, y: xg.axes[ax].y * sg, z: xg.axes[ax].z * sg }, mid = xg.arrow - hl / 2;
+      out.push({ kind: "marker", role: "xgCone", id: `xgCone${ax}${sg < 0 ? "-" : ""}`, at: at(d, mid), scale: { x: hl * 0.36, y: hl, z: hl * 0.36 }, color: onlyNormal ? (xg.hot === `m${ax}` ? "gizmoOneHot" : "gizmo") : xg.hot === `m${ax}` ? "gizmoHot" : AXIS_COLOR[ax], orient: { kind: "upTo", dir: d } });
     }
   }
   if (xg.splitDirs?.length && xg.splitWedgeAlong) {   // 分开的楔子（倒角）：每边一块实心三角，平躺在那一边的面上、底边沿边、尖朝外；抓着那一下整组变黄
@@ -101,15 +102,15 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   // ---- 轴上缩放块 / 等比块 / 中心点 ----
   const basis = { kind: "basis", x: xg.axes.x, y: xg.axes.y, z: xg.axes.z } as const;
   const cube = (id: string, role: "xgCube" | "xgCenter", c: Pt3, size: number, color: AuxColor): void => { out.push({ kind: "marker", role, id, at: c, scale: size, color, orient: basis }); };
-  if (has("cubes")) for (const ax of ["x", "y", "z"] as const) cube(`xgCube${ax}`, "xgCube", at(xg.axes[ax], xg.cube), xg.cubeHalf * 2, xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);
+  if (has("cubes")) for (const ax of ["x", "y", "z"] as const) for (const sg of sidesOf(xg)) cube(`xgCube${ax}${sg < 0 ? "-" : ""}`, "xgCube", at(xg.axes[ax], sg * xg.cube), xg.cubeHalf * 2, xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // mirror = 两头
   if (xg.parts?.includes("uniform")) cube("xgCubeU", "xgCube", uniformCenter(xg), xg.cubeHalf * 2.4, xg.hot === "su" ? "gizmoHot" : "gizmoUniform");   // 等比块：第一卦限那一角、黄
   if (has("center") && xg.center !== "plus") cube("xgCenter", "xgCenter", xg.origin, xg.cubeHalf * 2.2, xg.single ? (xg.hot === "mc" ? "gizmoOneHot" : "gizmo") : xg.hot === "mc" ? "gizmoHot" : "gizmoCenter");
-  // ---- 平面片：铺在两根轴张成的面里，颜色 = 垂直于它的那根轴（Blender 同款）----
+  // ---- 平面片：铺在两根轴张成的面里，颜色 = 垂直于它的那根轴（Blender 同款）；每个面一片，在朝相机的那个象限（xg.planeSide）----
   if (has("planes")) {
     for (const [h, a, b, n] of [["pxy", "x", "y", "z"], ["pyz", "y", "z", "x"], ["pxz", "x", "z", "y"]] as const) {
       const A = xg.axes[a], B = xg.axes[b];
       const cr = { x: A.y * B.z - A.z * B.y, y: A.z * B.x - A.x * B.z, z: A.x * B.y - A.y * B.x };
-      out.push({ kind: "marker", role: "xgPlane", id: `xgPlane${h}`, at: { x: xg.origin.x + (A.x + B.x) * xg.plane, y: xg.origin.y + (A.y + B.y) * xg.plane, z: xg.origin.z + (A.z + B.z) * xg.plane }, scale: { x: xg.planeHalf * 2, y: xg.planeHalf * 2, z: 1 }, color: xg.hot === h ? "gizmoHot" : AXIS_COLOR[n], orient: { kind: "basis", x: A, y: B, z: cr } });
+      out.push({ kind: "marker", role: "xgPlane", id: `xgPlane${h}`, at: planeCenterOf(xg, h), scale: { x: xg.planeHalf * 2, y: xg.planeHalf * 2, z: 1 }, color: xg.hot === h ? "gizmoHot" : AXIS_COLOR[n], orient: { kind: "basis", x: A, y: B, z: cr } });   // 在 planeSide 那个象限（朝相机），和拾取同一份中心
     }
   }
   return out;

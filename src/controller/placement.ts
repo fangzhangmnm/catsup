@@ -74,11 +74,11 @@ export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, s
 /** 新页面左栏上一格装一组的工具（小三角；2026-12-03）：键 = 放置表里写的那一把，值 = 这一组的成员（含它自己）。格子上显示最近用的那一个。
  *  自由建模的橡皮 = 橡皮（删除）、溶解橡皮（user 12-03「需要两种不同的橡皮……和sketchup对齐，不是仪表盘，而是小三角」）。 */
 export const RAIL_MEMBERS: Readonly<Partial<Record<ModeId, Readonly<Partial<Record<Tool, readonly Tool[]>>>>>> = {
-  freeform: { transform: ["transform", "tweak"], erase: ["erase", "dissolve_erase"] },   // 变换和挪合租（user 12-03「变换和tweak合租」）
+  freeform: { erase: ["erase", "dissolve_erase"] },   // 变换和挪 12-03 合租过（user「变换和tweak合租」）；12-11 挪单独提出来常驻（RAIL_GROUPED 第一组）
 };
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
-    { id: "basic", pinned: ["select", "transform", "erase"], pool: ["copy", "create"], budget: 1, fill: true },   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）；平时露着一格（fill），没用过 = 复制
+    { id: "basic", pinned: ["select", "tweak", "transform", "erase"], pool: ["copy", "create"], budget: 1, fill: true },   // 挪在选择和变换之间、常驻（user 2026-12-11「把挪提出来，放在选择和变换之间，常驻」）   // 复制、创建抢一格（user 11-30「创建挪回第一组，和复制抢一格」）；平时露着一格（fill），没用过 = 复制
     // 先后 = 优先级（user 12-11：「优先级是刀，挤出 环切 插入 倒角 面 膨胀，缩放（占位，以后设计）」；12-03 那版是「刀 挤出 环切 倒角 面 插入 桥接 放样」）：
     // 栏上有空位时 pool 里排在前面的先上屏（界面小部件 src/app/ui/tool-rail.ts）。多余的空间都给这一组（user 12-11「多余的空间都给二区的后备队员」）= room 放到整个 pool。
     // 缩放（scale）自由建模里还没有模式工具，左栏上是灰的占位。桥接、放样 12-11 的清单里没提，排在最后。

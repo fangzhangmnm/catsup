@@ -45,22 +45,37 @@ export const XG_RING_SEGS = 48;
 export interface XformGizmo { origin: Pt3; axes: Readonly<Record<AxisName, Pt3>>; }
 /** 这一帧的几何（世界）：箭头长、环半径、箭头起点、缩放块位置 / 半边长。 */
 export interface XformGizmoGeom extends XformGizmo { arrow: number; ring: number; start: number; cube: number; cubeHalf: number; plane: number; planeHalf: number;
+  /** 移动箭头、轴上缩放块在每根轴的两头都有（XformLayout.mirror）。 */ mirror: boolean;
+  /** 平面片在每根轴的哪一侧（1 = 正、−1 = 负）：每个面一片，放在 planeSide[a]、planeSide[b] 那个象限（XformLayout.planeSide）。 */ planeSide: Readonly<Record<AxisName, 1 | -1>>;
   /** 视线环（半径 = ring）在垂直于 view 的平面里；view = 从原点望向镜头的单位方向。 */ view: Pt3; }
 /** 等比块在世界里的位置：沿三根轴正方向的对角线、离原点 XG_UNIFORM_PX（跟着手柄转）。 */
 export function uniformCenter(G: XformGizmoGeom): Pt3 {
   const k = (XG_UNIFORM_PX / XG_RING_PX) * G.ring / Math.sqrt(3);
   return add3(G.origin, scale3(add3(add3(G.axes.x, G.axes.y), G.axes.z), k));
 }
-/** 平面块中心（世界）。 */
-export function planeHandleCenter(G: XformGizmoGeom, h: XformHandle): Pt3 { const { a, b } = planeAxes(h); return add3(G.origin, scale3(add3(G.axes[a], G.axes[b]), G.plane)); }
+/** 平面块中心（世界）：sa、sb = 在两根轴的正（1）还是负（−1）那一侧（四个象限）。 */
+export function planeHandleCenter(G: XformGizmoGeom, h: XformHandle, sa: 1 | -1 = 1, sb: 1 | -1 = 1): Pt3 { const { a, b } = planeAxes(h); return add3(G.origin, scale3(add3(scale3(G.axes[a], sa), scale3(G.axes[b], sb)), G.plane)); }
+/** 箭头、轴上缩放块画几侧：mirror = 两侧（1、−1），否则只有正的那一侧。 */
+export const sidesOf = (G: XformGizmoGeom): readonly (1 | -1)[] => (G.mirror ? [1, -1] : [1]);
+/** 平面块 h 的中心（世界），在 G.planeSide 定的那个象限。 */
+export function planeCenterOf(G: XformGizmoGeom, h: XformHandle): Pt3 { const { a, b } = planeAxes(h); return planeHandleCenter(G, h, G.planeSide[a], G.planeSide[b]); }
+export const POSITIVE_SIDES: Readonly<Record<AxisName, 1 | -1>> = { x: 1, y: 1, z: 1 };
+/** 平面片朝相机：每根轴取它朝镜头的那一侧（toCam = 从原点望向镜头的单位方向）。回滞：轴和视线差不多垂直（|cos| < dead）时照 prev 不翻，转视角跨过边界时不来回跳。 */
+export function facingSides(axes: Readonly<Record<AxisName, Pt3>>, toCam: Pt3, prev: Readonly<Record<AxisName, 1 | -1>> = POSITIVE_SIDES, dead = 0.15): Readonly<Record<AxisName, 1 | -1>> {
+  const one = (ax: AxisName): 1 | -1 => { const c = dot3(axes[ax], toCam); return c > dead ? 1 : c < -dead ? -1 : prev[ax]; };
+  return { x: one("x"), y: one("y"), z: one("z") };
+}
 
 /** 摆法：缺省 = 硬表面变换工具那样（缩放块在环里、箭头在环外）；cubePx = 轴上缩放块离原点多远（CSS px）——自由建模的缩放手柄没有箭头，方块放到箭头尖那里当「方头」（老的 tools/mesh-handles.ts 那样）。 */
-export interface XformLayout { readonly cubePx?: number; /** 箭杆从离原点多远起（CSS px）；缺省 = 环外面（变换那一家的摆法）。挤出只有一根法向的箭头，杆从中心的圆点旁边起（2026-12-02）。 */ readonly arrowStartPx?: number }
+/** mirror = 移动箭头、轴上缩放块在每根轴的两头都有（user 2026-12-11「move axis, move plane, scale可以其他象限也做全吗，不然有时候不好点」）；两头是同一个把手（同一个 id），哪头都一样抓。
+ *  planeSide = 平面片放在哪个象限（缺 = 正的那个）；平面片不放全四个象限，翻到朝相机的那个（user 同日「比起全象限，不如判断用户的视角方向自动判断」→ 混合：箭头、方块两头，平面片朝相机）。
+ *  等比块、环不受影响。 */
+export interface XformLayout { readonly mirror?: boolean; readonly planeSide?: Readonly<Record<AxisName, 1 | -1>>; readonly cubePx?: number; /** 箭杆从离原点多远起（CSS px）；缺省 = 环外面（变换那一家的摆法）。挤出只有一根法向的箭头，杆从中心的圆点旁边起（2026-12-02）。 */ readonly arrowStartPx?: number }
 export function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay: XformLayout = {}): XformGizmoGeom {
   // 量尺的方向垂直于视线（2026-10-26；现在由 worldPerPx 自己保证）：沿红轴量的话，红轴斜着时别的轴箭头在屏上短一截，红轴正对镜头时整个手柄被算得巨大
   const wpp = worldPerPx(pf, vp, g.origin) ?? 0.01;
   return { ...g, arrow: XG_ARROW_PX * wpp, ring: XG_RING_PX * wpp, start: (lay.arrowStartPx ?? XG_ARROW_START_PX) * wpp, cube: (lay.cubePx ?? XG_SCALE_PX) * wpp, cubeHalf: XG_CUBE_PX * wpp, plane: XG_PLANE_PX * wpp, planeHalf: XG_PLANE_HALF_PX * wpp,
-    view: pf.viewDir(g.origin) };
+    view: pf.viewDir(g.origin), mirror: !!lay.mirror, planeSide: lay.planeSide ?? POSITIVE_SIDES };
 }
 /** 绕 axis 的环上的点（闭合：首尾相同）。 */
 export function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[] {
@@ -121,22 +136,24 @@ function screenSeg(pf: PointerFrame, vp: Viewport, sx: number, sy: number, a: Pt
 export function hitXformGizmo(g: XformGizmo, pf: PointerFrame, vp: Viewport, sx: number, sy: number, lay: XformLayout = {}): { handle: XformHandle; d: number; z: number }[] {
   const G = xformGizmoGeom(g, pf, vp, lay), ray = pf.ray(sx, sy, vp), out: { handle: XformHandle; d: number; z: number }[] = [];
   const depth = (p: Pt3): number => dot3(sub3(p, ray.origin), ray.dir);
-  for (const ax of AXIS_NAMES) {
-    const a = add3(G.origin, scale3(G.axes[ax], G.start)), b = add3(G.origin, scale3(G.axes[ax], G.arrow));
+  for (const ax of AXIS_NAMES) for (const sg of sidesOf(G)) {   // 移动箭头、轴上缩放块：两头（mirror）同一个把手
+    const d = scale3(G.axes[ax], sg), a = add3(G.origin, scale3(d, G.start)), b = add3(G.origin, scale3(d, G.arrow));
     const h = screenSeg(pf, vp, sx, sy, a, b);
     if (h) out.push({ handle: `m${ax}` as XformHandle, d: h.d, z: depth(add3(a, scale3(sub3(b, a), h.t))) });
+    const cp = add3(G.origin, scale3(d, G.cube));
+    if (pf.project) { const q = pf.project(cp, vp); if (q) out.push({ handle: `s${ax}` as XformHandle, d: hypot(q.x - sx, q.y - sy), z: depth(cp) }); }
+  }
+  for (const ax of AXIS_NAMES) {
     const pts = ringPoints(G, ax);
     let best: { d: number; z: number } | null = null;
     for (let i = 0; i < pts.length - 1; i++) { const r = screenSeg(pf, vp, sx, sy, pts[i], pts[i + 1]); if (r && (!best || r.d < best.d)) best = { d: r.d, z: depth(add3(pts[i], scale3(sub3(pts[i + 1], pts[i]), r.t))) }; }
     if (best) out.push({ handle: `r${ax}` as XformHandle, d: best.d, z: best.z });
-    const cp = add3(G.origin, scale3(G.axes[ax], G.cube));
-    if (pf.project) { const q = pf.project(cp, vp); if (q) out.push({ handle: `s${ax}` as XformHandle, d: hypot(q.x - sx, q.y - sy), z: depth(cp) }); }
   }
   { const pts = screenRingPoints(G, G.ring); let best: { d: number; z: number } | null = null;   // 视线环（2026-11-30）
     for (let i = 0; i < pts.length - 1; i++) { const r = screenSeg(pf, vp, sx, sy, pts[i], pts[i + 1]); if (r && (!best || r.d < best.d)) best = { d: r.d, z: depth(add3(pts[i], scale3(sub3(pts[i + 1], pts[i]), r.t))) }; }
     if (best) out.push({ handle: "rv", d: best.d, z: best.z }); }
   { const uc = uniformCenter(G), q = pf.project?.(uc, vp); if (q) out.push({ handle: "su", d: hypot(q.x - sx, q.y - sy), z: depth(uc) }); }   // 等比块
-  for (const h of PLANE_HANDLES) { const pc = planeHandleCenter(G, h), q = pf.project?.(pc, vp); if (q) out.push({ handle: h, d: hypot(q.x - sx, q.y - sy), z: depth(pc) }); }
+  for (const h of PLANE_HANDLES) { const pc = planeCenterOf(G, h), q = pf.project?.(pc, vp); if (q) out.push({ handle: h, d: hypot(q.x - sx, q.y - sy), z: depth(pc) }); }   // 平面片：在 planeSide 那个象限
   return out;   // 中心点（= 移动，按移动工具的吸附）是屏幕把手，归工具自己拾
 }
 
@@ -148,8 +165,9 @@ export function grabXform(g: XformGizmo, handle: XformHandle, pf: PointerFrame, 
   const axis = g.axes[axisOf(handle)], ray = pf.ray(sx, sy, vp);
   if (handle === "su") { const q = pf.project?.(g.origin, vp); return { handle, g0: g, axis, t0: q ? Math.max(hypot(q.x - sx, q.y - sy), 6) : 6, dir0: null }; }
   if (isPlaneHandle(handle)) {   // 平面块：抓点落在那个平面上，倍率按沿两轴对角线的距离比量（axis = 对角线方向）
-    const { a, b, n } = planeAxes(handle), diag = normalize3(add3(g.axes[a], g.axes[b])), nn = g.axes[n];
-    const q = rayPlane(ray.origin, ray.dir, nn, dot3(nn, g.origin)), t = q ? dot3(sub3(q, g.origin), diag) : 0;
+    const { a, b, n } = planeAxes(handle), nn = g.axes[n], q = rayPlane(ray.origin, ray.dir, nn, dot3(nn, g.origin));
+    const v = q ? sub3(q, g.origin) : null, sgn = (x: number): number => (x < 0 ? -1 : 1);   // 对角线朝抓点所在的那个象限（四个象限的平面片）
+    const diag = normalize3(add3(scale3(g.axes[a], v ? sgn(dot3(v, g.axes[a])) : 1), scale3(g.axes[b], v ? sgn(dot3(v, g.axes[b])) : 1))), t = v ? dot3(v, diag) : 0;
     return { handle, g0: g, axis: diag, t0: Math.abs(t) < 1e-9 ? 1e-9 : t, dir0: null };
   }
   if (handle[0] === "m" || handle[0] === "s") { const q = closestOnAxis(g.origin, axis, ray.origin, ray.dir); const t = q ? dot3(sub3(q, g.origin), axis) : 0; return { handle, g0: g, axis, t0: handle[0] === "s" && Math.abs(t) < 1e-9 ? 1e-9 : t, dir0: null }; }
