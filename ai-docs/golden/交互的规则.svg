@@ -369,8 +369,8 @@
 <text x="958" y="2754" font-size="13" fill="#222" font-weight="normal" text-anchor="start">12-07 定</text>
 <rect x="30" y="2781" width="1340" height="46" rx="0" fill="#f7f9fa" stroke="#ddd" stroke-width="1"/>
 <text x="38" y="2800" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没有键盘</text>
-<text x="258" y="2800" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住工具栏最下面屏幕上的 Shift 钮 = 按着 Shift，上面这几行照样（钮上写这一刻 Shift 的意思；只在</text>
-<text x="258" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Shift 有意思的工具里露）。按着 Shift / Ctrl 按下归「选」不分设备</text>
+<text x="258" y="2800" font-size="13" fill="#222" font-weight="normal" text-anchor="start">按住 ☰ 下面屏幕上的 Shift 钮 = 按着 Shift，上面这几行照样（钮上写这一刻 Shift 的意思；只在 Shift</text>
+<text x="258" y="2816" font-size="13" fill="#222" font-weight="normal" text-anchor="start">有意思的工具里露；只在触屏设备上有）；它右边的「…」= 右键。按着 Shift / Ctrl 按下归「选」不分设备</text>
 <text x="958" y="2800" font-size="13" fill="#222" font-weight="normal" text-anchor="start">12-11 定（取代当天的笔重按 = Shift）</text>
 <text x="30" y="2845" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选区方式（替换 / 加选 / 减选 / 切换）、拾取范围（点 / 线 / 面）和空处拖（框 / 套索 / 刷选，12-11 起）常驻在工具仪表盘的条上。判法（user 12-02）：人一看就知道的不用披露；会让人觉得「为什么</text>
 <text x="30" y="2865" font-size="14" fill="#333" font-weight="normal" text-anchor="start">选不了、为什么上一个没了」的要披露。</text>

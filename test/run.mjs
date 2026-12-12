@@ -79,7 +79,7 @@ import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mj
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
 import "./kernel-cancel-and-keys.test.ts";   // 交互内核：取消的先后、右键页开着时按快捷键（输入模块施工单第 21 刀，2026-12-11 Opus）
 import "./input-long-press.test.ts";   // 输入模块：长按 → 右键，笔要先重按（施工单第 24 刀，2026-12-11 Opus）
-import "./on-screen-keys.test.ts";   // 屏幕上的修饰键：工具栏上的 Shift 钮（2026-12-11 Opus）
+import "./on-screen-keys.test.ts";   // 屏幕上的修饰键：☰ 下面的 Shift、「…」钮（2026-12-11 Opus）
 import "./input-module-entry-guard.test.ts";   // 输入模块的入口：两个目录以外只从 input-abstraction/index.ts 取，设备层不认识上层（施工单第 11 刀，2026-12-11 Opus）
 import "./input-listen-guard.test.ts";   // 输入模块的第二层守卫：从 boot.ts 走得到的代码里，输入模块以外不在 window、document、画布上听输入（施工单第 19 刀，2026-12-11 Opus）
 import "./camera-module.test.ts";   // 摄像机模块：视角音位 → 转 / 平移 / 缩放（输入模块施工单第 13 刀，2026-12-11 Opus）

@@ -16,6 +16,7 @@ import { iconHtml } from "../../app/ui/icon.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import type { AdapterPart } from "./part.ts";
 import { toolbarPart } from "./toolbar.ts";
+import { onScreenKeysPart } from "./on-screen-keys.ts";
 import { contextPopupPart, selectionPagePart } from "./context-popup.ts";
 import { canvasCursorPart } from "./canvas-cursor.ts";
 import { viewColumnPart } from "./view-column.ts";
@@ -48,6 +49,8 @@ export interface UiAdapterPlaces {
   readonly modeSelect: HTMLButtonElement;
   /** 右下角：工具仪表盘一条，马后炮那一格叠在它上方（UX 表第 43 件）。 */
   readonly dashboard: HTMLElement;
+  /** 左上 ☰ 下面那一行屏幕上的键（Shift、「…」；2026-12-11）。 */
+  readonly onScreenKeys: HTMLElement;
 }
 
 const NOT_YET = "还没接";
@@ -156,14 +159,16 @@ function notYetPart(p: UiAdapterPlaces): AdapterPart {
 
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
  *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
-export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键按住、松开（工具栏上的 Shift 钮；壳接到输入模块）。不给 = 钮不露。 */ readonly holdKey?: (key: "shift", down: boolean) => void }): readonly AdapterPart[] {
+export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键按住、松开（☰ 下面的 Shift 钮；壳接到输入模块）。不给 = 钮不露。 */ readonly holdKey?: (key: "shift", down: boolean) => void;
+  /** 屏幕上的「…」钮点了一下（交成右键音位；壳接到输入模块）。不给 = 钮不露。 */ readonly tapKey?: (key: "menu") => void }): readonly AdapterPart[] {
   const { ui, places: p } = d;
   return [
     hierarchyPart({ ui, before: p.modeSelect }),   // 排在「还没接的钮」前面装：左上那一排的先后 = 层级、物件、工作台下拉
     objectWindowPart({ ui, before: p.modeSelect, beside: p.viewColumn }),   // 物件设置窗口（UX 表第 58 件，2026-12-07）
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
-    toolbarPart(ui, p.toolbar, d.holdKey),
+    toolbarPart(ui, p.toolbar),
+    onScreenKeysPart(ui, p.onScreenKeys, d.holdKey, d.tapKey),   // ☰ 下面的 Shift、「…」（2026-12-11）
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),
     selectionPagePart({ ui, canvas: p.canvas }),

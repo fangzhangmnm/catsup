@@ -42,13 +42,13 @@ import { MODIFIER_KEY, type OnScreenKeys } from "../input-devices/on-screen-keys
 export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 // 硬件驱动层
 export { PenDriver } from "../input-devices/pen.ts";
-export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
+export { Devices, hasTouchScreen, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
 export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { LongPressTimer, type LongPressCount, type LongPressAt, type LongPressDeps } from "../input-devices/long-press.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
-export { OnScreenKeys, type OnScreenModifier, type HeldModifiers } from "../input-devices/on-screen-keys.ts";
+export { OnScreenKeys, type OnScreenModifier, type OnScreenTap, type HeldModifiers } from "../input-devices/on-screen-keys.ts";
 // 中心化抽象层
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
@@ -239,6 +239,13 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     const h = onScreen.held(), k = MODIFIER_KEY[key];
     keySink({ kind: down ? "down" : "up", key: k.key, code: k.code, mods: { shift: h.shift, ctrl: h.ctrl, alt: h.alt }, meta: false, repeat: false, t: performance.now() });
   });
+  // 屏幕上的「…」钮点了一下 = 右键音位（2026-12-11）：位置 = 工具指针最后的一下（还没有 = 视口正中），修饰键带上屏幕上按着的；面开着时不交（同指针按下）。
+  const offScreenTaps = onScreen?.listenTap(() => {
+    if (opts.gate && !opts.gate.admits("pointer")) return;
+    const vp = receiver.viewport(), h = onScreen.held();
+    const at: InputSample = last ? { ...last, t: performance.now(), vp } : { x: vp.w / 2, y: vp.h / 2, t: performance.now(), device: "touch", pressure: 0.5, mods: h, vp };
+    receiver.rightClick({ ...at, mods: { shift: at.mods.shift || h.shift, ctrl: at.mods.ctrl || h.ctrl, alt: at.mods.alt || h.alt } });
+  });
   const releaseHeld = (): void => onScreen?.releaseAll();   // 失焦、到后台：按着的状态不能卡住
   if (onScreen) { win.addEventListener("blur", releaseHeld); }
   const menuGuard = attachContextMenu(win);   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
@@ -288,5 +295,5 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
   penHard = (at) => route.penHard(at);
-  return { keyboardPlace: () => place, dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); if (onScreen) { win.removeEventListener("blur", releaseHeld); onScreen.releaseAll(); } } };
+  return { keyboardPlace: () => place, dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); offScreenTaps?.(); if (onScreen) { win.removeEventListener("blur", releaseHeld); onScreen.releaseAll(); } } };
 }

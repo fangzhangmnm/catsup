@@ -85,14 +85,20 @@
 <rect x="974.6" y="390.0" width="271.7" height="316.0" rx="8" fill="#f1f1f8" stroke="#555" stroke-width="1.5"/>
 <text x="986.6" y="412.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">屏幕上的修饰键</text>
 <text x="986.6" y="432.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">input-devices/on-screen-keys.ts</text>
-<text x="986.6" y="453.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工具栏最下面的 Shift 钮（Unity 叫 On-</text>
-<text x="986.6" y="471.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Screen Controls）：按住才算，不是按一</text>
-<text x="986.6" y="489.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下锁住（user 12-11）。交成键盘：按下、</text>
-<text x="986.6" y="507.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">松开各一下 Shift 键，按着时每一下指针</text>
-<text x="986.6" y="525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、视角、滚轮、键的修饰键里 shift 为真</text>
-<text x="986.6" y="543.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；不算按过实体键盘。钮露不露、写什么照</text>
-<text x="986.6" y="561.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核的 display.shiftKey（工具声明</text>
-<text x="986.6" y="579.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> Shift 的意思）。</text>
+<text x="986.6" y="453.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">☰ 下面挂的一行钮（Unity 叫 On-Screen</text>
+<text x="986.6" y="471.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> Controls；user 12-11「汉堡下面挂这两</text>
+<text x="986.6" y="489.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">个钮」），只在有触屏的设备上有（user 1</text>
+<text x="986.6" y="507.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">2-11；devices.ts 的 hasTouchScreen </text>
+<text x="986.6" y="525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">= 报的触点数 &gt; 0，壳照它给不给）。Shif</text>
+<text x="986.6" y="543.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">t：按住才算，不是按一下锁住（user 12-1</text>
+<text x="986.6" y="561.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">1）；交成键盘：按下、松开各一下 Shift </text>
+<text x="986.6" y="579.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键，按着时每一下指针、视角、滚轮、键的</text>
+<text x="986.6" y="597.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">修饰键里 shift 为真；不算按过实体键盘</text>
+<text x="986.6" y="615.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；露不露、写什么照交互内核的 display.s</text>
+<text x="986.6" y="633.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">hiftKey（工具声明 Shift 的意思）。「</text>
+<text x="986.6" y="651.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">…」：点一下 = 右键音位（第六节第 5 行</text>
+<text x="986.6" y="669.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">），位置 = 画布上最后一下指针的落点（还</text>
+<text x="986.6" y="687.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">没有 = 视口正中）；哪把工具里都露。</text>
 <rect x="1264.3" y="390.0" width="271.7" height="316.0" rx="8" fill="#f1f1f8" stroke="#555" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="1276.3" y="412.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">VR、头显</text>
 <text x="1276.3" y="432.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">没做</text>
@@ -290,14 +296,14 @@
 <text x="32.0" y="2077.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">5</text>
 <text x="94.0" y="2077.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键（昵称【...】）</text>
 <text x="354.2" y="2077.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">query</text>
-<text x="602.1" y="2077.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标右键；手指长按；笔重按之后停住（第 24 刀，不分工具）；笔的小按钮（tentative）；VR </text>
-<text x="602.1" y="2095.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">菜单键</text>
+<text x="602.1" y="2077.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标右键；手指长按；笔重按之后停住（第 24 刀，不分工具）；☰ 下面屏幕上的「…」钮（触屏</text>
+<text x="602.1" y="2095.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，位置借最后一下指针，2026-12-11）；笔的小按钮（tentative）；VR 菜单键</text>
 <text x="1172.2" y="2077.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">弹菜单；手势里 = 原地留下或取消</text>
 <rect x="24" y="2105.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="2123.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">6</text>
 <text x="94.0" y="2123.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键</text>
 <text x="354.2" y="2123.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键、修饰键、按下 / 抬起</text>
-<text x="602.1" y="2123.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘（焦点在能打字的控件上的不交）；屏幕上的修饰键（工具栏的 Shift 钮）；VR 手柄上没有</text>
+<text x="602.1" y="2123.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘（焦点在能打字的控件上的不交）；屏幕上的修饰键（☰ 下面的 Shift 钮）；VR 手柄上没有</text>
 <text x="602.1" y="2141.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">通用意思的按钮（A、X、摇杆按下）</text>
 <text x="1172.2" y="2123.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">照键表和上下文认成动作；手势里锁轴、打数</text>
 <rect x="24" y="2151.0" width="1512" height="28.0" fill="#fff" stroke="#ccc"/>

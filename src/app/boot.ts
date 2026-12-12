@@ -61,7 +61,7 @@ import { resolvedLook } from "../look/stored.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-groups.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { Devices, OnScreenKeys, attachInput, isTextControl } from "../user-space/input-abstraction/index.ts";
+import { Devices, OnScreenKeys, attachInput, hasTouchScreen, isTextControl } from "../user-space/input-abstraction/index.ts";
 import { pressPulse, longPressRing } from "./ui/press-pulse.ts";
 import { openMenusPort } from "./ui/open-menus.ts";
 import { inputGate } from "./input-dom.ts";
@@ -130,7 +130,7 @@ const byId = <T extends HTMLElement>(id: string): T => document.getElementById(i
 // 左下角提示行那一块的最下面写 app 的版本号（只写号，不写日期；user 2026-12-03「这里的左下角显示app版本」）。
 { const v = document.createElement("span"); v.className = "app-version"; v.textContent = APP_VERSION.replace(/-\d{4}-\d{2}-\d{2}$/, ""); byId("hintWrap").appendChild(v); }
 const places = { toolbar: byId("toolbar"), undo: byId<HTMLButtonElement>("btnUndo"), redo: byId<HTMLButtonElement>("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas,
-  menu: byId<HTMLButtonElement>("btnMenu"), save: byId<HTMLButtonElement>("btnSave"), lock: byId("lockBadge"), modeSelect: byId<HTMLButtonElement>("modeSelect"), dashboard: byId("dashboard") };
+  menu: byId<HTMLButtonElement>("btnMenu"), save: byId<HTMLButtonElement>("btnSave"), lock: byId("lockBadge"), modeSelect: byId<HTMLButtonElement>("modeSelect"), dashboard: byId("dashboard"), onScreenKeys: byId("onScreenKeys") };
 
 // ---------- 参考窗：整页一份；三处接线在文件头 ----------
 const REFERENCE_WINDOW_ACTION = "window.reference";
@@ -328,7 +328,9 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   keyboardPlace = input.keyboardPlace;
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
-  const uiParts = mountUiAdapter({ ui: interaction.ui, places, holdKey: (key, down) => (down ? onScreenKeys.press(key) : onScreenKeys.release(key)) });
+  // ☰ 下面屏幕上的 Shift 钮、「…」钮只在有触屏的设备上给（2026-12-11 晚，user：「这个和shift都是只有触屏的时候才会有的」）。
+  const touchScreen = hasTouchScreen(navigator);
+  const uiParts = mountUiAdapter({ ui: interaction.ui, places, ...(touchScreen ? { holdKey: (key: "shift", down: boolean) => (down ? onScreenKeys.press(key) : onScreenKeys.release(key)), tapKey: (key: "menu") => onScreenKeys.tap(key) } : {}) });
 
   // 画面上的东西两个来处，都是辅助几何，经画风（translateAux）交给渲染引擎；壳只把两份接在一起：
   //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux（外面变淡是同一份派生数据交的标记，走 marks）；

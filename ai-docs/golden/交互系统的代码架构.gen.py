@@ -79,12 +79,12 @@ y += 22
 
 # ── 一、两个外围
 y = band(y, "一、两个外围", "人看到的和人碰到的。两边互不认识，各自只认识下面那一个口。")
-UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· icon-grid（工具调色盘）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· field-control（一格的控件：开关、数、下拉、文字）· drag-handle（拖动手柄）",
+UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· on-screen-key-row（☰ 下面屏幕上的键）· icon-grid（工具调色盘）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· field-control（一格的控件：开关、数、下拉、文字）· drag-handle（拖动手柄）",
                   body=["只吃自己的输入和回调。不认识交互内核、文档、工作台。",
                         "树形列表（只画看得见的行、拖、右键）在界面零件库 @internal/workbench-elements（2026-12-07 搬过去），适配器直接用。",
                         "排版的规则和 DOM 的画法分开（tool-rail 的 ToolRailModel、pinned-page-placement、anchored-placement 都不碰 DOM），VR 换一种画法时规则不抄第二份。"],
                   fill="#f4f4f4")
-ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · tool-config · last-step-edit · context-popup · view-column · canvas-cursor · hierarchy（层级窗口）· object-window（物件设置窗口）；入口 mountUiAdapter",
+ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · on-screen-keys · tool-config · last-step-edit · context-popup · view-column · canvas-cursor · hierarchy（层级窗口）· object-window（物件设置窗口）；入口 mountUiAdapter",
                body=["界面这一侧唯一认识接口的地方。只做两件事：display 的一栏变了 → 换零件的样子；人点了、改了、拖了 → act / set / drag / list。",
                      "可以记排版、判断「是点还是拖」。不读文档、不跑命令、不写工作台、不判断能不能做、不拼提示行的话。"],
                fill="#e8f0fb", stroke=BLUE)
