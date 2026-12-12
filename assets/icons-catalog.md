@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-187 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+189 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -15,7 +15,7 @@
 > ⚠ 库里还没有这些图标，当前用 `icon-missing` 占位：`modifier-scope-attributes`、`modifier-scope-parts`、`modifier-subdivision`
 > 等它们进 `icons.svg` 后重跑本脚本即可换成真图标。
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`modifier-mirror`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`modifier-mirror`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`transform-3d`、`tweak`、`walk`、`modifier`、`modifier-remove`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -120,6 +120,8 @@
 | `transform-3d` 👁待过目 | 三维变换(照 user 给的 gizmo 参考图):空心等轴测小立方体 + 贴着它的一圈细虚线圈(旋转) + 往上、往左下、往右下三支实心箭头(三根轴；参考图第三根是方块，user「第三个轴还是箭头」) = 移动和旋转合在一把；user 11-30「小方块加轴蛮好的，再加一个比较细的圈试一下」后给了参考图；11-30 第一版是虚线六边形 + 六个把手 + 三轴小箭头，user「变换可读性还是有点差」改成这版(另试过 free-transform 斜二测拉出纵深，十字在小尺寸糊掉，没用)；与 free-transform(平面虚框 + 十字)、axes(三根细轴)分工【CatsUp 左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
 | `walk` 👁待过目 | 步行(走路的小人):圆头 + 前倾的身子 + 一前一后两条腿(膝盖弯) + 一前一后摆臂 = 进步行相机(第一人称走进模型里)；与 move(四向箭头 = 挪东西)分工【CatsUp「验证」工作台左柱第一格「步行」（放置 → FPS）；2026-10-28 Claude Opus 5.5 自画，**未过目**】 |
+| `modifier` 👁待过目 | 修改器(Blender 的修改器一家用扳手):斜置组合扳手，和 ui 的 wrench 同一个轮廓、线宽 1.6；名字单独立一个，以后修改器一家可以各自改【CatsUp 右键「修改器」一栏、物件设置窗口的修改器那一页；Claude Opus 5.5 2026-12-11 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
+| `modifier-remove` 👁待过目 | 拿掉修改器:扳手(同 modifier) + 右下角减号徽标(遮罩挖洞，和 select-lock 同一个徽标写法)；不用垃圾桶：拿掉的是修改器、几何不丢【CatsUp 右键「修改器」一栏的「拿掉修改器」；Claude Opus 5.5 2026-12-11 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
 
 ## image-processing
 
@@ -150,6 +152,7 @@
 | `select-mirror` 👁待过目 | 选镜像(Blender Select Mirror):中间一道虚线竖轴 + 左边淡填三角(选着的) + 右边空三角(镜过去的)，两个尖头都朝里对着轴(user 12-03「镜像两个三角尖尖头朝内」)；选择一家：同一个虚线圆角框(同 selection-expand / selection-clear)【CatsUp 自由建模右键「选择」那一栏的「更多选择 ›」里「镜像（X）」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 | `select-more` 👁待过目 | 扩一圈(Blender Select More, Ctrl+小键盘加号):中间一小块淡填方块(选着的) + 四边各一支朝外的箭头；选择一家：同一个虚线圆角框(同 selection-expand / selection-clear)【CatsUp 自由建模右键「选择」那一栏的格子（现在扩一圈借 selection-expand、缩一圈用 minus；user 12-03「扩一圈和收一圈整治一下」）；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 | `select-non-manifold` 👁待过目 | 选非流形(Blender Select Non-Manifold；三维 mesh.selectNonManifold 选：不是流形的点、不挂面的线、开口的边、挂三张以上面的边、两边绕向反着的边):一个甜甜圈(流形) + 一道从左上到右下的取消斜线(= 非，同 axis-lock-none 的取消线；user 12-03「非流形你不如画一个流形（甜甜圈）然后用警示号图标？或者你看一下非怎么表达」；试过右上一个警示三角，挤框角、暗底看不清，没用)；选择一家：同一个虚线圆角框(同 selection-expand / selection-clear)【CatsUp 自由建模右键「选择」那一栏的「更多选择 ›」里「非流形」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
+| `select-pen` | 选区笔(WebPaint v0.7.25 笔刷手感画选区):描边笔身 45° 只旋转不缩放(线宽恒 1.7)+虚线 2:1 透视椭圆(dash 3 2.4 选区家族参数)圆心=笔尖, 笔压椭圆处 mask 留白(库遮挡惯例); 缩放 Bootstrap 实心笔三案落选(遮罩缺失/线宽跟缩被否); 20260819 拍板入库 |
 | `select-random` 👁待过目 | 随机选(Blender Select Random):一颗实心的立体骰子(等轴测正方体整块填满，点和三条棱用遮罩挖空成反色：顶面 1 点、左面 2 点(挨近一点)、右面 3 点(排在这一面较长的那条对角线上；user 12-03「2太开，3不好读，换一个对角线」)；user 12-03「骰子我想要立体的」「能不能做成实心，点是反色」)(user 12-03「随机选还是骰子」)；选择一家：同一个虚线圆角框(同 selection-expand / selection-clear)【CatsUp 自由建模右键「选择」那一栏的「更多选择 ›」里「随机选一半」；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
 | `select-rectangle` | 矩形选区:虚线矩形 |
 | `select-ring` 👁待过目 | 选一环(Blender 边圈 Edge Ring, Ctrl+Alt 点):六条竖着的短边，站在和 select-loop 同一个压扁六边形的六个角上(平行投影斜着看，后面三条淡)，每条两头一个端点(user 12-03「环的话可以画平行的三条线」「ring也是竖着」)；选择一家：同一个虚线圆角框(同 selection-expand / selection-clear)【CatsUp 自由建模右键「选择」那一栏的格子（原来是选择胶囊）；11-30 第一版是细线圆柱，user 12-03「选择里面一圈这个图标我不喜欢，尽量不要用圆柱，用多边形，这样暧昧一点，不用区分是硬表面还是多面体建模」改成正六边形的一圈面；Claude Opus 5.5 2026-12-03 画（无头浏览器渲过 24 / 72 px、亮暗底），未过目】 |
@@ -162,7 +165,6 @@
 | `selection-replace` 👁待过目 | 替换选区(Blender 工具头 Set):后框淡淡一道虚线(旧的,不填) + 前框虚线淡填(新的) = 新选的换掉原来的；与 selection-union(加选)/ selection-difference(减选)/ selection-xor(切换)同一套两框构图【CatsUp 右下角工具仪表盘「选区方式」下拉的「替换」档（user 2026-12-02「图标也都做一下」）；Claude Opus 5.5 2026-12-02 画，未过目】 |
 | `selection-union` | 并集:后框被前框 mask 遮挡(留 gap)+加号 |
 | `selection-xor` 👁待过目 | 切换选区(异或, Blender 工具头 Difference):两框都虚线,各自淡填、重叠的那一块空着 = 框到的里面选着的去掉、没选的加上；与 selection-union / selection-difference / selection-replace 同一套两框构图【CatsUp 右下角工具仪表盘「选区方式」下拉的「切换」档（user 2026-12-02「偶尔会有人用xor选。图标也都做一下」）；Claude Opus 5.5 2026-12-02 画，未过目】 |
-| `select-pen` | 选区笔(WebPaint v0.7.25 笔刷手感画选区):描边笔身 45° 只旋转不缩放(线宽恒 1.7)+虚线 2:1 透视椭圆(dash 3 2.4 选区家族参数)圆心=笔尖, 笔压椭圆处 mask 留白(库遮挡惯例); 缩放 Bootstrap 实心笔三案落选(遮罩缺失/线宽跟缩被否); 20260819 拍板入库 |
 
 ## edit
 

@@ -18,7 +18,7 @@
 import { keyTextOf, mouseKeyText } from "../../controller/keymap.ts";
 import type { ContextBand, ContextCell, ContextFingerprint, ContextPopup, ContextTarget, SelectionWindowItem, ToolCtx } from "./tool.ts";
 
-type Band = "edit" | "hierarchy" | "select" | "layer";
+type Band = "edit" | "part" | "parent" | "modifier" | "select" | "layer";
 /** fixed = 编辑的固定段；cell = 摆成格子（编辑里 = 推荐的候选，同时也进「更多编辑」）；more = 只在「更多 ›」里。 */
 type Tier = "fixed" | "cell" | "more";
 interface Row {
@@ -48,24 +48,27 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "makeFace", band: "edit", tier: "cell", icon: "fill-hole", rec: { point: 2, edge: 3 } },
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 1 } },
   // ---- 编辑：只在「更多编辑」里
-  // ---- 层次编辑（部件引擎工单第 7 刀，2026-12-06；user：「和层次编辑，创建父物体在一组」）：项由 hierarchy-items.ts 交；新建子物体只在空处出，别的只在点在部件上出
-  //   部件那一栏（user 12-06「部件相关的专门一个组」）：进到里面从编辑栏挪过来（user 12-06；12-07 起双击部件也是进到里面）
-  { id: "enter", band: "hierarchy", tier: "cell", icon: "hierarchy-tree" },
-  { id: "newChild", band: "hierarchy", tier: "cell", icon: "object", grid: true },
-  { id: "createParent", band: "hierarchy", tier: "cell", icon: "create-parent" },
-  { id: "makeComponent", band: "hierarchy", tier: "cell", icon: "create-parent" },
-  { id: "separateSibling", band: "hierarchy", tier: "cell", icon: "separate-sibling" },   // 2026-12-07：选着的点、边、面分离成和这一层同级的物体（Blender P）
-  { id: "makeUnique", band: "hierarchy", tier: "cell", icon: "make-unique" },
-  { id: "explode", band: "hierarchy", tier: "cell", icon: "explode" },   // 部件引擎工单第 10 刀：选着的部件炸开；做成组件（makeComponent）第 10 刀起点在点、边、面上也出
-  { id: "mergeInto", band: "hierarchy", tier: "cell", icon: "merge" },   // 第 10 刀留下的：选着的别的部件合并进右键点的这一个（part.join）
-  { id: "setOrigin", band: "hierarchy", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
-  { id: "resetOrigin", band: "hierarchy", tier: "cell", icon: "origin-reset" },   // 2026-12-06（UX 表第 93 件）：只选着一个部件、它的位置不是 0 时出（part.reset_origin）
-  { id: "applyScale", band: "hierarchy", tier: "cell", icon: "scale-uniform" },
-  { id: "addMirror", band: "hierarchy", tier: "cell", icon: "modifier-mirror" },   // 修改器工单第 2 刀（2026-12-07）：最小的入口——这个定义还没有对称时出，加一个 mirror（modifier.add），轴在马后炮里改
-  { id: "addSubdivision", band: "hierarchy", tier: "cell", icon: "modifier-subdivision" },   // 修改器工单第 6 刀（2026-12-08）：这个定义还没有细分时出，加一个细分（modifier.add），级数在马后炮里改
-  { id: "applyModifier", band: "hierarchy", tier: "cell", icon: "check" },   // 修改器工单第 5 刀的「应用修改器」（第 6 刀补登记：原来表里没有这一行，被放进了「更多编辑」）
-  { id: "removeModifier", band: "hierarchy", tier: "cell", icon: "trash-can" },   // 同上：这个定义有修改器时出，拿掉最后一个（modifier.remove）
-  { id: "objectSettings", band: "hierarchy", tier: "cell", icon: "object" },   // 2026-12-07（UX 表第 58 件）：点在部件上 = 物件设置窗口换成盯着它、开窗（user 10-28：「物体选项只是其中一项」）   // 同上：缩放不是 1 时出（part.applyScale）
+  // ---- 层次编辑 2026-12-11 拆成三栏（user：「层次的拆法同意」）：部件、父子和原点、修改器。项照旧由 hierarchy-items.ts / 上面的 baseContextItems 交
+  //   部件引擎工单第 7 刀（2026-12-06）立层次编辑；进到里面 12-06 从编辑栏挪过来（12-07 起双击部件也是进到里面）
+  // ---- 部件（点在部件上出）
+  { id: "enter", band: "part", tier: "cell", icon: "hierarchy-tree" },
+  { id: "objectSettings", band: "part", tier: "cell", icon: "object" },   // 2026-12-07（UX 表第 58 件）：点在部件上 = 物件设置窗口换成盯着它、开窗（user 10-28：「物体选项只是其中一项」）
+  { id: "makeUnique", band: "part", tier: "cell", icon: "make-unique" },
+  { id: "mergeInto", band: "part", tier: "cell", icon: "merge" },   // 部件引擎工单第 10 刀留下的：选着的别的部件合并进右键点的这一个（part.join）
+  { id: "explode", band: "part", tier: "cell", icon: "explode" },   // 部件引擎工单第 10 刀：选着的部件炸开
+  // ---- 父子和原点
+  { id: "newChild", band: "parent", tier: "cell", icon: "object", grid: true },   // 只在空处出
+  { id: "createParent", band: "parent", tier: "cell", icon: "create-parent" },
+  { id: "makeComponent", band: "parent", tier: "cell", icon: "create-parent" },   // 第 10 刀起点在点、边、面上也出
+  { id: "separateSibling", band: "parent", tier: "cell", icon: "separate-sibling" },   // 2026-12-07：选着的点、边、面分离成和这一层同级的物体（Blender P）
+  { id: "setOrigin", band: "parent", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
+  { id: "resetOrigin", band: "parent", tier: "cell", icon: "origin-reset" },   // 2026-12-06（UX 表第 93 件）：只选着一个部件、它的位置不是 0 时出（part.reset_origin）
+  { id: "applyScale", band: "parent", tier: "cell", icon: "scale-uniform" },   // 缩放不是 1 时出（part.applyScale）
+  // ---- 修改器（修改器工单第 2、5、6 刀的最小的入口）
+  { id: "addMirror", band: "modifier", tier: "cell", icon: "modifier-mirror" },   // 这个定义还没有对称时出，加一个 mirror（modifier.add），轴在马后炮里改
+  { id: "addSubdivision", band: "modifier", tier: "cell", icon: "modifier-subdivision" },   // 这个定义还没有细分时出，加一个细分（modifier.add），级数在马后炮里改
+  { id: "applyModifier", band: "modifier", tier: "cell", icon: "check" },   // 应用最后一个算的
+  { id: "removeModifier", band: "modifier", tier: "cell", icon: "modifier-remove" },   // 拿掉最后一个（modifier.remove）；2026-12-11 不再用垃圾桶（user「会理解错」：拿掉的是修改器、几何不丢）
   // ---- 选择：常用（格子）
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
   { id: "sel.more", band: "select", tier: "cell", icon: "select-more" },
@@ -92,7 +95,24 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "layerSettings", band: "layer", tier: "cell", icon: "object" },   // 2026-12-07：点在空处 = 物件设置窗口换成盯着现在在的这一层、开窗（user 10-30：空处右键 = 这一层，「那也是一个物体啊」）
 ];
 const ROW = new Map(CONTEXT_TABLE.map((r) => [r.id, r]));
-const TITLE: Record<Band, string> = { edit: "编辑", hierarchy: "层次编辑", select: "选择", layer: "这一层" };
+/**
+ * 栏的统一规矩（2026-12-11 Claude Opus 5.5；user：「如果所有东西都active的时候会怎么样，也许没有一个统一排序机制，这个我们需要补」）：
+ *   · 栏的先后：点在哪，哪一栏在最上面（点在点边面上 = 编辑；点在部件上 = 部件；点在空处 = 这一层），其余照 BAND_ORDER。
+ *   · 每一栏最多 rows 行（一行 COLS 格）。放得下 = 全摆出来；放不下 = 摆前面的，末格是「更多 ›」，里面是这一栏没摆出来的（和左栏的「…」同一个意思：只放没排上的）。
+ *   · 栏里的先后 = 中心表的先后；表里写了推荐（rec）的，照这一刻选区的指纹排到前面。
+ *   · 编辑栏照 12-02 定的样子另排：第一行固定段 + 第四格「更多编辑」，第二行推荐格；它的行数也是 2，不另外长。
+ *   全都出现时最多 2 + 2 + 2 + 1 + 3 = 10 行（这一层只在空处出，那时部件栏不出）。
+ */
+const BAND: Record<Band, { readonly title: string; readonly more: string; readonly rows: number }> = {
+  edit: { title: "编辑", more: "更多编辑", rows: 2 },
+  part: { title: "部件", more: "更多部件", rows: 2 },
+  parent: { title: "父子和原点", more: "更多父子和原点", rows: 2 },
+  modifier: { title: "修改器", more: "更多修改器", rows: 1 },
+  select: { title: "选择", more: "更多选择", rows: 3 },
+  layer: { title: "这一层", more: "更多", rows: 2 },
+};
+const BAND_ORDER: readonly Band[] = ["edit", "part", "parent", "modifier", "select", "layer"];
+const FRONT: Record<ContextTarget, Band> = { element: "edit", child: "part", self: "layer" };
 const COLS = 4;
 
 /** 不分引擎的那几项：删除（空处 = 有东西选着才交）；点在孩子上 = 进到它里面、藏起；空处 = 添加、退一层、全部显示、缩放到全部。 */
@@ -125,32 +145,36 @@ export function layoutContextMenu(pop: ContextPopup): ContextBand[] {
   const more = (id: string, label: string, children: readonly SelectionWindowItem[]): SelectionWindowItem => ({ id, label, icon: "more", children });
   const bands: ContextBand[] = [];
 
-  // 编辑
   const rankOf = (it: SelectionWindowItem): number | undefined => ROW.get(it.id)?.rec?.[pop.fp];
-  const fixed = of("edit", "fixed");
-  const rest = [...of("edit").filter((it) => ROW.get(it.id)!.tier !== "fixed"), ...stray];
-  // 第一行 = 固定段（最多三格）+ 第四格「更多编辑」；第二行 = 推荐格（最多四格）
-  const rec = rest.filter((it) => rankOf(it) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!).slice(0, COLS);
-  const edit: (ContextCell | null)[] = fixed.slice(0, COLS - 1).map((it) => cell(it));
-  if (rest.length) { while (edit.length < COLS - 1) edit.push(null); edit.push(cell(more("more:edit", "更多编辑", rest), false, true)); }
-  edit.push(...rec.map((it) => cell(it, true)));
-  if (edit.some((c) => c)) bands.push({ title: TITLE.edit, cells: edit });
+  const byRank = (xs: SelectionWindowItem[]): SelectionWindowItem[] =>
+    xs.map((it, i) => ({ it, i, r: rankOf(it) })).sort((a, b) => (a.r ?? Infinity) - (b.r ?? Infinity) || a.i - b.i).map((x) => x.it);
+  const built = new Map<Band, ContextBand>();
 
-  // 层次编辑：交了的照表的先后排格子
-  const hier = of("hierarchy").map((it) => cell(it, false, ROW.get(it.id)!.grid === true));
-  if (hier.length) bands.push({ title: TITLE.hierarchy, cells: hier });
-
-  // 选择
-  const selCells: (ContextCell | null)[] = of("select", "cell").map((it) => cell(it));
-  const selMore = of("select", "more");
-  if (selMore.length) selCells.push(cell(more("more:select", "更多选择", selMore), false, true));   // 点开也是格子（同「更多编辑」；2026-12-03 更多选择的图标画好了）
-  if (selCells.length) bands.push({ title: TITLE.select, cells: selCells });
-
-  // 这一层
-  if (pop.on === "self") {
-    const layer = of("layer").map((it) => cell(it));
-    if (layer.length) bands.push({ title: TITLE.layer, cells: layer });
+  // 编辑（12-02 的样子）：第一行 = 固定段（最多三格）+ 第四格「更多编辑」；第二行 = 推荐格（最多四格）
+  {
+    const fixed = of("edit", "fixed");
+    const rest = [...of("edit").filter((it) => ROW.get(it.id)!.tier !== "fixed"), ...stray];
+    const rec = rest.filter((it) => rankOf(it) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!).slice(0, COLS);
+    const edit: (ContextCell | null)[] = fixed.slice(0, COLS - 1).map((it) => cell(it));
+    if (rest.length) { while (edit.length < COLS - 1) edit.push(null); edit.push(cell(more("more:edit", BAND.edit.more, rest), false, true)); }
+    edit.push(...rec.map((it) => cell(it, true)));
+    if (edit.some((c) => c)) built.set("edit", { title: BAND.edit.title, cells: edit });
   }
+  // 别的栏：同一条规矩（rows 行；放不下 = 末格「更多 ›」，里面只放没摆出来的）
+  for (const band of BAND_ORDER) {
+    if (band === "edit" || (band === "layer" && pop.on !== "self")) continue;
+    const face = byRank(of(band).filter((it) => ROW.get(it.id)!.tier !== "more"));
+    const extra = of(band, "more");
+    const cap = BAND[band].rows * COLS;
+    const fits = face.length + (extra.length ? 1 : 0) <= cap;
+    const shown = fits ? face : face.slice(0, cap - 1);
+    const hidden = fits ? extra : [...face.slice(cap - 1), ...extra];
+    const cells: ContextCell[] = shown.map((it) => cell(it, false, ROW.get(it.id)!.grid === true));
+    if (hidden.length) cells.push(cell(more(`more:${band}`, BAND[band].more, hidden), false, true));   // 点开也是格子（同「更多编辑」）
+    if (cells.length) built.set(band, { title: BAND[band].title, cells });
+  }
+  const front = FRONT[pop.on];
+  for (const band of [front, ...BAND_ORDER.filter((b) => b !== front)]) { const b = built.get(band); if (b) bands.push(b); }
   return bands;
 }
 /** 图标只从中心表来（项上写了的不看）。 */
