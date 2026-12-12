@@ -182,3 +182,15 @@ user 12-11：「三把工具也按照用语规范重命名一下」「改名的�
 - 类型检查过；全套 957 过，红的是原来那 4 条。
 
 没动、同一类的：`rect`（rectangle 的缩写，和这三把同一组）user 没点名，没改。
+
+## 挂着的：绘制第 13 刀带出来的改名（2026-12-11 记账，Claude Opus 5.5；user：「在那一个明天开fable的时候要改名的记账里面把这个的resume也挂上去」）
+
+绘制工单第 13 刀（remap）的设计讨论停在一半，里面带出一处改名，user 还没定：
+
+- **`uv.layout` 拆成两条**：`uv.unwrap`（把 face 摊平并在 atlas 上找位置；Blender 的 Unwrap，方法 `per_face` 相当于 Lightmap Pack）、`uv.pack`（不改形状重排 atlas；Blender 的 Pack Islands，Maya 的 Layout UVs）。现在 `uv.layout` 两样都做（`existing: "move"` 是 pack）。用语规范表 E22 那一行照这个改成了「建议改」。
+- **带着画做同一件事的叫 `paint.unwrap`、`paint.pack`**；把画从一个 UV map 搬到另一个叫 `paint.remap`。这三条是第 13 刀新加的命令，不是改名。
+- 拆不拆要 user 定；定了可以并进这一轮还开着的 major（`api/open-major-round.txt` 还在，user：「整个改名只允许用一次major」），不另升。
+- `uv_layout` 这个 property 跟不跟着改名没谈到。
+
+**续接**：讨论日记 `ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md` 第五节（12-11 这个会话谈的三轮、user 的原话、归档时查到的更正），从「五·七 续接」起手。绘制工单第四节「第 13 刀 remap」有同样的指路。
+

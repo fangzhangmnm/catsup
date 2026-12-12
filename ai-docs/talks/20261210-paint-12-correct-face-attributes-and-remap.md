@@ -2,7 +2,10 @@
 
 > created 2026-12-10 by Claude Fable 5.2。as-of 2026-12-10（主仓 7f9098c0，v0.23.39）。
 > 用语照 `ai-docs/golden/用语规范/` 第一轮定的（point、corner、face、attribute、domain、element、uv）；代码里的名字没有改。
-> 状态（收束时）：第 12 刀的设计定了，等 user 说开工；remap 单立成第 13 刀（设计是 Claude Fable 5.2 提的，那一刀开工时再谈）；合并改成第 18 刀；slide 工具记在 UX 表第 109 件。施工没有开始。
+> 状态（12-10 收束时）：第 12 刀的设计定了，等 user 说开工；remap 单立成第 13 刀（设计是 Claude Fable 5.2 提的，那一刀开工时再谈）；合并改成第 18 刀；slide 工具记在 UX 表第 109 件。施工没有开始。
+> 状态（2026-12-11 归档，Claude Opus 5.5）：**第 12 刀做了**（v0.23.39 之后合回 main，做出来的样子 = 绘制工单第十九节；参数改名之后叫 `correct_face_attributes`）。**第 13 刀 remap 的设计谈到一半**：第五节是 12-11 这个会话谈的三轮，末尾「五·七」列了定了的、等 user 的、明天怎么起手。这一页下面第一到四节是 12-10 写的，里面的命令名、参数名是改名之前的（`correctFaceAttributes`、`column`、`density` 等），对照 = 绘制工单第四节「给第 13 刀（remap）的会话」那一段。
+>
+> **明天接着谈第 13 刀的会话：先读第五节「五·七 续接」，再读绘制工单第四节「第 13 刀 remap」和它上面那一段改名对照。**
 
 ## 一、第 12、13 刀合不合
 
@@ -76,3 +79,100 @@ user：「remap可以单立，如果我说的旧13刀让ai记得提醒我」「e
 
 - remap = 绘制工单第 13 刀；合并 = 第 18 刀。user 说「第 13 刀」指合并时提醒。
 - slide 工具 = UX 表第 109 件（只记账）。选 edge ring 时 Blender 的边滑动怎么反应，Claude Fable 5.2 拿不准，那张工单开工时查。
+
+## 五、第 13 刀 remap 的设计讨论（2026-12-11，同一个会话；前两轮 Claude Fable 5.2，归档 Claude Opus 5.5）
+
+> 这一节照对话的先后记。会话在第 12 刀做完之后接着谈第 13 刀；中间仓里做了一轮改名施工（v0.23.40，账 = `ai-docs/20261211-renaming-workorder.md`），所以这一节里新旧名字混着，五·六写了对照。
+
+### 五·一 开场
+
+user：「12刀做好了，我们是不是可以讨论13了，还是开一个新的讨论更好？」——AI 先提醒号（现在的第 13 刀 = remap，合并 = 第 18 刀），取在这个会话里接着谈。user：「对，新的13刀，我知道原来的移动到18了」。
+
+### 五·二 AI 读了现状（Claude Fable 5.2），和设计有关的三件事
+
+1. **「比较铺之前和之后的 uv」已经有一半**：`paint.stroke` 在一条命令里先记下 uv，叫 `uv.layout`，再比较，把新得到位置的 face 落到的 texel 清成空白（`src/systems/paint/commands.ts` 的第 ③ 步）。缺的是「挪了位置的 face 搬 texel」。
+2. **画的包装只有两种改法**（`src/paint-blob/painting.ts` 的 `_edit`）：`resize`（画布长大）、`land`（落一张薄层 = 一种颜色乘一张「每个 texel 吃多少」的表）。没有「把画上一块像素换成另一块像素」的改法，也没有按图层读像素的口。
+3. **元婴没有「复制一个 attribute」的命令，写 attribute 值的命令不收 NaN**：所以「先把老的 uv 抄到一个临时 attribute，再铺，再搬」经元婴走不通，除非给元婴开口。
+
+### 五·三 第二轮设计（Claude Fable 5.2；user 没有逐条回，回的是五·四那一段）
+
+**一个内部的做法，两条命令。**
+
+- **内部的做法：照两份 uv 搬画**（绘制系统里的函数，不是命令）。
+  - 输入：一张图、一批 face、每张 face 老的 uv 和新的 uv。
+  - 对新位置里的每个 texel，算出它在 face 上是哪一点（派生数据「每一格归谁」的 `samplePoint` / `positionOn`，和 `paint.stroke` 同一套），再算出那一点在老的 uv 上的坐标，得到一张「目的 texel → 源坐标」的表。
+  - 把这张表交给画的包装的一种**新改法**（`_edit` 多一个 `op`），由画的包装对每个图层各做一遍；绘制系统照旧不知道图层。
+  - 源坐标正好落在 texel 中心（新位置只是老位置平移整数个 texel）时取出来的就是原来那个 texel，无损；不为「整格平移」和「重采样」分两条路。
+  - 取样方式是参数：最近的一个 texel（保持硬边）、平滑。
+  - 源和目的重叠时读的都是搬之前的样子。
+  - face 搬走之后老位置上的 texel 留着不清，等别的 face 铺到那里时清（12-09 定的规矩，不变）。
+- **命令一 `paint.remap`**：这个语义的画现在照 uv attribute 甲画着，搬到 uv attribute 乙上，`image_mapping` 里这个语义改指乙。参数：定义、语义、乙、取样方式（施工时照现在的命名规矩起参数名）。甲和乙都是已经在的 attribute，乙是谁铺的不关心。一张 face 在乙上没有位置 = 画不带过去、说一句；在甲上没有位置 = 乙上那块清成空白。画布不够大就长大。
+- **命令二 带着画重新铺**（默认的入口）：和 `paint.stroke` 同一个路子——命令里先记下铺之前的 uv，叫 `uv.layout`，再照前后两份 uv 搬画。不用临时 attribute，不给元婴开口。参数原样转给 `uv.layout`（哪些 face、动不动已经有位置的、方法、密度），加一个取样方式。不带画 = 直接叫 `uv.layout`。
+- **每样知识的主人**：怎么铺 = UV 系统（不知道图）；目的 texel 对应 face 上哪一点、对应老的 uv 上哪里 = 绘制系统；照源坐标的表搬像素、每个图层各做一遍、取样 = 画的包装的新改法；图层、像素块 = 画画内核。
+- **范围**：只做同一张图里的搬。11-11 列的五个用处里四个够用（换密度、重新铺紧、改 uv 时连画一起挪，以及「给几张 face 单独的画布」= 先把图整张复制一份再在那一张里搬）。两张不同的图之间的搬不做——两张图的图层不一样多时哪一层对哪一层，是第 18 刀（合并）自己的设计问题，到那时给新改法加一个「源是另一张图」的参数。画布裁小不做。
+- **当时列给 user 看的三处**：① 画的包装多一种改法（家规许可，做完披露），可能要用画画内核白名单之外的名字——白名单里已经有 `LayerPixels`，够不够施工开头读内核才知道，不够先报 user；② 默认取样 = 最近的一个 texel（依据 user 11-11 一直用 128、256 的小图，硬边不能糊）；③ 命令一叫 `paint.remap`，命令二的名字第 15 刀定。没有要给元婴开的口，文件格式不动，`paint` 模块升 minor。
+
+### 五·四 user 的回复（原话，一条消息）
+
+「对，有两种情况，一个是pixel perfect的，可以静默
+一个是需要插值的，这个不同情况，比如像素化，用户可以插值
+甚至是创建画布的时候就应该写好插值的规则（或者更加语义化，这个画布是像素还是非像素？）还是remap的时候用户选？也许后者更好？我不知道
+为什么叫layout不叫unwrap，看一下golden里面的用语修改。然后blender里面两个叫什么，我觉得我们有好几个概念，尽量用专业行话。我们有重排atlas，有unwrap，然后remap是我们特有的，然后还有就是一个一条龙的打包，以及不remap光重画uv要不要允许或者报错」
+
+读法（Claude Fable 5.2）：三件事——① 搬画分 pixel perfect（可以静默）和要插值（看图是不是像素风）两种；取样规矩写在建画布时（图的性质）还是 remap 时选，user 倾向后者、说了「我不知道」，没定；② 命名：layout / unwrap、Blender 的叫法、四个概念（重排 atlas、unwrap、remap、一条龙）尽量用行话；③ 不 remap、只重写 uv，允许还是报错。
+
+### 五·五 第三轮回答（Claude Fable 5.2；user 没回，会话就切去归档了）
+
+**① 名字：Blender 里的叫法。**
+
+| Blender | 做什么 |
+|---|---|
+| Unwrap（同类：Smart UV Project、Lightmap Pack、各种投影） | 从几何算出 uv（把 face 摊平） |
+| Pack Islands | 不改形状，把已有的 UV island 在图集上重新摆开、互不重叠，带 margin |
+| Bake（从一套 UV 烘到另一套） | 把画搬到新的 uv 上；Blender 没有专门的命令，用烘焙做 |
+
+现在的 `uv.layout` 一条命令里混着前两样：点名 face、或者 face 没有位置时是 unwrap（方法 `per_face` 相当于 Lightmap Pack）；`existing: "move"` 时是 pack。
+
+建议照行话拆成四个概念：
+
+| 概念 | 名字 | 画跟不跟 | 无损吗 |
+|---|---|---|---|
+| unwrap：把 face 摊平并找位置 | `uv.unwrap` | 不跟 | — |
+| pack：不改形状，重排 atlas | `uv.pack` | 不跟 | — |
+| remap：把画从一个 `uv_map` 搬到另一个 | `paint.remap` | 是画在动 | 看两份 uv |
+| 一条龙 | `paint.unwrap`、`paint.pack` | 跟 | pack 无损；unwrap 一般要插值 |
+
+一条龙不另起名字：动词相同，模块不同——`uv.*` 只动 uv，`paint.*` 带着画做同一件事。user 记得的「不带画要手动解开或者传一个布尔值」落在这里：界面默认接 `paint.*`，不带画的是 `uv.*`，不另加布尔参数。user 说的两种情况正好对上：`paint.pack` 只平移整数个 texel，pixel perfect，可以静默、可以自动做；`paint.unwrap` 形状或密度变了，要插值，只在人点的时候做（对上 user 11-11「换地方存可以静默，重采样必须用户手动」）。
+
+**② 取样的规矩写在哪。** 现状：渲染引擎对所有的图都用最近的一个 texel 取样，写死的（`src/minccino/providers/three/render3.ts` 的 `NearestFilter`）；图上没有「是不是像素风」的设置。行业里：Unity、Godot 记在贴图这个 asset 上（Filter Mode：Point / Bilinear）；Blender 记在材质里引用图的节点上（Interpolation：Closest / Linear）；都不是搬画时才问。建议：
+- 这一刀：`paint.remap`、`paint.unwrap` 带一个可以省的取样参数，默认最近的一个 texel（和现在显示的一致），人每次能选。
+- 「这张图是不是像素风」是图自己的性质，照 gamedev 记在图上（filter mode），同时管显示、remap 的默认、导出。现在显示只有一种取样，单为 remap 加这个设置没有别人读它；等做材质和贴图那一摊、显示要支持平滑取样时加，到时 remap 的默认跟图走，参数照旧能盖过它。
+
+**③ 不 remap、只重写 uv：允许，不报错。** UV 系统不知道 `image_mapping` 和图（大局图上写着），没法知道这个 `uv_map` 上有没有画，拒不了；user 12-10 定的「列没有角色」四句里有「程序只查合不合法，不查合不合常理」。后果是那几张 face 的画对不上，是直接叫 `uv.*` 的人自己的选择；界面默认接 `paint.*`，平常碰不到。
+
+**当时列给 user 定的三处**：`uv.layout` 拆成 `uv.unwrap` 和 `uv.pack`（当时写的是「`uv` 模块要升 major，先得 user 批准」——这句在五·六更正）；一条龙叫 `paint.unwrap`、`paint.pack`；取样这一刀做成参数、默认最近的一个 texel，「图是不是像素风」留到材质和贴图那一摊。不批第一处 = 照旧叫 `uv.layout`，一条龙只做一条命令，别的不变。
+
+### 五·六 归档时查到的更正（2026-12-11，Claude Opus 5.5）
+
+1. **「layout 不是行话」说得不对。** 用语规范表 E22 那一行写着 Maya 的 Layout（Layout UVs）就是这个意思，在 Maya 里指 pack。准确的说法：Blender 把这两样分成 Unwrap 和 Pack Islands 两个命令，Maya 的 Layout 对应的是 pack 那一半；现在的 `uv.layout` 两样都做，所以照 Maya 读只对了一半。拆成两条的理由不变。
+2. **拆 `uv.layout` 不用另升 major。** 改名施工这一轮九个 API 模块已经升到 2.0.0，`api/open-major-round.txt` 还在（这一轮没收口），user 12-11：「整个改名只允许用一次major」「等这个做完之后再稳定一段时间再收，甚至是等整个绘制纪元做完再收都可以」。所以在收口之前把 `uv.layout` 拆成 `uv.unwrap`、`uv.pack` 可以并进这一轮。拆不拆照旧要 user 定（是改命令的名字和参数的样子），只是不再多花一次 major。
+3. **改名施工之后的名字**（五·三、五·五里有的写的是老名字）：`paint.addImage` → `paint.add_image`；参数 `guid` → `asset`、`column` → `uv_map`、`density` → `texel_density`；`correctFaceAttributes` → `correct_face_attributes`；property `pixel_format` → `color_settings`；`uv_layout` 条目里的 `density` → `texel_density`；`document.asset.setAttributeValues` → `document.asset.set_attribute_values`（`indices`）。全表 = `api/commands.md`；老 → 新 = `src/systems/api/name-changes.ts`。`uv.layout`、`uv_layout` 这两个名字这一轮没有动。
+4. `uv_layout` 这个 property 要不要跟着命令改名（比如照 unwrap 的方法改叫别的），这次没有谈到。
+
+### 五·七 续接（给明天接着谈第 13 刀的会话）
+
+**定了的（user 说过的）：**
+- remap 单立成第 13 刀（12-10）。名字倾向叫 remap / remapping（12-11 前一轮，user：「我更倾向于叫remapping之类的」）。
+- 两个原子：unwrap 给一份新的 uv，remap 照老的和新的 uv 搬画（user 提的结构，AI 第二、三轮照这个写）。
+- 两种情况：pixel perfect 的可以静默；要插值的看情况、用户可以选插值（12-11）。
+- user 11-11 定的线照旧：换地方存可以静默，重采样必须用户手动。
+
+**AI 提了、user 还没回的：**
+1. `uv.layout` 拆成 `uv.unwrap`（摊平并找位置）和 `uv.pack`（不改形状重排 atlas）——可以并进还开着的改名 major 轮。
+2. 一条龙叫 `paint.unwrap`、`paint.pack`，不另起名字；`paint.remap` 是第三条。
+3. 取样：这一刀做成命令的参数、默认最近的一个 texel；「图是不是像素风」（filter mode，记在图上）留到材质和贴图那一摊。user 自己的倾向是「remap 的时候用户选」，和这条一致；「建画布时写好」user 说了不知道，没定。
+4. 不 remap、只重写 uv：允许，不报错。
+5. 画的包装多一种改法（照源坐标的表搬像素、每个图层各做一遍）；画画内核的白名单够不够，施工开头读内核才知道，不够先报 user。
+6. 只做同一张图里的搬；两张图之间的搬留给第 18 刀；画布裁小不做。
+
+**明天起手**：把上面 1–6 在对话里列给 user（user 在 iPad 上，打在回复里，不叫 user 翻这一页），拿到回复之后把定了的写进绘制工单第四节「第 13 刀 remap」和表里第 13 行，再开 worktree 施工。第 1 条定了的话，改名那一半记进改名施工单（`ai-docs/20261211-renaming-workorder.md` 末尾「挂着的：绘制第 13 刀带出来的改名」），和第 13 刀的施工谁先谁后到时候定。
