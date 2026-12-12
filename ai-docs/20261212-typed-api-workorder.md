@@ -2,7 +2,7 @@
 
 > created 2026-12-12 by Claude Fable 5.2（设计会话，没有施工）。as-of 2026-12-12（main = 46134817，v0.23.87）。
 > 给谁：施工的会话，一刀一个会话。交接页 = `ai-docs/20261211-handoff-typed-api.md`（要解决什么、现在的样子；先读它）。
-> 带引号的是 user 的原话；标【没批】的是设计会话的提案，user 还没有明确说可以，施工前先看本页「user 定了的和没定的」。
+> 带引号的是 user 的原话；哪些是 user 定的、哪些是设计会话的读法，看第一节。2026-12-12 同一天照 user 的决定改过一遍（元婴加类型、不设不查类型的口、加 `appendCall`）。
 
 ## 一、user 定了的和没定的
 
@@ -11,19 +11,21 @@
   - 「这种错要到运行时才报「没有这条命令」。 这个运行时要接住，然后也希望加上静态检查」——定了，写进第 4 刀。
   - 「我想要一个是方便吃书改名字，不光是名字还有签名。我还希望能自动生成api documentation之类的东西或者快捷键表」——改名字、改签名是这张工单的目标；快捷键表不在这张工单里（键位住 `src/controller/keymap.ts`，不在 API 里）。
   - 活的量大就要工单：「如果是后者的话那么你给我工单」。
-- 【没批】总表用 declaration merging（第三节第 3 条）。
-- 【没批】元婴的 28 条处理函数不加类型（第三节第 5 条）。
+- **定了**：用 string literal type 叫命令、总表由各模块中心登记（declaration merging）。user 12-12：「string literal type（单例类型） 好……那么按照modern typescript的best practice去做吧」；问了「能不能每个系统中心化地登记，这个会简单问题复杂化吗」，设计会话答的是每家多一行、和运行时的登记是同一件事。user 没有逐字说「declaration merging 可以」，是设计会话照上面两句读的。
+- **定了**：元婴自己给 28 条命令写参数的类型，API 的声明和它对账（第三节第 5 条）。user 12-12：「如果这个类型不是api需要类型，而是元婴地interface没有做typed的话，那么方案B确实应该」。
+- **定了**：不设不查类型的口。user 12-12：「好那么不要untypedcall」。
+- **不在这张工单里**：语言服务。user 12-12：「第零刀还是开一个session我们一起装一下插件，或者评估一下是否需要装」。
+- **没定、不挡施工**：系统层要不要立一家专管元婴的系统、别人不直接叫元婴（user 12-12 提的选项；12-04 的记录是「门开在元婴上，只开文件模型 API 这一档，不包」）。和加类型互不相干，这张工单不做。
 - **批了**：自由建模 51 处 `def` 搬到模块顶层（第 2 刀）。user 12-12：「丙、自由建模 51 条命令的搬动 要做」。
-- 【没批】不查类型的口 `untypedCall`（第三节第 6 条）。
 
 ## 二、做完是什么样
 
 1. TS 里写的调用：写错命令名、写错参数名、漏了必有的参数、参数的类型不对 = 编译时红。
 2. 改命令名、参数名、record 里的字段名 = 在声明处 F2 一次，处理函数和调用处跟着变。改签名（加必有的参数、换类型、删参数）= 改声明，对不上的调用处全部红。
-3. 系统层和自由建模的处理函数里不写 `a.x as T`。
+3. 处理函数里不写 `a.x as T`：系统层、自由建模、元婴的 28 条都是。
 4. 总接线登记的命令名和总表的名字一字不差，差一条 = 编译不过。
-5. 运行时不变：从外面来的调用照旧过 APIRegistry 的样子检查；没登记的名字照旧抛，用户态每一处接成「没做成」。
-6. 对外的样子不变：命令名、参数名、参数的样子、`api/commands.md`（重新生成一字不差）、API 的号都不动。不动文件格式，不动元婴。
+5. 叫命令的门不收类型是 `string` 的名字，`src` 和测试里都没有不查类型的口。运行时不变：从外面来的调用照旧过 APIRegistry 的样子检查；没登记的名字照旧抛，用户态每一处接成「没做成」。
+6. 对外的样子不变：命令名、参数名、参数的样子、`api/commands.md`（重新生成一字不差）、API 的号都不动。不动文件格式；元婴只加类型，行为一行不改。
 
 一处做不到的，写明：参数先拼进一个变量再传的调用处，多出来的键编译器不报（TypeScript 只对直接写的对象字面量查多余的键），由运行时的样子检查报 badArgs。
 
@@ -32,12 +34,12 @@
 1. **类型的主人 = `src/systems/api/`。**「一种样子对应哪种 TS 类型」和参数的样子（`Shape`）是同一样知识，加在 `shape.ts`。运行时照样子查参数的程序不动。
 2. **一条命令的声明写成常量，类型从声明推**（`const` 类型参数保住字面量；公用的参数常量写 `as const`，不标成 `Param`）。不引库。`src/systems/api/transform-shape.ts` 里手写的 `TransformArg`、`PlacementArg`、`RouteArg`、`Vec3Arg` 改成从样子推，只剩一份。
 3. **命令名 → 参数类型的总表 = 一个空的 interface `ApiCommands`，各模块用 `declare module` 往里登记。** 运行时 APIRegistry 在类型上的对应物：叫的人照名字叫、不 import 那一家；系统之间不互相 import 的规矩不破。
-4. **叫命令的门按名字取参数类型**：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call`。调用处 `{ name, args }` 的写法不变。用户态现在从元婴 import 的 `Call` 换成 API 的 `ApiCall`。
-5. **文件模型 API（元婴的 28 条）：类型从系统层的声明（`document-model-api.ts`）出，元婴不动。** 依据：无知原则；user 2026-12-05「我觉得元婴的正确性是对api系统无知的」；元婴的处理函数会被直接拿垃圾参数叫（`test/document-model-bad-args.test.ts`）。元婴的 `Call`、元婴文档的 `appendCommand`、元婴里的强转都留着。改这 28 条的参数名 = 声明处 F2（调用处跟着变）+ 元婴的处理函数手改，对不上由那条红线测试报。
+4. **叫命令的门按名字取参数类型**：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call`。调用处 `{ name, args }` 的写法不变。门另加一个收整条的入口 `appendCall(c: ApiCall)`：工具的底座、交互的动作门里转手的代码（`for (const c of calls) doc.appendCommand(c.name, c.args)`）把一条拆成名字和参数之后，两样之间的对应在类型上会丢（correlated union），整条递就不丢。用户态现在从元婴 import 的 `Call` 换成 API 的 `ApiCall`。
+5. **文件模型 API（元婴的 28 条）：元婴自己写参数的类型，API 的声明和它对账。** 元婴只写纯的 TS 类型（一张「命令名 → 参数类型」的表，住元婴里），不写样子、不 import `src/systems/api`（user 2026-12-05「我觉得元婴的正确性是对api系统无知的」不动）；`reg.define` 照名字给处理函数的 `a` 这份类型，元婴里的强转去掉。API 的声明（`document-model-api.ts`，在上层，import 元婴的类型）照元婴的类型核对：样子的键多了、少了，推出来的类型赋不进元婴那一份 = 编译不过。同一个参数名在两处各写一遍（元婴的类型、API 的样子），原因是样子是运行时的值、带说明和 TS 类型写不出的约束，类型擦掉之后生成不了它。改名时一次 F2 能不能两处一起跟到，施工时在真代码上试，结果写进「第 3 刀做出来的样子」。元婴的处理函数照旧不靠上面有人查过参数（红线测试 `test/document-model-bad-args.test.ts` 不动）。
 6. **命令名是变量的地方**：
    - 几何指令（九件）：每件事定死的参数从注释改成类型表 `GeometryInstructionArgs`；`geometryCommand` 交回带类型的名字 `GeometryCommandName<W>`；模块声明「这件事叫我的哪条命令」的地方，由编译器核对那条命令收得下定死的参数。
    - 循环里登记的只有 `mesh.select_more` / `mesh.select_less`，拆成两条声明共用一个函数。
-   - 名字到运行时才知道的（从外面来的调用、乱走的出题器、故意写错参数的测试）：`untypedCall(name, args)`，交回 `ApiCall`、不查类型。只许这一个口，搜得到。
+   - 不设不查类型的口。故意写错参数的测试用 `// @ts-expect-error`（编译器不报错它反而红，顺带当了类型的测试）；乱走的出题器里名字是写死的照常有类型，名字是变量的那几处改成写死名字的分支，或者直接对着元婴文档叫。以后做 MCP、脚本的入口时，在登记处加一个照角色起名的门（收文字和 `unknown`，只做运行时检查），不在这张工单里。施工时遇到非强转不可的地方 = 停下来报 user。
 7. `json` 样子的参数（20 处）推出来是 `Json`，样子不改。
 8. **总接线的静态检查**（user 12-12 要的）：`src/app/boot.ts` 的 `API_MODULES`、`scripts/gen-commands.mts` 的 `PRODUCT_API_MODULES` 各写一句类型上的断言——名单里各模块的命令名并起来 = `keyof ApiCommands`，两边一字不差。要做到这一条，`ApiModule` 得带着它的命令名的字面量类型。
 
@@ -57,7 +59,6 @@ export function command<const N extends string, const P extends Params>(spec: {
   readonly name: N; readonly doc: string; readonly params: P;
   run?(ctx: CommandContext, args: ArgsOf<P>, comment: (c: CommandComment) => void): unknown }): ApiCommandSpec<N, P>;
 export type TableOf<L extends readonly { readonly name: string; readonly params: Params }[]>;   // 只看 name、params，不看 run
-export function untypedCall(name: string, args?: Arg): ApiCall;
 
 export interface GeometryInstructionArgs { transformElements: …; duplicateElements: …; /* 九件 */ }
 export interface CommandContext {
@@ -67,9 +68,14 @@ export interface CommandContext {
 }
 export class APIRegistry {
   appendCommand<N extends keyof ApiCommands>(name: N, args: ApiCommands[N]): unknown;
+  appendCall(call: ApiCall): unknown;
   runGesture(commands: readonly ApiCall[], opts?): unknown[] | JoinRefused;
   adjustLastGesture(step: number, commands: readonly ApiCall[]): number | null;
 }
+
+// 元婴（src/document-model；不 import src/systems/api）
+export interface DocumentModelCommandArgs { "document.asset.add": { readonly asset: Guid; readonly type: string; readonly properties?: { readonly [k: string]: Json } }; /* 28 条 */ }
+// src/systems/api/document-model-api.ts：声明照 DocumentModelCommandArgs 核对（键一字不差，推出来的类型赋得进）
 
 // 每个模块（部件引擎为例）
 export const PART_COMMANDS = [ command({ name: "part.transform", doc, params: { … }, run(ctx, a) { /* a.owner: Guid */ } }), … ] as const;
@@ -96,11 +102,11 @@ export type TableOf<L extends readonly { readonly name: string; readonly params:
 
 | 刀 | 做什么 | 做完的标志 |
 | --- | --- | --- |
-| 1 | 基建：`TypeOfShape`、`ArgsOf`、`command`、`TableOf`、空的 `ApiCommands`、`ApiCall`、`untypedCall`；`transform-shape.ts` 的手写类型改成推出来的。系统层五家（部件引擎、selection-broadcasting、修改器、UV、绘制）的声明改用 `command`、登记进总表，处理函数拿推出来的类型。门的签名这一刀不换（调用处照旧不查）。 | 五家的 `commands.ts` 里没有 `a.x as T`；总表里有五家的命令。 |
+| 1 | 基建：`TypeOfShape`、`ArgsOf`、`command`、`TableOf`、空的 `ApiCommands`、`ApiCall`；`transform-shape.ts` 的手写类型改成推出来的。系统层五家（部件引擎、selection-broadcasting、修改器、UV、绘制）的声明改用 `command`、登记进总表，处理函数拿推出来的类型。门的签名这一刀不换（调用处照旧不查）。 | 五家的 `commands.ts` 里没有 `a.x as T`；总表里有五家的命令。 |
 | 2 | 自由建模：`src/freeform/commands.ts` 的 51 处 `def` 从 `registerFreeformCommands` 的函数体搬到模块顶层的一串声明，登记进总表，处理函数拿推出来的类型；函数体里夹着的局部帮手（`kindOf`、`flagArg`、`runDuplicate`、`BEVEL_PARAMS`、`SEL3` 等）跟着搬到顶层。逻辑不改，每条程序开头自己照样子查一遍的那一道留着。 | 文件里没有 `a.x as T`；`mesh.*` 53 条在总表里；公共的随机乱走照旧过。 |
-| 3 | 文件模型 API 的声明（`src/systems/api/document-model-api.ts`）写成带字面量类型的常量、登记进总表；`doc.*`（`src/systems/document-lifecycle/api.ts`，在文档外面的那一类，另一个登记处 `outside-document.ts`）同样处理：声明带类型、`run` 的参数拿推出来的类型，另立一张总表或者并进同一张由施工的会话照代码定并写明依据。元婴不动。 | 111 条命令全部在总表里。 |
-| 4 | 换门：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call` 换成有类型的签名；几何指令的类型表和声明处的核对；`src` 里约 160 处调用处照编译器报的红改，用户态的 `Call` 换成 `ApiCall`；五家系统里各自的 `call(ctx, name, args)` 帮手换成有类型的。总接线和 `scripts/gen-commands.mts` 的静态检查（第三节第 8 条）。运行时那一半：把用户态叫命令的每一处列出来，逐处核对「没登记的名字抛出来之后接成『没做成』、开着的那一步退回去、页面照常能用」，没接住的补上；设计会话只抽查了工具的底座（`src/user-space/tools/base.ts`）和交互的动作门（`src/user-space/interaction/actions.ts`、`kernel.ts`），都接住了。 | `src` 里类型检查绿；从总接线的名单里去掉一家，`boot.ts` 编译不过（试一次、改回去）。 |
-| 5 | 测试和脚本：`test/`、`scripts/`、`experiments/` 里经 APIRegistry 叫的约 570 处照红改；乱走的出题器（`test/freeform-walk-kit.ts`、`test/document-walk-kit.ts`、`test/column-sums-kit.ts`）和故意写错参数的测试走 `untypedCall`；直接对着元婴文档叫的不动。三维仓 `CLAUDE.md` 第五节「APIRegistry」一条补「加一条命令怎么写」的新写法，大局图、API 表要不要动由施工的会话核对。欠账表（`ai-docs/20261123-v2-debt-ledger.md`）和 `ai-docs/20261212-todos-after-account-switch.md` 第 1 条划掉。 | 全套和基线一样；`untypedCall` 在 `src` 里只出现在从外面来的调用那几处。 |
+| 3 | 文件模型 API 的声明（`src/systems/api/document-model-api.ts`）写成带字面量类型的常量、登记进总表；`doc.*`（`src/systems/document-lifecycle/api.ts`，在文档外面的那一类，另一个登记处 `outside-document.ts`）同样处理：声明带类型、`run` 的参数拿推出来的类型，另立一张总表或者并进同一张由施工的会话照代码定并写明依据。元婴：加 28 条命令的参数类型表，处理函数拿这份类型、强转去掉，行为不改；API 的声明和它对账（第三节第 5 条）。 | 111 条命令全部在总表里；元婴的命令文件里没有 `a.x as T`；改元婴类型里一个键、不改 API 的声明，编译不过（试一次、改回去）。 |
+| 4 | 换门：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call` 换成有类型的签名，加 `appendCall`；几何指令的类型表和声明处的核对；`src` 里约 160 处调用处照编译器报的红改，用户态的 `Call` 换成 `ApiCall`；五家系统里各自的 `call(ctx, name, args)` 帮手换成有类型的。总接线和 `scripts/gen-commands.mts` 的静态检查（第三节第 8 条）。运行时那一半：把用户态叫命令的每一处列出来，逐处核对「没登记的名字抛出来之后接成『没做成』、开着的那一步退回去、页面照常能用」，没接住的补上；设计会话只抽查了工具的底座（`src/user-space/tools/base.ts`）和交互的动作门（`src/user-space/interaction/actions.ts`、`kernel.ts`），都接住了。 | `src` 里类型检查绿；从总接线的名单里去掉一家，`boot.ts` 编译不过（试一次、改回去）。 |
+| 5 | 测试和脚本：`test/`、`scripts/`、`experiments/` 里经 APIRegistry 叫的约 570 处照红改；乱走的出题器（`test/freeform-walk-kit.ts`、`test/document-walk-kit.ts`、`test/column-sums-kit.ts`）和故意写错参数的测试照第三节第 6 条；直接对着元婴文档叫的不动。加守卫：一条搜字眼的测试，`src` 和 `test` 里（登记处自己除外）不许把东西强转成 `ApiCall`、`keyof ApiCommands`，不许对叫命令的名字和参数写 `as any`、`as never`。三维仓 `CLAUDE.md` 第五节「APIRegistry」一条补「加一条命令怎么写」的新写法，大局图、API 表要不要动由施工的会话核对。欠账表（`ai-docs/20261123-v2-debt-ledger.md`）和 `ai-docs/20261212-todos-after-account-switch.md` 第 1 条划掉。 | 全套和基线一样；守卫绿。 |
 
 ## 六、约束
 
