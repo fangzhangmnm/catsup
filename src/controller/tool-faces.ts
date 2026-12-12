@@ -13,7 +13,7 @@ const ROWS: readonly (readonly [id: string, icon: string, label: string])[] = [
   ["paint_pen", "pencil", "笔"], ["paint_eraser", "eraser", "橡皮"], ["eyedropper", "eyedropper", "吸管"], ["paint_bucket", "paint-bucket", "油漆桶"],
   ["brush_grab", "liquify", "抓"], ["brush_draw", "brush-inflate", "鼓起"], ["brush_smooth", "blur", "抹平"], ["brush_flatten", "brush-flatten", "压平"],
   // 自由建模左栏的占位格（2026-11-30，工具还没做）：图标（duplicate-3d / poly-build / loop-cut / bevel / edge-mark / bridge / loft）在图标库的待过目层，未过目
-  ["copy", "duplicate-3d", "复制"], ["poly_build", "poly-build", "面"], ["loop_cut", "loop-cut", "环切"], ["bevel", "bevel", "倒角"], ["edge_mark", "edge-mark", "边标注"], ["bridge", "bridge", "桥接"], ["loft", "loft", "放样"],
+  ["copy", "duplicate-3d", "复制"], ["poly_build", "poly-build", "面"], ["target_weld", "target-weld", "焊接"], ["loop_cut", "loop-cut", "环切"], ["bevel", "bevel", "倒角"], ["edge_mark", "edge-mark", "边标注"], ["bridge", "bridge", "桥接"], ["loft", "loft", "放样"],
 ];
 export const TOOL_FACES: Readonly<Record<string, ToolFace>> = Object.freeze(Object.fromEntries(ROWS.map(([id, icon, label]) => [id, Object.freeze({ icon, label })])));
 /** 表里没有的工具：图标用图标库的缺图占位、名字用 id（照共享图标库的规矩：先写名字，缺的用占位顶）。 */

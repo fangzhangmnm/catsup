@@ -19,6 +19,7 @@
  "loop-cut": {"icon": "loop-cut", "mark": "plus"},
  "pen-knife": {"icon": "pen-knife", "hot": [1.7, 20.8]},
  "poly-build": {"icon": "poly-build", "mark": "plus"},
+ "target-weld": {"icon": "target-weld", "hot": [3.4, 3.4]},
  "eraser": {"icon": "eraser", "hot": [5.6, 18.4]},
  "new": {"icon": "new", "hot": [12, 12]}
 }

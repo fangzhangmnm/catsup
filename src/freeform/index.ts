@@ -19,6 +19,7 @@ import type { TransformElements } from "../user-space/tools/transform-elements.t
 import { DISSOLVE_ERASE_TOOL, ERASE_TOOL } from "./tools/erase.ts";
 import { BEVEL_TOOL } from "./tools/bevel.ts";
 import { POLY_BUILD_TOOL } from "./tools/poly-build.ts";
+import { TARGET_WELD_TOOL } from "./tools/target-weld.ts";
 import { CREATE_TOOL } from "./tools/create.ts";
 import { INSET_TOOL } from "./tools/inset.ts";
 import { EXTRUDE_TOOL } from "./tools/extrude.ts";
@@ -44,7 +45,7 @@ export const FREEFORM: { readonly registration: FreeformRegistration; /** 同一
   registrationWith: (clip: ClipSource): FreeformRegistration => { const r = freeformRegistration(clip); return Object.freeze({ name: r.name, commands: r.commands, rules: () => [] }); },
   api: FREEFORM_API_MODULE,
   transformElements: FREEFORM_TRANSFORM_ELEMENTS,
-  tools: Object.freeze([BEVEL_TOOL, POLY_BUILD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, SHRINK_FATTEN_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
+  tools: Object.freeze([BEVEL_TOOL, POLY_BUILD_TOOL, TARGET_WELD_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, SHRINK_FATTEN_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),
   contextMenu: freeformContextMenu,
   keyItems: freeformKeyItems,
   newChild: Object.freeze({ geometryType: "mesh", label: "网格", icon: "kind-mesh" }),

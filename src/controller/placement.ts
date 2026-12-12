@@ -82,7 +82,7 @@ export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>
     // 先后 = 优先级（user 12-11：「优先级是刀，挤出 环切 插入 倒角 面 膨胀，缩放（占位，以后设计）」；12-03 那版是「刀 挤出 环切 倒角 面 插入 桥接 放样」）：
     // 栏上有空位时 pool 里排在前面的先上屏（界面小部件 src/app/ui/tool-rail.ts）。多余的空间都给这一组（user 12-11「多余的空间都给二区的后备队员」）= room 放到整个 pool。
     // 缩放（scale）自由建模里还没有模式工具，左栏上是灰的占位。桥接、放样 12-11 的清单里没提，排在最后。
-    { id: "edit", pinned: ["knife", "extrude"], pool: ["loop_cut", "inset", "bevel", "poly_build", "shrink", "scale", "bridge", "loft"], budget: 3, room: 8 },
+    { id: "edit", pinned: ["knife", "extrude"], pool: ["loop_cut", "inset", "bevel", "poly_build", "target_weld", "shrink", "scale", "bridge", "loft"], budget: 3, room: 9 },
     { id: "mark", pinned: ["edge_mark"], pool: [], budget: 0 },   // 三区只留边标注（user 12-11「三区只留一个边标注（以后退役）」）
     // 四区只留坐标架（user 12-11）；卷尺、量角器、圆规不上栏，只在「…」里
     { id: "measure", pinned: ["axes"], pool: ["tape", "protractor", "compass"], budget: 0 },

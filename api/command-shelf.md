@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 111 条命令：上架了 39 条，没上架 72 条，不上架 0 条。
+一共 108 条命令：上架了 37 条，没上架 71 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -13,7 +13,7 @@
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 - `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
-## 上架了（39 条）
+## 上架了（37 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -24,9 +24,7 @@
 | `mesh.extrude_region` | 工具栏：工具栏 › 挤出 |
 | `mesh.inset_faces` | 工具栏：工具栏 › 插入 |
 | `mesh.knife` | 工具栏：工具栏 › 刀<br>右键菜单：右键点在这一层的点、边、面上 › 连线 |
-| `mesh.merge_by_distance` | 右键菜单：右键点在这一层的点、边、面上 › 合并 › 按距离<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 按距离（含没选的） |
-| `mesh.merge_each` | 右键菜单：右键点在这一层的点、边、面上 › 合并 › 分别合并 |
-| `mesh.merge_points` | 右键菜单：右键点在这一层的点、边、面上 › 合并 › 到中心<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 到点中的这一个 |
+| `mesh.merge` | 右键菜单：右键点在这一层的点、边、面上 › 合并 › 到中心<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 到点中的这一个<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 到最后一个<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 分别合并<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 按距离<br>右键菜单：右键点在这一层的点、边、面上 › 合并 › 按距离（含没选的） |
 | `mesh.move_points` | 工具条：工具栏 › 变换 › 工具条的「软选择」 |
 | `mesh.select_less` | 右键胶囊：「选」里右键 › 胶囊的 − |
 | `mesh.select_linked` | 右键胶囊：「选」里右键点在图元上 › 连着的一整块 |
@@ -57,37 +55,37 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（72 条）
+## 没上架：还没有不靠键盘的入口（71 条）
 
 | 命令 | 做什么 |
 | --- | --- |
 | `document.asset.add` | Adds a new asset with the given type and properties. |
-| `document.asset.add_attribute` | Adds an attribute (column) to one table of an asset; if the asset has no table of that kind yet, makes one with no elements. |
-| `document.asset.add_elements` | Adds elements (rows) to one table of an asset; gives back their row numbers. |
-| `document.asset.copy` | Copies an asset (its properties, tables and blob) to a new guid. |
+| `document.asset.add_attribute` | Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. |
+| `document.asset.add_elements` | Adds elements to one domain of an asset; gives back their indices. |
+| `document.asset.copy` | Copies an asset (its properties, domains with their attributes, and blob) to a new guid. |
 | `document.asset.create_blob` | Puts new content of a registered kind on an asset (or replaces its content entirely); the kind is found by format, and spec is handed to that kind unread. |
 | `document.asset.delete` | Removes the given assets; their users are left pointing at nothing. |
-| `document.asset.delete_attribute` | Removes an attribute (column) from one table of an asset. |
+| `document.asset.delete_attribute` | Removes an attribute from one domain of an asset. |
 | `document.asset.delete_blob` | Takes an asset's bytes away. |
-| `document.asset.delete_elements` | Removes elements (rows) from one table of an asset; the table stays even if it is left empty. |
-| `document.asset.delete_geometry_metadata` | Removes one note from an asset's tables. |
+| `document.asset.delete_elements` | Removes elements from one domain of an asset; the domain stays even if it is left empty. |
+| `document.asset.delete_geometry_metadata` | Removes one note from an asset's geometry. |
 | `document.asset.delete_property_values` | Removes children from one container of an asset's properties (keys of a dictionary, or items of a list with ids), or the place given by `sub` inside each. |
 | `document.asset.delete_unsupported_version_properties` | Removes properties of an asset that this program carries without reading (their version is not one it knows): the carried content is dropped and the names become free again. |
 | `document.asset.edit_blob` | Edits the inside of an asset's content; edit is handed to the content unread, and content that cannot be edited inside refuses. |
 | `document.asset.insert_property_items` | Inserts items into a list with ids in an asset's properties, before the item with id `before`, or at the end. |
 | `document.asset.remap_users` | Remaps users: references to each old asset are changed to the new one, in the given users or in every user of an old one. |
-| `document.asset.set_attribute_values` | Sets one attribute's values on the given elements (rows x width numbers, in the order of rows). |
+| `document.asset.set_attribute_values` | Sets one attribute's values on the given elements (indices x tuple_size numbers, in the order of indices). |
 | `document.asset.set_blob` | Puts bytes on an asset (or replaces its bytes entirely) as the kind written by range. |
 | `document.asset.set_blob_length` | Changes the length of an asset's bytes (longer = zeros at the end); they must be the kind written by range. |
 | `document.asset.set_blob_range` | Writes bytes into an asset's bytes from offset on; they must be the kind written by range, and the range must lie within their length. |
-| `document.asset.set_geometry_metadata` | Sets one note on an asset's tables (key to text). |
+| `document.asset.set_geometry_metadata` | Sets one note on an asset's geometry (key to text). |
 | `document.asset.set_property_values` | Sets values in one container of an asset's properties: one value per child (`values`), or one value for all of them (`value`); give exactly one of the two. |
-| `document.asset.shallow_copy` | Shallow copy: copies only the listed assets, each to its new guid (properties, tables, table notes and blob). |
+| `document.asset.shallow_copy` | Shallow copy: copies only the listed assets, each to its new guid (properties, domains with their attributes, geometry metadata and blob). |
 | `document.part.add` | Adds one part to the owner's parts list, before the given part or at the end. |
 | `document.part.delete` | Removes the given parts from the owner's parts list. |
 | `document.part.revert_property_override` | Removes the given parts' own value of one property, so each shows the value on the asset it uses again; a part without its own value is skipped. |
 | `document.part.set_asset` | Makes the given parts place another asset. |
-| `document.part.set_owner` | Gives one part a new owner: it goes to the end of the parts list of `to`, keeping its guid and everything in it. |
+| `document.part.set_owner` | Gives one part a new owner: it goes to the end of the parts list of `new_owner`, keeping its guid and everything in it. |
 | `document.part.set_property` | Sets one property on each of the given parts: one value per part (`values`), or one value for all of them (`value`); give exactly one of the two. |
 | `mesh.bevel_edges` | Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. |
 | `mesh.bevel_points` | Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. |
@@ -98,7 +96,7 @@
 | `mesh.dissolve` | Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. |
 | `mesh.dissolve_degenerate` | Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line. |
 | `mesh.dissolve_limited` | Limited dissolve, the way Blender's Limited Dissolve does (bmesh_decimate_dissolve.cc): joins faces across the given edges where they are nearly flat, then removes the given points where their two edges are nearly straight. |
-| `mesh.duplicate` | Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every column is copied. |
+| `mesh.duplicate` | Duplicates points / edges / faces the way Blender's Duplicate does (MESH_OT_duplicate; bmesh duplicate): each given element gets a copy in place, not connected to the original; a face brings its edges and points, an edge its two points; every attribute is copied. |
 | `mesh.duplicate_all` | Duplicates the whole geometry of this asset (every point, edge and face) into dest's mesh: what mesh.duplicate with dest does, with nothing to name. |
 | `mesh.duplicate_move` | Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. |
 | `mesh.flatten` | Flattens points onto a plane (LoopTools Flatten; 拍平, nicknamed 二向箔). |
@@ -109,11 +107,11 @@
 | `mesh.make_edge_face` | Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points. |
 | `mesh.randomize` | Moves points by random amounts (Blender Randomize): each goes offset × t in a random direction, t between uniform and 1; normal bends the directions toward the point normal. |
 | `mesh.relax` | Relaxes chains of edges so they are smoother (LoopTools Relax): every other point moves halfway to a spline through its neighbours, alternating, for some iterations. |
-| `mesh.replace_all` | Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { width, values } }): the stored rows keep their row numbers, extra rows are added at the end, rows dead in the given tables are deleted, and only the values that differ are written. |
+| `mesh.replace_all` | Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { tuple_size, values } }): the stored elements keep their indices, extra elements are added at the end, elements dead in the given tables are deleted, and only the values that differ are written. |
 | `mesh.select_around` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. |
 | `mesh.select_shortest_path` | Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. |
 | `mesh.separate` | Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. |
-| `mesh.set_edge_marks` | Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hide, seam. |
+| `mesh.set_edge_marks` | Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hidden, uv_seam. |
 | `mesh.shrink_fatten` | Moves each point along its own normal by the same distance, the way Blender's Shrink/Fatten does: a point on given faces uses the angle-weighted normal of those faces, any other point the angle-weighted normal of all faces around it. |
 | `mesh.smooth_laplacian` | Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border. |
 | `mesh.smooth_points` | Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated. |
@@ -122,17 +120,16 @@
 | `mesh.to_sphere` | Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them. |
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transform_all` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
-| `mesh.weld_onto` | Welds the named elements onto the rest of the mesh: each point of the named points / edges / faces that is within the distance of a point that is not named merges into that point, which stays where it is. |
-| `paint.add_image` | Starts painting: adds a blank image owned by one row of the definition's image_mapping, makes the UV column if it is not there, and lays out every face that has no place in it (uv.layout, with the method and density given here, which the column's uv_layout entry then remembers). |
-| `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one row of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
+| `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and lays out every face that has no UVs in it (uv.layout, with the method and texel_density given here, which the UV map's uv_layout entry then remembers). |
+| `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
 | `part.create_parent` | Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
 | `part.duplicate` | Places each of the given parts once more: the same asset, the same overrides, a new guid. |
 | `part.explode` | Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. |
 | `part.set_transform` | Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. |
 | `selection.delete` | Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.delete_elements); selected parts are taken out of the selection and deleted from the owner's parts. |
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |
-| `uv.layout` | Lays faces out: finds each face a place on the canvas and writes it into the corner column (every corner of a laid-out face is written). |
-| `uv.snap` | Snaps positions to the grid: every corner of the given faces moves to the nearest whole cell (u and v each rounded). |
+| `uv.layout` | Lays faces out: gives each face UVs in the atlas and writes them into the UV map (a corner attribute) (every corner of a laid-out face is written). |
+| `uv.snap` | Snaps positions to the grid: every corner of the given faces moves to the nearest whole texel (u and v each rounded). |
 
 ## 不上架（0 条）
 

@@ -7,6 +7,8 @@
 // 先挂白模要用的合并那一组（UX 表第 5 件：「白模要用的至少是合并点」）：合并 › 到中心 / 到点中的这一个 / 分别合并（原名塌缩，user 12-03 改：Blender 叫 Collapse，难懂）/ 按距离 / 按距离（也并到没选中的点上）。
 //   有限溶解、溶解退化的、删松散的、只删不清还没上架（user 11-30「先默认所有命令全部下架」「一个一个上」）。
 //   Blender 的「到第一个 / 到最后一个」没上架：那两样按选的先后，我们的选区不记先后，交给命令的就只是行号的先后，名字会骗人。
+//   2026-12-11（Claude Opus 5.5；user「我们merge确实缺了一个merge last，补一下」）：「到最后一个」上架了——Blender 的 At Last 并到 active 的那个点上，
+//     我们 12-02 起有 Active（Shift 点 = 换成 Active），所以照 Active 做：Active 是这一层选着的一个点才出（同 Blender：没有 active 点就做不了）。「到第一个」照旧不上（没有记先后）。
 //   改成「到点中的这一个」：右键点在一个点上时，合到那个点的位置（命令的 target "first"，点中的那一个排在最前面）。
 // 菜单的每一项照 FREEFORM_MENU_SHELF 生成，同一张表交给上架清单（scripts/gen-command-shelf.mts），界面和清单不会对不上。
 // 选区在点的那一刻从文档现读（扩一圈、缩一圈点完弹出不关，弹出那一刻的选区会旧）。
@@ -34,6 +36,7 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { layerGeom, pointsOf } from "./layer-points.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格（同倒角、插入工具）
 import { clickCalls } from "../../systems/select/index.ts";
+import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";   // 数学小库的开关（不用引擎近似的 Math.hypot）
 
 type Sel = { point: number[]; edge: number[]; face: number[] };
@@ -45,6 +48,8 @@ interface MenuDef {
   readonly command: string;
   /** 点中的是这一层自己的点才出。 */
   readonly needsPointHit?: true;
+  /** Active 是这一层选着的一个点才出（到最后一个）。 */
+  readonly needsActivePoint?: true;
   calls(g: Guid, ctx: ToolCtx, sel: Sel, hitPoint: number | null): readonly Call[];
   /** 马后炮（UX 表第 43 件，2026-12-02）：照刚跑过的那串调用交能回头改的参数；没有 = 不出。 */
   edit?(g: Guid, ran: readonly Call[], ctx: ToolCtx): LastStepEdit | null;
@@ -71,6 +76,8 @@ const MERGE: readonly MenuDef[] = [
   { id: "merge:center", icon: "merge-center", label: "到中心", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "all", points: pointsOf(ctx, g, s), target: "center" } }] },
   { id: "merge:here", icon: "merge-here", label: "到点中的这一个", command: "mesh.merge", needsPointHit: true,
     calls: (g, ctx, s, h) => [{ name: "mesh.merge", args: { asset: g, group: "all", points: [h!, ...pointsOf(ctx, g, s).filter((p) => p !== h)], target: "first" } }] },
+  { id: "merge:last", icon: "merge-last", label: "到最后一个", command: "mesh.merge", needsActivePoint: true,
+    calls: (g, ctx, s) => { const a = activePointOf(ctx, g, s); return a === null ? [] : [{ name: "mesh.merge", args: { asset: g, group: "all", points: [...pointsOf(ctx, g, s).filter((p) => p !== a), a], target: "last" } }]; } },
   { id: "merge:each", icon: "merge-each", label: "分别合并", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "connected", edges: edgesOf(ctx, g, s) } }] },
   { id: "merge:distance", icon: "merge-by-distance", label: "按距离", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "by_distance", points: pointsOf(ctx, g, s) } }], edit: mergeDistanceEdit },
   { id: "merge:distanceUnselected", icon: "merge-by-distance", label: "按距离（含没选的）", command: "mesh.merge", calls: (g, ctx, s) => [{ name: "mesh.merge", args: { asset: g, group: "by_distance", points: pointsOf(ctx, g, s), unselected: true } }], edit: mergeDistanceEdit },
@@ -188,12 +195,15 @@ export function freeformKeyItems(ctx: ToolCtx, at: PointerSample, action: string
   return null;
 }
 
+/** Active 是这一层选着的一个点 = 它的行号；不是 = null。 */
+const activePointOf = (ctx: ToolCtx, g: Guid, sel: Sel): number | null => { const a = activeSelectionOf(ctx.reader, g); return a && a.domain === "point" && sel.point.includes(a.row) ? a.row : null; };
 const liveSel = (ctx: ToolCtx, g: Guid): Sel => ({ point: selectedElements(ctx.reader, g, "point"), edge: selectedElements(ctx.reader, g, "edge"), face: selectedElements(ctx.reader, g, "face") });
 /** 合并那一组的项：「到点中的这一个」只在 at 落在这一层的一个点上时出。 */
 function mergeItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindowItem[] {
   const hit = ctx.pick(at);
   const hitPoint = hit && hit.domain === "point" && hit.asset === g && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]) ? hit.row : null;
-  return MERGE.filter((m) => !m.needsPointHit || hitPoint !== null).map((m): SelectionWindowItem => {
+  const activeNow = activePointOf(ctx, g, liveSel(ctx, g));
+  return MERGE.filter((m) => (!m.needsPointHit || hitPoint !== null) && (!m.needsActivePoint || activeNow !== null)).map((m): SelectionWindowItem => {
     let ran: readonly Call[] = [];   // 点的那一刻算出来的调用（马后炮照它起头）
     return { id: m.id, label: m.label, ...(m.icon ? { icon: m.icon } : {}), calls: () => (ran = m.calls(g, ctx, liveSel(ctx, g), hitPoint)), ...(m.edit ? { lastStepEdit: () => m.edit!(g, ran, ctx) } : {}) };
   });

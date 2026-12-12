@@ -385,6 +385,70 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.close(); r.snap.close();
   });
 
+  it("⑦⅞ 左栏的焊接（②b；2026-12-11，Maya 的 Target Weld）：拖一个点放到另一个点上 = 并过去、位置留在放下去的那个点；松在空处 = 不做；点一下 = 选", () => {
+    const d = makeDoc(), r = rig(d);
+    const T = (k: string) => d.reader.table(BOX, k)!;
+    const alive = (): number => { const t = T("point"); let k = 0; for (let i = 0; i < t.end; i++) if (t.alive(i)) k++; return k; };
+    const top = pointsFrom(d, 0).filter((p) => p.z > 0.5);
+    eq(top.length, 4, "方块顶上 4 个角");
+    // 两个顶角：屏幕上隔得最远的一对里挑一对相邻的（共一条边）就行，这里取第一个和离它最近的另一个
+    const A = top[0], B = top.slice(1).sort((p, q) => Math.hypot(p.x - A.x, p.y - A.y) - Math.hypot(q.x - A.x, q.y - A.y))[0];
+    const a = r.cam.project(A, VP)!, b = r.cam.project(B, VP)!;
+    r.base.setTool("select");
+    r.pointer(r.P("down", 5, 5)); r.pointer(r.P("up", 5, 5));   // 新建的方块整个选着：点空白清掉选区，下面从「没有选区」开始
+    eq(selectedElements(d.reader, BOX, "point").length, 0, "从没有选区开始");
+    const n0 = alive(), s0 = steps(d);
+    r.base.setTool("target_weld");
+    eq(r.base.state.tool, "target_weld", "左栏拿得起焊接");
+    // 松在空处：不做
+    r.pointer(r.P("down", a.x, a.y)); r.pointer(r.P("move", 5, 5)); r.pointer(r.P("up", 5, 5));
+    eq(alive(), n0, "松在空处：一个点都没并"); eq(steps(d), s0, "松在空处：历史不多一步");
+    // 拖到另一个点上
+    r.pointer(r.P("down", a.x, a.y)); r.pointer(r.P("move", (a.x + b.x) / 2, (a.y + b.y) / 2)); r.pointer(r.P("move", b.x, b.y)); r.pointer(r.P("up", b.x, b.y));
+    eq(steps(d), s0 + 1, "拖到另一个点上松手：一步");
+    eq(alive(), n0 - 1, "少了一个点");
+    const after = pointsFrom(d, 0), near = (p: { x: number; y: number; z: number }) => after.filter((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1e-6).length;
+    eq(near(B), 1, "放下去的那个点的位置上有一个点"); eq(near(A), 0, "拖起来的那个点的位置上没有点了");
+    // 点一下 = 普通的选区操作
+    const c = r.cam.project(top.find((p) => near(p) === 1 && p !== B)!, VP)!;
+    r.pointer(r.P("down", c.x, c.y)); r.pointer(r.P("up", c.x, c.y));
+    eq(selectedElements(d.reader, BOX, "point").length, 1, "点一下：选上了点中的点"); eq(alive(), n0 - 1, "点一下：没有并点");
+    // 有选区：按在选着的点上拖 = 整块选区一起并到放下去的那个点上
+    const rest = after.filter((p) => p.z > 0.5 && near(p) === 1 && Math.hypot(p.x - B.x, p.y - B.y, p.z - B.z) > 1e-6 && r.cam.project(p, VP)!.x !== c.x);
+    const e = r.cam.project(rest[0], VP)!;
+    r.pointer(r.P("down", e.x, e.y, { shift: true, ctrl: false, alt: false })); r.pointer(r.P("up", e.x, e.y, { shift: true, ctrl: false, alt: false }));   // Shift 点 = 加选
+    eq(selectedElements(d.reader, BOX, "point").length, 2, "选着两个点");
+    const s2 = steps(d);
+    r.pointer(r.P("down", c.x, c.y)); r.pointer(r.P("move", (c.x + b.x) / 2, (c.y + b.y) / 2)); r.pointer(r.P("move", b.x, b.y)); r.pointer(r.P("up", b.x, b.y));
+    eq(steps(d), s2 + 1, "一步"); eq(alive(), n0 - 3, "两个选着的点都并到了放下去的点上");
+    const last = pointsFrom(d, 0);
+    eq(last.filter((q) => Math.hypot(q.x - B.x, q.y - B.y, q.z - B.z) < 1e-6).length, 1, "位置留在放下去的那个点");
+    r.base.close(); r.snap.close();
+  });
+
+  it("⑦⅞½ 合并 › 到最后一个（2026-12-11，Blender Merge > At Last）：并到 Active 的那个点上；Active 不是选着的点 = 不出这一项", () => {
+    const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap");
+    const base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => true, keyItems: (c, q, act) => (q ? FREEFORM.keyItems(c, q, act) : null) });
+    let t = 0;
+    const P = (kind: RawKind, x: number, y: number, shift = false): Evt => ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift, ctrl: false, alt: false } } });
+    const pointer = feeder(base), tap = (q: { x: number; y: number }, shift = false): void => { pointer(P("down", q.x, q.y, shift)); pointer(P("up", q.x, q.y, shift)); };
+    const sample = (q: { x: number; y: number }) => ({ ...P("move", q.x, q.y).s, clicks: 1, motion: null });
+    const lastItem = (q: { x: number; y: number }) => base.keyItems(sample(q), "merge.menu")?.find((i) => i.id === "merge:last");
+    base.setTool("select");
+    tap({ x: 5, y: 5 });   // 点空白：清掉选区
+    const top = pointsFrom(d, 0).filter((p) => p.z > 0.5), A = top[0], B = top[1];
+    const a = cam.project(A, VP)!, b = cam.project(B, VP)!;
+    eq(lastItem(b), undefined, "没有选着的 Active 点：不出「到最后一个」");
+    tap(a, true); tap(b, true);   // Shift 点：加选，后点的那个成为 Active
+    eq(selectedElements(d.reader, BOX, "point").length, 2, "选着两个点");
+    const item = lastItem(a);
+    assert(item && item.calls, "Active 是选着的点：出「到最后一个」");
+    d.runGesture(item!.calls!() as never);
+    const after = pointsFrom(d, 0), at = (p: { x: number; y: number; z: number }) => after.filter((q) => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 1e-6).length;
+    eq(at(B), 1, "并到了 Active（后点的那个）的位置"); eq(at(A), 0, "先点的那个的位置上没有点了");
+    base.close(); snap.close();
+  });
+
   it("⑦¾ 左栏的复制（②b；2026-12-02）：没有选区、直接在面上按下拖 = 复制它（选区落在抄出来的那一份上）；点一下不拖 = 不复制；Shift+R = 对现在的选区再做一次，连按排成一排", () => {
     const d = makeDoc(), r = rig(d);
     const T = (k: string) => d.reader.table(BOX, k)!, n0 = T("point").count, s0 = steps(d);
