@@ -45,15 +45,15 @@ function usersOf(w: AssetWriter, map: ReadonlyMap<Guid, Guid>): Guid[] {
 /** 经登记册登记。 */
 export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): void {
   reg.define({ name: "document.asset.remap_users", run(w: AssetWriter, p: WritePass, a): number {
-      const cmd = "document.asset.remap_users", m = a.map as { readonly [k: string]: Guid };
+      const cmd = "document.asset.remap_users", m = a.map;
       const map = new Map<Guid, Guid>();
-      for (const from of Object.keys(m) as Guid[]) {
+      for (const from of Object.keys(m)) {
         const to = m[from];
         if (from === to) bad(cmd, `map[${from}] points ${from} at itself`);
         if (!w.has(to)) bad(cmd, `map[${from}]: ${to} is not in this file`);
         map.set(from, to);
       }
-      const within = has(a, "within") ? present(cmd, w, a.within as Guid[], "within") : usersOf(w, map);
+      const within = has(a, "within") ? present(cmd, w, a.within!, "within") : usersOf(w, map);
       return remapUsers(w, p, map, within);
     },
   });
@@ -63,7 +63,7 @@ export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): v
   reg.define({ name: "document.asset.shallow_copy", run(w: AssetWriter, p: WritePass, a) {
     const C = "document.asset.shallow_copy";
     const map = new Map<Guid, Guid>(), news = new Set<Guid>();
-    (a.pairs as [Guid, Guid][]).forEach(([o, n], i) => {
+    a.pairs.forEach(([o, n], i) => {
       if (!w.has(o)) cancel(C, "assetNotFound", { guid: o }, `pairs[${i}] old ${o} is not there`);
       if (w.has(n)) cancel(C, "guidAlreadyUsed", { guid: n }, `pairs[${i}] new ${n} is already there`);
       if (map.has(o)) badArg(C, `pairs names ${o} twice`);
@@ -79,4 +79,12 @@ export function registerDependencyCommands(reg: CommandRegistry<AssetWriter>): v
     for (const [o, n] of map) w.copy(p, o, n);
     remapUsers(w, p, map, [...news]);
   } });
+}
+
+// ---- 这一页两条命令的参数类型（给 API 加类型的工单第 3 刀，2026-12-12 Claude Opus 5.5）：登记进元婴的 DocumentModelCommandMap（../command-registry/index.ts）。只是契约，见那边的说明。
+declare module "../command-registry/index.ts" {
+  interface DocumentModelCommandMap {
+    "document.asset.remap_users": { readonly map: { readonly [from: string]: Guid }; readonly within?: readonly Guid[] };
+    "document.asset.shallow_copy": { readonly pairs: readonly (readonly [Guid, Guid])[] };
+  }
 }

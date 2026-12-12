@@ -202,3 +202,28 @@ user 12-12：「catsup api 第 1 刀：基建，加系统层五家。」worktree
   - 五家的 `commands.ts` 里搜不到 `a.x as`、`args.x as`。
   - 用一个临时文件试过（没进仓）：`keyof ApiCommandMap` 是 29 个名字；对 `ApiCall` 写错命令名、漏必有的参数、参数的类型不对、写错参数名，四种都红；`paint.stroke`（record、tuple、numbers）、`modifier.add`（json）、`uv.layout`（numbers 给普通的清单）写对的都过。
   - `node scripts/ts-lang.mts rename` 在 `part.transform` 的声明处改 `pivot`：声明和处理函数里的那一处一起跟到（调用处要等第 4 刀换了门）。
+
+## 第 3 刀做出来的样子（2026-12-12，Claude Opus 5.5）
+
+user 12-12：「catsup api第 3 刀：文件模型 API 和 doc.*。……你会和第二刀并行」。worktree `typed-api-3`。没碰第 1 刀的基建文件（`registry.ts`、`parameter-schema.ts`、`transform-schema.ts`）。
+
+- **数目和工单不一样**：元婴的命令是 29 条（`document.asset.*` 22 + `document.part.*` 7），不是 28；自由建模 `mesh.*` 是 52 条，不是 53。所以总数 = 29（第 1 刀）+ 52（第 2 刀）+ 29（这一刀）= 110，不是 111；`node scripts/gen-commands.mts` 报的也是 110。这一刀合完 `ApiCommandMap` 里 58 条，第 2 刀合进来之后 = 110 = 全部登记了的命令。`doc.*` 14 条不在这 110 里（见下）。
+- **元婴**（不 import `src/systems/api`）：
+  - `src/document-model/command-registry/index.ts`：空的 `DocumentModelCommandMap`、`NumbersArg`（数的数组或普通的数的清单）、`CommandArgs<N>`（在表里的照表，不在的 = 原来的 `Args`）；`CommandSpec<W, N>`、`define<const N>`。`define` 里有一句放宽（`run` 的参数从 `CommandArgs<N>` 放宽成 `Args`），元婴里只这一处；依据写在那里：元婴这一层不查参数，这张表是写给叫的人的契约，不对的参数照旧由写的面拒。
+  - 表由三个命令文件各自在文件末尾用 declaration merging 登记（`asset-commands/index.ts` 20 条、`dependency/commands.ts` 2 条、`expansion/part-commands.ts` 7 条），类型和处理函数在一个文件里。没有照工单字面写成一个文件里的一张表：和 `ApiCommandMap` 同一种写法，改一条命令时类型就在处理函数下面。
+  - 自由建模的 `reg.define({ name, run })` 名字是变量（`string`）、或者是不在表里的 `mesh.*` 字面量，都拿 `Args`：第 2 刀那边不受影响（第六节第 ① 条）。
+  - 处理函数里的 `a.x as T` 全部去掉；`nums()`（把 `unknown` 强转成 `ArrayLike<number>` 的帮手）删了。
+  - **留着的**：
+    - `document.asset.add_attribute` 交给容器之前一句 `spec as ColumnSpec`。这条命令收的声明可以写继承规则的三栏、缺 `interpolation`（缺了照默认表补）；这样东西不是 mesh、没有默认表的时候，残缺的那一份照原样交给容器、由容器拒（`checkSpec` 照任何输入查）。类型上证明不了它是完整的 `ColumnSpec`，不改行为就绕不开。要去掉，得把容器入口（`addColumn`、`addTable` 的 `ColumnInit`）的类型改成「没查过的声明」，那是写的面的事，这一刀没动。这一处工单第三节第 6 条说的「停下来报 user」：在收工的回复里报了。
+    - 9 处 `!`（非空断言）：`has(a, "values")` 这类判断不收窄类型，判过之后取值写 `a.values!`（`set_property_values`、`remap_users`、`part.add`、`part.reorder`、`part.set_property`）。行为和原来一样（原来是 `as`）。
+    - `edit_blob` 的 `return … as never`（命令交回的东西，不是参数）、`bytesOf` 里对 `unknown` 的那一句（运行时逐个查字节的入口）。
+  - `registerAssetCommands` 的 `defaultInheritance` 收的声明从 `ColumnSpec` 改成 `Omit<ColumnSpec, "inheritance">`（它是来问继承规则的默认，本来就不该看继承规则）；实现方收 `ColumnSpec` 的照旧赋得进。
+- **文件模型 API**（`src/systems/api/document-model-api.ts`）：29 条声明写成 `DOCUMENT_ASSET_COMMANDS`、`DOCUMENT_PART_COMMANDS` 两串 `defineCommand`（`as const`），登记进 `ApiCommandMap`。文件末尾 `DOCUMENT_MODEL_TYPES_MATCH` 是编译时的断言，对不上的那一行红、类型里写着是哪几条命令：
+  1. 命令名两边一字不差；
+  2. 每条命令的参数名、哪些可以省一字不差，record 里一层一层同样（`KeysMatch`；开头的捷径用严格相等，不用「互相赋得进」——多一个可以省的键两个方向都赋得进，头一版就漏在这里）；
+  3. 声明推出来的类型赋得进元婴那一份，只是元婴写的枚举词（`ColumnSpec` 的 `type`、`store`，`inheritance` 的几栏）先放宽成 `string` 再比（`WidenWords`）：schema 没有枚举这一种，这些词由写的面在运行时查。
+  - 试过会红的（改坏一处、看红、改回去）：元婴的表多一个必有的键；元婴把 `count` 改成 `string`；元婴把 `entry.override`（record 里面）改成必有；元婴把 `reorder.before` 改成必有；元婴的表少一条；API 的声明多一个可以省的参数；API 的 `entry` 里多一个可以省的字段；API 把 `inheritance.interpolation` 改成必有；API 把 `indices` 改成 `string`。九种都在断言那一行红（元婴那一侧改的，处理函数里也跟着红）。
+- **`doc.*`：另立一张表 `ApiOutsideCommandMap`**（空的 interface 在 `src/systems/api/outside-document.ts`，`src/systems/document-lifecycle/api.ts` 末尾登记 14 条）。依据：叫的门不一样——`OutsideDocumentRegistry.call` 要等、不在一步里、不进撤销，一份文档的 `APIRegistry` 里叫不到；并进 `ApiCommandMap`，`appendCommand("doc.save")` 就编译得过、到运行时才抛「没有这条命令」。`doc.*` 的声明用自己文件里的帮手 `entry(...)`（同 `defineCommand`，里面同样一句放宽，依据是 `OutsideDocumentRegistry.call` 叫之前照参数表查过）；`run` 拿到推出来的类型（`doc.open` 的 `library`、`doc.rename` 的 `new_name` 是 `string | undefined`）。
+  - **第 4 刀要知道**：`OutsideDocumentRegistry.call(name: string, args)` 的签名这一刀没换（工单第 4 刀列的门里没有它）。要换成 `call<N extends keyof ApiOutsideCommandMap>(name: N, args: ApiOutsideCommandMap[N])`，叫它的地方照红改。
+- **一次改名能不能两处一起跟到**（工单第三节第 5 条要试的）：不能。元婴类型里的参数名和 API 声明里的参数名是两个符号：在元婴的表里对 `document.asset.copy` 的 `new_asset` 找引用，到得了处理函数里的 `a.new_asset`，到不了 API 的声明；反过来也一样。改一个 `document.*` 的参数名 = 两边各改一次（`node scripts/ts-lang.mts rename`），漏改的一边由断言红出来。另外看到一件第 4 刀会遇到的事：从 API 声明里的参数名找引用，列不出经 `ApiCommandMap` 写的调用处；从调用处找，找得到声明，从调用处改名也两处一起改（`--dry` 看过）。这是语言服务对 mapped type（`CommandMapOf`、`InferArgs` 里带 `as` 的键）找引用不对称，第 1 刀的系统层同样。
+- **核对**：类型检查绿；全套和开工前一样（1029 过、0 红、7 待办）；`api/commands.md` 重新生成一字不差；`api/src` 的接口头文件重打了（`document-model-api.d.ts` 带上了声明的字面量类型，30 KB）。元婴三个命令文件里搜不到 `a.x as`、`pa.x as`。

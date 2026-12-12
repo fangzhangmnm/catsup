@@ -23,6 +23,11 @@ export interface ApiOutsideSpec extends ApiOutsideInfo { run(args: Args): Promis
 /** 一个模块对外的样子（一个前缀一个）：号是它自己的三个数，意思同 ApiModule.version。 */
 export interface ApiOutsideSurface { readonly prefix: string; readonly version: Version; readonly entries: readonly ApiOutsideInfo[] }
 export interface ApiOutsideModule extends ApiOutsideSurface { readonly entries: readonly ApiOutsideSpec[] }
+/** 名字 → 参数类型（这一类的；给 API 加类型的工单第 3 刀，2026-12-12 Claude Opus 5.5）。这里是空的：每个模块在自己的文件里用 declaration merging 往里登记
+ *  （`declare module "../api/outside-document.ts" { interface ApiOutsideCommandMap extends CommandMapOf<typeof 自己的声明> {} }`）。
+ *  和 APIRegistry 的 ApiCommandMap 分开两张：叫的门不一样（这里的 call 要等、不在一步里、不进撤销，一份文档的 APIRegistry 里叫不到）；
+ *  并成一张，appendCommand("doc.save") 就编译得过、到运行时才抛「没有这条命令」。 */
+export interface ApiOutsideCommandMap {}
 
 const NAME_RE = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/;   // 2026-12-11 改名施工：命令名一律 snake_case（用语规范 E38）
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

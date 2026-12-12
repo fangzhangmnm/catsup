@@ -22,6 +22,12 @@ export interface ApiOutsideSurface {
 export interface ApiOutsideModule extends ApiOutsideSurface {
     readonly entries: readonly ApiOutsideSpec[];
 }
+/** 名字 → 参数类型（这一类的；给 API 加类型的工单第 3 刀，2026-12-12 Claude Opus 5.5）。这里是空的：每个模块在自己的文件里用 declaration merging 往里登记
+ *  （`declare module "../api/outside-document.ts" { interface ApiOutsideCommandMap extends CommandMapOf<typeof 自己的声明> {} }`）。
+ *  和 APIRegistry 的 ApiCommandMap 分开两张：叫的门不一样（这里的 call 要等、不在一步里、不进撤销，一份文档的 APIRegistry 里叫不到）；
+ *  并成一张，appendCommand("doc.save") 就编译得过、到运行时才抛「没有这条命令」。 */
+export interface ApiOutsideCommandMap {
+}
 export declare class OutsideDocumentRegistry {
     #private;
     /** 名字不合规矩、不在自己的前缀下面、重了，参数的 schema写错 = 当场抛。 */

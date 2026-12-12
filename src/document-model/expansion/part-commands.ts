@@ -99,16 +99,16 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   };
   /** owner、part（{ guid, asset, override? }）、before?：插一项（没有部件清单 = 先放一张空的）；插在 before 前面，没给 = 最后。 */
   reg.define({ name: "document.part.add", run(w, p, a) {
-    const C = "document.part.add", owner = a.owner as Guid, own = ownerOf(C, w, owner), { keyed } = own;
-    const pa = a.entry as { readonly [k: string]: Json }, guid = pa.guid as Guid, asset = pa.asset as Guid;
+    const C = "document.part.add", owner = a.owner, own = ownerOf(C, w, owner), { keyed } = own;
+    const pa = a.entry, guid = pa.guid, asset = pa.asset;
     if (partAt(C, w, owner, guid, keyed)) cancel(C, "partAlreadyInOwner", { part: guid, owner }, `part ${guid} is already in the parts of ${owner}`);
     let before: Guid | undefined;
-    if (has(a, "before")) { before = a.before as Guid; needPart(C, w, owner, before, keyed); }
+    if (has(a, "before")) { before = a.before!; needPart(C, w, owner, before, keyed); }
     const item: { [k: string]: Json } = { guid, asset: { ref: asset } };
     if (has(pa, "override")) {
-      for (const [n, v] of Object.entries(pa.override as { readonly [k: string]: Json })) if (!isObj(v)) badArg(C, `override.${n} is a property value: a dictionary of fields`);
-      if (isObj(pa.override)) onlyOnDefinition(C, Object.keys(pa.override as { readonly [k: string]: Json }));
-      item.override = clone(pa.override as Json);
+      for (const [n, v] of Object.entries(pa.override!)) if (!isObj(v)) badArg(C, `override.${n} is a property value: a dictionary of fields`);
+      if (isObj(pa.override)) onlyOnDefinition(C, Object.keys(pa.override));
+      item.override = clone(pa.override!);
     }
     // 元婴自己把住要写进去的这一项（不靠上面有人先查过参数的 schema；部件引擎工单第 2 刀，2026-12-05）：读得懂的一项、摆的是一个引用
     if (!readableItem(item) || !isRef(item.asset)) badArg(C, "entry is { guid: a non-empty string, asset: a GUID, override?: a dictionary of property values }");
@@ -118,14 +118,14 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
 
   /** owner、parts：删这几项。 */
   reg.define({ name: "document.part.delete", run(w, p, a) {
-    const C = "document.part.delete", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
+    const C = "document.part.delete", owner = a.owner, ids = a.parts, { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
     w.delete(p, owner, PARTS_AT, ids, { by: "guid" });
   } });
 
   /** owner、part、to：换主人——放到 to 的 parts 的最后；guid 不换，那一项原样。to 就是 owner = 抛（换先后用 document.part.reorder）。 */
   reg.define({ name: "document.part.set_owner", run(w, p, a) {
-    const C = "document.part.set_owner", owner = a.owner as Guid, to = a.new_owner as Guid, id = a.part as Guid;
+    const C = "document.part.set_owner", owner = a.owner, to = a.new_owner, id = a.part;
     if (to === owner) cancel(C, "targetIsCurrentOwner", { owner }, "new_owner is the current owner (to change the order, use document.part.reorder)");
     const src = ownerOf(C, w, owner), it = needPart(C, w, owner, id, src.keyed);
     const dst = ownerOf(C, w, to, "new_owner");
@@ -138,11 +138,11 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
 
   /** owner、part、before?：同一个主人里换先后（给了 before = 插到它前面；不给 = 最后）；guid 不换，那一项原样。 */
   reg.define({ name: "document.part.reorder", run(w, p, a) {
-    const C = "document.part.reorder", owner = a.owner as Guid, id = a.part as Guid;
+    const C = "document.part.reorder", owner = a.owner, id = a.part;
     const { keyed } = ownerOf(C, w, owner), it = needPart(C, w, owner, id, keyed);
     let before: Guid | undefined;
     if (has(a, "before")) {
-      before = a.before as Guid;
+      before = a.before!;
       if (before === id) badArg(C, "before is the part itself");
       needPart(C, w, owner, before, keyed);
     }
@@ -153,7 +153,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
 
   /** owner、parts、asset：这几项改成摆 asset。 */
   reg.define({ name: "document.part.set_asset", run(w, p, a) {
-    const C = "document.part.set_asset", owner = a.owner as Guid, ids = a.parts as Guid[], asset = a.asset as Guid, { keyed } = ownerOf(C, w, owner);
+    const C = "document.part.set_asset", owner = a.owner, ids = a.parts, asset = a.asset, { keyed } = ownerOf(C, w, owner);
     needParts(C, w, owner, ids, keyed);
     if (!isRef({ ref: asset })) badArg(C, "asset is a GUID");   // 元婴自己把住写进去的引用（部件引擎工单第 2 刀）
     w.put(p, owner, PARTS_AT, ids, ids.map(() => ({ ref: asset })), { by: "guid", sub: ["asset"] });
@@ -163,8 +163,8 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
   reg.define({ name: "document.part.set_property", run(w, p, a) {
     const C = "document.part.set_property", hv = has(a, "values"), h1 = has(a, "value");
     if (hv === h1) badArg(C, hv ? "give values or value, not both" : "give values or value");
-    const owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
-    const name = a.property as string, vs = hv ? a.values as Json[] : ids.map(() => a.value as Json);
+    const owner = a.owner, ids = a.parts, { keyed } = ownerOf(C, w, owner);
+    const name = a.property, vs = hv ? a.values! : ids.map(() => a.value!);
     if (typeof name !== "string" || name === "") badArg(C, "property is a non-empty string");   // 元婴自己把住：数字会被悄悄当成字符串的键写进去
     onlyOnDefinition(C, [name]);
     if (vs.length !== ids.length) badArg(C, "values is a list as long as parts");
@@ -182,11 +182,24 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
 
   /** owner、parts、name：拿掉这几项自己的这一格，回到它用的那个 asset 自己的值；本来就没有这一格的跳过（不报错、不写）。 */
   reg.define({ name: "document.part.revert_property_override", run(w, p, a) {
-    const C = "document.part.revert_property_override", owner = a.owner as Guid, ids = a.parts as Guid[], { keyed } = ownerOf(C, w, owner);
-    const name = a.property as string, items = needParts(C, w, owner, ids, keyed);
+    const C = "document.part.revert_property_override", owner = a.owner, ids = a.parts, { keyed } = ownerOf(C, w, owner);
+    const name = a.property, items = needParts(C, w, owner, ids, keyed);
     if (typeof name !== "string" || name === "") badArg(C, "property is a non-empty string");
     const gone = ids.filter((_, i) => { const ov = items[i].override; return !!ov && has(ov, name); });
     if (gone.length) w.delete(p, owner, PARTS_AT, gone, { by: "guid", sub: ["override", name] });
   } });
   // document.asset.shallowCopy 2026-12-10 搬到 src/document-model/dependency/commands.ts（绘制工单第 9 刀：它只管引用，不认识部件）。
+}
+
+// ---- 这一页七条命令的参数类型（给 API 加类型的工单第 3 刀，2026-12-12 Claude Opus 5.5）：登记进元婴的 DocumentModelCommandMap（../command-registry/index.ts）。只是契约，见那边的说明。
+declare module "../command-registry/index.ts" {
+  interface DocumentModelCommandMap {
+    "document.part.add": { readonly owner: Guid; readonly entry: { readonly guid: Guid; readonly asset: Guid; readonly override?: { readonly [property: string]: Json } }; readonly before?: string };
+    "document.part.delete": { readonly owner: Guid; readonly parts: readonly string[] };
+    "document.part.reorder": { readonly owner: Guid; readonly part: string; readonly before?: string };
+    "document.part.revert_property_override": { readonly owner: Guid; readonly parts: readonly string[]; readonly property: string };
+    "document.part.set_asset": { readonly owner: Guid; readonly parts: readonly string[]; readonly asset: Guid };
+    "document.part.set_owner": { readonly owner: Guid; readonly part: string; readonly new_owner: Guid };
+    "document.part.set_property": { readonly owner: Guid; readonly parts: readonly string[]; readonly property: string; readonly values?: readonly Json[]; readonly value?: Json };
+  }
 }
