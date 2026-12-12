@@ -120,12 +120,14 @@ const layerDeps = () => { let p: readonly string[] = [PART]; return { layerPath:
 function rig(d: Document, tools: readonly ToolClass[] = ALL, opts?: Config, log?: { last: readonly Call[] | null }) {
   const cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: log ? recordingDoc(d, log) : d, scene: SCENE, ...layerDeps(), snap, tools, snapLock: () => true, ...(opts ? { options: (t: string) => toolRow(t, opts.get) } : {}) });
   const c = cam.project({ x: 0, y: 0, z: 0 }, VP)!, top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
+  /** 顶面上离开 Z 轴的一点：点顶面又不想落在把手上时用（2026-12-11 轴上缩放块搬到箭头尖外面之后，顶面中心在屏幕上正好挨着 Z 的缩放块）。 */
+  const topSide = cam.project({ x: 0.2, y: 0.15, z: 1 }, VP)!;
   let t = 0;
   const P = (kind: Evt["kind"], x: number, y: number, mods = { shift: false, ctrl: false, alt: false }): Evt =>
     ({ kind, s: { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods } });
   const pointer = feeder(base);
   const key = (k: string, shift = false) => k === "Enter" ? base.confirm() : k === "Escape" ? base.cancel() : base.key({ kind: "down", key: k, mods: { shift, ctrl: false, alt: false } });   // 回车、Esc = 确定、取消两个音位（输入模块施工单第 15 刀）
-  return { base, pointer, snap, c, top, P, key, cam };
+  return { base, pointer, snap, c, top, topSide, P, key, cam };
 }
 /** BOX 这张几何点那张表第 from 行往后的点，米（经吸附对象读，和工具读的是同一份；部件没摆放 = 世界）。 */
 function pointsFrom(d: Document, from: number): { x: number; y: number; z: number }[] {
@@ -457,7 +459,7 @@ describe("工具的底座（第三十八刀）", () => {
     r.base.setTool("copy");
     eq(r.base.state.tool, "copy", "左栏拿得起复制（有模式工具的变体）");
     // 点一下不拖：这把工具不复制
-    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));
+    r.pointer(r.P("down", r.topSide.x, r.topSide.y)); r.pointer(r.P("up", r.topSide.x, r.topSide.y));
     eq(T("point").count, n0, "点一下不拖：没有多出点");
     eq(sel("face").length, 1, "点一下不拖：归默认选择行为，选上了点中的面");
     r.base.setTool("select");
@@ -544,7 +546,7 @@ describe("工具的底座（第三十八刀）", () => {
     eq(lse.now(), null, "最上面不是那一步了：马后炮收起");
     r.base.close(); r.snap.close();
   });
-  it("⑨ 操纵手柄（UX 表第 45 件，2026-12-02）：有选区就挂着；点一下 = 普通的选区操作；点把手 = 换朝向；点空处 = 清掉选区、手柄跟着没 = 历史里没有多出改几何的一步", () => {
+  it("⑨ 操纵手柄（UX 表第 45 件，2026-12-02）：有选区就挂着；点一下 = 普通的选区操作；点把手 = 什么都不做（2026-12-11 起不换朝向）；点空处 = 清掉选区、手柄跟着没 = 历史里没有多出改几何的一步", () => {
     const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap");
     const opts = openConfig(CONFIG_GROUPS);
     const base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => true, options: (t: string) => toolRow(t, opts.get), setHandleSetting: (g, k, v) => { opts.set(g, storedKey(g, k), v); } });
@@ -567,9 +569,9 @@ describe("工具的底座（第三十八刀）", () => {
     eq(look(d), before, "点挤出的圆点：工件一个字节不变");
     base.setTool("transform");
     tap(o.x, o.y);   // 变换：点在把手上（中心）
-    eq(opts.get("transform", "orientation"), "world", "点变换的把手 = 换朝向（物体 → 世界；变换自己的那一格）");
+    eq(opts.get("transform", "orientation"), "object", "点变换的把手不换朝向（2026-12-11 起，朝向只在工具仪表盘上选）");
     base.setTool("extrude");
-    eq(look(d), before, "换朝向：工件一个字节不变");
+    eq(look(d), before, "点变换的把手：工件一个字节不变");
     tap(g.x, g.y);
     eq(base.marks.handles, null, "点空处 = 选区清掉、手柄跟着没");
     base.close(); snap.close();
@@ -586,7 +588,7 @@ describe("工具的底座（第三十八刀）", () => {
     const esc = (): void => base.cancel();
     const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, why: string): void => assert(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-6, `${why}：${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
     base.setTool("transform");
-    tap({ x: 0, y: 0, z: 1 });   // 变换（①a）：点一下顶面 = 选上它
+    tap({ x: 0.2, y: 0.15, z: 1 });   // 变换（①a）：点一下顶面 = 选上它（离开 Z 轴一点：顶面中心在屏幕上挨着 Z 的缩放块）
     near(base.marks.handles!.origin, { x: 0, y: 0, z: 1 }, "规则档：中间 = 顶面的中心");
     base.axisEdit();
     eq(base.state.axisEdit, true, "进了等着改轴");
@@ -671,7 +673,7 @@ describe("工具的底座（第三十八刀）", () => {
   it("⑭ 吸附的基点（2026-12-04，user「拖把手和键盘起手时用变换中心，直接拖几何时用最近的点」）：键盘起手挪顶面、吸到底面的一个角 = 落上去的是变换中心（顶面中间），不是离光标最近的那个角", () => {
     const d = makeDoc(), r = rig(d);
     r.base.setTool("transform");
-    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 选顶面；变换中心 = 中间 = (0, 0, 1)
+    r.pointer(r.P("down", r.topSide.x, r.topSide.y)); r.pointer(r.P("up", r.topSide.x, r.topSide.y));   // 选顶面；变换中心 = 中间 = (0, 0, 1)
     const corner = { x: 0.5, y: -0.5, z: 0 }, q = r.cam.project(corner, VP)!;
     const p0 = pointsFrom(d, 0);
     r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");

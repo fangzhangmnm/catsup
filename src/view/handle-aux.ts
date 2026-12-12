@@ -51,7 +51,7 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
     if (has("arrows")) for (const sg of sidesOf(xg)) push(at(d, sg * xg.start), at(d, sg * (xg.arrow - (xg.arrow - xg.start) * 0.32)), hm);   // 箭杆（mirror = 两头）；箭头 = 实心锥（下面的标记）
     else if (ax === "z" && xg.parts?.includes("normalArrow")) push(at(d, xg.start), at(d, xg.arrow - xg.cubeHalf * NORMAL_CONE), xg.hot === "mz" ? "gizmoOneHot" : "gizmo");
     else if (xg.parts?.includes("cubes")) for (const sg of sidesOf(xg)) push(at(d, sg * xg.start), at(d, sg * (xg.cube - xg.cubeHalf)), xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // 没箭头的缩放手柄：方头箭头的杆
-    if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 整圈，和拾取同一份点
+    if (has("rings")) { const R = ringPoints(xg, ax); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], hr); }   // 朝镜头的半圈（正对镜头时整圈），和拾取同一份点
   }
   const screenRing = (radius: number, c: AuxColor): void => { const R = screenRingPoints(xg, radius); for (let i = 0; i + 1 < R.length; i++) pushRing(R[i], R[i + 1], c); };
   if (xg.parts?.includes("dragRing")) { const R = planeRingPoints(xg, xg.dragRadius ?? xg.ring), c: AuxColor = xg.hot === "rv" ? "gizmoOneHot" : "gizmo"; for (let i = 0; i + 1 < R.length; i++) push(R[i], R[i + 1], c); }   // 可以拖的环：用箭杆那一种线（比旋转环粗）
@@ -103,7 +103,7 @@ export function handleAux(xg: HandleDraw): AuxItem[] {
   const basis = { kind: "basis", x: xg.axes.x, y: xg.axes.y, z: xg.axes.z } as const;
   const cube = (id: string, role: "xgCube" | "xgCenter", c: Pt3, size: number, color: AuxColor): void => { out.push({ kind: "marker", role, id, at: c, scale: size, color, orient: basis }); };
   if (has("cubes")) for (const ax of ["x", "y", "z"] as const) for (const sg of sidesOf(xg)) cube(`xgCube${ax}${sg < 0 ? "-" : ""}`, "xgCube", at(xg.axes[ax], sg * xg.cube), xg.cubeHalf * 2, xg.hot === `s${ax}` ? "gizmoHot" : AXIS_COLOR[ax]);   // mirror = 两头
-  if (xg.parts?.includes("uniform")) cube("xgCubeU", "xgCube", uniformCenter(xg), xg.cubeHalf * 2.4, xg.hot === "su" ? "gizmoHot" : "gizmoUniform");   // 等比块：第一卦限那一角、黄
+  if (xg.parts?.includes("uniform")) cube("xgCubeU", "xgCube", uniformCenter(xg), xg.cubeHalf * 2.4, xg.hot === "su" ? "gizmoHot" : "gizmoUniform");   // 等比块：视线环外面、朝镜头那一角的方向，黄
   if (has("center") && xg.center !== "plus") cube("xgCenter", "xgCenter", xg.origin, xg.cubeHalf * 2.2, xg.single ? (xg.hot === "mc" ? "gizmoOneHot" : "gizmo") : xg.hot === "mc" ? "gizmoHot" : "gizmoCenter");
   // ---- 平面片：铺在两根轴张成的面里，颜色 = 垂直于它的那根轴（Blender 同款）；每个面一片，在朝相机的那个象限（xg.planeSide）----
   if (has("planes")) {

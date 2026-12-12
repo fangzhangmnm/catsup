@@ -18,16 +18,14 @@ import { hypot } from "../../utilities/exact-math/index.ts";
 
 /** 哪一家：移动 / 旋转 / 缩放 / 挤出（箭头 + 中心）/ 变换（三家合租）。 */
 /** plus = 只有一个圆圈加号（UX 表第 75 件，2026-12-02；user「环切如果有选择边的话是有一个小加号的圆钮，按一下切，或者是一个可以拖动的东西」「圆圈里一个加号你做一下，全家统一」）：
- *  按住拖 = 这把工具定量；点一下 = 这把工具用默认的量做一次（别的家点一下把手 = 换朝向）。环切挂它；复制的把手中心画的是同一个圆圈加号。
+ *  按住拖 = 这把工具定量；点一下 = 这把工具用默认的量做一次（别的家点一下把手什么都不做，2026-12-11 起不再换朝向）。环切挂它；复制的把手中心画的是同一个圆圈加号。
  *  plusSlide = 圆圈加号 + 两边沿 ±X 的两根箭头（user 2026-12-03「加号旁边能不能加左右移动的箭头，然后箭头拖动preview，加号commit」）：拖箭头 = 预览，点加号 = 落定。环切挂它（X = 那条边的方向）。
  *  split = 从一点往外分开的几根箭头（方向由工具交：HandleGizmo.dirs）；抓任意一根都一样，拖 = 沿那一根往外（user 2026-12-03 倒角：「两根往外分的箭头……意思是『这条边要裂成两条』。拖任意一根 = 宽度」）。倒角挂它。
  *  arrow = 只有一根法向的箭头（2026-12-08，膨胀 / 收缩；挤出那一家去掉圆点：每个点各沿各的法向走，没有「任意拖」）：拖 = 沿法向定量。
  *  ring = 只有一圈环，躺在选区的平面里（垂直于法向）、和选区一样大（user 2026-12-02「插入应该是一个环，你可以往两个方向拖」、12-03「插入的环能不能和选区一样大而且是3d的」）：抓住环往里、往外拖 = 这把工具定量。插入挂它。 */
 export type HandleFamily = "move" | "rotate" | "scale" | "pull" | "arrow" | "transform" | "plus" | "plusSlide" | "ring" | "split";
-/** 点一下把手是这把工具的事（不是换朝向）的那几家。 */
+/** 点一下把手是这把工具的事的那几家；别的家点一下把手 = 取消这一下，什么都不做（2026-12-11 起不再换朝向）。 */
 export const TAP_ACTS: ReadonlySet<HandleFamily> = new Set(["plus", "plusSlide"]);
-/** 没有朝向可换的那几家（挤出永远朝法向；环面朝相机）：点一下把手 = 取消这一下，什么都不做。 */
-export const FIXED_ORIENT: ReadonlySet<HandleFamily> = new Set(["pull", "arrow", "ring", "split"]);
 /** 变换那一家抓到的把手做哪种：m / 平面片 / 中心 = 挪，r = 转，s / su = 缩（老的 mesh-handles.ts OP_OF 原样）。 */
 export type HandleOp = "move" | "rotate" | "scale";
 /** 按下抓到的把手：axis = 只沿 / 绕这根（世界、单位长）；plane = 只在这个面里（它的法向）；两个都没有 = 中心（这把工具的默认做法）。say = 提示行里怎么说。 */
@@ -87,8 +85,6 @@ const CENTER_SAY: Readonly<Record<HandleFamily, string>> = { move: "中心 = 随
 const OP_OF = (h: XformHandle | "mc"): HandleOp => (h === "mc" || h[0] === "m" || h[0] === "p" ? "move" : h[0] === "r" ? "rotate" : "scale");
 const OP_SAY: Readonly<Record<HandleOp, string>> = { move: "挪", rotate: "转", scale: "缩放" };
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
-const ORIENTS: readonly Orient[] = ["object", "world", "normal"];
-const ORIENT_SAY: Readonly<Record<Orient, string>> = { axes: "坐标架", object: "物体（这个网格体自己的轴）", world: "世界", normal: "法向（选中的东西的法向 = Z）" };   // 第四十四刀开头：老的那句「选中的面朝外」只对面说得通，选边 / 点时法向 = 连着的面的平均（axesOf）
 
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */
 export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null {
@@ -132,11 +128,6 @@ export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, v
   const ax = p.id[1] as AxisName;
   return { id: p.id, axis: g.axes[ax], plane: null, say: `${p.id[0] === "r" ? "绕" : "沿"} ${ax.toUpperCase()} 轴${tail}`, ...op };
 }
-/** 下一个朝向（物体 → 世界 → 法向 → 物体；坐标架那一档没做，不在轮换里）和提示行那一句。 */
-export function nextOrient(cur: string): { orient: Orient; say: string } {
-  const next = ORIENTS[(ORIENTS.indexOf(cur as Orient) + 1) % ORIENTS.length];   // 不在轮换里的（axes）= indexOf −1 → 第一个
-  return { orient: next, say: `手柄朝向：${ORIENT_SAY[next]}（再点一下换下一个；右下「朝向」直接选）` };
-}
 /** 助残 gizmo 刚出来时提示行那一句。 */
 export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): string {
   if (family === "split") return "往外分的箭头：按住往外拖 = 宽，松手落定";
@@ -144,12 +135,12 @@ export function handlesSay(family: HandleFamily, purpose?: HandlePurpose): strin
   if (family === "ring") return "环：抓住环往里拖、往外拖 = 定量，松手落定";
   if (family === "plusSlide") return "圆圈加号：点一下 = 落定；两边的箭头：按住拖 = 沿边滑（预览）";
   if (family === "plus") return "圆圈加号：按住拖 = 定量，松手落定；点一下 = 照默认的量做一次";
-  if (purpose === "copy") return "复制的手柄（中心是圆圈加号）：拖箭头 / 小方片 = 复制出一份挪开、拖环 = 复制出一份再转、拖小方块 = 复制出一份再缩；点一下手柄 = 换朝向";
-  const tail = "；点一下手柄 = 换朝向";
+  if (purpose === "copy") return "复制的手柄（中心是圆圈加号）：拖箭头 / 小方片 = 复制出一份挪开、拖环 = 复制出一份再转、拖小方块 = 复制出一份再缩";
+  const tail = "";   // 点一下把手不再换朝向（user 2026-12-11「把变换球双击换axis的方法去掉，不舒服」）；朝向只在工具仪表盘上选
   return family === "move" ? `手柄：拖箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 随手拖${tail}`
     : family === "rotate" ? `手柄：拖哪个环 = 绕哪根轴转、拖中心 = 绕视线转${tail}`
       : family === "scale" ? `手柄：拖方头箭头 = 沿那根轴、拖小方片 = 在那个面里、拖中心 = 等比${tail}`
-        : family === "transform" ? "手柄：拖箭头 / 小方片 = 挪、拖彩色环 = 绕那根轴转、拖灰环 = 绕视线转、拖小方块 = 沿那根轴缩、拖三个环中间的黄方块 = 等比缩、拖中心 = 随手挪；点一下手柄 = 换朝向"
+        : family === "transform" ? "手柄：拖箭头 / 小方片 = 挪、拖彩色环 = 绕那根轴转、拖灰环 = 绕视线转、拖小方块 = 沿那根轴缩、拖环外面的黄方块 = 等比缩、拖中心 = 随手挪"
         : "手柄：拖箭头 = 沿法向挤、拖圆点 = 任意拖";
 }
 /** 这一帧画什么：按相机算像素尺寸（xformGizmoGeom），带上这一家画哪几样。 */
