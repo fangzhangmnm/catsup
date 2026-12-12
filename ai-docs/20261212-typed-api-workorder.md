@@ -14,7 +14,7 @@
 - **定了**：用 string literal type 叫命令、总表由各模块中心登记（declaration merging）。user 12-12：「string literal type（单例类型） 好……那么按照modern typescript的best practice去做吧」；问了「能不能每个系统中心化地登记，这个会简单问题复杂化吗」，设计会话答的是每家多一行、和运行时的登记是同一件事。user 没有逐字说「declaration merging 可以」，是设计会话照上面两句读的。
 - **定了**：元婴自己给 28 条命令写参数的类型，API 的声明和它对账（第三节第 5 条）。user 12-12：「如果这个类型不是api需要类型，而是元婴地interface没有做typed的话，那么方案B确实应该」。
 - **定了**：不设不查类型的口。user 12-12：「好那么不要untypedcall」。
-- **不在这张工单里**：语言服务。user 12-12：「第零刀还是开一个session我们一起装一下插件，或者评估一下是否需要装」。
+- **第零刀做了（2026-12-12）**：语言服务。user 12-12：「第零刀还是开一个session我们一起装一下插件，或者评估一下是否需要装」；评估之后 user：「好，那么拍，不装语言服务」。不装插件，仓里放脚本 `scripts/ts-lang.mts`（找引用、转到定义、看类型、照符号改名）。本页说「F2」「语言服务的重命名」的地方 = `node scripts/ts-lang.mts rename`。见本页末尾「第零刀做出来的样子」。
 - **没定、不挡施工**：系统层要不要立一家专管元婴的系统、别人不直接叫元婴（user 12-12 提的选项；12-04 的记录是「门开在元婴上，只开文件模型 API 这一档，不包」）。和加类型互不相干，这张工单不做。
 - **批了**：自由建模 51 处 `def` 搬到模块顶层（第 2 刀）。user 12-12：「丙、自由建模 51 条命令的搬动 要做」。
 
@@ -114,3 +114,26 @@ export type TableOf<L extends readonly { readonly name: string; readonly params:
 - 起名、说话照 `ai-docs/golden/用语规范.md`；新加的名字都是 TS 内部的，不是 published 的名字，不用进用语规范的表。
 - 不量速度。
 - 这几刀碰到几乎每个命令文件：同一时间只放一刀；别的会碰命令文件的活等这一刀合回 main 再开。
+
+## 第零刀做出来的样子（2026-12-12，评估 = Claude Opus 5.5，脚本和规矩 = Claude Fable 5.2）
+
+user 12-12：「关键是调查一下装了语言服务之后claude code行为的变化是变良性了还是负优化」「联网进行调查别人的报告。如果这个语言服务是第三方野鸡社区插件的话就需要小心一点」→ 看了调查的结果：「好，那么拍，不装语言服务。……脚本开worktree做，以及相关的规则，做好合」。
+
+**调查的结果（Claude Code 2.1.332；换了版本要重新看）**
+
+- 来源：`typescript-lsp` 插件在 Anthropic 官方市场（`anthropics/claude-plugins-official`），只有一个配置文件。它运行的程序 `typescript-language-server` 是社区维护的（最早 TypeFox，3 个维护者，每周下载约一百万次），里面包着微软 TypeScript 自带的 tsserver。
+- 装了之后多的：一个查询的工具，九种操作（goToDefinition、findReferences、hover、documentSymbol、workspaceSymbol、goToImplementation、prepareCallHierarchy、incomingCalls、outgoingCalls）。**没有 rename**。系统提示不变。
+- 装了之后每次改完文件，诊断自动进上下文：每个文件最多 10 条、一次最多 30 条、单条截到 4000 字符、报过的不再报。插件的 `lspServers` 配置里写 `diagnostics: false` 能只关这一样。
+- 别人的报告（博客和 GitHub issue 的镜像，没有逐条核对）：说好的集中在查询（找定义、找引用一次到位）；说坏的集中在自动进上下文的诊断——用 Bash 改了文件之后诊断是过期的、同一个仓的几个 worktree 之间诊断会串、提示词里写到的文件路径也会触发诊断、提示级的误报也进上下文。三维常用脚本改文件、默认在 worktree 里施工，前两条都会遇到。
+- 定的：不装。这几刀最要的是改名，插件没有；诊断那一半在三维的做法下坏处多。
+
+**脚本 `scripts/ts-lang.mts`**
+
+- 用仓里 TypeScript 5.7.3 的 LanguageService；看 `tsconfig.json` 的名单加 `scripts/`；一次两三秒。用法在脚本的文件头和三维仓 `CLAUDE.md` 第七节。
+- 在真代码上试过的：
+  - `refs`：`TransformArg` 10 处、5 个文件。
+  - `rename`：`TransformArg` → `TransformArgX` 改 5 个文件、类型检查绿，再改回来和原来一个字节不差。
+  - 转口：语言服务照编辑器的默认做法，遇到 `export { X } from` 会写成 `export { 新名 as X }`，转口后面的文件不跟。脚本每一轮改完，对名单里留下的别名接着改，直到没有，再把 `{ 新名 as 新名 }` 收成 `{ 新名 }`。
+  - 简写：interface 的字段改名，`{ width }` 写成 `{ breadth: width }`、解构同理，类型检查绿。
+- 现在够不着的（就是这张工单要解决的）：命令名和命令的参数名。在 `part.transform` 的处理函数里对 `owner` 改名，只找得到函数里面的 4 处，调用处一处都不跟。第 3 刀「一次改名能不能两处一起跟到」、第 4 刀之后的改名，都用这个脚本试。
+- 没做的：改完自动跑类型检查（照旧 `npm run typecheck`）；移动文件时跟着改 import。
