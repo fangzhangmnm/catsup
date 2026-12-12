@@ -125,7 +125,7 @@ user 12-12：「大厂里再用的jargon合法，你提出的词必须按照命�
 - 做完的标志：类型检查和全套绿；`src` 里（上面不碰的除外）搜不到 `Shape`、`shape:`；`api/commands.md` 重新生成，和改名之前一字不差（设计会话看过：那一页里现有的 5 处 shape 都是上面说的另一个词）。
 - 起手句：「catsup：照 ai-docs/20261212-typed-api-workorder.md 做改名的一刀，开 worktree 做，做好合」。
 
-先后：改名的一刀 → 第 1 刀 → 第 2、3 刀（两刀互不相干，谁先都行）→ 第 4 刀 → 第 5 刀。每刀：开 worktree 做、类型检查和 `npm test` 绿、提交、`bash scripts/ship-main.sh <分支>` 合回 main；都是架构改动，不推开发版、不升补丁号。每刀开工时先跑一次全套记下基线，收工时和基线比。每刀收工时重新生成 `api/commands.md`，和开工前比要一字不差。每刀做完在本页末尾写「第 N 刀做出来的样子」。
+先后：改名的一刀 → 第 1 刀 → 第 2、3 刀（两刀互不相干，谁先都行）→ 第 4 刀 → 第 5 刀。每刀：开 worktree 做、类型检查和 `npm test` 绿、提交、`bash scripts/ship-main.sh <分支> --local` 合回 main（只合进本地 main、不推；2026-12-12 加的开关，这之前脚本没有只合不推的走法）；都是架构改动，不推开发版、不升补丁号。每刀开工时先跑一次全套记下基线，收工时和基线比。每刀收工时重新生成 `api/commands.md`，和开工前比要一字不差。每刀做完在本页末尾写「第 N 刀做出来的样子」。
 
 | 刀 | 做什么 | 做完的标志 |
 | --- | --- | --- |
@@ -173,4 +173,5 @@ user 12-12：「看一下工单，有几个简单的改名，改一下」。照�
 - **工单没点名、照同一个词一起改的**：修改器的 `ModifierParams.shape`（`src/systems/modifiers/modifier.ts`，装的是一张 `Param` 表，就是修改器参数的 schema）→ `schema`。
 - **留着没改的**：`scripts/gen-commands.mts` 写进 `api/commands.md` 的那两句（「参数的样子（十一种）……」「管的是对外的样子」）——是生成的页面上的字，改了 `api/commands.md` 就不再一字不差；要换等下一次本来就要改那一页的时候。
 - 怎么改的：`node scripts/ts-lang.mts rename` 改了 `Shape`、`Param.shape`、四个常量、`ModifierParams.shape`（转口和 import 跟着到了）；没标类型的参数常量（修改器的两份声明、绘制和自由建模各一两个 `as const`、两个测试辅助文件）照类型检查报的红和逐个文件看过之后改。
+- 合的时候 `ship-main.sh` 拦下了（改了源码没升号；还把 golden 里中文名字的图错当成随 app 发出去的）：这一刀是手动快进进本地 main 的；同一天脚本加了 `--local`、修了中文文件名，后面几刀用 `--local`。
 - 核对：类型检查绿；全套和开工前一样（1029 过、0 红、7 待办）；`api/commands.md` 重新生成，一字不差；`src` 里搜 `Shape`、`shape:`，剩下的都是另一个词（`profile_shape` 这个 published 的参数名、吸附世界的 `shape`、像素形状、笔刷形状、safetensors 的 shape）。
