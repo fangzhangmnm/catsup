@@ -63,5 +63,7 @@ export const REMEMBER_DB = "catsup-7c1f0d2e9a4b6c58.remember";
 /** 图库卡片的缩略图：纯云端（这台设备上没有）的模型最多拉多少字节来取缩略图（新的 .catsup 是 zip，缩略图在包的尾巴上，同步库只给从头拉）。
  *  比它大的纯云端模型卡片先不出图（显示云朵），开过一次、本机有了就出。2026-12-09 Claude Opus 5.5（上岸表第 140 件后一半）。 */
 export const GALLERY_THUMB_CLOUD_MAX_BYTES = 4 * 1024 * 1024;
+/** 加密件的封面在加密外壳的最末尾：图库卡片从尾巴上取多少字节找它（缩略图 192 见方的 JPEG，几十 KB 以内）。2026-12-11 Claude Opus 5.5。 */
+export const GALLERY_SEALED_PEEK_BYTES = 128 * 1024;
 /** 封面头片 peek 首拉长度（契约 §3：JSON ≈ 2 KB + JPEG ≈ 5–12 KB 全在前 ~20 KB；不够按 JSON 长度补拉，最多三步）。 */
 export const HEAD_PEEK_BYTES = 64 * 1024;

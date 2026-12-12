@@ -6,12 +6,16 @@
 //   provider   OneDrive personal only（authority /consumers，家族硬规则 #7）+ AppFolder（硬规则 #6）；或者一个本地文件夹（folder provider = 另一朵云）。同。
 //              Graph 传输层三个开关（超时、分块续传、提交前再核 eTag）开着。同（user 10-21、10-25 批过）。
 //   appId      "catsup"（同一个库：这台设备上老程序留下的本机副本、没传的改动都还在里面，接着用）。
-//   docKinds   同老程序的三行（.catsup、老的 .glb、.catsupproject；kind 标签 "glb"，容器 raw）：身份、云端名一个字节不变。
+//   docKinds   同老程序的三行（.catsup、老的 .glb、.catsupproject；kind 标签 "glb"）：身份、云端名一个字节不变。
 //              新程序存的 .catsup 是 zip 包，老程序存的是 glb 容器；同步库不看内容（零内容格式知识），分辨在打开那一刻（文档的生命周期）。
+//              容器：.catsup 那一行 "zip"（2026-12-11 Claude Opus 5.5，user「开worktree做，做好合」）——同步库只拿它放开 store.zip() 的 getPeek / decryptPeek，
+//              加密件的封面靠它取（下面 crypt.makePeek）；字节、身份、云端名都不变，文件格式的号不动。老的 .glb、.catsupproject 照旧 "raw"。
 //   persistence "app-managed"：挂上图库的那一下人的手势里叫 requestStoragePersistence()。同。
 //   encryption  真的编码器（src/encryption.ts，老程序接的那一份）：图库里已经有加密的模型，同步库要认得出它们是加密件（云端名多一个 .zip）。
 //              口令（上岸表第 139 件，2026-12-09 Claude Opus 5.5）：crypt.getPassword = 口令的政策模块 src/crypto-state.ts 的那一个口（只在内存里，关页就忘）。
 //              图库口令的验证器住同步库的 collection "app-state" 的 galleryPasswordVerifier（跟账号走；src/password-verifier.ts），和老程序同一项。
+//              封面（2026-12-11 Claude Opus 5.5）：crypt.makePeek = 包里的那张缩略图（同画画、写歌）。加密外壳末尾本来就有一格封面（以前三维交空的），
+//              同步库用同一个口令单独加密它；图库卡片记着口令时只解这一小格出图（src/app/library.ts 的 encryption 那一组口）。外壳格式不变。
 //   reconcilePolicy "app-driven"：回前台、登录落地、前台 60 秒一次，由 app 叫。同。
 //   validateAdopt 只看字节头：zip 包（PK\x03\x04，新程序的 .catsup）或者 glb 容器（"glTF"，老程序的）。挡的是 captive-portal 的 HTML 之类。
 //   autoCacheOpenedFile true。readOnlyFiles false。offlineUploadReplay "manual"（回来怎么传由 src/app/library.ts 照家族规则书第 15 条办，不让库另弹一张面）。同。
@@ -30,8 +34,12 @@ import { isVerifierRecord, wireVerifierStore } from "../password-verifier.ts";
 import { APP_ID, AUTHORITY, CLIENT_ID, DOC_EXT, HIDDEN_NAME_RE, LEGACY_DOC_EXT, MSAL_URL, PROJECT_EXT, SCOPES } from "../config.ts";
 import { appEncryption } from "../encryption.ts";
 import { cloudOnline } from "./user-offline.ts";
+import { packageThumbnailOf } from "../systems/document-lifecycle/document-file.ts";
+import { streamZipCodec } from "./zip-codec.ts";
 
-export const DOC_KINDS: readonly DocKind[] = [{ kind: "glb", suffix: DOC_EXT, container: "raw" }, { kind: "glb", suffix: LEGACY_DOC_EXT, container: "raw" }, { kind: "glb", suffix: PROJECT_EXT, container: "raw" }];
+export const DOC_KINDS: readonly DocKind[] = [{ kind: "glb", suffix: DOC_EXT, container: "zip" }, { kind: "glb", suffix: LEGACY_DOC_EXT, container: "raw" }, { kind: "glb", suffix: PROJECT_EXT, container: "raw" }];
+/** 加密件的封面：明文的包 → 包里那张缩略图的字节（没有、不是 zip 包 = null = 外壳里那一格空着）。 */
+export async function peekOfPackage(plain: Blob): Promise<Uint8Array | null> { return (await packageThumbnailOf(plain, streamZipCodec))?.bytes ?? null; }
 const GRAPH_TRANSPORT: GraphTransportOptions = { timeouts: DEFAULT_GRAPH_TIMEOUTS, chunkResume: true, verifyChunkedCommit: true };
 
 const od = createOneDriveProvider({ clientId: CLIENT_ID, scopes: SCOPES, authority: AUTHORITY, msalUrl: MSAL_URL, transport: GRAPH_TRANSPORT });
@@ -78,7 +86,7 @@ function buildStore(o: { provider: Parameters<typeof createStore>[0]["provider"]
     appId: APP_ID,
     persistence: "app-managed",
     encryption: appEncryption,
-    crypt: { getPassword },   // 口令只在内存里（src/crypto-state.ts）；没有 = 加密件 locked，读不出、也不会被写成明文
+    crypt: { getPassword, makePeek: peekOfPackage },   // 口令只在内存里（src/crypto-state.ts）；没有 = 加密件 locked，读不出、也不会被写成明文
     lockByDefault: true,
     fileMarks: true,
     reconcilePolicy: "app-driven",

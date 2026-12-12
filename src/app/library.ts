@@ -22,11 +22,11 @@
 //       图库页关上时问一次开着的那一份加没加密（卡片菜单里加、解的那一下文档的生命周期不知道）。
 //     开机回到上次开着的那一份：本机键值 last-open 记图库里的身份（deps.remember，文档的生命周期在换家的那一下叫）；挂上图库之后照它打开（reopenLast）。
 //     卡片的缩略图（上岸表第 140 件后一半）：包的尾巴上那一张。本机有 = 从本机那一份读；纯云端 = 不超过 GALLERY_THUMB_CLOUD_MAX_BYTES 的整份拉来读、不落本机，
-//       大的先不出图；加密的不出图（图库包画锁）。缓存 = 图库包的缩略图库 THUMB_DB_NAME（老程序同一个库，user 2026-09-20 批的）。
+//       大的先不出图；加密的 = 加密外壳末尾那一格封面（同步库 makePeek 存的那张缩略图的密文），记着口令就解出图，没口令画锁（2026-12-11，同画画）。缓存 = 图库包的缩略图库 THUMB_DB_NAME（老程序同一个库，user 2026-09-20 批的）。
 import * as Vue from "../../vendor/vue/vue.esm-browser.prod.js";
 import { createGallery, configureGalleryRegistry, snapshotFolderOnce, walkLibrary, type CreateGalleryDeps, type Gallery, type GalleryDocHost, type GItem, type VerbStore, type DataFaceStore, type VueRuntime } from "@internal/gallery";
 import { iconHtml } from "@internal/workbench-elements";
-import { DOC_EXT, FOREGROUND_POLL_MS, GALLERY_REGISTRY_DB, GALLERY_THUMB_CLOUD_MAX_BYTES, SITE_URL, THUMB_DB_NAME } from "../config.ts";
+import { DOC_EXT, FOREGROUND_POLL_MS, GALLERY_REGISTRY_DB, GALLERY_SEALED_PEEK_BYTES, GALLERY_THUMB_CLOUD_MAX_BYTES, SITE_URL, THUMB_DB_NAME } from "../config.ts";
 import { appEncryption } from "../encryption.ts";
 import { getPassword, isUnlocked, onLockChange, setPassword } from "../crypto-state.ts";
 import { ensureNewPassword, ensureUnlocked, hasPasswordFor, isFreshPasswordSetup, restorePasswordAtBoot, rollbackFreshPassword } from "./passwords.ts";
@@ -167,6 +167,13 @@ export function mountLibrary(): LibraryHost {
     show: () => { void openPage(); },
   };
 
+  /** 新程序的 .catsup（同步库里登记成 zip 包的那一行）才有封面；老的 .glb、.catsupproject 没有。 */
+  const isPackage = (identifier: string): boolean => identifier.toLowerCase().endsWith(DOC_EXT.toLowerCase());
+  /** 加密件外壳末尾那一格封面的密文（不解密）。没有 = null。 */
+  async function sealedPeek(identifier: string, source: "local" | "cloud"): Promise<Blob | null> {
+    if (!isPackage(identifier)) return null;
+    return requireLibrary().zip(identifier, { mode: "existing" }).getPeek({ bytesLength: GALLERY_SEALED_PEEK_BYTES, zipEntry: "thumbnail.jpg", source });
+  }
   /** 加、解密之后：这一张卡的缩略图作废（加密的不出图），图库重画。 */
   function afterCrypt(identifier: string): void {
     void gallery?.thumbs?.invalidate(identifier).catch((e) => funnel(e, "log"));
@@ -225,7 +232,8 @@ export function mountLibrary(): LibraryHost {
           galleryId: () => libraryId(),
           fetch: async (identifier, source) => {
             const f = requireLibrary().file(identifier, { mode: "existing" });
-            if (await f.isEncrypted()) return null;   // 加密的不出图（图库包画锁）
+            // 加密的 = 外壳末尾那一格封面的密文（同步库取，不解密）：图库包认出是密文封面，记着口令就解这一小格出图，没有口令画锁（同画画）
+            if (await f.isEncrypted()) return sealedPeek(identifier, source);
             // 本机有 = 整份本机那一份（Blob，只读尾巴上的目录和那一张）；只看云端、纯云端 = 从头拉不超过上限的一段，不落本机；拉满了 = 可能没拉全，不知道
             let whole: Blob | null;
             if (source === "local" && (await f.isKeptOffline())) whole = await f.open();
@@ -246,12 +254,13 @@ export function mountLibrary(): LibraryHost {
       reloadApp: () => location.reload(),
       text: { lang: "zh" as never, t: (key) => (key === "gal.empty.none" ? "还没有模型。回到编辑器里做一点东西，它会自己存进这里。" : undefined) },
       deviceKv: { get: deviceKvGet, set: deviceKvSet },
-      // 加密件（上岸表第 139 件）：卡片上的锁、卡片菜单里的加密 / 解除、开加密件先问口令。三维的缩略图不经同步库的 peek（种类是 raw），两条解密封面的路 = 没有
+      // 加密件（上岸表第 139 件）：卡片上的锁、卡片菜单里的加密 / 解除、开加密件先问口令。
+      //   封面（2026-12-11）：本机的 = 取外壳末尾的密文封面、用记着的口令解；纯云端的 = 卡片的 fetch 拉来的密文封面，解它。没口令 = null（图库包画锁，不弹框）
       encryption: {
         isUnlocked, onLockChange: (cb) => { onLockChange(cb); },
         isEncryptedPeekBlob: (b) => appEncryption.isEncryptedPeekBlob(b),
-        localPeekThumb: async () => null,
-        decryptCloudPeekThumb: async () => null,
+        localPeekThumb: async (id) => { const p = await sealedPeek(id, "local"); return p ? requireLibrary().zip(id, { mode: "existing" }).decryptPeek(p) : null; },
+        decryptCloudPeekThumb: async (id, encBlob) => (isPackage(id) ? requireLibrary().zip(id, { mode: "existing" }).decryptPeek(encBlob) : null),
         isEncrypted: (id) => requireLibrary().file(id, { mode: "existing" }).isEncrypted(),
         ensureUnlocked: (id) => ensureUnlocked(id, (pw) => requireLibrary().file(id, { mode: "existing" }).verifyPassword(pw)),
         ensureNewPassword, isFreshPasswordSetup, rollbackFreshPassword,
