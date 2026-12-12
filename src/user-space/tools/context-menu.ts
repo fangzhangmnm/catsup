@@ -61,9 +61,9 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "createParent", band: "parent", tier: "cell", icon: "create-parent" },
   { id: "makeComponent", band: "parent", tier: "cell", icon: "create-parent" },   // 第 10 刀起点在点、边、面上也出
   { id: "separateSibling", band: "parent", tier: "cell", icon: "separate-sibling" },   // 2026-12-07：选着的点、边、面分离成和这一层同级的物体（Blender P）
-  { id: "setOrigin", band: "parent", tier: "cell", icon: "pivot-object" },   // 部件引擎工单第 8 刀：这一层的定义的原点挪到选区中间；不在场景的根这一层出
-  { id: "resetOrigin", band: "parent", tier: "cell", icon: "origin-reset" },   // 2026-12-06（UX 表第 93 件）：只选着一个部件、它的位置不是 0 时出（part.reset_origin）
-  { id: "applyScale", band: "parent", tier: "cell", icon: "scale-uniform" },   // 缩放不是 1 时出（part.applyScale）
+  // 原点 ›（2026-12-11 并成一格，user：「轴对齐，xyz all复位，应用缩放大概这么几个选项」「不喜欢blender的ctrl a分的这么细」）：到选区中间 / 中间 / 底面中间、轴对齐、原点复位、应用缩放、用把手调…
+  //   以前的三格「设置原点」（部件引擎工单第 8 刀）、「原点复位」「应用缩放」（UX 表第 93 件）收进这一格的下一层
+  { id: "origin", band: "parent", tier: "cell", icon: "pivot-object" },
   // ---- 修改器（修改器工单第 2、5、6 刀的最小的入口）
   { id: "addMirror", band: "modifier", tier: "cell", icon: "modifier-mirror" },   // 这个定义还没有对称时出，加一个 mirror（modifier.add），轴在马后炮里改
   { id: "addSubdivision", band: "modifier", tier: "cell", icon: "modifier-subdivision" },   // 这个定义还没有细分时出，加一个细分（modifier.add），级数在马后炮里改

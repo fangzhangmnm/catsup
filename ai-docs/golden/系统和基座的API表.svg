@@ -58,7 +58,7 @@
 <rect x="169.60000000000002" y="2321" width="916.0" height="22" fill="#ffffff"/>
 <text x="177.60000000000002" y="2336.5" font-size="12.5" fill="#24292f" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif">元婴对外的一层，写法 document.*。门开在元婴上、只开这一档、不包（user 12-04「可以」）：用户态、MCP 可以直接叫；系统建在它上面，再加糖和算法。</text>
 <text x="26.0" y="48.0" font-size="24" fill="#1f2328" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">三维的 API 表（草稿）</text>
-<text x="26.0" y="72.0" font-size="13" fill="#57606a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">生成的：现成的命令照 api/commands.md（124 条）；归到哪一档是照 user 2026-12-03 说的三档排的草稿（Claude Fable 5.2），user 没批。上面一层只叫下面的层。</text>
+<text x="26.0" y="72.0" font-size="13" fill="#57606a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">生成的：现成的命令照 api/commands.md（126 条）；归到哪一档是照 user 2026-12-03 说的三档排的草稿（Claude Fable 5.2），user 没批。上面一层只叫下面的层。</text>
 <rect x="26" y="90" width="76.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="35.0" y="106.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.xxx</text>
 <text x="110.6" y="106.5" font-size="12.5" fill="#3a3f4a" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">现成的命令</text>
@@ -175,7 +175,7 @@
 <rect x="366.0" y="1085" width="174.0" height="24" rx="6" fill="#ffffff" stroke="#c2410c" stroke-width="1.3" stroke-dasharray="5 3"/>
 <text x="375.0" y="1101.5" font-size="12" fill="#9a3412" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">以后的插件交来的命令和问法</text>
 <text x="366.0" y="1223.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">部件引擎 src/systems/parts/</text>
-<text x="366.0" y="1242.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）</text>
+<text x="366.0" y="1242.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">专门的一家，建在 document.part.* 上面（user 12-04）；四条 2026-12-05 做了（部件引擎工单第 3 刀）：makeUnique 从元婴搬过来，写只经文件模型 API；addChild 2026-12-06（第 7 刀）；setOrigin 2026-12-06（第 8 刀）；explode 2026-12-06（第 10 刀）；mergeInto 2026-12-06（合并进这一个：挪进去再在里面 explode）；setParent 2026-12-06（换主人、世界里不动；层级窗口里拖一行）；setPlacement 2026-12-07（把摆放写成给的数；物件设置窗口）；align_axes 2026-12-11（轴对齐 = Apply Rotation；set_origin 可以转轴、reset_origin 可以逐轴，原点工具用）</text>
 <rect x="366.0" y="1253" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="375.0" y="1269.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.make_unique</text>
 <rect x="508.1" y="1253" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
@@ -198,10 +198,12 @@
 <text x="375.0" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.join</text>
 <rect x="456.9" y="1284" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="465.9" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.reset_origin</text>
-<rect x="606.3" y="1284" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
-<text x="615.3" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.apply_scale</text>
+<rect x="606.3" y="1284" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="615.3" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.align_axes</text>
+<rect x="741.1" y="1284" width="135.1" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="750.1" y="1300.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">part.apply_scale</text>
 <text x="366.0" y="1337.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">修改器系统 src/systems/modifiers/</text>
-<text x="366.0" y="1356.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-07、12-08 做的（修改器工单）：改的是定义上 modifiers 这个 property 的清单；apply 把算出来的整份表交给管这种几何的那一家写回</text>
+<text x="366.0" y="1356.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-07、12-08 做的（修改器工单）：改的是定义上 modifiers 这个 property 的清单；apply 把算出来的整份表交给管这种几何的那一家写回；copy_all 2026-12-11（分出来的几何带着原来的修改器走）</text>
 <rect x="366.0" y="1367" width="105.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="375.0" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.add</text>
 <rect x="478.8" y="1367" width="127.8" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
@@ -212,6 +214,8 @@
 <text x="735.5" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.move</text>
 <rect x="846.6" y="1367" width="120.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="855.6" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.apply</text>
+<rect x="974.1" y="1367" width="142.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
+<text x="983.1" y="1383.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">modifier.copy_all</text>
 <text x="366.0" y="1420.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">UV 系统 src/systems/uv/</text>
 <text x="366.0" y="1439.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">2026-12-09 做的（绘制工单第 5 刀）：管面在画布上的位置（角上的一列，单位 = 格）；写只经 document.asset.set_attribute_values；不认识像素、图、image_mapping</text>
 <rect x="366.0" y="1450" width="83.9" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>

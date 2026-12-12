@@ -11,6 +11,7 @@ import { openSnapCache } from "../../systems/snap/cache.ts";
 import { openToolBase, type ToolDoc } from "../tools/base.ts";
 import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
 import { makeTransformTools } from "../tools/transform.ts";
+import { ORIGIN_TOOL } from "../tools/origin.ts";   // 原点工具（2026-12-11）
 import type { TransformElements } from "../tools/transform-elements.ts";
 import { defaultSelectionContext } from "../tools/default-selection.ts";
 import { baseContextItems } from "../tools/context-menu.ts";
@@ -89,7 +90,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   };
   /** 键表认出的动作交什么项：层次编辑的键（做成组件、炸开、合并进这个；和右键那一栏同一份，2026-12-06）先问，不是 = 各家引擎的（要光标）。 */
   const keyItems = (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1] | null, action: string): ContextPopup["items"] | null => hierarchyKeyItems(ctx, at, action, elementPoints) ?? (at ? p.keyItems(ctx, at, action) : null);
-  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
+  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,

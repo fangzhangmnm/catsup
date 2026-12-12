@@ -356,6 +356,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (action === OBJECT_POINT_ACTIVE) { objectWindow.pointActive(); stale = true; return true; }   // 右键点在部件上「物件设置」：盯着 Active 的那一份（弹菜单之前已经设成点中的那一个），开窗；写的是这扇窗的视图态，不是命令
     if (action === OBJECT_POINT_LAYER) { objectWindow.pointLayer(); stale = true; return true; }   // 右键空处「物件设置」：盯着现在在的这一层，开窗
     if (objectWindow.act(action)) { stale = true; return true; }   // 物件设置窗口里的钮（做成唯一）
+    if (action.startsWith("tool:")) { pickTool(action.slice(5)); return true; }   // 拿起一把模式工具（和左栏点的同一个口；右键「原点 › 用把手调…」用，2026-12-11）
     const done = actions.run(action, label, entry);
     if (done) stale = true;
     return done;

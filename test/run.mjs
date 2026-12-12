@@ -25,6 +25,7 @@ import "./freeform-bridge-loft.test.ts";   // 桥接（照 Blender 的 bmo_bridg
 import "./freeform-knife.test.ts";
 import "./freeform-bisect.test.ts";   // 沿坐标面切开（2026-12-08）
 import "./mirror-cut-weld.test.ts";   // 对称的切开和夹住（2026-12-08）
+import "./origin-on-separate.test.ts";   // 分出去的物体的原点、修改器跟着走；原点的命令（转轴、轴对齐、逐轴归零）世界里不动（2026-12-11）
 import "./modifier-apply.test.ts";   // 应用修改器（修改器工单第 5 刀，2026-12-08）
 import "./modifier-subdivision.test.ts";   // 细分的修改器、换先后（修改器工单第 6 刀，2026-12-08）
 import "./paint-3-interpolation.test.ts";   // 列属性继承规则的「夹在几个之间」和 grown 的 nan（绘制工单第 3 刀，2026-12-09）
