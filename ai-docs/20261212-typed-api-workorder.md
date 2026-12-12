@@ -282,4 +282,5 @@ user 12-12：「Catsup 第 4 刀：换入口。 叫命令的入口只收表里�
 - **测试动了一处**：`test/tool-base.test.ts` 的假文档（记底座往里跑了哪些调用的 Proxy）补了 `appendCall`——底座现在整条递，假文档上只有 `appendCommand` 时底座每一帧都取消。别的测试一个字没动。
 - **类型检查现在的样子**：`src`、`scripts/gen-commands.mts` 0 红；`test/` 里 149 处红、13 个文件（`modifier-tails`、`api-registry`、`modifier-apply`、`mirror-cut-weld`、`document-walk-kit`、`tool-base`、`origin-on-separate`、`document-model-bad-args` 这几个最多），是第 5 刀的活。`npm run typecheck` 在第 5 刀做完之前整体是红的；`scripts/gen-api.sh` 因为 tsc 交回非零会停，这一刀的接口头文件是照它的步骤手动重打的。
 - **核对**：全套和开工前一样（1029 过、0 红、7 待办；测试是 Node 直接跑，不看类型）；`api/commands.md` 重新生成一字不差；`api/src` 重打了。
+- **测试记录**：在提交 2608af8c 的那一份代码上跑了全套（`npm test`，一分钟以内的那一档：91 个文件 + 红线守卫 + 画画内核那一套）= 1029 过、0 红、7 待办，红线守卫过，画画内核那一套过 637；类型检查 `src` 和 `scripts/gen-commands.mts` 0 红、`test/` 149 红（第 5 刀的活）。没有跑探针整跑、没有跑无头浏览器。
 
