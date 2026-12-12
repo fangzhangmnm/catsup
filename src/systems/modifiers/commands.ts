@@ -1,4 +1,4 @@
-// src/systems/modifiers/commands.ts —— 修改器的五条命令：加（modifier.add）、删（modifier.remove）、改参数和开关（modifier.set）、应用（modifier.apply）、换先后（modifier.move）。
+// src/systems/modifiers/commands.ts —— 修改器的六条命令：加（modifier.add）、删（modifier.remove）、改参数和开关（modifier.set）、应用（modifier.apply）、换先后（modifier.move）、整份抄给另一个定义（modifier.copy_all，2026-12-11）。
 // created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。modifier.apply = 工单第 5 刀（2026-12-08，Claude Opus 5.5）。modifier.move、加的时候排在哪 = 工单第 6 刀（2026-12-08，Claude Fable 5.2）。
 // 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.asset.* 写 property 的那三条）。
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口。指条目用 guid。
@@ -160,5 +160,31 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
       return undefined;
     },
   };
-  return Object.freeze([add, remove, set, apply, move]);
+  // 整份抄给另一个定义（2026-12-11 Claude Opus 5.5；user 12-11：「分出去的时候修改器抄，blender也是这样的」）：分出来的几何带着原来的修改器走。
+  //   清单照先后原样抄到 dest 的清单末尾，每一格换一个新的 guid（叫的人铸，个数 = 源清单的格数，读不懂的那几格也抄、也换）；参数、开关、号都不动。
+  //   不查 dest 的几何类型合不合（抄的是条目原样，读不懂的也带着）；源没有修改器 = 什么都不写。
+  const copyAll: ApiCommandSpec = {
+    name: "modifier.copy_all",
+    doc: "Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. Used when elements are separated into a new definition (Blender's Separate keeps the modifiers). The source has no modifiers = nothing is written.",
+    params: {
+      asset: { shape: { kind: "guid" }, doc: "The definition whose modifiers are copied." },
+      dest: { shape: { kind: "guid" }, doc: "The definition that gets the copies." },
+      new_modifiers: { shape: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, doc: "One new guid per item of the source's modifiers list, in its order. The wrong count = nothing is done (needModifierGuids says how many)." },
+    },
+    run(ctx, args) {
+      const C = "modifier.copy_all", asset = args.asset as Guid, dest = args.dest as Guid, ids = args.new_modifiers as string[];
+      const { slots } = slotsOf(C, ctx, asset), to = slotsOf(C, ctx, dest);
+      if (ids.length !== slots.length) cancel(C, "needModifierGuids", { count: slots.length }, `${asset} has ${slots.length} modifier items, ${ids.length} guids were given`);
+      if (!slots.length) return undefined;
+      const taken = new Set(to.slots.map((s) => ("item" in s ? s.item.guid : s.guid)));
+      const clash = ids.find((g) => taken.has(g));
+      if (clash !== undefined) cancel(C, "modifierGuidTaken", { asset: dest, modifier: clash }, `the modifiers of ${dest} already have an item ${clash}`);
+      const raws = ctx.reader.find(asset, [MODIFIERS, MODIFIER_ITEMS]) as readonly Json[];
+      const items = raws.map((raw, i) => { const c = copyJson(raw, `${C}: item`); return isDict(c) ? { ...c, [ITEM.guid]: ids[i] } : c; });
+      if (!to.written) call(ctx, "document.asset.set_property_values", { asset: dest, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: items }] });
+      else call(ctx, "document.asset.insert_property_items", { asset: dest, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items });
+      return undefined;
+    },
+  };
+  return Object.freeze([add, remove, set, apply, move, copyAll]);
 }

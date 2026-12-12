@@ -194,6 +194,7 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     placement: { shape: PLACEMENT_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
     dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer." },
     before: { shape: { kind: "string" }, optional: true, doc: "Only with dest_path: the part of dest_path the new part is put in front of (default: last)." },
+    new_modifiers: { shape: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, optional: true, doc: "Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along." },
   },
   run(ctx, a, comment) {
     const C = "selection.create_parent", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
@@ -212,7 +213,9 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     if (elements) {
       const down: PlacementArg = t ?? {};
       call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
-    }
+      // 修改器跟着分出来的几何走（2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」）：只照名字叫修改器系统，这里不认识修改器
+      if (a.new_modifiers !== undefined) call(ctx, { name: "modifier.copy_all", args: { asset: h.sel.owner, dest: asset, new_modifiers: a.new_modifiers as Json } });
+    } else if (a.new_modifiers !== undefined) cancel(C, "badArgs", {}, "new_modifiers is only for separating points / edges / faces");
     if (dest === undefined || !to || !route) { for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c); return; }
     // 给了 dest（分离成同级的物体，2026-12-07 Claude Fable 5.2；user：「就是做组件，但是放在同层次而不是儿子」）：新的那一份换主人、世界里不动（part.set_parent）；
     //   选区：这一层的直接部件清空，dest 那一层选上新的那一份。

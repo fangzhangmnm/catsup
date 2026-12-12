@@ -45,7 +45,7 @@ const ORIGIN_VALUES: Record<Origin, { label: string; icon: string }> = {
   part: { label: "孩子的原点和轴", icon: "pivot-object" },
   bottom: { label: "底面中间", icon: "pivot-bottom" },
   center: { label: "中间", icon: "pivot-center" },
-  layer: { label: "这一层的原点", icon: "axes" },
+  layer: { label: "这一层的原点和轴", icon: "axes" },
 };
 
 /** 一个部件现在用的那一块摆放读出来（它自己的覆盖，没有 = 它摆的那个定义自己的）；读不懂 = null。 */
@@ -124,7 +124,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
   // 点在这一层自己的点、边、面上：选中的东西做成组件（第 10 刀）；新建子物体建在点中的那一点（照老程序 11-13 的做法：落在点中的那一点）
   if (pop.on === "element") {
     out.push(createParentItem(ctx, scene, owner, false, elementPoints));
-    if (ctx.layerPath.length > 0 && heldElements(ctx)) out.push(separateSiblingItem(ctx, scene));
+    if (ctx.layerPath.length > 0 && heldElements(ctx)) out.push(separateSiblingItem(ctx, scene, elementPoints));
     const hit = types.length ? ctx.pick(at) : null;
     const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
     if (hit && Minv) out.push(newChildItem(ctx, owner, types, { position: apply(Minv, hit.at) }));
@@ -153,7 +153,7 @@ export function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action
   const parts = ctx.selection.parts;
   if (action === "component.make") return parts.length || heldElements(ctx) ? [createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints)] : no("先选几个部件或者点、边、面");
   if (action === "component.explode") return parts.length ? [explodeItem(ctx, scene, owner)] : no("先选几个部件");
-  if (action === "component.separate") return !heldElements(ctx) ? no("先选几个点、边、面") : ctx.layerPath.length === 0 ? no("最外面这一层没有同级（用做成组件）") : [separateSiblingItem(ctx, scene)];
+  if (action === "component.separate") return !heldElements(ctx) ? no("先选几个点、边、面") : ctx.layerPath.length === 0 ? no("最外面这一层没有同级（用做成组件）") : [separateSiblingItem(ctx, scene, elementPoints)];
   if (parts.length < 2) return no("先选两个以上的部件，再把光标放在要留下的那一个上");
   const into = at ? underCursor(ctx, at) : null;
   if (into === null || !parts.includes(into)) return no(at ? "光标下不是选着的部件（光标放在要留下的那一个上）" : "先把光标放在要留下的那一个上");
@@ -198,15 +198,34 @@ function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[],
 const heldElements = (ctx: ToolCtx): boolean => { const s = ctx.selection; return s.point.length + s.edge.length + s.face.length > 0; };
 const anyElements = (sel: LayerSelection): boolean => sel.point.length + sel.edge.length + sel.face.length > 0;
 
+/** 修改器跟着分出来的几何走（2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」）：这一层的定义的修改器清单有几格就铸几个新 guid，交给 selection.create_parent 的 new_modifiers。
+ *  没有修改器 = 不给；清单读不懂 = 不给（不抄，命令不会因此整条不做）。一项的 guid 在第一次交调用时铸好，马后炮重做交同一批。 */
+function modifierGuids(ctx: ToolCtx, owner: Guid): string[] | null {
+  const slots = readModifiers((ctx.reader.find(owner, []) as AssetDoc | undefined)?.[MODIFIERS]);
+  return slots === "unreadable" || !slots.length ? null : slots.map(() => crypto.randomUUID());
+}
+
+/** 分出来的那一块（做成组件、分离成同级）新物体的原点的马后炮：一格「新物体的原点」，照 choices 里算得出的几档。 */
+function originLastStepEdit(title: string, label: string, choices: Partial<Record<Origin, PlacementArg>>, origin: Origin, labels: Partial<Record<Origin, string>>, callsOf: (t: PlacementArg) => readonly Call[]): LastStepEdit | null {
+  const ids = (Object.keys(ORIGIN_VALUES) as Origin[]).filter((k) => choices[k]);
+  if (ids.length < 2) return null;
+  const def: EnumOption = { kind: "enum", label, values: ids.map((k) => ({ id: k, ...ORIGIN_VALUES[k], ...(labels[k] ? { label: labels[k]! } : {}) })), def: origin, scope: "session", onBar: true };
+  return { title, fields: [{ key: "origin", def }], values: { origin },
+    changed: (v) => { const t = choices[String(v.origin) as Origin]; return t ? callsOf(t) : null; } };
+}
+
 /** 创建父物体（只选着一个部件）/ 做成组件（别的：几个部件、点边面、混着）：同一条 selection.create_parent，默认摆放不一样；马后炮里换新父亲摆在哪。
- *  部件挪进去、图元抄进去再删掉原来的、做完选上新的那一份，都是那条命令的事；这里只定新的那一份默认摆在哪。 */
+ *  部件挪进去、图元抄进去再删掉原来的、做完选上新的那一份，都是那条命令的事；这里只定新的那一份默认摆在哪。
+ *  默认摆在哪（2026-12-11 改，user：「都默认不动原点，安全」）：选着点、边、面 = 这一层的原点和轴（新物体的坐标和原来的一样，镜像面、修改器的参数照旧对得上；
+ *  以前是底面中间，再加一次镜像会切在那块几何中间）；只选着部件 = 照旧（一个 = 孩子的原点和轴，几个 = 底面中间）。选着点、边、面时修改器跟着抄过去。 */
 function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, elementPoints: ElementPoints): SelectionWindowItem {
   const label = one ? "创建父物体" : "做成组件";
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
-  let ran: { choices: Partial<Record<Origin, PlacementArg>>; origin: Origin } | null = null;
+  let ran: { choices: Partial<Record<Origin, PlacementArg>>; origin: Origin; mods: string[] | null } | null = null;
   const callsOf = (t: PlacementArg): readonly Call[] => {
     const args: { [k: string]: Json } = { scene, active_path: lp, new_asset: asset, new_part: part };
     if (t.position || t.rotation || t.scale) args.placement = t as unknown as Json;   // 不挪不转不缩 = 不给（摆在这一层的原点）
+    if (ran?.mods) args.new_modifiers = ran.mods;
     return [{ name: "selection.create_parent", args }];
   };
   return {
@@ -216,34 +235,40 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
       if (!sel || (!sel.parts.length && !anyElements(sel))) return [];
       const e = anyElements(sel) ? elementPoints(ctx, owner, sel) : null;
       const choices = originChoices(ctx, owner, sel.parts, e ? e.local.map((p) => [p.x, p.y, p.z]) : []);
-      const origin: Origin = choices.part ? "part" : choices.bottom ? "bottom" : "layer";
-      ran = { choices, origin };
+      const origin: Origin = e ? "layer" : choices.part ? "part" : choices.bottom ? "bottom" : "layer";
+      ran = { choices, origin, mods: e ? modifierGuids(ctx, owner) : null };
       return callsOf(choices[origin] ?? {});
     },
     lastStepEdit: (): LastStepEdit | null => {
       if (!ran) return null;
-      const r = ran, ids = (Object.keys(ORIGIN_VALUES) as Origin[]).filter((k) => r.choices[k]);
-      if (ids.length < 2) return null;
-      const def: EnumOption = { kind: "enum", label: "新父亲摆在", values: ids.map((k) => ({ id: k, ...ORIGIN_VALUES[k] })), def: r.origin, scope: "session", onBar: true };
-      return { title: label, fields: [{ key: "origin", def }], values: { origin: r.origin },
-        changed: (v) => { const t = r.choices[String(v.origin) as Origin]; return t ? callsOf(t) : null; } };
+      return originLastStepEdit(label, "新父亲摆在", ran.choices, ran.origin, {}, callsOf);
     },
   };
 }
 
 /** 分离成同级（2026-12-07 Claude Fable 5.2；user：「separate to sibling object」「就是做组件，但是放在同层次而不是儿子」；Blender 编辑模式的 P = Separate）：
  *  这一层选着的点、边、面做成一个新的物体，放在这一层的主人那一层、排在这一层自己那一份的后面，世界里不动。同一条 selection.create_parent，多给一个 dest。
- *  只在这一层不是场景的根（根没有同级）、选着点、边、面时交。做完人还在这一层里，新的那一份在外面那一层选着。 */
-function separateSiblingItem(ctx: ToolCtx, scene: Guid): SelectionWindowItem {
+ *  只在这一层不是场景的根（根没有同级）、选着点、边、面时交。做完人还在这一层里，新的那一份在外面那一层选着。
+ *  新物体的原点（2026-12-11，user：「都默认不动原点，安全」）：默认 = 跟原来的物体（原点、轴、缩放都一样，同 Blender 的 Separate）；马后炮里换中间、底面中间（只挪位置，轴照旧）。修改器跟着抄过去。 */
+function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPoints): SelectionWindowItem {
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath], dest = lp.slice(0, -1);
+  let ran: { choices: Partial<Record<Origin, PlacementArg>>; base: { [k: string]: Json } } | null = null;
+  const callsOf = (t: PlacementArg): readonly Call[] => {
+    if (!ran) return [];
+    return [{ name: "selection.create_parent", args: { ...ran.base, ...(t.position || t.rotation || t.scale ? { placement: t as unknown as Json } : {}) } }];
+  };
   return { id: "separateSibling", label: "分离成同级", ...(KEY.separate ? { hint: KEY.separate } : {}), calls: () => {
     const sel = selectionAt(ctx.reader, scene, lp), up = selectionAt(ctx.reader, scene, dest);
     if (!sel || !up || !anyElements(sel)) return [];
     const L = partsOf(ctx.reader, up.owner);
     if (L === "unreadable") return [];
     const next = L[L.findIndex((x) => x.guid === lp[lp.length - 1]) + 1]?.guid;
-    return [{ name: "selection.create_parent", args: { scene, active_path: lp, new_asset: asset, new_part: part, dest_path: dest, ...(next !== undefined ? { before: next } : {}) } }];
-  } };
+    const e = elementPoints(ctx, sel.owner, sel), choices = originChoices(ctx, sel.owner, [], (e?.local ?? []).map((p) => [p.x, p.y, p.z]));
+    const mods = modifierGuids(ctx, sel.owner);
+    ran = { choices, base: { scene, active_path: lp, new_asset: asset, new_part: part, dest_path: dest, ...(next !== undefined ? { before: next } : {}), ...(mods ? { new_modifiers: mods } : {}) } };
+    return callsOf({});
+  },
+  lastStepEdit: (): LastStepEdit | null => ran ? originLastStepEdit("分离成同级", "新物体的原点", ran.choices, "layer", { layer: "跟原来的物体" }, callsOf) : null };
 }
 
 /** 炸开：选着的每一份部件摆着的定义里的东西放到这一层、这一份删掉（selection.explode）。出来的部件、放不下几何时装几何的新子物体的 GUID 在这里铸。 */
