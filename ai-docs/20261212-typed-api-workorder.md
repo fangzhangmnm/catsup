@@ -284,3 +284,27 @@ user 12-12：「Catsup 第 4 刀：换入口。 叫命令的入口只收表里�
 - **核对**：全套和开工前一样（1029 过、0 红、7 待办；测试是 Node 直接跑，不看类型）；`api/commands.md` 重新生成一字不差；`api/src` 重打了。
 - **测试记录**：在提交 6db7424a（合回 main 之前在分支上是 2608af8c，接到 main 上之后内容一样、多了 main 上一条只改 CLAUDE.md 的提交）的那一份代码上跑了全套（`npm test`，一分钟以内的那一档：91 个文件 + 红线守卫 + 画画内核那一套）= 1029 过、0 红、7 待办，红线守卫过，画画内核那一套过 637；类型检查 `src` 和 `scripts/gen-commands.mts` 0 红、`test/` 149 红（第 5 刀的活）。没有跑探针整跑、没有跑无头浏览器。
 
+
+## 第 5 刀做出来的样子（2026-12-12，Claude Fable 5.2）
+
+user 12-12：「catsup api第5刀做」。worktree `typed-api-5`。`src` 一行没动；运行时一行没变。
+
+- **开工时的样子和工单估的不一样**：类型检查 `test/` 里 149 处红、13 个文件。别的调用处不红，是因为测试和脚本里叫命令的括号里本来就写着 `as never`（180 处，28 个文件）——换了入口之后编译器照旧什么都不查。这一刀先把 180 处 `as never` / `as any` 去掉，再照编译器报的红改。
+- **调用处**：
+  - 强转成元婴的 `Call`、`Call[]` 再交给 APIRegistry 的（修改器、镜像、绘制的八个测试文件）：去掉强转，类型换成 `ApiCall`。
+  - `test/mesh-def-kit.ts` 的 `emptyMeshCalls` 交回带类型的 `document.asset.add` 调用（对着元婴文档叫、经 APIRegistry 叫都收得下）。
+  - 把名字和参数分开传的帮手（`run(s, name, args)`、`run(name, args)`）改成收整条 `ApiCall`；参数先放进常量的（`BRUSH`、摆放、三个数的方向）标上命令的参数类型；`unknown` 的值标成 `Json`。
+  - **对着元婴文档直接叫的**（`d.runGesture`、`d.appendCommand`，收元婴的 `Call`）：工单写的是不动。守卫是搜字眼的，分不出叫的是文档还是 APIRegistry，所以这些地方的 `as never` 也去掉了，照 `Call` 的类型写；改的只有类型标注。
+- **登记处的测试 `test/api-registry.test.ts`**：它自己登记的 `test.*` 七条不进 `ApiCommandMap`（进了，总接线「登记的命令 = 表」那一句断言就红）。文件里自己立一张表 `TestCommandMap` = 产品的表 + `test.*`，声明用 `defineCommand`（处理函数里的 `x.a as string` 没有了）。**留着两处强转**：`fresh()` 里 `new APIRegistry(…) as unknown as TestRegistry`（同一个登记处，叫命令的三个入口照 `TestCommandMap` 收）、`testContext(ctx)`（命令的上下文照 `TestCommandMap` 叫）。强转的是登记处和上下文这两个对象，叫命令的名字和参数没有强转；不这样写就得把 `APIRegistry`、`CommandContext` 改成带类型参数的（动 `src`），这一刀没动。「叫命令经 APIRegistry 的包装」那一条用例里的系统层命令从 `test.add_two` 换成产品里的 `part.add_child`（包装只收产品的表）。
+- **乱走的出题器 `test/document-walk-kit.ts`**：部件引擎、换主人、写摆放、修改器、UV、选区六处出的题从 `Call` 换成 `ApiCall`，中间的值从 `Json` 换成 `TransformArg`、`PlacementArg`、`RouteArg`、三个数的元组；交给登记处从 `appendCommand(c.name, c.args)` 换成 `appendCall(c)`。「名字二选一、参数一样」的一处（`part.reset_origin` / `part.apply_scale`）拆成两个分支。掷骰子的表达式和先后照原样写；没有另外核对随机序列和改之前一字不差（公共的随机乱走照旧过）。出的题里故意乱写的值（转轴是 0、缩放有 0、不在的列名、不认识的修改器）类型上都是对的，没有用到 `@ts-expect-error`。`look` 的参数放宽成只要 `reader`。
+- **工具底座的测试 `test/tool-base.test.ts`**：文档的类型如实写成 `ThroughApi<Document>`；记调用的假文档只接 `appendCall`（第 4 刀补的那一支里拆开再叫 `appendCommand` 的写法没有了）。
+- **`// @ts-expect-error` 七处**（都是故意写错的；编译器不报错它反而红）：`api-registry.test.ts` 四处（名字是变量、参数多一个不认识的键；没登记的名字；测试命令里两次给 schema 不对的参数）、`document-lifecycle.test.ts` 两处（`doc.nope`、参数给了一个数）、`document-model-bad-args.test.ts` 一处（把垃圾直接交给元婴）。
+- **`scripts/`、`experiments/`**（不在类型检查的名单里；这一刀用一份临时的配置单独查了一次，没有进仓）：
+  - 经 APIRegistry 叫命令的 `scripts/probe-uv-layout.mts`、`probe-texel-owners.mts`、`gen-commands.mts`、`gen-command-shelf.mts`：去掉 `as never` 之后和叫命令有关的红 0 处。
+  - `experiments/20261210-paint-14-shared-graphics/page.ts`：里面写的还是 12-11 改名之前的命令名和参数名（`mesh.addPrimitive`、`paint.addImage`、`guid`、`image`、`density`），以前被 `as never` 盖着；照现行的名字改了，`run` 收 `ApiCall`。**没有在无头浏览器里跑这个探针**。
+  - 没动的：`scripts/engine-view/main.ts`、`scripts/document-drag-measure.mts` 在这一刀之前就编不过（缺的导出、参数个数对不上，和叫命令无关），只去掉了叫命令处的 `as never`。
+- **守卫 `test/typed-api-guard.test.ts`**（登记在 `test/run.mjs`）：`src`、`test`、`scripts`、`experiments` 里（`src/systems/api/` 除外）① 不把东西强转成 `ApiCall`、`keyof ApiCommandMap`、`keyof ApiOutsideCommandMap`；② 叫命令的那一对括号里（`appendCommand`、`appendCall`、`runGesture`、`adjustLastGesture`、`ctx.call`、`call(ctx, …)`、`callGeometry`、`api.call`、`outsideApi.call`）没有 `as any`、`as never`。试过：临时放一个违规的文件，守卫红、报出文件和行；删掉。守卫查不到的：先在括号外面强转成别的类型再传进来。
+- **文档**：三维仓 `CLAUDE.md` 第五节「APIRegistry」一条加了「命令带着类型」（加一条命令怎么写、怎么叫、守卫、怎么改名）；第七节语言服务那一条里「够不着的」改了一句。欠账表、`20261212-todos-after-account-switch.md` 第 1 条划掉。大局图和 `api/commands.md` 没动：这张工单只加了 TS 的类型，分层、对外的命令和参数都没变（`api/commands.md` 重新生成一字不差）。
+- **改名现在跟到哪**（`node scripts/ts-lang.mts rename … --dry`，没有写文件）：从 `uv.layout` 的声明处改参数名 `texel_density` = 40 处、8 个文件（声明、处理函数、`src` 和 `test` 里的调用处）；从声明处改命令名 `uv.snap` = 8 处、6 个文件。
+- **没做、留着的**：selection-broadcasting 的 `call(ctx, c: ApiCall)` 里拆开再叫（第 4 刀记的，`CommandContext` 上没有收整条的入口）；在文档外面的那一类（`doc.*`）没有「登记的命令 = 表」的断言（第 4 刀记的）。
+- **测试记录**：在提交 bb540cbf 的那一份代码上——类型检查（`npm run typecheck`）0 红；全套（`npm test`，一分钟以内的那一档：92 个文件 + 红线守卫 + 画画内核那一套）= 1031 过、0 红、7 待办（基线 1029 过，多的 2 条是新加的守卫），红线守卫过，画画内核那一套过 637；`api/commands.md` 重新生成一字不差，`api/src` 重打没有变化。没有跑探针整跑、没有跑无头浏览器。
