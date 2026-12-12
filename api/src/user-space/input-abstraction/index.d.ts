@@ -141,6 +141,27 @@ export interface PressAnywhereInput {
     readonly onViewport: boolean;
     readonly where: unknown;
 }
+/**
+ * 只看、不拿走的口（施工单第 18 刀，2026-12-11）：输入模块交出去的东西各抄一份给它；它不答话、改不了这一下往哪走。
+ *   · key：键盘路由交给输入模块的每一下键（按下、抬起、连发都抄；回车、Esc 是换成「确定」「取消」之前的那一下）。键盘没交出来的（输入框里打的、输入法组字、模态的面开着）没有。
+ *   · press：落在视口上、没被吃掉的每一下指针按下（菜单开着时按在画布上只关了菜单的那一下没有）。
+ * 不是 InputReceiver 的成员：收的那一方（交互内核）一个，看的可以没有。
+ */
+export interface InputWatch {
+    key?(e: KeyEvent): void;
+    press?(e: WatchedPress): void;
+}
+/** 只看的口看到的一下按下：哪种设备、哪颗键（0 左、1 中、2 右；笔和手指是 0）、按下那一刻的修饰键（Ctrl 和 ⌘ 分开）。 */
+export interface WatchedPress {
+    readonly device: Device;
+    readonly button: number;
+    readonly mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+        readonly meta: boolean;
+    };
+}
 /** 输入闸里输入抽象层要问的口（src/controller/input-gate.ts 的 InputGate 满足；装配时递进来）。 */
 export interface InputGateLike extends KeyGate {
     admits(source: "key" | "pointer" | "touch" | "wheel"): boolean;
@@ -153,6 +174,7 @@ export declare function attachInput(canvas: HTMLCanvasElement, win: Window, rece
     readonly gate?: InputGateLike;
     readonly devices?: Devices;
     readonly onHardPress?: (clientX: number, clientY: number) => void;
+    readonly watch?: InputWatch;
 }): {
     dispose(): void;
 };

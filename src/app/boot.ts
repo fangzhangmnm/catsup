@@ -113,7 +113,7 @@ window.addEventListener("unhandledrejection", (ev) => reportError(ev.reason));
 
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
-mountKeyCast(document.getElementById("keyCast")!, canvas);   // 显示按键（UX 表第 6 件，默认开）
+const keyCast = mountKeyCast(document.getElementById("keyCast")!);   // 显示按键（UX 表第 6 件，默认开）：只从输入模块的只看的口拿（下面 attachInput 的 watch；输入模块施工单第 18 刀）
 const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
 /** 这一帧要不要画：画布大小变了、开着的那一份文档有东西变了。 */
@@ -311,7 +311,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
   const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
-  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse, watch: keyCast.watch });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
   const uiParts = mountUiAdapter({ ui: interaction.ui, places });

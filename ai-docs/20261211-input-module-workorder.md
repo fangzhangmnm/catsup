@@ -29,7 +29,7 @@
 | 15 | **确定、取消成为音位，各交一次**：中心化抽象层把回车交成「确定」、Esc 交成「取消」，不再当键交；交互内核照 golden 第七节的先后认（旁边的小窗 → 菜单开着 → 手势里问工具 → 马后炮 → 键表 → 底座），底座收「确定」「取消」而不是认 Enter / Escape 这两个键名；界面上的「完成」「取消」钮直接走同一条路，不再假装按键。键表里写着 Enter、Escape 的那几行改认音位 | `input-abstraction/`、`input-devices/keyboard-input-router.ts`、`interaction/kernel.ts`、`tools/base.ts`、键表 | 做了（12-11，v0.23.60；第十二节） |
 | 16 | **右键一个口**：右键这个音位只交一次（现在手势外走 `context()`、手势里走 pointer 的 `secondary`）；手势外弹菜单、手势里问工具，由交互内核分。设备层定「右键按下就是右键，还是拖成视角」时照旧问 `gestureInProgress()` | `input-abstraction/index.ts`、`input-devices/dom.ts`、`kernel.ts`、`tools/base.ts` | 做了（12-11，v0.23.61；第十三节） |
 | 17 | **菜单开着时点外面归交互内核，只有一处**：设备层把每一下指针按下（不管落在视口上还是界面元素上）报给中心化抽象层，带上落在哪；菜单开着时这一下只关菜单、被吃掉，由交互内核定。收掉现在的五处：输入闸里 menu 那一类挡指针、`ui-adapter/context-popup.ts`、`app/ui/popup-menu.ts`、`app/ui/nav-menu.ts`、`app/ui/choice-layer.ts` 各自在 document 上挂的 pointerdown。Esc 关菜单走第 15 刀的「取消」。**同一刀顺带**（user 12-11「你随便放在哪个刀里面让他一起做了」）：`app/ui/field-strip.ts` 在自己的钮上另写的那份长按计时（长按 = 右键菜单）收掉，长按怎么判只留输入模块一份 | `input-devices/dom.ts`、`input-abstraction/`、`kernel.ts`、`controller/input-gate.ts`、上面四个界面零件、`app/ui/field-strip.ts` | 做了（12-11，v0.23.62；第十四节） |
-| 18 | **显示按键从输入模块拿**：`app/ui/key-cast.ts` 不再自己在 window 上听 keydown、在画布上听 pointerdown；输入模块给一个只看不拿的口（交出去的键和按下抄一份给它），显示按键订这个口 | `app/ui/key-cast.ts`、`input-abstraction/index.ts`、`boot.ts` | **可以发**（和第 15–17 刀不碰同一块，可以并行） |
+| 18 | **显示按键从输入模块拿**：`app/ui/key-cast.ts` 不再自己在 window 上听 keydown、在画布上听 pointerdown；输入模块给一个只看不拿的口（交出去的键和按下抄一份给它），显示按键订这个口 | `app/ui/key-cast.ts`、`input-abstraction/index.ts`、`boot.ts` | 做了（12-11，v0.23.63；第十五节） |
 | 19 | **上第二层守卫**：从 `src/app/boot.ts` 走得到的文件里，`input-devices/`、`input-abstraction/` 以外不许在 window、document、画布上监听指针、键盘、滚轮、右键事件（在自己的界面元素上监听可以；输入框里的回车、Esc 可以）；现有守卫「键盘只在输入抽象层听」（`interaction-ui-interface.test.ts`，只扫 `boot.ts`、`ui-adapter/`、`interaction/`）并进这一条 | 新守卫测试 | 第 15–18 刀都做完 |
 
 **第一次整理**（2026-12-11，Claude Opus 5.5，照 `ai-docs/20261129-reordering-work-items-rules.md`；user：「应该从十一号开始把没有做的都递增排一下」）：做了的 1、2、3、4、9、10 不动；没做的从 11 起照施工顺序重新给号。对照：新第 11、12 刀是这次新加的；原第 8 刀 → 第 13 刀；原第 5 刀 → 第 14 刀；原第 6 刀 → 第 15 刀；原第 7 刀 → 第 16 刀。旧号 5、6、7、8 不再用。
@@ -192,3 +192,15 @@ user 12-11：「catsup 输入 17 点外面关菜单只留一处，归交互内�
 - **顺带的小活**：`app/ui/field-strip.ts` 盒子总开关钮上那份长按计时（450 ms，长按 = 弹出这一盒的其余几格）收掉。现在弹出 = 小三角、右键（浏览器的 contextmenu：鼠标右键，安卓上长按也是它）；iPad 上没有 contextmenu，只剩小三角。左栏 `tool-rail.ts` 也有一份同样的长按计时（450 ms），这一刀没点名，没动。
 - **和以前不一样的**：① 菜单开着时，落在画布上的那一下不再交给工具：以前也是，只是由四个零件各自判；② 开菜单的那一下：以前外点监听下一拍才挂，现在名册当场登记，开菜单的 pointerdown 早就过去了，结果一样；③ 两个菜单同时开着（不常见）时，按在其中一个里面 = 哪个都不关（以前各管各的：按在 ☰ 里会关掉右键弹出那一页）。
 - **测试**：类型检查过；全套 987 过、4 红（照旧那 4 条：随机乱走的吸附数三条、`scripts/probe-paint-display.mts` 撞 import 守卫）。`workpiece-view-imports-guard` 把新文件 `open-menus.ts` 加进新的线（新写的，不是翻译层）。无头浏览器在构建出来的页面上按了一遍（开发用的探针，不进仓）：没菜单点画布 = 画布收到；右键弹出后点画布 = 弹出关了、画布没收到，再点一下画布收到；☰ 开着点画布 = 关了、画布没收到；再点 ☰ = 收起；点 ☰ 里的页签 = 不关；☰ 开着点右上角「视图设置」= ☰ 关了、视图设置那扇窗开了、画布没收到；页面没报错。多级菜单、下拉层没在浏览器里点。
+
+## 十五、第 18 刀做出来的样子（2026-12-11，Claude Opus 5.5，worktree `input-18`，v0.23.63）
+
+user 12-11：「catsup 输入 18 显示按键改成从输入模块拿。 输入模块给它一个只看、不拿走的口，它不再自己在 window 和画布上听 开worktree做，做好合」。
+
+- **只看的口**：`attachInput` 的 opts 多一样 `watch?: InputWatch`（`src/user-space/input-abstraction/index.ts`）。两样都可以不给：`key(e: KeyEvent)` = 键盘路由交给输入模块的每一下键，原样抄（按下、抬起、连发都抄；回车、Esc 是换成「确定」「取消」之前的那一下）；`press(e: WatchedPress)` = 落在视口上、`pressAnywhere` 没吃掉的每一下指针按下（设备、哪颗键、修饰键）。先交收的那一方，再抄给看的；看的答不了话、改不了这一下往哪走。不是 `InputReceiver` 的成员（成员照旧十三个）。
+- **设备层多交的两样**：键盘路由的 `KeyEvent` 多 `meta`（⌘ 按着；`mods.ctrl` 照旧是 Ctrl 或 ⌘）；第 17 刀的 `AnyPress` 多 `device`、`button`、`mods`（Ctrl 和 ⌘ 分开）。`PressAnywhereInput` 没变，交互内核看不到这几样。
+- **显示按键**（`src/app/ui/key-cast.ts`）：`mountKeyCast(host)` 不再收画布、不挂任何监听，交回 `{ watch, dispose }`。总接线 `boot.ts` 每次装输入模块（跟着文档重装）递同一个 `keyCast.watch`；显示按键照旧整页一份。显示的规矩没变（一个组合一格、×N、最多 5 格、2.5 秒淡掉；只显示鼠标的键，笔和手指不显示）。
+- **和以前不一样的**（都是「输入模块没交出来的就看不到」）：① 模态的面开着时按的键不显示（以前 window 上听，照样显示）；② 输入框里打的字照旧不显示，判法换成键盘路由的「焦点在能打字的控件上」（以前看事件落在 `input` / `textarea` 上）；③ ⌘ 和 Ctrl 一起按着时只显示 ⌘（路由交的 `mods.ctrl` 把 ⌘ 算进去了，分不出另一颗 Ctrl 按没按）；④ 菜单开着时按在画布上只关了菜单的那一下不显示（第 17 刀之后本来就不显示：document 捕获阶段停住了，画布收不到）。
+- **测试**：类型检查过；全套 989 过、4 红（照旧那 4 条：随机乱走的吸附数三条、`scripts/probe-paint-display.mts` 撞 import 守卫），和这一刀无关。没在浏览器里按过：无头浏览器的探针这次被这台机器的权限拦下了。
+- 第 19 刀（上第二层守卫）前面的四刀到这里都做完了。
+

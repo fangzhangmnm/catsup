@@ -27,6 +27,8 @@ export interface KeyEvent {
   readonly key: string;
   readonly code: string;
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean };
+  /** ⌘（Meta）按着。mods.ctrl 已经把它算进去了；这一格只给要分清按的是哪一颗的（显示按键；输入模块施工单第 18 刀）。 */
+  readonly meta: boolean;
   /** 按住不放的连发。 */
   readonly repeat: boolean;
   /** 键盘归旁边一个不模态的窗（参考窗、画布小窗），这一下只是知会：收的那一方只认文档的动作。缺 = 键盘归画布。 */
@@ -76,7 +78,7 @@ export function givenToBrowser(route: KeyboardRoute, e: Chordish): boolean {
 /** 键盘输入路由装上之后交回的：拆掉。 */
 export interface KeyboardInputRouter { dispose(): void }
 export function attachKeyboardInputRouter(win: Window, opts: { readonly gate?: KeyGate; readonly devices?: Devices; readonly sink: (e: KeyEvent) => void }): KeyboardInputRouter {
-  const keyOf = (kind: "down" | "up", ev: KeyboardEvent): KeyEvent => ({ kind, key: ev.key, code: ev.code, mods: { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey }, repeat: ev.repeat, t: ev.timeStamp });
+  const keyOf = (kind: "down" | "up", ev: KeyboardEvent): KeyEvent => ({ kind, key: ev.key, code: ev.code, mods: { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey }, meta: ev.metaKey, repeat: ev.repeat, t: ev.timeStamp });
   const composing = (ev: KeyboardEvent): boolean => ev.isComposing || ev.keyCode === 229;
   const swallow = (ev: Event): void => { ev.stopImmediatePropagation(); ev.preventDefault(); };
   const onDown = (ev: KeyboardEvent): void => {

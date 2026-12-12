@@ -1,8 +1,13 @@
 // src/app/ui/key-cast.ts —— 显示按键（UX 表第 6 件，2026-11-30）：画布上显示刚按的键、组合键、鼠标键，过一会儿淡掉。
 // created 2026-11-30 by Claude Opus 5.5。user 11-30（手势基座讨论收束第 5 条）：「然后 blender 的那个显示按键的插件我们也默认做」——Blender 的 Screencast Keys 那样，默认开。
-// 壳的界面零件：只听键盘和画布上的鼠标键，不认识工具、命令。笔和手指的按下不显示（不是键）。输入框里打的字不显示。
+// 壳的界面零件：不认识工具、命令。笔和手指的按下不显示（不是键）。输入框里打的字不显示。
+// 2026-12-11（输入模块施工单第 18 刀，Claude Opus 5.5）：自己不听任何事件。键和按下从输入模块的只看的口拿（InputWatch：交出去的每一下键、
+//   落在画布上没被吃掉的每一下按下各抄一份）；输入模块没交出来的就看不到——输入框里打的、输入法组字的、模态的面开着时按的键不显示，菜单开着时按在画布上只关了菜单的那一下不显示。
+//   ⌘ 和 Ctrl 一起按着时只显示 ⌘（键盘路由交的 mods.ctrl 把 ⌘ 算进去了，分不出另一颗 Ctrl 有没有按着）。
 //   · 一个组合一格（「Ctrl Shift Z」「Shift 左键」）；同一个组合连着按 = 那一格记「×N」；只按了修饰键也显示（「Shift」），按住的连发不算。
 //   · 最多留 MAX 格，每格 FADE_MS 之后淡掉。开关还没有住处（默认开；放哪儿 user 没定）。
+import type { InputWatch, KeyEvent } from "../../user-space/input-abstraction/index.ts";
+
 const MAX = 5, FADE_MS = 2500;
 const MOD_KEYS: Readonly<Record<string, string>> = { Shift: "Shift", Control: "Ctrl", Alt: "Alt", Meta: "⌘" };
 const NAMED: Readonly<Record<string, string>> = {
@@ -11,23 +16,24 @@ const NAMED: Readonly<Record<string, string>> = {
 };
 const BUTTON = ["左键", "中键", "右键"] as const;
 
-function modsOf(e: KeyboardEvent | PointerEvent, except?: string): string[] {
+type Mods = { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly meta: boolean };
+function modsOf(m: Mods, except?: string): string[] {
   const out: string[] = [];
-  if (e.ctrlKey && except !== "Control") out.push("Ctrl");
-  if (e.metaKey && except !== "Meta") out.push("⌘");
-  if (e.altKey && except !== "Alt") out.push("Alt");
-  if (e.shiftKey && except !== "Shift") out.push("Shift");
+  if (m.ctrl && except !== "Control") out.push("Ctrl");
+  if (m.meta && except !== "Meta") out.push("⌘");
+  if (m.alt && except !== "Alt") out.push("Alt");
+  if (m.shift && except !== "Shift") out.push("Shift");
   return out;
 }
-function keyName(e: KeyboardEvent): string {
+function keyName(e: KeyEvent): string {
   if (NAMED[e.key]) return NAMED[e.key];
   if (e.code.startsWith("Key")) return e.code.slice(3);         // 带 Shift / Alt 时 e.key 会变（Alt+G 在 Mac 上是 ©），按键的位置名不变
   if (e.code.startsWith("Digit")) return e.code.slice(5);
   return e.key.length === 1 ? e.key.toUpperCase() : e.key;
 }
 
-/** 装到 host 上（一个空的 div，样式 .key-cast）；canvas = 听鼠标键的那块画布。交回拆掉的函数。 */
-export function mountKeyCast(host: HTMLElement, canvas: HTMLElement): () => void {
+/** 装到 host 上（一个空的 div，样式 .key-cast）。交回只看的口（递给输入模块的 attachInput 的 watch；输入模块跟着文档重装，每次递同一个）和拆掉的函数。 */
+export function mountKeyCast(host: HTMLElement): { readonly watch: InputWatch; dispose(): void } {
   const rows: { el: HTMLElement; chord: string; n: number; timer: number }[] = [];
   const show = (chord: string): void => {
     const top = rows[rows.length - 1];
@@ -46,17 +52,18 @@ export function mountKeyCast(host: HTMLElement, canvas: HTMLElement): () => void
     if (i < 0) return;
     rows.splice(i, 1); clearTimeout(r.timer); r.el.remove();
   };
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.repeat || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    const mod = MOD_KEYS[e.key];
-    show(mod ? [...modsOf(e, e.key), mod].join(" ") : [...modsOf(e), keyName(e)].join(" "));
+  const watch: InputWatch = {
+    key(e) {
+      if (e.kind !== "down" || e.repeat) return;
+      const m: Mods = { shift: e.mods.shift, ctrl: e.mods.ctrl && !e.meta, alt: e.mods.alt, meta: e.meta };   // mods.ctrl = Ctrl 或 ⌘，⌘ 单独看 meta
+      const mod = MOD_KEYS[e.key];
+      show(mod ? [...modsOf(m, e.key), mod].join(" ") : [...modsOf(m), keyName(e)].join(" "));
+    },
+    press(e) {
+      if (e.device !== "mouse") return;
+      const b = BUTTON[e.button];
+      if (b) show([...modsOf(e.mods), b].join(" "));
+    },
   };
-  const onPointer = (e: PointerEvent): void => {
-    if (e.pointerType !== "mouse") return;
-    const b = BUTTON[e.button];
-    if (b) show([...modsOf(e), b].join(" "));
-  };
-  window.addEventListener("keydown", onKey, true);
-  canvas.addEventListener("pointerdown", onPointer, true);
-  return () => { window.removeEventListener("keydown", onKey, true); canvas.removeEventListener("pointerdown", onPointer, true); for (const r of [...rows]) drop(r); };
+  return { watch, dispose() { for (const r of [...rows]) drop(r); } };
 }

@@ -1,4 +1,5 @@
 import type { Devices } from "./devices.ts";
+import type { Device } from "./device-model.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
     x: number;
@@ -73,6 +74,15 @@ export interface LookPointer {
 export interface AnyPress {
     readonly onViewport: boolean;
     readonly where: unknown;
+    /** 哪种设备、哪颗键（PointerEvent.button：0 左、1 中、2 右；笔和手指按下是 0）、按下那一刻的修饰键（Ctrl 和 ⌘ 分开）。第 18 刀加：显示按键照这几样写。 */
+    readonly device: Device;
+    readonly button: number;
+    readonly mods: {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
+        readonly meta: boolean;
+    };
 }
 export interface GestureOpts {
     /** 输入闸（第二层自检）：这一下能不能进场景。门口没吞到的（程序发的事件、以后别的输入适配器）在这里挡。 */

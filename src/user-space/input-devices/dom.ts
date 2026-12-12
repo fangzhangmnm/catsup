@@ -34,6 +34,7 @@
 import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_DRAG_GUARD_MS, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
 import { hypot } from "../../utilities/exact-math/index.ts";
 import type { Devices } from "./devices.ts";
+import type { Device } from "./device-model.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
   x: number; y: number;
@@ -89,7 +90,12 @@ export interface LookPointer {
  * 一下指针按下，不管落在哪（输入模块施工单第 17 刀，2026-12-11）：落在视口（画布）上没有、落点（这一下的 composedPath，原样，不透明：只有登记了地盘的那一方看得懂）。
  * 收的那一方答 true = 吃掉：这里当场停住这一下（不传给画布、不起工具指针、不转视角）。用来「菜单开着时按在外面只关菜单」，关不关、吃不吃不归这里。
  */
-export interface AnyPress { readonly onViewport: boolean; readonly where: unknown }
+export interface AnyPress {
+  readonly onViewport: boolean; readonly where: unknown;
+  /** 哪种设备、哪颗键（PointerEvent.button：0 左、1 中、2 右；笔和手指按下是 0）、按下那一刻的修饰键（Ctrl 和 ⌘ 分开）。第 18 刀加：显示按键照这几样写。 */
+  readonly device: Device; readonly button: number;
+  readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly meta: boolean };
+}
 
 /** look = 视角手势（原来分 orbit / pan 两种，2026-12-11 施工单第 13 刀并成一种：转还是平移归摄像机模块）。 */
 type Role = "tool" | "look" | "hold" | "multi";
@@ -370,7 +376,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   const doc = canvas.ownerDocument;
   const onAnyDown = (ev: PointerEvent): void => {
     if (!opts.onAnyPress) return;
-    if (opts.onAnyPress({ onViewport: ev.target === canvas, where: ev.composedPath() })) { ev.stopPropagation(); ev.preventDefault(); }
+    const device: Device = ev.pointerType === "pen" || ev.pointerType === "touch" ? ev.pointerType : "mouse";
+    const mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey, alt: ev.altKey, meta: ev.metaKey };
+    if (opts.onAnyPress({ onViewport: ev.target === canvas, where: ev.composedPath(), device, button: ev.button, mods })) { ev.stopPropagation(); ev.preventDefault(); }
   };
   doc.addEventListener("pointerdown", onAnyDown, true);
   window.addEventListener("pointermove", onWindowMove);

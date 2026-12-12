@@ -13,6 +13,8 @@
 //   · 下面的 openToolChannel —— 一个工具指针的接线：笔的样本先过笔的驱动，再交给 press.ts；把分好的一个一个交给收的那一方、替它定抬笔宽限的闹钟。
 //   · 下面的 attachInput —— 整个输入模块接到网页上的唯一入口：键盘、工具指针、视角手势、右键，全部交给一个收的那一方（InputReceiver；交互内核实现它）。
 //     右键（施工单第 16 刀）：鼠标右键没拖成视角、笔或手指长按 = 交一次 rightClick，不分手势里外；不经工具指针的通道。
+//     只看的口（施工单第 18 刀，2026-12-11）：attachInput 的 opts.watch（InputWatch）——交出去的每一下键、落在视口上没被吃掉的每一下按下各抄一份，不拿走、答不了什么。
+//       用处 = 显示按键（src/app/ui/key-cast.ts）：它不再自己在 window、画布上听。
 //     每一下按下（施工单第 17 刀）：页面上不管落在哪，先交一次 pressAnywhere（带落没落在视口上、落点）；收的那一方答吃掉 = 这一下到此为止。点外面关菜单只在交互内核里定。
 //   视角（施工单第 13 刀，2026-12-11；user 12-11「照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」「只给摄像机用叫 LookX…现在只有摄像机用，叫 Look，中文沿用视角」）：
 //     设备层归类出视角手势、交 LookPointer，这里原样转成 LookInput 交 receiver.look；转 / 平移 / 缩放归摄像机模块 src/user-space/camera/，交不交给它归交互内核。输入模块不认识相机。
@@ -170,6 +172,21 @@ export interface InputReceiver {
  * （网页上是这一下的 composedPath，原样交给登记了地盘的菜单去认；交互内核只转手，不看里面）。
  */
 export interface PressAnywhereInput { readonly onViewport: boolean; readonly where: unknown }
+/**
+ * 只看、不拿走的口（施工单第 18 刀，2026-12-11）：输入模块交出去的东西各抄一份给它；它不答话、改不了这一下往哪走。
+ *   · key：键盘路由交给输入模块的每一下键（按下、抬起、连发都抄；回车、Esc 是换成「确定」「取消」之前的那一下）。键盘没交出来的（输入框里打的、输入法组字、模态的面开着）没有。
+ *   · press：落在视口上、没被吃掉的每一下指针按下（菜单开着时按在画布上只关了菜单的那一下没有）。
+ * 不是 InputReceiver 的成员：收的那一方（交互内核）一个，看的可以没有。
+ */
+export interface InputWatch {
+  key?(e: KeyEvent): void;
+  press?(e: WatchedPress): void;
+}
+/** 只看的口看到的一下按下：哪种设备、哪颗键（0 左、1 中、2 右；笔和手指是 0）、按下那一刻的修饰键（Ctrl 和 ⌘ 分开）。 */
+export interface WatchedPress {
+  readonly device: Device; readonly button: number;
+  readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly meta: boolean };
+}
 /** 输入闸里输入抽象层要问的口（src/controller/input-gate.ts 的 InputGate 满足；装配时递进来）。 */
 export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer" | "touch" | "wheel"): boolean }
 
@@ -177,7 +194,8 @@ export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
-export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void } = {}): { dispose(): void } {
+export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch } = {}): { dispose(): void } {
+  const watch = opts.watch;
   const sampleOf = (p: ToolPointer): InputSample => ({
     x: p.x, y: p.y, t: p.at ?? performance.now(),
     device: p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse", pressure: p.pressure ?? 0.5,
@@ -185,6 +203,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     vp: receiver.viewport(),
   });
   const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => {
+    watch?.key?.(e);
     const p = confirmCancelOf(e.key);   // 回车 = 确定、Esc = 取消：换成音位交，不再当键交（施工单第 15 刀）
     if (!p) { receiver.key(e); return; }
     if (e.kind === "down" && !e.repeat) receiver[p](e.beside ? { beside: true } : {});
@@ -221,7 +240,11 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
     onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
     onCursor: (p) => receiver.cursor(sampleOf(p)),
-    onAnyPress: (p) => receiver.pressAnywhere({ onViewport: p.onViewport, where: p.where }),   // 菜单开着时按在外面：关不关、吃不吃归交互内核（施工单第 17 刀）
+    onAnyPress: (p) => {   // 菜单开着时按在外面：关不关、吃不吃归交互内核（施工单第 17 刀）
+      const eaten = receiver.pressAnywhere({ onViewport: p.onViewport, where: p.where });
+      if (!eaten && p.onViewport) watch?.press?.({ device: p.device, button: p.button, mods: p.mods });   // 只看的口（第 18 刀）
+      return eaten;
+    },
     onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
   return { dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); } };

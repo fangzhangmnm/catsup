@@ -11,6 +11,8 @@ export interface KeyEvent {
         readonly ctrl: boolean;
         readonly alt: boolean;
     };
+    /** ⌘（Meta）按着。mods.ctrl 已经把它算进去了；这一格只给要分清按的是哪一颗的（显示按键；输入模块施工单第 18 刀）。 */
+    readonly meta: boolean;
     /** 按住不放的连发。 */
     readonly repeat: boolean;
     /** 键盘归旁边一个不模态的窗（参考窗、画布小窗），这一下只是知会：收的那一方只认文档的动作。缺 = 键盘归画布。 */

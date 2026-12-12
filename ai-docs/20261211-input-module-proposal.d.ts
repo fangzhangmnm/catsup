@@ -75,4 +75,10 @@ export interface InputReceiver {
   viewport(): { readonly w: number; readonly h: number };
 }
 /** 笔尖闪一圈（第 9 刀回写）：硬件驱动层的事。接线照笔的驱动交的特征（hardAt，这支笔报压感）当场报，不问音系、不问工具；attachInput 换成 client 坐标交出去，圈由界面画。 */
-export interface AttachInputOpts { readonly onHardPress?: (clientX: number, clientY: number) => void }
+export interface AttachInputOpts { readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch }
+/** 只看、不拿走的口（第 18 刀回写，2026-12-11 Claude Opus 5.5）：交出去的每一下键（KeyEvent，多了 meta = ⌘ 按着）、落在视口上没被吃掉的每一下按下各抄一份。
+ *  不是 InputReceiver 的成员，答不了什么。用处 = 显示按键（src/app/ui/key-cast.ts，自己不再在 window、画布上听）。 */
+export interface InputWatch {
+  key?(e: KeyEvent): void;
+  press?(e: { readonly device: Device; readonly button: number; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly meta: boolean } }): void;
+}
