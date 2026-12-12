@@ -2,15 +2,19 @@ import { type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
 import { type ConfirmCancelInput } from "./confirm-cancel.ts";
 import type { Device, RawKind, DeviceSample } from "../input-devices/device-model.ts";
+import type { LongPressCount } from "../input-devices/long-press.ts";
 import { type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 import type { Devices } from "../input-devices/devices.ts";
+import { type OnScreenKeys } from "../input-devices/on-screen-keys.ts";
 export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 export { PenDriver } from "../input-devices/pen.ts";
 export { Devices, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
 export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
+export { LongPressTimer, type LongPressCount, type LongPressAt, type LongPressDeps } from "../input-devices/long-press.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
+export { OnScreenKeys, type OnScreenModifier, type HeldModifiers } from "../input-devices/on-screen-keys.ts";
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
 export { PHONEME_OF_KEY, confirmCancelOf, type ConfirmCancel, type ConfirmCancelInput } from "./confirm-cancel.ts";
@@ -162,6 +166,15 @@ export interface WatchedPress {
         readonly meta: boolean;
     };
 }
+/**
+ * attachInput 交回的（施工单第 22 刀，2026-12-11）：keyboardPlace = 键盘现在归哪一块的那一点（不透明；网页上 = 那一下的 composedPath；还没有 = null）。
+ * 规矩（user 12-11 暂定）：有悬停的设备（鼠标、近屏的笔）= 指针底下那一块；没有悬停的（手指）= 最后按在哪一块；手势开着时不挪。
+ * 焦点在能打字的控件上照旧先给浏览器（键盘路由在这之前就分走了）。「这一点在不在我的地盘里」由宿主认，输入闸和这里都不看里面。
+ */
+export interface InputAttachment {
+    dispose(): void;
+    keyboardPlace(): unknown;
+}
 /** 输入闸里输入抽象层要问的口（src/controller/input-gate.ts 的 InputGate 满足；装配时递进来）。 */
 export interface InputGateLike extends KeyGate {
     admits(source: "key" | "pointer" | "touch" | "wheel"): boolean;
@@ -175,6 +188,9 @@ export declare function attachInput(canvas: HTMLCanvasElement, win: Window, rece
     readonly devices?: Devices;
     readonly onHardPress?: (clientX: number, clientY: number) => void;
     readonly watch?: InputWatch;
-}): {
-    dispose(): void;
-};
+    readonly onScreen?: OnScreenKeys;
+    /** 「键盘归哪一块」的那一点挪了（施工单第 22 刀）：where 不透明（网页上 = composedPath），在不在自己的地盘里由宿主认。 */
+    readonly onKeyboardPlace?: (where: unknown) => void;
+    /** 「在数长按」（笔重按之后停着；施工单第 24 刀）：画特效的那一方收，坐标 = client。 */
+    readonly onLongPress?: (e: LongPressCount) => void;
+}): InputAttachment;

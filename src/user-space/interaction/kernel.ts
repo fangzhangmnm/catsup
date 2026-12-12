@@ -684,7 +684,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const st = base.state, ph = base.phonologyOf(st.gesture?.tool ?? st.shortcutTool ?? st.tool);
       return {
         penLight: ph.penLight,   // 刀、环切、面、拉出、移动、旋转、缩放、复制声明了「hover」：笔轻按是悬停、重按才算点选
-        longPress: st.gesture === null && !st.shortcutTool ? ph.longPress : "none",   // 长按 = 右键只有选择工具声明（老程序同；UX 表第 41 件 12-02 放到所有工具，笔停着瞄准就被截走，12-11 收回）；手势里、快捷工具里不认
       };
     },
     viewport: () => deps.vp,

@@ -1,3 +1,4 @@
+import { type LongPressCount } from "./long-press.ts";
 import type { Devices } from "./devices.ts";
 import type { Device } from "./device-model.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
@@ -50,7 +51,7 @@ export interface WheelPointer {
  * 视角手势的一下（施工单第 13 刀）。哪一下是视角手势由这里归类：鼠标左键以外的键按着拖；没见过笔的设备上单指拖、见过笔以后的单指拖；两指（手掌、幽灵指针、
  * 笔按着时凑成的双指没动够 UNLOCK_PX 之前都不算）。
  *   · how：mouse = 鼠标（button = 按着的那颗，ev.button：1 中键、2 右键……）；finger = 一根手指；twoFingers = 两根手指（dx / dy = 质心挪的）。手指的 button = -1。
- *   · shiftKey / ctrlKey / altKey：这根指针按下那一刻的修饰键（原样，不含键名芯片锁住的；这一下拖的意思从按下起不变，老文件就是按下时定转还是平移）。
+ *   · shiftKey / ctrlKey / altKey：这根指针按下那一刻的修饰键（含屏幕上按着的修饰键；这一下拖的意思从按下起不变，老文件就是按下时定转还是平移）。
  *   · dx / dy：这一下挪了多少（画布 CSS px）。pinch：两指 = 上一下指距 / 这一下指距（> 1 = 捏拢）；指距太小量不准、或者不是两指 = null。
  *   · x / y：那一点（画布本地；两指 = 质心）。toolHeld：这一刻有工具指针按着（笔按住拖的中途）。
  */
@@ -96,23 +97,34 @@ export interface GestureOpts {
     toolBlocked?(): boolean;
     /** 右键（施工单第 16 刀，2026-12-11 由 onContext 改名）：鼠标右键（没拖成视角）/ 笔、手指长按（没动）→ 在这一点交一下右键，不分手势里外；弹菜单还是问工具不归这里。坐标 = 画布本地 + client。 */
     onRightClick?(x: number, y: number, clientX: number, clientY: number): void;
-    /** 没键盘时点键名芯片锁住的修饰键（= 一直按着；app/mfd.ts）。 */
-    latched?(): {
-        shift: boolean;
-        ctrl: boolean;
-        alt: boolean;
+    /** 屏幕上的修饰键这一刻按着哪几颗（on-screen-keys.ts；2026-12-11 由老程序的 latched 换来）：并进每一下指针、视角、滚轮、按下带的修饰键，和实体键盘的一样。 */
+    heldKeys?(): {
+        readonly shift: boolean;
+        readonly ctrl: boolean;
+        readonly alt: boolean;
     };
-    /** 长按是否可用（main：只在选择工具里）。 */
-    longPressEnabled?(): boolean;
+    /** 「在数长按」（笔重按之后停着；./long-press.ts 的 LongPressCount）：画特效的那一方收。 */
+    onLongPress?(e: LongPressCount): void;
     /** 认设备（devices.ts）：每一下指针记一笔。 */
     devices?: Devices;
     /** 页面上每一下指针按下（不管落在画布上还是界面元素上，AnyPress）：答 true = 吃掉。document 捕获阶段问，排在画布自己的监听前面。 */
     onAnyPress?(p: AnyPress): boolean;
     /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */
     onCursor?(p: ToolPointer): void;
+    /**
+     * 「键盘归哪一块」的那一点挪了（输入模块施工单第 22 刀，2026-12-11）：where = 这一下的 composedPath，不透明。
+     * 有悬停的设备（鼠标、近屏的笔）每挪一下、每按一下都报；手指只在按下时报（user 12-11 暂定：「有悬停的看指针在哪，没有悬停的看最后按在哪」）。
+     * 手势开着时不报：键盘跟着手势走（G 拖着经过别的窗，打数、回车照旧进这一下）。
+     */
+    onKeyboardPlace?(where: unknown): void;
 }
 export declare function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, opts: GestureOpts): {
     dispose(): void;
     penEverSeen(): boolean;
     lastPointer(): ToolPointer | null;
+    /** 笔的驱动判到一下重按（画布本地坐标；这支笔报压感）：长按从这里起算（第 24 刀）。 */
+    penHard(at: {
+        readonly x: number;
+        readonly y: number;
+    }): void;
 };

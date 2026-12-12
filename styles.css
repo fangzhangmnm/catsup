@@ -561,6 +561,14 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .press-pulse { position: fixed; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 2px solid #ffd21f; box-shadow: 0 0 0 1px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.35); border-radius: 50%; pointer-events: none; z-index: 60; animation: press-pulse 260ms ease-out forwards; }
 @keyframes press-pulse { from { transform: scale(.35); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .press-pulse { animation: press-pulse-still 260ms linear forwards; } @keyframes press-pulse-still { from { opacity: .9; } to { opacity: 0; } } }
+/* 在数长按：笔重按之后停着，一圈黄色排满 = 右键（src/app/ui/press-pulse.ts 的 longPressRing；输入模块施工单第 24 刀）。fill = 第一个光圈排满，second = 外面另起一圈 */
+.long-press-ring { position: fixed; pointer-events: none; z-index: 60; }
+.long-press-ring svg { display: block; overflow: visible; }
+.long-press-ring circle { fill: none; stroke-width: 3; }
+.long-press-ring .track { stroke: rgba(0,0,0,.35); stroke-width: 4; }
+.long-press-ring .arc { stroke: #ffd21f; stroke-linecap: round; animation: long-press-fill var(--lp-ms) linear forwards; }
+@keyframes long-press-fill { from { stroke-dashoffset: var(--lp-c); } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .long-press-ring .arc { animation: none; stroke-dashoffset: 0; opacity: .7; } }
 /* 键名芯片（MFD；app/mfd.ts，账本 UX19）：提示行上面一排固定槽位；能点的芯片带底、只显示的（修饰键）是描边 */
 .mfd { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; pointer-events: auto; text-shadow: none; flex-wrap: wrap; }
 .mfd[hidden] { display: none; }
