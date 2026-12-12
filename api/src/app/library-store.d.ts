@@ -1,6 +1,8 @@
 import { requestStoragePersistence } from "@internal/store";
 import type { Store, DocKind, StoreUI } from "@internal/store";
 export declare const DOC_KINDS: readonly DocKind[];
+/** 加密件的封面：明文的包 → 包里那张缩略图的字节（没有、不是 zip 包 = null = 外壳里那一格空着）。 */
+export declare function peekOfPackage(plain: Blob): Promise<Uint8Array | null>;
 export declare const auth: import("@internal/store").OneDriveAuth;
 /** 问云端一次、真走一趟网（闸门「离线继续」期间静默再试用）：名字不存在 = 云端答了，也算通；不通 = 抛。不经同步库：选了离线时同步库不出网。 */
 export declare function cloudReachable(): Promise<void>;

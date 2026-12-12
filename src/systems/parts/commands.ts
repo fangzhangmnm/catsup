@@ -13,9 +13,9 @@ import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.
 import { copyJson, type Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
-import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
+import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PLACEMENT_SCHEMA, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-schema.ts";
+import { PLACEMENT_SCHEMA, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type TransformArg } from "../api/transform-schema.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { IDENTITY, axisAngleOf, fold, originMoved, overParent, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
@@ -71,8 +71,8 @@ function writeBlock(block: Json | undefined, p: Vec3, R: Mat3 | null, S: Vec3 | 
 
 // ---- 参数里的一块变换 ----
 const vec3Shape = VEC3_SCHEMA, transformShape = TRANSFORM_SCHEMA;   // 三条变换的命令共用的样子（src/systems/api/transform-schema.ts）
-const OWNER: Param = { schema: { kind: "guid" }, doc: "The asset whose parts list is edited." };
-const PARTS_P: Param = { schema: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." };
+const OWNER = { schema: { kind: "guid" }, doc: "The asset whose parts list is edited." } as const satisfies Param;
+const PARTS_P = { schema: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." } as const satisfies Param;
 
 function zeroAxis(cmd: string, t: TransformArg | PlacementArg | undefined): void {
   if (t?.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "rotation.axis is zero");
@@ -92,7 +92,7 @@ function overrideOf(t: PlacementArg | undefined): { [k: string]: Json } | null {
 }
 
 // ---- 六条 ----
-const TRANSFORM_CMD: ApiCommandSpec = {
+const TRANSFORM_CMD = defineCommand({
   name: "part.transform",
   doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scale_axes_rotation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
   params: {
@@ -101,12 +101,12 @@ const TRANSFORM_CMD: ApiCommandSpec = {
     pivot: { schema: vec3Shape, optional: true, doc: "The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin)." },
   },
   run(ctx, a) {
-    const C = "part.transform", owner = a.owner as Guid, ids = a.parts as string[], t = a.transform as TransformArg;
+    const C = "part.transform", owner = a.owner, ids = a.parts, t = a.transform;
     zeroAxis(C, t);
     if (t.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
     const items = itemsOf(C, listOf(C, ctx, owner), owner, ids);
     if (!t.translation && !t.rotation && !t.scale) return;
-    const f: Fold = { center: (a.pivot as Vec3 | undefined) ?? [0, 0, 0], scale: t.scale ?? null, scaleFrame: t.scale && t.scale_axes_rotation ? rotationOf(t.scale_axes_rotation.axis, t.scale_axes_rotation.angle) : null, rotation: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, move: t.translation ?? null };
+    const f: Fold = { center: a.pivot ?? [0, 0, 0], scale: t.scale ?? null, scaleFrame: t.scale && t.scale_axes_rotation ? rotationOf(t.scale_axes_rotation.axis, t.scale_axes_rotation.angle) : null, rotation: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : null, move: t.translation ?? null };
     const values = items.map((it) => {
       const block = blockOf(ctx, it), pl = placementOf(C, it.guid, block), r = fold(pl, f);
       if (r === "shear") cancel(C, "wouldShear", { part: it.guid }, `this scale would shear part ${it.guid} (its axes are tilted against the axes of the scale); a placement can't hold a shear`);
@@ -114,7 +114,7 @@ const TRANSFORM_CMD: ApiCommandSpec = {
     });
     call(ctx, "document.part.set_property", { owner, parts: ids, property: TRANSFORM, values });
   },
-};
+});
 
 // 多摆一份；给了 dest = 摆进另一个主人（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2；user 12-06：不立拷贝系统，duplicate 加 dest，名字和 Blender 对齐）。
 //   同一份文件里部件照 GUID 指着定义，换一个主人摆不用抄任何定义：在 dest 的部件清单里 document.part.add（同一个定义、同样的覆盖、新的 GUID）。
@@ -124,7 +124,7 @@ const placementArg = (cmd: string, where: string, t: PlacementArg): Placement =>
   if (t.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, `${where}: rotation.axis is zero`);
   return { p: t.position ?? [0, 0, 0], R: t.rotation ? rotationOf(t.rotation.axis, t.rotation.angle) : IDENTITY, S: t.scale ?? [1, 1, 1] };
 };
-const DUPLICATE_CMD: ApiCommandSpec = {
+const DUPLICATE_CMD = defineCommand({
   name: "part.duplicate",
   doc: "Places each of the given parts once more: the same asset, the same overrides, a new guid. Without dest: in the same owner, each copy right after its original. With dest (as Blender's duplicate takes a destination): the copies go last in dest's parts, in the given order, and stay where the originals are in the world — route says how to get from the owner's layer to dest's layer. Refused when a copy can't stay in place (it would need a shear, a mirror, or a scale of 0: cannotKeepPlace) or when dest is, or is inside, an asset being placed (wouldLoop).",
   params: {
@@ -134,7 +134,7 @@ const DUPLICATE_CMD: ApiCommandSpec = {
     route: { schema: ROUTE_SCHEMA, optional: true, doc: "Only with dest: the way from the owner's layer to dest's layer (default: both have the same coordinates)." },
   },
   run(ctx, a) {
-    const C = "part.duplicate", owner = a.owner as Guid, ids = a.parts as string[], news = a.new_parts as string[], dest = a.dest as Guid | undefined, route = a.route as RouteArg | undefined;
+    const C = "part.duplicate", owner = a.owner, ids = a.parts, news = a.new_parts, dest = a.dest, route = a.route;
     if (news.length !== ids.length) cancel(C, "badArgs", {}, "new_parts is a list as long as parts");
     if (dest === undefined && route !== undefined) cancel(C, "badArgs", {}, "route is only for dest");
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids);
@@ -164,13 +164,13 @@ const DUPLICATE_CMD: ApiCommandSpec = {
       call(ctx, "document.part.add", { owner: dest, entry: { guid: news[i], asset: it.asset.ref, ...(ov && Object.keys(ov).length ? { override: ov } : {}) } });
     });
   },
-};
+});
 
 // 换主人，世界里不动（2026-12-06，Claude Fable 5.2；层级窗口里拖一行到别的行上；讨论 ai-docs/talks/20261206-hierarchy-window-architecture.md）。
 //   名字照 Blender 的 Parent Set（Keep Transform）。做法和 part.duplicate 带 dest 是同一条路线、同一份算术，只是不多摆一份：
 //   document.part.set_owner（GUID 不变、里面的东西不动），再把顺着 route 折出来的摆放写成这个部件的覆盖；给了 before = 再排到那一个前面。
 //   「世界里不动」是对 route 说的那一条路说的：原来的主人别处也有人摆着 = 那几处一起少掉这一份（文件模型 API 的 setOwner 本来的意思）。
-const SET_PARENT_CMD: ApiCommandSpec = {
+const SET_PARENT_CMD = defineCommand({
   name: "part.set_parent",
   doc: "Moves the given parts into another owner's parts list, keeping their guids, and they stay where they are in the world (as Blender's Parent Set with Keep Transform): route is the way from the owner's layer to the new owner's layer, the same as part.duplicate's. They go last in the new owner's parts in the given order, or just before `before`. Refused when a part places the new owner or something it is inside (wouldLoop), or can't stay in place (cannotKeepPlace: it would need a shear, a mirror, or a scale of 0). Every other place the old owner is placed loses these parts too.",
   params: {
@@ -180,7 +180,7 @@ const SET_PARENT_CMD: ApiCommandSpec = {
     before: { schema: { kind: "string" }, optional: true, doc: "A part in the new owner's parts: the moved parts go just before it (default: last)." },
   },
   run(ctx, a) {
-    const C = "part.set_parent", owner = a.owner as Guid, ids = a.parts as string[], to = a.new_owner as Guid, route = a.route as RouteArg | undefined, before = a.before as string | undefined;
+    const C = "part.set_parent", owner = a.owner, ids = a.parts, to = a.new_owner, route = a.route, before = a.before;
     if (to === owner) cancel(C, "badArgs", {}, "new_owner is the current owner (to change the order, use document.part.reorder)");
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), into = listOf(C, ctx, to, "new_owner"), there = new Set(into.map((x) => x.guid));
     for (const it of items) if (there.has(it.guid)) cancel(C, "partAlreadyInOwner", { part: it.guid, owner: to }, `part ${it.guid} is already in the parts of ${to}`);
@@ -203,9 +203,9 @@ const SET_PARENT_CMD: ApiCommandSpec = {
     movedIds.forEach((g, i) => { const m = moved[i]; if (m) call(ctx, "document.part.set_property", { owner: to, parts: [g], property: TRANSFORM, values: [m] }); });
     if (before !== undefined) for (const g of movedIds) call(ctx, "document.part.reorder", { owner: to, part: g, before });
   },
-};
+});
 
-const CREATE_PARENT_CMD: ApiCommandSpec = {
+const CREATE_PARENT_CMD = defineCommand({
   name: "part.create_parent",
   doc: "Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.",
   params: {
@@ -217,7 +217,7 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     geometry_type: { schema: { kind: "string" }, optional: true, doc: "The new definition's geometry type (default \"empty\"); written as given, like part.add_child's." },
   },
   run(ctx, a) {
-    const C = "part.create_parent", owner = a.owner as Guid, ids = a.parts as string[], asset = a.new_asset as Guid, part = a.new_part as string, t = a.placement as PlacementArg | undefined;
+    const C = "part.create_parent", owner = a.owner, ids = a.parts, asset = a.new_asset, part = a.new_part, t = a.placement;
     zeroAxis(C, t);
     const L = listOf(C, ctx, owner);
     itemsOf(C, L, owner, ids);
@@ -234,7 +234,7 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
         return writeBlock(block, r.p, t.rotation ? r.R : null, t.scale ? r.S : null);   // 新父亲不转 = 孩子的旋转原样（算出来也一样，不重新折一遍）；不缩 = 缩放原样
       });
     }
-    call(ctx, "document.asset.add", { asset: asset, type: "definitions", properties: newDefinitionProperties((a.geometry_type as string | undefined) ?? "empty", a.name) });
+    call(ctx, "document.asset.add", { asset: asset, type: "definitions", properties: newDefinitionProperties((a.geometry_type) ?? "empty", a.name) });
     const parentPart: { [k: string]: Json } = { guid: part, asset }, ov = overrideOf(t);
     if (ov) parentPart.override = ov;
     const movedIds = ordered.map((x) => x.guid);   // 先记下来：下面一写，清单里读出来的那几项就不是现在的了（第 10 刀开着开发检查跑出来的）
@@ -242,9 +242,9 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     for (const g of movedIds) call(ctx, "document.part.set_owner", { owner, part: g, new_owner: asset });
     if (moved) call(ctx, "document.part.set_property", { owner: asset, parts: movedIds, property: TRANSFORM, values: moved });
   },
-};
+});
 
-const MAKE_UNIQUE_CMD: ApiCommandSpec = {
+const MAKE_UNIQUE_CMD = defineCommand({
   name: "part.make_unique",
   doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy. What that asset owns (points at with { own }, level after level; document.dependency.ownClosure lists it) is copied along, each to the new guid given in owned, and the copy owns the copies; if owned leaves one out nothing is done (ownedNotCopied names what is missing).",
   params: {
@@ -252,22 +252,22 @@ const MAKE_UNIQUE_CMD: ApiCommandSpec = {
     owned: { schema: { kind: "map", keys: "string", of: { kind: "guid" }, allowEmpty: true }, optional: true, doc: "Old guid to new guid for each thing the asset owns (default: none)." },
   },
   run(ctx, a) {
-    const C = "part.make_unique", owner = a.owner as Guid, ids = a.parts as string[], guid = a.new_asset as Guid;
+    const C = "part.make_unique", owner = a.owner, ids = a.parts, guid = a.new_asset;
     const assets = new Set(itemsOf(C, listOf(C, ctx, owner), owner, ids).map((it) => it.asset.ref));
     if (assets.size !== 1) cancel(C, "partsPlaceDifferentAssets", {}, "the parts don't all place the same thing");
     const asset = [...assets][0];
     if (!ctx.reader.has(asset)) cancel(C, "assetNotFound", { guid: asset }, `the parts place ${asset}, which is not there`);
     if (ctx.reader.has(guid)) cancel(C, "guidAlreadyUsed", { guid }, `guid ${guid} is already there`);
     // 绘制工单第 9 刀（2026-12-10）：抄一组（归属的引用指着的东西跟着抄、改指）；原来叫的是底层的 document.asset.copy
-    const owned = (a.owned as Readonly<Record<string, Guid>> | undefined) ?? {};
+    const owned = a.owned ?? {};
     const pairs: [Guid, Guid][] = [[asset, guid]];
     for (const o of Object.keys(owned).sort()) { if (o === asset) cancel(C, "badArgs", {}, `owned names ${asset}, the asset itself`); pairs.push([o as Guid, owned[o]]); }
     call(ctx, "document.asset.shallow_copy", { pairs });
     call(ctx, "document.part.set_asset", { owner, parts: ids, asset: guid });
   },
-};
+});
 
-const ADD_CHILD_CMD: ApiCommandSpec = {
+const ADD_CHILD_CMD = defineCommand({
   name: "part.add_child",
   doc: "Makes a new empty definition of the given geometry type (no geometry yet) and places it last in the owner's parts. The geometry type is written as given; whether this program has an engine for it is not checked here.",
   params: {
@@ -279,7 +279,7 @@ const ADD_CHILD_CMD: ApiCommandSpec = {
     placement: { schema: PLACEMENT_SCHEMA, optional: true, doc: "Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled)." },
   },
   run(ctx, a) {
-    const C = "part.add_child", owner = a.owner as Guid, asset = a.new_asset as Guid, part = a.new_part as string, type = a.geometry_type as string, t = a.placement as PlacementArg | undefined;
+    const C = "part.add_child", owner = a.owner, asset = a.new_asset, part = a.new_part, type = a.geometry_type, t = a.placement;
     zeroAxis(C, t);
     if (!type) cancel(C, "badArgs", {}, "geometry_type is empty");
     if (t?.scale && t.scale.some((x) => x === 0)) cancel(C, "badArgs", {}, "a scale of 0 can't be undone");
@@ -291,7 +291,7 @@ const ADD_CHILD_CMD: ApiCommandSpec = {
     if (ov) p.override = ov;
     call(ctx, "document.part.add", { owner, entry: p });
   },
-};
+});
 
 // 改原点（部件引擎工单第 8 刀）。user 10-26：「我建议是原点挪几何，因为是低频commitment，改画画坐标架不挪」。
 // 这条命令只统筹，三步：① 这个定义的整份几何挪回去 —— 交给管这种几何的那一家的命令（问 API 的登记 ctx.geometryCommand；这里不认识任何一种几何）；
@@ -319,7 +319,7 @@ function moverOf(C: string, ctx: CommandContext, asset: Guid): string | undefine
   if (!mover && ctx.reader.domains(asset).length) cancel(C, "noGeometryCommand", { guid: asset, geometryType: type ?? "unknown" }, `${asset} has geometry of type ${type ?? "unknown"}, and no engine can move that as a whole`);
   return mover;
 }
-const SET_ORIGIN_CMD: ApiCommandSpec = {
+const SET_ORIGIN_CMD = defineCommand({
   name: "part.set_origin",
   doc: "Moves the origin of a definition to the given point of its current coordinates, and optionally turns its axes (rotation), and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its placement compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, when it has geometry no engine can move as a whole, or when turning the axes would give a part that places it a shear (its scale is not uniform; wouldShear).",
   params: {
@@ -328,7 +328,7 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
     rotation: { schema: { kind: "record", fields: { axis: { schema: vec3Shape, doc: "Not zero; need not be unit length." }, angle: { schema: { kind: "number" }, doc: "Degrees." } } }, optional: true, doc: "The new axes: the current axes turned by this rotation (about the new origin). Default: the axes stay." },
   },
   run(ctx, a) {
-    const C = "part.set_origin", asset = a.asset as Guid, o = a.origin as Vec3, rot = a.rotation as { axis: Vec3; angle: number } | undefined;
+    const C = "part.set_origin", asset = a.asset, o = a.origin, rot = a.rotation;
     zeroAxis(C, rot ? { rotation: rot } : undefined);
     const own = listOf(C, ctx, asset), placed = placersOf(C, ctx, asset), mover = moverOf(C, ctx, asset);
     const turn = rot && rot.angle % 360 !== 0 ? rot : null;
@@ -351,13 +351,12 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
     if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: back, ...pivot });
     placed.forEach(({ owner, items }, i) => call(ctx, "document.part.set_property", { owner, parts: items.map((x) => x.guid), property: TRANSFORM, values: values[i] }));
   },
-};
+});
 
 /** 自动焊接的参数（part.explode、part.join 共用一份说明和查法）。 */
 const WELD_DOC = "Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.merge with group by_distance and only_unselected): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.";
-function weldOf(cmd: string, a: { readonly [k: string]: unknown }): number | null {
-  if (a.weld === undefined) return null;
-  const d = a.weld as number;
+function weldOf(cmd: string, d: number | undefined): number | null {
+  if (d === undefined) return null;
   if (!Number.isFinite(d) || d < 0) cancel(cmd, "badArgs", {}, `weld: ${d} must be a number, 0 or more`);
   return d;
 }
@@ -373,7 +372,7 @@ function weldOf(cmd: string, a: { readonly [k: string]: unknown }): number | nul
 //   每一份 P 的几何抄进主人自己的几何之后，抄进来的那几行（抄的那条命令交回的）焊到主人里此刻别的东西上（管这种几何的那一家声明的 weldElements）：
 //   一份里面自己的点不互相焊（各自的拓扑不动），份和份之间、份和主人原来的之间焊。一份一份照给的先后做，后面的也焊到前面抄进来的上。
 //   装进新建的子物体的那几份没有可以焊上去的东西，不焊。这种几何没有 weldElements = 不焊、说 weldSkipped。
-const EXPLODE_CMD: ApiCommandSpec = {
+const EXPLODE_CMD = defineCommand({
   name: "part.explode",
   doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
   params: {
@@ -384,7 +383,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
     weld: { schema: { kind: "number" }, optional: true, doc: WELD_DOC },
   },
   run(ctx, a, comment) {
-    const C = "part.explode", weld = weldOf(C, a), owner = a.owner as Guid, ids = a.parts as string[], news = a.new_parts as string[], childAssets = a.new_child_assets as Guid[] | undefined, childParts = a.new_child_parts as string[] | undefined;
+    const C = "part.explode", weld = weldOf(C, a.weld), owner = a.owner, ids = a.parts, news = a.new_parts, childAssets = a.new_child_assets, childParts = a.new_child_parts;
     for (const [k, v] of [["new_child_assets", childAssets], ["new_child_parts", childParts]] as const) if (v && v.length !== ids.length) cancel(C, "badArgs", {}, `${k} is a list as long as parts`);
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), ownerType = geometryTypeName(ctx.reader, owner);
     // 先全读全查
@@ -393,7 +392,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
       const D = it.asset.ref, inner = listOf(C, ctx, D, "the placed asset");
       const block = blockOf(ctx, it), t = block === undefined ? {} : parseTransform(block);
       if (!t) cancel(C, "transformUnreadable", { part: it.guid }, `the transform of part ${it.guid} can't be read`);
-      const up = copyJson({ ...(t.position ? { position: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}), ...(t.scale ? { scale: t.scale } : {}) } as unknown as Json, "part.explode: placement") as unknown as PlacementArg;
+      const up = copyJson({ ...(t.position ? { position: t.position } : {}), ...(t.rotation ? { rotation: t.rotation } : {}), ...(t.scale ? { scale: t.scale } : {}) }, "part.explode: placement") as PlacementArg;
       const type = geometryTypeName(ctx.reader, D), hasGeometry = ctx.reader.domains(D).length > 0;
       const copier = hasGeometry && type !== null ? ctx.geometryCommand(type, "duplicateAll") : undefined;
       if (hasGeometry && !copier) cancel(C, "noGeometryCommand", { guid: D, geometryType: type ?? "unknown" }, `${D} has geometry of type ${type ?? "unknown"}, and no engine can copy that as a whole`);
@@ -408,7 +407,7 @@ const EXPLODE_CMD: ApiCommandSpec = {
     const need = plans.reduce((n, p) => n + p.inner.length, 0);
     if (news.length !== need) cancel(C, "needPartGuids", { count: need }, `${need} parts come out, new_parts has ${news.length}`);
     for (const p of plans) {
-      const route: { readonly [k: string]: Json } = Object.keys(p.up).length ? { route: { up: [p.up] } as unknown as Json } : {};
+      const route: { readonly [k: string]: Json } = Object.keys(p.up).length ? { route: { up: [p.up] } } : {};
       if (p.inner.length) call(ctx, "part.duplicate", { owner: p.D, parts: p.inner, new_parts: p.guids, dest: owner, ...route });
       if (p.copier && p.fits) {
         const rows = call(ctx, p.copier, { asset: p.D, dest: owner, ...route }) as { readonly points?: readonly number[] } | undefined;
@@ -419,19 +418,19 @@ const EXPLODE_CMD: ApiCommandSpec = {
         }
       }
       else if (p.copier && p.child) {
-        call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { placement: p.up as unknown as Json } : {}) });
+        call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { placement: p.up } : {}) });
         call(ctx, p.copier, { asset: p.D, dest: p.child.asset });
         comment({ code: "geometryWentIntoChild", part: p.part, child: p.child.part, geometryType: p.type!, why: `${C}: ${owner} can't hold ${p.type} geometry itself; the geometry of part ${p.part} went into the new child ${p.child.part}` });
       }
     }
     call(ctx, "document.part.delete", { owner, parts: ids });
   },
-};
+});
 
 // 合并进这一个（「把其余的合并进这个」；部件引擎工单第 10 刀留下的，2026-12-06 Claude Opus 5.5）。照老程序（src/editor/editor.ts mergeAtContextPoint；ai-docs/20261028-object-layer-and-clipboard-design.md「合并 = 宏」）：
 //   其余的每一份挪进留下的那一份摆的定义、世界里不动（同 part.create_parent 的挪法），再在里面 part.explode（种类对不上 = 装进新建的子物体，同炸开）。一步、进撤销。
 //   留下的那一份摆的定义别处也有人摆着 = 那几处跟着多出这些东西（定义只有一份；要只改这一处先做成唯一）。
-const MERGE_INTO_CMD: ApiCommandSpec = {
+const MERGE_INTO_CMD = defineCommand({
   name: "part.join",
   doc: "Merges the given parts into one more part of the same owner, as the old program's \"merge the rest into this one\": each given part is moved into the asset that part places, staying where it is in the world, and exploded there (see part.explode: its own parts get new guids, its geometry is copied as a whole, or into a new child when that asset can't hold it). Every place that asset is placed shows the merged things. Refused when a given part places that asset or something it is inside (wouldLoop), or can't stay in place under it (cannotKeepPlace).",
   params: {
@@ -444,8 +443,8 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
     weld: { schema: { kind: "number" }, optional: true, doc: "As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld." },
   },
   run(ctx, a) {
-    const C = "part.join"; weldOf(C, a);
-    const owner = a.owner as Guid, into = a.into as string, ids = a.parts as string[];
+    const C = "part.join"; weldOf(C, a.weld);
+    const owner = a.owner, into = a.into, ids = a.parts;
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids);
     if (ids.includes(into)) cancel(C, "badArgs", {}, `into ${into} is one of parts`);
     const T = itemsOf(C, L, owner, [into])[0], D = T.asset.ref;
@@ -459,15 +458,15 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
     const movedIds = items.map((x) => x.guid);   // 先记下来：下面一写，清单里读出来的那几项就不是现在的了
     for (const g of movedIds) call(ctx, "document.part.set_owner", { owner, part: g, new_owner: D });
     call(ctx, "document.part.set_property", { owner: D, parts: movedIds, property: TRANSFORM, values: moved });
-    call(ctx, "part.explode", { owner: D, parts: movedIds, new_parts: a.new_parts as Json, ...(a.new_child_assets ? { new_child_assets: a.new_child_assets as Json } : {}), ...(a.new_child_parts ? { new_child_parts: a.new_child_parts as Json } : {}), ...(a.weld !== undefined ? { weld: a.weld as Json } : {}) });
+    call(ctx, "part.explode", { owner: D, parts: movedIds, new_parts: a.new_parts, ...(a.new_child_assets ? { new_child_assets: a.new_child_assets } : {}), ...(a.new_child_parts ? { new_child_parts: a.new_child_parts } : {}), ...(a.weld !== undefined ? { weld: a.weld } : {}) });
   },
-};
+});
 
 // 原点复位（2026-12-06，Claude Opus 5.5；UX 表第 93 件；user 12-06：「原点复位、应用缩放：比接线多一步，要先补两条系统层的命令，做法和改组件原点一样」）。
 //   【读法，Claude Opus 5.5 定的：新程序里「复位到哪」没谈过】照 Blender 的 Apply Location：给的这一份部件的位置归零（它摆的定义的原点挪到外面这一层的原点上），
 //   旋转、缩放不动，世界里不动。做法 = 算出那个原点在定义自己的坐标里是哪一点（o = −diag(S)⁻¹·Rᵀ·p），交给 part.set_origin；摆着同一个定义的别的部件由那一条一起补。
 const AXES = ["x", "y", "z"] as const;
-const RESET_ORIGIN_CMD: ApiCommandSpec = {
+const RESET_ORIGIN_CMD = defineCommand({
   name: "part.reset_origin",
   doc: "Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero (or only the given components of it, in the owner's coordinates), its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).",
   params: {
@@ -475,7 +474,7 @@ const RESET_ORIGIN_CMD: ApiCommandSpec = {
     axes: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "x / y / z: which components of the part's position become zero, in the owner's coordinates (2026-12-11; the origin tool's per-axis buttons). Default: all three." },
   },
   run(ctx, a) {
-    const C = "part.reset_origin", owner = a.owner as Guid, part = a.part as string, which = new Set((a.axes as string[] | undefined) ?? AXES);
+    const C = "part.reset_origin", owner = a.owner, part = a.part, which = new Set((a.axes) ?? AXES);
     for (const x of which) if (!(AXES as readonly string[]).includes(x)) cancel(C, "badArgs", {}, `axes: ${x} is not x, y or z`);
     const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), block = blockOf(ctx, it), pl = placementOf(C, part, block);
     if (pl.S.some((x) => x === 0)) cancel(C, "zeroScale", { part }, `part ${part} has a scale of 0; its origin can't be found back`);
@@ -490,17 +489,17 @@ const RESET_ORIGIN_CMD: ApiCommandSpec = {
       if (want.some((x, i) => x !== q.p[i])) call(ctx, "document.part.set_property", { owner, parts: [part], property: TRANSFORM, values: [writeBlock(b, want, null, null)] });
     }
   },
-};
+});
 
 // 轴对齐（2026-12-11，Claude Opus 5.5；user 12-11：「rotate和scale怎么办，就是轴对齐，xyz all复位，应用缩放大概这么几个选项」）：照 Blender 的 Apply Rotation——
 //   这一份部件的旋转烘进它摆的定义，这一份的轴和主人的轴对齐（旋转归零），世界里不动。= part.set_origin 不挪原点、只把轴转过这一份的旋转（Rᵀ 的那一转；
 //   摆着同一个定义的别的部件由那一条补）。缩放不均匀 = 转了会带切变，part.set_origin 拒（wouldShear）：先应用缩放。
-const ALIGN_AXES_CMD: ApiCommandSpec = {
+const ALIGN_AXES_CMD = defineCommand({
   name: "part.align_axes",
   doc: "Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is: a part whose scale is not uniform would shear (wouldShear; apply its scale first).",
   params: { owner: OWNER, part: { schema: { kind: "string" }, doc: "The part, in the owner's parts." } },
   run(ctx, a) {
-    const C = "part.align_axes", owner = a.owner as Guid, part = a.part as string;
+    const C = "part.align_axes", owner = a.owner, part = a.part;
     const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), block = blockOf(ctx, it), pl = placementOf(C, part, block);
     const { axis, angle } = axisAngleOf(pl.R);
     if (angle === 0) return;
@@ -509,19 +508,19 @@ const ALIGN_AXES_CMD: ApiCommandSpec = {
     const after = partsOf(ctx.reader, owner), now = after === "unreadable" ? undefined : after.find((x) => x.guid === part);
     if (now) { const b = blockOf(ctx, now), q = placementOf(C, part, b); if (axisAngleOf(q.R).angle !== 0) call(ctx, "document.part.set_property", { owner, parts: [part], property: TRANSFORM, values: [writeBlock(b, q.p, IDENTITY, null)] }); }
   },
-};
+});
 
 // 应用缩放（2026-12-06，Claude Opus 5.5；UX 表第 93 件）。照老程序（src/editor/ops.ts 的 applyScale）和 Blender 的 Apply Scale：给的这一份部件的缩放烘进它摆的定义，
 //   这一份的缩放归一，世界里不动。三步（和改原点同一种做法）：① 定义的整份几何沿自己的轴乘这一份的缩放 —— 管这种几何的那一家（transformAll）；
 //   ② 定义里的直接部件跟着乘 —— part.transform（孩子和定义的轴斜着、缩放又不均匀 = 带切变，那一条拒，这一条跟着不做）；
 //   ③ 摆着这个定义的每一份部件的缩放各除以这一份的缩放（这一份 = 1，别的照比例），位置、旋转不动。
 //   缩放有 0 = 拒（zeroScale）；有负的（镜像）= 拒（mirrored：几何翻面是管几何的那一家的事，这里不知道怎么翻；老程序把镜像也烘进去，新程序没做）。
-const APPLY_SCALE_CMD: ApiCommandSpec = {
+const APPLY_SCALE_CMD = defineCommand({
   name: "part.apply_scale",
   doc: "Bakes a part's scale into the asset it places, as Blender's Apply Scale: the asset's whole geometry (the transformAll command its engine declares) and its own parts (part.transform) are scaled along its axes by the part's scale, the part's scale becomes 1, and every other part placing the same asset gets its scale divided by it; nothing moves in the world. Refused as part.set_origin is, when the scale has a 0 (zeroScale) or is negative (mirrored), or when a child would shear (wouldShear).",
   params: { owner: OWNER, part: { schema: { kind: "string" }, doc: "The part, in the owner's parts." } },
   run(ctx, a) {
-    const C = "part.apply_scale", owner = a.owner as Guid, part = a.part as string;
+    const C = "part.apply_scale", owner = a.owner, part = a.part;
     const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), S = placementOf(C, part, blockOf(ctx, it)).S, asset = it.asset.ref;
     if (S.every((x) => x === 1)) return;
     if (S.some((x) => x === 0)) cancel(C, "zeroScale", { part }, `part ${part} has a scale of 0`);
@@ -536,13 +535,13 @@ const APPLY_SCALE_CMD: ApiCommandSpec = {
     if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: scale });
     placed.forEach(({ owner: o, items }, i) => call(ctx, "document.part.set_property", { owner: o, parts: items.map((x) => x.guid), property: TRANSFORM, values: values[i] }));
   },
-};
+});
 
 // 把摆放写成给的数（2026-12-07，Claude Fable 5.2；物件设置窗口里「摆放的数」那三格用）。part.transform 是在现在的摆放上再挪、再转、再缩；这一条是照给的值换掉。
 //   给了哪一样换哪一样，没给的不动；旋转照给的轴和角度原样写进去，不经矩阵绕一圈（人打的 45 度存进去还是 45，要求总账 1.29、1.56）。
 //   块里别的键原样留着；部件没有自己的摆放 = 照它摆的那个定义自己的那一块改、写成这个部件的覆盖（和 part.transform 同一条）。
 //   缩放沿部件自己的轴，所以存不出切变；缩放写 0 照写（给的是值，改得回来；后面要用到「倒回去」的命令各自会拒、说原因）。
-const SET_PLACEMENT_CMD: ApiCommandSpec = {
+const SET_PLACEMENT_CMD = defineCommand({
   name: "part.set_transform",
   doc: "Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. Nothing is applied on top of what is there (for that, part.transform). Other keys in the transform block stay. A part with no transform of its own gets one, starting from the transform of the asset it places.",
   params: {
@@ -550,7 +549,7 @@ const SET_PLACEMENT_CMD: ApiCommandSpec = {
     placement: { schema: PLACEMENT_SCHEMA, doc: "The values to write; a key left out is not written." },
   },
   run(ctx, a) {
-    const C = "part.set_transform", owner = a.owner as Guid, ids = a.parts as string[], t = a.placement as PlacementArg;
+    const C = "part.set_transform", owner = a.owner, ids = a.parts, t = a.placement;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) cancel(C, "badArgs", {}, "rotation.axis is zero");
     const items = itemsOf(C, listOf(C, ctx, owner), owner, ids);
     if (!t.position && !t.rotation && !t.scale) return;
@@ -565,6 +564,7 @@ const SET_PLACEMENT_CMD: ApiCommandSpec = {
     });
     call(ctx, "document.part.set_property", { owner, parts: ids, property: TRANSFORM, values });
   },
-};
+});
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, ALIGN_AXES_CMD, APPLY_SCALE_CMD, SET_PLACEMENT_CMD]);
+export const PART_COMMANDS = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, ALIGN_AXES_CMD, APPLY_SCALE_CMD, SET_PLACEMENT_CMD] as const);
+declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof PART_COMMANDS> {} }

@@ -15,7 +15,7 @@ import { CommandCanceled } from "../../document-model/command-registry/index.ts"
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
-import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
+import { defineCommand, type CallResult, type CommandContext, type CommandMapOf, type GeometryInstruction } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { PLACEMENT_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-schema.ts";
 import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
@@ -65,10 +65,10 @@ function elementCall(ctx: CommandContext, cmd: string, what: Instruction, h: Hel
   return null;
 }
 
-const SCENE: Param = { schema: { kind: "guid" }, doc: "The editor scene whose view_layer holds the selection." };
-const LAYER: Param = { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, doc: "The path of the layer being edited (part guids from the scene's root; empty = the root)." };
+const SCENE = { schema: { kind: "guid" }, doc: "The editor scene whose view_layer holds the selection." } as const satisfies Param;
+const LAYER = { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, doc: "The path of the layer being edited (part guids from the scene's root; empty = the root)." } as const satisfies Param;
 
-const TRANSFORM_CMD: ApiCommandSpec = {
+const TRANSFORM_CMD = defineCommand({
   name: "selection.transform",
   doc: "Moves, rotates and scales what is selected in this layer: the selected parts go to part.transform, the selected points / edges / faces to the transform command of the layer's geometry type (mesh.transform). First scale, then rotate, then move, all about pivot, in the layer's coordinates.",
   params: {
@@ -77,13 +77,13 @@ const TRANSFORM_CMD: ApiCommandSpec = {
     pivot: { schema: VEC3_SCHEMA, optional: true, doc: "The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin)." },
   },
   run(ctx, a, comment) {
-    const C = "selection.transform", h = held(C, ctx, a.scene as Guid, a.active_path as string[]);
-    const more = { transform: a.transform as Json, ...(a.pivot !== undefined ? { pivot: a.pivot as Json } : {}) };
+    const C = "selection.transform", h = held(C, ctx, a.scene, a.active_path);
+    const more = { transform: a.transform, ...(a.pivot !== undefined ? { pivot: a.pivot } : {}) };
     const el = elementCall(ctx, C, "transform", h, more, comment, h.sel.parts.length > 0);
     if (el) call(ctx, el);
     if (h.sel.parts.length) call(ctx, { name: "part.transform", args: { owner: h.sel.owner, parts: [...h.sel.parts], ...more } });
   },
-};
+});
 
 // 多来一份；给了 dest = 抄到同一个编辑器场景里的另一层（部件引擎工单第 9 刀，2026-12-06 Claude Fable 5.2；user 12-06：不立拷贝系统，duplicate 加 dest）。
 //   这里照旧只统筹：部件交给 part.duplicate、图元交给管那种几何的那一家的 duplicateElements，两边拿到同一个 dest 和同一条路线。
@@ -97,7 +97,7 @@ function routeBetween(cmd: string, ctx: CommandContext, root: Guid, from: readon
   return r;
 }
 
-const DUPLICATE_CMD: ApiCommandSpec = {
+const DUPLICATE_CMD = defineCommand({
   name: "selection.duplicate",
   doc: "Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest_path: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest_path (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest_path the copies are selected. When dest_path's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest_path (part.add_child, with new_child_asset / new_child_part) and the elements go into it.",
   params: {
@@ -108,10 +108,10 @@ const DUPLICATE_CMD: ApiCommandSpec = {
     new_child_part: { schema: { kind: "string" }, optional: true, doc: "Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset)." },
   },
   run(ctx, a, comment) {
-    const C = "selection.duplicate", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer);
-    const guids = (a.new_parts as string[] | undefined) ?? [], parts = h.sel.parts;
+    const C = "selection.duplicate", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer);
+    const guids = a.new_parts ?? [], parts = h.sel.parts;
     if (guids.length !== parts.length) cancel(C, "needPartGuids", { count: parts.length }, `${parts.length} parts are selected, new_parts has ${guids.length}`);
-    const dest = a.dest_path as string[] | undefined;
+    const dest = a.dest_path;
     if (dest === undefined) {
       if (a.new_child_asset !== undefined || a.new_child_part !== undefined) cancel(C, "badArgs", {}, "new_child_asset and new_child_part are only for dest_path");
       const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
@@ -125,10 +125,10 @@ const DUPLICATE_CMD: ApiCommandSpec = {
     }
     const to = selectionAt(ctx.reader, scene, dest);
     if (!to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
-    const route = routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest), more: { readonly [k: string]: Json } = Object.keys(route).length ? { route: route as unknown as Json } : {};
+    const route = routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest), more: { readonly [k: string]: Json } = Object.keys(route).length ? { route } : {};
     // 图元：目标那一层摆的定义是同一种几何类型 = 直接抄进它；不是 = 新建一个子物体装着
     const el = elementCall(ctx, C, "duplicate", h, {}, comment, parts.length > 0);
-    const child = { asset: a.new_child_asset as Guid | undefined, part: a.new_child_part as string | undefined };
+    const child = { asset: a.new_child_asset, part: a.new_child_part };
     let childUsed = false;
     if (el) {
       const t = GEOMETRY_TYPES.of(ctx.reader, to.owner), fits = !!t && t !== "unknown" && t.name === h.geometryType;
@@ -145,14 +145,14 @@ const DUPLICATE_CMD: ApiCommandSpec = {
       for (const c of replacePartsCalls(ctx.reader, scene, dest, guids, null)) call(ctx, c);
     }
   },
-};
+});
 
-const DELETE_CMD: ApiCommandSpec = {
+const DELETE_CMD = defineCommand({
   name: "selection.delete",
   doc: "Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.delete_elements); selected parts are taken out of the selection and deleted from the owner's parts.",
   params: { scene: SCENE, active_path: LAYER },
   run(ctx, a, comment) {
-    const C = "selection.delete", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    const C = "selection.delete", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
     const el = elementCall(ctx, C, "delete", h, {}, comment, parts.length > 0);
     if (el) call(ctx, el);
     if (parts.length) {
@@ -160,21 +160,21 @@ const DELETE_CMD: ApiCommandSpec = {
       call(ctx, { name: "document.part.delete", args: { owner: h.sel.owner, parts: [...parts] } });
     }
   },
-};
+});
 
-const HIDE_CMD: ApiCommandSpec = {
+const HIDE_CMD = defineCommand({
   name: "selection.hide",
   doc: "Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. Mesh points / edges / faces cannot be hidden yet: they stay, and the command says notSupported.",
   params: { scene: SCENE, active_path: LAYER },
   run(ctx, a, comment) {
-    const C = "selection.hide", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    const C = "selection.hide", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
     const el = elementCall(ctx, C, "hide", h, {}, comment, parts.length > 0);
     if (el) call(ctx, el);
     if (parts.length) {
       for (const c of partFlagCalls(ctx.reader, scene, layer, h.sel.owner, parts, HIDDEN, true)) call(ctx, c);
     }
   },
-};
+});
 
 // 做成组件 / 创建父物体（部件引擎工单第 10 刀，2026-12-06 Claude Fable 5.2）：这一层选着的东西收进一个新的定义、原地摆一份。照旧只统筹，拼的都是现成的命令：
 //   · 新的定义：选着图元 = 和这一层同一种几何类型（图元才放得进去）；只选着部件 = empty（和 part.create_parent 原来一样）。
@@ -183,7 +183,7 @@ const HIDE_CMD: ApiCommandSpec = {
 //     （2026-12-06 Claude Fable 5.2；user：「整张被围住才带上」。原来是 duplicateElements 再 deleteElements：删除菜单的删法删边会带走旁边没选着的面，只选着边、点时面就没了）。
 //   · 选区：这一层选着的直接部件换成新的那一份（图元在新的定义里选着，是管几何的那一家在 dest 里选上的）。
 // 这种几何没有 separateElements = 图元不动、说一句 notSupported；部件也没选着 = 整条不做。
-const CREATE_PARENT_CMD: ApiCommandSpec = {
+const CREATE_PARENT_CMD = defineCommand({
   name: "selection.create_parent",
   doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
   params: {
@@ -197,37 +197,37 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
     new_modifiers: { schema: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, optional: true, doc: "Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along." },
   },
   run(ctx, a, comment) {
-    const C = "selection.create_parent", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
-    const dest = a.dest_path as string[] | undefined;
+    const C = "selection.create_parent", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    const dest = a.dest_path;
     if (dest === undefined && a.before !== undefined) cancel(C, "badArgs", {}, "before is only for dest_path");
     const to = dest === undefined ? null : selectionAt(ctx.reader, scene, dest);
     if (dest !== undefined && !to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
     // 路线在动手之前读（新的那一份还没有；它摆在这一层里，所以它到 dest 的路线 = 这一层到 dest 的路线）
     const route = dest === undefined ? null : routeBetween(C, ctx, rootOf(ctx.reader, scene), layer, dest);
-    const asset = a.new_asset as Guid, part = a.new_part as string, t = a.placement as PlacementArg | undefined;
+    const asset = a.new_asset, part = a.new_part, t = a.placement;
     const sep = elementCall(ctx, C, "separate", h, {}, comment, parts.length > 0);
     const elements = !!sep;
-    const made = { new_asset: asset, new_part: part, ...(a.name !== undefined ? { name: a.name as string } : {}), ...(t ? { placement: t as unknown as Json } : {}) };
+    const made = { new_asset: asset, new_part: part, ...(a.name !== undefined ? { name: a.name } : {}), ...(t ? { placement: t } : {}) };
     if (parts.length) call(ctx, { name: "part.create_parent", args: { owner: h.sel.owner, parts: [...parts], ...made, ...(elements ? { geometry_type: h.geometryType! } : {}) } });
     else call(ctx, { name: "part.add_child", args: { owner: h.sel.owner, geometry_type: h.geometryType!, ...made } });
     if (elements) {
       const down: PlacementArg = t ?? {};
-      call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } as unknown as Json } : {}) } });
+      call(ctx, { name: sep.name, args: { ...(sep.args as { readonly [k: string]: Json }), dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } } : {}) } });
       // 修改器跟着分出来的几何走（2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」）：只照名字叫修改器系统，这里不认识修改器
-      if (a.new_modifiers !== undefined) call(ctx, { name: "modifier.copy_all", args: { asset: h.sel.owner, dest: asset, new_modifiers: a.new_modifiers as Json } });
+      if (a.new_modifiers !== undefined) call(ctx, { name: "modifier.copy_all", args: { asset: h.sel.owner, dest: asset, new_modifiers: a.new_modifiers } });
     } else if (a.new_modifiers !== undefined) cancel(C, "badArgs", {}, "new_modifiers is only for separating points / edges / faces");
     if (dest === undefined || !to || !route) { for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c); return; }
     // 给了 dest（分离成同级的物体，2026-12-07 Claude Fable 5.2；user：「就是做组件，但是放在同层次而不是儿子」）：新的那一份换主人、世界里不动（part.set_parent）；
     //   选区：这一层的直接部件清空，dest 那一层选上新的那一份。
-    call(ctx, { name: "part.set_parent", args: { owner: h.sel.owner, parts: [part], new_owner: to.owner, ...(Object.keys(route).length ? { route: route as unknown as Json } : {}), ...(a.before !== undefined ? { before: a.before as string } : {}) } });
+    call(ctx, { name: "part.set_parent", args: { owner: h.sel.owner, parts: [part], new_owner: to.owner, ...(Object.keys(route).length ? { route } : {}), ...(a.before !== undefined ? { before: a.before } : {}) } });
     for (const c of replacePartsCalls(ctx.reader, scene, layer, [], null)) call(ctx, c);
     for (const c of replacePartsCalls(ctx.reader, scene, dest, [part], part)) call(ctx, c);
   },
-};
+});
 
 // 炸开（部件引擎工单第 10 刀）：只有部件有这条指令（part.explode）；选着的点、边、面不动、说一句 notSupported。这里多做的只有选区：
 //   炸开的那几份从 Selection 里拿掉，换成炸出来的（出来的部件、装着几何的新子物体；抄进这一层自己的几何的图元由管几何的那一家选上）。
-const EXPLODE_CMD: ApiCommandSpec = {
+const EXPLODE_CMD = defineCommand({
   name: "selection.explode",
   doc: "Explodes the parts selected in this layer (part.explode): what each one shows is put into this layer and the part is deleted. Selected points / edges / faces have no explode: they stay, and the command says notSupported. Afterwards what came out is selected instead of the exploded parts.",
   params: {
@@ -238,17 +238,18 @@ const EXPLODE_CMD: ApiCommandSpec = {
     weld: { schema: { kind: "number" }, optional: true, doc: "Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld." },
   },
   run(ctx, a, comment) {
-    const C = "selection.explode", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    const C = "selection.explode", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
     if (h.rows) {
       const said: CommandComment = { code: "notSupported", instruction: "explode", geometryType: h.geometryType!, why: `${C}: ${h.geometryType} elements have no explode` };
       if (!parts.length) throw new CommandCanceled(said);
       comment(said);
     }
-    const guids = a.new_parts as string[], childParts = (a.new_child_parts as string[] | undefined) ?? [];
-    call(ctx, { name: "part.explode", args: { owner: h.sel.owner, parts: [...parts], new_parts: [...guids], ...(a.new_child_assets !== undefined ? { new_child_assets: a.new_child_assets as Json } : {}), ...(a.new_child_parts !== undefined ? { new_child_parts: a.new_child_parts as Json } : {}), ...(a.weld !== undefined ? { weld: a.weld as Json } : {}) } });   // 自动焊接在 part.explode 里（2026-12-07：炸开、合并进这个共用一条）
+    const guids = a.new_parts, childParts = a.new_child_parts ?? [];
+    call(ctx, { name: "part.explode", args: { owner: h.sel.owner, parts: [...parts], new_parts: [...guids], ...(a.new_child_assets !== undefined ? { new_child_assets: a.new_child_assets } : {}), ...(a.new_child_parts !== undefined ? { new_child_parts: a.new_child_parts } : {}), ...(a.weld !== undefined ? { weld: a.weld } : {}) } });   // 自动焊接在 part.explode 里（2026-12-07：炸开、合并进这个共用一条）
     const now = partsOf(ctx.reader, h.sel.owner), there = new Set(now === "unreadable" ? [] : now.map((x) => x.guid));
     for (const c of replacePartsCalls(ctx.reader, scene, layer, [...guids, ...childParts].filter((g) => there.has(g)), null)) call(ctx, c);
   },
-};
+});
 
-export const SELECTION_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, DELETE_CMD, HIDE_CMD, CREATE_PARENT_CMD, EXPLODE_CMD]);
+export const SELECTION_COMMANDS = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, DELETE_CMD, HIDE_CMD, CREATE_PARENT_CMD, EXPLODE_CMD] as const);
+declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof SELECTION_COMMANDS> {} }

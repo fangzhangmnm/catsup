@@ -34,7 +34,8 @@ import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE, tipCoverage, type CoverageCells } from "../../utilities/tip-coverage/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
-import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
+import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import type { Param } from "../api/parameter-schema.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
 /** 最后那一份的表面。拿到就用，不留着。 */
@@ -98,10 +99,10 @@ function pixelColumn(r: AssetReader, guid: Guid, column: string): "ok" | "notPix
   return spec.tuple_size === 2 && t.column("corner", column) instanceof Float64Array && spec.unit === PIXEL_UNIT ? "ok" : "notPixels";
 }
 
-const P_GUID = { schema: { kind: "guid" }, doc: "The definition (a mesh)." } as const;
-const P_SEMANTIC = { schema: { kind: "string" }, optional: true, doc: `The name of the semantic (an entry of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const;
+const P_GUID = { schema: { kind: "guid" }, doc: "The definition (a mesh)." } as const satisfies Param;
+const P_SEMANTIC = { schema: { kind: "string" }, optional: true, doc: `The name of the semantic (an entry of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const satisfies Param;
 
-const ADD_IMAGE: ApiCommandSpec = {
+const ADD_IMAGE = defineCommand({
   name: "paint.add_image",
   doc: "Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and lays out every face that has no UVs in it (uv.layout, with the method and texel_density given here, which the UV map's uv_layout entry then remembers). The image starts as large as the UV map's extent. Does nothing and says semanticTaken if the entry already has an image. Returns { image, uv, width, height }.",
   params: {
@@ -113,7 +114,7 @@ const ADD_IMAGE: ApiCommandSpec = {
     texel_density: { schema: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the UV map's uv_layout entry." },
   },
   run(ctx, args) {
-    const C = "paint.add_image", r = ctx.reader, guid = args.asset as Guid, image = args.new_image as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;
+    const C = "paint.add_image", r = ctx.reader, guid = args.asset, image = args.new_image, semantic = args.semantic ?? COLOR_SEMANTIC;
     meshOf(C, r, guid);
     if (r.has(image)) cancel(C, "assetAlreadyThere", { guid: image }, `asset ${image} is already there`);
     const whole = (r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING], rows = readImageMapping(whole);
@@ -123,7 +124,7 @@ const ADD_IMAGE: ApiCommandSpec = {
     if (row?.image) cancel(C, "semanticTaken", { guid, semantic }, `the row ${JSON.stringify(semantic)} already has an image`);
     if (written && !row) cancel(C, "imageMappingUnreadable", { guid, semantic }, `the row ${JSON.stringify(semantic)} of ${IMAGE_MAPPING} can't be read`);
     // 照哪一列：给了的 → 这一行已经写着的 → image_mapping 里的头一行的 → 新建
-    let column = (args.uv_map as string | undefined) ?? row?.uv ?? rows[0]?.uv, made = false;
+    let column = args.uv_map ?? row?.uv ?? rows[0]?.uv, made = false;
     if (row && args.uv_map !== undefined && args.uv_map !== row.uv) cancel(C, "semanticTaken", { guid, semantic }, `the row ${JSON.stringify(semantic)} already reads column ${JSON.stringify(row.uv)}`);
     if (column === undefined) {
       const t = attributeTablesOf(r, guid), taken = new Set(t.domains().includes("corner") ? t.columns("corner").map((c) => c.name) : []);
@@ -137,8 +138,8 @@ const ADD_IMAGE: ApiCommandSpec = {
       made = true;
     }
     // 铺：方法和密度递给 UV 系统（它记进这一列的 uv_layout 条目）。它说这一列不自动铺 = 转述，图照建
-    const method = (args.method as string | undefined) ?? (made ? NEW_COLUMN_METHOD : undefined);
-    const laid = ctx.call("uv.layout", { asset: guid, uv_map: column, ...(method !== undefined ? { method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density as number } : {}) });
+    const method = args.method ?? (made ? NEW_COLUMN_METHOD : undefined);
+    const laid = ctx.call("uv.layout", { asset: guid, uv_map: column, ...(method !== undefined ? { method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) });
     if (!laid.done) {
       if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
     }
@@ -151,7 +152,7 @@ const ADD_IMAGE: ApiCommandSpec = {
     else call(ctx, "document.asset.set_property_values", { asset: guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: [semantic], values: [line] });
     return { image, uv: column, width, height };
   },
-};
+});
 
 // ───── 一笔
 
@@ -274,7 +275,7 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
   return landed;
 }
 
-const STROKE: ApiCommandSpec = {
+const STROKE = defineCommand({
   name: "paint.stroke",
   doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map are laid out first (uv.layout, by the UV map's uv_layout entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
   params: {
@@ -290,9 +291,9 @@ const STROKE: ApiCommandSpec = {
     } }, doc: "The brush." },
   },
   run(ctx, args, comment) {
-    const C = "paint.stroke", r = ctx.reader, guid = args.asset as Guid, semantic = (args.semantic as string | undefined) ?? COLOR_SEMANTIC;
-    const tips = args.tips instanceof Float64Array ? args.tips : Float64Array.from(args.tips as ArrayLike<number>);
-    const brush = args.brush as { readonly color: readonly number[]; readonly hardness: number; readonly accumulate: string; readonly erase?: boolean; readonly pixel?: boolean };
+    const C = "paint.stroke", r = ctx.reader, guid = args.asset, semantic = args.semantic ?? COLOR_SEMANTIC;
+    const tips = args.tips instanceof Float64Array ? args.tips : Float64Array.from(args.tips);
+    const brush = args.brush;
     if (tips.length % TIP_STRIDE !== 0) cancel(C, "tipsNotRight", { count: tips.length }, `tips is ${TIP_STRIDE} numbers per tip`);
     if (brush.accumulate !== "max" && brush.accumulate !== "over") cancel(C, "brushNotRight", { accumulate: brush.accumulate }, "brush.accumulate is max or over");
     if (!(brush.hardness >= 0 && brush.hardness <= 1) || brush.color.some((c) => !(c >= 0 && c <= 1))) cancel(C, "brushNotRight", {}, "brush.hardness and each of brush.color are from 0 to 1");
@@ -376,7 +377,8 @@ const STROKE: ApiCommandSpec = {
     // ⑤ 落层
     return { cells: land(ctx, image, Int32Array.from(unique), amount, brush.color, brush.erase === true) };
   },
-};
+});
 
 /** 绘制系统的命令。 */
-export const PAINT_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([ADD_IMAGE, STROKE]);
+export const PAINT_COMMANDS = Object.freeze([ADD_IMAGE, STROKE] as const);
+declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof PAINT_COMMANDS> {} }

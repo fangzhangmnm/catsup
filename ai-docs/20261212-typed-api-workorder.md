@@ -129,7 +129,7 @@ user 12-12：「大厂里再用的jargon合法，你提出的词必须按照命�
 
 | 刀 | 做什么 | 做完的标志 |
 | --- | --- | --- |
-| 1 | 基建：`InferSchema`、`InferArgs`、`defineCommand`、`CommandMapOf`、空的 `ApiCommandMap`、`ApiCall`；`transform-schema.ts` 的手写类型改成推出来的。系统层五家（部件引擎、selection-broadcasting、修改器、UV、绘制）的声明改用 `defineCommand`、登记进总表，处理函数拿推出来的类型。门的签名这一刀不换（调用处照旧不查）。 | 五家的 `commands.ts` 里没有 `a.x as T`；总表里有五家的命令。 |
+| 1（2026-12-12 做了） | 基建：`InferSchema`、`InferArgs`、`defineCommand`、`CommandMapOf`、空的 `ApiCommandMap`、`ApiCall`；`transform-schema.ts` 的手写类型改成推出来的。系统层五家（部件引擎、selection-broadcasting、修改器、UV、绘制）的声明改用 `defineCommand`、登记进总表，处理函数拿推出来的类型。门的签名这一刀不换（调用处照旧不查）。 | 五家的 `commands.ts` 里没有 `a.x as T`；总表里有五家的命令。 |
 | 2 | 自由建模：`src/freeform/commands.ts` 的 51 处 `def` 从 `registerFreeformCommands` 的函数体搬到模块顶层的一串声明，登记进总表，处理函数拿推出来的类型；函数体里夹着的局部帮手（`kindOf`、`flagArg`、`runDuplicate`、`BEVEL_PARAMS`、`SEL3` 等）跟着搬到顶层。逻辑不改，每条程序开头自己照样子查一遍的那一道留着。 | 文件里没有 `a.x as T`；`mesh.*` 53 条在总表里；公共的随机乱走照旧过。 |
 | 3 | 文件模型 API 的声明（`src/systems/api/document-model-api.ts`）写成带字面量类型的常量、登记进总表；`doc.*`（`src/systems/document-lifecycle/api.ts`，在文档外面的那一类，另一个登记处 `outside-document.ts`）同样处理：声明带类型、`run` 的参数拿推出来的类型，另立一张总表或者并进同一张由施工的会话照代码定并写明依据。元婴：加 28 条命令的参数类型表，处理函数拿这份类型、强转去掉，行为不改；API 的声明和它对账（第三节第 5 条）。 | 111 条命令全部在总表里；元婴的命令文件里没有 `a.x as T`；改元婴类型里一个键、不改 API 的声明，编译不过（试一次、改回去）。 |
 | 4 | 换门：`appendCommand`、`runGesture`、`adjustLastGesture`、`ctx.call` 换成有类型的签名，加 `appendCall`；几何指令的类型表和声明处的核对；`src` 里约 160 处调用处照编译器报的红改，用户态的 `Call` 换成 `ApiCall`；五家系统里各自的 `call(ctx, name, args)` 帮手换成有类型的。总接线和 `scripts/gen-commands.mts` 的静态检查（第三节第 8 条）。运行时那一半：把用户态叫命令的每一处列出来，逐处核对「没登记的名字抛出来之后接成『没做成』、开着的那一步退回去、页面照常能用」，没接住的补上；设计会话只抽查了工具的底座（`src/user-space/tools/base.ts`）和交互的动作门（`src/user-space/interaction/actions.ts`、`kernel.ts`），都接住了。 | `src` 里类型检查绿；从总接线的名单里去掉一家，`boot.ts` 编译不过（试一次、改回去）。 |
@@ -176,3 +176,29 @@ user 12-12：「看一下工单，有几个简单的改名，改一下」。照�
 - 怎么改的：`node scripts/ts-lang.mts rename` 改了 `Shape`、`Param.shape`、四个常量、`ModifierParams.shape`（转口和 import 跟着到了）；没标类型的参数常量（修改器的两份声明、绘制和自由建模各一两个 `as const`、两个测试辅助文件）照类型检查报的红和逐个文件看过之后改。
 - 合的时候 `ship-main.sh` 拦下了（改了源码没升号；还把 golden 里中文名字的图错当成随 app 发出去的）：这一刀是手动快进进本地 main 的；同一天脚本加了 `--local`、修了中文文件名，后面几刀用 `--local`。
 - 核对：类型检查绿；全套和开工前一样（1029 过、0 红、7 待办）；`api/commands.md` 重新生成，一字不差；`src` 里搜 `Shape`、`shape:`，剩下的都是另一个词（`profile_shape` 这个 published 的参数名、吸附世界的 `shape`、像素形状、笔刷形状、safetensors 的 shape）。
+
+## 第 1 刀做出来的样子（2026-12-12，Claude Fable 5.2）
+
+user 12-12：「catsup api 第 1 刀：基建，加系统层五家。」worktree `typed-api-1`。
+
+- **加的（都只是类型，运行时一行没变）**：
+  - `src/systems/api/parameter-schema.ts`：`Params`（一张参数表）、`InferSchema<S>`、`InferArgs<P>`。
+  - `src/systems/api/registry.ts`：`ApiCommandSpec<N, P>`（名字和参数表带字面量类型；不写 = 原来的样子）、空的 `ApiCommandMap`、`ApiCall`、`CommandMapOf<L>`、`defineCommand`。
+  - `src/systems/api/transform-schema.ts`：四个 schema 常量写成 `as const satisfies ParameterSchema`，`Vec3Arg`、`TransformArg`、`PlacementArg`、`RouteArg` 改成 `InferSchema<typeof …>`，手写的那一份删了。
+- **五家**（`src/systems/parts`、`selection-broadcasting`、`modifiers`、`uv`、`paint` 的 `commands.ts`）：29 条声明改用 `defineCommand`；各文件末尾一句 `declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof …> {} }`；处理函数里的 `a.x as T` 全部去掉。公用的参数常量（`OWNER`、`PARTS_P`、`SCENE`、`LAYER`、`P_GUID`、`P_SEMANTIC`）从 `: Param` 改成 `as const satisfies Param`。修改器的声明在函数 `modifierCommands(registry)` 里面（说明里要列登记了哪几种修改器），登记用的是 `CommandMapOf<ReturnType<typeof modifierCommands>>`。
+- **和第四节的提案不一样的两处**：
+  - `ApiCommandSpec<N, P>` 的 `run` 收的照旧是 `Args`；推出来的类型只在 `defineCommand` 的参数上。`defineCommand` 里有一句 `spec as ApiCommandSpec<N, P>`（依据：APIRegistry 叫 `run` 之前照这张参数表查过参数），整个仓里从「推出来的类型」放宽到 `Args` 只在这一处。这样 `readonly ApiCommandSpec[]`（`ApiModule.commands`）不用带着每条命令的参数类型，也避开了第四节记的「类型实例化过深」。
+  - `InferSchema` 对类型已经被抹成 `ParameterSchema` 的 schema（常量标成了 `: Param`、`: ParameterSchema`）推出 `unknown`：处理函数里一用就红，不会悄悄变成一个很宽的类型。
+- **顺手的一处**：`TRANSFORM_SCHEMA` 里 `rotation` 和 `scale_axes_rotation` 两处一字不差的字段表收成一个局部常量 `AXIS_ANGLE_FIELDS`。
+- **留着的强转**（都不是读处理函数的参数；是往外叫命令、读命令交回的东西的地方，门的签名第 4 刀才换）：
+  - selection-broadcasting：`el.args as { readonly [k: string]: Json }`、`sep.args as …`（几何指令拼出来的那一条，等第 4 刀的 `GeometryInstructionArgsMap`）。
+  - 修改器：`tablesToJson(…) as unknown as Json`（交给 replaceAll 的表）。
+  - UV：`write` 里叫 `document.asset.set_attribute_values` 的那一句 `as unknown as Json`（参数里有数的数组，`Json` 收不下）。
+  - 绘制：叫 `uv.layout` 的一句 `as unknown as Json`（同上）、`laid.out as { placed? }`（命令交回的东西没有类型，这张工单不管交回的类型）。
+  - 部件引擎：`copyJson(…) as PlacementArg`（读出来的摆放抄一份）。
+- **第 4 刀会遇到的一件事**：对着 `ApiCall`（discriminated union）直接写字面量、参数写错时，编译器报红的位置对，但那句话有时说的是别的命令的参数（试的例子：`part.transform` 漏了 `transform`，报的是「少了 `placement`」）。照名字取参数类型的签名（`appendCommand<N>(name: N, args: ApiCommandMap[N])`）没有这个问题；`runGesture`、`appendCall` 收 `ApiCall` 的地方会有。
+- **核对**：
+  - 类型检查绿；全套和开工前一样（1029 过、0 红、7 待办）；`api/commands.md` 重新生成一字不差；`api/src` 的接口头文件重打了（连同这之前几次没重打的）。
+  - 五家的 `commands.ts` 里搜不到 `a.x as`、`args.x as`。
+  - 用一个临时文件试过（没进仓）：`keyof ApiCommandMap` 是 29 个名字；对 `ApiCall` 写错命令名、漏必有的参数、参数的类型不对、写错参数名，四种都红；`paint.stroke`（record、tuple、numbers）、`modifier.add`（json）、`uv.layout`（numbers 给普通的清单）写对的都过。
+  - `node scripts/ts-lang.mts rename` 在 `part.transform` 的声明处改 `pivot`：声明和处理函数里的那一处一起跟到（调用处要等第 4 刀换了门）。

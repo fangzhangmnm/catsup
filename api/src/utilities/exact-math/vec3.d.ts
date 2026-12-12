@@ -37,6 +37,13 @@ export declare function orient2dD(a: Pt, b: Pt, c: Pt): -1 | 0 | 1;
 export type Xform = readonly [number, number, number, number, number, number, number, number, number, number, number, number];
 export declare const applyPt: (m: Xform, p: Pt3) => Pt3;
 export declare const applyDir: (m: Xform, d: Pt3) => Pt3;
+/** 3×4 仿射变换的逆；不可逆（线性那一块的行列式是 0）= null。（2026-12-11 Claude Opus 5.5：transform.ts、hierarchy-items.ts、create.ts、selection-marks 各抄过一份，新写的用这一份。） */
+export declare function invertXform(m: ArrayLike<number>): Xform | null;
+/** 线性那一块是不是「旋转 × 等比缩放」（可以带镜像）：交回 { s = 缩放倍数, det 的正负 }；不是（不等比、带切变）= null。 */
+export declare function conformalOf(m: ArrayLike<number>): {
+    readonly s: number;
+    readonly sign: 1 | -1;
+} | null;
 /** 射线∩平面（n·p=d）；近平行 → null。 */
 export declare function rayPlane(origin: Pt3, dir: Pt3, n: Pt3, d: number): Pt3 | null;
 /** 过 anchor 沿 axisDir 的直线上，最接近射线 (r0,rd) 的点（两线公垂）；近平行 → null。 */

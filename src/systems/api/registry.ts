@@ -26,11 +26,11 @@ import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
 import { CANCELED, CANCELED_KEY, CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
-import { compileParams, type Args, type Param } from "./parameter-schema.ts";
+import { compileParams, type Args, type InferArgs, type Param, type Params } from "./parameter-schema.ts";
 import { API_VERSION } from "./version.ts";
 
 export { CommandCanceled, isCanceledComment };
-export type { Args, Param, ParameterSchema } from "./parameter-schema.ts";
+export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
 
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
 export type CommandLayer = "document-model" | "adapter" | "system";
@@ -79,13 +79,37 @@ export interface GeometryCommands {
 /** 系统层的命令叫一条命令交回的（2026-12-05，user：「call 把『被拒了』交回来」）。 */
 export type CallResult = { readonly done: true; readonly out: unknown } | { readonly done: false; readonly said: CommandComment };
 const canceled = (c: CommandComment): CommandComment => Object.freeze({ ...c, [CANCELED_KEY]: CANCELED });
-/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。 */
-export interface ApiCommandSpec {
-  readonly name: string;
+/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。
+ *  N、P = 名字和参数表的字面量类型（defineCommand 写的声明带着；不写 = 只知道是字符串、是一张参数表）。 */
+export interface ApiCommandSpec<N extends string = string, P extends Params = Params> {
+  readonly name: N;
   /** 一句说明，英文，给开发的人和脚本看。 */
   readonly doc: string;
-  readonly params: { readonly [key: string]: Param };
+  readonly params: P;
   run?(ctx: CommandContext, args: Args, comment: (c: CommandComment) => void): unknown;
+}
+
+// ---- 类型（给 API 加类型的工单第 1 刀，2026-12-12 Claude Fable 5.2；工单 ai-docs/20261212-typed-api-workorder.md）----
+// 这里只有类型上的东西：运行时的登记、查参数、叫命令一行没变。
+/** 命令名 → 参数类型的表（APIRegistry 在类型上的对应物）。这里是空的：每个模块在自己的命令文件里用 declaration merging 往里登记
+ *  （`declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof 自己的声明> {} }`）。
+ *  叫的人照名字查这张表，不 import 那一家——系统之间不互相 import 的规矩不破。和 TypeScript 标准库的 HTMLElementTagNameMap 同一种用法。 */
+export interface ApiCommandMap {}
+/** 一条调用（名字 + 这个名字的参数）：discriminated union，照 name 分。 */
+export type ApiCall = { [N in keyof ApiCommandMap]: { readonly name: N; readonly args?: ApiCommandMap[N] } }[keyof ApiCommandMap];
+/** 一串声明 → 它们的「命令名 → 参数类型」。约束只看 name、params，不看 run（带上 run，第二个模块往 ApiCommandMap 登记时编译器报类型实例化过深）。 */
+export type CommandMapOf<L extends readonly { readonly name: string; readonly params: Params }[]> = { [C in L[number] as C["name"]]: InferArgs<C["params"]> };
+/** 写一条命令的声明：名字和参数表的字面量类型留住，处理函数的参数拿到从参数表推出来的类型（不用写 `a.x as T`）。
+ *  运行时原样交回给的那个对象。公用的参数常量要 `as const satisfies Param`，不然推不出类型（见 ./parameter-schema.ts 的 InferSchema）。 */
+export function defineCommand<const N extends string, const P extends Params>(spec: {
+  readonly name: N;
+  readonly doc: string;
+  readonly params: P;
+  run?(ctx: CommandContext, args: InferArgs<P>, comment: (c: CommandComment) => void): unknown;
+}): ApiCommandSpec<N, P> {
+  // 类型上从「收推出来的参数类型」放宽成「收一份查过的参数」：APIRegistry 叫 run 之前照这张参数表查过（#call 里的 mismatch），
+  //   查过的那一份就是 InferArgs<P> 说的样子。整个仓里这一种放宽只在这一处。
+  return spec as ApiCommandSpec<N, P>;
 }
 /** 不是命令的动作（现在只有 history.undo / history.redo）：只登记名字和说明，印在命令清单上。 */
 export interface ApiActionSpec { readonly name: string; readonly doc: string }

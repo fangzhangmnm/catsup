@@ -1684,7 +1684,7 @@ export declare const TOOL_OPTIONS: {
             };
         };
     };
-    /** 挤出（自由建模，id = extrude）按「点 > 边 > 面」抓东西，读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
+    /** 挤出（自由建模，id = extrude）优先拾面（工具类型的 pickPriority，2026-12-11：点、边、面都拾得到，小面的中间归面；比例见 feel.ts PICK_SHARES），读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
      *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
     readonly extrude: {
         readonly newStartingFace: {
@@ -1990,6 +1990,61 @@ export declare const TOOL_OPTIONS: {
         };
     };
     /** 轴工具两种（user 2026-10-25「轴工具能不能不设置方向，就设置点，有两种模式？」「默认是只设置点」）：只设原点 = 点一下、朝向不变；原点 + 方向 = 原来的三下。 */
+    /** 原点工具（2026-12-11）：拖把手挪原点、转轴；吸附那一组和变换共用（share）。 */
+    readonly origin: {
+        readonly lock: {
+            readonly kind: "bool";
+            readonly label: "吸附";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-master";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGeometry: {
+            readonly stored: "to_geometry";
+            readonly kind: "bool";
+            readonly label: "吸到几何";
+            readonly def: true;
+            readonly scope: "session";
+            readonly icon: "snap-to-geometry";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapToGrid: {
+            readonly stored: "to_grid";
+            readonly kind: "bool";
+            readonly label: "取整";
+            readonly def: false;
+            readonly scope: "session";
+            readonly icon: "snap-to-grid";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+            readonly onBar: true;
+            readonly box: "snap";
+        };
+        readonly snapLength: {
+            readonly stored: "length";
+            readonly kind: "enum";
+            readonly label: "吸附长度";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "session";
+            readonly share: "snap";
+            readonly modes: readonly ["freeform"];
+            readonly section: "对齐";
+        };
+    };
     readonly axes: {
         readonly mode: {
             readonly kind: "enum";

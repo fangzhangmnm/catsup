@@ -1,5 +1,5 @@
 import type { Version } from "../../backward-compatibility/index.ts";
-import { type Args, type Param } from "./shape.ts";
+import { type Args, type Param } from "./parameter-schema.ts";
 /** 一条的对外的样子（命令清单、升号时的对照读这一半）。 */
 export interface ApiOutsideInfo {
     readonly name: string;
@@ -24,7 +24,7 @@ export interface ApiOutsideModule extends ApiOutsideSurface {
 }
 export declare class OutsideDocumentRegistry {
     #private;
-    /** 名字不合规矩、不在自己的前缀下面、重了，参数的样子写错 = 当场抛。 */
+    /** 名字不合规矩、不在自己的前缀下面、重了，参数的 schema写错 = 当场抛。 */
     constructor(modules: readonly ApiOutsideModule[]);
     has(name: string): boolean;
     /** 照名字叫一条。没有这一条、参数对不上 = 抛，什么都没做。 */

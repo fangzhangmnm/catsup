@@ -22,11 +22,14 @@ export interface UiAdapterPlaces {
     readonly modeSelect: HTMLButtonElement;
     /** 右下角：工具仪表盘一条，马后炮那一格叠在它上方（UX 表第 43 件）。 */
     readonly dashboard: HTMLElement;
+    /** 左上 ☰ 下面那一行屏幕上的键（Shift、「…」；2026-12-11）。 */
+    readonly onScreenKeys: HTMLElement;
 }
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
  *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
 export declare function mountUiAdapter(d: {
     readonly ui: InteractionUiInterface;
-    readonly places: UiAdapterPlaces; /** 屏幕上的修饰键按住、松开（工具栏上的 Shift 钮；壳接到输入模块）。不给 = 钮不露。 */
-    readonly holdKey?: (key: "shift", down: boolean) => void;
+    readonly places: UiAdapterPlaces; /** 屏幕上的修饰键锁住、放开（☰ 下面的 Shift 钮，切换；壳接到输入模块）。不给 = 钮不露。 */
+    readonly latchKey?: (key: "shift", on: boolean) => void;
+    /** 屏幕上的「…」钮点了一下（交成右键音位；壳接到输入模块）。不给 = 钮不露。 */ readonly tapKey?: (key: "menu") => void;
 }): readonly AdapterPart[];

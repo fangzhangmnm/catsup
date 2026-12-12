@@ -3,6 +3,24 @@ import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { type ScreenIndex } from "../../derived-data/screen-index/index.ts";
 type Vec3 = Ray["origin"];
+/** 拾取的三级。 */
+export type PickDomain = "point" | "edge" | "face";
+/**
+ * 几级都拾到了时怎么分地方（2026-12-11；user：「三级都先拾一遍……交给一个只做裁决的函数，按两两一对各用一个比例来分」「对应该这么做」）。
+ * 三个比例都没有量纲，只用指针的度量（①），桌面、笔、以后 VR 的射线同一套；容差（点 14 px、边 6 px，乘 unitPx）照旧是上限。
+ *   · pointEdge：点对边。光标到点 dp，到那条边两头 da、db；dp ≤ pointEdge × (da + db) = 点赢。光标在边上时 da + db = 边在屏幕上的长度，
+ *     所以 0.25 = 两头各占四分之一。
+ *   · edgeFace：边对面。面的大小 R = 光标到这张面边界的距离 + 光标到面心的距离（光标在面心、贴着边界两头都正好是面心到边界的距离）；
+ *     光标到那条边 de ≤ edgeFace × R = 边赢。大面上 6 px 的容差先到，比例不起作用；小面上边那条带跟着面缩，中间留给面。
+ *   · pointFace：点对面。dp ≤ pointFace × R = 点赢（同上，大面上是 14 px 的圈先到）。
+ * 裁决：点要赢过在场的边和面才交点；不然边要赢过在场的面才交边；不然交面（没有面就交边，再没有就交点）。
+ * 一把工具优先哪一级 = 三个比例取哪一套（src/controller/feel.ts 的 PICK_SHARES，工具类型声明 pickPriority）。
+ */
+export interface PickShares {
+    readonly pointEdge: number;
+    readonly edgeFace: number;
+    readonly pointFace: number;
+}
 export interface PickHit {
     readonly path: readonly string[];
     readonly asset: Guid;
@@ -18,6 +36,8 @@ export interface PickHit {
 export interface PickOptions {
     readonly tolerance: number;
     readonly pointTolerance?: number;
+    /** 几级都拾到了怎么分（见 PickShares）。不给 = 不分比例：点 > 边 > 面，拾到了就交（容差之内的先到先得）。 */
+    readonly shares?: PickShares;
     readonly kinds?: {
         readonly points?: boolean;
         readonly edges?: boolean;

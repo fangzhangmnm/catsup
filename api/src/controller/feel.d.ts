@@ -12,6 +12,30 @@ export declare const EPS: {
 export declare const SNAP_PX = 8, HIT_PX = 6;
 /** 自由建模里点的拾取半径（同一套度量）：点比边好抓，常量不按大小比例（FM165 user「还是常量比较好」「大小成比例手感不好」）。 */
 export declare const MESH_VERT_HIT_PX = 14;
+/** 拾取几级都拾到了怎么分（src/systems/pick 的 PickShares：点对边、边对面、点对面三个比例，没有量纲）；一把工具优先哪一级 = 取哪一套（工具类型的 pickPriority）。
+ *  2026-12-11，Claude Opus 5.5；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面（现在小面点不到），bevel优先边」「我说的是优先级，不是全占」
+ *  「比例你用常识思考一下，鼠标和笔，以及以后的vr，也许可以有多套，但是我觉得用不着」。一套，不分设备：设备的差别在容差的像素里，比例只在容差之内分。
+ *  数是照常识定的，没在 user 的设备上调过：
+ *    · point（默认，选、变换）：点对边 0.25 = 边两头各四分之一归点（之前单独的 MESH_POINT_SHARE）；边对面 0.25、点对面 0.5 = 小面的外圈归边、角上归点，中间归面。
+ *    · face（挤出、插入）：点对边照旧 0.25；边对面 0.1、点对面 0.15 = 小面上边、点只留贴着的一圈，大半归面。大面上照旧是 6 px、14 px 的容差先到，挤边、挤点手感不变。
+ *    · edge（倒角）：点对边 0.1 = 点只留两头各十分之一（按准了端点还能倒点）；边对面 0.5 = 小面的外半圈归边；点对面 0.25。 */
+export declare const PICK_SHARES: {
+    readonly point: {
+        readonly pointEdge: 0.25;
+        readonly edgeFace: 0.25;
+        readonly pointFace: 0.5;
+    };
+    readonly face: {
+        readonly pointEdge: 0.25;
+        readonly edgeFace: 0.1;
+        readonly pointFace: 0.15;
+    };
+    readonly edge: {
+        readonly pointEdge: 0.1;
+        readonly edgeFace: 0.5;
+        readonly pointFace: 0.25;
+    };
+};
 /** 刷选（Blender 的 Select Circle）那个圆的半径，CSS px（照 800 px 高的视口，用的时候乘 unitPx）。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
 export declare const CIRCLE_SELECT_PX = 25;
 /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */
@@ -138,8 +162,10 @@ export declare const GIZMO_PX = 64, HANDLE_PX = 16, ROT_STEP_DEG = 15, AXIS_SNAP
  *  视线环（屏幕空间的旋转环）和三个旋转环一样大，用 XG_RING_PX，不另立数。
  *  旋转环：同日先改成只画第一象限 15°–75°，后又改回整圈、线画细（user 11-30「transform的弧线还是恢复360度的，然后细一点，但是拾取范围不要太窄」）；
  *  细多少归画风表 xformRing 那一行，拾取照旧按 HIT_PX，不跟线宽走。 */
-export declare const XG_UNIFORM_PX = 56;
-export declare const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 32, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 4.5;
+export declare const XG_UNIFORM_PX = 74;
+export declare const XG_UNIFORM_OFFSET_PX = 34, XG_ARROW_PX = 100, XG_ARROW_START_PX = 64, XG_SCALE_PX = 110, XG_CUBE_PX = 3.5, XG_RING_PX = 56, XG_PLANE_PX = 20, XG_PLANE_HALF_PX = 5.5;
+/** 只有轴、没有环的手柄（挪那一家；变换只给挪的时候，比如选区只有一个点）：箭头不用绕开环，往里收（user 2026-12-11「只有轴的时候可以画的小一点啊」）。箭杆从这里起 / 箭头尖在这里（CSS px）。 */
+export declare const XG_COMPACT_ARROW_START_PX = 22, XG_COMPACT_ARROW_PX = 66;
 /** 导航把手上的拖柄：按下后挪过这么多才算拖（CSS px；笔点下去手抖几 px 不误缩放）。 */
 export declare const VIEW_GIZMO_DRAG_SLOP_PX = 6;
 /** 按住修饰键多久不按别的键 = 状态行露出「这一层按住它是什么」（接线清单第 5 条；比长按短：是看一眼，不是动作）。毫秒。 */

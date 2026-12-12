@@ -6,9 +6,9 @@ import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
 import { CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
-import { type Args, type Param } from "./shape.ts";
+import { type Args, type InferArgs, type Param, type Params } from "./parameter-schema.ts";
 export { CommandCanceled, isCanceledComment };
-export type { Args, Param, Shape } from "./shape.ts";
+export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
 export type CommandLayer = "document-model" | "adapter" | "system";
 /** 这份文档的派生数据从哪开：src/derived-data 里各样派生数据的「xxxOf(src)」收的就是它（读的面、订阅变动、派生数据的名单、实例表）。
@@ -31,7 +31,7 @@ export interface CommandContext {
      *  用法：src/derived-data 里的 xxxOf(ctx.derivedData)。命令叫了别的命令之后再读，读到的是写过之后的。 */
     readonly derivedData: DerivedDataSource;
     /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
-     *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
+     *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
      *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
     call(name: string, args?: Arg): CallResult;
     /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。 */
@@ -39,7 +39,7 @@ export interface CommandContext {
 }
 /** 统筹的系统能交给「管一种几何的那一家」的事。每件事的参数定死在这里，声明的那条命令要收得下：
  *  · transformElements：{ asset, points?, edges?, faces?, transform, pivot? } —— 点名的图元做一块变换（TransformArg）。
- *  · duplicateElements：{ asset, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-shape.ts；第 9 刀）。
+ *  · duplicateElements：{ asset, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-schema.ts；第 9 刀）。
  *  · separateElements：{ asset, points?, edges?, faces?, dest, route? } —— 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。
  *  · deleteElements、hideElements：{ asset, points?, edges?, faces? }。
  *  · weldElements：{ asset, points?, edges?, faces?, group: "by_distance", only_unselected: true, distance } —— （group、only_unselected 两样 2026-12-11 加：mesh 的焊接并进了 mesh.merge，这件事定死的参数里写明是哪一种合并）点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
@@ -64,16 +64,42 @@ export type CallResult = {
     readonly done: false;
     readonly said: CommandComment;
 };
-/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。 */
-export interface ApiCommandSpec {
-    readonly name: string;
+/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。
+ *  N、P = 名字和参数表的字面量类型（defineCommand 写的声明带着；不写 = 只知道是字符串、是一张参数表）。 */
+export interface ApiCommandSpec<N extends string = string, P extends Params = Params> {
+    readonly name: N;
     /** 一句说明，英文，给开发的人和脚本看。 */
     readonly doc: string;
-    readonly params: {
-        readonly [key: string]: Param;
-    };
+    readonly params: P;
     run?(ctx: CommandContext, args: Args, comment: (c: CommandComment) => void): unknown;
 }
+/** 命令名 → 参数类型的表（APIRegistry 在类型上的对应物）。这里是空的：每个模块在自己的命令文件里用 declaration merging 往里登记
+ *  （`declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof 自己的声明> {} }`）。
+ *  叫的人照名字查这张表，不 import 那一家——系统之间不互相 import 的规矩不破。和 TypeScript 标准库的 HTMLElementTagNameMap 同一种用法。 */
+export interface ApiCommandMap {
+}
+/** 一条调用（名字 + 这个名字的参数）：discriminated union，照 name 分。 */
+export type ApiCall = {
+    [N in keyof ApiCommandMap]: {
+        readonly name: N;
+        readonly args?: ApiCommandMap[N];
+    };
+}[keyof ApiCommandMap];
+/** 一串声明 → 它们的「命令名 → 参数类型」。约束只看 name、params，不看 run（带上 run，第二个模块往 ApiCommandMap 登记时编译器报类型实例化过深）。 */
+export type CommandMapOf<L extends readonly {
+    readonly name: string;
+    readonly params: Params;
+}[]> = {
+    [C in L[number] as C["name"]]: InferArgs<C["params"]>;
+};
+/** 写一条命令的声明：名字和参数表的字面量类型留住，处理函数的参数拿到从参数表推出来的类型（不用写 `a.x as T`）。
+ *  运行时原样交回给的那个对象。公用的参数常量要 `as const satisfies Param`，不然推不出类型（见 ./parameter-schema.ts 的 InferSchema）。 */
+export declare function defineCommand<const N extends string, const P extends Params>(spec: {
+    readonly name: N;
+    readonly doc: string;
+    readonly params: P;
+    run?(ctx: CommandContext, args: InferArgs<P>, comment: (c: CommandComment) => void): unknown;
+}): ApiCommandSpec<N, P>;
 /** 不是命令的动作（现在只有 history.undo / history.redo）：只登记名字和说明，印在命令清单上。 */
 export interface ApiActionSpec {
     readonly name: string;
@@ -144,9 +170,9 @@ export declare class APIRegistry {
     #private;
     /** API 总的号：只管骨架（怎么叫、名字的规矩、有哪几个模块）。 */
     readonly version: Version;
-    /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的样子写错 = 抛。
+    /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的 schema写错 = 抛。
      *  文件模型 API、adapter 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
-     *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的样子）。 */
+     *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的 schema）。 */
     constructor(document: ApiDocument, modules: readonly ApiModule[]);
     /** 全部模块，照前缀排。 */
     modules(): readonly ApiModuleInfo[];

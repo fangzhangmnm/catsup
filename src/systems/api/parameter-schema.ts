@@ -3,8 +3,8 @@
 //   user 2026-12-05：「我觉得元婴的正确性是对api系统无知的。api的正确性翻译元婴的panic」「参数的 schema搬到 APIRegistry 一起做」。
 //   参数的 schema回答的是「这条命令对外怎么叫」，是 API 的东西；元婴不认识它，元婴的正确性靠写的面和每条命令之后的规矩。
 // 查的结果只有一句话或者 null；说给谁、拒不拒归 APIRegistry（./registry.ts）。
-import { isNumbers, type Arg } from "../../document-model/undo/index.ts";
-import { isGuid } from "../../document-model/asset-workpiece/index.ts";
+import { isNumbers, type Arg, type Json, type Numbers } from "../../document-model/undo/index.ts";
+import { isGuid, type Guid } from "../../document-model/asset-workpiece/index.ts";
 
 /** 参数的 schema：数据，能列出来给人和脚本看。十一种（统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的；第十一种 numbers 是第二十八刀加的）。 */
 export type ParameterSchema =
@@ -19,7 +19,35 @@ export type ParameterSchema =
   | { readonly kind: "union"; readonly of: readonly ParameterSchema[] }                                 // 几种里合上一种就算对
   | { readonly kind: "numbers"; readonly of?: "f64" | "i32" | "u8"; readonly allowEmpty?: true };   // 数的数组（Float64Array / Int32Array / Uint8Array 或普通的数的清单；默认非空）；of 管每个数（不写 = f64），不管是哪种数组
 export interface Param { readonly schema: ParameterSchema; readonly optional?: true; readonly doc?: string }
+/** 一张参数表（一条命令的 params、record 的 fields）。 */
+export type Params = { readonly [key: string]: Param };
 export type Args = { readonly [key: string]: Arg };
+
+// ---- 从参数的 schema 推出 TS 类型（给 API 加类型的工单第 1 刀，2026-12-12 Claude Fable 5.2；工单 ai-docs/20261212-typed-api-workorder.md）----
+// 「一种 schema 对应哪种 TS 类型」和 schema 是同一样知识，所以住在这里。只有类型，运行时照 schema 查参数的程序（下面）不动。
+// 要推得出来，schema 得带着字面量类型：直接写在 defineCommand（./registry.ts）里的自动带着；写成常量公用的要 `as const satisfies Param`
+//   （或者 `as const satisfies ParameterSchema`），不标成 `: Param`。类型已经被抹成 ParameterSchema 的 = 推出来是 unknown（处理函数里用不了，编译器会报）。
+/** 一个 schema → 合这个 schema 的值的类型。
+ *  guid → Guid；string → string；number → number；boolean → boolean；json → Json；numbers → 数的数组或者普通的数的清单；
+ *  list → 只读的清单；map → 只读的字典；tuple → 定长；union → 几种之一；record → InferArgs<fields>。 */
+export type InferSchema<S> =
+  [ParameterSchema] extends [S] ? unknown
+  : S extends { readonly kind: "guid" } ? Guid
+  : S extends { readonly kind: "string" } ? string
+  : S extends { readonly kind: "number" } ? number
+  : S extends { readonly kind: "boolean" } ? boolean
+  : S extends { readonly kind: "json" } ? Json
+  : S extends { readonly kind: "numbers" } ? Numbers | readonly number[]
+  : S extends { readonly kind: "list"; readonly of: infer O } ? readonly InferSchema<O>[]
+  : S extends { readonly kind: "map"; readonly of: infer O } ? { readonly [key: string]: InferSchema<O> }
+  : S extends { readonly kind: "tuple"; readonly of: infer T extends readonly unknown[] } ? { readonly [I in keyof T]: InferSchema<T[I]> }
+  : S extends { readonly kind: "union"; readonly of: infer T extends readonly unknown[] } ? InferSchema<T[number]>
+  : S extends { readonly kind: "record"; readonly fields: infer F } ? InferArgs<F>
+  : never;
+/** 一张参数表 → 一份参数的类型：optional 的键可以省。 */
+export type InferArgs<P> =
+  { readonly [K in keyof P as P[K] extends { readonly optional: true } ? never : K]: P[K] extends { readonly schema: infer S } ? InferSchema<S> : never } &
+  { readonly [K in keyof P as P[K] extends { readonly optional: true } ? K : never]?: P[K] extends { readonly schema: infer S } ? InferSchema<S> : never };
 
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isDict = (v: unknown): v is { [k: string]: unknown } => v !== null && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;

@@ -23,7 +23,7 @@ import { attributeTablesOf, type AttributeNumbers, type AttributeTables } from "
 import { unitEntry } from "../../utilities/units/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { pack } from "../../utilities/uv-packing/index.ts";
-import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
+import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { flattenRing } from "./flatten.ts";
 import { LAYOUT_ENTRY, LAYOUT_METHOD, UV_LAYOUT, UV_LAYOUT_ITEMS, isLayoutMethod, readUvLayoutEntry } from "./property.ts";
@@ -114,7 +114,7 @@ const P = {
   column: { schema: { kind: "string" }, doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels." },
 } as const satisfies { readonly [k: string]: Param };
 
-const layout: ApiCommandSpec = {
+const layout = defineCommand({
   name: "uv.layout",
   doc: "Lays faces out: gives each face UVs in the atlas and writes them into the UV map (a corner attribute) (every corner of a laid-out face is written). A face has no UVs when one of its corners is NaN, or when its corners enclose no area in the atlas (less than a billionth of a square texel: they sit on one point or one line). Each face becomes one chart: the face flattened onto its own plane, its longest edge horizontal, no stretching; charts do not overlap and sit at whole texels. Pixels are not its business: the caller compares the UV map before and after. How a UV map is laid out is remembered in the definition's property uv_layout, one entry per UV map (method, density): method and density each come from the argument if given, else from the entry; what is given is written into the entry in the same step. A UV map with no entry is not assigned to automatic layout: the command does nothing and says uvLayoutNotAssigned. Method manual: nothing is laid out (uvLayoutManual, unless manual was given just now, which records it). Returns { placed: the faces written }.",
   params: {
@@ -125,16 +125,16 @@ const layout: ApiCommandSpec = {
     texel_density: { schema: { kind: "number" }, optional: true, doc: "Units of this UV map per meter of surface for the faces laid out (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_layout entry. Default: the density in the entry; if there is none, the command does nothing and says noDensity." },
   },
   run(ctx, args, comment) {
-    const C = "uv.layout", guid = args.asset as Guid, column = args.uv_map as string, existing = (args.existing as string | undefined) ?? "keep";
+    const C = "uv.layout", guid = args.asset, column = args.uv_map, existing = args.existing ?? "keep";
     if (existing !== "keep" && existing !== "move") cancel(C, "existingNotRight", { existing }, "existing is keep or move");
-    if (args.texel_density !== undefined && !((args.texel_density as number) > 0)) cancel(C, "densityNotRight", { density: args.texel_density as number }, "texel_density is a positive number of texels per meter");
-    const givenMethod = args.method as string | undefined;
+    if (args.texel_density !== undefined && !(args.texel_density > 0)) cancel(C, "densityNotRight", { density: args.texel_density }, "texel_density is a positive number of texels per meter");
+    const givenMethod = args.method;
     if (givenMethod !== undefined && !isLayoutMethod(givenMethod)) cancel(C, "methodNotRight", { method: givenMethod }, `method is ${LAYOUT_METHOD.perFace} or ${LAYOUT_METHOD.manual}`);
     const s = sheetOf(C, ctx, guid, column), named = namedFaces(C, s, guid, args.faces);
     // 这一列记着怎么 pack 没有；方法、密度各自照「给了的 → 条目里记着的」取
     const read = readUvLayoutEntry((ctx.reader.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_LAYOUT], column);
     if (read === "unreadable") cancel(C, "uvLayoutUnreadable", { guid, column }, `the ${UV_LAYOUT} entry of column ${JSON.stringify(column)} can't be read`);
-    const method = givenMethod ?? read.entry?.method, density = (args.texel_density as number | undefined) ?? read.entry?.density;
+    const method = givenMethod ?? read.entry?.method, density = args.texel_density ?? read.entry?.density;
     if (method === undefined) cancel(C, "uvLayoutNotAssigned", { guid, column }, `column ${JSON.stringify(column)} has no ${UV_LAYOUT} entry with a method, so it is not laid out automatically; give method`);
     if (!isLayoutMethod(method)) cancel(C, "uvLayoutMethodNotKnown", { guid, column, method }, `the ${UV_LAYOUT} entry of column ${JSON.stringify(column)} has a method this program does not know (${JSON.stringify(method)})`);
     if (method === LAYOUT_METHOD.manual && givenMethod === undefined) cancel(C, "uvLayoutManual", { guid, column }, `column ${JSON.stringify(column)} is laid out by hand (method ${LAYOUT_METHOD.manual})`);
@@ -142,7 +142,7 @@ const layout: ApiCommandSpec = {
     // 给了的、和记着的不一样的，写进条目（查都查过了才写；和下面的 pack 是同一步）
     const keys: string[] = [], vals: Json[] = [];
     if (givenMethod !== undefined && givenMethod !== read.entry?.method) { keys.push(LAYOUT_ENTRY.method); vals.push(givenMethod); }
-    if (args.texel_density !== undefined && args.texel_density !== read.entry?.density) { keys.push(LAYOUT_ENTRY.density); vals.push(args.texel_density as number); }
+    if (args.texel_density !== undefined && args.texel_density !== read.entry?.density) { keys.push(LAYOUT_ENTRY.density); vals.push(args.texel_density); }
     if (keys.length) {
       const whole: { [k: string]: Json } = {};
       keys.forEach((k, i) => { whole[k] = vals[i]; });
@@ -175,9 +175,9 @@ const layout: ApiCommandSpec = {
     write(ctx, s, guid, column, faces, pack(occupied, shapes, { gap: UV_PACK_MARGIN }));
     return { placed: faces };
   },
-};
+});
 
-const snap: ApiCommandSpec = {
+const snap = defineCommand({
   name: "uv.snap",
   doc: "Snaps positions to the grid: every corner of the given faces moves to the nearest whole texel (u and v each rounded). Faces that have no UVs are left alone. Returns { snapped: the faces a corner of which moved }.",
   params: {
@@ -185,7 +185,7 @@ const snap: ApiCommandSpec = {
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to snap (element indices). Default: every face that has UVs in this UV map." },
   },
   run(ctx, args) {
-    const C = "uv.snap", guid = args.asset as Guid, column = args.uv_map as string;
+    const C = "uv.snap", guid = args.asset, column = args.uv_map;
     const s = sheetOf(C, ctx, guid, column), named = namedFaces(C, s, guid, args.faces);
     const faces: number[] = [], polys: Float64Array[] = [];
     for (const f of named ?? Array.from({ length: s.faces }, (_, i) => i)) {
@@ -198,6 +198,7 @@ const snap: ApiCommandSpec = {
     write(ctx, s, guid, column, faces, polys);
     return { snapped: faces };
   },
-};
+});
 
-export const UV_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([layout, snap]);
+export const UV_COMMANDS = Object.freeze([layout, snap] as const);
+declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof UV_COMMANDS> {} }

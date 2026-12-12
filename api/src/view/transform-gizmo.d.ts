@@ -37,19 +37,40 @@ export interface XformGizmoGeom extends XformGizmo {
     cubeHalf: number;
     plane: number;
     planeHalf: number;
+    /** 移动箭头、轴上缩放块在每根轴的两头都有（XformLayout.mirror）。 */ mirror: boolean;
+    /** 平面片在每根轴的哪一侧（1 = 正、−1 = 负）：每个面一片，放在 planeSide[a]、planeSide[b] 那个象限（XformLayout.planeSide）。 */ planeSide: Readonly<Record<AxisName, 1 | -1>>;
     /** 视线环（半径 = ring）在垂直于 view 的平面里；view = 从原点望向镜头的单位方向。 */ view: Pt3;
 }
-/** 等比块在世界里的位置：沿三根轴正方向的对角线、离原点 XG_UNIFORM_PX（跟着手柄转）。 */
+/** 等比块在世界里的位置（2026-12-11 搬到视线环外面）：朝镜头的那一角（planeSide 那三侧的对角线）在屏幕上的方向，离原点 XG_UNIFORM_PX 个屏幕像素。
+ *  在垂直于视线的面里量，所以对角线正对镜头时也不会缩回环里；对角线和视线平行 = 屏幕右上方。 */
 export declare function uniformCenter(G: XformGizmoGeom): Pt3;
-/** 平面块中心（世界）。 */
-export declare function planeHandleCenter(G: XformGizmoGeom, h: XformHandle): Pt3;
+/** 平面块中心（世界）：sa、sb = 在两根轴的正（1）还是负（−1）那一侧（四个象限）。 */
+export declare function planeHandleCenter(G: XformGizmoGeom, h: XformHandle, sa?: 1 | -1, sb?: 1 | -1): Pt3;
+/** 箭头、轴上缩放块画几侧：mirror = 两侧（1、−1），否则只有正的那一侧。 */
+export declare const sidesOf: (G: XformGizmoGeom) => readonly (1 | -1)[];
+/** 平面块 h 的中心（世界），在 G.planeSide 定的那个象限。 */
+export declare function planeCenterOf(G: XformGizmoGeom, h: XformHandle): Pt3;
+export declare const POSITIVE_SIDES: Readonly<Record<AxisName, 1 | -1>>;
+/** 平面片朝相机：每根轴取它朝镜头的那一侧（toCam = 从原点望向镜头的单位方向）。回滞：轴和视线差不多垂直（|cos| < dead）时照 prev 不翻，转视角跨过边界时不来回跳。 */
+export declare function facingSides(axes: Readonly<Record<AxisName, Pt3>>, toCam: Pt3, prev?: Readonly<Record<AxisName, 1 | -1>>, dead?: number): Readonly<Record<AxisName, 1 | -1>>;
 /** 摆法：缺省 = 硬表面变换工具那样（缩放块在环里、箭头在环外）；cubePx = 轴上缩放块离原点多远（CSS px）——自由建模的缩放手柄没有箭头，方块放到箭头尖那里当「方头」（老的 tools/mesh-handles.ts 那样）。 */
+/** mirror = 移动箭头、轴上缩放块在每根轴的两头都有（user 2026-12-11「move axis, move plane, scale可以其他象限也做全吗，不然有时候不好点」）；两头是同一个把手（同一个 id），哪头都一样抓。
+ *  planeSide = 平面片放在哪个象限（缺 = 正的那个）；平面片不放全四个象限，翻到朝相机的那个（user 同日「比起全象限，不如判断用户的视角方向自动判断」→ 混合：箭头、方块两头，平面片朝相机）。
+ *  等比块、环不受影响。 */
 export interface XformLayout {
+    readonly arrowPx?: number;
+    readonly mirror?: boolean;
+    readonly planeSide?: Readonly<Record<AxisName, 1 | -1>>;
     readonly cubePx?: number; /** 箭杆从离原点多远起（CSS px）；缺省 = 环外面（变换那一家的摆法）。挤出只有一根法向的箭头，杆从中心的圆点旁边起（2026-12-02）。 */
     readonly arrowStartPx?: number;
 }
 export declare function xformGizmoGeom(g: XformGizmo, pf: PointerFrame, vp: Viewport, lay?: XformLayout): XformGizmoGeom;
-/** 绕 axis 的环上的点（闭合：首尾相同）。 */
+/** 三个旋转环只画朝镜头的半圈（v0.23.80 试过）还是整圈：user 2026-12-11「试一下画完整的环」→ 先整圈；半圈的那一支留着对比。 */
+export declare const RING_HALF = false;
+/** 环几乎正对镜头（环面的法向和视线夹角很小）时前后两半分不出来：环上离镜头最近那一侧的「朝镜头」分量小于这个数 = 画整圈。 */
+export declare const RING_FACE_ON = 0.1;
+/** 绕 axis 的环上看得见的那一段：朝镜头的半圈（用过原点、垂直于视线的那个面——视线环所在的面——截掉后半圈；user 2026-12-11「轴环只做180度」）；
+ *  正对镜头时整圈（闭合：首尾相同）。画和拾取用同一份。 */
 export declare function ringPoints(G: XformGizmoGeom, ax: AxisName): Pt3[];
 /** 正对镜头的环上的点（闭合）：在过原点、垂直于视线的平面里，半径 radius（视线环 = G.ring）。 */
 export declare function screenRingPoints(G: XformGizmoGeom, radius: number): Pt3[];

@@ -25,3 +25,10 @@ export declare class Devices {
     noteKey(ev: Parameters<typeof isPhysicalKey>[0]): void;
     get state(): DeviceState;
 }
+/**
+ * 这台设备有没有触屏（2026-12-11；user：屏幕上的 Shift 钮、「…」钮「都是只有触屏的时候才会有的」）：报的触点数 > 0。
+ * 是硬件的事实，不看这次打开用没用过手指（iPad 一开机就要有钮）；带触屏的笔记本也算触屏。壳照它决定给不给屏幕上的钮，交互内核不认设备。
+ */
+export declare function hasTouchScreen(nav: {
+    readonly maxTouchPoints?: number;
+}): boolean;
