@@ -445,8 +445,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     // 没分组的工作台：定死的一列 + 下面的折叠组，全部平铺成一组
     const fold = (RAIL_FIXED_FOLD[mode] ?? []).flatMap((f) => f.pool);
     const rail: RailGroup[] = grouped
-      ? grouped.map((g) => ({ id: g.id, pinned: items(g.pinned), pool: items(g.pool), budget: g.budget, fill: !!g.fill }))
-      : [{ id: "fixed", pinned: items(RAIL_FIXED[mode] ?? []), pool: items(fold), budget: fold.length, fill: true }];
+      ? grouped.map((g) => ({ id: g.id, pinned: items(g.pinned), pool: items(g.pool), budget: g.budget, room: g.room ?? g.budget, fill: !!g.fill }))
+      : [{ id: "fixed", pinned: items(RAIL_FIXED[mode] ?? []), pool: items(fold), budget: fold.length, room: fold.length, fill: true }];
     return {
       rail,
       shortcutTool: shortcut ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: "快捷工具；点一下 = 退出" } : null,   // 左栏底部那一格（UX 表第 40 件）
