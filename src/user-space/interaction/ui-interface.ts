@@ -380,7 +380,7 @@ export interface InteractionDisplay {
   /** 进着的快捷工具（左栏底部那一格；点它 = act(它的 id) = 退出快捷工具）；没有 = null。 */
   readonly shortcutTool: InteractionActionItem | null;
   /** 工具栏上屏幕上的 Shift 钮（2026-12-11）：does = 这一刻按着 Shift 是什么意思（工具声明的）；这一刻 Shift 没有意思 = null（钮不露）。
-   *  钮按住 = 屏幕上的修饰键按着，不经交互内核：界面那一头直接交给输入模块（input-devices/on-screen-keys.ts），交互内核收到的是和实体键盘一样的 Shift。 */
+   *  钮锁住（点一下锁住、再点一下放开）= 屏幕上的修饰键按着，不经交互内核：界面那一头直接交给输入模块（input-devices/on-screen-keys.ts），交互内核收到的是和实体键盘一样的 Shift。 */
   readonly shiftKey: { readonly does: string } | null;
   /** 常驻的钮：撤销、重做。 */
   readonly fixed: readonly InteractionActionItem[];

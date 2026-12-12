@@ -4,7 +4,9 @@
 // 是硬件驱动层的一种设备：一只只有修饰键的虚拟键盘。交出去的和实体键盘的同一颗键一模一样（attachInput 里并进去）：
 //   按下、松开各交一下键；按着的时候每一下指针、视角、滚轮、键带的修饰键里这一位是真。中心化抽象层、交互内核、工具分不出它是虚拟的。
 //   不算按过实体键盘（Devices 不记它：界面不因为它印键名）。
-// 按住才算（不是 Caps 那种按一下锁住）：钮那一头按下叫 press、松开 / 取消 / 丢了指针叫 release。同一颗键有几处按着（两颗钮、两根手指）= 都松开才算松开。
+// 钮那一头锁住叫 press、放开叫 release（同一颗键有几处按着 = 都放开才算放开）。☰ 下面那颗 Shift 钮是切换的（Caps 的做法）：点一下锁住、再点一下放开。
+//   2026-12-11 晚由「按住才算」改成切换（user：「23.79 还是不行……要不这样，把shift换成切换的，然后去掉这些复杂的machinery」）：
+//   手指按着钮、笔在画布上点，iPad 上笔进不来、钮又卡住不弹；经过 = ai-docs/talks/20261211-on-screen-shift-pen-research.md。这一层不用改，改的是界面那一头。
 // 这里不认识界面：钮画在哪、什么时候露是界面那一头的事（☰ 下面那一行，ui-adapter/on-screen-keys.ts 照交互内核的 display.shiftKey 画；只在触屏设备上，壳照 hasTouchScreen 给）。
 // 2026-12-11 晚加「…」钮（menu）：user：「shift右边再加一个...键，用来弹右键菜单，这个和shift都是只有触屏的时候才会有的」。
 //   右键音位的昵称本来就是【...】（golden 输入模块的定义第六节），这颗钮是右键音位的又一个变体，和鼠标右键、手指长按同一个音位：
@@ -25,7 +27,7 @@ export type OnScreenTap = "menu";
 export class OnScreenKeys {
   private readonly count: Record<OnScreenModifier, number> = { shift: 0, ctrl: 0, alt: 0 };
   private readonly listeners = new Set<(key: OnScreenModifier, down: boolean) => void>();
-  /** 一处按下了这颗键（钮被按住）。 */
+  /** 一处按下了这颗键（钮锁住）。 */
   press(key: OnScreenModifier): void { if (this.count[key]++ === 0) this.emit(key, true); }
   /** 一处松开了这颗键。没按着的松开不算。 */
   release(key: OnScreenModifier): void { if (this.count[key] === 0) return; if (--this.count[key] === 0) this.emit(key, false); }

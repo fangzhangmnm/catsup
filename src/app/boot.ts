@@ -330,7 +330,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
   // ☰ 下面屏幕上的 Shift 钮、「…」钮只在有触屏的设备上给（2026-12-11 晚，user：「这个和shift都是只有触屏的时候才会有的」）。
   const touchScreen = hasTouchScreen(navigator);
-  const uiParts = mountUiAdapter({ ui: interaction.ui, places, ...(touchScreen ? { holdKey: (key: "shift", down: boolean) => (down ? onScreenKeys.press(key) : onScreenKeys.release(key)), tapKey: (key: "menu") => onScreenKeys.tap(key) } : {}) });
+  const uiParts = mountUiAdapter({ ui: interaction.ui, places, ...(touchScreen ? { latchKey: (key: "shift", on: boolean) => (on ? onScreenKeys.press(key) : onScreenKeys.release(key)), tapKey: (key: "menu") => onScreenKeys.tap(key) } : {}) });
 
   // 画面上的东西两个来处，都是辅助几何，经画风（translateAux）交给渲染引擎；壳只把两份接在一起：
   //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux（外面变淡是同一份派生数据交的标记，走 marks）；

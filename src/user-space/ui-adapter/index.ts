@@ -159,7 +159,7 @@ function notYetPart(p: UiAdapterPlaces): AdapterPart {
 
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
  *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
-export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键按住、松开（☰ 下面的 Shift 钮；壳接到输入模块）。不给 = 钮不露。 */ readonly holdKey?: (key: "shift", down: boolean) => void;
+export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键锁住、放开（☰ 下面的 Shift 钮，切换；壳接到输入模块）。不给 = 钮不露。 */ readonly latchKey?: (key: "shift", on: boolean) => void;
   /** 屏幕上的「…」钮点了一下（交成右键音位；壳接到输入模块）。不给 = 钮不露。 */ readonly tapKey?: (key: "menu") => void }): readonly AdapterPart[] {
   const { ui, places: p } = d;
   return [
@@ -168,7 +168,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
     toolbarPart(ui, p.toolbar),
-    onScreenKeysPart(ui, p.onScreenKeys, d.holdKey, d.tapKey),   // ☰ 下面的 Shift、「…」（2026-12-11）
+    onScreenKeysPart(ui, p.onScreenKeys, d.latchKey, d.tapKey),   // ☰ 下面的 Shift、「…」（2026-12-11）
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),
     selectionPagePart({ ui, canvas: p.canvas }),
