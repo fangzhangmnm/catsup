@@ -321,22 +321,34 @@ function moverOf(C: string, ctx: CommandContext, asset: Guid): string | undefine
 }
 const SET_ORIGIN_CMD: ApiCommandSpec = {
   name: "part.set_origin",
-  doc: "Moves the origin of a definition to the given point of its current coordinates, and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its position compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, or when it has geometry no engine can move as a whole.",
+  doc: "Moves the origin of a definition to the given point of its current coordinates, and optionally turns its axes (rotation), and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its placement compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, when it has geometry no engine can move as a whole, or when turning the axes would give a part that places it a shear (its scale is not uniform; wouldShear).",
   params: {
     asset: { shape: { kind: "guid" }, doc: "The definition whose origin moves." },
     origin: { shape: vec3Shape, doc: "The new origin, in the definition's current coordinates." },
+    rotation: { shape: { kind: "record", fields: { axis: { shape: vec3Shape, doc: "Not zero; need not be unit length." }, angle: { shape: { kind: "number" }, doc: "Degrees." } } }, optional: true, doc: "The new axes: the current axes turned by this rotation (about the new origin). Default: the axes stay." },
   },
   run(ctx, a) {
-    const C = "part.set_origin", asset = a.asset as Guid, o = a.origin as Vec3;
-    const own = listOf(C, ctx, asset, "asset"), placed = placersOf(C, ctx, asset), mover = moverOf(C, ctx, asset);
-    if (o.every((x) => x === 0)) return;
+    const C = "part.set_origin", asset = a.asset as Guid, o = a.origin as Vec3, rot = a.rotation as { axis: Vec3; angle: number } | undefined;
+    zeroAxis(C, rot ? { rotation: rot } : undefined);
+    const own = listOf(C, ctx, asset), placed = placersOf(C, ctx, asset), mover = moverOf(C, ctx, asset);
+    const turn = rot && rot.angle % 360 !== 0 ? rot : null;
+    if (o.every((x) => x === 0) && !turn) return;
+    // 新的原点和轴在定义现在的坐标里 = 一份摆放 F = (o, Rn)；摆着它的一份 P → P·F（不转 = 只补平移，originMoved）；里面的东西 x → F⁻¹·x
+    const Rn = turn ? rotationOf(turn.axis, turn.angle) : null, F: Placement = { p: o, R: Rn ?? IDENTITY, S: [1, 1, 1] };
     const values = placed.map(({ items }) => items.map((it) => {
-      const block = blockOf(ctx, it);
-      return writeBlock(block, originMoved(placementOf(C, it.guid, block), o), null, null);
+      const block = blockOf(ctx, it), pl = placementOf(C, it.guid, block);
+      if (!Rn) return writeBlock(block, originMoved(pl, o), null, null);
+      const n = overParent(pl, F);
+      if (!n) cancel(C, "wouldShear", { part: it.guid }, `turning the axes of ${asset} would shear part ${it.guid} (its scale is not uniform)`);
+      return writeBlock(block, n.p, n.R, n.S);
     }));
-    const back = { translation: [neg(o[0]), neg(o[1]), neg(o[2])] };
-    if (mover) call(ctx, mover, { asset, transform: back });
-    if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: back });
+    const back: { [k: string]: Json } = turn
+      ? { translation: [neg(o[0]), neg(o[1]), neg(o[2])], rotation: { axis: [turn.axis[0], turn.axis[1], turn.axis[2]], angle: -turn.angle } }
+      : { translation: [neg(o[0]), neg(o[1]), neg(o[2])] };
+    // 一块变换 = 先转、再挪，转绕 pivot：x ↦ o + Rnᵀ·(x − o) − o = Rnᵀ·(x − o)（不转 = 只挪 −o，不用 pivot）
+    const pivot: { [k: string]: Json } = turn ? { pivot: [o[0], o[1], o[2]] } : {};
+    if (mover) call(ctx, mover, { asset, transform: back, ...pivot });
+    if (own.length) call(ctx, "part.transform", { owner: asset, parts: own.map((x) => x.guid), transform: back, ...pivot });
     placed.forEach(({ owner, items }, i) => call(ctx, "document.part.set_property", { owner, parts: items.map((x) => x.guid), property: TRANSFORM, values: values[i] }));
   },
 };
@@ -454,20 +466,48 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
 // 原点复位（2026-12-06，Claude Opus 5.5；UX 表第 93 件；user 12-06：「原点复位、应用缩放：比接线多一步，要先补两条系统层的命令，做法和改组件原点一样」）。
 //   【读法，Claude Opus 5.5 定的：新程序里「复位到哪」没谈过】照 Blender 的 Apply Location：给的这一份部件的位置归零（它摆的定义的原点挪到外面这一层的原点上），
 //   旋转、缩放不动，世界里不动。做法 = 算出那个原点在定义自己的坐标里是哪一点（o = −diag(S)⁻¹·Rᵀ·p），交给 part.set_origin；摆着同一个定义的别的部件由那一条一起补。
+const AXES = ["x", "y", "z"] as const;
 const RESET_ORIGIN_CMD: ApiCommandSpec = {
   name: "part.reset_origin",
-  doc: "Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero, its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).",
-  params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
+  doc: "Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero (or only the given components of it, in the owner's coordinates), its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).",
+  params: {
+    owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." },
+    axes: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "x / y / z: which components of the part's position become zero, in the owner's coordinates (2026-12-11; the origin tool's per-axis buttons). Default: all three." },
+  },
   run(ctx, a) {
-    const C = "part.reset_origin", owner = a.owner as Guid, part = a.part as string;
+    const C = "part.reset_origin", owner = a.owner as Guid, part = a.part as string, which = new Set((a.axes as string[] | undefined) ?? AXES);
+    for (const x of which) if (!(AXES as readonly string[]).includes(x)) cancel(C, "badArgs", {}, `axes: ${x} is not x, y or z`);
     const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), block = blockOf(ctx, it), pl = placementOf(C, part, block);
     if (pl.S.some((x) => x === 0)) cancel(C, "zeroScale", { part }, `part ${part} has a scale of 0; its origin can't be found back`);
-    if (pl.p.every((x) => x === 0)) return;
-    const R = pl.R, p = pl.p, rp: Vec3 = [R[0] * p[0] + R[3] * p[1] + R[6] * p[2], R[1] * p[0] + R[4] * p[1] + R[7] * p[2], R[2] * p[0] + R[5] * p[1] + R[8] * p[2]];   // Rᵀ·p
+    const d: Vec3 = [which.has("x") ? pl.p[0] : 0, which.has("y") ? pl.p[1] : 0, which.has("z") ? pl.p[2] : 0];   // 要去掉的那一段（主人的坐标里）
+    if (d.every((x) => x === 0)) return;
+    const R = pl.R, rp: Vec3 = [R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2], R[2] * d[0] + R[5] * d[1] + R[8] * d[2]];   // Rᵀ·d
     call(ctx, "part.set_origin", { asset: it.asset.ref, origin: [neg(rp[0] / pl.S[0]), neg(rp[1] / pl.S[1]), neg(rp[2] / pl.S[2])] });
-    // 算术绕一圈回来，这一份的位置可能差一点不是 0：照「归零」写成 0（别的键原样）
+    // 算术绕一圈回来，归零的那几格可能差一点不是 0：照「归零」写成 0（别的格、别的键原样）
     const after = partsOf(ctx.reader, owner), now = after === "unreadable" ? undefined : after.find((x) => x.guid === part);
-    if (now) { const b = blockOf(ctx, now), q = placementOf(C, part, b); if (q.p.some((x) => x !== 0)) call(ctx, "document.part.set_property", { owner, parts: [part], property: TRANSFORM, values: [writeBlock(b, [0, 0, 0], null, null)] }); }
+    if (now) {
+      const b = blockOf(ctx, now), q = placementOf(C, part, b), want: Vec3 = [which.has("x") ? 0 : q.p[0], which.has("y") ? 0 : q.p[1], which.has("z") ? 0 : q.p[2]];
+      if (want.some((x, i) => x !== q.p[i])) call(ctx, "document.part.set_property", { owner, parts: [part], property: TRANSFORM, values: [writeBlock(b, want, null, null)] });
+    }
+  },
+};
+
+// 轴对齐（2026-12-11，Claude Opus 5.5；user 12-11：「rotate和scale怎么办，就是轴对齐，xyz all复位，应用缩放大概这么几个选项」）：照 Blender 的 Apply Rotation——
+//   这一份部件的旋转烘进它摆的定义，这一份的轴和主人的轴对齐（旋转归零），世界里不动。= part.set_origin 不挪原点、只把轴转过这一份的旋转（Rᵀ 的那一转；
+//   摆着同一个定义的别的部件由那一条补）。缩放不均匀 = 转了会带切变，part.set_origin 拒（wouldShear）：先应用缩放。
+const ALIGN_AXES_CMD: ApiCommandSpec = {
+  name: "part.align_axes",
+  doc: "Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is: a part whose scale is not uniform would shear (wouldShear; apply its scale first).",
+  params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
+  run(ctx, a) {
+    const C = "part.align_axes", owner = a.owner as Guid, part = a.part as string;
+    const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), block = blockOf(ctx, it), pl = placementOf(C, part, block);
+    const { axis, angle } = axisAngleOf(pl.R);
+    if (angle === 0) return;
+    call(ctx, "part.set_origin", { asset: it.asset.ref, origin: [0, 0, 0], rotation: { axis, angle: -angle } });
+    // 算术绕一圈回来，这一份的旋转可能差一点不是 0：照「对齐」写成 0
+    const after = partsOf(ctx.reader, owner), now = after === "unreadable" ? undefined : after.find((x) => x.guid === part);
+    if (now) { const b = blockOf(ctx, now), q = placementOf(C, part, b); if (axisAngleOf(q.R).angle !== 0) call(ctx, "document.part.set_property", { owner, parts: [part], property: TRANSFORM, values: [writeBlock(b, q.p, IDENTITY, null)] }); }
   },
 };
 
@@ -527,4 +567,4 @@ const SET_PLACEMENT_CMD: ApiCommandSpec = {
   },
 };
 
-export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, APPLY_SCALE_CMD, SET_PLACEMENT_CMD]);
+export const PART_COMMANDS: readonly ApiCommandSpec[] = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, ALIGN_AXES_CMD, APPLY_SCALE_CMD, SET_PLACEMENT_CMD]);
