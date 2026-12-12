@@ -125,6 +125,12 @@ user 12-12：「大厂里再用的jargon合法，你提出的词必须按照命�
 - 做完的标志：类型检查和全套绿；`src` 里（上面不碰的除外）搜不到 `Shape`、`shape:`；`api/commands.md` 重新生成，和改名之前一字不差（设计会话看过：那一页里现有的 5 处 shape 都是上面说的另一个词）。
 - 起手句：「catsup：照 ai-docs/20261212-typed-api-workorder.md 做改名的一刀，开 worktree 做，做好合」。
 
+**验收（设计会话，Claude Fable 5.2，2026-12-12）**：第 1、2、3 刀在 main 上各核过一遍（类型检查、全套 1029 过 0 红、命令清单一字不差、读参数的强转 0 处、表里 110 条 + `doc.*` 14 条、元婴类型改一个键编译器在处理函数和断言两处拦住），都认可。命令的总数以 110 为准（本页别处写的 111、28、53 是设计时数错的）。
+
+**第 4 刀另外要做的三件**（验收时补的）：① 在文档外面的那一类的入口 `OutsideDocumentRegistry.call` 换成 `call<N extends keyof ApiOutsideCommandMap>(name: N, args: ApiOutsideCommandMap[N])`，叫它的地方照红改（第 3 刀留下的）；② `src/systems/parts/commands.ts` 里驼峰的局部常量 `vec3Shape`、`transformShape` 改成 `vec3Schema`、`transformSchema`（改名的一刀只找了 `…_SHAPE`，别的命令文件里同一类的一起看）；③ 换完入口之后试一次「从文件模型 API 的声明处（`document-model-api.ts`）改一个参数名，`src` 里的调用处跟不跟」，结果写进记录——第 3 刀的记录说从声明处找不到调用处，验收时对系统层的命令试是找得到的，文件模型 API 那 29 条没有单独试。
+
+**第 4、5 刀不合成一个会话、也不同时做**（user 12-12 问的）：第 5 刀靠第 4 刀换好的入口签名；第 4 刀合回 main 之后验收一次再发第 5 刀。
+
 先后：改名的一刀 → 第 1 刀 → 第 2、3 刀（两刀互不相干，谁先都行）→ 第 4 刀 → 第 5 刀。每刀：开 worktree 做、类型检查和 `npm test` 绿、提交、`bash scripts/ship-main.sh <分支> --local` 合回 main（只合进本地 main、不推；2026-12-12 加的开关，这之前脚本没有只合不推的走法）；都是架构改动，不推开发版、不升补丁号。每刀开工时先跑一次全套记下基线，收工时和基线比。每刀收工时重新生成 `api/commands.md`，和开工前比要一字不差。每刀做完在本页末尾写「第 N 刀做出来的样子」。
 
 | 刀 | 做什么 | 做完的标志 |
