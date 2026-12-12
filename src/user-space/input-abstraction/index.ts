@@ -16,7 +16,7 @@
 //     只看的口（施工单第 18 刀，2026-12-11）：attachInput 的 opts.watch（InputWatch）——交出去的每一下键、落在视口上没被吃掉的每一下按下各抄一份，不拿走、答不了什么。
 //       用处 = 显示按键（src/app/ui/key-cast.ts）：它不再自己在 window、画布上听。
 //     每一下按下（施工单第 17 刀）：页面上不管落在哪，先交一次 pressAnywhere（带落没落在视口上、落点）；收的那一方答吃掉 = 这一下到此为止。点外面关菜单只在交互内核里定。
-//   屏幕上的修饰键（2026-12-11；user：工具栏上加一个钮，左手拇指按住 = Shift，「先按照shift而不是caps的逻辑做」）：opts.onScreen（input-devices/on-screen-keys.ts）。
+//   屏幕上的修饰键（2026-12-11；user：工具栏上加一个钮，左手拇指按住 = Shift，「先按照shift而不是caps的逻辑做」；同晚改成切换：「把shift换成切换的」）：opts.onScreen（input-devices/on-screen-keys.ts）。
 //     它是硬件驱动层的一种设备，在这里并进去：按下、松开各交一下键（和实体键盘的 Shift 同一个样子，收的那一方分不出是哪一种）；
 //     按着的时候实体键盘的每一下键、每一下指针、视角、滚轮带的修饰键里那一位是真（指针那几样在 dom.ts 的 heldKeys 里并）。
 //   视角（施工单第 13 刀，2026-12-11；user 12-11「照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」「只给摄像机用叫 LookX…现在只有摄像机用，叫 Look，中文沿用视角」）：
@@ -246,8 +246,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     const at: InputSample = last ? { ...last, t: performance.now(), vp } : { x: vp.w / 2, y: vp.h / 2, t: performance.now(), device: "touch", pressure: 0.5, mods: h, vp };
     receiver.rightClick({ ...at, mods: { shift: at.mods.shift || h.shift, ctrl: at.mods.ctrl || h.ctrl, alt: at.mods.alt || h.alt } });
   });
-  const releaseHeld = (): void => onScreen?.releaseAll();   // 失焦、到后台：按着的状态不能卡住
-  if (onScreen) { win.addEventListener("blur", releaseHeld); }
+  // 屏幕上的修饰键失焦、到后台不放开：它是切换的（锁住是一个状态，同 Caps Lock；user 12-11「把shift换成切换的」），钮上一直亮着，放开只由人再点一下。
   const menuGuard = attachContextMenu(win);   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
   const onHardPress = opts.onHardPress;
   const channel = openToolChannel<InputSample>({
@@ -295,5 +294,5 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
   penHard = (at) => route.penHard(at);
-  return { keyboardPlace: () => place, dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); offScreenTaps?.(); if (onScreen) { win.removeEventListener("blur", releaseHeld); onScreen.releaseAll(); } } };
+  return { keyboardPlace: () => place, dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); offScreenTaps?.(); onScreen?.releaseAll(); } };
 }

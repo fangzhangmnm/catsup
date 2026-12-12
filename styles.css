@@ -277,10 +277,9 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 body:has(#onScreenKeys:not([hidden])) { --osk-reserve: 70px; }
 .hud-onscreen-keys > .tb-btn { position: relative; width: 40px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hud-onscreen-keys > .tb-btn .icon-cell-label { font-size: 9px; line-height: 1; max-width: 38px; }
-.hud-onscreen-keys > .tb-btn.osk-hold { touch-action: none; }
-.hud-onscreen-keys > .tb-btn * { pointer-events: none; }   /* 命中的永远是钮本身：按着时钮里的图标、小字换了也不换手指底下的元素（2026-12-11） */
+.hud-onscreen-keys > .tb-btn.osk-latch { touch-action: manipulation; }
 .hud-onscreen-keys > .tb-btn.osk-tap { touch-action: manipulation; }
-.hud-onscreen-keys > .tb-btn.osk-hold.held { background: var(--accent); color: #fff; }
+.hud-onscreen-keys > .tb-btn.osk-latch.held { background: var(--accent); color: #fff; }
 /* 左栏底部快捷工具那一格（UX 表第 40 件）：进着才长出来 = 它的图标 + 空心框（.once），没图标时写字；没进着不画（2026-12-02） */
 /* 左栏的钮里面 = 一格的画法：图标 22 + 下面小字 9px + 右上角键（user 12-02「左栏既然我们行距比较高也许可以放文字？」） */
 .rail-tools .tb-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; }
