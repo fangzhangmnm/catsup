@@ -8,10 +8,11 @@ const { page, check, shot, fire, close, errors, fails } = await openShot(out);
 try {
   const keys = () => page.evaluate(() => {
     const box = (q) => { const e = document.querySelector(q); if (!e || e.hidden || e.closest("[hidden]")) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom }; };
-    return { menu: box("#btnMenu"), hold: box(".osk-hold"), tap: box(".osk-tap"), inRail: !!document.querySelector("#toolbar .osk-hold, #toolbar .osk-tap, #toolbar .rail-hold") };
+    return { row: box("#onScreenKeys"), rail: box(".hud-rail-tools"), menu: box("#btnMenu"), hold: box(".osk-hold"), tap: box(".osk-tap"), inRail: !!document.querySelector("#toolbar .osk-hold, #toolbar .osk-tap, #toolbar .rail-hold") };
   });
   const k0 = await keys();
   check(!k0.hold && !k0.tap, `没有触屏：两颗钮都不露 ${JSON.stringify(k0)}`);
+  check(k0.rail.y < 60, `没有触屏：左栏照旧不让（顶边 ${k0.rail.y}）`);
   await shot("menu-key-1-no-touch.png");
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => 5 }));
   await page.reload({ waitUntil: "load" });
@@ -24,6 +25,8 @@ try {
   if (k1.hold && k1.tap) {
     check(k1.tap.x >= k1.hold.r && Math.abs(k1.tap.y - k1.hold.y) < 2, "「…」在 Shift 右边、同一行");
     check(k1.hold.y >= k1.menu.b, "整行在 ☰ 下面");
+    check(Math.abs(k1.hold.x - k1.menu.x) < 6, `左对齐：Shift 和 ☰ 左边对齐（${k1.hold.x} / ${k1.menu.x}）`);
+    check(k1.rail.y >= k1.row.b, `左栏顶边在这一行下面（左栏 ${k1.rail.y}，这一行底 ${k1.row.b}）`);
   }
   await shot("menu-key-2-touch.png");
   const face = await page.evaluate(() => { const b = document.getElementById("board").getBoundingClientRect(); return { x: b.width * 0.45, y: b.height * 0.45 }; });   // 起始场景的方块正面

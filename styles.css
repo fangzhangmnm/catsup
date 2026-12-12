@@ -56,6 +56,7 @@ input:not([type]), input[type="text"], input[type="number"], input[type="search"
   --z-err: 900;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --osk-reserve: 0px;   /* ☰ 下面屏幕上的键那一行露着时左栏让出的高度（下面 body:has(#onScreenKeys…) 设；2026-12-11） */
   --drawer-h: 0px;   /* 底部抽屉现在占多高（main.ts 量出来写）：贴底的 HUD 都让出这么多（user 2026-10-25「物品栏弹起来时会把小窗顶到上面，然后其他的hud也一样」） */
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -80,7 +81,7 @@ svg.ico use { color: inherit; }
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .hud-rail { flex-direction: column; gap: 2px; padding: 4px; }
 /* 左柱：☰ 叠在工具上、撤销/重做叠在工具下，整柱左居中（user 2026-09-07 终形：「工具居中，三条杠 stack 在工具上面不分离，undo redo stack 在工具下面」）*/
-.hud-rail-tools { left: calc(10px + var(--safe-left)); top: calc((100% - var(--drawer-h) - 18px) / 2); transform: translateY(-50%); max-height: calc(100vh - 96px - var(--safe-top) - var(--safe-bottom) - var(--drawer-h)); overflow-y: auto; scrollbar-width: none; }   /* 15 个钮 ≈ 720 px：iPad mini 竖屏放得下、横屏（744 px 高）要能滚。2026-12-03 38 → 96（Claude Opus 5.5）：栏是居中摆的，底边 = 窗高 − (18 + 这个数) / 2，要停在提示行（离底 26 px、约 24 px 高）上面；左栏有空位就补格子之后栏会长满，38 时撤销重做压在提示行上 */
+.hud-rail-tools { left: calc(10px + var(--safe-left)); top: calc(var(--osk-reserve) + (100% - var(--osk-reserve) - var(--drawer-h) - 18px) / 2); transform: translateY(-50%); max-height: calc(100vh - 96px - var(--osk-reserve) - var(--safe-top) - var(--safe-bottom) - var(--drawer-h)); overflow-y: auto; scrollbar-width: none; }   /* 15 个钮 ≈ 720 px：iPad mini 竖屏放得下、横屏（744 px 高）要能滚。2026-12-03 38 → 96（Claude Opus 5.5）：栏是居中摆的，底边 = 窗高 − (18 + 这个数) / 2，要停在提示行（离底 26 px、约 24 px 高）上面；左栏有空位就补格子之后栏会长满，38 时撤销重做压在提示行上 */
 .hud-rail-tools::-webkit-scrollbar { display: none; }
 .hud-rail-tools > .tb-btn { width: 40px; }   /* 和工具格一样宽（2026-12-02 user「这里多了一点padding」：48 把整列撑宽，工具格右边空出 8px） */
 .rail-tools { display: flex; flex-direction: column; gap: 2px; }   /* 紧凑一轮（2026-12-02 user「能不能省一点行距，手指点的舒服的前提下紧凑点」）收成挨着，同日放回 2px（「左栏行距稍微大一点，舒适」） */
@@ -271,7 +272,9 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: var(--cur-arrow, default); }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
 /* ☰ 下面屏幕上的键（2026-12-11）：Shift 按住才算、按着时实心（和手上的工具同一个样子）；「…」= 右键。格子和左栏的钮一个画法（图标 + 小字）；不让浏览器拿这一下去滚动、选字 */
-.hud-onscreen-keys { flex-direction: row; }
+.hud-topstack > .hud.hud-onscreen-keys { flex-direction: row; margin-left: 0; }   /* 左对齐，贴在 ☰ 正下方（user 12-11「加选右键这个左对齐，反而是工具栏计算高度的时候应该考虑它」） */
+/* 这一行露着时左栏从它下面开始：顶边往下让、限高跟着减（左栏补空位照限高量，tool-rail.ts 的 spareOf）。让的量 = 这一行（4 + 40 + 4）+ 和 ☰ 之间的 6 + 和左栏之间的空，量过见 scripts/probe-menu-key-shot.mjs */
+body:has(#onScreenKeys:not([hidden])) { --osk-reserve: 70px; }
 .hud-onscreen-keys > .tb-btn { position: relative; width: 40px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hud-onscreen-keys > .tb-btn .icon-cell-label { font-size: 9px; line-height: 1; max-width: 38px; }
 .hud-onscreen-keys > .tb-btn.osk-hold { touch-action: none; }
