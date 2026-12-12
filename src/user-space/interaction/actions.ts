@@ -286,11 +286,13 @@ export function openActions(d: ActionDeps): Actions {
   }
 
   // ---------- 视角：缩放到全部（Shift+Z）/ 缩放到选区（.） ----------
-  function zoom(toSelection: boolean): void {
+  /** 缩放：selection = 选区；layer = 现在这一层里的全部（这一层自己和它下面的；根上 = 整个场景）；scene = 整个场景，不管在哪一层。 */
+  function zoom(to: "selection" | "layer" | "scene"): void {
+    const toSelection = to === "selection";
     const w = world(), s = selectionView(doc.reader, scene, layerPath()), pts: { x: number; y: number; z: number }[] = [];
     const push = (k: number, i: number) => { const M = w.matrix(k), P = w.shape(k).points.position, x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; pts.push({ x: M[0] * x + M[1] * y + M[2] * z + M[3], y: M[4] * x + M[5] * y + M[6] * z + M[7], z: M[8] * x + M[9] * y + M[10] * z + M[11] }); };
     // 缩放到全部 = 现在这一层里的全部（这一层自己和它下面的；根上 = 整个场景）。user 2026-12-11：「zoom to fit应该是当前层级」
-    if (!toSelection) { const L = layerPath(); for (let k = 0; k < w.count; k++) { const pk = w.path(k); if (pk.length >= L.length && L.every((x, i) => x === pk[i])) for (let i = 0; i < w.shape(k).points.count; i++) push(k, i); } }
+    if (!toSelection) { const L = to === "scene" ? [] : layerPath(); for (let k = 0; k < w.count; k++) { const pk = w.path(k); if (pk.length >= L.length && L.every((x, i) => x === pk[i])) for (let i = 0; i < w.shape(k).points.count; i++) push(k, i); } }
     else if (s) {
       const k = w.find(s.layerPath);
       if (k >= 0) {
@@ -302,9 +304,9 @@ export function openActions(d: ActionDeps): Actions {
       }
       for (const part of s.parts) for (let j = 0; j < w.count; j++) { const pj = w.path(j); if (pj.length >= part.length && part.every((x, i) => x === pj[i])) for (let i = 0; i < w.shape(j).points.count; i++) push(j, i); }
     }
-    if (!pts.length) { d.say(toSelection ? "缩放到选区：没有选中的" : layerPath().length ? "缩放到全部：这一层里没有东西" : "缩放到全部：场景里没有东西"); return; }
+    if (!pts.length) { d.say(toSelection ? "缩放到选区：没有选中的" : to === "layer" && layerPath().length ? "缩放到全部：这一层里没有东西" : "缩放到全部：场景里没有东西"); return; }
     d.camAct((c) => c.fitPoints(pts, d.vp));
-    d.say(toSelection ? "缩放到选区" : "缩放到全部");
+    d.say(toSelection ? "缩放到选区" : to === "scene" ? "缩放到整个场景" : "缩放到全部");
   }
   /** 有选中的东西没有（这一层的点、边、面，或者选着的部件）。 */
   const anySelected = (): boolean => { const v = selectionView(doc.reader, scene, layerPath()); return !!v && (hasRows(v) || v.parts.length > 0); };   // 只算这一层的（2026-12-07：别的层留着的选区不看）
@@ -373,9 +375,10 @@ export function openActions(d: ActionDeps): Actions {
         case "hide": hide("selected"); return true;
         case "hide.others": hide("others"); return true;
         case "show.all": hide("showAll"); return true;
-        case "view.zoomExtents": zoom(false); return true;
-        case "view.zoomTo": zoom(true); return true;
-        case "view.zoomTap": zoom(anySelected()); return true;   // 右上角放大镜点一下：有选区缩放到选区，没有缩放到全部
+        case "view.zoomExtents": zoom("layer"); return true;
+        case "view.zoomScene": zoom("scene"); return true;   // 右上角取景框钮连点两下（user 2026-12-11：「双击才是全部」）
+        case "view.zoomTo": zoom("selection"); return true;
+        case "view.zoomTap": zoom(anySelected() ? "selection" : "layer"); return true;   // 右上角放大镜、取景框钮点一下：有选区缩放到选区，没有缩放到这一层
         case "grid.toggle": { const on = !wb.config.get(SNAP_GROUP, SNAP_LOCK); wb.config.set(SNAP_GROUP, SNAP_LOCK, on); d.say(on ? "吸附 开" : "吸附 关"); return true; }
         case "ui.hideWindows": { const hidden = !d.chromeHidden(); d.setChrome(hidden); d.say(hidden ? "藏起了所有窗（再按 \\ 叫回来）" : "叫回了所有窗"); return true; }
         case "cancel": {   // 「取消」音位（Esc）在键表里认成的动作：退一层（施工单第 15 刀前叫 escape）

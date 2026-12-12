@@ -184,7 +184,7 @@ const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "s
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
-  { id: "view.zoom", label: "缩放：点一下 = 有选区缩放到选区、没有就缩放到全部；按住上下拖 = 缩放", icon: "zoom", tap: "view.zoomTap" },
+  { id: "view.zoom", label: "缩放：点一下 = 有选区缩放到选区、没有就缩放到这一层；按住上下拖 = 缩放", icon: "zoom", tap: "view.zoomTap" },
 ] as const;
 /** 左栏底部快捷工具那一格交回的 id：点了 = 退出快捷工具（UX 表第 40 件）。 */
 const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";

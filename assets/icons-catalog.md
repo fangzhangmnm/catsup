@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-189 icons · 提取自家族图标库 `../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+190 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`merge-last`、`modifier`、`modifier-mirror`、`modifier-remove`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`target-weld`、`transform-3d`、`tweak`、`walk`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`key-shift`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`merge-last`、`modifier`、`modifier-mirror`、`modifier-remove`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`target-weld`、`transform-3d`、`tweak`、`walk`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`zoom-fit`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`key-shift`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -265,6 +265,7 @@
 | `snap-grid` | 主栅格/对齐网格(WeebPaint ☰「主栅格(对齐网格)」): **实线**外框(1.7, 与 grid-border 同重)+**虚线**十字(1.2, dash 2.25/2.0)。三件并置可辨: grid=实线密 4x4 / grid-border=虚框+实十字 / snap-grid=实框+虚十字。20260821 甲方拍板候选1号入库(全虚线版、3x3 虚线版、细框 1.2 版落选); 原与像素栅格/主栅格尺寸三条菜单同挂 #grid, 本轮分家 |
 | `xray` 👁待过目 | X 光(看得穿):等轴测线框方盒，看得见的边实线，被挡住的背面三条边虚线 = 透过面看见、点得到被挡住的点 / 边；与 visibility-show(眼睛 = 藏 / 显)分工【CatsUp 右上角视图挂件条、吸附锁钮旁边的「X 光」开关（Alt+Z）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `zoom` 👁待过目 | 放大镜:左上圆镜片(r6) + 右下短柄(粗 2 圆帽)；与 maximize-viewport(四角取景框=缩放到全部)/ hand(平移)分工【CatsUp 右上角视图 gizmo 下的「缩放」拖柄（按住上下拖）；2026-10-21 fable 自画未过目】 |
+| `zoom-fit` 👁待过目 | 缩放到合适:maximize-viewport 的四角取景框 + 正中一个小放大镜(镜片 r3.3 + 粗 2 短柄)；与 maximize-viewport(只有四角 = 适配视口)/ zoom(只有放大镜 = 缩放拖柄)分工【CatsUp 右上角视图 gizmo 下的取景框钮：点一下缩放到选区 / 这一层，点两下缩放到整个场景；user 2026-12-11「小按钮中间加一个放大镜，画一下」；Claude Opus 5.5 2026-12-11 画（无头浏览器渲过 20 / 28 / 56 px 亮暗底）】 |
 
 ## ui
 

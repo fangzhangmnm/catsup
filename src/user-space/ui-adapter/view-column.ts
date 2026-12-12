@@ -6,7 +6,7 @@
 //     导航球和下面一排是一个东西（这个文件）；它的元件用界面小部件「拖动手柄」src/app/ui/drag-handle.ts（看上去像按钮，实际上是按住拖的东西；user 12-02）。
 //   · 视图方块照 display.viewNavigation.cube 画（相机的三个方向和投影，只有数）；那一栏变了才重画。拖柄有哪几个、叫什么、什么图标照 display.viewNavigation.handles。
 //   · 控件上点一下的部分照旧是点一项：点轴球 = act(cube.axisTap + 轴球的名字)；空处双击 = act(cube.emptyDoubleTap)；拖柄没拖就松手 = act(那个拖柄的 tap)；
-//     缩放到全部是一颗普通的钮 = act("view.zoomExtents")。「已经在那个视图 → 翻到对面」在交互内核（src/user-space/interaction/actions.ts）。
+//     缩放到全部是一颗普通的钮：点一下 = act("view.zoomTap")，连点两下 = act("view.zoomScene")。「已经在那个视图 → 翻到对面」在交互内核（src/user-space/interaction/actions.ts）。
 //   · 这里判的只有「是点还是拖」「是不是双击」：门槛照老的原样。
 // 长什么样、点了做什么照老的 src/app/view-gizmo.ts + 老 main.ts 那一段（老的吃老程序的编辑器、不进编译，不改它）。
 // 老的里没搬的：镜像的小方片（对称还没装回来）、步行时点轴球不切视图（步行没接）。
@@ -80,8 +80,14 @@ export function viewColumnPart(d: { readonly ui: InteractionUiInterface; readonl
     mountDragHandle(el, { ...feel, onDrag: (dx, dy) => ui.drag(c.id, dx, dy), ...(onTap ? { onTap } : {}) });
   for (const h of ui.display.viewNavigation.handles)
     wire(mk(h.icon ?? "icon-missing", `gizmo-${h.id.split(".").pop()}`, h.label), h, { slopPx: VIEW_GIZMO_DRAG_SLOP_PX, carrySlop: false, pressedClass: "dragging" }, h.tap ? () => ui.act(h.tap!) : undefined);
-  // 缩放到全部：一颗单独的钮（UX 表第 32 件，user 11-30「然后需要zoom to fit的实体按钮」）；图标 maximize-viewport = 图标库注释里的「四角取景框 = 缩放到全部」
-  mk("maximize-viewport", "gizmo-fit", "缩放到全部（Shift+Z）").addEventListener("click", () => ui.act("view.zoomExtents"));
+  // 缩放到全部：一颗单独的钮（UX 表第 32 件，user 11-30「然后需要zoom to fit的实体按钮」）；图标 zoom-fit = 四角取景框 + 中间放大镜（user 2026-12-11「小按钮中间加一个放大镜」）
+  // 点一下 = 有选区缩放到选区、没有缩放到这一层；紧接着再点一下 = 缩放到整个场景（user 2026-12-11）。连点自己数（不靠 dblclick：触屏上不一定有）。
+  let fitLast = -Infinity;
+  mk("zoom-fit", "gizmo-fit", "点一下：缩放到选区，没有选中的就缩放到这一层（Shift+Z）；点两下：缩放到整个场景").addEventListener("click", (ev) => {
+    const again = ev.timeStamp - fitLast < DOUBLE_TAP_MS;
+    fitLast = again ? -Infinity : ev.timeStamp;
+    ui.act(again ? "view.zoomScene" : "view.zoomTap");
+  });
 
   // ---------- 视图方块：画 ----------
   /** 一个世界方向 → 方块里的点 + 深度（正 = 远）。透视 = 方块自己一块小屏幕、自己在正中（老的原样）。 */
