@@ -307,11 +307,11 @@
 <text x="401.2" y="2466.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/api（部件引擎工单第 2 刀，12-05）</text>
 <text x="401.2" y="2493.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">整个 API 中心化的登记，也是叫命令的唯一一个门</text>
 <text x="401.2" y="2512.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。每条命令对外怎么叫住这里：名字的规矩、说明、</text>
-<text x="401.2" y="2531.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">参数的样子；参数的样子在这里查。每个模块（一个</text>
-<text x="401.2" y="2550.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">前缀一个）有自己的号，另有 API 总的号。在文档</text>
-<text x="401.2" y="2569.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">外面的那一类（outside-document.ts，12-09）</text>
-<text x="401.2" y="2588.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">：管文档本身的生死的条目，要等、不在一步里跑、</text>
-<text x="401.2" y="2607.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不进撤销，整页一个登记处，一份文档的</text>
+<text x="401.2" y="2531.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">参数的 schema；参数的 schema在这里查。每个模</text>
+<text x="401.2" y="2550.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">块（一个前缀一个）有自己的号，另有 API 总的号</text>
+<text x="401.2" y="2569.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。在文档外面的那一类（outside-document.ts，1</text>
+<text x="401.2" y="2588.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">2-09）：管文档本身的生死的条目，要等、不在一步</text>
+<text x="401.2" y="2607.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">里跑、不进撤销，整页一个登记处，一份文档的</text>
 <text x="401.2" y="2626.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">APIRegistry 里叫不到。</text>
 <text x="401.2" y="2645.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">文件模型 API 和 adapter 里的命令交给元婴跑；</text>
 <text x="401.2" y="2664.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">系统层的命令登记在这里，拿到的只有读的入口（元</text>
@@ -354,9 +354,9 @@
 <text x="54.0" y="3370.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> property 的样子和号、登记册（有哪几种修改器）、五条命令（modifier.add / remove / set / apply / move，写只经文件模型 API</text>
 <text x="54.0" y="3389.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；应用 = 从头到这一个条目为止算出来的整份表交给管这种几何的那一家的 replaceAll，经 APIRegistry 照几何类型找，12-08）、怎么</text>
 <text x="54.0" y="3408.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">把 property 读成一步一步、照来历带列。</text>
-<text x="54.0" y="3427.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个修改器 = 基类 Modifier 的一个子类：五样声明（type、作用域、吃哪几种几何类型、参数的样子、来历的档）加一个纯函数（吃图元</text>
-<text x="54.0" y="3446.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">表吐图元表）；它没点名的列由这一家照来历带着走（照抄；夹在几行之间的按权重混；凭空的填默认值）。现在两种：mirror（每一行照着一</text>
-<text x="54.0" y="3465.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">个）、细分 subdivision（有新造的行，12-08；分的算法在小库 src/utilities/subdivision）。</text>
+<text x="54.0" y="3427.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个修改器 = 基类 Modifier 的一个子类：五样声明（type、作用域、吃哪几种几何类型、参数的 schema、来历的档）加一个纯函数（吃</text>
+<text x="54.0" y="3446.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">图元表吐图元表）；它没点名的列由这一家照来历带着走（照抄；夹在几行之间的按权重混；凭空的填默认值）。现在两种：mirror（每一行照</text>
+<text x="54.0" y="3465.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">着一个）、细分 subdivision（有新造的行，12-08；分的算法在小库 src/utilities/subdivision）。</text>
 <text x="54.0" y="3484.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它把「清单从哪来」交给数据基座的 derived attributes（总接线递）；数据基座不 import 它。它不知道显示、吸附、工具、谁读结果。</text>
 <text x="54.0" y="3503.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">界面上的入口 = 右键「层次编辑」一栏的「加对称」「加细分」「应用修改器」「拿掉修改器」，物件设置窗口的「修改器」那一页（清单：</text>
 <text x="54.0" y="3522.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">开关、参数、应用、上移、下移、拿掉）。</text>
@@ -512,7 +512,7 @@
 <text x="70.0" y="5434.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="70.0" y="5467.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">命令的登记</text>
 <text x="70.0" y="5485.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/document-model/command-registry</text>
-<text x="70.0" y="5512.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一条命令在元婴里只是「名字 → 程序」。说明、参数的样子、查参数是 API 的事（系统层的</text>
+<text x="70.0" y="5512.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一条命令在元婴里只是「名字 → 程序」。说明、参数的 schema、查参数是 API 的事（系统层的 </text>
 <text x="70.0" y="5531.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">APIRegistry，12-05 搬出去的）：元婴的正确性靠写的面和每条命令之后的规矩，不靠上面有人</text>
 <text x="70.0" y="5550.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">先查过。</text>
 <text x="358.2" y="5589.0" font-size="11.5" font-weight="normal" fill="#777" text-anchor="middle">▲ 上面的 import 下面的；下面的不知道上面的</text>

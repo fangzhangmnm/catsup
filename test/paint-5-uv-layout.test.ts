@@ -81,7 +81,7 @@ function scene(size: readonly [number, number, number] = [1, 1, 1]): Scene {
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: UV_SPEC } },
   ] as never);
   const n = d.reader.table(ROOT, "corner")!.end;
-  // NaN 直接对着文档写（API 的参数的样子只收有限的数；容器对声明了 grown: "nan" 的列放开 NaN）
+  // NaN 直接对着文档写（API 的参数的 schema只收有限的数；容器对声明了 grown: "nan" 的列放开 NaN）
   d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n).fill(NaN) } }] as never, { label: "no place" });
   return { d, api };
 }

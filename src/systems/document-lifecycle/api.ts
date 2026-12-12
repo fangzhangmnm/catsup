@@ -6,7 +6,7 @@
 // 不在这里的：崩溃影子的拍和恢复（附加层，钟归装它的那一方）；读不了的数据（大纲窗那一页，经 carriedRows / carriedToggle）、图库页（界面）。
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiOutsideInfo, ApiOutsideModule, ApiOutsideSurface } from "../api/outside-document.ts";
-import type { Args } from "../api/shape.ts";
+import type { Args } from "../api/parameter-schema.ts";
 import type { DocumentLifecycle } from "./document-lifecycle.ts";
 
 // 1.1.0（2026-12-09）：doc.open 多一个可以省的参数 library，doc.rename 多一个可以省的参数 name。
@@ -15,12 +15,12 @@ const DOC_VERSION = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工；u
 type Run = (l: DocumentLifecycle, args: Args) => Promise<unknown>;
 const ENTRIES: readonly (ApiOutsideInfo & { readonly run: Run })[] = [
   { name: "doc.new", params: {}, doc: "Leave the open document (asks first if it has unsaved changes) and start a new one. Returns null.", run: async (l) => { await l.newDocument(); return null; } },
-  { name: "doc.open", params: { library: { shape: { kind: "string" }, optional: true, doc: "The identifier of an item in the attached gallery. Not given: ask the person to pick a file." } },
+  { name: "doc.open", params: { library: { schema: { kind: "string" }, optional: true, doc: "The identifier of an item in the attached gallery. Not given: ask the person to pick a file." } },
     doc: "Open a document: the gallery item named by library, or (not given) a file the person picks. Returns the open outcome (opened / refused / cancelled), or null when it did not get its turn.",
     run: (l, a) => (typeof a.library === "string" ? l.openFromLibrary(a.library) : l.open()) },
   { name: "doc.save", params: {}, doc: "Save = write the open document back to its home. Returns the save outcome (blank / written / downloaded / locked / declined / cancelled ...), or null when it did not get its turn.", run: (l) => l.save() },
   { name: "doc.export_copy", params: {}, doc: "Hand a copy of the open document to the person (download or share). Does not clear the unsaved mark. Returns null.", run: async (l) => { await l.exportCopy(); return null; } },
-  { name: "doc.rename", params: { new_name: { shape: { kind: "string" }, optional: true, doc: "The new name, without the suffix. Not given: ask the person." } },
+  { name: "doc.rename", params: { new_name: { schema: { kind: "string" }, optional: true, doc: "The new name, without the suffix. Not given: ask the person." } },
     doc: "Rename the open document: to new_name, or (not given) to what the person types. A file on disk cannot be renamed here. Returns null.",
     run: async (l, a) => { await l.rename(typeof a.new_name === "string" ? a.new_name : undefined); return null; } },
   { name: "doc.into_gallery", params: {}, doc: "Save the open document into the attached gallery as a new item. Returns the save outcome, or null when it did not get its turn.", run: (l) => l.intoGallery() },

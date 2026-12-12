@@ -208,7 +208,7 @@ const ATOM_TEST: Registration = Object.freeze({
   commands(reg: CommandRegistry<AssetWriter>) {
     defineChecked(reg, {
       name: "atomtest.step", tier: "high", doc: "Test only: runs 2 to 6 random atoms and checks after each one.",
-      params: { guid: { shape: { kind: "guid" }, doc: "geometry" }, seed: { shape: { kind: "number" }, doc: "random seed" } },
+      params: { guid: { schema: { kind: "guid" }, doc: "geometry" }, seed: { schema: { kind: "number" }, doc: "random seed" } },
       run: (w, p, a) => {
         const g = (a as { guid: Guid }).guid, rnd = mulberry((a as { seed: number }).seed);
         if (!w.has(g)) throw new Error(`atomtest: ${g} is not here`);
@@ -352,7 +352,7 @@ describe("第 65 刀：拆边、拆点", () => {
     commands(reg: CommandRegistry<AssetWriter>) {
       defineChecked(reg, {
         name: "atomscript.run", tier: "high", doc: "Test only: runs one fixed script of atoms.",
-        params: { guid: { shape: { kind: "guid" }, doc: "geometry" } },
+        params: { guid: { schema: { kind: "guid" }, doc: "geometry" } },
         run: (w, p, a) => { const o = openEditMesh(w, p, (a as { guid: Guid }).guid); if (o.kind !== "ok") throw new Error(`atomscript: ${o.detail}`); out = script(o.mesh); return {}; },
       });
     },

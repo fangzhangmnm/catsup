@@ -8,7 +8,7 @@ import type { Version } from "../../backward-compatibility/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import type { OriginGrade } from "../../derived-data/derived-attributes/step.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
-import type { Param } from "../api/shape.ts";
+import type { Param } from "../api/parameter-schema.ts";
 
 export type { OriginGrade };
 
@@ -18,11 +18,11 @@ export type ModifierScope = "attributes" | "parts";
 /** 一个修改器的参数：一个普通的字典。 */
 export type ModifierParamValues = { readonly [key: string]: Json };
 
-/** 参数的样子：号（归这一种修改器自己管，写在条目的 _version 里）、每个参数长什么样、默认值（条目里每一格都明写，默认值只在加的时候用）、
+/** 参数的 schema：号（归这一种修改器自己管，写在条目的 _version 里）、每个参数长什么样、默认值（条目里每一格都明写，默认值只在加的时候用）、
  *  样子之外的规矩（problem：不对 = 一句话，对 = null）。 */
 export interface ModifierParams<P extends ModifierParamValues> {
   readonly version: Version;
-  readonly shape: { readonly [key: string]: Param };
+  readonly schema: { readonly [key: string]: Param };
   readonly defaults: P;
   problem?(params: P): string | null;
 }
@@ -56,7 +56,7 @@ export abstract class Modifier<P extends ModifierParamValues = ModifierParamValu
   abstract readonly scope: ModifierScope;
   /** 吃哪几种几何类型（geometry_type 的名字）。 */
   abstract readonly geometryTypes: readonly string[];
-  /** 参数的样子：查参数、界面、默认值。 */
+  /** 参数的 schema：查参数、界面、默认值。 */
   abstract readonly params: ModifierParams<P>;
   /** 来历到哪一档。 */
   abstract readonly origin: OriginGrade;

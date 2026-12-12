@@ -19,7 +19,7 @@ import type { Call, Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import { replacePartsCalls, selectionAt, type LayerSelection } from "../../systems/select/index.ts";
-import type { PlacementArg } from "../../systems/api/transform-shape.ts";
+import type { PlacementArg } from "../../systems/api/transform-schema.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { BoolOption, EnumOption, NumberOption } from "../../controller/tool-options.ts";
 import { makeUniqueCall } from "../../systems/parts/index.ts";   // 做成唯一的调用只有那一份（绘制工单第 9 刀）

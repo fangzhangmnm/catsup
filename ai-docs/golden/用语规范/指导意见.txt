@@ -5,7 +5,7 @@
 定	拿不准专业上叫什么 = 说拿不准，不编一个听上去专业的词。已经在用的词要不要改名由 user 定，不顺手改。（家族根规则，user 12-10）
 定	重点整治的说法：「行」「块」「带着的」「……的东西」。（user 12-10）对应的名字在下面「中文说法」一组。
 定	渲染引擎那一侧用 gamedev 的标准叫法（texture、UV）；元婴里那种 asset 叫 images，照 Blender。（user 12-09）
-定	名字可以改；改名走改名表：读的时候认老名字，写的时候只写新名字。删掉、改名、参数的样子变了 = 那个 API 模块升 major，升 major 先得 user 批准。（user 12-03、12-10）
+定	名字可以改；改名走改名表：读的时候认老名字，写的时候只写新名字。删掉、改名、参数的 schema变了 = 那个 API 模块升 major，升 major 先得 user 批准。（user 12-03、12-10）
 定	同一个命名空间里一个词只有一个意思；跨命名空间、意思不相干的撞词不用避（例：import_origins 和 part.setOrigin）。（user 12-10：「这两个origin显然没关系，不用太担心撞词」）
 定	不缩写。这次看到的反例：pp、xform、orient、rough、spec、coat。（user 12-10 逐条定了 pp、xform、orient 这几处）
 定	状态和增量分开叫：量（在哪）= position，增量 = translation。translation = 自由方向的位移；offset = 沿已知方向（法线、边）走多远；这是唯一判据，不看矢量标量。（user 12-10）

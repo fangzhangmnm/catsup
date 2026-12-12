@@ -16,8 +16,8 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Call, CommandComment, Json } from "../../document-model/undo/index.ts";
 import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext, GeometryInstruction } from "../api/registry.ts";
-import type { Param } from "../api/shape.ts";
-import { PLACEMENT_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
+import type { Param } from "../api/parameter-schema.ts";
+import { PLACEMENT_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-schema.ts";
 import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
 import { dropPartsCalls, partFlagCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 import { routeBetween as routeOf } from "../select/route.ts";
@@ -65,16 +65,16 @@ function elementCall(ctx: CommandContext, cmd: string, what: Instruction, h: Hel
   return null;
 }
 
-const SCENE: Param = { shape: { kind: "guid" }, doc: "The editor scene whose view_layer holds the selection." };
-const LAYER: Param = { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, doc: "The path of the layer being edited (part guids from the scene's root; empty = the root)." };
+const SCENE: Param = { schema: { kind: "guid" }, doc: "The editor scene whose view_layer holds the selection." };
+const LAYER: Param = { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, doc: "The path of the layer being edited (part guids from the scene's root; empty = the root)." };
 
 const TRANSFORM_CMD: ApiCommandSpec = {
   name: "selection.transform",
   doc: "Moves, rotates and scales what is selected in this layer: the selected parts go to part.transform, the selected points / edges / faces to the transform command of the layer's geometry type (mesh.transform). First scale, then rotate, then move, all about pivot, in the layer's coordinates.",
   params: {
     scene: SCENE, active_path: LAYER,
-    transform: { shape: TRANSFORM_SHAPE, doc: "What to do; a key left out is not done." },
-    pivot: { shape: VEC3_SHAPE, optional: true, doc: "The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin)." },
+    transform: { schema: TRANSFORM_SCHEMA, doc: "What to do; a key left out is not done." },
+    pivot: { schema: VEC3_SCHEMA, optional: true, doc: "The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin)." },
   },
   run(ctx, a, comment) {
     const C = "selection.transform", h = held(C, ctx, a.scene as Guid, a.active_path as string[]);
@@ -102,10 +102,10 @@ const DUPLICATE_CMD: ApiCommandSpec = {
   doc: "Duplicates what is selected in this layer. Selected parts go to part.duplicate, selected points / edges / faces to the duplicate command of the layer's geometry type (mesh.duplicate). Without dest_path: in place; afterwards the copies are selected instead of the originals (as in Blender). With dest_path (another layer of the same scene): the copies go into that layer and stay where the originals are in the world; this layer's selection stays, in dest_path the copies are selected. When dest_path's definition is not of the same geometry type as the selected elements, a new child of that geometry type is made in dest_path (part.add_child, with new_child_asset / new_child_part) and the elements go into it.",
   params: {
     scene: SCENE, active_path: LAYER,
-    new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, optional: true, doc: "The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many)." },
-    dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place." },
-    new_child_asset: { shape: { kind: "guid" }, optional: true, doc: "Only with dest_path: the guid for the new child's definition, used when dest_path can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids)." },
-    new_child_part: { shape: { kind: "string" }, optional: true, doc: "Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset)." },
+    new_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, optional: true, doc: "The guids of the copied parts: one per selected part of this layer, in the order of the owner's parts list. The wrong count = nothing is done (needPartGuids says how many)." },
+    dest_path: { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place." },
+    new_child_asset: { schema: { kind: "guid" }, optional: true, doc: "Only with dest_path: the guid for the new child's definition, used when dest_path can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids)." },
+    new_child_part: { schema: { kind: "string" }, optional: true, doc: "Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset)." },
   },
   run(ctx, a, comment) {
     const C = "selection.duplicate", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer);
@@ -188,13 +188,13 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
   doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
   params: {
     scene: SCENE, active_path: LAYER,
-    new_asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
-    new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
-    name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
-    placement: { shape: PLACEMENT_SHAPE, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
-    dest_path: { shape: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer." },
-    before: { shape: { kind: "string" }, optional: true, doc: "Only with dest_path: the part of dest_path the new part is put in front of (default: last)." },
-    new_modifiers: { shape: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, optional: true, doc: "Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along." },
+    new_asset: { schema: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
+    new_part: { schema: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
+    name: { schema: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
+    placement: { schema: PLACEMENT_SCHEMA, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
+    dest_path: { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer." },
+    before: { schema: { kind: "string" }, optional: true, doc: "Only with dest_path: the part of dest_path the new part is put in front of (default: last)." },
+    new_modifiers: { schema: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, optional: true, doc: "Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along." },
   },
   run(ctx, a, comment) {
     const C = "selection.create_parent", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;
@@ -232,10 +232,10 @@ const EXPLODE_CMD: ApiCommandSpec = {
   doc: "Explodes the parts selected in this layer (part.explode): what each one shows is put into this layer and the part is deleted. Selected points / edges / faces have no explode: they stay, and the command says notSupported. Afterwards what came out is selected instead of the exploded parts.",
   params: {
     scene: SCENE, active_path: LAYER,
-    new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many)." },
-    new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per selected part (part.explode's new_child_assets): the guid for the new child that holds the geometry when this layer can't." },
-    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per selected part (goes with new_child_assets)." },
-    weld: { shape: { kind: "number" }, optional: true, doc: "Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld." },
+    new_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out (part.explode's guids): for each selected part in the order of the owner's parts list, one per part of the definition it places. The wrong count = nothing is done (needPartGuids says how many)." },
+    new_child_assets: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per selected part (part.explode's new_child_assets): the guid for the new child that holds the geometry when this layer can't." },
+    new_child_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per selected part (goes with new_child_assets)." },
+    weld: { schema: { kind: "number" }, optional: true, doc: "Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld." },
   },
   run(ctx, a, comment) {
     const C = "selection.explode", scene = a.scene as Guid, layer = a.active_path as string[], h = held(C, ctx, scene, layer), parts = h.sel.parts;

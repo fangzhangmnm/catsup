@@ -1,6 +1,6 @@
 // src/document-model/command-registry/index.ts —— 命令的登记：名字 → 程序。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 1 段）。只 import src/document-model/undo/index.ts（值：CommandTable）。
-// 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2）：这里以前还登记说明、级、参数的样子，并且先查参数的样子。那些是「一条命令对外怎么叫」，
+// 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2）：这里以前还登记说明、级、参数的 schema，并且先查参数的 schema。那些是「一条命令对外怎么叫」，
 //   是 API 的东西，搬到了 src/systems/api（user：「我觉得元婴的正确性是对api系统无知的。api的正确性翻译元婴的panic」）。
 //   元婴只认名字和程序；参数是什么都交给程序，正确性靠写的面当场拒和每条命令之后的规矩，不靠上面有人先查过。
 // 留在这里的一件：命令自己查出来做不了（CommandCanceled）——一格没写 = 说它带的那一句（带上 outcome: "canceled" 这个记号，2026-12-05）、交回 undefined；写过了 = 照旧往外抛（第五十一刀⑤）。

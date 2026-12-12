@@ -5,7 +5,7 @@
 // edited 2026-11-26 by Claude Opus 5.5（大刀第三十五刀）：多两种动作「选」（点 / 边 / 面表的 select 列）和「现在在哪一层」（编辑器场景的 view_layer）；document.part.set_property 九成挑真有的部件，盖 transform / display.hidden / display.layer / edit.locked / color，挑到几次记在 SET_PROPERTY_SEEN。
 // 收一个造文档的函数（底座递进去它自己的一张登记单，造的人照自己要的登记单再加上它）、几组种子、每组几下；可以再收几种额外的动作。
 // 随机做：手势的八个口和 runGesture、重新打开最上面那一条（第二十四刀）（命令从清单里有的命令随机挑，参数有对的也有乱写的）、撤销、重做、存一次再确认（或者不要）。
-// 乱写的有：指着不在的东西；摆出圈；同一张清单里重号；非数；参数的样子不对；一条写了一半就抛的命令（底座自己那张登记单登记的 walkKit.halfWrite）。
+// 乱写的有：指着不在的东西；摆出圈；同一张清单里重号；非数；参数的 schema不对；一条写了一半就抛的命令（底座自己那张登记单登记的 walkKit.halfWrite）。
 // 每一下之后查三样：① 名单上每张表两张照片逐字一样、拍的时候没抛；② 没有手势开着时 checkRules() 是空的（手势里的样子可以暂时摆出圈，
 //   规矩是落定前才查；施工单「补」第 6 件）；③ 没有手势开着时（隔几下查一次）撤到头 = 开头的样子，
 //   再重做回来（撤了几步就重做几步）= 刚才的样子。
@@ -94,7 +94,7 @@ const KIT_REG: Registration = {
   name: "walk-kit",
   commands: (reg) => defineChecked(reg, {
     name: "walk_kit.half_write", tier: "low", doc: "Test only: adds an asset, then throws halfway.",
-    params: { guid: { shape: { kind: "guid" }, doc: "The new asset's guid." } },
+    params: { guid: { schema: { kind: "guid" }, doc: "The new asset's guid." } },
     run(w, p, a) { w.add(p, a.guid as string, "definitions", { name: { value: "half" } }); throw new Error("walkKit.halfWrite: thrown halfway on purpose"); },
   }),
 };
@@ -260,7 +260,7 @@ function baseCommand(rnd: () => number, d?: Document): Call {
     case 18: return { name: "document.part.set_owner", args: { owner: G(), part: Pd(), new_owner: G() } };
     case 19: return setPropertyCall(rnd, d, G, Pd, v);
     case 20: return { name: "document.asset.set_property_values", args: { asset: G(), at: [], ids: ["name"], values: [{ value: NaN as unknown as Json }] } };   // 非数
-    case 21: return pick<Call>([                                                                                                    // 参数的样子不对
+    case 21: return pick<Call>([                                                                                                    // 参数的 schema不对
       { name: "document.asset.add", args: 42 as unknown as Json },
       { name: "document.part.add", args: { owner: G(), entry: "not a part" } },
       { name: "document.asset.delete", args: { assets: "x" } },
@@ -753,7 +753,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         const full0 = deepLook(x);
         x.undo(); const under = deepLook(x, false); x.redo();
         if (deepLook(x) !== full0) { spoiled = "adjustLastGesture: undo + redo of the top step did not come back"; return; }
-        const tmp = gid(0xad0000);   // 加了又删 = 跑出来什么都没变。（2026-12-05：以前写的不是 GUID 的样子，靠登记那一层查参数说一句 badArgs 才「什么都没变」；现在元婴不查参数的样子，给它真的 GUID，这一路才是真的加了又删）
+        const tmp = gid(0xad0000);   // 加了又删 = 跑出来什么都没变。（2026-12-05：以前写的不是 GUID 的样子，靠登记那一层查参数说一句 badArgs 才「什么都没变」；现在元婴不查参数的 schema，给它真的 GUID，这一路才是真的加了又删）
         const k = (r() * 9973) % 1, cs: Call[] =   // 挑中这个动作的那一下和紧跟的这一下相关（种子生成器），取小数部分拆开
           k < 0.25 ? was : k < 0.4 ? [{ name: "walk.noSuchCommand" }]
           : k < 0.55 ? [{ name: "document.asset.add", args: { asset: tmp, type: "definitions", properties: { name: { value: "tmp" } } } }, { name: "document.asset.delete", args: { assets: [tmp] } }]

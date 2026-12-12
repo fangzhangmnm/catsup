@@ -3,7 +3,7 @@
 // user 2026-12-05：「专门一个中心化的登记是个好想法」「APIRegistry 名字对齐一下」「我觉得元婴的正确性是对api系统无知的。api的正确性翻译元婴的panic」。
 //
 // 它知道三件事，别处不知道：
-//   ① 每条命令对外怎么叫：名字的规矩（"<模块>.<动作>"，模块 = 最后一个点之前）、一句说明、参数的样子；参数的样子在这里查（./shape.ts）。
+//   ① 每条命令对外怎么叫：名字的规矩（"<模块>.<动作>"，模块 = 最后一个点之前）、一句说明、参数的 schema；参数的 schema在这里查（./parameter-schema.ts）。
 //   ② 一条命令归谁跑：文件模型 API（document.*）和 adapter 里的（现在只有自由建模的 mesh.*）程序在元婴的登记里，交给文档；
 //      系统层的命令的程序登记在这里——它拿到的只有读的入口和「叫一条已登记的命令」，没有元婴的写入口。
 //   ③ 人叫的第几条命令对着元婴的第几个记号：一条系统层的命令在元婴里展开成好几条，「退回到第 k 条之前」数的是人叫的那一条。
@@ -26,11 +26,11 @@ import type { PartReads } from "../../document-model/expansion/index.ts";
 import type { Arg, Call, CommandComment } from "../../document-model/undo/index.ts";
 import { CANCELED, CANCELED_KEY, CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
-import { compileParams, type Args, type Param } from "./shape.ts";
+import { compileParams, type Args, type Param } from "./parameter-schema.ts";
 import { API_VERSION } from "./version.ts";
 
 export { CommandCanceled, isCanceledComment };
-export type { Args, Param, Shape } from "./shape.ts";
+export type { Args, Param, ParameterSchema } from "./parameter-schema.ts";
 
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
 export type CommandLayer = "document-model" | "adapter" | "system";
@@ -52,7 +52,7 @@ export interface CommandContext {
    *  用法：src/derived-data 里的 xxxOf(ctx.derivedData)。命令叫了别的命令之后再读，读到的是写过之后的。 */
   readonly derivedData: DerivedDataSource;
   /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
-   *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的样子不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
+   *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
    *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
   call(name: string, args?: Arg): CallResult;
   /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。 */
@@ -60,7 +60,7 @@ export interface CommandContext {
 }
 /** 统筹的系统能交给「管一种几何的那一家」的事。每件事的参数定死在这里，声明的那条命令要收得下：
  *  · transformElements：{ asset, points?, edges?, faces?, transform, pivot? } —— 点名的图元做一块变换（TransformArg）。
- *  · duplicateElements：{ asset, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-shape.ts；第 9 刀）。
+ *  · duplicateElements：{ asset, points?, edges?, faces?, dest?, route? } —— 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（RouteArg，./transform-schema.ts；第 9 刀）。
  *  · separateElements：{ asset, points?, edges?, faces?, dest, route? } —— 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。
  *  · deleteElements、hideElements：{ asset, points?, edges?, faces? }。
  *  · weldElements：{ asset, points?, edges?, faces?, group: "by_distance", only_unselected: true, distance } —— （group、only_unselected 两样 2026-12-11 加：mesh 的焊接并进了 mesh.merge，这件事定死的参数里写明是哪一种合并）点名的图元焊到这份几何里没点名的东西上（distance 米以内）；点名的之间不互相焊，没点名的留在原处（2026-12-07：炸开之后的自动焊接）。
@@ -150,9 +150,9 @@ export class APIRegistry {
   #reopened: number | null = null;
   #last: readonly CommandComment[] = NONE;
 
-  /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的样子写错 = 抛。
+  /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的 schema写错 = 抛。
    *  文件模型 API、adapter 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
-   *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的样子）。 */
+   *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的 schema）。 */
   constructor(document: ApiDocument, modules: readonly ApiModule[]) {
     this.#doc = document;
     this.#derivedData = Object.freeze({ reader: document.reader, subscribeChanges: (want: { readonly json?: boolean; readonly tables?: boolean }) => document.subscribeChanges(want), derived: document.derived, occurrences: (root: Guid) => document.occurrences(root) });
@@ -207,7 +207,7 @@ export class APIRegistry {
   geometryCommand(geometryType: string, what: GeometryInstruction): string | undefined { return this.#geometry.get(geometryType)?.[what]; }
 
   // ---- 叫一条命令（里面用的）----
-  /** 查参数的样子（不对 = 说一句 badArgs、不跑）→ 交给该跑它的那一家。说的话都收进 said。没做的那一句都带着 outcome: "canceled"。 */
+  /** 查参数的 schema（不对 = 说一句 badArgs、不跑）→ 交给该跑它的那一家。说的话都收进 said。没做的那一句都带着 outcome: "canceled"。 */
   #call(name: string, args: Arg | undefined, said: CommandComment[]): CallResult {
     const e = this.#entries.get(name);
     if (!e) throw new Error(`APIRegistry: no command named ${String(name)}`);

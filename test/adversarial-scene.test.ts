@@ -202,7 +202,7 @@ const ATTACKS: readonly ScriptStep[] = [
   // 10. 掺坏参数的命令（坏的数、不活的行、不在的东西）——被拒，没变
   { name: "10 a number out of range", expect: "refused", calls: [{ name: "document.asset.set_attribute_values", args: { asset: gid(6), domain: "sample", attribute: "k", indices: [0], values: [2147483648] } }] },
   { name: "10 a row that is not alive", expect: "refused", calls: [{ name: "document.asset.set_attribute_values", args: { asset: gid(6), domain: "sample", attribute: "k", indices: [99], values: [1] } }] },
-  // 命令自己做不成的（不在的东西、不在的部件、参数的样子不对）照合同不抛、说一句带代号的话、什么都没变（第四十九到五十一刀）
+  // 命令自己做不成的（不在的东西、不在的部件、参数的 schema不对）照合同不抛、说一句带代号的话、什么都没变（第四十九到五十一刀）
   { name: "10 a thing that is not there", expect: { said: "assetNotFound" }, calls: [prop(9, 1, "hidden", { value: true })] },
   { name: "10 a part that is not there", expect: { said: "partNotInOwner" }, calls: [prop(1, 9, "hidden", { value: true })] },
   { name: "10 an argument of the wrong shape", expect: { said: "badArgs" }, calls: [{ name: "document.part.add", args: { owner: gid(4), entry: { guid: pid(10), asset: { ref: gid(1) } } } }] },

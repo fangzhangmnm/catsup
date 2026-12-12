@@ -44,7 +44,7 @@ const BOX_REGISTRATION = Object.freeze({
   commands(reg: CommandRegistry<AssetWriter>): void {
     defineChecked(reg, {
       name: "testkit.box", tier: "high", doc: "Test only: writes a one-metre box into a mesh definition, all four tables in one command.",
-      params: { guid: { shape: { kind: "guid" }, doc: "the mesh definition" } },
+      params: { guid: { schema: { kind: "guid" }, doc: "the mesh definition" } },
       run(w, p, a) { for (const r of boxRows()) w.table(a.guid as Guid, r.domain)!.addRows(p, r.count, r.values); return null; },
     });
   },

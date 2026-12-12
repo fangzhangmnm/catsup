@@ -1,18 +1,18 @@
 // scripts/gen-commands.mts —— 生成 api/commands.md：命令清单（大刀第十八刀第 4 节；施工单 ai-docs/20261121-big-knife-workorder.md「第十八刀」）。
 // created 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）。
-// 照登记册的 list() 写：一条命令一节——名字、组、说明、每个参数的样子和可不可省。生成物，不手改，提交进仓；
+// 照登记册的 list() 写：一条命令一节——名字、组、说明、每个参数的 schema 和可不可省。生成物，不手改，提交进仓；
 // 测试（test/command-replay.test.ts）拿 commandsPage() 重新生成一遍和仓里那一份比，不一样 = 红（清单过期，重跑：node scripts/gen-commands.mts）。
 // 登记哪几家的命令：照 src/document-model/document 自带的登记单（STANDARD_REGISTRATIONS），以后加一家加在那里。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第二十刀第 4 段）：多一家底层命令（src/document-model/asset-commands）；按级分两段，底层在前（施工单第二十刀第 5 节第 5 条）；
 //   一条命令一节降成三级标题；页首的样子说明改成十种（union、list 的「可以空」）。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 4 段）：登记哪几家照 src/document-model/document 的 STANDARD_REGISTRATIONS（不再另抄一份）；
 //   多第三段「历史（2 条）」，从 src/document-model/document 的 HISTORY_ACTIONS 来（施工单第二十一刀第 3 节）。
-// edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：照 APIRegistry 写——每条命令的说明和参数的样子现在住 API 那边（src/systems/api）；
+// edited 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）：照 APIRegistry 写——每条命令的说明和参数的 schema 现在住 API 那边（src/systems/api）；
 //   按「程序在哪一层」分段（文件模型 API / adapter / 系统层）；页首多一节「模块和号」（API 总的号、每个模块的号）。
 //   号的快照就是这一页（user 2026-12-05「可以考虑，试行」）：升 app 的版本号时 scripts/api-out-the-door.mts 拿这一页和上一次升号时的那一页比。
 import type { ApiOutsideSurface } from "../src/systems/api/index.ts";
 import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
-import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type Shape } from "../src/systems/api/index.ts";
+import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ApiModule, type CommandLayer, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { UV_API, UV_REGISTRATION } from "../src/systems/uv/index.ts";
@@ -26,21 +26,21 @@ import { FREEFORM } from "../src/freeform/index.ts";   // 第三十刀：自由�
 
 export const OUT = "api/commands.md";
 
-/** 一个样子写成一行字。record 的键在下面一层另起几行（fieldLines）。 */
-function shapeText(s: Shape): string {
+/** 一个 schema 写成一行字。record 的键在下面一层另起几行（fieldLines）。 */
+function schemaText(s: ParameterSchema): string {
   switch (s.kind) {
     case "guid": case "string": case "number": case "boolean": case "json": return s.kind;
-    case "list": return `list of ${shapeText(s.of)}${s.unique ? "（不许重）" : ""}${s.allowEmpty ? "（可以空）" : ""}`;
-    case "map": return `map ${s.keys} → ${shapeText(s.of)}${s.allowEmpty ? "（可以空）" : ""}`;
-    case "tuple": return `tuple [${s.of.map(shapeText).join(", ")}]`;
+    case "list": return `list of ${schemaText(s.of)}${s.unique ? "（不许重）" : ""}${s.allowEmpty ? "（可以空）" : ""}`;
+    case "map": return `map ${s.keys} → ${schemaText(s.of)}${s.allowEmpty ? "（可以空）" : ""}`;
+    case "tuple": return `tuple [${s.of.map(schemaText).join(", ")}]`;
     case "record": return `record { ${Object.keys(s.fields).map((k) => `${k}${s.fields[k].optional ? "?" : ""}`).join(", ")} }`;
-    case "union": return s.of.map(shapeText).join(" | ");
+    case "union": return s.of.map(schemaText).join(" | ");
     case "numbers": return `numbers<${s.of ?? "f64"}>${s.allowEmpty ? "（可以空）" : ""}`;
   }
 }
 function paramLines(name: string, p: Param, indent: string): string[] {
-  const out = [`${indent}- \`${name}\`（${p.optional ? "可省" : "必有"}）：${shapeText(p.shape)}${p.doc ? ` — ${p.doc}` : ""}`];
-  if (p.shape.kind === "record") for (const k of Object.keys(p.shape.fields)) out.push(...paramLines(k, p.shape.fields[k], indent + "  "));
+  const out = [`${indent}- \`${name}\`（${p.optional ? "可省" : "必有"}）：${schemaText(p.schema)}${p.doc ? ` — ${p.doc}` : ""}`];
+  if (p.schema.kind === "record") for (const k of Object.keys(p.schema.fields)) out.push(...paramLines(k, p.schema.fields[k], indent + "  "));
   return out;
 }
 function section(c: ApiCommandInfo): string[] {

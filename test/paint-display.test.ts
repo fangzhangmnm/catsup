@@ -41,7 +41,7 @@ const uvOf = (x: number, y: number, z: number): [number, number] => [Math.fround
 const blobRegistration = (ora: Uint8Array) => Object.freeze({
   name: "testkit-painting",
   commands(reg: CommandRegistry<AssetWriter>): void {
-    defineChecked(reg, { name: "testkit.painting", tier: "high", doc: "Test only: puts a painting (folded, from ora bytes) on an asset.", params: { guid: { shape: { kind: "guid" }, doc: "the image" } },
+    defineChecked(reg, { name: "testkit.painting", tier: "high", doc: "Test only: puts a painting (folded, from ora bytes) on an asset.", params: { guid: { schema: { kind: "guid" }, doc: "the image" } },
       run(w, p, a) { w.setBlob(p, a.guid as Guid, new Painting(ora, OPTS)); return null; } });
   },
 });

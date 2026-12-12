@@ -37,7 +37,7 @@ export const NEW_MESH_REGISTRATION = Object.freeze({
   commands(reg: CommandRegistry<AssetWriter>): void {
     defineChecked(reg, {
       name: "testkit.new_mesh", tier: "high", doc: "Test only: adds a definition whose geometry type is mesh, with its truth columns and no elements.",
-      params: { guid: { shape: { kind: "guid" }, doc: "the new definition" } },
+      params: { guid: { schema: { kind: "guid" }, doc: "the new definition" } },
       run(w, p, a) { newMeshInto(w, p, a.guid as Guid); return null; },
     });
   },

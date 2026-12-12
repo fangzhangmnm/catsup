@@ -117,7 +117,7 @@ user 12-12：「大厂里再用的jargon合法，你提出的词必须按照命�
 
 ## 五、五刀
 
-**改名的一刀（在第 1 刀之前）**：`Shape` → `ParameterSchema`。只改名，不改结构、不改行为。
+**改名的一刀（在第 1 刀之前）**：`Shape` → `ParameterSchema`。只改名，不改结构、不改行为。**2026-12-12 做了**，见本页末尾「改名的一刀做出来的样子」。
 
 - 改什么：类型 `Shape` → `ParameterSchema`；`Param` 的键 `shape` → `schema`（源码里约 30 个文件、400 处）；常量 `VEC3_SHAPE`、`TRANSFORM_SHAPE`、`PLACEMENT_SHAPE`、`ROUTE_SHAPE` 和各命令文件里同一类的局部常量 → `…_SCHEMA`；文件 `src/systems/api/shape.ts` → `parameter-schema.ts`、`transform-shape.ts` → `transform-schema.ts`（import 跟着改）；注释、三维仓 `CLAUDE.md`、`ai-docs/golden/` 里现行的页上「参数的样子」→「参数的 schema」（历史的页、talks 不动）。
 - 怎么改：先用 `node scripts/ts-lang.mts rename`；没标类型的对象（`as const` 的参数常量）脚本跟不到，照类型检查报的红补。
@@ -164,3 +164,13 @@ user 12-12：「关键是调查一下装了语言服务之后claude code行为�
   - 简写：interface 的字段改名，`{ width }` 写成 `{ breadth: width }`、解构同理，类型检查绿。
 - 现在够不着的（就是这张工单要解决的）：命令名和命令的参数名。在 `part.transform` 的处理函数里对 `owner` 改名，只找得到函数里面的 4 处，调用处一处都不跟。第 3 刀「一次改名能不能两处一起跟到」、第 4 刀之后的改名，都用这个脚本试。
 - 没做的：改完自动跑类型检查（照旧 `npm run typecheck`）；移动文件时跟着改 import。
+
+## 改名的一刀做出来的样子（2026-12-12，Claude Opus 5.5）
+
+user 12-12：「看一下工单，有几个简单的改名，改一下」。照第五节「改名的一刀」做的，worktree `rename-parameter-schema`。
+
+- 改了的：类型 `Shape` → `ParameterSchema`；`Param` 的键 `shape` → `schema`；四个常量 `…_SHAPE` → `…_SCHEMA`（各命令文件里没有别的 `…_SHAPE` 局部常量）；文件 `shape.ts` → `parameter-schema.ts`、`transform-shape.ts` → `transform-schema.ts`；`parameter-schema.ts` 里的内部函数 `shapeOf` → `schemaOf`、`gen-commands.mts` 的 `shapeText` → `schemaText`；报错的英文句子里的 shape → schema（`test/api-registry.test.ts` 钉着的跟着改）；注释、三维仓 `CLAUDE.md`、golden 里「整体的代码架构」「用语规范」两张图（改 `.gen.py` / `指导意见.txt` 后重新生成）里的「参数的样子」→「参数的 schema」。
+- **工单没点名、照同一个词一起改的**：修改器的 `ModifierParams.shape`（`src/systems/modifiers/modifier.ts`，装的是一张 `Param` 表，就是修改器参数的 schema）→ `schema`。
+- **留着没改的**：`scripts/gen-commands.mts` 写进 `api/commands.md` 的那两句（「参数的样子（十一种）……」「管的是对外的样子」）——是生成的页面上的字，改了 `api/commands.md` 就不再一字不差；要换等下一次本来就要改那一页的时候。
+- 怎么改的：`node scripts/ts-lang.mts rename` 改了 `Shape`、`Param.shape`、四个常量、`ModifierParams.shape`（转口和 import 跟着到了）；没标类型的参数常量（修改器的两份声明、绘制和自由建模各一两个 `as const`、两个测试辅助文件）照类型检查报的红和逐个文件看过之后改。
+- 核对：类型检查绿；全套和开工前一样（1029 过、0 红、7 待办）；`api/commands.md` 重新生成，一字不差；`src` 里搜 `Shape`、`shape:`，剩下的都是另一个词（`profile_shape` 这个 published 的参数名、吸附世界的 `shape`、像素形状、笔刷形状、safetensors 的 shape）。

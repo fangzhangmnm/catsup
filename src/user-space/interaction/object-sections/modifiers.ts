@@ -40,7 +40,7 @@ const labelOf = (type: string): string => MODIFIER_FACES[type]?.label ?? type;
 function fieldDefOf(type: string, name: string): FieldDef | null {
   const face = MODIFIER_FACES[type]?.fields[name];
   if (face) return face;
-  const kind = MODIFIER_REGISTRY.get(type)?.params.shape[name]?.shape.kind;
+  const kind = MODIFIER_REGISTRY.get(type)?.params.schema[name]?.schema.kind;
   if (kind === "number") return { kind: "number", label: name, def: 0, min: -1e7, max: 1e7, step: 1, scope: "session" };
   if (kind === "boolean") return { kind: "bool", label: name, def: false, scope: "session" };
   if (kind === "string") return { kind: "text", label: name };

@@ -14,8 +14,8 @@ import { copyJson, type Json } from "../../document-model/undo/index.ts";
 import { partsOf, type PartItem } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
-import type { Param } from "../api/shape.ts";
-import { PLACEMENT_SHAPE, ROUTE_SHAPE, TRANSFORM_SHAPE, VEC3_SHAPE, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-shape.ts";
+import type { Param } from "../api/parameter-schema.ts";
+import { PLACEMENT_SCHEMA, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-schema.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { IDENTITY, axisAngleOf, fold, originMoved, overParent, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
@@ -70,9 +70,9 @@ function writeBlock(block: Json | undefined, p: Vec3, R: Mat3 | null, S: Vec3 | 
 }
 
 // ---- 参数里的一块变换 ----
-const vec3Shape = VEC3_SHAPE, transformShape = TRANSFORM_SHAPE;   // 三条变换的命令共用的样子（src/systems/api/transform-shape.ts）
-const OWNER: Param = { shape: { kind: "guid" }, doc: "The asset whose parts list is edited." };
-const PARTS_P: Param = { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." };
+const vec3Shape = VEC3_SCHEMA, transformShape = TRANSFORM_SCHEMA;   // 三条变换的命令共用的样子（src/systems/api/transform-schema.ts）
+const OWNER: Param = { schema: { kind: "guid" }, doc: "The asset whose parts list is edited." };
+const PARTS_P: Param = { schema: { kind: "list", of: { kind: "string" }, unique: true }, doc: "Part guids in the owner's parts." };
 
 function zeroAxis(cmd: string, t: TransformArg | PlacementArg | undefined): void {
   if (t?.rotation && t.rotation.axis.every((x) => x === 0)) cancel(cmd, "badArgs", {}, "rotation.axis is zero");
@@ -97,8 +97,8 @@ const TRANSFORM_CMD: ApiCommandSpec = {
   doc: "Moves, rotates and scales the given parts in their owner, like Blender's object transform: first scale along the owner's axes, then rotate, then move, all about pivot. Rotation and scale are applied to each part's own rotation and scale. A placement can't hold a shear: a non-uniform scale along axes tilted against a part's own axes is refused (wouldShear), nothing is done; give scale_axes_rotation to scale along other axes than the owner's. A part with no transform of its own gets one, starting from the transform of the asset it places.",
   params: {
     owner: OWNER, parts: PARTS_P,
-    transform: { shape: transformShape, doc: "What to do; a key left out is not done." },
-    pivot: { shape: vec3Shape, optional: true, doc: "The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin)." },
+    transform: { schema: transformShape, doc: "What to do; a key left out is not done." },
+    pivot: { schema: vec3Shape, optional: true, doc: "The center for the scale and the rotation, in the owner's coordinates (default: the owner's origin)." },
   },
   run(ctx, a) {
     const C = "part.transform", owner = a.owner as Guid, ids = a.parts as string[], t = a.transform as TransformArg;
@@ -129,9 +129,9 @@ const DUPLICATE_CMD: ApiCommandSpec = {
   doc: "Places each of the given parts once more: the same asset, the same overrides, a new guid. Without dest: in the same owner, each copy right after its original. With dest (as Blender's duplicate takes a destination): the copies go last in dest's parts, in the given order, and stay where the originals are in the world — route says how to get from the owner's layer to dest's layer. Refused when a copy can't stay in place (it would need a shear, a mirror, or a scale of 0: cannotKeepPlace) or when dest is, or is inside, an asset being placed (wouldLoop).",
   params: {
     owner: OWNER, parts: PARTS_P,
-    new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, doc: "The copies' guids, one per part in the same order (not in the owner's parts yet; with dest: not in dest's parts yet)." },
-    dest: { shape: { kind: "guid" }, optional: true, doc: "The asset whose parts list gets the copies (default: the owner itself)." },
-    route: { shape: ROUTE_SHAPE, optional: true, doc: "Only with dest: the way from the owner's layer to dest's layer (default: both have the same coordinates)." },
+    new_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true }, doc: "The copies' guids, one per part in the same order (not in the owner's parts yet; with dest: not in dest's parts yet)." },
+    dest: { schema: { kind: "guid" }, optional: true, doc: "The asset whose parts list gets the copies (default: the owner itself)." },
+    route: { schema: ROUTE_SCHEMA, optional: true, doc: "Only with dest: the way from the owner's layer to dest's layer (default: both have the same coordinates)." },
   },
   run(ctx, a) {
     const C = "part.duplicate", owner = a.owner as Guid, ids = a.parts as string[], news = a.new_parts as string[], dest = a.dest as Guid | undefined, route = a.route as RouteArg | undefined;
@@ -175,9 +175,9 @@ const SET_PARENT_CMD: ApiCommandSpec = {
   doc: "Moves the given parts into another owner's parts list, keeping their guids, and they stay where they are in the world (as Blender's Parent Set with Keep Transform): route is the way from the owner's layer to the new owner's layer, the same as part.duplicate's. They go last in the new owner's parts in the given order, or just before `before`. Refused when a part places the new owner or something it is inside (wouldLoop), or can't stay in place (cannotKeepPlace: it would need a shear, a mirror, or a scale of 0). Every other place the old owner is placed loses these parts too.",
   params: {
     owner: OWNER, parts: PARTS_P,
-    new_owner: { shape: { kind: "guid" }, doc: "The new owner (not the current one)." },
-    route: { shape: ROUTE_SHAPE, optional: true, doc: "The way from the owner's layer to the new owner's layer (default: both have the same coordinates)." },
-    before: { shape: { kind: "string" }, optional: true, doc: "A part in the new owner's parts: the moved parts go just before it (default: last)." },
+    new_owner: { schema: { kind: "guid" }, doc: "The new owner (not the current one)." },
+    route: { schema: ROUTE_SCHEMA, optional: true, doc: "The way from the owner's layer to the new owner's layer (default: both have the same coordinates)." },
+    before: { schema: { kind: "string" }, optional: true, doc: "A part in the new owner's parts: the moved parts go just before it (default: last)." },
   },
   run(ctx, a) {
     const C = "part.set_parent", owner = a.owner as Guid, ids = a.parts as string[], to = a.new_owner as Guid, route = a.route as RouteArg | undefined, before = a.before as string | undefined;
@@ -210,11 +210,11 @@ const CREATE_PARENT_CMD: ApiCommandSpec = {
   doc: "Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. One part = create an empty parent; several = make the selected parts a component.",
   params: {
     owner: OWNER, parts: PARTS_P,
-    new_asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
-    new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
-    name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
-    placement: { shape: PLACEMENT_SHAPE, optional: true, doc: "Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were." },
-    geometry_type: { shape: { kind: "string" }, optional: true, doc: "The new definition's geometry type (default \"empty\"); written as given, like part.add_child's." },
+    new_asset: { schema: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
+    new_part: { schema: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
+    name: { schema: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
+    placement: { schema: PLACEMENT_SCHEMA, optional: true, doc: "Where the new parent is placed in the owner (default: at the owner's origin, not rotated or scaled). The moved parts' transforms are changed so they stay where they were." },
+    geometry_type: { schema: { kind: "string" }, optional: true, doc: "The new definition's geometry type (default \"empty\"); written as given, like part.add_child's." },
   },
   run(ctx, a) {
     const C = "part.create_parent", owner = a.owner as Guid, ids = a.parts as string[], asset = a.new_asset as Guid, part = a.new_part as string, t = a.placement as PlacementArg | undefined;
@@ -248,8 +248,8 @@ const MAKE_UNIQUE_CMD: ApiCommandSpec = {
   name: "part.make_unique",
   doc: "Copies the one asset the given parts place to a new guid and makes those parts place the copy. What that asset owns (points at with { own }, level after level; document.dependency.ownClosure lists it) is copied along, each to the new guid given in owned, and the copy owns the copies; if owned leaves one out nothing is done (ownedNotCopied names what is missing).",
   params: {
-    owner: OWNER, parts: PARTS_P, new_asset: { shape: { kind: "guid" }, doc: "The new guid for the copy." },
-    owned: { shape: { kind: "map", keys: "string", of: { kind: "guid" }, allowEmpty: true }, optional: true, doc: "Old guid to new guid for each thing the asset owns (default: none)." },
+    owner: OWNER, parts: PARTS_P, new_asset: { schema: { kind: "guid" }, doc: "The new guid for the copy." },
+    owned: { schema: { kind: "map", keys: "string", of: { kind: "guid" }, allowEmpty: true }, optional: true, doc: "Old guid to new guid for each thing the asset owns (default: none)." },
   },
   run(ctx, a) {
     const C = "part.make_unique", owner = a.owner as Guid, ids = a.parts as string[], guid = a.new_asset as Guid;
@@ -272,11 +272,11 @@ const ADD_CHILD_CMD: ApiCommandSpec = {
   doc: "Makes a new empty definition of the given geometry type (no geometry yet) and places it last in the owner's parts. The geometry type is written as given; whether this program has an engine for it is not checked here.",
   params: {
     owner: OWNER,
-    geometry_type: { shape: { kind: "string" }, doc: "The new definition's geometry type, e.g. \"empty\" or \"mesh\"." },
-    new_asset: { shape: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
-    new_part: { shape: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
-    name: { shape: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
-    placement: { shape: PLACEMENT_SHAPE, optional: true, doc: "Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled)." },
+    geometry_type: { schema: { kind: "string" }, doc: "The new definition's geometry type, e.g. \"empty\" or \"mesh\"." },
+    new_asset: { schema: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
+    new_part: { schema: { kind: "string" }, doc: "The new part's guid (not in the owner's parts yet)." },
+    name: { schema: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
+    placement: { schema: PLACEMENT_SCHEMA, optional: true, doc: "Where the new part is placed in the owner (default: at the owner's origin, not rotated or scaled)." },
   },
   run(ctx, a) {
     const C = "part.add_child", owner = a.owner as Guid, asset = a.new_asset as Guid, part = a.new_part as string, type = a.geometry_type as string, t = a.placement as PlacementArg | undefined;
@@ -323,9 +323,9 @@ const SET_ORIGIN_CMD: ApiCommandSpec = {
   name: "part.set_origin",
   doc: "Moves the origin of a definition to the given point of its current coordinates, and optionally turns its axes (rotation), and nothing moves in the world: the definition's whole geometry is moved back (by the command the engine of its geometry type declares), its own parts are moved back, and every part that places it gets its placement compensated. Refused when no part places it (the root of a scene: the world would move), when something other than a parts list points at it, when it has geometry no engine can move as a whole, or when turning the axes would give a part that places it a shear (its scale is not uniform; wouldShear).",
   params: {
-    asset: { shape: { kind: "guid" }, doc: "The definition whose origin moves." },
-    origin: { shape: vec3Shape, doc: "The new origin, in the definition's current coordinates." },
-    rotation: { shape: { kind: "record", fields: { axis: { shape: vec3Shape, doc: "Not zero; need not be unit length." }, angle: { shape: { kind: "number" }, doc: "Degrees." } } }, optional: true, doc: "The new axes: the current axes turned by this rotation (about the new origin). Default: the axes stay." },
+    asset: { schema: { kind: "guid" }, doc: "The definition whose origin moves." },
+    origin: { schema: vec3Shape, doc: "The new origin, in the definition's current coordinates." },
+    rotation: { schema: { kind: "record", fields: { axis: { schema: vec3Shape, doc: "Not zero; need not be unit length." }, angle: { schema: { kind: "number" }, doc: "Degrees." } } }, optional: true, doc: "The new axes: the current axes turned by this rotation (about the new origin). Default: the axes stay." },
   },
   run(ctx, a) {
     const C = "part.set_origin", asset = a.asset as Guid, o = a.origin as Vec3, rot = a.rotation as { axis: Vec3; angle: number } | undefined;
@@ -378,10 +378,10 @@ const EXPLODE_CMD: ApiCommandSpec = {
   doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
   params: {
     owner: OWNER, parts: PARTS_P,
-    new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many)." },
-    new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used." },
-    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per exploded part: the guid for that new child's part in the owner (goes with new_child_assets)." },
-    weld: { shape: { kind: "number" }, optional: true, doc: WELD_DOC },
+    new_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many)." },
+    new_child_assets: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used." },
+    new_child_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per exploded part: the guid for that new child's part in the owner (goes with new_child_assets)." },
+    weld: { schema: { kind: "number" }, optional: true, doc: WELD_DOC },
   },
   run(ctx, a, comment) {
     const C = "part.explode", weld = weldOf(C, a), owner = a.owner as Guid, ids = a.parts as string[], news = a.new_parts as string[], childAssets = a.new_child_assets as Guid[] | undefined, childParts = a.new_child_parts as string[] | undefined;
@@ -436,12 +436,12 @@ const MERGE_INTO_CMD: ApiCommandSpec = {
   doc: "Merges the given parts into one more part of the same owner, as the old program's \"merge the rest into this one\": each given part is moved into the asset that part places, staying where it is in the world, and exploded there (see part.explode: its own parts get new guids, its geometry is copied as a whole, or into a new child when that asset can't hold it). Every place that asset is placed shows the merged things. Refused when a given part places that asset or something it is inside (wouldLoop), or can't stay in place under it (cannotKeepPlace).",
   params: {
     owner: OWNER,
-    into: { shape: { kind: "string" }, doc: "The part that stays (in the owner's parts, not one of parts)." },
+    into: { schema: { kind: "string" }, doc: "The part that stays (in the owner's parts, not one of parts)." },
     parts: PARTS_P,
-    new_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "As part.explode's new_parts, for the given parts in order." },
-    new_child_assets: { shape: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "As part.explode's new_child_assets." },
-    new_child_parts: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "As part.explode's new_child_parts." },
-    weld: { shape: { kind: "number" }, optional: true, doc: "As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld." },
+    new_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "As part.explode's new_parts, for the given parts in order." },
+    new_child_assets: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "As part.explode's new_child_assets." },
+    new_child_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "As part.explode's new_child_parts." },
+    weld: { schema: { kind: "number" }, optional: true, doc: "As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld." },
   },
   run(ctx, a) {
     const C = "part.join"; weldOf(C, a);
@@ -471,8 +471,8 @@ const RESET_ORIGIN_CMD: ApiCommandSpec = {
   name: "part.reset_origin",
   doc: "Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero (or only the given components of it, in the owner's coordinates), its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).",
   params: {
-    owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." },
-    axes: { shape: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "x / y / z: which components of the part's position become zero, in the owner's coordinates (2026-12-11; the origin tool's per-axis buttons). Default: all three." },
+    owner: OWNER, part: { schema: { kind: "string" }, doc: "The part, in the owner's parts." },
+    axes: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "x / y / z: which components of the part's position become zero, in the owner's coordinates (2026-12-11; the origin tool's per-axis buttons). Default: all three." },
   },
   run(ctx, a) {
     const C = "part.reset_origin", owner = a.owner as Guid, part = a.part as string, which = new Set((a.axes as string[] | undefined) ?? AXES);
@@ -498,7 +498,7 @@ const RESET_ORIGIN_CMD: ApiCommandSpec = {
 const ALIGN_AXES_CMD: ApiCommandSpec = {
   name: "part.align_axes",
   doc: "Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is: a part whose scale is not uniform would shear (wouldShear; apply its scale first).",
-  params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
+  params: { owner: OWNER, part: { schema: { kind: "string" }, doc: "The part, in the owner's parts." } },
   run(ctx, a) {
     const C = "part.align_axes", owner = a.owner as Guid, part = a.part as string;
     const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), block = blockOf(ctx, it), pl = placementOf(C, part, block);
@@ -519,7 +519,7 @@ const ALIGN_AXES_CMD: ApiCommandSpec = {
 const APPLY_SCALE_CMD: ApiCommandSpec = {
   name: "part.apply_scale",
   doc: "Bakes a part's scale into the asset it places, as Blender's Apply Scale: the asset's whole geometry (the transformAll command its engine declares) and its own parts (part.transform) are scaled along its axes by the part's scale, the part's scale becomes 1, and every other part placing the same asset gets its scale divided by it; nothing moves in the world. Refused as part.set_origin is, when the scale has a 0 (zeroScale) or is negative (mirrored), or when a child would shear (wouldShear).",
-  params: { owner: OWNER, part: { shape: { kind: "string" }, doc: "The part, in the owner's parts." } },
+  params: { owner: OWNER, part: { schema: { kind: "string" }, doc: "The part, in the owner's parts." } },
   run(ctx, a) {
     const C = "part.apply_scale", owner = a.owner as Guid, part = a.part as string;
     const [it] = itemsOf(C, listOf(C, ctx, owner), owner, [part]), S = placementOf(C, part, blockOf(ctx, it)).S, asset = it.asset.ref;
@@ -547,7 +547,7 @@ const SET_PLACEMENT_CMD: ApiCommandSpec = {
   doc: "Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. Nothing is applied on top of what is there (for that, part.transform). Other keys in the transform block stay. A part with no transform of its own gets one, starting from the transform of the asset it places.",
   params: {
     owner: OWNER, parts: PARTS_P,
-    placement: { shape: PLACEMENT_SHAPE, doc: "The values to write; a key left out is not written." },
+    placement: { schema: PLACEMENT_SCHEMA, doc: "The values to write; a key left out is not written." },
   },
   run(ctx, a) {
     const C = "part.set_transform", owner = a.owner as Guid, ids = a.parts as string[], t = a.placement as PlacementArg;

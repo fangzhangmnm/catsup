@@ -41,7 +41,7 @@ export function newMeshWithUserColumns(twin: boolean): Registration {
     commands(reg: CommandRegistry<AssetWriter>): void {
       defineChecked(reg, {
         name: "testkit.new_mesh", tier: "high", doc: "Test only: adds a mesh definition that carries user columns on its four tables.",
-        params: { guid: { shape: { kind: "guid" }, doc: "the new definition" } },
+        params: { guid: { schema: { kind: "guid" }, doc: "the new definition" } },
         run(w, p, a) {
           const g = a.guid as Guid;
           if (!newMeshInto(w, p, g)) return null;

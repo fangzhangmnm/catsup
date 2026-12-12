@@ -1,12 +1,12 @@
 // test/document-model-bad-args.test.ts —— 红线：样子不对的参数直接打元婴（不经 APIRegistry），元婴要么拒、要么说一句、要么照它自己的规矩写对。
 // created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。user 2026-12-05：「我觉得元婴的正确性是对api系统无知的。api的正确性翻译元婴的panic」。
-// 参数的样子的检查搬到 APIRegistry 之后，元婴的命令的程序不能靠「上面有人先查过」。这里照 API 登记的参数的样子造一份对的参数，把其中一处换成垃圾
+// 参数的 schema的检查搬到 APIRegistry 之后，元婴的命令的程序不能靠「上面有人先查过」。这里照 API 登记的参数的 schema造一份对的参数，把其中一处换成垃圾
 //   （样子确实不对的才算），直接对着文档叫，然后看：抛了 = 文档一格没变；没抛也没说话、文档却变了 = 元婴把样子不对的东西写进去了。
 // 写进去了的只许是下面 ALLOWED 那几种——元婴自己的定义本来就收、API 比它严的（元婴的引用 = 值是字符串的 ref，不要求是 GUID 的样子；部件的身份 = 非空的字符串；表的说明可以是空的）。
 // 第一次跑查出来、当时补在元婴里的五处：字节不是 0 到 255 的整数（setBlob / setBlobRange）；摆的不是引用、覆盖不是字典、覆盖里夹着数的数组（document.part.add）；
 //   摆的不是字符串（document.part.set_asset）；property 的名字不是字符串（document.part.set_property / revertProperty）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { DOCUMENT_MODEL_API, compileParams, type Param, type Shape } from "../src/systems/api/index.ts";
+import { DOCUMENT_MODEL_API, compileParams, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
 import { defaultOpening, look, gid, pid } from "./document-walk-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
@@ -28,7 +28,7 @@ function attack(seed: number, rounds: number) {
     d.runGesture([{ name: "document.asset.add_attribute", args: { asset: gid(3), domain: "s", spec: { name: "f", type: "generic_float", tuple_size: 2 } } }, { name: "document.asset.add_elements", args: { asset: gid(3), domain: "s", count: 3 } }, { name: "document.asset.set_blob", args: { asset: gid(7), format: "walk-bytes", bytes: [1, 2, 3, 4] } }, { name: "document.asset.set_geometry_metadata", args: { asset: gid(3), key: "k", value: "v" } }]);
     return d; }
   const WORDS = ["point", "s", "f", "name", "parts", "k", "definitions", "layers", "walk-bytes", "guid", "transform", "hidden", "generic_float", "items"];
-  function valid(s: Shape): unknown {
+  function valid(s: ParameterSchema): unknown {
     switch (s.kind) {
       case "guid": return rnd() < 0.8 ? gid(1 + Math.floor(rnd() * 7)) : gid(40 + Math.floor(rnd() * 5));
       case "string": return rnd() < 0.5 ? pick(WORDS) : pick([pid(1), pid(2), pid(9)]);
@@ -43,7 +43,7 @@ function attack(seed: number, rounds: number) {
       case "union": return valid(pick(s.of));
     }
   }
-  function fields(ps: { readonly [k: string]: Param }): unknown { const o: Record<string, unknown> = {}; for (const k of Object.keys(ps)) if (!ps[k].optional || rnd() < 0.5) o[k] = valid(ps[k].shape); return o; }
+  function fields(ps: { readonly [k: string]: Param }): unknown { const o: Record<string, unknown> = {}; for (const k of Object.keys(ps)) if (!ps[k].optional || rnd() < 0.5) o[k] = valid(ps[k].schema); return o; }
   /** 把一处换成垃圾（走进一层字典 / 清单的概率各一半）。 */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function spoil(v: any): unknown {

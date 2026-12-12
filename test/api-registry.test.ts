@@ -1,9 +1,9 @@
-// test/api-registry.test.ts —— APIRegistry（src/systems/api）：参数的样子、登记、系统层的命令、手势的口、adapter 的守卫。
-// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。替掉 test/command-registry.test.ts：查参数的样子从元婴搬到了 API，
+// test/api-registry.test.ts —— APIRegistry（src/systems/api）：参数的 schema、登记、系统层的命令、手势的口、adapter 的守卫。
+// created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。替掉 test/command-registry.test.ts：查参数的 schema从元婴搬到了 API，
 //   那个文件里各种样子的用例（CASES）和「只有登记册叫底下那张表的 define」的守卫原样搬过来。
 // 产品的登记从 scripts/gen-commands.mts 拿（文件模型 API + 自由建模）；系统层的命令现在产品里一条都没有，这里用一个测试的模块 test.* 验。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { APIRegistry, CommandCanceled, commandsThroughApi, compileParams, type ApiModule, type Shape } from "../src/systems/api/index.ts";
+import { APIRegistry, CommandCanceled, commandsThroughApi, compileParams, type ApiModule, type ParameterSchema } from "../src/systems/api/index.ts";
 import { version } from "../src/backward-compatibility/index.ts";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { PRODUCT_API_MODULES, commandsPage, productDocument } from "../scripts/gen-commands.mts";
@@ -15,54 +15,54 @@ const throwsRe = (f: () => unknown, re: RegExp, what: string) => { let m = "<没
 
 const G1 = gid(1), G2 = gid(2);
 /** 每种样子：对的值、错的值（错的那句话）。 */
-const CASES: readonly { what: string; shape: Shape; good: readonly Json[]; bad: readonly (readonly [Json, RegExp])[] }[] = [
-  { what: "guid", shape: { kind: "guid" }, good: [G1], bad: [["ABC", /not a lowercase 8-4-4-4-12 GUID/], ["0000000A-0000-4000-8000-00000000000B", /GUID/], [3, /GUID/], [null, /GUID/], ["", /GUID/]] },
-  { what: "string", shape: { kind: "string" }, good: ["a", " "], bad: [["", /not a non-empty string/], [3, /string/], [null, /string/], [[], /string/]] },
-  { what: "number", shape: { kind: "number" }, good: [0, -1.5], bad: [["1", /not a number/], [true, /number/], [null, /number/]] },
-  { what: "boolean", shape: { kind: "boolean" }, good: [true, false], bad: [[0, /not true or false/], ["true", /true or false/], [null, /true or false/]] },
-  { what: "json", shape: { kind: "json" }, good: [null, {}, [], 0, "x", { a: [1, { b: null }] }], bad: [] },
-  { what: "list（不许重）", shape: { kind: "list", of: { kind: "string" }, unique: true }, good: [["a", "b"]],
+const CASES: readonly { what: string; schema: ParameterSchema; good: readonly Json[]; bad: readonly (readonly [Json, RegExp])[] }[] = [
+  { what: "guid", schema: { kind: "guid" }, good: [G1], bad: [["ABC", /not a lowercase 8-4-4-4-12 GUID/], ["0000000A-0000-4000-8000-00000000000B", /GUID/], [3, /GUID/], [null, /GUID/], ["", /GUID/]] },
+  { what: "string", schema: { kind: "string" }, good: ["a", " "], bad: [["", /not a non-empty string/], [3, /string/], [null, /string/], [[], /string/]] },
+  { what: "number", schema: { kind: "number" }, good: [0, -1.5], bad: [["1", /not a number/], [true, /number/], [null, /number/]] },
+  { what: "boolean", schema: { kind: "boolean" }, good: [true, false], bad: [[0, /not true or false/], ["true", /true or false/], [null, /true or false/]] },
+  { what: "json", schema: { kind: "json" }, good: [null, {}, [], 0, "x", { a: [1, { b: null }] }], bad: [] },
+  { what: "list（不许重）", schema: { kind: "list", of: { kind: "string" }, unique: true }, good: [["a", "b"]],
     bad: [[[], /v is a non-empty list/], ["a", /non-empty list/], [["a", "a"], /v names "a" twice/], [["a", 1], /v\[1\] 1 is not a non-empty string/]] },
-  { what: "list（许重）", shape: { kind: "list", of: { kind: "guid" } }, good: [[G1, G1]], bad: [[[G1, "x"], /v\[1\] "x" is not a lowercase/]] },
-  { what: "map（键 guid）", shape: { kind: "map", keys: "guid", of: { kind: "guid" } }, good: [{ [G1]: G2 }],
+  { what: "list（许重）", schema: { kind: "list", of: { kind: "guid" } }, good: [[G1, G1]], bad: [[[G1, "x"], /v\[1\] "x" is not a lowercase/]] },
+  { what: "map（键 guid）", schema: { kind: "map", keys: "guid", of: { kind: "guid" } }, good: [{ [G1]: G2 }],
     bad: [[{}, /v is a non-empty dictionary/], [{ x: G2 }, /v key "x" is not a lowercase/], [{ [G1]: "x" }, new RegExp(`v\\[${G1}\\] "x" is not`)], [[], /v is a dictionary/], [null, /v is a dictionary/]] },
-  { what: "map（键 string，可以空）", shape: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, good: [{}, { a: null }],
+  { what: "map（键 string，可以空）", schema: { kind: "map", keys: "string", of: { kind: "json" }, allowEmpty: true }, good: [{}, { a: null }],
     bad: [[[], /v is a dictionary/], ["x", /v is a dictionary/], [{ "": 1 }, /v has an empty key/]] },
-  { what: "tuple", shape: { kind: "tuple", of: [{ kind: "guid" }, { kind: "number" }] }, good: [[G1, 1]],
+  { what: "tuple", schema: { kind: "tuple", of: [{ kind: "guid" }, { kind: "number" }] }, good: [[G1, 1]],
     bad: [[[G1], /v is a list of 2/], [[G1, 1, 2], /list of 2/], [[1, G1], /v\[0\] 1 is not a lowercase/], [{}, /list of 2/]] },
-  { what: "list（可以空）", shape: { kind: "list", of: { kind: "number" }, allowEmpty: true }, good: [[], [1, 2]],
+  { what: "list（可以空）", schema: { kind: "list", of: { kind: "number" }, allowEmpty: true }, good: [[], [1, 2]],
     bad: [["x", /v is a list$/], [{}, /v is a list$/], [null, /v is a list$/], [["1"], /v\[0\] "1" is not a number/]] },
-  { what: "list（不许重、可以空）", shape: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, unique: true, allowEmpty: true }, good: [[], ["1", 1]],
+  { what: "list（不许重、可以空）", schema: { kind: "list", of: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, unique: true, allowEmpty: true }, good: [[], ["1", 1]],
     bad: [[["a", "a"], /v names "a" twice/], [[2, 2], /v names 2 twice/]] },
-  { what: "union（字符串或者数）", shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, good: ["a", 0, -2.5],
-    bad: [["", /v fits none of its 2 shapes \(v "" is not a non-empty string; v "" is not a number\)/], [null, /fits none of its 2 shapes/], [true, /fits none/], [[], /fits none/]] },
-  { what: "union（里面有 record）", shape: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { shape: { kind: "string" } }, is: { shape: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] },
+  { what: "union（字符串或者数）", schema: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] }, good: ["a", 0, -2.5],
+    bad: [["", /v fits none of its 2 schemas \(v "" is not a non-empty string; v "" is not a number\)/], [null, /fits none of its 2 schemas/], [true, /fits none/], [[], /fits none/]] },
+  { what: "union（里面有 record）", schema: { kind: "union", of: [{ kind: "string" }, { kind: "record", fields: { by: { schema: { kind: "string" } }, is: { schema: { kind: "union", of: [{ kind: "string" }, { kind: "number" }] } } } }] },
     good: ["a", { by: "guid", is: "x" }, { by: "guid", is: 3 }],
-    bad: [[{ by: "guid" }, /fits none of its 2 shapes \(.*v is missing is\)/], [{ by: "guid", is: "x", z: 1 }, /v has an unknown key "z"/], [{ by: "guid", is: true }, /v\.is fits none of its 2 shapes \(v\.is true is not a non-empty string; v\.is true is not a number\)/]] },
-  { what: "record", shape: { kind: "record", fields: { a: { shape: { kind: "string" } }, b: { shape: { kind: "number" }, optional: true } } }, good: [{ a: "x" }, { a: "x", b: 1 }],
+    bad: [[{ by: "guid" }, /fits none of its 2 schemas \(.*v is missing is\)/], [{ by: "guid", is: "x", z: 1 }, /v has an unknown key "z"/], [{ by: "guid", is: true }, /v\.is fits none of its 2 schemas \(v\.is true is not a non-empty string; v\.is true is not a number\)/]] },
+  { what: "record", schema: { kind: "record", fields: { a: { schema: { kind: "string" } }, b: { schema: { kind: "number" }, optional: true } } }, good: [{ a: "x" }, { a: "x", b: 1 }],
     bad: [[{}, /v is missing a/], [{ b: 1 }, /v is missing a/], [{ a: "x", c: 1 }, /v has an unknown key "c"/], [{ a: "", b: 1 }, /v\.a "" is not a non-empty string/], [{ a: "x", b: "1" }, /v\.b "1" is not a number/], [[], /v is \{ a, b \}/], [null, /v is \{ a, b \}/]] },
 ];
 
 
-describe("参数的样子（API 的；十一种里的十种 + 整份参数）", () => {
+describe("参数的 schema（API 的；十一种里的十种 + 整份参数）", () => {
   for (const c of CASES) it(c.what, () => {
-    const { mismatch } = compileParams({ v: { shape: c.shape } }, "t");
+    const { mismatch } = compileParams({ v: { schema: c.schema } }, "t");
     for (const v of c.good) eq(mismatch({ v }), null, `对的 ${J(v)}`);
     for (const [v, re] of c.bad) { const m = mismatch({ v }); assert(m !== null && re.test(m), `错的 ${J(v)}：该说 ${re}，实得 ${J(m)}`); }
   });
   it("整份参数：不是字典、多出来的键、少了必有的键；可省的没给不算错、给了照样查；样子写错 = 登记时抛", () => {
-    const { mismatch } = compileParams({ v: { shape: { kind: "string" } }, o: { shape: { kind: "number" }, optional: true } }, "t");
+    const { mismatch } = compileParams({ v: { schema: { kind: "string" } }, o: { schema: { kind: "number" }, optional: true } }, "t");
     eq(mismatch([]), "args is a dictionary"); eq(mismatch("v"), "args is a dictionary"); eq(mismatch(undefined), "args is a dictionary");
     eq(mismatch({ v: "a", w: 1 }), 'unknown arg "w"'); eq(mismatch({}), "missing arg v"); eq(mismatch({ v: "a" }), null);
     assert(/o "1" is not a number/.test(String(mismatch({ v: "a", o: "1" }))), "可省的给了也照样查");
-    throwsRe(() => compileParams({ v: { shape: { kind: "nope" } } }, "t"), /unknown shape kind/, "不认识的样子");
-    throwsRe(() => compileParams({ v: { shape: { kind: "list" } } }, "t"), /a shape is/, "list 没写 of");
+    throwsRe(() => compileParams({ v: { schema: { kind: "nope" } } }, "t"), /unknown schema kind/, "不认识的 schema");
+    throwsRe(() => compileParams({ v: { schema: { kind: "list" } } }, "t"), /a schema is/, "list 没写 of");
   });
 });
 
 // ---- 一个测试的系统层模块 ----
 const LAYER = (g: string) => ({ asset: g, type: "layers", properties: { name: { value: "x" } } });
-const GUIDP = { shape: { kind: "guid" } } as const;
+const GUIDP = { schema: { kind: "guid" } } as const;
 const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "system", commands: [
   { name: "test.add_two", doc: "Adds two layers.", params: { a: GUIDP, b: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); ctx.call("document.asset.add", LAYER(x.b as string)); return 2; } },
   { name: "test.add_then_throw", doc: "Adds a layer, then throws.", params: { a: GUIDP }, run(ctx, x) { ctx.call("document.asset.add", LAYER(x.a as string)); throw new Error("test.addThenThrow: not now"); } },
@@ -78,7 +78,7 @@ function fresh() { const doc = productDocument(); return { doc, api: new APIRegi
 const there = (doc: { reader: { has(g: string): boolean } }, ...gs: string[]) => gs.map((g) => (doc.reader.has(g) ? "1" : "0")).join("");
 
 describe("APIRegistry：登记", () => {
-  it("产品的登记装得起来：每条叫得到的命令都有说明和参数的样子；模块从 1.0.0 起（part、mesh、selection 各加过命令或者可以省的参数）", () => {
+  it("产品的登记装得起来：每条叫得到的命令都有说明和参数的 schema；模块从 1.0.0 起（part、mesh、selection 各加过命令或者可以省的参数）", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
@@ -100,7 +100,7 @@ describe("APIRegistry：登记", () => {
   });
 });
 
-describe("APIRegistry：查参数的样子，交给该跑的那一家", () => {
+describe("APIRegistry：查参数的 schema，交给该跑的那一家", () => {
   it("每条命令：参数多一个不认识的键 = 说一句 badArgs、什么都没写、不抛", () => {
     const { doc, api } = fresh();
     api.beginGesture("t");
@@ -151,7 +151,7 @@ describe("APIRegistry：系统层的命令", () => {
     eq(there(doc, B, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
     eq(api.commitGesture(), "committed");
   });
-  it("call 交回做没做成：做成了 = { done: true, out }；那一条没做（元婴说做不了、参数的样子不对、系统层的命令自己说做不了）= { done: false, said }，文档和叫之前一样", () => {
+  it("call 交回做没做成：做成了 = { done: true, out }；那一条没做（元婴说做不了、参数的 schema不对、系统层的命令自己说做不了）= { done: false, said }，文档和叫之前一样", () => {
     const { doc, api } = fresh();
     api.beginGesture("t");
     const r = api.appendCommand("test.results", { a: A, b: B }) as { done: boolean; out?: unknown; said?: { code: string; outcome?: string } }[];
@@ -217,7 +217,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     const s = surfaceOf(page);
     eq(J(s.api), J(version(2, 0, 0))); eq(s.modules.size, 10); eq(s.commands.size, 124, "110 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算（2026-12-11 多了 modifier.copy_all、part.align_axes）");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["asset", false], ["type", false], ["properties", true]]));
-    assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的样子");
+    assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的 schema");
   });
   it("一样的两页 = 没问题；上一页还没有号 = 起点，什么都不比", () => {
     eq(J(apiProblems(page, page)), "[]");

@@ -5,7 +5,7 @@
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { partsOf } from "../../document-model/expansion/index.ts";
 import { TRANSFORM, parseTransform, placementValue } from "../../document-model/expansion/placement.ts";
-import type { PlacementArg, RouteArg } from "../api/transform-shape.ts";
+import type { PlacementArg, RouteArg } from "../api/transform-schema.ts";
 
 /** 一条路径上每一层的摆放（照文件里 transform 那一块认识的三个键）；这一层没有摆放 = 一份空的。有一层的摆放读不懂 = 交回是哪个部件。走不通 = 抛。 */
 function placementsAlong(reader: AssetReader, root: Guid, path: readonly string[]): PlacementArg[] | { readonly unreadable: string } {

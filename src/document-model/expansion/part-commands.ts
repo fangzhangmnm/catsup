@@ -8,8 +8,8 @@
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十六刀第 5.2 节）：去掉每次现编的那张「主人的全部部件」表和整张的 partsIn——
 //   要哪一项就 w.find(owner, ["parts", "items", { by: "guid", is: id }])（清单的地址 = parts-read.ts 的 PARTS_AT；2026-12-04 夜起清单住 parts 的 items 里），只查拿到的那几项认不认得出；清单里别的项（认不出的、重号的）命令不看（重号归规矩）。
 //   代价（指导意见）：随参数里点到的那几项，不随清单长短。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记（名字、一句说明、参数的样子、run）。
-//   参数的样子（是不是字典、多的少的键、GUID 的样子、非空、不许重）登记册先查；这里只剩样子之外的：在不在、重没重、长度对不对。
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记（名字、一句说明、参数的 schema、run）。
+//   参数的 schema（是不是字典、多的少的键、GUID 的样子、非空、不许重）登记册先查；这里只剩样子之外的：在不在、重没重、长度对不对。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：两个名字改了（统筹 11-24 转 user）——part.setOf → part.repoint、
 //   asset.duplicate → document.asset.shallowCopy（user 1.561）；参数、行为不变。之后又改：part.repoint → document.part.setAsset（user 1.563 定的）；
 //   说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。说明写明是浅的：抄 JSON、表、表的说明，不抄 blob（工件的 copy 就是这样）。
@@ -110,7 +110,7 @@ export function registerPartCommands(reg: CommandRegistry<AssetWriter>, definiti
       if (isObj(pa.override)) onlyOnDefinition(C, Object.keys(pa.override as { readonly [k: string]: Json }));
       item.override = clone(pa.override as Json);
     }
-    // 元婴自己把住要写进去的这一项（不靠上面有人先查过参数的样子；部件引擎工单第 2 刀，2026-12-05）：读得懂的一项、摆的是一个引用
+    // 元婴自己把住要写进去的这一项（不靠上面有人先查过参数的 schema；部件引擎工单第 2 刀，2026-12-05）：读得懂的一项、摆的是一个引用
     if (!readableItem(item) || !isRef(item.asset)) badArg(C, "entry is { guid: a non-empty string, asset: a GUID, override?: a dictionary of property values }");
     ensureParts(w, p, owner, own);
     insertPart(C, w, p, owner, item, before);

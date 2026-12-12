@@ -5,11 +5,11 @@
 // 和 APIRegistry（./registry.ts）里的命令不是一种：
 //   · 命令在一份文档里面：一份文档一个 APIRegistry，命令在一步里跑、进撤销。
 //   · 这一类在文档外面：管的是文档本身的生死（新建、打开、保存……）。要等（交回 Promise）；不在一步里跑、不进撤销；一份文档的 APIRegistry 里叫不到。
-// 整页（或者一个不开浏览器的进程）一个登记处。它只知道名字的规矩、参数的样子怎么查、照名字叫；不知道哪一家登记了什么。
+// 整页（或者一个不开浏览器的进程）一个登记处。它只知道名字的规矩、参数的 schema怎么查、照名字叫；不知道哪一家登记了什么。
 // 「同一时间只做一件」、要不要人点头，归登记的那一家自己管。
 // 文件名、类型名是工作叫法（user 没定名）。
 import type { Version } from "../../backward-compatibility/index.ts";
-import { compileParams, type Args, type Param } from "./shape.ts";
+import { compileParams, type Args, type Param } from "./parameter-schema.ts";
 
 /** 一条的对外的样子（命令清单、升号时的对照读这一半）。 */
 export interface ApiOutsideInfo {
@@ -33,7 +33,7 @@ export class OutsideDocumentRegistry {
   readonly #entries = new Map<string, Entry>();
   readonly #modules: { readonly prefix: string; readonly version: Version }[] = [];
 
-  /** 名字不合规矩、不在自己的前缀下面、重了，参数的样子写错 = 当场抛。 */
+  /** 名字不合规矩、不在自己的前缀下面、重了，参数的 schema写错 = 当场抛。 */
   constructor(modules: readonly ApiOutsideModule[]) {
     for (const m of modules) {
       if (this.#modules.some((x) => x.prefix === m.prefix)) throw new Error(`outside-document: module "${m.prefix}" is registered twice`);

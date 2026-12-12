@@ -7,8 +7,8 @@
 //   document.asset.set_property_values 的 values / value 正好给一个（value = 一个值给全部目标）；document.asset.delete 先查每样都在（一样不在 = 什么都没删）。
 // 不变量不在这里查：靠落定前的规矩和各层自己的容错（三条规矩第 2 条）。
 // 第二十刀不登的表和字节，第二十八刀登了（见下）。上层的 document.asset.shallowCopy 里面照旧直接叫写的面 copy（part.makeUnique 2026-12-05 搬进部件引擎，叫的是 document.asset.copy），不经 document.asset.copy。
-// 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2，user：「元婴的正确性是对api系统无知的」）：这里只剩「名字 → 程序」。每条命令的说明、参数的样子住 API 那边（src/systems/api/document-model-api.ts），
-//   参数的样子由 APIRegistry 查；这里的程序不靠那道检查——参数是什么都得要么被写的面拒掉、要么照规矩写对。
+// 部件引擎工单第 2 刀（edited 2026-12-05 by Claude Fable 5.2，user：「元婴的正确性是对api系统无知的」）：这里只剩「名字 → 程序」。每条命令的说明、参数的 schema住 API 那边（src/systems/api/document-model-api.ts），
+//   参数的 schema由 APIRegistry 查；这里的程序不靠那道检查——参数是什么都得要么被写的面拒掉、要么照规矩写对。
 // 出自己文件夹只拿类型：工件（写的面、路、身份）、登记册（施工单第 5 节第 6 条）。JSON 值的类型从写的面 put 的签名上取。
 // edited 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十一刀第 1 段）：照 user 定的名字改名（setValues → setPropertyValues、insertItems → insertPropertyItems、
 //   removeValues → deletePropertyValues、remove → delete）；新登记 document.asset.copy（from、to），写的面上的方法名不动。
@@ -30,7 +30,7 @@ type ColumnSpec = Parameters<AssetWriter["addTable"]>[4][number]["spec"];
 type Table = ReturnType<AssetWriter["addTable"]>;
 /** 登记册查过样子的数的数组（Float64Array / Int32Array / Uint8Array 或普通的数的清单）。 */
 const nums = (v: unknown): ArrayLike<number> => v as ArrayLike<number>;
-/** 字节：Uint8Array 原样用；别的数的数组、数的清单一个一个查——不是 0 到 255 的整数 = 抛（不靠上面有人先查过参数的样子；
+/** 字节：Uint8Array 原样用；别的数的数组、数的清单一个一个查——不是 0 到 255 的整数 = 抛（不靠上面有人先查过参数的 schema；
  *  Uint8Array.from 会把 256、-1、1.5 悄悄截成别的数。部件引擎工单第 2 刀，2026-12-05：参数的检查搬出元婴之后公共随机乱走掺坏数查出来的）。 */
 function bytesOf(cmd: string, v: unknown): Uint8Array {
   if (v instanceof Uint8Array) return v;

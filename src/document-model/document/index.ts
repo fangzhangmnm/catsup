@@ -197,7 +197,7 @@ export interface Document {
   };
   /** 规矩从头查一遍（第二十二刀第 3 节）。 */
   checkRules(): readonly RuleProblem[];
-  /** 登记了的命令的名字（照登记的先后）。每条命令对外怎么叫（说明、参数的样子）不归这里：那是 API 的事（src/systems/api；部件引擎工单第 2 刀，2026-12-05）。 */
+  /** 登记了的命令的名字（照登记的先后）。每条命令对外怎么叫（说明、参数的 schema）不归这里：那是 API 的事（src/systems/api；部件引擎工单第 2 刀，2026-12-05）。 */
   commandNames(): readonly string[];
   // ---- 听 ----
   onChanges(fn: (c: AssetChanges) => void): () => void;

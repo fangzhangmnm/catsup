@@ -21,7 +21,7 @@ api.runGesture([
   { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
   { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
 ] as never);
-// 加的列默认填 0；「开始画」那一步会把现有的角全部写成 NaN（数据契约第二节）。这里照它做一遍：直接对着文档写（API 的参数的样子只收有限的数）。
+// 加的列默认填 0；「开始画」那一步会把现有的角全部写成 NaN（数据契约第二节）。这里照它做一遍：直接对着文档写（API 的参数的 schema只收有限的数）。
 const corners = d.reader.table(ROOT, "corner")!.end;
 d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }] as never, { label: "no place" });
 

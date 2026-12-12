@@ -756,7 +756,7 @@ describe("第五十二刀：实例化物体的 id 只在内存里（施工单第
 const FF_NOT = ["src/systems", "src/workpiece-view", "src/minccino", "src/look", "src/view", "src/user-space", "src/derived-data", "src/app", "src/controller"];
 function ffInnerBad(f: string, src: string): string[] {
   if (f.startsWith("src/freeform/tools/") || f === FF_ENTRY) return [];
-  // 例外一处（部件引擎工单第 2 刀，2026-12-05）：src/systems/api 不是读的系统。命令对外怎么叫（参数的样子、API 里的登记）住那里，自由建模的命令登记要用它。
+  // 例外一处（部件引擎工单第 2 刀，2026-12-05）：src/systems/api 不是读的系统。命令对外怎么叫（参数的 schema、API 里的登记）住那里，自由建模的命令登记要用它。
   return importsOf(f, src).flatMap(({ to }) => (!to.startsWith("src/systems/api/") && FF_NOT.some((m) => to === m || to.startsWith(m + "/")) ? [`${f} → ${to}`] : []));
 }
 describe("上岸表第 96 件：编辑引擎和读的系统断开；交给显示的三角形和线是派生数据", () => {

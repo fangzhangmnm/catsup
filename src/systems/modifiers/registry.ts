@@ -2,7 +2,7 @@
 // created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀；user 12-07：「登记设计一个中心化的修改器系统」）。
 // 加一种修改器 = 写一个 Modifier 的子类（一个文件），放进 ./index.ts 交给登记册的那一串。命令、清单怎么读成一步一步、存和开都不用改。
 import { contentJudgement } from "../../backward-compatibility/index.ts";
-import { compileParams } from "../api/shape.ts";
+import { compileParams } from "../api/parameter-schema.ts";
 import type { Modifier, ModifierParamValues } from "./modifier.ts";
 import type { ModifierSlot } from "./property.ts";
 
@@ -20,7 +20,7 @@ export class ModifierRegistry {
       if (this.#by.has(m.type)) throw new Error(`ModifierRegistry: two modifiers are called ${m.type}`);
       if (m.scope !== "attributes" && m.scope !== "parts") throw new Error(`ModifierRegistry: ${m.type}: scope is attributes | parts`);
       if (!Array.isArray(m.geometryTypes) || typeof m.evaluate !== "function") throw new Error(`ModifierRegistry: ${m.type}: a modifier is { type, scope, geometryTypes, params, origin, evaluate }`);
-      const { mismatch } = compileParams(m.params.shape, `ModifierRegistry: ${m.type}: params`);
+      const { mismatch } = compileParams(m.params.schema, `ModifierRegistry: ${m.type}: params`);
       const whole = (p: unknown): string | null => mismatch(p) ?? m.params.problem?.(p as ModifierParamValues) ?? null;
       if (whole(m.params.defaults) !== null) throw new Error(`ModifierRegistry: ${m.type}: the default params do not fit its own shape (${whole(m.params.defaults)})`);
       this.#by.set(m.type, { modifier: m, mismatch: whole });

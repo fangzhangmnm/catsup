@@ -22,7 +22,7 @@ export class SubdivisionModifier extends Modifier<SubdivisionParams> {
   readonly origin = "has-new-rows" as const;
   readonly params: ModifierParams<SubdivisionParams> = Object.freeze({
     version: version(1, 0, 0),
-    shape: Object.freeze({ levels: Object.freeze({ shape: Object.freeze({ kind: "number" as const }), doc: "How many times every face is split (Catmull–Clark): a whole number, 1 or more. Each level makes about four times as many faces." }) }),
+    schema: Object.freeze({ levels: Object.freeze({ schema: Object.freeze({ kind: "number" as const }), doc: "How many times every face is split (Catmull–Clark): a whole number, 1 or more. Each level makes about four times as many faces." }) }),
     defaults: Object.freeze({ levels: 1 }),
     problem: (p: SubdivisionParams): string | null => (Number.isInteger(p.levels) && p.levels >= 1 ? null : "levels is a whole number, 1 or more"),
   });

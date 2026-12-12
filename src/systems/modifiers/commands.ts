@@ -10,7 +10,7 @@ import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { attributeTablesOf, tablesToJson } from "../../utilities/attribute-tables/index.ts";
 import { copyJson, type Json } from "../../document-model/undo/index.ts";
 import type { ApiCommandSpec, CallResult, CommandContext } from "../api/registry.ts";
-import type { Param } from "../api/shape.ts";
+import type { Param } from "../api/parameter-schema.ts";
 import { ITEM, MODIFIERS, MODIFIER_ITEMS, readModifiers, type ModifierItem, type ModifierSlot } from "./property.ts";
 import type { ModifierRegistry } from "./registry.ts";
 import { runSteps } from "./apply.ts";
@@ -46,8 +46,8 @@ function itemOf(cmd: string, slots: readonly ModifierSlot[], asset: Guid, guid: 
 const traceable = (grade: string): boolean => grade === "rows-unchanged" || grade === "each-from-one";
 
 const P = {
-  asset: { shape: { kind: "guid" }, doc: "The definition that carries the modifiers." },
-  guid: { shape: { kind: "guid" }, doc: "The modifier item, by its guid." },
+  asset: { schema: { kind: "guid" }, doc: "The definition that carries the modifiers." },
+  guid: { schema: { kind: "guid" }, doc: "The modifier item, by its guid." },
 } as const satisfies { readonly [k: string]: Param };
 
 export function modifierCommands(registry: ModifierRegistry): readonly ApiCommandSpec[] {
@@ -56,10 +56,10 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
     doc: "Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every element comes from one stored element (mirror) goes before the first modifier that makes new elements (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.",
     params: {
       asset: P.asset,
-      type: { shape: { kind: "string" }, doc: `The kind of modifier: ${registry.types().join(" | ")}.` },
-      new_modifier: { shape: { kind: "guid" }, doc: "The guid of the new item (the caller mints it)." },
-      params: { shape: { kind: "json" }, optional: true, doc: "The modifier's own params (a dictionary); the ones not given take the modifier's defaults." },
-      enabled: { shape: { kind: "boolean" }, optional: true, doc: "Default true." },
+      type: { schema: { kind: "string" }, doc: `The kind of modifier: ${registry.types().join(" | ")}.` },
+      new_modifier: { schema: { kind: "guid" }, doc: "The guid of the new item (the caller mints it)." },
+      params: { schema: { kind: "json" }, optional: true, doc: "The modifier's own params (a dictionary); the ones not given take the modifier's defaults." },
+      enabled: { schema: { kind: "boolean" }, optional: true, doc: "Default true." },
     },
     run(ctx, args) {
       const asset = args.asset as Guid, type = args.type as string, guid = args.new_modifier as string;
@@ -98,8 +98,8 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
     doc: "Changes one modifier item: its params (the given ones replace the written ones, the rest stay) and / or whether it is enabled.",
     params: {
       asset: P.asset, modifier: P.guid,
-      params: { shape: { kind: "json" }, optional: true, doc: "The params to change (a dictionary)." },
-      enabled: { shape: { kind: "boolean" }, optional: true, doc: "Whether the modifier is on." },
+      params: { schema: { kind: "json" }, optional: true, doc: "The params to change (a dictionary)." },
+      enabled: { schema: { kind: "boolean" }, optional: true, doc: "Whether the modifier is on." },
     },
     run(ctx, args) {
       const asset = args.asset as Guid, guid = args.modifier as string;
@@ -144,7 +144,7 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
   const move: ApiCommandSpec = {
     name: "modifier.move",
     doc: "Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list.",
-    params: { asset: P.asset, modifier: P.guid, before: { shape: { kind: "guid" }, optional: true, doc: "Put it just before this item (default: at the end)." } },
+    params: { asset: P.asset, modifier: P.guid, before: { schema: { kind: "guid" }, optional: true, doc: "Put it just before this item (default: at the end)." } },
     run(ctx, args) {
       const asset = args.asset as Guid, guid = args.modifier as string, before = args.before as string | undefined;
       const { slots } = slotsOf("modifier.move", ctx, asset), ids = slots.map((s) => ("item" in s ? s.item.guid : s.guid));
@@ -167,9 +167,9 @@ export function modifierCommands(registry: ModifierRegistry): readonly ApiComman
     name: "modifier.copy_all",
     doc: "Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. Used when elements are separated into a new definition (Blender's Separate keeps the modifiers). The source has no modifiers = nothing is written.",
     params: {
-      asset: { shape: { kind: "guid" }, doc: "The definition whose modifiers are copied." },
-      dest: { shape: { kind: "guid" }, doc: "The definition that gets the copies." },
-      new_modifiers: { shape: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, doc: "One new guid per item of the source's modifiers list, in its order. The wrong count = nothing is done (needModifierGuids says how many)." },
+      asset: { schema: { kind: "guid" }, doc: "The definition whose modifiers are copied." },
+      dest: { schema: { kind: "guid" }, doc: "The definition that gets the copies." },
+      new_modifiers: { schema: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, doc: "One new guid per item of the source's modifiers list, in its order. The wrong count = nothing is done (needModifierGuids says how many)." },
     },
     run(ctx, args) {
       const C = "modifier.copy_all", asset = args.asset as Guid, dest = args.dest as Guid, ids = args.new_modifiers as string[];

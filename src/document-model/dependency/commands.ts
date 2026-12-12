@@ -8,7 +8,7 @@
 //   map 空的、旧的和新的同一个 = 抛。within 给了 = 只改这几样东西，每样都必须在。
 // 出自己文件夹只拿类型（守卫 = 测试第 6 条）；查参数的几个小函数和走法那边的长得像，但不从那边拿。
 // edited 2026-11-23 by Claude Opus 5.5（Catsup小弟，大刀第十五刀第 1 段）：改指用 ./refs.ts 的 repoint；within 没给 = 当场从头数指着 map 里旧的那些的东西。
-// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记；参数的样子（字典、键、GUID 的样子、非空、不许重）登记册先查，
+// edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 2 段）：经登记册登记；参数的 schema（字典、键、GUID 的样子、非空、不许重）登记册先查，
 //   这里只剩样子之外的：在不在、旧的和新的是不是同一个。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.repoint 改名 document.asset.remapUsers（user 定；2026-12-11 起叫 document.asset.remap_users）；说明里「指着它的一方」一律叫 user（user 定的官方字典：asset = 被用的，user = 用着它的）。
 // edited 2026-11-24 by Claude Opus 5.5（Catsup小弟，大刀第十八刀第 3 段）：asset.removeOrphans 删掉（user 1.560：和 asset.remove 是同一样东西两份；撤销栏的名字是手势的 label）。

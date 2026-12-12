@@ -302,7 +302,7 @@ function blobDoc(blob: VoidingBlob, counted: { n: number }, bomb: { on: boolean 
     rules: () => [{ name: "test-rule-bomb", check: () => { if (bomb.on) throw new Error("test: rule check bomb"); return []; } }],
     name: "test-blob",
     commands: (r) => {
-      defineChecked(r, { name: "blob.put", doc: "test: put the test blob on an asset", tier: "low", params: { guid: { shape: { kind: "guid" } } }, run: (w, p, a) => { w.setBlob(p, (a as { guid: string }).guid, blob); } });
+      defineChecked(r, { name: "blob.put", doc: "test: put the test blob on an asset", tier: "low", params: { guid: { schema: { kind: "guid" } } }, run: (w, p, a) => { w.setBlob(p, (a as { guid: string }).guid, blob); } });
       defineChecked(r, { name: "blob.bump", doc: "test: add one inside the test blob", tier: "low", params: {}, run: (_w, p) => { blob.add(p, 1); } });
     },
     derived: (src) => {

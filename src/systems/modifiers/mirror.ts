@@ -31,9 +31,9 @@ export class MirrorModifier extends Modifier<MirrorParams> {
   readonly origin = "each-from-one" as const;
   readonly params: ModifierParams<MirrorParams> = Object.freeze({
     version: version(1, 1, 0),
-    shape: Object.freeze({
-      axis: Object.freeze({ shape: Object.freeze({ kind: "string" as const }), doc: "The mirror plane is the coordinate plane of the definition's own frame perpendicular to this axis: x | y | z." }),
-      keep: Object.freeze({ shape: Object.freeze({ kind: "string" as const }), optional: true, doc: "Which side of the mirror plane the stored half is on: positive | negative (items written before 1.1.0 have none: positive). Clipping, new geometry that lands on the other side, and recutting read it; the mirror itself does not." }),
+    schema: Object.freeze({
+      axis: Object.freeze({ schema: Object.freeze({ kind: "string" as const }), doc: "The mirror plane is the coordinate plane of the definition's own frame perpendicular to this axis: x | y | z." }),
+      keep: Object.freeze({ schema: Object.freeze({ kind: "string" as const }), optional: true, doc: "Which side of the mirror plane the stored half is on: positive | negative (items written before 1.1.0 have none: positive). Clipping, new geometry that lands on the other side, and recutting read it; the mirror itself does not." }),
     }),
     defaults: Object.freeze({ axis: "x" as const, keep: "positive" as const }),
     problem: (p: MirrorParams): string | null => (!AXES.includes(p.axis) ? "axis is x | y | z" : p.keep !== undefined && p.keep !== "positive" && p.keep !== "negative" ? "keep is positive | negative" : null),
