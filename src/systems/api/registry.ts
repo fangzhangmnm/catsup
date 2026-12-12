@@ -58,6 +58,8 @@ export interface CommandContext {
   call<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): CallResult;
   /** 叫 geometryCommand 交回的那条命令：参数 = 那件事定死的那一份（GeometryInstructionArgsMap）。 */
   call<W extends GeometryInstruction>(name: GeometryCommandName<W>, args: GeometryInstructionArgsMap[W]): CallResult;
+  /** 叫整条（名字和参数在一起的 ApiCall；给 API 加类型的工单第 6 刀）：名字和参数的对应由 ApiCall 的类型保证，不拆开再叫。别的同上。 */
+  call(c: ApiCall): CallResult;
   /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。
    *  交回的名字带着「是哪件事」（GeometryCommandName<W>）：只能照那件事定死的参数叫。 */
   geometryCommand<W extends GeometryInstruction>(geometryType: string, what: W): GeometryCommandName<W> | undefined;
@@ -283,7 +285,7 @@ export class APIRegistry {
       return no ? { done: false, said: no } : { done: true, out };
     }
     const mark = this.#doc.insertMark(), saidBefore = said.length;
-    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, call: (n: string, x: Arg) => this.#call(n, x, said), geometryCommand: (t, w) => this.geometryCommand(t, w) };
+    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, call: (n: string | ApiCall, x?: Arg) => (typeof n === "string" ? this.#call(n, x, said) : this.#call(n.name, n.args, said)), geometryCommand: (t, w) => this.geometryCommand(t, w) };
     const comment = (c: CommandComment): void => {
       if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
       said.push(Object.freeze({ ...c }));

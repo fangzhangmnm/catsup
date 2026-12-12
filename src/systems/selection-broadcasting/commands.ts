@@ -40,7 +40,7 @@ function cancel(cmd: string, code: string, fields: Readonly<Record<string, strin
 }
 /** 叫一条命令；那一条没做 = 外面这一条跟着不做。 */
 function call(ctx: CommandContext, c: ApiCall): unknown {
-  return outOf(ctx.call(c.name, c.args));
+  return outOf(ctx.call(c));
 }
 /** 同 call，叫的是 ctx.geometryCommand 交回的那条命令：参数 = 那件事定死的那一份。 */
 function callGeometry<W extends GeometryInstruction>(ctx: CommandContext, name: GeometryCommandName<W>, args: GeometryInstructionArgsMap[W]): unknown {
