@@ -6,9 +6,8 @@
 //   点 = 那一份 point.position 活着的行；点、边挨着哪几张面 = 每张面的角照先后（lib/mesh 的 readMesh 读圈；对不对由几何类型保证）+ 角指着的点。
 // 规矩（施工单第三节那张表；意思照老的 src/editor/pick.ts、solver.ts 的 occludedBy，代码没抄）：
 //   ① 量距离只经指针的度量（pf.distTo / distToSeg），不看屏幕坐标。
-//   ② 默认 点 > 边 > 面；调的人可以给另一个先后（order，工具类型声明的 pickOrder；2026-12-11）：照先后一级一级问，哪一级拾到了就交哪一级。
-//      点紧排在边前面、又给了 pointShare 时，点和边都拾到了 = 按光标落在那条边上的位置分（见 PickOptions.pointShare；2026-12-11）。
-//      点、边取容差之内度量上最近的；面取沿射线最近的（两面都算）。
+//   ② 三级各拾一个候选：点、边取容差之内度量上最近的；面取沿射线最近的（两面都算）。几级都拾到了 = 交给裁决（resolve），
+//      两两一对按比例分地方（PickShares；2026-12-11，user：「对应该这么做」）。容差是上限，比例只在容差之内分；优先级只是三个比例取多少，不是谁独占。
 //   ③ 点、边只在看得见的时候参赛：从它沿 pf.viewDir 往眼睛那边，碰到别的三角形 = 被挡住，不算。
 //      贴在面上（沿视线 SURFACE 之内）不算挡。
 //   ④ 一个点不被自己挨着的面挡；边上的点不被这条边两侧的面挡（按角的表判挨着，不按贴不贴在平面上判）。
@@ -36,8 +35,18 @@ import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.t
 type Vec3 = Ray["origin"];
 /** 拾取的三级。 */
 export type PickDomain = "point" | "edge" | "face";
-/** 默认的先后（② ）。 */
-export const DEFAULT_PICK_ORDER: readonly PickDomain[] = ["point", "edge", "face"];
+/**
+ * 几级都拾到了时怎么分地方（2026-12-11；user：「三级都先拾一遍……交给一个只做裁决的函数，按两两一对各用一个比例来分」「对应该这么做」）。
+ * 三个比例都没有量纲，只用指针的度量（①），桌面、笔、以后 VR 的射线同一套；容差（点 14 px、边 6 px，乘 unitPx）照旧是上限。
+ *   · pointEdge：点对边。光标到点 dp，到那条边两头 da、db；dp ≤ pointEdge × (da + db) = 点赢。光标在边上时 da + db = 边在屏幕上的长度，
+ *     所以 0.25 = 两头各占四分之一。
+ *   · edgeFace：边对面。面的大小 R = 光标到这张面边界的距离 + 光标到面心的距离（光标在面心、贴着边界两头都正好是面心到边界的距离）；
+ *     光标到那条边 de ≤ edgeFace × R = 边赢。大面上 6 px 的容差先到，比例不起作用；小面上边那条带跟着面缩，中间留给面。
+ *   · pointFace：点对面。dp ≤ pointFace × R = 点赢（同上，大面上是 14 px 的圈先到）。
+ * 裁决：点要赢过在场的边和面才交点；不然边要赢过在场的面才交边；不然交面（没有面就交边，再没有就交点）。
+ * 一把工具优先哪一级 = 三个比例取哪一套（src/controller/feel.ts 的 PICK_SHARES，工具类型声明 pickPriority）。
+ */
+export interface PickShares { readonly pointEdge: number; readonly edgeFace: number; readonly pointFace: number }
 
 export interface PickHit {
   readonly path: readonly string[];        // 从根下来的部件 GUID（和 placementOf 的路径同一种）
@@ -54,17 +63,9 @@ export interface PickHit {
 export interface PickOptions {
   readonly tolerance: number;               // 边的容差，本帧的量纲
   readonly pointTolerance?: number;         // 点自己的半径；不给 = tolerance
-  /** 挤的时候点和边怎么分（2026-12-11，Claude Opus 5.5；user：「我想拾取线的时候总是点到点……在比较挤得时候，我们是按照百分比分配得吗？」）：
-   *  点紧排在边前面、点和边都拾到了的时候，点只在「离那条边的一头不到边长的这个比例」时才赢，别处归边。
-   *  判法只用度量：光标到边两头的距离 da、db，到点的距离 dp；dp ≤ pointShare × (da + db) = 点赢。光标在边上时 da + db = 这条边在屏幕上的长度，
-   *  所以 0.25 = 两头各占四分之一、中间一半归边；短到两头的圈盖满整条边的边照样点得中。点自己的半径（pointTolerance）照旧是上限。
-   *  不给 = 点拾到了就交点（以前的样子）。 */
-  readonly pointShare?: number;
+  /** 几级都拾到了怎么分（见 PickShares）。不给 = 不分比例：点 > 边 > 面，拾到了就交（容差之内的先到先得）。 */
+  readonly shares?: PickShares;
   readonly kinds?: { readonly points?: boolean; readonly edges?: boolean; readonly faces?: boolean };
-  /** 点、边、面谁先（2026-12-11；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面……bevel优先边」）：照这个先后一级一级问，
-   *  哪一级拾到了就交哪一级，后面的不问。没写进来的那一级排在最后（照默认的先后）。不给 = 点 > 边 > 面。
-   *  面排在点、边前面 = 射线打到这一层的面就交面，这张面上的边和点要拾就得关掉面那个开关；开关和先后是两件事，各管各的。 */
-  readonly order?: readonly PickDomain[];
   /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
   readonly kindsOnly?: (path: readonly string[]) => boolean;
   readonly xray?: boolean;
@@ -114,7 +115,8 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
   const count = (lp: LivePart, k: number): number => { const N = lp.near; return N ? (k === 0 ? N.points : k === 1 ? N.segments : N.tris).length : k === 0 ? lp.shape.points.count : k === 1 ? lp.shape.segments.count : lp.shape.tris.count; };
 
   const occluded = occlusionOf(P, index, pf, vp, xray);
-  let pointDist = Infinity, edgeSpan = Infinity;   // 最近一次 points() 交的那个点的距离；edges() 交的那条边两头的距离之和（pointShare 用）
+  // 裁决用的度量（②）：点的候选到光标的距离；边的候选到光标的距离、到它两头的距离之和；面的候选的环（世界坐标）
+  let pointDist = Infinity, edgeDist = Infinity, edgeSpan = Infinity, faceRing: readonly Vec3[] | null = null;
 
   // 点（世界里的点，再加调的人带来的点）
   const points = (): PickHit | ExtraSnapTargetHit | null => {
@@ -155,7 +157,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
         const own = sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);   // 这条边两侧的面（吸附对象里现成的）
         if (occluded(q, lp, (f) => own.includes(f))) continue;
-        bd = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
+        bd = d; edgeDist = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
       }
     }
     const XS = X?.segments;
@@ -164,7 +166,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       if (!(d <= bd) || (best && d === bd)) continue;
       const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
       if (occluded(q, null, () => false)) continue;
-      bd = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { domain: "extra", kind: "segment", index: i, at: q, t };
+      bd = d; edgeDist = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { domain: "extra", kind: "segment", index: i, at: q, t };
     }
     return best;
   };
@@ -182,6 +184,9 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
         if (s > 0 && s < bt) {
           bt = s;
+          const F = sh.faces, f = sh.tris.face[t], ring: Vec3[] = [];
+          for (let j = F.loopStart[f]; j < F.loopStart[f + 1]; j++) ring.push(lp.pt(F.loop[j]));
+          faceRing = ring;
           best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.faces, sh.tris.face[t]) };
         }
       }
@@ -193,27 +198,30 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const T = XT[i];
         for (let k = 0; k < 3; k++) { wp[3 * k] = T[k].x; wp[3 * k + 1] = T[k].y; wp[3 * k + 2] = T[k].z; }
         const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, wp, 0, 1, 2);
-        if (s > 0 && s < bt) { bt = s; best = { domain: "extra", kind: "tri", index: i, at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z } }; }
+        if (s > 0 && s < bt) { bt = s; faceRing = T; best = { domain: "extra", kind: "tri", index: i, at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z } }; }
       }
     }
     return best;
   };
 
-  // ② 照先后一级一级问；没写进 order 的那一级照默认的先后排在后面
-  const level = { point: points, edge: edges, face: faces };
-  const order = opts.order ? [...new Set([...opts.order, ...DEFAULT_PICK_ORDER])] : DEFAULT_PICK_ORDER;
-  const share = opts.pointShare;
-  for (let i = 0; i < order.length; i++) {
-    const h = level[order[i]]();
-    if (!h) continue;
-    // 点紧排在边前面：边也拾到了，就按光标在那条边上的位置分（pointShare）
-    if (order[i] === "point" && order[i + 1] === "edge" && share !== undefined) {
-      const e = edges();
-      if (e && !(pointDist <= share * edgeSpan)) return e;
+  // ② 三级各拾一个候选，再裁决
+  const hp = points(), he = edges(), hf = faces(), S = opts.shares, ring0 = faceRing as readonly Vec3[] | null;   // faceRing 是 faces() 里写的，TS 看不出来
+  if (!S) return hp ?? he ?? hf;
+  /** 面的大小 R（见 PickShares）：光标到环的边界 + 光标到面心。 */
+  const faceSize = (): number => {
+    const ring = ring0!;
+    let b = Infinity, cx = 0, cy = 0, cz = 0;
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], c = ring[(k + 1) % ring.length];
+      b = Math.min(b, pf.distToSeg(x, y, a, c, vp).d);
+      cx += a.x; cy += a.y; cz += a.z;
     }
-    return h;
-  }
-  return null;
+    return b + pf.distTo(x, y, { x: cx / ring.length, y: cy / ring.length, z: cz / ring.length }, vp);
+  };
+  const R = hf && ring0 && ring0.length >= 3 ? faceSize() : Infinity;
+  if (hp && (!he || pointDist <= S.pointEdge * edgeSpan) && (!hf || pointDist <= S.pointFace * R)) return hp;
+  if (he && (!hf || edgeDist <= S.edgeFace * R)) return he;
+  return hf ?? he ?? hp;
 }
 
 /** ③④ 挡没挡（单击和框选共用一台；self = null：这一点不属于任何一份，没有自己挨着的面）：从 p 沿 viewDir 往眼睛那边（不设上限），碰到别的三角形（self 这一份里 own 认的面除外）= 挡住。X 光 = 永远不挡。 */

@@ -257,10 +257,11 @@ export interface ToolClass {
    *  手上是这把工具时（手势里 = 起手势的那一把，快捷工具里 = 那把快捷工具），交互内核照它答输入模块的 phonology()（ToolBase.phonologyOf）。
    *  每把工具自己声明（输入模块施工单第 14 刀，2026-12-11；之前住立场表 controller/stance.ts 的 PEN_PRESS，按工具名查）。 */
   readonly phonology?: Partial<Phonology>;
-  /** 点、边、面谁先拾（2026-12-11；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面（现在小面点不到），bevel优先边」）。
-   *  手上是这把工具时，底座的 ctx.pick 照它递给拾取（src/systems/pick 的 order）：悬停的预选、按下归工具还是归默认选择行为、点一下选的是什么都跟着它。
-   *  不写 = 拾取的默认（点 > 边 > 面）。和拾取范围的三个开关是两件事：开关管哪几级参赛，这一格管参赛的谁先。 */
-  readonly pickOrder?: readonly PickDomain[];
+  /** 这把工具优先拾哪一级（2026-12-11；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面（现在小面点不到），bevel优先边」「我说的是优先级，不是全占」）。
+   *  = 几级都拾到了时取哪一套比例（src/controller/feel.ts 的 PICK_SHARES，裁决在 src/systems/pick 的 PickShares）；不是先后，别的几级照样拾得到，只是让出交界的地方。
+   *  手上是这把工具时，底座的 ctx.pick 照它递：悬停的预选、按下归不归这把工具、点一下选的是什么都跟着它。不写 = "point"。
+   *  和拾取范围的三个开关是两件事：开关管哪几级参赛，这一格管参赛的几级怎么分。 */
+  readonly pickPriority?: PickDomain;
 }
 export interface ToolGesture {
   readonly label: string;

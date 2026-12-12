@@ -67,7 +67,7 @@
 - 有选区时出什么：`handles`（挂哪一家；意思不一样就写 `purpose`）或者 `page`（钉子 = `selectionSphere(ctx)`，几个钮）。两样都不写 = 有选区时什么都不出，要在这一页的表里写明为什么。
 - 会落定一步、带量的：`lastStepEdit()`；能对现在的选区再做一次的：`repeat`。
 - 配置表里的一行（`src/controller/tool-options.ts`），哪几格上条。
-- 点、边、面谁先拾：工具类型上的 `pickOrder`（2026-12-11，user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面（现在小面点不到），bevel优先边」）。不写 = 点 > 边 > 面。现在写了的：挤出、插入 = 面 > 边 > 点；倒角 = 边 > 点 > 面。悬停的预选、按下归不归这把工具、点一下选的是什么都跟着它（底座的 `ctx.pick` 照手上那把工具递给拾取）。和拾取范围的三个开关是两件事：开关管哪几级参赛，`pickOrder` 管参赛的谁先。edited by Claude Opus 5.5 2026-12-11
+- 优先拾哪一级：工具类型上的 `pickPriority`（2026-12-11，user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面（现在小面点不到），bevel优先边」「我说的是优先级，不是全占」）。不写 = 点。它只决定几级都拾到时按哪一套比例分地方（`src/controller/feel.ts` 的 `PICK_SHARES`，裁决在 `src/systems/pick` 的 `PickShares`），点、边、面照样都拾得到。现在写了的：挤出、插入 = 面；倒角 = 边。悬停的预选、按下归不归这把工具、点一下选的是什么都跟着它。和拾取范围的三个开关是两件事：开关管哪几级参赛，`pickPriority` 管参赛的几级怎么分。edited by Claude Opus 5.5 2026-12-11（当天先做成了独占的先后 `pickOrder`，同日改）
 - 做完在第三节的表里加一行。
 
 ## 五、顺着同一个思路，左栏上别的工具【建议，没拍】

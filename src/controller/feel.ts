@@ -16,9 +16,18 @@ export const EPS = { point: 10, edge: 7, line: 3.5, combo: 12 } as const;
 export const SNAP_PX = 8, HIT_PX = 6;
 /** 自由建模里点的拾取半径（同一套度量）：点比边好抓，常量不按大小比例（FM165 user「还是常量比较好」「大小成比例手感不好」）。 */
 export const MESH_VERT_HIT_PX = 14;
-/** 挤的时候点和边怎么分：点和边都拾到了，点只在离那条边的一头不到边长的这个比例时赢，中间归边（拾取的 pointShare；2026-12-11，Claude Opus 5.5，user 问「挤的时候是按百分比分配的吗」之后加的）。
- *  0.25 = 两头各四分之一、中间一半归边。没量纲（边在屏幕上的长度的比例）；没在 user 的设备上调过。 */
-export const MESH_POINT_SHARE = 0.25;
+/** 拾取几级都拾到了怎么分（src/systems/pick 的 PickShares：点对边、边对面、点对面三个比例，没有量纲）；一把工具优先哪一级 = 取哪一套（工具类型的 pickPriority）。
+ *  2026-12-11，Claude Opus 5.5；user：「点线面的选择优先级应该对工具aware，比如extrude, insert优先面（现在小面点不到），bevel优先边」「我说的是优先级，不是全占」
+ *  「比例你用常识思考一下，鼠标和笔，以及以后的vr，也许可以有多套，但是我觉得用不着」。一套，不分设备：设备的差别在容差的像素里，比例只在容差之内分。
+ *  数是照常识定的，没在 user 的设备上调过：
+ *    · point（默认，选、变换）：点对边 0.25 = 边两头各四分之一归点（之前单独的 MESH_POINT_SHARE）；边对面 0.25、点对面 0.5 = 小面的外圈归边、角上归点，中间归面。
+ *    · face（挤出、插入）：点对边照旧 0.25；边对面 0.1、点对面 0.15 = 小面上边、点只留贴着的一圈，大半归面。大面上照旧是 6 px、14 px 的容差先到，挤边、挤点手感不变。
+ *    · edge（倒角）：点对边 0.1 = 点只留两头各十分之一（按准了端点还能倒点）；边对面 0.5 = 小面的外半圈归边；点对面 0.25。 */
+export const PICK_SHARES = {
+  point: { pointEdge: 0.25, edgeFace: 0.25, pointFace: 0.5 },
+  face: { pointEdge: 0.25, edgeFace: 0.1, pointFace: 0.15 },
+  edge: { pointEdge: 0.1, edgeFace: 0.5, pointFace: 0.25 },
+} as const satisfies Record<"point" | "edge" | "face", { pointEdge: number; edgeFace: number; pointFace: number }>;
 /** 刷选（Blender 的 Select Circle）那个圆的半径，CSS px（照 800 px 高的视口，用的时候乘 unitPx）。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
 export const CIRCLE_SELECT_PX = 25;
 /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */

@@ -46,7 +46,7 @@ const INSET_KEYS: ToolKeys = {
 };
 export const INSET_TOOL: ToolClass = {
   id: "inset",
-  pickOrder: ["face", "edge", "point"],   // 面先（user 2026-12-11「extrude, insert优先面（现在小面点不到）」）
+  pickPriority: "face",   // 优先面（user 2026-12-11「extrude, insert优先面（现在小面点不到）」；比例见 feel.ts PICK_SHARES）
   mode: {
     kind: "immediate-selection-command",
     movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）

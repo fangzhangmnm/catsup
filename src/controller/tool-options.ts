@@ -363,7 +363,7 @@ export const TOOL_OPTIONS = {
     copy: { kind: "bool", label: "复制", def: false, scope: "session", modes: ["geometry", "verify", "object"] },
   },
   scale: { ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG },
-  /** 挤出（自由建模，id = extrude）按「面 > 边 > 点」抓东西（工具类型的 pickOrder，2026-12-11；之前是点 > 边 > 面），读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
+  /** 挤出（自由建模，id = extrude）优先拾面（工具类型的 pickPriority，2026-12-11：点、边、面都拾得到，小面的中间归面；比例见 feel.ts PICK_SHARES），读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
    *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
   extrude: {
     ...PICK, ...ALIGN,

@@ -46,7 +46,7 @@ const EXTRUDE_KEYS: ToolKeys = {
 };
 export const EXTRUDE_TOOL: ToolClass = {
   id: "extrude",
-  pickOrder: ["face", "edge", "point"],   // 面先（user 2026-12-11「extrude, insert优先面（现在小面点不到）」）：面上的边、点要挤 = 关掉拾取范围里的面（Shift+3，或者 1 / 2 只留点 / 边）
+  pickPriority: "face",   // 优先面（user 2026-12-11「extrude, insert优先面（现在小面点不到）」；比例见 feel.ts PICK_SHARES）
   mode: {
     kind: "immediate-selection-command",
     movedRows: true,   // 交给命令的是行号和量（修改器工单第 4 刀）
