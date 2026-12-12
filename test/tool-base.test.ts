@@ -677,6 +677,18 @@ describe("工具的底座（第三十八刀）", () => {
     d.undo(); eq(look(d), l0, "撤一步 = 回到拖之前");
     r.base.retypeLast(); eq(r.base.state.gesture, null, "历史最上面不是那一步了 = 不开");
   });
+  it("⑯ 屏幕上的 Shift 钮写什么（2026-12-11）：选、挤出 = 加选；刀 = 没有（钮不露）；移动拖着 = 微调；取消之后回到加选", () => {
+    const d = makeDoc(), r = rig(d);
+    r.base.setTool("select"); eq(r.base.shiftMeaning(), "加选", "选");
+    r.base.setTool("knife"); eq(r.base.shiftMeaning(), null, "刀：Shift 没有意思");
+    r.base.setTool("extrude"); eq(r.base.shiftMeaning(), "加选", "挤出（②b）：按着 Shift 按下归默认选择行为");
+    r.base.setTool("select");
+    r.pointer(r.P("down", r.top.x, r.top.y)); r.pointer(r.P("up", r.top.x, r.top.y));   // 先选顶面
+    r.base.enterShortcutTool("move", { ...r.P("move", r.top.x, r.top.y).s, clicks: 1, motion: null }, undefined, "keyboard");
+    eq(r.base.shiftMeaning(), "微调", "移动拖着：Shift = 微调");
+    r.base.cancel();
+    eq(r.base.shiftMeaning(), "加选", "取消之后回到选的意思");
+  });
 });
 
 // 2026-11-28（Claude Opus 5.5，上岸表第 14 件剩下的「软选择」）：几把工具共用一个值（配置表的 share）。

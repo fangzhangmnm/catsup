@@ -16,6 +16,7 @@
 //      点右下角的小三角 / 长按 / 右键 = 弹出整组。
 // 「…」和小三角弹出来的都是图标格子（./nav-menu.ts 的 toggleNavMenuPopup：一个窗、多级时上面带路径），和右键弹出同一种；栏上的钮里面的画法（图标 + 下面小字 + 右上角键）也是图标格子那一份 iconCellHtml。
 //   2026-12-02 Claude Fable 5.2，user：「左栏的...的弹窗应该参考右键的弹窗，也许用抽象出同一个插件」「左栏既然我们行距比较高也许可以放文字？」。以前这两处弹的是一行一行文字的弹出菜单（10-24 立「…」时仓里只有那一种弹出的东西，一路带过来的）。
+// 5.（2026-12-11）最下面一格按住才算的钮（hold）：常驻的元素，重画别的格子时不动它（按着的时候换掉元素 = 收不到松开、键卡住）；不给 = 藏起来，藏的时候还按着 = 当场松开。
 // 样子：实心（solid）= 手上拿着的；空心（hollow）= 只管这一下的。这两个词是样子，控件不知道调用的人拿它们表示什么。
 import { iconHtml } from "./icon.ts";
 import { fitIconCellLabel, iconCellHtml, iconCellTitle, type IconGridBand, type IconGridCell } from "./icon-grid.ts";
@@ -48,7 +49,12 @@ export interface ToolRailInput {
   readonly groups: readonly ToolRailGroup[];
   /** 末尾的一格：给了才画（前面一条横线）；没给 = 不画、不占位（2026-12-02 user「剩下的空也修，有了快捷工具才长出来」）。 */
   readonly tail?: ToolRailItem;
+  /** 最下面一格「按住才算」的钮（2026-12-11，屏幕上的 Shift）：给了才露；按下 = onHold(id, true)，松开、取消、丢了指针 = onHold(id, false)。
+   *  控件不知道它是什么键：调用的人拿它当哪颗键、写什么由调用的人定。 */
+  readonly hold?: ToolRailHold;
 }
+/** 按住才算的一格。label = 格子下面的小字；title = 悬停提示（没有 = label）。 */
+export interface ToolRailHold { readonly id: string; readonly label: string; readonly icon?: string; readonly title?: string }
 export interface ToolRail {
   set(input: ToolRailInput): void;
   close(): void;
@@ -146,8 +152,33 @@ const titleOf = (it: ToolRailItem): string => it.title ?? iconCellTitle(faceOf(i
 const gridCell = (it: ToolRailItem): IconGridCell => ({ id: it.id, ...faceOf(it), ...(it.look ? { look: it.look } : {}) });
 
 /** 画法：竖着的一列 DOM 钮。model = 逻辑那一层；不给 = 自己建一个（要和别的画法共用记忆就递同一个）。 */
-export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, model: ToolRailModel = new ToolRailModel()): ToolRail {
-  const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); el.appendChild(d); };
+export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, model: ToolRailModel = new ToolRailModel(), onHold?: (id: string, down: boolean) => void): ToolRail {
+  // 按住才算的那一格：常驻在栏的最后，重画的格子都插在它前面
+  const holdSep = document.createElement("div"); holdSep.className = "rail-sep"; holdSep.setAttribute("aria-hidden", "true");
+  const holdBtn = document.createElement("button"); holdBtn.type = "button"; holdBtn.className = "tb-btn rail-hold";
+  let holdNow: ToolRailHold | null = null, holding: { readonly id: string; readonly pointer: number } | null = null;
+  const letGo = (): void => { if (!holding) return; const h = holding; holding = null; holdBtn.classList.remove("held"); onHold?.(h.id, false); };
+  holdBtn.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();   // 不抢焦点、不起选字
+    if (holding || !holdNow) return;
+    try { holdBtn.setPointerCapture(ev.pointerId); } catch { /* 合成事件 */ }
+    holding = { id: holdNow.id, pointer: ev.pointerId }; holdBtn.classList.add("held"); onHold?.(holdNow.id, true);
+  });
+  for (const t of ["pointerup", "pointercancel", "lostpointercapture"] as const) holdBtn.addEventListener(t, (ev) => { if (holding && ev.pointerId === holding.pointer) letGo(); });
+  holdBtn.addEventListener("contextmenu", (ev) => ev.preventDefault());   // 手指长按不弹系统菜单
+  const setHold = (h: ToolRailHold | undefined): void => {
+    if (!h || (holding && holding.id !== h.id)) letGo();
+    holdNow = h ?? null;
+    holdSep.hidden = holdBtn.hidden = !h;
+    if (!h) return;
+    holdBtn.title = h.title ?? h.label;
+    holdBtn.innerHTML = iconCellHtml({ label: h.label, ...(h.icon ? { icon: h.icon } : {}) });
+    if (!holdBtn.isConnected) el.append(holdSep, holdBtn);
+    fitIconCellLabel(holdBtn);
+  };
+  setHold(undefined);
+  const put = (node: Node): void => { if (holdSep.parentNode === el) el.insertBefore(node, holdSep); else el.appendChild(node); };
+  const sep = (cls: string): void => { const d = document.createElement("div"); d.className = cls; d.setAttribute("aria-hidden", "true"); put(d); };
   const cell = ({ item: it, face }: ToolRailCell): void => {
     const b = document.createElement("button");
     b.type = "button";
@@ -155,7 +186,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
     b.title = titleOf(face);
     b.innerHTML = iconCellHtml(faceOf(face));
     if (face.disabled) b.setAttribute("aria-disabled", "true");
-    if (!it.members?.length) { b.addEventListener("click", () => onPick(face.id)); el.appendChild(b); fitIconCellLabel(b); return; }
+    if (!it.members?.length) { b.addEventListener("click", () => onPick(face.id)); put(b); fitIconCellLabel(b); return; }
     // 小三角：点格子 = 点显示着的那一个；点右下角 / 长按 / 右键 = 弹出整组
     const members = it.members;
     const tri = document.createElement("span"); tri.className = "tool-flyout"; tri.setAttribute("aria-hidden", "true"); b.appendChild(tri);
@@ -173,12 +204,12 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       const r = b.getBoundingClientRect();
       if (ev.clientX > r.right - CORNER_PX && ev.clientY > r.bottom - CORNER_PX) open(); else onPick(face.id);
     });
-    el.appendChild(b);
+    put(b);
     fitIconCellLabel(b);
   };
   const render = (a: ToolRailArrangement): void => {
     closeNavMenuPopup();   // 钮要换一批了：贴着旧钮弹出的格子先收
-    el.replaceChildren();
+    for (const c of [...el.childNodes]) if (c !== holdSep && c !== holdBtn) c.remove();   // 按住才算的那一格不动（按着的时候换掉 = 收不到松开）
     let drawn = 0;
     for (const g of a.groups) {
       if (!g.pinned.length && !g.grown.length) continue;   // 一格都没露的组不画，也不多画一条线
@@ -197,7 +228,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       const m = document.createElement("button");   // 紧跟最后一组，不另画线（不占垂直空间；user 12-02「不要浪费空间」）
       m.type = "button"; m.className = `rail-more${a.moreHollow ? " once" : ""}`; m.title = "更多工具"; m.innerHTML = iconHtml("more");
       m.addEventListener("click", () => toggleNavMenuPopup({ anchor: m, bands, onPick }));
-      el.appendChild(m);
+      put(m);
     }
     if (a.tail) {
       const it = a.tail;
@@ -207,7 +238,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
       slot.title = titleOf(it);
       slot.innerHTML = iconCellHtml(faceOf(it));
       slot.addEventListener("click", () => onPick(it.id));
-      el.appendChild(slot);
+      put(slot);
       fitIconCellLabel(slot);
     }
   };
@@ -232,7 +263,7 @@ export function mountToolRail(el: HTMLElement, onPick: (id: string) => void, mod
   const onResize = (): void => draw();
   window.addEventListener("resize", onResize);
   return {
-    set(input) { last = input; draw(); },
-    close() { window.removeEventListener("resize", onResize); last = null; closeNavMenuPopup(); el.replaceChildren(); },
+    set(input) { last = input; setHold(input.hold); draw(); },
+    close() { letGo(); window.removeEventListener("resize", onResize); last = null; closeNavMenuPopup(); el.replaceChildren(); },
   };
 }

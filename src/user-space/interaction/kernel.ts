@@ -180,7 +180,7 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -450,6 +450,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     return {
       rail,
       shortcutTool: shortcut ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: "快捷工具；点一下 = 退出" } : null,   // 左栏底部那一格（UX 表第 40 件）
+      shiftKey: (() => { const does = base.shiftMeaning(); return does === null ? null : { does }; })(),   // 屏幕上的 Shift 钮（2026-12-11）：意思照工具声明（底座 shiftMeaning）
       fixed: [
         { id: "undo", label: "撤销", ...(doc.canUndo() ? {} : { disabled: "没有可撤销的" }) },
         { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },

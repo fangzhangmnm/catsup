@@ -134,8 +134,10 @@ export const HANDLES_ON_TAP: Readonly<Record<Device, boolean>> = { mouse: true, 
 /** 键鼠「先选，再快捷键，再拖」；笔「先选工具，再选，再拖」——两种顺序互斥，按设备分（user 2026-11-29：「键盘鼠标 模式 和笔模式的交互是互斥的 键鼠是先选，然后快捷键，然后拖动 笔是选工具，然后选，然后拖动」；
  *  在键鼠上推翻 UX30 的「有选区时拖空白 = 拖选区」：「同意：键鼠在任何工具里都能「先框选、再 G」。 同意」）。
  *  会选的工具（移动 / 旋转 / 缩放 / 沿法线 / 挤出 / 插入）里：鼠标按在这把工具抓不到的地方（空白、别的部件），或者按着 Shift / Ctrl 按下 = 这一下交给「选」（点 = 选 / Shift 加减，拖 = 框选 / 套索，Shift 加、Ctrl 减）；
- *  按在把手上、键盘起手不走这里。拖起来以后 Shift 是微调（这一问只在按下那一刻问；2026-11-30 前是吸附）。笔、手指照 11-13 的（UX30：按在空白处 = 对选区做；笔轻按不出框）。2026-11-29 Claude Opus 5.5 */
-export function selectsFirst(device: Device, notGrabbable: boolean, mods: { readonly shift: boolean; readonly ctrl: boolean }): boolean { return device === "mouse" && (notGrabbable || mods.shift || mods.ctrl); }
+ *  按在把手上、键盘起手不走这里。拖起来以后 Shift 是微调（这一问只在按下那一刻问；2026-11-30 前是吸附）。笔、手指照 11-13 的（UX30：按在空白处 = 对选区做；笔轻按不出框）。2026-11-29 Claude Opus 5.5
+ *  2026-12-11（Claude Opus 5.5）：按着 Shift / Ctrl 按下 = 交给「选」不再只限鼠标。笔、手指以前没有 Shift，这一格走不到；工具栏上有了屏幕上的 Shift 钮
+ *  （user 12-11「这样用笔的时候多选的问题就解决了」），按着它是人明说要选，和鼠标一样。「按在抓不到的地方」那一格照旧只给鼠标。 */
+export function selectsFirst(device: Device, notGrabbable: boolean, mods: { readonly shift: boolean; readonly ctrl: boolean }): boolean { return mods.shift || mods.ctrl || (device === "mouse" && notGrabbable); }
 /**
  * 快捷工具的两种进法（UX 表第 41 件；user 11-30「我在想的是快捷工具就做键鼠快捷范式和gizmos模式范式两种，看你怎么进」「快捷工具的两种范式由起手那一下的设备定 对的」）：
  *   · "atCursor" 在光标处马上起手：挪鼠标定量（键盘、鼠标进的）。

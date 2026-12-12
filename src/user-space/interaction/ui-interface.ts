@@ -21,6 +21,7 @@
 // 现在 display 里有的栏：rail、shortcutTool、fixed、popup、page（跟着选区的小页，UX 表第 74 件加的）、pointerIcon（画布上的光标换成工具图标，2026-12-03）、pointerBadge（带把手的工具在箭头右下挂的角标，2026-12-10）、status、refused（提示行这一句是不是做不了，2026-12-06）、chrome、viewNavigation（UX 表第 34 件加的：右上角的视图方块和两个拖柄）、
 //   toolConfig（工具仪表盘）、lastStepEdit（马后炮）（UX 表第 43 件加的；英文名 user 12-02 定）、
 //   document（开着的这一份文档：名字、存没存、保存钮、☰ 里文档的那几项；上岸表第 132 件加的，2026-12-02）。
+//   shiftKey（工具栏上屏幕上的 Shift 钮写什么，2026-12-11）。
 //   object（物件设置窗口，2026-12-07；字段的声明多了「文字」一种，user 12-07「加文字字段可以」）。
 //   viewSettings（右上角第一行的 X 光钮、视图设置钮和视图设置那扇窗，画风工单第 3 刀，2026-12-10）。
 import type { FieldDef, OptionDef, OptionValue } from "../../controller/tool-options.ts";
@@ -377,6 +378,9 @@ export interface InteractionDisplay {
   readonly rail: readonly RailGroup[];
   /** 进着的快捷工具（左栏底部那一格；点它 = act(它的 id) = 退出快捷工具）；没有 = null。 */
   readonly shortcutTool: InteractionActionItem | null;
+  /** 工具栏上屏幕上的 Shift 钮（2026-12-11）：does = 这一刻按着 Shift 是什么意思（工具声明的）；这一刻 Shift 没有意思 = null（钮不露）。
+   *  钮按住 = 屏幕上的修饰键按着，不经交互内核：界面那一头直接交给输入模块（input-devices/on-screen-keys.ts），交互内核收到的是和实体键盘一样的 Shift。 */
+  readonly shiftKey: { readonly does: string } | null;
   /** 常驻的钮：撤销、重做。 */
   readonly fixed: readonly InteractionActionItem[];
   readonly popup: InteractionPopup | null;

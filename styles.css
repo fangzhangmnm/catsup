@@ -270,6 +270,9 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .rail-sep { height: 1px; flex: none; margin: 2px 8px; background: var(--line); }   /* 组和组之间一条细横线（2026-12-02 user「不同组可以画一个不太浪费垂直空间的hline，可以参考weebpaint」；WeebPaint 顶栏 .top-bar-sep 同一个画法：1px、--line 色）；原来是 12px 的空 */
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: var(--cur-arrow, default); }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
+/* 左栏最下面屏幕上的 Shift 钮（2026-12-11）：按住 = Shift；按着时实心（和手上的工具同一个样子）；不让浏览器拿这一下去滚动、选字 */
+.rail-tools .tb-btn.rail-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.rail-tools .tb-btn.rail-hold.held { background: var(--accent); color: #fff; }
 /* 左栏底部快捷工具那一格（UX 表第 40 件）：进着才长出来 = 它的图标 + 空心框（.once），没图标时写字；没进着不画（2026-12-02） */
 /* 左栏的钮里面 = 一格的画法：图标 22 + 下面小字 9px + 右上角键（user 12-02「左栏既然我们行距比较高也许可以放文字？」） */
 .rail-tools .tb-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; }

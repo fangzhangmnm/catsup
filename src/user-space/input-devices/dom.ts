@@ -72,7 +72,7 @@ export interface WheelPointer { readonly dyPx: number; readonly x: number; reado
  * 视角手势的一下（施工单第 13 刀）。哪一下是视角手势由这里归类：鼠标左键以外的键按着拖；没见过笔的设备上单指拖、见过笔以后的单指拖；两指（手掌、幽灵指针、
  * 笔按着时凑成的双指没动够 UNLOCK_PX 之前都不算）。
  *   · how：mouse = 鼠标（button = 按着的那颗，ev.button：1 中键、2 右键……）；finger = 一根手指；twoFingers = 两根手指（dx / dy = 质心挪的）。手指的 button = -1。
- *   · shiftKey / ctrlKey / altKey：这根指针按下那一刻的修饰键（原样，不含键名芯片锁住的；这一下拖的意思从按下起不变，老文件就是按下时定转还是平移）。
+ *   · shiftKey / ctrlKey / altKey：这根指针按下那一刻的修饰键（含屏幕上按着的修饰键；这一下拖的意思从按下起不变，老文件就是按下时定转还是平移）。
  *   · dx / dy：这一下挪了多少（画布 CSS px）。pinch：两指 = 上一下指距 / 这一下指距（> 1 = 捏拢）；指距太小量不准、或者不是两指 = null。
  *   · x / y：那一点（画布本地；两指 = 质心）。toolHeld：这一刻有工具指针按着（笔按住拖的中途）。
  */
@@ -114,8 +114,8 @@ export interface GestureOpts {
   toolBlocked?(): boolean;
   /** 右键（施工单第 16 刀，2026-12-11 由 onContext 改名）：鼠标右键（没拖成视角）/ 笔、手指长按（没动）→ 在这一点交一下右键，不分手势里外；弹菜单还是问工具不归这里。坐标 = 画布本地 + client。 */
   onRightClick?(x: number, y: number, clientX: number, clientY: number): void;
-  /** 没键盘时点键名芯片锁住的修饰键（= 一直按着；app/mfd.ts）。 */
-  latched?(): { shift: boolean; ctrl: boolean; alt: boolean };
+  /** 屏幕上的修饰键这一刻按着哪几颗（on-screen-keys.ts；2026-12-11 由老程序的 latched 换来）：并进每一下指针、视角、滚轮、按下带的修饰键，和实体键盘的一样。 */
+  heldKeys?(): { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean };
   /** 长按是否可用（main：只在选择工具里）。 */
   longPressEnabled?(): boolean;
   /** 认设备（devices.ts）：每一下指针记一笔。 */
@@ -137,12 +137,14 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   /** 上一次单指轻点（双击进出组件层级用）。 */
   let lastFingerTap: { at: number; x: number; y: number } | null = null;
 
+  const NO_KEYS = { shift: false, ctrl: false, alt: false } as const;
+  const held = (): { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } => opts.heldKeys?.() ?? NO_KEYS;
   const local = (ev: PointerEvent): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
     return { x: ev.clientX - r.left, y: ev.clientY - r.top };
   };
   const tp = (ev: PointerEvent): ToolPointer => {
-    const s = local(ev), L = opts.latched?.() ?? { shift: false, ctrl: false, alt: false };   // 锁住的修饰键 = 一直按着（iPad 没键盘）
+    const s = local(ev), L = held();   // 屏幕上按着的修饰键 = 实体键盘上按着
     opts.devices?.notePointer(ev.pointerType === "pen" ? "pen" : ev.pointerType === "touch" ? "touch" : "mouse");
     return { x: s.x, y: s.y, clientX: ev.clientX, clientY: ev.clientY, pointerType: ev.pointerType, shiftKey: ev.shiftKey || L.shift, copy: ev.ctrlKey || ev.altKey || ev.metaKey || L.ctrl || L.alt, altKey: ev.altKey || L.alt, ctrlKey: ev.ctrlKey || ev.metaKey || L.ctrl, at: ev.timeStamp, pressure: ev.pressure };   // at = 事件自己的时间：抬笔结算按它算停了多久（不按处理时刻：帧慢不算人停）；pressure = 压感（画画的一笔要）
   };
@@ -202,7 +204,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* 合成事件/已释放的指针会抛 InvalidState，不许把 down 整个打断 */ }
     const now = performance.now();
     purgeTouches(ev.pointerType === "pen");   // ④ 幽灵清理：pen 落下清全部 touch；否则只清 stale
-    const base: Tracked = { type: ev.pointerType, role: "hold", button: ev.pointerType === "mouse" ? ev.button : -1, mods: { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey }, x: s.x, y: s.y, downX: s.x, downY: s.y, downAt: now, lastAt: now };
+    const base: Tracked = { type: ev.pointerType, role: "hold", button: ev.pointerType === "mouse" ? ev.button : -1, mods: (() => { const L = held(); return { shift: ev.shiftKey || L.shift, ctrl: ev.ctrlKey || ev.metaKey || L.ctrl, alt: ev.altKey || L.alt }; })(), x: s.x, y: s.y, downX: s.x, downY: s.y, downAt: now, lastAt: now };
     if (ev.pointerType === "mouse") {
       if (ev.button === 0) base.role = toolPointerActive() ? "hold" : "tool";
       else base.role = "look";   // 转还是平移（原来 Shift = 平移）归摄像机模块，按下那一刻的修饰键记在 mods
@@ -337,7 +339,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     const r = canvas.getBoundingClientRect();
     // 2026-12-02（Claude Opus 5.5）：原来在这里直接缩放（滚一下 × 1.1）；改成交出去，缩放还是手势里的几刀由收的那一方定（缩放的倍数搬进手感表 WHEEL_ZOOM_STEP）
     const dyPx = ev.deltaMode === 1 ? ev.deltaY * WHEEL_LINE_PX : ev.deltaMode === 2 ? ev.deltaY * editor.vp().h : ev.deltaY;
-    editor.wheel({ dyPx, x: ev.clientX - r.left, y: ev.clientY - r.top, shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey || ev.metaKey, altKey: ev.altKey });
+    editor.wheel({ dyPx, x: ev.clientX - r.left, y: ev.clientY - r.top, shiftKey: ev.shiftKey || held().shift, ctrlKey: ev.ctrlKey || ev.metaKey || held().ctrl, altKey: ev.altKey || held().alt });
     retrack();
     editor.draw();
   };
@@ -377,7 +379,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   const onAnyDown = (ev: PointerEvent): void => {
     if (!opts.onAnyPress) return;
     const device: Device = ev.pointerType === "pen" || ev.pointerType === "touch" ? ev.pointerType : "mouse";
-    const mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey, alt: ev.altKey, meta: ev.metaKey };
+    const L = held(), mods = { shift: ev.shiftKey || L.shift, ctrl: ev.ctrlKey || L.ctrl, alt: ev.altKey || L.alt, meta: ev.metaKey };
     if (opts.onAnyPress({ onViewport: ev.target === canvas, where: ev.composedPath(), device, button: ev.button, mods })) { ev.stopPropagation(); ev.preventDefault(); }
   };
   doc.addEventListener("pointerdown", onAnyDown, true);

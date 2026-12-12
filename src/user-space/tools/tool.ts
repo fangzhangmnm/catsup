@@ -217,6 +217,9 @@ export interface ModeToolVariant {
    *  不写 = 底座不问 begin、提示行说一句在存着的那一半上做。写之前核一遍：这把工具只经 ctx.activeMatrix() 换坐标；它交给命令的是行号、量、位置、变换，
    *  不是照一个坐标架新造的几何（带反射的矩阵下造出来的面是反的）。 */
   readonly movedRows?: true;
+  /** 不在手势里时，按着 Shift 在这把工具里是什么意思（写在工具栏上那颗屏幕上的 Shift 钮上；2026-12-11）。
+   *  不写 = 照种类：①a、②b 的按下归默认选择行为时 Shift = 加选（底座 shiftMeaning）；别的种类 = 没有意思、钮不露。 */
+  readonly shift?: string;
   /** 有选区、但这把工具的把手不出（选的不是它要的）时，提示行说的那一句：指令式、短（user 2026-12-03「用指令式的……不要用免责声明和推卸责任的语气」）。工具的 hover 自己说了话就不说。 */
   readonly wants?: string;
   /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
@@ -260,6 +263,9 @@ export interface ToolClass {
 }
 export interface ToolGesture {
   readonly label: string;
+  /** 这一下手势里按着 Shift 是什么意思（屏幕上的 Shift 钮上写的；2026-12-11）。不写 = 这一下里 Shift 没有意思、钮不露。
+   *  只写这把工具自己读 mods.shift 做的事（移动、缩放、旋转的微调）；Shift + 键（锁面）是组合键，不写在这里。 */
+  readonly shift?: string;
   /** 手势里按住 Ctrl 把吸附临时打开时（总开关原来关着），这一下另外盖上的选项（空心、只管这一下，松开 Ctrl 拿掉）。
    *  旋转写「取整 = 开」：按住 Ctrl 旋转 = 吸到元素、没吸到就 15° 一档（user 2026-12-03「旋转的取整我也希望ctrl的时候默认开」）。底座照办，工具不用自己判 Ctrl。 */
   /** 手势里按一下 Alt 切哪一格工具选项（这把工具的配置组里的一个开关；空心，只管这一下，手势结束复原；底座管，工具每一帧照 ctx.config.options 读）。

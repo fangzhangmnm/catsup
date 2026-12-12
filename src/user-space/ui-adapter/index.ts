@@ -156,14 +156,14 @@ function notYetPart(p: UiAdapterPlaces): AdapterPart {
 
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
  *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
-export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces }): readonly AdapterPart[] {
+export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键按住、松开（工具栏上的 Shift 钮；壳接到输入模块）。不给 = 钮不露。 */ readonly holdKey?: (key: "shift", down: boolean) => void }): readonly AdapterPart[] {
   const { ui, places: p } = d;
   return [
     hierarchyPart({ ui, before: p.modeSelect }),   // 排在「还没接的钮」前面装：左上那一排的先后 = 层级、物件、工作台下拉
     objectWindowPart({ ui, before: p.modeSelect, beside: p.viewColumn }),   // 物件设置窗口（UX 表第 58 件，2026-12-07）
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
-    toolbarPart(ui, p.toolbar),
+    toolbarPart(ui, p.toolbar, d.holdKey),
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),
     selectionPagePart({ ui, canvas: p.canvas }),

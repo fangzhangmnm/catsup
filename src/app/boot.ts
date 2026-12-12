@@ -61,7 +61,7 @@ import { resolvedLook } from "../look/stored.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-groups.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { Devices, attachInput } from "../user-space/input-abstraction/index.ts";
+import { Devices, OnScreenKeys, attachInput } from "../user-space/input-abstraction/index.ts";
 import { pressPulse } from "./ui/press-pulse.ts";
 import { openMenusPort } from "./ui/open-menus.ts";
 import { inputGate } from "./input-dom.ts";
@@ -311,10 +311,11 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
   const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
-  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse, watch: keyCast.watch });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
+  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse, watch: keyCast.watch, onScreen: onScreenKeys });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
-  const uiParts = mountUiAdapter({ ui: interaction.ui, places });
+  const uiParts = mountUiAdapter({ ui: interaction.ui, places, holdKey: (key, down) => (down ? onScreenKeys.press(key) : onScreenKeys.release(key)) });
 
   // 画面上的东西两个来处，都是辅助几何，经画风（translateAux）交给渲染引擎；壳只把两份接在一起：
   //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux（外面变淡是同一份派生数据交的标记，走 marks）；

@@ -456,6 +456,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     };
     const g: ToolGesture = {
       label: rails && ctx.config.options.slide === true ? "沿边滑" : verb,
+      shift: "微调",   // 移动、缩放量的是虚光标（fine-cursor.ts），旋转的角乘 1/30：屏幕上的 Shift 钮写这一句
       ...(duplicate ? { keys: [{ keys: "右键", does: "叠在原处留下（接着按 G 挪开）" }] } : kind === "rotate" ? { keys: [{ keys: "按住 Shift", does: "微调" }] } : kind === "move" && rails ? { keys: [{ keys: "G", does: "这一下沿边滑" }] } : {}),
       ...(duplicate ? {
         secondary() { done = { k: "move" as const, d: { x: 0, y: 0, z: 0 } }; return [...adopt, dupCall(0)]; },   // 右键 = 叠在原处留下（Blender Shift+D 然后右键）

@@ -16,6 +16,9 @@
 //     只看的口（施工单第 18 刀，2026-12-11）：attachInput 的 opts.watch（InputWatch）——交出去的每一下键、落在视口上没被吃掉的每一下按下各抄一份，不拿走、答不了什么。
 //       用处 = 显示按键（src/app/ui/key-cast.ts）：它不再自己在 window、画布上听。
 //     每一下按下（施工单第 17 刀）：页面上不管落在哪，先交一次 pressAnywhere（带落没落在视口上、落点）；收的那一方答吃掉 = 这一下到此为止。点外面关菜单只在交互内核里定。
+//   屏幕上的修饰键（2026-12-11；user：工具栏上加一个钮，左手拇指按住 = Shift，「先按照shift而不是caps的逻辑做」）：opts.onScreen（input-devices/on-screen-keys.ts）。
+//     它是硬件驱动层的一种设备，在这里并进去：按下、松开各交一下键（和实体键盘的 Shift 同一个样子，收的那一方分不出是哪一种）；
+//     按着的时候实体键盘的每一下键、每一下指针、视角、滚轮带的修饰键里那一位是真（指针那几样在 dom.ts 的 heldKeys 里并）。
 //   视角（施工单第 13 刀，2026-12-11；user 12-11「照滚轮的先例，驱动层不自己转相机；另立摄像机模块，不归输入管」「只给摄像机用叫 LookX…现在只有摄像机用，叫 Look，中文沿用视角」）：
 //     设备层归类出视角手势、交 LookPointer，这里原样转成 LookInput 交 receiver.look；转 / 平移 / 缩放归摄像机模块 src/user-space/camera/，交不交给它归交互内核。输入模块不认识相机。
 // 数值（容差、连击窗口、宽限、重按的判法）住手感表 src/controller/feel.ts；哪把工具里笔的轻按是悬停由每把工具自己声明（ToolClass.phonology，交互内核照手上那把工具答音系；施工单第 14 刀）。这里不认识任何一把工具。
@@ -32,6 +35,7 @@ import { WheelNotches } from "../input-devices/wheel.ts";
 import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 import type { Devices } from "../input-devices/devices.ts";
 import { attachContextMenu } from "../input-devices/context-menu.ts";
+import { MODIFIER_KEY, type OnScreenKeys } from "../input-devices/on-screen-keys.ts";
 
 // 输入设备模型（两层的分界）
 export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
@@ -42,6 +46,7 @@ export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
+export { OnScreenKeys, type OnScreenModifier, type HeldModifiers } from "../input-devices/on-screen-keys.ts";
 // 中心化抽象层
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
@@ -194,20 +199,36 @@ export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
-export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch } = {}): { dispose(): void } {
-  const watch = opts.watch;
+export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys } = {}): { dispose(): void } {
+  const watch = opts.watch, onScreen = opts.onScreen;
   const sampleOf = (p: ToolPointer): InputSample => ({
     x: p.x, y: p.y, t: p.at ?? performance.now(),
     device: p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse", pressure: p.pressure ?? 0.5,
     mods: { shift: p.shiftKey, ctrl: p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey, alt: !!p.altKey },   // Ctrl 单独一位（按着 Alt 也分得出；2026-11-28）
     vp: receiver.viewport(),
   });
-  const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => {
+  /** 一下键交出去（实体键盘的、屏幕上的修饰键的都走这里）。 */
+  const keySink = (e: KeyEvent): void => {
     watch?.key?.(e);
     const p = confirmCancelOf(e.key);   // 回车 = 确定、Esc = 取消：换成音位交，不再当键交（施工单第 15 刀）
     if (!p) { receiver.key(e); return; }
     if (e.kind === "down" && !e.repeat) receiver[p](e.beside ? { beside: true } : {});
-  } });
+  };
+  /** 实体键盘的一下键：屏幕上按着的修饰键并进它的修饰键（按住屏幕上的 Shift 再按 X = Shift+X）。 */
+  const withHeld = (e: KeyEvent): KeyEvent => {
+    if (!onScreen) return e;
+    const h = onScreen.held();
+    return h.shift || h.ctrl || h.alt ? { ...e, mods: { shift: e.mods.shift || h.shift, ctrl: e.mods.ctrl || h.ctrl, alt: e.mods.alt || h.alt } } : e;
+  };
+  const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => keySink(withHeld(e)) });
+  // 屏幕上的修饰键按下、松开 = 交一下那颗键（按下时面开着、键盘不归画布 = 不交按下；松开一律交，同实体键盘）。不记成按过实体键盘。
+  const offScreenKeys = onScreen?.listen((key, down) => {
+    if (down && opts.gate && !opts.gate.admits("key")) return;
+    const h = onScreen.held(), k = MODIFIER_KEY[key];
+    keySink({ kind: down ? "down" : "up", key: k.key, code: k.code, mods: { shift: h.shift, ctrl: h.ctrl, alt: h.alt }, meta: false, repeat: false, t: performance.now() });
+  });
+  const releaseHeld = (): void => onScreen?.releaseAll();   // 失焦、到后台：按着的状态不能卡住
+  if (onScreen) { win.addEventListener("blur", releaseHeld); }
   const menuGuard = attachContextMenu(win);   // 右键那一半：给不给浏览器的菜单（UX 表第 42 件）
   const onHardPress = opts.onHardPress;
   const channel = openToolChannel<InputSample>({
@@ -236,6 +257,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   const gate = opts.gate;
   const route = attachGestures(canvas, target, {
     fingerDraws: () => false, devices: opts.devices,
+    ...(onScreen ? { heldKeys: () => onScreen.held() } : {}),
     longPressEnabled: () => receiver.phonology().longPress === "rightClick",   // 笔、手指长按 = 右键，开不开照这一刻的音系（老程序 main.ts：只在选择工具里）
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
     onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
@@ -247,5 +269,5 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     },
     onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
-  return { dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); } };
+  return { dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); if (onScreen) { win.removeEventListener("blur", releaseHeld); onScreen.releaseAll(); } } };
 }

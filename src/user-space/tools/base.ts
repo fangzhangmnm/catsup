@@ -89,6 +89,8 @@ import { layoutContextMenu } from "./context-menu.ts";
 
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
 export type PointerInput = Classified<RawPointerSample>;
+/** 按着 Shift 按下归默认选择行为时 Shift 的意思（default-selection.ts：Shift 点 = 加选 / 换 Active，Shift 拖 = 框选加上）。 */
+const SHIFT_ADDS = "加选";
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
 export interface ToolState {
   readonly tool: string;
@@ -136,6 +138,10 @@ export interface ToolBase {
   setTool(id: string): void;
   /** 这把工具的音系 = 默认音系盖上它自己声明的那几格（ToolClass.phonology；输入模块施工单第 14 刀）。没登记的工具 = 默认。 */
   phonologyOf(id: string): Phonology;
+  /** 这一刻按着 Shift 是什么意思（工具栏上屏幕上的 Shift 钮写它；2026-12-11）；没有意思 = null（钮不露）。
+   *  手势里 = 手势声明的（ToolGesture.shift）；不在手势里 = 手上的模式工具声明的（ModeToolVariant.shift），没声明照种类：①a、②b = 加选（按着 Shift 按下归默认选择行为，
+   *  立场表 selectsFirst），别的 = null。④ 快捷工具等着下一下时照它的模式工具的变体答。 */
+  shiftMeaning(): string | null;
   pointer(e: PointerInput): void;
   /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
    *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种进法（文件头「两种进法」）。
@@ -754,6 +760,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
 
   return {
     phonologyOf: (id) => ({ ...DEFAULT_PHONOLOGY, ...tools.get(id)?.phonology }),
+    shiftMeaning() {
+      if (g) return g.gesture.shift ?? null;
+      const mode = tools.get(st.shortcutTool ?? st.tool)?.mode;
+      if (!mode) return null;
+      if (mode.shift !== undefined) return mode.shift;
+      return mode.kind === "select-and-gizmos" || mode.kind === "immediate-selection-command" ? SHIFT_ADDS : null;
+    },
     get state() { pullHandles(); return st; },
     get marks() { pullHandles(); return st; },
     setTool(id) {
