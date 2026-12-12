@@ -84,4 +84,16 @@ describe("图库卡片：加密件的封面（接缝的登记 + 封面口）", (
     assert(/localPeekThumb:[^\n]*decryptPeek/.test(lib) && /decryptCloudPeekThumb:[^\n]*decryptPeek/.test(lib), "两个口都经同步库的 decryptPeek");
     assert(/if \(await f\.isEncrypted\(\)\) return sealedPeek\(/.test(lib), "卡片的 fetch：加密件交密文封面");
   });
+  it("已经加密的再存一次（重新保存旧的加密件）：外壳里换成这一次的缩略图，卡片解得出", async () => {
+    const lib = library(() => "pw");
+    const f = lib.file("旧.catsup", { mode: "new" });
+    await f.save(await pack(null), { tryPush: false });
+    eq((await f.encrypt()).status, "swapped");
+    await f.save(await pack(THUMB), { tryPush: false });
+    assert(await f.isEncrypted(), "存完还是加密的");
+    const z = lib.zip("旧.catsup", { mode: "existing" });
+    const peek = await z.getPeek({ bytesLength: GALLERY_SEALED_PEEK_BYTES, zipEntry: "thumbnail.jpg", source: "local" });
+    const plain = peek ? await z.decryptPeek(peek) : null;
+    assert(!!plain && same(new Uint8Array(await plain.arrayBuffer()), THUMB), "解出来就是这一次存的那张");
+  });
 });
