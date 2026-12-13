@@ -21,7 +21,8 @@ export declare function closeNavMenuPopup(): void;
  */
 export declare function toggleNavMenuPopup(opts: {
     readonly anchor: HTMLElement;
-    readonly bands: readonly IconGridBand[];
-    onPick(id: string): void; /** above = 摆在钮的上面；不给 = 摆在钮的旁边。 */
-    readonly place?: "above";
+    readonly bands: readonly IconGridBand[]; /** 第一层还有几行文字（排在格子下面；顶栏的模式下拉、paint target 用，2026-12-12）。 */
+    readonly rows?: readonly PopupMenuItem<string>[];
+    onPick(id: string): void;
+    /** above = 摆在钮的上面；below = 摆在钮的下面（顶栏的钮）；不给 = 摆在钮的旁边。 */ readonly place?: "above" | "below";
 }): void;

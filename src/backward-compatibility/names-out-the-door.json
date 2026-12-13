@@ -181,6 +181,10 @@
       "fields": ["brush", "hardness", "opacity", "size"],
       "tenants": []
     },
+    "paint_target": {
+      "fields": ["paint_target"],
+      "tenants": []
+    },
     "parts": {
       "fields": ["value"],
       "tenants": []
@@ -259,7 +263,7 @@
     },
     "view": {
       "fields": [],
-      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "xray"]
+      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "paint_target", "xray"]
     },
     "view_layer": {
       "fields": ["value"],
