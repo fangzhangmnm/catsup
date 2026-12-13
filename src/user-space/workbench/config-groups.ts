@@ -26,9 +26,11 @@ export const SELECTION_COLOR_DEF = { kind: "enum", label: "选中色", values: A
 if (OPTION_GROUPS[SNAP_GROUP]?.[SNAP_LOCK]?.kind !== "bool") throw new Error("config-groups: the snap lock must be declared in tool-options (ALIGN)");
 /** 2026-12-11 改名施工：名字没变、里面的键照用语规范换过的配置组（没有转换，user 12-11 批的 major）。名字也变了的（inset、extrude_freeform、loop_cut……）是新的组，从 1.0.0 起。 */
 const RENAMED_KEYS: ReadonlySet<string> = new Set(["pick", "snap", "proportional", "bevel", "create", "copy", "move", "rotate", "scale", "transform"]);
+/** 这之后加了键的配置组（加一个键 = 升 minor）：proportional 2.1.0 = 软选择的不透明度 opacity（2026-12-12）。 */
+const MINOR_RAISED: Readonly<Record<string, ReturnType<typeof version>>> = { proportional: version(2, 1, 0) };
 export const CONFIG_GROUPS: readonly ConfigGroupDecl[] = Object.freeze([
   ...Object.entries(OPTION_GROUPS).map(([name, opts]): ConfigGroupDecl => ({
-    name, version: RENAMED_KEYS.has(name) ? version(2, 0, 0) : version(1, 0, 0),
+    name, version: MINOR_RAISED[name] ?? (RENAMED_KEYS.has(name) ? version(2, 0, 0) : version(1, 0, 0)),
     keys: Object.fromEntries(Object.entries(opts).map(([k, def]): [string, ConfigKeyDecl] => [k, { def: def.def, home: def.scope === "device" ? "device" : "file", coerce: (v) => coerceOption(def, v) }])),
   })),
   { name: DISPLAY_GROUP, version: version(1, 0, 0), keys: { [SELECTION_COLOR]: { def: SELECTION_COLOR_DEF.def, home: "device", coerce: (v) => coerceOption(SELECTION_COLOR_DEF, v) } } },

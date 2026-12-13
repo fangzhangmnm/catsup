@@ -1,7 +1,7 @@
 // scripts/probe-menu-key-shot.mjs —— 无头核左上的快捷按键面板、顶栏的右键钮、推子组（绘制工单第 19 刀，2026-12-12，Claude Opus 5.5；
 //   原来核的是 ☰ 下面那一行屏幕上的键，2026-12-11）。
 //   没有触屏 = 右键钮不摆、快捷按键面板藏着（还没有 pinned 是 quick 的选项）；有触屏 = 右键钮在顶栏「层级 · 物体 · 模式」后面、Shift 钮在 ☰ 下面的快捷按键面板里，
-//   左栏从面板下面开始；点画布上一张面再点右键钮 = 在那一点弹右键菜单；拿变换、按 O 开软选择 = 推子组露出软半径，关掉 = 推子组收起。
+//   左栏从面板下面开始；点画布上一张面再点右键钮 = 在那一点弹右键菜单；拿变换、按 O 开软选择 = 推子组露出软半径、不透明度，关掉 = 推子组收起。
 //   用法：node scripts/probe-menu-key-shot.mjs <输出文件夹>
 import { openShot } from "./shot-kit.mjs";
 const out = process.argv[2];
@@ -46,7 +46,7 @@ try {
   await page.keyboard.press("o");
   await page.waitForTimeout(300);
   const k2 = await keys();
-  check(k2.faders.join(",") === "软半径" && !!k2.bank, `开了软选择：推子组露出软半径 ${JSON.stringify(k2.faders)}`);
+  check(k2.faders.join(",") === "软半径,不透明度" && !!k2.bank, `开了软选择：推子组露出软半径、不透明度 ${JSON.stringify(k2.faders)}`);
   if (k2.bank) check(k2.bank.x >= k2.rail.r, `推子组在左栏右边（推子组 ${k2.bank.x}，左栏右边 ${k2.rail.r}）`);
   await shot("p19-3-soft-selection-fader.png");
   if (k2.bank) {   // 拖一下推子：值跟着变（读数气泡露出来）

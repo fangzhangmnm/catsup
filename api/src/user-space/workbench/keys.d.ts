@@ -12,8 +12,9 @@ export interface EditorCamera {
 export declare const EDITOR_CAMERA: WorkbenchKey<EditorCamera>;
 /** 当前工具（工具的 id；认不认识归底座：底座不认识的 id，装配的那一处不递过去）。 */
 export declare const TOOL: WorkbenchKey<string>;
-/** 编辑模式：这一刀只有 freeform 一个值，工具栏照它挑格子。 */
-export type EditMode = "freeform";
+/** 编辑模式：工具栏照它挑格子、工具选项照它露不露（when.mode）。freeform = 自由建模；paint = 绘制（绘制工单第 22 刀，2026-12-12；mode 子模块 1.1.0）。 */
+export type EditMode = "freeform" | "paint";
+export declare const EDIT_MODES: readonly EditMode[];
 export declare const MODE: WorkbenchKey<EditMode>;
 /** 现在在哪一层（上岸表第 125 件，user 2026-12-01：进工作台的【视图】）：从根下来的一串部件的 guid，[] = 根这一层。按编辑器场景各记一份。
  *  不在工件里、不走核心撤销；路可以断（撤销把那一层撤没了）：存着的不改，读的人照「走不通」办。 */
@@ -47,7 +48,11 @@ export declare const LOOK_PRESETS: WorkbenchKey<readonly LookPreset[]>;
 /** X 光（画风工单第 3 刀，2026-12-10）：开着 = 被挡住的边也画出来（淡的）。和画风正交（user 12-09「x ray又是一个正交的」），所以不在画风的值里、自己一个子模块。
  *  按编辑器场景各记一份（像编辑器相机）；跟着文件走。开关 = 右上角的 X 光钮、Alt+Z（动作 view.xray）。 */
 export declare const XRAY: WorkbenchKey<boolean>;
-/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** paint target（绘制工单第 22 刀，2026-12-12；名字 = 用语规范 B14，user 12-12 定）：画笔这一下写进的那一个 image_mapping 的项，按项的名字指（项里换了 image，target 不变）。
+ *  按编辑器场景各记一份（像「现在在哪一层」）；跟着文件走。一开始 = color（第一期唯一的语义）。这一层的定义里没有这一项 = 存着的不改，顶栏照「没有这一项」说。
+ *  名字的规矩照 image_mapping 的项：不空的字符串（项的名字里能写什么归绘制系统，这里不多查）。 */
+export declare const PAINT_TARGET: WorkbenchKey<string>;
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光、paint target（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export declare const WORKBENCH_KEYS: Readonly<{
     config: readonly import("./config.ts").ConfigGroupDecl[];
     view: readonly WorkbenchSubmodule[];

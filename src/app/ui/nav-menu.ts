@@ -75,6 +75,8 @@ export function mountNavMenu(host: HTMLElement, spec: { readonly root: NavLevel;
 /** 在钮的旁边（左栏用）：右边、顶和钮对齐，放不下摆左边。在钮的上面（右下角的工具仪表盘用）：上面、右边和钮对齐，放不下摆下面。 */
 const BESIDE: readonly AnchorRule[] = [{ side: "right", align: "start" }, { side: "left", align: "start" }];
 const ABOVE: readonly AnchorRule[] = [{ side: "above", align: "end" }, { side: "below", align: "end" }];
+/** 在钮的下面（顶栏的钮）：下面、左边和钮对齐，放不下摆上面。 */
+const BELOW: readonly AnchorRule[] = [{ side: "below", align: "start" }, { side: "above", align: "start" }];
 let _pop: { readonly anchor: HTMLElement; close(): void } | null = null;
 // 输入闸的名册（和弹出菜单同一种面）：开着 = 键盘归它，Esc = 收起。
 inputGate.face({ kind: "menu", label: "多级菜单", rank: 300, root: ".nav-menu-pop", up: () => !!_pop, esc: () => { _pop?.close(); return true; } });
@@ -84,11 +86,12 @@ export function closeNavMenuPopup(): void { _pop?.close(); }
  * 贴着一个钮弹出一份多级菜单（最外面一层 = 几栏格子）。整页同时只开一个；同一个钮再点一次 = 收起。
  * 点了一格（没有下一层的）= onPick(那一格的 id)，然后收起；按在外面 = 收起（按在画布上的那一下只收它，不往下走）；Esc = 收起。
  */
-export function toggleNavMenuPopup(opts: { readonly anchor: HTMLElement; readonly bands: readonly IconGridBand[]; onPick(id: string): void; /** above = 摆在钮的上面；不给 = 摆在钮的旁边。 */ readonly place?: "above" }): void {
+export function toggleNavMenuPopup(opts: { readonly anchor: HTMLElement; readonly bands: readonly IconGridBand[]; /** 第一层还有几行文字（排在格子下面；顶栏的模式下拉、paint target 用，2026-12-12）。 */ readonly rows?: readonly PopupMenuItem<string>[]; onPick(id: string): void;
+  /** above = 摆在钮的上面；below = 摆在钮的下面（顶栏的钮）；不给 = 摆在钮的旁边。 */ readonly place?: "above" | "below" }): void {
   const same = _pop?.anchor === opts.anchor;
   _pop?.close();
   if (same) return;
-  const win = new AnchoredWindow(opts.anchor, opts.place === "above" ? ABOVE : BESIDE, "nav-menu-pop");
+  const win = new AnchoredWindow(opts.anchor, opts.place === "above" ? ABOVE : opts.place === "below" ? BELOW : BESIDE, "nav-menu-pop");
   let open = true;
   let unlist = (): void => {};   // 按在外面关归交互内核（输入模块施工单第 17 刀）：摆好了才登记地盘（这个窗、打开它的钮），见下面
   const close = (): void => {
@@ -99,7 +102,7 @@ export function toggleNavMenuPopup(opts: { readonly anchor: HTMLElement; readonl
     win.dispose(); opts.anchor.classList.remove("is-open");
   };
   const me = { anchor: opts.anchor, close };
-  try { mountNavMenu(win.el, { root: { title: "", bands: opts.bands }, onPick: (id) => { close(); opts.onPick(id); } }); } catch (e) { win.dispose(); throw e; }
+  try { mountNavMenu(win.el, { root: { title: "", bands: opts.bands, ...(opts.rows ? { rows: opts.rows } : {}) }, onPick: (id) => { close(); opts.onPick(id); } }); } catch (e) { win.dispose(); throw e; }
   win.place();
   opts.anchor.classList.add("is-open");
   unlist = registerOpenMenu({ contains: (path) => path.includes(win.el) || path.includes(opts.anchor), close: () => close() });

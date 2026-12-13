@@ -18,6 +18,7 @@ import type { AdapterPart } from "./part.ts";
 import { toolbarPart } from "./toolbar.ts";
 import { quickPanelPart } from "./quick-panel.ts";
 import { menuKeyPart } from "./menu-key.ts";
+import { modeBarPart } from "./mode-bar.ts";
 import { fadersPart } from "./faders.ts";
 import { contextPopupPart, selectionPagePart } from "./context-popup.ts";
 import { canvasCursorPart } from "./canvas-cursor.ts";
@@ -29,6 +30,7 @@ import { objectWindowPart } from "./object-window.ts";
 import { colorPanelPart } from "./color-panel.ts";
 import { viewSettingsPart } from "./view-settings.ts";
 import { dialogPart } from "./dialog.ts";
+import { toolGuardPart } from "./tool-guard.ts";
 
 export type { AdapterPart } from "./part.ts";
 
@@ -155,10 +157,8 @@ function documentPart(ui: InteractionUiInterface, btn: { readonly menu: HTMLButt
     close() { tc.close(); off.abort(); door.remove(); btn.lock.hidden = true; btn.lock.classList.remove("flash"); },
   };
 }
-/** 老页面上常驻、新程序还没接的钮摆回原位（左上：工作台下拉；层级 2026-12-06 接上了 = hierarchy.ts，物件 2026-12-07 接上了 = object-window.ts），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
+/** 老页面上常驻、新程序还没接的钮摆回原位（左上的工作台下拉 2026-12-12 接上了 = mode-bar.ts；层级 2026-12-06 接上了 = hierarchy.ts，物件 2026-12-07 接上了 = object-window.ts），灰着。画布小窗钮老的只在有画时才露，不摆。版本号先藏着（引 src/version.ts 要先问 user，2026-11-30）。 */
 function notYetPart(p: UiAdapterPlaces): AdapterPart {
-  const grey = (el: HTMLButtonElement, title: string): void => { el.disabled = true; el.title = `${title}：${NOT_YET}`; };
-  p.modeSelect.textContent = "自由建模"; grey(p.modeSelect, "工作台（换工作台）");   // 新程序只有自由建模这一个工作台
   for (const el of document.querySelectorAll(".hud-build")) el.setAttribute("hidden", "");
   return { sync() {}, close() {} };
 }
@@ -168,13 +168,15 @@ function notYetPart(p: UiAdapterPlaces): AdapterPart {
 export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键锁住、放开（☰ 下面的 Shift 钮，切换；壳接到输入模块）。不给 = 钮不露。 */ readonly latchKey?: (key: "shift", on: boolean) => void;
   /** 顶栏的右键钮点了一下（交成右键音位；壳接到输入模块）。不给 = 钮不露。 */ readonly tapKey?: (key: "menu") => void }): readonly AdapterPart[] {
   const { ui, places: p } = d;
+  const modeBar = modeBarPart(ui, p.modeSelect);   // 顶栏的模式下拉、paint target（绘制工单第 22 刀）：先装，右键钮排在 paint target 后面
   return [
     hierarchyPart({ ui, before: p.modeSelect }),   // 排在「还没接的钮」前面装：左上那一排的先后 = 层级、物件、工作台下拉
     objectWindowPart({ ui, before: p.modeSelect, beside: p.viewColumn }),   // 物件设置窗口（UX 表第 58 件，2026-12-07）
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
     toolbarPart(ui, p.toolbar),
-    menuKeyPart(p.modeSelect, d.tapKey),   // 右键钮：顶栏「层级 · 物体 · 模式」后面（绘制工单第 19 刀；在 notYetPart 之后装，排在工作台下拉后面）
+    modeBar,
+    menuKeyPart(modeBar.paintTarget, d.tapKey),   // 右键钮：顶栏「层级 · 物体 · 模式 · paint target」后面（绘制工单第 19、22 刀）
     quickPanelPart(ui, p.quickPanel, d.latchKey),   // ☰ 下面的快捷按键面板（快捷选项 + 没有键盘时的 Shift 钮）
     fadersPart(ui, p.stage),   // 推子组：左栏右边
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
@@ -187,6 +189,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     viewSettingsPart({ ui, beside: p.viewColumn }),   // 视图设置那扇窗（画风工单第 3 刀，2026-12-10）
     colorPanelPart({ ui, beside: p.viewColumn }),   // 取色面板（绘制工单第 24 刀，2026-12-12）
     dialogPart({ ui, beside: p.viewColumn }),   // 弹窗（绘制工单第 20 刀，2026-12-12）
+    toolGuardPart(ui, p.stage),   // 工具护栏：画布上面居中的横幅（绘制工单第 21 刀，2026-12-12）
     toolConfigPart(ui, p.dashboard),
     lastStepEditPart(ui, p.dashboard),
   ];

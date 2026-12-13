@@ -348,6 +348,26 @@ export declare const OBJECT_PAGES: readonly {
     readonly id: string;
     readonly title: string;
 }[];
+/** 模式下拉里一项的 id 前缀：act(MODE_ITEM + 模式) = 换到那个模式（写工作台 AppState 的 mode；不是命令、不进撤销）。 */
+export declare const MODE_ITEM = "mode:";
+/** paint target 那一格里一项的 id 前缀：act(PAINT_TARGET_ITEM + 项的名字) = 画笔以后写进那一项（写工作台视图的 paint_target；不是命令、不进撤销）。 */
+export declare const PAINT_TARGET_ITEM = "paint_target:";
+/** 顶栏的模式下拉（绘制工单第 22 刀）：现在是哪个模式（label、icon），点开的几项（每个模式一项，现在的那一项 state = "on"）。 */
+export interface ModeDisplay {
+    readonly label: string;
+    readonly icon: string;
+    readonly items: readonly InteractionActionItem[];
+}
+/** 顶栏的 paint target 那一格（绘制工单第 22 刀；只在绘制模式下有）：画笔写进现在这一层的定义的哪一个 image_mapping 的项，和那一项的 UV 怎么来。
+ *  uv = 那一项照的 UV map 在 uv_policy 里的指派：auto = UV 系统照 per_face 自动 unwrap、pack；manual = 写着 manual，或者没有指派（user 12-10：没有条目的列当成手动）；
+ *  null = 这一项不在、读不懂，或者 uv_policy 读不懂。note = 给人看的一句（照哪个 UV map、画布有没有、自动还是手动、为什么没有）。
+ *  items = 这个定义里每一项一个，加上存着的那一项（它不在这个定义里时也列着、灰着）；现在的那一项 state = "on"。 */
+export interface PaintTargetDisplay {
+    readonly label: string;
+    readonly uv: "auto" | "manual" | null;
+    readonly note: string;
+    readonly items: readonly InteractionActionItem[];
+}
 /** 物件设置窗口的一格 = 一个字段，group 写 OBJECT_GROUP（声明多一种文字：名字）。 */
 /** 物件设置窗口这一刻的样子：开着哪一页；第一行写清盯着的是谁（user 10-28：「选窗要说明选择的是哪个object」）；一节一节的字段。 */
 export interface ObjectWindowDisplay {
@@ -477,6 +497,11 @@ export interface InteractionDisplay {
     readonly pointerIcon: string | null;
     /** 手上的是带把手的工具（选择、变换这类）时箭头右下挂的角标 = 那把工具的图标名；选择本身（图标就是箭头）= null。2026-12-10 加（user「变换的鼠标要不要带一个小变换」→「做」）。 */
     readonly pointerBadge: string | null;
+    /** 光标打叉（绘制工单第 21 刀，2026-12-12）：手上的工具这一刻前提没满足、整把用不了（工具类型声明的 premise；底座问）。界面在画布的光标上加一个叉。 */
+    readonly pointerBlocked: boolean;
+    /** 工具护栏（用语规范 H35；绘制工单第 21 刀）：按下、进快捷工具被工具的前提拦住时出的横幅——一句为什么 + 可以有的一颗 consent 钮；所有工具共用这一栏。没有 = null。
+     *  不是模态、不吃输入；什么时候收由交互那一侧定（前提满足了、换了工具、起了手势、点了 consent、取消）。 */
+    readonly toolGuard: ToolGuardDisplay | null;
     readonly status: InteractionTooltipText;
     /** 提示行上现在这一句是不是「做不了」（2026-12-06 加的；user 12-06「做不了时的提示更明显：现在只在提示行说一句」）：n = 第几次做不了（变大 = 又来了一次，界面闪一下），
      *  text = 那一句（和 status.text 一样时界面把提示行换成警告的样子；提示行换了话 = 这一栏变 null）。不是 = null。 */
@@ -504,6 +529,10 @@ export interface InteractionDisplay {
     };
     /** 物件设置窗口（2026-12-07 加的）；窗没开着 = null。 */
     readonly object: ObjectWindowDisplay | null;
+    /** 顶栏的模式下拉（绘制工单第 22 刀）。 */
+    readonly mode: ModeDisplay;
+    /** 顶栏的 paint target（绘制工单第 22 刀）；不在绘制模式 = null（那一格不露）。 */
+    readonly paintTarget: PaintTargetDisplay | null;
     /** 界面画的浮窗（大纲窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
      *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
     readonly places: {
@@ -514,6 +543,14 @@ export interface InteractionDisplay {
     /** 取色面板（绘制工单第 24 刀，2026-12-12 加的）；窗没开着 = null。 */
     readonly colorPanel: ColorPanelDisplay | null;
 }
+/** 工具护栏那一栏：n = 第几次被拦（变大 = 又拦了一次，界面可以闪一下）；text = 一句为什么；consent = 那颗钮（点了 = act(它的 id)），没有 = null。 */
+export interface ToolGuardDisplay {
+    readonly n: number;
+    readonly text: string;
+    readonly consent: InteractionActionItem | null;
+}
+/** 工具护栏上 consent 钮的 id。 */
+export declare const TOOL_GUARD_CONSENT = "toolGuard.consent";
 /** 一扇浮窗摆在哪：CSS 像素、视口坐标，窗的左上角。 */
 export interface WindowPlaceDisplay {
     readonly left: number;

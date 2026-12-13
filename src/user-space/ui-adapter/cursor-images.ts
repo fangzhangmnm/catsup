@@ -42,13 +42,21 @@ export function cursorLayout(inner: string, e: CursorEntry): { readonly inner: s
   return { inner, grid: 24, hot: e.hot };
 }
 
-/** 一张光标的 SVG（纯函数，node 里能跑）：inner = 要画的东西；scale = 1 或 2（1x / 2x 那一张）；size = 画多大（SIZE）；grid = 多少格见方。 */
-export function cursorSvg(inner: string, scale: number, size = 1, grid = 24): string {
+/** 光标打叉（绘制工单第 21 刀，2026-12-12）：手上的工具这一刻整把用不了时，在那张光标的右下加一个红叉；热点不动。叉画在 (grid − 5, grid − 5) 周围，画布比原来大 BLOCK_GROW 格。 */
+const BLOCK_GROW = 3, BLOCK_INK = "#d92c2c";
+export function blockedLayout(L: { readonly inner: string; readonly grid: number; readonly hot: readonly [number, number] }): { readonly inner: string; readonly grid: number; readonly hot: readonly [number, number]; readonly over: string } {
+  const grid = L.grid + BLOCK_GROW, c = grid - 5, r = 3.6;
+  return { inner: L.inner, grid, hot: L.hot, over: `<path d="M${c - r} ${c - r}L${c + r} ${c + r}M${c + r} ${c - r}L${c - r} ${c + r}" stroke-width="2.4"/>` };
+}
+
+/** 一张光标的 SVG（纯函数，node 里能跑）：inner = 要画的东西；scale = 1 或 2（1x / 2x 那一张）；size = 画多大（SIZE）；grid = 多少格见方；over = 盖在上面的红的那一笔（打叉）。 */
+export function cursorSvg(inner: string, scale: number, size = 1, grid = 24, over = ""): string {
   const box = grid + PAD * 2, px = Math.round(box * scale * size);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${-PAD} ${-PAD} ${box} ${box}">`
     + `<defs><filter id="h" x="-20%" y="-20%" width="140%" height="140%"><feMorphology operator="dilate" radius="${HALO_R}"/></filter></defs>`
-    + `<g filter="url(#h)" fill="none" stroke="${HALO}" color="${HALO}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`
-    + `<g fill="none" stroke="${INK}" color="${INK}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}</g></svg>`;
+    + `<g filter="url(#h)" fill="none" stroke="${HALO}" color="${HALO}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}${over}</g>`
+    + `<g fill="none" stroke="${INK}" color="${INK}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`
+    + (over ? `<g fill="none" stroke="${BLOCK_INK}" color="${BLOCK_INK}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${over}</g>` : "") + `</svg>`;
 }
 const url = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
@@ -57,10 +65,10 @@ export function cursorCss(inner: string, e: CursorEntry, fallback: string, image
   return layoutCss(cursorLayout(inner, e), fallback, imageSet, size);
 }
 /** 拼好的一张 → CSS 值（纯函数）。 */
-export function layoutCss(L: { readonly inner: string; readonly grid: number; readonly hot: readonly [number, number] }, fallback: string, imageSet = true, size = 1): string {
+export function layoutCss(L: { readonly inner: string; readonly grid: number; readonly hot: readonly [number, number]; readonly over?: string }, fallback: string, imageSet = true, size = 1): string {
   const hx = Math.round((L.hot[0] + PAD) * size), hy = Math.round((L.hot[1] + PAD) * size);
-  const one = url(cursorSvg(L.inner, 1, size, L.grid));
-  return imageSet ? `image-set(${one} 1x, ${url(cursorSvg(L.inner, 2, size, L.grid))} 2x) ${hx} ${hy}, ${fallback}` : `${one} ${hx} ${hy}, ${fallback}`;
+  const one = url(cursorSvg(L.inner, 1, size, L.grid, L.over));
+  return imageSet ? `image-set(${one} 1x, ${url(cursorSvg(L.inner, 2, size, L.grid, L.over))} 2x) ${hx} ${hy}, ${fallback}` : `${one} ${hx} ${hy}, ${fallback}`;
 }
 
 /** 热点表里有没有这个名字（工具的光标按图标名查）。 */
@@ -88,6 +96,20 @@ export function badgeCursorFor(icon: string): string | null {
     const imageSet = typeof CSS !== "undefined" && CSS.supports("cursor", `image-set(url("data:,x") 1x) 1 1, default`);
     v = layoutCss(L, "default", imageSet, SIZE);
   }
+  made.set(key, v);
+  return v;
+}
+
+/** 浏览器里：打了叉的那一张（绘制工单第 21 刀）。icon = 这把工具自己的光标（按图标名查表），没有 = badge 那把工具的「箭头 + 角标」，都没有 = 箭头；再在右下加红叉。拼不出来 = null。 */
+export function blockedCursorFor(icon: string | null, badge: string | null): string | null {
+  const key = `blocked:${icon ?? ""}:${badge ?? ""}`;
+  if (made.has(key)) return made.get(key)!;
+  const sym = (id: string): string | null => { const el = document.getElementById(id); return el instanceof SVGSymbolElement ? el.innerHTML : null; };
+  const own = icon !== null ? TABLE[icon] : undefined, ownInner = own ? sym(own.icon) : null, arrowE = TABLE["arrow"], arrow = arrowE ? sym(arrowE.icon) : null, badgeInner = badge !== null ? sym(badge) : null;
+  const L = own && ownInner !== null ? cursorLayout(ownInner, own)
+    : arrowE && "hot" in arrowE && arrow !== null ? (badgeInner !== null ? badgeLayout(arrow, arrowE.hot, badgeInner) : cursorLayout(arrow, arrowE)) : null;
+  const imageSet = typeof CSS !== "undefined" && CSS.supports("cursor", `image-set(url("data:,x") 1x) 1 1, default`);
+  const v = L ? layoutCss(blockedLayout(L), "not-allowed", imageSet, SIZE) : null;
   made.set(key, v);
   return v;
 }

@@ -282,7 +282,8 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     const stored = dec(copy.get("workbench/app_state.json")!) as { version: string; content: { submodules: Record<string, { version: string; values: Record<string, Json> }> } };
     eq(typeof stored.version, "string", "模块的文件 = { version, content }");
     eq(JSON.stringify(stored.content.submodules.tool.values.tool), JSON.stringify((exportWorkbench(c.wb())["app_state"] as Record<string, Json>).tool), "导出的副本里也带着");
-    eq(JSON.stringify(stored.content.submodules.mode), '{"version":"1.0.0","values":{"mode":{}}}', "每个子模块一行 { version, values }；登记的键全部明写：没有值 = {}");
+    eq(JSON.stringify(stored.content.submodules.mode!.values), '{"mode":{}}', "每个子模块一行 { version, values }；登记的键全部明写：没有值 = {}");
+    assert(/^\d+\.\d+\.\d+$/.test(stored.content.submodules.mode!.version), "子模块的号 = 三个数（号是几由 keys.ts 定，这里不抄）");
   });
 
   it("画风工单第 1 刀：视图、AppState 的子模块各有自己的号——一个子模块版本不对只拒读这一个、带着，别的照读照存；分子模块之前存的文件 = 照默认开，老的键带着，之后照常存", async () => {

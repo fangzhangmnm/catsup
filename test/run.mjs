@@ -85,6 +85,7 @@ import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mj
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
 import "./kernel-cancel-and-keys.test.ts";   // 交互内核：取消的先后、右键页开着时按快捷键（输入模块施工单第 21 刀，2026-12-11 Opus）
 import "./dialog.test.ts";   // 弹窗：一条即时命令跑之前先填参数（绘制工单第 20 刀，2026-12-12 Fable）
+import "./tool-premise.test.ts";   // 工具的前提、工具护栏、光标打叉（绘制工单第 21 刀，2026-12-12 Fable）
 import "./input-long-press.test.ts";   // 输入模块：长按 → 右键，笔要先重按（施工单第 24 刀，2026-12-11 Opus）
 import "./on-screen-keys.test.ts";   // 屏幕上的修饰键：☰ 下面的 Shift、「…」钮（2026-12-11 Opus）
 import "./input-module-entry-guard.test.ts";   // 输入模块的入口：两个目录以外只从 input-abstraction/index.ts 取，设备层不认识上层（施工单第 11 刀，2026-12-11 Opus）
@@ -94,6 +95,7 @@ import "./tool-phonology.test.ts";   // 每把工具自己声明音系（输入�
 import "./tool-base.test.ts";   // 大刀第三十八刀：工具的底座三道常驻检查（经底座跑 = 直接跑、取消不留痕、锁着能选不能动）（2026-11-26 Opus）
 import "./tool-options-pinned-when.test.ts";   // 绘制工单第 19 刀：工具选项的声明 pinned、when；工具仪表盘的四串（2026-12-12 Opus）
 import "./color-panel.test.ts";   // 绘制工单第 24 刀：颜色的选项、取色面板指着谁、交互内核里的开关（2026-12-12 Fable）
+import "./paint-22-mode.test.ts";   // 绘制工单第 22 刀：模式、paint target、物件设置窗口「绘制」那一页（2026-12-12 Opus）
 import "./press-pulse-flag.test.ts";   // 笔尖闪一圈：输入抽象层只在判到的重按上带 hard（2026-12-11 Opus）
 import "./interaction-ui-interface.test.ts";   // UX 表第 33 件：交互内核和界面之间的抽象接口只过数据、界面零件只用接口（2026-12-01 Fable）
 import "./cursor-images.test.ts";   // 鼠标光标全部自己画：热点表、styles.css 不写裸关键字、零件库的光标都盖了（2026-12-10 Opus）

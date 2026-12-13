@@ -1,4 +1,5 @@
 import { type Version } from "../../backward-compatibility/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
 /** 定义上的 property：哪个 UV map → 怎么 unwrap、怎么 pack。 */
 export declare const UV_POLICY = "uv_policy";
 /** 1.0.0（2026-12-12，绘制工单第 15 刀）：取代 uv_layout（2.0.0，退役）。 */
@@ -41,6 +42,17 @@ export declare function readUvPolicyEntry(value: unknown, column: string): {
     readonly entry: UvPolicyEntry | null;
     readonly written: boolean;
 } | "unreadable";
+/** 往一个 UV map 的条目的一组里写几格要叫的 document.asset.set_property_values（一个调用一份 at、ids、values）。uv.unwrap 记方法和密度、物件设置窗口改一格都走这一份（绘制工单第 22 刀提出来的）。
+ *  · property 没写 = 整个 property 写上这一个条目；没有这个条目 = 条目新建；条目里没有这一组 = 这一组写上；不然 = 只写这几格。
+ *  · 条目新建 = 交给 UV 系统管的那一下：默认值明写进去（pack.margin = DEFAULT_PACK_MARGIN；给了的格盖过默认）。
+ *  · 读不懂 = "unreadable"（不写）。changed 空 = 没有要写的。值合不合法这里不查（写的人照 readUvPolicyEntry 的规矩给）。 */
+export declare function uvPolicyWrites(value: unknown, column: string, group: "unwrap" | "pack", changed: {
+    readonly [k: string]: Json;
+}): readonly {
+    readonly at: string[];
+    readonly ids: string[];
+    readonly values: Json[];
+}[] | "unreadable";
 /** 文档的登记单：uv_policy 的定义。只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 image_mapping、modifiers 同一个做法）。 */
 export declare const UV_REGISTRATION: Readonly<{
     name: "uv";
