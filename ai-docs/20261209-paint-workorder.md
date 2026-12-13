@@ -173,7 +173,7 @@
 - 跟着改的：`api/commands.md`、用语规范 tsv（新名字各加一行，重新生成）、数据契约那一页讲 `uv_layout` 的一段、大局图《绘制子系统》的 UV 系统那一格、三维仓 `CLAUDE.md` 绘制那一条。
 - 验收：现有的 UV 和绘制的测试改名之后照过（画一笔的结果不变）；新加：`uv.pack` 之后每个 chart 的位移是整数、没点名的 face 的 uv 一位不变；`uv.unwrap` 单独做完不动没点名的 face。
 - 收工时在这一页写一行：跑了哪一档测试、结果、在哪个提交上。
-- **收工（2026-12-12，Claude Fable 5.2）**：全套（`npm test`，一分钟那一档）1037 过、0 红，类型检查干净，在提交 b9e33e9d 上（分支 `paint-15-uv-system`）。做出来的样子 = 第二十节。
+- **收工（2026-12-12，Claude Fable 5.2）**：全套（`npm test`，一分钟那一档）1037 过、0 红，类型检查干净，在提交 04d72dac 上（分支 `paint-15-uv-system` 接到第 13 刀的 6e5c9d24 之后、合进 main 的那一个；接上之后全套照样 1037 过、0 红）。做出来的样子 = 第二十节。
 
 **第 16 刀 绘制系统：三条命令**（三维仓，开 worktree；等第 13、15 刀合回）
 - 起手读：这一节上面定了的设计；`src/systems/paint/commands.ts` 的 `paint.stroke`（先记 uv、铺、比较、清 texel 的那一段是这一刀的雏形）；`src/paint-blob/painting.ts` 的 `_edit`；派生数据 `src/derived-data/texel-owners/`；第 13 刀留下的动词的名字和参数。
