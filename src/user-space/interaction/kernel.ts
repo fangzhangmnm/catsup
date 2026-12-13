@@ -198,6 +198,8 @@ const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
 const OBJECT_POINT_ACTIVE = "object.pointActive", OBJECT_POINT_LAYER = "object.pointLayer";
 /** 跟着选区的小页上的钮交回的 id 的开头，后面跟着动作的名字。 */
 const PAGE_ITEM = "page:";
+/** 弹窗开着时提示行的按键提示。 */
+const DIALOG_KEYS = [{ keys: "回车", does: "确定" }, { keys: "Esc", does: "取消" }] as const;
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
 
@@ -243,7 +245,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
     const no = dialog.open(edit, afterDone);
     if (no !== null) { refuse(no); return; }
-    lastStep.dismiss(); popup = null; stale = true;
+    lastStep.dismiss(); popup = null;
+    say(`${edit.title}：改参数，画面跟着变`);
   };
   /** 弹窗开着：别的交互操作项、别的字段、清单都不收，说一句。 */
   const heldByDialog = (): boolean => { const n = dialog.now(); if (!n) return false; refuse(`先确定或者取消「${n.title}」`); return true; };
@@ -495,7 +498,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       pointerIcon: cursorTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 有自己光标的工具拿在手上（或者进着它的快捷工具）= 光标换成它的那一张（按图标名查图标库的热点表）
       pointerBadge: (() => { const id = st.shortcutTool ?? st.tool, icon = toolFace(id).icon; return cursorTools.has(id) || icon === "select" ? null : icon; })(),   // 带把手的工具：箭头 + 右下角标（选择本身不挂）
-      status: { text: note ?? st.hint, keys: st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },
+      status: { text: note ?? st.hint, keys: dialog.now() ? DIALOG_KEYS : st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },   // 弹窗开着：按键提示只有它的两样
       refused: refused && note === refused.text ? refused : null,
       chrome: chromeHidden ? "hidden" : "shown",
       viewNavigation: viewNavigation(),

@@ -711,7 +711,7 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 /* 弹窗：窗底下的一句为什么、确定和取消 */
 .dialog-pane { display: flex; flex-direction: column; gap: var(--gap-section); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
-.dialog-actions button { height: var(--field-h); padding: 0 12px; border-radius: var(--field-r); border: 1px solid var(--line, #d4d4d8); background: transparent; color: inherit; font-size: var(--fs-body); cursor: var(--cur-default, default); }
+.dialog-actions button { height: var(--field-h); padding: 0 12px; border-radius: var(--field-r); border: 1px solid var(--line, #d4d4d8); background: transparent; color: inherit; font-size: var(--fs-body); cursor: var(--cur-arrow, default); }
 .dialog-actions button.is-primary { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
 .float-title-menu { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; font: inherit; padding: 2px 6px; margin-left: -6px; border-radius: 6px; cursor: var(--cur-arrow, pointer); }
 .float-title-menu:hover { background: var(--hover); }
