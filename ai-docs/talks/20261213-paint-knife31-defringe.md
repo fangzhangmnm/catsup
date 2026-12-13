@@ -31,3 +31,22 @@ AI 的说法（对话里，没拍）：
 - 规矩重拟：「出门给别人取样的图（合成好的、导出的、交给显卡的），alpha 为 0 的 texel 的 RGB 用最近的不透明颜色填满（defringe / dilation）；项目文件里人画的图层不填。」
 
 没定：margin 默认 2 还是 4；规矩放家族根还是只放三维；WeebPaint 白底和合成图存不存 alpha 没查。
+
+## 第二轮（2026-12-13）
+
+user 的回话（原话）：
+- 「margin 2. 我抠。但是这个是auto pack可以调的。以后我们优化pack算法轮（记账wishlist）的时候做」
+- （UV 缝上 alpha 被平均、画到 chart 边上淡出）「这个当然要修，记账」
+- （三维没有白底，shader `mix(面的颜色, 画.rgb, 画.a)`）「这个不是要整改吗……我们现在的定义应该不是这个」
+- （开关放在材质上，默认 OPAQUE）「材质而不是图吗……先tentative，材质纪元再好好看。我们现在先默认alpha cutout?这个最universal，到时候我想认真做小红帽/宝可梦的时候确实是需要alpha cutout的，但是不需要transparent」
+- 「先记一下，我马上换fable」
+
+定了的：
+- margin 默认 2（`DEFAULT_PACK_MARGIN` 1 → 2，第 31 刀施工时改）；优化 pack 算法那一轮 = 愿望单第 18 件。
+- 默认 alpha cutout（tentative）；不做 transparent（BLEND）。
+
+记账、没定的（交给 Fable）：
+- **UV 缝上 alpha 被平均、画在 chart 边上淡出露出 face 颜色**：要修（user：「当然要修」）。只补 RGB 的 defringe 修不了这一条；怎么修（chart 外面的 alpha 也 dilation、还是别的）没定。
+- **「画盖在 face 颜色上」（render3.ts:240 的 mix）不是现在的定义，要整改**。现在的定义是什么，这一轮没去查数据契约（`ai-docs/20261209-paint-data-contract.md`），Fable 对一下。和「默认 alpha cutout」连着：cutout 下擦掉的地方是洞，不是 face 颜色。
+- 透明的开关放材质还是放图：tentative，材质纪元再定。
+- 规矩放家族根还是只放三维：没回。
