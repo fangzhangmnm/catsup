@@ -134,3 +134,13 @@ Fable 的说法（没拍）：
 - 一个读者读的是一组名字，由它自己声明。
 - 那个问法多一个参数：在哪个粒度上要（Blender 的 field 在 domain 上求值、Houdini 的 attribute promote、USD 的 interpolation）。
 - 读者分两种：纯函数的（撒草）可以是挂着的修改器；不是纯函数的（GPT-6、美工）是人点一次的动作、产出写进文件；接外部服务照家规要进白名单。
+
+## 十二、第十轮：官方词倾向 map（user 12-13）
+
+> 「我其实倾向于带有field语义的map，数学里面的map。吃进去一个复形/element吐出来一个value，反正texture这个词我不太喜欢用就是为了打破这个刻板印象」
+
+状态：user 倾向，没说定。
+
+Fable 的说法（没拍）：合适。定义域 = 这个物体的元素（整个物体、face、edge、point、corner、表面上的一点），值域 = 颜色、一个数、一段文字；逐图元的在代数拓扑里叫 k-cochain（仓里已有 selection cohomology 的说法），map 是连同逐点的 field 的总称；图形学本来就说 density map、height map；UV map、`image_mapping` 是同一家的词；和 `InteractionField` 不撞。要注意：口语里「xx map」常指那张图，用语规范里把定义写死（图只是三种载体之一）；代码里不叫裸的 `Map`；中文不翻译；texture 只留在渲染引擎的接口上。
+
+等 user 确认：官方词定成 map、中文不翻译；UV map 算不算其中一种。
