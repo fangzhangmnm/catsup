@@ -12,6 +12,7 @@
 
 - **做了的**：第 1 刀数据契约、第 2 刀内核架构、第 3 刀列属性继承规则补「夹在几个之间」、第 4 刀图和 `image_mapping` 进文档进显示、第 5 刀 UV 系统、第 6 刀「每一格归谁」和落点、第 7 刀探路（通）、第 8 刀「没有位置」只有一处读法（2026-12-10，第十四节）、第 9 刀归属的引用（2026-12-10，试行，第十五节）、第 10 刀 UV 系统记着每一列怎么铺（2026-12-10，第十六节）、第 11 刀绘制系统（2026-12-10，第十七节：脚本里能开始画、画一笔、撤销、存了再开）、第 14 刀共用显卡画面（2026-12-10，第十八节）、第 12 刀挪 point 时 corner 上的值（2026-12-10，第十九节）。每一刀做出来的样子在第七节往后。全套 953 过、4 红（第五节第 1 条）。
 - **剩下三刀**（第 24、25、26 刀，第三节；第 13、15、16、18、19、20、21、22、23 刀 12-12 做了：第 18 刀 = 第二十一节，第 16 刀 = 第二十二节，第 20 刀 = 第二十三节，第 19 刀 = 第二十四节，第 23 刀 = 第二十五节，第 21 刀 = 第二十六节，第 22 刀 = 第二十七节）。叫法：「catsup 绘制工单第 N 刀，做」。
+- **还没排进刀表、本轮必须做的**：edge padding、flange、chart 里面的细缝（第五节第 11 条，user 12-12「不拖延，本轮解决，验收的时候好好设计下并且排刀」）。验收时先设计、再排刀。
 - 在主仓 main 还是 worktree 做，user 每次定；user 没说 = main。同时做的刀各开 worktree。
 - 第 9、10、12、18 刀先出设计（第 13、15、16 刀的设计 2026-12-12 定了，第四节）：要点打在对话里（user 在 iPad 上看不了 ai-docs），user 看过了再写程序。
 - 主线比远端多三十来个提交、没推；版本号还是 v0.23.2。**下一次往开发版推之前**：升一次补丁号、重打包（第 4 刀起包里带着画画内核）、更新出过门的名字的登记。最晚在第 19 刀。
@@ -157,7 +158,7 @@
 - **「整格平移可以静默，重采样必须用户手动」落在结构上，不落在参数上**（user：「对」）：① `uv.pack` 只平移整数个 texel，所以 pack 之后搬 texel 一定是原样拷贝；② 程序自己叫的地方只对没有 uv 的 face unwrap（那里没有画），已经有画的 face 只 pack；对已经有画的 face 重新 unwrap 只有界面上人点的入口，那里选 `filter`。
 - **`uv_policy`**（取代 `uv_layout`；user：「uv_policy可以」；pack 的和 unwrap 的合住，名字不用 unwrap，因为 `uv.unwrap` 是不含 pack 的原子）：`"uv_policy": { "items": { "UVMap": { "unwrap": { "method": "per_face", "texel_density": 64 }, "pack": { "margin": 1 } } } }`。能配置；默认值在 UV map 第一次交给 UV 系统管的时候明写进条目；不设「系统挑最好的」这种值，新算法 = 新方法名。【AI 推的】`pack` 这一组现在只有 UV pack margin，它现在住在哪施工开头查。样子变了（不只是改名）：并进还开着的改名 major 轮（`api/open-major-round.txt`），不另升 major；界面上还没有画笔，用户手里没有带 `uv_layout` 的文件。
 - **照表搬 texel 做进画画内核**（user 12-12：「我们以后加功能必然要改画画内核，这个可以单独算一个工作，就是我们会连带着画画内核的开发，然后开发的时候要考虑合回weebpaint的可能性。所以不用外面加一大堆体外循环」）：画的包装不自己逐层读写 texel。内核现在有轴对齐的整张重采样（`algorithms/resample-bytes.ts`、`layerTiles.resizeAllLeaves`），新动词是它的一般形式。
-- **不做的**：两张 image 之间的搬（第 20 刀）；atlas 裁小；image 自己的 filter mode（像素风与否，记在 image 上，照 gamedev）和 bake margin——等显示支持平滑取样时一起做；复制 attribute 的元婴命令（等有手动编辑 uv 的界面）；直接叫 `uv.*` 改了有画的 UV map 不拦（UV 系统不知道 image）。face 搬走后老位置上的 texel 不清（12-09 的规矩）。
+- **不做的**：两张 image 之间的搬（第 20 刀）；atlas 裁小；image 自己的 filter mode（像素风与否，记在 image 上，照 gamedev）——等显示支持平滑取样时一起做；bake margin（edge padding）、flange 2026-12-12 改成本轮必须做，见第五节第 11 条；复制 attribute 的元婴命令（等有手动编辑 uv 的界面）；直接叫 `uv.*` 改了有画的 UV map 不拦（UV 系统不知道 image）。face 搬走后老位置上的 texel 不清（12-09 的规矩）。
 
 **画画内核怎么改**（user 12-12 定的态度；规矩全文 = 家族根 `CLAUDE.md`「画画内核是画画和三维共用的」）：改内核要 user 批，欢迎改；能只用画画自己的词（图层、蒙版、选区、texel、矩形、一张坐标的表、一步撤销）讲完的才进内核，三维的词（face、chart、UV map、`image_mapping`）在进内核之前由绘制系统翻译成表或者蒙版；画画自己暂时不用的照插件的标准写（自己一个模块，除了登记的地方没有别的文件引用它，画画仓有守卫）；要改画画已有的算法、速度 = 提给 user，user 到画画仓处理；动 ORA = 上报到画画那边。
 
@@ -268,7 +269,16 @@
 8. **公共随机走里 `mesh.transform`、`mesh.transformPoints`、`mesh.movePoints` 没有带着 `correctFaceAttributes: true` 走**（第 12 刀，2026-12-10）：这三条在随机走里和内存版对拍，内存版开中层时不递这个选项；往抽签里加一格会改掉随机序列。`mesh.cutLoop`、`mesh.insetFaces` 默认开着，随机走里走到的就是开着的样子（临时跳过吸附那一道之后 14 组走完，红的只有原来就有的那一处计数）。和第 1、7 条一起，这一期毕业之后做。
 
 10. **wishlist：搬 texel 的高阶 filter**（user 12-12：「复杂的样条差值可以wishlist」）：bicubic、Lanczos 这类样条插值，名字照 glTF / gamedev 的 filter mode 往后加（比如 `cubic`）；加在画画内核的 `warpByTable`（改内核要 user 批）和 `paint.remap`、`paint.unwrap_pack_remap` 的 `filter`。没排期。
-11. **搬 texel 读的分区现在按 face 分，有了跨几张 face 的 chart 之后要改成按 chart 分**（第 16 刀，2026-12-12，Claude Opus 5.5；user 12-12 问「每张face单独循环处理是图形学的标准做法吗，会在公用的边界和点上面撞车吗」）：写不撞车（每个目的 texel 只有一个主人）；读的时候一行只读 before 里归给它那张 face 的 texel。标准做法（Blender 烘焙到另一个 UV map、texture transfer）是 chart 里面当成连续的贴图读、只在 chart 边界上不越界。现在 `per_face` 一张 face = 一个 chart，两者一样；**什么时候必须动** = 第一个跨几张 face 的 chart 的 unwrap 方法进来的那一刀（不改的话 linear 在 chart 里面的共用边上混不过去，留一道细缝）；改的地方只有 `src/systems/paint/remap.ts` 交给内核的区号（内核只比号）。chart 外面的 gutter（edge padding / dilation）和显示的平滑取样一起做，第四节「不做的」里已经有。
+11. **本轮必须做：edge padding、flange、chart 里面的细缝——验收时设计、排刀，不拖到下一期**（user 12-12：「edge padding和flange是必备，可以考古一下weebpaint, 和edge padding和你说的细线的问题一起记账，不拖延，本轮解决，验收的时候好好设计下并且排刀」；早先 10-30 的讨论里已经记过「防渗色和带透明时的外扩边（flange / padding）是家规级的必须，不是选项」，见 `ai-docs/talks/20261030-material-epoch-attributes.md` 第 10 条，那一句是 AI 的转述）。记账：Claude Opus 5.5，2026-12-12。
+    - **三件事是什么**（都是渲染时双线性 / mipmap 取样会出的问题；现在显示是逐格取样，看不出来，平滑取样一开就露）：
+      - **edge padding（gutter、dilation）**：chart 外面的 texel（atlas 上没人的格、chart 之间的 UV pack margin）用 chart 边上的颜色往外填，取样时混进来的是自己的颜色，不是空白或者隔壁 chart。Blender 烘焙的 Margin（Extend / Adjacent Faces）就是这个。
+      - **flange（带透明时的外扩边）**：画里 alpha = 0 的 texel 的 RGB 用最近的不透明 texel 的颜色补上（alpha 不动），取样时不渗黑边、白边。
+      - **chart 里面的细缝**（第 16 刀问出来的）：搬 texel 时一行只读 before 里归给它那张 face 的 texel；标准做法是 chart 里面连续地读、只在 chart 边界上不越界。现在 `per_face` 一张 face = 一个 chart，所以没毛病；有了跨几张 face 的 chart，linear 在 chart 里面的共用边上混不过去，留一道细缝。改法 = `src/systems/paint/remap.ts` 交给内核的区号按 chart 分（内核只比号）。这就要 UV 系统对外答「每张 face 属于哪个 chart」（chart 是什么由 `uv_policy` 的 `unwrap.method` 定，第 15 刀）。edge padding 也要同一个答案（按 chart 往外推）。
+    - **WeebPaint 考古**（画画仓 `20260524 WeebPaint`；三维仓 `src/paint/kernel/` 里的内核拷贝有同样的文件）：
+      - **flange 已经有一份 = `src/backend/algorithms/defringe.ts` 的 `defringeAlphaZero`**（v0.9.13；user 2026-08-19 拍板「走导出选项，不进 lockAlpha」）：alpha = 0 的 texel 的 RGB 回填成最近（多源 BFS、4 邻、逐层）不透明 texel 的颜色，alpha 一个字节不动；只在**导出的字节**上做，因为画画内核合成时不保 alpha = 0 处的 RGB（按 alpha 归一会把它规范成 0）。导出菜单里是一个选项（`src/exporters.ts`、`src/export-import-menu.ts`）。
+      - **edge padding 的同一种算法 = 平涂分区的「洋葱剥皮」**（`src/backend/algorithms/flat-coloring/partition.ts` 的 `propagateUnderStrokes`）：多源 BFS 把每块区域的标签一层层推进没人的像素，推到两块之间的中线为止（城市距离、逐层、结果确定）；`regionMaskAt` 的 `bleedPx` = 往外推几格的上限（−1 = 推到中线）。换成三维的词：区域 = chart，没人的像素 = gutter，推到中线 = Blender 的 Extend 到相邻 chart 的一半。
+      - 液化的 `boundaryModes`（`src/plugins/liquify.ts`：edge = 边界像素往外拉长、clip = 外面什么都不进、import = 把外面的拉进来）是同一类「取样碰到边界怎么办」的选择，可以拿来对照 filter 碰到 chart 边界时的行为。
+    - **验收时要定的（【AI 列的】，没有答案）**：① padding、flange 存进 ORA（写进图层的像素，Blender 烘焙的做法），还是派生出来（交给显示的贴图、导出 glb 时现算，WeebPaint defringe 的做法）——碰到「文件就是语义」和「派生数据」两条，存进去的话一笔、一次搬 texel 之后谁来重填；② 往外推几格：推到中线、还是照 `uv_policy.pack.margin`、还是另立一格；③ 「按 chart 往外推」「alpha 为 0 的往外补」算不算能只用画画的词讲完的内核算法（区号表 + texel），进内核要 user 批；defringe 已经在内核里，可以直接拿；④ UV 系统怎么对外交「face → chart」（派生数据，还是 UV 系统的一个读法）；⑤ 和显示的平滑取样、image 自己的 filter mode 是不是同一刀。
 
 ## 六、和老的画画的关系
 
