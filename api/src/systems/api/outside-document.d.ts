@@ -1,8 +1,8 @@
 import type { Version } from "../../backward-compatibility/index.ts";
 import { type Args, type Param } from "./parameter-schema.ts";
-/** 一条的对外的样子（命令清单、升号时的对照读这一半）。 */
-export interface ApiOutsideInfo {
-    readonly name: string;
+/** 一条的对外的样子（命令清单、升号时的对照读这一半）。N = 名字的字面量类型（总接线的静态检查用，见 OutsideModulesMatchCommandMap）；不写 = 只知道是字符串。 */
+export interface ApiOutsideInfo<N extends string = string> {
+    readonly name: N;
     /** 一句说明，英文，给开发的人和脚本看。交回什么写在这里。 */
     readonly doc: string;
     readonly params: {
@@ -10,17 +10,17 @@ export interface ApiOutsideInfo {
     };
 }
 /** 一条的登记：对外的样子 + 做法。交回的是普通数据。 */
-export interface ApiOutsideSpec extends ApiOutsideInfo {
+export interface ApiOutsideSpec<N extends string = string> extends ApiOutsideInfo<N> {
     run(args: Args): Promise<unknown>;
 }
-/** 一个模块对外的样子（一个前缀一个）：号是它自己的三个数，意思同 ApiModule.version。 */
-export interface ApiOutsideSurface {
+/** 一个模块对外的样子（一个前缀一个）：号是它自己的三个数，意思同 ApiModule.version。N 同 ApiOutsideInfo。 */
+export interface ApiOutsideSurface<N extends string = string> {
     readonly prefix: string;
     readonly version: Version;
-    readonly entries: readonly ApiOutsideInfo[];
+    readonly entries: readonly ApiOutsideInfo<N>[];
 }
-export interface ApiOutsideModule extends ApiOutsideSurface {
-    readonly entries: readonly ApiOutsideSpec[];
+export interface ApiOutsideModule<N extends string = string> extends ApiOutsideSurface<N> {
+    readonly entries: readonly ApiOutsideSpec<N>[];
 }
 /** 名字 → 参数类型（这一类的；给 API 加类型的工单第 3 刀，2026-12-12 Claude Opus 5.5）。这里是空的：每个模块在自己的文件里用 declaration merging 往里登记
  *  （`declare module "../api/outside-document.ts" { interface ApiOutsideCommandMap extends CommandMapOf<typeof 自己的声明> {} }`）。
@@ -28,6 +28,17 @@ export interface ApiOutsideModule extends ApiOutsideSurface {
  *  并成一张，appendCommand("doc.save") 就编译得过、到运行时才抛「没有这条命令」。 */
 export interface ApiOutsideCommandMap {
 }
+type OutsideNames<M> = M extends ApiOutsideSurface<infer N> ? N : never;
+/** 总接线的静态检查（同 ./registry.ts 的 ModulesMatchCommandMap；给 API 加类型的工单第 6 刀，2026-12-12 Claude Opus 5.5）：
+ *  名单里各模块的条目名并起来 = keyof ApiOutsideCommandMap，一字不差 = true；差了 = 一个写着差在哪的类型（true 赋不进去，编译不过）。
+ *  用法：`const X: OutsideModulesMatchCommandMap<typeof 名单> = true;`。名单里有一个模块没带着名字的字面量类型（标成了光的 ApiOutsideSurface）= 也不过。 */
+export type OutsideModulesMatchCommandMap<L extends readonly ApiOutsideSurface[]> = [
+    keyof ApiOutsideCommandMap
+] extends [OutsideNames<L[number]>] ? [OutsideNames<L[number]>] extends [keyof ApiOutsideCommandMap] ? true : {
+    readonly registeredButNotInApiOutsideCommandMap: Exclude<OutsideNames<L[number]>, keyof ApiOutsideCommandMap>;
+} : {
+    readonly inApiOutsideCommandMapButNotRegistered: Exclude<keyof ApiOutsideCommandMap, OutsideNames<L[number]>>;
+};
 export declare class OutsideDocumentRegistry {
     #private;
     /** 名字不合规矩、不在自己的前缀下面、重了，参数的 schema写错 = 当场抛。 */
@@ -46,3 +57,4 @@ export declare class OutsideDocumentRegistry {
         readonly version: Version;
     }[];
 }
+export {};

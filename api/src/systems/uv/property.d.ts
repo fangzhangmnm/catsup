@@ -1,37 +1,51 @@
 import { type Version } from "../../backward-compatibility/index.ts";
-/** 定义上的 property：角上的哪一列 → 怎么自动 pack。 */
-export declare const UV_LAYOUT = "uv_layout";
-export declare const UV_LAYOUT_VERSION: Version;
+/** 定义上的 property：哪个 UV map → 怎么 unwrap、怎么 pack。 */
+export declare const UV_POLICY = "uv_policy";
+/** 1.0.0（2026-12-12，绘制工单第 15 刀）：取代 uv_layout（2.0.0，退役）。 */
+export declare const UV_POLICY_VERSION: Version;
 /** 一个一个条目放在值里的哪个键。 */
-export declare const UV_LAYOUT_ITEMS = "items";
-/** 条目里的键。 */
-export declare const LAYOUT_ENTRY: Readonly<{
+export declare const UV_POLICY_ITEMS = "items";
+/** 条目里的两组、组里的键。 */
+export declare const POLICY_GROUP: Readonly<{
+    readonly unwrap: "unwrap";
+    readonly pack: "pack";
+}>;
+export declare const UNWRAP_KEY: Readonly<{
     readonly method: "method";
     readonly density: "texel_density";
 }>;
-/** method 的两个词。 */
-export declare const LAYOUT_METHOD: Readonly<{
+export declare const PACK_KEY: Readonly<{
+    readonly margin: "margin";
+}>;
+/** unwrap.method 的两个词。 */
+export declare const UNWRAP_METHOD: Readonly<{
     readonly perFace: "per_face";
     readonly manual: "manual";
 }>;
-export declare const isLayoutMethod: (m: unknown) => boolean;
-/** 读出来的一个条目：没写的那一格 = undefined。method 是文件里写的词，原样（这个程序认不认识由用它的人看）。 */
-export interface UvLayoutEntry {
+export declare const isUnwrapMethod: (m: unknown) => boolean;
+/** 条目新建时写进 pack.margin 的数：留 1 个 texel，贴图取样时一个 chart 的边不沾到旁边那一个的颜色（名字 user 2026-12-10 定；补边做了之后再看这个数）。 */
+export declare const DEFAULT_PACK_MARGIN = 1;
+/** 读出来的一个条目：没写的那一格 = undefined；没写的组 = 那一组的格都是 undefined。method 是文件里写的词，原样（认不认识由用它的人看）。 */
+export interface UvPolicyEntry {
     readonly method: string | undefined;
     readonly density: number | undefined;
+    readonly margin: number | undefined;
+    /** 条目里写着这一组没有（写的人要知道往哪一级写）。 */
+    readonly hasUnwrap: boolean;
+    readonly hasPack: boolean;
 }
-/** uv_layout 的值里这一列的条目。
- *  · property 没写、items 里没有这一列 = null（没有指派）；`written` 说 property 写着没有（写条目的人要知道往哪一级写）。
- *  · 整个值不是字典、items 不是字典、条目不是字典、method 不是字符串、density 不是正的有限的数 = "unreadable"。 */
-export declare function readUvLayoutEntry(value: unknown, column: string): {
-    readonly entry: UvLayoutEntry | null;
+/** uv_policy 的值里这个 UV map 的条目。
+ *  · property 没写、items 里没有这个 UV map = null（没有指派）；`written` 说 property 写着没有。
+ *  · 整个值、items、条目、组不是字典，method 不是字符串，texel_density 不是正的有限的数，margin 不是不为负的整数 = "unreadable"。 */
+export declare function readUvPolicyEntry(value: unknown, column: string): {
+    readonly entry: UvPolicyEntry | null;
     readonly written: boolean;
 } | "unreadable";
-/** 文档的登记单：uv_layout 的定义。只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 image_mapping、modifiers 同一个做法）。 */
+/** 文档的登记单：uv_policy 的定义。只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 image_mapping、modifiers 同一个做法）。 */
 export declare const UV_REGISTRATION: Readonly<{
     name: "uv";
     properties: Readonly<{
-        uv_layout: Version;
+        uv_policy: Version;
     }>;
     definitionOnly: readonly string[];
 }>;

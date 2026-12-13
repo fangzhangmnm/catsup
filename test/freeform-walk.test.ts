@@ -581,8 +581,9 @@ describe("绘制工单第 5 刀：uv.* 进公共随机走", () => {
     const make = (extra: readonly Registration[]): Document => userMaker(false, [], true)([...extra, MODIFIERS_REGISTRATION as Registration]);
     const r = walkDocument({ make, seeds: [91, 92, 93, 94, 95, 96], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(14).fill(UV_ACTION)], calls: meshCall, opening: userOpening(false) });
     eq(r.steps, 900, "6 × 150");
-    for (const k of ["uv.layout", "uv.snap"]) assert((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
-    for (const k of ["uv.layout:uvLayoutNotAssigned", "uv.layout:uvLayoutManual", "uv.layout:noDensity", "uv.layout:uvColumnNotRight", "uv.layout:faceNotFound"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
+    for (const k of ["uv.unwrap_pack", "uv.snap"]) assert((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
+    for (const k of ["uv.unwrap", "uv.pack"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真做成过：${J(UV_SEEN)}`);   // 第 15 刀：这两条走得少（只给没有 uv 的面、要有条目），做成过就够
+    for (const k of ["uv.unwrap_pack:uvPolicyNotAssigned", "uv.unwrap_pack:uvPolicyManual", "uv.unwrap_pack:noDensity", "uv.unwrap_pack:uvColumnNotRight", "uv.unwrap_pack:faceNotFound"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
     console.log(`    uv.* 走到的：${J(UV_SEEN)}`);
   });
 });

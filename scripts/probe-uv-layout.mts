@@ -3,7 +3,7 @@
 //   三张图，同一份几何（2 × 1 × 0.5 米的方块，一米 16 格）：
 //     1-first.svg     头一次铺（给了密度）：六张面各占一块。
 //     2-keep.svg      倒角两条边、挤出一张面之后（长出来的面没有位置）不给密度再铺（keep）：老面一格不动（灰），新面（蓝）躲开老面、密度照老面。
-//     3-move.svg      重排（existing: "move"）：每张面都重新找地方，形状不变。
+//     3-move.svg      重排（uv.pack 不点名）：每张面都重新找地方，形状不变。
 //   一格 = 画布上的一个像素；细线 = 格子；面上的数 = 面的行号。
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import type { Document } from "../src/document-model/document/index.ts";
@@ -55,12 +55,12 @@ function draw(file: string, title: string, fresh: ReadonlySet<number>): void {
   console.log(`${file}: ${title} · ${w} × ${h} · ${P.size} faces`);
 }
 
-const first = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }])[0];
+const first = (api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }])[0];
 draw("1-first.svg", "头一次铺（一米 16 格）", new Set(first.placed));
 api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0, 5], width: 0.2 } }]);
 api.runGesture([{ name: "mesh.extrude_faces", args: { asset: ROOT, faces: [1], along: 0.25 } }]);
 console.log("after edits:", api.lastComments().map((c) => c.code).join(" ") || "ok");
-const keep = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }])[0];
+const keep = (api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }])[0];
 draw("2-keep.svg", "改了几刀之后再铺（keep）：蓝 = 这一次铺的", new Set(keep.placed));
-const move = (api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, existing: "move" } }]) as [{ placed: number[] }])[0];
-draw("3-move.svg", "重排（move）：每张面都重新找地方", new Set(move.placed));
+const move = (api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }])[0];
+draw("3-move.svg", "重排（uv.pack）：每张面都重新找地方", new Set(move.moved));

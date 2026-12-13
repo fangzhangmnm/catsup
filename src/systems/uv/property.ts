@@ -1,54 +1,74 @@
-// src/systems/uv/property.ts —— UV 系统定义的 property：uv_layout（住 mesh 的定义）。名字、号、值长什么样、怎么读一个条目。
-// created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 10 刀；设计在对话里给 user 看过，工单第二节第 20、21 条）。
-// user 12-10：「开始画是一个操作，可以马后炮设置铺的方法，然后记住后面也这样」「密度和铺的方法继承 UV 系统定义的一个 property 可以」「手动也是一种，手动的话就是说它不会自动铺。要用户自己编辑」。
+// src/systems/uv/property.ts —— UV 系统定义的 property：uv_policy（住 mesh 的定义）。名字、号、值长什么样、怎么读一个条目。
+// created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 10 刀，那时叫 uv_layout）。
+// 2026-12-12 改成 uv_policy（绘制工单第 15 刀，Claude Fable 5.2；设计 = 工单第四节「第 13、15、16 刀」，user 12-12：「uv_policy可以」）：
+//   unwrap 的设置和 pack 的设置分成两组住同一个条目；名字不用 unwrap，因为 uv.unwrap 是不含 pack 的原子。
+// user 12-10：「开始画是一个操作，可以马后炮设置铺的方法，然后记住后面也这样」「手动也是一种，手动的话就是说它不会自动铺。要用户自己编辑」。
 // 样子：
-//   "uv_layout": { "items": { "UVMap": { "method": "per_face", "texel_density": 64 }, "UVMap.001": { "method": "manual" } } }
-//     · items 里一个键 = 角上一列的列名；值 = 一个条目。一个条目 = 一次指派：「这一列由 UV 系统照这个方法、这个密度自动 pack」。
-//     · method：per_face = 每张面一个 chart（./flatten.ts 摊平，小库 uv-packing 找地方）；manual = UV 系统不自动 pack，人自己编辑。
-//     · density：面上每一米对着这一列的多少个单位（这一列的单位写在列自己的声明里；单位是 px 的列 = texel density，一米多少像素）。正的有限的数；可以不写。
-//     · 没有条目的列 = 没有指派：UV 系统不对它自动做任何事（user 12-10：没有条目的列当成手动）。条目不说「这一列是 UV」——哪一列是 UV 只有 image_mapping 说。
-//     · 条目里别的键这个程序不认识：不读，留在原处（写的时候只写 method、density 两个键）。
+//   "uv_policy": { "items": { "UVMap": { "unwrap": { "method": "per_face", "texel_density": 64 }, "pack": { "margin": 1 } }, "UVMap.001": { "unwrap": { "method": "manual" }, "pack": { "margin": 1 } } } }
+//     · items 里一个键 = 一个 UV map（角上一列的列名）；值 = 一个条目 = 一次指派：「这个 UV map 由 UV 系统照这些设置 unwrap、pack」。
+//     · unwrap.method：per_face = 每张 face 一个 chart（./flatten.ts 摊平）；manual = UV 系统不 unwrap、不 pack，人自己编辑。
+//       chart 是什么由 method 定：per_face 的 chart 就是一张 face（uv.pack 照这个认 chart，不从 uv 的值里猜岛）。
+//     · unwrap.texel_density：面上每一米对着这一列的多少个单位（单位是 px 的列 = 一米多少 texel）。正的有限的数；可以不写（不写 = unwrap 不做，不估）。
+//     · pack.margin：UV pack margin，atlas 里两个 chart 之间至少隔几个单位。不为负的整数。
+//     · 默认值在这个 UV map 第一次交给 UV 系统管的那一下（条目新建）明写进条目：pack.margin = DEFAULT_PACK_MARGIN。之后读的时候没有「没写 = 某个数」。
+//     · 没有条目的 UV map = 没有指派：UV 系统不对它做任何事（user 12-10：没有条目的列当成手动）。条目不说「这一列是 UV」——哪一列是 UV 只有 image_mapping 说。
+//     · 条目里、组里别的键这个程序不认识：不读，留在原处（写的时候只写认识的键）。
 // 元婴只知道它是 property（真相，进文件、进撤销），不知道意思。意思是 UV 系统定的，所以定义（名字 → 号）写在这里，随登记单交给文档的口。
-// 读到不对劲的不替人修：整个值、items、这一个条目的样子不对 = "unreadable"，uv.layout 一格不写、说一句。
+// 读到不对劲的不替人修：整个值、items、条目、组的样子不对 = "unreadable"，命令一格不写、说一句。
 // 这个文件不碰浏览器，不 import 用户态，不认识图、image_mapping、绘制系统。
 import { version, type Version } from "../../backward-compatibility/index.ts";
 
-/** 定义上的 property：角上的哪一列 → 怎么自动 pack。 */
-export const UV_LAYOUT = "uv_layout";
-export const UV_LAYOUT_VERSION: Version = version(2, 0, 0);   // 2.0.0（2026-12-11，改名施工）：条目里的 density 改叫 texel_density（和 uv.layout 的参数同一个词），没有转换
+/** 定义上的 property：哪个 UV map → 怎么 unwrap、怎么 pack。 */
+export const UV_POLICY = "uv_policy";
+/** 1.0.0（2026-12-12，绘制工单第 15 刀）：取代 uv_layout（2.0.0，退役）。 */
+export const UV_POLICY_VERSION: Version = version(1, 0, 0);
 /** 一个一个条目放在值里的哪个键。 */
-export const UV_LAYOUT_ITEMS = "items";
-/** 条目里的键。 */
-export const LAYOUT_ENTRY = Object.freeze({ method: "method", density: "texel_density" } as const);
-/** method 的两个词。 */
-export const LAYOUT_METHOD = Object.freeze({ perFace: "per_face", manual: "manual" } as const);
-export const isLayoutMethod = (m: unknown): boolean => m === LAYOUT_METHOD.perFace || m === LAYOUT_METHOD.manual;
+export const UV_POLICY_ITEMS = "items";
+/** 条目里的两组、组里的键。 */
+export const POLICY_GROUP = Object.freeze({ unwrap: "unwrap", pack: "pack" } as const);
+export const UNWRAP_KEY = Object.freeze({ method: "method", density: "texel_density" } as const);
+export const PACK_KEY = Object.freeze({ margin: "margin" } as const);
+/** unwrap.method 的两个词。 */
+export const UNWRAP_METHOD = Object.freeze({ perFace: "per_face", manual: "manual" } as const);
+export const isUnwrapMethod = (m: unknown): boolean => m === UNWRAP_METHOD.perFace || m === UNWRAP_METHOD.manual;
+/** 条目新建时写进 pack.margin 的数：留 1 个 texel，贴图取样时一个 chart 的边不沾到旁边那一个的颜色（名字 user 2026-12-10 定；补边做了之后再看这个数）。 */
+export const DEFAULT_PACK_MARGIN = 1;
 
 type Dict = { readonly [k: string]: unknown };
 const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** 读出来的一个条目：没写的那一格 = undefined。method 是文件里写的词，原样（这个程序认不认识由用它的人看）。 */
-export interface UvLayoutEntry { readonly method: string | undefined; readonly density: number | undefined }
+/** 读出来的一个条目：没写的那一格 = undefined；没写的组 = 那一组的格都是 undefined。method 是文件里写的词，原样（认不认识由用它的人看）。 */
+export interface UvPolicyEntry {
+  readonly method: string | undefined;
+  readonly density: number | undefined;
+  readonly margin: number | undefined;
+  /** 条目里写着这一组没有（写的人要知道往哪一级写）。 */
+  readonly hasUnwrap: boolean;
+  readonly hasPack: boolean;
+}
 
-/** uv_layout 的值里这一列的条目。
- *  · property 没写、items 里没有这一列 = null（没有指派）；`written` 说 property 写着没有（写条目的人要知道往哪一级写）。
- *  · 整个值不是字典、items 不是字典、条目不是字典、method 不是字符串、density 不是正的有限的数 = "unreadable"。 */
-export function readUvLayoutEntry(value: unknown, column: string): { readonly entry: UvLayoutEntry | null; readonly written: boolean } | "unreadable" {
+/** uv_policy 的值里这个 UV map 的条目。
+ *  · property 没写、items 里没有这个 UV map = null（没有指派）；`written` 说 property 写着没有。
+ *  · 整个值、items、条目、组不是字典，method 不是字符串，texel_density 不是正的有限的数，margin 不是不为负的整数 = "unreadable"。 */
+export function readUvPolicyEntry(value: unknown, column: string): { readonly entry: UvPolicyEntry | null; readonly written: boolean } | "unreadable" {
   if (value === undefined) return { entry: null, written: false };
-  if (!isDict(value) || !isDict(value[UV_LAYOUT_ITEMS])) return "unreadable";
-  const items = value[UV_LAYOUT_ITEMS] as Dict;
+  if (!isDict(value) || !isDict(value[UV_POLICY_ITEMS])) return "unreadable";
+  const items = value[UV_POLICY_ITEMS] as Dict;
   if (!Object.prototype.hasOwnProperty.call(items, column)) return { entry: null, written: true };
   const raw = items[column];
   if (!isDict(raw)) return "unreadable";
-  const method = raw[LAYOUT_ENTRY.method], density = raw[LAYOUT_ENTRY.density];
+  const u = raw[POLICY_GROUP.unwrap], p = raw[POLICY_GROUP.pack];
+  if ((u !== undefined && !isDict(u)) || (p !== undefined && !isDict(p))) return "unreadable";
+  const method = u?.[UNWRAP_KEY.method], density = u?.[UNWRAP_KEY.density], margin = p?.[PACK_KEY.margin];
   if (method !== undefined && typeof method !== "string") return "unreadable";
   if (density !== undefined && !(typeof density === "number" && Number.isFinite(density) && density > 0)) return "unreadable";
-  return { entry: { method: method as string | undefined, density: density as number | undefined }, written: true };
+  if (margin !== undefined && !(typeof margin === "number" && Number.isInteger(margin) && margin >= 0)) return "unreadable";
+  return { entry: { method: method as string | undefined, density: density as number | undefined, margin: margin as number | undefined, hasUnwrap: u !== undefined, hasPack: p !== undefined }, written: true };
 }
 
-/** 文档的登记单：uv_layout 的定义。只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 image_mapping、modifiers 同一个做法）。 */
+/** 文档的登记单：uv_policy 的定义。只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 image_mapping、modifiers 同一个做法）。 */
 export const UV_REGISTRATION = Object.freeze({
   name: "uv",
-  properties: Object.freeze({ [UV_LAYOUT]: UV_LAYOUT_VERSION }),
-  definitionOnly: Object.freeze([UV_LAYOUT]),
+  properties: Object.freeze({ [UV_POLICY]: UV_POLICY_VERSION }),
+  definitionOnly: Object.freeze([UV_POLICY]),
 });

@@ -31,14 +31,14 @@ export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiC
             readonly kind: "string";
         };
         readonly optional: true;
-        readonly doc: "How the UV system lays this UV map out (uv.layout's method). Default: the method in the UV map's uv_layout entry; for a UV map made here, per_face.";
+        readonly doc: "How the UV system unwraps this UV map (uv.unwrap_pack's method). Default: the method in the UV map's uv_policy entry; for a UV map made here, per_face.";
     };
     readonly texel_density: {
         readonly schema: {
             readonly kind: "number";
         };
         readonly optional: true;
-        readonly doc: "Texels per meter of surface (uv.layout's texel_density). Default: the texel_density in the UV map's uv_layout entry.";
+        readonly doc: "Texels per meter of surface (uv.unwrap_pack's texel_density). Default: the texel_density in the UV map's uv_policy entry.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.stroke", {
     readonly asset: {

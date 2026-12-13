@@ -81,6 +81,7 @@
   - `uv` 写的列不在、种类不对 = 同上，断了。
   - 一行里多出不认识的键 = 带着。`items` 里的行都读不懂、`items` 不是字典 = 这个 property 坏了，照文件协议在门口列给人看。
 - **画布多大、占着哪里不存**（user：「画布能不存旧不存」）：多大在贴图的字节里；占着哪里从 UV 列算。**铺的方法和密度是设置，存**（2026-12-10 改，绘制工单第 10 刀；user 12-10：「开始画是一个操作，可以马后炮设置铺的方法，然后记住后面也这样」）：定义上的 property `uv_layout`，UV 系统定义，1.0.0，只住定义——`"uv_layout": { "items": { "UVMap": { "method": "per_face", "density": 64 } } }`。键 = 角上那一列的列名；`method` = `per_face`（每张面一个 chart）/ `manual`（UV 系统不自动 pack）；`density` = 面上每一米对着这一列的多少个单位（`px` 的列 = texel density），可以不写。没有条目的列 = 没有指派，UV 系统不对它自动做任何事。条目不说「这一列是 UV」。读不懂的条目不替人修。主人 = `src/systems/uv/property.ts`。
+  - **2026-12-12 改成 `uv_policy`（绘制工单第 15 刀，Claude Fable 5.2；user 12-12：「uv_policy可以」）**：`uv_layout` 退役（文件里还有的话 = 不认识的 property，原样带着），取代它的是 `uv_policy` 1.0.0，只住定义——`"uv_policy": { "items": { "UVMap": { "unwrap": { "method": "per_face", "texel_density": 64 }, "pack": { "margin": 1 } } } }`。键 = UV map 的名字；`unwrap` 一组 = `method`（`per_face` = 每张 face 一个 chart，chart 是什么由它定 / `manual` = UV 系统不 unwrap、不 pack）、`texel_density`（可以不写，不写 = unwrap 不做）；`pack` 一组 = `margin`（UV pack margin，不为负的整数）。条目新建的那一下（UV map 第一次交给 UV 系统管）`pack.margin` 明写成 1，之后读的时候没有「没写 = 某个数」。上面这一段讲 `uv_layout` 的是改之前的样子。
 
 ## 四、图这样东西的 JSON（asset 类型 `textures` 改叫 `images`）
 

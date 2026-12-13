@@ -13,7 +13,7 @@ import type { Document } from "../src/document-model/document/index.ts";
 import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage, type ImagePixels } from "../src/systems/paint/index.ts";
-import { UV_LAYOUT } from "../src/systems/uv/index.ts";
+import { UV_POLICY } from "../src/systems/uv/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -93,13 +93,13 @@ function checkAgainstBrute(d: Document, tips: Float64Array, shape: TipShape, wha
 
 describe("绘制工单第 11 刀：开始画", () => {
   it("paint.add_image：建列、铺、记方法和密度、建图、image_mapping 写上归属的引用；图一开始 = 这一列占着的范围；撤销回到之前", () => {
-    const s = scene(), before = { mapping: propertyOf(s.d, IMAGE_MAPPING), layout: propertyOf(s.d, UV_LAYOUT) };
+    const s = scene(), before = { mapping: propertyOf(s.d, IMAGE_MAPPING), layout: propertyOf(s.d, UV_POLICY) };
     const out = start(s) as { image: string; uv: string; width: number; height: number };
     eq(out.uv, COL); eq(out.image, IMAGE);
     const o = owners(s.d);
     eq(out.width, o.width); eq(out.height, o.height);
     assert(o.polygons.length === 6, `六张面都有位置（${o.polygons.length}）`);
-    eq(propertyOf(s.d, UV_LAYOUT), JSON.stringify({ items: { [COL]: { method: "per_face", texel_density: DENSITY } } }));
+    eq(propertyOf(s.d, UV_POLICY), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: DENSITY }, pack: { margin: 1 } } } }));
     eq(JSON.stringify(readImageMapping((s.d.reader.find(ROOT, []) as Record<string, unknown>)[IMAGE_MAPPING])), JSON.stringify([{ name: "color", uv: COL, image: IMAGE }]));
     eq(JSON.stringify(s.d.dependency.ownedBy(IMAGE as Guid).map((x) => x.guid)), JSON.stringify([ROOT]), "图归这个定义");
     const p = paintingOf(s.d);
@@ -107,7 +107,7 @@ describe("绘制工单第 11 刀：开始画", () => {
     assert(pictureOf(s.d).rgba.every((v) => v === 0), "一开始是空白的");
     eq(s.d.undo(), true);
     eq(s.d.reader.has(IMAGE as Guid), false, "撤销：图没了");
-    eq(propertyOf(s.d, IMAGE_MAPPING), before.mapping); eq(propertyOf(s.d, UV_LAYOUT), before.layout);
+    eq(propertyOf(s.d, IMAGE_MAPPING), before.mapping); eq(propertyOf(s.d, UV_POLICY), before.layout);
     eq(s.d.reader.table(ROOT, "corner")!.columns().some((c) => c.name === COL), false, "撤销：列没了");
   });
   it("这一行已经有图 = 不做，说 semanticTaken；方法给 manual = 一张不铺，图 1 × 1", () => {
@@ -117,7 +117,7 @@ describe("绘制工单第 11 刀：开始画", () => {
     const m = scene();
     const out = start(m, { method: "manual" }) as { width: number; height: number };
     eq(out.width, 1); eq(out.height, 1);
-    eq(propertyOf(m.d, UV_LAYOUT), JSON.stringify({ items: { [COL]: { method: "manual", texel_density: DENSITY } } }));
+    eq(propertyOf(m.d, UV_POLICY), JSON.stringify({ items: { [COL]: { unwrap: { method: "manual", texel_density: DENSITY }, pack: { margin: 1 } } } }));
   });
 });
 
@@ -179,8 +179,8 @@ describe("绘制工单第 11 刀：一笔", () => {
     eq(owners(s.d).polygons.length, 6, "撤销：新面又没有位置了");
     same(pictureOf(s.d).rgba, kept.rgba, "撤销：像素回到那一笔之前");
     // 改成手动：不铺，说一句，一格不画
-    run(s, { name: "uv.layout", args: { asset: ROOT, uv_map: COL, method: "manual" } });
-    eq(stroke(s, far), 0); eq(said(s), "uvLayoutManual");
+    run(s, { name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "manual" } });
+    eq(stroke(s, far), 0); eq(said(s), "uvPolicyManual");
     eq(owners(s.d).polygons.length, 6, "手动的列上新面照旧没有位置");
   });
   it("这一行没有图、图还收着 = 不做，说一句", () => {

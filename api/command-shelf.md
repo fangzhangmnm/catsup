@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 108 条命令：上架了 37 条，没上架 71 条，不上架 0 条。
+一共 112 条命令：上架了 37 条，没上架 75 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -55,7 +55,7 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（71 条）
+## 没上架：还没有不靠键盘的入口（75 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -120,16 +120,20 @@
 | `mesh.to_sphere` | Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them. |
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transform_all` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
-| `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and lays out every face that has no UVs in it (uv.layout, with the method and texel_density given here, which the UV map's uv_layout entry then remembers). |
+| `modifier.copy_all` | Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. |
+| `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (uv.unwrap_pack, with the method and texel_density given here, which the UV map's uv_policy entry then remembers). |
 | `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
+| `part.align_axes` | Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). |
 | `part.create_parent` | Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
 | `part.duplicate` | Places each of the given parts once more: the same asset, the same overrides, a new guid. |
 | `part.explode` | Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. |
 | `part.set_transform` | Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. |
 | `selection.delete` | Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.delete_elements); selected parts are taken out of the selection and deleted from the owner's parts. |
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |
-| `uv.layout` | Lays faces out: gives each face UVs in the atlas and writes them into the UV map (a corner attribute) (every corner of a laid-out face is written). |
+| `uv.pack` | Packs charts: moves the charts of the given faces to free places in the atlas, each by whole texels only (shapes do not change, so the texels under them can be copied as they are). |
 | `uv.snap` | Snaps positions to the grid: every corner of the given faces moves to the nearest whole texel (u and v each rounded). |
+| `uv.unwrap` | Unwraps faces: gives each given face the shape of its chart in the UV map, without looking for a place (charts unwrapped alone lie on top of each other at the top-left corner of the atlas; uv.pack places them). |
+| `uv.unwrap_pack` | Unwraps and packs faces: gives each given face UVs in the atlas, its chart unwrapped (as uv.unwrap) and placed (as uv.pack) clear of every face not given, which stays exactly where it is. |
 
 ## 不上架（0 条）
 

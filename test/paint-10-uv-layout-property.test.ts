@@ -1,4 +1,5 @@
-// test/paint-10-uv-layout-property.test.ts —— 绘制工单第 10 刀的验收：定义上的 property uv_layout（一列一个条目：method、density），uv.layout 照它办、给了的记进去。
+// test/paint-10-uv-layout-property.test.ts —— 绘制工单第 10 刀的验收：定义上的 property（一个 UV map 一个条目），UV 系统照它办、给了的记进去。
+// 2026-12-12（第 15 刀）：property uv_layout → uv_policy（条目 = unwrap.method、unwrap.texel_density、pack.margin），uv.layout → uv.unwrap_pack；条目新建时 pack.margin 明写成 1。
 // created 2026-12-10 by Claude Fable 5.2。开发时用的测试；对照都是算出来的：
 //   · 给了方法和密度 = 条目里就是给的；撤销一步 = property 和这一列都回到之前。
 //   · 之后不给 = 照条目里记着的（新面摊平不拉伸的比例 = 记着的密度）。
@@ -12,7 +13,7 @@ import { STANDARD_REGISTRATIONS } from "../src/document-model/document/standard.
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
-import { UV_LAYOUT, UV_REGISTRATION } from "../src/systems/uv/index.ts";
+import { UV_POLICY, UV_REGISTRATION } from "../src/systems/uv/index.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -32,13 +33,13 @@ function scene(): { d: Document; api: APIRegistry } {
   return { d, api };
 }
 const layout = (api: APIRegistry, more: Record<string, unknown> = {}): number[] => {
-  const out = api.runGesture([{ name: "uv.layout", args: { asset: ROOT, uv_map: COL, ...more } }]) as [{ placed: number[] } | undefined];
+  const out = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, ...more } }]) as [{ placed: number[] } | undefined];
   return out[0]?.placed ?? [];
 };
 const said = (api: APIRegistry): string => api.lastComments().map((c) => c.code).join(" ");
 const column = (d: Document): string => { const t = d.reader.table(ROOT, "corner")!, c = t.column(COL); return JSON.stringify(Array.from({ length: 2 * t.end }, (_, i) => (c[i] !== c[i] ? null : c[i]))); };
-const property = (d: Document, g: Guid = ROOT): string => JSON.stringify((d.reader.find(g, []) as Record<string, unknown>)[UV_LAYOUT] ?? null);
-const entry = (d: Document): unknown => ((d.reader.find(ROOT, []) as Record<string, { items?: Record<string, unknown> }>)[UV_LAYOUT]?.items ?? {})[COL];
+const property = (d: Document, g: Guid = ROOT): string => JSON.stringify((d.reader.find(g, []) as Record<string, unknown>)[UV_POLICY] ?? null);
+const entry = (d: Document): unknown => ((d.reader.find(ROOT, []) as Record<string, { items?: Record<string, unknown> }>)[UV_POLICY]?.items ?? {})[COL];
 /** 每张活着的面：点的位置（米）、UV，照圈。 */
 function facesOf(d: Document): Map<number, { xyz: number[][]; uv: number[][] }> {
   const F = d.reader.table(ROOT, "face")!, C = d.reader.table(ROOT, "corner")!, Pt = d.reader.table(ROOT, "point")!;
@@ -57,22 +58,22 @@ const placed = (f: { uv: number[][] }): boolean => f.uv.every(([u, v]) => Number
 const scaleOf = (f: { xyz: number[][]; uv: number[][] }): number => Math.hypot(f.uv[0][0] - f.uv[1][0], f.uv[0][1] - f.uv[1][1]) / Math.hypot(f.xyz[0][0] - f.xyz[1][0], f.xyz[0][1] - f.xyz[1][1], f.xyz[0][2] - f.xyz[1][2]);
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
 
-describe("绘制工单第 10 刀：uv_layout", () => {
-  it("没有条目 = 没有指派：不给方法不做，说 uvLayoutNotAssigned；只给密度也一样", () => {
+describe("绘制工单第 10 刀（第 15 刀改成 uv_policy）：uv_policy", () => {
+  it("没有条目 = 没有指派：不给方法不做，说 uvPolicyNotAssigned；只给密度也一样", () => {
     const { d, api } = scene(), col = column(d);
-    eq(layout(api).length, 0); eq(said(api), "uvLayoutNotAssigned");
-    eq(layout(api, { texel_density: 16 }).length, 0); eq(said(api), "uvLayoutNotAssigned");
+    eq(layout(api).length, 0); eq(said(api), "uvPolicyNotAssigned");
+    eq(layout(api, { texel_density: 16 }).length, 0); eq(said(api), "uvPolicyNotAssigned");
     eq(column(d), col); eq(property(d), "null", "property 没被写出来");
   });
 
   it("给了方法和密度 = 照做、写进条目，同一步；撤销 = 条目和这一列都回去；之后不给 = 照记着的", () => {
     const { d, api } = scene(), col0 = column(d);
     eq(layout(api, { method: "per_face", texel_density: 16 }).length, 6); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 16 }));
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: 1 } }));
     assert(api.undo(), "撤得了");
     eq(property(d), "null", "撤销之后条目没有了"); eq(column(d), col0, "这一列回到没有位置");
     assert(api.redo(), "重做得了");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 16 }));
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: 1 } }));
     // 长出没有位置的面，不给方法和密度再叫
     api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }]);
     const grown = [...facesOf(d)].filter(([, f]) => !placed(f)).map(([k]) => k), was = property(d);
@@ -87,7 +88,7 @@ describe("绘制工单第 10 刀：uv_layout", () => {
     layout(api, { method: "per_face", texel_density: 16 });
     const before = new Map([...facesOf(d)].map(([k, f]) => [k, JSON.stringify(f.uv)]));
     eq(layout(api, { texel_density: 32 }).length, 0, "没有没位置的面：一张不铺"); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 32 }), "只给密度 = 只换密度那一格");
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 32 }, pack: { margin: 1 } }), "只给密度 = 只换密度那一格");
     for (const [k, f] of facesOf(d)) eq(JSON.stringify(f.uv), before.get(k), `面 ${k} 一格不差`);
     const [first] = [...facesOf(d).keys()];
     eq(JSON.stringify(layout(api, { faces: Int32Array.from([first]) })), JSON.stringify([first]));
@@ -95,28 +96,31 @@ describe("绘制工单第 10 刀：uv_layout", () => {
     for (const [k, f] of facesOf(d)) if (k !== first) eq(JSON.stringify(f.uv), before.get(k), `面 ${k} 一格不差`);
   });
 
-  it("manual：给了 = 记下、一张不铺；之后不给 = 不做，说 uvLayoutManual；再给 per_face 和密度 = 照做、条目换成 per_face", () => {
+  it("manual：给了 = 记下、一张不铺；之后不给 = 不做，说 uvPolicyManual；再给 per_face 和密度 = 照做、条目换成 per_face", () => {
     const { d, api } = scene(), col = column(d);
     eq(layout(api, { method: "manual" }).length, 0); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "manual" })); eq(column(d), col);
-    eq(layout(api).length, 0); eq(said(api), "uvLayoutManual"); eq(column(d), col);
-    eq(layout(api, { faces: Int32Array.from([0]) }).length, 0); eq(said(api), "uvLayoutManual", "点名了面也不做");
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "manual" }, pack: { margin: 1 } })); eq(column(d), col);
+    eq(layout(api).length, 0); eq(said(api), "uvPolicyManual"); eq(column(d), col);
+    eq(layout(api, { faces: Int32Array.from([0]) }).length, 0); eq(said(api), "uvPolicyManual", "点名了面也不做");
     const was = property(d);
     eq(layout(api, { method: "per_face" }).length, 0); eq(said(api), "noDensity", "条目里没有密度，也没给"); eq(property(d), was, "没做成 = 条目不写");
     eq(layout(api, { method: "per_face", texel_density: 8 }).length, 6); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ method: "per_face", texel_density: 8 }));
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 8 }, pack: { margin: 1 } }));
   });
 
   it("读不懂的条目、不认识的方法：一格不写、说一句、条目原样；不认识的键留在原处", () => {
     const { d, api } = scene(), col = column(d);
-    const put = (value: Json): void => { api.runGesture([{ name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: [UV_LAYOUT], values: [value] } }]); };
+    const put = (value: Json): void => { api.runGesture([{ name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: [UV_POLICY], values: [value] } }]); };
     for (const [value, code] of [
-      [{ items: { [COL]: { method: "spiral", texel_density: 16 } } }, "uvLayoutMethodNotKnown"],
-      [{ items: { [COL]: { method: 3 } } }, "uvLayoutUnreadable"],
-      [{ items: { [COL]: { method: "per_face", texel_density: -1 } } }, "uvLayoutUnreadable"],
-      [{ items: { [COL]: "per_face" } }, "uvLayoutUnreadable"],
-      [{ items: [] }, "uvLayoutUnreadable"],
-      [{ items: { [COL]: { texel_density: 16 } } }, "uvLayoutNotAssigned"],
+      [{ items: { [COL]: { unwrap: { method: "spiral", texel_density: 16 }, pack: { margin: 1 } } } }, "uvPolicyMethodNotKnown"],
+      [{ items: { [COL]: { unwrap: { method: 3 } } } }, "uvPolicyUnreadable"],
+      [{ items: { [COL]: { unwrap: { method: "per_face", texel_density: -1 }, pack: { margin: 1 } } } }, "uvPolicyUnreadable"],
+      [{ items: { [COL]: { unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: 0.5 } } } }, "uvPolicyUnreadable"],
+      [{ items: { [COL]: { unwrap: "per_face" } } }, "uvPolicyUnreadable"],
+      [{ items: { [COL]: "per_face" } }, "uvPolicyUnreadable"],
+      [{ items: [] }, "uvPolicyUnreadable"],
+      [{ items: { [COL]: { unwrap: { texel_density: 16 } } } }, "uvPolicyNotAssigned"],
+      [{ items: { [COL]: { unwrap: { method: "per_face", texel_density: 16 } } } }, "noMargin"],
     ] as const) {
       put(value);
       const was = property(d);
@@ -124,11 +128,11 @@ describe("绘制工单第 10 刀：uv_layout", () => {
     }
     // 读不懂的条目，给了方法和密度也不写（不替人修）
     put({ items: { [COL]: "per_face" } });
-    eq(layout(api, { method: "per_face", texel_density: 16 }).length, 0); eq(said(api), "uvLayoutUnreadable"); eq(column(d), col);
+    eq(layout(api, { method: "per_face", texel_density: 16 }).length, 0); eq(said(api), "uvPolicyUnreadable"); eq(column(d), col);
     // 不认识的方法，给了方法 = 照给的，那个词被换掉；别的列的条目、不认识的键不动
-    put({ items: { [COL]: { method: "spiral", texel_density: 16, plugin_note: "keep me" }, Other: { method: "manual", x: 1 } } });
+    put({ items: { [COL]: { unwrap: { method: "spiral", texel_density: 16, plugin_note: "keep me" }, pack: { margin: 2, x: 0 }, extra: 1 }, Other: { unwrap: { method: "manual" }, x: 1 } } });
     eq(layout(api, { method: "per_face" }).length, 6); eq(said(api), "");
-    eq(property(d), JSON.stringify({ items: { [COL]: { method: "per_face", texel_density: 16, plugin_note: "keep me" }, Other: { method: "manual", x: 1 } } }));
+    eq(property(d), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: 16, plugin_note: "keep me" }, pack: { margin: 2, x: 0 }, extra: 1 }, Other: { unwrap: { method: "manual" }, x: 1 } } }));
   });
 
   it("拒：方法给的不是 per_face / manual", () => {

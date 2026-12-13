@@ -7,4 +7,4 @@ export { DOCUMENT_MODEL_API } from "./document-model-api.ts";
 export { commandsThroughApi } from "./through.ts";
 export { ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA } from "./transform-schema.ts";
 export type { PlacementArg, RouteArg, TransformArg, Vec3Arg } from "./transform-schema.ts";
-export { OutsideDocumentRegistry, type ApiOutsideCommandMap, type ApiOutsideInfo, type ApiOutsideModule, type ApiOutsideSpec, type ApiOutsideSurface } from "./outside-document.ts";
+export { OutsideDocumentRegistry, type ApiOutsideCommandMap, type ApiOutsideInfo, type ApiOutsideModule, type ApiOutsideSpec, type ApiOutsideSurface, type OutsideModulesMatchCommandMap } from "./outside-document.ts";

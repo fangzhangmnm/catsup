@@ -466,10 +466,10 @@ SYS_PLACEHOLDERS = [
 y += row(SELECTION_BROADCASTING, PAD, body_w, y)
 y += GAP
 PAINT_SYS = [
-    G("green", "UV 系统", "src/systems/uv · 两条命令 uv.layout、uv.snap（绘制工单第 5 刀，12-09）· property uv_layout（第 10 刀，12-10）· 前缀 uv.",
-      "管「面在画布上的位置」：mesh 的角上的 UV 列（单位是像素，整数在像素的角上，允许小数）。铺 = 一条普通的命令：吃这一列现在的 UV、要铺哪几张面、动不动已经有的，交写好的 UV 列（不动 = 增量，只给新面找空位；可以动 = 重排）。取整到格点是另一条明着的命令。铺法在小库。",
+    G("green", "UV 系统", "src/systems/uv · 命令 uv.unwrap、uv.pack、uv.unwrap_pack、uv.snap（绘制工单第 5 刀 12-09；第 15 刀 12-12 拆了 uv.layout）· property uv_policy（第 10 刀，第 15 刀改名）· 前缀 uv.",
+      "管「面在画布上的位置」：mesh 的角上的 UV 列（单位是像素，整数在像素的角上，允许小数）。三个原子：unwrap = 定 chart 的形状、不找位置；pack = 给点名的 chart 找空地、只平移整数个 texel、没点名的钉住；unwrap_pack = 两样一起（只给新面找空位）。都是普通的命令：吃这一列现在的 UV、交写好的 UV 列。取整到格点是另一条明着的命令。铺法在小库。",
       "自动铺 UV 不算修改器（user 12-09）：做一次、写进存着的列。什么时候铺由要位置的那一家说（绘制系统）。",
-      "一列怎么自动 pack 记在定义的 property uv_layout 里（这一家定义；user 12-10）：一列一个条目（method = per_face / manual，density）。uv.layout 的方法和密度照「给了的 → 条目里记着的」取，给了的写进条目。没有条目的列 = 没有指派，不自动 pack。条目不说「这一列是 UV」：哪一列是 UV 只有 image_mapping 说。",
+      "一个 UV map 怎么 unwrap、怎么 pack 记在定义的 property uv_policy 里（这一家定义；user 12-10、12-12）：一个 UV map 一个条目（unwrap 一组：method = per_face / manual、texel_density；pack 一组：margin）。方法和密度照「给了的 → 条目里记着的」取，给了的写进条目。没有条目的列 = 没有指派，不自动 pack。条目不说「这一列是 UV」：哪一列是 UV 只有 image_mapping 说。",
       "不知道：像素、贴图、语义表、笔、谁叫它。写只经文件模型 API。现在的铺法是最笨的一种：每张面一块，摊平不拉伸，最长的边横着。"),
     G("green", "绘制系统", "src/systems/paint · 两个 property 的定义和给显示的两份读法（绘制工单第 4 刀，12-09）· 两条命令 paint.add_image、paint.stroke（第 11 刀，12-10）· 前缀 paint.",
       "管像素。这一家定义 mesh 的定义上的语义表这个 property：语义的名字 → 贴图的引用、照哪一列 UV。写着的那一列就是 UV：人指定的，不照列的样子认。user 12-09：「颜色是几何的语义，或者说的极端点，和顶点色一样是几何。材质是把语义转变成屏幕上的东西」。画布自己的数据不存：多大在贴图的字节里，占着哪里从 UV 列算。",

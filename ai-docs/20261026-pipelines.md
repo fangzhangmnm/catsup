@@ -1989,7 +1989,9 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 
 | 操作 | 走哪条 | 亚种参数 |
 |---|---|---|
-| `uv.layout` | 命令（经 APIRegistry）→ UV 系统读存着的表 → 摊平 → 小库找空地 → 文件模型 API 写角上的那一列 | `faces`（不给 = 没有位置的面全部）；`existing` = keep（增量）/ move（重排）；`method`、`density`（给了 = 照做并写进定义的 property `uv_layout` 里这一列的条目；不给 = 照条目里记着的；没有条目、`manual` = 不做、说一句；绘制工单第 10 刀，2026-12-10） |
+| `uv.unwrap_pack` | 命令（经 APIRegistry）→ UV 系统读存着的表 → 摊平 → 小库找空地 → 文件模型 API 写角上的那一列（2026-12-12 绘制工单第 15 刀取代 `uv.layout` 的 keep） | `faces`（不给 = 没有位置的面全部）；`method`、`texel_density`（给了 = 照做并写进定义的 property `uv_policy` 里这个 UV map 的条目，条目新建时 `pack.margin` 明写成 1；不给 = 照条目里记着的；没有条目、`manual` = 不做、说一句） |
+| `uv.unwrap` | 同一条路，只走到摊平：写 chart 的形状，不找空地（叠在 atlas 的左上角） | `faces`、`method`、`texel_density` 同上 |
+| `uv.pack` | 命令 → UV 系统读这一列 → 点名的 chart 交给小库找空地（只平移整数个 texel）→ 文件模型 API 写挪了的角（取代 `uv.layout` 的 move） | `faces`（不给 = 有位置的面全部；没点名的钉住）；margin = 条目里的 `pack.margin` |
 | `uv.snap` | 命令 → UV 系统读这一列 → 取整 → 文件模型 API 写动了的角 | `faces`（不给 = 有位置的面全部） |
 
 | 步骤 | 干什么 | 碰多少东西 |
@@ -2055,8 +2057,8 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 
 | 操作 | 走哪条流程 | 亚种参数 |
 |---|---|---|
-| `paint.addImage` | 命令（经 APIRegistry）→ 绘制系统 → 文件模型 API 加列 → `uv.layout`（上面「铺」的那条路，整份）→ 问「每一格归谁」要这一列占着的范围 → 文件模型 API 加图、`document.asset.createBlob`（画的包装新建一张空白的画）、写 `image_mapping` | `uv`（照哪一列；不给 = 已有的头一列 / 新建）；`method`、`density`（原样递给 `uv.layout`） |
-| `paint.stroke` | 命令 → 绘制系统：读 `image_mapping` 的那一行 →（笔尖碰到没有位置的面）`uv.layout` 点名铺 →（要的话）`document.asset.editBlob` 画布长大、清新面落到的格 → 「每一格归谁」+ 小库 `tip-coverage` → `document.asset.editBlob` 落层 → 画的包装 → 画画内核的档口 | `brush.erase`（橡皮）、`brush.pixel`（像素笔）、`brush.accumulate`（max / over） |
+| `paint.addImage` | 命令（经 APIRegistry）→ 绘制系统 → 文件模型 API 加列 → `uv.unwrap_pack`（上面「铺」的那条路，整份）→ 问「每一格归谁」要这一列占着的范围 → 文件模型 API 加图、`document.asset.createBlob`（画的包装新建一张空白的画）、写 `image_mapping` | `uv`（照哪一列；不给 = 已有的头一列 / 新建）；`method`、`density`（原样递给 `uv.layout`） |
+| `paint.stroke` | 命令 → 绘制系统：读 `image_mapping` 的那一行 →（笔尖碰到没有位置的面）`uv.unwrap_pack` 点名铺 →（要的话）`document.asset.editBlob` 画布长大、清新面落到的格 → 「每一格归谁」+ 小库 `tip-coverage` → `document.asset.editBlob` 落层 → 画的包装 → 画画内核的档口 | `brush.erase`（橡皮）、`brush.pixel`（像素笔）、`brush.accumulate`（max / over） |
 | 显示重拿这张图 | 元婴的账（这张图的字节写过）→ 绘制系统的图的像素的读法 → 画的包装 `picture()`（内核合成、读回变了的矩形）→ 显示入口 `texture()` → 渲染引擎只重传那一块 | 撤销、重做、画布长大 = 整张 |
 
 `paint.stroke` 每一步碰多少东西：
@@ -2064,7 +2066,7 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 | 步 | 干什么 | 碰多少 |
 |---|---|---|
 | 找笔尖碰到的面 | 最后那一份的每张面先比外框，近的再对每个三角形 × 每颗笔尖算最近的一点 | 面的外框 = 随这个定义最后那一份的面数（整份）；细算 = 笔尖附近的三角形 × 笔尖颗数 |
-| 铺没有位置的面 | `uv.layout` 点名 | 随这个定义的角的个数（整份；只在碰到没有位置的面的那一笔发生） |
+| 铺没有位置的面 | `uv.unwrap_pack` 点名 | 随这个定义的角的个数（整份；只在碰到没有位置的面的那一笔发生） |
 | 每一格归谁 | 派生数据：这一列被写过才从头算，只挪了点只补 | 没铺 = 不重算；铺了 = 这一列占着的面积（整份） |
 | 取格、算吃多少 | 每颗笔尖 × 它碰到的三角形在画布上的方框里的格；小库算每一格对每颗笔尖 | 笔尖附近的格 × 笔尖颗数（只随这一笔） |
 | 落层 | 吃到的格照 256 格见方分块，每块一次 `editBlob`；内核只换这张薄层盖到的小块 | 吃到的格数（只随这一笔） |

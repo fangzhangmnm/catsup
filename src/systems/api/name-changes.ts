@@ -182,6 +182,7 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "selection", atMajor: 2, kind: "params", name: "selection.hide", note: "layer -> active_path" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.transform", note: "layer -> active_path; position -> translation; scaleOrientation -> scale_axes_rotation" },
   { module: "uv", atMajor: 2, kind: "params", name: "uv.layout", note: "guid -> asset; column -> uv_map; density -> texel_density" },
+  { module: "uv", atMajor: 2, kind: "retire", name: "uv.layout" },   // 2026-12-12 绘制工单第 15 刀，同一个 major 轮里：-> uv.unwrap_pack（existing: "keep"）、uv.pack（existing: "move" 的重排）、uv.unwrap（只定 chart 的形状）；参数 existing 没有了
   { module: "uv", atMajor: 2, kind: "params", name: "uv.snap", note: "guid -> asset; column -> uv_map" },
   { module: "doc", atMajor: 2, kind: "rename", from: "doc.exportCopy", to: "doc.export_copy" },
   { module: "doc", atMajor: 2, kind: "params", name: "doc.rename", note: "name -> new_name" },
