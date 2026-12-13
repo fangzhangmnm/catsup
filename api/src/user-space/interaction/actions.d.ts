@@ -51,6 +51,8 @@ export interface ActionDeps {
     readonly pickTool: (id: string) => void;
     /** 弹一个小菜单。 */
     readonly menu: (rows: readonly MenuRow[]) => void;
+    /** 开一扇弹窗（绘制工单第 20 刀）：照这一份先填参数；afterDone = 确定并且落定了一步之后叫。开不了 = 那一头自己在提示行说为什么。 */
+    readonly openDialog: (edit: LastStepEdit, afterDone?: () => void) => void;
     /** 藏起 / 叫回所有窗：现在藏着没有、改成藏着或露着。 */
     readonly chromeHidden: () => boolean;
     readonly setChrome: (hidden: boolean) => void;
@@ -71,10 +73,21 @@ export interface Actions {
     step(calls: readonly ApiCall[], label: string, edit?: () => LastStepEdit | null, said?: {
         readonly done?: string;
     }): boolean;
+    /** 点了一项即时命令（右键里的、小页上的、键叫出来的小菜单里的）：声明了「跑之前先填参数」（dialog）= 开弹窗；不然算它的调用、落定成一步（带马后炮）、叫 afterDone。 */
+    item(it: ImmediateItem): void;
     /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
     anySelected(): boolean;
     /** 工具选项露不露要看的上下文里，文档那一侧的几格（声明里的 when；绘制工单第 19 刀）：这一层选区的样子（点 / 边 / 面 / 空）、
      *  这一层的 image_mapping 里有没有带 image 的项。工作台那一格交互内核自己有。 */
     optionContext(): Omit<OptionContext, "mode">;
+}
+/** 一项即时命令里这个文件读的几样（SelectionWindowItem、ToolPageItem 都是）。 */
+export interface ImmediateItem {
+    readonly id: string;
+    readonly label: string;
+    calls?(): readonly ApiCall[];
+    lastStepEdit?(): LastStepEdit | null;
+    dialog?(): LastStepEdit | null;
+    afterDone?(): void;
 }
 export declare function openActions(d: ActionDeps): Actions;

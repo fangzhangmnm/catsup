@@ -14,6 +14,8 @@ import type { AdapterPart } from "./part.ts";
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 现在接着的那一份适配器：点、改一格交给谁；现在开着哪一页。 */
 interface Current { page: string; act(id: string): void; set(group: string, key: string, value: string | number | boolean): void }
+/** 画几节时点、改一格交给谁。 */
+export type SectionsHost = Pick<Current, "act" | "set">;
 let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | null; onClosed: (() => void) | null; pos: Pos | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
@@ -27,7 +29,7 @@ function windowOnce(): NonNullable<typeof win> {
 }
 
 /** 一项画成一颗钮（图标 + 字）：开着 = 亮；灰着 = 点了照样交回（交互内核说为什么）。 */
-function itemButton(it: InteractionActionItem, cls: string, cur: Current): HTMLButtonElement {
+function itemButton(it: InteractionActionItem, cls: string, cur: SectionsHost): HTMLButtonElement {
   const b = document.createElement("button"); b.type = "button"; b.className = `${cls}${it.state === "on" ? " is-on" : ""}${it.disabled ? " is-disabled" : ""}`; b.dataset.item = it.id;
   b.title = it.disabled ? `${it.label}：${it.disabled}` : it.hint ?? it.label;
   if (it.state === "on") b.setAttribute("aria-pressed", "true");
@@ -37,7 +39,7 @@ function itemButton(it: InteractionActionItem, cls: string, cur: Current): HTMLB
   return b;
 }
 /** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分页的菜单（界面零件库 popup-menu 的 tabs），点一项 = 交回它的 id。 */
-function pickerControl(p: InteractionPicker, cur: Current): HTMLElement {
+function pickerControl(p: InteractionPicker, cur: SectionsHost): HTMLElement {
   const wrap = document.createElement("label"); wrap.className = "strip-field"; wrap.dataset.field = "look";
   const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = p.label;
   const b = document.createElement("button"); b.type = "button"; b.className = "strip-select cu-select-field view-settings-picker"; b.setAttribute("aria-haspopup", "menu"); b.title = p.hint ?? p.value;
@@ -53,7 +55,8 @@ function pickerControl(p: InteractionPicker, cur: Current): HTMLElement {
   wrap.append(lab, b);
   return wrap;
 }
-function draw(pane: HTMLElement, sections: readonly InteractionSection[], cur: Current): void {
+/** 把几节平铺着画进 pane（视图设置那扇窗、弹窗共用这一份画法；绘制工单第 20 刀交出去的）。 */
+export function drawSections(pane: HTMLElement, sections: readonly InteractionSection[], cur: SectionsHost): void {
   const kids: HTMLElement[] = [];
   for (const s of sections) {
     const sec = document.createElement("div"); sec.className = `object-section${s.sub ? " is-sub" : ""}`; sec.dataset.section = s.id;
@@ -96,7 +99,7 @@ export function viewSettingsPart(d: { readonly ui: InteractionUiInterface; reado
       w.cur = cur; w.onClosed = () => { if (!syncing && ui.display.viewSettings.window) ui.act(VIEW_SETTINGS_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(VIEW_SETTINGS_PAGES.map((p) => ({ id: p.id, label: p.title })), o.page);
       if (fieldEditing(w.pane)) pending = true;   // 正在打名字：重画会把框换掉
-      else { pending = false; draw(w.pane, o.sections, cur); }
+      else { pending = false; drawSections(w.pane, o.sections, cur); }
       if (!w.fw.isOpen()) { syncing = true; w.fw.open(d.beside, "beside"); syncing = false; }
       w.fw.clamp();
     },

@@ -25,10 +25,11 @@
 //   shiftKey（工具栏上屏幕上的 Shift 钮写什么，2026-12-11）。
 //   object（物件设置窗口，2026-12-07；字段的声明多了「文字」一种，user 12-07「加文字字段可以」）。
 //   viewSettings（右上角第一行的 X 光钮、视图设置钮和视图设置那扇窗，画风工单第 3 刀，2026-12-10）。
+//   dialog（弹窗：一条即时命令跑之前先填参数，绘制工单第 20 刀，2026-12-12）。
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 
 /** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
- *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP：不进配置）。 */
+ *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP：不进配置）。 */
 export interface InteractionField {
   /** 配置组（一把工具、几把工具共用的一组、吸附……），或者保留的名字。 */
   readonly group: string;
@@ -189,6 +190,23 @@ export interface LastStepEditDisplay {
   readonly typing: number;
   /** 这一步做了什么的一句（并掉了几个点……；2026-12-07）；没有 = null。 */
   readonly note: string | null;
+}
+/** 弹窗的参数交回 set 时写的配置组（保留的名字，不是配置里的组；同 LAST_STEP_EDIT_GROUP）。 */
+export const DIALOG_GROUP = "dialog";
+/** 弹窗的两个交互操作项：确定、取消（和回车、Esc 同一条路）。 */
+export const DIALOG_CONFIRM = "dialog.confirm";
+export const DIALOG_CANCEL = "dialog.cancel";
+/** 弹窗（绘制工单第 20 刀，2026-12-12）：一条即时命令跑之前先填参数。editor 里面的模态，一次一扇；开着 = 一个开着的手势，文档里已经是照现在这组值做出来的样子。
+ *  改一格 = set(那一格的 group = DIALOG_GROUP, key, 值)；确定 = act(confirm.id)；取消 = act(cancel.id)。它开着时按在视口上的那一下被吃掉、别的交互操作项不收（提示行说一句）。 */
+export interface DialogDisplay {
+  /** 每开一扇换一个数（界面照它知道是新开的一扇）。 */
+  readonly n: number;
+  readonly title: string;
+  readonly sections: readonly InteractionSection[];
+  /** 照现在这组值做不成时的一句为什么（这时确定不收）；做得成 = null。 */
+  readonly note: string | null;
+  readonly confirm: InteractionActionItem;
+  readonly cancel: InteractionActionItem;
 }
 /** 开着的这一份文档（左上的保存钮和 ☰；上岸表第 132 件）。 */
 export interface DocumentDisplay {
@@ -385,6 +403,8 @@ export interface InteractionDisplay {
   readonly toolConfig: ToolConfigDisplay;
   /** 马后炮；没有 = null。 */
   readonly lastStepEdit: LastStepEditDisplay | null;
+  /** 弹窗；没开 = null。 */
+  readonly dialog: DialogDisplay | null;
   /** 开着的这一份文档。 */
   readonly document: DocumentDisplay;
   /** 这一页上的浮窗各一颗钮（右上角第一行；现在只有参考小窗；2026-12-03 加的）。state = "on" = 开着；点 = act(它的 id)。壳没递这个口 = 空的。 */

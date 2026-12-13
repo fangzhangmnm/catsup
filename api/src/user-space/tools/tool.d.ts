@@ -163,7 +163,8 @@ export interface SelectionWindowItem {
     readonly disabled?: boolean;
     readonly action?: string;
     calls?(): readonly ApiCall[]; /** 马后炮（UX 表第 43 件，2026-12-02）：calls 跑出来的那一步落定之后叫一次，交回能回头改的参数；没有 = 不出马后炮。 */
-    lastStepEdit?(): LastStepEdit | null; /** calls 跑完（没被拒）之后叫一次：写视图这类不是命令的事（新建子物体之后进到它里面；部件引擎工单第 7 刀）。命令可能自己说了做不了，这里先看文档现在的样子再做。 */
+    lastStepEdit?(): LastStepEdit | null; /** 跑之前先填参数（绘制工单第 20 刀，2026-12-12）：写了 = 点这一项不直接跑 calls，交互内核照交回的这一份开一扇弹窗（开着时改一格就照 changed 重跑预演，确定落定、取消像没做过；src/user-space/interaction/dialog.ts）。和马后炮同一个形状；changed 每次都在「回到打开那一刻的样子」之后叫。交回 null = 这一次不用填，照常跑 calls。 */
+    dialog?(): LastStepEdit | null; /** calls 跑完（没被拒）之后叫一次：写视图这类不是命令的事（新建子物体之后进到它里面；部件引擎工单第 7 刀）。命令可能自己说了做不了，这里先看文档现在的样子再做。 */
     afterDone?(): void;
     readonly children?: readonly SelectionWindowItem[]; /** 点完弹出不关（扩一圈、缩一圈可以连按）。 */
     readonly keepOpen?: true;

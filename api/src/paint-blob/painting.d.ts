@@ -161,6 +161,8 @@ export declare class Painting implements WorkpieceBlob {
     private _docNodes;
     /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
     private _edit;
+    /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
+    private _warp;
     /** 画布长大：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
     private _resize;
     /** 落一张薄层：档口的 host 方式，一次 = 内核封的一步。 */

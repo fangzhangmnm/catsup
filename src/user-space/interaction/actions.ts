@@ -58,6 +58,8 @@ export interface ActionDeps {
   readonly pickTool: (id: string) => void;
   /** 弹一个小菜单。 */
   readonly menu: (rows: readonly MenuRow[]) => void;
+  /** 开一扇弹窗（绘制工单第 20 刀）：照这一份先填参数；afterDone = 确定并且落定了一步之后叫。开不了 = 那一头自己在提示行说为什么。 */
+  readonly openDialog: (edit: LastStepEdit, afterDone?: () => void) => void;
   /** 藏起 / 叫回所有窗：现在藏着没有、改成藏着或露着。 */
   readonly chromeHidden: () => boolean;
   readonly setChrome: (hidden: boolean) => void;
@@ -87,6 +89,8 @@ export interface Actions {
   /** edit = 这一步的马后炮（右键菜单、M 菜单里的项交的）：真落定了一步才问它、交给马后炮模块。 */
   /** said.done = 做成了说的那一句（不给 = 照命令说的话拼）。 */
   step(calls: readonly ApiCall[], label: string, edit?: () => LastStepEdit | null, said?: { readonly done?: string }): boolean;
+  /** 点了一项即时命令（右键里的、小页上的、键叫出来的小菜单里的）：声明了「跑之前先填参数」（dialog）= 开弹窗；不然算它的调用、落定成一步（带马后炮）、叫 afterDone。 */
+  item(it: ImmediateItem): void;
   /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
   anySelected(): boolean;
   /** 工具选项露不露要看的上下文里，文档那一侧的几格（声明里的 when；绘制工单第 19 刀）：这一层选区的样子（点 / 边 / 面 / 空）、
@@ -94,6 +98,8 @@ export interface Actions {
   optionContext(): Omit<OptionContext, "mode">;
 }
 
+/** 一项即时命令里这个文件读的几样（SelectionWindowItem、ToolPageItem 都是）。 */
+export interface ImmediateItem { readonly id: string; readonly label: string; calls?(): readonly ApiCall[]; lastStepEdit?(): LastStepEdit | null; dialog?(): LastStepEdit | null; afterDone?(): void }
 export function openActions(d: ActionDeps): Actions {
   const { doc, scene, base, wb, snap } = d;
   const sceneNow = () => readEditorScene(doc.reader, scene);
@@ -229,6 +235,22 @@ export function openActions(d: ActionDeps): Actions {
       run: () => { wb.config.set(G, "kind", v.id); base.enterShortcutTool("create", at, undefined, "keyboard"); } })));
   }
 
+  /** 这一项声明了「跑之前先填参数」、这一次也要填 = 开弹窗、交回 true。 */
+  function fillFirst(it: ImmediateItem): boolean {
+    if (!it.dialog) return false;
+    let e: LastStepEdit | null;
+    try { e = it.dialog(); } catch (err) { d.say(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return true; }
+    if (!e) return false;
+    d.openDialog(e, it.afterDone ? () => it.afterDone!() : undefined);
+    return true;
+  }
+  function item(it: ImmediateItem): void {
+    if (fillFirst(it)) return;
+    let calls: readonly ApiCall[];
+    try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`item ${it.id} refused:`, err); return; }
+    if (step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
+  }
+
   // ---------- 归引擎的键：M 合并（弹小菜单）、J 连线（直接做）；项由引擎交（底座 keyItems → 自由建模 freeformKeyItems），和右键菜单里的是同一份 ----------
   function engineKey(action: string): void {
     const at = d.cursorAt(), s = selectionView(doc.reader, scene, layerPath()), name = action === "merge.menu" ? "合并" : "连线";
@@ -237,11 +259,7 @@ export function openActions(d: ActionDeps): Actions {
     if (!items) { d.say(`${name}：这一层不是自由建模的网格`); return; }
     if (!s || !hasRows(s)) { d.say(`${name}：先选几个点`); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
-    const go = (it: (typeof items)[number]) => (): void => {
-      let calls: readonly ApiCall[];
-      try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
-      step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined);
-    };
+    const go = (it: (typeof items)[number]) => (): void => item(it);
     if (action === "merge.menu") { d.menu(items.map((it, i): MenuRow => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(i === 0 ? { sectionBefore: name } : {}), run: go(it) }))); return; }
     const it = items[0];
     if (it.disabled) { d.say(`${name}：没做，选着的点里没有两个在同一张面上、又还没连着`); return; }
@@ -254,6 +272,7 @@ export function openActions(d: ActionDeps): Actions {
     if (!it) { d.refuse(`${(HIERARCHY_KEYS as Record<string, string>)[action] ?? action}：现在用不了`); return; }   // 手势里
     if (it.disabled) { d.refuse(it.hint ?? `${it.label}：没做`); return; }
     if (lockedAt(layerPath())) { d.refuse(`${it.label}：没做，这一层锁着，不能改`); return; }
+    if (fillFirst(it)) return;
     let calls: readonly ApiCall[];
     try { calls = it.calls ? it.calls() : []; } catch (err) { d.refuse(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
     if (!calls.length) { d.refuse(`${it.label}：没做，选着的东西读不懂`); return; }
@@ -315,6 +334,7 @@ export function openActions(d: ActionDeps): Actions {
 
   return {
     step: (calls, label, edit, said) => step(calls, label, said ?? {}, edit),
+    item,
     run(action, label, entry) {
       const a = action, gesture = base.state.gesture !== null;
       if (a === "undo" || a === "redo") { undoRedo(a === "redo"); return true; }

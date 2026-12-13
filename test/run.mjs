@@ -39,6 +39,7 @@ import "./tip-coverage.test.ts";   // 笔尖的标准答案（小库 tip-coverag
 import "./paint-11-paint-system.test.ts";   // 绘制工单第 11 刀：paint.addImage、paint.stroke（脚本里开始画、画一笔、撤销、存了再开；mirror、细分开着）；替掉第 7 刀探路的 paint-7-stall（2026-12-10 Fable）
 import "./paint-12-correct-face-attributes.test.ts";   // 绘制工单第 12 刀：correctFaceAttributes（环切带滑动、内插、挪 point；拖到退化再拖回来）（2026-12-10 Fable）
 import "./paint-14-shared-graphics.test.ts";   // 绘制工单第 14 刀：画的显卡接口建在别人的显卡画面上时只合成不读回、号照旧换、之后要字节仍然对（Node 里拿软件的显卡接口装；2026-12-10 Fable）
+import "./paint-16-remap.test.ts";   // 绘制工单第 16 刀：paint.remap、paint.pack_remap、paint.unwrap_pack_remap（重排 atlas 每个图层逐 texel 不差、重新 unwrap 画还在原来的 face 上、没有 uv 的面清空、filter 必须填、撤销）（2026-12-12 Opus）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
 import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）
@@ -81,6 +82,7 @@ import "./look-axes.test.ts";   // 画风工单第 2 刀：七条轴 → 引擎�
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
 import "./kernel-cancel-and-keys.test.ts";   // 交互内核：取消的先后、右键页开着时按快捷键（输入模块施工单第 21 刀，2026-12-11 Opus）
+import "./dialog.test.ts";   // 弹窗：一条即时命令跑之前先填参数（绘制工单第 20 刀，2026-12-12 Fable）
 import "./input-long-press.test.ts";   // 输入模块：长按 → 右键，笔要先重按（施工单第 24 刀，2026-12-11 Opus）
 import "./on-screen-keys.test.ts";   // 屏幕上的修饰键：☰ 下面的 Shift、「…」钮（2026-12-11 Opus）
 import "./input-module-entry-guard.test.ts";   // 输入模块的入口：两个目录以外只从 input-abstraction/index.ts 取，设备层不认识上层（施工单第 11 刀，2026-12-11 Opus）

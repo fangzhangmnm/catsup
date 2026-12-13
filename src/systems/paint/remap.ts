@@ -1,0 +1,246 @@
+// src/systems/paint/remap.ts —— uv 变了，画跟着走：绘制系统里搬 texel 的那一个函数，和三条命令 paint.remap、paint.pack_remap、paint.unwrap_pack_remap。
+// created 2026-12-12 by Claude Opus 5.5（绘制工单 ai-docs/20261209-paint-workorder.md 第 16 刀；设计 = 工单第四节「第 13、15、16 刀：uv 变了，画跟着」，user 12-12 定）。
+//
+// 要成立的一句话：image_mapping 里带 image 的一行写着 UV map 甲 = 这张 image 的 texel 和甲的 uv 对得上。UV 系统改了 uv，这句话就不成立；这里让它重新成立。
+//
+// 一个函数，两种 before（设计第四节「before 的两种来源」）：
+//   ① 两个 UV map（paint.remap）：before = 甲现在的值，after = 乙现在的值；搬完把写甲的行改写成乙。
+//   ② 同一个 UV map 在一条命令开头和结尾的值（全家桶、paint.stroke、paint.add_image）：开头 remapBefore 拷一份，叫完 UV 系统再 remapTexels。
+// 两种都走 remapBefore → remapTexels。
+//
+// 表怎么算（写死；坐标和派生数据「每一格归谁」同一个：单位 = texel，整数在 texel 的角上，原点左上，x 往右、y 往下，texel (x, y) 的中心 = (x + 0.5, y + 0.5)）：
+//   · 用的面 = 最后那一份的面（mirror、细分出来的都在里面；画画和显示用的就是这一份），回到存着的面看点没点名。
+//   · 目的 texel = after 的「每一格归谁」里归给一块多边形、这块多边形有一张点了名的面的 texel。别的 texel 一个不动（face 搬走后老位置上的 texel 不清，12-09 的规矩）。
+//   · 每张面分三种（看 before、after 两份 uv 在这张面的一圈角上的值）：
+//       清 —— before 里这张面没有多边形（没有 uv、没有位置）：它的目的 texel 清成空白。
+//       原样拷贝 —— 每个角 after − before 都是同一个整数的位移 (dx, dy)：源坐标 = 目的 texel 的中心 − (dx, dy)，正好在一个 texel 的中心，内核逐字节抄。
+//         位移是 (0, 0) 的面不出行（抄到自己身上，什么都不变），也不算进交回的数。
+//       重采样 —— 别的：目的 texel 的中心在 after 里落在这张面的哪个三角形（和「每一格归谁」的 positionOn 同一种找法：三个权重里最小的那个最大的三角形；
+//         中心在面外一点点 = 照最接近盖着的那个三角形往外延），同样的权重混 before 里那三个角的值 = 源坐标。
+//   · 读哪些 texel（交给内核的分区）：一行只读 before 里归给这张面那块多边形的 texel（区号 = before 的多边形的号）。原样拷贝的行，它的源 texel 不管 before 归谁都改成它的区号，
+//     这样抄的那一格一定可读（贴边的 texel 在 before、after 里归属可能不一样：旁边的多边形不一样了）。
+//   · 画布：每张 image 先长到 after 占着的范围（只往大长）；表照 texel 的 (x, y) 算一次，每张 image 照自己的宽翻成序号。
+// 搬 texel 本身是画画内核的 warpByTable（经画的包装的 edit { op: "warp" }，一张 image 一次 = 内核封的一步），这里只交表，不碰像素。
+//
+// 「整格平移可以静默，重采样必须用户手动」落在结构上（设计第四节）：paint.pack_remap 前面是 uv.pack（只平移整数个 texel），所以只有原样拷贝，没有 filter 参数；
+//   paint.remap、paint.unwrap_pack_remap 的 filter 必须填（没有默认）。程序自己叫的地方（paint.stroke、paint.add_image）只对没有 uv 的面 unwrap，那里只有「清」。
+import { CommandCanceled } from "../../document-model/command-registry/index.ts";
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
+import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import type { Param } from "../api/parameter-schema.ts";
+import { PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
+import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
+
+/** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
+export type RemapFilter = "nearest" | "linear";
+const FILTERS: readonly RemapFilter[] = ["nearest", "linear"];
+/** 判「同一个整数的位移」的容差（texel）：细分出来的角是存着的角混出来的，平移之后差的是浮点误差。 */
+const SHIFT_EPS = 1e-6;
+
+/** 一条命令开头记下的 before：最后那一份的这一列（拷贝）和它的「每一格归谁」里要用的几样（拷贝）。 */
+export interface RemapBefore {
+  readonly faceRows: number;
+  readonly uv: Float64Array;
+  readonly width: number; readonly height: number;
+  /** before 的每一格归哪一块多边形（−1 = 没人）。 */
+  readonly owner: Int32Array;
+  /** 最后那一份的面 → before 里它的那一块多边形；没有 = −1。 */
+  readonly polygonOfFace: Int32Array;
+}
+/** 搬了几张存着的面：原样拷贝、重采样、清成空白。 */
+export interface RemapCounts { readonly copied: number; readonly resampled: number; readonly cleared: number }
+
+/** 这个定义的这一列现在的样子，拷一份。这一列不在、读不出 = null（这时每张面都算 before 里没有 uv）。 */
+export function remapBefore(ctx: CommandContext, guid: Guid, column: string): RemapBefore | null {
+  const surface = finalSurface(ctx, guid, column), owners = texelOwners(ctx, guid, column);
+  if (!surface || !surface.uv || !owners) return null;
+  const polygonOfFace = new Int32Array(surface.mesh.faceRows).fill(-1);
+  owners.polygonFaces.forEach((faces, p) => { for (const f of faces) if (f < polygonOfFace.length) polygonOfFace[f] = p; });
+  return { faceRows: surface.mesh.faceRows, uv: Float64Array.from(surface.uv), width: owners.width, height: owners.height, owner: owners.owner.slice(), polygonOfFace };
+}
+
+/** image_mapping 里照这一列画的每一张 image（去重，照行的先后）。 */
+export function imagesOn(r: AssetReader, guid: Guid, column: string): Guid[] {
+  const out: Guid[] = [];
+  for (const row of readImageMapping((r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING])) if (row.uv === column && row.image && !out.includes(row.image as Guid)) out.push(row.image as Guid);
+  return out;
+}
+
+type FaceWay = { readonly kind: "clear" } | { readonly kind: "copy"; readonly dx: number; readonly dy: number; readonly region: number } | { readonly kind: "resample"; readonly region: number };
+
+/** 照 before 和这一列现在的值搬 texel：faces = 点名的存着的面（null = 全部）；images = 要跟的 image（每张都先读得出、摊开着，否则整条不做）。
+ *  命令的上下文里叫；写只经 document.asset.edit_blob。交回搬了几张存着的面。 */
+export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter): RemapCounts {
+  const r = ctx.reader;
+  for (const image of images) paintingOf(cmd, r, guid, "", image);   // 先全部查过：有一张不能画 = 一个字节都不写
+  const surface = finalSurface(ctx, guid, column), owners = texelOwners(ctx, guid, column);
+  if (!surface || !surface.uv || !owners) cancel(cmd, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
+  const mesh = surface.mesh, A = surface.uv;
+  if (before && (before.faceRows !== mesh.faceRows || before.uv.length !== A.length)) cancel(cmd, "remapTopologyChanged", { guid }, `the faces of ${guid} changed between before and after; texels can only follow UVs on the same faces`);
+  const moved = (f: number): boolean => { if (faces === null) return true; const s = surface.storedFace(f); return s >= 0 && faces.has(s); };
+  const ways = new Map<number, FaceWay>();
+  const wayOf = (f: number): FaceWay => {
+    let w = ways.get(f);
+    if (w) return w;
+    const region = before ? before.polygonOfFace[f] : -1;
+    if (region < 0) w = { kind: "clear" };
+    else {
+      const B = before!.uv, s = mesh.ringStart[f], e = mesh.ringStart[f + 1];
+      let du = NaN, dv = NaN, shift = true;
+      for (let j = s; j < e && shift; j++) {
+        const c = mesh.ringCorner[j], u = A[2 * c] - B[2 * c], v = A[2 * c + 1] - B[2 * c + 1];
+        if (j === s) { du = u; dv = v; } else if (!(Math.abs(u - du) <= SHIFT_EPS && Math.abs(v - dv) <= SHIFT_EPS)) shift = false;
+      }
+      shift = shift && Math.abs(du - Math.round(du)) <= SHIFT_EPS && Math.abs(dv - Math.round(dv)) <= SHIFT_EPS;
+      w = shift ? { kind: "copy", dx: Math.round(du), dy: Math.round(dv), region } : { kind: "resample", region };
+    }
+    ways.set(f, w);
+    return w;
+  };
+  // 每张点了名、after 里有多边形的面各属哪一种；照存着的面数（一张存着的面的几张最后的面照头一张算）
+  const byStored = new Map<number, FaceWay>();
+  owners.polygonFaces.forEach((fs) => { for (const f of fs) if (moved(f)) { const s = surface.storedFace(f); if (!byStored.has(s)) byStored.set(s, wayOf(f)); } });
+  let copied = 0, resampled = 0, cleared = 0;
+  for (const w of byStored.values()) { if (w.kind === "clear") cleared++; else if (w.kind === "resample") resampled++; else if (w.dx !== 0 || w.dy !== 0) copied++; }
+  // 表：照 texel 的 (x, y)
+  const dstX: number[] = [], dstY: number[] = [], src: number[] = [], region: number[] = [], lockX: number[] = [], lockY: number[] = [], lockR: number[] = [], clearX: number[] = [], clearY: number[] = [];
+  const W0 = owners.width, H0 = owners.height;
+  for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
+    const p = owners.owner[y * W0 + x];
+    if (p < 0) continue;
+    const f = owners.polygonFaces[p].find(moved);
+    if (f === undefined) continue;
+    const w = wayOf(f), cx = x + 0.5, cy = y + 0.5;
+    if (w.kind === "clear") { clearX.push(x); clearY.push(y); continue; }
+    if (w.kind === "copy") {
+      if (w.dx === 0 && w.dy === 0) continue;
+      dstX.push(x); dstY.push(y); src.push(cx - w.dx, cy - w.dy); region.push(w.region); lockX.push(x - w.dx); lockY.push(y - w.dy); lockR.push(w.region);
+      continue;
+    }
+    const at = sourceOf(mesh, A, before!.uv, f, cx, cy);
+    if (!at) { clearX.push(x); clearY.push(y); continue; }
+    dstX.push(x); dstY.push(y); src.push(at[0], at[1]); region.push(w.region);
+  }
+  // 每张 image：先长到 after 占着的范围，再照自己的宽翻成序号、交给画的包装
+  for (const image of images) {
+    const now = paintingOf(cmd, r, guid, "", image).size()!, W = Math.max(now.width, W0), H = Math.max(now.height, H0);
+    if (W !== now.width || H !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width: W, height: H } });
+    if (!dstX.length && !clearX.length) continue;
+    const ofTexel: number[] = new Array<number>(W * H).fill(-1);
+    if (before) for (let y = 0; y < Math.min(H, before.height); y++) for (let x = 0; x < Math.min(W, before.width); x++) ofTexel[y * W + x] = before.owner[y * before.width + x];
+    for (let i = 0; i < lockX.length; i++) if (lockX[i] >= 0 && lockY[i] >= 0 && lockX[i] < W && lockY[i] < H) ofTexel[lockY[i] * W + lockX[i]] = lockR[i];
+    const edit: Json = { op: "warp", dst: dstX.map((x, i) => dstY[i] * W + x), src, ofRow: region, clear: clearX.map((x, i) => clearY[i] * W + x), ofTexel, filter };
+    call(ctx, "document.asset.edit_blob", { asset: image, edit });
+  }
+  return { copied, resampled, cleared };
+}
+
+/** 目的点 (u, v) 在 after 里落在面 f 的哪个三角形、几个权重 → 同样的权重混 before 里那三个角。找法同「每一格归谁」的 positionOn。没有一个三角形有面积 = null。 */
+function sourceOf(mesh: { readonly ringStart: Int32Array; readonly ringCorner: Int32Array; readonly triStart: Int32Array; readonly triCount: Int32Array; readonly tri: Int32Array }, A: ArrayLike<number>, B: ArrayLike<number>, f: number, u: number, v: number): [number, number] | null {
+  const s = mesh.ringStart[f];
+  let best = -Infinity, w0 = 0, w1 = 0, w2 = 0, c0 = 0, c1 = 0, c2 = 0;
+  for (let k = mesh.triStart[f], e = k + mesh.triCount[f]; k < e; k++) {
+    const a = mesh.ringCorner[s + mesh.tri[3 * k]], b = mesh.ringCorner[s + mesh.tri[3 * k + 1]], c = mesh.ringCorner[s + mesh.tri[3 * k + 2]];
+    const ax = A[2 * a], ay = A[2 * a + 1], bx = A[2 * b] - ax, by = A[2 * b + 1] - ay, qx = A[2 * c] - ax, qy = A[2 * c + 1] - ay;
+    const det = bx * qy - by * qx;
+    if (det === 0 || !Number.isFinite(det)) continue;
+    const px = u - ax, py = v - ay, m1 = (px * qy - py * qx) / det, m2 = (bx * py - by * px) / det, m0 = 1 - m1 - m2, low = Math.min(m0, m1, m2);
+    if (low > best) { best = low; w0 = m0; w1 = m1; w2 = m2; c0 = a; c1 = b; c2 = c; }
+    if (low >= 0) break;
+  }
+  if (best === -Infinity) return null;
+  const sx = w0 * B[2 * c0] + w1 * B[2 * c1] + w2 * B[2 * c2], sy = w0 * B[2 * c0 + 1] + w1 * B[2 * c1 + 1] + w2 * B[2 * c2 + 1];
+  return Number.isFinite(sx) && Number.isFinite(sy) ? [sx, sy] : null;
+}
+
+// ───── 三条命令
+
+const P_GUID = { schema: { kind: "guid" }, doc: "The definition (a mesh)." } as const satisfies Param;
+const P_FILTER = { schema: { kind: "string" }, doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default." } as const satisfies Param;
+const COUNTS_DOC = "Returns { copied: stored faces whose texels moved by whole texels, copied byte for byte; resampled: stored faces resampled with filter; cleared: stored faces that had no UVs before, whose texels were cleared }.";
+
+/** 这一列是一张图的像素坐标：在、宽 2 的小数、单位 px。 */
+function pixelColumnHere(cmd: string, r: AssetReader, guid: Guid, column: string): void {
+  const have = pixelColumn(r, guid, column);
+  if (have === null) cancel(cmd, "uvColumnNotFound", { guid, column }, `corner column ${JSON.stringify(column)} is not there`);
+  if (have === "notPixels") cancel(cmd, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
+}
+function filterOf(cmd: string, filter: string): RemapFilter {
+  if (!(FILTERS as readonly string[]).includes(filter)) cancel(cmd, "filterNotRight", { filter }, "filter is nearest or linear");
+  return filter as RemapFilter;
+}
+const faceSet = (faces: ArrayLike<number> | undefined): ReadonlySet<number> | null => (faces === undefined ? null : new Set(Array.from(faces)));
+/** UV 系统那一条做没做成：没做成 = 这一条也不做，原话转述（它说的那一句已经算进这一条说的话里，APIRegistry）。 */
+function uvStep(done: CallResult): Dict {
+  if (!done.done) throw new CommandCanceled(done.said);
+  return (isDict(done.out) ? done.out : {}) as Dict;
+}
+
+const REMAP = defineCommand({
+  name: "paint.remap",
+  doc: `Moves the texels of every image painted along one UV map so that they follow another UV map of the same definition, then rewrites every entry of image_mapping that names the first UV map to name the second. The UV maps are not changed. Faces whose UVs differ by whole texels are copied byte for byte; other faces are resampled with filter; faces with no UVs in the first UV map get their texels cleared; only texels the given faces cover in the second UV map are written. Images grow to the second UV map's extent. ${COUNTS_DOC}`,
+  params: {
+    asset: P_GUID,
+    uv_map: { schema: { kind: "string" }, doc: `The UV map the images follow now (a corner attribute in ${PIXEL_UNIT}).` },
+    to_uv_map: { schema: { kind: "string" }, doc: `The UV map the images will follow (a corner attribute in ${PIXEL_UNIT}).` },
+    faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose texels to move (element indices). Default: every face." },
+    filter: P_FILTER,
+  },
+  run(ctx, args) {
+    const C = "paint.remap", r = ctx.reader, guid = args.asset, from = args.uv_map, to = args.to_uv_map, filter = filterOf(C, args.filter);
+    meshOf(C, r, guid);
+    if (from === to) cancel(C, "sameUvMap", { guid, column: from }, "uv_map and to_uv_map are the same UV map");
+    pixelColumnHere(C, r, guid, from); pixelColumnHere(C, r, guid, to);
+    const rows = readImageMapping((r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING]).filter((x) => x.uv === from);
+    if (!rows.length) cancel(C, "uvMapNotPainted", { guid, column: from }, `no entry of ${IMAGE_MAPPING} names UV map ${JSON.stringify(from)}`);
+    const counts = remapTexels(ctx, C, guid, remapBefore(ctx, guid, from), to, faceSet(args.faces), imagesOn(r, guid, from), filter);
+    outOf(ctx.call("document.asset.set_property_values", { asset: guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: rows.map((x) => x.name), values: rows.map(() => to), sub: [MAPPING_ROW.uv] }));
+    return counts;
+  },
+});
+
+const PACK_REMAP = defineCommand({
+  name: "paint.pack_remap",
+  doc: `uv.pack, then every image painted along the UV map follows: the charts move by whole texels only, so their texels are copied byte for byte (lossless; there is no filter). Images grow if the UV map's extent outgrows them. Says what uv.pack said and does nothing if uv.pack does nothing. ${COUNTS_DOC}`,
+  params: {
+    asset: P_GUID,
+    uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
+    faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose charts to pack (uv.pack's faces). Default: every face that has UVs." },
+  },
+  run(ctx, args) {
+    const C = "paint.pack_remap", r = ctx.reader, guid = args.asset, column = args.uv_map;
+    meshOf(C, r, guid); pixelColumnHere(C, r, guid, column);
+    const images = imagesOn(r, guid, column);
+    for (const image of images) paintingOf(C, r, guid, "", image);
+    const before = remapBefore(ctx, guid, column);
+    const out = uvStep(ctx.call("uv.pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}) }));
+    return remapTexels(ctx, C, guid, before, column, new Set((out.moved as readonly number[] | undefined) ?? []), images, "nearest");
+  },
+});
+
+const UNWRAP_PACK_REMAP = defineCommand({
+  name: "paint.unwrap_pack_remap",
+  doc: `uv.unwrap_pack, then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. Images grow if the UV map's extent outgrows them. Says what uv.unwrap_pack said and does nothing if it does nothing. ${COUNTS_DOC}`,
+  params: {
+    asset: P_GUID,
+    uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
+    faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to unwrap and pack (uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map." },
+    method: { schema: { kind: "string" }, optional: true, doc: "uv.unwrap_pack's method." },
+    texel_density: { schema: { kind: "number" }, optional: true, doc: "uv.unwrap_pack's texel_density." },
+    filter: P_FILTER,
+  },
+  run(ctx, args) {
+    const C = "paint.unwrap_pack_remap", r = ctx.reader, guid = args.asset, column = args.uv_map, filter = filterOf(C, args.filter);
+    meshOf(C, r, guid); pixelColumnHere(C, r, guid, column);
+    const images = imagesOn(r, guid, column);
+    for (const image of images) paintingOf(C, r, guid, "", image);
+    const before = remapBefore(ctx, guid, column);
+    const out = uvStep(ctx.call("uv.unwrap_pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}), ...(args.method !== undefined ? { method: args.method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) }));
+    return remapTexels(ctx, C, guid, before, column, new Set((out.placed as readonly number[] | undefined) ?? []), images, filter);
+  },
+});
+
+/** 绘制系统搬 texel 的三条命令。 */
+export const REMAP_COMMANDS = Object.freeze([REMAP, PACK_REMAP, UNWRAP_PACK_REMAP] as const);
+declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof REMAP_COMMANDS> {} }
