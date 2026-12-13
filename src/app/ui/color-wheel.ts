@@ -1,0 +1,24 @@
+// src/app/ui/color-wheel.ts —— 色轮（界面小部件）：界面零件库 @internal/workbench-elements 的色轮，配上三维这边的字和色表。
+// created 2026-12-12 by Claude Fable 5.2（绘制工单第 24 刀；user 12-12「取色面板进界面零件库」）。
+// 三维里要色轮的模块都从这里拿，不直接 import 库的色轮（同 float-host.ts 之于浮窗）。这里只做三样：
+//   ① 界面上的字（库里不带默认的字）；
+//   ② 色表：家族色彩库 `20260730 ColorNames` 的 colors.json 拷来的 ./color-words/colors.json（app 来 pull：`cp "../20260730 ColorNames/colors.json" src/app/ui/color-words/colors.json`；
+//      加类加词不用改码），打进主程序的包（三种部署方式都不用在运行时读旁边的文件）；第一次有人要色轮时才建索引；
+//   ③ 颜色的值的写法 = "#rrggbb"（和工具选项里颜色那一种的值同一个写法）。
+// 吸管钮现在不画（没有递 onPickRequest）：吸管是绘制工单第 25 刀的快捷工具，到时候由叫的人递。
+import { createColorNames, mountColorWheel as mount, type ColorNames, type ColorWheelHandle, type ColorWords } from "@internal/workbench-elements";
+import WORDS from "./color-words/colors.json" with { type: "json" };
+
+export type { ColorWheelHandle };
+let names: ColorNames | null = null;
+/** 色表上的问法（解析、联想、起名）；整页一份。 */
+export function colorNames(): ColorNames { return names ??= createColorNames(WORDS as unknown as ColorWords); }
+
+/** 把色轮挂进 el（el 里多三个直系子节点）。onPickRequest 给了 = 画吸管钮。 */
+export function mountColorWheel(el: HTMLElement, d: { getColor(): string; onPick(hex: string): void; onPickRequest?(): void }): ColorWheelHandle {
+  return mount(el, {
+    getColor: d.getColor, onPick: d.onPick, ...(d.onPickRequest ? { onPickRequest: d.onPickRequest } : {}),
+    text: { svPad: "饱和度和明度", hue: "色相", hex: "颜色：#rrggbb、色名，或者色温（5600k）", pick: "吸管" },
+    names: colorNames(),
+  });
+}

@@ -940,3 +940,18 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 /* 折叠组里的小话题（视图设置「屏幕」里的颜色、像素化、面板、外壳）：缩进、不画分隔线、标题用小字 */
 .object-section.is-sub { padding-left: 16px; border-top: 0 !important; padding-top: 0 !important; }
 .object-section.is-sub > .object-section-title { padding-top: 2px; }
+/* 颜色的字段：一块色块（绘制工单第 24 刀，2026-12-12）；点了 = 取色面板指着这一格 */
+.strip-field-color { display: inline-flex; align-items: center; gap: 6px; }
+.strip-color-swatch { width: calc(var(--field-h) + 6px); height: var(--field-h); flex: none; box-sizing: border-box; padding: 0; border: 1px solid var(--edge, var(--line)); border-radius: var(--field-r); cursor: var(--cur-arrow, default); }
+.strip-color-swatch:disabled { opacity: .6; }
+/* 取色面板那扇窗：里面是界面零件库的色轮（.wbe-cw-*），竖着排 */
+.float-win.color-panel-win { width: min(92vw, 232px); }
+.float-win .color-panel-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.color-panel-body.is-empty > :not(.color-panel-none) { opacity: .35; pointer-events: none; }
+.color-panel-none { font-size: var(--fs-small); line-height: var(--lh-text); color: var(--muted); }
+.color-panel-body .wbe-cw-pad { cursor: var(--cur-arrow, crosshair); }
+.color-panel-body .wbe-cw-hue, .color-panel-body .wbe-cw-pick { cursor: var(--cur-arrow, pointer); }
+.color-panel-body .wbe-cw-preview { width: 28px; height: 28px; border-radius: var(--field-r); }
+.color-panel-body .wbe-cw-input { height: 28px; box-sizing: border-box; padding: 0 8px; border-color: var(--edge, var(--line)); border-radius: var(--field-r); background: var(--field, var(--bg-soft)); font-size: var(--fs-body); cursor: var(--cur-text, text); }
+.color-panel-body .wbe-cw-input:focus { outline: none; border-color: var(--accent); }
+.wbe-input-sense-item { font-size: var(--fs-body); cursor: var(--cur-arrow, pointer); }

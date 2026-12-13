@@ -43,6 +43,12 @@
 .menu-item-icon-blank { width: 18px; height: 18px; flex: none; }
 .menu-item-label { min-width: 0; }
 
+/* 子菜单（0.6.0）：带 children 的行尾巴一个 ›；原地展开 / 翻页时顶上「‹ 标题」一行，下面一条线隔开 */
+.popup-menu-sub-mark { margin-left: auto; padding-left: 12px; color: var(--ink-soft); font-size: 1.15em; line-height: 1; }
+.menu-item.popup-menu-back { justify-content: flex-start; gap: 8px; font-weight: 600; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; margin-bottom: 4px; }
+.popup-menu-back-mark { color: var(--ink-soft); font-size: 1.25em; line-height: 1; width: 18px; text-align: center; flex: none; }
+.popup-menu-stash[hidden] { display: none !important; }
+
 /* ── popup-menu · compact 变体（.lasso-icon-menu.lasso-icon-list 皮 + .lasso-tool-btn 药丸行） ── */
 .lasso-icon-menu {
   position: fixed; display: flex; gap: 2px; padding: 4px;
@@ -221,3 +227,41 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .wbe-tree-row.is-drop-parent { background: var(--accent-soft, rgba(0,0,0,.06)); }
 .wbe-tree-drop-line { position: absolute; right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 1; }
 .wbe-tree-drop-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg, #fff); box-sizing: border-box; }
+
+/* ── 色轮（.wbe-cw-*；0.7.0，WeebPaint 的 .sv-pad / .hue-slider.ramp-slider / .picker-row 搬来）：挂上去 = 宿主元素里三个直系子节点，竖着排和间距归宿主 ── */
+.wbe-cw-pad { display: block; width: 100%; height: auto; border-radius: 6px; cursor: crosshair; touch-action: none; }   /* canvas 的属性 240×180 定比例，指针按 boundingRect 缩放 */
+.wbe-cw-hue {
+  position: relative; width: 100%; height: 18px; box-sizing: border-box; border-radius: 999px; border: 1px solid var(--line);
+  background: linear-gradient(to right, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%));
+  touch-action: none; cursor: pointer; outline-offset: 2px;
+}
+.wbe-cw-thumb {
+  position: absolute; top: 50%; left: 0; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%;
+  background: #fff; border: 2px solid #222; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transform: translate(-50%, -50%);
+  pointer-events: none;   /* 拖动全归条；Shift 细调时指示器本来就不跟着光标 */
+}
+.wbe-cw-row { display: flex; align-items: center; gap: 8px; }
+.wbe-cw-preview { width: 36px; height: 36px; flex: none; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--line); }
+.wbe-cw-input {
+  flex: 1 1 auto; min-width: 0; padding: 8px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg-soft); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.wbe-cw-pick { background: transparent; border: 1px solid var(--line); border-radius: 6px; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); cursor: pointer; flex: none; }
+.wbe-cw-pick svg { width: 16px; height: 16px; }
+.wbe-cw-pick:hover { background: var(--bg-soft); }
+.wbe-color-chip { display: inline-block; width: 16px; height: 16px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--line); flex: none; }   /* 色名候选前面的小色块 */
+
+/* ── 输入联想的弹层（.wbe-input-sense；0.7.0）：前导块 + 名字的候选。层 = 宿主的 --z-popover（压过菜单和浮窗；在 --z-modal 的面板里用会被盖住） ── */
+.menu-panel.wbe-input-sense { z-index: var(--z-popover); min-width: 150px; max-height: 240px; overflow-y: auto; }   /* 双类提 specificity：压过 .menu-panel 自己的 z */
+.wbe-input-sense-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; background: none; border: none; border-radius: 6px;
+  color: var(--ink); font-size: 13px; cursor: pointer; text-align: left;
+}
+.wbe-input-sense-item.active, .wbe-input-sense-item:hover { background: var(--line); }
+@media (pointer: fine) {
+  .wbe-input-sense { scrollbar-width: thin; scrollbar-gutter: stable; }
+  .wbe-input-sense::-webkit-scrollbar { width: 10px; }
+  .wbe-input-sense::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+  .wbe-input-sense::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--ink) 36%, transparent); background-clip: padding-box; }
+}
+.wbe-input-sense.hidden { display: none; }

@@ -10,6 +10,7 @@ import { iconHtml } from "../../app/ui/icon.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
+import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
@@ -81,7 +82,7 @@ function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
       const body = document.createElement("div"); body.className = "inspector-body";
       for (const f of s.fields) {
         if (f.def.kind === "bool") { const r = document.createElement("div"); r.className = "inspector-row"; const l = document.createElement("span"); l.className = "strip-label"; l.textContent = f.def.label; r.append(l, checkbox(f.def.label, f.value === true, (v) => cur.set(f.group, f.key, v))); r.dataset.field = f.key; body.append(r); continue; }
-        const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true });
+        const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true, pickColor: () => pointColorPanel(cur, f) });
         let r: HTMLElement = c;
         if (!c.classList.contains("strip-field")) { r = document.createElement("div"); const l = document.createElement("span"); l.className = "strip-label"; l.textContent = f.def.label; r.append(l, c); }   // 只露图标的下拉自己不带标签
         r.classList.add("inspector-row"); r.dataset.field = f.key; body.append(r);

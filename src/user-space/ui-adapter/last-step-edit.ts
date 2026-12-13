@@ -3,6 +3,7 @@
 // 开没开不记在这里（交互内核记：以后打数照它定数字键归谁）。摆法同工具仪表盘，归界面小部件 field-strip.ts。
 import { LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { renderFieldStrip } from "../../app/ui/field-strip.ts";
+import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
 
 export function lastStepEditPart(ui: InteractionUiInterface, root: HTMLElement): AdapterPart {
@@ -17,6 +18,7 @@ export function lastStepEditPart(ui: InteractionUiInterface, root: HTMLElement):
     const plain = (fs: typeof d.bar) => fs.map((f) => ({ ...f, once: false }));   // 整格已经是空心框（马后炮全是 transient），格里不再一格一格画
     dirty = !renderFieldStrip(el, { title: d.title, bar: plain(d.bar), more: plain(d.more), open: d.open, zero: true, note: d.note, confirm: true }, {
       onChange: (f, v) => ui.set(LAST_STEP_EDIT_GROUP, f.key, v),
+      onPickColor: (f) => pointColorPanel(ui, { group: LAST_STEP_EDIT_GROUP, key: f.key }),
       onToggle: (o) => ui.act(o ? LAST_STEP_EDIT_OPEN : LAST_STEP_EDIT_FOLD),
       onDismiss: () => ui.act(LAST_STEP_EDIT_DISMISS),
     });

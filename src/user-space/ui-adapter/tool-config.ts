@@ -3,6 +3,7 @@
 // 这里留的只有排版的记忆：「…」展没展开（这次会话；换了主人照旧）。摆法归界面小部件 field-strip.ts。
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { renderFieldStrip } from "../../app/ui/field-strip.ts";
+import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
 
 export function toolConfigPart(ui: InteractionUiInterface, root: HTMLElement): AdapterPart {
@@ -14,6 +15,7 @@ export function toolConfigPart(ui: InteractionUiInterface, root: HTMLElement): A
     const d = ui.display.toolConfig;
     dirty = !renderFieldStrip(el, { title: d.title, titleOnce: d.shortcut, bar: d.bar, more: d.more, open }, {
       onChange: (f, v) => { const g = d.bar.concat(d.more).find((x) => x.key === f.key)!; ui.set(g.group, g.key, v); },
+      onPickColor: (f) => { const g = d.bar.concat(d.more).find((x) => x.key === f.key)!; pointColorPanel(ui, g); },
       onToggle: (o) => { open = o; draw(); },
     });
   };

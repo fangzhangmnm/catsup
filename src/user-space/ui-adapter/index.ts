@@ -26,6 +26,7 @@ import { toolConfigPart } from "./tool-config.ts";
 import { lastStepEditPart } from "./last-step-edit.ts";
 import { hierarchyPart } from "./hierarchy.ts";
 import { objectWindowPart } from "./object-window.ts";
+import { colorPanelPart } from "./color-panel.ts";
 import { viewSettingsPart } from "./view-settings.ts";
 import { dialogPart } from "./dialog.ts";
 
@@ -184,6 +185,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     chromePart(ui),
     viewColumnPart({ ui, root: p.viewColumn }),
     viewSettingsPart({ ui, beside: p.viewColumn }),   // 视图设置那扇窗（画风工单第 3 刀，2026-12-10）
+    colorPanelPart({ ui, beside: p.viewColumn }),   // 取色面板（绘制工单第 24 刀，2026-12-12）
     dialogPart({ ui, beside: p.viewColumn }),   // 弹窗（绘制工单第 20 刀，2026-12-12）
     toolConfigPart(ui, p.dashboard),
     lastStepEditPart(ui, p.dashboard),

@@ -9,6 +9,7 @@
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { mountOnScreenKeyRow } from "../../app/ui/on-screen-key-row.ts";
 import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
+import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
 
 const SHIFT = "shift";
@@ -30,7 +31,7 @@ export function quickPanelPart(ui: InteractionUiInterface, el: HTMLElement, latc
       : latchKey && latched ? { latch: { id: SHIFT, label: "Shift", icon: "key-shift", title: "Shift 锁着：这一下里 Shift 没有意思；再点一下放开" } } : {});
     const q = ui.display.toolConfig.quick;
     if (!fieldEditing(fields)) {
-      fields.replaceChildren(...q.map((f) => { const c = fieldControl(f.def, f.value, (v) => ui.set(f.group, f.key, v)); if (f.once) c.classList.add("once"); if (f.readOnly) c.classList.add("read-only"); return c; }));
+      fields.replaceChildren(...q.map((f) => { const c = fieldControl(f.def, f.value, (v) => ui.set(f.group, f.key, v), { pickColor: () => pointColorPanel(ui, f) }); if (f.once) c.classList.add("once"); if (f.readOnly) c.classList.add("read-only"); return c; }));
       fields.hidden = q.length === 0;
     }
     el.hidden = keys.hidden && q.length === 0;

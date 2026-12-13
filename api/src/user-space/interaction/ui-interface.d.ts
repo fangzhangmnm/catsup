@@ -1,6 +1,7 @@
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 /** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
- *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP：不进配置）。 */
+ *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP：不进配置）。
+ *  声明是颜色的字段（def.kind = "color"）：值 = "#rrggbb"；界面上是一块色块，点了 = 取色面板指着它（见 COLOR_PANEL_GROUP）。 */
 export interface InteractionField {
     /** 配置组（一把工具、几把工具共用的一组、吸附……），或者保留的名字。 */
     readonly group: string;
@@ -427,6 +428,25 @@ export interface InteractionSection {
     /** 折叠组里的一个小话题（只有一行小标题、不单独折；组折着时交互那一侧不交它）。 */
     readonly sub?: true;
 }
+/** 取色面板（绘制工单第 24 刀，2026-12-12；user 12-12：一扇新的浮窗「对」）：一扇浮窗，里面是界面零件库的色轮，指着一个声明是颜色的字段。
+ *  往外 = display.colorPanel（窗没开 = null）：field = 现在指着的那个字段（它这一刻的值就是色轮上的颜色）；没有可以指的 = null（色轮灰着）。
+ *  往回：人在色轮上改了颜色 = set(那个字段的 group, key, "#rrggbb")，和在别处改这一格是同一条路；
+ *  点了一格颜色的色块 = set(COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, colorTarget(那一格的 group, key)) = 取色面板指着这一格、开窗；开关这扇窗 = act(COLOR_WINDOW)。
+ *  指着谁、指着的那一格不在了怎么办都在交互那一侧（color-panel.ts）；界面只画、原样交回。COLOR_PANEL_GROUP 是保留的名字，不是配置里的组。 */
+export declare const COLOR_WINDOW = "window.color";
+export declare const COLOR_PANEL_GROUP = "colorPanel";
+export declare const COLOR_PANEL_TARGET_KEY = "target";
+/** 「哪个字段」拼成 set 的值；交互内核用 colorTargetOf 拆，别处不拼字。 */
+export declare const colorTarget: (group: string, key: string) => string;
+/** set 的值拆回「哪个字段」；不是 colorTarget 拼的 = null。 */
+export declare function colorTargetOf(value: unknown): {
+    readonly group: string;
+    readonly key: string;
+} | null;
+export interface ColorPanelDisplay {
+    /** 现在指着的字段（声明是颜色的）；没有可以指的 = null。 */
+    readonly field: InteractionField | null;
+}
 /** 视图设置里一节的折 / 开：act(VIEW_SETTINGS_FOLD + 那一节的 id)。 */
 export declare const VIEW_SETTINGS_FOLD = "view.fold:";
 /** 视图设置这一栏：右上角第一行的两颗钮（X 光：开着 = state on；视图设置：窗开着 = state on），窗（没开 = null）。 */
@@ -491,6 +511,8 @@ export interface InteractionDisplay {
     };
     /** 右上角的 X 光钮、视图设置钮和视图设置那扇窗（画风工单第 3 刀，2026-12-10 加的）。 */
     readonly viewSettings: ViewSettingsDisplay;
+    /** 取色面板（绘制工单第 24 刀，2026-12-12 加的）；窗没开着 = null。 */
+    readonly colorPanel: ColorPanelDisplay | null;
 }
 /** 一扇浮窗摆在哪：CSS 像素、视口坐标，窗的左上角。 */
 export interface WindowPlaceDisplay {

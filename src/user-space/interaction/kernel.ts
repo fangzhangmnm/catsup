@@ -57,6 +57,7 @@ import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample } from
 import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, TOOL, type FloatWindowState } from "../workbench/keys.ts";
 import { openWindowPlaces } from "./window-places.ts";
+import { openColorPanel } from "./color-panel.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
@@ -76,7 +77,7 @@ import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
-import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -186,7 +187,7 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "colorPanel"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -335,6 +336,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
+  /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
+  const colorPanel = openColorPanel();
   /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。大纲窗自己的一样 = 开着哪一页。 */
   const shell = deps.windows;
   const places = openWindowPlaces({
@@ -346,6 +349,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         restore: (on, own) => { const p = own?.page; if (typeof p === "string" && lists.has(p)) listPage = p; if (on) lists.get(listPage)!.setOpen(true); },
       },
       [OBJECT_WINDOW]: { open: () => objectWindow.open, own: () => undefined, restore: (on) => { if (on) objectWindow.setOpen(true); } },
+      [COLOR_WINDOW]: { open: () => colorPanel.open, own: () => undefined, restore: (on) => { if (on) colorPanel.setOpen(true); } },   // 取色面板（绘制工单第 24 刀）：指着谁不存
     },
     ...(shell ? { shell: { ids: () => shell.items().map((i) => i.id), state: (id: string) => shell.state(id), restore: (id: string, st: FloatWindowState) => shell.restore(id, st) } } : {}),
   });
@@ -374,6 +378,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关大纲窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
     if (deps.pageMenu?.items().some((w) => w.id === action)) { deps.pageMenu.act(action); stale = true; return true; }   // 页面这一级的动作：原样交给页面的口
+    if (action === COLOR_WINDOW) { colorPanel.setOpen(!colorPanel.open); stale = true; return true; }   // 开 / 关取色面板（指着谁不变）
     if (action === OBJECT_WINDOW) { objectWindow.setOpen(!objectWindow.open); stale = true; return true; }   // 开 / 关物件设置窗口（盯着谁不变）
     if (action === OBJECT_POINT_ACTIVE) { objectWindow.pointActive(); stale = true; return true; }   // 右键点在部件上「物件设置」：盯着 Active 的那一份（弹菜单之前已经设成点中的那一个），开窗；写的是这扇窗的视图态，不是命令
     if (action === OBJECT_POINT_LAYER) { objectWindow.pointLayer(); stale = true; return true; }   // 右键空处「物件设置」：盯着现在在的这一层，开窗
@@ -477,6 +482,15 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       ],
     };
   };
+  /** 界面上这一刻露着的全部字段（工具仪表盘、马后炮、弹窗、物件设置窗口、视图设置）：取色面板从里面找它指着的那一格。 */
+  const shownFields = (d: Pick<InteractionDisplay, "toolConfig" | "lastStepEdit" | "dialog" | "object" | "viewSettings">): InteractionField[] => {
+    const out: InteractionField[] = [];
+    const sections = (ss: readonly { readonly fields: readonly InteractionField[]; readonly toggle?: InteractionField }[] | undefined): void => { for (const s of ss ?? []) { out.push(...s.fields); if (s.toggle) out.push(s.toggle); } };
+    if (d.toolConfig) out.push(...d.toolConfig.quick, ...d.toolConfig.faders, ...d.toolConfig.bar, ...d.toolConfig.more);
+    if (d.lastStepEdit) out.push(...d.lastStepEdit.bar, ...d.lastStepEdit.more);
+    sections(d.dialog?.sections); sections(d.object?.sections); sections(d.viewSettings.window?.sections);
+    return out;
+  };
   const compute = (): InteractionDisplay => {
     const st = base.state, mode = modeNow(), shortcut = st.shortcutTool;
     const members = RAIL_MEMBERS[mode] ?? {};
@@ -487,7 +501,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const rail: RailGroup[] = grouped
       ? grouped.map((g) => ({ id: g.id, pinned: items(g.pinned), pool: items(g.pool), budget: g.budget, room: g.room ?? g.budget, fill: !!g.fill }))
       : [{ id: "fixed", pinned: items(RAIL_FIXED[mode] ?? []), pool: items(fold), budget: fold.length, room: fold.length, fill: true }];
-    return {
+    const shown: Omit<InteractionDisplay, "colorPanel"> = {
       rail,
       shortcutTool: shortcut ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: "快捷工具；点一下 = 退出" } : null,   // 左栏底部那一格（UX 表第 40 件）
       shiftKey: (() => { const does = base.shiftMeaning(); return does === null ? null : { does }; })(),   // 屏幕上的 Shift 钮（2026-12-11）：意思照工具声明（底座 shiftMeaning）
@@ -513,6 +527,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       viewSettings: viewSettings.display(),
       places: places.display(),
     };
+    return { ...shown, colorPanel: colorPanel.display(() => shownFields(shown), () => { const t = shown.toolConfig; return t ? [...t.quick, ...t.bar, ...t.more] : []; }) };   // 取色面板最后算：它指着的是上面这几栏里露着的一格
   };
   let display: InteractionDisplay = Object.freeze(compute());
   stale = false;
@@ -554,6 +569,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) throw new Error("InteractionKernel: closed");
       if (group === DIALOG_GROUP) { dialog.change(key, value); stale = true; return; }   // 弹窗的参数：回到记号、换参数重跑（不进配置）
+      if (group === COLOR_PANEL_GROUP) { const t = key === COLOR_PANEL_TARGET_KEY ? colorTargetOf(value) : null; if (t) { colorPanel.point(t.group, t.key); stale = true; } return; }   // 点了一格颜色的色块：取色面板指着它（视图态，不进配置；弹窗开着时也收）
       if (group !== WINDOW_PLACE_GROUP && heldByDialog()) return;
       if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
       if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }

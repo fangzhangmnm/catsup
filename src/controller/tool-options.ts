@@ -111,7 +111,14 @@ export interface BoolOption extends OptionShown {
   /** 有图标 = 画成图标开关（label 当提示字；拾取 点 / 边 / 面，user 10-28 夜「最好换成icon」）。 */
   readonly icon?: string;
 }
-export type OptionDef = EnumOption | NumberOption | BoolOption;
+/** 颜色的选项（绘制工单第 24 刀，2026-12-12）：值 = "#rrggbb"（sRGB，每个通道 8 位，小写）。界面上的控件 = 一块色块，点了 = 取色面板指着这一格（取色面板 = 界面零件库的色轮）。 */
+export interface ColorOption extends OptionShown {
+  readonly kind: "color";
+  readonly label: string;
+  readonly def: string;
+  readonly scope: OptionScope;
+}
+export type OptionDef = EnumOption | NumberOption | BoolOption | ColorOption;
 /** 文字的字段（2026-12-07，user：「加文字字段可以」）：一行字。物件设置窗口的名字用。不是工具选项：不进配置、不在 OptionDef 里，
  *  所以配置的表、查值的函数都不认识它；界面上和别的字段用同一个控件（src/app/ui/field-control.ts）。 */
 export interface TextOption {
@@ -124,7 +131,7 @@ export interface TextOption {
 export type FieldDef = OptionDef | TextOption;
 export type OptionTable = Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 
-type ValueOf<D> = D extends EnumOption ? D["values"][number]["id"] : D extends NumberOption ? number : D extends BoolOption ? boolean : never;
+type ValueOf<D> = D extends EnumOption ? D["values"][number]["id"] : D extends NumberOption ? number : D extends BoolOption ? boolean : D extends ColorOption ? string : never;
 
 /** 持久化接缝（device scope 用）：同步 get / set，与 app 的 device-kv 同形。 */
 export interface OptionKv { get(key: string): string | null; set(key: string, v: string | null): void; }
@@ -200,6 +207,8 @@ export class ToolConfig<T extends OptionTable> {
   private coerce(def: OptionDef, value: unknown): string | number | boolean | undefined { return coerceOption(def, value); }
 }
 
+/** 颜色的值的写法："#rrggbb"。 */
+const COLOR_VALUE_RE = /^#[0-9a-fA-F]{6}$/;
 /** 一个选项的值合不合法、合法的样子（老的 ToolConfig.coerce 原样搬出来）：enum 不在表里 → undefined；number 夹到 [min, max] 并按 step 量化；bool 认 true / false / "1" / "0"。 */
 export function coerceOption(def: OptionDef, value: unknown): string | number | boolean | undefined {
     switch (def.kind) {
@@ -213,6 +222,7 @@ export function coerceOption(def: OptionDef, value: unknown): string | number | 
         return Math.min(def.max, Math.max(def.min, q));                                  // 量化可能跳出 max，再夹一次
       }
       case "bool": return typeof value === "boolean" ? value : value === "1" || value === "true" ? true : value === "0" || value === "false" ? false : undefined;
+      case "color": return typeof value === "string" && COLOR_VALUE_RE.test(value) ? value.toLowerCase() : undefined;   // 只收写全的 "#rrggbb"（三位的、色名由取色面板先解析成这个样子）
     }
 }
 

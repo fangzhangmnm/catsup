@@ -9,6 +9,7 @@ import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
+import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
@@ -71,7 +72,7 @@ export function drawSections(pane: HTMLElement, sections: readonly InteractionSe
       if (!s.fold.open) { sec.classList.add("is-folded"); kids.push(sec); continue; }
     } else if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; const t = document.createElement("span"); t.textContent = s.title; h.append(t); sec.append(h); }
     if (s.picker) sec.append(pickerControl(s.picker, cur));
-    for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true }); c.dataset.field = f.key; r.append(c); sec.append(r); }
+    for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true, pickColor: () => pointColorPanel(cur, f) }); c.dataset.field = f.key; r.append(c); sec.append(r); }
     if (s.note) { const n = document.createElement("div"); n.className = `object-note${s.warn ? " is-warn" : ""}`; n.textContent = s.note; sec.append(n); }
     if (s.items.length) { const r = document.createElement("div"); r.className = "object-items"; for (const it of s.items) r.append(itemButton(it, "object-item", cur)); sec.append(r); }
     kids.push(sec);

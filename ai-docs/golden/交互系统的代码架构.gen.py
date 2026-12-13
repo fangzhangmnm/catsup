@@ -82,6 +82,7 @@ y = band(y, "一、两个外围", "人看到的和人碰到的。两边互不认
 UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工具栏）· on-screen-key-row（☰ 下面屏幕上的键）· icon-grid（工具调色盘）· nav-menu（多级菜单）· pinned-page（钉在三维位置上的页）· anchored-window（钉在一个钮上的窗）· field-strip（条上几格 + 「…」）· field-control（一格的控件：开关、数、下拉、文字）· drag-handle（拖动手柄）",
                   body=["只吃自己的输入和回调。不认识交互内核、文档、工作台。",
                         "树形列表（只画看得见的行、拖、右键）在界面零件库 @internal/workbench-elements（2026-12-07 搬过去），适配器直接用。",
+                        "色轮和色名也在界面零件库（0.7.0，2026-12-12，从画画仓搬）：三维里只有 color-wheel.ts 认识它，配上字和色表；取色面板那扇窗的适配器从 color-wheel.ts 拿。",
                         "排版的规则和 DOM 的画法分开（tool-rail 的 ToolRailModel、pinned-page-placement、anchored-placement 都不碰 DOM），VR 换一种画法时规则不抄第二份。"],
                   fill="#f4f4f4")
 ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · on-screen-keys · tool-config · last-step-edit · dialog（弹窗）· context-popup · view-column · canvas-cursor · hierarchy（层级窗口）· object-window（物件设置窗口）；入口 mountUiAdapter",
