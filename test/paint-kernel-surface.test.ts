@@ -71,6 +71,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/shell/gl-board.ts": ["GLBoard"],   // 只合成、不上屏：交给显示的那张合成好的图；落层
     "src/backend/gl/gl-doc-bridge.ts": ["DocNode"],   // 合成的输入
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
+    "src/backend/plugins/warp-by-table.ts": ["warpByTable"],   // 照表搬 texel（绘制工单第 13 刀的动词，user 12-12 批的就是这一刀本身；第 16 刀接上：uv 变了画跟着走）
     "src/shell/browser-gl2-port.ts": ["BrowserGl2Port"],   // 浏览器里的显卡接口：建在 app 壳递进来的画面上（系统层以下的白名单里那一样浏览器的东西，user 12-09 批）
   },
 };
