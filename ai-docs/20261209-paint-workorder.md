@@ -62,11 +62,15 @@
 > 2026-12-12 改号：见这一页最上面。remap 那一刀拆成第 13、15、16 刀；合并 = 第 20 刀。
 
 ```
-设计先行的打 *            ┌─ 8 没有位置 ── 10* UV 的设置 ─┐                ┌─ 13 画画内核：照表搬 texel ─┐
-                          ├─ 9* 归属的引用 ───────────────┼─ 11 绘制系统 ─┼─ 15 UV 系统：拆 uv.layout ──┴─ 16 绘制系统：三条命令 ─ 20* 合并 ┐
-现在 ─────────────────────┤                               │               ├─ 14 共用显卡画面 ────────────────────────────────────────────┤
-                          ├─ 12* 挪点时角上的值 ───────────┼───────────────┼──────────────────────────────────────────────────────────────┼─ 19 工具和界面 = 毕业
-                          └─ 17 UX 设计（谈）──────────────┴───────────────┴─ 18* UX 架构 ────────────────────────────────────────────────┘
+做了的：1–15（第 13、15 刀 12-12 做了）
+
+现在就能开（三刀同时）   18 做完之后（两刀同时）     再往后
+16 搬 texel 的三条命令 ─────────────────────────────────────────────────────────┬─ 26* 合并
+18 接口整理 ───────────┬─ 19 声明、快捷按键面板、推子组 ─┬─ 22 模式、paint target ─┤
+                       │                                └─ 24* 取色面板 ──────────┼─ 25 画笔这一族 = 毕业
+                       └─ 20 弹窗 ───────────────────────── 21 工具的前提、护栏 ──┤
+23 一笔进手势 ─────────────────────────────────────────────────────────────────────┘
+打 * 的开工前还有一件事要 user 定（第四节）
 ```
 
 | 刀 | 哪一步 | 意图，和做完是什么样 | 等哪一刀 | 状态 |
@@ -225,12 +229,26 @@
 - **第 23 刀：一笔怎么进手势**。
   - 每一帧不退回记号、只追加一条带新笔尖的 `paint.stroke`（12-10 定的「只算新来的笔尖、不每挪一下重叫整条」；手势的不变量照旧成立）。工具的底座多一种手势的写法：累加的手势，每一帧交的是追加的调用；Esc 照旧回到开头。
   - 同一笔里浓度不叠加：【AI 定的；user 12-12：「随你便」】同一步里对同一张 image、同一支笔（颜色、橡皮、`accumulate`）的几条 `paint.stroke` 续成一笔——画的包装拿着这一笔攒着的那张薄层（手势当中的状态，退回记号一起退；`_seal`、`_rewindTo` 里现在已经有「开着的一笔」这个位置），新来的薄层照 `accumulate` 并进去（max = 逐格取大，over = 逐格盖上去），封口时并进图层。换了笔 = 先封上一笔。`land` 多一格 `accumulate`；`paint` 模块升 minor。
-  - 一笔的手感（平滑、间距、压感 → 笔尖的单子）由绘制系统交给画笔工具，里面用画画内核的 `StrokeCore`、`resolveBrush`、`resolveSmooth`（只有画的包装 import 内核）。**白名单加这三个名字 user 还没点头**，施工前问。
+  - 一笔的手感（平滑、间距、压感 → 笔尖的单子）由绘制系统交给画笔工具，里面用画画内核的 `StrokeCore`、`resolveBrush`、`resolveSmooth`（只有画的包装 import 内核）。新的线的那张白名单（`test/paint-kernel-surface.test.ts` 的 `NEW_LINE`）加这三个名字 user 12-12 批了（「想拿就拿」；老目录那张表上本来就有）。
   - 施工时要判断的两处：① 一笔当中笔碰到没有 uv 的 face、画布要长大（`resize` 现在自己开一个令牌，和开着的一笔撞）；② 攒着的薄层怎么盖在显示上（内核的档口本来有「薄层先只盖在显示上」）。这两处先读 `src/paint-blob/painting.ts` 和内核的档口，拿不准报 user。
   - 显卡版的一笔不在这一期（第 7 刀的结论：只算新来的笔尖之后 CPU 版够用）。
 - **第 24 刀：取色面板**。一扇新的浮窗（user 12-12：「对」），从 WeebPaint 搬（家族规矩：灯的取色面板也用这一份）；选项的种类多一种「颜色」，控件 = 一块色块。搬法（进界面零件库还是别的）施工前报 user。
 - **第 25 刀**：画笔 = ②c、声明自己的音系、读压力；E = 按住的临时橡皮；吸管 = 直接指令式快捷工具；「创建画布」= 画笔的前提不满足时工具护栏上的 consent，开第 20 刀的弹窗（密度几档 + 输入、铺的方法），确定 = `paint.add_image`；挪点修正在挪、变换几把工具的条上，`when` = 这一层有画。别的照第 17 刀谈完的。
 
+
+**第 16、18–25 刀怎么开工**（2026-12-12，Claude Fable 5.2；user：「现在是不是可以开session去施工了，更新好刀表，然后能并行的也都说一下让它们并行」）
+
+- **每一刀都照这几条**：开 worktree 做、做好自己合回 main（三维仓 `CLAUDE.md` 第六节）；先读三维仓 `CLAUDE.md` 第二、三、四节和 `ai-docs/golden/` 里这一刀点名的图；起名先读 `ai-docs/golden/用语规范.md`；改了图里讲的东西同一个提交改图（改 `.gen.py` 再跑）；往开发版推之前升补丁号；**收工时在这一页写一行：跑了哪一档测试、结果、在哪个提交上**；这一刀做出来的样子在这一页末尾加一节。spec 里没写、又要判断的地方 = 停下来报 user，不自己扩范围。
+- **哪些同时开**：现在 = 第 16、18、23 刀。第 18 刀合回之后 = 第 19、20 刀。第 19 刀合回之后 = 第 22、24 刀；第 20 刀合回之后 = 第 21 刀。全部合回 = 第 25 刀。
+- **同时做的刀会碰同一个文件的地方**（后合的那一刀合之前先接上 main）：第 16、23 刀都动 `src/systems/paint/commands.ts`、`src/paint-blob/painting.ts`（第 16 刀加一种改法 `warp`，第 23 刀改 `land`）；第 19、20 刀都动 `src/user-space/interaction/kernel.ts`、`ui-interface.ts`；第 21、23 刀都动 `src/user-space/tools/base.ts`（第 21 刀改按下归谁那一处，第 23 刀加累加的手势）。
+- **第 18 刀** 起手读：《交互系统的代码架构》；`src/user-space/interaction/ui-interface.ts`、`view-settings.ts`、`object-window.ts`、`last-step-edit.ts`、`src/user-space/ui-adapter/`。验收：类型检查、现有的测试照过；界面上看不出变化（改之前、改之后各截一张图）。
+- **第 19 刀** 起手读：《交互的规则》第四、七节；`src/controller/tool-options.ts`、`src/user-space/interaction/kernel.ts` 里算 `toolConfig` 的那一段、`src/app/ui/field-strip.ts`、`vslider.ts`、`on-screen-key-row.ts`；第 17 刀前置的那一页（`ai-docs/talks/20261212-tool-strips-top-left-sliders.md`）；WeebPaint 的 `src/ui/left-dial.ts`（推子的手感照它）。验收：`when` 三种条件各一条单元测试；`pinned: "fader"` 写在不是数值的选项上 = 守卫红；截图 = 软选择开着时的推子组、快捷按键面板、顶栏的右键钮。存进文件的键名不变（`pinned`、`when` 只在声明里）。
+- **第 20 刀** 起手读：《撤销和手势》；《输入模块的定义》第七节；`src/user-space/interaction/last-step-edit.ts`、`kernel.ts` 里 Esc 和回车的那一串、`src/app/ui/float-host.ts`、界面零件库的 float-window；WeebPaint 的 `src/transient-panels.ts`、`src/ui/floating-window.ts` 的 `transient.keepDuring`。验收（node 里）：打开 → 改一格 → 取消 = 文档逐字节回到打开之前、历史里不多一步；打开 → 改 → 确定 = 一步、撤销一次回去；弹窗开着时按在视口上不起手。看得到：`mesh.loop_cut` 这类现成的命令临时挂一下截图，截完拿掉。界面零件库要加东西 = 升它的补丁号；要升 minor 先问 user。
+- **第 21 刀** 起手读：《交互的规则》第二、四节；`src/user-space/tools/base.ts` 的 `pressGoesTo` 和快捷工具「进不去」那一处、`tool.ts` 的 `ToolClass`、`src/user-space/ui-adapter/canvas-cursor.ts`。验收：一把测试用的工具声明前提 → 停着时光标打叉、按下不起手、横幅的那一栏有内容、点 consent 跑了那串调用、前提满足之后横幅收；快捷工具没有选区时走的是同一条路。截图 = 横幅。
+- **第 22 刀** 起手读：《整体的代码架构》工作台那一格；《绘制子系统》第六节；`src/controller/placement.ts`、`src/user-space/workbench/keys.ts`、`src/user-space/interaction/object-sections/`（照 `modifiers.ts` 的样子写一家）、数据契约 `ai-docs/20261209-paint-data-contract.md`。验收：换模式左栏跟着换；paint target 存了再开还在；物件设置窗口里改 `uv_policy` 的一格落成一条命令、能撤销。截图 = 顶栏、那一页。
+- **第 23 刀** 起手读：《撤销和手势》；《绘制子系统》第二、四节；第 7 刀的结论页第五节；`src/user-space/tools/base.ts` 每一帧重跑的那一段、`src/systems/paint/commands.ts`、`src/paint-blob/painting.ts`（`_land`、`_seal`、`_rewindTo`）、内核的 `src/backend/stroke-session.ts`、`stroke-core.ts`。验收（node 里，对照都是算出来的）：一个手势里分 N 次追加 `paint.stroke` 和一次交整份笔尖，落下去的每个 texel 一样（max、over 各一条）；半透明的笔来回涂同一处，一笔之内不变深；Esc 回到开头；一笔 = 历史里一步；一笔当中碰到没有 uv 的 face 也成立。**这一刀有两处要判断（上面设计里写了），判断完先在对话里报 user 再接着做。**
+- **第 24 刀** 开工前要 user 定一件：取色面板搬到哪——进界面零件库（`@internal/workbench-elements`，画画和三维都从库里拿；内部库升 minor 要 user 批），还是别的。定了之后起手读 WeebPaint 的取色面板和色表、家族根 `CLAUDE.md`「物理量」一节（灯的取色面板用同一份）。
+- **第 25 刀** 开工时先在对话里列：左栏哪几把、快捷按键面板哪几颗、推子组哪几根、条上常驻哪几格（第 17 刀：具体哪几样 user 会调），user 看过再做。
 
 ## 五、记账、这一期不排的
 
