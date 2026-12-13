@@ -223,7 +223,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       const d = TOOL_OPTIONS.transform[key] as EnumOption;
       const used = key === "orient" ? !!cf0?.axes : !!cf0?.origin;
       const values = d.values.filter((x) => x.id !== "axes").map((x) => (x.id === "custom" && used ? { id: x.id, label: x.label, ...(x.hint ? { hint: x.hint } : {}), ...(x.icon ? { icon: x.icon } : {}) } : x));
-      return { ...d, values, def: key === "orient" ? orient0 : pivot0, onBar: true };
+      return { ...d, values, def: key === "orient" ? orient0 : pivot0, pinned: "bar" };
     };
     const grab = (own || child !== null) && hit ? hit.at : pivot;
     let handle = H.anchors[0], bd = Infinity;   // 吸附时落到目标上的那一点 = 离按下处最近的被挪的点 / 部件的原点
@@ -430,7 +430,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
     const lastStepEdit = (c: ToolCtx): LastStepEdit | null => {
       if (!done) return null;
       const S = "session" as const, d0 = done;
-      const num = (label: string, def: number, min: number, max: number, step: number, q?: "length" | "angle" | "factor"): OptionDef => ({ kind: "number", label, def, min, max, step, ...(q ? { quantity: { q } } : {}), scope: S, onBar: true });
+      const num = (label: string, def: number, min: number, max: number, step: number, q?: "length" | "angle" | "factor"): OptionDef => ({ kind: "number", label, def, min, max, step, ...(q ? { quantity: { q } } : {}), scope: S, pinned: "bar" });
       const fin = (...xs: number[]): boolean => xs.every(Number.isFinite);
       if (d0.k === "move") return { title: verb, fields: [{ key: "x", def: num("X", d0.d.x, -10000, 10000, 0.001, "length") }, { key: "y", def: num("Y", d0.d.y, -10000, 10000, 0.001, "length") }, { key: "z", def: num("Z", d0.d.z, -10000, 10000, 0.001, "length") }],
         values: { x: d0.d.x, y: d0.d.y, z: d0.d.z },
@@ -522,7 +522,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
         return {
           ...rest,
           title: `${verb}（${r0a.op === "/" ? "平分" : "重复"}复制）`,
-          fields: [...base.fields, { key: "copies", def: { kind: "number", label: r0a.op === "/" ? "份数（平分）" : "份数", def: r0a.n, min: 1, max: 1000, step: 1, scope: "session", onBar: true } as OptionDef }],
+          fields: [...base.fields, { key: "copies", def: { kind: "number", label: r0a.op === "/" ? "份数（平分）" : "份数", def: r0a.n, min: 1, max: 1000, step: 1, scope: "session", pinned: "bar" } as OptionDef }],
           values: { ...base.values, copies: r0a.n },
           changed(v) {
             const n = Math.round(Number(v.copies));

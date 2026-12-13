@@ -27,7 +27,7 @@ export function autoWeldLastStepEdit(title: string, callsOf: (weld: number | nul
   return {
     title,
     fields: [
-      { key: "weld", def: { kind: "bool", label: "自动焊接", def: false, scope: S, onBar: true } },
+      { key: "weld", def: { kind: "bool", label: "自动焊接", def: false, scope: S, pinned: "bar" } },
       { key: "distance", def: { kind: "number", label: "焊接距离", def: AUTO_WELD_DISTANCE, min: 0, max: 10000, step: 0.0001, quantity: { q: "length" }, scope: S } },
     ],
     values: { weld: false, distance: AUTO_WELD_DISTANCE },

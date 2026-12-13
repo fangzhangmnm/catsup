@@ -33,8 +33,8 @@
 //     没按 Ctrl / Alt；照 Blender，user 12-02「要」；一格 = 一下 ] / [，和键表的动作进同一个门）→ 交给摄像机模块朝光标缩放。
 //   · 指针：补上这一刻的相机和视口再交给底座；光标最后的位置记在这里（键盘起手的起点、小菜单弹在哪、手势里补一帧）。
 // 工具仪表盘和马后炮（UX 表第 43 件，2026-12-02）：
-//   · display.toolConfig：主人 = 手势的那把 / 进着的快捷工具 / 手上的模式工具（同键表的上下文）；露哪几格照声明（optionEntries：工作台、shownWhen、选区的样子），
-//     条上 = 标了 onBar 的，别的进「…」；值 = 配置，手势里改过的照空心那一份。
+//   · display.toolConfig：主人 = 手势的那把 / 进着的快捷工具 / 手上的模式工具（同键表的上下文）；露哪几格照声明（optionEntries：shownWhen、when；上下文 = 工作台 + actions.optionContext()），
+//     照声明的 pinned 分成快捷按键面板、推子组、条上三串，不在条上的进「…」；值 = 配置，手势里改过的照空心那一份。
 //   · 马后炮模块（./last-step-edit.ts）住这里：底座落定时交出 state.lastStepEdit → offer；底座收回（起新手势、换工具）→ dismiss；文档变了 → check（最上面不是那一步了 = 收起）。
 //     展开、折叠、关掉 = act 的三个保留 id；改值 = set(LAST_STEP_EDIT_GROUP, …)，说的话进提示行。
 // 弹窗（绘制工单第 20 刀，2026-12-12）：一条即时命令跑之前先填参数。模块 = ./dialog.ts，住这里（一个子状态）；开着 = 文档里一个开着的手势，不经底座。
@@ -61,7 +61,7 @@ import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
-import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
+import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionPinned, type OptionValue } from "../../controller/tool-options.ts";
 import { chordOf, keyTextOf, resolveKey, resolvePhoneme, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { openCamera } from "../camera/index.ts";
 import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
@@ -396,7 +396,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     return { cube: { drag: { id: "view.orbit", label: "视图方向" }, axisTap: "view.axis:", emptyDoubleTap: "view.toggleProjection",
       right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY }, handles: VIEW_HANDLES };
   };
-  /** 工具仪表盘、马后炮的一格：声明一定是工具选项的三种之一（上不上条看声明里的 onBar）；交出去就是接口上的字段。 */
+  /** 工具仪表盘、马后炮的一格：声明一定是工具选项的三种之一（摆在哪看声明里的 pinned）；交出去就是接口上的字段。 */
   type OptionField = InteractionField & { readonly def: OptionDef };
   /** 工具仪表盘：主人那把工具露的几格，分成条上和「…」。 */
   const toolConfig = (): ToolConfigDisplay => {
@@ -406,7 +406,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const snapOnce = st.gesture && st.gesture.tool === owner ? st.once?.snap ?? null : null;   // 吸附在手势里改过（Ctrl、点了钮）= 空心
     // 只读（UX 表第 85 件）：「在光标处马上起手」里（键盘起手的手势、键盘进的快捷工具）鼠标一挪就是量，仪表盘点不了，只披露这一下生效的是什么。规矩只在这里。
     const ro = (st.gesture?.keyed ?? false) || base.shortcutEntry() === "atCursor" ? { readOnly: true as const } : {};
-    const fields = optionEntries(owner, row, mode, actions.selectionShape())
+    const fields = optionEntries(owner, row, { mode, ...actions.optionContext() })
       .map((e): OptionField => {
         const group = optionGroup(owner, e.key)!, snapped = group === SNAP_GROUP && e.key === SNAP_LOCK && snapOnce !== null;
         const custom = (e.key === "orient" && st.customFrame?.orient) || (e.key === "pivot" && st.customFrame?.pivot);   // 改过的轴（UX 表第 76 件）：那一格显示「自定义」、空心（只管这一次变换）
@@ -419,14 +419,15 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const hot = st.gesture ? base.marks.handles?.hot ?? null : null, grip = hot && /^[mrs][xyz]$/.test(hot) ? hot[1] : hot && /^p(xy|yz|zx|xz)$/.test(hot) ? (hot.slice(1) === "xz" ? "zx" : hot.slice(1)) : null;
     const locked = st.locks.axis ?? (st.locks.plane === "xz" ? "zx" : st.locks.plane) ?? grip;
     if (st.gesture && (st.gesture.usesLock || grip)) fields.unshift({ group: DISCLOSURE_GROUP, key: "axisLock", def: AXIS_LOCK_DISCLOSURE, value: locked ?? "none", once: true, readOnly: true });
-    return { title: labelOf(mode, owner), shortcut: owner !== st.tool, bar: fields.filter((f) => f.def.onBar), more: fields.filter((f) => !f.def.onBar) };
+    const at = (p: OptionPinned) => fields.filter((f) => f.def.pinned === p);
+    return { title: labelOf(mode, owner), shortcut: owner !== st.tool, quick: at("quick"), faders: at("fader"), bar: at("bar"), more: fields.filter((f) => f.def.pinned !== "bar") };
   };
-  /** 马后炮：条上 = 标了 onBar 的，一个都没标 = 第一个。 */
+  /** 马后炮：条上 = pinned 是 bar 的，一个都没标 = 第一个。 */
   const lastStepEdit = (): LastStepEditDisplay | null => {
     const n = lastStep.now();
     if (!n) return null;
     const fields = n.fields.map((f): OptionField => ({ group: LAST_STEP_EDIT_GROUP, key: f.key, def: f.def as OptionDef, value: n.values[f.key]!, once: true }));
-    const marked = fields.some((f) => f.def.onBar), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? !!f.def.onBar : i === 0);
+    const marked = fields.some((f) => f.def.pinned === "bar"), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? f.def.pinned === "bar" : i === 0);
     return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing, note: n.note };
   };
   /** 弹窗：参数照声明里的 section 分成几节（没写 section 的在不带小标题的一节里）。 */

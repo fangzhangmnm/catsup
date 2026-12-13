@@ -15,19 +15,19 @@ export interface ModifierFace {
 const XYZ = [{ id: "x", label: "X" }, { id: "y", label: "Y" }, { id: "z", label: "Z" }];
 export const MODIFIER_FACES: { readonly [type: string]: ModifierFace } = {
   mirror: { label: "对称", icon: "modifier-mirror", fields: {
-    axis: { kind: "enum", label: "镜像面垂直于", values: XYZ, def: "x", scope: "session", onBar: true },
+    axis: { kind: "enum", label: "镜像面垂直于", values: XYZ, def: "x", scope: "session", pinned: "bar" },
     // 留哪一半（2026-12-09，参数的号 1.1.0）：改了 = 照新的一侧再切一次、清掉另一半（setModifierCalls）
-    keep: { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", onBar: true },
+    keep: { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", pinned: "bar" },
   } },
   // 细分（工单第 6 刀，2026-12-08）。级数这一格的上限只是这个控件的：命令不设上限（工单第 3.4 节）；面数会很大时界面先问（下面 SUBDIVISION_ASK_FACES）。
-  subdivision: { label: "细分", icon: "modifier-subdivision", fields: { levels: { kind: "number", label: "级数", def: 1, min: 1, max: 12, step: 1, scope: "session", onBar: true } } },
+  subdivision: { label: "细分", icon: "modifier-subdivision", fields: { levels: { kind: "number", label: "级数", def: 1, min: 1, max: 12, step: 1, scope: "session", pinned: "bar" } } },
 };
 /** 细分估计的面数过了这个数，界面先问再做（三维仓的规矩「慢的事先问、不为性能静默不做」）。估计由修改器自己交（modifierOutputRows 的 face 那一格）；命令不看它。 */
 export const SUBDIVISION_ASK_FACES = 200000;
 /** 「加对称」时留哪一半（user 11-14：「开：问一次留哪一半，在要留的那一半上点一下；沿面切开，另一半照它重做」）：马后炮里的那一格。 */
-export const MIRROR_KEEP: FieldDef = { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", onBar: true };
+export const MIRROR_KEEP: FieldDef = { kind: "enum", label: "留哪一半", values: [{ id: "positive", label: "坐标是正的那一半" }, { id: "negative", label: "坐标是负的那一半" }], def: "positive", scope: "session", pinned: "bar" };
 /** 「加对称」的马后炮里「清掉另一半」那一格（2026-12-09，修改器收尾，试行）：默认开着；关了 = 只切开、不清，存着的另一半留着（镜出来会叠着）。 */
-export const MIRROR_CLEAR: FieldDef = { kind: "bool", label: "清掉另一半", def: true, scope: "session", onBar: true };
+export const MIRROR_CLEAR: FieldDef = { kind: "bool", label: "清掉另一半", def: true, scope: "session", pinned: "bar" };
 /** 沿镜像面切开、清掉不留的那一半（clear = false：只切）。 */
 const bisectCall = (asset: string, axis: string, keep: "positive" | "negative", clear = true): ApiCall =>
   ({ name: "mesh.bisect", args: { asset: asset, axis, ...(clear ? { clear: keep === "positive" ? "negative" : "positive" } : {}) } });

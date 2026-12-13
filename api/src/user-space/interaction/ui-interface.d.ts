@@ -139,13 +139,18 @@ export interface ViewNavigationDisplay {
     readonly handles: readonly DragControl[];
 }
 /** 工具仪表盘（toolConfig；右下角那一条，UX 表第 43 件）：这一刻主人那把工具的工具选项。主人 = 进着的快捷工具，没有就是手上的模式工具。
- *  条上 = 声明里标了 onBar 的；别的全部进「…」（user 12-02「没上条的选项无脑放」）。两份都照声明的先后；「…」里的分节 = 每一格 def.section，怎么摆归界面那一侧。
- *  露不露（工作台、shownWhen、选区的样子）交互内核挑好了。「…」展没展开是界面那一侧的排版记忆。 */
+ *  四串照声明里的 pinned 分（绘制工单第 19 刀，2026-12-12）：quick = 快捷按键面板（左上）、faders = 推子组（左栏右边）、bar = 工具仪表盘的条上；
+ *  more = 「…」里：不在条上的全部（user 12-02「没上条的选项无脑放」），快捷按键面板、推子组上的也在，所以条上加「…」永远全有。四串都照声明的先后；
+ *  「…」里的分节 = 每一格 def.section，怎么摆归界面那一侧。露不露（声明的 shownWhen、when）交互内核挑好了。「…」展没展开、推子组展没展开是界面那一侧的排版记忆。
+ *  快捷按键面板上不是工具选项的钮：没有键盘时的 Shift 钮 = display.shiftKey（意思照工具类型的声明）。 */
 export interface ToolConfigDisplay {
     /** 主人那把工具的名字。 */
     readonly title: string;
     /** 主人是进着的快捷工具（画空心框）。 */
     readonly shortcut: boolean;
+    readonly quick: readonly InteractionField[];
+    /** 推子组的几根：每一格的声明都是数值的选项（声明的守卫）。默认露两根，别的在推子组的「…」里。 */
+    readonly faders: readonly InteractionField[];
     readonly bar: readonly InteractionField[];
     readonly more: readonly InteractionField[];
 }
@@ -158,7 +163,7 @@ export declare const LAST_STEP_EDIT_OPEN = "lastStepEdit.open";
 export declare const LAST_STEP_EDIT_FOLD = "lastStepEdit.fold";
 export declare const LAST_STEP_EDIT_DISMISS = "lastStepEdit.dismiss";
 /** 马后炮的一格 = 一个字段，group 写 LAST_STEP_EDIT_GROUP、once = true（transient，空心）：不是用户配置字段，改了 = set(LAST_STEP_EDIT_GROUP, key, 值)。 */
-/** 马后炮（lastStepEdit；工具仪表盘上方那一格，UX 表第 43 件）：刚落定的那一步还能改的参数。条上 = 标了 onBar 的（一个都没标 = 第一个），别的进「…」；
+/** 马后炮（lastStepEdit；工具仪表盘上方那一格，UX 表第 43 件）：刚落定的那一步还能改的参数。条上 = pinned 是 bar 的（一个都没标 = 第一个），别的进「…」；
  *  开着 = 「…」展开着（住交互内核：以后打数照它定数字键归谁）。 */
 export interface LastStepEditDisplay {
     readonly title: string;

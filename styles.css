@@ -56,7 +56,7 @@ input:not([type]), input[type="text"], input[type="number"], input[type="search"
   --z-err: 900;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --osk-reserve: 0px;   /* ☰ 下面屏幕上的键那一行露着时左栏让出的高度（下面 body:has(#onScreenKeys…) 设；2026-12-11） */
+  --quick-reserve: 0px;   /* ☰ 下面快捷按键面板露着时左栏让出的高度（src/user-space/ui-adapter/quick-panel.ts 照实际的高写在 body 上；2026-12-11 起，12-12 改名） */
   --drawer-h: 0px;   /* 底部抽屉现在占多高（main.ts 量出来写）：贴底的 HUD 都让出这么多（user 2026-10-25「物品栏弹起来时会把小窗顶到上面，然后其他的hud也一样」） */
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -81,7 +81,7 @@ svg.ico use { color: inherit; }
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .hud-rail { flex-direction: column; gap: 2px; padding: 4px; }
 /* 左柱：☰ 叠在工具上、撤销/重做叠在工具下，整柱左居中（user 2026-09-07 终形：「工具居中，三条杠 stack 在工具上面不分离，undo redo stack 在工具下面」）*/
-.hud-rail-tools { left: calc(10px + var(--safe-left)); top: calc(var(--osk-reserve) + (100% - var(--osk-reserve) - var(--drawer-h) - 18px) / 2); transform: translateY(-50%); max-height: calc(100vh - 96px - var(--osk-reserve) - var(--safe-top) - var(--safe-bottom) - var(--drawer-h)); overflow-y: auto; scrollbar-width: none; }   /* 15 个钮 ≈ 720 px：iPad mini 竖屏放得下、横屏（744 px 高）要能滚。2026-12-03 38 → 96（Claude Opus 5.5）：栏是居中摆的，底边 = 窗高 − (18 + 这个数) / 2，要停在提示行（离底 26 px、约 24 px 高）上面；左栏有空位就补格子之后栏会长满，38 时撤销重做压在提示行上 */
+.hud-rail-tools { left: calc(10px + var(--safe-left)); top: calc(var(--quick-reserve) + (100% - var(--quick-reserve) - var(--drawer-h) - 18px) / 2); transform: translateY(-50%); max-height: calc(100vh - 96px - var(--quick-reserve) - var(--safe-top) - var(--safe-bottom) - var(--drawer-h)); overflow-y: auto; scrollbar-width: none; }   /* 15 个钮 ≈ 720 px：iPad mini 竖屏放得下、横屏（744 px 高）要能滚。2026-12-03 38 → 96（Claude Opus 5.5）：栏是居中摆的，底边 = 窗高 − (18 + 这个数) / 2，要停在提示行（离底 26 px、约 24 px 高）上面；左栏有空位就补格子之后栏会长满，38 时撤销重做压在提示行上 */
 .hud-rail-tools::-webkit-scrollbar { display: none; }
 .hud-rail-tools > .tb-btn { width: 40px; }   /* 和工具格一样宽（2026-12-02 user「这里多了一点padding」：48 把整列撑宽，工具格右边空出 8px） */
 .rail-tools { display: flex; flex-direction: column; gap: 2px; }   /* 紧凑一轮（2026-12-02 user「能不能省一点行距，手指点的舒服的前提下紧凑点」）收成挨着，同日放回 2px（「左栏行距稍微大一点，舒适」） */
@@ -271,15 +271,19 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .rail-tools .rail-sep { height: 1px; flex: none; margin: 2px 8px; background: var(--line); }   /* 组和组之间一条细横线（2026-12-02 user「不同组可以画一个不太浪费垂直空间的hline，可以参考weebpaint」；WeebPaint 顶栏 .top-bar-sep 同一个画法：1px、--line 色）；原来是 12px 的空 */
 .rail-tools .tb-btn.placeholder { opacity: .3; cursor: var(--cur-arrow, default); }
 .rail-tools .tb-btn.placeholder:hover { background: transparent; }
-/* ☰ 下面屏幕上的键（2026-12-11）：Shift 按住才算、按着时实心（和手上的工具同一个样子）；「…」= 右键。格子和左栏的钮一个画法（图标 + 小字）；不让浏览器拿这一下去滚动、选字 */
-.hud-topstack > .hud.hud-onscreen-keys { flex-direction: row; margin-left: 0; }   /* 左对齐，贴在 ☰ 正下方（user 12-11「加选右键这个左对齐，反而是工具栏计算高度的时候应该考虑它」） */
-/* 这一行露着时左栏从它下面开始：顶边往下让、限高跟着减（左栏补空位照限高量，tool-rail.ts 的 spareOf）。让的量 = 这一行（4 + 40 + 4）+ 和 ☰ 之间的 6 + 和左栏之间的空，量过见 scripts/probe-menu-key-shot.mjs */
-body:has(#onScreenKeys:not([hidden])) { --osk-reserve: 70px; }
-.hud-onscreen-keys > .tb-btn { position: relative; width: 40px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.hud-onscreen-keys > .tb-btn .icon-cell-label { font-size: 9px; line-height: 1; max-width: 38px; }
-.hud-onscreen-keys > .tb-btn.osk-latch { touch-action: manipulation; }
-.hud-onscreen-keys > .tb-btn.osk-tap { touch-action: manipulation; }
-.hud-onscreen-keys > .tb-btn.osk-latch.held { background: var(--accent); color: #fff; }
+/* ☰ 下面 = 快捷按键面板（绘制工单第 19 刀，2026-12-12；原来是屏幕上的键那一行，2026-12-11）：没有键盘时的 Shift 钮 + pinned 是 quick 的工具选项，放不下折行（可以多行）。
+   Shift 锁着时实心（和手上的工具同一个样子）。格子和左栏的钮一个画法（图标 + 小字）；不让浏览器拿这一下去滚动、选字 */
+.hud-topstack > .hud.hud-quick-panel { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: 0; }   /* 左对齐，贴在 ☰ 正下方（user 12-11「加选右键这个左对齐，反而是工具栏计算高度的时候应该考虑它」） */
+.hud-quick-panel > .quick-keys, .hud-quick-panel > .quick-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.hud-quick-panel > [hidden] { display: none; }
+/* 这一块露着时左栏从它下面开始：顶边往下让、限高跟着减（左栏补空位照限高量，tool-rail.ts 的 spareOf）。让的量 = 这一块实际的高 + 和 ☰ 之间的 6 + 和左栏之间的空，
+   由 quick-panel.ts 照实际的高写进 --quick-reserve（多行时跟着长）；一行（4 + 40 + 4）时是 70，量过见 scripts/probe-menu-key-shot.mjs */
+:is(.hud-quick-panel, .hud-menu-key) .tb-btn { position: relative; width: 40px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+:is(.hud-quick-panel, .hud-menu-key) .tb-btn .icon-cell-label { font-size: 9px; line-height: 1; max-width: 38px; }
+.hud-quick-panel .tb-btn.osk-latch.held { background: var(--accent); color: #fff; }
+/* 顶栏的右键钮（绘制工单第 19 刀）：排在「层级 · 物体 · 模式」后面，和左上那几颗方钮一个样子（.hud-topleft .tb-btn） */
+.hud-menu-key { display: flex; }
+.hud-menu-key[hidden] { display: none; }
 /* 左栏底部快捷工具那一格（UX 表第 40 件）：进着才长出来 = 它的图标 + 空心框（.once），没图标时写字；没进着不画（2026-12-02） */
 /* 左栏的钮里面 = 一格的画法：图标 22 + 下面小字 9px + 右上角键（user 12-02「左栏既然我们行距比较高也许可以放文字？」） */
 .rail-tools .tb-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; }
@@ -747,9 +751,17 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .board.board-drawer { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-height: 50vh; border-radius: 14px 14px 0 0; }
 .board.board-drawer .board-head { cursor: var(--cur-arrow, default); }
 /* 软选择：半径竖滑条（WeebPaint 左栏同款，放在左柱右边、竖着居中；只在用得上时露）+ 画布上的半径圈 */
-.left-dial { position: fixed; z-index: 6; left: calc(76px + var(--safe-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; width: 40px; box-sizing: border-box;
+.left-dial, .fader-bank { position: fixed; z-index: 6; left: calc(76px + var(--safe-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; width: 40px; box-sizing: border-box;
   background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }   /* 左栏 dial = WeebPaint .left-sidebar 那张卡片（left-dial.ts；2026-10-29 Opus） */
 .left-dial[hidden], .left-dial-slot[hidden] { display: none; }
+/* 推子组（模式工具的推子组；绘制工单第 19 刀，src/app/ui/fader-bank.ts）：和老程序的左栏 dial 同一张毛玻璃卡片，左栏右边竖着居中；一根 = 竖滑条 + 下面一行小字；默认两根，多的在最下面的「…」里 */
+.fader-bank[hidden], .fader-bank .fader[hidden], .fader-bank .fader-more[hidden] { display: none; }
+.fader-bank { width: 44px; }
+.fader-bank .fader { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fader-bank .fader.once .vslider-thumb { background: transparent; border-style: dashed; }   /* 空心 = 只管这一下（手势里改过） */
+.fader-bank .fader-label { font-size: 9px; line-height: 1.1; color: var(--muted); max-width: 40px; text-align: center; overflow-wrap: anywhere; user-select: none; }
+.fader-bank .fader-more { width: 32px; height: 24px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+.fader-bank .fader-more:hover, .fader-bank .fader-more.is-open { background: var(--accent-soft); color: var(--accent); }
 /* 每帧读数的小角标（app/paint-meter-badge.ts；1-4d）：左柱右边、左上那排下面；不接指针，三列 = 段 · 平均 · 最慢 */
 .meter-badge { position: fixed; z-index: 6; left: calc(76px + var(--safe-left, 0px)); top: calc(60px + var(--safe-top, 0px)); pointer-events: none; display: grid; grid-template-columns: auto auto auto; column-gap: 10px; row-gap: 1px;
   padding: 6px 8px; font-size: var(--fs-small); line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--hud-text, #333); background: color-mix(in srgb, var(--panel, #fff) 86%, transparent); border: 1px solid var(--line); border-radius: 8px; }
@@ -782,7 +794,7 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 
 /* 界面夜间那套（Tron 账本 T147 / T167；2026-10-30 Claude Opus 5.5）：画风的纸是深色（preset/colors.ts isDarkPaper，现在 = Tron）时 body 挂 .ui-night——
    HUD / 浮窗 / 指令板 / 弹出菜单 / 提示框一起换（面板底、图标、字、描边光晕），不逐个手调；图库 / 模态对话框不跟（它们不在画布上，和这个模型的画风无关）。 */
-body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-win, .board, .left-dial, .popup-menu, .menu-panel, .selgrow, #tip, .tc-top) {
+body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-win, .board, .left-dial, .fader-bank, .popup-menu, .menu-panel, .selgrow, #tip, .tc-top) {
   --bg: #0b0f14; --panel: #1a1f26; --ink: #e6e9ee; --muted: #9aa3ad; --line: #3a414b; --line-strong: #4a525d;
   --accent: #5aa9ff; --accent-soft: rgba(90,169,255,.18);
   --glass: rgba(16,20,26,.62); --glass-strong: rgba(16,20,26,.82); --field: #232932; --halo: #000; --halo-soft: rgba(0,0,0,.85);

@@ -15,9 +15,9 @@ describe("再点切做法（second-mode.ts）", () => {
       for (const sm of rows) for (const m of sm.modes) {
         assert(MODES[m]?.tools.includes(tool), `${m} 没有工具 ${tool}`);
         if (sm.kind === "swap") { assert(MODES[m].tools.includes(sm.to), `${m} 没有 ${sm.to}`); continue; }
-        const def = (TOOL_OPTIONS as unknown as Record<string, Record<string, { kind: string; values?: { id: string }[]; modes?: string[] }>>)[tool]?.[sm.key];
+        const def = (TOOL_OPTIONS as unknown as Record<string, Record<string, { kind: string; values?: { id: string }[]; when?: { mode?: string[] } }>>)[tool]?.[sm.key];
         assert(!!def, `${tool}.${sm.key} 不在选项表里`);
-        assert(!def.modes || def.modes.includes(m), `${tool}.${sm.key} 在 ${m} 不露`);
+        assert(!def.when?.mode || def.when.mode.includes(m), `${tool}.${sm.key} 在 ${m} 不露`);
         if (sm.alt === true) eq(def.kind, "bool", `${tool}.${sm.key} 是开关`);
         else { eq(def.kind, "enum"); eq(def.values!.length, 2, `${tool}.${sm.key} 只有两档`); assert(def.values!.some((v) => v.id === sm.alt), `${tool}.${sm.key} 没有 ${sm.alt}`); }
         assert([...sm.badge].length === 1, `${tool} 角标一个字`);

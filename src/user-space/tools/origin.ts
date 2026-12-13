@@ -148,7 +148,7 @@ function startOrigin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
     if (blocked) c.hint(blocked);
     return calls;
   };
-  const num = (label: string, def: number, q: "length" | "angle"): OptionDef => ({ kind: "number", label, def, min: q === "angle" ? -100 * Math.PI : -10000, max: q === "angle" ? 100 * Math.PI : 10000, step: q === "angle" ? Math.PI / 180 : 0.001, quantity: { q }, scope: "session", onBar: true });
+  const num = (label: string, def: number, q: "length" | "angle"): OptionDef => ({ kind: "number", label, def, min: q === "angle" ? -100 * Math.PI : -10000, max: q === "angle" ? 100 * Math.PI : 10000, step: q === "angle" ? Math.PI / 180 : 0.001, quantity: { q }, scope: "session", pinned: "bar" });
   const lastStepEdit = (): LastStepEdit | null => {
     const d0 = done;
     if (!d0) return null;

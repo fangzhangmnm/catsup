@@ -6,7 +6,8 @@
 // 键表这几个动作写配置的规矩照搬来之前的样子，没有改手感：软选择（O、[ ]）、拾取范围（1 2 3）、格点开关写的是常驻的值，手势里按也是；
 //   只有 G G（这一下沿边滑）走底座的 setOption（手势中 = 空心）。接口上的 set 一律走底座的规矩（手势中改 = 空心）。两边要不要对齐由 user 定。
 import type { ApiCall } from "../../systems/api/index.ts";
-import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetDoc, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { IMAGE_MAPPING, readImageMapping } from "../../systems/paint/index.ts";   // 工具选项的上下文：这一层有没有画（绘制工单第 19 刀）
 import { assetAtPath, readEditorScene } from "../../../lib/editor-scene/index.ts";
 import { HIDDEN, effectiveProperty, hiddenOf, partsOf } from "../../document-model/expansion/index.ts";
 import { partFlagCalls, selectionAt, selectionView, wholeLayerCalls } from "../../systems/select/index.ts";
@@ -20,7 +21,7 @@ import type { Workbench } from "../workbench/index.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 菜单上给人看的键从键表查，不手抄
 import { ACTIVE_PATH, XRAY } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { TOOL_OPTIONS, optionGroup, pickKindsOf, storedKey, selectionShape, toolRow, type SelectionShape } from "../../controller/tool-options.ts";
+import { TOOL_OPTIONS, optionGroup, pickKindsOf, storedKey, selectionShape, toolRow, type OptionContext } from "../../controller/tool-options.ts";
 import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.ts";
 import { HIT_PX, MESH_VERT_HIT_PX, PICK_SHARES, unitPx } from "../../controller/feel.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
@@ -92,8 +93,9 @@ export interface Actions {
   item(it: ImmediateItem): void;
   /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
   anySelected(): boolean;
-  /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */
-  selectionShape(): SelectionShape;
+  /** 工具选项露不露要看的上下文里，文档那一侧的几格（声明里的 when；绘制工单第 19 刀）：这一层选区的样子（点 / 边 / 面 / 空）、
+   *  这一层的 image_mapping 里有没有带 image 的项。工作台那一格交互内核自己有。 */
+  optionContext(): Omit<OptionContext, "mode">;
 }
 
 /** 一项即时命令里这个文件读的几样（SelectionWindowItem、ToolPageItem 都是）。 */
@@ -415,6 +417,10 @@ export function openActions(d: ActionDeps): Actions {
       return false;
     },
     anySelected,
-    selectionShape: () => selectionShape(selectionView(doc.reader, scene, layerPath())),
+    optionContext: () => {
+      const g = layerNow();
+      return { selection: selectionShape(selectionView(doc.reader, scene, layerPath())),
+        layerHasImage: g !== null && readImageMapping((doc.reader.find(g, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]).some((r) => r.image !== null) };
+    },
   };
 }

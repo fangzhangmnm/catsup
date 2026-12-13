@@ -125,7 +125,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
     lastStepEdit(): LastStepEdit | null {
       if (done === null || Math.abs(done) <= 1e-9) return null;
       const fields = [
-        { key: "distance", def: { kind: "number", label: "距离", def: done, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", onBar: true } as OptionDef },
+        { key: "distance", def: { kind: "number", label: "距离", def: done, min: -10000, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", pinned: "bar" } as OptionDef },
         { key: "even", def: { kind: "bool", label: "等厚", def: even, scope: "session" } as OptionDef },
       ];
       /** 再做一次上一步（Shift+R）：对现在的选区（读活的）照这些参数再做一次。换了一层、没有选区 = null。 */

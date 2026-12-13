@@ -202,7 +202,7 @@ function modifierGuids(ctx: ToolCtx, owner: Guid): string[] | null {
 function originLastStepEdit(title: string, label: string, choices: Partial<Record<Origin, PlacementArg>>, origin: Origin, labels: Partial<Record<Origin, string>>, callsOf: (t: PlacementArg) => readonly ApiCall[]): LastStepEdit | null {
   const ids = (Object.keys(ORIGIN_VALUES) as Origin[]).filter((k) => choices[k]);
   if (ids.length < 2) return null;
-  const def: EnumOption = { kind: "enum", label, values: ids.map((k) => ({ id: k, ...ORIGIN_VALUES[k], ...(labels[k] ? { label: labels[k]! } : {}) })), def: origin, scope: "session", onBar: true };
+  const def: EnumOption = { kind: "enum", label, values: ids.map((k) => ({ id: k, ...ORIGIN_VALUES[k], ...(labels[k] ? { label: labels[k]! } : {}) })), def: origin, scope: "session", pinned: "bar" };
   return { title, fields: [{ key: "origin", def }], values: { origin },
     changed: (v) => { const t = choices[String(v.origin) as Origin]; return t ? callsOf(t) : null; } };
 }
