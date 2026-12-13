@@ -9,7 +9,7 @@ import { APIRegistry, DOCUMENT_MODEL_API, commandsThroughApi } from "../src/syst
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
 import { PAINT_REGISTRATION, IMAGE_MAPPING, readImageMapping } from "../src/systems/paint/index.ts";
-import { UV_POLICY, AUTO_UV_REGISTRATION, readUvPolicyEntry, uvPolicyWrites } from "../src/systems/auto-uv/index.ts";
+import { DEFAULT_PACK_MARGIN, UV_POLICY, AUTO_UV_REGISTRATION, readUvPolicyEntry, uvPolicyWrites } from "../src/systems/auto-uv/index.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
@@ -109,7 +109,7 @@ describe("绘制工单第 22 刀：物件设置窗口「绘制」那一页", () 
     const key = o.sections.find((s) => s.title === "UV map「UVMap」")!.fields[0]!.key;
     k.ui.set(OBJECT_GROUP, key, "per_face");
     const r = read();
-    assert(r !== "unreadable" && r.entry?.method === "per_face" && r.entry.margin === 1, "条目新建：方法写上、默认的 margin 明写进去");
+    assert(r !== "unreadable" && r.entry?.method === "per_face" && r.entry.margin === DEFAULT_PACK_MARGIN, "条目新建：方法写上、默认的 margin 明写进去");
     d.undo();
     eq(JSON.stringify(read()), JSON.stringify({ entry: null, written: false }), "撤销一次回到没有");
   });
@@ -126,7 +126,7 @@ describe("绘制工单第 22 刀：物件设置窗口「绘制」那一页", () 
     eq(uvOf(), "UVMap");
   });
   it("uvPolicyWrites：property 没写 / 条目没有 / 组没有 / 只写几格，各交一份写法", () => {
-    eq(JSON.stringify(uvPolicyWrites(undefined, "A", "unwrap", { method: "manual" })), JSON.stringify([{ at: [], ids: [UV_POLICY], values: [{ items: { A: { unwrap: { method: "manual" }, pack: { margin: 1 } } } }] }]));
+    eq(JSON.stringify(uvPolicyWrites(undefined, "A", "unwrap", { method: "manual" })), JSON.stringify([{ at: [], ids: [UV_POLICY], values: [{ items: { A: { unwrap: { method: "manual" }, pack: { margin: DEFAULT_PACK_MARGIN } } } }] }]));
     eq(JSON.stringify(uvPolicyWrites({ items: {} }, "A", "pack", { margin: 3 })), JSON.stringify([{ at: [UV_POLICY, "items"], ids: ["A"], values: [{ pack: { margin: 3 } }] }]));
     eq(JSON.stringify(uvPolicyWrites({ items: { A: { pack: { margin: 1 } } } }, "A", "unwrap", { texel_density: 8 })), JSON.stringify([{ at: [UV_POLICY, "items", "A"], ids: ["unwrap"], values: [{ texel_density: 8 }] }]));
     eq(JSON.stringify(uvPolicyWrites({ items: { A: { unwrap: { method: "per_face" } } } }, "A", "unwrap", { method: "manual" })), JSON.stringify([{ at: [UV_POLICY, "items", "A", "unwrap"], ids: ["method"], values: ["manual"] }]));

@@ -9,6 +9,7 @@ const throws = (fn: () => unknown, re: RegExp): void => { let msg: string | null
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document } from "../src/document-model/document/index.ts";
 import { APIRegistry, type ApiCall, type ApiCommandMap } from "../src/systems/api/registry.ts";
+import { DEFAULT_PACK_MARGIN } from "../src/systems/auto-uv/index.ts";
 import { pack } from "../src/utilities/uv-packing/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -189,11 +190,14 @@ describe("uv.layout", () => {
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from(f0.corners), values: Float64Array.from(f0.uv.flatMap(([u, v]) => [u + 500.25, v + 300.5])) } }], { label: "far" });
     api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }]);
     const was = facesOf(d);
+    // 倒角之后面的号会变：挪远的那张照 uv 认（不照倒角之前的号；margin 换成 2 时号正好对不上，第 31 刀）
+    const farFace = [...was].find(([, f]) => f.uv.length > 0 && f.uv.every(([u]) => u > 400))?.[0];
+    assert(farFace !== undefined, "倒角之后还认得出挪远的那张面");
     // 第 15 刀：原来的 existing: "move" = 先 uv.unwrap_pack 没有位置的，再 uv.pack 不点名（全部重新找地方）
     api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
     const [out] = api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }];
     const F = facesOf(d);
-    assert(out.moved.includes(k0), "挪到很远的那张面挪了");
+    assert(out.moved.includes(farFace!), "挪到很远的那张面挪了");
     for (const [k, face] of F) {
       assert(placed(face), `面 ${k} 有位置`);
       const w = was.get(k)!;
@@ -203,7 +207,7 @@ describe("uv.layout", () => {
       assert(face.uv.every(([u, v], i) => Math.abs(u - w.uv[i][0] - dx) < 1e-9 && Math.abs(v - w.uv[i][1] - dy) < 1e-9), `面 ${k} 形状没变`);
     }
     eq(crowded([...F.values()].map(flatUv), GAP), "");
-    const far = box(flatUv(F.get(k0)!));
+    const far = box(flatUv(F.get(farFace!)!));
     assert(far[2] < 200 && far[3] < 200, `挪到很远的那张面回来了 [${far}]`);
   });
   it("uv.pack 照样重排有位置的面；在画布上挤成一条线的面算没有 uv，uv.unwrap_pack 照条目里记着的密度给它", () => {
@@ -413,12 +417,12 @@ describe("绘制工单第 15 刀：uv.unwrap、uv.pack、uv.unwrap_pack", () => 
     one.api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
     const policy = JSON.stringify((two.d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy);
     two.api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
-    two.api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(two.grown), method: "per_face", margin: 1 } }]);
+    two.api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(two.grown), method: "per_face", margin: DEFAULT_PACK_MARGIN } }]);
     eq(said(two.api), "");
     eq(JSON.stringify((two.d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy), policy, "原子不写 uv_policy");
     eq(column(two.d), column(one.d));
   });
-  it("uv_policy：条目新建时 pack.margin 明写成 1；auto_uv.pack 不建条目；UV 系统的原子带着方法和密度也不建条目", () => {
+  it("uv_policy：条目新建时 pack.margin 明写成默认值（DEFAULT_PACK_MARGIN）；auto_uv.pack 不建条目；UV 系统的原子带着方法和密度也不建条目", () => {
     const { d, api } = scene();
     api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]);
     eq(said(api), "uvPolicyNotAssigned");
@@ -426,7 +430,7 @@ describe("绘制工单第 15 刀：uv.unwrap、uv.pack、uv.unwrap_pack", () => 
     api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
     eq(JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy ?? null), "null", "uv.unwrap 不建条目");
     api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
-    eq(JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: 1 } } } }));
+    eq(JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: DEFAULT_PACK_MARGIN } } } }));
   });
   it("拒（一格不写，说一句）：点名的面没有 uv、条目里没有 margin、方法是 manual、没有密度；原子的方法、密度、margin 不对", () => {
     const { d, api, grown } = grownScene(), before = column(d);

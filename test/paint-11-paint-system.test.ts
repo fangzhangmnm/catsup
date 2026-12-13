@@ -13,7 +13,7 @@ import type { Document } from "../src/document-model/document/index.ts";
 import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage, type ImagePixels } from "../src/systems/paint/index.ts";
-import { UV_POLICY } from "../src/systems/auto-uv/index.ts";
+import { DEFAULT_PACK_MARGIN, UV_POLICY } from "../src/systems/auto-uv/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -99,7 +99,7 @@ describe("绘制工单第 11 刀：开始画", () => {
     const o = owners(s.d);
     eq(out.width, o.width); eq(out.height, o.height);
     assert(o.polygons.length === 6, `六张面都有位置（${o.polygons.length}）`);
-    eq(propertyOf(s.d, UV_POLICY), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: DENSITY }, pack: { margin: 1 } } } }));
+    eq(propertyOf(s.d, UV_POLICY), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: DENSITY }, pack: { margin: DEFAULT_PACK_MARGIN } } } }));
     eq(JSON.stringify(readImageMapping((s.d.reader.find(ROOT, []) as Record<string, unknown>)[IMAGE_MAPPING])), JSON.stringify([{ name: "color", uv: COL, image: IMAGE }]));
     eq(JSON.stringify(s.d.dependency.ownedBy(IMAGE as Guid).map((x) => x.guid)), JSON.stringify([ROOT]), "图归这个定义");
     const p = paintingOf(s.d);
@@ -117,7 +117,7 @@ describe("绘制工单第 11 刀：开始画", () => {
     const m = scene();
     const out = start(m, { method: "manual" }) as { width: number; height: number };
     eq(out.width, 1); eq(out.height, 1);
-    eq(propertyOf(m.d, UV_POLICY), JSON.stringify({ items: { [COL]: { unwrap: { method: "manual", texel_density: DENSITY }, pack: { margin: 1 } } } }));
+    eq(propertyOf(m.d, UV_POLICY), JSON.stringify({ items: { [COL]: { unwrap: { method: "manual", texel_density: DENSITY }, pack: { margin: DEFAULT_PACK_MARGIN } } } }));
   });
 });
 

@@ -13,7 +13,7 @@ import { STANDARD_REGISTRATIONS } from "../src/document-model/document/standard.
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
-import { UV_POLICY, AUTO_UV_REGISTRATION } from "../src/systems/auto-uv/index.ts";
+import { DEFAULT_PACK_MARGIN, UV_POLICY, AUTO_UV_REGISTRATION } from "../src/systems/auto-uv/index.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -69,11 +69,11 @@ describe("绘制工单第 10 刀（第 15 刀改成 uv_policy）：uv_policy", (
   it("给了方法和密度 = 照做、写进条目，同一步；撤销 = 条目和这一列都回去；之后不给 = 照记着的", () => {
     const { d, api } = scene(), col0 = column(d);
     eq(layout(api, { method: "per_face", texel_density: 16 }).length, 6); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: 1 } }));
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: DEFAULT_PACK_MARGIN } }));
     assert(api.undo(), "撤得了");
     eq(property(d), "null", "撤销之后条目没有了"); eq(column(d), col0, "这一列回到没有位置");
     assert(api.redo(), "重做得了");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: 1 } }));
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: DEFAULT_PACK_MARGIN } }));
     // 长出没有位置的面，不给方法和密度再叫
     api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }]);
     const grown = [...facesOf(d)].filter(([, f]) => !placed(f)).map(([k]) => k), was = property(d);
@@ -88,7 +88,7 @@ describe("绘制工单第 10 刀（第 15 刀改成 uv_policy）：uv_policy", (
     layout(api, { method: "per_face", texel_density: 16 });
     const before = new Map([...facesOf(d)].map(([k, f]) => [k, JSON.stringify(f.uv)]));
     eq(layout(api, { texel_density: 32 }).length, 0, "没有没位置的面：一张不铺"); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 32 }, pack: { margin: 1 } }), "只给密度 = 只换密度那一格");
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 32 }, pack: { margin: DEFAULT_PACK_MARGIN } }), "只给密度 = 只换密度那一格");
     for (const [k, f] of facesOf(d)) eq(JSON.stringify(f.uv), before.get(k), `面 ${k} 一格不差`);
     const [first] = [...facesOf(d).keys()];
     eq(JSON.stringify(layout(api, { faces: Int32Array.from([first]) })), JSON.stringify([first]));
@@ -99,13 +99,13 @@ describe("绘制工单第 10 刀（第 15 刀改成 uv_policy）：uv_policy", (
   it("manual：给了 = 记下、一张不铺；之后不给 = 不做，说 uvPolicyManual；再给 per_face 和密度 = 照做、条目换成 per_face", () => {
     const { d, api } = scene(), col = column(d);
     eq(layout(api, { method: "manual" }).length, 0); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "manual" }, pack: { margin: 1 } })); eq(column(d), col);
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "manual" }, pack: { margin: DEFAULT_PACK_MARGIN } })); eq(column(d), col);
     eq(layout(api).length, 0); eq(said(api), "uvPolicyManual"); eq(column(d), col);
     eq(layout(api, { faces: Int32Array.from([0]) }).length, 0); eq(said(api), "uvPolicyManual", "点名了面也不做");
     const was = property(d);
     eq(layout(api, { method: "per_face" }).length, 0); eq(said(api), "noDensity", "条目里没有密度，也没给"); eq(property(d), was, "没做成 = 条目不写");
     eq(layout(api, { method: "per_face", texel_density: 8 }).length, 6); eq(said(api), "");
-    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 8 }, pack: { margin: 1 } }));
+    eq(JSON.stringify(entry(d)), JSON.stringify({ unwrap: { method: "per_face", texel_density: 8 }, pack: { margin: DEFAULT_PACK_MARGIN } }));
   });
 
   it("读不懂的条目、不认识的方法：一格不写、说一句、条目原样；不认识的键留在原处", () => {

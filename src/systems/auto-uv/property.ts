@@ -5,7 +5,7 @@
 //   名字、号、样子都没变，换了主人——照条目办事的是 auto uv（./commands.ts），UV 系统不再读它。
 // user 12-10：「开始画是一个操作，可以马后炮设置铺的方法，然后记住后面也这样」「手动也是一种，手动的话就是说它不会自动铺。要用户自己编辑」。
 // 样子：
-//   "uv_policy": { "items": { "UVMap": { "unwrap": { "method": "per_face", "texel_density": 64 }, "pack": { "margin": 1 } }, "UVMap.001": { "unwrap": { "method": "manual" }, "pack": { "margin": 1 } } } }
+//   "uv_policy": { "items": { "UVMap": { "unwrap": { "method": "per_face", "texel_density": 64 }, "pack": { "margin": 2 } }, "UVMap.001": { "unwrap": { "method": "manual" }, "pack": { "margin": 2 } } } }
 //     · items 里一个键 = 一个 UV map（角上一列的列名）；值 = 一个条目 = 一次指派：「这个 UV map 由 auto uv 照这些设置 unwrap、pack」。
 //     · unwrap.method：manual = auto uv 不碰这个 UV map，人自己编辑（auto uv 自己的词）；别的词 = UV 系统的 unwrap 方法，原样递给 uv.unwrap_pack、uv.pack
 //       （现在只有 per_face = 每张 face 一个 chart；认不认识由 UV 系统说）。
@@ -32,8 +32,8 @@ export const UNWRAP_KEY = Object.freeze({ method: "method", density: "texel_dens
 export const PACK_KEY = Object.freeze({ margin: "margin" } as const);
 /** unwrap.method 里这个程序会写的两个词：manual 是 auto uv 自己的词（不碰）；per_face 是 UV 系统的 unwrap 方法的名字（auto uv 原样递下去，认不认识由 UV 系统说）。 */
 export const UNWRAP_METHOD = Object.freeze({ perFace: "per_face", manual: "manual" } as const);
-/** 条目新建时写进 pack.margin 的数：留 1 个 texel，贴图取样时一个 chart 的边不沾到旁边那一个的颜色（名字 user 2026-12-10 定；补边做了之后再看这个数）。 */
-export const DEFAULT_PACK_MARGIN = 1;
+/** 条目新建时写进 pack.margin 的数：留 2 个 texel，平滑取样之外再保一级 mipmap 时两个 chart 的颜色不混（user 2026-12-13「margin 2. 我抠。但是这个是auto pack可以调的」；绘制工单第 31 刀。只管新建的条目，文件里写着别的数的不动）。 */
+export const DEFAULT_PACK_MARGIN = 2;
 
 type Dict = { readonly [k: string]: unknown };
 const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
