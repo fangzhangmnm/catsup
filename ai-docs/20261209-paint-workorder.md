@@ -196,6 +196,8 @@
 6. 十三个 worktree（`paint-1` 到 `paint-7`、`paint-8-no-position`、`paint-9-own-reference`、`paint-10-uv-layout`、`paint-11-paint-system`、`paint-14-shared-graphics`、`paint-12-correct-face-attributes`）都合回了、都还在；留不留 user 定。
 7. **公共随机走里没有 `paint.*`、`document.asset.createBlob`、`document.asset.editBlob`**（第 11 刀，2026-12-10）：随机走的文档没有画画内核的显卡接口、没有绘制系统的模块；随机走自己现在停在第 1 组第 83 下（上面第 1 条）。和第 1 条一起，这一期毕业之后做。
 
+9. **看 UV 和 image 的小窗（手感账 P-8）：能画之后单独设计、单独做，是大活**（user 12-12：「这个以后要，我们会单独做单独设计，很快，能画之后就可以考虑做，但是这个是一个大活，因为有uv编辑，然后就相当于有两套视窗，gizmos，也许我想做quad view，碰到了再难受去，可能会有架构上面的挑战，因为有多个视口，多个视角（编辑的东西都不一样了）之后很多之前写代码时候的假设会死」）。是新的界面元素，照 `CLAUDE.md` 第七节先报备。added by Claude Opus 5.5 2026-12-12
+
 8. **公共随机走里 `mesh.transform`、`mesh.transformPoints`、`mesh.movePoints` 没有带着 `correctFaceAttributes: true` 走**（第 12 刀，2026-12-10）：这三条在随机走里和内存版对拍，内存版开中层时不递这个选项；往抽签里加一格会改掉随机序列。`mesh.cutLoop`、`mesh.insetFaces` 默认开着，随机走里走到的就是开着的样子（临时跳过吸附那一道之后 14 组走完，红的只有原来就有的那一处计数）。和第 1、7 条一起，这一期毕业之后做。
 
 ## 六、和老的画画的关系
