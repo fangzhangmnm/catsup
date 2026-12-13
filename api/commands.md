@@ -17,7 +17,7 @@ API 总的号：2.0.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.0.0（adapter）
 - `modifier` 2.1.0（系统层）
-- `paint` 2.1.0（系统层）
+- `paint` 2.2.0（系统层）
 - `part` 2.1.0（系统层）
 - `selection` 2.1.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1139,7 +1139,7 @@ Moves the texels of every image painted along one UV map so that they follow ano
 
 ### paint.stroke
 
-One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (uv.unwrap_pack, by the UV map's uv_policy entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (uv.unwrap_pack, by the UV map's uv_policy entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush comes. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
 
 - 模块：paint
 - 参数：

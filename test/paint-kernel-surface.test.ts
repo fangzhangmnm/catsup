@@ -73,6 +73,10 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
     "src/backend/plugins/warp-by-table.ts": ["warpByTable"],   // 照表搬 texel（绘制工单第 13 刀的动词，user 12-12 批的就是这一刀本身；第 16 刀接上：uv 变了画跟着走）
     "src/shell/browser-gl2-port.ts": ["BrowserGl2Port"],   // 浏览器里的显卡接口：建在 app 壳递进来的画面上（系统层以下的白名单里那一样浏览器的东西，user 12-09 批）
+    // 绘制工单第 23 刀（2026-12-12）：一笔的手感经画的包装过手（文件末尾的 openKernelStrokeFeel）。三个名字 user 12-12 批了（「想拿就拿」；老目录那张表上本来就有）
+    "src/backend/stroke-core.ts": ["StrokeCore"],   // 一笔的手感：平滑、间距、压感、起笔收笔的渐细（和画画软件同一套）
+    "src/common/resolved-brush.ts": ["resolveBrush"],   // 笔的预设 → 一笔用的设置
+    "src/common/smooth-defaults.ts": ["resolveSmooth"],   // 跟手、防抖 → 平滑器的参数
   },
 };
 /** 待定：src 里现在用着、统筹还没裁定的（照样放行，跑的时候点名）。11-11 起清空：以后再出现表外的名字，照规矩先红、去问统筹。 */
