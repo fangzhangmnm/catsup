@@ -39,7 +39,12 @@ export interface ReferenceWindowHost {
     onChange(fn: () => void): void;
     /** 开 = 顺手给焦点（开窗 → Ctrl+V 一步到位）；关 = 焦点回画布。 */
     toggle(): void;
+    /** 要开着没有（宿主记着的；不是「现在显示着没有」：弹窗开着时被窗口系统先藏起，照旧答 true）。 */
     isOpen(): boolean;
+    /** 窗口系统拨这扇窗的开关用（只有它叫；总接线交给 ui/float-host.ts 的 joinWindowStack）：设参考窗库的 open。藏起时记着收没收成小图标，放回来时还原。 */
+    show(on: boolean): void;
+    /** 「要不要开着」变了告诉谁（总接线接到窗口系统的 setWanted）。没接 = 宿主自己直接设开关。 */
+    bindSwitch(set: (wanted: boolean) => void): void;
     hasFocus(): boolean;
     /** 窗眼前的样子（2026-12-09；总接线把它存进工作台的视图，宿主不认识工作台）。 */
     look(): ReferenceWindowLook;

@@ -33,10 +33,14 @@ export interface FloatWin {
     readonly el: HTMLElement;
     /** 内容区（标题栏下面，自己滚）。 */
     readonly body: HTMLElement;
-    /** 开（开着 = 置顶）；第一次开挨着 anchor 摆（之后按记下的位置）。 */
+    /** 要不要开着（说几遍都一样；窗口系统 ui/float-host.ts ④ 照它拨开关）。anchor = 没摆过的窗露出来时挨着谁摆（之后按记下的位置）。 */
+    setWanted(open: boolean, anchor?: HTMLElement, align?: Align): void;
+    /** = setWanted(true, …)。 */
     open(anchor: HTMLElement, align?: Align): void;
+    /** = setWanted(false)。 */
     close(): void;
     toggle(anchor: HTMLElement, align?: Align): void;
+    /** 要开着没有（不是「现在显示着没有」：弹窗开着时被藏起的窗照旧答 true）。 */
     isOpen(): boolean;
     /** 内容变了：重钳回屏。 */
     clamp(): void;
@@ -63,7 +67,10 @@ export declare function createFloatWin(spec: {
     id: string;
     title: string;
     store: MenuWindowSpec<string>["store"];
+    /** 这扇窗露出来了 / 藏起来了（开关真的拨了；弹窗开着时被藏起也叫）。 */
     onOpenChange?(open: boolean): void;
+    /** 人点了窗上的 ×。给了 = 壳不关窗，由主人定（交回开关这扇窗的动作，下一次同步再说要不要开着）；不给 = 这扇窗自己是主人，× = 不要开着了。 */
+    onUserClose?(): void;
     bodyClass?: string;
     bodyRole?: string;
     tabs?: TitleTabs;
