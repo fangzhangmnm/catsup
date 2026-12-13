@@ -77,3 +77,19 @@ AI 的说法（没定）：
 - Blender 用语：选画哪张 = Texture Slots 面板，Material mode 的 active paint slot / Single Image mode 的 canvas（和三维「画布」= atlas〔H25〕撞名）；Blender 画笔不分通道（alpha 靠 Erase Alpha / Add Alpha）；只画一个通道 = Krita 的 channel lock、alpha lock；通道各有意思 = gamedev 的 channel packing（ORM、glTF metallicRoughness）；Substance Painter 每个 channel 单独画、导出时打包。attribute 的 component = x/y/z、r/g/b/a，类型 = data type。
 - 拟：一个名字绑一张 image；画笔照常写四个通道，alpha lock 以后当画笔选项；channel packing 只在导出时（照 Substance）。
 - 地址树：层级（整个文件）→ 物体（occurrence path，H23「路」）→ 模式 → 画哪张 image → 右键（选区）；= breadcrumb / 地址栏。模式决定下一格有没有；进顶栏的判法 = 它是不是「我现在在哪」。
+
+## 第五轮（12-12）
+
+user：「这个概念叫【名字（name）】 对，但是有一个规矩就是用这个词的时候得说清楚是谁的名字什么的名字，或者直接说选谁。之前你刚刚nudge过我一次类似的问题（要不要加_id, _name, _guid in parameters of an api）」「那就叫texture slot呗，不过我们比起texture更喜欢用没有图形学语义，存信息论的image，但是我们这里还是贴图的语义，所以叫做【image mapping slot】或者就叫image mapping？」「然后通道我们需要讨论设计一下吗」「顺便帮我记账一个不相关的事情：点线面选择的披露合成一个图标，省空间，然后触屏模式下面点开之后选」「（键叫名字）看一下规范svg，如果可以的话就可以」「active paint slot 这个名字不错，不过我想用target，叫做paint target image之类的，你帮decent一下」「（编辑不自己新建界面元素）这个是为了vr啊，其他反而有这个条条框框，特别是prototyping的时候，很伤灵活性，甚至是claude.md注毒。所以只归catsup，而且写明白目的在于vr移植的时候方便整理」
+
+定了的：
+- `image_mapping` 的项按名字认（规范里「指东西有四种」本来就把它列成按 name 指，不冲突）；B13 改了。
+- 说「名字」要讲清谁的、什么东西的，或者直接说选谁 —— 进了指导意见（定）。
+- 「编辑不自己新建界面元素」只归三维，写明目的 = VR 移植时好整理；家族不立。
+- 记账：UX 表第 114 件（点 / 线 / 面披露合成一颗图标，触屏点开再选）。
+
+AI 的说法（没定）：
+- 项 =【image slot】（Blender texture slot，texture 换 image；全称 image mapping slot）；整张表仍叫 `image_mapping`，所以项不叫 image mapping。
+- 画笔写进哪个 =【paint target】（照图形学的 render target）：指的是一个 image slot，不叫 paint target image（slot 背后换了 image，target 不变）；顶栏「模式」后面那一格显示它。
+- 已发布的参数 `semantic`（`paint.add_image`、`paint.stroke`）和「不出现语义」冲突；拟 `paint.stroke` 的改叫 `target`、`paint.add_image` 的改叫 `slot`；改名那一轮的 major 还开着（`api/open-major-round.txt`），能并进去。要 user 批，没动代码。
+- 通道：第 19 刀不用设计；画笔照常写 RGBA，alpha lock 以后当画笔选项；channel packing 留到材质 / 导出那一期（照 Substance）。
