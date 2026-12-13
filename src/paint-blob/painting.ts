@@ -21,7 +21,11 @@
 //         { op: "resize", width, height } —— 画布长大（左上角不动，多出来的是空白；只许往大长）。和现在一样大 = 什么都不做。
 //         { op: "land", x, y, width, height, coverage, color, erase } —— 落一张薄层：画布上的一个矩形，coverage = 这个矩形里每一格吃多少（0–1，照行排，width × height 个），
 //             color = [r, g, b]（sRGB，0–1），erase = 橡皮。落在现在的那个图层上；混合、橡皮都是画画内核的规矩（档口的 host 方式，一次 = 内核封的一步）。一格都没吃 = 什么都不做。
-//       两种都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
+//         { op: "warp", dst, src, ofRow, clear, ofTexel, filter } —— 照表搬 texel（绘制工单第 16 刀，2026-12-12 Claude Opus 5.5；原样转给画画内核的 warpByTable，规矩在它的文件头）：
+//             dst = 目的 texel 的序号（y × 画布宽 + x）；src = 每一行的源坐标 (x, y)，两个一行，texel 中心 = 整数 + 0.5；ofRow = 每一行的区号；
+//             clear = 清成空白的目的 texel 的序号（JSON 里放不了 NaN，所以单列）；ofTexel = 画布上每个 texel 的区号（长度 = 宽 × 高）；filter = "nearest" / "linear"。
+//             一行只读区号和它一样的 texel。画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。表是空的 = 什么都不做。
+//       三种都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
 //   · 落层和合成要画画内核的显卡接口：建的时候照口递进来（PaintingOpts.graphics；浏览器里的那一个由 app 壳建，Node 里 = 内核自带的软件的那一个）。这个文件不碰浏览器的全局。
 //       没递 = 落不了层（抛）、交不出合成好的图（picture() = null）。
 //   · picture() = 内核合成的那一份（只合成、不上屏的 GLBoard），不再是「只认一层、抄那一层」的过渡做法。合成好的像素在手上留一份，只重读变了的那一块；
@@ -43,6 +47,7 @@ import { GLBoard } from "../paint/kernel/src/shell/gl-board.ts";
 import type { DocNode } from "../paint/kernel/src/backend/gl/gl-doc-bridge.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { BrowserGl2Port } from "../paint/kernel/src/shell/browser-gl2-port.ts";
+import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
  *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
@@ -425,10 +430,42 @@ export class Painting implements WorkpieceBlob {
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown): null {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp", … }');
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
     if (edit.op === "land") { this._land(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize" or "land"`);
+    if (edit.op === "warp") { this._warp(pass, edit); return null; }
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land" or "warp"`);
+  }
+
+  /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
+  private _warp(pass: WritePass, e: Dict): void {
+    const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height, N = W * H;
+    if (Object.keys(e).some((key) => !["op", "dst", "src", "ofRow", "clear", "ofTexel", "filter"].includes(key))) throw new Error("painting: warp is { op, dst, src, ofRow, clear, ofTexel, filter }");
+    const { dst, src, ofRow, clear, ofTexel, filter } = e;
+    if (filter !== "nearest" && filter !== "linear") throw new Error('painting: warp.filter is "nearest" or "linear"');
+    const ints = (a: unknown): a is number[] => Array.isArray(a) && a.every((x) => typeof x === "number" && Number.isInteger(x));
+    if (!ints(dst) || !ints(ofRow) || !ints(clear) || !ints(ofTexel)) throw new Error("painting: warp.dst, ofRow, clear, ofTexel are lists of whole numbers");
+    if (!Array.isArray(src) || src.length !== 2 * dst.length || src.some((x) => typeof x !== "number" || !Number.isFinite(x))) throw new Error("painting: warp.src is two finite numbers per row of dst");
+    if (ofRow.length !== dst.length) throw new Error("painting: warp.ofRow is one region per row of dst");
+    if (ofTexel.length !== N) throw new Error(`painting: warp.ofTexel is one region per texel of the canvas (${W} x ${H})`);
+    const rows = dst.length + clear.length;
+    if (rows === 0) return;
+    const D = new Int32Array(rows), S = new Float64Array(2 * rows), R = new Int32Array(rows);
+    D.set(dst); S.set(src); R.set(ofRow);
+    for (let i = 0; i < clear.length; i++) { D[dst.length + i] = clear[i]; S[2 * (dst.length + i)] = NaN; S[2 * (dst.length + i) + 1] = NaN; R[dst.length + i] = -1; }
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let i = 0; i < rows; i++) {
+      const d = D[i];
+      if (d < 0 || d >= N) throw new Error(`painting: warp row ${i}: texel ${d} is outside the canvas (${W} x ${H})`);
+      const x = d % W, y = (d - x) / W;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const token = this.begin(pass, "warp");
+    try { warpByTable(k, { dst: D, src: S, regions: { ofTexel: Int32Array.from(ofTexel), ofRow: R } }, filter); }
+    catch (err) { token.cancel(); throw err; }
+    token.commit();
+    const rect: PaintingRect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect;
   }
 
   /** 画布长大：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */

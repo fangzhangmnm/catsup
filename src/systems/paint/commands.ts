@@ -18,49 +18,24 @@
 //   ① 读 image_mapping 的那一行 → 哪张图、哪一列。行断了（图不在、列不在）、图还收着 = 不做，说一句，不替人重连。
 //   ② 笔尖碰到的面里没有位置的（问小库 place-on-canvas，照最后那一份上自己的一圈判）→ 回到存着的面 → 叫 uv.unwrap_pack 给这几张 uv（不带方法和密度：照这个 UV map 的 uv_policy 条目）。
 //      UV 系统说这一列是手动的、没有指派 = 这几张不铺、转述一句，有位置的面照画。回不到存着的面（来历是 −1：这张面是从存着的表算出来的、存着的表里没有它）= 不铺、说一句。
-//   ③ 比铺之前和之后：新得到位置的面落到的格清成空白（那块地方上可能留着已经删掉的面的像素）；这一列占着的范围比画布大 = 画布长大（只往大长）。
+//   ③ 比铺之前和之后：新得到位置的面落到的格清成空白（那块地方上可能留着已经删掉的面的像素）——照这个 UV map 画的每张图都清（第 16 刀起，搬 texel 的那个函数 ./remap.ts）；
+//      这一列占着的范围比画布大 = 画布长大（只往大长）。
 //   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框里的格）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
 //   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.edit_blob（落一张薄层）。
 // 一笔之内一格有几个主人（mirror 的两半共用一格）= 小库对每个主人各算一次、取吃得多的。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
-import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { derivedAttributesOf, finalTriMeshOf, texelOwnersOf } from "../../derived-data/of-document.ts";
-import { MESH_TEXEL_OWNERS } from "../../derived-data/texel-owners/from-mesh.ts";
-import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
-import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE, tipCoverage, type CoverageCells } from "../../utilities/tip-coverage/index.ts";
-import { Painting } from "../../paint-blob/painting.ts";
-import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
+import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
+import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
+import { PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
-/** 最后那一份的表面。拿到就用，不留着。 */
-interface PaintFinalSurface {
-  /** 照最后那一份切的三角形（和显示画的是同一份；位置是定义自己的坐标，米）。 */
-  readonly mesh: DerivedTriMesh;
-  /** 最后那一份的角上这一列（照角的行号排，两个一组）；这一列不在、不是宽 2 的小数 = null。 */
-  readonly uv: ArrayLike<number> | null;
-  /** 最后那一份的面 → 存着的哪张面；回不到 = −1。 */
-  storedFace(face: number): number;
-}
-/** 每一格归谁：这个定义的这一列的那一份；不是形状、列不在、算不了 = null。 */
-const texelOwners = (C: CommandContext, asset: Guid, column: string): TexelOwnersOf | null => texelOwnersOf(C.derivedData).of(asset, column);
-/** 最后那一份的表面；这样东西不是形状、三角形读不懂 = null。 */
-function finalSurface(C: CommandContext, asset: Guid, column: string): PaintFinalSurface | null {
-  const mesh = finalTriMeshOf(C.derivedData, asset);
-  if (mesh === null || typeof mesh === "string") return null;
-  const d = derivedAttributesOf(C.derivedData).get(asset), origin = d.origin("final", "face");
-  return { mesh, uv: MESH_TEXEL_OWNERS.column(d.final, column), storedFace: (face: number) => (origin ? (face < origin.length ? origin[face] : -1) : face) };
-}
-
-/** 这一家会画的几何类型。 */
-const GEOMETRY = "mesh";
-/** 带图的行指着的列的单位：像素（数据契约第一节）。 */
-const PIXEL_UNIT = "px";
 /** 开始画时新建的列的名字（Blender 新建 UV 的默认名；撞名加 .001）。 */
 const NEW_COLUMN = "UVMap";
 /** 开始画时新建的列没给方法 = 每张面一个 chart（UV 系统的词；写进这个 UV map 的 uv_policy 条目，文件里看得见）。 */
@@ -72,34 +47,7 @@ const PAINTING_FORMAT = "ora";
 /** UV 系统说「这一列不自动铺」的那几句：转述，不算这一笔没做成。 */
 const LAYOUT_DECLINED: ReadonlySet<string> = new Set(["uvPolicyManual", "uvPolicyNotAssigned", "uvPolicyMethodNotKnown", "uvPolicyUnreadable", "noDensity", "noMargin"]);
 
-function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
-  throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
-}
-function call<N extends keyof ApiCommandMap>(ctx: CommandContext, name: N, args: ApiCommandMap[N]): unknown {
-  return outOf(ctx.call(name, args));
-}
-function outOf(r: CallResult): unknown {
-  if (!r.done) throw new CommandCanceled(r.said);
-  return r.out;
-}
-type Dict = { readonly [k: string]: unknown };
-const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** 这样东西在、是 mesh。 */
-function meshOf(cmd: string, r: AssetReader, guid: Guid): void {
-  if (!r.has(guid)) cancel(cmd, "assetNotFound", { guid }, `asset ${guid} is not there`);
-  const geometry = geometryTypeName(r, guid);
-  if (geometry !== GEOMETRY) cancel(cmd, "paintNotForGeometry", { guid, geometry: geometry ?? "" }, `geometry type ${geometry ?? "(none)"} has no faces to paint on`);
-}
-/** 角上的一列是不是「一张图的像素坐标」：在、宽 2 的小数、单位是像素。null = 这一列不在。
- *  单位不是像素的列带不了图（user 2026-12-10：像素的列和长度的列之间转换是一个人点的、看得见的操作；程序不照着猜、不换算）。 */
-function pixelColumn(r: AssetReader, guid: Guid, column: string): "ok" | "notPixels" | null {
-  const t = attributeTablesOf(r, guid);
-  if (!t.domains().includes("corner")) return null;
-  const spec = t.columns("corner").find((c) => c.name === column);
-  if (!spec) return null;
-  return spec.tuple_size === 2 && t.column("corner", column) instanceof Float64Array && spec.unit === PIXEL_UNIT ? "ok" : "notPixels";
-}
 
 const P_GUID = { schema: { kind: "guid" }, doc: "The definition (a mesh)." } as const satisfies Param;
 const P_SEMANTIC = { schema: { kind: "string" }, optional: true, doc: `The name of the semantic (an entry of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const satisfies Param;
@@ -140,10 +88,15 @@ const ADD_IMAGE = defineCommand({
       made = true;
     }
     // 铺：方法和密度递给 UV 系统（它记进这个 UV map 的 uv_policy 条目）。它说这一列不自动铺 = 转述，图照建
-    const method = args.method ?? (made ? NEW_COLUMN_METHOD : undefined);
+    const method = args.method ?? (made ? NEW_COLUMN_METHOD : undefined), others = made ? [] : imagesOn(r, guid, column);
+    const before = others.length ? remapBefore(ctx, guid, column) : null;
     const laid = ctx.call("uv.unwrap_pack", { asset: guid, uv_map: column, ...(method !== undefined ? { method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) });
     if (!laid.done) {
       if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
+    } else if (others.length) {
+      // 照这个 UV map 画着的别的图：新得到位置的面落到的格清成空白（搬 texel 的那个函数）
+      const fresh = new Set(((laid.out as { readonly placed?: readonly number[] } | undefined)?.placed) ?? []);
+      if (fresh.size) remapTexels(ctx, C, guid, before, column, fresh, others, "nearest");
     }
     // 图一开始多大 = 这一列现在占着的范围（至少一格）
     const owners = texelOwners(ctx, guid, column), width = Math.max(1, owners?.width ?? 0), height = Math.max(1, owners?.height ?? 0);
@@ -246,15 +199,6 @@ function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: number, k
   return [Math.floor(cu - ru) - 1, Math.floor(cv - rv) - 1, Math.floor(cu + ru) + 1, Math.floor(cv + rv) + 1];
 }
 
-/** 这张图现在能不能画：在、是图、像素这一版读得出、字节是一张画、摊开着。交回那张画。 */
-function paintingOf(cmd: string, r: AssetReader, guid: Guid, semantic: string, image: Guid): Painting {
-  if (!r.has(image) || r.find(image, ["_type"]) !== IMAGE_ASSET_TYPE) cancel(cmd, "imageNotFound", { guid, semantic, image }, `the image ${image} of the row ${JSON.stringify(semantic)} is not there`);
-  if (!isReadableColor(readColorSettings(r.find(image, [COLOR_SETTINGS])))) cancel(cmd, "imageNotPaintable", { guid, semantic, image }, `the pixels of image ${image} are not a kind this program paints on`);
-  const blob = r.blob(image);
-  if (!(blob instanceof Painting)) cancel(cmd, "imageNotPaintable", { guid, semantic, image }, `the content of image ${image} is not a painting`);
-  if (blob.state !== "unfolded") cancel(cmd, "imageNotReady", { guid, semantic, image }, `image ${image} is not unfolded yet (ready it first)`);
-  return blob;
-}
 
 /** 把一批格（每格吃多少）照 LAND_BLOCK 见方的块分开，每一块叫一次 editBlob 落层。cells = 一格两个数（列、行）；amount 照 cells 的先后。 */
 function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, color: readonly number[], erase: boolean): number {
@@ -318,13 +262,15 @@ const STROKE = defineCommand({
     let notStored = 0;
     for (const f of touched.keys()) if (!placed(surface, f)) { const stored = surface.storedFace(f); if (stored < 0) notStored++; else toLay.add(stored); }
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
-    let fresh: ReadonlySet<number> = new Set();
     if (toLay.size) {
+      const before = remapBefore(ctx, guid, column);
       const laid = ctx.call("uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) });
       if (!laid.done) {
         if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
       } else {
-        fresh = new Set(((laid.out as { readonly placed?: readonly number[] } | undefined)?.placed) ?? []);
+        // ③ 新得到位置的面落到的格：照这个 UV map 画的每张图都清成空白、长到这一列占着的范围（搬 texel 的那个函数；这几张面 before 里没有位置，所以只有「清」）
+        const fresh = new Set(((laid.out as { readonly placed?: readonly number[] } | undefined)?.placed) ?? []);
+        if (fresh.size) remapTexels(ctx, C, guid, before, column, fresh, imagesOn(r, guid, column), "nearest");
         surface = finalSurface(ctx, guid, column);
         if (!surface || !surface.uv) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
         touched = touchedFaces(surface.mesh, tips, live);
@@ -332,22 +278,11 @@ const STROKE = defineCommand({
     }
     const owners = texelOwners(ctx, guid, column);
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
-    // ③ 画布长大；新得到位置的面落到的格清成空白
+    // ③ 画布长大（上面清过的时候已经长过；没铺的时候这一列也可能比画布大）
     const now = painting.size()!, width = Math.max(now.width, owners.width), height = Math.max(now.height, owners.height);
     if (width !== now.width || height !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width, height } });
     const polygonOf = new Map<number, number>();   // 最后那一份的面 → 它的那一块多边形
     owners.polygonFaces.forEach((faces, p) => { for (const f of faces) polygonOf.set(f, p); });
-    if (fresh.size) {
-      const cleared: number[] = [];
-      owners.polygonFaces.forEach((faces, p) => {
-        if (!faces.some((f) => fresh.has(surface!.storedFace(f)))) return;
-        const poly = owners.polygons[p];
-        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (let i = 0; i < poly.length; i += 2) { x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]); y0 = Math.min(y0, poly[i + 1]); y1 = Math.max(y1, poly[i + 1]); }
-        for (let y = Math.max(0, Math.floor(y0)), ye = Math.min(owners.height - 1, Math.ceil(y1)); y <= ye; y++) for (let x = Math.max(0, Math.floor(x0)), xe = Math.min(owners.width - 1, Math.ceil(x1)); x <= xe; x++) if (owners.owner[y * owners.width + x] === p) cleared.push(x, y);
-      });
-      if (cleared.length) land(ctx, image, Int32Array.from(cleared), new Float32Array(cleared.length / 2).fill(1), [0, 0, 0], true);
-    }
     // ④ 笔尖附近的格：每一格的取样点在每个主人面上的空间位置
     const seen = new Set<number>(), cell: number[] = [], position: number[] = [], W = owners.width, H = owners.height;
     for (const [f, pairs] of touched) {
