@@ -59,7 +59,7 @@
 - 住哪：`src/derived-data/` 下新开一个目录。`image_mapping` 是绘制系统的 property，读法由总接线递进来（和显示现在读 `image_mapping` 同一个做法），不 import 绘制系统。
 - 不存东西，所以不订阅、不上名单（照 derived query 的规矩）。
 - 验收：Node 里的测试——三级各写一个颜色，读出来是最细的那一级；拿掉最细的，读出来退到下一级；部件的覆盖生效。
-- 披露：按名字读，不写死 `color`；`color` 只是第一个用它的。
+- 按名字读，不写死 `color`、不认识颜色；`color` 只是第一个用它的。user 12-13（tentative）：map 这一层「和元婴一样是对上无知，不管你用rust, corrosion还是diffuse」。
 
 ### 第 3 刀 · 渲染引擎的底色
 
