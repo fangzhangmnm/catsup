@@ -91,6 +91,7 @@ import "./camera-module.test.ts";   // 摄像机模块：视角音位 → 转 / 
 import "./tool-phonology.test.ts";   // 每把工具自己声明音系（输入模块施工单第 14 刀，2026-12-11 Opus）
 import "./tool-base.test.ts";   // 大刀第三十八刀：工具的底座三道常驻检查（经底座跑 = 直接跑、取消不留痕、锁着能选不能动）（2026-11-26 Opus）
 import "./tool-options-pinned-when.test.ts";   // 绘制工单第 19 刀：工具选项的声明 pinned、when；工具仪表盘的四串（2026-12-12 Opus）
+import "./paint-22-mode.test.ts";   // 绘制工单第 22 刀：模式、paint target、物件设置窗口「绘制」那一页（2026-12-12 Opus）
 import "./press-pulse-flag.test.ts";   // 笔尖闪一圈：输入抽象层只在判到的重按上带 hard（2026-12-11 Opus）
 import "./interaction-ui-interface.test.ts";   // UX 表第 33 件：交互内核和界面之间的抽象接口只过数据、界面零件只用接口（2026-12-01 Fable）
 import "./cursor-images.test.ts";   // 鼠标光标全部自己画：热点表、styles.css 不写裸关键字、零件库的光标都盖了（2026-12-10 Opus）

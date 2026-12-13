@@ -17,6 +17,7 @@
 // 读到不对劲的不替人修：整个值、items、条目、组的样子不对 = "unreadable"，命令一格不写、说一句。
 // 这个文件不碰浏览器，不 import 用户态，不认识图、image_mapping、绘制系统。
 import { version, type Version } from "../../backward-compatibility/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
 
 /** 定义上的 property：哪个 UV map → 怎么 unwrap、怎么 pack。 */
 export const UV_POLICY = "uv_policy";
@@ -64,6 +65,26 @@ export function readUvPolicyEntry(value: unknown, column: string): { readonly en
   if (density !== undefined && !(typeof density === "number" && Number.isFinite(density) && density > 0)) return "unreadable";
   if (margin !== undefined && !(typeof margin === "number" && Number.isInteger(margin) && margin >= 0)) return "unreadable";
   return { entry: { method: method as string | undefined, density: density as number | undefined, margin: margin as number | undefined, hasUnwrap: u !== undefined, hasPack: p !== undefined }, written: true };
+}
+
+/** 往一个 UV map 的条目的一组里写几格要叫的 document.asset.set_property_values（一个调用一份 at、ids、values）。uv.unwrap 记方法和密度、物件设置窗口改一格都走这一份（绘制工单第 22 刀提出来的）。
+ *  · property 没写 = 整个 property 写上这一个条目；没有这个条目 = 条目新建；条目里没有这一组 = 这一组写上；不然 = 只写这几格。
+ *  · 条目新建 = 交给 UV 系统管的那一下：默认值明写进去（pack.margin = DEFAULT_PACK_MARGIN；给了的格盖过默认）。
+ *  · 读不懂 = "unreadable"（不写）。changed 空 = 没有要写的。值合不合法这里不查（写的人照 readUvPolicyEntry 的规矩给）。 */
+export function uvPolicyWrites(value: unknown, column: string, group: "unwrap" | "pack", changed: { readonly [k: string]: Json }): readonly { readonly at: string[]; readonly ids: string[]; readonly values: Json[] }[] | "unreadable" {
+  const read = readUvPolicyEntry(value, column);
+  if (read === "unreadable") return "unreadable";
+  const keys = Object.keys(changed);
+  if (!keys.length) return [];
+  const e = read.entry;
+  const g = group === "unwrap" ? POLICY_GROUP.unwrap : POLICY_GROUP.pack;
+  const whole: Json = group === "unwrap"
+    ? { [POLICY_GROUP.unwrap]: { ...changed }, [POLICY_GROUP.pack]: { [PACK_KEY.margin]: DEFAULT_PACK_MARGIN } }
+    : { [POLICY_GROUP.pack]: { [PACK_KEY.margin]: DEFAULT_PACK_MARGIN, ...changed } };
+  if (!read.written) return [{ at: [], ids: [UV_POLICY], values: [{ [UV_POLICY_ITEMS]: { [column]: whole } }] }];
+  if (!e) return [{ at: [UV_POLICY, UV_POLICY_ITEMS], ids: [column], values: [whole] }];
+  if (!(group === "unwrap" ? e.hasUnwrap : e.hasPack)) return [{ at: [UV_POLICY, UV_POLICY_ITEMS, column], ids: [g], values: [{ ...changed }] }];
+  return [{ at: [UV_POLICY, UV_POLICY_ITEMS, column, g], ids: keys, values: keys.map((k) => changed[k]!) }];
 }
 
 /** 文档的登记单：uv_policy 的定义。只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 image_mapping、modifiers 同一个做法）。 */

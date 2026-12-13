@@ -180,7 +180,15 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .hud-topleft .tb-btn:hover { background: var(--hover); }
 .hud-topleft .tb-btn:active, .hud-topleft .tb-btn.is-open { background: var(--accent-soft); color: var(--accent); }
 .hud-topleft .mode-select { height: 40px; box-sizing: border-box; }
-.mode-select:disabled { opacity: .45; cursor: var(--cur-arrow, default); }   /* 新程序只有一个工作台：下拉灰着（2026-11-30） */   /* 工作台下拉和左上那几颗方钮一样高（user 2026-11-13「workflow的那个下拉框高度和其他按钮对齐一下」） */
+.mode-select:disabled { opacity: .45; cursor: var(--cur-arrow, default); }   /* 没接上时灰着（2026-11-30 起灰着；2026-12-12 绘制工单第 22 刀接上了） */   /* 工作台下拉和左上那几颗方钮一样高（user 2026-11-13「workflow的那个下拉框高度和其他按钮对齐一下」） */
+.mode-select { display: inline-flex; align-items: center; gap: 4px; cursor: var(--cur-arrow, pointer); }   /* 顶栏的模式下拉、paint target（绘制工单第 22 刀）：图标 + 字 + ▾ */
+.mode-select:not(:disabled):hover { background: var(--hover); }
+.mode-select.is-open { background: var(--accent-soft); color: var(--accent); }
+.mode-select[hidden] { display: none; }
+.mode-select .ico { width: 18px; height: 18px; flex: none; }
+.mode-select-caret { font-size: var(--fs-small); opacity: .6; }
+.paint-target-uv { font-size: var(--fs-small); line-height: var(--lh-tight); padding: 1px 5px; border-radius: 4px; background: var(--hover); opacity: .85; }   /* 自动 / 手动 UV 的披露（tentative，user 12-12） */
+.paint-target-uv[data-uv="none"] { opacity: .5; }
 .hud-crumbs { gap: 4px; padding: 4px 10px; font-size: var(--fs-body); flex-wrap: wrap; }   /* 住进 .hud-topstack 第三排 */
 .crumb { border: 0; background: transparent; font: inherit; color: var(--accent); cursor: var(--cur-arrow, pointer); padding: 4px 4px; border-radius: 6px; }
 .crumb:hover { background: var(--hover); }

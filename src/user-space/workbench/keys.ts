@@ -39,11 +39,12 @@ export const TOOL: WorkbenchKey<string> = Object.freeze({
   name: "tool", home: "file", initial: "select",
   check: (v: unknown): v is string => typeof v === "string" && v.length > 0,
 });
-/** 编辑模式：这一刀只有 freeform 一个值，工具栏照它挑格子。 */
-export type EditMode = "freeform";
+/** 编辑模式：工具栏照它挑格子、工具选项照它露不露（when.mode）。freeform = 自由建模；paint = 绘制（绘制工单第 22 刀，2026-12-12；mode 子模块 1.1.0）。 */
+export type EditMode = "freeform" | "paint";
+export const EDIT_MODES: readonly EditMode[] = Object.freeze(["freeform", "paint"]);
 export const MODE: WorkbenchKey<EditMode> = Object.freeze({
   name: "mode", home: "file", initial: "freeform",
-  check: (v: unknown): v is EditMode => v === "freeform",
+  check: (v: unknown): v is EditMode => (EDIT_MODES as readonly unknown[]).includes(v),
 });
 /** 现在在哪一层（上岸表第 125 件，user 2026-12-01：进工作台的【视图】）：从根下来的一串部件的 guid，[] = 根这一层。按编辑器场景各记一份。
  *  不在工件里、不走核心撤销；路可以断（撤销把那一层撤没了）：存着的不改，读的人照「走不通」办。 */
@@ -111,6 +112,13 @@ export const XRAY: WorkbenchKey<boolean> = Object.freeze({
   name: "xray", home: "file", initial: false,
   check: (v: unknown): v is boolean => typeof v === "boolean",
 });
+/** paint target（绘制工单第 22 刀，2026-12-12；名字 = 用语规范 B14，user 12-12 定）：画笔这一下写进的那一个 image_mapping 的项，按项的名字指（项里换了 image，target 不变）。
+ *  按编辑器场景各记一份（像「现在在哪一层」）；跟着文件走。一开始 = color（第一期唯一的语义）。这一层的定义里没有这一项 = 存着的不改，顶栏照「没有这一项」说。
+ *  名字的规矩照 image_mapping 的项：不空的字符串（项的名字里能写什么归绘制系统，这里不多查）。 */
+export const PAINT_TARGET: WorkbenchKey<string> = Object.freeze({
+  name: "paint_target", home: "file", initial: "color",
+  check: (v: unknown): v is string => typeof v === "string" && v !== "",
+});
 /** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
  *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
 const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
@@ -120,13 +128,14 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "float_windows", version: version(2, 0, 0), keys: [FLOAT_WINDOW] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：参考窗自己的 low_res、low_res_mode
   { name: "look", version: version(2, 0, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
+  { name: "paint_target", version: version(1, 0, 0), keys: [PAINT_TARGET] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块
 ]);
 /** AppState 的子模块。 */
 const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "tool", version: version(2, 0, 0), keys: [TOOL] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：工具的 id（extrude、inset、loop_cut……）
-  { name: "mode", version: version(1, 0, 0), keys: [MODE] },
+  { name: "mode", version: version(1, 1, 0), keys: [MODE] },   // 1.1.0（2026-12-12，绘制工单第 22 刀）：多一个值 paint。1.0.0 的程序读到 paint = 这一格过不了检查、照默认（自由建模）
 ]);
-/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光、paint target（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
 export const WORKBENCH_KEYS = Object.freeze({
   config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
   view: VIEW_SUBMODULES,

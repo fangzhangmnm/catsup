@@ -31,7 +31,7 @@ import { pack } from "../../utilities/uv-packing/index.ts";
 import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { flattenRing } from "./flatten.ts";
-import { DEFAULT_PACK_MARGIN, PACK_KEY, POLICY_GROUP, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, isUnwrapMethod, readUvPolicyEntry } from "./property.ts";
+import { DEFAULT_PACK_MARGIN, PACK_KEY, POLICY_GROUP, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, isUnwrapMethod, readUvPolicyEntry, uvPolicyWrites } from "./property.ts";
 
 /** 这一家会铺的几何类型。 */
 const GEOMETRY = "mesh";
@@ -138,13 +138,10 @@ function policyOf(C: string, ctx: CommandContext, guid: Guid, column: string, gi
     if (given.density !== undefined && given.density !== e?.density) changed[UNWRAP_KEY.density] = given.density;
     const keys = Object.keys(changed);
     if (!keys.length) return;
-    const set = (at: string[], ids: string[], values: Json[]): void => { call(ctx, "document.asset.set_property_values", { asset: guid, at, ids, values }); };
-    // 条目这一下新建 = 交给 UV 系统管的那一下：默认值明写进去
-    const whole: Json = { [POLICY_GROUP.unwrap]: changed, [POLICY_GROUP.pack]: { [PACK_KEY.margin]: DEFAULT_PACK_MARGIN } };
-    if (!read.written) set([], [UV_POLICY], [{ [UV_POLICY_ITEMS]: { [column]: whole } }]);
-    else if (!e) set([UV_POLICY, UV_POLICY_ITEMS], [column], [whole]);
-    else if (!e.hasUnwrap) set([UV_POLICY, UV_POLICY_ITEMS, column], [POLICY_GROUP.unwrap], [changed]);
-    else set([UV_POLICY, UV_POLICY_ITEMS, column, POLICY_GROUP.unwrap], keys, keys.map((k) => changed[k]));
+    // 条目这一下新建 = 交给 UV 系统管的那一下：默认值明写进去（怎么写只在 uvPolicyWrites 一处）
+    const writes = uvPolicyWrites((ctx.reader.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY], column, "unwrap", changed);
+    if (writes === "unreadable") return;   // 上面已经读过一次、读得懂；同一条命令里没人改过它
+    for (const w of writes) call(ctx, "document.asset.set_property_values", { asset: guid, at: w.at, ids: w.ids, values: w.values });
   };
   return { method, density, margin, record };
 }

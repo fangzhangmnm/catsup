@@ -76,6 +76,8 @@ import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
+import { paintSections } from "./object-sections/paint.ts";
+import { openModeBar } from "./mode-bar.ts";
 import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
@@ -186,7 +188,7 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "paintTarget"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -334,7 +336,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
-  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
+  const modeBar = openModeBar({ reader: doc.reader, wb, scene, layerAsset: () => actions.layerAsset(), say });   // 顶栏的模式下拉、paint target（绘制工单第 22 刀）
+  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。大纲窗自己的一样 = 开着哪一页。 */
   const shell = deps.windows;
   const places = openWindowPlaces({
@@ -370,6 +373,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   // ---------- 同一个门 ----------
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
+    if (modeBar.act(action)) { stale = true; return true; }   // 顶栏：换模式、换 paint target（写工作台，不是命令）
     if (viewSettings.act(action)) { stale = true; return true; }   // 视图设置：X 光（钮、Alt+Z）、开关那扇窗、窗里的项
     if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关大纲窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
@@ -512,6 +516,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       object: objectWindow.display(),
       viewSettings: viewSettings.display(),
       places: places.display(),
+      mode: modeBar.mode(),
+      paintTarget: modeBar.paintTarget(),
     };
   };
   let display: InteractionDisplay = Object.freeze(compute());
