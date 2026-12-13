@@ -58,3 +58,22 @@ AI 的说法（没定）：
 - 「笔碰到不读这个语义的面」拆两种：① part 的定义里没有这个 channel 的 image = 工具护栏，consent =「创建画布」（照默认 `paint.add_image`、参数在马后炮）；② 手动 UV map 上没 uv 的 face = 拾取不合法，提示行一句、不出红叉。以后材质不读这个 channel 的 face = 材质那一期。
 - 画笔的选项：推子组 = 大小、不透明度（WeebPaint `src/ui/left-dial.ts` 左条那两根），硬度等连续量在推子组「…」；快捷面板 = 颜色、吸管、画笔 / 橡皮切换；工具仪表盘 = 别的，条上常驻「选区当遮罩」「对称」，其余进「…」。
 - 挪点修正（`correct_face_attributes`）：挪、变换几把工具的工具仪表盘上常驻披露；只在这一层有画（`image_mapping` 有带 image 的行）时露（`shownWhen`）。
+
+## 第四轮（12-12）
+
+user：「语义-> 图片的颜色通道的语义，以及attribute的componet的语义 其实就是名字……能不能叫名字，代码只知道它们是名字，类似一个c++类里面一个field的名字的那个名字，是叫name还是叫key?然后语义是对它功能的解读」「好，面就是图元的面」「选画哪个语义 -> 选画哪张（绑定了的）贴图，以及rgba通道怎么办。你先用blender的标准用语来对一下，我们先把用语给对好 这里不应该出现语义这个词」「硬度这类别的连续量放在推子组「…」展开后的那几根。 这个其实右下和推子组折叠里都可以，或者推子组不折叠工具栏里面放推子这样更好找一些。可以慢慢纠结，先这样tentative」「工具仪表盘：其余的都放这里……对的，不过我只是approve了这个概念，具体哪几样到时候判断。我也会调整」「（只在这一层有画的时候才露）赞，如果我们仪表盘没有系统的这个机制的话可以做一下深模块窄接口，不过也许有了」「切换通道是一个好问题，我建议是放在顶栏，就是模式和右键之间。所以顶栏其实是一个地址树，不知道你有没有发现这个规律」
+
+定了的：
+- 面 = 图元的面（face）。
+- 「语义」不是代码里的词，是人对名字功能的解读；这一摊讨论里不用「语义」。
+- 硬度这类连续量放哪：右下、推子组折叠里、或推子组不折叠放进工具栏 —— tentative。
+- 工具仪表盘条上常驻「会让人觉得 bug 的」：概念批了，具体哪几样到时候判断、user 会调。
+- 「这一层有画才露」：赞；仪表盘没有机制就做深模块窄接口。
+- 切换画哪张 image：放顶栏，模式和右键之间；顶栏 = 地址树。
+
+AI 的说法（没定）：
+- 查了：`shownWhen`（`src/controller/tool-options.ts`）只认同一把工具另一个选项的值，`forSelection` 认选区的样子；没有按文档状态露的。拟第 18 刀加一种具名的上下文条件（如 `has_painted_image`），交互内核从派生数据答，声明不认识文档。
+- name 还是 key：概念 = 名字（name；Blender 的 attribute、UV map、image 都按 name 认）；JSON 里它在 key 的位置，那是存储形式。user 认了就改用语规范 B13 为「名字 → 哪张 image、照哪个 UV map」。
+- Blender 用语：选画哪张 = Texture Slots 面板，Material mode 的 active paint slot / Single Image mode 的 canvas（和三维「画布」= atlas〔H25〕撞名）；Blender 画笔不分通道（alpha 靠 Erase Alpha / Add Alpha）；只画一个通道 = Krita 的 channel lock、alpha lock；通道各有意思 = gamedev 的 channel packing（ORM、glTF metallicRoughness）；Substance Painter 每个 channel 单独画、导出时打包。attribute 的 component = x/y/z、r/g/b/a，类型 = data type。
+- 拟：一个名字绑一张 image；画笔照常写四个通道，alpha lock 以后当画笔选项；channel packing 只在导出时（照 Substance）。
+- 地址树：层级（整个文件）→ 物体（occurrence path，H23「路」）→ 模式 → 画哪张 image → 右键（选区）；= breadcrumb / 地址栏。模式决定下一格有没有；进顶栏的判法 = 它是不是「我现在在哪」。
