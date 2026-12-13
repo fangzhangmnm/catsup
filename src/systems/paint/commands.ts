@@ -1,12 +1,12 @@
 // src/systems/paint/commands.ts —— 绘制系统的两条命令：开始画（paint.add_image）、一笔（paint.stroke）。
 // created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 11 刀；接口 = 内核架构提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第二、五、六节，
 //   加第 7 刀结论页「和提案不一样、开工前要知道的」五条）。
-// 系统层的命令：拿到的是读的入口（元婴的三样、这份文档的派生数据）和「叫一条已登记的命令」。写只经文件模型 API 和 UV 系统的命令：
-//   document.asset.add / addAttribute / setPropertyValues / createBlob / editBlob、uv.unwrap_pack。不碰浏览器、不 import 用户态、不拿元婴的写入口、不 import 画画内核。
+// 系统层的命令：拿到的是读的入口（元婴的三样、这份文档的派生数据）和「叫一条已登记的命令」。写只经文件模型 API 和 auto uv 的命令：
+//   document.asset.add / addAttribute / setPropertyValues / createBlob / editBlob、auto_uv.unwrap_pack。不碰浏览器、不 import 用户态、不拿元婴的写入口、不 import 画画内核。
 //
 // 这一家知道：image_mapping 的一行（哪个语义 → 哪张图、照哪一列）；带图的行指着的列的数是那张图的像素坐标；一笔 = 笔尖在空间里的单子；
 //   每一格吃多少之后怎么变成画的包装收的那两种 edit（落一张薄层、画布长大）。
-// 这一家不知道：面是怎么铺出来的（UV 系统）、修改器、材质、相机和屏幕、画画内核、显示。
+// 这一家不知道：face 的位置怎么来、什么时候铺、照什么设置铺（auto uv；它下面是 UV 系统。绘制工单第 26 刀，2026-12-13：这里只说「这些 face 要位置」）、修改器、材质、相机和屏幕、画画内核、显示。
 //
 // 读两样派生数据，从命令的上下文里拿（ctx.derivedData；2026-12-10 晚改的——这一刀头一版把「命令的上下文里还没放派生数据」读成了「命令不许读」，
 //   绕成总接线每份文档递一份读法；user 12-10：命令和系统里不是命令的函数都可以读元婴和派生数据）：
@@ -16,8 +16,8 @@
 //
 // paint.stroke 的五步（提案第〇节）：
 //   ① 读 image_mapping 的那一行 → 哪张图、哪一列。行断了（图不在、列不在）、图还收着 = 不做，说一句，不替人重连。
-//   ② 笔尖碰到的面里没有位置的（问小库 place-on-canvas，照最后那一份上自己的一圈判）→ 回到存着的面 → 叫 uv.unwrap_pack 给这几张 uv（不带方法和密度：照这个 UV map 的 uv_policy 条目）。
-//      UV 系统说这一列是手动的、没有指派 = 这几张不铺、转述一句，有位置的面照画。回不到存着的面（来历是 −1：这张面是从存着的表算出来的、存着的表里没有它）= 不铺、说一句。
+//   ② 笔尖碰到的面里没有位置的（问小库 place-on-canvas，照最后那一份上自己的一圈判）→ 回到存着的面 → 叫 auto_uv.unwrap_pack：这几张 face 要位置（设置是 auto uv 的事）。
+//      auto uv 说这个 UV map 不归它铺（手动的、没有指派……）= 这几张不铺、转述一句，有位置的面照画。回不到存着的面（来历是 −1：这张面是从存着的表算出来的、存着的表里没有它）= 不铺、说一句。
 //   ③ 比铺之前和之后：新得到位置的面落到的格清成空白（那块地方上可能留着已经删掉的面的像素）——照这个 UV map 画的每张图都清（第 16 刀起，搬 texel 的那个函数 ./remap.ts）；
 //      这一列占着的范围比画布大 = 画布长大（只往大长）。
 //   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框里的格）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
@@ -42,13 +42,13 @@ import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, M
 
 /** 开始画时新建的列的名字（Blender 新建 UV 的默认名；撞名加 .001）。 */
 const NEW_COLUMN = "UVMap";
-/** 开始画时新建的列没给方法 = 每张面一个 chart（UV 系统的词；写进这个 UV map 的 uv_policy 条目，文件里看得见）。 */
+/** 开始画时新建的列没给方法 = 每张面一个 chart（UV 系统的 unwrap 方法的名字；递给 auto uv，它写进这个 UV map 的条目，文件里看得见）。 */
 const NEW_COLUMN_METHOD = "per_face";
 /** 一张薄层一块最多多大（格）：和画画内核的图块一样大。 */
 const LAND_BLOCK = 256;
 /** 画的格式名（画的包装）。 */
 const PAINTING_FORMAT = "ora";
-/** UV 系统说「这一列不自动铺」的那几句：转述，不算这一笔没做成。 */
+/** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算这一笔没做成。 */
 const LAYOUT_DECLINED: ReadonlySet<string> = new Set(["uvPolicyManual", "uvPolicyNotAssigned", "uvPolicyMethodNotKnown", "uvPolicyUnreadable", "noDensity", "noMargin"]);
 
 
@@ -58,14 +58,14 @@ const P_SEMANTIC = { schema: { kind: "string" }, optional: true, doc: `The name 
 
 const ADD_IMAGE = defineCommand({
   name: "paint.add_image",
-  doc: "Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (uv.unwrap_pack, with the method and texel_density given here, which the UV map's uv_policy entry then remembers). The image starts as large as the UV map's extent. Does nothing and says semanticTaken if the entry already has an image. Returns { image, uv, width, height }.",
+  doc: "Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (auto_uv.unwrap_pack, with the method and texel_density given here, which auto uv then remembers for the UV map). The image starts as large as the UV map's extent. Does nothing and says semanticTaken if the entry already has an image. Returns { image, uv, width, height }.",
   params: {
     asset: P_GUID,
     new_image: { schema: { kind: "guid" }, doc: "The GUID of the new image." },
     semantic: P_SEMANTIC,
     uv_map: { schema: { kind: "string" }, optional: true, doc: `The UV map (a corner attribute) to paint along (texel coordinates of the image; unit ${PIXEL_UNIT}). Default: the UV map of the first entry of image_mapping; if there is no entry, a new column ${NEW_COLUMN} (${NEW_COLUMN}.001, … if taken).` },
-    method: { schema: { kind: "string" }, optional: true, doc: `How the UV system unwraps this UV map (uv.unwrap_pack's method). Default: the method in the UV map's uv_policy entry; for a UV map made here, ${NEW_COLUMN_METHOD}.` },
-    texel_density: { schema: { kind: "number" }, optional: true, doc: "Texels per meter of surface (uv.unwrap_pack's texel_density). Default: the texel_density in the UV map's uv_policy entry." },
+    method: { schema: { kind: "string" }, optional: true, doc: `How this UV map is unwrapped (auto_uv.unwrap_pack's method). Default: the method auto uv remembers for the UV map; for a UV map made here, ${NEW_COLUMN_METHOD}.` },
+    texel_density: { schema: { kind: "number" }, optional: true, doc: "Texels per meter of surface (auto_uv.unwrap_pack's texel_density). Default: the texel_density auto uv remembers for the UV map." },
   },
   run(ctx, args) {
     const C = "paint.add_image", r = ctx.reader, guid = args.asset, image = args.new_image, semantic = args.semantic ?? COLOR_SEMANTIC;
@@ -91,10 +91,10 @@ const ADD_IMAGE = defineCommand({
       call(ctx, "document.asset.add_attribute", { asset: guid, domain: "corner", spec: { name: column, type: "float_with_unit", unit: PIXEL_UNIT, tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } });
       made = true;
     }
-    // 铺：方法和密度递给 UV 系统（它记进这个 UV map 的 uv_policy 条目）。它说这一列不自动铺 = 转述，图照建
+    // 铺：方法和密度递给 auto uv（它记着）。它说这个 UV map 不归它铺 = 转述，图照建
     const method = args.method ?? (made ? NEW_COLUMN_METHOD : undefined), others = made ? [] : imagesOn(r, guid, column);
     const before = others.length ? remapBefore(ctx, guid, column) : null;
-    const laid = ctx.call("uv.unwrap_pack", { asset: guid, uv_map: column, ...(method !== undefined ? { method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) });
+    const laid = ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, ...(method !== undefined ? { method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) });
     if (!laid.done) {
       if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
     } else if (others.length) {
@@ -229,7 +229,7 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
 
 const STROKE = defineCommand({
   name: "paint.stroke",
-  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (uv.unwrap_pack, by the UV map's uv_policy entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush comes. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
+  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush comes. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
   params: {
     asset: P_GUID,
     semantic: P_SEMANTIC,
@@ -270,7 +270,7 @@ const STROKE = defineCommand({
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
     if (toLay.size) {
       const before = remapBefore(ctx, guid, column);
-      const laid = ctx.call("uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) });
+      const laid = ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) });
       if (!laid.done) {
         if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
       } else {

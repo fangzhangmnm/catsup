@@ -466,17 +466,21 @@ SYS_PLACEHOLDERS = [
 y += row(SELECTION_BROADCASTING, PAD, body_w, y)
 y += GAP
 PAINT_SYS = [
-    G("green", "UV 系统", "src/systems/uv · 命令 uv.unwrap、uv.pack、uv.unwrap_pack、uv.snap（绘制工单第 5 刀 12-09；第 15 刀 12-12 拆了 uv.layout）· property uv_policy（第 10 刀，第 15 刀改名）· 前缀 uv.",
+    G("green", "UV 系统", "src/systems/uv · 命令 uv.unwrap、uv.pack、uv.unwrap_pack、uv.snap（绘制工单第 5 刀 12-09；第 15 刀 12-12 拆了 uv.layout；第 26 刀 12-13 参数全部明写）· 前缀 uv.",
       "管「面在画布上的位置」：mesh 的角上的 UV 列（单位是像素，整数在像素的角上，允许小数）。三个原子：unwrap = 定 chart 的形状、不找位置；pack = 给点名的 chart 找空地、只平移整数个 texel、没点名的钉住；unwrap_pack = 两样一起（只给新面找空位）。都是普通的命令：吃这一列现在的 UV、交写好的 UV 列。取整到格点是另一条明着的命令。铺法在小库。",
-      "自动铺 UV 不算修改器（user 12-09）：做一次、写进存着的列。什么时候铺由要位置的那一家说（绘制系统）。",
-      "一个 UV map 怎么 unwrap、怎么 pack 记在定义的 property uv_policy 里（这一家定义；user 12-10、12-12）：一个 UV map 一个条目（unwrap 一组：method = per_face / manual、texel_density；pack 一组：margin）。方法和密度照「给了的 → 条目里记着的」取，给了的写进条目。没有条目的列 = 没有指派，不自动 pack。条目不说「这一列是 UV」：哪一列是 UV 只有 image_mapping 说。",
-      "不知道：像素、贴图、语义表、笔、谁叫它。写只经文件模型 API。现在的铺法是最笨的一种：每张面一块，摊平不拉伸，最长的边横着。"),
+      "方法、texel density、margin 都由叫的人明写；这一家不读、不写任何 property（第 26 刀）。",
+      "不知道：政策（哪个 UV map 自动铺、照什么设置）、像素、贴图、语义表、笔、谁叫它。写只经文件模型 API。现在的铺法是最笨的一种：每张面一块，摊平不拉伸，最长的边横着。"),
+    G("green", "auto uv", "src/systems/auto-uv · 命令 auto_uv.unwrap_pack、auto_uv.pack · property uv_policy（第 10 刀立、第 15 刀改名，第 26 刀 12-13 从 UV 系统搬来）· 前缀 auto_uv.",
+      "夹在绘制系统和 UV 系统中间，三家排成一条直线、上面叫下面（user 12-13：「自动uv应该是一个专门的系统，不是uv系统」）。管：一个 UV map 归不归它管、什么时候铺、照什么设置铺。尽量懒。",
+      "设置记在定义的 property uv_policy 里（这一家定义）：一个 UV map 一个条目（unwrap 一组：method = per_face / manual、texel_density；pack 一组：margin）。方法和密度照「给了的 → 条目里记着的」取，给了的写进条目。没有条目的列、manual 的列 = 手动的，它不碰。条目不说「这一列是 UV」：哪一列是 UV 只有 image_mapping 说。",
+      "查过了照名字叫 UV 系统的原子、参数明写。自动铺 UV 不算修改器（user 12-09）：做一次、写进存着的列。",
+      "不知道：像素、贴图、语义表、谁在问；一张 face 怎么摊平、chart 怎么找空地。", tag="第 26 刀立的；收下搬来的 chart、全部重排 = 第 29 刀"),
     G("green", "绘制系统", "src/systems/paint · 两个 property 的定义和给显示的两份读法（绘制工单第 4 刀，12-09）· 两条命令 paint.add_image、paint.stroke（第 11 刀，12-10）· 前缀 paint.",
       "管像素。这一家定义 mesh 的定义上的语义表这个 property：语义的名字 → 贴图的引用、照哪一列 UV。写着的那一列就是 UV：人指定的，不照列的样子认。user 12-09：「颜色是几何的语义，或者说的极端点，和顶点色一样是几何。材质是把语义转变成屏幕上的东西」。画布自己的数据不存：多大在贴图的字节里，占着哪里从 UV 列算。",
-      "命令：开始画（建 UV 列、照密度叫 UV 系统铺、建一张图、语义表里加一行，一步）；一笔（参数 = 笔尖在空间里的单子；只算笔尖附近的格）。笔碰到没有位置的面 = 同一步里照名字叫 UV 系统铺（和 selection-broadcasting 叫部件引擎同一种接法）；像素跟不跟归它：新面落到的格清成空白、画布不够就长大（挪了位置的面搬像素 = 第 13 刀）。写像素只经文件模型 API 的 document.asset.edit_blob。",
+      "命令：开始画（建 UV 列、叫 auto uv 铺、建一张图、语义表里加一行，一步）；一笔（参数 = 笔尖在空间里的单子；只算笔尖附近的格）。笔碰到没有位置的面 = 同一步里照名字叫 auto uv：这些 face 要位置（和 selection-broadcasting 叫部件引擎同一种接法）；像素跟不跟归它：新面落到的格清成空白、画布不够就长大（挪了位置的面搬像素 = 第 13 刀）。写像素只经文件模型 API 的 document.asset.edit_blob。",
       "每一格归谁、最后那一份的表面这两样派生数据从命令的上下文读（derivedData）。",
       "画的时候：人选画哪个语义 → 笔落到的面的定义 → 语义表里那一行 → 贴图和 UV 列。整条线里没有材质；没有材质的面，显示直接读「颜色」这个语义。",
-      "不知道：位置是怎么铺出来的、修改器（UV 是它没点名的列，照来历带）、材质。自由建模也不认识 UV：切出来的新角照列的声明带。", tag="第 11 刀做了：脚本里能画；画笔工具没有"),
+      "不知道：位置怎么来、什么时候铺、照什么设置铺（auto uv）、修改器（UV 是它没点名的列，照来历带）、材质。自由建模也不认识 UV：切出来的新角照列的声明带。", tag="第 11 刀做了：脚本里能画；画笔工具没有"),
 ]
 y += row(PAINT_SYS, PAD, body_w, y)
 y += GAP

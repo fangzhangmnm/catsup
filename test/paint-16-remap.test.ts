@@ -109,7 +109,7 @@ describe("绘制工单第 16 刀：重排 atlas（paint.pack_remap）", () => {
     // 让 face 有地方可挪：先用 uv.unwrap（只动 uv、不搬画）把几张面摊回左上角，再 paint.pack_remap 它们——它们只会平移整数个 texel，
     //   搬的是摊回去之后那一刻的画（和 uv 对不对得上不要紧：这里只查「after 的每一格 = before 里减掉位移的那一格」）。
     for (const [unwrap, faces] of [[Int32Array.of(5), Int32Array.of(5)], [Int32Array.of(3, 4, 5), undefined]] as const) {
-      run(s, { name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, faces: unwrap } });
+      run(s, { name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, faces: unwrap, method: "per_face", texel_density: DENSITY } });
       const before = layersOf(s.d), uvBefore = uvOf(s.d), ob = ownersOf(s.d);
       const out = run(s, { name: "paint.pack_remap", args: { asset: ROOT, uv_map: COL, ...(faces ? { faces } : {}) } }) as { copied: number; resampled: number; cleared: number } | undefined;
       assert(out !== undefined, `做了（${said(s)}）`);
@@ -171,7 +171,7 @@ describe("绘制工单第 16 刀：重新 unwrap（paint.unwrap_pack_remap）、
       const s0 = scene(), o0 = ownersOf(s0.d);
       const s = await reopenWith(s0, o0.width, o0.height, perFace(s0.d, o0.width, o0.height));
       run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: OTHER, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } });
-      run(s, { name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: OTHER, method: "per_face", texel_density: DENSITY * 3 } });
+      run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: OTHER, method: "per_face", texel_density: DENSITY * 3 } });
       const a = uvOf(s.d, COL), b = uvOf(s.d, OTHER);
       const out = run(s, { name: "paint.remap", args: { asset: ROOT, uv_map: COL, to_uv_map: OTHER, filter } }) as { resampled: number } | undefined;
       assert(out !== undefined, `做了（${said(s)}）`);
@@ -208,7 +208,7 @@ describe("绘制工单第 16 刀：filter 必须填", () => {
   it("paint.remap、paint.unwrap_pack_remap 不填 filter = 不做，文档不变；填别的 = filterNotRight；paint.pack_remap 没有 filter 这个参数", async () => {
     const s = scene();
     run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: OTHER, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } });
-    run(s, { name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: OTHER, method: "per_face", texel_density: DENSITY } });
+    run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: OTHER, method: "per_face", texel_density: DENSITY } });
     const look = (): string => JSON.stringify([(s.d.reader.find(ROOT, []) as Record<string, unknown>)[IMAGE_MAPPING], Array.from(uvOf(s.d)), Array.from(layersOf(s.d).layers[0])]);
     const was = look();
     eq(run(s, { name: "paint.remap", args: { asset: ROOT, uv_map: COL, to_uv_map: OTHER } } as never), undefined, "remap 没填 filter");

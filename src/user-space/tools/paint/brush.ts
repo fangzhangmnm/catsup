@@ -15,7 +15,7 @@ import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { ApiCommandMap } from "../../../systems/api/registry.ts";
-import { UV_POLICY, readUvPolicyEntry } from "../../../systems/uv/index.ts";
+import { UV_POLICY, readUvPolicyEntry } from "../../../systems/auto-uv/index.ts";
 import { cos, hypot, sin } from "../../../utilities/exact-math/index.ts";
 import type { AssetDoc } from "../../../document-model/asset-workpiece/index.ts";
 import { openStrokeFeel, paintTargetState, sampleImageColor, type KernelBrushPreset, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";

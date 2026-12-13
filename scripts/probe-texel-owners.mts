@@ -31,7 +31,7 @@ api.runGesture([
 ]);
 const corners = d.reader.table(ROOT, "corner")!.end;
 d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }], { label: "no place" });
-api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
 
 type V = readonly [number, number, number];
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

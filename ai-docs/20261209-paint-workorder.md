@@ -12,7 +12,7 @@
 ## 〇、现在站在哪；怎么开工
 
 - **做了的**：第 1 刀数据契约、第 2 刀内核架构、第 3 刀列属性继承规则补「夹在几个之间」、第 4 刀图和 `image_mapping` 进文档进显示、第 5 刀 UV 系统、第 6 刀「每一格归谁」和落点、第 7 刀探路（通）、第 8 刀「没有位置」只有一处读法（2026-12-10，第十四节）、第 9 刀归属的引用（2026-12-10，试行，第十五节）、第 10 刀 UV 系统记着每一列怎么铺（2026-12-10，第十六节）、第 11 刀绘制系统（2026-12-10，第十七节：脚本里能开始画、画一笔、撤销、存了再开）、第 14 刀共用显卡画面（2026-12-10，第十八节）、第 12 刀挪 point 时 corner 上的值（2026-12-10，第十九节）。每一刀做出来的样子在第七节往后。全套 953 过、4 红（第五节第 1 条）。
-- **剩下六刀**（第 26–31 刀，第三节和第四节「第 26–31 刀的设计」；2026-12-13 由原来的第 26 刀拆出来；第 25 刀 12-13 做了 = 第二十九节；第 13、15、16、18、19、20、21、22、23、24 刀 12-12 做了：第 18 刀 = 第二十一节，第 16 刀 = 第二十二节，第 20 刀 = 第二十三节，第 19 刀 = 第二十四节，第 23 刀 = 第二十五节，第 21 刀 = 第二十六节，第 22 刀 = 第二十七节，第 24 刀 = 第二十八节）。叫法：「catsup 绘制工单第 N 刀，做」。
+- **剩下四刀**（第 28–31 刀；第 26 刀 12-13 做了 = 第三十一节，第 27 刀 12-13 做了 = 第三十节。以下括号里是拆刀时写的：第 26–31 刀，第三节和第四节「第 26–31 刀的设计」；2026-12-13 由原来的第 26 刀拆出来；第 25 刀 12-13 做了 = 第二十九节；第 13、15、16、18、19、20、21、22、23、24 刀 12-12 做了：第 18 刀 = 第二十一节，第 16 刀 = 第二十二节，第 20 刀 = 第二十三节，第 19 刀 = 第二十四节，第 23 刀 = 第二十五节，第 21 刀 = 第二十六节，第 22 刀 = 第二十七节，第 24 刀 = 第二十八节）。叫法：「catsup 绘制工单第 N 刀，做」。
 - **edge padding、defringe 排进了第 31 刀**（2026-12-13）；chart 里面的细缝记账，等第二种 unwrap 方法进来时一起做（第五节第 11 条）。
 - 在主仓 main 还是 worktree 做，user 每次定；user 没说 = main。同时做的刀各开 worktree。
 - 第 9、10、12、18 刀先出设计（第 13、15、16 刀的设计 2026-12-12 定了，第四节）：要点打在对话里（user 在 iPad 上看不了 ai-docs），user 看过了再写程序。
@@ -101,7 +101,7 @@
 | 23 | 设计收尾 + 施工 · 工具的底座、绘制系统、画的包装 | **累加的手势；同一步里的几条 `paint.stroke` 续成一笔；一笔的手感。** 做完（脚本和测试里）：一个手势里一条一条追加 `paint.stroke`，结果和整份笔尖一条命令画的一样；Esc 回到开头；平滑、间距、压感交出笔尖的单子 | 11 | **做了**（2026-12-12，第二十五节；和第四节写的设计不一样的两处在那一节开头） |
 | 24 | 施工 · 用户态 | **取色面板从 WeebPaint 搬来（一扇浮窗）；选项多一种「颜色」。** 做完：快捷按键面板上一块色块，点了开取色面板 | 19 | 没施工；搬法照家族规矩（不另写一份） |
 | 25 | 施工 · 用户态 | **开发版上能画 = 第一期毕业。** 笔、橡皮、像素笔、吸管；大小、不透明度在推子组；「创建画布」的弹窗；挪点修正的披露。推开发版（第〇节那三样） | 12、14、16、21、22、23、24 | **做了**（2026-12-13，第二十九节；按住 E 临时橡皮、F / Shift+F 没做） |
-| 26 | 施工 · 系统层（纯搬家） | **立 auto uv 这一家，夹在绘制系统和 UV 系统中间。** 做完：`uv_policy` 和「什么时候铺、铺多少」从 UV 系统、`paint.stroke` 搬到 `src/systems/auto-uv/`；UV 系统的原子收明写的参数、不读政策；`paint.stroke`、`paint.add_image` 只说「这些 face 要位置」；画一笔的结果和这一刀之前一样 | — | 设计定了（2026-12-13，第四节），没施工 |
+| 26 | 施工 · 系统层（纯搬家） | **立 auto uv 这一家，夹在绘制系统和 UV 系统中间。** 做完：`uv_policy` 和「什么时候铺、铺多少」从 UV 系统、`paint.stroke` 搬到 `src/systems/auto-uv/`；UV 系统的原子收明写的参数、不读政策；`paint.stroke`、`paint.add_image` 只说「这些 face 要位置」；画一笔的结果和这一刀之前一样 | — | **做了（2026-12-13，第三十一节）** |
 | 27 | 施工 · 画画内核（在 WeebPaint 仓做） | **照表搬 texel 的源可以是另一份画。** 做完：`warpByTable` 多一个可以省的「源是哪一份画」；图层照叫的人交的配对表读写（源的哪一层 → 目的的哪一层，可以新建）；整数位移时逐字节等于源；照插件的标准写；三维用 `scripts/pull-paint-kernel.sh` 收进来 | —（改画画内核 user 2026-12-13 批了：「1批」） | **做了**（2026-12-13；画画仓 v0.14.96，提交 `f892b94`；做出来的样子 = 第三十节） |
 | 28 | 施工 · 绘制系统、画的包装 | **两张 image 之间搬 texel；图层 best effort；画布裁小。** 做完（脚本里）：一个定义的一批 face 的 texel 照前后两份 uv 从另一张 image 搬进来，整数位移 = 逐字节拷贝；图层照名字配对，配对的结果交回给叫的人；image 的画布能裁到占着的范围 | 27 | 没施工 |
 | 29 | 施工 · auto uv | **收下搬来的 chart；全部重排、压紧。** 做完：auto uv 多两个口——带着别处的 uv 来的 face 只整数平移找空地；全部 chart 从空的 atlas 重新排；绘制系统在这两个口外面包上「画跟着走」（第 16 刀的函数）和裁小，各是一条命令；另有一条人点的「重排」 | 26 | 没施工 |
@@ -1136,3 +1136,20 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - **施工时定的两处（工单没写，AI 定的）**：① 「可以新建」落成叫的人先建、内核不建（内核不用多一个动词，也不用替人定新图层叫什么、放在树的哪里）；② 没配对的目的图层在表里列的那些 texel 上不动（不清空）——第 28 刀要清的话，另叫一次不带 `source` 的、源坐标是 NaN 的表。
 - **画画仓那边的账**：总账 #107，便条 `ai-docs/inbox/20261213-from-catsup-warp-across-paintings.md`（用画画的词说的四句在里面）；仍在插件的名单里。
 - **收工**：画画仓 `npm test` 1849 过、0 红（主 checkout，提交 `f892b94`）；内核那一圈 655 过、泄漏门 0。三维仓全套（`npm test`，一分钟那一档）1095 过、0 红、7 待办，红线守卫过，画画内核那一套 655 过，类型检查干净（分支 `paint-27-kernel-warp-across`，收内核的那个提交上）。三维没有推开发版（只收了内核，界面上看不出变化）。
+
+## 三十一、第 26 刀做出来的样子（2026-12-13，Claude Fable 5.2；user：「catsup 绘制26 纯搬家：立 auto uv 这一家，夹在绘制系统和 UV 系统中间。uv_policy 以及「什么时候铺、铺多少」搬进 src/systems/auto-uv/；UV 系统的原子只收明写的参数；画一笔的结果不变」）
+
+- **三家**：绘制系统 → auto uv → UV 系统，上面照名字叫下面，互相不 import（守卫 `test/workpiece-view-imports-guard.test.ts` 的 `SYSTEMS` 多一行、`test/api-registry.test.ts` 多一组）。
+- **auto uv `src/systems/auto-uv/`**（模块 `auto_uv` 1.0.0；API 总的号 2.0.0 → 2.1.0）：
+  - `property.ts` = `uv_policy` 的定义、读法 `readUvPolicyEntry`、写法 `uvPolicyWrites`，从 `src/systems/uv/property.ts` 原样搬来（名字、号 1.0.0、样子都没变）；登记单 `AUTO_UV_REGISTRATION`（原来的 `UV_REGISTRATION`）。
+  - `commands.ts` 两条命令：`auto_uv.unwrap_pack { asset, uv_map, faces?, method?, texel_density? }`（第 15 刀起住在 `uv.unwrap_pack` 里的「读政策」：方法和密度照「给了的 → 条目里记着的」取、给了的写进条目、条目新建时 margin 明写成 1、没有条目 / manual / 没有密度 / 没有 margin = 不做、说一句）、`auto_uv.pack { asset, uv_map, faces? }`。查过了照名字叫 `uv.unwrap_pack`、`uv.pack`，参数明写；UV 系统没做 = 整条不做（写进条目的也退掉）。
+  - 说的代号没变（`uvPolicyNotAssigned`、`uvPolicyManual`、`uvPolicyMethodNotKnown`、`uvPolicyUnreadable`、`noDensity`、`noMargin`）。
+- **UV 系统**（模块 `uv` 2.0.0 → 3.0.0，user 12-13：「升」；去向写在 `src/systems/api/name-changes.ts`）：`uv.unwrap { …, method, texel_density }`、`uv.pack { …, method, margin }`、`uv.unwrap_pack { …, method, texel_density, margin }`，这几个参数必填；不读、不写任何 property。`uv.pack` 的 `method` = chart 是什么（per_face = 一张 face）。方法只认 `per_face`（`manual` 是 auto uv 的词），不对 = `methodNotRight`；多一句 `marginNotRight`。`uv.snap` 没动。
+- **绘制系统**：`paint.stroke`、`paint.add_image` 叫 `auto_uv.unwrap_pack`（只说这些 face 要位置）；`paint.pack_remap`、`paint.unwrap_pack_remap` 名字没变，里面叫 `auto_uv.pack`、`auto_uv.unwrap_pack`。paint 模块的号没动（参数没变）。
+- **用户态**：物件设置窗口的「绘制」页、模式栏、画笔工具读写 `uv_policy` 条目的 import 从 `systems/uv` 换成 `systems/auto-uv`，别的没动。
+- **和搬之前不一样的一处**（披露）：一条调用同时有两样不对时先说哪一句。`auto_uv.*` 先查政策、再由 UV 系统查列和面，所以「列不在，又没有条目」以前说 `uvColumnNotRight`、现在说 `uvPolicyNotAssigned`；两种都是一格不写。方法是刚给的 `manual` 时只记进条目、不看列对不对（以前先看列）。
+- **【AI 定的】，施工时报过**：命令叫 `auto_uv.unwrap_pack`、`auto_uv.pack`（和 `uv.*`、`paint.*_remap` 同一组词）；`paint.pack_remap`、`paint.unwrap_pack_remap` 的名字留到第 29 刀出「重排」时一起看；绘制系统里「auto uv 说不归它铺的那几句」的名单（`LAYOUT_DECLINED`）照旧在 `src/systems/paint/commands.ts`（三家互相不 import，照代号认）。
+- **跟着改的**：`api/commands.md`、`api/command-shelf.md`（生成的）、流程图 `ai-docs/20261026-pipelines.md`、大局图三张（整体的代码架构、绘制子系统、系统和基座的API表）、三维仓 `CLAUDE.md`。
+- **测试**：读政策的用例改叫 `auto_uv.*`；`test/paint-5-uv-layout.test.ts` 多了「`uv.unwrap` 再 `uv.pack`（参数明写）= `auto_uv.unwrap_pack` 照条目做的，逐个数一样；原子不写 `uv_policy`」和原子三样参数不对的拒；公共随机乱走里 `auto_uv.*` 和 UV 系统的原子都走。
+- **收工**：全套（`npm test`，一分钟那一档）跑过一次：1094 过、2 红（都是这一刀要跟着改的测试：公共随机乱走里 `auto_uv.pack` 走得太少、API 总的号的一处对照），红线守卫过，画画内核那一套 648 过；改了这两处之后单跑 `freeform-walk`、`api-registry` 两个文件 55 过、0 红；类型检查干净；`node scripts/api-out-the-door.mts`（升号时的 API 对照）过。分支 `paint-26-auto-uv`。架构的活：只合进本地 main，没升补丁号、没推开发版。没在浏览器里开。
+- **改名那一轮还开着**（`api/open-major-round.txt`，2026-12-11）：升号时对的是那一轮开工之前的清单，照那个规矩 `uv` 留在 2.0.0 也过得去；3.0.0 是照 user 12-13 的「升」定的。因此 `API_NAME_CHANGES` 里 `uv.layout` 在 major 3 也有一行去向。

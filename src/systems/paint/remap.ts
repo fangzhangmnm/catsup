@@ -23,7 +23,7 @@
 //   · 画布：每张 image 先长到 after 占着的范围（只往大长）；表照 texel 的 (x, y) 算一次，每张 image 照自己的宽翻成序号。
 // 搬 texel 本身是画画内核的 warpByTable（经画的包装的 edit { op: "warp" }，一张 image 一次 = 内核封的一步），这里只交表，不碰像素。
 //
-// 「整格平移可以静默，重采样必须用户手动」落在结构上（设计第四节）：paint.pack_remap 前面是 uv.pack（只平移整数个 texel），所以只有原样拷贝，没有 filter 参数；
+// 「整格平移可以静默，重采样必须用户手动」落在结构上（设计第四节）：paint.pack_remap 前面是 auto_uv.pack（它下面是 uv.pack，只平移整数个 texel），所以只有原样拷贝，没有 filter 参数；
 //   paint.remap、paint.unwrap_pack_remap 的 filter 必须填（没有默认）。程序自己叫的地方（paint.stroke、paint.add_image）只对没有 uv 的面 unwrap，那里只有「清」。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -203,11 +203,11 @@ const REMAP = defineCommand({
 
 const PACK_REMAP = defineCommand({
   name: "paint.pack_remap",
-  doc: `uv.pack, then every image painted along the UV map follows: the charts move by whole texels only, so their texels are copied byte for byte (lossless; there is no filter). Images grow if the UV map's extent outgrows them. Says what uv.pack said and does nothing if uv.pack does nothing. ${COUNTS_DOC}`,
+  doc: `auto_uv.pack (uv.pack with the UV map's policy), then every image painted along the UV map follows: the charts move by whole texels only, so their texels are copied byte for byte (lossless; there is no filter). Images grow if the UV map's extent outgrows them. Says what auto_uv.pack said and does nothing if it does nothing. ${COUNTS_DOC}`,
   params: {
     asset: P_GUID,
     uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
-    faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose charts to pack (uv.pack's faces). Default: every face that has UVs." },
+    faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose charts to pack (auto_uv.pack's faces). Default: every face that has UVs." },
   },
   run(ctx, args) {
     const C = "paint.pack_remap", r = ctx.reader, guid = args.asset, column = args.uv_map;
@@ -215,20 +215,20 @@ const PACK_REMAP = defineCommand({
     const images = imagesOn(r, guid, column);
     for (const image of images) paintingOf(C, r, guid, "", image);
     const before = remapBefore(ctx, guid, column);
-    const out = uvStep(ctx.call("uv.pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}) }));
+    const out = uvStep(ctx.call("auto_uv.pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}) }));
     return remapTexels(ctx, C, guid, before, column, new Set((out.moved as readonly number[] | undefined) ?? []), images, "nearest");
   },
 });
 
 const UNWRAP_PACK_REMAP = defineCommand({
   name: "paint.unwrap_pack_remap",
-  doc: `uv.unwrap_pack, then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. Images grow if the UV map's extent outgrows them. Says what uv.unwrap_pack said and does nothing if it does nothing. ${COUNTS_DOC}`,
+  doc: `auto_uv.unwrap_pack (uv.unwrap_pack with the UV map's policy), then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. Images grow if the UV map's extent outgrows them. Says what auto_uv.unwrap_pack said and does nothing if it does nothing. ${COUNTS_DOC}`,
   params: {
     asset: P_GUID,
     uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
-    faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to unwrap and pack (uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map." },
-    method: { schema: { kind: "string" }, optional: true, doc: "uv.unwrap_pack's method." },
-    texel_density: { schema: { kind: "number" }, optional: true, doc: "uv.unwrap_pack's texel_density." },
+    faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to unwrap and pack (auto_uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map." },
+    method: { schema: { kind: "string" }, optional: true, doc: "auto_uv.unwrap_pack's method." },
+    texel_density: { schema: { kind: "number" }, optional: true, doc: "auto_uv.unwrap_pack's texel_density." },
     filter: P_FILTER,
   },
   run(ctx, args) {
@@ -237,7 +237,7 @@ const UNWRAP_PACK_REMAP = defineCommand({
     const images = imagesOn(r, guid, column);
     for (const image of images) paintingOf(C, r, guid, "", image);
     const before = remapBefore(ctx, guid, column);
-    const out = uvStep(ctx.call("uv.unwrap_pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}), ...(args.method !== undefined ? { method: args.method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) }));
+    const out = uvStep(ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}), ...(args.method !== undefined ? { method: args.method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) }));
     return remapTexels(ctx, C, guid, before, column, new Set((out.placed as readonly number[] | undefined) ?? []), images, filter);
   },
 });

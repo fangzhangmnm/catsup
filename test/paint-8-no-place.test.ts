@@ -41,7 +41,7 @@ const setUv = (api: APIRegistry, rows: number[], values: number[]): void => { ap
 function threeReadings(d: Document, api: APIRegistry): { uv: Set<number>; texel: Set<number>; display: Set<number> } {
   const R = rings(d), all = [...R.keys()];
   // UV 系统：uv.snap 只动有位置的面；把有位置的面先挪开半格再问它动了哪几张太绕——问 uv.unwrap_pack 默认会铺哪几张（给一个密度，然后撤销）
-  const [out] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]) as [{ placed: number[] }];
+  const [out] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]) as [{ placed: number[] }];
   const noPlace = new Set(out.placed);
   if (out.placed.length) d.undo();
   const uv = new Set(all.filter((f) => !noPlace.has(f)));
@@ -87,7 +87,7 @@ describe("三家答的一样", () => {
     assert(Array.from(d.reader.table(ROOT, "corner")!.column(COL)).every((x) => Number.isNaN(x)), "刚加的列全是 NaN");
     let got = threeReadings(d, api);
     eq(show(got.uv), "[]"); eq(show(got.texel), "[]"); eq(show(got.display), "[]");
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
     got = threeReadings(d, api);
     const all = show(new Set(rings(d).keys()));
     eq(show(got.uv), all); eq(show(got.texel), all); eq(show(got.display), all);
@@ -98,7 +98,7 @@ describe("三家答的一样", () => {
     setUv(api, every, every.flatMap(() => [0, 0]));
     let got = threeReadings(d, api);
     eq(show(got.uv), "[]"); eq(show(got.texel), "[]"); eq(show(got.display), "[]");
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
     // 第 0 张：挤在一条斜线上；第 1 张：四个角围着 1e-10 格的平方（不到门槛）；第 2 张：围着 4e-9（过了门槛）
     const sq = (side: number): number[] => [100, 100, 100 + side, 100, 100 + side, 100 + side, 100, 100 + side];
     eq(R.get(faces[0])!.length, 4); eq(R.get(faces[1])!.length, 4); eq(R.get(faces[2])!.length, 4);
@@ -111,13 +111,13 @@ describe("三家答的一样", () => {
   });
   it("uv.snap 不动没有位置的面；uv.pack 不带没有位置的面", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
     const R = rings(d), faces = [...R.keys()], thin = [1.25, 1.25, 2.25, 2.25, 3.25, 3.25, 4.25, 4.25];
     setUv(api, R.get(faces[0])!, thin);
     const read = (): number[] => { const c = d.reader.table(ROOT, "corner")!.column(COL); return R.get(faces[0])!.flatMap((k) => [c[2 * k], c[2 * k + 1]]); };
     const [a] = api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }]) as [{ snapped: number[] }];
     assert(!a.snapped.includes(faces[0]), "snap 没动它"); eq(JSON.stringify(read()), JSON.stringify(thin));
-    const [b] = api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }];
+    const [b] = api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }];
     assert(!b.moved.includes(faces[0]), "pack 没带它"); eq(JSON.stringify(read()), JSON.stringify(thin));
   });
 });
@@ -138,7 +138,7 @@ describe("元婴：一格是凭空来的，照这一列声明的「凭空」填"
   });
   it("加行没给这一列的值（挤出长出新的角；点表上加一列 nan 的再加点）：新的格是 NaN", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
     api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "point", spec: { name: "weight", type: "generic_float", inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }]);
     const before = d.reader.table(ROOT, "point")!.end;
     api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "point", attribute: "weight", indices: Int32Array.from({ length: before }, (_, i) => i), values: new Float64Array(before).fill(0.5) } }]);

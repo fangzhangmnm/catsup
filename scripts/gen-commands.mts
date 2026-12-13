@@ -15,7 +15,8 @@ import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ModulesMatchCommandMap, type CommandLayer, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
-import { UV_API, UV_REGISTRATION } from "../src/systems/uv/index.ts";
+import { UV_API } from "../src/systems/uv/index.ts";
+import { AUTO_UV_API, AUTO_UV_REGISTRATION } from "../src/systems/auto-uv/index.ts";
 import { PAINT_API, PAINT_REGISTRATION } from "../src/systems/paint/index.ts";
 import { paintingRegistration, type PaintingGraphics } from "../src/paint-blob/painting.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -95,7 +96,7 @@ export const PRODUCT_OUTSIDE = [DOC_SURFACE] as const satisfies readonly ApiOuts
 const PRODUCT_OUTSIDE_MATCH_COMMAND_MAP: OutsideModulesMatchCommandMap<typeof PRODUCT_OUTSIDE> = true;
 void PRODUCT_OUTSIDE_MATCH_COMMAND_MAP;
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
-export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, PAINT_API] as const;
+export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API] as const;
 // 静态检查（同 src/app/boot.ts 的 API_MODULES 那一句）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差；差了这一行编译不过。
 const PRODUCT_API_MODULES_MATCH_COMMAND_MAP: ModulesMatchCommandMap<typeof PRODUCT_API_MODULES> = true;
 void PRODUCT_API_MODULES_MATCH_COMMAND_MAP;
@@ -108,7 +109,7 @@ export function productDocument(more: readonly Registration[] = [], graphics?: (
 /** 建那一份文档的选项（存了再开时照同一份登记再建一次用）。 */
 export function productDocumentOptions(more: readonly Registration[] = [], graphics?: () => PaintingGraphics | null): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, UV_REGISTRATION as Registration, PAINT_REGISTRATION as Registration, paintingRegistration(scriptPaintingOpts(graphics)) as Registration, ...more] };
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, AUTO_UV_REGISTRATION as Registration, PAINT_REGISTRATION as Registration, paintingRegistration(scriptPaintingOpts(graphics)) as Registration, ...more] };
 }
 /** 照产品的登记建一份空的文档和它的 APIRegistry。 */
 export function productApi(): APIRegistry { const doc = withGeometryReadings(productDocument()); return new APIRegistry(doc, PRODUCT_API_MODULES); }

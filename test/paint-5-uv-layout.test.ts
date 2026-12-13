@@ -118,7 +118,7 @@ describe("uv.layout", () => {
   it("方块（1 米见方，一米 16 格）：六张面各占一块 16 × 16，角都在整数上，不叠；摊平不拉伸；从外面看不是镜着的", () => {
     const { d, api } = scene();
     eq(said(api), "");
-    const [out] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }];
     const F = facesOf(d);
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify([...F.keys()]), "交回的 = 写了位置的面");
     eq(F.size, 6);
@@ -140,7 +140,7 @@ describe("uv.layout", () => {
   });
   it("不是整格数的面：允许小数，块的包围盒往外取整；长方体的面各照自己的长宽", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
     const F = facesOf(d);
     for (const [f, face] of F) assert(placed(face) && isometric(face, 10), `面 ${f} 没拉伸`);
     eq(crowded([...F.values()].map(flatUv), GAP), "");
@@ -150,17 +150,17 @@ describe("uv.layout", () => {
   });
   it("这一列在 uv_policy 里没有条目、没给方法 = 不做，说 uvPolicyNotAssigned；列一格没动（第 10 刀）", () => {
     const { d, api } = scene(), before = column(d);
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
     eq(said(api), "uvPolicyNotAssigned"); eq(column(d), before);
   });
   it("uv.unwrap_pack（增量）：倒角长出来的面没有位置；不给密度再铺 = 只写新面，老面一格不差，新面躲开老面、密度照条目里记着的", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
     api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }]);
     const mid = facesOf(d), old = new Map([...mid].filter(([, f]) => placed(f)).map(([k, f]) => [k, JSON.stringify(f.uv)]));
     const grown = [...mid].filter(([, f]) => !placed(f)).map(([k]) => k);
     assert(grown.length >= 1 && old.size >= 4, `长出来 ${grown.length} 张没有位置的面，${old.size} 张老面还有位置`);
-    const [out] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(grown), "只写了没有位置的面");
     const F = facesOf(d);
     for (const [k, was] of old) eq(JSON.stringify(F.get(k)!.uv), was, `老面 ${k} 一格不差`);
@@ -168,14 +168,14 @@ describe("uv.layout", () => {
     eq(crowded([...F.values()].map(flatUv), GAP), "", "新面躲开老面");
     // 再叫一次：没有没位置的面了 = 什么都不写
     const again = column(d);
-    const [none] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
+    const [none] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
     eq(none.placed.length, 0); eq(column(d), again);
   });
   it("点名的面（uv.unwrap_pack）：只有点名的重新摊、换地方，别的一格不差；点名的原来占着的地方不算占着", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
     const was = facesOf(d), keys = [...was.keys()], pick = [keys[1], keys[4]];
-    const [out] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(pick), method: "per_face", texel_density: 8 } }]) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(pick), method: "per_face", texel_density: 8 } }]) as [{ placed: number[] }];
     eq(JSON.stringify(out.placed), JSON.stringify(pick));
     const F = facesOf(d);
     for (const k of keys) if (pick.includes(k)) assert(isometric(F.get(k)!, 8), `点名的面 ${k} 照新给的密度`); else eq(JSON.stringify(F.get(k)!.uv), JSON.stringify(was.get(k)!.uv), `没点名的面 ${k} 一格不差`);
@@ -183,15 +183,15 @@ describe("uv.layout", () => {
   });
   it("uv.unwrap_pack 再 uv.pack（原来的 move）：有位置的面也挪，形状不变、只平移整数格；没有位置的面一起铺上", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
     // 把一张面挪到很远、带小数的地方，再倒角长出没有位置的面
     const k0 = [...facesOf(d).keys()][2], f0 = facesOf(d).get(k0)!;
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from(f0.corners), values: Float64Array.from(f0.uv.flatMap(([u, v]) => [u + 500.25, v + 300.5])) } }], { label: "far" });
     api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }]);
     const was = facesOf(d);
     // 第 15 刀：原来的 existing: "move" = 先 uv.unwrap_pack 没有位置的，再 uv.pack 不点名（全部重新找地方）
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
-    const [out] = api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }];
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
+    const [out] = api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }];
     const F = facesOf(d);
     assert(out.moved.includes(k0), "挪到很远的那张面挪了");
     for (const [k, face] of F) {
@@ -208,14 +208,14 @@ describe("uv.layout", () => {
   });
   it("uv.pack 照样重排有位置的面；在画布上挤成一条线的面算没有 uv，uv.unwrap_pack 照条目里记着的密度给它", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
     // 两张面挪开、其中一张在画布上挤成一条线（有位置、没有面积）
     const keys = [...facesOf(d).keys()], a = facesOf(d).get(keys[0])!, b = facesOf(d).get(keys[3])!;
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from([...a.corners, ...b.corners]), values: Float64Array.from([...a.uv.flatMap(([u, v]) => [u + 300, v + 7]), ...b.uv.flatMap(([u]) => [u, 900])]) } }], { label: "moved" });
     const was = facesOf(d);
-    const [laid] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
+    const [laid] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
     eq(said(api), "", "没给密度：照样做"); eq(JSON.stringify(laid.placed), JSON.stringify([keys[3]]), "只给挤成一条线的那张");
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]);
     eq(said(api), "");
     const F = facesOf(d);
     for (const [k, face] of F) {
@@ -228,7 +228,7 @@ describe("uv.layout", () => {
     assert(w < 100 && h < 100, `挪开的回来了：${w} × ${h}`);
     // 再 pack 一次：照样做、不用密度
     const again = facesOf(d);
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]);
     eq(said(api), "");
     for (const [k, face] of facesOf(d)) assert(isometric(face, 16) && face.uv.length === again.get(k)!.uv.length, `面 ${k}`);
   });
@@ -244,13 +244,13 @@ describe("uv.layout", () => {
     // 第二层：把每个角写成 0（命令的参数收 0、不收 NaN）——挤在 (0, 0) 的面照样读成没有位置
     { const n = d.reader.table(ROOT, "corner")!.end; api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n) } }]); }
     assert(Array.from(d.reader.table(ROOT, "corner")!.column(COL)).every((x) => x === 0), "对照：这一列现在全是 0");
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
     eq(said(api), "uvPolicyNotAssigned", "这一列没有条目");
     // 只点名两张：别的四张还挤在 (0, 0)，不占地方（点名的可以落在 (0, 0) 那一块上）
     const keys = [...facesOf(d).keys()];
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16, faces: Int32Array.from([keys[0], keys[1]]) } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16, faces: Int32Array.from([keys[0], keys[1]]) } }]);
     assert(box(flatUv(facesOf(d).get(keys[0])!))[0] === 0 || box(flatUv(facesOf(d).get(keys[1])!))[0] === 0, "点名的落在最左边：挤在 (0, 0) 的面没有占着那里");
-    const [out] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
     eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(keys.slice(2)), "剩下的四张是默认要铺的；密度照已经铺的两张");
     const F = facesOf(d);
     for (const [k, face] of F) assert(isometric(face, 16), `面 ${k}`);
@@ -260,7 +260,7 @@ describe("uv.layout", () => {
     const ops: ApiCall[] = [{ name: "mesh.extrude_faces", args: { asset: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.inset_faces", args: { asset: ROOT, faces: [1], distance: 0.15, correct_face_attributes: false } }];
     for (const op of ops) {   // 内插默认开着 correctFaceAttributes（第 12 刀）：那一圈有值；这一条核的是关着的样子
       const { d, api } = scene();
-      api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+      api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
       // 另一列：一样的小数、一样夹在几个之间，凭空 = 填默认；每个角的值 = 它在 UVMap 上的值
       api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "twin", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }]);
       const C0 = d.reader.table(ROOT, "corner")!, n0 = C0.end, uv0 = C0.column(COL);
@@ -279,7 +279,7 @@ describe("uv.layout", () => {
         assert(new Set(face.corners.map((c) => `${twin[2 * c]},${twin[2 * c + 1]}`)).size <= 2, `${op.name}: 另一列在面 ${k} 上抄的是一条边两头的值`);
       }
       // 接着不给密度铺：长出来的四张铺上，密度照老面
-      const [out] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
+      const [out] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }];
       eq(JSON.stringify([...out.placed].sort((a, b) => a - b)), JSON.stringify(grown.map(([k]) => k)), `${op.name}: 只铺长出来的`);
       for (const [k] of grown) assert(isometric(facesOf(d).get(k)!, 16), `${op.name}: 面 ${k} 照 16 摊平`);
     }
@@ -292,16 +292,17 @@ describe("uv.layout", () => {
       { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
     ]);
     eq(said(api), "", "对照：两列加上了");
+    const M = { method: "per_face", margin: 1 };   // 这一组查的是 UV 系统的原子自己把的关（第 26 刀：参数明写）
     const tries: [ApiCommandMap["uv.unwrap_pack"], string][] = [
-      [{ asset: gid(8), uv_map: COL, texel_density: 16 }, "assetNotFound"],
-      [{ asset: E, uv_map: COL, texel_density: 16 }, "uvNotForGeometry"],
-      [{ asset: ROOT, uv_map: "nope", texel_density: 16 }, "uvColumnNotRight"],
-      [{ asset: ROOT, uv_map: "one", texel_density: 16 }, "uvColumnNotRight"],
-      [{ asset: ROOT, uv_map: "ints", texel_density: 16 }, "uvColumnNotRight"],
-      [{ asset: ROOT, uv_map: COL, texel_density: 16, faces: Int32Array.from([999]) }, "faceNotFound"],
-      [{ asset: ROOT, uv_map: COL, texel_density: 16, faces: Int32Array.from([0, 0]) }, "faceGivenTwice"],
-      [{ asset: ROOT, uv_map: COL, texel_density: 0 }, "densityNotRight"],
-      [{ asset: ROOT, uv_map: COL, texel_density: -3 }, "densityNotRight"],
+      [{ ...M, asset: gid(8), uv_map: COL, texel_density: 16 }, "assetNotFound"],
+      [{ ...M, asset: E, uv_map: COL, texel_density: 16 }, "uvNotForGeometry"],
+      [{ ...M, asset: ROOT, uv_map: "nope", texel_density: 16 }, "uvColumnNotRight"],
+      [{ ...M, asset: ROOT, uv_map: "one", texel_density: 16 }, "uvColumnNotRight"],
+      [{ ...M, asset: ROOT, uv_map: "ints", texel_density: 16 }, "uvColumnNotRight"],
+      [{ ...M, asset: ROOT, uv_map: COL, texel_density: 16, faces: Int32Array.from([999]) }, "faceNotFound"],
+      [{ ...M, asset: ROOT, uv_map: COL, texel_density: 16, faces: Int32Array.from([0, 0]) }, "faceGivenTwice"],
+      [{ ...M, asset: ROOT, uv_map: COL, texel_density: 0 }, "densityNotRight"],
+      [{ ...M, asset: ROOT, uv_map: COL, texel_density: -3 }, "densityNotRight"],
     ];
     for (const [args, code] of tries) { api.runGesture([{ name: "uv.unwrap_pack", args }]); eq(said(api), code, JSON.stringify(args)); eq(column(d), before, `${code}: 一格没写`); }
   });
@@ -311,7 +312,7 @@ describe("uv.layout", () => {
     const F0 = facesOf(d), [k0, f0] = [...F0][0], Pt = d.reader.table(ROOT, "point")!, cp = d.reader.table(ROOT, "corner")!.column("point");
     const pts = f0.corners.map((c) => cp[c]), a = pts[0], pos = Pt.column("position");
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "point", attribute: "position", indices: Int32Array.from(pts), values: Float64Array.from(pts.flatMap((_, i) => [pos[3 * a] + 0 * i, pos[3 * a + 1], pos[3 * a + 2] + 100000 * i])) } }], { label: "squash" });
-    const [out] = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }];
+    const [out] = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }];
     eq(said(api), "facesWithoutArea");
     assert(!out.placed.includes(k0), "没有面积的那张不在交回的里面");
     const F = facesOf(d);
@@ -323,7 +324,7 @@ describe("uv.layout", () => {
 describe("uv.snap", () => {
   it("有位置的面的每个角取整到最近的格点；没有位置的面不动；已经在格点上的不写", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
     api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.1 } }]);
     const was = facesOf(d);
     const [out] = api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }]) as [{ snapped: number[] }];
@@ -341,7 +342,7 @@ describe("uv.snap", () => {
   });
   it("点名的面：只动点名的", () => {
     const { d, api } = scene([1, 0.5, 0.33]);
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
     const was = facesOf(d), frac = [...was].filter(([, f]) => !flatUv(f).every(Number.isInteger)).map(([k]) => k);
     assert(frac.length >= 2, "对照：有两张以上带小数的面");
     api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from([frac[0]]) } }]);
@@ -359,7 +360,7 @@ const exact = (f: { uv: number[][] }): string => JSON.stringify(f.uv.map(([u, v]
 /** 一个方块铺好（per_face，一米 16 格），再倒角长出没有 uv 的面。 */
 function grownScene(): Scene & { grown: number[] } {
   const sc = scene();
-  sc.api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+  sc.api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
   sc.api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.25 } }]);
   return { ...sc, grown: [...facesOf(sc.d)].filter(([, f]) => !placed(f)).map(([k]) => k) };
 }
@@ -367,7 +368,7 @@ describe("绘制工单第 15 刀：uv.unwrap、uv.pack、uv.unwrap_pack", () => 
   it("uv.unwrap 单独做：只写没有 uv 的面，形状照密度、左上角在 (0, 0)、不找位置；没点名的面逐个数一样", () => {
     const { d, api, grown } = grownScene(), was = facesOf(d);
     assert(grown.length >= 1, "倒角长出了没有 uv 的面");
-    const [out] = api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL } }]) as [{ unwrapped: number[] }];
+    const [out] = api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ unwrapped: number[] }];
     eq(said(api), ""); eq(JSON.stringify([...out.unwrapped].sort((a, b) => a - b)), JSON.stringify(grown));
     const F = facesOf(d);
     for (const [k, f] of F) {
@@ -378,12 +379,12 @@ describe("绘制工单第 15 刀：uv.unwrap、uv.pack、uv.unwrap_pack", () => 
   });
   it("uv.pack 点名：每个点名的面只平移整数个 texel、形状不变；没点名的面逐个数一样；不叠、隔着 margin", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 10 } }]);
     // 两张面挪到带小数的远处
     const keys = [...facesOf(d).keys()], a = facesOf(d).get(keys[1])!, b = facesOf(d).get(keys[4])!;
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from([...a.corners, ...b.corners]), values: Float64Array.from([...a.uv.flatMap(([u, v]) => [u + 400.3, v + 0.7]), ...b.uv.flatMap(([u, v]) => [u + 900.5, v + 250.25])]) } }], { label: "far" });
     const was = facesOf(d), pick = [keys[1], keys[4]];
-    const [out] = api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(pick) } }]) as [{ moved: number[] }];
+    const [out] = api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(pick) } }]) as [{ moved: number[] }];
     eq(said(api), ""); eq(JSON.stringify(out.moved), JSON.stringify(pick));
     const F = facesOf(d);
     for (const [k, f] of F) {
@@ -398,38 +399,45 @@ describe("绘制工单第 15 刀：uv.unwrap、uv.pack、uv.unwrap_pack", () => 
   });
   it("uv.pack 不点名：全部重新找地方，每张面位移是整数；margin 照 uv_policy 里写着的", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
     api.runGesture([{ name: "document.asset.set_property_values", args: { asset: ROOT, at: ["uv_policy", "items", COL, "pack"], ids: ["margin"], values: [5] } }]);
     const was = facesOf(d);
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]);
     eq(said(api), "");
     const F = facesOf(d);
     for (const [k, f] of F) { const w = was.get(k)!, dx = f.uv[0][0] - w.uv[0][0], dy = f.uv[0][1] - w.uv[0][1]; assert(Number.isInteger(dx) && Number.isInteger(dy) && f.uv.every(([u, v], i) => u - w.uv[i][0] === dx && v - w.uv[i][1] === dy), `面 ${k}`); }
     eq(crowded([...F.values()].map(flatUv), 5), "", "隔着 5");
   });
-  it("uv.unwrap 再 uv.pack 同一批面 = uv.unwrap_pack 那一批面（逐个数一样）", () => {
+  it("uv.unwrap 再 uv.pack 同一批面（参数明写）= auto_uv.unwrap_pack 照条目做的那一批面（逐个数一样）；两个原子不读也不写 uv_policy（第 26 刀）", () => {
     const one = grownScene(), two = grownScene();
-    one.api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
-    two.api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL } }]);
-    two.api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(two.grown) } }]);
+    one.api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]);
+    const policy = JSON.stringify((two.d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy);
+    two.api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+    two.api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(two.grown), method: "per_face", margin: 1 } }]);
     eq(said(two.api), "");
+    eq(JSON.stringify((two.d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy), policy, "原子不写 uv_policy");
     eq(column(two.d), column(one.d));
   });
-  it("uv_policy：条目新建时 pack.margin 明写成 1；uv.pack 不建条目、不收方法", () => {
+  it("uv_policy：条目新建时 pack.margin 明写成 1；auto_uv.pack 不建条目；UV 系统的原子带着方法和密度也不建条目", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]);
     eq(said(api), "uvPolicyNotAssigned");
     eq(JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy ?? null), "null");
     api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
+    eq(JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy ?? null), "null", "uv.unwrap 不建条目");
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
     eq(JSON.stringify((d.reader.find(ROOT, []) as Record<string, unknown>).uv_policy), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: 16 }, pack: { margin: 1 } } } }));
   });
-  it("拒（一格不写，说一句）：uv.pack 点名的面没有 uv、条目里没有 margin、方法是 manual；uv.unwrap 没有密度", () => {
+  it("拒（一格不写，说一句）：点名的面没有 uv、条目里没有 margin、方法是 manual、没有密度；原子的方法、密度、margin 不对", () => {
     const { d, api, grown } = grownScene(), before = column(d);
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from([grown[0]]) } }]); eq(said(api), "faceHasNoUvs"); eq(column(d), before);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from([grown[0]]) } }]); eq(said(api), "faceHasNoUvs"); eq(column(d), before);
     api.runGesture([{ name: "document.asset.set_property_values", args: { asset: ROOT, at: ["uv_policy", "items"], ids: [COL], values: [{ unwrap: { method: "per_face" } }] } }]);
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]); eq(said(api), "noMargin"); eq(column(d), before);
-    api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL } }]); eq(said(api), "noDensity"); eq(column(d), before);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]); eq(said(api), "noMargin"); eq(column(d), before);
+    api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]); eq(said(api), "noDensity"); eq(column(d), before);
+    api.runGesture([{ name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, method: "manual", texel_density: 16 } }]); eq(said(api), "methodNotRight"); eq(column(d), before);
+    api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 0, margin: 1 } }]); eq(said(api), "densityNotRight"); eq(column(d), before);
+    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL, method: "per_face", margin: 0.5 } }]); eq(said(api), "marginNotRight"); eq(column(d), before);
     api.runGesture([{ name: "document.asset.set_property_values", args: { asset: ROOT, at: ["uv_policy", "items"], ids: [COL], values: [{ unwrap: { method: "manual" }, pack: { margin: 1 } }] } }]);
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]); eq(said(api), "uvPolicyManual"); eq(column(d), before);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]); eq(said(api), "uvPolicyManual"); eq(column(d), before);
   });
 });

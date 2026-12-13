@@ -10,7 +10,7 @@
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../../document-model/undo/index.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "../../../systems/paint/index.ts";
-import { PACK_KEY, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, readUvPolicyEntry, uvPolicyWrites } from "../../../systems/uv/index.ts";
+import { PACK_KEY, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, readUvPolicyEntry, uvPolicyWrites } from "../../../systems/auto-uv/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
 import { OBJECT_GROUP, type InteractionField, type InteractionSection } from "../ui-interface.ts";

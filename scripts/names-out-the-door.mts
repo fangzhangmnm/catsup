@@ -20,7 +20,7 @@ import { EDITOR_SCENE_REGISTRATION } from "../lib/editor-scene/index.ts";
 import { MESH_DISPLAY_REGISTRATION } from "../src/derived-data/display-geometry/from-mesh.ts";
 import { MODIFIERS_REGISTRATION } from "../src/systems/modifiers/index.ts";
 import { PAINT_REGISTRATION } from "../src/systems/paint/index.ts";
-import { UV_REGISTRATION } from "../src/systems/uv/index.ts";
+import { AUTO_UV_REGISTRATION } from "../src/systems/auto-uv/index.ts";
 import { WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { WORKBENCH_PLACE, workbenchClient } from "../src/user-space/workbench/files.ts";
 
@@ -33,10 +33,10 @@ const node = {
 
 // 总接线里的那两行（原文），和这里照着装的那一份
 const PRODUCT = {
-  registrations: "registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, UV_REGISTRATION, PAINTING_REGISTRATION]",   // PAINTING_REGISTRATION（绘制工单第 11 刀）只交「格式名 → 这种内容怎么新建」，没有出过门的名字，下面那一份里不用带
+  registrations: "registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, AUTO_UV_REGISTRATION, PAINTING_REGISTRATION]",   // PAINTING_REGISTRATION（绘制工单第 11 刀）只交「格式名 → 这种内容怎么新建」，没有出过门的名字，下面那一份里不用带
   directories: "directories: [referenceDirectory]",
 };
-const registrations = [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, UV_REGISTRATION];
+const registrations = [...STANDARD_REGISTRATIONS, FREEFORM.registration, EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, AUTO_UV_REGISTRATION];
 
 /** 产品现在声明的名字、跟着 major 走的声明。 */
 export function productNames(): { readonly declared: DeclaredNames; readonly frozen: readonly FrozenDeclaration[] } {

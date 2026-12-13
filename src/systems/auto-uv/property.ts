@@ -1,21 +1,22 @@
-// src/systems/uv/property.ts —— UV 系统定义的 property：uv_policy（住 mesh 的定义）。名字、号、值长什么样、怎么读一个条目。
-// created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 10 刀，那时叫 uv_layout）。
-// 2026-12-12 改成 uv_policy（绘制工单第 15 刀，Claude Fable 5.2；设计 = 工单第四节「第 13、15、16 刀」，user 12-12：「uv_policy可以」）：
-//   unwrap 的设置和 pack 的设置分成两组住同一个条目；名字不用 unwrap，因为 uv.unwrap 是不含 pack 的原子。
+// src/systems/auto-uv/property.ts —— auto uv 定义的 property：uv_policy（住 mesh 的定义）。名字、号、值长什么样、怎么读一个条目。
+// created 2026-12-10 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 10 刀，那时叫 uv_layout，住 UV 系统）。
+// 2026-12-12 改成 uv_policy（绘制工单第 15 刀，Claude Fable 5.2；user 12-12：「uv_policy可以」）：unwrap 的设置和 pack 的设置分成两组住同一个条目。
+// 2026-12-13 从 src/systems/uv/ 搬到这里（绘制工单第 26 刀，Claude Fable 5.2；user 12-13：「自动uv应该是一个专门的系统，不是uv系统」）：
+//   名字、号、样子都没变，换了主人——照条目办事的是 auto uv（./commands.ts），UV 系统不再读它。
 // user 12-10：「开始画是一个操作，可以马后炮设置铺的方法，然后记住后面也这样」「手动也是一种，手动的话就是说它不会自动铺。要用户自己编辑」。
 // 样子：
 //   "uv_policy": { "items": { "UVMap": { "unwrap": { "method": "per_face", "texel_density": 64 }, "pack": { "margin": 1 } }, "UVMap.001": { "unwrap": { "method": "manual" }, "pack": { "margin": 1 } } } }
-//     · items 里一个键 = 一个 UV map（角上一列的列名）；值 = 一个条目 = 一次指派：「这个 UV map 由 UV 系统照这些设置 unwrap、pack」。
-//     · unwrap.method：per_face = 每张 face 一个 chart（./flatten.ts 摊平）；manual = UV 系统不 unwrap、不 pack，人自己编辑。
-//       chart 是什么由 method 定：per_face 的 chart 就是一张 face（uv.pack 照这个认 chart，不从 uv 的值里猜岛）。
-//     · unwrap.texel_density：面上每一米对着这一列的多少个单位（单位是 px 的列 = 一米多少 texel）。正的有限的数；可以不写（不写 = unwrap 不做，不估）。
+//     · items 里一个键 = 一个 UV map（角上一列的列名）；值 = 一个条目 = 一次指派：「这个 UV map 由 auto uv 照这些设置 unwrap、pack」。
+//     · unwrap.method：manual = auto uv 不碰这个 UV map，人自己编辑（auto uv 自己的词）；别的词 = UV 系统的 unwrap 方法，原样递给 uv.unwrap_pack、uv.pack
+//       （现在只有 per_face = 每张 face 一个 chart；认不认识由 UV 系统说）。
+//     · unwrap.texel_density：面上每一米对着这一列的多少个单位（单位是 px 的列 = 一米多少 texel）。正的有限的数；可以不写（不写 = auto uv 不做，不估）。
 //     · pack.margin：UV pack margin，atlas 里两个 chart 之间至少隔几个单位。不为负的整数。
-//     · 默认值在这个 UV map 第一次交给 UV 系统管的那一下（条目新建）明写进条目：pack.margin = DEFAULT_PACK_MARGIN。之后读的时候没有「没写 = 某个数」。
-//     · 没有条目的 UV map = 没有指派：UV 系统不对它做任何事（user 12-10：没有条目的列当成手动）。条目不说「这一列是 UV」——哪一列是 UV 只有 image_mapping 说。
+//     · 默认值在这个 UV map 第一次交给 auto uv 管的那一下（条目新建）明写进条目：pack.margin = DEFAULT_PACK_MARGIN。之后读的时候没有「没写 = 某个数」。
+//     · 没有条目的 UV map = 没有指派 = 手动的：auto uv 不对它做任何事（user 12-10：没有条目的列当成手动）。条目不说「这一列是 UV」——哪一列是 UV 只有 image_mapping 说。
 //     · 条目里、组里别的键这个程序不认识：不读，留在原处（写的时候只写认识的键）。
-// 元婴只知道它是 property（真相，进文件、进撤销），不知道意思。意思是 UV 系统定的，所以定义（名字 → 号）写在这里，随登记单交给文档的口。
+// 元婴只知道它是 property（真相，进文件、进撤销），不知道意思。意思是 auto uv 定的，所以定义（名字 → 号）写在这里，随登记单交给文档的口。
 // 读到不对劲的不替人修：整个值、items、条目、组的样子不对 = "unreadable"，命令一格不写、说一句。
-// 这个文件不碰浏览器，不 import 用户态，不认识图、image_mapping、绘制系统。
+// 这个文件不碰浏览器，不 import 用户态，不认识图、image_mapping、绘制系统、UV 系统。
 import { version, type Version } from "../../backward-compatibility/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 
@@ -29,9 +30,8 @@ export const UV_POLICY_ITEMS = "items";
 export const POLICY_GROUP = Object.freeze({ unwrap: "unwrap", pack: "pack" } as const);
 export const UNWRAP_KEY = Object.freeze({ method: "method", density: "texel_density" } as const);
 export const PACK_KEY = Object.freeze({ margin: "margin" } as const);
-/** unwrap.method 的两个词。 */
+/** unwrap.method 里这个程序会写的两个词：manual 是 auto uv 自己的词（不碰）；per_face 是 UV 系统的 unwrap 方法的名字（auto uv 原样递下去，认不认识由 UV 系统说）。 */
 export const UNWRAP_METHOD = Object.freeze({ perFace: "per_face", manual: "manual" } as const);
-export const isUnwrapMethod = (m: unknown): boolean => m === UNWRAP_METHOD.perFace || m === UNWRAP_METHOD.manual;
 /** 条目新建时写进 pack.margin 的数：留 1 个 texel，贴图取样时一个 chart 的边不沾到旁边那一个的颜色（名字 user 2026-12-10 定；补边做了之后再看这个数）。 */
 export const DEFAULT_PACK_MARGIN = 1;
 
@@ -67,9 +67,9 @@ export function readUvPolicyEntry(value: unknown, column: string): { readonly en
   return { entry: { method: method as string | undefined, density: density as number | undefined, margin: margin as number | undefined, hasUnwrap: u !== undefined, hasPack: p !== undefined }, written: true };
 }
 
-/** 往一个 UV map 的条目的一组里写几格要叫的 document.asset.set_property_values（一个调用一份 at、ids、values）。uv.unwrap 记方法和密度、物件设置窗口改一格都走这一份（绘制工单第 22 刀提出来的）。
+/** 往一个 UV map 的条目的一组里写几格要叫的 document.asset.set_property_values（一个调用一份 at、ids、values）。auto_uv.unwrap_pack 记方法和密度、物件设置窗口改一格都走这一份（绘制工单第 22 刀提出来的）。
  *  · property 没写 = 整个 property 写上这一个条目；没有这个条目 = 条目新建；条目里没有这一组 = 这一组写上；不然 = 只写这几格。
- *  · 条目新建 = 交给 UV 系统管的那一下：默认值明写进去（pack.margin = DEFAULT_PACK_MARGIN；给了的格盖过默认）。
+ *  · 条目新建 = 交给 auto uv 管的那一下：默认值明写进去（pack.margin = DEFAULT_PACK_MARGIN；给了的格盖过默认）。
  *  · 读不懂 = "unreadable"（不写）。changed 空 = 没有要写的。值合不合法这里不查（写的人照 readUvPolicyEntry 的规矩给）。 */
 export function uvPolicyWrites(value: unknown, column: string, group: "unwrap" | "pack", changed: { readonly [k: string]: Json }): readonly { readonly at: string[]; readonly ids: string[]; readonly values: Json[] }[] | "unreadable" {
   const read = readUvPolicyEntry(value, column);
@@ -88,8 +88,8 @@ export function uvPolicyWrites(value: unknown, column: string, group: "unwrap" |
 }
 
 /** 文档的登记单：uv_policy 的定义。只住定义：部件的覆盖里写了不起作用，写覆盖的命令拒（和 image_mapping、modifiers 同一个做法）。 */
-export const UV_REGISTRATION = Object.freeze({
-  name: "uv",
+export const AUTO_UV_REGISTRATION = Object.freeze({
+  name: "auto_uv",
   properties: Object.freeze({ [UV_POLICY]: UV_POLICY_VERSION }),
   definitionOnly: Object.freeze([UV_POLICY]),
 });

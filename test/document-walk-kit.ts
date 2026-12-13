@@ -32,6 +32,7 @@ import { FREEFORM as FREEFORM_FOR_API } from "../src/freeform/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API } from "../src/systems/modifiers/index.ts";
 import { UV_API } from "../src/systems/uv/index.ts";
+import { AUTO_UV_API } from "../src/systems/auto-uv/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 的四条指令
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
@@ -415,7 +416,7 @@ export function heldChecksOf(d: Document): readonly HeldCheckLike[] { return HEL
  *  文件模型 API、adapter 的模块只留文档里真有的命令（有的文档没登记自由建模）。别的口原样转给文档。 */
 export function walkApiOf(d: Document): APIRegistry {
   const names = new Set(d.commandNames());
-  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
+  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
   const known = new Set(mods.flatMap((m) => m.commands.map((c) => c.name)));
   const view = new Proxy(d, { get(t, k) {
     if (k === "commandNames") return () => t.commandNames().filter((n) => known.has(n));
@@ -592,7 +593,7 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
 /** UV 系统的命令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */
 export const UV_SEEN: Record<string, number> = {};
 /** 绘制工单第 5 刀（2026-12-09，Claude Fable 5.2）：uv.* 经 APIRegistry 走的动作。挑一个文档里真有的 mesh 定义：角上还没有 UVMap 这一列 = 先加上（声明照数据契约：凭空 = NaN、夹在几个之间 = linear）；
- *  有了 = 叫 uv.unwrap_pack / uv.unwrap（方法有时给有时不给（记在 uv_policy 里）、密度有时给有时不给、面有时点名、少数乱写）、uv.pack（面有时点名）或者 uv.snap（第 15 刀拆了 uv.layout）。不在底座自带的那一组里，要走的人放进 opts.actions。 */
+ *  有了 = 叫 auto_uv.unwrap_pack（方法有时给有时不给（记在 uv_policy 里）、密度有时给有时不给、面有时点名、少数乱写）、auto_uv.pack（面有时点名）、UV 系统的原子 uv.unwrap / uv.pack / uv.unwrap_pack（参数明写）或者 uv.snap（第 15 刀拆了 uv.layout；第 26 刀读政策的搬到 auto uv）。不在底座自带的那一组里，要走的人放进 opts.actions。 */
 export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Document, r: () => number) => {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
   const meshes = [...x.reader.guids()].filter((g) => (x.reader.find(g, ["geometry_type", "value"]) as Json | undefined) === "mesh");
@@ -605,8 +606,15 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
   const k = Math.floor(r() * 10);
   const c: ApiCall = corner && !has
     ? { name: "document.asset.add_attribute", args: { asset: guid, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
-    : k < 6 ? { name: k < 2 ? "uv.unwrap" : "uv.unwrap_pack", args: { asset: guid, uv_map: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { texel_density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}) } }
-    : k < 8 ? { name: "uv.pack", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } }
+    : k < 2 ? ((): ApiCall => {   // UV 系统的原子：参数明写（绘制工单第 26 刀）；少数乱写
+        const UVMap = r() < 0.08 ? "NoSuchColumn" : "UVMap", method = r() < 0.06 ? "sideways" : "per_face", texel_density = r() < 0.05 ? -1 : 4 + Math.floor(r() * 28), margin = r() < 0.05 ? -1 : Math.floor(r() * 3), more = r() < 0.5 ? { faces: some() } : {};
+        const m = r();
+        return m < 0.3 ? { name: "uv.unwrap", args: { asset: guid, uv_map: UVMap, method, texel_density, ...more } }
+          : m < 0.75 ? { name: "uv.pack", args: { asset: guid, uv_map: UVMap, method, margin, ...more } }
+          : { name: "uv.unwrap_pack", args: { asset: guid, uv_map: UVMap, method, texel_density, margin, ...more } };
+      })()
+    : k < 5 ? { name: "auto_uv.unwrap_pack", args: { asset: guid, uv_map: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { texel_density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}) } }
+    : k < 8 ? { name: "auto_uv.pack", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } }
     : { name: "uv.snap", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);

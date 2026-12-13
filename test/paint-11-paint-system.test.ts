@@ -13,7 +13,7 @@ import type { Document } from "../src/document-model/document/index.ts";
 import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage, type ImagePixels } from "../src/systems/paint/index.ts";
-import { UV_POLICY } from "../src/systems/uv/index.ts";
+import { UV_POLICY } from "../src/systems/auto-uv/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -179,7 +179,7 @@ describe("绘制工单第 11 刀：一笔", () => {
     eq(owners(s.d).polygons.length, 6, "撤销：新面又没有位置了");
     same(pictureOf(s.d).rgba, kept.rgba, "撤销：像素回到那一笔之前");
     // 改成手动：不铺，说一句，一格不画
-    run(s, { name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "manual" } });
+    run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "manual" } });
     eq(stroke(s, far), 0); eq(said(s), "uvPolicyManual");
     eq(owners(s.d).polygons.length, 6, "手动的列上新面照旧没有位置");
   });

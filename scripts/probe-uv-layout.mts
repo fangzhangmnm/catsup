@@ -55,12 +55,12 @@ function draw(file: string, title: string, fresh: ReadonlySet<number>): void {
   console.log(`${file}: ${title} · ${w} × ${h} · ${P.size} faces`);
 }
 
-const first = (api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }])[0];
+const first = (api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]) as [{ placed: number[] }])[0];
 draw("1-first.svg", "头一次铺（一米 16 格）", new Set(first.placed));
 api.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0, 5], width: 0.2 } }]);
 api.runGesture([{ name: "mesh.extrude_faces", args: { asset: ROOT, faces: [1], along: 0.25 } }]);
 console.log("after edits:", api.lastComments().map((c) => c.code).join(" ") || "ok");
-const keep = (api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }])[0];
+const keep = (api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL } }]) as [{ placed: number[] }])[0];
 draw("2-keep.svg", "改了几刀之后再铺（keep）：蓝 = 这一次铺的", new Set(keep.placed));
-const move = (api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }])[0];
+const move = (api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]) as [{ moved: number[] }])[0];
 draw("3-move.svg", "重排（uv.pack）：每张面都重新找地方", new Set(move.moved));

@@ -184,6 +184,11 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "uv", atMajor: 2, kind: "params", name: "uv.layout", note: "guid -> asset; column -> uv_map; density -> texel_density" },
   { module: "uv", atMajor: 2, kind: "retire", name: "uv.layout" },   // 2026-12-12 绘制工单第 15 刀，同一个 major 轮里：-> uv.unwrap_pack（existing: "keep"）、uv.pack（existing: "move" 的重排）、uv.unwrap（只定 chart 的形状）；参数 existing 没有了
   { module: "uv", atMajor: 2, kind: "params", name: "uv.snap", note: "guid -> asset; column -> uv_map" },
+  // 2026-12-13（绘制工单第 26 刀，Claude Fable 5.2；user：「升」）：UV 系统的原子不再读 uv_policy，设置由叫的人明写；读政策的那一份 = auto_uv.unwrap_pack、auto_uv.pack。
+  { module: "uv", atMajor: 3, kind: "retire", name: "uv.layout" },   // 改名那一轮还开着（api/open-major-round.txt）：升号时对的是那一轮之前的清单，那上面还有 uv.layout；去向同上面 atMajor 2 的那一行
+  { module: "uv", atMajor: 3, kind: "params", name: "uv.unwrap", note: "method and texel_density are required (no longer read from or written to uv_policy)" },
+  { module: "uv", atMajor: 3, kind: "params", name: "uv.pack", note: "method and margin are required (no longer read from uv_policy); the policy-reading command is auto_uv.pack" },
+  { module: "uv", atMajor: 3, kind: "params", name: "uv.unwrap_pack", note: "method, texel_density and margin are required (no longer read from or written to uv_policy); the policy-reading command is auto_uv.unwrap_pack" },
   { module: "doc", atMajor: 2, kind: "rename", from: "doc.exportCopy", to: "doc.export_copy" },
   { module: "doc", atMajor: 2, kind: "params", name: "doc.rename", note: "name -> new_name" },
   { module: "doc", atMajor: 2, kind: "rename", from: "doc.intoGallery", to: "doc.into_gallery" },

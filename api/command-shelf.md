@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 112 条命令：上架了 37 条，没上架 75 条，不上架 0 条。
+一共 117 条命令：上架了 37 条，没上架 80 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -55,10 +55,12 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（75 条）
+## 没上架：还没有不靠键盘的入口（80 条）
 
 | 命令 | 做什么 |
 | --- | --- |
+| `auto_uv.pack` | Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. |
+| `auto_uv.unwrap_pack` | Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). |
 | `document.asset.add` | Adds a new asset with the given type and properties. |
 | `document.asset.add_attribute` | Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. |
 | `document.asset.add_elements` | Adds elements to one domain of an asset; gives back their indices. |
@@ -121,8 +123,11 @@
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transform_all` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
 | `modifier.copy_all` | Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. |
-| `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (uv.unwrap_pack, with the method and texel_density given here, which the UV map's uv_policy entry then remembers). |
+| `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (auto_uv.unwrap_pack, with the method and texel_density given here, which auto uv then remembers for the UV map). |
+| `paint.pack_remap` | auto_uv.pack (uv.pack with the UV map's policy), then every image painted along the UV map follows: the charts move by whole texels only, so their texels are copied byte for byte (lossless; there is no filter). |
+| `paint.remap` | Moves the texels of every image painted along one UV map so that they follow another UV map of the same definition, then rewrites every entry of image_mapping that names the first UV map to name the second. |
 | `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
+| `paint.unwrap_pack_remap` | auto_uv.unwrap_pack (uv.unwrap_pack with the UV map's policy), then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. |
 | `part.align_axes` | Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). |
 | `part.create_parent` | Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
 | `part.duplicate` | Places each of the given parts once more: the same asset, the same overrides, a new guid. |

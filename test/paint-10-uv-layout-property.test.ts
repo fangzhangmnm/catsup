@@ -13,7 +13,7 @@ import { STANDARD_REGISTRATIONS } from "../src/document-model/document/standard.
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
-import { UV_POLICY, UV_REGISTRATION } from "../src/systems/uv/index.ts";
+import { UV_POLICY, AUTO_UV_REGISTRATION } from "../src/systems/auto-uv/index.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -33,7 +33,7 @@ function scene(): { d: Document; api: APIRegistry } {
   return { d, api };
 }
 const layout = (api: APIRegistry, more: Record<string, unknown> = {}): number[] => {
-  const out = api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, ...more } }]) as [{ placed: number[] } | undefined];
+  const out = api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, ...more } }]) as [{ placed: number[] } | undefined];
   return out[0]?.placed ?? [];
 };
 const said = (api: APIRegistry): string => api.lastComments().map((c) => c.code).join(" ");
@@ -145,7 +145,7 @@ describe("绘制工单第 10 刀（第 15 刀改成 uv_policy）：uv_policy", (
     layout(api, { method: "per_face", texel_density: 16 });
     const was = property(d), col = column(d);
     let minted = 0;
-    const door = await inspectDocument(memoryFiles(await savedFiles(d)), { sources: { mintEtag: () => `r${++minted}`, now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, UV_REGISTRATION] as never });
+    const door = await inspectDocument(memoryFiles(await savedFiles(d)), { sources: { mintEtag: () => `r${++minted}`, now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, AUTO_UV_REGISTRATION] as never });
     eq(JSON.stringify([door.blocking, door.droppable]), "[[],[]]", "不挡、不问丢不丢");
     const d2 = door.open();
     eq(property(d2), was); eq(column(d2), col); eq(d2.checkRules().length, 0, "规矩都过");

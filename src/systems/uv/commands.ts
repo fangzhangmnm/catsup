@@ -13,17 +13,17 @@
 //     这个文件里不另写判法、不另立门槛。没有 uv 的 face：不点名时 uv.unwrap、uv.unwrap_pack 做的就是它们；它不占着地方；uv.pack 不动它；uv.snap 不动它。
 //   · 三个动作：unwrap = 定 chart 的形状（./flatten.ts 摊平，不找位置）；pack = 给 chart 找一块空地（小库 src/utilities/uv-packing），只平移整数个 texel；
 //     unwrap_pack = 两样一起（per_face = 依次做两步；以后「unwrap 时看着 atlas 空位」的算法 = 新的方法名，口就是这条命令）。一张 face 的角一起写，不只写一部分。
-//   · chart 是什么由 uv_policy 里的 unwrap 方法定：per_face 的 chart = 一张 face。uv.pack 照这个认，不从 uv 的值里猜岛。
+//   · chart 是什么由 unwrap 的方法定：per_face 的 chart = 一张 face。uv.pack 照叫的人给的方法认，不从 uv 的值里猜岛。
 //   · 这个 UV map 是哪一列由叫的人说（列的名字）。它不问这一列是不是谁的 UV，不认识像素、image、image_mapping、笔、谁叫它。
 //     像素跟不跟是叫的人的事：叫的人拿之前和之后的这一列自己比（绘制系统的 paint.remap 一族）。
-//   · 设置记在定义的 property uv_policy 里（./property.ts）：一个 UV map 一个条目（unwrap.method、unwrap.texel_density、pack.margin）。
-//     方法和密度各自照「给了的 → 条目里记着的」取；给了的写进条目（和改 uv 是同一步）。没有条目 = 没有指派，不做；方法是 manual = 不做；
-//     没有密度 = unwrap 不做（不照已有的面估：估是猜）；没有 margin = pack 不做。user 12-10：没有条目的列当成手动。
+//   · 参数全部明写（绘制工单第 26 刀，2026-12-13，Claude Fable 5.2；user：「UV 系统的原子只收明写的参数」）：方法、texel density、margin 都由叫的人给，
+//     这一家不读 uv_policy、不记任何设置。「这个 UV map 归不归自动管、照什么设置铺」是 auto uv（src/systems/auto-uv/）的事，它查完照名字叫这里的原子。
+//     uv 模块因此 3.0.0（user 12-13：「升」）。
 // 每条命令先把要用到的全部查一遍，查不过 = 抛 CommandCanceled（一格没写，说一句）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
-import type { CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { CommandComment } from "../../document-model/undo/index.ts";
 import { attributeTablesOf, type AttributeNumbers, type AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { unitEntry } from "../../utilities/units/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
@@ -31,7 +31,9 @@ import { pack } from "../../utilities/uv-packing/index.ts";
 import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { flattenRing } from "./flatten.ts";
-import { DEFAULT_PACK_MARGIN, PACK_KEY, POLICY_GROUP, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, isUnwrapMethod, readUvPolicyEntry, uvPolicyWrites } from "./property.ts";
+
+/** unwrap 的方法：per_face = 每张 face 一个 chart（./flatten.ts 摊平）。加一种方法 = 这里加一个词、unwrapFaces 和「chart 是什么」跟着认。 */
+const METHOD_PER_FACE = "per_face";
 
 /** 这一家会铺的几何类型。 */
 const GEOMETRY = "mesh";
@@ -116,42 +118,20 @@ function write(ctx: CommandContext, s: Sheet, guid: Guid, column: string, faces:
 const P = {
   guid: { schema: { kind: "guid" }, doc: "The definition (a mesh)." },
   column: { schema: { kind: "string" }, doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels." },
-  method: { schema: { kind: "string" }, optional: true, doc: "per_face: each face becomes one chart. manual: the UV system neither unwraps nor packs this UV map; the UVs are edited by hand. Given = used and remembered in the UV map's uv_policy entry (unwrap.method). Default: the method in the entry." },
-  density: { schema: { kind: "number" }, optional: true, doc: "Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_policy entry (unwrap.texel_density). Default: the texel_density in the entry; if there is none, the command does nothing and says noDensity." },
+  method: { schema: { kind: "string" }, doc: "The unwrap method. per_face: each face is one chart, the face flattened onto its own plane, its longest edge horizontal, no stretching. Any other word: the command does nothing and says methodNotRight." },
+  density: { schema: { kind: "number" }, doc: "Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). A positive number." },
+  margin: { schema: { kind: "number" }, doc: "UV pack margin: charts keep at least this many texels between each other. A whole number, not negative." },
 } as const satisfies { readonly [k: string]: Param };
 
-/** 这个 UV map 的设置：方法、密度各自照「给了的 → 条目里记着的」取，margin 照条目里记着的（条目这一下新建 = DEFAULT_PACK_MARGIN）。
- *  查不过 = 抛；查过了交回设置和「把给了的写进条目」（叫的人把别的都查完了再叫它，和改这个 UV map 是同一步）。 */
-function policyOf(C: string, ctx: CommandContext, guid: Guid, column: string, given: { readonly method?: string; readonly density?: number }): { readonly method: string; readonly density: number | undefined; readonly margin: number | undefined; record(): void } {
-  if (given.density !== undefined && !(given.density > 0)) cancel(C, "densityNotRight", { density: given.density }, "texel_density is a positive number of texels per meter");
-  if (given.method !== undefined && !isUnwrapMethod(given.method)) cancel(C, "methodNotRight", { method: given.method }, `method is ${UNWRAP_METHOD.perFace} or ${UNWRAP_METHOD.manual}`);
-  const read = readUvPolicyEntry((ctx.reader.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY], column);
-  if (read === "unreadable") cancel(C, "uvPolicyUnreadable", { guid, column }, `the ${UV_POLICY} entry of UV map ${JSON.stringify(column)} can't be read`);
-  const e = read.entry, method = given.method ?? e?.method, density = given.density ?? e?.density;
-  if (method === undefined) cancel(C, "uvPolicyNotAssigned", { guid, column }, `UV map ${JSON.stringify(column)} has no ${UV_POLICY} entry with a method, so the UV system does not touch it; give method`);
-  if (!isUnwrapMethod(method)) cancel(C, "uvPolicyMethodNotKnown", { guid, column, method }, `the ${UV_POLICY} entry of UV map ${JSON.stringify(column)} has a method this program does not know (${JSON.stringify(method)})`);
-  if (method === UNWRAP_METHOD.manual && given.method === undefined) cancel(C, "uvPolicyManual", { guid, column }, `UV map ${JSON.stringify(column)} is edited by hand (method ${UNWRAP_METHOD.manual})`);
-  const margin = e ? e.margin : DEFAULT_PACK_MARGIN;
-  const record = (): void => {
-    const changed: { [k: string]: Json } = {};
-    if (given.method !== undefined && given.method !== e?.method) changed[UNWRAP_KEY.method] = given.method;
-    if (given.density !== undefined && given.density !== e?.density) changed[UNWRAP_KEY.density] = given.density;
-    const keys = Object.keys(changed);
-    if (!keys.length) return;
-    // 条目这一下新建 = 交给 UV 系统管的那一下：默认值明写进去（怎么写只在 uvPolicyWrites 一处）
-    const writes = uvPolicyWrites((ctx.reader.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY], column, "unwrap", changed);
-    if (writes === "unreadable") return;   // 上面已经读过一次、读得懂；同一条命令里没人改过它
-    for (const w of writes) call(ctx, "document.asset.set_property_values", { asset: guid, at: w.at, ids: w.ids, values: w.values });
-  };
-  return { method, density, margin, record };
+/** 叫的人给的三样：不对 = 这条不做，说一句。 */
+function checkMethod(C: string, method: string): void {
+  if (method !== METHOD_PER_FACE) cancel(C, "methodNotRight", { method }, `method is ${METHOD_PER_FACE}`);
 }
-function needDensity(C: string, guid: Guid, column: string, density: number | undefined): number {
-  if (density === undefined) cancel(C, "noDensity", { guid, column }, "no texel_density is given and none is remembered for this UV map; give texel_density");
-  return density;
+function checkDensity(C: string, density: number): void {
+  if (!(density > 0) || !Number.isFinite(density)) cancel(C, "densityNotRight", { density }, "texel_density is a positive number of texels per meter");
 }
-function needMargin(C: string, guid: Guid, column: string, margin: number | undefined): number {
-  if (margin === undefined) cancel(C, "noMargin", { guid, column }, `the ${UV_POLICY} entry of UV map ${JSON.stringify(column)} has no pack.margin`);
-  return margin;
+function checkMargin(C: string, margin: number): void {
+  if (!(Number.isInteger(margin) && margin >= 0)) cancel(C, "marginNotRight", { margin }, "margin is a whole number of texels, not negative");
 }
 /** 每张活着的面现在的样子（没有位置 = null）。 */
 function nowOf(s: Sheet): Map<number, Float64Array | null> {
@@ -173,7 +153,7 @@ function unwrapFaces(C: string, s: Sheet, guid: Guid, faces: readonly number[], 
 
 const unwrap = defineCommand({
   name: "uv.unwrap",
-  doc: "Unwraps faces: gives each given face the shape of its chart in the UV map, without looking for a place (charts unwrapped alone lie on top of each other at the top-left corner of the atlas; uv.pack places them). Faces not given are not touched. Method per_face: each face is one chart, the face flattened onto its own plane, its longest edge horizontal, no stretching, sized by texel_density. A face has no UVs when one of its corners is NaN or its corners enclose no area in the atlas. The settings come from the definition's property uv_policy, one entry per UV map; method and texel_density given here are used and written into the entry in the same step (the entry is made with pack.margin 1 when the UV map is first given to the UV system). A UV map with no entry is not given to the UV system: the command does nothing and says uvPolicyNotAssigned. Method manual: nothing is unwrapped (uvPolicyManual, unless manual was given just now, which records it). Returns { unwrapped: the faces written }.",
+  doc: "Unwraps faces: gives each given face the shape of its chart in the UV map, without looking for a place (charts unwrapped alone lie on top of each other at the top-left corner of the atlas; uv.pack places them). Faces not given are not touched. The method and texel_density are given by the caller; nothing is read from or written to any property. Method per_face: each face is one chart, the face flattened onto its own plane, its longest edge horizontal, no stretching, sized by texel_density. A face has no UVs when one of its corners is NaN or its corners enclose no area in the atlas. Returns { unwrapped: the faces written }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to unwrap (element indices). Default: every face that has no UVs in this UV map." },
@@ -182,12 +162,9 @@ const unwrap = defineCommand({
   run(ctx, args, comment) {
     const C = "uv.unwrap", guid = args.asset, column = args.uv_map;
     const s = sheetOf(C, ctx, guid, column), named = namedFaces(C, s, guid, args.faces);
-    const pol = policyOf(C, ctx, guid, column, { method: args.method, density: args.texel_density });
-    const density = pol.method === UNWRAP_METHOD.perFace ? needDensity(C, guid, column, pol.density) : 0;
-    pol.record();
-    if (pol.method === UNWRAP_METHOD.manual) return { unwrapped: [] };
+    checkMethod(C, args.method); checkDensity(C, args.texel_density);
     const fresh = named ?? [...nowOf(s)].filter(([, p]) => p === null).map(([f]) => f);
-    const u = unwrapFaces(C, s, guid, fresh, density, comment);
+    const u = unwrapFaces(C, s, guid, fresh, args.texel_density, comment);
     write(ctx, s, guid, column, u.faces, u.shapes);
     return { unwrapped: u.faces };
   },
@@ -195,15 +172,18 @@ const unwrap = defineCommand({
 
 const packCommand = defineCommand({
   name: "uv.pack",
-  doc: "Packs charts: moves the charts of the given faces to free places in the atlas, each by whole texels only (shapes do not change, so the texels under them can be copied as they are). Faces not given stay exactly where they are and the given ones keep clear of them. What a chart is comes from the UV map's unwrap method (per_face: one face is one chart). Charts keep pack.margin texels between each other (from the UV map's uv_policy entry). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual. Returns { moved: the faces whose UVs changed }.",
+  doc: "Packs charts: moves the charts of the given faces to free places in the atlas, each by whole texels only (shapes do not change, so the texels under them can be copied as they are). Faces not given stay exactly where they are and the given ones keep clear of them. What a chart is comes from the method given (per_face: one face is one chart); it is not guessed from the UVs. Charts keep margin texels between each other. Nothing is read from or written to any property. Returns { moved: the faces whose UVs changed }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs." },
+    method: { schema: { kind: "string" }, doc: "The unwrap method that made the charts, which says what a chart is. per_face: one face is one chart. Any other word: the command does nothing and says methodNotRight." },
+    margin: P.margin,
   },
   run(ctx, args) {
     const C = "uv.pack", guid = args.asset, column = args.uv_map;
     const s = sheetOf(C, ctx, guid, column), named = namedFaces(C, s, guid, args.faces);
-    const pol = policyOf(C, ctx, guid, column, {}), margin = needMargin(C, guid, column, pol.margin);
+    checkMethod(C, args.method); checkMargin(C, args.margin);
+    const margin = args.margin;
     const now = nowOf(s), given = named ?? [...now].filter(([, p]) => p !== null).map(([f]) => f), givenSet = new Set(given);
     for (const f of given) if (!now.get(f)) cancel(C, "faceHasNoUvs", { guid, face: f }, `face ${f} has no UVs in UV map ${JSON.stringify(column)}, so it has no chart to pack`);
     // 没点名的、有位置的占着地方、不动；没有位置的不占地方
@@ -219,28 +199,24 @@ const packCommand = defineCommand({
 
 const unwrapPack = defineCommand({
   name: "uv.unwrap_pack",
-  doc: "Unwraps and packs faces: gives each given face UVs in the atlas, its chart unwrapped (as uv.unwrap) and placed (as uv.pack) clear of every face not given, which stays exactly where it is. How the two steps are done is the method's business (per_face: unwrap each face, then pack). The settings come from the definition's property uv_policy as in uv.unwrap; method and texel_density given here are remembered in the entry in the same step. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.",
+  doc: "Unwraps and packs faces: gives each given face UVs in the atlas, its chart unwrapped (as uv.unwrap) and placed (as uv.pack) clear of every face not given, which stays exactly where it is. How the two steps are done is the method's business (per_face: unwrap each face, then pack). The method, texel_density and margin are given by the caller; nothing is read from or written to any property. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces to unwrap and pack (element indices). Default: every face that has no UVs in this UV map." },
-    method: P.method, texel_density: P.density,
+    method: P.method, texel_density: P.density, margin: P.margin,
   },
   run(ctx, args, comment) {
     const C = "uv.unwrap_pack", guid = args.asset, column = args.uv_map;
     const s = sheetOf(C, ctx, guid, column), named = namedFaces(C, s, guid, args.faces);
-    const pol = policyOf(C, ctx, guid, column, { method: args.method, density: args.texel_density });
-    const perFace = pol.method === UNWRAP_METHOD.perFace;
-    const density = perFace ? needDensity(C, guid, column, pol.density) : 0, margin = perFace ? needMargin(C, guid, column, pol.margin) : 0;
-    pol.record();
-    if (!perFace) return { placed: [] };
+    checkMethod(C, args.method); checkDensity(C, args.texel_density); checkMargin(C, args.margin);
     const now = nowOf(s), fresh = named ?? [...now].filter(([, p]) => p === null).map(([f]) => f), freshSet = new Set(fresh);
     if (fresh.length === 0) return { placed: [] };
-    const u = unwrapFaces(C, s, guid, fresh, density, comment);
+    const u = unwrapFaces(C, s, guid, fresh, args.texel_density, comment);
     if (u.faces.length === 0) return { placed: [] };
     // 别的有位置的面占着地方、不动；点名的原来占着的地方不算占着；没有位置的不占地方
     const occupied: Float64Array[] = [];
     for (const [f, p] of now) if (p && !freshSet.has(f)) occupied.push(p);
-    write(ctx, s, guid, column, u.faces, pack(occupied, u.shapes, { gap: margin }));
+    write(ctx, s, guid, column, u.faces, pack(occupied, u.shapes, { gap: args.margin }));
     return { placed: u.faces };
   },
 });

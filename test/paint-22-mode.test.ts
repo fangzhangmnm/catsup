@@ -9,7 +9,7 @@ import { APIRegistry, DOCUMENT_MODEL_API, commandsThroughApi } from "../src/syst
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
 import { PAINT_REGISTRATION, IMAGE_MAPPING, readImageMapping } from "../src/systems/paint/index.ts";
-import { UV_POLICY, UV_REGISTRATION, readUvPolicyEntry, uvPolicyWrites } from "../src/systems/uv/index.ts";
+import { UV_POLICY, AUTO_UV_REGISTRATION, readUvPolicyEntry, uvPolicyWrites } from "../src/systems/auto-uv/index.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
@@ -28,7 +28,7 @@ const documentPort: DocumentPort = {
 };
 function rig(boxProps: { readonly [k: string]: { readonly [k: string]: Json } } = {}) {
   let n = 0;
-  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, PAINT_REGISTRATION, UV_REGISTRATION], unstamped: STANDARD_UNSTAMPED });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, PAINT_REGISTRATION, AUTO_UV_REGISTRATION], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
     { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" }, ...boxProps } } },
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },

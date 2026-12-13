@@ -12,4 +12,5 @@ import { version } from "../../backward-compatibility/index.ts";
 // 1.4.0（2026-12-09，绘制工单第 5 刀）：多了一个模块 uv（UV 系统的两条命令）。
 // 1.5.0（2026-12-10，绘制工单第 11 刀）：多了一个模块 paint（绘制系统的两条命令）。
 // 2.0.0（2026-12-11，改名施工；user 12-11 批）：九个模块都升了 major（命令名和参数照用语规范改名）。
-export const API_VERSION = version(2, 0, 0);
+// 2.1.0（2026-12-13，绘制工单第 26 刀）：多了一个模块 auto_uv（auto uv 的两条命令）。
+export const API_VERSION = version(2, 1, 0);

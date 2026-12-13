@@ -110,8 +110,8 @@ describe("APIRegistry：登记", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
-    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 0, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(2, 0, 0))], ["modifier", "system", J(version(2, 1, 0))], ["paint", "system", J(version(2, 2, 0))], ["part", "system", J(version(2, 1, 0))], ["selection", "system", J(version(2, 2, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(2, 0, 0))]]));   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0；paint：绘制第 16 刀加三条 = 2.1.0；selection 2.2.0 = selection.transform 加 correct_face_attributes（绘制第 25 刀）
-    eq(J(api.version), J(version(2, 0, 0)), "API 总的号（多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 0, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(2, 0, 0))], ["modifier", "system", J(version(2, 1, 0))], ["paint", "system", J(version(2, 2, 0))], ["part", "system", J(version(2, 1, 0))], ["selection", "system", J(version(2, 2, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(3, 0, 0))]].concat([["auto_uv", "system", J(version(1, 0, 0))]]).sort((a, b) => (a[0] < b[0] ? -1 : 1))));   // auto_uv 1.0.0、uv 3.0.0 = 绘制第 26 刀（2026-12-13）   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0；paint：绘制第 16 刀加三条 = 2.1.0；selection 2.2.0 = selection.transform 加 correct_face_attributes（绘制第 25 刀）
+    eq(J(api.version), J(version(2, 1, 0)), "API 总的号（多了 auto_uv 这个模块 = 2.1.0，绘制工单第 26 刀；多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
     eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
   });
   it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
@@ -246,7 +246,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
-    eq(J(s.api), J(version(2, 0, 0))); eq(s.modules.size, 10); eq(s.commands.size, 129, "115 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算（2026-12-11 多了 modifier.copy_all、part.align_axes；2026-12-12 uv.layout 拆成 uv.unwrap、uv.pack、uv.unwrap_pack；2026-12-12 绘制第 16 刀多了 paint.remap、paint.pack_remap、paint.unwrap_pack_remap）");
+    eq(J(s.api), J(version(2, 1, 0))); eq(s.modules.size, 11); eq(s.commands.size, 131, "2026-12-13 绘制第 26 刀多了 auto_uv.unwrap_pack、auto_uv.pack；115 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算（2026-12-11 多了 modifier.copy_all、part.align_axes；2026-12-12 uv.layout 拆成 uv.unwrap、uv.pack、uv.unwrap_pack；2026-12-12 绘制第 16 刀多了 paint.remap、paint.pack_remap、paint.unwrap_pack_remap）");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["asset", false], ["type", false], ["properties", true]]));
     assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的 schema");
   });
@@ -283,8 +283,8 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     assert(noMesh !== page, "对照：模块那一行在");
     assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
     assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
-    assert(page.includes("API 总的号：2.0.0"), "对照：总的号那一行在（号升了这里跟着改）");
-    eq(J(apiProblems(noMesh, page.replace("API 总的号：2.0.0", "API 总的号：2.1.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
+    assert(page.includes("API 总的号：2.1.0"), "对照：总的号那一行在（号升了这里跟着改）");
+    eq(J(apiProblems(noMesh, page.replace("API 总的号：2.1.0", "API 总的号：2.2.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
   });
 });
 
@@ -367,6 +367,19 @@ describe("守卫：UV 系统（src/systems/uv）不碰浏览器、不 import 用
     assert(files.includes("src/systems/uv/commands.ts"), "扫到了");
     eq(files.flatMap((f) => partEngineBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "无头");
     eq(files.filter((f) => /\bfrom\s*"[^"]*\/paint(-blob)?\//.test(fs.readFileSync(f, "utf8"))).join("\n"), "", "不 import 绘制系统、画的包装");
+  });
+});
+
+/** auto uv（绘制工单第 26 刀，2026-12-13 Claude Fable 5.2）：系统层，无头——同一条规矩；不 import 绘制系统、画的包装（它不认识像素、图），也不 import UV 系统（照名字叫）。
+ *  UV 系统不 import auto uv、源码里不出现 uv_policy 这个名字的读写（参数都是叫的人明写的）。 */
+describe("守卫：auto uv（src/systems/auto-uv）不碰浏览器、不 import 用户态、绘制系统、UV 系统；UV 系统不读 uv_policy", () => {
+  it("扫 src/systems/auto-uv、src/systems/uv", () => {
+    const files = [...walk("src/systems/auto-uv")];
+    assert(files.includes("src/systems/auto-uv/commands.ts"), "扫到了");
+    eq(files.flatMap((f) => partEngineBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "无头");
+    eq(files.filter((f) => /\bfrom\s*"[^"]*\/(paint(-blob)?|uv)\//.test(fs.readFileSync(f, "utf8"))).join("\n"), "", "不 import 绘制系统、画的包装、UV 系统");
+    const uv = [...walk("src/systems/uv")];
+    eq(uv.filter((f) => /\bfrom\s*"[^"]*\/auto-uv\//.test(fs.readFileSync(f, "utf8")) || /^(?!\s*(\/\/|\*|\/\*)).*uv_policy/m.test(fs.readFileSync(f, "utf8").replace(/doc: "[^"]*"/g, ""))).join("\n"), "", "UV 系统不 import auto uv、代码里不碰 uv_policy");
   });
 });
 

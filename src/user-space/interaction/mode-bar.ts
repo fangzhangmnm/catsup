@@ -11,7 +11,7 @@ import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-wor
 import type { Workbench } from "../workbench/index.ts";
 import { EDIT_MODES, MODE, PAINT_TARGET, type EditMode } from "../workbench/keys.ts";
 import { IMAGE_MAPPING, readImageMapping } from "../../systems/paint/index.ts";
-import { UNWRAP_METHOD, UV_POLICY, readUvPolicyEntry } from "../../systems/uv/index.ts";
+import { UNWRAP_METHOD, UV_POLICY, readUvPolicyEntry } from "../../systems/auto-uv/index.ts";
 import { MODE_ITEM, PAINT_TARGET_ITEM, type InteractionActionItem, type ModeDisplay, type PaintTargetDisplay } from "./ui-interface.ts";
 
 /** 每个模式给人看的名字和图标。 */

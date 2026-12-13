@@ -32,7 +32,7 @@ function paintedBox(): { d: Document; api: APIRegistry } {
   ]);
   const corners = d.reader.table(ROOT, "corner")!.end;
   d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: corners }, (_, i) => i), values: new Float64Array(2 * corners).fill(NaN) } }], { label: "no place" });
-  api.runGesture([{ name: "uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: DENSITY } }]);
+  api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: DENSITY } }]);
   return { d, api };
 }
 const ownersOf = (d: Document): TexelOwnersOf => { const o = texelOwnersOf(d).of(ROOT as Guid, COL); assert(o !== null, "有一份"); return o!; };
@@ -184,7 +184,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     assert(o2 === o1 && o2.owner === o1.owner, "补的：还是那一份");
     assert(Math.abs(p2[0] - p1[0] - 5) < 1e-12 && p2[1] === p1[1] && p2[2] === p1[2], `位置跟着挪了 5 米（${p1} → ${p2}）`);
     photosAgree(d);
-    api.runGesture([{ name: "uv.pack", args: { asset: ROOT, uv_map: COL } }]);
+    api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL } }]);
     const o3 = ownersOf(d);
     api.runGesture([{ name: "uv.snap", args: { asset: ROOT, uv_map: COL } }]);
     photosAgree(d);
