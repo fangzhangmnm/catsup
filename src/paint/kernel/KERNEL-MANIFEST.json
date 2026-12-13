@@ -2,8 +2,8 @@
   "about": "Paint kernel copied verbatim from WeebPaint by scripts/pull-paint-kernel.sh. Do not edit here: change it in WeebPaint, then pull again. test/paint-kernel-guard.test.ts checks every hash.",
   "source": {
     "repo": "WeebPaint",
-    "commit": "2300f5955e6cbe9a7daf69f5c5939a4ca4823c8f",
-    "version": "v0.14.89-2026-11-12"
+    "commit": "75dad27780b5b140d45660d89111047dfe9af317",
+    "version": "v0.14.95-2026-12-12"
   },
   "files": {
     "src/backend/algorithms/README.md": "07faa259a0e864acc853614fc284f75fda2d259efacf5483ff993f75323fa434",
@@ -51,6 +51,7 @@
     "src/backend/layers-face.ts": "26e4a658e8a0f68c80801d957e16c24754ef58eb84b834db7e447b49e479a18b",
     "src/backend/ora-stack-xml.ts": "1bdb415778409999d9af188b8ea2fbd9f30b280dc24598641fa02faa54d84cb8",
     "src/backend/ora.ts": "b6ba95b1b838ca676e694fba38e5625b26cb295ad4aeb9420457bba761d68df5",
+    "src/backend/plugins/warp-by-table.ts": "bcd9d836950f4f1dc55e80d5ac533e80c1bad247f0625ff8afd71e3ae8f0031b",
     "src/backend/png-codec.ts": "f13056cc3d87a5b0fdfdb33e57de804457b28556df77f338ae50e1616c38772b",
     "src/backend/psd.ts": "28427c9f64fb6b24c21e18bce619613ef8674a48364f7fa5f7820ebdf7660f59",
     "src/backend/selection.ts": "05dddfe16276823f083087d50c564bf1497fb103b0e30d23072218191339a4aa",
@@ -141,7 +142,7 @@
     "test/hosted-steps.test.mjs": "9f17e687ff0ee209eb266d458e89620361ed46bf0f017cc148eb60899810ada7",
     "test/incremental-composite.test.mjs": "14a333bd116fdc9c14d6e6fd553c7ff02b4b8e43afecc316002be8555894969f",
     "test/kernel-shim.mjs": "dcf663ec7e7cebcc1c07e5f3d8002b12baf04b615de90c0d7600b8c119d46f19",
-    "test/kernel-tests.json": "848ed877950948cf7ef70b8f204c693c7fff1f68dd41fdb2016042ff35ba5d83",
+    "test/kernel-tests.json": "91d006192f407bf917513660e04ae629834475c9bda67cd6e45bdddc3947f4c0",
     "test/layer-cap-budget.test.mjs": "71050c769b32c2895933fc0c7dc0757ef37277d7c96fe62be599dc47f833fc7a",
     "test/layer-ops-undo-fuzz.test.mjs": "b30dc705c6a85f31a24da0de01e0fd6cac522741b06c2f14891488a2d37fc59f",
     "test/layer-tiles.test.mjs": "1fc2781d69ed76472a30c783001ff097a37e0b58f981bb1610eef107e67d09ad",
@@ -176,6 +177,7 @@
     "test/tile-geometry.test.mjs": "d3f492be6de0b3dfc4a14fe5e654572ac9a849bfb5147175e5e905596c66e315",
     "test/tile-pixels.test.mjs": "9a242c4fb945e4d43352c2978949087508efaf79fd1e20ef7141342b431f7e59",
     "test/undo-stack.test.mjs": "76c85e3f958dbca93140dc487125def74de6dd83d2576b87d38e279e29bd7e6d",
+    "test/warp-by-table.test.mjs": "f8c52a7b7d1c6d1796f7db299e4e98980e20b2173066c75ad237e2ddc813339e",
     "test/workpiece-layer-tree.test.mjs": "482d4442cc5bfc4f360e79ea48c8987f87ebd1311fa1205f3287c13237d3e213",
     "test/xml-shim.mjs": "35428db15b7a4be11db0f7f20125cccd8d89115b44822574f4d5c320b94d61e2",
     "vendor/fflate/LICENSE": "805f6cb28bb8b6d3a0badd83c93bccd9671fa01a3b4b92b7042b0743325ac243",

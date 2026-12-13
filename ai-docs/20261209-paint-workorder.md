@@ -75,7 +75,7 @@
 | 10 | 设计 + 施工 · UV 系统 | **一列 UV 怎么铺有地方记，后面照同一套铺；手动的列不自动铺。** 做完：定义上多一个 UV 系统定义的 property，一列 UV 一格（密度、铺的方法；方法至少有每张面一块、手动）；`uv.layout` 给了密度和方法 = 照做并记下，没给 = 照记着的，没记着 = 当成手动、不自动铺（user 12-10，第二节第 20 条）；能中途改 | 8 | **做了**（2026-12-10，第十六节） |
 | 11 | 施工 · 绘制系统 | **脚本里能开始画、画一笔、撤销、存了再开。** 做完：`paint.addImage`（开始画那一步照密度把现有的面铺上、记进第 10 刀的 property）、`paint.stroke`（自动的列上笔碰到没有位置的面当步铺、清新面落到的格；手动的列上不铺、说一句）；元婴的两条 blob 的命令；合成换成画画内核的；只交改到的那一块；内核的白名单分成两张表（开头做）。看得到：脚本里画一笔，撤销，存了再开还在；mirror、细分开着也对 | 8、9、10 | **做了**（2026-12-10，第十七节） |
 | 12 | 设计 + 施工 · 自由建模的中层 | **挪 point 时 corner 上的值跟不跟位置走，命令上能选。** 做完：命令多一个可以省的参数 `correctFaceAttributes`（Blender 的 Correct Face Attributes）；开着 = 命令做完那一下，被挪过的 point 上的 corner 在声明了 `linear` 的 attribute 上照三句规矩重新取值（第四节），关着 = 值留在 corner 上；`mesh.cutLoop`、`mesh.insetFaces` 默认开，`mesh.transform`、`mesh.transformPoints`、`mesh.movePoints` 带参数、默认关（user 12-10：「关，然后我们能开对吧」「nudge也关」）；自由建模的操作不认识任何 attribute。看得到：带滑动的环切、内插之后画不歪；关掉之后画跟着面走 | — | **做了**（2026-12-10，第十九节；讨论 = `ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md`） |
-| 13 | 施工 · 画画内核（在 WeebPaint 仓做） | **画画内核多一个动词：照一张「目的 texel → 源坐标」的表搬 texel。** 做完：画的每个图层连蒙版各做一遍，读的都是做之前的样子，一个令牌 = 一步；源坐标正好在 texel 中心时逐字节等于原来那个 texel；`nearest`、`linear` 两种；Node 里有测试；照插件的标准写（第四节）；三维用 `scripts/pull-paint-kernel.sh` 收进来 | —（和第 15 刀同时做） | 设计定了，没施工（2026-12-12，第四节） |
+| 13 | 施工 · 画画内核（在 WeebPaint 仓做） | **画画内核多一个动词：照一张「目的 texel → 源坐标」的表搬 texel。** 做完：画的每个图层连蒙版各做一遍，读的都是做之前的样子，一个令牌 = 一步；源坐标正好在 texel 中心时逐字节等于原来那个 texel；`nearest`、`linear` 两种；Node 里有测试；照插件的标准写（第四节）；三维用 `scripts/pull-paint-kernel.sh` 收进来 | —（和第 15 刀同时做） | **做了**（2026-12-12，画画仓 v0.14.95；第四节「第 13 刀做出来的样子」） |
 | 14 | 施工 · 显示和渲染引擎 | **画画内核和渲染引擎共用显卡画面。** 做完：画一笔时渲染引擎不上传贴图，屏幕跟着变；显存里一张图只有内核合成的那一份；显卡画面丢了又恢复时两边一起重建；Node 里照旧照字节走 | 11（和第 17、18 刀同时做；第 19 刀之前合） | **做了**（2026-12-10，第十八节） |
 | 15 | 施工 · UV 系统 | **`uv.layout` 拆成 `uv.unwrap`、`uv.pack`、`uv.unwrap_pack`；property `uv_layout` 换成 `uv_policy`。** 做完：unwrap 只定 chart 的形状；pack 只平移整数个 texel、没点名的钉住；`uv.unwrap_pack` 给点名的 face 一份摆好的 uv；`paint.add_image`、`paint.stroke` 改叫它，画一笔的结果和这一刀之前一样 | 11（和第 13 刀同时做） | 设计定了，没施工（2026-12-12，第四节） |
 | 16 | 施工 · 绘制系统 | **uv 变了，画跟着：`paint.remap`、`paint.pack_remap`、`paint.unwrap_pack_remap`。** 做完、看得到（脚本里）：画过的物件重排 atlas 之后每个图层一个 texel 不差；重新 unwrap 之后画还在原来的 face 上；两个语义共用一个 UV map 时两张 image 一起跟；`filter` 没填 = 拒 | 13、15 | 设计定了，没施工（2026-12-12，第四节） |
@@ -155,6 +155,16 @@
 - 属于哪一类：画画自己以后也用（液化、网格变形是同一个底）；现在画画还没有用它的地方，所以照插件的标准写。
 - 这一刀里定的：动词的名字和放在内核哪一层（照画画仓的规矩）；`linear` 在表外读到别的 texel 怎么办（【AI 推的】表里同时交「哪些 texel 可以读」，读不到的不参加混合）。
 - 收工：画画仓的测试过、升补丁号、推画画的开发版（照画画仓的发版规矩）；回三维仓跑 `bash scripts/pull-paint-kernel.sh <提交>`、`test/paint-kernel-guard.test.ts` 过；在这一页记一节「第 13 刀做出来的样子」，写明动词的名字和参数，给第 16 刀用。
+- **第 13 刀做出来的样子**（2026-12-12，Claude Fable 5.2；画画仓 v0.14.95，提交 `75dad27`，已推画画的开发版；三维仓在 worktree `paint-13-kernel-warp` 收的内核）：
+  - 动词 = `warpByTable(wp, table, filter)`，文件 `src/paint/kernel/src/backend/plugins/warp-by-table.ts`（文件头是全文的规矩）。`wp` = 画的包装手里的 `PaintingWorkpiece`；**调之前包装先开令牌**，一个令牌 = 内核封的一步；交回 `{ changedLayers }`（像素真变了的图层数；0 = 内核这一步什么也没记）。样子不对（没开令牌、`filter` 不认识、目的重复或者在画布外、长度对不上）= 抛，这时一个字节都没写。
+  - `table.dst`（`Int32Array | Uint32Array`）：每一行的目的 texel = 画布上的序号 `y × 画布宽 + x`。只写这些 texel。
+  - `table.src`（`Float32Array | Float64Array`，每行两个数）：源坐标 `(x, y)`，连续坐标，texel `(i, j)` 的中心 = `(i + 0.5, j + 0.5)`，和 UV map 的 texel 单位是同一个坐标（第 16 刀施工时对一下 y 朝哪边）。x 或 y 是 `NaN` = 这个目的 texel 清成空白（before 上没有 uv 的 face 用这个）。
+  - `table.regions`（可选）= `{ ofTexel, ofRow }`：画布上每个 texel 一个区号（照行排，长度 = 宽 × 高）、表里每一行一个区号；一行只读区号和它一样的 texel。没给 = 画布里面的都可读；画布外面的一律不可读。**这就是设计里留给这一刀定的那一条**：可读不可读是每一行各自的（两块挨着的 chart 都在搬的时候，每一块只该读自己那一块，一张全局的蒙版分不开），所以交的是区号。区怎么分（照 face 还是照 chart）由绘制系统翻译时定，内核只比号；before 那一份的每一格归谁（派生数据 texel-owners）可以直接当 `ofTexel`。
+  - `filter` = `"nearest"` / `"linear"`，必须给。`linear` = 围着源坐标的 2×2 照双线性的权重、按 alpha 加权混；不可读的不参加，权重在可读的里面重新归一；只剩一个参加 = 逐字节抄它；一个都没有 = 空白。`nearest` = 源坐标落在哪个 texel 里抄哪个；那个 texel 不可读时抄 2×2 里中心最近的可读的。**源坐标正好在一个可读 texel 的中心 = 逐字节抄**（两种都是）——`uv.pack` 只平移整数个 texel，所以 `paint.pack_remap` 无损；注意这要求平移之后那个 texel 在 before 的分区里和这一行同区。
+  - 画的每个图层（树上的每一叶）各做一遍，读的都是做之前的样子，源和目的可以重叠。内核现在没有单独的图层蒙版。选区、浮层、锁透明度不看。搬完和原来一样的图块不进撤销的账。
+  - 第 16 刀要做的接线：`src/paint-blob/painting.ts` 的 `_edit` 加一个 `op`，开令牌、叫 `warpByTable`、封口；`test/paint-kernel-surface.test.ts` 新的线的那张表加 `warpByTable` 这个名字（加名字先问 user 的那一条：这个名字是 user 12-12 批的这一刀本身）。
+  - 画画仓那边：照插件的标准写（已有的内核文件一行没改；`test/kernel-tests.json` 多字段 `plugins`；画画仓的守卫查 `src/` 下面别的文件不 import 它）。内核自己的测试多 `test/warp-by-table.test.mjs` 11 条（整数平移逐字节、每层都做、撤销重做、NaN、混合的数、分区、拒绝、随机的表对笨办法）。
+  - 测试：画画仓 `npm test` 1848 过（worktree 里总账指针一条红 = 副本路径，合回主文件夹后那一组 5 条过）、内核那一圈 648 过、泄漏 0，在画画仓提交 `73c7a13` 上。三维仓：类型检查过、`npm test` 1031 过 0 红、红线守卫过、画画内核那一套 648 过，在这一刀的提交上。三维的版本号没升、没推开发版（界面上还没有用它的地方）。
 
 **第 15 刀 UV 系统：拆 `uv.layout`**（三维仓，开 worktree）
 - 起手读：`src/systems/uv/`（`commands.ts`、`property.ts`、`flatten.ts`）、小库 `src/utilities/uv-packing/`、`src/systems/paint/commands.ts` 里叫 `uv.layout` 的两处。
