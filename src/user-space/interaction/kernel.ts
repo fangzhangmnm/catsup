@@ -79,6 +79,8 @@ import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
 import { paintSections } from "./object-sections/paint.ts";
 import { openModeBar } from "./mode-bar.ts";
+import { PAINT_ERASER, PAINT_PEN, PAINT_TOGGLE_ERASER } from "../tools/paint/brush.ts";
+import { PAINT_SIZE_BIGGER, PAINT_SIZE_SMALLER } from "../../controller/keymap.ts";
 import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
@@ -235,6 +237,17 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const refuse = (text: string): void => { say(text); refused = { n: ++refusedN, text }; };   // 先把底座到这一刻为止的变动取掉：之后底座再变才让位
   const modeNow = (): ModeId => wb.appState.get(MODE, scene) as ModeId;
   const labelOf = (mode: ModeId, t: string): string => RAIL_LABELS[mode]?.[t as ToolId] ?? toolFace(t).label;
+  /** [ ]：手上的画笔 / 橡皮现在露着的那一格大小（普通的笔 = 屏幕像素，乘除 1.25；一格一格的笔 = texel，加减 1）。别的工具 = 说一句。 */
+  const stepBrushSize = (dir: 1 | -1): void => {
+    const t = base.state.shortcutTool ?? base.state.tool;
+    if (t !== PAINT_PEN && t !== PAINT_ERASER) { say("[ ] 调画笔、橡皮的大小：先拿起画笔或橡皮"); return; }
+    const e = optionEntries(t, toolRow(t, (g, k) => wb.config.get(g, k) as OptionValue), { mode: modeNow(), ...actions.optionContext() }).find((x) => x.key === "size" || x.key === "pixelSize");
+    if (!e || e.def.kind !== "number") return;
+    const now = Number(e.value), next = e.key === "pixelSize" ? now + dir : Math.round(dir > 0 ? Math.max(now + 1, now * 1.25) : Math.min(now - 1, now / 1.25));
+    const v = Math.max(e.def.min, Math.min(e.def.max, next)), g = optionGroup(t, e.key)!;
+    if (!base.setOption(g, e.key, v)) wb.config.set(g, storedKey(g, e.key), v);
+    say(`大小 ${v}${e.def.unit ? ` ${e.def.unit}` : ""}`); stale = true;
+  };
   const pickTool = (t: string): void => {
     if (base.state.shortcutTool) base.exitShortcutTool();   // 点左栏任何一格 = 退出快捷工具（点的是别的模式工具就同时换过去；UX 表第 40 件）
     if (!registered.has(t)) { say(`${labelOf(modeNow(), t)}：还没做`); return; }
@@ -337,7 +350,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
-  const modeBar = openModeBar({ reader: doc.reader, wb, scene, layerAsset: () => actions.layerAsset(), say });   // 顶栏的模式下拉、paint target（绘制工单第 22 刀）
+  const modeBar = openModeBar({ reader: doc.reader, wb, scene, layerAsset: () => actions.layerAsset(), say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); } });   // 顶栏的模式下拉、paint target（绘制工单第 22 刀）
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
   const colorPanel = openColorPanel();
@@ -387,6 +400,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (action === OBJECT_POINT_ACTIVE) { objectWindow.pointActive(); stale = true; return true; }   // 右键点在部件上「物件设置」：盯着 Active 的那一份（弹菜单之前已经设成点中的那一个），开窗；写的是这扇窗的视图态，不是命令
     if (action === OBJECT_POINT_LAYER) { objectWindow.pointLayer(); stale = true; return true; }   // 右键空处「物件设置」：盯着现在在的这一层，开窗
     if (objectWindow.act(action)) { stale = true; return true; }   // 物件设置窗口里的钮（做成唯一）
+    if (action === PAINT_TOGGLE_ERASER) { pickTool(base.state.tool === PAINT_ERASER ? PAINT_PEN : PAINT_ERASER); return true; }   // 画笔 / 橡皮切换（E、快捷按键面板最左边那颗；绘制工单第 25 刀）
+    if (action === PAINT_SIZE_SMALLER || action === PAINT_SIZE_BIGGER) { stepBrushSize(action === PAINT_SIZE_BIGGER ? 1 : -1); return true; }   // [ ] = 笔小一点 / 大一点（WeebPaint 同款）
     if (action.startsWith("tool:")) { pickTool(action.slice(5)); return true; }   // 拿起一把模式工具（和左栏点的同一个口；右键「原点 › 用把手调…」用，2026-12-11）
     const done = actions.run(action, label, entry);
     if (done) stale = true;
@@ -429,7 +444,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const locked = st.locks.axis ?? (st.locks.plane === "xz" ? "zx" : st.locks.plane) ?? grip;
     if (st.gesture && (st.gesture.usesLock || grip)) fields.unshift({ group: DISCLOSURE_GROUP, key: "axisLock", def: AXIS_LOCK_DISCLOSURE, value: locked ?? "none", once: true, readOnly: true });
     const at = (p: OptionPinned) => fields.filter((f) => f.def.pinned === p);
-    return { title: labelOf(mode, owner), shortcut: owner !== st.tool, quick: at("quick"), faders: at("fader"), bar: at("bar"), more: fields.filter((f) => f.def.pinned !== "bar") };
+    const acts = st.gesture ? [] : base.quickActions().map((a): InteractionActionItem => ({ id: a.id, label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.hint ? { hint: a.hint } : {}), ...(a.id === `tool:${st.tool}` || (st.shortcutTool && a.id === `modal:${st.shortcutTool}`) ? { state: "on" as const } : {}) }));   // 快捷按键面板上的钮（绘制工单第 25 刀）：手势里不露
+    return { title: labelOf(mode, owner), shortcut: owner !== st.tool, actions: acts, quick: at("quick"), faders: at("fader"), bar: at("bar"), more: fields.filter((f) => f.def.pinned !== "bar") };
   };
   /** 马后炮：条上 = pinned 是 bar 的，一个都没标 = 第一个。 */
   const lastStepEdit = (): LastStepEditDisplay | null => {

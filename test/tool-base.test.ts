@@ -7,6 +7,7 @@
 //   第四十一刀：① 的随机收尾里掺进右键（有 secondary 的照它落定、没有的取消），记录照右键交回的那一份。
 //   第四十刀拉出（两步的手势）加三道：④ 点一下 = 配置里的尺寸（测试自己给选项的值）；⑤ 拖 → 松手等着 → 移出画布不落定 → 不按着挪 = 转朝向 → 再点一下落定，
 //      朝向 = 指针绕落点转过的角（测试自己算）；⑥ 等着的时候 Esc / 指针取消 / 换工具 = 一个字不变、历史不多一步；第一步打的字进等着就清掉。
+import { PAINT_TOOLS } from "../src/user-space/tools/paint/brush.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -109,7 +110,7 @@ function look(d: Doc): string {
 const steps = (d: Doc, gate: ((w: string) => string | null) | null = null): number => { d.setWriteLock(null); const n = countSteps(d); if (gate) d.setWriteLock(gate, STANDARD_UNSTAMPED); return n; };
 const countSteps = (d: Doc): number => { let n = 0; while (d.canUndo()) { d.undo(); n++; } for (let k = 0; k < n; k++) d.redo(); return n; };
 const rnd = (seed: number) => () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x80000000; };
-const ALL = [...TOOLS, ...makeTransformTools(FREEFORM.transformElements), ...FREEFORM.tools];   // 底座登记的全部工具（src/user-space/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
+const ALL = [...TOOLS, ...makeTransformTools(FREEFORM.transformElements), ...PAINT_TOOLS, ...FREEFORM.tools];   // 底座登记的全部工具（src/user-space/tools/index.ts）+ 自由建模模块交出来的（同 boot）：加一把工具，① 自动跑到它
 
 /** 指针的原样一下（鼠标）：经输入抽象层（UX 表第 2 件）分成点 / 拖再递给底座，和页面上一样。 */
 interface Evt { readonly kind: RawKind | "secondary"; readonly s: RawPointerSample }
@@ -850,14 +851,14 @@ describe("这一下吸不吸：只看锁钮（controller/stance.ts snapsNow）",
 });
 
 // 2026-11-28 Claude Opus 5.5（上岸表第 15 件）：画画还没进新的线，配置表里笔 / 橡皮的出厂值照笔的记录写成数；这里对着笔的记录核（只在笔的记录里说一处，改了那里这里红）。
-describe("配置表里画画的出厂值 = 笔的记录里的初值", () => {
-  it("笔：可选的笔、默认那支、大小、硬度；橡皮：大小、硬度", async () => {
-    const { BRUSHES, DEFAULT_BRUSH, brushesOfTool } = await import("../src/paint/brush-records.ts");
-    const P = TOOL_OPTIONS.paint_pen, E = TOOL_OPTIONS.paint_eraser;
-    eq(JSON.stringify(P.brush.values.map((v) => [v.id, v.label])), JSON.stringify(brushesOfTool("brush").map((id) => [id, BRUSHES[id].name])), "可选的笔");
-    eq(P.brush.def, DEFAULT_BRUSH.brush, "默认那支笔");
-    eq(P.size.def, BRUSHES[DEFAULT_BRUSH.brush].size.base, "笔的大小"); eq(P.hardness.def, BRUSHES[DEFAULT_BRUSH.brush].shape.hardness, "笔的硬度");
-    eq(E.size.def, BRUSHES[DEFAULT_BRUSH.eraser].size.base, "橡皮的大小"); eq(E.hardness.def, BRUSHES[DEFAULT_BRUSH.eraser].shape.hardness, "橡皮的硬度");
+describe("配置表里画画的出厂值 = 换笔下拉里头一支笔的出厂值（绘制工单第 25 刀改：几支笔照画画软件的出厂笔，src/controller/brush-presets.ts）", () => {
+  it("笔、橡皮：可选的几支 = 预设表；默认 = 头一支；大小、硬度 = 那一支的", async () => {
+    const { PEN_PRESETS, ERASER_PRESETS } = await import("../src/controller/brush-presets.ts");
+    for (const [o, rows, what] of [[TOOL_OPTIONS.paint_pen, PEN_PRESETS, "笔"], [TOOL_OPTIONS.paint_eraser, ERASER_PRESETS, "橡皮"]] as const) {
+      eq(JSON.stringify(o.brush.values.map((v) => [v.id, v.label])), JSON.stringify(rows.map((r) => [r.id, r.label])), `${what}：可选的几支`);
+      eq(o.brush.def, rows[0].id, `${what}：默认那一支`);
+      eq(o.hardness.def, rows[0].hardness, `${what}：硬度`);
+    }
   });
 });
 

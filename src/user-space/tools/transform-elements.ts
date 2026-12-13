@@ -24,6 +24,8 @@ export interface TransformElements {
   alignTo(ctx: ToolCtx, at: PointerSample, cur: HandleGizmo): CustomFrame | null;
   /** 挪、转、缩说不成（这一层自己被不均匀地缩过，世界里的转和缩到了这一层里带切变）时，只对这几个点照矩阵做的那条调用。xform = 这份几何自己的坐标里的 3 × 4。 */
   matrixCall(layer: Guid, rows: readonly number[], xform: M34): ApiCall;
+  /** 保持 UV（绘制工单第 25 刀）：这一家自己的调用里会挪点的那几条带上 Correct Face Attributes；不是这一家的、不挪点的原样交回。 */
+  correctFaceAttributes(call: ApiCall): ApiCall;
   /** 软选择：按下那一刻备好（每个没选中的点离选区多远）。这一层没有这回事 = null。viewDir = 按下那条视线的方向（按视线投影那个选项用）。 */
   soft(ctx: ToolCtx, layer: Guid, toWorld: M34, rows: readonly number[], viewDir: Pt3): SoftSelection | null;
   /** 沿边滑：按下那一刻备好轨道。world = rows 各自在世界里的位置；primary = 离按下处最近的那个点（world 里的下标）。这一层没有这回事 = null。 */

@@ -168,7 +168,24 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   };
   const handles = (family: ToolHandles["family"], purpose?: "copy"): ToolHandles => ({ family, gizmo: (ctx, orient, pivot) => gizmoOf(ctx, orient, pivot), alignTo: E.alignTo, ...(purpose ? { purpose } : {}) });
 
-  function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false, /** 按在选区外的东西上只动它、选区不换（挪）。 */ keepSelection = false): ToolGesture | null {
+  /** 保持 UV（Correct Face Attributes；绘制工单第 25 刀，2026-12-13）：这把工具的选项 preserveUv 开着 = 这一下交出去的调用都带上 correct_face_attributes。
+   *  selection.transform 自己收这个参数；管几何的那一家的调用由它自己加（TransformElements.correctFaceAttributes），这里不认识那几条命令。部件的摆放不受影响。 */
+  const preserving = (g: ToolGesture | null, on: boolean): ToolGesture | null => {
+    if (!g || !on) return g;
+    const mark = (c: ApiCall): ApiCall => (c.name === "selection.transform" ? { name: c.name, args: { ...c.args, correct_face_attributes: true } } : E.correctFaceAttributes(c));
+    const marks = (cs: readonly ApiCall[] | null): readonly ApiCall[] | null => (cs ? cs.map(mark) : cs);
+    return {
+      ...g,
+      frame: (c, s) => marks(g.frame(c, s)),
+      ...(g.typed ? { typed: (c: ToolCtx, text: string, s: PointerSample) => marks(g.typed!(c, text, s)) } : {}),
+      ...(g.secondary ? { secondary: (c: ToolCtx, s: PointerSample) => marks(g.secondary!(c, s)) } : {}),
+      ...(g.lastStepEdit ? { lastStepEdit: (c: ToolCtx) => { const e = g.lastStepEdit!(c); return e ? { ...e, changed: (v) => marks(e.changed(v)), ...(e.repeat ? { repeat: (v, l) => marks(e.repeat!(v, l)) } : {}) } : e; } } : {}),
+    };
+  };
+  function startXform(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false, keepSelection = false): ToolGesture | null {
+    return preserving(startXformBare(kind, ctx, at, keyboard, duplicate, keepSelection), !duplicate && ctx.config.options.preserveUv === true);
+  }
+  function startXformBare(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false, /** 按在选区外的东西上只动它、选区不换（挪）。 */ keepSelection = false): ToolGesture | null {
     const layer = ctx.layer, sel = ctx.selection, lp = ctx.layerPath, scene = ctx.sceneGuid;
     if (!layer || !ctx.scene) { ctx.hint("这一层读不出来"); return null; }
     const raw = keyboard || ctx.grip ? null : ctx.pick(at), hit = raw && !raw.selectLocked ? raw : null;   // 按在把手上 = 动选区（手柄下面压着别的东西也不换目标）

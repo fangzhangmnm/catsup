@@ -26,8 +26,8 @@ export const SELECTION_COLOR_DEF = { kind: "enum", label: "选中色", values: A
 if (OPTION_GROUPS[SNAP_GROUP]?.[SNAP_LOCK]?.kind !== "bool") throw new Error("config-groups: the snap lock must be declared in tool-options (ALIGN)");
 /** 2026-12-11 改名施工：名字没变、里面的键照用语规范换过的配置组（没有转换，user 12-11 批的 major）。名字也变了的（inset、extrude_freeform、loop_cut……）是新的组，从 1.0.0 起。 */
 const RENAMED_KEYS: ReadonlySet<string> = new Set(["pick", "snap", "proportional", "bevel", "create", "copy", "move", "rotate", "scale", "transform"]);
-/** 这之后加了键的配置组（加一个键 = 升 minor）：proportional 2.1.0 = 软选择的不透明度 opacity（2026-12-12）。 */
-const MINOR_RAISED: Readonly<Record<string, ReturnType<typeof version>>> = { proportional: version(2, 1, 0) };
+/** 这之后加了键的配置组（加一个键 = 升 minor）：proportional 2.1.0 = 软选择的不透明度 opacity（2026-12-12）；paint_pen、paint_eraser 1.1.0 = 换笔的几档换成画画软件的出厂笔、加 color（画笔）和 pixel_size（绘制工单第 25 刀，2026-12-13）。 */
+const MINOR_RAISED: Readonly<Record<string, ReturnType<typeof version>>> = { proportional: version(2, 1, 0), paint_pen: version(1, 1, 0), paint_eraser: version(1, 1, 0) };
 export const CONFIG_GROUPS: readonly ConfigGroupDecl[] = Object.freeze([
   ...Object.entries(OPTION_GROUPS).map(([name, opts]): ConfigGroupDecl => ({
     name, version: MINOR_RAISED[name] ?? (RENAMED_KEYS.has(name) ? version(2, 0, 0) : version(1, 0, 0)),

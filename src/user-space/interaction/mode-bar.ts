@@ -15,9 +15,10 @@ import { UNWRAP_METHOD, UV_POLICY, readUvPolicyEntry } from "../../systems/uv/in
 import { MODE_ITEM, PAINT_TARGET_ITEM, type InteractionActionItem, type ModeDisplay, type PaintTargetDisplay } from "./ui-interface.ts";
 
 /** 每个模式给人看的名字和图标。 */
-export const MODE_FACES: { readonly [m in EditMode]: { readonly label: string; readonly icon: string; readonly tip: string } } = {
-  freeform: { label: "自由建模", icon: "kind-mesh", tip: "点、边、面" },
-  paint: { label: "绘制", icon: "pencil", tip: "在模型上画：画笔写进 paint target 那一项" },
+/** tool = 进这个模式拿哪一把（user 12-13「每个模式进去是选默认（鼠标，画笔），而不是记上次工具」）。 */
+export const MODE_FACES: { readonly [m in EditMode]: { readonly label: string; readonly icon: string; readonly tip: string; readonly tool: string } } = {
+  freeform: { label: "自由建模", icon: "kind-mesh", tip: "点、边、面", tool: "select" },
+  paint: { label: "绘制", icon: "pencil", tip: "在模型上画：画笔写进 paint target 那一项", tool: "paint_pen" },
 };
 
 export interface ModeBarDeps {
@@ -27,6 +28,8 @@ export interface ModeBarDeps {
   /** 现在在的这一层摆的定义；走不通 = null。 */
   layerAsset(): Guid | null;
   say(text: string): void;
+  /** 拿起一把模式工具（和左栏点的同一个口）。 */
+  pickTool(id: string): void;
 }
 export interface ModeBar {
   mode(): ModeDisplay;
@@ -74,7 +77,7 @@ export function openModeBar(d: ModeBarDeps): ModeBar {
       if (id.startsWith(MODE_ITEM)) {
         const m = id.slice(MODE_ITEM.length) as EditMode;
         if (!EDIT_MODES.includes(m)) return false;
-        if (m !== modeNow()) { wb.appState.set(MODE, m, scene); d.say(`进了${MODE_FACES[m].label}模式`); }
+        if (m !== modeNow()) { wb.appState.set(MODE, m, scene); d.pickTool(MODE_FACES[m].tool); d.say(`进了${MODE_FACES[m].label}模式`); }
         return true;
       }
       if (id.startsWith(PAINT_TARGET_ITEM)) {

@@ -12,6 +12,9 @@ import { openToolBase, type ToolDoc } from "../tools/base.ts";
 import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
 import { makeTransformTools } from "../tools/transform.ts";
 import { ORIGIN_TOOL } from "../tools/origin.ts";   // 原点工具（2026-12-11）
+import { PAINT_TOOLS } from "../tools/paint/brush.ts";   // 绘制模式的画笔、橡皮、吸管（绘制工单第 25 刀）
+import { finalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
+import { surfaceUvAt } from "../../systems/paint/index.ts";
 import type { TransformElements } from "../tools/transform-elements.ts";
 import { defaultSelectionContext } from "../tools/default-selection.ts";
 import { baseContextItems } from "../tools/context-menu.ts";
@@ -19,9 +22,9 @@ import { hierarchyItems, hierarchyKeyItems, type NewChildType } from "../tools/h
 import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { ACTIVE_PATH, TOOL, XRAY } from "../workbench/keys.ts";
+import { ACTIVE_PATH, PAINT_TARGET, TOOL, XRAY } from "../workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { storedKey, toolRow } from "../../controller/tool-options.ts";
+import { optionGroup, storedKey, toolRow } from "../../controller/tool-options.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { openInteractionKernel, type InteractionKernelDeps } from "./kernel.ts";
 import type { InteractionUiInterface } from "./ui-interface.ts";
@@ -90,11 +93,13 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   };
   /** 键表认出的动作交什么项：层次编辑的键（做成组件、炸开、合并进这个；和右键那一栏同一份，2026-12-06）先问，不是 = 各家引擎的（要光标）。 */
   const keyItems = (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1] | null, action: string): ContextPopup["items"] | null => hierarchyKeyItems(ctx, at, action, elementPoints) ?? (at ? p.keyItems(ctx, at, action) : null);
-  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
+  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...PAINT_TOOLS, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
-    snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray: () => wb.view.get(XRAY, scene), options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
+    snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray: () => wb.view.get(XRAY, scene), options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, setOption: (tool, k, v) => { const g = optionGroup(tool, k); if (g) wb.config.set(g, storedKey(g, k), v); },
+    paintTarget: () => wb.view.get(PAINT_TARGET, scene), surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(doc, asset, ray); return h && column !== undefined ? { ...h, uv: surfaceUvAt(doc, asset, column, h) } : h; },
+    ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
   const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}) });

@@ -142,11 +142,29 @@ export const WALK_EDIT: Layer = { id: "walk:edit", bindings: [B("tab", "walk.res
 export const WALK_PLACE: Layer = { id: "walk:place", bindings: [B("cancel", "walk.cancelPlace", "取消放置")] };
 export const WALK_FPS: Layer = { id: "walk:fps", exclusive: true, bindings: [B("tab", "walk.editInPlace", "原地编辑"), B("cancel", "walk.exit", "离开步行")] };
 
+/** [ ] = 画笔、橡皮小一点 / 大一点（WeebPaint 同款；交互内核照手上那把工具露着的那一格大小改）。 */
+export const PAINT_SIZE_SMALLER = "paint.size_smaller", PAINT_SIZE_BIGGER = "paint.size_bigger";
+/** 绘制模式（绘制工单第 25 刀，2026-12-13；键 user 12-13 定 = 讨论日记 talks/20261213-paint-knife25-layout.md，tentative）：
+ *  B = 画笔、E = 画笔 / 橡皮切换（WeebPaint 的键；这两条是 user 12-13 点名的，盖过 12-02「模式工具不配快捷键」——那一条说的是建模）；
+ *  Shift+X = 吸管（Blender 绘制模式的 Sample Color），I 也是（WeebPaint）；[ ] = 大小（WeebPaint）。
+ *  按住 E = 临时橡皮还没做：松键那一下现在到不了交互内核（要给输入模块的接收口加一个成员，先报 user）。 */
+export const PAINT: Layer = {
+  id: "paint",
+  bindings: [
+    B("b", "tool:paint_pen", "工具：画笔（WeebPaint B）", (c) => !c.gesture),
+    B("e", "paint.toggle_eraser", "画笔 / 橡皮切换（WeebPaint E）", (c) => !c.gesture),
+    B("shift+x", "modal:eyedropper", "吸管：下一下点哪里取哪里的颜色（Blender Shift+X）", (c) => !c.gesture),
+    B("i", "modal:eyedropper", "吸管（WeebPaint I）", (c) => !c.gesture),
+    B("[", PAINT_SIZE_SMALLER, "笔小一点（WeebPaint [）"), B("]", PAINT_SIZE_BIGGER, "笔大一点（WeebPaint ]）"),
+  ],
+};
+
 /** 现在压着哪几层（从底到顶）。纯函数：没有转移，每次按键现算。 */
 export function layersOf(c: KeyContext): Layer[] {
   const out: Layer[] = [GLOBAL];
   const freeform = c.mode === "freeform" && !c.walking;
   if (freeform) out.push(FREEFORM);
+  if (c.mode === "paint" && !c.walking) out.push(PAINT);
   if ((freeform || (c.mode === "geometry" && !c.walking)) && c.gesture) out.push(GESTURE);   // 轴键：两个建模工作台的动作里都是（锁的一轮第三步接上硬表面）
   if (c.gesture) out.push(TYPING);   // 手势中：打数压在手势层上面（数字 / 单位先给它，X Y Z 不是量的字、照旧锁轴）
   if (c.mirrorSession) out.push(MIRROR);
@@ -249,7 +267,7 @@ export const LAYER_DOCS: Readonly<Record<string, { title: string; when: string }
   "walk:place": { title: "步行 · 放置", when: "点地面落人之前" },
   "walk:fps": { title: "步行", when: "键盘归走路：WASD 走、空格跳，别的只认下面这几个" },
 };
-export const ALL_LAYERS: readonly Layer[] = [GLOBAL, FREEFORM, GESTURE, TYPING, PICK, MIRROR, WALK_EDIT, WALK_PLACE, WALK_FPS];
+export const ALL_LAYERS: readonly Layer[] = [GLOBAL, FREEFORM, PAINT, GESTURE, TYPING, PICK, MIRROR, WALK_EDIT, WALK_PLACE, WALK_FPS];
 /** 菜单、胶囊上给人看的键（UX 表第 42 件，2026-12-02 Claude Opus 5.5：键的主人只有这张键表，界面上不手抄）：这个动作在自由建模层、全局层绑的键里取最短的那个。
  *  一个都没绑 = undefined（菜单上就不写键）。 */
 export function keyTextOf(action: string): string | undefined {

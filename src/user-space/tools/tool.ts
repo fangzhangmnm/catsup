@@ -30,6 +30,7 @@ import type { AreaHit, AreaRule, ExtraSnapTargetHit, ExtraSnapTargets, PickDomai
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
+import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
@@ -138,6 +139,14 @@ export interface ToolCtx {
   pickArea(area: ScreenArea, at: PointerSample, rule?: AreaRule): { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
   guides(g: readonly Guide[]): void;
   /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
+  /** 画笔这一下写进 image_mapping 的哪一项（paint target，工作台的视图；绘制工单第 22、25 刀）。 */
+  readonly paintTarget: string;
+  /** 一条射线（这个定义自己的坐标，米）打在它最后那一份表面的哪里（derived query「最后那一份上的落点」，src/derived-data/final-surface-hit；绘制工单第 25 刀：画笔把屏幕上的线落到表面上）。
+   *  没打中 = null。别的东西挡没挡着、是哪一份部件不在这里。 */
+  /** column 给了 = 顺手交落点在这一列上的值（三个角照权重混；吸管找 texel）。 */
+  surfaceHit(asset: Guid, ray: { readonly origin: readonly [number, number, number]; readonly dir: readonly [number, number, number] }, column?: string): (FinalSurfaceHit & { readonly uv?: readonly [number, number] | null }) | null;
+  /** 最近一次指针在画布上的样本（悬停、按下、拖都算；没有过 = null）。前提、弹窗这类没有指针递进来的地方要看相机和视口时读它（「创建画布」照现在的视口推荐密度；绘制工单第 25 刀）。 */
+  lastPointer(): PointerSample | null;
   preselect(hit: PickHit | null, /** 按下去会对它做什么：不写 = 选上 / 对它做（浅蓝）；remove = 会删掉、溶掉它（红；橡皮、溶解橡皮）。颜色归画风，意思归交互（2026-12-03，user「橡皮和溶解橡皮应该和刀一样悬浮的是红的吧，理一下颜色语义」）。 */ does?: "remove"): void;
 }
 /** 右键弹出的一项（格子里的一格，或「更多 ›」点开的菜单里的一行）：calls 在人点它的那一刻才算（选区可能已经被前一下改过）；
@@ -220,6 +229,9 @@ export interface ModeToolVariant {
   readonly shift?: string;
   /** 有选区、但这把工具的把手不出（选的不是它要的）时，提示行说的那一句：指令式、短（user 2026-12-03「用指令式的……不要用免责声明和推卸责任的语气」）。工具的 hover 自己说了话就不说。 */
   readonly wants?: string;
+  /** 快捷按键面板上这把工具挂的钮（绘制工单第 25 刀；user 12-13「钮就直接连语义/音素」）：一个钮 = 一个动作的名字（和键表、右键进同一个门），点了就做。
+   *  排在快捷按键面板的工具选项前面（最左边）。不写 = 没有。 */
+  readonly quickActions?: readonly { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string }[];
   /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
   readonly handles?: ToolHandles;
   /** 跟着选区的小页：这一刻挂什么（底座在没有手势、没进着快捷工具时问；交回 null = 不挂，一般是没有选区）。不写 = 这把工具没有小页。 */
@@ -332,6 +344,9 @@ export interface ToolGesture {
   said?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
   /** 落定之后叫一次。comments = 这一步里每条命令说的话（照交出去的那串调用的先后；第四十九刀）。只许交回一句提示；这里不能再叫命令、不能写数据。 */
   settled?(ctx: ToolCtx, comments: readonly CommandComment[]): string | void;
+  /** 落定之后叫一次：这一下要改的工具选项（吸管取到的颜色写进画笔的颜色；绘制工单第 25 刀）。tool = 哪把工具那一行（可以是别的工具）、key = 选项的键。
+   *  底座照这几格写配置（不进撤销、不算改过文档）；工具自己不写配置。没落定（取消）不叫。 */
+  options?(ctx: ToolCtx): readonly { readonly tool: string; readonly key: string; readonly value: OptionValue }[];
   /** 落定之后叫一次：马后炮（lastStepEdit；名字 user 2026-12-02 定，以前叫 afterthought）——这一步可以回头改的参数。changed(values) 交回换了参数之后的那串调用
    *  （同一条命令，换参数）；交回 null = 按这组值做不成（不动数据、提示行说一句）。没有这个口 / 交回 null = 不出马后炮。
    *  改参数的规矩不在底座：底座只把「落定的这一步 + 这一份」放进 state.lastStepEdit，交互内核转交马后炮模块（src/user-space/interaction/last-step-edit.ts；UX 表第 43 件）。 */

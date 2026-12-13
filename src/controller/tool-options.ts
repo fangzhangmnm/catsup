@@ -24,6 +24,7 @@ import type { QuantityTag } from "./units.ts";
 import { log10 } from "../utilities/exact-math/index.ts";
 import { unitSystemRow } from "./unit-systems.ts";
 import { fmtStep } from "./units.ts";
+import { ERASER_PRESETS, PEN_PRESETS, pixelIds, presetChoices, smoothIds } from "./brush-presets.ts";
 
 export type OptionScope = "session" | "device" | "doc";
 export interface Modifiers { ctrl?: boolean; shift?: boolean; }
@@ -289,6 +290,9 @@ export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { point
   return k.points || k.edges || k.faces ? k : null;
 }
 /** 空处拖 = 框 / 套索（选择工具和自由建模的操作工具没选区时空处拖共用，share）。 */
+/** 保持 UV（绘制工单第 25 刀，2026-12-13 Claude Opus 5.5；命令里的 correct_face_attributes = Blender 的 Correct Face Attributes，Maya / 3ds Max 叫 Preserve UVs；中文名 tentative，user 12-13：「校正面属性 翻译很差」）：
+ *  开着 = 挪点时画留在模型表面原来的地方、点在画上滑过去；关着 = 画跟着面拉伸。挪、移动、旋转、缩放、变换共用一格；常驻在条上，只在这一层有画时露（user 12-12「赞」）。 */
+const PRESERVE_UV = { stored: "correct_face_attributes", kind: "bool", label: "保持 UV", def: false, scope: "session", share: "preserve_uv", when: { layerHasImage: [true] }, pinned: "bar" } as const satisfies OptionDef;
 const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }, { id: "circle", label: "刷选", hint: "按住刷过去，刷到的都算", icon: "select-pen" }], def: "box", scope: "session", share: "select_drag", pinned: "bar" } as const satisfies OptionDef;   // 常驻在工具仪表盘的条上（2026-12-11 user「选择的框模式也算右下角的常驻吧」；12-02 曾收进「…」：「框 vs 套索这个我觉得可以折叠」）；刷选 = Blender 的 Select Circle（2026-12-11，user「和blender的名字对齐」；图标借选区笔 select-pen）
 
 /** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected；不透明度是三维加的）。 */
@@ -379,18 +383,19 @@ export const TOOL_OPTIONS = {
     ...PICK,
   },
   move: {
-    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG,
+    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG, preserveUv: PRESERVE_UV,
     /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
     slide: { kind: "bool", label: "沿边滑", def: false, scope: "session", when: { mode: ["freeform"] } },
     /** 移动的「复制」开关（DT14，user 2026-10-25「平板上想一下如何复制move，我觉得可以算到move的context menu里面可以开复制」）：开着 = 每次移动都是复制（锁住式，平板没有 Ctrl）；键盘 Ctrl / Alt 照旧临时复制。 */
     copy: { kind: "bool", label: "复制", def: false, scope: "session", when: { mode: ["geometry", "verify", "object"] } },   // 自由建模的移动不认（复制 = Shift+D）
   },
   rotate: {
-    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG,
+    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG, preserveUv: PRESERVE_UV,
     /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
     copy: { kind: "bool", label: "复制", def: false, scope: "session", when: { mode: ["geometry", "verify", "object"] } },
   },
-  scale: { ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG },
+  scale: { ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG, preserveUv: PRESERVE_UV },
+  tweak: { preserveUv: PRESERVE_UV },
   /** 挤出（自由建模，id = extrude）优先拾面（工具类型的 pickPriority，2026-12-11：点、边、面都拾得到，小面的中间归面；比例见 feel.ts PICK_SHARES），读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
    *  接着长（默认，顺着推拉方向的侧面直接拉长）/ 加边（原来那圈边留着、侧面分两段）；按住 Ctrl = 临时加边（SketchUp Push/Pull + Ctrl 同款键位）。 */
   extrude: {
@@ -442,7 +447,7 @@ export const TOOL_OPTIONS = {
    *  复制 = 同移动；变换中心 = 包围盒中心 / 顶点平均（Blender 的 Median Point）/ 最后选的物体原点（Blender 的 Active Element）；
    *  默认「自动」= 只选一个组 / 组件就绕它的轴原点、别的情况包围盒中心（user 2026-10-26「选的是组件的时候应该默认是pivot…选loose geom的时候默认是bb，或者多组件的时候默认是bb」）。 */
   transform: {
-    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG,   // 自由建模的变换（2026-11-30）：拖手柄做的就是移动 / 旋转 / 缩放，软选择、拾取范围、空处拖和那三把共用（share）
+    ...PROPORTIONAL, ...PICK, ...FRAME, ...ALIGN, drag: SELECT_DRAG, preserveUv: PRESERVE_UV,   // 自由建模的变换（2026-11-30）：拖手柄做的就是移动 / 旋转 / 缩放，软选择、拾取范围、空处拖和那三把共用（share）
     copy: { kind: "bool", label: "复制", def: false, scope: "session", when: { mode: ["geometry", "verify", "object"] } },
   },
   /** 焊边橡皮（user 2026-10-24「有一个最大角度护栏」）：接点两边的转角 ≤ 这个角才焊成一条长弧 / 折线；共轴（0°）直接真合并；更尖的不碰。 */
@@ -461,18 +466,23 @@ export const TOOL_OPTIONS = {
   brush: {
     strength: { kind: "number", label: "力度", def: 0.5, min: 0.05, max: 1, step: 0.05, scope: "session" },
   },
-  // 画画工作台（贴图主线 1-7）：笔 / 橡皮各一套；大小 = 屏幕像素、浓度 = 不透明度（这两样在左栏 dial）、硬度 = 笔尖边缘（工具条）；doc = 跟文件走（user 11-11「笔的设置记在哪 学weebpaint」）。
-  //   出厂值 = 默认那支笔记录里的初值（src/paint/brush-records.ts：笔 = sketch 草稿笔、橡皮 = eraser；只在笔的记录里说一处，这里的数由 test/tool-base.test.ts 对着它核）。
+  // 绘制模式的画笔、橡皮（绘制工单第 25 刀，2026-12-13 Claude Opus 5.5；摆法 user 12-13 定 = 讨论日记 talks/20261213-paint-knife25-layout.md）：
+  //   换笔 = 右下条上常驻的下拉（几支笔 = src/controller/brush-presets.ts，照画画软件的出厂笔）；大小、不透明度在推子组；硬度在「…」；颜色在快捷按键面板（只有画笔有）。
+  //   大小 = 屏幕像素；一格一格的那几支（像素笔、像素橡皮）的大小是 texel，单独一格（pixel_size），换笔时两格各露各的。doc = 跟文件走（user 11-11「笔的设置记在哪 学weebpaint」）。
   paint_pen: {
-    brush: { kind: "enum", label: "笔", values: [{ id: "pen", label: "平涂" }, { id: "sketch", label: "草稿笔" }, { id: "ink", label: "勾线笔" }], def: "sketch", scope: "doc" },
-    size: { kind: "number", label: "大小", def: 6, min: 1, max: 400, step: 1, unit: "像素", scope: "doc", pinned: "fader" },
-    opacity: { kind: "number", label: "浓度", def: 1, min: 0.05, max: 1, step: 0.05, scope: "doc", pinned: "fader" },
-    hardness: { kind: "number", label: "硬度", def: 0.75, min: 0, max: 1, step: 0.05, scope: "doc" },
+    brush: { kind: "enum", label: "笔", values: presetChoices(PEN_PRESETS), def: PEN_PRESETS[0].id, scope: "doc", pinned: "bar" },
+    color: { kind: "color", label: "颜色", def: "#202020", scope: "doc", pinned: "quick" },
+    size: { kind: "number", label: "大小", def: 6, min: 1, max: 800, step: 1, unit: "像素", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: smoothIds(PEN_PRESETS) } },
+    pixelSize: { stored: "pixel_size", kind: "number", label: "大小", def: 1, min: 1, max: 64, step: 1, unit: "texel", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: pixelIds(PEN_PRESETS) } },
+    opacity: { kind: "number", label: "不透明度", def: 1, min: 0.01, max: 1, step: 0.01, scope: "doc", pinned: "fader" },
+    hardness: { kind: "number", label: "硬度", def: 0.75, min: 0, max: 1, step: 0.05, scope: "doc", shownWhen: { key: "brush", in: smoothIds(PEN_PRESETS) } },
   },
   paint_eraser: {
-    size: { kind: "number", label: "大小", def: 24, min: 1, max: 400, step: 1, unit: "像素", scope: "doc", pinned: "fader" },
-    opacity: { kind: "number", label: "浓度", def: 1, min: 0.05, max: 1, step: 0.05, scope: "doc", pinned: "fader" },
-    hardness: { kind: "number", label: "硬度", def: 0.8, min: 0, max: 1, step: 0.05, scope: "doc" },
+    brush: { kind: "enum", label: "橡皮", values: presetChoices(ERASER_PRESETS), def: ERASER_PRESETS[0].id, scope: "doc", pinned: "bar" },
+    size: { kind: "number", label: "大小", def: 30, min: 1, max: 800, step: 1, unit: "像素", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: smoothIds(ERASER_PRESETS) } },
+    pixelSize: { stored: "pixel_size", kind: "number", label: "大小", def: 1, min: 1, max: 64, step: 1, unit: "texel", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: pixelIds(ERASER_PRESETS) } },
+    opacity: { kind: "number", label: "不透明度", def: 1, min: 0.01, max: 1, step: 0.01, scope: "doc", pinned: "fader" },
+    hardness: { kind: "number", label: "硬度", def: 0.5, min: 0, max: 1, step: 0.05, scope: "doc", shownWhen: { key: "brush", in: smoothIds(ERASER_PRESETS) } },
   },
   /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */
   surface: {

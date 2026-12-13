@@ -69,7 +69,7 @@ export interface CommandContext {
  *  asset = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
 export interface GeometryInstructionArgsMap {
   /** 点名的图元做一块变换。 */
-  transformElements: GeometryElements & { readonly transform: TransformArg; readonly pivot?: Vec3Arg };
+  transformElements: GeometryElements & { readonly transform: TransformArg; readonly pivot?: Vec3Arg; /** 保持 UV（Correct Face Attributes；绘制工单第 25 刀）：不给 = 那一家自己的默认。 */ readonly correct_face_attributes?: boolean };
   /** 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（./transform-schema.ts；部件引擎工单第 9 刀）。 */
   duplicateElements: GeometryElements & { readonly dest?: Guid; readonly route?: RouteArg };
   /** 点名的图元分出来、放进另一个定义（同一种几何类型）：哪些跟着走（往高维带上什么）、原处留下什么，由管这种几何的那一家定（2026-12-06；user：「也许seprate好，更加有语义」）。 */

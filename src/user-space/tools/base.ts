@@ -154,6 +154,8 @@ export interface ToolBase {
    *  手势里 = 手势声明的（ToolGesture.shift）；不在手势里 = 手上的模式工具声明的（ModeToolVariant.shift），没声明照种类：①a、②b = 加选（按着 Shift 按下归默认选择行为，
    *  立场表 selectsFirst），别的 = null。④ 快捷工具等着下一下时照它的模式工具的变体答。 */
   shiftMeaning(): string | null;
+  /** 快捷按键面板上手上那把工具挂的钮（ModeToolVariant.quickActions；绘制工单第 25 刀）：进着快捷工具 = 那一把的。没有 = 空。 */
+  quickActions(): NonNullable<ModeToolVariant["quickActions"]>;
   pointer(e: PointerInput): void;
   /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
    *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种进法（文件头「两种进法」）。
@@ -248,7 +250,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** X 光开没开（工作台的视图；2026-12-10 画风工单第 3 刀之后）：开着 = 拾取不判遮挡（点选、预选、框选都带上；X 光下拾什么是拾取系统的规矩）。不递 = 关着。 */ readonly xray?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */ readonly snapPlanes?: (asset: Guid) => readonly { readonly axis: 0 | 1 | 2 }[]; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** X 光开没开（工作台的视图；2026-12-10 画风工单第 3 刀之后）：开着 = 拾取不判遮挡（点选、预选、框选都带上；X 光下拾什么是拾取系统的规矩）。不递 = 关着。 */ readonly xray?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */ readonly snapPlanes?: (asset: Guid) => readonly { readonly axis: 0 | 1 | 2 }[]; /** paint target（工作台的视图；绘制工单第 25 刀）。不递 = "color"。 */ readonly paintTarget?: () => string; /** 最后那一份表面上的落点（组装的那一处递 derived query；底座不碰派生数据）。不递 = 永远没打中。 */ readonly surfaceHit?: ToolCtx["surfaceHit"]; /** 写一把工具的一个工具选项（手势落定之后交的 ToolGesture.options：吸管）。不递 = 写不了。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();
@@ -364,6 +366,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const used = { lock: false, snaps: false };
   /** 拾取按这一下的样本记一份（hover 里工具问一次、底座看光标下是什么再问一次，不重复算）。 */
   let pickMemo: { at: PointerSample; tool: string; hit: PickHit | null } | null = null;
+  /** 最近一次指针在画布上的样本（ToolCtx.lastPointer）。 */
+  let lastSample: PointerSample | null = null;
   const ctxOf = (grip?: Grip | null, tool: string = using()): ToolCtx => {
     const sc = readEditorScene(doc.reader, scene), ap = layerPath(), layer = sc ? assetAtPath(doc.reader, sc.root, ap) : null;
     const rows = (d: "point" | "edge" | "face") => (layer === null || !doc.reader.table(layer, d) ? [] : selectedElements(doc.reader, layer, d));
@@ -407,6 +411,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       snaps: () => { if (g) used.snaps = true; return snapNow(); },   // 锁钮，手势中改过的照空心（UX 表第 3 件；2026-11-30：Shift 在手势里是微调）
       config: { options: g && tool === g.tool && st.once ? { ...optionsOf(tool), ...st.once.options } : optionsOf(tool) },
       hint: (t) => { marks.hint = t; }, mark: (m) => { marks.m = m; }, guides: (gs) => { marks.gs = gs; }, area: (pts) => { marks.area = pts; },
+      paintTarget: deps.paintTarget?.() ?? "color",
+      surfaceHit: (asset, ray, column) => deps.surfaceHit?.(asset, ray, column) ?? null,
+      lastPointer: () => lastSample,
       preselect: (hit, does) => { marks.pre = hit && does ? { ...hit, does } : hit; },
       pickArea: (area, at, rule) => {
         const w = world(), kinds = pickKindsOf(optionsOf(tool));
@@ -547,6 +554,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       marks = { m: null, gs: [], hint: null };
       if (typeof say === "string") set({ hint: say });
     }
+    if (how === "commit" && gs.options && deps.setOption) for (const o of gs.options(ctxOf(undefined, tool))) deps.setOption(o.tool, o.key, o.value);   // 这一下要改的工具选项（吸管；绘制工单第 25 刀）：不进撤销，所以只看是不是落定、不看历史多没多一步
     const step = committed ? doc.topHistoryStep() : null;
     if (committed && step !== null && gs.typed) kept = { g: gKeep, axis: axisKeep, typing: typedKeep, step, layer: layerPath().join("/"), once: onceKeep };   // 留着：给上一步打数时重新打开
     else if (again === undefined || committed) kept = null;   // 重新打开的没换成新的一步 = 原来留着的那一份照旧作数
@@ -821,6 +829,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
 
   return {
     phonologyOf: (id) => ({ ...DEFAULT_PHONOLOGY, ...tools.get(id)?.phonology }),
+    quickActions() { return tools.get(st.shortcutTool ?? st.tool)?.mode?.quickActions ?? []; },
     shiftMeaning() {
       if (g) return g.gesture.shift ?? null;
       const mode = tools.get(st.shortcutTool ?? st.tool)?.mode;
@@ -929,6 +938,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const liftIfHeld = (at: PointerSample): void => { if (g && !g.waiting) lift(at); };
       const hover = (): void => hoverAt(e);
       device = e.device;
+      if (e.kind !== "cancel" && e.kind !== "leave") lastSample = e;
       if (g && g.again !== undefined) {   // 给上一步打数：光标冻在落定那一刻，挪鼠标不重算；按下 = 确定（同手势里「点一下 = 定」，user 12-07），右键 = 不改
         if (e.kind === "press") { endGesture("commit"); spent = true; }
         return;

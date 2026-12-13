@@ -1,0 +1,245 @@
+// src/user-space/tools/paint/brush.ts —— 绘制模式的画笔、橡皮、吸管（绘制工单第 25 刀 = 第一期毕业）。
+// created 2026-12-13 by Claude Opus 5.5。摆法 user 12-13 定 = ai-docs/talks/20261213-paint-knife25-layout.md；工具的种类和前提 = 工单第四节「第 25 刀」。
+//
+// 画笔、橡皮 = ②c 无需选区的直接指令式模式工具（每一下都归这把工具；不看、不改选区）。一笔 = 累加的手势（ToolGesture.append，第 23 刀）：
+//   屏幕上的点进一笔的手感（绘制系统 openStrokeFeel：平滑、间距、压感、渐细），交出的笔尖照「新定型的留下、还会变的尾巴下一帧重交」追加成 paint.stroke。
+//   抬笔 = lift 里收笔（平滑收尾、收笔渐细），底座接着重算最后一帧，交出剩下的全部笔尖，再落定。Esc = 整笔取消。
+// 屏幕上的线怎么落到表面上（placer）：每个点打一条射线（这一层的定义自己的坐标），问最后那一份表面上的落点（ctx.surfaceHit）；没打中 = 这一点和前一点之间断开。
+//   路的单位（一个 texel 在空间里多长）= 1 / 这个 UV map 的 uv_policy 里记着的密度。
+// 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= texel。
+// 不透明度 = 每颗笔尖的浓度乘它（笔的模型里不透明度管一笔最多多浓；max 叠法下一模一样，over 叠法下近似）。
+// 前提（ToolClass.premise，第 21 刀）：paint target 那一项没有自己的画布 = 光标打叉、按下出工具护栏，consent =「创建画布…」开弹窗（第 20 刀）：铺的方法、密度，确定 = paint.add_image。
+// 吸管 = 直接指令式快捷工具（④）：快捷按键面板上的钮、Shift+X / I 进来，下一下按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色，退出。
+//   它的模式工具的变体只为 ④ 而写（左栏不放）。
+import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
+import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
+import type { ApiCall } from "../../../systems/api/index.ts";
+import type { ApiCommandMap } from "../../../systems/api/registry.ts";
+import { UV_POLICY, readUvPolicyEntry } from "../../../systems/uv/index.ts";
+import { cos, hypot, sin } from "../../../utilities/exact-math/index.ts";
+import type { AssetDoc } from "../../../document-model/asset-workpiece/index.ts";
+import { openStrokeFeel, paintTargetState, sampleImageColor, type KernelBrushPreset, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
+import { TIP_STRIDE } from "../../../utilities/tip-coverage/index.ts";
+import { type Xform, applyDir, applyPt, invertXform } from "../../../utilities/exact-math/vec3.ts";
+import { ERASER_PRESETS, PEN_PRESETS, kernelPresetOf, presetOf, type BrushPresetRow } from "../../../controller/brush-presets.ts";
+import type { OptionDef, OptionValue } from "../../../controller/tool-options.ts";
+import type { LastStepEdit, PointerSample, ToolClass, ToolCtx, ToolGesture, ToolPremise } from "../tool.ts";
+
+export const PAINT_PEN = "paint_pen", PAINT_ERASER = "paint_eraser", EYEDROPPER = "eyedropper";
+/** 快捷按键面板上的两个动作（和键表进同一个门）：画笔 / 橡皮切换（E）、吸管（Shift+X、I）。 */
+export const PAINT_TOGGLE_ERASER = "paint.toggle_eraser", PAINT_EYEDROPPER = `modal:${EYEDROPPER}`;
+/** 没记密度的 UV map 上，一个 texel 在空间里多长（只给一笔的手感当间距的单位；paint.stroke 自己照 UV map 读密度）。 */
+const FALLBACK_DENSITY = 64;
+
+const IDENTITY: Xform = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+type Ray3 = { readonly origin: readonly [number, number, number]; readonly dir: readonly [number, number, number] };
+/** 屏幕上一点 → 这一层的定义自己坐标里的一条射线。 */
+function layerRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y): Ray3 | null {
+  const W = ctx.activeMatrix(), inv = invertXform(W ?? IDENTITY);
+  if (!inv) return null;
+  const r = at.pf.ray(x, y, at.vp), o = applyPt(inv, r.origin), d = applyDir(inv, r.dir);
+  return { origin: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] };
+}
+/** 落点那里一个屏幕像素在空间里多长（定义自己的坐标）：同一深度上往右挪一个像素的那条射线差多远。 */
+function pixelLengthAt(ctx: ToolCtx, at: PointerSample, hitAt: readonly number[]): number | null {
+  const a = layerRayOf(ctx, at), b = layerRayOf(ctx, at, at.x + 1, at.y);
+  if (!a || !b) return null;
+  const dd = a.dir[0] * a.dir[0] + a.dir[1] * a.dir[1] + a.dir[2] * a.dir[2], t = ((hitAt[0] - a.origin[0]) * a.dir[0] + (hitAt[1] - a.origin[1]) * a.dir[1] + (hitAt[2] - a.origin[2]) * a.dir[2]) / (dd || 1);
+  const bb = b.dir[0] * b.dir[0] + b.dir[1] * b.dir[1] + b.dir[2] * b.dir[2], s = t * Math.sqrt(dd / (bb || 1));
+  const q = [b.origin[0] + b.dir[0] * s, b.origin[1] + b.dir[1] * s, b.origin[2] + b.dir[2] * s];
+  const len = hypot(q[0] - hitAt[0], q[1] - hitAt[1], q[2] - hitAt[2]);
+  return len > 0 && Number.isFinite(len) ? len : null;
+}
+const hexToRgb = (h: OptionValue): [number, number, number] => {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(h)), n = m ? parseInt(m[1], 16) : 0;
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+};
+const rgbToHex = (r: number, g: number, b: number): string => `#${[r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("")}`;
+const sampleOf = (at: PointerSample): StrokeFeelSample => ({ x: at.x, y: at.y, pressure: at.device === "pen" ? at.pressure : 1, time: Number.isFinite(at.t) ? at.t : null });
+/** 一个数取整到最近的 2 的幂（user 12-13「还是2的次方吧」）。 */
+const pow2 = (v: number): number => { const x = Math.max(1, Math.min(8192, v)); let p = 1; while (p * 2 <= x) p *= 2; return x - p < p * 2 - x ? p : p * 2; };
+
+/** 这个 UV map 的 uv_policy 条目里记着的密度（texel 每米）；没有 = null（读法 = UV 系统的 readUvPolicyEntry）。 */
+function densityOf(ctx: ToolCtx, layer: Guid, uv: string): number | null {
+  const e = readUvPolicyEntry((ctx.reader.find(layer, []) as AssetDoc | undefined)?.[UV_POLICY], uv);
+  return e !== "unreadable" && e.entry?.density !== undefined && e.entry.density > 0 ? e.entry.density : null;
+}
+
+// ───── 创建画布的弹窗
+
+/** 固定的几档密度（texel 每米；user 12-13：2 的幂）。 */
+const DENSITY_PRESETS = [32, 64, 128, 256, 512] as const;
+/** 照现在视口推荐的几档：一个 texel 约等于屏幕上 1 / 2 / 4 个像素（user 12-13「按当前视口推荐 也应该有好几档」）。 */
+const VIEW_STEPS = [1, 2, 4] as const;
+const CUSTOM = "custom";
+/** 照现在的视口推荐的密度：最近一次指针那一下打在模型上的那一点（没打中 = 这一层的原点那个深度）一个屏幕像素在空间里多长。没有指针 = 空。 */
+function viewDensities(ctx: ToolCtx): readonly { readonly px: number; readonly density: number }[] {
+  const at = ctx.lastPointer(), layer = ctx.layer;
+  if (!at || layer === null) return [];
+  const ray = layerRayOf(ctx, at);
+  if (!ray) return [];
+  const hit = ctx.surfaceHit(layer, ray);
+  const len = pixelLengthAt(ctx, at, hit ? hit.at : [0, 0, 0]);
+  if (!len) return [];
+  return VIEW_STEPS.map((px) => ({ px, density: pow2(1 / (px * len)) }));
+}
+function createCanvasDialog(ctx: ToolCtx, layer: Guid, target: string): LastStepEdit {
+  const view = viewDensities(ctx), image = crypto.randomUUID();
+  const choices = [
+    ...view.map((v) => ({ id: `view${v.px}`, label: `${v.density}`, hint: `照现在的视口：一个 texel 约 ${v.px} 个屏幕像素（取整到 2 的幂）`, group: "照现在的视口" })),
+    ...DENSITY_PRESETS.map((d) => ({ id: `d${d}`, label: `${d}`, group: "固定的几档" })),
+    { id: CUSTOM, label: "自己输", hint: "用下面那一格的数" },
+  ];
+  const densityOf = (v: Readonly<Record<string, OptionValue>>): number | null => {
+    const id = String(v.preset);
+    if (id === CUSTOM) { const n = Number(v.custom); return n > 0 && Number.isFinite(n) ? n : null; }
+    const w = view.find((x) => `view${x.px}` === id);
+    if (w) return w.density;
+    const d = Number(id.slice(1));
+    return d > 0 ? d : null;
+  };
+  const def = view.length ? `view${VIEW_STEPS[1]}` : `d${DENSITY_PRESETS[1]}`;
+  const fields: LastStepEdit["fields"] = [
+    { key: "method", def: { kind: "enum", label: "铺的方法", values: [{ id: "per_face", label: "每张面一块（自动）", hint: "笔碰到没有位置的面当场铺" }, { id: "manual", label: "手动", hint: "不自动铺：要人自己展 UV" }], def: "per_face", scope: "session", pinned: "bar" } as OptionDef },
+    { key: "preset", def: { kind: "enum", label: "密度（texel 每米）", values: choices, def, scope: "session", pinned: "bar" } as OptionDef },
+    { key: "custom", def: { kind: "number", label: "自己输的密度", def: view[1]?.density ?? 64, min: 1, max: 8192, step: 1, unit: "texel/米", scope: "session" } as OptionDef },
+  ];
+  return {
+    title: `创建画布（「${target}」）`,
+    fields,
+    values: { method: "per_face", preset: def, custom: view[1]?.density ?? 64 },
+    changed(v) {
+      const density = densityOf(v);
+      if (density === null) return null;
+      return [{ name: "paint.add_image", args: { asset: layer, new_image: image, semantic: target, method: String(v.method), texel_density: density } }];
+    },
+  };
+}
+
+/** 画笔、橡皮共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
+function brushPremise(ctx: ToolCtx): ToolPremise | null {
+  const layer = ctx.layer, target = ctx.paintTarget;
+  if (layer === null) return { why: "现在这一层走不通" };
+  if (geometryTypeName(ctx.reader, layer) !== "mesh") return { why: "这一层不是网格体：画笔只画网格体" };
+  const st = paintTargetState(ctx.reader, layer, target);
+  if (st.kind === "noRow") return { why: `这一层还没有画布（「${target}」）`, consent: { label: "创建画布…", icon: "image", dialog: () => createCanvasDialog(ctx, layer, target) } };
+  if (st.kind === "noImage") return { why: `「${target}」这一项没有自己的画布（图由材质带来）：这一期画笔不画这种` };
+  if (st.kind === "folded") return { why: "画布还在解开，稍等" };
+  return null;
+}
+
+// ───── 一笔
+
+function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetRow[], erase: boolean): ToolGesture | null {
+  const layer = ctx.layer, target = ctx.paintTarget;
+  if (layer === null) return null;
+  const st = paintTargetState(ctx.reader, layer, target);
+  if (st.kind !== "ready") return null;
+  const ray0 = layerRayOf(ctx, at), hit0 = ray0 ? ctx.surfaceHit(layer, ray0) : null;
+  if (!hit0) { ctx.hint("从模型上起笔"); return null; }
+  const o = ctx.config.options, row = presetOf(rows, o.brush), unit = 1 / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY);
+  const hardness = row.pixel ? 1 : Number(o.hardness ?? row.hardness), opacity = Math.max(0, Math.min(1, Number(o.opacity ?? 1)));
+  const px = pixelLengthAt(ctx, at, hit0.at);
+  const size = row.pixel ? Math.max(1, Number(o.pixelSize ?? 1)) * unit : px ? Math.max(1, Number(o.size ?? row.size)) * px : null;
+  if (!size || !(size > 0)) { ctx.hint("算不出笔在这里有多大"); return null; }
+  const brush: ApiCommandMap["paint.stroke"]["brush"] = { color: erase ? [0, 0, 0] : hexToRgb(o.color ?? "#202020"), hardness, accumulate: row.composite === "buildup" ? "over" : "max", ...(erase ? { erase: true } : {}), ...(row.pixel ? { pixel: true } : {}) };
+  // 屏幕上的中心线 → 表面上的路。定了型的点（frozenCount 之前）不再变，算过的留着
+  const pf = at.pf, vp = at.vp, sample = at;
+  const cache: { x: number; y: number; hit: readonly number[] | null }[] = [];
+  const placer: StrokeFeelPlacer = {
+    dim: 3, unit,
+    place(cx, cy, cp, count): StrokeFeelPath {
+      const pts: (readonly number[] | null)[] = [];
+      for (let i = 0; i < count; i++) {
+        const c = cache[i];
+        if (c && c.x === cx[i] && c.y === cy[i]) { pts.push(c.hit); continue; }
+        const r = layerRayOf(ctx, { ...sample, pf, vp }, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r) : null;
+        cache[i] = { x: cx[i], y: cy[i], hit: h ? h.at : null };
+        pts.push(cache[i].hit);
+      }
+      // 没打中的点去掉；去掉的点两边断开
+      const keep: number[] = [], brk: boolean[] = [];
+      let gap = false;
+      for (let i = 0; i < count; i++) { if (!pts[i]) { gap = true; continue; } brk.push(gap && keep.length > 0); keep.push(i); gap = false; }
+      return { dim: 3, count: keep.length, coord: (i, k) => pts[keep[i]]![k], pressure: (i) => cp[keep[i]], breakBefore: (i) => brk[i] === true } as StrokeFeelPath;
+    },
+  };
+  const feel = openStrokeFeel({ preset: kernelPresetOf(row, hardness) as unknown as KernelBrushPreset, size, placer, first: sampleOf(at) });
+  let lastAdded: PointerSample = at, finished = false;
+  const strokeOf = (tips: Float64Array): ApiCall => {
+    if (opacity < 1) for (let i = 4; i < tips.length; i += TIP_STRIDE) tips[i] *= opacity;
+    return { name: "paint.stroke", args: { asset: layer, semantic: target, tips, brush } };
+  };
+  const feed = (s: PointerSample): void => { if (finished || s === lastAdded || (s.x === lastAdded.x && s.y === lastAdded.y)) return; feel.add(sampleOf(s)); lastAdded = s; };
+  return {
+    label: erase ? "擦" : "画",
+    frame: () => null,
+    append(_c, s) {
+      feed(s);
+      const t = feel.take();
+      return { keep: t.keep.length ? [strokeOf(t.keep)] : [], tail: t.tail.length ? [strokeOf(t.tail)] : [] };
+    },
+    lift(_c, s) { feed(s); if (!finished) { feel.finish(); finished = true; } return false; },
+    more: () => false,
+    said(_c, comments) {
+      const c = comments.find((x) => x.code === "uvPolicyManual" || x.code === "uvPolicyNotAssigned" || x.code === "paintFacesNotStored");
+      if (!c) return;
+      return c.code === "paintFacesNotStored" ? "有几张面算出来的、不在存着的网格里，没画上" : "这个 UV map 是手动的：笔碰到没有位置的面画不上，先展 UV";
+    },
+  };
+}
+
+/** 停着的时候：光标处画一圈笔的大小（屏幕上的圆 = 空间里那个球的轮廓；贴着表面画是另一刀，工单第五节第 13 条）。 */
+function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetRow[]): void {
+  const layer = ctx.layer, o = ctx.config.options, row = presetOf(rows, o.brush);
+  let r = Math.max(1, Number(o.size ?? row.size)) / 2;
+  if (row.pixel && layer !== null) {
+    const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
+    r = st.kind === "ready" && px ? (Math.max(1, Number(o.pixelSize ?? 1)) / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY)) / px / 2 : 0;
+  }
+  if (r < 1.5) { ctx.area(null); return; }
+  const pts = Array.from({ length: 33 }, (_, i) => ({ x: at.x + r * cos((i / 32) * 2 * Math.PI), y: at.y + r * sin((i / 32) * 2 * Math.PI) }));
+  ctx.area(pts);
+}
+
+const quickActions = (erase: boolean) => [
+  { id: PAINT_TOGGLE_ERASER, label: erase ? "画笔" : "橡皮", icon: erase ? "pencil" : "eraser", hint: erase ? "换回画笔（E）" : "换成橡皮（E）" },
+  { id: PAINT_EYEDROPPER, label: "吸管", icon: "eyedropper", hint: "下一下在模型上点哪里，就取哪里的颜色（Shift+X、I）" },
+];
+
+export const PAINT_PEN_TOOL: ToolClass = {
+  id: PAINT_PEN,
+  premise: brushPremise,
+  mode: { kind: "no-selection-command", quickActions: quickActions(false), begin: (ctx, at) => openBrushGesture(ctx, at, PEN_PRESETS, false), hover: (ctx, at) => brushHover(ctx, at, PEN_PRESETS),
+    keys: { any: [{ keys: "拖", does: "画" }, { keys: "[ ]", does: "笔小一点 / 大一点" }, { keys: "E", does: "换成橡皮" }, { keys: "Shift+X", does: "吸管" }] } },
+};
+export const PAINT_ERASER_TOOL: ToolClass = {
+  id: PAINT_ERASER,
+  premise: brushPremise,
+  mode: { kind: "no-selection-command", quickActions: quickActions(true), begin: (ctx, at) => openBrushGesture(ctx, at, ERASER_PRESETS, true), hover: (ctx, at) => brushHover(ctx, at, ERASER_PRESETS),
+    keys: { any: [{ keys: "拖", does: "擦" }, { keys: "[ ]", does: "橡皮小一点 / 大一点" }, { keys: "E", does: "换回画笔" }] } },
+};
+
+// ───── 吸管
+
+function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
+  const layer = ctx.layer;
+  if (layer === null) return null;
+  const st = paintTargetState(ctx.reader, layer, ctx.paintTarget);
+  if (st.kind !== "ready") { ctx.hint("这一层没有能取颜色的画布"); return null; }
+  const ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.uv) : null;
+  if (!hit || !hit.uv) { ctx.hint("点在模型上取颜色"); return null; }
+  const c = sampleImageColor(ctx.reader, st.image, hit.uv[0], hit.uv[1]);
+  if (!c || c[3] === 0) { ctx.hint("这里还没画东西"); return null; }
+  const hex = rgbToHex(c[0], c[1], c[2]);
+  return { label: "吸颜色", frame: () => null, options: () => [{ tool: PAINT_PEN, key: "color", value: hex }], settled: () => `取了颜色 ${hex}` };
+}
+export const EYEDROPPER_TOOL: ToolClass = {
+  id: EYEDROPPER,
+  mode: { kind: "no-selection-command", begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
+  shortcut: { kind: "direct-command" },
+};
+
+export const PAINT_TOOLS: readonly ToolClass[] = [PAINT_PEN_TOOL, PAINT_ERASER_TOOL, EYEDROPPER_TOOL];
+/** 进一个模式拿哪一把（user 12-13「每个模式进去是选默认（鼠标，画笔），而不是记上次工具」）。 */
+export const PAINT_DEFAULT_TOOL = PAINT_PEN;

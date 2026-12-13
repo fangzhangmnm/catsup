@@ -83,12 +83,13 @@ const TRANSFORM_CMD = defineCommand({
     scene: SCENE, active_path: LAYER,
     transform: { schema: TRANSFORM_SCHEMA, doc: "What to do; a key left out is not done." },
     pivot: { schema: VEC3_SCHEMA, optional: true, doc: "The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin)." },
+    correct_face_attributes: { schema: { kind: "boolean" }, optional: true, doc: "Correct Face Attributes (as in Blender), passed to the geometry's transform command for the selected points / edges / faces: corner values declared linear follow where the moved points now lie. Parts are not affected. Default: the geometry's own default." },
   },
   run(ctx, a, comment) {
     const C = "selection.transform", h = held(C, ctx, a.scene, a.active_path);
     const more = { transform: a.transform, ...(a.pivot !== undefined ? { pivot: a.pivot } : {}) };
     const el = elementCommand(ctx, C, "transform", h, comment, h.sel.parts.length > 0);
-    if (el) callGeometry(ctx, el.name, { ...el.elements, ...more });
+    if (el) callGeometry(ctx, el.name, { ...el.elements, ...more, ...(a.correct_face_attributes !== undefined ? { correct_face_attributes: a.correct_face_attributes } : {}) });
     if (h.sel.parts.length) call(ctx, { name: "part.transform", args: { owner: h.sel.owner, parts: [...h.sel.parts], ...more } });
   },
 });

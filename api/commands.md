@@ -19,7 +19,7 @@ API 总的号：2.0.0
 - `modifier` 2.1.0（系统层）
 - `paint` 2.2.0（系统层）
 - `part` 2.1.0（系统层）
-- `selection` 2.1.0（系统层）
+- `selection` 2.2.0（系统层）
 - `uv` 2.0.0（系统层）
 - `doc` 2.0.0（在文档外面）
 
@@ -1426,6 +1426,7 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
       - `axis`（必有）：tuple [number, number, number] — Not zero; need not be unit length.
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).
+  - `correct_face_attributes`（可省）：boolean — Correct Face Attributes (as in Blender), passed to the geometry's transform command for the selected points / edges / faces: corner values declared linear follow where the moved points now lie. Parts are not affected. Default: the geometry's own default.
 
 ### uv.pack
 

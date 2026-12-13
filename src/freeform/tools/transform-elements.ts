@@ -34,6 +34,7 @@ export const FREEFORM_TRANSFORM_ELEMENTS: TransformElements = {
   },
   alignTo: freeformAlignTo,
   matrixCall: (layer, rows, xform) => ({ name: "mesh.transform_points", args: { asset: layer, points: [...rows], matrix: [...xform] } }),
+  correctFaceAttributes: (c) => (c.name === "mesh.transform_points" ? { name: c.name, args: { ...c.args, correct_face_attributes: true } } : c.name === "mesh.move_points" ? { name: c.name, args: { ...c.args, correct_face_attributes: true } } : c.name === "mesh.transform" ? { name: c.name, args: { ...c.args, correct_face_attributes: true } } : c),
   soft(ctx, layer, toWorld, rows, viewDir): SoftSelection | null {
     const view = meshViewOf(ctx.reader, layer);
     if (!view) return null;

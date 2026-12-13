@@ -288,7 +288,7 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
    由 quick-panel.ts 照实际的高写进 --quick-reserve（多行时跟着长）；一行（4 + 40 + 4）时是 70，量过见 scripts/probe-menu-key-shot.mjs */
 :is(.hud-quick-panel, .hud-menu-key) .tb-btn { position: relative; width: 40px; height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
 :is(.hud-quick-panel, .hud-menu-key) .tb-btn .icon-cell-label { font-size: 9px; line-height: 1; max-width: 38px; }
-.hud-quick-panel .tb-btn.osk-latch.held { background: var(--accent); color: #fff; }
+.hud-quick-panel .tb-btn.osk-latch.held, .hud-quick-panel .tb-btn.osk-tap.held { background: var(--accent); color: #fff; }
 /* 顶栏的右键钮（绘制工单第 19 刀）：排在「层级 · 物体 · 模式」后面，和左上那几颗方钮一个样子（.hud-topleft .tb-btn） */
 .hud-menu-key { display: flex; }
 .hud-menu-key[hidden] { display: none; }

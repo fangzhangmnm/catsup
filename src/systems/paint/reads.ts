@@ -24,7 +24,7 @@ export interface PaintFinalSurface {
 /** 每一格归谁：这个定义的这一列的那一份；不是形状、列不在、算不了 = null。 */
 export const texelOwners = (C: CommandContext, asset: Guid, column: string): TexelOwnersOf | null => texelOwnersOf(C.derivedData).of(asset, column);
 /** 最后那一份的表面；这样东西不是形状、三角形读不懂 = null。 */
-export function finalSurface(C: CommandContext, asset: Guid, column: string): PaintFinalSurface | null {
+export function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid, column: string): PaintFinalSurface | null {
   const mesh = finalTriMeshOf(C.derivedData, asset);
   if (mesh === null || typeof mesh === "string") return null;
   const d = derivedAttributesOf(C.derivedData).get(asset), origin = d.origin("final", "face");
