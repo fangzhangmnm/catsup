@@ -202,7 +202,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
         repeat: (v, now) => { const x = Number(v.along); setFlags(v); return Number.isFinite(x) ? again(now, { along: x }, repOf(v)) : null; } };
       return {
         title,
-        fields: [{ key: "x", def: { ...len("X", d.off.x), onBar: true } as OptionDef }, { key: "y", def: { ...len("Y", d.off.y), onBar: true } as OptionDef }, { key: "z", def: { ...len("Z", d.off.z), onBar: true } as OptionDef }, ...stepsField, ...flags],   // 三个轴都露在马后炮的条上（UX 表第 43 件）
+        fields: [{ key: "x", def: { ...len("X", d.off.x), pinned: "bar" } as OptionDef }, { key: "y", def: { ...len("Y", d.off.y), pinned: "bar" } as OptionDef }, { key: "z", def: { ...len("Z", d.off.z), pinned: "bar" } as OptionDef }, ...stepsField, ...flags],   // 三个轴都露在马后炮的条上（UX 表第 43 件）
         values: { x: d.off.x, y: d.off.y, z: d.off.z, steps: r0?.n ?? 1, ...flagValues },
         changed(v) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }, r = repOf(v); setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) && r ? callsFor({ off: o }, r) : null; },
         repeat(v, now) { const o = { x: Number(v.x), y: Number(v.y), z: Number(v.z) }; setFlags(v); return [o.x, o.y, o.z].every(Number.isFinite) ? again(now, { off: o }, repOf(v)) : null; },

@@ -4,20 +4,38 @@ export interface Modifiers {
     ctrl?: boolean;
     shift?: boolean;
 }
-/** 各种选项共有的两条露不露规矩（2026-10-30 从 number / bool 各自那条收到一处）。 */
-interface OptionShown {
-    /** 只在这几个工作台露（软边橡皮的「最大角度」只管硬表面：网格体的边是拓扑，标平滑不看角度；移动的「复制」自由建模的移动不认）。 */
-    readonly modes?: readonly string[];
+/** 一个选项露不露要看的上下文（绘制工单第 19 刀，2026-12-12）：交互内核每一刻算一份，声明里的 when 写「这一格取哪几个值时露」。
+ *  加一种按上下文的条件 = 这里多一格、交互内核算它（optionContext 那一处），声明照旧只写值。 */
+export interface OptionContext {
+    /** 现在的工作台（模式）。 */
+    readonly mode: string;
+    /** 这一层选区的样子（selectionShape 算）。 */
+    readonly selection: SelectionShape;
+    /** 这一层（正在编辑的那一层）的 image_mapping 里有没有带 image 的项。 */
+    readonly layerHasImage: boolean;
+}
+/** 看上下文的露不露：写了的每一格都要满足（这一格的值在列出的几个里）；不写 = 不看那一格。 */
+export type OptionWhen = {
+    readonly [K in keyof OptionContext]?: readonly OptionContext[K][];
+};
+/** 一个选项常驻在哪（绘制工单第 19 刀，2026-12-12；原来的 onBar、elsewhere 并进来）：
+ *  quick = 快捷按键面板（左上）；fader = 推子组（左栏右边的竖推子，只许数值的选项）；bar = 工具仪表盘的条上。
+ *  不写 = 只在「…」里。「…」里永远全有（不在条上的都在，快捷按键面板、推子组上的也在）。马后炮的参数也用 bar：标了 = 折叠时也露（一个都没标 = 露第一个）。 */
+export type OptionPinned = "quick" | "fader" | "bar";
+/** 各种选项共有的露不露、摆在哪的规矩（2026-10-30 从 number / bool 各自那条收到一处）。P = 这一种选项能常驻在哪（推子只给数值的）。 */
+interface OptionShown<P extends OptionPinned = "quick" | "bar"> {
     /** 只在同一组里另一个选项取这几个值时才露（拉出的「锁比例」只给平的形状；手柄的「朝向」只在手柄开着时；bool 按 "true" / "false" 比）。 */
     readonly shownWhen?: {
         readonly key: string;
         readonly in: readonly string[];
     };
-    /** 这个选项有自己的控件、不进工具条（画画的大小 / 浓度 = 左栏 dial 那两根竖滑条，1-7）。值、存法照旧在这张表里。 */
-    readonly elsewhere?: boolean;
-    /** 只在选区是这几种样子时露（user 11-28「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」；Claude Opus 5.5）。
-     *  选区的样子 = 现在这一层里选中的最高那种图元：有面 = face；没面有边 = edge；只有点 = point；什么都没选 = empty（selectionShape 算）。不写 = 不看选区。 */
-    readonly forSelection?: readonly SelectionShape[];
+    /** 看上下文才露（原来的 modes、forSelection 并进来，2026-12-12）：
+     *  mode = 只在这几个工作台露（软边橡皮的「最大角度」只管硬表面；移动的「复制」自由建模的移动不认）；
+     *  selection = 只在选区是这几种样子时露（user 11-28「让工具条跟着这一下要做的事换：选了面就露插入的开关，选了边或点就露倒角的选项」）；
+     *  layerHasImage = 只在这一层有 / 没有画时露。 */
+    readonly when?: OptionWhen;
+    /** 常驻在哪（见 OptionPinned）。 */
+    readonly pinned?: P;
     /** 几把工具共用一个值（2026-11-28 Claude Opus 5.5；Blender 的工具设置那一类：软选择是移动 / 旋转 / 缩放共用的，以后的变换中心、吸附同理）：
      *  值不存在这把工具那一行，存在名字叫 share 的那一行（工作台 tool_options 里和工具并列的一行）；读写只经下面那几个纯函数，工具和工具条不用知道。
      *  同一个 share 里同名的选项在每把工具的表里要写成一样（守卫 test/tool-config.test.ts）。 */
@@ -25,8 +43,6 @@ interface OptionShown {
     /** 这个选项在配置组里的键名（存进文件的名字；2026-12-11 改名施工，用语规范 F05：配置组的字段不重复组名、一律 snake_case）。不写 = 和表里的键一样。
      *  表里的键是一把工具平铺的一行里的名字（几组共用的选项和工具自己的选项并排，所以带着组名）；存的时候照这一格。 */
     readonly stored?: string;
-    /** 工具仪表盘上露在条上（UX 表第 43 件，2026-12-02）：不写 = 收进「…」（user 12-02「没上条的选项无脑放」）。马后炮的参数同一个记号：标了 = 折叠时也露（一个都没标 = 露第一个）。 */
-    readonly onBar?: true;
     /** 「…」里归哪一节（节的名字就是小标题；UX 表第 43 件，user 12-02「工具可以声明顺序和分组」）：不写 = 不分节。先后 = 在表里写的先后；同一节写散了也排在一起，排在它第一次出现的地方。 */
     readonly section?: string;
     /** 合租一个盒子（UX 表第 86 件，2026-12-03；user「这三个我建议合租一个盒子」「那个吸铁石点开才是选项」）：同一个名字的几格是一盒；条上只露第一个上条的那一格（总开关），
@@ -63,7 +79,7 @@ export interface EnumOption extends OptionShown {
         readonly ctrlShift?: string;
     };
 }
-export interface NumberOption extends OptionShown {
+export interface NumberOption extends OptionShown<OptionPinned> {
     readonly kind: "number";
     readonly label: string;
     readonly def: number;
@@ -179,7 +195,7 @@ export declare const AXIS_LOCK_DISCLOSURE: {
     readonly def: "none";
     readonly scope: "session";
     readonly section: "对齐";
-    readonly onBar: true;
+    readonly pinned: "bar";
 };
 /** 改轴钮（UX 表第 76 件，2026-12-03；user「编辑轴需要一个单独好按的按钮」「先放仪表盘试一下吧」）：工具仪表盘条上单独一格，挨着朝向、变换中心。
  *  不是配置：值 = 底座这一刻是不是等着改轴；改它 = 交互内核转给底座（配置组写保留的 AXIS_EDIT_GROUP，同马后炮）。 */
@@ -190,7 +206,7 @@ export declare const AXIS_EDIT_TOGGLE: {
     readonly scope: "session";
     readonly icon: "axis-edit";
     readonly section: "把手";
-    readonly onBar: true;
+    readonly pinned: "bar";
 };
 /** 一行选项里的拾取范围（PICK 那三个开关）：这把工具没有这三个开关 = null（不限）；全关 = 当全开 = null。 */
 export declare function pickKindsOf(row: Readonly<Record<string, OptionValue>>): {
@@ -263,9 +279,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -276,9 +294,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -292,7 +312,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly individual: {
@@ -300,7 +322,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "各自";
             readonly def: false;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "插入";
         };
         readonly even: {
@@ -308,7 +332,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "等宽";
             readonly def: true;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "插入";
         };
         readonly relative: {
@@ -316,7 +342,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "按边长";
             readonly def: false;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "插入";
         };
         readonly boundary: {
@@ -328,7 +356,9 @@ export declare const TOOL_OPTIONS: {
                 readonly key: "individual";
                 readonly in: readonly ["false"];
             };
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "插入";
         };
         readonly edgeRail: {
@@ -341,7 +371,9 @@ export declare const TOOL_OPTIONS: {
                 readonly key: "individual";
                 readonly in: readonly ["false"];
             };
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "插入";
         };
         readonly outset: {
@@ -353,7 +385,9 @@ export declare const TOOL_OPTIONS: {
                 readonly key: "individual";
                 readonly in: readonly ["false"];
             };
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "插入";
         };
         readonly selectOuter: {
@@ -362,7 +396,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "选外圈";
             readonly def: false;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "插入";
         };
     };
@@ -391,7 +427,9 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "offset";
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "倒角";
         };
         readonly bevelSegments: {
@@ -403,7 +441,9 @@ export declare const TOOL_OPTIONS: {
             readonly max: 1000;
             readonly step: 1;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "倒角";
         };
         readonly bevelProfile: {
@@ -415,7 +455,9 @@ export declare const TOOL_OPTIONS: {
             readonly max: 1;
             readonly step: 0.05;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "倒角";
         };
         readonly bevelClamp: {
@@ -424,7 +466,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "夹住重叠";
             readonly def: false;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "倒角";
         };
         readonly bevelLoopSlide: {
@@ -433,7 +477,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "沿边滑";
             readonly def: true;
             readonly scope: "session";
-            readonly forSelection: readonly ["edge"];
+            readonly when: {
+                readonly selection: readonly ["edge"];
+            };
             readonly section: "倒角";
         };
         readonly bevelMiterOuter: {
@@ -452,7 +498,9 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "sharp";
             readonly scope: "session";
-            readonly forSelection: readonly ["edge"];
+            readonly when: {
+                readonly selection: readonly ["edge"];
+            };
             readonly section: "倒角";
         };
         readonly bevelMiterInner: {
@@ -468,7 +516,9 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "sharp";
             readonly scope: "session";
-            readonly forSelection: readonly ["edge"];
+            readonly when: {
+                readonly selection: readonly ["edge"];
+            };
             readonly section: "倒角";
         };
         readonly bevelSpread: {
@@ -487,7 +537,9 @@ export declare const TOOL_OPTIONS: {
                 readonly key: "bevelMiterInner";
                 readonly in: readonly ["arc"];
             };
-            readonly forSelection: readonly ["edge"];
+            readonly when: {
+                readonly selection: readonly ["edge"];
+            };
             readonly section: "倒角";
         };
         readonly bevelVmesh: {
@@ -503,7 +555,9 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "adj";
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "倒角";
         };
         readonly bevelMarkSeam: {
@@ -512,7 +566,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "标接缝";
             readonly def: false;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "倒角";
         };
         readonly bevelMarkSharp: {
@@ -521,7 +577,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "标硬边";
             readonly def: false;
             readonly scope: "session";
-            readonly forSelection: readonly SelectionShape[];
+            readonly when: {
+                readonly selection: readonly SelectionShape[];
+            };
             readonly section: "倒角";
         };
     };
@@ -536,9 +594,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -549,9 +609,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -562,9 +624,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -578,7 +642,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly orient: {
@@ -615,9 +681,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "object";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
@@ -646,9 +714,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "center";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
@@ -658,9 +728,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -670,9 +742,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -682,9 +756,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
     };
     /** 刀：落点吸到光标下的点和边是常驻的（user 2026-12-03 晚「刀必须吸到点和边」），没有「吸到几何」那一格；吸附开着、勾了取整 = 边上的刀点从近的那一头量、取吸附长度的整数倍（UX 表第 86 件）。 */
@@ -696,9 +772,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -709,9 +787,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -725,7 +805,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
     };
@@ -753,9 +835,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -765,9 +849,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -777,9 +863,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly mode: {
             readonly kind: "enum";
@@ -807,7 +895,7 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "replace";
             readonly scope: "session";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         /** 空处拖 = 框 / 套索（账本 UX5「套索要进 0.16」；2026-10-28 Claude Opus 5.5）：选择工具和自由建模的操作工具（没选区时空处拖）共用这一项（share）。布尔默认照 stance.ts BOOLEAN_DEFAULT（鼠标：框 = 替换、套索 = 加）。 */
         readonly drag: {
@@ -832,7 +920,7 @@ export declare const TOOL_OPTIONS: {
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
     };
     readonly move: {
@@ -858,7 +946,7 @@ export declare const TOOL_OPTIONS: {
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
         readonly slide: {
@@ -866,7 +954,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "沿边滑";
             readonly def: false;
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
         };
         /** 移动的「复制」开关（DT14，user 2026-10-25「平板上想一下如何复制move，我觉得可以算到move的context menu里面可以开复制」）：开着 = 每次移动都是复制（锁住式，平板没有 Ctrl）；键盘 Ctrl / Alt 照旧临时复制。 */
         readonly copy: {
@@ -874,7 +964,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "复制";
             readonly def: false;
             readonly scope: "session";
-            readonly modes: readonly ["geometry", "verify", "object"];
+            readonly when: {
+                readonly mode: readonly ["geometry", "verify", "object"];
+            };
         };
         readonly lock: {
             readonly kind: "bool";
@@ -883,9 +975,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -896,9 +990,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -909,9 +1005,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -925,7 +1023,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly orient: {
@@ -962,9 +1062,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "object";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
@@ -993,9 +1095,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "center";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
@@ -1005,9 +1109,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -1017,9 +1123,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -1029,9 +1137,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
@@ -1056,6 +1166,7 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly share: "proportional";
             readonly section: "软选择";
+            readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1149,7 +1260,7 @@ export declare const TOOL_OPTIONS: {
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
         readonly copy: {
@@ -1157,7 +1268,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "复制";
             readonly def: false;
             readonly scope: "session";
-            readonly modes: readonly ["geometry", "verify", "object"];
+            readonly when: {
+                readonly mode: readonly ["geometry", "verify", "object"];
+            };
         };
         readonly lock: {
             readonly kind: "bool";
@@ -1166,9 +1279,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -1179,9 +1294,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -1192,9 +1309,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -1208,7 +1327,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly orient: {
@@ -1245,9 +1366,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "object";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
@@ -1276,9 +1399,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "center";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
@@ -1288,9 +1413,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -1300,9 +1427,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -1312,9 +1441,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
@@ -1339,6 +1470,7 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly share: "proportional";
             readonly section: "软选择";
+            readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1432,7 +1564,7 @@ export declare const TOOL_OPTIONS: {
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly lock: {
             readonly kind: "bool";
@@ -1441,9 +1573,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -1454,9 +1588,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -1467,9 +1603,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -1483,7 +1621,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly orient: {
@@ -1520,9 +1660,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "object";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
@@ -1551,9 +1693,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "center";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
@@ -1563,9 +1707,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -1575,9 +1721,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -1587,9 +1735,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
@@ -1614,6 +1764,7 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly share: "proportional";
             readonly section: "软选择";
+            readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -1694,7 +1845,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "加边（原来那圈边留着）";
             readonly def: false;
             readonly scope: "session";
-            readonly modes: readonly ["geometry"];
+            readonly when: {
+                readonly mode: readonly ["geometry"];
+            };
         };
         readonly extrudeMode: {
             readonly stored: "mode";
@@ -1720,7 +1873,9 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "region";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
         };
         readonly extrudeEven: {
             readonly stored: "even";
@@ -1729,7 +1884,9 @@ export declare const TOOL_OPTIONS: {
             readonly label: "等厚";
             readonly def: false;
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly shownWhen: {
                 readonly key: "extrudeMode";
                 readonly in: readonly ["normals"];
@@ -1742,9 +1899,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -1755,9 +1914,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -1768,9 +1929,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -1784,7 +1947,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly pickVerts: {
@@ -1795,9 +1960,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -1807,9 +1974,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -1819,9 +1988,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
     };
     /** 膨胀 / 收缩（自由建模，id = shrink；Blender Shrink / Fatten，2026-12-08）：等厚 = Blender 的 Offset Even（默认关）。吸附只有总开关、吸到几何、取整（没有锁轴：每个点沿自己的法向）。 */
@@ -1833,9 +2004,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -1846,9 +2019,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -1859,9 +2034,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -1875,7 +2052,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly even: {
@@ -1883,9 +2062,11 @@ export declare const TOOL_OPTIONS: {
             readonly label: "等厚";
             readonly def: false;
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "膨胀";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
@@ -1895,9 +2076,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -1907,9 +2090,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -1919,9 +2104,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
     };
     /** 自由建模的删除（user 10-30「自由建模里面shift是溶解」+「2同意」再点钮切做法）：删除 / 溶解（不开洞）；按住 Shift = 这里选的反面。硬表面的橡皮不用它。 */
@@ -1999,9 +2186,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -2012,9 +2201,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -2025,9 +2216,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -2041,7 +2234,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
     };
@@ -2086,14 +2281,16 @@ export declare const TOOL_OPTIONS: {
             readonly def: "box";
             readonly scope: "session";
             readonly share: "select_drag";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly copy: {
             readonly kind: "bool";
             readonly label: "复制";
             readonly def: false;
             readonly scope: "session";
-            readonly modes: readonly ["geometry", "verify", "object"];
+            readonly when: {
+                readonly mode: readonly ["geometry", "verify", "object"];
+            };
         };
         readonly lock: {
             readonly kind: "bool";
@@ -2102,9 +2299,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-master";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGeometry: {
@@ -2115,9 +2314,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-geometry";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapToGrid: {
@@ -2128,9 +2329,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "snap-to-grid";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
-            readonly onBar: true;
+            readonly pinned: "bar";
             readonly box: "snap";
         };
         readonly snapLength: {
@@ -2144,7 +2347,9 @@ export declare const TOOL_OPTIONS: {
             readonly def: string;
             readonly scope: "session";
             readonly share: "snap";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "对齐";
         };
         readonly orient: {
@@ -2181,9 +2386,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "object";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pivot: {
             readonly kind: "enum";
@@ -2212,9 +2419,11 @@ export declare const TOOL_OPTIONS: {
             }];
             readonly def: "center";
             readonly scope: "session";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "把手";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickVerts: {
             readonly stored: "points";
@@ -2224,9 +2433,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-vertex";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickEdges: {
             readonly stored: "edges";
@@ -2236,9 +2447,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-edge";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly pickFaces: {
             readonly stored: "faces";
@@ -2248,9 +2461,11 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly icon: "select-face";
             readonly share: "pick";
-            readonly modes: readonly ["freeform"];
+            readonly when: {
+                readonly mode: readonly ["freeform"];
+            };
             readonly section: "拾取范围";
-            readonly onBar: true;
+            readonly pinned: "bar";
         };
         readonly proportional: {
             readonly stored: "enabled";
@@ -2275,6 +2490,7 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly share: "proportional";
             readonly section: "软选择";
+            readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2401,7 +2617,9 @@ export declare const TOOL_OPTIONS: {
             readonly step: 1;
             readonly unit: "°";
             readonly scope: "session";
-            readonly modes: readonly ["geometry"];
+            readonly when: {
+                readonly mode: readonly ["geometry"];
+            };
         };
     };
     /** 软编辑笔刷（鼓起 / 抹平 / 压平，2026-10-29 Opus 5.5）：一下刷多少；半径和软选择共用。 */
@@ -2442,7 +2660,7 @@ export declare const TOOL_OPTIONS: {
             readonly step: 1;
             readonly unit: "像素";
             readonly scope: "doc";
-            readonly elsewhere: true;
+            readonly pinned: "fader";
         };
         readonly opacity: {
             readonly kind: "number";
@@ -2452,7 +2670,7 @@ export declare const TOOL_OPTIONS: {
             readonly max: 1;
             readonly step: 0.05;
             readonly scope: "doc";
-            readonly elsewhere: true;
+            readonly pinned: "fader";
         };
         readonly hardness: {
             readonly kind: "number";
@@ -2474,7 +2692,7 @@ export declare const TOOL_OPTIONS: {
             readonly step: 1;
             readonly unit: "像素";
             readonly scope: "doc";
-            readonly elsewhere: true;
+            readonly pinned: "fader";
         };
         readonly opacity: {
             readonly kind: "number";
@@ -2484,7 +2702,7 @@ export declare const TOOL_OPTIONS: {
             readonly max: 1;
             readonly step: 0.05;
             readonly scope: "doc";
-            readonly elsewhere: true;
+            readonly pinned: "fader";
         };
         readonly hardness: {
             readonly kind: "number";
@@ -2549,6 +2767,13 @@ export declare function wheelOption(tool: string): {
 } | null;
 /** 全是默认值的一行（没有配置的时候用：测试、没递配置的底座）。 */
 export declare const defaultRow: (tool: string) => Record<string, OptionValue>;
-/** 条上露哪几格（表里声明的顺序）：住别处的（elsewhere）不露、shownWhen 不满足的不露、modes 不含这个工作台的不露、forSelection 不含选区现在的样子的不露。 */
-export declare function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, mode: string, sel: SelectionShape): OptionEntry[];
+/** 一格在这一刻露不露：同组另一个选项的值（shownWhen）、上下文（when）都满足才露。 */
+export declare function shownIn(def: OptionDef, row: Readonly<Record<string, OptionValue>>, ctx: OptionContext): boolean;
+/** 这一刻露的几格（表里声明的顺序）：shownWhen、when 不满足的不露。摆在哪（pinned）由拿到的人分。 */
+export declare function optionEntries(tool: string, row: Readonly<Record<string, OptionValue>>, ctx: OptionContext): OptionEntry[];
+/** 声明里 pinned 写错的地方（守卫 test/tool-config.test.ts）：推子只许数值的选项。类型上已经拦着，这里拦绕过类型拼出来的表。 */
+export declare function pinnedProblems(table: Readonly<Record<string, Readonly<Record<string, {
+    readonly kind: string;
+    readonly pinned?: string;
+}>>>>): string[];
 export {};

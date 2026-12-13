@@ -38,13 +38,14 @@ export function mountVSlider(parent: HTMLElement, o: VSliderOpts): VSlider {
   el.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
-    drag = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch { /* 指针已经没了 / 合成事件：照常拖，松手靠下面 window 那层 */ } el.focus({ preventScroll: true });
+    drag = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch { /* 指针已经没了 / 合成事件：照常拖，松手靠这根上的 pointerup */ } el.focus({ preventScroll: true });
     o.onStart?.(); showBubble(true); set(o.fromPos(posOfY(e.clientY)));
   });
   el.addEventListener("pointermove", (e) => { if (drag !== e.pointerId) return; set(o.fromPos(posOfY(e.clientY))); });
   const end = (e: PointerEvent): void => { if (drag !== e.pointerId) return; drag = null; hideAt = performance.now() + 1500; setTimeout(render, 1550); o.onEnd?.(); };
   for (const t of ["pointerup", "pointercancel", "lostpointercapture"] as const) el.addEventListener(t, end);
-  for (const t of ["pointerup", "pointercancel"] as const) window.addEventListener(t, end);   // 第二层：捕获没抓住（老浏览器 / 指针被系统抢走）时松手也收（end 只认按下的那根指针）
+  // 原来这里还有第二层：在 window 上听松手（捕获没抓住时也收）。2026-12-12 拿掉（Claude Opus 5.5，绘制工单第 19 刀：推子组接进新程序）：新程序里输入只在输入模块听，
+  //   整页上听指针由守卫 test/input-listen-guard.test.ts 拦；松手靠 setPointerCapture 加 lostpointercapture（指针被系统抢走时浏览器发它）。
   el.addEventListener("keydown", (e) => {
     const dir = e.key === "ArrowUp" || e.key === "PageUp" ? 1 : e.key === "ArrowDown" || e.key === "PageDown" ? -1 : 0;
     if (dir) { e.preventDefault(); e.stopPropagation(); let v = o.value(); for (let i = 0; i < (e.key.startsWith("Page") ? 5 : 1); i++) v = o.step(v, dir as 1 | -1); set(v); flash(); return; }

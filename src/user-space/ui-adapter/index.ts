@@ -16,7 +16,9 @@ import { iconHtml } from "../../app/ui/icon.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import type { AdapterPart } from "./part.ts";
 import { toolbarPart } from "./toolbar.ts";
-import { onScreenKeysPart } from "./on-screen-keys.ts";
+import { quickPanelPart } from "./quick-panel.ts";
+import { menuKeyPart } from "./menu-key.ts";
+import { fadersPart } from "./faders.ts";
 import { contextPopupPart, selectionPagePart } from "./context-popup.ts";
 import { canvasCursorPart } from "./canvas-cursor.ts";
 import { viewColumnPart } from "./view-column.ts";
@@ -49,8 +51,10 @@ export interface UiAdapterPlaces {
   readonly modeSelect: HTMLButtonElement;
   /** 右下角：工具仪表盘一条，马后炮那一格叠在它上方（UX 表第 43 件）。 */
   readonly dashboard: HTMLElement;
-  /** 左上 ☰ 下面那一行屏幕上的键（Shift、「…」；2026-12-11）。 */
-  readonly onScreenKeys: HTMLElement;
+  /** 左上 ☰ 下面：快捷按键面板（绘制工单第 19 刀，2026-12-12；原来是屏幕上的键那一行）。 */
+  readonly quickPanel: HTMLElement;
+  /** 画布外面那一层：推子组的卡片挂在这里（左栏右边，styles.css .fader-bank）。 */
+  readonly stage: HTMLElement;
 }
 
 const NOT_YET = "还没接";
@@ -76,7 +80,7 @@ function chromePart(ui: InteractionUiInterface): AdapterPart {
       const f = tc.take();
       if (f && !f.has("chrome")) return;
       const hidden = ui.display.chrome === "hidden";
-      for (const el of document.querySelectorAll<HTMLElement>(".hud, .hud-topstack, .hud-gizmo, .hud-dash")) el.style.visibility = hidden ? "hidden" : "";
+      for (const el of document.querySelectorAll<HTMLElement>(".hud, .hud-topstack, .hud-gizmo, .hud-dash, .fader-bank")) el.style.visibility = hidden ? "hidden" : "";
     },
     close() { tc.close(); },
   };
@@ -160,7 +164,7 @@ function notYetPart(p: UiAdapterPlaces): AdapterPart {
 /** 装好全部界面零件。交回的一排零件由壳挂到同步点上。
  *  每个零件的 close() 把它装的监听和添的元素收干净：关掉一份文档、照另一份再装一遍，页面上不留上一份的东西（上岸表第 131 件）。 */
 export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键锁住、放开（☰ 下面的 Shift 钮，切换；壳接到输入模块）。不给 = 钮不露。 */ readonly latchKey?: (key: "shift", on: boolean) => void;
-  /** 屏幕上的「…」钮点了一下（交成右键音位；壳接到输入模块）。不给 = 钮不露。 */ readonly tapKey?: (key: "menu") => void }): readonly AdapterPart[] {
+  /** 顶栏的右键钮点了一下（交成右键音位；壳接到输入模块）。不给 = 钮不露。 */ readonly tapKey?: (key: "menu") => void }): readonly AdapterPart[] {
   const { ui, places: p } = d;
   return [
     hierarchyPart({ ui, before: p.modeSelect }),   // 排在「还没接的钮」前面装：左上那一排的先后 = 层级、物件、工作台下拉
@@ -168,7 +172,9 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
     toolbarPart(ui, p.toolbar),
-    onScreenKeysPart(ui, p.onScreenKeys, d.latchKey, d.tapKey),   // ☰ 下面的 Shift、「…」（2026-12-11）
+    menuKeyPart(p.modeSelect, d.tapKey),   // 右键钮：顶栏「层级 · 物体 · 模式」后面（绘制工单第 19 刀；在 notYetPart 之后装，排在工作台下拉后面）
+    quickPanelPart(ui, p.quickPanel, d.latchKey),   // ☰ 下面的快捷按键面板（快捷选项 + 没有键盘时的 Shift 钮）
+    fadersPart(ui, p.stage),   // 推子组：左栏右边
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),
     selectionPagePart({ ui, canvas: p.canvas }),

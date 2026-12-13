@@ -26,7 +26,7 @@ function loadPlaywright() {
 }
 
 /** 打包、起服务、开页面。out = 截图放哪（打出来的包也放这里）。交回 page 和一套小函数；用完 close()。 */
-export async function openShot(out, { viewport = { width: 800, height: 600 } } = {}) {
+export async function openShot(out, { viewport = { width: 800, height: 600 }, deviceScaleFactor = 1 } = {}) {   // deviceScaleFactor：给人看的截图写 2（2026-12-12 加）
   mkdirSync(out, { recursive: true });
   const bundle = path.join(out, "boot.mjs");
   execFileSync(path.join(repo, "tools/esbuild/esbuild"), [path.join(repo, "src/app/boot.ts"), "--bundle", "--format=esm", "--target=es2020", `--outfile=${bundle}`,
@@ -46,7 +46,7 @@ export async function openShot(out, { viewport = { width: 800, height: 600 } } =
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const errors = [], fails = [];
-  const page = await browser.newPage({ viewport });
+  const page = await browser.newPage({ viewport, deviceScaleFactor });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (c) => { if (c.type() === "error") errors.push(`console.error: ${c.text()}`); });
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: "load" });

@@ -316,7 +316,7 @@ export interface ToolGesture {
   lastStepEdit?(ctx: ToolCtx): LastStepEdit | null;
 }
 /** 马后炮的一份：这一步的名字、能改的参数（带键名，键 = values 的键）、现在的值、换参数之后交哪串调用。
- *  参数的声明和工具选项同一种（OptionDef）：onBar = 折叠时也露在条上（没有一个标 = 露第一个）；section = 「…」里归哪一节；先后 = fields 的先后（UX 表第 43 件）。 */
+ *  参数的声明和工具选项同一种（OptionDef）：pinned: "bar" = 折叠时也露在条上（没有一个标 = 露第一个）；section = 「…」里归哪一节；先后 = fields 的先后（UX 表第 43 件）。 */
 export interface LastStepEdit {
   readonly title: string;
   readonly fields: readonly { readonly key: string; readonly def: OptionDef }[];

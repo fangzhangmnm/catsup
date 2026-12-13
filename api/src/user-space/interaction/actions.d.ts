@@ -6,7 +6,7 @@ import type { ToolBase, ToolDoc } from "../tools/base.ts";
 import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { type SelectionShape } from "../../controller/tool-options.ts";
+import { type OptionContext } from "../../controller/tool-options.ts";
 import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { type Said } from "./command-say.ts";
 /** 文档上用到的口（document 只由 app 壳装配，这里不 import 它；照 base.ts 的 ToolDoc 写成结构类型）。 */
@@ -73,7 +73,8 @@ export interface Actions {
     }): boolean;
     /** 现在有没有选中的（点、边、面，或者物体）：键表的上下文要问。 */
     anySelected(): boolean;
-    /** 这一层选区的样子（点 / 边 / 面 / 空）：工具仪表盘照它挑露哪几格（UX 表第 43 件；声明里的 forSelection）。 */
-    selectionShape(): SelectionShape;
+    /** 工具选项露不露要看的上下文里，文档那一侧的几格（声明里的 when；绘制工单第 19 刀）：这一层选区的样子（点 / 边 / 面 / 空）、
+     *  这一层的 image_mapping 里有没有带 image 的项。工作台那一格交互内核自己有。 */
+    optionContext(): Omit<OptionContext, "mode">;
 }
 export declare function openActions(d: ActionDeps): Actions;

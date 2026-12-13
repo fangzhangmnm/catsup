@@ -60,7 +60,7 @@ const mergeDistanceEdit = (g: Guid, ran: readonly ApiCall[], ctx: ToolCtx): Last
   if (!a) return null;
   const S = "session" as const;
   const fields: { key: string; def: OptionDef }[] = [
-    { key: "distance", def: { kind: "number", label: "距离", def: MERGE_DISTANCE, min: 0, max: 10000, step: 0.0001, quantity: { q: "length" }, scope: S, onBar: true } },
+    { key: "distance", def: { kind: "number", label: "距离", def: MERGE_DISTANCE, min: 0, max: 10000, step: 0.0001, quantity: { q: "length" }, scope: S, pinned: "bar" } },
     { key: "unselected", def: { kind: "bool", label: "也并到没选中的点上", def: false, scope: S } },
   ];
   return { title: "按距离合并", fields, values: { distance: a.distance ?? MERGE_DISTANCE, unselected: a.unselected === true },

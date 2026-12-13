@@ -399,8 +399,8 @@ export const CREATE_TOOL: ToolClass = {
           const len = (label: string, def: number): OptionDef => ({ kind: "number", label, def, min: 0.001, max: 10000, step: 0.1, quantity: { q: "length" }, scope: "session" });
           const fields: { key: string; def: OptionDef }[] = [
             { key: "align", def: { kind: "enum", label: "对齐", def: align0, scope: "session", values: [{ id: "normal", label: "法向", hint: "贴着点到的面 / 点（默认）" }, { id: "world", label: "世界", hint: "世界的 X Y Z" }, { id: "object", label: "物件", hint: "所在物件自己的轴" }] } },
-            { key: "size", def: { ...len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW), onBar: true } as OptionDef },   // onBar = 马后炮折叠时也露（UX 表第 43 件）
-            ...(flat ? [{ key: "depth", def: { ...len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp), onBar: true } as OptionDef }] : []),
+            { key: "size", def: { ...len(flat ? (P.measure === "直径" ? "宽（直径）" : "宽") : P.measure, done.sizeW), pinned: "bar" } as OptionDef },   // pinned: "bar" = 马后炮折叠时也露（UX 表第 43 件）
+            ...(flat ? [{ key: "depth", def: { ...len(P.measure === "直径" ? "深（直径）" : "深", done.sizeW * done.asp), pinned: "bar" } as OptionDef }] : []),
             ...(P.round ? [{ key: "segments", def: { kind: "number", label: "段数", def: seg, min: SEGMENTS_MIN, max: SEGMENTS_MAX, step: 1, scope: "session" } as OptionDef }] : []),
             { key: "spin", def: { kind: "number", label: "朝向", def: done.sp, min: -2 * Math.PI, max: 2 * Math.PI, step: Math.PI / 12, quantity: { q: "angle" }, scope: "session" } },
           ];
