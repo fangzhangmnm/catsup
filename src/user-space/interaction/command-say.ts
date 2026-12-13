@@ -43,6 +43,9 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (said.includes("propertyOnlyOnDefinition")) return `${label}：没做，这一样只认定义上的（比如修改器），写在这一份部件上不起作用；要这一份不一样，先做成唯一`;   // 2026-12-09
   if (said.includes("modifierAlreadyThere")) return `${label}：没挪，它已经在那个位置上了`;
   if (said.includes("cannotReplace") || said.includes("columnNotDeclared")) return `${label}：没做，算出来的写不回这份几何`;
+  // 画跟着面到另一个定义（paint.faces_arrived，绘制工单第 30 刀，2026-12-13）：整条没做的两种
+  if (said.includes("needImageGuids")) return `${label}：没做，画要跟着面过去、那一边要新建图，新图的 GUID 没给够`;
+  if (said.includes("imageNotReady")) return `${label}：没做，有一张图还没解开，画没法跟着面过去（等它解开再试）`;
   const col = comments.find((c) => c.code === "columnMismatch") as (Said & { readonly table?: unknown; readonly column?: unknown }) | undefined;
   if (col) return `${label}：没做，两边的列 ${String(col.table)}.${String(col.column)} 声明不一样，不替人换算`;
   if (said.includes("geometryWentIntoChild")) return `${o.done ?? label}（这一层放不下这种几何，装进了新建的子物体）`;
@@ -62,8 +65,20 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
     // 新造的几何落到镜像面不留的那一侧（2026-12-09，试行）：整块在那一侧 = 翻到存着的那一半（看到的不变）；跨着面 = 沿面切开、清掉那一侧
     ...comments.filter((c) => c.code === "bornKeptSide").map((c) => { const b = c as Said & { readonly mirrored?: unknown; readonly cut?: unknown; readonly goneFaces?: unknown };
       return [Number(b.mirrored) ? `新造的 ${String(b.mirrored)} 个点落在另一半，翻到了存着的那一半` : "", Number(b.cut) ? `新造的几何跨着镜像面，沿面切开，清掉了另一半的 ${String(b.goneFaces)} 张面` : ""].filter((x) => x).join("；"); }),
+    // 画跟着面到了另一个定义（绘制工单第 30 刀）：披露图层配上了几层、新建了几层；有画没跟过去 = 说是哪一种
+    ...(() => {
+      const carried = comments.filter((c) => c.code === "paintCarried") as readonly (Said & { readonly matched?: unknown; readonly created?: unknown; readonly differing?: unknown })[];
+      if (!carried.length) return [];
+      const sum = (k: "matched" | "created" | "differing"): number => carried.reduce((n, c) => n + Number(c[k] ?? 0), 0);
+      const m = sum("matched"), n = sum("created"), d = sum("differing");
+      return [`画跟着面过去了${m ? `，并进现成的图层 ${m} 层` : ""}${n ? `，新建图层 ${n} 层` : ""}${d ? `（其中 ${d} 层两边设置不一样，照留下那一边的）` : ""}`];
+    })(),
+    ...comments.filter((c) => c.code === "paintNotCarried").map((c) => {
+      const r = String((c as Said & { readonly reason?: unknown }).reason);
+      return r === "otherUvMap" ? "有一种画两边照的不是同一个 UV map，没跟过去" : r === "uvMapNotThere" || r === "uvMapNotPixels" ? "有画照的 UV map 在那一边用不了，没跟过去" : "那一边的 UV map 是手动的，现成的图没动";
+    }),
   ].filter((x) => x).join("；");
-  const other = said.filter((c) => c !== "rowsGivenTwice" && c !== "merged" && c !== "bisected" && c !== "nothingToBisect" && c !== "pointsClipped" && c !== "bornKeptSide");
+  const other = said.filter((c) => c !== "rowsGivenTwice" && c !== "merged" && c !== "bisected" && c !== "nothingToBisect" && c !== "pointsClipped" && c !== "bornKeptSide" && c !== "paintCarried" && c !== "paintNotCarried");
   if (other.length) return `${label}（${[...other, ...(tail ? [tail] : [])].join("、")}）`;
   return tail ? `${o.done ?? label}（${tail}）` : o.done ?? label;
 }

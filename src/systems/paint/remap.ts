@@ -38,7 +38,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
-import { pairLayers } from "./layer-pairing.ts";
+import { pairLayers, type LayerPairingHow } from "./layer-pairing.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
@@ -79,7 +79,7 @@ export function imagesOn(r: AssetReader, guid: Guid, column: string): Guid[] {
 /** 有几张面的 texel 在搬之前住在另一张 image 里（绘制工单第 28 刀）：这些面是从别的定义搬进这个定义的，uv 的数照抄过来、还没有 texel 跟着。
  *  faces = 这几张存着的面（要在点了名的面里）；images = 要跟的每张 image（这个定义的）→ 这几张面的 texel 现在住的那张 image。没有对着的源的 image 上，这几张面落到的格清成空白。
  *  这些面只许是整格位移（auto uv 收下的时候只平移整数个 texel）：逐字节拷贝，没有 filter；不是整格 = 整条不做。两张 image 的图层照 layer-pairing.ts 配。 */
-export interface RemapFrom { readonly faces: ReadonlySet<number>; readonly images: ReadonlyMap<Guid, Guid> }
+export interface RemapFrom { readonly faces: ReadonlySet<number>; readonly images: ReadonlyMap<Guid, Guid>; /** 图层怎么配（不给 = 照名字合）。 */ readonly layers?: LayerPairingHow }
 /** 一张 image 从另一张收 texel 时图层是怎么配的：进了现成的图层的有几层、新建了几层、配上了而混合模式或者不透明度不一样的图层的名字（照目的那一层的设置并的）。 */
 export interface RemapLayers { readonly image: Guid; readonly from: Guid; readonly matched: number; readonly created: number; readonly differing: readonly string[] }
 
@@ -163,7 +163,7 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     // 从另一张 image 搬进来的那几张面（绘制工单第 28 刀）：上面已经把这些格在每个图层上清了；这张 image 没有对着的源 = 就停在清了的样子
     const source = from?.images.get(image);
     if (!fromX.length || source === undefined) continue;
-    const pairing = pairLayers(paintingOf(cmd, r, guid, "", source).layers()!, paintingOf(cmd, r, guid, "", image).layers()!);
+    const pairing = pairLayers(paintingOf(cmd, r, guid, "", source).layers()!, paintingOf(cmd, r, guid, "", image).layers()!, from!.layers);
     layers.push({ image, from: source, matched: pairing.matched, created: pairing.created, differing: pairing.differing.map((d) => d.name) });
     call(ctx, "document.asset.edit_blob", { asset: image, read: [source], edit: { op: "warp", dst: fromX.map((x, i) => fromY[i] * W + x), src: fromSrc, filter: "nearest", from: { read: 0, layers: pairing.rows as unknown as Json } } });
   }

@@ -2091,3 +2091,23 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 
 还随整份涨的点：撤销、重做、画布长大 = 内核整张重新合成（不读回、不上传）。
 
+## 追记 2026-12-13（Claude Fable 5.2）：face 到了另一个定义之后，画跟过去（绘制工单第 30 刀）
+
+做出来的样子 = `ai-docs/20261209-paint-workorder.md` 第三十四节。合并进这个、炸开、做成组件、分离成同级、带 dest 的多来一份，几何那一步之后多一段；这一段只有一条共用的流程，五个入口都走它。
+
+| 哪个操作 | 统筹的命令 | 几何那一步 | 之后 |
+|---|---|---|---|
+| 合并进这个 | `part.join` → `part.explode` | `duplicateAll`（网格 = `mesh.duplicate_all`） | 照声明逐家叫，`moved` = false；然后才焊 |
+| 炸开 | `selection.explode` → `part.explode` | 同上（主人放不下 = 抄进新建的子物体） | 同上 |
+| 做成组件、分离成同级 | `selection.create_parent` | `separateElements`（网格 = `mesh.separate`） | 照声明逐家叫，`moved` = true |
+| 多来一份到另一层 | `selection.duplicate` 带 `dest_path` | `duplicateElements` 带 `dest` | 照声明逐家叫，`moved` = false |
+
+| 步 | 干什么 | 碰多少 |
+|---|---|---|
+| 统筹的系统照声明叫（`src/systems/api/faces-arrived.ts`） | 问 API 的登记处有哪几家声明了；每家一条命令，参数 = 从哪个定义、到哪个定义、到了之后的 face 的行号、原来那边还在不在、`arrival_options` 里给这一家的那一份 | 随声明的家数（现在两家） |
+| `modifier.faces_arrived` | `options.new_modifiers` 给了 = `modifier.copy_all`；没给 = 不做 | 随修改器的条数 |
+| `paint.faces_arrived`：配 image | 两边的 `image_mapping` 照语义的名字配；目的没有的新建一张 image、写一行 | 随语义的个数 |
+| 每个 UV map：`remapBefore` → `auto_uv.receive` → `remapTexels` 带 `from` | 到来的 chart 整格平移到空地上（这边没有政策 = 把那边的条目抄来）；归它们的 texel 从源 image 逐字节抄，图层照名字配 | 随 dest 这个 UV map 的画布（「每一格归谁」过一遍整张）；抄的 texel 随到来的 face |
+| `moved`：原来那个定义 `paint.repack` | 全部 chart 从空的 atlas 重排、画照整格平移跟着、画布裁小 | 随原来那个定义的画布 |
+
+还随整份涨的点：每到一次都过一遍 dest 的「每一格归谁」（炸开几份 = 几遍）。没量。

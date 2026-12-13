@@ -41,11 +41,11 @@ describe("分出去的物体：原点和修改器（2026-12-11）", () => {
     api.runGesture(addModifierCalls(NEW, "mirror", M2, { axis: "x" }, "positive"));
     eq(Math.min(...xs(NEW)), 0, "切在 x = 0（世界 0.5）：x < 0 的那一半被清掉了");
   });
-  it("做成组件（点边面）不给摆放 = 这一层的原点和轴：再镜像不切东西；给了 new_modifiers = 修改器抄过去、guid 换新的", () => {
+  it("做成组件（点边面）不给摆放 = 这一层的原点和轴：再镜像不切东西；给了 arrival_options 的 modifier.new_modifiers = 修改器抄过去、guid 换新的", () => {
     const { doc, api, xs, selectAllFaces } = fresh();
     api.runGesture(addModifierCalls(ROOT, "mirror", M1, { axis: "x" }, "positive"));
     selectAllFaces(ROOT, []);
-    api.runGesture([{ name: "selection.create_parent", args: { scene: SCENE, active_path: [], new_asset: NEW, new_part: PART, new_modifiers: [M2] } }]);
+    api.runGesture([{ name: "selection.create_parent", args: { scene: SCENE, active_path: [], new_asset: NEW, new_part: PART, arrival_options: { modifier: { new_modifiers: [M2] } } } }]);
     eq(Math.min(...xs(NEW)), 0, "坐标和原来一样：x ∈ [0, 1]"); eq(Math.max(...xs(NEW)), 1, "x 到 1");
     const m = modsOf(doc, NEW);
     eq(m.length, 1, "抄过去一个"); eq(m[0]!.guid, M2, "新的 guid"); eq(m[0]!.type, "mirror", "是镜像"); eq(m[0]!.params.axis, "x", "参数照抄");
@@ -57,7 +57,7 @@ describe("分出去的物体：原点和修改器（2026-12-11）", () => {
     const { doc, api, selectAllFaces } = fresh();
     api.runGesture(addModifierCalls(ROOT, "mirror", M1, { axis: "x" }, "positive"));
     selectAllFaces(ROOT, []);
-    api.runGesture([{ name: "selection.create_parent", args: { scene: SCENE, active_path: [], new_asset: NEW, new_part: PART, new_modifiers: [M2, M3] } }]);
+    api.runGesture([{ name: "selection.create_parent", args: { scene: SCENE, active_path: [], new_asset: NEW, new_part: PART, arrival_options: { modifier: { new_modifiers: [M2, M3] } } } }]);
     assert(!doc.reader.has(NEW), "个数不对：没建");
     api.runGesture([{ name: "selection.create_parent", args: { scene: SCENE, active_path: [], new_asset: NEW, new_part: PART } }]);
     eq(modsOf(doc, NEW).length, 0, "不给 = 不抄");
@@ -69,7 +69,7 @@ describe("分出去的物体：原点和修改器（2026-12-11）", () => {
     api.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
     api.runGesture(addModifierCalls(A, "mirror", M1, { axis: "x" }, "positive"));
     api.runGesture(areaCalls(doc.reader, SCENE, [PA], { point: [], edge: [], face: alive(A, "face") }, "replace"));
-    api.runGesture([{ name: "selection.create_parent", args: { scene: SCENE, active_path: [PA], new_asset: NEW, new_part: PART, dest_path: [], new_modifiers: [M2] } }]);
+    api.runGesture([{ name: "selection.create_parent", args: { scene: SCENE, active_path: [PA], new_asset: NEW, new_part: PART, dest_path: [], arrival_options: { modifier: { new_modifiers: [M2] } } } }]);
     const ps = (doc.reader.find(ROOT, ["parts", "items"]) as { guid: string; transform?: unknown }[]);
     const mine = ps.find((x) => x.guid === PART), theirs = ps.find((x) => x.guid === PA);
     assert(mine && theirs, "新的那一份在根这一层");

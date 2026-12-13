@@ -37,7 +37,7 @@ import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
-import { PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
+import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
 /** 开始画时新建的列的名字（Blender 新建 UV 的默认名；撞名加 .001）。 */
@@ -48,8 +48,6 @@ const NEW_COLUMN_METHOD = "per_face";
 const LAND_BLOCK = 256;
 /** 画的格式名（画的包装）。 */
 const PAINTING_FORMAT = "ora";
-/** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算这一笔没做成。 */
-const LAYOUT_DECLINED: ReadonlySet<string> = new Set(["uvPolicyManual", "uvPolicyNotAssigned", "uvPolicyMethodNotKnown", "uvPolicyUnreadable", "noDensity", "noMargin"]);
 
 
 

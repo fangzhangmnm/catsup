@@ -7,7 +7,8 @@
 //   2. 别的 = 照名字配：源的图层从下到上，各找目的里头一个同名、还没配出去的图层；没找到 = 在目的最上面新建一层，名字、混合模式、不透明度、看不看得见照源的那一层。
 //   3. 配上了而混合模式、不透明度不一样 = 照目的那一层的设置并进去（目的的图层不改），这几对列在 differing 里：
 //      做之前要不要问人是用户态的事（工单第四节第 3 条；命令自己不问人），问的人先叫这个函数、看 differing。
-// 一样的输入 = 一样的结果。「全部新建图层」那一档（马后炮）不在这里，第 30 刀接的时候加。
+// 「全部新建图层」那一档（第 30 刀，2026-12-13；user 12-13：马后炮里一格「照名字合 /全部新建图层」）= how 给 "all_new"：源的每一层都在目的最上面新建一层，不配现成的。
+// 一样的输入 = 一样的结果。
 
 /** 一个图层给配对用的几样（= 画的包装 Painting.layers() 的一行）。 */
 export interface PairingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean }
@@ -25,13 +26,16 @@ export interface LayerPairing {
   readonly differing: readonly { readonly from: number; readonly to: number; readonly name: string; readonly source: { readonly mode: string; readonly opacity: number }; readonly target: { readonly mode: string; readonly opacity: number } }[];
 }
 
+/** 图层怎么配的两档：照名字合（默认）、全部新建图层。 */
+export type LayerPairingHow = "by_name" | "all_new";
+export const LAYER_PAIRING_HOWS: readonly LayerPairingHow[] = ["by_name", "all_new"];
 /** 源的图层、目的的图层（都是从下到上）→ 配对表。 */
-export function pairLayers(source: readonly PairingLayer[], target: readonly PairingLayer[]): LayerPairing {
+export function pairLayers(source: readonly PairingLayer[], target: readonly PairingLayer[], how: LayerPairingHow = "by_name"): LayerPairing {
   const rows: LayerPairingRow[] = [], differing: LayerPairing["differing"][number][] = [], taken = new Set<number>();
   let matched = 0, created = 0;
   const single = source.length === 1 && target.length === 1;
   for (const s of source) {
-    const t = single ? target[0] : target.find((x) => x.name === s.name && !taken.has(x.id));
+    const t = how === "all_new" ? undefined : single ? target[0] : target.find((x) => x.name === s.name && !taken.has(x.id));
     if (!t) { rows.push({ from: s.id, new: { name: s.name, mode: s.mode, opacity: s.opacity, visible: s.visible } }); created++; continue; }
     taken.add(t.id); rows.push({ from: s.id, to: t.id }); matched++;
     if (s.mode !== t.mode || s.opacity !== t.opacity) differing.push({ from: s.id, to: t.id, name: t.name, source: { mode: s.mode, opacity: s.opacity }, target: { mode: t.mode, opacity: t.opacity } });

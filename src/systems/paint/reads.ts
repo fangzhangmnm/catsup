@@ -31,6 +31,16 @@ export function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid
   return { mesh, uv: MESH_TEXEL_OWNERS.column(d.final, column), storedFace: (face: number) => (origin ? (face < origin.length ? origin[face] : -1) : face) };
 }
 
+/** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算叫它的那一条没做成（三家互相不 import，照代号认）。 */
+export const LAYOUT_DECLINED: ReadonlySet<string> = new Set(["uvPolicyManual", "uvPolicyNotAssigned", "uvPolicyMethodNotKnown", "uvPolicyUnreadable", "noDensity", "noMargin"]);
+/** 这个定义存着的面里，在这一列上有位置的那几张（「每一格归谁」里有一块多边形的；回到存着的面）。读不出 = 空。 */
+export function storedFacesWithPlace(C: CommandContext, asset: Guid, column: string): Set<number> {
+  const out = new Set<number>(), surface = finalSurface(C, asset, column), owners = texelOwners(C, asset, column);
+  if (!surface || !owners) return out;
+  owners.polygonFaces.forEach((faces) => { for (const f of faces) { const s = surface.storedFace(f); if (s >= 0) out.add(s); } });
+  return out;
+}
+
 /** 这一家会画的几何类型。 */
 export const GEOMETRY = "mesh";
 /** 带图的行指着的列的单位：像素（数据契约第一节）。 */

@@ -25,7 +25,8 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { BoolOption, EnumOption, NumberOption } from "../../controller/tool-options.ts";
 import { makeUniqueCall } from "../../systems/parts/index.ts";   // 做成唯一的调用只有那一份（绘制工单第 9 刀）
 import { partsCloud } from "./parts-cloud.ts";
-import { autoWeldLastStepEdit } from "./auto-weld.ts";
+import { PAINT_LAYERS_VALUES, autoWeldLastStepEdit, type PaintLayersHow } from "./auto-weld.ts";
+import { arrivalLayerDifferences, arrivalNewImages } from "../../systems/paint/index.ts";   // 绘制工单第 30 刀：画跟着 face 走要的 GUID 的个数、做之前问一句用的读法
 import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../controller/modifier-options.ts";
@@ -191,11 +192,44 @@ function newChildItem(ctx: ToolCtx, owner: Guid, types: readonly NewChildType[],
 const heldElements = (ctx: ToolCtx): boolean => { const s = ctx.selection; return s.point.length + s.edge.length + s.face.length > 0; };
 const anyElements = (sel: LayerSelection): boolean => sel.point.length + sel.edge.length + sel.face.length > 0;
 
-/** 修改器跟着分出来的几何走（2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」）：这一层的定义的修改器清单有几格就铸几个新 guid，交给 selection.create_parent 的 new_modifiers。
+/** 修改器跟着分出来的几何走（2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」）：这一层的定义的修改器清单有几格就铸几个新 guid，交给 selection.create_parent 的 arrival_options 里 modifier 那一份（separateArrival）。
  *  没有修改器 = 不给；清单读不懂 = 不给（不抄，命令不会因此整条不做）。一项的 guid 在第一次交调用时铸好，马后炮重做交同一批。 */
 function modifierGuids(ctx: ToolCtx, owner: Guid): string[] | null {
   const slots = readModifiers((ctx.reader.find(owner, []) as AssetDoc | undefined)?.[MODIFIERS]);
   return slots === "unreadable" || !slots.length ? null : slots.map(() => crypto.randomUUID());
+}
+
+/** 分出来的 face 到了新的定义之后，挂在 face 上的东西跟着走要的参数（selection.create_parent 的 arrival_options；绘制工单第 30 刀，2026-12-13）：
+ *  修改器 = 上面那一批新 guid；画 = 新的定义里要新建的 image 的 guid（个数问绘制系统；这一层的定义没画过 = 不给）。都没有 = undefined。
+ *  这里只照模块的前缀装参数，不知道各家拿它做什么。 */
+function separateArrival(ctx: ToolCtx, owner: Guid): Json | undefined {
+  const mods = modifierGuids(ctx, owner), images = arrivalNewImages(ctx.reader, owner, null);
+  const out: { [k: string]: Json } = {};
+  if (mods) out.modifier = { new_modifiers: mods };
+  if (images) out.paint = { new_images: Array.from({ length: images }, () => crypto.randomUUID()) };
+  return Object.keys(out).length ? out : undefined;
+}
+/** 炸开、合并进这个：每一份的几何抄进 dest 那个定义（pairs = 从哪个定义到哪个定义）。交回 arrival_options 里画的那一份要的 GUID 的个数（上限），
+ *  和并进现成的 image 时配上了而设置不一样的图层的名字（做之前问一句用；没有两边都画过的 = 空，painted = 有没有一对两边都画过）。 */
+function paintArrival(ctx: ToolCtx, pairs: readonly { readonly from: Guid; readonly dest: Guid }[]): { readonly images: number; readonly differing: readonly string[]; readonly painted: boolean } {
+  let images = 0, painted = false;
+  const differing: string[] = [];
+  for (const p of pairs) {
+    const all = arrivalNewImages(ctx.reader, p.from, null);
+    images += all;   // 上限：dest 放不下几何时装进新建的子物体，那里每个语义都要新建
+    if (all > arrivalNewImages(ctx.reader, p.from, p.dest)) painted = true;
+    for (const n of arrivalLayerDifferences(ctx.reader, p.from, p.dest)) if (!differing.includes(n)) differing.push(n);
+  }
+  return { images, differing, painted };
+}
+const paintOptions = (images: readonly string[], layers: PaintLayersHow): { readonly arrival_options?: Json } =>
+  images.length ? { arrival_options: { paint: { new_images: [...images], ...(layers === "all_new" ? { layers } : {}) } } } : layers === "all_new" ? { arrival_options: { paint: { layers } } } : {};
+/** 做之前问一句的弹窗（user 12-13：配上了而混合模式、不透明度不一样「需要问一句 yes no」）：确定 = 做，取消 = 不做；里面一格可以改成全部新建图层。 */
+function layersDialog(label: string, differing: readonly string[], callsOf: (layers: PaintLayersHow) => readonly ApiCall[]): LastStepEdit {
+  const names = differing.slice(0, 3).map((n) => `「${n}」`).join("") + (differing.length > 3 ? `等 ${differing.length} 层` : "");
+  return { title: `${label}：图层${names}两边的混合模式或不透明度不一样，照留下的那一边的设置合并？`,
+    fields: [{ key: "layers", def: { kind: "enum", label: "图层", values: PAINT_LAYERS_VALUES, def: "by_name", scope: "session" } }], values: { layers: "by_name" },
+    changed: (v) => callsOf(v.layers === "all_new" ? "all_new" : "by_name") };
 }
 
 /** 分出来的那一块（做成组件、分离成同级）新物体的原点的马后炮：一格「新物体的原点」，照 choices 里算得出的几档。 */
@@ -214,10 +248,10 @@ function originLastStepEdit(title: string, label: string, choices: Partial<Recor
 function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, elementPoints: ElementPoints): SelectionWindowItem {
   const label = one ? "创建父物体" : "做成组件";
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath];
-  let ran: { choices: Partial<Record<Origin, PlacementArg>>; origin: Origin; mods: string[] | null } | null = null;
+  let ran: { choices: Partial<Record<Origin, PlacementArg>>; origin: Origin; arrival: Json | undefined } | null = null;
   const callsOf = (t: PlacementArg): readonly ApiCall[] => {
     // 不挪不转不缩 = 不给 placement（摆在这一层的原点）
-    return [{ name: "selection.create_parent", args: { scene, active_path: lp, new_asset: asset, new_part: part, ...(t.position || t.rotation || t.scale ? { placement: t } : {}), ...(ran?.mods ? { new_modifiers: ran.mods } : {}) } }];
+    return [{ name: "selection.create_parent", args: { scene, active_path: lp, new_asset: asset, new_part: part, ...(t.position || t.rotation || t.scale ? { placement: t } : {}), ...(ran?.arrival !== undefined ? { arrival_options: ran.arrival } : {}) } }];
   };
   return {
     id: one ? "createParent" : "makeComponent", label, ...(KEY.make ? { hint: KEY.make } : {}),
@@ -227,7 +261,7 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
       const e = anyElements(sel) ? elementPoints(ctx, owner, sel) : null;
       const choices = originChoices(ctx, owner, sel.parts, e ? e.local.map((p) => [p.x, p.y, p.z]) : []);
       const origin: Origin = e ? "layer" : choices.part ? "part" : choices.bottom ? "bottom" : "layer";
-      ran = { choices, origin, mods: e ? modifierGuids(ctx, owner) : null };
+      ran = { choices, origin, arrival: e ? separateArrival(ctx, owner) : undefined };
       return callsOf(choices[origin] ?? {});
     },
     lastStepEdit: (): LastStepEdit | null => {
@@ -255,8 +289,8 @@ function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPo
     if (L === "unreadable") return [];
     const next = L[L.findIndex((x) => x.guid === lp[lp.length - 1]) + 1]?.guid;
     const e = elementPoints(ctx, sel.owner, sel), choices = originChoices(ctx, sel.owner, [], (e?.local ?? []).map((p) => [p.x, p.y, p.z]));
-    const mods = modifierGuids(ctx, sel.owner);
-    ran = { choices, base: { scene, active_path: lp, new_asset: asset, new_part: part, dest_path: dest, ...(next !== undefined ? { before: next } : {}), ...(mods ? { new_modifiers: mods } : {}) } };
+    const arrival = separateArrival(ctx, sel.owner);
+    ran = { choices, base: { scene, active_path: lp, new_asset: asset, new_part: part, dest_path: dest, ...(next !== undefined ? { before: next } : {}), ...(arrival !== undefined ? { arrival_options: arrival } : {}) } };
     return callsOf({});
   },
   lastStepEdit: (): LastStepEdit | null => ran ? originLastStepEdit("分离成同级", "新物体的原点", ran.choices, "layer", { layer: "跟原来的物体" }, callsOf) : null };
@@ -265,49 +299,82 @@ function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPo
 /** 炸开：选着的每一份部件摆着的定义里的东西放到这一层、这一份删掉（selection.explode）。出来的部件、放不下几何时装几何的新子物体的 GUID 在这里铸。 */
 function explodeItem(ctx: ToolCtx, scene: Guid, owner: Guid): SelectionWindowItem {
   const lp = [...ctx.layerPath];
-  /** 跑的那一刻交的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
-  let ran: ApiCommandMap["selection.explode"] | null = null;
-  const callsOf = (args: ApiCommandMap["selection.explode"], weld: number | null): readonly ApiCall[] => [{ name: "selection.explode", args: { ...args, ...(weld !== null ? { weld } : {}) } }];
-  return { id: "explode", label: "炸开", ...(KEY.explode ? { hint: KEY.explode } : {}), calls: () => {
+  /** 跑的那一刻交的参数（马后炮照它起头：同一批 GUID，只开关焊接、换图层怎么配）。 */
+  let ran: { args: ApiCommandMap["selection.explode"]; images: string[]; painted: boolean } | null = null;
+  const callsOf = (r: NonNullable<typeof ran>, weld: number | null, layers: PaintLayersHow): readonly ApiCall[] => [{ name: "selection.explode", args: { ...r.args, ...(weld !== null ? { weld } : {}), ...paintOptions(r.images, layers) } }];
+  /** 现读选区、铸 GUID；交回这一次要用的那一份和「配上了而设置不一样的图层」。没东西可炸 = null。 */
+  const prepare = (): { r: NonNullable<typeof ran>; differing: readonly string[] } | null => {
     const parts = selectionAt(ctx.reader, scene, lp)?.parts ?? [], L = partsOf(ctx.reader, owner);
-    if (!parts.length || L === "unreadable") return [];
+    if (!parts.length || L === "unreadable") return null;
     let out = 0;
+    const pairs: { from: Guid; dest: Guid }[] = [];
     for (const g of parts) {
       const it = L.find((x) => x.guid === g), inner = it ? partsOf(ctx.reader, it.asset.ref) : "unreadable";
-      if (inner === "unreadable") return [];
+      if (inner === "unreadable") return null;
       out += inner.length;
+      pairs.push({ from: it!.asset.ref as Guid, dest: owner });
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
-    ran = { scene, active_path: lp, new_parts: ids(out), new_child_assets: ids(parts.length), new_child_parts: ids(parts.length) };
-    return callsOf(ran, null);
+    const paint = paintArrival(ctx, pairs);
+    return { r: { args: { scene, active_path: lp, new_parts: ids(out), new_child_assets: ids(parts.length), new_child_parts: ids(parts.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing };
+  };
+  return { id: "explode", label: "炸开", ...(KEY.explode ? { hint: KEY.explode } : {}), calls: () => {
+    const p = prepare();
+    if (!p) return [];
+    ran = p.r;
+    return callsOf(p.r, null, "by_name");
   },
-  // 马后炮：自动焊接（共用的那一份 auto-weld.ts；焊在 part.explode 里）
-  lastStepEdit: (): LastStepEdit | null => { const args = ran; return args ? autoWeldLastStepEdit("炸开", (weld) => callsOf(args, weld)) : null; } };
+  // 画并进现成的 image、图层配上了而设置不一样 = 做之前问一句（弹窗；绘制工单第 30 刀）
+  dialog: (): LastStepEdit | null => {
+    const p = prepare();
+    if (!p || !p.differing.length) return null;
+    const r = p.r;
+    return layersDialog("炸开", p.differing, (layers) => callsOf(r, null, layers));
+  },
+  // 马后炮：自动焊接（共用的那一份 auto-weld.ts；焊在 part.explode 里）；两边都画过 = 多一格图层怎么配
+  lastStepEdit: (): LastStepEdit | null => { const r = ran; return r ? autoWeldLastStepEdit("炸开", (weld, layers) => callsOf(r, weld, layers), r.painted ? "by_name" : undefined) : null; } };
 }
 
 /** 合并进这个（「把其余的合并进这个」，照老程序：右键点的那个留下）：这一层选着的别的部件合并进 into 这一份摆的定义（part.join），做完只选着 into。
  *  只在选着两个以上、点在其中一个上时交（弹之前点中的已经成为 Active；点在没选着的上面 = 先只选它，就只剩一个）。炸开出来的部件、装几何的新子物体的 GUID 在这里铸。 */
 function mergeIntoItem(ctx: ToolCtx, scene: Guid, owner: Guid, into: string): SelectionWindowItem {
   const lp = [...ctx.layerPath];
-  /** 跑的那一刻交的 part.join 的参数（马后炮照它起头：同一批 GUID，只开关焊接）。 */
-  let ran: ApiCommandMap["part.join"] | null = null;
-  const callsOf = (args: ApiCommandMap["part.join"], weld: number | null): readonly ApiCall[] =>
-    [{ name: "part.join", args: { ...args, ...(weld !== null ? { weld } : {}) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
-  return { id: "mergeInto", label: "合并进这个", ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
+  /** 跑的那一刻交的 part.join 的参数（马后炮照它起头：同一批 GUID，只开关焊接、换图层怎么配）。 */
+  let ran: { args: ApiCommandMap["part.join"]; images: string[]; painted: boolean } | null = null;
+  const callsOf = (r: NonNullable<typeof ran>, weld: number | null, layers: PaintLayersHow): readonly ApiCall[] =>
+    [{ name: "part.join", args: { ...r.args, ...(weld !== null ? { weld } : {}), ...paintOptions(r.images, layers) } }, ...replacePartsCalls(ctx.reader, scene, lp, [into], into)];
+  const prepare = (): { r: NonNullable<typeof ran>; differing: readonly string[] } | null => {
     const rest = (selectionAt(ctx.reader, scene, lp)?.parts ?? []).filter((g) => g !== into), L = partsOf(ctx.reader, owner);
-    if (!rest.length || L === "unreadable") return [];
+    if (!rest.length || L === "unreadable") return null;
+    const stay = L.find((x) => x.guid === into);
+    if (!stay) return null;
     let out = 0;
+    const pairs: { from: Guid; dest: Guid }[] = [];
     for (const g of rest) {
       const it = L.find((x) => x.guid === g), inner = it ? partsOf(ctx.reader, it.asset.ref) : "unreadable";
-      if (inner === "unreadable") return [];
+      if (inner === "unreadable") return null;
       out += inner.length;
+      pairs.push({ from: it!.asset.ref as Guid, dest: stay.asset.ref as Guid });
     }
     const ids = (n: number): string[] => Array.from({ length: n }, () => crypto.randomUUID());
-    ran = { owner, into, parts: rest, new_parts: ids(out), new_child_assets: ids(rest.length), new_child_parts: ids(rest.length) };
-    return callsOf(ran, null);
+    const paint = paintArrival(ctx, pairs);
+    return { r: { args: { owner, into, parts: rest, new_parts: ids(out), new_child_assets: ids(rest.length), new_child_parts: ids(rest.length) }, images: ids(paint.images), painted: paint.painted }, differing: paint.differing };
+  };
+  return { id: "mergeInto", label: "合并进这个", ...(KEY.mergeInto ? { hint: KEY.mergeInto } : {}), calls: () => {
+    const p = prepare();
+    if (!p) return [];
+    ran = p.r;
+    return callsOf(p.r, null, "by_name");
   },
-  // 马后炮：自动焊接（2026-12-07；和炸开同一份 auto-weld.ts）——并进来的几何焊到留下的那一份的几何上
-  lastStepEdit: (): LastStepEdit | null => { const args = ran; return args ? autoWeldLastStepEdit("合并进这个", (weld) => callsOf(args, weld)) : null; } };
+  // 两边都画过、图层配上了而设置不一样 = 做之前问一句（弹窗；绘制工单第 30 刀）
+  dialog: (): LastStepEdit | null => {
+    const p = prepare();
+    if (!p || !p.differing.length) return null;
+    const r = p.r;
+    return layersDialog("合并进这个", p.differing, (layers) => callsOf(r, null, layers));
+  },
+  // 马后炮：自动焊接（2026-12-07；和炸开同一份 auto-weld.ts）——并进来的几何焊到留下的那一份的几何上；两边都画过 = 多一格图层怎么配
+  lastStepEdit: (): LastStepEdit | null => { const r = ran; return r ? autoWeldLastStepEdit("合并进这个", (weld, layers) => callsOf(r, weld, layers), r.painted ? "by_name" : undefined) : null; } };
 }
 
 /** 做成唯一：选着的部件摆的那个定义抄一份新的，这几个部件改摆新的那一份。 */

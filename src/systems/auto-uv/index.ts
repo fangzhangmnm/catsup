@@ -15,5 +15,5 @@ export { AUTO_UV_REGISTRATION, DEFAULT_PACK_MARGIN, PACK_KEY, POLICY_GROUP, UNWR
 export type { UvPolicyEntry } from "./property.ts";
 export { AUTO_UV_COMMANDS } from "./commands.ts";
 
-/** auto_uv 这个模块。1.0.0（2026-12-13，绘制工单第 26 刀）：auto_uv.unwrap_pack、auto_uv.pack。1.1.0（2026-12-13，绘制工单第 29 刀）：多 auto_uv.receive。 */
-export const AUTO_UV_API: ApiModule<CommandNamesOf<typeof AUTO_UV_COMMANDS>> = Object.freeze({ prefix: "auto_uv", version: version(1, 1, 0), layer: "system", commands: AUTO_UV_COMMANDS });
+/** auto_uv 这个模块。1.0.0（2026-12-13，绘制工单第 26 刀）：auto_uv.unwrap_pack、auto_uv.pack。1.1.0（2026-12-13，绘制工单第 29 刀）：多 auto_uv.receive。1.2.0（2026-12-13，绘制工单第 30 刀）：auto_uv.receive 多可以省的 from。 */
+export const AUTO_UV_API: ApiModule<CommandNamesOf<typeof AUTO_UV_COMMANDS>> = Object.freeze({ prefix: "auto_uv", version: version(1, 2, 0), layer: "system", commands: AUTO_UV_COMMANDS });

@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 119 条命令：上架了 38 条，没上架 81 条，不上架 0 条。
+一共 121 条命令：上架了 38 条，没上架 83 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -56,12 +56,12 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（81 条）
+## 没上架：还没有不靠键盘的入口（83 条）
 
 | 命令 | 做什么 |
 | --- | --- |
 | `auto_uv.pack` | Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. |
-| `auto_uv.receive` | Takes in faces that came from another definition with their UVs (merge, explode, separate): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). |
+| `auto_uv.receive` | Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). |
 | `auto_uv.unwrap_pack` | Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). |
 | `document.asset.add` | Adds a new asset with the given type and properties. |
 | `document.asset.add_attribute` | Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. |
@@ -125,7 +125,9 @@
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transform_all` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
 | `modifier.copy_all` | Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. |
+| `modifier.faces_arrived` | What the modifier system declares for faces that arrived in another definition (called by the orchestrating commands; see selection.create_parent's arrival_options). |
 | `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (auto_uv.unwrap_pack, with the method and texel_density given here, which auto uv then remembers for the UV map). |
+| `paint.faces_arrived` | What the paint system declares for faces that arrived in another definition (called by the orchestrating commands: part.explode, part.join, selection.create_parent, selection.duplicate with dest_path, selection.explode; the faces' UVs were already copied as numbers): the paint follows. |
 | `paint.pack_remap` | auto_uv.pack (uv.pack with the UV map's policy), then every image painted along the UV map follows: the charts move by whole texels only, so their texels are copied byte for byte (lossless; there is no filter). |
 | `paint.remap` | Moves the texels of every image painted along one UV map so that they follow another UV map of the same definition, then rewrites every entry of image_mapping that names the first UV map to name the second. |
 | `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
@@ -133,7 +135,7 @@
 | `part.align_axes` | Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). |
 | `part.create_parent` | Makes a new definition with no geometry yet (of geometry type empty, or the one given), places it in the owner where the first of the given parts was (in the owner's order), and moves the given parts into it in their order; nothing moves in the world. |
 | `part.duplicate` | Places each of the given parts once more: the same asset, the same overrides, a new guid. |
-| `part.explode` | Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. |
+| `part.explode` | Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares; what hangs on its faces follows by the commands systems declare for arriving faces, e.g. |
 | `part.set_transform` | Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. |
 | `selection.delete` | Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.delete_elements); selected parts are taken out of the selection and deleted from the owner's parts. |
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |

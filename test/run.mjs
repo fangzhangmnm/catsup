@@ -42,6 +42,7 @@ import "./paint-14-shared-graphics.test.ts";   // 绘制工单第 14 刀：画�
 import "./paint-16-remap.test.ts";   // 绘制工单第 16 刀：paint.remap、paint.pack_remap、paint.unwrap_pack_remap（重排 atlas 每个图层逐 texel 不差、重新 unwrap 画还在原来的 face 上、没有 uv 的面清空、filter 必须填、撤销）（2026-12-12 Opus）
 import "./paint-29-receive-repack.test.ts";   // 绘制工单第 29 刀：auto_uv.receive（收下搬来的 chart 只整数平移、没点名的不动、没有 uv 的不铺）、paint.repack（全部重排压紧、画逐 texel 跟着、画布裁到新的范围、撤销）（2026-12-13 Opus）
 import "./paint-28-across.test.ts";   // 绘制工单第 28 刀：两张 image 之间搬 texel（整格位移逐字节、图层照名字配、没配上的新建）、document.asset.edit_blob 的 read（2026-12-13 Fable）
+import "./paint-30-faces-arrived.test.ts";   // 绘制工单第 30 刀：face 到了另一个定义之后画跟过去（合并、炸开进子物体、做成组件带着画 + 原定义重排压紧、新建 image 的 GUID、全部新建图层）（2026-12-13 Fable）
 import "./paint-23-stroke-gesture.test.ts";   // 绘制工单第 23 刀：同一步里的几条 paint.stroke 续成一笔（分几次交 = 一次交整份笔尖，max、over；取消、退回记号、一笔当中画布长大；2026-12-12 Fable）
 import "./tool-base-append.test.ts";   // 工具的底座：累加的手势（ToolGesture.append；每一帧只退掉上一帧的 tail、落定一步、Esc 回到开头；绘制工单第 23 刀，2026-12-12 Fable）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）

@@ -176,6 +176,7 @@ export const API_NAME_CHANGES: readonly ApiChange[] = Object.freeze([
   { module: "part", atMajor: 2, kind: "params", name: "part.transform", note: "position -> translation; scaleOrientation -> scale_axes_rotation" },
   { module: "selection", atMajor: 2, kind: "rename", from: "selection.createParent", to: "selection.create_parent" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.create_parent", note: "layer -> active_path; asset -> new_asset; part -> new_part; dest -> dest_path; transform -> placement (a placement: position, rotation, scale; scaleOrientation is gone: it was accepted and never read)" },
+  { module: "selection", atMajor: 2, kind: "params", name: "selection.create_parent", note: "new_modifiers -> arrival_options: { modifier: { new_modifiers } } (2026-12-13, paint workorder knife 30, in the same major round: what hangs on the separated faces follows by the commands systems declare for arriving faces)" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.delete", note: "layer -> active_path" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.duplicate", note: "layer -> active_path; partGuids -> new_parts; dest -> dest_path; childAsset -> new_child_asset; childPart -> new_child_part" },
   { module: "selection", atMajor: 2, kind: "params", name: "selection.explode", note: "layer -> active_path; partGuids -> new_parts; childAssets -> new_child_assets; childParts -> new_child_parts" },

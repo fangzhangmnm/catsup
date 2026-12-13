@@ -22,6 +22,7 @@ import { PLACEMENT_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, typ
 import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
 import { dropPartsCalls, partFlagCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 import { routeBetween as routeOf } from "../select/route.ts";
+import { ARRIVAL_OPTIONS, announceFacesArrived, checkArrivalOptions } from "../api/faces-arrived.ts";
 
 type Instruction = "transform" | "duplicate" | "separate" | "delete" | "hide";
 type Rows = { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] };
@@ -115,14 +116,16 @@ const DUPLICATE_CMD = defineCommand({
     dest_path: { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place." },
     new_child_asset: { schema: { kind: "guid" }, optional: true, doc: "Only with dest_path: the guid for the new child's definition, used when dest_path can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids)." },
     new_child_part: { schema: { kind: "string" }, optional: true, doc: "Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset)." },
+    arrival_options: ARRIVAL_OPTIONS,
   },
   run(ctx, a, comment) {
     const C = "selection.duplicate", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer);
     const guids = a.new_parts ?? [], parts = h.sel.parts;
     if (guids.length !== parts.length) cancel(C, "needPartGuids", { count: parts.length }, `${parts.length} parts are selected, new_parts has ${guids.length}`);
     const dest = a.dest_path;
+    checkArrivalOptions(ctx, C, a.arrival_options);
     if (dest === undefined) {
-      if (a.new_child_asset !== undefined || a.new_child_part !== undefined) cancel(C, "badArgs", {}, "new_child_asset and new_child_part are only for dest_path");
+      if (a.new_child_asset !== undefined || a.new_child_part !== undefined || a.arrival_options !== undefined) cancel(C, "badArgs", {}, "new_child_asset, new_child_part and arrival_options are only for dest_path");
       const el = elementCommand(ctx, C, "duplicate", h, comment, parts.length > 0);
       if (el) callGeometry(ctx, el.name, el.elements);
       if (parts.length) {
@@ -146,7 +149,10 @@ const DUPLICATE_CMD = defineCommand({
         call(ctx, { name: "part.add_child", args: { owner: to.owner, geometry_type: h.geometryType!, new_asset: child.asset, new_part: child.part } });
         childUsed = true;
       }
-      callGeometry(ctx, el.name, { ...el.elements, dest: fits ? to.owner : child.asset!, ...more });
+      const into = fits ? to.owner : child.asset!;
+      const rows = callGeometry(ctx, el.name, { ...el.elements, dest: into, ...more }) as { readonly faces?: readonly number[] } | undefined;
+      // face 到了另一个定义：在 face 上挂着东西的各家照声明被叫（绘制工单第 30 刀）
+      announceFacesArrived(ctx, { from: h.sel.owner, dest: into, faces: rows?.faces, moved: false }, a.arrival_options);
     }
     if (!childUsed && (child.asset !== undefined || child.part !== undefined)) comment({ code: "childNotNeeded", why: `${C}: no new child was made; new_child_asset / new_child_part were not used` });
     if (parts.length) {
@@ -203,11 +209,12 @@ const CREATE_PARENT_CMD = defineCommand({
     placement: { schema: PLACEMENT_SCHEMA, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
     dest_path: { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer." },
     before: { schema: { kind: "string" }, optional: true, doc: "Only with dest_path: the part of dest_path the new part is put in front of (default: last)." },
-    new_modifiers: { schema: { kind: "list", of: { kind: "guid" }, unique: true, allowEmpty: true }, optional: true, doc: "Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along." },
+    arrival_options: { ...ARRIVAL_OPTIONS, doc: `Only when points / edges / faces are separated. ${ARRIVAL_OPTIONS.doc} Here: modifier: { new_modifiers } = the new definition gets copies of this layer's definition's modifiers (Blender's Separate keeps the modifiers); paint: { new_images } = the paint of the separated faces goes into new images of the new definition, and this layer's definition is repacked.` },
   },
   run(ctx, a, comment) {
     const C = "selection.create_parent", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
     const dest = a.dest_path;
+    checkArrivalOptions(ctx, C, a.arrival_options);
     if (dest === undefined && a.before !== undefined) cancel(C, "badArgs", {}, "before is only for dest_path");
     const to = dest === undefined ? null : selectionAt(ctx.reader, scene, dest);
     if (dest !== undefined && !to) cancel(C, "layerNotFound", { scene }, `the layer ${JSON.stringify(dest)} of scene ${scene} can't be reached`);
@@ -221,10 +228,12 @@ const CREATE_PARENT_CMD = defineCommand({
     else call(ctx, { name: "part.add_child", args: { owner: h.sel.owner, geometry_type: h.geometryType!, ...made } });
     if (elements) {
       const down: PlacementArg = t ?? {};
-      callGeometry(ctx, sep.name, { ...sep.elements, dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } } : {}) });
-      // 修改器跟着分出来的几何走（2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」）：只照名字叫修改器系统，这里不认识修改器
-      if (a.new_modifiers !== undefined) call(ctx, { name: "modifier.copy_all", args: { asset: h.sel.owner, dest: asset, new_modifiers: a.new_modifiers } });
-    } else if (a.new_modifiers !== undefined) cancel(C, "badArgs", {}, "new_modifiers is only for separating points / edges / faces");
+      const rows = callGeometry(ctx, sep.name, { ...sep.elements, dest: asset, ...(Object.keys(down).length ? { route: { down: [down] } } : {}) }) as { readonly faces?: readonly number[] } | undefined;
+      // face 到了新的定义：在 face 上挂着东西的各家照声明被叫（绘制工单第 30 刀，2026-12-13）——画跟过去、原来那个定义重排压紧；修改器跟着分出来的几何走
+      //   （2026-12-11，user：「分出去的时候修改器抄，blender也是这样的」；以前这里点名叫 modifier.copy_all，现在这里不写任何一家的名字）。
+      //   分出来的只有点、边、没有 face = 没有 face 到，不叫（修改器也不跟）。
+      announceFacesArrived(ctx, { from: h.sel.owner, dest: asset, faces: rows?.faces, moved: true }, a.arrival_options);
+    } else if (a.arrival_options !== undefined) cancel(C, "badArgs", {}, "arrival_options is only for separating points / edges / faces");
     if (dest === undefined || !to || !route) { for (const c of replacePartsCalls(ctx.reader, scene, layer, [part], part)) call(ctx, c); return; }
     // 给了 dest（分离成同级的物体，2026-12-07 Claude Fable 5.2；user：「就是做组件，但是放在同层次而不是儿子」）：新的那一份换主人、世界里不动（part.set_parent）；
     //   选区：这一层的直接部件清空，dest 那一层选上新的那一份。
@@ -245,6 +254,7 @@ const EXPLODE_CMD = defineCommand({
     new_child_assets: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per selected part (part.explode's new_child_assets): the guid for the new child that holds the geometry when this layer can't." },
     new_child_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per selected part (goes with new_child_assets)." },
     weld: { schema: { kind: "number" }, optional: true, doc: "Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld." },
+    arrival_options: { ...ARRIVAL_OPTIONS, doc: `Passed to part.explode. ${ARRIVAL_OPTIONS.doc}` },
   },
   run(ctx, a, comment) {
     const C = "selection.explode", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
@@ -254,7 +264,7 @@ const EXPLODE_CMD = defineCommand({
       comment(said);
     }
     const guids = a.new_parts, childParts = a.new_child_parts ?? [];
-    call(ctx, { name: "part.explode", args: { owner: h.sel.owner, parts: [...parts], new_parts: [...guids], ...(a.new_child_assets !== undefined ? { new_child_assets: a.new_child_assets } : {}), ...(a.new_child_parts !== undefined ? { new_child_parts: a.new_child_parts } : {}), ...(a.weld !== undefined ? { weld: a.weld } : {}) } });   // 自动焊接在 part.explode 里（2026-12-07：炸开、合并进这个共用一条）
+    call(ctx, { name: "part.explode", args: { owner: h.sel.owner, parts: [...parts], new_parts: [...guids], ...(a.new_child_assets !== undefined ? { new_child_assets: a.new_child_assets } : {}), ...(a.new_child_parts !== undefined ? { new_child_parts: a.new_child_parts } : {}), ...(a.weld !== undefined ? { weld: a.weld } : {}), ...(a.arrival_options !== undefined ? { arrival_options: a.arrival_options } : {}) } });   // 自动焊接在 part.explode 里（2026-12-07：炸开、合并进这个共用一条）
     const now = partsOf(ctx.reader, h.sel.owner), there = new Set(now === "unreadable" ? [] : now.map((x) => x.guid));
     for (const c of replacePartsCalls(ctx.reader, scene, layer, [...guids, ...childParts].filter((g) => there.has(g)), null)) call(ctx, c);
   },

@@ -14,6 +14,8 @@
 //   · 同一步里的几条 paint.stroke 续成一笔（./commands.ts 文件头）。
 // 第 29 刀（2026-12-13，Claude Opus 5.5）加的：paint.repack —— 全部重排压紧、画跟着走、画布裁小（./remap.ts）；人点的「重排」叫它。
 // 第 25 刀（2026-12-13，Claude Opus 5.5）加的：paintTargetState、surfaceUvAt、sampleImageColor —— 给画笔、吸管的读法（./brush-reads.ts）。
+// 第 30 刀（2026-12-13，Claude Fable 5.2）加的：paint.faces_arrived —— face 到了另一个定义之后画跟过去（./arrive.ts）；这个模块在 API 的登记处声明它（PAINT_API.facesArrived），
+//   统筹的系统照声明叫。arrivalNewImages、arrivalLayerDifferences —— 给用户态数新 image 的 GUID、做之前问一句用的读法。
 // 接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节（一笔的手感和它不一样的地方写在 ./stroke-feel.ts 文件头）。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, COLOR_SETTINGS, COLOR_SETTINGS_VERSION, isReadableColor, readImageMapping, readColorSettings, type ImageMappingRow, type ColorSettings } from "./properties.ts";
@@ -22,13 +24,15 @@ export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS } from "./remap.ts";
-export { pairLayers, type LayerPairing, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
+export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
+export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
 export { paintTargetState, sampleImageColor, surfaceUvAt, type PaintTargetState } from "./brush-reads.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { PAINT_COMMANDS } from "./commands.ts";
 import { REMAP_COMMANDS } from "./remap.ts";
+import { ARRIVE_COMMANDS } from "./arrive.ts";
 
-const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS] as const;
+const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS] as const;
 /** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 */
-export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 3, 0), layer: "system", commands: ALL });
+export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 4, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });

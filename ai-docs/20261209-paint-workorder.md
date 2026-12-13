@@ -105,7 +105,7 @@
 | 27 | 施工 · 画画内核（在 WeebPaint 仓做） | **照表搬 texel 的源可以是另一份画。** 做完：`warpByTable` 多一个可以省的「源是哪一份画」；图层照叫的人交的配对表读写（源的哪一层 → 目的的哪一层，可以新建）；整数位移时逐字节等于源；照插件的标准写；三维用 `scripts/pull-paint-kernel.sh` 收进来 | —（改画画内核 user 2026-12-13 批了：「1批」） | **做了**（2026-12-13；画画仓 v0.14.96，提交 `f892b94`；做出来的样子 = 第三十节） |
 | 28 | 施工 · 绘制系统、画的包装 | **两张 image 之间搬 texel；图层 best effort；画布裁小。** 做完（脚本里）：一个定义的一批 face 的 texel 照前后两份 uv 从另一张 image 搬进来，整数位移 = 逐字节拷贝；图层照名字配对，配对的结果交回给叫的人；image 的画布能裁到占着的范围（**这一样第 29 刀做了**：画的包装的 `resize` 可以往小裁，第三十二节） | 27 | **做了**（2026-12-13，第三十三节；没有另立命令，第 30 刀接） |
 | 29 | 施工 · auto uv | **收下搬来的 chart；全部重排、压紧。** 做完：auto uv 多两个口——带着别处的 uv 来的 face 只整数平移找空地；全部 chart 从空的 atlas 重新排；绘制系统在这两个口外面包上「画跟着走」（第 16 刀的函数）和裁小，各是一条命令；另有一条人点的「重排」 | 26 | **做了**（2026-12-13，第三十二节；和这一行不一样的三处写在那一节开头：全部重排没另立 auto uv 的命令、收下那一侧的画跟着走归第 30 刀、画布裁小在这一刀做了） |
-| 30 | 设计收尾 + 施工 · API 的登记处、部件引擎、selection-broadcasting | **face 到了另一个定义之后，挂着东西的各家照声明被叫 = 合并、炸开、做成组件、分离成同级带着画。** 做完、看得到：两个都画过的物件合并之后两边的画都在；分出来的一块带着自己的画，原来那一个重排压紧；图层配上了名字而混合方式不一样 = 做之前问一句；修改器那一处收进同一套声明 | 28、29 | 没施工 |
+| 30 | 设计收尾 + 施工 · API 的登记处、部件引擎、selection-broadcasting | **face 到了另一个定义之后，挂着东西的各家照声明被叫 = 合并、炸开、做成组件、分离成同级带着画。** 做完、看得到：两个都画过的物件合并之后两边的画都在；分出来的一块带着自己的画，原来那一个重排压紧；图层配上了名字而混合方式不一样 = 做之前问一句；修改器那一处收进同一套声明 | 28、29 | **做了**（2026-12-13，第三十四节） |
 | 31 | 设计收尾 + 施工 · 显示那一侧 | **防白边：edge padding 和 defringe，做在交给显卡的那一份上。** 做完：chart 外面一圈填 chart 边上的颜色；alpha 为 0 的 texel 的 RGB 填邻近不透明的颜色；只重填改到的矩形外扩一圈；导出 PNG、导出模型的出口以后也叫同一个函数；ORA 的图层不填、不进撤销 | —；**开工时先调研、和 user 讨论 uv pack margin 默认几格**（user 12-13：「到时候需要讨论调研」） | 没施工 |
 
 **先后的原因**
@@ -1189,3 +1189,31 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - **跟着改的**：`api/commands.md`（生成的）、元婴的契约页 `ai-docs/20261124-yuanying-api-contract.md` 那一行、大局图两张（绘制子系统、系统和基座的API表）、三维仓 `CLAUDE.md`。
 - **测试**：`test/paint-28-across.test.ts`（新，登记进 `test/run.mjs`）6 条：两边各一层 = 并、逐字节、别的 texel 和源不变、撤销重做；多层照名字配、新建、没配上的目的图层清空、设置不一样的交回名字；搬完删掉源 image 和它的定义，目的照常撤销、重做、存；不是整格位移 = 整条不做；`pairLayers` 的几种情况；`read` 和画的包装的九种拒。
 - **收工**：全套（`npm test`，一分钟那一档）跑过一次：1105 过、2 红（都是这一刀要跟着改的：多 import 了内核的一个类型名、模块号的对照）；改了之后单跑 `paint-28-across`、`api-registry`、`paint-kernel-surface`、`document-model-bad-args` 四个文件 50 过、0 红；红线守卫过，画画内核那一套 655 过；类型检查干净；`node scripts/api-out-the-door.mts` 过。分支 `paint-28-across`。架构的活、界面上看不出变化：只合进本地 main，没升补丁号、没推开发版。没在浏览器里开。
+
+## 三十四、第 30 刀做出来的样子（2026-12-13，Claude Fable 5.2；user：「catsup 绘制30刀 做」）
+
+- **API 的登记处多一种声明**（`src/systems/api/registry.ts`、`faces-arrived.ts`；思路 user 12-13 看过）：一个模块可以写 `facesArrived: "<这个模块的一条命令>"` = face 到了另一个定义之后叫它。参数定死（`FacesArrivedArgs`）：`from`（原来在的定义）、`dest`（现在在的定义）、`faces`（在 dest 的表里的行号，管几何的那一家抄完交回的）、`moved`（原来那边已经没有了 = true）、`options`（给这一家的那一份，可以没有）。声明处由编译器核对那条命令收得下这一份（同「照几何类型找命令」的 `GeometryCommandFor`）。统筹的系统叫 `announceFacesArrived(ctx, …)`：问登记处有哪几家、照模块登记的先后一家一家叫；有一家没做 = 统筹的那一条整条不做。
+- **设计收尾时定的四处（【AI 定的】，依据写在后面）**：
+  1. **各家自己的参数怎么过统筹的命令**：统筹的命令多一个参数 `arrival_options` = 一个字典，键 = 声明的那个模块的前缀（`paint`、`modifier`），值原样递给那一家。统筹的命令不看里面；键不是声明了的模块 = 整条不做（`badArgs`）。依据：统筹的系统不写任何一家的名字（第四节），所以它的参数表里也不能出现哪一家的参数名。
+  2. **新建 image 的 GUID**：叫的人先铸好放进 `arrival_options.paint.new_images`（命令里不铸 GUID，照做成唯一的做法）。要几个 = 绘制系统交的读法 `arrivalNewImages(reader, from, dest)`（上限）。命令取的是单子里头几个还不在这个文件里的（炸开一次有好几份到来，各叫一次、收到的是同一份参数）；多的不用，不够 = 整条不做、说 `needImageGuids`。
+  3. **`moved`**：第四节写的参数只有三样；「分出来的原来那一个要重排压紧，合并、炸开的源不动」这一句要这一栏才分得出来，所以加了。
+  4. **哪张目的 image 对着哪张源 image**（第 28 刀留下的）：照语义的名字（`image_mapping` 的键）、并且照的是同名的 UV map。依据：数据契约「多张图照语义的名字排，没有第几张」。目的没有这个语义 = 新建一张 image（到来的 face 在那个 UV map 上一张都没有位置 = 不建，尽量懒）；目的的这个语义照的是另一个 UV map = 这个语义的画不跟、说 `paintNotCarried`（不替人换 UV map）；目的才有的语义 = 到来的 face 落到的 texel 清成空白。
+- **`paint.faces_arrived`**（`src/systems/paint/arrive.ts`，paint 模块 2.4.0；文件头有全文）：每个 UV map 做一次第 28 刀留下的那三句——`remapBefore` → `auto_uv.receive` → `remapTexels` 带 `from`。`moved` = 原来那个定义每个画着的 UV map `paint.repack`（手动的不排）。新建的 image：名字 = 语义，`color_settings` 照源那一张，一开始 1 × 1、搬的时候长到要的范围。auto uv 说这个 UV map 不归它管（手动的、没有政策）= chart 不动：这一下新建的 image 照原位置抄，已经在的 image 不动、说一句。源那张 image 没解开、读不了 = 整条不做（不静默丢画）。from、dest 有一个不是 mesh = 什么都不做。交回 `{ images, faces }`，说 `paintCarried`（几张 face、图层并了几层、新建几层、设置不一样的几层）。
+- **`auto_uv.receive` 多可以省的 `from`**（auto_uv 1.2.0）：这个 UV map 在这边没有 `uv_policy` 的条目、在 `from` 那边有 = 整个条目照抄过来再收。依据：第四节「绘制系统只说……这些 face 是从别的定义来的」，政策怎么办归 auto uv；所以分出来的新定义里到来的 chart 从空的 atlas 排。这边已经有条目 = 不动（两边密度不一样 = 各是各的）。
+- **图层「全部新建图层」**：`pairLayers(源, 目的, "all_new")`（`layer-pairing.ts`）；`remapTexels` 的 `from.layers`；从 `arrival_options.paint.layers` 进来。
+- **修改器收进同一套声明**：`modifier.faces_arrived`（modifier 2.2.0）= `options.new_modifiers` 给了就叫 `modifier.copy_all`，没给不做。`selection.create_parent` 的参数 `new_modifiers` 没有了，改成 `arrival_options: { modifier: { new_modifiers } }`（改名那一轮 major 还开着，不另升；去向记在 `src/systems/api/name-changes.ts`）。selection-broadcasting 里不再出现 `modifier.copy_all` 这个名字。分出来的只有点和边、没有 face = 没有 face 到，不叫（修改器也不跟；以前跟）。
+- **统筹的命令**（part 2.2.0、selection 2.3.0；都多 `arrival_options`）：`part.explode`（几何抄进主人、抄进新建的子物体两处，在焊之前叫）、`part.join`（转给里面那条 `part.explode`）、`selection.create_parent`（`moved` = true）、`selection.duplicate` 带 `dest_path`、`selection.explode`（转手）。脚本直接叫 `mesh.duplicate`、`mesh.separate` = uv 的数照抄、画不跟（第四节定的）。
+- **用户态**（`src/user-space/tools/hierarchy-items.ts`、`auto-weld.ts`、`src/user-space/interaction/command-say.ts`）：
+  - 做成组件、分离成同级：`arrival_options` 里装修改器的新 guid 和新 image 的 guid。
+  - 炸开、合并进这个：装新 image 的 guid；两边都画过、照名字配上的图层混合模式或者不透明度不一样（绘制系统的读法 `arrivalLayerDifferences`）= 点了先开弹窗（第 20 刀的那一种：标题写哪几层不一样，确定 = 做、取消 = 不做，里面一格「图层：照名字合 / 全部新建图层」）；不用问的直接做，马后炮（自动焊接的那一张）在两边都画过时多一格「图层」。
+  - 提示行、马后炮上披露图层并了几层、新建几层；有画没跟过去说是哪一种。没有新的界面元素。
+- **省事的写法、没做的**：
+  1. 新建的 image 自带一层「Layer 1」；源是多层、里面没有叫「Layer 1」的 = 目的多出一层空的「Layer 1」。要干净得画的包装的新建认图层的单子（它的 `spec` 的词）。
+  2. 一个语义两边照的 UV map 名字不一样 = 画不跟（只说一句），不换 UV map、不重采样。
+  3. 走过弹窗的那一次没有马后炮（弹窗里已经有图层那一格；自动焊接要再点一次）。
+  4. 炸开几份 = 每一份各过一遍目的的「每一格归谁」。没量。
+  5. 剪贴板、跨文件的粘贴不走这里（口岸，上岸表第 35 件）。
+- **跟着改的**：`api/commands.md`、`api/command-shelf.md`（生成的）、流程图 `ai-docs/20261026-pipelines.md`、大局图三张（整体的代码架构、绘制子系统、系统和基座的API表）、三维仓 `CLAUDE.md`、`test/origin-on-separate.test.ts`（参数换成 `arrival_options`）。
+- **测试**：`test/paint-30-faces-arrived.test.ts`（新，登记进 `test/run.mjs`）6 条，从统筹的命令这一层走，对照是算出来的（一张 face 归它的每个 texel = 源 image 对着的图层在减掉位移那一格的字节）：合并两边都画过（搬来的逐字节、原来的不变、源不变、撤销重做）；留下的没画过（新建 image、`uv_policy` 抄过来、不给 GUID = 整条不做）；炸开进新建的子物体；做成组件（分出来的带着画、原来的重排压紧裁小、修改器照旧跟着、撤销重做）；全部新建图层；`arrival_options` 的键写错 = 整条不做。
+- **收工**：全套（`npm test`，一分钟那一档）跑过两次：头一次 1110 过、3 红（都是这一刀要跟着改的测试：模块号的对照、命令条数、一条 import 的守卫把类型的写法认成了 import）；改了之后 1113 过、0 红、7 待办，红线守卫过，画画内核那一套 655 过；类型检查干净；`node scripts/api-out-the-door.mts` 过。在分支 `paint-30-faces-arrived` 上、接在 main 的 f91ee97b 之后的那个提交。界面上看得见的行为变了（合并、炸开、做成组件带着画；弹窗；马后炮多一格），合完升补丁号 v0.23.95、推开发版。没在浏览器里开。
+

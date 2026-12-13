@@ -36,7 +36,7 @@ export type { ModifierStanding } from "./registry.ts";
 /** 产品里有哪几种修改器。 */
 export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier(), new SubdivisionModifier()]);
 /** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）；1.2.0 = 加了 modifier.move（工单第 6 刀，2026-12-08）。 */
-export const MODIFIERS_API: ApiModule<CommandNamesOf<ReturnType<typeof modifierCommands>>> = Object.freeze({ prefix: "modifier", version: version(2, 1, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY) });
+export const MODIFIERS_API: ApiModule<CommandNamesOf<ReturnType<typeof modifierCommands>>> = Object.freeze({ prefix: "modifier", version: version(2, 2, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY), facesArrived: "modifier.faces_arrived" });   // 2.2.0（2026-12-13，绘制工单第 30 刀）：多 modifier.faces_arrived
 /** 清单从哪来（递给 derived attributes）。 */
 export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
 

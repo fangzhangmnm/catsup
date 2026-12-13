@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 119 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 121 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -12,15 +12,15 @@
 
 API 总的号：2.1.0
 
-- `auto_uv` 1.1.0（系统层）
+- `auto_uv` 1.2.0（系统层）
 - `document.asset` 2.1.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.0.0（adapter）
-- `modifier` 2.1.0（系统层）
-- `paint` 2.3.0（系统层）
-- `part` 2.1.0（系统层）
-- `selection` 2.2.0（系统层）
+- `modifier` 2.2.0（系统层）
+- `paint` 2.4.0（系统层）
+- `part` 2.2.0（系统层）
+- `selection` 2.3.0（系统层）
 - `uv` 2.0.0（系统层）
 - `doc` 2.0.0（在文档外面）
 
@@ -1039,7 +1039,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（38 条）
+## 系统层（40 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1055,13 +1055,14 @@ Packs charts by the UV map's policy: moves the charts of the given faces to free
 
 ### auto_uv.receive
 
-Takes in faces that came from another definition with their UVs (merge, explode, separate): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; left: the given faces that have no UVs }.
+Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; left: the given faces that have no UVs }.
 
 - 模块：auto_uv
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
   - `faces`（必有）：numbers<i32> — The faces that came in (element indices).
+  - `from`（可省）：guid — The definition the faces came from. When this UV map has no uv_policy entry here and has one there, that entry is copied here first (the UV map came along with the faces, so its policy comes along too). An entry that is already here is never changed.
 
 ### auto_uv.unwrap_pack
 
@@ -1106,6 +1107,18 @@ Copies every modifier item of one definition (readable or not, in order, params 
   - `dest`（必有）：guid — The definition that gets the copies.
   - `new_modifiers`（必有）：list of guid（不许重）（可以空） — One new guid per item of the source's modifiers list, in its order. The wrong count = nothing is done (needModifierGuids says how many).
 
+### modifier.faces_arrived
+
+What the modifier system declares for faces that arrived in another definition (called by the orchestrating commands; see selection.create_parent's arrival_options). With options.new_modifiers (one new guid per item of the source's modifiers): the source's modifiers are copied to dest (modifier.copy_all), as Blender's Separate keeps the modifiers. Without options: nothing is done (merge, explode: dest keeps its own modifiers).
+
+- 模块：modifier
+- 参数：
+  - `from`（必有）：guid — The definition the faces came from.
+  - `dest`（必有）：guid — The definition they are in now.
+  - `faces`（必有）：list of number（可以空） — The faces in dest (element indices). Not used.
+  - `moved`（必有）：boolean — Whether the faces are gone from the source. Not used.
+  - `options`（可省）：json — { new_modifiers?: one new guid per item of the source's modifiers list, in its order }.
+
 ### modifier.move
 
 Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list.
@@ -1148,6 +1161,18 @@ Starts painting: adds a blank image owned by one entry of the definition's image
   - `uv_map`（可省）：string — The UV map (a corner attribute) to paint along (texel coordinates of the image; unit px). Default: the UV map of the first entry of image_mapping; if there is no entry, a new column UVMap (UVMap.001, … if taken).
   - `method`（可省）：string — How this UV map is unwrapped (auto_uv.unwrap_pack's method). Default: the method auto uv remembers for the UV map; for a UV map made here, per_face.
   - `texel_density`（可省）：number — Texels per meter of surface (auto_uv.unwrap_pack's texel_density). Default: the texel_density auto uv remembers for the UV map.
+
+### paint.faces_arrived
+
+What the paint system declares for faces that arrived in another definition (called by the orchestrating commands: part.explode, part.join, selection.create_parent, selection.duplicate with dest_path, selection.explode; the faces' UVs were already copied as numbers): the paint follows. Images are matched by the name of the semantic (the key in image_mapping): the texels go into dest's image of the same semantic painted along the same UV map; where dest has none, a new image is made for it (guids from options.new_images, the first ones not in the file yet; too few = nothing is done, needImageGuids) unless none of the faces has UVs in that UV map; where dest paints that semantic along another UV map, that paint does not follow (paintNotCarried). Per UV map: auto_uv.receive moves only the arrived charts by whole texels to free places (the UV map's uv_policy entry comes along when dest has none), then the texels are copied byte for byte from the source image, layer to layer (layers matched by name; both sides one layer = merged; unmatched = a new layer on top; a matched pair with different blend mode or opacity is merged with dest's settings; options.layers all_new = every source layer becomes a new layer). On dest's images with no counterpart, the texels the arrived faces land on are cleared. A UV map auto uv does not manage (manual, no policy): charts stay; only images made here get the texels, in place. With moved (the faces are gone from the source): every painted UV map of the source is repacked tight and its images cropped (paint.repack). The source images are otherwise not changed. Either definition not a mesh = nothing is done. Returns { images: the new images, faces: how many stored faces got their texels }.
+
+- 模块：paint
+- 参数：
+  - `from`（必有）：guid — The definition the faces came from.
+  - `dest`（必有）：guid — The definition they are in now.
+  - `faces`（必有）：list of number（可以空） — The faces in dest (element indices).
+  - `moved`（必有）：boolean — true = the faces are gone from the source (separate); false = the source still has them (duplicate, explode).
+  - `options`（可省）：json — { new_images?: guids for images that have to be made in dest; layers?: by_name (default) or all_new }.
 
 ### paint.pack_remap
 
@@ -1280,7 +1305,7 @@ Places each of the given parts once more: the same asset, the same overrides, a 
 
 ### part.explode
 
-Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).
+Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares; what hangs on its faces follows by the commands systems declare for arriving faces, e.g. paint.faces_arrived) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).
 
 - 模块：part
 - 参数：
@@ -1290,6 +1315,7 @@ Explodes the given parts, as SketchUp's Explode does: for each, everything in th
   - `new_child_assets`（可省）：list of guid（不许重） — One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used.
   - `new_child_parts`（可省）：list of string（不许重） — One per exploded part: the guid for that new child's part in the owner (goes with new_child_assets).
   - `weld`（可省）：number — Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.merge with group by_distance and only_unselected): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.
+  - `arrival_options`（可省）：json — For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).
 
 ### part.join
 
@@ -1304,6 +1330,7 @@ Merges the given parts into one more part of the same owner, as the old program'
   - `new_child_assets`（可省）：list of guid（不许重） — As part.explode's new_child_assets.
   - `new_child_parts`（可省）：list of string（不许重） — As part.explode's new_child_parts.
   - `weld`（可省）：number — As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld.
+  - `arrival_options`（可省）：json — For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).
 
 ### part.make_unique
 
@@ -1405,7 +1432,7 @@ Makes what is selected in this layer a component (SketchUp's Make Component; wit
     - `scale`（可省）：tuple [number, number, number]
   - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer.
   - `before`（可省）：string — Only with dest_path: the part of dest_path the new part is put in front of (default: last).
-  - `new_modifiers`（可省）：list of guid（不许重）（可以空） — Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along.
+  - `arrival_options`（可省）：json — Only when points / edges / faces are separated. For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs). Here: modifier: { new_modifiers } = the new definition gets copies of this layer's definition's modifiers (Blender's Separate keeps the modifiers); paint: { new_images } = the paint of the separated faces goes into new images of the new definition, and this layer's definition is repacked.
 
 ### selection.delete
 
@@ -1428,6 +1455,7 @@ Duplicates what is selected in this layer. Selected parts go to part.duplicate, 
   - `dest_path`（可省）：list of string（可以空） — The path of the layer that gets the copies (part guids from the scene's root; empty = the root). Default: this layer, in place.
   - `new_child_asset`（可省）：guid — Only with dest_path: the guid for the new child's definition, used when dest_path can't hold the selected elements itself. Needed and missing = nothing is done (needChildGuids).
   - `new_child_part`（可省）：string — Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset).
+  - `arrival_options`（可省）：json — For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).
 
 ### selection.explode
 
@@ -1441,6 +1469,7 @@ Explodes the parts selected in this layer (part.explode): what each one shows is
   - `new_child_assets`（可省）：list of guid（不许重） — One per selected part (part.explode's new_child_assets): the guid for the new child that holds the geometry when this layer can't.
   - `new_child_parts`（可省）：list of string（不许重） — One per selected part (goes with new_child_assets).
   - `weld`（可省）：number — Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld.
+  - `arrival_options`（可省）：json — Passed to part.explode. For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).
 
 ### selection.hide
 

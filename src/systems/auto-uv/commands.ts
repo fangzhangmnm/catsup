@@ -18,12 +18,12 @@
 // 不碰浏览器、不 import 用户态、不 import 别的系统（UV 系统、绘制系统都只照名字叫 / 被叫）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Json } from "../../document-model/undo/index.ts";
+import { copyJson, type Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
-import { DEFAULT_PACK_MARGIN, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, readUvPolicyEntry, uvPolicyWrites } from "./property.ts";
+import { DEFAULT_PACK_MARGIN, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, readUvPolicyEntry, uvPolicyWrites } from "./property.ts";
 
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
   throw new CommandCanceled({ code, ...fields, why: `${cmd}: ${what}` });
@@ -130,15 +130,29 @@ function facesWithUvs(ctx: CommandContext, guid: Guid, column: string, faces: re
   });
 }
 
+/** 这个 UV map 在 dest 没有条目、在 from 有 = 整个条目照抄过来（绘制工单第 30 刀：UV map 跟着 face 来的，它的政策也跟着来；连这个程序不认识的键）。
+ *  dest 已经有条目 = 不动（两边密度不一样 = 各是各的）。哪一边读不懂 = 不抄（下面照常说 uvPolicyUnreadable / uvPolicyNotAssigned）。 */
+function inheritEntry(C: string, ctx: CommandContext, from: Guid, dest: Guid, column: string): void {
+  if (from === dest || !ctx.reader.has(from) || !ctx.reader.has(dest)) return;
+  const valueOf = (g: Guid): unknown => (ctx.reader.find(g, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY];
+  const there = readUvPolicyEntry(valueOf(from), column), here = readUvPolicyEntry(valueOf(dest), column);
+  if (there === "unreadable" || here === "unreadable" || !there.entry || here.entry) return;
+  const raw = copyJson(ctx.reader.find(from, [UV_POLICY, UV_POLICY_ITEMS, column]) as Json, `${C}: uv_policy entry`);
+  if (!here.written) call(ctx, "document.asset.set_property_values", { asset: dest, at: [], ids: [UV_POLICY], values: [{ [UV_POLICY_ITEMS]: { [column]: raw } }] });
+  else call(ctx, "document.asset.set_property_values", { asset: dest, at: [UV_POLICY, UV_POLICY_ITEMS], ids: [column], values: [raw] });
+}
+
 const receive = defineCommand({
   name: "auto_uv.receive",
-  doc: "Takes in faces that came from another definition with their UVs (merge, explode, separate): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; left: the given faces that have no UVs }.",
+  doc: "Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; left: the given faces that have no UVs }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces that came in (element indices)." },
+    from: { schema: { kind: "guid" }, optional: true, doc: "The definition the faces came from. When this UV map has no uv_policy entry here and has one there, that entry is copied here first (the UV map came along with the faces, so its policy comes along too). An entry that is already here is never changed." },
   },
   run(ctx, args) {
     const C = "auto_uv.receive", guid = args.asset, column = args.uv_map, given = Array.from(args.faces);
+    if (args.from !== undefined) inheritEntry(C, ctx, args.from, guid, column);
     const pol = policyOf(C, ctx, guid, column, {}), margin = needMargin(C, guid, column, pol.margin);
     const placed = facesWithUvs(ctx, guid, column, given), has = new Set(placed), left = given.filter((f) => !has.has(f));
     if (!placed.length) return { moved: [] as number[], left };

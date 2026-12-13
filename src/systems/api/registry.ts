@@ -11,6 +11,10 @@
 //      管一种几何的那一家在自己的模块上声明「我管哪种几何类型，这几件事各叫我的哪条命令」（ApiModule.geometry）；
 //      统筹的系统（selection-broadcasting、部件引擎）跑的时候问 CommandContext.geometryCommand。每件事的参数是定死的（GeometryInstruction 上写着）。
 //      管几何的那一家只说自己会什么，不知道谁来问；统筹的系统不认识任何一家。
+//   ⑤ face 到了另一个定义之后要叫哪几家（绘制工单第 30 刀，2026-12-13 Claude Fable 5.2；user 12-13 看过思路）：和 ④ 同一套、方向反过来——
+//      在 face 上挂着东西的那一家（绘制系统：画；修改器系统：清单）在自己的模块上声明「face 到了另一个定义之后叫我的这条命令」（ApiModule.facesArrived），
+//      参数定死（FacesArrivedArgs）。统筹的系统做完几何那一步问 CommandContext.facesArrivedCommands、逐家叫（./faces-arrived.ts 的 announceFacesArrived），不写任何一家的名字。
+//      声明的那一家不知道谁来叫；直接叫几何命令（mesh.duplicate、mesh.separate）的脚本不经这里 = 属性的数照抄、挂着的东西不跟（和 Blender 一样）。
 // 元婴拒了、抛了：这一条之前的样子由元婴的记号退回去，原因原样往外抛（工具的底座、交互的动作门照旧把它说成「没做成：……」）。
 // 元婴不知道有这个文件；这个文件不 import 用户态、不碰浏览器的全局。文档是建的时候递进来的（结构类型 ApiDocument）。
 //
@@ -63,7 +67,22 @@ export interface CommandContext {
   /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。
    *  交回的名字带着「是哪件事」（GeometryCommandName<W>）：只能照那件事定死的参数叫。 */
   geometryCommand<W extends GeometryInstruction>(geometryType: string, what: W): GeometryCommandName<W> | undefined;
+  /** 叫 facesArrivedCommands 交回的一条：参数 = 定死的那一份（FacesArrivedArgs）。 */
+  call(name: FacesArrivedCommandName, args: FacesArrivedArgs): CallResult;
+  /** 声明了「face 到了另一个定义之后叫我」的每一家：模块的前缀和那条命令，照模块登记的先后。统筹的系统用 ./faces-arrived.ts 的 announceFacesArrived，不自己拆。 */
+  facesArrivedCommands(): readonly { readonly module: string; readonly name: FacesArrivedCommandName }[];
 }
+/** face 到了另一个定义之后，声明的那条命令收到的参数（定死的；绘制工单第 30 刀）。
+ *  from = 这几张 face 原来在的定义；dest = 现在在的定义（和 from 不是同一个）；faces = 它们在 dest 的表里的行号（管几何的那一家抄完交回的）。
+ *  属性的数已经照抄过去了（uv 的数、别的列）；这条命令做的是「挂在 face 上、又不在表里的东西」跟过去。
+ *  moved = 这几张 face 在 from 里已经没有了（分出来）；false = from 里的还在（多来一份、炸开：定义留着）。
+ *  options = 叫统筹的命令的人给这一家的那一份（arrival_options 里这个模块的前缀下面的值），原样递；没给 = 没有这个键。里面有什么由这一家自己定、自己查。 */
+export interface FacesArrivedArgs { readonly from: Guid; readonly dest: Guid; readonly faces: readonly number[]; readonly moved: boolean; readonly options?: Json }
+declare const FACES_ARRIVED: unique symbol;
+/** facesArrivedCommands 交回的命令名：只有 APIRegistry 造得出来；拿它叫命令 = 照 FacesArrivedArgs 叫。 */
+export type FacesArrivedCommandName = string & { readonly [FACES_ARRIVED]: true };
+/** 收得下 FacesArrivedArgs 的命令名（声明处的核对；同 GeometryCommandFor）。 */
+export type FacesArrivedCommandFor = { [N in keyof ApiCommandMap]: [keyof FacesArrivedArgs] extends [keyof ApiCommandMap[N]] ? FacesArrivedArgs extends ApiCommandMap[N] ? N : never : never }[keyof ApiCommandMap];
 /** 统筹的系统能交给「管一种几何的那一家」的事，和每件事定死的参数（给 API 加类型的工单第 4 刀，2026-12-12：从注释改成类型）。
  *  声明的那条命令要收得下这一份参数：由编译器在声明处核对（GeometryCommands）。
  *  asset = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
@@ -149,6 +168,8 @@ export interface ApiModule<N extends string = string> {
   readonly actions?: readonly ApiActionSpec[];
   /** 这一家管哪几种几何类型、每种的几件事各叫哪条命令（可以不写）。一种几何类型只许一家声明。 */
   readonly geometry?: readonly GeometryCommands[];
+  /** face 到了另一个定义之后叫这个模块的哪条命令（可以不写；绘制工单第 30 刀）。参数 = FacesArrivedArgs。 */
+  readonly facesArrived?: FacesArrivedCommandFor;
 }
 /** 一串声明的命令名（写模块的类型用：`ApiModule<CommandNamesOf<typeof 自己的声明>>`）。 */
 export type CommandNamesOf<L extends readonly { readonly name: string }[]> = L[number]["name"];
@@ -205,6 +226,7 @@ export class APIRegistry {
   readonly #entries = new Map<string, Entry>();
   readonly #modules: ApiModuleInfo[] = [];
   readonly #geometry = new Map<string, GeometryCommands["commands"]>();
+  readonly #facesArrived: { readonly module: string; readonly name: FacesArrivedCommandName }[] = [];
   /** 开着的这一步里：#marks[k] = 人叫了 k 条命令之后元婴的记号。没有一步开着 = 空。 */
   #marks: number[] = [];
   /** reopenGesture 打开的是历史里的哪一步（没有 = null）：落定时照它把原来那一步放回来。 */
@@ -253,6 +275,10 @@ export class APIRegistry {
         }
         this.#geometry.set(g.geometryType, Object.freeze({ ...g.commands }));
       }
+      if (m.facesArrived !== undefined) {
+        if (typeof m.facesArrived !== "string" || this.#entries.get(m.facesArrived)?.info.module !== m.prefix) throw new Error(`APIRegistry: module ${m.prefix}: facesArrived names ${JSON.stringify(m.facesArrived)}, which is not a command of this module`);
+        this.#facesArrived.push(Object.freeze({ module: m.prefix, name: m.facesArrived as string as FacesArrivedCommandName }));
+      }
     }
     const missing = [...inDocument].filter((n) => !this.#entries.has(n));
     if (missing.length) throw new Error(`APIRegistry: the document has commands no module registers: ${missing.join(", ")}`);
@@ -270,6 +296,9 @@ export class APIRegistry {
     return this.#geometry.get(geometryType)?.[what] as string | undefined as GeometryCommandName<W> | undefined;
   }
 
+  /** 声明了「face 到了另一个定义之后叫我」的每一家，照模块登记的先后。 */
+  facesArrivedCommands(): readonly { readonly module: string; readonly name: FacesArrivedCommandName }[] { return Object.freeze([...this.#facesArrived]); }
+
   // ---- 叫一条命令（里面用的）----
   /** 查参数的 schema（不对 = 说一句 badArgs、不跑）→ 交给该跑它的那一家。说的话都收进 said。没做的那一句都带着 outcome: "canceled"。 */
   #call(name: string, args: Arg | undefined, said: CommandComment[]): CallResult {
@@ -285,7 +314,7 @@ export class APIRegistry {
       return no ? { done: false, said: no } : { done: true, out };
     }
     const mark = this.#doc.insertMark(), saidBefore = said.length;
-    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, call: (n: string | ApiCall, x?: Arg) => (typeof n === "string" ? this.#call(n, x, said) : this.#call(n.name, n.args, said)), geometryCommand: (t, w) => this.geometryCommand(t, w) };
+    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, call: (n: string | ApiCall, x?: unknown) => (typeof n === "string" ? this.#call(n, x as Arg | undefined, said) : this.#call(n.name, n.args, said)), geometryCommand: (t, w) => this.geometryCommand(t, w), facesArrivedCommands: () => this.facesArrivedCommands() };
     const comment = (c: CommandComment): void => {
       if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
       said.push(Object.freeze({ ...c }));

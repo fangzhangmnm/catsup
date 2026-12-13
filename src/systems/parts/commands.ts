@@ -17,6 +17,7 @@ import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext
 import type { Param } from "../api/parameter-schema.ts";
 import { PLACEMENT_SCHEMA, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg, type Vec3Arg } from "../api/transform-schema.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
+import { ARRIVAL_OPTIONS, announceFacesArrived, checkArrivalOptions } from "../api/faces-arrived.ts";
 import { IDENTITY, axisAngleOf, fold, originMoved, overParent, rotationOf, underParent, type Fold, type Mat3, type Placement, type Vec3 } from "./placement-math.ts";
 
 type Dict = { readonly [k: string]: Json };
@@ -378,15 +379,17 @@ function weldOf(cmd: string, d: number | undefined): number | null {
 //   装进新建的子物体的那几份没有可以焊上去的东西，不焊。这种几何没有 weldElements = 不焊、说 weldSkipped。
 const EXPLODE_CMD = defineCommand({
   name: "part.explode",
-  doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
+  doc: "Explodes the given parts, as SketchUp's Explode does: for each, everything in the definition it places — that definition's own parts (part.duplicate with dest: new guids, the same assets and overrides) and its whole geometry (the duplicateAll command the engine of its geometry type declares; what hangs on its faces follows by the commands systems declare for arriving faces, e.g. paint.faces_arrived) — is put into the owner where the part showed it, and the part is deleted from the owner's parts. Nothing moves in the world. The definition itself stays. When the owner's definition is not of the same geometry type as the exploded one, the geometry goes into a new child of that geometry type placed where the part was (new_child_assets / new_child_parts). Refused when a copy can't stay in place (cannotKeepPlace) or when the geometry is of a type no engine can copy as a whole (noGeometryCommand).",
   params: {
     owner: OWNER, parts: PARTS_P,
     new_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true, allowEmpty: true }, doc: "The guids for the parts that come out: for each exploded part in the given order, one per part of the definition it places, in that definition's order. The wrong count = nothing is done (needPartGuids says how many)." },
     new_child_assets: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "One per exploded part: the guid for the definition of the new child that holds the geometry when the owner can't. Needed and missing = nothing is done (needChildGuids); given and not needed = not used." },
     new_child_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "One per exploded part: the guid for that new child's part in the owner (goes with new_child_assets)." },
     weld: { schema: { kind: "number" }, optional: true, doc: WELD_DOC },
+    arrival_options: ARRIVAL_OPTIONS,
   },
   run(ctx, a, comment) {
+    checkArrivalOptions(ctx, "part.explode", a.arrival_options);
     const C = "part.explode", weld = weldOf(C, a.weld), owner = a.owner, ids = a.parts, news = a.new_parts, childAssets = a.new_child_assets, childParts = a.new_child_parts;
     for (const [k, v] of [["new_child_assets", childAssets], ["new_child_parts", childParts]] as const) if (v && v.length !== ids.length) cancel(C, "badArgs", {}, `${k} is a list as long as parts`);
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids), ownerType = geometryTypeName(ctx.reader, owner);
@@ -414,7 +417,9 @@ const EXPLODE_CMD = defineCommand({
       const route: { readonly route?: RouteArg } = Object.keys(p.up).length ? { route: { up: [p.up] } } : {};
       if (p.inner.length) call(ctx, "part.duplicate", { owner: p.D, parts: p.inner, new_parts: p.guids, dest: owner, ...route });
       if (p.copier && p.fits) {
-        const rows = callGeometry(ctx, p.copier, { asset: p.D, dest: owner, ...route }) as { readonly points?: readonly number[] } | undefined;
+        const rows = callGeometry(ctx, p.copier, { asset: p.D, dest: owner, ...route }) as { readonly points?: readonly number[]; readonly faces?: readonly number[] } | undefined;
+        // face 到了主人的几何里：在 face 上挂着东西的各家照声明被叫（画跟过去；绘制工单第 30 刀）。在焊之前：焊可能并掉行
+        announceFacesArrived(ctx, { from: p.D, dest: owner, faces: rows?.faces, moved: false }, a.arrival_options);
         if (weld !== null && rows?.points?.length) {
           const welder = ctx.geometryCommand(p.type!, "weldElements");
           if (welder) callGeometry(ctx, welder, { asset: owner, points: [...rows.points], group: "by_distance", only_unselected: true, distance: weld });
@@ -423,7 +428,8 @@ const EXPLODE_CMD = defineCommand({
       }
       else if (p.copier && p.child) {
         call(ctx, "part.add_child", { owner, geometry_type: p.type!, new_asset: p.child.asset, new_part: p.child.part, ...(Object.keys(p.up).length ? { placement: p.up } : {}) });
-        callGeometry(ctx, p.copier, { asset: p.D, dest: p.child.asset });
+        const rows = callGeometry(ctx, p.copier, { asset: p.D, dest: p.child.asset }) as { readonly faces?: readonly number[] } | undefined;
+        announceFacesArrived(ctx, { from: p.D, dest: p.child.asset, faces: rows?.faces, moved: false }, a.arrival_options);
         comment({ code: "geometryWentIntoChild", part: p.part, child: p.child.part, geometryType: p.type!, why: `${C}: ${owner} can't hold ${p.type} geometry itself; the geometry of part ${p.part} went into the new child ${p.child.part}` });
       }
     }
@@ -445,9 +451,11 @@ const MERGE_INTO_CMD = defineCommand({
     new_child_assets: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "As part.explode's new_child_assets." },
     new_child_parts: { schema: { kind: "list", of: { kind: "string" }, unique: true }, optional: true, doc: "As part.explode's new_child_parts." },
     weld: { schema: { kind: "number" }, optional: true, doc: "As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld." },
+    arrival_options: ARRIVAL_OPTIONS,
   },
   run(ctx, a) {
     const C = "part.join"; weldOf(C, a.weld);
+    checkArrivalOptions(ctx, C, a.arrival_options);
     const owner = a.owner, into = a.into, ids = a.parts;
     const L = listOf(C, ctx, owner), items = itemsOf(C, L, owner, ids);
     if (ids.includes(into)) cancel(C, "badArgs", {}, `into ${into} is one of parts`);
@@ -462,7 +470,7 @@ const MERGE_INTO_CMD = defineCommand({
     const movedIds = items.map((x) => x.guid);   // 先记下来：下面一写，清单里读出来的那几项就不是现在的了
     for (const g of movedIds) call(ctx, "document.part.set_owner", { owner, part: g, new_owner: D });
     call(ctx, "document.part.set_property", { owner: D, parts: movedIds, property: TRANSFORM, values: moved });
-    call(ctx, "part.explode", { owner: D, parts: movedIds, new_parts: a.new_parts, ...(a.new_child_assets ? { new_child_assets: a.new_child_assets } : {}), ...(a.new_child_parts ? { new_child_parts: a.new_child_parts } : {}), ...(a.weld !== undefined ? { weld: a.weld } : {}) });
+    call(ctx, "part.explode", { owner: D, parts: movedIds, new_parts: a.new_parts, ...(a.new_child_assets ? { new_child_assets: a.new_child_assets } : {}), ...(a.new_child_parts ? { new_child_parts: a.new_child_parts } : {}), ...(a.weld !== undefined ? { weld: a.weld } : {}), ...(a.arrival_options !== undefined ? { arrival_options: a.arrival_options } : {}) });
   },
 });
 

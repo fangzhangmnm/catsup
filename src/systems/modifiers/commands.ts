@@ -192,6 +192,31 @@ export function modifierCommands(registry: ModifierRegistry) {
       return undefined;
     },
   });
-  return Object.freeze([add, remove, set, apply, move, copyAll] as const);
+  // face 到了另一个定义之后（绘制工单第 30 刀，2026-12-13 Claude Fable 5.2）：修改器系统在 API 的登记处声明的那一条（MODIFIERS_API.facesArrived）。
+  //   统筹的系统照声明叫；以前是 selection.create_parent 点名叫 modifier.copy_all，现在它不写任何一家的名字。
+  //   修改器跟不跟由叫的人定：options.new_modifiers 给了 = 把 from 的清单抄给 dest（modifier.copy_all；分出来的几何带着原来的修改器，同 Blender 的 Separate）；
+  //   没给 = 不跟（合并、炸开：dest 照它自己的修改器）。
+  const facesArrived = defineCommand({
+    name: "modifier.faces_arrived",
+    doc: "What the modifier system declares for faces that arrived in another definition (called by the orchestrating commands; see selection.create_parent's arrival_options). With options.new_modifiers (one new guid per item of the source's modifiers): the source's modifiers are copied to dest (modifier.copy_all), as Blender's Separate keeps the modifiers. Without options: nothing is done (merge, explode: dest keeps its own modifiers).",
+    params: {
+      from: { schema: { kind: "guid" }, doc: "The definition the faces came from." },
+      dest: { schema: { kind: "guid" }, doc: "The definition they are in now." },
+      faces: { schema: { kind: "list", of: { kind: "number" }, allowEmpty: true }, doc: "The faces in dest (element indices). Not used." },
+      moved: { schema: { kind: "boolean" }, doc: "Whether the faces are gone from the source. Not used." },
+      options: { schema: { kind: "json" }, optional: true, doc: "{ new_modifiers?: one new guid per item of the source's modifiers list, in its order }." },
+    },
+    run(ctx, args) {
+      const C = "modifier.faces_arrived", o = args.options;
+      if (o === undefined) return undefined;
+      if (!isDict(o) || Object.keys(o).some((k) => k !== "new_modifiers")) cancel(C, "badArgs", {}, "options is { new_modifiers? }");
+      const ids = o.new_modifiers;
+      if (ids === undefined) return undefined;
+      if (!Array.isArray(ids) || ids.some((g) => typeof g !== "string" || !g) || new Set(ids).size !== ids.length) cancel(C, "badArgs", {}, "options.new_modifiers is a list of different guids");
+      call(ctx, "modifier.copy_all", { asset: args.from, dest: args.dest, new_modifiers: ids as string[] as Guid[] });
+      return undefined;
+    },
+  });
+  return Object.freeze([add, remove, set, apply, move, copyAll, facesArrived] as const);
 }
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<ReturnType<typeof modifierCommands>> {} }
