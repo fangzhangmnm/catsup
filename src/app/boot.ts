@@ -72,7 +72,7 @@ import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
 import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
 import { deployment } from "../deployment.ts";
 import { showHintLines } from "./site-hint.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, XRAY, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, MODE, XRAY, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
@@ -350,23 +350,24 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
     renderer.setLook(resolvedLook(wb.view.get(LOOK, scene)));   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     renderer.setAccent(accentFor(String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR))));   // 视图设置的「选中色」（配置里住本机的一格；画风工单第 3 刀）：整组换掉画风写明的那一套，画风标了 keep 的引擎不换
-    renderer.render({ camera: liveCam(), viewport: vp, marks: () => selMarks.current().marks, editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
+    renderer.render({ camera: liveCam(), viewport: vp, marks: () => (wb.appState.get(MODE, scene) === "paint" ? [] : selMarks.current().marks),   // 绘制模式里不画自由建模的选区（选区本身不动，回自由建模还在；Blender 的绘制模式同样；绘制工单第 25 刀）
+      editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
    *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
   const drawPart = (): UiPart => {
-    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.occurrences(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor();   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.occurrences(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor(), ac = wb.appState.cursor();   // ac：换模式 = 重画（绘制模式里不画选区）   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
     return {
       sync() {
         const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${scene}`);
         if (moved) interaction.layerChanged();
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
         if (w?.includes(`xray@${scene}`)) selMarks.xray.set(wb.view.get(XRAY, scene));
-        const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length;
+        const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
         if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || k || t) dirty = true;
       },
-      close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); selMarksSub.close(); },
+      close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); selMarksSub.close(); },
     };
   };
   /** 图的像素变了（文档里写过的另有上面那一条；这里管的是不经文档的那一种：收着的画摊开好了）= 重画。 */

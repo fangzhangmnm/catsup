@@ -549,7 +549,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     used.lock = false; used.snaps = false;
     set({ gesture: null, typing: null, locks: { axis: null, plane: null }, snap: null, guides: [], area: null, once: null, shortcutTool: null, ...(why ? { hint: why } : {}) });   // 空心的复原；退出快捷工具
     set({ keys: keysNow() });
-    if (committed && gs.settled) {   // 落定后的提示（第四十一刀）：状态先收干净，再问；只收它交回的一句话
+    if ((committed || (how === "commit" && gs.options)) && gs.settled) {   // 落定后的提示（交了 options 的手势不改文档也问：吸管，绘制工单第 25 刀）（第四十一刀）：状态先收干净，再问；只收它交回的一句话
       const say = gs.settled(ctxOf(undefined, tool), comments);
       marks = { m: null, gs: [], hint: null };
       if (typeof say === "string") set({ hint: say });

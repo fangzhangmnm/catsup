@@ -10,7 +10,7 @@ const ROWS: readonly (readonly [id: string, icon: string, label: string])[] = [
   ["extrude", "extrude", "推拉"], ["inset", "inset", "偏移"], ["follow_me", "move-to-folder", "跟随"], ["paint", "paint-bucket", "油漆桶"], ["tweak", "tweak", "挪"], ["erase", "eraser", "橡皮"], ["dissolve_erase", "dissolve", "溶解橡皮"],
   ["weld_erase", "eraser-weld", "焊边橡皮"], ["soft_erase", "eraser-soft", "软边橡皮"], ["tape", "dimensions", "卷尺"], ["axes", "axes", "坐标架"], ["origin", "pivot-object", "原点"], ["protractor", "protractor", "量角器"],
   ["compass", "compass", "圆规"], ["knife", "pen-knife", "切割"], ["walk", "walk", "步行"], ["create", "new", "拉出"], ["shrink", "shrink-fatten", "膨胀"],
-  ["paint_pen", "pencil", "笔"], ["paint_eraser", "eraser", "橡皮"], ["eyedropper", "eyedropper", "吸管"], ["paint_bucket", "paint-bucket", "油漆桶"],
+  ["paint_pen", "pencil", "画笔"], ["paint_eraser", "eraser", "橡皮"], ["eyedropper", "eyedropper", "吸管"], ["paint_bucket", "paint-bucket", "油漆桶"],
   ["brush_grab", "liquify", "抓"], ["brush_draw", "brush-inflate", "鼓起"], ["brush_smooth", "blur", "抹平"], ["brush_flatten", "brush-flatten", "压平"],
   // 自由建模左栏的占位格（2026-11-30，工具还没做）：图标（duplicate-3d / poly-build / loop-cut / bevel / edge-mark / bridge / loft）在图标库的待过目层，未过目
   ["copy", "duplicate-3d", "复制"], ["poly_build", "poly-build", "面"], ["target_weld", "target-weld", "焊接"], ["loop_cut", "loop-cut", "环切"], ["bevel", "bevel", "倒角"], ["edge_mark", "edge-mark", "边标注"], ["bridge", "bridge", "桥接"], ["loft", "loft", "放样"],

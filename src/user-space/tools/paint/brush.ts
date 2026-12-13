@@ -192,6 +192,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
 /** 停着的时候：光标处画一圈笔的大小（屏幕上的圆 = 空间里那个球的轮廓；贴着表面画是另一刀，工单第五节第 13 条）。 */
 function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetRow[]): void {
   const layer = ctx.layer, o = ctx.config.options, row = presetOf(rows, o.brush);
+  ctx.hint(`${row.label}：拖 = ${row.tool === "eraser" ? "擦" : "画"}`);
   let r = Math.max(1, Number(o.size ?? row.size)) / 2;
   if (row.pixel && layer !== null) {
     const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;

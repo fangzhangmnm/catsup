@@ -470,7 +470,7 @@ export const TOOL_OPTIONS = {
   //   换笔 = 右下条上常驻的下拉（几支笔 = src/controller/brush-presets.ts，照画画软件的出厂笔）；大小、不透明度在推子组；硬度在「…」；颜色在快捷按键面板（只有画笔有）。
   //   大小 = 屏幕像素；一格一格的那几支（像素笔、像素橡皮）的大小是 texel，单独一格（pixel_size），换笔时两格各露各的。doc = 跟文件走（user 11-11「笔的设置记在哪 学weebpaint」）。
   paint_pen: {
-    brush: { kind: "enum", label: "笔", values: presetChoices(PEN_PRESETS), def: PEN_PRESETS[0].id, scope: "doc", pinned: "bar" },
+    brush: { kind: "enum", label: "笔架", values: presetChoices(PEN_PRESETS), def: PEN_PRESETS[0].id, scope: "doc", pinned: "bar" },
     color: { kind: "color", label: "颜色", def: "#202020", scope: "doc", pinned: "quick" },
     size: { kind: "number", label: "大小", def: 6, min: 1, max: 800, step: 1, unit: "像素", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: smoothIds(PEN_PRESETS) } },
     pixelSize: { stored: "pixel_size", kind: "number", label: "大小", def: 1, min: 1, max: 64, step: 1, unit: "texel", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: pixelIds(PEN_PRESETS) } },
@@ -478,7 +478,7 @@ export const TOOL_OPTIONS = {
     hardness: { kind: "number", label: "硬度", def: 0.75, min: 0, max: 1, step: 0.05, scope: "doc", shownWhen: { key: "brush", in: smoothIds(PEN_PRESETS) } },
   },
   paint_eraser: {
-    brush: { kind: "enum", label: "橡皮", values: presetChoices(ERASER_PRESETS), def: ERASER_PRESETS[0].id, scope: "doc", pinned: "bar" },
+    brush: { kind: "enum", label: "笔架", values: presetChoices(ERASER_PRESETS), def: ERASER_PRESETS[0].id, scope: "doc", pinned: "bar" },
     size: { kind: "number", label: "大小", def: 30, min: 1, max: 800, step: 1, unit: "像素", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: smoothIds(ERASER_PRESETS) } },
     pixelSize: { stored: "pixel_size", kind: "number", label: "大小", def: 1, min: 1, max: 64, step: 1, unit: "texel", scope: "doc", pinned: "fader", shownWhen: { key: "brush", in: pixelIds(ERASER_PRESETS) } },
     opacity: { kind: "number", label: "不透明度", def: 1, min: 0.01, max: 1, step: 0.01, scope: "doc", pinned: "fader" },
