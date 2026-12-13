@@ -11,7 +11,7 @@
 ## 〇、现在站在哪；怎么开工
 
 - **做了的**：第 1 刀数据契约、第 2 刀内核架构、第 3 刀列属性继承规则补「夹在几个之间」、第 4 刀图和 `image_mapping` 进文档进显示、第 5 刀 UV 系统、第 6 刀「每一格归谁」和落点、第 7 刀探路（通）、第 8 刀「没有位置」只有一处读法（2026-12-10，第十四节）、第 9 刀归属的引用（2026-12-10，试行，第十五节）、第 10 刀 UV 系统记着每一列怎么铺（2026-12-10，第十六节）、第 11 刀绘制系统（2026-12-10，第十七节：脚本里能开始画、画一笔、撤销、存了再开）、第 14 刀共用显卡画面（2026-12-10，第十八节）、第 12 刀挪 point 时 corner 上的值（2026-12-10，第十九节）。每一刀做出来的样子在第七节往后。全套 953 过、4 红（第五节第 1 条）。
-- **剩下十刀**（第 16、18–26 刀，第三节；第 13、15 刀 12-12 做了）。叫法：「catsup 绘制工单第 N 刀，做」。
+- **剩下九刀**（第 18–26 刀，第三节；第 13、15、16 刀 12-12 做了）。叫法：「catsup 绘制工单第 N 刀，做」。
 - 在主仓 main 还是 worktree 做，user 每次定；user 没说 = main。同时做的刀各开 worktree。
 - 第 9、10、12、18 刀先出设计（第 13、15、16 刀的设计 2026-12-12 定了，第四节）：要点打在对话里（user 在 iPad 上看不了 ai-docs），user 看过了再写程序。
 - 主线比远端多三十来个提交、没推；版本号还是 v0.23.2。**下一次往开发版推之前**：升一次补丁号、重打包（第 4 刀起包里带着画画内核）、更新出过门的名字的登记。最晚在第 19 刀。
@@ -192,6 +192,7 @@
 - `paint` 模块升 minor；`api/commands.md`、用语规范 tsv、大局图、三维仓 `CLAUDE.md` 跟着改。
 - 验收：表里「看得到」那四句各一条用例，对照都是算出来的；`paint.pack_remap` 前后每个图层逐 texel 相同（照 face 对）；撤销一步回到之前。
 - 界面上的入口不在这一刀（第 17–19 刀）。收工时在这一页写一行：跑了哪一档测试、结果、在哪个提交上。
+- **收工（2026-12-12，Claude Opus 5.5）**：全套（`npm test`，一分钟那一档）1044 过、0 红，类型检查干净，在提交 f3359373 上（分支 `paint-16-remap`）。做出来的样子 = 第二十一节。
 
 **第 20 刀 合并**（2026-12-10 之前的第 13 刀）：`image_mapping` 一个语义一行，两张图、两列 UV 放不进一行。方向：UV 的单位是像素、铺只做整格平移，所以可以无损——第二个物件的图整块搬进第一个的画布的一块空地，UV 整体加一个整数的偏移；不重采样，数据契约不用改。两边密度不一样，合完各是各的密度。搬 texel 用第 13 刀的 remap（跨图的用法）。
 
@@ -846,4 +847,18 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - **老名字**：`uv_layout` 在改名表 `src/backward-compatibility/name-changes.ts` 里给登记过它的九种 asset 类型各记一行 `retired`（不是改名：样子变了，改名会把老的值当成新的样子读）；文件里还有 `uv_layout` 的 = 不认识的 property，原样带着。`uv.layout` 在 `src/systems/api/name-changes.ts` 记一行 `retire`（major 2，同一个改名轮里，不另升 major）。
 - **绘制系统**：`paint.add_image`、`paint.stroke` 改叫 `uv.unwrap_pack`，参数不变；「UV 系统说这一列不自动做」那一组多了 `noMargin`。清 texel 只清正在画的那一张这个缺口没动（第 16 刀）。
 - **测试**：老的 UV、绘制测试（第 5、6、8、10、11 刀）照新命令、新条目的样子改了照过；第 5 刀测试末尾加第 15 刀一组；随机乱走的 UV 动作走四条命令。
+
+## 二十一、第 16 刀做出来的样子（2026-12-12，Claude Opus 5.5；user：「Catsup 绘制16 uv 变了画跟着走：paint.remap、paint.pack_remap、paint.unwrap_pack_remap。重排 atlas 之后每个图层一个 texel 不差；重新 unwrap 之后画还在原来的 face 上；filter 不填就拒绝执行 你会和18 23并行做」）
+
+在 worktree `paint-16-remap` 做的，合回 main，不推开发版（界面上还没有用它的地方）。
+
+- **一个函数**（`src/systems/paint/remap.ts`）：`remapBefore(ctx, 定义, 列)` 在命令开头拷一份 before（最后那一份的这一列、它的「每一格归谁」里的每一格归谁和面 → 多边形）；`remapTexels(ctx, 命令名, 定义, before, 列, 点名的存着的面 | null, 要跟的 image, filter)` 照现在的 uv 算表、每张 image 先长到这一列占着的范围、再交给图的 blob。交回 `{ copied, resampled, cleared }`（存着的面数）。
+  - 用的面 = 最后那一份的面（mirror、细分出来的都在里面），回到存着的面看点没点名。目的 = after 的「每一格归谁」里归给点了名的面的 texel；别的一个不动。
+  - 每张面三种：before 里没有多边形 = 清；每个角 after − before 是同一个整数位移 = 原样拷贝（源坐标 = 目的 texel 的中心 − 位移，正好在 texel 中心；位移 (0, 0) 的不出行、不算数）；别的 = 重采样（目的 texel 的中心在 after 里落在哪个三角形，同样的权重混 before 那三个角；找三角形同 positionOn）。【AI 定的】细分出来的角是混出来的，「同一个整数位移」照 1e-6 的容差判。
+  - 分区：一行只读 before 里归给这张面那块多边形的 texel（区号 = before 的多边形号）。原样拷贝的行，它的源 texel 改成它的区号——贴边的 texel 在 before、after 里归属可能不一样（旁边的多边形变了），不改的话 nearest 会抄到别的格。这是 `paint.pack_remap` 逐字节不差靠的那一条。
+- **画的包装**：edit 多一种 `{ op: "warp", dst, src, ofRow, clear, ofTexel, filter }`，原样转给 `warpByTable`（一个令牌 = 内核封的一步）。清的行单列成 `clear`（JSON 里放不了 NaN），包装里翻成 NaN。翻译层 #5 加这一条 import（`test/workpiece-view-imports-guard.test.ts`，34 → 35；`ai-docs/20261121-translation-registry.md` 那一行），内核白名单 `NEW_LINE` 加 `warpByTable`。
+- **三条命令**：`paint.remap { asset, uv_map, to_uv_map, faces?, filter }`（两个 UV map 都得是 px 的列、不能是同一个；image_mapping 里写 `uv_map` 的行一行都没有 = `uvMapNotPainted`；搬完这些行的 `uv` 改写成 `to_uv_map`，UV map 本身不动）；`paint.pack_remap { asset, uv_map, faces? }`（uv.pack 交回的 moved 就是点名的面，内部用 nearest）；`paint.unwrap_pack_remap { asset, uv_map, faces?, method?, texel_density?, filter }`（点名的面 = uv.unwrap_pack 交回的 placed）。UV 系统那一步不做 = 这一条也不做、原话转述。filter 不填 = 参数表直接拒；填别的 = `filterNotRight`。要跟的 image 有一张没解开 = 整条不做（`imageNotReady`），一个字节都不写。`to_uv_map` 这个名字是这一刀起的（用语规范 E43 记着）。
+- **`paint.stroke`、`paint.add_image`**：新得到位置的面落到的格改成走同一个函数，照这个 UV map 画的每张图都清（以前只清正在画的那一张）。所以现在画一笔时，同一个 UV map 上的别的图也得解开着，否则 `imageNotReady`。几条命令共用的读法（最后那一份的表面、每一格归谁、像素列、能不能画）搬进 `src/systems/paint/reads.ts`。
+- **测试** `test/paint-16-remap.test.ts` 7 条（画做成两个图层：存了换成手搭的两层 ORA 再开）：pack 之后 after 里归每张挪了的面的每个 texel、每个图层 = before 里减掉位移的那一格，别的不动，撤销、重做；换密度重新 unwrap、换到另一个 UV map（nearest、linear 各一条）：每张面一种颜色画满，之后归它的每个 texel 还是它的颜色；原来没有 uv 的面清空；filter 不填拒绝、文档不变。
+- **没做的**：两张 image 之间的搬（第 20 刀）；atlas 裁小；界面上的入口（第 17–19 刀之后）。edit 的表是普通 JSON 的数组（整张画布的区号一格一个数），没量。
 
