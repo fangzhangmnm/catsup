@@ -196,9 +196,9 @@ user 开场：「我们开始重新谈一下」。AI 先照五·七重摆了一�
 - 「uv.unwrap uv.pack都是无视texture的原子，paint.remap就是只动texture的原子，对吗？然后这样的话我觉得另外两个给长名字更稳妥」「uv.unwrap_pack 好，就用笨起名，最稳」→ `uv.unwrap_pack`、`paint.pack_remap`、`paint.unwrap_pack_remap`。
 - 「这么说的话其实有时候unwrap是不是也需要pack aware，假设有这种算法，留什么口子？」→ AI 推翻了自己上一轮「unwrap + pack 不立命令」：立成 UV 系统的一条命令，绘制系统不依次叫两个原子。
 - 「顺便pack policy可以和unwrap policy合租吗，然后统一叫unwrap?…也许可以配置，然后加default。我们肯定要做unwrap和pack的优化的」→ 合住；AI：名字不用 unwrap（和原子撞词）。user：「同意」「uv_policy可以」。
-- 画画内核：「画画是这样的，我们以后加功能必然要改画画内核，这个可以单独算一个工作，就是我们会连带着画画内核的开发，然后开发的时候要考虑合回weebpaint的可能性。所以不用外面加一大堆体外循环」→ 照表搬 texel 做进内核（第 13a 刀，在 WeebPaint 仓做）。
+- 画画内核：「画画是这样的，我们以后加功能必然要改画画内核，这个可以单独算一个工作，就是我们会连带着画画内核的开发，然后开发的时候要考虑合回weebpaint的可能性。所以不用外面加一大堆体外循环」→ 照表搬 texel 做进内核（现在的第 13 刀，在 WeebPaint 仓做）。
 
 **走过又退回来的**：`filter` 可以省、省了只许无损（user 否）；带画的全家桶叫 `paint.unwrap` / `paint.pack`（和 `uv.*` 同动词，user 要长名字）；property 叫 `uv_unwrap` / `uv_unwrap_policy`（pack 的 policy 合住之后改 `uv_policy`）；unwrap + pack 不立命令（pack-aware 的口）；画的包装自己逐层读写 texel（user：不要体外循环）。
 
-**三刀的拆法（13a 画画内核、13b UV 系统、13c 绘制系统）是 AI 排的，user 还没看过。**
+**拆成三刀；user：「不要用13a 13b 13c，而是插，然后后面的往后顺延」→ 第 13 刀画画内核、第 15 刀 UV 系统、第 16 刀绘制系统，原来的 15–18 顺延成 17–20（这一页第六节之前写的号是改之前的）。**
 

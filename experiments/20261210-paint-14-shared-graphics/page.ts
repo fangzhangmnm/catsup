@@ -1,7 +1,7 @@
 // experiments/20261210-paint-14-shared-graphics/page.ts —— 绘制工单第 14 刀在真的显卡接口上验的那一半（无头浏览器里跑；run.mjs 打包、开页面、把结果打出来）。
 // created 2026-12-10 by Claude Fable 5.2。
 // 搭的是产品里的那一串：渲染引擎（Renderer3）→ 交出显卡画面 → app 壳的显卡接口（src/app/painting-graphics.ts）→ 画的包装 → 绘制系统的两条命令；
-//   显示入口（AssetSceneSource）和图的读法（openPaintImagePixels）照总接线那样接。产品页面上没有叫 paint.stroke 的入口（第 17 刀），所以另开这一页。
+//   显示入口（AssetSceneSource）和图的读法（openPaintImagePixels）照总接线那样接。产品页面上没有叫 paint.stroke 的入口（第 19 刀），所以另开这一页。
 // 核的四件：
 //   A 画一笔、撤销：渲染引擎画那一帧时没有往显卡传过带像素的二维贴图（数这块画面上 texImage2D / texSubImage2D 带数据的调用），屏幕跟着变、撤销之后回到原样。
 //   B 共用的那条路画出来的 = 照字节走画出来的（同一个渲染引擎换一个只交字节的图的口，屏幕逐字节比）。
