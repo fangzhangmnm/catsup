@@ -37,6 +37,11 @@
 //     条上 = 标了 onBar 的，别的进「…」；值 = 配置，手势里改过的照空心那一份。
 //   · 马后炮模块（./last-step-edit.ts）住这里：底座落定时交出 state.lastStepEdit → offer；底座收回（起新手势、换工具）→ dismiss；文档变了 → check（最上面不是那一步了 = 收起）。
 //     展开、折叠、关掉 = act 的三个保留 id；改值 = set(LAST_STEP_EDIT_GROUP, …)，说的话进提示行。
+// 弹窗（绘制工单第 20 刀，2026-12-12）：一条即时命令跑之前先填参数。模块 = ./dialog.ts，住这里（一个子状态）；开着 = 文档里一个开着的手势，不经底座。
+//   · 开：项声明了 dialog（actions.item → openDialog）。开的时候马后炮、弹出的东西都收起。
+//   · 它开着时这里拦的（规矩只在这个文件）：「确定」「取消」两个音位先归它（排在那一串最前）；别的键不接；指针不交给底座、按在视口上的那一下吃掉、右键不弹；
+//     滚轮只缩放相机；act 只收它的确定、取消和视图方块的那三样，set 只收它的参数和挪窗，list 不收——不收的在提示行说一句。右上角的拖柄（drag）、视角照常。
+//   · 改一格 = set(DIALOG_GROUP, …)；display.dialog 那一栏 = 标题、几节、确定、取消。
 // 文档的口（上岸表第 132 件，2026-12-02）：新建、打开、保存、导出一份副本、改名不在这里做——一份文档的生命周期住 app 壳（src/systems/document-lifecycle/document-lifecycle.ts），
 //   比这个内核活得长（换一份文档 = 这个内核关掉、照新的一份再开一个）。壳递进来一个口 deps.document：state() = 名字、家、改过没存、刚才那件事说的一句；
 //   这里把它算成 display.document 那一栏（保存钮上的话、☰ 里的几项），把 doc.* 这几个动作（界面点的、键表认出的 Ctrl+S / Ctrl+O）原样交回 act。
@@ -63,6 +68,7 @@ import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.t
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
+import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
 import type { InteractionList } from "./lists/list.ts";
@@ -70,7 +76,7 @@ import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
-import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -154,7 +160,7 @@ export interface OpenMenusPort {
   closeOutside(where: unknown): boolean;
 }
 export interface InteractionKernelDeps {
-  readonly doc: InteractionDoc & LastStepEditDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
+  readonly doc: InteractionDoc & LastStepEditDoc & DialogDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
   readonly scene: Guid;
   readonly base: ToolBase;
   readonly wb: Workbench;
@@ -180,7 +186,7 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "document", "windows", "lists", "object", "places", "viewSettings"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -207,6 +213,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   let noteSeen = deps.document.state().note?.n ?? 0;
   /** 马后炮模块（UX 表第 43 件）。 */
   const lastStep = openLastStepEdit(doc);
+  /** 弹窗模块（绘制工单第 20 刀）。 */
+  const dialog = openDialogModule(doc);
   /** 这里刚说的那一句；底座又说话了 = null。 */
   let note: string | null = null;
   let chromeHidden = false;
@@ -230,6 +238,17 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (t !== base.state.tool) base.setTool(t);
     stale = true;
   };
+
+  /** 开一扇弹窗：照这一份先填参数。开不了 = 提示行说为什么。 */
+  const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
+    const no = dialog.open(edit, afterDone);
+    if (no !== null) { refuse(no); return; }
+    lastStep.dismiss(); popup = null; stale = true;
+  };
+  /** 弹窗开着：别的交互操作项、别的字段、清单都不收，说一句。 */
+  const heldByDialog = (): boolean => { const n = dialog.now(); if (!n) return false; refuse(`先确定或者取消「${n.title}」`); return true; };
+  /** 弹窗开着时 act 照收的：视图方块的那三样（只写视图）。 */
+  const actsDuringDialog = (id: string): boolean => id.startsWith("view.axis:") || id === "view.toggleProjection" || id === "view.zoomTap";
 
   // ---------- 钉在三维位置上的页（弹出的东西、跟着选区的小页；UX 表第 74 件）----------
   /** 钉子：世界里的球，加上照这一刻的相机和视口算的屏幕上的样子。相机（工作台的视图）变了、视口大小变了都会重算 display（pull）。 */
@@ -274,7 +293,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 摄像机模块（施工单第 13 刀）：视角音位、没被认领的滚轮、右上角的拖柄经它转 / 平移 / 缩放。 */
   const camera = openCamera({ camAct: deps.camAct, get vp() { return deps.vp; } });
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
-    say, refuse, pickTool, menu, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
+    say, refuse, pickTool, menu, openDialog, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; },
     typeIntoLastStep: () => { const ok = lastStep.typeInto(); if (ok) stale = true; return ok; } });
@@ -337,7 +356,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const conv = (it: SelectionWindowItem, closes: boolean): InteractionActionItem => {
       const id = `popup:${n}:${it.id}`;
       // action = 动作的名字（全选这几样），进同一个门；不然跑它的调用（点的那一刻才算：选区可能已经被前一下改过）
-      if (!it.children) run.set(id, { closes, go: () => { if (it.action) { runAction(it.action, it.label, entry); return; } let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`popup item ${it.id} refused:`, err); return; } if (actions.step(calls, it.label, it.lastStepEdit ? () => it.lastStepEdit!() : undefined) && it.afterDone) it.afterDone(); } });
+      if (!it.children) run.set(id, { closes, go: () => { if (it.action) { runAction(it.action, it.label, entry); return; } actions.item(it); } });
       return { id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { hint: it.hint } : {}), ...(it.disabled ? { disabled: DISABLED_NO_REASON } : {}),
         ...(it.children ? { children: it.children.map((c) => conv(c, closes)) } : {}) };
     };
@@ -407,6 +426,20 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const marked = fields.some((f) => f.def.onBar), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? !!f.def.onBar : i === 0);
     return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing, note: n.note };
   };
+  /** 弹窗：参数照声明里的 section 分成几节（没写 section 的在不带小标题的一节里）。 */
+  const dialogDisplay = (): DialogDisplay | null => {
+    const n = dialog.now();
+    if (!n) return null;
+    const secs: { title: string | null; fields: InteractionField[] }[] = [];
+    for (const f of n.fields) {
+      const title = (f.def as OptionDef).section ?? null;
+      let sec = secs.find((x) => x.title === title);
+      if (!sec) secs.push(sec = { title, fields: [] });
+      sec.fields.push({ group: DIALOG_GROUP, key: f.key, def: f.def, value: n.values[f.key]!, once: true });
+    }
+    return { n: n.n, title: n.title, sections: secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), note: n.note,
+      confirm: { id: DIALOG_CONFIRM, label: "确定" }, cancel: { id: DIALOG_CANCEL, label: "取消" } };
+  };
   /** 页面这一级递进来、要挂到文档那几项底下的（into = 那一项的 id）。 */
   const pageInto = (id: string): InteractionActionItem[] => (deps.pageMenu?.items() ?? []).filter((x) => x.into === id).map(({ into: _into, tab: _tab, ...x }) => x);
   /** 开着的这一份文档：保存钮上的话照家和存没存（照写歌的说法），☰ 里文档的那几项。 */
@@ -468,6 +501,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       viewNavigation: viewNavigation(),
       toolConfig: toolConfig(),
       lastStepEdit: lastStepEdit(),
+      dialog: dialogDisplay(),
       document: documentDisplay(),
       windows: deps.windows?.items() ?? [],
       lists: Object.fromEntries([...lists].map(([k, l]) => [k, listDisplay(k, l)])),
@@ -515,6 +549,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     set(group, key, value: OptionValue) {
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) throw new Error("InteractionKernel: closed");
+      if (group === DIALOG_GROUP) { dialog.change(key, value); stale = true; return; }   // 弹窗的参数：回到记号、换参数重跑（不进配置）
+      if (group !== WINDOW_PLACE_GROUP && heldByDialog()) return;
       if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
       if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }
       if (viewSettings.set(group, key, value)) { stale = true; return; }   // 视图设置的一格：画风那几格写视图（不进配置），选中色写配置（住本机）
@@ -528,6 +564,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     act(id) {
       if (!open) throw new Error("InteractionKernel: closed");
       pull();
+      if (id === DIALOG_CONFIRM) { confirm({}); return; }   // 弹窗的确定、取消：和回车、Esc 同一条路
+      if (id === DIALOG_CANCEL) { cancel({}); return; }
+      if (dialog.now() && !actsDuringDialog(id)) { heldByDialog(); return; }
       if (id === LAST_STEP_EDIT_OPEN || id === LAST_STEP_EDIT_FOLD) { lastStep.setOpen(id === LAST_STEP_EDIT_OPEN); stale = true; return; }
       if (id === LAST_STEP_EDIT_DISMISS) { lastStep.dismiss(); stale = true; return; }
       if (id.startsWith("popup:")) {
@@ -541,8 +580,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         if (it.action === GESTURE_FINISH) { confirm({}); stale = true; return; }   // 多步手势的小页：「完成」=「确定」音位、「取消」=「取消」音位，和回车、Esc 同一条路（施工单第 15 刀；以前是假装按了键）
         if (it.action === GESTURE_CANCEL) { cancel({}); stale = true; return; }
         if (it.action) { runAction(it.action, it.label, "mouse"); return; }
-        let calls; try { calls = it.calls ? it.calls() : []; } catch (err) { say(`${it.label}：做不成`); console.warn(`page item ${it.id} refused:`, err); return; }
-        actions.step(calls, it.label, it.lastStepEdit ? () => it.lastStepEdit!() : undefined); stale = true; return; }
+        actions.item(it); stale = true; return; }
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (id === SHORTCUT_TOOL_EXIT) { base.exitShortcutTool(); stale = true; return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);
@@ -552,6 +590,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const l = lists.get(list);
       if (!l) throw new Error(`list: no list "${list}"`);
       pull();
+      if (heldByDialog()) return;
       if (action.kind === "page") {   // 点了标题栏上的一个页签：关掉这一页、开那一页
         const to = lists.get(action.page);
         if (to && to !== l) { l.setOpen(false); to.setOpen(true); listPage = action.page; stale = true; }
@@ -592,12 +631,14 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     return (base.state.once?.options.proportional ?? wb.config.get(G, storedKey(G, "proportional"))) === true;
   };
   // 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：照 golden《输入模块的定义》第七节的先后认——
-  //   ① 旁边的小窗（beside）：只认文档的动作，确定、取消都不是 → 不接。② 菜单开着：取消 = 关菜单。
+  //   ⓪ 弹窗开着（绘制工单第 20 刀）：确定 = 落定、取消 = 像没做过，排在最前。
+//   ① 旁边的小窗（beside）：只认文档的动作，确定、取消都不是 → 不接。② 菜单开着：取消 = 关菜单。
   //   ③ 取消：没有手势、马后炮亮着 = 收起马后炮（第 21 刀）。
   //   ③ 手势开着：工具的 gesture.key 只认键（插入拖着时 I / B / O），不认这两个音位，直接往下。④ 马后炮亮着：确定 = 收起。
   //   ⑤ 键表 + 上下文认成动作（resolvePhoneme；取消 = 退一层）。⑥ 都不认：交底座（确定 = 落定、取消 = 取消这一下 / 丢改过的轴 / 退出快捷工具）。
   //   界面上多步手势小页的「完成」「取消」钮也走这两个函数。
   const confirm = (e: ConfirmCancelInput): void => {
+    if (dialog.now()) { const r = dialog.confirm(); if (r.said) (r.closed ? say : refuse)(r.said); stale = true; return; }   // ⓪ 弹窗开着：确定 = 落定（照这组值做不成 = 不收、说一句）
     if (e.beside) return;
     // ④ 没有手势、马后炮亮着时 = 收起（同马后炮右边的勾：那一步已经做了，收起这一格）。user 2026-12-07：「回车是commit，以后就这个心智模型」；UX 表第 101 件。
     //    给上一步打数 = 反引号，打开第一格的输入框 = F9（键表）。
@@ -606,6 +647,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     base.confirm();   // ⑥
   };
   const cancel = (e: ConfirmCancelInput): void => {
+    if (dialog.now()) { say(dialog.cancel()); stale = true; return; }   // ⓪ 弹窗开着：取消 = 像没做过
     if (e.beside) return;
     if (popup) { setPopup(null); return; }   // ② 弹出的东西开着：取消只关它
     // ③ 没有手势、马后炮亮着 = 收起马后炮，右下只剩工具的仪表盘（输入模块施工单第 21 刀；user 12-11「esc先后一层一层关，先右键」「马后炮esc收之后变成马前炮（仪表盘）」）。
@@ -621,6 +663,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const ki = { kind: e.kind, key: e.key, mods: e.mods };
       if (e.kind === "up") { base.key(ki); return; }
       pull();
+      if (dialog.now()) return;   // 弹窗开着：别的键不接（回车、Esc 是「确定」「取消」音位，不到这里）
       // ⓪ 键盘归旁边一个不模态的窗（参考窗、画布小窗）：只认键表里查出来的文档的动作（Ctrl+S、Ctrl+O），别的不接、不进底座（2026-12-09）
       if (e.beside) {
         const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
@@ -647,31 +690,34 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
-    pointer(e) { if (!open) return; last = e; base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
+    pointer(e) { if (!open) return; last = e; if (dialog.now()) return;   // 弹窗开着：指针不交给底座
+      base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
     cursor(at) { last = at; },
     // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
     //   没有菜单开着 = 不管。落在开着的菜单的地盘里 = 不管（菜单自己处理）。不然 = 把这一下外面的菜单都关掉（这里弹出的那一份也算），
     //   落在视口上 = 吃掉（不清选区、不起手势；以前出过「点外面关菜单的同时起了一笔」）；落在界面元素上（工具栏的钮……）= 网页照常，一下就换到那颗钮。
     pressAnywhere(e) {
       if (!open) return false;
-      const menus = deps.menus;
-      if (!popup && !(menus?.open() ?? false)) return false;
+      const menus = deps.menus, held = dialog.now() !== null && e.onViewport;   // 弹窗开着：按在视口上的那一下吃掉
+      if (!popup && !(menus?.open() ?? false)) return held;
       const inside = menus?.inside(e.where) ?? false;
       const closed = menus?.closeOutside(e.where) ?? false;
       const own = popup !== null && !inside;
       if (own) setPopup(null);
-      if (!own && !closed) return false;
+      if (!own && !closed) return held;
       return e.onViewport;
     },
     rightClick(at) {   // 「右键」音位只这一个口（输入模块施工单第 16 刀）：手势开着 = 问工具（原地留下、取消）；没有 = 弹菜单
       if (!open) return;
       last = at;
+      if (dialog.now()) return;
       if (base.state.gesture) { base.secondary(still(at)); return; }
       contextDevice = at.device; base.context(still(at));
     },
     look(e) { if (!open) return; camera.look(e); },   // 视角音位：交不交给摄像机模块在这里定（现在一律交）
     wheel(e) {
       if (!open) return;
+      if (dialog.now()) { camera.wheel(e.dyPx, e.x, e.y); return; }
       const gst = base.state.gesture;
       if (gst && base.gestureWheel(e.notches, e.mods)) return;
       if (!e.mods.ctrl && !e.mods.alt && stepWheelOption(e.notches)) return;
@@ -694,6 +740,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   return {
     ui,
     input,
-    close() { if (!open) return; open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
+    close() { if (!open) return; if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
+      open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }

@@ -1,0 +1,105 @@
+// src/user-space/interaction/dialog.ts —— 弹窗模块：一条即时命令跑之前先填参数（绘制工单第 20 刀）。
+// created 2026-12-12 by Claude Fable 5.2。设计 = ai-docs/20261209-paint-workorder.md 第四节「第 20 刀：弹窗」（user 12-12：「我们的设计最好是以后接weebpaint的adjust很方便」）。
+// 弹窗 = editor 里面的模态、一次一扇，主人 = 交互内核的一个子状态（这个模块由交互内核拿着；底座、界面零件都不认识它）。
+// 声明和马后炮的是同一个形状（LastStepEdit：标题、参数、现在的值、换了参数交哪串调用）；差别只在时刻：马后炮 = 落定之后改最上面那一步，弹窗 = 落定之前。
+// 弹窗开着 = 一个开着的手势（golden《撤销和手势》：写进去的就是真相，不另留预演的数据）：
+//   · 打开 = beginGesture + insertMark + 照声明里现在的值跑一遍、发布一帧。
+//   · 改一格 = rollbackToMark → 换参数重跑 → publishFrame。声明的 changed 每次都是在「回到打开那一刻的样子」之后叫的，读到的是打开之前的文档。
+//   · 确定 = commitGesture（历史里一步）；取消 = cancelGesture（像没做过）。
+//   · 这组值做不成（changed 交回空、命令拒了）= 回到记号、弹窗照旧开着、note 写为什么；这时按确定 = 不收，说一句。
+// 它开着时别的手势起不了、别的命令跑不了：由交互内核在输入和 act / set 的入口拦，这个模块不管。
+import type { ApiCall } from "../../systems/api/index.ts";
+import type { OptionValue } from "../../controller/tool-options.ts";
+import type { LastStepEdit } from "../tools/tool.ts";
+
+/** 弹窗用到的文档的口（都是文档现成的手势的口）。 */
+export interface DialogDoc {
+  readonly gestureOpen: boolean;
+  beginGesture(label: string): void;
+  insertMark(): number;
+  rollbackToMark(mark: number): void;
+  appendCall(call: ApiCall): unknown;
+  publishFrame(): void;
+  commitGesture(): "committed" | "nothing";
+  cancelGesture(): void;
+}
+/** 弹窗这一刻的样子（交互内核照它拼 display.dialog）。 */
+export interface DialogNow {
+  /** 每开一扇换一个数。 */
+  readonly n: number;
+  readonly title: string;
+  readonly fields: LastStepEdit["fields"];
+  readonly values: Readonly<Record<string, OptionValue>>;
+  /** 照现在这组值做不成时的一句为什么；做得成 = null。 */
+  readonly note: string | null;
+}
+export interface DialogModule {
+  /** 现在的样子；没开 = null。 */
+  now(): DialogNow | null;
+  /** 开一扇。交回 null = 开了；开不了 = 一句为什么（已经有手势开着、已经有一扇开着）。afterDone = 确定并且真的落定了一步之后叫一次。 */
+  open(edit: LastStepEdit, afterDone?: () => void): string | null;
+  /** 人改了一格：回到记号、换参数重跑、发布一帧。没开、值没变 = 什么都不做。 */
+  change(key: string, value: OptionValue): void;
+  /** 确定。交回 { closed, said }：closed = 弹窗关了没有；said = 要在提示行说的一句（"" = 不说）。 */
+  confirm(): { readonly closed: boolean; readonly said: string };
+  /** 取消：像没做过。交回要在提示行说的一句。 */
+  cancel(): string;
+}
+
+export function openDialogModule(doc: DialogDoc): DialogModule {
+  let cur: { n: number; edit: LastStepEdit; mark: number; values: Record<string, OptionValue>; note: string | null; afterDone: (() => void) | null } | null = null;
+  let shown: DialogNow | null = null, count = 0;
+  const reshow = (): void => { shown = cur ? Object.freeze({ n: cur.n, title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), note: cur.note }) : null; };
+  const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+  /** 回到记号、照 cur.values 跑一遍、发布一帧。 */
+  const rerun = (): void => {
+    const c = cur!;
+    doc.rollbackToMark(c.mark);
+    c.note = null;
+    let calls: readonly ApiCall[] | null = null;
+    try { calls = c.edit.changed(c.values); } catch (e) { c.note = `按这组值做不成：${why(e)}`; }
+    if (c.note === null && (!calls || !calls.length)) c.note = "按这组值做不成";
+    if (c.note === null) {
+      try { for (const call of calls!) doc.appendCall(call); }
+      catch (e) { doc.rollbackToMark(c.mark); c.note = `按这组值做不成：${why(e)}`; }   // 一串里有一条被拒 = 整串不算（前面几条也退掉）
+    }
+    doc.publishFrame();
+    reshow();
+  };
+  return {
+    now: () => shown,
+    open(edit, afterDone) {
+      if (cur) return `先确定或者取消「${cur.edit.title}」`;
+      if (doc.gestureOpen) return `${edit.title}：先把手上这一下做完`;
+      doc.beginGesture(edit.title);
+      cur = { n: ++count, edit, mark: doc.insertMark(), values: { ...edit.values }, note: null, afterDone: afterDone ?? null };
+      rerun();
+      return null;
+    },
+    change(key, value) {
+      if (!cur) return;
+      if (!cur.edit.fields.some((f) => f.key === key)) throw new Error(`dialog.change: no field ${key}`);
+      if (cur.values[key] === value) return;
+      cur.values = { ...cur.values, [key]: value };
+      rerun();
+    },
+    confirm() {
+      if (!cur) return { closed: false, said: "" };
+      const c = cur;
+      if (c.note !== null) return { closed: false, said: `${c.edit.title}：${c.note}，没有落定` };
+      let r: "committed" | "nothing";
+      try { r = doc.commitGesture(); }
+      catch (e) { if (doc.gestureOpen) doc.cancelGesture(); cur = null; reshow(); return { closed: true, said: `${c.edit.title}：没做成（${why(e)}）` }; }
+      cur = null; reshow();
+      if (r === "committed") c.afterDone?.();
+      return { closed: true, said: r === "committed" ? `${c.edit.title}：做了` : `${c.edit.title}：什么都没变` };
+    },
+    cancel() {
+      if (!cur) return "";
+      const title = cur.edit.title;
+      doc.cancelGesture();
+      cur = null; reshow();
+      return `${title}：取消了`;
+    },
+  };
+}

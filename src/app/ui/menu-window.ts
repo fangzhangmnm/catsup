@@ -61,6 +61,8 @@ export interface TitleTabs { pick(id: string): void }
 export function createFloatWin(spec: { id: string; title: string; store: MenuWindowSpec<string>["store"]; onOpenChange?(open: boolean): void; bodyClass?: string; bodyRole?: string; tabs?: TitleTabs;
   /** 能拖右下角改大小（画布小窗，施工单十六）：最小多大。大小不记（每次打开回到 CSS 的默认大小）。 */
   resize?: { min: { w: number; h: number } }; winClass?: string;
+  /** 弹窗开着时这扇窗留着（不写 = 藏起、关了复原；float-host ④）。 */
+  keepDuringDialog?: true;
   /** 标题栏上关闭钮左边的几颗钮：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。只放管整扇窗的钮；只属于某一页的钮放进那一页里（2026-12-10 user：「那么应该在tab里面而不是借tab的空间，这样容易误导」）。 */
   tools?: readonly HTMLElement[] }): FloatWin {
   const el = document.createElement("div"); el.className = `float-win${spec.winClass ? ` ${spec.winClass}` : ""}`; el.dataset.win = spec.id; el.hidden = true;
@@ -106,7 +108,7 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
     onMove: (pos) => spec.store.set(spec.id, pos),
     onOpenChange: (open) => spec.onOpenChange?.(open),
     ...(spec.resize ? { resize: { grip, min: spec.resize.min } } : {}),
-  });
+  }, spec.keepDuringDialog ? { keepDuringDialog: true } : undefined);
   close.addEventListener("click", () => win.close());
   const place = (anchor: HTMLElement, align: Align): void => {
     const saved = spec.store.get(spec.id);
