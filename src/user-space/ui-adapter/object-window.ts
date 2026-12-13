@@ -20,7 +20,7 @@ interface Current { page: string; set(group: string, key: string, value: string 
 let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
-  const fw = createFloatWin({ id: "object", title: OBJECT_PAGES[0].title, bodyClass: "object-body", store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
+  const fw = createFloatWin({ id: "object", title: OBJECT_PAGES[0].title, bodyClass: "object-body", store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onUserClose: () => win?.onClosed?.(),
     tabs: { pick: (id) => win?.cur?.set(OBJECT_GROUP, OBJECT_PAGE_KEY, id) } });
   const pane = document.createElement("div"); pane.className = "object-pane";
   fw.body.append(pane);
@@ -113,8 +113,6 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
   btn.type = "button"; btn.className = "tb-btn gizmo-object"; btn.title = "物件设置"; btn.innerHTML = iconHtml("object"); btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", () => ui.act(OBJECT_WINDOW));
   d.before.before(btn);
-  /** 正在照 display 开关窗：这时窗报的「关了」不是人点的。 */
-  let syncing = false;
   /** 有一格正在打字，上一次没重画：下一次同步再画。 */
   let pending = false;
   const cur: Current = { page: OBJECT_PAGES[0].id, set: (group, key, value) => ui.set(group, key, value), act: (id) => ui.act(id),
@@ -128,21 +126,21 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
       btn.setAttribute("aria-pressed", String(o !== null));
       if (!o) {
         pending = false;
-        if (win?.fw.isOpen() && win.cur === cur) { syncing = true; win.fw.close(); syncing = false; }
+        if (win && win.cur === cur) win.fw.setWanted(false);
         return;
       }
       const w = windowOnce();
       cur.page = o.page;
-      w.cur = cur; w.onClosed = () => { if (!syncing && ui.display.object) ui.act(OBJECT_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
+      w.cur = cur; w.onClosed = () => { if (ui.display.object) ui.act(OBJECT_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(OBJECT_PAGES.map((p) => ({ id: p.id, label: p.title })), o.page);
       if (fieldEditing(w.pane)) pending = true;   // 正在打字：重画会把框换掉、打到一半的字就没了
       else { pending = false; draw(w.pane, o, cur); }
-      if (!w.fw.isOpen()) { syncing = true; w.fw.open(d.beside, "beside"); syncing = false; }
+      w.fw.setWanted(true, d.beside, "beside");
       w.fw.clamp();
     },
     close() {
       tc.close(); btn.remove();
-      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; if (win.fw.isOpen()) win.fw.close(); win.pane.replaceChildren(); }
+      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; win.fw.setWanted(false); win.pane.replaceChildren(); }
     },
   };
 }

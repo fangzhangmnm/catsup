@@ -718,8 +718,6 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 /* 浮窗标题 = 下拉（user 10-30「窗口名字就是下拉」）：「层级 ▾」，点开换页；只占标题那一小块，不拖窗 */
 /* 一键藏起所有窗（ui/hide-windows.ts；四指轻点 / \ 键）：窗口自己的开关不动，样式藏掉 */
 html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden wp-reference-window { display: none !important; }
-/* 弹窗开着时不留的浮窗藏起（src/app/ui/float-host.ts ④；绘制工单第 20 刀） */
-.held-for-dialog { display: none !important; }
 /* 弹窗：窗底下的一句为什么、确定和取消 */
 .dialog-pane { display: flex; flex-direction: column; gap: var(--gap-section); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }

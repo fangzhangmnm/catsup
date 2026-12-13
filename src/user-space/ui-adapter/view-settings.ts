@@ -21,7 +21,7 @@ let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | nul
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
   const fw = createFloatWin({ id: "viewSettings", title: VIEW_SETTINGS_PAGES[0]!.title, bodyClass: "object-body", store: { get: () => win?.pos ?? null, set: (_id, p) => { if (win) win.pos = p; } },
-    onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
+    onUserClose: () => win?.onClosed?.(),
     tabs: { pick: (id) => win?.cur?.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, id) } });
   const pane = document.createElement("div"); pane.className = "object-pane view-settings-pane";
   fw.body.append(pane);
@@ -83,7 +83,7 @@ export function drawSections(pane: HTMLElement, sections: readonly InteractionSe
 /** beside = 第一次打开时窗摆在谁的左边（右上角那一列）。 */
 export function viewSettingsPart(d: { readonly ui: InteractionUiInterface; readonly beside: HTMLElement }): AdapterPart {
   const { ui } = d, tc = ui.cursor();
-  let syncing = false, pending = false;
+  let pending = false;
   const cur: Current = { page: VIEW_SETTINGS_PAGES[0]!.id, act: (id) => ui.act(id), set: (g, k, v) => ui.set(g, k, v) };
   return {
     sync() {
@@ -92,21 +92,21 @@ export function viewSettingsPart(d: { readonly ui: InteractionUiInterface; reado
       const o = ui.display.viewSettings.window;
       if (!o) {
         pending = false;
-        if (win?.fw.isOpen() && win.cur === cur) { syncing = true; win.fw.close(); syncing = false; }
+        if (win && win.cur === cur) win.fw.setWanted(false);
         return;
       }
       const w = windowOnce();
       cur.page = o.page;
-      w.cur = cur; w.onClosed = () => { if (!syncing && ui.display.viewSettings.window) ui.act(VIEW_SETTINGS_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
+      w.cur = cur; w.onClosed = () => { if (ui.display.viewSettings.window) ui.act(VIEW_SETTINGS_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(VIEW_SETTINGS_PAGES.map((p) => ({ id: p.id, label: p.title })), o.page);
       if (fieldEditing(w.pane)) pending = true;   // 正在打名字：重画会把框换掉
       else { pending = false; drawSections(w.pane, o.sections, cur); }
-      if (!w.fw.isOpen()) { syncing = true; w.fw.open(d.beside, "beside"); syncing = false; }
+      w.fw.setWanted(true, d.beside, "beside");
       w.fw.clamp();
     },
     close() {
       tc.close();
-      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; if (win.fw.isOpen()) win.fw.close(); win.pane.replaceChildren(); }
+      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; win.fw.setWanted(false); win.pane.replaceChildren(); }
     },
   };
 }

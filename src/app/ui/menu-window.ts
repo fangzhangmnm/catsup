@@ -38,10 +38,14 @@ export interface FloatWin {
   readonly el: HTMLElement;
   /** 内容区（标题栏下面，自己滚）。 */
   readonly body: HTMLElement;
-  /** 开（开着 = 置顶）；第一次开挨着 anchor 摆（之后按记下的位置）。 */
+  /** 要不要开着（说几遍都一样；窗口系统 ui/float-host.ts ④ 照它拨开关）。anchor = 没摆过的窗露出来时挨着谁摆（之后按记下的位置）。 */
+  setWanted(open: boolean, anchor?: HTMLElement, align?: Align): void;
+  /** = setWanted(true, …)。 */
   open(anchor: HTMLElement, align?: Align): void;
+  /** = setWanted(false)。 */
   close(): void;
   toggle(anchor: HTMLElement, align?: Align): void;
+  /** 要开着没有（不是「现在显示着没有」：弹窗开着时被藏起的窗照旧答 true）。 */
   isOpen(): boolean;
   /** 内容变了：重钳回屏。 */
   clamp(): void;
@@ -58,7 +62,11 @@ export interface FloatTab { readonly id: string; readonly label: string; readonl
  *  （user 12-10：「拖动标签页拖动这个很反直觉，浏览器里面拖动标签页都是摘出去的」）。
  *  放不下 = 末尾一颗「»」，点开列出没露出来的几页；现在那一页永远露着。不横着滚（在拖窗的那一条上滚和拖是同一个手势）。 */
 export interface TitleTabs { pick(id: string): void }
-export function createFloatWin(spec: { id: string; title: string; store: MenuWindowSpec<string>["store"]; onOpenChange?(open: boolean): void; bodyClass?: string; bodyRole?: string; tabs?: TitleTabs;
+export function createFloatWin(spec: { id: string; title: string; store: MenuWindowSpec<string>["store"];
+  /** 这扇窗露出来了 / 藏起来了（开关真的拨了；弹窗开着时被藏起也叫）。 */
+  onOpenChange?(open: boolean): void;
+  /** 人点了窗上的 ×。给了 = 壳不关窗，由主人定（交回开关这扇窗的动作，下一次同步再说要不要开着）；不给 = 这扇窗自己是主人，× = 不要开着了。 */
+  onUserClose?(): void; bodyClass?: string; bodyRole?: string; tabs?: TitleTabs;
   /** 能拖右下角改大小（画布小窗，施工单十六）：最小多大。大小不记（每次打开回到 CSS 的默认大小）。 */
   resize?: { min: { w: number; h: number } }; winClass?: string;
   /** 弹窗开着时这扇窗留着（不写 = 藏起、关了复原；float-host ④）。 */
@@ -106,10 +114,11 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
   const win: FloatingWindowHandle = registerFloatingWindow(el, {
     id: spec.id, head, ignoreDragOn: (t) => close.contains(t) || !!t.closest?.(".float-tab, .float-tabs-more") || tools.some((b) => b.contains(t)),
     onMove: (pos) => spec.store.set(spec.id, pos),
-    onOpenChange: (open) => spec.onOpenChange?.(open),
+    onOpenChange: (open) => { if (open) { place(anchor0 ?? el, align0); win.clamp(); layoutTabs(); } spec.onOpenChange?.(open); },   // 露出来的那一下才量得到尺寸、才摆
     ...(spec.resize ? { resize: { grip, min: spec.resize.min } } : {}),
   }, spec.keepDuringDialog ? { keepDuringDialog: true } : undefined);
-  close.addEventListener("click", () => win.close());
+  close.addEventListener("click", () => { if (spec.onUserClose) spec.onUserClose(); else win.close(); });
+  let anchor0: HTMLElement | null = null, align0: Align = "end";
   const place = (anchor: HTMLElement, align: Align): void => {
     const saved = spec.store.get(spec.id);
     if (saved) { win.restore(saved); return; }
@@ -119,9 +128,10 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
   };
   const fw: FloatWin = {
     el, body,
-    open(anchor, align = "end") { const was = win.isOpen(); win.open(); if (!was) { place(anchor, align); win.clamp(); layoutTabs(); } },   // 先露出来才量得到尺寸
-    close: () => win.close(),
-    toggle(anchor, align = "end") { if (win.isOpen()) win.close(); else fw.open(anchor, align); },
+    setWanted(open, anchor, align) { if (anchor) { anchor0 = anchor; align0 = align ?? "end"; } if (open) win.open(); else win.close(); },
+    open: (anchor, align = "end") => fw.setWanted(true, anchor, align),
+    close: () => fw.setWanted(false),
+    toggle(anchor, align = "end") { fw.setWanted(!win.isOpen(), anchor, align); },
     isOpen: () => win.isOpen(),
     clamp: () => win.clamp(),
     setTitle: (text) => { titleText.textContent = text; close.setAttribute("aria-label", `关掉「${text}」`); },

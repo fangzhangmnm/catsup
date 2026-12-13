@@ -153,8 +153,8 @@ const referenceHost = createReferenceWindowHost({
 /** 宿主说「变了」（牌组、开没开、几张）：记一个数给浮窗的口的账，再告诉注册的目录那一头。 */
 let referenceVersion = 0, referenceDirectoryChanged: () => void = () => {};
 referenceHost.onChange(() => { referenceVersion++; referenceDirectoryChanged(); });
-// 参考窗和别的浮窗排同一个前后（窗口系统的规矩在 ui/float-host.ts）：按在它上面 = 到最前；它打开的那一下也到最前。
-{ const z = joinWindowStack(referenceHost.el, "reference", () => referenceHost.isOpen()); referenceHost.el.addEventListener("openchange", () => { if (referenceHost.isOpen()) z.raise(); }); }
+// 参考窗和别的浮窗排同一个前后、开关也交给窗口系统拨（规矩在 ui/float-host.ts）：按在它上面 = 到最前；它露出来的那一下也到最前；宿主只说要不要开着。
+{ const sw = joinWindowStack(referenceHost.el, "reference", (on) => referenceHost.show(on)); referenceHost.bindSwitch((wanted) => sw.setWanted(wanted)); }
 /** 注册的目录：给文档的生命周期（它不认识参考窗）。 */
 const referenceDirectory = {
   dir: REFERENCE_DIRECTORY, who: REFERENCE_CLIENT.who,

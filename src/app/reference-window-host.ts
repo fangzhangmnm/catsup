@@ -54,7 +54,12 @@ export interface ReferenceWindowHost {
   onChange(fn: () => void): void;
   /** 开 = 顺手给焦点（开窗 → Ctrl+V 一步到位）；关 = 焦点回画布。 */
   toggle(): void;
+  /** 要开着没有（宿主记着的；不是「现在显示着没有」：弹窗开着时被窗口系统先藏起，照旧答 true）。 */
   isOpen(): boolean;
+  /** 窗口系统拨这扇窗的开关用（只有它叫；总接线交给 ui/float-host.ts 的 joinWindowStack）：设参考窗库的 open。藏起时记着收没收成小图标，放回来时还原。 */
+  show(on: boolean): void;
+  /** 「要不要开着」变了告诉谁（总接线接到窗口系统的 setWanted）。没接 = 宿主自己直接设开关。 */
+  bindSwitch(set: (wanted: boolean) => void): void;
   hasFocus(): boolean;
   /** 窗眼前的样子（2026-12-09；总接线把它存进工作台的视图，宿主不认识工作台）。 */
   look(): ReferenceWindowLook;
@@ -123,7 +128,18 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
     if (applying) return;
     if (what.type === "cards") { rev++; changed(); }
   });
-  el.addEventListener("openchange", () => { if (el.open) { placed = true; syncFloor(); } else d.focusCanvas(); changed(); });
+  // 「要不要开着」由宿主记（wanted）；开关（参考窗库的 open）由窗口系统经 show 拨（2026-12-13 窗口系统整顿：一扇窗只有一个拨开关的人）。
+  // 库的 open 由程序设时不发事件，只有人点了参考窗自己的 × 才发 openchange：收到 = 人关的。
+  let wanted = false, tell: (w: boolean) => void = (w) => show(w);
+  /** 被窗口系统先藏起的那一刻收没收成小图标（库关窗时会把小图标还原成整窗）。 */
+  let minimizedWhenHidden = false;
+  function show(on: boolean): void {
+    if (on === el.open) return;
+    if (on) { if (!placed) el.rect = d.defaultRect(); el.open = true; placed = true; if (minimizedWhenHidden) el.minimized = true; minimizedWhenHidden = false; syncFloor(); }
+    else { minimizedWhenHidden = el.minimized; el.open = false; }
+  }
+  const setWanted = (w: boolean): void => { wanted = w; tell(w); if (!w) minimizedWhenHidden = false; };   // 人不要它开着了：再开 = 整窗（照库原来的规矩）
+  el.addEventListener("openchange", () => { if (el.open) { placed = true; syncFloor(); } else { setWanted(false); d.focusCanvas(); } changed(); });
   // 挪了、改了大小、收起 / 恢复、换了打码：窗的样子变了（存进视图；不动 rev，不算改过文档。2026-12-09）
   for (const ev of ["rectchange", "minimizechange", "lowreschange"]) el.addEventListener(ev, () => changed());
 
@@ -182,7 +198,7 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
   }
   /** 开窗（已经开着 = 只给焦点）。 */
   function open(): void {
-    if (!el.open) { if (!placed) el.rect = d.defaultRect(); el.open = true; placed = true; syncFloor(); }
+    if (!wanted) setWanted(true);
     el.focus({ preventScroll: true });
   }
 
@@ -204,7 +220,7 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
         } catch (e) {
           if (my !== loadSeq) return;
           carried = true;
-          if (el.open) el.open = false;
+          if (wanted) setWanted(false);
           if (e instanceof DeckManifestTooNewError) d.error(`这个文件的参考窗是更新的版本存的（参考清单第 ${e.fileVersion} 版，这一版认到第 ${e.libVersion} 版）：原样留着、保存时原样写回，这里先不显示`);
           else d.error(`参考窗读不出来：${(e as Error).message}（字节原样留着、保存时原样写回）`);
         }
@@ -222,22 +238,23 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
     },
     rev: () => rev,
     onChange(fn) { changed = fn; },
-    look: () => ({ open: el.open, rect: placed ? { ...el.rect } : null, minimized: el.minimized, lowRes: el.lowRes, lowResMode: el.lowResMode }),
+    look: () => ({ open: wanted, rect: placed ? { ...el.rect } : null, minimized: wanted && !el.open ? minimizedWhenHidden : el.minimized, lowRes: el.lowRes, lowResMode: el.lowResMode }),
     restore(s) {
       if (s.rect) { el.rect = s.rect; placed = true; }
       el.minimized = s.minimized;
       el.lowRes = s.lowRes;
       if ((REF_LOW_RES_MODES as readonly unknown[]).includes(s.lowResMode)) el.lowResMode = s.lowResMode as RefLowResMode;
       const on = s.open && !carried;
-      if (on && !placed) el.rect = d.defaultRect();
-      el.open = on; if (on) placed = true;
+      setWanted(on);
       syncFloor();
     },
     toggle() {
       if (carried) { d.error(CARRIED_SAID); return; }
-      if (el.open) el.open = false; else open();
+      if (wanted) setWanted(false); else open();
     },
-    isOpen: () => el.open,
+    isOpen: () => wanted,
+    show,
+    bindSwitch(set) { tell = set; },
     hasFocus: () => el.hasFocus,
     count: () => (carried ? 0 : el.deck.size),
     importFiles,

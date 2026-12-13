@@ -22,7 +22,7 @@ let win: { readonly fw: FloatWin; readonly wheel: ColorWheelHandle; readonly non
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
   const fw = createFloatWin({ id: "color", title: "颜色", bodyClass: "color-panel-body", winClass: "color-panel-win",
-    store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) win?.onClosed?.(); } });
+    store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onUserClose: () => win?.onClosed?.() });
   const wheel = mountColorWheel(fw.body, { getColor: () => "#000000", onPick: (hex) => win?.cur?.pick(hex) });
   const none = document.createElement("div"); none.className = "color-panel-none"; none.textContent = "现在没有可以改的颜色"; none.hidden = true;
   fw.body.append(none);
@@ -33,8 +33,6 @@ function windowOnce(): NonNullable<typeof win> {
 /** beside = 第一次打开时窗摆在谁的左边（右上角那一列）；人拖过之后照拖到的位置。 */
 export function colorPanelPart(d: { readonly ui: InteractionUiInterface; readonly beside: HTMLElement }): AdapterPart {
   const { ui } = d, tc = ui.cursor();
-  /** 正在照 display 开关窗：这时窗报的「关了」不是人点的。 */
-  let syncing = false;
   const cur: Current = {
     pick: (hex) => { const f = ui.display.colorPanel?.field; if (f) ui.set(f.group, f.key, hex); },
     place: () => ui.display.places[COLOR_WINDOW] ?? null,
@@ -46,21 +44,21 @@ export function colorPanelPart(d: { readonly ui: InteractionUiInterface; readonl
       if (f && !f.has("colorPanel")) return;
       const o = ui.display.colorPanel;
       if (!o) {
-        if (win?.fw.isOpen() && win.cur === cur) { syncing = true; win.fw.close(); syncing = false; }
+        if (win && win.cur === cur) win.fw.setWanted(false);
         return;
       }
       const w = windowOnce();
-      w.cur = cur; w.onClosed = () => { if (!syncing && ui.display.colorPanel) ui.act(COLOR_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
+      w.cur = cur; w.onClosed = () => { if (ui.display.colorPanel) ui.act(COLOR_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTitle(o.field ? o.field.def.label : "颜色");
       w.fw.body.classList.toggle("is-empty", o.field === null);
       w.none.hidden = o.field !== null;
       if (o.field) w.wheel.setColor(String(o.field.value));
-      if (!w.fw.isOpen()) { syncing = true; w.fw.open(d.beside, "beside"); syncing = false; }
+      w.fw.setWanted(true, d.beside, "beside");
       w.fw.clamp();
     },
     close() {
       tc.close();
-      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; if (win.fw.isOpen()) win.fw.close(); }
+      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; win.fw.setWanted(false); }
     },
   };
 }

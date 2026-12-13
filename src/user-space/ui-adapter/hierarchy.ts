@@ -24,7 +24,7 @@ let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLE
 interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
-  const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) page?.onClosed?.(); },
+  const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
     tabs: { pick: (id) => page?.cur?.pick(id) } });
   // 页头一行（照 Blender 大纲视图）：搜索框、「?」（这一页是做什么的，点了在下面展开；零件库的设置行，和写歌同一个）、命令钮、「…」显示设置（这一页怎么显示的开关）
   const head = document.createElement("div"); head.className = "outliner-head"; head.hidden = true;
@@ -70,8 +70,6 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
   btn.type = "button"; btn.className = "tb-btn gizmo-hier"; btn.title = "大纲"; btn.innerHTML = iconHtml("hierarchy-tree"); btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", () => ui.act(HIERARCHY_WINDOW));
   d.before.before(btn);
-  /** 正在照 display 开关窗：这时窗报的「关了」不是人点的。 */
-  let syncing = false;
   const cur: Current = {
     list: LIST_PAGES[0].id, options: [],
     cb: {
@@ -94,22 +92,22 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       const list = open ? ui.display.lists[open]! : null;
       btn.setAttribute("aria-pressed", String(list !== null));
       if (!list || !open) {
-        if (page?.fw.isOpen() && page.cur === cur) { syncing = true; page.fw.close(); syncing = false; }
+        if (page && page.cur === cur) page.fw.setWanted(false);
         return;
       }
       const w = windowOnce();
       cur.list = open; cur.options = list.options;
-      w.cur = cur; w.onClosed = () => { if (!syncing && LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
+      w.cur = cur; w.onClosed = () => { if (LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(list.pages.map((p) => ({ id: p.id, label: p.title })), open);
       drawHead(w.head, list);
       w.empty.hidden = list.empty === null || list.rows.length > 0; w.empty.textContent = list.empty ?? "";
       w.tree.set({ rows: list.rows, minDragDepth: list.minDragDepth });
-      if (!w.fw.isOpen()) { syncing = true; w.fw.open(btn, "start"); syncing = false; }
+      w.fw.setWanted(true, btn, "start");
       w.fw.clamp();
     },
     close() {
       tc.close(); btn.remove();
-      if (page && page.cur === cur) { page.cur = null; page.onClosed = null; if (page.fw.isOpen()) page.fw.close(); page.tree.set({ rows: [], minDragDepth: 0 }); }
+      if (page && page.cur === cur) { page.cur = null; page.onClosed = null; page.fw.setWanted(false); page.tree.set({ rows: [], minDragDepth: 0 }); }
     },
   };
 }
