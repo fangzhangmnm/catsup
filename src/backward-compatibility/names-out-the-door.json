@@ -63,7 +63,7 @@
     },
     "config": {
       "fields": [],
-      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "extrude_freeform", "extrude_hard_surface", "inset", "loop_cut", "move", "paint_eraser", "paint_pen", "pick", "proportional", "rotate", "scale", "select", "select_drag", "shrink", "snap", "soft_erase", "transform", "weld_erase"]
+      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "extrude_freeform", "extrude_hard_surface", "inset", "loop_cut", "move", "paint_eraser", "paint_pen", "pick", "preserve_uv", "proportional", "rotate", "scale", "select", "select_drag", "shrink", "snap", "soft_erase", "transform", "weld_erase"]
     },
     "copy": {
       "fields": ["orientation", "pivot"],
@@ -174,11 +174,11 @@
       "tenants": []
     },
     "paint_eraser": {
-      "fields": ["hardness", "opacity", "size"],
+      "fields": ["brush", "hardness", "opacity", "pixel_size", "size"],
       "tenants": []
     },
     "paint_pen": {
-      "fields": ["brush", "hardness", "opacity", "size"],
+      "fields": ["brush", "color", "hardness", "opacity", "pixel_size", "size"],
       "tenants": []
     },
     "paint_target": {
@@ -191,6 +191,10 @@
     },
     "pick": {
       "fields": ["edges", "faces", "points"],
+      "tenants": []
+    },
+    "preserve_uv": {
+      "fields": ["correct_face_attributes"],
       "tenants": []
     },
     "proportional": {
