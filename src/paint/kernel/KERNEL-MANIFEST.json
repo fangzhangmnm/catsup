@@ -2,8 +2,8 @@
   "about": "Paint kernel copied verbatim from WeebPaint by scripts/pull-paint-kernel.sh. Do not edit here: change it in WeebPaint, then pull again. test/paint-kernel-guard.test.ts checks every hash.",
   "source": {
     "repo": "WeebPaint",
-    "commit": "75dad27780b5b140d45660d89111047dfe9af317",
-    "version": "v0.14.95-2026-12-12"
+    "commit": "f892b94ccca1b4b96f8d7c612b862d28ec2d907f",
+    "version": "v0.14.96-2026-12-13"
   },
   "files": {
     "src/backend/algorithms/README.md": "07faa259a0e864acc853614fc284f75fda2d259efacf5483ff993f75323fa434",
@@ -51,7 +51,7 @@
     "src/backend/layers-face.ts": "26e4a658e8a0f68c80801d957e16c24754ef58eb84b834db7e447b49e479a18b",
     "src/backend/ora-stack-xml.ts": "1bdb415778409999d9af188b8ea2fbd9f30b280dc24598641fa02faa54d84cb8",
     "src/backend/ora.ts": "b6ba95b1b838ca676e694fba38e5625b26cb295ad4aeb9420457bba761d68df5",
-    "src/backend/plugins/warp-by-table.ts": "bcd9d836950f4f1dc55e80d5ac533e80c1bad247f0625ff8afd71e3ae8f0031b",
+    "src/backend/plugins/warp-by-table.ts": "9889e54f10d06d3cdc3347351bef768805c0a16a194b04132758cc0fc6bae62e",
     "src/backend/png-codec.ts": "f13056cc3d87a5b0fdfdb33e57de804457b28556df77f338ae50e1616c38772b",
     "src/backend/psd.ts": "28427c9f64fb6b24c21e18bce619613ef8674a48364f7fa5f7820ebdf7660f59",
     "src/backend/selection.ts": "05dddfe16276823f083087d50c564bf1497fb103b0e30d23072218191339a4aa",
@@ -177,7 +177,7 @@
     "test/tile-geometry.test.mjs": "d3f492be6de0b3dfc4a14fe5e654572ac9a849bfb5147175e5e905596c66e315",
     "test/tile-pixels.test.mjs": "9a242c4fb945e4d43352c2978949087508efaf79fd1e20ef7141342b431f7e59",
     "test/undo-stack.test.mjs": "76c85e3f958dbca93140dc487125def74de6dd83d2576b87d38e279e29bd7e6d",
-    "test/warp-by-table.test.mjs": "f8c52a7b7d1c6d1796f7db299e4e98980e20b2173066c75ad237e2ddc813339e",
+    "test/warp-by-table.test.mjs": "da46a0eb81b6ece93ec1459e80e4259ca9c4e0e671fcdb975bc84b8e1d475d0b",
     "test/workpiece-layer-tree.test.mjs": "482d4442cc5bfc4f360e79ea48c8987f87ebd1311fa1205f3287c13237d3e213",
     "test/xml-shim.mjs": "35428db15b7a4be11db0f7f20125cccd8d89115b44822574f4d5c320b94d61e2",
     "vendor/fflate/LICENSE": "805f6cb28bb8b6d3a0badd83c93bccd9671fa01a3b4b92b7042b0743325ac243",

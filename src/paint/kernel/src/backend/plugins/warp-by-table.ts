@@ -25,6 +25,18 @@
 //   一行只读区号和它一样的 texel。没交分区 = 画布里面的都可读。
 //   （用途：一块画和另一块画挨着的时候，混合不越过边界。区怎么分是调的人的事，这里只比号。）
 //
+// 源是另一份画（source，可以省；added 2026-12-13 by Claude Fable 5.2，三维绘制第 27 刀，user 12-13 批）：
+//   给了 source = 读的是 source.painting，写的是 wp；哪一层读哪一层照 source.layers 这张配对表（源的叶 id → 目的的叶 id）。
+//   · 只写配对表里列的目的图层，别的图层一个 texel 不动（表里列的目的 texel 也不动）。配对表是空的 = 什么都不做。
+//   · 一个目的图层只许出现一次（抛）；一个源图层可以配给几个目的图层。叶 id 找不到 = 抛。
+//   · 目的图层要新建 = 调的人在同一个令牌里先用图层树现成的动词（layerTree.addLayer / addLayerTop）建好，把新叶的 id 写进配对表；
+//     这里不建图层、不改图层的属性（名字、混合模式、不透明度都不看）。
+//   · 目的 texel 的新值 = 源图层在源坐标上取样的结果，**换掉**目的图层原来的值（不是叠上去）。
+//   · 源坐标、分区的 ofTexel 都照**源那一份画**的画布（两份画的画布大小可以不一样）；dst 照 wp 的画布。
+//   · 整数位移（源坐标正好在源 texel 的中心）= 逐字节等于源那个 texel，和同一份画里一样。
+//   · source.painting 可以就是 wp（同一份画里从一层搬到另一层）：这时所有图层先读完、再写。
+//   · 源那一份画只读，不用开它的令牌。
+//
 // 不做的：选区、浮层（floatLayer）、锁透明度都不看——这是几何搬运，和调整画布大小同一类；浮层开着时先落定再调。
 
 import type { PaintingWorkpiece } from "../workpiece/painting-workpiece.ts";
@@ -55,6 +67,20 @@ export interface WarpTable {
   readonly regions?: WarpRegions;
 }
 
+/** 图层配对表的一行：源那一份画的叶 id → 目的这一份画的叶 id。 */
+export interface WarpLayerPair {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** 源是另一份画（也可以就是目的这一份）。 */
+export interface WarpSource {
+  /** 读的那一份画（树模式）。只读。 */
+  readonly painting: PaintingWorkpiece;
+  /** 哪一层读哪一层。只写这里列的目的图层。 */
+  readonly layers: readonly WarpLayerPair[];
+}
+
 export interface WarpResult {
   /** 像素真的变了的图层有几个（一个都没变 = 这一步什么也没记）。 */
   readonly changedLayers: number;
@@ -63,29 +89,49 @@ export interface WarpResult {
 const TILE_TEXELS = TILE_SIZE * TILE_SIZE;
 const TILE_BYTES = TILE_TEXELS * 4;
 
-/** 照表搬 texel。调之前先开令牌；树模式的画才行（内建图层树）。表、filter 的样子不对 = 抛，这时一个字节都还没写。 */
-export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: WarpFilter): WarpResult {
+/** 照表搬 texel。调之前先开令牌；树模式的画才行（内建图层树）。表、filter、配对表的样子不对 = 抛，这时一个字节都还没写。
+ *  source 没给 = 每个图层读自己；给了 = 读 source.painting，照 source.layers 配对（见文件头）。 */
+export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: WarpFilter, source?: WarpSource): WarpResult {
   if (filter !== "nearest" && filter !== "linear") throw new Error(`warpByTable: filter must be "nearest" or "linear" (got ${String(filter)})`);
   const tree = wp.layerTree;
   if (!tree) throw new Error("warpByTable: needs a tree-mode workpiece (built-in layer tree)");
   if (!wp.tokenOpen) throw new Error("warpByTable: no open write token (call wp.begin() first; one token = one undo step)");
 
-  // 图层：树上的每一叶，各自的像素实例（同一个实例只做一次）。
-  const layers: LayerPixels[] = [];
-  tree.eachLeaf((leaf) => {
-    const lp = wp.layerTiles.tilesetPixels(leaf.pixelsRef);
-    if (lp && !layers.includes(lp)) layers.push(lp);
-  });
-  if (layers.length === 0) return { changedLayers: 0 };
-  const W = layers[0].docW, H = layers[0].docH;
-  for (const lp of layers) if (lp.docW !== W || lp.docH !== H) throw new Error("warpByTable: layers disagree on the canvas size");
+  // 活：一对（读哪个像素实例、写哪个像素实例）。
+  const jobs: { from: LayerPixels; to: LayerPixels }[] = [];
+  if (source) {
+    const srcTree = source.painting.layerTree;
+    if (!srcTree) throw new Error("warpByTable: source.painting needs to be a tree-mode workpiece (built-in layer tree)");
+    for (const pair of source.layers) {
+      const a = srcTree.leafById(pair.from), b = tree.leafById(pair.to);
+      if (!a) throw new Error(`warpByTable: source.layers: no leaf with id ${pair.from} in the source painting`);
+      if (!b) throw new Error(`warpByTable: source.layers: no leaf with id ${pair.to} in the destination painting`);
+      const from = source.painting.layerTiles.tilesetPixels(a.pixelsRef), to = wp.layerTiles.tilesetPixels(b.pixelsRef);
+      if (!from || !to) throw new Error(`warpByTable: source.layers: leaf ${!from ? pair.from : pair.to} has no pixels`);
+      if (jobs.some((j) => j.to === to)) throw new Error(`warpByTable: source.layers: destination leaf ${pair.to} is listed twice`);
+      jobs.push({ from, to });
+    }
+  } else {
+    // 树上的每一叶，各自的像素实例（同一个实例只做一次），读自己、写自己。
+    tree.eachLeaf((leaf) => {
+      const lp = wp.layerTiles.tilesetPixels(leaf.pixelsRef);
+      if (lp && !jobs.some((j) => j.to === lp)) jobs.push({ from: lp, to: lp });
+    });
+  }
+  if (jobs.length === 0) return { changedLayers: 0 };
+  const W = jobs[0].to.docW, H = jobs[0].to.docH;         // 目的的画布
+  const SW = jobs[0].from.docW, SH = jobs[0].from.docH;   // 源的画布
+  for (const j of jobs) {
+    if (j.to.docW !== W || j.to.docH !== H) throw new Error("warpByTable: layers disagree on the canvas size");
+    if (j.from.docW !== SW || j.from.docH !== SH) throw new Error("warpByTable: source layers disagree on the canvas size");
+  }
 
   const { dst, src, regions } = table;
   const n = dst.length;
   if (src.length !== n * 2) throw new Error(`warpByTable: src must hold 2 numbers per row (rows=${n}, src.length=${src.length})`);
   const regTexel = regions ? regions.ofTexel : null, regRow = regions ? regions.ofRow : null;
   if (regions) {
-    if (regions.ofTexel.length !== W * H) throw new Error(`warpByTable: regions.ofTexel must have one number per canvas texel (${W}×${H}=${W * H}, got ${regions.ofTexel.length})`);
+    if (regions.ofTexel.length !== SW * SH) throw new Error(`warpByTable: regions.ofTexel must have one number per ${source ? "source " : ""}canvas texel (${SW}×${SH}=${SW * SH}, got ${regions.ofTexel.length})`);
     if (regions.ofRow.length !== n) throw new Error(`warpByTable: regions.ofRow must have one number per row (rows=${n}, got ${regions.ofRow.length})`);
   }
   if (n === 0) return { changedLayers: 0 };
@@ -125,28 +171,27 @@ export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: War
   }
 
   const linear = filter === "linear";
-  let changedLayers = 0;
-  const out = new Uint8ClampedArray(n * 4);
-  // 一个图层的 tile 视图（做之前的样子）：undefined = 还没取，null = 这一格是空的。
-  const views: (Uint8ClampedArray | null | undefined)[] = new Array(tileN);
+  const sAcross = tilesAcross(SW), sTileN = sAcross * tilesDown(SH);
+  // 源一个图层的 tile 视图（做之前的样子）：undefined = 还没取，null = 这一格是空的。
+  const views: (Uint8ClampedArray | null | undefined)[] = new Array(sTileN);
 
-  for (const lp of layers) {
-    if (lp.isEmpty()) continue;   // 空图层：读到的全是空白，目的也全是空白
+  /** ① 读：每一行在 lp（源的一个图层）上取样，结果放 out（每行四个字节）。 */
+  const sample = (lp: LayerPixels, out: Uint8ClampedArray): void => {
+    if (lp.isEmpty()) { out.fill(0); return; }   // 空图层：读到的全是空白
     views.fill(undefined);
     const viewOf = (t: number): Uint8ClampedArray | null => {
       let v = views[t];
-      if (v === undefined) { v = lp.getTile(t % across, (t / across) | 0); views[t] = v; }
+      if (v === undefined) { v = lp.getTile(t % sAcross, (t / sAcross) | 0); views[t] = v; }
       return v;
     };
-    /** 把 texel (x, y) 的四个字节抄到 out[o..]（空的格 = 0）。调的人保证 (x, y) 在画布里。 */
+    /** 把源的 texel (x, y) 的四个字节抄到 out[o..]（空的格 = 0）。调的人保证 (x, y) 在源的画布里。 */
     const copyTexel = (x: number, y: number, o: number): void => {
-      const v = viewOf(((y / TILE_SIZE) | 0) * across + ((x / TILE_SIZE) | 0));
+      const v = viewOf(((y / TILE_SIZE) | 0) * sAcross + ((x / TILE_SIZE) | 0));
       if (!v) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; return; }
       const p = ((y % TILE_SIZE) * TILE_SIZE + (x % TILE_SIZE)) * 4;
       out[o] = v[p]; out[o + 1] = v[p + 1]; out[o + 2] = v[p + 2]; out[o + 3] = v[p + 3];
     };
 
-    // ① 读：每一行在这个图层做之前的样子上取样，结果先放 out。
     for (let r = 0; r < n; r++) {
       const o = r * 4;
       const sx = src[r * 2], sy = src[r * 2 + 1];
@@ -161,15 +206,15 @@ export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: War
           const wy = j ? ty : 1 - ty;
           if (wy === 0) continue;
           const yy = iy + j;
-          if (yy < 0 || yy >= H) continue;
+          if (yy < 0 || yy >= SH) continue;
           for (let i = 0; i < 2; i++) {
             const w = (i ? tx : 1 - tx) * wy;
             if (w === 0) continue;
             const xx = ix + i;
-            if (xx < 0 || xx >= W) continue;
-            if (regTexel && regTexel[yy * W + xx] !== reg) continue;
+            if (xx < 0 || xx >= SW) continue;
+            if (regTexel && regTexel[yy * SW + xx] !== reg) continue;
             taps++; lastX = xx; lastY = yy; wsum += w;
-            const v = viewOf(((yy / TILE_SIZE) | 0) * across + ((xx / TILE_SIZE) | 0));
+            const v = viewOf(((yy / TILE_SIZE) | 0) * sAcross + ((xx / TILE_SIZE) | 0));
             if (!v) continue;
             const p = ((yy % TILE_SIZE) * TILE_SIZE + (xx % TILE_SIZE)) * 4, a = v[p + 3] * w;
             cr += v[p] * a; cg += v[p + 1] * a; cb += v[p + 2] * a; ca += a;
@@ -180,15 +225,15 @@ export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: War
         else { out[o] = Math.round(cr / ca); out[o + 1] = Math.round(cg / ca); out[o + 2] = Math.round(cb / ca); out[o + 3] = Math.round(ca / wsum); }
       } else {
         const nx = Math.floor(sx), ny = Math.floor(sy);
-        if (nx >= 0 && nx < W && ny >= 0 && ny < H && (!regTexel || regTexel[ny * W + nx] === reg)) { copyTexel(nx, ny, o); continue; }
+        if (nx >= 0 && nx < SW && ny >= 0 && ny < SH && (!regTexel || regTexel[ny * SW + nx] === reg)) { copyTexel(nx, ny, o); continue; }
         let best = Infinity, bx = 0, by = 0;
         for (let j = 0; j < 2; j++) {
           const yy = iy + j;
-          if (yy < 0 || yy >= H) continue;
+          if (yy < 0 || yy >= SH) continue;
           for (let i = 0; i < 2; i++) {
             const xx = ix + i;
-            if (xx < 0 || xx >= W) continue;
-            if (regTexel && regTexel[yy * W + xx] !== reg) continue;
+            if (xx < 0 || xx >= SW) continue;
+            if (regTexel && regTexel[yy * SW + xx] !== reg) continue;
             const dx = xx + 0.5 - sx, dy = yy + 0.5 - sy, d2 = dx * dx + dy * dy;
             if (d2 < best) { best = d2; bx = xx; by = yy; }
           }
@@ -197,13 +242,15 @@ export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: War
         else copyTexel(bx, by, o);
       }
     }
+  };
 
-    // ② 写：照目的 tile 一格一格换；和原来一样的格不换（不进撤销的账）。
+  /** ② 写：照目的 tile 一格一格换；和原来一样的格不换（不进撤销的账）。交回这个图层变没变。 */
+  const write = (lp: LayerPixels, out: Uint8ClampedArray): boolean => {
     let changed = false;
     for (let t = 0; t < tileN; t++) {
       const k0 = tileStart[t], k1 = tileStart[t + 1];
       if (k0 === k1) continue;
-      const old = viewOf(t);
+      const old = lp.getTile(t % across, (t / across) | 0);
       let buf: Uint8ClampedArray | null = null;
       for (let k = k0; k < k1; k++) {
         const r = order[k], o = r * 4, p = inTile[r] * 4;
@@ -217,7 +264,21 @@ export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: War
       }
       if (buf) { lp.putTile(t % across, (t / across) | 0, buf); changed = true; }
     }
-    if (changed) changedLayers++;
+    return changed;
+  };
+
+  let changedLayers = 0;
+  if (source && source.painting === wp) {
+    // 同一份画里从一层搬到另一层：一个图层可能既被读又被写，所以全部读完再写。
+    const outs = jobs.map((j) => { const out = new Uint8ClampedArray(n * 4); sample(j.from, out); return out; });
+    jobs.forEach((j, i) => { if (write(j.to, outs[i])) changedLayers++; });
+  } else {
+    const out = new Uint8ClampedArray(n * 4);
+    for (const j of jobs) {
+      if (j.from.isEmpty() && j.to.isEmpty()) continue;   // 读到的全是空白，目的也全是空白
+      sample(j.from, out);
+      if (write(j.to, out)) changedLayers++;
+    }
   }
   return { changedLayers };
 }
