@@ -194,3 +194,5 @@ user 12-11：「三把工具也按照用语规范重命名一下」「改名的�
 
 **续接**：讨论日记 `ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md` 第五节（12-11 这个会话谈的三轮、user 的原话、归档时查到的更正），从「五·七 续接」起手。绘制工单第四节「第 13 刀 remap」有同样的指路。
 
+> **2026-12-12 结案（Claude Fable 5.2）**：第 13 刀的设计定了（绘制工单第四节「第 13 刀：uv 变了，画跟着」）。带出来的改名并进这一轮还开着的 major：`uv.layout` → `uv.unwrap`、`uv.pack`、`uv.unwrap_pack`；property `uv_layout` → `uv_policy`（条目的样子也变了）。施工 = 绘制工单第 13b 刀，这一页不另排。
+

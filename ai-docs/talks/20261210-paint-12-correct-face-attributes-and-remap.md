@@ -176,3 +176,29 @@ user：「12刀做好了，我们是不是可以讨论13了，还是开一个新
 6. 只做同一张图里的搬；两张图之间的搬留给第 18 刀；画布裁小不做。
 
 **明天起手**：把上面 1–6 在对话里列给 user（user 在 iPad 上，打在回复里，不叫 user 翻这一页），拿到回复之后把定了的写进绘制工单第四节「第 13 刀 remap」和表里第 13 行，再开 worktree 施工。第 1 条定了的话，改名那一半记进改名施工单（`ai-docs/20261211-renaming-workorder.md` 末尾「挂着的：绘制第 13 刀带出来的改名」），和第 13 刀的施工谁先谁后到时候定。
+
+## 六、第 13 刀重新谈，设计定了（2026-12-12，家族根开的设计会话，Claude Fable 5.2）
+
+> 第五节末尾「五·七 续接」的六条到这里结案；定了的样子在绘制工单第四节「第 13 刀：uv 变了，画跟着」。这一节只留 user 的原话和每句话改了什么。
+
+user 开场：「我们开始重新谈一下」。AI 先照五·七重摆了一遍，user：「看一下golden把命名规范统一一下，然后重新说。不只是命名，可以看一下别人的概念划分」。
+
+**别人的划分（AI 照记忆写的，没上网核对）**：图形学三步 = chart segmentation、parameterization、atlas packing；Blender = Mark Seam、Unwrap（自带 pack）、Pack Islands；Maya = Cut / Sew、Unfold、Layout；xatlas = ComputeCharts、PackCharts。像素一侧两件事：gamedev 的 atlas packing（矩形连像素整数平移，无损，自动）和 bake / texture transfer（重采样，手动，带 filter 和 margin）。取样方式各家都记在贴图或 sampler 上（filter mode），不是搬画时才问。
+
+**user 的话和各自定了什么（照先后）**：
+
+- 「（拆 `uv.layout`）可以」「uv.pack 好还是packisland好，我觉得叫pack」→ 拆，叫 `uv.pack`。
+- 「（`filter` 省了就拒绝重采样）这个有毒，因为省略反而会带来不同行为路径。不如强制要求输入」→ `filter` 必须填。
+- 「unwrap不包括pack，三步是三个step」「支持partial」「pack要求是可以钉住以前的东西的」「就是我们的unwrap和pack都是可以Partial的，适合增量绘制」。
+- 「remap要跟所有的贴图，可能多个贴图用同一个uv，这个谁管」→ 绘制系统（只有它认识 `image_mapping`）；remap 的单位是 UV map。
+- 「『整格平移可以静默，重采样必须手动』落在哪 不落在参数上，落在两处结构上。对，pack必须整数，所以只有unwrap会重新采样」。
+- 「remap当然是before after」「现在是一串命令的时候旧的before怎么办，还是这些东西可以单独存在的？关键是他们是attributes啊」→ AI：两种来源（两个 UV map；同一个 UV map 在命令开头和结尾的值）。user：「来源有两种，两种都要 赞」。
+- 「uv.unwrap uv.pack都是无视texture的原子，paint.remap就是只动texture的原子，对吗？然后这样的话我觉得另外两个给长名字更稳妥」「uv.unwrap_pack 好，就用笨起名，最稳」→ `uv.unwrap_pack`、`paint.pack_remap`、`paint.unwrap_pack_remap`。
+- 「这么说的话其实有时候unwrap是不是也需要pack aware，假设有这种算法，留什么口子？」→ AI 推翻了自己上一轮「unwrap + pack 不立命令」：立成 UV 系统的一条命令，绘制系统不依次叫两个原子。
+- 「顺便pack policy可以和unwrap policy合租吗，然后统一叫unwrap?…也许可以配置，然后加default。我们肯定要做unwrap和pack的优化的」→ 合住；AI：名字不用 unwrap（和原子撞词）。user：「同意」「uv_policy可以」。
+- 画画内核：「画画是这样的，我们以后加功能必然要改画画内核，这个可以单独算一个工作，就是我们会连带着画画内核的开发，然后开发的时候要考虑合回weebpaint的可能性。所以不用外面加一大堆体外循环」→ 照表搬 texel 做进内核（第 13a 刀，在 WeebPaint 仓做）。
+
+**走过又退回来的**：`filter` 可以省、省了只许无损（user 否）；带画的全家桶叫 `paint.unwrap` / `paint.pack`（和 `uv.*` 同动词，user 要长名字）；property 叫 `uv_unwrap` / `uv_unwrap_policy`（pack 的 policy 合住之后改 `uv_policy`）；unwrap + pack 不立命令（pack-aware 的口）；画的包装自己逐层读写 texel（user：不要体外循环）。
+
+**三刀的拆法（13a 画画内核、13b UV 系统、13c 绘制系统）是 AI 排的，user 还没看过。**
+

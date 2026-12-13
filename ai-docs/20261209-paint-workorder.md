@@ -73,7 +73,7 @@
 | 10 | 设计 + 施工 · UV 系统 | **一列 UV 怎么铺有地方记，后面照同一套铺；手动的列不自动铺。** 做完：定义上多一个 UV 系统定义的 property，一列 UV 一格（密度、铺的方法；方法至少有每张面一块、手动）；`uv.layout` 给了密度和方法 = 照做并记下，没给 = 照记着的，没记着 = 当成手动、不自动铺（user 12-10，第二节第 20 条）；能中途改 | 8 | **做了**（2026-12-10，第十六节） |
 | 11 | 施工 · 绘制系统 | **脚本里能开始画、画一笔、撤销、存了再开。** 做完：`paint.addImage`（开始画那一步照密度把现有的面铺上、记进第 10 刀的 property）、`paint.stroke`（自动的列上笔碰到没有位置的面当步铺、清新面落到的格；手动的列上不铺、说一句）；元婴的两条 blob 的命令；合成换成画画内核的；只交改到的那一块；内核的白名单分成两张表（开头做）。看得到：脚本里画一笔，撤销，存了再开还在；mirror、细分开着也对 | 8、9、10 | **做了**（2026-12-10，第十七节） |
 | 12 | 设计 + 施工 · 自由建模的中层 | **挪 point 时 corner 上的值跟不跟位置走，命令上能选。** 做完：命令多一个可以省的参数 `correctFaceAttributes`（Blender 的 Correct Face Attributes）；开着 = 命令做完那一下，被挪过的 point 上的 corner 在声明了 `linear` 的 attribute 上照三句规矩重新取值（第四节），关着 = 值留在 corner 上；`mesh.cutLoop`、`mesh.insetFaces` 默认开，`mesh.transform`、`mesh.transformPoints`、`mesh.movePoints` 带参数、默认关（user 12-10：「关，然后我们能开对吧」「nudge也关」）；自由建模的操作不认识任何 attribute。看得到：带滑动的环切、内插之后画不歪；关掉之后画跟着面走 | — | **做了**（2026-12-10，第十九节；讨论 = `ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md`） |
-| 13 | 设计 + 施工 · 绘制系统 | **remap：把一批 face 的画从（一张图，一个 uv attribute）搬到（一张图，另一个 uv attribute）。**（2026-12-10 单立的；user：「remap可以单立」。这之前的第 13 刀「合并」改成第 18 刀。）做完：绘制系统多一条命令（名字照 user 的倾向 `paint.remap`）；新位置只是老位置平移整数个 texel 的 face 原样拷贝，别的重采样（取样方式是参数）；每个图层各做一遍；源和目的可以是同一张图或者两张图。带着画重新铺的默认入口（新加 uv attribute → `uv.layout` → remap → `image_mapping` 改指）也在这一刀里出设计 | 11 | 设计谈到一半（2026-12-11；续接 = 讨论日记 `talks/20261210-paint-12-correct-face-attributes-and-remap.md`「五·七」） |
+| 13 | 施工，分三刀（13a 画画内核 · 13b UV 系统 · 13c 绘制系统） | **uv 变了，画跟着：三个原子、三个全家桶。**（2026-12-12 设计定了，第四节「第 13 刀」；这之前这一格和第四节里 12-10、12-11 的写法作废。）做完：`uv.layout` 没有了，换成 `uv.unwrap`、`uv.pack`、`uv.unwrap_pack`；property `uv_layout` 换成 `uv_policy`；绘制系统多三条命令 `paint.remap`、`paint.pack_remap`、`paint.unwrap_pack_remap`；画画内核多一个「照表搬 texel」的动词。看得到（脚本里）：画过的物件重排 atlas 之后画一个 texel 不差；重新 unwrap 之后画还在原来的 face 上；两个语义共用一个 UV map 时两张 image 一起跟 | 11 | 设计定了，没施工（13a、13b 互不相干可以并行，13c 等这两刀） |
 | 14 | 施工 · 显示和渲染引擎 | **画画内核和渲染引擎共用显卡画面。** 做完：画一笔时渲染引擎不上传贴图，屏幕跟着变；显存里一张图只有内核合成的那一份；显卡画面丢了又恢复时两边一起重建；Node 里照旧照字节走 | 11（和第 15、16 刀同时做；第 17 刀之前合） | **做了**（2026-12-10，第十八节） |
 | 15 | UX 设计 | 和 user 谈：画笔是哪一种模式工具；左栏；工具仪表盘；右键「创建画布」和它的马后炮（密度、铺的方法）；选画哪个语义；笔和手指的分工；笔碰到不读这个语义的面怎么办；挪点修正的开关摆在哪；老程序里攒的那批操作反馈（`20261111-paint-feel-batch1.md`）。做完：定下来的一页 | —（什么时候谈都行） | 没做 |
 | 16 | UX 架构 | 提案给 user 看：交互内核和界面之间的抽象接口多哪几栏、画笔的工具类型和变体、显卡版的一笔住哪、物件设置窗口里 `image_mapping` 那一页、屏幕到射线和别的东西挡着 | 11、15 | 没做 |
@@ -125,11 +125,30 @@
 > - 存进文件的名字：property `pixel_format` → `color_settings`，`uv_layout` 条目里的 `density` → `texel_density`；mesh 的内置 attribute `select` → `selected`、`sharp_edge` → `sharp`、`hide_edge` / `hide_poly` → `hidden`；attribute 定义的键 `width` → `tuple_size`、`inherit` → `inheritance`；类型 `float_with_unit`、`generic_float`……
 > - 说话和写文档的词照 `ai-docs/golden/用语规范.md`（domain、element、attribute、index；atlas、texel、UV map）。这一页下面的正文是改名之前写的，里面的老名字没有逐处改。
 
-**第 13 刀 remap**（2026-12-10；【AI 提的】，user 定的只有「单立」和名字的倾向）：
-- 依据：`ai-docs/20261111-paint-moves-design.md` 第五节「一个底层动作：按面把画搬过去」和它的五个用处；user 11-11「换地方存可以静默，重采样必须用户手动」；user 12-09「已经有的uv，然后交的是新铺的uv……相当于是增量还是重采样」（UV 系统不知道 texel，texel 跟不跟归绘制系统）。
-- 两个原子：`uv.layout`（已有，不知道图）；remap（新的，不关心新的 uv 是谁铺的）。带着画重新铺 = 绘制系统的一条命令依次叫这两个；不带画 = 直接叫 `uv.layout`，不另加布尔参数。
-- 默认入口的命令名第 15 刀定。
-- **2026-12-11 谈到一半**（Claude Fable 5.2 谈、Claude Opus 5.5 归档）：讨论日记 `ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md` 第五节。user 定了的：pixel perfect 的可以静默，要插值的用户能选。AI 提了、user 没回的六条在那一节的「五·七 续接」：`uv.layout` 拆成 `uv.unwrap` / `uv.pack`（可以并进还开着的改名 major 轮）；一条龙叫 `paint.unwrap` / `paint.pack`；取样是命令的参数、默认最近的一个 texel，「图是不是像素风」留到材质那一摊；只重写 uv 不报错；画的包装多一种改法；只做同一张图里的搬。**接着谈从「五·七」起手。**
+**第 13 刀：uv 变了，画跟着**（2026-12-12 设计定了，Claude Fable 5.2 和 user 在对话里谈的；讨论和 user 的原话 = `ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md` 第六节。这一块取代 12-10、12-11 写在这里的提案；带【AI 推的】的 user 没有逐字点头）
+
+- **一个挂着画的物体身上存着的四样**：UV map（corner 上的 attribute，单位 texel，NaN = 没有 uv）；`image_mapping`（语义 → image、UV map；几个语义可以写同一个 UV map）；`uv_policy`（每个 UV map 一个条目）；image（blob = ORA）。连着它们的一句话：`image_mapping` 里带 image 的条目写着 UV map 甲 = 这张 image 的 texel 和甲的 uv 对得上。UV 系统改了 uv 这句话就不成立，remap 让它重新成立。
+- **三个原子**（user 12-12：「uv.unwrap uv.pack都是无视texture的原子，paint.remap就是只动texture的原子」「unwrap不包括pack，三步是三个step」「支持partial」）：
+  - `uv.unwrap`：点名的 face 分 chart、摊平、照 texel density 定大小；不找位置（单独做完 chart 是叠着的）。不知道 image。
+  - `uv.pack`：点名的 chart 在 atlas 上找位置，**只平移整数个 texel**；没点名的全部钉住，新摆的避开它们（user：「pack要求是可以钉住以前的东西的」「pack必须整数，所以只有unwrap会重新采样」）。`uv.layout` 的参数 `existing` 没有了：钉住谁 = 没点名谁。
+  - `paint.remap`：before、after 两份 uv（user：「remap当然是before after」），照它们搬 texel；不改 uv。单位是 UV map：`image_mapping` 里照这个 UV map 画的每一张 image、画的每个图层都跟。
+- **before 的两种来源，两种都要**（user：「来源有两种，两种都要 赞」）：① 两个 UV map（都是存着的 attribute）：命令 `paint.remap`（参数：定义、甲、乙、`filter`），搬完把 `image_mapping` 里写甲的条目改写成乙；② 同一个 UV map 在一条命令开头和结尾的值：全家桶用，命令开头记在内存里，原地改，条目和 UV map 的名字不变。两种底下是绘制系统里同一个函数（收两份 uv 值）。
+- **全家桶，名字照做了哪几个原子直接写**（user：「就用笨起名，最稳」）：
+  - `uv.unwrap_pack`：给点名的 face 一份摆好的 uv，取代 `uv.layout`。里面分两步还是合起来算由方法定——留给以后「unwrap 时看着 atlas 空位」的算法的口就是这条命令加 `uv_policy` 里的方法名；绘制系统不许自己依次叫 `uv.unwrap`、`uv.pack` 来代替它。
+  - `paint.pack_remap` = `uv.pack` + 搬 texel。一定无损，没有 `filter` 参数。程序自己会叫（atlas 重排）。
+  - `paint.unwrap_pack_remap` = `uv.unwrap_pack` + 搬 texel。原来有 uv 的 face 重采样，原来没有 uv 的 face 落到的 texel 清成空白。`filter` 必须填。
+  - `paint.add_image`、`paint.stroke` 里叫 `uv.layout` 的地方改叫 `uv.unwrap_pack`；清 texel 改成对共用这个 UV map 的每张 image 都清（现在只清正在画的那一张，是缺口）。
+- **`filter`**（值 `nearest` / `linear`；名字照 glTF、gamedev 的 filter mode，不叫 `interpolation`——那是 attribute 继承里的另一个概念）：`paint.remap`、`paint.unwrap_pack_remap` 上**必须填，没有默认**（user：省略带来不同的行为路径「有毒…不如强制要求输入」）。命令交回几张 face 原样拷贝、几张重采样。
+- **「整格平移可以静默，重采样必须用户手动」落在结构上，不落在参数上**（user：「对」）：① `uv.pack` 只平移整数个 texel，所以 pack 之后搬 texel 一定是原样拷贝；② 程序自己叫的地方只对没有 uv 的 face unwrap（那里没有画），已经有画的 face 只 pack；对已经有画的 face 重新 unwrap 只有界面上人点的入口，那里选 `filter`。
+- **`uv_policy`**（取代 `uv_layout`；user：「uv_policy可以」；pack 的和 unwrap 的合住，名字不用 unwrap，因为 `uv.unwrap` 是不含 pack 的原子）：`"uv_policy": { "items": { "UVMap": { "unwrap": { "method": "per_face", "texel_density": 64 }, "pack": { "margin": 1 } } } }`。能配置；默认值在 UV map 第一次交给 UV 系统管的时候明写进条目；不设「系统挑最好的」这种值，新算法 = 新方法名。【AI 推的】`pack` 这一组现在只有 UV pack margin，它现在住在哪施工开头查。样子变了（不只是改名）：并进还开着的改名 major 轮（`api/open-major-round.txt`），不另升 major；界面上还没有画笔，用户手里没有带 `uv_layout` 的文件。
+- **照表搬 texel 做进画画内核**（user 12-12：「我们以后加功能必然要改画画内核，这个可以单独算一个工作，就是我们会连带着画画内核的开发，然后开发的时候要考虑合回weebpaint的可能性。所以不用外面加一大堆体外循环」）：画的包装不自己逐层读写 texel。内核现在有轴对齐的整张重采样（`algorithms/resample-bytes.ts`、`layerTiles.resizeAllLeaves`），新动词是它的一般形式。
+- **不做的**：两张 image 之间的搬（第 18 刀）；atlas 裁小；image 自己的 filter mode（像素风与否，记在 image 上，照 gamedev）和 bake margin——等显示支持平滑取样时一起做；复制 attribute 的元婴命令（等有手动编辑 uv 的界面）；直接叫 `uv.*` 改了有画的 UV map 不拦（UV 系统不知道 image）。face 搬走后老位置上的 texel 不清（12-09 的规矩）。
+
+三刀：
+
+- **13a 画画内核：照表搬 texel**（在 WeebPaint 仓做，做完 `scripts/pull-paint-kernel.sh` 收进来；内核只在画画仓改，守卫 `test/paint-kernel-guard.test.ts`）。做完：内核多一个动词——收一张「目的 texel → 源坐标」的表（只列要写的 texel）和 `nearest` / `linear`，对画的每个图层（连蒙版）各做一遍，读的都是做之前的样子，一个令牌 = 一步，Node 里能测；源坐标正好在 texel 中心时逐字节等于原来那个 texel。起名、放在内核哪一层照画画仓自己的规矩，做成画画软件以后也用得上的样子（变形类的功能是同一个底）。【AI 推的】`linear` 在 chart 边上读到表外的 texel 怎么办（只读表里列为可读的范围）在这一刀定。WeebPaint 那边照它的规矩升补丁号。
+- **13b UV 系统：拆 `uv.layout`，`uv_layout` → `uv_policy`**。改 `src/systems/uv/`、小库 `uv-packing` 的叫法、`api/commands.md`、用语规范 tsv（E22 一行改成定了的，新名字各加一行）、数据契约那一页、大局图《绘制子系统》。老命令名、老 property 名进各自的改名登记。
+- **13c 绘制系统：三条命令**。绘制系统里「收两份 uv 值、算表」的函数（用派生数据「每一格归谁」，和 `paint.stroke` 同一套）；画的包装多一种改法，原样转给 13a 的动词；`paint.remap`、`paint.pack_remap`、`paint.unwrap_pack_remap`；`paint.add_image`、`paint.stroke` 改叫 `uv.unwrap_pack`、清 texel 管到共用的每张 image。`paint` 模块升 minor。验收的用例照表里「看得到」那三句，加：`filter` 没填 = 拒；pack_remap 前后每个图层逐 texel 相同。
 
 **第 18 刀 合并**（2026-12-10 之前的第 13 刀）：`image_mapping` 一个语义一行，两张图、两列 UV 放不进一行。方向：UV 的单位是像素、铺只做整格平移，所以可以无损——第二个物件的图整块搬进第一个的画布的一块空地，UV 整体加一个整数的偏移；不重采样，数据契约不用改。两边密度不一样，合完各是各的密度。搬 texel 用第 13 刀的 remap（跨图的用法）。
 
