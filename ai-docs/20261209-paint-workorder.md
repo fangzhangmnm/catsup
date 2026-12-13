@@ -77,7 +77,7 @@
 | 12 | 设计 + 施工 · 自由建模的中层 | **挪 point 时 corner 上的值跟不跟位置走，命令上能选。** 做完：命令多一个可以省的参数 `correctFaceAttributes`（Blender 的 Correct Face Attributes）；开着 = 命令做完那一下，被挪过的 point 上的 corner 在声明了 `linear` 的 attribute 上照三句规矩重新取值（第四节），关着 = 值留在 corner 上；`mesh.cutLoop`、`mesh.insetFaces` 默认开，`mesh.transform`、`mesh.transformPoints`、`mesh.movePoints` 带参数、默认关（user 12-10：「关，然后我们能开对吧」「nudge也关」）；自由建模的操作不认识任何 attribute。看得到：带滑动的环切、内插之后画不歪；关掉之后画跟着面走 | — | **做了**（2026-12-10，第十九节；讨论 = `ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md`） |
 | 13 | 施工 · 画画内核（在 WeebPaint 仓做） | **画画内核多一个动词：照一张「目的 texel → 源坐标」的表搬 texel。** 做完：画的每个图层连蒙版各做一遍，读的都是做之前的样子，一个令牌 = 一步；源坐标正好在 texel 中心时逐字节等于原来那个 texel；`nearest`、`linear` 两种；Node 里有测试；照插件的标准写（第四节）；三维用 `scripts/pull-paint-kernel.sh` 收进来 | —（和第 15 刀同时做） | **做了**（2026-12-12，画画仓 v0.14.95；第四节「第 13 刀做出来的样子」） |
 | 14 | 施工 · 显示和渲染引擎 | **画画内核和渲染引擎共用显卡画面。** 做完：画一笔时渲染引擎不上传贴图，屏幕跟着变；显存里一张图只有内核合成的那一份；显卡画面丢了又恢复时两边一起重建；Node 里照旧照字节走 | 11（和第 17、18 刀同时做；第 19 刀之前合） | **做了**（2026-12-10，第十八节） |
-| 15 | 施工 · UV 系统 | **`uv.layout` 拆成 `uv.unwrap`、`uv.pack`、`uv.unwrap_pack`；property `uv_layout` 换成 `uv_policy`。** 做完：unwrap 只定 chart 的形状；pack 只平移整数个 texel、没点名的钉住；`uv.unwrap_pack` 给点名的 face 一份摆好的 uv；`paint.add_image`、`paint.stroke` 改叫它，画一笔的结果和这一刀之前一样 | 11（和第 13 刀同时做） | 设计定了，没施工（2026-12-12，第四节） |
+| 15 | 施工 · UV 系统 | **`uv.layout` 拆成 `uv.unwrap`、`uv.pack`、`uv.unwrap_pack`；property `uv_layout` 换成 `uv_policy`。** 做完：unwrap 只定 chart 的形状；pack 只平移整数个 texel、没点名的钉住；`uv.unwrap_pack` 给点名的 face 一份摆好的 uv；`paint.add_image`、`paint.stroke` 改叫它，画一笔的结果和这一刀之前一样 | 11（和第 13 刀同时做） | **做了**（2026-12-12，第二十节） |
 | 16 | 施工 · 绘制系统 | **uv 变了，画跟着：`paint.remap`、`paint.pack_remap`、`paint.unwrap_pack_remap`。** 做完、看得到（脚本里）：画过的物件重排 atlas 之后每个图层一个 texel 不差；重新 unwrap 之后画还在原来的 face 上；两个语义共用一个 UV map 时两张 image 一起跟；`filter` 没填 = 拒 | 13、15 | 设计定了，没施工（2026-12-12，第四节） |
 | 17 | UX 设计 | 和 user 谈：画笔是哪一种模式工具；左栏；工具仪表盘；右键「创建画布」和它的马后炮（密度、铺的方法）；选画哪个语义；笔和手指的分工；笔碰到不读这个语义的面怎么办；挪点修正的开关摆在哪；老程序里攒的那批操作反馈（`20261111-paint-feel-batch1.md`）。做完：定下来的一页 | —（什么时候谈都行） | 没做 |
 | 18 | UX 架构 | 提案给 user 看：交互内核和界面之间的抽象接口多哪几栏、画笔的工具类型和变体、显卡版的一笔住哪、物件设置窗口里 `image_mapping` 那一页、屏幕到射线和别的东西挡着 | 11、17 | 没做 |
@@ -173,6 +173,7 @@
 - 跟着改的：`api/commands.md`、用语规范 tsv（新名字各加一行，重新生成）、数据契约那一页讲 `uv_layout` 的一段、大局图《绘制子系统》的 UV 系统那一格、三维仓 `CLAUDE.md` 绘制那一条。
 - 验收：现有的 UV 和绘制的测试改名之后照过（画一笔的结果不变）；新加：`uv.pack` 之后每个 chart 的位移是整数、没点名的 face 的 uv 一位不变；`uv.unwrap` 单独做完不动没点名的 face。
 - 收工时在这一页写一行：跑了哪一档测试、结果、在哪个提交上。
+- **收工（2026-12-12，Claude Fable 5.2）**：全套（`npm test`，一分钟那一档）1037 过、0 红，类型检查干净，在提交 b9e33e9d 上（分支 `paint-15-uv-system`）。做出来的样子 = 第二十节。
 
 **第 16 刀 绘制系统：三条命令**（三维仓，开 worktree；等第 13、15 刀合回）
 - 起手读：这一节上面定了的设计；`src/systems/paint/commands.ts` 的 `paint.stroke`（先记 uv、铺、比较、清 texel 的那一段是这一刀的雏形）；`src/paint-blob/painting.ts` 的 `_edit`；派生数据 `src/derived-data/texel-owners/`；第 13 刀留下的动词的名字和参数。
@@ -768,3 +769,15 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - 没有在浏览器里看过；带着画的模型上的样子等第 19 刀。
 
 **测试**：`test/paint-12-correct-face-attributes.test.ts`（开发时用的，8 条，都是算出来的对照：整份几何的 uv 是位置的同一个仿射函数，做完之后逐个 corner 对）。全套 953 过、4 红（原来就红的那 4 处）。
+
+## 二十、第 15 刀做出来的样子（2026-12-12，Claude Fable 5.2；user：「catsup 绘制15 UV 系统：拆 uv.layout，uv_layout → uv_policy 你会和13并行做，做好合」）
+
+在 worktree `paint-15-uv-system` 做的，合回 main，不推开发版（架构的改动；界面上还没有画笔）。没碰第 13 刀会动的东西（画画内核、`scripts/pull-paint-kernel.sh`）。
+
+- **三条命令**（`src/systems/uv/commands.ts`）：`uv.unwrap { asset, uv_map, faces?, method?, texel_density? }` → `{ unwrapped }`，点名的 face（不给 = 没有 uv 的全部）照方法摊平，包围盒的左上角在 (0, 0)，不找位置；`uv.pack { asset, uv_map, faces? }` → `{ moved }`，点名的 chart（不给 = 有 uv 的全部）交给小库找空地，只平移整数个 texel，没点名的、有 uv 的占着地方不动，点名的面没有 uv = `faceHasNoUvs`；`uv.unwrap_pack`（参数同 `uv.unwrap`）→ `{ placed }`，= 原来 `uv.layout` 的 keep。原来的 move = `uv.pack` 不点名。`uv.unwrap` 再 `uv.pack` 同一批面和 `uv.unwrap_pack` 逐个数一样（测试守着）。
+- **chart 是什么由 `uv_policy` 里的 `unwrap.method` 定**（【AI 定的】）：`per_face` 的 chart = 一张 face，`uv.pack` 照这个认，不从 uv 的值里猜岛（一张张 face 单独 unwrap 完都叠在左上角，从 uv 的值认岛会把碰巧共点的几张认成一个）。以后有跨几张 face 的 chart 的方法，认 chart 的规矩跟着那个方法写。`manual` 的 UV map 三条都不做（`uvPolicyManual`），`uv.pack` 也一样。
+- **`uv_policy`**（`src/systems/uv/property.ts`，1.0.0）：`{ "items": { "UVMap": { "unwrap": { "method", "texel_density" }, "pack": { "margin" } } } }`。条目新建的那一下（给了 method、这个 UV map 还没有条目）写 `unwrap` 里给了的和 `pack.margin = 1`；之后条目里没有 `pack.margin` = `uv.pack`、`uv.unwrap_pack` 不做、说 `noMargin`，不补默认。原来写在 `commands.ts` 里的常数 `UV_PACK_MARGIN = 1` 没有了，margin 只从条目里读。读不懂（值、items、条目、组不是字典，method 不是字符串，密度不是正数，margin 不是不为负的整数）= `uvPolicyUnreadable`。代号 `uvLayout*` 跟着改成 `uvPolicy*`。
+- **老名字**：`uv_layout` 在改名表 `src/backward-compatibility/name-changes.ts` 里给登记过它的九种 asset 类型各记一行 `retired`（不是改名：样子变了，改名会把老的值当成新的样子读）；文件里还有 `uv_layout` 的 = 不认识的 property，原样带着。`uv.layout` 在 `src/systems/api/name-changes.ts` 记一行 `retire`（major 2，同一个改名轮里，不另升 major）。
+- **绘制系统**：`paint.add_image`、`paint.stroke` 改叫 `uv.unwrap_pack`，参数不变；「UV 系统说这一列不自动做」那一组多了 `noMargin`。清 texel 只清正在画的那一张这个缺口没动（第 16 刀）。
+- **测试**：老的 UV、绘制测试（第 5、6、8、10、11 刀）照新命令、新条目的样子改了照过；第 5 刀测试末尾加第 15 刀一组；随机乱走的 UV 动作走四条命令。
+
