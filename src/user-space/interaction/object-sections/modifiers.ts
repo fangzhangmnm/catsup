@@ -13,7 +13,7 @@ import { geometryTypeName } from "../../../document-model/geometry-type/index.ts
 import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers, type ModifierSlot, type ModifierStanding } from "../../../systems/modifiers/index.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
 import { MODIFIER_FACES, MODIFIER_SCOPE_FACES, SUBDIVISION_ASK_FACES, addModifierCalls, setModifierCalls } from "../../../controller/modifier-options.ts";
-import { OBJECT_GROUP, type ObjectField, type ObjectSection } from "../ui-interface.ts";
+import { OBJECT_GROUP, type InteractionField, type InteractionSection } from "../ui-interface.ts";
 import type { ObjectSectionSourceOf, ObjectSubject } from "./source.ts";
 
 export const MODIFIERS_PAGE = "modifiers";
@@ -50,12 +50,12 @@ function fieldDefOf(type: string, name: string): FieldDef | null {
 export const modifierSections: ObjectSectionSourceOf = (d) => {
   const reader = d.doc.reader;
   const slotsOf = (asset: Guid): readonly ModifierSlot[] | "unreadable" => readModifiers((reader.find(asset, []) as AssetDoc | undefined)?.[MODIFIERS]);
-  const field = (key: string, def: FieldDef, value: OptionValue): ObjectField => ({ group: OBJECT_GROUP, key, def, value });
+  const field = (key: string, def: FieldDef, value: OptionValue): InteractionField => ({ group: OBJECT_GROUP, key, def, value });
 
   /** 上一次问过的那一下（细分的级数：估计的面数很大）：同一个条目、同一个数再改一次 = 照做。 */
   let asked: { readonly guid: string; readonly levels: number } | null = null;
 
-  function sectionOf(slot: ModifierSlot, geometry: string | null, at: number, slots: readonly ModifierSlot[]): ObjectSection {
+  function sectionOf(slot: ModifierSlot, geometry: string | null, at: number, slots: readonly ModifierSlot[]): InteractionSection {
     const guid = guidOf(slot), st = MODIFIER_REGISTRY.standing(slot, geometry);
     // 换先后 = 「⋯」里的上移、下移（2026-12-10 user：「...里面用上移下移，拖动其实我不太喜欢」；12-09 试行的按住标题拖拿掉了）。
     //   上移 = 挪到前一个条目前面；下移 = 挪到后一个条目的后面（= 再后一个的前面，没有 = 最后）。没有身份的条目挪不了、也当不了参照。
@@ -70,7 +70,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
     const head = { id: sectionId(it.guid, at), title: labelOf(it.type), ...(face ? { icon: face.icon } : {}), ...(scope ? { marks: [scope] } : {}), items: [], menu: remove };
     if (st.kind === "skipped") return { ...head, fields: [], note: `${WHY[st.why]}：带着、不算，存的时候原样写回` };
     const toggle = field(`${KEY}${it.guid}/enabled`, { kind: "bool", label: "开着", def: true, scope: "session" }, it.enabled);   // 块标题行上的勾选框
-    const fields: ObjectField[] = [];
+    const fields: InteractionField[] = [];
     // 表里写了的参数也出（2026-12-09）：老的条目里没有这一格的（mirror 1.0.0 没有 keep），照这一种修改器写明的「没写 = 什么」显示（= 它的默认值），能改
     const defaults = (MODIFIER_REGISTRY.get(it.type)?.params.defaults ?? {}) as { readonly [k: string]: unknown };
     const names = [...new Set([...Object.keys(it.params), ...Object.keys(face?.fields ?? {})])];

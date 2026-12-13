@@ -1,9 +1,9 @@
-import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 /** 一格：键、声明、现在的值、是不是空心。 */
 /** readOnly = 只披露、点不了（值照常亮，没有钮的样子；不是灰着）。 */
 export interface StripField {
     readonly key: string;
-    readonly def: OptionDef;
+    readonly def: FieldDef;
     readonly value: OptionValue;
     readonly once?: boolean;
     readonly readOnly?: boolean;

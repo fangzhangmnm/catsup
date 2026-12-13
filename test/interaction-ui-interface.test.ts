@@ -9,7 +9,11 @@ const body = (src: string, name: string): string => { const m = new RegExp(`expo
 describe("interaction-ui-interface: 交互内核和界面之间的抽象接口", () => {
   it("接口上过的东西只有数据，没有函数", async () => {
     const src = await read("src/user-space/interaction/ui-interface.ts");
-    for (const n of ["UserConfigField", "InteractionActionItem", "InteractionTooltipText", "RailGroup", "InteractionPopup", "DragControl", "ViewCube", "ViewNavigationDisplay", "InteractionDisplay", "ListRow", "ListCell", "ListDisplay"]) assert(!/[(]|=>/.test(body(src, n)), `${n} 里有函数`);
+    for (const n of ["InteractionField", "InteractionSection", "InteractionPicker", "InteractionActionItem", "InteractionTooltipText", "RailGroup", "InteractionPopup", "DragControl", "ViewCube", "ViewNavigationDisplay", "InteractionDisplay", "ListRow", "ListCell", "ListDisplay"]) assert(!/[(]|=>/.test(body(src, n)), `${n} 里有函数`);
+    // 绘制工单第 18 刀（2026-12-12）：接口上的字段只有一种类型、「一节」也只有一种。
+    for (const n of ["UserConfigField", "LastStepEditField", "ObjectField", "ViewSettingsField", "ObjectSection", "ViewSettingsSection"]) assert(!new RegExp(`\\b(interface|type) ${n}\\b`).test(src), `接口上又多了一种字段 / 一节的类型 ${n}（只留 InteractionField、InteractionSection）`);
+    const fieldLike = [...src.matchAll(/export interface (\w+) \{([\s\S]*?)\n\}/g)].filter((m) => /readonly def: /.test(m[2]) && /readonly value: /.test(m[2])).map((m) => m[1]);
+    assert(fieldLike.join(",") === "InteractionField", `带声明和值的类型只许 InteractionField 一个，现在是 ${fieldLike.join(",")}`);
     const members = [...body(src, "InteractionUiInterface").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
     assert(members.join(",") === "display,cursor,set,act,drag,list", `接口是六个成员 display / cursor / set / act / drag / list（drag = user 2026-12-02 定加的；list = 2026-12-06 层级窗口加的，清单里一行上带参数的动作），现在是 ${members.join(",")}（改形状要先报 user）`);
   });

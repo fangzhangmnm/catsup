@@ -8,6 +8,7 @@
 //   · PAINT_API —— 命令的登记（前缀 paint.：paint.add_image、paint.stroke；./commands.ts）。命令要读的两样派生数据（每一格归谁、最后那一份的表面）
 //     从命令的上下文里拿（ctx.derivedData；2026-12-10 晚改的，头一版是总接线每份文档递一份读法 paintApi(reads)）。
 //   · readyPaintImage —— 把一张图解开（异步）：重开文件之后要接着画的人叫（脚本、以后的画笔工具）。
+// 第 16 刀（2026-12-12，Claude Opus 5.5）加的：uv 变了画跟着走——paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）；paint.stroke、paint.add_image 清 texel 改成对照这个 UV map 画的每张图都清（同一个函数）。
 // 第 23 刀（2026-12-12，Claude Fable 5.2）加的：
 //   · openStrokeFeel —— 一笔的手感（给画笔工具，不是命令）：屏幕上的输入点进，paint.stroke 的笔尖出，分「新定型的」和「还会变的尾巴」两截（./stroke-feel.ts）。
 //   · 同一步里的几条 paint.stroke 续成一笔（./commands.ts 文件头）。
@@ -18,9 +19,12 @@ export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type Pain
 export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
+export { REMAP_COMMANDS } from "./remap.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { PAINT_COMMANDS } from "./commands.ts";
+import { REMAP_COMMANDS } from "./remap.ts";
 
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。 */
-export const PAINT_API: ApiModule<CommandNamesOf<typeof PAINT_COMMANDS>> = Object.freeze({ prefix: "paint", version: version(2, 0, 0), layer: "system", commands: PAINT_COMMANDS });
+const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS] as const;
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。 */
+export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 2, 0), layer: "system", commands: ALL });

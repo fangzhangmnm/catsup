@@ -4,7 +4,7 @@
 //   标题栏上的页签里换一页 → ui.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页)；点窗上的 × → ui.act(VIEW_SETTINGS_WINDOW)。窗开没开以 display 为准，这里不另记。
 //   开窗的钮在右上角那一列（./view-column.ts）。每一项做什么、写到哪都在交互那一侧（src/user-space/interaction/view-settings.ts）。
 // 浮窗整页只有一扇，换一份文档接着用；人挪过的位置只在这一次开页面期间记着（不写设备、不写文件）。
-import { VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type ViewSettingsPicker, type ViewSettingsSection } from "../interaction/ui-interface.ts";
+import { VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type InteractionPicker, type InteractionSection } from "../interaction/ui-interface.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
@@ -37,7 +37,7 @@ function itemButton(it: InteractionActionItem, cls: string, cur: Current): HTMLB
   return b;
 }
 /** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分页的菜单（界面零件库 popup-menu 的 tabs），点一项 = 交回它的 id。 */
-function pickerControl(p: ViewSettingsPicker, cur: Current): HTMLElement {
+function pickerControl(p: InteractionPicker, cur: Current): HTMLElement {
   const wrap = document.createElement("label"); wrap.className = "strip-field"; wrap.dataset.field = "look";
   const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = p.label;
   const b = document.createElement("button"); b.type = "button"; b.className = "strip-select cu-select-field view-settings-picker"; b.setAttribute("aria-haspopup", "menu"); b.title = p.hint ?? p.value;
@@ -53,7 +53,7 @@ function pickerControl(p: ViewSettingsPicker, cur: Current): HTMLElement {
   wrap.append(lab, b);
   return wrap;
 }
-function draw(pane: HTMLElement, sections: readonly ViewSettingsSection[], cur: Current): void {
+function draw(pane: HTMLElement, sections: readonly InteractionSection[], cur: Current): void {
   const kids: HTMLElement[] = [];
   for (const s of sections) {
     const sec = document.createElement("div"); sec.className = `object-section${s.sub ? " is-sub" : ""}`; sec.dataset.section = s.id;

@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 112 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 115 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -17,7 +17,7 @@ API 总的号：2.0.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.0.0（adapter）
 - `modifier` 2.1.0（系统层）
-- `paint` 2.0.0（系统层）
+- `paint` 2.2.0（系统层）
 - `part` 2.1.0（系统层）
 - `selection` 2.1.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1037,7 +1037,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（31 条）
+## 系统层（34 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1115,9 +1115,31 @@ Starts painting: adds a blank image owned by one entry of the definition's image
   - `method`（可省）：string — How the UV system unwraps this UV map (uv.unwrap_pack's method). Default: the method in the UV map's uv_policy entry; for a UV map made here, per_face.
   - `texel_density`（可省）：number — Texels per meter of surface (uv.unwrap_pack's texel_density). Default: the texel_density in the UV map's uv_policy entry.
 
+### paint.pack_remap
+
+uv.pack, then every image painted along the UV map follows: the charts move by whole texels only, so their texels are copied byte for byte (lossless; there is no filter). Images grow if the UV map's extent outgrows them. Says what uv.pack said and does nothing if uv.pack does nothing. Returns { copied: stored faces whose texels moved by whole texels, copied byte for byte; resampled: stored faces resampled with filter; cleared: stored faces that had no UVs before, whose texels were cleared }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute in px).
+  - `faces`（可省）：numbers<i32> — The faces whose charts to pack (uv.pack's faces). Default: every face that has UVs.
+
+### paint.remap
+
+Moves the texels of every image painted along one UV map so that they follow another UV map of the same definition, then rewrites every entry of image_mapping that names the first UV map to name the second. The UV maps are not changed. Faces whose UVs differ by whole texels are copied byte for byte; other faces are resampled with filter; faces with no UVs in the first UV map get their texels cleared; only texels the given faces cover in the second UV map are written. Images grow to the second UV map's extent. Returns { copied: stored faces whose texels moved by whole texels, copied byte for byte; resampled: stored faces resampled with filter; cleared: stored faces that had no UVs before, whose texels were cleared }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map the images follow now (a corner attribute in px).
+  - `to_uv_map`（必有）：string — The UV map the images will follow (a corner attribute in px).
+  - `faces`（可省）：numbers<i32> — The faces whose texels to move (element indices). Default: every face.
+  - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.
+
 ### paint.stroke
 
-One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (uv.unwrap_pack, by the UV map's uv_policy entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (uv.unwrap_pack, by the UV map's uv_policy entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush comes. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
 
 - 模块：paint
 - 参数：
@@ -1130,6 +1152,19 @@ One stroke: the tips (spheres in the definition's own space) leave paint on the 
     - `accumulate`（必有）：string — Within the stroke: max (each texel keeps the most any tip gave it) or over (tips build up one over another).
     - `erase`（可省）：boolean — Eraser.
     - `pixel`（可省）：boolean — Pixel pen: a texel is either fully inside a tip or not at all.
+
+### paint.unwrap_pack_remap
+
+uv.unwrap_pack, then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. Images grow if the UV map's extent outgrows them. Says what uv.unwrap_pack said and does nothing if it does nothing. Returns { copied: stored faces whose texels moved by whole texels, copied byte for byte; resampled: stored faces resampled with filter; cleared: stored faces that had no UVs before, whose texels were cleared }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute in px).
+  - `faces`（可省）：numbers<i32> — The faces to unwrap and pack (uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map.
+  - `method`（可省）：string — uv.unwrap_pack's method.
+  - `texel_density`（可省）：number — uv.unwrap_pack's texel_density.
+  - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.
 
 ### part.add_child
 

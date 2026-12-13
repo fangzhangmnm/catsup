@@ -9,16 +9,19 @@
 // 合租一个盒子（声明里的 box；UX 表第 86 件，2026-12-03）：条上只露第一格（总开关，画成图标钮，右下角一个小三角）；点钮 = 开关，
 //   点小三角 / 长按 / 右键 = 在钮上面弹出这一盒的其余几格（开关画成可以多选的格子；几选一不进盒子，用下拉）。盒子里的格不再进「…」。
 //   user 12-03「那个吸铁石点开才是选项的也没做」。
-import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 import { fieldControl, fieldEditing } from "./field-control.ts";
 import { iconHtml } from "./icon.ts";
 import type { IconGridBand } from "./icon-grid.ts";
 import { toggleNavMenuPopup } from "./nav-menu.ts";
 import { layoutLines, maxWidthOf, type LineItem } from "./line-break.ts";
 
+/** 声明里管摆法的两格（section、box）只有工具选项的三种有；文字的字段没有 = 不分节、不进盒子。 */
+const sectionOfDef = (d: FieldDef): string | null => ("section" in d ? d.section ?? null : null);
+const boxOfDef = (d: FieldDef): string | undefined => ("box" in d ? d.box : undefined);
 /** 一格：键、声明、现在的值、是不是空心。 */
 /** readOnly = 只披露、点不了（值照常亮，没有钮的样子；不是灰着）。 */
-export interface StripField { readonly key: string; readonly def: OptionDef; readonly value: OptionValue; readonly once?: boolean; readonly readOnly?: boolean }
+export interface StripField { readonly key: string; readonly def: FieldDef; readonly value: OptionValue; readonly once?: boolean; readonly readOnly?: boolean }
 export interface FieldStripInput {
   readonly title: string;
   /** 标题画成空心（快捷工具）。 */
@@ -67,7 +70,7 @@ const iconToggle = (f: StripField, cb: FieldStripCallbacks): HTMLElement => {
 export function sectionsOf(fields: readonly StripField[]): { readonly title: string | null; readonly fields: readonly StripField[] }[] {
   const out: { title: string | null; fields: StripField[] }[] = [];
   for (const f of fields) {
-    const t = f.def.section ?? null;
+    const t = sectionOfDef(f.def);
     let s = out.find((x) => x.title === t);
     if (!s) out.push((s = { title: t, fields: [] }));
     s.fields.push(f);
@@ -138,7 +141,7 @@ const BAR_GAP_PX = 8;
 export function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: FieldStripCallbacks): boolean {
   if (fieldEditing(root)) return false;
   const kids: HTMLElement[] = [];
-  const all = [...d.bar, ...d.more], boxOf = (f: StripField) => f.def.box, masters = new Map<string, StripField>();
+  const all = [...d.bar, ...d.more], boxOf = (f: StripField) => boxOfDef(f.def), masters = new Map<string, StripField>();
   for (const f of d.bar) { const k = boxOf(f); if (k && !masters.has(k)) masters.set(k, f); }
   const isMember = (f: StripField): boolean => { const k = boxOf(f); return !!k && masters.has(k) && masters.get(k) !== f; };
   const more = d.more.filter((f) => !isMember(f));
