@@ -593,7 +593,7 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
 /** UV 系统的命令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */
 export const UV_SEEN: Record<string, number> = {};
 /** 绘制工单第 5 刀（2026-12-09，Claude Fable 5.2）：uv.* 经 APIRegistry 走的动作。挑一个文档里真有的 mesh 定义：角上还没有 UVMap 这一列 = 先加上（声明照数据契约：凭空 = NaN、夹在几个之间 = linear）；
- *  有了 = 叫 auto_uv.unwrap_pack（方法有时给有时不给（记在 uv_policy 里）、密度有时给有时不给、面有时点名、少数乱写）、auto_uv.pack（面有时点名）、UV 系统的原子 uv.unwrap / uv.pack / uv.unwrap_pack（参数明写）或者 uv.snap（第 15 刀拆了 uv.layout；第 26 刀读政策的搬到 auto uv）。不在底座自带的那一组里，要走的人放进 opts.actions。 */
+ *  有了 = 叫 auto_uv.unwrap_pack（方法有时给有时不给（记在 uv_policy 里）、密度有时给有时不给、面有时点名、少数乱写）、auto_uv.pack（面有时点名）、auto_uv.receive（第 29 刀，面点名）、UV 系统的原子 uv.unwrap / uv.pack / uv.unwrap_pack（参数明写）或者 uv.snap（第 15 刀拆了 uv.layout；第 26 刀读政策的搬到 auto uv）。不在底座自带的那一组里，要走的人放进 opts.actions。 */
 export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Document, r: () => number) => {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
   const meshes = [...x.reader.guids()].filter((g) => (x.reader.find(g, ["geometry_type", "value"]) as Json | undefined) === "mesh");
@@ -614,7 +614,8 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
           : { name: "uv.unwrap_pack", args: { asset: guid, uv_map: UVMap, method, texel_density, margin, ...more } };
       })()
     : k < 5 ? { name: "auto_uv.unwrap_pack", args: { asset: guid, uv_map: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { texel_density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}) } }
-    : k < 8 ? { name: "auto_uv.pack", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } }
+    : k < 7 ? { name: "auto_uv.pack", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } }
+    : k < 8 ? { name: "auto_uv.receive", args: { asset: guid, uv_map: "UVMap", faces: some() } }   // 绘制工单第 29 刀
     : { name: "uv.snap", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);

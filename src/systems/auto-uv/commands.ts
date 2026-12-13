@@ -9,6 +9,11 @@
 // 这一刀搬来的是第 15 刀起住在 UV 系统里的那一段「读政策」：方法和密度各自照「给了的 → 条目里记着的」取，给了的写进条目（和改 uv 是同一步）；
 //   没有条目 = 没有指派，不做；方法是 manual = 不做；没有密度 = 不做（不照已有的面估：估是猜）；没有 margin = 不做。
 //   查过了之后照名字叫 UV 系统的原子（uv.unwrap_pack、uv.pack），参数全部明写；UV 系统没做 = 这一条整条不做、说它说的那一句。
+// 第 29 刀（2026-12-13，Claude Opus 5.5；设计 = 工单第四节「第 26–31 刀的设计」：「分出来、合并都是重排，重排包括压缩」）加两样：
+//   · auto_uv.receive = 收下从别的定义搬来、带着那边的 uv 的 face：只把这几张的 chart 整数平移到空地上（uv.pack 点名这几张，别的钉住）；
+//     两边密度不一样 = 各是各的，不缩放、不重新 unwrap；搬来的 face 里没有 uv 的不铺（尽量懒：等第一笔画到再铺）。
+//   · 全部重排压紧 = auto_uv.pack 不点名 face（全部 chart 都点名、没有钉住的 = 从空的 atlas 排），不另立一条命令。
+//   像素跟不跟、画布裁不裁是绘制系统的事（paint.repack；收下这一侧的画跟着走等跨图搬 texel，第 28、30 刀）。
 // 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」；写 uv_policy 只经 document.asset.set_property_values。
 // 不碰浏览器、不 import 用户态、不 import 别的系统（UV 系统、绘制系统都只照名字叫 / 被叫）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -16,6 +21,8 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
+import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
+import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { DEFAULT_PACK_MARGIN, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, readUvPolicyEntry, uvPolicyWrites } from "./property.ts";
 
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
@@ -94,7 +101,7 @@ const unwrapPack = defineCommand({
 
 const packCommand = defineCommand({
   name: "auto_uv.pack",
-  doc: "Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed }.",
+  doc: "Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. With no faces given, every chart is repacked from an empty atlas (the atlas is packed tight). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs." },
@@ -107,5 +114,38 @@ const packCommand = defineCommand({
   },
 });
 
-export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand] as const);
+/** 点名的 face 里在这个 UV map 上有 uv 的那几张（有没有 uv 只问小库 place-on-canvas，和 UV 系统同一个读法）。
+ *  这样东西不是带角的表、这一列不是角上宽 2 的小数、点名的不是活着的 face = 这里不判，原样交给 UV 系统去说（交回全部点名的）。 */
+function facesWithUvs(ctx: CommandContext, guid: Guid, column: string, faces: readonly number[]): readonly number[] {
+  const t = attributeTablesOf(ctx.reader, guid);
+  if (!t.domains().includes("corner") || !t.domains().includes("face")) return faces;
+  const spec = t.columns("corner").find((c) => c.name === column), uv = spec ? t.column("corner", column) : undefined;
+  if (!spec || spec.tuple_size !== 2 || !(uv instanceof Float64Array)) return faces;
+  const fc = t.column("face", "corner"), cn = t.column("corner", "next"), rows = t.rows("face"), ring: number[] = [];
+  return faces.filter((f) => {
+    if (!(f >= 0 && f < rows && t.alive("face", f)) || fc[f] === -1) return true;   // 不是活着的 face：UV 系统说 faceNotFound
+    ring.length = 0;
+    for (let c0 = fc[f], c = c0; ; ) { ring.push(c); c = cn[c]; if (c === c0) break; }
+    return ringHasPlace(uv, ring, 0, ring.length);
+  });
+}
+
+const receive = defineCommand({
+  name: "auto_uv.receive",
+  doc: "Takes in faces that came from another definition with their UVs (merge, explode, separate): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; left: the given faces that have no UVs }.",
+  params: {
+    asset: P.guid, uv_map: P.column,
+    faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces that came in (element indices)." },
+  },
+  run(ctx, args) {
+    const C = "auto_uv.receive", guid = args.asset, column = args.uv_map, given = Array.from(args.faces);
+    const pol = policyOf(C, ctx, guid, column, {}), margin = needMargin(C, guid, column, pol.margin);
+    const placed = facesWithUvs(ctx, guid, column, given), has = new Set(placed), left = given.filter((f) => !has.has(f));
+    if (!placed.length) return { moved: [] as number[], left };
+    const out = uvStep(C, ctx.call("uv.pack", { asset: guid, uv_map: column, faces: placed, method: pol.method, margin }), guid, column, pol.method, true);
+    return { moved: (out as { readonly moved: readonly number[] }).moved, left };
+  },
+});
+
+export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand, receive] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof AUTO_UV_COMMANDS> {} }

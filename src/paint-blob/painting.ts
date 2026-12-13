@@ -18,7 +18,9 @@
 //   · 这种 blob 怎么新建、怎么改里面，词是它自己的（元婴的 document.asset.create_blob / editBlob 原样转手，不看）：
 //       新建的 spec = { width, height }（格，正整数）：一张空白的画，一个图层，已经摊开。
 //       改里面的 edit：
-//         { op: "resize", width, height } —— 画布长大（左上角不动，多出来的是空白；只许往大长）。和现在一样大 = 什么都不做。
+//         { op: "resize", width, height } —— 画布换大小，左上角不动：长大 = 多出来的是空白；裁小 = 右边、下面裁掉的 texel 丢掉（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5：
+//             重排压紧之后画布裁到占着的范围；原来只许往大长）。和现在一样大 = 什么都不做。裁小之前开着的一笔先落进图层（它攒的 coverage 可能在裁掉的那一块里）。
+//             这张画现在不拿选区（三维里没有写画画选区的地方）；以后有了，裁小要像画画软件的 crop 一样把选区一起裁（selection.croppedTo）。
 //         { op: "land", x, y, width, height, coverage, color, erase, pen } —— 一笔的一段（绘制工单第 23 刀改的，下面「开着的一笔」）：画布上的一个矩形，
 //             coverage = 这一笔到现在为止在这个矩形里每个 texel 的 coverage（0–1，照行排，width × height 个；0 = 这一段没提到这个 texel），
 //             color = [r, g, b]（sRGB，0–1），erase = 橡皮，pen = 哪一支笔（一个字符串，叫的人自己的词，这里只比一不一样）。全是 0 = 什么都不做。
@@ -35,7 +37,7 @@
 //       两条命令之间内核的令牌不开着、档口不开着：画布长大（resize）、清 texel（只有清的 warp）随时能做；开着的一笔只盖在显示上（合成时当一张薄层递给内核，和档口预览同一种输入）。
 //       封口 = 落进图层，内核封的一步（档口的 host 方式；混合、橡皮都是画画内核的规矩）：这一步收口（seal）时；来了 pen 不一样的 land 时；抄一份（clone）之前。
 //       退回记号 = 照账退（每条 land 记着它盖掉的那一块原来的数）；退到这一步开头 = 这一笔没有了，图层没被写过。
-//       往这里加一种会读图层的像素、会挪 texel 的改法 = 开头先 _flushStroke()（开着的一笔先落进图层）；resize、只有清的 warp 不用。
+//       往这里加一种会读图层的像素、会挪 texel 的改法 = 开头先 _flushStroke()（开着的一笔先落进图层）；长大的 resize、只有清的 warp 不用。
 //   · 落层和合成要画画内核的显卡接口：建的时候照口递进来（PaintingOpts.graphics；浏览器里的那一个由 app 壳建，Node 里 = 内核自带的软件的那一个）。这个文件不碰浏览器的全局。
 //       没递 = 落不了层（抛）、交不出合成好的图（picture() = null）。
 //   · picture() = 内核合成的那一份（只合成、不上屏的 GLBoard），不再是「只认一层、抄那一层」的过渡做法。合成好的像素在手上留一份，只重读变了的那一块；
@@ -530,12 +532,12 @@ export class Painting implements WorkpieceBlob {
     this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect;
   }
 
-  /** 画布长大：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
+  /** 画布换大小（左上角不动）：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
   private _resize(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => k !== "op" && k !== "width" && k !== "height") || !isSide(e.width) || !isSide(e.height)) throw new Error(`painting: resize is { op, width, height } of whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
     const k = this._kernel!, v = k.layerTree!.view(), w = e.width, h = e.height;
-    if (w < v.width || h < v.height) throw new Error(`painting: resize only grows (now ${v.width} x ${v.height}, asked ${w} x ${h})`);
     if (w === v.width && h === v.height) return;
+    if (w < v.width || h < v.height) this._flushStroke();   // 裁小：开着的一笔攒的 coverage 可能落在裁掉的那一块里，先落进图层
     const token = this.begin(pass, "resize");
     try {
       k.layerTiles.resizeAllLeaves((_id, lp) => lp.cropped(0, 0, w, h));

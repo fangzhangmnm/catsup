@@ -1,4 +1,4 @@
-// src/systems/paint/remap.ts —— uv 变了，画跟着走：绘制系统里搬 texel 的那一个函数，和三条命令 paint.remap、paint.pack_remap、paint.unwrap_pack_remap。
+// src/systems/paint/remap.ts —— uv 变了，画跟着走：绘制系统里搬 texel 的那一个函数，和四条命令 paint.remap、paint.pack_remap、paint.unwrap_pack_remap、paint.repack。
 // created 2026-12-12 by Claude Opus 5.5（绘制工单 ai-docs/20261209-paint-workorder.md 第 16 刀；设计 = 工单第四节「第 13、15、16 刀：uv 变了，画跟着」，user 12-12 定）。
 //
 // 要成立的一句话：image_mapping 里带 image 的一行写着 UV map 甲 = 这张 image 的 texel 和甲的 uv 对得上。UV 系统改了 uv，这句话就不成立；这里让它重新成立。
@@ -23,6 +23,9 @@
 //   · 画布：每张 image 先长到 after 占着的范围（只往大长）；表照 texel 的 (x, y) 算一次，每张 image 照自己的宽翻成序号。
 // 搬 texel 本身是画画内核的 warpByTable（经画的包装的 edit { op: "warp" }，一张 image 一次 = 内核封的一步），这里只交表，不碰像素。
 //
+// paint.repack（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5；user 12-13：「重排本来就是包括压缩的，就是你说的裁小」）= 全部重排压紧：
+//   auto_uv.pack 不点名（全部 chart 从空的 atlas 排）→ 画照整数平移跟着走（remapTexels）→ 照这个 UV map 画的每张 image 裁到它新的范围（右边、下面；
+//   范围 = 「每一格归谁」的宽高，和长大用的是同一个数）。裁掉的只有哪张 face 都不占的 texel（删掉的面留下的像素）。人点的「重排」叫它。
 // 「整格平移可以静默，重采样必须用户手动」落在结构上（设计第四节）：paint.pack_remap 前面是 auto_uv.pack（它下面是 uv.pack，只平移整数个 texel），所以只有原样拷贝，没有 filter 参数；
 //   paint.remap、paint.unwrap_pack_remap 的 filter 必须填（没有默认）。程序自己叫的地方（paint.stroke、paint.add_image）只对没有 uv 的面 unwrap，那里只有「清」。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -242,6 +245,31 @@ const UNWRAP_PACK_REMAP = defineCommand({
   },
 });
 
-/** 绘制系统搬 texel 的三条命令。 */
-export const REMAP_COMMANDS = Object.freeze([REMAP, PACK_REMAP, UNWRAP_PACK_REMAP] as const);
+const REPACK = defineCommand({
+  name: "paint.repack",
+  doc: `Repacks the atlas tight: every chart of the UV map is packed again from an empty atlas by the UV map's policy (auto_uv.pack with no faces given), every image painted along the UV map follows (charts move by whole texels only, so their texels are copied byte for byte; there is no filter), then each of those images is cropped at the right and bottom to the UV map's new extent; only texels no face covers are cropped away. Says what auto_uv.pack said and does nothing if it does nothing. Returns { copied, resampled, cleared as paint.pack_remap; width, height: the extent the images were cropped to (0 when no face has UVs, and then nothing is cropped) }.`,
+  params: {
+    asset: P_GUID,
+    uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
+  },
+  run(ctx, args) {
+    const C = "paint.repack", r = ctx.reader, guid = args.asset, column = args.uv_map;
+    meshOf(C, r, guid); pixelColumnHere(C, r, guid, column);
+    const images = imagesOn(r, guid, column);
+    for (const image of images) paintingOf(C, r, guid, "", image);
+    const before = remapBefore(ctx, guid, column);
+    const out = uvStep(ctx.call("auto_uv.pack", { asset: guid, uv_map: column }));
+    const counts = remapTexels(ctx, C, guid, before, column, new Set((out.moved as readonly number[] | undefined) ?? []), images, "nearest");
+    // 裁小：范围 = 「每一格归谁」的宽高（remapTexels 长大用的也是它，所以这时每张 image 都不比它小）
+    const owners = texelOwners(ctx, guid, column), width = owners?.width ?? 0, height = owners?.height ?? 0;
+    if (width > 0 && height > 0) for (const image of images) {
+      const now = paintingOf(C, r, guid, "", image).size()!;
+      if (now.width !== width || now.height !== height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width, height } });
+    }
+    return { ...counts, width, height };
+  },
+});
+
+/** 绘制系统搬 texel 的四条命令。 */
+export const REMAP_COMMANDS = Object.freeze([REMAP, PACK_REMAP, UNWRAP_PACK_REMAP, REPACK] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof REMAP_COMMANDS> {} }

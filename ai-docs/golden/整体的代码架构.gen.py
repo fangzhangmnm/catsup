@@ -470,7 +470,7 @@ PAINT_SYS = [
       "管「面在画布上的位置」：mesh 的角上的 UV 列（单位是像素，整数在像素的角上，允许小数）。三个原子：unwrap = 定 chart 的形状、不找位置；pack = 给点名的 chart 找空地、只平移整数个 texel、没点名的钉住；unwrap_pack = 两样一起（只给新面找空位）。都是普通的命令：吃这一列现在的 UV、交写好的 UV 列。取整到格点是另一条明着的命令。铺法在小库。",
       "方法、texel density、margin 都由叫的人明写；这一家不读、不写任何 property（第 26 刀）。",
       "不知道：政策（哪个 UV map 自动铺、照什么设置）、像素、贴图、语义表、笔、谁叫它。写只经文件模型 API。现在的铺法是最笨的一种：每张面一块，摊平不拉伸，最长的边横着。"),
-    G("green", "auto uv", "src/systems/auto-uv · 命令 auto_uv.unwrap_pack、auto_uv.pack · property uv_policy（第 10 刀立、第 15 刀改名，第 26 刀 12-13 从 UV 系统搬来）· 前缀 auto_uv.",
+    G("green", "auto uv", "src/systems/auto-uv · 命令 auto_uv.unwrap_pack、auto_uv.pack、auto_uv.receive · property uv_policy（第 10 刀立、第 15 刀改名，第 26 刀 12-13 从 UV 系统搬来）· 前缀 auto_uv.",
       "夹在绘制系统和 UV 系统中间，三家排成一条直线、上面叫下面（user 12-13：「自动uv应该是一个专门的系统，不是uv系统」）。管：一个 UV map 归不归它管、什么时候铺、照什么设置铺。尽量懒。",
       "设置记在定义的 property uv_policy 里（这一家定义）：一个 UV map 一个条目（unwrap 一组：method = per_face / manual、texel_density；pack 一组：margin）。方法和密度照「给了的 → 条目里记着的」取，给了的写进条目。没有条目的列、manual 的列 = 手动的，它不碰。条目不说「这一列是 UV」：哪一列是 UV 只有 image_mapping 说。",
       "查过了照名字叫 UV 系统的原子、参数明写。自动铺 UV 不算修改器（user 12-09）：做一次、写进存着的列。",

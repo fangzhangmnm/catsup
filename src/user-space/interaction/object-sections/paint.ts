@@ -6,6 +6,8 @@
 //     没有指派的 UV map 方法那一格写「没有指派（当成手动）」；选了一种 = 条目新建（默认值明写进去，写法只在 UV 系统的 uvPolicyWrites）。
 // 每样知识的主人：两个 property 的意思和读法 = 绘制系统（readImageMapping）、UV 系统（readUvPolicyEntry、uvPolicyWrites）；写 = 文件模型 API 的 document.asset.set_property_values（一格一步、能撤销）。
 //   这里只把它们排成节、把一格的改动落成那一条命令。两个 property 都只住定义：盯着一份部件时改的是它摆的定义（同一个定义的每一份一起变）。
+// 第 29 刀（2026-12-13，Claude Opus 5.5）：自动的 UV map 那一节多一颗「重排」钮 = paint.repack（全部 chart 重排压紧、画跟着走、画布裁小；一步、能撤销）。
+//   人点的重排只在这里；auto uv 自己不在删面之后重排（尽量懒：空出来的位置下次铺的时候用上）。
 // 没写的数不替人编一个默认：texel_density、margin 没写 = 格子上 0，下面一句说「没写」（0 本身不合法，填 0 = 不改、说一句）。
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../../document-model/undo/index.ts";
@@ -19,6 +21,8 @@ import type { ObjectSectionSourceOf } from "./source.ts";
 export const PAINT_PAGE = "paint";
 /** 一格的 key：paint/map/<项的名字>/uv、paint/policy/<UV map>/<method | texel_density | margin>；名字用 encodeURIComponent 包着（名字里可以有 /）。界面原样交回，不拼、不拆。 */
 const MAP = "paint/map/", POLICY = "paint/policy/";
+/** 「重排」钮的 id：paint/repack/<UV map>（名字用 encodeURIComponent 包着）。 */
+const REPACK = "paint/repack/";
 const enc = encodeURIComponent, dec = decodeURIComponent;
 const UNASSIGNED = "";
 
@@ -62,7 +66,8 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
     }
     const fields: InteractionField[] = [field(k("method"), METHOD_DEF(methodKnown), methodKnown ? e!.method! : UNASSIGNED)];
     if (e !== null) fields.push(field(k("texel_density"), DENSITY_DEF, e.density ?? 0), field(k("margin"), MARGIN_DEF, e.margin ?? 0));
-    return { id, title, icon: "grid", fields, items: [], note: notes.length ? notes.join("；") : null };
+    const items = e?.method === UNWRAP_METHOD.perFace ? [{ id: `${REPACK}${enc(column)}`, label: "重排", tip: "全部 chart 从空的 atlas 重新排、压紧；画跟着整格平移，画布裁到占着的范围" }] : [];
+    return { id, title, icon: "grid", fields, items, note: notes.length ? notes.join("；") : null };
   }
 
   return {
@@ -129,6 +134,11 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
       }
       return false;
     },
-    act() { return false; },
+    act(s, id) {
+      if (!id.startsWith(REPACK)) return false;
+      const column = dec(id.slice(REPACK.length));
+      d.step([{ name: "paint.repack", args: { asset: s.asset, uv_map: column } }], "重排", { done: `UV map「${column}」重排压紧了` });
+      return true;
+    },
   };
 };

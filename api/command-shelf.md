@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 117 条命令：上架了 37 条，没上架 80 条，不上架 0 条。
+一共 119 条命令：上架了 38 条，没上架 81 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -13,7 +13,7 @@
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 - `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
-## 上架了（37 条）
+## 上架了（38 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -42,6 +42,7 @@
 | `modifier.move` | 物件设置窗口：物件设置窗口 › 修改器那一页 › 一个条目的「上移」「下移」 |
 | `modifier.remove` | 右键菜单：右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器 |
 | `modifier.set` | 物件设置窗口：物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子 |
+| `paint.repack` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」 |
 | `part.add_child` | 右键菜单：右键点在空处、点在点边面上 › 层次编辑 › 新建子物体 |
 | `part.apply_scale` | 右键菜单：只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放 |
 | `part.join` | 右键菜单：选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个 |
@@ -55,11 +56,12 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（80 条）
+## 没上架：还没有不靠键盘的入口（81 条）
 
 | 命令 | 做什么 |
 | --- | --- |
 | `auto_uv.pack` | Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. |
+| `auto_uv.receive` | Takes in faces that came from another definition with their UVs (merge, explode, separate): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). |
 | `auto_uv.unwrap_pack` | Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). |
 | `document.asset.add` | Adds a new asset with the given type and properties. |
 | `document.asset.add_attribute` | Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. |

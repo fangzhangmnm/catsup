@@ -5,7 +5,8 @@
 // 这一家不知道：像素、图、image_mapping、笔、谁叫它；一张 face 怎么摊平、chart 怎么找空地（UV 系统的原子，照名字叫）。
 // 对外交的：AUTO_UV_API（命令的登记）、AUTO_UV_REGISTRATION（uv_policy 的定义，放进文档的登记单）、uv_policy 的读法和写法（物件设置窗口、模式栏、画笔工具读条目用）。
 // 登记：总接线 src/app/boot.ts 的 API_MODULES、scripts/gen-commands.mts 的 PRODUCT_API_MODULES 各一行。
-// 往这一家加一个口（第 29 刀：收下带着 uv 来的 chart、全部重排）= ./commands.ts 里加一条命令；UV 系统的原子不为它读政策。
+// 往这一家加一个口 = ./commands.ts 里加一条命令；UV 系统的原子不为它读政策。
+// 第 29 刀（2026-12-13，Claude Opus 5.5）：收下带着 uv 来的 chart = auto_uv.receive；全部重排压紧 = auto_uv.pack 不点名 face（没另立命令）。
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { AUTO_UV_COMMANDS } from "./commands.ts";
@@ -14,5 +15,5 @@ export { AUTO_UV_REGISTRATION, DEFAULT_PACK_MARGIN, PACK_KEY, POLICY_GROUP, UNWR
 export type { UvPolicyEntry } from "./property.ts";
 export { AUTO_UV_COMMANDS } from "./commands.ts";
 
-/** auto_uv 这个模块。1.0.0（2026-12-13，绘制工单第 26 刀）：auto_uv.unwrap_pack、auto_uv.pack。 */
-export const AUTO_UV_API: ApiModule<CommandNamesOf<typeof AUTO_UV_COMMANDS>> = Object.freeze({ prefix: "auto_uv", version: version(1, 0, 0), layer: "system", commands: AUTO_UV_COMMANDS });
+/** auto_uv 这个模块。1.0.0（2026-12-13，绘制工单第 26 刀）：auto_uv.unwrap_pack、auto_uv.pack。1.1.0（2026-12-13，绘制工单第 29 刀）：多 auto_uv.receive。 */
+export const AUTO_UV_API: ApiModule<CommandNamesOf<typeof AUTO_UV_COMMANDS>> = Object.freeze({ prefix: "auto_uv", version: version(1, 1, 0), layer: "system", commands: AUTO_UV_COMMANDS });

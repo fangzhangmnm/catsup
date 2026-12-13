@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 117 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 119 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -12,13 +12,13 @@
 
 API 总的号：2.1.0
 
-- `auto_uv` 1.0.0（系统层）
+- `auto_uv` 1.1.0（系统层）
 - `document.asset` 2.0.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.0.0（adapter）
 - `modifier` 2.1.0（系统层）
-- `paint` 2.2.0（系统层）
+- `paint` 2.3.0（系统层）
 - `part` 2.1.0（系统层）
 - `selection` 2.2.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1038,19 +1038,29 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（36 条）
+## 系统层（38 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
 ### auto_uv.pack
 
-Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed }.
+Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. With no faces given, every chart is repacked from an empty atlas (the atlas is packed tight). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed }.
 
 - 模块：auto_uv
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
   - `faces`（可省）：numbers<i32> — The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs.
+
+### auto_uv.receive
+
+Takes in faces that came from another definition with their UVs (merge, explode, separate): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; left: the given faces that have no UVs }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（必有）：numbers<i32> — The faces that came in (element indices).
 
 ### auto_uv.unwrap_pack
 
@@ -1159,6 +1169,15 @@ Moves the texels of every image painted along one UV map so that they follow ano
   - `to_uv_map`（必有）：string — The UV map the images will follow (a corner attribute in px).
   - `faces`（可省）：numbers<i32> — The faces whose texels to move (element indices). Default: every face.
   - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.
+
+### paint.repack
+
+Repacks the atlas tight: every chart of the UV map is packed again from an empty atlas by the UV map's policy (auto_uv.pack with no faces given), every image painted along the UV map follows (charts move by whole texels only, so their texels are copied byte for byte; there is no filter), then each of those images is cropped at the right and bottom to the UV map's new extent; only texels no face covers are cropped away. Says what auto_uv.pack said and does nothing if it does nothing. Returns { copied, resampled, cleared as paint.pack_remap; width, height: the extent the images were cropped to (0 when no face has UVs, and then nothing is cropped) }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute in px).
 
 ### paint.stroke
 

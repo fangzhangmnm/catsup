@@ -12,6 +12,7 @@
 // 第 23 刀（2026-12-12，Claude Fable 5.2）加的：
 //   · openStrokeFeel —— 一笔的手感（给画笔工具，不是命令）：屏幕上的输入点进，paint.stroke 的笔尖出，分「新定型的」和「还会变的尾巴」两截（./stroke-feel.ts）。
 //   · 同一步里的几条 paint.stroke 续成一笔（./commands.ts 文件头）。
+// 第 29 刀（2026-12-13，Claude Opus 5.5）加的：paint.repack —— 全部重排压紧、画跟着走、画布裁小（./remap.ts）；人点的「重排」叫它。
 // 第 25 刀（2026-12-13，Claude Opus 5.5）加的：paintTargetState、surfaceUvAt、sampleImageColor —— 给画笔、吸管的读法（./brush-reads.ts）。
 // 接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节（一笔的手感和它不一样的地方写在 ./stroke-feel.ts 文件头）。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
@@ -28,5 +29,5 @@ import { PAINT_COMMANDS } from "./commands.ts";
 import { REMAP_COMMANDS } from "./remap.ts";
 
 const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS] as const;
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。 */
-export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 2, 0), layer: "system", commands: ALL });
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 */
+export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 3, 0), layer: "system", commands: ALL });

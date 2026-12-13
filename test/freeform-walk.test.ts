@@ -583,6 +583,8 @@ describe("绘制工单第 5 刀：uv.* 进公共随机走", () => {
     eq(r.steps, 900, "6 × 150");
     for (const k of ["auto_uv.unwrap_pack", "uv.snap"]) assert((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
     for (const k of ["uv.unwrap", "uv.pack", "uv.unwrap_pack", "auto_uv.pack"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真做成过：${J(UV_SEEN)}`);   // 第 15 刀：这两条走得少（只给没有 uv 的面、要有条目），做成过就够
+    // 绘制工单第 29 刀：auto_uv.receive 要有条目、密度、点名的面有 uv 才做成，乱走里难得凑齐，只要求走到过（做成和被拒都算）；做成的情况在 test/paint-29-receive-repack.test.ts
+    assert(Object.keys(UV_SEEN).some((k) => k.startsWith("auto_uv.receive")), `auto_uv.receive 走到过：${J(UV_SEEN)}`);
     for (const k of ["auto_uv.unwrap_pack:uvPolicyNotAssigned", "auto_uv.unwrap_pack:uvPolicyManual", "auto_uv.unwrap_pack:noDensity", "auto_uv.unwrap_pack:faceNotFound"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
     assert(Object.keys(UV_SEEN).some((k) => /^uv\.(unwrap|pack|unwrap_pack):uvColumnNotRight$/.test(k)), `UV 系统的原子拒过不在的列：${J(UV_SEEN)}`);   // 第 26 刀：列对不对是原子把的关
     console.log(`    uv.* 走到的：${J(UV_SEEN)}`);

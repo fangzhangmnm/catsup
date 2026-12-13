@@ -1990,7 +1990,9 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 | 操作 | 走哪条 | 亚种参数 |
 |---|---|---|
 | `auto_uv.unwrap_pack` | 命令（经 APIRegistry）→ auto uv 读定义的 property `uv_policy` 里这个 UV map 的条目 → 给了的方法和密度写进条目 → 照名字叫 `uv.unwrap_pack`（参数明写）（2026-12-13 绘制工单第 26 刀：读政策的这一段从 UV 系统搬来） | `faces`（不给 = 没有位置的面全部）；`method`、`texel_density`（给了 = 照做并写进条目，条目新建时 `pack.margin` 明写成 1；不给 = 照条目里记着的；没有条目、`manual` = 不做、说一句） |
-| `auto_uv.pack` | 命令 → auto uv 读条目 → 照名字叫 `uv.pack`（方法、margin 照条目） | `faces`（不给 = 有位置的面全部；没点名的钉住） |
+| `auto_uv.pack` | 命令 → auto uv 读条目 → 照名字叫 `uv.pack`（方法、margin 照条目） | `faces`（不给 = 有位置的面全部 = 全部重排压紧，从空的 atlas 排；没点名的钉住） |
+| `auto_uv.receive` | 命令 → auto uv 读条目 → 点名的面里有位置的那几张（问小库 place-on-canvas）→ 照名字叫 `uv.pack` 点名它们（2026-12-13 绘制工单第 29 刀） | `faces`（必填：从别的定义搬来的；没有位置的不铺、交回在 `left`） |
+| `paint.repack` | 命令 → 绘制系统 `remapBefore` → `auto_uv.pack` 不点名 → `remapTexels`（整格平移、逐字节）→ 照「每一格归谁」的宽高 `document.asset.edit_blob` 把每张图裁小（2026-12-13 绘制工单第 29 刀；物件设置窗口「绘制」页的「重排」） | 只有 `asset`、`uv_map` |
 | `uv.unwrap_pack` | 命令 → UV 系统读存着的表 → 摊平 → 小库找空地 → 文件模型 API 写角上的那一列（2026-12-12 绘制工单第 15 刀取代 `uv.layout` 的 keep；第 26 刀起不读 `uv_policy`） | `faces`（不给 = 没有位置的面全部）；`method`、`texel_density`、`margin` 必填 |
 | `uv.unwrap` | 同一条路，只走到摊平：写 chart 的形状，不找空地（叠在 atlas 的左上角） | `faces`；`method`、`texel_density` 必填 |
 | `uv.pack` | 命令 → UV 系统读这一列 → 点名的 chart 交给小库找空地（只平移整数个 texel）→ 文件模型 API 写挪了的角（取代 `uv.layout` 的 move） | `faces`（不给 = 有位置的面全部；没点名的钉住）；`method`（chart 是什么）、`margin` 必填 |
