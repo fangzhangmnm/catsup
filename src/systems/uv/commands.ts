@@ -18,7 +18,7 @@
 //     像素跟不跟是叫的人的事：叫的人拿之前和之后的这一列自己比（绘制系统的 paint.remap 一族）。
 //   · 参数全部明写（绘制工单第 26 刀，2026-12-13，Claude Fable 5.2；user：「UV 系统的原子只收明写的参数」）：方法、texel density、margin 都由叫的人给，
 //     这一家不读 uv_policy、不记任何设置。「这个 UV map 归不归自动管、照什么设置铺」是 auto uv（src/systems/auto-uv/）的事，它查完照名字叫这里的原子。
-//     uv 模块因此 3.0.0（user 12-13：「升」）。
+//     uv 模块照旧 2.0.0：改名那一轮还开着，不另升 major（user 12-13：「好，那么改回来」）。
 // 每条命令先把要用到的全部查一遍，查不过 = 抛 CommandCanceled（一格没写，说一句）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
