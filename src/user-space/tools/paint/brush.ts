@@ -40,14 +40,16 @@ function layerRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y): Ray3 |
   const r = at.pf.ray(x, y, at.vp), o = applyPt(inv, r.origin), d = applyDir(inv, r.dir);
   return { origin: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] };
 }
-/** 落点那里一个屏幕像素在空间里多长（定义自己的坐标）：同一深度上往右挪一个像素的那条射线差多远。 */
+/** 落点那里一个屏幕像素在空间里多长（定义自己的坐标）：hitAt 投到这一点的视线上，和往右挪一个像素的那条视线上同一深度的点差多远。 */
 function pixelLengthAt(ctx: ToolCtx, at: PointerSample, hitAt: readonly number[]): number | null {
   const a = layerRayOf(ctx, at), b = layerRayOf(ctx, at, at.x + 1, at.y);
   if (!a || !b) return null;
   const dd = a.dir[0] * a.dir[0] + a.dir[1] * a.dir[1] + a.dir[2] * a.dir[2], t = ((hitAt[0] - a.origin[0]) * a.dir[0] + (hitAt[1] - a.origin[1]) * a.dir[1] + (hitAt[2] - a.origin[2]) * a.dir[2]) / (dd || 1);
   const bb = b.dir[0] * b.dir[0] + b.dir[1] * b.dir[1] + b.dir[2] * b.dir[2], s = t * Math.sqrt(dd / (bb || 1));
+  // 两条视线上同一深度的两点比：hitAt 不一定在视线上（没打中时给的是这一层的原点），先投到视线 a 上（2026-12-13 修：以前直接拿 hitAt 比，原点不在视线上时算出好几米，密度被夹成 1）
+  const p = [a.origin[0] + a.dir[0] * t, a.origin[1] + a.dir[1] * t, a.origin[2] + a.dir[2] * t];
   const q = [b.origin[0] + b.dir[0] * s, b.origin[1] + b.dir[1] * s, b.origin[2] + b.dir[2] * s];
-  const len = hypot(q[0] - hitAt[0], q[1] - hitAt[1], q[2] - hitAt[2]);
+  const len = hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
   return len > 0 && Number.isFinite(len) ? len : null;
 }
 const hexToRgb = (h: OptionValue): [number, number, number] => {

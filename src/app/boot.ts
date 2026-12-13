@@ -350,7 +350,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
     renderer.setLook(resolvedLook(wb.view.get(LOOK, scene)));   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     renderer.setAccent(accentFor(String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR))));   // 视图设置的「选中色」（配置里住本机的一格；画风工单第 3 刀）：整组换掉画风写明的那一套，画风标了 keep 的引擎不换
-    renderer.render({ camera: liveCam(), viewport: vp, marks: () => (wb.appState.get(MODE, scene) === "paint" ? [] : selMarks.current().marks),   // 绘制模式里不画自由建模的选区（选区本身不动，回自由建模还在；Blender 的绘制模式同样；绘制工单第 25 刀）
+    renderer.render({ camera: liveCam(), viewport: vp, marks: () => (wb.appState.get(MODE, scene) === "paint" ? [] : selMarks.current().marks),   // 绘制模式里先不画自由建模的选区（选区本身不动，回自由建模还在；新文档的方块开局全选，不这样画会被选中色盖住；拿选区当遮罩那一轮再定，user 12-13「我们现在也不急着做遮罩」；绘制工单第 25 刀）
       editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
   };
 

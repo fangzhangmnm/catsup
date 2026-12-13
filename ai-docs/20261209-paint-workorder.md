@@ -1070,7 +1070,8 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - **键**（键表多一层 `PAINT`）：B 画笔、E 切换、Shift+X 和 I 吸管、`[ ]` 大小（普通的笔乘除 1.25，像素笔加减 1）。
 - **保持 UV**（`correct_face_attributes`，Blender 的 Correct Face Attributes、Maya / 3ds Max 的 Preserve UVs；中文名 tentative）：挪、移动、旋转、缩放、变换共用一格（share `preserve_uv`），常驻在条上，`when.layerHasImage`。`selection.transform` 多一个可以省的参数 `correct_face_attributes`（selection 2.2.0），往管几何的那一家的 `transformElements` 递；自由建模那一家的调用由 `TransformElements.correctFaceAttributes` 自己加，变换工具不认识 `mesh.*`。
 - **进模式拿默认工具**：`MODE_FACES` 每个模式写 `tool`（自由建模 = 选择、绘制 = 画笔），换模式时拿起它，不记上次的（user 12-13）。左栏绘制 = 画笔、橡皮、油漆桶（灰着的占位）。
-- **绘制模式里不画自由建模的选区**（总接线递给渲染引擎的 marks 在绘制模式下是空的；选区本身不动）：新文档的方块开局是全选的，不这样画会被选中色盖住。
+- **绘制模式里先不画自由建模的选区**（总接线递给渲染引擎的 marks 在绘制模式下是空的；选区本身不动）：新文档的方块开局是全选的，不这样画会被选中色盖住。AI 头一版说「Blender 的绘制模式也不画」是错的（user 12-13：「幻觉了，blender里面有时候用这个做遮罩，不过blender里面的笔烂。而且我们现在也不急着做遮罩」）：拿选区当遮罩那一轮再定画不画。
+- **密度推荐算成 1 的毛病**（2026-12-13 修，v0.23.93）：按下那一下没打在模型上时，基准点取这一层的原点，但算一个像素多长时直接拿原点和另一条视线上的点比（原点不在视线上 = 好几米），密度被夹成 1。改成先把基准点投到视线上。
 - **ToolCtx 多三样**（窄的口，披露）：`paintTarget`、`surfaceHit(asset, ray, column?)`（组装递 derived query，底座不碰派生数据）、`lastPointer()`（弹窗照视口推荐密度用）。`ToolGesture.options`：落定之后要写的工具选项（吸管写画笔的颜色），底座照写配置，不进撤销。
 - **绘制系统多两样读法**（`src/systems/paint/brush-reads.ts`）：`paintTargetState`、`surfaceUvAt`、`sampleImageColor`。`finalSurface` 的参数收窄成只要 `derivedData`。
 - **光标**：共享图标库 `CURSORS` 加铅笔（热点 1, 23）、吸管（3, 21），拷回 `cursors.json`。笔刷的圈 = 停着时屏幕上画一个圆（借框选那条虚线的口 `ctx.area`）；贴着表面画 = 第五节第 13 条。

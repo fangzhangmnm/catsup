@@ -40,3 +40,10 @@ AI 的说法（tentative）：
 - 挪点修正的名字：拟「保持 UV」（Maya / 3ds Max 的 Preserve UVs；Blender = Correct Face Attributes，2.9 之前叫 Correct UVs），备选「画留在原处」「UV 跟着滑」「角上的值重插值」。施工先用「保持 UV」。
 - 键表：吸管 Shift+X（Blender）+ I（WeebPaint）；F / Shift+F 拖着调大小 / 不透明度（Blender）；换笔先不配键。B 在 Blender 编辑模式是框选、绘制模式只在面遮罩时是框选，三维绘制模式单独一层不撞。
 - user 没回的两件照这样做：像素笔 = 换笔下拉里的一个预设（左栏 = 画笔、橡皮、油漆桶占位）；现成的 Shift 钮另立 UX 表第 119 件。
+
+## 第三轮（12-13，第 25 刀推了 v0.23.92 之后）
+
+user：「（绘制模式里不画自由建模的选区……Blender 的绘制模式也不画）幻觉了，blender里面有时候用这个做遮罩，不过blender里面的笔烂。而且我们现在也不急着做遮罩」「然后textl为什么算出来是1texel/米？」
+
+- AI 说的「Blender 不画」错了，文字改掉；做法先照旧，遮罩那一轮再定。
+- 1 texel/米 = 算一个屏幕像素多长时基准点没投到视线上（按下没打在模型上时基准是这一层的原点），v0.23.93 修。
