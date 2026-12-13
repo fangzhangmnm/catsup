@@ -264,6 +264,8 @@ export interface ToolClass {
    *  和拾取范围的三个开关是两件事：开关管哪几级参赛，这一格管参赛的几级怎么分。 */
   readonly pickPriority?: PickDomain;
 }
+/** 累加的手势一帧交的（ToolGesture.append）。 */
+export interface GestureAppend { readonly keep: readonly ApiCall[]; readonly tail?: readonly ApiCall[] }
 export interface ToolGesture {
   readonly label: string;
   /** 这一下手势里按着 Shift 是什么意思（屏幕上的 Shift 钮上写的；2026-12-11）。不写 = 这一下里 Shift 没有意思、钮不露。
@@ -280,6 +282,12 @@ export interface ToolGesture {
   readonly keys?: readonly KeyHint[] | ((phase: "drag" | "wait") => readonly KeyHint[]);
   /** 这一帧的命令调用（预演）。落定时用的就是最后一帧交的这一份。null = 这一帧不动数据。 */
   frame(ctx: ToolCtx, at: PointerSample): readonly ApiCall[] | null;
+  /** 累加的手势（绘制工单第 23 刀，2026-12-12；画笔的一笔）：写了这个口 = 底座每一帧问它、不问 frame（frame 照样要写，交 null）。
+   *  别的手势每一帧退回手势开头、整份重跑；累加的手势不退回开头——每一帧：退回上一帧立的记号（上一帧的 tail 退掉）→ 追加这一帧的 keep → 在这里立记号 → 追加 tail。
+   *  keep = 定下来、以后不再变的调用（留在这一步里）；tail = 还会变的那一截（下一帧重交；落定时最后一帧的 tail 留在这一步里）。null = 这一帧没有新的（上一帧的 tail 也退掉了）。
+   *  读到的（ctx）是留下的调用都跑过之后的样子。Esc、右键 = 整个手势取消，回到手势开头。这个口每问一次，交过的 keep 不再交：一帧里被问几次（按了键、换了选项）也只留一份。
+   *  不收打数（typed 不问）。 */
+  append?(ctx: ToolCtx, at: PointerSample): GestureAppend | null;
   /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
    *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
   typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly ApiCall[] | null;

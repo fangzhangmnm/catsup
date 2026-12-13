@@ -8,12 +8,16 @@
 //   · PAINT_API —— 命令的登记（前缀 paint.：paint.add_image、paint.stroke；./commands.ts）。命令要读的两样派生数据（每一格归谁、最后那一份的表面）
 //     从命令的上下文里拿（ctx.derivedData；2026-12-10 晚改的，头一版是总接线每份文档递一份读法 paintApi(reads)）。
 //   · readyPaintImage —— 把一张图解开（异步）：重开文件之后要接着画的人叫（脚本、以后的画笔工具）。
-// 一笔的手感（提案第 2.4 节 openStrokeFeel）不在这一刀里：它是给画笔工具用的，和工具一起做（第 18、19 刀）。接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节。
+// 第 23 刀（2026-12-12，Claude Fable 5.2）加的：
+//   · openStrokeFeel —— 一笔的手感（给画笔工具，不是命令）：屏幕上的输入点进，paint.stroke 的笔尖出，分「新定型的」和「还会变的尾巴」两截（./stroke-feel.ts）。
+//   · 同一步里的几条 paint.stroke 续成一笔（./commands.ts 文件头）。
+// 接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节（一笔的手感和它不一样的地方写在 ./stroke-feel.ts 文件头）。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, COLOR_SETTINGS, COLOR_SETTINGS_VERSION, isReadableColor, readImageMapping, readColorSettings, type ImageMappingRow, type ColorSettings } from "./properties.ts";
 export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
+export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { PAINT_COMMANDS } from "./commands.ts";

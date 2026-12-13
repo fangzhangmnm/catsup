@@ -70,3 +70,4 @@
 
 > 追记 2026-12-10（绘制工单第 11 刀，Claude Fable 5.2）：#5「画进撤销库」多六条——画的包装接上画画内核的落层和合成，多 import 内核的六个文件（档口 `stroke-session.ts`、档口要的那一层 `painting-view.ts`、合成的输入 `gl-doc-bridge.ts`、只合成的画板 `gl-board.ts`、显卡接口的类型 `gl2-port.ts`、浏览器里的显卡接口 `browser-gl2-port.ts`）。口是 user 12-09（接口提案第 6.3 节「白名单可以」）、12-10（多三个名字「可以」）批的；每个文件用哪几个名字 = `test/paint-kernel-surface.test.ts` 里新的线的那张表。往外的名单 28 → 34。新的线多一个文件 `src/app/painting-graphics.ts`（只 import 画的包装）。
 
+> 追记 2026-12-12（绘制工单第 23 刀，Claude Fable 5.2）：#5「画进撤销库」多三条——一笔的手感（平滑、间距、压感）经画的包装过手，多 import 内核的三个文件（`stroke-core.ts` 的 `StrokeCore`、`resolved-brush.ts` 的 `resolveBrush`、`smooth-defaults.ts` 的 `resolveSmooth`）。三个名字 user 12-12 批了（绘制工单第四节「第 23 刀」）。守卫现在的数：往外 37 条。
