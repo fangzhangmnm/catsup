@@ -70,7 +70,7 @@ import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
-import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type LastStepEditField, type ToolConfigDisplay, type UserConfigField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -374,6 +374,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     return { cube: { drag: { id: "view.orbit", label: "视图方向" }, axisTap: "view.axis:", emptyDoubleTap: "view.toggleProjection",
       right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], forward: [f.x, f.y, f.z], projection: c.projection, fovY: c.fovY }, handles: VIEW_HANDLES };
   };
+  /** 工具仪表盘、马后炮的一格：声明一定是工具选项的三种之一（上不上条看声明里的 onBar）；交出去就是接口上的字段。 */
+  type OptionField = InteractionField & { readonly def: OptionDef };
   /** 工具仪表盘：主人那把工具露的几格，分成条上和「…」。 */
   const toolConfig = (): ToolConfigDisplay => {
     const st = base.state, mode = modeNow(), owner = st.gesture?.tool ?? st.shortcutTool ?? st.tool;
@@ -383,14 +385,14 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     // 只读（UX 表第 85 件）：「在光标处马上起手」里（键盘起手的手势、键盘进的快捷工具）鼠标一挪就是量，仪表盘点不了，只披露这一下生效的是什么。规矩只在这里。
     const ro = (st.gesture?.keyed ?? false) || base.shortcutEntry() === "atCursor" ? { readOnly: true as const } : {};
     const fields = optionEntries(owner, row, mode, actions.selectionShape())
-      .map((e): UserConfigField => {
+      .map((e): OptionField => {
         const group = optionGroup(owner, e.key)!, snapped = group === SNAP_GROUP && e.key === SNAP_LOCK && snapOnce !== null;
         const custom = (e.key === "orient" && st.customFrame?.orient) || (e.key === "pivot" && st.customFrame?.pivot);   // 改过的轴（UX 表第 76 件）：那一格显示「自定义」、空心（只管这一次变换）
-        return { group, key: e.key, def: e.def, value: custom ? "custom" : snapped ? snapOnce : e.value, once: !!custom || snapped || e.key in once, ...ro };
+        return { group, key: e.key, def: e.def, value: custom ? "custom" : snapped ? snapOnce : e.value, ...(custom || snapped || e.key in once ? { once: true as const } : {}), ...ro };
       });
     // 改轴钮：工具仪表盘条上单独一格，挨着朝向那一格前面（这把工具有朝向那一格才有；手势里不出）
     const oi = fields.findIndex((f) => f.key === "orient");
-    if (oi >= 0 && !st.gesture && !st.shortcutTool) fields.splice(oi, 0, { group: AXIS_EDIT_GROUP, key: "editing", def: AXIS_EDIT_TOGGLE, value: st.axisEdit, once: false });   // 不画空心：它不是「只管这一下」的值，亮 = 正等着改轴
+    if (oi >= 0 && !st.gesture && !st.shortcutTool) fields.splice(oi, 0, { group: AXIS_EDIT_GROUP, key: "editing", def: AXIS_EDIT_TOGGLE, value: st.axisEdit });   // 不画空心：它不是「只管这一下」的值，亮 = 正等着改轴
     // 锁轴那一格：只披露（手势里按了 X / Y / Z、抓了哪个把手）。这一下工具读过锁，或者正抓着带轴的把手才有。
     const hot = st.gesture ? base.marks.handles?.hot ?? null : null, grip = hot && /^[mrs][xyz]$/.test(hot) ? hot[1] : hot && /^p(xy|yz|zx|xz)$/.test(hot) ? (hot.slice(1) === "xz" ? "zx" : hot.slice(1)) : null;
     const locked = st.locks.axis ?? (st.locks.plane === "xz" ? "zx" : st.locks.plane) ?? grip;
@@ -401,7 +403,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const lastStepEdit = (): LastStepEditDisplay | null => {
     const n = lastStep.now();
     if (!n) return null;
-    const fields = n.fields.map((f): LastStepEditField => ({ group: LAST_STEP_EDIT_GROUP, key: f.key, def: f.def as OptionDef, value: n.values[f.key]!, once: true }));
+    const fields = n.fields.map((f): OptionField => ({ group: LAST_STEP_EDIT_GROUP, key: f.key, def: f.def as OptionDef, value: n.values[f.key]!, once: true }));
     const marked = fields.some((f) => f.def.onBar), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? !!f.def.onBar : i === 0);
     return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing, note: n.note };
   };

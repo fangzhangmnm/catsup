@@ -28,7 +28,7 @@ import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBloc
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
   VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
-  type InteractionActionItem, type ViewSettingsDisplay, type ViewSettingsSection,
+  type InteractionActionItem, type ViewSettingsDisplay, type InteractionSection,
 } from "./ui-interface.ts";
 
 const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.deletePreset:", SAVE_PRESET = "look.savePreset";
@@ -113,7 +113,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
 
   // ---------- 渲染页 ----------
   /** 画风的选择器：大类一页（页里的子分类是小标题，子子分类接在后面写成「像素 · …」），「我存的」一页。 */
-  function lookPicker(now: StoredLook): ViewSettingsSection {
+  function lookPicker(now: StoredLook): InteractionSection {
     const tabs: { id: string; label: string }[] = [], items: { item: InteractionActionItem; tab: string; heading?: string }[] = [];
     let current: { name: string; tab: string } | null = null;
     const walkTab = (tab: string, es: readonly LookEntry[], path: string): void => {
@@ -151,7 +151,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       ...(current === OTHER_CHOICE ? [{ id: OTHER_CHOICE, label: "文件里的值", disabled: "文件里的值不是这几档之一" }] : [])],
   });
   /** 复古屏幕模板（以前叫设备；user 12-10：「设备这个词不精确，应该叫复古屏幕模板」）一格：换一台 = 它填的七块都重新跟它。 */
-  function templateSection(now: StoredLook): ViewSettingsSection {
+  function templateSection(now: StoredLook): InteractionSection {
     const over = overriddenBlocks(now), known = DEVICES.some((d) => d.id === now.device);
     const devValue = over.length ? DEVICE_CUSTOM : now.device;
     const devices = [
@@ -176,23 +176,23 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   }
   const ditherField = (now: StoredLook) => { const v = DITHER_CHOICES.some((d) => d.id === now.color.dither) ? now.color.dither : OTHER_CHOICE; return { group: VIEW_SETTINGS_GROUP, key: DITHER_KEY, def: choiceDef("抖动", DITHER_CHOICES, v), value: v }; };
   /** 折起来的一节：折着时标题后面写每格现在的值。 */
-  function folded(id: string, title: string, fields: ViewSettingsSection["fields"], rest: Partial<ViewSettingsSection> = {}): ViewSettingsSection {
-    const said = (f: ViewSettingsSection["fields"][number]): string => { const d = f.def as { values?: readonly { id: string; label: string }[] }; return d.values?.find((v) => v.id === f.value)?.label.replace(/（.*$/, "") ?? String(f.value); };
+  function folded(id: string, title: string, fields: InteractionSection["fields"], rest: Partial<InteractionSection> = {}): InteractionSection {
+    const said = (f: InteractionSection["fields"][number]): string => { const d = f.def as { values?: readonly { id: string; label: string }[] }; return d.values?.find((v) => v.id === f.value)?.label.replace(/（.*$/, "") ?? String(f.value); };
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.map(said).filter(Boolean))].join(" · ") } };
   }
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
    *  常露 = 画风、模拟屏幕、没照着画的；折着 = 渲染（光照 表面 环境 线）、屏幕（颜色：几档 色板 抖动｜像素化｜效果：面板 像素形状 辉光 残影｜塑料壳）、主题色、存成我的（同日第三轮，user 定的两半和名字）。
    *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
-  function renderPage(): ViewSettingsSection[] {
+  function renderPage(): InteractionSection[] {
     const now = look(), gaps = lookGaps(now);
-    const out: ViewSettingsSection[] = [lookPicker(now), templateSection(now)];
+    const out: InteractionSection[] = [lookPicker(now), templateSection(now)];
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     // 主题色：专门改颜色的一节（user 12-10「选中色这个其实就是一个专门编辑色彩的选项…你先把ui框架搭好」）。现在只有选中色。
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
     out.push(folded("render", "渲染", AXES.filter((a) => a.id !== "palette").map((a) => axisField(now, a))));
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
-    const topics: readonly (readonly [string, string | null, ViewSettingsSection["fields"]])[] = [
+    const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
       ["screen-color", "颜色", [blockField(now, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
       ["screen-pixel", null, [blockField(now, "pixel")]],
       ["screen-panel", "效果", ["panel", "cell", "bloom", "ghost_seconds"].map((b) => blockField(now, b))],
@@ -216,7 +216,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     { id: "units.gridPlane", label: "栅格面", hint: "地面的网格画在哪个面上", disabled: NOT_YET },
     { id: "units.scaleRef", label: "尺度参考", hint: "拿熟悉的东西对照现在看到的大小", disabled: NOT_YET },
   ];
-  const unitsPage = (): ViewSettingsSection[] => [{ id: "units", title: "单位", fields: [], items: UNIT_ITEMS, note: null }];
+  const unitsPage = (): InteractionSection[] => [{ id: "units", title: "单位", fields: [], items: UNIT_ITEMS, note: null }];
 
   return {
     display() {

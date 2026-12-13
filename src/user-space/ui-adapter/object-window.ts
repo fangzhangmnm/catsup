@@ -1,11 +1,11 @@
 // src/user-space/ui-adapter/object-window.ts —— 物件设置窗口：左上那颗钮、一扇浮窗、标题栏上的页签、里面一节一节的字段（display.object ↔ 字段的控件）。
 // created 2026-12-07 by Claude Fable 5.2（UX 表第 58 件）。讨论 ai-docs/talks/20261207-object-settings-window-survey.md。
-// 这里只做翻译：display.object 变了 → 照它重画窗里的几节；人改了一格 → ui.set(OBJECT_GROUP, 那一格的 key, 值)；标题栏上的页签里换一页 → ui.set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页)；
+// 这里只做翻译：display.object 变了 → 照它重画窗里的几节；人改了一格 → ui.set(那一格的 group, key, 值)；标题栏上的页签里换一页 → ui.set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页)；
 //   点了窗里的一个钮 → ui.act(那一项的 id)；点左上那颗钮、点窗上的 × → ui.act(OBJECT_WINDOW)。窗开没开以 display 为准（那一栏是不是 null），这里不另记。
 // 盯着谁、有哪几节、每一格读哪里写哪里都在交互那一侧（src/user-space/interaction/object-window.ts）。
 // 一格的控件 = 界面小部件 field-control.ts（带单位的数、下拉、文字，和工具仪表盘同一份）；开关画成勾选框。2026-12-10 起一节 = 一个块（照 Unity 的 Inspector）：标题行 + 一个键一行（标签 | 控件）。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件；和层级窗口同一个做法）；钮跟着这一份适配器装、拆。
-import { OBJECT_GROUP, OBJECT_PAGES, OBJECT_PAGE_KEY, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type ObjectField, type ObjectWindowDisplay } from "../interaction/ui-interface.ts";
+import { OBJECT_GROUP, OBJECT_PAGES, OBJECT_PAGE_KEY, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type InteractionField, type ObjectWindowDisplay } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
@@ -14,13 +14,13 @@ import type { AdapterPart } from "./part.ts";
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 现在接着的那一份适配器：改一格、点一个钮、换一页交给谁；现在开着哪一页。 */
-interface Current { page: string; set(key: string, value: string | number | boolean): void; act(id: string): void; place(): Pos | null; moved(p: Pos): void }
+interface Current { page: string; set(group: string, key: string, value: string | number | boolean): void; act(id: string): void; place(): Pos | null; moved(p: Pos): void }
 /** 整页一扇：窗、里面装字段的那一块、现在接着的那一份（换一份文档 = 换掉）。 */
 let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
   const fw = createFloatWin({ id: "object", title: OBJECT_PAGES[0].title, bodyClass: "object-body", store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onOpenChange: (o) => { if (!o) win?.onClosed?.(); },
-    tabs: { pick: (id) => win?.cur?.set(OBJECT_PAGE_KEY, id) } });
+    tabs: { pick: (id) => win?.cur?.set(OBJECT_GROUP, OBJECT_PAGE_KEY, id) } });
   const pane = document.createElement("div"); pane.className = "object-pane";
   fw.body.append(pane);
   win = { fw, pane, cur: null, onClosed: null };
@@ -67,7 +67,7 @@ function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
       const t = document.createElement("span"); t.className = "inspector-name"; t.textContent = s.title; h.append(t);
       for (const m of s.marks ?? []) { const k = document.createElement("span"); k.className = "object-section-mark"; k.title = m.hint; k.setAttribute("aria-label", m.hint); k.innerHTML = iconHtml(m.icon); h.append(k); }
       const tail = document.createElement("span"); tail.className = "inspector-tail";
-      if (s.toggle) { const f = s.toggle; tail.append(checkbox(f.def.label, f.value === true, (v) => cur.set(f.key, v))); }
+      if (s.toggle) { const f = s.toggle; tail.append(checkbox(f.def.label, f.value === true, (v) => cur.set(f.group, f.key, v))); }
       if (s.menu?.length) {
         const m = document.createElement("button"); m.type = "button"; m.className = "inspector-menu"; m.title = "更多"; m.setAttribute("aria-label", `${s.title}：更多`); m.innerHTML = iconHtml("more");
         const items = s.menu;
@@ -80,8 +80,8 @@ function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
     if (!folded) {
       const body = document.createElement("div"); body.className = "inspector-body";
       for (const f of s.fields) {
-        if (f.def.kind === "bool") { const r = document.createElement("div"); r.className = "inspector-row"; const l = document.createElement("span"); l.className = "strip-label"; l.textContent = f.def.label; r.append(l, checkbox(f.def.label, f.value === true, (v) => cur.set(f.key, v))); r.dataset.field = f.key; body.append(r); continue; }
-        const c = fieldControl(f.def, f.value, (v) => cur.set(f.key, v), { zero: true });
+        if (f.def.kind === "bool") { const r = document.createElement("div"); r.className = "inspector-row"; const l = document.createElement("span"); l.className = "strip-label"; l.textContent = f.def.label; r.append(l, checkbox(f.def.label, f.value === true, (v) => cur.set(f.group, f.key, v))); r.dataset.field = f.key; body.append(r); continue; }
+        const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true });
         let r: HTMLElement = c;
         if (!c.classList.contains("strip-field")) { r = document.createElement("div"); const l = document.createElement("span"); l.className = "strip-label"; l.textContent = f.def.label; r.append(l, c); }   // 只露图标的下拉自己不带标签
         r.classList.add("inspector-row"); r.dataset.field = f.key; body.append(r);
@@ -116,7 +116,7 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
   let syncing = false;
   /** 有一格正在打字，上一次没重画：下一次同步再画。 */
   let pending = false;
-  const cur: Current = { page: OBJECT_PAGES[0].id, set: (key, value) => ui.set(OBJECT_GROUP, key, value), act: (id) => ui.act(id),
+  const cur: Current = { page: OBJECT_PAGES[0].id, set: (group, key, value) => ui.set(group, key, value), act: (id) => ui.act(id),
     place: () => ui.display.places[OBJECT_WINDOW] ?? null,   // 窗开的时候照它摆（这一份文档上次摆在哪；2026-12-09）
     moved: (p) => { ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "left"), p.left); ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "top"), p.top); } };
   return {
