@@ -267,6 +267,9 @@
 
 8. **公共随机走里 `mesh.transform`、`mesh.transformPoints`、`mesh.movePoints` 没有带着 `correctFaceAttributes: true` 走**（第 12 刀，2026-12-10）：这三条在随机走里和内存版对拍，内存版开中层时不递这个选项；往抽签里加一格会改掉随机序列。`mesh.cutLoop`、`mesh.insetFaces` 默认开着，随机走里走到的就是开着的样子（临时跳过吸附那一道之后 14 组走完，红的只有原来就有的那一处计数）。和第 1、7 条一起，这一期毕业之后做。
 
+10. **wishlist：搬 texel 的高阶 filter**（user 12-12：「复杂的样条差值可以wishlist」）：bicubic、Lanczos 这类样条插值，名字照 glTF / gamedev 的 filter mode 往后加（比如 `cubic`）；加在画画内核的 `warpByTable`（改内核要 user 批）和 `paint.remap`、`paint.unwrap_pack_remap` 的 `filter`。没排期。
+11. **搬 texel 读的分区现在按 face 分，有了跨几张 face 的 chart 之后要改成按 chart 分**（第 16 刀，2026-12-12，Claude Opus 5.5；user 12-12 问「每张face单独循环处理是图形学的标准做法吗，会在公用的边界和点上面撞车吗」）：写不撞车（每个目的 texel 只有一个主人）；读的时候一行只读 before 里归给它那张 face 的 texel。标准做法（Blender 烘焙到另一个 UV map、texture transfer）是 chart 里面当成连续的贴图读、只在 chart 边界上不越界。现在 `per_face` 一张 face = 一个 chart，两者一样；**什么时候必须动** = 第一个跨几张 face 的 chart 的 unwrap 方法进来的那一刀（不改的话 linear 在 chart 里面的共用边上混不过去，留一道细缝）；改的地方只有 `src/systems/paint/remap.ts` 交给内核的区号（内核只比号）。chart 外面的 gutter（edge padding / dilation）和显示的平滑取样一起做，第四节「不做的」里已经有。
+
 ## 六、和老的画画的关系
 
 - **老程序自己写的画画那一层**（`src/paint/` 里除了 `kernel/` 的、`src/scene/uv.ts`、`src/scene/paint.ts`、`src/mesh/unwrap.ts`）：仅供参考，重新写。不改、不抄、不拿它的输出当标准。
