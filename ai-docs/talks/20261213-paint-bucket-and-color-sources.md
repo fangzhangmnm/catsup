@@ -113,3 +113,24 @@ user 的原话（照抄）：
 Fable 的说法（没拍）：是同一个接口 = 一个问法（物体 + 名字 → 每一级写着什么、哪一级算数），MCP 对外也是它；对没人登记的名字也成立（登记只管类型检查和界面上认得出）；值至少三种（颜色、一个数、标签，和图的 `color_settings` 留的三个词一样）；读的人也可以是产出的人，产出是人点一次的动作、不自动联动（同 10-30 的送命题）。
 
 等 user 说的：「cat」是语义的名字，还是某个语义的值。
+
+## 十一、第九轮：cat 是值；长草是语义的例子；Houdini 早（user 12-13）
+
+> 「cat是语义的值，就是一句这里画个猫的prompt。如果按照希灵帝国的写法key应该叫ontology之类的，当然我们是dcc的写法，可以叫做hint/prompt/note」
+> 「这个其实一点也不抽象。小说里面最后那一档，比如画一个火柴人，或者挂了hint的盒子挂一个修改器直接调用gpt6，是可以做到小说里那个效果的。这个2010-2026年有好多论文都在说这个。你可以好好的grounding一下，以及ml太贵的话geometry node读东西长草」
+> 「回到那篇小说，你对一个草地一层层“删除信息”的时候肯定也是会变成一个绿色的mario 64平面的。反正我觉得长草是我们这里语义是什么的最好的一个grounding的例子。顺便你也知道真正要做认真的草地引擎的话你也要去读下面的其他几个数据决定什么草以及颜色混合对吧。」
+> 「不过可能其实houdini已经是这么做的吗？houdini早还是远瞳早哈哈哈」
+
+定了的（user 的话）：「cat」是值；键的候选 hint / prompt / note（没选）；长草是语义的例子。
+
+Fable 答的（出处照记得的写，没有逐篇核）：
+- Houdini 1.0 = 1996（前身 PRISMS 1987），RenderMan 的 primvar = 1980 年代末，《希灵帝国》= 2010。
+- 标签 → 细节：pix2pix（2017）、SPADE / GauGAN（2019）、ControlNet（2023，含 OpenPose 火柴人）、Latent-NeRF 的 Sketch-Shape（2023）、Coin3D（2024）、Set-the-Scene（2023）、ControlRoom3D（2024）、TEXTure / Text2Tex（2023）；Omniverse 的 semantic label、USD 的 semantics labels。
+- whitebox → 细化：CGA shape（2006）、CityGML 的 LOD0–LOD4（2008）。
+- 长草：Houdini Scatter 读 `density`；Blender Geometry Nodes 的 Distribute Points on Faces；Unreal 的 Landscape Grass（地形材质读 layer weight）；Horizon Zero Dawn（GDC 2017）、Ghost of Tsushima（GDC 2021）读好几张图、远处换成地面同色的贴图。
+
+Fable 的说法（没拍）：
+- `hint` 是物体这一级的一个语义，值是文字，不需要新机制。
+- 一个读者读的是一组名字，由它自己声明。
+- 那个问法多一个参数：在哪个粒度上要（Blender 的 field 在 domain 上求值、Houdini 的 attribute promote、USD 的 interpolation）。
+- 读者分两种：纯函数的（撒草）可以是挂着的修改器；不是纯函数的（GPT-6、美工）是人点一次的动作、产出写进文件；接外部服务照家规要进白名单。
