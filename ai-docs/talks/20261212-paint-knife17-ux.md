@@ -93,3 +93,17 @@ AI 的说法（没定）：
 - 画笔写进哪个 =【paint target】（照图形学的 render target）：指的是一个 image slot，不叫 paint target image（slot 背后换了 image，target 不变）；顶栏「模式」后面那一格显示它。
 - 已发布的参数 `semantic`（`paint.add_image`、`paint.stroke`）和「不出现语义」冲突；拟 `paint.stroke` 的改叫 `target`、`paint.add_image` 的改叫 `slot`；改名那一轮的 major 还开着（`api/open-major-round.txt`），能并进去。要 user 批，没动代码。
 - 通道：第 19 刀不用设计；画笔照常写 RGBA，alpha lock 以后当画笔选项；channel packing 留到材质 / 导出那一期（照 Substance）。
+
+## 第六轮（12-12）
+
+user：「解释一下为什么是slot，image mapping存什么的」「image slot 叫【paint target】 可以，我喜欢」「API 参数 semantic 改不改名。 你迂腐了，其实我根本不知道sematic是语义的意思，那条禁令去掉吧，我说的只是 图片的语义是颜色不是material里面这个“语义”，而不是general语义这个词」「通道可以」「然后开始过老程序，我不明白为什么要过，你要过什么？」
+
+定了的：
+- 【paint target】= 画笔这一下写进的那个 image slot（用语规范 B14）。
+- `semantic` 不改名；第四、五轮写的「这里不出现语义」作废（AI 读过头）。user 的意思只是：图片的语义是颜色（几何的语义），不是材质里那个「语义」。B13 改回。
+- 通道照第五轮拟的：第 19 刀画笔写 RGBA，alpha lock 以后当选项，channel packing 留到材质 / 导出。
+
+AI 的说法（没定）：
+- `image_mapping` 存的：每一项按名字认，`uv`（必须）+ `image`（可以不写，归属的引用）；带 image 的 = 图跟几何走（hero piece，画的就是它），不带的 = 只是坐标，图跟材质走（砖墙）。
+- 为什么 slot：有名字的位置，可以空着（不带 image = 空着的 slot，材质来填）、里面的 image 可以换（Blender texture slot、Unity material slot）。不完全贴切处：不带 image 的那种读起来不像 image slot，中性的叫法是 mapping slot；AI 倾向保留 image slot。
+- 为什么过老程序反馈：第 17 刀议程是 Fable 列的，怕重写时丢了 user 在老程序上说过的界面决定。和第 17 刀有关的只有 P-1（已由工具护栏 + consent 接住）、P-4（对上「对称常驻披露」）、P-9（「一格多大」和单位对齐 → 落在「创建画布」马后炮的密度）、P-11（一笔当中撤销 = 取消这一笔；绘制模式里别的模式的工具键不响应 → 照搬）；P-3、P-8、P-10、P-13 归第 18 刀或以后（小窗是新界面元素，要报备），P-7 归第 20 刀，P-5、P-6 归画风，P-16、P-17 归 UV，P-12 作废（新锁只管文件）。要 user 点的只有 P-9、P-11。
