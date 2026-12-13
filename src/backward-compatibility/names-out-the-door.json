@@ -15,7 +15,7 @@
     },
     "audio": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "axes": {
       "fields": ["mode"],
@@ -79,11 +79,11 @@
     },
     "definitions": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["brep", "color_settings", "default_smooth_mode", "empty", "geometry_type", "hidden", "image_mapping", "layer", "locked", "mesh", "modifiers", "parts", "root", "select_locked", "transform", "unknown_type", "uv_layout", "view_layer"]
+      "tenants": ["brep", "color_settings", "default_smooth_mode", "empty", "geometry_type", "hidden", "image_mapping", "layer", "locked", "mesh", "modifiers", "parts", "root", "select_locked", "transform", "unknown_type", "uv_layout", "uv_policy", "view_layer"]
     },
     "editor_scenes": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "empty": {
       "fields": ["tables"],
@@ -119,15 +119,15 @@
     },
     "images": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "import_origins": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "import_replicas": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "inset": {
       "fields": ["boundary", "edge_rail", "even", "individual", "outset", "relative", "select_outer"],
@@ -139,7 +139,7 @@
     },
     "layers": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "locked": {
       "fields": ["value"],
@@ -155,7 +155,7 @@
     },
     "materials": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "mesh": {
       "fields": ["tables"],
@@ -235,7 +235,7 @@
     },
     "texts": {
       "fields": ["_etag", "_timestamp", "content", "unlisted"],
-      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "view_layer"]
+      "tenants": ["color_settings", "default_smooth_mode", "geometry_type", "hidden", "image_mapping", "layer", "locked", "modifiers", "parts", "root", "select_locked", "transform", "uv_layout", "uv_policy", "view_layer"]
     },
     "tool": {
       "fields": ["tool"],
@@ -250,6 +250,10 @@
       "tenants": []
     },
     "uv_layout": {
+      "fields": ["value"],
+      "tenants": []
+    },
+    "uv_policy": {
       "fields": ["value"],
       "tenants": []
     },
