@@ -10,7 +10,7 @@ import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { DepReads } from "../../../document-model/dependency/index.ts";
 import type { OptionValue } from "../../../controller/tool-options.ts";
-import type { ObjectSection } from "../ui-interface.ts";
+import type { InteractionSection } from "../ui-interface.ts";
 
 /** 这一刻盯着的那一个：path = 从根下来的部件 GUID（[] = 根）；owner、part = 它是谁的哪一项部件（根 = null）；asset = 它摆的定义；layer = 指针是「现在在的这一层」。 */
 export interface ObjectSubject { readonly path: readonly string[]; readonly asset: Guid; readonly owner: Guid | null; readonly part: string | null; readonly layer: boolean }
@@ -31,7 +31,7 @@ export interface ObjectSectionSource {
   /** 这一家的节出在哪一页（OBJECT_PAGES 里的 id）。 */
   readonly page: string;
   /** 对着盯着的那一个，这一刻交哪几节（照先后）。 */
-  sections(s: ObjectSubject): readonly ObjectSection[];
+  sections(s: ObjectSubject): readonly InteractionSection[];
   /** 改了一格。这一格不是这一家的 = false。 */
   set(s: ObjectSubject, key: string, value: OptionValue): boolean;
   /** 点了一个钮。这个钮不是这一家的 = false。 */

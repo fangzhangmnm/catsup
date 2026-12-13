@@ -1,7 +1,8 @@
 // src/user-space/interaction/ui-interface.ts —— 交互内核和界面之间的抽象接口（UX 表第 33 件；名字 user 2026-12-01 定）。只有类型。
 // created 2026-12-01 by Claude Fable 5.2。提案 ai-docs/20261201-ui-port-and-adapter-proposal.md 第三节；形状 user 12-01 同意。
 // 界面零件和交互内核之间只过四种东西（前三种的叫法 user 12-01 定；第四种 user 12-02 加：「那是一个单独的控件类型，不是按钮」「它不是一个命令，而是类似cube一样一个可以拖动的东西」）：
-//   · 用户配置字段（UserConfigField）：一格带声明的值。人改了 = set(配置组, 键, 值)。
+//   · 字段（InteractionField）：一格带声明的值。人改了 = set(配置组, 键, 值)。配置组是配置里的组 = 用户配置字段；配置组是保留的名字（马后炮的参数、物件设置窗口的一格、视图设置里写进视图的格、
+//     只披露的格）= 不进配置，交互内核照保留的名字转给管它的模块。接口上只有这一种字段（绘制工单第 18 刀，2026-12-12：原来的 UserConfigField、LastStepEditField、ObjectField、ViewSettingsField 并成这一个）。
 //   · 交互操作项（InteractionActionItem）：点一下做一件事。人点了 = act(id)。
 //   · 交互提示文案（InteractionTooltipText）：提示行上的一句话和键帽。只显示，没有往回。
 //   · 可以拖动的控件（DragControl；描述性的叫法，名字 user 没定）：按住拖的东西，不是命令。人拖了 = drag(id, 这一下挪了多少)，每挪一下交一次，只交挪动量（user 12-02：「给挪动量更好，更舒服」「球之类的也一样」）；拖了做什么由交互内核定。
@@ -24,17 +25,18 @@
 //   shiftKey（工具栏上屏幕上的 Shift 钮写什么，2026-12-11）。
 //   object（物件设置窗口，2026-12-07；字段的声明多了「文字」一种，user 12-07「加文字字段可以」）。
 //   viewSettings（右上角第一行的 X 光钮、视图设置钮和视图设置那扇窗，画风工单第 3 刀，2026-12-10）。
-import type { FieldDef, OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 
-/** 用户配置字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标）。 */
-export interface UserConfigField {
-  /** 配置组（一把工具、几把工具共用的一组、吸附……）。 */
+/** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
+ *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP：不进配置）。 */
+export interface InteractionField {
+  /** 配置组（一把工具、几把工具共用的一组、吸附……），或者保留的名字。 */
   readonly group: string;
   readonly key: string;
-  readonly def: OptionDef;
+  readonly def: FieldDef;
   readonly value: OptionValue;
-  /** 空心：只管这一下（手势中改的）。 */
-  readonly once: boolean;
+  /** 空心：只管这一下（手势中改的；马后炮的参数全是）。不写 = 实心。 */
+  readonly once?: true;
   /** 只读：这一格只是披露这一下生效的是什么，点不了（「在光标处马上起手」里鼠标一挪就是量；UX 表第 85 件，2026-12-03，user「做，然后看一下ui怎么分，不要和disabled搞混」）。
    *  能不能点只由交互内核定，界面照这个记号画：值照常亮、没有钮的样子。和灰着的（没做的那一档，def 里的 disabled）不是一回事。 */
   readonly readOnly?: true;
@@ -159,8 +161,8 @@ export interface ToolConfigDisplay {
   readonly title: string;
   /** 主人是进着的快捷工具（画空心框）。 */
   readonly shortcut: boolean;
-  readonly bar: readonly UserConfigField[];
-  readonly more: readonly UserConfigField[];
+  readonly bar: readonly InteractionField[];
+  readonly more: readonly InteractionField[];
 }
 /** 改轴钮交回 set 时写的配置组（保留的名字，不是配置里的组；UX 表第 76 件）：set(AXIS_EDIT_GROUP, "editing", true / false) = 进 / 出等着改轴的那一下。 */
 export const AXIS_EDIT_GROUP = "axisEdit";
@@ -170,20 +172,13 @@ export const LAST_STEP_EDIT_GROUP = "lastStepEdit";
 export const LAST_STEP_EDIT_OPEN = "lastStepEdit.open";
 export const LAST_STEP_EDIT_FOLD = "lastStepEdit.fold";
 export const LAST_STEP_EDIT_DISMISS = "lastStepEdit.dismiss";
-/** 马后炮的一格：刚落定那一步的一个参数。transient（空心），不是用户配置字段；改了 = set(LAST_STEP_EDIT_GROUP, key, 值)。 */
-export interface LastStepEditField {
-  readonly group: typeof LAST_STEP_EDIT_GROUP;
-  readonly key: string;
-  readonly def: OptionDef;
-  readonly value: OptionValue;
-  readonly once: true;
-}
+/** 马后炮的一格 = 一个字段，group 写 LAST_STEP_EDIT_GROUP、once = true（transient，空心）：不是用户配置字段，改了 = set(LAST_STEP_EDIT_GROUP, key, 值)。 */
 /** 马后炮（lastStepEdit；工具仪表盘上方那一格，UX 表第 43 件）：刚落定的那一步还能改的参数。条上 = 标了 onBar 的（一个都没标 = 第一个），别的进「…」；
  *  开着 = 「…」展开着（住交互内核：以后打数照它定数字键归谁）。 */
 export interface LastStepEditDisplay {
   readonly title: string;
-  readonly bar: readonly LastStepEditField[];
-  readonly more: readonly LastStepEditField[];
+  readonly bar: readonly InteractionField[];
+  readonly more: readonly InteractionField[];
   readonly open: boolean;
   /** F9 要打开条上第一格的输入框（UX 表第 44、101 件）：每按一次换一个更大的序号，界面看到比上次大就打开那一格；0 = 这一份没要过。 */
   readonly typing: number;
@@ -289,31 +284,7 @@ export const OBJECT_PAGE_KEY = "page";
 export const OBJECT_WINDOW = "window.object";
 /** 物件设置窗口的几页（标题的下拉；user 12-07：「只有一个的下拉也是下拉，然后到时候物体也是第一个就下拉」）。加一页 = 这里加一行。 */
 export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: "物体" }, { id: "modifiers", title: "修改器" }];
-/** 物件设置窗口的一格：带声明的值（声明多一种文字：名字）。 */
-export interface ObjectField {
-  readonly group: typeof OBJECT_GROUP;
-  readonly key: string;
-  readonly def: FieldDef;
-  readonly value: OptionValue;
-}
-/** 物件设置窗口的一节：小标题（没有 = null）、几格、几个钮、一句小字（没有 = null）。
- *  icon = 小标题前面的图标；marks = 小标题后面的小图标，各带一句提示（修改器的作用域；2026-12-07 修改器工单第 7 刀加的两格，都可以不写）。
- *  窗里的节由谁交 = 交互那一侧的节的来源（object-sections/source.ts），界面不知道哪一节是谁的。 */
-export interface ObjectSection {
-  readonly id: string;
-  readonly title: string | null;
-  readonly icon?: string;
-  readonly marks?: readonly { readonly icon: string; readonly hint: string }[];
-  readonly fields: readonly ObjectField[];
-  readonly items: readonly InteractionActionItem[];
-  readonly note: string | null;
-  /** 块（照 Unity 的 Inspector：一节 = 一个块，2026-12-10 user「按照一个json块编辑器的思路做」）标题行上的启用开关（修改器的「开着」）：画成勾选框，改了照常 set(那一格的 key, 值)。不写 = 没有。 */
-  readonly toggle?: ObjectField;
-  /** 块标题行最右边「⋯」里的动作（修改器的应用、拿掉；user 12-10「应用」「拿掉」收进「⋯」）：点了 = act(id)。不写 = 没有「⋯」。 */
-  readonly menu?: readonly InteractionActionItem[];
-  /** 这一节画成一颗撑满的「标题 ▾」下拉（照 Unity 的 Add Component）：items 是下拉里的几项。 */
-  readonly adder?: true;
-}
+/** 物件设置窗口的一格 = 一个字段，group 写 OBJECT_GROUP（声明多一种文字：名字）。 */
 /** 物件设置窗口这一刻的样子：开着哪一页；第一行写清盯着的是谁（user 10-28：「选窗要说明选择的是哪个object」）；一节一节的字段。 */
 export interface ObjectWindowDisplay {
   readonly page: string;
@@ -321,7 +292,7 @@ export interface ObjectWindowDisplay {
   readonly icon: string;
   /** 第一行后面的小图标（2026-12-09：盯着的定义带着的修改器，照清单的先后；on = 算着，不是 = 淡的）：点了 = act(id)。没有 = 不写。 */
   readonly badges?: readonly { readonly id: string; readonly label: string; readonly icon: string; readonly on: boolean }[];
-  readonly sections: readonly ObjectSection[];
+  readonly sections: readonly InteractionSection[];
 }
 /** 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：右上角「视图设置」钮打开，看法 = 工作台的视图（画风、X 光）加上选中色（配置里住本机的一格）。
  *  往外 = display.viewSettings；往回：点一项 = act(那一项的 id)；改一格 = set(那一格的 group, key, 值)——画风那几格写保留的 VIEW_SETTINGS_GROUP（写进视图，不进配置），
@@ -334,17 +305,10 @@ export const VIEW_SETTINGS_WINDOW = "window.viewSettings";
 export const VIEW_XRAY = "view.xray";
 /** 视图设置那扇窗的几页（标题的下拉）。加一页 = 这里加一行。 */
 export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "render", title: "渲染" }, { id: "units", title: "单位" }];
-/** 视图设置的一格：带声明的值（下拉、开关、数、文字）。 */
-export interface ViewSettingsField {
-  readonly group: string;
-  readonly key: string;
-  readonly def: FieldDef;
-  readonly value: OptionValue;
-}
-/** 视图设置里的一个选择器（画风；2026-12-10 user「画风应该是下拉而不是占用一大堆panel空间」「或者就不是下拉，而是按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
+/** 一节里的一个选择器（现在只有视图设置的画风；2026-12-10 user「画风应该是下拉而不是占用一大堆panel空间」「或者就不是下拉，而是按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
  *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一层带分页的菜单（大类一页、「我存的」一页），点一项 = act(那一项的 id)。
  *  tab = 打开时停在哪一页（现在这一份所在的那页）；items 里 heading = 这一项前面的小标题（子分类）；item.state = "on" = 现在的就是它。 */
-export interface ViewSettingsPicker {
+export interface InteractionPicker {
   readonly label: string;
   readonly value: string;
   readonly hint?: string;
@@ -352,16 +316,29 @@ export interface ViewSettingsPicker {
   readonly tab: string;
   readonly items: readonly { readonly item: InteractionActionItem; readonly tab: string; readonly heading?: string }[];
 }
-/** 视图设置的一节：小标题（没有 = null）、一个选择器（没有 = 不写）、几格、几个钮、一句小字（没有 = null；照它的样子画成提醒的颜色时 warn = true）。 */
-export interface ViewSettingsSection {
+/** 一节：小标题（没有 = null）、一个选择器（没有 = 不写）、几格字段、几个钮、一句小字（没有 = null）。物件设置窗口、视图设置两扇窗用的是这一个类型
+ *  （绘制工单第 18 刀，2026-12-12：原来的 ObjectSection、ViewSettingsSection 并成这一个）；一节由谁交 = 交互那一侧的来源（物件设置窗口：object-sections/source.ts；视图设置：view-settings.ts），
+ *  界面不知道哪一节是谁的。两扇窗的适配器现在各画各的样子（物件设置窗口 = 一节一个块；视图设置 = 平铺、能折），各自只画自己那一侧的来源现在会交的那几格记号。 */
+export interface InteractionSection {
   readonly id: string;
   readonly title: string | null;
-  readonly picker?: ViewSettingsPicker;
-  readonly fields: readonly ViewSettingsField[];
+  /** 小标题前面的图标。 */
+  readonly icon?: string;
+  /** 小标题后面的小图标，各带一句提示（修改器的作用域；2026-12-07 修改器工单第 7 刀）。 */
+  readonly marks?: readonly { readonly icon: string; readonly hint: string }[];
+  readonly picker?: InteractionPicker;
+  readonly fields: readonly InteractionField[];
   readonly items: readonly InteractionActionItem[];
   readonly note: string | null;
+  /** 那一句小字画成提醒的颜色。 */
   readonly warn?: true;
-  /** 能折起来的一节（2026-12-10）：open = 展开着；summary = 折着时标题后面的一句（这一节每格现在的值）。点标题 = act(VIEW_SETTINGS_FOLD + 这一节的 id)。不给 = 不能折。 */
+  /** 块（照 Unity 的 Inspector：一节 = 一个块，2026-12-10 user「按照一个json块编辑器的思路做」）标题行上的启用开关（修改器的「开着」）：画成勾选框，改了照常 set(那一格的 group, key, 值)。不写 = 没有。 */
+  readonly toggle?: InteractionField;
+  /** 块标题行最右边「⋯」里的动作（修改器的应用、拿掉；user 12-10「应用」「拿掉」收进「⋯」）：点了 = act(id)。不写 = 没有「⋯」。 */
+  readonly menu?: readonly InteractionActionItem[];
+  /** 这一节画成一颗撑满的「标题 ▾」下拉（照 Unity 的 Add Component）：items 是下拉里的几项。 */
+  readonly adder?: true;
+  /** 能折起来的一节（2026-12-10）：open = 展开着；summary = 折着时标题后面的一句（这一节每格现在的值）。点标题 = act(VIEW_SETTINGS_FOLD + 这一节的 id)。不给 = 折不折不归交互内核记。 */
   readonly fold?: { readonly open: boolean; readonly summary: string };
   /** 折叠组里的一个小话题（只有一行小标题、不单独折；组折着时交互那一侧不交它）。 */
   readonly sub?: true;
@@ -372,7 +349,7 @@ export const VIEW_SETTINGS_FOLD = "view.fold:";
 export interface ViewSettingsDisplay {
   readonly xray: InteractionActionItem;
   readonly button: InteractionActionItem;
-  readonly window: { readonly page: string; readonly sections: readonly ViewSettingsSection[] } | null;
+  readonly window: { readonly page: string; readonly sections: readonly InteractionSection[] } | null;
 }
 /** 界面要显示的状态。每一栏只由三种东西组成（加上摆放要的数）。 */
 export interface InteractionDisplay {

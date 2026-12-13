@@ -15,7 +15,7 @@ import { TRANSFORM, parseTransform } from "../../../document-model/expansion/pla
 import { partFlagCalls } from "../../../systems/select/index.ts";
 import { makeUniqueCall } from "../../../systems/parts/index.ts";
 import type { FieldDef, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
-import { OBJECT_GROUP, OBJECT_PAGES, type InteractionActionItem, type ObjectField, type ObjectSection } from "../ui-interface.ts";
+import { OBJECT_GROUP, OBJECT_PAGES, type InteractionActionItem, type InteractionField, type InteractionSection } from "../ui-interface.ts";
 import { assetLabel, assetName, renameAsset } from "../asset-name.ts";
 import type { ObjectSectionSourceOf, ObjectSubject } from "./source.ts";
 
@@ -62,11 +62,11 @@ export const partSections: ObjectSectionSourceOf = (d) => {
   }
 
 
-  function sections(s: Subject): ObjectSection[] {
-    const field = (key: string, def: FieldDef, value: OptionValue): ObjectField => ({ group: OBJECT_GROUP, key, def, value });
+  function sections(s: Subject): InteractionSection[] {
+    const field = (key: string, def: FieldDef, value: OptionValue): InteractionField => ({ group: OBJECT_GROUP, key, def, value });
     const n = placedCount(s.asset), isPart = s.owner !== null && s.part !== null;
     const unique: InteractionActionItem[] = isPart && n > 1 ? [{ id: OBJECT_MAKE_UNIQUE, label: "做成唯一", icon: "make-unique", hint: "这一份换成一个新的定义，和别的几份分开" }] : [];
-    const out: ObjectSection[] = [{
+    const out: InteractionSection[] = [{
       id: "definition", title: null,
       fields: [field(NAME_KEY, { kind: "text", label: "名字", placeholder: s.asset.slice(0, 4) }, assetName(doc.reader, s.asset) ?? "")],
       items: unique,
