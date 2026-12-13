@@ -30,6 +30,13 @@
 //             一行只读区号和它一样的 texel。画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。表是空的 = 什么都不做。
 //             表里有搬的行（dst 不是空的）= 开着的一笔先落进图层（它攒的 coverage 是照搬之前的位置记的）；只有清的（dst 是空的）= 不碰开着的一笔
 //             （一笔当中笔碰到没有 uv 的 face：新得到位置的 texel 清成空白，这一笔接着画）。
+//         { op: "warp", dst, src, filter, from } —— 从另一份画照表搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2；画画内核 warpByTable 的 source，规矩在它的文件头）：
+//             from = { read, layers }：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
+//             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible } } = 在这份画最上面新建一层再搬进去
+//             （新建和搬是同一个令牌 = 内核封的一步；现在的那个图层不换）。图层 id = layers() 交的那个 id。照什么规矩配不归这里（绘制系统的 layer-pairing.ts）。
+//             dst 照这份画的画布，src 照源那份画的画布（两份的大小可以不一样）；源坐标落在源的画布外面 = 那个目的 texel 成空白。没有 ofRow / ofTexel / clear：
+//             要清别的图层上的这些 texel，叫的人先叫一次只有清的 warp。只写配对表里列的目的图层；目的 texel 的新值换掉原来的（不是叠上去）。
+//             源那份画只读：不开它的令牌、不写它；搬走的是值，这次调用之后这份画不留着它的任何引用。源那份画有开着的一笔 = 抛（那一笔还没落进图层，读到的会少一笔）。
 //       都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
 //   · 开着的一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2；工单第四节「第 23 刀」和末尾「第 23 刀做出来的样子」）：
 //       同一步里 pen 一样的几条 land 续成一笔。这一笔攒着的 coverage 在这个文件手上（画布坐标，256 见方一块），每个 texel 留大的——
@@ -76,6 +83,8 @@ export function sharedPaintingPort(gl: WebGL2RenderingContext): { readonly port:
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
 
+/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。 */
+export interface PaintingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean }
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** 画画内核的显卡接口，和「一张薄层怎么交给它」（真的显卡和软件的显卡各收一种形态，所以包这一步跟着接口走）。建画的人照口递进来。 */
@@ -249,7 +258,7 @@ export class Painting implements WorkpieceBlob {
       bytes: (rec) => { let n = 32; if (this._steps) for (const s of rec.steps) n += this._steps.bytes(s); return n; },
       dispose: (rec) => { if (this._steps) for (const s of rec.steps) this._steps.drop(s); },
       changes: (since) => this._changes(since === "mark" ? "step" : since),   // 最近一个记号到现在：照这一步开头到现在答（多报，不漏；上岸表第 112 件）
-      edit: (pass, edit) => this._edit(pass, edit),
+      edit: (pass, edit, read) => this._edit(pass, edit, read),
     };
   }
 
@@ -269,6 +278,16 @@ export class Painting implements WorkpieceBlob {
     if (this._state !== "unfolded") return null;
     const v = this._kernel!.layerTree!.view();
     return { width: v.width, height: v.height };
+  }
+
+  /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
+  layers(): readonly PaintingLayer[] | null {
+    if (this._state !== "unfolded") return null;
+    const out: PaintingLayer[] = [];
+    type N = { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly children?: readonly N[] };
+    const walk = (ns: readonly N[]): void => { for (const n of ns) { if (n.children) walk(n.children); else out.push({ id: n.id, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible }); } };
+    walk(this._kernel!.layerTree!.view().nodes as unknown as readonly N[]);
+    return out;
   }
 
   /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
@@ -491,12 +510,12 @@ export class Painting implements WorkpieceBlob {
   }
 
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
-  private _edit(pass: WritePass, edit: unknown): null {
+  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = []): null {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
     if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp", … }');
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
     if (edit.op === "land") { this._land(pass, edit); return null; }
-    if (edit.op === "warp") { this._warp(pass, edit); return null; }
+    if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read); else this._warp(pass, edit); return null; }
     throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land" or "warp"`);
   }
 
@@ -530,6 +549,61 @@ export class Painting implements WorkpieceBlob {
     token.commit();
     const rect: PaintingRect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
     this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect;
+  }
+
+  /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */
+  private _warpFrom(pass: WritePass, e: Dict, read: readonly WorkpieceBlob[]): void {
+    const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height, N = W * H;
+    if (Object.keys(e).some((key) => !["op", "dst", "src", "filter", "from"].includes(key))) throw new Error("painting: warp from another painting is { op, dst, src, filter, from }");
+    const { dst, src, filter, from } = e;
+    if (filter !== "nearest" && filter !== "linear") throw new Error('painting: warp.filter is "nearest" or "linear"');
+    if (!Array.isArray(dst) || !dst.every((x) => typeof x === "number" && Number.isInteger(x) && x >= 0 && x < N)) throw new Error(`painting: warp.dst is a list of texels of the canvas (${W} x ${H})`);
+    if (!Array.isArray(src) || src.length !== 2 * dst.length || src.some((x) => typeof x !== "number" || !Number.isFinite(x))) throw new Error("painting: warp.src is two finite numbers per row of dst");
+    if (!isDict(from) || Object.keys(from).some((key) => key !== "read" && key !== "layers") || typeof from.read !== "number" || !Number.isInteger(from.read) || !Array.isArray(from.layers)) throw new Error("painting: warp.from is { read, layers }");
+    const other = from.read >= 0 && from.read < read.length ? read[from.read] : undefined;
+    if (!(other instanceof Painting)) throw new Error(`painting: warp.from.read ${from.read} is not a painting handed in with this edit`);
+    if (other === this) throw new Error("painting: warp.from.read is this painting");
+    if (other._state !== "unfolded") throw new Error(`painting: the painting to read from is ${other._state}`);
+    if (other._tok?.open || other._stroke) throw new Error("painting: the painting to read from has a stroke open");
+    const sourceLeaves = new Set(other.layers()!.map((l) => l.id)), ownLeaves = new Set(this.layers()!.map((l) => l.id)), taken = new Set<number>();
+    type Row = { readonly from: number; readonly to: number | null; readonly fresh: { readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean } | null };
+    const rows: Row[] = [];
+    for (const row of from.layers as readonly unknown[]) {
+      if (!isDict(row) || Object.keys(row).some((key) => key !== "from" && key !== "to" && key !== "new") || ("to" in row) === ("new" in row)) throw new Error("painting: a row of warp.from.layers is { from, to } or { from, new }");
+      if (typeof row.from !== "number" || !sourceLeaves.has(row.from)) throw new Error(`painting: warp.from.layers: ${String(row.from)} is not a layer of the painting to read from`);
+      if ("to" in row) {
+        if (typeof row.to !== "number" || !ownLeaves.has(row.to)) throw new Error(`painting: warp.from.layers: ${String(row.to)} is not a layer of this painting`);
+        if (taken.has(row.to)) throw new Error(`painting: warp.from.layers: layer ${row.to} of this painting is listed twice`);
+        taken.add(row.to); rows.push({ from: row.from, to: row.to, fresh: null });
+      } else {
+        const n = row.new;
+        if (!isDict(n) || Object.keys(n).some((key) => !["name", "mode", "opacity", "visible"].includes(key)) || typeof n.name !== "string" || typeof n.mode !== "string" || typeof n.opacity !== "number" || !(n.opacity >= 0 && n.opacity <= 1) || typeof n.visible !== "boolean") throw new Error("painting: warp.from.layers: new is { name, mode, opacity (0 to 1), visible }");
+        rows.push({ from: row.from, to: null, fresh: { name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible } });
+      }
+    }
+    if (dst.length === 0 || rows.length === 0) return;
+    if (new Set(dst).size !== dst.length) throw new Error("painting: warp.dst lists a texel twice");
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (const d of dst as readonly number[]) { const x = d % W, y = (d - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    this._flushStroke();   // 开着的一笔先落进图层（文件头：会读图层的像素、会挪 texel 的改法）
+    const tree = k.layerTree!, active = v.activeId;
+    const token = this.begin(pass, "warp");
+    try {
+      const pairs: { from: number; to: number }[] = [];
+      for (const row of rows) {
+        if (row.to !== null) { pairs.push({ from: row.from, to: row.to }); continue; }
+        const leaf = tree.addLayerTop(row.fresh!.name);
+        if (!leaf) throw new Error("painting: this painting cannot hold another layer");
+        if (row.fresh!.mode !== leaf.mode) tree.setLayerProp(leaf.id, "mode", row.fresh!.mode);
+        if (row.fresh!.opacity !== leaf.opacity) tree.setLayerProp(leaf.id, "opacity", row.fresh!.opacity);
+        if (row.fresh!.visible !== leaf.visible) tree.setLayerProp(leaf.id, "visible", row.fresh!.visible);
+        pairs.push({ from: row.from, to: leaf.id });
+      }
+      if (active !== null && tree.view().activeId !== active) tree.setActive(active);   // 新建图层会把「现在的那个图层」换成新的那一层：换回去（笔照旧画在原来那一层）
+      warpByTable(k, { dst: Int32Array.from(dst as readonly number[]), src: Float64Array.from(src as readonly number[]) }, filter, { painting: other._kernel!, layers: pairs });
+    } catch (err) { token.cancel(); throw err; }
+    token.commit();
+    this._picDirty = rows.some((r) => r.to === null) ? "all" : this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }) : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
   /** 画布换大小（左上角不动）：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */

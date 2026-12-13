@@ -21,6 +21,10 @@
 //     有了跨几张面的 chart 之后改成按 chart 分（标准做法是 chart 里面连续地读；工单第五节第 11 条）。原样拷贝的行，它的源 texel 不管 before 归谁都改成它的区号，
 //     这样抄的那一格一定可读（贴边的 texel 在 before、after 里归属可能不一样：旁边的多边形不一样了）。
 //   · 画布：每张 image 先长到 after 占着的范围（只往大长）；表照 texel 的 (x, y) 算一次，每张 image 照自己的宽翻成序号。
+//   · 从另一张 image 搬进来（第 28 刀，2026-12-13 Claude Fable 5.2；remapTexels 的 from）：面从别的定义搬进这个定义之后（uv 的数照抄，auto uv 再整格平移给它们找空地），
+//     before、after 两份 uv 都在这个定义、同一批面上，和上面是同一件事；不一样的只有这几张面在 before 里的 texel 住在另一张 image 上。
+//     所以只多一句「这几张面从那张 image 读」：它们落到的格先在这张 image 的每个图层上清，再从源那张 image 逐字节抄进来（document.asset.edit_blob 的 read 把源递过去），图层照 layer-pairing.ts 配。
+//     只许整格位移；位移是 (0, 0) 也搬。源那张 image 不改（它上面搬走的 texel 不清，12-09 的规矩；压紧是另一条命令）。
 // 搬 texel 本身是画画内核的 warpByTable（经画的包装的 edit { op: "warp" }，一张 image 一次 = 内核封的一步），这里只交表，不碰像素。
 //
 // paint.repack（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5；user 12-13：「重排本来就是包括压缩的，就是你说的裁小」）= 全部重排压紧：
@@ -34,6 +38,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
+import { pairLayers } from "./layer-pairing.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
@@ -71,13 +76,22 @@ export function imagesOn(r: AssetReader, guid: Guid, column: string): Guid[] {
   return out;
 }
 
+/** 有几张面的 texel 在搬之前住在另一张 image 里（绘制工单第 28 刀）：这些面是从别的定义搬进这个定义的，uv 的数照抄过来、还没有 texel 跟着。
+ *  faces = 这几张存着的面（要在点了名的面里）；images = 要跟的每张 image（这个定义的）→ 这几张面的 texel 现在住的那张 image。没有对着的源的 image 上，这几张面落到的格清成空白。
+ *  这些面只许是整格位移（auto uv 收下的时候只平移整数个 texel）：逐字节拷贝，没有 filter；不是整格 = 整条不做。两张 image 的图层照 layer-pairing.ts 配。 */
+export interface RemapFrom { readonly faces: ReadonlySet<number>; readonly images: ReadonlyMap<Guid, Guid> }
+/** 一张 image 从另一张收 texel 时图层是怎么配的：进了现成的图层的有几层、新建了几层、配上了而混合模式或者不透明度不一样的图层的名字（照目的那一层的设置并的）。 */
+export interface RemapLayers { readonly image: Guid; readonly from: Guid; readonly matched: number; readonly created: number; readonly differing: readonly string[] }
+
 type FaceWay = { readonly kind: "clear" } | { readonly kind: "copy"; readonly dx: number; readonly dy: number; readonly region: number } | { readonly kind: "resample"; readonly region: number };
 
 /** 照 before 和这一列现在的值搬 texel：faces = 点名的存着的面（null = 全部）；images = 要跟的 image（每张都先读得出、摊开着，否则整条不做）。
  *  命令的上下文里叫；写只经 document.asset.edit_blob。交回搬了几张存着的面。 */
-export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter): RemapCounts {
+export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter, from?: RemapFrom): RemapCounts & { readonly layers?: readonly RemapLayers[] } {
   const r = ctx.reader;
   for (const image of images) paintingOf(cmd, r, guid, "", image);   // 先全部查过：有一张不能画 = 一个字节都不写
+  if (from) for (const source of from.images.values()) paintingOf(cmd, r, guid, "", source);
+  const elsewhere = (f: number): boolean => { if (!from) return false; const s = surface!.storedFace(f); return s >= 0 && from.faces.has(s); };
   const surface = finalSurface(ctx, guid, column), owners = texelOwners(ctx, guid, column);
   if (!surface || !surface.uv || !owners) cancel(cmd, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
   const mesh = surface.mesh, A = surface.uv;
@@ -106,9 +120,14 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
   const byStored = new Map<number, FaceWay>();
   owners.polygonFaces.forEach((fs) => { for (const f of fs) if (moved(f)) { const s = surface.storedFace(f); if (!byStored.has(s)) byStored.set(s, wayOf(f)); } });
   let copied = 0, resampled = 0, cleared = 0;
-  for (const w of byStored.values()) { if (w.kind === "clear") cleared++; else if (w.kind === "resample") resampled++; else if (w.dx !== 0 || w.dy !== 0) copied++; }
-  // 表：照 texel 的 (x, y)
+  for (const [s, w] of byStored) {
+    const other = !!from && from.faces.has(s);
+    if (other && w.kind === "resample") cancel(cmd, "notWholeTexelsFromAnotherImage", { guid, face: s }, `face ${s} did not move by whole texels; texels only come from another image byte for byte`);
+    if (w.kind === "clear") cleared++; else if (w.kind === "resample") resampled++; else if (other || w.dx !== 0 || w.dy !== 0) copied++;
+  }
+  // 表：照 texel 的 (x, y)。从另一张 image 读的面另记一张（fromX… ：目的 texel 和源坐标；没有分区——整格位移，抄的那一格就是源坐标落在的那一格）
   const dstX: number[] = [], dstY: number[] = [], src: number[] = [], region: number[] = [], lockX: number[] = [], lockY: number[] = [], lockR: number[] = [], clearX: number[] = [], clearY: number[] = [];
+  const fromX: number[] = [], fromY: number[] = [], fromSrc: number[] = [];
   const W0 = owners.width, H0 = owners.height;
   for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
     const p = owners.owner[y * W0 + x];
@@ -117,6 +136,10 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     if (f === undefined) continue;
     const w = wayOf(f), cx = x + 0.5, cy = y + 0.5;
     if (w.kind === "clear") { clearX.push(x); clearY.push(y); continue; }
+    if (w.kind === "copy" && elsewhere(f)) {   // 这张面的 texel 住在另一张 image 里：位移是 (0, 0) 也要搬；这张 image 上的这一格先清（没配上的图层上不留老的 texel）
+      clearX.push(x); clearY.push(y); fromX.push(x); fromY.push(y); fromSrc.push(cx - w.dx, cy - w.dy);
+      continue;
+    }
     if (w.kind === "copy") {
       if (w.dx === 0 && w.dy === 0) continue;
       dstX.push(x); dstY.push(y); src.push(cx - w.dx, cy - w.dy); region.push(w.region); lockX.push(x - w.dx); lockY.push(y - w.dy); lockR.push(w.region);
@@ -126,6 +149,7 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     if (!at) { clearX.push(x); clearY.push(y); continue; }
     dstX.push(x); dstY.push(y); src.push(at[0], at[1]); region.push(w.region);
   }
+  const layers: RemapLayers[] = [];
   // 每张 image：先长到 after 占着的范围，再照自己的宽翻成序号、交给画的包装
   for (const image of images) {
     const now = paintingOf(cmd, r, guid, "", image).size()!, W = Math.max(now.width, W0), H = Math.max(now.height, H0);
@@ -136,8 +160,14 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     for (let i = 0; i < lockX.length; i++) if (lockX[i] >= 0 && lockY[i] >= 0 && lockX[i] < W && lockY[i] < H) ofTexel[lockY[i] * W + lockX[i]] = lockR[i];
     const edit: Json = { op: "warp", dst: dstX.map((x, i) => dstY[i] * W + x), src, ofRow: region, clear: clearX.map((x, i) => clearY[i] * W + x), ofTexel, filter };
     call(ctx, "document.asset.edit_blob", { asset: image, edit });
+    // 从另一张 image 搬进来的那几张面（绘制工单第 28 刀）：上面已经把这些格在每个图层上清了；这张 image 没有对着的源 = 就停在清了的样子
+    const source = from?.images.get(image);
+    if (!fromX.length || source === undefined) continue;
+    const pairing = pairLayers(paintingOf(cmd, r, guid, "", source).layers()!, paintingOf(cmd, r, guid, "", image).layers()!);
+    layers.push({ image, from: source, matched: pairing.matched, created: pairing.created, differing: pairing.differing.map((d) => d.name) });
+    call(ctx, "document.asset.edit_blob", { asset: image, read: [source], edit: { op: "warp", dst: fromX.map((x, i) => fromY[i] * W + x), src: fromSrc, filter: "nearest", from: { read: 0, layers: pairing.rows as unknown as Json } } });
   }
-  return { copied, resampled, cleared };
+  return from ? { copied, resampled, cleared, layers } : { copied, resampled, cleared };
 }
 
 /** 目的点 (u, v) 在 after 里落在面 f 的哪个三角形、几个权重 → 同样的权重混 before 里那三个角。找法同「每一格归谁」的 positionOn。没有一个三角形有面积 = null。 */

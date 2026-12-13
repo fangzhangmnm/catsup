@@ -442,7 +442,7 @@
 <rect x="654.5" y="2644" width="303.5" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="663.5" y="2660.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.delete_geometry_metadata</text>
 <text x="366.0" y="2697.0" font-size="13.5" fill="#24292f" font-weight="700" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">字节</text>
-<text x="366.0" y="2716.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">后两条（2026-12-10，绘制工单第 11 刀）：里面能改的那一种内容——照格式名新建、改里面；spec、edit 原样交给那种内容自己，元婴不看</text>
+<text x="366.0" y="2716.0" font-size="12" fill="#6e7781" font-weight="400" font-family="'Noto Sans CJK SC','PingFang SC','Microsoft YaHei','Source Han Sans SC',sans-serif" text-anchor="start">后两条（2026-12-10，绘制工单第 11 刀）：里面能改的那一种内容——照格式名新建、改里面；spec、edit 原样交给那种内容自己，元婴不看；改里面可以带 read（第 28 刀，2026-12-13）= 另外几样东西的内容也递过去给它读，只读、只在这一条命令里</text>
 <rect x="366.0" y="2727" width="186.4" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>
 <text x="375.0" y="2743.5" font-size="12" fill="#17325f" font-weight="400" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'Noto Sans Mono CJK SC',monospace" text-anchor="start">document.asset.set_blob</text>
 <rect x="559.4" y="2727" width="237.6" height="24" rx="6" fill="#ffffff" stroke="#3b6fd4" stroke-width="1.3"/>

@@ -23,6 +23,8 @@ import type { CommandRegistry, NumbersArg } from "../command-registry/index.ts";
 
 /** 一种里面能改的内容怎么新建（类型从写的面的签名上取：这个文件出去的 import 只指向工件和登记册）。 */
 type BlobKind = { create(spec: unknown): NonNullable<Parameters<AssetWriter["setBlob"]>[2]> };
+/** 一样东西的内容对象（类型同样从写的面的签名上取）。 */
+type WorkpieceBlob = NonNullable<Parameters<AssetWriter["setBlob"]>[2]>;
 /** 写的面收的 JSON 值。 */
 type Json = Parameters<AssetWriter["put"]>[4][number];
 /** 一列的样子、一张表（从写的面的签名上取）。 */
@@ -180,7 +182,24 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
       if (blob === undefined) bad(C, `${g} has no content`);
       const inside = blob.inside;
       if (!inside || typeof inside.edit !== "function") bad(C, `the content of ${g} (format ${JSON.stringify(blob.format)}) cannot be edited inside`);
-      return inside.edit(p, a.edit) as never;
+      // read（绘制工单第 28 刀，2026-12-13；user 批）：改的时候另外几样东西的内容也递过去给它读。这里只查在不在、有没有内容、不是被改的那一样、不重复；
+      //   递的是内容对象本身，里面不看。只在这一条命令里递，被改的那一样读完不许留着（它的规矩，写在 BlobInside.edit）。
+      const read: WorkpieceBlob[] = [];
+      if (has(a, "read")) {
+        const ids: unknown = a.read;
+        if (!Array.isArray(ids)) bad(C, "read is a list of guids");
+        const seen = new Set<unknown>();
+        for (const id of ids) {
+          if (typeof id !== "string" || !w.has(id as Guid)) bad(C, `read: ${String(id)} is not in this file`);
+          if (id === g) bad(C, `read: ${id} is the asset being edited`);
+          if (seen.has(id)) bad(C, `read: ${id} is listed twice`);
+          seen.add(id);
+          const other = w.blob(id as Guid);
+          if (other === undefined) bad(C, `read: ${id} has no content`);
+          read.push(other);
+        }
+      }
+      return inside.edit(p, a.edit, read) as never;
     } });
 }
 
@@ -212,6 +231,6 @@ declare module "../command-registry/index.ts" {
     "document.asset.set_blob_range": { readonly asset: Guid; readonly offset: number; readonly bytes: NumbersArg };
     "document.asset.set_blob_length": { readonly asset: Guid; readonly length: number };
     "document.asset.create_blob": { readonly asset: Guid; readonly format: string; readonly spec: Json };
-    "document.asset.edit_blob": { readonly asset: Guid; readonly edit: Json };
+    "document.asset.edit_blob": { readonly asset: Guid; readonly edit: Json; readonly read?: readonly Guid[] };
   }
 }

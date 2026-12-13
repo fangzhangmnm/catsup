@@ -13,7 +13,7 @@
 API 总的号：2.1.0
 
 - `auto_uv` 1.1.0（系统层）
-- `document.asset` 2.0.0（文件模型 API）
+- `document.asset` 2.1.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.0.0（adapter）
@@ -166,6 +166,7 @@ Edits the inside of an asset's content; edit is handed to the content unread, an
 - 参数：
   - `asset`（必有）：guid — The asset whose content to edit.
   - `edit`（必有）：json — The edit; its meaning belongs to that kind of content.
+  - `read`（可省）：list of guid（不许重） — Other assets in this file whose content is handed, read-only and for this call only, to the content being edited (in this order); each must have content and none may be the asset being edited. Whether the edit uses them belongs to that kind of content. Default: none.
 
 ### document.asset.insert_property_items
 

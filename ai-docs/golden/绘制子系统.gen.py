@@ -104,6 +104,7 @@ SYS = [dict(title="绘制系统 paint.*", where="src/systems/paint/ · 第 4、1
             body=["管像素。定义 image_mapping、color_settings 两个 property，交给显示两份读法（第 4 刀）。两条命令（第 11 刀）：paint.add_image：开始画（建列、叫 auto_uv.unwrap_pack、建图、写 image_mapping）。paint.stroke：一笔（参数 = 笔尖在空间里的单子）。",
                   "一笔里：读 image_mapping 的那一行 → 笔尖碰到的没有 uv 的面照名字叫 auto_uv.unwrap_pack（这些 face 要位置）→ 画布长大、清新面落到的格（照这个 UV map 画的每张图都清）→ 算笔尖附近每一格吃多少 → 照名字叫 document.asset.edit_blob 把这一段交给图的 blob。",
                   "uv 变了画跟着走（第 16 刀，remap.ts）：一个函数收 before、after 两份 uv，算「目的 texel → 源坐标」的表（整数平移的面原样拷贝，别的面重采样，before 里没有 uv 的面清空），交给图的 blob 的 warp（画画内核的 warpByTable）。三条命令：paint.remap（甲 → 乙，filter 必须填，搬完 image_mapping 写乙）、paint.pack_remap（auto_uv.pack + 搬，无损，没有 filter）、paint.unwrap_pack_remap（auto_uv.unwrap_pack + 搬，filter 必须填）、paint.repack（第 29 刀：全部重排压紧 + 搬 + 画布裁到新的范围；物件设置窗口「绘制」页的「重排」叫它）。",
+                  "两张 image 之间搬 texel（第 28 刀，remap.ts 的 remapTexels 多一个 from）：面从别的定义搬进这个定义之后，before、after 两份 uv 都在这个定义上，只多一句「这几张面的 texel 住在另一张 image 里」——它们落到的格先清、再从那张 image 逐字节抄进来（只许整格位移）。图层怎么配（best effort：都只有一层 = 并；多层照名字配；没配上的在目的最上面新建）= layer-pairing.ts 的纯函数，配上了而混合模式、不透明度不一样的几层交回给叫的人。还没有命令用它（第 30 刀接）。",
                   "同一步里同一张图、同一支笔的几条 paint.stroke 续成一笔（第 23 刀）：算新笔尖之前先向画的包装读这些 texel 已经攒了多少，小库从它接着算，交回去的是到现在为止的总数；结果和一条命令交整份笔尖一位不差。",
                   "一笔的手感 openStrokeFeel（第 23 刀，stroke-feel.ts；不是命令，给画笔工具）：屏幕上的输入点进，paint.stroke 的笔尖出；里面是画画内核的平滑、间距、压感、起笔收笔的渐细。",
                   "每一格归谁、最后那一份的表面这两样派生数据从命令的上下文读（derivedData）。",
@@ -131,7 +132,7 @@ DATA = [dict(title="元婴里的三样", where="数据契约 = ai-docs/20261209-
              body=["一条射线打在这个定义最后那一份的哪张面、哪一点、存着的哪张面，打中的三角形的三个角各占多少。不存东西，每问一次过一遍三角形。", "不知道：UV、相机、藏没藏。"])]
 INFRA = [dict(title="画的包装", where="src/paint-blob/painting.ts · 第 11 刀接上了落层和合成",
               body=["一张画 = 元婴里的一个 blob。里面是画画内核的一份作品；内核封的每一步交给三维的撤销；存盘时编成 ORA。",
-                    "新建（spec = 宽、高）和改里面（edit = 一笔的一段、画布长大、照表搬 texel）的词是它自己的，元婴的 createBlob / editBlob 原样转手。交给显示的图 = 内核合成的那一份，记着变了的矩形。",
+                    "新建（spec = 宽、高）和改里面（edit = 一笔的一段、画布换大小、照表搬 texel、从另一份画照表搬进来）的词是它自己的，元婴的 create_blob / edit_blob 原样转手。从另一份画搬进来（第 28 刀）：源那份画由元婴照 edit_blob 的 read 递过来，只读、不留着；图层照叫的人交的配对表，要新建的图层和搬是内核封的同一步；它交出图层的单子（layers()），照什么规矩配不归它。交给显示的图 = 内核合成的那一份，记着变了的矩形。",
                     "开着的一笔（第 23 刀）：同一步里同一支笔的几段攒着的 coverage 在它手上（画布坐标），每个 texel 留大的；合成时当一张薄层盖在图层上；这一步收口、换了笔、有搬 texel 的改法时才开内核的档口落进图层（内核封的一步）。退回记号照它自己的账退。两条命令之间内核的令牌不开着，所以一笔当中画布可以长大、可以清 texel。",
                     "内核的显卡接口由 app 壳照口递进来（浏览器里 = src/app/painting-graphics.ts，建在渲染引擎交出来的那块显卡画面上，第 14 刀；Node 里 = 内核自带的软件的那一个）。共用时交给显示的是合成好的那张图在显卡上的贴图，不读回。新程序里 import 画画内核的只有它。"]),
          dict(title="小库：铺法", where="src/utilities/uv-packing/ · 第 5 刀做了",

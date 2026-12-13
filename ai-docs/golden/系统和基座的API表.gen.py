@@ -58,7 +58,7 @@ BANDS = [
     dict(name="一样东西在不在", note="", items=cmd("document.asset.add", "document.asset.delete", "document.asset.copy")),
     dict(name="property（JSON）", note="", items=cmd("document.asset.set_property_values", "document.asset.delete_property_values", "document.asset.insert_property_items")),
     dict(name="geometry 的表", note="", items=cmd("document.asset.add_attribute", "document.asset.delete_attribute", "document.asset.set_attribute_values", "document.asset.add_elements", "document.asset.delete_elements", "document.asset.set_geometry_metadata", "document.asset.delete_geometry_metadata")),
-    dict(name="字节", note="后两条（2026-12-10，绘制工单第 11 刀）：里面能改的那一种内容——照格式名新建、改里面；spec、edit 原样交给那种内容自己，元婴不看", items=cmd("document.asset.set_blob", "document.asset.set_blob_length", "document.asset.set_blob_range", "document.asset.delete_blob", "document.asset.create_blob", "document.asset.edit_blob")),
+    dict(name="字节", note="后两条（2026-12-10，绘制工单第 11 刀）：里面能改的那一种内容——照格式名新建、改里面；spec、edit 原样交给那种内容自己，元婴不看；改里面可以带 read（第 28 刀，2026-12-13）= 另外几样东西的内容也递过去给它读，只读、只在这一条命令里", items=cmd("document.asset.set_blob", "document.asset.set_blob_length", "document.asset.set_blob_range", "document.asset.delete_blob", "document.asset.create_blob", "document.asset.edit_blob")),
     dict(name="拒读的东西", note="", items=cmd("document.asset.delete_unsupported_version_properties")),
     dict(name="对正确性敏感的两条（user 12-04：「当然是在元婴层」）", note="", items=cmd("document.asset.shallow_copy", "document.asset.remap_users")),
     dict(name="部件清单的七条", note="只有这一份，部件引擎不再包一遍", items=cmd("document.part.add", "document.part.delete", "document.part.set_owner", "document.part.reorder", "document.part.set_asset", "document.part.set_property", "document.part.revert_property_override")),

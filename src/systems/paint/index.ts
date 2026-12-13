@@ -22,6 +22,7 @@ export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS } from "./remap.ts";
+export { pairLayers, type LayerPairing, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
 export { paintTargetState, sampleImageColor, surfaceUvAt, type PaintTargetState } from "./brush-reads.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";

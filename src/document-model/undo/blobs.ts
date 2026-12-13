@@ -40,8 +40,10 @@ export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "na
   /** 同 WorkpieceComponent.changes；areas = 变了的是哪几块（这个 blob 自己的词）：不许空，可以多报，不许漏。 */
   changes(since: "step" | "publish" | "mark"): ({ readonly areas: readonly string[] } & object) | null;
   /** 改里面（绘制工单第 11 刀，2026-12-10；user 12-09 批）：上面的「改里面」那条命令把参数里的 edit 原样交进来。edit 是什么意思归这种 blob 自己（它自己查、自己拒）；
-   *  元婴不看。写之前照旧经 host.beforeWrite(pass, …)。交回的东西 = 那条命令交回的。没有这个口的 blob = 那条命令拒。 */
-  edit?(pass: WritePass, edit: unknown): unknown;
+   *  元婴不看。写之前照旧经 host.beforeWrite(pass, …)。交回的东西 = 那条命令交回的。没有这个口的 blob = 那条命令拒。
+   *  read（绘制工单第 28 刀，2026-12-13；user 批）= 那条命令的 read 点名的另外几样东西的内容，照点名的先后，没点名 = 空的。只许读、只在这一次调用里用：
+   *  不许写它们、不许留着它们或者它们里面的任何引用（读走的是值）。它们是不是自己读得懂的那一种由这种 blob 自己认、自己拒；元婴不看。 */
+  edit?(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[]): unknown;
 }
 /** 一种 blob 怎么新建（绘制工单第 11 刀，2026-12-10；user 12-09 批）：上面的「新建内容」那条命令照格式名找到它、把参数里的 spec 原样交进来。
  *  spec 是什么意思归这种 blob 自己（它自己查、自己拒）；元婴只存「格式名 → 这一样」的表，不看里面。交回的 blob 的 format 要等于那个格式名。 */
