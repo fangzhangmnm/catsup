@@ -88,11 +88,42 @@ function rig() {
   const doc = commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
   const wb = openWorkbench(WORKBENCH_KEYS);
   wb.view.set(ACTIVE_PATH, [PART], SCENE);
-  const cam = new OrbitCamera();
+  const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const it = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
     keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
-  return { wb, it };
+  return { wb, it, d, cam };
 }
+
+describe("软选择的不透明度（2026-12-12）", () => {
+  it("带动的点照衰减走的那一段再乘不透明度：常数衰减、不透明度 0.5 = 底下的点只走顶面的一半", async () => {
+    const { openToolChannel } = await import("../src/user-space/input-abstraction/index.ts");
+    const run = (opacity: number): { top: number; bottom: number } => {
+      const { wb, it: k, d, cam } = rig();
+      assert(wb.config.set("proportional", "enabled", true) && wb.config.set("proportional", "size", 5) && wb.config.set("proportional", "falloff", "constant") && wb.config.set("proportional", "opacity", opacity), "开软选择");
+      const VPx = VP;
+      const ch = openToolChannel<never>({ phonology: () => k.input.phonology(), sink: (e) => k.input.pointer(e) });
+      let t = 0; const mods = { shift: false, ctrl: false, alt: false };
+      const S = (x: number, y: number) => ({ x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, vp: VPx }) as never;
+      const feed = (kind: "down" | "up" | "move", x: number, y: number) => { const s = S(x, y); if (kind === "move") k.input.cursor(s); ch.feed(kind, s); };
+      const top = cam.project({ x: 0, y: 0, z: 1 }, VPx)!;
+      const c0 = d.reader.table(BOX, "point")!.column("position"); let z1 = -Infinity, z0 = Infinity;
+      for (let i = 0; i < c0.length / 3; i++) { z1 = Math.max(z1, c0[3 * i + 2]!); z0 = Math.min(z0, c0[3 * i + 2]!); }
+      feed("down", top.x, top.y); feed("up", top.x, top.y);   // 点中上面那张面
+      feed("move", top.x, top.y);
+      k.input.key({ kind: "down", key: "g", code: "KeyG", mods, meta: false, repeat: false, t: 0 });
+      k.input.key({ kind: "down", key: "z", code: "KeyZ", mods, meta: false, repeat: false, t: 0 });   // 锁 Z
+      for (const ch2 of ["0", ".", "3"]) k.input.key({ kind: "down", key: ch2, code: ch2 === "." ? "Period" : `Digit${ch2}`, mods, meta: false, repeat: false, t: 0 });   // 打数：沿 Z 挪 0.3
+      k.input.key({ kind: "down", key: "Enter", code: "Enter", mods, meta: false, repeat: false, t: 0 });
+      const c = d.reader.table(BOX, "point")!.column("position"); let tz = -Infinity, bz = Infinity;   // 照存的数比（存的单位不管，只比两者的比例）
+      for (let i = 0; i < c.length / 3; i++) { const z = c[3 * i + 2]!; tz = Math.max(tz, z); bz = Math.min(bz, z); }
+      return { top: tz - z1, bottom: bz - z0 };
+    };
+    const full = run(1), half = run(0.5);
+    assert(full.top > 0, `顶面往上挪了（${full.top}）`); eq(half.top, full.top, "选中的点不受不透明度管");
+    assert(Math.abs(full.bottom - full.top) <= 1, `不透明度 1、常数衰减：底下跟着走一样多（${full.bottom} / ${full.top}）`);
+    assert(Math.abs(half.bottom - half.top / 2) <= 1, `不透明度 0.5：底下只走一半（${half.bottom} / ${half.top}）`);
+  });
+});
 
 describe("交互内核：工具仪表盘的四串（绘制工单第 19 刀）", () => {
   it("软选择开着时推子组露出软半径；条上加「…」= 全部；快捷按键面板、推子组上的也在「…」里", () => {
@@ -101,11 +132,13 @@ describe("交互内核：工具仪表盘的四串（绘制工单第 19 刀）", 
     const tc = () => k.ui.display.toolConfig;
     eq(tc().title !== "" && tc().faders.length, 0, "软选择关着：推子组空");
     assert(wb.config.set("proportional", "enabled", true), "开软选择");
-    eq(tc().faders.map((f) => f.key).join(","), "proportionalSize", "推子组 = 软半径");
+    eq(tc().faders.map((f) => f.key).join(","), "proportionalSize,proportionalOpacity", "推子组 = 软半径、不透明度（user 12-12「O应该也吃透明度」）");
     assert(tc().more.some((f) => f.key === "proportionalSize"), "「…」里也有软半径");
     const pin = (f: { readonly def: unknown }) => (f.def as { readonly pinned?: string }).pinned;
     assert(tc().bar.every((f) => pin(f) === "bar") && tc().more.every((f) => pin(f) !== "bar"), "条上的不进「…」");
     eq(tc().quick.length, 0, "快捷按键面板上还没有选项（第 25 刀定哪几颗）");
+    assert(wb.config.set("proportional", "enabled", false));
+    eq(tc().faders.length, 0, "关掉软选择：推子组又空了（软选择的推子只在 O 开着时露）");
   });
 });
 

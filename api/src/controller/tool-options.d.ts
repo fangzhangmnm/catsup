@@ -1210,6 +1210,25 @@ export declare const TOOL_OPTIONS: {
                 readonly in: readonly ["true"];
             };
         };
+        /** 不透明度（2026-12-12，user：「O应该也吃透明度」；12-12 第 17 刀前置的讨论「软选择还是半径和不透明度，低的时候就是可以微调」）：
+         *  软选择带动的点照衰减算出的系数再乘它（1 = 照衰减走，0.5 = 只走一半）；选中的点不受它管。常驻在推子组，0.01..1 跨两个十倍 = 对数刻度，低的时候档细。 */
+        readonly proportionalOpacity: {
+            readonly stored: "opacity";
+            readonly kind: "number";
+            readonly label: "不透明度";
+            readonly def: 1;
+            readonly min: 0.01;
+            readonly max: 1;
+            readonly step: 0.001;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly section: "软选择";
+            readonly pinned: "fader";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
         readonly proportionalConnected: {
             readonly stored: "connected";
             readonly kind: "bool";
@@ -1514,6 +1533,25 @@ export declare const TOOL_OPTIONS: {
                 readonly in: readonly ["true"];
             };
         };
+        /** 不透明度（2026-12-12，user：「O应该也吃透明度」；12-12 第 17 刀前置的讨论「软选择还是半径和不透明度，低的时候就是可以微调」）：
+         *  软选择带动的点照衰减算出的系数再乘它（1 = 照衰减走，0.5 = 只走一半）；选中的点不受它管。常驻在推子组，0.01..1 跨两个十倍 = 对数刻度，低的时候档细。 */
+        readonly proportionalOpacity: {
+            readonly stored: "opacity";
+            readonly kind: "number";
+            readonly label: "不透明度";
+            readonly def: 1;
+            readonly min: 0.01;
+            readonly max: 1;
+            readonly step: 0.001;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly section: "软选择";
+            readonly pinned: "fader";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
         readonly proportionalConnected: {
             readonly stored: "connected";
             readonly kind: "bool";
@@ -1803,6 +1841,25 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly share: "proportional";
             readonly section: "软选择";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        /** 不透明度（2026-12-12，user：「O应该也吃透明度」；12-12 第 17 刀前置的讨论「软选择还是半径和不透明度，低的时候就是可以微调」）：
+         *  软选择带动的点照衰减算出的系数再乘它（1 = 照衰减走，0.5 = 只走一半）；选中的点不受它管。常驻在推子组，0.01..1 跨两个十倍 = 对数刻度，低的时候档细。 */
+        readonly proportionalOpacity: {
+            readonly stored: "opacity";
+            readonly kind: "number";
+            readonly label: "不透明度";
+            readonly def: 1;
+            readonly min: 0.01;
+            readonly max: 1;
+            readonly step: 0.001;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly section: "软选择";
+            readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
@@ -2529,6 +2586,25 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "session";
             readonly share: "proportional";
             readonly section: "软选择";
+            readonly shownWhen: {
+                readonly key: "proportional";
+                readonly in: readonly ["true"];
+            };
+        };
+        /** 不透明度（2026-12-12，user：「O应该也吃透明度」；12-12 第 17 刀前置的讨论「软选择还是半径和不透明度，低的时候就是可以微调」）：
+         *  软选择带动的点照衰减算出的系数再乘它（1 = 照衰减走，0.5 = 只走一半）；选中的点不受它管。常驻在推子组，0.01..1 跨两个十倍 = 对数刻度，低的时候档细。 */
+        readonly proportionalOpacity: {
+            readonly stored: "opacity";
+            readonly kind: "number";
+            readonly label: "不透明度";
+            readonly def: 1;
+            readonly min: 0.01;
+            readonly max: 1;
+            readonly step: 0.001;
+            readonly scope: "session";
+            readonly share: "proportional";
+            readonly section: "软选择";
+            readonly pinned: "fader";
             readonly shownWhen: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];

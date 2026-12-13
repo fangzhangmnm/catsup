@@ -281,7 +281,7 @@ export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { point
 /** 空处拖 = 框 / 套索（选择工具和自由建模的操作工具没选区时空处拖共用，share）。 */
 const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }, { id: "circle", label: "刷选", hint: "按住刷过去，刷到的都算", icon: "select-pen" }], def: "box", scope: "session", share: "select_drag", pinned: "bar" } as const satisfies OptionDef;   // 常驻在工具仪表盘的条上（2026-12-11 user「选择的框模式也算右下角的常驻吧」；12-02 曾收进「…」：「框 vs 套索这个我觉得可以折叠」）；刷选 = Blender 的 Select Circle（2026-12-11，user「和blender的名字对齐」；图标借选区笔 select-pen）
 
-/** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected）。 */
+/** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected；不透明度是三维加的）。 */
 const PROPORTIONAL = {
   proportional: { stored: "enabled", kind: "bool", label: "软选择", def: false, scope: "session", share: "proportional", section: "软选择" },
   proportionalSize: { stored: "size", kind: "number", label: "软半径", def: 1, min: 0.001, max: 10000, step: 0.001, quantity: { q: "length" }, scope: "session", share: "proportional", section: "软选择", pinned: "fader", shownWhen: { key: "proportional", in: ["true"] } },
@@ -289,6 +289,9 @@ const PROPORTIONAL = {
     { id: "smooth", label: "平滑" }, { id: "sphere", label: "球" }, { id: "root", label: "根" }, { id: "inverse_square", label: "反平方" },
     { id: "sharp", label: "尖" }, { id: "linear", label: "线性" }, { id: "constant", label: "常数" }, { id: "random", label: "随机" },
   ], def: "smooth", scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
+  /** 不透明度（2026-12-12，user：「O应该也吃透明度」；12-12 第 17 刀前置的讨论「软选择还是半径和不透明度，低的时候就是可以微调」）：
+   *  软选择带动的点照衰减算出的系数再乘它（1 = 照衰减走，0.5 = 只走一半）；选中的点不受它管。常驻在推子组，0.01..1 跨两个十倍 = 对数刻度，低的时候档细。 */
+  proportionalOpacity: { stored: "opacity", kind: "number", label: "不透明度", def: 1, min: 0.01, max: 1, step: 0.001, scope: "session", share: "proportional", section: "软选择", pinned: "fader", shownWhen: { key: "proportional", in: ["true"] } },
   proportionalConnected: { stored: "connected", kind: "bool", label: "只沿连着的", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
   proportionalProjected: { stored: "projected", kind: "bool", label: "按视线投影", def: false, scope: "session", share: "proportional", section: "软选择", shownWhen: { key: "proportional", in: ["true"] } },
 } as const satisfies Readonly<Record<string, OptionDef>>;

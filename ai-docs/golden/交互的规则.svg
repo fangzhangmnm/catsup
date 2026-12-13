@@ -416,9 +416,9 @@
 <text x="1056.0" y="3126" font-size="16" fill="#111" font-weight="bold" text-anchor="start">推子组（左栏右边）</text>
 <text x="1056.0" y="3150" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：连续的量</text>
 <text x="1056.0" y="3174" font-size="13" fill="#333" font-weight="normal" text-anchor="start">竖推子，一直露：pinned = fader 的数值选</text>
-<text x="1056.0" y="3192" font-size="13" fill="#333" font-weight="normal" text-anchor="start">项（软半径、笔粗），默认两根、「…」展开更</text>
-<text x="1056.0" y="3210" font-size="13" fill="#333" font-weight="normal" text-anchor="start">多；值落在 1-2-5 的档上。只写工具选项，不</text>
-<text x="1056.0" y="3228" font-size="13" fill="#333" font-weight="normal" text-anchor="start">改历史。</text>
+<text x="1056.0" y="3192" font-size="13" fill="#333" font-weight="normal" text-anchor="start">项（软选择开着时的软半径、不透明度，笔粗），</text>
+<text x="1056.0" y="3210" font-size="13" fill="#333" font-weight="normal" text-anchor="start">默认两根、「…」展开更多；值落在 1-2-5 的</text>
+<text x="1056.0" y="3228" font-size="13" fill="#333" font-weight="normal" text-anchor="start">档上。只写工具选项，不改历史。</text>
 <rect x="30.0" y="3286" width="326.0" height="176" rx="8" fill="#eef4f8" stroke="#455a64" stroke-width="1.6"/>
 <text x="42.0" y="3314" font-size="16" fill="#111" font-weight="bold" text-anchor="start">工具仪表盘（右下）</text>
 <text x="42.0" y="3338" font-size="13" fill="#455a64" font-weight="bold" text-anchor="start">管：这把工具的选项</text>
