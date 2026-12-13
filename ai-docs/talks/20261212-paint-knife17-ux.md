@@ -165,3 +165,15 @@ user：「P-4 和 apply 之后要不要 repack，AI 的读法 就是这样」「
 AI 的说法（没定）：
 - 增量不是一种模式，只是「点名谁」。程序触发时不顺手挪别的（虽然无损）：① 画一处不该让每张共用这个 UV map 的 image 全部字节换位置（大的、看不见的改动）；② 以后开着 UV / image 小窗时 atlas 不该每次洗牌；③ 导出过、拿去 WeebPaint 改过的图依赖布局。代价 = atlas 留空洞、变大，由人点「整理 atlas」收紧。不拿速度当理由（物体这一级照 worst case）。
 - 落法：`uv.pack` 原子不变；程序触发 = 只点名需要的 chart（`paint.pack_remap`）；人的入口 = 「整理 atlas」（点名全部，两种模式都有）+ 手动 UV 下 pack 选中的（手动模式本来的工作流）。「增量 repack」不作为用户看得到的东西提供。
+
+## 第十一轮（12-12）：收
+
+user：「增量 repack 怎么落 不太关注，先tentative到时候设计」「「创建画布」弹出的选项放在哪 弹窗啊。类似weebpaint的adjust窗格。这个是一个新的范式吧，可以加一个工单设计一轮，也可以先ad hoc做，然后到时候专门有一个刀做ui归纳」「就是我们是vr里面专门有一个弹窗的ui容器的，或者其实就是和其他的窗口一样。其实就是模态非模态。可以考古一下weebpaint」「然后可以快点进入18了吧」
+
+定了的：
+- 增量 repack：tentative，到时候设计。
+- 「创建画布」= 弹窗，类似 WeebPaint 的 adjust 窗格；先 ad hoc 做，以后专门一刀做弹窗的 UI 归纳（VR 里一个弹窗容器，或者和别的窗一样，差别是模态 / 非模态）。
+
+考古（AI）：WeebPaint 的 adjust 是浮窗深模块（`src/ui/floating-window.ts`）里的一扇，开着时进 transient 模式（lasso transform、crop、adjust 同一种）：不相关的浮窗暂时藏起、退出时复原（`src/transient-panels.ts`）；user 当时的话（文件头引的）：「transient 的时候有些窗口应该暂时 hide... 大部分窗口都是准模态的，而不是一直留在画布上」。即准模态：不锁整个 app，但这段时间里只留相关的窗。
+
+第 17 刀收了，工单第三节那一行改成「谈完了」。
