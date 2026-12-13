@@ -21,7 +21,11 @@
 //   ③ 比铺之前和之后：新得到位置的面落到的格清成空白（那块地方上可能留着已经删掉的面的像素）——照这个 UV map 画的每张图都清（第 16 刀起，搬 texel 的那个函数 ./remap.ts）；
 //      这一列占着的范围比画布大 = 画布长大（只往大长）。
 //   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框里的格）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
-//   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.edit_blob（落一张薄层）。
+//   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.edit_blob（一笔的一段）。
+// 同一步里的几条 paint.stroke 续成一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2）：同一张图、同一支笔（brush 的每一格都一样）的几条，
+//   结果和把它们的笔尖接成一串、一条命令画的一样（半透明的笔来回涂同一处，一笔之内不变深）。开着的一笔由画的包装拿着，这一步收口时落进图层；
+//   这里只做两件：④ 算之前先向画的包装读这些 texel 已经攒了多少（strokeCoverageAt），当小库的 from；交回去的是到现在为止的总数。
+//   新得到位置的面落到的 texel 清成空白 = 只有清的 warp（第 16 刀的 remapTexels），画的包装不为它封上开着的一笔。
 // 一笔之内一格有几个主人（mirror 的两半共用一格）= 小库对每个主人各算一次、取吃得多的。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -200,13 +204,15 @@ function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: number, k
 }
 
 
-/** 把一批格（每格吃多少）照 LAND_BLOCK 见方的块分开，每一块叫一次 editBlob 落层。cells = 一格两个数（列、行）；amount 照 cells 的先后。 */
-function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, color: readonly number[], erase: boolean): number {
+/** 一笔的一段：把一批 texel（每个的 coverage）照 LAND_BLOCK 见方的块分开，每一块叫一次 edit_blob（画的包装的 land）。cells = 一个 texel 两个数（列、行）；amount 照 cells 的先后，
+ *  是这一笔到现在为止的总数；pen 一样的续成一笔。coverage 不是 0 的都交（落下去四舍五入是 0 的也要交：下一段接着攒的时候要读到它）。
+ *  交回 = 落下去看得见的 texel 有几个（每通道 8 位，四舍五入之后不是 0）。 */
+function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, how: { readonly color: readonly number[]; readonly erase: boolean; readonly pen: string }): number {
   const blocks = new Map<string, { bx: number; by: number; x0: number; y0: number; x1: number; y1: number; at: number[] }>();
   let landed = 0;
   for (let i = 0; i < amount.length; i++) {
-    if (!(Math.round(Math.min(1, amount[i]) * 255) > 0)) continue;   // 落下去是每通道 8 位：四舍五入之后是 0 的格等于没吃
-    landed++;
+    if (!(amount[i] > 0)) continue;
+    if (Math.round(Math.min(1, amount[i]) * 255) > 0) landed++;
     const x = cells[2 * i], y = cells[2 * i + 1], bx = Math.floor(x / LAND_BLOCK), by = Math.floor(y / LAND_BLOCK), key = `${bx},${by}`;
     let b = blocks.get(key);
     if (!b) blocks.set(key, b = { bx, by, x0: x, y0: y, x1: x, y1: y, at: [] });
@@ -216,14 +222,14 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
   for (const b of [...blocks.values()].sort((p, q) => p.by - q.by || p.bx - q.bx)) {
     const width = b.x1 - b.x0 + 1, height = b.y1 - b.y0 + 1, coverage: number[] = new Array<number>(width * height).fill(0);
     for (const i of b.at) coverage[(cells[2 * i + 1] - b.y0) * width + cells[2 * i] - b.x0] = Math.min(1, amount[i]);
-    call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land", x: b.x0, y: b.y0, width, height, coverage, color: [color[0], color[1], color[2]], erase } });
+    call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land", x: b.x0, y: b.y0, width, height, coverage, color: [how.color[0], how.color[1], how.color[2]], erase: how.erase, pen: how.pen } });
   }
   return landed;
 }
 
 const STROKE = defineCommand({
   name: "paint.stroke",
-  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (uv.unwrap_pack, by the UV map's uv_policy entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
+  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (uv.unwrap_pack, by the UV map's uv_policy entry) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush comes. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
   params: {
     asset: P_GUID,
     semantic: P_SEMANTIC,
@@ -307,12 +313,15 @@ const STROKE = defineCommand({
     }
     if (!cell.length) return { cells: 0 };
     const cells: CoverageCells = { count: cell.length / 2, cell: Int32Array.from(cell), position: Float64Array.from(position) };
-    const amount = tipCoverage(cells, tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel: brush.pixel === true });
-    // 小库交回的照「每一格第一次出现的先后」，一格只交一次
+    // 小库交回的照「每个 texel 第一次出现的先后」，一个 texel 只交一次
     const unique: number[] = [], first = new Set<number>();
     for (let i = 0; i < cells.count; i++) { const id = cell[2 * i + 1] * W + cell[2 * i]; if (!first.has(id)) { first.add(id); unique.push(cell[2 * i], cell[2 * i + 1]); } }
-    // ⑤ 落层
-    return { cells: land(ctx, image, Int32Array.from(unique), amount, brush.color, brush.erase === true) };
+    // 接着攒（绘制工单第 23 刀）：这一步里同一支笔在这张图上已经开着一笔 = 这些 texel 已经攒了多少先读出来，小库从它接着算。
+    //   算出来的是这一笔到现在为止的总数，和把前后几条 paint.stroke 的笔尖放在一条里算一位不差（小库的 from）。同一支笔 = brush 的每一格都一样。
+    const erase = brush.erase === true, pixel = brush.pixel === true, pen = JSON.stringify([brush.color[0], brush.color[1], brush.color[2], brush.hardness, brush.accumulate, erase, pixel]);
+    const amount = tipCoverage(cells, tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel }, painting.strokeCoverageAt(pen, unique));
+    // ⑤ 交给画的包装：并进开着的一笔（这一步收口时落进图层）
+    return { cells: land(ctx, image, Int32Array.from(unique), amount, { color: brush.color, erase, pen }) };
   },
 });
 

@@ -2,6 +2,7 @@ export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, I
 export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
+export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS } from "./remap.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
@@ -208,5 +209,5 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
     };
 }>];
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。 */
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。 */
 export declare const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>>;

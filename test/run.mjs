@@ -40,6 +40,8 @@ import "./paint-11-paint-system.test.ts";   // 绘制工单第 11 刀：paint.ad
 import "./paint-12-correct-face-attributes.test.ts";   // 绘制工单第 12 刀：correctFaceAttributes（环切带滑动、内插、挪 point；拖到退化再拖回来）（2026-12-10 Fable）
 import "./paint-14-shared-graphics.test.ts";   // 绘制工单第 14 刀：画的显卡接口建在别人的显卡画面上时只合成不读回、号照旧换、之后要字节仍然对（Node 里拿软件的显卡接口装；2026-12-10 Fable）
 import "./paint-16-remap.test.ts";   // 绘制工单第 16 刀：paint.remap、paint.pack_remap、paint.unwrap_pack_remap（重排 atlas 每个图层逐 texel 不差、重新 unwrap 画还在原来的 face 上、没有 uv 的面清空、filter 必须填、撤销）（2026-12-12 Opus）
+import "./paint-23-stroke-gesture.test.ts";   // 绘制工单第 23 刀：同一步里的几条 paint.stroke 续成一笔（分几次交 = 一次交整份笔尖，max、over；取消、退回记号、一笔当中画布长大；2026-12-12 Fable）
+import "./tool-base-append.test.ts";   // 工具的底座：累加的手势（ToolGesture.append；每一帧只退掉上一帧的 tail、落定一步、Esc 回到开头；绘制工单第 23 刀，2026-12-12 Fable）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
 import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）

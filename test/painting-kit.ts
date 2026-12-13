@@ -11,8 +11,9 @@ export function softPaintingGraphics(): PaintingGraphics {
     port,
     wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number) {
       const full = new Uint8Array(4 * canvasWidth * canvasHeight);
-      for (let y = 0; y < rect.h; y++) full.set(pixels.subarray(4 * y * rect.w, 4 * (y + 1) * rect.w), 4 * ((rect.y + y) * canvasWidth + rect.x));
-      return { tex: port.wrapExternal({ pixels: full, w: canvasWidth, h: canvasHeight, prec: "u8" }), free(): void {} };
+      const put = (px: Uint8Array, r: PaintingRect): void => { for (let y = 0; y < r.h; y++) full.set(px.subarray(4 * y * r.w, 4 * (y + 1) * r.w), 4 * ((r.y + y) * canvasWidth + r.x)); };
+      put(pixels, rect);
+      return { tex: port.wrapExternal({ pixels: full, w: canvasWidth, h: canvasHeight, prec: "u8" }), put, free(): void {} };
     },
   });
 }

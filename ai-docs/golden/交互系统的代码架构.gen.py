@@ -168,7 +168,7 @@ BASE = dict(title="工具的底座", where="base.ts 832 行 · openToolBase", sp
 TOOL = dict(title="工具类型和工具类型变体", where="tool.ts 291 行 · ToolClass", span=1.0,
             body=["一个工具类型 = 一到两个变体：模式工具的变体 mode（kind 五种）、快捷工具的变体 shortcut（kind：selection-based / direct-command）。每个变体明写自己是哪一种。",
                   "模式工具的变体上写的：begin（起手，交回一个手势）、handles（把手）、page（跟着选区的小页）、context（右键）、hover、tapBegins。",
-                  "手势（ToolGesture）上写的：frame（每一下）、typed（打数）、press / lift / more（多步和笔的收尾）、key、wheel、secondary、settled、lastStepEdit（马后炮）。"],
+                  "手势（ToolGesture）上写的：frame（每一下）、append（累加的手势：每一下交留下的和还会变的两截，不回到手势开头；画笔）、typed（打数）、press / lift / more（多步和笔的收尾）、key、wheel、secondary、settled、lastStepEdit（马后炮）。"],
             fill="#f3ecfa", stroke="#6b4fa0")
 SHARED = dict(title="全局只有一份的", where="default-selection.ts · select.ts · area-select.ts · select-extra.ts · context-menu.ts · typed-repeat.ts · handles.ts · key-hints.ts", span=1.0,
               body=["默认选择行为：点、Shift 点、Ctrl 点、Alt 点、双击、框选。各把工具里不写选的代码。",

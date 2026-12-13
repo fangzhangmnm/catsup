@@ -7,7 +7,8 @@
 // 这块画面上有两家在画（渲染引擎、画画内核）加这个文件（传薄层）。分工：每一家碰显卡之前把自己依赖的状态设好——
 //   渲染引擎把它记着的状态作废（它自己做）；画画内核设回它依赖的缺省（它自己做）；这个文件传贴图之前设好像素上传的那几样（下面的 store）。
 // 薄层怎么交：真的显卡收的是显卡上的贴图。这里留一张和画布一样大的贴图（画布大小变了就重建），每次只传薄层的那个矩形；
-//   用完把那个矩形清回透明（下一张薄层的矩形外面要是透明的）。
+//   用完把传过的那一块清回透明（下一张薄层的矩形外面要是透明的）。
+//   留着的那一张正被包着（绘制工单第 23 刀：开着的一笔从第一段包到封口，中间还会包别的）= 这一次另建一张，用完删。
 // 显卡画面丢了又恢复：薄层的那一张贴图跟着没了，下一次要用时发现它不是这块画面上的贴图了（isTexture），重建；内核自己的东西由内核的显卡接口重建。
 //   丢着的那一刻落层会抛，那一步被元婴退掉。
 import { sharedPaintingPort, type PaintingGraphics, type PaintingRect } from "../paint-blob/painting.ts";
@@ -23,6 +24,8 @@ export function sharedPaintingGraphics(context: () => unknown): () => PaintingGr
     try { shared = sharedPaintingPort(gl); } catch (e) { console.warn(`painting graphics: the paint kernel cannot use the renderer's WebGL2 (${e instanceof Error ? e.message : String(e)})`); return (made = null); }
     const port = shared.port;
     let layer: { readonly tex: WebGLTexture; readonly w: number; readonly h: number } | null = null;
+    /** 留着的那一张现在被谁包着。 */
+    let layerBusy = false;
     /** 传字节之前：像素上传的那几样设回缺省（渲染引擎会留下翻转、预乘、行长、像素缓冲区的绑定）。 */
     const store = (): void => {
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
@@ -30,10 +33,7 @@ export function sharedPaintingGraphics(context: () => unknown): () => PaintingGr
       gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_IMAGES, 0);
     };
     /** 一张和画布一样大的、全透明的贴图。 */
-    const layerOf = (w: number, h: number): WebGLTexture => {
-      if (layer && layer.w === w && layer.h === h && gl.isTexture(layer.tex)) return layer.tex;
-      if (layer && gl.isTexture(layer.tex)) gl.deleteTexture(layer.tex);
-      layer = null;
+    const blank = (w: number, h: number): WebGLTexture => {
       const tex = gl.createTexture();
       if (!tex) throw new Error("painting graphics: cannot make a texture");
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -42,6 +42,13 @@ export function sharedPaintingGraphics(context: () => unknown): () => PaintingGr
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.bindTexture(gl.TEXTURE_2D, null);
+      return tex;
+    };
+    const layerOf = (w: number, h: number): WebGLTexture => {
+      if (layer && layer.w === w && layer.h === h && gl.isTexture(layer.tex)) return layer.tex;
+      if (layer && gl.isTexture(layer.tex)) gl.deleteTexture(layer.tex);
+      layer = null;
+      const tex = blank(w, h);
       layer = { tex, w, h };
       return tex;
     };
@@ -55,9 +62,25 @@ export function sharedPaintingGraphics(context: () => unknown): () => PaintingGr
       port,
       textureOf: shared.textureOf,
       wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number) {
-        const tex = layerOf(canvasWidth, canvasHeight);
+        const own = layerBusy, tex = own ? blank(canvasWidth, canvasHeight) : layerOf(canvasWidth, canvasHeight);
+        if (!own) layerBusy = true;
         put(tex, rect, pixels);
-        return { tex: port.wrapExternal({ gl: tex, w: canvasWidth, h: canvasHeight, prec: "u8" }), free: (): void => { if (gl.isTexture(tex)) put(tex, rect, new Uint8Array(4 * rect.w * rect.h)); } };
+        let used: PaintingRect = rect, freed = false;   // 传过的那几块围着的矩形：用完清的是它
+        return {
+          tex: port.wrapExternal({ gl: tex, w: canvasWidth, h: canvasHeight, prec: "u8" }),
+          put: (px: Uint8Array, r: PaintingRect): void => {
+            put(tex, r, px);
+            const x = Math.min(used.x, r.x), y = Math.min(used.y, r.y);
+            used = { x, y, w: Math.max(used.x + used.w, r.x + r.w) - x, h: Math.max(used.y + used.h, r.y + r.h) - y };
+          },
+          free: (): void => {
+            if (freed) return;
+            freed = true;
+            if (own) { if (gl.isTexture(tex)) gl.deleteTexture(tex); return; }
+            layerBusy = false;
+            if (gl.isTexture(tex)) put(tex, used, new Uint8Array(4 * used.w * used.h));
+          },
+        };
       },
     }));
   };

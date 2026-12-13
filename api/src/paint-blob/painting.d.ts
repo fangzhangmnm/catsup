@@ -3,6 +3,7 @@ import { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/paintin
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
+import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
  *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
  *  textureOf = 内核合成好的一张图背后的贴图对象（宿主直接拿它取样，不读回）。内核每次碰显卡之前自己把依赖的状态设好；宿主那边自己作废它记着的状态。 */
@@ -23,13 +24,17 @@ export interface PaintingRect {
 export interface PaintingGraphics {
     readonly port: Gl2Port;
     /** 把一张薄层包成这个显卡接口上的一张和画布一样大的图。pixels = 矩形 rect 里的像素（预乘 RGBA、每通道 8 位、照行排、第 0 行在上），矩形外面是透明的。
-     *  交回的图只在 free() 之前有效；一次只包一张。 */
-    wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number): {
-        readonly tex: ExternalTexture;
-        free(): void;
-    };
+     *  交回的图只在 free() 之前有效；可以同时包着几张（开着的一笔一直包着一张，中间还会包别的）。
+     *  put = 把这张图上的一个矩形换成给的像素（同一种格式；开着的一笔每一段只传新碰到的那一块）。 */
+    wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number): WrappedThinLayer;
     /** 这个显卡接口建在别人的显卡画面上（和渲染引擎共用）才有：内核合成好的一张图在那块画面上的贴图对象。有它 = pictureOnGraphics() 交得出东西。 */
     readonly textureOf?: (composited: Composited) => unknown;
+}
+/** 包好的一张薄层（PaintingGraphics.wrap 交回的）。 */
+export interface WrappedThinLayer {
+    readonly tex: ExternalTexture;
+    put(pixels: Uint8Array, rect: PaintingRect): void;
+    free(): void;
 }
 export interface PaintingOpts {
     /** 写进 ora 的那一句「谁写的」。 */
@@ -75,6 +80,11 @@ export declare class Painting implements WorkpieceBlob {
     private _meta;
     private _open;
     private _marks;
+    /** 开着的一笔；这一步里它的账；每个记号立的时候账有多长（和 _marks 一样长）；上一次发布以来它动过。 */
+    private _stroke;
+    private _log;
+    private _logMarks;
+    private _strokePub;
     /** 上一次发布时停在哪；作废过 = 位置的账断了，下一次发布照「内容变了」报。 */
     private _pubPos;
     private _pubUnknown;
@@ -165,8 +175,29 @@ export declare class Painting implements WorkpieceBlob {
     private _warp;
     /** 画布长大：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
     private _resize;
-    /** 落一张薄层：档口的 host 方式，一次 = 内核封的一步。 */
+    /** 现在的那个图层（档口要的那一层）。 */
+    private _leaf;
+    /** 一个矩形和每个 texel 的 coverage（land 的检查）：交回有 coverage 的 texel 围着的那一块（画布坐标）；全是 0 = null。 */
+    private _coverageOf;
+    /** 一笔的一段：并进开着的一笔（文件头「开着的一笔」）。pen 和开着的那一笔不一样 = 开着的那一笔先落进图层。 */
     private _land;
+    /** 开着的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔 = 全是 0。只读。
+     *  给接着攒的人用（绘制系统：读出来当小库 tip-coverage 的 from，算出来的总数再 land 回来）。 */
+    strokeCoverageAt(pen: string, cells: ArrayLike<number>): Float32Array;
+    /** 把一张包好的薄层落进现在的那个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
+    private _bake;
+    /** 开着的一笔在显卡上的那一张（没包 = 照 box 整块包；包着 = 只传还没传的那一块）。没有开着的一笔、它还是空的 = null。要显卡接口在（叫之前 _boardOf() 过）。 */
+    private _strokeWrapped;
+    /** 合成时盖在图层上的薄层：开着的一笔（和它落进图层时交给内核的是同一张、同一种输入）。 */
+    private _overlays;
+    /** 开着的一笔落进图层（内核封的一步），记进账。没有开着的一笔 = 什么都不做。落不成 = 抛，这一笔照旧开着。 */
+    private _flushStroke;
+    /** 开内核的令牌，不向撤销库报（开着的一笔落进图层时用：写在哪一块，这一笔的每条 land 已经报过）。 */
+    private _beginInner;
+    /** 开着的一笔的账退到只剩 to 条。 */
+    private _rewindLog;
+    /** 开着的一笔和它的账都不要了（作废、放掉内核）。 */
+    private _forgetStroke;
     private _encode;
     private _build;
     /** 放掉内核：图块还给图块池（照 src/paint/board.ts 的 dispose：换 1×1 空根 + 清栈 + 图块账退租）。 */
@@ -186,4 +217,50 @@ export declare class Painting implements WorkpieceBlob {
     /** 不许漏报，可以多报（大刀第四刀第 2 节）：令牌开着（笔没抬）= 两种问法都报变了，算不算画面看这个令牌是不是内容的。 */
     private _changes;
 }
+/** 画画内核的一支笔的预设（和画画软件笔架上的一支是同一种记录：spacing、sizeCoeff、flowCoeff、opaCoeff、pressureGamma、pressureCurve、pressureLPF、taper、smooth……）。
+ *  这里不看里面，原样交给内核的 resolveBrush（没写的照内核的缺省）。 */
+export type KernelBrushPreset = NonNullable<NonNullable<Parameters<typeof resolveBrush>[0]>["preset"]>;
+/** 空间里的一条路（内核 StrokePath 的样子）：count 个点，每个点 3 个坐标和一个压感；前 frozenCount 个点不会再变。 */
+export interface StrokeFeelPath {
+    readonly dim: 3;
+    readonly count: number;
+    coord(i: number, k: number): number;
+    pressure(i: number): number;
+    /** 第 i 个点和它前一个点之间不连（落点跳到了别处）：两头之间不插笔尖、这一段不算进走了多远。 */
+    breakBefore(i: number): boolean;
+    readonly frozenCount: number;
+}
+/** 把屏幕上平滑好的中心线落成空间里的一条路（内核 PathPlacer 的样子）。 */
+export interface StrokeFeelPlacer {
+    readonly dim: 3;
+    /** 路的坐标里一个 texel 多大（空间里的长度）：间距最少半个、笔尖最小半个。 */
+    readonly unit: number;
+    /** 中心线 = 屏幕上的 count 个点（cx、cy）和压感（cp），前 frozenCount 个不会再变。每次要走步之前叫一次；路上的点可以比中心线上的多。 */
+    place(cx: readonly number[], cy: readonly number[], cp: readonly number[], count: number, frozenCount: number): StrokeFeelPath;
+}
+/** 屏幕上的一个输入点：位置（屏幕像素）、压感（0–1）、时间（毫秒；平滑只用这一个钟，null = 没有钟）。 */
+export interface StrokeFeelSample {
+    readonly x: number;
+    readonly y: number;
+    readonly pressure: number;
+    readonly time: number | null;
+}
+export interface KernelStrokeFeel {
+    add(sample: StrokeFeelSample): void;
+    /** 到现在为止的笔尖，照先后：data 一颗 5 个数（x、y、z，直径，浓度 0–1）。前 frozen 颗已经定型：以后每次问（含抬笔之后）这几颗逐位不变。抬笔之后 frozen = count。 */
+    tips(): {
+        readonly count: number;
+        readonly frozen: number;
+        readonly data: Float64Array;
+    };
+    /** 抬笔：平滑收尾、量总长（收笔渐细）。之后不再 add。 */
+    finish(): void;
+}
+/** 开一笔的手感。size = 这一笔在空间里的直径（落笔那一刻定，一笔之内不变）；first = 落笔的那个点。 */
+export declare function openKernelStrokeFeel(o: {
+    readonly preset: KernelBrushPreset | null;
+    readonly size: number;
+    readonly placer: StrokeFeelPlacer;
+    readonly first: StrokeFeelSample;
+}): KernelStrokeFeel;
 export {};

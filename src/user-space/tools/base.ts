@@ -557,14 +557,24 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     }
   };
   /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
+  /** 累加的手势（ToolGesture.append）：记号跟着留下的调用往前走，每一帧只退掉上一帧的 tail；别的照旧。 */
   const rerun = (): void => {
     if (!g) return;
     try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     const ctx = ctxOf();
-    const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing, g.last) : g.gesture.frame(ctx, g.last);
     const comments: CommandComment[] = [];
     try {
-      if (calls) for (const c of calls) { doc.appendCall(c); comments.push(...doc.lastComments()); }
+      if (g.gesture.append) {   // 累加的手势（绘制工单第 23 刀）：g.mark 跟着留下的调用往前走——上面退回的是上一帧立的记号，只退掉上一帧的 tail
+        const a = g.gesture.append(ctx, g.last);
+        if (a) {
+          for (const c of a.keep) { doc.appendCall(c); comments.push(...doc.lastComments()); }
+          if (a.keep.length) g.mark = doc.insertMark();
+          if (a.tail) for (const c of a.tail) { doc.appendCall(c); comments.push(...doc.lastComments()); }
+        }
+      } else {
+        const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing, g.last) : g.gesture.frame(ctx, g.last);
+        if (calls) for (const c of calls) { doc.appendCall(c); comments.push(...doc.lastComments()); }
+      }
       doc.publishFrame();
     } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     g.comments = comments;
