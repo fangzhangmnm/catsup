@@ -194,7 +194,7 @@
       "tenants": []
     },
     "proportional": {
-      "fields": ["connected", "enabled", "falloff", "projected", "size"],
+      "fields": ["connected", "enabled", "falloff", "opacity", "projected", "size"],
       "tenants": []
     },
     "reference_window": {
