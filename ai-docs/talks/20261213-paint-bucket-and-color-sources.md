@@ -144,3 +144,19 @@ Fable 的说法（没拍）：
 Fable 的说法（没拍）：合适。定义域 = 这个物体的元素（整个物体、face、edge、point、corner、表面上的一点），值域 = 颜色、一个数、一段文字；逐图元的在代数拓扑里叫 k-cochain（仓里已有 selection cohomology 的说法），map 是连同逐点的 field 的总称；图形学本来就说 density map、height map；UV map、`image_mapping` 是同一家的词；和 `InteractionField` 不撞。要注意：口语里「xx map」常指那张图，用语规范里把定义写死（图只是三种载体之一）；代码里不叫裸的 `Map`；中文不翻译；texture 只留在渲染引擎的接口上。
 
 等 user 确认：官方词定成 map、中文不翻译；UV map 算不算其中一种。
+
+## 十三、第十一轮：语义 = 三次元的词汇；什么土长草的知识归 material（user 12-13，纠正 AI）
+
+> 「长草你没get对，和希灵帝国对齐会是这样的。直接读erosion brush的sediment map，rock, nutrition之类的啊。然后关于什么土壤会长草这个知识是归material的」
+> 「然后想一下diorama怎么做草。如果你还是想着几张贴图控制一些好控制的东西那就是我想要steer user away的东西了。不是从能画什么，然后长出接口，然后刷对应的map，那就是specular, diffuse。但是我们bodypaint/material designer用的map都是“corrosion”“有没有上漆”之类的。或者说回到那个小说的例子就是我们可以写一些很fancy的语义，但是引擎因为技术原因没法实现它，最后只能映射到草的长度之类的上面——但是，嗯又回到我那个永生的梦想了——下一代引擎可以读同样的东西做出更真实的画面」
+> 「语义的意思就是尽量把图形学的技术词汇给屏蔽掉。变成三次元的词汇」
+
+定了的（user 的话）：map 是三次元的词（sediment、rock、nutrition、corrosion、有没有上漆），不是从引擎能画什么长出来的参数（specular、diffuse）；「什么土壤会长草」这类知识归 material；引擎做不到时落到草的长度之类上，下一代引擎读同一份文件能做得更真。
+
+AI 错的：第九轮把 `grass` 写成「一个数的场，修改器照它撒草叶」，是渲染参数换了个名字。
+
+Fable 的说法（没拍）：
+- map = 关于表面的一件三次元的事实；material = 这种状态的物质看起来是什么样的知识，读 map、算出今天的引擎要的技术量；技术量（草的密度和长度、roughness、specular、normal）不进文件、不给人刷；引擎和画风 = 今天做得到多少；没用上、只粗略用上的 map 要披露（照 `lookGaps` 的做法）。
+- diorama：人说明地是什么、选一包草粉铺上去；疏密和杂色在草粉里。战锤涂装、Houdini 侵蚀节点的层（sediment、debris、flow、bedrock）同理。
+- 改口两处：`src/minccino/material/` 的骨架不先删（它照 10-27、10-29 写的，文件里是语义通道加工艺标签、PBR 的槽只在引擎里，方向一致），设计 material 时当底稿重看；12-09 数据契约里「以后的 roughness、normal……尽量用 Principled BSDF 上的叫法」和这个方向相反。
+- 两个问题：词是开放的会散（同一件事 `corrosion` / `rust`），要一份小的官方词表做核心，放什么词由 user 定；判据 = 不懂图形学的模型师听不听得懂、现实里摸不摸得到。
