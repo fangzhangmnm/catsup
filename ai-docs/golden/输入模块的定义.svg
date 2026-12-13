@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="3876" viewBox="0 0 1560 3876" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="3894" viewBox="0 0 1560 3894" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
 <defs><marker id="a1f5fbf" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5fbf"/></marker><marker id="ac8660a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c8660a"/></marker><marker id="a2e7d32" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker><marker id="a666" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#666"/></marker></defs>
-<rect width="1560" height="3876" fill="#fcfcfa"/>
+<rect width="1560" height="3894" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 输入模块的定义</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">输入模块 = 硬件驱动层（src/user-space/input-devices/）+ 中心化抽象层（src/user-space/input-abstraction/，唯一入口 index.ts；外面只从这里取）。吃进设备事件，交出和设备无关的语义；下游（交互内核、工具的底座、工具）不认设备。as-of 2026-12-11（v0.23.64，施工单第 19 刀）。</text>
 <text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">这张是定义（要成为的样子）：实框 = 现在程序里有的，虚框 = 定义里有、程序里还没有；红字「现在：」= 程序现在和定义不一样的地方。交出去的语义里标〔AI 拟〕的名字没定。</text>
@@ -485,15 +485,16 @@
 <text x="1056.0" y="3511.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（锁还是离合器没拍）。取消、全部落定用哪颗键没定。</text>
 <text x="1056.0" y="3534.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">框选在 VR 里没有（屏幕上的矩形是桌面特例）。</text>
 <text x="24.0" y="3637.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">九、规矩</text>
-<rect x="24.0" y="3649.0" width="871.5" height="171.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<rect x="24.0" y="3649.0" width="871.5" height="189.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
 <text x="36.0" y="3671.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">谁不许知道什么</text>
-<text x="36.0" y="3693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核、工具的底座、工具：不量点按容差，不读压力（画画的一笔读原样压力除外）；可以照这一下的设备、用户手上有什么分规则，分法只写在立</text>
-<text x="36.0" y="3711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">场表。交互范式是纯概念、不进机制（user 11-30、12-11）。</text>
-<text x="36.0" y="3734.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">中心化抽象层只归类，从不做事：弹菜单、转视角、撤销、关菜单都是下层给音位的意思（user 12-11 讨论；12-11 的长按 bug = 这一层做了事）。</text>
-<text x="36.0" y="3757.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入模块：不认识工具名、不认识交互内核；工具的音系由工具声明（第五节）。</text>
-<text x="36.0" y="3780.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘整页只在输入模块里听；指令接口（MCP）不走输入模块。</text>
-<text x="36.0" y="3803.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入设备模型两笔之间可以变，一笔当中不变（user 12-11）：比如一支笔报不报压感，要等压力变过一次才知道，下一笔起才归成「笔」。</text>
-<rect x="913.5" y="3649.0" width="622.5" height="171.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="3693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交互内核、工具的底座、工具：不量点按容差，不拿压力分手势（压力是数据，工具可以读，比如画笔；重按算不算音位照工具的音系在输入抽象层判；1</text>
+<text x="36.0" y="3711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">2-12 拿掉「不读压力」）；可以照这一下的设备、用户手上有什么分规则，分法只写在立场表。交互范式是纯概念、不进机制（user 11-30、12-11）</text>
+<text x="36.0" y="3729.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
+<text x="36.0" y="3752.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">中心化抽象层只归类，从不做事：弹菜单、转视角、撤销、关菜单都是下层给音位的意思（user 12-11 讨论；12-11 的长按 bug = 这一层做了事）。</text>
+<text x="36.0" y="3775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入模块：不认识工具名、不认识交互内核；工具的音系由工具声明（第五节）。</text>
+<text x="36.0" y="3798.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘整页只在输入模块里听；指令接口（MCP）不走输入模块。</text>
+<text x="36.0" y="3821.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入设备模型两笔之间可以变，一笔当中不变（user 12-11）：比如一支笔报不报压感，要等压力变过一次才知道，下一笔起才归成「笔」。</text>
+<rect x="913.5" y="3649.0" width="622.5" height="189.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
 <text x="925.5" y="3671.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">没定的</text>
 <text x="925.5" y="3693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">移动、挤出这一族的「轻点 = 选、轻按把手 = 拖」（user 10-24 的「笔轻 = 选、重 = 抓」）要不要在</text>
 <text x="925.5" y="3711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">第四节单分一种。</text>
@@ -501,5 +502,5 @@
 <text x="925.5" y="3757.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">弹菜单和窗口怎么分：画进了第七节（AI 拟，等 user 看）。</text>
 <text x="925.5" y="3780.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">第六节「拖」写着带 delta，代码里拖交的是绝对位置，拖了多少由工具拿按下那一下和现在这一下的射线</text>
 <text x="925.5" y="3798.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">自己算（总量，不是每一下的增量）；图照哪边改没定。</text>
-<text x="24.0" y="3850.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每种设备的手感数值（手感表 controller/feel.ts）、键位（键表）、交互内核怎么用这些语义（《交互系统的代码架构》《交互的规则》）。生成脚本 = 同名的 .gen.py。2026-12-11 Claude Opus 5.5。</text>
+<text x="24.0" y="3868.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每种设备的手感数值（手感表 controller/feel.ts）、键位（键表）、交互内核怎么用这些语义（《交互系统的代码架构》《交互的规则》）。生成脚本 = 同名的 .gen.py。2026-12-11 Claude Opus 5.5。</text>
 </svg>
