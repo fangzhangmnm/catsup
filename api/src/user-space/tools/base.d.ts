@@ -9,7 +9,7 @@ import type { SnapCache } from "../../systems/snap/cache.ts";
 import type { Classified } from "../input-abstraction/index.ts";
 import { type OptionValue } from "../../controller/tool-options.ts";
 import { type HandleFrame } from "./handles.ts";
-import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx } from "./tool.ts";
+import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, type PointerSample, type RawPointerSample, type ModeToolVariant, type ToolClass, type ToolPage, type ToolPremise, type SelectionWindowItem, type ToolCtx } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { type EntryDevice, type Phonology } from "../input-abstraction/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
@@ -95,6 +95,15 @@ export interface ToolState {
     };
     /** 正等着改轴的那一下（点了改轴钮、Ctrl + .）。 */
     readonly axisEdit: boolean;
+    /** 手上的工具（进着 ④ 快捷工具 = 那一把）这一刻前提没满足、整把用不了（界面把光标打叉）；手势里 = false。绘制工单第 21 刀。 */
+    readonly blocked: boolean;
+    /** 工具护栏的内容（绘制工单第 21 刀）：按下、进快捷工具被前提拦住的那一下交的；n 每交一次加一；tool = 哪把工具的前提。收的时机见文件头。没有 = null。 */
+    readonly guard: null | {
+        readonly n: number;
+        readonly tool: string;
+        readonly why: string;
+        readonly consent: ToolPremise["consent"] | null;
+    };
 }
 /** 画面上的标记那五栏（UX 表第 37 件）：去处是画面，不是界面零件。读它的只有交互外围的翻译（src/user-space/interaction/periphery/marks.ts），从 base.marks 读。 */
 export type ToolMarks = Pick<ToolState, "snap" | "guides" | "handles" | "area" | "preselect">;
@@ -163,6 +172,8 @@ export interface ToolBase {
         readonly ctrl: boolean;
         readonly alt: boolean;
     }): boolean;
+    /** 收起工具护栏（点了 consent：交互内核先读 state.guard.consent、叫这个、再照 consent 做）。没有 = 什么都不做。 */
+    dismissGuard(): void;
     /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
     layerChanged(): void;
     /** 给界面那一侧的状态（没有画面上的标记那五栏）。 */

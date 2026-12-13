@@ -84,7 +84,7 @@ UI_WIDGETS = dict(title="界面小部件", where="src/app/ui/ · tool-rail（工
                         "树形列表（只画看得见的行、拖、右键）在界面零件库 @internal/workbench-elements（2026-12-07 搬过去），适配器直接用。",
                         "排版的规则和 DOM 的画法分开（tool-rail 的 ToolRailModel、pinned-page-placement、anchored-placement 都不碰 DOM），VR 换一种画法时规则不抄第二份。"],
                   fill="#f4f4f4")
-ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · on-screen-keys · tool-config · last-step-edit · dialog（弹窗）· context-popup · view-column · canvas-cursor · hierarchy（层级窗口）· object-window（物件设置窗口）；入口 mountUiAdapter",
+ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar · on-screen-keys · tool-config · last-step-edit · dialog（弹窗）· tool-guard（工具护栏）· context-popup · view-column · canvas-cursor · hierarchy（层级窗口）· object-window（物件设置窗口）；入口 mountUiAdapter",
                body=["界面这一侧唯一认识接口的地方。只做两件事：display 的一栏变了 → 换零件的样子；人点了、改了、拖了 → act / set / drag / list。",
                      "可以记排版、判断「是点还是拖」。不读文档、不跑命令、不写工作台、不判断能不能做、不拼提示行的话。"],
                fill="#e8f0fb", stroke=BLUE)
@@ -101,7 +101,7 @@ y = y1_bottom + ARROW_GAP
 y_port_label = y - ARROW_GAP
 y = band(y - 6, "二、交互对外的口", "接口上只过数据，不过函数。改成员先报 user。")
 UI_IF = dict(title="交互内核和界面之间的抽象接口（六个成员）", where="src/user-space/interaction/ui-interface.ts · InteractionUiInterface", span=1.6,
-             body=["display：界面要显示的状态，一份算出来的只读数据，十六栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、dialog（弹窗：一条即时命令跑之前先填参数；没开 = null）、document（开着的文档）、windows（浮窗的钮）、refused（做不了）、lists（清单：一张一格，窗没开 = null；现在只有层级）、object（物件设置窗口：盯着的是谁、一节一节的字段；窗没开 = null）。",
+             body=["display：界面要显示的状态，一份算出来的只读数据，十六栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、pointerBlocked（光标打叉）、toolGuard（工具护栏：一句为什么 + 一颗 consent 钮；没有 = null）、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、dialog（弹窗：一条即时命令跑之前先填参数；没开 = null）、document（开着的文档）、windows（浮窗的钮）、refused（做不了）、lists（清单：一张一格，窗没开 = null；现在只有层级）、object（物件设置窗口：盯着的是谁、一节一节的字段；窗没开 = null）。",
                    "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值)：改一个用户配置字段；配置组写保留的名字 = 马后炮的一个参数、物件设置窗口的一格（落成一条命令，不进配置）。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。list(哪张清单, 动作)：清单里一行上的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面、右键；窗上的：标题栏的开关、换页；2026-12-06 加的，12-07 补）。"],
              fill="#fff7e0", stroke="#b58900", sw=2.2)
 IN_IF = dict(title="输入的口（十个成员）", where="src/user-space/input-abstraction/index.ts · InputReceiver；交互内核的 kernel.input 实现它", span=1.0,
@@ -130,6 +130,7 @@ KERNEL = dict(title="交互内核", where="kernel.ts 483 行 · actions.ts 371 �
                     "一下滚轮归谁，一处定：手势里的工具 → 手上那把工具标着 wheel 的那一格 → 软选择的半径 → 缩放。",
                     "set 分路：一把工具的配置组 / 共享的配置组 → 工作台的配置；马后炮的保留组 → 马后炮模块（把历史最上面那一步换参数重做；记着能再做一次的那一步）。",
                     "弹窗（dialog.ts，2026-12-12）：一条即时命令声明了「跑之前先填参数」= 点它开弹窗。弹窗开着 = 文档里一个开着的手势（不经底座）：改一格 = 回到记号、换参数重跑；确定 = 落定成一步；取消 = 像没做过。它开着时「确定」「取消」先归它，别的键、指针、右键、别的交互操作项都不收；界面那一侧照它叫窗口系统把别的浮窗藏起、关了复原。",
+                    "工具的前提（2026-12-12）：整把工具这一刻能不能用只在底座问（工具类型的 premise，加底座自带的「基于选区的快捷工具要有选区」）。交互内核只把底座的两样翻成 display：打叉 → pointerBlocked，被拦的那一下交的内容 → toolGuard；点 consent = 护栏收、照那一份走点一项即时命令的同一个入口（一串调用落定成一步，或者开弹窗）；「取消」排在菜单之后先收护栏。",
                     "相机手势写工作台的相机键，不经底座。右键弹出、跟着选区的小页钉在屏幕上的哪里（pinOf）在这里算。"],
               fill="#eaf5ea", stroke=GREEN, sw=2.2)
 PERIPHERY = dict(title="交互外围", where="periphery/marks.ts 67 行", span=0.75,

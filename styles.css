@@ -762,6 +762,14 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .left-dial, .fader-bank { position: fixed; z-index: 6; left: calc(76px + var(--safe-left, 0px)); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; width: 40px; box-sizing: border-box;
   background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }   /* 左栏 dial = WeebPaint .left-sidebar 那张卡片（left-dial.ts；2026-10-29 Opus） */
 .left-dial[hidden], .left-dial-slot[hidden] { display: none; }
+/* 工具护栏（绘制工单第 21 刀，src/user-space/ui-adapter/tool-guard.ts）：画布上面居中的一条横幅，一句为什么 + 一颗 consent 钮。不是模态：横幅自己不接指针，只有钮接 */
+.tool-guard { position: fixed; z-index: 6; top: calc(52px + var(--safe-top, 0px)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(560px, calc(100vw - 180px)); box-sizing: border-box;
+  padding: 6px 8px 6px 12px; border: 1px solid var(--warn, #b7791f); border-radius: 10px; background: var(--glass-strong); backdrop-filter: blur(8px); color: var(--ink); font-size: var(--fs-body); line-height: var(--lh-text); pointer-events: none; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.tool-guard[hidden], .tool-guard-consent[hidden] { display: none; }
+.tool-guard::before { content: ""; flex: none; width: 4px; align-self: stretch; border-radius: 2px; background: var(--warn, #b7791f); margin-right: -2px; }
+.tool-guard-consent { pointer-events: auto; flex: none; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--accent); border-radius: var(--field-r); background: var(--accent); color: #fff; font: inherit; cursor: var(--cur-arrow, pointer); white-space: nowrap; }
+.tool-guard.flash { animation: tool-guard-flash .45s ease-out; }
+@keyframes tool-guard-flash { 0% { transform: translateX(-50%) translateY(-6px); opacity: .2; } 100% { transform: translateX(-50%); opacity: 1; } }
 /* 推子组（模式工具的推子组；绘制工单第 19 刀，src/app/ui/fader-bank.ts）：和老程序的左栏 dial 同一张毛玻璃卡片，左栏右边竖着居中；一根 = 竖滑条 + 下面一行小字；默认两根，多的在最下面的「…」里 */
 .fader-bank[hidden], .fader-bank .fader[hidden], .fader-bank .fader-more[hidden] { display: none; }
 .fader-bank { width: 44px; }

@@ -29,6 +29,7 @@ import { hierarchyPart } from "./hierarchy.ts";
 import { objectWindowPart } from "./object-window.ts";
 import { viewSettingsPart } from "./view-settings.ts";
 import { dialogPart } from "./dialog.ts";
+import { toolGuardPart } from "./tool-guard.ts";
 
 export type { AdapterPart } from "./part.ts";
 
@@ -186,6 +187,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     viewColumnPart({ ui, root: p.viewColumn }),
     viewSettingsPart({ ui, beside: p.viewColumn }),   // 视图设置那扇窗（画风工单第 3 刀，2026-12-10）
     dialogPart({ ui, beside: p.viewColumn }),   // 弹窗（绘制工单第 20 刀，2026-12-12）
+    toolGuardPart(ui, p.stage),   // 工具护栏：画布上面居中的横幅（绘制工单第 21 刀，2026-12-12）
     toolConfigPart(ui, p.dashboard),
     lastStepEditPart(ui, p.dashboard),
   ];

@@ -78,7 +78,7 @@ import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
 import { paintSections } from "./object-sections/paint.ts";
 import { openModeBar } from "./mode-bar.ts";
-import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -188,7 +188,7 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "paintTarget"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "paintTarget"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -503,6 +503,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       pointerIcon: cursorTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 有自己光标的工具拿在手上（或者进着它的快捷工具）= 光标换成它的那一张（按图标名查图标库的热点表）
       pointerBadge: (() => { const id = st.shortcutTool ?? st.tool, icon = toolFace(id).icon; return cursorTools.has(id) || icon === "select" ? null : icon; })(),   // 带把手的工具：箭头 + 右下角标（选择本身不挂）
+      pointerBlocked: st.blocked && !dialog.now(),   // 工具的前提没满足（底座问的）：光标打叉
+      toolGuard: st.guard && !dialog.now() ? { n: st.guard.n, text: st.guard.why, consent: st.guard.consent ? { id: TOOL_GUARD_CONSENT, label: st.guard.consent.label, ...(st.guard.consent.icon ? { icon: st.guard.consent.icon } : {}) } : null } : null,   // 工具护栏：底座交的那一份；弹窗开着时不露
       status: { text: note ?? st.hint, keys: dialog.now() ? DIALOG_KEYS : st.keys.map((k) => ({ keys: k.keys, does: k.does })), locks: st.locks, typing: st.typing },   // 弹窗开着：按键提示只有它的两样
       refused: refused && note === refused.text ? refused : null,
       chrome: chromeHidden ? "hidden" : "shown",
@@ -579,6 +581,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (dialog.now() && !actsDuringDialog(id)) { heldByDialog(); return; }
       if (id === LAST_STEP_EDIT_OPEN || id === LAST_STEP_EDIT_FOLD) { lastStep.setOpen(id === LAST_STEP_EDIT_OPEN); stale = true; return; }
       if (id === LAST_STEP_EDIT_DISMISS) { lastStep.dismiss(); stale = true; return; }
+      if (id === TOOL_GUARD_CONSENT) {   // 工具护栏上的 consent 钮：护栏收起，照那一份做（一串调用落定成一步，或者开弹窗）——和点一项即时命令同一个入口
+        const c = base.state.guard?.consent;
+        if (!c) return;
+        base.dismissGuard();
+        actions.item({ id: TOOL_GUARD_CONSENT, label: c.label, ...(c.calls ? { calls: () => c.calls!() } : {}), ...(c.dialog ? { dialog: () => c.dialog!() } : {}), ...(c.lastStepEdit ? { lastStepEdit: () => c.lastStepEdit!() } : {}), ...(c.afterDone ? { afterDone: () => c.afterDone!() } : {}) });
+        stale = true; return;
+      }
       if (id.startsWith("popup:")) {
         const it = popup?.run.get(id);
         if (!it) return;   // 那一份已经作废，或者点的是点开一组的那一行
@@ -643,6 +652,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   // 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：照 golden《输入模块的定义》第七节的先后认——
   //   ⓪ 弹窗开着（绘制工单第 20 刀）：确定 = 落定、取消 = 像没做过，排在最前。
 //   ① 旁边的小窗（beside）：只认文档的动作，确定、取消都不是 → 不接。② 菜单开着：取消 = 关菜单。
+  //   ②½ 取消：没有手势、工具护栏亮着 = 收起工具护栏（绘制工单第 21 刀）。
   //   ③ 取消：没有手势、马后炮亮着 = 收起马后炮（第 21 刀）。
   //   ③ 手势开着：工具的 gesture.key 只认键（插入拖着时 I / B / O），不认这两个音位，直接往下。④ 马后炮亮着：确定 = 收起。
   //   ⑤ 键表 + 上下文认成动作（resolvePhoneme；取消 = 退一层）。⑥ 都不认：交底座（确定 = 落定、取消 = 取消这一下 / 丢改过的轴 / 退出快捷工具）。
@@ -660,6 +670,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (dialog.now()) { say(dialog.cancel()); stale = true; return; }   // ⓪ 弹窗开着：取消 = 像没做过
     if (e.beside) return;
     if (popup) { setPopup(null); return; }   // ② 弹出的东西开着：取消只关它
+    if (!base.state.gesture && base.state.guard) { base.dismissGuard(); stale = true; return; }   // ②½ 工具护栏亮着（绘制工单第 21 刀）：取消只收它
     // ③ 没有手势、马后炮亮着 = 收起马后炮，右下只剩工具的仪表盘（输入模块施工单第 21 刀；user 12-11「esc先后一层一层关，先右键」「马后炮esc收之后变成马前炮（仪表盘）」）。
     //    手势里不走这一条：取消照旧取消这一下。
     if (!base.state.gesture && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
