@@ -75,6 +75,8 @@ export declare function createFloatWin(spec: {
         };
     };
     winClass?: string;
+    /** 弹窗开着时这扇窗留着（不写 = 藏起、关了复原；float-host ④）。 */
+    keepDuringDialog?: true;
     /** 标题栏上关闭钮左边的几颗钮：宿主建好递进来，点了做什么归宿主；按在它们上面不拖窗。只放管整扇窗的钮；只属于某一页的钮放进那一页里（2026-12-10 user：「那么应该在tab里面而不是借tab的空间，这样容易误导」）。 */
     tools?: readonly HTMLElement[];
 }): FloatWin;

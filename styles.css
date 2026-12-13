@@ -706,6 +706,13 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 /* 浮窗标题 = 下拉（user 10-30「窗口名字就是下拉」）：「层级 ▾」，点开换页；只占标题那一小块，不拖窗 */
 /* 一键藏起所有窗（ui/hide-windows.ts；四指轻点 / \ 键）：窗口自己的开关不动，样式藏掉 */
 html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden wp-reference-window { display: none !important; }
+/* 弹窗开着时不留的浮窗藏起（src/app/ui/float-host.ts ④；绘制工单第 20 刀） */
+.held-for-dialog { display: none !important; }
+/* 弹窗：窗底下的一句为什么、确定和取消 */
+.dialog-pane { display: flex; flex-direction: column; gap: var(--gap-section); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.dialog-actions button { height: var(--field-h); padding: 0 12px; border-radius: var(--field-r); border: 1px solid var(--line, #d4d4d8); background: transparent; color: inherit; font-size: var(--fs-body); cursor: var(--cur-arrow, default); }
+.dialog-actions button.is-primary { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
 .float-title-menu { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; font: inherit; padding: 2px 6px; margin-left: -6px; border-radius: 6px; cursor: var(--cur-arrow, pointer); }
 .float-title-menu:hover { background: var(--hover); }
 /* 标题是下拉的窗：下拉只占字那么宽、关闭钮靠右，中间空着的那段 = 拖把（user 10-30「dropdown占满整个width那窗口没法拖动了」：下拉本身不起拖，占满就没地方抓）。 */

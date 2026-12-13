@@ -1,0 +1,40 @@
+import type { ApiCall } from "../../systems/api/index.ts";
+import type { OptionValue } from "../../controller/tool-options.ts";
+import type { LastStepEdit } from "../tools/tool.ts";
+/** 弹窗用到的文档的口（都是文档现成的手势的口）。 */
+export interface DialogDoc {
+    readonly gestureOpen: boolean;
+    beginGesture(label: string): void;
+    insertMark(): number;
+    rollbackToMark(mark: number): void;
+    appendCall(call: ApiCall): unknown;
+    publishFrame(): void;
+    commitGesture(): "committed" | "nothing";
+    cancelGesture(): void;
+}
+/** 弹窗这一刻的样子（交互内核照它拼 display.dialog）。 */
+export interface DialogNow {
+    /** 每开一扇换一个数。 */
+    readonly n: number;
+    readonly title: string;
+    readonly fields: LastStepEdit["fields"];
+    readonly values: Readonly<Record<string, OptionValue>>;
+    /** 照现在这组值做不成时的一句为什么；做得成 = null。 */
+    readonly note: string | null;
+}
+export interface DialogModule {
+    /** 现在的样子；没开 = null。 */
+    now(): DialogNow | null;
+    /** 开一扇。交回 null = 开了；开不了 = 一句为什么（已经有手势开着、已经有一扇开着）。afterDone = 确定并且真的落定了一步之后叫一次。 */
+    open(edit: LastStepEdit, afterDone?: () => void): string | null;
+    /** 人改了一格：回到记号、换参数重跑、发布一帧。没开、值没变 = 什么都不做。 */
+    change(key: string, value: OptionValue): void;
+    /** 确定。交回 { closed, said }：closed = 弹窗关了没有；said = 要在提示行说的一句（"" = 不说）。 */
+    confirm(): {
+        readonly closed: boolean;
+        readonly said: string;
+    };
+    /** 取消：像没做过。交回要在提示行说的一句。 */
+    cancel(): string;
+}
+export declare function openDialogModule(doc: DialogDoc): DialogModule;
