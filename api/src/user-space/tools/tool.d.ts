@@ -299,11 +299,32 @@ export type ShortcutToolVariant = {
 } | {
     readonly kind: "direct-command";
 };
+/**
+ * 工具的前提没满足时交的那一份（绘制工单第 20 刀之后的第 21 刀，2026-12-12；工具护栏 = 用语规范 H35）：why = 一句为什么；
+ * consent = 一颗钮，人点了 = 照它做（一串调用落定成一步，或者先开一扇弹窗填参数；和右键里的一项即时命令同一个形状，走同一个入口）。不写 consent = 只说为什么。
+ * 这一下代价大（很卡、相对不可逆）也是这个口：why 说代价，consent = 「继续」，调用就是那件事本身。
+ */
+export interface ToolPremise {
+    readonly why: string;
+    readonly consent?: {
+        readonly label: string;
+        readonly icon?: string;
+        calls?(): readonly ApiCall[];
+        dialog?(): LastStepEdit | null;
+        lastStepEdit?(): LastStepEdit | null;
+        afterDone?(): void;
+    };
+}
 /** 工具类型（见上面那一大段）。至少有一个变体；"direct-command" 的快捷工具的变体必须配着模式工具的变体（底座开的时候查）。 */
 export interface ToolClass {
     readonly id: string;
     readonly mode?: ModeToolVariant;
     readonly shortcut?: ShortcutToolVariant;
+    /** 这把工具的前提（绘制工单第 21 刀，2026-12-12）：这一刻整把工具能不能用——点哪里都做不了才算不能（只是光标下这一样做不了不算，那是 begin 交 null）。
+     *  能用 = null；不能 = 一句为什么 + 可以有的一颗 consent 钮（ToolPremise）。两个变体共用这一个。只读：只许读文档、现在在哪一层、这把工具的选项，不许改东西、不许说话。
+     *  只有底座问（base.ts「工具的前提」）：没按下时问 → 光标打叉（state.blocked）；按下、进快捷工具时问 → 不起手、交出工具护栏的内容（state.guard）。
+     *  底座自带一条排在它前面：基于选区的快捷工具（③）在这一层没有选区时进不去。不写 = 只有底座自带的那一条。 */
+    premise?(ctx: ToolCtx): ToolPremise | null;
     /** 这把工具的音系（输入模块 input-abstraction/phonology.ts）：只写和默认音系（DEFAULT_PHONOLOGY）不一样的那几格，不写 = 默认。
      *  手上是这把工具时（手势里 = 起手势的那一把，快捷工具里 = 那把快捷工具），交互内核照它答输入模块的 phonology()（ToolBase.phonologyOf）。
      *  每把工具自己声明（输入模块施工单第 14 刀，2026-12-11；之前住立场表 controller/stance.ts 的 PEN_PRESS，按工具名查）。 */

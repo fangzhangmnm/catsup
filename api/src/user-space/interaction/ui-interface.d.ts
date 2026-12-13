@@ -457,6 +457,11 @@ export interface InteractionDisplay {
     readonly pointerIcon: string | null;
     /** 手上的是带把手的工具（选择、变换这类）时箭头右下挂的角标 = 那把工具的图标名；选择本身（图标就是箭头）= null。2026-12-10 加（user「变换的鼠标要不要带一个小变换」→「做」）。 */
     readonly pointerBadge: string | null;
+    /** 光标打叉（绘制工单第 21 刀，2026-12-12）：手上的工具这一刻前提没满足、整把用不了（工具类型声明的 premise；底座问）。界面在画布的光标上加一个叉。 */
+    readonly pointerBlocked: boolean;
+    /** 工具护栏（用语规范 H35；绘制工单第 21 刀）：按下、进快捷工具被工具的前提拦住时出的横幅——一句为什么 + 可以有的一颗 consent 钮；所有工具共用这一栏。没有 = null。
+     *  不是模态、不吃输入；什么时候收由交互那一侧定（前提满足了、换了工具、起了手势、点了 consent、取消）。 */
+    readonly toolGuard: ToolGuardDisplay | null;
     readonly status: InteractionTooltipText;
     /** 提示行上现在这一句是不是「做不了」（2026-12-06 加的；user 12-06「做不了时的提示更明显：现在只在提示行说一句」）：n = 第几次做不了（变大 = 又来了一次，界面闪一下），
      *  text = 那一句（和 status.text 一样时界面把提示行换成警告的样子；提示行换了话 = 这一栏变 null）。不是 = null。 */
@@ -492,6 +497,14 @@ export interface InteractionDisplay {
     /** 右上角的 X 光钮、视图设置钮和视图设置那扇窗（画风工单第 3 刀，2026-12-10 加的）。 */
     readonly viewSettings: ViewSettingsDisplay;
 }
+/** 工具护栏那一栏：n = 第几次被拦（变大 = 又拦了一次，界面可以闪一下）；text = 一句为什么；consent = 那颗钮（点了 = act(它的 id)），没有 = null。 */
+export interface ToolGuardDisplay {
+    readonly n: number;
+    readonly text: string;
+    readonly consent: InteractionActionItem | null;
+}
+/** 工具护栏上 consent 钮的 id。 */
+export declare const TOOL_GUARD_CONSENT = "toolGuard.consent";
 /** 一扇浮窗摆在哪：CSS 像素、视口坐标，窗的左上角。 */
 export interface WindowPlaceDisplay {
     readonly left: number;

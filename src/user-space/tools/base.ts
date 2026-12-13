@@ -40,6 +40,13 @@
 //     没有下一步 = 在重按那一点落定，这一笔余下的拖、抬笔不再起新手势；还有下一步（刀的下一个刀点、拉出的第二步）= 不管。
 //   · 对齐和工具选项按什么时候改分（user 11-30「可以」）：手势外改 = 实心，写工作台、常驻；手势中改 = 空心，只记在这一个手势上（state.once），手势落定或取消就复原。
 //     改的口只有 setOption / setSnap，「这一下算哪一种」只在这里判；不收成空心 = 交回 false，常驻的值由交互内核写配置（UX 表第 35 件）；手势中按住 Ctrl = 这一下吸附反过来，松开复原（键鼠快捷那一行）。G G（这一次沿边滑）走 setOption。
+// 工具的前提（绘制工单第 21 刀，2026-12-12；设计 = ai-docs/20261209-paint-workorder.md 第四节「第 21 刀」）：这一刻整把工具能不能用，只在这里问（premiseOf）。
+//   · 两条，先后 = 底座自带的一条（基于选区的快捷工具 ③ 在这一层没有选区 = 进不去）→ 工具类型自己声明的 ToolClass.premise。
+//   · 没按下时问手上的那一把（进着 ④ 快捷工具 = 那一把）：不能用 = state.blocked（界面把光标打叉），悬停不问工具的 hover、提示行说为什么。
+//   · 按下时（begin）、进快捷工具时（enterShortcutTool）问：不能用 = 不起手 / 进不去，交出工具护栏的内容 state.guard（一句为什么 + 可以有的一颗 consent 钮；n 每交一次加一）。
+//   · 工具护栏什么时候收（只在这里定）：那把工具的前提满足了、换了模式工具、起了手势、进了快捷工具、点了 consent（交互内核叫 dismissGuard）、「取消」音位。
+//     它不是模态：不拦别的工具、视角、菜单；右键照常弹。
+//   · 什么时候重问：文档的账、现在在哪一层、工具选项、底座自己的变动（和手柄那一栏同一个时机 pullHandles），加上每一下悬停。前提只许读这几样。
 // 提示行（UX 表第 6 件，2026-11-30）：state.keys = 「按什么做什么」那一排，照这一刻的工具、光标下是什么（工具亮了预选照预选，不然照拾取）、手势的阶段、设备拼（key-hints.ts）；
 //   锁轴、Ctrl 反吸附那两格只在这一下工具真读过锁、问过吸不吸时写（ctx.lock / ctx.snaps 记下来）。state.snap.on = 这一下吸到 / 拾到的图元（拾取高亮）。
 // 手势里的右键（第四十一刀）：secondary(at) → 退回记号问工具的 secondary，交回调用 = 照它落定，没有 / null = 取消。右键这个音位只有一个口（交互内核的 rightClick），
@@ -82,7 +89,7 @@ import { openSelectionOrigin } from "./selection-origin.ts";
 import { pickKindsOf } from "../../controller/tool-options.ts";
 import { defaultRow, optionGroup, type OptionValue } from "../../controller/tool-options.ts";
 import { TAP_ACTS, type CustomFrame, type Grip, type HandleFamily, type HandleFrame, type Orient, type Pivot, type ToolHandles, gripAt, handlesSay } from "./handles.ts";
-import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolPage, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
+import { axisNameOf, type ContextPopup, type ContextBand, type LastStepEdit, type Guide, type KeyHint, type PointerSample, type RawPointerSample, type SnapMark, type ModeToolVariant, type ToolClass, type ToolPage, type ToolPremise, type SelectionWindowItem, type ToolCtx, type ToolGesture, type ToolKeys, type Under } from "./tool.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { DEFAULT_PHONOLOGY, type Device, type EntryDevice, type Phonology } from "../input-abstraction/index.ts";
 import { composeKeys } from "./key-hints.ts";
@@ -126,6 +133,10 @@ export interface ToolState {
   readonly customFrame: null | { readonly orient: boolean; readonly pivot: boolean };
   /** 正等着改轴的那一下（点了改轴钮、Ctrl + .）。 */
   readonly axisEdit: boolean;
+  /** 手上的工具（进着 ④ 快捷工具 = 那一把）这一刻前提没满足、整把用不了（界面把光标打叉）；手势里 = false。绘制工单第 21 刀。 */
+  readonly blocked: boolean;
+  /** 工具护栏的内容（绘制工单第 21 刀）：按下、进快捷工具被前提拦住的那一下交的；n 每交一次加一；tool = 哪把工具的前提。收的时机见文件头。没有 = null。 */
+  readonly guard: null | { readonly n: number; readonly tool: string; readonly why: string; readonly consent: ToolPremise["consent"] | null };
 }
 /** 画面上的标记那五栏（UX 表第 37 件）：去处是画面，不是界面零件。读它的只有交互外围的翻译（src/user-space/interaction/periphery/marks.ts），从 base.marks 读。 */
 export type ToolMarks = Pick<ToolState, "snap" | "guides" | "handles" | "area" | "preselect">;
@@ -185,6 +196,8 @@ export interface ToolBase {
   gestureKey(e: KeyInput): boolean;
   /** 手势里滚了一下滚轮（ToolGesture.wheel；交互内核在拿去缩放之前问）：工具认了 = true（凑够了格就补过一帧）。没有手势、工具不认 = false。 */
   gestureWheel(notches: number, mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }): boolean;
+  /** 收起工具护栏（点了 consent：交互内核先读 state.guard.consent、叫这个、再照 consent 做）。没有 = 什么都不做。 */
+  dismissGuard(): void;
   /** 现在在哪一层变了（视图里那一格；上岸表第 125 件）：装配的那一处听视图的 cursor，变了叫一次——行号反查对齐、手柄重算、拾取的记忆作废。 */
   layerChanged(): void;
   /** 给界面那一侧的状态（没有画面上的标记那五栏）。 */
@@ -195,7 +208,7 @@ export interface ToolBase {
   close(): void;
 }
 
-const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "lastStepEdit", "handles", "page", "area", "preselect", "selectionWindow", "once", "shortcutTool", "customFrame", "axisEdit"];
+const FIELDS: readonly ToolField[] = ["tool", "gesture", "locks", "typing", "hint", "snap", "keys", "guides", "lastStepEdit", "handles", "page", "area", "preselect", "selectionWindow", "once", "shortcutTool", "customFrame", "axisEdit", "blocked", "guard"];
 const PLANE_OF = { x: "yz", y: "xz", z: "xy" } as const;
 /** 这一家的手柄开不开看 show：变换那一家有选区就挂着（见文件头）。 */
 const TYPED = /^[0-9.,+\-*/x×°'"a-zA-Zµ]$/;
@@ -250,8 +263,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const firstMode = deps.tools.find((t) => t.mode);
   if (!firstMode) throw new Error("openToolBase: no tool class has a mode variant");
   if (!tools.size) throw new Error("openToolBase: tools is a non-empty list");
-  let st: ToolState = { tool: firstMode.id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, keys: [], guides: [], lastStepEdit: null, handles: null, page: null, area: null, preselect: null, selectionWindow: null, once: null, shortcutTool: null, customFrame: null, axisEdit: false };
-  let windowN = 0;
+  let st: ToolState = { tool: firstMode.id, gesture: null, locks: { axis: null, plane: null }, typing: null, hint: "", snap: null, keys: [], guides: [], lastStepEdit: null, handles: null, page: null, area: null, preselect: null, selectionWindow: null, once: null, shortcutTool: null, customFrame: null, axisEdit: false, blocked: false, guard: null };
+  let windowN = 0, guardN = 0;
   /** 「出把手」进的 ③（UX 表第 41 件）：从进到退出（手势里也留着，手柄照它出）；how = 起法。「在光标处马上起手」 / 没进着 = null。 */
   let assist: { readonly how: string | undefined } | null = null;
   /** 助残 gizmo 挂哪一家：快捷工具的变体写的，不写用模式工具的变体的；都没有 = undefined。 */
@@ -403,6 +416,32 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       },
     };
   };
+  // ---------- 工具的前提（文件头「工具的前提」）----------
+  /** 基于选区的快捷工具在这一层没有选区时的那一句（底座自带的一条前提）。 */
+  const NEEDS_SELECTION: ToolPremise = { why: "这个快捷工具对选区做：先选点、边、面或者部件" };
+  /** 这把工具照这种进法这一刻能不能用：能 = null。via = 问的是哪个变体（"shortcut" 只在进快捷工具那一下用：③ 多一条「要有选区」）。 */
+  const premiseOf = (id: string, via: "mode" | "shortcut"): ToolPremise | null => {
+    const t = tools.get(id);
+    if (!t) return null;
+    const c = ctxOf(undefined, id);
+    if (via === "shortcut" && t.shortcut?.kind === "selection-based" && !anySelected(c.selection)) return NEEDS_SELECTION;
+    return t.premise?.(c) ?? null;
+  };
+  /** 被前提拦住了：交出工具护栏的内容，提示行也说一句。 */
+  const raiseGuard = (id: string, via: "mode" | "shortcut", p: ToolPremise): void => {
+    guardVia = via;
+    set({ guard: { n: ++guardN, tool: id, why: p.why, consent: p.consent ?? null }, hint: p.why });
+  };
+  /** 工具护栏是照哪种进法问出来的（重问时照同一种问）。 */
+  let guardVia: "mode" | "shortcut" = "mode";
+  const dropGuard = (): void => { if (st.guard) set({ guard: null }); };
+  /** 重问：手上的那一把打不打叉；工具护栏说的那一条满足了没有（满足了 = 收）。手势里不问。 */
+  const pullPremise = (): void => {
+    if (g) { if (st.blocked) set({ blocked: false }); return; }
+    const blocked = !assist && premiseOf(st.shortcutTool ?? st.tool, "mode") !== null;   // 「出把手」进的 ③ 进来时问过；按下时再问
+    if (blocked !== st.blocked) set({ blocked });
+    if (st.guard && premiseOf(st.guard.tool, guardVia) === null) set({ guard: null });
+  };
   /** 手柄这一刻：手上的工具有手柄 ∧ 有选区才有；键盘起手的手势里、进着快捷工具时没有（模式工具的也不出）。拖着的时候轴是按下那一刻的（原点跟着预演走：读的就是预演之后的文档）。 */
   const handlesNow = (): HandleFrame | null => {
     if (!g && !assist && origin.quiet(selectionSig())) return null;   // 选区是这把工具直接拖出来的：不出（user 11-30「直接拖没有gizmos」）
@@ -425,6 +464,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     const d = hdc.take(), o = JSON.stringify(frameOpts(assist ? st.shortcutTool! : using()));
     if (d === null && o === hOpts && !hDirty) return;
     hOpts = o; hDirty = false;
+    pullPremise();
     set({ handles: handlesNow() });
     const pg = !g && origin.quiet(selectionSig()) ? null : g ? (g.waiting ? g.gesture.page?.(ctxOf()) ?? null : null) : st.shortcutTool ? null : tools.get(st.tool)?.mode?.page?.(ctxOf()) ?? null;   // 手势里：只有等下一下的时候问手势的；没有手势：问手上的模式工具的
     if (JSON.stringify(pg) !== JSON.stringify(st.page)) set({ page: pg });   // 比的是钉子和钮的名字（函数不进比较）：选区没变就不换，换了才是新的一份
@@ -535,6 +575,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null, bySelection = false): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
     closeAfter();   // 人做了别的事（另一个手势）= 马后炮收回
+    dropGuard(); if (st.blocked) set({ blocked: false });   // 起了手势 = 工具护栏收
     if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
     const axes = tap?.axes ?? toolAxes(tool, ctxOf(grip, tool));   // 开手势之前算：读的是起手时的选区
     doc.beginGesture(gesture.label);
@@ -562,6 +603,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     } finally { startMotion = null; }
   };
   const begin = (at: PointerSample): void => {
+    {   // 工具的前提：整把工具这一刻用不了 = 这一下什么都不起（不选、不问工具），交出工具护栏的内容
+      const id = st.shortcutTool ?? st.tool, no = premiseOf(id, assist ? "shortcut" : "mode");
+      if (no) { marks = { m: null, gs: [], hint: null }; flushMarks(); if (!st.blocked) set({ blocked: true }); raiseGuard(id, assist ? "shortcut" : "mode", no); return; }
+    }
     if (assist) { assistPress(at); return; }
     if (axisEditing) { axisEditPress(at); return; }
     const id = st.shortcutTool ?? st.tool, tool = modeOf(id), th = st.shortcutTool ? undefined : tool.handles;   // ④：下一下按下走同一个工具类型的模式工具的变体的起手（进着快捷工具不出手柄）
@@ -740,6 +785,12 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (h !== hot) { hot = h; hDirty = true; }
       under = "none"; flushMarks(); return;
     }
+    {   // 工具的前提：用不了 = 不问工具的 hover（没有预选、没有把手的高亮），提示行说为什么
+      const no = premiseOf(using(), "mode");
+      if (no !== null !== st.blocked) set({ blocked: no !== null });
+      if (st.guard && premiseOf(st.guard.tool, guardVia) === null) set({ guard: null });
+      if (no) { if (hot !== null) { hot = null; hDirty = true; } under = "none"; marks = { m: null, gs: [], hint: no.why }; flushMarks(); return; }
+    }
     const tool = modeOf(using()), c = ctxOf();
     tool.hover?.(c, at); hoverHandles(at);
     if (tool.wants && marks.hint === null && !st.shortcutTool && tool.handles && anySelected(c.selection) && !tool.handles.gizmo(c, frameOpts(using()).orient, frameOpts(using()).pivot)) marks = { ...marks, hint: tool.wants };   // 有选区、把手不出：说一句该怎么做
@@ -774,7 +825,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);
       modeOf(id);   // 没有模式工具的变体的工具类型上不了左栏
       exitShortcut();
-      if (id !== st.tool) { closeAfter(); hot = null; hDirty = true; setCustom(null); setAxisEditing(false); }   // 换工具 = 马后炮收回、手柄跟着换、改过的轴没了
+      if (id !== st.tool) { closeAfter(); hot = null; hDirty = true; setCustom(null); setAxisEditing(false); dropGuard(); }   // 换工具 = 马后炮收回、手柄跟着换、改过的轴没了
       origin.reset();   // 进一把工具时已有的选区 = 照常出把手
       set({ tool: id, hint: "", preselect: null, selectionWindow: null });
       set({ keys: keysNow() });
@@ -786,6 +837,11 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       const variant = tools.get(id)!.shortcut;   // 不写 state.tool（模式工具不动），只记在 state.shortcutTool
       if (!variant) { set({ hint: "这个工具没有快捷工具的做法" }); return; }
       if (assist) exitShortcut();   // 等着下一下按下的助残 gizmo 先退出
+      {   // 工具的前提（底座自带的「③ 要有选区」排在工具自己声明的前面）：没满足 = 进不去，交出工具护栏的内容；④ 等着的那一把先退出
+        const no = premiseOf(id, "shortcut");
+        if (no) { exitShortcut(); raiseGuard(id, "shortcut", no); return; }
+        dropGuard();   // 进了快捷工具 = 上一条工具护栏收
+      }
       if (variant.kind === "direct-command") {   // ④ 对象 = 下一下按下的图元：进来不起手
         if (id === st.tool) { exitShortcut(); return; }   // 手上的模式工具就是它：什么都不变
         closeAfter(); hot = null; hDirty = true;
@@ -795,8 +851,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
         return;
       }
       exitShortcut();   // ③：等着 ④ 时按了 ③ 的键 = 先退出那一把
-      const s = ctxOf(undefined, id).selection;
-      if (!anySelected(s)) { set({ hint: "这个快捷工具对选区做：先选点、边、面或者部件" }); return; }   // 没有选区 = 进不去（手势基座图第二节 ③）
       hot = null;
       if (shortcutEntryOf(entry) === "gizmo") {   // 「出把手」（UX 表第 41 件）：不起手，出助残 gizmo，等下一下按下
         closeAfter();
@@ -923,6 +977,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     cancel() {   // 改轴的取消分两层（UX 表第 76 件）：手势里 = 只取消这一下（改过的轴留着；改轴的那一拖 = 退回拖之前）；没手势 = 先丢等着改轴、再丢改过的轴
       if (!open) throw new Error("ToolBase: closed");
       if (g) { const before = g.axisBefore; endGesture("cancel", "取消了这一下"); if (before) { setCustom(before.frame); set({ hint: "没改轴" }); } return; }
+      if (st.guard) { set({ guard: null }); return; }   // 工具护栏亮着：取消只收它
       if (axisEditing) { setAxisEditing(false); set({ hint: "不改轴了" }); return; }
       if (custom && !st.shortcutTool) { setCustom(null); set({ hint: "改过的轴丢掉了：朝向、变换中心回到右下角选的那一档" }); return; }
       exitShortcut("退出了快捷工具");
@@ -968,6 +1023,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (notches !== 0) rerun();
       return true;
     },
+    dismissGuard() { if (!open) throw new Error("ToolBase: closed"); dropGuard(); },
     layerChanged() { if (!open) return; pickMemo = null; picked = null; hDirty = true; follow.align(); },
     cursor() {
       const c = { changed: null as Set<ToolField> | null };
