@@ -513,7 +513,15 @@ export class Renderer3 implements RenderProvider {
     return gl;
   }
   /** 引擎要碰显卡了：画面交出去过 = 别人可能动过显卡的状态，three 记着的那一份不作数，作废（three 把状态设回它的缺省、之后照常设）。 */
-  private ownGraphics(): void { if (this.graphicsShared) this.renderer.resetState(); }
+  // 作废之后把画到哪一张（render target）接回去：three 的 resetState 连「现在画到哪」一起清回画布。
+  //   2026-12-14 Claude Opus 5.5：截缩略图先 setRenderTarget(离屏那张) 再 render()，render() 开头这一下把它清掉 → 画进了画布、读回的离屏图全是 0
+  //   → 画过画的文档（共用显卡画面）缩略图纯黑。
+  private ownGraphics(): void {
+    if (!this.graphicsShared) return;
+    const target = this.renderer.getRenderTarget();
+    this.renderer.resetState();
+    if (target) this.renderer.setRenderTarget(target);
+  }
   /** XR 画质（会话开始前设才生效；dev A/B 用）。foveation 0=全分辨率…1=周边最低；framebufferScale 相对设备推荐值。 */
   setXRQuality(q: { foveation?: number; framebufferScale?: number }): void {
     if (q.foveation !== undefined) this.renderer.xr.setFoveation(Math.max(0, Math.min(1, q.foveation)));
