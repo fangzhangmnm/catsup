@@ -84,6 +84,11 @@ describe("大纲窗层级页：行尾的状态和「…」", () => {
     r.act({ kind: "status", rows: [r.row(1).id], alt: true });
     eq(r.hidden().join(), "false,false,false");
   });
+  it("「…」里的「更多（同右键）」= 弹出和画布上右键同一份菜单，不抛（12-14 user 报的 reading 'x'：大纲窗交的「点中的东西」没有位置）", () => {
+    const r = rig();
+    r.act({ kind: "menu", row: r.row(1).id, item: "context" });
+    assert(r.k.ui.display.popup !== null, "弹出来了");
+  });
   it("「…」：上移、下移 = 部件清单里换位置；最上面的上移灰着；锁在「…」里也能开关", () => {
     const r = rig();
     assert(r.row(0).menu?.find((m) => m.id === "up")?.disabled !== undefined, "第一个不能上移");

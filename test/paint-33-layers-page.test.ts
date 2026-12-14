@@ -96,6 +96,20 @@ describe("绘制工单第 33 刀：图层页", () => {
     r.act({ kind: "menu", row: r.rowOf(top).id, item: "bottom" });
     eq(r.layers()[0].id, top, "移到最下");
   });
+  it("「…」每一行都有、对着那一行：没点着的那一行「删掉」= 删它、点着的不变；「设置」= 先点着它再展开抽屉", () => {
+    const r = rig();
+    r.act({ kind: "command", command: "paint_layers.add" });
+    r.act({ kind: "command", command: "paint_layers.add" });
+    const [a, b, c] = r.layers();
+    eq(r.pointed().layer.id, c.id);
+    assert(r.rowOf(a.id).menu !== undefined, "没点着的行也有「…」");
+    r.act({ kind: "menu", row: r.rowOf(a.id).id, item: "remove" });
+    eq(r.layers().map((l) => l.id).join(), [b.id, c.id].join(), "删的是那一行");
+    eq(r.pointed().layer.id, c.id, "点着的不变");
+    r.act({ kind: "menu", row: r.rowOf(b.id).id, item: "drawer" });
+    eq(r.pointed().layer.id, b.id, "点着了它");
+    assert(r.rowOf(b.id).drawer !== undefined, "抽屉展开");
+  });
   it("眼睛 = paint.set_layer 的 visible，一步，撤销回去；改名同样", () => {
     const r = rig();
     const l = r.layers()[0];

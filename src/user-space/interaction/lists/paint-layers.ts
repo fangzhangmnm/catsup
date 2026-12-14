@@ -8,8 +8,8 @@
 //   · 这一页自己做的新建、删、换先后之后，「点着的」跟着那一层走（新建 = 点着新的那一个；删 = 点着它下面那一个）；撤销、脚本挪了图层不跟（位置留着，看得见点着的换了）。
 //   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（现在只有不透明度；
 //     以后的混合模式、锁透明进这里），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
-//   · 行尾只留「状态」（眼睛）和点着的那一行上的「…」（2026-12-14 tentative，和层级页同一套）：点眼睛 = 显示 / 藏起；按住划过几行 = 一步改完；Alt+点 = 只显示这一层（同一张画的别的都藏起，再 Alt+点 = 都显示）。
-//     「…」= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉——不拖也能排先后。
+//   · 行尾只留「状态」（眼睛）和「…」（2026-12-14 tentative，和层级页同一套）：点眼睛 = 显示 / 藏起；按住划过几行 = 一步改完；Alt+点 = 只显示这一层（同一张画的别的都藏起，再 Alt+点 = 都显示）。
+//     「…」（每一行都有，界面零件库 0.9.1；user 12-14「ipad右键不方便」）= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉，都对着那一行——不拖也能排先后。
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
@@ -95,7 +95,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
             { id: M_DOWN, label: "下移", icon: "chevron-down", ...(bottom ? { disabled: "已经在最下面" } : {}) },
             { id: M_TOP, label: "移到最上", ...(top ? { disabled: "已经在最上面" } : {}) },
             { id: M_BOTTOM, label: "移到最下", ...(bottom ? { disabled: "已经在最下面" } : {}) },
-            { id: M_DRAWER, label: drawerOpen ? "收起设置" : "设置（不透明度…）", icon: "settings" },
+            { id: M_DRAWER, label: here && drawerOpen ? "收起设置" : "设置（不透明度…）", icon: "settings" },
             { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
           ],
           ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
@@ -168,6 +168,20 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const call: ApiCall = { name: "paint.move_layer", args: { asset, semantic: r.semantic, layer: r.layer, to } }, done = `挪了图层「${layers[from].name}」`;
     if (r.semantic !== d.target()) d.step([call], "换图层的先后", { done }); else stepKeeping(asset, [call], "换图层的先后", done);
   }
+  /** 删掉一个图层：一步。删的是点着的那一个 = 点着它下面那一个；不是 = 点着的跟着原来那一层。 */
+  function removeLayer(asset: Guid, r: Extract<RowRef, { kind: "layer" }>): void {
+    const layers = paintLayers(reader, asset, r.semantic) ?? [], i = layers.findIndex((l) => l.id === r.layer);
+    if (i < 0) return;
+    const call: ApiCall = { name: "paint.remove_layer", args: { asset, semantic: r.semantic, layer: r.layer } }, done = `删掉了图层「${layers[i].name}」`;
+    const pointed = r.semantic === d.target() ? pointedNow(asset) : null;
+    if (pointed && pointed.layer.id === r.layer) {
+      if (!d.step([call], "删掉图层", { done })) return;
+      if ((paintLayers(reader, asset, r.semantic) ?? []).some((l) => l.id === r.layer)) return;   // 命令自己说了做不了
+      d.setPointedAt(Math.max(0, i - 1)); drawerOpen = false;
+      return;
+    }
+    if (r.semantic === d.target()) stepKeeping(asset, [call], "删掉图层", done); else d.step([call], "删掉图层", { done });
+  }
   /** 点了眼睛、划过几行的眼睛：都改成和第一行改完一样；Alt+点（单击）= 只显示这一层。一步。 */
   function status(rows: readonly string[], alt: boolean): void {
     const asset = d.layerAsset();
@@ -221,8 +235,11 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         else if (a.item === M_DOWN) moveTo(asset, r, i - 1);
         else if (a.item === M_TOP) moveTo(asset, r, all.length - 1);
         else if (a.item === M_BOTTOM) moveTo(asset, r, 0);
-        else if (a.item === M_DRAWER) drawerOpen = !drawerOpen;
-        else if (a.item === M_REMOVE) command(REMOVE);   // 「…」只画在点着的那一行上：删的就是点着的那一个
+        else if (a.item === M_DRAWER) {   // 设置：这一行没点着 = 先点着它、展开它的抽屉；点着的 = 展开 / 收起
+          if (pointedNow(asset)?.layer.id === r.layer && r.semantic === d.target()) drawerOpen = !drawerOpen;
+          else { if (r.semantic !== d.target()) d.setTarget(r.semantic); d.setPointedAt(i); drawerOpen = true; }
+        }
+        else if (a.item === M_REMOVE) removeLayer(asset, r);   // 「…」每一行都有（0.9.1）：删的是这一行的图层
         return;
       }
       if (a.kind === "rename") {

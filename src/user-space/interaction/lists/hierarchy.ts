@@ -13,7 +13,7 @@
 //     和上一次比多出来的、而且父亲不是新的（最上面那几个）= 一路展开到它、这一份清单里带 fresh 记号。不认识是哪条命令做的（做成组件、炸开、合并进这个、复制、撤销回来的都算）。
 //     窗关着时不记；开窗那一次只记、不闪。
 // 2026-12-14（Claude Opus 5.5，tentative；user：「层级的右边小按钮占的空间太多了」「改名可以收到...里面吧」「眼睛和锁能不能合租一个图标」→「甲 + 页头三选一 + 划过去批量改 + Alt+点眼睛 solo。tentative，做」
-//   「亮鼠标才是可以选吧」）：行尾只留两样——「状态」（眼睛做底；锁着 = 右下角一把小锁，锁定了选择 = 左下角一个带斜杠的箭头；能选的时候不挂）和选中的行上的「…」。
+//   「亮鼠标才是可以选吧」）：行尾只留两样——「状态」（眼睛做底；锁着 = 右下角一把小锁，锁定了选择 = 左下角一个带斜杠的箭头；能选的时候不挂）和每一行的「…」（每一行都画：user 12-14「ipad右键不方便」）。
 //   点状态改哪一样 = 页头三选一（眼睛 / 锁 / 锁定选择，这扇窗里记着，不进文件）；按住划过几行 = 一步改完（照第一行改完的样子）；Alt+点眼睛 = 只显示这一份（同一个父亲底下的别的都藏起，再 Alt+点 = 都显示）。
 //   改名、上移、下移、锁、锁定选择、修改器…、更多（= 右键菜单）收进「…」。行尾的眼睛、锁、锁定选择三格和修改器的小图标拿掉了。
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：展开着哪些、合不合成一行进工作台的视图；标题栏上「合成一行」的开关；行尾锁、锁定选择两格；右键一行。
@@ -224,6 +224,11 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   }
 
   // ---------- 行上的动作 ----------
+  /** 一份部件「点在哪」：没在画布上点，就当点在它的原点上（世界坐标）；它摆的定义。给「选」的 partHit / partClickCalls。 */
+  const whereOf = (t: Occurrences, id: OccurrenceId): { readonly at: { readonly x: number; readonly y: number; readonly z: number }; readonly asset: Guid } => {
+    const m = t.matrix(id);
+    return { at: { x: m[3], y: m[7], z: m[11] }, asset: t.asset(id) };
+  };
   /** 走到那一层（已经在 = 不动）。 */
   const goTo = (path: readonly string[]): void => { if (!same(d.layerPath(), path)) d.setLayerPath([...path]); };
   function tap(a: Extract<ListAction, { kind: "tap" }>, r: RowRef, t: Occurrences): void {
@@ -244,7 +249,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     if (t.selectLocked(id)) { d.refuse("锁定了选择，选不了"); return; }
     const parent = r.path.slice(0, -1);
     if (!same(d.layerPath(), parent)) { const lp = d.layerPath(); d.refuse(r.path.length <= lp.length && r.path.every((x, i) => x === lp[i]) ? "现在就在它里面（双击它的父亲 = 出去）" : "不在现在这一层，选不了（双击它的父亲进去）"); return; }   // user 12-07：单击不跳层；只有现在这一层的孩子能选，和画布对齐
-    d.step(partClickCalls(doc.reader, scene, parent, r.path[r.path.length - 1], a.shift || a.ctrl ? "toggle" : "replace"), "选", { done: `选了「${labelOf(t.asset(id))}」` });
+    d.step(partClickCalls(doc.reader, scene, parent, r.path[r.path.length - 1], a.shift || a.ctrl ? "toggle" : "replace", whereOf(t, id)), "选", { done: `选了「${labelOf(t.asset(id))}」` });
   }
   /** 一行管的那几份：父亲的路、父亲摆的定义、几份部件（一份部件 / 合起来的每一份）。根那一行没有 = null。 */
   function targetsOf(r: RowRef, t: Occurrences): { readonly parent: readonly string[]; readonly pid: OccurrenceId; readonly owner: Guid; readonly kids: readonly OccurrenceId[] } | null {
@@ -322,13 +327,13 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
         if (!d.step(calls, "选", { done: `选了「${labelOf(r.asset)}」的每一份` })) return;
       }
       const first = copies.find((k) => !t.selectLocked(k))!;
-      d.context(partHit([...parent, t.part(first)!], { locked: t.locked(first), selectLocked: false }), row);
+      d.context(partHit([...parent, t.part(first)!], whereOf(t, first), { locked: t.locked(first), selectLocked: false }), row);
       return;
     }
     const id = t.occurrence(r.path);
     if (id === undefined) return;
     if (t.selectLocked(id)) { d.refuse("锁定了选择，选不了"); return; }
-    d.context(partHit(r.path, { locked: t.locked(id), selectLocked: false }), row);
+    d.context(partHit(r.path, whereOf(t, id), { locked: t.locked(id), selectLocked: false }), row);
   }
   function rename(r: RowRef, t: Occurrences, to: string): void {
     const asset = r.kind === "copies" ? r.asset : (() => { const id = t.occurrence(r.path); return id === undefined ? null : t.asset(id); })();

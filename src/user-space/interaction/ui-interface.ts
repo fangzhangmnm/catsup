@@ -262,7 +262,7 @@ export interface ListRow {
   readonly drag: boolean;
   /** 行尾的状态（大纲窗，2026-12-14）：一个底图 + 几个角标（icon = 图标名；corner = 挂在底图的哪个角），合成一格。点、按住划过几行 = list(…, { kind: "status" })。没有 = 这一行不画这一格。 */
   readonly status?: ListStatus;
-  /** 「…」里的几项（这一行选中、或者是现在在的这一层时，行尾画一颗「…」）：点了一项 = list(…, { kind: "menu", row, item: 那一项的 id })；
+  /** 「…」里的几项（有 = 行尾画一颗「…」，每一行都画；2026-12-14 起，之前只在选中的行上）：点了一项 = list(…, { kind: "menu", row, item: 那一项的 id })；
    *  id = LIST_RENAME 的那一项不交回，界面直接在行上开始改名。没有 = 不画「…」。 */
   readonly menu?: readonly InteractionActionItem[];
   /** 抽屉开着：这一行下面展开的几格字段（图层页 = 点着的那个图层的不透明度）。改一格 = set(LIST_GROUP, 那一格的 key, 值)，交给开着的那一页。
