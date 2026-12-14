@@ -2,8 +2,6 @@
 // created 2026-12-14 by Claude Fable 5.2。起因 = user 12-14 报的：做成组件、进到组件里、撤销到做成组件之前、再点一下 = 抛
 //   「clickCalls: the active path … does not lead anywhere」（视图里存着的那条路不进撤销，撤销之后还指着撤没了的部件）。
 // 从交互内核的口喂（和总接线一样装）；对照都从文档、工作台里读。
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
@@ -18,6 +16,8 @@ import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { ACTIVE_PATH, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
 import { openToolChannel, type InputSample } from "../src/user-space/input-abstraction/index.ts";
+
+const fs = (await import("node:fs" as string)) as { readFileSync(p: string, e: "utf8"): string; readdirSync(p: string, o?: { recursive: true }): string[] };
 
 const ROOT = "00000000-0000-4000-8000-0000000000a1", SCENE = "00000000-0000-4000-8000-0000000000a2";
 const NEW = "00000000-0000-4000-8000-0000000000a3", PART = "00000000-0000-4000-8000-0000000000a4";
@@ -91,17 +91,9 @@ describe("现在在哪一层：存着的路上走得通的最长一段（2026-12
 
 describe("守卫：视图里 active_path 那一格的值只有 active-path.ts 读", () => {
   it("新程序的源码里 get(ACTIVE_PATH 只出现在 src/user-space/interaction/active-path.ts", () => {
-    const OLD = new Set(["src/editor", "src/kernel", "src/mesh", "src/scene", "src/format", "src/player"]);   // 老程序不进编译
-    const hits: string[] = [];
-    const walk = (dir: string): void => {
-      for (const n of readdirSync(dir)) {
-        const p = join(dir, n);
-        if (statSync(p).isDirectory()) { if (!OLD.has(p)) walk(p); continue; }
-        if (!p.endsWith(".ts") || p === "src/user-space/interaction/active-path.ts") continue;
-        if (/\.get\(\s*ACTIVE_PATH\b/.test(readFileSync(p, "utf8"))) hits.push(p);
-      }
-    };
-    walk("src");
+    const OLD = /^src\/(editor|kernel|mesh|scene|format|player)\//;   // 老程序不进编译
+    const hits = fs.readdirSync("src", { recursive: true }).map((f) => `src/${f.replace(/\\/g, "/")}`)
+      .filter((f) => f.endsWith(".ts") && !OLD.test(f) && f !== "src/user-space/interaction/active-path.ts" && /\.get\(\s*ACTIVE_PATH\b/.test(fs.readFileSync(f, "utf8")));
     eq(hits.join(", "), "", "要知道现在在哪一层 = 问 activePath / readActivePath（交互的组装把它递给底座、交互外围、总接线）");
   });
 });
