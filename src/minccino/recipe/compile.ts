@@ -26,10 +26,10 @@ const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnPropert
 /** 引擎自己的那一份：跟相机的平光 + 线稿，所有旋钮都是「不动」的那一条渲染（截图基线 0 像素差）。VR 里、拍缩略图时照这一份画；setLook 之前也是这一份。 */
 export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   lighting: Object.freeze({ kind: "headlight" }),
-  surface: Object.freeze({ kind: "model", color: toHex(PALETTE.face), back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]) }),
+  surface: Object.freeze({ kind: "model", color: "#ffffff", back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]), show_images: true }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null }),
   color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none" }),
-  marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "fill" }),
+  marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "tint" }),
   line: Object.freeze({ edge_style: Object.freeze({}), outline: null, glow: null }),
   pixel: Object.freeze({ mode: "fill", pixel_size: 1 }),
   screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), bloom: null, ghost_seconds: 0, shell: null }),
@@ -68,7 +68,6 @@ export function compileLook(look: Look): CompiledLook {
   if (kind === "unlit" || kind === "headlight") {
     shade = kind === "unlit" ? "none" : "camera";
     if (s.kind !== "model") gaps.push("表面：「不打光」「跟相机的平光」现在只照模型的颜色画");
-    if (hex(s.color) !== PALETTE.face) gaps.push("表面的底色：「不打光」「跟相机的平光」时没上色的面照引擎的灰画");
   } else if (L.kind === "quantized") {
     shade = "flat";
     flat = { base: hex(s.color), shadowTint: hex(L.shadow_tint), contrast: L.contrast, ramp: L.ramp, steps: Math.max(1, Math.round(L.bands) - 1), soft: L.soft, lightAz: L.azimuth_deg, lightEl: L.elevation_deg };
@@ -122,7 +121,8 @@ export function compileLook(look: Look): CompiledLook {
     marks: { faceSelected: hex(sel.face_selected), faceActive: hex(sel.face_active), faceHover: hex(sel.face_hover), edgeSelected: hex(sel.edge_selected), edgeActive: hex(sel.edge_active), pointSelected: hex(sel.point_selected), pointActive: hex(sel.point_active) },
     ownMarks: sel.keep,
     facesAsEdges: sel.faces === "edges",
-    material: { shade, edges: line.edge_style || glow ? "all" : "none", colorize, flat, rim, glow, pbr, surface: layers },
+    facesTint: sel.faces === "tint",
+    material: { shade, edges: line.edge_style || glow ? "all" : "none", colorize, showImages: s.kind === "model" && s.show_images, flat, rim, glow, pbr, surface: layers },
     light: {
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,
       ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),

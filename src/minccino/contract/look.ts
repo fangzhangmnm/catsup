@@ -31,8 +31,11 @@ export type LookLighting =
 /** 表面上的一层纹理（涂装车间的配方，minccino/paintshop/）：配方名、强度 0–1、颜色（铜绿那种要色的；不要色的照写，不读）。 */
 export interface LookSurfaceLayer { readonly recipe: string; readonly amount: number; readonly color: LookColor }
 /** 表面：面的颜色从哪来，加上材料参数。
- *  kind：model = 照模型（材质色、贴图）；part = 一件一色（只认材质色，贴图印不上）；override = 覆盖成一种材质（不借模型的颜色）。
- *  color = 底色（覆盖时 = 那种材质的颜色；照模型、一件一色时 = 没上色的面的颜色）；back = 背面的颜色（null = 和正面一样）。
+ *  kind：model = 照模型（材质色、画）；part = 一件一色（只认材质色，画印不上）；override = 覆盖成一种材质（不借模型的颜色）。
+ *  color = 覆盖时那种材质的颜色（光照是色阶时也是 1-bit「不上色」的纸色）；照模型、一件一色时不读：没上色的面是白的（绘制工单第 34 刀，user 12-13「我想在白的盒子上涂」）。
+ *  back = 背面的颜色（null = 和正面一样）。
+ *  show_images = 显示贴图（照 Blender 视口着色里那一类开关；user 12-13）：开 = 画（image_mapping 里名字是 color 的那一行的图）照自己的透明度盖在面的底色上，不乘底色；
+ *  关 = 只画面的底色。只在 kind = model 时有用。
  *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。 */
 export interface LookSurface {
   readonly kind: "model" | "part" | "override";
@@ -44,6 +47,7 @@ export interface LookSurface {
   readonly coat_roughness: number;
   readonly specular: number;
   readonly layers: readonly LookSurfaceLayer[];
+  readonly show_images: boolean;
 }
 
 /** 天（环境图）：程序生成的配方名、环境光强度、曝光、太阳的方位 / 高度（度，世界坐标、Z 朝上）。 */
@@ -64,8 +68,9 @@ export interface LookMarks {
   readonly point_selected: LookColor; readonly point_active: LookColor;
   readonly warn: LookColor;
   readonly keep: boolean;
-  /** 选中的面怎么画（2026-12-10）：fill = 涂面（faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）。 */
-  readonly faces: "fill" | "edges";
+  /** 选中的面怎么画（2026-12-10）：fill = 涂面（换成 faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）；
+   *  tint = 染一层（往那几色拉一半，面上的画还看得见；绘制工单第 34 刀，2026-12-14）。全量光照的面不管 fill 还是 tint 都是染一层（它本来就这样画）。 */
+  readonly faces: "fill" | "edges" | "tint";
 }
 /** 颜色：画面像素上最后能出现哪些颜色。
  *  palette = 色板（null = 不限；现在只画两色：暗、亮，画面按亮度落到这两色上）；

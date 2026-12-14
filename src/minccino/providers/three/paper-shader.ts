@@ -1,21 +1,23 @@
 // minccino/backend/three/paper-shader.ts —— 平涂（剪纸 · 色纸）的面材质 + 地面背景（Tron 第 1 步）。实验室 overrides/flat/flat.js 的 FS / BG_FS 里
 // 剪纸 · 色纸用到的那几段原样移植：明暗 = 光跟着相机（视空间）、色阶 + 交界软硬 + 渐变、阴影乘偏色、明暗强度；遮蔽 = ao-bake.ts 的 aoAt。
-// 刻面感 1 = 面法线（屏幕导数求，和实验室的面法线一样朝着看的这一侧）。颜色 = 顶点色（材质色；没上色的面由 ChunkStyle 给纸色 = 实验室「一件一色」：
-// 只认零件色、印不出贴图）。地面 = 一遍全屏：像素射线打到 z = 0 平面（CatsUp 的地面），地上的多重阴影 = 同一份遮蔽、半径放长。
+// 刻面感 1 = 面法线（屏幕导数求，和实验室的面法线一样朝着看的这一侧）。颜色 = 面的底色那一段（face-base.ts：顶点色，没上色的面 = 白；
+// 表面照模型的颜色时画盖在上面，绘制工单第 34 刀）。地面 = 一遍全屏：像素射线打到 z = 0 平面（CatsUp 的地面），地上的多重阴影 = 同一份遮蔽、半径放长。
 // created 2026-10-29 by Claude Opus 5.5
 import * as THREE from "three";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { FlatShade } from "../../recipe/index.ts";
+import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
 
 const PAPER_VS = /* glsl */`
   in vec3 aColor;
+  in vec3 aUv;
   #ifndef SINGLE
   in vec3 aColorB;
   out vec3 vColorB;
   #endif
-  out vec3 vColor; out vec3 vPosV; out vec3 vPosW;
+  out vec3 vColor; out vec3 vPosV; out vec3 vPosW; out vec3 vUv;
   void main() {
-    vColor = aColor;
+    vColor = aColor; vUv = aUv;
     #ifndef SINGLE
     vColorB = aColorB;
     #endif
@@ -26,30 +28,29 @@ const PAPER_VS = /* glsl */`
 
 const PAPER_FS = /* glsl */`
   precision highp float;
-  in vec3 vColor; in vec3 vPosV; in vec3 vPosW;
+  in vec3 vColor; in vec3 vPosV; in vec3 vPosW; in vec3 vUv;
   uniform vec3 uMark;
   #ifndef SINGLE
   in vec3 vColorB;
   #endif
-  uniform vec3 uLight, uShadowTint, uBase, uDefaultFace;
+  uniform vec3 uLight, uShadowTint, uBase;
   uniform bool uModelColor;
   uniform float uSteps, uSoft, uContrast, uRamp, uAoAmt;
   uniform bool uAoOn;
   layout(location = 0) out vec4 oColor;
   ${AO_GLSL}
+  ${FACE_BASE_GLSL}
   void main() {
     #ifdef SINGLE
     vec3 c = uBase;   // 贴图面：一件一色印不出贴图 = 纸本色
     #else
     vec3 c = gl_FrontFacing ? vColor : vColorB;   // 两个表面（DT8）；负值 = 那侧归贴图网格画
     if (c.r < 0.0) discard;
-    // 没上色的面 = 纸色。过渡做法：颜色还烤在顶点色里，白模灰（PALETTE.face，8 位量化后差不到 1/127）认出来换成纸色——
-    // 换风格不用重建池网格；材质模块接上槽表（baseColor 默认）后退役
-    if (all(lessThan(abs(c - uDefaultFace), vec3(0.006)))) c = uBase;
+    c = faceBase(c, vUv);   // 画盖在底色上（表面不照模型的颜色时 uShowImage 是关的）
     if (!uModelColor) c = uBase;   // 预设「不上色」（1-bit 线稿：材质一律纸色，user 10-29「材质是白的，干净好看」）；选中 / 悬停 / 淡出照旧走下面的标记色
     #endif
     #ifdef SEL
-    c = uMark;   // 标记（选中 / 悬停）：换成状态色（刀 b；这个风格的材质表 = 替换）
+    c = faceMarked(c, uMark);   // 标记（选中 / 悬停）：画风的 marks.faces（fill = 换成状态色、tint = 往状态色拉一半）
     #endif
     #ifdef DIM
     c = mix(c, uMark, 0.5);   // 淡出（上下文之外）：往淡出色拉一半（刀 c）
@@ -100,15 +101,14 @@ const srgb3 = (hex: number): any => new THREE.Vector3(((hex >> 16) & 255) / 255,
 
 /** 平涂的一组材质（同一套 uniform 对象：换参数 / 遮蔽烘好，大家一起变）。 */
 export class PaperMaterials {
-  private readonly shade = { uLight: { value: new THREE.Vector3(0, 0, 1) }, uShadowTint: { value: new THREE.Vector3(1, 1, 1) }, uBase: { value: new THREE.Vector3(1, 1, 1) }, uDefaultFace: { value: new THREE.Vector3() }, uModelColor: { value: true }, uSteps: { value: 1 }, uSoft: { value: 0.1 }, uContrast: { value: 1 }, uRamp: { value: 0 } };
+  private readonly shade = { uLight: { value: new THREE.Vector3(0, 0, 1) }, uShadowTint: { value: new THREE.Vector3(1, 1, 1) }, uBase: { value: new THREE.Vector3(1, 1, 1) }, uModelColor: { value: true }, uSteps: { value: 1 }, uSoft: { value: 0.1 }, uContrast: { value: 1 }, uRamp: { value: 0 } };
   private readonly aoModel = { uAoRadius: { value: 0.5 }, uAoSoft: { value: 1 }, uAoAmt: { value: 0 }, uAoOn: { value: false } };
   private readonly aoGround = { uAoRadius: { value: 0.2 }, uAoSoft: { value: 1 }, uAoAmt: { value: 0 }, uAoOn: { value: false } };
   private readonly mats = new Map<string, any>();
   readonly ground: any;
   private readonly groundU: { uInvVP: { value: any }; uBg: { value: any }; uGround: { value: any }; uGroundOn: { value: number }; uLine: { value: any }; uFade: { value: any }; uGrid: { value: number }; uGridR: { value: number }; uGlowPass: { value: boolean } };
-  /** @param defaultFace 白模没上色的面那个灰（0xRRGGBB；认出来换成纸色） */
-  constructor(private readonly ao: AoUniforms, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number, defaultFace: number) {
-    this.shade.uDefaultFace.value.copy(srgb3(defaultFace));
+  /** @param faceBase 面的底色那一段的 uniform（和线稿、全量共用同一组对象） */
+  constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
     this.groundU = { uInvVP: { value: new THREE.Matrix4() }, uBg: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uGroundOn: { value: 1 }, uLine: { value: new THREE.Vector3() }, uFade: { value: new THREE.Vector3() }, uGrid: { value: 0 }, uGridR: { value: 1 }, uGlowPass: { value: false } };
     const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.aoGround, ...ao } });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -121,7 +121,7 @@ export class PaperMaterials {
     if (!m) {
       m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: PAPER_VS, fragmentShader: PAPER_FS, defines: single ? { SINGLE: 1 } : {},
-        uniforms: { ...this.shade, ...this.aoModel, ...this.ao },
+        uniforms: { ...this.shade, ...this.aoModel, ...this.ao, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
         polygonOffset: true, polygonOffsetFactor: this.depthSlope, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
       });

@@ -58,6 +58,7 @@ import { TronMaterials } from "./tron-shader.ts";
 import { Bloom } from "./bloom.ts";
 import { EnvSky } from "./env-sky.ts";
 import { PbrMaterials } from "./pbr-shader.ts";
+import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
 
 /** X 光下被挡住的边画多淡（不透明度，0–1）。 */
 const HIDDEN_OPACITY = 0.35;
@@ -208,7 +209,7 @@ const GRID_PIX_FRAG = /* glsl */`
     gl_FragColor = vec4(uColor, 1.0);   // 原样写进小图（sRGB 原值）
   }`;
 // 贴图（绘制工单第 4 刀，2026-12-09）：aUv = 这个顶点在贴图上的像素坐标（x、y）+ 这张面有没有位置（z：1 / 0）。几何上没有这个属性 = 显卡给的缺省值 0 = 没有贴图。
-//   uMap / uMapSize 每画一个槽的面之前换成那份几何的贴图（bindMap）；uMapSize 是 0 = 这一刻没有贴图。取样拿到的是存着的 sRGB 的数（不预乘），照贴图自己的透明度盖在面的颜色上。
+//   底色和画怎么叠、选中怎么画 = face-base.ts（三条面 shader 共用，绘制工单第 34 刀）。
 const FACE_VERT = /* glsl */`
   attribute vec3 aColor;
   attribute vec3 aColorB;
@@ -227,19 +228,18 @@ const FACE_FRAG = /* glsl */`
   uniform vec3 uLight;
   uniform bool uUnlit;
   uniform vec3 uMark;
-  uniform sampler2D uMap;
-  uniform vec2 uMapSize;
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
   varying vec3 vUv;
+  ${FACE_BASE_GLSL}
   void main() {
     // 两个表面（DT8）：三角绕 +n 逆时针 → 正面朝着看 = 看到 +n 那侧（aColor），背面 = −n 那侧（aColorB）；负值 = 那侧归贴图网格画，这里不画
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;
-    if (vUv.z > 0.5 && uMapSize.x > 0.0) { vec4 t = texture2D(uMap, (floor(vUv.xy) + 0.5) / uMapSize); c = mix(c, t.rgb, t.a); }   // 取那一格的正中：放大缩小都是最近的那一格，不靠贴图自己的取样设置（上游交来的那一种引擎不许改）   // 名字是 color 的那一行的贴图：没画到的地方（透明）露出面的颜色
+    c = faceBase(c, vUv);   // 画盖在底色上（不乘底色）
     #ifdef SEL
-    c = uMark;   // 标记（选中 / 悬停）：换成状态色（刀 b；白模的材质表 = 替换）
+    c = faceMarked(c, uMark);   // 标记（选中 / 悬停）：画风的 marks.faces（fill = 换成状态色、tint = 往状态色拉一半）
     #endif
     #ifdef DIM
     c = mix(c, uMark, 0.5);   // 淡出（上下文之外）：往淡出色拉一半（刀 c；以前没上色的面是纯淡出色，现在一律拉一半）
@@ -321,6 +321,8 @@ export class Renderer3 implements RenderProvider {
   private readonly noMap = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; })();
   private readonly mapU: { value: any } = { value: this.noMap };
   private readonly mapSizeU = { value: new THREE.Vector2(0, 0) };
+  /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
+  private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowImage: { value: true }, uMarkTint: { value: false } };
   private cursor: SceneCursor | null = null;
   private readonly gpus = new Map<PoolId, GpuPool>();
   /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -410,18 +412,18 @@ export class Renderer3 implements RenderProvider {
     // 膜：一份几何 + 一个 shader（光向 uniform）
     this.faceMat = new THREE.ShaderMaterial({
       vertexShader: FACE_VERT, fragmentShader: FACE_FRAG,
-      uniforms: { uLight: { value: new THREE.Vector3(0, 0, 1) }, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU },
+      uniforms: { uLight: { value: new THREE.Vector3(0, 0, 1) }, uUnlit: this.unlitU, ...this.faceBaseU },
       side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face,
     });
     // 别的池的面：同一 shader、polygonOffset 再往后推一格 → 共面重叠时活动池 / loose 几何赢（#25 user「overlap的时候优先显示loose geometry」）
     this.faceMatOther = new THREE.ShaderMaterial({
       vertexShader: FACE_VERT, fragmentShader: FACE_FRAG,
-      uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU },
+      uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, ...this.faceBaseU },
       side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.faceOther,
     });
     // 单面身体（mesh）：同两份 shader，只画正面
-    this.faceMatFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face });
-    this.faceMatOtherFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, uMap: this.mapU, uMapSize: this.mapSizeU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.faceOther });
+    this.faceMatFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, ...this.faceBaseU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face });
+    this.faceMatOtherFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, ...this.faceBaseU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.faceOther });
     this.pixelMat = contourLineMaterial({ vertexColors: true });   // 画池里 1 像素线的材质都用它：软边只在外轮廓时画（I12）
     this.emptyGeo = new THREE.BufferGeometry();
     this.emptyLineGeo = new LineSegmentsGeometry();
@@ -726,11 +728,12 @@ export class Renderer3 implements RenderProvider {
     // 池级路径：每槽一组节点 + 每池一份几何（只重建变了的池）。内容键由提供者给（世界身份 + 版本 + 淡出集 = 以前的 kid:rev:dimK）；没给 = 每帧都拉
     const styled = this.lastPlan.order.includes("upscale");   // 这一帧走风格那条路（规划器说了算：XR / 截图时它不在表里）
     this.unlitU.value = this.frameRecipe.material.shade === "none";
+    this.faceBaseU.uShowImage.value = this.frameRecipe.material.showImages; this.faceBaseU.uMarkTint.value = this.frameRecipe.facesTint;
     this.ensurePaper();
     if (!styled && this.tron && (this.frameRecipe.material.rim || this.frameRecipe.material.glow)) this.tron.sync(this.frameRecipe.material.rim, this.frameRecipe.material.glow, 1);   // 不走屏幕那条路：线宽按画布像素（走屏幕的在 renderStyled 里按小图换算）
     if ((this.frameRecipe.material.rim || this.frameRecipe.material.glow) && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
     if (this.frameRecipe.material.pbr && !this.pbr && this.aoBaker) {   // 铸铜：环境图 + 表面材质（遮蔽烘焙器 ensurePaper 已建）
-      this.envSky = new EnvSky(); this.pbr = new PbrMaterials(this.aoBaker.uniforms, this.envSky, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
+      this.envSky = new EnvSky(); this.pbr = new PbrMaterials(this.aoBaker.uniforms, this.faceBaseU, this.envSky, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
       this.pbr.ground.layers.set(GROUND_LAYER); this.scene.add(this.pbr.ground);
     }
     this.perf.time("syncSource", () => this.syncSource());   // 取账：变了的那几份重拿（null = 全部重拿）
@@ -795,7 +798,7 @@ export class Renderer3 implements RenderProvider {
     const p = this.frameRecipe;
     if (this.paper || (!p.light.ao && !p.light.ground && p.material.shade !== "flat" && p.material.shade !== "pbr")) return;
     this.aoBaker = new AoBaker();
-    this.paper = new PaperMaterials(this.aoBaker.uniforms, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope, PALETTE.face);
+    this.paper = new PaperMaterials(this.aoBaker.uniforms, this.faceBaseU, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
     this.paper.ground.layers.set(GROUND_LAYER); this.scene.add(this.paper.ground);
   }
   /**
@@ -1140,7 +1143,7 @@ export class Renderer3 implements RenderProvider {
     g.faces?.geo.dispose(); g.lines?.geo.dispose(); g.points?.geo.dispose();
     this.gpus.delete(pool);
   }
-  /** 一份几何 → 显卡：双精度转单精度、面用缺省的灰、线照现在的线稿设定出像素线或粗线；包围球这一下算好；传上去之后数组放掉。拿不到 = 这份不画（摆放留着）。 */
+  /** 一份几何 → 显卡：双精度转单精度、面用缺省的白、线照现在的线稿设定出像素线或粗线；包围球这一下算好；传上去之后数组放掉。拿不到 = 这份不画（摆放留着）。 */
   private upload(pool: PoolId, thick: boolean): void {
     const g = this.gpus.get(pool)!;
     g.faces?.geo.dispose(); g.lines?.geo.dispose(); g.points?.geo.dispose();
@@ -1155,11 +1158,11 @@ export class Renderer3 implements RenderProvider {
     let bytes = 0;
     const keep = <A extends { array: ArrayLike<number> & { byteLength: number }; onUpload(cb: () => void): unknown }>(a: A): A => { bytes += a.array.byteLength; a.onUpload(releaseArray); return a; };
     if (pg.tris.count > 0) {
-      const V = pg.tris.count, A = pg.tris.attributes, col = new Float32Array(3 * V).fill(FACE_GREY);
+      const V = pg.tris.count, A = pg.tris.attributes, col = new Float32Array(3 * V).fill(FACE_WHITE);
       const geo = new THREE.BufferGeometry(), c = keep(new THREE.BufferAttribute(col, 3));
       geo.setAttribute("position", keep(new THREE.BufferAttribute(f32(A.position.array), 3)));
       geo.setAttribute("normal", keep(new THREE.BufferAttribute(f32(A.normal.array), 3)));
-      geo.setAttribute("aColor", c); geo.setAttribute("aColorB", c);   // 没有材质：两侧一样的灰（一份缓冲挂两个名字）
+      geo.setAttribute("aColor", c); geo.setAttribute("aColorB", c);   // 没有材质：两侧一样的白（一份缓冲挂两个名字）
       // 贴图（绘制工单第 4 刀）：现在没有材质，名字是 color 的那一行画成面的颜色，别的行带着不画。有一个角没有位置（NaN）的三角形照没有贴图画。
       const row = pg.imageMapping?.find((r) => r.name === "color"), uvA = row ? A[row.uv] : undefined;
       if (row && row.texture !== undefined && uvA && uvA.size === 2 && uvA.array.length >= 2 * V) {
@@ -1249,7 +1252,7 @@ export class Renderer3 implements RenderProvider {
       const tron = this.frameRecipe.material.shade === "rim" ? this.tron : null;      // 轮廓光的面（Tron）：深色面；选中面被拉向选中的边的颜色
       const glow = this.frameRecipe.material.glow ? this.tron : null;                   // 发光的线（Tron）：和面分开（画风工单第 2 刀）
       const pbr = this.frameRecipe.material.shade === "pbr" ? this.pbr : null;          // 铸铜：有光照的表面，不借模型颜色
-      n.plain.material = paper ? paper.face("double", isFront, false) : tron ? tron.face("double", isFront, false) : pbr ? pbr.face("double", isFront, false, false, null, this.frameRecipe.material.surface) : (isFront ? this.faceMat : this.faceMatOther);
+      n.plain.material = paper ? paper.face("double", isFront, false) : tron ? tron.face("double", isFront, false) : pbr ? pbr.face("double", isFront, false, false, this.frameRecipe.material.surface) : (isFront ? this.faceMat : this.faceMatOther);
       const F = g.faces, showPlain = !!F && F.count > 0;
       n.plain.geometry = showPlain ? F!.geo : this.emptyGeo; n.plain.visible = showPlain;
       n.plainSrc = n.plain.geometry; n.plainMat = n.plain.material; n.markKey = "\u0000";   // 标记下一帧按新的源几何重分段
@@ -1782,8 +1785,8 @@ function keyLight(cam: CameraSource): Vec3 {
 
 /** 第三十三刀：内容那一道的小工具。 */
 const EMPTY_I32 = new Int32Array(0);
-/** 面的灰（sRGB 0..1，= 调色板的 face 0xd6d6d6）：没有材质时两侧都用它。 */
-const FACE_GREY = 214 / 255;
+/** 面的底色（sRGB 0..1）：没有颜色的面 = 白（绘制工单第 34 刀，user 12-13「我想在白的盒子上涂」）。两侧都用它；物体色、面色进来之后照读法交的颜色（第 43 刀）。 */
+const FACE_WHITE = 1;
 /** 线的灰（线性，= 调色板的 edge 0x2a2a2a 换成线性）。 */
 const EDGE_LIN = 0.0232;
 interface EdgeSel { readonly s: number; readonly material: LineSlot }

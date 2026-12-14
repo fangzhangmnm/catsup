@@ -9,6 +9,7 @@ import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { EnvSky } from "./env-sky.ts";
 import type { PbrShade, SurfaceLayer } from "../../recipe/index.ts";
 import { SURFACE_PRELUDE, SURFACE_RECIPES } from "../../paintshop/index.ts";
+import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
 
 const COMMON = /* glsl */`
   const float PI = 3.14159265;
@@ -36,19 +37,14 @@ const COMMON = /* glsl */`
 
 const FACE_VS = /* glsl */`
   in vec3 aColor;
+  in vec3 aUv;
   #ifndef SINGLE
   in vec3 aColorB;
   out vec3 vColorB;
   #endif
-  #ifdef TEX
-  in vec2 aUv; out vec2 vUv;
-  #endif
-  out vec3 vColor; out vec3 vPosW; out vec3 vNrmW;
+  out vec3 vColor; out vec3 vPosW; out vec3 vNrmW; out vec3 vUv;
   void main() {
-    vColor = aColor;
-    #ifdef TEX
-    vUv = aUv;
-    #endif
+    vColor = aColor; vUv = aUv;
     #ifndef SINGLE
     vColorB = aColorB;
     #endif
@@ -58,14 +54,11 @@ const FACE_VS = /* glsl */`
   }`;
 const FACE_FS = /* glsl */`
   precision highp float;
-  in vec3 vColor; in vec3 vPosW; in vec3 vNrmW;
+  in vec3 vColor; in vec3 vPosW; in vec3 vNrmW; in vec3 vUv;
   #ifndef SINGLE
   in vec3 vColorB;
   #endif
-  #ifdef TEX
-  in vec2 vUv; uniform sampler2D uMap;
-  #endif
-  uniform bool uModelColor;   // 照模型上色（写实）：顶点色（材质色，sRGB）/ 贴图进底色；false = 材料本色（铸铜）
+  uniform bool uModelColor;   // 照模型上色（写实）：面的底色那一段（face-base.ts：顶点色 + 盖在上面的画）进底色；false = 材料本色（铸铜）
   uniform vec3 uBase;
   uniform float uMetal, uRough, uCoat, uCoatRough, uSpec, uAoAmt;
   uniform float uLayerAmt[4]; uniform vec3 uLayerColor[4];   // 涂装车间的表面层（最多 4 层）
@@ -74,6 +67,7 @@ const FACE_FS = /* glsl */`
   ${AO_GLSL}
   ${COMMON}
   ${SURFACE_PRELUDE}
+  ${FACE_BASE_GLSL}
   /*SURFACE_GLSL*/
   void main() {
     #ifdef SINGLE
@@ -88,10 +82,8 @@ const FACE_FS = /* glsl */`
     vec3 N = normalize(vNrmW); if (!gl_FrontFacing) N = -N;
     vec3 dNx = dFdx(N), dNy = dFdy(N);
     float specAA = min(0.3 * (dot(dNx, dNx) + dot(dNy, dNy)), 0.2);
-    vec3 base = uModelColor ? pow(max(c, 0.0), vec3(2.2)) : pow(uBase, vec3(2.2));
-    #ifdef TEX
-    if (uModelColor) base = pow(max(texture(uMap, vUv).rgb * vColor, 0.0), vec3(2.2));   // 写实那条路（颜色空间约定第二节第 4 条）：贴图不自动解码，取样拿到 sRGB 的数，和纯色面走同一个 2.2 解成线性（W-14 那步编码回 sRGB 不要了：格式换成不解码的）
-    #endif
+    // 写实那条路（颜色空间约定第二节第 4 条）：贴图不自动解码，取样拿到 sRGB 的数；画盖在底色上（不乘，绘制工单第 34 刀），再和纯色面走同一个 2.2 解成线性
+    vec3 base = uModelColor ? pow(max(faceBase(c, vUv), 0.0), vec3(2.2)) : pow(uBase, vec3(2.2));
     float occl = 1.0, sh = 1.0;
     if (uAoOn) { occl = aoAt(P, Nf); if (uSunOn) sh = sunShadow(P, Nf); }
     occl = mix(1.0, occl, uAoAmt);
@@ -166,29 +158,20 @@ export class PbrMaterials {
   private readonly groundU = { uInvVP: { value: new THREE.Matrix4() }, uGround: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() }, uGroundOn: { value: 1 } };
   private readonly mats = new Map<string, any>();
   readonly ground: any;
-  constructor(private readonly ao: AoUniforms, private readonly env: EnvSky, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
+  /** faceBase = 面的底色那一段的 uniform（和线稿、纸共用同一组对象：图由 Renderer3.bindMap 每画一个槽之前换）。 */
+  constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly env: EnvSky, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
     const gm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.light, ...this.aoGround, ...ao, ...env.uniforms } });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gm);
     this.ground.frustumCulled = false; this.ground.renderOrder = -100; this.ground.visible = false;
   }
-  private mapIds = new WeakMap<object, number>(); private nextMapId = 1;
-  /** 这张贴图（uniform 对象）不要了：用它的那几个材质放掉（施工单十九第 1 刀：以前每张新图多一组材质、只加不删）。 */
-  dropMap(map: { value: unknown }): void {
-    const mid = this.mapIds.get(map);
-    if (!mid) return;
-    for (const [k, m] of this.mats) if (k.split("|")[4] === String(mid)) { m.dispose(); this.mats.delete(k); }
-    this.mapIds.delete(map);
-  }
-  /** map = 贴图的 uniform 对象（后端的贴图缓存给，解码完换贴图时同一个对象里换值）；只有贴图网格、照模型上色时给。layers = 涂装车间的表面层（按顺序拼进着色器）。 */
-  face(side: "front" | "back" | "double", active: boolean, single: boolean, sel = false, map: { value: unknown } | null = null, layers: readonly SurfaceLayer[] = []): any {
-    let mid = 0;
-    if (map) { mid = this.mapIds.get(map) ?? 0; if (!mid) { mid = this.nextMapId++; this.mapIds.set(map, mid); } }
-    const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}|${sel ? 1 : 0}|${mid}|${layers.map((l) => l.recipe).join(",")}`;
+  /** 面材质：layers = 涂装车间的表面层（按顺序拼进着色器）。画从面的底色那一段来（第 34 刀起不再按一张图一组材质）。 */
+  face(side: "front" | "back" | "double", active: boolean, single: boolean, sel = false, layers: readonly SurfaceLayer[] = []): any {
+    const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}|${sel ? 1 : 0}|${layers.map((l) => l.recipe).join(",")}`;
     let m = this.mats.get(key);
     if (!m) {
-      const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1; if (map) defines.TEX = 1;
+      const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1;
       m = new THREE.ShaderMaterial({
-        glslVersion: THREE.GLSL3, vertexShader: FACE_VS, fragmentShader: faceFs(layers), defines, uniforms: { ...this.light, ...this.mat, ...this.aoModel, ...this.ao, ...this.env.uniforms, ...(map ? { uMap: map } : {}) },
+        glslVersion: THREE.GLSL3, vertexShader: FACE_VS, fragmentShader: faceFs(layers), defines, uniforms: { ...this.light, ...this.mat, ...this.aoModel, ...this.ao, ...this.env.uniforms, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
         polygonOffset: true, polygonOffsetFactor: this.depthSlope, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
       });

@@ -29,7 +29,8 @@ function lighting(v: unknown): boolean {
   }
 }
 const surface = (v: unknown): boolean => obj(v) && (v.kind === "model" || v.kind === "part" || v.kind === "override") && color(v.color) && orNull(v.back, color)
-  && nums(v, "metallic", "roughness", "coat", "coat_roughness", "specular") && Array.isArray(v.layers) && v.layers.every((l) => obj(l) && typeof l.recipe === "string" && num(l.amount) && color(l.color));
+  && nums(v, "metallic", "roughness", "coat", "coat_roughness", "specular") && Array.isArray(v.layers) && v.layers.every((l) => obj(l) && typeof l.recipe === "string" && num(l.amount) && color(l.color))
+  && (v.show_images === undefined || bool(v.show_images));   // 不写 = 开着（2.0.0 存的文件没有这一格；src/look/stored.ts 的 StoredSurface）
 function environment(v: unknown): boolean {
   if (!obj(v)) return false;
   if (v.kind === "document") return true;
@@ -58,7 +59,7 @@ const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount
 const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bezel", "body") && num(x.depth));
 /** 设备填的块：不写 = 跟设备；写了就要对。 */
 const opt = (v: unknown, f: (x: unknown) => boolean): boolean => v === undefined || f(v);
-const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges");
+const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges" || v.faces === "tint");
 
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：光照、表面、环境、线、选中的那一套、色板和抖动、设备的名字都在；设备填的七块写了的都对。
  *  设备的名字只要是一个不空的词：这个程序不认识的设备照样合法（填的时候照「无」、说一句）。 */
