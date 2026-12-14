@@ -302,8 +302,6 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const wb = openWorkbench(WORKBENCH_KEYS, { device: deviceConfig, onDeviceDropped: (dropped) => { for (const d of dropped) unread.push(`本机存着的配置 ${[d.group, d.key].filter((x) => x).join(".")}：${d.why}`); } });
   if (start.workbench) for (const u of importWorkbench(wb, start.workbench as WorkbenchStored)) unread.push(`${u.at}：${u.why}`);
   if (start.activePath) wb.view.set(ACTIVE_PATH, [...start.activePath], scene);
-  /** 现在在哪一层：视图里那一格。进一层 / 退一层 = 写它，不是命令。 */
-  const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
 
   // 相机归工作台（按编辑器场景各记一份）：画和指针用的 OrbitCamera 是从工作台的值照出来的。
   const cam = new OrbitCamera();
@@ -321,12 +319,14 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const held = listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
   // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
   const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
-  selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
   selMarks.xray.set(wb.view.get(XRAY, scene));   // X 光（画风工单第 3 刀）：开着 = 选中的标记给画着的每份摆放打被挡住的边的标记
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
   const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
+  /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
+  let layerSeen = interaction.layerPath();
+  selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
   const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse, onLongPress: (e) => longPressRing(e), watch: keyCast.watch, onScreen: onScreenKeys, onKeyboardPlace: followKeyboard });   // 认设备：推可能的交互范式（眼下没有哪一处读）
@@ -361,9 +361,12 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.occurrences(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor(), ac = wb.appState.cursor();   // ac：换模式 = 重画（绘制模式里不画选区）   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
     return {
       sync() {
-        const d = dc.take() !== null, w = wc.take(), moved = !!w?.includes(`active_path@${scene}`);
+        // 现在在哪一层变了 = 交互交的那条路和上一次的不一样：视图那一格被写了，或者文档变了、存着的路走得通的那一段变了（撤销把所在的部件撤没了）
+        const d = dc.take() !== null, w = wc.take(), lp = d || w?.includes(`active_path@${scene}`) ? interaction.layerPath() : layerSeen;
+        const moved = lp.length !== layerSeen.length || lp.some((x, i) => x !== layerSeen[i]);
+        layerSeen = lp;
         if (moved) interaction.layerChanged();
-        if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, layerPath()));
+        if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, lp));
         if (w?.includes(`xray@${scene}`)) selMarks.xray.set(wb.view.get(XRAY, scene));
         const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
         if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || k || t) dirty = true;

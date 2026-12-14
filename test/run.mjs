@@ -90,6 +90,7 @@ import "./look-axes.test.ts";   // 画风工单第 2 刀：七条轴 → 引擎�
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
 import "./kernel-cancel-and-keys.test.ts";   // 交互内核：取消的先后、右键页开着时按快捷键（输入模块施工单第 21 刀，2026-12-11 Opus）
+import "./active-path.test.ts";   // 「现在在哪一层」只有一处读法：存着的路上走得通的最长一段（撤销把所在的部件撤没了不抛）；守卫 = 别处不读视图里那一格（2026-12-14 Fable）
 import "./dialog.test.ts";   // 弹窗：一条即时命令跑之前先填参数（绘制工单第 20 刀，2026-12-12 Fable）
 import "./tool-premise.test.ts";   // 工具的前提、工具护栏、光标打叉（绘制工单第 21 刀，2026-12-12 Fable）
 import "./input-long-press.test.ts";   // 输入模块：长按 → 右键，笔要先重按（施工单第 24 刀，2026-12-11 Opus）

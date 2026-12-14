@@ -20,6 +20,7 @@ import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 菜单上给人看的键从键表查，不手抄
 import { ACTIVE_PATH, XRAY } from "../workbench/keys.ts";
+import { activePath } from "./active-path.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { TOOL_OPTIONS, optionGroup, pickKindsOf, storedKey, selectionShape, toolRow, type OptionContext } from "../../controller/tool-options.ts";
 import { pickAfter, pickSay, type PickKind } from "../../controller/pick-kinds.ts";
@@ -105,8 +106,8 @@ export interface ImmediateItem { readonly id: string; readonly label: string; ca
 export function openActions(d: ActionDeps): Actions {
   const { doc, scene, base, wb, snap } = d;
   const sceneNow = () => readEditorScene(doc.reader, scene);
-  /** 现在在哪一层：工作台的视图里那一格（上岸表第 125 件）。 */
-  const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
+  /** 现在在哪一层：只问 active-path.ts 的那一处读法（视图里存着的那一格上走得通的最长一段）。 */
+  const layerPath = (): readonly string[] => activePath(doc.reader, wb, scene);
   const layerNow = (): Guid | null => { const sc = sceneNow(); return sc ? assetAtPath(doc.reader, sc.root, layerPath()) : null; };
   const world = () => { const sc = sceneNow()!; return snap.world(sc.root, layerPath()); };
   /** 这一层（路径 = active_path）锁着没有（不能改）。 */

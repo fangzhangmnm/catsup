@@ -23,6 +23,7 @@ import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts"
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { ACTIVE_PATH, PAINT_LAYER, PAINT_TARGET, TOOL, XRAY } from "../workbench/keys.ts";
+import { activePath } from "./active-path.ts";
 import { pointedLayer } from "./pointed-layer.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { optionGroup, storedKey, toolRow } from "../../controller/tool-options.ts";
@@ -36,7 +37,9 @@ export interface Interaction {
   readonly ui: InteractionUiInterface;
   readonly input: InputReceiver;
   readonly marks: InteractionMarks;
-  /** 现在在哪一层变了（工作台的视图那一格）：听视图的那一处叫一次。 */
+  /** 现在在哪一层（active-path.ts 的读法；总接线读选区、判断「现在在哪一层变了」用）。 */
+  layerPath(): readonly string[];
+  /** 现在在哪一层变了（视图那一格被写了，或者文档变了、存着的路走得通的那一段变了）：总接线的同步点叫一次。 */
   layerChanged(): void;
   close(): void;
 }
@@ -73,7 +76,8 @@ export interface InteractionParts {
 
 export function assembleInteraction(p: InteractionParts): Interaction {
   const { doc, scene, wb } = p;
-  const layerPath = (): readonly string[] => wb.view.get(ACTIVE_PATH, scene);
+  /** 现在在哪一层：只问 active-path.ts 的那一处读法（存着的路上走得通的最长一段）；底座、交互外围、总接线拿到的都是这一份。 */
+  const layerPath = (): readonly string[] => activePath(doc.reader, wb, scene);
   /** 右键弹出：上面胶囊、「…」照工具交的（没有右键口的工具 = 默认选择行为的那一份）；下面的上下文菜单照点中的是什么分三份（UX 表第 42 件）：
    *  工具交的那几行 + 不分引擎的那一份（孩子、空处；src/user-space/tools/context-menu.ts）+ 层次编辑（src/user-space/tools/hierarchy-items.ts）+ 各家挂的（这一层自己的图元）。 */
   const elementPoints: Parameters<typeof hierarchyItems>[4] = (c, layer, sel) => p.transformElements.points(c, layer, sel);
@@ -105,5 +109,5 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
   const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
-  return { ui: kernel.ui, input: kernel.input, marks, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); snap.close(); } };
+  return { ui: kernel.ui, input: kernel.input, marks, layerPath, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); snap.close(); } };
 }

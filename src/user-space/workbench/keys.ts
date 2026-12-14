@@ -47,7 +47,8 @@ export const MODE: WorkbenchKey<EditMode> = Object.freeze({
   check: (v: unknown): v is EditMode => (EDIT_MODES as readonly unknown[]).includes(v),
 });
 /** 现在在哪一层（上岸表第 125 件，user 2026-12-01：进工作台的【视图】）：从根下来的一串部件的 guid，[] = 根这一层。按编辑器场景各记一份。
- *  不在工件里、不走核心撤销；路可以断（撤销把那一层撤没了）：存着的不改，读的人照「走不通」办。 */
+ *  不在工件里、不走核心撤销；路可以断（撤销把那一层撤没了）：存着的不改，读的只有一处 = src/user-space/interaction/active-path.ts
+ *  （存着的路上走得通的最长一段；2026-12-14 起，别处不读这一格的值）。 */
 export const ACTIVE_PATH: WorkbenchKey<readonly string[]> = Object.freeze({
   name: "active_path", home: "file", initial: Object.freeze([]) as readonly string[],
   check: (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x !== ""),

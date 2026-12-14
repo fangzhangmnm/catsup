@@ -57,6 +57,7 @@ import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample } from
 import type { Workbench } from "../workbench/index.ts";
 import { openLayerPath } from "./layer-path.ts";
 import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, PAINT_LAYER, PAINT_TARGET, TOOL, type FloatWindowState } from "../workbench/keys.ts";
+import { activePath, readActivePath } from "./active-path.ts";
 import { openWindowPlaces } from "./window-places.ts";
 import { openColorPanel } from "./color-panel.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
@@ -213,6 +214,10 @@ const DISABLED_NO_REASON = "现在用不了";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
   const { doc, scene, base, wb, registered, modeTools, cursorTools } = deps;
+  /** 现在在哪一层：只问 active-path.ts 的那一处读法（视图里存着的那一格上走得通的最长一段）。 */
+  const layerPath = (): readonly string[] => activePath(doc.reader, wb, scene);
+  /** 上一次看的时候，存着的那条路是不是有几段走不通（active-path.ts 的 cut）。从通到不通的那一下在提示行说一句（user 2026-12-14：「说」）。 */
+  let pathCut = readActivePath(doc.reader, wb, scene).cut;
   /** 打开右键弹出的那一下的设备（右键 = 鼠标；长按 = 笔、手指）：菜单里进快捷工具的那几行照它定进法（UX 表第 41 件）。 */
   let contextDevice: EntryDevice = "mouse";
   let open = true;
@@ -336,7 +341,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 清单（2026-12-06）：一种视图一份，都是 lists/list.ts 那一个形状；这里只照名字接，不认识里面是什么。现在只有层级。
    *  所有清单同住一扇窗（接口的 LIST_PAGES），一次开着一页：listPage = 现在（上次）那一页。 */
   const lists: ReadonlyMap<string, InteractionList> = new Map([[HIERARCHY_LIST, openHierarchyList({ doc, scene, showModifiers: (path) => { objectWindow.pointPath(path, MODIFIERS_PAGE); stale = true; },
-    layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); },
+    layerPath, setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); },
     expanded: () => wb.view.get(HIERARCHY_EXPANDED, scene), setExpanded: (ids) => { wb.view.set(HIERARCHY_EXPANDED, [...ids], scene); },
     merged: () => wb.view.get(HIERARCHY_MERGED, scene), setMerged: (on) => { wb.view.set(HIERARCHY_MERGED, on, scene); },
     context: (hit, row) => listContext(HIERARCHY_LIST)(hit, row),
@@ -363,9 +368,9 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
-  const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
+  const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath, setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
   const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); } });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
-  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
+  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
   const colorPanel = openColorPanel();
   /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。大纲窗自己的一样 = 开着哪一页。 */
@@ -576,6 +581,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const f = bc.take(), w = ac.take(), v = vc.take(), k = cc.take(), d = dc.take();
     if (f?.has("lastStepEdit")) { const o = base.state.lastStepEdit; if (o) lastStep.offer(o.step, o.edit); else lastStep.dismiss(); stale = true; }   // 底座落定时交的 / 收回的
     if (d !== null && lastStep.check()) stale = true;   // 撤销、重做、别人落定了一步 = 马后炮收起
+    if (d !== null || v) {   // 文档变了、视图被写了：存着的那条路这一下开始有几段走不通 = 人被挪到了外面一层，说一句（撤销把所在的部件撤没了、从别处删掉了它）
+      const cut = readActivePath(doc.reader, wb, scene).cut;
+      if (cut && !pathCut) say("原来所在的部件不在了，回到外面一层");
+      pathCut = cut;
+    }
     if (f && (f.has("hint") || f.has("locks") || f.has("typing") || f.has("gesture"))) note = null;   // 底座又说话了 = 这里那句让位
     if (f?.has("selectionWindow")) popupFromBase();
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
