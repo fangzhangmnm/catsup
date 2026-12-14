@@ -188,12 +188,16 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .mode-select .ico { width: 18px; height: 18px; flex: none; }
 .mode-select-caret { font-size: var(--fs-small); opacity: .6; }
 .hud-crumbs { gap: 4px; padding: 4px 10px; font-size: var(--fs-body); flex-wrap: wrap; }
-.hud-topstack > .hud.hud-crumbs { margin-left: 0; }   /* 路径紧贴顶栏、左对齐到 ☰（2026-12-14 user）；左栏照路径 + 快捷按键面板的总高往下让（ui-adapter/index.ts topStackReservePart） */
+.hud-topstack > .hud.hud-crumbs { margin-left: 0; max-width: 100%; flex-wrap: nowrap; overflow: hidden; }   /* 路径紧贴顶栏、左对齐到 ☰（2026-12-14 user）；左栏照路径 + 快捷按键面板的总高往下让（ui-adapter/index.ts topStackReservePart） */
 .crumb { border: 0; background: transparent; font: inherit; color: var(--accent); cursor: var(--cur-arrow, pointer); padding: 4px 4px; border-radius: 6px; }
 .crumb:hover { background: var(--hover); }
 .crumb.current { color: var(--ink); cursor: var(--cur-arrow, default); font-weight: 600; }
 .crumb-sep { color: var(--muted); }
-.crumb { display: inline-flex; align-items: center; gap: 4px; }
+.crumb { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.crumb-sep { flex: none; }
+/* 名字太长 = 中间省略（开头 + … + 结尾，全名在悬停提示；user 12-14「哥布林1 哥布林2 哥布林boss」）：现在这一层露得最多（2026-12-14 user：「物体名太长优先显示什么」）；整行放不下先折中间的段（ui-adapter/layer-path.ts） */
+.crumb-label { white-space: nowrap; overflow: hidden; max-width: 120px; }   /* 中间省略在 layer-path.ts 的 fitMiddle 里做（CSS 只会截末尾） */
+.crumb.current .crumb-label { max-width: 220px; }
 .crumb .ico { width: 14px; height: 14px; }   /* 新程序的路径一段 = 图标 + 名字（2026-12-14；src/user-space/ui-adapter/layer-path.ts） */
 .crumb-toggle { margin-left: 6px; border: 1px solid var(--line); background: transparent; font: inherit; font-size: var(--fs-body); color: var(--muted); cursor: var(--cur-arrow, pointer); padding: 3px 8px; border-radius: 999px; }
 .crumb-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
