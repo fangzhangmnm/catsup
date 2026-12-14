@@ -60,6 +60,8 @@
 //   · 和渲染引擎共用一块显卡画面（绘制工单第 14 刀，2026-12-10，Claude Fable 5.2）：递进来的显卡接口带着 textureOf = 它建在别人的显卡画面上。
 //       pictureOnGraphics() 交合成好的那张图在那块画面上的贴图：只合成，不读回，手上不留字节。没带 textureOf（Node 里软件的那一个）= null，照旧用 picture()。
 //       合成和读回分开记：合成好的那一份的号（serial）两个口共用；字节那一份只在有人叫 picture() 时才重读。
+//   · 存成 ORA 时 mergedimage.png（和从它缩的缩略图）= 编的那一刻 picture() 的字节（绘制工单第 37 刀，2026-12-14，Claude Opus 5.5）：摊开着存、折回、抄一份三处
+//       都在内核还在手上时抄一份（_mergedNow），和拷出的数据一起拿着。不 defringe（第 39 刀归内核的编码器）；没有显卡接口 = 编码器写透明的占位。
 //       显卡画面丢了又恢复：内核的显卡接口广播（onInvalidated），这里把合成好的那一份记成整张要重合成；内核自己从内存里的图块重建。
 //   · 这个文件是新的线里碰画画内核的唯一一处，所以「一笔的手感」（内核的 StrokeCore、resolveBrush、resolveSmooth；绘制工单第 23 刀）也从这里交出去：
 //       文件末尾的 openKernelStrokeFeel。它和一张画没有关系（不认识图层、blob、撤销），只是经这里过手；绘制系统把它换成 paint.stroke 的笔尖（src/systems/paint/stroke-feel.ts）。
@@ -70,6 +72,8 @@ import { HostedSteps, StepOrderError } from "../paint/kernel/src/backend/workpie
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc, decodeOraToPainting } from "../paint/kernel/src/backend/ora.ts";
+/** 交给 ORA 编码器的合成好的字节（编码器的 mergedBytes 那一格的样子）。 */
+type OraMerged = { readonly data: Uint8ClampedArray; readonly w: number; readonly h: number };
 import { StrokeSession, type StrokeSessionDeps } from "../paint/kernel/src/backend/stroke-session.ts";
 import { PaintingView } from "../paint/kernel/src/backend/workpiece/painting-view.ts";
 import { GLBoard } from "../paint/kernel/src/shell/gl-board.ts";
@@ -212,6 +216,8 @@ export class Painting implements WorkpieceBlob {
   private _folded: Uint8Array | Promise<Uint8Array> | null;
   /** 折回时编还没好 / 编失败：拿着定好的样子，再摊开直接用它。 */
   private _foldData: PaintingData | null = null;
+  /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
+  private _foldMerged: OraMerged | null = null;
   private _unfolding: Promise<void> | null = null;
   private _kernel: PaintingWorkpiece | null = null;
   private _steps: HostedSteps | null = null;
@@ -413,13 +419,13 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "folded") return;
     const held = this._heldAt(this._steps!.cursorStepId());
     const carry = this._pubDiff();
-    if (held) { this._folded = held.bytes; this._foldData = null; }
+    if (held) { this._folded = held.bytes; this._foldData = null; this._foldMerged = null; }
     else {
-      const data = this._kernel!.exportData();
-      this._foldData = data;
-      const p = this._encode(data);
+      const data = this._kernel!.exportData(), merged = this._mergedNow();
+      this._foldData = data; this._foldMerged = merged;
+      const p = this._encode(data, merged);
       this._folded = p;
-      p.then((b) => { if (this._folded === p) { this._folded = b; this._foldData = null; } }, (e) => this._opts.warn(`painting: encoding on fold failed, keeping the pixels in memory (${msgOf(e)})`));
+      p.then((b) => { if (this._folded === p) { this._folded = b; this._foldData = null; this._foldMerged = null; } }, (e) => this._opts.warn(`painting: encoding on fold failed, keeping the pixels in memory (${msgOf(e)})`));
     }
     this._pubCarry = carry === null ? this._pubCarry : (this._pubCarry ?? false) || carry;
     this._teardown();
@@ -456,14 +462,14 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "released") return Promise.reject(new Error("painting: toBytes after release"));
     if (this._state !== "unfolded") {
       if (this._folded) return Promise.resolve(this._folded);
-      return this._encode(this._foldData!);
+      return this._encode(this._foldData!, this._foldMerged);
     }
     if (this._tok?.open || this._stroke) return Promise.reject(new Error("painting: toBytes while a stroke is open"));
     const pos = this._steps!.cursorStepId();
     const held = this._heldAt(pos);
     if (held) return Promise.resolve(held.bytes);
     const epoch = this._epoch;
-    return this._encode(this._kernel!.exportData()).then((b) => {
+    return this._encode(this._kernel!.exportData(), this._mergedNow()).then((b) => {
       if (this._epoch === epoch) this._latest = { bytes: b, pos };
       return b;
     });
@@ -479,10 +485,10 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "unfolded") {
       if (this._tok?.open) throw new Error("painting: clone while a stroke is open (lift the pen first)");
       this._flushStroke();   // 抄的是含这一笔的样子：开着的一笔先落进图层
-      p._foldData = this._kernel!.exportData();
+      p._foldData = this._kernel!.exportData(); p._foldMerged = this._mergedNow();
       return p;
     }
-    if (this._foldData) p._foldData = this._foldData;
+    if (this._foldData) { p._foldData = this._foldData; p._foldMerged = this._foldMerged; }
     else if (this._folded instanceof Uint8Array) p._folded = this._folded;
     else throw new Error("painting: clone of a painting with nothing folded");
     return p;
@@ -499,7 +505,7 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "released") throw new Error("painting: released twice");
     if (this._state === "unfolded") this._teardown();
     this._state = "released";
-    this._folded = null; this._foldData = null; this._origin = null; this._latest = null;
+    this._folded = null; this._foldData = null; this._foldMerged = null; this._origin = null; this._latest = null;
   }
 
   // ---- 内部 ----
@@ -888,8 +894,14 @@ export class Painting implements WorkpieceBlob {
     this._stroke = null; this._log = []; this._logMarks = this._logMarks.map(() => 0);
   }
 
-  private _encode(data: PaintingData): Promise<Uint8Array> {
-    return encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: this._opts.wroteWith, warn: this._opts.warn })
+  /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和 picture() 同一份、逐字节，不 defringe。
+   *  没有显卡接口、显卡画面丢了 = null，编码器照旧写透明的占位（第 38 刀让内核在这时说一声）。 */
+  private _mergedNow(): OraMerged | null {
+    const pic = this.picture();
+    return pic ? { data: new Uint8ClampedArray(pic.rgba), w: pic.width, h: pic.height } : null;
+  }
+  private _encode(data: PaintingData, merged: OraMerged | null): Promise<Uint8Array> {
+    return encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: this._opts.wroteWith, warn: this._opts.warn, mergedBytes: merged })
       .then(async (x: Blob | Uint8Array) => (x instanceof Uint8Array ? x : new Uint8Array(await x.arrayBuffer())));
   }
 
