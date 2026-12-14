@@ -113,7 +113,7 @@ const UPSCALE_FS = /* glsl */`
   uniform int uMode; uniform vec2 uK; uniform bool uDouble;   // uK = 一格横、竖各几个设备像素；uDouble = CRT 显示器每一行送两遍
   uniform vec2 uSrcSize, uDstSize, uOrigin, uLo, uHi, uCanvas;
   uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW; uniform vec3 uBacklit;   // 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成
-  uniform vec3 uFrame, uBody, uOff, uOn, uDot, uTint; uniform float uReflBlack; uniform ivec2 uChar;   // uChar = 按字分格（一个字几列 × 几行点；0 = 不分格）   // uDot = 单色液晶没亮的点；uTint、uReflBlack = 彩色反射屏的偏色、黑
+  uniform vec3 uFrame, uBody, uOff, uOn, uDot, uTint; uniform float uReflBlack; uniform ivec2 uChar; uniform bool uBinary;   // uChar = 按字分格（一个字几列 × 几行点；0 = 不分格）   // uDot = 单色液晶没亮的点；uTint、uReflBlack = 彩色反射屏的偏色、黑
   layout(location = 0) out vec4 oColor;
   // 固定屏外面的塑料壳和屏的压暗（做法照小黑屋 styles.css 的「塑料壳」v3.1.15：屏外一道 6 像素的下陷框，再一圈 1 像素的斜面，左上暗、右下亮；
   // 屏里四边往里压暗 = inset 0 0 36px 30% + 上沿 inset 0 2px 8px 30%）。壳的两色是轴上的值（屏幕轴的 shell）；斜面的明暗照机身色算。宽度是 CSS 像素。
@@ -218,6 +218,7 @@ const UPSCALE_FS = /* glsl */`
       col = pow(lc, vec3(1.0 / 2.2)) * (1.0 - floorLift) + floorLift;   // 关着的荧光屏是深灰（电脑显示器的管子黑得多）
     } else if (uMode == 4 || uMode == 7) {   // 没有背光的单色反射屏：画面 = 反光板的颜色（uOff）× 透光率，通电到底 = uOn
       float dc = 1.0 - Y(col);
+      if (uBinary) dc = step(0.5, dc);   // 只有两档的屏：点要么亮要么灭
       bool dead = uChar.x > 0 && (i.x % (uChar.x + 1) == uChar.x || i.y % (uChar.y + 1) == uChar.y);   // 按字分格：字和字之间、行和行之间那一列、一行没有点
       if (dead) col = uOff;
       else if (uRing) col = mix(uOff, uOn, ringShape * mix(0.07, 1.0, dc));   // 回字格：没点亮的格子也淡淡印着
@@ -286,7 +287,7 @@ export class PixelScreen {
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) } },
+      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) }, uBinary: { value: false } },
     });
     this.ghostMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: GHOST_FS, depthTest: false, depthWrite: false,
@@ -362,7 +363,7 @@ export class PixelScreen {
     const v = this.upscaleMat.uniforms;
     v.uCol.value = tex; v.uDepth.value = this.low.depthTexture; v.uK.value.set(this.k, this.ky);
     v.uMode.value = sc.panel; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.ky); v.uDouble.value = sc.lineDoubling; v.uOrigin.value.set(this.ox, this.oy);
-    v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, sc.backlit.vignette); v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on)); v.uDot.value.copy(srgbVec(sc.dot ?? sc.off)); v.uTint.value.copy(srgbVec(sc.reflTint)); v.uReflBlack.value = sc.reflBlack; v.uChar.value.set(sc.charCell?.[0] ?? 0, sc.charCell?.[1] ?? 0);
+    v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, sc.backlit.vignette); v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on)); v.uDot.value.copy(srgbVec(sc.dot ?? sc.off)); v.uTint.value.copy(srgbVec(sc.reflTint)); v.uReflBlack.value = sc.reflBlack; v.uBinary.value = sc.binary; v.uChar.value.set(sc.charCell?.[0] ?? 0, sc.charCell?.[1] ?? 0);
     v.uShell.value = !!sc.shell; v.uDpr.value = dpr;
     // 屏的那块矩形 = 放大后的整块小图（固定屏、铺满带壳都是整格；壳在它外面）
     v.uLo.value.set(0, 0); v.uHi.value.set(this.w * this.k, this.h * this.ky); v.uCanvas.value.set(this.cw, this.ch); v.uFill.value = this.framed; v.uDepthIn.value = sc.shell?.depth ?? 0;

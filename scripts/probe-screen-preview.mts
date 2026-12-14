@@ -1,6 +1,6 @@
 // scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（default_smooth_mode = 按 30° 分），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
-//   用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层）
+//   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层）
 // 下面是 probe-paint-49 原来的头：
 // scripts/probe-paint-49-shot.mts —— 无头看绘制工单第 49 刀：铸铜这类覆盖的表面也显示画（画是一层漆）、全量光照下的倒角、从实验室抄过来的三种画风。
 // created 2026-12-14 by Claude Opus 5.5（照 scripts/probe-paint-34-shot.mts 抄，只换了拍哪几张）。用法：node scripts/probe-paint-49-shot.mts <输出文件夹>
@@ -9,7 +9,7 @@
 //   拍出来的图由人（或者叫这个脚本的会话）看；这里只核「页面没报错、提示行没说读不懂」。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { openShot } from "./shot-kit.mjs";
 import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
@@ -66,7 +66,7 @@ async function packageOf(): Promise<Uint8Array> {
   return packageBytes(file.copy(), streamZipCodec);
 }
 
-const bytes = await packageOf();
+const bytes = process.env.MODEL ? new Uint8Array(readFileSync(process.env.MODEL)) : await packageOf();   // MODEL=<一个 .catsup 文件> = 拿现成的模型当预览场景（user 12-14：小红帽）
 const W = 1280, H = 800;
 const { page, check, st, close } = await openShot(out, { viewport: { width: W, height: H }, deviceScaleFactor: 2 });
 const WIN = '.float-win[data-win="viewSettings"]';
@@ -97,7 +97,9 @@ try {
     const [spec, file0] = arg.split("="), [label, flag] = spec!.split("@"), file = file0 ?? label;   // 「画风名@full=文件名」= 选了画风之后打开全屏
     await page.click(".gizmo-menu"); await page.waitForTimeout(300);
     await pick(label!); await page.waitForTimeout(600);
-    const fillOn = await page.locator(`${WIN} [data-field="screenFill"] input`).isChecked().catch(() => false);
+    const fillOn = (await page.locator(`${WIN} [data-field="screenFill"]`).getAttribute("aria-pressed").catch(() => null)) === "true";
+    if (process.env.NO_OVERLAYS && !(await page.locator(`${WIN} [data-field="overlays"]`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(300); }
+    if (process.env.NO_OVERLAYS && (await page.locator(`${WIN} [data-field="overlays"]`).getAttribute("aria-pressed")) === "true") { await page.click(`${WIN} [data-field="overlays"]`); await page.waitForTimeout(400); }   // NO_OVERLAYS=1 = 关掉叠加层
     if ((flag === "full") !== fillOn && await page.locator(`${WIN} [data-field="screenFill"]`).count()) { await page.click(`${WIN} [data-field="screenFill"]`); await page.waitForTimeout(500); }
     await page.click(".gizmo-menu"); await page.waitForTimeout(200);
     await page.mouse.move(W * 0.97, H * 0.5); await page.waitForTimeout(500);

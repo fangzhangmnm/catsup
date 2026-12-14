@@ -145,7 +145,7 @@ export function compileLook(look: Look): CompiledLook {
     screen: {
       pixelate, fixed, panel, dot: (S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono") && S.panel.dot ? hex(S.panel.dot) : null,
       reflTint: S.panel.kind === "reflective_color" ? hex(S.panel.tint) : 0xffffff, reflBlack: S.panel.kind === "reflective_color" ? S.panel.black : 0, lineDoubling: S.panel.kind === "crt_pc" && S.panel.line_doubling, backlit: S.panel.kind === "backlit" ? { saturation: S.panel.saturation, black: S.panel.black, vignette: S.panel.vignette } : { saturation: 1, black: 0, vignette: 0 }, off: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.on) : 0x000000,
-      gap: lcd && S.cell.shape !== "ring" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring", charCell: lcd && S.cell.shape === "char" ? [Math.max(1, Math.round(S.cell.char_w)), Math.max(1, Math.round(S.cell.char_h))] : null,
+      gap: lcd && S.cell.shape !== "ring" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring", binary: (S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono") && look.color.levels === 2, charCell: lcd && S.cell.shape === "char" ? [Math.max(1, Math.round(S.cell.char_w)), Math.max(1, Math.round(S.cell.char_h))] : null,
       ghost: Math.max(0, S.ghost_seconds), shell: S.shell ? { frame: hex(S.shell.bezel), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
     },
   };

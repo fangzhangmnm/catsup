@@ -111,6 +111,13 @@ export const LOOK_PRESETS: WorkbenchKey<readonly LookPreset[]> = Object.freeze({
  *  按编辑器场景各记一份（像编辑器相机）；跟着文件走。开关 = 右上角的 X 光钮、Alt+Z（动作 view.xray）。 */
 /** 全屏（2026-12-14，user：「所有的屏幕全屏的时候都要有框。然后全屏和屏幕画风正交，就是不会破坏预设」）：开着 = 模拟屏幕铺满窗口（一个画面像素照屏幕自己的大小），
  *  窗口四边一圈框照这块屏自己的壳；关着 = 屏幕模板写的固定分辨率。不进画风（换它画风那一格不变成「自定义」）；按编辑器场景各记一份，跟着文件走。 */
+/** 叠加层（Overlays，名字照 Blender 视口右上那颗钮；Unity 叫 Gizmos）（2026-12-14，user：「我建议是显示编辑线和轴之类的先做同一个开关，正交，放渲染里面，这样预览效果方便」
+ *  「编辑的线框选区gizmos都可以关，类似Unity和blender的那个开关，名字也取得一样」）：关 = 编辑线、点、选中的标记、把手（gizmo）、吸附的标记、网格和三色轴都不画，只看画风画出来的样子
+ *  （画风自己的线照画）；和模式表的 editOverlay 是「并且」的关系。按编辑器场景各记一份，跟着文件走。 */
+export const SHOW_OVERLAYS: WorkbenchKey<boolean> = Object.freeze({
+  name: "overlays", home: "file", initial: true,
+  check: (v: unknown): v is boolean => typeof v === "boolean",
+});
 export const SCREEN_FILL: WorkbenchKey<boolean> = Object.freeze({
   name: "screen_fill", home: "file", initial: false,
   check: (v: unknown): v is boolean => typeof v === "boolean",
@@ -142,7 +149,8 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "float_windows", version: version(2, 0, 0), keys: [FLOAT_WINDOW] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：参考窗自己的 low_res、low_res_mode
   { name: "look", version: version(2, 6, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.6.0（2026-12-14）：固定屏多 pixel_aspect（不写 = 1，方的）；面板 crt_pc 多 line_doubling（不写 = 不画两遍）、多一种面板 crt_rgb。2.5.0（2026-12-14，绘制工单第 51 刀）：画风的线从三个开关（edge_style / outline / glow）收成两格 edges（画哪些边）× edge_style（怎么画，一个枚举）；2.4.0 以前存的线读不懂 = 整份画风不读、说一句（user：「看法丢东西不疼，不应该major」）。2.4.0（2026-12-14）：面板「带背光的液晶」多三格 saturation / black / vignette；2.3.0 存的没有 = 那时写死的 0.92 / 0.025 / 0.1（src/look/stored.ts 的 BACKLIT_2_3）。2.3.0（2026-12-14）：一份画风多 preset（画风模板的名字），写了它 = 模板填的几格可以不写、跟模板；2.2.0 存的（每一格都写着、没有 preset）照原样读。2.2.0（2026-12-14，绘制工单第 49 刀）：表面多一格 bevel（倒角；2.1.0 存的没有 = 0）。2.1.0（2026-12-14，绘制工单第 34 刀）：表面多一格 show_textures（显示贴图；2.0.0 存的没有 = 开着）、marks.faces 多一个值 tint。2.0.0 的程序读到 tint = 那一格过不了检查、照默认。上一条：2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },
-  { name: "screen_fill", version: version(1, 0, 0), keys: [SCREEN_FILL] },   // 全屏：和画风正交，所以不住 look 子模块   // X 光（画风工单第 3 刀）
+  { name: "screen_fill", version: version(1, 0, 0), keys: [SCREEN_FILL] },
+  { name: "overlays", version: version(1, 0, 0), keys: [SHOW_OVERLAYS] },   // 叠加层（Overlays）：和画风、模式都正交   // 全屏：和画风正交，所以不住 look 子模块   // X 光（画风工单第 3 刀）
   { name: "paint_target", version: version(1, 1, 0), keys: [PAINT_TARGET, PAINT_LAYER] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）
 ]);
 /** AppState 的子模块。 */

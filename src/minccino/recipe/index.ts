@@ -71,6 +71,8 @@ export interface ScreenRecipe {
   readonly dot: number | null; readonly reflTint: number; readonly reflBlack: number;
   /** 按字分格：一个字几列 × 几行点（null = 不分格）；格外面那一列、一行没有点。 */
   readonly charCell: readonly [number, number] | null;
+  /** 单色屏只有两档（亮 / 灭）：面板这一步把每个点按亮度一刀切（真屏的点只有通电、不通电；上游漏进来的中间调不显示成灰）。 */
+  readonly binary: boolean;
   readonly panel: PanelMode; readonly off: number; readonly on: number; readonly gap: number; readonly ring: boolean;
   /** 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成（别的面板 = 1 / 0 / 0）。 */
   readonly backlit: { readonly saturation: number; readonly black: number; readonly vignette: number };

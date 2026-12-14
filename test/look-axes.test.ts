@@ -24,7 +24,7 @@ const order = (look: Look): string => planFrame(recipePasses(compileLook(look).r
 describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("入口树：七片叶子，id 不重；每片都是合法的一份画风、写了说明和出处，引擎全画得出来（没有一条画不出来的）", () => {
     const L = lookLeaves();
-    eq(L.map((l) => l.id).join(","), "realistic,white-model,sketch,pixel-outline,one-bit,one-bit-dither,brick,gb,gba,nds,psp,tv,crt-tron,dos,vga,casio,casio-dither,lcd12864,lcd1602,nokia5110,oled,vfd,wenquxing,papercut,bronze,cast-iron,steel");
+    eq(L.map((l) => l.id).join(","), "realistic,white-model,sketch,pixel-outline,one-bit,one-bit-dither,brick,gb,gba,nds,tv,psp,crt-tron,dos,vga,lcd1602,vfd,nokia5110,casio,lcd12864,oled,wenquxing,papercut,bronze,cast-iron,steel");
     eq(new Set(L.map((l) => l.id)).size, L.length);
     eq(LOOK_TREE.map((g) => g.name).join(","), "default,像素,retro,sculpt", "四页（user 12-09 三个大类；12-10「像素，算是专门的一个类别」）");
     for (const l of L) {
@@ -62,7 +62,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     eq(tron.material.rim!.select, 0xff9a2e, "选中的面拉向选中的边的颜色（Clu 橙）");
     eq(tron.material.edges, "all"); assert(!!tron.material.glow && tron.material.shade === "rim");
     eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }));
-    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, panel: 6, dot: null, reflTint: 0xffffff, reflBlack: 0, lineDoubling: false, backlit: { saturation: 1, black: 0, vignette: 0 }, off: 0xffffff, on: 0, gap: 0, ring: false, charCell: null, ghost: 0.012, shell: { frame: 0x050506, body: 0x121214, depth: 0 } }));
+    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, panel: 6, dot: null, reflTint: 0xffffff, reflBlack: 0, lineDoubling: false, backlit: { saturation: 1, black: 0, vignette: 0 }, off: 0xffffff, on: 0, gap: 0, ring: false, binary: false, charCell: null, ghost: 0.012, shell: { frame: 0x050506, body: 0x121214, depth: 0 } }));
     const bronze = compileLook(leaf("bronze")).recipe;
     eq(bronze.material.colorize, "none"); eq(bronze.material.surface.map((l) => l.recipe).join(","), "sand_cast,patina");
     eq(compileLook(leaf("papercut")).recipe.material.colorize, "part");
@@ -95,7 +95,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     eq(JSON.stringify(r.pixel), JSON.stringify(dev.pixel)); eq(JSON.stringify(r.screen.panel), JSON.stringify(dev.panel)); eq(r.screen.ghost_seconds, dev.ghost_seconds);
     eq(r.color.levels, 2, "卡西欧只有两档（user 12-10「卡西欧液晶不应该支持灰度」）");
     eq(JSON.stringify(compileLook(r).recipe.post.quantize), JSON.stringify({ levels: 2, dark: 0, light: 0xffffff, dither: false, bits: null }), "两档、不抖动");
-    eq(compileLook(leaf("casio-dither")).recipe.post.quantize!.dither, true, "抖动是颜色轴上画风自己的那一格");
+    eq(compileLook({ ...leaf("casio"), color: { ...leaf("casio").color, dither: "ordered_4x4" } }).recipe.post.quantize!.dither, true, "抖动是颜色轴上画风自己的那一格");
     eq(compileLook(leaf("gb")).recipe.post.quantize!.levels, 4);
     eq(compileLook(leaf("gba")).recipe.post.quantize!.bits, 5, "只收色深");
     // 覆盖一块：别的照旧跟设备

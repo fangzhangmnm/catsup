@@ -19,7 +19,7 @@
 // 不做的（工单第 3 刀）：逐条轴展开来改、降档的口。窗开没开、开着哪一页只在这里记着（不进视图、不进文件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { LOOK, LOOK_PRESETS, SCREEN_FILL, XRAY } from "../workbench/keys.ts";
+import { LOOK, LOOK_PRESETS, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
@@ -39,6 +39,7 @@ const PALETTE_KEY = "panelPalette", PANEL_COLOR_KEY = "panelColor:", PALETTE_CUS
 /** 反射屏的几格颜色（配色）：单色液晶三格、彩色反射屏一格。 */
 const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], emissive_mono: [["off", "黑玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], reflective_color: [["tint", "偏色"]] } as const;
 const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
+const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
@@ -250,7 +251,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     // 主题色：专门改颜色的一节（user 12-10「选中色这个其实就是一个专门编辑色彩的选项…你先把ui框架搭好」）。现在只有选中色。
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
     const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
-    out.push(folded("render", "渲染", AXES.filter((a) => a.id !== "palette").flatMap((a) => a.id === "surface" ? [axisField(now, a), showTextures] : [axisField(now, a)])));
+    const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
+    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette").flatMap((a) => a.id === "surface" ? [axisField(now, a), showTextures] : [axisField(now, a)])]));
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
@@ -330,6 +332,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         wb.view.set(LOOK, { ...now, pixel: { mode: "fixed", width, height, pixel_size: p.pixel_size, pixel_aspect: p.pixel_aspect } } as StoredLook, scene);
         say(`字符屏：${Math.round((width + 1) / (c.char_w + 1))} × ${Math.round((height + 1) / (c.char_h + 1))} 个字`); return true;
       }
+      if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
       if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }
       if (key === SHOW_TEXTURES_KEY) { const on = value === true; wb.view.set(LOOK, { ...look(), surface: { ...filled().surface, show_textures: on } }, scene); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）

@@ -173,6 +173,10 @@
       "fields": ["copy", "orientation", "pivot", "slide"],
       "tenants": []
     },
+    "overlays": {
+      "fields": ["overlays"],
+      "tenants": []
+    },
     "paint_eraser": {
       "fields": ["brush", "hardness", "opacity", "pixel_size", "size"],
       "tenants": []
@@ -271,7 +275,7 @@
     },
     "view": {
       "fields": [],
-      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "paint_target", "screen_fill", "xray"]
+      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "overlays", "paint_target", "screen_fill", "xray"]
     },
     "view_layer": {
       "fields": ["value"],
