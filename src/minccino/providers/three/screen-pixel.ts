@@ -112,7 +112,7 @@ const UPSCALE_FS = /* glsl */`
   uniform sampler2D uCol, uDepth;
   uniform int uK, uMode;
   uniform vec2 uSrcSize, uDstSize, uOrigin, uLo, uHi, uCanvas;
-  uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW;
+  uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW; uniform vec3 uBacklit;   // 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成
   uniform vec3 uFrame, uBody, uOff, uOn;
   layout(location = 0) out vec4 oColor;
   // 固定屏外面的塑料壳和屏的压暗（做法照小黑屋 styles.css 的「塑料壳」v3.1.15：屏外一道 6 像素的下陷框，再一圈 1 像素的斜面，左上暗、右下亮；
@@ -193,12 +193,12 @@ const UPSCALE_FS = /* glsl */`
       col = vec3(0.05) + pow(mix(vec3(Y(col)), col, 0.82), vec3(1.15)) * vec3(0.8, 0.79, 0.74);
       col *= uRing ? mix(0.3, 1.0, ringShape) : pow(1.0 - 0.22 * gapCov, 1.0 / 2.2);
     } else if (uMode == 3) {   // 带背光的液晶：黑不是纯黑，像素之间细黑框
-      col = vec3(0.025) + mix(vec3(Y(col)), col, 0.92) * 0.975;
+      col = vec3(uBacklit.y) + mix(vec3(Y(col)), col, uBacklit.x) * (1.0 - uBacklit.y);
       col *= uRing ? mix(0.3, 1.0, ringShape) : pow(1.0 - 0.15 * gapCov, 1.0 / 2.2);
     }
     vec2 vg = uv * 2.0 - 1.0;
     vec2 su = clamp((fc - uLo) / max(uHi - uLo, vec2(1.0)), 0.0, 1.0);   // 在屏的那块矩形里的位置（窗框的影子、反光照它）
-    if (uMode == 3) col *= pow(1.0 - 0.1 * dot(vg, vg) * 0.5, 1.0 / 2.2);   // 背光四角暗一成
+    if (uMode == 3) col *= pow(1.0 - uBacklit.z * dot(vg, vg) * 0.5, 1.0 / 2.2);   // 背光四角暗
     if (uMode >= 4) {   // 反射屏：房间的光从上面来（上亮下暗），塑料窗上一道斜的反光；屏嵌在窗框下面（壳的 depth）= 上沿、左沿一条软影
       if (uShell && uDepthIn > 0.0) col *= 1.0 - mix(0.2, 0.35, uDepthIn) * min(smoothstep(0.08 * uDepthIn, 0.0, 1.0 - su.y) + 0.6 * smoothstep(0.06 * uDepthIn, 0.0, su.x), 1.0);
       col *= mix(0.9, 1.04, su.y);
@@ -245,7 +245,7 @@ export class PixelScreen {
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: 1 }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() } },
+      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: 1 }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() } },
     });
     this.ghostMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: GHOST_FS, depthTest: false, depthWrite: false,
@@ -321,7 +321,7 @@ export class PixelScreen {
     const v = this.upscaleMat.uniforms;
     v.uCol.value = tex; v.uDepth.value = this.low.depthTexture; v.uK.value = this.k;
     v.uMode.value = sc.panel; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.k); v.uOrigin.value.set(this.ox, this.oy);
-    v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on));
+    v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, sc.backlit.vignette); v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on));
     v.uShell.value = !!sc.shell; v.uDpr.value = dpr;
     // 屏的那块矩形 = 放大后的整块小图（固定屏、铺满带壳都是整格；壳在它外面）
     v.uLo.value.set(0, 0); v.uHi.value.set(this.w * this.k, this.h * this.k); v.uCanvas.value.set(this.cw, this.ch); v.uFill.value = this.framed; v.uDepthIn.value = sc.shell?.depth ?? 0;

@@ -9,6 +9,8 @@
 //   · 面板、反射屏的两色、缝宽 = 实验室 lab/app.js 的 SCREEN_FS（卡西欧的两色照 user 那台 fx-9750GII 的照片：不通电 ≈ (134, 151, 145)、像素 ≈ (21, 33, 36)）。
 //   · 能显示几档：卡西欧、方块机 2（user 12-10「卡西欧液晶不应该支持灰度」），GB 4；色深照实验室「复古平台」各预设的 bits。
 //   · 残影 = 实验室 GHOST_TAU。壳的两色 = 实验室 BEZELS（屏四周的面板色、机身色）；depth（屏嵌多深）照实验室反射屏那道窗框影子的宽窄折的（卡西欧最深）。
+//   · PSP 的面板（2026-12-14，Claude Opus 5.5；user 12-14 看了截图选的「固定屏带壳 + 褪色」）：饱和度 1/1.5 = 私仓 PSP prepare 的
+//     PSP-1000 实测（灰阶近 sRGB、黑 0、白不削、淡色要提 1.5 倍）倒过来；没有缝、不抬黑、四角不暗。NDS 照旧（user「nds现状我很喜欢」）。
 //   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
 import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
 
@@ -46,10 +48,10 @@ export const DEVICES: readonly Device[] = [
     tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "reflective_color" }, cell: { shape: "square", gap: 0.12 },
     bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0.45 } } },
   { id: "nds", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
-    tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
+    tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1 }, cell: { shape: "square", gap: 0.12 },
     bloom: null, ghost_seconds: 0.02, shell: { bezel: "#232327", body: "#cfd0d6", depth: 0 } } },
-  { id: "psp", name: "PSP", note: "480×272 带背光的液晶，16 位色", fill: {
-    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit" }, cell: { shape: "square", gap: 0.12 },
+  { id: "psp", name: "PSP", note: "480×272 带背光的液晶，16 位色；颜色褪一些，黑是真黑、没有缝、四角不暗", fill: {
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0 }, cell: NO_GAP,
     bloom: null, ghost_seconds: 0.02, shell: { bezel: "#08080a", body: "#17171b", depth: 0 } } },
   { id: "tv", name: "老电视游戏机", note: "320×240 接 CRT 电视：复合视频的色度横糊、扫描线、荫罩、四角暗，16 位色", fill: {
     tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt_tv" }, cell: NO_GAP,

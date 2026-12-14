@@ -66,6 +66,8 @@ export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5;
 export interface ScreenRecipe {
   readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number } | null;
   readonly panel: PanelMode; readonly off: number; readonly on: number; readonly gap: number; readonly ring: boolean;
+  /** 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成（别的面板 = 1 / 0 / 0）。 */
+  readonly backlit: { readonly saturation: number; readonly black: number; readonly vignette: number };
   readonly ghost: number;
   readonly shell: { readonly frame: number; readonly body: number; readonly depth: number } | null;
 }

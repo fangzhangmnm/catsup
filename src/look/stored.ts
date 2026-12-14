@@ -50,12 +50,18 @@ export interface StoredLook {
   // ---- 设备填的七块：不写 = 跟设备 ----
   readonly tones?: StoredTones;
   readonly pixel?: StoredPixel;
-  readonly panel?: LookPanel;
+  readonly panel?: StoredPanel;
   readonly cell?: LookCell;
   readonly bloom?: LookGlow | null;
   readonly ghost_seconds?: number;
   readonly shell?: LookShell | null;
 }
+/** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
+export type StoredPanel = Exclude<LookPanel, { kind: "backlit" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number };
+/** 2.3.0 的程序画带背光的液晶时写死的三个数（2026-12-14 之前的 screen-pixel.ts）。 */
+export const BACKLIT_2_3 = { saturation: 0.92, black: 0.025, vignette: 0.1 } as const;
+const panelOf = (p: StoredPanel): LookPanel => p.kind !== "backlit" ? p
+  : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, vignette: p.vignette ?? BACKLIT_2_3.vignette };
 /** 画风模板填的几格（文件里的键）。 */
 export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device"] as const;
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
@@ -116,7 +122,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },
     pixel,
     screen: {
-      panel: s.panel ?? d.panel, cell: s.cell ?? d.cell,
+      panel: s.panel ? panelOf(s.panel) : d.panel, cell: s.cell ?? d.cell,
       bloom: s.bloom !== undefined ? s.bloom : d.bloom,
       ghost_seconds: s.ghost_seconds ?? d.ghost_seconds,
       shell: s.shell !== undefined ? s.shell : d.shell,

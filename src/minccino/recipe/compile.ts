@@ -135,7 +135,7 @@ export function compileLook(look: Look): CompiledLook {
     },
     post: { pixelOutline, bloom, quantize },
     screen: {
-      pixelate, fixed, panel, off: S.panel.kind === "reflective_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" ? hex(S.panel.on) : 0x000000,
+      pixelate, fixed, panel, backlit: S.panel.kind === "backlit" ? { saturation: S.panel.saturation, black: S.panel.black, vignette: S.panel.vignette } : { saturation: 1, black: 0, vignette: 0 }, off: S.panel.kind === "reflective_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" ? hex(S.panel.on) : 0x000000,
       gap: lcd && S.cell.shape === "square" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring",
       ghost: Math.max(0, S.ghost_seconds), shell: S.shell ? { frame: hex(S.shell.bezel), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
     },

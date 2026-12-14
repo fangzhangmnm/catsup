@@ -112,10 +112,10 @@ export type LookPixel =
 
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
  *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；crt_pc = CRT 显示器（细扫描线、栅格）；
- *  backlit = 带背光的液晶（黑不是纯黑、四角暗一成）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）；
+ *  backlit = 带背光的液晶：saturation = 颜色留几成（1 = 不褪，PSP-1000 实测要提 1.5 倍才对，所以它是 1/1.5），black = 黑抬到多亮（0 = 真黑，0–1），vignette = 背光四角暗几成（0 = 不暗）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）；
  *  reflective_mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板），on = 通电到底的颜色；画面的亮度 = 透光率。 */
 export type LookPanel =
-  | { readonly kind: "none" } | { readonly kind: "crt_tv" } | { readonly kind: "crt_pc" } | { readonly kind: "backlit" } | { readonly kind: "reflective_color" }
+  | { readonly kind: "none" } | { readonly kind: "crt_tv" } | { readonly kind: "crt_pc" } | { readonly kind: "backlit"; readonly saturation: number; readonly black: number; readonly vignette: number } | { readonly kind: "reflective_color" }
   | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor };
 /** 像素形状（液晶的面板才画；CRT 的条纹归面板自己）：square = 方格，gap = 像素之间的缝占一格的比例（0 = 没有缝）；
  *  ring = 回字格（外框 + 空一圈 + 实心，俄罗斯方块机；没点亮的格子也淡淡印着），不看 gap。 */
