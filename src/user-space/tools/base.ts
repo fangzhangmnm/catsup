@@ -257,7 +257,7 @@ export interface ToolDoc {
   /** 手柄那一栏听账用（大刀第四十二刀）：文档现成的账，要 json + tables。 */
   subscribeChanges(want: { json: true; tables: true }): { take(): unknown; close(): void };
 }
-export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** X 光开没开（工作台的视图；2026-12-10 画风工单第 3 刀之后）：开着 = 拾取不判遮挡（点选、预选、框选都带上；X 光下拾什么是拾取系统的规矩）。不递 = 关着。 */ readonly xray?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */ readonly snapPlanes?: (asset: Guid) => readonly { readonly axis: 0 | 1 | 2 }[]; /** paint target（工作台的视图；绘制工单第 25 刀）。不递 = "color"。 */ readonly paintTarget?: () => string; /** 这一层的定义里画笔落在哪个图层（点着的图层的 id；绘制工单第 33 刀）。不递 / null = 最上面的那一个。 */ readonly paintLayer?: (asset: Guid) => number | null; /** 最后那一份表面上的落点（组装的那一处递 derived query；底座不碰派生数据）。不递 = 永远没打中。 */ readonly surfaceHit?: ToolCtx["surfaceHit"]; /** 写一把工具的一个工具选项（手势落定之后交的 ToolGesture.options：吸管）。不递 = 写不了。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; }): ToolBase {
+export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */ readonly layerPath: () => readonly string[]; readonly setLayerPath: (path: readonly string[]) => void; readonly snap: SnapCache; readonly tools: readonly ToolClass[]; readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */ readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */ readonly snapLock: () => boolean; /** X 光开没开（工作台的视图；2026-12-10 画风工单第 3 刀之后）：开着 = 拾取不判遮挡（点选、预选、框选都带上；X 光下拾什么是拾取系统的规矩）。不递 = 关着。 */ readonly xray?: () => boolean; /** 拾取拾不拾正在编辑的这一层自己的点、边、面（模式表 MODE_FACES.picksOwnElements；绘制 = 不拾，选择只做层级导航）。不递 = 拾。下面的部件照旧都拾得到。 */ readonly ownElements?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */ readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */ readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */ readonly snapPlanes?: (asset: Guid) => readonly { readonly axis: 0 | 1 | 2 }[]; /** paint target（工作台的视图；绘制工单第 25 刀）。不递 = "color"。 */ readonly paintTarget?: () => string; /** 这一层的定义里画笔落在哪个图层（点着的图层的 id；绘制工单第 33 刀）。不递 / null = 最上面的那一个。 */ readonly paintLayer?: (asset: Guid) => number | null; /** 最后那一份表面上的落点（组装的那一处递 derived query；底座不碰派生数据）。不递 = 永远没打中。 */ readonly surfaceHit?: ToolCtx["surfaceHit"]; /** 写一把工具的一个工具选项（手势落定之后交的 ToolGesture.options：吸管）。不递 = 写不了。 */ readonly setOption?: (tool: string, key: string, value: OptionValue) => void; }): ToolBase {
   const { doc, scene, snap } = deps;
   const optionsOf = deps.options ?? defaultRow;
   const tools = new Map<string, ToolClass>();
@@ -412,7 +412,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       world, index,
       pick: ((at: PointerSample, extraSnapTargets?: ExtraSnapTargets) => {
         if (!extraSnapTargets && pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit;
-        const w = world(), kinds = pickKindsOf(optionsOf(tool)), shares = PICK_SHARES[tools.get(tool)?.pickPriority ?? "point"];   // 几级都拾到了怎么分 = 这把工具类型优先哪一级（ToolClass.pickPriority；2026-12-11）
+        const w = world(), kinds = deps.ownElements?.() === false ? NO_OWN_ELEMENTS : pickKindsOf(optionsOf(tool)), shares = PICK_SHARES[tools.get(tool)?.pickPriority ?? "point"];   // 几级都拾到了怎么分 = 这把工具类型优先哪一级（ToolClass.pickPriority；2026-12-11）
         const opts = { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), shares, xray: deps.xray?.() === true, ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) };
         if (extraSnapTargets) return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { ...opts, extraSnapTargets });   // 工具带来的吸附对象原样递给拾取，不记那一份（2026-12-02）
         const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, opts); pickMemo = { at, tool, hit }; return hit;
@@ -436,6 +436,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       lastPointer: () => lastSample,
       preselect: (hit, does) => { marks.pre = hit && does ? { ...hit, does } : hit; },
       pickArea: (area, at, rule) => {
+        if (deps.ownElements?.() === false) return { point: [], edge: [], face: [] };   // 框选只框这一层自己的点、边、面：这个模式不拾它们 = 框不进东西
         const w = world(), kinds = pickKindsOf(optionsOf(tool));
         const hits = pickArea(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, area, { ...(kinds ? { kinds } : {}), ...(rule ? { rule } : {}), xray: deps.xray?.() === true, only: (p) => p.length === ap.length && p.every((x, i) => x === ap[i]) }).filter((h) => h.asset === layer && !h.selectLocked);   // 锁定了选择的那一份框不进来（选的这一步拒；拾取照常算）
         const cat = (d: "point" | "edge" | "face") => [...new Set(hits.flatMap((h) => h[d]))].sort((a, b) => a - b);
@@ -443,6 +444,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       },
     };
   };
+  /** 不拾这一层自己的点、边、面时递给拾取的三个开关（配合 kindsOnly = 这一层：只关这一层的，下面的部件不受影响）。 */
+  const NO_OWN_ELEMENTS = { points: false, edges: false, faces: false } as const;
   // ---------- 工具的前提（文件头「工具的前提」）----------
   /** 基于选区的快捷工具在这一层没有选区时的那一句（底座自带的一条前提）。 */
   const NEEDS_SELECTION: ToolPremise = { why: "这个快捷工具对选区做：先选点、边、面或者部件" };

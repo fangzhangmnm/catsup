@@ -1,0 +1,82 @@
+// test/paint-mode-select-entry.test.ts —— 绘制模式里的选择；进模式时画笔的前提不满足就拿选择（user 12-14：进绘制模式红叉的笔不好看）。
+// created 2026-12-14 by Claude Opus 5.5。对照都从工作台、文档里读。
+import "../src/paint/kernel/test/kernel-shim.mjs";
+import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
+import { describe, it, eq, assert } from "./runner.mjs";
+import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
+import { OrbitCamera } from "../src/view/camera.ts";
+import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
+import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
+import { openWorkbench } from "../src/user-space/workbench/index.ts";
+import { ACTIVE_PATH, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { MODE_ITEM } from "../src/user-space/interaction/ui-interface.ts";
+import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
+import { openToolChannel, type InputSample, type RawKind } from "../src/user-space/input-abstraction/index.ts";
+import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
+import { gid } from "./document-walk-kit.ts";
+import { softPaintingGraphics } from "./painting-kit.ts";
+installDomParserShim();
+
+const ROOT = gid(1), IMAGE = gid(2), SCENE = gid(3), GRAPHICS = softPaintingGraphics();
+const VP = { w: 800, h: 600 };
+const documentPort: DocumentPort = {
+  state: () => ({ name: "t.catsup", home: "none", library: "off", pushed: null, dirty: false, blank: false, note: null, lock: "none", lockFlash: 0, carried: false, revertable: false, crypt: "off", versions: false }),
+  cursor: () => ({ take: () => false, close() {} }), act() {}, carried: () => [], carriedToggle() {},
+};
+/** 根 = 一个方块，现在在根这一层；canvas = 开始画过没有。 */
+function rig(canvas: boolean) {
+  const d = withGeometryReadings(productDocument([], () => GRAPHICS)), api = new APIRegistry(d, PRODUCT_API_MODULES);
+  api.runGesture([
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+  ]);
+  if (canvas) api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 32 } }]);
+  const doc = commandsThroughApi(d, api);
+  const wb = openWorkbench(WORKBENCH_KEYS);
+  wb.view.set(ACTIVE_PATH, [], SCENE);
+  const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
+  const k = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
+  const ch = openToolChannel<InputSample>({ phonology: () => k.input.phonology(), sink: (e) => k.input.pointer(e) });
+  let t = 0;
+  const mods = { shift: false, ctrl: false, alt: false };
+  const feed = (kind: RawKind, x: number, y: number) => { const s: InputSample = { x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, vp: VP }; if (kind === "move") k.input.cursor(s); ch.feed(kind, s); };
+  const click = (x: number, y: number) => { feed("move", x, y); feed("down", x, y); feed("up", x, y); t += 1000; };
+  const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
+  const selectedFaces = () => { const tb = d.reader.table(ROOT, "face")!; if (!tb.columns().some((c) => c.name === "selected")) return 0; const c = tb.column("selected"); let n = 0; for (let i = 0; i < tb.end; i++) if (tb.alive(i) && c[i] === 1) n++; return n; };
+  const tool = () => wb.appState.get(TOOL, SCENE);
+  const rail = () => k.ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).map((x) => x.id);
+  return { k, click, top, selectedFaces, tool, rail };
+}
+
+describe("绘制模式里的选择；进模式不拿用不了的画笔", () => {
+  it("这一层没有画布：进绘制模式拿的是选择，光标不打叉", () => {
+    const r = rig(false);
+    r.k.ui.act(MODE_ITEM + "paint");
+    eq(r.tool(), "select");
+    eq(r.k.ui.display.pointerBlocked, false);
+  });
+  it("这一层有画布：进绘制模式拿的是画笔", () => {
+    const r = rig(true);
+    r.k.ui.act(MODE_ITEM + "paint");
+    eq(r.tool(), "paint_pen");
+  });
+  it("左栏最前面是选择（和自由建模同一把）", () => {
+    const r = rig(true);
+    r.k.ui.act(MODE_ITEM + "paint");
+    eq(r.rail()[0], "tool:select");
+    assert(r.rail().includes("tool:paint_pen"), "画笔还在");
+  });
+  it("绘制模式里选择不选这一层自己的面；自由建模里照旧选", () => {
+    const a = rig(false);
+    a.click(a.top.x, a.top.y);
+    assert(a.selectedFaces() > 0, "自由建模：点面选中");
+    const b = rig(false);
+    b.k.ui.act(MODE_ITEM + "paint");
+    b.click(b.top.x, b.top.y);
+    eq(b.selectedFaces(), 0, "绘制：点面不选");
+  });
+});

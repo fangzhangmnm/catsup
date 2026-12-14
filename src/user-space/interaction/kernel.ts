@@ -381,7 +381,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
   const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath, setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
-  const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); } });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
+  const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); }, premise: (id) => base.premise(id) });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
   const colorPanel = openColorPanel();
