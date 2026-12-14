@@ -61,7 +61,7 @@ const PANELS: ReadonlySet<unknown> = new Set(["none", "crt_tv", "crt_pc", "crt_r
 const frac = (x: unknown): boolean => num(x) && (x as number) >= 0 && (x as number) <= 1;
 /** 带背光的液晶的三格（look 子模块 2.4.0 加的）：都写或者都不写；不写 = 2.3.0 存的，那时的程序照 0.92 / 0.025 / 0.1 画（src/look/stored.ts 的 BACKLIT_2_3）。 */
 const backlit = (v: Record<string, unknown>): boolean => (v.saturation === undefined && v.black === undefined && v.vignette === undefined) || (num(v.saturation) && (v.saturation as number) >= 0 && frac(v.black) && frac(v.vignette));
-const panel = (v: unknown): boolean => obj(v) && ((PANELS.has(v.kind) && (v.kind !== "backlit" || backlit(v)) && (v.kind !== "crt_pc" || v.line_doubling === undefined || typeof v.line_doubling === "boolean")) || (v.kind === "reflective_mono" && colors(v, "off", "on")));
+const panel = (v: unknown): boolean => obj(v) && ((PANELS.has(v.kind) && (v.kind !== "backlit" || backlit(v)) && (v.kind !== "crt_pc" || v.line_doubling === undefined || typeof v.line_doubling === "boolean") && (v.kind !== "reflective_color" || ((v.tint === undefined || colors(v, "tint")) && (v.black === undefined || frac(v.black))))) || (v.kind === "reflective_mono" && colors(v, "off", "on") && (v.dot === undefined || v.dot === null || colors(v, "dot"))));
 const cell = (v: unknown): boolean => obj(v) && (v.shape === "square" || v.shape === "ring") && num(v.gap) && v.gap >= 0;
 const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount", "radius", "cap", "vignette"));
 const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bezel", "body") && num(x.depth));
@@ -77,7 +77,7 @@ export function isStoredLook(v: unknown): v is StoredLook {
   const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : opt;   // 没有模板：每一格都得写
   return (v.preset === undefined || word(v.preset))
     && slot(v.lighting, lighting) && slot(v.surface, surface) && slot(v.environment, environment) && slot(v.line, line) && slot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
-    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell);
+    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);
 }
 
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */

@@ -58,7 +58,7 @@ import { translateAux } from "../look/aux.ts";
 import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
 import { pointLooks, softEdgeLook } from "../look/points.ts";
 import { accentOf } from "../look/choices.ts";
-import { resolvedLook } from "../look/stored.ts";
+import { resolvedLook, withScreenFill } from "../look/stored.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-groups.ts";
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { OrbitCamera } from "../view/camera.ts";
@@ -73,7 +73,7 @@ import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
 import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
 import { deployment } from "../deployment.ts";
 import { showHintLines } from "./site-hint.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, MODE, XRAY, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, MODE, SCREEN_FILL, XRAY, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { MODE_FACES } from "../user-space/interaction/mode-bar.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
@@ -350,7 +350,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     else if (!(now - changedAt < renderer.settleSeconds() * 1000)) return;
     dirty = false;
     // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
-    renderer.setLook(resolvedLook(wb.view.get(LOOK, scene)));   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
+    renderer.setLook(withScreenFill(resolvedLook(wb.view.get(LOOK, scene)), wb.view.get(SCREEN_FILL, scene)));   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     renderer.setAccent(accentFor(String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR))));   // 视图设置的「选中色」（配置里住本机的一格；画风工单第 3 刀）：整组换掉画风写明的那一套，画风标了 keep 的引擎不换
     // 编辑叠加层（正在编辑的那一层的编辑线、点、软边淡线，和选区的标记）画不画只看模式表（MODE_FACES 的 editOverlay；user 12-14「由模式决定」）：
     // 绘制模式里不画（选区本身不动，回自由建模还在；绘制工单第 25 刀起绘制模式不画选区，这里并进同一格）。
@@ -373,7 +373,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, lp));
         if (w?.includes(`xray@${scene}`)) selMarks.xray.set(wb.view.get(XRAY, scene));
         const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
-        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || k || t) dirty = true;
+        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || k || t) dirty = true;
       },
       close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); selMarksSub.close(); },
     };

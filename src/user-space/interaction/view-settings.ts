@@ -19,12 +19,13 @@
 // 不做的（工单第 3 刀）：逐条轴展开来改、降档的口。窗开没开、开着哪一页只在这里记着（不进视图、不进文件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { LOOK, LOOK_PRESETS, XRAY } from "../workbench/keys.ts";
+import { LOOK, LOOK_PRESETS, SCREEN_FILL, XRAY } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
-import { DEVICE_BLOCKS, deviceFill, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
+import { DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, NO_DEVICE, deviceName } from "../../look/devices.ts";
+import { PANEL_PALETTES } from "../../look/palettes.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
@@ -34,6 +35,10 @@ import {
 
 const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.deletePreset:", SAVE_PRESET = "look.savePreset";
 const NOT_YET = "还没接";
+const PALETTE_KEY = "panelPalette", PANEL_COLOR_KEY = "panelColor:", PALETTE_CUSTOM = "custom";
+/** 反射屏的几格颜色（配色）：单色液晶三格、彩色反射屏一格。 */
+const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], reflective_color: [["tint", "偏色"]] } as const;
+const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
 type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style" | "palette";
@@ -181,7 +186,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       ...(over.length ? [{ id: DEVICE_CUSTOM, label: "自定义", disabled: `照「${templateName(now.device)}」，改过：${over.map((b) => BLOCK_FIELDS.find((f) => f.block === b)?.label ?? b).join("、")}` }] : []),
     ];
     return { id: "template", title: null, note: null,
-      fields: [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("模拟屏幕", devices, devValue), value: devValue }],
+      fields: [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("模拟屏幕", devices, devValue), value: devValue },
+        ...(now.device !== "none" ? [{ group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene) }] : [])],   // 全屏：和画风正交，存在视图的另一格
       items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${templateName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟这块模拟屏幕" }] : [] };
   }
   /** 模板填的一块一格：第一档「跟模板（模板现在的值）」，选别的 = 这一块写自己的值。 */
@@ -207,6 +213,24 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
    *  常露 = 画风、模拟屏幕、没照着画的；折着 = 渲染（光照 表面 环境 线）、屏幕（颜色：几档 色板 抖动｜像素化｜效果：面板 像素形状 辉光 残影｜塑料壳）、主题色、存成我的（同日第三轮，user 定的两半和名字）。
    *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
+  /** 配色（反射屏才有）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
+  function paletteFields(stored: StoredLook): InteractionSection["fields"] {
+    const panel = resolveLook(stored).look.screen.panel;
+    if (panel.kind !== "reflective_mono" && panel.kind !== "reflective_color") return [];
+    const own = stored.panel_palette, custom = !own && stored.panel !== undefined;
+    const cur = own ?? (custom ? PALETTE_CUSTOM : FOLLOW);
+    const values = [
+      { id: FOLLOW, label: "跟屏幕", hint: "照模拟屏幕表里这台机器自己的颜色" },
+      ...PANEL_PALETTES.filter((p) => p.kind === panel.kind).map((p) => ({ id: p.id, label: p.name, hint: "预设：存的是名字，程序改了这套配色跟着变" })),
+      ...(own && !PANEL_PALETTES.some((p) => p.id === own) ? [{ id: own, label: own, disabled: "这个程序不认识的配色（照屏幕自己的颜色画）" }] : []),
+      ...(custom ? [{ id: PALETTE_CUSTOM, label: "自定义", disabled: "下面几格颜色是自己填的" }] : []),
+    ];
+    const colorOf = (k: string): string => k === "dot" && panel.kind === "reflective_mono" ? (panel.dot ?? panel.off) : String((panel as Record<string, unknown>)[k]);
+    return [
+      { group: VIEW_SETTINGS_GROUP, key: PALETTE_KEY, def: choiceDef("配色", values, cur), value: cur },
+      ...PANEL_COLOR_FIELDS[panel.kind].map(([k, label]) => ({ group: VIEW_SETTINGS_GROUP, key: `${PANEL_COLOR_KEY}${k}`, def: { kind: "color", label, def: colorOf(k), scope: "doc" } as OptionDef, value: colorOf(k) })),
+    ];
+  }
   function renderPage(): InteractionSection[] {
     const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
     const out: InteractionSection[] = [lookPicker(stored), templateSection(stored)];
@@ -221,6 +245,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       ["screen-color", "颜色", [blockField(stored, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
       ["screen-pixel", null, [blockField(stored, "pixel")]],
       ["screen-panel", "效果", ["panel", "cell", "bloom", "ghost_seconds"].map((b) => blockField(stored, b))],
+      ["screen-palette", "配色", paletteFields(stored)],
       ["screen-shell", null, [blockField(stored, "shell")]],
     ];
     const screen = folded("screen", "屏幕", topics.flatMap((t) => t[2]));
@@ -271,6 +296,21 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (group !== VIEW_SETTINGS_GROUP) return false;
       if (key === VIEW_SETTINGS_PAGE_KEY) { if (VIEW_SETTINGS_PAGES.some((p) => p.id === value)) page = String(value); return true; }
       if (key === NAME_KEY) { presetName = String(value); return true; }
+      if (key === PALETTE_KEY) {
+        const now = look();
+        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, ["panel"]), scene); say("配色：跟屏幕"); return true; }
+        const p = PANEL_PALETTES.find((x) => x.id === value);
+        if (p) { wb.view.set(LOOK, { ...now, panel_palette: p.id }, scene); say(`配色：${p.name}`); }
+        return true;
+      }
+      if (key.startsWith(PANEL_COLOR_KEY) && typeof value === "string") {   // 自己填一格颜色 = 面板那一块写上现在的颜色（改了这一格），去掉预设的名字
+        const now = look(), panel = resolveLook(now).look.screen.panel, k = key.slice(PANEL_COLOR_KEY.length);
+        if (panel.kind !== "reflective_mono" && panel.kind !== "reflective_color") return true;
+        const o: Record<string, unknown> = { ...now, panel: { ...panel, [k]: value } };
+        delete o.panel_palette;
+        wb.view.set(LOOK, o as unknown as StoredLook, scene); say("配色：自定义"); return true;
+      }
+      if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }
       if (key === SHOW_TEXTURES_KEY) { const on = value === true; wb.view.set(LOOK, { ...look(), surface: { ...filled().surface, show_textures: on } }, scene); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
         const d = DEVICES.find((x) => x.id === value);

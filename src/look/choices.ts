@@ -68,7 +68,7 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     { id: "crt_rgb", label: "街机 CRT", group: "CRT", hint: "接红绿蓝信号：不串色，扫描线重、荫罩、四角暗", value: { kind: "crt_rgb" } },
     { id: "backlit", label: "带背光的液晶", group: "液晶", hint: "黑不是纯黑、四角暗一成、颜色留九成多", value: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1 } },
     { id: "backlit_faded", label: "带背光的液晶（褪色）", group: "液晶", hint: "颜色只留三分之二，黑是真黑、四角不暗（PSP-1000 实测）", value: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0 } },
-    { id: "reflective_color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective_color" } },
+    { id: "reflective_color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective_color", tint: "#ccc9bd", black: 0.05 } },
     ...mono.map((d) => ({ id: `mono-${d.id}`, label: `单色反射屏（${d.name}）`, group: "液晶", hint: "没有背光：画面的亮度 = 透光率，颜色是反光板和通电的液晶", value: d.fill.panel })),
   ] },
   { block: "cell", label: "像素形状", choices: [

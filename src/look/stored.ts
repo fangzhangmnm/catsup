@@ -20,6 +20,7 @@
 import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "./check.ts";
 import { lookGapsOf } from "./check.ts";
 import { DEVICES, NO_DEVICE, type DeviceFill } from "./devices.ts";
+import { panelPalette } from "./palettes.ts";
 import { lookLeaves } from "./tree.ts";
 
 /** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
@@ -51,17 +52,23 @@ export interface StoredLook {
   readonly tones?: StoredTones;
   readonly pixel?: StoredPixel;
   readonly panel?: StoredPanel;
+  /** 屏幕的配色预设（src/look/palettes.ts 的 id）：写了 = 面板的颜色照这张表填（表改了跟着变）；自己填的颜色写在 panel 里、不写它（= 自定义）。look 子模块 2.6.0 加的。 */
+  readonly panel_palette?: string;
   readonly cell?: LookCell;
   readonly bloom?: LookGlow | null;
   readonly ghost_seconds?: number;
   readonly shell?: LookShell | null;
 }
 /** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
-export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number }
+export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" } | { kind: "reflective_mono" } | { kind: "reflective_color" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number }
+  | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot?: LookColor | null }   // dot 不写 = null（没亮的点和玻璃一样；look 子模块 2.5.0 以前没有这一格）
+  | { readonly kind: "reflective_color"; readonly tint?: LookColor; readonly black?: number }   // 不写 = 2.5.0 以前写死在着色器里的 #ccc9bd / 0.05
   | { readonly kind: "crt_pc"; readonly line_doubling?: boolean };   // line_doubling 不写 = 不画两遍（look 子模块 2.4.0 以前没有这一格，那时也不画两遍）
 /** 2.3.0 的程序画带背光的液晶时写死的三个数（2026-12-14 之前的 screen-pixel.ts）。 */
 export const BACKLIT_2_3 = { saturation: 0.92, black: 0.025, vignette: 0.1 } as const;
-const panelOf = (p: StoredPanel): LookPanel => p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
+const panelOf = (p: StoredPanel): LookPanel => p.kind === "reflective_mono" ? { kind: "reflective_mono", off: p.off, on: p.on, dot: p.dot ?? null }
+  : p.kind === "reflective_color" ? { kind: "reflective_color", tint: p.tint ?? "#ccc9bd", black: p.black ?? 0.05 }
+  : p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
   : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, vignette: p.vignette ?? BACKLIT_2_3.vignette };
 /** 画风模板填的几格（文件里的键）。 */
 export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device"] as const;
@@ -102,6 +109,7 @@ export const overriddenBlocks = (s: StoredLook): DeviceBlock[] => DEVICE_BLOCKS.
 export function followDevice(s: StoredLook, blocks: readonly DeviceBlock[] = DEVICE_BLOCKS): StoredLook {
   const o: Record<string, unknown> = { ...s };
   for (const b of blocks) delete o[b];
+  if (blocks.includes("panel")) delete o.panel_palette;   // 配色是面板的颜色：面板跟屏幕 = 配色也跟屏幕
   return o as unknown as StoredLook;
 }
 
@@ -123,7 +131,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },
     pixel,
     screen: {
-      panel: s.panel ? panelOf(s.panel) : d.panel, cell: s.cell ?? d.cell,
+      panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell,
       bloom: s.bloom !== undefined ? s.bloom : d.bloom,
       ghost_seconds: s.ghost_seconds ?? d.ghost_seconds,
       shell: s.shell !== undefined ? s.shell : d.shell,
@@ -143,4 +151,21 @@ export function resolvedLook(s: StoredLook): Look {
 export function lookGaps(s: StoredLook): readonly string[] {
   const r = resolveLook(s);
   return [...r.notes, ...lookGapsOf(r.look)];
+}
+
+/** 全屏（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 SCREEN_FILL）：模拟屏幕的固定分辨率换成铺满，一个画面像素照屏幕自己的大小（pixel_size），壳画成窗口四边的一圈框。
+ *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。铺满时像素是方的（固定屏的 pixel_aspect 不带过去）。 */
+export function withScreenFill(look: Look, fill: boolean): Look {
+  const p = look.pixel;
+  if (!fill || p.mode !== "fixed" || (look.screen.panel.kind === "none" && !look.screen.shell)) return look;
+  return { ...look, pixel: { mode: "fill", pixel_size: p.pixel_size } };
+}
+
+/** 配色预设填面板的颜色：预设和面板是同一种（单色 / 彩色反射屏）才填；名字不认识、种类对不上 = 照面板自己的颜色画、说一句（引用断了要看得见）。 */
+function withPalette(panel: LookPanel, id: string | undefined, notes: string[]): LookPanel {
+  if (id === undefined) return panel;
+  const p = panelPalette(id);
+  if (!p) { notes.push(`配色「${id}」这个程序不认识：照屏幕自己的颜色画`); return panel; }
+  if (p.kind !== panel.kind) { notes.push(`配色「${p.name}」配不上这种面板：照屏幕自己的颜色画`); return panel; }
+  return p.kind === "reflective_mono" ? { kind: "reflective_mono", off: p.off, on: p.on, dot: p.dot } : { kind: "reflective_color", tint: p.tint, black: p.black };
 }

@@ -24,7 +24,7 @@ const order = (look: Look): string => planFrame(recipePasses(compileLook(look).r
 describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("入口树：七片叶子，id 不重；每片都是合法的一份画风、写了说明和出处，引擎全画得出来（没有一条画不出来的）", () => {
     const L = lookLeaves();
-    eq(L.map((l) => l.id).join(","), "realistic,white-model,sketch,pixel-outline,one-bit,one-bit-dither,brick,casio,casio-dither,gb,gba,nds,psp,tv,dos,vga,crt-tron,papercut,bronze,cast-iron,steel");
+    eq(L.map((l) => l.id).join(","), "realistic,white-model,sketch,pixel-outline,one-bit,one-bit-dither,brick,casio,casio-dither,lcd12864,gb,gba,nds,psp,tv,dos,vga,crt-tron,papercut,bronze,cast-iron,steel");
     eq(new Set(L.map((l) => l.id)).size, L.length);
     eq(LOOK_TREE.map((g) => g.name).join(","), "default,像素,retro,sculpt", "四页（user 12-09 三个大类；12-10「像素，算是专门的一个类别」）");
     for (const l of L) {
@@ -62,7 +62,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     eq(tron.material.rim!.select, 0xff9a2e, "选中的面拉向选中的边的颜色（Clu 橙）");
     eq(tron.material.edges, "all"); assert(!!tron.material.glow && tron.material.shade === "rim");
     eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }));
-    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, panel: 6, lineDoubling: false, backlit: { saturation: 1, black: 0, vignette: 0 }, off: 0xffffff, on: 0, gap: 0, ring: false, ghost: 0.012, shell: null }));
+    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, panel: 6, dot: null, reflTint: 0xffffff, reflBlack: 0, lineDoubling: false, backlit: { saturation: 1, black: 0, vignette: 0 }, off: 0xffffff, on: 0, gap: 0, ring: false, ghost: 0.012, shell: { frame: 0x050506, body: 0x121214, depth: 0 } }));
     const bronze = compileLook(leaf("bronze")).recipe;
     eq(bronze.material.colorize, "none"); eq(bronze.material.surface.map((l) => l.recipe).join(","), "sand_cast,patina");
     eq(compileLook(leaf("papercut")).recipe.material.colorize, "part");

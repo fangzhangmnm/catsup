@@ -141,6 +141,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
     leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，不画线；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
     leaf("casio", "卡西欧", CASIO, "卡西欧 fx-9750GII 的 128×64 黑白点阵：白面黑线、只有两档、不打明暗、不抖动；屏偏青、反应很慢", "实验室 点阵线稿 dotmatrix.js ·「卡西欧 · 线稿」（res casio、screen lcd-casio；user 10-29「卡西欧线稿放复古里面」）"),
     leaf("casio-dither", "卡西欧 · 抖动", CASIO_DITHER, "同一台卡西欧，面按朝向分明暗，明暗用 4×4 网点落到两档上", "CatsUp 自己的（Fable 2026-12-10）：实验室「卡西欧 fx-9750GII」的受光 / 背光（base #e8e8e8）换成网点过渡"),
+    leaf("lcd12864", "12864", { ...CASIO, device: "lcd12864" }, "12864 液晶模块：128×64 整面点阵、黄绿玻璃、没亮的点也看得见、只有两档；画法同卡西欧（轮廓 + 结构线、不打明暗、贴图压成两档）", "颜色、缝照字模台和小黑屋、读书的液晶屏（user 12-14「我还想要一块12864」）"),
     leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，描一圈最深色的边", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
     leaf("gba", "GBA", sketchOn("gba"), "线稿放到 GBA 上：240×160、彩色反射屏（偏暗偏灰）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
     leaf("nds", "NDS", sketchOn("nds"), "线稿放到 NDS 上：256×192、带背光的液晶、18 位色", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),

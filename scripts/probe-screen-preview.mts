@@ -1,6 +1,6 @@
 // scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（default_smooth_mode = 按 30° 分），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
-//   用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[=文件名] ...
+//   用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏）
 // 下面是 probe-paint-49 原来的头：
 // scripts/probe-paint-49-shot.mts —— 无头看绘制工单第 49 刀：铸铜这类覆盖的表面也显示画（画是一层漆）、全量光照下的倒角、从实验室抄过来的三种画风。
 // created 2026-12-14 by Claude Opus 5.5（照 scripts/probe-paint-34-shot.mts 抄，只换了拍哪几张）。用法：node scripts/probe-paint-49-shot.mts <输出文件夹>
@@ -92,9 +92,11 @@ try {
   await page.getByText("绘制", { exact: true }).last().click(); await page.waitForTimeout(500);
   await page.keyboard.press("w"); await page.waitForTimeout(300);   // 拿选择（画笔那排滑杆收起来）
   for (const arg of process.argv.slice(3)) {
-    const [label, file = label] = arg.split("=");
+    const [spec, file0] = arg.split("="), [label, flag] = spec!.split("@"), file = file0 ?? label;   // 「画风名@full=文件名」= 选了画风之后打开全屏
     await page.click(".gizmo-menu"); await page.waitForTimeout(300);
     await pick(label!); await page.waitForTimeout(600);
+    const fillOn = await page.locator(`${WIN} [data-field="screenFill"] input`).isChecked().catch(() => false);
+    if ((flag === "full") !== fillOn && await page.locator(`${WIN} [data-field="screenFill"]`).count()) { await page.click(`${WIN} [data-field="screenFill"]`); await page.waitForTimeout(500); }
     await page.click(".gizmo-menu"); await page.waitForTimeout(200);
     await page.mouse.move(W * 0.97, H * 0.5); await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(out, `${file}.png`) });

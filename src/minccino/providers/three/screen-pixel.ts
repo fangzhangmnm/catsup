@@ -113,7 +113,7 @@ const UPSCALE_FS = /* glsl */`
   uniform int uMode; uniform vec2 uK; uniform bool uDouble;   // uK = 一格横、竖各几个设备像素；uDouble = CRT 显示器每一行送两遍
   uniform vec2 uSrcSize, uDstSize, uOrigin, uLo, uHi, uCanvas;
   uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW; uniform vec3 uBacklit;   // 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成
-  uniform vec3 uFrame, uBody, uOff, uOn;
+  uniform vec3 uFrame, uBody, uOff, uOn, uDot, uTint; uniform float uReflBlack;   // uDot = 单色液晶没亮的点；uTint、uReflBlack = 彩色反射屏的偏色、黑
   layout(location = 0) out vec4 oColor;
   // 固定屏外面的塑料壳和屏的压暗（做法照小黑屋 styles.css 的「塑料壳」v3.1.15：屏外一道 6 像素的下陷框，再一圈 1 像素的斜面，左上暗、右下亮；
   // 屏里四边往里压暗 = inset 0 0 36px 30% + 上沿 inset 0 2px 8px 30%）。壳的两色是轴上的值（屏幕轴的 shell）；斜面的明暗照机身色算。宽度是 CSS 像素。
@@ -146,7 +146,7 @@ const UPSCALE_FS = /* glsl */`
     return uBody;
   }
   vec3 shell(vec2 fc) {
-    if (crt() && !uFill) return crtShell(fc);
+    if (crt()) return crtShell(fc);
     vec2 o = max(uLo - fc, fc - uHi); float d = max(o.x, o.y) / uDpr;   // 离屏多远（CSS 像素）
     vec2 g = fc + uOrigin; vec2 eo = min(g, uCanvas - g); bool rim = uFill && min(eo.x, eo.y) / uDpr < 1.0;
     if (uFill ? !rim : d < uFrameW) return uFrame;
@@ -159,7 +159,7 @@ const UPSCALE_FS = /* glsl */`
     return uBody;
   }
   vec3 recess(vec3 col, vec2 fc) {
-    if (crt() && !uFill) {   // 显像管：圆角外面是黑玻璃，图像边沿 1.5 像素软一点（荧光粉涂到边）；玻璃的反光盖在图像上
+    if (crt()) {   // 显像管：圆角外面是黑玻璃，图像边沿 1.5 像素软一点（荧光粉涂到边）；玻璃的反光盖在图像上
       float d = roundRect(fc, uLo, uHi, tubeR());
       vec3 glass = glassAt(fc);
       vec2 su = (fc - uLo) / (uHi - uLo);
@@ -222,12 +222,12 @@ const UPSCALE_FS = /* glsl */`
       else {
         ivec2 nb = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
         float dn = cov.x > cov.y ? 1.0 - Y(px(i + ivec2(nb.x, 0))) : 1.0 - Y(px(i + ivec2(0, nb.y)));
-        float d = mix(dc, 0.35 * (dc + dn), gapCov);   // 缝的通电程度 ≈ 两边像素的平均 × 0.7
+        float sd = 0.35 * (dc + dn), d = mix(dc, sd, gapCov);   // 缝的通电程度 ≈ 两边像素的平均 × 0.7
         float ds = darkAt(sp + vec2(-0.35, 0.35));   // 左上那一点的像素投到这里的影子（光从左上来）
-        col = mix(uOff, uOn, d) * (1.0 - 0.22 * ds * (1.0 - d));
+        col = mix(mix(uDot, uOn, dc), mix(uOff, uOn, sd), gapCov) * (1.0 - 0.22 * ds * (1.0 - d));   // 点里 = 没亮的点 → 亮的点；缝 = 玻璃（没亮的点和玻璃一样时 = 改之前的式子）
       }
     } else if (uMode == 5) {   // 没有背光的彩色反射屏（GBA 那种），按「台灯下、眼睛适应以后」画
-      col = vec3(0.05) + pow(mix(vec3(Y(col)), col, 0.82), vec3(1.15)) * vec3(0.8, 0.79, 0.74);
+      col = vec3(uReflBlack) + pow(mix(vec3(Y(col)), col, 0.82), vec3(1.15)) * uTint;
       col *= uRing ? mix(0.3, 1.0, ringShape) : pow(1.0 - 0.22 * gapCov, 1.0 / 2.2);
     } else if (uMode == 3) {   // 带背光的液晶：黑不是纯黑，像素之间细黑框
       col = vec3(uBacklit.y) + mix(vec3(Y(col)), col, uBacklit.x) * (1.0 - uBacklit.y);
@@ -284,7 +284,7 @@ export class PixelScreen {
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() } },
+      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 } },
     });
     this.ghostMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: GHOST_FS, depthTest: false, depthWrite: false,
@@ -360,7 +360,7 @@ export class PixelScreen {
     const v = this.upscaleMat.uniforms;
     v.uCol.value = tex; v.uDepth.value = this.low.depthTexture; v.uK.value.set(this.k, this.ky);
     v.uMode.value = sc.panel; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.ky); v.uDouble.value = sc.lineDoubling; v.uOrigin.value.set(this.ox, this.oy);
-    v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, sc.backlit.vignette); v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on));
+    v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, sc.backlit.vignette); v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on)); v.uDot.value.copy(srgbVec(sc.dot ?? sc.off)); v.uTint.value.copy(srgbVec(sc.reflTint)); v.uReflBlack.value = sc.reflBlack;
     v.uShell.value = !!sc.shell; v.uDpr.value = dpr;
     // 屏的那块矩形 = 放大后的整块小图（固定屏、铺满带壳都是整格；壳在它外面）
     v.uLo.value.set(0, 0); v.uHi.value.set(this.w * this.k, this.h * this.ky); v.uCanvas.value.set(this.cw, this.ch); v.uFill.value = this.framed; v.uDepthIn.value = sc.shell?.depth ?? 0;

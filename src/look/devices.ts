@@ -14,6 +14,9 @@
 //   · DOS、VGA、街机 CRT（2026-12-14，Claude Opus 5.5；user 12-14「dos先按照标准doom画」「VGA 这一档『几乎不模拟』 好，这个主要是用来开发vs红警」「一台通用的『街机 CRT』屏幕模板。好」（tentative））：
 //     DOS = mode 13h 320×200（显卡扫描加倍成 400 行；DOOM 在 4:3 显示器上像素高 ÷ 宽 = 1.2）；色深 6 位 = VGA 调色板的 DAC，256 色调色板本身没做（不按色板挑色）。
 //     VGA = 800×600、不画两遍：看不见扫描线。街机 CRT 的 id 还叫 tron（文件里存的是 id，改 id 要走改名表；名字改了）。
+//   · 12864（2026-12-14，Claude Opus 5.5；user 12-14「我还想要一块12864甚至是1602，看一下小说仓，字模仓和写作仓，找一下它们的并集」「casio 12864就是两个不同的表」）：
+//     颜色 = 字模台（小黑屋 lcd.ts 的 LCD_COLORS）；缝 = 点距的 10%（读书 config.ts 的 PIXEL_SEAM_RATIO，真 1602 约 9%）；壳 = 读书液晶主题外框的塑料色 #DAD7CE、框边 #4F524C。
+//     反应时间、屏嵌多深是 AI 估的（和卡西欧一个量级）。1602 那种按字分格（字和字之间不显示）还没做。
 //   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
 import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
 
@@ -39,16 +42,19 @@ export const NO_DEVICE: DeviceFill = { tones: { levels: null, bits_per_channel: 
 export const DEVICES: readonly Device[] = [
   { id: "none", name: "无", note: "现在的屏：原生像素，不加屏幕效果", fill: NO_DEVICE },
   { id: "brick", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
-    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f" }, cell: { shape: "ring", gap: 0 },
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
   { id: "casio", name: "卡西欧", note: "fx-9750GII：128×64 黑白点阵液晶，没有背光、只有两档、反应很慢，屏嵌得深", fill: {
-    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective_mono", off: "#869791", on: "#152124" }, cell: { shape: "square", gap: 0.06 },
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective_mono", off: "#869791", on: "#152124", dot: null }, cell: { shape: "square", gap: 0.06 },
     bloom: null, ghost_seconds: 0.15, shell: { bezel: "#dddbc4", body: "#31333a", depth: 1 } } },
+  { id: "lcd12864", name: "12864 液晶", note: "128×64 整面点阵的液晶模块（字模台那块屏）：黄绿玻璃、没亮的点也看得见、只有两档；点距的 10% 是缝", fill: {
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 4), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "square", gap: 0.1 },
+    bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
   { id: "gb", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
-    tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f" }, cell: { shape: "square", gap: 0.1 },
+    tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f", dot: null }, cell: { shape: "square", gap: 0.1 },
     bloom: null, ghost_seconds: 0.06, shell: { bezel: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },
   { id: "gba", name: "GBA", note: "240×160 彩色反射屏，没有背光、偏暗偏灰，15 位色", fill: {
-    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "reflective_color" }, cell: { shape: "square", gap: 0.12 },
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "reflective_color", tint: "#ccc9bd", black: 0.05 }, cell: { shape: "square", gap: 0.12 },
     bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0.45 } } },
   { id: "nds", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
     tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1 }, cell: { shape: "square", gap: 0.12 },
@@ -69,6 +75,6 @@ export const DEVICES: readonly Device[] = [
   // 辉光 1.8 / 1.2（2026-12-10 Opus 从 1 / 0.7 调的，待 user 调）。
   { id: "tron", name: "街机 CRT", note: "街机的显示器：接红绿蓝信号、不串色，扫描线重、荫罩，亮的线发光、四角压暗；按 1/3 分辨率铺满", fill: {
     tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 3 }, panel: { kind: "crt_rgb" }, cell: NO_GAP,
-    bloom: { amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }, ghost_seconds: 0.012, shell: null } },
+    bloom: { amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }, ghost_seconds: 0.012, shell: { bezel: "#050506", body: "#121214", depth: 0 } } },
 ];
 export const deviceName = (id: string): string => DEVICES.find((d) => d.id === id)?.name ?? id;

@@ -855,10 +855,15 @@ export class Renderer3 implements RenderProvider {
    */
   /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
   private styledK(): number { return this.styledKXY()[0]; }
+  /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
+  private shellFrame(): number {
+    const sc = this.frameRecipe.screen;
+    return sc.shell && !this.capturing ? Math.round(Math.max(FILL_SHELL_PX * this.dpr, 0.05 * Math.min(this.flatRes.w, this.flatRes.h))) : 0;
+  }
   /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；
    *  先找比例差不到 2% 的（DOS 的 1.2 = 5:6、10:12），找不到就取放得下的里面比例最准的（宁可画面小一圈，不让画面变形）。 */
   private styledKXY(): readonly [number, number] {
-    const sc = this.frameRecipe.screen, W = this.flatRes.w, H = this.flatRes.h;
+    const sc = this.frameRecipe.screen, m = 2 * this.shellFrame(), W = this.flatRes.w - m, H = this.flatRes.h - m;   // 有壳 = 四边先让出一圈框
     if (!sc.fixed) { const k = Math.max(1, Math.round(sc.pixelate * this.dpr)); return [k, k]; }
     const f = sc.fixed;
     let best: [number, number] = [1, Math.max(1, Math.round(f.aspect))], bestErr = Infinity;
@@ -875,7 +880,7 @@ export class Renderer3 implements RenderProvider {
     const sc0 = this.frameRecipe.screen, [k, ky] = this.styledKXY();
     const sc = this.capturing && sc0.shell ? { ...sc0, shell: null } : sc0;   // 缩略图不带塑料壳（只拍画面）
     const ps = (this.pixelScreen ??= new PixelScreen());
-    const low = ps.prepare(W, H, k, sc.fixed, sc.shell && !sc.fixed ? Math.round(FILL_SHELL_PX * this.dpr) : 0, ky), target = this.renderer.getRenderTarget();
+    const low = ps.prepare(W, H, k, sc.fixed, sc.shell && !sc.fixed ? this.shellFrame() : 0, ky), target = this.renderer.getRenderTarget();
     const bg = this.scene.background, mask = cam3.layers.mask, auto = this.renderer.autoClear;
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）

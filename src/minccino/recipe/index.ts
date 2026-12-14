@@ -67,6 +67,8 @@ export interface ScreenRecipe {
   readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number; readonly aspect: number } | null;
   /** CRT 显示器每一行画面送两遍（panel = 2 时才看）。 */
   readonly lineDoubling: boolean;
+  /** 单色反射屏没亮的点（null = 和玻璃 off 一样）；彩色反射屏的偏色和黑抬多亮。 */
+  readonly dot: number | null; readonly reflTint: number; readonly reflBlack: number;
   readonly panel: PanelMode; readonly off: number; readonly on: number; readonly gap: number; readonly ring: boolean;
   /** 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成（别的面板 = 1 / 0 / 0）。 */
   readonly backlit: { readonly saturation: number; readonly black: number; readonly vignette: number };
