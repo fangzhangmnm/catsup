@@ -1,6 +1,9 @@
 // field-control.ts —— 一个参数的控件（枚举 → 下拉标准件；数值 → − 值 +；开关 → 一颗亮 / 灭的钮，字 = 选项名；颜色 → 一块色块，点了交给宿主开取色面板）。底部选项条（context-bar.ts）和参数小窗（vcb.ts）共用，
 // 两处画法一致、不各抄一份。触屏友好：数值用 − / + 不弹软键盘；要精确就点数值就地打字（2026-10-28 起，带单位也行）。created 2026-10-25 by Claude Opus 5.5（从 context-bar.ts 抽出）
 import { createSelectField } from "./select-field.ts";
+/** 带分类、能展开收起的下拉（界面零件库 0.9.2 的 select-field；视图设置的「画风」「模拟屏幕」两格用；2026-12-14 user：「因为屏幕和画风解耦所以屏也需要category……做一个深模块」）。
+ *  弹层的一生（挂 body、点外面关、Esc、钳视口）归库的 popup-menu：它不在三维的「开着的菜单的名册」（open-menus.ts）里，点画布关弹层的那一下画布照样收到。 */
+export { createSelectField as createTreeSelectField, type SelectItem as TreeSelectItem } from "@internal/workbench-elements";
 import type { FieldDef as ParamFieldDef, OptionValue as ParamValue } from "../../controller/tool-options.ts";   // 11-26 小刀「改工具选项的那一条界面」：这一份进了新的线，类型和单位改从新的线里那一份拿（统筹定，Claude Opus 5.5）
 import { formatQuantity, nudgeQuantity, parseQuantity, readoutQuantity } from "../../controller/units.ts";
 import { showNotice } from "./notice.ts";

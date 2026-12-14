@@ -6,7 +6,7 @@ html { cursor: var(--cur-arrow, default); }
 button, select, input, a, summary, label { cursor: var(--cur-arrow, default); }   /* 浏览器自己给这几样写了光标（钮、下拉、链接），不跟着 html 继承，单独盖 */
 input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="password"], input[type="email"], input[type="url"], textarea, [contenteditable="true"] { cursor: var(--cur-text, text); }
 /* 界面零件库（vendor/internal-css/workbench-elements.css）里写的系统光标，这里照它的选择器盖掉（这一份比它后加载）。图库页的 gallery.css 这一轮不盖。 */
-.menu-item, .menu-item:disabled, .lasso-tool-btn, .toast button, .select-field, .wbe-tab, .wbe-panel-btn, .wbe-row-mark, .wbe-tree-count { cursor: var(--cur-arrow, default); }
+.menu-item, .menu-item:disabled, .menu-item.wbe-tree-select-row:disabled, .lasso-tool-btn, .toast button, .select-field, .wbe-tab, .wbe-panel-btn, .wbe-row-mark, .wbe-tree-count { cursor: var(--cur-arrow, default); }
 .wbe-float-knob { cursor: var(--cur-grab, grab); }
 .wbe-float-knob:active, .wbe-tree.is-dragging .wbe-tree-row { cursor: var(--cur-grabbing, grabbing); }
 .wbe-float-grip { cursor: var(--cur-resize-nwse, nwse-resize); }

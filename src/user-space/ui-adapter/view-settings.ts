@@ -4,11 +4,11 @@
 //   标题栏上的页签里换一页 → ui.set(VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGE_KEY, 那一页)；点窗上的 × → ui.act(VIEW_SETTINGS_WINDOW)。窗开没开以 display 为准，这里不另记。
 //   开窗的钮在右上角那一列（./view-column.ts）。每一项做什么、写到哪都在交互那一侧（src/user-space/interaction/view-settings.ts）。
 // 浮窗整页只有一扇，换一份文档接着用；人挪过的位置只在这一次开页面期间记着（不写设备、不写文件）。
-import { VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type InteractionPicker, type InteractionSection } from "../interaction/ui-interface.ts";
+import { VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, type InteractionActionItem, type InteractionUiInterface, type InteractionPicker, type InteractionPickerNode, type InteractionSection } from "../interaction/ui-interface.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
-import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
+import { createTreeSelectField, fieldControl, fieldEditing, type TreeSelectItem } from "../../app/ui/field-control.ts";
 import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
 
@@ -39,21 +39,14 @@ function itemButton(it: InteractionActionItem, cls: string, cur: SectionsHost): 
   b.addEventListener("click", () => cur.act(it.id));
   return b;
 }
-/** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分页的菜单（界面零件库 popup-menu 的 tabs），点一项 = 交回它的 id。 */
+/** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分类、能展开收起的树（界面零件库 0.9.2 的 select-field），点一项 = 交回它的 id。 */
 function pickerControl(p: InteractionPicker, cur: SectionsHost): HTMLElement {
-  const wrap = document.createElement("label"); wrap.className = "strip-field"; wrap.dataset.field = "look";
+  const wrap = document.createElement("label"); wrap.className = "strip-field"; if (p.key) wrap.dataset.field = p.key;
   const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = p.label;
-  const b = document.createElement("button"); b.type = "button"; b.className = "strip-select cu-select-field view-settings-picker"; b.setAttribute("aria-haspopup", "menu"); b.title = p.hint ?? p.value;
-  const t = document.createElement("span"); t.className = "cu-select-field-label"; t.textContent = p.value;
-  const caret = document.createElement("span"); caret.className = "cu-select-field-caret"; caret.setAttribute("aria-hidden", "true");
-  b.append(t, caret);
-  b.addEventListener("click", (ev) => {
-    ev.preventDefault(); ev.stopPropagation();
-    togglePopupMenu<string>({ anchor: b, align: "start", tabs: p.tabs, tab: p.tab,
-      items: () => p.items.map(({ item, tab, heading }) => ({ id: item.id, label: item.label, tab, checked: item.state === "on", ...(item.hint ? { hint: item.hint } : {}), ...(item.disabled ? { disabled: true, hint: item.disabled } : {}), ...(heading ? { sectionBefore: heading } : {}) })),
-      onPick: (id) => cur.act(id) });
-  });
-  wrap.append(lab, b);
+  const toItem = (n: InteractionPickerNode): TreeSelectItem => ({ value: n.id, label: n.label, ...(n.hint ? { hint: n.hint } : {}), ...(n.disabled ? { disabled: n.disabled } : {}), ...(n.children ? { children: n.children.map(toItem) } : {}) });
+  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => cur.act(id), className: "strip-select cu-select-field view-settings-picker" });
+  f.el.title = p.hint ?? p.value;
+  wrap.append(lab, f.el);
   return wrap;
 }
 /** 把几节平铺着画进 pane（视图设置那扇窗、弹窗共用这一份画法；绘制工单第 20 刀交出去的）。 */
