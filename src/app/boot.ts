@@ -352,7 +352,10 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     renderer.setLook(resolvedLook(wb.view.get(LOOK, scene)));   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     renderer.setAccent(accentFor(String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR))));   // 视图设置的「选中色」（配置里住本机的一格；画风工单第 3 刀）：整组换掉画风写明的那一套，画风标了 keep 的引擎不换
     renderer.render({ camera: liveCam(), viewport: vp, marks: () => (wb.appState.get(MODE, scene) === "paint" ? [] : selMarks.current().marks),   // 绘制模式里先不画自由建模的选区（选区本身不动，回自由建模还在；新文档的方块开局全选，不这样画会被选中色盖住；拿选区当遮罩那一轮再定，user 12-13「我们现在也不急着做遮罩」；绘制工单第 25 刀）
-      editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook });
+      editing: () => selMarks.current().editingLayer, overlay, pointLook: pointLooks, softEdgeLook,
+      // 结构线只给正在编辑的那一层（ai-docs/20261029-edge-display-scenarios.md：任何画风都画）；别的摆放（孩子、父亲、外面）的线跟画风的线那条轴走。
+      // 不交 = 引擎把每一份都当正在编辑的、线一律画，画风的「没有线」不起作用（绘制工单第 50 刀，user 12-14「应该是子物体和父物体都不显示线」）。
+      front: () => { const e = selMarks.current().editingLayer; return e ? [e] : []; } });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
