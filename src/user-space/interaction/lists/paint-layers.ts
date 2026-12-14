@@ -1,0 +1,186 @@
+// src/user-space/interaction/lists/paint-layers.ts —— 大纲窗的「图层」页：现在这一层的定义的每张 image 和它的图层；点着哪一层就画哪一层（绘制工单第 33 刀）。
+// created 2026-12-14 by Claude Opus 5.5（user：「CatsUp 绘制33 大纲窗多一页「图层」：点着哪一层就画哪一层」）。
+// 每样知识的主人：
+//   · 一个定义有哪几张 image = 绘制系统的 image_mapping（readImageMapping）；一张 image 里有哪几个图层 = 绘制系统的读法 paintLayers。这里只读。
+//   · 改图层（藏起、改名、换先后、新建、删、不透明度）= 绘制系统的四条命令 paint.add_layer / remove_layer / set_layer / move_layer，一下 = 一步、进撤销。
+//   · paint target（画笔写进哪一张）、点着的图层（画在哪一层）= 工作台的视图（PAINT_TARGET、PAINT_LAYER；不是命令、不进撤销）。点一行 = 写这两格。
+//     视图里存的是位置（从最底下往上第几个），位置 → 图层只在 ../pointed-layer.ts 换；画笔问同一个函数。
+//   · 这一页自己做的新建、删、换先后之后，「点着的」跟着那一层走（新建 = 点着新的那一个；删 = 点着它下面那一个）；撤销、脚本挪了图层不跟（位置留着，看得见点着的换了）。
+// 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
+import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
+import type { ApiCall } from "../../../systems/api/index.ts";
+import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, readImageMapping, type PaintLayer } from "../../../systems/paint/index.ts";
+import type { NumberOption, OptionValue } from "../../../controller/tool-options.ts";
+import { LIST_GROUP, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
+import { pointedLayer } from "../pointed-layer.ts";
+import type { InteractionList } from "./list.ts";
+
+export interface PaintLayersDeps {
+  readonly reader: AssetReader;
+  /** 现在在的这一层摆的定义；走不通 = null。 */
+  layerAsset(): Guid | null;
+  /** paint target（工作台的视图）。 */
+  target(): string;
+  setTarget(semantic: string): void;
+  /** 点着的图层的位置（工作台的视图；从最底下往上第几个，null = 最上面）。 */
+  pointedAt(): number | null;
+  setPointedAt(at: number | null): void;
+  /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。 */
+  step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
+  say(text: string): void;
+  refuse(text: string): void;
+}
+const TITLE = "图层";
+const HELP = "现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露；拖着换先后；双击名字改名。";
+const ADD = "paint_layers.add", REMOVE = "paint_layers.remove";
+const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session" };
+const imageRow = (semantic: string): string => `i:${semantic}`;
+const layerRow = (semantic: string, layer: number): string => `l:${layer}:${semantic}`;
+type RowRef = { readonly kind: "image"; readonly semantic: string } | { readonly kind: "layer"; readonly semantic: string; readonly layer: number };
+function parseRow(id: string): RowRef | null {
+  if (id.startsWith("i:")) return { kind: "image", semantic: id.slice(2) };
+  if (!id.startsWith("l:")) return null;
+  const k = id.indexOf(":", 2), layer = Number(id.slice(2, k));
+  return k < 0 || !Number.isInteger(layer) ? null : { kind: "layer", semantic: id.slice(k + 1), layer };
+}
+/** 新图层的名字：「图层 N」里没用过的最小的 N（从现有个数 + 1 起）。名字是人看的、可以改，程序不靠它认图层。 */
+function newName(layers: readonly PaintLayer[]): string {
+  const used = new Set(layers.map((l) => l.name));
+  let n = layers.length + 1;
+  while (used.has(`图层 ${n}`)) n++;
+  return `图层 ${n}`;
+}
+
+export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
+  const { reader } = d;
+  let open = false, shown: Omit<ListDisplay, "pages"> | null = null, shownJson = "", dirty = true;
+  /** paint target 那一张的点着的图层（没有画 = null）。 */
+  const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedAt());
+
+  function build(): Omit<ListDisplay, "pages"> {
+    const page = (rows: readonly ListRow[], empty: string | null, extra: Partial<Pick<ListDisplay, "commands" | "fields">> = {}): Omit<ListDisplay, "pages"> =>
+      ({ title: TITLE, rows, minDragDepth: 1, options: [], help: HELP, search: null, empty, commands: extra.commands ?? [], fields: extra.fields ?? [] });
+    const asset = d.layerAsset();
+    if (asset === null) return page([], "现在这一层走不通");
+    const mapping = readImageMapping((reader.find(asset, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]);
+    if (!mapping.length) return page([], "这一层还没有画布：进绘制模式，拿画笔在模型上起手，点「创建画布…」");
+    const target = d.target(), pointed = pointedNow(asset), rows: ListRow[] = [];
+    for (const m of mapping) {
+      const layers = m.image === null ? null : paintLayers(reader, asset, m.name);
+      const note = m.image === null ? "（图由材质带来）" : layers === null ? "（还在解开）" : "";
+      const marks: ListMark[] = m.name === target ? ["here"] : [];
+      if (m.image === null) marks.push("hidden");
+      rows.push({ id: imageRow(m.name), depth: 0, label: m.name + note, icon: "image", caret: null, marks, cells: [], rename: false, drag: false });
+      if (!layers) continue;
+      for (let i = layers.length - 1; i >= 0; i--) {
+        const l = layers[i], lm: ListMark[] = [];
+        if (m.name === target && pointed && pointed.index === i) lm.push("selected");
+        if (!l.visible) lm.push("hidden");
+        rows.push({ id: layerRow(m.name, l.id), depth: 1, label: l.name, caret: null, marks: lm, rename: true, drag: true,
+          cells: [{ id: "eye", icon: l.visible ? "visibility-show" : "visibility-hide", label: l.visible ? "点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示", on: !l.visible }] });
+      }
+    }
+    const noPainting = pointed === null ? `「${target}」这一项没有能改的画` : null;
+    const commands: InteractionActionItem[] = [
+      { id: ADD, label: "新建图层", hint: "在点着的图层上面加一个空的图层", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length >= MAX_LAYERS ? { disabled: `一张画最多 ${MAX_LAYERS} 个图层` } : {}) },
+      { id: REMOVE, label: "删掉", hint: "删掉点着的图层（连同画在上面的）", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
+    ];
+    const fields = pointed ? [{ group: LIST_GROUP, key: "opacity", def: { ...OPACITY, label: `不透明度（${pointed.layer.name}）` }, value: pointed.layer.opacity }] : [];
+    return page(rows, null, { commands, fields });
+  }
+
+  /** 跑一步；之后点着的那一个图层还在 = 位置跟着它（换先后、在它下面新建、删了它下面的那一个都会挪它的位置）。 */
+  function stepKeeping(asset: Guid, calls: readonly ApiCall[], label: string, done: string): boolean {
+    const before = pointedNow(asset)?.layer.id ?? null;
+    if (!d.step(calls, label, { done })) return false;
+    const after = paintLayers(reader, asset, d.target()), i = before === null || !after ? -1 : after.findIndex((l) => l.id === before);
+    if (i >= 0 && i !== d.pointedAt()) d.setPointedAt(i);
+    return true;
+  }
+  function tap(r: RowRef): void {
+    const asset = d.layerAsset();
+    if (asset === null) return;
+    if (r.semantic !== d.target()) d.setTarget(r.semantic);
+    if (r.kind === "image") { d.say(`画笔以后写进「${r.semantic}」这一张`); return; }
+    const layers = paintLayers(reader, asset, r.semantic) ?? [], i = layers.findIndex((l) => l.id === r.layer);
+    if (i < 0) return;
+    d.setPointedAt(i);
+    d.say(`画笔以后画在「${layers[i].name}」这一层`);
+  }
+  function command(id: string): void {
+    const asset = d.layerAsset(), p = asset === null ? null : pointedNow(asset);
+    if (asset === null || !p) return;
+    const semantic = d.target();
+    if (id === ADD) {
+      const name = newName(p.layers), had = new Set(p.layers.map((l) => l.id));
+      if (!d.step([{ name: "paint.add_layer", args: { asset, semantic, name, above: p.layer.id } }], "新建图层", { done: `新建了图层「${name}」` })) return;
+      const now = paintLayers(reader, asset, semantic) ?? [], i = now.findIndex((l) => !had.has(l.id));
+      if (i >= 0) d.setPointedAt(i);   // 点着新的那一个
+      return;
+    }
+    if (id === REMOVE) {
+      if (!d.step([{ name: "paint.remove_layer", args: { asset, semantic, layer: p.layer.id } }], "删掉图层", { done: `删掉了图层「${p.layer.name}」` })) return;
+      if ((paintLayers(reader, asset, semantic) ?? []).some((l) => l.id === p.layer.id)) return;   // 命令自己说了做不了
+      d.setPointedAt(Math.max(0, p.index - 1));   // 点着它下面那一个（删的是最底下 = 新的最底下）
+    }
+  }
+  function drop(a: Extract<ListAction, { kind: "drop" }>, r: RowRef): void {
+    const onto = parseRow(a.parent), bef = a.before === null ? null : parseRow(a.before), asset = d.layerAsset();
+    if (r.kind !== "layer" || asset === null) return;
+    if (!onto || onto.kind !== "image" || onto.semantic !== r.semantic || (bef && (bef.kind !== "layer" || bef.semantic !== r.semantic))) { d.refuse("图层只能在自己那张画里换先后"); return; }
+    const layers = paintLayers(reader, asset, r.semantic);
+    if (!layers) return;
+    // 排的是从上往下（最上面的图层在最前）；命令的 to 从最底下数
+    const shownOrder = [...layers].reverse().map((l) => l.id).filter((x) => x !== r.layer);
+    const k = bef && bef.kind === "layer" ? shownOrder.indexOf(bef.layer) : shownOrder.length;
+    if (k < 0) return;
+    shownOrder.splice(k, 0, r.layer);
+    const to = shownOrder.length - 1 - shownOrder.indexOf(r.layer), from = layers.findIndex((l) => l.id === r.layer);
+    if (to === from) return;
+    const name = layers[from].name;
+    if (r.semantic !== d.target()) { d.step([{ name: "paint.move_layer", args: { asset, semantic: r.semantic, layer: r.layer, to } }], "换图层的先后", { done: `挪了图层「${name}」` }); return; }
+    stepKeeping(asset, [{ name: "paint.move_layer", args: { asset, semantic: r.semantic, layer: r.layer, to } }], "换图层的先后", `挪了图层「${name}」`);
+  }
+
+  return {
+    get open() { return open; },
+    setOpen(on) { if (on !== open) { open = on; dirty = true; if (!on) { shown = null; shownJson = ""; } } },
+    changed() {
+      if (!open) { const c = dirty; dirty = false; return c; }
+      const next = build(), json = JSON.stringify(next);   // 一页只有几张画、几十个图层：每次现排、和上次比（图层改了不经 JSON 的变动，订阅不到）
+      if (json !== shownJson) { shown = next; shownJson = json; dirty = true; }
+      const c = dirty; dirty = false; return c;
+    },
+    display() { if (!open) return null; if (!shown) { shown = build(); shownJson = JSON.stringify(shown); } return shown; },
+    act(a: ListAction) {
+      dirty = true;
+      if (a.kind === "command") { command(a.command); return; }
+      if (a.kind === "option" || a.kind === "page") return;
+      const r = parseRow(a.row), asset = d.layerAsset();
+      if (!r || asset === null) return;
+      if (a.kind === "tap") { tap(r); return; }
+      if (a.kind === "drop") { drop(a, r); return; }
+      if (r.kind !== "layer") return;
+      const layer = (paintLayers(reader, asset, r.semantic) ?? []).find((l) => l.id === r.layer);
+      if (!layer) return;
+      const set = (args: { readonly name?: string; readonly visible?: boolean }, label: string, done: string): void => {
+        d.step([{ name: "paint.set_layer", args: { asset, semantic: r.semantic, layer: r.layer, ...args } }], label, { done });
+      };
+      if (a.kind === "cell" && a.cell === "eye") { set({ visible: !layer.visible }, layer.visible ? "藏起图层" : "显示图层", `${layer.visible ? "藏起了" : "显示了"}图层「${layer.name}」`); return; }
+      if (a.kind === "rename") {
+        const to = a.name.trim();
+        if (!to) { d.refuse("图层的名字不能是空的"); return; }
+        if (to !== layer.name) set({ name: to }, "改图层的名字", `图层改名叫「${to}」`);
+      }
+    },
+    set(key: string, value: OptionValue) {
+      dirty = true;
+      const asset = d.layerAsset(), p = asset === null ? null : pointedNow(asset);
+      if (key !== "opacity" || asset === null || !p || typeof value !== "number") return;
+      const v = Math.max(0, Math.min(1, value));
+      if (v === p.layer.opacity) return;
+      d.step([{ name: "paint.set_layer", args: { asset, semantic: d.target(), layer: p.layer.id, opacity: v } }], "改图层的不透明度", { done: `图层「${p.layer.name}」的不透明度 ${Math.round(v * 100)}%` });
+    },
+    close() { open = false; shown = null; },
+  };
+}

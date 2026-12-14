@@ -15,7 +15,7 @@ import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { ACTIVE_PATH, MODE, PAINT_TARGET, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { exportWorkbench, importWorkbench } from "../src/user-space/workbench/files.ts";
-import { MODE_ITEM, OBJECT_GROUP, OBJECT_PAGE_KEY, OBJECT_WINDOW, PAINT_TARGET_ITEM } from "../src/user-space/interaction/ui-interface.ts";
+import { HIERARCHY_LIST, HIERARCHY_WINDOW, MODE_ITEM, OBJECT_GROUP, OBJECT_PAGE_KEY, OBJECT_WINDOW, PAINT_LAYERS_LIST } from "../src/user-space/interaction/ui-interface.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
 import type { Json } from "../src/document-model/undo/index.ts";
 
@@ -43,6 +43,12 @@ function rig(boxProps: { readonly [k: string]: { readonly [k: string]: Json } } 
     keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
   return { d, wb, it };
 }
+/** 换 paint target = 大纲窗图层页点那一张画的行（第 33 刀起；顶栏那一格拿掉了）。 */
+function pickTarget(k: ReturnType<typeof rig>["it"], name: string): void {
+  if (!k.ui.display.lists[PAINT_LAYERS_LIST]) { if (!Object.values(k.ui.display.lists).some((x) => x)) k.ui.act(HIERARCHY_WINDOW); k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST }); }
+  k.ui.list(PAINT_LAYERS_LIST, { kind: "tap", row: `i:${name}`, clicks: 1, shift: false, ctrl: false });
+}
+const uvReadout = (k: ReturnType<typeof rig>["it"]) => k.ui.display.toolConfig.bar.find((f) => f.key === "paintUv")!;
 const MAPPING = { [IMAGE_MAPPING]: { items: { color: { uv: "UVMap" }, tile: { uv: "UVMap.001" } } } };
 
 describe("绘制工单第 22 刀：模式", () => {
@@ -51,7 +57,7 @@ describe("绘制工单第 22 刀：模式", () => {
     const railTools = () => k.ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).map((x) => x.id);
     const before = railTools();
     eq(k.ui.display.mode.label, "自由建模");
-    eq(k.ui.display.paintTarget, null, "不在绘制模式 = paint target 那一格不露");
+    assert(k.ui.display.toolConfig.bar.every((f) => f.key !== "paintUv"), "不在绘制模式 = UV 读数不露");
     k.ui.act(MODE_ITEM + "paint");
     eq(wb.appState.get(MODE, SCENE), "paint");
     eq(k.ui.display.mode.label, "绘制");
@@ -63,7 +69,7 @@ describe("绘制工单第 22 刀：模式", () => {
   it("工作台存了再开：模式、paint target 都还在（视图的 paint_target、AppState 的 mode）", () => {
     const { wb, it: k } = rig(MAPPING);
     k.ui.act(MODE_ITEM + "paint");
-    k.ui.act(PAINT_TARGET_ITEM + "tile");
+    pickTarget(k, "tile");
     const stored = JSON.parse(JSON.stringify(exportWorkbench(wb)));
     const wb2 = openWorkbench(WORKBENCH_KEYS);
     eq(importWorkbench(wb2, stored).length, 0, "都读得懂");
@@ -72,27 +78,29 @@ describe("绘制工单第 22 刀：模式", () => {
   });
 });
 
-describe("绘制工单第 22 刀：paint target", () => {
-  it("默认 = color；列出这一层定义里的每一项；换一项 = 写视图，不进撤销", () => {
+describe("绘制工单第 22 刀：paint target（第 33 刀起在大纲窗的图层页换、UV 读数在工具仪表盘）", () => {
+  it("默认 = color；图层页列出这一层定义里的每一项；换一项 = 写视图，不进撤销", () => {
     const { d, wb, it: k } = rig(MAPPING);
     k.ui.act(MODE_ITEM + "paint");
-    const p = k.ui.display.paintTarget!;
-    eq(p.label, "color");
-    eq(p.items.map((x) => x.label).join(","), readImageMapping((d.reader.find(BOX, []) as Record<string, unknown>)[IMAGE_MAPPING]).map((r) => r.name).join(","));
-    eq(p.uv, "manual", "UVMap 没有指派 = 手动");
+    eq(wb.view.get(PAINT_TARGET, SCENE), "color");
+    pickTarget(k, "color");
+    const imageRows = k.ui.display.lists[PAINT_LAYERS_LIST]!.rows.filter((r) => r.depth === 0).map((r) => r.id.slice(2));
+    eq(imageRows.join(","), readImageMapping((d.reader.find(BOX, []) as Record<string, unknown>)[IMAGE_MAPPING]).map((r) => r.name).join(","));
+    eq(uvReadout(k).value, "manual", "UVMap 没有指派 = 手动");
     const undoable = d.canUndo();
-    k.ui.act(PAINT_TARGET_ITEM + "tile");
+    pickTarget(k, "tile");
     eq(wb.view.get(PAINT_TARGET, SCENE), "tile");
     eq(d.canUndo(), undoable, "不是命令：撤销栈不变");
   });
-  it("UV map 指派成 per_face = 自动；这一层没有这一项 = 说没有、灰着列出来", () => {
-    const { it: k } = rig({ ...MAPPING, [UV_POLICY]: { items: { UVMap: { unwrap: { method: "per_face", texel_density: 64 }, pack: { margin: 1 } } } } });
+  it("UV map 指派成 per_face = 自动；这一层没有这一项 = 说没有", () => {
+    const { wb, it: k } = rig({ ...MAPPING, [UV_POLICY]: { items: { UVMap: { unwrap: { method: "per_face", texel_density: 64 }, pack: { margin: 1 } } } } });
     k.ui.act(MODE_ITEM + "paint");
-    eq(k.ui.display.paintTarget!.uv, "auto");
-    k.ui.act(PAINT_TARGET_ITEM + "normal");
-    const p = k.ui.display.paintTarget!;
-    eq(p.uv, null); assert(p.note.includes("没有"), p.note);
-    assert(p.items.find((x) => x.label === "normal")?.disabled !== undefined, "存着的那一项不在这个定义里：列着、灰着");
+    eq(uvReadout(k).value, "auto");
+    wb.view.set(PAINT_TARGET, "normal", SCENE);
+    const f = uvReadout(k);
+    eq(f.value, "none");
+    const hint = f.def.kind === "enum" ? f.def.values.find((v) => v.id === "none")?.hint ?? "" : "";
+    assert(hint.includes("没有"), hint);
   });
 });
 

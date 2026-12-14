@@ -1,0 +1,136 @@
+// test/paint-33-layers-page.test.ts —— 绘制工单第 33 刀：大纲窗的「图层」页；点着哪一层就画哪一层。
+// created 2026-12-14 by Claude Opus 5.5。开发时用的测试；对照都从文档、工作台里读（paintLayers、视图的两格），不抄期望的整份值。
+import "../src/paint/kernel/test/kernel-shim.mjs";
+import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
+import { describe, it, eq, assert } from "./runner.mjs";
+import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
+import { paintLayers } from "../src/systems/paint/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
+import { OrbitCamera } from "../src/view/camera.ts";
+import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
+import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
+import { openWorkbench } from "../src/user-space/workbench/index.ts";
+import { ACTIVE_PATH, PAINT_LAYER, PAINT_TARGET, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { exportWorkbench, importWorkbench } from "../src/user-space/workbench/files.ts";
+import { pointedLayer } from "../src/user-space/interaction/pointed-layer.ts";
+import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, MODE_ITEM, PAINT_LAYERS_LIST, type ListAction } from "../src/user-space/interaction/ui-interface.ts";
+import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
+import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
+import { gid } from "./document-walk-kit.ts";
+import { softPaintingGraphics } from "./painting-kit.ts";
+installDomParserShim();
+
+const ROOT = gid(1), IMAGE = gid(2), SCENE = gid(3), GRAPHICS = softPaintingGraphics();
+const documentPort: DocumentPort = {
+  state: () => ({ name: "t.catsup", home: "none", library: "off", pushed: null, dirty: false, blank: false, note: null, lock: "none", lockFlash: 0, carried: false, revertable: false, crypt: "off", versions: false }),
+  cursor: () => ({ take: () => false, close() {} }), act() {}, carried: () => [], carriedToggle() {},
+};
+/** 根 = 一个方块，已经开始画（一张 image、一个图层）；现在在根这一层。大纲窗开在图层页。 */
+function rig() {
+  const d = withGeometryReadings(productDocument([], () => GRAPHICS)), api = new APIRegistry(d, PRODUCT_API_MODULES);
+  api.runGesture([
+    { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+    { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+  ]);
+  api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 32 } }]);
+  const doc = commandsThroughApi(d, api);
+  const wb = openWorkbench(WORKBENCH_KEYS);
+  wb.view.set(ACTIVE_PATH, [], SCENE);
+  const cam = new OrbitCamera();
+  const k = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
+  k.ui.act(HIERARCHY_WINDOW);
+  k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
+  const page = () => k.ui.display.lists[PAINT_LAYERS_LIST]!;
+  const act = (a: ListAction) => k.ui.list(PAINT_LAYERS_LIST, a);
+  const layers = () => paintLayers(d.reader, ROOT)!;
+  const pointed = () => pointedLayer(d.reader, ROOT, wb.view.get(PAINT_TARGET, SCENE), wb.view.get(PAINT_LAYER, SCENE))!;
+  const rowOf = (layer: number) => page().rows.find((r) => r.id.startsWith(`l:${layer}:`))!;
+  const tap = (row: string) => act({ kind: "tap", row, clicks: 1, shift: false, ctrl: false });
+  return { d, wb, k, page, act, layers, pointed, rowOf, tap };
+}
+
+describe("绘制工单第 33 刀：图层页", () => {
+  it("列出这一层的定义的每张画和它的图层，最上面的图层排在最前；点着的那一个带 selected", () => {
+    const r = rig();
+    const rows = r.page().rows;
+    eq(rows[0].id, "i:color"); eq(rows[0].depth, 0);
+    eq(rows.filter((x) => x.depth === 1).map((x) => x.label).join(","), [...r.layers()].reverse().map((l) => l.name).join(","));
+    assert(r.rowOf(r.pointed().layer.id).marks.includes("selected"), "点着的 = 没写过 = 最上面那一个");
+  });
+  it("新建图层 = 一步，点着新的那一个；点一行 = 写视图的位置，不进撤销", () => {
+    const r = rig();
+    const had = r.layers().map((l) => l.id);
+    r.act({ kind: "command", command: "paint_layers.add" });
+    eq(r.layers().length, had.length + 1);
+    const fresh = r.layers().find((l) => !had.includes(l.id))!;
+    eq(r.pointed().layer.id, fresh.id, "点着新的");
+    r.d.undo(); eq(r.layers().length, had.length, "新建 = 一步，撤销一次回去"); r.d.redo();
+    const bottom = r.layers()[0];
+    const undoBefore = r.d.canUndo();
+    r.tap(r.rowOf(bottom.id).id);
+    eq(r.wb.view.get(PAINT_LAYER, SCENE), 0);
+    eq(r.pointed().layer.id, bottom.id);
+    eq(r.d.canUndo(), undoBefore, "点一行不是命令");
+  });
+  it("眼睛 = paint.set_layer 的 visible，一步，撤销回去；改名同样", () => {
+    const r = rig();
+    const l = r.layers()[0];
+    r.act({ kind: "cell", row: r.rowOf(l.id).id, cell: "eye" });
+    eq(r.layers()[0].visible, false);
+    assert(r.rowOf(l.id).marks.includes("hidden"), "藏着的行带 hidden");
+    r.d.undo();
+    eq(r.layers()[0].visible, true);
+    r.act({ kind: "rename", row: r.rowOf(l.id).id, name: "  线稿 " });
+    eq(r.layers()[0].name, "线稿");
+    const before = r.layers()[0].name;
+    r.act({ kind: "rename", row: r.rowOf(l.id).id, name: "   " });
+    eq(r.layers()[0].name, before, "空名字不改");
+  });
+  it("拖着换先后：把最上面的拖到最下面 = paint.move_layer 到 0；点着的跟着那一层走", () => {
+    const r = rig();
+    r.act({ kind: "command", command: "paint_layers.add" });
+    r.act({ kind: "command", command: "paint_layers.add" });
+    const top = r.layers()[r.layers().length - 1];
+    eq(r.pointed().layer.id, top.id);
+    r.act({ kind: "drop", row: r.rowOf(top.id).id, parent: "i:color", before: null });   // 排最后 = 显示里最下面 = 最底下
+    eq(r.layers()[0].id, top.id, "到了最底下");
+    eq(r.pointed().layer.id, top.id, "点着的跟过去");
+    eq(r.wb.view.get(PAINT_LAYER, SCENE), 0);
+  });
+  it("不透明度那一格 = set(LIST_GROUP, opacity)，改点着的那一层", () => {
+    const r = rig();
+    const f = r.page().fields.find((x) => x.key === "opacity")!;
+    eq(f.value, r.pointed().layer.opacity);
+    r.k.ui.set(LIST_GROUP, "opacity", 0.5);
+    eq(r.pointed().layer.opacity, 0.5);
+  });
+  it("删掉 = 点着它下面那一个；只剩一层时删掉灰着", () => {
+    const r = rig();
+    const removeCmd = () => r.page().commands.find((c) => c.id === "paint_layers.remove")!;
+    assert(removeCmd().disabled !== undefined, "只有一层：灰着");
+    r.act({ kind: "command", command: "paint_layers.add" });
+    const [low, high] = r.layers();
+    eq(r.pointed().layer.id, high.id);
+    r.act({ kind: "command", command: "paint_layers.remove" });
+    eq(r.layers().map((l) => l.id).join(), String(low.id));
+    eq(r.pointed().layer.id, low.id);
+  });
+  it("工具仪表盘：绘制模式里一格只读的 UV 读数；自由建模里没有", () => {
+    const r = rig();
+    assert(r.k.ui.display.toolConfig.bar.every((f) => f.key !== "paintUv"), "自由建模：没有");
+    r.k.ui.act(MODE_ITEM + "paint");
+    const f = r.k.ui.display.toolConfig.bar.find((x) => x.key === "paintUv");
+    assert(f !== undefined && f.readOnly === true, "绘制模式：有、只读");
+  });
+  it("点着的图层存进工作台、存了再开还在（视图的 paint_layer）", () => {
+    const r = rig();
+    r.act({ kind: "command", command: "paint_layers.add" });
+    r.tap(r.rowOf(r.layers()[0].id).id);
+    const wb2 = openWorkbench(WORKBENCH_KEYS);
+    eq(importWorkbench(wb2, JSON.parse(JSON.stringify(exportWorkbench(r.wb)))).length, 0, "都读得懂");
+    eq(wb2.view.get(PAINT_LAYER, SCENE), 0);
+  });
+});

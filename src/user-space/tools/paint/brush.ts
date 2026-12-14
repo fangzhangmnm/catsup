@@ -18,7 +18,7 @@ import type { ApiCommandMap } from "../../../systems/api/registry.ts";
 import { UV_POLICY, readUvPolicyEntry } from "../../../systems/auto-uv/index.ts";
 import { cos, hypot, sin } from "../../../utilities/exact-math/index.ts";
 import type { AssetDoc } from "../../../document-model/asset-workpiece/index.ts";
-import { openStrokeFeel, paintTargetState, sampleImageColor, type KernelBrushPreset, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
+import { openStrokeFeel, paintLayers, paintTargetState, sampleImageColor, type KernelBrushPreset, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
 import { TIP_STRIDE } from "../../../utilities/tip-coverage/index.ts";
 import { type Xform, applyDir, applyPt, invertXform } from "../../../utilities/exact-math/vec3.ts";
 import { ERASER_PRESETS, PEN_PRESETS, kernelPresetOf, presetOf, type BrushPresetRow } from "../../../controller/brush-presets.ts";
@@ -127,6 +127,8 @@ function brushPremise(ctx: ToolCtx): ToolPremise | null {
   if (st.kind === "noRow") return { why: `这一层还没有画布（「${target}」）`, consent: { label: "创建画布…", icon: "image", dialog: () => createCanvasDialog(ctx, layer, target) } };
   if (st.kind === "noImage") return { why: `「${target}」这一项没有自己的画布（图由材质带来）：这一期画笔不画这种` };
   if (st.kind === "folded") return { why: "画布还在解开，稍等" };
+  const pointed = ctx.paintLayer === null ? null : paintLayers(ctx.reader, layer, target)?.find((l) => l.id === ctx.paintLayer);
+  if (pointed && !pointed.visible) return { why: `点着的图层「${pointed.name}」藏着：画了看不见（在大纲窗的图层页把它的眼睛打开，或者点别的图层）` };
   return null;
 }
 
@@ -146,7 +148,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   if (!size || !(size > 0)) { ctx.hint("算不出笔在这里有多大"); return null; }
   const brush: ApiCommandMap["paint.stroke"]["brush"] = { color: erase ? [0, 0, 0] : hexToRgb(o.color ?? "#202020"), hardness, accumulate: row.composite === "buildup" ? "over" : "max", ...(erase ? { erase: true } : {}), ...(row.pixel ? { pixel: true } : {}) };
   // 屏幕上的中心线 → 表面上的路。定了型的点（frozenCount 之前）不再变，算过的留着
-  const pf = at.pf, vp = at.vp, sample = at;
+  const pf = at.pf, vp = at.vp, sample = at, paintLayer = ctx.paintLayer;   // 这一笔落在起笔那一刻点着的图层（一笔当中换了点着的也不换）
   const cache: { x: number; y: number; hit: readonly number[] | null }[] = [];
   const placer: StrokeFeelPlacer = {
     dim: 3, unit,
@@ -170,7 +172,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   let lastAdded: PointerSample = at, finished = false;
   const strokeOf = (tips: Float64Array): ApiCall => {
     if (opacity < 1) for (let i = 4; i < tips.length; i += TIP_STRIDE) tips[i] *= opacity;
-    return { name: "paint.stroke", args: { asset: layer, semantic: target, tips, brush } };
+    return { name: "paint.stroke", args: { asset: layer, semantic: target, tips, brush, ...(paintLayer !== null ? { layer: paintLayer } : {}) } };
   };
   const feed = (s: PointerSample): void => { if (finished || s === lastAdded || (s.x === lastAdded.x && s.y === lastAdded.y)) return; feel.add(sampleOf(s)); lastAdded = s; };
   return {

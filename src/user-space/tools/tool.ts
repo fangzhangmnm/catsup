@@ -141,6 +141,8 @@ export interface ToolCtx {
   /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
   /** 画笔这一下写进 image_mapping 的哪一项（paint target，工作台的视图；绘制工单第 22、25 刀）。 */
   readonly paintTarget: string;
+  /** 画笔落在 paint target 那张 image 的哪个图层（点着的图层的 id，大纲窗的图层页点的；绘制工单第 33 刀）。null = 没有画、或者照最上面的那一个（paint.stroke 不给 layer）。 */
+  readonly paintLayer: number | null;
   /** 一条射线（这个定义自己的坐标，米）打在它最后那一份表面的哪里（derived query「最后那一份上的落点」，src/derived-data/final-surface-hit；绘制工单第 25 刀：画笔把屏幕上的线落到表面上）。
    *  没打中 = null。别的东西挡没挡着、是哪一份部件不在这里。 */
   /** column 给了 = 顺手交落点在这一列上的值（三个角照权重混；吸管找 texel）。 */

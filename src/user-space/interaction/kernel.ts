@@ -55,7 +55,7 @@ import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
 import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, TOOL, type FloatWindowState } from "../workbench/keys.ts";
+import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, PAINT_LAYER, PAINT_TARGET, TOOL, type FloatWindowState } from "../workbench/keys.ts";
 import { openWindowPlaces } from "./window-places.ts";
 import { openColorPanel } from "./color-panel.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
@@ -72,6 +72,8 @@ import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
+import { openPaintLayersList } from "./lists/paint-layers.ts";
+import { paintUvReadout } from "./paint-uv-readout.ts";
 import type { InteractionList } from "./lists/list.ts";
 import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
 import { openViewSettings } from "./view-settings.ts";
@@ -81,7 +83,7 @@ import { paintSections } from "./object-sections/paint.ts";
 import { openModeBar } from "./mode-bar.ts";
 import { PAINT_ERASER, PAINT_PEN, PAINT_TOGGLE_ERASER } from "../tools/paint/brush.ts";
 import { PAINT_SIZE_BIGGER, PAINT_SIZE_SMALLER } from "../../controller/keymap.ts";
-import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_PAGES, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, LIST_PAGES, PAINT_LAYERS_LIST, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -191,7 +193,7 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "paintTarget", "colorPanel"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "colorPanel"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -332,6 +334,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     merged: () => wb.view.get(HIERARCHY_MERGED, scene), setMerged: (on) => { wb.view.set(HIERARCHY_MERGED, on, scene); },
     context: (hit, row) => listContext(HIERARCHY_LIST)(hit, row),
     step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
+    [PAINT_LAYERS_LIST, openPaintLayersList({ reader: doc.reader, layerAsset: () => actions.layerAsset(),   // 图层页（绘制工单第 33 刀）：点一行 = 写视图的 paint target 和点着的图层
+      target: () => wb.view.get(PAINT_TARGET, scene), setTarget: (t) => { wb.view.set(PAINT_TARGET, t, scene); },
+      pointedAt: () => wb.view.get(PAINT_LAYER, scene), setPointedAt: (at) => { wb.view.set(PAINT_LAYER, at, scene); },
+      step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
     [RESOURCES_LIST, openResourcesList({ carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
   let listPage: string = LIST_PAGES[0].id;
   /** 大纲窗的几页（标题栏上的页签）。 */
@@ -350,7 +356,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
-  const modeBar = openModeBar({ reader: doc.reader, wb, scene, layerAsset: () => actions.layerAsset(), say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); } });   // 顶栏的模式下拉、paint target（绘制工单第 22 刀）
+  const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); } });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
   const colorPanel = openColorPanel();
@@ -390,7 +396,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   // ---------- 同一个门 ----------
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
-    if (modeBar.act(action)) { stale = true; return true; }   // 顶栏：换模式、换 paint target（写工作台，不是命令）
+    if (modeBar.act(action)) { stale = true; return true; }   // 顶栏：换模式（写工作台，不是命令）
     if (viewSettings.act(action)) { stale = true; return true; }   // 视图设置：X 光（钮、Alt+Z）、开关那扇窗、窗里的项
     if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关大纲窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
@@ -443,6 +449,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const hot = st.gesture ? base.marks.handles?.hot ?? null : null, grip = hot && /^[mrs][xyz]$/.test(hot) ? hot[1] : hot && /^p(xy|yz|zx|xz)$/.test(hot) ? (hot.slice(1) === "xz" ? "zx" : hot.slice(1)) : null;
     const locked = st.locks.axis ?? (st.locks.plane === "xz" ? "zx" : st.locks.plane) ?? grip;
     if (st.gesture && (st.gesture.usesLock || grip)) fields.unshift({ group: DISCLOSURE_GROUP, key: "axisLock", def: AXIS_LOCK_DISCLOSURE, value: locked ?? "none", once: true, readOnly: true });
+    if (mode === "paint") fields.unshift(paintUvReadout(doc.reader, actions.layerAsset(), wb.view.get(PAINT_TARGET, scene)) as OptionField);   // 绘制模式：paint target 那一项的 UV 是自动还是手动（只读；第 33 刀从顶栏挪来）
     const at = (p: OptionPinned) => fields.filter((f) => f.def.pinned === p);
     const acts = st.gesture ? [] : base.quickActions().map((a): InteractionActionItem => ({ id: a.id, label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.hint ? { hint: a.hint } : {}), ...(a.id === `tool:${st.tool}` || (st.shortcutTool && a.id === `modal:${st.shortcutTool}`) ? { state: "on" as const } : {}) }));   // 快捷按键面板上的钮（绘制工单第 25 刀）：手势里不露
     return { title: labelOf(mode, owner), shortcut: owner !== st.tool, actions: acts, quick: at("quick"), faders: at("fader"), bar: at("bar"), more: fields.filter((f) => f.def.pinned !== "bar") };
@@ -549,7 +556,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       viewSettings: viewSettings.display(),
       places: places.display(),
       mode: modeBar.mode(),
-      paintTarget: modeBar.paintTarget(),
     };
     return { ...shown, colorPanel: colorPanel.display(() => shownFields(shown), () => { const t = shown.toolConfig; return t ? [...t.quick, ...t.bar, ...t.more] : []; }) };   // 取色面板最后算：它指着的是上面这几栏里露着的一格
   };
@@ -597,6 +603,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (group !== WINDOW_PLACE_GROUP && heldByDialog()) return;
       if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
       if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }
+      if (group === LIST_GROUP) { const l = lists.get(listPage); if (l?.open) l.set?.(key, value); stale = true; return; }   // 大纲窗开着的那一页的字段（图层页的不透明度）
       if (viewSettings.set(group, key, value)) { stale = true; return; }   // 视图设置的一格：画风那几格写视图（不进配置），选中色写配置（住本机）
       if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置   // 物件设置窗口的一格：落成一条命令，不进配置（UX 表第 58 件）
       if (group === AXIS_EDIT_GROUP) { base.axisEdit(value === true); stale = true; return; }   // 改轴钮：不进配置（UX 表第 76 件）

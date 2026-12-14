@@ -139,7 +139,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const merged = d.merged();
     const options = [{ id: MERGE_OPTION, icon: "copy", label: "同一个定义的几份合成一行", on: merged }];
     const sc = sceneNow();
-    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null };
+    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null, fields: [] };
     const t = doc.occurrences(sc.root), lp = d.layerPath();
     // 只看现在这一层的选区（2026-12-07，user：「不清，只是不看。保留，回来的时候还是一样」）：别的层的选区留在数据里、不标，回到那一层照原样（和画布、命令读的是同一批；「选」的 selectionView 同一条）
     const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
@@ -185,7 +185,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       }
     };
     walk(t.root, [], 0, false);
-    return { title: TITLE, rows, minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null };
+    return { title: TITLE, rows, minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null, fields: [] };
   }
 
   // ---------- 行上的动作 ----------

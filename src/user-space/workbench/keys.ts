@@ -119,6 +119,13 @@ export const PAINT_TARGET: WorkbenchKey<string> = Object.freeze({
   name: "paint_target", home: "file", initial: "color",
   check: (v: unknown): v is string => typeof v === "string" && v !== "",
 });
+/** 点着的图层（绘制工单第 33 刀，2026-12-14）：画笔落在 paint target 那张 image 的哪一个图层 = 从最底下往上数第几个（0 = 最底下）；null = 最上面的那一个。
+ *  按编辑器场景各记一份，和 paint target 同一个子模块；跟着文件走、不进撤销。存位置不存图层的 id：id 只在这张 image 这一次打开期间有意思（第 32 刀），位置存了再开还是同一层。
+ *  位置超出这张画有的图层数 = 照最上面的那一个（存着的不改）。点了哪一行、新建、删、换先后之后跟到哪一层，归大纲窗的图层页（interaction/lists/paint-layers.ts）。 */
+export const PAINT_LAYER: WorkbenchKey<number | null> = Object.freeze({
+  name: "paint_layer", home: "file", initial: null,
+  check: (v: unknown): v is number | null => v === null || (typeof v === "number" && Number.isInteger(v) && v >= 0),
+});
 /** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
  *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
 const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
@@ -128,14 +135,14 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "float_windows", version: version(2, 0, 0), keys: [FLOAT_WINDOW] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：参考窗自己的 low_res、low_res_mode
   { name: "look", version: version(2, 1, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.1.0（2026-12-14，绘制工单第 34 刀）：表面多一格 show_images（显示贴图；2.0.0 存的没有 = 开着）、marks.faces 多一个值 tint。2.0.0 的程序读到 tint = 那一格过不了检查、照默认。上一条：2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
-  { name: "paint_target", version: version(1, 0, 0), keys: [PAINT_TARGET] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块
+  { name: "paint_target", version: version(1, 1, 0), keys: [PAINT_TARGET, PAINT_LAYER] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）
 ]);
 /** AppState 的子模块。 */
 const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "tool", version: version(2, 0, 0), keys: [TOOL] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：工具的 id（extrude、inset、loop_cut……）
   { name: "mode", version: version(1, 1, 0), keys: [MODE] },   // 1.1.0（2026-12-12，绘制工单第 22 刀）：多一个值 paint。1.0.0 的程序读到 paint = 这一格过不了检查、照默认（自由建模）
 ]);
-/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光、paint target（图层的眼睛等图层有了再放）；AppState = 手上的工具、模式。 */
+/** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光、paint target 和点着的图层；AppState = 手上的工具、模式。 */
 export const WORKBENCH_KEYS = Object.freeze({
   config: CONFIG_GROUPS,   // 配置组（UX 表第 35 件）：工具的选项（每把工具一组、共用的各一组）+ 吸附锁钮；原来的 tool_options、snap_lock 两个键拆进去了
   view: VIEW_SUBMODULES,

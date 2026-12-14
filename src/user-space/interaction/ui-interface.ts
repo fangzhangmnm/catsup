@@ -27,11 +27,12 @@
 //   viewSettings（右上角第一行的 X 光钮、视图设置钮和视图设置那扇窗，画风工单第 3 刀，2026-12-10）。
 //   dialog（弹窗：一条即时命令跑之前先填参数，绘制工单第 20 刀，2026-12-12）。
 //   pointerBlocked（光标打叉）、toolGuard（工具护栏）（工具的前提，绘制工单第 21 刀，2026-12-12）。
-//   mode、paintTarget（顶栏地址树的两格：模式下拉、paint target；绘制工单第 22 刀，2026-12-12）。
+//   mode、paintTarget（顶栏地址树的两格：模式下拉、paint target；绘制工单第 22 刀，2026-12-12）。2026-12-14（绘制工单第 33 刀）：paintTarget 拿掉了（paint target 改由大纲窗的图层页定）。
+//   ListDisplay.fields（大纲窗一页的页头下面几格字段：图层页的不透明度；改一格 = set(LIST_GROUP, 那一格的 key, 值)；绘制工单第 33 刀，2026-12-14）。
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 
 /** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
- *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP：不进配置）。
+ *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP、LIST_GROUP：不进配置）。
  *  声明是颜色的字段（def.kind = "color"）：值 = "#rrggbb"；界面上是一块色块，点了 = 取色面板指着它（见 COLOR_PANEL_GROUP）。 */
 export interface InteractionField {
   /** 配置组（一把工具、几把工具共用的一组、吸附……），或者保留的名字。 */
@@ -277,7 +278,11 @@ export interface ListDisplay {
   readonly commands: readonly InteractionActionItem[];
   /** 没有行时灰框里写的话（占位的页、空的页）；null = 没有行也不画灰框。 */
   readonly empty: string | null;
+  /** 页头下面的几格字段（图层页 = 点着的那个图层的不透明度；绘制工单第 33 刀）：改一格 = set(LIST_GROUP, 那一格的 key, 值)，交给开着的那一页。没有 = 空的。 */
+  readonly fields: readonly InteractionField[];
 }
+/** 大纲窗一页上的字段写的配置组（保留的名字，不进配置）：交给开着的那一页（InteractionList.set）。 */
+export const LIST_GROUP = "list";
 /** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
  *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；
  *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）；context = 右键这一行（手指长按没挪）。
@@ -302,7 +307,9 @@ export const EXPORT_MENU = "doc.exportMenu";
  *  开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
  *  加一页（素材架、图层）= 这里加一行、交互内核的 lists 那张表里加一份。哪几页现在露着看各张的 display().pages。 */
 export const RESOURCES_LIST = "resources";
-export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: "层级" }, { id: RESOURCES_LIST, title: "资源" }];
+/** 图层页（绘制工单第 33 刀，2026-12-14）：这一层的定义的每张 image 和它的图层；点一行 = 之后的笔画在那一层。 */
+export const PAINT_LAYERS_LIST = "paint_layers";
+export const LIST_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: HIERARCHY_LIST, title: "层级" }, { id: PAINT_LAYERS_LIST, title: "图层" }, { id: RESOURCES_LIST, title: "资源" }];
 /** 物件设置窗口（UX 表第 58 件，2026-12-07；讨论 ai-docs/talks/20261207-object-settings-window-survey.md）：一样东西的字段。
  *  往外 = display.object（窗没开 = null）；往回：改一格 = set(OBJECT_GROUP, 那一格的 key, 值)，落成一条命令、是一步；标题的下拉里换一页 = set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页的 id)；
  *  点一个钮 = act(那一项的 id)；开关这扇窗 = act(OBJECT_WINDOW)。窗口盯着谁、每一格读哪里写哪里都在交互那一侧（object-window.ts），界面只画、原样交回。
@@ -314,22 +321,10 @@ export const OBJECT_WINDOW = "window.object";
 export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: "物体" }, { id: "modifiers", title: "修改器" }, { id: "paint", title: "绘制" }];   // 绘制 = image_mapping、uv_policy（绘制工单第 22 刀）
 /** 模式下拉里一项的 id 前缀：act(MODE_ITEM + 模式) = 换到那个模式（写工作台 AppState 的 mode；不是命令、不进撤销）。 */
 export const MODE_ITEM = "mode:";
-/** paint target 那一格里一项的 id 前缀：act(PAINT_TARGET_ITEM + 项的名字) = 画笔以后写进那一项（写工作台视图的 paint_target；不是命令、不进撤销）。 */
-export const PAINT_TARGET_ITEM = "paint_target:";
 /** 顶栏的模式下拉（绘制工单第 22 刀）：现在是哪个模式（label、icon），点开的几项（每个模式一项，现在的那一项 state = "on"）。 */
 export interface ModeDisplay {
   readonly label: string;
   readonly icon: string;
-  readonly items: readonly InteractionActionItem[];
-}
-/** 顶栏的 paint target 那一格（绘制工单第 22 刀；只在绘制模式下有）：画笔写进现在这一层的定义的哪一个 image_mapping 的项，和那一项的 UV 怎么来。
- *  uv = 那一项照的 UV map 在 uv_policy 里的指派：auto = UV 系统照 per_face 自动 unwrap、pack；manual = 写着 manual，或者没有指派（user 12-10：没有条目的列当成手动）；
- *  null = 这一项不在、读不懂，或者 uv_policy 读不懂。note = 给人看的一句（照哪个 UV map、画布有没有、自动还是手动、为什么没有）。
- *  items = 这个定义里每一项一个，加上存着的那一项（它不在这个定义里时也列着、灰着）；现在的那一项 state = "on"。 */
-export interface PaintTargetDisplay {
-  readonly label: string;
-  readonly uv: "auto" | "manual" | null;
-  readonly note: string;
   readonly items: readonly InteractionActionItem[];
 }
 /** 物件设置窗口的一格 = 一个字段，group 写 OBJECT_GROUP（声明多一种文字：名字）。 */
@@ -464,8 +459,6 @@ export interface InteractionDisplay {
   readonly object: ObjectWindowDisplay | null;
   /** 顶栏的模式下拉（绘制工单第 22 刀）。 */
   readonly mode: ModeDisplay;
-  /** 顶栏的 paint target（绘制工单第 22 刀）；不在绘制模式 = null（那一格不露）。 */
-  readonly paintTarget: PaintTargetDisplay | null;
   /** 界面画的浮窗（大纲窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
    *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
   readonly places: { readonly [window: string]: WindowPlaceDisplay };

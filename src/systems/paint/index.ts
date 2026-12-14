@@ -35,7 +35,7 @@ import { PAINT_COMMANDS } from "./commands.ts";
 import { REMAP_COMMANDS } from "./remap.ts";
 import { ARRIVE_COMMANDS } from "./arrive.ts";
 import { LAYER_COMMANDS } from "./layers.ts";
-export { LAYER_COMMANDS, paintLayers, type PaintLayer } from "./layers.ts";
+export { LAYER_COMMANDS, MAX_LAYERS, paintLayers, type PaintLayer } from "./layers.ts";
 
 const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS, ...LAYER_COMMANDS] as const;
 /** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。 */

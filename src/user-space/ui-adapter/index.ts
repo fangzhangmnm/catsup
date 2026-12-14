@@ -168,15 +168,14 @@ function notYetPart(p: UiAdapterPlaces): AdapterPart {
 export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonly places: UiAdapterPlaces; /** 屏幕上的修饰键锁住、放开（☰ 下面的 Shift 钮，切换；壳接到输入模块）。不给 = 钮不露。 */ readonly latchKey?: (key: "shift", on: boolean) => void;
   /** 顶栏的右键钮点了一下（交成右键音位；壳接到输入模块）。不给 = 钮不露。 */ readonly tapKey?: (key: "menu") => void }): readonly AdapterPart[] {
   const { ui, places: p } = d;
-  const modeBar = modeBarPart(ui, p.modeSelect);   // 顶栏的模式下拉、paint target（绘制工单第 22 刀）：先装，右键钮排在 paint target 后面
   return [
     hierarchyPart({ ui, before: p.modeSelect }),   // 排在「还没接的钮」前面装：左上那一排的先后 = 层级、物件、工作台下拉
     objectWindowPart({ ui, before: p.modeSelect, beside: p.viewColumn }),   // 物件设置窗口（UX 表第 58 件，2026-12-07）
     notYetPart(p),
     documentPart(ui, { menu: p.menu, save: p.save, lock: p.lock }),
     toolbarPart(ui, p.toolbar),
-    modeBar,
-    menuKeyPart(modeBar.paintTarget, d.tapKey),   // 右键钮：顶栏「层级 · 物体 · 模式 · paint target」后面（绘制工单第 19、22 刀）
+    modeBarPart(ui, p.modeSelect),   // 顶栏的模式下拉（绘制工单第 22 刀）
+    menuKeyPart(p.modeSelect, d.tapKey),   // 右键钮：顶栏「层级 · 物体 · 模式」后面（绘制工单第 19、22 刀；第 33 刀 paint target 那一格拿掉了）
     quickPanelPart(ui, p.quickPanel, d.latchKey),   // ☰ 下面的快捷按键面板（快捷选项 + 没有键盘时的 Shift 钮）
     fadersPart(ui, p.stage),   // 推子组：左栏右边
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),

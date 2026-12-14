@@ -30,7 +30,7 @@ export function openResourcesList(d: ResourcesDeps): InteractionList {
         rows.push({ id: `${NOTE_ROW}${r.id}`, depth: 2, label: r.blocked ?? r.note, caret: null, marks: ["hidden"], rename: false, drag: false, cells: [] });
       }
     }
-    return { title: "资源", rows, minDragDepth: 0, options: [], help: HELP, search: null, empty: null,
+    return { title: "资源", rows, minDragDepth: 0, options: [], help: HELP, search: null, empty: null, fields: [],
       commands: [{ id: "resources.purge", label: "清理没人用的…", disabled: NOT_YET }, { id: "resources.packAll", label: "全部打包进文件", disabled: NOT_YET }] };
   };
   const refresh = (): boolean => { const k = JSON.stringify(d.carried()); if (k === key && shown) return false; key = k; shown = build(); return true; };

@@ -29,6 +29,8 @@ export function paintLayers(reader: AssetReader, asset: Guid, semantic: string =
   const blob = reader.blob(row.image as Guid);
   return blob instanceof Painting ? blob.layers() : null;
 }
+/** 一张画最多几个图层（三维自己定的，住画的包装；paint.add_layer 到了就说 tooManyLayers）。给用户态把「新建图层」灰掉用。 */
+export const MAX_LAYERS = PAINTING_MAX_LAYERS;
 /** 一张画最上面的那个图层的 id（paint.stroke 没点名时落在这一层）。 */
 export const topLayer = (painting: Painting): number => { const all = painting.layers()!; return all[all.length - 1].id; };
 
