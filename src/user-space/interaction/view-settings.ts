@@ -248,7 +248,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       const xrayOn = wb.view.get(XRAY, scene);
       return {
         xray: { id: VIEW_XRAY, label: "X 光", icon: "xray", hint: "被挡住的边也淡淡地画出来（Alt+Z）", ...(xrayOn ? { state: "on" as const } : {}) },
-        button: { id: VIEW_SETTINGS_WINDOW, label: "视图设置", icon: "sliders", ...(open ? { state: "on" as const } : {}) },
+        button: { id: VIEW_SETTINGS_WINDOW, label: "视图设置", icon: "view-settings", ...(open ? { state: "on" as const } : {}) },
         window: open ? { page, sections: page === "units" ? unitsPage() : renderPage() } : null,
       };
     },
