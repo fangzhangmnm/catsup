@@ -34,6 +34,17 @@ user：「好，思考一下这次事故揭露了什么比较深层次的问题 
 - 测试 `test/active-path.test.ts`：撤销之后在外面一层、单击不抛；重做又在里面；守卫 = 新程序里 `get(ACTIVE_PATH` 只出现在 `active-path.ts`。
 - 没测的：回到文件的样子、从大纲窗删掉或者炸开所在的那一层（走的是同一个读法，没有单独的用例）。
 
-## 第二刀（没做）
+## 第二刀的施工单（没做；Claude Fable 5.2 写给施工的会话）
 
-场景读得出来时，现在这一层一定走得通。工具的上下文 `ToolCtx.layer` 的类型从 `Guid | null` 改成 `Guid`，「场景读不出来」留在底座一处挡住；编译器指出来的「走不通」分支逐处删。不改行为。
+意图：工具、手势、右键的项拿到的上下文（`ToolCtx`，`src/user-space/tools/tool.ts`）里，「场景」和「现在这一层」不再可能是空。第一刀之后，场景读得出来时现在这一层一定走得通；剩下唯一会空的情况是场景本身读不出来，这一种只在底座一处挡住，不交给每把工具各自想。不改行为。
+
+做法：
+1. `ToolCtx.scene` 的类型从 `EditorScene | null` 改成 `EditorScene`，`ToolCtx.layer` 从 `Guid | null` 改成 `Guid`。
+2. 底座（`src/user-space/tools/base.ts`）的 `ctxOf` 是唯一造上下文的地方：场景读不出来时不造。各个入口（按下、悬停、右键、键、把手、前提、小页）开头问一次「造得出来吗」，造不出来 = 这一下什么都不做，提示行说一句「这里没有能读的编辑器场景」（`default-selection.ts` 现成的那一句，搬到底座，只留一处）。造得出来而 `assetAtPath` 交回 null = 抛（第一刀保证走不到；抛出来说明有人绕过了 `active-path.ts`）。
+3. 跑 `npm run typecheck`，编译器指出来的每一处「这一层是空 / 场景是空」的分支（`ctx.layer === null`、`!ctx.layer`、`ctx.layer!`、`ctx.scene!`、`if (!ctx.scene)`……）逐处删掉：留下走得通的那一支。动手前数过的：`actions.ts` 12 处、`default-selection.ts` 8 处、`paint/brush.ts` 4 处、`base.ts` 4 处、`area-select.ts` 1 处，`src/freeform/tools/` 里还有写法不一样的没数。
+4. 交互的动作门（`src/user-space/interaction/actions.ts`）自己的 `layerNow()`、`sceneNow()` 同样：进门处查一次场景，里面各个动作不再各说各的「现在这一层走不通」。
+5. 提示行里「这一层走不通」「现在这一层走不通」这一类句子，删到只剩底座那一句；`grep -rn "走不通" src/user-space src/freeform/tools` 对一遍（「选」、元婴、老程序里的不动）。
+
+不做的：不动「选」（`src/systems/select/`）和任何系统层的东西；不动 `active-path.ts` 的读法；不顺手整理别的。拿不准一处分支删了行为变不变 = 留着、在工单这一节末尾记一行。
+
+验法：类型检查 + `npm test` 绿；不新写测试（`test/active-path.test.ts` 已经在）。筑基类的整理：`bash scripts/ship-main.sh <分支> --local` 合进 main 就停，不升号、不推开发版。收工时在这一节末尾写一行：跑了哪一档、结果、在哪个提交上。
