@@ -34,6 +34,7 @@ import { unitPx } from "../../controller/feel.ts";
 import { TOOL_OPTIONS, type EnumOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
 import type { AxisName } from "../../view/transform-gizmo.ts";
 import type { HandleGizmo, Orient, Pivot, ToolHandles } from "./handles.ts";
+import { enterPartPage } from "./enter-part-page.ts";
 import { preselectHit } from "./preselect.ts";
 import { axisNameOf, centerLine, type Guide, type LastStepEdit, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "./tool.ts";
 import { repeatSay, splitTypedRepeat, type TypedRepeat } from "./typed-repeat.ts";
@@ -565,7 +566,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   const TRANSFORM_KEYS: ToolKeys = (() => { const h = [{ keys: "拖手柄", does: "挪 / 转 / 缩" }]; return { point: h, edge: h, face: h, part: h, none: h }; })();
   const TRANSFORM_TOOL: ToolClass = {
     id: "transform",
-    mode: { kind: "select-and-gizmos", movedRows: true, keys: TRANSFORM_KEYS, handles: handles("transform"), hover, begin(ctx, at) { const op = ctx.grip?.op; return op ? startXform(op, ctx, at, false) : null; } },
+    mode: { kind: "select-and-gizmos", movedRows: true, keys: TRANSFORM_KEYS, handles: handles("transform"), page: enterPartPage, hover, begin(ctx, at) { const op = ctx.grip?.op; return op ? startXform(op, ctx, at, false) : null; } },
   };
   /** 挪（Tweak；user 2026-11-13）：②b 立即选择指令式，没有把手。按在已选的上面拖 = 挪整块选区；按在没选的上面拖 = 只挪它自己，选区不变；点一下、空白处 = 默认选择行为。 */
   const TWEAK_KEYS: ToolKeys = (() => { const h = [{ keys: "拖", does: "挪它（选着的 = 挪整块选区）；选区不变" }]; return { point: h, edge: h, face: h, part: h }; })();
