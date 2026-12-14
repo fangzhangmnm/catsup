@@ -642,8 +642,6 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .outliner-head { padding: 0 8px; }
 .outliner-head[hidden] { display: none; }
 .outliner-head .wbe-row { padding: 4px 0; }
-.outliner-fields { padding: 0 8px 4px; }   /* 页头下面的几格字段（图层页的不透明度；绘制工单第 33 刀） */
-.outliner-fields[hidden] { display: none; }
 .outliner-head .wbe-row-head { min-height: var(--row-h); gap: 6px; flex-wrap: nowrap; }
 .outliner-head .wbe-row-label { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
 .outliner-search { flex: 1 1 auto; min-width: 0; width: 100%; font: inherit; font-size: var(--fs-body); padding: 4px 8px; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--bg); color: var(--ink); }

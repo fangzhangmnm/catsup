@@ -100,12 +100,27 @@ describe("绘制工单第 33 刀：图层页", () => {
     eq(r.pointed().layer.id, top.id, "点着的跟过去");
     eq(r.wb.view.get(PAINT_LAYER, SCENE), 0);
   });
-  it("不透明度那一格 = set(LIST_GROUP, opacity)，改点着的那一层", () => {
+  it("抽屉：再点一次点着的那一行 = 展开（里面一格不透明度），改了 = 改那一层；再点收起；点别的图层 = 收起", () => {
     const r = rig();
-    const f = r.page().fields.find((x) => x.key === "opacity")!;
-    eq(f.value, r.pointed().layer.opacity);
+    r.act({ kind: "command", command: "paint_layers.add" });
+    const [low, high] = r.layers();
+    eq(r.rowOf(high.id).drawer, undefined, "开头收着");
+    r.tap(r.rowOf(high.id).id);   // high 本来就点着 = 展开
+    const f = r.rowOf(high.id).drawer?.find((x) => x.key === "opacity");
+    assert(f !== undefined, "展开了，里面有不透明度");
+    eq(f!.value, high.opacity);
     r.k.ui.set(LIST_GROUP, "opacity", 0.5);
     eq(r.pointed().layer.opacity, 0.5);
+    eq(r.rowOf(high.id).drawer?.find((x) => x.key === "opacity")?.value, 0.5, "抽屉里的值跟着");
+    r.act({ kind: "tap", row: r.rowOf(high.id).id, clicks: 2, shift: false, ctrl: false });
+    assert(r.rowOf(high.id).drawer !== undefined, "连点的第二下不算");
+    r.tap(r.rowOf(high.id).id);
+    eq(r.rowOf(high.id).drawer, undefined, "再点收起");
+    r.tap(r.rowOf(high.id).id);
+    r.tap(r.rowOf(low.id).id);
+    eq(r.pointed().layer.id, low.id);
+    eq(r.rowOf(high.id).drawer, undefined, "点别的图层：原来的抽屉收起");
+    eq(r.rowOf(low.id).drawer, undefined, "新点着的也是收着");
   });
   it("删掉 = 点着它下面那一个；只剩一层时删掉灰着", () => {
     const r = rig();

@@ -16,7 +16,7 @@ export interface InteractionList {
   display(): Omit<ListDisplay, "pages"> | null;
   /** 一行上的动作。 */
   act(a: ListAction): void;
-  /** 页头下面的一格字段改了（display().fields 里的那一格，set(LIST_GROUP, key, 值) 进来；绘制工单第 33 刀）。没有字段的清单不写。 */
+  /** 一行的抽屉里的一格字段改了（行的 drawer 里的那一格，set(LIST_GROUP, key, 值) 进来；绘制工单第 33 刀）。没有字段的清单不写。 */
   set?(key: string, value: OptionValue): void;
   close(): void;
 }

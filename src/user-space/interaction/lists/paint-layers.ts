@@ -6,6 +6,8 @@
 //   · paint target（画笔写进哪一张）、点着的图层（画在哪一层）= 工作台的视图（PAINT_TARGET、PAINT_LAYER；不是命令、不进撤销）。点一行 = 写这两格。
 //     视图里存的是位置（从最底下往上第几个），位置 → 图层只在 ../pointed-layer.ts 换；画笔问同一个函数。
 //   · 这一页自己做的新建、删、换先后之后，「点着的」跟着那一层走（新建 = 点着新的那一个；删 = 点着它下面那一个）；撤销、脚本挪了图层不跟（位置留着，看得见点着的换了）。
+//   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（现在只有不透明度；
+//     以后的混合模式、锁透明进这里），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
@@ -31,7 +33,7 @@ export interface PaintLayersDeps {
   refuse(text: string): void;
 }
 const TITLE = "图层";
-const HELP = "现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露；拖着换先后；双击名字改名。";
+const HELP = "现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露；拖着换先后；点着的那一行上的笔 = 改名。";
 const ADD = "paint_layers.add", REMOVE = "paint_layers.remove";
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session" };
 const imageRow = (semantic: string): string => `i:${semantic}`;
@@ -54,12 +56,14 @@ function newName(layers: readonly PaintLayer[]): string {
 export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   const { reader } = d;
   let open = false, shown: Omit<ListDisplay, "pages"> | null = null, shownJson = "", dirty = true;
+  /** 点着的那一行下面的抽屉开没开（只在这扇窗里记着，不进文件）。点着别的图层 = 收起。 */
+  let drawerOpen = false;
   /** paint target 那一张的点着的图层（没有画 = null）。 */
   const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedAt());
 
   function build(): Omit<ListDisplay, "pages"> {
-    const page = (rows: readonly ListRow[], empty: string | null, extra: Partial<Pick<ListDisplay, "commands" | "fields">> = {}): Omit<ListDisplay, "pages"> =>
-      ({ title: TITLE, rows, minDragDepth: 1, options: [], help: HELP, search: null, empty, commands: extra.commands ?? [], fields: extra.fields ?? [] });
+    const page = (rows: readonly ListRow[], empty: string | null, commands: readonly InteractionActionItem[] = []): Omit<ListDisplay, "pages"> =>
+      ({ title: TITLE, rows, minDragDepth: 1, options: [], help: HELP, search: null, empty, commands });
     const asset = d.layerAsset();
     if (asset === null) return page([], "现在这一层走不通");
     const mapping = readImageMapping((reader.find(asset, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]);
@@ -73,11 +77,12 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       rows.push({ id: imageRow(m.name), depth: 0, label: m.name + note, icon: "image", caret: null, marks, cells: [], rename: false, drag: false });
       if (!layers) continue;
       for (let i = layers.length - 1; i >= 0; i--) {
-        const l = layers[i], lm: ListMark[] = [];
-        if (m.name === target && pointed && pointed.index === i) lm.push("selected");
+        const l = layers[i], lm: ListMark[] = [], here = m.name === target && pointed !== null && pointed.index === i;
+        if (here) lm.push("selected");
         if (!l.visible) lm.push("hidden");
         rows.push({ id: layerRow(m.name, l.id), depth: 1, label: l.name, caret: null, marks: lm, rename: true, drag: true,
-          cells: [{ id: "eye", icon: l.visible ? "visibility-show" : "visibility-hide", label: l.visible ? "点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示", on: !l.visible }] });
+          cells: [{ id: "eye", icon: l.visible ? "visibility-show" : "visibility-hide", label: l.visible ? "点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示", on: !l.visible }],
+          ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
       }
     }
     const noPainting = pointed === null ? `「${target}」这一项没有能改的画` : null;
@@ -85,8 +90,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       { id: ADD, label: "新建图层", hint: "在点着的图层上面加一个空的图层", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length >= MAX_LAYERS ? { disabled: `一张画最多 ${MAX_LAYERS} 个图层` } : {}) },
       { id: REMOVE, label: "删掉", hint: "删掉点着的图层（连同画在上面的）", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
     ];
-    const fields = pointed ? [{ group: LIST_GROUP, key: "opacity", def: { ...OPACITY, label: `不透明度（${pointed.layer.name}）` }, value: pointed.layer.opacity }] : [];
-    return page(rows, null, { commands, fields });
+    return page(rows, null, commands);
   }
 
   /** 跑一步；之后点着的那一个图层还在 = 位置跟着它（换先后、在它下面新建、删了它下面的那一个都会挪它的位置）。 */
@@ -97,13 +101,15 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (i >= 0 && i !== d.pointedAt()) d.setPointedAt(i);
     return true;
   }
-  function tap(r: RowRef): void {
+  function tap(r: RowRef, clicks: number): void {
     const asset = d.layerAsset();
     if (asset === null) return;
-    if (r.semantic !== d.target()) d.setTarget(r.semantic);
+    if (r.semantic !== d.target()) { d.setTarget(r.semantic); drawerOpen = false; }
     if (r.kind === "image") { d.say(`画笔以后写进「${r.semantic}」这一张`); return; }
     const layers = paintLayers(reader, asset, r.semantic) ?? [], i = layers.findIndex((l) => l.id === r.layer);
     if (i < 0) return;
+    if (pointedNow(asset)?.layer.id === r.layer && r.semantic === d.target()) { if (clicks === 1) drawerOpen = !drawerOpen; return; }   // 连点的第二下不算（不然双击 = 开了又关）   // 再点一次点着的那一个 = 展开 / 收起它的抽屉
+    drawerOpen = false;
     d.setPointedAt(i);
     d.say(`画笔以后画在「${layers[i].name}」这一层`);
   }
@@ -158,7 +164,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       if (a.kind === "option" || a.kind === "page") return;
       const r = parseRow(a.row), asset = d.layerAsset();
       if (!r || asset === null) return;
-      if (a.kind === "tap") { tap(r); return; }
+      if (a.kind === "tap") { tap(r, a.clicks); return; }
       if (a.kind === "drop") { drop(a, r); return; }
       if (r.kind !== "layer") return;
       const layer = (paintLayers(reader, asset, r.semantic) ?? []).find((l) => l.id === r.layer);

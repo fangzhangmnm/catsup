@@ -1,4 +1,4 @@
-// scripts/probe-paint-layers-shot.mjs —— 无头看大纲窗的图层页（绘制工单第 33 刀）：进绘制模式、在模型上起笔 → 「创建画布…」、开大纲窗换到图层页、新建两个图层、藏起一个。
+// scripts/probe-paint-layers-shot.mjs —— 无头看大纲窗的图层页（绘制工单第 33 刀）：进绘制模式、在模型上起笔 → 「创建画布…」、开大纲窗换到图层页、新建两个图层、藏起一个、再点一次点着的那一层展开抽屉（不透明度）、点「−」。
 // created 2026-12-14 by Claude Opus 5.5。用法：node scripts/probe-paint-layers-shot.mjs <输出文件夹>
 import { openShot } from "./shot-kit.mjs";
 const out = process.argv[2];
@@ -33,4 +33,20 @@ try {
   await page.waitForTimeout(300);
   console.log((await rows()).join("\n"));
   await shot("layers-3-hidden.png");
+  const tops = () => page.evaluate((w) => [...document.querySelectorAll(`${w} .wbe-tree-row`)].map((r) => r.style.top).join(" "), WIN);
+  const before = await tops();
+  await page.locator(`${WIN} .wbe-tree-row.is-selected .wbe-tree-name`).click();   // 再点一次点着的那一层 = 展开抽屉
+  await page.waitForTimeout(300);
+  const drawer = page.locator(`${WIN} .wbe-tree-drawer`);
+  check(await drawer.count() === 1, `抽屉展开：${await drawer.count()} 个`);
+  const h = await drawer.evaluate((el) => el.offsetHeight);
+  check(h > 0 && before !== await tops(), `下面的行被推下去：抽屉高 ${h}；行的顶 ${before} → ${await tops()}`);
+  await shot("layers-4-drawer.png");
+  await drawer.locator("button").first().click();   // 「−」
+  await page.waitForTimeout(300);
+  console.log((await st()).line);
+  await shot("layers-5-drawer-minus.png");
+  await page.locator(`${WIN} .wbe-tree-row.is-selected .wbe-tree-name`).click();
+  await page.waitForTimeout(300);
+  check(await page.locator(`${WIN} .wbe-tree-drawer`).count() === 0, "再点收起");
 } finally { await close(); }

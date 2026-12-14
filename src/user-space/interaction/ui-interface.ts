@@ -28,7 +28,8 @@
 //   dialog（弹窗：一条即时命令跑之前先填参数，绘制工单第 20 刀，2026-12-12）。
 //   pointerBlocked（光标打叉）、toolGuard（工具护栏）（工具的前提，绘制工单第 21 刀，2026-12-12）。
 //   mode、paintTarget（顶栏地址树的两格：模式下拉、paint target；绘制工单第 22 刀，2026-12-12）。2026-12-14（绘制工单第 33 刀）：paintTarget 拿掉了（paint target 改由大纲窗的图层页定）。
-//   ListDisplay.fields（大纲窗一页的页头下面几格字段：图层页的不透明度；改一格 = set(LIST_GROUP, 那一格的 key, 值)；绘制工单第 33 刀，2026-12-14）。
+//   ListRow.drawer（清单的一行下面的抽屉：几格字段，图层页的不透明度；改一格 = set(LIST_GROUP, 那一格的 key, 值)；绘制工单第 33 刀之后，2026-12-14；
+//     同一天先做过 ListDisplay.fields = 页头下面的字段，user：「不透明度之类的东西能不能是点开图层之后的抽屉」，换成了这个）。
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 
 /** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
@@ -255,6 +256,9 @@ export interface ListRow {
   /** 这一行能不能在行上改名、能不能拖走。 */
   readonly rename: boolean;
   readonly drag: boolean;
+  /** 抽屉开着：这一行下面展开的几格字段（图层页 = 点着的那个图层的不透明度）。改一格 = set(LIST_GROUP, 那一格的 key, 值)，交给开着的那一页。
+   *  开不开归清单（图层页：再点一次点着的那一行）；界面照它画，高度随里面的东西。没有 = 收着。 */
+  readonly drawer?: readonly InteractionField[];
 }
 export interface ListCell { readonly id: string; readonly icon: string; readonly label: string; /** 开着的样子（锁着、锁定了选择）；不是开关的格子 = 不写。 */ readonly on?: boolean }
 /** 大纲窗标题栏上的一个开关（层级：合不合成一行）：点了 = list(…, { kind: "option", option: id })。 */
@@ -278,10 +282,8 @@ export interface ListDisplay {
   readonly commands: readonly InteractionActionItem[];
   /** 没有行时灰框里写的话（占位的页、空的页）；null = 没有行也不画灰框。 */
   readonly empty: string | null;
-  /** 页头下面的几格字段（图层页 = 点着的那个图层的不透明度；绘制工单第 33 刀）：改一格 = set(LIST_GROUP, 那一格的 key, 值)，交给开着的那一页。没有 = 空的。 */
-  readonly fields: readonly InteractionField[];
 }
-/** 大纲窗一页上的字段写的配置组（保留的名字，不进配置）：交给开着的那一页（InteractionList.set）。 */
+/** 大纲窗一页上的字段（行下面的抽屉里的）写的配置组（保留的名字，不进配置）：交给开着的那一页（InteractionList.set）。 */
 export const LIST_GROUP = "list";
 /** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
  *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；

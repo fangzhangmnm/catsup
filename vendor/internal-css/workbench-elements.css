@@ -219,6 +219,9 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .wbe-tree-cell svg { width: 18px; height: 18px; }
 .wbe-tree-row.is-selected .wbe-tree-count, .wbe-tree-row.is-selected .wbe-tree-kind { color: inherit; opacity: .9; }
 .wbe-tree-rename { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 14px; padding: 2px 6px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg, #fff); color: var(--ink, #111); }
+.wbe-tree-drawers { position: absolute; inset: 0; pointer-events: none; }   /* 抽屉（0.8.0）：挂在行下面，里面归宿主；容器不挡行上的点 */
+.wbe-tree-drawer { position: absolute; left: 0; right: 0; box-sizing: border-box; padding: 4px 8px 8px; pointer-events: auto; border-radius: 0 0 6px 6px; background: var(--wbe-tree-drawer-bg, rgba(0,0,0,.035)); }
+.wbe-tree-row.has-drawer { border-radius: 6px 6px 0 0; }
 .wbe-tree-anchor { position: absolute; left: 0; right: 0; pointer-events: none; visibility: hidden; }
 /* 拖：放进去 = 整行描边；插入 = 一条带缩进的线 + 父亲那行淡底；拖着的那行变淡 */
 .wbe-tree.is-dragging .wbe-tree-row { cursor: grabbing; }

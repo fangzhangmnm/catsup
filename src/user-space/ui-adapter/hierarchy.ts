@@ -9,8 +9,8 @@
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件）；钮跟着这一份适配器装、拆。
 import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
-import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionField, type InteractionUiInterface, type ListDisplay, type ListOption } from "../interaction/ui-interface.ts";
-import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
+import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionField, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
+import { fieldControl } from "../../app/ui/field-control.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
@@ -21,9 +21,9 @@ const TEXT: TreeListText = { expand: "展开", collapse: "收起", rename: "改�
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
-let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLElement; readonly fields: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
+let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 /** 现在接着的那一份适配器：回调、现在开着哪一页、开关。 */
-interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; field(f: InteractionField, v: OptionValue): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
+interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; field(f: InteractionField, v: OptionValue): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
@@ -37,17 +37,16 @@ function windowOnce(): NonNullable<typeof page> {
     const show = t.closest<HTMLButtonElement>(".outliner-show");
     if (show) togglePopupMenu<string>({ anchor: show, align: "end", items: () => (page?.cur?.options ?? []).map((o) => ({ id: o.id, label: o.label, checked: o.on })), onPick: (id) => page?.cur?.option(id) });
   });
-  const fields = document.createElement("div"); fields.className = "outliner-fields"; fields.hidden = true;   // 页头下面的几格字段（图层页的不透明度；绘制工单第 33 刀）
   const empty = document.createElement("div"); empty.className = "outliner-empty"; empty.hidden = true;
   const pane = document.createElement("div");
-  fw.body.append(head, fields, empty, pane);
+  fw.body.append(head, empty, pane);
   const to = (): TreeListCallbacks | null => page?.cur?.cb ?? null;
   const tree = mountTreeList(pane, {
     tap: (row, how) => to()?.tap(row, how), expand: (row, open) => to()?.expand(row, open), count: (row) => to()?.count(row),
     cell: (row, cell) => to()?.cell(row, cell), rename: (row, name) => to()?.rename(row, name), drop: (row, parent, before) => to()?.drop(row, parent, before),
-    context: (row) => to()?.context?.(row),
+    context: (row) => to()?.context?.(row), drawer: (row, el) => to()?.drawer?.(row, el),
   }, { text: TEXT, scroller: fw.body, rowHeight: 28 });   // = 样式表的 --row-h（字体和间距规范）
-  page = { fw, tree, head, fields, empty, cur: null, onClosed: null };
+  page = { fw, tree, head, empty, cur: null, onClosed: null };
   return page;
 }
 /** 大纲窗里 row 那一行的钉子（右键弹出来的窗钉在它上面）：窗整页只有一扇，所以不分哪一张清单；窗还没建 = null。 */
@@ -66,14 +65,10 @@ function drawHead(el: HTMLElement, l: ListDisplay): void {
   el.innerHTML = settingRowHtml({ labelHtml: search, notes: l.help ? [{ mark: "?", label: "这是什么", html: esc(l.help).replace(/\n/g, "<br>") }] : [], ...(commands || show ? { controlHtml: commands + show } : {}) });
 }
 
-/** 页头下面的几格字段（样子一样、或者正在打字就不动）。一格的控件 = 和工具仪表盘、物件设置窗口同一份（field-control.ts）。 */
-function drawFields(el: HTMLElement, l: ListDisplay, cur: Current): void {
-  const key = JSON.stringify(l.fields);
-  if (el.dataset.key === key || fieldEditing(el)) return;
-  el.dataset.key = key;
-  el.hidden = l.fields.length === 0;
-  el.textContent = "";
-  for (const f of l.fields) {
+/** 一行的抽屉里装那一行的字段（行的 drawer）。一格的控件 = 和工具仪表盘、物件设置窗口同一份（field-control.ts）。
+ *  什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里，样子一样不重填、正在打字不被打断。 */
+function fillDrawer(el: HTMLElement, fields: readonly InteractionField[], cur: Current): void {
+  for (const f of fields) {
     const c = fieldControl(f.def, f.value, (v) => cur.field(f, v));
     let r: HTMLElement = c;
     if (!c.classList.contains("strip-field")) { r = document.createElement("div"); const t = document.createElement("span"); t.className = "strip-label"; t.textContent = f.def.label; r.append(t, c); }
@@ -88,11 +83,12 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
   btn.addEventListener("click", () => ui.act(HIERARCHY_WINDOW));
   d.before.before(btn);
   const cur: Current = {
-    list: LIST_PAGES[0].id, options: [],
+    list: LIST_PAGES[0].id, options: [], rows: [],
     cb: {
       tap: (row, how) => act({ kind: "tap", row, ...how }), expand: (row, open) => act({ kind: "expand", row, open }), count: (row) => act({ kind: "count", row }),
       cell: (row, cell) => act({ kind: "cell", row, cell }), rename: (row, name) => act({ kind: "rename", row, name }), drop: (row, parent, before) => act({ kind: "drop", row, parent, before }),
       context: (row) => act({ kind: "context", row }),
+      drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) fillDrawer(el, r.drawer, cur); },
     },
     field: (f, v) => ui.set(f.group, f.key, v),
     option: (id) => act({ kind: "option", option: id }),
@@ -118,9 +114,9 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       w.cur = cur; w.onClosed = () => { if (LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(list.pages.map((p) => ({ id: p.id, label: p.title })), open);
       drawHead(w.head, list);
-      drawFields(w.fields, list, cur);
+      cur.rows = list.rows;
       w.empty.hidden = list.empty === null || list.rows.length > 0; w.empty.textContent = list.empty ?? "";
-      w.tree.set({ rows: list.rows, minDragDepth: list.minDragDepth });
+      w.tree.set({ rows: list.rows.map(({ drawer, ...r }) => (drawer ? { ...r, drawer: JSON.stringify(drawer) } : r)), minDragDepth: list.minDragDepth });   // 抽屉的记号 = 里面字段的 JSON
       w.fw.setWanted(true, btn, "start");
       w.fw.clamp();
     },
