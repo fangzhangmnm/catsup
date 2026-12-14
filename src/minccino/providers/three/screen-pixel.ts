@@ -121,7 +121,32 @@ const UPSCALE_FS = /* glsl */`
   float Y(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
   // 屏的那块矩形 = uLo–uHi（fc 坐标、设备像素）。固定屏：屏外 6 像素下陷框、再 1 像素斜面、外面机身；
   // 铺满（uFill）：屏和画布边之间都是下陷框，画布最外 1 像素是斜面（画布 = uCanvas，fc 加回 uOrigin 是画布上的坐标）。
+  // ---- 显像管（CRT 的三种面板）：没有「液晶嵌在塑料窗里」的内阴影。图像四角是圆的，外面一圈没亮的黑玻璃（荧光粉涂层到玻璃边之间），
+  //      玻璃再往外是壳的内沿斜面（上沿背光暗、下沿受光亮），然后是机身。玻璃上一道柔和的反光。弧面变形没做（叠加层和拾取没接屏幕的逆变换，UX 表第 108 件）。
+  bool crt() { return uMode == 1 || uMode == 2 || uMode == 6; }
+  float roundRect(vec2 p, vec2 lo, vec2 hi, float r) { vec2 c = (lo + hi) * 0.5, h = (hi - lo) * 0.5 - r, q = abs(p - c) - h; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }   // 到圆角矩形的有向距离（里面 < 0）
+  float tubeR() { vec2 S = uHi - uLo; return 0.045 * min(S.x, S.y); }   // 图像四角的圆角半径
+  float glassW() { vec2 S = uHi - uLo; return 0.035 * min(S.x, S.y); }   // 图像外面那圈黑玻璃有多宽
+  vec3 glassAt(vec2 fc) {   // 黑玻璃：关着的荧光屏是深灰；越往外越弯，带一点室内的光
+    vec2 S = uHi - uLo, su = (fc - uLo) / S;
+    float outer = clamp(roundRect(fc, uLo, uHi, tubeR()) / max(glassW(), 1.0), 0.0, 1.0);
+    vec3 g = hex(14.0, 15.0, 15.0) + vec3(0.025) * outer * outer + vec3(0.02) * clamp(su.y, 0.0, 1.0);
+    return g + vec3(0.05) * smoothstep(0.06, 0.0, abs(su.x * 0.55 + su.y - 1.25)) * (1.0 - outer * 0.5);   // 左上一道斜的反光
+  }
+  vec3 crtShell(vec2 fc) {
+    float gw = glassW(), r = tubeR(), lip = 7.0 * uDpr;
+    float dg = roundRect(fc, uLo - gw, uHi + gw, r + gw);   // 离玻璃的外沿多远（设备像素）
+    if (dg < 0.0) return glassAt(fc);
+    if (dg < lip) {   // 壳的内沿：一圈斜面朝里卷，上沿背光暗、下沿受光亮、贴着玻璃那一线最暗
+      vec2 c = (uLo + uHi) * 0.5; float up = (fc.y - c.y) / max(uHi.y - c.y + gw, 1.0);   // GL 坐标 y 朝上
+      float t = dg / lip;
+      vec3 shade = mix(uBody * 0.45, uBody * 1.12, clamp(0.5 - 0.5 * up, 0.0, 1.0));
+      return mix(uBody * 0.25, shade, smoothstep(0.0, 0.35, t));
+    }
+    return uBody;
+  }
   vec3 shell(vec2 fc) {
+    if (crt() && !uFill) return crtShell(fc);
     vec2 o = max(uLo - fc, fc - uHi); float d = max(o.x, o.y) / uDpr;   // 离屏多远（CSS 像素）
     vec2 g = fc + uOrigin; vec2 eo = min(g, uCanvas - g); bool rim = uFill && min(eo.x, eo.y) / uDpr < 1.0;
     if (uFill ? !rim : d < uFrameW) return uFrame;
@@ -134,6 +159,13 @@ const UPSCALE_FS = /* glsl */`
     return uBody;
   }
   vec3 recess(vec3 col, vec2 fc) {
+    if (crt() && !uFill) {   // 显像管：圆角外面是黑玻璃，图像边沿 1.5 像素软一点（荧光粉涂到边）；玻璃的反光盖在图像上
+      float d = roundRect(fc, uLo, uHi, tubeR());
+      vec3 glass = glassAt(fc);
+      vec2 su = (fc - uLo) / (uHi - uLo);
+      vec3 lit = col + vec3(0.04) * smoothstep(0.06, 0.0, abs(su.x * 0.55 + su.y - 1.25));
+      return mix(lit, glass, smoothstep(-1.5 * uDpr, 0.0, d));
+    }
     vec2 e = min(fc - uLo, uHi - fc) / uDpr;   // 离屏的边多远（CSS 像素）
     float a1 = 0.30 * (1.0 - smoothstep(0.0, 36.0, min(e.x, e.y)));
     float a2 = 0.30 * (1.0 - smoothstep(0.0, 8.0, (uHi.y - fc.y) / uDpr - 2.0));
