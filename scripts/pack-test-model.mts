@@ -126,10 +126,19 @@ const again = door.open(), back = again.document, painting = back.reader.blob(IM
 await painting.unfold();
 const pic = painting.picture();
 if (!pic || pic.width !== W || pic.height !== H) throw new Error("the image did not come back as a picture of the same size");
-for (let i = 0; i < png.data.length; i++) if (pic.rgba[i] !== png.data[i]) throw new Error(`image texel ${i >> 2} channel ${i & 3} differs after reopening: ${pic.rgba[i]} vs ${png.data[i]}`);
+// 核对：alpha 逐格一样；alpha = 255 的格颜色逐位一样；alpha = 0 的格不比颜色（画画内核在透明处不留颜色，贴图 PNG 里那几格存着的颜色读回来是 0）；
+//   半透明的格颜色差 ≤ 1（内核预乘存，来回有取整）。
+let droppedRgb = 0;
+for (let i = 0; i < png.data.length; i += 4) {
+  const a = png.data[i + 3];
+  if (pic.rgba[i + 3] !== a) throw new Error(`image texel ${i >> 2} alpha differs after reopening: ${pic.rgba[i + 3]} vs ${a}`);
+  if (a === 0) { if (png.data[i] | png.data[i + 1] | png.data[i + 2]) droppedRgb++; continue; }
+  for (let k = 0; k < 3; k++) if (Math.abs(pic.rgba[i + k] - png.data[i + k]) > (a === 255 ? 0 : 1)) throw new Error(`image texel ${i >> 2} channel ${k} differs after reopening: ${pic.rgba[i + k]} vs ${png.data[i + k]} (alpha ${a})`);
+}
+if (droppedRgb) console.log(`[pack-test-model] ${droppedRgb} fully transparent texels had a colour in the PNG; the painting keeps no colour there`);
 if (!back.reader.has(SCENE) || (back.reader.find(SCENE, ["root"]) as { _version?: unknown } | undefined) === undefined) throw new Error("the editor scene did not come back");
 const bt = attributeTablesOf(back.reader, ROOT), bu = bt.column("corner", UV);
 for (let i = 0; i < cUv.length; i++) if (Math.abs(bu[i] - cUv[i]) > 1e-9) throw new Error(`corner ${i >> 1} UV differs after reopening`);
-console.log(`[pack-test-model] ${ex.object}: ${bt.rows("point")} points, ${bt.rows("edge")} edges (${sharp.filter(Boolean).length} sharp), ${bt.rows("face")} faces (sides ${[...new Set(ex.polys.map((p) => p.length))].sort().join("/")}), ${bt.rows("corner")} corners; image ${W}×${H}, pixels and UVs the same after reopening`);
+console.log(`[pack-test-model] ${ex.object}: ${bt.rows("point")} points, ${bt.rows("edge")} edges (${sharp.filter(Boolean).length} sharp), ${bt.rows("face")} faces (sides ${[...new Set(ex.polys.map((p) => p.length))].sort().join("/")}), ${bt.rows("corner")} corners; image ${W}×${H}, pixels (see above) and UVs the same after reopening`);
 writeFileSync(out, await packageBytes(again.freeze(), streamZipCodec));
 console.log(`[pack-test-model] wrote ${out}`);
