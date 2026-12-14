@@ -217,6 +217,10 @@
       "fields": ["orientation", "pivot"],
       "tenants": []
     },
+    "screen_fill": {
+      "fields": ["screen_fill"],
+      "tenants": []
+    },
     "select": {
       "fields": ["mode"],
       "tenants": []
@@ -267,7 +271,7 @@
     },
     "view": {
       "fields": [],
-      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "paint_target", "xray"]
+      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "paint_target", "screen_fill", "xray"]
     },
     "view_layer": {
       "fields": ["value"],
