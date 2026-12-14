@@ -66,6 +66,19 @@ export interface UiAdapterPlaces {
 
 const NOT_YET = "还没接";
 
+/** 左栏让出多高（--quick-reserve）：顶栏下面几排（路径、快捷按键面板）的总高。只在这里写（2026-12-14 起；之前只算快捷按键面板，在 quick-panel.ts）。
+ *  左上这一列 = 顶栏一排 + 下面露着的几排；下面一排都没露 = 0。量的是 .hud-topstack 和它的第一排，排版的记忆，只写这一个 CSS 变量。 */
+function topStackReservePart(stack: HTMLElement, topRow: HTMLElement): AdapterPart {
+  const reserve = (): void => {
+    const extra = stack.offsetHeight - topRow.offsetHeight;
+    document.body.style.setProperty("--quick-reserve", extra > 0 ? `${extra + 16}px` : "0px");   // + 16：和以前只有快捷按键面板时一样（面板高 + 22 = 面板高 + 列里的缝 6 + 16）
+  };
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(reserve) : null;
+  ro?.observe(stack);
+  reserve();
+  return { sync() { reserve(); }, close() { ro?.disconnect(); document.body.style.removeProperty("--quick-reserve"); } };
+}
+
 function undoButtonsPart(ui: InteractionUiInterface, btn: { readonly undo: HTMLButtonElement; readonly redo: HTMLButtonElement }): AdapterPart {
   const off = new AbortController();   // 两颗钮是页面上常驻的：关的时候把监听摘掉，换一份文档再装不会叠两层（上岸表第 131 件）
   btn.undo.addEventListener("click", () => ui.act("undo"), { signal: off.signal }); btn.redo.addEventListener("click", () => ui.act("redo"), { signal: off.signal });
@@ -180,7 +193,8 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     modeBarPart(ui, p.modeSelect),   // 顶栏的模式下拉（绘制工单第 22 刀）
     menuKeyPart(p.modeSelect, d.tapKey),   // 右键钮：顶栏「层级 · 物体 · 模式」后面（绘制工单第 19、22 刀；第 33 刀 paint target 那一格拿掉了）
     layerPathPart(ui, p.crumbs),   // 顶栏下面那一行路径（2026-12-14）
-    quickPanelPart(ui, p.quickPanel, d.latchKey),   // ☰ 下面的快捷按键面板（快捷选项 + 没有键盘时的 Shift 钮）
+    quickPanelPart(ui, p.quickPanel, d.latchKey),
+    topStackReservePart(p.crumbs.parentElement!, p.modeSelect.parentElement!),   // 放在路径和快捷按键面板后面：它们先画好，再量   // ☰ 下面的快捷按键面板（快捷选项 + 没有键盘时的 Shift 钮）
     fadersPart(ui, p.stage),   // 推子组：左栏右边
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),
     contextPopupPart({ ui, canvas: p.canvas }),

@@ -187,7 +187,8 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .mode-select[hidden] { display: none; }
 .mode-select .ico { width: 18px; height: 18px; flex: none; }
 .mode-select-caret { font-size: var(--fs-small); opacity: .6; }
-.hud-crumbs { gap: 4px; padding: 4px 10px; font-size: var(--fs-body); flex-wrap: wrap; }   /* 住进 .hud-topstack 第三排 */
+.hud-crumbs { gap: 4px; padding: 4px 10px; font-size: var(--fs-body); flex-wrap: wrap; }
+.hud-topstack > .hud.hud-crumbs { margin-left: 0; }   /* 路径紧贴顶栏、左对齐到 ☰（2026-12-14 user）；左栏照路径 + 快捷按键面板的总高往下让（ui-adapter/index.ts topStackReservePart） */
 .crumb { border: 0; background: transparent; font: inherit; color: var(--accent); cursor: var(--cur-arrow, pointer); padding: 4px 4px; border-radius: 6px; }
 .crumb:hover { background: var(--hover); }
 .crumb.current { color: var(--ink); cursor: var(--cur-arrow, default); font-weight: 600; }

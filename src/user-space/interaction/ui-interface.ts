@@ -466,7 +466,7 @@ export interface InteractionDisplay {
   /** 顶栏的模式下拉（绘制工单第 22 刀）。 */
   readonly mode: ModeDisplay;
   /** 顶栏下面那一行：现在在哪一层的路径（2026-12-14，src/user-space/interaction/layer-path.ts）。从最外面一层到现在这一层一段一项，现在这一层 state = "on"；
-   *  点外面的一段 = act(那一项的 id) = 退到那一层。在最外面一层 = null（这一行不露）。 */
+   *  点外面的一段 = act(那一项的 id) = 退到那一层。在最外面一层也有（只有一段）；场景读不出 = null（这一行不露）。 */
   readonly layerPath: readonly InteractionActionItem[] | null;
   /** 界面画的浮窗（大纲窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
    *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
