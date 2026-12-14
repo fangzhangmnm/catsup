@@ -26,7 +26,7 @@ const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnPropert
 /** 引擎自己的那一份：跟相机的平光 + 线稿，所有旋钮都是「不动」的那一条渲染（截图基线 0 像素差）。VR 里、拍缩略图时照这一份画；setLook 之前也是这一份。 */
 export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   lighting: Object.freeze({ kind: "headlight" }),
-  surface: Object.freeze({ kind: "model", color: "#ffffff", back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]), show_images: true }),
+  surface: Object.freeze({ kind: "model", color: "#ffffff", back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]), show_textures: true }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null }),
   color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none" }),
   marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "tint" }),
@@ -122,7 +122,7 @@ export function compileLook(look: Look): CompiledLook {
     ownMarks: sel.keep,
     facesAsEdges: sel.faces === "edges",
     facesTint: sel.faces === "tint",
-    material: { shade, edges: line.edge_style || glow ? "all" : "none", colorize, showImages: s.kind === "model" && s.show_images, flat, rim, glow, pbr, surface: layers },
+    material: { shade, edges: line.edge_style || glow ? "all" : "none", colorize, showTextures: s.kind === "model" && s.show_textures, flat, rim, glow, pbr, surface: layers },
     light: {
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,
       ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),

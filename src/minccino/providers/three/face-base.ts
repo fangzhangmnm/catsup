@@ -8,7 +8,7 @@
 // 每样东西的来处：
 //   aUv（顶点属性，vec3）= 这个顶点在图上的像素坐标 + 这张面有没有位置（z：1 / 0）；几何上没有这个属性 = 显卡给的缺省 0 = 没有画。
 //   uMap / uMapSize = 这一份几何的图（Renderer3.bindMap 每画一个槽之前换；uMapSize 是 0 = 这一刻没有图）。
-//   uShowImage = 画风的表面「显示贴图」开着、并且表面照模型的颜色（compile.ts 算好交进来）。
+//   uShowTexture = 画风的表面「显示贴图」开着、并且表面照模型的颜色（compile.ts 算好交进来）。
 //   uMarkTint = 画风的 marks.faces 是 tint。
 // 取样拿到的是存着的 sRGB 的数（不预乘）；取那一格的正中：放大缩小都是最近的那一格，不靠贴图自己的取样设置（上游交来的那一种引擎不许改）。
 
@@ -16,11 +16,11 @@
 export const FACE_BASE_GLSL = /* glsl */`
   uniform sampler2D uMap;
   uniform vec2 uMapSize;
-  uniform bool uShowImage;
+  uniform bool uShowTexture;
   uniform bool uMarkTint;
   // c = 面的底色；uv = aUv 传下来的那一格。交回画盖上去之后的颜色（sRGB）。
   vec3 faceBase(vec3 c, vec3 uv) {
-    if (uShowImage && uv.z > 0.5 && uMapSize.x > 0.0) { vec4 t = texture2D(uMap, (floor(uv.xy) + 0.5) / uMapSize); c = mix(c, t.rgb, t.a); }
+    if (uShowTexture && uv.z > 0.5 && uMapSize.x > 0.0) { vec4 t = texture2D(uMap, (floor(uv.xy) + 0.5) / uMapSize); c = mix(c, t.rgb, t.a); }
     return c;
   }
   // 选中 / 悬停的面：fill = 换成状态色；tint = 往状态色拉一半。
@@ -30,6 +30,6 @@ export const FACE_BASE_GLSL = /* glsl */`
 export interface FaceBaseUniforms {
   readonly uMap: { value: unknown };
   readonly uMapSize: { value: unknown };
-  readonly uShowImage: { value: boolean };
+  readonly uShowTexture: { value: boolean };
   readonly uMarkTint: { value: boolean };
 }

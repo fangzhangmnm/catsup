@@ -21,9 +21,9 @@ import { DEVICES, NO_DEVICE, type DeviceFill } from "./devices.ts";
 export type StoredPixel =
   | { readonly mode: "fill"; readonly pixel_size?: number }
   | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size?: number };
-/** 表面那一块在文件里的样子：show_images（显示贴图）可以不写 = 开着。
+/** 表面那一块在文件里的样子：show_textures（显示贴图）可以不写 = 开着。
  *  look 子模块 2.1.0 加的这一格（绘制工单第 34 刀，2026-12-14）；2.0.0 存的文件里没有它，那时的程序画都显示，所以不写读成开着（进门补成原来的意思，resolveLook 明写进引擎收的值）。存的时候照样写全（入口树的叶子、面板改的都带着这一格）。 */
-export type StoredSurface = Omit<LookSurface, "show_images"> & { readonly show_images?: boolean };
+export type StoredSurface = Omit<LookSurface, "show_textures"> & { readonly show_textures?: boolean };
 /** 能显示几档、色深（颜色轴里设备填的那一半）。 */
 export interface StoredTones { readonly levels: number | null; readonly bits_per_channel: number | null }
 
@@ -73,7 +73,7 @@ export function resolveLook(s: StoredLook): { readonly look: Look; readonly note
     : px.mode === "fill" ? { mode: "fill", pixel_size: px.pixel_size ?? d.pixel.pixel_size }
     : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size };
   const look: Look = {
-    lighting: s.lighting, surface: { ...s.surface, show_images: s.surface.show_images ?? true }, environment: s.environment, line: s.line, marks: s.marks,
+    lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true }, environment: s.environment, line: s.line, marks: s.marks,
     color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },
     pixel,
     screen: {

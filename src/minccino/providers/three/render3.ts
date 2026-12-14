@@ -322,7 +322,7 @@ export class Renderer3 implements RenderProvider {
   private readonly mapU: { value: any } = { value: this.noMap };
   private readonly mapSizeU = { value: new THREE.Vector2(0, 0) };
   /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
-  private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowImage: { value: true }, uMarkTint: { value: false } };
+  private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowTexture: { value: true }, uMarkTint: { value: false } };
   private cursor: SceneCursor | null = null;
   private readonly gpus = new Map<PoolId, GpuPool>();
   /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -728,7 +728,7 @@ export class Renderer3 implements RenderProvider {
     // 池级路径：每槽一组节点 + 每池一份几何（只重建变了的池）。内容键由提供者给（世界身份 + 版本 + 淡出集 = 以前的 kid:rev:dimK）；没给 = 每帧都拉
     const styled = this.lastPlan.order.includes("upscale");   // 这一帧走风格那条路（规划器说了算：XR / 截图时它不在表里）
     this.unlitU.value = this.frameRecipe.material.shade === "none";
-    this.faceBaseU.uShowImage.value = this.frameRecipe.material.showImages; this.faceBaseU.uMarkTint.value = this.frameRecipe.facesTint;
+    this.faceBaseU.uShowTexture.value = this.frameRecipe.material.showTextures; this.faceBaseU.uMarkTint.value = this.frameRecipe.facesTint;
     this.ensurePaper();
     if (!styled && this.tron && (this.frameRecipe.material.rim || this.frameRecipe.material.glow)) this.tron.sync(this.frameRecipe.material.rim, this.frameRecipe.material.glow, 1);   // 不走屏幕那条路：线宽按画布像素（走屏幕的在 renderStyled 里按小图换算）
     if ((this.frameRecipe.material.rim || this.frameRecipe.material.glow) && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);

@@ -46,7 +46,7 @@ const PAPER_FS = /* glsl */`
     #else
     vec3 c = gl_FrontFacing ? vColor : vColorB;   // 两个表面（DT8）；负值 = 那侧归贴图网格画
     if (c.r < 0.0) discard;
-    c = faceBase(c, vUv);   // 画盖在底色上（表面不照模型的颜色时 uShowImage 是关的）
+    c = faceBase(c, vUv);   // 画盖在底色上（表面不照模型的颜色时 uShowTexture 是关的）
     if (!uModelColor) c = uBase;   // 预设「不上色」（1-bit 线稿：材质一律纸色，user 10-29「材质是白的，干净好看」）；选中 / 悬停 / 淡出照旧走下面的标记色
     #endif
     #ifdef SEL

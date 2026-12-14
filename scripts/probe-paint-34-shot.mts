@@ -97,7 +97,7 @@ try {
   // 渲染那一节展开，关掉「显示贴图」
   await page.click(`${WIN} [data-section="render"] .view-fold`);
   await page.waitForTimeout(300);
-  const box = page.locator(`${WIN} [data-field="showImages"]`).first();
+  const box = page.locator(`${WIN} [data-field="showTextures"]`).first();
   check(await box.count() === 1, "渲染那一节里有「显示贴图」一格");
   await box.click(); await page.waitForTimeout(400);
   check(/显示贴图：关/.test((await st()).line), `关掉了：${(await st()).line}`);

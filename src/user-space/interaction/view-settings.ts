@@ -33,19 +33,19 @@ import {
 
 const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.deletePreset:", SAVE_PRESET = "look.savePreset";
 const NOT_YET = "还没接";
-const NAME_KEY = "presetName", SHOW_IMAGES_KEY = "showImages", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
+const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
 type AxisId = "lighting" | "surface" | "environment" | "line" | "palette";
 const AXES: readonly { readonly id: AxisId; readonly label: string }[] = [
   { id: "lighting", label: "光照" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "line", label: "线" }, { id: "palette", label: "色板" },
 ];
 /** 表面「显示贴图」是表面那条轴上的一个开关，自己一格（绘制工单第 34 刀）：表面那一格的几档不比它、换表面那一档时它不跟着变。 */
-const showImagesOf = (l: StoredLook): boolean => l.surface.show_images ?? true;
-const surfaceWithout = (s: StoredLook["surface"]): StoredLook["surface"] => { const { show_images: _, ...rest } = s; return rest; };
+const showTexturesOf = (l: StoredLook): boolean => l.surface.show_textures ?? true;
+const surfaceWithout = (s: StoredLook["surface"]): StoredLook["surface"] => { const { show_textures: _, ...rest } = s; return rest; };
 const axisValue = (l: StoredLook, a: AxisId): unknown => (a === "palette" ? l.color.palette : a === "surface" ? surfaceWithout(l.surface) : l[a]);
 const withAxis = (l: StoredLook, a: AxisId, v: unknown): StoredLook => (a === "palette" ? { ...l, color: { ...l.color, palette: v as StoredLook["color"]["palette"] } }
-  : a === "surface" ? { ...l, surface: { ...(v as StoredLook["surface"]), show_images: showImagesOf(l) } } : { ...l, [a]: v } as StoredLook);
-const SHOW_IMAGES_DEF: OptionDef = { kind: "bool", label: "显示贴图", def: true, scope: "doc" };
+  : a === "surface" ? { ...l, surface: { ...(v as StoredLook["surface"]), show_textures: showTexturesOf(l) } } : { ...l, [a]: v } as StoredLook);
+const SHOW_TEXTURES_DEF: OptionDef = { kind: "bool", label: "显示贴图", def: true, scope: "doc" };
 /** 一条轴上一个值的说法（只说是哪一种；同一种的几个值靠后面的画风名分开）。 */
 function axisSaid(a: AxisId, v: unknown): string {
   const x = v as Record<string, unknown> | null;
@@ -194,8 +194,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     // 主题色：专门改颜色的一节（user 12-10「选中色这个其实就是一个专门编辑色彩的选项…你先把ui框架搭好」）。现在只有选中色。
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
-    const showImages = { group: VIEW_SETTINGS_GROUP, key: SHOW_IMAGES_KEY, def: SHOW_IMAGES_DEF, value: showImagesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
-    out.push(folded("render", "渲染", AXES.filter((a) => a.id !== "palette").flatMap((a) => a.id === "surface" ? [axisField(now, a), showImages] : [axisField(now, a)])));
+    const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
+    out.push(folded("render", "渲染", AXES.filter((a) => a.id !== "palette").flatMap((a) => a.id === "surface" ? [axisField(now, a), showTextures] : [axisField(now, a)])));
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
@@ -251,7 +251,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (group !== VIEW_SETTINGS_GROUP) return false;
       if (key === VIEW_SETTINGS_PAGE_KEY) { if (VIEW_SETTINGS_PAGES.some((p) => p.id === value)) page = String(value); return true; }
       if (key === NAME_KEY) { presetName = String(value); return true; }
-      if (key === SHOW_IMAGES_KEY) { const now = look(), on = value === true; wb.view.set(LOOK, { ...now, surface: { ...now.surface, show_images: on } }, scene); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
+      if (key === SHOW_TEXTURES_KEY) { const now = look(), on = value === true; wb.view.set(LOOK, { ...now, surface: { ...now.surface, show_textures: on } }, scene); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
         const d = DEVICES.find((x) => x.id === value);
         if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`模拟屏幕：${templateName(d.id)}`); }

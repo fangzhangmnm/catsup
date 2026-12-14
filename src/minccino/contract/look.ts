@@ -34,8 +34,9 @@ export interface LookSurfaceLayer { readonly recipe: string; readonly amount: nu
  *  kind：model = 照模型（材质色、画）；part = 一件一色（只认材质色，画印不上）；override = 覆盖成一种材质（不借模型的颜色）。
  *  color = 覆盖时那种材质的颜色（光照是色阶时也是 1-bit「不上色」的纸色）；照模型、一件一色时不读：没上色的面是白的（绘制工单第 34 刀，user 12-13「我想在白的盒子上涂」）。
  *  back = 背面的颜色（null = 和正面一样）。
- *  show_images = 显示贴图（照 Blender 视口着色里那一类开关；user 12-13）：开 = 画（image_mapping 里名字是 color 的那一行的图）照自己的透明度盖在面的底色上，不乘底色；
- *  关 = 只画面的底色。只在 kind = model 时有用。
+ *  show_textures = 显示贴图（照 Blender 视口着色里那一类开关；user 12-13）：开 = 画（image_mapping 里名字是 color 的那一行的图）照自己的透明度盖在面的底色上，不乘底色；
+ *  关 = 只画面的底色。只在 kind = model 时有用。名字照用语规范「渲染引擎那一侧用 gamedev 的叫法（texture）」（user 12-09），user 12-14 定 show_textures；
+ *  这条轴（表面、kind、color 这几个名字）材质纪元整理文件格式时一起再理（user 12-14）。
  *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。 */
 export interface LookSurface {
   readonly kind: "model" | "part" | "override";
@@ -47,7 +48,7 @@ export interface LookSurface {
   readonly coat_roughness: number;
   readonly specular: number;
   readonly layers: readonly LookSurfaceLayer[];
-  readonly show_images: boolean;
+  readonly show_textures: boolean;
 }
 
 /** 天（环境图）：程序生成的配方名、环境光强度、曝光、太阳的方位 / 高度（度，世界坐标、Z 朝上）。 */

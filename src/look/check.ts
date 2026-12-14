@@ -30,7 +30,7 @@ function lighting(v: unknown): boolean {
 }
 const surface = (v: unknown): boolean => obj(v) && (v.kind === "model" || v.kind === "part" || v.kind === "override") && color(v.color) && orNull(v.back, color)
   && nums(v, "metallic", "roughness", "coat", "coat_roughness", "specular") && Array.isArray(v.layers) && v.layers.every((l) => obj(l) && typeof l.recipe === "string" && num(l.amount) && color(l.color))
-  && (v.show_images === undefined || bool(v.show_images));   // 不写 = 开着（2.0.0 存的文件没有这一格；src/look/stored.ts 的 StoredSurface）
+  && (v.show_textures === undefined || bool(v.show_textures));   // 不写 = 开着（2.0.0 存的文件没有这一格；src/look/stored.ts 的 StoredSurface）
 function environment(v: unknown): boolean {
   if (!obj(v)) return false;
   if (v.kind === "document") return true;
