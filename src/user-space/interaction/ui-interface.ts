@@ -372,15 +372,24 @@ export const VIEW_XRAY = "view.xray";
 /** 视图设置那扇窗的几页（标题的下拉）。加一页 = 这里加一行。 */
 export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "render", title: "渲染" }, { id: "units", title: "单位" }];
 /** 一节里的一个选择器（现在只有视图设置的画风；2026-12-10 user「画风应该是下拉而不是占用一大堆panel空间」「或者就不是下拉，而是按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
- *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一层带分页的菜单（大类一页、「我存的」一页），点一项 = act(那一项的 id)。
- *  tab = 打开时停在哪一页（现在这一份所在的那页）；items 里 heading = 这一项前面的小标题（子分类）；item.state = "on" = 现在的就是它。 */
+ *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一棵带分类、能展开收起的树（2026-12-14 起，界面零件库 0.9.2 的分类下拉；以前是带分页的菜单），
+ *  点一项 = act(那一项的 id)。current = 现在选着的那一项的 id（null = 哪一项都不是，钮面写 value）。分类就是有 children 的节点（选不中）。 */
+export interface InteractionPickerNode {
+  readonly id: string;
+  readonly label: string;
+  readonly hint?: string;
+  /** 灰着、为什么。 */
+  readonly disabled?: string;
+  readonly children?: readonly InteractionPickerNode[];
+}
 export interface InteractionPicker {
   readonly label: string;
   readonly value: string;
   readonly hint?: string;
-  readonly tabs: readonly { readonly id: string; readonly label: string }[];
-  readonly tab: string;
-  readonly items: readonly { readonly item: InteractionActionItem; readonly tab: string; readonly heading?: string }[];
+  /** 这一格在页面上的记号（界面上 data-field 用；不写 = 不标）。 */
+  readonly key?: string;
+  readonly tree: readonly InteractionPickerNode[];
+  readonly current: string | null;
 }
 /** 一节：小标题（没有 = null）、一个选择器（没有 = 不写）、几格字段、几个钮、一句小字（没有 = null）。物件设置窗口、视图设置两扇窗用的是这一个类型
  *  （绘制工单第 18 刀，2026-12-12：原来的 ObjectSection、ViewSettingsSection 并成这一个）；一节由谁交 = 交互那一侧的来源（物件设置窗口：object-sections/source.ts；视图设置：view-settings.ts），

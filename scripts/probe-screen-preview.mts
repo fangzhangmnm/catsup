@@ -70,11 +70,14 @@ const bytes = process.env.MODEL ? new Uint8Array(readFileSync(process.env.MODEL)
 const W = 1280, H = 800;
 const { page, check, st, close } = await openShot(out, { viewport: { width: W, height: H }, deviceScaleFactor: 2 });
 const WIN = '.float-win[data-win="viewSettings"]';
-const pick = async (label: string): Promise<void> => {
-  await page.click(`${WIN} .view-settings-picker`); await page.waitForTimeout(200);
-  const item = page.locator(".menu-item", { has: page.getByText(label, { exact: true }) }).filter({ visible: true });
-  const tabs = page.locator(".menu-tab");
-  for (let i = 0; (await item.count()) === 0 && i < (await tabs.count()); i++) { await tabs.nth(i).click(); await page.waitForTimeout(150); }
+const pick = async (label: string): Promise<void> => {   // 画风是一棵带分类的树（界面零件库 0.9.2 的分类下拉）：点开，收着的分类一个个展开，直到看见这一项
+  await page.click(`${WIN} [data-field="look"] button`); await page.waitForTimeout(200);
+  const item = page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) });
+  for (let i = 0; (await item.count()) === 0 && i < 20; i++) {
+    const closed = page.locator('.wbe-tree-select-category[aria-expanded="false"]');
+    if (!(await closed.count())) break;
+    await closed.first().click(); await page.waitForTimeout(120);
+  }
   check((await item.count()) > 0, `画风「${label}」找到了`);
   await item.first().click(); await page.waitForTimeout(600);
 };

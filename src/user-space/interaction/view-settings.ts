@@ -24,13 +24,13 @@ import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbenc
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
 import { DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
-import { DEVICES, NO_DEVICE, deviceName } from "../../look/devices.ts";
+import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
   VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
-  type InteractionActionItem, type ViewSettingsDisplay, type InteractionSection,
+  type InteractionActionItem, type InteractionPickerNode, type ViewSettingsDisplay, type InteractionSection,
 } from "./ui-interface.ts";
 
 const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.deletePreset:", SAVE_PRESET = "look.savePreset";
@@ -41,6 +41,7 @@ const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没�
 const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
 const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
+const DEVICE_PICK = "device.pick:";
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
 type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style" | "palette";
@@ -139,36 +140,24 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   // ---------- 渲染页 ----------
   /** 画风的选择器：大类一页（页里的子分类是小标题，子子分类接在后面写成「像素 · …」），「我存的」一页。 */
   function lookPicker(now: StoredLook): InteractionSection {
-    const tabs: { id: string; label: string }[] = [], items: { item: InteractionActionItem; tab: string; heading?: string }[] = [];
-    let current: { name: string; tab: string } | null = null;
+    let current: { id: string; name: string } | null = null;
     const over = overriddenSlots(now), template = now.preset !== undefined ? lookTemplate(now.preset) : null;
-    const walkTab = (tab: string, es: readonly LookEntry[], path: string): void => {
-      let first = true;
-      for (const e of es) {
-        if (e.kind === "group") { walkTab(tab, e.children, path ? `${path} · ${e.name}` : e.name); first = true; continue; }
-        const on = now.preset === e.id && !over.length;   // 跟着这个模板、一格都没改
-        if (on && !current) current = { name: e.name, tab };
-        items.push({ item: { id: `${LEAF}${e.id}`, label: e.name, hint: e.note, ...(on ? { state: "on" as const } : {}) }, tab, ...(first && path ? { heading: path } : {}) });
-        first = false;
-      }
+    const nodeOf = (e: LookEntry): InteractionPickerNode => {
+      if (e.kind === "group") return { id: `look.group.${e.id}`, label: e.name, children: e.children.map(nodeOf) };
+      const on = now.preset === e.id && !over.length;   // 跟着这个模板、一格都没改
+      if (on && !current) current = { id: `${LEAF}${e.id}`, name: e.name };
+      return { id: `${LEAF}${e.id}`, label: e.name, hint: e.note };
     };
-    for (const e of LOOK_TREE) {
-      if (e.kind === "leaf") { tabs.length || tabs.push({ id: "top", label: "画风" }); walkTab("top", [e], ""); continue; }
-      tabs.push({ id: e.id, label: e.name }); walkTab(e.id, e.children, "");
-    }
-    tabs.push({ id: MINE_TAB, label: "我存的" });
+    const tree: InteractionPickerNode[] = LOOK_TREE.map(nodeOf);
     const mine = presets().map((p, i) => ({ p, i })).sort((a, b) => a.p.name.localeCompare(b.p.name, "zh"));
-    if (!mine.length) items.push({ item: { id: "look.mine.none", label: "还没有", disabled: "面板上「存成我的」存一份" }, tab: MINE_TAB });
-    for (const { p, i } of mine) {
-      const on = sameValue(p.look, now);
-      if (on && !current) current = { name: p.name, tab: MINE_TAB };
-      items.push({ item: { id: `${PRESET}${i}`, label: p.name, ...(on ? { state: "on" as const } : {}) }, tab: MINE_TAB });
-    }
-    const cur = current as { name: string; tab: string } | null;
+    tree.push({ id: `look.group.${MINE_TAB}`, label: "我存的", children: mine.length
+      ? mine.map(({ p, i }) => { if (!current && sameValue(p.look, now)) current = { id: `${PRESET}${i}`, name: p.name }; return { id: `${PRESET}${i}`, label: p.name }; })
+      : [{ id: "look.mine.none", label: "还没有", disabled: "面板上「存成我的」存一份" }] });
+    const cur = current as { id: string; name: string } | null;
     const customHint = template && over.length ? `照「${template.name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}；没改的几格跟着模板`
       : now.preset !== undefined ? `画风模板「${now.preset}」这个程序不认识` : "这一份不跟哪个画风模板（这之前存的文件、或者改过之后存的）：每一格都是文件里写的值";
     return { id: "look", title: null, fields: [], note: null, picker: {
-      label: "画风", value: cur?.name ?? CUSTOM, tab: cur?.tab ?? tabs[0]!.id, tabs, items,
+      label: "画风", key: "look", value: cur?.name ?? CUSTOM, current: cur?.id ?? null, tree,
       hint: cur ? `画风：${cur.name}` : customHint,
     }, items: template && over.length ? [{ id: RESET_TEMPLATE, label: `都跟「${template.name}」`, hint: "改过的几格都去掉自己的值，重新跟这个画风模板（屏幕的几块不动）" }] : [] };
   }
@@ -187,8 +176,14 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       ...(known ? [] : [{ id: now.device, label: now.device, disabled: "这个程序不认识的模拟屏幕（跟屏幕的几块照「不模拟」画）" }]),
       ...(over.length ? [{ id: DEVICE_CUSTOM, label: "自定义", disabled: `照「${templateName(now.device)}」，改过：${over.map((b) => BLOCK_FIELDS.find((f) => f.block === b)?.label ?? b).join("、")}` }] : []),
     ];
+    const devNode = (d: (typeof DEVICES)[number]): InteractionPickerNode => ({ id: `${DEVICE_PICK}${d.id}`, label: templateName(d.id), hint: d.note });
+    const tree: InteractionPickerNode[] = [...DEVICES.filter((d) => !d.category).map(devNode),
+      ...DEVICE_CATEGORIES.map((c) => ({ id: `device.group.${c.id}`, label: c.name, children: DEVICES.filter((d) => d.category === c.id).map(devNode) }))];
+    const devCur = devices.find((d) => d.id === devValue) as { id: string; label: string; hint?: string; disabled?: string } | undefined;
     return { id: "template", title: null, note: null,
-      fields: [{ group: VIEW_SETTINGS_GROUP, key: DEVICE_KEY, def: choiceDef("模拟屏幕", devices, devValue), value: devValue },
+      picker: { label: "模拟屏幕", key: "device", value: devCur?.label ?? devValue, current: known && !over.length ? `${DEVICE_PICK}${now.device}` : null, tree,
+        hint: (over.length ? devCur?.disabled : devCur?.hint) ?? "" },
+      fields: [
         ...(now.device !== "none" ? [{ group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene) }] : [])],   // 全屏：和画风正交，存在视图的另一格
       items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${templateName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟这块模拟屏幕" }] : [] };
   }
@@ -294,6 +289,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     act(id) {
       if (id === VIEW_XRAY) { const on = !wb.view.get(XRAY, scene); wb.view.set(XRAY, on, scene); say(on ? "X 光：开" : "X 光：关"); return true; }
       if (id === VIEW_SETTINGS_WINDOW) { open = !open; return true; }
+      if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`模拟屏幕：${templateName(d.id)}`); } return true; }   // 换一台：它填的七块都重新跟它
       if (id.startsWith(LEAF)) { const l = leaves.get(id.slice(LEAF.length)); if (l) useLook({ preset: l.id }, l.name); return true; }   // 只写模板的名字：跟着模板
       if (id === RESET_TEMPLATE) { const now = look(), t = now.preset !== undefined ? lookTemplate(now.preset) : null; if (t) { wb.view.set(LOOK, followTemplate(now), scene); say(`画风：都跟「${t.name}」`); } return true; }
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
