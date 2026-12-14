@@ -11,9 +11,11 @@ import { MODE_ITEM, type ModeDisplay } from "./ui-interface.ts";
 
 /** 每个模式给人看的名字和图标。 */
 /** tool = 进这个模式拿哪一把（user 12-13「每个模式进去是选默认（鼠标，画笔），而不是记上次工具」）。 */
-export const MODE_FACES: { readonly [m in EditMode]: { readonly label: string; readonly icon: string; readonly tip: string; readonly tool: string } } = {
-  freeform: { label: "自由建模", icon: "kind-mesh", tip: "点、边、面", tool: "select" },
-  paint: { label: "绘制", icon: "pencil", tip: "在模型上画：画笔画在大纲窗图层页点着的那一层", tool: "paint_pen" },
+/** editOverlay = 这个模式里画不画编辑叠加层（正在编辑的那一层的编辑线、点、软边淡线，和选区的标记）：编辑拓扑的模式画，改像素的不画
+ *  （user 12-14：绘制时「本层的线也不应该显示」「点和软边淡线…对」「「编辑线画不画」只有一处：由模式决定」）。总接线照它交给渲染引擎（FrameInput.editOverlay）。 */
+export const MODE_FACES: { readonly [m in EditMode]: { readonly label: string; readonly icon: string; readonly tip: string; readonly tool: string; readonly editOverlay: boolean } } = {
+  freeform: { label: "自由建模", icon: "kind-mesh", tip: "点、边、面", tool: "select", editOverlay: true },
+  paint: { label: "绘制", icon: "pencil", tip: "在模型上画：画笔画在大纲窗图层页点着的那一层", tool: "paint_pen", editOverlay: false },
 };
 
 export interface ModeBarDeps {

@@ -744,9 +744,11 @@ export class Renderer3 implements RenderProvider {
       this.pbr.ground.layers.set(GROUND_LAYER); this.scene.add(this.pbr.ground);
     }
     this.perf.time("syncSource", () => this.syncSource());   // 取账：变了的那几份重拿（null = 全部重拿）
-    const fr = input.front?.() ?? null, frontKey = fr ? fr.map((x) => `${x.pool}#${x.id}`).sort().join("|") : "*";
-    const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.frameLookKey()}:${frontKey}`;
-    if (dk !== this.dressKey) { this.dressKey = dk; this.dress(fr ? new Set(fr.map((x) => `${x.pool}#${x.id}`)) : null); }
+    // 正在编辑的那一层（事实）和编辑叠加层开没开（模式定）：前者定共面时谁赢，两样一起定编辑线画在哪（user 12-14：front 退掉，「它和 editing 是同一个事实」）
+    const editing = input.editing?.() ?? null, editOverlay = input.editOverlay?.() ?? true;
+    const editKey = editing ? `${editing.pool}#${editing.id}` : null;
+    const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.frameLookKey()}:${editKey ?? "*"}:${editOverlay ? 1 : 0}`;
+    if (dk !== this.dressKey) { this.dressKey = dk; this.dress(editKey, editOverlay); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
     const raw = input.marks ? input.marks() : [];
     const marks = this.frameRecipe.facesAsEdges ? this.facesAsEdges(raw) : raw;   // 画风说选中的面画成边（Tron）：先换成边的标记
@@ -779,9 +781,10 @@ export class Renderer3 implements RenderProvider {
     const items = input.overlay ? input.overlay(octx) : [];
     this.overlayLines.sync(items.filter((it): it is OverlayLines => it.kind === "lines"), styled && this.lineStyleInUse() === "pixel", styled);   // 像素那条路：细线 = 1 像素 GL 线（和模型的边同一条规矩）
     this.overlayMarks.sync(items.filter((it) => it.kind !== "lines") as Exclude<OverlayItem, OverlayLines>[], this.dpr, styled ? this.styledK() : 1, styled);
-    const editing = input.editing?.() ?? null;   // 正在编辑的那一层（上岸表第 110 件）：点和软边淡线归画风，不走标记
-    this.syncPoints(marks, editing, input.pointLook ? input.pointLook(octx) : null, styled ? this.styledK() : 1);   // 点（上岸表第 102 件）：样子问画风，量尺和叠加层的点同一套
-    this.syncSoftEdges(editing, input.softEdgeLook ? input.softEdgeLook(octx) : null, styled);
+    // 正在编辑的那一层（上岸表第 110 件）：点和软边淡线的样子归画风，不走标记；编辑叠加层关着（绘制模式）= 不画
+    const overlayAt = editOverlay ? editing : null;
+    this.syncPoints(marks, overlayAt, input.pointLook ? input.pointLook(octx) : null, styled ? this.styledK() : 1);   // 点（上岸表第 102 件）：样子问画风，量尺和叠加层的点同一套
+    this.syncSoftEdges(overlayAt, input.softEdgeLook ? input.softEdgeLook(octx) : null, styled);
 
     const t0 = performance.now();
     const info3 = this.renderer.info;
@@ -1255,11 +1258,15 @@ export class Renderer3 implements RenderProvider {
     this.sphereCache = out; this.sphereGen = this.contentGen;
     return out;
   }
-  /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 共面时赢不赢（front）挑材质和几何。front = null = 都一样（都当赢的那一层）。 */
-  private dress(front: Set<string> | null): void {
+  /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 是不是正在编辑的那一层挑材质和几何。editKey = null = 没有在编辑的（都当共面时赢的那一层）。
+   *  线有两种、两个主人、互不借用（user 12-14）：画风的线 = 画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）；
+   *  编辑线 = 编辑叠加层开着时正在编辑的那一层的边，用标准的线材质（不借画风的），像素画风里走 1 像素线那条路（= 像素化）；那一层两样都要画时画编辑线。 */
+  private dress(editKey: string | null, editOverlay: boolean): void {
     for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
       n.root.visible = true;
-      const isFront = !front || front.has(`${pool}#${g.ids[i]}`);   // 深度优先级档：共面时赢的那一层（面 DEPTH.face，别的 DEPTH.faceOther）
+      const key = `${pool}#${g.ids[i]}`;
+      const isFront = !editKey || key === editKey;   // 深度优先级档：共面时赢的那一层 = 正在编辑的那一层（面 DEPTH.face，别的 DEPTH.faceOther）
+      const editLines = editOverlay && key === editKey;   // 这一份画编辑线
       const paper = this.frameRecipe.material.shade === "flat" ? this.paper : null;   // 平涂（剪纸）：纸的那组材质，深度偏移档照旧
       const tron = this.frameRecipe.material.shade === "rim" ? this.tron : null;      // 轮廓光的面（Tron）：深色面；选中面被拉向选中的边的颜色
       const glow = this.frameRecipe.material.glow ? this.tron : null;                   // 发光的线（Tron）：和面分开（画风工单第 2 刀）
@@ -1268,15 +1275,16 @@ export class Renderer3 implements RenderProvider {
       const F = g.faces, showPlain = !!F && F.count > 0;
       n.plain.geometry = showPlain ? F!.geo : this.emptyGeo; n.plain.visible = showPlain;
       n.plainSrc = n.plain.geometry; n.plainMat = n.plain.material; n.markKey = "\u0000";   // 标记下一帧按新的源几何重分段
-      // 边：画不画线（ai-docs/20261029-edge-display-scenarios.md）：线稿线归画风（all / none），赢的那一层的结构线任何画风都画
-      const edgesMode = this.frameRecipe.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && (edgesMode === "all" || isFront);
+      // 边：画不画线（ai-docs/20261029-edge-display-scenarios.md）：画风的线归画风（all / none）；编辑线 = 编辑叠加层开着时正在编辑的那一层，任何画风都画
+      const edgesMode = this.frameRecipe.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && (edgesMode === "all" || editLines);
       const thickLines = !!Lg && Lg.instanced;
       if (thickLines) { n.thick.geometry = Lg!.geo; n.thick.visible = showL; n.pixel.visible = false; }
       else { n.pixel.geometry = hasL ? Lg!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }
-      n.thick.material = glow ? glow.lineThick : this.edgeMat; n.pixel.material = glow ? glow.linePixel : this.pixelMat;
+      const lookGlow = editLines ? null : glow;   // 编辑线不借画风的发光线
+      n.thick.material = lookGlow ? lookGlow.lineThick : this.edgeMat; n.pixel.material = lookGlow ? lookGlow.linePixel : this.pixelMat;
       n.thickMat = n.thick.material; n.pixelMat = n.pixel.material;
       // 被挡住的边（edgeHidden 标记，刀 d）：同一份线几何再画一遍、深度大于才画；显不显示由标记定（syncMarks），这里只备好几何 / 材质
-      n.xthick.material = glow ? glow.hiddenThick : this.hiddenThickMat; n.xpixel.material = glow ? glow.hiddenPixel : this.hiddenPixelMat; n.xpixelMat = n.xpixel.material;
+      n.xthick.material = lookGlow ? lookGlow.hiddenThick : this.hiddenThickMat; n.xpixel.material = lookGlow ? lookGlow.hiddenPixel : this.hiddenPixelMat; n.xpixelMat = n.xpixel.material;
       n.xthick.geometry = n.thick.geometry; n.xpixel.geometry = n.pixel.geometry;
       n.linesVisible = showL; n.thickLines = thickLines; n.xthick.visible = false; n.xpixel.visible = false; n.pixelSrc = n.pixel.geometry;
       if (n.thickOwn) this.dropThickOwn(n);

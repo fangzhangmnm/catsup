@@ -44,16 +44,18 @@ export interface FrameInput {
   readonly grid?: { readonly frame: Frame3; readonly ladder: readonly number[] } | null;
   /** 标记（选中 / 悬停的面 / 边换材质槽）；取完账之后才调；不给 = 没有。 */
   readonly marks?: () => readonly Mark[];
-  /** 共面时赢的那几个摆放；不给 = 都一样。 */
-  readonly front?: () => readonly { readonly pool: PoolId; readonly id: number }[];
   /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
   readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
   /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.marks = 这一帧选中的那一套标记色：画风写明、视图「选中色」可以整组换）。
    *  不给 = 不画点（引擎里没有点的缺省样子）。 */
   readonly pointLook?: (ctx: OverlayCtx) => Readonly<Record<PointSlot, PointLook>>;
   /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。
-   *  这一层的全部点照 pointLook.point 画，软边照 softEdgeLook 画；别的摆放不画点、软边照旧只在转成外轮廓时画。 */
+   *  只说是哪一层（事实）。共面时它赢（面的深度偏移档）；编辑叠加层开着时，这一层的编辑线、全部点（pointLook.point）、软边淡线（softEdgeLook）画在它上面。
+   *  2026-12-14 起没有 front 了（user：「它和 editing 是同一个事实」），共面时谁赢由这一格推出来。 */
   readonly editing?: () => { readonly pool: PoolId; readonly id: number } | null;
+  /** 编辑叠加层开没开（user 12-14：编辑线和画风的线「两种线，两个主人，互不借用」；画不画由模式定）：开 = 正在编辑的那一层画编辑线、点、软边淡线；
+   *  关 = 都不画，那一层的线和别的摆放一样只跟画风。不给 = 开。选区的标记由给的人自己照同一格交不交，引擎不管。 */
+  readonly editOverlay?: () => boolean;
   /** 软边淡线长什么样（上岸表第 110 件）：由画风给；交回 null 或不给 = 这个画风不画软边淡线。 */
   readonly softEdgeLook?: (ctx: OverlayCtx) => SoftEdgeLook | null;
 }
