@@ -74,8 +74,8 @@ function roundOnEdge(M: M34, d: V3, t: number, step: number): number {
   return near ? r : 1 - r;
 }
 function stopOfHit(ctx: ToolCtx, V: MeshView, h: PickHit | null, stepLen: number | null = null): Stop | null {
-  const sc = ctx.scene, layer = ctx.layer;
-  if (!h || !sc || h.locked || h.asset !== layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
+  const layer = ctx.layer;
+  if (!h || h.locked || h.asset !== layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
   // 这一下点中的那一次出现的矩阵（点在修改器算出来的那一半上 = 乘过位移换算的；底座给，2026-12-09）：每个刀点各自换回存着的坐标
   const om = ctx.occurrenceMatrix(h), M: M34 | null = om ? Array.from(om) : null;
   if (!M) return null;
@@ -266,8 +266,8 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
 
 /** 光标下的那条边：点在边上 = 它；点在面上 = 这张面里屏幕上离光标最近的那条；点在点上 = 连着它的边里离光标最近的那条。 */
 function edgeUnder(ctx: ToolCtx, V: MeshView, at: PointerSample): { edge: number; M: M34 } | null {
-  const sc = ctx.scene, h = ctx.pick(at);
-  if (!h || !sc || h.locked || h.asset !== ctx.layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
+  const h = ctx.pick(at);
+  if (!h || h.locked || h.asset !== ctx.layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
   const om = ctx.occurrenceMatrix(h);   // 点中的那一次出现画在世界里用的矩阵：量屏幕上的距离、画预览都在光标所在的那一半（user 2026-12-10「只画在光标所在的那一半」）
   if (!om) return null;
   const M: M34 = Array.from(om);

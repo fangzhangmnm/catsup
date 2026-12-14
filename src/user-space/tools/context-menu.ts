@@ -118,7 +118,7 @@ const COLS = 4;
 /** 不分引擎的那几项：删除（空处 = 有东西选着才交）；点在孩子上 = 进到它里面、藏起；空处 = 添加、退一层、全部显示、缩放到全部。 */
 export function baseContextItems(ctx: ToolCtx, on: ContextTarget): SelectionWindowItem[] {
   const lp = ctx.layerPath, sel = ctx.selection;
-  const any = on !== "self" || sel.point.length + sel.edge.length + sel.face.length > 0 || (ctx.scene?.selected.length ?? 0) > 0;
+  const any = on !== "self" || sel.point.length + sel.edge.length + sel.face.length > 0 || ctx.scene.selected.length > 0;
   const out: SelectionWindowItem[] = any ? [{ id: "delete", label: "删除", hint: keyTextOf("delete"), action: "delete" }] : [];
   if (on === "child") {
     // 弹之前点中的那个孩子已经成为 Active Selection（没选着 = 先只选它；选着 = 设成 Active）：「进到里面」进的就是它，动作名里不带参数

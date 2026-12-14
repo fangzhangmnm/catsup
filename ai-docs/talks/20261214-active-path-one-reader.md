@@ -1,6 +1,6 @@
 # 「现在在哪一层」只有一处读法
 
-> created 2026-12-14 by Claude Fable 5.2 · as-of v0.23.103 · 状态：第一刀做了（v0.23.103）；第二刀 user 定了要做，没做
+> created 2026-12-14 by Claude Fable 5.2 · as-of v0.23.103 · 状态：第一刀做了（v0.23.103）；第二刀做了（2026-12-14，合进本地 main，没推、没升号）
 
 ## 事故
 
@@ -34,7 +34,7 @@ user：「好，思考一下这次事故揭露了什么比较深层次的问题 
 - 测试 `test/active-path.test.ts`：撤销之后在外面一层、单击不抛；重做又在里面；守卫 = 新程序里 `get(ACTIVE_PATH` 只出现在 `active-path.ts`。
 - 没测的：回到文件的样子、从大纲窗删掉或者炸开所在的那一层（走的是同一个读法，没有单独的用例）。
 
-## 第二刀的施工单（没做；Claude Fable 5.2 写给施工的会话）
+## 第二刀的施工单（做了；Claude Fable 5.2 写给施工的会话）
 
 意图：工具、手势、右键的项拿到的上下文（`ToolCtx`，`src/user-space/tools/tool.ts`）里，「场景」和「现在这一层」不再可能是空。第一刀之后，场景读得出来时现在这一层一定走得通；剩下唯一会空的情况是场景本身读不出来，这一种只在底座一处挡住，不交给每把工具各自想。不改行为。
 
@@ -48,3 +48,13 @@ user：「好，思考一下这次事故揭露了什么比较深层次的问题 
 不做的：不动「选」（`src/systems/select/`）和任何系统层的东西；不动 `active-path.ts` 的读法；不顺手整理别的。拿不准一处分支删了行为变不变 = 留着、在工单这一节末尾记一行。
 
 验法：类型检查 + `npm test` 绿；不新写测试（`test/active-path.test.ts` 已经在）。筑基类的整理：`bash scripts/ship-main.sh <分支> --local` 合进 main 就停，不升号、不推开发版。收工时在这一节末尾写一行：跑了哪一档、结果、在哪个提交上。
+
+### 第二刀做出来的样子（2026-12-14，Claude Opus 5.5）
+
+- `ToolCtx.scene` = `EditorScene`，`ToolCtx.layer` = `Guid`。底座 `ctxOf` 读不出场景 = 抛，`assetAtPath` 交回 null = 抛（说有人绕过了 `active-path.ts`）。
+- 底座的入口（`pointer`、`enterShortcutTool`、`key`、`confirm`、`secondary`、`context`、`keyItems`、`gestureKey`、`gestureWheel`、`setOption`、`setSnap`、`axisEdit`、`retypeLast`）开头问 `noScene()`：造不出来 = 手势开着就取消、这一下什么都不做、提示行说 `NO_SCENE`「这里没有能读的编辑器场景」（从 `default-selection.ts` 搬到 `base.ts`，导出，全仓只这一个字符串）。把手、小页那一栏（`pullHandles`）造不出来 = 不出。`cancel`、`setTool`、`layerChanged` 不碰上下文，不查。
+- 动作门 `actions.ts`：`run` 开头查一次场景（撤销、重做照做），过了门 `sceneNow()`、`layerNow()`、`selNow()` 都有值；各个动作里「现在这一层走不通」的分支和那一句都删了，全选的 try/catch 也删了（`wholeLayerCalls` 只在路走不通时抛）。`layerAsset()`、`optionContext()`、`anySelected()` 是交互内核问的读法，场景读不出来照旧交 null / 空。
+- 大纲窗的图层页、UV 的读数在 `layerAsset()` 交 null 时说的那一句换成 `NO_SCENE`（现在 null 只剩场景读不出来这一种）。
+- 删掉的分支：`tools/` 里 `default-selection.ts`、`area-select.ts`、`hierarchy-items.ts`、`origin.ts`、`transform.ts`、`paint/brush.ts`、`preselect.ts`、`context-menu.ts`；`freeform/tools/` 里 `create.ts`、`erase.ts`、`extrude.ts`、`inset.ts`、`knife.ts`、`layer-points.ts`、`shrink-fatten.ts`。
+- 没动：`LastStepEdit.repeat` 的 `layer: Guid | null`（马后炮模块的口，不在 `ToolCtx` 里）；物件设置窗口自己的读法（注释里还写着「走不通」）；`kernel.ts` 第一刀那一句。
+- 验：`npm run typecheck` 过；`npm test`（一分钟那一档）1136 过、0 红、红线守卫过、画画内核 655 过；提交 = 分支 `active-path-2` 合进本地 main 的那一个（下一行）。

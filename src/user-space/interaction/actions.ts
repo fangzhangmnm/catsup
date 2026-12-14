@@ -14,7 +14,7 @@ import { partFlagCalls, selectionAt, selectionView, wholeLayerCalls } from "../.
 import { pickAt } from "../../systems/pick/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
-import type { ToolBase, ToolDoc } from "../tools/base.ts";
+import { NO_SCENE, type ToolBase, type ToolDoc } from "../tools/base.ts";
 import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
@@ -97,7 +97,7 @@ export interface Actions {
   /** 工具选项露不露要看的上下文里，文档那一侧的几格（声明里的 when；绘制工单第 19 刀）：这一层选区的样子（点 / 边 / 面 / 空）、
    *  这一层的 image_mapping 里有没有带 image 的项。工作台那一格交互内核自己有。 */
   optionContext(): Omit<OptionContext, "mode">;
-  /** 现在在的这一层摆的定义；走不通 = null（顶栏的 paint target 读它的 image_mapping；绘制工单第 22 刀）。 */
+  /** 现在在的这一层摆的定义；编辑器场景读不出来 = null（大纲窗的图层页、UV 的读数读它的 image_mapping；绘制工单第 22 刀）。 */
   layerAsset(): Guid | null;
 }
 
@@ -105,11 +105,16 @@ export interface Actions {
 export interface ImmediateItem { readonly id: string; readonly label: string; calls?(): readonly ApiCall[]; lastStepEdit?(): LastStepEdit | null; dialog?(): LastStepEdit | null; afterDone?(): void }
 export function openActions(d: ActionDeps): Actions {
   const { doc, scene, base, wb, snap } = d;
-  const sceneNow = () => readEditorScene(doc.reader, scene);
+  // 进门处查一次场景（「现在在哪一层」第二刀，2026-12-14）：run 开头场景读不出来 = 除了撤销、重做什么都不做，提示行说底座那一句（NO_SCENE）。
+  //   过了门：sceneNow、layerNow、selNow 都有值；现在这一层走不通 = 抛（读法只有 active-path.ts 一处，它保证走得通）。
+  const sceneReadable = (): boolean => readEditorScene(doc.reader, scene) !== null;
+  const sceneNow = () => { const sc = readEditorScene(doc.reader, scene); if (!sc) throw new Error("actions: the editor scene cannot be read (run checks it at the door)"); return sc; };
   /** 现在在哪一层：只问 active-path.ts 的那一处读法（视图里存着的那一格上走得通的最长一段）。 */
   const layerPath = (): readonly string[] => activePath(doc.reader, wb, scene);
-  const layerNow = (): Guid | null => { const sc = sceneNow(); return sc ? assetAtPath(doc.reader, sc.root, layerPath()) : null; };
-  const world = () => { const sc = sceneNow()!; return snap.world(sc.root, layerPath()); };
+  const layerNow = (): Guid => { const ap = layerPath(), g = assetAtPath(doc.reader, sceneNow().root, ap); if (g === null) throw new Error(`actions: the layer path [${ap.join(", ")}] does not lead anywhere (someone read the active path around active-path.ts)`); return g; };
+  /** 这一层的选区（过了门一定读得出）。 */
+  const selNow = (): Sel => { const s = selectionView(doc.reader, scene, layerPath()); if (!s) throw new Error("actions: the editor scene cannot be read (run checks it at the door)"); return s; };
+  const world = () => snap.world(sceneNow().root, layerPath());
   /** 这一层（路径 = active_path）锁着没有（不能改）。 */
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
   /** 一步：跑、照命令说的话说一句。被拒 = 什么都不变、说 refused。 */
@@ -141,21 +146,16 @@ export function openActions(d: ActionDeps): Actions {
   function selectStep(more: boolean): void {
     if (base.state.gesture) return;
     const layer = layerNow(), label = more ? "扩选" : "缩选";
-    if (!layer) { d.say("扩选 / 缩选：现在这一层走不通"); return; }
     // 命令认不出这一层的几何 = 抛（不按表名猜：模块的边）
     step([{ name: more ? "mesh.select_more" : "mesh.select_less", args: { asset: layer } }], label, { done: more ? "扩选了一圈" : "缩选了一圈", unchanged: more ? "扩选：没有能再扩的" : "缩选：没有能再缩的", refused: "扩选 / 缩选：这一层不是自由建模的网格" });
   }
   function selectWhole(op: "all" | "none" | "invert"): void {
     if (base.state.gesture) return;
     const sc = sceneNow();
-    if (!sc) { d.say(`${WHOLE_LABEL[op]}：现在这一层走不通`); return; }
-    let calls: readonly ApiCall[];
     // 选不选得中照摆放表：画着并且能选（藏着的不在拾取的世界里，点不中，这里也不选）。按一下才过一遍整个场景。
     const pl = placementsOf(doc, sc.root), sp = pl.scene(), ok = new Set<string>();
     sp.rows.forEach((id, k) => { if ((sp.mask[k] & (DRAWN | SELECTABLE)) === (DRAWN | SELECTABLE)) ok.add(pl.table.path(id).join("/")); });
-    try { calls = wholeLayerCalls(doc.reader, scene, layerPath(), op, (path) => ok.has(path.join("/"))); }
-    catch (err) { d.say(`${WHOLE_LABEL[op]}：现在这一层走不通`); console.warn("wholeLayerCalls refused:", err); return; }
-    step(calls, WHOLE_LABEL[op]);
+    step(wholeLayerCalls(doc.reader, scene, layerPath(), op, (path) => ok.has(path.join("/"))), WHOLE_LABEL[op]);
   }
 
   // ---------- 软选择：O = 开关、[ ] = 半径乘 / 除 1.1（Blender 滚轮调半径的倍数）。值 = 移动 / 旋转 / 缩放共用的那一行 ----------
@@ -171,8 +171,7 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 删除（Delete / Backspace）、X 的小菜单 ----------
   function remove(kind: "delete" | "dissolve"): void {
-    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
-    if (!s || !layer) { d.say("删除：现在这一层走不通"); return; }
+    const s = selNow(), layer = layerNow();
     const parts = kind === "delete" ? directParts(s) : [];
     if (!hasRows(s) && !parts.length) { d.say(kind === "delete" ? "删除：没有选中的" : "溶解：没有选中的点、边、面"); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
@@ -181,8 +180,8 @@ export function openActions(d: ActionDeps): Actions {
     step(calls, kind === "delete" ? "删除" : "溶解", { done: kind === "delete" ? "删除了选中的" : "溶解了选中的" });
   }
   function deleteMenu(): void {
-    const s = selectionView(doc.reader, scene, layerPath());
-    if (!s || (!hasRows(s) && !directParts(s).length)) { d.say("删除：没有选中的"); return; }
+    const s = selNow();
+    if (!hasRows(s) && !directParts(s).length) { d.say("删除：没有选中的"); return; }
     d.menu([
       { id: "delete", label: "删除", ...(keyTextOf("delete") ? { hint: keyTextOf("delete")! } : {}), run: () => remove("delete") },
       { id: "dissolve", label: "溶解", hint: "只对点、边、面", ...(hasRows(s) ? {} : { disabled: "没有选中的点、边、面" }), run: () => remove("dissolve") },
@@ -191,8 +190,8 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 造面（F） ----------
   function makeFace(): void {
-    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
-    if (!s || !layer || !hasRows(s)) { d.say("造面：先选几个点、边"); return; }
+    const s = selNow(), layer = layerNow();
+    if (!hasRows(s)) { d.say("造面：先选几个点、边"); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     // 做不成时造面的算法自己带了人话原因（make-face.ts 的 why）：照实说那一句，不只报代号（UX 表第 40 件查 F「时灵时不灵」：
     //   常见的选法都做得成，做不成的那几种以前提示行只显示「造面（facesGiven）」这样的代号，看上去像按了没反应）。
@@ -205,8 +204,8 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 选连着的一块（L / Shift+L） ----------
   function linked(off: boolean): void {
-    const at = d.cursorAt(), sc = sceneNow(), layer = layerNow();
-    if (!at || !sc || !layer) { d.say("选连着的：先把光标放到画布上"); return; }
+    const at = d.cursorAt(), layer = layerNow();
+    if (!at) { d.say("选连着的：先把光标放到画布上"); return; }
     const w = world(), kinds = pickKindsOf(toolRow(base.state.tool, wb.config.get));
     const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), shares: PICK_SHARES.point, xray: wb.view.get(XRAY, scene), ...(kinds ? { kinds } : {}) });   // X 光开着 = 不判遮挡（同底座的点选）
     if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, layerPath())) { d.say("选连着的：光标下没有这一层的点、边、面"); return; }
@@ -217,12 +216,11 @@ export function openActions(d: ActionDeps): Actions {
   // ---------- 选相似（Shift+G：弹菜单，按选区里有的几种图元分节）、非流形、镜像 ----------
   /** 一条选择命令 = 一步；没变说一句。 */
   function selectOp(calls: readonly ApiCall[], label: string): void {
-    if (!layerNow()) { d.say(`${label}：现在这一层走不通`); return; }
     step(calls, label, { refused: `${label}：这一层不是自由建模的网格` });
   }
   function similarMenu(): void {
-    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
-    if (!s || !layer || !hasRows(s)) { d.say("选相似：先选几个点、边或面"); return; }
+    const s = selNow(), layer = layerNow();
+    if (!hasRows(s)) { d.say("选相似：先选几个点、边或面"); return; }
     const doms = (["point", "edge", "face"] as const).filter((k) => s[k].length > 0);
     d.menu(doms.flatMap((k) => SIMILAR_MENU[k].map((m, i): MenuRow => ({ id: m.type, label: m.label, ...(i === 0 && doms.length > 1 ? { sectionBefore: `相似的${DOM_LABEL[k]}` } : {}), run: () => selectOp([similarCall(layer, m.type)], "选相似") }))));
   }
@@ -256,11 +254,11 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 归引擎的键：M 合并（弹小菜单）、J 连线（直接做）；项由引擎交（底座 keyItems → 自由建模 freeformKeyItems），和右键菜单里的是同一份 ----------
   function engineKey(action: string): void {
-    const at = d.cursorAt(), s = selectionView(doc.reader, scene, layerPath()), name = action === "merge.menu" ? "合并" : "连线";
+    const at = d.cursorAt(), s = selNow(), name = action === "merge.menu" ? "合并" : "连线";
     if (!at) { d.say(`${name}：先把光标放到画布上`); return; }
     const items = base.keyItems(at, action);
     if (!items) { d.say(`${name}：这一层不是自由建模的网格`); return; }
-    if (!s || !hasRows(s)) { d.say(`${name}：先选几个点`); return; }
+    if (!hasRows(s)) { d.say(`${name}：先选几个点`); return; }
     if (lockedAt(s.layerPath)) { d.say("这一层锁着，不能改"); return; }
     const go = (it: (typeof items)[number]) => (): void => item(it);
     if (action === "merge.menu") { d.menu(items.map((it, i): MenuRow => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(i === 0 ? { sectionBefore: name } : {}), run: go(it) }))); return; }
@@ -292,8 +290,7 @@ export function openActions(d: ActionDeps): Actions {
 
   // ---------- 藏（H）/ 藏起没选中的（Shift+H）/ 全部显示（Alt+H）：这一层的直接部件 ----------
   function hide(which: "selected" | "others" | "showAll"): void {
-    const s = selectionView(doc.reader, scene, layerPath()), layer = layerNow();
-    if (!s || !layer) { d.say("现在这一层走不通"); return; }
+    const s = selNow(), layer = layerNow();
     const ps = partsOf(doc.reader, layer), all = ps === "unreadable" ? [] : ps, sel = new Set(directParts(s));
     const hiddenNow = (g: string, ref: Guid) => hiddenOf(effectiveProperty(doc.reader, layer, g, ref, HIDDEN));   // 物体的眼睛 = property hidden（自己一格，不和别的开关住在一起）
     const chosen = which === "showAll" ? all.filter((p) => hiddenNow(p.guid, p.asset.ref)) : which === "selected" ? all.filter((p) => sel.has(p.guid)) : all.filter((p) => !sel.has(p.guid) && !hiddenNow(p.guid, p.asset.ref));
@@ -313,11 +310,11 @@ export function openActions(d: ActionDeps): Actions {
   /** 缩放：selection = 选区；layer = 现在这一层里的全部（这一层自己和它下面的；根上 = 整个场景）；scene = 整个场景，不管在哪一层。 */
   function zoom(to: "selection" | "layer" | "scene"): void {
     const toSelection = to === "selection";
-    const w = world(), s = selectionView(doc.reader, scene, layerPath()), pts: { x: number; y: number; z: number }[] = [];
+    const w = world(), s = selNow(), pts: { x: number; y: number; z: number }[] = [];
     const push = (k: number, i: number) => { const M = w.matrix(k), P = w.shape(k).points.position, x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2]; pts.push({ x: M[0] * x + M[1] * y + M[2] * z + M[3], y: M[4] * x + M[5] * y + M[6] * z + M[7], z: M[8] * x + M[9] * y + M[10] * z + M[11] }); };
     // 缩放到全部 = 现在这一层里的全部（这一层自己和它下面的；根上 = 整个场景）。user 2026-12-11：「zoom to fit应该是当前层级」
     if (!toSelection) { const L = to === "scene" ? [] : layerPath(); for (let k = 0; k < w.count; k++) { const pk = w.path(k); if (pk.length >= L.length && L.every((x, i) => x === pk[i])) for (let i = 0; i < w.shape(k).points.count; i++) push(k, i); } }
-    else if (s) {
+    else {
       const k = w.find(s.layerPath);
       if (k >= 0) {
         const sh = w.shape(k), P = new Set(s.point), E = new Set(s.edge), F = new Set(s.face), use = new Set<number>();
@@ -333,7 +330,7 @@ export function openActions(d: ActionDeps): Actions {
     d.say(toSelection ? "缩放到选区" : to === "scene" ? "缩放到整个场景" : "缩放到全部");
   }
   /** 有选中的东西没有（这一层的点、边、面，或者选着的部件）。 */
-  const anySelected = (): boolean => { const v = selectionView(doc.reader, scene, layerPath()); return !!v && (hasRows(v) || v.parts.length > 0); };   // 只算这一层的（2026-12-07：别的层留着的选区不看）
+  const anySelected = (): boolean => { if (!sceneReadable()) return false; const v = selNow(); return hasRows(v) || v.parts.length > 0; };   // 只算这一层的（2026-12-07：别的层留着的选区不看）
 
   return {
     step: (calls, label, edit, said) => step(calls, label, said ?? {}, edit),
@@ -341,6 +338,7 @@ export function openActions(d: ActionDeps): Actions {
     run(action, label, entry) {
       const a = action, gesture = base.state.gesture !== null;
       if (a === "undo" || a === "redo") { undoRedo(a === "redo"); return true; }
+      if (!sceneReadable()) { d.say(NO_SCENE); return true; }   // 进门处查一次场景（撤销、重做照做：文档可能撤回读得出的样子）
       if (a === "select.more" || a === "select.less") { selectStep(a === "select.more"); return true; }
       if (a === "select.all" || a === "select.none" || a === "select.invert") { selectWhole(a === "select.all" ? "all" : a === "select.none" ? "none" : "invert"); return true; }
       if (a === "soft.toggle" || a === "soft.smaller" || a === "soft.bigger") { softKey(a); return true; }
@@ -379,7 +377,7 @@ export function openActions(d: ActionDeps): Actions {
         case "delete.menu": deleteMenu(); return true;
         case "dissolve": remove("dissolve"); return true;   // 右键菜单「溶解」（UX 表第 42 件；键盘上在 X 的小菜单里）
         case "layer.enterActive": {   // 右键点在孩子上「进到这个部件里」（UX 表第 42 件）：进 Active Selection 那个部件（弹菜单之前已经设成点中的那一个）；另一个入口 = 双击部件（user 12-07 改回），写视图，不是命令、不占撤销步
-          const sc = sceneNow(), lp = layerPath(), a = sc?.active;
+          const lp = layerPath(), a = sceneNow().active;
           if (!a || a.length !== lp.length + 1 || !same(a.slice(0, lp.length), lp)) { d.say("进到部件里：这一层没有 Active 的部件"); return true; }
           wb.view.set(ACTIVE_PATH, [...a], scene); d.say("进到这个部件里"); return true;
         }
@@ -395,8 +393,8 @@ export function openActions(d: ActionDeps): Actions {
         case "create.menu": createMenu(); return true;
         case "merge.menu": case "mesh.connect": engineKey(a); return true;   // M、J（2026-12-02）
         case "component.make": case "component.explode": case "component.mergeInto": case "component.separate": hierarchyKey(a); return true;   // G / Ctrl+G、Ctrl+Shift+G、Ctrl+J（2026-12-06）
-        case "select.nonManifold": { const g = layerNow(); if (g) selectOp([{ name: "mesh.select_non_manifold", args: { asset: g } }], "选非流形"); else d.say("选非流形：现在这一层走不通"); return true; }
-        case "select.mirror": { const g = layerNow(); if (g) selectOp([{ name: "mesh.select_mirror", args: { asset: g } }], "镜像选"); else d.say("镜像选：现在这一层走不通"); return true; }
+        case "select.nonManifold": selectOp([{ name: "mesh.select_non_manifold", args: { asset: layerNow() } }], "选非流形"); return true;
+        case "select.mirror": selectOp([{ name: "mesh.select_mirror", args: { asset: layerNow() } }], "镜像选"); return true;
         case "hide": hide("selected"); return true;
         case "hide.others": hide("others"); return true;
         case "show.all": hide("showAll"); return true;
@@ -411,7 +409,7 @@ export function openActions(d: ActionDeps): Actions {
           if (base.state.shortcutTool) return false;   // 进着快捷工具（还没按下）= 交给底座退出（UX 表第 40 件）
           if (base.state.axisEdit || base.state.customFrame) return false;   // 等着改轴、改过轴 = 交给底座（Esc 先丢这些，再退一层；UX 表第 76 件）
           const lp = layerPath();
-          if (!sceneNow() || lp.length === 0) return false;
+          if (lp.length === 0) return false;
           wb.view.set(ACTIVE_PATH, lp.slice(0, -1), scene);   // 退一层 = 写视图，不是命令、不占撤销步（上岸表第 125 件）
           d.say("退了一层"); return true;
         }
@@ -420,11 +418,12 @@ export function openActions(d: ActionDeps): Actions {
       return false;
     },
     anySelected,
-    layerAsset: () => layerNow(),
+    layerAsset: () => (sceneReadable() ? layerNow() : null),
     optionContext: () => {
+      if (!sceneReadable()) return { selection: selectionShape(null), layerHasImage: false };
       const g = layerNow();
-      return { selection: selectionShape(selectionView(doc.reader, scene, layerPath())),
-        layerHasImage: g !== null && readImageMapping((doc.reader.find(g, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]).some((r) => r.image !== null) };
+      return { selection: selectionShape(selNow()),
+        layerHasImage: readImageMapping((doc.reader.find(g, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]).some((r) => r.image !== null) };
     },
   };
 }

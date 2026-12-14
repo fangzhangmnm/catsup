@@ -21,8 +21,8 @@ export function invM(m: M34): M34 {
 
 /** 这一层的几何：这一份摆放的矩阵。不是自由建模的几何 = null。 */
 export function layerGeom(ctx: ToolCtx): { layer: Guid; M: M34 } | null {
-  const layer = ctx.layer, sc = ctx.scene;
-  if (!layer || !sc || !ctx.reader.table(layer, "point")) return null;
+  const layer = ctx.layer;
+  if (!ctx.reader.table(layer, "point")) return null;
   if (!meshViewOf(ctx.reader, layer)) return null;
   // 这一层摆在世界里的矩阵：先问底座（ctx.activeMatrix；起手在修改器算出来的那一半上时，底座交的是乘过位移换算的那一个——修改器工单第 4 刀，工具自己不用知道），
   //   底座说没有这一行（根）再问吸附的世界里那一份（第五十五刀），都没有 = 单位阵。

@@ -52,10 +52,10 @@ export const SHRINK_FATTEN_TOOL: ToolClass = {
 function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
   const G = layerGeom(ctx), view = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
-  const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
+  const { layer, M } = G, sel = ctx.selection;
   const hasSel = sel.point.length + sel.edge.length + sel.face.length > 0;
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);
-  const own = hit !== null && sc !== null && hit.asset === layer && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
+  const own = hit !== null && hit.asset === layer && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   const inSel = own && (hit.domain === "point" ? sel.point : hit.domain === "edge" ? sel.edge : sel.face).includes(hit.row);
   let t: Target, adopt: readonly ApiCall[] = [];
   if (own && !inSel) {   // 按在选区外的东西上 = 膨胀它，选区先换成它（同挤出）

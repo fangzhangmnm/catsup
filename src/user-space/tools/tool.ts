@@ -97,14 +97,14 @@ export interface ToolCtx {
   /** 依赖图（派生数据，只读）：谁指着谁、几样东西指着它（部件引擎工单第 7 刀：右键的「做成唯一」只在别处还有人摆着那个定义时出）。 */
   readonly dependency: DepReads;
   readonly sceneGuid: Guid;
-  /** 编辑器场景读出来的（选了哪些部件）；读不出 = null。 */
-  readonly scene: EditorScene | null;
+  /** 编辑器场景读出来的（选了哪些部件）。读不出来的时候底座不造上下文（工具里不用想这一种）。 */
+  readonly scene: EditorScene;
   /** 现在在哪一层（工作台的视图里那一格；上岸表第 125 件）：从根下来的一串部件的 guid，[] = 根。 */
   readonly layerPath: readonly string[];
   /** 进到 / 退到 path 那一层 = 写视图（不是命令、不进撤销）。 */
   setLayerPath(path: readonly string[]): void;
-  /** 现在这一层是哪一样东西；走不通 = null。 */
-  readonly layer: Guid | null;
+  /** 现在这一层是哪一样东西（读法只有 src/user-space/interaction/active-path.ts 一处，场景读得出来时一定走得通）。 */
+  readonly layer: Guid;
   /** 这一层的 Selection：这一层自己的图元（行号），和选着的直接部件（guid，照主人的部件清单的先后；问「选」的 selectionAt；部件引擎工单第 6 刀）。 */
   readonly selection: { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[]; readonly parts: readonly string[] };
   /** 现在这一层摆在世界里的矩阵（3 × 4，occurrence 的表上 activePath 那一行的 matrix；藏着的照样有行、照样交）。

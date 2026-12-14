@@ -236,7 +236,7 @@ export const CREATE_TOOL: ToolClass = {
     hover(ctx, at) {
       const clear = (why: string): void => { ctx.mark(null); ctx.guides([]); ctx.hint(why); };
       const layer = ctx.layer;
-      if (!layer || !ctx.scene || !meshViewOf(ctx.reader, layer)) { clear("拉出：只在自由建模（网格体）里"); return; }
+      if (!meshViewOf(ctx.reader, layer)) { clear("拉出：只在自由建模（网格体）里"); return; }
       const kind = String(ctx.config.options.kind) as PrimitiveKind, P = PRIMITIVES[kind];
       if (!P) { clear(`拉出：不认识的形状 ${String(ctx.config.options.kind)}`); return; }
       const A = anchorAt(ctx, at), LM = ctx.activeMatrix();
@@ -249,7 +249,6 @@ export const CREATE_TOOL: ToolClass = {
     },
     begin(ctx, at) {
       const layer = ctx.layer;
-      if (!layer || !ctx.scene) { ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
       if (!meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件；自由建模的命令只改 mesh 的定义）
       ctx.hint("拉出：只在自由建模（网格体）里"); return null; }
       const A = anchorAt(ctx, at);

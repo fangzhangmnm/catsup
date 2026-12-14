@@ -22,7 +22,6 @@ type Rows = { readonly point: readonly number[]; readonly edge: readonly number[
 
 /** 样子照这把工具那一行的「空处拖」。 */
 export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
-  if (!ctx.scene || !ctx.layer) return null;
   const how: AreaShape = ctx.config.options.drag === "lasso" ? "lasso" : ctx.config.options.drag === "circle" ? "circle" : "box";
   const path: Pt[] = [{ x: at.x, y: at.y }];
   const drag = at.motion === "drag";   // 2026-11-30（UX 表第 2 件）：点还是拖由输入抽象层分（笔的容差大一些，防误滑），这里不再自己量

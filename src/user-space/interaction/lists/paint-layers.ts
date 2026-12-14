@@ -15,11 +15,12 @@ import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, readImageMapping, type PaintLay
 import type { NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
 import { pointedLayer } from "../pointed-layer.ts";
+import { NO_SCENE } from "../../tools/base.ts";
 import type { InteractionList } from "./list.ts";
 
 export interface PaintLayersDeps {
   readonly reader: AssetReader;
-  /** 现在在的这一层摆的定义；走不通 = null。 */
+  /** 现在在的这一层摆的定义；编辑器场景读不出来 = null。 */
   layerAsset(): Guid | null;
   /** paint target（工作台的视图）。 */
   target(): string;
@@ -65,7 +66,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const page = (rows: readonly ListRow[], empty: string | null, commands: readonly InteractionActionItem[] = []): Omit<ListDisplay, "pages"> =>
       ({ title: TITLE, rows, minDragDepth: 1, options: [], help: HELP, search: null, empty, commands });
     const asset = d.layerAsset();
-    if (asset === null) return page([], "现在这一层走不通");
+    if (asset === null) return page([], NO_SCENE);
     const mapping = readImageMapping((reader.find(asset, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]);
     if (!mapping.length) return page([], "这一层还没有画布：进绘制模式，拿画笔在模型上起手，点「创建画布…」");
     const target = d.target(), pointed = pointedNow(asset), rows: ListRow[] = [];

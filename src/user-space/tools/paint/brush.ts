@@ -77,7 +77,7 @@ const CUSTOM = "custom";
 /** 照现在的视口推荐的密度：最近一次指针那一下打在模型上的那一点（没打中 = 这一层的原点那个深度）一个屏幕像素在空间里多长。没有指针 = 空。 */
 function viewDensities(ctx: ToolCtx): readonly { readonly px: number; readonly density: number }[] {
   const at = ctx.lastPointer(), layer = ctx.layer;
-  if (!at || layer === null) return [];
+  if (!at) return [];
   const ray = layerRayOf(ctx, at);
   if (!ray) return [];
   const hit = ctx.surfaceHit(layer, ray);
@@ -121,7 +121,6 @@ function createCanvasDialog(ctx: ToolCtx, layer: Guid, target: string): LastStep
 /** 画笔、橡皮共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
 function brushPremise(ctx: ToolCtx): ToolPremise | null {
   const layer = ctx.layer, target = ctx.paintTarget;
-  if (layer === null) return { why: "现在这一层走不通" };
   if (geometryTypeName(ctx.reader, layer) !== "mesh") return { why: "这一层不是网格体：画笔只画网格体" };
   const st = paintTargetState(ctx.reader, layer, target);
   if (st.kind === "noRow") return { why: `这一层还没有画布（「${target}」）`, consent: { label: "创建画布…", icon: "image", dialog: () => createCanvasDialog(ctx, layer, target) } };
@@ -136,7 +135,6 @@ function brushPremise(ctx: ToolCtx): ToolPremise | null {
 
 function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetRow[], erase: boolean): ToolGesture | null {
   const layer = ctx.layer, target = ctx.paintTarget;
-  if (layer === null) return null;
   const st = paintTargetState(ctx.reader, layer, target);
   if (st.kind !== "ready") return null;
   const ray0 = layerRayOf(ctx, at), hit0 = ray0 ? ctx.surfaceHit(layer, ray0) : null;
@@ -198,7 +196,7 @@ function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetR
   const layer = ctx.layer, o = ctx.config.options, row = presetOf(rows, o.brush);
   ctx.hint(`${row.label}：拖 = ${row.tool === "eraser" ? "擦" : "画"}`);
   let r = Math.max(1, Number(o.size ?? row.size)) / 2;
-  if (row.pixel && layer !== null) {
+  if (row.pixel) {
     const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
     r = st.kind === "ready" && px ? (Math.max(1, Number(o.pixelSize ?? 1)) / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY)) / px / 2 : 0;
   }
@@ -229,7 +227,6 @@ export const PAINT_ERASER_TOOL: ToolClass = {
 
 function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const layer = ctx.layer;
-  if (layer === null) return null;
   const st = paintTargetState(ctx.reader, layer, ctx.paintTarget);
   if (st.kind !== "ready") { ctx.hint("这一层没有能取颜色的画布"); return null; }
   const ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.uv) : null;

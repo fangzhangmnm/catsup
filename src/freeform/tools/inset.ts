@@ -70,9 +70,9 @@ export const INSET_TOOL: ToolClass = {
 function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture | null {
   const G = layerGeom(ctx), view = G ? meshViewOf(ctx.reader, G.layer) : null;
   if (!G || !view) { ctx.hint("这一层不是自由建模的几何"); return null; }
-  const { layer, M } = G, sel = ctx.selection, sc = ctx.scene;
+  const { layer, M } = G, sel = ctx.selection;
   const hit = keyboard || ctx.grip ? null : ctx.pick(at);   // 按在圆圈加号上 = 对选区做，不看加号后面是什么
-  const own = hit !== null && sc !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
+  const own = hit !== null && hit.asset === layer && hit.domain === "face" && !hit.locked && hit.path.length === ctx.layerPath.length && hit.path.every((x, i) => x === ctx.layerPath[i]);
   let faces: number[], adopt: readonly ApiCall[] = [];
   if (own && !sel.face.includes(hit.row)) { faces = [hit.row]; adopt = clickCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, hit, "replace"); }   // 按在选区外的面上 = 插它，落定时选区换成它
   else if (sel.face.length) faces = [...sel.face];

@@ -38,13 +38,13 @@ const eraseTool = (id: string, byDefault: boolean): ToolClass => ({
       return pin ? { pin, items: [{ id: "delete", label: "删除", icon: "trash-can", action: "delete" }, { id: "dissolve", label: "溶解", icon: "dissolve", action: "dissolve" }] } : null;
     },
     hover(ctx, at) {
-      const h = preselectHit(ctx, at), sc = ctx.scene, dissolve = byDefault !== at.mods.shift;
-      const ok = h !== null && sc !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");
+      const h = preselectHit(ctx, at), dissolve = byDefault !== at.mods.shift;
+      const ok = h !== null && !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]) && !(dissolve && h.domain === "face");
       ctx.preselect(ok ? h : null, "remove");   // 红：按下去会删掉 / 溶掉它（和刀会切开的那一样同一种）
     },
     begin(ctx, at) {
-      const layer = ctx.layer, sc = ctx.scene;
-      if (!layer || !sc || !meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件）
+      const layer = ctx.layer;
+      if (!meshViewOf(ctx.reader, layer)) {   // 几何类型不是 mesh = null（上岸表第 100 件）
       ctx.hint("这一层不是自由建模的几何"); return null; }
       const path = ctx.layerPath, dissolve = byDefault !== at.mods.shift, verb = dissolve ? "溶解" : "删除";
       const got = { point: new Set<number>(), edge: new Set<number>(), face: new Set<number>() };

@@ -6,6 +6,6 @@ import type { PointerSample, ToolCtx } from "./tool.ts";
 
 /** 光标下拾取到的、没锁选择的那一样；没有 = null。 */
 export function preselectHit(ctx: ToolCtx, at: PointerSample): PickHit | null {
-  const hit = ctx.scene ? ctx.pick(at) : null;
+  const hit = ctx.pick(at);
   return hit && !hit.selectLocked ? hit : null;
 }

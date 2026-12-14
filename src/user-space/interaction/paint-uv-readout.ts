@@ -8,6 +8,7 @@ import type { EnumOption } from "../../controller/tool-options.ts";
 import { IMAGE_MAPPING, readImageMapping } from "../../systems/paint/index.ts";
 import { UNWRAP_METHOD, UV_POLICY, readUvPolicyEntry } from "../../systems/auto-uv/index.ts";
 import { DISCLOSURE_GROUP, type InteractionField } from "./ui-interface.ts";
+import { NO_SCENE } from "../tools/base.ts";
 
 type Uv = "auto" | "manual" | "none";
 /** 这一格的声明：三档的意思是固定的，这一刻为什么是这一档写在 hint 里（每次现做）。 */
@@ -17,10 +18,10 @@ const def = (hint: string): EnumOption => ({ kind: "enum", label: "UV", scope: "
   { id: "none", label: "没有 UV", hint },
 ] });
 
-/** asset = 现在这一层摆的定义（走不通 = null）；target = paint target。 */
+/** asset = 现在这一层摆的定义（编辑器场景读不出来 = null）；target = paint target。 */
 export function paintUvReadout(reader: AssetReader, asset: Guid | null, target: string): InteractionField {
   const field = (value: Uv, hint: string): InteractionField => ({ group: DISCLOSURE_GROUP, key: "paintUv", def: def(hint), value, readOnly: true });
-  if (asset === null) return field("none", "现在这一层走不通");
+  if (asset === null) return field("none", NO_SCENE);
   const props = reader.find(asset, []) as AssetDoc | undefined;
   const row = readImageMapping(props?.[IMAGE_MAPPING]).find((r) => r.name === target);
   if (!row) return field("none", `这一层的定义里没有「${target}」这一项（还没创建画布）`);

@@ -126,7 +126,7 @@ function sayRefused(comments: readonly CommandComment[]): string | undefined {
 export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   function heldOf(ctx: ToolCtx, tgt: Target): Held | null {
     const layer = ctx.layer, am = ctx.activeMatrix();
-    if (!layer || !ctx.scene || !anyOf(tgt)) return null;
+    if (!anyOf(tgt)) return null;
     const M: M34 | null = am ? Array.from(am) : ctx.layerPath.length === 0 ? [...IDENT] : null, Minv = M ? inv(M) : null;
     if (!M || !Minv) return null;
     const e = tgt.point.length + tgt.edge.length + tgt.face.length ? E.points(ctx, layer, tgt) : null;
@@ -188,7 +188,6 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
   }
   function startXformBare(kind: Kind, ctx: ToolCtx, at: PointerSample, keyboard: boolean, duplicate = false, /** 按在选区外的东西上只动它、选区不换（挪）。 */ keepSelection = false): ToolGesture | null {
     const layer = ctx.layer, sel = ctx.selection, lp = ctx.layerPath, scene = ctx.sceneGuid;
-    if (!layer || !ctx.scene) { ctx.hint("这一层读不出来"); return null; }
     const raw = keyboard || ctx.grip ? null : ctx.pick(at), hit = raw && !raw.selectLocked ? raw : null;   // 按在把手上 = 动选区（手柄下面压着别的东西也不换目标）
     const own = hit !== null && hit.asset === layer && hit.path.length === lp.length && startsWith(hit.path, lp);
     const child = hit !== null && !own && hit.path.length > lp.length && startsWith(hit.path, lp) ? hit.path[lp.length] : null;

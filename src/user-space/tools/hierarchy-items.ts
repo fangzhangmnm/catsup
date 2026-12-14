@@ -111,7 +111,6 @@ function sharedAsset(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Guid 
 /** 「层次编辑」那一栏的项。types = 能新建哪几种（总接线递）；elementPoints = 选着的图元带着哪些点（总接线递）。 */
 export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopup, types: readonly NewChildType[], elementPoints: ElementPoints): SelectionWindowItem[] {
   const owner = ctx.layer, scene = ctx.sceneGuid;
-  if (!owner || !ctx.scene) return [];
   const out: SelectionWindowItem[] = [];
   if (pop.on === "self" && types.length) out.push(newChildItem(ctx, owner, types));
   if (pop.on === "child") {
@@ -155,7 +154,6 @@ export function hierarchyKeyItems(ctx: ToolCtx, at: PointerSample | null, action
   if (!isHierarchyKey(action)) return null;
   const name = HIERARCHY_KEYS[action], no = (why: string): SelectionWindowItem[] => [{ id: action, label: name, disabled: true, hint: `${name}：没做，${why}` }];
   const owner = ctx.layer, scene = ctx.sceneGuid;
-  if (!owner || !ctx.scene) return no("现在这一层走不通");
   const parts = ctx.selection.parts;
   if (action === "component.make") return parts.length || heldElements(ctx) ? [createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints)] : no("先选几个部件或者点、边、面");
   if (action === "component.explode") return parts.length ? [explodeItem(ctx, scene, owner)] : no("先选几个部件");

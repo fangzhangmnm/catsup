@@ -28,10 +28,9 @@ import { axisNameOf, centerLine, type Guide, type LastStepEdit, type PointerSamp
 /** 原点工具对着的那一个物体。owner = 摆着它的那一层的定义；part = 那一份部件；asset = 它摆的定义；W = 这一份摆在世界里的矩阵（定义自己的坐标 → 世界）。 */
 interface Target { readonly owner: Guid; readonly part: string; readonly asset: Guid; readonly W: Xform; readonly Winv: Xform }
 
-/** 这一刻原点工具对着谁；对不着 = null（场景的根、这一层走不通）。 */
+/** 这一刻原点工具对着谁；对不着 = null（场景的根）。 */
 export function originTarget(ctx: ToolCtx): Target | null {
   const lp = ctx.layerPath, layer = ctx.layer;
-  if (!layer || !ctx.scene) return null;
   let owner: Guid, part: string, path: readonly string[];
   if (ctx.selection.parts.length === 1 && !ctx.selection.point.length && !ctx.selection.edge.length && !ctx.selection.face.length) { owner = layer; part = ctx.selection.parts[0]; path = [...lp, part]; }
   else if (lp.length > 0) {
