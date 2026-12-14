@@ -185,7 +185,7 @@ const hexOf = (c: string): number => parseInt(c.slice(1), 16);
  *  · 有色板：点排在抖动之后（不被抖），点和镜像面的颜色直接用色板最暗的那一色（1-bit 的墨；半透明会混出色板之外的颜色）。 */
 function lookAux(look: Look): StyleAux {
   const palette: Partial<Record<AuxColor, number>> = {};
-  if (look.line.glow) { const g = hexOf(look.line.glow.color); palette.axisX = g; palette.axisY = g; palette.axisZ = g; }
+  if (look.line.edges !== "none" && look.line.edge_style.kind === "glow") { const g = hexOf(look.line.edge_style.color); palette.axisX = g; palette.axisY = g; palette.axisZ = g; }
   if (look.color.palette?.length) { const d = hexOf(look.color.palette[0]!); palette.vert = d; palette.mirror = d; }
   return { palette };
 }

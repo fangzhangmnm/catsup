@@ -36,7 +36,7 @@ const MODEL_SURFACE = P.surface;
 const PLAIN_COLOR = { palette: null, dither: "none" } as const;
 /** 只要一张不分明暗的平面（纸、屏的底）：色阶那种光照、明暗强度 0。 */
 const FLAT = { kind: "quantized", bands: 2, soft: 0, ramp: 1, contrast: 0, shadow_tint: "#ffffff", azimuth_deg: 0, elevation_deg: 90 } as const;
-const BLACK_OUTLINE = (color: string) => ({ side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true, width_px: 1 } as const);
+const BLACK_OUTLINE = (color: string) => ({ kind: "pixel_outline", side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true } as const);
 const noSky = (background: string) => ({ kind: "override", background, sky: null, ground: null, ambient_occlusion: null } as const);
 
 /** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）；设备 = 无。填满之后 = 渲染引擎自己的那一份（test/look-axes.test.ts 对着）。 */
@@ -46,14 +46,14 @@ export const SKETCH_LOOK: StoredLook = {
 
 const PIXEL_OUTLINE: StoredLook = {
   lighting: { kind: "unlit" }, surface: MODEL_SURFACE, environment: noSky("#fde6bd"), color: PLAIN_COLOR, marks: RED,
-  line: { edge_style: {}, outline: { side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true, width_px: 1 }, glow: null },   // inside：线稿画着，描边和它合成一条
+  line: { edges: "silhouette_structure", edge_style: { kind: "pixel_outline", side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true } },   // inside：线稿画着，描边和它合成一条
   device: "none", pixel: { mode: "fill", pixel_size: 3 },
 };
 /** 1-bit 线稿：白面黑线、两色、不抖动（照实验室「点阵线稿 · 1-bit 线稿」；user 12-10「我其实比较偏好于不用抖动」）。 */
 const ONEBIT: StoredLook = {
   lighting: FLAT, surface: { ...MODEL_SURFACE, kind: "override", color: "#f4f1e8" }, environment: noSky("#f4f1e8"),
   color: { palette: ["#111111", "#f4f1e8"], dither: "none" }, marks: ink2("#111111", "#f4f1e8"),
-  line: { edge_style: {}, outline: BLACK_OUTLINE("#111111"), glow: null },
+  line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#111111") },
   device: "none", pixel: { mode: "fill", pixel_size: 3 },
 };
 /** 1-bit 线稿的抖动版（三维 10-29 做的那一份）：中间调用 4×4 网点，选中的面是网点。 */
@@ -62,7 +62,7 @@ const PAPERCUT: StoredLook = {
   lighting: { kind: "quantized", bands: 2, soft: 0.12, ramp: 1, contrast: 0.4, shadow_tint: "#a7859c", azimuth_deg: -30, elevation_deg: 60 },
   surface: { ...MODEL_SURFACE, kind: "part", color: "#f2efe8" },
   environment: { kind: "override", background: "#f7efe0", sky: null, ground: "#efe4cf", ambient_occlusion: { amount: 0.8, radius: 0.8, ground_radius: 2, soft: 0 } },
-  color: PLAIN_COLOR, marks: BLUE, line: { edge_style: null, outline: null, glow: null }, device: "none",
+  color: PLAIN_COLOR, marks: BLUE, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
 };
 const TRON: StoredLook = {
   // 2026-12-10（user：「tron不应该显示面啊，但是不开x光也不会透视」「完全看不见试一下，模拟矢量显示器」）：面和背面都涂成背景色、不分明暗、没有轮廓光 = 面看不见，
@@ -70,20 +70,20 @@ const TRON: StoredLook = {
   lighting: { kind: "rim", shade: 0, rim: 0, rim_power: 3, rim_color: "#3fe6ff" },
   surface: { ...MODEL_SURFACE, kind: "override", color: "#010307", back: "#010307", show_textures: false }, environment: noSky("#010307"),   // 面看不见：不画贴图（轮廓光那条 shader 也还没接画）
   color: PLAIN_COLOR, marks: TRON_SELECTION,
-  line: { edge_style: null, outline: null, glow: { color: "#3fe6ff", core: 0.45, width_px: 1, profile: 1.3, hidden: 0.12 } },
+  line: { edges: "silhouette_structure", edge_style: { kind: "glow", color: "#3fe6ff", core: 0.45, width_px: 1, profile: 1.3, hidden: 0.12 } },
   device: "tron",   // 像素（铺满 ×3）、CRT 电视、辉光、暗角、残影都跟这台设备（src/look/devices.ts）
 };
 const SKY = { recipe: "sky_sea", amount: 1, exposure: 0.9, sun_azimuth_deg: 35, sun_elevation_deg: 45 } as const;
 const REALISTIC: StoredLook = {
   lighting: { kind: "standard" }, surface: { ...MODEL_SURFACE, bevel: 0.05 },
   environment: { kind: "override", background: "#f2f0ea", sky: SKY, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
-  color: PLAIN_COLOR, marks: RED, line: { edge_style: null, outline: null, glow: null }, device: "none",
+  color: PLAIN_COLOR, marks: RED, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
 };
 /** 实验室「表面」里只用到全量光照、程序海天、遮蔽、金属 / 粗糙 / 清漆、涂装车间的表面层、倒角的那几种：照它的预设抄一张表（绘制工单第 49 刀，2026-12-14）。 */
 const sculpture = (surface: StoredLook["surface"], sky: { readonly amount: number; readonly exposure: number }): StoredLook => ({
   lighting: { kind: "standard" }, surface,
   environment: { kind: "override", background: "#f2f0ea", sky: { ...SKY, ...sky }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
-  color: PLAIN_COLOR, marks: RED, line: { edge_style: null, outline: null, glow: null }, device: "none",
+  color: PLAIN_COLOR, marks: RED, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
 });
 const BRONZE: StoredLook = sculpture({ kind: "override", color: "#b3804e", back: null, metallic: 1, roughness: 0.38, coat: 0.25, coat_roughness: 0.22, specular: 1, layers: [{ recipe: "sand_cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }], show_textures: true, bevel: 0.12 }, { amount: 1.1, exposure: 0.95 });   // 写实 + 涂装车间：砂铸 → 铜绿；铸出来的棱锐不起来 = 倒角
 const CAST_IRON: StoredLook = sculpture({ kind: "override", color: "#5d5e61", back: null, metallic: 0.7, roughness: 0.6, coat: 0.3, coat_roughness: 0.3, specular: 1, layers: [{ recipe: "sand_cast", amount: 1, color: "#000000" }, { recipe: "patina", amount: 0.45, color: "#4a2c1c" }], show_textures: true, bevel: 0.12 }, { amount: 1.1, exposure: 0.95 });   // 坑里生锈（铜绿那一层换成锈色）、一层黑蜡
@@ -96,25 +96,25 @@ const sketchOn = (device: string): StoredLook => ({ ...SKETCH_LOOK, device });
 /** 俄罗斯方块机（实验室「复古平台 · 俄罗斯方块机」）：整个画面只有 10×20 个方块，模型压暗、整块剪影点亮，不画线。 */
 const BRICK: StoredLook = {
   lighting: FLAT, surface: { ...MODEL_SURFACE, kind: "override", color: "#505050" }, environment: noSky("#ffffff"),
-  color: PLAIN_COLOR, marks: ink2("#000000", "#ffffff"), line: { edge_style: null, outline: null, glow: null }, device: "brick",
+  color: PLAIN_COLOR, marks: ink2("#000000", "#ffffff"), line: { edges: "none", edge_style: { kind: "line_art" } }, device: "brick",
 };
 /** 卡西欧（实验室「点阵线稿 · 卡西欧 · 线稿」）：白面黑线、不打明暗、不抖动。 */
 const CASIO: StoredLook = {
   lighting: FLAT, surface: { ...MODEL_SURFACE, kind: "override", color: "#ffffff" }, environment: noSky("#ffffff"),
-  color: PLAIN_COLOR, marks: ink2("#000000", "#ffffff"), line: { edge_style: {}, outline: BLACK_OUTLINE("#000000"), glow: null }, device: "casio",
+  color: PLAIN_COLOR, marks: ink2("#000000", "#ffffff"), line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#000000") }, device: "casio",
 };
 /** 卡西欧的抖动版：面按朝向分明暗，明暗用 4×4 网点落到两档上（抖动 = 颜色轴，user 12-10「用抖动也是另外一个预设，也可以开」）。 */
 const CASIO_DITHER: StoredLook = {
   lighting: { kind: "quantized", bands: 4, soft: 0, ramp: 1, contrast: 1, shadow_tint: "#4a4a4a", azimuth_deg: -30, elevation_deg: 50 },
   surface: { ...MODEL_SURFACE, kind: "override", color: "#e8e8e8" }, environment: noSky("#ffffff"),
   color: { palette: null, dither: "ordered_4x4" }, marks: { ...ONEBIT_SELECTION, edge_selected: "#000000", point_selected: "#000000", warn: "#000000" },
-  line: { edge_style: {}, outline: BLACK_OUTLINE("#000000"), glow: null }, device: "casio",
+  line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#000000") }, device: "casio",
 };
 /** GB（实验室「复古平台 · GB 真实屏幕」）：照模型的颜色、面按朝向分三阶，按亮度落到四档上、不抖动（GB 硬件没有抖动），描一圈最深色的边。 */
 const GB: StoredLook = {
   lighting: { kind: "quantized", bands: 3, soft: 0, ramp: 1, contrast: 0.9, shadow_tint: "#5a5a5a", azimuth_deg: -30, elevation_deg: 55 },
   surface: { ...MODEL_SURFACE, color: "#d8d8d8" }, environment: noSky("#ffffff"),
-  color: PLAIN_COLOR, marks: GB_SELECTION, line: { edge_style: {}, outline: BLACK_OUTLINE("#000000"), glow: null }, device: "gb",
+  color: PLAIN_COLOR, marks: GB_SELECTION, line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#000000") }, device: "gb",
 };
 
 const leaf = (id: string, name: string, look: StoredLook, note: string, source: string): LookEntry => ({ kind: "leaf", id, name, note, source, look });

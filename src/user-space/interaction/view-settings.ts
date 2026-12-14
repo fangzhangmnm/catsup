@@ -36,21 +36,25 @@ const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.delete
 const NOT_YET = "还没接";
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
-type AxisId = "lighting" | "surface" | "environment" | "line" | "palette";
+type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style" | "palette";
 const AXES: readonly { readonly id: AxisId; readonly label: string }[] = [
-  { id: "lighting", label: "光照" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "line", label: "线" }, { id: "palette", label: "色板" },
+  { id: "lighting", label: "光照" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "edges", label: "画哪些边" }, { id: "edge_style", label: "怎么画线" }, { id: "palette", label: "色板" },
 ];
 /** 表面「显示贴图」是表面那条轴上的一个开关，自己一格（绘制工单第 34 刀）：表面那一格的几档不比它、换表面那一档时它不跟着变。 */
 const showTexturesOf = (l: FilledLook): boolean => l.surface.show_textures ?? true;
 const surfaceWithout = (s: FilledLook["surface"]): FilledLook["surface"] => { const { show_textures: _, ...rest } = s; return rest; };
-const axisValue = (l: FilledLook, a: AxisId): unknown => (a === "palette" ? l.color.palette : a === "surface" ? surfaceWithout(l.surface) : l[a]);
+/** 线的两格（画哪些边、怎么画；绘制工单第 51 刀）各是一条轴，写的时候只换线里那一格。 */
+const axisValue = (l: FilledLook, a: AxisId): unknown => (a === "palette" ? l.color.palette : a === "surface" ? surfaceWithout(l.surface) : a === "edges" || a === "edge_style" ? l.line[a] : l[a]);
 /** 改一条轴：写进存的那一份（s），这一格从此不跟模板；同一格里没改的部分从填满的那一份（f）抄。 */
 const withAxis = (s: StoredLook, f: FilledLook, a: AxisId, v: unknown): StoredLook => (a === "palette" ? { ...s, color: { ...f.color, palette: v as FilledLook["color"]["palette"] } }
-  : a === "surface" ? { ...s, surface: { ...(v as FilledLook["surface"]), show_textures: showTexturesOf(f) } } : { ...s, [a]: v } as StoredLook);
+  : a === "surface" ? { ...s, surface: { ...(v as FilledLook["surface"]), show_textures: showTexturesOf(f) } }
+  : a === "edges" || a === "edge_style" ? { ...s, line: { ...f.line, [a]: v } } as StoredLook : { ...s, [a]: v } as StoredLook);
 /** 画风模板填的几格给人看的名字。 */
 const SLOT_LABEL: Readonly<Record<TemplateSlot, string>> = { lighting: "光照", surface: "表面", environment: "环境", line: "线", marks: "选中的那一套", color: "色板和抖动", device: "模拟屏幕" };
 const RESET_TEMPLATE = "look.followTemplate";
 const SHOW_TEXTURES_DEF: OptionDef = { kind: "bool", label: "显示贴图", def: true, scope: "doc" };
+/** 画哪些边的四档（美术的说法；user 12-14 pinned）。 */
+const EDGES_SAID: Readonly<Record<FilledLook["line"]["edges"], string>> = { none: "不画", silhouette: "轮廓", silhouette_structure: "轮廓 + 结构线", wireframe: "线框" };
 /** 一条轴上一个值的说法（只说是哪一种；同一种的几个值靠后面的画风名分开）。 */
 function axisSaid(a: AxisId, v: unknown): string {
   const x = v as Record<string, unknown> | null;
@@ -58,12 +62,14 @@ function axisSaid(a: AxisId, v: unknown): string {
     case "lighting": { const k = x!.kind; return k === "unlit" ? "不打光" : k === "headlight" ? "平光（跟相机）" : k === "quantized" ? `色阶 ${String(x!.bands)} 阶` : k === "rim" ? "轮廓光" : "全量"; }
     case "surface": { const k = x!.kind; return k === "model" ? "照模型" : k === "part" ? "一件一色" : "覆盖成一种材质"; }
     case "environment": return x!.kind === "document" ? "照文档" : "覆盖";
-    case "line": { const l = v as FilledLook["line"], parts = [l.edge_style ? "线稿" : "", l.outline ? "像素描边" : "", l.glow ? "发光的线" : ""].filter(Boolean); return parts.length ? parts.join(" + ") : "没有线"; }
+    case "edges": return EDGES_SAID[v as FilledLook["line"]["edges"]];
+    case "edge_style": { const k = (v as FilledLook["line"]["edge_style"]).kind; return k === "line_art" ? "线稿" : k === "pixel_outline" ? "像素描边" : "发光"; }
     case "palette": return v === null ? "不限" : `${(v as readonly string[]).length} 色`;
   }
 }
 /** 一条轴的几档：入口树里每片叶子的值，一样的并成一档。 */
 function axisChoices(a: AxisId): readonly { readonly id: string; readonly label: string; readonly value: unknown }[] {
+  if (a === "edges") return (Object.keys(EDGES_SAID) as FilledLook["line"]["edges"][]).map((e) => ({ id: e, value: e, label: EDGES_SAID[e] }));   // 四档固定（user 12-14 pinned），不从画风预设里收
   const seen = new Map<string, { value: unknown; names: string[] }>();
   for (const leaf of lookLeaves()) { const v = axisValue(fillTemplate(leaf.look).filled, a), k = JSON.stringify(v); const e = seen.get(k); if (e) e.names.push(leaf.name); else seen.set(k, { value: v, names: [leaf.name] }); }
   return [...seen.values()].map((e, i) => ({ id: `v${i}`, value: e.value, label: `${axisSaid(a, e.value)}（${e.names.slice(0, 2).join("、")}${e.names.length > 2 ? " 等" : ""}）` }));

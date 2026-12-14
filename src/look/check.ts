@@ -44,9 +44,12 @@ const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered_4x4", "n64"]);
 /** 颜色轴里画风自己的那一半：色板、抖动。 */
 const color2 = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color)) && DITHERS.has(v.dither);
 const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bits_per_channel, (b) => num(b) && (b as number) >= 1);
-const line = (v: unknown): boolean => obj(v) && orNull(v.edge_style, (e) => obj(e))
-  && orNull(v.outline, (o) => obj(o) && (o.side === "inside" || o.side === "outside") && color(o.color) && nums(o, "follow_base", "shade") && bool(o.dark_side) && bool(o.inner) && (o.width_px === 1 || o.width_px === 2))
-  && orNull(v.glow, (g) => obj(g) && color(g.color) && nums(g, "core", "width_px", "profile", "hidden"));
+/** 线 = 画哪些边 × 怎么画（look 子模块 2.5.0，绘制工单第 51 刀）。2.4.0 以前存的三个开关（edge_style 是空的一组 / outline / glow）不认 = 整份不读、说一句（丢一格画风不疼，user 12-14「看法丢东西不疼」）。 */
+const EDGES: ReadonlySet<unknown> = new Set(["none", "silhouette", "silhouette_structure", "wireframe"]);
+const edgeStyle = (e: unknown): boolean => obj(e) && (e.kind === "line_art"
+  || (e.kind === "pixel_outline" && (e.side === "inside" || e.side === "outside") && color(e.color) && nums(e, "follow_base", "shade") && bool(e.dark_side) && bool(e.inner))
+  || (e.kind === "glow" && color(e.color) && nums(e, "core", "width_px", "profile", "hidden")));
+const line = (v: unknown): boolean => obj(v) && EDGES.has(v.edges) && edgeStyle(v.edge_style);
 const size = (v: unknown): boolean => v === undefined || (num(v) && v >= 1);
 function pixel(v: unknown): boolean {
   if (!obj(v) || !size(v.pixel_size)) return false;

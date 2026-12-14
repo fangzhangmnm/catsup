@@ -70,7 +70,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
 
   it("Tron 的面和线拆开了：轮廓光的面配线稿、发光的线配跟相机的平光，各自翻得出来", () => {
     const t = leaf("crt-tron");
-    const faceOnly = compileLook({ ...t, line: { edge_style: {}, outline: null, glow: null } }).recipe;
+    const faceOnly = compileLook({ ...t, line: { edges: "silhouette_structure", edge_style: { kind: "line_art" } } }).recipe;
     assert(faceOnly.material.shade === "rim" && faceOnly.material.glow === null && faceOnly.material.edges === "all", "只要轮廓光的面");
     eq(faceOnly.light.gridColor, undefined, "没有发光的线 = 网格照背景算");
     const lineOnly = compileLook({ ...PLAIN, line: t.line }).recipe;

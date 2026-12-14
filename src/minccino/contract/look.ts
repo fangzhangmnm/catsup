@@ -94,14 +94,18 @@ export interface LookColorAxis {
 
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。
  *  color = 固定描边色；followBase = 跟着底色的程度（0 = 固定色，1 = 邻格颜色乘 shade）；shade = 跟着底色时 < 1 压暗、> 1 提亮；darkSide = 取两侧里暗的那一侧；
- *  inner = 内部前后错开处也描；widthPx = 线宽（画面像素，1 或 2）。 */
-export interface LookPixelOutline { readonly side: "inside" | "outside"; readonly color: LookColor; readonly follow_base: number; readonly shade: number; readonly dark_side: boolean; readonly inner: boolean; readonly width_px: 1 | 2 }
+ *  inner = 内部前后错开处也描。线宽统一 1 格画面像素（user 12-14：小图里没地方分粗细）。 */
+export interface LookPixelOutline { readonly side: "inside" | "outside"; readonly color: LookColor; readonly follow_base: number; readonly shade: number; readonly dark_side: boolean; readonly inner: boolean }
 /** 发光的线（Tron）：线色、线芯发白（0–1）、线宽（画面像素）、轮廓加粗倍数、被挡住的边透出多少（0–1）。 */
 export interface LookGlowLine { readonly color: LookColor; readonly core: number; readonly width_px: number; readonly profile: number; readonly hidden: number }
-/** 线：sketch = 线稿（模型的硬边，正在编辑的那一层的结构线不管这一格、照画）；outline = 像素描边（null = 没有）；glow = 发光的线（null = 没有；有的时候模型的边画成发光的线）。 */
-/** 边线的画法（用语规范 G10，user 2026-12-11：「edge_style 就叫edge style」）：null = 不画；一组设置 = 画。设置以后照 SketchUp 的边线设置取名（extension、endpoints、jitter、profiles），现在是空的。 */
-export type LookEdgeStyle = Readonly<Record<string, never>>;
-export interface LookLine { readonly edge_style: LookEdgeStyle | null; readonly outline: LookPixelOutline | null; readonly glow: LookGlowLine | null }
+/** 画哪些边（美术的说法；user 12-14 pinned）：none = 不画；silhouette = 轮廓；silhouette_structure = 轮廓 + 结构线（结构线 = 硬边 = 明暗断开的边）；
+ *  wireframe = 线框（所有的边，软边也画）。画风永远不画软边，除了线框。 */
+export type LookEdges = "none" | "silhouette" | "silhouette_structure" | "wireframe";
+/** 怎么画（用语规范 G10，user 2026-12-11：「edge_style 就叫edge style」；12-14 收成一个枚举）：line_art = 线稿（沿边画矢量线；像素画风里 1 像素；用语规范 H26）；
+ *  pixel_outline = 像素描边（画面上找跳变描一圈）；glow = 发光（矢量线加辉光）。和画哪些边互相独立（user：「发光描边和发光轮廓+硬边都是legitimate的」）。 */
+export type LookEdgeStyle = { readonly kind: "line_art" } | ({ readonly kind: "pixel_outline" } & LookPixelOutline) | ({ readonly kind: "glow" } & LookGlowLine);
+/** 画风的线 = 画哪些边 × 怎么画（2026-12-14 从三个开关 edge_style / outline / glow 收成两格，绘制工单第 51 刀）。编辑线不在这里：它归编辑叠加层（FrameInput.editOverlay）。 */
+export interface LookLine { readonly edges: LookEdges; readonly edge_style: LookEdgeStyle }
 
 /** 像素：fill = 铺满，一个画面像素 = sizePx 个 CSS 像素（1 = 原生）；fixed = 固定屏，画面 width × height 个像素，放大取放得下的最大整数倍、居中。
  *  sizePx 两种都有 = 一个画面像素看上去多大（CSS 像素；按视角算，见 ai-docs/talks/20261210-screens-and-presets.md 第七轮）：铺满时照它画；
