@@ -8,6 +8,8 @@
 // 交互内核（kernel.ts、actions.ts、command-say.ts、ui-interface.ts）和交互外围（periphery/）都不 import 这个文件。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
+import { readEditorScene } from "../../../lib/editor-scene/index.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { openToolBase, type ToolDoc } from "../tools/base.ts";
 import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
 import { makeTransformTools } from "../tools/transform.ts";
@@ -42,6 +44,8 @@ export interface Interaction {
   layerPath(): readonly string[];
   /** 现在在哪一层变了（视图那一格被写了，或者文档变了、存着的路走得通的那一段变了）：总接线的同步点叫一次。 */
   layerChanged(): void;
+  /** 画出来的全部东西的点（世界坐标，整个场景）：拍缩略图时裁切用（src/view/thumbnail-crop.ts）。 */
+  drawnPoints(): Pt3[];
   close(): void;
 }
 export interface InteractionParts {
@@ -110,5 +114,16 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
   const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
-  return { ui: kernel.ui, input: kernel.input, marks, layerPath, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); snap.close(); } };
+  // 画出来的全部东西的点（世界坐标；整个场景，不管在哪一层）：拍缩略图时裁切用（src/view/thumbnail-crop.ts，2026-12-14）。读的是吸附的世界（画出来的才在里面）。
+  const drawnPoints = (): Pt3[] => {
+    const sc = readEditorScene(doc.reader, scene);
+    if (!sc) return [];
+    const w = snap.world(sc.root, []), out: Pt3[] = [];
+    for (let k = 0; k < w.count; k++) {
+      const M = w.matrix(k), P = w.shape(k).points.position, n = w.shape(k).points.count;
+      for (let i = 0; i < n; i++) { const x = P[3 * i]!, y = P[3 * i + 1]!, z = P[3 * i + 2]!; out.push({ x: M[0]! * x + M[1]! * y + M[2]! * z + M[3]!, y: M[4]! * x + M[5]! * y + M[6]! * z + M[7]!, z: M[8]! * x + M[9]! * y + M[10]! * z + M[11]! }); }
+    }
+    return out;
+  };
+  return { ui: kernel.ui, input: kernel.input, marks, layerPath, drawnPoints, layerChanged: () => base.layerChanged(), close() { kernel.close(); base.close(); snap.close(); } };
 }

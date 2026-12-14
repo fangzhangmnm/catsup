@@ -72,3 +72,4 @@
 
 > 追记 2026-12-12（绘制工单第 23 刀，Claude Fable 5.2）：#5「画进撤销库」多三条——一笔的手感（平滑、间距、压感）经画的包装过手，多 import 内核的三个文件（`stroke-core.ts` 的 `StrokeCore`、`resolved-brush.ts` 的 `resolveBrush`、`smooth-defaults.ts` 的 `resolveSmooth`）。三个名字 user 12-12 批了（绘制工单第四节「第 23 刀」）。守卫现在的数：往外 37 条。
 - 2026-12-12：取色面板进界面零件库 `@internal/workbench-elements` 0.7.0（绘制工单第 24 刀；user 12-12「取色面板进界面零件库」；Claude Fable 5.2）。新的线里新写一个界面小部件 `src/app/ui/color-wheel.ts`（三维里唯一 import 库的色轮和色名的文件，只配字和色表）；第 11 处加 1 条：`src/app/ui/color-wheel.ts → @internal/workbench-elements`。往外的 import 38 → 39。
+- 2026-12-14：带分类、能展开收起的下拉进界面零件库 `@internal/workbench-elements` 0.9.2（模拟屏幕工单；user 12-14「收分类下拉要在导入守卫名单上多加一条 src/app/ui/field-control.ts 可以」；Claude Opus 5.5）。第 11 处加 1 条：`src/app/ui/field-control.ts → @internal/workbench-elements`（视图设置的「画风」「模拟屏幕」两格用）。往外的 import 39 → 40。

@@ -91,6 +91,7 @@ import { sharedPaintingGraphics } from "./painting-graphics.ts";
 import { showNotice } from "./ui/notice.ts";
 import { firstSpot, joinWindowStack, windowTopFloor } from "./ui/float-host.ts";
 import { centerSquare, packageThumbnail, thumbnailPlan, type PackageThumbnail } from "./package-thumbnail.ts";
+import { cropForThumbnail } from "../view/thumbnail-crop.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
 import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
@@ -406,7 +407,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     // 包里的缩略图（上岸表第 140 件）：存、导出的那一下照现在的相机和画风离屏拍一张（不带网格，屏幕正中间最大的那块正方形）。画布还没摆好 = 不拍。
     shot() {
       if (vp.w < 2 || vp.h < 2) return null;
-      const camera = centerSquare(liveCam(), vp);
+      const camera = cropForThumbnail(centerSquare(liveCam(), vp), interaction.drawnPoints()).camera;   // 裁切：眼睛不动、框进画出来的东西；场景照原样（src/view/thumbnail-crop.ts）
       const look = renderer.getLook(), plan = thumbnailPlan(look.pixel, look.screen.panel.kind !== "none");
       // 不带网格、标记、叠加层；plan.cell = 拍的那一下像素那一格临时换成「铺满 cell」（画 n × n 格、屏效果按 cell 倍画），拍完换回来
       try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", pixel_size: t.cell }, screen: { ...look.screen, shell: null } }); return renderer.captureRgba({ camera, viewport: { w: t.shot.side, h: t.shot.side }, grid: null }, t.shot.dpr); }, plan); }
