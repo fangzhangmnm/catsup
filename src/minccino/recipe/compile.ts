@@ -88,16 +88,15 @@ export function compileLook(look: Look): CompiledLook {
   if (shade !== "rim" && s.back !== null) gaps.push("表面的背面色：只在轮廓光下画");
 
   // ---- 线 ----
-  // 画哪些边 × 怎么画（绘制工单第 51 刀，2026-12-14）。引擎现在会的：矢量线（线稿 / 发光）= 轮廓 + 结构线；像素描边 = 轮廓（画面上的深度跳变）。
-  // 还不会的（第 53 刀补）：矢量线只画轮廓、线框；像素描边看法线跳变找结构线——照最近的画、说一句。
+  // 画哪些边 × 怎么画（绘制工单第 51、53 刀，2026-12-14）。矢量线（线稿 / 发光）：轮廓、轮廓 + 结构线、线框都画（线的着色器按 lineEdges 收）。
+  // 像素描边：轮廓 = 画面上的深度跳变；结构线 = 小图里的法线跳变（明暗断开，和明暗同一份法线）；线框画不出来（画面上看不出软边）、照轮廓 + 结构线画。
   const st = line.edge_style, drawn = line.edges !== "none";
+  const lineEdges = line.edges === "none" ? "silhouette_structure" : line.edges;
   const glow = drawn && st.kind === "glow" ? { line: hex(st.color), core: st.core, widthPx: st.width_px, profile: st.profile, hidden: st.hidden } : null;
-  const pixelOutline = drawn && st.kind === "pixel_outline" ? { side: st.side, color: hex(st.color), tint: st.follow_base, shade: st.shade, darkSide: st.dark_side, inner: st.inner, width: 1 as const } : null;
-  /** 矢量线画不画（结构线）：线稿、发光一画就是轮廓 + 结构线；像素描边要结构线时用 1 像素线稿画（见下）。 */
-  const vectorLines = drawn && (st.kind !== "pixel_outline" || line.edges !== "silhouette");
-  if (drawn && st.kind !== "pixel_outline" && line.edges === "silhouette") gaps.push("线：只画轮廓的线稿、发光还没有，照轮廓 + 结构线画");
-  if (line.edges === "wireframe") gaps.push(st.kind === "pixel_outline" ? "线：像素描边画不出线框（画面上看不出软边），照轮廓 + 结构线画" : "线：线框还没有，照轮廓 + 结构线画");
-  // 像素描边的结构线：现在的画法是 1 像素线稿叠在描边上（同一张小图里，和描边一样是像素）；第 53 刀换成画面上看法线跳变（user 12-14「可以，要」）。不算画不出来。
+  const pixelOutline = drawn && st.kind === "pixel_outline" ? { side: st.side, color: hex(st.color), tint: st.follow_base, shade: st.shade, darkSide: st.dark_side, inner: st.inner, width: 1 as const, structure: line.edges !== "silhouette" } : null;
+  /** 矢量线画不画：线稿、发光画；像素描边不画矢量线（结构线在描边那一遍里找）。 */
+  const vectorLines = drawn && st.kind !== "pixel_outline";
+  if (line.edges === "wireframe" && st.kind === "pixel_outline") gaps.push("线：像素描边画不出线框（画面上看不出软边），照轮廓 + 结构线画");
 
   // ---- 颜色 ----
   const c = look.color;
@@ -135,7 +134,7 @@ export function compileLook(look: Look): CompiledLook {
     ownMarks: sel.keep,
     facesAsEdges: sel.faces === "edges",
     facesTint: sel.faces === "tint",
-    material: { shade, edges: vectorLines ? "all" : "none", colorize, showTextures, flat, rim, glow, pbr, surface: layers },
+    material: { shade, edges: vectorLines ? "all" : "none", lineEdges, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
     light: {
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,
       ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),

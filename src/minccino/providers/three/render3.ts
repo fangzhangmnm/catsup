@@ -38,7 +38,7 @@ import { LineSegments2 } from "../../../vendor/three/addons/lines/LineSegments2.
 import { LineSegmentsGeometry } from "../../../vendor/three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "../../../vendor/three/addons/lines/LineMaterial.js";
 import { PROFILE_LINE_VERTEX } from "./profile-line-shader.ts";
-import { contourLineMaterial } from "./contour-line-material.ts";
+import { contourLineMaterial, LINE_EDGES_GPU } from "./contour-line-material.ts";
 import { OverlayLinesDrawer, linToSrgb, setLineGeometry } from "./overlay-lines.ts";
 import { Residency, type ResidentId, residentsOf } from "./residency.ts";
 import { OverlayMarksDrawer, pointMaterial } from "./overlay-marks.ts";
@@ -357,6 +357,8 @@ export class Renderer3 implements RenderProvider {
   private hiddenPixelMat: any; private hiddenThickMat: any;
   private lineWeight = 1;                              // 设备像素；1 = 原生线
   private readonly profileAdd = { value: 1 };          // 轮廓线加粗（设备像素）；edgeMat 的 shader uniform
+  /** 画风的线画哪些边（两份线着色器的 uEdges；绘制工单第 53 刀）：画风的线那几份材质共用这一个对象，每帧照 material.lineEdges 填；编辑线、标记、软边淡线各有自己的 0。 */
+  private readonly lineEdges = { value: 0 };
   /** 画风（画风工单第 2 刀）：收进来的七条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
   private look: Look = ENGINE_PLAIN_LOOK;
   private recipe: Recipe = compileLook(ENGINE_PLAIN_LOOK).recipe;
@@ -432,26 +434,26 @@ export class Renderer3 implements RenderProvider {
     // 单面身体（mesh）：同两份 shader，只画正面
     this.faceMatFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, ...this.faceBaseU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.face });
     this.faceMatOtherFront = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: FACE_FRAG, uniforms: { uLight: this.faceMat.uniforms.uLight, uUnlit: this.unlitU, ...this.faceBaseU }, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: DEPTH.faceSlope, polygonOffsetUnits: DEPTH.faceOther });
-    this.pixelMat = contourLineMaterial({ vertexColors: true });   // 画池里 1 像素线的材质都用它：软边只在外轮廓时画（I12）
+    this.pixelMat = contourLineMaterial({ vertexColors: true, edges: this.lineEdges });   // 画池里 1 像素线的材质都用它：软边只在外轮廓时画（I12）
     this.emptyGeo = new THREE.BufferGeometry();
     this.emptyLineGeo = new LineSegmentsGeometry();
     // 边：一份粗线（顶点色）+ SU 轮廓线（per-instance 两侧面法向 + 面数 → 着色器里判剪影 / 边界 / 悬空，加粗 profileAdd）
     this.edgeMat = this.lineMat(EDGE_PX, { offset: true, vertexColors: true });
     // SU 轮廓线：自己的顶点着色器源（profile-line-shader.ts；以前是 onBeforeCompile 在 three 编译时改源——步 5 拔掉的漏点 ①）
     this.edgeMat.vertexShader = PROFILE_LINE_VERTEX;
-    this.edgeMat.uniforms.profileAdd = this.profileAdd;
+    this.edgeMat.uniforms.profileAdd = this.profileAdd; this.edgeMat.uniforms.uEdges = this.lineEdges;
     // 淡出的边（刀 c）：同一套轮廓线 shader、整组一色（PALETTE.edgeDim），不要顶点色；线宽每帧跟 edgeMat（syncLineScale）
     this.edgeDimMat = this.lineMat(EDGE_PX, { offset: true, vertexColors: false });
-    this.edgeDimMat.vertexShader = PROFILE_LINE_VERTEX; this.edgeDimMat.uniforms.profileAdd = this.profileAdd; this.edgeDimMat.color.setHex(PALETTE.edgeDim);
+    this.edgeDimMat.vertexShader = PROFILE_LINE_VERTEX; this.edgeDimMat.uniforms.profileAdd = this.profileAdd; this.edgeDimMat.uniforms.uEdges = this.lineEdges; this.edgeDimMat.color.setHex(PALETTE.edgeDim);
     this.editThickMat = this.lineMat(EDGE_PX, { offset: true });   // 编辑线：同一套轮廓线 shader、不要顶点色；线宽每帧跟 edgeMat
     this.editThickMat.vertexShader = PROFILE_LINE_VERTEX; this.editThickMat.uniforms.profileAdd = this.profileAdd; this.editThickMat.color.setHex(PALETTE.edge);
     this.editPixelMat = contourLineMaterial({ color: PALETTE.edge });
-    this.pixelDimMat = contourLineMaterial({ color: PALETTE.edgeDim });
+    this.pixelDimMat = contourLineMaterial({ color: PALETTE.edgeDim, edges: this.lineEdges });
     // X 光（DT17，2026-10-26）：池的边再画一遍（共用几何、不另占内存）+ 覆盖层不做深度测试；半透明渲染那半留 Tron 纪元
-    this.hiddenPixelMat = contourLineMaterial({ vertexColors: true, transparent: true, opacity: HIDDEN_OPACITY, depthWrite: false, depthFunc: THREE.GreaterDepth });
+    this.hiddenPixelMat = contourLineMaterial({ edges: this.lineEdges, vertexColors: true, transparent: true, opacity: HIDDEN_OPACITY, depthWrite: false, depthFunc: THREE.GreaterDepth });
     this.hiddenThickMat = this.lineMat(EDGE_PX, { vertexColors: true });
     Object.assign(this.hiddenThickMat, { transparent: true, opacity: HIDDEN_OPACITY, depthWrite: false, depthFunc: THREE.GreaterDepth });
-    this.hiddenThickMat.vertexShader = PROFILE_LINE_VERTEX; this.hiddenThickMat.uniforms.profileAdd = { value: 0 };   // 画池里粗线的材质都得认「软边只在外轮廓时画」那面旗（I12）；隐线不加粗
+    this.hiddenThickMat.vertexShader = PROFILE_LINE_VERTEX; this.hiddenThickMat.uniforms.profileAdd = { value: 0 }; this.hiddenThickMat.uniforms.uEdges = this.lineEdges;   // 画池里粗线的材质都得认「软边只在外轮廓时画」那面旗（I12）；隐线不加粗
     // 选中 / 刮擦 / 悬停的边 = 叠加层 "edge" 样式（6c）：用边线本身的材质、同一个深度偏移 = 深度相等，LessEqual 下谁后画谁赢；
     // 不定先后就由 three 的排序随缘——粗线稿时黑边常常后画、把红线整条盖掉（user 2026-10-25「bug：橡皮擦的红线不见了。也许是zorder」）。
     // 样式表定死它最后画（renderOrder 2）；它没有轮廓属性 = 按悬空边加粗画，本来就比底下的黑边宽，盖得住。探针 probe-erase-red。X 光开着换成不做深度测试那份。
@@ -735,6 +737,7 @@ export class Renderer3 implements RenderProvider {
     const eye = cam.eye(); this.lastTarget = cam.target;
     this.lastView = { id: "main", camera: { view: cam3.matrixWorldInverse.elements, projection: cam3.projectionMatrix.elements, eye, kind: cam.projection === "persp" ? "persp" : "ortho" }, target: presenting ? { kind: "xr-eye", width: this.flatRes.w, height: this.flatRes.h } : { kind: "canvas", width: this.flatRes.w, height: this.flatRes.h }, budget: DEFAULT_VIEW_BUDGET, quality: "full" };
     this.frameRecipe = this.currentRecipe();   // XR 走引擎自己的那一份
+    this.lineEdges.value = LINE_EDGES_GPU[this.frameRecipe.material.lineEdges];   // 画风的线画哪些边（绘制工单第 53 刀）
     this.wanted = residentsOf(this.frameRecipe);
     this.residency.submit(this.wanted, performance.now());   // 画风递交名单：要的亮、不要的藏、久没要的放显存（常驻表）
     { const b = this.frameRecipe.colors.paper; if (b !== this.bgHex) { this.bgHex = b; this.scene.background.setHex(b); } }   // 不走屏幕那条路时的背景 = 环境的背景色
@@ -750,7 +753,7 @@ export class Renderer3 implements RenderProvider {
     this.faceBaseU.uShowTexture.value = this.frameRecipe.material.showTextures; this.faceBaseU.uMarkTint.value = this.frameRecipe.facesTint;
     this.ensurePaper();
     if (!styled && this.tron && (this.frameRecipe.material.rim || this.frameRecipe.material.glow)) this.tron.sync(this.frameRecipe.material.rim, this.frameRecipe.material.glow, 1);   // 不走屏幕那条路：线宽按画布像素（走屏幕的在 renderStyled 里按小图换算）
-    if ((this.frameRecipe.material.rim || this.frameRecipe.material.glow) && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
+    if ((this.frameRecipe.material.rim || this.frameRecipe.material.glow) && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope, this.lineEdges);
     if (this.frameRecipe.material.pbr && !this.pbr && this.aoBaker) {   // 铸铜：环境图 + 表面材质（遮蔽烘焙器 ensurePaper 已建）
       this.envSky = new EnvSky(); this.pbr = new PbrMaterials(this.aoBaker.uniforms, this.faceBaseU, this.envSky, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
       this.pbr.ground.layers.set(GROUND_LAYER); this.scene.add(this.pbr.ground);
@@ -923,6 +926,7 @@ export class Renderer3 implements RenderProvider {
       try {
       this.inkMark(true);
       try { this.renderer.setRenderTarget(low); this.renderer.render(this.scene, cam3); } finally { this.inkMark(false); }
+      if (p.post.pixelOutline?.structure && !p.post.bloom) this.renderNormals(cam3, ps);   // 结构线：同一个相机（含小图的视口偏移）再画一张法线小图（绘制工单第 53 刀）
       if (p.post.bloom) {
         // 辉光那遍：同一个场景再画一遍进半精度的辉光图（面只出轮廓光、线全色、被挡的边 × 0.4、地格的光）
         const bl = (this.bloom ??= new Bloom()); bl.prepare(ps.w, ps.h);
@@ -949,6 +953,19 @@ export class Renderer3 implements RenderProvider {
       this.scene.background = bg; cam3.layers.mask = mask; this.renderer.autoClear = auto; this.renderer.setClearColor(cc, ca);
       if (cam3.view?.enabled) cam3.clearViewOffset();
     }
+  }
+  /** 法线小图（像素描边找结构线；绘制工单第 53 刀）：只画模型的面（每个摆放的 plain），线、点、标记、网格、地面都藏起来；面换成法线材质。
+   *  法线 = 面交给显示的那一份（和明暗同一份：软边两侧共用、硬边断开），所以跳变处 = 明暗断开的地方。 */
+  private renderNormals(cam3: any, ps: PixelScreen): void {
+    const plains = new Set<any>();
+    for (const g of this.gpus.values()) for (const n of g.nodes) if (n.plain.visible) plains.add(n.plain);
+    const hidden: any[] = [];
+    this.scene.traverseVisible((o: any) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && !plains.has(o)) { o.visible = false; hidden.push(o); } });
+    const mask = cam3.layers.mask, over = this.scene.overrideMaterial, cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
+    cam3.layers.mask = 1; this.scene.overrideMaterial = ps.normalMat;
+    this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 0);
+    try { this.renderer.setRenderTarget(ps.normalTarget()); this.renderer.clear(); this.renderer.render(this.scene, cam3); }
+    finally { cam3.layers.mask = mask; this.scene.overrideMaterial = over; this.renderer.setClearColor(cc, ca); for (const o of hidden) o.visible = true; }
   }
   /** 残影：描边 / 辉光之后的小图和上一帧混（屏幕的旋钮 ghost = 衰减时间）；拍缩略图那一帧不混、也不动历史。交回放大那一遍读的贴图。 */
   private ghostAt = 0;

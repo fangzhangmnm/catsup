@@ -49,6 +49,26 @@ describe("SU 轮廓线判定（F-87）", () => {
     eq(lineKind(1 + CONTOUR_ONLY, true), "hidden", "只挨一张面的软边不画（软边要夹在两张面之间才谈得上转折）");
     eq(lineKind(-1, true), "hidden", "-1 = 由标记那份画");
   });
+  it("画哪些边三档（绘制工单第 53 刀）：只画轮廓 ⊂ 轮廓 + 结构线 ⊂ 线框；着色器 uEdges 的 CPU 镜像", () => {
+    // 只画轮廓：两张面之间的边只在转成外轮廓时画；边界、悬空、非流形照画；软边照旧
+    eq(lineKind(2, false, "silhouette"), "hidden", "结构线不画"); eq(lineKind(2, true, "silhouette"), "profile");
+    eq(lineKind(1, false, "silhouette"), "profile", "边界照画"); eq(lineKind(0, false, "silhouette"), "profile"); eq(lineKind(3, false, "silhouette"), "profile");
+    eq(lineKind(2 + CONTOUR_ONLY, false, "silhouette"), "hidden"); eq(lineKind(2 + CONTOUR_ONLY, true, "silhouette"), "profile"); eq(lineKind(1 + CONTOUR_ONLY, true, "silhouette"), "hidden");
+    // 线框：软边也画
+    eq(lineKind(2 + CONTOUR_ONLY, false, "wireframe"), "inner", "软边在面中间 = 照画"); eq(lineKind(2 + CONTOUR_ONLY, true, "wireframe"), "profile"); eq(lineKind(1 + CONTOUR_ONLY, false, "wireframe"), "profile");
+    eq(lineKind(-1, true, "wireframe"), "hidden", "-1 照旧由标记那份画");
+    // 子集：前一档画的，后一档都画
+    const order = ["silhouette", "silhouette_structure", "wireframe"] as const;
+    for (const f of [-1, 0, 1, 2, 3, 10, 11, 12, 13]) for (const sil of [false, true]) for (let i = 0; i + 1 < order.length; i++)
+      if (lineKind(f, sil, order[i]) !== "hidden") assert(lineKind(f, sil, order[i + 1]) !== "hidden", `旗 ${f} ${sil}：${order[i]} 画、${order[i + 1]} 却不画`);
+  });
+  it("两份线着色器都读 uEdges、和 lineKind 同三档（改一边改另一边）", async () => {
+    const { readFileSync } = (await import("node:fs" as string)) as { readFileSync(p: URL, e: "utf8"): string };
+    const read = (f: string): string => readFileSync(new URL(`../src/minccino/providers/three/${f}`, import.meta.url), "utf8");
+    const contour = read("contour-line-material.ts");
+    for (const src of [read("profile-line-shader.ts"), contour]) { assert(/uniform float uEdges;/.test(src)); assert(/uEdges > 1\.5 \? true : uEdges > 0\.5/.test(src)); }
+    assert(/LINE_EDGES_GPU[^=]*= \{ silhouette_structure: 0, silhouette: 1, wireframe: 2 \}/.test(contour), "三档的数");
+  });
   it("收集边：软边进线批、旗带 CONTOUR_ONLY（粗线 / 1 像素两条路同一份记录）；藏起来的边不进", () => {
     const k = new Kernel();
     const P = (x: number, y: number, z: number): Pt3 => ({ x, y, z });

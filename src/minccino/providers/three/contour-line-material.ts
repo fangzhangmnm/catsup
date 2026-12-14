@@ -13,6 +13,7 @@
 //   保底 PULL_FLOOR_PX 个像素的「一般坡度」（线躺在第三张面里时那张面没记在 aW1 / aW2 里，靠它），封顶 = 到镜头距离的 2%（侧对镜头的面陡到无穷，不封会穿到前面的东西上）。
 //   沿视线挪 = 屏幕上一个像素不动。uPx = 一个像素在 NDC 里多高（2 / 目标高度），画之前按当前渲染目标填（onBeforeRender；小图那遍就是小图的高度）。
 import * as THREE from "three";
+import type { Recipe } from "../../recipe/index.ts";
 
 export const CONTOUR_LINE_VERTEX = /* glsl */ `
 #include <common>
@@ -23,6 +24,8 @@ attribute vec3 aW1;
 attribute vec3 aW2;
 attribute float aFlag;
 uniform float uPx;
+// 画哪些边（绘制工单第 53 刀；= profile-line-shader 的 uEdges、profile-edges.ts lineKind 的 edges）：0 = 轮廓 + 结构线；1 = 只画轮廓；2 = 线框（软边也画）
+uniform float uEdges;
 #define PULL_FLOOR_PX 2.0
 // 面（往面里走的方向 w，视空间）往镜头这边翘时，离开这条边、垂直于它在屏幕上的方向走一个像素，深度（沿视线 r）近多少；背着镜头走的 = 0（挡不着线）。
 // 垂直分量 = w 在屏幕平面里的投影去掉沿边（e）的那一截：侧对镜头的面投影出来几乎和边平行，只看投影长度会把它的陡低估很多（第一版就栽在这）。
@@ -53,8 +56,11 @@ void main() {
 		float sa = dot( wA, sm ), sb = dot( wB, sm );
 		bool quiet = aFlag > 9.5;
 		float faces = quiet ? aFlag - 10.0 : aFlag;
-		bool silhouette = faces > 1.5 && faces < 2.5 && sa * sb > 0.0;
-		if ( quiet && !silhouette ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+		bool twoFaced = faces > 1.5 && faces < 2.5;
+		bool silhouette = twoFaced && sa * sb > 0.0;
+		bool show0 = !quiet || silhouette;
+		bool show = uEdges > 1.5 ? true : uEdges > 0.5 ? ( show0 && ( !twoFaced || silhouette ) ) : show0;
+		if ( !show ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
 		else {
 			vec3 r = persp ? normalize( csA.xyz ) : vec3( 0.0, 0.0, - 1.0 );
 			float dist = persp ? length( csA.xyz ) : abs( csA.z );
@@ -67,13 +73,17 @@ void main() {
 }
 `;
 
-export interface ContourLineOpts { vertexColors?: boolean; color?: number; transparent?: boolean; opacity?: number; depthWrite?: boolean; depthFunc?: number }
+/** 画哪些边 → 两份线着色器的 uEdges（profile-edges.ts lineKind 的 edges 是它的 TS 镜像；绘制工单第 53 刀）。 */
+export const LINE_EDGES_GPU: Readonly<Record<Recipe["material"]["lineEdges"], number>> = { silhouette_structure: 0, silhouette: 1, wireframe: 2 };
+/** edges = 画哪些边的 uniform（{ value: 0 | 1 | 2 }）；几份材质共用一个对象 = 一处改、都跟着。不给 = 自己一份 0（轮廓 + 结构线）。 */
+export interface ContourLineOpts { edges?: { value: number }; vertexColors?: boolean; color?: number; transparent?: boolean; opacity?: number; depthWrite?: boolean; depthFunc?: number }
 /** LineBasicMaterial 的替身（同参数）：画池里的 1 像素线都用它。 */
 export function contourLineMaterial(o: ContourLineOpts = {}): any {
   const uniforms = THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms);
   if (o.color !== undefined) uniforms.diffuse.value.setHex(o.color);
   uniforms.opacity.value = o.opacity ?? 1;
   uniforms.uPx = { value: 2 / 1080 };
+  uniforms.uEdges = o.edges ?? { value: 0 };
   const m = new THREE.ShaderMaterial({
     uniforms, vertexShader: CONTOUR_LINE_VERTEX, fragmentShader: THREE.ShaderLib.basic.fragmentShader,
     vertexColors: !!o.vertexColors, transparent: !!o.transparent, depthWrite: o.depthWrite ?? true, depthFunc: o.depthFunc ?? THREE.LessEqualDepth, fog: true,

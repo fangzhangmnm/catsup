@@ -29,6 +29,8 @@ export interface PixelOutlinePost {
   readonly inner: boolean;
   /** 线宽（小图上的像素）。 */
   readonly width: 1 | 2;
+  /** 结构线也描：小图里法线跳变（明暗断开）的地方描一格（绘制工单第 53 刀，user 12-14「可以，要」）。 */
+  readonly structure: boolean;
 }
 
 /** 平涂明暗（实验室 flat.js 剪纸那几项）：光跟着相机（方位 / 高度，视空间）、色阶数、交界软硬、渐变（1 = 不分阶）、阴影乘的偏色、明暗强度；没上色的面用 base。 */
@@ -93,7 +95,7 @@ export interface Recipe {
   readonly facesTint: boolean;
   /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、
    *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、画显示不显示（表面照模型的颜色、并且「显示贴图」开着）、发光的线（null = 普通的线）。 */
-  readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; readonly edges: "none" | "all"; readonly colorize: "model" | "part" | "none"; readonly showTextures: boolean;
+  readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; readonly edges: "none" | "all"; /** edges = all 时画哪些边（绘制工单第 53 刀）。 */ readonly lineEdges: "silhouette" | "silhouette_structure" | "wireframe"; readonly colorize: "model" | "part" | "none"; readonly showTextures: boolean;
     readonly flat: FlatShade | null; readonly rim: TronFace | null; readonly glow: GlowLine | null; readonly pbr: PbrShade | null; readonly surface: readonly SurfaceLayer[] };
   /** 光与环境挂点：地面（z = 0，null = 没有）、世界空间遮蔽（null = 没有）、环境图（null = 没有）、
    *  走屏幕那条路时网格线的颜色（不写 = 背景 × 网格系数）、网格线画成点线、地面三色轴的颜色（不写 = 红绿蓝）。 */

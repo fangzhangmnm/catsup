@@ -67,13 +67,14 @@ export class TronMaterials {
   private readonly profileAdd = { value: 0 };
   readonly lineThick: any; readonly linePixel: any; readonly hiddenThick: any; readonly hiddenPixel: any;
   private hidden = 0.12;
-  constructor(private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
+  /** edges = 画风的线画哪些边（render3 的 lineEdges，几份画风的线材质共用；绘制工单第 53 刀）。 */
+  constructor(private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number, edges: { value: number } = { value: 0 }) {
     this.lineThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    this.lineThick.vertexShader = PROFILE_LINE_VERTEX; this.lineThick.uniforms.profileAdd = this.profileAdd;   // 轮廓加粗照 SU 轮廓线那套（按实例判剪影）
-    this.linePixel = contourLineMaterial({ color: 0xffffff });   // 软边只在外轮廓时画（I12）
+    this.lineThick.vertexShader = PROFILE_LINE_VERTEX; this.lineThick.uniforms.profileAdd = this.profileAdd; this.lineThick.uniforms.uEdges = edges;   // 轮廓加粗照 SU 轮廓线那套（按实例判剪影）
+    this.linePixel = contourLineMaterial({ color: 0xffffff, edges });   // 软边只在外轮廓时画（I12）
     this.hiddenThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false, transparent: true, opacity: 0.12, depthWrite: false, depthFunc: THREE.GreaterDepth });
-    this.hiddenThick.vertexShader = PROFILE_LINE_VERTEX; this.hiddenThick.uniforms.profileAdd = { value: 0 };   // 软边只在外轮廓时画（I12）；隐线不加粗
-    this.hiddenPixel = contourLineMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, depthFunc: THREE.GreaterDepth });
+    this.hiddenThick.vertexShader = PROFILE_LINE_VERTEX; this.hiddenThick.uniforms.profileAdd = { value: 0 }; this.hiddenThick.uniforms.uEdges = edges;   // 软边只在外轮廓时画（I12）；隐线不加粗
+    this.hiddenPixel = contourLineMaterial({ edges, color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, depthFunc: THREE.GreaterDepth });
   }
   /** 面材质：side / 深度偏移按槽；single = 贴图网格（只有 aColor）；sel = 选中 / 悬停的那份（认领色）。 */
   face(side: "front" | "back" | "double", active: boolean, single: boolean, sel = false): any {

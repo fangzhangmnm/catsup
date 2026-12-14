@@ -1,6 +1,6 @@
 // scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（default_smooth_mode = 按 30° 分），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
-//   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层）
+//   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层；LINE_EDGES=<画哪些边的一档> = 换那一格）
 // 下面是 probe-paint-49 原来的头：
 // scripts/probe-paint-49-shot.mts —— 无头看绘制工单第 49 刀：铸铜这类覆盖的表面也显示画（画是一层漆）、全量光照下的倒角、从实验室抄过来的三种画风。
 // created 2026-12-14 by Claude Opus 5.5（照 scripts/probe-paint-34-shot.mts 抄，只换了拍哪几张）。用法：node scripts/probe-paint-49-shot.mts <输出文件夹>
@@ -100,6 +100,13 @@ try {
     const fillOn = (await page.locator(`${WIN} [data-field="screenFill"]`).getAttribute("aria-pressed").catch(() => null)) === "true";
     if (process.env.NO_OVERLAYS && !(await page.locator(`${WIN} [data-field="overlays"]`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(300); }
     if (process.env.NO_OVERLAYS && (await page.locator(`${WIN} [data-field="overlays"]`).getAttribute("aria-pressed")) === "true") { await page.click(`${WIN} [data-field="overlays"]`); await page.waitForTimeout(400); }   // NO_OVERLAYS=1 = 关掉叠加层
+    if (process.env.LINE_EDGES) {   // LINE_EDGES=轮廓 / 轮廓 + 结构线 / 线框 / 不画 = 选了画风之后换「画哪些边」那一格（绘制工单第 53 刀）
+      if (!(await page.locator(`${WIN} .strip-field:has(.strip-label:text-is("画哪些边"))`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(300); }
+      const f = page.locator(`${WIN} .strip-field:has(.strip-label:text-is("画哪些边"))`).first();
+      check((await f.count()) > 0, "「画哪些边」那一格找到了");
+      await f.locator("button").first().click(); await page.waitForTimeout(250);
+      await page.locator(".menu-item", { has: page.getByText(process.env.LINE_EDGES, { exact: true }) }).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
+    }
     if ((flag === "full") !== fillOn && await page.locator(`${WIN} [data-field="screenFill"]`).count()) { await page.click(`${WIN} [data-field="screenFill"]`); await page.waitForTimeout(500); }
     await page.click(".gizmo-menu"); await page.waitForTimeout(200);
     await page.mouse.move(W * 0.97, H * 0.5); await page.waitForTimeout(500);

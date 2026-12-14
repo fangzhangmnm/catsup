@@ -76,6 +76,23 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const lineOnly = compileLook({ ...PLAIN, line: t.line }).recipe;
     assert(lineOnly.material.shade === "camera" && lineOnly.material.rim === null && !!lineOnly.material.glow, "只要发光的线");
   });
+  it("线：画哪些边 × 怎么画全画得出来，只剩像素描边 × 线框照最近的画（绘制工单第 53 刀）", () => {
+    const glowSt = (leaf("crt-tron").line.edge_style), pixSt = leaf("pixel-outline").line.edge_style;
+    assert(glowSt.kind === "glow" && pixSt.kind === "pixel_outline");
+    for (const edge_style of [{ kind: "line_art" } as const, glowSt, pixSt]) for (const edges of ["none", "silhouette", "silhouette_structure", "wireframe"] as const) {
+      const c = compileLook({ ...PLAIN, line: { edges, edge_style } }), r = c.recipe, lineGap = c.gaps.filter((g) => g.startsWith("线："));
+      if (edge_style.kind === "pixel_outline") {
+        eq(r.material.edges, "none", "像素描边不画矢量线");
+        eq(r.post.pixelOutline === null, edges === "none");
+        if (r.post.pixelOutline) eq(r.post.pixelOutline.structure, edges !== "silhouette", `${edges}：结构线在描边那一遍找`);
+        eq(lineGap.length, edges === "wireframe" ? 1 : 0, `${edges}：${lineGap.join(" / ")}`);
+      } else {
+        eq(r.material.edges, edges === "none" ? "none" : "all");
+        if (edges !== "none") eq(r.material.lineEdges, edges);
+        eq(lineGap.length, 0, `${edge_style.kind} × ${edges}：${lineGap.join(" / ")}`);
+      }
+    }
+  });
 
   it("画不出来的组合：照最近的画、交回一句话，值不动", () => {
     const odd: Look = { ...PLAIN, environment: { kind: "document" }, pixel: { mode: "fixed", width: 320, height: 240, pixel_size: 3, pixel_aspect: 1, fit: false },
