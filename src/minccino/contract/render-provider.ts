@@ -34,6 +34,8 @@ export type PointLook = Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth
 export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot | "pointSelected" | "pointActive" }
 /** 软边淡线的画法（上岸表第 110 件；画风给）：颜色（sRGB）、不透明度（不给 = 1）。画成 1 像素线，被挡住不画。 */
 export interface SoftEdgeLook { readonly color: number; readonly alpha?: number }
+/** 编辑线长什么样：颜色（2026-12-14 起由画风给；编辑线不借画风的线，也不用模型顶点上的颜色）。 */
+export interface EditLineLook { readonly color: number }
 export interface FrameInput {
   readonly camera: CameraSource;
   readonly viewport: ViewportSize;
@@ -58,6 +60,8 @@ export interface FrameInput {
   readonly editOverlay?: () => boolean;
   /** 软边淡线长什么样（上岸表第 110 件）：由画风给；交回 null 或不给 = 这个画风不画软边淡线。 */
   readonly softEdgeLook?: (ctx: OverlayCtx) => SoftEdgeLook | null;
+  /** 编辑线长什么样（编辑叠加层开着时正在编辑的那一层的边）：由画风给；不给 = 标准的边线色。 */
+  readonly editLineLook?: (ctx: OverlayCtx) => EditLineLook;
 }
 
 /** XR 会话面（vr.ts 消费；three 对象一律 any，不出本文件）。 */

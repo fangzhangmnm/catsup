@@ -1,6 +1,6 @@
 // scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（default_smooth_mode = 按 30° 分），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
-//   用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏）
+//   用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层）
 // 下面是 probe-paint-49 原来的头：
 // scripts/probe-paint-49-shot.mts —— 无头看绘制工单第 49 刀：铸铜这类覆盖的表面也显示画（画是一层漆）、全量光照下的倒角、从实验室抄过来的三种画风。
 // created 2026-12-14 by Claude Opus 5.5（照 scripts/probe-paint-34-shot.mts 抄，只换了拍哪几张）。用法：node scripts/probe-paint-49-shot.mts <输出文件夹>
@@ -88,8 +88,10 @@ try {
   await page.waitForTimeout(1500);
   check(!/读不懂|打不开|不认识/.test((await st()).line), `开起来了：${(await st()).line}`);
   await page.click(".gizmo-fit"); await page.waitForTimeout(150); await page.click(".gizmo-fit"); await page.waitForTimeout(500);   // 点两下 = 缩放到整个场景
-  await page.getByText("自由建模", { exact: false }).first().click(); await page.waitForTimeout(300);
-  await page.getByText("绘制", { exact: true }).last().click(); await page.waitForTimeout(500);
+  if (!process.env.FREEFORM) {   // FREEFORM=1 = 留在自由建模（编辑叠加层开着：编辑线、点、软边淡线都画）
+    await page.getByText("自由建模", { exact: false }).first().click(); await page.waitForTimeout(300);
+    await page.getByText("绘制", { exact: true }).last().click(); await page.waitForTimeout(500);
+  }
   await page.keyboard.press("w"); await page.waitForTimeout(300);   // 拿选择（画笔那排滑杆收起来）
   for (const arg of process.argv.slice(3)) {
     const [spec, file0] = arg.split("="), [label, flag] = spec!.split("@"), file = file0 ?? label;   // 「画风名@full=文件名」= 选了画风之后打开全屏

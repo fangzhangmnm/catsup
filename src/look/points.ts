@@ -14,7 +14,7 @@
 //     画风自己定标记色的（1-bit / Tron）照画风的。
 //   · Active Selection 那一个点（UX 表第 39 件）= ctx.marks.pointActive。
 //   · 普通的点的颜色 = 画风色板里的 vert（src/look/aux.ts 的色板：标准 #2a2a2a，1-bit = 墨）。
-import type { OverlayCtx, PointLook, PointSlot, SoftEdgeLook } from "../minccino/index.ts";
+import type { EditLineLook, OverlayCtx, PointLook, PointSlot, SoftEdgeLook } from "../minccino/index.ts";
 import { auxColor } from "./aux.ts";
 
 /** 一种点的画法，颜色写成「从哪来」（vert = 画风色板里的点色；selected = 这一帧的状态色「选中」）。 */
@@ -41,3 +41,9 @@ export function pointLooks(ctx: OverlayCtx): Readonly<Record<PointSlot, PointLoo
 export function softEdgeLook(ctx: OverlayCtx): SoftEdgeLook | null {
   return { color: auxColor(ctx.look, "softEdge") };
 }
+
+// ---- 编辑线（2026-12-14）----
+// 正在编辑的那一层的边（编辑叠加层开着时画，FrameInput.editOverlay）：不借画风的线，颜色问画风的色板 editEdge（标准 = 边线色；发光的画风 = 线色；有色板 = 最暗那一色）。
+// 以后编辑那一套（软边虚线、单色和像素的特例）中心化整理时一起搬（user 12-14：「不归这一轮」）。
+/** 这一帧编辑线的颜色（交给渲染引擎的 FrameInput.editLineLook）。 */
+export function editLineLook(ctx: OverlayCtx): EditLineLook { return { color: auxColor(ctx.look, "editEdge") }; }

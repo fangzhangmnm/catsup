@@ -315,6 +315,7 @@ export class Renderer3 implements RenderProvider {
   // ---- 池级几何（#22 池级局部性，2026-10-21）：每个槽一组节点 + 每个 kernel 一份共享几何；选中 / 悬停走覆盖层 ----
   private pixelMat: any;                            // 原生线材质（顶点色，共享）
   private edgeDimMat: any; private pixelDimMat: any;   // 淡出的边（刀 c）：整组一色
+  private editThickMat: any; private editPixelMat: any;   // 编辑线（2026-12-14）：正在编辑的那一层的边，整组一色、颜色由画风交（FrameInput.editLineLook），不借画风的线
   private slotNodes = new Map<string, SlotNodes>();
   /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
   private source: SceneSource | null = null;
@@ -442,6 +443,9 @@ export class Renderer3 implements RenderProvider {
     // 淡出的边（刀 c）：同一套轮廓线 shader、整组一色（PALETTE.edgeDim），不要顶点色；线宽每帧跟 edgeMat（syncLineScale）
     this.edgeDimMat = this.lineMat(EDGE_PX, { offset: true, vertexColors: false });
     this.edgeDimMat.vertexShader = PROFILE_LINE_VERTEX; this.edgeDimMat.uniforms.profileAdd = this.profileAdd; this.edgeDimMat.color.setHex(PALETTE.edgeDim);
+    this.editThickMat = this.lineMat(EDGE_PX, { offset: true });   // 编辑线：同一套轮廓线 shader、不要顶点色；线宽每帧跟 edgeMat
+    this.editThickMat.vertexShader = PROFILE_LINE_VERTEX; this.editThickMat.uniforms.profileAdd = this.profileAdd; this.editThickMat.color.setHex(PALETTE.edge);
+    this.editPixelMat = contourLineMaterial({ color: PALETTE.edge });
     this.pixelDimMat = contourLineMaterial({ color: PALETTE.edgeDim });
     // X 光（DT17，2026-10-26）：池的边再画一遍（共用几何、不另占内存）+ 覆盖层不做深度测试；半透明渲染那半留 Tron 纪元
     this.hiddenPixelMat = contourLineMaterial({ vertexColors: true, transparent: true, opacity: HIDDEN_OPACITY, depthWrite: false, depthFunc: THREE.GreaterDepth });
@@ -641,7 +645,7 @@ export class Renderer3 implements RenderProvider {
     for (let i = 0; i < this.lineMats.length; i++) this.lineMats[i].linewidth = this.lineMatPx[i] * scale;
     // 边线：lineWeight 是设备像素（桌面 scale = dpr 已经折进 resolution；XR 按 viewport 高折算）
     const k = presenting ? scale : 1;
-    this.edgeMat.linewidth = Math.max(this.lineWeight, 1) * k; this.edgeDimMat.linewidth = this.edgeMat.linewidth;
+    this.edgeMat.linewidth = Math.max(this.lineWeight, 1) * k; this.edgeDimMat.linewidth = this.edgeMat.linewidth; this.editThickMat.linewidth = this.edgeMat.linewidth;
     this.profileAdd.value = profileAddFor(Math.max(this.lineWeight, 1)) * k;
     if (this.overlayLines) this.overlayLines.edgeWidth(Math.max(this.lineWeight, 1) * k);   // 断口小垂线跟边线一样粗（鼓包，不是另一种线）
     if (this.axesObj) this.axesObj.material.linewidth = Math.min(STATIC_PX * scale, this.lineWeight > 1 ? this.lineWeight * k : 0.6 * k);   // 原生细线（1 px）覆盖的采样点和粗线插件不同，轴同宽会从缝里透红 → 细线模式下轴画 0.6 px   // 轴不比边粗：压在轴上的边要整条盖住轴（2× 屏上轴 2.4 px > 边 1.5 px → 边成了「红边夹黑芯」，2026-10-25）
@@ -792,6 +796,7 @@ export class Renderer3 implements RenderProvider {
     // 正在编辑的那一层（上岸表第 110 件）：点和软边淡线的样子归画风，不走标记；编辑叠加层关着（绘制模式）= 不画
     const overlayAt = editOverlay ? editing : null;
     this.syncPoints(marks, overlayAt, input.pointLook ? input.pointLook(octx) : null, styled ? this.styledK() : 1);   // 点（上岸表第 102 件）：样子问画风，量尺和叠加层的点同一套
+    if (input.editLineLook) { const c = input.editLineLook(octx).color; this.editThickMat.color.setHex(c); this.editPixelMat.color.setHex(c); }   // 编辑线的颜色归画风
     this.syncSoftEdges(overlayAt, input.softEdgeLook ? input.softEdgeLook(octx) : null, styled);
 
     const t0 = performance.now();
@@ -912,9 +917,9 @@ export class Renderer3 implements RenderProvider {
       const pxScale = H / this.dpr / ps.h;   // LineSegments2 按画布 CSS 视口算像素：小图里线宽要乘回去（tron-shader.ts 头）——不乘 = 粗线在小图里只有几分之一像素宽、画成断断续续的虚线（user 10-29 iPad 截图：线稿粗细 1.5 的粗线路）
       if (this.tron && (p.material.rim || p.material.glow)) this.tron.sync(p.material.rim, p.material.glow, pxScale);
       const lw0 = this.edgeMat.linewidth, lwd0 = this.edgeDimMat.linewidth, pa0 = this.profileAdd.value;
-      this.edgeMat.linewidth = lw0 * pxScale; this.edgeDimMat.linewidth = lwd0 * pxScale; this.profileAdd.value = pa0 * pxScale;
+      this.edgeMat.linewidth = lw0 * pxScale; this.edgeDimMat.linewidth = lwd0 * pxScale; this.editThickMat.linewidth = lw0 * pxScale; this.profileAdd.value = pa0 * pxScale;
       this.overlayLines.scaleMain(pxScale);   // 主分辨率的粗线在小图里按小图像素
-      const restoreLines = (): void => { this.edgeMat.linewidth = lw0; this.edgeDimMat.linewidth = lwd0; this.profileAdd.value = pa0; this.overlayLines.scaleMain(1); };
+      const restoreLines = (): void => { this.edgeMat.linewidth = lw0; this.edgeDimMat.linewidth = lwd0; this.editThickMat.linewidth = lw0; this.profileAdd.value = pa0; this.overlayLines.scaleMain(1); };
       try {
       this.inkMark(true);
       try { this.renderer.setRenderTarget(low); this.renderer.render(this.scene, cam3); } finally { this.inkMark(false); }
@@ -1307,7 +1312,7 @@ export class Renderer3 implements RenderProvider {
       if (thickLines) { n.thick.geometry = Lg!.geo; n.thick.visible = showL; n.pixel.visible = false; }
       else { n.pixel.geometry = hasL ? Lg!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }
       const lookGlow = editLines ? null : glow;   // 编辑线不借画风的发光线
-      n.thick.material = lookGlow ? lookGlow.lineThick : this.edgeMat; n.pixel.material = lookGlow ? lookGlow.linePixel : this.pixelMat;
+      n.thick.material = editLines ? this.editThickMat : lookGlow ? lookGlow.lineThick : this.edgeMat; n.pixel.material = editLines ? this.editPixelMat : lookGlow ? lookGlow.linePixel : this.pixelMat;
       n.thickMat = n.thick.material; n.pixelMat = n.pixel.material;
       // 被挡住的边（edgeHidden 标记，刀 d）：同一份线几何再画一遍、深度大于才画；显不显示由标记定（syncMarks），这里只备好几何 / 材质
       n.xthick.material = lookGlow ? lookGlow.hiddenThick : this.hiddenThickMat; n.xpixel.material = lookGlow ? lookGlow.hiddenPixel : this.hiddenPixelMat; n.xpixelMat = n.xpixel.material;
@@ -1432,7 +1437,7 @@ export class Renderer3 implements RenderProvider {
   private inkMark(on: boolean): void {
     const b = on ? THREE.NoBlending : THREE.NormalBlending, o = on ? 0 : 1;
     const set = (m: any): void => { if (m.blending !== b || m.opacity !== o) { m.blending = b; m.opacity = o; m.needsUpdate = true; } };
-    set(this.pixelMat); set(this.pixelDimMat);
+    set(this.pixelMat); set(this.pixelDimMat); set(this.editPixelMat);
     for (const m of this.lineMarkMats.values()) if (!m.transparent) set(m);
   }
   /** 原生线的标记材质：可见那份（换成标记色）/ 隐线那份（深度大于才画、半透明）。 */

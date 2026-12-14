@@ -56,7 +56,7 @@ import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { translateAux } from "../look/aux.ts";
 import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
-import { pointLooks, softEdgeLook } from "../look/points.ts";
+import { editLineLook, pointLooks, softEdgeLook } from "../look/points.ts";
 import { accentOf } from "../look/choices.ts";
 import { resolvedLook, withScreenFill } from "../look/stored.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-groups.ts";
@@ -356,7 +356,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     // 绘制模式里不画（选区本身不动，回自由建模还在；绘制工单第 25 刀起绘制模式不画选区，这里并进同一格）。
     const editOverlay = MODE_FACES[wb.appState.get(MODE, scene)].editOverlay;
     renderer.render({ camera: liveCam(), viewport: vp, marks: () => (editOverlay ? selMarks.current().marks : []),
-      editing: () => selMarks.current().editingLayer, editOverlay: () => editOverlay, overlay, pointLook: pointLooks, softEdgeLook });
+      editing: () => selMarks.current().editingLayer, editOverlay: () => editOverlay, overlay, pointLook: pointLooks, softEdgeLook, editLineLook });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
