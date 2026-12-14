@@ -4,7 +4,7 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { ToolCtx } from "../../user-space/tools/tool.ts";
+import { boxCorners, type ToolCtx } from "../../user-space/tools/tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";
 
@@ -43,7 +43,7 @@ export function pointsOf(ctx: ToolCtx, layer: Guid, sel: { point: readonly numbe
 }
 /** 包住这一层选区的球（世界）：中心 = 选区的点的平均，半径 = 离中心最远的那个点。没有选区、不是自由建模的几何 = null。
  *  钉在三维位置上的页拿它当钉子（UX 表第 74 件，2026-12-02，Claude Fable 5.2）：球里面是选区，页贴在球外面。 */
-export function selectionSphere(ctx: ToolCtx): { center: Pt3; radius: number } | null {
+export function selectionSphere(ctx: ToolCtx): { center: Pt3; radius: number; extent: Pt3[] } | null {
   const sel = ctx.selection;
   if (!(sel.point.length || sel.edge.length || sel.face.length)) return null;
   const G = layerGeom(ctx);
@@ -56,6 +56,11 @@ export function selectionSphere(ctx: ToolCtx): { center: Pt3; radius: number } |
   for (const p of world) c = { x: c.x + p.x, y: c.y + p.y, z: c.z + p.z };
   c = { x: c.x / world.length, y: c.y / world.length, z: c.z / world.length };
   let r = 0;
-  for (const p of world) r = Math.max(r, hypot(p.x - c.x, p.y - c.y, p.z - c.z));
-  return { center: c, radius: r };
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of world) {
+    r = Math.max(r, hypot(p.x - c.x, p.y - c.y, p.z - c.z));
+    const q = [p.x, p.y, p.z];
+    for (let a = 0; a < 3; a++) { if (q[a] < lo[a]) lo[a] = q[a]; if (q[a] > hi[a]) hi[a] = q[a]; }
+  }
+  return { center: c, radius: r, extent: boxCorners(lo, hi) };   // extent = 世界外框的八个角（小页贴在它投到屏幕上的外框的右上角外面；2026-12-14）
 }

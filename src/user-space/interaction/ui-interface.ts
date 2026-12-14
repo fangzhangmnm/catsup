@@ -99,8 +99,10 @@ export interface RailGroup {
 export interface PagePin {
   readonly center: readonly [number, number, number];
   readonly radius: number;
-  readonly screen: { readonly x: number; readonly y: number; readonly r: number } | null;
+  /** rect = 世界里那几个外框的角投到屏幕上的外框（画布本地 CSS 像素）；钉子没交外框、或者有角在相机后面 = 没有这一格。 */
+  readonly screen: { readonly x: number; readonly y: number; readonly r: number; readonly rect?: ScreenRect } | null;
 }
+export interface ScreenRect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 /** 跟着选区的小页：手上的模式工具在有选区时挂在选区旁边的几个钮（橡皮：删除、溶解）。点一个 = act(那一项的 id)。「跟着选区的小页」是描述性的叫法，名字 user 没定。 */
 export interface InteractionPage {
   readonly pin: PagePin;
@@ -323,6 +325,8 @@ export const OBJECT_WINDOW = "window.object";
 export const OBJECT_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "object", title: "物体" }, { id: "modifiers", title: "修改器" }, { id: "paint", title: "绘制" }];   // 绘制 = image_mapping、uv_policy（绘制工单第 22 刀）
 /** 模式下拉里一项的 id 前缀：act(MODE_ITEM + 模式) = 换到那个模式（写工作台 AppState 的 mode；不是命令、不进撤销）。 */
 export const MODE_ITEM = "mode:";
+/** 顶栏下面那一行路径里一段的 id 前缀：act(LAYER_PATH_ITEM + 第几段) = 退到那一层（写视图；不是命令、不进撤销；2026-12-14）。 */
+export const LAYER_PATH_ITEM = "layer_path:";
 /** 顶栏的模式下拉（绘制工单第 22 刀）：现在是哪个模式（label、icon），点开的几项（每个模式一项，现在的那一项 state = "on"）。 */
 export interface ModeDisplay {
   readonly label: string;
@@ -461,6 +465,9 @@ export interface InteractionDisplay {
   readonly object: ObjectWindowDisplay | null;
   /** 顶栏的模式下拉（绘制工单第 22 刀）。 */
   readonly mode: ModeDisplay;
+  /** 顶栏下面那一行：现在在哪一层的路径（2026-12-14，src/user-space/interaction/layer-path.ts）。从最外面一层到现在这一层一段一项，现在这一层 state = "on"；
+   *  点外面的一段 = act(那一项的 id) = 退到那一层。在最外面一层 = null（这一行不露）。 */
+  readonly layerPath: readonly InteractionActionItem[] | null;
   /** 界面画的浮窗（大纲窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
    *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
   readonly places: { readonly [window: string]: WindowPlaceDisplay };

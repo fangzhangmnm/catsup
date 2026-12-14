@@ -10,7 +10,7 @@
 import { iconCellHtml } from "./icon-grid.ts";
 import { placePinnedPage, type PinnedPageSide } from "./pinned-page-placement.ts";
 
-export interface ScreenPin { readonly x: number; readonly y: number; readonly r: number }
+export interface ScreenPin { readonly x: number; readonly y: number; readonly r: number; readonly rect?: { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number } }
 
 export abstract class PinnedPage {
   /** 页的元素（position: fixed；子类往里装东西）。 */
@@ -43,7 +43,7 @@ export abstract class PinnedPage {
   private place(): void {
     const f = this.frame.getBoundingClientRect(), p = this.pin;
     const at = placePinnedPage({
-      pin: p ? { x: f.left + p.x, y: f.top + p.y, r: p.r } : null,
+      pin: p ? { x: f.left + p.x, y: f.top + p.y, r: p.r, ...(p.rect ? { rect: { left: f.left + p.rect.left, top: f.top + p.rect.top, right: f.left + p.rect.right, bottom: f.top + p.rect.bottom } } : {}) } : null,
       size: { w: this.el.offsetWidth, h: this.el.offsetHeight },
       bounds: { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight },
       gap: this.gap, margin: this.margin, prefer: this.prefer, offscreen: this.offscreen,
@@ -58,14 +58,16 @@ export abstract class PinnedPage {
 
 /** 小页上的一个钮。 */
 export interface ActionPageItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly disabled?: string }
-/** 几个钮的小页：一排图标钮，点一个 = onPick(那一个的 id)。贴在钉子中心的右上方、紧挨着（user 2026-12-02「delete是不是放在中心右上会舒服一点」：贴在包围球外面离选的东西太远，
+/** 几个钮的小页：一排小号的图标钮（大小只在 styles.css 的 .action-page 定，所有跟着选区的小页同一个大小；2026-12-14 user：「小一点，这种模式的按钮统一定一个大小和挂的地方」），
+ *  点一个 = onPick(那一个的 id)。挂的地方：钉子带着选区在屏幕上的外框 = 贴在外框的右上角外面、紧挨着（2026-12-14 起）；只有一点（刀、面的「完成」）= 贴在那一点旁边。
+ *  以前（12-02 起）贴在钉子中心的右上方、紧挨着（user 2026-12-02「delete是不是放在中心右上会舒服一点」：贴在包围球外面离选的东西太远，
  *  手要跑一大段；所以不看球的半径，只看中心），放不下再换边；钉子出了视口就不出。 */
 export class ActionPage extends PinnedPage {
   protected prefer: readonly PinnedPageSide[] = ["right-above", "right-below", "left-above", "left-below"];
-  protected override readonly gap = 14;
+  protected override readonly gap = 6;
   /** 先试贴在哪一边（右上 / 右下）；别的三边照旧是放不下时的后手。 */
   setSide(side: "right-above" | "right-below"): void { this.prefer = side === "right-below" ? ["right-below", "right-above", "left-below", "left-above"] : ["right-above", "right-below", "left-above", "left-below"]; }
-  override setPin(pin: ScreenPin | null): void { super.setPin(pin ? { x: pin.x, y: pin.y, r: 0 } : null); }
+  override setPin(pin: ScreenPin | null): void { super.setPin(pin ? { x: pin.x, y: pin.y, r: 0, ...(pin.rect ? { rect: pin.rect } : {}) } : null); }
   protected readonly offscreen = "hide" as const;
   private shown = "";
   constructor(frame: HTMLElement, private readonly onPick: (id: string) => void) { super(frame, "action-page"); }

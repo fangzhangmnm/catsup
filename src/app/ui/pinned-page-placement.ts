@@ -14,7 +14,7 @@
 export type PinnedPageSide = "right-below" | "right-above" | "left-below" | "left-above" | "above" | "below" | "right" | "left";
 export interface PinnedPagePlacementInput {
   /** 钉子在屏幕上的样子；null = 在相机后面。 */
-  readonly pin: { readonly x: number; readonly y: number; readonly r: number } | null;
+  readonly pin: { readonly x: number; readonly y: number; readonly r: number; readonly rect?: PinRect } | null;
   /** 页多大。 */
   readonly size: { readonly w: number; readonly h: number };
   /** 页可以待的那一块（视口）。 */
@@ -27,6 +27,22 @@ export interface PinnedPagePlacementInput {
   readonly prefer: readonly PinnedPageSide[];
   /** 钉子在视口外面时怎么办。 */
   readonly offscreen: "hide" | "clamp";
+}
+/** 钉子也可以是屏幕上的一个矩形（选区的外框）：页贴在矩形的那个角 / 那条边的正中外面，留同样的缝；这时不看圆。 */
+export interface PinRect { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
+/** 矩形的 side 那一边上贴的那一点：四个角 = 那个角，四条边 = 那条边的正中。 */
+function rectPoint(side: PinnedPageSide, q: PinRect): { x: number; y: number } {
+  const cx = (q.left + q.right) / 2, cy = (q.top + q.bottom) / 2;
+  switch (side) {
+    case "right-below": return { x: q.right, y: q.bottom };
+    case "right-above": return { x: q.right, y: q.top };
+    case "left-below": return { x: q.left, y: q.bottom };
+    case "left-above": return { x: q.left, y: q.top };
+    case "above": return { x: cx, y: q.top };
+    case "below": return { x: cx, y: q.bottom };
+    case "right": return { x: q.right, y: cy };
+    case "left": return { x: q.left, y: cy };
+  }
 }
 /** 摆在哪；null = 这一刻不出。 */
 export type PinnedPagePlacement = { readonly left: number; readonly top: number; readonly side: PinnedPageSide } | null;
@@ -58,7 +74,8 @@ export function placePinnedPage(i: PinnedPagePlacementInput): PinnedPagePlacemen
   const { w, h } = i.size;
   let best: { left: number; top: number; side: PinnedPageSide } | null = null, bestOut = Infinity;
   for (const side of i.prefer) {
-    const c = cornerOf(side, pin, w, h, i.gap);
+    const rect = inside ? i.pin.rect : undefined;   // 矩形钉子：贴在矩形那个角 / 那条边外面（钉子被推到视口边上时不用矩形）
+    const c = rect ? cornerOf(side, { ...rectPoint(side, rect), r: 0 }, w, h, i.gap) : cornerOf(side, pin, w, h, i.gap);
     const out = Math.max(0, B.left - c.left) + Math.max(0, c.left + w - B.right) + Math.max(0, B.top - c.top) + Math.max(0, c.top + h - B.bottom);
     if (out === 0) return { ...c, side };
     if (out < bestOut) { bestOut = out; best = { ...c, side }; }

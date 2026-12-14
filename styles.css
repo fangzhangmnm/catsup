@@ -192,6 +192,8 @@ body.doc-locked .walk-btn[data-edits] { opacity: .45; }
 .crumb:hover { background: var(--hover); }
 .crumb.current { color: var(--ink); cursor: var(--cur-arrow, default); font-weight: 600; }
 .crumb-sep { color: var(--muted); }
+.crumb { display: inline-flex; align-items: center; gap: 4px; }
+.crumb .ico { width: 14px; height: 14px; }   /* 新程序的路径一段 = 图标 + 名字（2026-12-14；src/user-space/ui-adapter/layer-path.ts） */
 .crumb-toggle { margin-left: 6px; border: 1px solid var(--line); background: transparent; font: inherit; font-size: var(--fs-body); color: var(--muted); cursor: var(--cur-arrow, pointer); padding: 3px 8px; border-radius: 999px; }
 .crumb-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* 网格芯片（0.11 ⑤）：网格开着才露出，右下角、版本号上方；点开 = 格距 / 细分 / 关 */
@@ -894,7 +896,11 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .pinned-page { position: fixed; }
 /* 几个钮的小页（跟着选区的小页：橡皮的删除、溶解）：一排和右键格子一样的钮；压在画布上、在抽屉和窗的下面。 */
 .action-page { z-index: 6; display: flex; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
-.action-page .icon-grid-cell { width: 44px; }
+.action-page { padding: 2px; border-radius: 9px; }
+/* 跟着选区的小页统一小号（2026-12-14 user：「小一点，这种模式的按钮统一定一个大小和挂的地方」）：一格 34 × 30、图标 16px，比右键格子（44 × 40、22px）小；大小只在这里定。 */
+.action-page .icon-grid-cell { width: 34px; height: 30px; border-radius: 6px; }
+.action-page .icon-grid-cell .ico { width: 16px; height: 16px; }
+.action-page .icon-cell-label { max-width: 32px; }
 /* 钉在一个矩形上的窗（src/app/ui/anchored-window.ts；UX 表第 89 件，2026-12-03）：基类只管 position: fixed 和摆在哪。 */
 .anchored-window { position: fixed; z-index: var(--z-menu); }
 /* 多级菜单（src/app/ui/nav-menu.ts）：一个窗，多级时上面一条路径；一层 = 几栏图标格子或者几行文字。窗的底板在这里，里面的格子不再各带一块底板。 */

@@ -78,6 +78,12 @@ export function centerLine(s: PointerSample, center: Pt3): Guide {
   const t = ((center.x - r.origin.x) * r.dir.x + (center.y - r.origin.y) * r.dir.y + (center.z - r.origin.z) * r.dir.z) / dd;
   return { a: center, b: { x: r.origin.x + r.dir.x * t, y: r.origin.y + r.dir.y * t, z: r.origin.z + r.dir.z * t }, axis: null };
 }
+/** 世界里的外框（lo、hi）的八个角（钉在三维位置上的页的 extent 用）。 */
+export function boxCorners(lo: readonly number[], hi: readonly number[]): Pt3[] {
+  const out: Pt3[] = [];
+  for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) out.push({ x, y, z });
+  return out;
+}
 /** 方向 d 是坐标架 F 的哪根轴（正反都算；都不是 = null）。底座给锁起名、工具给锁轴线上色，都问这一处。 */
 export function axisNameOf(d: Pt3, F: { readonly x: Pt3; readonly y: Pt3; readonly z: Pt3 }): "x" | "y" | "z" | null {
   const L = hypot(d.x, d.y, d.z) || 1;
@@ -201,7 +207,8 @@ export type ModeToolKind = "select-and-gizmos" | "locked-selection-gizmos" | "lo
 export type ShortcutToolKind = "selection-based" | "direct-command";
 
 /** 钉在三维位置上的页钉在哪：世界里的一个球（center、radius；radius 0 = 一个点）。球里面是人关心的东西（选区、点下去的那一点），页贴在球外面。 */
-export interface PagePinWorld { readonly center: Pt3; readonly radius: number }
+/** extent = 选区在世界里的外框的几个角（可以不写）：写了，屏幕的画法把它们投到屏幕上取外框，小页贴在外框的右上角外面（2026-12-14 user：「能放右上吗」）；不写 = 贴在 center 那一点旁边。 */
+export interface PagePinWorld { readonly center: Pt3; readonly radius: number; readonly extent?: readonly Pt3[] }
 /** 跟着选区的小页（UX 表第 74 件，2026-12-02；user「比如橡皮的话也可以弹一个删除的按钮」「就是弹出的是一个小页」；「跟着选区的小页」是描述性的叫法，名字 user 没定）：
  *  手上的模式工具在有选区时挂在选区旁边的几个钮，和把手是同一类东西（有选区就出），只是点一下就做（即时命令）。一个钮 = 一个动作的名字（action：和键表、右键菜单进同一个门），或者一串调用（calls：点的那一刻才算；可以带马后炮，量在马后炮里改）。 */
 export interface ToolPageItem { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string; readonly action?: string; calls?(): readonly ApiCall[]; lastStepEdit?(): LastStepEdit | null }

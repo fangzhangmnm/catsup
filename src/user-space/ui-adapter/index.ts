@@ -19,6 +19,7 @@ import { toolbarPart } from "./toolbar.ts";
 import { quickPanelPart } from "./quick-panel.ts";
 import { menuKeyPart } from "./menu-key.ts";
 import { modeBarPart } from "./mode-bar.ts";
+import { layerPathPart } from "./layer-path.ts";
 import { fadersPart } from "./faders.ts";
 import { contextPopupPart, selectionPagePart } from "./context-popup.ts";
 import { canvasCursorPart } from "./canvas-cursor.ts";
@@ -57,6 +58,8 @@ export interface UiAdapterPlaces {
   readonly dashboard: HTMLElement;
   /** 左上 ☰ 下面：快捷按键面板（绘制工单第 19 刀，2026-12-12；原来是屏幕上的键那一行）。 */
   readonly quickPanel: HTMLElement;
+  /** 左上顶栏下面：现在在哪一层的路径（老程序的面包屑那一格，2026-12-14 接上）。 */
+  readonly crumbs: HTMLElement;
   /** 画布外面那一层：推子组的卡片挂在这里（左栏右边，styles.css .fader-bank）。 */
   readonly stage: HTMLElement;
 }
@@ -176,6 +179,7 @@ export function mountUiAdapter(d: { readonly ui: InteractionUiInterface; readonl
     toolbarPart(ui, p.toolbar),
     modeBarPart(ui, p.modeSelect),   // 顶栏的模式下拉（绘制工单第 22 刀）
     menuKeyPart(p.modeSelect, d.tapKey),   // 右键钮：顶栏「层级 · 物体 · 模式」后面（绘制工单第 19、22 刀；第 33 刀 paint target 那一格拿掉了）
+    layerPathPart(ui, p.crumbs),   // 顶栏下面那一行路径（2026-12-14）
     quickPanelPart(ui, p.quickPanel, d.latchKey),   // ☰ 下面的快捷按键面板（快捷选项 + 没有键盘时的 Shift 钮）
     fadersPart(ui, p.stage),   // 推子组：左栏右边
     undoButtonsPart(ui, { undo: p.undo, redo: p.redo }),

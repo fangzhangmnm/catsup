@@ -55,6 +55,7 @@ import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
 import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
+import { openLayerPath } from "./layer-path.ts";
 import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, PAINT_LAYER, PAINT_TARGET, TOOL, type FloatWindowState } from "../workbench/keys.ts";
 import { openWindowPlaces } from "./window-places.ts";
 import { openColorPanel } from "./color-panel.ts";
@@ -193,7 +194,7 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
 }
 
-const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "colorPanel"];
+const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "layerPath", "colorPanel"];
 /** 右上角的两个拖柄（可以拖动的控件）。 */
 const VIEW_HANDLES = [
   { id: "view.pan", label: "平移（按住拖）", icon: "hand" },
@@ -273,9 +274,15 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
 
   // ---------- 钉在三维位置上的页（弹出的东西、跟着选区的小页；UX 表第 74 件）----------
   /** 钉子：世界里的球，加上照这一刻的相机和视口算的屏幕上的样子。相机（工作台的视图）变了、视口大小变了都会重算 display（pull）。 */
-  const pinOf = (c: Pt3, radius: number): PagePin => {
+  const pinOf = (c: Pt3, radius: number, extent?: readonly Pt3[]): PagePin => {
     const cam = deps.camera(), s = cam.project(c, deps.vp), k = radius > 0 ? worldPerPx(cam, deps.vp, c) : null;
-    return { center: [c.x, c.y, c.z], radius, screen: s ? { x: s.x, y: s.y, r: k && k > 0 ? radius / k : 0 } : null };
+    let rect: { left: number; top: number; right: number; bottom: number } | undefined;
+    if (extent?.length) {   // 外框的角投到屏幕上取外框；有一个角在相机后面 = 不交（照点贴）
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, ok = true;
+      for (const p of extent) { const q = cam.project(p, deps.vp); if (!q) { ok = false; break; } l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }
+      if (ok) rect = { left: l, top: t, right: r, bottom: b };
+    }
+    return { center: [c.x, c.y, c.z], radius, screen: s ? { x: s.x, y: s.y, r: k && k > 0 ? radius / k : 0, ...(rect ? { rect } : {}) } : null };
   };
   /** 画布上的一点 → 世界里的一点：这一点的视线上、相机看着的那个深度。 */
   const worldAt = (x: number, y: number): Pt3 => {
@@ -356,6 +363,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
   const viewSettings = openViewSettings({ wb, scene, say });
+  const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath: () => wb.view.get(ACTIVE_PATH, scene), setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
   const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); } });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath: () => wb.view.get(ACTIVE_PATH, scene), step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
@@ -397,6 +405,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   function runAction(action: string, label: string, entry: EntryDevice = "keyboard"): boolean {
     if (DOCUMENT_ACTIONS.has(action)) { deps.document.act(action); stale = true; return true; }   // 文档的动作：原样交给文档的口
     if (modeBar.act(action)) { stale = true; return true; }   // 顶栏：换模式（写工作台，不是命令）
+    if (layerPathBar.act(action)) { stale = true; return true; }   // 顶栏下面那一行路径：退到点的那一层（写视图，不是命令）
     if (viewSettings.act(action)) { stale = true; return true; }   // 视图设置：X 光（钮、Alt+Z）、开关那扇窗、窗里的项
     if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关大纲窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
@@ -537,7 +546,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         { id: "redo", label: "重做", ...(doc.canRedo() ? {} : { disabled: "没有可重做的" }) },
       ],
       popup: popup ? { ...popup.shown, pin: popup.anchor ? null : pinOf(popup.at, 0), anchor: popup.anchor } : null,
-      page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
+      page: st.page ? { pin: pinOf(st.page.pin.center, st.page.pin.radius, st.page.pin.extent), side: st.page.side ?? "right-above", items: st.page.items.map((it) => { const key = it.hint ?? (it.action && !it.action.startsWith("gesture.") ? keyTextOf(it.action) : null); return { id: `${PAGE_ITEM}${it.id}`, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(key ? { hint: key } : {}) }; }) } : null,
       pointerIcon: cursorTools.has(st.shortcutTool ?? st.tool) ? toolFace(st.shortcutTool ?? st.tool).icon : null,   // 有自己光标的工具拿在手上（或者进着它的快捷工具）= 光标换成它的那一张（按图标名查图标库的热点表）
       pointerBadge: (() => { const id = st.shortcutTool ?? st.tool, icon = toolFace(id).icon; return cursorTools.has(id) || icon === "select" ? null : icon; })(),   // 带把手的工具：箭头 + 右下角标（选择本身不挂）
       pointerBlocked: st.blocked && !dialog.now(),   // 工具的前提没满足（底座问的）：光标打叉
@@ -556,6 +565,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       viewSettings: viewSettings.display(),
       places: places.display(),
       mode: modeBar.mode(),
+      layerPath: layerPathBar.display(),
     };
     return { ...shown, colorPanel: colorPanel.display(() => shownFields(shown), () => { const t = shown.toolConfig; return t ? [...t.quick, ...t.bar, ...t.more] : []; }) };   // 取色面板最后算：它指着的是上面这几栏里露着的一格
   };

@@ -131,7 +131,7 @@ const byId = <T extends HTMLElement>(id: string): T => document.getElementById(i
 // 左下角提示行那一块的最下面写 app 的版本号（只写号，不写日期；user 2026-12-03「这里的左下角显示app版本」）。
 { const v = document.createElement("span"); v.className = "app-version"; v.textContent = APP_VERSION.replace(/-\d{4}-\d{2}-\d{2}$/, ""); byId("hintWrap").appendChild(v); }
 const places = { toolbar: byId("toolbar"), undo: byId<HTMLButtonElement>("btnUndo"), redo: byId<HTMLButtonElement>("btnRedo"), hint: byId("hint"), hintKeys: byId("hintKeys"), viewColumn: byId("viewGizmo"), canvas,
-  menu: byId<HTMLButtonElement>("btnMenu"), save: byId<HTMLButtonElement>("btnSave"), lock: byId("lockBadge"), modeSelect: byId<HTMLButtonElement>("modeSelect"), dashboard: byId("dashboard"), quickPanel: byId("quickPanel"), stage: byId("stage") };
+  menu: byId<HTMLButtonElement>("btnMenu"), save: byId<HTMLButtonElement>("btnSave"), lock: byId("lockBadge"), modeSelect: byId<HTMLButtonElement>("modeSelect"), dashboard: byId("dashboard"), quickPanel: byId("quickPanel"), crumbs: byId("crumbs"), stage: byId("stage") };
 
 // ---------- 参考窗：整页一份；三处接线在文件头 ----------
 const REFERENCE_WINDOW_ACTION = "window.reference";
