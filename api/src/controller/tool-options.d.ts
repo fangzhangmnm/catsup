@@ -955,6 +955,18 @@ export declare const TOOL_OPTIONS: {
             readonly share: "select_drag";
             readonly pinned: "bar";
         };
+        readonly preserveUv: {
+            readonly stored: "correct_face_attributes";
+            readonly kind: "bool";
+            readonly label: "保持 UV";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "preserve_uv";
+            readonly when: {
+                readonly layerHasImage: readonly [true];
+            };
+            readonly pinned: "bar";
+        };
         /** 沿边滑（自由建模移动的一种模式；Blender G G；user 10-28 夜「5 做，快捷键同意，然后手势的话就是g的gizmos的一种模式」）：开着 = 移动时每个点只沿它连出去的边滑（不离开原来的面）。 */
         readonly slide: {
             readonly kind: "bool";
@@ -1288,6 +1300,18 @@ export declare const TOOL_OPTIONS: {
             readonly share: "select_drag";
             readonly pinned: "bar";
         };
+        readonly preserveUv: {
+            readonly stored: "correct_face_attributes";
+            readonly kind: "bool";
+            readonly label: "保持 UV";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "preserve_uv";
+            readonly when: {
+                readonly layerHasImage: readonly [true];
+            };
+            readonly pinned: "bar";
+        };
         /** 旋转的「复制」开关（同移动；按住 Ctrl 临时复制；user 2026-10-26「移动旋转也是ctrl复制开关吧」）。 */
         readonly copy: {
             readonly kind: "bool";
@@ -1611,6 +1635,18 @@ export declare const TOOL_OPTIONS: {
             readonly share: "select_drag";
             readonly pinned: "bar";
         };
+        readonly preserveUv: {
+            readonly stored: "correct_face_attributes";
+            readonly kind: "bool";
+            readonly label: "保持 UV";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "preserve_uv";
+            readonly when: {
+                readonly layerHasImage: readonly [true];
+            };
+            readonly pinned: "bar";
+        };
         readonly lock: {
             readonly kind: "bool";
             readonly label: "吸附";
@@ -1897,6 +1933,20 @@ export declare const TOOL_OPTIONS: {
                 readonly key: "proportional";
                 readonly in: readonly ["true"];
             };
+        };
+    };
+    readonly tweak: {
+        readonly preserveUv: {
+            readonly stored: "correct_face_attributes";
+            readonly kind: "bool";
+            readonly label: "保持 UV";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "preserve_uv";
+            readonly when: {
+                readonly layerHasImage: readonly [true];
+            };
+            readonly pinned: "bar";
         };
     };
     /** 挤出（自由建模，id = extrude）优先拾面（工具类型的 pickPriority，2026-12-11：点、边、面都拾得到，小面的中间归面；比例见 feel.ts PICK_SHARES），读拾取范围；推拉两种（user 2026-10-25「pull可以选择加边（就是不自愈），然后看一下对应的快捷键是什么」）只管硬表面的推拉：
@@ -2347,6 +2397,18 @@ export declare const TOOL_OPTIONS: {
             readonly share: "select_drag";
             readonly pinned: "bar";
         };
+        readonly preserveUv: {
+            readonly stored: "correct_face_attributes";
+            readonly kind: "bool";
+            readonly label: "保持 UV";
+            readonly def: false;
+            readonly scope: "session";
+            readonly share: "preserve_uv";
+            readonly when: {
+                readonly layerHasImage: readonly [true];
+            };
+            readonly pinned: "bar";
+        };
         readonly copy: {
             readonly kind: "bool";
             readonly label: "复制";
@@ -2720,38 +2782,60 @@ export declare const TOOL_OPTIONS: {
     readonly paint_pen: {
         readonly brush: {
             readonly kind: "enum";
-            readonly label: "笔";
-            readonly values: readonly [{
-                readonly id: "pen";
-                readonly label: "平涂";
-            }, {
-                readonly id: "sketch";
-                readonly label: "草稿笔";
-            }, {
-                readonly id: "ink";
-                readonly label: "勾线笔";
-            }];
-            readonly def: "sketch";
+            readonly label: "笔架";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
             readonly scope: "doc";
+            readonly pinned: "bar";
+        };
+        readonly color: {
+            readonly kind: "color";
+            readonly label: "颜色";
+            readonly def: "#202020";
+            readonly scope: "doc";
+            readonly pinned: "quick";
         };
         readonly size: {
             readonly kind: "number";
             readonly label: "大小";
             readonly def: 6;
             readonly min: 1;
-            readonly max: 400;
+            readonly max: 800;
             readonly step: 1;
             readonly unit: "像素";
             readonly scope: "doc";
             readonly pinned: "fader";
+            readonly shownWhen: {
+                readonly key: "brush";
+                readonly in: string[];
+            };
+        };
+        readonly pixelSize: {
+            readonly stored: "pixel_size";
+            readonly kind: "number";
+            readonly label: "大小";
+            readonly def: 1;
+            readonly min: 1;
+            readonly max: 64;
+            readonly step: 1;
+            readonly unit: "texel";
+            readonly scope: "doc";
+            readonly pinned: "fader";
+            readonly shownWhen: {
+                readonly key: "brush";
+                readonly in: string[];
+            };
         };
         readonly opacity: {
             readonly kind: "number";
-            readonly label: "浓度";
+            readonly label: "不透明度";
             readonly def: 1;
-            readonly min: 0.05;
+            readonly min: 0.01;
             readonly max: 1;
-            readonly step: 0.05;
+            readonly step: 0.01;
             readonly scope: "doc";
             readonly pinned: "fader";
         };
@@ -2763,38 +2847,77 @@ export declare const TOOL_OPTIONS: {
             readonly max: 1;
             readonly step: 0.05;
             readonly scope: "doc";
+            readonly shownWhen: {
+                readonly key: "brush";
+                readonly in: string[];
+            };
         };
     };
     readonly paint_eraser: {
+        readonly brush: {
+            readonly kind: "enum";
+            readonly label: "笔架";
+            readonly values: {
+                id: string;
+                label: string;
+            }[];
+            readonly def: string;
+            readonly scope: "doc";
+            readonly pinned: "bar";
+        };
         readonly size: {
             readonly kind: "number";
             readonly label: "大小";
-            readonly def: 24;
+            readonly def: 30;
             readonly min: 1;
-            readonly max: 400;
+            readonly max: 800;
             readonly step: 1;
             readonly unit: "像素";
             readonly scope: "doc";
             readonly pinned: "fader";
+            readonly shownWhen: {
+                readonly key: "brush";
+                readonly in: string[];
+            };
+        };
+        readonly pixelSize: {
+            readonly stored: "pixel_size";
+            readonly kind: "number";
+            readonly label: "大小";
+            readonly def: 1;
+            readonly min: 1;
+            readonly max: 64;
+            readonly step: 1;
+            readonly unit: "texel";
+            readonly scope: "doc";
+            readonly pinned: "fader";
+            readonly shownWhen: {
+                readonly key: "brush";
+                readonly in: string[];
+            };
         };
         readonly opacity: {
             readonly kind: "number";
-            readonly label: "浓度";
+            readonly label: "不透明度";
             readonly def: 1;
-            readonly min: 0.05;
+            readonly min: 0.01;
             readonly max: 1;
-            readonly step: 0.05;
+            readonly step: 0.01;
             readonly scope: "doc";
             readonly pinned: "fader";
         };
         readonly hardness: {
             readonly kind: "number";
             readonly label: "硬度";
-            readonly def: 0.8;
+            readonly def: 0.5;
             readonly min: 0;
             readonly max: 1;
             readonly step: 0.05;
             readonly scope: "doc";
+            readonly shownWhen: {
+                readonly key: "brush";
+                readonly in: string[];
+            };
         };
     };
     /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */

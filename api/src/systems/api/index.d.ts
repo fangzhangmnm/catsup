@@ -1,7 +1,8 @@
 export { APIRegistry, CommandCanceled, defineCommand, isCanceledComment } from "./registry.ts";
-export type { ApiActionSpec, ApiCall, ApiCommandMap, CommandMapOf, ApiCommandInfo, ApiCommandSpec, ApiDocument, ApiModule, ApiModuleInfo, CallResult, CommandContext, CommandLayer, CommandNamesOf, GeometryCommandFor, GeometryCommandName, GeometryCommands, GeometryElements, GeometryInstruction, GeometryInstructionArgsMap, JoinRefused, ModulesMatchCommandMap } from "./registry.ts";
+export type { ApiActionSpec, ApiCall, ApiCommandMap, CommandMapOf, ApiCommandInfo, ApiCommandSpec, ApiDocument, ApiModule, ApiModuleInfo, CallResult, CommandContext, CommandLayer, CommandNamesOf, GeometryCommandFor, GeometryCommandName, GeometryCommands, GeometryElements, GeometryInstruction, GeometryInstructionArgsMap, FacesArrivedArgs, FacesArrivedCommandFor, FacesArrivedCommandName, JoinRefused, ModulesMatchCommandMap } from "./registry.ts";
 export { compileParams } from "./parameter-schema.ts";
 export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
+export { ARRIVAL_OPTIONS, announceFacesArrived, checkArrivalOptions } from "./faces-arrived.ts";
 export { API_VERSION } from "./version.ts";
 export { DOCUMENT_MODEL_API } from "./document-model-api.ts";
 export { commandsThroughApi } from "./through.ts";

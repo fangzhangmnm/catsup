@@ -15,7 +15,11 @@ export interface PaintFinalSurface {
 /** 每一格归谁：这个定义的这一列的那一份；不是形状、列不在、算不了 = null。 */
 export declare const texelOwners: (C: CommandContext, asset: Guid, column: string) => TexelOwnersOf | null;
 /** 最后那一份的表面；这样东西不是形状、三角形读不懂 = null。 */
-export declare function finalSurface(C: CommandContext, asset: Guid, column: string): PaintFinalSurface | null;
+export declare function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid, column: string): PaintFinalSurface | null;
+/** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算叫它的那一条没做成（三家互相不 import，照代号认）。 */
+export declare const LAYOUT_DECLINED: ReadonlySet<string>;
+/** 这个定义存着的面里，在这一列上有位置的那几张（「每一格归谁」里有一块多边形的；回到存着的面）。读不出 = 空。 */
+export declare function storedFacesWithPlace(C: CommandContext, asset: Guid, column: string): Set<number>;
 /** 这一家会画的几何类型。 */
 export declare const GEOMETRY = "mesh";
 /** 带图的行指着的列的单位：像素（数据契约第一节）。 */

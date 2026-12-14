@@ -23,15 +23,13 @@ export declare const UV_COMMANDS: readonly [import("../api/registry.ts").ApiComm
         readonly schema: {
             readonly kind: "string";
         };
-        readonly optional: true;
-        readonly doc: "per_face: each face becomes one chart. manual: the UV system neither unwraps nor packs this UV map; the UVs are edited by hand. Given = used and remembered in the UV map's uv_policy entry (unwrap.method). Default: the method in the entry.";
+        readonly doc: "The unwrap method. per_face: each face is one chart, the face flattened onto its own plane, its longest edge horizontal, no stretching. Any other word: the command does nothing and says methodNotRight.";
     };
     readonly texel_density: {
         readonly schema: {
             readonly kind: "number";
         };
-        readonly optional: true;
-        readonly doc: "Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_policy entry (unwrap.texel_density). Default: the texel_density in the entry; if there is none, the command does nothing and says noDensity.";
+        readonly doc: "Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). A positive number.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"uv.pack", {
     readonly asset: {
@@ -53,6 +51,18 @@ export declare const UV_COMMANDS: readonly [import("../api/registry.ts").ApiComm
         };
         readonly optional: true;
         readonly doc: "The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs.";
+    };
+    readonly method: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The unwrap method that made the charts, which says what a chart is. per_face: one face is one chart. Any other word: the command does nothing and says methodNotRight.";
+    };
+    readonly margin: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "UV pack margin: charts keep at least this many texels between each other. A whole number, not negative.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"uv.unwrap_pack", {
     readonly asset: {
@@ -79,15 +89,19 @@ export declare const UV_COMMANDS: readonly [import("../api/registry.ts").ApiComm
         readonly schema: {
             readonly kind: "string";
         };
-        readonly optional: true;
-        readonly doc: "per_face: each face becomes one chart. manual: the UV system neither unwraps nor packs this UV map; the UVs are edited by hand. Given = used and remembered in the UV map's uv_policy entry (unwrap.method). Default: the method in the entry.";
+        readonly doc: "The unwrap method. per_face: each face is one chart, the face flattened onto its own plane, its longest edge horizontal, no stretching. Any other word: the command does nothing and says methodNotRight.";
     };
     readonly texel_density: {
         readonly schema: {
             readonly kind: "number";
         };
-        readonly optional: true;
-        readonly doc: "Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_policy entry (unwrap.texel_density). Default: the texel_density in the entry; if there is none, the command does nothing and says noDensity.";
+        readonly doc: "Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). A positive number.";
+    };
+    readonly margin: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "UV pack margin: charts keep at least this many texels between each other. A whole number, not negative.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"uv.snap", {
     readonly asset: {

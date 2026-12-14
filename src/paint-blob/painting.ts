@@ -21,7 +21,8 @@
 //         { op: "resize", width, height } —— 画布换大小，左上角不动：长大 = 多出来的是空白；裁小 = 右边、下面裁掉的 texel 丢掉（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5：
 //             重排压紧之后画布裁到占着的范围；原来只许往大长）。和现在一样大 = 什么都不做。裁小之前开着的一笔先落进图层（它攒的 coverage 可能在裁掉的那一块里）。
 //             这张画现在不拿选区（三维里没有写画画选区的地方）；以后有了，裁小要像画画软件的 crop 一样把选区一起裁（selection.croppedTo）。
-//         { op: "land", x, y, width, height, coverage, color, erase, pen } —— 一笔的一段（绘制工单第 23 刀改的，下面「开着的一笔」）：画布上的一个矩形，
+//         { op: "land", layer, x, y, width, height, coverage, color, erase, pen } —— 一笔的一段（绘制工单第 23 刀改的，下面「开着的一笔」）：layer = 落在哪个图层（layers() 交的 id；
+//             绘制工单第 32 刀，2026-12-14 Claude Fable 5.2：以前落在内核「现在的那个图层」，现在每一段点名；这个文件不再读内核的 activeId）；画布上的一个矩形，
 //             coverage = 这一笔到现在为止在这个矩形里每个 texel 的 coverage（0–1，照行排，width × height 个；0 = 这一段没提到这个 texel），
 //             color = [r, g, b]（sRGB，0–1），erase = 橡皮，pen = 哪一支笔（一个字符串，叫的人自己的词，这里只比一不一样）。全是 0 = 什么都不做。
 //         { op: "warp", dst, src, ofRow, clear, ofTexel, filter } —— 照表搬 texel（绘制工单第 16 刀，2026-12-12 Claude Opus 5.5；原样转给画画内核的 warpByTable，规矩在它的文件头）：
@@ -37,12 +38,19 @@
 //             dst 照这份画的画布，src 照源那份画的画布（两份的大小可以不一样）；源坐标落在源的画布外面 = 那个目的 texel 成空白。没有 ofRow / ofTexel / clear：
 //             要清别的图层上的这些 texel，叫的人先叫一次只有清的 warp。只写配对表里列的目的图层；目的 texel 的新值换掉原来的（不是叠上去）。
 //             源那份画只读：不开它的令牌、不写它；搬走的是值，这次调用之后这份画不留着它的任何引用。源那份画有开着的一笔 = 抛（那一笔还没落进图层，读到的会少一笔）。
+//         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；转给画画内核图层树现成的写法，一次 = 内核封的一步；图层 = 树上的一叶，id = layers() 交的那个）：
+//         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
+//             内核有图层数的上限（64）；到了 = 抛。
+//         { op: "layer_remove", layer } —— 删一个图层。最后一个图层不许删 = 抛。开着的一笔先落进图层（它可能正落在这一层上）。
+//         { op: "layer_set", layer, name?, visible?, opacity? } —— 改名、看不看得见、不透明度（0–1）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
+//         { op: "layer_move", layer, to } —— 换先后：to = 在它那一级里从下往上第几个（0 = 最底下）。已经在那里 = 什么都不做。
+//         第一期不露：混合模式、剪贴蒙版、锁透明、图层组（内核都有；老的 ORA 里带着的照原样合成、原样存）。
 //       都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
 //   · 开着的一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2；工单第四节「第 23 刀」和末尾「第 23 刀做出来的样子」）：
-//       同一步里 pen 一样的几条 land 续成一笔。这一笔攒着的 coverage 在这个文件手上（画布坐标，256 见方一块），每个 texel 留大的——
+//       同一步里 pen 一样、layer 一样的几条 land 续成一笔。这一笔攒着的 coverage 在这个文件手上（画布坐标，256 见方一块），每个 texel 留大的——
 //       叫的人交的是「到现在为止的总数」（绘制系统先用 strokeCoverageAt 读已经攒了多少、接着攒），总数只会涨，所以留大的 = 换成新的总数。这里不认识 max、over。
 //       两条命令之间内核的令牌不开着、档口不开着：画布长大（resize）、清 texel（只有清的 warp）随时能做；开着的一笔只盖在显示上（合成时当一张薄层递给内核，和档口预览同一种输入）。
-//       封口 = 落进图层，内核封的一步（档口的 host 方式；混合、橡皮都是画画内核的规矩）：这一步收口（seal）时；来了 pen 不一样的 land 时；抄一份（clone）之前。
+//       封口 = 落进图层，内核封的一步（档口的 host 方式；混合、橡皮都是画画内核的规矩）：这一步收口（seal）时；来了 pen 不一样、layer 不一样的 land 时；抄一份（clone）之前。
 //       退回记号 = 照账退（每条 land 记着它盖掉的那一块原来的数）；退到这一步开头 = 这一笔没有了，图层没被写过。
 //       往这里加一种会读图层的像素、会挪 texel 的改法 = 开头先 _flushStroke()（开着的一笔先落进图层）；长大的 resize、只有清的 warp 不用。
 //   · 落层和合成要画画内核的显卡接口：建的时候照口递进来（PaintingOpts.graphics；浏览器里的那一个由 app 壳建，Node 里 = 内核自带的软件的那一个）。这个文件不碰浏览器的全局。
@@ -112,6 +120,8 @@ export interface PaintingOpts {
 
 /** 一张画的图块在显卡上最多几块（画画内核的图块池惰性增长的顶；一块 256 格见方、每格 4 个字节，1024 块 = 256 MB）。 */
 const BOARD_MAX_TILES = 1024;
+/** 一张画最多几个图层（建内核的图层树时明写；画画内核自己的缺省也是这个数）。 */
+export const PAINTING_MAX_LAYERS = 64;
 /** 画布一边最多多少格。 */
 export const PAINTING_MAX_SIDE = 16384;
 /** 「从那一份到现在变了哪一块」的账最多留几条；再多 = 更早的那几份答整张。 */
@@ -164,6 +174,8 @@ const STROKE_TILE = 256, STROKE_TILE_KEY = 65536;
 /** 开着的一笔（文件头）。 */
 interface OpenStroke {
   readonly pen: string;
+  /** 落在哪个图层（叶的 id）。 */
+  readonly layer: number;
   readonly color: readonly [number, number, number];
   readonly erase: boolean;
   /** 攒着的 coverage：一块 STROKE_TILE 见方，照行排。 */
@@ -181,6 +193,8 @@ type StrokeLog =
   | { readonly t: "flush"; readonly stroke: OpenStroke };
 /** 合成时盖在图层上的一张薄层（内核 GLBoard.composite 收的那一种）。 */
 type Overlay = NonNullable<Parameters<GLBoard["composite"]>[3]>[number];
+/** 图层树上的一个节点（只用到的那几样）：叶没有 children。 */
+type TreeShape = { readonly id: number; readonly children?: readonly TreeShape[] };
 /** 档口要的一层（只用到的那几样）。 */
 type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels: { readonly docW: number; readonly docH: number }; applyRegionDiff(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): { tx: number; ty: number }[] };
 
@@ -289,6 +303,9 @@ export class Painting implements WorkpieceBlob {
     walk(this._kernel!.layerTree!.view().nodes as unknown as readonly N[]);
     return out;
   }
+
+  /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
+  siblingCount(id: number): number { return this._state === "unfolded" ? this._placeOf(id)?.siblings.length ?? 0 : 0; }
 
   /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
    *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
@@ -510,13 +527,86 @@ export class Painting implements WorkpieceBlob {
   }
 
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
-  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = []): null {
+  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = []): null | { readonly layer: number } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "layer_add" | "layer_remove" | "layer_set" | "layer_move", … }');
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
     if (edit.op === "land") { this._land(pass, edit); return null; }
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read); else this._warp(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land" or "warp"`);
+    if (edit.op === "layer_add") return this._layerAdd(pass, edit);
+    if (edit.op === "layer_remove") { this._layerRemove(pass, edit); return null; }
+    if (edit.op === "layer_set") { this._layerSet(pass, edit); return null; }
+    if (edit.op === "layer_move") { this._layerMove(pass, edit); return null; }
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "layer_add", "layer_remove", "layer_set" or "layer_move"`);
+  }
+
+  // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
+
+  /** 树上 id 这个节点在哪一级、那一级里第几个（从下往上）；没有 = null。 */
+  private _placeOf(id: number): { readonly siblings: readonly TreeShape[]; readonly index: number } | null {
+    const find = (ns: readonly TreeShape[]): { readonly siblings: readonly TreeShape[]; readonly index: number } | null => {
+      for (let i = 0; i < ns.length; i++) { if (ns[i].id === id) return { siblings: ns, index: i }; const c = ns[i].children; if (c) { const got = find(c); if (got) return got; } }
+      return null;
+    };
+    return find(this._kernel!.layerTree!.view().nodes as unknown as readonly TreeShape[]);
+  }
+  /** edit.layer 是这张画的一个图层（叶）：交回它的 id；不是 = 抛。 */
+  private _layerIn(what: string, e: Dict): number {
+    const id = e.layer;
+    if (typeof id !== "number" || !this._kernel!.layerTree!.leafById(id)) throw new Error(`painting: ${what}.layer ${String(id)} is not a layer of this painting`);
+    return id;
+  }
+  /** 一个令牌里做一件事；抛了 = 令牌取消、再抛。picture = 合成好的图变没变。 */
+  private _inToken<T>(pass: WritePass, label: string, picture: boolean, fn: () => T): T {
+    const token = this.begin(pass, label);
+    let out: T;
+    try { out = fn(); } catch (err) { token.cancel(); throw err; }
+    token.commit();
+    if (picture) this._picDirty = "all";
+    return out;
+  }
+  private _layerAdd(pass: WritePass, e: Dict): { readonly layer: number } {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "name" && k !== "above") || typeof e.name !== "string" || e.name === "") throw new Error("painting: layer_add is { op, name (not empty), above? }");
+    const tree = this._kernel!.layerTree!, name = e.name, above = e.above;
+    if (above !== undefined && (typeof above !== "number" || !tree.nodeById(above))) throw new Error(`painting: layer_add.above ${String(above)} is not a layer or a group of this painting`);
+    const active = tree.view().activeId;
+    try {
+      return this._inToken(pass, "layer_add", false, () => {
+        if (above !== undefined) tree.setActive(above);   // 内核的 addLayer 插在「现在的那个」的同一级、正上面
+        const leaf = above !== undefined ? tree.addLayer(name) : tree.addLayerTop(name);
+        if (!leaf) throw new Error("painting: this painting cannot hold another layer");
+        return { layer: leaf.id };
+      });
+    } finally { if (active !== null && tree.nodeById(active)) tree.setActive(active); }   // 内核的「现在的那个」不归这个文件用，照原样放回去
+  }
+  private _layerRemove(pass: WritePass, e: Dict): void {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: layer_remove is { op, layer }");
+    const id = this._layerIn("layer_remove", e), tree = this._kernel!.layerTree!;
+    if (tree.countLeaves() <= 1) throw new Error("painting: the last layer of a painting cannot be removed");
+    this._flushStroke();   // 开着的一笔可能正落在这一层上：先落进图层
+    this._inToken(pass, "layer_remove", true, () => { if (!tree.removeLayer(id)) throw new Error(`painting: layer ${id} could not be removed`); });
+  }
+  private _layerSet(pass: WritePass, e: Dict): void {
+    if (Object.keys(e).some((k) => !["op", "layer", "name", "visible", "opacity"].includes(k))) throw new Error("painting: layer_set is { op, layer, name?, visible?, opacity? }");
+    const id = this._layerIn("layer_set", e), tree = this._kernel!.layerTree!, now = tree.leafById(id)!;
+    const { name, visible, opacity } = e;
+    if (name === undefined && visible === undefined && opacity === undefined) throw new Error("painting: layer_set gives none of name, visible, opacity");
+    if (name !== undefined && (typeof name !== "string" || name === "")) throw new Error("painting: layer_set.name is a string that is not empty");
+    if (visible !== undefined && typeof visible !== "boolean") throw new Error("painting: layer_set.visible is true or false");
+    if (opacity !== undefined && (typeof opacity !== "number" || !(opacity >= 0 && opacity <= 1))) throw new Error("painting: layer_set.opacity is a number from 0 to 1");
+    const writes: (readonly ["name" | "visible" | "opacity", unknown])[] = [];
+    if (name !== undefined && name !== now.name) writes.push(["name", name]);
+    if (visible !== undefined && visible !== now.visible) writes.push(["visible", visible]);
+    if (opacity !== undefined && opacity !== now.opacity) writes.push(["opacity", opacity]);
+    if (!writes.length) return;
+    this._inToken(pass, "layer_set", writes.some(([k]) => k !== "name"), () => { for (const [k, v] of writes) if (!tree.setLayerProp(id, k, v)) throw new Error(`painting: layer ${id} could not be changed`); });
+  }
+  private _layerMove(pass: WritePass, e: Dict): void {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "layer" && k !== "to")) throw new Error("painting: layer_move is { op, layer, to }");
+    const id = this._layerIn("layer_move", e), tree = this._kernel!.layerTree!, place = this._placeOf(id)!, to = e.to;
+    if (typeof to !== "number" || !Number.isInteger(to) || to < 0 || to >= place.siblings.length) throw new Error(`painting: layer_move.to is a whole number from 0 to ${place.siblings.length - 1} (the place among its siblings, from the bottom)`);
+    if (to === place.index) return;
+    this._inToken(pass, "layer_move", true, () => { if (!tree.moveLayer(id, to - place.index)) throw new Error(`painting: layer ${id} could not be moved`); });
   }
 
   /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
@@ -622,11 +712,13 @@ export class Painting implements WorkpieceBlob {
     this._picDirty = "all";
   }
 
-  /** 现在的那个图层（档口要的那一层）。 */
-  private _leaf(): Leaf {
+  /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
+  private _leaf(id: number): Leaf {
     const view = new PaintingView(this._kernel!);
-    const leaf = (view.layers as unknown as readonly (Leaf & { readonly children?: unknown })[]).find((l) => !l.children && l.id === view.activeId);
-    if (!leaf) throw new Error("painting: no layer to paint on");
+    type V = Leaf & { readonly isGroup?: boolean; readonly children?: readonly V[] };
+    const find = (ns: readonly V[]): Leaf | null => { for (const n of ns) { if (n.isGroup) { const got = find(n.children ?? []); if (got) return got; } else if (n.id === id) return n; } return null; };
+    const leaf = find(view.layers as unknown as readonly V[]);
+    if (!leaf) throw new Error(`painting: ${id} is not a layer of this painting`);
     return leaf;
   }
   /** 一个矩形和每个 texel 的 coverage（land 的检查）：交回有 coverage 的 texel 围着的那一块（画布坐标）；全是 0 = null。 */
@@ -650,7 +742,8 @@ export class Painting implements WorkpieceBlob {
 
   /** 一笔的一段：并进开着的一笔（文件头「开着的一笔」）。pen 和开着的那一笔不一样 = 开着的那一笔先落进图层。 */
   private _land(pass: WritePass, e: Dict): void {
-    if (Object.keys(e).some((key) => !["op", "x", "y", "width", "height", "coverage", "color", "erase", "pen"].includes(key))) throw new Error("painting: land is { op, x, y, width, height, coverage, color, erase, pen }");
+    if (Object.keys(e).some((key) => !["op", "x", "y", "width", "height", "coverage", "color", "erase", "pen", "layer"].includes(key))) throw new Error("painting: land is { op, layer, x, y, width, height, coverage, color, erase, pen }");
+    const layer = this._layerIn("land", e);
     const color = e.color, erase = e.erase, pen = e.pen;
     if (!Array.isArray(color) || color.length !== 3 || color.some((c) => typeof c !== "number" || !(c >= 0 && c <= 1))) throw new Error("painting: land.color is [r, g, b], each from 0 to 1");
     if (typeof erase !== "boolean") throw new Error("painting: land.erase is true or false");
@@ -658,14 +751,13 @@ export class Painting implements WorkpieceBlob {
     const part = this._coverageOf("land", e);
     if (!part) return;
     if (!this._boardOf()) throw new Error("painting: no graphics to land a stroke with (the painting was made without one, or the graphics context is lost)");
-    this._leaf();
     if (!this._host) throw new Error("painting: not in any blobs");
     let s = this._stroke;
-    if (s && s.pen === pen && (s.erase !== erase || s.color.some((c, i) => c !== color[i]))) throw new Error("painting: land with the pen of the open stroke but another color or erase");
+    if (s && s.pen === pen && s.layer === layer && (s.erase !== erase || s.color.some((c, i) => c !== color[i]))) throw new Error("painting: land with the pen of the open stroke but another color or erase");
     this._host.beforeWrite(pass, AREA_PICTURE, "stroke");
-    if (s && s.pen !== pen) { this._flushStroke(); s = null; }
+    if (s && (s.pen !== pen || s.layer !== layer)) { this._flushStroke(); s = null; }
     if (!s) {
-      s = this._stroke = { pen, color: [color[0] as number, color[1] as number, color[2] as number], erase, tiles: new Map(), box: null, wrap: null, wrapW: 0, wrapH: 0, stale: null };
+      s = this._stroke = { pen, layer, color: [color[0] as number, color[1] as number, color[2] as number], erase, tiles: new Map(), box: null, wrap: null, wrapW: 0, wrapH: 0, stale: null };
       this._log.push({ t: "start" });
     }
     const rect = part.rect, prev = new Float32Array(rect.w * rect.h);
@@ -683,11 +775,11 @@ export class Painting implements WorkpieceBlob {
     this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect;
   }
 
-  /** 开着的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔 = 全是 0。只读。
+  /** 开着的、落在 layer 这个图层上的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔、不在这一层 = 全是 0。只读。
    *  给接着攒的人用（绘制系统：读出来当小库 tip-coverage 的 from，算出来的总数再 land 回来）。 */
-  strokeCoverageAt(pen: string, cells: ArrayLike<number>): Float32Array {
+  strokeCoverageAt(pen: string, layer: number, cells: ArrayLike<number>): Float32Array {
     const n = cells.length >> 1, out = new Float32Array(n), s = this._stroke;
-    if (!s || s.pen !== pen) return out;
+    if (!s || s.pen !== pen || s.layer !== layer) return out;
     for (let i = 0; i < n; i++) {
       const x = cells[2 * i], y = cells[2 * i + 1];
       if (!(x >= 0 && y >= 0)) continue;
@@ -697,12 +789,12 @@ export class Painting implements WorkpieceBlob {
     return out;
   }
 
-  /** 把一张包好的薄层落进现在的那个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
-  private _bake(tex: ExternalTexture, rect: PaintingRect, erase: boolean, begin: (label: string) => WriteToken): void {
+  /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
+  private _bake(tex: ExternalTexture, rect: PaintingRect, erase: boolean, layer: number, begin: (label: string) => WriteToken): void {
     const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height;
     const board = this._boardOf();
     if (!board) throw new Error("painting: no graphics to land a stroke with (the painting was made without one, or the graphics context is lost)");
-    const leaf = this._leaf();
+    const leaf = this._leaf(layer);
     const deps: StrokeSessionDeps = {
       begin,
       tokenChanged: (lid) => k.layerTiles.tokenChanged(lid),
@@ -743,7 +835,7 @@ export class Painting implements WorkpieceBlob {
   private _overlays(): Overlay[] {
     const w = this._strokeWrapped();
     if (!w) return [];
-    const leaf = this._leaf(), b = w.box;
+    const leaf = this._leaf(w.s.layer), b = w.box;
     return [{ kind: "host", tex: w.wrap.tex, bx: b.x, by: b.y, bw: b.w, bh: b.h, layerId: leaf.id, opacity: 1, erase: w.s.erase, blendMode: "source-over", lockAlpha: leaf.lockAlpha, selMask: null }];
   }
   /** 开着的一笔落进图层（内核封的一步），记进账。没有开着的一笔 = 什么都不做。落不成 = 抛，这一笔照旧开着。 */
@@ -753,7 +845,7 @@ export class Painting implements WorkpieceBlob {
     if (s.box) {
       if (!this._boardOf()) throw new Error("painting: no graphics to land the open stroke with (the graphics context is lost)");
       const w = this._strokeWrapped()!;
-      this._bake(w.wrap.tex, w.box, s.erase, (label) => this._beginInner(label));
+      this._bake(w.wrap.tex, w.box, s.erase, s.layer, (label) => this._beginInner(label));
     }
     s.wrap?.free(); s.wrap = null; s.stale = null;
     this._log.push({ t: "flush", stroke: s });
@@ -802,7 +894,7 @@ export class Painting implements WorkpieceBlob {
 
   private _build(data: PaintingData): void {
     const steps = new HostedSteps({ onStep: (s) => this._onStep(s), onReset: () => this._onReset() });
-    const k = new PaintingWorkpiece({ undo: steps, tree: { width: data.width, height: data.height } });
+    const k = new PaintingWorkpiece({ undo: steps, tree: { width: data.width, height: data.height, maxLeaves: () => PAINTING_MAX_LAYERS } });
     k.writeGate = () => (this._allow ? null : "only through Painting.begin");
     this._allow = true; this._loading = true;
     try { k.load(data); } finally { this._allow = false; this._loading = false; }

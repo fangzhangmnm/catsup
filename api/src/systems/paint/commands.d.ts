@@ -31,14 +31,14 @@ export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiC
             readonly kind: "string";
         };
         readonly optional: true;
-        readonly doc: "How the UV system unwraps this UV map (uv.unwrap_pack's method). Default: the method in the UV map's uv_policy entry; for a UV map made here, per_face.";
+        readonly doc: "How this UV map is unwrapped (auto_uv.unwrap_pack's method). Default: the method auto uv remembers for the UV map; for a UV map made here, per_face.";
     };
     readonly texel_density: {
         readonly schema: {
             readonly kind: "number";
         };
         readonly optional: true;
-        readonly doc: "Texels per meter of surface (uv.unwrap_pack's texel_density). Default: the texel_density in the UV map's uv_policy entry.";
+        readonly doc: "Texels per meter of surface (auto_uv.unwrap_pack's texel_density). Default: the texel_density auto uv remembers for the UV map.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.stroke", {
     readonly asset: {
@@ -53,6 +53,13 @@ export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiC
         };
         readonly optional: true;
         readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The layer of the image the stroke lands in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.";
     };
     readonly tips: {
         readonly schema: {

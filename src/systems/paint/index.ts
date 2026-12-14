@@ -16,6 +16,8 @@
 // 第 25 刀（2026-12-13，Claude Opus 5.5）加的：paintTargetState、surfaceUvAt、sampleImageColor —— 给画笔、吸管的读法（./brush-reads.ts）。
 // 第 30 刀（2026-12-13，Claude Fable 5.2）加的：paint.faces_arrived —— face 到了另一个定义之后画跟过去（./arrive.ts）；这个模块在 API 的登记处声明它（PAINT_API.facesArrived），
 //   统筹的系统照声明叫。arrivalNewImages、arrivalLayerDifferences —— 给用户态数新 image 的 GUID、做之前问一句用的读法。
+// 第 32 刀（2026-12-14，Claude Fable 5.2）加的：一张 image 里的图层——paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，读法 paintLayers（./layers.ts）；
+//   paint.stroke 多一个可以省的 layer = 这一笔落在哪个图层（不给 = 最上面的一个）。
 // 接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节（一笔的手感和它不一样的地方写在 ./stroke-feel.ts 文件头）。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, COLOR_SETTINGS, COLOR_SETTINGS_VERSION, isReadableColor, readImageMapping, readColorSettings, type ImageMappingRow, type ColorSettings } from "./properties.ts";
@@ -32,7 +34,9 @@ import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { PAINT_COMMANDS } from "./commands.ts";
 import { REMAP_COMMANDS } from "./remap.ts";
 import { ARRIVE_COMMANDS } from "./arrive.ts";
+import { LAYER_COMMANDS } from "./layers.ts";
+export { LAYER_COMMANDS, paintLayers, type PaintLayer } from "./layers.ts";
 
-const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS] as const;
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 */
-export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 4, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });
+const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS, ...LAYER_COMMANDS] as const;
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。 */
+export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 5, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });

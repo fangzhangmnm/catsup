@@ -1,0 +1,28 @@
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { DerivedDataSource } from "../api/registry.ts";
+import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
+export type PaintTargetState = 
+/** image_mapping 里没有这一项（或者读不懂）：开始画 = paint.add_image 新建这一项和它的图。 */
+{
+    readonly kind: "noRow";
+}
+/** 有这一项，但没有自己的图（图由材质带来）：这一期画笔不画这种。 */
+ | {
+    readonly kind: "noImage";
+    readonly uv: string;
+}
+/** 有图，还收着（重开文件之后显示还没解开它）：等一下。 */
+ | {
+    readonly kind: "folded";
+    readonly uv: string;
+    readonly image: Guid;
+} | {
+    readonly kind: "ready";
+    readonly uv: string;
+    readonly image: Guid;
+};
+export declare function paintTargetState(reader: AssetReader, asset: Guid, target: string): PaintTargetState;
+/** 一张图合成好的那一份里 (x, y) 那个 texel 的颜色（sRGB 0–255，带 alpha）。图不在、还没解开、出了画布 = null。 */
+export declare function sampleImageColor(reader: AssetReader, image: Guid, x: number, y: number): readonly [number, number, number, number] | null;
+/** 最后那一份上的一个落点（derived query「最后那一份上的落点」交的）在 column 这一列上的值：三个角照权重混。列不在、有角没有值 = null。 */
+export declare function surfaceUvAt(src: DerivedDataSource, asset: Guid, column: string, hit: FinalSurfaceHit): readonly [number, number] | null;

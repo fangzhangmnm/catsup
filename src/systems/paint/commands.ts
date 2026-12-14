@@ -22,7 +22,8 @@
 //      这一列占着的范围比画布大 = 画布长大（只往大长）。
 //   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框里的格）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
 //   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.edit_blob（一笔的一段）。
-// 同一步里的几条 paint.stroke 续成一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2）：同一张图、同一支笔（brush 的每一格都一样）的几条，
+// 一笔落在点了名的那个图层（绘制工单第 32 刀，2026-12-14，Claude Fable 5.2；./layers.ts）：layer 不给 = 最上面的一个图层。
+// 同一步里的几条 paint.stroke 续成一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2）：同一张图、同一个图层、同一支笔（brush 的每一格都一样）的几条，
 //   结果和把它们的笔尖接成一串、一条命令画的一样（半透明的笔来回涂同一处，一笔之内不变深）。开着的一笔由画的包装拿着，这一步收口时落进图层；
 //   这里只做两件：④ 算之前先向画的包装读这些 texel 已经攒了多少（strokeCoverageAt），当小库的 from；交回去的是到现在为止的总数。
 //   新得到位置的面落到的 texel 清成空白 = 只有清的 warp（第 16 刀的 remapTexels），画的包装不为它封上开着的一笔。
@@ -37,6 +38,7 @@ import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
+import { layerOf, topLayer } from "./layers.ts";
 import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
@@ -205,7 +207,7 @@ function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: number, k
 /** 一笔的一段：把一批 texel（每个的 coverage）照 LAND_BLOCK 见方的块分开，每一块叫一次 edit_blob（画的包装的 land）。cells = 一个 texel 两个数（列、行）；amount 照 cells 的先后，
  *  是这一笔到现在为止的总数；pen 一样的续成一笔。coverage 不是 0 的都交（落下去四舍五入是 0 的也要交：下一段接着攒的时候要读到它）。
  *  交回 = 落下去看得见的 texel 有几个（每通道 8 位，四舍五入之后不是 0）。 */
-function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, how: { readonly color: readonly number[]; readonly erase: boolean; readonly pen: string }): number {
+function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, how: { readonly layer: number; readonly color: readonly number[]; readonly erase: boolean; readonly pen: string }): number {
   const blocks = new Map<string, { bx: number; by: number; x0: number; y0: number; x1: number; y1: number; at: number[] }>();
   let landed = 0;
   for (let i = 0; i < amount.length; i++) {
@@ -220,17 +222,18 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
   for (const b of [...blocks.values()].sort((p, q) => p.by - q.by || p.bx - q.bx)) {
     const width = b.x1 - b.x0 + 1, height = b.y1 - b.y0 + 1, coverage: number[] = new Array<number>(width * height).fill(0);
     for (const i of b.at) coverage[(cells[2 * i + 1] - b.y0) * width + cells[2 * i] - b.x0] = Math.min(1, amount[i]);
-    call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land", x: b.x0, y: b.y0, width, height, coverage, color: [how.color[0], how.color[1], how.color[2]], erase: how.erase, pen: how.pen } });
+    call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land", layer: how.layer, x: b.x0, y: b.y0, width, height, coverage, color: [how.color[0], how.color[1], how.color[2]], erase: how.erase, pen: how.pen } });
   }
   return landed;
 }
 
 const STROKE = defineCommand({
   name: "paint.stroke",
-  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush comes. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
+  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image, in the same layer, with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush or another layer comes. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.",
   params: {
     asset: P_GUID,
     semantic: P_SEMANTIC,
+    layer: { schema: { kind: "number" }, optional: true, doc: "The layer of the image the stroke lands in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer." },
     tips: { schema: { kind: "numbers" }, doc: `The tips in order, ${TIP_STRIDE} numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1).` },
     brush: { schema: { kind: "record", fields: {
       color: { schema: { kind: "tuple", of: [{ kind: "number" }, { kind: "number" }, { kind: "number" }] }, doc: "sRGB, each from 0 to 1." },
@@ -255,6 +258,7 @@ const STROKE = defineCommand({
     if (have === null) cancel(C, "uvColumnNotFound", { guid, column }, `corner column ${JSON.stringify(column)} of the row ${JSON.stringify(semantic)} is not there`);
     if (have === "notPixels") cancel(C, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
     const painting = paintingOf(C, r, guid, semantic, image);
+    const layer = args.layer === undefined ? topLayer(painting) : layerOf(C, painting, image, args.layer).id;
     const live = liveTips(tips);
     if (!live.length) return { cells: 0 };
     let surface = finalSurface(ctx, guid, column);
@@ -317,9 +321,9 @@ const STROKE = defineCommand({
     // 接着攒（绘制工单第 23 刀）：这一步里同一支笔在这张图上已经开着一笔 = 这些 texel 已经攒了多少先读出来，小库从它接着算。
     //   算出来的是这一笔到现在为止的总数，和把前后几条 paint.stroke 的笔尖放在一条里算一位不差（小库的 from）。同一支笔 = brush 的每一格都一样。
     const erase = brush.erase === true, pixel = brush.pixel === true, pen = JSON.stringify([brush.color[0], brush.color[1], brush.color[2], brush.hardness, brush.accumulate, erase, pixel]);
-    const amount = tipCoverage(cells, tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel }, painting.strokeCoverageAt(pen, unique));
+    const amount = tipCoverage(cells, tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel }, painting.strokeCoverageAt(pen, layer, unique));
     // ⑤ 交给画的包装：并进开着的一笔（这一步收口时落进图层）
-    return { cells: land(ctx, image, Int32Array.from(unique), amount, { color: brush.color, erase, pen }) };
+    return { cells: land(ctx, image, Int32Array.from(unique), amount, { layer, color: brush.color, erase, pen }) };
   },
 });
 

@@ -13,6 +13,14 @@ export declare function sharedPaintingPort(gl: WebGL2RenderingContext): {
 };
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
+/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。 */
+export interface PaintingLayer {
+    readonly id: number;
+    readonly name: string;
+    readonly mode: string;
+    readonly opacity: number;
+    readonly visible: boolean;
+}
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect {
     readonly x: number;
@@ -44,6 +52,8 @@ export interface PaintingOpts {
     /** 画画内核的显卡接口（第一次要用时才叫）。没给、交回 null = 落不了层、交不出合成好的图。 */
     readonly graphics?: () => PaintingGraphics | null;
 }
+/** 一张画最多几个图层（建内核的图层树时明写；画画内核自己的缺省也是这个数）。 */
+export declare const PAINTING_MAX_LAYERS = 64;
 /** 画布一边最多多少格。 */
 export declare const PAINTING_MAX_SIDE = 16384;
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob 照格式名找到这里）。建文档的地方放进 registrations。 */
@@ -123,6 +133,10 @@ export declare class Painting implements WorkpieceBlob {
         readonly width: number;
         readonly height: number;
     } | null;
+    /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
+    layers(): readonly PaintingLayer[] | null;
+    /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
+    siblingCount(id: number): number;
     /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
      *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
      *  合成是画画内核的事（只合成、不上屏的 GLBoard；绘制工单第 11 刀接上）。serial = 这一份的号：像素每变一次换一个。 */
@@ -171,20 +185,32 @@ export declare class Painting implements WorkpieceBlob {
     private _docNodes;
     /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
     private _edit;
+    /** 树上 id 这个节点在哪一级、那一级里第几个（从下往上）；没有 = null。 */
+    private _placeOf;
+    /** edit.layer 是这张画的一个图层（叶）：交回它的 id；不是 = 抛。 */
+    private _layerIn;
+    /** 一个令牌里做一件事；抛了 = 令牌取消、再抛。picture = 合成好的图变没变。 */
+    private _inToken;
+    private _layerAdd;
+    private _layerRemove;
+    private _layerSet;
+    private _layerMove;
     /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
     private _warp;
-    /** 画布长大：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
+    /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */
+    private _warpFrom;
+    /** 画布换大小（左上角不动）：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
     private _resize;
-    /** 现在的那个图层（档口要的那一层）。 */
+    /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
     private _leaf;
     /** 一个矩形和每个 texel 的 coverage（land 的检查）：交回有 coverage 的 texel 围着的那一块（画布坐标）；全是 0 = null。 */
     private _coverageOf;
     /** 一笔的一段：并进开着的一笔（文件头「开着的一笔」）。pen 和开着的那一笔不一样 = 开着的那一笔先落进图层。 */
     private _land;
-    /** 开着的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔 = 全是 0。只读。
+    /** 开着的、落在 layer 这个图层上的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔、不在这一层 = 全是 0。只读。
      *  给接着攒的人用（绘制系统：读出来当小库 tip-coverage 的 from，算出来的总数再 land 回来）。 */
-    strokeCoverageAt(pen: string, cells: ArrayLike<number>): Float32Array;
-    /** 把一张包好的薄层落进现在的那个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
+    strokeCoverageAt(pen: string, layer: number, cells: ArrayLike<number>): Float32Array;
+    /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
     private _bake;
     /** 开着的一笔在显卡上的那一张（没包 = 照 box 整块包；包着 = 只传还没传的那一块）。没有开着的一笔、它还是空的 = null。要显卡接口在（叫之前 _boardOf() 过）。 */
     private _strokeWrapped;

@@ -150,6 +150,8 @@ export interface ToolConfigDisplay {
     /** 主人是进着的快捷工具（画空心框）。 */
     readonly shortcut: boolean;
     readonly quick: readonly InteractionField[];
+    /** 快捷按键面板上不是工具选项的钮（工具类型声明的 quickActions；绘制工单第 25 刀：画笔 / 橡皮切换、吸管）：点了 = act(id)。排在 quick 前面。 */
+    readonly actions: readonly InteractionActionItem[];
     /** 推子组的几根：每一格的声明都是数值的选项（声明的守卫）。默认露两根，别的在推子组的「…」里。 */
     readonly faders: readonly InteractionField[];
     readonly bar: readonly InteractionField[];

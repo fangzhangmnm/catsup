@@ -1,5 +1,6 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type CommandContext } from "../api/registry.ts";
+import { type LayerPairingHow } from "./layer-pairing.ts";
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
 export type RemapFilter = "nearest" | "linear";
 /** 一条命令开头记下的 before：最后那一份的这一列（拷贝）和它的「每一格归谁」里要用的几样（拷贝）。 */
@@ -23,10 +24,28 @@ export interface RemapCounts {
 export declare function remapBefore(ctx: CommandContext, guid: Guid, column: string): RemapBefore | null;
 /** image_mapping 里照这一列画的每一张 image（去重，照行的先后）。 */
 export declare function imagesOn(r: AssetReader, guid: Guid, column: string): Guid[];
+/** 有几张面的 texel 在搬之前住在另一张 image 里（绘制工单第 28 刀）：这些面是从别的定义搬进这个定义的，uv 的数照抄过来、还没有 texel 跟着。
+ *  faces = 这几张存着的面（要在点了名的面里）；images = 要跟的每张 image（这个定义的）→ 这几张面的 texel 现在住的那张 image。没有对着的源的 image 上，这几张面落到的格清成空白。
+ *  这些面只许是整格位移（auto uv 收下的时候只平移整数个 texel）：逐字节拷贝，没有 filter；不是整格 = 整条不做。两张 image 的图层照 layer-pairing.ts 配。 */
+export interface RemapFrom {
+    readonly faces: ReadonlySet<number>;
+    readonly images: ReadonlyMap<Guid, Guid>; /** 图层怎么配（不给 = 照名字合）。 */
+    readonly layers?: LayerPairingHow;
+}
+/** 一张 image 从另一张收 texel 时图层是怎么配的：进了现成的图层的有几层、新建了几层、配上了而混合模式或者不透明度不一样的图层的名字（照目的那一层的设置并的）。 */
+export interface RemapLayers {
+    readonly image: Guid;
+    readonly from: Guid;
+    readonly matched: number;
+    readonly created: number;
+    readonly differing: readonly string[];
+}
 /** 照 before 和这一列现在的值搬 texel：faces = 点名的存着的面（null = 全部）；images = 要跟的 image（每张都先读得出、摊开着，否则整条不做）。
  *  命令的上下文里叫；写只经 document.asset.edit_blob。交回搬了几张存着的面。 */
-export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter): RemapCounts;
-/** 绘制系统搬 texel 的三条命令。 */
+export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter, from?: RemapFrom): RemapCounts & {
+    readonly layers?: readonly RemapLayers[];
+};
+/** 绘制系统搬 texel 的四条命令。 */
 export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.remap", {
     readonly asset: {
         readonly schema: {
@@ -79,7 +98,7 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
             readonly of: "i32";
         };
         readonly optional: true;
-        readonly doc: "The faces whose charts to pack (uv.pack's faces). Default: every face that has UVs.";
+        readonly doc: "The faces whose charts to pack (auto_uv.pack's faces). Default: every face that has UVs.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.unwrap_pack_remap", {
     readonly asset: {
@@ -100,27 +119,40 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
             readonly of: "i32";
         };
         readonly optional: true;
-        readonly doc: "The faces to unwrap and pack (uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map.";
+        readonly doc: "The faces to unwrap and pack (auto_uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map.";
     };
     readonly method: {
         readonly schema: {
             readonly kind: "string";
         };
         readonly optional: true;
-        readonly doc: "uv.unwrap_pack's method.";
+        readonly doc: "auto_uv.unwrap_pack's method.";
     };
     readonly texel_density: {
         readonly schema: {
             readonly kind: "number";
         };
         readonly optional: true;
-        readonly doc: "uv.unwrap_pack's texel_density.";
+        readonly doc: "auto_uv.unwrap_pack's texel_density.";
     };
     readonly filter: {
         readonly schema: {
             readonly kind: "string";
         };
         readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.repack", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute in px).";
     };
 }>];
 declare module "../api/registry.ts" {

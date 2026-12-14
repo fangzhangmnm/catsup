@@ -132,6 +132,7 @@ declare module "../command-registry/index.ts" {
         "document.asset.edit_blob": {
             readonly asset: Guid;
             readonly edit: Json;
+            readonly read?: readonly Guid[];
         };
     }
 }

@@ -1,0 +1,7 @@
+import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
+import { AUTO_UV_COMMANDS } from "./commands.ts";
+export { AUTO_UV_REGISTRATION, DEFAULT_PACK_MARGIN, PACK_KEY, POLICY_GROUP, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, UV_POLICY_VERSION, readUvPolicyEntry, uvPolicyWrites } from "./property.ts";
+export type { UvPolicyEntry } from "./property.ts";
+export { AUTO_UV_COMMANDS } from "./commands.ts";
+/** auto_uv 这个模块。1.0.0（2026-12-13，绘制工单第 26 刀）：auto_uv.unwrap_pack、auto_uv.pack。1.1.0（2026-12-13，绘制工单第 29 刀）：多 auto_uv.receive。1.2.0（2026-12-13，绘制工单第 30 刀）：auto_uv.receive 多可以省的 from。 */
+export declare const AUTO_UV_API: ApiModule<CommandNamesOf<typeof AUTO_UV_COMMANDS>>;

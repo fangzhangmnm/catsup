@@ -805,6 +805,13 @@ export declare const PART_COMMANDS: readonly [import("../api/registry.ts").ApiCo
         readonly optional: true;
         readonly doc: "Weld distance, meters (0 or more): each exploded part's geometry, once copied into the owner's own geometry, is welded onto what else is in it at that moment (the weldElements command the engine of that geometry type declares; for a mesh, mesh.merge with group by_distance and only_unselected): one part's own points are never welded together, a part welds onto what was there and onto the parts copied in before it. Geometry that goes into a new child is not welded. Says weldSkipped when the geometry type has no weld. Default: no weld.";
     };
+    readonly arrival_options: {
+        readonly schema: {
+            readonly kind: "json";
+        };
+        readonly optional: true;
+        readonly doc: "For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"part.join", {
     readonly owner: {
         readonly schema: {
@@ -867,6 +874,13 @@ export declare const PART_COMMANDS: readonly [import("../api/registry.ts").ApiCo
         };
         readonly optional: true;
         readonly doc: "As part.explode's weld: the merged geometry is welded onto the geometry of the asset the part that stays places, and onto the parts merged before it. Default: no weld.";
+    };
+    readonly arrival_options: {
+        readonly schema: {
+            readonly kind: "json";
+        };
+        readonly optional: true;
+        readonly doc: "For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"part.reset_origin", {
     readonly owner: {

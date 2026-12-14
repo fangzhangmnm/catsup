@@ -42,7 +42,35 @@ export interface CommandContext {
     /** 这种几何类型的这件事叫哪条命令（管这种几何的那一家在自己的模块上声明的）；没有哪一家声明 = undefined。
      *  交回的名字带着「是哪件事」（GeometryCommandName<W>）：只能照那件事定死的参数叫。 */
     geometryCommand<W extends GeometryInstruction>(geometryType: string, what: W): GeometryCommandName<W> | undefined;
+    /** 叫 facesArrivedCommands 交回的一条：参数 = 定死的那一份（FacesArrivedArgs）。 */
+    call(name: FacesArrivedCommandName, args: FacesArrivedArgs): CallResult;
+    /** 声明了「face 到了另一个定义之后叫我」的每一家：模块的前缀和那条命令，照模块登记的先后。统筹的系统用 ./faces-arrived.ts 的 announceFacesArrived，不自己拆。 */
+    facesArrivedCommands(): readonly {
+        readonly module: string;
+        readonly name: FacesArrivedCommandName;
+    }[];
 }
+/** face 到了另一个定义之后，声明的那条命令收到的参数（定死的；绘制工单第 30 刀）。
+ *  from = 这几张 face 原来在的定义；dest = 现在在的定义（和 from 不是同一个）；faces = 它们在 dest 的表里的行号（管几何的那一家抄完交回的）。
+ *  属性的数已经照抄过去了（uv 的数、别的列）；这条命令做的是「挂在 face 上、又不在表里的东西」跟过去。
+ *  moved = 这几张 face 在 from 里已经没有了（分出来）；false = from 里的还在（多来一份、炸开：定义留着）。
+ *  options = 叫统筹的命令的人给这一家的那一份（arrival_options 里这个模块的前缀下面的值），原样递；没给 = 没有这个键。里面有什么由这一家自己定、自己查。 */
+export interface FacesArrivedArgs {
+    readonly from: Guid;
+    readonly dest: Guid;
+    readonly faces: readonly number[];
+    readonly moved: boolean;
+    readonly options?: Json;
+}
+declare const FACES_ARRIVED: unique symbol;
+/** facesArrivedCommands 交回的命令名：只有 APIRegistry 造得出来；拿它叫命令 = 照 FacesArrivedArgs 叫。 */
+export type FacesArrivedCommandName = string & {
+    readonly [FACES_ARRIVED]: true;
+};
+/** 收得下 FacesArrivedArgs 的命令名（声明处的核对；同 GeometryCommandFor）。 */
+export type FacesArrivedCommandFor = {
+    [N in keyof ApiCommandMap]: [keyof FacesArrivedArgs] extends [keyof ApiCommandMap[N]] ? FacesArrivedArgs extends ApiCommandMap[N] ? N : never : never;
+}[keyof ApiCommandMap];
 /** 统筹的系统能交给「管一种几何的那一家」的事，和每件事定死的参数（给 API 加类型的工单第 4 刀，2026-12-12：从注释改成类型）。
  *  声明的那条命令要收得下这一份参数：由编译器在声明处核对（GeometryCommands）。
  *  asset = 那个定义；points / edges / faces = 它自己的表里的行号，没有的那一种不给。 */
@@ -50,7 +78,8 @@ export interface GeometryInstructionArgsMap {
     /** 点名的图元做一块变换。 */
     transformElements: GeometryElements & {
         readonly transform: TransformArg;
-        readonly pivot?: Vec3Arg;
+        readonly pivot?: Vec3Arg; /** 保持 UV（Correct Face Attributes；绘制工单第 25 刀）：不给 = 那一家自己的默认。 */
+        readonly correct_face_attributes?: boolean;
     };
     /** 点名的图元多来一份；给了 dest = 抄进另一个定义（同一种几何类型），route = 两层之间怎么走（./transform-schema.ts；部件引擎工单第 9 刀）。 */
     duplicateElements: GeometryElements & {
@@ -177,6 +206,8 @@ export interface ApiModule<N extends string = string> {
     readonly actions?: readonly ApiActionSpec[];
     /** 这一家管哪几种几何类型、每种的几件事各叫哪条命令（可以不写）。一种几何类型只许一家声明。 */
     readonly geometry?: readonly GeometryCommands[];
+    /** face 到了另一个定义之后叫这个模块的哪条命令（可以不写；绘制工单第 30 刀）。参数 = FacesArrivedArgs。 */
+    readonly facesArrived?: FacesArrivedCommandFor;
 }
 /** 一串声明的命令名（写模块的类型用：`ApiModule<CommandNamesOf<typeof 自己的声明>>`）。 */
 export type CommandNamesOf<L extends readonly {
@@ -259,6 +290,11 @@ export declare class APIRegistry {
     get(name: string): ApiCommandInfo | undefined;
     /** 这种几何类型的这件事叫哪条命令；没有哪一家声明 = undefined。 */
     geometryCommand<W extends GeometryInstruction>(geometryType: string, what: W): GeometryCommandName<W> | undefined;
+    /** 声明了「face 到了另一个定义之后叫我」的每一家，照模块登记的先后。 */
+    facesArrivedCommands(): readonly {
+        readonly module: string;
+        readonly name: FacesArrivedCommandName;
+    }[];
     get gestureOpen(): boolean;
     /** 最近一次叫命令时说了什么（连同里面叫的那几条说的）：appendCommand = 那一条说的；runGesture / adjustLastGesture = 那一串每一条说的、照先后接起来（2026-12-07 改：以前只算最后一条，一步交好几条时前面说的丢了——合并进这个的自动焊接马后炮读不到并掉了几个点）。抛了 = 空。 */
     lastComments(): readonly CommandComment[];

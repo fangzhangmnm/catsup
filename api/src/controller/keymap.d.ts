@@ -65,6 +65,13 @@ export declare const MIRROR: Layer;
 export declare const WALK_EDIT: Layer;
 export declare const WALK_PLACE: Layer;
 export declare const WALK_FPS: Layer;
+/** [ ] = 画笔、橡皮小一点 / 大一点（WeebPaint 同款；交互内核照手上那把工具露着的那一格大小改）。 */
+export declare const PAINT_SIZE_SMALLER = "paint.size_smaller", PAINT_SIZE_BIGGER = "paint.size_bigger";
+/** 绘制模式（绘制工单第 25 刀，2026-12-13；键 user 12-13 定 = 讨论日记 talks/20261213-paint-knife25-layout.md，tentative）：
+ *  B = 画笔、E = 画笔 / 橡皮切换（WeebPaint 的键；这两条是 user 12-13 点名的，盖过 12-02「模式工具不配快捷键」——那一条说的是建模）；
+ *  Shift+X = 吸管（Blender 绘制模式的 Sample Color），I 也是（WeebPaint）；[ ] = 大小（WeebPaint）。
+ *  按住 E = 临时橡皮还没做：松键那一下现在到不了交互内核（要给输入模块的接收口加一个成员，先报 user）。 */
+export declare const PAINT: Layer;
 /** 现在压着哪几层（从底到顶）。纯函数：没有转移，每次按键现算。 */
 export declare function layersOf(c: KeyContext): Layer[];
 /**

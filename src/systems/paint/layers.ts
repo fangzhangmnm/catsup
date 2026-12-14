@@ -1,0 +1,124 @@
+// src/systems/paint/layers.ts —— 一张 image 里的图层：四条命令和一份读法。
+// created 2026-12-14 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 32 刀；user：「catsup 绘制 32 图层（脚本里）：一张 image 里可以有几层，一笔落在点了名的那一层」）。
+//
+// 一张 image 的内容是一张画（画的包装 Painting），画里有一个或者几个图层，从下往上合成。这个文件只做转手：
+//   · 命令照「定义 + 语义」找到那张 image（和 paint.stroke 同一个读法），把参数换成画的包装的一种改法（layer_add / layer_remove / layer_set / layer_move），
+//     叫 document.asset.edit_blob。图层树怎么写、撤销怎么记、存成什么样都是画的包装和画画内核的事。
+//   · 读法 paintLayers：这张 image 现在有哪几个图层（从下到上）。给脚本和用户态（以后大纲窗的图层页）。
+//
+// 一个图层的 id：画的包装交的一个整数，只在这张 image 这一次打开期间有意思——撤销、重做之后同一个图层还是同一个 id；
+//   存了再开、抄一份（做成唯一、分出来）之后 id 重新给。ORA 里图层没有自己的身份，所以这里没有跨文件稳定的名字可用；
+//   要跨一次打开记住「哪一层」的人（视图里点着的图层）自己定记什么（第 33 刀）。
+// 哪一层是「点着的」不归这一家：系统层不知道界面。paint.stroke 的 layer 不给 = 最上面的一个图层（topLayer）。
+// 第一期不露：混合模式、剪贴蒙版、锁透明、图层组（内核都有；带着这些的画照原样合成、原样存）。
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import { defineCommand, type CommandContext, type CommandMapOf } from "../api/registry.ts";
+import type { Param } from "../api/parameter-schema.ts";
+import { PAINTING_MAX_LAYERS, Painting, type PaintingLayer } from "../../paint-blob/painting.ts";
+import { call, cancel, meshOf, paintingOf, type Dict } from "./reads.ts";
+import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, readImageMapping } from "./properties.ts";
+
+/** 一个图层给外面看的几样（= 画的包装 Painting.layers() 的一行）。 */
+export type PaintLayer = PaintingLayer;
+
+/** 一个定义的一个语义的 image 现在有哪几个图层，从最底下到最上面。这个语义没有 image、image 的内容不是一张画、画还收着 = null。只读。 */
+export function paintLayers(reader: AssetReader, asset: Guid, semantic: string = COLOR_SEMANTIC): readonly PaintLayer[] | null {
+  if (!reader.has(asset)) return null;
+  const row = readImageMapping((reader.find(asset, []) as Dict | undefined)?.[IMAGE_MAPPING]).find((x) => x.name === semantic);
+  if (!row?.image || !reader.has(row.image as Guid) || reader.find(row.image as Guid, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
+  const blob = reader.blob(row.image as Guid);
+  return blob instanceof Painting ? blob.layers() : null;
+}
+/** 一张画最上面的那个图层的 id（paint.stroke 没点名时落在这一层）。 */
+export const topLayer = (painting: Painting): number => { const all = painting.layers()!; return all[all.length - 1].id; };
+
+/** 这个定义的这个语义的 image 和它的画（能画的那几样都成立；不成立 = 这条命令不做、说一句）。 */
+export function imageToPaint(cmd: string, r: AssetReader, guid: Guid, semantic: string): { readonly image: Guid; readonly painting: Painting } {
+  meshOf(cmd, r, guid);
+  const row = readImageMapping((r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING]).find((x) => x.name === semantic);
+  if (!row || !row.image) cancel(cmd, "semanticNotPainted", { guid, semantic }, `${guid} has no image for ${JSON.stringify(semantic)} (start painting first)`);
+  const image = row.image as Guid;
+  return { image, painting: paintingOf(cmd, r, guid, semantic, image) };
+}
+/** layer 是这张画的一个图层；不是 = 这条命令不做、说 layerNotFound。 */
+export function layerOf(cmd: string, painting: Painting, image: Guid, layer: number): PaintLayer {
+  const got = painting.layers()!.find((l) => l.id === layer);
+  if (!got) cancel(cmd, "layerNotFound", { image, layer }, `image ${image} has no layer ${layer}`);
+  return got;
+}
+
+const P_GUID = { schema: { kind: "guid" }, doc: "The definition (a mesh)." } as const satisfies Param;
+const P_SEMANTIC = { schema: { kind: "string" }, optional: true, doc: `The name of the semantic (an entry of image_mapping). Default: ${COLOR_SEMANTIC}.` } as const satisfies Param;
+const P_LAYER = { schema: { kind: "number" }, doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids)." } as const satisfies Param;
+const edit = (ctx: CommandContext, image: Guid, e: { readonly [k: string]: string | number | boolean }): unknown => call(ctx, "document.asset.edit_blob", { asset: image, edit: e });
+
+const ADD_LAYER = defineCommand({
+  name: "paint.add_layer",
+  doc: "Adds an empty layer to the image of one entry of image_mapping. Layers are composited from the bottom up; a stroke lands in the one layer paint.stroke names. Does nothing and says a line if the entry has no image, the image is not unfolded yet, above is not a layer of the image, or the image already holds as many layers as it can (tooManyLayers). Returns { layer }: the id of the new layer.",
+  params: {
+    asset: P_GUID,
+    semantic: P_SEMANTIC,
+    name: { schema: { kind: "string" }, doc: "The name of the new layer (not empty; names need not be unique)." },
+    above: { schema: { kind: "number" }, optional: true, doc: "Put the new layer right above this layer. Default: on top of all layers." },
+  },
+  run(ctx, args) {
+    const C = "paint.add_layer", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
+    if (args.above !== undefined) layerOf(C, painting, image, args.above);
+    if (painting.layers()!.length >= PAINTING_MAX_LAYERS) cancel(C, "tooManyLayers", { image, most: PAINTING_MAX_LAYERS }, `image ${image} already has ${PAINTING_MAX_LAYERS} layers`);
+    const out = edit(ctx, image, { op: "layer_add", name: args.name, ...(args.above !== undefined ? { above: args.above } : {}) }) as { readonly layer: number };
+    return { layer: out.layer };
+  },
+});
+
+const REMOVE_LAYER = defineCommand({
+  name: "paint.remove_layer",
+  doc: "Removes one layer of the image of one entry of image_mapping, with what is painted on it. Does nothing and says lastLayer if it is the only layer (an image always has at least one), layerNotFound if it is not a layer of the image.",
+  params: { asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER },
+  run(ctx, args) {
+    const C = "paint.remove_layer", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
+    layerOf(C, painting, image, args.layer);
+    if (painting.layers()!.length <= 1) cancel(C, "lastLayer", { image }, `layer ${args.layer} is the only layer of image ${image}`);
+    edit(ctx, image, { op: "layer_remove", layer: args.layer });
+    return null;
+  },
+});
+
+const SET_LAYER = defineCommand({
+  name: "paint.set_layer",
+  doc: "Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity. Only what is given changes. Does nothing and says nothingToSet if none of the three is given, layerNotFound if it is not a layer of the image.",
+  params: {
+    asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER,
+    name: { schema: { kind: "string" }, optional: true, doc: "The new name (not empty)." },
+    visible: { schema: { kind: "boolean" }, optional: true, doc: "Whether the layer shows in the composited image." },
+    opacity: { schema: { kind: "number" }, optional: true, doc: "0 to 1." },
+  },
+  run(ctx, args) {
+    const C = "paint.set_layer", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
+    layerOf(C, painting, image, args.layer);
+    if (args.name === undefined && args.visible === undefined && args.opacity === undefined) cancel(C, "nothingToSet", { image }, "none of name, visible, opacity is given");
+    if (args.opacity !== undefined && !(args.opacity >= 0 && args.opacity <= 1)) cancel(C, "opacityNotRight", { image, opacity: args.opacity }, "opacity is from 0 to 1");
+    edit(ctx, image, { op: "layer_set", layer: args.layer, ...(args.name !== undefined ? { name: args.name } : {}), ...(args.visible !== undefined ? { visible: args.visible } : {}), ...(args.opacity !== undefined ? { opacity: args.opacity } : {}) });
+    return null;
+  },
+});
+
+const MOVE_LAYER = defineCommand({
+  name: "paint.move_layer",
+  doc: "Moves one layer of the image of one entry of image_mapping to another place in the order layers are composited in. Does nothing and says layerNotFound if it is not a layer of the image, placeNotRight if to is not a place.",
+  params: {
+    asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER,
+    to: { schema: { kind: "number" }, doc: "The place it ends up at, counted from the bottom: 0 = the bottom layer, (number of layers − 1) = the top layer. (In an image that has layer groups: the place among the layers of its own group.)" },
+  },
+  run(ctx, args) {
+    const C = "paint.move_layer", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
+    layerOf(C, painting, image, args.layer);
+    const places = painting.siblingCount(args.layer);
+    if (!Number.isInteger(args.to) || args.to < 0 || args.to >= places) cancel(C, "placeNotRight", { image, to: args.to, places }, `to is a whole number from 0 to ${places - 1}`);
+    edit(ctx, image, { op: "layer_move", layer: args.layer, to: args.to });
+    return null;
+  },
+});
+
+/** 图层的四条命令。 */
+export const LAYER_COMMANDS = Object.freeze([ADD_LAYER, REMOVE_LAYER, SET_LAYER, MOVE_LAYER] as const);
+declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof LAYER_COMMANDS> {} }

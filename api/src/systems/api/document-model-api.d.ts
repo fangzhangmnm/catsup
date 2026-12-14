@@ -545,6 +545,17 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
         };
         readonly doc: "The edit; its meaning belongs to that kind of content.";
     };
+    readonly read: {
+        readonly schema: {
+            readonly kind: "list";
+            readonly of: {
+                readonly kind: "guid";
+            };
+            readonly unique: true;
+        };
+        readonly optional: true;
+        readonly doc: "Other assets in this file whose content is handed, read-only and for this call only, to the content being edited (in this order); each must have content and none may be the asset being edited. Whether the edit uses them belongs to that kind of content. Default: none.";
+    };
 }>, ApiCommandSpec<"document.asset.set_blob_length", {
     readonly asset: {
         readonly schema: {

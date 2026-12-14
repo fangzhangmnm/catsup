@@ -4,7 +4,11 @@ export { PAINT_COMMANDS } from "./commands.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS } from "./remap.ts";
+export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
+export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
+export { paintTargetState, sampleImageColor, surfaceUvAt, type PaintTargetState } from "./brush-reads.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
+export { LAYER_COMMANDS, paintLayers, type PaintLayer } from "./layers.ts";
 declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
     readonly asset: {
         readonly schema: {
@@ -37,14 +41,14 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
             readonly kind: "string";
         };
         readonly optional: true;
-        readonly doc: "How the UV system unwraps this UV map (uv.unwrap_pack's method). Default: the method in the UV map's uv_policy entry; for a UV map made here, per_face.";
+        readonly doc: "How this UV map is unwrapped (auto_uv.unwrap_pack's method). Default: the method auto uv remembers for the UV map; for a UV map made here, per_face.";
     };
     readonly texel_density: {
         readonly schema: {
             readonly kind: "number";
         };
         readonly optional: true;
-        readonly doc: "Texels per meter of surface (uv.unwrap_pack's texel_density). Default: the texel_density in the UV map's uv_policy entry.";
+        readonly doc: "Texels per meter of surface (auto_uv.unwrap_pack's texel_density). Default: the texel_density auto uv remembers for the UV map.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.stroke", {
     readonly asset: {
@@ -59,6 +63,13 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly optional: true;
         readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The layer of the image the stroke lands in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.";
     };
     readonly tips: {
         readonly schema: {
@@ -165,7 +176,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
             readonly of: "i32";
         };
         readonly optional: true;
-        readonly doc: "The faces whose charts to pack (uv.pack's faces). Default: every face that has UVs.";
+        readonly doc: "The faces whose charts to pack (auto_uv.pack's faces). Default: every face that has UVs.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.unwrap_pack_remap", {
     readonly asset: {
@@ -186,21 +197,21 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
             readonly of: "i32";
         };
         readonly optional: true;
-        readonly doc: "The faces to unwrap and pack (uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map.";
+        readonly doc: "The faces to unwrap and pack (auto_uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map.";
     };
     readonly method: {
         readonly schema: {
             readonly kind: "string";
         };
         readonly optional: true;
-        readonly doc: "uv.unwrap_pack's method.";
+        readonly doc: "auto_uv.unwrap_pack's method.";
     };
     readonly texel_density: {
         readonly schema: {
             readonly kind: "number";
         };
         readonly optional: true;
-        readonly doc: "uv.unwrap_pack's texel_density.";
+        readonly doc: "auto_uv.unwrap_pack's texel_density.";
     };
     readonly filter: {
         readonly schema: {
@@ -208,6 +219,169 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.repack", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute in px).";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.faces_arrived", {
+    readonly from: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition the faces came from.";
+    };
+    readonly dest: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition they are in now.";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "list";
+            readonly of: {
+                readonly kind: "number";
+            };
+            readonly allowEmpty: true;
+        };
+        readonly doc: "The faces in dest (element indices).";
+    };
+    readonly moved: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly doc: "true = the faces are gone from the source (separate); false = the source still has them (duplicate, explode).";
+    };
+    readonly options: {
+        readonly schema: {
+            readonly kind: "json";
+        };
+        readonly optional: true;
+        readonly doc: "{ new_images?: guids for images that have to be made in dest; layers?: by_name (default) or all_new }.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.add_layer", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly name: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The name of the new layer (not empty; names need not be unique).";
+    };
+    readonly above: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "Put the new layer right above this layer. Default: on top of all layers.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.remove_layer", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.set_layer", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
+    };
+    readonly name: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The new name (not empty).";
+    };
+    readonly visible: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "Whether the layer shows in the composited image.";
+    };
+    readonly opacity: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "0 to 1.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.move_layer", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
+    };
+    readonly to: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The place it ends up at, counted from the bottom: 0 = the bottom layer, (number of layers − 1) = the top layer. (In an image that has layer groups: the place among the layers of its own group.)";
+    };
 }>];
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。 */
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。 */
 export declare const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>>;

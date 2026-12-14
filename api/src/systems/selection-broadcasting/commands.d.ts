@@ -120,6 +120,13 @@ export declare const SELECTION_COMMANDS: readonly [import("../api/registry.ts").
         readonly optional: true;
         readonly doc: "The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).";
     };
+    readonly correct_face_attributes: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "Correct Face Attributes (as in Blender), passed to the geometry's transform command for the selected points / edges / faces: corner values declared linear follow where the moved points now lie. Parts are not affected. Default: the geometry's own default.";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"selection.duplicate", {
     readonly scene: {
         readonly schema: {
@@ -173,6 +180,13 @@ export declare const SELECTION_COMMANDS: readonly [import("../api/registry.ts").
         };
         readonly optional: true;
         readonly doc: "Only with dest_path: the guid for the new child's part in dest_path (goes with new_child_asset).";
+    };
+    readonly arrival_options: {
+        readonly schema: {
+            readonly kind: "json";
+        };
+        readonly optional: true;
+        readonly doc: "For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"selection.delete", {
     readonly scene: {
@@ -324,17 +338,12 @@ export declare const SELECTION_COMMANDS: readonly [import("../api/registry.ts").
         readonly optional: true;
         readonly doc: "Only with dest_path: the part of dest_path the new part is put in front of (default: last).";
     };
-    readonly new_modifiers: {
+    readonly arrival_options: {
+        readonly doc: "Only when points / edges / faces are separated. For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs). Here: modifier: { new_modifiers } = the new definition gets copies of this layer's definition's modifiers (Blender's Separate keeps the modifiers); paint: { new_images } = the paint of the separated faces goes into new images of the new definition, and this layer's definition is repacked.";
         readonly schema: {
-            readonly kind: "list";
-            readonly of: {
-                readonly kind: "guid";
-            };
-            readonly unique: true;
-            readonly allowEmpty: true;
+            readonly kind: "json";
         };
         readonly optional: true;
-        readonly doc: "Only when points / edges / faces are separated: one new guid per item of this layer's definition's modifiers; the new definition gets copies of them (modifier.copy_all; Blender's Separate keeps the modifiers). Not given = the modifiers don't come along.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"selection.explode", {
     readonly scene: {
@@ -392,6 +401,13 @@ export declare const SELECTION_COMMANDS: readonly [import("../api/registry.ts").
         };
         readonly optional: true;
         readonly doc: "Weld distance, meters: passed to part.explode (its weld: the geometry that comes out into this layer is welded onto what is already here; one part's own points are not welded together). Default: no weld.";
+    };
+    readonly arrival_options: {
+        readonly doc: "Passed to part.explode. For the commands that systems declare for faces arriving in another definition (they bring along what hangs on the faces: paint, modifiers): a dictionary keyed by the declaring module's prefix (paint, modifier); each value is handed as it is to that module's command as its options (see paint.faces_arrived, modifier.faces_arrived). A key that is not a declaring module = nothing is done (badArgs).";
+        readonly schema: {
+            readonly kind: "json";
+        };
+        readonly optional: true;
     };
 }>];
 declare module "../api/registry.ts" {

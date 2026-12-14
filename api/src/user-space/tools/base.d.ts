@@ -124,6 +124,8 @@ export interface ToolBase {
      *  手势里 = 手势声明的（ToolGesture.shift）；不在手势里 = 手上的模式工具声明的（ModeToolVariant.shift），没声明照种类：①a、②b = 加选（按着 Shift 按下归默认选择行为，
      *  立场表 selectsFirst），别的 = null。④ 快捷工具等着下一下时照它的模式工具的变体答。 */
     shiftMeaning(): string | null;
+    /** 快捷按键面板上手上那把工具挂的钮（ModeToolVariant.quickActions；绘制工单第 25 刀）：进着快捷工具 = 那一把的。没有 = 空。 */
+    quickActions(): NonNullable<ModeToolVariant["quickActions"]>;
     pointer(e: PointerInput): void;
     /** 进一把快捷工具（快捷键、右键菜单、长按菜单，以后的空格搜索；UX 表第 40、41 件）：at = 光标最后的位置，how = 同一个工具类型下的几种起法，
      *  entry = 起手那一下的设备（快捷键 = "keyboard"；菜单里点的 = 打开菜单那一下的设备），照它定两种进法（文件头「两种进法」）。
@@ -243,5 +245,8 @@ export declare function openToolBase(deps: {
     readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */
     readonly snapPlanes?: (asset: Guid) => readonly {
         readonly axis: 0 | 1 | 2;
-    }[];
+    }[]; /** paint target（工作台的视图；绘制工单第 25 刀）。不递 = "color"。 */
+    readonly paintTarget?: () => string; /** 最后那一份表面上的落点（组装的那一处递 derived query；底座不碰派生数据）。不递 = 永远没打中。 */
+    readonly surfaceHit?: ToolCtx["surfaceHit"]; /** 写一把工具的一个工具选项（手势落定之后交的 ToolGesture.options：吸管）。不递 = 写不了。 */
+    readonly setOption?: (tool: string, key: string, value: OptionValue) => void;
 }): ToolBase;

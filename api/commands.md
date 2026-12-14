@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 121 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 125 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -18,7 +18,7 @@ API 总的号：2.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.0.0（adapter）
 - `modifier` 2.2.0（系统层）
-- `paint` 2.4.0（系统层）
+- `paint` 2.5.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1039,7 +1039,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（40 条）
+## 系统层（44 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1162,6 +1162,17 @@ Starts painting: adds a blank image owned by one entry of the definition's image
   - `method`（可省）：string — How this UV map is unwrapped (auto_uv.unwrap_pack's method). Default: the method auto uv remembers for the UV map; for a UV map made here, per_face.
   - `texel_density`（可省）：number — Texels per meter of surface (auto_uv.unwrap_pack's texel_density). Default: the texel_density auto uv remembers for the UV map.
 
+### paint.add_layer
+
+Adds an empty layer to the image of one entry of image_mapping. Layers are composited from the bottom up; a stroke lands in the one layer paint.stroke names. Does nothing and says a line if the entry has no image, the image is not unfolded yet, above is not a layer of the image, or the image already holds as many layers as it can (tooManyLayers). Returns { layer }: the id of the new layer.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `name`（必有）：string — The name of the new layer (not empty; names need not be unique).
+  - `above`（可省）：number — Put the new layer right above this layer. Default: on top of all layers.
+
 ### paint.faces_arrived
 
 What the paint system declares for faces that arrived in another definition (called by the orchestrating commands: part.explode, part.join, selection.create_parent, selection.duplicate with dest_path, selection.explode; the faces' UVs were already copied as numbers): the paint follows. Images are matched by the name of the semantic (the key in image_mapping): the texels go into dest's image of the same semantic painted along the same UV map; where dest has none, a new image is made for it (guids from options.new_images, the first ones not in the file yet; too few = nothing is done, needImageGuids) unless none of the faces has UVs in that UV map; where dest paints that semantic along another UV map, that paint does not follow (paintNotCarried). Per UV map: auto_uv.receive moves only the arrived charts by whole texels to free places (the UV map's uv_policy entry comes along when dest has none), then the texels are copied byte for byte from the source image, layer to layer (layers matched by name; both sides one layer = merged; unmatched = a new layer on top; a matched pair with different blend mode or opacity is merged with dest's settings; options.layers all_new = every source layer becomes a new layer). On dest's images with no counterpart, the texels the arrived faces land on are cleared. A UV map auto uv does not manage (manual, no policy): charts stay; only images made here get the texels, in place. With moved (the faces are gone from the source): every painted UV map of the source is repacked tight and its images cropped (paint.repack). The source images are otherwise not changed. Either definition not a mesh = nothing is done. Returns { images: the new images, faces: how many stored faces got their texels }.
@@ -1173,6 +1184,17 @@ What the paint system declares for faces that arrived in another definition (cal
   - `faces`（必有）：list of number（可以空） — The faces in dest (element indices).
   - `moved`（必有）：boolean — true = the faces are gone from the source (separate); false = the source still has them (duplicate, explode).
   - `options`（可省）：json — { new_images?: guids for images that have to be made in dest; layers?: by_name (default) or all_new }.
+
+### paint.move_layer
+
+Moves one layer of the image of one entry of image_mapping to another place in the order layers are composited in. Does nothing and says layerNotFound if it is not a layer of the image, placeNotRight if to is not a place.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
+  - `to`（必有）：number — The place it ends up at, counted from the bottom: 0 = the bottom layer, (number of layers − 1) = the top layer. (In an image that has layer groups: the place among the layers of its own group.)
 
 ### paint.pack_remap
 
@@ -1196,6 +1218,16 @@ Moves the texels of every image painted along one UV map so that they follow ano
   - `faces`（可省）：numbers<i32> — The faces whose texels to move (element indices). Default: every face.
   - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.
 
+### paint.remove_layer
+
+Removes one layer of the image of one entry of image_mapping, with what is painted on it. Does nothing and says lastLayer if it is the only layer (an image always has at least one), layerNotFound if it is not a layer of the image.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
+
 ### paint.repack
 
 Repacks the atlas tight: every chart of the UV map is packed again from an empty atlas by the UV map's policy (auto_uv.pack with no faces given), every image painted along the UV map follows (charts move by whole texels only, so their texels are copied byte for byte; there is no filter), then each of those images is cropped at the right and bottom to the UV map's new extent; only texels no face covers are cropped away. Says what auto_uv.pack said and does nothing if it does nothing. Returns { copied, resampled, cleared as paint.pack_remap; width, height: the extent the images were cropped to (0 when no face has UVs, and then nothing is cropped) }.
@@ -1205,14 +1237,28 @@ Repacks the atlas tight: every chart of the UV map is packed again from an empty
   - `asset`（必有）：guid — The definition (a mesh).
   - `uv_map`（必有）：string — The UV map (a corner attribute in px).
 
-### paint.stroke
+### paint.set_layer
 
-One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush comes. Does nothing and says a line if the entry has no image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
+Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity. Only what is given changes. Does nothing and says nothingToSet if none of the three is given, layerNotFound if it is not a layer of the image.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
+  - `name`（可省）：string — The new name (not empty).
+  - `visible`（可省）：boolean — Whether the layer shows in the composited image.
+  - `opacity`（可省）：number — 0 to 1.
+
+### paint.stroke
+
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image, in the same layer, with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush or another layer comes. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（可省）：number — The layer of the image the stroke lands in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.
   - `tips`（必有）：numbers<f64> — The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1).
   - `brush`（必有）：record { color, hardness, accumulate, erase?, pixel? } — The brush.
     - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.

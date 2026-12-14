@@ -129,6 +129,42 @@ export declare function modifierCommands(registry: ModifierRegistry): readonly [
         };
         readonly doc: "One new guid per item of the source's modifiers list, in its order. The wrong count = nothing is done (needModifierGuids says how many).";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"modifier.faces_arrived", {
+    readonly from: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition the faces came from.";
+    };
+    readonly dest: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition they are in now.";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "list";
+            readonly of: {
+                readonly kind: "number";
+            };
+            readonly allowEmpty: true;
+        };
+        readonly doc: "The faces in dest (element indices). Not used.";
+    };
+    readonly moved: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly doc: "Whether the faces are gone from the source. Not used.";
+    };
+    readonly options: {
+        readonly schema: {
+            readonly kind: "json";
+        };
+        readonly optional: true;
+        readonly doc: "{ new_modifiers?: one new guid per item of the source's modifiers list, in its order }.";
+    };
 }>];
 declare module "../api/registry.ts" {
     interface ApiCommandMap extends CommandMapOf<ReturnType<typeof modifierCommands>> {
