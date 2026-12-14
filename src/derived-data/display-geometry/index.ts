@@ -31,11 +31,19 @@ import { jsonTouched } from "../json-touched.ts";
 //   列在不在、是不是角上宽 2 的小数由做法看（它有表）；不在的那一列不带，写着它的行不交（数据契约第三节：uv 写的列不在 = 这一行断了，显示不画这个语义，不替人重连）。
 //   照名字带全部的行，没有「第几张图」（user 12-09）。UV 坐标从「最后那一份」来（和三角形同一份；镜出来的、细分出来的角上的值由修改器照列的声明带）。
 
-type Numbers = Float32Array | Float64Array | Uint8Array;
+// edited 2026-12-14 by Claude Opus 5.5（绘制工单第 49 刀）：三角形多带五列硬边的信息（HARD_EDGE_ATTRIBUTES），显示照它在硬边附近把法向弯成圆弧（倒角；实验室 lab/core.js 的 shadingNormalR）。
+//   哪条边是硬边照这份几何自己怎么平滑（和法向的扇同一个 isSmooth）；倒多宽是画风的事，这里只交「这里有多厚」。
+
+type Numbers = Float32Array | Float64Array | Uint8Array | Int8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute { readonly array: Numbers; readonly size: number; readonly normalized?: boolean }
+/** 三角形带的硬边那几列（每个顶点一格，一个三角形的三个顶点写一样的）。三角形的第 i 条边 = 顶点 i 对着的那条边。
+ *  edge_neighbor_i（3，有符号字节、归一化）= 第 i 条边是两张面之间的一条硬边时，另一张面的法向（照这张面的绕向翻好）；不是（软边、面里切出来的对角线、开口的边、三张以上的面）= 0。
+ *  edge_height（3，米）= 顶点 i 到第 i 条边的距离（三角形的高）：片元离第 i 条边多远 = 重心坐标的第 i 格 × 它。
+ *  edge_thickness（3，米）= 第 i 条边是硬边时，这里有多厚 = 两张面在垂直于这条边的方向上各自多宽，取窄的；不是硬边 = 0。 */
+export const HARD_EDGE_ATTRIBUTES = ["edge_neighbor_0", "edge_neighbor_1", "edge_neighbor_2", "edge_height", "edge_thickness"] as const;
 export interface DisplayGeometry {
-  /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）。face = 每个三角形来自哪张面（面那张表的行号）。 */
+  /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）、硬边那几列（HARD_EDGE_ATTRIBUTES）。face = 每个三角形来自哪张面（面那张表的行号）。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array };
   /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];

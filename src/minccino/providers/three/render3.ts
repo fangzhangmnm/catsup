@@ -208,6 +208,8 @@ const GRID_PIX_FRAG = /* glsl */`
     if (uStipple > 0.5 && mod(floor(hit < 1.5 ? gl_FragCoord.x : gl_FragCoord.y), 2.0) > 0.5) discard;
     gl_FragColor = vec4(uColor, 1.0);   // 原样写进小图（sRGB 原值）
   }`;
+/** 几何交的硬边那几列（scene-source.ts 的 PoolGeometry.tris）→ 显卡上的属性名。 */
+const HARD_EDGE_GL: readonly (readonly [string, string])[] = [["edge_neighbor_0", "aEdgeN0"], ["edge_neighbor_1", "aEdgeN1"], ["edge_neighbor_2", "aEdgeN2"], ["edge_height", "aEdgeH"], ["edge_thickness", "aEdgeT"]];
 // 贴图（绘制工单第 4 刀，2026-12-09）：aUv = 这个顶点在贴图上的像素坐标（x、y）+ 这张面有没有位置（z：1 / 0）。几何上没有这个属性 = 显卡给的缺省值 0 = 没有贴图。
 //   底色和画怎么叠、选中怎么画 = face-base.ts（三条面 shader 共用，绘制工单第 34 刀）。
 const FACE_VERT = /* glsl */`
@@ -1163,6 +1165,11 @@ export class Renderer3 implements RenderProvider {
       geo.setAttribute("position", keep(new THREE.BufferAttribute(f32(A.position.array), 3)));
       geo.setAttribute("normal", keep(new THREE.BufferAttribute(f32(A.normal.array), 3)));
       geo.setAttribute("aColor", c); geo.setAttribute("aColorB", c);   // 没有材质：两侧一样的白（一份缓冲挂两个名字）
+      // 硬边那几列（全量那条 shader 照它倒角；绘制工单第 49 刀）：几何带了才传，没带 = 显卡给 0 = 不倒角
+      for (const [from, to] of HARD_EDGE_GL) {
+        const a = A[from];
+        if (a && a.size === 3 && a.array.length >= 3 * V) geo.setAttribute(to, keep(new THREE.BufferAttribute(a.array instanceof Float64Array ? f32(a.array) : a.array, 3, !!a.normalized)));
+      }
       // 贴图（绘制工单第 4 刀）：现在没有材质，名字是 color 的那一行画成面的颜色，别的行带着不画。有一个角没有位置（NaN）的三角形照没有贴图画。
       const row = pg.imageMapping?.find((r) => r.name === "color"), uvA = row ? A[row.uv] : undefined;
       if (row && row.texture !== undefined && uvA && uvA.size === 2 && uvA.array.length >= 2 * V) {

@@ -3,7 +3,11 @@
 // 光：太阳（颜色 1.7 / 1.6 / 1.45）+ 太阳投影（遮蔽图集第 21 格）+ 环境（涂装车间的环境配方烘的图）：漫反射 = 球谐、镜面 = 按粗糙度挑 mip + Karis 环境 BRDF；
 // GGX 高光 + 几何高光抗锯齿（Tokuyoshi & Kaplanyan 2019）；金属的高光带自己的颜色；清漆（菲涅尔）。底色 = 材料本色或照模型上色（顶点色 / 贴图）。
 // 输出 ACES 色调映射 + 曝光 + gamma（实验室原式）。背景 = 环境图本身；地面 = z = 0，太阳 + 天光照着、有遮蔽和投影，远处融进环境（实验室 BG_FS）。
-// 还没有：倒角（几何派生通道）、镜头炫光。created 2026-10-29 by Claude Opus 5.5
+// 还没有：镜头炫光。created 2026-10-29 by Claude Opus 5.5
+// edited 2026-12-14 by Claude Opus 5.5（绘制工单第 49 刀；user：「铸铜是阉割版的……把那种圆润的感觉给做出来」）：
+//   倒角 = 实验室 lab/core.js 的 shadingNormalR（圆弧那一档，round = 1）：硬边附近把法向往两张面的平分方向弯，离边越近弯得越多，在边上正好到平分方向。
+//   硬边是哪几条、这里有多厚由几何交（显示几何的 HARD_EDGE_ATTRIBUTES：对面那张面的法向、三角形的高、多厚），倒多宽 = 画风的 bevel × 多厚。几何不知道画风，这里不知道网格。
+//   画（显示贴图）在这里是一层漆：盖在这种表面自己的底色上（照模型 = 面的颜色，覆盖 = 材料本色），画到的地方不是金属。
 import * as THREE from "three";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { EnvSky } from "./env-sky.ts";
@@ -38,6 +42,8 @@ const COMMON = /* glsl */`
 const FACE_VS = /* glsl */`
   in vec3 aColor;
   in vec3 aUv;
+  in vec3 aEdgeN0, aEdgeN1, aEdgeN2, aEdgeH, aEdgeT;   // 硬边那几列（显示几何的 HARD_EDGE_ATTRIBUTES；没有 = 显卡给 0 = 不倒角）
+  flat out vec3 vEdgeN0, vEdgeN1, vEdgeN2, vEdgeH, vEdgeT; out vec3 vBary;
   #ifndef SINGLE
   in vec3 aColorB;
   out vec3 vColorB;
@@ -45,6 +51,9 @@ const FACE_VS = /* glsl */`
   out vec3 vColor; out vec3 vPosW; out vec3 vNrmW; out vec3 vUv;
   void main() {
     vColor = aColor; vUv = aUv;
+    int corner = gl_VertexID % 3; vBary = vec3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);   // 三角形不共用顶点：第几个顶点 = 重心坐标的哪一格
+    mat3 m3 = mat3(modelMatrix);
+    vEdgeN0 = m3 * aEdgeN0; vEdgeN1 = m3 * aEdgeN1; vEdgeN2 = m3 * aEdgeN2; vEdgeH = aEdgeH; vEdgeT = aEdgeT;
     #ifndef SINGLE
     vColorB = aColorB;
     #endif
@@ -55,9 +64,11 @@ const FACE_VS = /* glsl */`
 const FACE_FS = /* glsl */`
   precision highp float;
   in vec3 vColor; in vec3 vPosW; in vec3 vNrmW; in vec3 vUv;
+  flat in vec3 vEdgeN0, vEdgeN1, vEdgeN2, vEdgeH, vEdgeT; in vec3 vBary;
   #ifndef SINGLE
   in vec3 vColorB;
   #endif
+  uniform float uBevel;   // 倒角宽度占「这里有多厚」的比例（0 = 不倒）
   uniform bool uModelColor;   // 照模型上色（写实）：面的底色那一段（face-base.ts：顶点色 + 盖在上面的画）进底色；false = 材料本色（铸铜）
   uniform vec3 uBase;
   uniform float uMetal, uRough, uCoat, uCoatRough, uSpec, uAoAmt;
@@ -69,6 +80,13 @@ const FACE_FS = /* glsl */`
   ${SURFACE_PRELUDE}
   ${FACE_BASE_GLSL}
   /*SURFACE_GLSL*/
+  // 一条边的倒角：e = 对面那张面的法向（不是硬边 = 0），d = 离这条边多远，f = 这张面的法向，width = 倒多宽。圆弧倒角：法向的转角跟离边的距离成正比，在边上转到平分方向
+  vec3 bevelTerm(vec3 e, float d, vec3 f, float width) {
+    if (dot(e, e) < 0.25 || width <= 0.0) return vec3(0.0);
+    vec3 mid = f + normalize(e);
+    if (dot(mid, mid) < 1e-6) return vec3(0.0);   // 两张面背靠背对折：没有平分方向，不倒
+    return (normalize(mid) - f) * clamp(1.0 - d / width, 0.0, 1.0);
+  }
   void main() {
     #ifdef SINGLE
     vec3 c = vColor;
@@ -79,16 +97,25 @@ const FACE_FS = /* glsl */`
     vec3 P = vPosW;
     vec3 V = isOrthographic ? normalize((vec4(0.0, 0.0, 1.0, 0.0) * viewMatrix).xyz) : normalize(cameraPosition - P);
     vec3 Nf = normalize(cross(dFdx(vPosW), dFdy(vPosW))); if (dot(Nf, V) < 0.0) Nf = -Nf;
-    vec3 N = normalize(vNrmW); if (!gl_FrontFacing) N = -N;
+    vec3 N = normalize(vNrmW);
+    if (uBevel > 0.0) {   // 倒角：照这张面的正面算，下面再照看到的是哪一面翻
+      vec3 f = normalize(cross(dFdx(vPosW), dFdy(vPosW))); if (dot(f, N) < 0.0) f = -f;
+      vec3 d = vBary * vEdgeH, w = uBevel * vEdgeT;
+      vec3 b = N + bevelTerm(vEdgeN0, d.x, f, w.x) + bevelTerm(vEdgeN1, d.y, f, w.y) + bevelTerm(vEdgeN2, d.z, f, w.z);
+      if (dot(b, b) > 1e-12) N = normalize(b);
+    }
+    if (!gl_FrontFacing) N = -N;
     vec3 dNx = dFdx(N), dNy = dFdy(N);
     float specAA = min(0.3 * (dot(dNx, dNx) + dot(dNy, dNy)), 0.2);
     // 写实那条路（颜色空间约定第二节第 4 条）：贴图不自动解码，取样拿到 sRGB 的数；画盖在底色上（不乘，绘制工单第 34 刀），再和纯色面走同一个 2.2 解成线性
-    vec3 base = uModelColor ? pow(max(faceBase(c, vUv), 0.0), vec3(2.2)) : pow(uBase, vec3(2.2));
+    //   画是一层漆，盖在这种表面自己的底色上（照模型 = 面的颜色，覆盖 = 材料本色；第 49 刀）：画到的地方颜色是画的、不是金属
+    vec4 paint = faceTexture(vUv);
+    vec3 base = pow(max(mix(uModelColor ? c : uBase, paint.rgb, paint.a), 0.0), vec3(2.2));
     float occl = 1.0, sh = 1.0;
     if (uAoOn) { occl = aoAt(P, Nf); if (uSunOn) sh = sunShadow(P, Nf); }
     occl = mix(1.0, occl, uAoAmt);
     // 涂装车间的表面层：按预设给的顺序叠（铸铜 = 砂铸 → 铜绿）；P 按场景半径 = 1
-    Surface srf; srf.P = P / max(uAoR, 1e-3); srf.N = N; srf.base = base; srf.rough = clamp(uRough, 0.04, 1.0); srf.metal = uMetal; srf.occl = occl;
+    Surface srf; srf.P = P / max(uAoR, 1e-3); srf.N = N; srf.base = base; srf.rough = clamp(uRough, 0.04, 1.0); srf.metal = uMetal * (1.0 - paint.a); srf.occl = occl;
     /*SURFACE_CALLS*/
     N = srf.N; base = srf.base; float rough = srf.rough, metal = srf.metal;
     rough = sqrt(sqrt(min(pow(rough, 4.0) + specAA, 1.0)));
@@ -151,7 +178,7 @@ export class PbrMaterials {
     uEnvAmt: { value: 1 }, uExposure: { value: 1 }, uSunDir: { value: new THREE.Vector3(0, 0, 1) }, uSunCol: { value: new THREE.Vector3(1.7, 1.6, 1.45) },
     uSkyCol: { value: new THREE.Vector3(0.4, 0.46, 0.55) }, uGroundCol: { value: new THREE.Vector3(0.26, 0.24, 0.21) }, uSunOn: { value: false },
   };
-  private readonly mat = { uModelColor: { value: false }, uBase: { value: new THREE.Vector3() }, uMetal: { value: 0 }, uRough: { value: 0.5 }, uCoat: { value: 0 }, uCoatRough: { value: 0.05 }, uSpec: { value: 1 },
+  private readonly mat = { uBevel: { value: 0 }, uModelColor: { value: false }, uBase: { value: new THREE.Vector3() }, uMetal: { value: 0 }, uRough: { value: 0.5 }, uCoat: { value: 0 }, uCoatRough: { value: 0.05 }, uSpec: { value: 1 },
     uLayerAmt: { value: [0, 0, 0, 0] }, uLayerColor: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } };
   private readonly aoModel = { uAoRadius: { value: 0.5 }, uAoSoft: { value: 1 }, uAoAmt: { value: 1 }, uAoOn: { value: false } };
   private readonly aoGround = { uAoRadius: { value: 0.25 }, uAoSoft: { value: 1 }, uAoAmt: { value: 1 }, uAoOn: { value: false } };
@@ -185,7 +212,7 @@ export class PbrMaterials {
     const m = this.mat;
     m.uModelColor.value = modelColor;
     m.uBase.value.copy(lin3(p.base)); m.uMetal.value = p.metal; m.uRough.value = p.rough;
-    m.uCoat.value = p.coat; m.uCoatRough.value = p.coatRough; m.uSpec.value = p.spec;
+    m.uCoat.value = p.coat; m.uCoatRough.value = p.coatRough; m.uSpec.value = p.spec; m.uBevel.value = p.bevel;
     layers.forEach((l, i) => { if (i < 4) { m.uLayerAmt.value[i] = l.amount; m.uLayerColor.value[i].copy(lin3(l.color)); } });
     this.light.uEnvAmt.value = env.amount; this.light.uExposure.value = env.exposure; this.light.uSunDir.value.set(sunWorld.x, sunWorld.y, sunWorld.z);
     const on = !!ao && aoReady;

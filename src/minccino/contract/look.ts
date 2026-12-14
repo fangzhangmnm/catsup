@@ -35,9 +35,12 @@ export interface LookSurfaceLayer { readonly recipe: string; readonly amount: nu
  *  color = 覆盖时那种材质的颜色（光照是色阶时也是 1-bit「不上色」的纸色）；照模型、一件一色时不读：没上色的面是白的（绘制工单第 34 刀，user 12-13「我想在白的盒子上涂」）。
  *  back = 背面的颜色（null = 和正面一样）。
  *  show_textures = 显示贴图（照 Blender 视口着色里那一类开关；user 12-13）：开 = 画（image_mapping 里名字是 color 的那一行的图）照自己的透明度盖在面的底色上，不乘底色；
- *  关 = 只画面的底色。只在 kind = model 时有用。名字照用语规范「渲染引擎那一侧用 gamedev 的叫法（texture）」（user 12-09），user 12-14 定 show_textures；
+ *  关 = 只画面的底色。三种 kind 都管：画盖在这种表面自己的底色上（照模型 = 面的颜色，一件一色 = 那一件的颜色，覆盖 = 那种材质的颜色；绘制工单第 49 刀，2026-12-14）。
+ *  全量光照下画到的地方是一层漆：颜色是画的，不是金属（铸铜上画黄色看上去是黄漆，不是黄铜）。名字照用语规范「渲染引擎那一侧用 gamedev 的叫法（texture）」（user 12-09），user 12-14 定 show_textures；
  *  这条轴（表面、kind、color 这几个名字）材质纪元整理文件格式时一起再理（user 12-14）。
- *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。 */
+ *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。
+ *  bevel = 倒角（显示上的，不改几何）：硬边倒多宽 = 这里有多厚（两张面在垂直于这条边的方向上各自多宽，取窄的）× bevel，0–0.45（0 = 不倒）；全量光照时用。
+ *  铸出来的棱锐不起来（实验室 bevelRel；绘制工单第 49 刀，2026-12-14）。 */
 export interface LookSurface {
   readonly kind: "model" | "part" | "override";
   readonly color: LookColor;
@@ -49,6 +52,7 @@ export interface LookSurface {
   readonly specular: number;
   readonly layers: readonly LookSurfaceLayer[];
   readonly show_textures: boolean;
+  readonly bevel: number;
 }
 
 /** 天（环境图）：程序生成的配方名、环境光强度、曝光、太阳的方位 / 高度（度，世界坐标、Z 朝上）。 */

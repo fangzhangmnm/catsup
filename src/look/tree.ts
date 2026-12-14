@@ -68,23 +68,27 @@ const TRON: StoredLook = {
   // 2026-12-10（user：「tron不应该显示面啊，但是不开x光也不会透视」「完全看不见试一下，模拟矢量显示器」）：面和背面都涂成背景色、不分明暗、没有轮廓光 = 面看不见，
   //   只剩发光的线；面照旧写深度，挡住后面的线（X 光没开就不透）。以前是深蓝黑的面（#06141e / 背面 #1c0b10）+ 明暗 0.55 + 轮廓光 0.25。
   lighting: { kind: "rim", shade: 0, rim: 0, rim_power: 3, rim_color: "#3fe6ff" },
-  surface: { ...MODEL_SURFACE, kind: "override", color: "#010307", back: "#010307" }, environment: noSky("#010307"),
+  surface: { ...MODEL_SURFACE, kind: "override", color: "#010307", back: "#010307", show_textures: false }, environment: noSky("#010307"),   // 面看不见：不画贴图（轮廓光那条 shader 也还没接画）
   color: PLAIN_COLOR, marks: TRON_SELECTION,
   line: { edge_style: null, outline: null, glow: { color: "#3fe6ff", core: 0.45, width_px: 1, profile: 1.3, hidden: 0.12 } },
   device: "tron",   // 像素（铺满 ×3）、CRT 电视、辉光、暗角、残影都跟这台设备（src/look/devices.ts）
 };
 const SKY = { recipe: "sky_sea", amount: 1, exposure: 0.9, sun_azimuth_deg: 35, sun_elevation_deg: 45 } as const;
 const REALISTIC: StoredLook = {
-  lighting: { kind: "standard" }, surface: MODEL_SURFACE,
+  lighting: { kind: "standard" }, surface: { ...MODEL_SURFACE, bevel: 0.05 },
   environment: { kind: "override", background: "#f2f0ea", sky: SKY, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
   color: PLAIN_COLOR, marks: RED, line: { edge_style: null, outline: null, glow: null }, device: "none",
 };
-const BRONZE: StoredLook = {
-  lighting: { kind: "standard" },
-  surface: { kind: "override", color: "#b3804e", back: null, metallic: 1, roughness: 0.38, coat: 0.25, coat_roughness: 0.22, specular: 1, layers: [{ recipe: "sand_cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }] },   // 写实 + 涂装车间：砂铸 → 铜绿
-  environment: { kind: "override", background: "#f2f0ea", sky: { ...SKY, amount: 1.1, exposure: 0.95 }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
+/** 实验室「表面」里只用到全量光照、程序海天、遮蔽、金属 / 粗糙 / 清漆、涂装车间的表面层、倒角的那几种：照它的预设抄一张表（绘制工单第 49 刀，2026-12-14）。 */
+const sculpture = (surface: StoredLook["surface"], sky: { readonly amount: number; readonly exposure: number }): StoredLook => ({
+  lighting: { kind: "standard" }, surface,
+  environment: { kind: "override", background: "#f2f0ea", sky: { ...SKY, ...sky }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
   color: PLAIN_COLOR, marks: RED, line: { edge_style: null, outline: null, glow: null }, device: "none",
-};
+});
+const BRONZE: StoredLook = sculpture({ kind: "override", color: "#b3804e", back: null, metallic: 1, roughness: 0.38, coat: 0.25, coat_roughness: 0.22, specular: 1, layers: [{ recipe: "sand_cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }], show_textures: true, bevel: 0.12 }, { amount: 1.1, exposure: 0.95 });   // 写实 + 涂装车间：砂铸 → 铜绿；铸出来的棱锐不起来 = 倒角
+const CAST_IRON: StoredLook = sculpture({ kind: "override", color: "#5d5e61", back: null, metallic: 0.7, roughness: 0.6, coat: 0.3, coat_roughness: 0.3, specular: 1, layers: [{ recipe: "sand_cast", amount: 1, color: "#000000" }, { recipe: "patina", amount: 0.45, color: "#4a2c1c" }], show_textures: true, bevel: 0.12 }, { amount: 1.1, exposure: 0.95 });   // 坑里生锈（铜绿那一层换成锈色）、一层黑蜡
+const STEEL: StoredLook = sculpture({ kind: "override", color: "#c9cdd2", back: null, metallic: 1, roughness: 0.08, coat: 0, coat_roughness: 0.05, specular: 1, layers: [], show_textures: true, bevel: 0.05 }, { amount: 1.1, exposure: 0.95 });
+const CLAY_WHITE: StoredLook = sculpture({ kind: "override", color: "#e6e4de", back: null, metallic: 0, roughness: 0.7, coat: 0, coat_roughness: 0.05, specular: 1, layers: [], show_textures: true, bevel: 0.05 }, { amount: 1, exposure: 0.9 });
 
 // ---- retro：一台设备 + 配它的渲染器设置（user 12-10「retro 选的就是这些设备呀」）。屏的那一半（像素、面板、缝、残影、壳、几档）都不写 = 跟设备。 ----
 /** 设备上放线稿（彩屏的几台）：跟相机的平光 + 线稿，和 default 的线稿只差设备。 */
@@ -121,6 +125,8 @@ export const LOOK_TREE: readonly LookEntry[] = [
   group("default", "default", [
     leaf("realistic", "写实", REALISTIC, "照模型上色：材质色和贴图都进底色，光是程序海天 + 太阳投影 + 世界空间遮蔽（改完模型停手约 0.25 秒后跟上）；背景是那片海天、地面浅灰；模型自己的线稿不画",
       "实验室 表面 material.js ·「写实」（colMode full、rough 0.6、spec 1、envAmt 1、envBg、aoMode 世界空间 × 1、exposure 0.9、ground #9a9a96；BASE 的 sunAz 35 / sunEl 45、metal 0）"),
+    leaf("white-model", "写实白模", CLAY_WHITE, "不借模型颜色，只看光：粗糙度 0.7 的白色塑料，棱上一点圆角；光是程序海天 + 太阳投影 + 世界空间遮蔽",
+      "实验室 表面 material.js ·「写实白模」（base #e6e4de、rough 0.7、spec 1、bevelRel 0.05、envAmt 1、envBg、aoMode 世界空间 × 1、exposure 0.9、ground #9a9a96；BASE 的 sunAz 35 / sunEl 45、metal 0）"),
     leaf("sketch", "线稿", SKETCH_LOOK, "跟着相机的平光 + 线稿（建模时的默认看法）", "CatsUp 现状（≈ 实验室「最省 · 白模」）"),
   ]),
   group("pixel", "像素", [
@@ -146,12 +152,16 @@ export const LOOK_TREE: readonly LookEntry[] = [
   ]),
   group("sculpt", "sculpt", [
     group("paper", "纸", [
-      leaf("papercut", "剪纸 · 色纸", PAPERCUT, "一件一色的色纸：每个材质一张纸、没上色的是纸白，贴图印不上去；面按朝向分明暗（光跟着相机），零件之间、贴地处叠出一层层硬边的影子；地面是纸色；模型自己的线稿不画",
+      leaf("papercut", "剪纸 · 色纸", PAPERCUT, "一件一色的色纸：每个材质一张纸、没上色的是纸白，画印在纸上；面按朝向分明暗（光跟着相机），零件之间、贴地处叠出一层层硬边的影子；地面是纸色；模型自己的线稿不画",
         "实验室 平涂 flat.js ·「剪纸 · 色纸」（colMode part、shadowTint #a7859c、contrast 0.4、ramp 1、bands 2、soft 0.12、ao 0.8、aoSoft 0、aoRadius 0.8、aoGround 2、light −30° / 60°、background #f7efe0、ground #efe4cf；BASE 的 base #f2efe8）"),
     ]),
     group("metal", "金属", [
-      leaf("bronze", "铸铜", BRONZE, "不借模型颜色的青铜：金属高光映出程序海天、太阳打出投影，缝里和凹处积着铜绿，表面有砂铸的坑洼和一层蜡；背景是那片海天、地面浅灰；模型自己的线稿不画",
-        "实验室 表面 material.js ·「铸铜」（base #b3804e、metal 1、rough 0.38、pattern 9 砂铸 × 0.5、patina 0.75 #3b4632、coat 0.25 / 0.22、spec 1、envSource 程序海天 × 1.1、sunAz 35 / sunEl 45、exposure 0.95、aoMode 世界空间 × 1、ground #9a9a96）"),
+      leaf("bronze", "铸铜", BRONZE, "不借模型颜色的青铜：金属高光映出程序海天、太阳打出投影，缝里和凹处积着铜绿，表面有砂铸的坑洼和一层蜡，棱是铸出来的圆；画上去的是一层漆；背景是那片海天、地面浅灰；模型自己的线稿不画",
+        "实验室 表面 material.js ·「铸铜」（base #b3804e、metal 1、rough 0.38、pattern 9 砂铸 × 0.5、patina 0.75 #3b4632、coat 0.25 / 0.22、spec 1、bevelRel 0.12、envSource 程序海天 × 1.1、sunAz 35 / sunEl 45、exposure 0.95、aoMode 世界空间 × 1、ground #9a9a96）"),
+      leaf("cast-iron", "铸铁", CAST_IRON, "砂铸铁：暗灰、粗、砂眼，坑里和凹处生锈，收尾一层黑蜡，棱是铸出来的圆；光和背景同铸铜",
+        "实验室 表面 material.js ·「铸铁」（base #5d5e61、metal 0.7、rough 0.6、pattern 9 砂铸 × 1、patina 0.45 #4a2c1c、coat 0.3 / 0.3、spec 1、bevelRel 0.12、envSource 程序海天 × 1.1、sunAz 35 / sunEl 45、exposure 0.95、aoMode 世界空间 × 1、ground #9a9a96）"),
+      leaf("steel", "钢铁雕塑", STEEL, "镜面抛光的不锈钢（云门、Koons 的气球狗那种）：金属度 1、粗糙度 0.08，太阳的倒影小而亮，棱上一点圆角；光和背景同铸铜",
+        "实验室 表面 material.js ·「钢铁雕塑」（base #c9cdd2、metal 1、rough 0.08、spec 1、bevelRel 0.05、envAmt 1.1、envBg、aoMode 世界空间 × 1、exposure 0.95、ground #9a9a96；BASE 的 sunAz 35 / sunEl 45；实验室的镜头炫光 bloom 0.3 / star 0.25 三维还没有，没抄）"),
     ]),
   ]),
 ];

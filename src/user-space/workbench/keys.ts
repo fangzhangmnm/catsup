@@ -133,7 +133,7 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "active_path", version: version(1, 0, 0), keys: [ACTIVE_PATH] },
   { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
   { name: "float_windows", version: version(2, 0, 0), keys: [FLOAT_WINDOW] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：参考窗自己的 low_res、low_res_mode
-  { name: "look", version: version(2, 1, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.1.0（2026-12-14，绘制工单第 34 刀）：表面多一格 show_textures（显示贴图；2.0.0 存的没有 = 开着）、marks.faces 多一个值 tint。2.0.0 的程序读到 tint = 那一格过不了检查、照默认。上一条：2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
+  { name: "look", version: version(2, 2, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.2.0（2026-12-14，绘制工单第 49 刀）：表面多一格 bevel（倒角；2.1.0 存的没有 = 0）。2.1.0（2026-12-14，绘制工单第 34 刀）：表面多一格 show_textures（显示贴图；2.0.0 存的没有 = 开着）、marks.faces 多一个值 tint。2.0.0 的程序读到 tint = 那一格过不了检查、照默认。上一条：2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
   { name: "paint_target", version: version(1, 1, 0), keys: [PAINT_TARGET, PAINT_LAYER] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）
 ]);

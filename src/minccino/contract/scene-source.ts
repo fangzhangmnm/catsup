@@ -59,7 +59,10 @@ export interface SceneDelta {
 }
 export interface AttrArray { readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
 export interface PoolGeometry {
-  /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，这份几何自己的坐标，双精度）和 normal（3，单精度）。位置过这道接口一律双精度；怎么变成显卡要的单精度是引擎里面的事。 */
+  /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，这份几何自己的坐标，双精度）和 normal（3，单精度）。位置过这道接口一律双精度；怎么变成显卡要的单精度是引擎里面的事。
+   *  可以带硬边那几列（倒角用；绘制工单第 49 刀，2026-12-14），一个三角形的三个顶点写一样的，第 i 条边 = 顶点 i 对着的那条边：
+   *  edge_neighbor_0 / _1 / _2（3，归一化的有符号字节）= 第 i 条边是两张面之间的硬边时另一张面的法向（照这张面的绕向），不是 = 0；
+   *  edge_height（3，米）= 顶点 i 到第 i 条边的距离；edge_thickness（3，米）= 这条硬边那里有多厚（不是硬边 = 0）。不带 = 不倒角。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>;
     /** 每个三角形来自这份几何的哪张面（面那张表的行号）；count 个。 */
     readonly face: Int32Array };

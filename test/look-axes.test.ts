@@ -24,7 +24,7 @@ const order = (look: Look): string => planFrame(recipePasses(compileLook(look).r
 describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("入口树：七片叶子，id 不重；每片都是合法的一份画风、写了说明和出处，引擎全画得出来（没有一条画不出来的）", () => {
     const L = lookLeaves();
-    eq(L.map((l) => l.id).join(","), "realistic,sketch,pixel-outline,one-bit,one-bit-dither,brick,casio,casio-dither,gb,gba,nds,psp,tv,vga,crt-tron,papercut,bronze");
+    eq(L.map((l) => l.id).join(","), "realistic,white-model,sketch,pixel-outline,one-bit,one-bit-dither,brick,casio,casio-dither,gb,gba,nds,psp,tv,vga,crt-tron,papercut,bronze,cast-iron,steel");
     eq(new Set(L.map((l) => l.id)).size, L.length);
     eq(LOOK_TREE.map((g) => g.name).join(","), "default,像素,retro,sculpt", "四页（user 12-09 三个大类；12-10「像素，算是专门的一个类别」）");
     for (const l of L) {

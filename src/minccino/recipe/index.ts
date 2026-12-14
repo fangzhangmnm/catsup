@@ -48,7 +48,8 @@ export interface TronFace { readonly face: number; readonly back: number; readon
 /** 发光的线（tron.js 的线那一半）：线色、线芯发白、线宽（画面像素）、轮廓加粗倍数、被挡住的边的不透明度。 */
 export interface GlowLine { readonly line: number; readonly core: number; readonly widthPx: number; readonly profile: number; readonly hidden: number }
 /** 写实的底子（实验室 material.js「表面」）：底色（照模型上色时只给没上色的面）、金属、粗糙、清漆（强度 / 粗糙）、高光。 */
-export interface PbrShade { readonly base: number; readonly metal: number; readonly rough: number; readonly coat: number; readonly coatRough: number; readonly spec: number }
+/** bevel = 倒角宽度占「这里有多厚」的比例（0–0.45，0 = 不倒；几何交的硬边那几列给出多厚）。 */
+export interface PbrShade { readonly base: number; readonly metal: number; readonly rough: number; readonly coat: number; readonly coatRough: number; readonly spec: number; readonly bevel: number }
 /** 涂装车间的一层表面纹理（minccino/paintshop/）：配方 id + 强度 + 颜色（铜绿那种要色的）。 */
 export interface SurfaceLayer { readonly recipe: SurfaceRecipeId; readonly amount: number; readonly color: number }
 /** 环境（光与环境挂点）：涂装车间的环境配方、环境光强度、曝光、太阳方位 / 高度（度）。 */
