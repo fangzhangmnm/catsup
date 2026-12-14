@@ -222,6 +222,15 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .wbe-tree-drawers { position: absolute; inset: 0; pointer-events: none; }   /* 抽屉（0.8.0）：挂在行下面，里面归宿主；容器不挡行上的点 */
 .wbe-tree-drawer { position: absolute; left: 0; right: 0; box-sizing: border-box; padding: 4px 8px 8px; pointer-events: auto; border-radius: 0 0 6px 6px; background: var(--wbe-tree-drawer-bg, rgba(0,0,0,.035)); }
 .wbe-tree-row.has-drawer { border-radius: 6px 6px 0 0; }
+.wbe-tree-status { position: relative; width: 30px; height: 30px; flex: none; border: 0; padding: 0; border-radius: 6px; background: none; color: inherit; touch-action: none; }   /* 行尾的状态（0.9.0）：底图 + 角标 */
+.wbe-tree-status-base { position: absolute; left: 6px; top: 6px; width: 18px; height: 18px; display: block; }
+.wbe-tree-status-base svg { width: 18px; height: 18px; display: block; }
+.wbe-tree-status.is-dim .wbe-tree-status-base { opacity: .4; }
+.wbe-tree-badge { position: absolute; width: 12px; height: 12px; display: block; }   /* 底图在它的位置挖了洞（tree-list.ts 的 BADGE_AT / BADGE_HOLE），角标自己不带底色 */
+.wbe-tree-badge svg { width: 12px; height: 12px; display: block; }
+.wbe-tree-badge.is-bottom-right { left: 16px; top: 16px; } .wbe-tree-badge.is-bottom-left { left: 2px; top: 16px; }
+.wbe-tree-badge.is-top-right { left: 16px; top: 2px; } .wbe-tree-badge.is-top-left { left: 2px; top: 2px; }
+.wbe-tree-status.is-swept { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .wbe-tree-anchor { position: absolute; left: 0; right: 0; pointer-events: none; visibility: hidden; }
 /* 拖：放进去 = 整行描边；插入 = 一条带缩进的线 + 父亲那行淡底；拖着的那行变淡 */
 .wbe-tree.is-dragging .wbe-tree-row { cursor: grabbing; }

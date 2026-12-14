@@ -12,6 +12,10 @@
 //   · 新出来的部件（2026-12-07，user：「新建组件之类的的时候层级面板能不能对应有展开和提示动画，比如闪一下」）：每排一次记下整棵树里有哪些路径，
 //     和上一次比多出来的、而且父亲不是新的（最上面那几个）= 一路展开到它、这一份清单里带 fresh 记号。不认识是哪条命令做的（做成组件、炸开、合并进这个、复制、撤销回来的都算）。
 //     窗关着时不记；开窗那一次只记、不闪。
+// 2026-12-14（Claude Opus 5.5，tentative；user：「层级的右边小按钮占的空间太多了」「改名可以收到...里面吧」「眼睛和锁能不能合租一个图标」→「甲 + 页头三选一 + 划过去批量改 + Alt+点眼睛 solo。tentative，做」
+//   「亮鼠标才是可以选吧」）：行尾只留两样——「状态」（眼睛做底；锁着 = 右下角一把小锁，锁定了选择 = 左下角一个带斜杠的箭头；能选的时候不挂）和选中的行上的「…」。
+//   点状态改哪一样 = 页头三选一（眼睛 / 锁 / 锁定选择，这扇窗里记着，不进文件）；按住划过几行 = 一步改完（照第一行改完的样子）；Alt+点眼睛 = 只显示这一份（同一个父亲底下的别的都藏起，再 Alt+点 = 都显示）。
+//   改名、上移、下移、锁、锁定选择、修改器…、更多（= 右键菜单）收进「…」。行尾的眼睛、锁、锁定选择三格和修改器的小图标拿掉了。
 // 2026-12-07（Claude Opus 5.5，UX 表第 102 件）：展开着哪些、合不合成一行进工作台的视图；标题栏上「合成一行」的开关；行尾锁、锁定选择两格；右键一行。
 import { modifierBadges } from "../modifier-badges.ts";
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
@@ -22,7 +26,7 @@ import { readEditorScene } from "../../../../lib/editor-scene/index.ts";
 import { movedPartCalls, partClickCalls, partFlagCalls, partHit, sameAssetCalls } from "../../../systems/select/index.ts";
 import type { PickHit } from "../../../systems/pick/index.ts";
 import { routeBetween } from "../../../systems/select/route.ts";
-import type { ListAction, ListCell, ListDisplay, ListMark, ListRow } from "../ui-interface.ts";
+import { LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow, type ListStatus } from "../ui-interface.ts";
 import type { InteractionList } from "./list.ts";
 import { assetIcon, assetName, renameAsset } from "../asset-name.ts";
 
@@ -51,14 +55,20 @@ export interface HierarchyDeps {
 /** 标题栏上「合成一行」那个开关的 id。 */
 const MERGE_OPTION = "merge";
 /** 行尾的格子（眼睛、锁、锁定选择；文件模型交出 LOCKED / lockedOf = user 2026-12-07 批「可以」）：哪个 property、怎么读；开着 / 关着时格子上的图标和悬停的话；点了这一步叫什么、做完说什么（[开, 关]）。 */
-/** 修改器的小图标那几格的 id 前缀（后面是条目的 guid）。 */
-const MOD_CELL = "modifier/";
 const FLAG_CELLS: readonly { readonly id: string; readonly flag: string; readonly read: (v: Json | undefined) => boolean; readonly icon: readonly [string, string]; readonly tip: readonly [string, string]; readonly step: readonly [string, string]; readonly did: readonly [string, string] }[] = [
   { id: "eye", flag: HIDDEN, read: hiddenOf, icon: ["visibility-hide", "visibility-show"], tip: ["藏着；点了 = 显示", "点了 = 藏起来"], step: ["藏起来", "显示"], did: ["藏起了", "显示了"] },
   { id: "lock", flag: LOCKED, read: lockedOf, icon: ["lock", "unlock"], tip: ["锁着（不能改）；点了 = 解锁", "点了 = 锁上（不能改）"], step: ["锁上", "解锁"], did: ["锁上了", "解锁了"] },
   { id: "selectLock", flag: SELECT_LOCKED, read: selectLockedOf, icon: ["select-lock", "select"], tip: ["锁定了选择（点不中、框不中）；点了 = 解开", "点了 = 锁定选择（点不中、框不中，照样看得见）"], step: ["锁定选择", "解开锁定选择"], did: ["锁定了选择：", "解开了锁定选择："] },
 ];
 
+/** 页头「点状态改哪一样」的三样（id = FLAG_CELLS 的 id）。 */
+const STATUS_MODES = [
+  { id: "eye", icon: "visibility-show", label: "点状态 = 显示 / 藏起（Alt+点 = 只显示这一份）" },
+  { id: "lock", icon: "lock", label: "点状态 = 锁上 / 解锁" },
+  { id: "selectLock", icon: "select-lock", label: "点状态 = 锁定选择 / 解开" },
+] as const;
+/** 「…」里的几项的 id。 */
+const M_UP = "up", M_DOWN = "down", M_MODS = "modifiers", M_CONTEXT = "context", M_FLAG = "flag:";
 const TITLE = "层级";
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const startsWith = (p: readonly string[], head: readonly string[]): boolean => p.length >= head.length && head.every((x, i) => x === p[i]);
@@ -78,6 +88,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
   const { doc, scene } = d;
   const dc = doc.subscribeChanges({ json: true });
   dc.take();
+  /** 页头「点状态改哪一样」（这扇窗里记着，不进文件；开窗 = 眼睛）。 */
+  let mode: (typeof STATUS_MODES)[number]["id"] = "eye";
   let isOpen = false, dirty = true, shown: Omit<ListDisplay, "pages"> | null = null, shownJson = "";
   /** 展开着的行（行的 id）：一份部件 = 它的孩子露着；合起来的几份 = 摊开着。住工作台的视图：每次排行、每个动作开头从视图读一份，改了写回去（一样就不写）。 */
   let expanded = new Set<string>(d.expanded());
@@ -139,19 +151,40 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     const merged = d.merged();
     const options = [{ id: MERGE_OPTION, icon: "copy", label: "同一个定义的几份合成一行", on: merged }];
     const sc = sceneNow();
-    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null };
+    if (!sc) return { title: TITLE, rows: [], minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null, statusModes: null };
     const t = doc.occurrences(sc.root), lp = d.layerPath();
     // 只看现在这一层的选区（2026-12-07，user：「不清，只是不看。保留，回来的时候还是一样」）：别的层的选区留在数据里、不标，回到那一层照原样（和画布、命令读的是同一批；「选」的 selectionView 同一条）
     const selected = new Set(sc.selected.filter((p) => p.length === lp.length + 1 && lp.every((x, i) => x === p[i])).map((p) => p.join("/")));
     const rows: ListRow[] = [];
     const icon = (asset: Guid): string => assetIcon(doc.reader, asset);
-    /** 行尾的格子：each = 这一行管的那几份（owner 底下的 part / asset），全开着才画成开着。 */
-    const cellsOf = (owner: Guid, each: readonly { readonly part: string; readonly asset: Guid }[]): ListCell[] => FLAG_CELLS.map((c) => {
-      const on = each.every((k) => c.read(effectiveProperty(doc.reader, owner, k.part, k.asset, c.flag)));
-      return { id: c.id, icon: c.icon[on ? 0 : 1], label: c.tip[on ? 0 : 1], on };
-    });
-    /** 带着的修改器（2026-12-09，试行）：每个一格，排在眼睛、锁前面；点了 = 物件设置窗口盯着这一行、开「修改器」那一页。 */
-    const modCells = (asset: Guid): ListCell[] => modifierBadges(doc.reader, asset).map((b) => ({ id: MOD_CELL + b.guid, icon: b.icon, label: b.label, on: b.on }));
+    /** 行尾的状态：each = 这一行管的那几份（owner 底下的 part / asset），全开着才算开着。 */
+    const statusOf = (owner: Guid, each: readonly { readonly part: string; readonly asset: Guid }[]): ListStatus => {
+      const on = (c: (typeof FLAG_CELLS)[number]): boolean => each.every((k) => c.read(effectiveProperty(doc.reader, owner, k.part, k.asset, c.flag)));
+      const [h, l, s] = FLAG_CELLS.map(on), now = [h ? "藏着" : "显示着", ...(l ? ["锁着"] : []), ...(s ? ["锁定了选择"] : [])].join(" · ");
+      const c = FLAG_CELLS.find((x) => x.id === mode)!, will = c.step[on(c) ? 1 : 0];
+      return { icon: h ? "visibility-hide" : "visibility-show", ...(h ? { dim: true } : {}),
+        badges: [...(l ? [{ icon: "badge-lock", corner: "bottom-right" as const }] : []), ...(s ? [{ icon: "badge-select-off", corner: "bottom-left" as const }] : [])],
+        label: `${now}；点了 = ${will}${mode === "eye" ? "（Alt+点 = 只显示这一份）" : ""}；按住往上下划 = 划过的都一样` };
+    };
+    /** 「…」里的几项：each 同上；flags = 这一行管的那几份的锁、锁定选择现在是什么样。 */
+    const menuOf = (owner: Guid | null, each: readonly { readonly part: string; readonly asset: Guid }[], o: { readonly order: boolean; readonly asset: Guid; readonly up: boolean; readonly down: boolean }): InteractionActionItem[] => {
+      const items: InteractionActionItem[] = [{ id: LIST_RENAME, label: "改名", icon: "rename" }];
+      if (o.order) items.push({ id: M_UP, label: "上移", icon: "chevron-up", ...(o.up ? {} : { disabled: "已经在最上面" }) }, { id: M_DOWN, label: "下移", icon: "chevron-down", ...(o.down ? {} : { disabled: "已经在最下面" }) });
+      if (owner !== null) for (const c of FLAG_CELLS.slice(1)) {
+        const on = each.every((k) => c.read(effectiveProperty(doc.reader, owner, k.part, k.asset, c.flag)));
+        items.push({ id: M_FLAG + c.id, label: c.step[on ? 1 : 0], icon: c.icon[on ? 1 : 0] });
+      }
+      if (modifierBadges(doc.reader, o.asset).length) items.push({ id: M_MODS, label: "修改器…", icon: "modifier" });
+      items.push({ id: M_CONTEXT, label: "更多…（同右键）", icon: "more" });
+      return items;
+    };
+    /** 一份部件在它父亲的清单里能不能上移、下移。 */
+    const orderOf = (owner: Guid, part: string): { readonly up: boolean; readonly down: boolean } => {
+      const list = partsOf(doc.reader, owner);
+      if (list === "unreadable") return { up: false, down: false };
+      const i = list.findIndex((x) => x.guid === part);
+      return { up: i > 0, down: i >= 0 && i < list.length - 1 };
+    };
     const walk = (id: OccurrenceId, path: readonly string[], depth: number, band: boolean): void => {
       const asset = t.asset(id), kids = t.children(id), rowId = instanceRow(path), open = expanded.has(rowId);
       const parent = t.parent(id), part = t.part(id);
@@ -164,7 +197,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (path.length && fresh.has(path.join("/"))) marks.push("fresh");
       const name = nameOf(asset);
       rows.push({ id: rowId, depth, label: name ?? asset.slice(0, 4), ...(name === null ? { unnamed: true as const } : {}), icon: icon(asset), caret: kids.length ? (open ? "open" : "closed") : null,
-        marks, cells: [...modCells(asset), ...(parent !== null && part !== null ? cellsOf(t.asset(parent), [{ part, asset }]) : [])], rename: true, drag: path.length > 0 && !t.locked(id) });
+        marks, cells: [], rename: true, drag: path.length > 0 && !t.locked(id),
+        ...(parent !== null && part !== null ? (() => { const ord = orderOf(t.asset(parent), part); return { status: statusOf(t.asset(parent), [{ part, asset }]), menu: menuOf(t.asset(parent), [{ part, asset }], { order: true, asset, ...ord }) }; })() : { menu: menuOf(null, [], { order: false, asset, up: false, down: false }) }) });
       if (!open) return;
       // 同一个定义摆了几份 = 合成一行（照第一份出现的位置）
       const groups = new Map<Guid, OccurrenceId[]>();
@@ -180,12 +214,13 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
         if (!spread && g.some((k) => fresh.has(pathOf(k).join("/")))) cm.push("fresh");   // 收着时里面有新出来的 = 整行闪
         if (band || spread) cm.push("band");
         rows.push({ id: cid, depth: depth + 1, label: cname ?? a.slice(0, 4), ...(cname === null ? { unnamed: true as const } : {}), icon: icon(a), caret: null, marks: cm,
-          count: { n: g.length, open: spread }, cells: [...modCells(a), ...cellsOf(asset, g.map((k) => ({ part: t.part(k)!, asset: a })))], rename: true, drag: false });
+          count: { n: g.length, open: spread }, cells: [], rename: true, drag: false,
+          status: statusOf(asset, g.map((k) => ({ part: t.part(k)!, asset: a }))), menu: menuOf(asset, g.map((k) => ({ part: t.part(k)!, asset: a })), { order: false, asset: a, up: false, down: false }) });
         if (spread) for (const k of g) walk(k, pathOf(k), depth + 1, true);   // 摊开的几份是同一层的兄弟：同一深度，用一条线圈住（不是孩子）
       }
     };
     walk(t.root, [], 0, false);
-    return { title: TITLE, rows, minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null };
+    return { title: TITLE, rows, minDragDepth: 1, options, help: null, search: SEARCH, commands: [], empty: null, statusModes: { items: STATUS_MODES, current: mode } };
   }
 
   // ---------- 行上的动作 ----------
@@ -211,18 +246,63 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
     if (!same(d.layerPath(), parent)) { const lp = d.layerPath(); d.refuse(r.path.length <= lp.length && r.path.every((x, i) => x === lp[i]) ? "现在就在它里面（双击它的父亲 = 出去）" : "不在现在这一层，选不了（双击它的父亲进去）"); return; }   // user 12-07：单击不跳层；只有现在这一层的孩子能选，和画布对齐
     d.step(partClickCalls(doc.reader, scene, parent, r.path[r.path.length - 1], a.shift || a.ctrl ? "toggle" : "replace"), "选", { done: `选了「${labelOf(t.asset(id))}」` });
   }
-  /** 行尾的一格：这一行管的那几份（一份部件 / 合起来的每一份）一起开或关；全开着 = 关，不然 = 开。写法只有 partFlagCalls 一份。 */
-  function flagCell(r: RowRef, t: Occurrences, cellId: string): void {
-    const c = FLAG_CELLS.find((x) => x.id === cellId);
-    if (!c) return;
+  /** 一行管的那几份：父亲的路、父亲摆的定义、几份部件（一份部件 / 合起来的每一份）。根那一行没有 = null。 */
+  function targetsOf(r: RowRef, t: Occurrences): { readonly parent: readonly string[]; readonly pid: OccurrenceId; readonly owner: Guid; readonly kids: readonly OccurrenceId[] } | null {
     const parent = r.kind === "copies" ? r.parent : r.path.slice(0, -1), pid = r.kind === "instance" && !r.path.length ? undefined : t.occurrence(parent);
-    if (pid === undefined) return;
-    const owner = t.asset(pid);
+    if (pid === undefined) return null;
     const kids = r.kind === "copies" ? t.children(pid).filter((k) => t.asset(k) === r.asset) : [t.occurrence(r.path)].filter((k): k is OccurrenceId => k !== undefined);
-    if (!kids.length) return;
-    const guids = kids.map((k) => t.part(k)!), on = !kids.every((k) => c.read(effectiveProperty(doc.reader, owner, t.part(k)!, t.asset(k), c.flag)));
-    const k = on ? 0 : 1;
-    d.step(partFlagCalls(doc.reader, scene, parent, owner, guids, c.flag, on), c.step[k], { done: `${c.did[k]}「${labelOf(t.asset(kids[0]))}」${guids.length > 1 ? `（${guids.length} 份）` : ""}` });
+    return kids.length ? { parent, pid, owner: t.asset(pid), kids } : null;
+  }
+  const flagOn = (c: (typeof FLAG_CELLS)[number], owner: Guid, kids: readonly OccurrenceId[], t: Occurrences): boolean => kids.every((k) => c.read(effectiveProperty(doc.reader, owner, t.part(k)!, t.asset(k), c.flag)));
+  /** 把几行的同一样开关都改成 on（写法只有 partFlagCalls 一份）：一步。 */
+  function setFlag(refs: readonly RowRef[], t: Occurrences, c: (typeof FLAG_CELLS)[number], on: boolean, done: string): void {
+    const calls: ApiCall[] = [];
+    for (const r of refs) { const g = targetsOf(r, t); if (g) calls.push(...partFlagCalls(doc.reader, scene, g.parent, g.owner, g.kids.map((k) => t.part(k)!), c.flag, on)); }
+    if (calls.length) d.step(calls, c.step[on ? 0 : 1], { done });
+  }
+  /** 点了状态、划过几行的状态：照页头选的那一样，改成和第一行改完一样；Alt+点眼睛（单击）= 只显示这一份。 */
+  function status(rows: readonly string[], alt: boolean, t: Occurrences): void {
+    const refs = rows.map(parseRow).filter((r): r is RowRef => r !== null && targetsOf(r, t) !== null);
+    if (!refs.length) return;
+    const c = FLAG_CELLS.find((x) => x.id === mode)!, first = targetsOf(refs[0], t)!, name = labelOf(t.asset(first.kids[0]));
+    if (alt && mode === "eye" && refs.length === 1) {   // solo：同一个父亲底下的别的都藏起；已经是只显示它 = 都显示
+      const others = t.children(first.pid).filter((k) => !first.kids.includes(k)), hide = FLAG_CELLS[0];
+      if (!others.length) return;
+      const solo = !flagOn(hide, first.owner, first.kids, t) && others.every((k) => flagOn(hide, first.owner, [k], t));
+      const g = (ks: readonly OccurrenceId[]) => ks.map((k) => t.part(k)!);
+      const calls = solo ? partFlagCalls(doc.reader, scene, first.parent, first.owner, g(others), hide.flag, false)
+        : [...partFlagCalls(doc.reader, scene, first.parent, first.owner, g(others), hide.flag, true), ...partFlagCalls(doc.reader, scene, first.parent, first.owner, g(first.kids), hide.flag, false)];
+      d.step(calls, solo ? "都显示" : "只显示这一份", { done: solo ? "旁边的都显示了" : `只显示「${name}」（同一层的别的都藏起了；再 Alt+点 = 都显示）` });
+      return;
+    }
+    const on = !flagOn(c, first.owner, first.kids, t), k = on ? 0 : 1;
+    setFlag(refs, t, c, on, `${c.did[k]}「${name}」${refs.length > 1 ? `等 ${refs.length} 行` : ""}`);
+  }
+  /** 「…」里的一项。 */
+  function menu(r: RowRef, item: string, t: Occurrences, row: string): void {
+    if (item === M_CONTEXT) { context(r, t, row); return; }
+    const g = targetsOf(r, t);
+    if (item === M_MODS) {
+      const path = r.kind === "copies" ? (g ? [...r.parent, t.part(g.kids[0])!] : null) : r.path;
+      if (path && d.showModifiers) d.showModifiers(path);
+      return;
+    }
+    if (!g) return;
+    if (item.startsWith(M_FLAG)) {
+      const c = FLAG_CELLS.find((x) => x.id === item.slice(M_FLAG.length));
+      if (!c) return;
+      const on = !flagOn(c, g.owner, g.kids, t), k = on ? 0 : 1;
+      setFlag([r], t, c, on, `${c.did[k]}「${labelOf(t.asset(g.kids[0]))}」${g.kids.length > 1 ? `（${g.kids.length} 份）` : ""}`);
+      return;
+    }
+    if ((item === M_UP || item === M_DOWN) && r.kind === "instance") {   // 不拖也能排先后：在父亲的清单里和旁边那一份换位置
+      const list = partsOf(doc.reader, g.owner), part = r.path[r.path.length - 1];
+      if (list === "unreadable") return;
+      const i = list.findIndex((x) => x.guid === part), j = item === M_UP ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      const before = item === M_UP ? list[j].guid : list[j + 1]?.guid ?? null;
+      d.step([{ name: "document.part.reorder", args: { owner: g.owner, part, ...(before !== null ? { before } : {}) } }], item === M_UP ? "上移" : "下移", { done: `${item === M_UP ? "上移" : "下移"}了「${labelOf(t.asset(g.kids[0]))}」` });
+    }
   }
   /** 右键一行（同画布上右键同一个部件）：现在这一层的孩子、现在在的这一层那一行才弹；合起来的一行 = 先选上每一份（同单击它），再照第一份弹。 */
   function context(r: RowRef, t: Occurrences, row: string): void {
@@ -314,6 +394,8 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       dirty = true;
       if (a.kind === "option") { if (a.option === MERGE_OPTION) { const on = !d.merged(); d.setMerged(on); d.say(on ? "层级：同一个定义摆的几份合成一行" : "层级：每一份各一行"); } return; }
       if (a.kind === "page" || a.kind === "command") return;   // 换页归交互内核；层级这一页没有命令钮
+      if (a.kind === "statusMode") { if (STATUS_MODES.some((m) => m.id === a.mode)) { mode = a.mode as typeof mode; d.say(STATUS_MODES.find((m) => m.id === a.mode)!.label); } return; }
+      if (a.kind === "status") { const sc0 = sceneNow(); if (sc0) status(a.rows, a.alt, doc.occurrences(sc0.root)); return; }
       const sc = sceneNow(), r = parseRow(a.row);
       if (!sc || !r) return;
       const t = doc.occurrences(sc.root);
@@ -321,14 +403,11 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       if (a.kind === "expand") { if (a.open) expanded.add(a.row); else expanded.delete(a.row); saveExpanded(); return; }
       if (a.kind === "count") { if (r.kind !== "copies") return; if (expanded.has(a.row)) expanded.delete(a.row); else openCopies(a.row); saveExpanded(); return; }
       if (a.kind === "tap") { tap(a, r, t); return; }
-      if (a.kind === "cell" && a.cell.startsWith(MOD_CELL)) {   // 修改器的小图标：看这一行的修改器（合起来的几份 = 第一份）
-        const path = r.kind === "copies" ? (() => { const pid = t.occurrence(r.parent), k = pid === undefined ? undefined : t.children(pid).find((x) => t.asset(x) === r.asset); return k === undefined ? null : [...r.parent, t.part(k)!]; })() : r.path;
-        if (path && d.showModifiers) d.showModifiers(path);
-        return;
-      }
-      if (a.kind === "cell") { flagCell(r, t, a.cell); return; }
       if (a.kind === "rename") { rename(r, t, a.name); return; }
       if (a.kind === "context") { context(r, t, a.row); return; }
+      if (a.kind === "menu") { menu(r, a.item, t, a.row); return; }
+      if (a.kind === "cell") return;   // 层级这一页行尾没有格子了（2026-12-14）
+      if (a.kind !== "drop") return;
       drop(a, r, t, sc.root);
       saveExpanded();
     },

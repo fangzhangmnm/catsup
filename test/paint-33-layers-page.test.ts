@@ -75,10 +75,31 @@ describe("绘制工单第 33 刀：图层页", () => {
     eq(r.pointed().layer.id, bottom.id);
     eq(r.d.canUndo(), undoBefore, "点一行不是命令");
   });
+  it("划过几行的眼睛 = 一步都改成和第一行一样；Alt+点 = 只显示这一层，再 Alt+点 = 都显示；「…」上移下移", () => {
+    const r = rig();
+    r.act({ kind: "command", command: "paint_layers.add" });
+    r.act({ kind: "command", command: "paint_layers.add" });
+    const ids = r.layers().map((l) => l.id);
+    r.act({ kind: "status", rows: ids.map((id) => r.rowOf(id).id), alt: false });
+    assert(r.layers().every((l) => !l.visible), "划过的都藏起");
+    r.d.undo();
+    assert(r.layers().every((l) => l.visible), "一步：撤销一次都回来");
+    r.act({ kind: "status", rows: [r.rowOf(ids[1]).id], alt: true });
+    eq(r.layers().map((l) => l.visible).join(), "false,true,false", "solo");
+    r.act({ kind: "status", rows: [r.rowOf(ids[1]).id], alt: true });
+    assert(r.layers().every((l) => l.visible), "再 Alt+点 = 都显示");
+    const top = r.pointed().layer.id;
+    assert(r.rowOf(top).menu !== undefined, "点着的那一行带「…」");
+    r.act({ kind: "menu", row: r.rowOf(top).id, item: "down" });
+    eq(r.layers()[r.layers().length - 2].id, top, "下移一格");
+    eq(r.pointed().layer.id, top, "点着的跟着");
+    r.act({ kind: "menu", row: r.rowOf(top).id, item: "bottom" });
+    eq(r.layers()[0].id, top, "移到最下");
+  });
   it("眼睛 = paint.set_layer 的 visible，一步，撤销回去；改名同样", () => {
     const r = rig();
     const l = r.layers()[0];
-    r.act({ kind: "cell", row: r.rowOf(l.id).id, cell: "eye" });
+    r.act({ kind: "status", rows: [r.rowOf(l.id).id], alt: false });
     eq(r.layers()[0].visible, false);
     assert(r.rowOf(l.id).marks.includes("hidden"), "藏着的行带 hidden");
     r.d.undo();

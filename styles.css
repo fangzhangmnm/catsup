@@ -649,6 +649,10 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .outliner-head { padding: 0 8px; }
 .outliner-head[hidden] { display: none; }
 .outliner-head .wbe-row { padding: 4px 0; }
+.outliner-modes { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--field-r); background: var(--hover); }   /* 页头「点状态改哪一样」（2026-12-14 tentative） */
+.outliner-mode { width: 26px; height: var(--field-h); border: 0; border-radius: 4px; background: none; color: inherit; padding: 2px 4px; opacity: .55; cursor: var(--cur-arrow, pointer); }
+.outliner-mode.is-on { background: var(--panel); opacity: 1; box-shadow: 0 0 0 1px var(--line); }
+.outliner-mode svg { width: 16px; height: 16px; }
 .outliner-head .wbe-row-head { min-height: var(--row-h); gap: 6px; flex-wrap: nowrap; }
 .outliner-head .wbe-row-label { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
 .outliner-search { flex: 1 1 auto; min-width: 0; width: 100%; font: inherit; font-size: var(--fs-body); padding: 4px 8px; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--bg); color: var(--ink); }

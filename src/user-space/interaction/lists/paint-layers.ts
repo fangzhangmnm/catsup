@@ -8,12 +8,14 @@
 //   · 这一页自己做的新建、删、换先后之后，「点着的」跟着那一层走（新建 = 点着新的那一个；删 = 点着它下面那一个）；撤销、脚本挪了图层不跟（位置留着，看得见点着的换了）。
 //   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（现在只有不透明度；
 //     以后的混合模式、锁透明进这里），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
+//   · 行尾只留「状态」（眼睛）和点着的那一行上的「…」（2026-12-14 tentative，和层级页同一套）：点眼睛 = 显示 / 藏起；按住划过几行 = 一步改完；Alt+点 = 只显示这一层（同一张画的别的都藏起，再 Alt+点 = 都显示）。
+//     「…」= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉——不拖也能排先后。
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, readImageMapping, type PaintLayer } from "../../../systems/paint/index.ts";
 import type { NumberOption, OptionValue } from "../../../controller/tool-options.ts";
-import { LIST_GROUP, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
+import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
 import { pointedLayer } from "../pointed-layer.ts";
 import { NO_SCENE } from "../../tools/base.ts";
 import type { InteractionList } from "./list.ts";
@@ -34,8 +36,10 @@ export interface PaintLayersDeps {
   refuse(text: string): void;
 }
 const TITLE = "图层";
-const HELP = "现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露；拖着换先后；点着的那一行上的笔 = 改名。";
+const HELP = "现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名。";
 const ADD = "paint_layers.add", REMOVE = "paint_layers.remove";
+/** 「…」里的几项的 id。 */
+const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER = "drawer", M_REMOVE = "remove";
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session" };
 const imageRow = (semantic: string): string => `i:${semantic}`;
 const layerRow = (semantic: string, layer: number): string => `l:${layer}:${semantic}`;
@@ -64,7 +68,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
 
   function build(): Omit<ListDisplay, "pages"> {
     const page = (rows: readonly ListRow[], empty: string | null, commands: readonly InteractionActionItem[] = []): Omit<ListDisplay, "pages"> =>
-      ({ title: TITLE, rows, minDragDepth: 1, options: [], help: HELP, search: null, empty, commands });
+      ({ title: TITLE, rows, minDragDepth: 1, options: [], help: HELP, search: null, empty, commands, statusModes: null });
     const asset = d.layerAsset();
     if (asset === null) return page([], NO_SCENE);
     const mapping = readImageMapping((reader.find(asset, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]);
@@ -81,8 +85,19 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         const l = layers[i], lm: ListMark[] = [], here = m.name === target && pointed !== null && pointed.index === i;
         if (here) lm.push("selected");
         if (!l.visible) lm.push("hidden");
-        rows.push({ id: layerRow(m.name, l.id), depth: 1, label: l.name, caret: null, marks: lm, rename: true, drag: true,
-          cells: [{ id: "eye", icon: l.visible ? "visibility-show" : "visibility-hide", label: l.visible ? "点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示", on: !l.visible }],
+        const top = i === layers.length - 1, bottom = i === 0;
+        rows.push({ id: layerRow(m.name, l.id), depth: 1, label: l.name, caret: null, marks: lm, rename: true, drag: true, cells: [],
+          status: { icon: l.visible ? "visibility-show" : "visibility-hide", ...(l.visible ? {} : { dim: true }), badges: [],
+            label: `${l.visible ? "显示着；点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示"}；Alt+点 = 只显示这一层；按住往上下划 = 划过的都一样` },
+          menu: [
+            { id: LIST_RENAME, label: "改名", icon: "rename" },
+            { id: M_UP, label: "上移", icon: "chevron-up", ...(top ? { disabled: "已经在最上面" } : {}) },
+            { id: M_DOWN, label: "下移", icon: "chevron-down", ...(bottom ? { disabled: "已经在最下面" } : {}) },
+            { id: M_TOP, label: "移到最上", ...(top ? { disabled: "已经在最上面" } : {}) },
+            { id: M_BOTTOM, label: "移到最下", ...(bottom ? { disabled: "已经在最下面" } : {}) },
+            { id: M_DRAWER, label: drawerOpen ? "收起设置" : "设置（不透明度…）", icon: "settings" },
+            { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
+          ],
           ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
       }
     }
@@ -144,9 +159,35 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     shownOrder.splice(k, 0, r.layer);
     const to = shownOrder.length - 1 - shownOrder.indexOf(r.layer), from = layers.findIndex((l) => l.id === r.layer);
     if (to === from) return;
-    const name = layers[from].name;
-    if (r.semantic !== d.target()) { d.step([{ name: "paint.move_layer", args: { asset, semantic: r.semantic, layer: r.layer, to } }], "换图层的先后", { done: `挪了图层「${name}」` }); return; }
-    stepKeeping(asset, [{ name: "paint.move_layer", args: { asset, semantic: r.semantic, layer: r.layer, to } }], "换图层的先后", `挪了图层「${name}」`);
+    moveTo(asset, r, to);
+  }
+  /** 把一个图层挪到第 to 个（从最底下数）：一步；点着的跟着原来那一层。拖、「…」里的上移下移都走这里。 */
+  function moveTo(asset: Guid, r: Extract<RowRef, { kind: "layer" }>, to: number): void {
+    const layers = paintLayers(reader, asset, r.semantic) ?? [], from = layers.findIndex((l) => l.id === r.layer);
+    if (from < 0 || to < 0 || to >= layers.length || to === from) return;
+    const call: ApiCall = { name: "paint.move_layer", args: { asset, semantic: r.semantic, layer: r.layer, to } }, done = `挪了图层「${layers[from].name}」`;
+    if (r.semantic !== d.target()) d.step([call], "换图层的先后", { done }); else stepKeeping(asset, [call], "换图层的先后", done);
+  }
+  /** 点了眼睛、划过几行的眼睛：都改成和第一行改完一样；Alt+点（单击）= 只显示这一层。一步。 */
+  function status(rows: readonly string[], alt: boolean): void {
+    const asset = d.layerAsset();
+    if (asset === null) return;
+    const refs = rows.map(parseRow).filter((r): r is Extract<RowRef, { kind: "layer" }> => r?.kind === "layer");
+    const find = (r: Extract<RowRef, { kind: "layer" }>) => (paintLayers(reader, asset, r.semantic) ?? []).find((l) => l.id === r.layer);
+    const first = refs[0] && find(refs[0]);
+    if (!first) return;
+    const setV = (semantic: string, layer: number, visible: boolean): ApiCall => ({ name: "paint.set_layer", args: { asset, semantic, layer, visible } });
+    if (alt && refs.length === 1) {   // solo：同一张画的别的图层都藏起；已经是只显示它 = 都显示
+      const all = paintLayers(reader, asset, refs[0].semantic) ?? [], others = all.filter((l) => l.id !== first.id);
+      if (!others.length) return;
+      const solo = first.visible && others.every((l) => !l.visible);
+      const calls = solo ? others.map((l) => setV(refs[0].semantic, l.id, true)) : [...others.filter((l) => l.visible).map((l) => setV(refs[0].semantic, l.id, false)), ...(first.visible ? [] : [setV(refs[0].semantic, first.id, true)])];
+      if (calls.length) d.step(calls, solo ? "都显示" : "只显示这一层", { done: solo ? "别的图层都显示了" : `只显示图层「${first.name}」（再 Alt+点 = 都显示）` });
+      return;
+    }
+    const to = !first.visible;
+    const calls = refs.filter((r) => { const l = find(r); return l && l.visible !== to; }).map((r) => setV(r.semantic, r.layer, to));
+    if (calls.length) d.step(calls, to ? "显示图层" : "藏起图层", { done: `${to ? "显示了" : "藏起了"}图层「${first.name}」${refs.length > 1 ? `等 ${refs.length} 个` : ""}` });
   }
 
   return {
@@ -162,7 +203,8 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     act(a: ListAction) {
       dirty = true;
       if (a.kind === "command") { command(a.command); return; }
-      if (a.kind === "option" || a.kind === "page") return;
+      if (a.kind === "option" || a.kind === "page" || a.kind === "statusMode") return;
+      if (a.kind === "status") { status(a.rows, a.alt); return; }
       const r = parseRow(a.row), asset = d.layerAsset();
       if (!r || asset === null) return;
       if (a.kind === "tap") { tap(r, a.clicks); return; }
@@ -173,7 +215,16 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       const set = (args: { readonly name?: string; readonly visible?: boolean }, label: string, done: string): void => {
         d.step([{ name: "paint.set_layer", args: { asset, semantic: r.semantic, layer: r.layer, ...args } }], label, { done });
       };
-      if (a.kind === "cell" && a.cell === "eye") { set({ visible: !layer.visible }, layer.visible ? "藏起图层" : "显示图层", `${layer.visible ? "藏起了" : "显示了"}图层「${layer.name}」`); return; }
+      if (a.kind === "menu") {
+        const all = paintLayers(reader, asset, r.semantic) ?? [], i = all.findIndex((l) => l.id === r.layer);
+        if (a.item === M_UP) moveTo(asset, r, i + 1);
+        else if (a.item === M_DOWN) moveTo(asset, r, i - 1);
+        else if (a.item === M_TOP) moveTo(asset, r, all.length - 1);
+        else if (a.item === M_BOTTOM) moveTo(asset, r, 0);
+        else if (a.item === M_DRAWER) drawerOpen = !drawerOpen;
+        else if (a.item === M_REMOVE) command(REMOVE);   // 「…」只画在点着的那一行上：删的就是点着的那一个
+        return;
+      }
       if (a.kind === "rename") {
         const to = a.name.trim();
         if (!to) { d.refuse("图层的名字不能是空的"); return; }

@@ -28,6 +28,8 @@
 //   dialog（弹窗：一条即时命令跑之前先填参数，绘制工单第 20 刀，2026-12-12）。
 //   pointerBlocked（光标打叉）、toolGuard（工具护栏）（工具的前提，绘制工单第 21 刀，2026-12-12）。
 //   mode、paintTarget（顶栏地址树的两格：模式下拉、paint target；绘制工单第 22 刀，2026-12-12）。2026-12-14（绘制工单第 33 刀）：paintTarget 拿掉了（paint target 改由大纲窗的图层页定）。
+//   ListRow.status、ListRow.menu、ListDisplay.statusModes、ListAction 的 status / menu / statusMode（大纲窗行尾只留「状态」和「…」，2026-12-14 tentative；user：「层级的右边小按钮占的空间太多了」
+//     「改名可以收到...里面吧」「眼睛和锁能不能合租一个图标」→「甲 + 页头三选一 + 划过去批量改 + Alt+点眼睛 solo。tentative，做」）。
 //   ListRow.drawer（清单的一行下面的抽屉：几格字段，图层页的不透明度；改一格 = set(LIST_GROUP, 那一格的 key, 值)；绘制工单第 33 刀之后，2026-12-14；
 //     同一天先做过 ListDisplay.fields = 页头下面的字段，user：「不透明度之类的东西能不能是点开图层之后的抽屉」，换成了这个）。
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
@@ -258,10 +260,19 @@ export interface ListRow {
   /** 这一行能不能在行上改名、能不能拖走。 */
   readonly rename: boolean;
   readonly drag: boolean;
+  /** 行尾的状态（大纲窗，2026-12-14）：一个底图 + 几个角标（icon = 图标名；corner = 挂在底图的哪个角），合成一格。点、按住划过几行 = list(…, { kind: "status" })。没有 = 这一行不画这一格。 */
+  readonly status?: ListStatus;
+  /** 「…」里的几项（这一行选中、或者是现在在的这一层时，行尾画一颗「…」）：点了一项 = list(…, { kind: "menu", row, item: 那一项的 id })；
+   *  id = LIST_RENAME 的那一项不交回，界面直接在行上开始改名。没有 = 不画「…」。 */
+  readonly menu?: readonly InteractionActionItem[];
   /** 抽屉开着：这一行下面展开的几格字段（图层页 = 点着的那个图层的不透明度）。改一格 = set(LIST_GROUP, 那一格的 key, 值)，交给开着的那一页。
    *  开不开归清单（图层页：再点一次点着的那一行）；界面照它画，高度随里面的东西。没有 = 收着。 */
   readonly drawer?: readonly InteractionField[];
 }
+/** 行尾的状态：底图、画不画淡、角标、悬停提示（说清现在是什么样、点了改什么）。 */
+export interface ListStatus { readonly icon: string; readonly dim?: boolean; readonly badges: readonly { readonly icon: string; readonly corner: "top-left" | "top-right" | "bottom-left" | "bottom-right" }[]; readonly label: string }
+/** 「…」里的「改名」：界面直接在那一行上开始改名（改完照旧交 rename），不交回 menu。 */
+export const LIST_RENAME = "list.rename";
 export interface ListCell { readonly id: string; readonly icon: string; readonly label: string; /** 开着的样子（锁着、锁定了选择）；不是开关的格子 = 不写。 */ readonly on?: boolean }
 /** 大纲窗标题栏上的一个开关（层级：合不合成一行）：点了 = list(…, { kind: "option", option: id })。 */
 export interface ListOption { readonly id: string; readonly icon: string; readonly label: string; readonly on: boolean }
@@ -284,13 +295,16 @@ export interface ListDisplay {
   readonly commands: readonly InteractionActionItem[];
   /** 没有行时灰框里写的话（占位的页、空的页）；null = 没有行也不画灰框。 */
   readonly empty: string | null;
+  /** 页头的「点状态改哪一样」（几选一，图标钮；2026-12-14 tentative）：点了 = list(…, { kind: "statusMode", mode })。只有一样可改的页 = null。 */
+  readonly statusModes: { readonly items: readonly { readonly id: string; readonly icon: string; readonly label: string }[]; readonly current: string } | null;
 }
 /** 大纲窗一页上的字段（行下面的抽屉里的）写的配置组（保留的名字，不进配置）：交给开着的那一页（InteractionList.set）。 */
 export const LIST_GROUP = "list";
 /** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
  *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；
  *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）；context = 右键这一行（手指长按没挪）。
- *  不对着一行的：option = 点了标题栏上的一个开关；page = 点了标题栏上的一个页签；command = 点了列表上面的一颗命令钮。 */
+ *  不对着一行的：option = 点了标题栏上的一个开关；page = 点了标题栏上的一个页签；command = 点了列表上面的一颗命令钮。
+ *  2026-12-14：status = 点了一行的状态、或者按住从一行的状态划过几行（rows 第一个是按下的那一行；alt = 按着 Alt 单击 = solo）；menu = 点了「…」里的一项；statusMode = 页头换了「点状态改哪一样」。 */
 export type ListAction =
   | { readonly kind: "tap"; readonly row: string; readonly clicks: number; readonly shift: boolean; readonly ctrl: boolean }
   | { readonly kind: "expand"; readonly row: string; readonly open: boolean }
@@ -301,7 +315,10 @@ export type ListAction =
   | { readonly kind: "context"; readonly row: string }
   | { readonly kind: "option"; readonly option: string }
   | { readonly kind: "page"; readonly page: string }
-  | { readonly kind: "command"; readonly command: string };
+  | { readonly kind: "command"; readonly command: string }
+  | { readonly kind: "status"; readonly rows: readonly string[]; readonly alt: boolean }
+  | { readonly kind: "menu"; readonly row: string; readonly item: string }
+  | { readonly kind: "statusMode"; readonly mode: string };
 /** 层级那张清单的名字（display.lists 的键、list 的第一个参数）；开关它的窗 = act(HIERARCHY_WINDOW)。 */
 export const HIERARCHY_LIST = "hierarchy";
 export const HIERARCHY_WINDOW = "window.hierarchy";

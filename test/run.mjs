@@ -46,6 +46,7 @@ import "./paint-30-faces-arrived.test.ts";   // 绘制工单第 30 刀：face �
 import "./paint-32-layers.test.ts";   // 绘制工单第 32 刀：一张 image 里的图层（新建、删、改名、换先后、可见性、不透明度；一笔落在点了名的那一层；撤销、存了再开）
 import "./paint-37-ora-merged.test.ts";   // 绘制工单第 37 刀：存进 ORA 的合成图（mergedimage.png）= picture() 的字节，不是透明的占位
 import "./paint-33-layers-page.test.ts";   // 绘制工单第 33 刀：大纲窗的图层页（列出画和图层、点着哪一层、新建、删、眼睛、改名、拖着换先后、不透明度；UV 读数）
+import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「…」：点状态照页头选的那一样改、划过几行一步、Alt+点 solo、上移下移（2026-12-14 tentative）
 import "./paint-23-stroke-gesture.test.ts";   // 绘制工单第 23 刀：同一步里的几条 paint.stroke 续成一笔（分几次交 = 一次交整份笔尖，max、over；取消、退回记号、一笔当中画布长大；2026-12-12 Fable）
 import "./tool-base-append.test.ts";   // 工具的底座：累加的手势（ToolGesture.append；每一帧只退掉上一帧的 tail、落定一步、Esc 回到开头；绘制工单第 23 刀，2026-12-12 Fable）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）

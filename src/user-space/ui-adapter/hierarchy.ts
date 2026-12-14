@@ -9,7 +9,7 @@
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件）；钮跟着这一份适配器装、拆。
 import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
-import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionField, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
+import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionField, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
 import { fieldControl } from "../../app/ui/field-control.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
@@ -17,13 +17,13 @@ import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import type { AdapterPart } from "./part.ts";
 
 /** 树形列表上给人看的字（库里不带默认文字）。 */
-const TEXT: TreeListText = { expand: "展开", collapse: "收起", rename: "改名", nameField: "名字", mergeCopies: "合起来", spreadCopies: "摊开每一份", unnamedSuffix: "（没起名）" };
+const TEXT: TreeListText = { expand: "展开", collapse: "收起", rename: "改名", nameField: "名字", mergeCopies: "合起来", spreadCopies: "摊开每一份", unnamedSuffix: "（没起名）", menu: "更多（改名、上移下移……）" };
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
 let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 /** 现在接着的那一份适配器：回调、现在开着哪一页、开关。 */
-interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; field(f: InteractionField, v: OptionValue): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
+interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; field(f: InteractionField, v: OptionValue): void; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
@@ -34,6 +34,8 @@ function windowOnce(): NonNullable<typeof page> {
   head.addEventListener("click", (e) => {
     const t = e.target as Element, b = t.closest<HTMLButtonElement>("[data-command]");
     if (b && !b.disabled) { page?.cur?.command(b.dataset.command!); return; }
+    const sm = t.closest<HTMLButtonElement>("[data-status-mode]");
+    if (sm) { page?.cur?.statusMode(sm.dataset.statusMode!); return; }
     const show = t.closest<HTMLButtonElement>(".outliner-show");
     if (show) togglePopupMenu<string>({ anchor: show, align: "end", items: () => (page?.cur?.options ?? []).map((o) => ({ id: o.id, label: o.label, checked: o.on })), onPick: (id) => page?.cur?.option(id) });
   });
@@ -45,6 +47,7 @@ function windowOnce(): NonNullable<typeof page> {
     tap: (row, how) => to()?.tap(row, how), expand: (row, open) => to()?.expand(row, open), count: (row) => to()?.count(row),
     cell: (row, cell) => to()?.cell(row, cell), rename: (row, name) => to()?.rename(row, name), drop: (row, parent, before) => to()?.drop(row, parent, before),
     context: (row) => to()?.context?.(row), drawer: (row, el) => to()?.drawer?.(row, el),
+    status: (rows, how) => to()?.status?.(rows, how), menu: (row, anchor) => to()?.menu?.(row, anchor),
   }, { text: TEXT, scroller: fw.body, rowHeight: 28 });   // = 样式表的 --row-h（字体和间距规范）
   page = { fw, tree, head, empty, cur: null, onClosed: null };
   return page;
@@ -54,15 +57,17 @@ export function listRowAnchor(row: string): HTMLElement | null { return page?.tr
 const esc = (x: string): string => x.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** 页头（样子一样就不动）。 */
 function drawHead(el: HTMLElement, l: ListDisplay): void {
-  const key = JSON.stringify([l.help, l.search, l.commands, l.options.map((o) => o.id)]);
+  const key = JSON.stringify([l.help, l.search, l.commands, l.options.map((o) => o.id), l.statusModes]);
   if (el.dataset.key === key) return;
   el.dataset.key = key;
-  el.hidden = l.help === null && l.search === null && l.commands.length === 0 && l.options.length === 0;
+  el.hidden = l.help === null && l.search === null && l.commands.length === 0 && l.options.length === 0 && l.statusModes === null;
   const search = l.search ? `<input class="outliner-search" type="search" placeholder="${esc(l.search.placeholder)}"${l.search.disabled ? ` disabled title="${esc(`搜索：${l.search.disabled}`)}"` : ""}>` : "";
   const commands = l.commands.map((c) => `<button type="button" class="outliner-command" data-command="${esc(c.id)}"${c.disabled ? " disabled" : ""} title="${esc(c.disabled ? `${c.label}：${c.disabled}` : c.hint ?? c.label)}">${esc(c.label)}</button>`).join("");
   // 显示设置 = 一颗「…」（user 12-10：「这个应该叫显示设置吧，是不是用...或者扳手就行了」）：钮上不写字，悬停 / 读屏写「显示设置」
+  // 点状态改哪一样（2026-12-14 tentative）：几颗只露图标的钮，按着的那一颗 = 现在改的那一样
+  const modes = l.statusModes ? `<span class="outliner-modes" role="radiogroup" aria-label="点状态改哪一样">${l.statusModes.items.map((m) => `<button type="button" class="outliner-mode${m.id === l.statusModes!.current ? " is-on" : ""}" data-status-mode="${esc(m.id)}" role="radio" aria-checked="${m.id === l.statusModes!.current}" title="${esc(m.label)}" aria-label="${esc(m.label)}">${iconHtml(m.icon)}</button>`).join("")}</span>` : "";
   const show = l.options.length ? `<button type="button" class="outliner-show" aria-haspopup="menu" title="显示设置" aria-label="显示设置">${iconHtml("more")}</button>` : "";
-  el.innerHTML = settingRowHtml({ labelHtml: search, notes: l.help ? [{ mark: "?", label: "这是什么", html: esc(l.help).replace(/\n/g, "<br>") }] : [], ...(commands || show ? { controlHtml: commands + show } : {}) });
+  el.innerHTML = settingRowHtml({ labelHtml: search, notes: l.help ? [{ mark: "?", label: "这是什么", html: esc(l.help).replace(/\n/g, "<br>") }] : [], ...(commands || show || modes ? { controlHtml: commands + modes + show } : {}) });
 }
 
 /** 一行的抽屉里装那一行的字段（行的 drawer）。一格的控件 = 和工具仪表盘、物件设置窗口同一份（field-control.ts）。
@@ -89,7 +94,14 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       cell: (row, cell) => act({ kind: "cell", row, cell }), rename: (row, name) => act({ kind: "rename", row, name }), drop: (row, parent, before) => act({ kind: "drop", row, parent, before }),
       context: (row) => act({ kind: "context", row }),
       drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) fillDrawer(el, r.drawer, cur); },
+      status: (rows, how) => act({ kind: "status", rows, alt: how.alt }),
+      menu: (row, anchor) => {   // 「…」：贴着那颗钮弹一层；改名 = 直接在行上改（不交回）
+        const items = cur.rows.find((x) => x.id === row)?.menu ?? [];
+        togglePopupMenu<string>({ anchor, align: "end", items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.disabled ? { disabled: true, tip: it.disabled } : it.hint ? { tip: it.hint } : {}) })),
+          onPick: (id) => { if (id === LIST_RENAME) page?.tree.startRename(row); else act({ kind: "menu", row, item: id }); } });
+      },
     },
+    statusMode: (mode) => act({ kind: "statusMode", mode }),
     field: (f, v) => ui.set(f.group, f.key, v),
     option: (id) => act({ kind: "option", option: id }),
     command: (id) => act({ kind: "command", command: id }),
@@ -116,7 +128,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       drawHead(w.head, list);
       cur.rows = list.rows;
       w.empty.hidden = list.empty === null || list.rows.length > 0; w.empty.textContent = list.empty ?? "";
-      w.tree.set({ rows: list.rows.map(({ drawer, ...r }) => (drawer ? { ...r, drawer: JSON.stringify(drawer) } : r)), minDragDepth: list.minDragDepth });   // 抽屉的记号 = 里面字段的 JSON
+      w.tree.set({ rows: list.rows.map(({ drawer, menu, ...r }) => ({ ...r, ...(menu?.length ? { menu: true } : {}), ...(drawer ? { drawer: JSON.stringify(drawer) } : {}) })), minDragDepth: list.minDragDepth });   // 抽屉的记号 = 里面字段的 JSON；「…」里的项留在这边，点开时照 cur.rows 弹
       w.fw.setWanted(true, btn, "start");
       w.fw.clamp();
     },

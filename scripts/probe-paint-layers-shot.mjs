@@ -49,4 +49,21 @@ try {
   await page.locator(`${WIN} .wbe-tree-row.is-selected .wbe-tree-name`).click();
   await page.waitForTimeout(300);
   check(await page.locator(`${WIN} .wbe-tree-drawer`).count() === 0, "再点收起");
+  // 2026-12-14：按住第一个眼睛往下划过另外两个 = 都藏起（一步）；Alt+点 = solo
+  const eyes = page.locator(`${WIN} .wbe-tree-status`);
+  check(await eyes.count() === 3, `三个图层各一个状态：${await eyes.count()}`);
+  const box = async (i) => { const b = await eyes.nth(i).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const a0 = await box(0), a2 = await box(2);
+  await page.mouse.move(a0.x, a0.y); await page.mouse.down();
+  await page.mouse.move(a0.x, (a0.y + a2.y) / 2, { steps: 4 }); await page.mouse.move(a2.x, a2.y, { steps: 4 });
+  await shot("layers-6-sweeping.png");
+  await page.mouse.up(); await page.waitForTimeout(300);
+  console.log("划完：", (await st()).line);
+  await shot("layers-7-swept.png");
+  await page.keyboard.down("Alt"); await eyes.nth(1).click(); await page.keyboard.up("Alt"); await page.waitForTimeout(300);
+  console.log("Alt+点：", (await st()).line);
+  await shot("layers-8-solo.png");
+  await page.locator(`${WIN} .wbe-tree-menu`).click(); await page.waitForTimeout(250);
+  await shot("layers-9-menu.png");
+  await page.keyboard.press("Escape");
 } finally { await close(); }
