@@ -4,7 +4,8 @@
 //   · 按住刮过去的边都算（只收边；点、面不收），松手一次做完（一步撤销）。
 //   · 软化：两张面共面（二面角 < COPLANAR_DEG）= 溶掉这条边、两张面并成一张（mesh.dissolve）；二面角 ≤ 最大角度 = 标成光滑（mesh.set_edge_marks smooth，带软边淡线）；
 //     更尖的、不是正好两张面的边（边界边、三张面以上）= 不碰。
-//   · 硬化（「动作」那一格选硬化，或者按住 Shift 临时反过来）= 刮过的边全部标成棱（mesh.set_edge_marks sharp），不看角度。
+//   · 硬化（工具仪表盘上「动作」那一格选硬化）= 刮过的边全部标成棱（mesh.set_edge_marks sharp），不看角度。
+//   · 按住 Shift = 不管「动作」选的哪一档，刮过的边上 sharp、smooth、soft 三样标记都清掉，回到这个定义的 default_smooth_mode（user 12-14：「橡皮的shift应该是回到3，然后想要1的话是仪表盘」）。
 //   · 只收这一层自己的（别的部件上的、锁着的点到了不算），和删除、溶解两把橡皮同一条。
 // 不碰数据契约：只叫现成的两条命令；边上的 sharp / smooth / soft 三列怎么读 = 交给显示的三角形和线（src/derived-data/display-geometry/from-mesh.ts）。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
@@ -40,9 +41,7 @@ export function dihedralDeg(A: MeshView, e: number): number | null {
   return (acos(c) * 180) / Math.PI;
 }
 
-const KEYS = (harden: boolean): ToolKeys => ({ any: harden
-  ? [{ keys: "点 / 刮过去", does: "标成棱" }, { keys: "Shift 点 / 刮过去", does: "柔化" }]
-  : [{ keys: "点 / 刮过去", does: "柔化（共面的并成一张面）" }, { keys: "Shift 点 / 刮过去", does: "标成棱" }] });
+const KEYS: ToolKeys = { any: [{ keys: "点 / 刮过去", does: "柔化（共面的并成一张面）；「动作」选硬化 = 标成棱" }, { keys: "Shift 点 / 刮过去", does: "清掉标记，回到默认" }] };
 
 const inLayer = (ctx: ToolCtx, h: { readonly locked?: boolean; readonly asset: string; readonly path: readonly string[] }): boolean =>
   !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]);
@@ -52,8 +51,8 @@ export const SOFT_ERASE_TOOL: ToolClass = {
   mode: {
     kind: "no-selection-command",
     movedRows: true,   // 交给命令的只有行号（同删除、溶解两把橡皮）
-    shift: "反过来（柔化 / 标成棱）",
-    keys: KEYS(false),
+    shift: "清掉标记",
+    keys: KEYS,
     hover(ctx, at) {
       const h = preselectHit(ctx, at);
       ctx.preselect(h !== null && h.domain === "edge" && inLayer(ctx, h) ? h : null);
@@ -61,7 +60,7 @@ export const SOFT_ERASE_TOOL: ToolClass = {
     begin(ctx, at) {
       const layer = ctx.layer, A0 = meshViewOf(ctx.reader, layer);
       if (!A0) { ctx.hint("这一层不是自由建模的几何"); return null; }
-      const harden = (ctx.config.options.action === "harden") !== at.mods.shift;
+      const clear = at.mods.shift, harden = !clear && ctx.config.options.action === "harden";
       const maxDeg = Number(ctx.config.options.maxDeg ?? 45);
       const got = new Set<number>();
       const collect = (c: ToolCtx, s: PointerSample): void => {
@@ -69,11 +68,15 @@ export const SOFT_ERASE_TOOL: ToolClass = {
         if (h && h.domain === "edge" && inLayer(c, h)) got.add(h.row);
       };
       return {
-        label: harden ? "标成棱" : "柔化",
+        label: clear ? "清掉标记" : harden ? "标成棱" : "柔化",
         frame(c, s) {
           collect(c, s);
-          if (!got.size) { c.hint(harden ? "标成棱：刮过要变硬的边" : "柔化：刮过要变光滑的边"); return null; }
+          if (!got.size) { c.hint(clear ? "清掉标记：刮过要回到默认的边" : harden ? "标成棱：刮过要变硬的边" : "柔化：刮过要变光滑的边"); return null; }
           const edges = sorted(got);
+          if (clear) {   // 三列各关一次：关只清本来标着的边；一条都没标 = 命令说 marksUnchanged、什么都不写
+            c.hint(`清掉标记 ${edges.length} 条（回到默认）`);
+            return (["sharp", "smooth", "soft"] as const).map((mark): ApiCall => ({ name: "mesh.set_edge_marks", args: { asset: layer, edges, mark, on: false } }));
+          }
           if (harden) { c.hint(`标成棱 ${edges.length} 条`); return [{ name: "mesh.set_edge_marks", args: { asset: layer, edges, mark: "sharp", on: true } }]; }
           const A = meshViewOf(c.reader, layer) ?? A0;   // 底座每一帧先退回记号：读到的是这一下开头的样子
           const flat: number[] = [], soft: number[] = [];
