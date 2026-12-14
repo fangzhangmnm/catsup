@@ -69,6 +69,7 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     { id: "backlit", label: "带背光的液晶", group: "液晶", hint: "黑不是纯黑、四角暗一成、颜色留九成多", value: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1 } },
     { id: "backlit_faded", label: "带背光的液晶（褪色）", group: "液晶", hint: "颜色只留三分之二，黑是真黑、四角不暗（PSP-1000 实测）", value: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0 } },
     { id: "reflective_color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective_color", tint: "#ccc9bd", black: 0.05 } },
+    ...DEVICES.filter((d) => d.fill.panel.kind === "emissive_mono").map((d) => ({ id: `emissive-${d.id}`, label: `自己发光的单色屏（${d.name}）`, group: "发光", hint: "OLED、VFD：黑底、点自己发光", value: d.fill.panel })),
     ...mono.map((d) => ({ id: `mono-${d.id}`, label: `单色反射屏（${d.name}）`, group: "液晶", hint: "没有背光：画面的亮度 = 透光率，颜色是反光板和通电的液晶", value: d.fill.panel })),
   ] },
   { block: "cell", label: "像素形状", choices: [
@@ -77,6 +78,7 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     { id: "g10", label: "方格，缝 10%", value: { shape: "square", gap: 0.1 } },
     { id: "g12", label: "方格，缝 12%", value: { shape: "square", gap: 0.12 } },
     { id: "ring", label: "回字格", hint: "外框 + 空一圈 + 实心（俄罗斯方块机）；配大的像素", value: { shape: "ring", gap: 0 } },
+      { id: "char5x8", label: "按字分格（5×8）", hint: "1602：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃", value: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 } },
   ] },
   { block: "bloom", label: "辉光", choices: [
     { id: "none", label: "无", value: null },

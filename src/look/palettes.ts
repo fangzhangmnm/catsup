@@ -11,7 +11,7 @@
 import type { LookColor } from "./check.ts";
 
 export type PanelPalette =
-  | { readonly id: string; readonly name: string; readonly kind: "reflective_mono"; readonly off: LookColor; readonly dot: LookColor | null; readonly on: LookColor }
+  | { readonly id: string; readonly name: string; readonly kind: "reflective_mono" | "emissive_mono"; readonly off: LookColor; readonly dot: LookColor | null; readonly on: LookColor }
   | { readonly id: string; readonly name: string; readonly kind: "reflective_color"; readonly tint: LookColor; readonly black: number };
 
 const rgb = (r: number, g: number, b: number): LookColor => `#${[r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("")}`;
@@ -22,6 +22,7 @@ export const PANEL_PALETTES: readonly PanelPalette[] = [
   { id: "casio", name: "卡西欧", kind: "reflective_mono", off: "#869791", dot: null, on: "#152124" },
   { id: "zimo", name: "字模台（黄绿）", kind: "reflective_mono", off: "#b9c98a", dot: "#adbe7e", on: "#1d2a12" },
   { id: "gb", name: "GB 橄榄绿", kind: "reflective_mono", off: "#808a5e", dot: null, on: "#212b1f" },
+  { id: "lcd-blue", name: "蓝屏白字", kind: "reflective_mono", off: "#2346c8", dot: "#2f55d6", on: "#e8f0ff" },   // 1602、12864 常见的蓝色背光版，颜色是 Opus 估的
   { id: "brick", name: "方块机", kind: "reflective_mono", off: "#99a38a", dot: null, on: "#1f241f" },
   yard("bw", "纯黑白", [255, 255, 255], [0, 0, 0]),
   yard("gameboy", "Game Boy 绿（YARD）", [176, 186, 140], [44, 58, 40]),
@@ -32,6 +33,9 @@ export const PANEL_PALETTES: readonly PanelPalette[] = [
   yard("phosphor", "绿磷屏", [22, 32, 26], [150, 200, 160]),
   yard("night", "夜蓝", [34, 38, 54], [190, 196, 214]),
   yard("blood", "血月", [34, 24, 24], [196, 110, 98]),
+  { id: "oled-white", name: "OLED 白", kind: "emissive_mono", off: "#000000", dot: "#070707", on: "#f0f0f0" },   // 下面几行 = 自己发光的屏，颜色是 Opus 估的
+  { id: "oled-blue", name: "OLED 蓝", kind: "emissive_mono", off: "#000000", dot: "#05080c", on: "#48b6ff" },
+  { id: "vfd-cyan", name: "VFD 青绿", kind: "emissive_mono", off: "#060b0a", dot: "#0d1a17", on: "#6ef2d2" },
   { id: "gba", name: "GBA 原版（台灯下）", kind: "reflective_color", tint: "#ccc9bd", black: 0.05 },
   { id: "gba-sp", name: "GBA SP 前光", kind: "reflective_color", tint: "#e8e6de", black: 0.09 },
 ];

@@ -16,7 +16,11 @@
 //     VGA = 800×600、不画两遍：看不见扫描线。街机 CRT 的 id 还叫 tron（文件里存的是 id，改 id 要走改名表；名字改了）。
 //   · 12864（2026-12-14，Claude Opus 5.5；user 12-14「我还想要一块12864甚至是1602，看一下小说仓，字模仓和写作仓，找一下它们的并集」「casio 12864就是两个不同的表」）：
 //     颜色 = 字模台（小黑屋 lcd.ts 的 LCD_COLORS）；缝 = 点距的 10%（读书 config.ts 的 PIXEL_SEAM_RATIO，真 1602 约 9%）；壳 = 读书液晶主题外框的塑料色 #DAD7CE、框边 #4F524C。
-//     反应时间、屏嵌多深是 AI 估的（和卡西欧一个量级）。1602 那种按字分格（字和字之间不显示）还没做。
+//     反应时间、屏嵌多深是 AI 估的（和卡西欧一个量级）。
+//   · 1602（2026-12-14，user「有希望争取一下1602吗」）：95×17 = 16×(5+1)−1 列、2×(8+1)−1 行，格外的那一列、一行没有点（像素形状 char）；
+//     点距照常见的 1602 模块（字格约 2.95×5.55 mm、5×8 点）≈ 0.6 × 0.7 mm，所以像素高 ÷ 宽 = 7/6。颜色同 12864。自定义字形一次只能 8 个这件事没做。
+//   · Nokia 5110、OLED 小屏、VFD、文曲星彩屏（2026-12-14，user「nokia, oled，以及文曲星的TFT都要」「可以都tentative试一下，之后整理」）：分辨率照常见的型号，
+//     颜色、反应时间、壳、VFD 的像素高宽比（点是竖长的）都是 Opus 估的，没对过真机；VFD 的辉光有了就不收档数（引擎的规矩），所以不写两档。
 //   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
 import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
 
@@ -33,7 +37,7 @@ export interface DeviceFill {
 export interface Device { readonly id: string; readonly name: string; readonly note: string; readonly fill: DeviceFill }
 
 const NO_GAP: LookCell = { shape: "square", gap: 0 };
-const fixed = (width: number, height: number, pixel_size: number, pixel_aspect = 1): LookPixel => ({ mode: "fixed", width, height, pixel_size, pixel_aspect });
+const fixed = (width: number, height: number, pixel_size: number, pixel_aspect = 1): LookPixel => ({ mode: "fixed", width, height, pixel_size, pixel_aspect, fit: false });
 
 /** 「无」：现在的屏，原生像素，什么都不加。 */
 export const NO_DEVICE: DeviceFill = { tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP, bloom: null, ghost_seconds: 0, shell: null };
@@ -50,6 +54,21 @@ export const DEVICES: readonly Device[] = [
   { id: "lcd12864", name: "12864 液晶", note: "128×64 整面点阵的液晶模块（字模台那块屏）：黄绿玻璃、没亮的点也看得见、只有两档；点距的 10% 是缝", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 4), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "square", gap: 0.1 },
     bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
+  { id: "lcd1602", name: "1602 液晶", note: "16 个字 × 2 行的字符液晶模块：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃；黄绿玻璃、两档", fill: {
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
+    bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
+  { id: "nokia5110", name: "Nokia 5110", note: "84×48 的单色液晶（老诺基亚手机、单片机玩具）：灰绿底、绿色背光、两档", fill: {
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(84, 48, 4), panel: { kind: "reflective_mono", off: "#a9c29a", on: "#18261a", dot: null }, cell: { shape: "square", gap: 0.08 },
+    bloom: null, ghost_seconds: 0.15, shell: { bezel: "#1e232a", body: "#33465e", depth: 0.4 } } },
+  { id: "oled", name: "OLED 小屏", note: "0.96 寸 128×64 的单色 OLED（SSD1306）：纯黑底、点自己发光、没有残影", fill: {
+    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 2), panel: { kind: "emissive_mono", off: "#000000", on: "#f0f0f0", dot: "#070707" }, cell: { shape: "square", gap: 0.12 },
+    bloom: null, ghost_seconds: 0, shell: { bezel: "#0a0a0a", body: "#1d4f7c", depth: 0 } } },
+  { id: "vfd", name: "VFD", note: "20 个字 × 2 行的点阵荧光显示管（收银机、老音响）：黑底、青绿色的点自己发光、带一圈辉光；每个字 5×7 个点", fill: {
+    tones: { levels: null, bits_per_channel: null }, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
+    bloom: { amount: 0.9, radius: 0.6, cap: 1.4, vignette: 0 }, ghost_seconds: 0.01, shell: { bezel: "#0c0c0d", body: "#26262a", depth: 0.3 } } },
+  { id: "wenquxing", name: "文曲星彩屏", note: "文曲星（电子词典）后期的彩色 TFT：320×240、带背光、颜色偏淡", fill: {
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 2), panel: { kind: "backlit", saturation: 0.85, black: 0.04, vignette: 0.05 }, cell: { shape: "square", gap: 0.08 },
+    bloom: null, ghost_seconds: 0.03, shell: { bezel: "#1a1a1c", body: "#9aa0a8", depth: 0 } } },
   { id: "gb", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
     tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f", dot: null }, cell: { shape: "square", gap: 0.1 },
     bloom: null, ghost_seconds: 0.06, shell: { bezel: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },

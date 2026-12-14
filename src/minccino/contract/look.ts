@@ -112,7 +112,7 @@ export interface LookLine { readonly edges: LookEdges; readonly edge_style: Look
  *  固定屏时屏幕上不用它（倍数跟窗口走），拍缩略图、换成铺满时用它。 */
 export type LookPixel =
   | { readonly mode: "fill"; readonly pixel_size: number }
-  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number };   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
+  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean };   // fit = 全屏：同一个分辨率按比例放大到撑满画布（扣掉壳的框），可以是非整数倍；false = 取放得下的最大整数倍   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
 
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
  *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；
@@ -122,10 +122,12 @@ export type LookPixel =
  *  reflective_mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板，点和点之间的玻璃），on = 通电到底的颜色，dot = 没亮的点自己的颜色（12864 那种点看得出来；null = 和玻璃一样）；画面的亮度 = 透光率。 */
 export type LookPanel =
   | { readonly kind: "none" } | { readonly kind: "crt_tv" } | { readonly kind: "crt_pc"; readonly line_doubling: boolean } | { readonly kind: "crt_rgb" } | { readonly kind: "backlit"; readonly saturation: number; readonly black: number; readonly vignette: number } | { readonly kind: "reflective_color"; readonly tint: LookColor; readonly black: number }
-  | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot: LookColor | null };
+  | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot: LookColor | null }
+  | { readonly kind: "emissive_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot: LookColor | null };   // 自己发光的单色屏（OLED、VFD）：off = 关着的黑玻璃，on = 点亮的颜色，dot = 没亮的点；没有反射屏的影子和室内光
 /** 像素形状（液晶的面板才画；CRT 的条纹归面板自己）：square = 方格，gap = 像素之间的缝占一格的比例（0 = 没有缝）；
  *  ring = 回字格（外框 + 空一圈 + 实心，俄罗斯方块机；没点亮的格子也淡淡印着），不看 gap。 */
-export interface LookCell { readonly shape: "square" | "ring"; readonly gap: number }
+export type LookCell = { readonly shape: "square" | "ring"; readonly gap: number }
+  | { readonly shape: "char"; readonly gap: number; readonly char_w: number; readonly char_h: number };   // char = 按字分格（1602）：每 char_w × char_h 个点一个字，字和字之间、行和行之间空一个点的位置（那里没有点，只露玻璃）；点和点之间照样有 gap 的缝
 /** 辉光：强度、半径（画面高度的比例）、上限（软削顶）、暗角（0 = 没有；四角往里压暗）。 */
 export interface LookGlow { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
 /** 塑料壳（固定屏 = 屏外面那一圈；铺满 = 画板边缘往里一圈细边：画面取扣掉四边各 4 CSS 像素后放得下的整格、居中，余下是下陷框、最外 1 像素斜面）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，

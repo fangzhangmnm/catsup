@@ -866,6 +866,7 @@ export class Renderer3 implements RenderProvider {
     const sc = this.frameRecipe.screen, m = 2 * this.shellFrame(), W = this.flatRes.w - m, H = this.flatRes.h - m;   // 有壳 = 四边先让出一圈框
     if (!sc.fixed) { const k = Math.max(1, Math.round(sc.pixelate * this.dpr)); return [k, k]; }
     const f = sc.fixed;
+    if (f.fit) { const k = Math.max(1, Math.min(W / f.width, H / (f.height * f.aspect))); return [k, k * f.aspect]; }   // 全屏：按比例撑满，可以是非整数倍（user 12-14「全屏撑满时允许非整数倍」）
     let best: [number, number] = [1, Math.max(1, Math.round(f.aspect))], bestErr = Infinity;
     for (let kx = Math.max(1, Math.floor(W / f.width)); kx >= 1; kx--) {
       const ky = Math.max(1, Math.round(kx * f.aspect)); if (ky * f.height > H) continue;
@@ -941,7 +942,7 @@ export class Renderer3 implements RenderProvider {
   private ghosted(ps: PixelScreen, sc: Recipe["screen"]): any {
     if (this.capturing) return ps.postTarget.texture;
     const now = performance.now(), dt = (now - this.ghostAt) / 1000; this.ghostAt = now;
-    return ps.ghost(this.renderer, sc.ghost, dt, sc.panel === 1 || sc.panel === 2 || sc.panel === 6);
+    return ps.ghost(this.renderer, sc.ghost, dt, sc.panel === 1 || sc.panel === 2 || sc.panel === 6 || sc.panel === 7);
   }
   /** 这一份画风画完一帧之后还要接着画多少秒画面才停下来（残影淡完；没有残影 = 0）。引擎按需画、不自己循环：叫的人照这个数在画面变过之后接着叫 render。 */
   settleSeconds(): number { const sc = this.currentRecipe(); return isStyled(sc) && sc.screen.ghost > 0 ? 5 * sc.screen.ghost : 0; }

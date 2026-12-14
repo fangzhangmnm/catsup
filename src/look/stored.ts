@@ -125,7 +125,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
   const px = s.pixel;
   const pixel: LookPixel = !px ? d.pixel
     : px.mode === "fill" ? { mode: "fill", pixel_size: px.pixel_size ?? d.pixel.pixel_size }
-    : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1 };
+    : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1, fit: false };
   const look: Look = {
     lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: s.line, marks: s.marks,
     color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },
@@ -154,11 +154,11 @@ export function lookGaps(s: StoredLook): readonly string[] {
 }
 
 /** 全屏（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 SCREEN_FILL）：模拟屏幕的固定分辨率换成铺满，一个画面像素照屏幕自己的大小（pixel_size），壳画成窗口四边的一圈框。
- *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。铺满时像素是方的（固定屏的 pixel_aspect 不带过去）。 */
+ *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，只是放大倍数可以不是整数。 */
 export function withScreenFill(look: Look, fill: boolean): Look {
   const p = look.pixel;
   if (!fill || p.mode !== "fixed" || (look.screen.panel.kind === "none" && !look.screen.shell)) return look;
-  return { ...look, pixel: { mode: "fill", pixel_size: p.pixel_size } };
+  return { ...look, pixel: { ...p, fit: true } };   // 分辨率不变、按比例撑满（user 12-14「就是类似unity里面那种全屏」「全屏的时候像素会变细」是之前换成铺满的毛病）
 }
 
 /** 配色预设填面板的颜色：预设和面板是同一种（单色 / 彩色反射屏）才填；名字不认识、种类对不上 = 照面板自己的颜色画、说一句（引用断了要看得见）。 */
@@ -167,5 +167,6 @@ function withPalette(panel: LookPanel, id: string | undefined, notes: string[]):
   const p = panelPalette(id);
   if (!p) { notes.push(`配色「${id}」这个程序不认识：照屏幕自己的颜色画`); return panel; }
   if (p.kind !== panel.kind) { notes.push(`配色「${p.name}」配不上这种面板：照屏幕自己的颜色画`); return panel; }
-  return p.kind === "reflective_mono" ? { kind: "reflective_mono", off: p.off, on: p.on, dot: p.dot } : { kind: "reflective_color", tint: p.tint, black: p.black };
+  if (p.kind === "reflective_color") return { kind: "reflective_color", tint: p.tint, black: p.black };
+  return { kind: p.kind, off: p.off, on: p.on, dot: p.dot };
 }

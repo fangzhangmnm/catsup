@@ -37,7 +37,8 @@ const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.delete
 const NOT_YET = "还没接";
 const PALETTE_KEY = "panelPalette", PANEL_COLOR_KEY = "panelColor:", PALETTE_CUSTOM = "custom";
 /** 反射屏的几格颜色（配色）：单色液晶三格、彩色反射屏一格。 */
-const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], reflective_color: [["tint", "偏色"]] } as const;
+const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], emissive_mono: [["off", "黑玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], reflective_color: [["tint", "偏色"]] } as const;
+const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
@@ -216,7 +217,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   /** 配色（反射屏才有）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
   function paletteFields(stored: StoredLook): InteractionSection["fields"] {
     const panel = resolveLook(stored).look.screen.panel;
-    if (panel.kind !== "reflective_mono" && panel.kind !== "reflective_color") return [];
+    if (panel.kind !== "reflective_mono" && panel.kind !== "emissive_mono" && panel.kind !== "reflective_color") return [];
     const own = stored.panel_palette, custom = !own && stored.panel !== undefined;
     const cur = own ?? (custom ? PALETTE_CUSTOM : FOLLOW);
     const values = [
@@ -225,10 +226,21 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       ...(own && !PANEL_PALETTES.some((p) => p.id === own) ? [{ id: own, label: own, disabled: "这个程序不认识的配色（照屏幕自己的颜色画）" }] : []),
       ...(custom ? [{ id: PALETTE_CUSTOM, label: "自定义", disabled: "下面几格颜色是自己填的" }] : []),
     ];
-    const colorOf = (k: string): string => k === "dot" && panel.kind === "reflective_mono" ? (panel.dot ?? panel.off) : String((panel as Record<string, unknown>)[k]);
+    const colorOf = (k: string): string => k === "dot" && (panel.kind === "reflective_mono" || panel.kind === "emissive_mono") ? (panel.dot ?? panel.off) : String((panel as Record<string, unknown>)[k]);
     return [
       { group: VIEW_SETTINGS_GROUP, key: PALETTE_KEY, def: choiceDef("配色", values, cur), value: cur },
       ...PANEL_COLOR_FIELDS[panel.kind].map(([k, label]) => ({ group: VIEW_SETTINGS_GROUP, key: `${PANEL_COLOR_KEY}${k}`, def: { kind: "color", label, def: colorOf(k), scope: "doc" } as OptionDef, value: colorOf(k) })),
+    ];
+  }
+  /** 字符屏（像素形状按字分格）：一行几个字、几行两格（user 12-14「1602你先就做一个最知名的1602，然后可以配置」）。 */
+  function charFields(stored: StoredLook): InteractionSection["fields"] {
+    const L = resolveLook(stored).look, c = L.screen.cell, p = L.pixel;
+    if (c.shape !== "char" || p.mode !== "fixed") return [];
+    const cols = Math.round((p.width + 1) / (c.char_w + 1)), rows = Math.round((p.height + 1) / (c.char_h + 1));
+    const num = (label: string, v: number, max: number): OptionDef => ({ kind: "number", label, def: v, min: 1, max, step: 1, scope: "doc" } as OptionDef);
+    return [
+      { group: VIEW_SETTINGS_GROUP, key: CHAR_COLS_KEY, def: num("一行几个字", cols, 80), value: cols },
+      { group: VIEW_SETTINGS_GROUP, key: CHAR_ROWS_KEY, def: num("几行字", rows, 16), value: rows },
     ];
   }
   function renderPage(): InteractionSection[] {
@@ -243,7 +255,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
       ["screen-color", "颜色", [blockField(stored, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
-      ["screen-pixel", null, [blockField(stored, "pixel")]],
+      ["screen-pixel", null, [blockField(stored, "pixel"), ...charFields(stored)]],
       ["screen-panel", "效果", ["panel", "cell", "bloom", "ghost_seconds"].map((b) => blockField(stored, b))],
       ["screen-palette", "配色", paletteFields(stored)],
       ["screen-shell", null, [blockField(stored, "shell")]],
@@ -305,10 +317,18 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       }
       if (key.startsWith(PANEL_COLOR_KEY) && typeof value === "string") {   // 自己填一格颜色 = 面板那一块写上现在的颜色（改了这一格），去掉预设的名字
         const now = look(), panel = resolveLook(now).look.screen.panel, k = key.slice(PANEL_COLOR_KEY.length);
-        if (panel.kind !== "reflective_mono" && panel.kind !== "reflective_color") return true;
+        if (panel.kind !== "reflective_mono" && panel.kind !== "emissive_mono" && panel.kind !== "reflective_color") return true;
         const o: Record<string, unknown> = { ...now, panel: { ...panel, [k]: value } };
         delete o.panel_palette;
         wb.view.set(LOOK, o as unknown as StoredLook, scene); say("配色：自定义"); return true;
+      }
+      if ((key === CHAR_COLS_KEY || key === CHAR_ROWS_KEY) && typeof value === "number") {   // 字符屏换字数 = 像素那一块写上新的点数（别的照现在的）
+        const now = look(), L = resolveLook(now).look, c = L.screen.cell, p = L.pixel;
+        if (c.shape !== "char" || p.mode !== "fixed") return true;
+        const n = Math.max(1, Math.round(value));
+        const width = key === CHAR_COLS_KEY ? n * (c.char_w + 1) - 1 : p.width, height = key === CHAR_ROWS_KEY ? n * (c.char_h + 1) - 1 : p.height;
+        wb.view.set(LOOK, { ...now, pixel: { mode: "fixed", width, height, pixel_size: p.pixel_size, pixel_aspect: p.pixel_aspect } } as StoredLook, scene);
+        say(`字符屏：${Math.round((width + 1) / (c.char_w + 1))} × ${Math.round((height + 1) / (c.char_h + 1))} 个字`); return true;
       }
       if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }
       if (key === SHOW_TEXTURES_KEY) { const on = value === true; wb.view.set(LOOK, { ...look(), surface: { ...filled().surface, show_textures: on } }, scene); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
