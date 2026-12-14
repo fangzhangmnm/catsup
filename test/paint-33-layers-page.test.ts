@@ -14,7 +14,7 @@ import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { ACTIVE_PATH, PAINT_LAYER, PAINT_TARGET, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { exportWorkbench, importWorkbench } from "../src/user-space/workbench/files.ts";
 import { pointedLayer } from "../src/user-space/interaction/pointed-layer.ts";
-import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, MODE_ITEM, PAINT_LAYERS_LIST, type ListAction } from "../src/user-space/interaction/ui-interface.ts";
+import { DIALOG_CONFIRM, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, MODE_ITEM, PAINT_LAYERS_LIST, type ListAction } from "../src/user-space/interaction/ui-interface.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -27,20 +27,21 @@ const documentPort: DocumentPort = {
   cursor: () => ({ take: () => false, close() {} }), act() {}, carried: () => [], carriedToggle() {},
 };
 /** 根 = 一个方块，已经开始画（一张 image、一个图层）；现在在根这一层。大纲窗开在图层页。 */
-function rig() {
+function rig(o: { readonly noCanvas?: boolean } = {}) {
   const d = withGeometryReadings(productDocument([], () => GRAPHICS)), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ]);
-  api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 32 } }]);
+  if (!o.noCanvas) api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 32 } }]);
   const doc = commandsThroughApi(d, api);
   const wb = openWorkbench(WORKBENCH_KEYS);
   wb.view.set(ACTIVE_PATH, [], SCENE);
   const cam = new OrbitCamera();
   const k = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
     keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
+  k.ui.act(MODE_ITEM + "paint");   // 图层页只在绘制模式露
   k.ui.act(HIERARCHY_WINDOW);
   k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
   const page = () => k.ui.display.lists[PAINT_LAYERS_LIST]!;
@@ -170,10 +171,35 @@ describe("绘制工单第 33 刀：图层页", () => {
   });
   it("工具仪表盘：绘制模式里一格只读的 UV 读数；自由建模里没有", () => {
     const r = rig();
+    r.k.ui.act(MODE_ITEM + "freeform");
     assert(r.k.ui.display.toolConfig.bar.every((f) => f.key !== "paintUv"), "自由建模：没有");
     r.k.ui.act(MODE_ITEM + "paint");
     const f = r.k.ui.display.toolConfig.bar.find((x) => x.key === "paintUv");
     assert(f !== undefined && f.readOnly === true, "绘制模式：有、只读");
+  });
+  it("没有画布 = 一颗「创建画布…」，点了开画笔的那个弹窗；确定 = 这一层有了画，页上列出来", () => {
+    const r = rig({ noCanvas: true });
+    const c = r.page().commands.find((x) => x.id === "paint_layers.create_canvas");
+    assert(c !== undefined && c.label === "创建画布…" && !c.disabled, "有那一颗钮");
+    eq(r.page().rows.length, 0);
+    r.act({ kind: "command", command: "paint_layers.create_canvas" });
+    assert(r.k.ui.display.dialog !== null, "开了弹窗");
+    r.k.ui.act(DIALOG_CONFIRM);
+    assert(r.page().rows.some((x) => x.depth === 1), "有了图层");
+    assert(r.page().commands.every((x) => x.id !== "paint_layers.create_canvas"), "钮没了");
+  });
+  it("页签只在绘制模式露：换回自由建模 = 图层页签没了、开着的换回层级；再进绘制模式页签回来", () => {
+    const r = rig();
+    const tabs = () => (r.k.ui.display.lists[HIERARCHY_LIST] ?? r.k.ui.display.lists[PAINT_LAYERS_LIST])!.pages.map((p) => p.id);
+    assert(tabs().includes(PAINT_LAYERS_LIST), "绘制模式：有图层页签");
+    r.k.ui.act(MODE_ITEM + "freeform");
+    eq(r.k.ui.display.lists[PAINT_LAYERS_LIST], null, "图层页关了");
+    assert(r.k.ui.display.lists[HIERARCHY_LIST] !== null, "换回层级");
+    assert(!tabs().includes(PAINT_LAYERS_LIST), "页签没了");
+    r.k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
+    eq(r.k.ui.display.lists[PAINT_LAYERS_LIST], null, "点不到藏着的页");
+    r.k.ui.act(MODE_ITEM + "paint");
+    assert(tabs().includes(PAINT_LAYERS_LIST), "回来了");
   });
   it("点着的图层存进工作台、存了再开还在（视图的 paint_layer）", () => {
     const r = rig();

@@ -349,11 +349,23 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     [PAINT_LAYERS_LIST, openPaintLayersList({ reader: doc.reader, layerAsset: () => actions.layerAsset(),   // 图层页（绘制工单第 33 刀）：点一行 = 写视图的 paint target 和点着的图层
       target: () => wb.view.get(PAINT_TARGET, scene), setTarget: (t) => { wb.view.set(PAINT_TARGET, t, scene); },
       pointedAt: () => wb.view.get(PAINT_LAYER, scene), setPointedAt: (at) => { wb.view.set(PAINT_LAYER, at, scene); },
+      canvas: () => { const p = base.premise(PAINT_PEN), c = p?.consent; return p ? { why: p.why, consent: c ? { label: c.label, ...(c.icon ? { icon: c.icon } : {}) } : null } : null; },   // 画笔这一刻的前提：没有画布 = 放它的那一颗 consent 钮（「创建画布…」），点了和工具护栏上那一颗同一条路
+      runCreateCanvas: () => { const c = base.premise(PAINT_PEN)?.consent; if (!c) return; actions.item({ id: TOOL_GUARD_CONSENT, label: c.label, ...(c.calls ? { calls: () => c.calls!() } : {}), ...(c.dialog ? { dialog: () => c.dialog!() } : {}), ...(c.lastStepEdit ? { lastStepEdit: () => c.lastStepEdit!() } : {}), ...(c.afterDone ? { afterDone: () => c.afterDone!() } : {}) }); stale = true; },
+      unfolded: () => { stale = true; },
       step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
     [RESOURCES_LIST, openResourcesList({ carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
   let listPage: string = LIST_PAGES[0].id;
   /** 大纲窗的几页（标题栏上的页签）。 */
-  const listPages = (): readonly { readonly id: string; readonly title: string }[] => LIST_PAGES;
+  /** 图层页只在绘制模式露（user 12-14「A」）；别的模式下页签上没有它。 */
+  const listPages = (): readonly { readonly id: string; readonly title: string }[] => modeNow() === "paint" ? LIST_PAGES : LIST_PAGES.filter((p) => p.id !== PAINT_LAYERS_LIST);
+  /** 换出绘制模式时开着的是图层页 = 换回第一页（层级）。上次那一页记着图层页、又不在绘制模式（开窗、照文件摆窗）同样。 */
+  const followListMode = (): void => {
+    if (listPages().some((p) => p.id === listPage)) return;
+    const was = lists.get(listPage)!, to = LIST_PAGES[0].id;
+    listPage = to;
+    if (was.open) { was.setOpen(false); lists.get(to)!.setOpen(true); }
+    stale = true;
+  };
   /** 各页的 display 添上页签那一格；页签和那一页都没变 = 交回同一个对象（清单没变就不逐行比）。 */
   const withPages = new Map<string, { readonly from: object; readonly key: string; readonly out: ListDisplay }>();
   const listDisplay = (id: string, l: InteractionList): ListDisplay | null => {
@@ -389,6 +401,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     ...(shell ? { shell: { ids: () => shell.items().map((i) => i.id), state: (id: string) => shell.state(id), restore: (id: string, st: FloatWindowState) => shell.restore(id, st) } } : {}),
   });
   places.restore();
+  followListMode();
   /** 底座的右键弹出（工具交的，项带着函数）→ 交出去的只有数据；函数留在 run 里。 */
   function popupFromBase(anchor: InteractionPopup["anchor"] = null): void {
     const w = base.state.selectionWindow;
@@ -412,7 +425,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (modeBar.act(action)) { stale = true; return true; }   // 顶栏：换模式（写工作台，不是命令）
     if (layerPathBar.act(action)) { stale = true; return true; }   // 顶栏下面那一行路径：退到点的那一层（写视图，不是命令）
     if (viewSettings.act(action)) { stale = true; return true; }   // 视图设置：X 光（钮、Alt+Z）、开关那扇窗、窗里的项
-    if (action === HIERARCHY_WINDOW) { const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关大纲窗（开的是上次那一页）
+    if (action === HIERARCHY_WINDOW) { followListMode(); const l = lists.get(listPage)!; l.setOpen(!l.open); stale = true; return true; }   // 开 / 关大纲窗（开的是上次那一页）
     if (deps.windows?.items().some((w) => w.id === action)) { deps.windows.act(action); stale = true; return true; }   // 浮窗的钮：原样交给浮窗的口
     if (deps.pageMenu?.items().some((w) => w.id === action)) { deps.pageMenu.act(action); stale = true; return true; }   // 页面这一级的动作：原样交给页面的口
     if (action === COLOR_WINDOW) { colorPanel.setOpen(!colorPanel.open); stale = true; return true; }   // 开 / 关取色面板（指着谁不变）
@@ -579,6 +592,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const pull = (): void => {
     if (!open) return;
     const f = bc.take(), w = ac.take(), v = vc.take(), k = cc.take(), d = dc.take();
+    if (w) followListMode();   // 换了模式：图层页签跟着露 / 藏
     if (f?.has("lastStepEdit")) { const o = base.state.lastStepEdit; if (o) lastStep.offer(o.step, o.edit); else lastStep.dismiss(); stale = true; }   // 底座落定时交的 / 收回的
     if (d !== null && lastStep.check()) stale = true;   // 撤销、重做、别人落定了一步 = 马后炮收起
     if (d !== null || v) {   // 文档变了、视图被写了：存着的那条路这一下开始有几段走不通 = 人被挪到了外面一层，说一句（撤销把所在的部件撤没了、从别处删掉了它）
@@ -670,7 +684,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       pull();
       if (heldByDialog()) return;
       if (action.kind === "page") {   // 点了标题栏上的一个页签：关掉这一页、开那一页
-        const to = lists.get(action.page);
+        const to = listPages().some((p) => p.id === action.page) ? lists.get(action.page) : undefined;
         if (to && to !== l) { l.setOpen(false); to.setOpen(true); listPage = action.page; stale = true; }
         return;
       }

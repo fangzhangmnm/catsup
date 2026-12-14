@@ -1,5 +1,7 @@
 // src/user-space/interaction/lists/paint-layers.ts —— 大纲窗的「图层」页：现在这一层的定义的每张 image 和它的图层；点着哪一层就画哪一层（绘制工单第 33 刀）。
 // created 2026-12-14 by Claude Opus 5.5（user：「CatsUp 绘制33 大纲窗多一页「图层」：点着哪一层就画哪一层」）。
+// 同一天（Claude Opus 5.5；user：「图层这个tab有时候不应该显示」→「A，然后如果没有画的时候可以插一个同样的创建画布的引导按钮吗」）：页签只在绘制模式露（交互内核的 listPages）；
+//   没有画布 = 放画笔前提给的那一颗「创建画布…」（同一个弹窗，交互内核照工具护栏那一颗的路走）；还收着的画这一页自己叫解开。
 // 每样知识的主人：
 //   · 一个定义有哪几张 image = 绘制系统的 image_mapping（readImageMapping）；一张 image 里有哪几个图层 = 绘制系统的读法 paintLayers。这里只读。
 //   · 改图层（藏起、改名、换先后、新建、删、不透明度）= 绘制系统的四条命令 paint.add_layer / remove_layer / set_layer / move_layer，一下 = 一步、进撤销。
@@ -13,7 +15,8 @@
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
-import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, readImageMapping, type PaintLayer } from "../../../systems/paint/index.ts";
+import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
+import { Painting } from "../../../paint-blob/painting.ts";
 import type { NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
 import { pointedLayer } from "../pointed-layer.ts";
@@ -31,13 +34,19 @@ export interface PaintLayersDeps {
   pointedAt(): number | null;
   setPointedAt(at: number | null): void;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。 */
+  /** 画笔这一刻能不能画（画笔的前提）：能 = null；不能 = 为什么 + 可以有的一颗 consent 钮（没有画布 =「创建画布…」）。 */
+  canvas(): { readonly why: string; readonly consent: { readonly label: string; readonly icon?: string } | null } | null;
+  /** 点了那颗 consent 钮：照画笔的前提做（开创建画布的弹窗）。 */
+  runCreateCanvas(): void;
+  /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
+  unfolded(): void;
   step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
   refuse(text: string): void;
 }
 const TITLE = "图层";
-const HELP = "现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名。";
-const ADD = "paint_layers.add", REMOVE = "paint_layers.remove";
+const HELP = "只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名。";
+const ADD = "paint_layers.add", REMOVE = "paint_layers.remove", CREATE = "paint_layers.create_canvas";
 /** 「…」里的几项的 id。 */
 const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER = "drawer", M_REMOVE = "remove";
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session" };
@@ -65,6 +74,25 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   let drawerOpen = false;
   /** paint target 那一张的点着的图层（没有画 = null）。 */
   const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedAt());
+  /** 这一页叫过解开的画（一份字节一次）；解不开的记着，不再试，直到这张图的字节换过。 */
+  const unfolding = new WeakSet<Painting>(), failed = new WeakSet<Painting>();
+  /** 一张画还收着 = 这一页自己叫它解开（以前只有显示问到才解开，显示没画它的时候这一页一直停在「还在解开」）。交回这一行后面写什么。 */
+  function unfoldNote(image: Guid): string {
+    const blob = reader.has(image) ? reader.blob(image) : undefined;
+    if (!(blob instanceof Painting)) return "（读不了这张画）";
+    if (failed.has(blob)) return "（解不开）";
+    if (blob.state !== "folded" && blob.state !== "unfolding") return "（读不了这张画）";
+    if (!unfolding.has(blob)) {
+      unfolding.add(blob);
+      readyPaintImage(reader, image).then(() => d.unfolded(), (e: unknown) => { failed.add(blob); d.refuse(`图「${image}」解不开（${e instanceof Error ? e.message : String(e)}）`); d.unfolded(); });
+    }
+    return "（正在解开）";
+  }
+  /** 「创建画布…」那一颗（画笔的前提给了 consent 才有）。 */
+  const createCommand = (): InteractionActionItem[] => {
+    const c = d.canvas()?.consent;
+    return c ? [{ id: CREATE, label: c.label, ...(c.icon ? { icon: c.icon } : {}), hint: "给这一层建一张画布（铺的方法、密度），和画笔起手时那一颗一样" }] : [];
+  };
 
   function build(): Omit<ListDisplay, "pages"> {
     const page = (rows: readonly ListRow[], empty: string | null, commands: readonly InteractionActionItem[] = []): Omit<ListDisplay, "pages"> =>
@@ -72,11 +100,11 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const asset = d.layerAsset();
     if (asset === null) return page([], NO_SCENE);
     const mapping = readImageMapping((reader.find(asset, []) as AssetDoc | undefined)?.[IMAGE_MAPPING]);
-    if (!mapping.length) return page([], "这一层还没有画布：进绘制模式，拿画笔在模型上起手，点「创建画布…」");
+    if (!mapping.length) return page([], d.canvas()?.why ?? "这一层还没有画布", createCommand());
     const target = d.target(), pointed = pointedNow(asset), rows: ListRow[] = [];
     for (const m of mapping) {
       const layers = m.image === null ? null : paintLayers(reader, asset, m.name);
-      const note = m.image === null ? "（图由材质带来）" : layers === null ? "（还在解开）" : "";
+      const note = m.image === null ? "（图由材质带来）" : layers === null ? unfoldNote(m.image as Guid) : "";
       const marks: ListMark[] = m.name === target ? ["here"] : [];
       if (m.image === null) marks.push("hidden");
       rows.push({ id: imageRow(m.name), depth: 0, label: m.name + note, icon: "image", caret: null, marks, cells: [], rename: false, drag: false });
@@ -102,6 +130,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       }
     }
     const noPainting = pointed === null ? `「${target}」这一项没有能改的画` : null;
+    if (noPainting) { const c = createCommand(); if (c.length) return page(rows, null, c); }   // paint target 那一项还没有画布：只放「创建画布…」
     const commands: InteractionActionItem[] = [
       { id: ADD, label: "新建图层", hint: "在点着的图层上面加一个空的图层", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length >= MAX_LAYERS ? { disabled: `一张画最多 ${MAX_LAYERS} 个图层` } : {}) },
       { id: REMOVE, label: "删掉", hint: "删掉点着的图层（连同画在上面的）", ...(noPainting ? { disabled: noPainting } : pointed!.layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
@@ -130,6 +159,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     d.say(`画笔以后画在「${layers[i].name}」这一层`);
   }
   function command(id: string): void {
+    if (id === CREATE) { d.runCreateCanvas(); return; }
     const asset = d.layerAsset(), p = asset === null ? null : pointedNow(asset);
     if (asset === null || !p) return;
     const semantic = d.target();
