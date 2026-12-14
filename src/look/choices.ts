@@ -63,7 +63,9 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
   { block: "panel", label: "面板", choices: [
     { id: "none", label: "无", hint: "最近邻放大，不加面板的效果", value: { kind: "none" } },
     { id: "crt_tv", label: "CRT 电视", group: "CRT", hint: "复合视频的色度横糊、扫描线、荫罩、四角暗", value: { kind: "crt_tv" } },
-    { id: "crt_pc", label: "CRT 显示器", group: "CRT", hint: "细扫描线、栅格、四角暗得少", value: { kind: "crt_pc" } },
+    { id: "crt_pc", label: "CRT 显示器", group: "CRT", hint: "电脑的显示器：看不见扫描线和栅格，只有柔边和亮处一圈晕", value: { kind: "crt_pc", line_doubling: false } },
+    { id: "crt_pc_double", label: "CRT 显示器（每行画两遍）", group: "CRT", hint: "VGA 的 320×200 模式：一个像素上下两条扫描线、中间一道细暗缝", value: { kind: "crt_pc", line_doubling: true } },
+    { id: "crt_rgb", label: "街机 CRT", group: "CRT", hint: "接红绿蓝信号：不串色，扫描线重、荫罩、四角暗", value: { kind: "crt_rgb" } },
     { id: "backlit", label: "带背光的液晶", group: "液晶", hint: "黑不是纯黑、四角暗一成、颜色留九成多", value: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1 } },
     { id: "backlit_faded", label: "带背光的液晶（褪色）", group: "液晶", hint: "颜色只留三分之二，黑是真黑、四角不暗（PSP-1000 实测）", value: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0 } },
     { id: "reflective_color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective_color" } },

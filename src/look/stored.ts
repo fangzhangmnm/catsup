@@ -25,7 +25,7 @@ import { lookLeaves } from "./tree.ts";
 /** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
 export type StoredPixel =
   | { readonly mode: "fill"; readonly pixel_size?: number }
-  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size?: number };
+  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size?: number; readonly pixel_aspect?: number };   // pixel_aspect 不写 = 1（方的；look 子模块 2.4.0 以前没有这一格，像素都是方的）
 /** 表面那一块在文件里的样子：show_textures（显示贴图）可以不写 = 开着。
  *  look 子模块 2.1.0 加的这一格（绘制工单第 34 刀，2026-12-14）；2.0.0 存的文件里没有它，那时的程序画都显示，所以不写读成开着（进门补成原来的意思，resolveLook 明写进引擎收的值）。存的时候照样写全（入口树的叶子、面板改的都带着这一格）。
  *  bevel（倒角）可以不写 = 0：look 子模块 2.2.0 加的（绘制工单第 49 刀，2026-12-14）；2.1.0 存的文件里没有它，那时的程序不倒角，所以不写读成 0（resolveLook 明写进引擎收的值）。 */
@@ -57,10 +57,11 @@ export interface StoredLook {
   readonly shell?: LookShell | null;
 }
 /** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
-export type StoredPanel = Exclude<LookPanel, { kind: "backlit" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number };
+export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number }
+  | { readonly kind: "crt_pc"; readonly line_doubling?: boolean };   // line_doubling 不写 = 不画两遍（look 子模块 2.4.0 以前没有这一格，那时也不画两遍）
 /** 2.3.0 的程序画带背光的液晶时写死的三个数（2026-12-14 之前的 screen-pixel.ts）。 */
 export const BACKLIT_2_3 = { saturation: 0.92, black: 0.025, vignette: 0.1 } as const;
-const panelOf = (p: StoredPanel): LookPanel => p.kind !== "backlit" ? p
+const panelOf = (p: StoredPanel): LookPanel => p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
   : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, vignette: p.vignette ?? BACKLIT_2_3.vignette };
 /** 画风模板填的几格（文件里的键）。 */
 export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device"] as const;
@@ -116,7 +117,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
   const px = s.pixel;
   const pixel: LookPixel = !px ? d.pixel
     : px.mode === "fill" ? { mode: "fill", pixel_size: px.pixel_size ?? d.pixel.pixel_size }
-    : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size };
+    : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1 };
   const look: Look = {
     lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: s.line, marks: s.marks,
     color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },

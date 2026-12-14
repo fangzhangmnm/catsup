@@ -854,21 +854,33 @@ export class Renderer3 implements RenderProvider {
    * （网格、三轴、选中边、吸附、gizmo、文字、X 光线）按原分辨率画在上面，被写回的深度挡。选中 / 悬停的面是槽里的节点，跟着模型一起像素化。
    */
   /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
-  private styledK(): number {
+  private styledK(): number { return this.styledKXY()[0]; }
+  /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；
+   *  先找比例差不到 2% 的（DOS 的 1.2 = 5:6、10:12），找不到就取放得下的里面比例最准的（宁可画面小一圈，不让画面变形）。 */
+  private styledKXY(): readonly [number, number] {
     const sc = this.frameRecipe.screen, W = this.flatRes.w, H = this.flatRes.h;
-    return sc.fixed ? Math.max(1, Math.min(Math.floor(W / sc.fixed.width), Math.floor(H / sc.fixed.height))) : Math.max(1, Math.round(sc.pixelate * this.dpr));
+    if (!sc.fixed) { const k = Math.max(1, Math.round(sc.pixelate * this.dpr)); return [k, k]; }
+    const f = sc.fixed;
+    let best: [number, number] = [1, Math.max(1, Math.round(f.aspect))], bestErr = Infinity;
+    for (let kx = Math.max(1, Math.floor(W / f.width)); kx >= 1; kx--) {
+      const ky = Math.max(1, Math.round(kx * f.aspect)); if (ky * f.height > H) continue;
+      const err = Math.abs(ky / kx / f.aspect - 1);
+      if (err <= 0.02) return [kx, ky];
+      if (err < bestErr) { best = [kx, ky]; bestErr = err; }
+    }
+    return best;
   }
   private renderStyled(cam3: any): void {
     const p = this.frameRecipe, W = this.flatRes.w, H = this.flatRes.h;
-    const sc0 = this.frameRecipe.screen, k = this.styledK();
+    const sc0 = this.frameRecipe.screen, [k, ky] = this.styledKXY();
     const sc = this.capturing && sc0.shell ? { ...sc0, shell: null } : sc0;   // 缩略图不带塑料壳（只拍画面）
     const ps = (this.pixelScreen ??= new PixelScreen());
-    const low = ps.prepare(W, H, k, sc.fixed, sc.shell && !sc.fixed ? Math.round(FILL_SHELL_PX * this.dpr) : 0), target = this.renderer.getRenderTarget();
+    const low = ps.prepare(W, H, k, sc.fixed, sc.shell && !sc.fixed ? Math.round(FILL_SHELL_PX * this.dpr) : 0, ky), target = this.renderer.getRenderTarget();
     const bg = this.scene.background, mask = cam3.layers.mask, auto = this.renderer.autoClear;
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）
     const late = this.overlayLines.has("late") || this.overlayMarks.has("late") || this.ptPasses.has("late"), native = this.overlayLines.has("native") || this.overlayMarks.has("native") || this.ptPasses.has("native");
-    const toLow = (): void => cam3.setViewOffset(W, H, ps.ox, H - ps.oy - ps.h * k, ps.w * k, ps.h * k);   // 小图盖住画布上的哪一块（固定屏 = 居中那一块；相机不变 = 拾取照旧对得上）
+    const toLow = (): void => cam3.setViewOffset(W, H, ps.ox, H - ps.oy - ps.h * ky, ps.w * k, ps.h * ky);   // 小图盖住画布上的哪一块（固定屏 = 居中那一块；相机不变 = 拾取照旧对得上）
     try {
       // ① 模型 + 辅助几何 + 网格 → 小图：先清成画风背景色的原始 sRGB 数（setRGB 按线性空间存 = 原样写进渲染目标）；
       //    网格 / 轴用 1 像素线版跟内容一起进小图（T101；切刀第 2 步起走这条路的画风全都这样，Tron 用自己的网格色，T57）
@@ -924,7 +936,7 @@ export class Renderer3 implements RenderProvider {
   private ghosted(ps: PixelScreen, sc: Recipe["screen"]): any {
     if (this.capturing) return ps.postTarget.texture;
     const now = performance.now(), dt = (now - this.ghostAt) / 1000; this.ghostAt = now;
-    return ps.ghost(this.renderer, sc.ghost, dt, sc.panel === 1 || sc.panel === 2);
+    return ps.ghost(this.renderer, sc.ghost, dt, sc.panel === 1 || sc.panel === 2 || sc.panel === 6);
   }
   /** 这一份画风画完一帧之后还要接着画多少秒画面才停下来（残影淡完；没有残影 = 0）。引擎按需画、不自己循环：叫的人照这个数在画面变过之后接着叫 render。 */
   settleSeconds(): number { const sc = this.currentRecipe(); return isStyled(sc) && sc.screen.ghost > 0 ? 5 * sc.screen.ghost : 0; }

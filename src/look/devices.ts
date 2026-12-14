@@ -11,6 +11,9 @@
 //   · 残影 = 实验室 GHOST_TAU。壳的两色 = 实验室 BEZELS（屏四周的面板色、机身色）；depth（屏嵌多深）照实验室反射屏那道窗框影子的宽窄折的（卡西欧最深）。
 //   · PSP 的面板（2026-12-14，Claude Opus 5.5；user 12-14 看了截图选的「固定屏带壳 + 褪色」）：饱和度 1/1.5 = 私仓 PSP prepare 的
 //     PSP-1000 实测（灰阶近 sRGB、黑 0、白不削、淡色要提 1.5 倍）倒过来；没有缝、不抬黑、四角不暗。NDS 照旧（user「nds现状我很喜欢」）。
+//   · DOS、VGA、街机 CRT（2026-12-14，Claude Opus 5.5；user 12-14「dos先按照标准doom画」「VGA 这一档『几乎不模拟』 好，这个主要是用来开发vs红警」「一台通用的『街机 CRT』屏幕模板。好」（tentative））：
+//     DOS = mode 13h 320×200（显卡扫描加倍成 400 行；DOOM 在 4:3 显示器上像素高 ÷ 宽 = 1.2）；色深 6 位 = VGA 调色板的 DAC，256 色调色板本身没做（不按色板挑色）。
+//     VGA = 800×600、不画两遍：看不见扫描线。街机 CRT 的 id 还叫 tron（文件里存的是 id，改 id 要走改名表；名字改了）。
 //   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
 import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
 
@@ -27,7 +30,7 @@ export interface DeviceFill {
 export interface Device { readonly id: string; readonly name: string; readonly note: string; readonly fill: DeviceFill }
 
 const NO_GAP: LookCell = { shape: "square", gap: 0 };
-const fixed = (width: number, height: number, pixel_size: number): LookPixel => ({ mode: "fixed", width, height, pixel_size });
+const fixed = (width: number, height: number, pixel_size: number, pixel_aspect = 1): LookPixel => ({ mode: "fixed", width, height, pixel_size, pixel_aspect });
 
 /** 「无」：现在的屏，原生像素，什么都不加。 */
 export const NO_DEVICE: DeviceFill = { tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP, bloom: null, ghost_seconds: 0, shell: null };
@@ -56,13 +59,16 @@ export const DEVICES: readonly Device[] = [
   { id: "tv", name: "老电视游戏机", note: "320×240 接 CRT 电视：复合视频的色度横糊、扫描线、荫罩、四角暗，16 位色", fill: {
     tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt_tv" }, cell: NO_GAP,
     bloom: null, ghost_seconds: 0.012, shell: { bezel: "#0c0c0e", body: "#232326", depth: 0 } } },
-  { id: "vga", name: "VGA 显示器", note: "640×480 的 CRT 显示器：细扫描线、栅格、四角暗得少", fill: {
-    tones: { levels: null, bits_per_channel: null }, pixel: fixed(640, 480, 2), panel: { kind: "crt_pc" }, cell: NO_GAP,
+  { id: "dos", name: "DOS", note: "VGA 的 320×200、256 色模式（DOOM）：像素拉高 1.2 倍铺成 4:3，显卡把每一行送两遍（行间一道细暗缝），CRT 显示器、不串色", fill: {
+    tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(320, 200, 3, 1.2), panel: { kind: "crt_pc", line_doubling: true }, cell: NO_GAP,
+    bloom: null, ghost_seconds: 0.008, shell: { bezel: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
+  { id: "vga", name: "VGA 显示器", note: "800×600 的 CRT 显示器（红警、CS 那一代；严格说是 SVGA）：看不见扫描线和栅格，只有柔边和亮处一圈晕", fill: {
+    tones: { levels: null, bits_per_channel: null }, pixel: fixed(800, 600, 2), panel: { kind: "crt_pc", line_doubling: false }, cell: NO_GAP,
     bloom: null, ghost_seconds: 0.008, shell: { bezel: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
   // Tron 的那台：实验室「青 Tron · 复古」= 320×240 + CRT 电视 + 街机显示器的框；三维用铺满 ×3（user 10 月 T85「tron的分辨率能不能别那么拉跨」），铺满没有地方画壳。
   // 辉光 1.8 / 1.2（2026-12-10 Opus 从 1 / 0.7 调的，待 user 调）。
-  { id: "tron", name: "Tron 街机", note: "街机里的 CRT：扫描线、荫罩，亮的线发光、四角压暗；按 1/3 分辨率铺满", fill: {
-    tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 3 }, panel: { kind: "crt_tv" }, cell: NO_GAP,
+  { id: "tron", name: "街机 CRT", note: "街机的显示器：接红绿蓝信号、不串色，扫描线重、荫罩，亮的线发光、四角压暗；按 1/3 分辨率铺满", fill: {
+    tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 3 }, panel: { kind: "crt_rgb" }, cell: NO_GAP,
     bloom: { amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }, ghost_seconds: 0.012, shell: null } },
 ];
 export const deviceName = (id: string): string => DEVICES.find((d) => d.id === id)?.name ?? id;

@@ -54,13 +54,14 @@ const size = (v: unknown): boolean => v === undefined || (num(v) && v >= 1);
 function pixel(v: unknown): boolean {
   if (!obj(v) || !size(v.pixel_size)) return false;
   if (v.mode === "fill") return true;
-  return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1;
+  return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1
+    && (v.pixel_aspect === undefined || (num(v.pixel_aspect) && (v.pixel_aspect as number) > 0));   // 不写 = 方的（look 子模块 2.5.0 加的这一格）
 }
-const PANELS: ReadonlySet<unknown> = new Set(["none", "crt_tv", "crt_pc", "backlit", "reflective_color"]);
+const PANELS: ReadonlySet<unknown> = new Set(["none", "crt_tv", "crt_pc", "crt_rgb", "backlit", "reflective_color"]);
 const frac = (x: unknown): boolean => num(x) && (x as number) >= 0 && (x as number) <= 1;
 /** 带背光的液晶的三格（look 子模块 2.4.0 加的）：都写或者都不写；不写 = 2.3.0 存的，那时的程序照 0.92 / 0.025 / 0.1 画（src/look/stored.ts 的 BACKLIT_2_3）。 */
 const backlit = (v: Record<string, unknown>): boolean => (v.saturation === undefined && v.black === undefined && v.vignette === undefined) || (num(v.saturation) && (v.saturation as number) >= 0 && frac(v.black) && frac(v.vignette));
-const panel = (v: unknown): boolean => obj(v) && ((PANELS.has(v.kind) && (v.kind !== "backlit" || backlit(v))) || (v.kind === "reflective_mono" && colors(v, "off", "on")));
+const panel = (v: unknown): boolean => obj(v) && ((PANELS.has(v.kind) && (v.kind !== "backlit" || backlit(v)) && (v.kind !== "crt_pc" || v.line_doubling === undefined || typeof v.line_doubling === "boolean")) || (v.kind === "reflective_mono" && colors(v, "off", "on")));
 const cell = (v: unknown): boolean => obj(v) && (v.shape === "square" || v.shape === "ring") && num(v.gap) && v.gap >= 0;
 const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount", "radius", "cap", "vignette"));
 const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bezel", "body") && num(x.depth));

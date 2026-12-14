@@ -59,12 +59,14 @@ export interface BloomPost { readonly amount: number; readonly radius: number; r
 /** 世界空间遮蔽（实验室 20 方向深度图）：强度、模型上 / 地面上的长度（场景半径 = 1）、影子边的软（0 = 硬边碎片感，剪纸的多重阴影）。 */
 export interface AoParams { readonly amount: number; readonly radius: number; readonly groundRadius: number; readonly soft: number }
 /** 面板的号（放大那一遍的着色器照它分支）：0 没有、1 CRT 电视、2 CRT 显示器、3 背光液晶、4 反射单色、5 反射彩色。 */
-export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5;
+export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5 | 6;   // 6 = 接红绿蓝信号的 CRT（街机）
 /** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中；null = 铺满）；
  *  panel = 面板的号，off / on = 反射单色屏的两色；gap = 像素之间的缝（一格的比例）；ring = 回字格；ghost = 残影衰减到 1/e 的秒数（0 = 没有）；
  *  shell = 塑料壳（null = 没有；固定屏 = 屏外面那一圈，没有壳外面涂黑；铺满 = 画板边缘往里一圈细边，画面整格、居中）。有壳时屏里四边压暗。 */
 export interface ScreenRecipe {
-  readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number } | null;
+  readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number; readonly aspect: number } | null;
+  /** CRT 显示器每一行画面送两遍（panel = 2 时才看）。 */
+  readonly lineDoubling: boolean;
   readonly panel: PanelMode; readonly off: number; readonly on: number; readonly gap: number; readonly ring: boolean;
   /** 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成（别的面板 = 1 / 0 / 0）。 */
   readonly backlit: { readonly saturation: number; readonly black: number; readonly vignette: number };

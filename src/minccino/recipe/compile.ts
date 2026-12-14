@@ -119,9 +119,9 @@ export function compileLook(look: Look): CompiledLook {
   const P = look.pixel, S = look.screen;
   let pixelate = 1, fixed: ScreenRecipe["fixed"] = null;
   if (P.mode === "fill") pixelate = Math.max(1, P.pixel_size);
-  else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)) };
-  const PANEL: Readonly<Record<Look["screen"]["panel"]["kind"], PanelMode>> = { none: 0, "crt_tv": 1, "crt_pc": 2, backlit: 3, "reflective_mono": 4, "reflective_color": 5 };
-  const panel = PANEL[S.panel.kind], lcd = panel >= 3;
+  else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)), aspect: P.pixel_aspect > 0 ? P.pixel_aspect : 1 };
+  const PANEL: Readonly<Record<Look["screen"]["panel"]["kind"], PanelMode>> = { none: 0, "crt_tv": 1, "crt_pc": 2, backlit: 3, "reflective_mono": 4, "reflective_color": 5, "crt_rgb": 6 };
+  const panel = PANEL[S.panel.kind], lcd = panel >= 3 && panel <= 5;
   if (panel !== 0 && P.mode === "fill" && P.pixel_size < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
   if (!lcd && (S.cell.shape === "ring" || S.cell.gap > 0)) gaps.push("屏幕的像素形状：只有液晶的面板画（CRT 的条纹归面板，没有面板时不画）");
   const G = S.bloom;
@@ -143,7 +143,7 @@ export function compileLook(look: Look): CompiledLook {
     },
     post: { pixelOutline, bloom, quantize },
     screen: {
-      pixelate, fixed, panel, backlit: S.panel.kind === "backlit" ? { saturation: S.panel.saturation, black: S.panel.black, vignette: S.panel.vignette } : { saturation: 1, black: 0, vignette: 0 }, off: S.panel.kind === "reflective_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" ? hex(S.panel.on) : 0x000000,
+      pixelate, fixed, panel, lineDoubling: S.panel.kind === "crt_pc" && S.panel.line_doubling, backlit: S.panel.kind === "backlit" ? { saturation: S.panel.saturation, black: S.panel.black, vignette: S.panel.vignette } : { saturation: 1, black: 0, vignette: 0 }, off: S.panel.kind === "reflective_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" ? hex(S.panel.on) : 0x000000,
       gap: lcd && S.cell.shape === "square" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring",
       ghost: Math.max(0, S.ghost_seconds), shell: S.shell ? { frame: hex(S.shell.bezel), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
     },

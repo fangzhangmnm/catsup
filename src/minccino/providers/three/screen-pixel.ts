@@ -110,7 +110,7 @@ const OUTLINE_FS = /* glsl */`
 const UPSCALE_FS = /* glsl */`
   precision highp float;
   uniform sampler2D uCol, uDepth;
-  uniform int uK, uMode;
+  uniform int uMode; uniform vec2 uK; uniform bool uDouble;   // uK = 一格横、竖各几个设备像素；uDouble = CRT 显示器每一行送两遍
   uniform vec2 uSrcSize, uDstSize, uOrigin, uLo, uHi, uCanvas;
   uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW; uniform vec3 uBacklit;   // 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成
   uniform vec3 uFrame, uBody, uOff, uOn;
@@ -147,38 +147,43 @@ const UPSCALE_FS = /* glsl */`
   void main() {
     vec2 fc = gl_FragCoord.xy - uOrigin;
     if (any(lessThan(fc, vec2(0.0))) || any(greaterThanEqual(fc, uDstSize))) { gl_FragDepth = 1.0; oColor = vec4(uShell ? shell(fc) : vec3(0.0), 1.0); return; }   // 固定屏外面 = 塑料壳（没有壳 = 黑）
-    ivec2 i = ivec2(fc) / uK;
+    ivec2 i = ivec2(floor(fc / uK));
     gl_FragDepth = texelFetch(uDepth, i, 0).r;
     vec3 col = px(i);
     if (uMode == 0) { oColor = vec4(uShell ? recess(col, fc) : col, 1.0); return; }
-    float scale = float(uK);
-    vec2 uv = fc / uDstSize, sp = fc / scale, f = fract(sp);
+    vec2 scale2 = uK; float scale = min(uK.x, uK.y);
+    vec2 uv = fc / uDstSize, sp = fc / scale2, f = fract(sp);
     // 像素缝（液晶的方格）：宽度是一格的 uGap，按它实际盖住这个屏幕像素的比例画（不按「是 / 不是」一刀切，非整数倍放大时不出条纹）
-    float w = 1.0 / scale;
+    vec2 w = 1.0 / scale2;
     vec2 db = 0.5 - abs(f - 0.5);
     vec2 cov = uGap > 0.0 ? min(clamp((0.5 * uGap + 0.5 * w - db) / w, 0.0, 1.0), vec2(uGap / w)) : vec2(0.0);
     float gapCov = max(cov.x, cov.y);
     // 回字格（俄罗斯方块机的像素形状）：外框 + 空一圈 + 实心；1 = 这一点在格子的墨上
     vec2 rq = abs(f - 0.5); float rr = max(rq.x, rq.y), raa = 1.0 / scale;
     float ringShape = max(smoothstep(0.3 - raa, 0.3 + raa, rr) * (1.0 - smoothstep(0.42 - raa, 0.42 + raa, rr)), 1.0 - smoothstep(0.2 - raa, 0.2 + raa, rr));
-    if (uMode == 1 || uMode == 2) {   // CRT：1 电视、2 显示器（弧面不弯：叠加层和拾取没接屏幕的逆变换，UX 表第 108 件）
+    if (uMode == 1 || uMode == 2 || uMode == 6) {   // CRT：1 电视（复合视频）、2 电脑显示器、6 接红绿蓝信号的（街机）；弧面不弯：叠加层和拾取没接屏幕的逆变换，UX 表第 108 件
+      bool tv = uMode == 1, pc = uMode == 2;
       vec3 l = px(i - ivec2(1, 0)), r = px(i + ivec2(1, 0));
-      if (uMode == 1) { vec3 blur = (l + 2.0 * col + r) * 0.25; col = vec3(Y(col)) + (blur - vec3(Y(blur))); }   // 复合视频：色度横向糊开
-      float bl = uMode == 1 ? 0.45 : 0.2;
+      if (tv) { vec3 blur = (l + 2.0 * col + r) * 0.25; col = vec3(Y(col)) + (blur - vec3(Y(blur))); }   // 复合视频：色度横向糊开（红绿蓝分开走线的两种没有）
+      float bl = tv ? 0.45 : pc ? 0.2 : 0.3;
       col = mix(col, f.x < 0.5 ? l : r, bl * 0.5 * smoothstep(0.0, 0.5, abs(f.x - 0.5)));   // 电子束横向连续
       float yS = Y(col);
       vec3 lc = pow(max(col, 0.0), vec3(2.2));   // 下面按线性光算
       vec3 halo = pow((l + r + px(i + ivec2(0, 1)) + px(i - ivec2(0, 1))) * 0.25, vec3(2.2));
-      lc += max(halo - lc, 0.0) * (uMode == 1 ? 0.18 : 0.08);   // 荧光粉的一圈晕
-      float beam = mix(uMode == 1 ? 0.3 : 0.38, 0.8, smoothstep(0.12, 0.85, yS));
-      float scan = exp(-pow((f.y - 0.5) / beam, 2.0) * 1.2), scanMean = min(1.0, beam * 1.62);
-      lc *= mix(1.0, scan / scanMean, (uMode == 1 ? 0.25 : 0.15) * smoothstep(1.5, 3.0, scale));   // 扫描线：越亮越粗，总亮度不变
+      lc += max(halo - lc, 0.0) * (tv ? 0.18 : pc ? 0.08 : 0.14);   // 荧光粉的一圈晕
+      // 扫描线：越亮越粗，总亮度不变。电脑显示器点距细、行数多，平常看不见；每一行送两遍时一个像素上下两条、中间一道细暗缝
+      float lineY = pc && uDouble ? fract(sp.y * 2.0) : f.y, linePx = pc && uDouble ? scale2.y * 0.5 : scale2.y;
+      float beam = mix(tv ? 0.3 : pc ? 0.42 : 0.26, 0.8, smoothstep(0.12, 0.85, yS));
+      float scan = exp(-pow((lineY - 0.5) / beam, 2.0) * 1.2), scanMean = min(1.0, beam * 1.62);
+      float scanAmt = tv ? 0.25 : pc ? (uDouble ? 0.2 : 0.0) : 0.4;
+      lc *= mix(1.0, scan / scanMean, scanAmt * smoothstep(1.5, 3.0, linePx));
       int m = int(fc.x) % 3;
       vec3 mask = m == 0 ? vec3(1.0, 0.7, 0.7) : m == 1 ? vec3(0.7, 1.0, 0.7) : vec3(0.7, 0.7, 1.0);
-      if (uMode == 1 && (int(fc.y) % 2) == 1) mask = mask.gbr;
-      lc *= mix(vec3(1.0), mask / 0.8, uMode == 1 ? 0.12 : 0.08);   // 荫罩 / 栅格
-      vec2 v = uv * 2.0 - 1.0; lc *= 1.0 - (uMode == 1 ? 0.3 : 0.15) * dot(v, v) * 0.5;   // 四角暗（电视三成、显示器一成半）
-      col = pow(lc, vec3(1.0 / 2.2)) * 0.985 + 0.015;   // 关着的荧光屏是深灰
+      if (tv && (int(fc.y) % 2) == 1) mask = mask.gbr;
+      lc *= mix(vec3(1.0), mask / 0.8, tv ? 0.12 : pc ? 0.0 : 0.14);   // 荫罩（电视、街机）；电脑显示器的栅格看不见
+      vec2 v = uv * 2.0 - 1.0; lc *= 1.0 - (tv ? 0.3 : pc ? 0.1 : 0.25) * dot(v, v) * 0.5;   // 四角暗
+      float floorLift = pc ? 0.005 : 0.015;
+      col = pow(lc, vec3(1.0 / 2.2)) * (1.0 - floorLift) + floorLift;   // 关着的荧光屏是深灰（电脑显示器的管子黑得多）
     } else if (uMode == 4) {   // 没有背光的单色反射屏：画面 = 反光板的颜色（uOff）× 透光率，通电到底 = uOn
       float dc = 1.0 - Y(col);
       if (uRing) col = mix(uOff, uOn, ringShape * mix(0.07, 1.0, dc));   // 回字格：没点亮的格子也淡淡印着
@@ -199,7 +204,7 @@ const UPSCALE_FS = /* glsl */`
     vec2 vg = uv * 2.0 - 1.0;
     vec2 su = clamp((fc - uLo) / max(uHi - uLo, vec2(1.0)), 0.0, 1.0);   // 在屏的那块矩形里的位置（窗框的影子、反光照它）
     if (uMode == 3) col *= pow(1.0 - uBacklit.z * dot(vg, vg) * 0.5, 1.0 / 2.2);   // 背光四角暗
-    if (uMode >= 4) {   // 反射屏：房间的光从上面来（上亮下暗），塑料窗上一道斜的反光；屏嵌在窗框下面（壳的 depth）= 上沿、左沿一条软影
+    if (uMode == 4 || uMode == 5) {   // 反射屏：房间的光从上面来（上亮下暗），塑料窗上一道斜的反光；屏嵌在窗框下面（壳的 depth）= 上沿、左沿一条软影
       if (uShell && uDepthIn > 0.0) col *= 1.0 - mix(0.2, 0.35, uDepthIn) * min(smoothstep(0.08 * uDepthIn, 0.0, 1.0 - su.y) + 0.6 * smoothstep(0.06 * uDepthIn, 0.0, su.x), 1.0);
       col *= mix(0.9, 1.04, su.y);
       col += vec3(0.03) * smoothstep(0.22, 0.0, abs(su.x * 0.6 + su.y - 1.05));
@@ -236,6 +241,8 @@ export class PixelScreen {
   private hist: any[] | null = null; private hi = 0; private fresh = true;
   /** 小图尺寸（设备像素 ÷ k，向上取整）和放大倍数 k。 */
   w = 0; h = 0; k = 1;
+  /** 竖着一格几个设备像素（像素不是方的时候和 k 不一样；方的 = k）。 */
+  ky = 1;
   constructor() {
     this.quadScene = new THREE.Scene();
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -245,7 +252,7 @@ export class PixelScreen {
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: 1 }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() } },
+      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() } },
     });
     this.ghostMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: GHOST_FS, depthTest: false, depthWrite: false,
@@ -263,7 +270,7 @@ export class PixelScreen {
   cw = 0; ch = 0;
   /** 按画布（设备像素）和放大倍数（设备像素）准备小图；fixed = 固定屏（小图就这么大，居中摆，放大倍数是给的 k）；
    *  inset = 铺满时四边让给塑料壳的设备像素（> 0 = 小图取放得下的整格数、居中，像素从壳的内沿整格开始）。返回小图的渲染目标（场景画进它）。 */
-  prepare(W: number, H: number, k: number, fixed: { readonly width: number; readonly height: number } | null = null, inset = 0): any {
+  prepare(W: number, H: number, k: number, fixed: { readonly width: number; readonly height: number } | null = null, inset = 0, ky = k): any {
     const framed = !fixed && inset > 0;
     const w = fixed ? fixed.width : framed ? Math.max(1, Math.floor((W - 2 * inset) / k)) : Math.max(1, Math.ceil(W / k));
     const h = fixed ? fixed.height : framed ? Math.max(1, Math.floor((H - 2 * inset) / k)) : Math.max(1, Math.ceil(H / k));
@@ -274,9 +281,9 @@ export class PixelScreen {
       this.post = new THREE.WebGLRenderTarget(w, h, { ...nearest, depthBuffer: true });   // 描边那遍写深度，排在描边之后的辅助几何拿它测
       this.w = w; this.h = h;
     }
-    this.k = k; this.cw = W; this.ch = H;
+    this.k = k; this.ky = fixed ? ky : k; this.cw = W; this.ch = H;
     this.fixed = !!fixed; this.framed = framed;
-    this.ox = fixed || framed ? Math.floor((W - w * k) / 2) : 0; this.oy = fixed || framed ? Math.floor((H - h * k) / 2) : 0;
+    this.ox = fixed || framed ? Math.floor((W - w * k) / 2) : 0; this.oy = fixed || framed ? Math.floor((H - h * this.ky) / 2) : 0;
     return this.low;
   }
   /** 描边后的那张小图（辉光合成也写进它）。 */
@@ -319,12 +326,12 @@ export class PixelScreen {
   upscale(renderer: any, target: any, tex: any, sc: ScreenRecipe, writeDepth: boolean, dpr = 1): void {
     this.upscaleMat.depthWrite = writeDepth; this.upscaleMat.depthTest = writeDepth;
     const v = this.upscaleMat.uniforms;
-    v.uCol.value = tex; v.uDepth.value = this.low.depthTexture; v.uK.value = this.k;
-    v.uMode.value = sc.panel; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.k); v.uOrigin.value.set(this.ox, this.oy);
+    v.uCol.value = tex; v.uDepth.value = this.low.depthTexture; v.uK.value.set(this.k, this.ky);
+    v.uMode.value = sc.panel; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.ky); v.uDouble.value = sc.lineDoubling; v.uOrigin.value.set(this.ox, this.oy);
     v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, sc.backlit.vignette); v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on));
     v.uShell.value = !!sc.shell; v.uDpr.value = dpr;
     // 屏的那块矩形 = 放大后的整块小图（固定屏、铺满带壳都是整格；壳在它外面）
-    v.uLo.value.set(0, 0); v.uHi.value.set(this.w * this.k, this.h * this.k); v.uCanvas.value.set(this.cw, this.ch); v.uFill.value = this.framed; v.uDepthIn.value = sc.shell?.depth ?? 0;
+    v.uLo.value.set(0, 0); v.uHi.value.set(this.w * this.k, this.h * this.ky); v.uCanvas.value.set(this.cw, this.ch); v.uFill.value = this.framed; v.uDepthIn.value = sc.shell?.depth ?? 0;
     if (sc.shell) { v.uFrame.value.copy(srgbVec(sc.shell.frame)); v.uBody.value.copy(srgbVec(sc.shell.body)); }
     this.quad.material = this.upscaleMat;
     renderer.setRenderTarget(target); renderer.render(this.quadScene, this.quadCam);
