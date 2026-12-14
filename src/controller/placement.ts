@@ -74,7 +74,7 @@ export const RAIL_LABELS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, s
 /** 新页面左栏上一格装一组的工具（小三角；2026-12-03）：键 = 放置表里写的那一把，值 = 这一组的成员（含它自己）。格子上显示最近用的那一个。
  *  自由建模的橡皮 = 橡皮（删除）、溶解橡皮（user 12-03「需要两种不同的橡皮……和sketchup对齐，不是仪表盘，而是小三角」）。 */
 export const RAIL_MEMBERS: Readonly<Partial<Record<ModeId, Readonly<Partial<Record<Tool, readonly Tool[]>>>>>> = {
-  freeform: { erase: ["erase", "dissolve_erase"] },   // 变换和挪 12-03 合租过（user「变换和tweak合租」）；12-11 挪单独提出来常驻（RAIL_GROUPED 第一组）
+  freeform: { erase: ["erase", "dissolve_erase", "soft_erase"] },   // 柔边橡皮 2026-12-14（user「catsup 能紧急补一下柔边橡皮吗」）   // 变换和挪 12-03 合租过（user「变换和tweak合租」）；12-11 挪单独提出来常驻（RAIL_GROUPED 第一组）
 };
 export const RAIL_GROUPED: Readonly<Partial<Record<ModeId, readonly RailGroup[]>>> = {
   freeform: [
