@@ -1298,7 +1298,7 @@ user 的原话（一条消息，照抄要紧的几句）：见第三节第 8、1
 - **一笔落在点了名的图层**：`land` 多一格必填的 `layer`。开着的一笔记着自己落在哪一层；同一步里 pen 一样而 layer 不一样的 `land` = 开着的那一笔先落进图层、另开一笔。`strokeCoverageAt` 多一个参数 `layer`。画的包装不再读内核的「现在的那个图层」（`activeId`）：新建图层之后把它放回原样，别处不用它。
 - **绘制系统 `src/systems/paint/layers.ts`**：四条命令 `paint.add_layer`、`paint.remove_layer`、`paint.set_layer`、`paint.move_layer`（照「定义 + 语义」找 image，和 `paint.stroke` 同一个读法；只转手给 `document.asset.edit_blob`）；读法 `paintLayers(reader, asset, semantic?)` = 这张 image 的图层从下到上（给脚本和第 33 刀的图层页）。`paint.stroke` 多可以省的 `layer`（不给 = 最上面的一个图层）。paint 模块 2.4.0 → 2.5.0。
 - **白名单没有加名字**：图层树的写法是内核工件对象上的方法（`kernel.layerTree`），画的包装第 28 刀起就在叫其中三个，不经 import。第 35 刀（选区、填色）要加的名字这一刀没有碰，到那一刀再列。
-- **图层数的上限 64** 在建内核的图层树那一处明写（`PAINTING_MAX_LAYERS`；内核自己的缺省也是 64）；到了 = `paint.add_layer` 说 `tooManyLayers`。
+- **图层数的上限 64 是三维自己定的，只写在一处**（`PAINTING_MAX_LAYERS`，建内核的图层树时递进去；user 12-14：「我们用我们自己定的上限……host递是最灵活的，我只是怕写两个罢了」；内核自己的缺省三维不看）；到了 = `paint.add_layer` 说 `tooManyLayers`。
 - **搬 texel、合并、分出来照旧每层都跟**：`warp` 本来就是每个图层各做一遍，没有改。
 - **AI 定的、user 没看过的四处**：
   1. 命令里一个图层用画的包装交的 id（一个整数）点名。这个 id 只在这张 image 这一次打开期间有意思：撤销、重做之后不变；存了再开、抄一份之后重新给。原因 = ORA 里图层没有自己的身份（画画仓的 ORA 同一个 major 里不许往 `stack.xml` 加东西）。**第 33 刀要把「点着哪一层」存进视图（跟着文件走）时得先定存什么**（候选：从下往上第几个；等画画仓给图层一个存进文件的身份）。
