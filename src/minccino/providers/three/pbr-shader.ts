@@ -6,7 +6,7 @@
 // 还没有：镜头炫光。created 2026-10-29 by Claude Opus 5.5
 // edited 2026-12-14 by Claude Opus 5.5（绘制工单第 49 刀；user：「铸铜是阉割版的……把那种圆润的感觉给做出来」）：
 //   倒角 = 实验室 lab/core.js 的 shadingNormalR（圆弧那一档，round = 1）：硬边附近把法向往两张面的平分方向弯，离边越近弯得越多，在边上正好到平分方向。
-//   硬边是哪几条、这里有多厚由几何交（显示几何的 HARD_EDGE_ATTRIBUTES：对面那张面的法向、三角形的高、多厚），倒多宽 = 画风的 bevel × 多厚。几何不知道画风，这里不知道网格。
+//   硬边是哪几条、对面那张面朝哪、这里有多厚 = bevel-edges.ts 照几何交的拓扑事实算（只在画风开着倒角时算），倒多宽 = 画风的 bevel × 多厚。几何不知道画风，这个 shader 不知道网格。
 //   画（显示贴图）在这里是一层漆：盖在这种表面自己的底色上（照模型 = 面的颜色，覆盖 = 材料本色），画到的地方不是金属。
 import * as THREE from "three";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
@@ -42,7 +42,7 @@ const COMMON = /* glsl */`
 const FACE_VS = /* glsl */`
   in vec3 aColor;
   in vec3 aUv;
-  in vec3 aEdgeN0, aEdgeN1, aEdgeN2, aEdgeH, aEdgeT;   // 硬边那几列（显示几何的 HARD_EDGE_ATTRIBUTES；没有 = 显卡给 0 = 不倒角）
+  in vec3 aEdgeN0, aEdgeN1, aEdgeN2, aEdgeH, aEdgeT;   // 倒角那几列（bevel-edges.ts；没有 = 显卡给 0 = 不倒角）
   flat out vec3 vEdgeN0, vEdgeN1, vEdgeN2, vEdgeH, vEdgeT; out vec3 vBary;
   #ifndef SINGLE
   in vec3 aColorB;

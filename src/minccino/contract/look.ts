@@ -11,6 +11,9 @@
 // 这一份就是存进文件的样子（工作台的视图里 `look` 那一格），读文件的检查在用户态 src/look/check.ts。
 // 引擎画不出来的组合照最近的画，画不出来的每一样交回一句话（RenderProvider.lookGaps）；文件里的值不变。
 
+/** 引擎最大画到多大的 bevel：两侧的倒角加起来不超过一张面的宽（实验室 lab/core.js 的封顶 0.45）。超了照它画、说一句（lookGaps）；文件里的值不动。 */
+export const BEVEL_MAX = 0.45;
+
 /** sRGB 颜色，"#rrggbb"（小写、六位）。 */
 export type LookColor = string;
 
@@ -39,7 +42,7 @@ export interface LookSurfaceLayer { readonly recipe: string; readonly amount: nu
  *  全量光照下画到的地方是一层漆：颜色是画的，不是金属（铸铜上画黄色看上去是黄漆，不是黄铜）。名字照用语规范「渲染引擎那一侧用 gamedev 的叫法（texture）」（user 12-09），user 12-14 定 show_textures；
  *  这条轴（表面、kind、color 这几个名字）材质纪元整理文件格式时一起再理（user 12-14）。
  *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。
- *  bevel = 倒角（显示上的，不改几何）：硬边倒多宽 = 这里有多厚（两张面在垂直于这条边的方向上各自多宽，取窄的）× bevel，0–0.45（0 = 不倒）；全量光照时用。
+ *  bevel = 倒角（显示上的，不改几何）：硬边倒多宽 = 这里有多厚（这条边两侧两张面的水力直径，取小的）× bevel，0 到 BEVEL_MAX（0 = 不倒）；全量光照时用。
  *  铸出来的棱锐不起来（实验室 bevelRel；绘制工单第 49 刀，2026-12-14）。 */
 export interface LookSurface {
   readonly kind: "model" | "part" | "override";

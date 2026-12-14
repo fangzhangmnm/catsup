@@ -7,7 +7,7 @@
 //   · 画面只有两色（色板两色，或者只能显示两档）→ 网格线画成最暗那一色的点线（两色的屏没有中间调可用）；
 //   · 发光的线 → 网格线 = 线色的一半亮、地面三色轴 = 线色（Tron 10-29 user「tron三色轴换成主色调」「tron的网络用我们自己的网络」）；
 //   · 轮廓光的面里，选中的面被拉向选中的边的颜色（Tron 的 Clu 橙）。
-import type { Look, LookColor, LookEnvironment } from "../contract/look.ts";
+import { BEVEL_MAX, type Look, type LookColor, type LookEnvironment } from "../contract/look.ts";
 import { ENV_RECIPES, SURFACE_RECIPES, type EnvRecipeId, type SurfaceRecipeId } from "../paintshop/index.ts";
 import { PALETTE } from "../palette.ts";
 import type { PanelMode, Recipe, ScreenRecipe, SurfaceLayer } from "./index.ts";
@@ -77,10 +77,11 @@ export function compileLook(look: Look): CompiledLook {
     rim = { face: hex(s.color), back: hex(s.back ?? s.color), shade: L.shade, rim: L.rim, rimPower: L.rim_power, rimColor: hex(L.rim_color), select: hex(sel.edge_selected) };
   } else {
     shade = "pbr";
-    pbr = { base: hex(s.color), metal: s.metallic, rough: s.roughness, coat: s.coat, coatRough: s.coat_roughness, spec: s.specular, bevel: Math.max(0, Math.min(0.45, s.bevel)) };
+    pbr = { base: hex(s.color), metal: s.metallic, rough: s.roughness, coat: s.coat, coatRough: s.coat_roughness, spec: s.specular, bevel: Math.max(0, Math.min(BEVEL_MAX, s.bevel)) };
   }
   if (shade !== "pbr" && layers.length) gaps.push("表面层：只在全量光照下画");
   if (shade !== "pbr" && s.bevel > 0) gaps.push("表面的倒角：只在全量光照下画");
+  if (s.bevel > BEVEL_MAX) gaps.push(`表面的倒角：最大画到 ${BEVEL_MAX}`);
   // 画盖在这种表面自己的底色上，三种 kind 一条规矩（绘制工单第 49 刀）；轮廓光那条 shader 还没有接画
   const showTextures = s.show_textures && shade !== "rim";
   if (shade === "rim" && s.show_textures) gaps.push("显示贴图：轮廓光下还不画贴图");

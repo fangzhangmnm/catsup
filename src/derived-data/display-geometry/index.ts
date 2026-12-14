@@ -31,23 +31,21 @@ import { jsonTouched } from "../json-touched.ts";
 //   列在不在、是不是角上宽 2 的小数由做法看（它有表）；不在的那一列不带，写着它的行不交（数据契约第三节：uv 写的列不在 = 这一行断了，显示不画这个语义，不替人重连）。
 //   照名字带全部的行，没有「第几张图」（user 12-09）。UV 坐标从「最后那一份」来（和三角形同一份；镜出来的、细分出来的角上的值由修改器照列的声明带）。
 
-// edited 2026-12-14 by Claude Opus 5.5（绘制工单第 49 刀）：三角形多带五列硬边的信息（HARD_EDGE_ATTRIBUTES），显示照它在硬边附近把法向弯成圆弧（倒角；实验室 lab/core.js 的 shadingNormalR）。
-//   哪条边是硬边照这份几何自己怎么平滑（和法向的扇同一个 isSmooth）；倒多宽是画风的事，这里只交「这里有多厚」。
+// edited 2026-12-14 by Claude Opus 5.5（绘制工单第 49 刀，第二版）：多交三样不认识画风的拓扑事实，倒角要的东西由渲染引擎用到时自己推——
+//   三角形的 ring（每个顶点是面上一圈的第几个）、线的 faces（w1、w2 各是哪张面）、线的 flag 按位打包（多一位「着色平滑」）。
+//   flag 不进文件，只在这里和渲染引擎之间传：打包规则可以每一版变，两头同一个提交里改（渲染引擎那一份 = src/minccino/contract/scene-source.ts 的 LINE_FLAG_*，同值）。
 
-type Numbers = Float32Array | Float64Array | Uint8Array | Int8Array;
+type Numbers = Float32Array | Float64Array | Uint8Array | Int32Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute { readonly array: Numbers; readonly size: number; readonly normalized?: boolean }
-/** 三角形带的硬边那几列（每个顶点一格，一个三角形的三个顶点写一样的）。三角形的第 i 条边 = 顶点 i 对着的那条边。
- *  edge_neighbor_i（3，有符号字节、归一化）= 第 i 条边是两张面之间的一条硬边时，另一张面的法向（照这张面的绕向翻好）；不是（软边、面里切出来的对角线、开口的边、三张以上的面）= 0。
- *  edge_height（3，米）= 顶点 i 到第 i 条边的距离（三角形的高）：片元离第 i 条边多远 = 重心坐标的第 i 格 × 它。
- *  edge_thickness（3，米）= 第 i 条边是硬边时，这里有多厚 = 两张面在垂直于这条边的方向上各自多宽，取窄的；不是硬边 = 0。 */
-export const HARD_EDGE_ATTRIBUTES = ["edge_neighbor_0", "edge_neighbor_1", "edge_neighbor_2", "edge_height", "edge_thickness"] as const;
+/** 线的 flag：低两位 = 这条边挨着几张面（0、1、2，3 = 三张以上）；LINE_FLAG_QUIET = 安静的线（线稿里淡）；LINE_FLAG_SMOOTH = 着色上平滑（法向跨过这条边是连着的）。 */
+export const LINE_FLAG_FACES = 3, LINE_FLAG_QUIET = 4, LINE_FLAG_SMOOTH = 8;
 export interface DisplayGeometry {
-  /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）、硬边那几列（HARD_EDGE_ATTRIBUTES）。face = 每个三角形来自哪张面（面那张表的行号）。 */
+  /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）、ring（1，整数：这个顶点是它那张面一圈上的第几个，和 faceEdges 的先后同一套）。face = 每个三角形来自哪张面（面那张表的行号）。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array };
   /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
-  /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3）、flag（1）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
+  /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、faces（2，整数：w1、w2 各是哪张面，没有 = −1）、flag（1，按位，LINE_FLAG_*）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array };
   /** 点，一个点一格：position（3，米，双精度）。point = 每格是点那张表的哪一行（点的标记的 rows 指的就是这个行号）。上岸表第 104 件。 */
   readonly points: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly point: Int32Array };

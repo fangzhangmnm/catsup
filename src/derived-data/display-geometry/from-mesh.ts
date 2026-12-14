@@ -20,7 +20,7 @@ import { markerOf } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
 import { acos, cos, hypot } from "../../utilities/exact-math/index.ts";
-import type { DisplayAttribute, DisplayGeometryFrom, DisplayGeometryShape } from "./index.ts";
+import { LINE_FLAG_QUIET, LINE_FLAG_SMOOTH, type DisplayAttribute, type DisplayGeometryFrom, type DisplayGeometryShape } from "./index.ts";
 
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 const READ_COLUMNS: ReadonlySet<string> = new Set([
@@ -48,8 +48,7 @@ function meshTouched(a: AssetTouched): boolean {
 
 /** 没写 default_smooth_mode = 老的默认：全部是棱（src/mesh/mesh-kernel.ts SMOOTH_DEFAULT_NEW = { hard, 30 }；读的门口 format/migrate/mesh.ts「老文件 = 全是棱」）。 */
 const DEFAULT_SMOOTH = { mode: "hard" as const, angle: 30 };
-/** 安静的线在旗上加的数（老的 src/editor/profile-edges.ts CONTOUR_ONLY 同值）。 */
-const QUIET = 10;
+
 /** 一份几何交出去的数组最多这么多格（双精度位置 = 每格 8 字节；2^27 格 = 1 GiB）。超了 = 太大，读不懂。 */
 const MAX_CELLS = 1 << 27;
 const FAN_STEPS = 256;
@@ -177,7 +176,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   };
 
   // ---- 三角形：每张画出来的面切好（三角 = 环上的位置），照材质槽号分段
-  //   每个三角形记下它画到的是哪张面的哪几个环上的位置（下面硬边的那几列要用）
+  //   每个三角形顶点是它那张面一圈上的第几个（交出去的 ring；第 49 刀）
   const triRing = new Int32Array(3 * triCount);
   const slotOf = col("face", "material_slot")
     ? ((v) => (f: number): number => v[f])(geo.column("face", "material_slot"))
@@ -209,17 +208,6 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
     groups.push({ slot: sl, start, count: o / 3 - start });
   }
 
-  // ---- 每个三角形三条边各自是不是面的一条硬边、对面那张面朝哪、这条边离哪多远、这里有多厚（显示的倒角用；样子 = ./index.ts 的 HARD_EDGE_ATTRIBUTES）
-  const edgeAttributes = hardEdgeInfo({
-    vertices: o / 3, triFace, triRing, position, P, N, cpr, ringEdge, startOf, endOf,
-    neighbor: (f, e) => {
-      if (isSmooth(e) || fCount(e) !== 2) return -1;
-      const a = fAt(e, 0), b = fAt(e, 1);
-      return a === b ? -1 : a === f ? b : b === f ? a : -1;
-    },
-    sameWay: (f, g, e) => dirAlong(f, e) * dirAlong(g, e) > 0,
-  });
-
   // ---- 点名要带的角上的列（UV）：是角上宽 2 的小数的，照三角形的顶点排好带上；别的不带
   //   一张面在这一列上没有位置（问小库 src/utilities/place-on-canvas；绘制工单第 8 刀，2026-12-10）= 这张面的每个顶点在这一列上都交 NaN。
   //   渲染引擎什么都不 import、只认 NaN（有角是 NaN 的三角形照白模画），所以由这里替它判好：有角是 NaN 的面、画布上没有面积的面，整张照白模画。
@@ -240,7 +228,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   // ---- 线：每条活的、没藏的边一段（按行号）
   const lineOf: number[] = [];
   for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !hideE[e]) lineOf.push(e);
-  const L = lineOf.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L);
+  const L = lineOf.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L), sides = new Int32Array(2 * L);
   const inward = (f: number, e: number, out: Float32Array, at: number): void => {
     const a = 3 * endA(e), b = 3 * endB(e), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], n = 3 * f, sg = dirAlong(f, e);
     out[at] = sg * (N[n + 1] * dz - N[n + 2] * dy); out[at + 1] = sg * (N[n + 2] * dx - N[n] * dz); out[at + 2] = sg * (N[n] * dy - N[n + 1] * dx);
@@ -251,7 +239,8 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
     for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
     const nfs = fCount(e);   // 没有面的边（零面）：两侧往里的方向都是 0
     if (nfs > 0) { inward(fAt(e, 0), e, W1, 3 * i); if (nfs > 1) inward(fAt(e, 1), e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
-    flag[i] = Math.min(nfs, 3) + (isQuiet(e) ? QUIET : 0);
+    flag[i] = Math.min(nfs, 3) | (isQuiet(e) ? LINE_FLAG_QUIET : 0) | (isSmooth(e) ? LINE_FLAG_SMOOTH : 0);
+    sides[2 * i] = nfs > 0 ? fAt(e, 0) : -1; sides[2 * i + 1] = nfs > 1 ? fAt(e, 1) : -1;   // w1、w2 各是哪张面
     seam[i] = seamM(e) ? 1 : 0;
   }
   // ---- 点：每个活着的点一格（按行号），位置抄三角形的缓存
@@ -260,101 +249,12 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   const nPt = pointOf.length, pointRow = Int32Array.from(pointOf), PP = new Float64Array(3 * nPt);
   for (let i = 0; i < nPt; i++) { const p = 3 * pointOf[i]; PP[3 * i] = P[p]; PP[3 * i + 1] = P[p + 1]; PP[3 * i + 2] = P[p + 2]; }
   return {
-    tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 }, ...edgeAttributes }, face: triFace },
+    tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 }, ring: { array: triRing, size: 1 } }, face: triFace },
     groups,
-    lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge },
+    lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 }, faces: { array: sides, size: 2 } }, edge: lineEdge },
     points: { count: nPt, attributes: { position: { array: PP, size: 3 } }, point: pointRow },
     faceEdges: { start: Int32Array.from(st.start), edge: ringEdge },   // 每张面那一圈起头的边（corner.edge 照环的先后，上面那份草稿原样交出去；2026-12-10 画风工单第 3 刀之后）
     uvs,
   };
 }
 
-/** 硬边那几列要读的（compute 里的草稿，原样递进来）。 */
-interface HardEdgeInput {
-  readonly vertices: number;
-  readonly triFace: Int32Array;
-  /** 每个三角形顶点是它那张面的环上第几个位置。 */
-  readonly triRing: Int32Array;
-  /** 三角形顶点的位置（照顶点排）。 */
-  readonly position: Float64Array;
-  /** 点的位置、面的法向（三角形的缓存）。 */
-  readonly P: ArrayLike<number>;
-  readonly N: ArrayLike<number>;
-  readonly cpr: ArrayLike<number>;
-  readonly ringEdge: Int32Array;
-  startOf(f: number): number;
-  endOf(f: number): number;
-  /** 面 f 沿边 e 的另一张面；不是一条两张面之间的硬边 = −1。 */
-  neighbor(f: number, e: number): number;
-  /** 两张面沿边 e 走的方向一样（绕向不一致，对面的法向要翻过来）。 */
-  sameWay(f: number, g: number, e: number): boolean;
-}
-/** 交给显示的倒角那几列（名字和意思写在 ./index.ts 的 HARD_EDGE_ATTRIBUTES）。三角形的第 i 条边 = 顶点 i 对着的那条边。 */
-function hardEdgeInfo(x: HardEdgeInput): Record<string, DisplayAttribute> {
-  const V = x.vertices, P = x.P, N = x.N;
-  const n0 = new Int8Array(3 * V), n1 = new Int8Array(3 * V), n2 = new Int8Array(3 * V), height = new Float32Array(3 * V), thick = new Float32Array(3 * V);
-  const normals = [n0, n1, n2];
-  // 面上一条边在这张面里有多宽：面上的点离这条边所在直线最远多远（平面多边形 = 面在垂直于这条边方向上的宽度）；照环上的位置记，用到才算
-  const widthMemo = new Map<number, Float64Array>();
-  const widths = (f: number): Float64Array => {
-    let w = widthMemo.get(f);
-    if (w) return w;
-    const s = x.startOf(f), m = x.endOf(f) - s;
-    w = new Float64Array(m);
-    for (let i = 0; i < m; i++) {
-      const a = 3 * x.cpr[s + i], b = 3 * x.cpr[s + ((i + 1) % m)];
-      const dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], l = hypot(dx, dy, dz);
-      if (l <= 0) continue;
-      let best = 0;
-      for (let k = 0; k < m; k++) {
-        const p = 3 * x.cpr[s + k], px = P[p] - P[a], py = P[p + 1] - P[a + 1], pz = P[p + 2] - P[a + 2];
-        const d = hypot(dy * pz - dz * py, dz * px - dx * pz, dx * py - dy * px) / l;
-        if (d > best) best = d;
-      }
-      w[i] = best;
-    }
-    widthMemo.set(f, w);
-    return w;
-  };
-  /** 边 e 在面 f 里有多宽（面走两次的边取窄的那一次）。 */
-  const widthOf = (f: number, e: number): number => {
-    const s = x.startOf(f), m = x.endOf(f) - s, w = widths(f);
-    let best = Infinity;
-    for (let i = 0; i < m; i++) if (x.ringEdge[s + i] === e && w[i] < best) best = w[i];
-    return best === Infinity ? 0 : best;
-  };
-  const q = (v: number): number => Math.max(-127, Math.min(127, Math.round(v * 127)));
-  for (let t = 0; 3 * t + 2 < V; t++) {
-    const f = x.triFace[t], s = x.startOf(f), m = x.endOf(f) - s, v0 = 3 * t;
-    // 三角形的三条边的长度、面积的两倍 → 每个顶点到对边的高
-    const p = (i: number): number => 3 * (v0 + i), X = x.position;
-    const len = (i: number, j: number): number => hypot(X[p(j)] - X[p(i)], X[p(j) + 1] - X[p(i) + 1], X[p(j) + 2] - X[p(i) + 2]);
-    const ux = X[p(1)] - X[p(0)], uy = X[p(1) + 1] - X[p(0) + 1], uz = X[p(1) + 2] - X[p(0) + 2], wx = X[p(2)] - X[p(0)], wy = X[p(2) + 1] - X[p(0) + 1], wz = X[p(2) + 2] - X[p(0) + 2];
-    const area2 = hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx);
-    const h = [0, 1, 2].map((i) => { const l = len((i + 1) % 3, (i + 2) % 3); return l > 0 ? area2 / l : 0; });
-    for (let i = 0; i < 3; i++) {
-      // 顶点 i 对着的那条边 = 顶点 i+1 → i+2；是面的一条边 = 两个顶点在环上挨着
-      const ja = x.triRing[v0 + (i + 1) % 3], jb = x.triRing[v0 + (i + 2) % 3];
-      const k = (ja + 1) % m === jb ? ja : (jb + 1) % m === ja ? jb : -1;
-      let nx = 0, ny = 0, nz = 0, th = 0;
-      if (k >= 0) {
-        const e = x.ringEdge[s + k], g = x.neighbor(f, e);
-        if (g >= 0) {
-          const sg = x.sameWay(f, g, e) ? -1 : 1;
-          nx = sg * N[3 * g]; ny = sg * N[3 * g + 1]; nz = sg * N[3 * g + 2];
-          th = Math.min(widthOf(f, e), widthOf(g, e));
-        }
-      }
-      for (let c = 0; c < 3; c++) {   // 照顶点排：一个三角形的三个顶点写一样的（显卡里当 flat 用）
-        const o = 3 * (v0 + c) + i;
-        height[o] = h[i]!; thick[o] = th;
-        const nn = normals[i]!, b = 3 * (v0 + c);
-        nn[b] = q(nx); nn[b + 1] = q(ny); nn[b + 2] = q(nz);
-      }
-    }
-  }
-  return {
-    edge_neighbor_0: { array: n0, size: 3, normalized: true }, edge_neighbor_1: { array: n1, size: 3, normalized: true }, edge_neighbor_2: { array: n2, size: 3, normalized: true },
-    edge_height: { array: height, size: 3 }, edge_thickness: { array: thick, size: 3 },
-  };
-}

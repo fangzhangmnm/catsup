@@ -45,7 +45,8 @@ import { OverlayMarksDrawer, pointMaterial } from "./overlay-marks.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines } from "../../overlay/index.ts";
 import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot, LineSlot, PointSlot, PointLook, SoftEdgeLook } from "../../index.ts";
 import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Frame3, type Measurement, type PassDecl, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
-import { geometryDigest, placementsDigest, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry, type TextureId } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
+import { bevelColumns, type BevelColumns } from "./bevel-edges.ts";
+import { geometryDigest, placementsDigest, LINE_FLAG, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry, type TextureId } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
@@ -208,8 +209,10 @@ const GRID_PIX_FRAG = /* glsl */`
     if (uStipple > 0.5 && mod(floor(hit < 1.5 ? gl_FragCoord.x : gl_FragCoord.y), 2.0) > 0.5) discard;
     gl_FragColor = vec4(uColor, 1.0);   // 原样写进小图（sRGB 原值）
   }`;
-/** 几何交的硬边那几列（scene-source.ts 的 PoolGeometry.tris）→ 显卡上的属性名。 */
-const HARD_EDGE_GL: readonly (readonly [string, string])[] = [["edge_neighbor_0", "aEdgeN0"], ["edge_neighbor_1", "aEdgeN1"], ["edge_neighbor_2", "aEdgeN2"], ["edge_height", "aEdgeH"], ["edge_thickness", "aEdgeT"]];
+/** 线的 flag（几何交的按位打包，LINE_FLAG）→ 两条画线的 shader 读的那一种：面数，安静的线再加 10（profile-line-shader.ts、contour-line-material.ts）。只在这里换。 */
+const gpuLineFlag = (f: number): number => (f & LINE_FLAG.FACES) + (f & LINE_FLAG.QUIET ? 10 : 0);
+/** 倒角那几列（bevel-edges.ts 算的）→ 显卡上的属性名。 */
+const BEVEL_GL: readonly (readonly [keyof BevelColumns, string, boolean])[] = [["n0", "aEdgeN0", true], ["n1", "aEdgeN1", true], ["n2", "aEdgeN2", true], ["height", "aEdgeH", false], ["thick", "aEdgeT", false]];   // 第三格 = 归一化（有符号字节的法向）
 // 贴图（绘制工单第 4 刀，2026-12-09）：aUv = 这个顶点在贴图上的像素坐标（x、y）+ 这张面有没有位置（z：1 / 0）。几何上没有这个属性 = 显卡给的缺省值 0 = 没有贴图。
 //   底色和画怎么叠、选中怎么画 = face-base.ts（三条面 shader 共用，绘制工单第 34 刀）。
 const FACE_VERT = /* glsl */`
@@ -329,6 +332,8 @@ export class Renderer3 implements RenderProvider {
   private readonly gpus = new Map<PoolId, GpuPool>();
   /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
   private refetchAll = true;
+  /** 手里的几何算没算倒角那几列（照画风有没有倒角；变了 = 全部重拿一次，bevel-edges.ts）。 */
+  private bevelBuilt = false;
   /** 线现在是粗线（实例）还是像素线；线稿设定换了 = 线全部重拿。 */
   private linesThick = false;
   /** 内容变了几回（槽节点换了 / 几何换了）：穿衣服的键、遮蔽烘焙的键都用它。 */
@@ -1047,6 +1052,8 @@ export class Renderer3 implements RenderProvider {
     if (!src) { if (this.gpus.size) { for (const p of [...this.gpus.keys()]) this.dropPool(p); this.contentGen++; } return; }
     if (!this.cursor) { this.cursor = src.cursor(); this.refetchAll = true; }
     let d = this.cursor.take();
+    const bevel = (this.recipe.material.pbr?.bevel ?? 0) > 0;
+    if (bevel !== this.bevelBuilt) { this.bevelBuilt = bevel; this.refetchAll = true; }
     if (this.refetchAll) { d = null; this.refetchAll = false; }
     const thick = this.lineStyleInUse() === "thick", geo = new Set<PoolId>();
     let texChanged = false;
@@ -1165,11 +1172,9 @@ export class Renderer3 implements RenderProvider {
       geo.setAttribute("position", keep(new THREE.BufferAttribute(f32(A.position.array), 3)));
       geo.setAttribute("normal", keep(new THREE.BufferAttribute(f32(A.normal.array), 3)));
       geo.setAttribute("aColor", c); geo.setAttribute("aColorB", c);   // 没有材质：两侧一样的白（一份缓冲挂两个名字）
-      // 硬边那几列（全量那条 shader 照它倒角；绘制工单第 49 刀）：几何带了才传，没带 = 显卡给 0 = 不倒角
-      for (const [from, to] of HARD_EDGE_GL) {
-        const a = A[from];
-        if (a && a.size === 3 && a.array.length >= 3 * V) geo.setAttribute(to, keep(new THREE.BufferAttribute(a.array instanceof Float64Array ? f32(a.array) : a.array, 3, !!a.normalized)));
-      }
+      // 倒角那几列（全量那条 shader 读；绘制工单第 49 刀）：只在画风开着倒角时算、传（没传 = 显卡给 0 = 不倒角）
+      const bv = this.bevelBuilt ? bevelColumns(pg) : null;
+      if (bv) for (const [k, to, norm] of BEVEL_GL) geo.setAttribute(to, keep(new THREE.BufferAttribute(bv[k], 3, norm)));
       // 贴图（绘制工单第 4 刀）：现在没有材质，名字是 color 的那一行画成面的颜色，别的行带着不画。有一个角没有位置（NaN）的三角形照没有贴图画。
       const row = pg.imageMapping?.find((r) => r.name === "color"), uvA = row ? A[row.uv] : undefined;
       if (row && row.texture !== undefined && uvA && uvA.size === 2 && uvA.array.length >= 2 * V) {
@@ -1191,7 +1196,7 @@ export class Renderer3 implements RenderProvider {
       let geo: any;
       if (thick) {
         const seg = new Float32Array(6 * n), col = new Float32Array(6 * n).fill(EDGE_LIN), flag = new Float32Array(n);
-        for (let i = 0; i < n; i++) { for (let q = 0; q < 3; q++) { seg[6 * i + q] = a[3 * i + q]; seg[6 * i + 3 + q] = b[3 * i + q]; } flag[i] = fl[i]; }
+        for (let i = 0; i < n; i++) { for (let q = 0; q < 3; q++) { seg[6 * i + q] = a[3 * i + q]; seg[6 * i + 3 + q] = b[3 * i + q]; } flag[i] = gpuLineFlag(fl[i]); }
         const sb = keep(new THREE.InstancedInterleavedBuffer(seg, 6, 1)), cb = keep(new THREE.InstancedInterleavedBuffer(col, 6, 1));
         geo = new LineSegmentsGeometry();
         geo.setAttribute("instanceStart", new THREE.InterleavedBufferAttribute(sb, 3, 0)); geo.setAttribute("instanceEnd", new THREE.InterleavedBufferAttribute(sb, 3, 3));
@@ -1208,7 +1213,7 @@ export class Renderer3 implements RenderProvider {
             O[o + q] = b[3 * i + q]; O[o + 3 + q] = a[3 * i + q];   // 每个顶点记另一头（轮廓判断用）
             W1[o + q] = W1[o + 3 + q] = w1[3 * i + q]; W2[o + q] = W2[o + 3 + q] = w2[3 * i + q];
           }
-          F[2 * i] = F[2 * i + 1] = fl[i];
+          F[2 * i] = F[2 * i + 1] = gpuLineFlag(fl[i]);
         }
         geo = new THREE.BufferGeometry();
         geo.setAttribute("position", keep(new THREE.BufferAttribute(P, 3))); geo.setAttribute("color", keep(new THREE.BufferAttribute(C, 3)));
@@ -1466,7 +1471,7 @@ export class Renderer3 implements RenderProvider {
       for (let q = 0; q < 3; q++) S.push(a[3 * s + q]); for (let q = 0; q < 3; q++) S.push(b[3 * s + q]);
       C.push(c.r, c.g, c.b, c.r, c.g, c.b);
       for (let q = 0; q < 3; q++) { W1.push(w1[3 * s + q]); W2.push(w2[3 * s + q]); }
-      F.push(flag[s]);
+      F.push(gpuLineFlag(flag[s]));
     }
     this.setMarkCopy(n, S, C, { W1, W2, F }, hidden);
     // 底线：被标记的那几条踢掉
@@ -1609,11 +1614,11 @@ export class Renderer3 implements RenderProvider {
       if (at) {
         const a = at.a.array, b = at.b.array, w1 = at.w1.array, w2 = at.w2.array, fl = at.flag.array;
         for (let s = 0; s < A!.count; s++) {
-          if (!(fl[s] > 9.5)) continue;
+          if (!(fl[s] & LINE_FLAG.QUIET)) continue;
           for (let q = 0; q < 3; q++) P.push(a[3 * s + q]); for (let q = 0; q < 3; q++) P.push(b[3 * s + q]);
           for (let q = 0; q < 3; q++) O.push(b[3 * s + q]); for (let q = 0; q < 3; q++) O.push(a[3 * s + q]);
           for (let k = 0; k < 2; k++) for (let q = 0; q < 3; q++) { W1.push(w1[3 * s + q]); W2.push(w2[3 * s + q]); }
-          F.push(fl[s] - 10, fl[s] - 10);
+          F.push(fl[s] & LINE_FLAG.FACES, fl[s] & LINE_FLAG.FACES);
         }
       }
       const geo = new THREE.BufferGeometry();
