@@ -66,8 +66,14 @@ function axisSaid(a: AxisId, v: unknown): string {
 function axisChoices(a: AxisId): readonly { readonly id: string; readonly label: string; readonly value: unknown }[] {
   const seen = new Map<string, { value: unknown; names: string[] }>();
   for (const leaf of lookLeaves()) { const v = axisValue(fillTemplate(leaf.look).filled, a), k = JSON.stringify(v); const e = seen.get(k); if (e) e.names.push(leaf.name); else seen.set(k, { value: v, names: [leaf.name] }); }
-  return [...seen.values()].map((e, i) => ({ id: `v${i}`, value: e.value, label: `${axisSaid(a, e.value)}（${e.names.slice(0, 2).join("、")}${e.names.length > 2 ? " 等" : ""}）` }));
+  const out = [...seen.values()].map((e, i) => ({ id: `v${i}`, value: e.value, label: `${axisSaid(a, e.value)}（${e.names.slice(0, 2).join("、")}${e.names.length > 2 ? " 等" : ""}）` }));
+  // 线那条轴：没有哪片叶子三种线都不画，入口树里选不到「不画线」，这里补一档（绘制工单第 50 刀，user 12-13「线稿可以关」）。
+  // 轴上本来就有这个值（三格都是 null），引擎、轴的类型不用改；选中的边、点是选中的标记，照旧画。
+  if (a === "line" && !seen.has(JSON.stringify(NO_LINES))) out.push({ id: "none", value: NO_LINES, label: "不画线" });
+  return out;
 }
+/** 三种线都不画。 */
+const NO_LINES: FilledLook["line"] = { edge_style: null, outline: null, glow: null };
 /** 设备填的一块那一格下拉里的第一档：不写自己的值、跟设备。 */
 const FOLLOW = "follow";
 /** 设备那一格：改过设备填的块之后亮着的那一档（选不了）。 */
