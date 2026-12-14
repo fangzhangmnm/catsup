@@ -85,3 +85,4 @@
 - `20261212-paint-knife23-who-holds-the-open-stroke.md` —— 绘制第 23 刀：开着的一笔归谁拿着（user 12-12，拍了、做了）：整个交给画画内核要给档口加三样；扩充撤销库只绕过一样；定 = 攒的 coverage 由画的包装拿着、内核只合成和落进图层
 - `20261213-paint-bucket-and-color-sources.md` —— 油漆桶次纪元（user 12-13，讨论中，都没拍）：别的画风不显示贴图和灰底压色的原因；只有一种 standard material、不进 property；颜色的四种来源和「只能有一个 color」落在哪（往 image_mapping 里加、另立 property 两个提法都退回了；考古后的说法 = 名字就是语义）；图层进大纲窗；前缀和 custom property；user 末尾：「可能不应该有这个约束，保持现状」，等新想法
 - `20261214-active-path-one-reader.md` —— 「现在在哪一层」只有一处读法（user 12-14，第一刀做了 v0.23.103）：做成组件、进去、撤销、再点 = 抛；存着的路不进撤销、指空是正常的状态，读法 = 走得通的最长一段；第二刀（工具的上下文里这一层不再可能是空）没做
+- `20261214-supersampling-and-sampler.md` —— 画布开大、贴图降采样；sampler 归 image_mapping 的一行（user 12-14，拍了方向，文件契约 tentative 第二版，没施工）：uv 照输出 texel 算、整数倍数；默认 box、像素画用最近邻；倍数、下采样方法、四个 sampler 键都平着放在带图的一行上，图不知道自己被降采样
