@@ -62,11 +62,14 @@ const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bez
 const opt = (v: unknown, f: (x: unknown) => boolean): boolean => v === undefined || f(v);
 const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges" || v.faces === "tint");
 
-/** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：光照、表面、环境、线、选中的那一套、色板和抖动、设备的名字都在；设备填的七块写了的都对。
- *  设备的名字只要是一个不空的词：这个程序不认识的设备照样合法（填的时候照「无」、说一句）。 */
+const word = (v: unknown): boolean => typeof v === "string" && v.length > 0;
+/** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。
+ *  模板、屏幕模板的名字只要是一个不空的词：这个程序不认识的照样合法（填的时候照「线稿」/「不模拟」、说一句）。 */
 export function isStoredLook(v: unknown): v is StoredLook {
-  return obj(v) && lighting(v.lighting) && surface(v.surface) && environment(v.environment) && line(v.line) && marks(v.marks) && color2(v.color)
-    && typeof v.device === "string" && v.device.length > 0
+  if (!obj(v)) return false;
+  const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : opt;   // 没有模板：每一格都得写
+  return (v.preset === undefined || word(v.preset))
+    && slot(v.lighting, lighting) && slot(v.surface, surface) && slot(v.environment, environment) && slot(v.line, line) && slot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
     && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell);
 }
 

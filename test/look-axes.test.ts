@@ -132,7 +132,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
 
   it("视图里的 look 按编辑器场景各一份、look_presets 整份文件一份；存进文件再读回来一样，不认识的格原样带着", () => {
     const wb = openWorkbench(WORKBENCH_KEYS);
-    eq(JSON.stringify(wb.view.get(LOOK, "S1")), JSON.stringify(SKETCH_LOOK), "一开始 = 线稿");
+    eq(JSON.stringify(wb.view.get(LOOK, "S1")), JSON.stringify({ preset: "sketch" }), "一开始 = 跟线稿这个模板");
     const mine = { ...stored("crt-tron"), future: { a: 1 } } as StoredLook;
     wb.view.set(LOOK, mine, "S1"); wb.view.set(LOOK_PRESETS, [{ name: "我的 Tron", look: stored("crt-tron") }]);
     const saved = JSON.parse(JSON.stringify(exportWorkbench(wb))) as Record<string, Json>;
@@ -141,7 +141,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const wb2 = openWorkbench(WORKBENCH_KEYS);
     eq(importWorkbench(wb2, saved).length, 0, "都读了");
     eq(JSON.stringify(wb2.view.get(LOOK, "S1")), JSON.stringify(mine), "读回来一样（带着不认识的格）");
-    eq(JSON.stringify(wb2.view.get(LOOK, "S2")), JSON.stringify(SKETCH_LOOK), "别的编辑器场景照默认");
+    eq(JSON.stringify(wb2.view.get(LOOK, "S2")), JSON.stringify({ preset: "sketch" }), "别的编辑器场景照默认");
     eq(wb2.view.get(LOOK_PRESETS)[0]!.name, "我的 Tron");
   });
 

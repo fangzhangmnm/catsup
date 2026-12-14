@@ -7,15 +7,20 @@
 // 管线两半（user 第十一轮），和这里的格子对上：
 //   前一半 = 画出像素图：光照、表面、环境、线（渲染器层面）；颜色（色板、抖动；能显示几档、色深）；像素。
 //   后一半 = 像素图变成画板上的图：面板、像素形状、辉光、残影、塑料壳。
-// 谁填哪几格：
-//   · 画风预设（入口树的叶子 src/look/tree.ts、「我存的」）填整份 StoredLook。
+// edited 2026-12-14 by Claude Opus 5.5（user 12-14：「为什么我们每次更新轴之后之前的画风会变成自定义，我的设定都是如果你选了某个模板，屏幕模板，。。。的话是会跟着更新一起动的啊」→「改」）：
+//   画风模板也照屏幕模板的样子：文件里存模板的名字（preset = 入口树叶子的 id），模板填的几格（TEMPLATE_SLOTS）不写 = 跟模板，程序改了模板老文件跟着变。
+//   以前文件里只存轴的值、不存来自哪个模板（user 12-09「数据上不存大类，只存几条轴」那时的读法），所以模板一改，老文件对不上就成了「自定义」、也不跟着变。
+//   不写 preset 的（这之前存的文件、「我存的」以前存的）照旧每一格都写着，照原样读；不猜它以前是哪个模板。
+// 谁填哪几格（一格取值的先后 = 文件写了的 → 画风模板写了的 → 屏幕模板的）：
+//   · 画风模板（入口树的叶子 src/look/tree.ts）填 TEMPLATE_SLOTS，也可以写屏幕的几块（像素描边写了像素多大）。
 //   · 设备（src/look/devices.ts 的设备表）填 DEVICE_BLOCKS 那七块：tones（能显示几档、色深）、pixel、panel、cell、bloom、ghost_seconds、shell。
 //     文件里这七块每一块要么不写（= 跟设备，设备表改了跟着变），要么写自己的值（= 覆盖，之后不跟）。
-//   · 光照、表面、环境、线、选中的那一套、色板、抖动：永远写在文件里，设备不管。
+//   · 光照、表面、环境、线、选中的那一套、色板和抖动、屏幕模板的名字：画风模板填，屏幕模板不管。
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
 import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "./check.ts";
 import { lookGapsOf } from "./check.ts";
 import { DEVICES, NO_DEVICE, type DeviceFill } from "./devices.ts";
+import { lookLeaves } from "./tree.ts";
 
 /** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
 export type StoredPixel =
@@ -30,15 +35,18 @@ export interface StoredTones { readonly levels: number | null; readonly bits_per
 
 /** 文件里的一份画风。 */
 export interface StoredLook {
-  readonly lighting: LookLighting;
-  readonly surface: StoredSurface;
-  readonly environment: LookEnvironment;
-  readonly line: LookLine;
-  readonly marks: LookMarks;
+  /** 画风模板（入口树叶子的 id）。不写 = 没有模板：下面画风模板填的几格都得写。 */
+  readonly preset?: string;
+  // ---- 画风模板填的几格：写了 preset 时不写 = 跟模板 ----
+  readonly lighting?: LookLighting;
+  readonly surface?: StoredSurface;
+  readonly environment?: LookEnvironment;
+  readonly line?: LookLine;
+  readonly marks?: LookMarks;
   /** 颜色轴里画风自己的那一半：色板、抖动。 */
-  readonly color: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"] };
-  /** 设备的名字（设备表里的 id；「无」也是一台）。 */
-  readonly device: string;
+  readonly color?: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"] };
+  /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
+  readonly device?: string;
   // ---- 设备填的七块：不写 = 跟设备 ----
   readonly tones?: StoredTones;
   readonly pixel?: StoredPixel;
@@ -48,11 +56,41 @@ export interface StoredLook {
   readonly ghost_seconds?: number;
   readonly shell?: LookShell | null;
 }
+/** 画风模板填的几格（文件里的键）。 */
+export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device"] as const;
+export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
+/** 画风模板那几格都填上了的一份（屏幕的几块照旧可以不写）。 */
+export type FilledLook = StoredLook & { readonly [K in TemplateSlot]-?: NonNullable<StoredLook[K]> };
+const has = (s: StoredLook, k: string): boolean => (s as unknown as Record<string, unknown>)[k] !== undefined;
+/** 这一份画风里写了自己的值、不跟画风模板的是哪几格（没有模板 = 空：每一格都是它自己的）。 */
+export const overriddenSlots = (s: StoredLook): TemplateSlot[] => (s.preset === undefined ? [] : TEMPLATE_SLOTS.filter((k) => has(s, k)));
+/** 去掉画风模板那几格自己的值（= 重新跟模板）；屏幕的几块、别的格原样留着。 */
+export function followTemplate(s: StoredLook): StoredLook {
+  const o: Record<string, unknown> = { ...s };
+  for (const k of TEMPLATE_SLOTS) delete o[k];
+  return o as unknown as StoredLook;
+}
+/** 画风模板：入口树里这个 id 的叶子；不认识 = null。 */
+export const lookTemplate = (id: string): { readonly id: string; readonly name: string; readonly look: StoredLook } | null => lookLeaves().find((l) => l.id === id) ?? null;
+/** 模板不认识时没写的几格照它填。 */
+const FALLBACK_TEMPLATE = "sketch";
+/** 填上画风模板那几格、屏幕的几块里模板写了而文件没写的：文件写了的 → 模板写了的。模板不认识 = 照「线稿」填、notes 里说一句（引用断了要看得见）。 */
+export function fillTemplate(s: StoredLook): { readonly filled: FilledLook; readonly notes: readonly string[] } {
+  if (s.preset === undefined) return { filled: s as FilledLook, notes: [] };   // 没有模板：检查保证每一格都写着
+  const notes: string[] = [];
+  let t = lookTemplate(s.preset);
+  if (!t) { notes.push(`画风模板「${s.preset}」这个程序不认识：没改过的几格照「线稿」画`); t = lookTemplate(FALLBACK_TEMPLATE)!; }
+  const o: Record<string, unknown> = { ...(t.look as unknown as Record<string, unknown>) };
+  delete o.preset;
+  for (const [k, v] of Object.entries(s)) if (v !== undefined) o[k] = v;
+  return { filled: o as unknown as FilledLook, notes };
+}
+
 /** 设备填的七块的名字（文件里的键）。 */
 export const DEVICE_BLOCKS = ["tones", "pixel", "panel", "cell", "bloom", "ghost_seconds", "shell"] as const;
 export type DeviceBlock = typeof DEVICE_BLOCKS[number];
-/** 这一份画风里写了自己的值、不跟设备的是哪几块。 */
-export const overriddenBlocks = (s: StoredLook): DeviceBlock[] => DEVICE_BLOCKS.filter((b) => Object.prototype.hasOwnProperty.call(s, b) && (s as unknown as Record<string, unknown>)[b] !== undefined);
+/** 这一份画风里自己写了值、不跟屏幕模板的是哪几块（只看文件里写的；画风模板写了的那几块算模板的，见 blockFollowed）。 */
+export const overriddenBlocks = (s: StoredLook): DeviceBlock[] => DEVICE_BLOCKS.filter((b) => has(s, b));
 /** 去掉某几块自己的值（= 重新跟设备）；blocks 不给 = 七块都去掉。别的格（含程序不认识的）原样留着。 */
 export function followDevice(s: StoredLook, blocks: readonly DeviceBlock[] = DEVICE_BLOCKS): StoredLook {
   const o: Record<string, unknown> = { ...s };
@@ -64,8 +102,8 @@ export function followDevice(s: StoredLook, blocks: readonly DeviceBlock[] = DEV
 export const deviceFill = (id: string): DeviceFill | null => DEVICES.find((d) => d.id === id)?.fill ?? null;
 
 /** 填满：文件里的一份画风 → 引擎收的轴的值。跟设备的块照设备表现在的值填；设备的名字不认识 = 照「无」填，notes 里说一句（引用断了要看得见）。 */
-export function resolveLook(s: StoredLook): { readonly look: Look; readonly notes: readonly string[] } {
-  const notes: string[] = [];
+export function resolveLook(stored: StoredLook): { readonly look: Look; readonly notes: readonly string[] } {
+  const { filled: s, notes: templateNotes } = fillTemplate(stored), notes = [...templateNotes];
   let d = deviceFill(s.device);
   if (!d) { notes.push(`模拟屏幕「${s.device}」这个程序不认识：跟屏幕的几块照「不模拟」画`); d = NO_DEVICE; }
   const tones = s.tones ?? d.tones;

@@ -9,7 +9,6 @@ import { version } from "../../backward-compatibility/index.ts";
 import { CONFIG_GROUPS } from "./config-groups.ts";
 import { asin, atan2, hypot, tan } from "../../utilities/exact-math/index.ts";
 import { isStoredLook, isLookPreset, type StoredLook, type LookPreset } from "../../look/check.ts";
-import { SKETCH_LOOK } from "../../look/tree.ts";
 
 /** 编辑器相机（user 1.699：是工作台的东西、按编辑器场景各记一份）。长度单位米、角度弧度；target = 看着的那一点，half_h = 那个深度上视野的半高。 */
 export interface EditorCamera {
@@ -97,9 +96,10 @@ export const FLOAT_WINDOW: WorkbenchKey<FloatWindowState> = Object.freeze({
 /** 画风（画风工单第 2 刀，2026-12-10；设计 = ai-docs/20261209-look-axes-design.md 第三节）：七条轴的值，按编辑器场景各记一份（像编辑器相机；Blender 里画风也是每个视口各一份）。
  *  文件里只存轴的值，不存画风的名字、不记来自入口树的哪片叶子（user 12-09「数据上不存大类，只存几条轴」）。一开始 = 线稿。
  *  2026-12-10 起存的是 StoredLook（src/look/stored.ts）：多一个设备的名字，设备填的七块不写 = 跟设备（user 12-10「我们存的就是这个设备的名字」）；
- *  总接线每帧照设备表填满（resolvedLook）再交给渲染引擎，引擎只认轴。 */
+ *  总接线每帧照设备表填满（resolvedLook）再交给渲染引擎，引擎只认轴。
+ *  2026-12-14 起画风模板也存名字（preset），模板填的几格不写 = 跟模板（user 12-14「如果你选了某个模板…是会跟着更新一起动的」）；一开始 = 跟「线稿」这个模板。 */
 export const LOOK: WorkbenchKey<StoredLook> = Object.freeze({
-  name: "look", home: "file", initial: SKETCH_LOOK,
+  name: "look", home: "file", initial: Object.freeze({ preset: "sketch" }) as StoredLook,
   check: isStoredLook,
 });
 /** 用户存的画风（名字 + 一份轴的值），整份文件一份、不按编辑器场景分（user 12-09「用户可以存preset，先跟着文件吧」）。按存的先后排；界面按名字排。 */
@@ -134,7 +134,7 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "active_path", version: version(1, 0, 0), keys: [ACTIVE_PATH] },
   { name: "hierarchy", version: version(1, 0, 0), keys: [HIERARCHY_EXPANDED, HIERARCHY_MERGED] },   // 层级窗口：展开着哪些、合不合成一行
   { name: "float_windows", version: version(2, 0, 0), keys: [FLOAT_WINDOW] },   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：参考窗自己的 low_res、low_res_mode
-  { name: "look", version: version(2, 2, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.2.0（2026-12-14，绘制工单第 49 刀）：表面多一格 bevel（倒角；2.1.0 存的没有 = 0）。2.1.0（2026-12-14，绘制工单第 34 刀）：表面多一格 show_textures（显示贴图；2.0.0 存的没有 = 开着）、marks.faces 多一个值 tint。2.0.0 的程序读到 tint = 那一格过不了检查、照默认。上一条：2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
+  { name: "look", version: version(2, 3, 0), keys: [LOOK, LOOK_PRESETS] },   // 2.3.0（2026-12-14）：一份画风多 preset（画风模板的名字），写了它 = 模板填的几格可以不写、跟模板；2.2.0 存的（每一格都写着、没有 preset）照原样读。2.2.0（2026-12-14，绘制工单第 49 刀）：表面多一格 bevel（倒角；2.1.0 存的没有 = 0）。2.1.0（2026-12-14，绘制工单第 34 刀）：表面多一格 show_textures（显示贴图；2.0.0 存的没有 = 开着）、marks.faces 多一个值 tint。2.0.0 的程序读到 tint = 那一格过不了检查、照默认。上一条：2.0.0（2026-12-11，改名施工）：键和取值照用语规范换过（headlight / quantized / standard、metallic、bloom、bezel、edge_style……），没有转换。上一条：   // 画风（画风工单第 2 刀）；1.2.0（2026-12-10）：存的画风带设备的名字、设备填的七块可以不写；屏幕拆成面板、像素形状、辉光、残影、壳。1.0.0、1.1.0 存的那一格过不了检查、不读（没有转换）
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },   // X 光（画风工单第 3 刀）
   { name: "paint_target", version: version(1, 1, 0), keys: [PAINT_TARGET, PAINT_LAYER] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）
 ]);
