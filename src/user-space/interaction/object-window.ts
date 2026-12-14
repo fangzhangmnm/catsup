@@ -63,7 +63,7 @@ export function openObjectWindow(d: ObjectWindowDeps): ObjectWindow {
   /** 上次看到的「现在在哪一层」。 */
   let layerSeen: readonly string[] | null = null;
 
-  /** 这一刻盯着的那一个。盯着的那一份部件不在了 = 照现在在的这一层（指针不动）。读不出场景、现在这一层走不通 = null。 */
+  /** 这一刻盯着的那一个。盯着的那一份部件不在了 = 照现在在的这一层（指针不动）。读不出场景 = null。现在在的这一层问 d.layerPath()（交互内核递的 active-path.ts 那一处读法，一定走得通）。 */
   function subject(): ObjectSubject | null {
     const sc = readEditorScene(doc.reader, scene);
     if (!sc) return null;

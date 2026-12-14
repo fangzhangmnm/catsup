@@ -1,6 +1,6 @@
 # 「现在在哪一层」只有一处读法
 
-> created 2026-12-14 by Claude Fable 5.2 · as-of v0.23.103 · 状态：第一刀做了（v0.23.103）；第二刀做了（2026-12-14，合进本地 main，没推、没升号）
+> created 2026-12-14 by Claude Fable 5.2 · as-of v0.23.103 · 状态：结案（2026-12-14）。第一刀做了（v0.23.103）；第二刀做了（合进本地 main，没推、没升号）；留一件给 Fable 审（末尾「留给 Fable 审的」）
 
 ## 事故
 
@@ -58,3 +58,10 @@ user：「好，思考一下这次事故揭露了什么比较深层次的问题 
 - 删掉的分支：`tools/` 里 `default-selection.ts`、`area-select.ts`、`hierarchy-items.ts`、`origin.ts`、`transform.ts`、`paint/brush.ts`、`preselect.ts`、`context-menu.ts`；`freeform/tools/` 里 `create.ts`、`erase.ts`、`extrude.ts`、`inset.ts`、`knife.ts`、`layer-points.ts`、`shrink-fatten.ts`。
 - 没动：`LastStepEdit.repeat` 的 `layer: Guid | null`（马后炮模块的口，不在 `ToolCtx` 里）；物件设置窗口自己的读法（注释里还写着「走不通」）；`kernel.ts` 第一刀那一句。
 - 验：`npm run typecheck` 过；`npm test`（一分钟那一档）1136 过、0 红、红线守卫过、画画内核 655 过；提交 = 分支 `active-path-2` 合进本地 main 的那一个（下一行）。
+- 提交：`fae57dce`（第二刀）。
+
+## 留给 Fable 审的（2026-12-14，user：「先不动，记账让fable审，也许其他地方要用到，或者是我可以留出来的，或者为了完备性」）
+
+- 马后炮「再做一次」（Shift+R）的口，`layer` 参数的类型还是「可以是空」：`LastStepEdit.repeat(values, layer: Guid | null)`（`src/user-space/tools/tool.ts`）、`last-step-edit.ts` 的 `repeat(layer)`、动作门 `ActionDeps.repeatLast`。第二刀之后唯一叫它的地方（动作门 `repeat.last`）传的一定有值，「是空」那一支走不到；各把工具的实现拿它和落定那一刻的那一层比，是空也只是交回「没有能做的」。
+  - 要 Fable 定的：收窄成 `Guid`，还是留着。留着的理由 user 提了三种：别的地方以后可能要用（不经动作门叫）；有意留出来的口；为了完备。
+- 物件设置窗口的注释照第一刀、第二刀改了（它问的「现在在哪一层」本来就是 `active-path.ts` 那一处读法），代码没动。
