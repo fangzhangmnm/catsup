@@ -144,6 +144,12 @@ export const OCEAN_TILE_CRESCENT: OceanTile = [
   "....LLLL........", "....LLLLL.......", ".....LLLLLL.....", ".....LLLLLLLL...",
   "......LLLLLLLLL.", "L........LLLLLLL", "LL.............L", ".LL.............",
 ];
+/** 把一块图块挪开 (dx, dy) 当成深一档的一层垫在下面（浅的盖住深的；user 12-15「下面加一个深的试一下。要错开」）。 */
+export const withDarkUnder = (tile: OceanTile, dx: number, dy: number): OceanTile => tile.map((row, y) => [...row].map((c, x) => {
+  if (c !== ".") return c;
+  const src = tile[(y - dy + 16) % 16]![(x - dx + 16) % 16];
+  return src === "L" ? "D" : ".";
+}).join(""));
 const tileMask = (tile: OceanTile, ch: string): string => tile.map((row) => [...row].reduce((m, c, x) => (c === ch ? m | (1 << x) : m), 0)).join(", ");
 /** 照一块图块做「海」的配方：天抄启程的草原，海面上平铺这块图块（mode 7 那种平面贴图：跟着透视走、最近邻取样）。
  *  size = 一块图块在海面上多大（眼睛离海面 1）。 */
@@ -180,25 +186,13 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
       return c;
     }
     // 海面的花纹：海面上按 size / 16 一格取整（mode 7 那种平面贴图：跟着透视走、最近邻取样）
-    // mipmap：一个像素在海面上盖住一块（fwG），在这块里按格取 n × n 个点（n 跟着盖住几格涨，最多 6），数一数每种颜色各占几成，
-    // 再用 4×4 的有序抖动（Bayer）按比例挑一种——一个像素永远是色板里的一格，不混出中间色（user 12-15「不能mipmap吗」「Mipmap不应该越狱色板哦」）。
-    vec2 g = gAll, fp = fwG / ${(size / 16).toFixed(5)};                          // 盖住几格（海面上的像素格）
-    int n = int(clamp(ceil(max(fp.x, fp.y)), 1.0, 6.0));
-    int cnt0 = 0, cnt1 = 0, cnt2 = 0, cnt3 = 0, cnt4 = 0;
-    for (int jy = 0; jy < 6; jy++) { if (jy >= n) break;
-      for (int jx = 0; jx < 6; jx++) { if (jx >= n) break;
-        vec2 jit = vec2(h2(g + vec2(float(jx), float(jy))), h2(g.yx + vec2(float(jy), float(jx)) + 3.1));
-        vec2 gs = g + (n == 1 ? vec2(0.0) : (vec2(float(jx), float(jy)) + jit) / float(n) - 0.5) * fwG;
-        int w = wave(ivec2(floor(gs / ${(size / 16).toFixed(5)})));
-        if (w == 1) cnt1++; else if (w == 2) cnt2++; else if (w == 3) cnt3++; else if (w == 4) cnt4++; else cnt0++;
-      }
-    }
-    ivec2 bp = ivec2(int(gl_FragCoord.x) / 3, int(gl_FragCoord.y)) & 3;           // 4×4 Bayer 横向拉长三倍：点亮的连成横着的短线，远处读成一道道闪光（user 12-15「也许抖动你得用另外一种pattern，或者想一下你当时是怎么画远景的海的」）
-    int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-    float t = (float(bayer[bp.y * 4 + bp.x]) + 0.5) / 16.0 * float(n * n);
-    int pick = 0;
-    if (t < float(cnt1)) pick = 1; else if (t < float(cnt1 + cnt2)) pick = 2; else if (t < float(cnt1 + cnt2 + cnt3)) pick = 3; else if (t < float(cnt1 + cnt2 + cnt3 + cnt4)) pick = 4;
-    if (pick == 2) c = rgb(232, 244, 255); else if (pick == 1) c = rgb(120, 168, 248); else if (pick == 3) c = c * 0.86; else if (pick == 4) c = mix(c, rgb(120, 168, 248), 0.3);
+    // mipmap：不平均、不抖动。远处还是同一块图块、照样最近邻，只是图块在海面上跟着距离放大，
+    // 让一个图块像素在屏幕上约等于 0.9 个像素；放大按 1.25 倍一档（不是 1/2 一档），一档和一档之间变化小
+    // （user 12-15「mipmap换一个思路，不放缩……同比例或者稍微缩一点点的，而不是缩1/2的，然后Nearest的mipmap缩」）。
+    float texel = ${(size / 16).toFixed(5)}, fp = max(fwG.x, fwG.y) / texel;     // 一个屏幕像素盖住几个图块像素
+    float level = fp <= 0.9 ? 0.0 : ceil(log(fp / 0.9) / log(1.25));
+    int w = wave(ivec2(floor(gAll / (texel * pow(1.25, level)))));
+    if (w == 2) c = rgb(232, 244, 255); else if (w == 1) c = rgb(120, 168, 248); else if (w == 3) c = c * 0.86; else if (w == 4) c = mix(c, rgb(120, 168, 248), 0.3);
     return c;
   }`,
 });
@@ -243,5 +237,5 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
     }` });
 /** 深蓝的海路的海面：两层 Voronoi 的光纹（user 12-15「波浪果然不行，但光纹能撑得住」；之前试过两层连续水纹、线宽 2 格，看上去凹凸不平）。 */
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0);
-/** 对比用：同一片海，海面换成照宝可梦量出来的月牙图块（OCEAN_TILE_CRESCENT；user 12-15「波浪抢救一下」「每个tile一个月牙」）。 */
-export const PIXEL_OCEAN_WAVES: EnvRecipe = oceanRecipe(OCEAN_TILE_CRESCENT, 1.0, "envPixelOceanWaves");
+/** 对比用：同一片海，海面换成照宝可梦量出来的月牙图块，下面垫一层挪开半块的深月牙（OCEAN_TILE_CRESCENT；user 12-15「波浪抢救一下」「每个tile一个月牙」）。 */
+export const PIXEL_OCEAN_WAVES: EnvRecipe = oceanRecipe(withDarkUnder(OCEAN_TILE_CRESCENT, 8, 8), 1.0, "envPixelOceanWaves");
