@@ -73,6 +73,8 @@ export const DEVICES: readonly Device[] = [
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
+  { id: "lowrez64", category: "retro", name: "LowRez64", note: "64×64 的画面放在现代的屏上：只是像素大，不加面板效果、颜色不限档；壳是一个普通的 Windows 窗口边框（白边、小圆角，外面一圈中灰；不画标题栏。圆角也让屏里四边不压暗：方角的壳会照「屏嵌在机身里」压暗）（LowRezJam 的规格；user 12-15「只不过是用现代的屏」「壳可以模拟一个windows窗体，但是不要做的太复杂，就是普通的边框」）", fill: {
+    tones: { levels: null, bits_per_channel: null }, pixel: fixed(64, 64, 3), panel: { kind: "none" }, cell: NO_GAP, bloom: null, ghost_seconds: 0, shell: { bezel: "#ffffff", body: "#bdbdbd", depth: 0, corner: 0.008 } } },
   { id: "lcd1602", category: "embedded", name: "1602 液晶", note: "16 个字 × 2 行的字符液晶模块：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃；黄绿玻璃、两档", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
     bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
