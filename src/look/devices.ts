@@ -75,9 +75,12 @@ export const DEVICES: readonly Device[] = [
   { id: "gb", category: "console", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
     tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f", dot: null }, cell: { shape: "square", gap: 0.1 },
     bloom: null, ghost_seconds: 0.06, shell: { bezel: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },
-  { id: "gba", category: "console", name: "GBA", note: "240×160 彩色反射屏，没有背光、偏暗偏灰，15 位色", fill: {
-    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "reflective_color", tint: "#ccc9bd", black: 0.05 }, cell: { shape: "square", gap: 0.12 },
-    bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0.45 } } },
+  // GBA 照 SP 背光版（AGS-101）画（2026-12-14，Claude Opus 5.5；user 12-14「真机的暗、灰没必要照搬，好看优先」「背光版」）：
+  // 原来照原版没有光的反射屏、在「台灯下」画，暖色偏色 #ccc9bd 是实验室 10-27 照那个设想加的，没有来源（反射屏的样子还在屏的配色「GBA 原版（台灯下）」）。
+  // 黑抬 0.03 = 背光漏一点（有人说 AGS-101 的黑不够黑）；背光板不均匀没做（屏幕和画风工单第 42 件）；偏冷没做（带背光的面板没有偏色这一格）。
+  { id: "gba", category: "console", name: "GBA", note: "240×160 带背光的液晶（照 SP 背光版），15 位色", fill: {
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "backlit", saturation: 1, black: 0.03, vignette: 0 }, cell: { shape: "square", gap: 0.12 },
+    bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0 } } },
   { id: "nds", category: "console", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
     tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1 }, cell: { shape: "square", gap: 0.12 },
     bloom: null, ghost_seconds: 0.02, shell: { bezel: "#232327", body: "#cfd0d6", depth: 0 } } },
