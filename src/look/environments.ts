@@ -7,7 +7,7 @@
 // 用户看得到的名字、提示不点作品的名字，只点出那个年代（user 12-15「pokemon你看一下怎么避讳，但是能点出nostagia」）。
 // 推荐色（网格色、选中色）跟着天走，不跟画风的叶子走：网格压在什么上面、选中色会不会和背景撞，看的是天和地。
 // 加一个环境预设 = 下面表里加一行；画风模板写 environment_preset: "<id>"、不写这三格。
-import { ENGINE_PLAIN_LOOK, type LookEnvironment, type LookLighting, type LookMarks } from "../minccino/index.ts";
+import { ENGINE_PLAIN_LOOK, ENV_RECIPES, type LookEnvironment, type LookLighting, type LookMarks } from "./check.ts";   // 引擎的东西经 check.ts 那条现成的 import 拿（翻译层的户口）
 
 /** 一个环境预设填的三格（和 ENV_BLOCKS 一一对上）。 */
 export interface EnvironmentFill { readonly lighting: LookLighting; readonly environment: LookEnvironment; readonly marks: LookMarks }
@@ -38,4 +38,6 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
 ];
 export const environmentFill = (id: string): EnvironmentFill | null => ENVIRONMENTS.find((e) => e.id === id)?.fill ?? null;
+/** 一张天的名字（涂装车间里配方的 name；不认识 = id）。 */
+export const skyName = (recipe: string): string => (ENV_RECIPES as Record<string, { name: string }>)[recipe]?.name ?? recipe;
 export const environmentName = (id: string): string => ENVIRONMENTS.find((e) => e.id === id)?.name ?? id;
