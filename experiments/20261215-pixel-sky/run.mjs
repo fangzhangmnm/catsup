@@ -33,7 +33,9 @@ const ids = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(E
 // 八个视角：俯视（工作台默认）、稍抬、平视、仰看；各两个方向
 const DIR = { x: 0.9, y: -1.4, z: 1.0 }, L = Math.hypot(DIR.x, DIR.y, DIR.z);
 const pitch0 = -Math.asin(DIR.z / L) * 180 / Math.PI, yaw0 = Math.atan2(-DIR.y, -DIR.x) * 180 / Math.PI;
-const VIEWS = [[pitch0, yaw0, "默认俯视"], [pitch0, yaw0 + 150, "默认俯视·转 150°"], [-10, yaw0, "稍抬"], [-10, yaw0 + 150, "稍抬·转 150°"],
+// HEADINGS=1：换成同一个俯仰角（默认俯视；PITCH=-10 之类可改）转一圈的八个朝向，每 45° 一张（user 12-15「得看一下不同heading的效果」）
+const HEADING_PITCH = process.env.PITCH ? Number(process.env.PITCH) : pitch0;
+const VIEWS = process.env.HEADINGS ? [0, 45, 90, 135, 180, 225, 270, 315].map((h) => [HEADING_PITCH, yaw0 + h, `朝向 +${h}°`]) : [[pitch0, yaw0, "默认俯视"], [pitch0, yaw0 + 150, "默认俯视·转 150°"], [-10, yaw0, "稍抬"], [-10, yaw0 + 150, "稍抬·转 150°"],
   [0, yaw0, "平视"], [0, yaw0 + 150, "平视·转 150°"], [18, yaw0, "仰看"], [18, yaw0 + 150, "仰看·转 150°"]];
 const EYE_H = 4 * DIR.z / L;
 

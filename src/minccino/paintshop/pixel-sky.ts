@@ -182,13 +182,17 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
 /** 连续的水纹（照宝可梦地图上的水：一道道浅一档的细线，形状是 y = x + sin x 那种一段平一段陡的斜 S，整片连续；user 12-15「宝可梦那种是连续的」
  *  「关键是y=x+sinx大概这样（但是xy对称的）」）。u = x + y、v = y − x：一族等距的线 v = A·sin(2πu/λ) + n·P；x、y 对调 = 这一族平移半个周期，所以 x y 对称。
  *  线一格粗：这一格的中心离曲线不到半格就点亮（user 12-15「先把curvy的弄一下」：之前按邻格隔没隔着线点亮，拐角成了台阶）。 */
-export const oceanWaves = (A: number, lambda: number, P: number): OceanPattern => ({ glsl: /* glsl */`
+/** dark = 浅线下面再垫一道深一档的线，沿 v 挪开多少格（0 = 不垫；user 12-15「下面是不是也可以做一层深的」）。 */
+export const oceanWaves = (A: number, lambda: number, P: number, dark = 0): OceanPattern => ({ glsl: /* glsl */`
     int wave(ivec2 qi) {
       vec2 q = vec2(qi) + 0.5;
       float k = 6.2831853 / ${lambda.toFixed(3)}, s = ${A.toFixed(3)} * k * cos(k * (q.x + q.y));
       float f = (q.y - q.x) - ${A.toFixed(3)} * sin(k * (q.x + q.y));
       float fm = mod(f + ${(P / 2).toFixed(3)}, ${P.toFixed(3)}) - ${(P / 2).toFixed(3)};   // 到最近一条线（沿 v 量）
       float grad = sqrt(2.0 + 2.0 * s * s);                                        // |∇f|：把沿 v 的差换成到曲线的距离
-      return abs(fm) / grad < 0.5 ? 1 : 0;                                         // 离曲线半格以内 = 线上：一格粗、弯是顺的
+      if (abs(fm) / grad < 0.5) return 1;                                         // 离曲线半格以内 = 线上：一格粗、弯是顺的
+      ${dark ? `float fd = mod(f - ${dark.toFixed(3)} + ${(P / 2).toFixed(3)}, ${P.toFixed(3)}) - ${(P / 2).toFixed(3)};   // 浅线下面垫一道深一档的线（沿 v 挪开一点）
+      if (abs(fd) / grad < 0.5) return 3;` : ""}
+      return 0;
     }` });
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(OCEAN_TILE_DASHES);

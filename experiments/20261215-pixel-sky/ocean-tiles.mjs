@@ -33,6 +33,8 @@ export const VARIANTS = (process.env.ONLY ? (v) => v.filter((x) => process.env.O
   ["ocean_c2", oceanWaves(5, 36, 12), 1.0],
   ["ocean_c3", oceanWaves(3, 28, 10), 1.0],
   ["ocean_c4", oceanWaves(3, 24, 10), 1.0],
+  ["ocean_c1d", oceanWaves(4, 40, 12, 1.4), 1.0],
+  ["ocean_c2d", oceanWaves(5, 36, 12, 1.4), 1.0],
   ["ocean_v1", voronoi(9, 12, 0.5), 1.0],
   ["ocean_v2", voronoi(12, 16, 0.5), 1.5],
 ]);
