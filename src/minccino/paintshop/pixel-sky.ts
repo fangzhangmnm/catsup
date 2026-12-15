@@ -225,9 +225,13 @@ const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>, cloud: OceanPale
           }
           if (A > 0.0) {
             vec3 comp = mix(c, vec3(1.0), A);                                      // 合成：天色往白里合
-            vec3 pal[3] = vec3[3](c, ${glslRgb(cloud[2])}, ${glslRgb(cloud[0])});   // 天色 + 云的暗面、受光；不用中间色（和受光白太像，两种白交替很碎；user「关键是两种白的问题」）
+            // 候选 = 天色 + 云的暗面、中间色、受光白；前半段不用受光白：头上浓，合成结果正好卡在受光白和中间色之间、逐像素来回跳 = 碎；
+            // 后半段两种白都要（v0.23.163 的尾巴「很舒服」）（user 12-15「后面一半需要两种白的，会不会反而是受光白的问题。是前面碎」）
+            float pt = clamp((k1 - kphi) / (k1 - k0), 0.0, 1.0);
+            vec3 pal[4] = vec3[4](c, ${glslRgb(cloud[2])}, ${glslRgb(cloud[1])}, ${glslRgb(cloud[0])});
+            int nPal = pt < 0.5 ? 3 : 4;
             vec3 bestc = c; float bd = 1e9;
-            for (int m = 0; m < 3; m++) { vec3 e3 = comp - pal[m]; float dd = dot(e3, e3); if (dd < bd) { bd = dd; bestc = pal[m]; } }
+            for (int m = 0; m < 4; m++) { if (m >= nPal) break; vec3 e3 = comp - pal[m]; float dd = dot(e3, e3); if (dd < bd) { bd = dd; bestc = pal[m]; } }
             c = bestc;                                                             // 映射到色板里最近的一格
           }
         }
