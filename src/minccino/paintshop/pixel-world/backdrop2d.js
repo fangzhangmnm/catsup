@@ -13,7 +13,7 @@
 //
 // 天的数据（和实验室 skies/*.js 一样的 JSON；字段的意思见各个天的文件和 CHANGELOG）：
 //   sky:    { kind: "bands", bands: [{ above, color }], rest, line?: { below, color } } | { kind: "gradient", from, to, span, gamma }
-//   clouds: null | { kind: "classic", seed, count, coverage, base, style?: "classic", scale, big?, bumps, jitter, squash, tallChance, neck, growth, tropopause, anvil, anvilSkew, colors: [亮, 中, 暗], litReach, midReach }
+//   clouds: null | { kind: "classic", zoom?（云再放大几倍，默认 1）, seed, count, coverage, base, style?: "classic", scale, big?, bumps, jitter, squash, tallChance, neck, growth, tropopause, anvil, anvilSkew, colors: [亮, 中, 暗], litReach, midReach }
 //   ground: { kind: "meadow", sea, shore, grass, tufts2d? } | { kind: "flat_sea", horizon, bands: [{ below, color }], rest, sparkle?, glints?, rim? } | { kind: "gradient", near, far, span, gamma }
 //   glow?:  { halo: { color, strength, width }, core: { color, width, sharpness } }
 (function () {
@@ -97,6 +97,10 @@ function bake(spec, size) {
   // 缩放：参考屏的坐标 = 真的角度 × s。一圈 N 格云、周期 P（参考坐标），s = P ÷ 2π（≈ 1 ÷ k）
   const N = C ? Math.max(1, Math.round(C.count / k)) : 1, P = C ? N * (TAU / C.count) : TAU / k, s = P / TAU;
   const wrap = (d) => d - P * Math.floor((d + P / 2) / P);
+  // 云自己再放大 zoom 倍（user「要不还是用大的，真的很impressive，其实这个就是一开始做3d的初衷就是压到头上的很近的云」）：
+  //   云的坐标单独缩放，一圈 Nc 格、周期 Pc；碎光、小花、色带不跟着放大
+  const Z = C ? C.zoom ?? 1 : 1, Nc = C ? Math.max(1, Math.round(C.count / (k * Z))) : 1, Pc = C ? Nc * (TAU / C.count) : TAU, sc = Pc / TAU;
+  const wrapC = (d) => d - Pc * Math.floor((d + Pc / 2) / Pc);
   // 天
   const sky = S.kind === "gradient" ? { grad: [hex(S.from), hex(S.to), S.span, S.gamma] } : { above: S.bands.map((b) => b.above), col: S.bands.map((b) => hex(b.color)), rest: hex(S.rest), line: S.line ? [S.line.below, hex(S.line.color)] : null };
   const skyAt = (e) => {
@@ -150,7 +154,7 @@ function bake(spec, size) {
   }
   const rim = G.rim ? [G.rim.top, G.rim.jag[0], G.rim.jag[1], G.rim.freq[0], G.rim.freq[1], hex(G.rim.color)] : null;
   // 云：一列（同一个方位）只查附近的几朵；仰角在云的上下界之外不查
-  const clouds = C ? layout(C, N) : [], cc = C ? C.colors.map(hex) : [];   // [亮, 中, 暗]
+  const clouds = C ? layout(C, Nc) : [], cc = C ? C.colors.map(hex) : [];   // [亮, 中, 暗]
   const L = [-0.6 / Math.hypot(0.6, 1), 1 / Math.hypot(0.6, 1)];
   let maxR = 0, eLo = Infinity, eHi = -Infinity;
   for (const cl of clouds) { eLo = Math.min(eLo, cl.e0); for (const c of cl.circ) { maxR = Math.max(maxR, c[2]); eHi = Math.max(eHi, c[1] + c[2] * Math.max(1, c[3] || 1)); } }
@@ -158,9 +162,9 @@ function bake(spec, size) {
   const field = (x, y, near) => {   // 带符号的距离（< 0 = 在云里）、这一点归哪个圆（埋得最深的那个）的半径
     let d = 1e3, deep = 0, own = 0;
     for (const cl of near) {
-      if (Math.abs(wrap(x - cl.cx)) > cl.half + 0.05) continue;
+      if (Math.abs(wrapC(x - cl.cx)) > cl.half + 0.05) continue;
       let dc = 1e3;
-      for (const c of cl.circ) { const sy = c[3] > 0 ? c[3] : 1, dx = wrap(x - c[0]), dy = (y - c[1]) / sy, di = (Math.hypot(dx, dy) - c[2]) * Math.min(sy, 1);
+      for (const c of cl.circ) { const sy = c[3] > 0 ? c[3] : 1, dx = wrapC(x - c[0]), dy = (y - c[1]) / sy, di = (Math.hypot(dx, dy) - c[2]) * Math.min(sy, 1);
         if (di < dc) dc = di; if (-di > deep) { deep = -di; own = c[2] * Math.min(sy, 1); } }
       dc = Math.max(dc, cl.e0 - y);
       if (cl.top > 0) dc = Math.max(dc, y - cl.top - 0.004);
@@ -182,12 +186,14 @@ function bake(spec, size) {
   for (let col = 0; col < W; col++) {
     const ph = ((col + 0.5) / W - 0.5) * TAU, az = Math.atan2(-Math.cos(ph), Math.sin(ph)), x = az * s;
     near.length = 0;
-    for (const cl of clouds) if (Math.abs(wrap(x - cl.cx)) <= cl.half + 0.05 + reach) near.push(cl);
+    const xc = az * sc;   // 云的坐标
+    for (const cl of clouds) if (Math.abs(wrapC(xc - cl.cx)) <= cl.half + 0.05 + reach) near.push(cl);
     for (let row = 0; row < H; row++) {
       const th = (row + 0.5) / H * Math.PI, ea = Math.PI / 2 - th, e = ea * s;   // ea = 真的仰角，e = 参考屏上的
       let c = ea >= 0 ? skyAt(e) : groundAt(x, e);
       if (rim && ea >= 0 && e < rim[0] + rim[1] * h1i(x * rim[3]) + rim[2] * h1i(x * rim[4])) c = rim[5];   // 云海的锯齿顶
-      if (ea > 0 && near.length && e >= eLo - 0.01 && e <= eHi + reach) { const t = tone(x, e, near); if (t >= 0) c = cc[2 - t]; }
+      const ec = ea * sc;
+      if (ea > 0 && near.length && ec >= eLo - 0.01 && ec <= eHi + reach) { const t = tone(xc, ec, near); if (t >= 0) c = cc[2 - t]; }
       if (glow) { const a = Math.abs(e); c = mix(c, glow.hc, glow.hs * Math.exp(-a / glow.hw)); c = mix(c, glow.cc, Math.exp(-Math.pow(a / glow.cw, glow.cs))); }
       const o = (row * W + col) * 4;
       out[o] = Math.round(c[0] * 255); out[o + 1] = Math.round(c[1] * 255); out[o + 2] = Math.round(c[2] * 255); out[o + 3] = 255;

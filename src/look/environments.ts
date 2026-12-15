@@ -47,16 +47,6 @@ export const SKY = { recipe: "sky_sea", amount: 1, exposure: 0.9, sun_azimuth_de
 const seaSky = (sky: { readonly amount: number; readonly exposure: number }): LookEnvironment => ({ kind: "override", background: "#ffffff", sky: { ...SKY, ...sky }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } });
 
 export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string; readonly note: string; readonly fill: EnvironmentFill }[] = [
-  { id: "pixel_meadow", name: "启程的草原（像素）", note: "像素掌机年代开场画面那种：出发的那片草原，远处一条海、一档档的浅蓝天和积云；平光；网格是深一档的草绿", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_meadow", "#688c5c"), marks: SKY_BLUE_MARKS } },
-  { id: "pixel_cloud_sea", name: "云海之上（像素）", note: "像素掌机年代标题画面那种：飞在云海上面，蓝天、云柱和一整片云海；平光；网格蓝灰、选中暖橙（tentative）", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", "#8496b8"), marks: WARM_ORANGE_MARKS } },
-  { id: "pixel_ocean", name: "深蓝的海路（像素）", note: "像素掌机年代的海路那种：深蓝、开阔；头顶深蓝、云的暗面蓝灰，海面是一块块月牙的波浪；平光；网格浅一档的蓝、选中暖橙（tentative）", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_ocean", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
-  { id: "pixel_island", name: "夏天的海岛（像素）", note: "热带浅水沙滩那种（岛先不做）：亮晴的天、厚的白积云，海近处透亮的青绿、往远处变蓝，海面是两层光纹（像水底的焦散）；平光；网格深一档的青绿、选中暖橙（tentative）", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_island", "#3aa6a8"), marks: WARM_ORANGE_MARKS } },
-  { id: "pixel_y2k_silver", name: "Y2K 银白（像素）", note: "两千年代中期双屏掌机开机画面那种：白到银蓝的天、地平线一道白光、淡银灰的地面；平光；网格是深一档的银蓝、选中亮天蓝（tentative）", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
   // 2026-12-15 从 Shader 实验室取货（pixel-sky-v0.3.27，user「搬一下几个2d的，然后gba是草原2d，nds是y2k」「也搬一个tentative的3d海路」）：
   // 2D = 一块背景板（方位角 × 仰角，没有透视、不往地上投）；推荐色照同一个天原来那一行
   { id: "pixel_meadow_2d", name: "启程的草原（像素 2D）", note: "启程的草原的背景板版：云都坐在同一个仰角上、平底鼓包；地上碎草和小花，没有透视；平光；网格深一档的草绿", fill: {

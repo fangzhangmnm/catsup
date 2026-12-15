@@ -1,4 +1,4 @@
-// paintshop/pixel-world/skies.ts —— 从 Shader 实验室 pixel-sky 取货的天（标签 pixel-sky-v0.3.32，skies/*.js 原样转成数据；改这里 = 改实验室那边、重新取货）。
+// paintshop/pixel-world/skies.ts —— 从 Shader 实验室 pixel-sky 取货的天（标签 pixel-sky-v0.3.33，skies/*.js 原样转成数据；改这里 = 改实验室那边、重新取货）。
 // created 2026-12-15 by Claude Opus 5.5（user：「catsup 天空盒收一下货……就搬一下几个2d的」「也搬一个tentative的3d海路」）。键 = 实验室里的 id。
 export const LAB_SKIES: Readonly<Record<string, object>> = {
  "pixel_meadow_2d": {
@@ -136,6 +136,7 @@ export const LAB_SKIES: Readonly<Record<string, object>> = {
   },
   "clouds": {
    "kind": "classic",
+   "zoom": 2.2,
    "seed": 7,
    "coverage": 0.7,
    "count": 22,

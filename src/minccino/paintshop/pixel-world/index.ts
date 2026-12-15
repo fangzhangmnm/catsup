@@ -1,4 +1,4 @@
-// paintshop/pixel-world/ —— 从 Shader 实验室取货的像素天：2D 背景板（标签 pixel-sky-v0.3.32）。
+// paintshop/pixel-world/ —— 从 Shader 实验室取货的像素天：2D 背景板（标签 pixel-sky-v0.3.33）。
 // created 2026-12-15 by Claude Opus 5.5（user：「catsup 天空盒收一下货……就搬一下几个2d的」；同一晚「能不能收成深模块、窄接口收，做」「可以考虑连显卡都不用……这样更自由好些」「三维里面3d拿掉」）。
 //
 // backdrop2d.js = 实验室 pixel-sky/backdrop2d.js 原样拷来（只把 window 换成 globalThis，node 里也能跑），一个深模块、一个口：
