@@ -24,22 +24,28 @@ user：「catsup 设计一下，这个你觉得算材质还是贴图，我觉得
 ```json
 "color": {
   "image": { "own": "<GUID>" }, "uv": "UVMap",
-  "supersampling": 4, "downsample_filter": "box",
+  "downsample_factor": 4, "downsample_filter": "box",
   "mag_filter": "nearest", "min_filter": "linear_mipmap_linear",
   "wrap_s": "clamp_to_edge", "wrap_t": "clamp_to_edge"
 }
 ```
 
-- 定义改一句：uv 的数 = 这一行的输出贴图的 texel 坐标；图的像素 = texel × `supersampling`。倍数为 1 时和 1.1.0 一样，所以升 minor。
-- `supersampling`：不小于 1 的整数；图的宽、高要能被它整除（绘制系统查，不整除 = 这一行不交）。
+- 定义改一句：uv 的数 = 这一行的输出贴图的 texel 坐标；图的像素 = texel × `downsample_factor`。倍数为 1 时和 1.1.0 一样，所以升 minor。
+- `downsample_factor`：不小于 1 的整数；图的宽、高要能被它整除（绘制系统查，不整除 = 这一行不交）。
 - `downsample_filter`：`box` / `nearest`（取块里第 ⌊N/2⌋ 行、第 ⌊N/2⌋ 列，照 WeebPaint 的公式）。
 - `mag_filter`：`nearest` / `linear`；`min_filter`：再加四个带 mipmap 的；`wrap_s`、`wrap_t`：`clamp_to_edge` / `repeat` / `mirrored_repeat`。
 - 新建的那一下全部明写（1、`box`、`linear`、`linear_mipmap_linear`、`clamp_to_edge` × 2）；不带图的行不写这几格。
 - 输出贴图是这一行的 derived data，不进文件；导出 = 输出贴图 → defringe。
 
+- **名字**：`downsample_factor`、`downsample_filter`（user 问「为什么一个叫supersampling一个叫downsample filter，好奇怪哈哈哈」，Opus 提这一对：同一个名词开头、和 `mag_filter`、`min_filter` 并排）。user：「downsample_factor 和 downsample_filter 可以」。
+- **扁平的论证**（user：「然后扁平没问题对吧，论证一下」）：值得包一层只有三种情况——这一组被几处按引用共用（glTF 的 `samplers[]`）、这一组整个被盖掉整个继承、这一组有自己的号；三样都不成立（覆盖以整个 property 为单位，号在 `image_mapping` 的 `_version`）。界面上摆成一组是界面的事。wrap 两个轴互相独立。user 回的是「可以」「定了对吧」。
+- 图上一样不加；核对过，图上现在只有 `name`、`color_settings` 和像素内容。
+
+**状态（12-14）：定了，没施工。** 契约写进 `../20261209-paint-data-contract.md` 第三节末尾；刀 = 绘制工单第 54–56 刀。
+
 ## 没定的
 
-- 四个新名字还要照用语规范过一遍（`supersampling` 取 SSAA 的叫法；S/T 还是 U/V）。
+- wrap 的键用 S/T（照 GL、glTF）还是 U/V，没对过用语规范。
 - 图集开 mipmap，往下几级相邻的 chart 会互相渗色（margin 大约要 2 的级数次方个 texel）；margin 默认值照旧是 1。
 - 在 `repeat` 的图上画一笔，一格归好几个 face（欠账）。
 - 显示这一路先走 CPU 缩再上传，还是等显卡版（施工那一刀定）。
