@@ -302,26 +302,19 @@ ${k.neck === "twin" ? `      // 第一个脖子 = 两股上升气流：从底座
         // 砧有方向：顺着高空风往一侧伸出去，越往下风越薄、收成尖；迎风那一侧只稍微探出一点（user 12-15「砧是有一个方向的而不是均匀的……对称的砧反而都是灾难型的吧」）
         float sk = ${k.anvilSkew.toFixed(2)};                                       // 砧的偏向 −1..1：−1 = 全往左、0 = 对称、+1 = 全往右（user 12-15「为什么不用-1 - 1」）
         float wd = sk < 0.0 ? -1.0 : 1.0, sym = 1.0 - abs(sk);
-        float u = (q.x - topX) * wd / topW;                                          // 沿下风方向量（以团的半宽为单位）
         float reach = 2.0 + 1.6 * ${k.anvil.toFixed(2)};                             // 往下风伸多远
         float up = mix(0.6, reach, sym);                                             // 迎风一侧伸多远：偏到底 = 只探出 0.6 个半宽、0 = 和下风一样（对称）
-        float t = u < 0.0 ? clamp(-u / up, 0.0, 1.0) * sym : clamp(u / reach, 0.0, 1.0);
-        float hh = topW * 0.36 * mix(1.0, 0.6, t);                                   // 越往外越薄，但有最小厚度（末端是中间的 60%，user「砧末端不应该这么细还是有一个最小膨胀度的」）
-        float cy = HT - topW * 0.36 + topW * 0.45 * t * t;                           // 越往下风中线越往上飘（user「应该往上飘吧」）
-        float ax = u < 0.0 ? -u / up : u / reach;
-        // 胶囊形：中段按当地厚度 hh，两头是半径 hh 的圆头（椭圆的两头一定收尖，user「砧末端不应该这么细」）
-        float a = (q.x - topX) * wd;                                                 // 沿下风的有符号距离（世界单位）
-        float ex = a > 0.0 ? a - (reach * topW - hh) : -a - (up * topW - hh);
-        anv = length(vec2(max(ex, 0.0), q.y - cy)) - hh;
-        // 下沿不规则地往下鼓：沿砧的长度挂一串团，位置、大小随机，大小跟着那一段的厚度（user 12-15「砧 应该有不规则往下膨胀的，而不是一条很光滑的stroke」）
+        // 砧 = 一串宽而低、互相重叠的扁椭圆（粒子的范式，和云体一样拿图元凑；user 12-15「不是加，而是和云体一样，砧也用这个凑」）：
+        // 从迎风端排到下风端，中线越往下风越往上飘，厚度往外渐薄（最薄 60%），每个的位置、大小随机；上下沿都是一团团的，末端自然圆头。
         float aL = -up * topW, aR = reach * topW;
-        for (int j = 0; j < 10; j++) { float fj = float(j), sj = i * 17.3 + fj * 2.9;
-          float aj = mix(aL, aR, (fj + 0.5 + (h1(sj) - 0.5) * 0.6) / 10.0);
+        for (int j = 0; j < 12; j++) { float fj = float(j), sj = i * 17.3 + fj * 2.9;
+          float aj = mix(aL, aR, (fj + 0.5 + (h1(sj) - 0.5) * 0.5) / 12.0);
           float tj = aj > 0.0 ? clamp(aj / aR, 0.0, 1.0) : clamp(-aj / (up * topW), 0.0, 1.0) * sym;
-          float hj = topW * 0.36 * mix(1.0, 0.6, tj);
-          float cyj = HT - topW * 0.36 + topW * 0.45 * tj * tj;
-          float rj = hj * (0.6 + 0.6 * h1(sj + 1.3));
-          if (h1(sj + 4.1) < 0.75) anv = min(anv, length(q - vec2(topX + wd * aj, cyj - hj * (0.7 + 0.7 * h1(sj + 2.7)))) - rj);   // 团的中心在砧下沿以下，鼓得出来
+          float hj = topW * 0.36 * mix(1.0, 0.6, tj);                                // 这一段的半厚
+          float cyj = HT - topW * 0.36 + topW * 0.45 * tj * tj;                      // 中线往上飘
+          float rx = hj * (1.4 + 0.8 * h1(sj + 1.3)), ry = hj * (0.75 + 0.35 * h1(sj + 5.9));
+          vec2 ce = vec2(topX + wd * aj, cyj + (h1(sj + 2.7) - 0.6) * hj * 0.6);
+          anv = min(anv, (length((q - ce) / vec2(rx, ry)) - 1.0) * ry);
         }
       }
       d = max(d, q.y - HT);                                                         // 塔顶削平（砧在后面并上，可以往上飘过对流层顶）
