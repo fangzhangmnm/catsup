@@ -22,13 +22,18 @@ const pixelSky = (recipe: string, grid: string | null): LookEnvironment => ({ ki
  *  还是蓝，从线稿那套偏青的浅蓝挪到更饱和、偏群青的蓝，和像素天的浅蓝天 #78c8f8 拉开；15 位色量化后几档仍分得开。 */
 const SKY_BLUE_MARKS: LookMarks = { ...P.marks, face_selected: "#5a7cf0", face_active: "#3c5ce0", face_hover: "#a8b8f8", edge_selected: "#2038c0", edge_active: "#5a7cf0", point_selected: "#2038c0", point_active: "#5a7cf0" };
 
+/** 云海的选中色（tentative，user 12-15「先tentative看你说的。我进app试」）：天是深蓝、地是白云，蓝色系怎么选都和天撞，换成暖橙（和蓝天互补，白云上也显眼）。 */
+const WARM_ORANGE_MARKS: LookMarks = { ...P.marks, face_selected: "#f08a3c", face_active: "#e0661c", face_hover: "#f8c090", edge_selected: "#c85a14", edge_active: "#f08a3c", point_selected: "#c85a14", point_active: "#f08a3c" };
+/** NDS 银白的选中色（tentative，同上）：银白的底几乎没有颜色，用那一代掌机系统菜单的亮天蓝。 */
+const BRIGHT_SKY_MARKS: LookMarks = { ...P.marks, face_selected: "#48a8f0", face_active: "#1e88e0", face_hover: "#a8d8f8", edge_selected: "#1068c0", edge_active: "#48a8f0", point_selected: "#1068c0", point_active: "#48a8f0" };
+
 export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string; readonly note: string; readonly fill: EnvironmentFill }[] = [
   { id: "pixel_meadow", name: "启程的草原（像素）", note: "像素掌机年代开场画面那种：出发的那片草原，远处一条海、一档档的浅蓝天和积云；平光；网格是深一档的草绿", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_meadow", "#688c5c"), marks: SKY_BLUE_MARKS } },
-  { id: "pixel_cloud_sea", name: "云海之上（像素）", note: "像素掌机年代标题画面那种：飞在云海上面，蓝天、云柱和一整片云海；平光；网格色还没定（照引擎推）", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", null), marks: SKY_BLUE_MARKS } },
-  { id: "pixel_y2k_silver", name: "Y2K 银白（像素）", note: "两千年代中期双屏掌机开机画面那种：白到银蓝的天、地平线一道白光、淡银灰的地面；平光；网格是深一档的银蓝", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: SKY_BLUE_MARKS } },
+  { id: "pixel_cloud_sea", name: "云海之上（像素）", note: "像素掌机年代标题画面那种：飞在云海上面，蓝天、云柱和一整片云海；平光；网格蓝灰、选中暖橙（tentative）", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", "#8496b8"), marks: WARM_ORANGE_MARKS } },
+  { id: "pixel_y2k_silver", name: "Y2K 银白（像素）", note: "两千年代中期双屏掌机开机画面那种：白到银蓝的天、地平线一道白光、淡银灰的地面；平光；网格是深一档的银蓝、选中亮天蓝（tentative）", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
 ];
 export const environmentFill = (id: string): EnvironmentFill | null => ENVIRONMENTS.find((e) => e.id === id)?.fill ?? null;
 export const environmentName = (id: string): string => ENVIRONMENTS.find((e) => e.id === id)?.name ?? id;
