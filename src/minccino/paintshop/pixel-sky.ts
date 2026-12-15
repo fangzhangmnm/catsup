@@ -139,7 +139,7 @@ export const OCEAN_TILE_DASHES: OceanTile = [
 const tileMask = (tile: OceanTile, ch: string): string => tile.map((row) => [...row].reduce((m, c, x) => (c === ch ? m | (1 << x) : m), 0)).join(", ");
 /** 照一块图块做「海」的配方：天抄启程的草原，海面上平铺这块图块（mode 7 那种平面贴图：跟着透视走、最近邻取样）。
  *  size = 一块图块在海面上多大（眼睛离海面 1）。 */
-/** 海面的花纹：一块图块平铺，或者一段 GLSL（\`int wave(ivec2 q)\`：q = 海面上的第几个像素，整片连续；交 0 = 透明、1 = 浅蓝、2 = 白、3 = 深一档）。 */
+/** 海面的花纹：一块图块平铺，或者一段 GLSL（\`int wave(ivec2 q)\`：q = 海面上的第几个像素，整片连续；交 0 = 透明、1 = 浅蓝、2 = 白、3 = 深一档、4 = 很弱的减淡）。 */
 export type OceanPattern = { readonly tile: OceanTile } | { readonly glsl: string };
 const patternGlsl = (pat: OceanPattern): string => "glsl" in pat ? pat.glsl : /* glsl */`
     const int WAVE_L[16] = int[16](${tileMask(pat.tile, "L")});
@@ -174,7 +174,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
     vec2 g = d.xz / max(b, 1e-4);
     if (length(g) < 14.0) {                                                         // 再远一格不到一个像素，就不画
       int w = wave(ivec2(floor(g / ${(size / 16).toFixed(5)})));
-      if (w == 2) c = rgb(232, 244, 255); else if (w == 1) c = rgb(120, 168, 248); else if (w == 3) c = c * 0.86;
+      if (w == 2) c = rgb(232, 244, 255); else if (w == 1) c = rgb(120, 168, 248); else if (w == 3) c = c * 0.86; else if (w == 4) c = mix(c, rgb(120, 168, 248), 0.3);
     }
     return c;
   }`,
@@ -182,7 +182,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
 /** 连续的水纹（照宝可梦地图上的水：一道道浅一档的细线，形状是 y = x + sin x 那种一段平一段陡的斜 S，整片连续；user 12-15「宝可梦那种是连续的」
  *  「关键是y=x+sinx大概这样（但是xy对称的）」）。u = x + y、v = y − x：一族等距的线 v = A·sin(2πu/λ) + n·P；x、y 对调 = 这一族平移半个周期，所以 x y 对称。
  *  线一格粗：这一格的中心离曲线不到半格就点亮（user 12-15「先把curvy的弄一下」：之前按邻格隔没隔着线点亮，拐角成了台阶）。 */
-export interface WaveLayer { readonly A: number; readonly lambda: number; readonly P: number; readonly phase?: number; readonly width?: number; readonly ink?: 1 | 2 | 3 }
+export interface WaveLayer { readonly A: number; readonly lambda: number; readonly P: number; readonly phase?: number; readonly width?: number; readonly ink?: 1 | 2 | 3 | 4 }
 /** 几层独立的连续水纹叠在一起，排在前面的盖住后面的（user 12-15「深的这个是独立的啊就和之前的v一样，以及宽度可以研究一下」）。
  *  每层：A 振幅、lambda 沿对角线的波长、P 线距（都按海面上的像素格）、phase 相位（挪开几格，让两层不重合）、width 线宽（格）、ink = 1 浅蓝 / 2 白 / 3 深一档。 */
 export const oceanWaveLayers = (layers: readonly WaveLayer[]): OceanPattern => ({ glsl: /* glsl */`
@@ -199,4 +199,29 @@ ${layers.map((l) => `      if (waveDist(q, ${l.A.toFixed(3)}, ${l.lambda.toFixed
     }` });
 /** 一层浅蓝的连续水纹。 */
 export const oceanWaves = (A: number, lambda: number, P: number): OceanPattern => oceanWaveLayers([{ A, lambda, P }]);
-export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(OCEAN_TILE_DASHES);
+/** 两层 Voronoi（Worley 噪声 F2 − F1 的边）：浅线一层、很弱的减淡一层，格子大小和种子错开；像浅水底下的焦散
+ *  （user 12-15：第三张图「那是不同的水质」「应该给tropic beach之类的」「第二层也是比较弱的减淡」「9 16都比较喜欢」）。cell = 一格多大、width = 线宽（都按海面上的像素格）。 */
+export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): OceanPattern => ({ glsl: /* glsl */`
+    vec2 vh(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); }
+    float vEdge(vec2 qp, float cell, float seed) {                                 // 到最近一条 Voronoi 边有多远（格）
+      vec2 q = qp / cell + seed, c = floor(q);
+      float f1 = 1e9, f2 = 1e9;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = c + vec2(float(i), float(j)); float dd = length(o + 0.15 + 0.7 * vh(o) - q);
+        if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) f2 = dd;
+      }
+      return (f2 - f1) * cell * 0.5;
+    }
+    int wave(ivec2 qi) {
+      vec2 q = vec2(qi) + 0.5;
+      if (vEdge(q, ${cellLight.toFixed(2)}, 0.0) < ${(width / 2).toFixed(3)}) return 1;
+      if (vEdge(q, ${cellWeak.toFixed(2)}, 37.3) < ${(width / 2).toFixed(3)}) return 4;
+      return 0;
+    }` });
+/** 深蓝的海路的海面：两层独立的连续水纹，线宽 2 格（user 12-15「线宽2，上catsup，看一下如果不晕动的话就是feature不是bug」：看上去有凹凸不平的错觉）。 */
+export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(oceanWaveLayers([
+  { A: 4, lambda: 40, P: 12, width: 2, ink: 1 },
+  { A: 5, lambda: 52, P: 17, phase: 6.5, width: 2, ink: 3 },
+]), 1.0);
+/** 对比用：同一片海，海面换成两层 Voronoi（user 12-15「然后voronoi也上一下对比一下」）。 */
+export const PIXEL_OCEAN_VORONOI: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0, "envPixelOceanVoronoi");
