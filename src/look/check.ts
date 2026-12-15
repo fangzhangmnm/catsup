@@ -38,7 +38,8 @@ function environment(v: unknown): boolean {
   return v.kind === "override" && color(v.background)
     && orNull(v.sky, (s) => obj(s) && typeof s.recipe === "string" && nums(s, "amount", "exposure", "sun_azimuth_deg", "sun_elevation_deg"))
     && orNull(v.ground, color)
-    && orNull(v.ambient_occlusion, (a) => obj(a) && nums(a, "amount", "radius", "ground_radius", "soft"));
+    && orNull(v.ambient_occlusion, (a) => obj(a) && nums(a, "amount", "radius", "ground_radius", "soft"))
+    && (v.grid === undefined || orNull(v.grid, color));   // 网格颜色（look 子模块 2.11.0 加的；不写 = 引擎推）
 }
 const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered_4x4", "n64"]);
 /** 颜色轴里画风自己的那一半：色板、抖动。 */

@@ -63,10 +63,10 @@ export interface LookSky { readonly recipe: string; readonly amount: number; rea
 /** 遮蔽（从 20 个方向烘的世界空间遮蔽）：强度、模型上 / 地面上的长度（场景半径的倍数）、影子边的软（0 = 硬边，剪纸的多重阴影）。 */
 export interface LookOcclusion { readonly amount: number; readonly radius: number; readonly ground_radius: number; readonly soft: number }
 /** 环境：照文档（根定义上的天空盒、光照）或者覆盖成一种。
- *  覆盖：background = 背景色（有天的时候背景是那片天，这个颜色给字的底板和界面日夜两档）；sky = 天（null = 没有）；ground = 地面（Z = 0 那一面）的颜色（null = 没有地面）；ambient_occlusion = 遮蔽（null = 没有）。 */
+ *  覆盖：background = 背景色（有天的时候背景是那片天，这个颜色给字的底板和界面日夜两档）；sky = 天（null = 没有）；ground = 地面（Z = 0 那一面）的颜色（null = 没有地面）；ambient_occlusion = 遮蔽（null = 没有）；grid = 网格线的颜色（画在地面上，所以归环境；不写或 null = 引擎照画风推，有天的画风才写。2026-12-15 user「对」）。 */
 export type LookEnvironment =
   | { readonly kind: "document" }
-  | { readonly kind: "override"; readonly background: LookColor; readonly sky: LookSky | null; readonly ground: LookColor | null; readonly ambient_occlusion: LookOcclusion | null };
+  | { readonly kind: "override"; readonly background: LookColor; readonly sky: LookSky | null; readonly ground: LookColor | null; readonly ambient_occlusion: LookOcclusion | null; readonly grid?: LookColor | null };
 
 /** 选中的那一套颜色（选中、Active Selection、悬停的面 / 边 / 点）+ 警示（刮擦将删、检查）+ 选中的面怎么画。
  *  keep = 视图的「选中色」不换掉它（1-bit 只有两色、Tron 的橙是画风的一部分）。 */

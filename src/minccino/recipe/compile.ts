@@ -140,6 +140,7 @@ export function compileLook(look: Look): CompiledLook {
     light: {
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,
       ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),
+      ...(env.kind === "override" && env.grid ? { gridColor: hex(env.grid) } : {}),   // 画风写了网格颜色 = 用它（环境那一格，2026-12-15）
       ...(glow ? { axisColors: [glow.line, glow.line, glow.line] as const } : {}),
     },
     post: { pixelOutline, bloom, quantize },
