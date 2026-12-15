@@ -12,6 +12,8 @@ const COMMON = /* glsl */`
   float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   vec3 rgb(int r, int g, int b) { return vec3(float(r), float(g), float(b)) / 255.0; }
   float wrapDx(float a, float b) { return mod(a - b + PI, 2.0 * PI) - PI; }
+  float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);   // 值噪声（0..1）
+    return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
   // 一朵积云（第 i 格）：一排底下的圆 + 上面一排 + 有的往上摞成高柱子；返回有向距离（< 0 = 在云里），底是平的
   float cumulus(vec2 p, float i, float cw, float tallChance, float base) {
     float hs = h1(i + 0.31);
@@ -176,7 +178,36 @@ export interface OceanPalette {
   readonly cloud: readonly [string, string, string];
   readonly seaHorizon: string; readonly sea: readonly [string, string, string, string, string, string]; readonly sparkle: string;
   readonly waveLight: string; readonly waveWhite: string;
+  /** 航迹云（可选）：天球上一段大圆弧。tilt = 那个大圆最高升到多少度；az = 它从哪个方位升起（度）；from / to = 弧上从哪到哪（度，0 = 地平线、90 = 最高点）；
+   *  头在 to 那一端，往 from 那一端变宽变淡、被侵蚀噪声啃散；一粗一细两条平行的尾迹；colors = 从淡到浓三档（和云一样用色板，不只是白）
+   *  （user 12-15「夏天的海岛先整一个航迹云」「应该没那么实，然后能不能一粗一细能隐隐约约看出……也许我们和云一样需要色板……也许用一个corrotion噪音」）。 */
+  readonly contrail?: { readonly tilt: number; readonly az: number; readonly from: number; readonly to: number; readonly colors: readonly [string, string, string] };
 }
+/** 航迹云的 GLSL（插在天的分支里、云之前：高空的航迹云被积云挡住）。芯 = 白，外圈 = 云的中间色，守在色板里。 */
+const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>): string => {
+  const r = Math.PI / 180, tilt = k.tilt * r, az = k.az * r;
+  const n = [-Math.sin(tilt) * Math.cos(az + Math.PI / 2), Math.cos(tilt), -Math.sin(tilt) * Math.sin(az + Math.PI / 2)];
+  const f = (x: number) => x.toFixed(5);
+  return /* glsl */`
+      {                                                                            // 航迹云：浓度 = 横截面 × 沿弧衰减 × 侵蚀噪声，再分三档落到色板上
+        vec3 kn = vec3(${f(n[0]!)}, ${f(n[1]!)}, ${f(n[2]!)});
+        vec3 ku = vec3(${f(Math.cos(az))}, 0.0, ${f(Math.sin(az))});              // 弧上 0° = 方位 az 的地平线
+        vec3 kv = cross(ku, kn);                                                 // 朝上（叉乘顺序反了弧就画到地下去了）
+        float kphi = atan(dot(d, kv), dot(d, ku)), ks = asin(clamp(dot(d, kn), -1.0, 1.0));   // 沿弧的角、离大圆的有符号角距
+        float k0 = ${f(k.from * r)}, k1 = ${f(k.to * r)};
+        if (kphi > k0 && kphi < k1 + 0.02) {
+          float kt = clamp((k1 - kphi) / (k1 - k0), 0.0, 1.0);                     // 0 = 头、1 = 尾
+          float sep = mix(0.006, 0.014, kt);                                       // 两条尾迹的间距：往尾巴慢慢分开
+          float wA = mix(0.004, 0.016, kt), wB = wA * 0.5;                         // 粗的那条、细的那条（半宽，弧度）
+          float dA = abs(ks - sep * 0.5) / wA, dB = abs(ks + sep * 0.5) / wB;
+          float prof = max(1.0 - dA * dA, 0.0) + 0.7 * max(1.0 - dB * dB, 0.0);   // 横截面：中间浓、两边淡；细的那条淡一点
+          float ero = vnoise(vec2(kphi * 90.0, ks * 260.0)) * 0.6 + vnoise(vec2(kphi * 260.0, ks * 700.0)) * 0.4;
+          float dens = prof * mix(1.0, 0.45, kt) - ero * mix(0.25, 0.75, kt);     // 侵蚀：越往尾巴啃得越厉害
+          dens *= smoothstep(k1 + 0.02, k1 - 0.03, kphi);                          // 头上收一个尖
+          if (dens > 0.62) c = ${glslRgb(k.colors[2])}; else if (dens > 0.38) c = ${glslRgb(k.colors[1])}; else if (dens > 0.16) c = ${glslRgb(k.colors[0])};
+        }
+      }`;
+};
 const glslRgb = (hex: string): string => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`; };
 /** 原来抄启程的草原的那一套（12-15 晚之前「深蓝的海路」的样子）。 */
 export const OCEAN_PALETTE_MEADOW: OceanPalette = {
@@ -195,6 +226,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip, P
     if (e > 0.0) {
       vec3 c = e > 0.42 ? ${glslRgb(P.sky[0])} : e > 0.2 ? ${glslRgb(P.sky[1])} : e > 0.09 ? ${glslRgb(P.sky[2])} : e > 0.04 ? ${glslRgb(P.sky[3])} : e > 0.015 ? ${glslRgb(P.sky[4])} : ${glslRgb(P.sky[5])};
       if (e < 0.004) c = ${glslRgb(P.skyHorizon)};                                       // 地平线那一道白
+${P.contrail ? contrailGlsl(P.contrail) : ""}
       if (clouds(p, 0.3, 0.02) < 0.0) c = cloudShade(p, 0.3, 0.02, ${glslRgb(P.cloud[0])}, ${glslRgb(P.cloud[1])}, ${glslRgb(P.cloud[2])});
       return c;
     }
@@ -273,6 +305,7 @@ export const OCEAN_PALETTE_TROPICAL: OceanPalette = {
   cloud: ["#ffffff", "#eaf2f8", "#c4d6e6"],
   seaHorizon: "#a8e0f0", sea: ["#3aa0d8", "#30b0d8", "#30c0d0", "#38cccc", "#48d6c8", "#5ee0c8"], sparkle: "#e0f8fc",
   waveLight: "#a0f0e8", waveWhite: "#f4fffc",
+  contrail: { tilt: 62, az: 200, from: 18, to: 95, colors: ["#6cb8f6", "#a6d4fa", "#e2f2fe"] },
 };
 /** 深蓝的海路：照宝可梦量出来的月牙 + 挪开半块的深月牙（user 12-15「波浪现在舒服了」）。 */
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(withDarkUnder(OCEAN_TILE_CRESCENT, 8, 8), 1.0, "envPixelOcean", undefined, OCEAN_PALETTE_DEEP, "像素 · 深蓝的海路");
