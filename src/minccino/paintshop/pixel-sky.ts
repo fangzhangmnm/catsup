@@ -313,6 +313,16 @@ ${k.neck === "twin" ? `      // 第一个脖子 = 两股上升气流：从底座
         float a = (q.x - topX) * wd;                                                 // 沿下风的有符号距离（世界单位）
         float ex = a > 0.0 ? a - (reach * topW - hh) : -a - (up * topW - hh);
         anv = length(vec2(max(ex, 0.0), q.y - cy)) - hh;
+        // 下沿不规则地往下鼓：沿砧的长度挂一串团，位置、大小随机，大小跟着那一段的厚度（user 12-15「砧 应该有不规则往下膨胀的，而不是一条很光滑的stroke」）
+        float aL = -up * topW, aR = reach * topW;
+        for (int j = 0; j < 10; j++) { float fj = float(j), sj = i * 17.3 + fj * 2.9;
+          float aj = mix(aL, aR, (fj + 0.5 + (h1(sj) - 0.5) * 0.6) / 10.0);
+          float tj = aj > 0.0 ? clamp(aj / aR, 0.0, 1.0) : clamp(-aj / (up * topW), 0.0, 1.0) * sym;
+          float hj = topW * 0.36 * mix(1.0, 0.6, tj);
+          float cyj = HT - topW * 0.36 + topW * 0.45 * tj * tj;
+          float rj = hj * (0.6 + 0.6 * h1(sj + 1.3));
+          if (h1(sj + 4.1) < 0.75) anv = min(anv, length(q - vec2(topX + wd * aj, cyj - hj * (0.7 + 0.7 * h1(sj + 2.7)))) - rj);   // 团的中心在砧下沿以下，鼓得出来
+        }
       }
       d = max(d, q.y - HT);                                                         // 塔顶削平（砧在后面并上，可以往上飘过对流层顶）
       d = min(d, anv);                                                         // 对流层顶：上面削平
