@@ -117,17 +117,17 @@ export interface LookLine { readonly edges: LookEdges; readonly edge_style: Look
  *  固定屏时屏幕上不用它（倍数跟窗口走），拍缩略图、换成铺满时用它。 */
 export type LookPixel =
   | { readonly mode: "fill"; readonly pixel_size: number }
-  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean }
-  | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size: number };   // ratio = 只定比例（手机、平板这一类）：屏 = 放得下的最大的那块 aspect（宽 ÷ 高）的矩形、居中，里面一个画面像素 = pixel_size 个 CSS 像素（1 = 原生，不降分辨率）；2026-12-14 Claude Opus 5.5（屏幕和画风工单第 27 件）   // fit = 全屏：同一个分辨率按比例放大到撑满画布（扣掉壳的框），可以是非整数倍；false = 取放得下的最大整数倍   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
+  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean }   // fit = 全屏：同一个分辨率按比例放大到撑满画布（扣掉壳的框），可以是非整数倍；false = 取放得下的最大整数倍   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
+  | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size: number };   // ratio = 只定比例（手机、平板这一类）：屏 = 放得下的最大的那块 aspect（宽 ÷ 高）的矩形、居中，里面一个画面像素 = pixel_size 个 CSS 像素（1 = 原生，不降分辨率）；2026-12-14 Claude Opus 5.5（屏幕和画风工单第 27 件）
 
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
  *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；
  *  crt_pc = CRT 电脑显示器（红绿蓝分开的信号、点距细：看不见扫描线和栅格，只有柔边、亮处一圈晕；line_doubling = 显卡把每一行画面送两遍（VGA 的 320×200 模式），一个像素上下两条扫描线、中间一道细暗缝）；
  *  crt_rgb = 接红绿蓝信号的 CRT（街机的显示器）：不串色，扫描线重、荫罩、四角暗；
- *  backlit = 带背光的液晶：saturation = 颜色留几成（1 = 不褪，PSP-1000 实测要提 1.5 倍才对，所以它是 1/1.5），black = 黑抬到多亮（0 = 真黑，0–1），vignette = 背光四角暗几成（0 = 不暗）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）：tint = 反光板的偏色（画面的颜色乘它），black = 黑抬到多亮（0–1）；
+ *  backlit = 带背光的液晶：saturation = 颜色留几成（1 = 不褪，PSP-1000 实测要提 1.5 倍才对，所以它是 1/1.5），black = 黑抬到多亮（0 = 真黑，0–1），vignette = 背光四角暗几成（0 = 不暗），tint = 背光白点的偏色（画面的颜色乘它；#ffffff = 不偏）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）：tint = 反光板的偏色（画面的颜色乘它），black = 黑抬到多亮（0–1）；
  *  reflective_mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板，点和点之间的玻璃），on = 通电到底的颜色，dot = 没亮的点自己的颜色（12864 那种点看得出来；null = 和玻璃一样）；画面的亮度 = 透光率。 */
 export type LookPanel =
-  | { readonly kind: "none" } | { readonly kind: "crt_tv" } | { readonly kind: "crt_pc"; readonly line_doubling: boolean } | { readonly kind: "crt_rgb" } | { readonly kind: "backlit"; readonly saturation: number; readonly black: number; readonly vignette: number } | { readonly kind: "reflective_color"; readonly tint: LookColor; readonly black: number }
+  | { readonly kind: "none" } | { readonly kind: "crt_tv" } | { readonly kind: "crt_pc"; readonly line_doubling: boolean } | { readonly kind: "crt_rgb" } | { readonly kind: "backlit"; readonly saturation: number; readonly black: number; readonly vignette: number; readonly tint: LookColor } | { readonly kind: "reflective_color"; readonly tint: LookColor; readonly black: number }
   | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot: LookColor | null }
   | { readonly kind: "emissive_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot: LookColor | null };   // 自己发光的单色屏（OLED、VFD）：off = 关着的黑玻璃，on = 点亮的颜色，dot = 没亮的点；没有反射屏的影子和室内光
 /** 像素形状（液晶的面板才画；CRT 的条纹归面板自己）：square = 方格，gap = 像素之间的缝占一格的比例（0 = 没有缝）；

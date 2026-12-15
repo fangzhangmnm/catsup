@@ -267,7 +267,7 @@ const UPSCALE_FS = /* glsl */`
       col = vec3(uReflBlack) + pow(mix(vec3(Y(col)), col, 0.82), vec3(1.15)) * uTint;
       col *= uRing ? mix(0.3, 1.0, ringShape) : pow(1.0 - 0.22 * gapCov, 1.0 / 2.2);
     } else if (uMode == 3) {   // 带背光的液晶：黑不是纯黑，像素之间细黑框
-      col = vec3(uBacklit.y) + mix(vec3(Y(col)), col, uBacklit.x) * (1.0 - uBacklit.y);
+      col = vec3(uBacklit.y) + mix(vec3(Y(col)), col, uBacklit.x) * uTint * (1.0 - uBacklit.y);   // uTint = 背光白点的偏色（#ffffff = 不偏）
       col *= uRing ? mix(0.3, 1.0, ringShape) : pow(1.0 - 0.15 * gapCov, 1.0 / 2.2);
     }
     vec2 vg = uv * 2.0 - 1.0;

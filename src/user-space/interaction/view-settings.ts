@@ -37,7 +37,7 @@ const LEAF = "look.leaf:", PRESET = "look.preset:", DELETE_PRESET = "look.delete
 const NOT_YET = "还没接";
 const PALETTE_KEY = "panelPalette", PANEL_COLOR_KEY = "panelColor:", PALETTE_CUSTOM = "custom";
 /** 反射屏的几格颜色（配色）：单色液晶三格、彩色反射屏一格。 */
-const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], emissive_mono: [["off", "黑玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], reflective_color: [["tint", "偏色"]] } as const;
+const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], emissive_mono: [["off", "黑玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], reflective_color: [["tint", "偏色"]], backlit: [["tint", "偏色"]] } as const;
 const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
 const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
@@ -222,7 +222,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   /** 配色（反射屏才有）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
   function paletteFields(stored: StoredLook): InteractionSection["fields"] {
     const panel = resolveLook(stored).look.screen.panel;
-    if (panel.kind !== "reflective_mono" && panel.kind !== "emissive_mono" && panel.kind !== "reflective_color") return [];
+    if (panel.kind !== "reflective_mono" && panel.kind !== "emissive_mono" && panel.kind !== "reflective_color" && panel.kind !== "backlit") return [];
     const own = stored.panel_palette, custom = !own && stored.panel !== undefined;
     const cur = own ?? (custom ? PALETTE_CUSTOM : FOLLOW);
     const values = [
@@ -337,7 +337,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       }
       if (key.startsWith(PANEL_COLOR_KEY) && typeof value === "string") {   // 自己填一格颜色 = 面板那一块写上现在的颜色（改了这一格），去掉预设的名字
         const now = look(), panel = resolveLook(now).look.screen.panel, k = key.slice(PANEL_COLOR_KEY.length);
-        if (panel.kind !== "reflective_mono" && panel.kind !== "emissive_mono" && panel.kind !== "reflective_color") return true;
+        if (panel.kind !== "reflective_mono" && panel.kind !== "emissive_mono" && panel.kind !== "reflective_color" && panel.kind !== "backlit") return true;
         const o: Record<string, unknown> = { ...now, panel: { ...panel, [k]: value } };
         delete o.panel_palette;
         wb.view.set(LOOK, o as unknown as StoredLook, scene); say("配色：自定义"); return true;
