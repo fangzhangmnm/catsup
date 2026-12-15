@@ -179,38 +179,57 @@ export interface OceanPalette {
   readonly seaHorizon: string; readonly sea: readonly [string, string, string, string, string, string]; readonly sparkle: string;
   readonly waveLight: string; readonly waveWhite: string;
   /** 航迹云（可选）：天球上一段大圆弧。tilt = 那个大圆最高升到多少度；az = 它从哪个方位升起（度）；from / to = 弧上从哪到哪（度，0 = 地平线、90 = 最高点）；
-   *  头在 to 那一端，往 from 那一端变宽变淡、被侵蚀噪声啃散；一粗一细两条平行的尾迹；colors = 从淡到浓三档（和云一样用色板，不只是白）
+   *  头在 to 那一端，往 from 那一端变宽变淡、被侵蚀噪声啃散；一粗一细两条平行的尾迹；颜色用云的三档（航迹云也是云，统一好调；user 12-15「可以复用云的颜色，统一好调」「航迹云也是云」）
    *  （user 12-15「夏天的海岛先整一个航迹云」「应该没那么实，然后能不能一粗一细能隐隐约约看出……也许我们和云一样需要色板……也许用一个corrotion噪音」）。 */
-  readonly contrail?: { readonly tilt: number; readonly az: number; readonly from: number; readonly to: number; readonly colors: readonly [string, string, string] };
+  readonly contrail?: { readonly tilt: number; readonly az: number; readonly from: number; readonly to: number };
 }
 /** 航迹云的 GLSL（插在天的分支里、云之前：高空的航迹云被积云挡住）。芯 = 白，外圈 = 云的中间色，守在色板里。 */
-const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>): string => {
+const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>, cloud: OceanPalette["cloud"]): string => {
   const r = Math.PI / 180, tilt = k.tilt * r, az = k.az * r;
   const n = [-Math.sin(tilt) * Math.cos(az + Math.PI / 2), Math.cos(tilt), -Math.sin(tilt) * Math.sin(az + Math.PI / 2)];
   const f = (x: number) => x.toFixed(5);
+  // 粒子特效（user 12-15「还是觉得碎，用粒子特效试一下呢？」）：沿弧每隔 SP 发射一团烟，年龄 = 离头多远；
+  // 越老越大、越淡（三档色板从亮到淡）、位置抖得越开、掉得越多。每团是实心的圆，中心亮一档；重叠时年轻（亮）的盖住老的。
+  // 两个发射器 = 一粗一细两条尾迹。一团最小也有一像素，尾巴上的团有好几像素，不碎。
   return /* glsl */`
-      {                                                                            // 航迹云：浓度 = 横截面 × 沿弧衰减 × 侵蚀噪声，再分三档落到色板上
+      {                                                                            // 航迹云
         vec3 kn = vec3(${f(n[0]!)}, ${f(n[1]!)}, ${f(n[2]!)});
         vec3 ku = vec3(${f(Math.cos(az))}, 0.0, ${f(Math.sin(az))});              // 弧上 0° = 方位 az 的地平线
         vec3 kv = cross(ku, kn);                                                 // 朝上（叉乘顺序反了弧就画到地下去了）
         float kphi = atan(dot(d, kv), dot(d, ku)), ks = asin(clamp(dot(d, kn), -1.0, 1.0));   // 沿弧的角、离大圆的有符号角距
         float k0 = ${f(k.from * r)}, k1 = ${f(k.to * r)};
-        if (kphi > k0 && kphi < k1 + 0.02) {
-          float kt = clamp((k1 - kphi) / (k1 - k0), 0.0, 1.0);                     // 0 = 头、1 = 尾
-          float sep = mix(0.013, 0.022, kt);                                       // 两条尾迹的间距：头上约 2～3 像素，往尾巴慢慢分开
-          float wA = mix(0.005, 0.016, kt), wB = max(wA * 0.5, 0.0035);            // 粗的那条、细的那条（半宽，弧度；细的至少一像素）
-          // 扩散：一股粗噪声决定这一段鼓出去多宽（沿弧一团约 8 像素），越往尾巴鼓得越厉害；鼓出去的地方浓度摊薄
-          // （user 12-15「你其实除了erosion也是可以往外扩散的」）
-          float spread = 1.0 + mix(0.3, 1.8, kt) * vnoise(vec2(kphi * 25.0 + 7.0, ks * 15.0));
-          wA *= spread; wB *= spread;
-          float dA = abs(ks - sep * 0.5) / wA, dB = abs(ks + sep * 0.5) / wB;
-          float prof = max(1.0 - dA * dA * dA * dA, 0.0) + 0.7 * max(1.0 - dB * dB * dB * dB, 0.0);   // 横截面 1 − d⁴：顶部平、浓的核宽（user 12-15「高密度的核的比例有点低」）；细的那条淡一点
-          // 侵蚀噪声的尺度按像素定（GBA 一像素约 0.005 弧度）：沿弧一团约 0.03 弧度 = 6 像素；横向 0.05 弧度、比尾迹还粗，只决定这一段在不在，不在横向上打碎
-          // （user 12-15「太碎，尺度不对，犯了老错误」：之前横向 ks * 260 一格不到一像素，碎成盐）
-          float ero = vnoise(vec2(kphi * 33.0, ks * 20.0));
-          float dens = prof * mix(1.0, 0.45, kt) / sqrt(spread) - ero * mix(0.15, 0.55, kt);   // 摊薄 + 侵蚀：越往尾巴越散
-          dens *= smoothstep(k1 + 0.02, k1 - 0.03, kphi);                          // 头上收一个尖
-          if (dens > 0.52) c = ${glslRgb(k.colors[2])}; else if (dens > 0.38) c = ${glslRgb(k.colors[1])}; else if (dens > 0.16) c = ${glslRgb(k.colors[0])};
+        const float SP = 0.0045;                                                   // 发射间距（弧度，约一像素）
+        if (kphi > k0 - 0.05 && kphi < k1 + 0.01) {
+          // 粒子先按 alpha 合成（半透明、软边，叠在一起自然），合成完再映射到色板里最近的一格（这一格的天色 + 云的三档）
+          // （user 12-15「担心你alpha合成的时候弄出了很多种不同的颜色，应该合成之后做一个颜色映射」）
+          float A = 0.0;                                                           // 合成后的不透明度（只往白里合，所以顺序无关）
+          for (int em = 0; em < 2; em++) {                                         // 两个发射器：0 = 粗、1 = 细
+            float side = em == 0 ? 1.0 : -1.0, size = em == 0 ? 1.0 : 0.55;
+            float ci = floor(kphi / SP);
+            for (int j = -7; j <= 7; j++) {
+              float i = ci + float(j), pphi = (i + 0.5) * SP;
+              if (pphi < k0 || pphi > k1) continue;
+              float age = (k1 - pphi) / (k1 - k0);                                 // 0 = 刚发射（头）、1 = 最老（尾）
+              float seed = i * 1.37 + float(em) * 91.7;
+              if (h1(seed + 3.3) < age * age * 0.85) continue;                     // 越老掉得越多（散掉）
+              float sep = mix(0.007, 0.012, age);                                  // 两条尾迹离中线多远
+              float jit = (h1(seed + 7.1) - 0.5) * mix(0.0, 0.016, age);           // 越老抖得越开
+              float rad = max(size * mix(0.0045, 0.018, age) * (0.8 + 0.4 * h1(seed + 1.9)), 0.005);   // 半径下限 0.005 弧度 = 直径约 2 像素（user「最小2像素」）
+              vec2 dp = vec2(kphi - pphi - (h1(seed + 5.5) - 0.5) * SP, ks - side * sep - jit);
+              float q = length(dp) / rad;
+              if (q < 1.0) {
+                float a = mix(0.85, 0.3, age) * (1.0 - q * q);                     // 一团的不透明度：越老越淡、边缘软
+                A = A + a * (1.0 - A);
+              }
+            }
+          }
+          if (A > 0.0) {
+            vec3 comp = mix(c, vec3(1.0), A);                                      // 合成：天色往白里合
+            vec3 pal[4] = vec3[4](c, ${glslRgb(cloud[2])}, ${glslRgb(cloud[1])}, ${glslRgb(cloud[0])});   // 天色 + 云的暗面、中间、受光
+            vec3 bestc = c; float bd = 1e9;
+            for (int m = 0; m < 4; m++) { vec3 e3 = comp - pal[m]; float dd = dot(e3, e3); if (dd < bd) { bd = dd; bestc = pal[m]; } }
+            c = bestc;                                                             // 映射到色板里最近的一格
+          }
         }
       }`;
 };
@@ -232,7 +251,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip, P
     if (e > 0.0) {
       vec3 c = e > 0.42 ? ${glslRgb(P.sky[0])} : e > 0.2 ? ${glslRgb(P.sky[1])} : e > 0.09 ? ${glslRgb(P.sky[2])} : e > 0.04 ? ${glslRgb(P.sky[3])} : e > 0.015 ? ${glslRgb(P.sky[4])} : ${glslRgb(P.sky[5])};
       if (e < 0.004) c = ${glslRgb(P.skyHorizon)};                                       // 地平线那一道白
-${P.contrail ? contrailGlsl(P.contrail) : ""}
+${P.contrail ? contrailGlsl(P.contrail, P.cloud) : ""}
       if (clouds(p, 0.3, 0.02) < 0.0) c = cloudShade(p, 0.3, 0.02, ${glslRgb(P.cloud[0])}, ${glslRgb(P.cloud[1])}, ${glslRgb(P.cloud[2])});
       return c;
     }
@@ -311,7 +330,7 @@ export const OCEAN_PALETTE_TROPICAL: OceanPalette = {
   cloud: ["#ffffff", "#eaf2f8", "#c4d6e6"],
   seaHorizon: "#a8e0f0", sea: ["#3aa0d8", "#30b0d8", "#30c0d0", "#38cccc", "#48d6c8", "#5ee0c8"], sparkle: "#e0f8fc",
   waveLight: "#a0f0e8", waveWhite: "#f4fffc",
-  contrail: { tilt: 62, az: 200, from: 18, to: 95, colors: ["#6cb8f6", "#a6d4fa", "#e2f2fe"] },
+  contrail: { tilt: 62, az: 200, from: 18, to: 95 },
 };
 /** 深蓝的海路：照宝可梦量出来的月牙 + 挪开半块的深月牙（user 12-15「波浪现在舒服了」）。 */
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(withDarkUnder(OCEAN_TILE_CRESCENT, 8, 8), 1.0, "envPixelOcean", undefined, OCEAN_PALETTE_DEEP, "像素 · 深蓝的海路");
