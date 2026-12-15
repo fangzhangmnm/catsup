@@ -107,7 +107,7 @@ export const PIXEL_CLOUD_SEA: EnvRecipe = {
   }`,
 };
 
-/** Y2K 银白（NDS）：白到银蓝的平滑渐变天、地平线一道白光（上下带一圈淡青的晕）、淡银灰的地面（离地平线越远越深）。
+/** Y2K 银白（NDS）：白到银蓝的平滑渐变天、地平线一道柔光（窄的白光外面一圈宽的淡青晕，没有硬边）、淡银灰的地面（离地平线越远越深）。
  *  NDS 是 18 位色，系统菜单那一代是平滑渐变，不是像素画的一档档色带（user 12-15「nds你确定是banding而不是gradient？」）：
  *  这里输出连续的颜色，量化交给设备的色深。没有云、没有噪声、地面不画花纹（天空盒在无限远，地上画格子会和场景的网格对不上）。 */
 export const PIXEL_Y2K_SILVER: EnvRecipe = {
@@ -115,11 +115,12 @@ export const PIXEL_Y2K_SILVER: EnvRecipe = {
   glsl: COMMON + /* glsl */`
   vec3 envPixelY2kSilver(vec3 d, vec3 sunDir) {
     float e = asin(clamp(d.y, -1.0, 1.0)), a = abs(e);
-    if (a < 0.006) return rgb(255, 255, 255);                                      // 地平线那一道白光
-    float glow = exp(-a / 0.025);                                                    // 贴着地平线的淡青晕
     vec3 c = e > 0.0
       ? mix(rgb(242, 246, 251), rgb(168, 184, 210), pow(smoothstep(0.0, 1.4, e), 0.7))   // 天：近地平线白 → 头顶银蓝
       : mix(rgb(230, 234, 240), rgb(172, 180, 194), pow(smoothstep(0.0, 1.2, a), 0.6));  // 地：远处亮 → 脚下深一点的银灰
-    return mix(c, rgb(226, 242, 250), glow * 0.8);
+    // 地平线的光：没有硬边（user 12-15「白条加一点bloom，不要这么生硬像是屏幕坏了」）——外圈一层宽的淡青晕，里面一层窄的白光，都是平滑衰减
+    c = mix(c, rgb(226, 242, 250), 0.75 * exp(-a / 0.05));
+    c = mix(c, rgb(255, 255, 255), exp(-pow(a / 0.012, 1.4)));
+    return c;
   }`,
 };
