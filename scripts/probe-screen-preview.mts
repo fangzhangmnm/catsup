@@ -111,7 +111,9 @@ try {
       await page.locator(".menu-item", { has: page.getByText(process.env.LINE_EDGES, { exact: true }) }).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     }
     if ((flag === "full") !== fillOn && await page.locator(`${WIN} [data-field="screenFill"]`).count()) { await page.click(`${WIN} [data-field="screenFill"]`); await page.waitForTimeout(500); }
-    await page.click(".gizmo-menu"); await page.waitForTimeout(200);
+    if (process.env.KEEP_PANEL) {   // KEEP_PANEL=1 = 面板留着、展开「渲染」再拍（看面板上的格子）
+      if (!(await page.locator(`${WIN} .strip-field:has(.strip-label:text-is("画哪些边"))`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(400); }
+    } else { await page.click(".gizmo-menu"); await page.waitForTimeout(200); }
     await page.mouse.move(W * 0.97, H * 0.5); await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(out, `${file}.png`) });
     console.log("shot", file);

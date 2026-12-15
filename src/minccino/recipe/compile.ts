@@ -93,7 +93,7 @@ export function compileLook(look: Look): CompiledLook {
   const st = line.edge_style, drawn = line.edges !== "none";
   const lineEdges = line.edges === "none" ? "silhouette_structure" : line.edges;
   const glow = drawn && st.kind === "glow" ? { line: hex(st.color), core: st.core, widthPx: st.width_px, profile: st.profile, hidden: st.hidden } : null;
-  const pixelOutline = drawn && st.kind === "pixel_outline" ? { side: st.side, color: hex(st.color), tint: st.follow_base, shade: st.shade, darkSide: st.dark_side, inner: st.inner, width: 1 as const, structure: line.edges !== "silhouette" } : null;
+  const pixelOutline = drawn && st.kind === "pixel_outline" ? { side: st.side, color: hex(st.color), tint: st.follow_base, shade: st.shade, darkSide: st.dark_side, inner: st.inner, width: 1 as const, structure: line.edges !== "silhouette", creaseDeg: Math.max(0, Math.min(180, st.crease_deg)) } : null;
   /** 矢量线画不画：线稿、发光画；像素描边不画矢量线（结构线在描边那一遍里找）。 */
   const vectorLines = drawn && st.kind !== "pixel_outline";
   if (line.edges === "wireframe" && st.kind === "pixel_outline") gaps.push("线：像素描边画不出线框（画面上看不出软边），照轮廓 + 结构线画");

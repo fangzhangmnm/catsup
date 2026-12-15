@@ -31,6 +31,8 @@ export interface PixelOutlinePost {
   readonly width: 1 | 2;
   /** 结构线也描：小图里法线跳变（明暗断开）的地方描一格（绘制工单第 53 刀，user 12-14「可以，要」）。 */
   readonly structure: boolean;
+  /** 结构线：相邻两格法线差过这么多度才描。 */
+  readonly creaseDeg: number;
 }
 
 /** 平涂明暗（实验室 flat.js 剪纸那几项）：光跟着相机（方位 / 高度，视空间）、色阶数、交界软硬、渐变（1 = 不分阶）、阴影乘的偏色、明暗强度；没上色的面用 base。 */

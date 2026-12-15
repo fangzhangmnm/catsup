@@ -31,6 +31,12 @@ export type StoredPixel =
  *  look 子模块 2.1.0 加的这一格（绘制工单第 34 刀，2026-12-14）；2.0.0 存的文件里没有它，那时的程序画都显示，所以不写读成开着（进门补成原来的意思，resolveLook 明写进引擎收的值）。存的时候照样写全（入口树的叶子、面板改的都带着这一格）。
  *  bevel（倒角）可以不写 = 0：look 子模块 2.2.0 加的（绘制工单第 49 刀，2026-12-14）；2.1.0 存的文件里没有它，那时的程序不倒角，所以不写读成 0（resolveLook 明写进引擎收的值）。 */
 export type StoredSurface = Omit<LookSurface, "show_textures" | "bevel"> & { readonly show_textures?: boolean; readonly bevel?: number };
+/** 线在文件里的样子：像素描边的 crease_deg（结构线的角度）可以不写 = 15。look 子模块 2.7.0 加的（绘制工单第 53 刀，2026-12-14）；2.6.0 存的文件里没有它，
+ *  那时的程序照 15° 描（描边着色器里的常数），所以不写读成 15（resolveLook 明写进引擎收的值）。 */
+export type StoredLine = { readonly edges: LookLine["edges"]; readonly edge_style: Exclude<LookLine["edge_style"], { kind: "pixel_outline" }> | (Omit<Extract<LookLine["edge_style"], { kind: "pixel_outline" }>, "crease_deg"> & { readonly crease_deg?: number }) };
+/** 2.6.0 存的像素描边没写结构线的角度时，那时的程序照这个数描。 */
+export const CREASE_2_6 = 15;
+const lineOf = (l: StoredLine): LookLine => (l.edge_style.kind === "pixel_outline" ? { ...l, edge_style: { ...l.edge_style, crease_deg: l.edge_style.crease_deg ?? CREASE_2_6 } } : l as LookLine);
 /** 能显示几档、色深（颜色轴里设备填的那一半）。 */
 export interface StoredTones { readonly levels: number | null; readonly bits_per_channel: number | null }
 
@@ -42,7 +48,7 @@ export interface StoredLook {
   readonly lighting?: LookLighting;
   readonly surface?: StoredSurface;
   readonly environment?: LookEnvironment;
-  readonly line?: LookLine;
+  readonly line?: StoredLine;
   readonly marks?: LookMarks;
   /** 颜色轴里画风自己的那一半：色板、抖动。 */
   readonly color?: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"] };
@@ -127,7 +133,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     : px.mode === "fill" ? { mode: "fill", pixel_size: px.pixel_size ?? d.pixel.pixel_size }
     : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1, fit: false };
   const look: Look = {
-    lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: s.line, marks: s.marks,
+    lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: lineOf(s.line), marks: s.marks,
     color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },
     pixel,
     screen: {

@@ -23,7 +23,7 @@ import { LOOK, LOOK_PRESETS, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workben
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
-import { DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
+import { CREASE_2_6, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
@@ -42,6 +42,8 @@ const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";   // 字符屏：�
 const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const DEVICE_PICK = "device.pick:";
+/** 像素描边的结构线角度（绘制工单第 53 刀；user 12-14「看法画风里面可以调」）：只在怎么画 = 像素描边、画哪些边带结构线时露出来。 */
+const CREASE_KEY = "creaseDeg";
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
 type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style" | "palette";
@@ -247,7 +249,9 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
     const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
     const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
-    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette").flatMap((a) => a.id === "surface" ? [axisField(now, a), showTextures] : [axisField(now, a)])]));
+    const es = now.line.edge_style, crease: InteractionSection["fields"] = es.kind === "pixel_outline" && now.line.edges !== "none" && now.line.edges !== "silhouette"
+      ? [{ group: VIEW_SETTINGS_GROUP, key: CREASE_KEY, def: { kind: "number", label: "结构线的角度（°）", def: CREASE_2_6, min: 0, max: 90, step: 1, scope: "doc" } as OptionDef, value: es.crease_deg ?? CREASE_2_6 }] : [];   // 紧跟在怎么画线后面
+    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...crease] : [axisField(now, a)])]));
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
@@ -327,6 +331,12 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         const width = key === CHAR_COLS_KEY ? n * (c.char_w + 1) - 1 : p.width, height = key === CHAR_ROWS_KEY ? n * (c.char_h + 1) - 1 : p.height;
         wb.view.set(LOOK, { ...now, pixel: { mode: "fixed", width, height, pixel_size: p.pixel_size, pixel_aspect: p.pixel_aspect } } as StoredLook, scene);
         say(`字符屏：${Math.round((width + 1) / (c.char_w + 1))} × ${Math.round((height + 1) / (c.char_h + 1))} 个字`); return true;
+      }
+      if (key === CREASE_KEY && typeof value === "number") {   // 结构线的角度：写进线那一格（这一格从此不跟画风模板）
+        const l = filled().line;
+        if (l.edge_style.kind !== "pixel_outline") return true;
+        const deg = Math.max(0, Math.min(90, value));
+        wb.view.set(LOOK, { ...look(), line: { ...l, edge_style: { ...l.edge_style, crease_deg: deg } } }, scene); say(`结构线的角度：${deg}°`); return true;
       }
       if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
       if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }

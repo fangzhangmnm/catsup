@@ -94,8 +94,9 @@ export interface LookColorAxis {
 
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。
  *  color = 固定描边色；followBase = 跟着底色的程度（0 = 固定色，1 = 邻格颜色乘 shade）；shade = 跟着底色时 < 1 压暗、> 1 提亮；darkSide = 取两侧里暗的那一侧；
- *  inner = 内部前后错开处也描。线宽统一 1 格画面像素（user 12-14：小图里没地方分粗细）。 */
-export interface LookPixelOutline { readonly side: "inside" | "outside"; readonly color: LookColor; readonly follow_base: number; readonly shade: number; readonly dark_side: boolean; readonly inner: boolean }
+ *  inner = 内部前后错开处也描；crease_deg = 画结构线时，相邻两格画面像素的法线（和明暗同一份）差过这么多度才描（绘制工单第 53 刀；user 12-14「看法画风里面可以调」）。
+ *  线宽统一 1 格画面像素（user 12-14：小图里没地方分粗细）。 */
+export interface LookPixelOutline { readonly side: "inside" | "outside"; readonly color: LookColor; readonly follow_base: number; readonly shade: number; readonly dark_side: boolean; readonly inner: boolean; readonly crease_deg: number }
 /** 发光的线（Tron）：线色、线芯发白（0–1）、线宽（画面像素）、轮廓加粗倍数、被挡住的边透出多少（0–1）。 */
 export interface LookGlowLine { readonly color: LookColor; readonly core: number; readonly width_px: number; readonly profile: number; readonly hidden: number }
 /** 画哪些边（美术的说法；user 12-14 pinned）：none = 不画；silhouette = 轮廓；silhouette_structure = 轮廓 + 结构线（结构线 = 硬边 = 明暗断开的边）；

@@ -36,7 +36,7 @@ const MODEL_SURFACE = P.surface;
 const PLAIN_COLOR = { palette: null, dither: "none" } as const;
 /** 只要一张不分明暗的平面（纸、屏的底）：色阶那种光照、明暗强度 0。 */
 const FLAT = { kind: "quantized", bands: 2, soft: 0, ramp: 1, contrast: 0, shadow_tint: "#ffffff", azimuth_deg: 0, elevation_deg: 90 } as const;
-const BLACK_OUTLINE = (color: string) => ({ kind: "pixel_outline", side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true } as const);
+const BLACK_OUTLINE = (color: string) => ({ kind: "pixel_outline", side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true, crease_deg: 15 } as const);
 const noSky = (background: string) => ({ kind: "override", background, sky: null, ground: null, ambient_occlusion: null } as const);
 
 /** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）；设备 = 无。填满之后 = 渲染引擎自己的那一份（test/look-axes.test.ts 对着）。 */
@@ -46,7 +46,7 @@ export const SKETCH_LOOK: StoredLook = {
 
 const PIXEL_OUTLINE: StoredLook = {
   lighting: { kind: "unlit" }, surface: MODEL_SURFACE, environment: noSky("#fde6bd"), color: PLAIN_COLOR, marks: RED,
-  line: { edges: "silhouette_structure", edge_style: { kind: "pixel_outline", side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true } },   // inside：线稿画着，描边和它合成一条
+  line: { edges: "silhouette_structure", edge_style: { kind: "pixel_outline", side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true, crease_deg: 15 } },   // inside：线稿画着，描边和它合成一条
   device: "none", pixel: { mode: "fill", pixel_size: 3 },
 };
 /** 1-bit 线稿：白面黑线、两色、不抖动（照实验室「点阵线稿 · 1-bit 线稿」；user 12-10「我其实比较偏好于不用抖动」）。 */

@@ -6,7 +6,7 @@ import { planFrame } from "../src/minccino/graph/frame-graph.ts";
 import type { Look } from "../src/minccino/index.ts";
 import { LOOK_TREE, lookLeaves, SKETCH_LOOK } from "../src/look/tree.ts";
 import { isStoredLook as isLook, isLookPreset } from "../src/look/check.ts";
-import { resolveLook, lookGaps, overriddenBlocks, followDevice, type StoredLook } from "../src/look/stored.ts";
+import { resolveLook, fillTemplate, lookGaps, overriddenBlocks, followDevice, type StoredLook } from "../src/look/stored.ts";
 import { DEVICES } from "../src/look/devices.ts";
 import { sameValue } from "../src/look/choices.ts";
 import { openWorkbench, type Json } from "../src/user-space/workbench/index.ts";
@@ -92,6 +92,20 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
         eq(lineGap.length, 0, `${edge_style.kind} × ${edges}：${lineGap.join(" / ")}`);
       }
     }
+  });
+
+  it("像素描边的结构线角度（crease_deg，look 子模块 2.7.0）：不写 = 15、写了照写的交给描边那一遍；超出 0–180 不认", () => {
+    const pix = stored("pixel-outline"), L = resolveLook(pix).look.line.edge_style;
+    assert(L.kind === "pixel_outline" && L.crease_deg === 15, "预设写着 15");
+    const base = { ...pix, line: fillTemplate(pix).filled.line } as StoredLook, es = base.line!.edge_style as Record<string, unknown>;
+    const { crease_deg: _, ...old } = es;   // 2.6.0 存的：没有这一格
+    const r26 = resolveLook({ ...base, line: { ...base.line!, edge_style: old } } as StoredLook).look.line.edge_style;
+    assert(r26.kind === "pixel_outline" && r26.crease_deg === 15, "不写 = 15（2.6.0 的程序照 15° 描）");
+    assert(isLook({ ...base, line: { ...base.line!, edge_style: old } }), "2.6.0 存的过得了检查");
+    const at30 = { ...base, line: { ...base.line!, edge_style: { ...es, crease_deg: 30 } } } as StoredLook;
+    eq(compileLook(resolveLook(at30).look).recipe.post.pixelOutline!.creaseDeg, 30);
+    assert(!isLook({ ...base, line: { ...base.line!, edge_style: { ...es, crease_deg: 200 } } }), "超出 180 不认");
+    assert(!isLook({ ...base, line: { ...base.line!, edge_style: { ...es, crease_deg: "15" } } }), "不是数不认");
   });
 
   it("画不出来的组合：照最近的画、交回一句话，值不动", () => {

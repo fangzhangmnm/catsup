@@ -280,8 +280,6 @@ const GHOST_FS = /* glsl */`
 /** 铺满时四边至少让给塑料壳多宽（CSS 像素）：最外 1 像素斜面，余下（至少 3 像素，加上凑不满一格的零头）是下陷框。固定屏的框是 6 + 1。 */
 export const FILL_SHELL_PX = 4;
 
-/** 结构线：两格法线差多少才算跳变（单位向量的距离；0.26 ≈ 15°）。 */
-const CREASE = 0.26;
 /** 法线小图的材质：视空间的法线，翻到朝镜头那面（存的法线朝向不定，见 editor/profile-edges.ts 头），写成 xyz × 0.5 + 0.5、a = 1。 */
 const NORMAL_VS = /* glsl */`
   varying vec3 vN; varying vec3 vP; varying float vPersp;
@@ -312,7 +310,7 @@ export class PixelScreen {
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.outlineMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: OUTLINE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uNormal: { value: null }, uStructure: { value: false }, uCrease: { value: CREASE } },
+      uniforms: { uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uNormal: { value: null }, uStructure: { value: false }, uCrease: { value: 0.26 } },
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
@@ -374,7 +372,7 @@ export class PixelScreen {
     u.uCol.value = this.low.texture; u.uDepth.value = this.low.depthTexture;
     u.uBg.value.copy(srgbVec(o.background)); u.uOn.value = !!pl;
     if (pl) { u.uLineCol.value.copy(srgbVec(pl.color)); u.uLineTint.value = pl.tint; u.uLineMul.value = pl.shade; u.uDarkSide.value = pl.darkSide; u.uInner.value = pl.inner; u.uWidth.value = pl.width; u.uInside.value = pl.side === "inside"; }
-    u.uStructure.value = !!pl?.structure && !!this.normals; u.uNormal.value = this.normals?.texture ?? null;
+    u.uStructure.value = !!pl?.structure && !!this.normals; if (pl) u.uCrease.value = 2 * Math.sin((pl.creaseDeg * Math.PI) / 360);   // 角度 → 两个单位向量的距离 u.uNormal.value = this.normals?.texture ?? null;
     u.uNear.value = o.near; u.uFar.value = o.far; u.uOrtho.value = o.ortho;
     this.quad.material = this.outlineMat;
     renderer.setRenderTarget(this.post); renderer.render(this.quadScene, this.quadCam);
