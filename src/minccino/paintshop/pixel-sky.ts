@@ -197,12 +197,18 @@ const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>): string => {
         float k0 = ${f(k.from * r)}, k1 = ${f(k.to * r)};
         if (kphi > k0 && kphi < k1 + 0.02) {
           float kt = clamp((k1 - kphi) / (k1 - k0), 0.0, 1.0);                     // 0 = 头、1 = 尾
-          float sep = mix(0.006, 0.014, kt);                                       // 两条尾迹的间距：往尾巴慢慢分开
-          float wA = mix(0.004, 0.016, kt), wB = wA * 0.5;                         // 粗的那条、细的那条（半宽，弧度）
+          float sep = mix(0.013, 0.022, kt);                                       // 两条尾迹的间距：头上约 2～3 像素，往尾巴慢慢分开
+          float wA = mix(0.005, 0.016, kt), wB = max(wA * 0.5, 0.0035);            // 粗的那条、细的那条（半宽，弧度；细的至少一像素）
+          // 扩散：一股粗噪声决定这一段鼓出去多宽（沿弧一团约 8 像素），越往尾巴鼓得越厉害；鼓出去的地方浓度摊薄
+          // （user 12-15「你其实除了erosion也是可以往外扩散的」）
+          float spread = 1.0 + mix(0.3, 1.8, kt) * vnoise(vec2(kphi * 25.0 + 7.0, ks * 15.0));
+          wA *= spread; wB *= spread;
           float dA = abs(ks - sep * 0.5) / wA, dB = abs(ks + sep * 0.5) / wB;
           float prof = max(1.0 - dA * dA, 0.0) + 0.7 * max(1.0 - dB * dB, 0.0);   // 横截面：中间浓、两边淡；细的那条淡一点
-          float ero = vnoise(vec2(kphi * 90.0, ks * 260.0)) * 0.6 + vnoise(vec2(kphi * 260.0, ks * 700.0)) * 0.4;
-          float dens = prof * mix(1.0, 0.45, kt) - ero * mix(0.25, 0.75, kt);     // 侵蚀：越往尾巴啃得越厉害
+          // 侵蚀噪声的尺度按像素定（GBA 一像素约 0.005 弧度）：沿弧一团约 0.03 弧度 = 6 像素；横向 0.05 弧度、比尾迹还粗，只决定这一段在不在，不在横向上打碎
+          // （user 12-15「太碎，尺度不对，犯了老错误」：之前横向 ks * 260 一格不到一像素，碎成盐）
+          float ero = vnoise(vec2(kphi * 33.0, ks * 20.0));
+          float dens = prof * mix(1.0, 0.45, kt) / sqrt(spread) - ero * mix(0.15, 0.55, kt);   // 摊薄 + 侵蚀：越往尾巴越散
           dens *= smoothstep(k1 + 0.02, k1 - 0.03, kphi);                          // 头上收一个尖
           if (dens > 0.62) c = ${glslRgb(k.colors[2])}; else if (dens > 0.38) c = ${glslRgb(k.colors[1])}; else if (dens > 0.16) c = ${glslRgb(k.colors[0])};
         }
