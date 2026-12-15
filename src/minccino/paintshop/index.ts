@@ -15,7 +15,7 @@ export { projectSH } from "./sh.ts";
 
 /** 环境配方：`fn` = `vec3 fn(vec3 dir, vec3 sunDir)`，线性 HDR；坐标按实验室 y 朝上（后端读的时候转）。
  *  pixel = 像素天：输出显示用的 sRGB（调色板里的颜色），后端按屏幕的像素密度烘（画面中心一个屏幕像素 = 一格）、最近邻取样，只当背景画、不当光照（2026-12-15）。
- *  world = 从 Shader 实验室取货的天（pixel-world/）：一份天的数据，后端照 PIXEL_WORLD 先排数据再用固定的 shader 画；这时 glsl、fn 是空的（2026-12-15）。 */
+ *  world = 从 Shader 实验室取货的天（pixel-world/）：一份 2D 背景板的数据，后端交给 PIXEL_BACKDROP.bake（纯 JS）烘；以前是照 PIXEL_WORLD 先排数据再用固定的 shader 画；这时 glsl、fn 是空的（2026-12-15）。 */
 export interface EnvRecipe { readonly kind: "env"; readonly name: string; readonly source: string; readonly glsl: string; readonly fn: string; readonly pixel?: boolean; readonly world?: object }
 /** 表面配方：`fn` = `void fn(inout Surface s, float amount, vec3 color)`，改 s 里的法线 / 底色（线性）/ 粗糙 / 金属；s.occl 是世界空间遮蔽（0 全挡…1）。 */
 export interface SurfaceRecipe { readonly kind: "surface"; readonly name: string; readonly source: string; readonly glsl: string; readonly fn: string }
@@ -34,7 +34,7 @@ export const SURFACE_PRELUDE = /* glsl */`
 const labSky = (id: string): EnvRecipe => {
   const spec = LAB_SKIES[id] as { name: string; source?: string };
   if (!spec) throw new Error(`实验室取货里没有这个天：${id}`);
-  return { kind: "env", name: spec.name, source: `Shader 实验室 pixel-sky-v0.3.30 · ${id}${spec.source ? ` · ${spec.source}` : ""}`, glsl: "", fn: "", pixel: true, world: spec };
+  return { kind: "env", name: spec.name, source: `Shader 实验室 pixel-sky-v0.3.32 · ${id}${spec.source ? ` · ${spec.source}` : ""}`, glsl: "", fn: "", pixel: true, world: spec };
 };
 
 export const ENV_RECIPES = { "sky_sea": SKY_SEA, "pixel_meadow": PIXEL_MEADOW, "pixel_cloud_sea": PIXEL_CLOUD_SEA, "pixel_y2k_silver": PIXEL_Y2K_SILVER, "pixel_ocean": PIXEL_OCEAN, "pixel_island": PIXEL_ISLAND,

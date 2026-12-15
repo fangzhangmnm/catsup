@@ -5,7 +5,7 @@
 // created 2026-10-29 by Claude Opus 5.5（Tron 第 1 步第四个风格：铸铜）
 import * as THREE from "three";
 import { ENV_RECIPES, projectSH, type EnvRecipe, type EnvRecipeId } from "../../paintshop/index.ts";
-import { PIXEL_WORLD } from "../../paintshop/pixel-world/index.ts";
+import { PIXEL_BACKDROP } from "../../paintshop/pixel-world/index.ts";
 
 export const ENV_W = 1024, ENV_H = 512, ENV_MAX_LOD = Math.log2(ENV_W) - 2;
 
@@ -88,7 +88,6 @@ export class PixelSky {
   private readonly mat: any;
   private recipe: EnvRecipeId | null = null;
   private data: any = null;                  // 实验室取货的天烘出来的那一张（DataTexture）；老的配方用 rt
-  private world: WorldBaker | null = null;
   lastMs = 0;
   constructor() {
     this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: skyFs(ENV_RECIPES["pixel_meadow"]), depthTest: false, depthWrite: false, uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: new THREE.Vector2(16, 8) } } });
@@ -105,9 +104,9 @@ export class PixelSky {
     const key = `${recipe}|${w}|${sunLab.map((x) => x.toFixed(4)).join(",")}`;
     if (key === this.key && (this.rt || this.data)) return false;
     const r = ENV_RECIPES[recipe] as EnvRecipe;
-    if (r.world) {   // 实验室取货的天：在自己的画布上照实验室的做法烘好、读回，交给 three 一张最近邻的数据纹理
+    if (r.world) {   // 实验室取货的 2D 背景板：纯 JS 烘好（按屏幕像素定大小：一个屏幕像素 = 1 ÷ 每弧度格数 弧度），交给 three 一张最近邻的数据纹理
       const t0 = performance.now();
-      const px = (this.world ??= new WorldBaker()).bake(r.world, w, h);
+      const px = new Uint8Array(PIXEL_BACKDROP.bake(r.world, { w, h, radPerPx: 1 / texelsPerRadian }).buffer);
       this.rt?.dispose(); this.rt = null;
       if (!this.data || this.data.image.width !== w) { this.data?.dispose(); this.data = new THREE.DataTexture(px, w, h, THREE.RGBAFormat, THREE.UnsignedByteType); this.data.minFilter = this.data.magFilter = THREE.NearestFilter; this.data.wrapS = THREE.RepeatWrapping; this.data.wrapT = THREE.ClampToEdgeWrapping; this.data.generateMipmaps = false; }
       else this.data.image.data = px;
@@ -130,52 +129,7 @@ export class PixelSky {
     return true;
   }
   bytes(): number { return this.rt ? this.rt.width * this.rt.height * 4 : this.data ? this.data.image.width * this.data.image.height * 4 : 0; }
-  release(): void { this.rt?.dispose(); this.rt = null; this.data?.dispose(); this.data = null; this.world?.dispose(); this.world = null; this.texture.value = null; this.key = ""; }
+  release(): void { this.rt?.dispose(); this.rt = null; this.data?.dispose(); this.data = null; this.texture.value = null; this.key = ""; }
   dispose(): void { this.release(); this.mat.dispose(); }
 }
 
-/**
- * 实验室取货的天（paintshop/pixel-world/）：照实验室 page.js 的 bake 烘——prepare 出数据、固定的 shader（2D、3D 各编译一次）画进一张 RGBA8、读回。
- * 用一块自己的 WebGL2 画布，不碰 three 的显卡状态（world.js 的 bind 直接用 gl、占纹理单元 1–7）。全景的映射和老的配方一样（第 0 行 = 正上方）。
- * 3D 的天（海路）一次要画十几秒，画的时候页面卡住（user 12-15「虽然这个很卡」，tentative）。created 2026-12-15 by Claude Opus 5.5
- */
-class WorldBaker {
-  private readonly gl: WebGL2RenderingContext;
-  private readonly progs: { [k: string]: WebGLProgram } = {};
-  private readonly fb: WebGLFramebuffer;
-  private readonly tex: WebGLTexture;
-  constructor() {
-    const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas");
-    const gl = canvas.getContext("webgl2", { antialias: false, depth: false, stencil: false }) as WebGL2RenderingContext | null;
-    if (!gl) throw new Error("pixel sky: WebGL2 is not available for the lab sky baker");
-    this.gl = gl; this.fb = gl.createFramebuffer()!; this.tex = gl.createTexture()!;
-  }
-  private program(fs: string): WebGLProgram {
-    const gl = this.gl;
-    const mk = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const log = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(`pixel sky shader: ${log}`); } return s; };
-    const p = gl.createProgram()!, v = mk(gl.VERTEX_SHADER, WORLD_VS), f = mk(gl.FRAGMENT_SHADER, fs);
-    gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p); gl.deleteShader(v); gl.deleteShader(f);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`pixel sky link: ${gl.getProgramInfoLog(p)}`);
-    return p;
-  }
-  bake(spec: object, w: number, h: number): Uint8Array {
-    const gl = this.gl, data = PIXEL_WORLD.prepare(spec), key = data.is2d ? "2d" : "3d";
-    const prog = (this.progs[key] ??= this.program(data.is2d ? PIXEL_WORLD.FS2D : PIXEL_WORLD.FS));
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
-    gl.useProgram(prog);
-    gl.uniform2f(gl.getUniformLocation(prog, "uSize"), w, h);
-    const unbind = PIXEL_WORLD.bind(gl, prog, data);
-    try {
-      gl.viewport(0, 0, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
-      const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      return px;
-    } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); unbind(); }
-  }
-  dispose(): void { this.gl.getExtension("WEBGL_lose_context")?.loseContext(); }
-}
-/** 盖满画面的一个三角形，不用顶点缓冲（gl_VertexID 0、1、2）。 */
-const WORLD_VS = `#version 300 es
-void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }`;
