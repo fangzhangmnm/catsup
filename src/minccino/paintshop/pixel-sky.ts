@@ -174,9 +174,10 @@ export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = 
 /** 海的一套颜色（都是 "#rrggbb"）：天从头顶到地平线六档、地平线那一道、云三档（受光 / 中间 / 暗面）、
  *  海的地平线亮边、海从远到近六档、远处的闪光、海面花纹的浅色和白色（深一档 = 底色 × 0.86；弱的减淡 = 往浅色混 30%）。 */
 /** 一个天的云长什么样（user 12-15「另外的场景我们加一个可以条云的垂直生长和云的coverage」）：coverage = 天上多少格有云（0..1）；
- *  towerChance = 有云的格里多少朵长成柱子；growth = 柱子长几节 [最少, 最多]。地平线、头顶的云以后另说。 */
-export interface OceanCloudShape { readonly coverage: number; readonly towerChance: number; readonly growth: readonly [number, number] }
-export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4] };
+ *  towerChance = 有云的格里多少朵长成柱子；growth = 柱子长几节 [最少, 最多]；tropopause = 对流层顶的高度（云底高 = 1），塔长到这里削平、摊成砧。
+ *  地平线、头顶的云以后另说。 */
+export interface OceanCloudShape { readonly coverage: number; readonly towerChance: number; readonly growth: readonly [number, number]; readonly tropopause: number }
+export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22 };
 export interface OceanPalette {
   readonly sky: readonly [string, string, string, string, string, string]; readonly skyHorizon: string;
   readonly cloud: readonly [string, string, string]; readonly cloudShape?: OceanCloudShape;
@@ -245,45 +246,60 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
   // 柱子云 = 底座 + 一条（有时两条）生长链（user 12-15 教的：「先一个base，然后一个地方的气流上升，上升一段距离和base差不多分开的时候膨胀，
   // 然后看你想不想重复了，也可以是分叉和树」「往上一个方向走一顿炸一圈然后歪歪扭扭换一个斜上方重复」「是膨胀和生长，但是算法可能就是普通的spawn」）。
   // 一步 = 沿方向放几个小圆当茎（上升）→ 端点生成一团（中心圆 + 一圈卫星圆 = 膨胀）→ 方向随机偏一点、仍朝上 → 下一节缩小。
-  // 一步 = 上升一段（茎，长度跟着团的大小走，团和下面拉得开）→ 膨胀一团（半宽 = 下面一节的 60%～80%，user 12-15「上面膨胀的应该有下面的60%-80%宽」）
-  // → 歪歪扭扭换一个斜上方 → 下一节。hw = 下面那一节的半宽。
-  float growChain(vec2 q, vec2 s, vec2 dir, float n, float hw, float seed) {
+  // 透视（user 12-15「往上要透视正确，然后我们也有对流层顶的概念」）：每朵云是立在距离 D 上的一块板，方向换算成板上的真实坐标
+  // Q = (横向, 高度)：横向 = D·tan(Δaz)，高度 = D·tan(e) / cos(Δaz)。云底在同一个真实高度 HB、对流层顶在同一个真实高度 HT（世界单位），
+  // 所以越远的云越小、云底越贴地平线、能长到的仰角越低；高处按 atan 压缩。
+  // 生长链（user 教的）：上升一段（茎）→ 膨胀一团（半宽 = 下面的 60%～80%）→ 歪歪扭扭换斜上方 → 下一节；碰到对流层顶就停、往两边摊成砧。
+  const float HB = 1.0, HT = ${k.tropopause.toFixed(2)};
+  float growChain(vec2 q, vec2 s, vec2 dir, float n, float hw, float seed, inout float topY, inout float topX, inout float topW) {
     float d = 1e3;
     for (int k = 0; k < 8; k++) { float fk = float(k); if (fk >= n) break;
       float sd = seed + fk * 7.3;
-      dir = normalize(dir + vec2((h1(sd) - 0.5) * 0.9, 0.15));                    // 歪歪扭扭换一个斜上方
+      dir = normalize(dir + vec2((h1(sd) - 0.5) * 0.9, 0.15));
       float cw2 = hw * (0.6 + 0.2 * h1(sd + 2.2));                                 // 这一团的半宽 = 下面的 60%～80%
-      float R = cw2 / 1.3;                                                         // 中心圆半径（一圈鼓包向外再伸出约 0.3R）
-      float L = cw2 * (1.0 + 0.4 * h1(sd + 1.1));                                  // 上升一段（和团的大小相当，拉得开）
+      float R = cw2 / 1.3;
+      float L = cw2 * (1.0 + 0.4 * h1(sd + 1.1));                                  // 上升一段
       vec2 e = s + dir * L;
-      for (int m = 1; m <= 3; m++) d = min(d, length(q - (s + dir * L * float(m) / 4.0)) - R * 0.4);   // 茎
-      d = min(d, length(q - e) - R);                                               // 膨胀：中心一团
+      if (e.y + R > HT) { e.y = HT - R; }                                          // 对流层顶：再往上长不上去
+      for (int m = 1; m <= 3; m++) d = min(d, length(q - (s + (e - s) * float(m) / 4.0)) - R * 0.4);   // 茎
+      d = min(d, length(q - e) - R);
       float a0 = atan(dir.y, dir.x);
-      for (int m = 0; m < 5; m++) { float fm = float(m);                           // 一圈鼓包
+      for (int m = 0; m < 5; m++) { float fm = float(m);
         float ang = a0 + (fm - 2.0) * 0.7 + (h1(sd + 3.0 + fm) - 0.5) * 0.4;
         d = min(d, length(q - e - vec2(cos(ang), sin(ang)) * R * 0.75) - R * (0.45 + 0.2 * h1(sd + 4.0 + fm)));
       }
-      s = e + dir * R * 0.6; hw = cw2;                                             // 下一节从这一团顶上起
+      if (e.y + R * 1.3 > topY) { topY = e.y + R * 1.3; topX = e.x; topW = cw2; }
+      if (e.y >= HT - R - 1e-3) break;                                             // 顶到了：不再往上
+      s = e + dir * R * 0.6; hw = cw2;
     }
     return d;
   }
   float pillarCumulus(vec2 p, float i, float cw, float base) {
     float hs = h1(i + 0.31);
-    if (hs < ${(1 - k.coverage).toFixed(3)}) return 1e3;                         // 覆盖率：多少格有云
+    if (hs < ${(1 - k.coverage).toFixed(3)}) return 1e3;                           // 覆盖率：多少格有云
     float cx = (i + 0.5 + (h1(i + 1.7) - 0.5) * 0.5) * cw;
-    float w = cw * (0.28 + 0.32 * h1(i + 2.9));
-    float e0 = base + 0.03 * h1(i + 4.3);
-    float dx = wrapDx(p.x, cx), d = 1e3;
-    for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); d = min(d, length(vec2(dx - (fk - 2.0) * w * 0.3, p.y - e0 - r * 0.35)) - r); }
-    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); d = min(d, length(vec2(dx - (fk - 1.0) * w * 0.26, p.y - e0 - w * 0.42)) - r); }
-    if (h1(i + 8.8) < ${k.towerChance.toFixed(3)}) {                            // 多少朵长成塔
-      vec2 q = vec2(dx, p.y), s0 = vec2((h1(i + 9.1) - 0.5) * w * 0.4, e0 + w * 0.45);
-      float n = ${k.growth[0].toFixed(1)} + floor(${(k.growth[1] - k.growth[0] + 1).toFixed(1)} * h1(i + 9.9));   // 垂直生长：长几节
-      float hw0 = w * 0.95;                                                        // 底座的半宽
-      d = min(d, growChain(q, s0, vec2(0.0, 1.0), n, hw0, i * 3.7));
-      if (h1(i + 20.3) < 0.4) d = min(d, growChain(q, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, hw0 * 0.8, i * 5.3 + 11.0));   // 分叉
+    float da = wrapDx(p.x, cx);
+    if (abs(da) > 1.2) return 1e3;
+    float D = mix(35.0, 80.0, h1(i + 30.1));                                       // 这朵云多远（世界单位；云底高 HB = 1）
+    vec2 q = vec2(D * tan(da), D * tan(max(p.y, -0.2)) / cos(da));                // 板上的真实坐标
+    float big = h1(i + 2.9);                                                      // 这朵云多大（0..1）
+    float w = cw * 52.0 * (0.28 + 0.32 * big) * (big > 0.75 ? ${(0.7 + 1.6 * Math.max(0, k.coverage - 0.5)).toFixed(3)} : 1.0);   // 底座宽（世界单位）；最大的那四分之一按云量放大，其余普通大小（user 12-15「云量大的时候团子也要大」「但是也有普通大小的团子」）
+    float e0 = HB * (1.0 + 0.5 * h1(i + 4.3)), d = 1e3;
+    for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); d = min(d, length(vec2(q.x - (fk - 2.0) * w * 0.3, q.y - e0 - r * 0.35)) - r); }
+    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); d = min(d, length(vec2(q.x - (fk - 1.0) * w * 0.26, q.y - e0 - w * 0.42)) - r); }
+    if (h1(i + 8.8) < ${k.towerChance.toFixed(3)} * (big > 0.75 ? 1.6 : 0.35 + 0.5 * big)) {   // 多少朵长成塔：大云才容易（user「是不是要大很多的云才能有塔」）
+      vec2 s0 = vec2((h1(i + 9.1) - 0.5) * w * 0.4, e0 + w * 0.45);
+      float n = ${k.growth[0].toFixed(1)} + floor(${(k.growth[1] - k.growth[0] + 1).toFixed(1)} * h1(i + 9.9));
+      float hw0 = w * 0.95, topY = 0.0, topX = 0.0, topW = 0.0;
+      d = min(d, growChain(q, s0, vec2(0.0, 1.0), n, hw0, i * 3.7, topY, topX, topW));
+      if (h1(i + 20.3) < 0.4) d = min(d, growChain(q, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, hw0 * 0.8, i * 5.3 + 11.0, topY, topX, topW));
+      if (topY > HT - 0.5) {                                                       // 顶到对流层顶：往两边摊成砧（又扁又宽）
+        vec2 r2 = vec2((q.x - topX) / (topW * 1.9), (q.y - (HT - topW * 0.2)) / (topW * 0.28));
+        d = min(d, (length(r2) - 1.0) * topW * 0.28);
+      }
+      d = max(d, q.y - HT);                                                         // 对流层顶：上面削平
     }
-    return max(d, e0 - p.y);                                                       // 云底平
+    return max(d, e0 - q.y) / D;                                                   // 云底平；换回角度量（明暗按角度挪）
   }
   float oceanClouds(vec2 p) {
     const float N = 26.0; float cw = 2.0 * PI / N, c = floor(p.x / cw), d = 1e3;
@@ -384,7 +400,7 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
 export const OCEAN_PALETTE_DEEP: OceanPalette = {
   sky: ["#2c6ad8", "#3c80e4", "#5698ec", "#78b2f2", "#a4cdf6", "#cfe4f8"], skyHorizon: "#f0f6fc",
   cloud: ["#fffcf2", "#e2eaf4", "#b6c6dc"],
-  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6] },   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
+  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 22 },   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
   seaHorizon: "#c8e0f8", sea: ["#88b8f8", "#6898f0", "#5080e8", "#406cd8", "#345cc8", "#2c50b8"], sparkle: "#b8d8f8",   // 海水 = v0.23.160 那一套（user 12-15「深蓝远洋其实…160的海水颜色就不错了，不用再次加深」）
   waveLight: "#78a8f8", waveWhite: "#e8f4ff",
 };
