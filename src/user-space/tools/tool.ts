@@ -369,9 +369,9 @@ export interface LastStepEdit {
   readonly values: Readonly<Record<string, OptionValue>>;
   changed(values: Readonly<Record<string, OptionValue>>): readonly ApiCall[] | null;
   /** 再做一次上一步（UX 表第 68 件，2026-12-02；Blender 的 Repeat Last，Shift+R）：对现在的选区、照这些参数再做一次要交的调用。
-   *  layer = 现在在哪一层的那样东西（没有 = null）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
+   *  layer = 现在在哪一层的那样东西（一定有：叫的人从「现在在哪一层」的那一处读法拿，场景读不出来在入口就挡住了）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
    *  做不了（换了一层、没有选区）= null；不写这个口 = 这一步不能再做一次。 */
-  repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid | null): readonly ApiCall[] | null;
+  repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid): readonly ApiCall[] | null;
   /** 这一步做了什么的一句（写在马后炮上；2026-12-07，user：「能预览看见有多少个点被合并在马中炮吗……这里太不透明了」）：
    *  said = 刚跑的那一串命令说的话（代号 + 各自带的几栏）；落定时、每改一次值之后各问一次。没有可说的 = null；不写这个口 = 不写。 */
   note?(said: readonly { readonly code: string }[]): string | null;

@@ -431,7 +431,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       return [...adopt, ...r.calls];
     };
     // ---- 再做一次上一步：对现在的 Selection（读活的）再做一次；xfAt = 照现在 Selection 的中心给这一下变换 ----
-    const repeatWith = (c: ToolCtx, now: Guid | null, xfAt: (center: Pt3) => Xf | null): readonly ApiCall[] | null => {
+    const repeatWith = (c: ToolCtx, now: Guid, xfAt: (center: Pt3) => Xf | null): readonly ApiCall[] | null => {
       if (soft || now !== layer) return null;
       const live = selectionAt(c.reader, scene, lp);
       if (!live) return null;

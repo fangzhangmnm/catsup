@@ -129,7 +129,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
         { key: "even", def: { kind: "bool", label: "等厚", def: even, scope: "session" } as OptionDef },
       ];
       /** 再做一次上一步（Shift+R）：对现在的选区（读活的）照这些参数再做一次。换了一层、没有选区 = null。 */
-      const again = (now: Guid | null, d: number): readonly ApiCall[] | null => {
+      const again = (now: Guid, d: number): readonly ApiCall[] | null => {
         if (now !== layer) return null;
         const live: Target = { faces: selectedElements(ctx.reader, layer, "face"), edges: selectedElements(ctx.reader, layer, "edge"), points: selectedElements(ctx.reader, layer, "point") };
         return live.faces.length + live.edges.length + live.points.length ? callsFor(d, { t: live, adopt: [] }) : null;

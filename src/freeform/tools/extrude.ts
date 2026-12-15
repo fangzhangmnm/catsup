@@ -192,7 +192,7 @@ function start(ctx: ToolCtx, at: PointerSample, keyboard: boolean): ToolGesture 
       const per = r0?.op ?? "*", stepsField = [{ key: "steps", def: { kind: "number", label: per === "/" ? "节数（平分）" : "节数", def: r0?.n ?? 1, min: 1, max: 1000, step: 1, scope: "session" } as OptionDef }];
       const repOf = (v: Readonly<Record<string, OptionValue>>): TypedRepeat | null => { const n = Math.round(Number(v.steps)); return n >= 1 && n <= 1000 ? { op: per, n } : null; };
       /** 再做一次上一步（UX 表第 68 件；Blender 的 Repeat Last）：对现在的选区（读活的）照这些参数再挤一次。换了一层、没有选区（各自的面：没选着面）= null。 */
-      const again = (now: Guid | null, m: Motion, r: TypedRepeat | null): readonly ApiCall[] | null => {
+      const again = (now: Guid, m: Motion, r: TypedRepeat | null): readonly ApiCall[] | null => {
         if (now !== layer || !r) return null;
         const live: Target = { faces: selectedElements(ctx.reader, layer, "face"), edges: selectedElements(ctx.reader, layer, "edge"), points: selectedElements(ctx.reader, layer, "point") };
         if (!(mode === "individual" ? live.faces.length : live.faces.length + live.edges.length + live.points.length)) return null;

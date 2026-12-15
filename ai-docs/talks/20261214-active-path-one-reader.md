@@ -1,6 +1,6 @@
 # 「现在在哪一层」只有一处读法
 
-> created 2026-12-14 by Claude Fable 5.2 · as-of v0.23.103 · 状态：结案（2026-12-14）。第一刀做了（v0.23.103）；第二刀做了（合进本地 main，没推、没升号）；留一件给 Fable 审（末尾「留给 Fable 审的」）
+> created 2026-12-14 by Claude Fable 5.2 · as-of v0.23.103 · 状态：结案（2026-12-14）。第一刀做了（v0.23.103）；第二刀做了（合进本地 main，没推、没升号）；留给 Fable 审的一件 12-15 审了、做了（末尾「留给 Fable 审的」）
 
 ## 事故
 
@@ -64,4 +64,6 @@ user：「好，思考一下这次事故揭露了什么比较深层次的问题 
 
 - 马后炮「再做一次」（Shift+R）的口，`layer` 参数的类型还是「可以是空」：`LastStepEdit.repeat(values, layer: Guid | null)`（`src/user-space/tools/tool.ts`）、`last-step-edit.ts` 的 `repeat(layer)`、动作门 `ActionDeps.repeatLast`。第二刀之后唯一叫它的地方（动作门 `repeat.last`）传的一定有值，「是空」那一支走不到；各把工具的实现拿它和落定那一刻的那一层比，是空也只是交回「没有能做的」。
   - 要 Fable 定的：收窄成 `Guid`，还是留着。留着的理由 user 提了三种：别的地方以后可能要用（不经动作门叫）；有意留出来的口；为了完备。
+  - **审的结论（2026-12-15，Claude Fable 5.2；user：「你现在接一下，看一下变化，然后开始做」）：收窄成 `Guid`，做了。** 依据：① 用户态里「现在在哪一层」只有 `active-path.ts` 一处读法，场景读得出来时一定有值；以后不经动作门的调用处能拿到空的只有场景读不出来这一种，照第二刀在入口挡、说 `NO_SCENE`，不往工具里传。② 空在这个口上没有自己的意思：十处实现都只拿它和落定那一刻的那一层比，空和「换了一层」走同一支，提示行说的是「现在没有能做的选区」，对场景读不出来是错的一句。③ `ToolCtx.layer` 已经是 `Guid`，这个口还写可以空 = 「这一层能不能是空」有两处说法。改的：`tool.ts` 的 `LastStepEdit.repeat` 和它的注释、`last-step-edit.ts` 的 `repeat`、`actions.ts` 的 `ActionDeps.repeatLast`、`transform.ts` / `extrude.ts` / `shrink-fatten.ts` 里三个内部函数的参数；实现一行没动，行为不变。跑了：类型检查过（只动类型标注，没跑全套）；分支 `repeat-layer-narrow`，合进本地 main，没升号、没推。
+  - 看到没做的：「换了一层就不能再做一次」在十处实现里各比一次。可以收进马后炮模块、把 `layer` 参数整个拿掉，但那样就定死了「再做一次不跨层」（Blender 的 Repeat Last 换了物体照样对新的选区做）；要不要跨层没有谈过，所以参数留着。
 - 物件设置窗口的注释照第一刀、第二刀改了（它问的「现在在哪一层」本来就是 `active-path.ts` 那一处读法），代码没动。
