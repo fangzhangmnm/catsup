@@ -404,6 +404,8 @@ export interface InteractionSection {
   /** 小标题后面的小图标，各带一句提示（修改器的作用域；2026-12-07 修改器工单第 7 刀）。 */
   readonly marks?: readonly { readonly icon: string; readonly hint: string }[];
   readonly picker?: InteractionPicker;
+  /** 选择器和几格排成一排（2026-12-15 视图设置「模拟屏幕、全屏……放一排」）；不写 = 一格一行。 */
+  readonly inline?: true;
   readonly fields: readonly InteractionField[];
   readonly items: readonly InteractionActionItem[];
   readonly note: string | null;

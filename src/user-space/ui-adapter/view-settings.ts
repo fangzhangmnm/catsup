@@ -65,8 +65,10 @@ export function drawSections(pane: HTMLElement, sections: readonly InteractionSe
       sec.append(h);
       if (!s.fold.open) { sec.classList.add("is-folded"); kids.push(sec); continue; }
     } else if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; const t = document.createElement("span"); t.textContent = s.title; h.append(t); sec.append(h); }
-    if (s.picker) sec.append(pickerControl(s.picker, cur));
-    for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true, pickColor: () => pointColorPanel(cur, f) }); c.dataset.field = f.key; r.append(c); sec.append(r); }
+    const host: HTMLElement = s.inline ? Object.assign(document.createElement("div"), { className: "object-inline" }) : sec;   // 排一排：选择器和几格放进同一行
+    if (s.inline) sec.append(host);
+    if (s.picker) host.append(pickerControl(s.picker, cur));
+    for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true, pickColor: () => pointColorPanel(cur, f) }); c.dataset.field = f.key; r.append(c); host.append(r); }
     if (s.note) { const n = document.createElement("div"); n.className = `object-note${s.warn ? " is-warn" : ""}`; n.textContent = s.note; sec.append(n); }
     if (s.items.length) { const r = document.createElement("div"); r.className = "object-items"; for (const it of s.items) r.append(itemButton(it, "object-item", cur)); sec.append(r); }
     kids.push(sec);

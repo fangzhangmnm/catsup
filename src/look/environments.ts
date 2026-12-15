@@ -4,6 +4,7 @@
 //   （AI：天空盒、地面、遮蔽、光照，再加上推荐色，打包成一个环境预设）「对。然后不用拆的更细吧，因为光照，背景肯定是一起动的，然后它们动了gizmos也会跟着」
 // 和设备预设同一个做法（src/look/devices.ts）：文件里存环境预设的名字（StoredLook.environment_preset）；这三格文件里不写 = 跟环境预设，
 // 程序改了这张表 = 跟着它的老文件跟着变；文件里写了哪一格 = 那一格是它自己的。引擎不认识环境预设：交给引擎之前在 src/look/stored.ts 填满。
+// 用户看得到的名字、提示不点作品的名字，只点出那个年代（user 12-15「pokemon你看一下怎么避讳，但是能点出nostagia」）。
 // 推荐色（网格色、选中色）跟着天走，不跟画风的叶子走：网格压在什么上面、选中色会不会和背景撞，看的是天和地。
 // 加一个环境预设 = 下面表里加一行；画风模板写 environment_preset: "<id>"、不写这三格。
 import { ENGINE_PLAIN_LOOK, type LookEnvironment, type LookLighting, type LookMarks } from "../minccino/index.ts";
@@ -22,9 +23,9 @@ const pixelSky = (recipe: string, grid: string | null): LookEnvironment => ({ ki
 const SKY_BLUE_MARKS: LookMarks = { ...P.marks, face_selected: "#5a7cf0", face_active: "#3c5ce0", face_hover: "#a8b8f8", edge_selected: "#2038c0", edge_active: "#5a7cf0", point_selected: "#2038c0", point_active: "#5a7cf0" };
 
 export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string; readonly note: string; readonly fill: EnvironmentFill }[] = [
-  { id: "pixel_meadow", name: "海边草地（像素）", note: "像素画的浅蓝天、积云、海和草地（照宝可梦绿宝石开场）；平光；网格是深一档的草绿（草 #80a870）", fill: {
+  { id: "pixel_meadow", name: "启程的海边（像素）", note: "像素掌机年代开场画面那种：一档档的浅蓝天、积云、地平线上的海、出发的草地；平光；网格是深一档的草绿", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_meadow", "#688c5c"), marks: SKY_BLUE_MARKS } },
-  { id: "pixel_cloud_sea", name: "云海（像素）", note: "像素画的蓝天、云柱和一整片云海（照宝可梦金版标题画面）；平光；网格色还没定（照引擎推）", fill: {
+  { id: "pixel_cloud_sea", name: "云海之上（像素）", note: "像素掌机年代标题画面那种：飞在云海上面，蓝天、云柱和一整片云海；平光；网格色还没定（照引擎推）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", null), marks: SKY_BLUE_MARKS } },
 ];
 export const environmentFill = (id: string): EnvironmentFill | null => ENVIRONMENTS.find((e) => e.id === id)?.fill ?? null;

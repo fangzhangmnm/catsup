@@ -23,6 +23,7 @@ import { LOOK, LOOK_PRESETS, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workben
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
+import { ENV_RECIPES } from "../../minccino/index.ts";
 import { ENVIRONMENTS, ENV_BLOCKS, environmentName } from "../../look/environments.ts";
 import { CREASE_BEFORE_2_8, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
@@ -78,7 +79,13 @@ function axisSaid(a: AxisId, v: unknown): string {
   switch (a) {
     case "lighting": { const k = x!.kind; return k === "unlit" ? "不打光" : k === "headlight" ? "平光（跟相机）" : k === "quantized" ? `色阶 ${String(x!.bands)} 阶` : k === "rim" ? "轮廓光" : "全量"; }
     case "surface": { const k = x!.kind; return k === "model" ? "照模型" : k === "part" ? "一件一色" : "覆盖成一种材质"; }
-    case "environment": return x!.kind === "document" ? "照文档" : "覆盖";
+    case "environment": {   // 叫具体的名字（user 12-15「环境为什么都叫覆盖。而是应该叫具体的名字，比如像素云海之类的」）：和哪个环境预设一样 = 它的名字；不然有天 = 天的名字，没天 = 纯色
+      if (x!.kind === "document") return "照文档";
+      const k = JSON.stringify(v), e = ENVIRONMENTS.find((p) => JSON.stringify(p.fill.environment) === k);
+      if (e) return e.name;
+      const sky = x!.sky as { recipe: string } | null;
+      return sky ? (ENV_RECIPES as Record<string, { name: string }>)[sky.recipe]?.name ?? sky.recipe : `纯色 ${String(x!.background)}`;
+    }
     case "edges": return EDGES_SAID[v as FilledLook["line"]["edges"]];
     case "edge_style": { const k = (v as FilledLook["line"]["edge_style"]).kind; return k === "line_art" ? "线稿" : k === "pixel_outline" ? "像素描边" : "发光"; }
     case "palette": return v === null ? "不限" : `${(v as readonly string[]).length} 色`;
@@ -191,7 +198,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const tree: InteractionPickerNode[] = [...DEVICES.filter((d) => !d.category).map(devNode),
       ...DEVICE_CATEGORIES.map((c) => ({ id: `device.group.${c.id}`, label: c.name, short: c.short, children: DEVICES.filter((d) => d.category === c.id).map(devNode) }))];
     const devCur = devices.find((d) => d.id === devValue) as { id: string; label: string; hint?: string; disabled?: string } | undefined;
-    return { id: "template", title: null, note: null,
+    return { id: "template", title: null, note: null, inline: true,   // 模拟屏幕、全屏排一排（user 12-15）
       picker: { label: "模拟屏幕", key: "device", value: devCur?.label ?? devValue, current: known && !over.length ? `${DEVICE_PICK}${now.device}` : null, tree,
         hint: (over.length ? devCur?.disabled : devCur?.hint) ?? "" },
       fields: [
@@ -278,7 +285,9 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
     const es = now.line.edge_style, crease: InteractionSection["fields"] = es.kind === "pixel_outline" && now.line.edges !== "none" && now.line.edges !== "silhouette"
       ? [{ group: VIEW_SETTINGS_GROUP, key: CREASE_KEY, def: { kind: "number", label: "结构线的角度（°）", def: CREASE_BEFORE_2_8, min: 0, max: 90, step: 1, scope: "doc" } as OptionDef, value: es.crease_deg ?? CREASE_BEFORE_2_8 }] : [];   // 紧跟在怎么画线后面
-    out.push(folded("render", "渲染", [showOverlays, envPresetField(stored), ...AXES.filter((a) => a.id !== "palette").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...crease] : [axisField(now, a)])]));
+    // 环境从渲染里拆出来（user 12-15「环境从渲染里面拆出来」）：环境预设 + 它填的光照、环境两条轴；选中的那一套在「主题色」那一节
+    out.push(folded("environment", "环境", [envPresetField(stored), axisField(now, AXES.find((a) => a.id === "lighting")!), axisField(now, AXES.find((a) => a.id === "environment")!)]));
+    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette" && a.id !== "lighting" && a.id !== "environment").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...crease] : [axisField(now, a)])]));
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [

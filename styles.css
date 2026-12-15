@@ -714,6 +714,9 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .object-section.is-drop-after { box-shadow: 0 2px 0 var(--accent, #4a8cff); }
 .object-row { display: flex; }
 .object-row > .strip-field { flex: 1 1 auto; justify-content: space-between; white-space: nowrap; min-width: 0; }
+/* 一节排成一排（视图设置「模拟屏幕、全屏……放一排」，2026-12-15）：选择器和几格横着放，放不下就折行 */
+.object-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.object-inline > .object-row { flex: 0 0 auto; }
 .object-toggles, .object-items { display: flex; flex-wrap: wrap; gap: 6px; }
 .object-note { color: var(--muted); font-size: var(--fs-body); line-height: var(--lh-text); }
 .object-item { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
