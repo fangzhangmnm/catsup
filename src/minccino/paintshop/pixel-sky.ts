@@ -245,72 +245,77 @@ const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>, cloud: OceanPale
 /** 海的天专用的云（草原、云海的原版不动，user「原版也帮我保留一下」）。假光照（user 12-15 的规矩：像素画风 = unlit + toon + 描边、光照是画的）。
  *  试过「主体受光、背光一侧一条带」（亮部 43%～65%），user：「还是这个明暗比较舒服」，退回原版的明暗，等 user 教。 */
 const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
-  // 柱子云 = 底座 + 一条（有时两条）生长链（user 12-15 教的：「先一个base，然后一个地方的气流上升，上升一段距离和base差不多分开的时候膨胀，
-  // 然后看你想不想重复了，也可以是分叉和树」「往上一个方向走一顿炸一圈然后歪歪扭扭换一个斜上方重复」「是膨胀和生长，但是算法可能就是普通的spawn」）。
-  // 透视：每朵云是立在距离 D 上的一块板，方向换算成板上的真实坐标 Q = (横向 D·tan Δaz, 高度 D·tan e / cos Δaz)；云底同高 HB、对流层顶同高 HT。
-  // 光照（user 12-15「我们现在的云就是一个个球，那么应该可以启发式的算出球的z吧。先试一下这样算光照」）：每个图元当成一个球（砧是扁椭球），
-  // 给一个启发式的前后位置 zc；每一格取最靠前的那个球，用球面法线和光的方向分三档（亮约 60%、中约 30%、背光约 10%）。
+  // 柱子云 = 底座 + 生长链 + 砧（user 12-15 教的：上升 → 膨胀 → 换斜上方重复；顶到对流层顶摊成砧）。
+  // 3D（user 12-15「我们直接在3d坐标算算了，其实我们现在几乎就是……先看一下3d的参数是什么，如果算出来一样的结果，然后再用12」）：
+  // 每朵云有自己的一套坐标（x 向右、y 向上、z 朝向看的人；原点在距离 D 处的地面），眼睛在 (0, 0, D)；每个图元是一个真的球（砧是扁椭球），
+  // 视线和球求交，取最近的交点，用交点的法线算明暗。云底 = 平面 y = e0：视线先碰到平底就落在平底上（法线朝下，从下面看得到底）；
+  // 塔的球在对流层顶 HT 以上的部分不要（砧不受这一刀）。几朵云之间按交点的远近挡。
   const float HB = 1.0, HT = ${k.tropopause.toFixed(2)};
-  struct CloudHit { float d; float z; vec3 n; float D; float base; float hgt; };  // 距离场、最靠前的球面 z、法线、这朵云多远、离云底多高（以底座宽计）、在云里的高度（0 = 云底、1 = 对流层顶）
-  CloudHit noHit() { CloudHit h; h.d = 1e3; h.z = -1e9; h.n = vec3(0.0, 0.0, 1.0); h.D = 1e3; h.base = 1e3; h.hgt = 0.0; return h; }
-  void ball(inout CloudHit h, vec2 q, vec2 c, float r, float zc) {                 // 一个球：并进距离场；落在里面就算球面的 z 和法线
-    vec2 v = q - c; float l = length(v);
-    h.d = min(h.d, l - r);
-    if (l < r) { float zz = sqrt(r * r - l * l); if (zc + zz > h.z) { h.z = zc + zz; h.n = vec3(v, zz) / r; } }
+  struct CloudHit { bool hit; float t; vec3 n; float y; };
+  CloudHit noHit() { CloudHit h; h.hit = false; h.t = 1e9; h.n = vec3(0.0, 0.0, 1.0); h.y = 0.0; return h; }
+  // 一个球（椭球 = 各轴半径 rad）：视线 O + dl·t 和它求交；e0 = 云底平面，top = 再往上不要
+  void solid(inout CloudHit h, vec3 O, vec3 dl, vec3 C, vec3 rad, float e0, float top) {
+    vec3 o = (O - C) / rad, v = dl / rad;
+    float a = dot(v, v), b = dot(o, v), c = dot(o, o) - 1.0, disc = b * b - a * c;
+    if (disc < 0.0) return;
+    float sq = sqrt(disc), t0 = (-b - sq) / a, t1 = (-b + sq) / a;
+    if (t1 < 0.0) return;
+    vec3 P = O + dl * t0; vec3 n = normalize((P - C) / (rad * rad));
+    if (P.y < e0) {                                                                // 从下面先碰到平底
+      if (dl.y <= 0.0) return;
+      float tp = (e0 - O.y) / dl.y;
+      if (tp > t1 || tp < t0) return;
+      t0 = tp; P = O + dl * tp; n = vec3(0.0, -1.0, 0.0);
+    }
+    if (P.y > top) return;
+    if (t0 < h.t) { h.hit = true; h.t = t0; h.n = n; h.y = P.y; }
   }
-  void ellip(inout CloudHit h, vec2 q, vec2 c, vec2 rad, float zc) {              // 一个扁椭球（横 rx、竖 ry、前后 ry）
-    vec2 v = (q - c) / rad; float l = length(v);
-    h.d = min(h.d, (l - 1.0) * min(rad.x, rad.y));
-    if (l < 1.0) { float zz = sqrt(1.0 - l * l); if (zc + zz * rad.y > h.z) { h.z = zc + zz * rad.y; h.n = normalize(vec3(v.x / rad.x, v.y / rad.y, zz / rad.y)); } }
-  }
-  void growChain(inout CloudHit h, vec2 q, vec2 s, vec2 dir, float n, float hw, float seed, float neck, inout float topY, inout float topX, inout float topW) {
+  void ball(inout CloudHit h, vec3 O, vec3 dl, vec3 C, float r, float e0, float top) { solid(h, O, dl, C, vec3(r), e0, top); }
+  void growChain(inout CloudHit h, vec3 O, vec3 dl, float e0, vec2 s, vec2 dir, float n, float hw, float seed, float neck, inout float topY, inout float topX, inout float topW) {
     for (int k = 0; k < 8; k++) { float fk = float(k); if (fk >= n) break;
       float sd = seed + fk * 7.3;
-      dir = normalize(dir + vec2((h1(sd) - 0.5) * 0.9 + ${(Math.sign(k.anvilSkew) * 0.18 * Math.abs(k.anvilSkew)).toFixed(3)}, 0.15));   // 脖子也顺着风微微歪（比砧少；伪方向：每朵云都一样，user 12-15「风向（其实脖子也应该受到少一些的影响）」）
+      dir = normalize(dir + vec2((h1(sd) - 0.5) * 0.9 + ${(Math.sign(k.anvilSkew) * 0.18 * Math.abs(k.anvilSkew)).toFixed(3)}, 0.15));   // 脖子也顺着风微微歪（伪方向）
       float cw2 = hw * (0.6 + 0.2 * h1(sd + 2.2));                                 // 这一团的半宽 = 下面的 60%～80%
       float R = cw2 / 1.3;
-      float L = cw2 * (1.0 + 0.4 * h1(sd + 1.1));                                  // 上升一段
+      float L = cw2 * (1.0 + 0.4 * h1(sd + 1.1));
       vec2 e = s + dir * L;
-      if (e.y + R > HT) { e.y = HT - R; }                                          // 对流层顶：再往上长不上去
-      for (int m = 1; m <= 3; m++) ball(h, q, s + (e - s) * float(m) / 4.0, R * (k == 0 ? neck : 0.4), -R * 0.2);   // 茎（在团后面一点）
-      ball(h, q, e, R, 0.0);                                                       // 膨胀：中心一团
+      if (e.y + R > HT) { e.y = HT - R; }
+      for (int m = 1; m <= 3; m++) { vec2 sm = s + (e - s) * float(m) / 4.0; ball(h, O, dl, vec3(sm, -R * 0.2), R * (k == 0 ? neck : 0.4), e0, HT); }   // 茎（在团后面一点）
+      ball(h, O, dl, vec3(e, 0.0), R, e0, HT);                                     // 膨胀：中心一团
       float a0 = atan(dir.y, dir.x);
       for (int m = 0; m < 5; m++) { float fm = float(m);                           // 一圈鼓包，前后随机错开
         float ang = a0 + (fm - 2.0) * 0.7 + (h1(sd + 3.0 + fm) - 0.5) * 0.4;
         float rr = R * (0.45 + 0.2 * h1(sd + 4.0 + fm));
-        ball(h, q, e + vec2(cos(ang), sin(ang)) * R * 0.75, rr, (h1(sd + 6.0 + fm) - 0.3) * R * 0.6);
+        ball(h, O, dl, vec3(e + vec2(cos(ang), sin(ang)) * R * 0.75, (h1(sd + 6.0 + fm) - 0.3) * R * 0.6), rr, e0, HT);
       }
       if (e.y + R * 1.3 > topY) { topY = e.y + R * 1.3; topX = e.x; topW = cw2; }
       if (e.y >= HT - R - 1e-3) break;
       s = e + dir * R * 0.6; hw = cw2;
     }
   }
-  CloudHit pillarCumulus(vec2 p, float i, float cw) {
-    CloudHit h = noHit();
-    float hs = h1(i + 0.31);
-    if (hs < ${(1 - k.coverage).toFixed(3)}) return h;                             // 覆盖率：多少格有云
+  // 一朵云：交回最近的交点；D、e0、w 给明暗用
+  CloudHit pillarCumulus(float az, float el, float i, float cw, out float D, out float e0, out float w) {
+    CloudHit h = noHit(); D = 1e3; e0 = 1.0; w = 1.0;
+    if (h1(i + 0.31) < ${(1 - k.coverage).toFixed(3)}) return h;                   // 覆盖率
     float cx = (i + 0.5 + (h1(i + 1.7) - 0.5) * 0.5) * cw;
-    float da = wrapDx(p.x, cx);
+    float da = wrapDx(az, cx);
     if (abs(da) > 1.2) return h;
-    float D = mix(35.0, 80.0, h1(i + 30.1));                                       // 这朵云多远（世界单位；云底高 HB = 1）——每朵云高低不同主要是因为距离不同
-    vec2 q = vec2(D * tan(da), D * tan(max(p.y, -0.2)) / cos(da));                // 板上的真实坐标
+    D = mix(35.0, 80.0, h1(i + 30.1));                                             // 这朵云多远（每朵云高低不同主要因为距离）
+    vec3 O = vec3(0.0, 0.0, D), dl = vec3(cos(el) * sin(da), sin(el), -cos(el) * cos(da));   // 眼睛和视线（这朵云的坐标）
     float big = h1(i + 2.9);
     bool isBig = big > ${(1 - k.bigShare).toFixed(3)};
-    float w = cw * 52.0 * (0.28 + 0.32 * big) * (isBig ? ${(0.7 + 1.6 * Math.max(0, k.coverage - 0.5)).toFixed(3)} : 1.0);   // 底座宽（世界单位）
-    float e0 = HB * (1.0 + 0.5 * h1(i + 4.3));
-    for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); ball(h, q, vec2((fk - 2.0) * w * 0.3, e0 + r * 0.35), r, (h1(i * 5.0 + fk) - 0.5) * r * 0.5); }
-    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); ball(h, q, vec2((fk - 1.0) * w * 0.26, e0 + w * 0.42), r, -w * 0.12); }
-    if (h1(i + 8.8) < ${k.towerChance.toFixed(3)} * (isBig ? 0.4 + 1.2 * big : 0.35 + 0.5 * big)) {   // 多少朵长成塔：大云才容易
+    w = cw * 52.0 * (0.28 + 0.32 * big) * (isBig ? ${(0.7 + 1.6 * Math.max(0, k.coverage - 0.5)).toFixed(3)} : 1.0);
+    e0 = HB * (1.0 + 0.5 * h1(i + 4.3));
+    for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); ball(h, O, dl, vec3((fk - 2.0) * w * 0.3, e0 + r * 0.35, (h1(i * 5.0 + fk) - 0.5) * r * 0.5), r, e0, HT); }
+    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); ball(h, O, dl, vec3((fk - 1.0) * w * 0.26, e0 + w * 0.42, -w * 0.12), r, e0, HT); }
+    if (h1(i + 8.8) < ${k.towerChance.toFixed(3)} * (isBig ? 0.4 + 1.2 * big : 0.35 + 0.5 * big)) {
       vec2 s0 = vec2((h1(i + 9.1) - 0.5) * w * 0.4, e0 + w * 0.45);
       float n = ${k.growth[0].toFixed(1)} + floor(${(k.growth[1] - k.growth[0] + 1).toFixed(1)} * h1(i + 9.9));
       float hw0 = w * 0.95, topY = 0.0, topX = 0.0, topW = 0.0;
-${k.neck === "twin" ? `      growChain(h, q, s0 - vec2(w * 0.28, 0.0), normalize(vec2(-0.15, 1.0)), n, hw0 * 0.8, i * 3.7, 0.4, topY, topX, topW);
-      growChain(h, q, s0 + vec2(w * 0.28, 0.0), normalize(vec2(0.15, 1.0)), n - 1.0, hw0 * 0.75, i * 5.3 + 11.0, 0.4, topY, topX, topW);` : `      growChain(h, q, s0, vec2(0.0, 1.0), n, hw0, i * 3.7, ${k.neck === "fat" ? "0.95" : "0.4"}, topY, topX, topW);
-      if (h1(i + 20.3) < 0.4) growChain(h, q, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, hw0 * 0.8, i * 5.3 + 11.0, 0.4, topY, topX, topW);`}
-      h.d = max(h.d, q.y - HT);                                                     // 塔顶削平
-      if (q.y > HT) h.z = -1e9;
-      if (topY > HT - 0.5) {
-        // 砧：顺着高空风往一侧伸（偏向 −1..1），一串宽而低的扁椭球，中线往下风上飘、厚度往外渐薄到 60%
+${k.neck === "twin" ? `      growChain(h, O, dl, e0, s0 - vec2(w * 0.28, 0.0), normalize(vec2(-0.15, 1.0)), n, hw0 * 0.8, i * 3.7, 0.4, topY, topX, topW);
+      growChain(h, O, dl, e0, s0 + vec2(w * 0.28, 0.0), normalize(vec2(0.15, 1.0)), n - 1.0, hw0 * 0.75, i * 5.3 + 11.0, 0.4, topY, topX, topW);` : `      growChain(h, O, dl, e0, s0, vec2(0.0, 1.0), n, hw0, i * 3.7, ${k.neck === "fat" ? "0.95" : "0.4"}, topY, topX, topW);
+      if (h1(i + 20.3) < 0.4) growChain(h, O, dl, e0, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, hw0 * 0.8, i * 5.3 + 11.0, 0.4, topY, topX, topW);`}
+      if (topY > HT - 0.5) {                                                       // 砧：一串扁椭球，顺风往一侧伸（偏向 −1..1）、中线往下风上飘、厚度往外渐薄到 60%
         float sk = ${k.anvilSkew.toFixed(2)};
         float wd = sk < 0.0 ? -1.0 : 1.0, sym = 1.0 - abs(sk);
         float reach = 2.0 + 1.6 * ${k.anvil.toFixed(2)}, up = mix(0.6, reach, sym);
@@ -320,31 +325,29 @@ ${k.neck === "twin" ? `      growChain(h, q, s0 - vec2(w * 0.28, 0.0), normalize
           float tj = aj > 0.0 ? clamp(aj / aR, 0.0, 1.0) : clamp(-aj / (up * topW), 0.0, 1.0) * sym;
           float hj = topW * 0.36 * mix(1.0, 0.6, tj);
           float cyj = HT - topW * 0.36 + topW * 0.45 * tj * tj;
-          vec2 rad = vec2(hj * (1.4 + 0.8 * h1(sj + 1.3)), hj * (0.75 + 0.35 * h1(sj + 5.9)));
-          ellip(h, q, vec2(topX + wd * aj, cyj + (h1(sj + 2.7) - 0.6) * hj * 0.6), rad, (h1(sj + 3.9) - 0.5) * hj * 0.4);
+          vec3 rad = vec3(hj * (1.4 + 0.8 * h1(sj + 1.3)), hj * (0.75 + 0.35 * h1(sj + 5.9)), hj * (1.0 + 0.4 * h1(sj + 7.7)));
+          solid(h, O, dl, vec3(topX + wd * aj, cyj + (h1(sj + 2.7) - 0.6) * hj * 0.6, (h1(sj + 3.9) - 0.5) * hj * 0.4), rad, e0, 1e9);
         }
       }
     }
-    h.d = max(h.d, e0 - q.y) / D;                                                  // 云底平；换回角度量
-    h.D = D; h.base = (q.y - e0) / max(w, 1e-3); h.hgt = clamp((q.y - e0) / (HT - e0), 0.0, 1.0);
     return h;
   }
-  CloudHit oceanCloudHit(vec2 p) {                                                 // 几朵云叠在一起时取最近的那一朵（D 小的在前）
+  struct CloudLook { bool hit; vec3 n; float D; float base; float hgt; };
+  CloudLook oceanCloudHit(vec2 p) {                                                 // 几朵云之间按交点远近挡
     const float N = 26.0; float cw = 2.0 * PI / N, c = floor(p.x / cw);
-    CloudHit best = noHit();
-    for (int j = -2; j <= 2; j++) { float i = mod(c + float(j), N); CloudHit h = pillarCumulus(p, i, cw);
-      if (h.d < 0.0 && (best.d >= 0.0 || h.D < best.D)) best = h; else if (best.d >= 0.0) best.d = min(best.d, h.d); }
+    CloudLook best; best.hit = false; best.n = vec3(0.0, 0.0, 1.0); best.D = 1e3; best.base = 1e3; best.hgt = 0.0;
+    float bt = 1e9;
+    for (int j = -2; j <= 2; j++) { float i = mod(c + float(j), N), D, e0, w;
+      CloudHit h = pillarCumulus(p.x, p.y, i, cw, D, e0, w);
+      if (h.hit && h.t < bt) { bt = h.t; best.hit = true; best.n = h.n; best.D = D; best.base = (h.y - e0) / max(w, 1e-3); best.hgt = clamp((h.y - e0) / (HT - e0), 0.0, 1.0); }
+    }
     return best;
   }
-  float oceanClouds(vec2 p) { return oceanCloudHit(p).d; }
-  vec3 oceanCloudShade(CloudHit h, vec3 lit, vec3 mid, vec3 dark) {
-    vec3 L = normalize(vec3(-0.45, 0.65, 0.6));                                    // 光从左上、偏前
-    // 云底被削平的地方也估一个法线：离平底越近，法线越往下偏（user 12-15「底部被平滑的地方也估算一下法相」）
-    vec3 n = normalize(mix(vec3(0.0, -1.0, 0.0), h.n, smoothstep(0.0, 0.18, h.base)));
-    // 越往上透光越多：按在云里的高度往亮的方向加一个偏移（user「越上面的透光越多也有一个ramp偏移加成」）
-    float ndl = dot(n, L) + ${k.heightRamp.toFixed(3)} * h.hgt;
+  vec3 oceanCloudShade(CloudLook h, vec3 lit, vec3 mid, vec3 dark) {
+    vec3 L = normalize(vec3(-0.45, 0.65, 0.6));                                    // 光从左上、偏前（伪方向）
+    float ndl = dot(h.n, L) + ${k.heightRamp.toFixed(3)} * h.hgt;                  // 越往上透光越多
     int tone = ndl > ${k.litCut.toFixed(3)} ? 2 : ndl > ${k.midCut.toFixed(3)} ? 1 : 0;   // 亮 / 中 / 背光
-    if (h.D > 62.0 && tone == 0) tone = 1;                                          // 空气透视：远的云对比低一档，暗部提成中间色（user「不同云的高度不一样……这个也要体现出来」）
+    if (h.D > 62.0 && tone == 0) tone = 1;                                          // 空气透视：远的云暗部提亮
     return tone == 2 ? lit : tone == 1 ? mid : dark;
   }
 `;
@@ -367,7 +370,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip, P
       vec3 c = e > 0.42 ? ${glslRgb(P.sky[0])} : e > 0.2 ? ${glslRgb(P.sky[1])} : e > 0.09 ? ${glslRgb(P.sky[2])} : e > 0.04 ? ${glslRgb(P.sky[3])} : e > 0.015 ? ${glslRgb(P.sky[4])} : ${glslRgb(P.sky[5])};
       if (e < 0.004) c = ${glslRgb(P.skyHorizon)};                                       // 地平线那一道白
 ${P.contrail ? contrailGlsl(P.contrail, P.cloud) : ""}
-      { CloudHit ch = oceanCloudHit(p); if (ch.d < 0.0) c = oceanCloudShade(ch, ${glslRgb(P.cloud[0])}, ${glslRgb(P.cloud[1])}, ${glslRgb(P.cloud[2])}); }
+      { CloudLook ch = oceanCloudHit(p); if (ch.hit) c = oceanCloudShade(ch, ${glslRgb(P.cloud[0])}, ${glslRgb(P.cloud[1])}, ${glslRgb(P.cloud[2])}); }
       return c;
     }
     float b = -e;
