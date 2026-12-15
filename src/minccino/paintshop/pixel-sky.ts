@@ -125,12 +125,24 @@ export const PIXEL_Y2K_SILVER: EnvRecipe = {
   }`,
 };
 
-/** 启程的海：天原样抄「启程的草原」（积云、一档档的浅蓝）；地平线以下整个是海——越近越深的几档蓝（远处映着天、亮；脚下看进水里、深），
+/** 深蓝的海路（12-15 由「启程的海」改名，user「深蓝的海路 好，用这个，暗示宝可梦」）：天原样抄「启程的草原」（积云、一档档的浅蓝）；地平线以下整个是海——越近越深的几档蓝（远处映着天、亮；脚下看进水里、深），
  *  地平线一道亮边带闪光，近处的浪花是一块 16×16 的图块平铺在海面上（mode 5 那种平面贴图，跟着透视走），远了只剩平涂。 */
-export const PIXEL_OCEAN: EnvRecipe = {
-  kind: "env", name: "像素 · 海", source: "天抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路那种深蓝开阔的水面画（user 12-15「先抄草原的，然后看一下海的细节怎么办，体现出深蓝广阔的宝可梦感」）", fn: "envPixelOcean", pixel: true,
+/** 海面上平铺的一块图块：16 行 × 16 列的字，L = 浅蓝、W = 白、D = 深一档的蓝、. = 透明（user 12-15「浪花改成用一个mode 5 overlay上去」「tile的东西也许不对……再尝试几个」）。 */
+export type OceanTile = readonly string[];
+/** 现在用的图块：两道错开的短浪花，下面浅蓝、顶上白。 */
+export const OCEAN_TILE_DASHES: OceanTile = [
+  "................", "................", "..WWW...........", ".LLLLLL.........",
+  "................", "................", "................", "................",
+  "................", "................", "..........WWW...", ".........LLLLLL.",
+  "................", "................", "................", "................",
+];
+const tileMask = (tile: OceanTile, ch: string): string => tile.map((row) => [...row].reduce((m, c, x) => (c === ch ? m | (1 << x) : m), 0)).join(", ");
+/** 照一块图块做「海」的配方：天抄启程的草原，海面上平铺这块图块（mode 5 那种平面贴图：跟着透视走、最近邻取样）。
+ *  size = 一块图块在海面上多大（眼睛离海面 1）。 */
+export const oceanRecipe = (tile: OceanTile, size = 1.5, fn = "envPixelOcean"): EnvRecipe => ({
+  kind: "env", name: "像素 · 深蓝的海路", source: "天抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路那种深蓝开阔的水面画（user 12-15「先抄草原的，然后看一下海的细节怎么办，体现出深蓝广阔的宝可梦感」）", fn, pixel: true,
   glsl: COMMON + /* glsl */`
-  vec3 envPixelOcean(vec3 d, vec3 sunDir) {
+  vec3 ${fn}(vec3 d, vec3 sunDir) {
     float az = atan(d.z, d.x), e = asin(clamp(d.y, -1.0, 1.0));
     vec2 p = vec2(az, e);
     if (e > 0.0) {
@@ -147,33 +159,18 @@ export const PIXEL_OCEAN: EnvRecipe = {
       if (sp > 0.94) c = rgb(184, 216, 248);
       return c;
     }
-    // 浪花 = 一块 16×16 的图块平铺在海面上（mode 5 那种平面贴图：跟着透视走、最近邻取样；user 12-15「浪花改成用一个mode 5 overlay上去」）。
-    // 图块（L = 浅蓝、W = 白、. = 透明；一行一个位掩码，第 x 位 = 第 x 列）：
-    //   ................
-    //   ................
-    //   ..WWW...........
-    //   .LLLLLL.........
-    //   ................
-    //   ................
-    //   ................
-    //   ................
-    //   ................
-    //   ................
-    //   ..........WWW...
-    //   .........LLLLLL.
-    //   ................
-    //   ................
-    //   ................
-    //   ................
-    const int WAVE_L[16] = int[16](0, 0, 0, 126, 0, 0, 0, 0, 0, 0, 0, 32256, 0, 0, 0, 0);
-    const int WAVE_W[16] = int[16](0, 0, 28, 0, 0, 0, 0, 0, 0, 0, 7168, 0, 0, 0, 0, 0);
-    const float TILE = 1.5;                                                        // 一块图块在海面上多大（眼睛离海面 1）
+    // 浪花 = 一块 16×16 的图块平铺在海面上；一行一个位掩码，第 x 位 = 第 x 列
+    const int WAVE_L[16] = int[16](${tileMask(tile, "L")});
+    const int WAVE_W[16] = int[16](${tileMask(tile, "W")});
+    const int WAVE_D[16] = int[16](${tileMask(tile, "D")});
     vec2 g = d.xz / max(b, 1e-4);
     if (length(g) < 14.0) {                                                         // 再远一格图块不到一个像素，就不贴
-      ivec2 t = ivec2(floor(fract(g / TILE) * 16.0));
+      ivec2 t = ivec2(floor(fract(g / ${size.toFixed(4)}) * 16.0));
       if (((WAVE_W[t.y] >> t.x) & 1) == 1) c = rgb(232, 244, 255);
       else if (((WAVE_L[t.y] >> t.x) & 1) == 1) c = rgb(120, 168, 248);
+      else if (((WAVE_D[t.y] >> t.x) & 1) == 1) c = c * 0.86;
     }
     return c;
   }`,
-};
+});
+export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(OCEAN_TILE_DASHES);
