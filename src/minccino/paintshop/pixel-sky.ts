@@ -163,9 +163,12 @@ const patternGlsl = (pat: OceanPattern): string => "glsl" in pat ? pat.glsl : /*
       ivec2 t = ivec2(q.x & 15, q.y & 15);
       return ((WAVE_W[t.y] >> t.x) & 1) == 1 ? 2 : ((WAVE_L[t.y] >> t.x) & 1) == 1 ? 1 : ((WAVE_D[t.y] >> t.x) & 1) == 1 ? 3 : 0;
     }`;
-/** 海面 mipmap 的放大：axis = 按一个像素盖住的海面哪个方向量（max = 沿视线、min = 横向），power = α（放大倍数 = 盖住几格的 α 次方）。 */
+/** 海面 mipmap 的放大：axis = 按一个像素盖住的海面哪个方向量（max = 沿视线、min = 横向），power = α（放大倍数 = 盖住几格的 α 次方）。
+ *  默认 = 横向、α = 1（user 12-15「横向a=1好」）：一个像素落在海面上的脚印横向宽 ≈ r·Δθ、沿视线长 ≈ (1 + r²)·Δθ；按横向放大 =
+ *  屏幕上浪的横向宽度不变、高度按 1/r 变扁（水平面的透视缩短），远处成一道道横着的闪光。显卡的各向异性 mipmap 也按短边选层级，
+ *  再沿长边多取几次平均；这里不平均、直接最近邻，颜色守在色板里。试过的：沿视线 α = 1（平方律，远处大色块）、0.7、0.5（碎）。 */
 export interface OceanMip { readonly axis: "max" | "min"; readonly power: number }
-export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = "envPixelOcean", mip: OceanMip = { axis: "max", power: 1 }): EnvRecipe => oceanFrom(Array.isArray(pattern) ? { tile: pattern as OceanTile } : pattern as OceanPattern, size, fn, mip);
+export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = "envPixelOcean", mip: OceanMip = { axis: "min", power: 1 }): EnvRecipe => oceanFrom(Array.isArray(pattern) ? { tile: pattern as OceanTile } : pattern as OceanPattern, size, fn, mip);
 const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip): EnvRecipe => ({
   kind: "env", name: "像素 · 深蓝的海路", source: "天抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路那种深蓝开阔的水面画（user 12-15「先抄草原的，然后看一下海的细节怎么办，体现出深蓝广阔的宝可梦感」）", fn, pixel: true,
   glsl: COMMON + patternGlsl(pat) + /* glsl */`
