@@ -63,7 +63,7 @@ export interface GlowLine {
     readonly hidden: number;
 }
 /** 写实的底子（实验室 material.js「表面」）：底色（照模型上色时只给没上色的面）、金属、粗糙、清漆（强度 / 粗糙）、高光。 */
-/** bevel = 倒角宽度占「这里有多厚」的比例（0–0.45，0 = 不倒；几何交的硬边那几列给出多厚）。 */
+/** bevel = 倒角宽度占「这里有多厚」的比例（0 到 BEVEL_MAX，0 = 不倒；多厚由引擎的 bevel-edges.ts 照几何交的拓扑事实算）。 */
 export interface PbrShade {
     readonly base: number;
     readonly metal: number;

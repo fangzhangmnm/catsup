@@ -6,5 +6,5 @@ export interface BevelColumns {
     readonly height: Float32Array;
     readonly thick: Float32Array;
 }
-/** 几何没交 ring、faceEdges、线的 faces 其中一样 = null（这份几何不倒角）。 */
+/** 几何没交三角形的 line、polygon = null（这份几何不倒角）。 */
 export declare function bevelColumns(pg: PoolGeometry): BevelColumns | null;

@@ -4,7 +4,7 @@ import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
-type Numbers = Float32Array | Float64Array | Uint8Array | Int32Array;
+type Numbers = Float32Array | Float64Array | Uint8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute {
     readonly array: Numbers;
@@ -15,11 +15,17 @@ export interface DisplayAttribute {
  *  平滑工单第 3 刀（2026-12-15）以前另有一位 QUIET（安静的线），和 SMOOTH 判法不一样；两件事收成一个事实之后合成这一位。 */
 export declare const LINE_FLAG_FACES = 3, LINE_FLAG_SMOOTH = 4;
 export interface DisplayGeometry {
-    /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）、ring（1，整数：这个顶点是它那张面一圈上的第几个，和 faceEdges 的先后同一套）。face = 每个三角形来自哪张面（面那张表的行号）。 */
+    /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）。face = 每个三角形来自哪张面（面那张表的行号：对外的身份，同一个行号可以出现在几张画出来的面上）。
+     *  下面两格用的是这份几何自己的下标（不是行号）；不给 = 这份几何说不出来（三角形和线不是从同一份表来的：开了细分的定义）。
+     *  line（每个顶点一格）= 从这个顶点到三角形里下一个顶点的那条边落在哪段线上：2 × 第几段线 + 哪一侧（0 = 那段线的 w1 那一侧，1 = w2 那一侧）；不是面的边（面里切出来的对角线）= −1。
+     *    第几段线：小于 lines.count = lines 里的那一段；不然 = hiddenLines 里的第（它 − lines.count）段。挨着三张以上面的边上「哪一侧」不作数。
+     *  polygon（每个三角形一格）= 这个三角形是这份几何里第几张画出来的面（从 0 起连着数）。 */
     readonly tris: {
         readonly count: number;
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
         readonly face: Int32Array;
+        readonly line?: Int32Array;
+        readonly polygon?: Int32Array;
     };
     /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
     readonly groups: readonly {
@@ -27,8 +33,14 @@ export interface DisplayGeometry {
         readonly start: number;
         readonly count: number;
     }[];
-    /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、faces（2，整数：w1、w2 各是哪张面，没有 = −1）、flag（1，按位，LINE_FLAG_*）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
+    /** 线段，一条没藏的边一段：a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、flag（1，按位，LINE_FLAG_*）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
     readonly lines: {
+        readonly count: number;
+        readonly attributes: Readonly<Record<string, DisplayAttribute>>;
+        readonly edge: Int32Array;
+    };
+    /** 藏起来的边，一条一段，样子和 lines 一样。不画、不拾、不算进外框；只给要拓扑的人读（三角形的 line 指得到它：倒角）。和 tris.line 一起给、一起不给。 */
+    readonly hiddenLines?: {
         readonly count: number;
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
         readonly edge: Int32Array;

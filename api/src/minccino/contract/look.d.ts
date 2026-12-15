@@ -1,4 +1,4 @@
-/** 引擎最大画到多大的 bevel：两侧的倒角加起来不超过一张面的宽（实验室 lab/core.js 的封顶 0.45）。超了照它画、说一句（lookGaps）；文件里的值不动。 */
+/** 引擎最大画到多大的 bevel：实验室 lab/core.js 的封顶 0.45：正方形的面上两侧的倒角加起来不超过面的宽；细长的面上「多厚」（水力直径）接近宽的两倍，两侧可以叠在一起。超了照它画、说一句（lookGaps）；文件里的值不动。 */
 export declare const BEVEL_MAX = 0.45;
 /** sRGB 颜色，"#rrggbb"（小写、六位）。 */
 export type LookColor = string;
