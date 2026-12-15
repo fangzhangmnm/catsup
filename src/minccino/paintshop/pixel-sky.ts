@@ -136,6 +136,14 @@ export const OCEAN_TILE_DASHES: OceanTile = [
   "................", "................", "..........WWW...", ".........LLLLLL.",
   "................", "................", "................", "................",
 ];
+/** 照宝可梦的水面量出来的图块：每块一个月牙——上尖、往下变粗、底部拐向右，尾巴越过右边、从左下角绕回来（平铺时接成一道道弯）。
+ *  量法：user 12-15 发的截图（一块 24×24，16 像素的图块放大 1.5 倍），按面积缩回 16×16、过半算线（user「每个tile一个月牙，然后会画到uv wrap里面」）。 */
+export const OCEAN_TILE_CRESCENT: OceanTile = [
+  "..L.............", "..L.............", "...L............", "...LL...........",
+  "....LL..........", "....LL..........", "....LLL.........", "....LLLL........",
+  "....LLLL........", "....LLLLL.......", ".....LLLLLL.....", ".....LLLLLLLL...",
+  "......LLLLLLLLL.", "L........LLLLLLL", "LL.............L", ".LL.............",
+];
 const tileMask = (tile: OceanTile, ch: string): string => tile.map((row) => [...row].reduce((m, c, x) => (c === ch ? m | (1 << x) : m), 0)).join(", ");
 /** 照一块图块做「海」的配方：天抄启程的草原，海面上平铺这块图块（mode 7 那种平面贴图：跟着透视走、最近邻取样）。
  *  size = 一块图块在海面上多大（眼睛离海面 1）。 */
@@ -185,7 +193,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
         if (w == 1) cnt1++; else if (w == 2) cnt2++; else if (w == 3) cnt3++; else if (w == 4) cnt4++; else cnt0++;
       }
     }
-    ivec2 bp = ivec2(gl_FragCoord.xy) & 3;                                         // 4×4 Bayer 阈值
+    ivec2 bp = ivec2(int(gl_FragCoord.x) / 3, int(gl_FragCoord.y)) & 3;           // 4×4 Bayer 横向拉长三倍：点亮的连成横着的短线，远处读成一道道闪光（user 12-15「也许抖动你得用另外一种pattern，或者想一下你当时是怎么画远景的海的」）
     int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
     float t = (float(bayer[bp.y * 4 + bp.x]) + 0.5) / 16.0 * float(n * n);
     int pick = 0;
@@ -235,6 +243,5 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
     }` });
 /** 深蓝的海路的海面：两层 Voronoi 的光纹（user 12-15「波浪果然不行，但光纹能撑得住」；之前试过两层连续水纹、线宽 2 格，看上去凹凸不平）。 */
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0);
-/** 对比用：同一片海，海面换成照宝可梦重来的连续水纹——一个 16×16 的方框里只有一道斜边（线距 16），边是一整个 S（沿对角线的波长 32），弯 2.5、线宽 2.5
- *  （user 12-15「波浪抢救一下，你的间距不对，就是一个方框只有一个斜边，然后变成曲边，然后做的蛮宽的」）。 */
-export const PIXEL_OCEAN_WAVES: EnvRecipe = oceanRecipe(oceanWaveLayers([{ A: 2.5, lambda: 32, P: 16, width: 2.5, ink: 1 }]), 1.0, "envPixelOceanWaves");
+/** 对比用：同一片海，海面换成照宝可梦量出来的月牙图块（OCEAN_TILE_CRESCENT；user 12-15「波浪抢救一下」「每个tile一个月牙」）。 */
+export const PIXEL_OCEAN_WAVES: EnvRecipe = oceanRecipe(OCEAN_TILE_CRESCENT, 1.0, "envPixelOceanWaves");
