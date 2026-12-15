@@ -155,6 +155,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
   glsl: COMMON + patternGlsl(pat) + /* glsl */`
   vec3 ${fn}(vec3 d, vec3 sunDir) {
     float az = atan(d.z, d.x), e = asin(clamp(d.y, -1.0, 1.0));
+    vec2 gAll = d.xz / max(-d.y, 1e-3), fwG = fwidth(gAll);                        // 一个像素在海面上盖住多大（在任何分支之前求导）
     vec2 p = vec2(az, e);
     if (e > 0.0) {
       vec3 c = e > 0.42 ? rgb(104, 192, 248) : e > 0.2 ? rgb(120, 200, 248) : e > 0.09 ? rgb(136, 208, 248) : e > 0.04 ? rgb(168, 220, 248) : e > 0.015 ? rgb(196, 232, 248) : rgb(224, 244, 248);
@@ -171,11 +172,22 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
       return c;
     }
     // 海面的花纹：海面上按 size / 16 一格取整（mode 7 那种平面贴图：跟着透视走、最近邻取样）
-    vec2 g = d.xz / max(b, 1e-4);
-    if (length(g) < 14.0) {                                                         // 再远一格不到一个像素，就不画
-      int w = wave(ivec2(floor(g / ${(size / 16).toFixed(5)})));
-      if (w == 2) c = rgb(232, 244, 255); else if (w == 1) c = rgb(120, 168, 248); else if (w == 3) c = c * 0.86; else if (w == 4) c = mix(c, rgb(120, 168, 248), 0.3);
+    // mipmap：一个像素在海面上盖住一块（fwG），在这块里按格取 n × n 个点平均（n 跟着盖住几格涨，最多 6）；
+    // 近处 n = 1 = 原样，远处平滑地过渡到底色和线按比例混出来的颜色，不再有硬边、不碎成噪点（user 12-15「不能mipmap吗」）。
+    vec2 g = gAll, fp = fwG / ${(size / 16).toFixed(5)};                          // 盖住几格（海面上的像素格）
+    int n = int(clamp(ceil(max(fp.x, fp.y)), 1.0, 6.0));
+    vec3 acc = vec3(0.0);
+    for (int jy = 0; jy < 6; jy++) { if (jy >= n) break;
+      for (int jx = 0; jx < 6; jx++) { if (jx >= n) break;
+        vec2 jit = vec2(h2(g + vec2(float(jx), float(jy))), h2(g.yx + vec2(float(jy), float(jx)) + 3.1));
+        vec2 gs = g + (n == 1 ? vec2(0.0) : (vec2(float(jx), float(jy)) + jit) / float(n) - 0.5) * fwG;
+        int w = wave(ivec2(floor(gs / ${(size / 16).toFixed(5)})));
+        vec3 cs = c;
+        if (w == 2) cs = rgb(232, 244, 255); else if (w == 1) cs = rgb(120, 168, 248); else if (w == 3) cs = c * 0.86; else if (w == 4) cs = mix(c, rgb(120, 168, 248), 0.3);
+        acc += cs;
+      }
     }
+    c = acc / float(n * n);
     return c;
   }`,
 });
@@ -218,10 +230,5 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
       if (vEdge(q, ${cellWeak.toFixed(2)}, 37.3) < ${(width / 2).toFixed(3)}) return 4;
       return 0;
     }` });
-/** 深蓝的海路的海面：两层独立的连续水纹，线宽 2 格（user 12-15「线宽2，上catsup，看一下如果不晕动的话就是feature不是bug」：看上去有凹凸不平的错觉）。 */
-export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(oceanWaveLayers([
-  { A: 4, lambda: 40, P: 12, width: 2, ink: 1 },
-  { A: 5, lambda: 52, P: 17, phase: 6.5, width: 2, ink: 3 },
-]), 1.0);
-/** 对比用：同一片海，海面换成两层 Voronoi（user 12-15「然后voronoi也上一下对比一下」）。 */
-export const PIXEL_OCEAN_VORONOI: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0, "envPixelOceanVoronoi");
+/** 深蓝的海路的海面：两层 Voronoi 的光纹（user 12-15「波浪果然不行，但光纹能撑得住」；之前试过两层连续水纹、线宽 2 格，看上去凹凸不平）。 */
+export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0);

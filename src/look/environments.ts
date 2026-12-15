@@ -51,10 +51,8 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     lighting: P.lighting, environment: pixelSky("pixel_meadow", "#688c5c"), marks: SKY_BLUE_MARKS } },
   { id: "pixel_cloud_sea", name: "云海之上（像素）", note: "像素掌机年代标题画面那种：飞在云海上面，蓝天、云柱和一整片云海；平光；网格蓝灰、选中暖橙（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", "#8496b8"), marks: WARM_ORANGE_MARKS } },
-  { id: "pixel_ocean", name: "深蓝的海路（像素）", note: "像素掌机年代的海路那种：深蓝、开阔；天和启程的草原一样，地平线以下整片深蓝的海，近处一排排小浪花；平光；网格浅一档的蓝、选中暖橙（tentative）", fill: {
+  { id: "pixel_ocean", name: "深蓝的海路（像素）", note: "像素掌机年代的海路那种：深蓝、开阔；天和启程的草原一样，海面是两层光纹（浅线 + 很弱的减淡），像水底的焦散；平光；网格浅一档的蓝、选中暖橙（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_ocean", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
-  { id: "pixel_ocean_voronoi", name: "深蓝的海路 · 光纹（像素，对比）", note: "和深蓝的海路同一片海，海面换成两层 Voronoi 的光纹（浅线 + 很弱的减淡），像浅水底下的焦散；对比用（user 12-15）", fill: {
-    lighting: P.lighting, environment: pixelSky("pixel_ocean_voronoi", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
   { id: "pixel_y2k_silver", name: "Y2K 银白（像素）", note: "两千年代中期双屏掌机开机画面那种：白到银蓝的天、地平线一道白光、淡银灰的地面；平光；网格是深一档的银蓝、选中亮天蓝（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
   // ---- 2026-12-15 从各个画风的叶子收来的（屏幕和画风工单第 61 件；user「把其他画风的环境也收成环境预设」）----
