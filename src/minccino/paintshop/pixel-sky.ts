@@ -181,8 +181,9 @@ export interface OceanCloudShape { readonly coverage: number; readonly towerChan
   /** 球面光照的两道门槛（法线 · 光）：大于 litCut = 亮、大于 midCut = 中、其余背光；heightRamp = 越往上越亮的偏移 */ readonly litCut: number; readonly midCut: number; readonly heightRamp: number;
   /** 底座铺多宽（1 = 原来的宽度）、前排往前多少（底座宽的倍数）；splitRadius = 球大于这个（世界单位）就拆成分形 */ readonly baseSpread: number; readonly baseFront: number; readonly splitRadius: number;
   /** 法线混合：子球往父亲的球（childSmear）、茎和团和底座往树枝 / 中轴线（branchSmear），0 = 不混 */ readonly childSmear: number; readonly branchSmear: number;
-  /** 底座的椭球沿 x、z 拉长几倍（user「底的X和Z都拉长」）；砧的椭球沿 x、z 拉长几倍（z 看风向） */ readonly baseDepth: number; readonly baseWidth: number; readonly anvilWidth: number; readonly anvilDepth: number }
-export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "fat", anvil: 0.5, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3, baseSpread: 1.4, baseFront: 0.35, splitRadius: 4.5, childSmear: 0.5, branchSmear: 0.35, baseDepth: 1.8, baseWidth: 1.4, anvilWidth: 1.3, anvilDepth: 1.0 };   // 胖脖子（user 12-15「胖脖子好」）
+  /** 底座的椭球沿 x、z 拉长几倍（user「底的X和Z都拉长」）；砧的椭球沿 x、z 拉长几倍（z 看风向） */ readonly baseDepth: number; readonly baseWidth: number; readonly anvilWidth: number; readonly anvilDepth: number;
+  /** 云离看的人最近、最远多远（云底高 = 1；对数分布） */ readonly cloudNear: number; readonly cloudFar: number }
+export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "fat", anvil: 0.5, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3, baseSpread: 1.4, baseFront: 0.35, splitRadius: 4.5, childSmear: 0.5, branchSmear: 0.35, baseDepth: 1.8, baseWidth: 1.4, anvilWidth: 1.3, anvilDepth: 1.0, cloudNear: 18, cloudFar: 90 };   // 胖脖子（user 12-15「胖脖子好」）
 export interface OceanPalette {
   readonly sky: readonly [string, string, string, string, string, string]; readonly skyHorizon: string;
   readonly cloud: readonly [string, string, string]; readonly cloudShape?: OceanCloudShape;
@@ -337,7 +338,7 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
     float cx = (i + 0.5 + (h1(i + 1.7) - 0.5) * 0.5) * cw;
     float da = wrapDx(az, cx);
     if (abs(da) > 1.2) return h;
-    D = mix(35.0, 80.0, h1(i + 30.1));                                             // 这朵云多远（每朵云高低不同主要因为距离）
+    D = ${k.cloudNear.toFixed(1)} * pow(${(k.cloudFar / k.cloudNear).toFixed(3)}, h1(i + 30.1));   // 这朵云多远：近和远之间按对数分布（远的多、近的少）；近的云大、云底仰角大、看得到一大片底（user 12-15「或者有一些离角色更近的云，现在云也在3d分布了」→「这个比我想象的好哈哈哈」）
     vec3 O = vec3(0.0, 0.0, D), dl = vec3(cos(el) * sin(da), sin(el), -cos(el) * cos(da));   // 眼睛和视线（这朵云的坐标）
     float big = h1(i + 2.9);
     bool isBig = big > ${(1 - k.bigShare).toFixed(3)};
@@ -386,7 +387,7 @@ ${k.neck === "twin" ? `      growChain(h, O, dl, e0, s0 - vec2(w * 0.28, 0.0), n
     const float N = 26.0; float cw = 2.0 * PI / N, c = floor(p.x / cw);
     CloudLook best; best.hit = false; best.n = vec3(0.0, 0.0, 1.0); best.D = 1e3; best.base = 1e3; best.hgt = 0.0;
     float bt = 1e9;
-    for (int j = -2; j <= 2; j++) { float i = mod(c + float(j), N), D, e0, w;
+    for (int j = -4; j <= 4; j++) { float i = mod(c + float(j), N), D, e0, w;   // 近的云在方位角上占得宽，左右各查 4 格
       CloudHit h = pillarCumulus(p.x, p.y, i, cw, D, e0, w);
       if (h.hit && h.t < bt) { bt = h.t; best.hit = true; best.n = h.n; best.D = D; best.base = (h.y - e0) / max(w, 1e-3); best.hgt = clamp((h.y - e0) / (HT - e0), 0.0, 1.0); }
     }
@@ -396,7 +397,7 @@ ${k.neck === "twin" ? `      growChain(h, O, dl, e0, s0 - vec2(w * 0.28, 0.0), n
     vec3 L = normalize(vec3(-0.45, 0.65, 0.6));                                    // 光从左上、偏前（伪方向）
     float ndl = dot(h.n, L) + ${k.heightRamp.toFixed(3)} * h.hgt;                  // 越往上透光越多
     int tone = ndl > ${k.litCut.toFixed(3)} ? 2 : ndl > ${k.midCut.toFixed(3)} ? 1 : 0;   // 亮 / 中 / 背光
-    if (h.D > 62.0 && tone == 0) tone = 1;                                          // 空气透视：远的云暗部提亮
+    if (h.D > ${(k.cloudFar * 0.75).toFixed(1)} && tone == 0) tone = 1;                 // 空气透视：远的云（远处的 75% 以外）暗部提亮
     return tone == 2 ? lit : tone == 1 ? mid : dark;
   }
 `;
@@ -488,7 +489,7 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
 export const OCEAN_PALETTE_DEEP: OceanPalette = {
   sky: ["#2c6ad8", "#3c80e4", "#5698ec", "#78b2f2", "#a4cdf6", "#cfe4f8"], skyHorizon: "#f0f6fc",
   cloud: ["#fffcf2", "#e2eaf4", "#b6c6dc"],
-  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 14, bigShare: 1, neck: "fat", anvil: 0.7, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3, baseSpread: 1.4, baseFront: 0.35, splitRadius: 4.5, childSmear: 0.5, branchSmear: 0.35, baseDepth: 1.8, baseWidth: 1.4, anvilWidth: 1.3, anvilDepth: 1.0 },   // 回到 user 说「这个形态不错」的那一版（全都放大、对流层顶 14）   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
+  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 14, bigShare: 1, neck: "fat", anvil: 0.7, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3, baseSpread: 1.4, baseFront: 0.35, splitRadius: 4.5, childSmear: 0.5, branchSmear: 0.35, baseDepth: 1.8, baseWidth: 1.4, anvilWidth: 1.3, anvilDepth: 1.0, cloudNear: 18, cloudFar: 90 },   // 回到 user 说「这个形态不错」的那一版（全都放大、对流层顶 14）   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
   seaHorizon: "#c8e0f8", sea: ["#88b8f8", "#6898f0", "#5080e8", "#406cd8", "#345cc8", "#2c50b8"], sparkle: "#b8d8f8",   // 海水 = v0.23.160 那一套（user 12-15「深蓝远洋其实…160的海水颜色就不错了，不用再次加深」）
   waveLight: "#78a8f8", waveWhite: "#e8f4ff",
 };
