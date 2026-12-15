@@ -22,6 +22,10 @@
 //   · Nokia 5110、OLED 小屏、VFD、文曲星彩屏（2026-12-14，user「nokia, oled，以及文曲星的TFT都要」「可以都tentative试一下，之后整理」）：分辨率照常见的型号，
 //     颜色、反应时间、壳、VFD 的像素高宽比（点是竖长的）都是 Opus 估的，没对过真机；VFD 的辉光有了就不收档数（引擎的规矩），所以不写两档。
 //   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
+//   · 带背光的液晶的偏色 tint（2026-12-14，Claude Opus 5.5；user「背光的偏色当然算屏幕的效果，不是渲染的背景」「其他的面板你也考据之后定一下」；屏幕和画风工单第 46 件）：
+//     GBA（SP 背光版）#f0f4ff 略冷：爱好者站说 AGS-101 的背光「a bit blue」，照片也偏蓝，没有实测；
+//     NDS #fffaf2 略暖：libretro 论坛「Real GBA and DS-Phat colors」有人用色度计量 DS 初代，白比 6500K 略暖（下屏更暖，这里画上屏）；
+//     PSP #ffffff：私仓 PSP prepare 的 PSP-1000 实测灰阶近 sRGB；文曲星彩屏 #ffffff：没有资料，user 说过它「不应该偏黄」。
 import type { LookCell, LookCutout, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
 
 /** 壳在设备表和文件里的样子：圆角、屏上盖着的几块可以不写 = 方的、什么都不盖（look 子模块 2.9.0 加的这两格；2.8.0 以前存的壳都是方的、没有盖着的，所以不写读成那个样子，resolveLook 明写进引擎收的值）。 */
@@ -93,10 +97,10 @@ export const DEVICES: readonly Device[] = [
   // 原来照原版没有光的反射屏、在「台灯下」画，暖色偏色 #ccc9bd 是实验室 10-27 照那个设想加的，没有来源（反射屏的样子还在屏的配色「GBA 原版（台灯下）」）。
   // 黑抬 0.03 = 背光漏一点（有人说 AGS-101 的黑不够黑）；背光板不均匀没做（屏幕和画风工单第 42 件）；偏冷没做（带背光的面板没有偏色这一格）。
   { id: "gba", category: "console", name: "GBA", note: "240×160 带背光的液晶（照 SP 背光版），15 位色", fill: {
-    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "backlit", saturation: 1, black: 0.03, vignette: 0 }, cell: { shape: "square", gap: 0.12 },
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "backlit", saturation: 1, black: 0.03, vignette: 0, tint: "#f0f4ff" }, cell: { shape: "square", gap: 0.12 },
     bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0 } } },
   { id: "nds", category: "console", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
-    tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1 }, cell: { shape: "square", gap: 0.12 },
+    tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1, tint: "#fffaf2" }, cell: { shape: "square", gap: 0.12 },
     bloom: null, ghost_seconds: 0.02, shell: { bezel: "#232327", body: "#cfd0d6", depth: 0 } } },
   { id: "dos", category: "pc", name: "DOS", note: "VGA 的 320×200、256 色模式（DOOM）：像素拉高 1.2 倍铺成 4:3，显卡把每一行送两遍（行间一道细暗缝），CRT 显示器、不串色", fill: {
     tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(320, 200, 3, 1.2), panel: { kind: "crt_pc", line_doubling: true }, cell: NO_GAP,
@@ -105,10 +109,10 @@ export const DEVICES: readonly Device[] = [
     tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt_tv" }, cell: NO_GAP,
     bloom: null, ghost_seconds: 0.012, shell: { bezel: "#0c0c0e", body: "#232326", depth: 0 } } },
   { id: "wenquxing", category: "module", name: "文曲星彩屏", note: "文曲星（电子词典）后期的彩色 TFT：320×240、带背光、颜色鲜艳但对比低（背光很亮、黑被抬起来，千禧年的样子；user 12-14「不应该偏黄，然后平艳一点」「是不是和对比度有关，就是有一个比较亮的背屏」）", fill: {
-    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 2), panel: { kind: "backlit", saturation: 1.15, black: 0.12, vignette: 0.02 }, cell: { shape: "square", gap: 0.08 },
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 2), panel: { kind: "backlit", saturation: 1.15, black: 0.12, vignette: 0.02, tint: "#ffffff" }, cell: { shape: "square", gap: 0.08 },
     bloom: null, ghost_seconds: 0.03, shell: { bezel: "#1a1a1c", body: "#9aa0a8", depth: 0 } } },
   { id: "psp", category: "console", name: "PSP", note: "480×272 带背光的液晶，16 位色；颜色褪一些，黑是真黑、没有缝、四角不暗", fill: {
-    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0 }, cell: NO_GAP,
+    tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0, tint: "#ffffff" }, cell: NO_GAP,
     bloom: null, ghost_seconds: 0.02, shell: { bezel: "#08080a", body: "#17171b", depth: 0 } } },
   { id: "vga", category: "pc", name: "VGA 显示器", note: "800×600 的 CRT 显示器（红警、CS 那一代；严格说是 SVGA）：看不见扫描线和栅格，只有柔边和亮处一圈晕", fill: {
     tones: { levels: null, bits_per_channel: null }, pixel: fixed(800, 600, 2), panel: { kind: "crt_pc", line_doubling: false }, cell: NO_GAP,

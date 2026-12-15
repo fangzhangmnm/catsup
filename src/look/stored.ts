@@ -67,7 +67,8 @@ export interface StoredLook {
   readonly shell?: DeviceShell | null;
 }
 /** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
-export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" } | { kind: "reflective_mono" } | { kind: "reflective_color" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number }
+export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" } | { kind: "reflective_mono" } | { kind: "reflective_color" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number; readonly tint?: LookColor }   // tint 不写 = #ffffff（look 子模块 2.10.0 以前没有这一格，那时不偏色）
+
   | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot?: LookColor | null }   // dot 不写 = null（没亮的点和玻璃一样；look 子模块 2.5.0 以前没有这一格）
   | { readonly kind: "reflective_color"; readonly tint?: LookColor; readonly black?: number }   // 不写 = 2.5.0 以前写死在着色器里的 #ccc9bd / 0.05
   | { readonly kind: "crt_pc"; readonly line_doubling?: boolean };   // line_doubling 不写 = 不画两遍（look 子模块 2.4.0 以前没有这一格，那时也不画两遍）
@@ -76,7 +77,7 @@ export const BACKLIT_2_3 = { saturation: 0.92, black: 0.025, vignette: 0.1 } as 
 const panelOf = (p: StoredPanel): LookPanel => p.kind === "reflective_mono" ? { kind: "reflective_mono", off: p.off, on: p.on, dot: p.dot ?? null }
   : p.kind === "reflective_color" ? { kind: "reflective_color", tint: p.tint ?? "#ccc9bd", black: p.black ?? 0.05 }
   : p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
-  : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, vignette: p.vignette ?? BACKLIT_2_3.vignette };
+  : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, vignette: p.vignette ?? BACKLIT_2_3.vignette, tint: p.tint ?? "#ffffff" };
 /** 画风模板填的几格（文件里的键）。 */
 export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device"] as const;
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
