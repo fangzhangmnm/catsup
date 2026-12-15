@@ -74,15 +74,16 @@ const TRON: StoredLook = {
   device: "tron",   // 像素（铺满 ×3）、CRT 电视、辉光、暗角、残影都跟这台设备（src/look/devices.ts）
 };
 const SKY = { recipe: "sky_sea", amount: 1, exposure: 0.9, sun_azimuth_deg: 35, sun_elevation_deg: 45 } as const;
+// 画风的背景默认中性白，有理由的（线稿的纸、剪纸的色纸）才带倾向（user 2026-12-14「所有的东西都默认中性白，只有有理由的比如线稿才带一点点倾向」）。
 const REALISTIC: StoredLook = {
   lighting: { kind: "standard" }, surface: { ...MODEL_SURFACE, bevel: 0.05 },
-  environment: { kind: "override", background: "#f2f0ea", sky: SKY, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
+  environment: { kind: "override", background: "#ffffff", sky: SKY, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
   color: PLAIN_COLOR, marks: RED, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
 };
 /** 实验室「表面」里只用到全量光照、程序海天、遮蔽、金属 / 粗糙 / 清漆、涂装车间的表面层、倒角的那几种：照它的预设抄一张表（绘制工单第 49 刀，2026-12-14）。 */
 const sculpture = (surface: StoredLook["surface"], sky: { readonly amount: number; readonly exposure: number }): StoredLook => ({
   lighting: { kind: "standard" }, surface,
-  environment: { kind: "override", background: "#f2f0ea", sky: { ...SKY, ...sky }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
+  environment: { kind: "override", background: "#ffffff", sky: { ...SKY, ...sky }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } },
   color: PLAIN_COLOR, marks: RED, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
 });
 const BRONZE: StoredLook = sculpture({ kind: "override", color: "#b3804e", back: null, metallic: 1, roughness: 0.38, coat: 0.25, coat_roughness: 0.22, specular: 1, layers: [{ recipe: "sand_cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }], show_textures: true, bevel: 0.12 }, { amount: 1.1, exposure: 0.95 });   // 写实 + 涂装车间：砂铸 → 铜绿；铸出来的棱锐不起来 = 倒角
@@ -141,9 +142,9 @@ export const LOOK_TREE: readonly LookEntry[] = [
     group("retro-console", "游戏机和掌机", [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，不画线；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
       leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，只描轮廓（最深色）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
-      leaf("gba", "GBA", { ...SKETCH_LOOK, line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
-      leaf("nds", "NDS", { ...SKETCH_LOOK, line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
-      leaf("tv", "老电视游戏机", sketchOn("tv"), "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
+      leaf("gba", "GBA", { ...SKETCH_LOOK, environment: noSky("#ffffff"), line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
+      leaf("nds", "NDS", { ...SKETCH_LOOK, environment: noSky("#ffffff"), line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
+      leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment: noSky("#ffffff") }, "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
       leaf("psp", "PSP", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),
       leaf("crt-tron", "CRT Tron", TRON, "像矢量显示器：面看不见（和背景一个颜色，照样挡住后面的线），只有青色发光的边（轮廓加粗、线芯发白）；按 1/3 分辨率画、放大进街机的 CRT（扫描线、荫罩、色度横糊、四角暗、辉光）；选中的面不涂，它的边亮成 Clu 橙",
       "实验室 硬边线 tron.js ·「青 Tron · 复古」（lineColor #3fe6ff、lineWidth 1、profile 1.3、lineCore 0.45、hiddenLines 0.12、faceColor #06141e、backColor #1c0b10、shade 0.55、bloom 1.0、bloomRadius 0.7、rim 0.25、rimPower 3、background #010307、vignette 0.55、glowCap 1.8、screen crt-tv；Clu 橙 #ff9a2e 是 Opus 选的，待 user 调）"),
