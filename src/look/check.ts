@@ -81,7 +81,7 @@ export const CELL_CHECKS: Readonly<Record<"lighting" | "surface" | "environment"
 export function isStoredLook(v: unknown): v is StoredLook {
   if (!obj(v)) return false;
   // 有模板（或环境预设）：一格可以不写、写全，也可以只写改了的几个参数（look 子模块 2.15.0；叠上去之后在 src/look/stored.ts 的 fillTemplate 里再查）
-  const part = (x: unknown, f: (y: unknown) => boolean): boolean => x === undefined || f(x) || obj(x);
+  const part = (x: unknown, f: (y: unknown) => boolean): boolean => x === undefined || f(x) || (obj(x) && !("kind" in x) && !("mode" in x));   // 只写改了的参数的那一格不带种类（种类换了 = 整格存，要整格合法）
   const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : part;   // 没有模板：每一格都得写全
   const envSlot = v.environment_preset === undefined ? slot : part;   // 写了环境预设：光照、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
   return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset))

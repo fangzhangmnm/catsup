@@ -102,6 +102,8 @@ export function followTemplate(s: StoredLook): StoredLook {
 export const lookTemplate = (id: string): { readonly id: string; readonly name: string; readonly look: StoredLook } | null => lookLeaves().find((l) => l.id === id) ?? null;
 /** 模板不认识时没写的几格照它填。 */
 const FALLBACK_TEMPLATE = "sketch";
+/** 环境预设不认识时没写的光照、环境、选中的那一套照它填。 */
+const FALLBACK_ENVIRONMENT = "paper";
 /** 填上画风模板那几格、屏幕的几块里模板写了而文件没写的：文件写了的 → 模板写了的。模板不认识 = 照「线稿」填、notes 里说一句（引用断了要看得见）。 */
 // ---- 只记改了的参数（2026-12-15，屏幕和画风工单第 50 件；user「能不能就是改了参数之后只是记那些改的参数，但是画风别的跟默认的都跟着」「画风只记改了的参数」）----
 // 文件里一格 = 改了的那几个参数，叠在跟的那一份（画风模板、环境预设）上；种类不同（kind、mode 不一样）= 这一格整份是自己的、不叠。数组整个算一个值。
@@ -144,29 +146,27 @@ export function minimizeLook(s: StoredLook): StoredLook {
 
 export function fillTemplate(s: StoredLook): { readonly filled: FilledLook; readonly notes: readonly string[] } {
   const notes: string[] = [];
-  let o: Record<string, unknown>;
-  if (s.preset === undefined) o = { ...(s as unknown as Record<string, unknown>) };   // 没有模板：检查保证每一格都写着（写了环境预设的那三格除外）
-  else {
+  // ① 跟的那一份：画风模板（不认识 = 线稿）；有环境预设（文件写的 → 模板写的）= 光照、环境、选中的那一套换成它的（不认识 = 「纸（线稿）」）
+  const base: Record<string, unknown> = {};
+  if (s.preset !== undefined) {
     let t = lookTemplate(s.preset);
     if (!t) { notes.push(`画风模板「${s.preset}」这个程序不认识：没改过的几格照「线稿」画`); t = lookTemplate(FALLBACK_TEMPLATE)!; }
-    o = { ...(t.look as unknown as Record<string, unknown>) };
-    delete o.preset;
-    for (const [k, v] of Object.entries(s)) if (v !== undefined) o[k] = (PARTIAL_CELLS as readonly string[]).includes(k) ? mergeCell(o[k], v) : v;   // 改了的参数叠在模板上
+    Object.assign(base, t.look); delete base.preset;
   }
-  // 环境预设（2026-12-15）：光照、环境、选中的那一套 = 文件写了的 → 环境预设的（模板自己写的那三格不算：环境预设在时以它为准）
-  const env = o.environment_preset;
-  if (typeof env === "string") {
+  const env = s.environment_preset ?? (base.environment_preset as string | undefined);
+  if (env !== undefined) {
     let ef: EnvironmentFill | null = environmentFill(env);
-    if (!ef) { notes.push(`环境预设「${env}」这个程序不认识：没改过的光照、环境、选中的那一套照「线稿」画`); const fb = lookTemplate(FALLBACK_TEMPLATE)!.look; ef = { lighting: fb.lighting!, environment: fb.environment!, marks: fb.marks! }; }
-    const own = s as unknown as Record<string, unknown>;
-    for (const b of ENV_BLOCKS) o[b] = mergeCell(ef[b], own[b]);   // 改了的参数叠在环境预设上
+    if (!ef) { notes.push(`环境预设「${env}」这个程序不认识：没改过的光照、环境、选中的那一套照「纸（线稿）」画`); ef = environmentFill(FALLBACK_ENVIRONMENT)!; }
+    for (const b of ENV_BLOCKS) base[b] = ef[b];
   }
-  // 叠完再查：叠出来不合法（文件里那几个参数和现在的模板拼不起来）= 这一格照跟的那一份画、说一句
-  if (s.preset !== undefined || typeof env === "string") for (const k of PARTIAL_CELLS) {
-    if (o[k] === undefined || CELL_CHECKS[k](o[k])) continue;
+  // ② 叠上文件里写的：画风那几格是改了的参数（叠），别的整格换
+  const o: Record<string, unknown> = { ...base };
+  for (const [k, v] of Object.entries(s)) if (v !== undefined && k !== "preset") o[k] = (PARTIAL_CELLS as readonly string[]).includes(k) && base[k] !== undefined ? mergeCell(base[k], v) : v;
+  // ③ 叠完再查：叠出来不合法（文件里那几个参数和现在的模板拼不起来）= 这一格照跟的那一份画、说一句
+  for (const k of PARTIAL_CELLS) {
+    if (base[k] === undefined || o[k] === undefined || CELL_CHECKS[k](o[k])) continue;
     notes.push(`画风的「${k}」那一格改过的参数和现在的模板拼不起来：照模板画`);
-    const t = s.preset !== undefined ? lookTemplate(s.preset)?.look : undefined, ef = typeof env === "string" ? environmentFill(env) : null;
-    o[k] = (ef && (ENV_BLOCKS as readonly string[]).includes(k) ? (ef as unknown as Record<string, unknown>)[k] : (t as unknown as Record<string, unknown> | undefined)?.[k]) ?? (lookTemplate(FALLBACK_TEMPLATE)!.look as unknown as Record<string, unknown>)[k];
+    o[k] = base[k];
   }
   return { filled: o as unknown as FilledLook, notes };
 }

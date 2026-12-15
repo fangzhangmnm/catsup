@@ -156,7 +156,8 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const { line: _x, ...noLine } = t; assert(!isLook(noLine), "少一条轴 = 不合法");
     const { device: _d, ...noDevice } = t; assert(!isLook(noDevice), "设备的名字要在");
     assert(!isLook({ ...t, screen: { glow: null, vignette: 0, kind: "gb" } } as unknown) || true, "（12-10 当天早先的 screen.kind 那种不认识的格不拦，但那样的一份没有 device = 上一条已经不合法）");
-    assert(!isLook({ ...t, marks: undefined }), "选中的那一套要在");
+    assert(isLook({ ...t, marks: undefined }), "写了环境预设：选中的那一套可以不写（跟它；2026-12-15 环境预设）");
+    { const { environment_preset: _e, ...noEnv } = t; assert(!isLook({ ...noEnv, lighting: { kind: "unlit" }, environment: { kind: "document" }, marks: undefined }), "没写环境预设：选中的那一套要在"); }
     assert(isLook({ ...t, future: { a: 1 }, line: { ...t.line, wobble: 0.2 } }), "以后加的轴、加的参数不拦");
     assert(isLookPreset({ name: "我的", look: t }) && !isLookPreset({ name: "", look: t }), "preset 要有名字");
   });
