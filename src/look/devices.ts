@@ -22,7 +22,10 @@
 //   · Nokia 5110、OLED 小屏、VFD、文曲星彩屏（2026-12-14，user「nokia, oled，以及文曲星的TFT都要」「可以都tentative试一下，之后整理」）：分辨率照常见的型号，
 //     颜色、反应时间、壳、VFD 的像素高宽比（点是竖长的）都是 Opus 估的，没对过真机；VFD 的辉光有了就不收档数（引擎的规矩），所以不写两档。
 //   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
-import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
+import type { LookCell, LookCutout, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
+
+/** 壳在设备表和文件里的样子：圆角、屏上盖着的几块可以不写 = 方的、什么都不盖（look 子模块 2.9.0 加的这两格；2.8.0 以前存的壳都是方的、没有盖着的，所以不写读成那个样子，resolveLook 明写进引擎收的值）。 */
+export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & { readonly corner?: number; readonly cutouts?: readonly LookCutout[] };
 
 /** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
 export interface DeviceFill {
@@ -32,7 +35,7 @@ export interface DeviceFill {
   readonly cell: LookCell;
   readonly bloom: LookGlow | null;
   readonly ghost_seconds: number;
-  readonly shell: LookShell | null;
+  readonly shell: DeviceShell | null;
 }
 export interface Device { readonly id: string; readonly name: string; readonly note: string; readonly fill: DeviceFill;
   /** 模拟屏幕下拉里归哪一类（DEVICE_CATEGORIES 的 id；不写 = 放在最上面，不分类：「无」）。屏幕和画风分开之后屏也要分类（user 12-14）。 */
@@ -40,10 +43,21 @@ export interface Device { readonly id: string; readonly name: string; readonly n
 /** 模拟屏幕的分类（下拉里的先后）。 */
 export const DEVICE_CATEGORIES: readonly { readonly id: string; readonly name: string; readonly short: string }[] = [
   { id: "console", name: "游戏机和掌机", short: "游戏机" }, { id: "pc", name: "电脑", short: "电脑" }, { id: "module", name: "液晶模块和小屏", short: "小屏" },
+  { id: "phone", name: "手机", short: "手机" }, { id: "tablet", name: "平板和折叠屏", short: "平板" }, { id: "watch", name: "手表", short: "手表" },
 ];   // short = 下拉第一级的页签上写的
 
 const NO_GAP: LookCell = { shape: "square", gap: 0 };
 const fixed = (width: number, height: number, pixel_size: number, pixel_aspect = 1): LookPixel => ({ mode: "fixed", width, height, pixel_size, pixel_aspect, fit: false });
+/** 只定比例的屏（手机、平板、手表、宽屏；屏幕和画风工单第 27 件，2026-12-14 Claude Opus 5.5）：原生像素、不降分辨率，没有面板；壳 = 一圈黑框 + 机身，圆角、盖着的几块照真机的比例。
+ *  名字写比例、不写型号（user 12-14「尽量不要写型号，因为变得快，可以拿最知名的型号举例，写比例」），举例写在 note。竖横各一行，不做开关（user 12-14 问过开关会不会增加复杂度）。
+ *  圆角、刘海、挖孔、底部横条的数是 Opus 照常见机型的 pt 尺寸估的，没对过真机。 */
+type Cut = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly color: string };
+const ratioScreen = (aspect: number, corner: number, cutouts: readonly Cut[], body = "#2b2b2e"): DeviceFill => ({
+  tones: { levels: null, bits_per_channel: null }, pixel: { mode: "ratio", aspect, pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP,
+  bloom: null, ghost_seconds: 0, shell: { bezel: "#050505", body, depth: 0, corner, cutouts } });
+const INK = "#000000", BAR = "#d0d0d0";
+/** 竖着的一块（x、y、w、h 是竖屏的比例）转成横屏（竖屏的上沿 = 横屏的左沿）。 */
+const turned = (c: Cut): Cut => ({ x: c.y, y: 1 - c.x, w: c.h, h: c.w, color: c.color });
 
 /** 「无」：现在的屏，原生像素，什么都不加。 */
 export const NO_DEVICE: DeviceFill = { tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP, bloom: null, ghost_seconds: 0, shell: null };
@@ -104,5 +118,27 @@ export const DEVICES: readonly Device[] = [
   { id: "tron", category: "console", name: "街机 CRT", note: "街机的显示器：接红绿蓝信号、不串色，扫描线重、荫罩，亮的线发光、四角压暗；按 1/3 分辨率铺满", fill: {
     tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 3 }, panel: { kind: "crt_rgb" }, cell: NO_GAP,
     bloom: { amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }, ghost_seconds: 0.012, shell: { bezel: "#050506", body: "#121214", depth: 0 } } },
+  // ---- 只定比例的屏（屏幕和画风工单第 27 件）：手机、平板和折叠屏、手表、掌机、宽屏 ----
+  { id: "phone_16_9_portrait", category: "phone", name: "16:9 手机 · 竖", note: "方角、没有刘海的老式手机（例：iPhone SE）；原生像素，只定比例", fill: ratioScreen(9 / 16, 0, []) },
+  { id: "phone_16_9_landscape", category: "phone", name: "16:9 手机 · 横", note: "方角、没有刘海的老式手机横着拿（例：iPhone SE）", fill: ratioScreen(16 / 9, 0, []) },
+  { id: "phone_19_5_9_portrait", category: "phone", name: "19.5:9 手机 · 竖", note: "圆角 + 顶上一颗药丸（灵动岛）+ 底部横条（例：iPhone 15、16）", fill: ratioScreen(9 / 19.5, 0.14, [
+    { x: 0.5, y: 0.034, w: 0.32, h: 0.043, color: INK }, { x: 0.5, y: 0.988, w: 0.34, h: 0.006, color: BAR }]) },
+  { id: "phone_19_5_9_landscape", category: "phone", name: "19.5:9 手机 · 横", note: "圆角 + 左边一颗药丸（灵动岛）+ 底部横条（例：iPhone 15、16 横着拿）", fill: ratioScreen(19.5 / 9, 0.14, [
+    turned({ x: 0.5, y: 0.034, w: 0.32, h: 0.043, color: INK }), { x: 0.5, y: 0.973, w: 0.157, h: 0.013, color: BAR }]) },
+  { id: "phone_20_9_portrait", category: "phone", name: "20:9 手机 · 竖", note: "圆角 + 顶上正中一个挖孔（例：Pixel、Galaxy S）", fill: ratioScreen(9 / 20, 0.08, [
+    { x: 0.5, y: 0.02, w: 0.037, h: 0.0167, color: INK }, { x: 0.5, y: 0.99, w: 0.3, h: 0.005, color: BAR }]) },
+  { id: "phone_20_9_landscape", category: "phone", name: "20:9 手机 · 横", note: "圆角 + 左边一个挖孔（例：Pixel、Galaxy S 横着拿）", fill: ratioScreen(20 / 9, 0.08, [
+    turned({ x: 0.5, y: 0.02, w: 0.037, h: 0.0167, color: INK }), { x: 0.5, y: 0.975, w: 0.14, h: 0.011, color: BAR }]) },
+  { id: "phone_21_9_portrait", category: "phone", name: "21:9 手机 · 竖", note: "最长的那一档，小圆角、没有刘海（例：Xperia 1）", fill: ratioScreen(9 / 21, 0.04, []) },
+  { id: "phone_21_9_landscape", category: "phone", name: "21:9 手机 · 横", note: "最长的那一档横着拿（例：Xperia 1）", fill: ratioScreen(21 / 9, 0.04, []) },
+  { id: "tablet_4_3", category: "tablet", name: "4:3 平板", note: "最方的那一档，方角（例：老一代的 iPad）", fill: ratioScreen(4 / 3, 0, [], "#c9cacc") },
+  { id: "tablet_10_7", category: "tablet", name: "10:7 平板", note: "约 1.43 的圆角平板（例：iPad Pro 11）；iPhone Duo 的两块屏也在这一档（内屏约 1.42、外屏约 1.45）", fill: ratioScreen(1.43, 0.06, [], "#c9cacc") },
+  { id: "tablet_3_2", category: "tablet", name: "3:2 小平板", note: "约 1.52 的圆角小平板（例：iPad mini）", fill: ratioScreen(1.52, 0.06, [], "#c9cacc") },
+  { id: "fold_inner", category: "tablet", name: "折叠屏内屏", note: "约 1.16，近乎正方形（例：Galaxy Z Fold 打开）；折痕没画", fill: ratioScreen(1.16, 0.03, []) },
+  { id: "watch", category: "watch", name: "手表", note: "约 0.82 的竖着的圆角矩形，四角圆得很大（例：Apple Watch）", fill: ratioScreen(0.82, 0.22, [], "#1a1a1c") },
+  { id: "handheld_16_9", category: "console", name: "16:9 掌机", note: "只定比例（例：Switch、Switch 2；初代 Switch 才 720p，按真机像素画和原生几乎一样）", fill: ratioScreen(16 / 9, 0.02, [], "#3a3a3e") },
+  { id: "handheld_16_10", category: "console", name: "16:10 掌机", note: "只定比例（例：Steam Deck）", fill: ratioScreen(16 / 10, 0.02, [], "#3a3a3e") },
+  { id: "monitor_21_9", category: "pc", name: "21:9 带鱼屏", note: "只定比例的宽屏显示器", fill: ratioScreen(21 / 9, 0, [], "#1c1c1e") },
+  { id: "monitor_32_9", category: "pc", name: "32:9 超宽屏", note: "只定比例，最宽的那一头", fill: ratioScreen(32 / 9, 0, [], "#1c1c1e") },
 ];
 export const deviceName = (id: string): string => DEVICES.find((d) => d.id === id)?.name ?? id;

@@ -19,13 +19,14 @@
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
 import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "./check.ts";
 import { lookGapsOf } from "./check.ts";
-import { DEVICES, NO_DEVICE, type DeviceFill } from "./devices.ts";
+import { DEVICES, NO_DEVICE, type DeviceFill, type DeviceShell } from "./devices.ts";
 import { panelPalette } from "./palettes.ts";
 import { lookLeaves } from "./tree.ts";
 
 /** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
 export type StoredPixel =
   | { readonly mode: "fill"; readonly pixel_size?: number }
+  | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size?: number }   // 只定比例（look 子模块 2.9.0）
   | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size?: number; readonly pixel_aspect?: number };   // pixel_aspect 不写 = 1（方的；look 子模块 2.4.0 以前没有这一格，像素都是方的）
 /** 表面那一块在文件里的样子：show_textures（显示贴图）可以不写 = 开着。
  *  look 子模块 2.1.0 加的这一格（绘制工单第 34 刀，2026-12-14）；2.0.0 存的文件里没有它，那时的程序画都显示，所以不写读成开着（进门补成原来的意思，resolveLook 明写进引擎收的值）。存的时候照样写全（入口树的叶子、面板改的都带着这一格）。
@@ -63,7 +64,7 @@ export interface StoredLook {
   readonly cell?: LookCell;
   readonly bloom?: LookGlow | null;
   readonly ghost_seconds?: number;
-  readonly shell?: LookShell | null;
+  readonly shell?: DeviceShell | null;
 }
 /** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
 export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" } | { kind: "reflective_mono" } | { kind: "reflective_color" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number }
@@ -131,6 +132,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
   const px = s.pixel;
   const pixel: LookPixel = !px ? d.pixel
     : px.mode === "fill" ? { mode: "fill", pixel_size: px.pixel_size ?? d.pixel.pixel_size }
+    : px.mode === "ratio" ? { mode: "ratio", aspect: px.aspect, pixel_size: px.pixel_size ?? d.pixel.pixel_size }
     : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1, fit: false };
   const look: Look = {
     lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: lineOf(s.line), marks: s.marks,
@@ -140,11 +142,13 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
       panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell,
       bloom: s.bloom !== undefined ? s.bloom : d.bloom,
       ghost_seconds: s.ghost_seconds ?? d.ghost_seconds,
-      shell: s.shell !== undefined ? s.shell : d.shell,
+      shell: shellOf(s.shell !== undefined ? s.shell : d.shell),
     },
   };
   return { look, notes };
 }
+/** 壳：圆角、盖着的几块不写 = 方的、什么都不盖（2.8.0 以前存的壳就是这个样子）。 */
+const shellOf = (s: DeviceShell | null): LookShell | null => s ? { bezel: s.bezel, body: s.body, depth: s.depth, corner: s.corner ?? 0, cutouts: s.cutouts ?? [] } : null;
 /** 同一份存的画风只填一次（总接线每帧拿它交给引擎：同一个对象 = 同一份值）。 */
 const resolved = new WeakMap<StoredLook, Look>();
 export function resolvedLook(s: StoredLook): Look {

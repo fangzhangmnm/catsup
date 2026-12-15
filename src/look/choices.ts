@@ -123,6 +123,8 @@ export function blockChoiceOf(f: BlockField, value: unknown): string {
 }
 /** 设备给这一块填的是什么，说成几个字（「跟设备」那一档后面的括号里）。 */
 export function describeBlock(f: BlockField, value: unknown): string {
+  const r = value as { mode?: string; aspect?: number };
+  if (f.block === "pixel" && r.mode === "ratio" && typeof r.aspect === "number") return `只定比例 ${r.aspect >= 1 ? r.aspect.toFixed(2) + " : 1" : "1 : " + (1 / r.aspect).toFixed(2)}`;   // 手机这一类（屏幕和画风工单第 27 件）
   const id = blockChoiceOf(f, value);
   return f.choices.find((c) => c.id === id)?.label ?? "屏幕自己的值";
 }

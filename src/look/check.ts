@@ -8,7 +8,7 @@ import type { StoredLook } from "./stored.ts";
 export type { StoredLook };   // 工作台的键经这里拿画风的类型
 // 画风这一摊（stored、devices、choices）要的引擎的类型和 lookGapsOf 都经这一条现成的 import 拿，不另开往引擎门牌的 import（翻译层的户口：test/workpiece-view-imports-guard.test.ts）。
 export { lookGapsOf } from "../minccino/index.ts";
-export type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "../minccino/index.ts";
+export type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookCutout, LookSurface } from "../minccino/index.ts";
 
 type O = Record<string, unknown>;
 const obj = (v: unknown): v is O => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -55,6 +55,7 @@ const size = (v: unknown): boolean => v === undefined || (num(v) && v >= 1);
 function pixel(v: unknown): boolean {
   if (!obj(v) || !size(v.pixel_size)) return false;
   if (v.mode === "fill") return true;
+  if (v.mode === "ratio") return num(v.aspect) && (v.aspect as number) > 0;   // 只定比例（look 子模块 2.9.0）
   return v.mode === "fixed" && nums(v, "width", "height") && (v.width as number) >= 1 && (v.height as number) >= 1
     && (v.pixel_aspect === undefined || (num(v.pixel_aspect) && (v.pixel_aspect as number) > 0));   // 不写 = 方的（look 子模块 2.5.0 加的这一格）
 }
@@ -65,7 +66,9 @@ const backlit = (v: Record<string, unknown>): boolean => (v.saturation === undef
 const panel = (v: unknown): boolean => obj(v) && ((PANELS.has(v.kind) && (v.kind !== "backlit" || backlit(v)) && (v.kind !== "crt_pc" || v.line_doubling === undefined || typeof v.line_doubling === "boolean") && (v.kind !== "reflective_color" || ((v.tint === undefined || colors(v, "tint")) && (v.black === undefined || frac(v.black))))) || ((v.kind === "reflective_mono" || v.kind === "emissive_mono") && colors(v, "off", "on") && (v.dot === undefined || v.dot === null || colors(v, "dot"))));
 const cell = (v: unknown): boolean => obj(v) && num(v.gap) && v.gap >= 0 && (v.shape === "square" || v.shape === "ring" || (v.shape === "char" && nums(v, "char_w", "char_h") && (v.char_w as number) >= 1 && (v.char_h as number) >= 1));
 const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount", "radius", "cap", "vignette"));
-const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bezel", "body") && num(x.depth));
+const cutout = (c: unknown): boolean => obj(c) && nums(c, "x", "y", "w", "h") && color(c.color);
+const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bezel", "body") && num(x.depth)
+  && (x.corner === undefined || (num(x.corner) && (x.corner as number) >= 0)) && (x.cutouts === undefined || (Array.isArray(x.cutouts) && x.cutouts.every(cutout))));   // corner、cutouts 不写 = 方的、什么都不盖（look 子模块 2.9.0 加的）
 /** 设备填的块：不写 = 跟设备；写了就要对。 */
 const opt = (v: unknown, f: (x: unknown) => boolean): boolean => v === undefined || f(v);
 const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges" || v.faces === "tint");

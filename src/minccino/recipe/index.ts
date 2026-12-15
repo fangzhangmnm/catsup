@@ -69,6 +69,8 @@ export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;   // 7 = 自己发光的�
  *  shell = 塑料壳（null = 没有；固定屏 = 屏外面那一圈，没有壳外面涂黑；铺满 = 画板边缘往里一圈细边，画面整格、居中）。有壳时屏里四边压暗。 */
 export interface ScreenRecipe {
   readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number; readonly aspect: number; readonly fit: boolean } | null;
+  /** 只定比例（像素轴的 ratio）：屏 = 放得下的最大的 aspect（宽 ÷ 高）矩形，pixelate 照常是一个画面像素几个 CSS 像素；null = 不是这一种。每帧照画布换成固定屏（render3 的 fixedNow）。 */
+  readonly ratio: { readonly aspect: number } | null;
   /** CRT 显示器每一行画面送两遍（panel = 2 时才看）。 */
   readonly lineDoubling: boolean;
   /** 单色反射屏没亮的点（null = 和玻璃 off 一样）；彩色反射屏的偏色和黑抬多亮。 */
@@ -81,7 +83,7 @@ export interface ScreenRecipe {
   /** 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成（别的面板 = 1 / 0 / 0）。 */
   readonly backlit: { readonly saturation: number; readonly black: number; readonly vignette: number };
   readonly ghost: number;
-  readonly shell: { readonly frame: number; readonly body: number; readonly depth: number } | null;
+  readonly shell: { readonly frame: number; readonly body: number; readonly depth: number; readonly corner: number; readonly cutouts: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly color: number }[] } | null;
 }
 
 /** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
@@ -111,7 +113,7 @@ export interface Recipe {
 /** 这个配方要不要走「屏幕」那条路（小图 → 后处理 → 放大 → 叠加层）：原生分辨率、没有后处理 = 不走，一次画完。 */
 export function isStyled(p: Recipe): boolean {
   const s = p.screen;
-  return s.pixelate > 1 || s.fixed !== null || s.panel !== 0 || s.ghost > 0 || s.shell !== null || p.post.pixelOutline !== null || p.post.bloom !== null || p.post.quantize !== null;
+  return s.pixelate > 1 || s.fixed !== null || s.ratio !== null || s.panel !== 0 || s.ghost > 0 || s.shell !== null || p.post.pixelOutline !== null || p.post.bloom !== null || p.post.quantize !== null;
 }
 
 /**

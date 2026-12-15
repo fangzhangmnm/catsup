@@ -1,6 +1,6 @@
 // scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（default_smooth_mode = 按 30° 分），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
-//   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[@full][=文件名] ...（@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层；LINE_EDGES=<画哪些边的一档> = 换那一格）
+//   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[#模拟屏幕名][@full][=文件名] ...（#模拟屏幕名 = 选了画风之后再换一台模拟屏幕；@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层；LINE_EDGES=<画哪些边的一档> = 换那一格）
 // 下面是 probe-paint-49 原来的头：
 // scripts/probe-paint-49-shot.mts —— 无头看绘制工单第 49 刀：铸铜这类覆盖的表面也显示画（画是一层漆）、全量光照下的倒角、从实验室抄过来的三种画风。
 // created 2026-12-14 by Claude Opus 5.5（照 scripts/probe-paint-34-shot.mts 抄，只换了拍哪几张）。用法：node scripts/probe-paint-49-shot.mts <输出文件夹>
@@ -70,8 +70,8 @@ const bytes = process.env.MODEL ? new Uint8Array(readFileSync(process.env.MODEL)
 const W = 1280, H = 800;
 const { page, check, st, close } = await openShot(out, { viewport: { width: W, height: H }, deviceScaleFactor: 2 });
 const WIN = '.float-win[data-win="viewSettings"]';
-const pick = async (label: string): Promise<void> => {   // 画风是一棵带分类的树（界面零件库的分类下拉；0.9.3 起第一级是页签）：点开，一页一页找，收着的分类一个个展开，直到看见这一项
-  await page.click(`${WIN} [data-field="look"] button`); await page.waitForTimeout(200);
+const pick = async (label: string, field = "look"): Promise<void> => {   // 画风是一棵带分类的树（界面零件库的分类下拉；0.9.3 起第一级是页签）：点开，一页一页找，收着的分类一个个展开，直到看见这一项
+  await page.click(`${WIN} [data-field="${field}"] button`); await page.waitForTimeout(200);
   const item = page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) });
   const tabs = page.locator(".wbe-tree-select--tabs .wbe-tab"), pages = Math.max(1, await tabs.count());
   for (let t = 0; t < pages && (await item.count()) === 0; t++) {
@@ -82,7 +82,7 @@ const pick = async (label: string): Promise<void> => {   // 画风是一棵带�
       await closed.first().click(); await page.waitForTimeout(120);
     }
   }
-  check((await item.count()) > 0, `画风「${label}」找到了`);
+  check((await item.count()) > 0, `${field === "look" ? "画风" : "模拟屏幕"}「${label}」找到了`);
   await item.first().click(); await page.waitForTimeout(600);
 };
 try {
@@ -101,9 +101,10 @@ try {
   }
   await page.keyboard.press("w"); await page.waitForTimeout(300);   // 拿选择（画笔那排滑杆收起来）
   for (const arg of process.argv.slice(3)) {
-    const [spec, file0] = arg.split("="), [label, flag] = spec!.split("@"), file = file0 ?? label;   // 「画风名@full=文件名」= 选了画风之后打开全屏
+    const [spec, file0] = arg.split("="), [lookPart, flag] = spec!.split("@"), [label, screen] = lookPart!.split("#"), file = file0 ?? lookPart;   // 「画风名#模拟屏幕名」= 再换一台模拟屏幕（2026-12-14，屏幕和画风工单第 27 件）   // 「画风名@full=文件名」= 选了画风之后打开全屏
     await page.click(".gizmo-menu"); await page.waitForTimeout(300);
     await pick(label!); await page.waitForTimeout(600);
+    if (screen) { await pick(screen, "device"); await page.waitForTimeout(600); }
     const fillOn = (await page.locator(`${WIN} [data-field="screenFill"]`).getAttribute("aria-pressed").catch(() => null)) === "true";
     if (process.env.NO_OVERLAYS && !(await page.locator(`${WIN} [data-field="overlays"]`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(300); }
     if (process.env.NO_OVERLAYS && (await page.locator(`${WIN} [data-field="overlays"]`).getAttribute("aria-pressed")) === "true") { await page.click(`${WIN} [data-field="overlays"]`); await page.waitForTimeout(400); }   // NO_OVERLAYS=1 = 关掉叠加层

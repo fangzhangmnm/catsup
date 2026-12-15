@@ -62,7 +62,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     eq(tron.material.rim!.select, 0xff9a2e, "选中的面拉向选中的边的颜色（Clu 橙）");
     eq(tron.material.edges, "all"); assert(!!tron.material.glow && tron.material.shade === "rim");
     eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1.8, radius: 1.2, cap: 1.8, vignette: 0.55 }));
-    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, panel: 6, dot: null, reflTint: 0xffffff, reflBlack: 0, lineDoubling: false, backlit: { saturation: 1, black: 0, vignette: 0 }, off: 0xffffff, on: 0, gap: 0, ring: false, binary: false, charCell: null, ghost: 0.012, shell: { frame: 0x050506, body: 0x121214, depth: 0 } }));
+    eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, ratio: null, panel: 6, dot: null, reflTint: 0xffffff, reflBlack: 0, lineDoubling: false, backlit: { saturation: 1, black: 0, vignette: 0 }, off: 0xffffff, on: 0, gap: 0, ring: false, binary: false, charCell: null, ghost: 0.012, shell: { frame: 0x050506, body: 0x121214, depth: 0, corner: 0, cutouts: [] } }));
     const bronze = compileLook(leaf("bronze")).recipe;
     eq(bronze.material.colorize, "none"); eq(bronze.material.surface.map((l) => l.recipe).join(","), "sand_cast,patina");
     eq(compileLook(leaf("papercut")).recipe.material.colorize, "part");

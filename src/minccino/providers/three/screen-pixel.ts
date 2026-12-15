@@ -133,7 +133,8 @@ const UPSCALE_FS = /* glsl */`
   uniform int uMode; uniform vec2 uK; uniform bool uDouble;   // uK = 一格横、竖各几个设备像素；uDouble = CRT 显示器每一行送两遍
   uniform vec2 uSrcSize, uDstSize, uOrigin, uLo, uHi, uCanvas;
   uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW; uniform vec3 uBacklit;   // 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成
-  uniform vec3 uFrame, uBody, uOff, uOn, uDot, uTint; uniform float uReflBlack; uniform ivec2 uChar; uniform bool uBinary;   // uChar = 按字分格（一个字几列 × 几行点；0 = 不分格）   // uDot = 单色液晶没亮的点；uTint、uReflBlack = 彩色反射屏的偏色、黑
+  uniform vec3 uFrame, uBody, uOff, uOn, uDot, uTint; uniform float uReflBlack; uniform ivec2 uChar; uniform bool uBinary;
+  uniform float uCorner; uniform int uCutN; uniform vec4 uCut[4]; uniform vec3 uCutCol[4];   // 壳的圆角（占屏短边的比例）、屏上盖着的几块（中心 x、y，宽、高，都是屏的比例，左上 = 0, 0）   // uChar = 按字分格（一个字几列 × 几行点；0 = 不分格）   // uDot = 单色液晶没亮的点；uTint、uReflBlack = 彩色反射屏的偏色、黑
   layout(location = 0) out vec4 oColor;
   // 固定屏外面的塑料壳和屏的压暗（做法照小黑屋 styles.css 的「塑料壳」v3.1.15：屏外一道 6 像素的下陷框，再一圈 1 像素的斜面，左上暗、右下亮；
   // 屏里四边往里压暗 = inset 0 0 36px 30% + 上沿 inset 0 2px 8px 30%）。壳的两色是轴上的值（屏幕轴的 shell）；斜面的明暗照机身色算。宽度是 CSS 像素。
@@ -165,9 +166,10 @@ const UPSCALE_FS = /* glsl */`
     }
     return uBody;
   }
+  float cornerR() { vec2 S = uHi - uLo; return uCorner * min(S.x, S.y); }
   vec3 shell(vec2 fc) {
     if (crt()) return crtShell(fc);
-    vec2 o = max(uLo - fc, fc - uHi); float d = max(o.x, o.y) / uDpr;   // 离屏多远（CSS 像素）
+    vec2 o = max(uLo - fc, fc - uHi); float d = (uCorner > 0.0 ? roundRect(fc, uLo, uHi, cornerR()) : max(o.x, o.y)) / uDpr;   // 离屏多远（CSS 像素；圆角的屏照圆角量，框跟着圆）
     vec2 g = fc + uOrigin; vec2 eo = min(g, uCanvas - g); bool rim = uFill && min(eo.x, eo.y) / uDpr < 1.0;
     if (uFill ? !rim : d < uFrameW) return uFrame;
     if (rim || d < uFrameW + 1.0) {
@@ -177,6 +179,18 @@ const UPSCALE_FS = /* glsl */`
       return upperLeft ? mix(uBody, dark ? vec3(0.0) : hex(40.0, 38.0, 30.0), dark ? 0.55 : 0.22) : mix(uBody, vec3(1.0), dark ? 0.10 : 0.7);
     }
     return uBody;
+  }
+  // 屏上的圆角和盖着的几块（手机、平板、手表）：圆角外面是框的颜色，盖着的几块是两头圆的长条；边沿 1.5 个设备像素过渡
+  vec3 covered(vec3 col, vec2 fc) {
+    if (!uShell) return col;
+    if (uCorner > 0.0) col = mix(col, shell(fc), smoothstep(-0.75, 0.75, roundRect(fc, uLo, uHi, cornerR())));   // 圆角外面照壳画（框、斜面、机身都跟着圆）
+    vec2 S = uHi - uLo;
+    for (int n = 0; n < 4; n++) {
+      if (n >= uCutN) break;
+      vec4 c = uCut[n]; vec2 cp = uLo + vec2(c.x, 1.0 - c.y) * S, hs = 0.5 * vec2(c.z, c.w) * S;   // GL 坐标 y 朝上，屏的位置 y 朝下
+      col = mix(col, uCutCol[n], 1.0 - smoothstep(-0.75, 0.75, roundRect(fc, cp - hs, cp + hs, min(hs.x, hs.y))));
+    }
+    return col;
   }
   vec3 recess(vec3 col, vec2 fc) {
     if (crt()) {   // 显像管：圆角外面是黑玻璃，图像边沿 1.5 像素软一点（荧光粉涂到边）；玻璃的反光盖在图像上
@@ -202,7 +216,7 @@ const UPSCALE_FS = /* glsl */`
     ivec2 i = ivec2(floor(fc / uK));
     gl_FragDepth = texelFetch(uDepth, i, 0).r;
     vec3 col = px(i);
-    if (uMode == 0) { oColor = vec4(uShell ? recess(col, fc) : col, 1.0); return; }
+    if (uMode == 0) { oColor = vec4(covered(uShell && uCorner <= 0.0 ? recess(col, fc) : col, fc), 1.0); return; }   // 圆角的屏 = 和壳齐平的玻璃（手机、平板），屏里四边不压暗
     vec2 scale2 = uK; float scale = min(uK.x, uK.y);
     vec2 uv = fc / uDstSize, sp = fc / scale2, f = fract(sp);
     // 像素缝（液晶的方格）：宽度是一格的 uGap，按它实际盖住这个屏幕像素的比例画（不按「是 / 不是」一刀切，非整数倍放大时不出条纹）
@@ -264,7 +278,7 @@ const UPSCALE_FS = /* glsl */`
       col *= mix(0.9, 1.04, su.y);
       col += vec3(0.03) * smoothstep(0.22, 0.0, abs(su.x * 0.6 + su.y - 1.05));
     }
-    oColor = vec4(uShell ? recess(col, fc) : col, 1.0);
+    oColor = vec4(covered(uShell && uCorner <= 0.0 ? recess(col, fc) : col, fc), 1.0);
   }`;
 
 // 残影（实验室 lab/app.js 的 GHOST_FS）：在小图上和上一帧混——液晶两头一样慢（混合），荧光粉只是亮的那头慢慢暗下去（取亮）。uK = 上一帧留多少 = exp(−dt / 衰减时间)。
@@ -314,7 +328,7 @@ export class PixelScreen {
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) }, uBinary: { value: false } },
+      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) }, uBinary: { value: false }, uCorner: { value: 0 }, uCutN: { value: 0 }, uCut: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCutCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
     });
     this.ghostMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: GHOST_FS, depthTest: false, depthWrite: false,
@@ -407,6 +421,8 @@ export class PixelScreen {
     // 屏的那块矩形 = 放大后的整块小图（固定屏、铺满带壳都是整格；壳在它外面）
     v.uLo.value.set(0, 0); v.uHi.value.set(this.w * this.k, this.h * this.ky); v.uCanvas.value.set(this.cw, this.ch); v.uFill.value = this.framed; v.uDepthIn.value = sc.shell?.depth ?? 0;
     if (sc.shell) { v.uFrame.value.copy(srgbVec(sc.shell.frame)); v.uBody.value.copy(srgbVec(sc.shell.body)); }
+    const cuts = sc.shell?.cutouts ?? []; v.uCorner.value = sc.shell?.corner ?? 0; v.uCutN.value = Math.min(4, cuts.length);
+    cuts.slice(0, 4).forEach((c, n) => { v.uCut.value[n].set(c.x, c.y, c.w, c.h); v.uCutCol.value[n].copy(srgbVec(c.color)); });
     this.quad.material = this.upscaleMat;
     renderer.setRenderTarget(target); renderer.render(this.quadScene, this.quadCam);
   }

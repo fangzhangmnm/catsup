@@ -116,13 +116,15 @@ export function compileLook(look: Look): CompiledLook {
 
   // ---- 像素、屏幕 ----
   const P = look.pixel, S = look.screen;
-  let pixelate = 1, fixed: ScreenRecipe["fixed"] = null;
+  let pixelate = 1, fixed: ScreenRecipe["fixed"] = null, ratio: ScreenRecipe["ratio"] = null;
   if (P.mode === "fill") pixelate = Math.max(1, P.pixel_size);
+  else if (P.mode === "ratio") { pixelate = Math.max(1, P.pixel_size); ratio = { aspect: P.aspect > 0 ? P.aspect : 1 }; }
   else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)), aspect: P.pixel_aspect > 0 ? P.pixel_aspect : 1, fit: P.fit };
   const PANEL: Readonly<Record<Look["screen"]["panel"]["kind"], PanelMode>> = { none: 0, "crt_tv": 1, "crt_pc": 2, backlit: 3, "reflective_mono": 4, "reflective_color": 5, "crt_rgb": 6, "emissive_mono": 7 };
   const panel = PANEL[S.panel.kind], lcd = (panel >= 3 && panel <= 5) || panel === 7;
-  if (panel !== 0 && P.mode === "fill" && P.pixel_size < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
+  if (panel !== 0 && P.mode !== "fixed" && P.pixel_size < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");
   if (!lcd && (S.cell.shape !== "square" || S.cell.gap > 0)) gaps.push("屏幕的像素形状：只有液晶的面板画（CRT 的条纹归面板，没有面板时不画）");
+  if (S.shell && S.shell.cutouts.length > MAX_CUTOUTS) gaps.push(`塑料壳：屏上盖着的只画前 ${MAX_CUTOUTS} 块`);
   const G = S.bloom;
   const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap, vignette: G.vignette } : null;
   if (bloom && pixelOutline) gaps.push("线：有辉光时不画像素描边");
@@ -142,14 +144,17 @@ export function compileLook(look: Look): CompiledLook {
     },
     post: { pixelOutline, bloom, quantize },
     screen: {
-      pixelate, fixed, panel, dot: (S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono") && S.panel.dot ? hex(S.panel.dot) : null,
+      pixelate, fixed, ratio, panel, dot: (S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono") && S.panel.dot ? hex(S.panel.dot) : null,
       reflTint: S.panel.kind === "reflective_color" ? hex(S.panel.tint) : 0xffffff, reflBlack: S.panel.kind === "reflective_color" ? S.panel.black : 0, lineDoubling: S.panel.kind === "crt_pc" && S.panel.line_doubling, backlit: S.panel.kind === "backlit" ? { saturation: S.panel.saturation, black: S.panel.black, vignette: S.panel.vignette } : { saturation: 1, black: 0, vignette: 0 }, off: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.on) : 0x000000,
       gap: lcd && S.cell.shape !== "ring" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring", binary: (S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono") && look.color.levels === 2, charCell: lcd && S.cell.shape === "char" ? [Math.max(1, Math.round(S.cell.char_w)), Math.max(1, Math.round(S.cell.char_h))] : null,
-      ghost: Math.max(0, S.ghost_seconds), shell: S.shell ? { frame: hex(S.shell.bezel), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)) } : null,
+      ghost: Math.max(0, S.ghost_seconds), shell: S.shell ? { frame: hex(S.shell.bezel), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)), corner: Math.max(0, Math.min(0.5, S.shell.corner)), cutouts: S.shell.cutouts.slice(0, MAX_CUTOUTS).map((c) => ({ x: c.x, y: c.y, w: Math.max(0, c.w), h: Math.max(0, c.h), color: hex(c.color) })) } : null,
     },
   };
   return { recipe, gaps };
 }
+
+/** 屏上盖着的几块（刘海、挖孔、底部横条）最多画几块（着色器里的数组一样长）。 */
+export const MAX_CUTOUTS = 4;
 
 /** 这一份画风里引擎画不出来、会照最近的画的几样（每样一句话；空 = 都照着画）。和 setLook 之后的 lookGaps() 是同一份话；纯函数，画风那一层的面板照它说（画风工单第 3 刀，2026-12-10）。 */
 export function lookGapsOf(look: Look): readonly string[] { return compileLook(look).gaps; }

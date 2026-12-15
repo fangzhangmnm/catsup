@@ -47,9 +47,9 @@ export const THUMB_MIN_CELLS = 16;
  * · 原生、没有面板（不走屏幕那条路）的画风：192 见方、拍两倍大四格平均。
  * 固定屏的画面范围和屏幕上不一样（屏幕上是真机分辨率的整块屏，缩略图是正方形视野按 n 格画）。
  */
-export function thumbnailPlan(pixel: { readonly mode: "fill"; readonly pixel_size: number } | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number }, hasPanel: boolean): ThumbPlan {
-  const T = THUMB_LONG_EDGE;
-  if (pixel.mode === "fill" && pixel.pixel_size <= 1 && !hasPanel) return { shot: { side: T, dpr: THUMB_SUPERSAMPLE }, out: T, cell: null };
+export function thumbnailPlan(pixel: { readonly mode: "fill" | "ratio"; readonly pixel_size: number } | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number }, hasPanel: boolean): ThumbPlan {
+  const T = THUMB_LONG_EDGE;   // 只定比例（手机这一类）照铺满拍：比例只管屏幕上屏有多大，缩略图照旧是正方形
+  if (pixel.mode !== "fixed" && pixel.pixel_size <= 1 && !hasPanel) return { shot: { side: T, dpr: THUMB_SUPERSAMPLE }, out: T, cell: null };
   const short = pixel.mode === "fixed" ? Math.max(1, Math.round(Math.min(pixel.width, pixel.height))) : Infinity;
   const s = Math.max(1, pixel.pixel_size);
   const n = Math.max(1, Math.min(T, short, Math.max(Math.min(THUMB_MIN_CELLS, short), Math.round(T / s))));

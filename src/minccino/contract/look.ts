@@ -117,7 +117,8 @@ export interface LookLine { readonly edges: LookEdges; readonly edge_style: Look
  *  固定屏时屏幕上不用它（倍数跟窗口走），拍缩略图、换成铺满时用它。 */
 export type LookPixel =
   | { readonly mode: "fill"; readonly pixel_size: number }
-  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean };   // fit = 全屏：同一个分辨率按比例放大到撑满画布（扣掉壳的框），可以是非整数倍；false = 取放得下的最大整数倍   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
+  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean }
+  | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size: number };   // ratio = 只定比例（手机、平板这一类）：屏 = 放得下的最大的那块 aspect（宽 ÷ 高）的矩形、居中，里面一个画面像素 = pixel_size 个 CSS 像素（1 = 原生，不降分辨率）；2026-12-14 Claude Opus 5.5（屏幕和画风工单第 27 件）   // fit = 全屏：同一个分辨率按比例放大到撑满画布（扣掉壳的框），可以是非整数倍；false = 取放得下的最大整数倍   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
 
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
  *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；
@@ -137,7 +138,13 @@ export type LookCell = { readonly shape: "square" | "ring"; readonly gap: number
 export interface LookGlow { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
 /** 塑料壳（固定屏 = 屏外面那一圈；铺满 = 画板边缘往里一圈细边：画面取扣掉四边各 4 CSS 像素后放得下的整格、居中，余下是下陷框、最外 1 像素斜面）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
  *  depth = 屏嵌得多深（0–1；反射屏的窗框在上沿、左沿投的影子照它加宽加深，0 = 没有这道影子）。有壳时屏里四边往里压暗。 */
-export interface LookShell { readonly bezel: LookColor; readonly body: LookColor; readonly depth: number }
+export interface LookShell { readonly bezel: LookColor; readonly body: LookColor; readonly depth: number;
+  /** 屏的四角切成圆的：半径占屏短边的比例（0 = 方的）；切掉的地方是 bezel 的颜色。 */
+  readonly corner: number;
+  /** 屏上盖着的几块（刘海、灵动岛、挖孔、底部横条）：照屏的位置摆，画成两头圆的长条（宽高一样 = 圆）。 */
+  readonly cutouts: readonly LookCutout[] }
+/** 屏上盖着的一块：x、y = 中心在屏上的位置（0–1，左上是 0, 0），w、h = 宽高占屏宽、屏高的比例；color = 它的颜色（刘海、挖孔 = 黑，底部横条 = 浅灰）。引擎最多画四块，多的说一句。 */
+export interface LookCutout { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly color: LookColor }
 /** 屏幕 = 画面像素变成画板上的图的那一半：面板、像素形状、辉光（null = 没有）、残影（衰减到 1/e 的秒数，0 = 没有；液晶两头一样慢，CRT 只有亮的那头慢慢暗下去）、塑料壳（null = 没有）。 */
 export interface LookScreen {
   readonly panel: LookPanel;

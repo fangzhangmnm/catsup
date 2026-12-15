@@ -50,7 +50,7 @@ import { geometryDigest, placementsDigest, LINE_FLAG, type Held, type HeldJson, 
 import { PALETTE } from "../../palette.ts";
 import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
-import { isStyled, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe } from "../../recipe/index.ts";
+import { isStyled, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type MarkColors, type Recipe, type ScreenRecipe } from "../../recipe/index.ts";
 import type { Look } from "../../contract/look.ts";
 import { PixelScreen, FILL_SHELL_PX } from "./screen-pixel.ts";
 import { AoBaker } from "./ao-bake.ts";
@@ -908,7 +908,7 @@ export class Renderer3 implements RenderProvider {
    *  先找比例差不到 2% 的（DOS 的 1.2 = 5:6、10:12），找不到就取放得下的里面比例最准的（宁可画面小一圈，不让画面变形）。 */
   private styledKXY(): readonly [number, number] {
     const sc = this.frameRecipe.screen, m = 2 * this.shellFrame(), W = this.flatRes.w - m, H = this.flatRes.h - m;   // 有壳 = 四边先让出一圈框
-    if (!sc.fixed) { const k = Math.max(1, Math.round(sc.pixelate * this.dpr)); return [k, k]; }
+    if (sc.ratio || !sc.fixed) { const k = Math.max(1, Math.round(sc.pixelate * this.dpr)); return [k, k]; }   // 只定比例：一格照 pixelate，屏多大由 fixedNow 照画布定
     const f = sc.fixed;
     if (f.fit) { const k = Math.max(1, Math.min(W / f.width, H / (f.height * f.aspect))); return [k, k * f.aspect]; }   // 全屏：按比例撑满，可以是非整数倍（user 12-14「全屏撑满时允许非整数倍」）
     let best: [number, number] = [1, Math.max(1, Math.round(f.aspect))], bestErr = Infinity;
@@ -920,12 +920,20 @@ export class Renderer3 implements RenderProvider {
     }
     return best;
   }
+  /** 这一帧的固定屏：像素轴是固定屏 = 它；只定比例 = 画布里（四边先让出壳的框）放得下的最大的 aspect 矩形，按一格 k 个设备像素折成整数个画面像素；铺满 = null。 */
+  private fixedNow(): ScreenRecipe["fixed"] {
+    const sc = this.frameRecipe.screen;
+    if (!sc.ratio) return sc.fixed;
+    const a = sc.ratio.aspect, k = Math.max(1, Math.round(sc.pixelate * this.dpr)), m = 2 * this.shellFrame();
+    const W = Math.max(1, this.flatRes.w - m), H = Math.max(1, this.flatRes.h - m), w = Math.min(W, H * a);
+    return { width: Math.max(1, Math.floor(w / k)), height: Math.max(1, Math.floor(w / a / k)), aspect: 1, fit: false };
+  }
   private renderStyled(cam3: any): void {
     const p = this.frameRecipe, W = this.flatRes.w, H = this.flatRes.h;
     const sc0 = this.frameRecipe.screen, [k, ky] = this.styledKXY();
     const sc = this.capturing && sc0.shell ? { ...sc0, shell: null } : sc0;   // 缩略图不带塑料壳（只拍画面）
     const ps = (this.pixelScreen ??= new PixelScreen());
-    const low = ps.prepare(W, H, k, sc.fixed, sc.shell && !sc.fixed ? this.shellFrame() : 0, ky), target = this.renderer.getRenderTarget();
+    const fixed = this.fixedNow(), low = ps.prepare(W, H, k, fixed, sc.shell && !fixed ? this.shellFrame() : 0, ky), target = this.renderer.getRenderTarget();
     const bg = this.scene.background, mask = cam3.layers.mask, auto = this.renderer.autoClear;
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）
