@@ -74,7 +74,7 @@ const builtin = (name: string, type: "bool" | "generic_int", merge: "all" | "any
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
 export const MESH_BUILTIN_COLUMNS = Object.freeze({
   selected: builtin("selected", "bool", "any", "empty", "quiet"),                     // 选中（点、边、面）
-  sharp: builtin("sharp", "bool", "all", "empty", "say"),                   // 棱
+  sharp_edge: builtin("sharp_edge", "bool", "all", "empty", "say"),         // 硬边（Blender sharp_edge；2026-12-15 由 sharp 改回，user：「还是和blender对齐吧，叫sharp_edge」）
   smooth: builtin("smooth", "bool", "all", "empty", "say"),                           // 平滑
   auxiliary: builtin("auxiliary", "bool", "all", "empty", "say"),                     // 只为定义洞而存在的边（刀补的桥）；带标记的普通边，只是转回 brep 的提示（平滑工单第 1 刀，user 12-14）
   uv_seam: builtin("uv_seam", "bool", "any", "empty", "say"),                         // 接缝
@@ -85,7 +85,7 @@ export type MeshBuiltinName = keyof typeof MESH_BUILTIN_COLUMNS;
 const B = MESH_BUILTIN_COLUMNS;
 const BUILTIN = Object.freeze([
   { domains: ["point", "edge", "face"], spec: B.selected },
-  ...[B.sharp, B.smooth, B.auxiliary, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
+  ...[B.sharp_edge, B.smooth, B.auxiliary, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
   { domains: ["edge", "face"], spec: B.hidden },
   { domains: ["face"], spec: B.material_slot },
 ].map((c) => Object.freeze({ domains: Object.freeze(c.domains), spec: c.spec })));

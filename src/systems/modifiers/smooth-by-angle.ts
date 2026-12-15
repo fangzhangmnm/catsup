@@ -33,7 +33,7 @@ export class SmoothByAngleModifier extends Modifier<SmoothByAngleParams> {
   evaluate(input: AttributeTables, params: SmoothByAngleParams): ModifierResult {
     const domains = input.domains();
     if (!["point", "corner", "face", "edge"].every((d) => domains.includes(d))) return {};
-    return { edge: { sameRows: true, columns: { sharp: { tuple_size: 1, values: sharpByAngle(input, params.angle) } } } };
+    return { edge: { sameRows: true, columns: { sharp_edge: { tuple_size: 1, values: sharpByAngle(input, params.angle) } } } };
   }
 }
 
@@ -42,7 +42,7 @@ const has = (t: AttributeTables, d: string, name: string): boolean => t.columns(
 /** 每条边吐出来的 sharp（一格 0 / 1）。死的边 = 0。 */
 export function sharpByAngle(t: AttributeTables, angle: number): Uint8Array {
   const nE = t.rows("edge"), out = new Uint8Array(nE);
-  const sharp = has(t, "edge", "sharp") ? t.column("edge", "sharp") : null, smooth = has(t, "edge", "smooth") ? t.column("edge", "smooth") : null;
+  const sharp = has(t, "edge", "sharp_edge") ? t.column("edge", "sharp_edge") : null, smooth = has(t, "edge", "smooth") ? t.column("edge", "smooth") : null;
   const pos = t.column("point", "position"), cp = t.column("corner", "point"), cn = t.column("corner", "next"), ce = t.column("corner", "edge"), fc = t.column("face", "corner");
   const nC = t.rows("corner");
   // 每条边挨着几张面、头两张的法向（一张面在一条边上出现两次也照两次数：那条边两侧都是它）

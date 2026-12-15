@@ -181,7 +181,7 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
       case "deleteEdges": A.deleteEdges(some(es, 2)); return;
       case "deletePoints": A.deletePoints(some(pts, 2)); return;
       case "flipFaces": { const one = some(fs, 1); A.flipFaces(wild ? [...one, ...one] : some(fs, 3)); return; }
-      default: { const rows = some(es, 2); glue.columns.write("edge", pick([MESH_COLUMNS.sharp, MESH_COLUMNS.uv_seam, ATOMTEST_MARK]), rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
+      default: { const rows = some(es, 2); glue.columns.write("edge", pick([MESH_COLUMNS.sharp_edge, MESH_COLUMNS.uv_seam, ATOMTEST_MARK]), rows, rows.map(() => (rnd() < 0.5 ? 1 : 0))); }
     }
   };
   const before = snap(w, g);

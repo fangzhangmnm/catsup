@@ -23,7 +23,7 @@ import { jsonTouched } from "../json-touched.ts";
 //   这里照 derived attributes 的来历翻成存着的行号再交出去（face / edge / point 三格）：同一个行号可能出现两次（存着的和镜出来的），回不到 = −1。
 
 // edited 2026-12-08 by Claude Fable 5.2（修改器工单第 6 刀）：一样东西的两份表不一样时（清单里有「有新造的行」的步骤：细分），读的人分成两拨——
-//   三角形读「最后那一份」（光滑的形状），线和点读「回得到存着的那一份」（粗笼子的线框：点得中、吸得到的就是这一份）。做法各叫一次，这里各取一半。
+//   三角形读「最后那一份」（光滑的形状），线和点读「回得到存着的那一份」（粗笼子的线框：点得中、吸得到的就是这一份）；线是不是棱照来历问最后那一份（hardFromFinal，平滑工单第 6 刀）。做法各叫一次，这里各取一半。
 //   两份表是同一个对象的（没有修改器、只有 mirror）照旧只叫一次。所以开了细分的定义：画的面是光滑的，画的线和点、吸得到的、点得中的是粗的那一份。
 
 // edited 2026-12-09 by Claude Fable 5.2（绘制工单第 4 刀）：一份几何带上「哪个语义 → 哪张图、照哪一列 UV」的每一行（imageMapping）和行里写到的每一列 UV（uvs，照三角形的顶点排）。
@@ -86,6 +86,19 @@ function photoOf(v: DisplayGeometry | string | null): Json {
 }
 
 /** 一格一格的行号照来历翻成存着的行号（原地改；做法每次交的是新的数组）。来历 = null = 行原样不动。 */
+/** 线是不是棱只认 evaluated sharp_edge（平滑工单第 6 刀，2026-12-15）：粗笼子的线（细分这类不回得到存着的行的步骤之前那一份）上的「平滑」那一位，
+ *  照来历问最后那一份里由同一条存着的边长出来的线——有一条是棱 = 棱，都平滑 = 平滑；最后那一份里没有它长出来的线 = 照笼子自己的。
+ *  两边的 edge 都已经换成存着的行号（toStoredRows 之后叫）。只动 LINE_FLAG_SMOOTH 那一位。 */
+function hardFromFinal(cage: DisplayGeometry["lines"], fin: DisplayGeometry["lines"]): void {
+  const cf = cage.attributes.flag?.array as { [i: number]: number; readonly length: number } | undefined, ff = fin.attributes.flag?.array;
+  if (!cf || !ff) return;
+  const hard = new Map<number, boolean>();
+  for (let i = 0; i < fin.count; i++) { const e = fin.edge[i]; if (e >= 0) hard.set(e, (hard.get(e) ?? false) || (ff[i] & LINE_FLAG_SMOOTH) === 0); }
+  for (let i = 0; i < cage.count; i++) {
+    const h = hard.get(cage.edge[i]);
+    if (h !== undefined) cf[i] = h ? cf[i] & ~LINE_FLAG_SMOOTH : cf[i] | LINE_FLAG_SMOOTH;
+  }
+}
 function toStoredRows(rows: Int32Array, origin: Int32Array | null): void {
   if (!origin) return;
   for (let i = 0; i < rows.length; i++) { const r = rows[i]; rows[i] = r >= 0 && r < origin.length ? origin[r] : -1; }
@@ -161,6 +174,7 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
     const cage = kind.from(a.traceable, read(kind.traceableTris, asset), properties, []);
     if (typeof cage === "string") return cage;
     toStoredRows(cage.lines.edge, a.origin("traceable", "edge")); toStoredRows(cage.points.point, a.origin("traceable", "point"));
+    hardFromFinal(cage.lines, out.lines);
     return { tris: out.tris, groups: out.groups, lines: cage.lines, points: cage.points, imageMapping, uvs: out.uvs };
   }
   protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }

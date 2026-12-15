@@ -20,7 +20,7 @@ function fresh() {
   const items = () => (((doc.reader.find(G, []) as Record<string, { [k: string]: { guid: string }[] }>)[MODIFIERS]?.[MODIFIER_ITEMS]) ?? []).map((x) => x.guid);
   return { doc, api, attrs, items };
 }
-const sharpCount = (t: { rows(d: string): number; alive(d: string, r: number): boolean; column(d: string, n: string): { [i: number]: number } }): number => { let n = 0; const s = t.column("edge", "sharp"); for (let e = 0; e < t.rows("edge"); e++) if (t.alive("edge", e) && s[e]) n++; return n; };
+const sharpCount = (t: { rows(d: string): number; alive(d: string, r: number): boolean; column(d: string, n: string): { [i: number]: number } }): number => { let n = 0; const s = t.column("edge", "sharp_edge"); for (let e = 0; e < t.rows("edge"); e++) if (t.alive("edge", e) && s[e]) n++; return n; };
 
 describe("按角度平滑（平滑工单第 2 刀）", () => {
   it("方块 90° 的棱：30° 全硬、180° 全不硬；行原样不动、边上别的列不抄", () => {
@@ -45,7 +45,7 @@ describe("按角度平滑（平滑工单第 2 刀）", () => {
     const same = (x: unknown, y: unknown): boolean => ArrayBuffer.isView(x) && ArrayBuffer.isView(y) && x.buffer === y.buffer && x.byteOffset === y.byteOffset;   // column() 每次交一个新的视图
     assert(same(a.final.column("edge", "uv_seam"), stored.column("edge", "uv_seam")), "uv_seam 是同一块内存");
     assert(same(a.final.column("edge", "point"), stored.column("edge", "point")), "边的 point 是同一块内存");
-    assert(!stored.columns("edge").some((c) => c.name === "sharp") && a.final.columns("edge").some((c) => c.name === "sharp"), "存着的没有 sharp 列，吐出来的加了一列");
+    assert(!stored.columns("edge").some((c) => c.name === "sharp_edge") && a.final.columns("edge").some((c) => c.name === "sharp_edge"), "存着的没有 sharp 列，吐出来的加了一列");
   });
   it("排在最后：先有它，再加 mirror、细分 = 都排在它前面；挪不到它后面", () => {
     const { api, items } = fresh();

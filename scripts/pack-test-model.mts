@@ -92,7 +92,7 @@ if (box.point.columns.position.values[3] !== 500000) throw new Error("point.posi
 const tables: AttributeTablesJson = {
   active: box.active,
   point: { rows: nP, dead: [], columns: { position: col(3, ex.points.flatMap((p) => p.map((x) => Math.round(x * scale)))), selected: col(1, zeros(nP)) } },
-  edge: { rows: nE, dead: [], columns: { point: col(2, edgeP), selected: col(1, zeros(nE)), sharp: col(1, sharp) } },
+  edge: { rows: nE, dead: [], columns: { point: col(2, edgeP), selected: col(1, zeros(nE)), sharp_edge: col(1, sharp) } },
   corner: { rows: cP.length, dead: [], columns: { point: col(1, cP), next: col(1, cNext), edge: col(1, cEdge), [UV]: col(2, cUv) } },
   face: { rows: fCorner.length, dead: [], columns: { corner: col(1, fCorner), selected: col(1, zeros(fCorner.length)) } },
 };

@@ -22,7 +22,7 @@ const P = ENGINE_PLAIN_LOOK;
 /** 没上色的面是白的、显示贴图、不是金属、粗糙 0.6（CatsUp 的材质还没有粗糙度 / 金属度这两项）。 */
 const MODEL_SURFACE = P.surface;
 const PLAIN_COLOR = { palette: null, dither: "none" } as const;
-const BLACK_OUTLINE = (color: string) => ({ kind: "pixel_outline", side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true, crease_deg: 15 } as const);
+const BLACK_OUTLINE = (color: string) => ({ kind: "pixel_outline", side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true } as const);
 
 /** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）；设备 = 无。填满之后 = 渲染引擎自己的那一份（test/look-axes.test.ts 对着）。 */
 export const SKETCH_LOOK: StoredLook = {
@@ -31,7 +31,7 @@ export const SKETCH_LOOK: StoredLook = {
 
 const PIXEL_OUTLINE: StoredLook = {
   environment_preset: "peach_paper", surface: MODEL_SURFACE, color: PLAIN_COLOR,
-  line: { edges: "silhouette_structure", edge_style: { kind: "pixel_outline", side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true, crease_deg: 15 } },   // inside：线稿画着，描边和它合成一条
+  line: { edges: "silhouette_structure", edge_style: { kind: "pixel_outline", side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true } },   // inside：线稿画着，描边和它合成一条
   device: "none", pixel: { mode: "fill", pixel_size: 3 },
 };
 /** 1-bit 线稿：白面黑线、两色、不抖动（照实验室「点阵线稿 · 1-bit 线稿」；user 12-10「我其实比较偏好于不用抖动」）。 */
@@ -88,7 +88,7 @@ const CASIO: StoredLook = {
 /** GB（实验室「复古平台 · GB 真实屏幕」）：照模型的颜色、面按朝向分三阶，按亮度落到四档上、不抖动（GB 硬件没有抖动），描一圈最深色的边。 */
 const GB: StoredLook = {
   environment_preset: "white_four_tone", surface: { ...MODEL_SURFACE, color: "#d8d8d8" },
-  color: PLAIN_COLOR, line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#000000") }, device: "gb",   // 只画轮廓：精灵图那一代的人物只描外圈（user 12-14「gba gb这些人类sprite的设备都用轮廓吧，好看」）
+  color: PLAIN_COLOR, line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#000000") }, device: "gb",   // 2026-12-15 平滑工单第 6 刀：试轮廓 + 结构线（user「GB、GBA、Nokia…可以先换成结构看一下效果」）；之前   // 只画轮廓：精灵图那一代的人物只描外圈（user 12-14「gba gb这些人类sprite的设备都用轮廓吧，好看」）
 };
 
 const leaf = (id: string, name: string, look: StoredLook, note: string, source: string): LookEntry => ({ kind: "leaf", id, name, note, source, look });
@@ -114,8 +114,8 @@ export const LOOK_TREE: readonly LookEntry[] = [
   group("retro", "retro", [
     group("retro-console", "游戏机和掌机", [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，不画线；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
-      leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，只描轮廓（最深色）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
-      leaf("gba", "GBA", { ...SKETCH_LOOK, environment_preset: "pixel_meadow", line: { edges: "silhouette", edge_style: { kind: "line_art", color: "#000000" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上；背景是环境预设「启程的草原」（像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
+      leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，描轮廓和结构线（最深色；12-15 起，之前只描轮廓）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
+      leaf("gba", "GBA", { ...SKETCH_LOOK, environment_preset: "pixel_meadow", line: { edges: "silhouette_structure", edge_style: { kind: "line_art", color: "#000000" } }, device: "gba" }, "线稿画轮廓和结构线，放到 GBA 上；背景是环境预设「启程的草原」（像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
       leaf("nds", "NDS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver", line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）；背景是环境预设「Y2K 银白」（user 12-15「nds保留y2k银白」）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
       leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment_preset: "white" }, "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
       leaf("psp", "PSP", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),
@@ -129,7 +129,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
     group("retro-module", "液晶模块和小屏", [
       leaf("lcd1602", "1602", { ...CASIO, device: "lcd1602" }, "1602 字符液晶：16 个字 × 2 行、每个字 5×8 个点，字和字之间的空玻璃不显示；画法同卡西欧", "按字分格照小黑屋、读书的 1602 模式（user 12-14「有希望争取一下1602吗」）"),
       leaf("vfd", "VFD", { ...CASIO, device: "vfd", line: { edges: "silhouette_structure", edge_style: { kind: "line_art" } } }, "20×2 个字的点阵荧光显示管：青绿色发光、带辉光；画法同卡西欧", "试用（user 12-14）"),
-      leaf("nokia5110", "Nokia 5110", { ...CASIO, line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#000000") }, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧，只画轮廓（那一代手机游戏是精灵图，user 12-14）", "试用（user 12-14）"),
+      leaf("nokia5110", "Nokia 5110", { ...CASIO, line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#000000") }, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧，画轮廓和结构线（12-14 起只画轮廓，12-15 user 让换成结构看效果）", "试用（user 12-14）"),
       leaf("casio", "卡西欧", CASIO, "卡西欧 fx-9750GII 的 128×64 黑白点阵：白面黑线、只有两档、不打明暗、不抖动；屏偏青、反应很慢", "实验室 点阵线稿 dotmatrix.js ·「卡西欧 · 线稿」（res casio、screen lcd-casio；user 10-29「卡西欧线稿放复古里面」）"),
       leaf("lcd12864", "12864", { ...CASIO, device: "lcd12864" }, "12864 液晶模块：128×64 整面点阵、黄绿玻璃、没亮的点也看得见、只有两档；画法同卡西欧（轮廓 + 结构线、不打明暗、贴图压成两档）", "颜色、缝照字模台和小黑屋、读书的液晶屏（user 12-14「我还想要一块12864」）"),
       leaf("oled", "OLED 小屏", { ...CASIO, device: "oled" }, "128×64 的单色 OLED：黑底、线和贴图里深的地方点亮；画法同卡西欧", "试用（user 12-14）"),

@@ -94,18 +94,12 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     }
   });
 
-  it("像素描边的结构线角度（crease_deg，look 子模块 2.8.0）：不写 = 15、写了照写的交给描边那一遍；超出 0–180 不认", () => {
-    const pix = stored("pixel-outline"), L = resolveLook(pix).look.line.edge_style;
-    assert(L.kind === "pixel_outline" && L.crease_deg === 15, "预设写着 15");
-    const base = { ...pix, line: fillTemplate(pix).filled.line } as StoredLook, es = base.line!.edge_style as Record<string, unknown>;
-    const { crease_deg: _, ...old } = es;   // 2.7.0 以前存的：没有这一格
-    const r26 = resolveLook({ ...base, line: { ...base.line!, edge_style: old } } as StoredLook).look.line.edge_style;
-    assert(r26.kind === "pixel_outline" && r26.crease_deg === 15, "不写 = 15（2.7.0 以前的程序照 15° 描）");
-    assert(isLook({ ...base, line: { ...base.line!, edge_style: old } }), "2.7.0 以前存的过得了检查");
-    const at30 = { ...base, line: { ...base.line!, edge_style: { ...es, crease_deg: 30 } } } as StoredLook;
-    eq(compileLook(resolveLook(at30).look).recipe.post.pixelOutline!.creaseDeg, 30);
-    assert(!isLook({ ...base, line: { ...base.line!, edge_style: { ...es, crease_deg: 200 } } }), "超出 180 不认");
-    assert(!isLook({ ...base, line: { ...base.line!, edge_style: { ...es, crease_deg: "15" } } }), "不是数不认");
+  it("像素描边的 crease_deg 2.16.0 退役：老文件里写着的过得了检查、不交给引擎（平滑工单第 6 刀）", () => {
+    const pix = stored("pixel-outline"), base = { ...pix, line: fillTemplate(pix).filled.line } as StoredLook;
+    const old = { ...base, line: { ...base.line!, edge_style: { ...base.line!.edge_style, crease_deg: 30 } } } as unknown as StoredLook;
+    assert(isLook(old), "老文件过得了检查");
+    const L = resolveLook(old).look.line.edge_style as unknown as Record<string, unknown>;
+    assert(L.kind === "pixel_outline" && !("crease_deg" in L), "不交给引擎");
   });
 
   it("画不出来的组合：照最近的画、交回一句话，值不动", () => {

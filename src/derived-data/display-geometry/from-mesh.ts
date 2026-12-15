@@ -28,7 +28,7 @@ import { LINE_FLAG_SMOOTH, type DisplayAttribute, type DisplayGeometryFrom, type
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 const READ_COLUMNS: ReadonlySet<string> = new Set([
   ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`),
-  "edge.sharp", "edge.hidden", "edge.uv_seam", "face.hidden", "face.material_slot",
+  "edge.sharp_edge", "edge.hidden", "edge.uv_seam", "face.hidden", "face.material_slot",
 ]);
 
 const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
@@ -95,7 +95,7 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   const fCount = (e: number): number => ES[e + 1] - ES[e], fAt = (e: number, i: number): number => posFace[EC[ES[e] + i]];
 
   // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）
-  const sharp = markerOf(geo, "edge", "sharp", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
+  const sharp = markerOf(geo, "edge", "sharp_edge", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
   /** 平滑 = 没标 sharp、挨着正好两张不同的面（文件头）。明暗跨过它连着、它不是结构线：两件事是同一个事实。 */
   const isSmooth = (e: number): boolean => !sharp(e) && fCount(e) === 2 && fAt(e, 0) !== fAt(e, 1);
 

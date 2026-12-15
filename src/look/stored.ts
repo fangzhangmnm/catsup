@@ -33,14 +33,11 @@ export type StoredPixel =
  *  look 子模块 2.1.0 加的这一格（绘制工单第 34 刀，2026-12-14）；2.0.0 存的文件里没有它，那时的程序画都显示，所以不写读成开着（进门补成原来的意思，resolveLook 明写进引擎收的值）。存的时候照样写全（入口树的叶子、面板改的都带着这一格）。
  *  bevel（倒角）可以不写 = 0：look 子模块 2.2.0 加的（绘制工单第 49 刀，2026-12-14）；2.1.0 存的文件里没有它，那时的程序不倒角，所以不写读成 0（resolveLook 明写进引擎收的值）。 */
 export type StoredSurface = Omit<LookSurface, "show_textures" | "bevel"> & { readonly show_textures?: boolean; readonly bevel?: number };
-/** 线在文件里的样子：像素描边的 crease_deg（结构线的角度）可以不写 = 15。look 子模块 2.8.0 加的（绘制工单第 53 刀，2026-12-14）；2.7.0 以前存的文件里没有它，
- *  那时的程序照 15° 描（描边着色器里的常数），所以不写读成 15（resolveLook 明写进引擎收的值）。 */
-export type StoredLine = { readonly edges: LookLine["edges"]; readonly edge_style: Exclude<LookLine["edge_style"], { kind: "pixel_outline" } | { kind: "line_art" }> | { readonly kind: "line_art"; readonly color?: LookColor } | (Omit<Extract<LookLine["edge_style"], { kind: "pixel_outline" }>, "crease_deg"> & { readonly crease_deg?: number }) };
-/** 2.7.0 以前存的像素描边没写结构线的角度时，那时的程序照这个数描。 */
-export const CREASE_BEFORE_2_8 = 15;
+/** 线在文件里的样子：线稿的颜色可以不写（2.13.0 以前存的）。像素描边的 crease_deg（结构线的角度）2.16.0 退役（平滑工单第 6 刀，2026-12-15）：老文件里的读的时候不理。 */
+export type StoredLine = { readonly edges: LookLine["edges"]; readonly edge_style: Exclude<LookLine["edge_style"], { kind: "pixel_outline" } | { kind: "line_art" }> | { readonly kind: "line_art"; readonly color?: LookColor } | Extract<LookLine["edge_style"], { kind: "pixel_outline" }> };
 /** 2.13.0 以前存的线稿没写颜色时，那时的程序照这个色画（调色板的 edge）。 */
 export const LINE_ART_BEFORE_2_14 = "#2a2a2a";
-const lineOf = (l: StoredLine): LookLine => (l.edge_style.kind === "pixel_outline" ? { ...l, edge_style: { ...l.edge_style, crease_deg: l.edge_style.crease_deg ?? CREASE_BEFORE_2_8 } }
+const lineOf = (l: StoredLine): LookLine => (l.edge_style.kind === "pixel_outline" ? { ...l, edge_style: { kind: "pixel_outline", side: l.edge_style.side, color: l.edge_style.color, follow_base: l.edge_style.follow_base, shade: l.edge_style.shade, dark_side: l.edge_style.dark_side, inner: l.edge_style.inner } }   // 老文件里的 crease_deg 不交给引擎
   : l.edge_style.kind === "line_art" ? { ...l, edge_style: { kind: "line_art", color: l.edge_style.color ?? LINE_ART_BEFORE_2_14 } } : l as LookLine);
 /** 能显示几档、色深（颜色轴里设备填的那一半）。 */
 export interface StoredTones { readonly levels: number | null; readonly bits_per_channel: number | null }

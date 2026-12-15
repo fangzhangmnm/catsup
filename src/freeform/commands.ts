@@ -167,7 +167,7 @@ function atomic<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) {
 type EdgeMark = "sharp" | "smooth" | "none" | "seam" | "unseam";
 function markValues(mark: EdgeMark): readonly (readonly [MeshColumnName, 1 | 0])[] {
   if (mark === "seam" || mark === "unseam") return [["uv_seam", mark === "seam" ? 1 : 0]];
-  return mark === "sharp" ? [["sharp", 1], ["smooth", 0]] : mark === "smooth" ? [["sharp", 0], ["smooth", 1]] : [["sharp", 0], ["smooth", 0]];
+  return mark === "sharp" ? [["sharp_edge", 1], ["smooth", 0]] : mark === "smooth" ? [["sharp_edge", 0], ["smooth", 1]] : [["sharp_edge", 0], ["smooth", 0]];
 }
 /** 这条边上有没有这个标记：这一格是 1。列不在 = 没有。读经胶水的口（第四十六刀：命令里不直接读表）。 */
 const edgeHasMark = (glue: MeshGlue, name: string, e: number): boolean => glue.columns.read("edge", name, [e])[0] === 1;
@@ -515,7 +515,7 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d), off = a.deselect === true;
-    const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row }, (e) => edgeHasMark(glue, "sharp", e));
+    const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row }, (e) => edgeHasMark(glue, "sharp_edge", e));
     let changed = 0;
     for (const k of ["point", "edge", "face"] as const) {
       const now = new Set(selectedElements(w, a.asset, k)), flip = r[k].filter((x) => now.has(x) === off);
@@ -619,7 +619,7 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     const d = kindOfSimilar(type), sel = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
     if (!sel.length) { mesh.comment({ code: "nothingSelected", kind: d }); return NONE; }
     const col = (dom: Dom, name: MeshColumnName) => (x: number) => glue.columns.read(dom, name, [x])[0] ?? null;
-    const seam = col("edge", "uv_seam"), sharp = col("edge", "sharp"), mat = col("face", "material_slot");
+    const seam = col("edge", "uv_seam"), sharp = col("edge", "sharp_edge"), mat = col("face", "material_slot");
     const add = selectSimilar(mesh, type, compare, threshold, sel, allOf(mesh, d), { seam: (e) => seam(e) === 1, sharp: (e) => sharp(e) === 1, material: (f) => mat(f) as number | null });
     if (!putSel(glue, w, g, d, add, true)) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
@@ -756,7 +756,7 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
       });
       if (rows.length) mesh.movePoints(rows, at.subarray(0, 3 * rows.length));
       // 新侧边：from 里活着的边有接缝 = 带接缝，有棱 = 带棱（Blender：SEAM 有一个就开，SMOOTH 不是都有就关）
-      for (const col of ["uv_seam", "sharp"] as const) {
+      for (const col of ["uv_seam", "sharp_edge"] as const) {
         const on = r.sideEdges.filter((s) => s.from.some((e) => mesh.edgeAlive(e) && glue.columns.read("edge", col, [e])[0] === 1)).map((s) => s.edge);
         if (on.length) glue.columns.write("edge", MESH_COLUMNS[col], on, on.map(() => 1));
       }
@@ -1179,7 +1179,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     if (!edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges");
     // 分界里要读列的三种在这里包好交给算法（算法不认识列）：接缝、棱（Blender：边没有标「平滑」；我们的棱是单独一列）、两边材质不一样
     const isDelimiter = by.has("uv_seam") || by.has("sharp") || by.has("material") ? (e: number, fa: number, fb: number): boolean =>
-      (by.has("uv_seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp", e))
+      (by.has("uv_seam") && edgeHasMark(glue, "uv_seam", e)) || (by.has("sharp") && edgeHasMark(glue, "sharp_edge", e))
       || (by.has("material") && (glue.columns.read("face", "material_slot", [fa])[0] ?? 0) !== (glue.columns.read("face", "material_slot", [fb])[0] ?? 0)) : undefined;
     atomic(C, () => {
       const r = dissolveLimit(mesh, edges, points, { angleLimit, dissolveBoundaries: a.dissolve_boundaries === true, delimitNormal: by.has("normal"), isDelimiter });
@@ -1252,7 +1252,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
 // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：倒边从老内核换到新的底层动作、加倒点（src/freeform/ops/bevel.ts）。
 // 同日（上岸表第 51 件）：算法换成全量照 Blender 的 bmesh_bevel.cc；参数照 Blender 倒角那个操作的全套（权重、加硬法向、面强度三样网格没有对应的列，不收）。
 // 悄悄的都说一句：跳过了几条 / 几个（bevel.skipped）、宽度被夹了（bevel.clamped）、一样都没倒成（bevel.nothing）、有几张面建不成（bevel.badFaces）。
-const EDGE_COLS = ["sharp", "smooth", "auxiliary", "hidden", "uv_seam"] as const;   // 边上除了选中的全部保留名字的列（Blender BM_elem_attrs_copy 不抄选中）
+const EDGE_COLS = ["sharp_edge", "smooth", "auxiliary", "hidden", "uv_seam"] as const;   // 边上除了选中的全部保留名字的列（Blender BM_elem_attrs_copy 不抄选中）
 const BEVEL_PARAMS = {
   offset_type: { schema: { kind: "string" }, optional: true, doc: "How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute." },
   segments: { schema: NUM, optional: true, doc: "Segments across the bevel (1 to 1000; default 1)." },
@@ -1300,7 +1300,7 @@ const bevelOptions = (C: string, a: Args, mesh: EditMesh, glue: MeshGlue, near: 
     miterOuter: pick<BevelMiter>("miter_outer", ["sharp", "patch", "arc"], "sharp"),
     miterInner: pick<"sharp" | "arc">("miter_inner", ["sharp", "arc"], "sharp"),
     vmeshMethod: pick<"adj" | "cutoff">("vmesh_method", ["adj", "cutoff"], "adj"),
-    edgeMarks: (e) => ({ seam: col(e, "uv_seam") === 1, sharp: col(e, "sharp") === 1 }),
+    edgeMarks: (e) => ({ seam: col(e, "uv_seam") === 1, sharp: col(e, "sharp_edge") === 1 }),
     // 挑代表面：Blender 先比选中（选中的优先）、再比材质号小的
     faceRank: (f) => [glue.columns.read("face", "selected", [f])[0] === 1 ? 0 : 1, glue.columns.read("face", "material_slot", [f])[0] ?? 0],
   };
@@ -1321,7 +1321,7 @@ const bevelGlue = (C: string, a: Args, mesh: EditMesh, glue: MeshGlue, r: BevelR
     if (!mesh.edgeAlive(fl.edge)) continue;
     if (fl.seam !== undefined) set(fl.edge, "uv_seam", fl.seam ? 1 : 0);
     if (fl.sharp === true) for (const [n, v] of markValues("sharp")) set(fl.edge, n as (typeof EDGE_COLS)[number], v);
-    if (fl.sharp === false) set(fl.edge, "sharp", 0);
+    if (fl.sharp === false) set(fl.edge, "sharp_edge", 0);
   }
   const rows = [...cells.keys()].filter((e) => mesh.edgeAlive(e)).sort((x, y) => x - y);
   if (rows.length) EDGE_COLS.forEach((n, i) => glue.columns.write("edge", MESH_COLUMNS[n], rows, rows.map((e) => cells.get(e)![i])));

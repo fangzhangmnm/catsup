@@ -26,10 +26,10 @@ const OUTLINE_FS = /* glsl */`
   uniform vec3 uDark, uLight;
   uniform int uLevels, uBits; uniform float uCurve;   // uCurve = 色阶量化曲线（量化之前对亮度做的伽马；1 = 不动）
   uniform int uWidth;
-  // 结构线（绘制工单第 53 刀）：uNormal = 法线小图（视空间、朝镜头那面，xyz × 0.5 + 0.5；a = 1 有面、0 没面）；uStructure = 法线跳变处也描；uCrease = 跳多少才算（两个单位向量的距离）
+  // 结构线（绘制工单第 53 刀）：uNormal = 法线小图（视空间、朝镜头那面，xyz × 0.5 + 0.5；a = 1 有面、0 没面）；uStructure = 法线断开处也描（平滑工单第 6 刀：法线只在 evaluated sharp_edge 上断开，这里不判角度；CREASE_EPS 只滤掉浮点误差）
   uniform sampler2D uNormal;
   uniform bool uStructure;
-  uniform float uCrease;
+  #define CREASE_EPS 0.002
   #define SLOPE_TOL 3.0
   #define NORMAL_SLOPE_TOL 2.0
   layout(location = 0) out vec4 oColor;   // three r185 的 GLSL3 不再替你定义 gl_FragColor，自己声明输出
@@ -54,7 +54,7 @@ const OUTLINE_FS = /* glsl */`
   bool inkAt(ivec2 q) { return texelFetch(uCol, q, 0).a < 0.25 && texelFetch(uDepth, q, 0).r < 1.0; }
   vec4 colAt(ivec2 q, float dq) { return dq < 1.0 || uBgTex ? texelFetch(uCol, q, 0) : vec4(uBg, 1.0); }
   const ivec2 K[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-  // 法线跳变：p 和往 k 走第 s 格的邻格都有面，法线差过 uCrease、又比两侧各自往外一格的变化大 NORMAL_SLOPE_TOL 倍（光滑的曲面一格一格地变 = 不描；明暗断开 = 一下子跳）。
+  // 法线跳变：p 和往 k 走第 s 格的邻格都有面，法线断开（差过 CREASE_EPS）、又比两侧各自往外一格的变化大 NORMAL_SLOPE_TOL 倍（光滑的曲面一格一格地变 = 不描；明暗断开 = 一下子跳）。
   // 只看 +x、+y 两个方向 = 一条跳变只描一侧、1 格宽（两侧同样远，没有近的那侧可挑）。
   bool creaseAt(ivec2 p, ivec2 k, int s, ivec2 hi) {
     if (k.x + k.y < 0) return false;
@@ -63,7 +63,7 @@ const OUTLINE_FS = /* glsl */`
     if (a.a < 0.5 || b.a < 0.5) return false;
     vec3 na = a.xyz * 2.0 - 1.0, nb = b.xyz * 2.0 - 1.0;
     float j = distance(na, nb);
-    if (j < uCrease) return false;
+    if (j < CREASE_EPS) return false;
     vec4 a0 = texelFetch(uNormal, clamp(p - k, ivec2(0), hi), 0), b1 = texelFetch(uNormal, clamp(q + k, ivec2(0), hi), 0);
     float g = max(a0.a > 0.5 ? distance(na, a0.xyz * 2.0 - 1.0) : 0.0, b1.a > 0.5 ? distance(nb, b1.xyz * 2.0 - 1.0) : 0.0);
     return j > NORMAL_SLOPE_TOL * g;
@@ -324,7 +324,7 @@ export class PixelScreen {
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.outlineMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: OUTLINE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCurve: { value: 1 }, uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uNormal: { value: null }, uStructure: { value: false }, uCrease: { value: 0.26 } },
+      uniforms: { uCurve: { value: 1 }, uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uNormal: { value: null }, uStructure: { value: false } },
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
@@ -386,7 +386,7 @@ export class PixelScreen {
     u.uCol.value = this.low.texture; u.uDepth.value = this.low.depthTexture;
     u.uBg.value.copy(srgbVec(o.background)); u.uOn.value = !!pl;
     if (pl) { u.uLineCol.value.copy(srgbVec(pl.color)); u.uLineTint.value = pl.tint; u.uLineMul.value = pl.shade; u.uDarkSide.value = pl.darkSide; u.uInner.value = pl.inner; u.uWidth.value = pl.width; u.uInside.value = pl.side === "inside"; }
-    u.uStructure.value = !!pl?.structure && !!this.normals; if (pl) u.uCrease.value = 2 * Math.sin((pl.creaseDeg * Math.PI) / 360);   // 角度 → 两个单位向量的距离 u.uNormal.value = this.normals?.texture ?? null;
+    u.uStructure.value = !!pl?.structure && !!this.normals;  u.uNormal.value = this.normals?.texture ?? null;
     u.uNear.value = o.near; u.uFar.value = o.far; u.uOrtho.value = o.ortho;
     this.quad.material = this.outlineMat;
     renderer.setRenderTarget(this.post); renderer.render(this.quadScene, this.quadCam);
