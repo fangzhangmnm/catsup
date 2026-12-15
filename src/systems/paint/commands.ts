@@ -20,7 +20,7 @@
 //      auto uv 说这个 UV map 不归它铺（手动的、没有指派……）= 这几张不铺、转述一句，有位置的面照画。回不到存着的面（来历是 −1：这张面是从存着的表算出来的、存着的表里没有它）= 不铺、说一句。
 //   ③ 比铺之前和之后：新得到位置的面落到的格清成空白（那块地方上可能留着已经删掉的面的像素）——照这个 UV map 画的每张图都清（第 16 刀起，搬 texel 的那个函数 ./remap.ts）；
 //      这一列占着的范围比画布大 = 画布长大（只往大长）。
-//   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框里的格）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
+//   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框，裁到这张面自己的那块多边形里）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
 //   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.edit_blob（一笔的一段）。
 // 一笔落在点了名的那个图层（绘制工单第 32 刀，2026-12-14，Claude Fable 5.2；./layers.ts）：layer 不给 = 最上面的一个图层。
 // 同一步里的几条 paint.stroke 续成一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2）：同一张图、同一个图层、同一支笔（brush 的每一格都一样）的几条，
@@ -35,6 +35,7 @@ import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE, tipCoverage, type CoverageCells } from "../../utilities/tip-coverage/index.ts";
 import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
+import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
 import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
@@ -204,6 +205,28 @@ function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: number, k
 }
 
 
+/** 第 p 块多边形自己的 texel 里，落在这些方框（x0、y0、x1、y1 四个一组，含两头）里的，每个交一次（绘制工单第 59 刀）。
+ *  方框有整支笔那么大，一张 face 一个 chart 时里面绝大部分是别的 face 的 texel，所以先裁到这块多边形占着的范围；
+ *  几个方框叠在一起的地方只扫一遍：先在一张和它们的外框一样大的标记上并起来。（不拿外框当方框用：一条斜的长线在一张大 face 上，外框里绝大部分是空的。） */
+function texelsNear(owners: TexelOwnersOf, p: number, boxes: readonly number[], each: (x: number, y: number) => void): void {
+  const P = owners.polygons[p], W = owners.width;
+  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+  for (let k = 0; k < P.length; k += 2) { u0 = Math.min(u0, P[k]); u1 = Math.max(u1, P[k]); v0 = Math.min(v0, P[k + 1]); v1 = Math.max(v1, P[k + 1]); }
+  const cx0 = Math.max(0, Math.floor(u0)), cy0 = Math.max(0, Math.floor(v0)), cx1 = Math.min(W, Math.ceil(u1)) - 1, cy1 = Math.min(owners.height, Math.ceil(v1)) - 1;
+  const clipped: number[] = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < boxes.length; i += 4) {
+    const ax = Math.max(cx0, boxes[i]), ay = Math.max(cy0, boxes[i + 1]), bx = Math.min(cx1, boxes[i + 2]), by = Math.min(cy1, boxes[i + 3]);
+    if (ax > bx || ay > by) continue;
+    clipped.push(ax, ay, bx, by);
+    x0 = Math.min(x0, ax); y0 = Math.min(y0, ay); x1 = Math.max(x1, bx); y1 = Math.max(y1, by);
+  }
+  if (!clipped.length) return;
+  const w = x1 - x0 + 1, marked = new Uint8Array(w * (y1 - y0 + 1));
+  for (let i = 0; i < clipped.length; i += 4) for (let y = clipped[i + 1]; y <= clipped[i + 3]; y++) marked.fill(1, (y - y0) * w + clipped[i] - x0, (y - y0) * w + clipped[i + 2] - x0 + 1);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (marked[(y - y0) * w + x - x0] && owners.owner[y * W + x] === p) each(x, y);
+}
+
 /** 一笔的一段：把一批 texel（每个的 coverage）照 LAND_BLOCK 见方的块分开，每一块叫一次 edit_blob（画的包装的 land）。cells = 一个 texel 两个数（列、行）；amount 照 cells 的先后，
  *  是这一笔到现在为止的总数；pen 一样的续成一笔。coverage 不是 0 的都交（落下去四舍五入是 0 的也要交：下一段接着攒的时候要读到它）。
  *  交回 = 落下去看得见的 texel 有几个（每通道 8 位，四舍五入之后不是 0）。 */
@@ -291,33 +314,31 @@ const STROKE = defineCommand({
     if (width !== now.width || height !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width, height } });
     const polygonOf = new Map<number, number>();   // 最后那一份的面 → 它的那一块多边形
     owners.polygonFaces.forEach((faces, p) => { for (const f of faces) polygonOf.set(f, p); });
-    // ④ 笔尖附近的格：每一格的取样点在每个主人面上的空间位置
-    const seen = new Set<number>(), cell: number[] = [], position: number[] = [], W = owners.width, H = owners.height;
+    // ④ 笔尖附近的格：每一格的取样点在每个主人面上的空间位置（先归拢到多边形再扫，见 texelsNear）
+    const boxesOf = new Map<number, number[]>();   // 多边形 → 一个一个方框（x0、y0、x1、y1 四个一组）
     for (const [f, pairs] of touched) {
-      if (!polygonOf.has(f)) continue;   // 没有位置的面（没铺成的、回不到存着的面的）
+      const p = polygonOf.get(f);
+      if (p === undefined) continue;   // 没有位置的面（没铺成的、回不到存着的面的）
+      let boxes = boxesOf.get(p);
+      if (!boxes) boxesOf.set(p, boxes = []);
       for (let q = 0; q < pairs.length; q += 2) {
         const i = pairs[q], box = reachOnCanvas(surface.mesh, surface.uv!, f, pairs[q + 1], tips[i], tips[i + 1], tips[i + 2], tips[i + 3]);
-        if (!box) continue;
-        for (let y = Math.max(0, box[1]), ye = Math.min(H - 1, box[3]); y <= ye; y++) for (let x = Math.max(0, box[0]), xe = Math.min(W - 1, box[2]); x <= xe; x++) {
-          const id = y * W + x;
-          if (seen.has(id)) continue;
-          seen.add(id);
-          const p = owners.owner[id];
-          if (p < 0) continue;
-          const at = owners.samplePoint(x, y);
-          if (!at) continue;
-          for (const face of owners.polygonFaces[p]) {
-            const where = owners.positionOn(face, at[0], at[1]);
-            if (where) { cell.push(x, y); position.push(where[0], where[1], where[2]); }
-          }
-        }
+        if (box) boxes.push(...box);
       }
     }
+    const cell: number[] = [], position: number[] = [], unique: number[] = [];   // unique = 每个 texel 一次，照第一次出现的先后（小库交回的就是这个先后）
+    for (const [p, boxes] of boxesOf) texelsNear(owners, p, boxes, (x, y) => {
+      const at = owners.samplePoint(x, y);
+      if (!at) return;
+      let any = false;
+      for (const face of owners.polygonFaces[p]) {
+        const where = owners.positionOn(face, at[0], at[1]);
+        if (where) { cell.push(x, y); position.push(where[0], where[1], where[2]); any = true; }
+      }
+      if (any) unique.push(x, y);
+    });
     if (!cell.length) return { cells: 0 };
     const cells: CoverageCells = { count: cell.length / 2, cell: Int32Array.from(cell), position: Float64Array.from(position) };
-    // 小库交回的照「每个 texel 第一次出现的先后」，一个 texel 只交一次
-    const unique: number[] = [], first = new Set<number>();
-    for (let i = 0; i < cells.count; i++) { const id = cell[2 * i + 1] * W + cell[2 * i]; if (!first.has(id)) { first.add(id); unique.push(cell[2 * i], cell[2 * i + 1]); } }
     // 接着攒（绘制工单第 23 刀）：这一步里同一支笔在这张图上已经开着一笔 = 这些 texel 已经攒了多少先读出来，小库从它接着算。
     //   算出来的是这一笔到现在为止的总数，和把前后几条 paint.stroke 的笔尖放在一条里算一位不差（小库的 from）。同一支笔 = brush 的每一格都一样。
     const erase = brush.erase === true, pixel = brush.pixel === true, pen = JSON.stringify([brush.color[0], brush.color[1], brush.color[2], brush.hardness, brush.accumulate, erase, pixel]);
