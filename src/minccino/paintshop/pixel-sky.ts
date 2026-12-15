@@ -239,7 +239,50 @@ const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>, cloud: OceanPale
  *  光从左上来；主体是受光白，背光（右下）那一侧一条中间色的带，最边上一条暗面的细边——平的云底也就跟着是暗的
  *  （user 12-15「先改明暗比例 同意」：之前主体几乎全是暗面、发灰）。 */
 const OCEAN_CLOUDS = /* glsl */`
-  float oceanClouds(vec2 p) { return clouds(p, 0.3, 0.02); }   // 轮廓照原版（12-15 试过一版塔状积云，user「轮廓你也G了，我教你吧，轮廓你先退回」）
+  // 柱子云 = 底座 + 一条（有时两条）生长链（user 12-15 教的：「先一个base，然后一个地方的气流上升，上升一段距离和base差不多分开的时候膨胀，
+  // 然后看你想不想重复了，也可以是分叉和树」「往上一个方向走一顿炸一圈然后歪歪扭扭换一个斜上方重复」「是膨胀和生长，但是算法可能就是普通的spawn」）。
+  // 一步 = 沿方向放几个小圆当茎（上升）→ 端点生成一团（中心圆 + 一圈卫星圆 = 膨胀）→ 方向随机偏一点、仍朝上 → 下一节缩小。
+  float growChain(vec2 q, vec2 s, vec2 dir, float n, float sc, float seed) {
+    float d = 1e3;
+    for (int k = 0; k < 4; k++) { float fk = float(k); if (fk >= n) break;
+      float sd = seed + fk * 7.3;
+      dir = normalize(dir + vec2((h1(sd) - 0.5) * 0.9, 0.15));                    // 歪歪扭扭换一个斜上方
+      float L = sc * (0.9 + 0.4 * h1(sd + 1.1));                                   // 上升一段（约一个底座的高度）
+      vec2 e = s + dir * L;
+      for (int m = 1; m <= 3; m++) d = min(d, length(q - (s + dir * L * float(m) / 4.0)) - sc * 0.22);   // 茎
+      float R = sc * (0.55 + 0.2 * h1(sd + 2.2));                                  // 膨胀：中心一团
+      d = min(d, length(q - e) - R);
+      float a0 = atan(dir.y, dir.x);
+      for (int m = 0; m < 5; m++) { float fm = float(m);                           // 一圈鼓包
+        float ang = a0 + (fm - 2.0) * 0.7 + (h1(sd + 3.0 + fm) - 0.5) * 0.4;
+        d = min(d, length(q - e - vec2(cos(ang), sin(ang)) * R * 0.75) - R * (0.45 + 0.2 * h1(sd + 4.0 + fm)));
+      }
+      s = e + dir * R * 0.5; sc *= 0.85;                                           // 下一节从这一团顶上起、小一点
+    }
+    return d;
+  }
+  float pillarCumulus(vec2 p, float i, float cw, float base) {
+    float hs = h1(i + 0.31);
+    if (hs < 0.22) return 1e3;
+    float cx = (i + 0.5 + (h1(i + 1.7) - 0.5) * 0.5) * cw;
+    float w = cw * (0.28 + 0.32 * h1(i + 2.9));
+    float e0 = base + 0.03 * h1(i + 4.3);
+    float dx = wrapDx(p.x, cx), d = 1e3;
+    for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); d = min(d, length(vec2(dx - (fk - 2.0) * w * 0.3, p.y - e0 - r * 0.35)) - r); }
+    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); d = min(d, length(vec2(dx - (fk - 1.0) * w * 0.26, p.y - e0 - w * 0.42)) - r); }
+    if (h1(i + 8.8) < 0.3) {                                                       // 这一朵长柱子
+      vec2 q = vec2(dx, p.y), s0 = vec2((h1(i + 9.1) - 0.5) * w * 0.4, e0 + w * 0.45);
+      float n = 2.0 + floor(3.0 * h1(i + 9.9)), sc = w * 0.45;
+      d = min(d, growChain(q, s0, vec2(0.0, 1.0), n, sc, i * 3.7));
+      if (h1(i + 20.3) < 0.4) d = min(d, growChain(q, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, sc * 0.85, i * 5.3 + 11.0));   // 分叉
+    }
+    return max(d, e0 - p.y);                                                       // 云底平
+  }
+  float oceanClouds(vec2 p) {
+    const float N = 26.0; float cw = 2.0 * PI / N, c = floor(p.x / cw), d = 1e3;
+    for (int j = -2; j <= 2; j++) { float i = mod(c + float(j), N); d = min(d, pillarCumulus(p, i, cw, 0.02)); }
+    return d;
+  }
   vec3 oceanCloudShade(vec2 p, vec3 lit, vec3 mid, vec3 dark) {
     vec2 S = normalize(vec2(0.6, -1.0));                                           // 背光的方向（右下）
     if (oceanClouds(p + S * 0.008) > 0.0) return dark;                             // 再往右下挪一点就出了云 = 最边上的暗边
