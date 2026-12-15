@@ -24,7 +24,7 @@ const OUTLINE_FS = /* glsl */`
   uniform float uLineTint, uNear, uFar, uLineMul;
   uniform bool uInner, uDarkSide, uOrtho, uOn, uInside, uBgTex, uDither;
   uniform vec3 uDark, uLight;
-  uniform int uLevels, uBits;
+  uniform int uLevels, uBits; uniform float uCurve;   // uCurve = 色阶量化曲线（量化之前对亮度做的伽马；1 = 不动）
   uniform int uWidth;
   // 结构线（绘制工单第 53 刀）：uNormal = 法线小图（视空间、朝镜头那面，xyz × 0.5 + 0.5；a = 1 有面、0 没面）；uStructure = 法线跳变处也描；uCrease = 跳多少才算（两个单位向量的距离）
   uniform sampler2D uNormal;
@@ -42,11 +42,11 @@ const OUTLINE_FS = /* glsl */`
     vec3 o = c.rgb;
     if (uLevels >= 2) {
       vec3 L = vec3(0.299, 0.587, 0.114);
-      float y = clamp((dot(o, L) - dot(uDark, L)) / max(dot(uLight, L) - dot(uDark, L), 1e-3), 0.0, 1.0);   // 暗色 = 0、亮色 = 1
+      float y = pow(clamp((dot(o, L) - dot(uDark, L)) / max(dot(uLight, L) - dot(uDark, L), 1e-3), 0.0, 1.0), uCurve);   // 暗色 = 0、亮色 = 1；先过色阶量化曲线
       float n = float(uLevels - 1);
       o = mix(uDark, uLight, min(floor(y * n + t), n) / n);
     }
-    if (uBits > 0) { float m = exp2(float(uBits)) - 1.0; o = min(floor(o * m + t), m) / m; }
+    if (uBits > 0) { float m = exp2(float(uBits)) - 1.0; if (uLevels < 2) o = pow(max(o, 0.0), vec3(uCurve)); o = min(floor(o * m + t), m) / m; }
     return vec4(o, 1.0);
   }
   float viewZ(float d) { if (uOrtho) return uNear + d * (uFar - uNear); float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / ((uFar + uNear) - z * (uFar - uNear)); }
@@ -310,7 +310,7 @@ export class PixelScreen {
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.outlineMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: OUTLINE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uNormal: { value: null }, uStructure: { value: false }, uCrease: { value: 0.26 } },
+      uniforms: { uCurve: { value: 1 }, uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uNormal: { value: null }, uStructure: { value: false }, uCrease: { value: 0.26 } },
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
@@ -366,7 +366,7 @@ export class PixelScreen {
   outline(renderer: any, o: { outline: PixelOutlinePost | null; background: number; near: number; far: number; ortho: boolean; bgInTex?: boolean; quantize?: QuantizePost | null }): void {
     const u = this.outlineMat.uniforms, pl = o.outline;
     const q = o.quantize ?? null;
-    u.uLevels.value = q?.levels ?? 0; u.uBits.value = q?.bits ?? 0; u.uDither.value = !!q?.dither;
+    u.uCurve.value = q && typeof q.curve === "number" && q.curve > 0 ? q.curve : 1; u.uLevels.value = q?.levels ?? 0; u.uBits.value = q?.bits ?? 0; u.uDither.value = !!q?.dither;
     if (q) { u.uDark.value.copy(srgbVec(q.dark)); u.uLight.value.copy(srgbVec(q.light)); }
     u.uBgTex.value = !!o.bgInTex;
     u.uCol.value = this.low.texture; u.uDepth.value = this.low.depthTexture;

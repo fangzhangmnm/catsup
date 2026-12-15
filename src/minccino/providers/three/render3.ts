@@ -871,6 +871,34 @@ export class Renderer3 implements RenderProvider {
    */
   /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
   private styledK(): number { return this.styledKXY()[0]; }
+  private autoBuf: Uint8Array | null = null;
+  private curveSuggestion: number | null = null;
+  quantCurveSuggestion(): number | null { return this.curveSuggestion; }
+  /** 色阶量化曲线「自动」：读回这一帧的小图（量化之前的），亮度照量化那一步一样按暗色 → 亮色归一；两档 = 大津法挑阈值，多档 = 中位数；
+   *  只统计不是背景色的像素；交回让它落到 0.5 的伽马（log 0.5 / log t），夹在 0.2–5。小图很小（最大几百 × 几百），读回只在开着「自动」的画风、画面要重画时做一次。 */
+  private autoCurve(low: any, w: number, h: number, q: { readonly levels: number | null; readonly dark: number; readonly light: number }, bg: number): number {
+    const n = w * h * 4;
+    if (!this.autoBuf || this.autoBuf.length !== n) this.autoBuf = new Uint8Array(n);
+    try { this.renderer.readRenderTargetPixels(low, 0, 0, w, h, this.autoBuf); } catch { return 1; }
+    const lum = (c: number): number => (0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)) / 255;
+    const d = lum(q.dark), span = Math.max(lum(q.light) - d, 1e-3), hist = new Float64Array(256), b = this.autoBuf;
+    // 只统计画出来的东西：背景色的像素不算（整张图里背景和物体正好分成两堆，算进去挑出来的阈值只会把物体和背景分开，物体里面一片黑）
+    const br = (bg >> 16) & 255, bgG = (bg >> 8) & 255, bb = bg & 255;
+    let total = 0;
+    for (let i = 0; i < n; i += 4) {
+      if (Math.abs(b[i] - br) <= 2 && Math.abs(b[i + 1] - bgG) <= 2 && Math.abs(b[i + 2] - bb) <= 2) continue;
+      const y = Math.min(1, Math.max(0, ((0.299 * b[i] + 0.587 * b[i + 1] + 0.114 * b[i + 2]) / 255 - d) / span)); hist[Math.min(255, Math.floor(y * 256))]++; total++;
+    }
+    if (total < 16) return 1;
+    let t = 0.5;
+    if (q.levels === 2) {   // 大津法：两类之间的方差最大的那一刀
+      let sum = 0; for (let k = 0; k < 256; k++) sum += k * hist[k];
+      let wB = 0, sB = 0, best = -1;
+      for (let k = 0; k < 256; k++) { wB += hist[k]; if (!wB) continue; const wF = total - wB; if (!wF) break; sB += k * hist[k]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF); if (v > best) { best = v; t = (k + 1) / 256; } }
+    } else { let acc = 0; for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total / 2) { t = (k + 0.5) / 256; break; } } }
+    if (!(t > 0.01 && t < 0.99)) return 1;
+    return Math.min(5, Math.max(0.2, Math.log(0.5) / Math.log(t)));
+  }
   /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
   private shellFrame(): number {
     const sc = this.frameRecipe.screen;
@@ -942,7 +970,10 @@ export class Renderer3 implements RenderProvider {
       } else {
         cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
-        ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, quantize: p.post.quantize });
+        const q = p.post.quantize, sug = q ? this.autoCurve(low, ps.w, ps.h, q, b) : null;   // 色阶量化曲线：量化的时候每一帧照小图统计一个推荐值（面板上显示；「自动」同一帧就用上，不晚一帧）
+        this.curveSuggestion = sug;
+        const quantize = q && q.curve === "auto" ? { ...q, curve: sug ?? 1 } : q;
+        ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, quantize });
         if (late) { toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
         ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native, this.dpr);
       }

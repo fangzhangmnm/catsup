@@ -115,7 +115,12 @@ try {
       if (!(await page.locator(`${WIN} .strip-field:has(.strip-label:text-is("画哪些边"))`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(400); }
     } else { await page.click(".gizmo-menu"); await page.waitForTimeout(200); }
     await page.mouse.move(W * 0.97, H * 0.5); await page.waitForTimeout(500);
+    if (process.env.PANEL) {   // PANEL=1 = 画风窗开着、屏幕那一节展开着一起拍（看面板上的字）
+      await page.click(".gizmo-menu"); await page.waitForTimeout(300);
+      if (await page.locator(`${WIN} button.view-fold:has-text("屏幕")`).count()) { await page.click(`${WIN} button.view-fold:has-text("屏幕")`); await page.waitForTimeout(400); }
+    }
     await page.screenshot({ path: path.join(out, `${file}.png`) });
+    if (process.env.PANEL) { await page.click(".gizmo-menu"); await page.waitForTimeout(200); }
     console.log("shot", file);
   }
 } finally { await close(); }

@@ -28,7 +28,7 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   lighting: Object.freeze({ kind: "headlight" }),
   surface: Object.freeze({ kind: "model", color: "#ffffff", back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]), show_textures: true, bevel: 0 }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null }),
-  color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none" }),
+  color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none", curve: 1 }),
   marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "tint" }),
   line: Object.freeze({ edges: "silhouette_structure", edge_style: Object.freeze({ kind: "line_art" }) }),
   pixel: Object.freeze({ mode: "fill", pixel_size: 1 }),
@@ -105,12 +105,12 @@ export function compileLook(look: Look): CompiledLook {
   if (c.dither === "n64") gaps.push("颜色：N64 那种抖动还没有，照不抖动画");
   const bits = c.bits_per_channel !== null ? Math.max(1, Math.min(8, Math.round(c.bits_per_channel))) : null;
   if (c.palette) {
-    if (c.palette.length === 2) quantize = { levels: 2, dark: hex(c.palette[0]!), light: hex(c.palette[1]!), dither: ordered, bits: null };
+    if (c.palette.length === 2) quantize = { levels: 2, dark: hex(c.palette[0]!), light: hex(c.palette[1]!), dither: ordered, bits: null, curve: c.curve };
     else gaps.push("颜色：色板现在只画两色");
     if (c.levels !== null) gaps.push("颜色：有色板时不看「能显示几档」");
-  } else if (c.levels !== null) quantize = { levels: Math.max(2, Math.round(c.levels)), dark: 0x000000, light: 0xffffff, dither: ordered, bits: null };
+  } else if (c.levels !== null) quantize = { levels: Math.max(2, Math.round(c.levels)), dark: 0x000000, light: 0xffffff, dither: ordered, bits: null, curve: c.curve };
   else if (ordered && bits === null) gaps.push("颜色：抖动要有色板、档数或者色深");
-  if (!quantize && bits !== null && bits < 8) quantize = { levels: null, dark: 0x000000, light: 0xffffff, dither: ordered, bits };
+  if (!quantize && bits !== null && bits < 8) quantize = { levels: null, dark: 0x000000, light: 0xffffff, dither: ordered, bits, curve: c.curve };
   /** 两色（色板两色，或者只有两档）：没有中间调可用——网格线画成最暗那一色的点线。 */
   const twoTone = quantize !== null && quantize.levels === 2;
 

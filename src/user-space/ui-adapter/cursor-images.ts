@@ -5,6 +5,7 @@
 //   · 哪个光标用哪个图标、热点在哪 = 共享图标库的热点表（`20260708 SVG Icons/build.py` 的 CURSORS → 生成 cursors.json，拷到 src/user-space/ui-adapter/cursors.json（cp "../20260708 SVG Icons/cursors.json" src/user-space/ui-adapter/））。这里不写热点。
 //   · 图标的样子 = 页面里内联的 sprite（<symbol id>，extract-icons.py 取进 assets/icons.svg）。
 //   · 这里只管画：图标外面一圈白边（白的那一份用 feMorphology 撑大，不管图标里各条线自己写了多粗），里面深色；1x、2x 两张（image-set）。
+//     白的那一份连图形里面一起填白（fill = 白，开口的线照浏览器的规矩按首尾连起来填），所以光标中间不透出底下的画面（2026-12-14 user：「很多鼠标光标中间不应该是空心的」）。
 // 界面那一套（箭头、文字竖线、抓手、改大小）装成根元素上的 CSS 变量 --cur-<名字>，styles.css 用 var() 取；工具的光标由 canvas-cursor.ts 按名字要。
 import CURSORS from "./cursors.json" with { type: "json" };
 
@@ -54,7 +55,7 @@ export function cursorSvg(inner: string, scale: number, size = 1, grid = 24, ove
   const box = grid + PAD * 2, px = Math.round(box * scale * size);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${-PAD} ${-PAD} ${box} ${box}">`
     + `<defs><filter id="h" x="-20%" y="-20%" width="140%" height="140%"><feMorphology operator="dilate" radius="${HALO_R}"/></filter></defs>`
-    + `<g filter="url(#h)" fill="none" stroke="${HALO}" color="${HALO}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}${over}</g>`
+    + `<g filter="url(#h)" fill="${HALO}" stroke="${HALO}" color="${HALO}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}${over}</g>`
     + `<g fill="none" stroke="${INK}" color="${INK}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`
     + (over ? `<g fill="none" stroke="${BLOCK_INK}" color="${BLOCK_INK}" stroke-width="${LINE}" stroke-linecap="round" stroke-linejoin="round">${over}</g>` : "") + `</svg>`;
 }
