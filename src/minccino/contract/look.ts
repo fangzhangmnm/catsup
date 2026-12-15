@@ -138,7 +138,7 @@ export type LookCell = { readonly shape: "square" | "ring"; readonly gap: number
 /** 辉光：强度、半径（画面高度的比例）、上限（软削顶）、暗角（0 = 没有；四角往里压暗）。 */
 export interface LookGlow { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
 /** 塑料壳（固定屏 = 屏外面那一圈；铺满 = 画板边缘往里一圈细边：画面取扣掉四边各 4 CSS 像素后放得下的整格、居中，余下是下陷框、最外 1 像素斜面）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
- *  depth = 屏嵌得多深（0–1；反射屏的窗框在上沿、左沿投的影子照它加宽加深，0 = 没有这道影子）。有壳时屏里四边往里压暗。 */
+ *  depth = 屏嵌得多深（0–1）：屏里四边往里压暗多少照它（0 = 和壳齐平、不压暗）；反射屏的窗框在上沿、左沿投的影子也照它加宽加深。圆角不管压暗。CRT 那一圈黑玻璃是面板的样子，不归它。 */
 export interface LookShell { readonly bezel: LookColor; readonly body: LookColor; readonly depth: number;
   /** 屏的四角切成圆的：半径占屏短边的比例（0 = 方的）；切掉的地方是 bezel 的颜色。 */
   readonly corner: number;

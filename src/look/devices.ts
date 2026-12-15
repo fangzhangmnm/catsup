@@ -73,8 +73,6 @@ export const DEVICES: readonly Device[] = [
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
-  { id: "lowrez64", category: "retro", name: "LowRez64", note: "64×64 的画面放在现代的屏上：只是像素大，不加面板效果、颜色不限档；壳是一个普通的 Windows 窗口边框（白边、小圆角，外面一圈中灰；不画标题栏。圆角也让屏里四边不压暗：方角的壳会照「屏嵌在机身里」压暗）（LowRezJam 的规格；user 12-15「只不过是用现代的屏」「壳可以模拟一个windows窗体，但是不要做的太复杂，就是普通的边框」）", fill: {
-    tones: { levels: null, bits_per_channel: null }, pixel: fixed(64, 64, 3), panel: { kind: "none" }, cell: NO_GAP, bloom: null, ghost_seconds: 0, shell: { bezel: "#ffffff", body: "#bdbdbd", depth: 0, corner: 0.008 } } },
   { id: "lcd1602", category: "embedded", name: "1602 液晶", note: "16 个字 × 2 行的字符液晶模块：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃；黄绿玻璃、两档", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
     bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
@@ -101,10 +99,10 @@ export const DEVICES: readonly Device[] = [
   // 黑抬 0.03 = 背光漏一点（有人说 AGS-101 的黑不够黑）；背光板不均匀没做（屏幕和画风工单第 42 件）；偏冷没做（带背光的面板没有偏色这一格）。
   { id: "gba", category: "retro", name: "GBA", note: "240×160 带背光的液晶（照 SP 背光版），15 位色", fill: {
     tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "backlit", saturation: 1, black: 0.03, vignette: 0, tint: "#f0f4ff" }, cell: { shape: "square", gap: 0.12 },
-    bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0 } } },
+    bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0.3 } } },
   { id: "nds", category: "retro", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
     tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1, tint: "#fffaf2" }, cell: { shape: "square", gap: 0.12 },
-    bloom: null, ghost_seconds: 0.02, shell: { bezel: "#232327", body: "#cfd0d6", depth: 0 } } },
+    bloom: null, ghost_seconds: 0.02, shell: { bezel: "#232327", body: "#cfd0d6", depth: 0.3 } } },
   { id: "dos", category: "retro", name: "DOS", note: "VGA 的 320×200、256 色模式（DOOM）：像素拉高 1.2 倍铺成 4:3，显卡把每一行送两遍（行间一道细暗缝），CRT 显示器、不串色", fill: {
     tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(320, 200, 3, 1.2), panel: { kind: "crt_pc", line_doubling: true }, cell: NO_GAP,
     bloom: null, ghost_seconds: 0.008, shell: { bezel: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
@@ -113,7 +111,7 @@ export const DEVICES: readonly Device[] = [
     bloom: null, ghost_seconds: 0.012, shell: { bezel: "#0c0c0e", body: "#232326", depth: 0 } } },
   { id: "wenquxing", category: "embedded", name: "文曲星彩屏", note: "文曲星（电子词典）后期的彩色 TFT：320×240、带背光、颜色鲜艳但对比低（背光很亮、黑被抬起来，千禧年的样子；user 12-14「不应该偏黄，然后平艳一点」「是不是和对比度有关，就是有一个比较亮的背屏」）", fill: {
     tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 2), panel: { kind: "backlit", saturation: 1.15, black: 0.12, vignette: 0.02, tint: "#ffffff" }, cell: { shape: "square", gap: 0.08 },
-    bloom: null, ghost_seconds: 0.03, shell: { bezel: "#1a1a1c", body: "#9aa0a8", depth: 0 } } },
+    bloom: null, ghost_seconds: 0.03, shell: { bezel: "#1a1a1c", body: "#9aa0a8", depth: 0.3 } } },
   { id: "psp", category: "retro", name: "PSP", note: "480×272 带背光的液晶，16 位色；颜色褪一些，黑是真黑、没有缝、四角不暗", fill: {
     tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0, tint: "#ffffff" }, cell: NO_GAP,
     bloom: null, ghost_seconds: 0.02, shell: { bezel: "#08080a", body: "#17171b", depth: 0 } } },

@@ -200,9 +200,11 @@ const UPSCALE_FS = /* glsl */`
       vec3 lit = col + vec3(0.04) * smoothstep(0.06, 0.0, abs(su.x * 0.55 + su.y - 1.25));
       return mix(lit, glass, smoothstep(-1.5 * uDpr, 0.0, d));
     }
+    if (uDepthIn <= 0.0) return col;   // 屏和壳齐平（depth 0）= 不压暗；压多暗只看壳的 depth（屏嵌得多深），和圆角无关（user 12-15「压暗为什么没法配置，其实不同屏压暗也不一样」）
     vec2 e = min(fc - uLo, uHi - fc) / uDpr;   // 离屏的边多远（CSS 像素）
-    float a1 = 0.30 * (1.0 - smoothstep(0.0, 36.0, min(e.x, e.y)));
-    float a2 = 0.30 * (1.0 - smoothstep(0.0, 8.0, (uHi.y - fc.y) / uDpr - 2.0));
+    float a = 0.6 * uDepthIn;   // depth 0.5 = 三成（这次整理之前所有方角的壳都是三成）
+    float a1 = a * (1.0 - smoothstep(0.0, 36.0, min(e.x, e.y)));
+    float a2 = a * (1.0 - smoothstep(0.0, 8.0, (uHi.y - fc.y) / uDpr - 2.0));
     return mix(col, hex(20.0, 22.0, 18.0), 1.0 - (1.0 - a1) * (1.0 - a2));
   }
   vec3 px(ivec2 q) { return texelFetch(uCol, clamp(q, ivec2(0), ivec2(uSrcSize) - 1), 0).rgb; }
@@ -216,7 +218,7 @@ const UPSCALE_FS = /* glsl */`
     ivec2 i = ivec2(floor(fc / uK));
     gl_FragDepth = texelFetch(uDepth, i, 0).r;
     vec3 col = px(i);
-    if (uMode == 0) { oColor = vec4(covered(uShell && uCorner <= 0.0 ? recess(col, fc) : col, fc), 1.0); return; }   // 圆角的屏 = 和壳齐平的玻璃（手机、平板），屏里四边不压暗
+    if (uMode == 0) { oColor = vec4(covered(uShell ? recess(col, fc) : col, fc), 1.0); return; }   // 屏里四边压不压暗照壳的 depth（recess 里定）
     vec2 scale2 = uK; float scale = min(uK.x, uK.y);
     vec2 uv = fc / uDstSize, sp = fc / scale2, f = fract(sp);
     // 像素缝（液晶的方格）：宽度是一格的 uGap，按它实际盖住这个屏幕像素的比例画（不按「是 / 不是」一刀切，非整数倍放大时不出条纹）
@@ -278,7 +280,7 @@ const UPSCALE_FS = /* glsl */`
       col *= mix(0.9, 1.04, su.y);
       col += vec3(0.03) * smoothstep(0.22, 0.0, abs(su.x * 0.6 + su.y - 1.05));
     }
-    oColor = vec4(covered(uShell && uCorner <= 0.0 ? recess(col, fc) : col, fc), 1.0);
+    oColor = vec4(covered(uShell ? recess(col, fc) : col, fc), 1.0);
   }`;
 
 // 残影（实验室 lab/app.js 的 GHOST_FS）：在小图上和上一帧混——液晶两头一样慢（混合），荧光粉只是亮的那头慢慢暗下去（取亮）。uK = 上一帧留多少 = exp(−dt / 衰减时间)。
