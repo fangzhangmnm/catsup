@@ -27,6 +27,8 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     lighting: P.lighting, environment: pixelSky("pixel_meadow", "#688c5c"), marks: SKY_BLUE_MARKS } },
   { id: "pixel_cloud_sea", name: "云海之上（像素）", note: "像素掌机年代标题画面那种：飞在云海上面，蓝天、云柱和一整片云海；平光；网格色还没定（照引擎推）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", null), marks: SKY_BLUE_MARKS } },
+  { id: "pixel_y2k_silver", name: "Y2K 银白（像素）", note: "两千年代中期双屏掌机开机画面那种：白到银蓝的天、地平线一道白光、淡银灰的地面；平光；网格是深一档的银蓝", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: SKY_BLUE_MARKS } },
 ];
 export const environmentFill = (id: string): EnvironmentFill | null => ENVIRONMENTS.find((e) => e.id === id)?.fill ?? null;
 export const environmentName = (id: string): string => ENVIRONMENTS.find((e) => e.id === id)?.name ?? id;

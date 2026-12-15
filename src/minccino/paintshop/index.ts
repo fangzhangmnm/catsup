@@ -7,7 +7,7 @@
 // 等车间里出现**烤好的二进制资源**（天空图、贴图集、烘好的程序纹理）时，那些按 id 用到才下载、带哈希（和模型包同一套），那才是热加载的点。
 // 不碰 three、不碰 DOM：只有字符串和纯函数（守卫 ② ③）；后端照着跑。
 import { SKY_SEA } from "./sky-sea.ts";
-import { PIXEL_MEADOW, PIXEL_CLOUD_SEA } from "./pixel-sky.ts";
+import { PIXEL_MEADOW, PIXEL_CLOUD_SEA, PIXEL_Y2K_SILVER } from "./pixel-sky.ts";
 import { SAND_CAST } from "./sand-cast.ts";
 import { PATINA } from "./patina.ts";
 export { projectSH } from "./sh.ts";
@@ -28,7 +28,7 @@ export const SURFACE_PRELUDE = /* glsl */`
                mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), u.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), u.x), u.y), u.z);
   }`;
 
-export const ENV_RECIPES = { "sky_sea": SKY_SEA, "pixel_meadow": PIXEL_MEADOW, "pixel_cloud_sea": PIXEL_CLOUD_SEA } as const satisfies Record<string, EnvRecipe>;
+export const ENV_RECIPES = { "sky_sea": SKY_SEA, "pixel_meadow": PIXEL_MEADOW, "pixel_cloud_sea": PIXEL_CLOUD_SEA, "pixel_y2k_silver": PIXEL_Y2K_SILVER } as const satisfies Record<string, EnvRecipe>;
 export const SURFACE_RECIPES = { "sand_cast": SAND_CAST, patina: PATINA } as const satisfies Record<string, SurfaceRecipe>;
 export type EnvRecipeId = keyof typeof ENV_RECIPES;
 export type SurfaceRecipeId = keyof typeof SURFACE_RECIPES;
