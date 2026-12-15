@@ -47,7 +47,8 @@ import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../sy
 import { PARTS_API } from "../systems/parts/index.ts";   // 部件引擎工单第 3 刀：部件引擎的命令
 import { SELECTION_API } from "../systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 下指令的四条
 import { FREEFORM } from "../freeform/index.ts";   // 大刀第四十七刀：自由建模对外只有这一样（注册单 + 工具）
-import { EMPTY_CHILD } from "../user-space/tools/hierarchy-items.ts";   // 部件引擎工单第 7 刀：右键「新建子物体 ›」里的空物体
+import { EMPTY_CHILD } from "../user-space/tools/hierarchy-items.ts";
+import { newObjectSeed } from "./new-object-template.ts";   // 平滑工单第 4 刀：新物体明写「按角度平滑 30°」   // 部件引擎工单第 7 刀：右键「新建子物体 ›」里的空物体
 import { AssetSceneSource, listEngineHeld } from "../workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../derived-data/selection-marks/index.ts";
 import { openResourceManagement } from "../systems/resource-management/index.ts";
@@ -255,6 +256,7 @@ function seedNewDocument(doc: Document): { activePath: readonly string[] } {
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    ...newObjectSeed("mesh", ROOT),
   ], { label: "新的文档" });
   doc.clearHistory();
   return { activePath: [] };
@@ -336,7 +338,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, lookStats, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, lookStats, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
