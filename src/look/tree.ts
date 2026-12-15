@@ -125,6 +125,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
     group("retro-pc", "电脑", [
       leaf("dos", "DOS", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "dos" }, "写实那一档、不画线，放到 DOS 的 320×200 上：像素拉高 1.2 倍铺成 4:3、每行画两遍、CRT 显示器", "设备照 DOOM 的 mode 13h（user 12-14「dos先按照标准doom画」）；渲染器这一半是线稿，线的那一对等绘制工单第 51 刀"),
       leaf("vga", "VGA", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "vga" }, "写实那一档、不画线，放到 800×600 的 CRT 显示器上：几乎不模拟，只有柔边和亮处一圈晕", "红警、CS 那一代（user 12-14「VGA 这一档『几乎不模拟』」）；渲染器这一半是线稿"),
+      leaf("lowrez64", "LowRez64", { ...REALISTIC, line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "lowrez64" }, "写实打光，像素描边画轮廓和结构线，放到 64×64 的屏上：现代的屏、普通的 Windows 窗口边框", "LowRezJam 的规格（user 12-15「用的渲染应该是写实+像素轮廓结构」）"),
     ]),
     group("retro-module", "液晶模块和小屏", [
       leaf("lcd1602", "1602", { ...CASIO, device: "lcd1602" }, "1602 字符液晶：16 个字 × 2 行、每个字 5×8 个点，字和字之间的空玻璃不显示；画法同卡西欧", "按字分格照小黑屋、读书的 1602 模式（user 12-14「有希望争取一下1602吗」）"),
