@@ -56,8 +56,8 @@ export interface PbrShade { readonly base: number; readonly metal: number; reado
 export interface SurfaceLayer { readonly recipe: SurfaceRecipeId; readonly amount: number; readonly color: number }
 /** 环境（光与环境挂点）：涂装车间的环境配方、环境光强度、曝光、太阳方位 / 高度（度）。 */
 export interface EnvLight { readonly recipe: EnvRecipeId; readonly amount: number; readonly exposure: number; readonly sunAz: number; readonly sunEl: number }
-/** 辉光（后处理挂点）：强度、半径、上限（软削顶）、暗角。 */
-export interface BloomPost { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
+/** 辉光（后处理挂点）：强度、半径、上限（软削顶）。 */
+export interface BloomPost { readonly amount: number; readonly radius: number; readonly cap: number }
 /** 世界空间遮蔽（实验室 20 方向深度图）：强度、模型上 / 地面上的长度（场景半径 = 1）、影子边的软（0 = 硬边碎片感，剪纸的多重阴影）。 */
 export interface AoParams { readonly amount: number; readonly radius: number; readonly groundRadius: number; readonly soft: number }
 /** 面板的号（放大那一遍的着色器照它分支）：0 没有、1 CRT 电视、2 CRT 显示器、3 背光液晶、4 反射单色、5 反射彩色。 */
@@ -78,8 +78,10 @@ export interface ScreenRecipe {
   /** 单色屏只有两档（亮 / 灭）：面板这一步把每个点按亮度一刀切（真屏的点只有通电、不通电；上游漏进来的中间调不显示成灰）。 */
   readonly binary: boolean;
   readonly panel: PanelMode; readonly off: number; readonly on: number; readonly gap: number; readonly ring: boolean;
-  /** 带背光的液晶：颜色留几成、黑抬到多亮、四角暗几成（别的面板 = 1 / 0 / 0）。 */
-  readonly backlit: { readonly saturation: number; readonly black: number; readonly vignette: number };
+  /** 带背光的液晶：颜色留几成、黑抬到多亮（别的面板 = 1 / 0）。 */
+  readonly backlit: { readonly saturation: number; readonly black: number };
+  /** 屏自己的四角暗（0 = 不暗；轴上屏幕的 vignette）。 */
+  readonly vignette: number;
   readonly ghost: number;
   readonly shell: { readonly frame: number; readonly body: number; readonly depth: number; readonly corner: number; readonly cutouts: readonly { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly color: number }[] } | null;
 }

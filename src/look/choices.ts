@@ -46,7 +46,7 @@ const glowing = DEVICES.find((d) => d.fill.bloom);
 /** 设备填的七块各有哪几档（值都是文件里那一块的样子）。两色、壳、辉光的数不在这里另抄一份：取设备表里现成的。
  *  像素：「铺满（设备的像素大小）」「固定屏」不写 sizePx = 一个画面像素看上去多大照设备的（src/look/stored.ts 的 StoredPixel）。 */
 export const BLOCK_FIELDS: readonly BlockField[] = [
-  { block: "pixel", label: "像素化", choices: [
+  { block: "pixel", label: "分辨率", choices: [
     { id: "fill-device", label: "铺满 · 照屏幕的像素大小", group: "铺满", hint: "铺满画布，一个画面像素 = 模拟屏幕表里这台机器的像素大小", value: { mode: "fill" } },
     fillN(1), fillN(2), fillN(3), fillN(4), fillN(6), fillN(8),
     fixedWH("brick", 10, 20, "俄罗斯方块机"), fixedWH("lowrezjam", 64, 64, "LowRezJam"), fixedWH("casio", 128, 64, "卡西欧 fx-9860G / 9750GII"),
@@ -66,8 +66,8 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     { id: "crt_pc", label: "CRT 显示器", group: "CRT", hint: "电脑的显示器：看不见扫描线和栅格，只有柔边和亮处一圈晕", value: { kind: "crt_pc", line_doubling: false } },
     { id: "crt_pc_double", label: "CRT 显示器（每行画两遍）", group: "CRT", hint: "VGA 的 320×200 模式：一个像素上下两条扫描线、中间一道细暗缝", value: { kind: "crt_pc", line_doubling: true } },
     { id: "crt_rgb", label: "街机 CRT", group: "CRT", hint: "接红绿蓝信号：不串色，扫描线重、荫罩、四角暗", value: { kind: "crt_rgb" } },
-    { id: "backlit", label: "带背光的液晶", group: "液晶", hint: "黑不是纯黑、四角暗一成、颜色留九成多", value: { kind: "backlit", saturation: 0.92, black: 0.025, vignette: 0.1, tint: "#ffffff" } },
-    { id: "backlit_faded", label: "带背光的液晶（褪色）", group: "液晶", hint: "颜色只留三分之二，黑是真黑、四角不暗（PSP-1000 实测）", value: { kind: "backlit", saturation: 1 / 1.5, black: 0, vignette: 0, tint: "#ffffff" } },
+    { id: "backlit", label: "带背光的液晶", group: "液晶", hint: "黑不是纯黑、颜色留九成多", value: { kind: "backlit", saturation: 0.92, black: 0.025, tint: "#ffffff" } },
+    { id: "backlit_faded", label: "带背光的液晶（褪色）", group: "液晶", hint: "颜色只留三分之二，黑是真黑（PSP-1000 实测）", value: { kind: "backlit", saturation: 1 / 1.5, black: 0, tint: "#ffffff" } },
     { id: "reflective_color", label: "彩色反射屏", group: "液晶", hint: "没有背光：偏暗、偏灰、对比低", value: { kind: "reflective_color", tint: "#ccc9bd", black: 0.05 } },
     ...DEVICES.filter((d) => d.fill.panel.kind === "emissive_mono").map((d) => ({ id: `emissive-${d.id}`, label: `自己发光的单色屏（${d.name}）`, group: "发光", hint: "OLED、VFD：黑底、点自己发光", value: d.fill.panel })),
     ...mono.map((d) => ({ id: `mono-${d.id}`, label: `单色反射屏（${d.name}）`, group: "液晶", hint: "没有背光：画面的亮度 = 透光率，颜色是反光板和通电的液晶", value: d.fill.panel })),
@@ -80,9 +80,15 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     { id: "ring", label: "回字格", hint: "外框 + 空一圈 + 实心（俄罗斯方块机）；配大的像素", value: { shape: "ring", gap: 0 } },
       { id: "char5x8", label: "按字分格（5×8）", hint: "1602：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃", value: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 } },
   ] },
+  { block: "vignette", label: "四角暗", choices: [   // 屏自己的压暗（背光照不匀、显像管的玻璃）；壳的压暗归塑料壳的 depth
+    { id: "0", label: "不暗", value: 0 },
+    { id: "light", label: "一点", hint: "背光液晶（NDS）", value: 0.2 },
+    { id: "crt", label: "显像管", hint: "CRT 电视", value: 0.6 },
+    { id: "heavy", label: "很暗", hint: "四角暗一半（街机 CRT）", value: 1 },
+  ] },
   { block: "bloom", label: "辉光", choices: [
     { id: "none", label: "无", value: null },
-    ...(glowing ? [{ id: "glow", label: "辉光 + 暗角", hint: `亮的线发光、四角压暗（${glowing.name}那一份）`, value: glowing.fill.bloom }] : []),
+    ...(glowing ? [{ id: "glow", label: "辉光", hint: `亮的线发光（${glowing.name}那一份）`, value: glowing.fill.bloom }] : []),
   ] },
   { block: "ghost_seconds", label: "残影", choices: [
     { id: "0", label: "无", value: 0 },

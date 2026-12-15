@@ -32,7 +32,7 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "tint" }),
   line: Object.freeze({ edges: "silhouette_structure", edge_style: Object.freeze({ kind: "line_art", color: toHex(PALETTE.edge) }) }),
   pixel: Object.freeze({ mode: "fill", pixel_size: 1 }),
-  screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), bloom: null, ghost_seconds: 0, shell: null }),
+  screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), vignette: 0, bloom: null, ghost_seconds: 0, shell: null }),
 }) as Look;
 
 /** 「照文档」的环境还没有来处（根定义上还没有天空盒、光照）时照这个画。 */
@@ -126,7 +126,7 @@ export function compileLook(look: Look): CompiledLook {
   if (!lcd && (S.cell.shape !== "square" || S.cell.gap > 0)) gaps.push("屏幕的像素形状：只有液晶的面板画（CRT 的条纹归面板，没有面板时不画）");
   if (S.shell && S.shell.cutouts.length > MAX_CUTOUTS) gaps.push(`塑料壳：屏上盖着的只画前 ${MAX_CUTOUTS} 块`);
   const G = S.bloom;
-  const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap, vignette: G.vignette } : null;
+  const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap } : null;
   if (bloom && pixelOutline) gaps.push("线：有辉光时不画像素描边");
   if (bloom && quantize) { gaps.push("颜色：有辉光时不收档数、色深，也不抖动"); quantize = null; }
 
@@ -146,7 +146,7 @@ export function compileLook(look: Look): CompiledLook {
     post: { pixelOutline, bloom, quantize },
     screen: {
       pixelate, fixed, ratio, panel, dot: (S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono") && S.panel.dot ? hex(S.panel.dot) : null,
-      reflTint: S.panel.kind === "reflective_color" || S.panel.kind === "backlit" ? hex(S.panel.tint) : 0xffffff, reflBlack: S.panel.kind === "reflective_color" ? S.panel.black : 0, lineDoubling: S.panel.kind === "crt_pc" && S.panel.line_doubling, backlit: S.panel.kind === "backlit" ? { saturation: S.panel.saturation, black: S.panel.black, vignette: S.panel.vignette } : { saturation: 1, black: 0, vignette: 0 }, off: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.on) : 0x000000,
+      reflTint: S.panel.kind === "reflective_color" || S.panel.kind === "backlit" ? hex(S.panel.tint) : 0xffffff, reflBlack: S.panel.kind === "reflective_color" ? S.panel.black : 0, lineDoubling: S.panel.kind === "crt_pc" && S.panel.line_doubling, backlit: S.panel.kind === "backlit" ? { saturation: S.panel.saturation, black: S.panel.black } : { saturation: 1, black: 0 }, vignette: Math.max(0, Math.min(1, S.vignette)), off: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.off) : 0xffffff, on: S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono" ? hex(S.panel.on) : 0x000000,
       gap: lcd && S.cell.shape !== "ring" ? Math.max(0, Math.min(0.5, S.cell.gap)) : 0, ring: lcd && S.cell.shape === "ring", binary: (S.panel.kind === "reflective_mono" || S.panel.kind === "emissive_mono") && look.color.levels === 2, charCell: lcd && S.cell.shape === "char" ? [Math.max(1, Math.round(S.cell.char_w)), Math.max(1, Math.round(S.cell.char_h))] : null,
       ghost: Math.max(0, S.ghost_seconds), shell: S.shell ? { frame: hex(S.shell.bezel), body: hex(S.shell.body), depth: Math.max(0, Math.min(1, S.shell.depth)), corner: Math.max(0, Math.min(0.5, S.shell.corner)), cutouts: S.shell.cutouts.slice(0, MAX_CUTOUTS).map((c) => ({ x: c.x, y: c.y, w: Math.max(0, c.w), h: Math.max(0, c.h), color: hex(c.color) })) } : null,
     },

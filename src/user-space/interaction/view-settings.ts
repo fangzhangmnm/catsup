@@ -236,7 +236,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.map(said).filter(Boolean))].join(" · ") } };
   }
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
-   *  常露 = 画风、模拟屏幕、没照着画的；折着 = 渲染（光照 表面 环境 线）、屏幕（颜色：几档 色板 抖动｜像素化｜效果：面板 像素形状 辉光 残影｜塑料壳）、主题色、存成我的（同日第三轮，user 定的两半和名字）。
+   *  常露 = 画风、模拟屏幕、没照着画的；折着 = 环境、渲染（叠加层 表面 显示贴图｜▸线）、屏幕（分辨率｜▸颜色｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、主题色、存成我的。抽屉 = 能折的小话题（2026-12-15）。
    *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
   /** 配色（反射屏才有）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
   function paletteFields(stored: StoredLook): InteractionSection["fields"] {
@@ -290,19 +290,23 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       ? [{ group: VIEW_SETTINGS_GROUP, key: LINE_COLOR_KEY, def: { kind: "color", label: "线的颜色", def: es.color ?? LINE_ART_BEFORE_2_14, scope: "doc" } as OptionDef, value: es.color ?? LINE_ART_BEFORE_2_14 }] : [];
     // 环境从渲染里拆出来（user 12-15「环境从渲染里面拆出来」）：环境预设 + 它填的光照、环境两条轴；选中的那一套在「主题色」那一节
     out.push(folded("environment", "环境", [envPresetField(stored), axisField(now, AXES.find((a) => a.id === "lighting")!), axisField(now, AXES.find((a) => a.id === "environment")!)]));
-    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette" && a.id !== "lighting" && a.id !== "environment").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...lineColor] : [axisField(now, a)])]));
-    // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
-    // 只有一格的小话题不写小标题（那一格的标签就是它）
-    const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
-      ["screen-color", "颜色", [blockField(stored, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
-      ["screen-pixel", null, [blockField(stored, "pixel"), ...charFields(stored)]],
-      ["screen-panel", "效果", ["panel", "cell", "bloom", "ghost_seconds"].map((b) => blockField(stored, b))],
-      ["screen-palette", "配色", paletteFields(stored)],
-      ["screen-shell", null, [blockField(stored, "shell")]],
+    // 先后 = 显著性和知名度（user 12-15「应该是按照显著性和知名度重排吧」）；线的三格收进一个抽屉（user 12-15「其他的你也可以收一下」）
+    const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
+    const lineFields: InteractionSection["fields"] = [axis("edges"), axis("edge_style"), ...lineColor];
+    const render = folded("render", "渲染", [showOverlays, axis("surface"), showTextures, ...lineFields]);
+    out.push({ ...render, fields: render.fold!.open ? [showOverlays, axis("surface"), showTextures] : [] });
+    if (render.fold!.open) out.push({ ...folded("render-line", "线", lineFields), sub: true });
+    // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）。
+    // 分辨率常露（最常调、最有名）；颜色、塑料壳、效果各一个抽屉、默认折着，先后 = 显著性和知名度（user 12-15「应该是按照显著性和知名度重排吧」「就是壳的效果一个抽屉」「其他的你也可以收一下」）。
+    const pixelFields: InteractionSection["fields"] = [blockField(stored, "pixel"), ...charFields(stored)];
+    const drawers: readonly (readonly [string, string, InteractionSection["fields"]])[] = [
+      ["screen-color", "颜色", [blockField(stored, "tones"), axis("palette"), ditherField(now)]],
+      ["screen-shell", "塑料壳", [blockField(stored, "shell")]],
+      ["screen-effects", "效果", [...["bloom", "ghost_seconds", "vignette", "panel", "cell"].map((b) => blockField(stored, b)), ...paletteFields(stored)]],
     ];
-    const screen = folded("screen", "屏幕", topics.flatMap((t) => t[2]));
-    out.push({ ...screen, fields: [] });
-    if (screen.fold!.open) for (const [id, title, fields] of topics) out.push({ id, title, fields, items: [], note: null, sub: true });
+    const screen = folded("screen", "屏幕", [...pixelFields, ...drawers.flatMap((d) => d[2])]);
+    out.push({ ...screen, fields: screen.fold!.open ? pixelFields : [] });
+    if (screen.fold!.open) for (const [id, title, fields] of drawers) out.push({ ...folded(id, title, fields), sub: true });
     out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
       { note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null }));
     const mineNow = presets().findIndex((p) => sameValue(p.look, stored));

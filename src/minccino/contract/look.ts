@@ -122,21 +122,21 @@ export type LookPixel =
   | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size: number };   // ratio = 只定比例（手机、平板这一类）：屏 = 放得下的最大的那块 aspect（宽 ÷ 高）的矩形、居中，里面一个画面像素 = pixel_size 个 CSS 像素（1 = 原生，不降分辨率）；2026-12-14 Claude Opus 5.5（屏幕和画风工单第 27 件）
 
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
- *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；
+ *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩）；
  *  crt_pc = CRT 电脑显示器（红绿蓝分开的信号、点距细：看不见扫描线和栅格，只有柔边、亮处一圈晕；line_doubling = 显卡把每一行画面送两遍（VGA 的 320×200 模式），一个像素上下两条扫描线、中间一道细暗缝）；
- *  crt_rgb = 接红绿蓝信号的 CRT（街机的显示器）：不串色，扫描线重、荫罩、四角暗；
- *  backlit = 带背光的液晶：saturation = 颜色留几成（1 = 不褪，PSP-1000 实测要提 1.5 倍才对，所以它是 1/1.5），black = 黑抬到多亮（0 = 真黑，0–1），vignette = 背光四角暗几成（0 = 不暗），tint = 背光白点的偏色（画面的颜色乘它；#ffffff = 不偏）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）：tint = 反光板的偏色（画面的颜色乘它），black = 黑抬到多亮（0–1）；
+ *  crt_rgb = 接红绿蓝信号的 CRT（街机的显示器）：不串色，扫描线重、荫罩；
+ *  backlit = 带背光的液晶：saturation = 颜色留几成（1 = 不褪，PSP-1000 实测要提 1.5 倍才对，所以它是 1/1.5），black = 黑抬到多亮（0 = 真黑，0–1），tint = 背光白点的偏色（画面的颜色乘它；#ffffff = 不偏）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）：tint = 反光板的偏色（画面的颜色乘它），black = 黑抬到多亮（0–1）；
  *  reflective_mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板，点和点之间的玻璃），on = 通电到底的颜色，dot = 没亮的点自己的颜色（12864 那种点看得出来；null = 和玻璃一样）；画面的亮度 = 透光率。 */
 export type LookPanel =
-  | { readonly kind: "none" } | { readonly kind: "crt_tv" } | { readonly kind: "crt_pc"; readonly line_doubling: boolean } | { readonly kind: "crt_rgb" } | { readonly kind: "backlit"; readonly saturation: number; readonly black: number; readonly vignette: number; readonly tint: LookColor } | { readonly kind: "reflective_color"; readonly tint: LookColor; readonly black: number }
+  | { readonly kind: "none" } | { readonly kind: "crt_tv" } | { readonly kind: "crt_pc"; readonly line_doubling: boolean } | { readonly kind: "crt_rgb" } | { readonly kind: "backlit"; readonly saturation: number; readonly black: number; readonly tint: LookColor } | { readonly kind: "reflective_color"; readonly tint: LookColor; readonly black: number }
   | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot: LookColor | null }
   | { readonly kind: "emissive_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot: LookColor | null };   // 自己发光的单色屏（OLED、VFD）：off = 关着的黑玻璃，on = 点亮的颜色，dot = 没亮的点；没有反射屏的影子和室内光
 /** 像素形状（液晶的面板才画；CRT 的条纹归面板自己）：square = 方格，gap = 像素之间的缝占一格的比例（0 = 没有缝）；
  *  ring = 回字格（外框 + 空一圈 + 实心，俄罗斯方块机；没点亮的格子也淡淡印着），不看 gap。 */
 export type LookCell = { readonly shape: "square" | "ring"; readonly gap: number }
   | { readonly shape: "char"; readonly gap: number; readonly char_w: number; readonly char_h: number };   // char = 按字分格（1602）：每 char_w × char_h 个点一个字，字和字之间、行和行之间空一个点的位置（那里没有点，只露玻璃）；点和点之间照样有 gap 的缝
-/** 辉光：强度、半径（画面高度的比例）、上限（软削顶）、暗角（0 = 没有；四角往里压暗）。 */
-export interface LookGlow { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
+/** 辉光：强度、半径（画面高度的比例）、上限（软削顶）。四角暗不归辉光（屏幕的 vignette）。 */
+export interface LookGlow { readonly amount: number; readonly radius: number; readonly cap: number }
 /** 塑料壳（固定屏 = 屏外面那一圈；铺满 = 画板边缘往里一圈细边：画面取扣掉四边各 4 CSS 像素后放得下的整格、居中，余下是下陷框、最外 1 像素斜面）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
  *  depth = 屏嵌得多深（0–1）：屏里四边往里压暗多少照它（0 = 和壳齐平、不压暗）；反射屏的窗框在上沿、左沿投的影子也照它加宽加深。圆角不管压暗。CRT 那一圈黑玻璃是面板的样子，不归它。 */
 export interface LookShell { readonly bezel: LookColor; readonly body: LookColor; readonly depth: number;
@@ -146,10 +146,13 @@ export interface LookShell { readonly bezel: LookColor; readonly body: LookColor
   readonly cutouts: readonly LookCutout[] }
 /** 屏上盖着的一块：x、y = 中心在屏上的位置（0–1，左上是 0, 0），w、h = 宽高占屏宽、屏高的比例；color = 它的颜色（刘海、挖孔 = 黑，底部横条 = 浅灰）。引擎最多画四块，多的说一句。 */
 export interface LookCutout { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly color: LookColor }
-/** 屏幕 = 画面像素变成画板上的图的那一半：面板、像素形状、辉光（null = 没有）、残影（衰减到 1/e 的秒数，0 = 没有；液晶两头一样慢，CRT 只有亮的那头慢慢暗下去）、塑料壳（null = 没有）。 */
+/** 屏幕 = 画面像素变成画板上的图的那一半：面板、像素形状、四角暗、辉光（null = 没有）、残影（衰减到 1/e 的秒数，0 = 没有；液晶两头一样慢，CRT 只有亮的那头慢慢暗下去）、塑料壳（null = 没有）。
+ *  四角暗（vignette）= 屏自己的压暗（背光照不匀、显像管的玻璃）：0 = 不暗，1 = 四角暗一半；照屏的那块矩形算、在线性光里压，每种面板都一样（2026-12-15 把带背光液晶的、辉光的、CRT 写死的三处并成这一格，user「整理方案 tentative，做」）。
+ *  壳的压暗（屏嵌在机身里、窗框投影子）是另一种，归壳的 depth。 */
 export interface LookScreen {
   readonly panel: LookPanel;
   readonly cell: LookCell;
+  readonly vignette: number;
   readonly bloom: LookGlow | null;
   readonly ghost_seconds: number;
   readonly shell: LookShell | null;

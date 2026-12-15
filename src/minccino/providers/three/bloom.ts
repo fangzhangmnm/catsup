@@ -25,7 +25,7 @@ const BLUR_FS = /* glsl */`
   }`;
 const COMPOSITE_FS = /* glsl */`
   precision highp float;
-  uniform sampler2D uColor, uB0, uB1, uB2, uB3; uniform float uBloom, uVignette, uGlowCap; uniform vec2 uDst;
+  uniform sampler2D uColor, uB0, uB1, uB2, uB3; uniform float uBloom, uGlowCap; uniform vec2 uDst;
   layout(location = 0) out vec4 oColor;
   void main() {
     vec2 uv = gl_FragCoord.xy / uDst;
@@ -35,11 +35,10 @@ const COMPOSITE_FS = /* glsl */`
     float m = max(max(b.r, b.g), b.b);
     if (m > 1e-4) b *= uGlowCap * tanh(m / uGlowCap) / m;   // 辉光上限：软削顶，只压最亮的那一截
     c += b;
-    c *= 1.0 - uVignette * smoothstep(0.45, 1.35, length(uv * 2.0 - 1.0));
     oColor = vec4(c, 1.0);
   }`;
 
-export interface BloomParams { readonly amount: number; readonly radius: number; readonly cap: number; readonly vignette: number }
+export interface BloomParams { readonly amount: number; readonly radius: number; readonly cap: number }
 
 export class Bloom {
   /** 辉光图（render3 往里画）：小图尺寸、半精度、自己的深度（被挡住的线不发光）。 */
@@ -54,7 +53,7 @@ export class Bloom {
     const mk = (fs: string, uniforms: Record<string, { value: unknown }>): any => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false });
     this.down = mk(DOWN_FS, { uSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uDst: { value: new THREE.Vector2() } });
     this.blur = mk(BLUR_FS, { uSrc: { value: null }, uDir: { value: new THREE.Vector2() }, uDst: { value: new THREE.Vector2() } });
-    this.comp = mk(COMPOSITE_FS, { uColor: { value: null }, uB0: { value: null }, uB1: { value: null }, uB2: { value: null }, uB3: { value: null }, uBloom: { value: 1 }, uVignette: { value: 0 }, uGlowCap: { value: 2 }, uDst: { value: new THREE.Vector2() } });
+    this.comp = mk(COMPOSITE_FS, { uColor: { value: null }, uB0: { value: null }, uB1: { value: null }, uB2: { value: null }, uB3: { value: null }, uBloom: { value: 1 }, uGlowCap: { value: 2 }, uDst: { value: new THREE.Vector2() } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.down);
     this.quad.frustumCulled = false; this.scene.add(this.quad);
   }
@@ -83,7 +82,7 @@ export class Bloom {
     }
     const c = this.comp.uniforms;
     c.uColor.value = color; this.levels.forEach((L, i) => { c[`uB${i}`].value = L.a.texture; });
-    c.uBloom.value = p.amount; c.uVignette.value = p.vignette; c.uGlowCap.value = p.cap; c.uDst.value.set(this.w, this.h);
+    c.uBloom.value = p.amount; c.uGlowCap.value = p.cap; c.uDst.value.set(this.w, this.h);
     this.pass(renderer, this.comp, target);
   }
   /** 显存（血槽位）：辉光图 8 字节 / 像素（半精度 RGBA）+ 深度 4 + 四级 × 2 张。 */

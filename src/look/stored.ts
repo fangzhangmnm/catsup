@@ -13,7 +13,7 @@
 //   不写 preset 的（这之前存的文件、「我存的」以前存的）照旧每一格都写着，照原样读；不猜它以前是哪个模板。
 // 谁填哪几格（一格取值的先后 = 文件写了的 → 画风模板写了的 → 屏幕模板的）：
 //   · 画风模板（入口树的叶子 src/look/tree.ts）填 TEMPLATE_SLOTS，也可以写屏幕的几块（像素描边写了像素多大）。
-//   · 设备（src/look/devices.ts 的设备表）填 DEVICE_BLOCKS 那七块：tones（能显示几档、色深）、pixel、panel、cell、bloom、ghost_seconds、shell。
+//   · 设备（src/look/devices.ts 的设备表）填 DEVICE_BLOCKS 那八块：tones（能显示几档、色深）、pixel、panel、cell、vignette、bloom、ghost_seconds、shell。
 //     文件里这七块每一块要么不写（= 跟设备，设备表改了跟着变），要么写自己的值（= 覆盖，之后不跟）。
 //   · 光照、表面、环境、线、选中的那一套、色板和抖动、屏幕模板的名字：画风模板填，屏幕模板不管。
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
@@ -65,22 +65,24 @@ export interface StoredLook {
   /** 屏幕的配色预设（src/look/palettes.ts 的 id）：写了 = 面板的颜色照这张表填（表改了跟着变）；自己填的颜色写在 panel 里、不写它（= 自定义）。look 子模块 2.6.0 加的。 */
   readonly panel_palette?: string;
   readonly cell?: LookCell;
+  /** 屏自己的四角暗（0 = 不暗；look 子模块 2.17.0 加的，这之前存的带背光液晶、辉光里那一格退役：读的时候不理）。 */
+  readonly vignette?: number;
   readonly bloom?: LookGlow | null;
   readonly ghost_seconds?: number;
   readonly shell?: DeviceShell | null;
 }
 /** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
-export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" } | { kind: "reflective_mono" } | { kind: "reflective_color" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly vignette?: number; readonly tint?: LookColor }   // tint 不写 = #ffffff（look 子模块 2.10.0 以前没有这一格，那时不偏色）
+export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" } | { kind: "reflective_mono" } | { kind: "reflective_color" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly tint?: LookColor }   // tint 不写 = #ffffff（look 子模块 2.10.0 以前没有这一格，那时不偏色）
 
   | { readonly kind: "reflective_mono"; readonly off: LookColor; readonly on: LookColor; readonly dot?: LookColor | null }   // dot 不写 = null（没亮的点和玻璃一样；look 子模块 2.5.0 以前没有这一格）
   | { readonly kind: "reflective_color"; readonly tint?: LookColor; readonly black?: number }   // 不写 = 2.5.0 以前写死在着色器里的 #ccc9bd / 0.05
   | { readonly kind: "crt_pc"; readonly line_doubling?: boolean };   // line_doubling 不写 = 不画两遍（look 子模块 2.4.0 以前没有这一格，那时也不画两遍）
-/** 2.3.0 的程序画带背光的液晶时写死的三个数（2026-12-14 之前的 screen-pixel.ts）。 */
-export const BACKLIT_2_3 = { saturation: 0.92, black: 0.025, vignette: 0.1 } as const;
+/** 2.3.0 的程序画带背光的液晶时写死的两个数（2026-12-14 之前的 screen-pixel.ts；那时的第三个数四角暗 2.17.0 搬去屏幕的 vignette）。 */
+export const BACKLIT_2_3 = { saturation: 0.92, black: 0.025 } as const;
 const panelOf = (p: StoredPanel): LookPanel => p.kind === "reflective_mono" ? { kind: "reflective_mono", off: p.off, on: p.on, dot: p.dot ?? null }
   : p.kind === "reflective_color" ? { kind: "reflective_color", tint: p.tint ?? "#ccc9bd", black: p.black ?? 0.05 }
   : p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
-  : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, vignette: p.vignette ?? BACKLIT_2_3.vignette, tint: p.tint ?? "#ffffff" };
+  : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, tint: p.tint ?? "#ffffff" };
 /** 画风模板填的几格（文件里的键）。 */
 export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device", "environment_preset"] as const;
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
@@ -168,8 +170,8 @@ export function fillTemplate(s: StoredLook): { readonly filled: FilledLook; read
   return { filled: o as unknown as FilledLook, notes };
 }
 
-/** 设备填的七块的名字（文件里的键）。 */
-export const DEVICE_BLOCKS = ["tones", "pixel", "panel", "cell", "bloom", "ghost_seconds", "shell"] as const;
+/** 设备填的八块的名字（文件里的键）。 */
+export const DEVICE_BLOCKS = ["tones", "pixel", "panel", "cell", "vignette", "bloom", "ghost_seconds", "shell"] as const;
 export type DeviceBlock = typeof DEVICE_BLOCKS[number];
 /** 这一份画风里自己写了值、不跟屏幕模板的是哪几块（只看文件里写的；画风模板写了的那几块算模板的，见 blockFollowed）。 */
 export const overriddenBlocks = (s: StoredLook): DeviceBlock[] => DEVICE_BLOCKS.filter((b) => has(s, b));
@@ -200,14 +202,16 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: 1 },   // 色阶量化曲线不在画风里：交给引擎之前 withQuantCurve 填（视图的 quant_curve）
     pixel,
     screen: {
-      panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell,
-      bloom: s.bloom !== undefined ? s.bloom : d.bloom,
+      panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell, vignette: s.vignette ?? d.vignette,
+      bloom: glowOf(s.bloom !== undefined ? s.bloom : d.bloom),
       ghost_seconds: s.ghost_seconds ?? d.ghost_seconds,
       shell: shellOf(s.shell !== undefined ? s.shell : d.shell),
     },
   };
   return { look, notes };
 }
+/** 辉光：只取三格（2.17.0 以前存的还带着暗角 vignette，退役了，不理）。 */
+const glowOf = (g: LookGlow | null): LookGlow | null => g ? { amount: g.amount, radius: g.radius, cap: g.cap } : null;
 /** 壳：圆角、盖着的几块不写 = 方的、什么都不盖（2.8.0 以前存的壳就是这个样子）。 */
 const shellOf = (s: DeviceShell | null): LookShell | null => s ? { bezel: s.bezel, body: s.body, depth: s.depth, corner: s.corner ?? 0, cutouts: s.cutouts ?? [] } : null;
 /** 同一份存的画风只填一次（总接线每帧拿它交给引擎：同一个对象 = 同一份值）。 */

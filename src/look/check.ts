@@ -61,11 +61,11 @@ function pixel(v: unknown): boolean {
 }
 const PANELS: ReadonlySet<unknown> = new Set(["none", "crt_tv", "crt_pc", "crt_rgb", "backlit", "reflective_color"]);
 const frac = (x: unknown): boolean => num(x) && (x as number) >= 0 && (x as number) <= 1;
-/** 带背光的液晶的三格（look 子模块 2.4.0 加的）：都写或者都不写；偏色 tint（2.10.0 加的）可以单独不写；不写 = 2.3.0 存的，那时的程序照 0.92 / 0.025 / 0.1 画（src/look/stored.ts 的 BACKLIT_2_3）。 */
-const backlit = (v: Record<string, unknown>): boolean => (v.tint === undefined || colors(v, "tint")) && ((v.saturation === undefined && v.black === undefined && v.vignette === undefined) || (num(v.saturation) && (v.saturation as number) >= 0 && frac(v.black) && frac(v.vignette)));
+/** 带背光的液晶的两格（look 子模块 2.4.0 加的）：都写或者都不写；偏色 tint（2.10.0 加的）可以单独不写；不写 = 2.3.0 存的，那时的程序照 0.92 / 0.025 画（src/look/stored.ts 的 BACKLIT_2_3）。2.17.0 以前还有一格四角暗 vignette，退役了，读的时候不理。 */
+const backlit = (v: Record<string, unknown>): boolean => (v.tint === undefined || colors(v, "tint")) && ((v.saturation === undefined && v.black === undefined) || (num(v.saturation) && (v.saturation as number) >= 0 && frac(v.black)));
 const panel = (v: unknown): boolean => obj(v) && ((PANELS.has(v.kind) && (v.kind !== "backlit" || backlit(v)) && (v.kind !== "crt_pc" || v.line_doubling === undefined || typeof v.line_doubling === "boolean") && (v.kind !== "reflective_color" || ((v.tint === undefined || colors(v, "tint")) && (v.black === undefined || frac(v.black))))) || ((v.kind === "reflective_mono" || v.kind === "emissive_mono") && colors(v, "off", "on") && (v.dot === undefined || v.dot === null || colors(v, "dot"))));
 const cell = (v: unknown): boolean => obj(v) && num(v.gap) && v.gap >= 0 && (v.shape === "square" || v.shape === "ring" || (v.shape === "char" && nums(v, "char_w", "char_h") && (v.char_w as number) >= 1 && (v.char_h as number) >= 1));
-const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount", "radius", "cap", "vignette"));
+const glow = (v: unknown): boolean => orNull(v, (g) => obj(g) && nums(g, "amount", "radius", "cap"));   // 2.17.0 以前还有暗角 vignette，退役了，不理
 const cutout = (c: unknown): boolean => obj(c) && nums(c, "x", "y", "w", "h") && color(c.color);
 const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bezel", "body") && num(x.depth)
   && (x.corner === undefined || (num(x.corner) && (x.corner as number) >= 0)) && (x.cutouts === undefined || (Array.isArray(x.cutouts) && x.cutouts.every(cutout))));   // corner、cutouts 不写 = 方的、什么都不盖（look 子模块 2.9.0 加的）
@@ -86,7 +86,7 @@ export function isStoredLook(v: unknown): v is StoredLook {
   const envSlot = v.environment_preset === undefined ? slot : part;   // 写了环境预设：光照、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
   return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset))
     && envSlot(v.lighting, lighting) && slot(v.surface, surface) && envSlot(v.environment, environment) && slot(v.line, line) && envSlot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
-    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);
+    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.vignette, frac) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);
 }
 
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */

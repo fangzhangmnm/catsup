@@ -112,7 +112,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
       "CatsUp 自己的（Opus 2026-10-29）：线稿 + 平涂纸面 + 描边那遍最后两色量化（中间调用 4×4 Bayer 网点）"),
   ]),
   group("retro", "retro", [
-    leaf("lowrez64", "LowRez64", { ...REALISTIC, line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "none", pixel: { mode: "fixed", width: 64, height: 64 } }, "写实打光，像素描边画轮廓和结构线，画面只有 64×64；不模拟屏幕，就是普通的屏、像素大", "LowRezJam 的规格（user 12-15「用的渲染应该是写实+像素轮廓结构」「只要一个low rez64，就放复古，但是就是普通的，没有屏幕模拟」）"),
+    leaf("lowrez64", "LowRez64", { ...PIXEL_OUTLINE, pixel: { mode: "fixed", width: 64, height: 64 } }, "像素描边那一套（平涂、描轮廓和结构线），画面只有 64×64；不模拟屏幕，就是普通的屏、像素大", "LowRezJam 的规格（user 12-15「只要一个low rez64，就放复古，但是就是普通的，没有屏幕模拟」「low rez 64用像素描边试一下」）"),
     group("retro-console", "游戏机和掌机", [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，不画线；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
       leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，描轮廓和结构线（最深色；12-15 起，之前只描轮廓）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
