@@ -212,22 +212,22 @@ const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>, cloud: OceanPale
               float age = (k1 - pphi) / (k1 - k0);                                 // 0 = 刚发射（头）、1 = 最老（尾）
               float seed = i * 1.37 + float(em) * 91.7;
               if (h1(seed + 3.3) < age * age * 0.85) continue;                     // 越老掉得越多（散掉）
-              float sep = mix(0.007, 0.012, age);                                  // 两条尾迹离中线多远
+              float sep = mix(0.0025, 0.016, age);                                 // 两条尾迹离中线多远：头上挨在一起（中心只差约一像素），往尾巴和宽度一起发散（user 12-15「两个筷子的间距……像是两架飞机并排飞，宽度间距也会发散的吧」）
               float jit = (h1(seed + 7.1) - 0.5) * mix(0.0, 0.016, age);           // 越老抖得越开
               float rad = max(size * mix(0.0045, 0.018, age) * (0.8 + 0.4 * h1(seed + 1.9)), 0.005);   // 半径下限 0.005 弧度 = 直径约 2 像素（user「最小2像素」）
               vec2 dp = vec2(kphi - pphi - (h1(seed + 5.5) - 0.5) * SP, ks - side * sep - jit);
               float q = length(dp) / rad;
               if (q < 1.0) {
-                float a = mix(0.85, 0.3, age) * (1.0 - q * q);                     // 一团的不透明度：越老越淡、边缘软
+                float a = mix(0.85, 0.3, age) * (1.0 - q * q) * smoothstep(0.0, 0.06, age);   // 一团的不透明度：越老越淡、边缘软；最前面一小段从 0 升上来，头收成一个尖（user「最后应该是收一个点」）
                 A = A + a * (1.0 - A);
               }
             }
           }
           if (A > 0.0) {
             vec3 comp = mix(c, vec3(1.0), A);                                      // 合成：天色往白里合
-            vec3 pal[4] = vec3[4](c, ${glslRgb(cloud[2])}, ${glslRgb(cloud[1])}, ${glslRgb(cloud[0])});   // 天色 + 云的暗面、中间、受光
+            vec3 pal[3] = vec3[3](c, ${glslRgb(cloud[2])}, ${glslRgb(cloud[0])});   // 天色 + 云的暗面、受光；不用中间色（和受光白太像，两种白交替很碎；user「关键是两种白的问题」）
             vec3 bestc = c; float bd = 1e9;
-            for (int m = 0; m < 4; m++) { vec3 e3 = comp - pal[m]; float dd = dot(e3, e3); if (dd < bd) { bd = dd; bestc = pal[m]; } }
+            for (int m = 0; m < 3; m++) { vec3 e3 = comp - pal[m]; float dd = dot(e3, e3); if (dd < bd) { bd = dd; bestc = pal[m]; } }
             c = bestc;                                                             // 映射到色板里最近的一格
           }
         }
