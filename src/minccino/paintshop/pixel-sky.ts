@@ -163,8 +163,10 @@ const patternGlsl = (pat: OceanPattern): string => "glsl" in pat ? pat.glsl : /*
       ivec2 t = ivec2(q.x & 15, q.y & 15);
       return ((WAVE_W[t.y] >> t.x) & 1) == 1 ? 2 : ((WAVE_L[t.y] >> t.x) & 1) == 1 ? 1 : ((WAVE_D[t.y] >> t.x) & 1) == 1 ? 3 : 0;
     }`;
-export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = "envPixelOcean"): EnvRecipe => oceanFrom(Array.isArray(pattern) ? { tile: pattern as OceanTile } : pattern as OceanPattern, size, fn);
-const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
+/** 海面 mipmap 的放大：axis = 按一个像素盖住的海面哪个方向量（max = 沿视线、min = 横向），power = α（放大倍数 = 盖住几格的 α 次方）。 */
+export interface OceanMip { readonly axis: "max" | "min"; readonly power: number }
+export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = "envPixelOcean", mip: OceanMip = { axis: "max", power: 1 }): EnvRecipe => oceanFrom(Array.isArray(pattern) ? { tile: pattern as OceanTile } : pattern as OceanPattern, size, fn, mip);
+const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip): EnvRecipe => ({
   kind: "env", name: "像素 · 深蓝的海路", source: "天抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路那种深蓝开阔的水面画（user 12-15「先抄草原的，然后看一下海的细节怎么办，体现出深蓝广阔的宝可梦感」）", fn, pixel: true,
   glsl: COMMON + patternGlsl(pat) + /* glsl */`
   vec3 ${fn}(vec3 d, vec3 sunDir) {
@@ -189,8 +191,11 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
     // mipmap：不平均、不抖动。远处还是同一块图块、照样最近邻，只是图块在海面上跟着距离放大，
     // 让一个图块像素在屏幕上约等于 0.9 个像素；放大按 1.25 倍一档（不是 1/2 一档），一档和一档之间变化小
     // （user 12-15「mipmap换一个思路，不放缩……同比例或者稍微缩一点点的，而不是缩1/2的，然后Nearest的mipmap缩」）。
-    float texel = ${(size / 16).toFixed(5)}, fp = max(fwG.x, fwG.y) / texel;     // 一个屏幕像素盖住几个图块像素
-    float level = fp <= 0.9 ? 0.0 : ceil(log(fp / 0.9) / log(1.25));
+    // 放大倍数 = (盖住几格 ÷ 0.9) 的 α 次方：盖住几格沿视线方向随 r² 涨，α = 1 = 平方律（一道浪在屏幕上的高度几乎不再变小），
+    // α < 1 = 远处的浪仍然一点点变小、留着透视，但不会小到碎（user 12-15「波长长得太快，你这个算法波浪的大小是什么幂律的？也许换一个数学」）。
+    float texel = ${(size / 16).toFixed(5)}, fp = ${mip.axis === "min" ? "min(fwG.x, fwG.y)" : "max(fwG.x, fwG.y)"} / texel;   // 一个屏幕像素盖住几个图块像素
+    float grow = pow(max(fp / 0.9, 1.0), ${mip.power.toFixed(3)});
+    float level = grow <= 1.0 ? 0.0 : ceil(log(grow) / log(1.25));
     int w = wave(ivec2(floor(gAll / (texel * pow(1.25, level)))));
     if (w == 2) c = rgb(232, 244, 255); else if (w == 1) c = rgb(120, 168, 248); else if (w == 3) c = c * 0.86; else if (w == 4) c = mix(c, rgb(120, 168, 248), 0.3);
     return c;
