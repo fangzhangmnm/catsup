@@ -89,6 +89,7 @@ import "./workpiece-view-imports-guard.test.ts";   // 第六刀第五段：工�
 import "./minccino-guard.test.ts";  // Minccino 引擎边界：three 围栏棘轮 / 引擎零 three 零 DOM 不认识编辑器 / pass 不判设备 / frame graph 规划器（Tron 第一刀步 2，2026-10-29 Fable）
 import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放槽表 / 翻译只写一次 / 管线 reads 守卫）+ 预算核对（步 7 / 8，2026-10-29 Fable）
 import "./look-axes.test.ts";   // 画风工单第 2 刀：七条轴 → 引擎的旋钮、入口树的叶子、文件里的检查（前身 = minccino-preset.test.ts，大刀第三十三刀从 run-old.mjs 挪来；2026-12-10 Opus）
+import "./look-partial-cells.test.ts";   // 画风只记改了的参数：只留不一样的参数、叠回去读（屏幕和画风工单第 60 件；2026-12-15 Opus）
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）
 import "./kernel-cancel-and-keys.test.ts";   // 交互内核：取消的先后、右键页开着时按快捷键（输入模块施工单第 21 刀，2026-12-11 Opus）

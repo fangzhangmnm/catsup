@@ -23,8 +23,7 @@ import { LOOK, LOOK_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY } fro
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
-import { ENV_RECIPES } from "../../minccino/index.ts";
-import { ENVIRONMENTS, ENV_BLOCKS, environmentName } from "../../look/environments.ts";
+import { ENVIRONMENTS, ENV_BLOCKS, environmentName, skyName } from "../../look/environments.ts";
 import { minimizeLook, LINE_ART_BEFORE_2_14, CREASE_BEFORE_2_8, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
@@ -84,7 +83,7 @@ function axisSaid(a: AxisId, v: unknown): string {
       const k = JSON.stringify(v), e = ENVIRONMENTS.find((p) => JSON.stringify(p.fill.environment) === k);
       if (e) return e.name;
       const sky = x!.sky as { recipe: string } | null;
-      return sky ? (ENV_RECIPES as Record<string, { name: string }>)[sky.recipe]?.name ?? sky.recipe : `纯色 ${String(x!.background)}`;
+      return sky ? skyName(sky.recipe) : `纯色 ${String(x!.background)}`;
     }
     case "edges": return EDGES_SAID[v as FilledLook["line"]["edges"]];
     case "edge_style": { const k = (v as FilledLook["line"]["edge_style"]).kind; return k === "line_art" ? "线稿" : k === "pixel_outline" ? "像素描边" : "发光"; }
