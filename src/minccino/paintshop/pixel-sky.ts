@@ -139,9 +139,20 @@ export const OCEAN_TILE_DASHES: OceanTile = [
 const tileMask = (tile: OceanTile, ch: string): string => tile.map((row) => [...row].reduce((m, c, x) => (c === ch ? m | (1 << x) : m), 0)).join(", ");
 /** 照一块图块做「海」的配方：天抄启程的草原，海面上平铺这块图块（mode 5 那种平面贴图：跟着透视走、最近邻取样）。
  *  size = 一块图块在海面上多大（眼睛离海面 1）。 */
-export const oceanRecipe = (tile: OceanTile, size = 1.5, fn = "envPixelOcean"): EnvRecipe => ({
+/** 海面的花纹：一块图块平铺，或者一段 GLSL（\`int wave(ivec2 q)\`：q = 海面上的第几个像素，整片连续；交 0 = 透明、1 = 浅蓝、2 = 白、3 = 深一档）。 */
+export type OceanPattern = { readonly tile: OceanTile } | { readonly glsl: string };
+const patternGlsl = (pat: OceanPattern): string => "glsl" in pat ? pat.glsl : /* glsl */`
+    const int WAVE_L[16] = int[16](${tileMask(pat.tile, "L")});
+    const int WAVE_W[16] = int[16](${tileMask(pat.tile, "W")});
+    const int WAVE_D[16] = int[16](${tileMask(pat.tile, "D")});
+    int wave(ivec2 q) {
+      ivec2 t = ivec2(q.x & 15, q.y & 15);
+      return ((WAVE_W[t.y] >> t.x) & 1) == 1 ? 2 : ((WAVE_L[t.y] >> t.x) & 1) == 1 ? 1 : ((WAVE_D[t.y] >> t.x) & 1) == 1 ? 3 : 0;
+    }`;
+export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = "envPixelOcean"): EnvRecipe => oceanFrom(Array.isArray(pattern) ? { tile: pattern as OceanTile } : pattern as OceanPattern, size, fn);
+const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
   kind: "env", name: "像素 · 深蓝的海路", source: "天抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路那种深蓝开阔的水面画（user 12-15「先抄草原的，然后看一下海的细节怎么办，体现出深蓝广阔的宝可梦感」）", fn, pixel: true,
-  glsl: COMMON + /* glsl */`
+  glsl: COMMON + patternGlsl(pat) + /* glsl */`
   vec3 ${fn}(vec3 d, vec3 sunDir) {
     float az = atan(d.z, d.x), e = asin(clamp(d.y, -1.0, 1.0));
     vec2 p = vec2(az, e);
@@ -159,18 +170,23 @@ export const oceanRecipe = (tile: OceanTile, size = 1.5, fn = "envPixelOcean"): 
       if (sp > 0.94) c = rgb(184, 216, 248);
       return c;
     }
-    // 浪花 = 一块 16×16 的图块平铺在海面上；一行一个位掩码，第 x 位 = 第 x 列
-    const int WAVE_L[16] = int[16](${tileMask(tile, "L")});
-    const int WAVE_W[16] = int[16](${tileMask(tile, "W")});
-    const int WAVE_D[16] = int[16](${tileMask(tile, "D")});
+    // 海面的花纹：海面上按 size / 16 一格取整（mode 5 那种平面贴图：跟着透视走、最近邻取样）
     vec2 g = d.xz / max(b, 1e-4);
-    if (length(g) < 14.0) {                                                         // 再远一格图块不到一个像素，就不贴
-      ivec2 t = ivec2(floor(fract(g / ${size.toFixed(4)}) * 16.0));
-      if (((WAVE_W[t.y] >> t.x) & 1) == 1) c = rgb(232, 244, 255);
-      else if (((WAVE_L[t.y] >> t.x) & 1) == 1) c = rgb(120, 168, 248);
-      else if (((WAVE_D[t.y] >> t.x) & 1) == 1) c = c * 0.86;
+    if (length(g) < 14.0) {                                                         // 再远一格不到一个像素，就不画
+      int w = wave(ivec2(floor(g / ${(size / 16).toFixed(5)})));
+      if (w == 2) c = rgb(232, 244, 255); else if (w == 1) c = rgb(120, 168, 248); else if (w == 3) c = c * 0.86;
     }
     return c;
   }`,
 });
+/** 连续的水纹（照宝可梦地图上的水：一道道浅一档的细线，形状是 y = x + sin x 那种一段平一段陡的斜 S，整片连续；user 12-15「宝可梦那种是连续的」
+ *  「关键是y=x+sinx大概这样（但是xy对称的）」）。u = x + y、v = y − x：一族等距的线 v = A·sin(2πu/λ) + n·P；x、y 对调 = 这一族平移半个周期，所以 x y 对称。
+ *  线一格粗：这一格和右边、下边的邻格隔着一条线就点亮（线永远连着）。 */
+export const oceanWaves = (A: number, lambda: number, P: number): OceanPattern => ({ glsl: /* glsl */`
+    float waveF(vec2 q) { return (q.y - q.x) - ${A.toFixed(3)} * sin(6.2831853 * (q.x + q.y) / ${lambda.toFixed(3)}); }
+    int wave(ivec2 qi) {
+      vec2 q = vec2(qi);
+      float n0 = floor(waveF(q) / ${P.toFixed(3)});
+      return (n0 != floor(waveF(q + vec2(1.0, 0.0)) / ${P.toFixed(3)}) || n0 != floor(waveF(q + vec2(0.0, 1.0)) / ${P.toFixed(3)})) ? 1 : 0;
+    }` });
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(OCEAN_TILE_DASHES);
