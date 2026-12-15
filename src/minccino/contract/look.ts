@@ -90,6 +90,10 @@ export interface LookColorAxis {
   readonly levels: number | null;
   readonly bits_per_channel: number | null;
   readonly dither: "none" | "ordered_4x4" | "n64";
+  /** 量化曲线（2026-12-14，user：「二值化的屏幕加一个独立的二值化阈值，这样的话碰到比较暗的场景也可以修」）：量化之前先对亮度做伽马，决定画面落到哪一档；
+   *  1 = 不动，小于 1 = 提亮暗部；"auto" = 每一帧照画面自己挑（两档 = 大津法的阈值，多档 = 亮度的中位数，都换成落到正中间的伽马）。只在有档数、色深限制、色板的时候起作用；
+   *  和屏幕面板的伽马不是一回事（那是量化之后每一档在屏上多亮）。 */
+  readonly curve: number | "auto";
 }
 
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。

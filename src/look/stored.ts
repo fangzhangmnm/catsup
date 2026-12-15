@@ -45,7 +45,7 @@ export interface StoredLook {
   readonly line?: LookLine;
   readonly marks?: LookMarks;
   /** 颜色轴里画风自己的那一半：色板、抖动。 */
-  readonly color?: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"] };
+  readonly color?: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"]; /** 色阶量化曲线：不写 = 1（不动；look 子模块 2.6.0 以前没有这一格）。 */ readonly curve?: LookColorAxis["curve"] };
   /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
   readonly device?: string;
   // ---- 设备填的七块：不写 = 跟设备 ----
@@ -128,7 +128,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1, fit: false };
   const look: Look = {
     lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: s.line, marks: s.marks,
-    color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither },
+    color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: s.color.curve ?? 1 },
     pixel,
     screen: {
       panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell,

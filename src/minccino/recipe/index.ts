@@ -12,7 +12,7 @@ export { type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
 /** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
 /** 量化（后处理挂点，描边那一遍的末尾）：画面的亮度按「暗 → 亮」这一段归一，落到 levels 档上（2 = 两色），每档 = 暗和亮之间的一个颜色；
  *  dither = 档与档之间用 4×4 有序抖动过渡（false = 按最近的一档硬切）；bits = 最后每通道再收到几位（null = 不收）。levels = null = 只收位数。 */
-export interface QuantizePost { readonly levels: number | null; readonly dark: number; readonly light: number; readonly dither: boolean; readonly bits: number | null }
+export interface QuantizePost { readonly levels: number | null; readonly dark: number; readonly light: number; readonly dither: boolean; readonly bits: number | null; /** 量化曲线：伽马（1 = 不动）或者每一帧自己挑。 */ readonly curve: number | "auto" }
 /** 像素描边后处理（实验室公用件 `ShaderLab.pixelOutline`，lab/core.js）：背景挨着模型的那一格涂成描边色；可选内部深度跳变也描。 */
 export interface PixelOutlinePost {
   /** 描在哪一侧：outside = 物体外面一圈（背景那侧，经典精灵描边）；inside = 物体边界那一圈（近的那侧）——和线稿落在同一个像素上、合成一条，不打架（T116 user「如果有勾线的话描边会和勾线打架」）。 */

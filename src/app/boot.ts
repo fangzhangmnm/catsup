@@ -95,7 +95,7 @@ import { cropForThumbnail } from "../view/thumbnail-crop.ts";
 import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
 import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
-import type { PageMenuPort } from "../user-space/interaction/kernel.ts";
+import type { LookStatsPort, PageMenuPort } from "../user-space/interaction/kernel.ts";
 import { initDebugLog, note } from "./debug-log.ts";
 import { reportError } from "./error-funnel.ts";
 import { initDebugLogSheet, openDebugLogSheet } from "./debug-log-sheet.ts";
@@ -119,6 +119,18 @@ const canvas = document.getElementById("board") as HTMLCanvasElement;
 const keyCast = mountKeyCast(document.getElementById("keyCast")!);   // 显示按键（UX 表第 6 件，默认开）：只从输入模块的只看的口拿（下面 attachInput 的 watch；输入模块施工单第 18 刀）
 const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
+/** 画风画出来的统计（色阶量化曲线的推荐值）交给视图设置：每画一帧看一眼，变了（差过 0.01）就让交互重算一次视图设置（user 12-14「最好能显示当前屏幕统计的推荐值？」）。 */
+const lookStatsBooks = new Set<{ dirty: boolean }>();
+let lookStatsSeen: number | null = null;
+const lookStats: LookStatsPort = {
+  suggestedCurve: () => renderer.quantCurveSuggestion(),
+  cursor() { const c = { dirty: false }; lookStatsBooks.add(c); return { take: () => { const x = c.dirty; c.dirty = false; return x; }, close: () => { lookStatsBooks.delete(c); } }; },
+};
+const followLookStats = (): void => {
+  const s = renderer.quantCurveSuggestion();
+  if (s === lookStatsSeen || (s !== null && lookStatsSeen !== null && Math.abs(s - lookStatsSeen) < 0.01)) return;
+  lookStatsSeen = s; for (const c of lookStatsBooks) c.dirty = true;
+};
 /** 这一帧要不要画：画布大小变了、开着的那一份文档有东西变了。 */
 let dirty = true;
 const resize = (): void => {
@@ -325,7 +337,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, lookStats, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
@@ -359,6 +371,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     const editOverlay = MODE_FACES[wb.appState.get(MODE, scene)].editOverlay && guides;
     renderer.render({ camera: liveCam(), viewport: vp, ...(guides ? {} : { grid: null }), marks: () => (editOverlay ? selMarks.current().marks : []),
       editing: () => selMarks.current().editingLayer, editOverlay: () => editOverlay, overlay: guides ? overlay : () => [], pointLook: pointLooks, softEdgeLook, editLineLook });
+    followLookStats();
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。

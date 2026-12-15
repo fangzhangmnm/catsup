@@ -42,7 +42,8 @@ function environment(v: unknown): boolean {
 }
 const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered_4x4", "n64"]);
 /** 颜色轴里画风自己的那一半：色板、抖动。 */
-const color2 = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color)) && DITHERS.has(v.dither);
+const color2 = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color)) && DITHERS.has(v.dither)
+  && (v.curve === undefined || v.curve === "auto" || (num(v.curve) && (v.curve as number) > 0));   // 色阶量化曲线（look 子模块 2.7.0）
 const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bits_per_channel, (b) => num(b) && (b as number) >= 1);
 /** 线 = 画哪些边 × 怎么画（look 子模块 2.5.0，绘制工单第 51 刀）。2.4.0 以前存的三个开关（edge_style 是空的一组 / outline / glow）不认 = 整份不读、说一句（丢一格画风不疼，user 12-14「看法丢东西不疼」）。 */
 const EDGES: ReadonlySet<unknown> = new Set(["none", "silhouette", "silhouette_structure", "wireframe"]);

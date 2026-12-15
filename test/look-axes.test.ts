@@ -52,7 +52,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
 
   it("轴翻成旋钮：照轴推的几样（网格、地面三色轴、Tron 的选中）和以前表里写的数一样", () => {
     const one = compileLook(leaf("one-bit")).recipe;
-    eq(JSON.stringify(one.post.quantize), JSON.stringify({ levels: 2, dark: 0x111111, light: 0xf4f1e8, dither: false, bits: null }), "1-bit 线稿：两色、不抖动");
+    eq(JSON.stringify(one.post.quantize), JSON.stringify({ levels: 2, dark: 0x111111, light: 0xf4f1e8, dither: false, bits: null, curve: 1 }), "1-bit 线稿：两色、不抖动");
     eq(compileLook(leaf("one-bit-dither")).recipe.post.quantize!.dither, true, "抖动版只差抖动");
     eq(one.light.gridColor, 0x111111); eq(one.light.gridStipple, true); eq(one.ownMarks, true);
     eq(one.material.flat!.steps, 1, "两阶 = 色阶数 − 1");
@@ -96,7 +96,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
 
   it("画不出来的组合：照最近的画、交回一句话，值不动", () => {
     const odd: Look = { ...PLAIN, environment: { kind: "document" }, pixel: { mode: "fixed", width: 320, height: 240, pixel_size: 3, pixel_aspect: 1, fit: false },
-      color: { palette: ["#000000", "#555555", "#aaaaaa", "#ffffff"], levels: null, dither: "n64", bits_per_channel: 5 } };
+      color: { palette: ["#000000", "#555555", "#aaaaaa", "#ffffff"], levels: null, dither: "n64", bits_per_channel: 5, curve: 1 } };
     const before = JSON.stringify(odd), c = compileLook(odd);
     eq(JSON.stringify(odd), before, "翻的时候不改值");
     for (const w of ["照文档", "色板", "N64"]) assert(c.gaps.some((g) => g.includes(w)), `少了「${w}」那一句：${c.gaps.join(" / ")}`);
@@ -111,7 +111,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const r = resolveLook(casio).look;
     eq(JSON.stringify(r.pixel), JSON.stringify(dev.pixel)); eq(JSON.stringify(r.screen.panel), JSON.stringify(dev.panel)); eq(r.screen.ghost_seconds, dev.ghost_seconds);
     eq(r.color.levels, 2, "卡西欧只有两档（user 12-10「卡西欧液晶不应该支持灰度」）");
-    eq(JSON.stringify(compileLook(r).recipe.post.quantize), JSON.stringify({ levels: 2, dark: 0, light: 0xffffff, dither: false, bits: null }), "两档、不抖动");
+    eq(JSON.stringify(compileLook(r).recipe.post.quantize), JSON.stringify({ levels: 2, dark: 0, light: 0xffffff, dither: false, bits: null, curve: 1 }), "两档、不抖动");
     eq(compileLook({ ...leaf("casio"), color: { ...leaf("casio").color, dither: "ordered_4x4" } }).recipe.post.quantize!.dither, true, "抖动是颜色轴上画风自己的那一格");
     eq(compileLook(leaf("gb")).recipe.post.quantize!.levels, 4);
     eq(compileLook(leaf("gba")).recipe.post.quantize!.bits, 5, "只收色深");

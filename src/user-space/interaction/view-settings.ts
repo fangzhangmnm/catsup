@@ -42,6 +42,11 @@ const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";   // 字符屏：�
 const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const DEVICE_PICK = "device.pick:";
+const CURVE_KEY = "quantCurve";
+/** 色阶量化曲线的几档（伽马；二值屏的等效阈值 = 0.5^(1/g)，写在说明里；user 12-14「这一格的说明里直接写出等效的阈值 同意」「自动先试一下」）。 */
+const CURVE_STEPS = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.5, 2] as const;
+const curveLabel = (g: number): string => g === 1 ? "1（不动）" : `${g}（${g < 1 ? "提亮暗部" : "压暗"}）`;
+const curveHint = (g: number): string => `二值屏的阈值 ≈ ${Math.pow(0.5, 1 / g).toFixed(2)}（亮度低于它的点亮成墨）`;
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
 type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style" | "palette";
@@ -99,6 +104,8 @@ export interface ViewSettingsDeps {
   readonly scene: Guid;
   /** 提示行说一句。 */
   readonly say: (text: string) => void;
+  /** 色阶量化曲线这一屏统计出来的推荐值（不量化、还没画 = null）。 */
+  readonly suggestedCurve?: () => number | null;
 }
 export interface ViewSettings {
   display(): ViewSettingsDisplay;
@@ -239,6 +246,16 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       { group: VIEW_SETTINGS_GROUP, key: CHAR_ROWS_KEY, def: num("几行字", rows, 16), value: rows },
     ];
   }
+  /** 色阶量化曲线：只在量化的时候露（有档数、色深限制、两色色板）；量化之前对亮度做的伽马，和屏幕面板的伽马不是一回事。 */
+  function curveField(stored: StoredLook): InteractionSection["fields"] {
+    const c = resolveLook(stored).look.color;
+    if (c.levels === null && c.bits_per_channel === null && !(c.palette && c.palette.length >= 2)) return [];
+    const cur = c.curve === "auto" ? "auto" : CURVE_STEPS.includes(c.curve as (typeof CURVE_STEPS)[number]) ? String(c.curve) : OTHER_CHOICE;
+    const sug = d.suggestedCurve?.() ?? null, sugText = sug === null ? "" : `这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）`;
+    const values = [{ id: "auto", label: sug === null ? "自动" : `自动（现在 ≈ ${sug.toFixed(2)}）`, hint: `每一帧照画面自己挑：两档用大津法挑阈值，多档用亮度的中位数，都让它落到正中间${sugText ? "；" + sugText : ""}` },
+      ...CURVE_STEPS.map((g) => ({ id: String(g), label: curveLabel(g), hint: curveHint(g) }))];
+    return [{ group: VIEW_SETTINGS_GROUP, key: CURVE_KEY, def: { ...choiceDef("色阶量化曲线", values, cur), ...(sugText ? { hint: sugText } : {}) } as OptionDef, value: cur }];
+  }
   function renderPage(): InteractionSection[] {
     const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
     const out: InteractionSection[] = [lookPicker(stored), templateSection(stored)];
@@ -251,7 +268,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
-      ["screen-color", "颜色", [blockField(stored, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
+      ["screen-color", "颜色", [blockField(stored, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now), ...curveField(stored)]],
       ["screen-pixel", null, [blockField(stored, "pixel"), ...charFields(stored)]],
       ["screen-panel", "效果", ["panel", "cell", "bloom", "ghost_seconds"].map((b) => blockField(stored, b))],
       ["screen-palette", "配色", paletteFields(stored)],
@@ -259,7 +276,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     ];
     const screen = folded("screen", "屏幕", topics.flatMap((t) => t[2]));
     out.push({ ...screen, fields: [] });
-    if (screen.fold!.open) for (const [id, title, fields] of topics) out.push({ id, title, fields, items: [], note: null, sub: true });
+    const curveNote = curveField(stored).length && d.suggestedCurve?.() != null ? `色阶量化曲线：这一屏推荐 ≈ ${d.suggestedCurve!()!.toFixed(2)}（${curveHint(d.suggestedCurve!()!)}）` : null;   // 常驻一行（user「最好能显示当前屏幕统计的推荐值？」）
+    if (screen.fold!.open) for (const [id, title, fields] of topics) out.push({ id, title, fields, items: [], note: id === "screen-color" ? curveNote : null, sub: true });
     out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
       { note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null }));
     const mineNow = presets().findIndex((p) => sameValue(p.look, stored));
@@ -329,6 +347,12 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         say(`字符屏：${Math.round((width + 1) / (c.char_w + 1))} × ${Math.round((height + 1) / (c.char_h + 1))} 个字`); return true;
       }
       if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
+      if (key === CURVE_KEY && typeof value === "string") {   // 写进画风自己那一半的颜色（色板、抖动旁边）
+        const g = value === "auto" ? "auto" as const : Number(value);
+        if (g !== "auto" && !(g > 0)) return true;
+        const now = look(); wb.view.set(LOOK, { ...now, color: { ...fillTemplate(now).filled.color, curve: g } }, scene);
+        say(`色阶量化曲线：${g === "auto" ? "自动" : curveLabel(g)}`); return true;
+      }
       if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }
       if (key === SHOW_TEXTURES_KEY) { const on = value === true; wb.view.set(LOOK, { ...look(), surface: { ...filled().surface, show_textures: on } }, scene); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）

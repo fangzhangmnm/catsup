@@ -73,6 +73,7 @@ export interface InteractionParts {
   /** 这一页上的浮窗的口（参考小窗）。不给 = 没有。 */
   readonly windows?: InteractionKernelDeps["windows"];
   readonly pageMenu?: InteractionKernelDeps["pageMenu"];
+  readonly lookStats?: InteractionKernelDeps["lookStats"];
   /** 开着的菜单的名册（点外面关；输入模块施工单第 17 刀）。不给 = 没有。 */
   readonly menus?: InteractionKernelDeps["menus"];
   /** 一个定义的镜像面（吸附的「在镜像面上」；2026-12-09）。总接线递修改器系统的那一份；不给 = 没有。 */
@@ -112,7 +113,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
     ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
-  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}) });
+  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}), ...(p.lookStats ? { lookStats: p.lookStats } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
   // 画出来的全部东西的点（世界坐标；整个场景，不管在哪一层）：拍缩略图时裁切用（src/view/thumbnail-crop.ts，2026-12-14）。读的是吸附的世界（画出来的才在里面）。
   const drawnPoints = (): Pt3[] => {

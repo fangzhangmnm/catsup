@@ -98,6 +98,11 @@ export interface InteractionKernel {
 /** 文档的口：app 壳里文档的生命周期交给交互内核的三样（上岸表第 132 件）。 */
 /** 这一页上的浮窗的口（2026-12-03；参考小窗）：窗不归交互管，住 app 壳，比这个内核活得长。这里只把它们算成 display.windows 那一栏、把点的那一下原样交回 act；
  *  窗里面是什么、开了做什么这里不知道。 */
+/** 画风画出来的统计（2026-12-14，user：「最好能显示当前屏幕统计的推荐值？」）：现在只有色阶量化曲线的推荐值；cursor 的 take() = 上次取过以后变过没有。 */
+export interface LookStatsPort {
+  suggestedCurve(): number | null;
+  cursor(): { take(): boolean; close(): void };
+}
 export interface PageWindowsPort {
   /** 每扇窗一项（id 交回 act；state "on" = 开着）。 */
   items(): readonly InteractionActionItem[];
@@ -193,6 +198,8 @@ export interface InteractionKernelDeps {
   readonly pageMenu?: PageMenuPort;
   /** 开着的菜单（点外面关）。不给 = 只有这里自己弹出的那一份（按下一律算在它外面）。 */
   readonly menus?: OpenMenusPort;
+  /** 画风画出来的统计（视图设置显示色阶量化曲线的推荐值）；不给 = 不显示。 */
+  readonly lookStats?: LookStatsPort;
 }
 
 const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "layerPath", "colorPanel"];
@@ -224,7 +231,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const bc = base.cursor(), ac = wb.appState.cursor(), vc = wb.view.cursor(), cc = wb.config.cursor(), dc = doc.subscribeChanges({ json: true, tables: true });
   bc.take(); ac.take(); vc.take(); cc.take(); dc.take();
   /** 文档的口的账；noteSeen = 已经进过提示行的那一句的号（这个内核开起来之前说的不再说）。 */
-  const pc = deps.document.cursor(), wnc = deps.windows?.cursor() ?? null, pmc = deps.pageMenu?.cursor() ?? null;
+  const pc = deps.document.cursor(), wnc = deps.windows?.cursor() ?? null, lsc = deps.lookStats?.cursor() ?? null, pmc = deps.pageMenu?.cursor() ?? null;
   let noteSeen = deps.document.state().note?.n ?? 0;
   /** 马后炮模块（UX 表第 43 件）。 */
   const lastStep = openLastStepEdit(doc);
@@ -379,7 +386,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   /** 物件设置窗口（UX 表第 58 件，2026-12-07）：盯着谁、开着哪一页在 object-window.ts；窗里的节由谁交 = sources 这一串（照先后；加一摊东西 = 加一行），这里只接线。 */
   /** 视图设置（画风工单第 3 刀，2026-12-10）：右上角的 X 光钮、视图设置钮和那扇窗；每一项做什么、写到哪在 view-settings.ts，这里只接线。 */
-  const viewSettings = openViewSettings({ wb, scene, say });
+  const viewSettings = openViewSettings({ wb, scene, say, suggestedCurve: () => deps.lookStats?.suggestedCurve() ?? null });
   const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath, setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
   const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); }, premise: (id) => base.premise(id) });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
   const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
@@ -605,6 +612,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
     const p = pc.take();
     if (wnc?.take()) stale = true;
+    if (lsc?.take()) stale = true;
     if (pmc?.take()) stale = true;
     for (const l of lists.values()) if (l.open && l.changed()) stale = true;
     if (objectWindow.open && objectWindow.changed()) stale = true;
@@ -835,6 +843,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     ui,
     input,
     close() { if (!open) return; if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
-      open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
+      open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); lsc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }
