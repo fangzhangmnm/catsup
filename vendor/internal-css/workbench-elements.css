@@ -165,6 +165,12 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .wbe-tree-select-hint { margin-left: auto; padding-left: 12px; font-size: .85em; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 55%; }
 .menu-item.wbe-tree-select-row:disabled { opacity: 1; cursor: not-allowed; }
 .menu-item.wbe-tree-select-row:disabled .menu-item-label { opacity: .45; }
+/* 第一级做成页签（.wbe-tree-select--tabs；0.9.3，Claude Opus 5.5）：顶上一排页签（.wbe-tabs 那一件），下面一层装这一页的行 */
+.wbe-tree-select--tabs { min-width: 260px; }
+.wbe-tree-select--tabs > .wbe-tabs { position: sticky; top: 0; z-index: 1; background: inherit; }
+/* 下拉里页签不截字：弹层照几格页签的字撑宽（页签条平时放不下省略号，这里宁可弹层宽一点） */
+.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab { flex: 1 0 auto; min-width: auto; padding: 4px 8px; }
+.wbe-tree-select--tabs > .wbe-tabs .wbe-tab-label { overflow: visible; text-overflow: clip; }
 
 /* ── 页签条（.wbe-tabs；0.4.0，Claude Opus 5.5）：一排平分的格子，图标在上、小字在下，没有边框，选中的一块底色；永远一排，字放不下省略号；一格点击高度 ≥ 44 px ── */
 .wbe-tabs { display: flex; gap: 2px; padding: 2px 2px 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }

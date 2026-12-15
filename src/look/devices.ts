@@ -38,9 +38,9 @@ export interface Device { readonly id: string; readonly name: string; readonly n
   /** 模拟屏幕下拉里归哪一类（DEVICE_CATEGORIES 的 id；不写 = 放在最上面，不分类：「无」）。屏幕和画风分开之后屏也要分类（user 12-14）。 */
   readonly category?: string }
 /** 模拟屏幕的分类（下拉里的先后）。 */
-export const DEVICE_CATEGORIES: readonly { readonly id: string; readonly name: string }[] = [
-  { id: "console", name: "游戏机和掌机" }, { id: "pc", name: "电脑" }, { id: "module", name: "液晶模块和小屏" },
-];
+export const DEVICE_CATEGORIES: readonly { readonly id: string; readonly name: string; readonly short: string }[] = [
+  { id: "console", name: "游戏机和掌机", short: "游戏机" }, { id: "pc", name: "电脑", short: "电脑" }, { id: "module", name: "液晶模块和小屏", short: "小屏" },
+];   // short = 下拉第一级的页签上写的
 
 const NO_GAP: LookCell = { shape: "square", gap: 0 };
 const fixed = (width: number, height: number, pixel_size: number, pixel_aspect = 1): LookPixel => ({ mode: "fixed", width, height, pixel_size, pixel_aspect, fit: false });

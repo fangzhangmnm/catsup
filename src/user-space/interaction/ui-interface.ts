@@ -377,6 +377,8 @@ export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title
 export interface InteractionPickerNode {
   readonly id: string;
   readonly label: string;
+  /** 短名：第一级画成页签时页签上写的（不写 = label；屏幕和画风工单第 23 件，2026-12-14）。 */
+  readonly short?: string;
   readonly hint?: string;
   /** 灰着、为什么。 */
   readonly disabled?: string;

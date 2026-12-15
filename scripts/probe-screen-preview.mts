@@ -70,13 +70,17 @@ const bytes = process.env.MODEL ? new Uint8Array(readFileSync(process.env.MODEL)
 const W = 1280, H = 800;
 const { page, check, st, close } = await openShot(out, { viewport: { width: W, height: H }, deviceScaleFactor: 2 });
 const WIN = '.float-win[data-win="viewSettings"]';
-const pick = async (label: string): Promise<void> => {   // 画风是一棵带分类的树（界面零件库 0.9.2 的分类下拉）：点开，收着的分类一个个展开，直到看见这一项
+const pick = async (label: string): Promise<void> => {   // 画风是一棵带分类的树（界面零件库的分类下拉；0.9.3 起第一级是页签）：点开，一页一页找，收着的分类一个个展开，直到看见这一项
   await page.click(`${WIN} [data-field="look"] button`); await page.waitForTimeout(200);
   const item = page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) });
-  for (let i = 0; (await item.count()) === 0 && i < 20; i++) {
-    const closed = page.locator('.wbe-tree-select-category[aria-expanded="false"]');
-    if (!(await closed.count())) break;
-    await closed.first().click(); await page.waitForTimeout(120);
+  const tabs = page.locator(".wbe-tree-select--tabs .wbe-tab"), pages = Math.max(1, await tabs.count());
+  for (let t = 0; t < pages && (await item.count()) === 0; t++) {
+    if (t > 0 || pages > 1) { await tabs.nth(t).click(); await page.waitForTimeout(120); }
+    for (let i = 0; (await item.count()) === 0 && i < 20; i++) {
+      const closed = page.locator('.wbe-tree-select-category[aria-expanded="false"]');
+      if (!(await closed.count())) break;
+      await closed.first().click(); await page.waitForTimeout(120);
+    }
   }
   check((await item.count()) > 0, `画风「${label}」找到了`);
   await item.first().click(); await page.waitForTimeout(600);

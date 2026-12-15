@@ -187,7 +187,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     ];
     const devNode = (d: (typeof DEVICES)[number]): InteractionPickerNode => ({ id: `${DEVICE_PICK}${d.id}`, label: templateName(d.id), hint: d.note });
     const tree: InteractionPickerNode[] = [...DEVICES.filter((d) => !d.category).map(devNode),
-      ...DEVICE_CATEGORIES.map((c) => ({ id: `device.group.${c.id}`, label: c.name, children: DEVICES.filter((d) => d.category === c.id).map(devNode) }))];
+      ...DEVICE_CATEGORIES.map((c) => ({ id: `device.group.${c.id}`, label: c.name, short: c.short, children: DEVICES.filter((d) => d.category === c.id).map(devNode) }))];
     const devCur = devices.find((d) => d.id === devValue) as { id: string; label: string; hint?: string; disabled?: string } | undefined;
     return { id: "template", title: null, note: null,
       picker: { label: "模拟屏幕", key: "device", value: devCur?.label ?? devValue, current: known && !over.length ? `${DEVICE_PICK}${now.device}` : null, tree,

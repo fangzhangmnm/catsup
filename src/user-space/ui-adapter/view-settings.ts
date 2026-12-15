@@ -39,12 +39,13 @@ function itemButton(it: InteractionActionItem, cls: string, cur: SectionsHost): 
   b.addEventListener("click", () => cur.act(it.id));
   return b;
 }
-/** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分类、能展开收起的树（界面零件库 0.9.2 的 select-field），点一项 = 交回它的 id。 */
+/** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分类、能展开收起的树（界面零件库 0.9.2 的 select-field），点一项 = 交回它的 id。
+ *  树的第一级画成弹层顶上一排页签、下面是这一页的树（零件库 0.9.3 的 topTabs；屏幕和画风工单第 23 件，user 12-14「第一级还是tab，下面是可以下拉的列表」）。 */
 function pickerControl(p: InteractionPicker, cur: SectionsHost): HTMLElement {
   const wrap = document.createElement("label"); wrap.className = "strip-field"; if (p.key) wrap.dataset.field = p.key;
   const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = p.label;
-  const toItem = (n: InteractionPickerNode): TreeSelectItem => ({ value: n.id, label: n.label, ...(n.hint ? { hint: n.hint } : {}), ...(n.disabled ? { disabled: n.disabled } : {}), ...(n.children ? { children: n.children.map(toItem) } : {}) });
-  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => cur.act(id), className: "strip-select cu-select-field view-settings-picker" });
+  const toItem = (n: InteractionPickerNode): TreeSelectItem => ({ value: n.id, label: n.label, ...(n.short ? { short: n.short } : {}), ...(n.hint ? { hint: n.hint } : {}), ...(n.disabled ? { disabled: n.disabled } : {}), ...(n.children ? { children: n.children.map(toItem) } : {}) });
+  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => cur.act(id), topTabs: true, className: "strip-select cu-select-field view-settings-picker" });
   f.el.title = p.hint ?? p.value;
   wrap.append(lab, f.el);
   return wrap;
