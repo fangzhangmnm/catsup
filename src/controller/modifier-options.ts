@@ -21,7 +21,15 @@ export const MODIFIER_FACES: { readonly [type: string]: ModifierFace } = {
   } },
   // 细分（工单第 6 刀，2026-12-08）。级数这一格的上限只是这个控件的：命令不设上限（工单第 3.4 节）；面数会很大时界面先问（下面 SUBDIVISION_ASK_FACES）。
   subdivision: { label: "细分", icon: "modifier-subdivision", fields: { levels: { kind: "number", label: "级数", def: 1, min: 1, max: 12, step: 1, scope: "session", pinned: "bar" } } },
+  // 按角度平滑（平滑工单第 5 刀，2026-12-15）：两张面的法向夹角大于这个角度的边 = 棱。右键「着色 › 平直 / 平滑 / 按角度」写的就是这一格（0° / 180° / 30°）
+  smooth_by_angle: { label: "按角度平滑", icon: "shade-auto-smooth", fields: { angle: { kind: "number", label: "角度", unit: "°", def: 30, min: 0, max: 180, step: 1, scope: "session", pinned: "bar" } } },
 };
+/** 右键「着色 ›」三档（平滑工单第 5 刀；user 12-14「入口两处、同一个条目」）：每档 = 按角度平滑的角度。 */
+export const SHADING_CHOICES = [
+  { id: "flat", label: "平直", icon: "shade-flat", angle: 0 },
+  { id: "smooth", label: "平滑", icon: "shade-smooth", angle: 180 },
+  { id: "byAngle", label: "按角度", icon: "shade-auto-smooth", angle: 30 },
+] as const;
 /** 细分估计的面数过了这个数，界面先问再做（三维仓的规矩「慢的事先问、不为性能静默不做」）。估计由修改器自己交（modifierOutputRows 的 face 那一格）；命令不看它。 */
 export const SUBDIVISION_ASK_FACES = 200000;
 /** 「加对称」时留哪一半（user 11-14：「开：问一次留哪一半，在要留的那一半上点一下；沿面切开，另一半照它重做」）：马后炮里的那一格。 */

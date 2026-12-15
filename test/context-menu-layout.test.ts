@@ -15,7 +15,7 @@ describe("context-menu-layout: 所有项都在的时候", () => {
     eq(layoutContextMenu(pop("self")).map((b) => b.title).join(" "), "这一层 编辑 部件 父子和原点 修改器 选择");
   });
   it("每栏不超过它的行数；放不下的进末格「更多」，「更多」里只有没摆出来的、一项不丢", () => {
-    const rows: Record<string, number> = { 编辑: 2, 部件: 2, 父子和原点: 2, 修改器: 1, 选择: 3, 这一层: 2 };
+    const rows: Record<string, number> = { 编辑: 2, 部件: 2, 父子和原点: 2, 修改器: 2, 选择: 3, 这一层: 2 };
     for (const on of ["element", "child", "self"] as const) {
       const seen = new Set<string>();
       for (const b of layoutContextMenu(pop(on))) {

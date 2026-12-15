@@ -27,9 +27,9 @@ import { makeUniqueCall } from "../../systems/parts/index.ts";   // 做成唯一
 import { partsCloud } from "./parts-cloud.ts";
 import { PAINT_LAYERS_VALUES, autoWeldLastStepEdit, type PaintLayersHow } from "./auto-weld.ts";
 import { arrivalLayerDifferences, arrivalNewImages } from "../../systems/paint/index.ts";   // 绘制工单第 30 刀：画跟着 face 走要的 GUID 的个数、做之前问一句用的读法
-import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
+import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers, type ModifierSlot } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
-import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../controller/modifier-options.ts";
+import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SHADING_CHOICES, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../controller/modifier-options.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
@@ -466,6 +466,26 @@ function originMenuItem(ctx: ToolCtx, scene: Guid, who: { readonly owner: Guid; 
 /** 镜像面那一格的声明：和物件设置窗口的修改器那一页同一份（src/controller/modifier-options.ts）。 */
 const MIRROR_AXIS = MODIFIER_FACES.mirror.fields.axis as EnumOption;
 const SUBDIVISION_LEVELS = MODIFIER_FACES.subdivision.fields.levels as NumberOption;
+const SMOOTH_ANGLE = MODIFIER_FACES.smooth_by_angle.fields.angle as NumberOption;
+/** 着色 ›（平滑工单第 5 刀，2026-12-15；user 12-14「入口两处、同一个条目」）：平直 / 平滑 / 按角度 = 把这个定义的「按角度平滑」的角度设成 0° / 180° / 30°。
+ *  清单里有这一条 = modifier.set（关着的顺手打开）；没有 = modifier.add（排在最后由修改器系统管）。点一下做完，角度在马后炮里改。
+ *  和物件设置窗口修改器页里那一块是同一个条目：这里不另存「着色模式」。 */
+function shadingItem(asset: Guid, slot: ModifierSlot | undefined): SelectionWindowItem {
+  const have = slot && "item" in slot ? slot.item : null, guid = have ? have.guid : crypto.randomUUID();
+  const callsOf = (angle: number): readonly ApiCall[] => have
+    ? [{ name: "modifier.set", args: { asset, modifier: guid, params: { angle }, ...(have.enabled ? {} : { enabled: true }) } }]
+    : addModifierCalls(asset, "smooth_by_angle", guid, { angle });
+  const children = SHADING_CHOICES.map((c): SelectionWindowItem => {
+    let ran = false;
+    return {
+      id: `shading.${c.id}`, label: c.label, icon: c.icon,
+      calls: () => { ran = true; return callsOf(c.angle); },
+      lastStepEdit: (): LastStepEdit | null => (ran ? { title: `着色：${c.label}`, fields: [{ key: "angle", def: { ...SMOOTH_ANGLE, def: c.angle } }], values: { angle: c.angle },
+        changed: (v) => (typeof v.angle === "number" && Number.isFinite(v.angle) && v.angle >= 0 && v.angle <= 180 ? callsOf(v.angle) : null) } : null),
+    };
+  });
+  return { id: "shading", label: "着色", children };
+}
 /** 只选着一个部件 = 它摆的那个定义；别的 = null。 */
 function onePartAsset(ctx: ToolCtx, owner: Guid, parts: readonly string[]): Guid | null {
   if (parts.length !== 1) return null;
@@ -522,6 +542,7 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
         changed: (v) => (typeof v.levels === "number" && Number.isInteger(v.levels) && v.levels >= 1 && v.levels <= top ? callsOf(v.levels) : null) } : null),
     });
   }
+  if (eats("smooth_by_angle")) out.push(shadingItem(asset, slots.find((x) => "item" in x && x.item.type === "smooth_by_angle")));
   if (slots.length) {
     const last = slots[slots.length - 1], guid = "item" in last ? last.item.guid : last.guid;
     // 应用：最后一个这一刻算的条目（= 清单里算的全部写进几何；工单第 5 刀）。没有算的 = 不出

@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-193 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+196 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`merge-last`、`modifier`、`modifier-mirror`、`modifier-remove`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`target-weld`、`transform-3d`、`tweak`、`walk`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`badge-lock`、`badge-select-off`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`zoom-fit`、`view-settings`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`key-shift`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`merge-last`、`modifier`、`modifier-mirror`、`modifier-remove`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`target-weld`、`transform-3d`、`tweak`、`walk`、`shade-flat`、`shade-smooth`、`shade-auto-smooth`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`badge-lock`、`badge-select-off`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`zoom-fit`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`key-shift`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -121,6 +121,9 @@
 | `transform-3d` 👁待过目 | 三维变换(照 user 给的 gizmo 参考图):空心等轴测小立方体 + 贴着它的一圈细虚线圈(旋转) + 往上、往左下、往右下三支实心箭头(三根轴；参考图第三根是方块，user「第三个轴还是箭头」) = 移动和旋转合在一把；user 11-30「小方块加轴蛮好的，再加一个比较细的圈试一下」后给了参考图；11-30 第一版是虚线六边形 + 六个把手 + 三轴小箭头，user「变换可读性还是有点差」改成这版(另试过 free-transform 斜二测拉出纵深，十字在小尺寸糊掉，没用)；与 free-transform(平面虚框 + 十字)、axes(三根细轴)分工【CatsUp 左栏第一组「变换」（工具 transform）；2026-11-30 Claude Opus 5.5 画（cairosvg 渲过 24 / 96 px），未过目】 |
 | `tweak` 👁待过目 | 挪(Tweak):左上一颗实心圆点(被挪的那一样东西)，右下一枚小一号的四向移动箭头(和 move 同一个画法，缩到约六成)；意思 = 按住哪个就直接挪哪个【CatsUp 自由建模左栏：和「变换」合租一格(小三角)的那把「挪」；user 2026-12-03「tweak改成一个点右下一个小一点的move图标」(先说过「两条线的光标加一个点」，同日改成这个)；Claude Fable 5.2 2026-12-03 自画，未过目】 |
 | `walk` 👁待过目 | 步行(走路的小人):圆头 + 前倾的身子 + 一前一后两条腿(膝盖弯) + 一前一后摆臂 = 进步行相机(第一人称走进模型里)；与 move(四向箭头 = 挪东西)分工【CatsUp「验证」工作台左柱第一格「步行」（放置 → FPS）；2026-10-28 Claude Opus 5.5 自画，**未过目**】 |
+| `shade-flat` 👁待过目 | 着色·平直(Blender Shade Flat):一个低模的球 = 八边形轮廓 + 一条赤道 + 两条竖线分成几块平的面，左上一块实填、旁边一块淡填 = 每块面自己一个明暗；和 shade-smooth、shade-auto-smooth 成一组【CatsUp 右键「修改器」一栏「着色 ›」里的「平直」（按角度平滑设成 0°）；Claude Opus 5.5 2026-12-15 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
+| `shade-smooth` 👁待过目 | 着色·平滑(Blender Shade Smooth):一个圆的球 + 淡填 + 左上一道弧形高光 = 明暗连续；和 shade-flat、shade-auto-smooth 成一组【CatsUp 右键「修改器」一栏「着色 ›」那一格和里面的「平滑」（按角度平滑设成 180°）；Claude Opus 5.5 2026-12-15 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
+| `shade-auto-smooth` 👁待过目 | 着色·按角度(Blender Shade Auto Smooth / Smooth by Angle):左半边是圆的(带高光、淡填)，右半边是折线(一块面实填)，中间一道虚线 = 转得缓的地方平滑、转得急的地方断开；也是修改器「按角度平滑」的图标【CatsUp 右键「着色 ›」里的「按角度」（30°）、物件设置窗口修改器页「按角度平滑」那一块；Claude Opus 5.5 2026-12-15 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
 
 ## image-processing
 
@@ -207,6 +210,8 @@
 
 | name | 说明 |
 |------|------|
+| `badge-lock` 👁待过目 | 角标·锁着:实心小锁(锁体实心 + 粗锁梁)，只在 11px 左右当角标用，正常大小用 lock【界面零件库树形列表行尾「状态」图标右下角：这一份锁着（CatsUp 大纲窗层级页；user 2026-12-14「眼睛和锁能不能合租一个图标」）；Claude Opus 5.5 2026-12-14 画（无头浏览器 11px 亮暗底渲过），未过目】 |
+| `badge-select-off` 👁待过目 | 角标·锁定了选择:实心箭头 + 一道粗斜杠 = 点不中、框不中；能选的时候不挂（user 2026-12-14「亮鼠标才是可以选吧」）。只在 11px 左右当角标用，正常大小用 select-lock【界面零件库树形列表行尾「状态」图标左下角（CatsUp 大纲窗层级页）；Claude Opus 5.5 2026-12-14 画（无头浏览器 11px 亮暗底渲过），未过目】 |
 | `collection` | 收纳箱 (Blender collection · copy of archive-box) |
 | `create-parent` 👁待过目 | 创建父物体 / 做成组件：左上一只虚线小框（新的父亲）+ 一根拐弯的树线连到右边两只实线淡填小块（原来的部件，被装进去）；和 explode 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「创建父物体」「做成组件」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底），未过目】 |
 | `explode` 👁待过目 | 炸开：一只虚线大框（被拆掉的那一份），里面三只实线淡填小块，各带一根箭头穿出框外（左上、右上、下）；和 create-parent 成对、方向相反【CatsUp 右键部件那一栏（层次编辑）的「炸开」（部件引擎工单第 7、10 刀）；Claude Opus 5.5 2026-12-06 画（无头浏览器渲过 22 / 96 px 亮暗底；user 从几版里挑的这一版），未过目】 |
@@ -222,8 +227,6 @@
 | `unlock` | 开锁:同 lock 体型+锁梁弹开 |
 | `visibility-hide` | 隐藏:同 show 撑高版+斜杠(mask 留 gap) |
 | `visibility-show` | 可见:撑高眼裂+瞳孔 r4.3(甲方实测原版太小) |
-| `badge-lock` 👁待过目 | 角标·锁着:实心小锁(锁体实心 + 粗锁梁)，只在 11px 左右当角标用，正常大小用 lock【界面零件库树形列表行尾「状态」图标右下角：这一份锁着（CatsUp 大纲窗层级页；user 2026-12-14「眼睛和锁能不能合租一个图标」）；Claude Opus 5.5 2026-12-14 画（无头浏览器 11px 亮暗底渲过），未过目】 |
-| `badge-select-off` 👁待过目 | 角标·锁定了选择:实心箭头 + 一道粗斜杠 = 点不中、框不中；能选的时候不挂（user 2026-12-14「亮鼠标才是可以选吧」）。只在 11px 左右当角标用，正常大小用 select-lock【界面零件库树形列表行尾「状态」图标左下角（CatsUp 大纲窗层级页）；Claude Opus 5.5 2026-12-14 画（无头浏览器 11px 亮暗底渲过），未过目】 |
 
 ## common
 
@@ -265,10 +268,10 @@
 | `picture-in-picture` | 画中画:大框(主画布) + 右下角内嵌小窗(参考小窗自己) |
 | `snap-element` 👁待过目 | 吸附到点 / 边 / 面(自由建模的吸附开关):一块开口朝上的 U 形磁铁(身子粗线 3)，两头各一块实心方磁极、和身子之间留一道缝 = Blender 的吸附开关就是磁铁，用惯 Blender 的人一眼认得；光标靠近就吸到点 > 边 > 面上(第一稿两条边从圆心伸出像钟表指针、第二稿端点 + 虚线圈像放大镜，都弃)；与 snap-grid(实框 + 虚十字 = 格点 / 整格吸附，硬表面那颗)分工：硬表面的推断永远开着、钮只管格点，自由建模默认什么都不吸、钮管吸不吸【CatsUp 自由建模右上角吸附锁钮(锁徽标由宿主另叠)；Claude Opus 5.5 2026-10-30 自画，cairosvg 渲过 96 / 24 px，未过目】 |
 | `snap-grid` | 主栅格/对齐网格(WeebPaint ☰「主栅格(对齐网格)」): **实线**外框(1.7, 与 grid-border 同重)+**虚线**十字(1.2, dash 2.25/2.0)。三件并置可辨: grid=实线密 4x4 / grid-border=虚框+实十字 / snap-grid=实框+虚十字。20260821 甲方拍板候选1号入库(全虚线版、3x3 虚线版、细框 1.2 版落选); 原与像素栅格/主栅格尺寸三条菜单同挂 #grid, 本轮分家 |
+| `view-settings` | 视口设置:视口框(圆角矩形,右下被挖掉一块) + 右下一个小齿轮(6 齿,和框之间遮罩留空隙) = 这个视口的设置(画风、模拟屏幕、单位都在里面)；与 settings(整个 app 的设置)、sliders(推子 = 调整 / 乐器设置)分工【CatsUp 右上角第一排最右「视图设置」钮（打开视图设置窗）；user 2026-12-14「现在这个比较误导」「我们这里面还有别的视口设置，比如单位」；Claude Opus 5.5 2026-12-14 画（无头浏览器渲过 20 / 24 / 48 px 浅底）；user 2026-12-14「视口框齿轮可以」】 |
 | `xray` 👁待过目 | X 光(看得穿):等轴测线框方盒，看得见的边实线，被挡住的背面三条边虚线 = 透过面看见、点得到被挡住的点 / 边；与 visibility-show(眼睛 = 藏 / 显)分工【CatsUp 右上角视图挂件条、吸附锁钮旁边的「X 光」开关（Alt+Z）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `zoom` 👁待过目 | 放大镜:左上圆镜片(r6) + 右下短柄(粗 2 圆帽)；与 maximize-viewport(四角取景框=缩放到全部)/ hand(平移)分工【CatsUp 右上角视图 gizmo 下的「缩放」拖柄（按住上下拖）；2026-10-21 fable 自画未过目】 |
 | `zoom-fit` 👁待过目 | 缩放到合适:maximize-viewport 的四角取景框 + 正中一个小放大镜(镜片 r3.3 + 粗 2 短柄)；与 maximize-viewport(只有四角 = 适配视口)/ zoom(只有放大镜 = 缩放拖柄)分工【CatsUp 右上角视图 gizmo 下的取景框钮：点一下缩放到选区 / 这一层，点两下缩放到整个场景；user 2026-12-11「小按钮中间加一个放大镜，画一下」；Claude Opus 5.5 2026-12-11 画（无头浏览器渲过 20 / 28 / 56 px 亮暗底）】 |
-| `view-settings` 👁待过目 | 视口设置:视口框(圆角矩形,右下被挖掉一块) + 右下一个小齿轮(6 齿,和框之间遮罩留空隙) = 这个视口的设置(画风、模拟屏幕、单位都在里面)；与 settings(整个 app 的设置)、sliders(推子 = 调整 / 乐器设置)分工【CatsUp 右上角第一排最右「视图设置」钮（打开视图设置窗）；user 2026-12-14「现在这个比较误导」「我们这里面还有别的视口设置，比如单位」；Claude Opus 5.5 2026-12-14 画（无头浏览器渲过 20 / 24 / 48 px 浅底）】 |
 
 ## ui
 

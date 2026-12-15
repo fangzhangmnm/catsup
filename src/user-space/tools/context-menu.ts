@@ -67,6 +67,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   // ---- 修改器（修改器工单第 2、5、6 刀的最小的入口）
   { id: "addMirror", band: "modifier", tier: "cell", icon: "modifier-mirror" },   // 这个定义还没有对称时出，加一个 mirror（modifier.add），轴在马后炮里改
   { id: "addSubdivision", band: "modifier", tier: "cell", icon: "modifier-subdivision" },   // 这个定义还没有细分时出，加一个细分（modifier.add），级数在马后炮里改
+  { id: "shading", band: "modifier", tier: "cell", icon: "shade-smooth", grid: true },   // 平滑工单第 5 刀（2026-12-15）：着色 › 平直 / 平滑 / 按角度 = 「按角度平滑」的角度 0° / 180° / 30°（没有就加），角度在马后炮里改
   { id: "applyModifier", band: "modifier", tier: "cell", icon: "check" },   // 应用最后一个算的
   { id: "removeModifier", band: "modifier", tier: "cell", icon: "modifier-remove" },   // 拿掉最后一个（modifier.remove）；2026-12-11 不再用垃圾桶（user「会理解错」：拿掉的是修改器、几何不丢）
   // ---- 选择：常用（格子）
@@ -101,13 +102,13 @@ const ROW = new Map(CONTEXT_TABLE.map((r) => [r.id, r]));
  *   · 每一栏最多 rows 行（一行 COLS 格）。放得下 = 全摆出来；放不下 = 摆前面的，末格是「更多 ›」，里面是这一栏没摆出来的（和左栏的「…」同一个意思：只放没排上的）。
  *   · 栏里的先后 = 中心表的先后；表里写了推荐（rec）的，照这一刻选区的指纹排到前面。
  *   · 编辑栏照 12-02 定的样子另排：第一行固定段 + 第四格「更多编辑」，第二行推荐格；它的行数也是 2，不另外长。
- *   全都出现时最多 2 + 2 + 2 + 1 + 3 = 10 行（这一层只在空处出，那时部件栏不出）。
+ *   全都出现时最多 2 + 2 + 2 + 2 + 3 = 11 行（这一层只在空处出，那时部件栏不出；修改器栏 2026-12-15 从 1 行改成 2 行）。
  */
 const BAND: Record<Band, { readonly title: string; readonly more: string; readonly rows: number }> = {
   edit: { title: "编辑", more: "更多编辑", rows: 2 },
   part: { title: "部件", more: "更多部件", rows: 2 },
   parent: { title: "父子和原点", more: "更多父子和原点", rows: 2 },
-  modifier: { title: "修改器", more: "更多修改器", rows: 1 },
+  modifier: { title: "修改器", more: "更多修改器", rows: 2 },   // 2026-12-15 平滑工单第 5 刀加「着色 ›」之后五格，一行放不下
   select: { title: "选择", more: "更多选择", rows: 3 },
   layer: { title: "这一层", more: "更多", rows: 2 },
 };
