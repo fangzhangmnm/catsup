@@ -178,8 +178,9 @@ export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = 
  *  地平线、头顶的云以后另说。 */
 export interface OceanCloudShape { readonly coverage: number; readonly towerChance: number; readonly growth: readonly [number, number]; readonly tropopause: number;
   /** 多少比例的云按云量放大（0..1） */ readonly bigShare: number; /** 第一个脖子：细 / 胖 / 两股上升气流 */ readonly neck: "thin" | "fat" | "twin"; /** 砧伸多长（0..1） */ readonly anvil: number; /** 砧的偏向 −1..1：−1 = 全往左伸、0 = 对称、+1 = 全往右伸（符号 = 高空风往哪吹） */ readonly anvilSkew: number;
-  /** 球面光照的两道门槛（法线 · 光）：大于 litCut = 亮、大于 midCut = 中、其余背光；heightRamp = 越往上越亮的偏移 */ readonly litCut: number; readonly midCut: number; readonly heightRamp: number }
-export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "fat", anvil: 0.5, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3 };   // 胖脖子（user 12-15「胖脖子好」）
+  /** 球面光照的两道门槛（法线 · 光）：大于 litCut = 亮、大于 midCut = 中、其余背光；heightRamp = 越往上越亮的偏移 */ readonly litCut: number; readonly midCut: number; readonly heightRamp: number;
+  /** 底座铺多宽（1 = 原来的宽度）、前排往前多少（底座宽的倍数）；splitRadius = 球大于这个（世界单位）就拆成分形 */ readonly baseSpread: number; readonly baseFront: number; readonly splitRadius: number }
+export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "fat", anvil: 0.5, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3, baseSpread: 1.4, baseFront: 0.35, splitRadius: 2.0 };   // 胖脖子（user 12-15「胖脖子好」）
 export interface OceanPalette {
   readonly sky: readonly [string, string, string, string, string, string]; readonly skyHorizon: string;
   readonly cloud: readonly [string, string, string]; readonly cloudShape?: OceanCloudShape;
@@ -271,6 +272,25 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
     if (t0 < h.t) { h.hit = true; h.t = t0; h.n = n; h.y = P.y; }
   }
   void ball(inout CloudHit h, vec3 O, vec3 dl, vec3 C, float r, float e0, float top) { solid(h, O, dl, C, vec3(r), e0, top); }
+  // 大球拆成分形（user 12-15「特别大的球也许要拆成几个分开的膨胀，但是中间不应该有空隙，甚至你可以做成分形，拆了之后还拆，到一个极限，但是要算对z」）：
+  // 细化要有加有减（user 12-15「不要犯老错误，就是拆了之后原来是大球的地方反而会抠一下，细化都是有加有减，而不是只加」）：
+  // 中心一个 0.72 倍的球 + 一圈六个约 0.42 倍的子球骑在原来的表面上（中心在 0.7 倍半径处）：子球探出原来的轮廓（最外约 1.15 倍），
+  // 子球之间的缝凹进去（约 0.72 倍），平均下来和原来差不多大。子球还大于 RSPLIT 就再拆一层（最多两层）。
+  const float RSPLIT = ${k.splitRadius.toFixed(2)};
+  vec3 splitDir(int m, float seed) {
+    vec3 d0 = m == 0 ? vec3(-1.0, 0.1, 0.2) : m == 1 ? vec3(1.0, 0.1, 0.2) : m == 2 ? vec3(0.0, 1.0, 0.1) : m == 3 ? vec3(-0.6, 0.7, 0.5) : m == 4 ? vec3(0.6, 0.7, 0.5) : vec3(0.0, 0.2, 1.0);
+    return normalize(d0 + (vec3(h1(seed + float(m)), h1(seed + float(m) + 3.1), h1(seed + float(m) + 6.2)) - 0.5) * 0.5);
+  }
+  void ball1(inout CloudHit h, vec3 O, vec3 dl, vec3 C, float r, float e0, float top, float seed) {
+    if (r < RSPLIT) { ball(h, O, dl, C, r, e0, top); return; }
+    ball(h, O, dl, C, r * 0.72, e0, top);
+    for (int m = 0; m < 6; m++) ball(h, O, dl, C + splitDir(m, seed) * r * 0.7, r * 0.42 * (0.85 + 0.3 * h1(seed + float(m) + 9.3)), e0, top);
+  }
+  void ballF(inout CloudHit h, vec3 O, vec3 dl, vec3 C, float r, float e0, float top, float seed) {
+    if (r < RSPLIT) { ball(h, O, dl, C, r, e0, top); return; }
+    ball1(h, O, dl, C, r * 0.72, e0, top, seed + 0.7);
+    for (int m = 0; m < 6; m++) ball1(h, O, dl, C + splitDir(m, seed) * r * 0.7, r * 0.42 * (0.85 + 0.3 * h1(seed + float(m) + 9.3)), e0, top, seed + float(m) * 13.1);
+  }
   void growChain(inout CloudHit h, vec3 O, vec3 dl, float e0, vec2 s, vec2 dir, float n, float hw, float seed, float neck, inout float topY, inout float topX, inout float topW) {
     for (int k = 0; k < 8; k++) { float fk = float(k); if (fk >= n) break;
       float sd = seed + fk * 7.3;
@@ -281,12 +301,12 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
       vec2 e = s + dir * L;
       if (e.y + R > HT) { e.y = HT - R; }
       for (int m = 1; m <= 3; m++) { vec2 sm = s + (e - s) * float(m) / 4.0; ball(h, O, dl, vec3(sm, -R * 0.2), R * (k == 0 ? neck : 0.4), e0, HT); }   // 茎（在团后面一点）
-      ball(h, O, dl, vec3(e, 0.0), R, e0, HT);                                     // 膨胀：中心一团
+      ballF(h, O, dl, vec3(e, 0.0), R, e0, HT, sd * 1.7);                          // 膨胀：中心一团（大的拆成分形）
       float a0 = atan(dir.y, dir.x);
       for (int m = 0; m < 5; m++) { float fm = float(m);                           // 一圈鼓包，前后随机错开
         float ang = a0 + (fm - 2.0) * 0.7 + (h1(sd + 3.0 + fm) - 0.5) * 0.4;
         float rr = R * (0.45 + 0.2 * h1(sd + 4.0 + fm));
-        ball(h, O, dl, vec3(e + vec2(cos(ang), sin(ang)) * R * 0.75, (h1(sd + 6.0 + fm) - 0.3) * R * 0.6), rr, e0, HT);
+        ballF(h, O, dl, vec3(e + vec2(cos(ang), sin(ang)) * R * 0.75, (h1(sd + 6.0 + fm) - 0.3) * R * 0.6), rr, e0, HT, sd * 2.3 + fm);
       }
       if (e.y + R * 1.3 > topY) { topY = e.y + R * 1.3; topX = e.x; topW = cw2; }
       if (e.y >= HT - R - 1e-3) break;
@@ -306,8 +326,19 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
     bool isBig = big > ${(1 - k.bigShare).toFixed(3)};
     w = cw * 52.0 * (0.28 + 0.32 * big) * (isBig ? ${(0.7 + 1.6 * Math.max(0, k.coverage - 0.5)).toFixed(3)} : 1.0);
     e0 = HB * (1.0 + 0.5 * h1(i + 4.3));
-    for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); ball(h, O, dl, vec3((fk - 2.0) * w * 0.3, e0 + r * 0.35, (h1(i * 5.0 + fk) - 0.5) * r * 0.5), r, e0, HT); }
-    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); ball(h, O, dl, vec3((fk - 1.0) * w * 0.26, e0 + w * 0.42, -w * 0.12), r, e0, HT); }
+    // 底座铺得更平、更宽（球还是现在的大小；user 12-15「底下更宽，所以底下的球更靠近我们，然后后面也有更多的低」「不是更大，而是铺的更平」）：
+    // 前、中、后三排，前排离看的人近、后排矮一点托底；球心压低（扁）。
+    for (int row = 0; row < 3; row++) { float fr = float(row);
+      float zr = ${k.baseFront.toFixed(2)} * w * (1.0 - fr);                        // 前排朝我们（+z）、中排 0、后排往后
+      float yr = fr == 2.0 ? -0.15 : 0.0;
+      int cnt = row == 1 ? 7 : 6;
+      for (int k = 0; k < 7; k++) { if (k >= cnt) break; float fk = float(k), sb = i * 7.0 + fr * 31.0 + fk;
+        float r = w * (0.26 + 0.14 * h1(sb));
+        float x = (fk - float(cnt - 1) * 0.5) * w * 0.3 * ${k.baseSpread.toFixed(2)} + (h1(sb + 0.5) - 0.5) * w * 0.12;
+        ball(h, O, dl, vec3(x, e0 + r * (0.15 + yr), zr + (h1(sb + 1.5) - 0.5) * r * 0.4), r, e0, HT);
+      }
+    }
+    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); ball(h, O, dl, vec3((fk - 1.0) * w * 0.26, e0 + w * 0.36, -w * 0.12), r, e0, HT); }
     if (h1(i + 8.8) < ${k.towerChance.toFixed(3)} * (isBig ? 0.4 + 1.2 * big : 0.35 + 0.5 * big)) {
       vec2 s0 = vec2((h1(i + 9.1) - 0.5) * w * 0.4, e0 + w * 0.45);
       float n = ${k.growth[0].toFixed(1)} + floor(${(k.growth[1] - k.growth[0] + 1).toFixed(1)} * h1(i + 9.9));
@@ -439,7 +470,7 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
 export const OCEAN_PALETTE_DEEP: OceanPalette = {
   sky: ["#2c6ad8", "#3c80e4", "#5698ec", "#78b2f2", "#a4cdf6", "#cfe4f8"], skyHorizon: "#f0f6fc",
   cloud: ["#fffcf2", "#e2eaf4", "#b6c6dc"],
-  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 14, bigShare: 1, neck: "fat", anvil: 0.7, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3 },   // 回到 user 说「这个形态不错」的那一版（全都放大、对流层顶 14）   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
+  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 14, bigShare: 1, neck: "fat", anvil: 0.7, anvilSkew: -0.75, litCut: 0.6, midCut: 0.15, heightRamp: 0.3, baseSpread: 1.4, baseFront: 0.35, splitRadius: 2.0 },   // 回到 user 说「这个形态不错」的那一版（全都放大、对流层顶 14）   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
   seaHorizon: "#c8e0f8", sea: ["#88b8f8", "#6898f0", "#5080e8", "#406cd8", "#345cc8", "#2c50b8"], sparkle: "#b8d8f8",   // 海水 = v0.23.160 那一套（user 12-15「深蓝远洋其实…160的海水颜色就不错了，不用再次加深」）
   waveLight: "#78a8f8", waveWhite: "#e8f4ff",
 };
