@@ -28,7 +28,7 @@ const PW = Math.round(2 * Math.PI * tpr / 16) * 16, PH = PW / 2;
 
 const out = process.argv[2]; if (!out) throw new Error("用法：run.mjs <输出文件夹> [配方 id ...]");
 mkdirSync(out, { recursive: true });
-const ids = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ENV_RECIPES).filter((k) => ENV_RECIPES[k].pixel);
+const ids = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(ENV_RECIPES).filter((k) => ENV_RECIPES[k].pixel && !ENV_RECIPES[k].world);
 
 // 八个视角：俯视（工作台默认）、稍抬、平视、仰看；各两个方向
 const DIR = { x: 0.9, y: -1.4, z: 1.0 }, L = Math.hypot(DIR.x, DIR.y, DIR.z);

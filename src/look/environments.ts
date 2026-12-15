@@ -57,6 +57,20 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     lighting: P.lighting, environment: pixelSky("pixel_island", "#3aa6a8"), marks: WARM_ORANGE_MARKS } },
   { id: "pixel_y2k_silver", name: "Y2K 银白（像素）", note: "两千年代中期双屏掌机开机画面那种：白到银蓝的天、地平线一道白光、淡银灰的地面；平光；网格是深一档的银蓝、选中亮天蓝（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
+  // 2026-12-15 从 Shader 实验室取货（pixel-sky-v0.3.27，user「搬一下几个2d的，然后gba是草原2d，nds是y2k」「也搬一个tentative的3d海路」）：
+  // 2D = 一块背景板（方位角 × 仰角，没有透视、不往地上投）；推荐色照同一个天原来那一行
+  { id: "pixel_meadow_2d", name: "启程的草原（像素 2D）", note: "启程的草原的背景板版：云都坐在同一个仰角上、平底鼓包；地上碎草和小花，没有透视；平光；网格深一档的草绿", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_meadow_2d", "#688c5c"), marks: SKY_BLUE_MARKS } },
+  { id: "pixel_ocean_2d", name: "深蓝的海路（像素 2D）", note: "深蓝的海路的背景板版：粗脖子的柱子云和铁砧，纯色几档的海和碎光，没有倒影；平光；网格浅一档的蓝、选中暖橙（tentative）", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_ocean_2d", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
+  { id: "pixel_cloud_sea_2d", name: "云海之上（像素 2D）", note: "云海之上的背景板版：照原版长法的柱子云、锯齿的云海顶，脚下纯色几档；平光；网格蓝灰、选中暖橙（tentative）", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_cloud_sea_2d", "#8496b8"), marks: WARM_ORANGE_MARKS } },
+  { id: "pixel_island_2d", name: "夏天的海岛（像素 2D）", note: "夏天的海岛的背景板版：扁平的云、一条斜着往上的航迹云，海面两层光纹；平光；网格深一档的青绿、选中暖橙（tentative）", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_island_2d", "#3aa6a8"), marks: WARM_ORANGE_MARKS } },
+  { id: "pixel_y2k_silver_2d", name: "Y2K 银白（像素 2D）", note: "Y2K 银白的实验室版：白到银蓝的渐变天、地平线一道硬一点的白光和淡青的晕、淡银灰的地面；平光；网格深一档的银蓝、选中亮天蓝（tentative）", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_y2k_silver_2d", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
+  { id: "pixel_ocean_3d", name: "深蓝的海路（像素 3D，试）", note: "实验室 0.3.27 的 3D 海路：世界里撒的积云和塔、真实的光和风、海面月牙和倒影；烘一次要十几秒，换窗口大小会重烘（tentative）；网格浅一档的蓝、选中暖橙", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_ocean_3d", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
   // ---- 2026-12-15 从各个画风的叶子收来的（屏幕和画风工单第 61 件；user「把其他画风的环境也收成环境预设」）----
   { id: "paper", name: "纸（线稿）", note: "暖白纸色的背景、没有天和地面；跟着相机的平光；选中是蓝的（建模时的默认看法）", fill: {
     lighting: P.lighting, environment: P.environment, marks: P.marks } },

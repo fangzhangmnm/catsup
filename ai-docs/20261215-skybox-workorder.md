@@ -152,6 +152,7 @@
 
 ## 四、工具
 
+- **12-15 晚从实验室收了一批货**（Claude Opus 5.5；user「catsup 天空盒收一下货，还没完全完工……首先是不要3d的，就搬一下几个2d的，然后gba是草原2d，nds是y2k」「算了，也搬一个tentative的3d海路，看一下效果，虽然这个很卡」）：实验室标签 `pixel-sky-v0.3.27` 的 `generator.js`、`cloud-model.js`、`stars.js`、`world.js` 原样拷进 `src/minccino/paintshop/pixel-world/`（只把 `window.` 换成 `globalThis.`），天的数据转成 `skies.ts`。配方多一格 `world`（一份天的数据）；后端 `env-sky.ts` 的 `PixelSky` 烘这一种时在自己的一块 WebGL2 画布上照实验室的做法画、读回、交给 three。新的环境预设：启程的草原 / 深蓝的海路 / 云海之上 / 夏天的海岛 / Y2K 银白（像素 2D），深蓝的海路（像素 3D，试）；GBA 叶子跟草原 2D、NDS 跟 Y2K 2D。原来的几个配方和预设没动。**再取货 = 拷那四个文件、重新生成 `skies.ts`，这边不手改。**
 - **像素天空盒实验室在 Shader 实验室**（2026-12-15，Claude Opus 5.5；user「这个应该归shader实验室吧」「在那边复制vendor一份，不移除我们的，以后拷回去」）：`../20261026 Shader实验室/pixel-sky/`（一个天 = 一份数据、生成器拼 GLSL；NDS 视口、全景、参数表、方向模式），一条命令 `node tools/pixel_sky.mjs <输出> [id] [--spec x.json] [--push "说明"]`，说明在那边 README「像素天空盒实验室」。五个天在那边和这里 v0.23.175 的配方逐像素一样；这里 main 没动，生成器的 TS 原稿和原版另存在分支 `pixel-sky-lab`（没合）。TinyLili 同一个 Space 多了 `lab.html`、`shots.html`。
 - **一秒预览**：`node experiments/20261215-pixel-sky/run.mjs <输出文件夹> [配方 id ...]`——不开 app，把涂装车间里 pixel = true 的配方按引擎的映射烘成全景（GBA 密度 1216×608），再按 GBA 屏（240×160、视野 45°）切八个视角拼一张、叠 z = 0 的参考网格；GLSL 编译不过会把编译日志抛出来（app 里只会黑一片）。和引擎对齐的地方写在文件头，改了引擎要回去对。
 - **拼成一页**：`node experiments/20261215-pixel-sky/page.mjs <输出文件夹> <第几轮> "<这一轮改了什么>"` → `<输出文件夹>/sky.html`（图内嵌）。
