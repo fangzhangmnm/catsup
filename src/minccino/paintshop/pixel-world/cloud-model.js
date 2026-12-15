@@ -291,15 +291,6 @@ function layout2d(k) {
     }
     clouds.push({ cx, e0, half, top, start, count: circ.length / 4 - start });
   }
-  // 航迹云（user「航迹云要，然后为了让他2d，让他平着飞……斜着飞……斜率不高所以看不出曲线。画直线」）：
-  //   「方位角 × 仰角」平面上一段直线，从 from（飞机那头）到 to（尾巴）；沿线一串圆，半径从 width[0] 线性长到 width[1]，尾巴那头的圆大小、上下稍微抖一点（散开）。算成一朵云，明暗和云一样。
-  for (const t of k.contrail2d ? [k.contrail2d] : []) {
-    const D = Math.PI / 180, a0 = t.from[0] * D, e0t = t.from[1] * D, a1 = t.to[0] * D, e1t = t.to[1] * D, start = circ.length / 4;
-    const L = Math.hypot(a1 - a0, e1t - e0t), [w0, w1] = t.width, n = Math.ceil(L / (w0 * 0.6)) + 1;
-    for (let j = 0; j <= n; j++) { const f = j / n, r = w0 + (w1 - w0) * f, jt = (h1(9000 + j) - 0.5) * r * 0.5 * f;
-      circ.push(a0 + (a1 - a0) * f, e0t + (e1t - e0t) * f + jt, r * (0.85 + 0.3 * h1(9500 + j) * f), 0); }
-    clouds.push({ cx: (a0 + a1) / 2, e0: -1, half: Math.abs(a1 - a0) / 2 + w1 * 2, top: 0, start, count: circ.length / 4 - start });
-  }
   return { clouds, circles: new Float32Array(circ.length ? circ : [0, 0, 0, 0]) };
 }
 globalThis.PixelSkyCloudModel = { layout, layout2d, makeHash };

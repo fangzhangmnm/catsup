@@ -560,6 +560,7 @@ vec3 sea(vec3 eye, vec3 d, float az, float e, vec2 gAll, vec2 fwG) {
 }
 vec3 Look2Color(Look h) { return cloudShade(h); }
 #endif
+float h1i(float x) { return float(hu(uint(int(floor(x))) * 0x9e3779b1u + 0x7f4a7c15u)) / 4294967296.0; }
 // ── 2D 的云：方位角 × 仰角平面上的圆，没有透视。clouds2D = 带符号的距离（< 0 = 在云里，底是平的 e0）；
 //    明暗照 classic：往光那边（左上）挪 litReach 已经出了云 = 亮、挪 midReach 出了云 = 中、都在里面 = 暗
 float wrapA(float a, float b) { float d = a - b; return d - 6.2831853 * floor((d + 3.14159265) / 6.2831853); }
@@ -592,7 +593,7 @@ int cloud2DTone(vec2 p) {                                              // 2 亮�
 // 2D 的记号：格子一排一排按仰角分，每排一圈整数个格（横着的格宽在屏幕上一样宽，接缝处不断）；格里一个记号，位置随机、以像素为单位画
 vec4 marks2D(float az, float e, vec3 base, vec3 lighter) {             // 返回 (颜色, 画没画)；color = "lighter" 时记号用 lighter（比所在那一档淡一级）
   float b = -e;
-  if (uMkOn == 0 || b < uMkFrom || b > uMkTo) return vec4(base, 0.0);
+  if (uMkOn == 0 || b < uMkFrom || b > uMkTo * (0.7 + 0.3 * h1i(az * 70.0) + 0.3 * h1i(az * 23.0 + 5.0))) return vec4(base, 0.0);   // 末端狗啃（只画地平线附近那一窄条；user「几个2d不用画很下面的小点点，就画视平线比较平的一块」）
   float row = floor(b / uMkH), eR = (row + 0.5) * uMkH;
   float n = max(1.0, floor(6.2831853 * cos(eR) / uMkW + 0.5));
   float u = (az + 3.14159265) / 6.2831853 * n, col = floor(u);
@@ -636,13 +637,13 @@ vec3 flatSea(float az, float e) {                                       // 纯�
   for (int i = uGndN - 1; i >= 0; i--) if (b < uGndBelow[i]) ib = i;
   vec3 c = ib < uGndN ? uGndCol[ib] : uGndRest, up = ib == 0 ? uHorCol : uGndCol[ib - 1];   // up = 往地平线淡一级
   if (b < uSpBand && h2i(vec2(floor(az * uSpFreq.x), floor(e * uSpFreq.y))) > uSpCut) return uSpCol;
-  if (uVorOn == 1 && b > uVorFrom && b < uVorTo) {                                   // 两层光纹：大格的亮、小格的淡一级（照原版 cellLight / cellWeak）
+  float vj = h1i(az * 70.0) * 0.6 + h1i(az * 23.0 + 5.0) * 0.6;           // 狗啃（user「海岛的线的消失也有点突兀，这个也应该有狗啃」）：起止线沿方位角一小格一小格随机进退
+  if (uVorOn == 1 && b > uVorFrom * (0.6 + vj) && b < uVorTo * (0.85 + 0.25 * vj)) {                                   // 两层光纹：大格的亮、小格的淡一级（照原版 cellLight / cellWeak）
     if (vorEdge(vec2(az, b), uVorC1)) return uVorL1 == 1 ? up : uVorCol1;
     if (vorEdge(vec2(az, b) + vec2(1.3, 0.37), uVorC2)) return up;
   }
   return marks2D(az, e, c, up).rgb;
 }
-float h1i(float x) { return float(hu(uint(int(floor(x))) * 0x9e3779b1u + 0x7f4a7c15u)) / 4294967296.0; }
 vec3 meadow(vec3 d, float az, float e, vec2 gAll) {
   float sea = uMSeaW + uMSeaJ * h1i(az * uMSeaJF);
   if (-e < sea) {

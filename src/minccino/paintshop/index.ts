@@ -34,13 +34,13 @@ export const SURFACE_PRELUDE = /* glsl */`
 const labSky = (id: string): EnvRecipe => {
   const spec = LAB_SKIES[id] as { name: string; source?: string };
   if (!spec) throw new Error(`实验室取货里没有这个天：${id}`);
-  return { kind: "env", name: spec.name, source: `Shader 实验室 pixel-sky-v0.3.27 · ${id}${spec.source ? ` · ${spec.source}` : ""}`, glsl: "", fn: "", pixel: true, world: spec };
+  return { kind: "env", name: spec.name, source: `Shader 实验室 pixel-sky-v0.3.30 · ${id}${spec.source ? ` · ${spec.source}` : ""}`, glsl: "", fn: "", pixel: true, world: spec };
 };
 
 export const ENV_RECIPES = { "sky_sea": SKY_SEA, "pixel_meadow": PIXEL_MEADOW, "pixel_cloud_sea": PIXEL_CLOUD_SEA, "pixel_y2k_silver": PIXEL_Y2K_SILVER, "pixel_ocean": PIXEL_OCEAN, "pixel_island": PIXEL_ISLAND,
-  // 2026-12-15 从实验室取货（pixel-world/）：2D 背景板五张、3D 海路一张（tentative，烘一次要十几秒）
+  // 2026-12-15 从实验室取货（pixel-world/）：2D 背景板五张；3D 海路拿掉了（user「3d全都变成legacy……三维里面3d拿掉」，3D 留在实验室研究）
   "pixel_meadow_2d": labSky("pixel_meadow_2d"), "pixel_ocean_2d": labSky("pixel_ocean_2d"), "pixel_cloud_sea_2d": labSky("pixel_cloud_sea_2d"), "pixel_island_2d": labSky("pixel_island_2d"),
-  "pixel_y2k_silver_2d": labSky("pixel_y2k_silver"), "pixel_ocean_3d": labSky("pixel_ocean") } as const satisfies Record<string, EnvRecipe>;
+  "pixel_y2k_silver_2d": labSky("pixel_y2k_silver") } as const satisfies Record<string, EnvRecipe>;
 export const SURFACE_RECIPES = { "sand_cast": SAND_CAST, patina: PATINA } as const satisfies Record<string, SurfaceRecipe>;
 export type EnvRecipeId = keyof typeof ENV_RECIPES;
 export type SurfaceRecipeId = keyof typeof SURFACE_RECIPES;

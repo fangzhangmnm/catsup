@@ -1,4 +1,4 @@
-// paintshop/pixel-world/ —— 从 Shader 实验室取货的像素天（标签 pixel-sky-v0.3.27）：JS 先排数据（云的圆 / 球、星、海面图块），一段固定的 shader 只画。
+// paintshop/pixel-world/ —— 从 Shader 实验室取货的像素天（标签 pixel-sky-v0.3.30）：JS 先排数据（云的圆 / 球、星、海面图块），一段固定的 shader 只画。
 // created 2026-12-15 by Claude Opus 5.5（user：「catsup 天空盒收一下货，还没完全完工，但是没关系，首先是不要3d的，就搬一下几个2d的，然后gba是草原2d，nds是y2k」
 //   「算了，也搬一个tentative的3d海路，看一下效果，虽然这个很卡」）。
 //
