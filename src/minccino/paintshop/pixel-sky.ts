@@ -182,17 +182,21 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
 /** 连续的水纹（照宝可梦地图上的水：一道道浅一档的细线，形状是 y = x + sin x 那种一段平一段陡的斜 S，整片连续；user 12-15「宝可梦那种是连续的」
  *  「关键是y=x+sinx大概这样（但是xy对称的）」）。u = x + y、v = y − x：一族等距的线 v = A·sin(2πu/λ) + n·P；x、y 对调 = 这一族平移半个周期，所以 x y 对称。
  *  线一格粗：这一格的中心离曲线不到半格就点亮（user 12-15「先把curvy的弄一下」：之前按邻格隔没隔着线点亮，拐角成了台阶）。 */
-/** dark = 浅线下面再垫一道深一档的线，沿 v 挪开多少格（0 = 不垫；user 12-15「下面是不是也可以做一层深的」）。 */
-export const oceanWaves = (A: number, lambda: number, P: number, dark = 0): OceanPattern => ({ glsl: /* glsl */`
+export interface WaveLayer { readonly A: number; readonly lambda: number; readonly P: number; readonly phase?: number; readonly width?: number; readonly ink?: 1 | 2 | 3 }
+/** 几层独立的连续水纹叠在一起，排在前面的盖住后面的（user 12-15「深的这个是独立的啊就和之前的v一样，以及宽度可以研究一下」）。
+ *  每层：A 振幅、lambda 沿对角线的波长、P 线距（都按海面上的像素格）、phase 相位（挪开几格，让两层不重合）、width 线宽（格）、ink = 1 浅蓝 / 2 白 / 3 深一档。 */
+export const oceanWaveLayers = (layers: readonly WaveLayer[]): OceanPattern => ({ glsl: /* glsl */`
+    float waveDist(vec2 q, float A, float lambda, float P, float phase) {          // 到这一层最近一条线有多远（格）
+      q += phase;
+      float k = 6.2831853 / lambda, s = A * k * cos(k * (q.x + q.y));
+      float f = (q.y - q.x) - A * sin(k * (q.x + q.y));
+      return abs(mod(f + 0.5 * P, P) - 0.5 * P) / sqrt(2.0 + 2.0 * s * s);
+    }
     int wave(ivec2 qi) {
       vec2 q = vec2(qi) + 0.5;
-      float k = 6.2831853 / ${lambda.toFixed(3)}, s = ${A.toFixed(3)} * k * cos(k * (q.x + q.y));
-      float f = (q.y - q.x) - ${A.toFixed(3)} * sin(k * (q.x + q.y));
-      float fm = mod(f + ${(P / 2).toFixed(3)}, ${P.toFixed(3)}) - ${(P / 2).toFixed(3)};   // 到最近一条线（沿 v 量）
-      float grad = sqrt(2.0 + 2.0 * s * s);                                        // |∇f|：把沿 v 的差换成到曲线的距离
-      if (abs(fm) / grad < 0.5) return 1;                                         // 离曲线半格以内 = 线上：一格粗、弯是顺的
-      ${dark ? `float fd = mod(f - ${dark.toFixed(3)} + ${(P / 2).toFixed(3)}, ${P.toFixed(3)}) - ${(P / 2).toFixed(3)};   // 浅线下面垫一道深一档的线（沿 v 挪开一点）
-      if (abs(fd) / grad < 0.5) return 3;` : ""}
+${layers.map((l) => `      if (waveDist(q, ${l.A.toFixed(3)}, ${l.lambda.toFixed(3)}, ${l.P.toFixed(3)}, ${(l.phase ?? 0).toFixed(3)}) < ${((l.width ?? 1) / 2).toFixed(3)}) return ${l.ink ?? 1};`).join("\n")}
       return 0;
     }` });
+/** 一层浅蓝的连续水纹。 */
+export const oceanWaves = (A: number, lambda: number, P: number): OceanPattern => oceanWaveLayers([{ A, lambda, P }]);
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(OCEAN_TILE_DASHES);

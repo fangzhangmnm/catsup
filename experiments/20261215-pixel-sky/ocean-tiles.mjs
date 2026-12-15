@@ -2,7 +2,7 @@
 // created 2026-12-15 by Claude Opus 5.5（user 12-15「tile的东西也许不对……再尝试几个」「宝可梦那种是连续的」「关键是y=x+sinx大概这样（但是xy对称的）」）。
 // 用法：node experiments/20261215-pixel-sky/ocean-tiles.mjs <输出文件夹>
 import { ENV_RECIPES } from "../../src/minccino/paintshop/index.ts";
-import { oceanRecipe, oceanWaves } from "../../src/minccino/paintshop/pixel-sky.ts";
+import { oceanRecipe, oceanWaves, oceanWaveLayers } from "../../src/minccino/paintshop/pixel-sky.ts";
 
 // [id, 花纹, 海面上 16 格多大]；oceanWaves(A 振幅, λ 沿对角线的波长, P 线距)，单位都是海面上的像素格
 // 另一种水：Voronoi（Worley 噪声 F2 − F1 的边）——一个个小格、浅色的 Y 形线，像浅水底下的焦散（user 12-15 第三张图「那是不同的水质」「应该给tropic beach之类的」）
@@ -33,8 +33,11 @@ export const VARIANTS = (process.env.ONLY ? (v) => v.filter((x) => process.env.O
   ["ocean_c2", oceanWaves(5, 36, 12), 1.0],
   ["ocean_c3", oceanWaves(3, 28, 10), 1.0],
   ["ocean_c4", oceanWaves(3, 24, 10), 1.0],
-  ["ocean_c1d", oceanWaves(4, 40, 12, 1.4), 1.0],
-  ["ocean_c2d", oceanWaves(5, 36, 12, 1.4), 1.0],
+  // 浅层 C1 + 一层独立的深水纹（自己的振幅、波长、线距、相位），线宽 1 / 1.5 / 2 格
+  ...[1, 1.5, 2].map((w, i) => [`ocean_l${i + 1}`, oceanWaveLayers([
+    { A: 4, lambda: 40, P: 12, width: w, ink: 1 },
+    { A: 5, lambda: 52, P: 17, phase: 6.5, width: w, ink: 3 },
+  ]), 1.0]),
   ["ocean_v1", voronoi(9, 12, 0.5), 1.0],
   ["ocean_v2", voronoi(12, 16, 0.5), 1.5],
 ]);
