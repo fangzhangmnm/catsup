@@ -177,8 +177,8 @@ export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = 
  *  towerChance = 有云的格里多少朵长成柱子；growth = 柱子长几节 [最少, 最多]；tropopause = 对流层顶的高度（云底高 = 1），塔长到这里削平、摊成砧。
  *  地平线、头顶的云以后另说。 */
 export interface OceanCloudShape { readonly coverage: number; readonly towerChance: number; readonly growth: readonly [number, number]; readonly tropopause: number;
-  /** 多少比例的云按云量放大（0..1） */ readonly bigShare: number; /** 第一个脖子：细 / 胖 / 两股上升气流 */ readonly neck: "thin" | "fat" | "twin"; /** 高空风往哪边吹（−1 左、+1 右），砧往下风伸 */ readonly wind: number; /** 砧伸多长（0..1） */ readonly anvil: number; /** 砧的对称度：0 = 全偏下风一侧，1 = 两边对称 */ readonly anvilSym: number }
-export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "fat", wind: -1, anvil: 0.5, anvilSym: 0.25 };   // 胖脖子（user 12-15「胖脖子好」）
+  /** 多少比例的云按云量放大（0..1） */ readonly bigShare: number; /** 第一个脖子：细 / 胖 / 两股上升气流 */ readonly neck: "thin" | "fat" | "twin"; /** 砧伸多长（0..1） */ readonly anvil: number; /** 砧的偏向 −1..1：−1 = 全往左伸、0 = 对称、+1 = 全往右伸（符号 = 高空风往哪吹） */ readonly anvilSkew: number }
+export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "fat", anvil: 0.5, anvilSkew: -0.75 };   // 胖脖子（user 12-15「胖脖子好」）
 export interface OceanPalette {
   readonly sky: readonly [string, string, string, string, string, string]; readonly skyHorizon: string;
   readonly cloud: readonly [string, string, string]; readonly cloudShape?: OceanCloudShape;
@@ -299,11 +299,12 @@ ${k.neck === "twin" ? `      // 第一个脖子 = 两股上升气流：从底座
       if (h1(i + 20.3) < 0.4) d = min(d, growChain(q, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, hw0 * 0.8, i * 5.3 + 11.0, 0.4, topY, topX, topW));`}
       if (topY > HT - 0.5) {
         // 砧有方向：顺着高空风往一侧伸出去，越往下风越薄、收成尖；迎风那一侧只稍微探出一点（user 12-15「砧是有一个方向的而不是均匀的……对称的砧反而都是灾难型的吧」）
-        float wd = ${k.wind.toFixed(1)};                                             // 风往哪边吹（−1 = 往左，+1 = 往右）
+        float sk = ${k.anvilSkew.toFixed(2)};                                       // 砧的偏向 −1..1：−1 = 全往左、0 = 对称、+1 = 全往右（user 12-15「为什么不用-1 - 1」）
+        float wd = sk < 0.0 ? -1.0 : 1.0, sym = 1.0 - abs(sk);
         float u = (q.x - topX) * wd / topW;                                          // 沿下风方向量（以团的半宽为单位）
         float reach = 2.0 + 1.6 * ${k.anvil.toFixed(2)};                             // 往下风伸多远
-        float up = mix(0.6, reach, ${k.anvilSym.toFixed(2)});                        // 迎风一侧伸多远：对称度 0 = 只探出 0.6 个半宽、1 = 和下风一样（对称）（user「都是可以配置的」）
-        float t = u < 0.0 ? clamp(-u / up, 0.0, 1.0) * ${k.anvilSym.toFixed(2)} : clamp(u / reach, 0.0, 1.0);
+        float up = mix(0.6, reach, sym);                                             // 迎风一侧伸多远：偏到底 = 只探出 0.6 个半宽、0 = 和下风一样（对称）
+        float t = u < 0.0 ? clamp(-u / up, 0.0, 1.0) * sym : clamp(u / reach, 0.0, 1.0);
         float hh = topW * 0.36 * (1.0 - 0.55 * t * t);                               // 越往外越薄（尖收得缓一些）
         float cy = HT - hh;
         float ax = u < 0.0 ? -u / up : u / reach;
@@ -412,7 +413,7 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
 export const OCEAN_PALETTE_DEEP: OceanPalette = {
   sky: ["#2c6ad8", "#3c80e4", "#5698ec", "#78b2f2", "#a4cdf6", "#cfe4f8"], skyHorizon: "#f0f6fc",
   cloud: ["#fffcf2", "#e2eaf4", "#b6c6dc"],
-  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 14, bigShare: 1, neck: "fat", wind: -1, anvil: 0.7, anvilSym: 0.25 },   // 回到 user 说「这个形态不错」的那一版（全都放大、对流层顶 14）   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
+  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 14, bigShare: 1, neck: "fat", anvil: 0.7, anvilSkew: -0.75 },   // 回到 user 说「这个形态不错」的那一版（全都放大、对流层顶 14）   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
   seaHorizon: "#c8e0f8", sea: ["#88b8f8", "#6898f0", "#5080e8", "#406cd8", "#345cc8", "#2c50b8"], sparkle: "#b8d8f8",   // 海水 = v0.23.160 那一套（user 12-15「深蓝远洋其实…160的海水颜色就不错了，不用再次加深」）
   waveLight: "#78a8f8", waveWhite: "#e8f4ff",
 };
