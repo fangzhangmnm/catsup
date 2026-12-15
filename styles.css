@@ -939,6 +939,15 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .wbe-tree-name, .wbe-tree-rename { font-size: var(--fs-body); }
 .wbe-row-label { font-size: var(--fs-body); }
 .wbe-row-note { font-size: var(--fs-small); line-height: var(--lh-text); }
+/* 下拉第一级的页签（零件库 .wbe-tree-select--tabs）照浮窗标题栏的页签画（.float-tab）：一条带底色的页签头，选中的那一格上面两角圆、有边、和下面的行连成一片；
+   不照零件库页签条的 44 px，一格和标题栏的页签一样高（user 12-14「tab是不是太高了一点，以及要不要参考我们家做成一样的tab画风」） */
+.popup-menu.wbe-tree-select--tabs { padding-top: 0; }
+.popup-menu.wbe-tree-select--tabs > .wbe-tabs { margin: 0 -4px 4px; padding: 6px 8px 0; gap: 0; align-items: flex-end; border-bottom: 1px solid var(--line, #ddd);
+  background: color-mix(in srgb, var(--panel, #fff) 93%, var(--ink, #000)); }
+.popup-menu.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab { flex: none; min-height: 0; margin-bottom: -1px; padding: 5px 12px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
+  background: none; color: var(--muted); font-size: var(--fs-title); }
+.popup-menu.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab:hover:not(.on) { color: var(--ink, inherit); }
+.popup-menu.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab.on { color: var(--ink, inherit); font-weight: 600; background: var(--panel, #fff); border-color: var(--line, #ddd); }
 
 /* 属性面板 = 一个一个的块（照 Unity 的 Inspector；2026-12-10 user「按照一个json块编辑器的思路做」）：标题行（折叠、图标、名字 | 勾选框、⋯），下面一个键一行（标签 | 控件撑满）。 */
 .inspector-head { display: flex; align-items: center; gap: 4px; min-height: var(--row-h); font-size: var(--fs-body); color: var(--ink); font-weight: 600; }
