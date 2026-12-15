@@ -150,24 +150,7 @@ for name, boxes in [("用户态", USER), ("系统层", SYS), ("数据基座", DA
 y += 16
 
 # ---------------------------------------------------------------- 二
-y = band(y, "二、画画内核：一个黑箱，对三维开着这些口", "正本在画画仓（WeebPaint），这里逐字节拷贝、不改。三维用它，它不知道三维。")
-PORTS = [dict(title="一份作品", body=["PaintingWorkpiece、PaintingData", "一张画 = 内核的一份作品：图层树加每层的像素。画的包装用。"]),
-         dict(title="宿主管撤销", body=["HostedSteps、UndoStep、StepOrderError", "内核封好的每一步不进内核自己的栈，交给三维的撤销；三维走到这一步再叫内核翻过去。画的包装用。"]),
-         dict(title="写的令牌", body=["WriteToken", "改里面先开令牌，画完 commit 或者 cancel。画的包装用。"]),
-         dict(title="ORA 的读写", body=["encodeDocToOra、decodeOraToPainting", "存盘、打开。和画画软件同一份编解码。画的包装用。"]),
-         dict(title="档口", body=["StrokeSession、StrokeSessionDeps、PaintingView", "把宿主画好的一张薄层落进图层：混合、橡皮、选区和蒙版挡着都是内核的规矩。三维只在开着的一笔落进图层的那一下开它（第 23 刀）。"]),
-         dict(title="显卡接口", body=["Gl2Port、ExternalTexture、BrowserGl2Port", "档口和合成要一个。浏览器里建在渲染引擎交出来的那块显卡画面上（第 14 刀；BrowserGl2Port.fromContext），Node 里是内核自带的软件的那一个；app 壳照口递进来（user 12-09：「白名单可以」）。"]),
-         dict(title="只合成", body=["GLBoard、DocNode", "合成出交给显示的那张图，不上屏；落层也经它。"]),
-         dict(none=True, title="边缘的曲线", body=["（新的线不用）", "笔尖边缘的曲线现在在小库里用整数重写了一份（暂住；欠账表）：画画仓做 multiplayer 那一轮把整数的曲线搬进内核之后，小库改成收内核的那一条。"]),
-         dict(title="一笔的手感", body=["StrokeCore、resolveBrush、resolveSmooth", "平滑、间距、压感，交出笔尖的单子；和画画软件同一套。经画的包装过手，绘制系统换成 paint.stroke 的笔尖（第 23 刀）。"])]
-PW = (W - 2 * PAD - GAP * (len(PORTS) - 1)) / len(PORTS)
-ph = max(box_h(b, PW) for b in PORTS)
-x = PAD
-for b in PORTS:
-    draw_box(b, x, y, PW, ph)
-    out.append(f'<line x1="{x + PW / 2:.1f}" y1="{y + ph:.1f}" x2="{x + PW / 2:.1f}" y2="{y + ph + 18:.1f}" stroke="#555" stroke-width="1.5"{" stroke-dasharray=\"6 4\"" if b.get("none") else ""}/>')
-    x += PW + GAP
-y += ph + 18
+y = band(y, "二、画画内核：一个黑箱", "三维向它要哪些功能 = 《画画内核的口子》那一张。正本在画画仓（WeebPaint），这里逐字节拷贝、不改。")
 INSIDE = [
     dict(title="图层树", body=["每一层的名字、看不看得见、不透明度、混合方式。一小份 JSON。"]),
     dict(title="每层的像素", body=["一张稀疏的表：哪一格位置 → 哪一个小块。没画过的地方没有小块，不占内存。"]),
@@ -185,14 +168,13 @@ ih = max(box_h(b, w) for b, w in zip(INSIDE, iws))
 BH = 74 + ih + 46
 out.append(f'<rect x="{PAD}" y="{y}" width="{W - 2 * PAD}" height="{BH}" rx="10" fill="#263238"/>')
 text(W / 2, y + 32, "画画内核  src/paint/kernel/", 19, "#fff", "bold", "middle")
-text(W / 2, y + 54, "里面大概长这样（照内核各文件的头读的，粗的；三维不看里面，只走上面这几个口）", 12.5, "#cfd8dc", "normal", "middle")
+text(W / 2, y + 54, "里面大概长这样（照内核各文件的头读的，粗的；三维不看里面，只走《画画内核的口子》里那几个口）", 12.5, "#cfd8dc", "normal", "middle")
 x = IX
 for b, w in zip(INSIDE, iws):
     draw_box(dict(b, fill="#eceff1", stroke="#90a4ae"), x, y + 68, w, ih); x += w + 12
 text(W / 2, y + 68 + ih + 24, "还有：选区、浮起来的一块、笔的平滑和间距、ORA 的编解码。不用的：内核自己的撤销栈、界面、圈选区和蚂蚁线、内核的二维笔。", 12.5, "#cfd8dc", "normal", "middle")
 text(W / 2, y + 68 + ih + 42, "三维碰了表外的口 = 守卫红（test/paint-kernel-surface.test.ts 两张表：老目录 src/paint/ 一张冻住；新的线一张，只有画的包装一个文件，加名字先问 user）。", 12.5, "#cfd8dc", "normal", "middle")
 y += BH + 14
-text(PAD, y, "实线的口 = 画的包装现在用着的（左边四个从大刀第二刀起；档口、显卡接口、只合成三个第 11 刀接上；一笔的手感第 23 刀接上）。虚线的一个 = 不用：边缘的曲线（新的线不用内核的那一条）。", 12.5, GRAY)
 y += 34
 
 # ---------------------------------------------------------------- 三

@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1063" viewBox="0 0 1560 1063" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="1063" fill="#fcfcfa"/>
+<text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 画画内核的口子</text>
+<text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">画画内核是一个黑盒。三维只说要什么，不看里面。as-of 2026-12-15，三维里的拷贝 = 画画仓 v0.14.96。</text>
+<rect x="24.0" y="88.0" width="492.0" height="103.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="110.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维这边：只有一个文件叫它</text>
+<text x="36.0" y="130.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/paint-blob/painting.ts（画的包装）</text>
+<text x="36.0" y="151.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">绘制系统把 face、UV、点击的位置翻译成画画的词（texel、矩形、蒙版、一张坐</text>
+<text x="36.0" y="169.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">标的表），再交给画的包装。别的文件 import 内核 = 测试红。</text>
+<rect x="534.0" y="88.0" width="492.0" height="103.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
+<text x="546.0" y="110.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画内核：黑盒</text>
+<text x="546.0" y="130.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/paint/kernel/ · 正本在画画仓，这里逐字节拷贝、不改</text>
+<text x="546.0" y="151.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">只认识：图层、像素、蒙版、矩形、颜色、一步撤销。</text>
+<text x="546.0" y="174.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不认识：face、UV、mesh、相机、笔在空间里的位置。这些词不许出现在口子上。</text>
+<rect x="1044.0" y="88.0" width="492.0" height="103.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1056.0" y="110.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">加一个口子</text>
+<text x="1056.0" y="132.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 用画画的词说得完才加。② 加名字要 user 批。③ 内核里没有的，在画画仓加</text>
+<text x="1056.0" y="150.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，再拉过来。④ 同一个提交改这张图和测试里的名单。</text>
+<text x="24.0" y="233.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">一、在用的</text>
+<rect x="24" y="245" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="265.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">要什么</text>
+<text x="222.0" y="265.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">交进去</text>
+<text x="622.0" y="265.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">拿回来</text>
+<text x="982.0" y="265.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">内核里的名字</text>
+<text x="1354.0" y="265.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁在用</text>
+<rect x="24" y="275" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="293.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一张画</text>
+<text x="222.0" y="293.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">宽、高、图层（或者一份读出来的画）</text>
+<text x="622.0" y="293.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一份作品；可以交出整份数据</text>
+<text x="982.0" y="293.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">PaintingWorkpiece、PaintingData</text>
+<text x="1354.0" y="293.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每张 image 一份</text>
+<rect x="24" y="304" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="322.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改图层</text>
+<text x="222.0" y="322.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">哪一层；名字、看不看得见、不透明度、先后；新建、删掉</text>
+<text x="622.0" y="322.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改好的图层树，一步撤销</text>
+<text x="982.0" y="322.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">作品上的 layerTree（不另 import）</text>
+<text x="1354.0" y="322.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图层页</text>
+<rect x="24" y="333" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="351.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画布改大小</text>
+<text x="222.0" y="351.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新的宽、高（左上角不动）</text>
+<text x="622.0" y="351.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每层都改好，一步撤销</text>
+<text x="982.0" y="351.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">作品上的 layerTiles（不另 import）</text>
+<text x="1354.0" y="351.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">笔碰到新的面、重排</text>
+<rect x="24" y="362" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="380.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把一片颜色落进图层</text>
+<text x="222.0" y="380.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">哪一层、矩形、每个 texel 吃多少、颜色、是不是橡皮</text>
+<text x="622.0" y="380.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">混好的图层，一步撤销</text>
+<text x="982.0" y="380.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">StrokeSession、StrokeSessionDeps、PaintingView</text>
+<text x="1354.0" y="380.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画笔、橡皮；油漆桶也用这一</text>
+<text x="1354.0" y="397.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">个</text>
+<rect x="24" y="408" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="426.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一笔的手感</text>
+<text x="222.0" y="426.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">屏幕上的输入点、笔的设置</text>
+<text x="622.0" y="426.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一颗一颗笔尖（位置、大小、浓度）</text>
+<text x="982.0" y="426.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">StrokeCore、resolveBrush、resolveSmooth</text>
+<text x="1354.0" y="426.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画笔、橡皮</text>
+<rect x="24" y="437" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="455.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">照表搬 texel</text>
+<text x="222.0" y="455.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一张表：目的 texel → 源坐标；取样方式；可以从另一张画读</text>
+<text x="622.0" y="455.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每层都搬好，一步撤销</text>
+<text x="982.0" y="455.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">warpByTable</text>
+<text x="1354.0" y="455.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">uv 变了、合并、分出来</text>
+<rect x="24" y="466" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="484.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">合成一张图</text>
+<text x="222.0" y="484.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图层、正开着的一笔</text>
+<text x="622.0" y="484.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显卡上的一张贴图，或者字节</text>
+<text x="982.0" y="484.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GLBoard、DocNode</text>
+<text x="1354.0" y="484.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显示、吸管、存盘的预览图</text>
+<rect x="24" y="495" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="513.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤销归三维管</text>
+<text x="222.0" y="513.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个收步的地方</text>
+<text x="622.0" y="513.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核封好的每一步；三维叫它翻过去、翻回来</text>
+<text x="982.0" y="513.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">HostedSteps、UndoStep、StepOrderError、WriteToken</text>
+<text x="1354.0" y="513.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">三维的撤销历史</text>
+<rect x="24" y="524" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="542.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">存和开</text>
+<text x="222.0" y="542.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一份画；合成好的字节</text>
+<text x="622.0" y="542.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 ORA 文件；读回来一份画</text>
+<text x="982.0" y="542.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">encodeDocToOra、paintingDataToEncodeDoc、decodeOraT</text>
+<text x="982.0" y="559.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">oPainting</text>
+<text x="1354.0" y="542.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">存包、开包</text>
+<rect x="24" y="570" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="588.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显卡的接口</text>
+<text x="222.0" y="588.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一块显卡画面</text>
+<text x="622.0" y="588.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核在上面画</text>
+<text x="982.0" y="588.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">Gl2Port、ExternalTexture、BrowserGl2Port</text>
+<text x="1354.0" y="588.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">app 壳建好递进来</text>
+<text x="24.0" y="641.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、批了、还没接的</text>
+<text x="191.0" y="641.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">user 2026-12-15 批了后三样的名字；背景随第 58 刀拉内核进来</text>
+<rect x="24" y="653" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="673.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">要什么</text>
+<text x="222.0" y="673.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">交进去</text>
+<text x="622.0" y="673.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">拿回来</text>
+<text x="982.0" y="673.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">内核里的名字</text>
+<text x="1354.0" y="673.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁在用</text>
+<rect x="24" y="683" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="701.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">背景</text>
+<text x="222.0" y="701.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个颜色；看不看得见</text>
+<text x="622.0" y="701.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">合成图垫着颜色，或者透明；一步撤销</text>
+<text x="982.0" y="701.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">作品上的 background</text>
+<text x="1354.0" y="701.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 61 刀</text>
+<rect x="24" y="712" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">调色</text>
+<text x="222.0" y="730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一块字节、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）</text>
+<text x="222.0" y="747.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">、参数、蒙版</text>
+<text x="622.0" y="730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同样大的一块字节</text>
+<text x="982.0" y="730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">getFilterKernel</text>
+<text x="1354.0" y="730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 63、76 刀</text>
+<rect x="24" y="758" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="776.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">聚颜色</text>
+<text x="222.0" y="776.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一块字节、要几种颜色</text>
+<text x="622.0" y="776.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">几种颜色、各占多少</text>
+<text x="982.0" y="776.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">clusterColors</text>
+<text x="1354.0" y="776.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 64 刀</text>
+<rect x="24" y="787" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="805.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">按颜色拆成几层</text>
+<text x="222.0" y="805.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一块字节、几种颜色；拆出来的几块字节和名字</text>
+<text x="622.0" y="805.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">原来那一层换成几层，一步撤销</text>
+<text x="982.0" y="805.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">partitionByNearest；作品上的 layerTree.explodeLeaf</text>
+<text x="1354.0" y="805.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 64 刀</text>
+<text x="24.0" y="858.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、想要、还没批的</text>
+<text x="191.0" y="858.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">内核里现成的，加名字要批；标「画画仓」的要先在画画仓加</text>
+<rect x="24" y="870" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="890.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">要什么</text>
+<text x="222.0" y="890.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">交进去</text>
+<text x="622.0" y="890.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">拿回来</text>
+<text x="982.0" y="890.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">内核里的名字</text>
+<text x="1354.0" y="890.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁在用</text>
+<rect x="24" y="900" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="918.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">漫延</text>
+<text x="222.0" y="918.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">哪一层、从哪个 texel 起、容差、挡住的蒙版、容隙</text>
+<text x="622.0" y="918.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一张蒙版（点一下就交，不经过选区）</text>
+<text x="982.0" y="918.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">floodRegionFrom</text>
+<text x="1354.0" y="918.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 73 刀</text>
+<rect x="24" y="929" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="947.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">漫延认邻居</text>
+<text x="222.0" y="947.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">漫延再加一张表：这个 texel 和那个 texel 也算挨着</text>
+<text x="622.0" y="947.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一张蒙版</text>
+<text x="982.0" y="947.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画画仓加（第 72 刀）</text>
+<text x="1354.0" y="947.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 73 刀</text>
+<rect x="24" y="958" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="976.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整数倍缩小</text>
+<text x="222.0" y="976.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一张图、倍数、平均还是最近邻</text>
+<text x="622.0" y="976.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">小图</text>
+<text x="982.0" y="976.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">CPU 的现成：areaResampleBytes、nearestResampleBytes</text>
+<text x="982.0" y="993.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">；显卡的由画画仓加（第 80 刀）</text>
+<text x="1354.0" y="976.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 78 刀</text>
+<rect x="24" y="1004" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1022.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色块（recolor）</text>
+<text x="222.0" y="1022.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一块字节、要几块、可以省的分区号（哪些 texel 是一片）</text>
+<text x="622.0" y="1022.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">几个色块；每个 texel 归哪几块、各占多少</text>
+<text x="982.0" y="1022.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">研发中（第 77 刀）</text>
+<text x="1354.0" y="1022.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">第 77 刀；画画软件同用</text>
+</svg>
