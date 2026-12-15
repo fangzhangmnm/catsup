@@ -117,8 +117,8 @@ export interface LookLine { readonly edges: LookEdges; readonly edge_style: Look
  *  固定屏时屏幕上不用它（倍数跟窗口走），拍缩略图、换成铺满时用它。 */
 export type LookPixel =
   | { readonly mode: "fill"; readonly pixel_size: number }
-  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean }
-  | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size: number };   // ratio = 只定比例（手机、平板这一类）：屏 = 放得下的最大的那块 aspect（宽 ÷ 高）的矩形、居中，里面一个画面像素 = pixel_size 个 CSS 像素（1 = 原生，不降分辨率）；2026-12-14 Claude Opus 5.5（屏幕和画风工单第 27 件）   // fit = 全屏：同一个分辨率按比例放大到撑满画布（扣掉壳的框），可以是非整数倍；false = 取放得下的最大整数倍   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
+  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean }   // fit = 全屏：同一个分辨率按比例放大到撑满画布（扣掉壳的框），可以是非整数倍；false = 取放得下的最大整数倍   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
+  | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size: number };   // ratio = 只定比例（手机、平板这一类）：屏 = 放得下的最大的那块 aspect（宽 ÷ 高）的矩形、居中，里面一个画面像素 = pixel_size 个 CSS 像素（1 = 原生，不降分辨率）；2026-12-14 Claude Opus 5.5（屏幕和画风工单第 27 件）
 
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
  *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；
