@@ -19,7 +19,7 @@
 // 不做的（工单第 3 刀）：逐条轴展开来改、降档的口。窗开没开、开着哪一页只在这里记着（不进视图、不进文件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { LOOK, LOOK_PRESETS, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workbench/keys.ts";
+import { LOOK, LOOK_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
@@ -198,11 +198,12 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const tree: InteractionPickerNode[] = [...DEVICES.filter((d) => !d.category).map(devNode),
       ...DEVICE_CATEGORIES.map((c) => ({ id: `device.group.${c.id}`, label: c.name, short: c.short, children: DEVICES.filter((d) => d.category === c.id).map(devNode) }))];
     const devCur = devices.find((d) => d.id === devValue) as { id: string; label: string; hint?: string; disabled?: string } | undefined;
-    return { id: "template", title: null, note: null, inline: true,   // 模拟屏幕、全屏排一排（user 12-15）
+    const sug = curveField(stored).length ? d.suggestedCurve?.() ?? null : null;   // 色阶量化曲线这一屏的推荐值常驻一行（user「最好能显示当前屏幕统计的推荐值？」）
+    return { id: "template", title: null, note: sug !== null ? `色阶量化曲线：这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）` : null, inline: true,   // 模拟屏幕、全屏排一排（user 12-15）
       picker: { label: "模拟屏幕", key: "device", value: devCur?.label ?? devValue, current: known && !over.length ? `${DEVICE_PICK}${now.device}` : null, tree,
         hint: (over.length ? devCur?.disabled : devCur?.hint) ?? "" },
       fields: [
-        ...(now.device !== "none" ? [{ group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene) }] : [])],   // 全屏：和画风正交，存在视图的另一格
+        ...(now.device !== "none" ? [{ group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene) }] : []), ...curveField(stored)],   // 色阶量化曲线和模拟屏幕、全屏排一排（user 12-15）   // 全屏：和画风正交，存在视图的另一格
       items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${templateName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟这块模拟屏幕" }] : [] };
   }
   /** 模板填的一块一格：第一档「跟模板（模板现在的值）」，选别的 = 这一块写自己的值。 */
@@ -269,7 +270,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   function curveField(stored: StoredLook): InteractionSection["fields"] {
     const c = resolveLook(stored).look.color;
     if (c.levels === null && c.bits_per_channel === null && !(c.palette && c.palette.length >= 2)) return [];
-    const cur = c.curve === "auto" ? "auto" : CURVE_STEPS.includes(c.curve as (typeof CURVE_STEPS)[number]) ? String(c.curve) : OTHER_CHOICE;
+    const g = wb.view.get(QUANT_CURVE, scene), cur = g === "auto" ? "auto" : CURVE_STEPS.includes(g as (typeof CURVE_STEPS)[number]) ? String(g) : OTHER_CHOICE;   // 不在画风里：视图的一格（user 12-15「是和内容有关的调整」）
     const sug = d.suggestedCurve?.() ?? null, sugText = sug === null ? "" : `这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）`;
     const values = [{ id: "auto", label: sug === null ? "自动" : `自动（现在 ≈ ${sug.toFixed(2)}）`, hint: `每一帧照画面自己挑：两档用大津法挑阈值，多档用亮度的中位数，都让它落到正中间${sugText ? "；" + sugText : ""}` },
       ...CURVE_STEPS.map((g) => ({ id: String(g), label: curveLabel(g), hint: curveHint(g) }))];
@@ -291,7 +292,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
-      ["screen-color", "颜色", [blockField(stored, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now), ...curveField(stored)]],
+      ["screen-color", "颜色", [blockField(stored, "tones"), axisField(now, AXES.find((a) => a.id === "palette")!), ditherField(now)]],
       ["screen-pixel", null, [blockField(stored, "pixel"), ...charFields(stored)]],
       ["screen-panel", "效果", ["panel", "cell", "bloom", "ghost_seconds"].map((b) => blockField(stored, b))],
       ["screen-palette", "配色", paletteFields(stored)],
@@ -299,8 +300,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     ];
     const screen = folded("screen", "屏幕", topics.flatMap((t) => t[2]));
     out.push({ ...screen, fields: [] });
-    const curveNote = curveField(stored).length && d.suggestedCurve?.() != null ? `色阶量化曲线：这一屏推荐 ≈ ${d.suggestedCurve!()!.toFixed(2)}（${curveHint(d.suggestedCurve!()!)}）` : null;   // 常驻一行（user「最好能显示当前屏幕统计的推荐值？」）
-    if (screen.fold!.open) for (const [id, title, fields] of topics) out.push({ id, title, fields, items: [], note: id === "screen-color" ? curveNote : null, sub: true });
+    if (screen.fold!.open) for (const [id, title, fields] of topics) out.push({ id, title, fields, items: [], note: null, sub: true });
     out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
       { note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null }));
     const mineNow = presets().findIndex((p) => sameValue(p.look, stored));
@@ -376,10 +376,10 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         wb.view.set(LOOK, { ...look(), line: { ...l, edge_style: { ...l.edge_style, crease_deg: deg } } }, scene); say(`结构线的角度：${deg}°`); return true;
       }
       if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
-      if (key === CURVE_KEY && typeof value === "string") {   // 写进画风自己那一半的颜色（色板、抖动旁边）
+      if (key === CURVE_KEY && typeof value === "string") {   // 视图里和画风正交的一格（2026-12-15）
         const g = value === "auto" ? "auto" as const : Number(value);
         if (g !== "auto" && !(g > 0)) return true;
-        const now = look(); wb.view.set(LOOK, { ...now, color: { ...fillTemplate(now).filled.color, curve: g } }, scene);
+        wb.view.set(QUANT_CURVE, g, scene);   // 视图的一格，不进画风
         say(`色阶量化曲线：${g === "auto" ? "自动" : curveLabel(g)}`); return true;
       }
       if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }

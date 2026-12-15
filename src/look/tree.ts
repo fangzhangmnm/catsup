@@ -144,7 +144,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
     group("retro-console", "游戏机和掌机", [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，不画线；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
       leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，只描轮廓（最深色）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
-      leaf("gba", "GBA", { ...WITHOUT_ENV(SKETCH_LOOK), environment_preset: "pixel_meadow", line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上；背景是环境预设「启程的海边」（像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
+      leaf("gba", "GBA", { ...WITHOUT_ENV(SKETCH_LOOK), environment_preset: "pixel_meadow", line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上；背景是环境预设「启程的草原」（像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
       leaf("nds", "NDS", { ...SKETCH_LOOK, environment: noSky("#ffffff"), line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
       leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment: noSky("#ffffff") }, "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
       leaf("psp", "PSP", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),

@@ -23,7 +23,7 @@ const pixelSky = (recipe: string, grid: string | null): LookEnvironment => ({ ki
 const SKY_BLUE_MARKS: LookMarks = { ...P.marks, face_selected: "#5a7cf0", face_active: "#3c5ce0", face_hover: "#a8b8f8", edge_selected: "#2038c0", edge_active: "#5a7cf0", point_selected: "#2038c0", point_active: "#5a7cf0" };
 
 export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string; readonly note: string; readonly fill: EnvironmentFill }[] = [
-  { id: "pixel_meadow", name: "启程的海边（像素）", note: "像素掌机年代开场画面那种：一档档的浅蓝天、积云、地平线上的海、出发的草地；平光；网格是深一档的草绿", fill: {
+  { id: "pixel_meadow", name: "启程的草原（像素）", note: "像素掌机年代开场画面那种：出发的那片草原，远处一条海、一档档的浅蓝天和积云；平光；网格是深一档的草绿", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_meadow", "#688c5c"), marks: SKY_BLUE_MARKS } },
   { id: "pixel_cloud_sea", name: "云海之上（像素）", note: "像素掌机年代标题画面那种：飞在云海上面，蓝天、云柱和一整片云海；平光；网格色还没定（照引擎推）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", null), marks: SKY_BLUE_MARKS } },

@@ -205,6 +205,10 @@
       "fields": ["connected", "enabled", "falloff", "opacity", "projected", "size"],
       "tenants": []
     },
+    "quant_curve": {
+      "fields": ["quant_curve"],
+      "tenants": []
+    },
     "reference_window": {
       "fields": ["files"],
       "tenants": []
@@ -275,7 +279,7 @@
     },
     "view": {
       "fields": [],
-      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "overlays", "paint_target", "screen_fill", "xray"]
+      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "overlays", "paint_target", "quant_curve", "screen_fill", "xray"]
     },
     "view_layer": {
       "fields": ["value"],

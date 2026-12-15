@@ -55,7 +55,7 @@ export interface StoredLook {
   /** 环境预设（src/look/environments.ts 的 id；look 子模块 2.12.0）：写了 = 光照、环境、选中的那一套这三格不写就跟它（文件写了的那一格是自己的）。画风模板可以写，文件也可以改写成别的。 */
   readonly environment_preset?: string;
   /** 颜色轴里画风自己的那一半：色板、抖动。 */
-  readonly color?: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"]; /** 色阶量化曲线：不写 = 1（不动；look 子模块 2.6.0 以前没有这一格）。 */ readonly curve?: LookColorAxis["curve"] };
+  readonly color?: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"]; };
   /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
   readonly device?: string;
   // ---- 设备填的七块：不写 = 跟设备 ----
@@ -151,7 +151,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1, fit: false };
   const look: Look = {
     lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: lineOf(s.line), marks: s.marks,
-    color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: s.color.curve ?? 1 },
+    color: { palette: s.color.palette, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: 1 },   // 色阶量化曲线不在画风里：交给引擎之前 withQuantCurve 填（视图的 quant_curve）
     pixel,
     screen: {
       panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell,
@@ -184,6 +184,11 @@ export function withScreenFill(look: Look, fill: boolean): Look {
   const p = look.pixel;
   if (!fill || p.mode !== "fixed" || (look.screen.panel.kind === "none" && !look.screen.shell)) return look;
   return { ...look, pixel: { ...p, fit: true } };   // 分辨率不变、按比例撑满（user 12-14「就是类似unity里面那种全屏」「全屏的时候像素会变细」是之前换成铺满的毛病）
+}
+
+/** 色阶量化曲线（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 QUANT_CURVE；2026-12-15 从画风里搬出来）：填进引擎收的颜色轴。 */
+export function withQuantCurve(look: Look, curve: number | "auto"): Look {
+  return { ...look, color: { ...look.color, curve } };
 }
 
 /** 配色预设填面板的颜色：预设和面板是同一种（单色 / 彩色反射屏）才填；名字不认识、种类对不上 = 照面板自己的颜色画、说一句（引用断了要看得见）。 */
