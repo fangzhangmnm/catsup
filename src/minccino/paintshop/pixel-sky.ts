@@ -235,9 +235,8 @@ const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>, cloud: OceanPale
         }
       }`;
 };
-/** 海的天专用的云（草原、云海的原版不动，user「原版也帮我保留一下」）。假光照（user 12-15 的规矩：像素画风 = unlit + toon + 描边、光照是画的）：
- *  光从左上来；主体是受光白，背光（右下）那一侧一条中间色的带，最边上一条暗面的细边——平的云底也就跟着是暗的
- *  （user 12-15「先改明暗比例 同意」：之前主体几乎全是暗面、发灰）。 */
+/** 海的天专用的云（草原、云海的原版不动，user「原版也帮我保留一下」）。假光照（user 12-15 的规矩：像素画风 = unlit + toon + 描边、光照是画的）。
+ *  试过「主体受光、背光一侧一条带」（亮部 43%～65%），user：「还是这个明暗比较舒服」，退回原版的明暗，等 user 教。 */
 const OCEAN_CLOUDS = /* glsl */`
   // 柱子云 = 底座 + 一条（有时两条）生长链（user 12-15 教的：「先一个base，然后一个地方的气流上升，上升一段距离和base差不多分开的时候膨胀，
   // 然后看你想不想重复了，也可以是分叉和树」「往上一个方向走一顿炸一圈然后歪歪扭扭换一个斜上方重复」「是膨胀和生长，但是算法可能就是普通的spawn」）。
@@ -283,11 +282,11 @@ const OCEAN_CLOUDS = /* glsl */`
     for (int j = -2; j <= 2; j++) { float i = mod(c + float(j), N); d = min(d, pillarCumulus(p, i, cw, 0.02)); }
     return d;
   }
-  vec3 oceanCloudShade(vec2 p, vec3 lit, vec3 mid, vec3 dark) {
-    vec2 S = normalize(vec2(0.6, -1.0));                                           // 背光的方向（右下）
-    if (oceanClouds(p + S * 0.008) > 0.0) return dark;                             // 再往右下挪一点就出了云 = 最边上的暗边
-    if (oceanClouds(p + S * 0.045) > 0.0) return mid;                              // 挪远一点出了云 = 背光那一侧的带；0.045 = 亮部约占一半（user 12-15「亮面也别太多，1/3-2/3」；0.026 时 65%）
-    return lit;                                                                     // 其余 = 受光的主体
+  vec3 oceanCloudShade(vec2 p, vec3 lit, vec3 mid, vec3 dark) {                  // 明暗照原版（user 12-15「还是这个明暗比较舒服，待会我教你明暗」）
+    vec2 L = normalize(vec2(-0.6, 1.0));                                           // 光从左上来
+    if (oceanClouds(p + L * 0.006) > 0.0) return lit;                              // 往左上挪一点就出了云 = 受光的边
+    if (oceanClouds(p + L * 0.03) > 0.0) return mid;                               // 挪远一点出了云 = 中间
+    return dark;                                                                    // 其余 = 背光
   }`;
 const glslRgb = (hex: string): string => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`; };
 /** 原来抄启程的草原的那一套（12-15 晚之前「深蓝的海路」的样子）。 */
