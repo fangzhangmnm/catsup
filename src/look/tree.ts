@@ -159,7 +159,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
     group("retro-module", "液晶模块和小屏", [
       leaf("lcd1602", "1602", { ...CASIO, device: "lcd1602" }, "1602 字符液晶：16 个字 × 2 行、每个字 5×8 个点，字和字之间的空玻璃不显示；画法同卡西欧", "按字分格照小黑屋、读书的 1602 模式（user 12-14「有希望争取一下1602吗」）"),
       leaf("vfd", "VFD", { ...CASIO, device: "vfd", line: { edges: "silhouette_structure", edge_style: { kind: "line_art" } } }, "20×2 个字的点阵荧光显示管：青绿色发光、带辉光；画法同卡西欧", "试用（user 12-14）"),
-      leaf("nokia5110", "Nokia 5110", { ...CASIO, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧", "试用（user 12-14）"),
+      leaf("nokia5110", "Nokia 5110", { ...CASIO, line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#000000") }, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧，只画轮廓（那一代手机游戏是精灵图，user 12-14）", "试用（user 12-14）"),
       leaf("casio", "卡西欧", CASIO, "卡西欧 fx-9750GII 的 128×64 黑白点阵：白面黑线、只有两档、不打明暗、不抖动；屏偏青、反应很慢", "实验室 点阵线稿 dotmatrix.js ·「卡西欧 · 线稿」（res casio、screen lcd-casio；user 10-29「卡西欧线稿放复古里面」）"),
       leaf("lcd12864", "12864", { ...CASIO, device: "lcd12864" }, "12864 液晶模块：128×64 整面点阵、黄绿玻璃、没亮的点也看得见、只有两档；画法同卡西欧（轮廓 + 结构线、不打明暗、贴图压成两档）", "颜色、缝照字模台和小黑屋、读书的液晶屏（user 12-14「我还想要一块12864」）"),
       leaf("oled", "OLED 小屏", { ...CASIO, device: "oled" }, "128×64 的单色 OLED：黑底、线和贴图里深的地方点亮；画法同卡西欧", "试用（user 12-14）"),
