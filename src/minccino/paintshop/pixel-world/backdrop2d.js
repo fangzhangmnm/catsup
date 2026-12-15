@@ -13,7 +13,7 @@
 //
 // 天的数据（和实验室 skies/*.js 一样的 JSON；字段的意思见各个天的文件和 CHANGELOG）：
 //   sky:    { kind: "bands", bands: [{ above, color }], rest, line?: { below, color } } | { kind: "gradient", from, to, span, gamma }
-//   clouds: null | { kind: "classic", zoom?（云再放大几倍，默认 1）, seed, count, coverage, base, style?: "classic", scale, big?, bumps, jitter, squash, tallChance, neck, growth, tropopause, anvil, anvilSkew, colors: [亮, 中, 暗], litReach, midReach }
+//   clouds: null | 一层 | [几层，从后往前画]；一层 = { kind: "classic", zoom?（云再放大几倍，默认 1）, behindRim?（画在云海的锯齿顶后面）, seed, count, coverage, base, style?: "classic", scale, big?, bumps, jitter, squash, tallChance, neck, growth, tropopause, anvil, anvilSkew, colors: [亮, 中, 暗], litReach, midReach }
 //   ground: { kind: "meadow", sea, shore, grass, tufts2d? } | { kind: "flat_sea", horizon, bands: [{ below, color }], rest, sparkle?, glints?, rim? } | { kind: "gradient", near, far, span, gamma }
 //   glow?:  { halo: { color, strength, width }, core: { color, width, sharpness } }
 (function () {
@@ -86,21 +86,17 @@ function layout(k, N) {
 }
 
 function accepts(spec) {
-  return !!spec && !spec.raw && (!spec.clouds || spec.clouds.kind === "classic") && !!spec.ground && ["meadow", "flat_sea", "gradient"].includes(spec.ground.kind)
+  return !!spec && !spec.raw && (!spec.clouds || [].concat(spec.clouds).every((c) => c.kind === "classic")) && !!spec.ground && ["meadow", "flat_sea", "gradient"].includes(spec.ground.kind)
     && !!spec.sky && (spec.sky.kind === "bands" || spec.sky.kind === "gradient");
 }
 
 function bake(spec, size) {
   if (!accepts(spec)) throw new Error("PixelBackdrop：这份数据不是 2D 背景板");
   const W = size.w, H = size.h, k = (size.radPerPx ?? REF) / REF;
-  const C = spec.clouds, G = spec.ground, S = spec.sky;
+  const layers = spec.clouds ? [].concat(spec.clouds) : [], C = layers[0], G = spec.ground, S = spec.sky;   // clouds 可以是几层（从后往前画）
   // 缩放：参考屏的坐标 = 真的角度 × s。一圈 N 格云、周期 P（参考坐标），s = P ÷ 2π（≈ 1 ÷ k）
   const N = C ? Math.max(1, Math.round(C.count / k)) : 1, P = C ? N * (TAU / C.count) : TAU / k, s = P / TAU;
   const wrap = (d) => d - P * Math.floor((d + P / 2) / P);
-  // 云自己再放大 zoom 倍（user「要不还是用大的，真的很impressive，其实这个就是一开始做3d的初衷就是压到头上的很近的云」）：
-  //   云的坐标单独缩放，一圈 Nc 格、周期 Pc；碎光、小花、色带不跟着放大
-  const Z = C ? C.zoom ?? 1 : 1, Nc = C ? Math.max(1, Math.round(C.count / (k * Z))) : 1, Pc = C ? Nc * (TAU / C.count) : TAU, sc = Pc / TAU;
-  const wrapC = (d) => d - Pc * Math.floor((d + Pc / 2) / Pc);
   // 天
   const sky = S.kind === "gradient" ? { grad: [hex(S.from), hex(S.to), S.span, S.gamma] } : { above: S.bands.map((b) => b.above), col: S.bands.map((b) => hex(b.color)), rest: hex(S.rest), line: S.line ? [S.line.below, hex(S.line.color)] : null };
   const skyAt = (e) => {
@@ -123,8 +119,6 @@ function bake(spec, size) {
     lighterAt = (b) => { const ib = band(b); return ib === 0 ? hc : bc[ib - 1]; };
   } else { const grass = hex(G.grass.color); groundRow = () => grass; }
   const rim = G.rim ? [G.rim.top, G.rim.jag[0], G.rim.jag[1], G.rim.freq[0], G.rim.freq[1], hex(G.rim.color)] : null;
-  // 云
-  const clouds = C ? layout(C, Nc) : [], cc = C ? C.colors.map(hex) : [];   // [亮, 中, 暗]
   // ── 出图 = 画家算法（user「为什么不能是画家算法而还是查表？现在我们不是写shader啊」「关键是你从画家的思路看一下，就是填数组吧」「就是图元到像素而不是for像素问颜色」）：
   //   从下往上一层层往数组里填，每样东西自己算它盖住哪些像素：① 一行一个颜色的底（天、海的色带、草地、渐变）② 草原的海和岸（每一列算到哪个俯角，整段填）
   //   ③ 闪光（一格一格盖章）④ 云海的锯齿顶（每一列整段填）⑤ 云（每个圆每一行盖一段，整段填；再给云里的像素上明暗）⑥ 碎光、碎草、小花（一个一个盖章）。
@@ -175,15 +169,16 @@ function bake(spec, size) {
       fillRect(i / fx, (i + 1) / fx, Math.max(j / fy, -sp.band), Math.min((j + 1) / fy, -hb), spc);
     }
   }
-  // ④ 云海的锯齿顶：每一列算出顶在哪，地平线到顶整段填
-  if (rim) for (let col = 0; col < W; col++) { const x = colX(col), top = rim[0] + rim[1] * h1i(x * rim[3]) + rim[2] * h1i(x * rim[4]);
-    for (let row = hRow; row >= 0 && rowEa[row] * s < top; row--) put(col, row, rim[5]); }
-  // ⑤ 云：每个圆在每一行盖住一段，整段填（在不在云里、归哪个圆 = 盖住它的最大的那个圆）；再给云里的像素上明暗
-  if (clouds.length) {
+  // ⑤ 云（一层）：每个圆在每一行盖住一段，整段填（在不在云里、归哪个圆 = 盖住它的最大的那个圆）；再给云里的像素上明暗
+  //   这一层自己再放大 zoom 倍（user「要不还是用大的……压到头上的很近的云」）：云的坐标单独缩放，一圈 Nc 格；碎光、小花、色带不跟着放大
+  const paintClouds = (C) => {
+    const Z = C.zoom ?? 1, Nc = Math.max(1, Math.round(C.count / (k * Z))), sc = Nc * (TAU / C.count) / TAU;
+    const clouds = layout(C, Nc), cc = C.colors.map(hex);   // [亮, 中, 暗]
+    if (!clouds.length) return;
     const u = sc * TAU / W, rowC = (y) => (Math.PI / 2 - y / sc) / Math.PI * H - 0.5, colC = (x) => ((x / sc + Math.PI / 2) / TAU + 0.5) * W - 0.5;
     let Y0 = Infinity, Y1 = -Infinity;
     for (const cl of clouds) for (const c of cl.circ) { const ry = c[2] * (c[3] > 0 ? c[3] : 1); Y0 = Math.min(Y0, c[1] - ry); Y1 = Math.max(Y1, c[1] + ry); }
-    const r0 = Math.max(0, Math.ceil(rowC(Y1))), r1 = Math.min(hRow, Math.floor(rowC(Math.max(Y0, 1e-9)))), RH = Math.max(0, r1 - r0 + 1);
+    const r0 = Math.max(0, Math.ceil(rowC(Y1))), r1 = Math.min(H - 1, Math.floor(rowC(Y0)))   /* 云可以画到地平线以下（近处的云底更低；user「parallex的话是不是高度可以不一样，就有区分」） */, RH = Math.max(0, r1 - r0 + 1);
     const inside = new Uint8Array(W * RH), own = new Float32Array(W * RH);
     for (const cl of clouds) for (const c of cl.circ) {
       const sy = c[3] > 0 ? c[3] : 1, m = Math.min(sy, 1), rr = c[2] * m;
@@ -201,7 +196,13 @@ function bake(spec, size) {
       const t = !inAt(Math.round(col + L[0] * C.litReach * o), Math.round(row - L[1] * C.litReach * o)) ? 2 : !inAt(Math.round(col + L[0] * C.midReach * o), Math.round(row - L[1] * C.midReach * o)) ? 1 : 0;
       o32[row * W + col] = pack(cc[2 - t], row);
     }
-  }
+  };
+  // 多层的云（user「云海之上能加第二层parallex云吗，更大一些」「只是说你按照这个思路去画，还是静态的」）：从后往前画；写了 behindRim 的层画在云海的锯齿顶后面（云底藏进云海）
+  for (const L of layers) if (L.behindRim) paintClouds(L);
+  // ④ 云海的锯齿顶：每一列算出顶在哪，地平线到顶整段填
+  if (rim) for (let col = 0; col < W; col++) { const x = colX(col), top = rim[0] + rim[1] * h1i(x * rim[3]) + rim[2] * h1i(x * rim[4]);
+    for (let row = hRow; row >= 0 && rowEa[row] * s < top; row--) put(col, row, rim[5]); }
+  for (const L of layers) if (!L.behindRim) paintClouds(L);
   // ⑥ 碎光、碎草、小花：一个记号一个记号盖章（格子按俯角一排排，每排一圈整数格，格里一个记号的位置随机）
   if (mk) for (let rr = Math.floor(mk.from / mk.h); rr * mk.h <= mk.to * 1.3; rr++) {
     const eR = (rr + 0.5) * mk.h, n = Math.max(1, Math.floor(P * Math.cos(eR / s) / mk.w + 0.5)), cw = P / n, gx = mk.w / mk.px, gy = mk.h / mk.px, pxX = cw / gx;

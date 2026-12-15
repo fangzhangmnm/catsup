@@ -1,4 +1,4 @@
-// paintshop/pixel-world/skies.ts —— 从 Shader 实验室 pixel-sky 取货的天（标签 pixel-sky-v0.3.35，skies/*.js 原样转成数据；改这里 = 改实验室那边、重新取货）。
+// paintshop/pixel-world/skies.ts —— 从 Shader 实验室 pixel-sky 取货的天（标签 pixel-sky-v0.3.38，skies/*.js 原样转成数据；改这里 = 改实验室那边、重新取货）。
 // created 2026-12-15 by Claude Opus 5.5（user：「catsup 天空盒收一下货……就搬一下几个2d的」「也搬一个tentative的3d海路」）。键 = 实验室里的 id。
 export const LAB_SKIES: Readonly<Record<string, object>> = {
  "pixel_meadow_2d": {
@@ -244,23 +244,53 @@ export const LAB_SKIES: Readonly<Record<string, object>> = {
    ],
    "rest": "#b8d8f8"
   },
-  "clouds": {
-   "kind": "classic",
-   "seed": 11,
-   "coverage": 0.78,
-   "count": 26,
-   "style": "classic",
-   "jitter": 0.25,
-   "base": 0,
-   "tallChance": 0.85,
-   "colors": [
-    "#ffffff",
-    "#e0e4f8",
-    "#c0c8f0"
-   ],
-   "litReach": 0.3,
-   "midReach": 0.9
-  },
+  "clouds": [
+   {
+    "kind": "classic",
+    "seed": 11,
+    "coverage": 0.78,
+    "count": 26,
+    "style": "classic",
+    "jitter": 0.25,
+    "base": 0,
+    "tallChance": 0.85,
+    "colors": [
+     "#ffffff",
+     "#e0e4f8",
+     "#c0c8f0"
+    ],
+    "litReach": 0.3,
+    "midReach": 0.9
+   },
+   {
+    "kind": "classic",
+    "zoom": 1.9,
+    "seed": 23,
+    "count": 26,
+    "coverage": 0.4,
+    "scale": 1.1,
+    "bumps": [
+     5,
+     7
+    ],
+    "jitter": 0.2,
+    "base": -0.035,
+    "tallChance": 0.7,
+    "neck": "fat",
+    "growth": [
+     3,
+     6
+    ],
+    "tropopause": 1.2,
+    "colors": [
+     "#ffffff",
+     "#e0e4f8",
+     "#c0c8f0"
+    ],
+    "litReach": 0.3,
+    "midReach": 0.9
+   }
+  ],
   "ground": {
    "kind": "flat_sea",
    "rim": {

@@ -53,7 +53,7 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     lighting: P.lighting, environment: pixelSky("pixel_meadow_2d", "#688c5c"), marks: SKY_BLUE_MARKS } },
   { id: "pixel_ocean_2d", name: "深蓝的海路（像素 2D）", note: "深蓝的海路的背景板版：粗脖子的柱子云和铁砧，纯色几档的海和碎光，没有倒影；平光；网格浅一档的蓝、选中暖橙（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_ocean_2d", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
-  { id: "pixel_cloud_sea_2d", name: "云海之上（像素 2D）", note: "云海之上的背景板版：照原版长法的柱子云、锯齿的云海顶，脚下纯色几档；平光；网格蓝灰、选中暖橙（tentative）", fill: {
+  { id: "pixel_cloud_sea_2d", name: "云海之上（像素 2D）", note: "云海之上的背景板版：远处照原版长法的小柱子云、前面一层放大的大团积云和高塔（近大远小），锯齿的云海顶，脚下纯色几档；平光；网格蓝灰、选中暖橙（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_cloud_sea_2d", "#8496b8"), marks: WARM_ORANGE_MARKS } },
   { id: "pixel_island_2d", name: "夏天的海岛（像素 2D）", note: "夏天的海岛的背景板版：扁平的云，海面纯色几档、地平线附近一窄条碎光；平光；网格深一档的青绿、选中暖橙（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_island_2d", "#3aa6a8"), marks: WARM_ORANGE_MARKS } },
