@@ -86,7 +86,7 @@ def bullets(y, lines, fill="#333"):
     return y
 
 y = 34
-text(PAD, y, "三维 · 画风和 UX 之间的接口（提案，2026-12-15，等 user 审）", 24, "#111", "bold")
+text(PAD, y, "三维 · 画风和 UX 之间的接口（提案，2026-12-15，等 user 审；工单名 user 定 =「画风和 UX 之间的接口」）", 22, "#111", "bold")
 y += 22
 for ln in [
     "UX = 把手（gizmos）、叠加层、选择、吸附和引导。目的：把画风的变动和 UX 隔开——UX 加一样东西不改渲染引擎，画风以后装进材质、管线、光照也不用管 UX。",
@@ -139,6 +139,66 @@ y = table(PAD, y, [("格", 190), ("答什么", 640), ("状态", 70), ("说明", 
     ["看不清的取舍", "画风可以明写「这个词在这个画风里看不清，是取舍」。", "定了", "user 12-15：对比度的检查「不做硬规则，只做建议，而且可以explicit sorry」。检查只出一张建议的单子，不拦提交。"],
 ]) + 30
 
+
+# ---------- 三之二：字段 ----------
+def code(y, lines):
+    h = len(lines) * 17 + 20
+    out.append(f'<rect x="{PAD}" y="{y}" width="{W - 2 * PAD}" height="{h}" rx="6" fill="#f3f1ea" stroke="#d8d3c4"/>')
+    yy = y + 8
+    for ln in lines:
+        yy += 17
+        out.append(f'<text x="{PAD + 14}" y="{yy}" font-size="12.5" fill="#7a4a00" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">{esc(ln)}</text>' if ln.lstrip().startswith("//") else
+                   f'<text x="{PAD + 14}" y="{yy}" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">{esc(ln)}</text>')
+    return y + h
+y = band(y, "三之二、字段（提案的样子）", "名字都是暂用的，照用语规范另定；要审的是有哪几格、每格几档")
+y = code(y, [
+    "// ---- UX 交的 ----",
+    "interface UxItem { word: UxWord; which?: UxWhich; state?: \"idle\" | \"hot\" | \"dragging\"; geometry: UxGeometry }",
+    "type UxWord  = \"selected\" | \"active\" | \"hover\" | \"dim\" | \"warn\"                    // 选区",
+    "             | \"edit_edge\" | \"edit_point\" | \"soft_edge\"                            // 编辑叠加层",
+    "             | \"preselect\" | \"pick\" | \"remove\"                                     // 预选和拾取",
+    "             | \"gizmo\" | \"snap\" | \"guide\" | \"lock_axis\" | \"knife\" | \"tape\" | \"protractor\"   // 把手、吸附和引导",
+    "             | \"selection_box\" | \"layer_box\" | \"area_select\" | \"origin_axes\" | \"unit_label\"  // 外框、框选、轴和字",
+    "type UxWhich = \"x\" | \"y\" | \"z\" | \"normal\" | \"uniform\" | \"view\"                      // 把手、锁轴线：哪根轴",
+    "             | \"endpoint\" | \"midpoint\" | \"on_edge\" | \"on_face\" | \"intersection\" | \"inferred\" | \"grid\" | \"step\"   // 吸附：哪一种",
+    "type UxGeometry =",
+    "  | { from: \"own\";  lines | points | triangles | screen_path | text: … }               // 自带坐标",
+    "  | { from: \"own\";  part: \"arrow_head\" | \"scale_handle\" | \"center\" | \"plane_handle\" | \"landing\"; at; direction; }   // 把手的一个零件：UX 说是哪个零件，长什么形状画风定",
+    "  | { from: \"rows\"; placement; domain: \"face\" | \"edge\" | \"point\"; rows }             // 模型上的某几行",
+    "  | { from: \"all\";  placement; domain: \"edge\" | \"point\" | \"soft_edge\" | \"face\" }       // 模型上的整份",
+    "",
+    "// ---- 画风答的 ----",
+    "function uxLook(word, which, state, primitive: \"line\" | \"point\" | \"face\" | \"part\", facts: LookFacts): UxAnswer",
+    "interface LookFacts { background; face_dark; face_light; palette: Color[] | null; glow_line: Color | null; pixel_css: number }",
+    "interface UxAnswer {",
+    "  color: Color; alpha: number;                      // 颜色、涂多浓",
+    "  size_px: number;                                  // 线的粗细、点的大小、零件的大小",
+    "  shape: \"solid\" | \"dashed\"                         // 线",
+    "       | \"disc\" | \"ring\" | \"square\"                  // 点",
+    "       | \"cone\" | \"box\" | \"sphere\" | \"half_sphere\" | \"ring\" | \"plane\" | \"flat_arrow\";   // 零件（user 12-15：把手的形状归画风，窄分辨率时可能得换）",
+    "  occluded: \"hide\" | \"same\" | \"faint\";              // 被挡住时：不画 / 照画 / 淡淡地再画一遍（X 光开着才有第三种）",
+    "  layer: number;                                    // 叠放次序",
+    "  stage: \"content\" | \"after_post\";                  // 过不过后处理",
+    "  resolution: \"render\" | \"native\";                  // 画面的像素 / 画布原分辨率",
+    "  sorry?: string;                                   // 这个画风里看不清，是取舍（写一句为什么）",
+    "}",
+]) + 14
+y = bullets(y, ["建议：这一节是提案的接口头（照家族的规矩，施工时形状变了回写这里）。state 那一格现状是三个颜色类型（把手、指着的把手、只有一种拖法时指着的），提成一格。"], STATUS["建议"])
+y += 24
+
+y = band(y, "三之三、几个例子", "「标准」「CRT Tron」两栏的数是现在程序里读到的；标「建议」的是现在没有、这个接口要能答的")
+y = table(PAD, y, [("UX 交的", 300), ("标准的画风", 400), ("CRT Tron（线发光、面近黑）", 380), ("两色的画风（1-bit）", 432)], [
+    ["edit_edge · 整份的边", "边线色 #2a2a2a · 跟线稿一样粗 · 实线 · 被挡住不画 · 跟内容", "线色（标准的深色在近黑的面上看不见）", "色板最暗的一色；像素格上 1 格宽"],
+    ["edit_point · 整份的点", "墨色 #222 · 5 px 实心圆 · 排在后处理之后", "线色", "最暗的一色。建议：没选中 = 空心、选中 = 实心（两色里颜色分不开）"],
+    ["selected · 某几行的边", "选中的蓝（画风的「选中的那一套」；本机选中色可以整组换）· 粗线", "画风写明的橙，不跟本机选中色", "画风写明，不跟本机选中色。建议：加粗或者虚线来分"],
+    ["selected · 某几行的面", "现状：换面的材质槽（涂 / 染）。提案：那几张面再画一遍，选中的蓝、半透明，被挡住不画", "现状：面不涂，它的边亮成选中的边的颜色", "等测（交接里第 1 条）"],
+    ["preselect · 自带坐标的三角形", "淡蓝 #6fa8dc · 涂 25% · 被挡住不画 · 压在面上面一层", "同标准", "建议：sorry（半透明会混出色板之外的颜色），改成只画边线"],
+    ["gizmo · which x · part arrow_head", "X 轴的红 · 圆锥 · 不被模型挡 · 跟内容（像素画风里会被像素化）", "红绿蓝照旧（参考轴换成线色，把手不换）", "建议：排在后处理之后；画面很窄时圆锥换成方块"],
+    ["gizmo · which x · state hot", "橙", "橙", "建议：两色里用加粗"],
+    ["snap · which on_edge · 自带坐标的点", "橙 · 5 px 的小球 · 被挡住不画", "同标准", "建议：不同种类的吸附用不同的形状（方、圆、叉）"],
+    ["area_select · 屏幕坐标的折线", "深灰 #666 · 1 px · 虚线 画 4 空 3 · 排在后处理之后 · 画布原分辨率", "同标准", "同标准（原分辨率，不受两色限制）"],
+    ["soft_edge · 整份的软边", "深灰 #666 · 1 像素线 · 被挡住不画", "线色压暗一半", "建议：虚线（三维里的虚线渲染引擎还不会画）"],
+]) + 30
 # ---------- 四 ----------
 y = band(y, "四、词表：UX 现在能说的全部", "读代码整理的；「现在走哪」是要收的起点")
 y = table(PAD, y, [("族", 130), ("词", 500), ("几何从哪来", 190), ("现在走哪", 480), ("谁开关", 212)], [
@@ -171,11 +231,14 @@ y = bullets(y, [
 y += 30
 
 # ---------- 六 ----------
-y = band(y, "六、等 user 定的")
+y = band(y, "六、定了的和等测的")
 y = bullets(y, [
-    "1. 把手的形状（圆锥、方块、半球、环）算 UX 的词，还是画风答的一格？现状：写在画风的表里。",
-    "2. 选中的面只走叠加层一边（把那几张面再画一遍、半透明，材质不用配合；Fable 的建议），还是接口里两边都留（面的渲染也留一个「盖一层颜色」的口）？",
-    "3. 这张工单叫什么。",
+    "· 把手的形状归画风（user 12-15：「算画风吧，因为窄分辨率的时候可能得换」）：UX 说是哪个零件，圆锥还是方块画风答。",
+    "· 工单名 =「画风和 UX 之间的接口」（user 12-15）。",
+    "· 对比度的检查只出建议、不拦，画风可以明写 sorry（user 12-15）。",
+], STATUS["定了"])
+y = bullets(y, [
+    "· 选中的面只走叠加层一边（那几张面再画一遍、半透明，材质不用配合），还是接口里两边都留：user 12-15「直觉觉得可以，和z fighting不是一回事」，等测完再定。要测的 = ai-docs/20261215-handoff-look-ux-interface.md。",
 ], STATUS["等定"])
 y += 26
 y = band(y, "不在这张图里的")
@@ -192,7 +255,7 @@ y = table(PAD, y, [("刀", 60), ("做什么", 900), ("画面", 190), ("动哪里
     ["1", "这张图批了之后并进《画风的定义》。", "不变", "只动文档"],
     ["2", "代码里立那一处：词表的类型、画风的函数；辅助几何现有的词照语义重排；两张点的表并掉、三个选中色收成一处；守卫圈到新程序。", "不变", "画风、用户态的交互外围"],
     ["3", "渲染引擎的标记槽、选中色的口、编辑叠加层的四格、被挡住的边，都改成从那个函数拿样子。第 51 刀审查的三处借用在这里修掉。", "应该不变，要看", "渲染引擎、总接线"],
-    ["4", "选中的面改走叠加层（看第六节第 2 条怎么定）。", "会变，要 user 看", "渲染引擎、画风"],
+    ["4", "选中的面改走叠加层（等测完定）。", "会变，要 user 看", "渲染引擎、画风"],
     ["5", "两色的画风里用形状区分；每族「跟内容 / 后处理之后」的开关和面板；对比度的建议单。", "会变，要 user 看", "渲染引擎、画风、视图设置"],
 ]) + 30
 
