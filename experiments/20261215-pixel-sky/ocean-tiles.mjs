@@ -6,25 +6,32 @@ import { oceanRecipe, oceanWaves } from "../../src/minccino/paintshop/pixel-sky.
 
 // [id, 花纹, 海面上 16 格多大]；oceanWaves(A 振幅, λ 沿对角线的波长, P 线距)，单位都是海面上的像素格
 // 另一种水：Voronoi（Worley 噪声 F2 − F1 的边）——一个个小格、浅色的 Y 形线，像浅水底下的焦散（user 12-15 第三张图「那是不同的水质」「应该给tropic beach之类的」）
-const voronoi = (cell, w) => ({ glsl: /* glsl */`
+// 两层：浅色的线一层、深一档的线一层，格子大小和种子都错开（user 12-15「voronoi不知道你有没有注意有两层哈哈」）
+const voronoi = (cellL, cellD, w) => ({ glsl: /* glsl */`
     vec2 vh(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); }
-    int wave(ivec2 qi) {
-      vec2 q = (vec2(qi) + 0.5) / ${cell.toFixed(2)}, c = floor(q);
+    float edge(vec2 qp, float cell, float seed) {                                  // 到最近一条 Voronoi 边有多远（像素）
+      vec2 q = qp / cell + seed, c = floor(q);
       float f1 = 1e9, f2 = 1e9;
       for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
         vec2 o = c + vec2(float(i), float(j)); float dd = length(o + 0.15 + 0.7 * vh(o) - q);
         if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) f2 = dd;
       }
-      return (f2 - f1) * ${cell.toFixed(2)} < ${w.toFixed(2)} ? 1 : 0;
+      return (f2 - f1) * cell * 0.5;
+    }
+    int wave(ivec2 qi) {
+      vec2 q = vec2(qi) + 0.5;
+      if (edge(q, ${cellL.toFixed(2)}, 0.0) < ${w.toFixed(2)}) return 1;
+      if (edge(q, ${cellD.toFixed(2)}, 37.3) < ${w.toFixed(2)}) return 3;
+      return 0;
     }` });
-export const VARIANTS = [
+export const VARIANTS = (process.env.ONLY ? (v) => v.filter((x) => process.env.ONLY.split(",").includes(x[0])) : (v) => v)([
   ["ocean_w1", oceanWaves(5, 32, 12), 1.5],
   ["ocean_w2", oceanWaves(5, 32, 12), 0.75],
   ["ocean_w3", oceanWaves(3, 24, 10), 1.0],
   ["ocean_w4", oceanWaves(6, 40, 16), 1.0],
-  ["ocean_v1", voronoi(9, 1.1), 1.0],
-  ["ocean_v2", voronoi(14, 1.1), 1.5],
-];
+  ["ocean_v1", voronoi(9, 12, 0.5), 1.0],
+  ["ocean_v2", voronoi(12, 16, 0.5), 1.5],
+]);
 for (const [id, pat, size] of VARIANTS) ENV_RECIPES[id] = oceanRecipe(pat, size, "env_" + id);
 process.argv = [process.argv[0], "run.mjs", process.argv[2], ...VARIANTS.map((v) => v[0])];
 await import("./run.mjs");
