@@ -109,94 +109,119 @@ function bake(spec, size) {
     if (sky.line && e < sky.line[0]) c = sky.line[1];
     return c;
   };
-  // 记号（碎光、碎草、小花）：格子按仰角一排排，每排一圈整数格；格里一个记号，以像素为单位
+  // 记号（碎光、碎草、小花）的参数：格子按仰角一排排，每排一圈整数格；格里一个记号，以像素为单位
   const M = G.kind === "flat_sea" ? G.glints : G.kind === "meadow" ? G.tufts2d : null;
   const mk = M && { px: M.px ?? 0.0041, w: M.cellW, h: M.cellH, from: M.from, to: M.to, chance: M.chance, tuft: M.kind === "tuft", len: M.len ?? 4,
     lighter: M.color === "lighter", col: M.color === "lighter" ? null : hex(M.color), fl: M.flower ? M.flower.chance : 0, flCol: M.flower ? hex(M.flower.color) : null, flCen: M.flower ? hex(M.flower.center) : null };
-  const marks = (az, e, base, lighter) => {
-    const b = -e;
-    if (!mk || b < mk.from || b > mk.to * (0.7 + 0.3 * h1i(az * 70) + 0.3 * h1i(az * 23 + 5))) return base;   // 只画地平线附近一窄条，末端狗啃
-    const row = Math.floor(b / mk.h), eR = (row + 0.5) * mk.h;
-    const n = Math.max(1, Math.floor(P * Math.cos(eR / s) / mk.w + 0.5)), u = (az + P / 2) / P * n, col = Math.floor(u);
-    if (h2i(col, row) > mk.chance) return base;
-    const lx = (u - col) * mk.w / mk.px, ly = (b - row * mk.h) / mk.px, gx = mk.w / mk.px, gy = mk.h / mk.px;
-    const flower = h2i(col, row + 15000) < mk.fl;
-    const sx = flower ? 3 : mk.tuft ? 5 : mk.len, sy = flower ? 3 : mk.tuft ? 2 : 1;
-    const qx = Math.floor(lx - Math.floor(h2i(col, row + 5000) * Math.max(gx - sx - 1, 0))), qy = Math.floor(ly - Math.floor(h2i(col, row + 10000) * Math.max(gy - sy - 1, 0)));
-    if (qx < 0 || qy < 0 || qx >= sx || qy >= sy) return base;
-    const ink = mk.lighter ? lighter : mk.col;
-    if (flower) return qx === 1 && qy === 1 ? mk.flCen : qx === 1 || qy === 1 ? mk.flCol : base;
-    if (mk.tuft) return (qy === 0 ? qx === 1 || qx === 3 : qx === 0 || qx === 2 || qx === 4) ? ink : base;   // ʌʌ
-    return ink;
-  };
-  // 地
-  let groundAt;
-  if (G.kind === "gradient") { const g = [hex(G.near), hex(G.far), G.span, G.gamma]; groundAt = (az, e) => mix(g[0], g[1], Math.pow(smooth(0, g[2], -e), g[3])); }
+  // 地的底色：只跟俯角 b 有关（一行一个颜色）；lighterAt = 往地平线淡一级（「lighter」的记号用）
+  let groundRow, lighterAt = null;
+  if (G.kind === "gradient") { const g = [hex(G.near), hex(G.far), G.span, G.gamma]; groundRow = (b) => mix(g[0], g[1], Math.pow(smooth(0, g[2], b), g[3])); }
   else if (G.kind === "flat_sea") {
-    const hb = G.horizon.band, hc = hex(G.horizon.color), below = G.bands.map((b) => b.below), bc = G.bands.map((b) => hex(b.color)), rest = hex(G.rest), sp = G.sparkle;
-    const spc = sp ? hex(sp.color) : null;
-    groundAt = (az, e) => {
-      const b = -e;
-      if (b < hb) return hc;
-      let ib = below.length; for (let i = below.length - 1; i >= 0; i--) if (b < below[i]) ib = i;
-      const c = ib < below.length ? bc[ib] : rest, up = ib === 0 ? hc : bc[ib - 1];   // up = 往地平线淡一级
-      if (sp && b < sp.band && h2i(Math.floor(az * sp.freq[0]), Math.floor(e * sp.freq[1])) > sp.cut) return spc;
-      return marks(az, e, c, up);
-    };
-  } else {
-    const m = G, sea = hex(m.sea.color), far = hex(m.sea.farColor), spk = hex(m.sea.sparkleColor), shore = hex(m.shore.color), grass = hex(m.grass.color);
-    groundAt = (az, e) => {
-      const seaW = m.sea.width + m.sea.jitter * h1i(az * m.sea.jitterFreq);
-      if (-e < seaW) return h2i(az * m.sea.sparkleFreq[0], e * m.sea.sparkleFreq[1]) > m.sea.sparkleCut ? spk : -e < m.sea.farBand ? far : sea;
-      if (-e < seaW + m.shore.width + m.shore.jitter * h1i(az * m.shore.jitterFreq + 37)) return shore;
-      return marks(az, e, grass, grass);
-    };
-  }
+    const hb = G.horizon.band, hc = hex(G.horizon.color), below = G.bands.map((q) => q.below), bc = G.bands.map((q) => hex(q.color)), rest = hex(G.rest);
+    const band = (b) => { let ib = below.length; for (let n = below.length - 1; n >= 0; n--) if (b < below[n]) ib = n; return ib; };
+    groundRow = (b) => { if (b < hb) return hc; const ib = band(b); return ib < below.length ? bc[ib] : rest; };
+    lighterAt = (b) => { const ib = band(b); return ib === 0 ? hc : bc[ib - 1]; };
+  } else { const grass = hex(G.grass.color); groundRow = () => grass; }
   const rim = G.rim ? [G.rim.top, G.rim.jag[0], G.rim.jag[1], G.rim.freq[0], G.rim.freq[1], hex(G.rim.color)] : null;
-  // 云：一列（同一个方位）只查附近的几朵；仰角在云的上下界之外不查
+  // 云
   const clouds = C ? layout(C, Nc) : [], cc = C ? C.colors.map(hex) : [];   // [亮, 中, 暗]
-  const L = [-0.6 / Math.hypot(0.6, 1), 1 / Math.hypot(0.6, 1)];
-  let maxR = 0, eLo = Infinity, eHi = -Infinity;
-  for (const cl of clouds) { eLo = Math.min(eLo, cl.e0); for (const c of cl.circ) { maxR = Math.max(maxR, c[2]); eHi = Math.max(eHi, c[1] + c[2] * Math.max(1, c[3] || 1)); } }
-  const reach = C ? Math.max(C.litReach, C.midReach) * maxR : 0;
-  const field = (x, y, near) => {   // 带符号的距离（< 0 = 在云里）、这一点归哪个圆（埋得最深的那个）的半径
-    let d = 1e3, deep = 0, own = 0;
-    for (const cl of near) {
-      if (Math.abs(wrapC(x - cl.cx)) > cl.half + 0.05) continue;
-      let dc = 1e3;
-      for (const c of cl.circ) { const sy = c[3] > 0 ? c[3] : 1, dx = wrapC(x - c[0]), dy = (y - c[1]) / sy, di = (Math.hypot(dx, dy) - c[2]) * Math.min(sy, 1);
-        if (di < dc) dc = di; if (-di > deep) { deep = -di; own = c[2] * Math.min(sy, 1); } }
-      dc = Math.max(dc, cl.e0 - y);
-      if (cl.top > 0) dc = Math.max(dc, y - cl.top - 0.004);
-      if (dc < d) d = dc;
-    }
-    return [d, own];
-  };
-  const tone = (x, y, near) => {   // 2 亮、1 中、0 暗；不在云里 = −1（父亲光追：往光那边走多远 = 这一点归的那个圆的半径 × litReach / midReach）
-    const [d, own] = field(x, y, near);
-    if (d >= 0) return -1;
-    if (field(x + L[0] * C.litReach * own, y + L[1] * C.litReach * own, near)[0] > 0) return 2;
-    if (field(x + L[0] * C.midReach * own, y + L[1] * C.midReach * own, near)[0] > 0) return 1;
-    return 0;
-  };
+  // ── 出图 = 画家算法（user「为什么不能是画家算法而还是查表？现在我们不是写shader啊」「关键是你从画家的思路看一下，就是填数组吧」「就是图元到像素而不是for像素问颜色」）：
+  //   从下往上一层层往数组里填，每样东西自己算它盖住哪些像素：① 一行一个颜色的底（天、海的色带、草地、渐变）② 草原的海和岸（每一列算到哪个俯角，整段填）
+  //   ③ 闪光（一格一格盖章）④ 云海的锯齿顶（每一列整段填）⑤ 云（每个圆每一行盖一段，整段填；再给云里的像素上明暗）⑥ 碎光、碎草、小花（一个一个盖章）。
+  //   差不多就行、不追求和以前逐像素一样（user「差不多就行了，不需要像素精确」）。
   const glow = spec.glow ? { hs: spec.glow.halo.strength, hw: spec.glow.halo.width, hc: hex(spec.glow.halo.color), cw: spec.glow.core.width, cs: spec.glow.core.sharpness, cc: hex(spec.glow.core.color) } : null;
-
-  const out = new Uint8ClampedArray(W * H * 4);
-  const near = [];
-  for (let col = 0; col < W; col++) {
-    const ph = ((col + 0.5) / W - 0.5) * TAU, az = Math.atan2(-Math.cos(ph), Math.sin(ph)), x = az * s;
-    near.length = 0;
-    const xc = az * sc;   // 云的坐标
-    for (const cl of clouds) if (Math.abs(wrapC(xc - cl.cx)) <= cl.half + 0.05 + reach) near.push(cl);
-    for (let row = 0; row < H; row++) {
-      const th = (row + 0.5) / H * Math.PI, ea = Math.PI / 2 - th, e = ea * s;   // ea = 真的仰角，e = 参考屏上的
-      let c = ea >= 0 ? skyAt(e) : groundAt(x, e);
-      if (rim && ea >= 0 && e < rim[0] + rim[1] * h1i(x * rim[3]) + rim[2] * h1i(x * rim[4])) c = rim[5];   // 云海的锯齿顶
-      const ec = ea * sc;
-      if (ea > 0 && near.length && ec >= eLo - 0.01 && ec <= eHi + reach) { const t = tone(xc, ec, near); if (t >= 0) c = cc[2 - t]; }
-      if (glow) { const a = Math.abs(e); c = mix(c, glow.hc, glow.hs * Math.exp(-a / glow.hw)); c = mix(c, glow.cc, Math.exp(-Math.pow(a / glow.cw, glow.cs))); }
-      const o = (row * W + col) * 4;
-      out[o] = Math.round(c[0] * 255); out[o + 1] = Math.round(c[1] * 255); out[o + 2] = Math.round(c[2] * 255); out[o + 3] = 255;
+  const out = new Uint8ClampedArray(W * H * 4), o32 = new Uint32Array(out.buffer);
+  const rowEa = new Float64Array(H), rowHalo = new Float64Array(H), rowCore = new Float64Array(H);
+  for (let row = 0; row < H; row++) { const ea = Math.PI / 2 - (row + 0.5) / H * Math.PI, a = Math.abs(ea * s); rowEa[row] = ea;
+    if (glow) { rowHalo[row] = glow.hs * Math.exp(-a / glow.hw); rowCore[row] = Math.exp(-Math.pow(a / glow.cw, glow.cs)); } }
+  const pack = (c, row) => {   // 一个颜色（加上这一行的地平线光晕）→ 一个像素
+    let r = c[0], gg = c[1], bb = c[2];
+    if (glow) { const hf = rowHalo[row], cf = rowCore[row];
+      r += (glow.hc[0] - r) * hf; gg += (glow.hc[1] - gg) * hf; bb += (glow.hc[2] - bb) * hf; r += (glow.cc[0] - r) * cf; gg += (glow.cc[1] - gg) * cf; bb += (glow.cc[2] - bb) * cf; }
+    return (0xff000000 | (Math.round(bb * 255) << 16) | (Math.round(gg * 255) << 8) | Math.round(r * 255)) >>> 0;
+  };
+  const put = (col, row, c) => { if (row >= 0 && row < H) o32[row * W + (((col % W) + W) % W)] = pack(c, row); };
+  // 坐标：x = 参考屏上的方位（−P/2…P/2），e = 参考屏上的仰角，b = −e；像素中心落在哪一列、哪一行
+  const colAt = (x) => ((x / s + Math.PI / 2) / TAU + 0.5) * W - 0.5, rowAt = (e) => (Math.PI / 2 - e / s) / Math.PI * H - 0.5;
+  const colX = (col) => { const ph = ((col + 0.5) / W - 0.5) * TAU; return Math.atan2(-Math.cos(ph), Math.sin(ph)) * s; };
+  const fillRect = (x0, x1, e0, e1, c) => {   // 方位 [x0, x1) × 仰角 [e0, e1) 里像素中心落进来的格子
+    for (let row = Math.ceil(rowAt(e1)); row <= Math.floor(rowAt(e0) - 1e-9); row++) for (let col = Math.ceil(colAt(x0)); col <= Math.ceil(colAt(x1)) - 1; col++) put(col, row, c);
+  };
+  // ① 底
+  for (let row = 0; row < H; row++) { const e = rowEa[row] * s; o32.fill(pack(e >= 0 ? skyAt(e) : groundRow(-e), row), row * W, row * W + W); }
+  const hRow = Math.floor(rowAt(0) - 1e-9);   // 地平线以下第一行的上一行（最后一行天）
+  // ② 草原的海和岸：每一列算出海、岸到哪个俯角
+  if (G.kind === "meadow") {
+    const m = G, sea = hex(m.sea.color), far = hex(m.sea.farColor), spk = hex(m.sea.sparkleColor), shore = hex(m.shore.color);
+    const seaW = new Float64Array(W);
+    for (let col = 0; col < W; col++) {
+      const x = colX(col), sw = m.sea.width + m.sea.jitter * h1i(x * m.sea.jitterFreq), shw = sw + m.shore.width + m.shore.jitter * h1i(x * m.shore.jitterFreq + 37);
+      seaW[col] = sw;
+      for (let row = hRow + 1; row < H; row++) { const b = -rowEa[row] * s; if (b >= shw) break; put(col, row, b < sw ? (b < m.sea.farBand ? far : sea) : shore); }
+    }
+    // ③ 海上的闪光：格子 (x·fx, e·fy) 一格一格，过了门槛的盖章（只盖在海上）
+    const [fx, fy] = m.sea.sparkleFreq, bMax = m.sea.width + m.sea.jitter;
+    for (let j = Math.floor(-bMax * fy); j < 0; j++) for (let i = Math.floor(-P / 2 * fx); i < Math.ceil(P / 2 * fx); i++) {
+      if (h2i(i, j) <= m.sea.sparkleCut) continue;
+      for (let row = Math.ceil(rowAt((j + 1) / fy)); row <= Math.floor(rowAt(j / fy) - 1e-9); row++) for (let col = Math.ceil(colAt(i / fx)); col <= Math.ceil(colAt((i + 1) / fx)) - 1; col++) {
+        const cm = ((col % W) + W) % W; if (-rowEa[row] * s < seaW[cm]) put(cm, row, spk); }
+    }
+  }
+  // ③ 海的闪光（纯色的海）：地平线那一道下面、band 以内，格子 (floor(x·fx), floor(e·fy)) 过了门槛的盖章
+  if (G.kind === "flat_sea" && G.sparkle) {
+    const sp = G.sparkle, spc = hex(sp.color), [fx, fy] = sp.freq, hb = G.horizon.band;
+    for (let j = Math.floor(-sp.band * fy); j < 0; j++) for (let i = Math.floor(-P / 2 * fx); i < Math.ceil(P / 2 * fx); i++) {
+      if (h2i(i, j) <= sp.cut) continue;
+      fillRect(i / fx, (i + 1) / fx, Math.max(j / fy, -sp.band), Math.min((j + 1) / fy, -hb), spc);
+    }
+  }
+  // ④ 云海的锯齿顶：每一列算出顶在哪，地平线到顶整段填
+  if (rim) for (let col = 0; col < W; col++) { const x = colX(col), top = rim[0] + rim[1] * h1i(x * rim[3]) + rim[2] * h1i(x * rim[4]);
+    for (let row = hRow; row >= 0 && rowEa[row] * s < top; row--) put(col, row, rim[5]); }
+  // ⑤ 云：每个圆在每一行盖住一段，整段填（在不在云里、归哪个圆 = 盖住它的最大的那个圆）；再给云里的像素上明暗
+  if (clouds.length) {
+    const u = sc * TAU / W, rowC = (y) => (Math.PI / 2 - y / sc) / Math.PI * H - 0.5, colC = (x) => ((x / sc + Math.PI / 2) / TAU + 0.5) * W - 0.5;
+    let Y0 = Infinity, Y1 = -Infinity;
+    for (const cl of clouds) for (const c of cl.circ) { const ry = c[2] * (c[3] > 0 ? c[3] : 1); Y0 = Math.min(Y0, c[1] - ry); Y1 = Math.max(Y1, c[1] + ry); }
+    const r0 = Math.max(0, Math.ceil(rowC(Y1))), r1 = Math.min(hRow, Math.floor(rowC(Math.max(Y0, 1e-9)))), RH = Math.max(0, r1 - r0 + 1);
+    const inside = new Uint8Array(W * RH), own = new Float32Array(W * RH);
+    for (const cl of clouds) for (const c of cl.circ) {
+      const sy = c[3] > 0 ? c[3] : 1, m = Math.min(sy, 1), rr = c[2] * m;
+      for (let row = Math.max(r0, Math.ceil(rowC(c[1] + c[2] * sy))); row <= Math.min(r1, Math.floor(rowC(c[1] - c[2] * sy))); row++) {
+        const y = rowEa[row] * sc, dy = (y - c[1]) / sy; if (Math.abs(dy) >= c[2]) continue;
+        const hw = Math.sqrt(c[2] * c[2] - dy * dy), okY = y > cl.e0 && (cl.top <= 0 || y < cl.top + 0.004), base = (row - r0) * W;
+        for (let col = Math.ceil(colC(c[0] - hw)); col <= Math.floor(colC(c[0] + hw)); col++) { const n = base + (((col % W) + W) % W); if (rr > own[n]) own[n] = rr; if (okY) inside[n] = 1; }
+      }
+    }
+    const L = [-0.6 / Math.hypot(0.6, 1), 1 / Math.hypot(0.6, 1)];
+    const inAt = (col, row) => row < r0 || row > r1 ? 0 : inside[(row - r0) * W + (((col % W) + W) % W)];
+    for (let row = r0; row <= r1; row++) for (let col = 0; col < W; col++) {   // 父亲光追：往光那边走「这一格归的那个圆的半径 × litReach / midReach」，走到的那一格不在云里 = 亮 / 中
+      const n = (row - r0) * W + col; if (!inside[n]) continue;
+      const o = own[n] / u;
+      const t = !inAt(Math.round(col + L[0] * C.litReach * o), Math.round(row - L[1] * C.litReach * o)) ? 2 : !inAt(Math.round(col + L[0] * C.midReach * o), Math.round(row - L[1] * C.midReach * o)) ? 1 : 0;
+      o32[row * W + col] = pack(cc[2 - t], row);
+    }
+  }
+  // ⑥ 碎光、碎草、小花：一个记号一个记号盖章（格子按俯角一排排，每排一圈整数格，格里一个记号的位置随机）
+  if (mk) for (let rr = Math.floor(mk.from / mk.h); rr * mk.h <= mk.to * 1.3; rr++) {
+    const eR = (rr + 0.5) * mk.h, n = Math.max(1, Math.floor(P * Math.cos(eR / s) / mk.w + 0.5)), cw = P / n, gx = mk.w / mk.px, gy = mk.h / mk.px, pxX = cw / gx;
+    for (let cl = 0; cl < n; cl++) {
+      if (h2i(cl, rr) > mk.chance) continue;
+      const flower = h2i(cl, rr + 15000) < mk.fl, sx = flower ? 3 : mk.tuft ? 5 : mk.len, sy = flower ? 3 : mk.tuft ? 2 : 1;
+      const ox = Math.floor(h2i(cl, rr + 5000) * Math.max(gx - sx - 1, 0)), oy = Math.floor(h2i(cl, rr + 10000) * Math.max(gy - sy - 1, 0));
+      const xm = -P / 2 + (cl + (ox + sx / 2) / gx) * cw, lim = mk.to * (0.7 + 0.3 * h1i(xm * 70) + 0.3 * h1i(xm * 23 + 5));   // 末端狗啃
+      for (let qy = 0; qy < sy; qy++) {
+        const b0 = rr * mk.h + (oy + qy) * mk.px; if (b0 < mk.from || b0 > lim) continue;
+        for (let qx = 0; qx < sx; qx++) {
+          let c;
+          if (flower) c = qx === 1 && qy === 1 ? mk.flCen : qx === 1 || qy === 1 ? mk.flCol : null;
+          else if (mk.tuft) c = (qy === 0 ? qx === 1 || qx === 3 : qx === 0 || qx === 2 || qx === 4) ? (mk.lighter ? groundRow(b0) : mk.col) : null;   // ʌʌ
+          else c = mk.lighter ? lighterAt(b0) : mk.col;
+          if (!c) continue;
+          const x0 = -P / 2 + cl * cw + (ox + qx) * pxX;
+          fillRect(x0, x0 + pxX, -(b0 + mk.px), -b0, c);
+        }
+      }
     }
   }
   return out;
