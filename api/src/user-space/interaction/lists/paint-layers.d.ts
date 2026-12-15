@@ -1,0 +1,33 @@
+import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
+import type { ApiCall } from "../../../systems/api/index.ts";
+import type { InteractionList } from "./list.ts";
+export interface PaintLayersDeps {
+    readonly reader: AssetReader;
+    /** 现在在的这一层摆的定义；编辑器场景读不出来 = null。 */
+    layerAsset(): Guid | null;
+    /** paint target（工作台的视图）。 */
+    target(): string;
+    setTarget(semantic: string): void;
+    /** 点着的图层的位置（工作台的视图；从最底下往上第几个，null = 最上面）。 */
+    pointedAt(): number | null;
+    setPointedAt(at: number | null): void;
+    /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。 */
+    /** 画笔这一刻能不能画（画笔的前提）：能 = null；不能 = 为什么 + 可以有的一颗 consent 钮（没有画布 =「创建画布…」）。 */
+    canvas(): {
+        readonly why: string;
+        readonly consent: {
+            readonly label: string;
+            readonly icon?: string;
+        } | null;
+    } | null;
+    /** 点了那颗 consent 钮：照画笔的前提做（开创建画布的弹窗）。 */
+    runCreateCanvas(): void;
+    /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
+    unfolded(): void;
+    step(calls: readonly ApiCall[], label: string, o?: {
+        readonly done?: string;
+    }): boolean;
+    say(text: string): void;
+    refuse(text: string): void;
+}
+export declare function openPaintLayersList(d: PaintLayersDeps): InteractionList;

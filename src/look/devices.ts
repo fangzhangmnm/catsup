@@ -26,7 +26,7 @@
 //     GBA（SP 背光版）#f0f4ff 略冷：爱好者站说 AGS-101 的背光「a bit blue」，照片也偏蓝，没有实测；
 //     NDS #fffaf2 略暖：libretro 论坛「Real GBA and DS-Phat colors」有人用色度计量 DS 初代，白比 6500K 略暖（下屏更暖，这里画上屏）；
 //     PSP #ffffff：私仓 PSP prepare 的 PSP-1000 实测灰阶近 sRGB；文曲星彩屏 #ffffff：没有资料，user 说过它「不应该偏黄」。
-import type { LookCell, LookCutout, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
+import type { LookCell, LookCutout, LookGlow, LookPanel, LookPixel, LookShell } from "./render-engine.ts";
 
 /** 壳在设备表和文件里的样子：圆角、屏上盖着的几块可以不写 = 方的、什么都不盖（look 子模块 2.9.0 加的这两格；2.8.0 以前存的壳都是方的、没有盖着的，所以不写读成那个样子，resolveLook 明写进引擎收的值）。 */
 export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & { readonly corner?: number; readonly cutouts?: readonly LookCutout[] };

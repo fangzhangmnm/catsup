@@ -8,7 +8,7 @@ export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingR
 export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
 export { paintTargetState, sampleImageColor, surfaceUvAt, type PaintTargetState } from "./brush-reads.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
-export { LAYER_COMMANDS, paintLayers, type PaintLayer } from "./layers.ts";
+export { LAYER_COMMANDS, MAX_LAYERS, paintLayers, type PaintLayer } from "./layers.ts";
 declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
     readonly asset: {
         readonly schema: {

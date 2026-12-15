@@ -179,6 +179,8 @@ export interface InteractionKernelDeps {
   readonly base: ToolBase;
   readonly wb: Workbench;
   readonly snap: ReturnType<typeof openSnapCache>;
+  /** X 光开没开（拾取不判遮挡）：交互的组装递，和递给底座的是同一个口；原样转给动作门。 */
+  readonly xray: () => boolean;
   /** 底座里登记了的工具。 */
   readonly registered: ReadonlySet<string>;
   /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */
@@ -332,7 +334,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   /** 摄像机模块（施工单第 13 刀）：视角音位、没被认领的滚轮、右上角的拖柄经它转 / 平移 / 缩放。 */
   const camera = openCamera({ camAct: deps.camAct, get vp() { return deps.vp; } });
-  const actions = openActions({ doc, scene, base, wb, snap: deps.snap, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
+  const actions = openActions({ doc, scene, base, wb, snap: deps.snap, xray: deps.xray, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
     say, refuse, pickTool, menu, openDialog, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; },

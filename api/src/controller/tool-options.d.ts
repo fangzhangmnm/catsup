@@ -2737,7 +2737,7 @@ export declare const TOOL_OPTIONS: {
     };
     /** 软边橡皮（「第三个橡皮……原理一样。共面就删边，不共面就改软边」）：两膜二面角 ≤ 这个角才软化（+ 平滑）；共面直接删边并面；更尖的不碰。默认 45°（2026-10-30：20° 挡掉 12 段圆柱）。 */
     readonly soft_erase: {
-        /** 反向（同上）：硬化 = 刮过的边去掉软 + 平滑（Blender 的 mark sharp）；按住 Shift = 这里选的反面。 */
+        /** 硬化 = 刮过的边标成棱（Blender 的 mark sharp）。按住 Shift 不看这一格 = 清掉标记、回到默认（user 12-14）。 */
         readonly action: {
             readonly kind: "enum";
             readonly label: "动作";
@@ -2747,10 +2747,11 @@ export declare const TOOL_OPTIONS: {
             }, {
                 readonly id: "harden";
                 readonly label: "硬化";
-                readonly hint: "刮过的边变硬（= 标记硬边；按住 Shift 临时反过来）";
+                readonly hint: "刮过的边标成棱（按住 Shift = 清掉标记，回到默认）";
             }];
             readonly def: "soften";
             readonly scope: "session";
+            readonly pinned: "bar";
         };
         readonly maxDeg: {
             readonly stored: "max_deg";
@@ -2762,9 +2763,7 @@ export declare const TOOL_OPTIONS: {
             readonly step: 1;
             readonly unit: "°";
             readonly scope: "session";
-            readonly when: {
-                readonly mode: readonly ["geometry"];
-            };
+            readonly pinned: "bar";
         };
     };
     /** 软编辑笔刷（鼓起 / 抹平 / 压平，2026-10-29 Opus 5.5）：一下刷多少；半径和软选择共用。 */

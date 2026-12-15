@@ -4,6 +4,8 @@ import { Painting, type PaintingLayer } from "../../paint-blob/painting.ts";
 export type PaintLayer = PaintingLayer;
 /** 一个定义的一个语义的 image 现在有哪几个图层，从最底下到最上面。这个语义没有 image、image 的内容不是一张画、画还收着 = null。只读。 */
 export declare function paintLayers(reader: AssetReader, asset: Guid, semantic?: string): readonly PaintLayer[] | null;
+/** 一张画最多几个图层（三维自己定的，住画的包装；paint.add_layer 到了就说 tooManyLayers）。给用户态把「新建图层」灰掉用。 */
+export declare const MAX_LAYERS = 64;
 /** 一张画最上面的那个图层的 id（paint.stroke 没点名时落在这一层）。 */
 export declare const topLayer: (painting: Painting) => number;
 /** 这个定义的这个语义的 image 和它的画（能画的那几样都成立；不成立 = 这条命令不做、说一句）。 */

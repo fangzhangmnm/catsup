@@ -7,6 +7,8 @@ export interface ViewSettingsDeps {
     readonly scene: Guid;
     /** 提示行说一句。 */
     readonly say: (text: string) => void;
+    /** 色阶量化曲线这一屏统计出来的推荐值（不量化、还没画 = null）。 */
+    readonly suggestedCurve?: () => number | null;
 }
 export interface ViewSettings {
     display(): ViewSettingsDisplay;

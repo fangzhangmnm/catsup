@@ -107,13 +107,15 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...PAINT_TOOLS, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
+  /** X 光开没开（视图那一格）：用户态里拾取要问的只有这一个口，底座和动作门拿的是同一个。 */
+  const xray = (): boolean => wb.view.get(XRAY, scene);
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
-    snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray: () => wb.view.get(XRAY, scene), ownElements: () => MODE_FACES[wb.appState.get(MODE, scene)].picksOwnElements, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, setOption: (tool, k, v) => { const g = optionGroup(tool, k); if (g) wb.config.set(g, storedKey(g, k), v); },
+    snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray, ownElements: () => MODE_FACES[wb.appState.get(MODE, scene)].picksOwnElements, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, setOption: (tool, k, v) => { const g = optionGroup(tool, k); if (g) wb.config.set(g, storedKey(g, k), v); },
     paintTarget: () => wb.view.get(PAINT_TARGET, scene), paintLayer: (asset) => pointedLayer(doc.reader, asset, wb.view.get(PAINT_TARGET, scene), wb.view.get(PAINT_LAYER, scene))?.layer.id ?? null, surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(doc, asset, ray); return h && column !== undefined ? { ...h, uv: surfaceUvAt(doc, asset, column, h) } : h; },
     ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
-  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}), ...(p.lookStats ? { lookStats: p.lookStats } : {}) });
+  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, xray, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.menus ? { menus: p.menus } : {}), ...(p.lookStats ? { lookStats: p.lookStats } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
   // 画出来的全部东西的点（世界坐标；整个场景，不管在哪一层）：拍缩略图时裁切用（src/view/thumbnail-crop.ts，2026-12-14）。读的是吸附的世界（画出来的才在里面）。
   const drawnPoints = (): Pt3[] => {

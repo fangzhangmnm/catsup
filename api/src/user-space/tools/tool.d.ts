@@ -68,6 +68,8 @@ export interface Guide {
 /** 从中心到光标的那条线（缩放、旋转、倒角这类「离中心多远 / 绕中心转多少」的量法用；Blender 同样画）：光标那一点取在过中心、垂直于光标视线的平面上。
  *  2026-11-30 Claude Opus 5.5（user 11-30「对齐中心不对」：原来看不见量法用的中心在哪）。 */
 export declare function centerLine(s: PointerSample, center: Pt3): Guide;
+/** 世界里的外框（lo、hi）的八个角（钉在三维位置上的页的 extent 用）。 */
+export declare function boxCorners(lo: readonly number[], hi: readonly number[]): Pt3[];
 /** 方向 d 是坐标架 F 的哪根轴（正反都算；都不是 = null）。底座给锁起名、工具给锁轴线上色，都问这一处。 */
 export declare function axisNameOf(d: Pt3, F: {
     readonly x: Pt3;
@@ -80,14 +82,14 @@ export interface ToolCtx {
     /** 依赖图（派生数据，只读）：谁指着谁、几样东西指着它（部件引擎工单第 7 刀：右键的「做成唯一」只在别处还有人摆着那个定义时出）。 */
     readonly dependency: DepReads;
     readonly sceneGuid: Guid;
-    /** 编辑器场景读出来的（选了哪些部件）；读不出 = null。 */
-    readonly scene: EditorScene | null;
+    /** 编辑器场景读出来的（选了哪些部件）。读不出来的时候底座不造上下文（工具里不用想这一种）。 */
+    readonly scene: EditorScene;
     /** 现在在哪一层（工作台的视图里那一格；上岸表第 125 件）：从根下来的一串部件的 guid，[] = 根。 */
     readonly layerPath: readonly string[];
     /** 进到 / 退到 path 那一层 = 写视图（不是命令、不进撤销）。 */
     setLayerPath(path: readonly string[]): void;
-    /** 现在这一层是哪一样东西；走不通 = null。 */
-    readonly layer: Guid | null;
+    /** 现在这一层是哪一样东西（读法只有 src/user-space/interaction/active-path.ts 一处，场景读得出来时一定走得通）。 */
+    readonly layer: Guid;
     /** 这一层的 Selection：这一层自己的图元（行号），和选着的直接部件（guid，照主人的部件清单的先后；问「选」的 selectionAt；部件引擎工单第 6 刀）。 */
     readonly selection: {
         readonly point: readonly number[];
@@ -152,6 +154,8 @@ export interface ToolCtx {
     /** 预选（preselect；名字 user 11-30 定）：没按下时，这一下按下去会作用在谁（光标下的图元或部件）。只在 hover 里叫；不叫 = 这一刻没有。怎么画归画风（src/view/highlight-aux.ts）。 */
     /** 画笔这一下写进 image_mapping 的哪一项（paint target，工作台的视图；绘制工单第 22、25 刀）。 */
     readonly paintTarget: string;
+    /** 画笔落在 paint target 那张 image 的哪个图层（点着的图层的 id，大纲窗的图层页点的；绘制工单第 33 刀）。null = 没有画、或者照最上面的那一个（paint.stroke 不给 layer）。 */
+    readonly paintLayer: number | null;
     /** 一条射线（这个定义自己的坐标，米）打在它最后那一份表面的哪里（derived query「最后那一份上的落点」，src/derived-data/final-surface-hit；绘制工单第 25 刀：画笔把屏幕上的线落到表面上）。
      *  没打中 = null。别的东西挡没挡着、是哪一份部件不在这里。 */
     /** column 给了 = 顺手交落点在这一列上的值（三个角照权重混；吸管找 texel）。 */
@@ -239,9 +243,11 @@ export type ModeToolKind = "select-and-gizmos" | "locked-selection-gizmos" | "lo
  */
 export type ShortcutToolKind = "selection-based" | "direct-command";
 /** 钉在三维位置上的页钉在哪：世界里的一个球（center、radius；radius 0 = 一个点）。球里面是人关心的东西（选区、点下去的那一点），页贴在球外面。 */
+/** extent = 选区在世界里的外框的几个角（可以不写）：写了，屏幕的画法把它们投到屏幕上取外框，小页贴在外框的右上角外面（2026-12-14 user：「能放右上吗」）；不写 = 贴在 center 那一点旁边。 */
 export interface PagePinWorld {
     readonly center: Pt3;
     readonly radius: number;
+    readonly extent?: readonly Pt3[];
 }
 /** 跟着选区的小页（UX 表第 74 件，2026-12-02；user「比如橡皮的话也可以弹一个删除的按钮」「就是弹出的是一个小页」；「跟着选区的小页」是描述性的叫法，名字 user 没定）：
  *  手上的模式工具在有选区时挂在选区旁边的几个钮，和把手是同一类东西（有选区就出），只是点一下就做（即时命令）。一个钮 = 一个动作的名字（action：和键表、右键菜单进同一个门），或者一串调用（calls：点的那一刻才算；可以带马后炮，量在马后炮里改）。 */

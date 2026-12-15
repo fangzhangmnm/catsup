@@ -354,7 +354,7 @@ export class Renderer3 implements RenderProvider {
   private markEdgeMat: any;   // 标记线、叠加层借的那份粗线（和 edgeMat 同一套着色器）：不跟画风的线色（2026-12-15，画风的线色只染模型的线）
   private lineStyle: LineStyle = "pixel";
   /** X 光（DT17）：开着 = 池的边透过面画淡的、选中的边不被挡。 */
-  /** 被挡住的边（edgeHidden 标记，刀 d）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
+  /** 被挡住的边（FrameInput.hiddenEdges；2026-12-15 之前是 edgeHidden 标记）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
   private hiddenPixelMat: any; private hiddenThickMat: any;
   private lineWeight = 1;                              // 设备像素；1 = 原生线
   private readonly profileAdd = { value: 1 };          // 轮廓线加粗（设备像素）；edgeMat 的 shader uniform
@@ -771,8 +771,8 @@ export class Renderer3 implements RenderProvider {
     if (dk !== this.dressKey) { this.dressKey = dk; this.dress(editKey, editOverlay); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
     const raw = input.marks ? input.marks() : [];
-    const marks = this.frameRecipe.facesAsEdges ? this.facesAsEdges(raw) : raw;   // 画风说选中的面画成边（Tron）：先换成边的标记
-    this.syncMarks(marks);   // 标记（选中 / 悬停的面换材质槽；刀 b）：行号经 face / edge 对照换成顶点段
+    const marks = this.frameRecipe.facesAsEdges ? this.facesAsEdgesOnce(raw) : raw;   // 画风说选中的面画成边（Tron）：先换成边的标记（标记和几何都没变 = 用上一次换好的）
+    this.syncMarks(marks, input.hiddenEdges?.() === true);   // 标记（选中 / 悬停的面换材质槽；刀 b）：行号经 face / edge 对照换成顶点段
 
     // ---- 地面网格 + 三色轴：跟上下文的帧（绘图轴 / 组的轴）与格距走（0.11 ⑤）----
     // 显示不细分（user 2026-10-25「即使开了，grid也不应该在显示层细分」「sub incremental就是sub刻度的」）：吸附的 1/5、1/10 只管吸，像尺子上的小刻度，不画成网格线
@@ -1391,7 +1391,7 @@ export class Renderer3 implements RenderProvider {
       const lookGlow = editLines ? null : glow;   // 编辑线不借画风的发光线
       n.thick.material = editLines ? this.editThickMat : lookGlow ? lookGlow.lineThick : this.edgeMat; n.pixel.material = editLines ? this.editPixelMat : lookGlow ? lookGlow.linePixel : this.pixelMat;
       n.thickMat = n.thick.material; n.pixelMat = n.pixel.material;
-      // 被挡住的边（edgeHidden 标记，刀 d）：同一份线几何再画一遍、深度大于才画；显不显示由标记定（syncMarks），这里只备好几何 / 材质
+      // 被挡住的边（FrameInput.hiddenEdges）：同一份线几何再画一遍、深度大于才画；显不显示在 syncMarks 里照那一格定，这里只备好几何 / 材质
       n.xthick.material = lookGlow ? lookGlow.hiddenThick : this.hiddenThickMat; n.xpixel.material = lookGlow ? lookGlow.hiddenPixel : this.hiddenPixelMat; n.xpixelMat = n.xpixel.material;
       n.xthick.geometry = n.thick.geometry; n.xpixel.geometry = n.pixel.geometry;
       n.linesVisible = showL; n.thickLines = thickLines; n.xthick.visible = false; n.xpixel.visible = false; n.pixelSrc = n.pixel.geometry;
@@ -1403,6 +1403,16 @@ export class Renderer3 implements RenderProvider {
   // 之后照旧：有标记的网格换成「共享源几何的属性 + 自己的索引」，普通的在前、每个材质槽的标记段接在后面 = 不重叠、不画两遍。指着不在的行、不在的摆放 = 当没有。
   /** 选中的面 → 它的边（画风的 marks.faces = edges；画风工单第 3 刀之后，2026-12-10）：faceSelected / faceActive 的标记换成同一份摆放上 edgeSelected / edgeActive 的标记，
    *  行 = 这几张面围着的边（几何交的 faceEdges）；Active 那张面的边只算 Active。几何说不出面由哪几条边围成（没给 faceEdges）= 这一条照原样涂面。别的标记原样。 */
+  private facesAsEdgesMemo: { readonly raw: readonly Mark[]; readonly gen: number; readonly out: readonly Mark[] } | null = null;
+  /** facesAsEdges，照「交进来的那一份标记是不是同一份、几何变没变」记一次（2026-12-15）：选区没动的帧不重算每张面的边。 */
+  private facesAsEdgesOnce(raw: readonly Mark[]): readonly Mark[] {
+    if (!raw.length) return raw;
+    const m = this.facesAsEdgesMemo;
+    if (m && m.raw === raw && m.gen === this.contentGen) return m.out;
+    const out = this.facesAsEdges(raw);
+    this.facesAsEdgesMemo = { raw, gen: this.contentGen, out };
+    return out;
+  }
   private facesAsEdges(marks: readonly Mark[]): readonly Mark[] {
     const out: Mark[] = [];
     const act = new Map<string, Set<number>>();
@@ -1431,19 +1441,20 @@ export class Renderer3 implements RenderProvider {
     }
     return out;
   }
-  private syncMarks(marks: readonly Mark[]): void {
+  /** hidden = 被挡住的边画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
+  private syncMarks(marks: readonly Mark[], hidden: boolean): void {
     const byNode = new Map<string, Mark[]>();
     for (const m of marks) { if (m.domain === "point") continue; const k = `${m.pool}#${m.id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }   // 点的标记归 syncPoints
     for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
       const ms = byNode.get(`${pool}#${g.ids[i]}`) ?? [];
-      const key = ms.length ? ms.map((m) => `${m.domain}:${m.material}:${m.rows ? Array.from(m.rows).join(",") : "*"}`).sort().join("|") : "";
+      const key = (hidden ? "H" : "") + (ms.length ? ms.map((m) => `${m.domain}:${m.material}:${m.rows ? Array.from(m.rows).join(",") : "*"}`).sort().join("|") : "");
       if (n.markKey === key) return;
       n.markKey = key;
       const fdim = ms.some((m) => m.domain === "face" && m.material === "faceDim" && !m.rows);   // 变淡 = 整个摆放（不给 rows）
       this.applyMarks(n.plain, n.plainSrc, n.plainMat, fdim, this.faceSegs(g, ms), n.marked);
-      // 线：淡出 = 底材质整块换（edgeDim）；选中 / 悬停 / 检查 = 按段换材质；隐线（X 光）= 同一份几何再画一遍、深度大于才画
+      // 线：淡出 = 底材质整块换（edgeDim）；选中 / 悬停 / 检查 = 按段换材质；被挡住的边（hidden）= 同一份几何再画一遍、深度大于才画
       const em = ms.filter((m) => m.domain === "edge");
-      const dim = em.some((m) => m.material === "edgeDim" && !m.rows), hidden = em.some((m) => m.material === "edgeHidden" && !m.rows);
+      const dim = em.some((m) => m.material === "edgeDim" && !m.rows);
       const sel = this.edgeSel(g, em);
       let up: PoolGeometry["lines"]["attributes"] | null | undefined;
       const lines = (): PoolGeometry["lines"]["attributes"] | null => {   // 标记的边要拷一份粗线：顶点数组已经放掉了，向上游再要这一份（只在标记变了时）；对不上 = 当没有

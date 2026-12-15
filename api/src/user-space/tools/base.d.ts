@@ -120,6 +120,8 @@ export interface ToolBase {
     setTool(id: string): void;
     /** 这把工具的音系 = 默认音系盖上它自己声明的那几格（ToolClass.phonology；输入模块施工单第 14 刀）。没登记的工具 = 默认。 */
     phonologyOf(id: string): Phonology;
+    /** 这把工具（模式工具的变体）这一刻的前提：能用 = null。给界面别处要放同一颗 consent 钮的地方问（大纲窗的图层页放「创建画布…」）；不弹护栏、不说话。 */
+    premise(id: string): ToolPremise | null;
     /** 这一刻按着 Shift 是什么意思（工具栏上屏幕上的 Shift 钮写它；2026-12-11）；没有意思 = null（钮不露）。
      *  手势里 = 手势声明的（ToolGesture.shift）；不在手势里 = 手上的模式工具声明的（ModeToolVariant.shift），没声明照种类：①a、②b = 加选（按着 Shift 按下归默认选择行为，
      *  立场表 selectsFirst），别的 = null。④ 快捷工具等着下一下时照它的模式工具的变体答。 */
@@ -185,6 +187,8 @@ export interface ToolBase {
     cursor(): ToolCursor;
     close(): void;
 }
+/** 编辑器场景读不出来时提示行的那一句（全仓只有底座说；以前 default-selection.ts 各说各的）。 */
+export declare const NO_SCENE = "\u8FD9\u91CC\u6CA1\u6709\u80FD\u8BFB\u7684\u7F16\u8F91\u5668\u573A\u666F";
 /** 底座用到的那几样（document 在最上面、线里别的库不知道它：照 src/systems/snap/cache.ts 写成结构类型，装配时把 document 递进来）。 */
 export interface ToolDoc {
     readonly reader: AssetReader;
@@ -240,13 +244,15 @@ export declare function openToolBase(deps: {
     readonly options?: (tool: string) => Readonly<Record<string, OptionValue>>; /** 写配置（只有画布上点手柄改手柄的开关和朝向用：指针不经交互内核，直接进底座）；不递 = 写不了（手柄出不来、换不了朝向）。 */
     readonly setHandleSetting?: (group: string, key: string, value: OptionValue) => void; /** 右上角吸附锁钮开没开（配置 snap.lock；笔 / 手指的吸附的底跟它走，规矩在 controller/stance.ts snapsNow）。 */
     readonly snapLock: () => boolean; /** X 光开没开（工作台的视图；2026-12-10 画风工单第 3 刀之后）：开着 = 拾取不判遮挡（点选、预选、框选都带上；X 光下拾什么是拾取系统的规矩）。不递 = 关着。 */
-    readonly xray?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
+    readonly xray?: () => boolean; /** 拾取拾不拾正在编辑的这一层自己的点、边、面（模式表 MODE_FACES.picksOwnElements；绘制 = 不拾，选择只做层级导航）。不递 = 拾。下面的部件照旧都拾得到。 */
+    readonly ownElements?: () => boolean; /** 工具没写 context 时右键弹什么（组装的那一处递默认选择行为的那一份）。 */
     readonly context?: ModeToolVariant["context"]; /** 键表认出的动作里归引擎的那几个交什么项（组装的那一处递各家引擎的那一份 + 层次编辑的键）。 */
     readonly keyItems?: (ctx: ToolCtx, at: PointerSample | null, action: string) => readonly SelectionWindowItem[] | null; /** 一个定义的镜像面（它自己坐标架的坐标面；2026-12-09）：吸附多一个目标「在镜像面上」。组装的那一处递修改器系统的那一份；不递 = 没有。 */
     readonly snapPlanes?: (asset: Guid) => readonly {
         readonly axis: 0 | 1 | 2;
     }[]; /** paint target（工作台的视图；绘制工单第 25 刀）。不递 = "color"。 */
-    readonly paintTarget?: () => string; /** 最后那一份表面上的落点（组装的那一处递 derived query；底座不碰派生数据）。不递 = 永远没打中。 */
+    readonly paintTarget?: () => string; /** 这一层的定义里画笔落在哪个图层（点着的图层的 id；绘制工单第 33 刀）。不递 / null = 最上面的那一个。 */
+    readonly paintLayer?: (asset: Guid) => number | null; /** 最后那一份表面上的落点（组装的那一处递 derived query；底座不碰派生数据）。不递 = 永远没打中。 */
     readonly surfaceHit?: ToolCtx["surfaceHit"]; /** 写一把工具的一个工具选项（手势落定之后交的 ToolGesture.options：吸管）。不递 = 写不了。 */
     readonly setOption?: (tool: string, key: string, value: OptionValue) => void;
 }): ToolBase;

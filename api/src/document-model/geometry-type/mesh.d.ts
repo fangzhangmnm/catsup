@@ -5,9 +5,9 @@ export type MeshDomain = "point" | "corner" | "face" | "edge";
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
 export declare const MESH_BUILTIN_COLUMNS: Readonly<{
     selected: ColumnSpec;
-    sharp: ColumnSpec;
+    sharp_edge: ColumnSpec;
     smooth: ColumnSpec;
-    soft: ColumnSpec;
+    auxiliary: ColumnSpec;
     uv_seam: ColumnSpec;
     hidden: ColumnSpec;
     material_slot: ColumnSpec;

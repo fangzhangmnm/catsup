@@ -1,3 +1,5 @@
+/** 引擎最大画到多大的 bevel：两侧的倒角加起来不超过一张面的宽（实验室 lab/core.js 的封顶 0.45）。超了照它画、说一句（lookGaps）；文件里的值不动。 */
+export declare const BEVEL_MAX = 0.45;
 /** sRGB 颜色，"#rrggbb"（小写、六位）。 */
 export type LookColor = string;
 /** 光照。 */
@@ -41,9 +43,16 @@ export interface LookSurfaceLayer {
     readonly color: LookColor;
 }
 /** 表面：面的颜色从哪来，加上材料参数。
- *  kind：model = 照模型（材质色、贴图）；part = 一件一色（只认材质色，贴图印不上）；override = 覆盖成一种材质（不借模型的颜色）。
- *  color = 底色（覆盖时 = 那种材质的颜色；照模型、一件一色时 = 没上色的面的颜色）；back = 背面的颜色（null = 和正面一样）。
- *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。 */
+ *  kind：model = 照模型（材质色、画）；part = 一件一色（只认材质色，画印不上）；override = 覆盖成一种材质（不借模型的颜色）。
+ *  color = 覆盖时那种材质的颜色（光照是色阶时也是 1-bit「不上色」的纸色）；照模型、一件一色时不读：没上色的面是白的（绘制工单第 34 刀，user 12-13「我想在白的盒子上涂」）。
+ *  back = 背面的颜色（null = 和正面一样）。
+ *  show_textures = 显示贴图（照 Blender 视口着色里那一类开关；user 12-13）：开 = 画（image_mapping 里名字是 color 的那一行的图）照自己的透明度盖在面的底色上，不乘底色；
+ *  关 = 只画面的底色。三种 kind 都管：画盖在这种表面自己的底色上（照模型 = 面的颜色，一件一色 = 那一件的颜色，覆盖 = 那种材质的颜色；绘制工单第 49 刀，2026-12-14）。
+ *  全量光照下画到的地方是一层漆：颜色是画的，不是金属（铸铜上画黄色看上去是黄漆，不是黄铜）。名字照用语规范「渲染引擎那一侧用 gamedev 的叫法（texture）」（user 12-09），user 12-14 定 show_textures；
+ *  这条轴（表面、kind、color 这几个名字）材质纪元整理文件格式时一起再理（user 12-14）。
+ *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。
+ *  bevel = 倒角（显示上的，不改几何）：硬边倒多宽 = 这里有多厚（这条边两侧两张面的水力直径，取小的）× bevel，0 到 BEVEL_MAX（0 = 不倒）；全量光照时用。
+ *  铸出来的棱锐不起来（实验室 bevelRel；绘制工单第 49 刀，2026-12-14）。 */
 export interface LookSurface {
     readonly kind: "model" | "part" | "override";
     readonly color: LookColor;
@@ -54,6 +63,8 @@ export interface LookSurface {
     readonly coat_roughness: number;
     readonly specular: number;
     readonly layers: readonly LookSurfaceLayer[];
+    readonly show_textures: boolean;
+    readonly bevel: number;
 }
 /** 天（环境图）：程序生成的配方名、环境光强度、曝光、太阳的方位 / 高度（度，世界坐标、Z 朝上）。 */
 export interface LookSky {
@@ -71,7 +82,7 @@ export interface LookOcclusion {
     readonly soft: number;
 }
 /** 环境：照文档（根定义上的天空盒、光照）或者覆盖成一种。
- *  覆盖：background = 背景色（有天的时候背景是那片天，这个颜色给字的底板和界面日夜两档）；sky = 天（null = 没有）；ground = 地面（Z = 0 那一面）的颜色（null = 没有地面）；ambient_occlusion = 遮蔽（null = 没有）。 */
+ *  覆盖：background = 背景色（有天的时候背景是那片天，这个颜色给字的底板和界面日夜两档）；sky = 天（null = 没有）；ground = 地面（Z = 0 那一面）的颜色（null = 没有地面）；ambient_occlusion = 遮蔽（null = 没有）；grid = 网格线的颜色（画在地面上，所以归环境；不写或 null = 引擎照画风推，有天的画风才写。2026-12-15 user「对」）。 */
 export type LookEnvironment = {
     readonly kind: "document";
 } | {
@@ -80,6 +91,7 @@ export type LookEnvironment = {
     readonly sky: LookSky | null;
     readonly ground: LookColor | null;
     readonly ambient_occlusion: LookOcclusion | null;
+    readonly grid?: LookColor | null;
 };
 /** 选中的那一套颜色（选中、Active Selection、悬停的面 / 边 / 点）+ 警示（刮擦将删、检查）+ 选中的面怎么画。
  *  keep = 视图的「选中色」不换掉它（1-bit 只有两色、Tron 的橙是画风的一部分）。 */
@@ -93,8 +105,9 @@ export interface LookMarks {
     readonly point_active: LookColor;
     readonly warn: LookColor;
     readonly keep: boolean;
-    /** 选中的面怎么画（2026-12-10）：fill = 涂面（faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）。 */
-    readonly faces: "fill" | "edges";
+    /** 选中的面怎么画（2026-12-10）：fill = 涂面（换成 faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）；
+     *  tint = 染一层（往那几色拉一半，面上的画还看得见；绘制工单第 34 刀，2026-12-14）。全量光照的面不管 fill 还是 tint 都是染一层（它本来就这样画）。 */
+    readonly faces: "fill" | "edges" | "tint";
 }
 /** 颜色：画面像素上最后能出现哪些颜色。
  *  palette = 色板（null = 不限；现在只画两色：暗、亮，画面按亮度落到这两色上）；
@@ -106,10 +119,15 @@ export interface LookColorAxis {
     readonly levels: number | null;
     readonly bits_per_channel: number | null;
     readonly dither: "none" | "ordered_4x4" | "n64";
+    /** 量化曲线（2026-12-14，user：「二值化的屏幕加一个独立的二值化阈值，这样的话碰到比较暗的场景也可以修」）：量化之前先对亮度做伽马，决定画面落到哪一档；
+     *  1 = 不动，小于 1 = 提亮暗部；"auto" = 每一帧照画面自己挑（两档 = 大津法的阈值，多档 = 亮度的中位数，都换成落到正中间的伽马）。只在有档数、色深限制、色板的时候起作用；
+     *  和屏幕面板的伽马不是一回事（那是量化之后每一档在屏上多亮）。 */
+    readonly curve: number | "auto";
 }
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。
  *  color = 固定描边色；followBase = 跟着底色的程度（0 = 固定色，1 = 邻格颜色乘 shade）；shade = 跟着底色时 < 1 压暗、> 1 提亮；darkSide = 取两侧里暗的那一侧；
- *  inner = 内部前后错开处也描；widthPx = 线宽（画面像素，1 或 2）。 */
+ *  inner = 内部前后错开处也描。结构线 = 法线断开的地方；法线只在 evaluated sharp_edge 上断开，所以描边不判角度（平滑工单第 6 刀，2026-12-15：crease_deg 退役）。
+ *  线宽统一 1 格画面像素（user 12-14：小图里没地方分粗细）。 */
 export interface LookPixelOutline {
     readonly side: "inside" | "outside";
     readonly color: LookColor;
@@ -117,7 +135,6 @@ export interface LookPixelOutline {
     readonly shade: number;
     readonly dark_side: boolean;
     readonly inner: boolean;
-    readonly width_px: 1 | 2;
 }
 /** 发光的线（Tron）：线色、线芯发白（0–1）、线宽（画面像素）、轮廓加粗倍数、被挡住的边透出多少（0–1）。 */
 export interface LookGlowLine {
@@ -127,13 +144,24 @@ export interface LookGlowLine {
     readonly profile: number;
     readonly hidden: number;
 }
-/** 线：sketch = 线稿（模型的硬边，正在编辑的那一层的结构线不管这一格、照画）；outline = 像素描边（null = 没有）；glow = 发光的线（null = 没有；有的时候模型的边画成发光的线）。 */
-/** 边线的画法（用语规范 G10，user 2026-12-11：「edge_style 就叫edge style」）：null = 不画；一组设置 = 画。设置以后照 SketchUp 的边线设置取名（extension、endpoints、jitter、profiles），现在是空的。 */
-export type LookEdgeStyle = Readonly<Record<string, never>>;
+/** 画哪些边（美术的说法；user 12-14 pinned）：none = 不画；silhouette = 轮廓；silhouette_structure = 轮廓 + 结构线（结构线 = 硬边 = 明暗断开的边）；
+ *  wireframe = 线框（所有的边，软边也画）。画风永远不画软边，除了线框。 */
+export type LookEdges = "none" | "silhouette" | "silhouette_structure" | "wireframe";
+/** 怎么画（用语规范 G10，user 2026-12-11：「edge_style 就叫edge style」；12-14 收成一个枚举）：line_art = 线稿（沿边画矢量线；像素画风里 1 像素；用语规范 H26）；
+ *  pixel_outline = 像素描边（画面上找跳变描一圈）；glow = 发光（矢量线加辉光）。和画哪些边互相独立（user：「发光描边和发光轮廓+硬边都是legitimate的」）。 */
+/** 线稿的颜色（2026-12-15，屏幕和画风工单第 58 件；user「线颜色也是需要推荐的，虽然像素画我们就黑吧，然后轮廓和线根据我的像素画经验，没必要区分」）：轮廓和结构线同一个颜色。 */
+export type LookEdgeStyle = {
+    readonly kind: "line_art";
+    readonly color: LookColor;
+} | ({
+    readonly kind: "pixel_outline";
+} & LookPixelOutline) | ({
+    readonly kind: "glow";
+} & LookGlowLine);
+/** 画风的线 = 画哪些边 × 怎么画（2026-12-14 从三个开关 edge_style / outline / glow 收成两格，绘制工单第 51 刀）。编辑线不在这里：它归编辑叠加层（FrameInput.editOverlay）。 */
 export interface LookLine {
-    readonly edge_style: LookEdgeStyle | null;
-    readonly outline: LookPixelOutline | null;
-    readonly glow: LookGlowLine | null;
+    readonly edges: LookEdges;
+    readonly edge_style: LookEdgeStyle;
 }
 /** 像素：fill = 铺满，一个画面像素 = sizePx 个 CSS 像素（1 = 原生）；fixed = 固定屏，画面 width × height 个像素，放大取放得下的最大整数倍、居中。
  *  sizePx 两种都有 = 一个画面像素看上去多大（CSS 像素；按视角算，见 ai-docs/talks/20261210-screens-and-presets.md 第七轮）：铺满时照它画；
@@ -146,50 +174,91 @@ export type LookPixel = {
     readonly width: number;
     readonly height: number;
     readonly pixel_size: number;
+    readonly pixel_aspect: number;
+    readonly fit: boolean;
+} | {
+    readonly mode: "ratio";
+    readonly aspect: number;
+    readonly pixel_size: number;
 };
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。
- *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩、四角暗）；crt_pc = CRT 显示器（细扫描线、栅格）；
- *  backlit = 带背光的液晶（黑不是纯黑、四角暗一成）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）；
- *  reflective_mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板），on = 通电到底的颜色；画面的亮度 = 透光率。 */
+ *  none = 没有（最近邻放大）；crt_tv = CRT 电视（复合视频的色度横糊、扫描线、荫罩）；
+ *  crt_pc = CRT 电脑显示器（红绿蓝分开的信号、点距细：看不见扫描线和栅格，只有柔边、亮处一圈晕；line_doubling = 显卡把每一行画面送两遍（VGA 的 320×200 模式），一个像素上下两条扫描线、中间一道细暗缝）；
+ *  crt_rgb = 接红绿蓝信号的 CRT（街机的显示器）：不串色，扫描线重、荫罩；
+ *  backlit = 带背光的液晶：saturation = 颜色留几成（1 = 不褪，PSP-1000 实测要提 1.5 倍才对，所以它是 1/1.5），black = 黑抬到多亮（0 = 真黑，0–1），tint = 背光白点的偏色（画面的颜色乘它；#ffffff = 不偏）；reflective_color = 没有背光的彩色反射屏（暗、灰、对比低）：tint = 反光板的偏色（画面的颜色乘它），black = 黑抬到多亮（0–1）；
+ *  reflective_mono = 没有背光的单色反射屏：off = 不通电的颜色（反光板，点和点之间的玻璃），on = 通电到底的颜色，dot = 没亮的点自己的颜色（12864 那种点看得出来；null = 和玻璃一样）；画面的亮度 = 透光率。 */
 export type LookPanel = {
     readonly kind: "none";
 } | {
     readonly kind: "crt_tv";
 } | {
     readonly kind: "crt_pc";
+    readonly line_doubling: boolean;
+} | {
+    readonly kind: "crt_rgb";
 } | {
     readonly kind: "backlit";
+    readonly saturation: number;
+    readonly black: number;
+    readonly tint: LookColor;
 } | {
     readonly kind: "reflective_color";
+    readonly tint: LookColor;
+    readonly black: number;
 } | {
     readonly kind: "reflective_mono";
     readonly off: LookColor;
     readonly on: LookColor;
+    readonly dot: LookColor | null;
+} | {
+    readonly kind: "emissive_mono";
+    readonly off: LookColor;
+    readonly on: LookColor;
+    readonly dot: LookColor | null;
 };
 /** 像素形状（液晶的面板才画；CRT 的条纹归面板自己）：square = 方格，gap = 像素之间的缝占一格的比例（0 = 没有缝）；
  *  ring = 回字格（外框 + 空一圈 + 实心，俄罗斯方块机；没点亮的格子也淡淡印着），不看 gap。 */
-export interface LookCell {
+export type LookCell = {
     readonly shape: "square" | "ring";
     readonly gap: number;
-}
-/** 辉光：强度、半径（画面高度的比例）、上限（软削顶）、暗角（0 = 没有；四角往里压暗）。 */
+} | {
+    readonly shape: "char";
+    readonly gap: number;
+    readonly char_w: number;
+    readonly char_h: number;
+};
+/** 辉光：强度、半径（画面高度的比例）、上限（软削顶）。四角暗不归辉光（屏幕的 vignette）。 */
 export interface LookGlow {
     readonly amount: number;
     readonly radius: number;
     readonly cap: number;
-    readonly vignette: number;
 }
 /** 塑料壳（固定屏 = 屏外面那一圈；铺满 = 画板边缘往里一圈细边：画面取扣掉四边各 4 CSS 像素后放得下的整格、居中，余下是下陷框、最外 1 像素斜面）：frame = 屏四周那道下陷框的颜色，body = 机身塑料的颜色，
- *  depth = 屏嵌得多深（0–1；反射屏的窗框在上沿、左沿投的影子照它加宽加深，0 = 没有这道影子）。有壳时屏里四边往里压暗。 */
+ *  depth = 屏嵌得多深（0–1）：屏里四边往里压暗多少照它（0 = 和壳齐平、不压暗）；反射屏的窗框在上沿、左沿投的影子也照它加宽加深。圆角不管压暗。CRT 那一圈黑玻璃是面板的样子，不归它。 */
 export interface LookShell {
     readonly bezel: LookColor;
     readonly body: LookColor;
     readonly depth: number;
+    /** 屏的四角切成圆的：半径占屏短边的比例（0 = 方的）；切掉的地方是 bezel 的颜色。 */
+    readonly corner: number;
+    /** 屏上盖着的几块（刘海、灵动岛、挖孔、底部横条）：照屏的位置摆，画成两头圆的长条（宽高一样 = 圆）。 */
+    readonly cutouts: readonly LookCutout[];
 }
-/** 屏幕 = 画面像素变成画板上的图的那一半：面板、像素形状、辉光（null = 没有）、残影（衰减到 1/e 的秒数，0 = 没有；液晶两头一样慢，CRT 只有亮的那头慢慢暗下去）、塑料壳（null = 没有）。 */
+/** 屏上盖着的一块：x、y = 中心在屏上的位置（0–1，左上是 0, 0），w、h = 宽高占屏宽、屏高的比例；color = 它的颜色（刘海、挖孔 = 黑，底部横条 = 浅灰）。引擎最多画四块，多的说一句。 */
+export interface LookCutout {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+    readonly color: LookColor;
+}
+/** 屏幕 = 画面像素变成画板上的图的那一半：面板、像素形状、四角暗、辉光（null = 没有）、残影（衰减到 1/e 的秒数，0 = 没有；液晶两头一样慢，CRT 只有亮的那头慢慢暗下去）、塑料壳（null = 没有）。
+ *  四角暗（vignette）= 屏自己的压暗（背光照不匀、显像管的玻璃）：0 = 不暗，1 = 四角暗一半；照屏的那块矩形算、在线性光里压，每种面板都一样（2026-12-15 把带背光液晶的、辉光的、CRT 写死的三处并成这一格，user「整理方案 tentative，做」）。
+ *  壳的压暗（屏嵌在机身里、窗框投影子）是另一种，归壳的 depth。 */
 export interface LookScreen {
     readonly panel: LookPanel;
     readonly cell: LookCell;
+    readonly vignette: number;
     readonly bloom: LookGlow | null;
     readonly ghost_seconds: number;
     readonly shell: LookShell | null;

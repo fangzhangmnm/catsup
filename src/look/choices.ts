@@ -7,7 +7,7 @@
 //   将删（scrub）、检查（warn）让开的颜色照老程序原样：蓝里将删是红、检查是橙；红里将删是橙、检查是紫；橙里检查是紫。
 // edited 2026-12-10 by Claude Fable 5.2：像素、屏幕两张单子换成「设备填的七块各有哪几档」（BLOCK_FIELDS）：每块在面板上一格，第一档是「跟设备」。
 // 这里只有数据和纯函数，不 import 渲染引擎的实现（只拿轴的类型）；选中色在总接线翻成引擎要的数。
-import type { Look } from "./check.ts";
+import type { Look } from "./render-engine.ts";
 import { DEVICES } from "./devices.ts";
 import type { DeviceBlock } from "./stored.ts";
 

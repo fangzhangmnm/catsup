@@ -52,7 +52,8 @@ export interface PaintingOpts {
     /** 画画内核的显卡接口（第一次要用时才叫）。没给、交回 null = 落不了层、交不出合成好的图。 */
     readonly graphics?: () => PaintingGraphics | null;
 }
-/** 一张画最多几个图层（建内核的图层树时明写；画画内核自己的缺省也是这个数）。 */
+/** 一张画最多几个图层：三维自己定的数，只写在这一处，建内核的图层树时递进去（内核的口 = 宿主递上限；递了就不看内核自己的缺省，画画仓改那个缺省不影响这里）。
+ *  user 2026-12-14：「我们用我们自己定的上限……host递是最灵活的，我只是怕写两个罢了」。绘制系统的 paint.add_layer 查的是这同一个常量。 */
 export declare const PAINTING_MAX_LAYERS = 64;
 /** 画布一边最多多少格。 */
 export declare const PAINTING_MAX_SIDE = 16384;
@@ -76,6 +77,8 @@ export declare class Painting implements WorkpieceBlob {
     private _folded;
     /** 折回时编还没好 / 编失败：拿着定好的样子，再摊开直接用它。 */
     private _foldData;
+    /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
+    private _foldMerged;
     private _unfolding;
     private _kernel;
     private _steps;
@@ -224,6 +227,9 @@ export declare class Painting implements WorkpieceBlob {
     private _rewindLog;
     /** 开着的一笔和它的账都不要了（作废、放掉内核）。 */
     private _forgetStroke;
+    /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和 picture() 同一份、逐字节，不 defringe。
+     *  没有显卡接口、显卡画面丢了 = null，编码器照旧写透明的占位（第 38 刀让内核在这时说一声）。 */
+    private _mergedNow;
     private _encode;
     private _build;
     /** 放掉内核：图块还给图块池（照 src/paint/board.ts 的 dispose：换 1×1 空根 + 清栈 + 图块账退租）。 */

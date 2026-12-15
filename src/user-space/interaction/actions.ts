@@ -19,7 +19,7 @@ import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 菜单上给人看的键从键表查，不手抄
-import { ACTIVE_PATH, XRAY } from "../workbench/keys.ts";
+import { ACTIVE_PATH } from "../workbench/keys.ts";
 import { activePath } from "./active-path.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
 import { TOOL_OPTIONS, optionGroup, pickKindsOf, storedKey, selectionShape, toolRow, type OptionContext } from "../../controller/tool-options.ts";
@@ -44,6 +44,8 @@ export interface ActionDeps {
   readonly base: ToolBase;
   readonly wb: Workbench;
   readonly snap: ReturnType<typeof openSnapCache>;
+  /** X 光开没开（拾取不判遮挡）：交互的组装递，和递给底座的是同一个口；这里不读视图那一格。 */
+  readonly xray: () => boolean;
   readonly registered: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;
   readonly vp: Viewport;
@@ -207,7 +209,7 @@ export function openActions(d: ActionDeps): Actions {
     const at = d.cursorAt(), layer = layerNow();
     if (!at) { d.say("选连着的：先把光标放到画布上"); return; }
     const w = world(), kinds = pickKindsOf(toolRow(base.state.tool, wb.config.get));
-    const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), shares: PICK_SHARES.point, xray: wb.view.get(XRAY, scene), ...(kinds ? { kinds } : {}) });   // X 光开着 = 不判遮挡（同底座的点选）
+    const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), shares: PICK_SHARES.point, xray: d.xray(), ...(kinds ? { kinds } : {}) });   // X 光开着 = 不判遮挡（同底座的点选）
     if (!hit || hit.selectLocked || hit.asset !== layer || !same(hit.path, layerPath())) { d.say("选连着的：光标下没有这一层的点、边、面"); return; }
     const label = off ? "拿掉连着的" : "选连着的";
     step([{ name: "mesh.select_linked", args: { asset: layer, [hit.domain]: hit.row, ...(off ? { deselect: true } : {}) } }], label, { done: off ? "拿掉了连着的一块" : "选上了连着的一块", refused: `${label}：这一层不是自由建模的网格` });

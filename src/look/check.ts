@@ -3,12 +3,10 @@
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）
 // 只查程序认识的那些格：每一格要在、形状要对（颜色 = "#rrggbb"，数是有限数，选项是认识的词）；不对 = 整份不读（工作台照它的规矩：这一格回到 initial、说一句）。
 // 程序不认识的格（以后的版本加的轴、加的参数）不查、不拦：它们跟着这一份值留在内存里，存的时候原样写回（user 12-04：不认识的 property、列必须通过）。
-// edited 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）：多 lookGaps——一份画风画不画得出来（引擎的纯函数 lookGapsOf），看法面板照它说；经这条现成的 import 拿，不另开一条往引擎门牌的 import。
+// edited 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）：多 lookGaps——一份画风画不画得出来（引擎的纯函数 lookGapsOf），看法面板照它说；经这条现成的 import 拿，不另开一条往引擎门牌的 import。〔2026-12-15：lookGaps 在 ./stored.ts，引擎的名字的转口搬到 ./render-engine.ts，这个文件只留检查。〕
 import type { StoredLook, StoredPixel } from "./stored.ts";
 export type { StoredLook };   // 工作台的键经这里拿画风的类型
-// 画风这一摊（stored、devices、choices）要的引擎的类型和 lookGapsOf 都经这一条现成的 import 拿，不另开往引擎门牌的 import（翻译层的户口：test/workpiece-view-imports-guard.test.ts）。
-export { lookGapsOf, ENGINE_PLAIN_LOOK, ENV_RECIPES } from "../minccino/index.ts";   // 后两样 2026-12-15 加：环境预设表要默认画风、天空配方的名字（同一条 import，不另开）
-export type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookCutout, LookSurface } from "../minccino/index.ts";
+import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookCutout, LookSurface } from "./render-engine.ts";
 
 type O = Record<string, unknown>;
 const obj = (v: unknown): v is O => v !== null && typeof v === "object" && !Array.isArray(v);

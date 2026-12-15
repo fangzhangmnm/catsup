@@ -8,7 +8,7 @@
 //   · yard-* = YARD（GameDev 仓 20261031 Yet Another RTS Dungeon 的 src/screen.ts PALETTES；作者 11-01「中古像素风」、Opus 挑的颜色）：bg → 玻璃、px → 亮的点。
 //     YARD 的「液晶」和卡西欧同一组颜色（[134,151,145] / [21,33,36]），没有另列。
 //   · gba / gba-sp = 彩色反射屏：gba = 改之前写死在着色器里的偏色（台灯下、眼睛适应以后）；gba-sp = 前光版，Opus 估的、没对过真机。
-import type { LookColor } from "./check.ts";
+import type { LookColor } from "./render-engine.ts";
 
 export type PanelPalette =
   | { readonly id: string; readonly name: string; readonly kind: "reflective_mono" | "emissive_mono"; readonly off: LookColor; readonly dot: LookColor | null; readonly on: LookColor }

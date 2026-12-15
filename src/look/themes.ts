@@ -5,7 +5,7 @@
 // 一格取值的先后（src/look/stored.ts 的 fillTemplate）：文件写的 marks → 主题色预设（文件点名的 → 画风模板点名的）→ 环境预设推荐的那一套。
 // 本机的选中色（配置组 display 的 selection_color，src/look/choices.ts 的 ACCENTS）是用户偏好，在总接线盖在最上面；标了 keep 的不换。
 // 表里的几套 = 环境预设里现成的几套（值一个没改，只是起了名字）；以后要加一套 = 下面加一行，环境预设推荐哪一套照旧写在环境预设里。
-import { ENGINE_PLAIN_LOOK, type LookMarks } from "./check.ts";
+import { ENGINE_PLAIN_LOOK, type LookMarks } from "./render-engine.ts";
 import { BRIGHT_SKY_MARKS, GB_SELECTION, ONEBIT_SELECTION, RED, SKY_BLUE_MARKS, TRON_SELECTION, WARM_ORANGE_MARKS, ink2 } from "./environments.ts";
 
 export interface Theme { readonly id: string; readonly name: string; readonly note: string; readonly marks: LookMarks }

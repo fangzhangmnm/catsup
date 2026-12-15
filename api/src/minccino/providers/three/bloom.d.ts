@@ -2,7 +2,6 @@ export interface BloomParams {
     readonly amount: number;
     readonly radius: number;
     readonly cap: number;
-    readonly vignette: number;
 }
 export declare class Bloom {
     /** 辉光图（render3 往里画）：小图尺寸、半精度、自己的深度（被挡住的线不发光）。 */

@@ -1,13 +1,19 @@
-import type { StoredLook } from "./stored.ts";
+import type { StoredLook, StoredPixel } from "./stored.ts";
 export type { StoredLook };
-export { lookGapsOf } from "../minccino/index.ts";
-export type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "../minccino/index.ts";
-/** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：光照、表面、环境、线、选中的那一套、色板和抖动、设备的名字都在；设备填的七块写了的都对。
- *  设备的名字只要是一个不空的词：这个程序不认识的设备照样合法（填的时候照「无」、说一句）。 */
+/** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。
+ *  模板、屏幕模板的名字只要是一个不空的词：这个程序不认识的照样合法（填的时候照「线稿」/「不模拟」、说一句）。 */
+/** 画风模板、环境预设填的几格各自的检查（叠上改了的参数之后查；src/look/stored.ts 的 fillTemplate 用）。 */
+export declare const CELL_CHECKS: Readonly<Record<"lighting" | "surface" | "environment" | "line" | "marks" | "color", (v: unknown) => boolean>>;
 export declare function isStoredLook(v: unknown): v is StoredLook;
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */
 export interface LookPreset {
     readonly name: string;
     readonly look: StoredLook;
 }
+/** 用户存的分辨率（名字 + 像素那一块：宽、高、像素的高宽比一起存；look 子模块 2.18.0，user 12-15「分辨率应该也能自己设置和保存预设」「分辨率和aspect也是一起的」）。 */
+export interface PixelPreset {
+    readonly name: string;
+    readonly pixel: StoredPixel;
+}
+export declare const isPixelPreset: (v: unknown) => v is PixelPreset;
 export declare const isLookPreset: (v: unknown) => v is LookPreset;

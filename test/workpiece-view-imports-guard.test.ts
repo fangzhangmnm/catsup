@@ -72,7 +72,7 @@ const OUT: Record<string, readonly string[]> = {
     "src/look/points.ts → src/minccino/index.ts",
     // 画风工单第 2 刀（2026-12-10 Claude Opus 5.5）：渲染引擎只收七条轴的值、画风的表搬到画风那一层——入口树的叶子（src/look/tree.ts）和文件里的检查（src/look/check.ts）对着引擎的 Look 类型说话，
     //   和 aux.ts、points.ts 同一个接缝（工作台的键经 check.ts 拿这个类型，不另开一条）
-    "src/look/check.ts → src/minccino/index.ts",
+    "src/look/render-engine.ts → src/minccino/index.ts",   // 2026-12-15：转口从 check.ts 搬到 render-engine.ts（纯搬家，条数不变）
     "src/look/tree.ts → src/minccino/index.ts",
   ],
   // #4（老的切三角 src/format/triangulate.ts，它带进老内核的 geom.ts / cdt.ts / exact/*）2026-11-28 整组拿掉：新的线有了自己的一份 src/freeform/kernel/triangulate.ts（上岸表第 54 件）。

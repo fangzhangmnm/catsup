@@ -1,12 +1,17 @@
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import type { ContextPopup, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
 /** 选着的点、边、面带着哪些点（这份几何自己的坐标）：管这一层的图元的那一家交的那一个口（TransformElements.points）。 */
 export type ElementPoints = TransformElements["points"];
-/** 能新建的一种：几何类型的名字（写进新定义的 geometry_type）、界面上叫什么、图标（共享图标库的名字）。 */
+/** 能新建的一种：几何类型的名字（写进新定义的 geometry_type）、界面上叫什么、图标（共享图标库的名字）。
+ *  seed = 这一种新物体生来带着什么：交回的几条调用接在 part.add_child 后面、同一步里写（平滑工单第 4 刀：网格明写一条「按角度平滑 30°」）；
+ *  给的是新定义的 GUID，要铸的 GUID 它自己铸（一格菜单项建好时叫一次，马后炮重跑用同一份）。写什么由总接线递（src/app/new-object-template.ts），这里不认识。 */
 export interface NewChildType {
     readonly geometryType: string;
     readonly label: string;
     readonly icon?: string;
+    readonly seed?: (asset: Guid) => readonly ApiCall[];
 }
 /** 空物体：没有几何、只挂孩子（几何类型 empty，元婴的名单里就有）。 */
 export declare const EMPTY_CHILD: NewChildType;

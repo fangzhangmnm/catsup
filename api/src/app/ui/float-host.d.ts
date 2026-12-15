@@ -1,4 +1,6 @@
 import { type FloatingWindowGuest, type FloatingWindowHandle, type FloatingWindowSpec, type PanelPos } from "@internal/workbench-elements";
+/** 浮窗标题栏上的页签条（零件库 tab-strip，带「»」）从这里转出：浮窗壳要的零件库的东西都经这一个文件（2026-12-14，下拉第一级的页签和浮窗标题栏共用这一份）。 */
+export { createTabStrip } from "@internal/workbench-elements";
 export type { FloatingWindowHandle, PanelPos } from "@internal/workbench-elements";
 /** 浮窗的上沿不高过它（CSS px，视口坐标）。 */
 export declare const windowTopFloor: () => number;

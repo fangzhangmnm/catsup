@@ -1,4 +1,4 @@
-import type { Look } from "./check.ts";
+import type { Look } from "./render-engine.ts";
 import type { DeviceBlock } from "./stored.ts";
 type Marks = Look["marks"];
 /** 一套选中色：marks = 整组换成这些（null = 跟画风）；scrub、warn = 将删、检查让开到的颜色（不给 = 用画风的警示色）。 */
@@ -45,4 +45,6 @@ export declare function sameValue(a: unknown, b: unknown): boolean;
 export declare function blockChoiceOf(f: BlockField, value: unknown): string;
 /** 设备给这一块填的是什么，说成几个字（「跟设备」那一档后面的括号里）。 */
 export declare function describeBlock(f: BlockField, value: unknown): string;
+/** 一份分辨率说成几个字：固定屏 = 宽×高（像素不是方的再写高宽比），铺满 = 像素 ×n，只定比例 = 比例。 */
+export declare function describePixel(value: unknown): string;
 export {};

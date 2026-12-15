@@ -19,6 +19,8 @@ export declare class PixelScreen {
     w: number;
     h: number;
     k: number;
+    /** 竖着一格几个设备像素（像素不是方的时候和 k 不一样；方的 = k）。 */
+    ky: number;
     constructor();
     /** 小图左下角在画布上的位置（设备像素，GL 的坐标：左下原点）：铺满 = (0, 0)；固定屏 = 居中。fixed = 这一帧是固定屏（外面有塑料壳）。 */
     ox: number;
@@ -34,7 +36,12 @@ export declare class PixelScreen {
     prepare(W: number, H: number, k: number, fixed?: {
         readonly width: number;
         readonly height: number;
-    } | null, inset?: number): any;
+    } | null, inset?: number, ky?: number): any;
+    private normals;
+    /** 法线小图的材质（场景的 overrideMaterial；只画面，render3 那边把别的藏起来）。 */
+    readonly normalMat: any;
+    /** 法线小图（和小图一样大；描边要结构线时才建、才画）。 */
+    normalTarget(): any;
     /** 描边后的那张小图（辉光合成也写进它）。 */
     get postTarget(): any;
     get lowTarget(): any;

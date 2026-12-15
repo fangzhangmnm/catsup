@@ -22,8 +22,9 @@
 //     「屏幕只管能画什么，不管怎么画」（user 12-15）：色板归屏幕，抖动归画风。
 //   文件里每一格要么不写（= 跟填它的那个预设，表改了跟着变），要么写自己的值（= 覆盖）。
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
-import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "./check.ts";
-import { CELL_CHECKS, lookGapsOf } from "./check.ts";
+import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "./render-engine.ts";
+import { CELL_CHECKS } from "./check.ts";
+import { lookGapsOf } from "./render-engine.ts";
 import { DEVICES, NO_DEVICE, type DeviceFill, type DeviceShell } from "./devices.ts";
 import { ENV_BLOCKS, environmentFill, type EnvironmentFill } from "./environments.ts";
 import { themeMarks } from "./themes.ts";

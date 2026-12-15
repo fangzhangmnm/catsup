@@ -1,6 +1,6 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
-import type { ToolCtx } from "../../user-space/tools/tool.ts";
+import { type ToolCtx } from "../../user-space/tools/tool.ts";
 export type M34 = number[];
 export declare const applyM: (m: M34, p: Pt3) => Pt3;
 export declare function invM(m: M34): M34;
@@ -20,4 +20,5 @@ export declare function pointsOf(ctx: ToolCtx, layer: Guid, sel: {
 export declare function selectionSphere(ctx: ToolCtx): {
     center: Pt3;
     radius: number;
+    extent: Pt3[];
 } | null;

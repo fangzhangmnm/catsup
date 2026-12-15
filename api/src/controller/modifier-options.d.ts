@@ -11,6 +11,23 @@ export interface ModifierFace {
 export declare const MODIFIER_FACES: {
     readonly [type: string]: ModifierFace;
 };
+/** 右键「着色 ›」三档（平滑工单第 5 刀；user 12-14「入口两处、同一个条目」）：每档 = 按角度平滑的角度。 */
+export declare const SHADING_CHOICES: readonly [{
+    readonly id: "flat";
+    readonly label: "平直";
+    readonly icon: "shade-flat";
+    readonly angle: 0;
+}, {
+    readonly id: "smooth";
+    readonly label: "平滑";
+    readonly icon: "shade-smooth";
+    readonly angle: 180;
+}, {
+    readonly id: "byAngle";
+    readonly label: "按角度";
+    readonly icon: "shade-auto-smooth";
+    readonly angle: 30;
+}];
 /** 细分估计的面数过了这个数，界面先问再做（三维仓的规矩「慢的事先问、不为性能静默不做」）。估计由修改器自己交（modifierOutputRows 的 face 那一格）；命令不看它。 */
 export declare const SUBDIVISION_ASK_FACES = 200000;
 /** 「加对称」时留哪一半（user 11-14：「开：问一次留哪一半，在要留的那一半上点一下；沿面切开，另一半照它重做」）：马后炮里的那一格。 */

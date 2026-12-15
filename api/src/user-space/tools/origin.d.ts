@@ -9,7 +9,7 @@ interface Target {
     readonly W: Xform;
     readonly Winv: Xform;
 }
-/** 这一刻原点工具对着谁；对不着 = null（场景的根、这一层走不通）。 */
+/** 这一刻原点工具对着谁；对不着 = null（场景的根）。 */
 export declare function originTarget(ctx: ToolCtx): Target | null;
 /** 原点工具（左栏第四组那一格，和坐标架合租）。 */
 export declare const ORIGIN_TOOL: ToolClass;

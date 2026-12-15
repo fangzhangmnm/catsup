@@ -4,15 +4,18 @@ import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
-type Numbers = Float32Array | Float64Array | Uint8Array;
+type Numbers = Float32Array | Float64Array | Uint8Array | Int32Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute {
     readonly array: Numbers;
     readonly size: number;
     readonly normalized?: boolean;
 }
+/** 线的 flag：低两位 = 这条边挨着几张面（0、1、2，3 = 三张以上）；LINE_FLAG_SMOOTH = 平滑（法向跨过这条边是连着的，它也不是结构线）。
+ *  平滑工单第 3 刀（2026-12-15）以前另有一位 QUIET（安静的线），和 SMOOTH 判法不一样；两件事收成一个事实之后合成这一位。 */
+export declare const LINE_FLAG_FACES = 3, LINE_FLAG_SMOOTH = 4;
 export interface DisplayGeometry {
-    /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）。face = 每个三角形来自哪张面（面那张表的行号）。 */
+    /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）、ring（1，整数：这个顶点是它那张面一圈上的第几个，和 faceEdges 的先后同一套）。face = 每个三角形来自哪张面（面那张表的行号）。 */
     readonly tris: {
         readonly count: number;
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;
@@ -24,7 +27,7 @@ export interface DisplayGeometry {
         readonly start: number;
         readonly count: number;
     }[];
-    /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3）、flag（1）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
+    /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、faces（2，整数：w1、w2 各是哪张面，没有 = −1）、flag（1，按位，LINE_FLAG_*）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
     readonly lines: {
         readonly count: number;
         readonly attributes: Readonly<Record<string, DisplayAttribute>>;

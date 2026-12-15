@@ -1,25 +1,43 @@
-import type { LookCell, LookGlow, LookPanel, LookPixel, LookShell } from "./check.ts";
+import type { LookCell, LookCutout, LookGlow, LookPanel, LookPixel, LookShell } from "./render-engine.ts";
+/** 壳在设备表和文件里的样子：圆角、屏上盖着的几块可以不写 = 方的、什么都不盖（look 子模块 2.9.0 加的这两格；2.8.0 以前存的壳都是方的、没有盖着的，所以不写读成那个样子，resolveLook 明写进引擎收的值）。 */
+export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & {
+    readonly corner?: number;
+    readonly cutouts?: readonly LookCutout[];
+};
 /** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
 export interface DeviceFill {
     readonly tones: {
         readonly levels: number | null;
         readonly bits_per_channel: number | null;
     };
+    /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」写了）。 */
+    readonly palette?: readonly string[] | null;
     readonly pixel: LookPixel;
     readonly panel: LookPanel;
     readonly cell: LookCell;
+    /** 屏自己的四角暗（0 = 不暗，1 = 四角暗一半；壳的压暗是 shell 的 depth）。 */
+    readonly vignette: number;
     readonly bloom: LookGlow | null;
     readonly ghost_seconds: number;
-    readonly shell: LookShell | null;
+    readonly shell: DeviceShell | null;
 }
 export interface Device {
     readonly id: string;
     readonly name: string;
     readonly note: string;
     readonly fill: DeviceFill;
+    /** 模拟屏幕下拉里归哪一类（DEVICE_CATEGORIES 的 id；不写 = 放在最上面，不分类：「无」）。屏幕和画风分开之后屏也要分类（user 12-14）。 */
+    readonly category?: string;
 }
+/** 模拟屏幕的分类（下拉里的先后；分类不进文件，文件里只存设备的 id）。2026-12-14 照 user 改成四类（「就叫复古啊不是有专业词的」「反正就是单片机那一系的」「移动设备之类的。然后电脑怎么办」）：
+ *  复古 = 老游戏机和老电脑（DOS、VGA 并进来）；嵌入式 = 单片机那一系的显示模块，卡西欧、文曲星这类不算正式游戏机的也在这里；移动设备 = 只定比例的手机、平板、手表、掌机；桌面 = 只定比例的显示器。 */
+export declare const DEVICE_CATEGORIES: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly short: string;
+}[];
 /** 「无」：现在的屏，原生像素，什么都不加。 */
 export declare const NO_DEVICE: DeviceFill;
-/** 设备表（先后 = 下拉里的先后）。 */
+/** 设备表（先后 = 下拉里的先后 = 照分辨率从小到大；user 12-14「按屏幕大小排的整理思路你忘了」）。 */
 export declare const DEVICES: readonly Device[];
 export declare const deviceName: (id: string) => string;

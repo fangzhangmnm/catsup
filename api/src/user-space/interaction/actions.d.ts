@@ -2,7 +2,7 @@ import type { ApiCall } from "../../systems/api/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
-import type { ToolBase, ToolDoc } from "../tools/base.ts";
+import { type ToolBase, type ToolDoc } from "../tools/base.ts";
 import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
@@ -36,6 +36,8 @@ export interface ActionDeps {
     readonly base: ToolBase;
     readonly wb: Workbench;
     readonly snap: ReturnType<typeof openSnapCache>;
+    /** X 光开没开（拾取不判遮挡）：交互的组装递，和递给底座的是同一个口；这里不读视图那一格。 */
+    readonly xray: () => boolean;
     readonly registered: ReadonlySet<string>;
     readonly camAct: (f: (c: OrbitCamera) => void) => void;
     readonly vp: Viewport;
@@ -80,7 +82,7 @@ export interface Actions {
     /** 工具选项露不露要看的上下文里，文档那一侧的几格（声明里的 when；绘制工单第 19 刀）：这一层选区的样子（点 / 边 / 面 / 空）、
      *  这一层的 image_mapping 里有没有带 image 的项。工作台那一格交互内核自己有。 */
     optionContext(): Omit<OptionContext, "mode">;
-    /** 现在在的这一层摆的定义；走不通 = null（顶栏的 paint target 读它的 image_mapping；绘制工单第 22 刀）。 */
+    /** 现在在的这一层摆的定义；编辑器场景读不出来 = null（大纲窗的图层页、UV 的读数读它的 image_mapping；绘制工单第 22 刀）。 */
     layerAsset(): Guid | null;
 }
 /** 一项即时命令里这个文件读的几样（SelectionWindowItem、ToolPageItem 都是）。 */

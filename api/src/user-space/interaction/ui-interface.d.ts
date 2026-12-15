@@ -1,6 +1,6 @@
 import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 /** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
- *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP：不进配置）。
+ *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP、LIST_GROUP：不进配置）。
  *  声明是颜色的字段（def.kind = "color"）：值 = "#rrggbb"；界面上是一块色块，点了 = 取色面板指着它（见 COLOR_PANEL_GROUP）。 */
 export interface InteractionField {
     /** 配置组（一把工具、几把工具共用的一组、吸附……），或者保留的名字。 */
@@ -72,11 +72,19 @@ export interface RailGroup {
 export interface PagePin {
     readonly center: readonly [number, number, number];
     readonly radius: number;
+    /** rect = 世界里那几个外框的角投到屏幕上的外框（画布本地 CSS 像素）；钉子没交外框、或者有角在相机后面 = 没有这一格。 */
     readonly screen: {
         readonly x: number;
         readonly y: number;
         readonly r: number;
+        readonly rect?: ScreenRect;
     } | null;
+}
+export interface ScreenRect {
+    readonly left: number;
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
 }
 /** 跟着选区的小页：手上的模式工具在有选区时挂在选区旁边的几个钮（橡皮：删除、溶解）。点一个 = act(那一项的 id)。「跟着选区的小页」是描述性的叫法，名字 user 没定。 */
 export interface InteractionPage {
@@ -243,7 +251,27 @@ export interface ListRow {
     /** 这一行能不能在行上改名、能不能拖走。 */
     readonly rename: boolean;
     readonly drag: boolean;
+    /** 行尾的状态（大纲窗，2026-12-14）：一个底图 + 几个角标（icon = 图标名；corner = 挂在底图的哪个角），合成一格。点、按住划过几行 = list(…, { kind: "status" })。没有 = 这一行不画这一格。 */
+    readonly status?: ListStatus;
+    /** 「…」里的几项（有 = 行尾画一颗「…」，每一行都画；2026-12-14 起，之前只在选中的行上）：点了一项 = list(…, { kind: "menu", row, item: 那一项的 id })；
+     *  id = LIST_RENAME 的那一项不交回，界面直接在行上开始改名。没有 = 不画「…」。 */
+    readonly menu?: readonly InteractionActionItem[];
+    /** 抽屉开着：这一行下面展开的几格字段（图层页 = 点着的那个图层的不透明度）。改一格 = set(LIST_GROUP, 那一格的 key, 值)，交给开着的那一页。
+     *  开不开归清单（图层页：再点一次点着的那一行）；界面照它画，高度随里面的东西。没有 = 收着。 */
+    readonly drawer?: readonly InteractionField[];
 }
+/** 行尾的状态：底图、画不画淡、角标、悬停提示（说清现在是什么样、点了改什么）。 */
+export interface ListStatus {
+    readonly icon: string;
+    readonly dim?: boolean;
+    readonly badges: readonly {
+        readonly icon: string;
+        readonly corner: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+    }[];
+    readonly label: string;
+}
+/** 「…」里的「改名」：界面直接在那一行上开始改名（改完照旧交 rename），不交回 menu。 */
+export declare const LIST_RENAME = "list.rename";
 export interface ListCell {
     readonly id: string;
     readonly icon: string;
@@ -281,11 +309,23 @@ export interface ListDisplay {
     readonly commands: readonly InteractionActionItem[];
     /** 没有行时灰框里写的话（占位的页、空的页）；null = 没有行也不画灰框。 */
     readonly empty: string | null;
+    /** 页头的「点状态改哪一样」（几选一，图标钮；2026-12-14 tentative）：点了 = list(…, { kind: "statusMode", mode })。只有一样可改的页 = null。 */
+    readonly statusModes: {
+        readonly items: readonly {
+            readonly id: string;
+            readonly icon: string;
+            readonly label: string;
+        }[];
+        readonly current: string;
+    } | null;
 }
+/** 大纲窗一页上的字段（行下面的抽屉里的）写的配置组（保留的名字，不进配置）：交给开着的那一页（InteractionList.set）。 */
+export declare const LIST_GROUP = "list";
 /** 清单里一行上的动作（界面交回 list）。row = 那一行的 id。
  *  tap = 点了这一行（clicks = 连着第几下；shift / ctrl = 按着的键）；expand = 点了小三角；count = 点了「×N」；cell = 点了行尾的一格；
  *  rename = 在行上把名字改成了 name；drop = 把这一行拖到了 parent 那一行下面、before 那一行前面（null = 排最后）；context = 右键这一行（手指长按没挪）。
- *  不对着一行的：option = 点了标题栏上的一个开关；page = 点了标题栏上的一个页签；command = 点了列表上面的一颗命令钮。 */
+ *  不对着一行的：option = 点了标题栏上的一个开关；page = 点了标题栏上的一个页签；command = 点了列表上面的一颗命令钮。
+ *  2026-12-14：status = 点了一行的状态、或者按住从一行的状态划过几行（rows 第一个是按下的那一行；alt = 按着 Alt 单击 = solo）；menu = 点了「…」里的一项；statusMode = 页头换了「点状态改哪一样」。 */
 export type ListAction = {
     readonly kind: "tap";
     readonly row: string;
@@ -324,6 +364,17 @@ export type ListAction = {
 } | {
     readonly kind: "command";
     readonly command: string;
+} | {
+    readonly kind: "status";
+    readonly rows: readonly string[];
+    readonly alt: boolean;
+} | {
+    readonly kind: "menu";
+    readonly row: string;
+    readonly item: string;
+} | {
+    readonly kind: "statusMode";
+    readonly mode: string;
 };
 /** 层级那张清单的名字（display.lists 的键、list 的第一个参数）；开关它的窗 = act(HIERARCHY_WINDOW)。 */
 export declare const HIERARCHY_LIST = "hierarchy";
@@ -334,6 +385,8 @@ export declare const EXPORT_MENU = "doc.exportMenu";
  *  开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。
  *  加一页（素材架、图层）= 这里加一行、交互内核的 lists 那张表里加一份。哪几页现在露着看各张的 display().pages。 */
 export declare const RESOURCES_LIST = "resources";
+/** 图层页（绘制工单第 33 刀，2026-12-14）：这一层的定义的每张 image 和它的图层；点一行 = 之后的笔画在那一层。 */
+export declare const PAINT_LAYERS_LIST = "paint_layers";
 export declare const LIST_PAGES: readonly {
     readonly id: string;
     readonly title: string;
@@ -352,22 +405,12 @@ export declare const OBJECT_PAGES: readonly {
 }[];
 /** 模式下拉里一项的 id 前缀：act(MODE_ITEM + 模式) = 换到那个模式（写工作台 AppState 的 mode；不是命令、不进撤销）。 */
 export declare const MODE_ITEM = "mode:";
-/** paint target 那一格里一项的 id 前缀：act(PAINT_TARGET_ITEM + 项的名字) = 画笔以后写进那一项（写工作台视图的 paint_target；不是命令、不进撤销）。 */
-export declare const PAINT_TARGET_ITEM = "paint_target:";
+/** 顶栏下面那一行路径里一段的 id 前缀：act(LAYER_PATH_ITEM + 第几段) = 退到那一层（写视图；不是命令、不进撤销；2026-12-14）。 */
+export declare const LAYER_PATH_ITEM = "layer_path:";
 /** 顶栏的模式下拉（绘制工单第 22 刀）：现在是哪个模式（label、icon），点开的几项（每个模式一项，现在的那一项 state = "on"）。 */
 export interface ModeDisplay {
     readonly label: string;
     readonly icon: string;
-    readonly items: readonly InteractionActionItem[];
-}
-/** 顶栏的 paint target 那一格（绘制工单第 22 刀；只在绘制模式下有）：画笔写进现在这一层的定义的哪一个 image_mapping 的项，和那一项的 UV 怎么来。
- *  uv = 那一项照的 UV map 在 uv_policy 里的指派：auto = UV 系统照 per_face 自动 unwrap、pack；manual = 写着 manual，或者没有指派（user 12-10：没有条目的列当成手动）；
- *  null = 这一项不在、读不懂，或者 uv_policy 读不懂。note = 给人看的一句（照哪个 UV map、画布有没有、自动还是手动、为什么没有）。
- *  items = 这个定义里每一项一个，加上存着的那一项（它不在这个定义里时也列着、灰着）；现在的那一项 state = "on"。 */
-export interface PaintTargetDisplay {
-    readonly label: string;
-    readonly uv: "auto" | "manual" | null;
-    readonly note: string;
     readonly items: readonly InteractionActionItem[];
 }
 /** 物件设置窗口的一格 = 一个字段，group 写 OBJECT_GROUP（声明多一种文字：名字）。 */
@@ -400,22 +443,26 @@ export declare const VIEW_SETTINGS_PAGES: readonly {
     readonly title: string;
 }[];
 /** 一节里的一个选择器（现在只有视图设置的画风；2026-12-10 user「画风应该是下拉而不是占用一大堆panel空间」「或者就不是下拉，而是按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
- *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一层带分页的菜单（大类一页、「我存的」一页），点一项 = act(那一项的 id)。
- *  tab = 打开时停在哪一页（现在这一份所在的那页）；items 里 heading = 这一项前面的小标题（子分类）；item.state = "on" = 现在的就是它。 */
+ *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一棵带分类、能展开收起的树（2026-12-14 起，界面零件库 0.9.2 的分类下拉；以前是带分页的菜单），
+ *  点一项 = act(那一项的 id)。current = 现在选着的那一项的 id（null = 哪一项都不是，钮面写 value）。分类就是有 children 的节点（选不中）。 */
+export interface InteractionPickerNode {
+    readonly id: string;
+    readonly label: string;
+    /** 短名：第一级画成页签时页签上写的（不写 = label；屏幕和画风工单第 23 件，2026-12-14）。 */
+    readonly short?: string;
+    readonly hint?: string;
+    /** 灰着、为什么。 */
+    readonly disabled?: string;
+    readonly children?: readonly InteractionPickerNode[];
+}
 export interface InteractionPicker {
     readonly label: string;
     readonly value: string;
     readonly hint?: string;
-    readonly tabs: readonly {
-        readonly id: string;
-        readonly label: string;
-    }[];
-    readonly tab: string;
-    readonly items: readonly {
-        readonly item: InteractionActionItem;
-        readonly tab: string;
-        readonly heading?: string;
-    }[];
+    /** 这一格在页面上的记号（界面上 data-field 用；不写 = 不标）。 */
+    readonly key?: string;
+    readonly tree: readonly InteractionPickerNode[];
+    readonly current: string | null;
 }
 /** 一节：小标题（没有 = null）、一个选择器（没有 = 不写）、几格字段、几个钮、一句小字（没有 = null）。物件设置窗口、视图设置两扇窗用的是这一个类型
  *  （绘制工单第 18 刀，2026-12-12：原来的 ObjectSection、ViewSettingsSection 并成这一个）；一节由谁交 = 交互那一侧的来源（物件设置窗口：object-sections/source.ts；视图设置：view-settings.ts），
@@ -430,7 +477,10 @@ export interface InteractionSection {
         readonly icon: string;
         readonly hint: string;
     }[];
+    /** 选择器。能折的一节（fold）带选择器 = 这一节的预设，画在标题行右边、折着也看得见（2026-12-15 屏幕和画风工单第 74 件）；label 空 = 不写标签。 */
     readonly picker?: InteractionPicker;
+    /** 选择器和几格排成一排（2026-12-15 视图设置「模拟屏幕、全屏……放一排」）；不写 = 一格一行。 */
+    readonly inline?: true;
     readonly fields: readonly InteractionField[];
     readonly items: readonly InteractionActionItem[];
     readonly note: string | null;
@@ -533,8 +583,9 @@ export interface InteractionDisplay {
     readonly object: ObjectWindowDisplay | null;
     /** 顶栏的模式下拉（绘制工单第 22 刀）。 */
     readonly mode: ModeDisplay;
-    /** 顶栏的 paint target（绘制工单第 22 刀）；不在绘制模式 = null（那一格不露）。 */
-    readonly paintTarget: PaintTargetDisplay | null;
+    /** 顶栏下面那一行：现在在哪一层的路径（2026-12-14，src/user-space/interaction/layer-path.ts）。从最外面一层到现在这一层一段一项，现在这一层 state = "on"；
+     *  点外面的一段 = act(那一项的 id) = 退到那一层。在最外面一层也有（只有一段）；场景读不出 = null（这一行不露）。 */
+    readonly layerPath: readonly InteractionActionItem[] | null;
     /** 界面画的浮窗（大纲窗、物件设置窗口）上次摆在哪（2026-12-09 加的）：键 = 那扇窗开关的动作名（HIERARCHY_WINDOW、OBJECT_WINDOW）；没摆过 = 没有这一项（开的时候照默认的位置）。
      *  窗开的时候照它摆、摆完钳进视口；人挪了窗 = set(WINDOW_PLACE_GROUP, windowPlaceKey(那扇窗, "left" / "top"), 数)。 */
     readonly places: {

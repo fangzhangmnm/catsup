@@ -10,7 +10,8 @@ export interface QuantizePost {
     readonly dark: number;
     readonly light: number;
     readonly dither: boolean;
-    readonly bits: number | null;
+    readonly bits: number | null; /** 量化曲线：伽马（1 = 不动）或者每一帧自己挑。 */
+    readonly curve: number | "auto";
 }
 /** 像素描边后处理（实验室公用件 `ShaderLab.pixelOutline`，lab/core.js）：背景挨着模型的那一格涂成描边色；可选内部深度跳变也描。 */
 export interface PixelOutlinePost {
@@ -28,6 +29,8 @@ export interface PixelOutlinePost {
     readonly inner: boolean;
     /** 线宽（小图上的像素）。 */
     readonly width: 1 | 2;
+    /** 结构线也描：小图里法线断开（evaluated sharp_edge）的地方描一格（绘制工单第 53 刀，user 12-14「可以，要」）。 */
+    readonly structure: boolean;
 }
 /** 平涂明暗（实验室 flat.js 剪纸那几项）：光跟着相机（方位 / 高度，视空间）、色阶数、交界软硬、渐变（1 = 不分阶）、阴影乘的偏色、明暗强度；没上色的面用 base。 */
 export interface FlatShade {
@@ -60,6 +63,7 @@ export interface GlowLine {
     readonly hidden: number;
 }
 /** 写实的底子（实验室 material.js「表面」）：底色（照模型上色时只给没上色的面）、金属、粗糙、清漆（强度 / 粗糙）、高光。 */
+/** bevel = 倒角宽度占「这里有多厚」的比例（0–0.45，0 = 不倒；几何交的硬边那几列给出多厚）。 */
 export interface PbrShade {
     readonly base: number;
     readonly metal: number;
@@ -67,6 +71,7 @@ export interface PbrShade {
     readonly coat: number;
     readonly coatRough: number;
     readonly spec: number;
+    readonly bevel: number;
 }
 /** 涂装车间的一层表面纹理（minccino/paintshop/）：配方 id + 强度 + 颜色（铜绿那种要色的）。 */
 export interface SurfaceLayer {
@@ -82,12 +87,11 @@ export interface EnvLight {
     readonly sunAz: number;
     readonly sunEl: number;
 }
-/** 辉光（后处理挂点）：强度、半径、上限（软削顶）、暗角。 */
+/** 辉光（后处理挂点）：强度、半径、上限（软削顶）。 */
 export interface BloomPost {
     readonly amount: number;
     readonly radius: number;
     readonly cap: number;
-    readonly vignette: number;
 }
 /** 世界空间遮蔽（实验室 20 方向深度图）：强度、模型上 / 地面上的长度（场景半径 = 1）、影子边的软（0 = 硬边碎片感，剪纸的多重阴影）。 */
 export interface AoParams {
@@ -97,7 +101,7 @@ export interface AoParams {
     readonly soft: number;
 }
 /** 面板的号（放大那一遍的着色器照它分支）：0 没有、1 CRT 电视、2 CRT 显示器、3 背光液晶、4 反射单色、5 反射彩色。 */
-export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5;
+export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** 屏幕：pixelate = 一个画面像素放大几倍（CSS 像素；按设备像素比取整成整数倍）；fixed = 固定屏（画面就这么多像素，放大取整数倍、居中；null = 铺满）；
  *  panel = 面板的号，off / on = 反射单色屏的两色；gap = 像素之间的缝（一格的比例）；ring = 回字格；ghost = 残影衰减到 1/e 的秒数（0 = 没有）；
  *  shell = 塑料壳（null = 没有；固定屏 = 屏外面那一圈，没有壳外面涂黑；铺满 = 画板边缘往里一圈细边，画面整格、居中）。有壳时屏里四边压暗。 */
@@ -106,17 +110,48 @@ export interface ScreenRecipe {
     readonly fixed: {
         readonly width: number;
         readonly height: number;
+        readonly aspect: number;
+        readonly fit: boolean;
     } | null;
+    /** 只定比例（像素轴的 ratio）：屏 = 放得下的最大的 aspect（宽 ÷ 高）矩形，pixelate 照常是一个画面像素几个 CSS 像素；null = 不是这一种。每帧照画布换成固定屏（render3 的 fixedNow）。 */
+    readonly ratio: {
+        readonly aspect: number;
+    } | null;
+    /** CRT 显示器每一行画面送两遍（panel = 2 时才看）。 */
+    readonly lineDoubling: boolean;
+    /** 单色反射屏没亮的点（null = 和玻璃 off 一样）；彩色反射屏的偏色和黑抬多亮。 */
+    readonly dot: number | null;
+    readonly reflTint: number;
+    readonly reflBlack: number;
+    /** 按字分格：一个字几列 × 几行点（null = 不分格）；格外面那一列、一行没有点。 */
+    readonly charCell: readonly [number, number] | null;
+    /** 单色屏只有两档（亮 / 灭）：面板这一步把每个点按亮度一刀切（真屏的点只有通电、不通电；上游漏进来的中间调不显示成灰）。 */
+    readonly binary: boolean;
     readonly panel: PanelMode;
     readonly off: number;
     readonly on: number;
     readonly gap: number;
     readonly ring: boolean;
+    /** 带背光的液晶：颜色留几成、黑抬到多亮（别的面板 = 1 / 0）。 */
+    readonly backlit: {
+        readonly saturation: number;
+        readonly black: number;
+    };
+    /** 屏自己的四角暗（0 = 不暗；轴上屏幕的 vignette）。 */
+    readonly vignette: number;
     readonly ghost: number;
     readonly shell: {
         readonly frame: number;
         readonly body: number;
         readonly depth: number;
+        readonly corner: number;
+        readonly cutouts: readonly {
+            readonly x: number;
+            readonly y: number;
+            readonly w: number;
+            readonly h: number;
+            readonly color: number;
+        }[];
     } | null;
 }
 /** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
@@ -131,12 +166,17 @@ export interface Recipe {
     readonly ownMarks: boolean;
     /** 选中的面不涂、换成它的边（画风的 marks.faces = edges）。 */
     readonly facesAsEdges: boolean;
+    /** 选中的面往状态色拉一半、不换掉（画风的 marks.faces = tint；绘制工单第 34 刀：画还看得见）。 */
+    readonly facesTint: boolean;
     /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、
-     *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、发光的线（null = 普通的线）。 */
+     *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、画显示不显示（表面照模型的颜色、并且「显示贴图」开着）、发光的线（null = 普通的线）。 */
     readonly material: {
         readonly shade: "camera" | "none" | "flat" | "rim" | "pbr";
-        readonly edges: "none" | "all";
+        readonly edges: "none" | "all"; /** edges = all 时画哪些边（绘制工单第 53 刀）。 */
+        readonly lineEdges: "silhouette" | "silhouette_structure" | "wireframe"; /** 线稿的颜色（0xRRGGBB，sRGB；轮廓和结构线同一个；2026-12-15）。 */
+        readonly lineColor: number;
         readonly colorize: "model" | "part" | "none";
+        readonly showTextures: boolean;
         readonly flat: FlatShade | null;
         readonly rim: TronFace | null;
         readonly glow: GlowLine | null;

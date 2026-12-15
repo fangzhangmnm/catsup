@@ -24,6 +24,8 @@ export interface UiAdapterPlaces {
     readonly dashboard: HTMLElement;
     /** 左上 ☰ 下面：快捷按键面板（绘制工单第 19 刀，2026-12-12；原来是屏幕上的键那一行）。 */
     readonly quickPanel: HTMLElement;
+    /** 左上顶栏下面：现在在哪一层的路径（老程序的面包屑那一格，2026-12-14 接上）。 */
+    readonly crumbs: HTMLElement;
     /** 画布外面那一层：推子组的卡片挂在这里（左栏右边，styles.css .fader-bank）。 */
     readonly stage: HTMLElement;
 }

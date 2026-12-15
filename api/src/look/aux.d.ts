@@ -23,6 +23,7 @@ declare const STANDARD_PALETTE: {
     readonly guide: 6710886;
     readonly softEdge: 6710886;
     readonly vert: 2236962;
+    readonly editEdge: 2763306;
     readonly gizmo: 14251782;
     readonly gizmoOneHot: 15120384;
     readonly gizmoHot: 14251782;

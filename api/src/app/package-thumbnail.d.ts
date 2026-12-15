@@ -40,7 +40,7 @@ export declare const THUMB_MIN_CELLS = 16;
  * 固定屏的画面范围和屏幕上不一样（屏幕上是真机分辨率的整块屏，缩略图是正方形视野按 n 格画）。
  */
 export declare function thumbnailPlan(pixel: {
-    readonly mode: "fill";
+    readonly mode: "fill" | "ratio";
     readonly pixel_size: number;
 } | {
     readonly mode: "fixed";

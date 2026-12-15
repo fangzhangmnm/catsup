@@ -334,7 +334,6 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const held = listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
   // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
   const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
-  selMarks.xray.set(wb.view.get(XRAY, scene));   // X 光（画风工单第 3 刀）：开着 = 选中的标记给画着的每份摆放打被挡住的边的标记
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
@@ -371,7 +370,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     const guides = wb.view.get(SHOW_OVERLAYS, scene);   // 视图设置「叠加层」（Overlays）：关 = 编辑叠加层、把手和别的标记、网格和三色轴都不画
     const editOverlay = MODE_FACES[wb.appState.get(MODE, scene)].editOverlay && guides;
     renderer.render({ camera: liveCam(), viewport: vp, ...(guides ? {} : { grid: null }), marks: () => (editOverlay ? selMarks.current().marks : []),
-      editing: () => selMarks.current().editingLayer, editOverlay: () => editOverlay, overlay: guides ? overlay : () => [], pointLook: pointLooks, softEdgeLook, editLineLook });
+      hiddenEdges: () => wb.view.get(XRAY, scene), editing: () => selMarks.current().editingLayer, editOverlay: () => editOverlay, overlay: guides ? overlay : () => [], pointLook: pointLooks, softEdgeLook, editLineLook });
     followLookStats();
   };
 
@@ -387,9 +386,8 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         layerSeen = lp;
         if (moved) interaction.layerChanged();
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, lp));
-        if (w?.includes(`xray@${scene}`)) selMarks.xray.set(wb.view.get(XRAY, scene));
         const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
-        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || w?.includes(`overlays@${scene}`) || k || t) dirty = true;
+        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || w?.includes(`overlays@${scene}`) || w?.includes(`xray@${scene}`) || k || t) dirty = true;
       },
       close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); selMarksSub.close(); },
     };

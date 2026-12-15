@@ -1,5 +1,6 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
+import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { type ToolDoc } from "../tools/base.ts";
 import type { TransformElements } from "../tools/transform-elements.ts";
 import { type NewChildType } from "../tools/hierarchy-items.ts";
@@ -15,8 +16,12 @@ export interface Interaction {
     readonly ui: InteractionUiInterface;
     readonly input: InputReceiver;
     readonly marks: InteractionMarks;
-    /** 现在在哪一层变了（工作台的视图那一格）：听视图的那一处叫一次。 */
+    /** 现在在哪一层（active-path.ts 的读法；总接线读选区、判断「现在在哪一层变了」用）。 */
+    layerPath(): readonly string[];
+    /** 现在在哪一层变了（视图那一格被写了，或者文档变了、存着的路走得通的那一段变了）：总接线的同步点叫一次。 */
     layerChanged(): void;
+    /** 画出来的全部东西的点（世界坐标，整个场景）：拍缩略图时裁切用（src/view/thumbnail-crop.ts）。 */
+    drawnPoints(): Pt3[];
     close(): void;
 }
 export interface InteractionParts {
@@ -44,6 +49,7 @@ export interface InteractionParts {
     /** 这一页上的浮窗的口（参考小窗）。不给 = 没有。 */
     readonly windows?: InteractionKernelDeps["windows"];
     readonly pageMenu?: InteractionKernelDeps["pageMenu"];
+    readonly lookStats?: InteractionKernelDeps["lookStats"];
     /** 开着的菜单的名册（点外面关；输入模块施工单第 17 刀）。不给 = 没有。 */
     readonly menus?: InteractionKernelDeps["menus"];
     /** 一个定义的镜像面（吸附的「在镜像面上」；2026-12-09）。总接线递修改器系统的那一份；不给 = 没有。 */

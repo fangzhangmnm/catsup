@@ -18,6 +18,8 @@ export declare class Renderer3 implements RenderProvider {
     private pixelMat;
     private edgeDimMat;
     private pixelDimMat;
+    private editThickMat;
+    private editPixelMat;
     private slotNodes;
     /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
     private source;
@@ -29,10 +31,14 @@ export declare class Renderer3 implements RenderProvider {
     private readonly noMap;
     private readonly mapU;
     private readonly mapSizeU;
+    /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
+    private readonly faceBaseU;
     private cursor;
     private readonly gpus;
     /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
     private refetchAll;
+    /** 手里的几何算没算倒角那几列（照画风有没有倒角；变了 = 全部重拿一次，bevel-edges.ts）。 */
+    private bevelBuilt;
     /** 线现在是粗线（实例）还是像素线；线稿设定换了 = 线全部重拿。 */
     private linesThick;
     /** 内容变了几回（槽节点换了 / 几何换了）：穿衣服的键、遮蔽烘焙的键都用它。 */
@@ -55,13 +61,16 @@ export declare class Renderer3 implements RenderProvider {
     private faceMatFront;
     private faceMatOtherFront;
     private edgeMat;
+    private markEdgeMat;
     private lineStyle;
     /** X 光（DT17）：开着 = 池的边透过面画淡的、选中的边不被挡。 */
-    /** 被挡住的边（edgeHidden 标记，刀 d）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
+    /** 被挡住的边（FrameInput.hiddenEdges；2026-12-15 之前是 edgeHidden 标记）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
     private hiddenPixelMat;
     private hiddenThickMat;
     private lineWeight;
     private readonly profileAdd;
+    /** 画风的线画哪些边（两份线着色器的 uEdges；绘制工单第 53 刀）：画风的线那几份材质共用这一个对象，每帧照 material.lineEdges 填；编辑线、标记、软边淡线各有自己的 0。 */
+    private readonly lineEdges;
     /** 画风（画风工单第 2 刀）：收进来的七条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
     private look;
     private recipe;
@@ -78,6 +87,7 @@ export declare class Renderer3 implements RenderProvider {
     private tron;
     private lastTarget;
     private bloom;
+    private pixelSky;
     private envSky;
     private pbr;
     private aoSeen;
@@ -186,9 +196,28 @@ export declare class Renderer3 implements RenderProvider {
      * 「k × 小图」那么大一块，画布外多出来的那一点裁掉，叠加层和小图逐像素对齐；② 描边（后处理挂点）③ 最近邻放大回画布并写回深度 ④ 叠加层那一层
      * （网格、三轴、选中边、吸附、gizmo、文字、X 光线）按原分辨率画在上面，被写回的深度挡。选中 / 悬停的面是槽里的节点，跟着模型一起像素化。
      */
+    /** 像素天每弧度几格：画面中心一个屏幕像素 = 一格。相机的竖直视野盖住整块画布，走屏幕那条路时一个屏幕像素 = ky 个设备像素
+     *  （固定屏、全屏、铺满都一样算：全屏改的是 ky，所以换全屏会按新的密度重烘）；不走屏幕那条路 = 一个设备像素一格。正交相机没有视野角，照 45° 算。 */
+    private pixelSkyDensity;
     /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
     private styledK;
+    private autoBuf;
+    private curveSuggestion;
+    quantCurveSuggestion(): number | null;
+    /** 色阶量化曲线「自动」：读回这一帧的小图（量化之前的），亮度照量化那一步一样按暗色 → 亮色归一；两档 = 大津法挑阈值，多档 = 中位数；
+     *  只统计不是背景色的像素；交回让它落到 0.5 的伽马（log 0.5 / log t），夹在 0.2–5。小图很小（最大几百 × 几百），读回只在开着「自动」的画风、画面要重画时做一次。 */
+    private autoCurve;
+    /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
+    private shellFrame;
+    /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；
+     *  先找比例差不到 2% 的（DOS 的 1.2 = 5:6、10:12），找不到就取放得下的里面比例最准的（宁可画面小一圈，不让画面变形）。 */
+    private styledKXY;
+    /** 这一帧的固定屏：像素轴是固定屏 = 它；只定比例 = 画布里（四边先让出壳的框）放得下的最大的 aspect 矩形，按一格 k 个设备像素折成整数个画面像素；铺满 = null。 */
+    private fixedNow;
     private renderStyled;
+    /** 法线小图（像素描边找结构线；绘制工单第 53 刀）：只画模型的面（每个摆放的 plain），线、点、标记、网格、地面都藏起来；面换成法线材质。
+     *  法线 = 面交给显示的那一份（和明暗同一份：软边两侧共用、硬边断开），所以跳变处 = 明暗断开的地方。 */
+    private renderNormals;
     /** 残影：描边 / 辉光之后的小图和上一帧混（屏幕的旋钮 ghost = 衰减时间）；拍缩略图那一帧不混、也不动历史。交回放大那一遍读的贴图。 */
     private ghostAt;
     private ghosted;
@@ -270,15 +299,21 @@ export declare class Renderer3 implements RenderProvider {
     private takePlacements;
     private dropNode;
     private dropPool;
-    /** 一份几何 → 显卡：双精度转单精度、面用缺省的灰、线照现在的线稿设定出像素线或粗线；包围球这一下算好；传上去之后数组放掉。拿不到 = 这份不画（摆放留着）。 */
+    /** 一份几何 → 显卡：双精度转单精度、面用缺省的白、线照现在的线稿设定出像素线或粗线；包围球这一下算好；传上去之后数组放掉。拿不到 = 这份不画（摆放留着）。 */
     private upload;
     /** 场景的包围球：每份几何自己的球按每个摆放的矩阵挪过去（半径乘最大的轴长），再合成一个。内容没变 = 用上次的。 */
     private sceneSphere;
-    /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 共面时赢不赢（front）挑材质和几何。front = null = 都一样（都当赢的那一层）。 */
+    /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 是不是正在编辑的那一层挑材质和几何。editKey = null = 没有在编辑的（都当共面时赢的那一层）。
+     *  线有两种、两个主人、互不借用（user 12-14）：画风的线 = 画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）；
+     *  编辑线 = 编辑叠加层开着时正在编辑的那一层的边，用标准的线材质（不借画风的），像素画风里走 1 像素线那条路（= 像素化）；那一层两样都要画时画编辑线。 */
     private dress;
     /** 选中的面 → 它的边（画风的 marks.faces = edges；画风工单第 3 刀之后，2026-12-10）：faceSelected / faceActive 的标记换成同一份摆放上 edgeSelected / edgeActive 的标记，
      *  行 = 这几张面围着的边（几何交的 faceEdges）；Active 那张面的边只算 Active。几何说不出面由哪几条边围成（没给 faceEdges）= 这一条照原样涂面。别的标记原样。 */
+    private facesAsEdgesMemo;
+    /** facesAsEdges，照「交进来的那一份标记是不是同一份、几何变没变」记一次（2026-12-15）：选区没动的帧不重算每张面的边。 */
+    private facesAsEdgesOnce;
     private facesAsEdges;
+    /** hidden = 被挡住的边画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
     private syncMarks;
     /** 面的标记 → 顶点段（每个三角形 3 个顶点）。rows 不给 = 整个摆放。 */
     private faceSegs;

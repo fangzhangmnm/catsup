@@ -1,6 +1,6 @@
 import type { Recipe } from "../../recipe/index.ts";
 /** 常驻表认识的几样（provider 内部的名字，引擎契约里没有）。 */
-export type ResidentId = "paperGround" | "pbrGround" | "pixelScreen" | "bloom" | "envMap" | "aoAtlas";
+export type ResidentId = "paperGround" | "pbrGround" | "pixelScreen" | "bloom" | "envMap" | "aoAtlas" | "pixelSky";
 export interface Resident {
     /** 亮（场景里的东西：visible = true）。显存类的不用。 */
     show?(): void;
@@ -15,6 +15,8 @@ export interface Resident {
 export declare const IDLE_MS = 5000;
 /** 这个画风这一帧要哪几样（声明；和画法分支同一个来源）。 */
 export declare function residentsOf(p: Recipe): Set<ResidentId>;
+/** 这个画风的环境里是不是一张像素天（配方 pixel = true）：是 = 平涂那份地面背景照它画（不管光照是哪一种）。 */
+export declare const pixelSky: (p: Recipe) => boolean;
 export declare class Residency {
     private items;
     register(id: ResidentId, r: Resident): void;

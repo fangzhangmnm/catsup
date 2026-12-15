@@ -2,6 +2,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { ApiCall } from "../api/index.ts";
 import { type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 import type { PickHit } from "../pick/index.ts";
+type Vec3 = PickHit["at"];
 export type SelectMode = "replace" | "toggle";
 /** 画的时候要的选区（交给 src/workpiece-view selectionMarks）：读不出这个编辑器场景 = null。
  *  parts = selected 里这一层的直接部件。别的层的选区留在数据里、不标，回到那一层照原样：画着的和命令动的是同一批
@@ -65,10 +66,19 @@ export declare function replacePartsCalls(reader: AssetReader, scene: Guid, laye
 export declare function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly string[], to: readonly string[]): readonly ApiCall[];
 /** 点了这一层的一个直接部件（不经拾取：层级窗口里点一行）→ 要跑的命令。和画布上点中这个部件是同一条规矩（clickCalls 里「点中的是这一层的直接部件」那一支）。
  *  能不能选（锁定了选择）由叫的人先问过。（2026-12-06 Claude Fable 5.2。） */
-export declare function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode): readonly ApiCall[];
-/** 「点中的是 path 那一份部件」（不是画布上拾取来的：清单里点、右键一行）。只有 path 和两个锁有意思：路径比这一层长 = 不是这一层自己的图元；
- *  asset、domain、row、at 是占位（点在部件上时用到它们的地方都先看 path）。2026-12-07 从 partClickCalls 里提出来，清单的右键也用（UX 表第 102 件）。 */
-export declare function partHit(path: readonly string[], locks: {
+export declare function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode, where: {
+    readonly at: Vec3;
+    readonly asset: Guid;
+}): readonly ApiCall[];
+/** 「点中的是 path 那一份部件」（不是画布上拾取来的：清单里点、右键一行）。2026-12-07 从 partClickCalls 里提出来，清单的右键也用（UX 表第 102 件）。
+ *  where = 那一份部件的原点在世界里的位置、它摆的定义（叫的人从 occurrence 的表读）：没在画布上点，就当点在它的原点上——右键菜单里要「点下去的那一点」的项
+ *  （修改器「加对称」留哪一半、新建子物体放哪）拿到的是真的点。domain、row 是占位（不对着哪一个图元；路径比这一层长 = 不是这一层自己的图元，用到它们的地方先看 path）。
+ *  2026-12-14（Claude Opus 5.5）：以前 at 写 null、asset 写空字符串再强转成 PickHit，修改器那几项用了 at，大纲窗里右键一行就抛（user 报的 reading 'x'）。 */
+export declare function partHit(path: readonly string[], where: {
+    readonly at: Vec3;
+    readonly asset: Guid;
+}, locks: {
     readonly locked: boolean;
     readonly selectLocked: boolean;
 }): PickHit;
+export {};
