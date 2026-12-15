@@ -178,7 +178,7 @@ export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = 
  *  地平线、头顶的云以后另说。 */
 export interface OceanCloudShape { readonly coverage: number; readonly towerChance: number; readonly growth: readonly [number, number]; readonly tropopause: number;
   /** 多少比例的云按云量放大（0..1） */ readonly bigShare: number; /** 第一个脖子：细 / 胖 / 两股上升气流 */ readonly neck: "thin" | "fat" | "twin"; /** 高空风往哪边吹（−1 左、+1 右），砧往下风伸 */ readonly wind: number; /** 砧伸多长（0..1） */ readonly anvil: number; /** 砧的对称度：0 = 全偏下风一侧，1 = 两边对称 */ readonly anvilSym: number }
-export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "thin", wind: -1, anvil: 0.5, anvilSym: 0.25 };
+export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "fat", wind: -1, anvil: 0.5, anvilSym: 0.25 };   // 胖脖子（user 12-15「胖脖子好」）
 export interface OceanPalette {
   readonly sky: readonly [string, string, string, string, string, string]; readonly skyHorizon: string;
   readonly cloud: readonly [string, string, string]; readonly cloudShape?: OceanCloudShape;
