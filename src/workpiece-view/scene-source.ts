@@ -43,8 +43,8 @@ import type { DocumentChangeSubscription, AssetReader, Guid } from "../document-
 import type { OccurrenceId, Occurrences } from "../document-model/expansion/index.ts";
 import { DRAWN, SCENE, placementsOf, type Placements } from "../derived-data/placements/index.ts";
 import { displayGeometriesOf } from "../derived-data/of-document.ts";
-import type { DisplayGeometries, DisplayGeometry } from "../derived-data/display-geometry/index.ts";
-import { geometryDigest, placementsDigest, type AttrArray, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource, type TextureId, type TextureOnGraphics, type TexturePixels } from "../minccino/contract/scene-source.ts";
+import type { LINE_FLAG_FACES, LINE_FLAG_SMOOTH, DisplayGeometries, DisplayGeometry } from "../derived-data/display-geometry/index.ts";   // 两个常量只拿它们的类型（typeof）
+import { geometryDigest, placementsDigest, type LINE_FLAG, type AttrArray, type Held, type HeldJson, type HeldSource, type PoolGeometry, type PoolId, type PoolPlacements, type SceneCursor, type SceneDelta, type SceneSource, type TextureId, type TextureOnGraphics, type TexturePixels } from "../minccino/contract/scene-source.ts";
 
 /** 图的像素的口（总接线递；显示不 import 交它的那一家）：一张图现在的像素（拿不到 = null）、开一本账记哪几张图的像素要重拿。 */
 export interface DisplayImages {
@@ -54,6 +54,11 @@ export interface DisplayImages {
   subscribe(): { take(): readonly Guid[]; close(): void };
 }
 /** UV 列在渲染引擎的接口上的属性名。 */
+/** 线的 flag 的打包规则两头各写一份（派生数据不认识渲染引擎，渲染引擎什么都不 import）；这里是唯一两头都认识的地方：两份值不一样 = 这一句编译不过。
+ *  绘制工单第 57 刀（2026-12-15，Claude Fable 5.2）。往 flag 里加一位 = 两头各加、这里的类型加一格。 */
+type SameType<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const LINE_FLAGS_MATCH: SameType<typeof LINE_FLAG, { readonly FACES: typeof LINE_FLAG_FACES; readonly SMOOTH: typeof LINE_FLAG_SMOOTH }> = true;
+void LINE_FLAGS_MATCH;
 const uvAttribute = (column: string): string => `uv:${column}`;
 
 /** 一本开着的账。底下两本都是派生数据的订阅：显示的几何（哪几份几何的样子动过、是不是形状变了）+ 摆放表（哪几份几何的摆放动过：摆放、藏、层、眼睛、生、死都在里面）。
@@ -134,7 +139,7 @@ export class AssetSceneSource implements SceneSource {
     if (made) return made;   // 同一份留着的几何 = 同一份交出去的（没动的时候两次问是同一份）
     const attributes: Record<string, AttrArray> = { ...g.tris.attributes };
     for (const [column, a] of Object.entries(g.uvs)) attributes[uvAttribute(column)] = a;
-    const out: PoolGeometry = { tris: { count: g.tris.count, attributes, face: g.tris.face }, groups: g.groups, lines: g.lines, points: g.points, ...(g.faceEdges ? { faceEdges: g.faceEdges } : {}),
+    const out: PoolGeometry = { tris: { ...g.tris, attributes }, groups: g.groups, lines: g.lines, ...(g.hiddenLines ? { hiddenLines: g.hiddenLines } : {}), points: g.points, ...(g.faceEdges ? { faceEdges: g.faceEdges } : {}),
       imageMapping: g.imageMapping.map((r) => (r.image === null ? { name: r.name, uv: uvAttribute(r.uv) } : { name: r.name, texture: r.image, uv: uvAttribute(r.uv) })) };
     this.#withImages.set(g, out);
     return out;

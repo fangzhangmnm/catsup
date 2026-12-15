@@ -158,8 +158,9 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   };
 
   // ---- 三角形：每张画出来的面切好（三角 = 环上的位置），照材质槽号分段
-  //   每个三角形顶点是它那张面一圈上的第几个（交出去的 ring；第 49 刀）
-  const triRing = new Int32Array(3 * triCount);
+  //   每个三角形顶点在它那张面一圈上的位置（环上位置；下面换成 line 用，这一趟的草稿）、每个三角形是第几张画出来的面（交出去的 polygon；第 57 刀）
+  const triRingPos = new Int32Array(3 * triCount), triPolygon = new Int32Array(triCount);
+  let polygons = 0;
   const slotOf = col("face", "material_slot")
     ? ((v) => (f: number): number => v[f])(geo.column("face", "material_slot"))
     : () => -1;
@@ -173,13 +174,13 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   for (const sl of [...slots.keys()].sort((x, y) => x - y)) {
     const start = o / 3;
     for (const f of slots.get(sl)!) {
-      const s = startOf(f);
+      const s = startOf(f), polygon = polygons++;
       for (let t = tm.triStart[f], end = t + tm.triCount[f]; t < end; t++) {
-        triFace[o / 9] = f;
+        triFace[o / 9] = f; triPolygon[o / 9] = polygon;
         for (let i = 0; i < 3; i++) {   // 绕向 = 面的绕向（缓存交出来就是）
           const j = tm.tri[3 * t + i];
           const p = 3 * cpr[s + j];
-          triCorner[o / 3] = rc[s + j]; triRing[o / 3] = j;
+          triCorner[o / 3] = rc[s + j]; triRingPos[o / 3] = s + j;
           position[o] = P[p]; position[o + 1] = P[p + 1]; position[o + 2] = P[p + 2];
           fan(f, j, nrm);
           normal[o] = nrm[0]; normal[o + 1] = nrm[1]; normal[o + 2] = nrm[2];
@@ -207,23 +208,40 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
     }
     uvs[name] = { array: out, size: 2 };
   }
-  // ---- 线：每条活的、没藏的边一段（按行号）
-  const lineOf: number[] = [];
-  for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !hideE[e]) lineOf.push(e);
-  const L = lineOf.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L), sides = new Int32Array(2 * L);
+  // ---- 线：每条活的边一段（按行号）。没藏的 = lines；藏着的 = hiddenLines（不画，只给要拓扑的人读；第 57 刀）
+  const shown: number[] = [], hiddenEdges: number[] = [];
+  for (let e = 0; e < nE; e++) if (geo.alive("edge", e)) (hideE[e] ? hiddenEdges : shown).push(e);
+  /** 边的行号 → 第几段线（先 lines、接着 hiddenLines；这份几何自己的下标）。死的边 = −1。 */
+  const lineIndex = new Int32Array(nE).fill(-1);
+  shown.forEach((e, i) => { lineIndex[e] = i; }); hiddenEdges.forEach((e, i) => { lineIndex[e] = shown.length + i; });
   const inward = (f: number, e: number, out: Float32Array, at: number): void => {
     const a = 3 * endA(e), b = 3 * endB(e), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], n = 3 * f, sg = dirAlong(f, e);
     out[at] = sg * (N[n + 1] * dz - N[n + 2] * dy); out[at + 1] = sg * (N[n + 2] * dx - N[n] * dz); out[at + 2] = sg * (N[n] * dy - N[n + 1] * dx);
   };
-  for (let i = 0; i < L; i++) {
-    const e = lineOf[i], a = 3 * endA(e), b = 3 * endB(e);
-    lineEdge[i] = e;   // 第三十三刀：边那张表的行号（第 62 刀起面上的每条边边表里都有一行，没有 -1 了）
-    for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
-    const nfs = fCount(e);   // 没有面的边（零面）：两侧往里的方向都是 0
-    if (nfs > 0) { inward(fAt(e, 0), e, W1, 3 * i); if (nfs > 1) inward(fAt(e, 1), e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
-    flag[i] = Math.min(nfs, 3) | (isSmooth(e) ? LINE_FLAG_SMOOTH : 0);
-    sides[2 * i] = nfs > 0 ? fAt(e, 0) : -1; sides[2 * i + 1] = nfs > 1 ? fAt(e, 1) : -1;   // w1、w2 各是哪张面
-    seam[i] = seamM(e) ? 1 : 0;
+  const linesOf = (lineOf: readonly number[]): DisplayGeometryShape["lines"] => {
+    const L = lineOf.length, lineEdge = new Int32Array(L), A = new Float64Array(3 * L), B = new Float64Array(3 * L), W1 = new Float32Array(3 * L), W2 = new Float32Array(3 * L), flag = new Uint8Array(L), seam = new Uint8Array(L);
+    for (let i = 0; i < L; i++) {
+      const e = lineOf[i], a = 3 * endA(e), b = 3 * endB(e);
+      lineEdge[i] = e;   // 第三十三刀：边那张表的行号（第 62 刀起面上的每条边边表里都有一行，没有 -1 了）
+      for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
+      const nfs = fCount(e);   // 没有面的边（零面）：两侧往里的方向都是 0。w1 = 走这条边的头一个环上位置的那张面，w2 = 第二个（三角形的 line 的「哪一侧」照同一个先后）
+      if (nfs > 0) { inward(fAt(e, 0), e, W1, 3 * i); if (nfs > 1) inward(fAt(e, 1), e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
+      flag[i] = Math.min(nfs, 3) | (isSmooth(e) ? LINE_FLAG_SMOOTH : 0);
+      seam[i] = seamM(e) ? 1 : 0;
+    }
+    return { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge };
+  };
+  // ---- 三角形的每条边落在哪段线、哪一侧（交出去的 line）：三角形里挨着的两个顶点在面的一圈上也挨着 = 面的边，照那个环上位置起头的边查
+  const triLine = new Int32Array(o / 3).fill(-1);
+  for (let t = 0, T = o / 9; t < T; t++) {
+    const f = triFace[t], s = startOf(f), m = endOf(f) - s;
+    for (let i = 0; i < 3; i++) {
+      const ka = triRingPos[3 * t + i], kb = triRingPos[3 * t + (i + 1) % 3];
+      const k = s + (ka - s + 1) % m === kb ? ka : s + (kb - s + 1) % m === ka ? kb : -1;
+      if (k < 0) continue;
+      const e = ringEdge[k], li = e >= 0 && e < nE ? lineIndex[e] : -1;
+      if (li >= 0) triLine[3 * t + i] = 2 * li + (fCount(e) > 1 && EC[ES[e] + 1] === k ? 1 : 0);
+    }
   }
   // ---- 点：每个活着的点一格（按行号），位置抄三角形的缓存
   const pointOf: number[] = [];
@@ -231,9 +249,9 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   const nPt = pointOf.length, pointRow = Int32Array.from(pointOf), PP = new Float64Array(3 * nPt);
   for (let i = 0; i < nPt; i++) { const p = 3 * pointOf[i]; PP[3 * i] = P[p]; PP[3 * i + 1] = P[p + 1]; PP[3 * i + 2] = P[p + 2]; }
   return {
-    tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 }, ring: { array: triRing, size: 1 } }, face: triFace },
+    tris: { count: o / 3, attributes: { position: { array: position, size: 3 }, normal: { array: normal, size: 3 } }, face: triFace, line: triLine, polygon: triPolygon },
     groups,
-    lines: { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 }, faces: { array: sides, size: 2 } }, edge: lineEdge },
+    lines: linesOf(shown), hiddenLines: linesOf(hiddenEdges),
     points: { count: nPt, attributes: { position: { array: PP, size: 3 } }, point: pointRow },
     faceEdges: { start: Int32Array.from(st.start), edge: ringEdge },   // 每张面那一圈起头的边（corner.edge 照环的先后，上面那份草稿原样交出去；2026-12-10 画风工单第 3 刀之后）
     uvs,

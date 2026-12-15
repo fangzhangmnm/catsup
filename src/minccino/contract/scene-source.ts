@@ -57,22 +57,30 @@ export interface SceneDelta {
   /** 像素要重拿的贴图。引擎只管它用着的那几张。 */
   readonly textures: readonly TextureId[];
 }
-export interface AttrArray { readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Int32Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
+export interface AttrArray { readonly array: Float64Array | Float32Array | Int8Array | Int16Array | Uint8Array | Uint16Array; readonly size: number; readonly normalized?: boolean }
 /** 线的 flag（按位）：低两位 = 这条边挨着几张面（3 = 三张以上）；SMOOTH = 平滑：着色上跨过它是连着的，它不是结构线（线稿里只在转成轮廓时画）。
- *  不进文件，只在显示几何和引擎之间传：每一版可以变，和 src/derived-data/display-geometry/index.ts 的 LINE_FLAG_* 同值、同一个提交里改。 */
-export const LINE_FLAG = Object.freeze({ FACES: 3, SMOOTH: 4 });
+ *  不进文件，只在显示几何和引擎之间传：每一版可以变，和 src/derived-data/display-geometry/index.ts 的 LINE_FLAG_* 同值、同一个提交里改
+ *  （两份值不一样 = 显示 src/workpiece-view/scene-source.ts 里那句类型上的相等编译不过）。 */
+export const LINE_FLAG = Object.freeze({ FACES: 3, SMOOTH: 4 } as const);
 export interface PoolGeometry {
   /** 三角形，每个三个顶点，不共用顶点。属性按名字带，每顶点一格。这一刀有 position（3，米，这份几何自己的坐标，双精度）和 normal（3，单精度）。位置过这道接口一律双精度；怎么变成显卡要的单精度是引擎里面的事。
-   *  ring（1，整数）= 这个顶点是它那张面一圈上的第几个（和 faceEdges 的先后同一套：面 f 一圈上第 k 条边 = 第 k 个点 → 第 k + 1 个点）；不给 = 这份几何说不出来（不倒角）。 */
+   *  这份几何里面互相指的用它自己的下标（line、polygon）；face、edge、point 的行号只是对外的身份（标记、拾取），同一个行号可以出现几次，不拿它做里面的连接。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>;
-    /** 每个三角形来自这份几何的哪张面（面那张表的行号）；count 个。 */
-    readonly face: Int32Array };
+    /** 每个三角形来自这份几何的哪张面（面那张表的行号）；count ÷ 3 个。 */
+    readonly face: Int32Array;
+    /** 每个顶点一格：从这个顶点到三角形里下一个顶点的那条边落在哪段线上 = 2 × 第几段线 + 哪一侧（0 = 那段线的 w1 那一侧，1 = w2 那一侧）；不是面的边 = −1。
+     *  第几段线：小于 lines.count = lines 里的那一段；不然 = hiddenLines 里的第（它 − lines.count）段。挨着三张以上面的边上「哪一侧」不作数。不给 = 这份几何说不出来（不倒角）。 */
+    readonly line?: Int32Array;
+    /** 每个三角形一格：这个三角形是这份几何里第几张面（从 0 起连着数）。和 line 一起给。 */
+    readonly polygon?: Int32Array };
   /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
-  /** 线段，一条边一段。属性按名字带，每段一格。有 a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、faces（2，整数：w1、w2 各是哪张面的行号，没有 = −1）、flag（1，按位，LINE_FLAG_*）、seam（1）。 */
+  /** 线段，一条边一段。属性按名字带，每段一格。有 a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、flag（1，按位，LINE_FLAG）、seam（1）。 */
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>;
     /** 每段线来自这份几何的哪条边（边那张表的行号）；count 个。 */
     readonly edge: Int32Array };
+  /** 不画的线段（藏起来的边），样子和 lines 一样。引擎不画、不给标记用；只在要拓扑的时候读（三角形的 line 指得到它：倒角）。不给 = 没有。 */
+  readonly hiddenLines?: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>; readonly edge: Int32Array };
   /** 每张面由哪几条边围成（画风工单第 3 刀之后，2026-12-10）：面 f 的边 = edge[start[f]] 到 edge[start[f + 1] − 1]（边那张表的行号，照面上一圈的先后）；start 有「面数 + 1」格。
    *  引擎拿它把选中的面换成它的边（画风的「选中的那一套」写了 faces = edges 时）。不给 = 这份几何说不出来，选中的面照涂面画。 */
   readonly faceEdges?: { readonly start: Int32Array; readonly edge: Int32Array };
@@ -118,8 +126,9 @@ export function arrayDigest(a: { readonly length: number; readonly buffer: Array
 export function geometryDigest(g: PoolGeometry | null): HeldJson {
   if (!g) return null;
   const attrs = (a: Readonly<Record<string, AttrArray>>): HeldJson => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, arrayDigest(a[k].array)]);
-  return { tris: [g.tris.count, attrs(g.tris.attributes), arrayDigest(g.tris.face)], groups: g.groups.map((x) => [x.slot, x.start, x.count]),
+  return { tris: [g.tris.count, attrs(g.tris.attributes), arrayDigest(g.tris.face), ...(g.tris.line ? [arrayDigest(g.tris.line)] : []), ...(g.tris.polygon ? [arrayDigest(g.tris.polygon)] : [])], groups: g.groups.map((x) => [x.slot, x.start, x.count]),
     lines: [g.lines.count, attrs(g.lines.attributes), arrayDigest(g.lines.edge)],
+    ...(g.hiddenLines ? { hiddenLines: [g.hiddenLines.count, attrs(g.hiddenLines.attributes), arrayDigest(g.hiddenLines.edge)] } : {}),
     ...(g.points ? { points: [g.points.count, attrs(g.points.attributes), arrayDigest(g.points.point)] } : {}),
     ...(g.imageMapping && g.imageMapping.length ? { imageMapping: g.imageMapping.map((r) => [r.name, r.texture ?? null, r.uv]) } : {}) };
 }

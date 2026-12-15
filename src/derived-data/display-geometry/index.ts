@@ -33,21 +33,33 @@ import { jsonTouched } from "../json-touched.ts";
 
 // edited 2026-12-14 by Claude Opus 5.5（绘制工单第 49 刀，第二版）：多交三样不认识画风的拓扑事实，倒角要的东西由渲染引擎用到时自己推——
 //   三角形的 ring（每个顶点是面上一圈的第几个）、线的 faces（w1、w2 各是哪张面）、线的 flag 按位打包（多一位「着色平滑」）。
-//   flag 不进文件，只在这里和渲染引擎之间传：打包规则可以每一版变，两头同一个提交里改（渲染引擎那一份 = src/minccino/contract/scene-source.ts 的 LINE_FLAG_*，同值）。
+//   flag 不进文件，只在这里和渲染引擎之间传：打包规则可以每一版变，两头同一个提交里改（渲染引擎那一份 = src/minccino/contract/scene-source.ts 的 LINE_FLAG，同值；
+//   两份值不一样 = 显示 src/workpiece-view/scene-source.ts 里那句类型上的相等编译不过）。
+// edited 2026-12-15 by Claude Fable 5.2（绘制工单第 57 刀；审第 49 刀查出来的）：这份几何里面互相指的，一律用它自己的下标；face / edge / point 那三格存着的行号只当对外的身份。
+//   起因：ring、线的 faces、faceEdges 用的是最后那一份表的行号，tris.face、lines.edge 交出去之前翻成了存着的行号，引擎拿前一套查后一套——
+//   没有修改器时两套相等，开着 mirror 时查到别的面、别的线，倒角整个没有。
+//   现在：ring、线的 faces 拿掉；三角形多 line（每条三角形的边落在第几段线、哪一侧）、polygon（这个三角形是第几张画出来的面）；
+//   藏起来的边另交一份 hiddenLines（样子和 lines 一样，不画、不拾，只给要拓扑的人读）：面的每条边都指得到一段线。
 
-type Numbers = Float32Array | Float64Array | Uint8Array | Int32Array;
+type Numbers = Float32Array | Float64Array | Uint8Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute { readonly array: Numbers; readonly size: number; readonly normalized?: boolean }
 /** 线的 flag：低两位 = 这条边挨着几张面（0、1、2，3 = 三张以上）；LINE_FLAG_SMOOTH = 平滑（法向跨过这条边是连着的，它也不是结构线）。
  *  平滑工单第 3 刀（2026-12-15）以前另有一位 QUIET（安静的线），和 SMOOTH 判法不一样；两件事收成一个事实之后合成这一位。 */
 export const LINE_FLAG_FACES = 3, LINE_FLAG_SMOOTH = 4;
 export interface DisplayGeometry {
-  /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）、ring（1，整数：这个顶点是它那张面一圈上的第几个，和 faceEdges 的先后同一套）。face = 每个三角形来自哪张面（面那张表的行号）。 */
-  readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array };
+  /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）。face = 每个三角形来自哪张面（面那张表的行号：对外的身份，同一个行号可以出现在几张画出来的面上）。
+   *  下面两格用的是这份几何自己的下标（不是行号）；不给 = 这份几何说不出来（三角形和线不是从同一份表来的：开了细分的定义）。
+   *  line（每个顶点一格）= 从这个顶点到三角形里下一个顶点的那条边落在哪段线上：2 × 第几段线 + 哪一侧（0 = 那段线的 w1 那一侧，1 = w2 那一侧）；不是面的边（面里切出来的对角线）= −1。
+   *    第几段线：小于 lines.count = lines 里的那一段；不然 = hiddenLines 里的第（它 − lines.count）段。挨着三张以上面的边上「哪一侧」不作数。
+   *  polygon（每个三角形一格）= 这个三角形是这份几何里第几张画出来的面（从 0 起连着数）。 */
+  readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array; readonly line?: Int32Array; readonly polygon?: Int32Array };
   /** 三角形按面上的材质槽号分的段（没有槽 = -1）。start、count 的单位是顶点。段按槽号从小到大。 */
   readonly groups: readonly { readonly slot: number; readonly start: number; readonly count: number }[];
-  /** 线段，一条边一段：a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、faces（2，整数：w1、w2 各是哪张面，没有 = −1）、flag（1，按位，LINE_FLAG_*）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
+  /** 线段，一条没藏的边一段：a、b（各 3，双精度）、w1、w2（各 3：两侧的面里、垂直于这条边往面里的方向）、flag（1，按位，LINE_FLAG_*）、seam（1）。edge = 每段线来自哪条边（边那张表的行号）。 */
   readonly lines: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array };
+  /** 藏起来的边，一条一段，样子和 lines 一样。不画、不拾、不算进外框；只给要拓扑的人读（三角形的 line 指得到它：倒角）。和 tris.line 一起给、一起不给。 */
+  readonly hiddenLines?: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly edge: Int32Array };
   /** 点，一个点一格：position（3，米，双精度）。point = 每格是点那张表的哪一行（点的标记的 rows 指的就是这个行号）。上岸表第 104 件。 */
   readonly points: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly point: Int32Array };
   /** 每张面由哪几条边围成：面 f 的边 = edge[start[f]] 到 edge[start[f + 1] − 1]（边那张表的行号）。不给 = 这种几何说不出来（画风工单第 3 刀之后，2026-12-10）。 */
@@ -79,8 +91,8 @@ export interface DisplayGeometryKind { readonly tris: DerivedTriMeshes; /** 照�
 function photoOf(v: DisplayGeometry | string | null): Json {
   if (v === null || typeof v === "string") return v;
   const attrs = (a: Readonly<Record<string, DisplayAttribute>>): Json => Object.keys(a).sort().map((k) => [k, a[k].size, a[k].normalized ? 1 : 0, Array.from(a[k].array)]);
-  return { tris: [v.tris.count, attrs(v.tris.attributes), Array.from(v.tris.face)], groups: v.groups.map((x) => [x.slot, x.start, x.count]),
-    lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)],
+  return { tris: [v.tris.count, attrs(v.tris.attributes), Array.from(v.tris.face), v.tris.line ? Array.from(v.tris.line) : null, v.tris.polygon ? Array.from(v.tris.polygon) : null], groups: v.groups.map((x) => [x.slot, x.start, x.count]),
+    lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], hiddenLines: v.hiddenLines ? [v.hiddenLines.count, attrs(v.hiddenLines.attributes), Array.from(v.hiddenLines.edge)] : null, points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)],
     // UV 里的 NaN（没有位置）拍成一个词：普通 JSON 里没有 NaN
     imageMapping: v.imageMapping.map((r) => [r.name, r.image, r.uv]), uvs: Object.keys(v.uvs).sort().map((k) => [k, v.uvs[k].size, Array.from(v.uvs[k].array, (x) => (Number.isNaN(x) ? "nan" : x))]) };
 }
@@ -169,13 +181,18 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
     if (typeof out === "string") return out;
     const imageMapping = rows.filter((x) => Object.hasOwn(out.uvs, x.uv));   // 写的列不在 = 这一行断了，不交
     toStoredRows(out.tris.face, a.origin("final", "face"));
-    if (a.traceable === a.final) { toStoredRows(out.lines.edge, a.origin("final", "edge")); toStoredRows(out.points.point, a.origin("final", "point")); return { ...out, imageMapping }; }
+    if (a.traceable === a.final) {
+      toStoredRows(out.lines.edge, a.origin("final", "edge")); toStoredRows(out.points.point, a.origin("final", "point"));
+      if (out.hiddenLines) toStoredRows(out.hiddenLines.edge, a.origin("final", "edge"));
+      return { ...out, imageMapping };
+    }
     // 两份表不一样：线和点从「回得到存着的那一份」来
     const cage = kind.from(a.traceable, read(kind.traceableTris, asset), properties, []);
     if (typeof cage === "string") return cage;
     toStoredRows(cage.lines.edge, a.origin("traceable", "edge")); toStoredRows(cage.points.point, a.origin("traceable", "point"));
     hardFromFinal(cage.lines, out.lines);
-    return { tris: out.tris, groups: out.groups, lines: cage.lines, points: cage.points, imageMapping, uvs: out.uvs };
+    // 三角形和线不是同一份表的：三角形的 line 指的是最后那一份自己的线，对不上笼子的线，所以 line、polygon、hiddenLines 都不交（这种几何不倒角）
+    return { tris: { count: out.tris.count, attributes: out.tris.attributes, face: out.tris.face }, groups: out.groups, lines: cage.lines, points: cage.points, imageMapping, uvs: out.uvs };
   }
   protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }
 }
