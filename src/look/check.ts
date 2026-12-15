@@ -76,10 +76,14 @@ const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "fac
 const word = (v: unknown): boolean => typeof v === "string" && v.length > 0;
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。
  *  模板、屏幕模板的名字只要是一个不空的词：这个程序不认识的照样合法（填的时候照「线稿」/「不模拟」、说一句）。 */
+/** 画风模板、环境预设填的几格各自的检查（叠上改了的参数之后查；src/look/stored.ts 的 fillTemplate 用）。 */
+export const CELL_CHECKS: Readonly<Record<"lighting" | "surface" | "environment" | "line" | "marks" | "color", (v: unknown) => boolean>> = { lighting, surface, environment, line, marks, color: color2 };
 export function isStoredLook(v: unknown): v is StoredLook {
   if (!obj(v)) return false;
-  const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : opt;   // 没有模板：每一格都得写
-  const envSlot = v.environment_preset === undefined ? slot : opt;   // 写了环境预设：光照、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
+  // 有模板（或环境预设）：一格可以不写、写全，也可以只写改了的几个参数（look 子模块 2.15.0；叠上去之后在 src/look/stored.ts 的 fillTemplate 里再查）
+  const part = (x: unknown, f: (y: unknown) => boolean): boolean => x === undefined || f(x) || obj(x);
+  const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : part;   // 没有模板：每一格都得写全
+  const envSlot = v.environment_preset === undefined ? slot : part;   // 写了环境预设：光照、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
   return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset))
     && envSlot(v.lighting, lighting) && slot(v.surface, surface) && envSlot(v.environment, environment) && slot(v.line, line) && envSlot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
     && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);

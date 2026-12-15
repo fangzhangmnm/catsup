@@ -25,7 +25,7 @@ import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
 import { ENV_RECIPES } from "../../minccino/index.ts";
 import { ENVIRONMENTS, ENV_BLOCKS, environmentName } from "../../look/environments.ts";
-import { LINE_ART_BEFORE_2_14, CREASE_BEFORE_2_8, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
+import { minimizeLook, LINE_ART_BEFORE_2_14, CREASE_BEFORE_2_8, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
@@ -132,6 +132,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   /** 展开着的几节（只在这扇窗里记着，不进视图、不进文件；开窗时都折着）。 */
   const unfolded = new Set<string>();
   const look = (): StoredLook => wb.view.get(LOOK, scene);
+  /** 写画风只经这里：画风模板、环境预设填的几格只留改了的参数（屏幕和画风工单第 50 件）。 */
+  const setLook = (v: StoredLook): void => wb.view.set(LOOK, minimizeLook(v), scene);
   /** 填上画风模板之后的那一份（读用；写照旧写 look()）。 */
   const filled = (): FilledLook => fillTemplate(look()).filled;
   const presets = (): readonly LookPreset[] => wb.view.get(LOOK_PRESETS);
@@ -139,7 +141,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   const walk = (es: readonly LookEntry[]): void => { for (const e of es) if (e.kind === "leaf") leaves.set(e.id, e); else walk(e.children); };
   walk(LOOK_TREE);
 
-  const useLook = (l: StoredLook, name: string): void => { wb.view.set(LOOK, l, scene); say(`画风：${name}`); };
+  const useLook = (l: StoredLook, name: string): void => { setLook(l); say(`画风：${name}`); };
   const freeName = (): string => { const taken = new Set(presets().map((p) => p.name)); let n = 1; while (taken.has(`${DEFAULT_NAME} ${n}`)) n++; return `${DEFAULT_NAME} ${n}`; };
 
   function savePreset(): void {
@@ -332,13 +334,13 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     act(id) {
       if (id === VIEW_XRAY) { const on = !wb.view.get(XRAY, scene); wb.view.set(XRAY, on, scene); say(on ? "X 光：开" : "X 光：关"); return true; }
       if (id === VIEW_SETTINGS_WINDOW) { open = !open; return true; }
-      if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`模拟屏幕：${templateName(d.id)}`); } return true; }   // 换一台：它填的七块都重新跟它
+      if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) { setLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); } return true; }   // 换一台：它填的七块都重新跟它
       if (id.startsWith(LEAF)) { const l = leaves.get(id.slice(LEAF.length)); if (l) useLook({ preset: l.id }, l.name); return true; }   // 只写模板的名字：跟着模板
-      if (id === RESET_TEMPLATE) { const now = look(), t = now.preset !== undefined ? lookTemplate(now.preset) : null; if (t) { wb.view.set(LOOK, followTemplate(now), scene); say(`画风：都跟「${t.name}」`); } return true; }
+      if (id === RESET_TEMPLATE) { const now = look(), t = now.preset !== undefined ? lookTemplate(now.preset) : null; if (t) { setLook(followTemplate(now)); say(`画风：都跟「${t.name}」`); } return true; }
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
       if (id.startsWith(DELETE_PRESET)) { deletePreset(Number(id.slice(DELETE_PRESET.length))); return true; }
       if (id === SAVE_PRESET) { savePreset(); return true; }
-      if (id === RESET_DEVICE) { wb.view.set(LOOK, followDevice(look()), scene); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
+      if (id === RESET_DEVICE) { setLook(followDevice(look())); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
       if (id.startsWith(VIEW_SETTINGS_FOLD)) { const k = id.slice(VIEW_SETTINGS_FOLD.length); if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); return true; }
       if (id.startsWith("look.group:") || id === "look.mine.none") return true;   // 小标题、「还没有」：点了不做事
       if (UNIT_ITEMS.some((u) => u.id === id)) { say(`${UNIT_ITEMS.find((u) => u.id === id)!.label}：${NOT_YET}`); return true; }
@@ -351,9 +353,9 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (key === NAME_KEY) { presetName = String(value); return true; }
       if (key === PALETTE_KEY) {
         const now = look();
-        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, ["panel"]), scene); say("配色：跟屏幕"); return true; }
+        if (value === FOLLOW) { setLook(followDevice(now, ["panel"])); say("配色：跟屏幕"); return true; }
         const p = PANEL_PALETTES.find((x) => x.id === value);
-        if (p) { wb.view.set(LOOK, { ...now, panel_palette: p.id }, scene); say(`配色：${p.name}`); }
+        if (p) { setLook({ ...now, panel_palette: p.id }); say(`配色：${p.name}`); }
         return true;
       }
       if (key.startsWith(PANEL_COLOR_KEY) && typeof value === "string") {   // 自己填一格颜色 = 面板那一块写上现在的颜色（改了这一格），去掉预设的名字
@@ -361,26 +363,26 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         if (panel.kind !== "reflective_mono" && panel.kind !== "emissive_mono" && panel.kind !== "reflective_color" && panel.kind !== "backlit") return true;
         const o: Record<string, unknown> = { ...now, panel: { ...panel, [k]: value } };
         delete o.panel_palette;
-        wb.view.set(LOOK, o as unknown as StoredLook, scene); say("配色：自定义"); return true;
+        setLook(o as unknown as StoredLook); say("配色：自定义"); return true;
       }
       if ((key === CHAR_COLS_KEY || key === CHAR_ROWS_KEY) && typeof value === "number") {   // 字符屏换字数 = 像素那一块写上新的点数（别的照现在的）
         const now = look(), L = resolveLook(now).look, c = L.screen.cell, p = L.pixel;
         if (c.shape !== "char" || p.mode !== "fixed") return true;
         const n = Math.max(1, Math.round(value));
         const width = key === CHAR_COLS_KEY ? n * (c.char_w + 1) - 1 : p.width, height = key === CHAR_ROWS_KEY ? n * (c.char_h + 1) - 1 : p.height;
-        wb.view.set(LOOK, { ...now, pixel: { mode: "fixed", width, height, pixel_size: p.pixel_size, pixel_aspect: p.pixel_aspect } } as StoredLook, scene);
+        setLook({ ...now, pixel: { mode: "fixed", width, height, pixel_size: p.pixel_size, pixel_aspect: p.pixel_aspect } } as StoredLook);
         say(`字符屏：${Math.round((width + 1) / (c.char_w + 1))} × ${Math.round((height + 1) / (c.char_h + 1))} 个字`); return true;
       }
       if (key === LINE_COLOR_KEY && typeof value === "string") {   // 线稿的颜色：写进线那一格（这一格从此不跟画风模板）
         const l = filled().line;
         if (l.edge_style.kind !== "line_art") return true;
-        wb.view.set(LOOK, { ...look(), line: { ...l, edge_style: { kind: "line_art", color: value } } }, scene); say(`线的颜色：${value}`); return true;
+        setLook({ ...look(), line: { ...l, edge_style: { kind: "line_art", color: value } } }); say(`线的颜色：${value}`); return true;
       }
       if (key === CREASE_KEY && typeof value === "number") {   // 结构线的角度：写进线那一格（这一格从此不跟画风模板）
         const l = filled().line;
         if (l.edge_style.kind !== "pixel_outline") return true;
         const deg = Math.max(0, Math.min(90, value));
-        wb.view.set(LOOK, { ...look(), line: { ...l, edge_style: { ...l.edge_style, crease_deg: deg } } }, scene); say(`结构线的角度：${deg}°`); return true;
+        setLook({ ...look(), line: { ...l, edge_style: { ...l.edge_style, crease_deg: deg } } }); say(`结构线的角度：${deg}°`); return true;
       }
       if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
       if (key === CURVE_KEY && typeof value === "string") {   // 视图里和画风正交的一格（2026-12-15）
@@ -390,34 +392,34 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         say(`色阶量化曲线：${g === "auto" ? "自动" : curveLabel(g)}`); return true;
       }
       if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }
-      if (key === SHOW_TEXTURES_KEY) { const on = value === true; wb.view.set(LOOK, { ...look(), surface: { ...filled().surface, show_textures: on } }, scene); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
+      if (key === SHOW_TEXTURES_KEY) { const on = value === true; setLook({ ...look(), surface: { ...filled().surface, show_textures: on } }); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
         const d = DEVICES.find((x) => x.id === value);
-        if (d) { wb.view.set(LOOK, { ...followDevice(look()), device: d.id }, scene); say(`模拟屏幕：${templateName(d.id)}`); }
+        if (d) { setLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); }
         return true;
       }
       if (key === DITHER_KEY) {
         const d = DITHER_CHOICES.find((x) => x.id === value);
-        if (d) { wb.view.set(LOOK, { ...look(), color: { ...filled().color, dither: d.id as FilledLook["color"]["dither"] } }, scene); say(`抖动：${d.label}`); }
+        if (d) { setLook({ ...look(), color: { ...filled().color, dither: d.id as FilledLook["color"]["dither"] } }); say(`抖动：${d.label}`); }
         return true;
       }
       if (key === ENV_PRESET_KEY && typeof value === "string") {   // 换环境预设：光照、环境、选中的那一套都去掉自己的值、跟它；跟画风模板 = 名字也去掉
         const o: Record<string, unknown> = { ...look() };
         for (const b of ENV_BLOCKS) delete o[b];
         if (value === FOLLOW) delete o.environment_preset; else if (ENVIRONMENTS.some((e) => e.id === value)) o.environment_preset = value; else return true;
-        wb.view.set(LOOK, o as unknown as StoredLook, scene); say(value === FOLLOW ? "环境预设：跟画风模板" : `环境预设：${environmentName(value)}`); return true;
+        setLook(o as unknown as StoredLook); say(value === FOLLOW ? "环境预设：跟画风模板" : `环境预设：${environmentName(value)}`); return true;
       }
       if (key.startsWith(AXIS_KEY)) {   // 前一半的一条轴：换成那一档的值、写进文件（这一格从此不跟画风模板，画风那一格变「自定义」）
         const a = AXES.find((x) => x.id === key.slice(AXIS_KEY.length)), c = a ? axisChoices(a.id).find((x) => x.id === value) : undefined;
-        if (a && c) { wb.view.set(LOOK, withAxis(look(), filled(), a.id, c.value), scene); say(`${a.label}：${axisSaid(a.id, c.value)}`); }
+        if (a && c) { setLook(withAxis(look(), filled(), a.id, c.value)); say(`${a.label}：${axisSaid(a.id, c.value)}`); }
         return true;
       }
       if (key.startsWith(BLOCK_KEY)) {   // 设备填的一块：跟设备 = 去掉自己的值；别的 = 写上这一档的值
         const f = BLOCK_FIELDS.find((x) => x.block === key.slice(BLOCK_KEY.length)), now = look();
         if (!f || !DEVICE_BLOCKS.includes(f.block)) return true;
-        if (value === FOLLOW) { wb.view.set(LOOK, followDevice(now, [f.block]), scene); say(`${f.label}：跟屏幕`); return true; }
+        if (value === FOLLOW) { setLook(followDevice(now, [f.block])); say(`${f.label}：跟屏幕`); return true; }
         const c = f.choices.find((x) => x.id === value);
-        if (c) { wb.view.set(LOOK, { ...now, [f.block]: c.value } as StoredLook, scene); say(`${f.label}：${c.label}`); }
+        if (c) { setLook({ ...now, [f.block]: c.value } as StoredLook); say(`${f.label}：${c.label}`); }
         return true;
       }
       return true;
