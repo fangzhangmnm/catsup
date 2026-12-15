@@ -235,6 +235,50 @@ const contrailGlsl = (k: NonNullable<OceanPalette["contrail"]>, cloud: OceanPale
         }
       }`;
 };
+/** 海的天专用的云（草原、云海的原版不动，user「原版也帮我保留一下」）。假光照（user 12-15 的规矩：像素画风 = unlit + toon + 描边、光照是画的）：
+ *  光从左上来；主体是受光白，背光（右下）那一侧一条中间色的带，最边上一条暗面的细边——平的云底也就跟着是暗的
+ *  （user 12-15「先改明暗比例 同意」：之前主体几乎全是暗面、发灰）。 */
+const OCEAN_CLOUDS = /* glsl */`
+  // 塔状积云（user 12-15「再改轮廓 是这样，你先式一次，不行我教你」）：低的那一圈照原来的积云；高的塔 = 塔身和底座差不多宽、
+  // 每一层并排两三团鼓包（菜花）、顶上一大团圆、不收脖子；每根塔的宽度、层数、倾斜都随机。云底平。
+  float towerCumulus(vec2 p, float i, float cw, float base) {
+    float hs = h1(i + 0.31);
+    if (hs < 0.22) return 1e3;
+    float cx = (i + 0.5 + (h1(i + 1.7) - 0.5) * 0.5) * cw;
+    float w = cw * (0.28 + 0.32 * h1(i + 2.9));
+    float e0 = base + 0.03 * h1(i + 4.3);
+    float dx = wrapDx(p.x, cx), d = 1e3;
+    for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); d = min(d, length(vec2(dx - (fk - 2.0) * w * 0.3, p.y - e0 - r * 0.35)) - r); }
+    for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); d = min(d, length(vec2(dx - (fk - 1.0) * w * 0.26, p.y - e0 - w * 0.42)) - r); }
+    if (h1(i + 8.8) < 0.3) {
+      float n = 3.0 + floor(4.0 * h1(i + 9.9));                                    // 几层
+      float tw = w * (0.62 + 0.3 * h1(i + 12.1));                                  // 塔身宽（和底座差不多）
+      float tilt = (h1(i + 13.3) - 0.5) * 0.5;                                      // 往左往右歪多少
+      float yTop = e0;
+      for (int k = 0; k < 7; k++) { float fk = float(k); if (fk >= n) break;
+        float y = e0 + w * 0.5 + fk * tw * 0.42, xc = tilt * (y - e0);
+        yTop = y;
+        for (int m = 0; m < 3; m++) { float fm = float(m), sd = i * 13.0 + fk * 3.1 + fm * 1.7;
+          float off = (fm - 1.0) * tw * 0.36 + (h1(sd) - 0.5) * tw * 0.18;
+          float r = tw * (0.30 + 0.12 * h1(sd + 0.9));
+          d = min(d, length(vec2(dx - xc - off, p.y - y - (h1(sd + 2.3) - 0.5) * tw * 0.12)) - r);
+        }
+      }
+      d = min(d, length(vec2(dx - tilt * (yTop - e0) - (h1(i + 15.7) - 0.5) * tw * 0.2, p.y - yTop - tw * 0.22)) - tw * 0.48);   // 顶上一大团
+    }
+    return max(d, e0 - p.y);
+  }
+  float oceanClouds(vec2 p) {
+    const float N = 26.0; float cw = 2.0 * PI / N, c = floor(p.x / cw), d = 1e3;
+    for (int j = -2; j <= 2; j++) { float i = mod(c + float(j), N); d = min(d, towerCumulus(p, i, cw, 0.02)); }
+    return d;
+  }
+  vec3 oceanCloudShade(vec2 p, vec3 lit, vec3 mid, vec3 dark) {
+    vec2 S = normalize(vec2(0.6, -1.0));                                           // 背光的方向（右下）
+    if (oceanClouds(p + S * 0.008) > 0.0) return dark;                             // 再往右下挪一点就出了云 = 最边上的暗边
+    if (oceanClouds(p + S * 0.026) > 0.0) return mid;                              // 挪远一点出了云 = 背光那一侧的带
+    return lit;                                                                     // 其余 = 受光的主体
+  }`;
 const glslRgb = (hex: string): string => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`; };
 /** 原来抄启程的草原的那一套（12-15 晚之前「深蓝的海路」的样子）。 */
 export const OCEAN_PALETTE_MEADOW: OceanPalette = {
@@ -245,7 +289,7 @@ export const OCEAN_PALETTE_MEADOW: OceanPalette = {
 };
 const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip, P: OceanPalette, name: string): EnvRecipe => ({
   kind: "env", name, source: "天的形状、云的画法抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路画（user 12-15「先抄草原的……体现出深蓝广阔的宝可梦感」）；颜色由 OceanPalette 给", fn, pixel: true,
-  glsl: COMMON + patternGlsl(pat) + /* glsl */`
+  glsl: COMMON + OCEAN_CLOUDS + patternGlsl(pat) + /* glsl */`
   vec3 ${fn}(vec3 d, vec3 sunDir) {
     float az = atan(d.z, d.x), e = asin(clamp(d.y, -1.0, 1.0));
     vec2 gAll = d.xz / max(-d.y, 1e-3), fwG = fwidth(gAll);                        // 一个像素在海面上盖住多大（在任何分支之前求导）
@@ -254,7 +298,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip, P
       vec3 c = e > 0.42 ? ${glslRgb(P.sky[0])} : e > 0.2 ? ${glslRgb(P.sky[1])} : e > 0.09 ? ${glslRgb(P.sky[2])} : e > 0.04 ? ${glslRgb(P.sky[3])} : e > 0.015 ? ${glslRgb(P.sky[4])} : ${glslRgb(P.sky[5])};
       if (e < 0.004) c = ${glslRgb(P.skyHorizon)};                                       // 地平线那一道白
 ${P.contrail ? contrailGlsl(P.contrail, P.cloud) : ""}
-      if (clouds(p, 0.3, 0.02) < 0.0) c = cloudShade(p, 0.3, 0.02, ${glslRgb(P.cloud[0])}, ${glslRgb(P.cloud[1])}, ${glslRgb(P.cloud[2])});
+      if (oceanClouds(p) < 0.0) c = oceanCloudShade(p, ${glslRgb(P.cloud[0])}, ${glslRgb(P.cloud[1])}, ${glslRgb(P.cloud[2])});
       return c;
     }
     float b = -e;
