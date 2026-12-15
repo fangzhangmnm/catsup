@@ -126,7 +126,7 @@ export const PIXEL_Y2K_SILVER: EnvRecipe = {
 };
 
 /** 深蓝的海路（12-15 由「启程的海」改名，user「深蓝的海路 好，用这个，暗示宝可梦」）：天原样抄「启程的草原」（积云、一档档的浅蓝）；地平线以下整个是海——越近越深的几档蓝（远处映着天、亮；脚下看进水里、深），
- *  地平线一道亮边带闪光，近处的浪花是一块 16×16 的图块平铺在海面上（mode 5 那种平面贴图，跟着透视走），远了只剩平涂。 */
+ *  地平线一道亮边带闪光，近处的浪花是一块 16×16 的图块平铺在海面上（mode 7 那种平面贴图，跟着透视走），远了只剩平涂。 */
 /** 海面上平铺的一块图块：16 行 × 16 列的字，L = 浅蓝、W = 白、D = 深一档的蓝、. = 透明（user 12-15「浪花改成用一个mode 5 overlay上去」「tile的东西也许不对……再尝试几个」）。 */
 export type OceanTile = readonly string[];
 /** 现在用的图块：两道错开的短浪花，下面浅蓝、顶上白。 */
@@ -137,7 +137,7 @@ export const OCEAN_TILE_DASHES: OceanTile = [
   "................", "................", "................", "................",
 ];
 const tileMask = (tile: OceanTile, ch: string): string => tile.map((row) => [...row].reduce((m, c, x) => (c === ch ? m | (1 << x) : m), 0)).join(", ");
-/** 照一块图块做「海」的配方：天抄启程的草原，海面上平铺这块图块（mode 5 那种平面贴图：跟着透视走、最近邻取样）。
+/** 照一块图块做「海」的配方：天抄启程的草原，海面上平铺这块图块（mode 7 那种平面贴图：跟着透视走、最近邻取样）。
  *  size = 一块图块在海面上多大（眼睛离海面 1）。 */
 /** 海面的花纹：一块图块平铺，或者一段 GLSL（\`int wave(ivec2 q)\`：q = 海面上的第几个像素，整片连续；交 0 = 透明、1 = 浅蓝、2 = 白、3 = 深一档）。 */
 export type OceanPattern = { readonly tile: OceanTile } | { readonly glsl: string };
@@ -170,7 +170,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
       if (sp > 0.94) c = rgb(184, 216, 248);
       return c;
     }
-    // 海面的花纹：海面上按 size / 16 一格取整（mode 5 那种平面贴图：跟着透视走、最近邻取样）
+    // 海面的花纹：海面上按 size / 16 一格取整（mode 7 那种平面贴图：跟着透视走、最近邻取样）
     vec2 g = d.xz / max(b, 1e-4);
     if (length(g) < 14.0) {                                                         // 再远一格不到一个像素，就不画
       int w = wave(ivec2(floor(g / ${(size / 16).toFixed(5)})));
@@ -181,12 +181,14 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
 });
 /** 连续的水纹（照宝可梦地图上的水：一道道浅一档的细线，形状是 y = x + sin x 那种一段平一段陡的斜 S，整片连续；user 12-15「宝可梦那种是连续的」
  *  「关键是y=x+sinx大概这样（但是xy对称的）」）。u = x + y、v = y − x：一族等距的线 v = A·sin(2πu/λ) + n·P；x、y 对调 = 这一族平移半个周期，所以 x y 对称。
- *  线一格粗：这一格和右边、下边的邻格隔着一条线就点亮（线永远连着）。 */
+ *  线一格粗：这一格的中心离曲线不到半格就点亮（user 12-15「先把curvy的弄一下」：之前按邻格隔没隔着线点亮，拐角成了台阶）。 */
 export const oceanWaves = (A: number, lambda: number, P: number): OceanPattern => ({ glsl: /* glsl */`
-    float waveF(vec2 q) { return (q.y - q.x) - ${A.toFixed(3)} * sin(6.2831853 * (q.x + q.y) / ${lambda.toFixed(3)}); }
     int wave(ivec2 qi) {
-      vec2 q = vec2(qi);
-      float n0 = floor(waveF(q) / ${P.toFixed(3)});
-      return (n0 != floor(waveF(q + vec2(1.0, 0.0)) / ${P.toFixed(3)}) || n0 != floor(waveF(q + vec2(0.0, 1.0)) / ${P.toFixed(3)})) ? 1 : 0;
+      vec2 q = vec2(qi) + 0.5;
+      float k = 6.2831853 / ${lambda.toFixed(3)}, s = ${A.toFixed(3)} * k * cos(k * (q.x + q.y));
+      float f = (q.y - q.x) - ${A.toFixed(3)} * sin(k * (q.x + q.y));
+      float fm = mod(f + ${(P / 2).toFixed(3)}, ${P.toFixed(3)}) - ${(P / 2).toFixed(3)};   // 到最近一条线（沿 v 量）
+      float grad = sqrt(2.0 + 2.0 * s * s);                                        // |∇f|：把沿 v 的差换成到曲线的距离
+      return abs(fm) / grad < 0.5 ? 1 : 0;                                         // 离曲线半格以内 = 线上：一格粗、弯是顺的
     }` });
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(OCEAN_TILE_DASHES);
