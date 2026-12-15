@@ -44,10 +44,12 @@ function itemButton(it: InteractionActionItem, cls: string, cur: SectionsHost): 
 function pickerControl(p: InteractionPicker, cur: SectionsHost): HTMLElement {
   const wrap = document.createElement("label"); wrap.className = "strip-field"; if (p.key) wrap.dataset.field = p.key;
   const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = p.label;
+  const tabs = p.tree.some((n) => n.children?.length);   // 第一级有分类才排成页签；平铺的一列（环境、主题色……）不排
   const toItem = (n: InteractionPickerNode): TreeSelectItem => ({ value: n.id, label: n.label, ...(n.short ? { short: n.short } : {}), ...(n.hint ? { hint: n.hint } : {}), ...(n.disabled ? { disabled: n.disabled } : {}), ...(n.children ? { children: n.children.map(toItem) } : {}) });
-  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => cur.act(id), topTabs: { moreTitle: "别的几页" }, className: "strip-select cu-select-field view-settings-picker" });
+  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => cur.act(id), topTabs: tabs ? { moreTitle: "别的几页" } : false, className: "strip-select cu-select-field view-settings-picker" });
   f.el.title = p.hint ?? p.value;
-  wrap.append(lab, f.el);
+  if (p.label) wrap.append(lab);
+  wrap.append(f.el);
   return wrap;
 }
 /** 把几节平铺着画进 pane（视图设置那扇窗、弹窗共用这一份画法；绘制工单第 20 刀交出去的）。 */
@@ -55,19 +57,24 @@ export function drawSections(pane: HTMLElement, sections: readonly InteractionSe
   const kids: HTMLElement[] = [];
   for (const s of sections) {
     const sec = document.createElement("div"); sec.className = `object-section${s.sub ? " is-sub" : ""}`; sec.dataset.section = s.id;
-    if (s.fold && s.title) {   // 能折的一节：标题是一颗钮（▸ / ▾ + 标题 + 折着时每格现在的值）
+    if (s.fold && s.title) {   // 能折的一节：标题是一颗钮（▸ / ▾ + 标题 + 折着时每格现在的值）；有选择器 = 画在标题行右边（这一节的预设，折着也看得见；2026-12-15 屏幕和画风工单第 74 件）
       const h = document.createElement("button"); h.type = "button"; h.className = `object-section-title view-fold${s.fold.open ? " is-open" : ""}`; h.setAttribute("aria-expanded", String(s.fold.open));
       const c = document.createElement("span"); c.className = "view-fold-caret"; c.setAttribute("aria-hidden", "true"); c.textContent = s.fold.open ? "▾" : "▸";
       const t = document.createElement("span"); t.className = "view-fold-title"; t.textContent = s.title;
       h.append(c, t);
       if (!s.fold.open && s.fold.summary) { const m = document.createElement("span"); m.className = "view-fold-summary"; m.textContent = s.fold.summary; h.append(m); h.title = s.fold.summary; }
       h.addEventListener("click", () => cur.act(`${VIEW_SETTINGS_FOLD}${s.id}`));
-      sec.append(h);
+      if (s.picker) {
+        const row = document.createElement("div"); row.className = "view-fold-head";
+        const pc = pickerControl(s.picker, cur); pc.classList.add("view-fold-preset");
+        if (!s.fold.open) h.querySelector(".view-fold-summary")?.remove();   // 预设就是这一节的摘要：折着时不再写一排每格的值
+        row.append(h, pc); sec.append(row);
+      } else sec.append(h);
       if (!s.fold.open) { sec.classList.add("is-folded"); kids.push(sec); continue; }
     } else if (s.title) { const h = document.createElement("div"); h.className = "object-section-title"; const t = document.createElement("span"); t.textContent = s.title; h.append(t); sec.append(h); }
     const host: HTMLElement = s.inline ? Object.assign(document.createElement("div"), { className: "object-inline" }) : sec;   // 排一排：选择器和几格放进同一行
     if (s.inline) sec.append(host);
-    if (s.picker) host.append(pickerControl(s.picker, cur));
+    if (s.picker && !s.fold) host.append(pickerControl(s.picker, cur));
     for (const f of s.fields) { const r = document.createElement("div"); r.className = "object-row"; const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true, pickColor: () => pointColorPanel(cur, f) }); c.dataset.field = f.key; r.append(c); host.append(r); }
     if (s.note) { const n = document.createElement("div"); n.className = `object-note${s.warn ? " is-warn" : ""}`; n.textContent = s.note; sec.append(n); }
     if (s.items.length) { const r = document.createElement("div"); r.className = "object-items"; for (const it of s.items) r.append(itemButton(it, "object-item", cur)); sec.append(r); }

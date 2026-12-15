@@ -60,6 +60,10 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
     { id: "b5", label: "15 位色", group: "色深", hint: "每通道 5 位", value: { levels: null, bits_per_channel: 5 } },
     { id: "b6", label: "18 位色", group: "色深", hint: "每通道 6 位", value: { levels: null, bits_per_channel: 6 } },
   ] },
+  { block: "palette", label: "色板", choices: [   // 2026-12-15 从画风搬到屏幕（屏幕和画风工单第 74 件）：屏幕能显示哪几色
+    { id: "any", label: "不限", value: null },
+    ...DEVICES.filter((d) => d.fill.palette).map((d) => ({ id: `pal-${d.id}`, label: `${d.fill.palette!.length} 色（${d.name}）`, value: d.fill.palette })),
+  ] },
   { block: "panel", label: "面板", choices: [
     { id: "none", label: "无", hint: "最近邻放大，不加面板的效果", value: { kind: "none" } },
     { id: "crt_tv", label: "CRT 电视", group: "CRT", hint: "复合视频的色度横糊、扫描线、荫罩、四角暗", value: { kind: "crt_tv" } },

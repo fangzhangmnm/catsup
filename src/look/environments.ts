@@ -20,12 +20,12 @@ const P = ENGINE_PLAIN_LOOK;
 const pixelSky = (recipe: string, grid: string | null): LookEnvironment => ({ kind: "override", background: "#ffffff", sky: { recipe, amount: 1, exposure: 1, sun_azimuth_deg: 35, sun_elevation_deg: 45 }, ground: null, ambient_occlusion: null, grid });
 /** 浅蓝天底下的选中色（user 12-15「我觉得蓝吧，舒服，其实现状也蛮舒服了，你高兴的话可以优化一轮」「会不会和天空打」）：
  *  还是蓝，从线稿那套偏青的浅蓝挪到更饱和、偏群青的蓝，和像素天的浅蓝天 #78c8f8 拉开；15 位色量化后几档仍分得开。 */
-const SKY_BLUE_MARKS: LookMarks = { ...P.marks, face_selected: "#5a7cf0", face_active: "#3c5ce0", face_hover: "#a8b8f8", edge_selected: "#2038c0", edge_active: "#5a7cf0", point_selected: "#2038c0", point_active: "#5a7cf0" };
+export const SKY_BLUE_MARKS: LookMarks = { ...P.marks, face_selected: "#5a7cf0", face_active: "#3c5ce0", face_hover: "#a8b8f8", edge_selected: "#2038c0", edge_active: "#5a7cf0", point_selected: "#2038c0", point_active: "#5a7cf0" };
 
 /** 云海的选中色（tentative，user 12-15「先tentative看你说的。我进app试」）：天是深蓝、地是白云，蓝色系怎么选都和天撞，换成暖橙（和蓝天互补，白云上也显眼）。 */
-const WARM_ORANGE_MARKS: LookMarks = { ...P.marks, face_selected: "#f08a3c", face_active: "#e0661c", face_hover: "#f8c090", edge_selected: "#c85a14", edge_active: "#f08a3c", point_selected: "#c85a14", point_active: "#f08a3c" };
+export const WARM_ORANGE_MARKS: LookMarks = { ...P.marks, face_selected: "#f08a3c", face_active: "#e0661c", face_hover: "#f8c090", edge_selected: "#c85a14", edge_active: "#f08a3c", point_selected: "#c85a14", point_active: "#f08a3c" };
 /** NDS 银白的选中色（tentative，同上）：银白的底几乎没有颜色，用那一代掌机系统菜单的亮天蓝。 */
-const BRIGHT_SKY_MARKS: LookMarks = { ...P.marks, face_selected: "#48a8f0", face_active: "#1e88e0", face_hover: "#a8d8f8", edge_selected: "#1068c0", edge_active: "#48a8f0", point_selected: "#1068c0", point_active: "#48a8f0" };
+export const BRIGHT_SKY_MARKS: LookMarks = { ...P.marks, face_selected: "#48a8f0", face_active: "#1e88e0", face_hover: "#a8d8f8", edge_selected: "#1068c0", edge_active: "#48a8f0", point_selected: "#1068c0", point_active: "#48a8f0" };
 
 // ---- 画风表里原来各自写着的光照、环境、选中色（2026-12-15 收成环境预设时从 src/look/tree.ts 搬来，值一个没改；屏幕和画风工单第 61 件）----
 /** 选中的两路（user 10-29「纸 线稿是蓝 写实和铜和像素是红」「像素描边蓝色还是配色受不了」）：蓝 = 线稿 / 剪纸（将删红）；红 = 写实 / 铸铜 / 像素描边（将删让成橙）。
@@ -59,6 +59,9 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     lighting: P.lighting, environment: pixelSky("pixel_island_2d", "#3aa6a8"), marks: WARM_ORANGE_MARKS } },
   { id: "pixel_y2k_silver_2d", name: "Y2K 银白（像素 2D）", note: "Y2K 银白的实验室版：白到银蓝的渐变天、地平线一道硬一点的白光和淡青的晕、淡银灰的地面；平光；网格深一档的银蓝、选中亮天蓝（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_y2k_silver_2d", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
+  // 2026-12-15（屏幕和画风工单第 74 件）：画风 NDS 以前在「Y2K 银白」上自己写了两阶的卡通光，越过了环境预设；收成这一个，值一个没改
+  { id: "pixel_y2k_silver_2d_toon", name: "Y2K 银白（像素 2D）· 两阶光", note: "同 Y2K 银白，光照换成两阶的卡通光（NDS 用的）", fill: {
+    lighting: { kind: "quantized", bands: 2, soft: 0, ramp: 1, contrast: 0.6, shadow_tint: "#ffffff", azimuth_deg: -30, elevation_deg: 55 }, environment: pixelSky("pixel_y2k_silver_2d", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
   // ---- 2026-12-15 从各个画风的叶子收来的（屏幕和画风工单第 61 件；user「把其他画风的环境也收成环境预设」）----
   { id: "paper", name: "纸（线稿）", note: "暖白纸色的背景、没有天和地面；跟着相机的平光；选中是蓝的（建模时的默认看法）", fill: {
     lighting: P.lighting, environment: P.environment, marks: P.marks } },

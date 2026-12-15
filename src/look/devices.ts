@@ -34,6 +34,8 @@ export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & { readonly cor
 /** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
 export interface DeviceFill {
   readonly tones: { readonly levels: number | null; readonly bits_per_channel: number | null };
+  /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」写了）。 */
+  readonly palette?: readonly string[] | null;
   readonly pixel: LookPixel;
   readonly panel: LookPanel;
   readonly cell: LookCell;
@@ -72,6 +74,11 @@ export const NO_DEVICE: DeviceFill = { tones: { levels: null, bits_per_channel: 
 /** 设备表（先后 = 下拉里的先后 = 照分辨率从小到大；user 12-14「按屏幕大小排的整理思路你忘了」）。 */
 export const DEVICES: readonly Device[] = [
   { id: "none", name: "无", note: "现在的屏：原生像素，不加屏幕效果", fill: NO_DEVICE },
+  // 不是哪台真机的两块（2026-12-15，屏幕和画风工单第 74 件，user「像素描边和 1-bit 写的分辨率，改成点名一个屏幕预设」tentative）：
+  // 以前像素描边、1-bit 两个画风直接写了分辨率（和色板），越过了屏幕预设；现在画风只点名这两块屏。
+  { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果（像素描边用的）", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 3 } } },
+  { id: "lowrez64", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: fixed(64, 64, 1) } },
+  { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, palette: ["#111111", "#f4f1e8"], pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     vignette: 0, bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },

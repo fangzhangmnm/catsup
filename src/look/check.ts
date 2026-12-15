@@ -42,8 +42,10 @@ function environment(v: unknown): boolean {
     && (v.grid === undefined || orNull(v.grid, color));   // 网格颜色（look 子模块 2.11.0 加的；不写 = 引擎推）
 }
 const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered_4x4", "n64"]);
-/** 颜色轴里画风自己的那一半：色板、抖动。 */
-const color2 = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array.isArray(p) && p.length > 0 && p.every(color)) && DITHERS.has(v.dither);   // 色阶量化曲线 2.13.0 起不在画风里（视图的 quant_curve）；老文件里的 curve 不理
+/** 颜色轴里画风自己的那一半：抖动。色板 2.19.0 搬到屏幕（下面的 palette）：老文件这一格里的 palette 不查、不读（src/look/stored.ts 的 withoutRetiredPalette）。 */
+const color2 = (v: unknown): boolean => obj(v) && DITHERS.has(v.dither);
+/** 量化的色板（屏幕填的一块，look 子模块 2.19.0）。 */
+const palette = (v: unknown): boolean => orNull(v, (p) => Array.isArray(p) && p.length > 0 && p.every(color));   // 色阶量化曲线 2.13.0 起不在画风里（视图的 quant_curve）；老文件里的 curve 不理
 const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bits_per_channel, (b) => num(b) && (b as number) >= 1);
 /** 线 = 画哪些边 × 怎么画（look 子模块 2.5.0，绘制工单第 51 刀）。2.4.0 以前存的三个开关（edge_style 是空的一组 / outline / glow）不认 = 整份不读、说一句（丢一格画风不疼，user 12-14「看法丢东西不疼」）。 */
 const EDGES: ReadonlySet<unknown> = new Set(["none", "silhouette", "silhouette_structure", "wireframe"]);
@@ -84,9 +86,10 @@ export function isStoredLook(v: unknown): v is StoredLook {
   const part = (x: unknown, f: (y: unknown) => boolean): boolean => x === undefined || f(x) || (obj(x) && !("kind" in x) && !("mode" in x));   // 只写改了的参数的那一格不带种类（种类换了 = 整格存，要整格合法）
   const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : part;   // 没有模板：每一格都得写全
   const envSlot = v.environment_preset === undefined ? slot : part;   // 写了环境预设：光照、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
-  return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset))
-    && envSlot(v.lighting, lighting) && slot(v.surface, surface) && envSlot(v.environment, environment) && slot(v.line, line) && envSlot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
-    && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.vignette, frac) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);
+  const themeSlot = v.theme_preset === undefined ? envSlot : part;   // 写了主题色预设：选中的那一套不写 = 跟它（look 子模块 2.19.0）
+  return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset)) && (v.theme_preset === undefined || word(v.theme_preset))
+    && envSlot(v.lighting, lighting) && slot(v.surface, surface) && envSlot(v.environment, environment) && slot(v.line, line) && themeSlot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
+    && opt(v.tones, tones) && opt(v.palette, palette) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.vignette, frac) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);
 }
 
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */

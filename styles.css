@@ -649,6 +649,9 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .view-fold-title { flex: none; white-space: nowrap; }   /* 标题不让摘要挤成竖排（user 12-10「渲染」被挤成两行） */
 @media (hover: hover) { .object-section-title.view-fold:hover .view-fold-caret { color: var(--ink); } }
 .view-fold-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: var(--fs-small); color: var(--muted); }
+.view-fold-head { display: flex; align-items: center; gap: 8px; min-width: 0; }   /* 一节的标题行：左边折 / 开的钮，右边这一节的预设（2026-12-15） */
+.view-fold-head > .object-section-title.view-fold { flex: 1 1 auto; width: auto; }
+.view-fold-head > .view-fold-preset { flex: 0 1 auto; min-width: 0; max-width: 62%; }
 .object-section.is-folded { padding-bottom: 0; }
 /* 大纲窗一页的页头（一行，零件库的设置行）：搜索框、「?」、命令钮、「显示 ▾」；说明只在点了「?」时展开。没有行的页画一个灰框。 */
 .outliner-head { padding: 0 8px; }

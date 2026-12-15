@@ -7,6 +7,7 @@
 //        钮面 = 现在的画风名，和哪一份都不一样 = 「自定义」；点开 = 带分页的菜单，大类一页（入口树 src/look/tree.ts，子分类是小标题），「我存的」一页（视图的 look_presets）。
 //        点一片叶子 = 视图的 look（这个编辑器场景的那一份）换成只写这个画风模板的名字：模板填的几格都跟模板，程序改了模板跟着变（2026-12-14，user「如果你选了某个模板…是会跟着更新一起动的」）；
 //        改过模板填的哪几格 = 钮面写「自定义」、说明里写照哪个模板改过哪几格，多一颗「都跟「它」」。点存的一份 = 换成它存的那一份（它自己可以是「模板 + 改过的几格」）。
+//     （2026-12-15 起：环境、渲染、屏幕、主题色各一节，预设在各节标题行右边，链条 = 文件里写的 → 这一节的预设 → 画风点名的预设；见 renderPage。下面 ②⑤ 是之前的样子。）
 //     ② 设备（2026-12-10 Fable；user「一个是整体的画风预设…还有一个是设备的预设，但它填一些东西之后，你还能 override…一编辑之后，它就变成自定义了」）：
 //        设备一格（设备表 src/look/devices.ts）；它填的七块（像素、几档、面板、像素形状、辉光、残影、塑料壳）各一格，第一档「跟设备」、选别的 = 这一块写自己的值；
 //        改过哪一块，设备那一格显示「自定义」，多一颗「都跟设备」。抖动一格（画风自己的）。几档在 src/look/choices.ts；值不是哪一档 = 多一档「文件里的值」灰着。
@@ -23,9 +24,10 @@ import { LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERL
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset, PixelPreset } from "../../look/check.ts";
-import { ENVIRONMENTS, ENV_BLOCKS, environmentName, skyName } from "../../look/environments.ts";
+import { ENVIRONMENTS, environmentFill, environmentName, skyName } from "../../look/environments.ts";
+import { THEMES, themeName, themeOf } from "../../look/themes.ts";
 import type { StoredPixel } from "../../look/stored.ts";
-import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
+import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, describePixel, sameValue } from "../../look/choices.ts";
@@ -57,24 +59,23 @@ const CURVE_KEY = "quantCurve";
 const CURVE_STEPS = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.5, 2] as const;
 const curveLabel = (g: number): string => g === 1 ? "1（不动）" : `${g}（${g < 1 ? "提亮暗部" : "压暗"}）`;
 const curveHint = (g: number): string => `二值屏的阈值 ≈ ${Math.pow(0.5, 1 / g).toFixed(2)}（亮度低于它的点亮成墨）`;
-const ENV_PRESET_KEY = "environmentPreset";   // 环境预设那一格（2026-12-15，屏幕和画风工单第 54 件）
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
-type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style" | "palette";
+type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style";   // 色板 2026-12-15 搬到屏幕（屏幕填的一块，BLOCK_FIELDS）
 const AXES: readonly { readonly id: AxisId; readonly label: string }[] = [
-  { id: "lighting", label: "光照" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "edges", label: "画哪些边" }, { id: "edge_style", label: "怎么画线" }, { id: "palette", label: "色板" },
+  { id: "lighting", label: "光照" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "edges", label: "画哪些边" }, { id: "edge_style", label: "怎么画线" },
 ];
 /** 表面「显示贴图」是表面那条轴上的一个开关，自己一格（绘制工单第 34 刀）：表面那一格的几档不比它、换表面那一档时它不跟着变。 */
 const showTexturesOf = (l: FilledLook): boolean => l.surface.show_textures ?? true;
 const surfaceWithout = (s: FilledLook["surface"]): FilledLook["surface"] => { const { show_textures: _, ...rest } = s; return rest; };
 /** 线的两格（画哪些边、怎么画；绘制工单第 51 刀）各是一条轴，写的时候只换线里那一格。 */
-const axisValue = (l: FilledLook, a: AxisId): unknown => (a === "palette" ? l.color.palette : a === "surface" ? surfaceWithout(l.surface) : a === "edges" || a === "edge_style" ? l.line[a] : l[a]);
+const axisValue = (l: FilledLook, a: AxisId): unknown => (a === "surface" ? surfaceWithout(l.surface) : a === "edges" || a === "edge_style" ? l.line[a] : l[a]);
 /** 改一条轴：写进存的那一份（s），这一格从此不跟模板；同一格里没改的部分从填满的那一份（f）抄。 */
-const withAxis = (s: StoredLook, f: FilledLook, a: AxisId, v: unknown): StoredLook => (a === "palette" ? { ...s, color: { ...f.color, palette: v as FilledLook["color"]["palette"] } }
-  : a === "surface" ? { ...s, surface: { ...(v as FilledLook["surface"]), show_textures: showTexturesOf(f) } }
+const withAxis = (s: StoredLook, f: FilledLook, a: AxisId, v: unknown): StoredLook => (a === "surface" ? { ...s, surface: { ...(v as FilledLook["surface"]), show_textures: showTexturesOf(f) } }
   : a === "edges" || a === "edge_style" ? { ...s, line: { ...f.line, [a]: v } } as StoredLook : { ...s, [a]: v } as StoredLook);
 /** 画风模板填的几格给人看的名字。 */
-const SLOT_LABEL: Readonly<Record<TemplateSlot, string>> = { lighting: "光照", surface: "表面", environment: "环境", line: "线", marks: "选中的那一套", color: "色板和抖动", device: "模拟屏幕", environment_preset: "环境预设" };
+const SLOT_LABEL: Readonly<Record<string, string>> = { lighting: "光照", surface: "表面", environment: "环境", line: "线", marks: "选中的那一套", color: "抖动", device: "模拟屏幕", environment_preset: "环境预设", theme_preset: "主题色", panel_palette: "配色",
+  ...Object.fromEntries(BLOCK_FIELDS.map((f) => [f.block, f.label])) };
 const RESET_TEMPLATE = "look.followTemplate";
 const SHOW_TEXTURES_DEF: OptionDef = { kind: "bool", label: "显示贴图", def: true, scope: "doc" };
 /** 画哪些边的四档（美术的说法；user 12-14 pinned）。 */
@@ -94,7 +95,6 @@ function axisSaid(a: AxisId, v: unknown): string {
     }
     case "edges": return EDGES_SAID[v as FilledLook["line"]["edges"]];
     case "edge_style": { const k = (v as FilledLook["line"]["edge_style"]).kind; return k === "line_art" ? "线稿" : k === "pixel_outline" ? "像素描边" : "发光"; }
-    case "palette": return v === null ? "不限" : `${(v as readonly string[]).length} 色`;
   }
 }
 /** 一条轴的几档：入口树里每片叶子的值，一样的并成一档。 */
@@ -106,9 +106,10 @@ function axisChoices(a: AxisId): readonly { readonly id: string; readonly label:
 }
 /** 设备填的一块那一格下拉里的第一档：不写自己的值、跟设备。 */
 const FOLLOW = "follow";
-/** 设备那一格：改过设备填的块之后亮着的那一档（选不了）。 */
-const DEVICE_CUSTOM = "custom";
 const RESET_DEVICE = "look.followDevice";
+/** 每一节标题行上预设下拉里的几项（2026-12-15）。 */
+const ENV_PICK = "env.pick:", ENV_FOLLOW = "env.follow", RESET_ENV = "env.reset", THEME_PICK = "theme.pick:", THEME_FOLLOW = "theme.follow", RESET_THEME = "theme.reset",
+  RENDER_FOLLOW = "render.follow", RESET_RENDER = "render.reset", SECTION_CUSTOM = "section.custom";
 /** 模板的名字（「无」那一台叫「不用模板」）。 */
 const templateName = (id: string): string => (id === "none" ? "不模拟" : deviceName(id));
 /** 画风选择器的钮面：现在的画风不是哪一份现成的。 */
@@ -203,7 +204,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id: "look", title: null, fields: [], note: null, picker: {
       label: "画风", key: "look", value: cur?.name ?? CUSTOM, current: cur?.id ?? null, tree,
       hint: cur ? `画风：${cur.name}` : customHint,
-    }, items: template && over.length ? [{ id: RESET_TEMPLATE, label: `都跟「${template.name}」`, hint: "改过的几格都去掉自己的值，重新跟这个画风模板（屏幕的几块不动）" }] : [] };
+    }, items: template && over.length ? [{ id: RESET_TEMPLATE, label: `都跟「${template.name}」`, hint: "改过的几格（含环境、屏幕、主题色下面改过的）都去掉自己的值，整份重新跟这个画风模板" }] : [] };
   }
   /** 一格下拉：几档照表；现在的值不是哪一档 = 多一档灰着的「文件里的值」，值就是它。 */
   const choiceDef = (label: string, values: readonly { id: string; label: string; hint?: string; group?: string; disabled?: string }[], current: string): OptionDef => ({
@@ -211,44 +212,67 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     values: [...values.map((v) => ({ id: v.id, label: v.label, ...(v.hint ? { hint: v.hint } : {}), ...(v.group ? { group: v.group } : {}), ...(v.disabled ? { disabled: v.disabled } : {}) })),
       ...(current === OTHER_CHOICE ? [{ id: OTHER_CHOICE, label: "文件里的值", disabled: "文件里的值不是这几档之一" }] : [])],
   });
-  /** 复古屏幕模板（以前叫设备；user 12-10：「设备这个词不精确，应该叫复古屏幕模板」）一格：换一台 = 它填的七块都重新跟它。 */
-  function templateSection(stored: StoredLook): InteractionSection {
-    const now = fillTemplate(stored).filled, over = overriddenBlocks(stored), known = DEVICES.some((d) => d.id === now.device);
-    const devValue = over.length ? DEVICE_CUSTOM : now.device;
-    const devices = [
-      ...DEVICES.map((d) => ({ id: d.id, label: templateName(d.id), hint: d.note })),
-      ...(known ? [] : [{ id: now.device, label: now.device, disabled: "这个程序不认识的模拟屏幕（跟屏幕的几块照「不模拟」画）" }]),
-      ...(over.length ? [{ id: DEVICE_CUSTOM, label: "自定义", disabled: `照「${templateName(now.device)}」，改过：${over.map((b) => BLOCK_FIELDS.find((f) => f.block === b)?.label ?? b).join("、")}` }] : []),
-    ];
+  // ---------- 每一节标题行右边的预设（2026-12-15，屏幕和画风工单第 74 件）----------
+  // user 12-15：「环境有环境的预设，以后渲染有渲染的预设，屏幕的预设是不是也应该进抽屉」「最好是展开前，就是比如环境右边是一个下拉，自定义，或者预设」；
+  // 链条（user「同意」）：文件里写的 → 这一节的预设 → 画风点名用哪个预设；画风不越过子预设直接填子树里的格。
+  // 一节的下拉 = 跟画风的那一档 + 这一节的几个预设 + 改过时「自定义」（灰着）和「都跟『它』」。选一个 = 这一节的格都去掉自己的值、写上预设的名字。
+  const headerPicker = (key: string, value: string, current: string | null, tree: InteractionPickerNode[], hint: string): NonNullable<InteractionSection["picker"]> => ({ label: "", key, value, current, tree, hint });
+  const customNode = (why: string): InteractionPickerNode => ({ id: SECTION_CUSTOM, label: CUSTOM, disabled: why });
+  const templateOf = (s: StoredLook) => (s.preset !== undefined ? lookTemplate(s.preset) : null);
+  const ownCells = (s: StoredLook, keys: readonly string[]): string[] => keys.filter((k) => (s as unknown as Record<string, unknown>)[k] !== undefined);
+  /** 屏幕：模拟屏幕（设备表）。换一台 = 它填的九块都重新跟它。 */
+  function screenPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
+    const now = fillTemplate(stored).filled, over: string[] = [...overriddenBlocks(stored), ...(stored.panel_palette !== undefined ? ["panel_palette"] : [])], known = DEVICES.some((d) => d.id === now.device);
     const devNode = (d: (typeof DEVICES)[number]): InteractionPickerNode => ({ id: `${DEVICE_PICK}${d.id}`, label: templateName(d.id), hint: d.note });
     const tree: InteractionPickerNode[] = [...DEVICES.filter((d) => !d.category).map(devNode),
       ...DEVICE_CATEGORIES.map((c) => ({ id: `device.group.${c.id}`, label: c.name, short: c.short, children: DEVICES.filter((d) => d.category === c.id).map(devNode) }))];
-    const devCur = devices.find((d) => d.id === devValue) as { id: string; label: string; hint?: string; disabled?: string } | undefined;
-    const sug = curveField(stored).length ? d.suggestedCurve?.() ?? null : null;   // 色阶量化曲线这一屏的推荐值常驻一行（user「最好能显示当前屏幕统计的推荐值？」）
-    return { id: "template", title: null, note: sug !== null ? `色阶量化曲线：这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）` : null, inline: true,   // 模拟屏幕、全屏排一排（user 12-15）
-      picker: { label: "模拟屏幕", key: "device", value: devCur?.label ?? devValue, current: known && !over.length ? `${DEVICE_PICK}${now.device}` : null, tree,
-        hint: (over.length ? devCur?.disabled : devCur?.hint) ?? "" },
-      fields: [
-        ...(now.device !== "none" ? [{ group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene) }] : []), ...curveField(stored)],   // 色阶量化曲线和模拟屏幕、全屏排一排（user 12-15）   // 全屏：和画风正交，存在视图的另一格
-      items: over.length ? [{ id: RESET_DEVICE, label: `都跟「${templateName(now.device)}」`, hint: "改过的几块都去掉自己的值，重新跟这块模拟屏幕" }] : [] };
+    const name = known ? templateName(now.device) : now.device;
+    const why = `照「${name}」，改过：${over.map((b) => SLOT_LABEL[b] ?? b).join("、")}`;
+    if (over.length) tree.unshift(customNode(why), { id: RESET_DEVICE, label: `都跟「${name}」`, hint: "改过的几块都去掉自己的值，重新跟这块模拟屏幕" });
+    return headerPicker("device", over.length ? CUSTOM : name, known && !over.length ? `${DEVICE_PICK}${now.device}` : null, tree,
+      over.length ? why : known ? DEVICES.find((d) => d.id === now.device)!.note : "这个程序不认识的模拟屏幕（跟屏幕的几块照「不模拟」画）");
   }
-  /** 模板填的一块一格：第一档「跟模板（模板现在的值）」，选别的 = 这一块写自己的值。 */
+  /** 环境：环境预设。管光照、环境两格（另外推荐一套选中色，归主题色那一节）。 */
+  const ENV_CELLS = ["lighting", "environment"] as const;
+  function envPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
+    const t = templateOf(stored), byTemplate = t?.look.environment_preset, own = stored.environment_preset, over = ownCells(stored, ENV_CELLS), use = own ?? byTemplate;
+    const follow: InteractionPickerNode = { id: ENV_FOLLOW, label: byTemplate !== undefined ? `跟画风（${environmentName(byTemplate)}）` : "跟画风（不用环境预设）", hint: "不写自己的：照画风点名的，画风改了跟着变" };
+    const tree: InteractionPickerNode[] = [follow, ...ENVIRONMENTS.map((e) => ({ id: `${ENV_PICK}${e.id}`, label: e.name, hint: e.note })),
+      ...(own !== undefined && !ENVIRONMENTS.some((e) => e.id === own) ? [{ id: `${ENV_PICK}${own}`, label: own, disabled: "这个程序不认识的环境预设" }] : [])];
+    const name = use !== undefined ? environmentName(use) : "不用环境预设", why = `照「${name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}`;
+    if (over.length) tree.unshift(customNode(why), { id: RESET_ENV, label: `都跟「${name}」`, hint: "光照、环境去掉自己的值，重新跟环境预设" });
+    return headerPicker("environment_preset", over.length ? CUSTOM : name, over.length ? null : own !== undefined ? `${ENV_PICK}${own}` : ENV_FOLLOW, tree, over.length ? why : name);
+  }
+  /** 渲染：还没有渲染预设（第一版只有「跟画风 / 自定义」，user 12-15）；管表面、线、抖动。 */
+  const RENDER_CELLS = ["surface", "line", "color"] as const;
+  function renderPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
+    const t = templateOf(stored), over = ownCells(stored, RENDER_CELLS);
+    if (!t) return headerPicker("render", CUSTOM, null, [customNode("这一份不跟画风模板：表面、线、抖动都是文件里写的")], "这一份不跟画风模板");
+    const why = `照「${t.name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}`;
+    const tree: InteractionPickerNode[] = over.length ? [customNode(why), { id: RESET_RENDER, label: `都跟画风「${t.name}」`, hint: "表面、线、抖动去掉自己的值，重新跟画风" }]
+      : [{ id: RENDER_FOLLOW, label: `跟画风（${t.name}）`, hint: "表面、线、抖动照画风写的" }];
+    return headerPicker("render", over.length ? CUSTOM : `跟画风（${t.name}）`, over.length ? null : RENDER_FOLLOW, tree, over.length ? why : "表面、线、抖动照画风写的");
+  }
+  /** 主题色：主题色预设（选中的那一套）。没点名 = 跟环境推荐的那一套（user 12-15「主题色跟画风然后环境里面有自己的默认主题色」）。 */
+  function themePicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
+    const t = templateOf(stored), byTemplate = t?.look.theme_preset, own = stored.theme_preset, over = ownCells(stored, ["marks"]);
+    const env = stored.environment_preset ?? t?.look.environment_preset, envMarks = env !== undefined ? environmentFill(env)?.marks : undefined;
+    const envName = envMarks ? themeOf(envMarks)?.name ?? "环境推荐的" : "画风写的";
+    const follow: InteractionPickerNode = byTemplate !== undefined
+      ? { id: THEME_FOLLOW, label: `跟画风（${themeName(byTemplate)}）`, hint: "照画风点名的主题色" }
+      : { id: THEME_FOLLOW, label: `跟环境（${envName}）`, hint: "照环境预设推荐的那一套；换了环境跟着换" };
+    const tree: InteractionPickerNode[] = [follow, ...THEMES.map((x) => ({ id: `${THEME_PICK}${x.id}`, label: x.name, hint: x.note })),
+      ...(own !== undefined && !THEMES.some((x) => x.id === own) ? [{ id: `${THEME_PICK}${own}`, label: own, disabled: "这个程序不认识的主题色" }] : [])];
+    const name = own !== undefined ? themeName(own) : follow.label;
+    if (over.length) tree.unshift(customNode("选中的那一套是文件里写的"), { id: RESET_THEME, label: "去掉自己写的选中色", hint: "选中的那一套重新跟主题色预设" });
+    return headerPicker("theme_preset", over.length ? CUSTOM : name, over.length ? null : own !== undefined ? `${THEME_PICK}${own}` : THEME_FOLLOW, tree, name);
+  }
+  /** 模板填的一块一格：第一档「跟屏幕（屏幕现在的值）」，选别的 = 这一块写自己的值。 */
   function blockField(stored: StoredLook, block: string) {
     const now = fillTemplate(stored).filled, f = BLOCK_FIELDS.find((x) => x.block === block)!, fill = deviceFill(now.device) ?? NO_DEVICE;
     const mine = (stored as unknown as Record<string, unknown>)[f.block], cur = mine !== undefined ? blockChoiceOf(f, mine) : FOLLOW;
-    const byTemplate = (now as unknown as Record<string, unknown>)[f.block];   // 画风模板写了这一块（像素描边写了像素多大）= 跟模板的值
-    const follow = byTemplate !== undefined
-      ? { id: FOLLOW, label: `跟画风模板（${describeBlock(f, byTemplate)}）`, hint: "不写自己的值：照画风模板写的，模板改了跟着变" }
-      : { id: FOLLOW, label: `跟屏幕（${describeBlock(f, fill[f.block])}）`, hint: "不写自己的值：照模拟屏幕表里这台机器的，表改了跟着变" };
+    const follow = { id: FOLLOW, label: `跟屏幕（${describeBlock(f, (fill as unknown as Record<string, unknown>)[f.block] ?? null)}）`, hint: "不写自己的值：照模拟屏幕表里这台机器的，表改了跟着变" };
     return { group: VIEW_SETTINGS_GROUP, key: `${BLOCK_KEY}${f.block}`, def: choiceDef(f.label, [follow, ...f.choices], cur), value: cur };
-  }
-  /** 环境预设一格：第一档「跟画风模板」（模板写的那个，或者模板没写 = 光照、环境、选中的那一套照模板）；选一个 = 这三格都去掉自己的值、跟它。 */
-  function envPresetField(stored: StoredLook) {
-    const t = stored.preset !== undefined ? lookTemplate(stored.preset) : null, byTemplate = t?.look.environment_preset;
-    const follow = { id: FOLLOW, label: byTemplate !== undefined ? `跟画风模板（${environmentName(byTemplate)}）` : "跟画风模板（不用环境预设）", hint: "不写自己的：照画风模板的，模板改了跟着变" };
-    const own = stored.environment_preset, cur = own ?? FOLLOW;
-    const values = [follow, ...ENVIRONMENTS.map((e) => ({ id: e.id, label: e.name, hint: e.note })), ...(own !== undefined && !ENVIRONMENTS.some((e) => e.id === own) ? [{ id: own, label: own, disabled: "这个程序不认识的环境预设" }] : [])];
-    return { group: VIEW_SETTINGS_GROUP, key: ENV_PRESET_KEY, def: choiceDef("环境预设", values, cur), value: cur };
   }
   function axisField(now: FilledLook, a: (typeof AXES)[number]) {
     const cs = axisChoices(a.id), k = JSON.stringify(axisValue(now, a.id)), cur = cs.find((c) => JSON.stringify(c.value) === k)?.id ?? OTHER_CHOICE;
@@ -261,7 +285,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.map(said).filter(Boolean))].join(" · ") } };
   }
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
-   *  常露 = 画风、模拟屏幕、没照着画的；折着 = 环境、渲染（叠加层 表面 显示贴图｜▸线）、屏幕（分辨率｜▸颜色｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、主题色、存成我的。抽屉 = 能折的小话题（2026-12-15）。
+   *  常露 = 画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光照 环境）、渲染（叠加层 表面 显示贴图 抖动｜▸线）、
+   *  屏幕（分辨率 全屏｜▸颜色：几档 色板｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、调色（色阶量化曲线）、主题色（本机的选中色）、存成我的。抽屉 = 能折的小话题。
    *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
   /** 配色（反射屏才有）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
   function paletteFields(stored: StoredLook): InteractionSection["fields"] {
@@ -330,40 +355,48 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   }
   function renderPage(): InteractionSection[] {
     const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
-    const out: InteractionSection[] = [lookPicker(stored), templateSection(stored)];
+    // 常露的只有画风（2026-12-15，屏幕和画风工单第 74 件）：环境、渲染、屏幕、主题色各自的预设在各节标题行右边，折着也看得见（user「最好是展开前，就是比如环境右边是一个下拉」）。
+    const out: InteractionSection[] = [lookPicker(stored)];
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
-    // 主题色：专门改颜色的一节（user 12-10「选中色这个其实就是一个专门编辑色彩的选项…你先把ui框架搭好」）。现在只有选中色。
-    const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
+    const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
+    // 环境：环境预设 → 光照、环境
+    out.push(folded("environment", "环境", [axis("lighting"), axis("environment")], { picker: envPicker(stored) }));
+    // 渲染：表面、显示贴图、抖动（怎么画；user 12-15「抖动确实不是屏幕管的，屏幕只管能画什么，不管怎么画」）｜▸线。叠加层是视图的开关，不归预设。
     const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
     const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
     const es = now.line.edge_style;
     const lineColor: InteractionSection["fields"] = es.kind === "line_art" && now.line.edges !== "none"   // 线稿的颜色（2026-12-15）：轮廓和结构线一个颜色
       ? [{ group: VIEW_SETTINGS_GROUP, key: LINE_COLOR_KEY, def: { kind: "color", label: "线的颜色", def: es.color ?? LINE_ART_BEFORE_2_14, scope: "doc" } as OptionDef, value: es.color ?? LINE_ART_BEFORE_2_14 }] : [];
-    // 环境从渲染里拆出来（user 12-15「环境从渲染里面拆出来」）：环境预设 + 它填的光照、环境两条轴；选中的那一套在「主题色」那一节
-    out.push(folded("environment", "环境", [envPresetField(stored), axisField(now, AXES.find((a) => a.id === "lighting")!), axisField(now, AXES.find((a) => a.id === "environment")!)]));
-    // 先后 = 显著性和知名度（user 12-15「应该是按照显著性和知名度重排吧」）；线的三格收进一个抽屉（user 12-15「其他的你也可以收一下」）
-    const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
     const lineFields: InteractionSection["fields"] = [axis("edges"), axis("edge_style"), ...lineColor];
-    const render = folded("render", "渲染", [showOverlays, axis("surface"), showTextures, ...lineFields]);
-    out.push({ ...render, fields: render.fold!.open ? [showOverlays, axis("surface"), showTextures] : [] });
+    const renderFields = [showOverlays, axis("surface"), showTextures, ditherField(now)];
+    const render = folded("render", "渲染", [...renderFields, ...lineFields], { picker: renderPicker(stored) });
+    out.push({ ...render, fields: render.fold!.open ? renderFields : [] });
     if (render.fold!.open) out.push({ ...folded("render-line", "线", lineFields), sub: true });
-    // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）。
-    // 分辨率常露（最常调、最有名）；颜色、塑料壳、效果各一个抽屉、默认折着，先后 = 显著性和知名度（user 12-15「应该是按照显著性和知名度重排吧」「就是壳的效果一个抽屉」「其他的你也可以收一下」）。
-    const pixelFields: InteractionSection["fields"] = [pixelField(stored), ...pixelSizeFields(stored), ...charFields(stored)];
+    // 屏幕 = 一块屏能画什么（user 12-10「不管是壳还是发色数都是一块屏」）：模拟屏幕在标题行；分辨率、全屏常露；颜色（几档、色板）、塑料壳、效果各一个抽屉。
+    const pixelFields: InteractionSection["fields"] = [pixelField(stored), ...pixelSizeFields(stored), ...charFields(stored),
+      ...(now.device !== "none" ? [{ group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene) }] : [])];   // 全屏：和画风正交，存在视图的另一格
     const pixelMine = pixelMineNow();
     const savePixelDrawer = { ...folded("screen-save-pixel", "存成我的分辨率", [{ group: VIEW_SETTINGS_GROUP, key: PIXEL_NAME_KEY, def: { kind: "text", label: "名字", placeholder: freePixelName() } as unknown as OptionDef, value: pixelName }],
       { items: [{ id: PIXEL_SAVE, label: "存成我的分辨率", hint: "把现在的分辨率（宽、高、像素的高宽比）存进这一份文件（同名的换掉）" },
         ...(pixelMine >= 0 ? [{ id: `${PIXEL_DELETE}${pixelMine}`, label: `删掉「${pixelPresets()[pixelMine]!.name}」`, icon: "trash-can", hint: "从「我存的」里删掉现在这一份（画面不变）" }] : [])] }), sub: true as const };
     const drawers: readonly (readonly [string, string, InteractionSection["fields"]])[] = [
-      ["screen-color", "颜色", [blockField(stored, "tones"), axis("palette"), ditherField(now)]],
+      ["screen-color", "颜色", [blockField(stored, "tones"), blockField(stored, "palette")]],
       ["screen-shell", "塑料壳", [blockField(stored, "shell")]],
       ["screen-effects", "效果", [...["bloom", "ghost_seconds", "vignette", "panel", "cell"].map((b) => blockField(stored, b)), ...paletteFields(stored)]],
     ];
-    const screen = folded("screen", "屏幕", [...pixelFields, ...drawers.flatMap((d) => d[2])]);
+    const screen = folded("screen", "屏幕", [...pixelFields, ...drawers.flatMap((d) => d[2])], { picker: screenPicker(stored) });
     out.push({ ...screen, fields: screen.fold!.open ? pixelFields : [] });
     if (screen.fold!.open) { out.push(savePixelDrawer); for (const [id, title, fields] of drawers) out.push({ ...folded(id, title, fields), sub: true }); }
-    out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
-      { note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null }));
+    // 调色（2026-12-15，user「开一个新的调色，以后对应 post processing 之类的东西。现在先屎山」）：色阶量化曲线 + 这一屏的推荐值。不进任何预设（视图的 quant_curve）。只在量化的时候有。
+    const curve = curveField(stored);
+    if (curve.length) {
+      const sug = d.suggestedCurve?.() ?? null;
+      out.push(folded("grade", "调色", curve, { note: sug !== null ? `这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）` : null }));
+    }
+    // 主题色：主题色预设（选中的那一套）在标题行；本机的选中色是用户偏好，盖在最上面（user 12-15「本机是用户偏好覆盖」）。
+    const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
+    out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: accent }],
+      { picker: themePicker(stored), note: now.marks.keep ? "这一套是画风自己的一部分，本机的选中色不换它" : null }));
     const mineNow = presets().findIndex((p) => sameValue(p.look, stored));
     const save = folded("save", "存成我的", [{ group: VIEW_SETTINGS_GROUP, key: NAME_KEY, def: { kind: "text", label: "名字", placeholder: freeName() }, value: presetName }],
       { items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" },
@@ -400,6 +433,22 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (id === PIXEL_SAVE) { savePixel(); return true; }
       if (id.startsWith(PIXEL_DELETE)) { deletePixel(Number(id.slice(PIXEL_DELETE.length))); return true; }
       if (id === RESET_DEVICE) { setLook(followDevice(look())); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
+      if (id === ENV_FOLLOW || id.startsWith(ENV_PICK) || id === RESET_ENV) {   // 环境预设：光照、环境都去掉自己的值；跟画风 = 名字也去掉；都跟 = 名字不动
+        const o: Record<string, unknown> = { ...look() }, env = id.startsWith(ENV_PICK) ? id.slice(ENV_PICK.length) : null;
+        for (const k of ENV_CELLS) delete o[k];
+        if (id === ENV_FOLLOW) delete o.environment_preset; else if (env !== null) { if (!ENVIRONMENTS.some((e) => e.id === env)) return true; o.environment_preset = env; }
+        setLook(o as unknown as StoredLook);
+        say(id === ENV_FOLLOW ? "环境预设：跟画风" : env !== null ? `环境预设：${environmentName(env)}` : "环境：都跟环境预设"); return true;
+      }
+      if (id === THEME_FOLLOW || id.startsWith(THEME_PICK) || id === RESET_THEME) {   // 主题色预设：选中的那一套去掉自己的值；跟 = 名字也去掉
+        const o: Record<string, unknown> = { ...look() }, th = id.startsWith(THEME_PICK) ? id.slice(THEME_PICK.length) : null;
+        delete o.marks;
+        if (id === THEME_FOLLOW) delete o.theme_preset; else if (th !== null) { if (!THEMES.some((x) => x.id === th)) return true; o.theme_preset = th; }
+        setLook(o as unknown as StoredLook);
+        say(id === THEME_FOLLOW ? "主题色：跟画风 / 环境" : th !== null ? `主题色：${themeName(th)}` : "主题色：去掉自己写的选中色"); return true;
+      }
+      if (id === RESET_RENDER) { const o: Record<string, unknown> = { ...look() }; for (const k of RENDER_CELLS) delete o[k]; setLook(o as unknown as StoredLook); say("渲染：都跟画风"); return true; }
+      if (id === RENDER_FOLLOW || id === SECTION_CUSTOM || id.startsWith("device.group.")) return true;   // 已经是它 / 灰着 / 分类：点了不做事
       if (id.startsWith(VIEW_SETTINGS_FOLD)) { const k = id.slice(VIEW_SETTINGS_FOLD.length); if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); return true; }
       if (id.startsWith("look.group:") || id === "look.mine.none") return true;   // 小标题、「还没有」：点了不做事
       if (UNIT_ITEMS.some((u) => u.id === id)) { say(`${UNIT_ITEMS.find((u) => u.id === id)!.label}：${NOT_YET}`); return true; }
@@ -475,12 +524,6 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         const d = DITHER_CHOICES.find((x) => x.id === value);
         if (d) { setLook({ ...look(), color: { ...filled().color, dither: d.id as FilledLook["color"]["dither"] } }); say(`抖动：${d.label}`); }
         return true;
-      }
-      if (key === ENV_PRESET_KEY && typeof value === "string") {   // 换环境预设：光照、环境、选中的那一套都去掉自己的值、跟它；跟画风模板 = 名字也去掉
-        const o: Record<string, unknown> = { ...look() };
-        for (const b of ENV_BLOCKS) delete o[b];
-        if (value === FOLLOW) delete o.environment_preset; else if (ENVIRONMENTS.some((e) => e.id === value)) o.environment_preset = value; else return true;
-        setLook(o as unknown as StoredLook); say(value === FOLLOW ? "环境预设：跟画风模板" : `环境预设：${environmentName(value)}`); return true;
       }
       if (key.startsWith(AXIS_KEY)) {   // 前一半的一条轴：换成那一档的值、写进文件（这一格从此不跟画风模板，画风那一格变「自定义」）
         const a = AXES.find((x) => x.id === key.slice(AXIS_KEY.length)), c = a ? axisChoices(a.id).find((x) => x.id === value) : undefined;

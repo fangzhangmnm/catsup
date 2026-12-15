@@ -403,6 +403,7 @@ export interface InteractionSection {
   readonly icon?: string;
   /** 小标题后面的小图标，各带一句提示（修改器的作用域；2026-12-07 修改器工单第 7 刀）。 */
   readonly marks?: readonly { readonly icon: string; readonly hint: string }[];
+  /** 选择器。能折的一节（fold）带选择器 = 这一节的预设，画在标题行右边、折着也看得见（2026-12-15 屏幕和画风工单第 74 件）；label 空 = 不写标签。 */
   readonly picker?: InteractionPicker;
   /** 选择器和几格排成一排（2026-12-15 视图设置「模拟屏幕、全屏……放一排」）；不写 = 一格一行。 */
   readonly inline?: true;
