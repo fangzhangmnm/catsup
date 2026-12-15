@@ -53,6 +53,8 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     lighting: P.lighting, environment: pixelSky("pixel_cloud_sea", "#8496b8"), marks: WARM_ORANGE_MARKS } },
   { id: "pixel_ocean", name: "深蓝的海路（像素）", note: "像素掌机年代的海路那种：深蓝、开阔；天和启程的草原一样，海面是两层光纹（浅线 + 很弱的减淡），像水底的焦散；平光；网格浅一档的蓝、选中暖橙（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_ocean", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
+  { id: "pixel_ocean_waves", name: "深蓝的海路 · 波浪（像素，对比）", note: "和深蓝的海路同一片海，海面换成照宝可梦重来的连续水纹：一格一道弯的斜边、线宽；对比用（user 12-15「波浪抢救一下」）", fill: {
+    lighting: P.lighting, environment: pixelSky("pixel_ocean_waves", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
   { id: "pixel_y2k_silver", name: "Y2K 银白（像素）", note: "两千年代中期双屏掌机开机画面那种：白到银蓝的天、地平线一道白光、淡银灰的地面；平光；网格是深一档的银蓝、选中亮天蓝（tentative）", fill: {
     lighting: P.lighting, environment: pixelSky("pixel_y2k_silver", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
   // ---- 2026-12-15 从各个画风的叶子收来的（屏幕和画风工单第 61 件；user「把其他画风的环境也收成环境预设」）----

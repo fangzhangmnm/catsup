@@ -172,22 +172,25 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string): EnvRecipe => ({
       return c;
     }
     // 海面的花纹：海面上按 size / 16 一格取整（mode 7 那种平面贴图：跟着透视走、最近邻取样）
-    // mipmap：一个像素在海面上盖住一块（fwG），在这块里按格取 n × n 个点平均（n 跟着盖住几格涨，最多 6）；
-    // 近处 n = 1 = 原样，远处平滑地过渡到底色和线按比例混出来的颜色，不再有硬边、不碎成噪点（user 12-15「不能mipmap吗」）。
+    // mipmap：一个像素在海面上盖住一块（fwG），在这块里按格取 n × n 个点（n 跟着盖住几格涨，最多 6），数一数每种颜色各占几成，
+    // 再用 4×4 的有序抖动（Bayer）按比例挑一种——一个像素永远是色板里的一格，不混出中间色（user 12-15「不能mipmap吗」「Mipmap不应该越狱色板哦」）。
     vec2 g = gAll, fp = fwG / ${(size / 16).toFixed(5)};                          // 盖住几格（海面上的像素格）
     int n = int(clamp(ceil(max(fp.x, fp.y)), 1.0, 6.0));
-    vec3 acc = vec3(0.0);
+    int cnt0 = 0, cnt1 = 0, cnt2 = 0, cnt3 = 0, cnt4 = 0;
     for (int jy = 0; jy < 6; jy++) { if (jy >= n) break;
       for (int jx = 0; jx < 6; jx++) { if (jx >= n) break;
         vec2 jit = vec2(h2(g + vec2(float(jx), float(jy))), h2(g.yx + vec2(float(jy), float(jx)) + 3.1));
         vec2 gs = g + (n == 1 ? vec2(0.0) : (vec2(float(jx), float(jy)) + jit) / float(n) - 0.5) * fwG;
         int w = wave(ivec2(floor(gs / ${(size / 16).toFixed(5)})));
-        vec3 cs = c;
-        if (w == 2) cs = rgb(232, 244, 255); else if (w == 1) cs = rgb(120, 168, 248); else if (w == 3) cs = c * 0.86; else if (w == 4) cs = mix(c, rgb(120, 168, 248), 0.3);
-        acc += cs;
+        if (w == 1) cnt1++; else if (w == 2) cnt2++; else if (w == 3) cnt3++; else if (w == 4) cnt4++; else cnt0++;
       }
     }
-    c = acc / float(n * n);
+    ivec2 bp = ivec2(gl_FragCoord.xy) & 3;                                         // 4×4 Bayer 阈值
+    int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+    float t = (float(bayer[bp.y * 4 + bp.x]) + 0.5) / 16.0 * float(n * n);
+    int pick = 0;
+    if (t < float(cnt1)) pick = 1; else if (t < float(cnt1 + cnt2)) pick = 2; else if (t < float(cnt1 + cnt2 + cnt3)) pick = 3; else if (t < float(cnt1 + cnt2 + cnt3 + cnt4)) pick = 4;
+    if (pick == 2) c = rgb(232, 244, 255); else if (pick == 1) c = rgb(120, 168, 248); else if (pick == 3) c = c * 0.86; else if (pick == 4) c = mix(c, rgb(120, 168, 248), 0.3);
     return c;
   }`,
 });
@@ -232,3 +235,6 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
     }` });
 /** 深蓝的海路的海面：两层 Voronoi 的光纹（user 12-15「波浪果然不行，但光纹能撑得住」；之前试过两层连续水纹、线宽 2 格，看上去凹凸不平）。 */
 export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0);
+/** 对比用：同一片海，海面换成照宝可梦重来的连续水纹——一个 16×16 的方框里只有一道斜边（线距 16），边是一整个 S（沿对角线的波长 32），弯 2.5、线宽 2.5
+ *  （user 12-15「波浪抢救一下，你的间距不对，就是一个方框只有一个斜边，然后变成曲边，然后做的蛮宽的」）。 */
+export const PIXEL_OCEAN_WAVES: EnvRecipe = oceanRecipe(oceanWaveLayers([{ A: 2.5, lambda: 32, P: 16, width: 2.5, ink: 1 }]), 1.0, "envPixelOceanWaves");

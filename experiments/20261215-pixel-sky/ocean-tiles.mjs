@@ -38,6 +38,8 @@ export const VARIANTS = (process.env.ONLY ? (v) => v.filter((x) => process.env.O
     { A: 4, lambda: 40, P: 12, width: w, ink: 1 },
     { A: 5, lambda: 52, P: 17, phase: 6.5, width: w, ink: 3 },
   ]), 1.0]),
+  // 照宝可梦的海重来：一个 16×16 的方框里只有一道斜边（线距 16 = 一格），边是一整个 S（沿对角线的波长 32 = 走完一个方框），线宽 2～3 格
+  ...[[2, 2], [2.5, 2.5], [3, 3], [2, 3]].map(([A, w], i) => [`ocean_p${i + 1}`, oceanWaveLayers([{ A, lambda: 32, P: 16, width: w, ink: 1 }]), 1.0]),
   ["ocean_v1", voronoi(9, 12, 0.5), 1.0],
   ["ocean_v2", voronoi(12, 16, 0.5), 1.5],
 ]);
