@@ -168,9 +168,6 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 /* 第一级做成页签（.wbe-tree-select--tabs；0.9.3，Claude Opus 5.5）：顶上一排页签（.wbe-tabs 那一件），下面一层装这一页的行 */
 .wbe-tree-select--tabs { min-width: 260px; }
 .wbe-tree-select--tabs > .wbe-tabs { position: sticky; top: 0; z-index: 1; background: inherit; }
-/* 下拉里页签不截字：弹层照几格页签的字撑宽（页签条平时放不下省略号，这里宁可弹层宽一点） */
-.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab { flex: 1 0 auto; min-width: auto; padding: 4px 8px; }
-.wbe-tree-select--tabs > .wbe-tabs .wbe-tab-label { overflow: visible; text-overflow: clip; }
 
 /* ── 页签条（.wbe-tabs；0.4.0，Claude Opus 5.5）：一排平分的格子，图标在上、小字在下，没有边框，选中的一块底色；永远一排，字放不下省略号；一格点击高度 ≥ 44 px ── */
 .wbe-tabs { display: flex; gap: 2px; padding: 2px 2px 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
@@ -180,6 +177,13 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .wbe-tab-icon { display: block; line-height: 0; }
 .wbe-tab-icon svg { width: 18px; height: 18px; display: block; }
 .wbe-tab.on { color: var(--accent, var(--ink)); background: var(--accent-soft, var(--bg-soft)); }
+/* 放不下收进「»」（.wbe-tabs--more；0.9.5）：页签照字的宽度排、不平分、不截字，藏起来的不占地方；不横着滚 */
+.wbe-tabs--more { overflow: hidden; min-width: 0; }
+.wbe-tabs--more > .wbe-tab { flex: none; min-width: auto; padding: 4px 8px; }
+.wbe-tabs--more > .wbe-tab .wbe-tab-label { overflow: visible; text-overflow: clip; }
+.wbe-tabs--more > .wbe-tab[hidden], .wbe-tabs-more[hidden] { display: none; }
+.wbe-tabs-more { flex: none; align-self: center; margin-left: auto; border: 0; background: none; color: var(--ink-soft); font: inherit; padding: 2px 8px; border-radius: 6px; cursor: pointer; }
+.wbe-tabs-more:hover { background: var(--bg-soft); }
 .wbe-tab:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: -2px; }
 
 /* ── 面板外壳（.wbe-panel；0.4.0）：遮罩 + 卡片（标题 / 页签条 / 能滚的一层 / 底下一排钮），层级 = 宿主的 --z-modal ── */

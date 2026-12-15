@@ -627,15 +627,19 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .float-grip-handle { flex: none; width: 10px; height: 16px; margin: 0 4px 0 6px; color: var(--muted); cursor: var(--cur-grab, grab);
   background-image: radial-gradient(circle, currentColor 1.3px, transparent 1.6px); background-size: 5px 5.33px; background-position: 0 0; }
 .float-head:active .float-grip-handle { cursor: var(--cur-grabbing, grabbing); }
-/* 页签的样子 = 真的 tab（user 12-10「能不能做成tab的那种样式」）：选中的那一个上面两角圆、有边，底边压住标题栏的分隔线、和下面的内容连成一片；没选中的平着、只有字。 */
-.float-tabs { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: flex-end; gap: 0; overflow: hidden; margin-bottom: -1px; }
-.float-tab { flex: none; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-title); padding: 5px 12px 6px; border-radius: 8px 8px 0 0; cursor: var(--cur-arrow, pointer); white-space: nowrap; position: relative; }
-.float-tab:hover:not(.is-on) { color: var(--ink, inherit); }
-.float-tab.is-on { color: var(--ink, inherit); font-weight: 600; background: var(--panel, #fff); border-color: var(--line, #ddd); }
-.float-tab[hidden] { display: none; }
-.float-tabs-more { flex: none; align-self: center; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; padding: 2px 6px; border-radius: 6px; cursor: var(--cur-arrow, pointer); }
-.float-tabs-more:hover { background: var(--menu-hover); }
-.float-tabs-more[hidden] { display: none; }
+/* 页签的样子 = 真的 tab（user 12-10「能不能做成tab的那种样式」）：选中的那一个上面两角圆、有边，底边压住分隔线、和下面的内容连成一片；没选中的平着、只有字。
+   浮窗标题栏的页签和下拉第一级的页签（零件库 .wbe-tree-select--tabs）是同一个零件库的页签条（tab-strip，带「»」），样子也只有这一份
+   （2026-12-14 user「tab是不是太高了一点，以及要不要参考我们家做成一样的tab画风」「是不是可以共享一些深模块」）。不照零件库页签条的 44 px。 */
+.float-head .float-tabs { flex: 1 1 auto; align-self: stretch; padding: 0; gap: 0; margin: 0 0 -1px; border-bottom: 0; align-items: flex-end; }
+.popup-menu.wbe-tree-select--tabs { padding-top: 0; }
+.popup-menu.wbe-tree-select--tabs > .wbe-tabs { margin: 0 -4px 4px; padding: 6px 8px 0; gap: 0; align-items: flex-end; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line, #ddd);
+  background: color-mix(in srgb, var(--panel, #fff) 93%, var(--ink, #000)); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tab { flex: none; min-height: 0; min-width: auto; gap: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
+  background: none; color: var(--muted); font: inherit; font-size: var(--fs-title); padding: 5px 12px 6px; white-space: nowrap; cursor: var(--cur-arrow, pointer); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tab:hover:not(.on) { color: var(--ink, inherit); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tab.on { color: var(--ink, inherit); font-weight: 600; background: var(--panel, #fff); border-color: var(--line, #ddd); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tabs-more { color: var(--muted); font-size: 14px; padding: 2px 6px; cursor: var(--cur-arrow, pointer); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tabs-more:hover { background: var(--menu-hover); }
 /* 视图设置里能折的一节的标题（2026-12-10）：▸ / ▾ + 标题 + 折着时的值；没有框、没有底色（user 12-10「这个没必要专门一个框吧，标签和箭头应该能懂」）。
    悬停只在有鼠标的设备上让箭头变深；焦点框只在用键盘时出。 */
 .object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--ink, inherit); text-align: left; padding: 2px 0; cursor: var(--cur-arrow, pointer); min-width: 0; -webkit-tap-highlight-color: transparent; }
@@ -939,15 +943,6 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .wbe-tree-name, .wbe-tree-rename { font-size: var(--fs-body); }
 .wbe-row-label { font-size: var(--fs-body); }
 .wbe-row-note { font-size: var(--fs-small); line-height: var(--lh-text); }
-/* 下拉第一级的页签（零件库 .wbe-tree-select--tabs）照浮窗标题栏的页签画（.float-tab）：一条带底色的页签头，选中的那一格上面两角圆、有边、和下面的行连成一片；
-   不照零件库页签条的 44 px，一格和标题栏的页签一样高（user 12-14「tab是不是太高了一点，以及要不要参考我们家做成一样的tab画风」） */
-.popup-menu.wbe-tree-select--tabs { padding-top: 0; }
-.popup-menu.wbe-tree-select--tabs > .wbe-tabs { margin: 0 -4px 4px; padding: 6px 8px 0; gap: 0; align-items: flex-end; border-bottom: 1px solid var(--line, #ddd);
-  background: color-mix(in srgb, var(--panel, #fff) 93%, var(--ink, #000)); }
-.popup-menu.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab { flex: none; min-height: 0; margin-bottom: -1px; padding: 5px 12px 6px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
-  background: none; color: var(--muted); font-size: var(--fs-title); }
-.popup-menu.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab:hover:not(.on) { color: var(--ink, inherit); }
-.popup-menu.wbe-tree-select--tabs > .wbe-tabs > .wbe-tab.on { color: var(--ink, inherit); font-weight: 600; background: var(--panel, #fff); border-color: var(--line, #ddd); }
 
 /* 属性面板 = 一个一个的块（照 Unity 的 Inspector；2026-12-10 user「按照一个json块编辑器的思路做」）：标题行（折叠、图标、名字 | 勾选框、⋯），下面一个键一行（标签 | 控件撑满）。 */
 .inspector-head { display: flex; align-items: center; gap: 4px; min-height: var(--row-h); font-size: var(--fs-body); color: var(--ink); font-weight: 600; }

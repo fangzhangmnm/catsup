@@ -4,7 +4,7 @@
 // 本文件只多三样：标题栏 + 关闭钮、第一次开的默认位置（挨着钮）、位置记在哪（调用方给 store）。
 // 刷新：调用方每次界面刷新都可以叫 refresh()——只在菜单内容真的变了时才重画；下拉层开着时不重画（不把正在用的下拉抽掉）；页签变了（某页出现 / 消失）就整个重挂。
 import { mountMenuPanel, openPopupMenu, type MenuPanelHandle, type PopupMenuOpts } from "./popup-menu.ts";
-import { firstSpot, registerFloatingWindow, type FloatingWindowHandle, type PanelPos } from "./float-host.ts";
+import { createTabStrip, firstSpot, registerFloatingWindow, type FloatingWindowHandle, type PanelPos } from "./float-host.ts";
 import { choiceLayerOpen } from "./choice-layer.ts";
 
 /** 第一次开想摆在哪：start / end = 在钮下面、左 / 右对齐；beside = 在它（一整列挂件）的左边、after = 在它的右边，都顶对齐——不盖住它。那里已经有开着的窗 = 挪开（float-host 的 firstSpot）。 */
@@ -81,38 +81,22 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
   // 有页签的窗：把手 + 页签条（「»」在条的末尾）；没有页签的窗照旧一行字
   const handle = tt ? document.createElement("span") : null;
   if (handle) { handle.className = "float-grip-handle"; handle.title = "拖这里挪窗"; handle.setAttribute("aria-hidden", "true"); }
-  const strip = document.createElement("div"); strip.className = "float-tabs"; strip.setAttribute("role", "tablist");
-  const more = document.createElement("button"); more.type = "button"; more.className = "float-tabs-more"; more.textContent = "»"; more.title = "别的几页"; more.setAttribute("aria-label", "别的几页"); more.hidden = true;
-  let tabs: readonly FloatTab[] = [], current = "", tabsKey = "";
-  const fits = (): boolean => strip.scrollWidth <= strip.clientWidth + 1;
-  /** 放得下几个露几个：先全露，放不下从末尾往前藏（现在那一页不藏），藏了的进「»」。 */
-  const layoutTabs = (): void => {
-    if (!tt || !strip.isConnected || el.hidden) return;
-    const els = [...strip.querySelectorAll<HTMLElement>(".float-tab")];
-    for (const t of els) t.hidden = false;
-    more.hidden = true;
-    if (fits()) return;
-    more.hidden = false;
-    for (let i = els.length - 1; i >= 0 && !fits(); i--) if (els[i]!.dataset.tab !== current) els[i]!.hidden = true;
-  };
-  if (tt) {
-    strip.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLElement>(".float-tab"); if (b && b.dataset.tab !== current) tt.pick(b.dataset.tab!); });
-    more.addEventListener("click", () => {
-      const hidden = new Set([...strip.querySelectorAll<HTMLElement>(".float-tab[hidden]")].map((b) => b.dataset.tab!));
-      openPopupMenu<string>({ anchor: more, align: "end", items: () => tabs.filter((t) => hidden.has(t.id)).map((t) => ({ id: t.id, label: t.label })), onPick: (id) => tt.pick(id) });
-    });
-    strip.append(more);
-  }
+  // 页签条 = 界面零件库的 tab-strip（0.9.5 起带「»」：照字宽排、放不下从末尾往前藏、现在那一页永远露着、不横着滚）；下拉第一级的页签是同一个（2026-12-14 user「是不是可以共享一些深模块」）。
+  //   样子（真的 tab）在 styles.css「页签（真的 tab）」那一段，和下拉第一级的页签共用。
+  let tabsKey = "";
+  const strip = createTabStrip<string>({ tabs: [], current: "", onPick: (id) => tt?.pick(id), more: { title: "别的几页" } });
+  strip.el.classList.add("float-tabs");
+  const layoutTabs = (): void => { if (tt && !el.hidden) strip.layout(); };
   const close = document.createElement("button"); close.type = "button"; close.className = "float-close"; close.title = "关"; close.setAttribute("aria-label", `关掉「${spec.title}」`); close.textContent = "×";
   const tools = spec.tools ?? [];
-  if (tt) head.append(handle!, strip, ...tools, close); else head.append(title, ...tools, close);
+  if (tt) head.append(handle!, strip.el, ...tools, close); else head.append(title, ...tools, close);
   const body = document.createElement("div"); body.className = `float-body${spec.bodyClass ? ` ${spec.bodyClass}` : ""}`; if (spec.bodyRole) body.setAttribute("role", spec.bodyRole);
   el.append(head, body);
   const grip = spec.resize ? document.createElement("div") : null;
   if (grip) { grip.className = "float-grip"; grip.setAttribute("aria-hidden", "true"); el.append(grip); }
   document.body.appendChild(el);
   const win: FloatingWindowHandle = registerFloatingWindow(el, {
-    id: spec.id, head, ignoreDragOn: (t) => close.contains(t) || !!t.closest?.(".float-tab, .float-tabs-more") || tools.some((b) => b.contains(t)),
+    id: spec.id, head, ignoreDragOn: (t) => close.contains(t) || !!t.closest?.(".wbe-tab, .wbe-tabs-more") || tools.some((b) => b.contains(t)),
     onMove: (pos) => spec.store.set(spec.id, pos),
     onOpenChange: (open) => { if (open) { place(anchor0 ?? el, align0); win.clamp(); layoutTabs(); } spec.onOpenChange?.(open); },   // 露出来的那一下才量得到尺寸、才摆
     ...(spec.resize ? { resize: { grip, min: spec.resize.min } } : {}),
@@ -138,18 +122,12 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
     setTabs(next, cur) {
       const key = JSON.stringify([next, cur]);
       if (key === tabsKey) return;
-      tabsKey = key; tabs = next; current = cur;
-      for (const b of [...strip.querySelectorAll(".float-tab")]) b.remove();
-      for (const t of next) {
-        const b = document.createElement("button"); b.type = "button"; b.className = `float-tab${t.id === cur ? " is-on" : ""}`; b.dataset.tab = t.id; b.setAttribute("role", "tab");
-        b.setAttribute("aria-selected", String(t.id === cur)); b.textContent = t.label; if (t.hint) b.title = t.hint;
-        strip.insertBefore(b, more);
-      }
+      tabsKey = key;
+      strip.update(next.map((t) => ({ id: t.id, label: t.label, ...(t.hint ? { title: t.hint } : {}) })), cur);
       close.setAttribute("aria-label", `关掉「${next.find((t) => t.id === cur)?.label ?? spec.title}」`);
       layoutTabs();
     },
   };
-  if (tt && typeof ResizeObserver !== "undefined") new ResizeObserver(() => layoutTabs()).observe(head);
   return fw;
 }
 

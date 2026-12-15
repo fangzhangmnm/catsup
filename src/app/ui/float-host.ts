@@ -13,6 +13,8 @@
 //      界面零件库只知道开关（0.7.1 起库里没有临时藏窗的口）；第 20 刀头一版在开关之外加的那个样式类拿掉了。
 // 名册：经这个文件登记、加入的窗（③ 要知道现在开着哪几扇、各在哪）。
 import { configureFloatingWindows, joinFloatingWindowStack, registerFloatingWindow as register, type FloatingWindowGuest, type FloatingWindowHandle, type FloatingWindowSpec, type PanelPos } from "@internal/workbench-elements";
+/** 浮窗标题栏上的页签条（零件库 tab-strip，带「»」）从这里转出：浮窗壳要的零件库的东西都经这一个文件（2026-12-14，下拉第一级的页签和浮窗标题栏共用这一份）。 */
+export { createTabStrip } from "@internal/workbench-elements";
 import { firstOpenSpot, type WindowRect } from "./window-placement.ts";
 export type { FloatingWindowHandle, PanelPos } from "@internal/workbench-elements";
 

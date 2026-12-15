@@ -45,7 +45,7 @@ function pickerControl(p: InteractionPicker, cur: SectionsHost): HTMLElement {
   const wrap = document.createElement("label"); wrap.className = "strip-field"; if (p.key) wrap.dataset.field = p.key;
   const lab = document.createElement("span"); lab.className = "strip-label"; lab.textContent = p.label;
   const toItem = (n: InteractionPickerNode): TreeSelectItem => ({ value: n.id, label: n.label, ...(n.short ? { short: n.short } : {}), ...(n.hint ? { hint: n.hint } : {}), ...(n.disabled ? { disabled: n.disabled } : {}), ...(n.children ? { children: n.children.map(toItem) } : {}) });
-  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => cur.act(id), topTabs: true, className: "strip-select cu-select-field view-settings-picker" });
+  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => cur.act(id), topTabs: { moreTitle: "别的几页" }, className: "strip-select cu-select-field view-settings-picker" });
   f.el.title = p.hint ?? p.value;
   wrap.append(lab, f.el);
   return wrap;

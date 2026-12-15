@@ -29,7 +29,7 @@ try {
   await page.keyboard.press("Escape");
   await page.click(".gizmo-object");
   await page.waitForTimeout(250);
-  await page.locator('.float-win[data-win="object"] .float-tab', { hasText: "绘制" }).click();
+  await page.locator('.float-win[data-win="object"] .wbe-tab', { hasText: "绘制" }).click();
   await page.waitForTimeout(250);
   const body = await text('.float-win[data-win="object"]');
   check(body?.includes("image_mapping") === true, `「绘制」那一页：${body?.slice(0, 120)}`);
