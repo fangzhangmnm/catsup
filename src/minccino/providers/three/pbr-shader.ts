@@ -189,6 +189,7 @@ export class PbrMaterials {
   constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly env: EnvSky, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
     const gm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.light, ...this.aoGround, ...ao, ...env.uniforms } });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gm);
+    this.ground.onBeforeRender = (_r: any, _s: any, cam: any) => { this.groundU.uInvVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); };   // 逆矩阵在画的那一刻按当时的相机算：走屏幕那条路时小图那一遍相机带着视口偏移（toLow），在这之前算的会按整块画布铺、地平线对不上（2026-12-15 修）
     this.ground.frustumCulled = false; this.ground.renderOrder = -100; this.ground.visible = false;
   }
   /** 面材质：layers = 涂装车间的表面层（按顺序拼进着色器）。画从面的底色那一段来（第 34 刀起不再按一张图一组材质）。 */
