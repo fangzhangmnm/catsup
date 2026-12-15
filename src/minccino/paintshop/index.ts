@@ -34,7 +34,7 @@ export const SURFACE_PRELUDE = /* glsl */`
 const labSky = (id: string): EnvRecipe => {
   const spec = LAB_SKIES[id] as { name: string; source?: string };
   if (!spec) throw new Error(`实验室取货里没有这个天：${id}`);
-  return { kind: "env", name: spec.name, source: `Shader 实验室 pixel-sky-v0.3.38 · ${id}${spec.source ? ` · ${spec.source}` : ""}`, glsl: "", fn: "", pixel: true, world: spec };
+  return { kind: "env", name: spec.name, source: `Shader 实验室 pixel-sky-v0.3.39 · ${id}${spec.source ? ` · ${spec.source}` : ""}`, glsl: "", fn: "", pixel: true, world: spec };
 };
 
 export const ENV_RECIPES = { "sky_sea": SKY_SEA, "pixel_meadow": PIXEL_MEADOW, "pixel_cloud_sea": PIXEL_CLOUD_SEA, "pixel_y2k_silver": PIXEL_Y2K_SILVER, "pixel_ocean": PIXEL_OCEAN, "pixel_island": PIXEL_ISLAND,
