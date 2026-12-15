@@ -176,8 +176,9 @@ export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = 
 /** 一个天的云长什么样（user 12-15「另外的场景我们加一个可以条云的垂直生长和云的coverage」）：coverage = 天上多少格有云（0..1）；
  *  towerChance = 有云的格里多少朵长成柱子；growth = 柱子长几节 [最少, 最多]；tropopause = 对流层顶的高度（云底高 = 1），塔长到这里削平、摊成砧。
  *  地平线、头顶的云以后另说。 */
-export interface OceanCloudShape { readonly coverage: number; readonly towerChance: number; readonly growth: readonly [number, number]; readonly tropopause: number }
-export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22 };
+export interface OceanCloudShape { readonly coverage: number; readonly towerChance: number; readonly growth: readonly [number, number]; readonly tropopause: number;
+  /** 多少比例的云按云量放大（0..1） */ readonly bigShare: number; /** 第一个脖子：细 / 胖 / 两股上升气流 */ readonly neck: "thin" | "fat" | "twin"; /** 高空风往哪边吹（−1 左、+1 右），砧往下风伸 */ readonly wind: number; /** 砧伸多长（0..1） */ readonly anvil: number; /** 砧的对称度：0 = 全偏下风一侧，1 = 两边对称 */ readonly anvilSym: number }
+export const CLOUD_SHAPE_DEFAULT: OceanCloudShape = { coverage: 0.78, towerChance: 0.3, growth: [2, 4], tropopause: 22, bigShare: 0.25, neck: "thin", wind: -1, anvil: 0.5, anvilSym: 0.25 };
 export interface OceanPalette {
   readonly sky: readonly [string, string, string, string, string, string]; readonly skyHorizon: string;
   readonly cloud: readonly [string, string, string]; readonly cloudShape?: OceanCloudShape;
@@ -251,7 +252,7 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
   // 所以越远的云越小、云底越贴地平线、能长到的仰角越低；高处按 atan 压缩。
   // 生长链（user 教的）：上升一段（茎）→ 膨胀一团（半宽 = 下面的 60%～80%）→ 歪歪扭扭换斜上方 → 下一节；碰到对流层顶就停、往两边摊成砧。
   const float HB = 1.0, HT = ${k.tropopause.toFixed(2)};
-  float growChain(vec2 q, vec2 s, vec2 dir, float n, float hw, float seed, inout float topY, inout float topX, inout float topW) {
+  float growChain(vec2 q, vec2 s, vec2 dir, float n, float hw, float seed, float neck, inout float topY, inout float topX, inout float topW) {
     float d = 1e3;
     for (int k = 0; k < 8; k++) { float fk = float(k); if (fk >= n) break;
       float sd = seed + fk * 7.3;
@@ -261,7 +262,7 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
       float L = cw2 * (1.0 + 0.4 * h1(sd + 1.1));                                  // 上升一段
       vec2 e = s + dir * L;
       if (e.y + R > HT) { e.y = HT - R; }                                          // 对流层顶：再往上长不上去
-      for (int m = 1; m <= 3; m++) d = min(d, length(q - (s + (e - s) * float(m) / 4.0)) - R * 0.4);   // 茎
+      for (int m = 1; m <= 3; m++) d = min(d, length(q - (s + (e - s) * float(m) / 4.0)) - R * (k == 0 ? neck : 0.4));   // 茎；第一节的粗细 = neck（user「第一个脖子太窄」）
       d = min(d, length(q - e) - R);
       float a0 = atan(dir.y, dir.x);
       for (int m = 0; m < 5; m++) { float fm = float(m);
@@ -283,19 +284,30 @@ const oceanCloudsGlsl = (k: OceanCloudShape): string => /* glsl */`
     float D = mix(35.0, 80.0, h1(i + 30.1));                                       // 这朵云多远（世界单位；云底高 HB = 1）
     vec2 q = vec2(D * tan(da), D * tan(max(p.y, -0.2)) / cos(da));                // 板上的真实坐标
     float big = h1(i + 2.9);                                                      // 这朵云多大（0..1）
-    float w = cw * 52.0 * (0.28 + 0.32 * big) * (big > 0.75 ? ${(0.7 + 1.6 * Math.max(0, k.coverage - 0.5)).toFixed(3)} : 1.0);   // 底座宽（世界单位）；最大的那四分之一按云量放大，其余普通大小（user 12-15「云量大的时候团子也要大」「但是也有普通大小的团子」）
+    bool isBig = big > ${(1 - k.bigShare).toFixed(3)};                            // 按云量放大的那一份（bigShare；user「云量大的时候团子也要大」「但是也有普通大小的团子」）
+    float w = cw * 52.0 * (0.28 + 0.32 * big) * (isBig ? ${(0.7 + 1.6 * Math.max(0, k.coverage - 0.5)).toFixed(3)} : 1.0);   // 底座宽（世界单位）
     float e0 = HB * (1.0 + 0.5 * h1(i + 4.3)), d = 1e3;
     for (int k = 0; k < 5; k++) { float fk = float(k); float r = w * (0.26 + 0.14 * h1(i * 7.0 + fk)); d = min(d, length(vec2(q.x - (fk - 2.0) * w * 0.3, q.y - e0 - r * 0.35)) - r); }
     for (int k = 0; k < 3; k++) { float fk = float(k); float r = w * (0.24 + 0.1 * h1(i * 11.0 + fk)); d = min(d, length(vec2(q.x - (fk - 1.0) * w * 0.26, q.y - e0 - w * 0.42)) - r); }
-    if (h1(i + 8.8) < ${k.towerChance.toFixed(3)} * (big > 0.75 ? 1.6 : 0.35 + 0.5 * big)) {   // 多少朵长成塔：大云才容易（user「是不是要大很多的云才能有塔」）
+    if (h1(i + 8.8) < ${k.towerChance.toFixed(3)} * (isBig ? 0.4 + 1.2 * big : 0.35 + 0.5 * big)) {   // 多少朵长成塔：大云才容易（user「是不是要大很多的云才能有塔」）
       vec2 s0 = vec2((h1(i + 9.1) - 0.5) * w * 0.4, e0 + w * 0.45);
       float n = ${k.growth[0].toFixed(1)} + floor(${(k.growth[1] - k.growth[0] + 1).toFixed(1)} * h1(i + 9.9));
       float hw0 = w * 0.95, topY = 0.0, topX = 0.0, topW = 0.0;
-      d = min(d, growChain(q, s0, vec2(0.0, 1.0), n, hw0, i * 3.7, topY, topX, topW));
-      if (h1(i + 20.3) < 0.4) d = min(d, growChain(q, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, hw0 * 0.8, i * 5.3 + 11.0, topY, topX, topW));
-      if (topY > HT - 0.5) {                                                       // 顶到对流层顶：往两边摊成砧（又扁又宽）
-        vec2 r2 = vec2((q.x - topX) / (topW * 1.9), (q.y - (HT - topW * 0.2)) / (topW * 0.28));
-        d = min(d, (length(r2) - 1.0) * topW * 0.28);
+${k.neck === "twin" ? `      // 第一个脖子 = 两股上升气流：从底座并排升起两条，合起来是一根粗柱子（user「云量多的时候有两个上升气流」）
+      d = min(d, growChain(q, s0 - vec2(w * 0.28, 0.0), normalize(vec2(-0.15, 1.0)), n, hw0 * 0.8, i * 3.7, 0.4, topY, topX, topW));
+      d = min(d, growChain(q, s0 + vec2(w * 0.28, 0.0), normalize(vec2(0.15, 1.0)), n - 1.0, hw0 * 0.75, i * 5.3 + 11.0, 0.4, topY, topX, topW));` : `      d = min(d, growChain(q, s0, vec2(0.0, 1.0), n, hw0, i * 3.7, ${k.neck === "fat" ? "0.95" : "0.4"}, topY, topX, topW));   // 第一个脖子：${k.neck === "fat" ? "胖（接近第一团的宽）" : "细"}
+      if (h1(i + 20.3) < 0.4) d = min(d, growChain(q, s0, normalize(vec2(h1(i + 21.7) < 0.5 ? -0.6 : 0.6, 1.0)), n - 1.0, hw0 * 0.8, i * 5.3 + 11.0, 0.4, topY, topX, topW));`}
+      if (topY > HT - 0.5) {
+        // 砧有方向：顺着高空风往一侧伸出去，越往下风越薄、收成尖；迎风那一侧只稍微探出一点（user 12-15「砧是有一个方向的而不是均匀的……对称的砧反而都是灾难型的吧」）
+        float wd = ${k.wind.toFixed(1)};                                             // 风往哪边吹（−1 = 往左，+1 = 往右）
+        float u = (q.x - topX) * wd / topW;                                          // 沿下风方向量（以团的半宽为单位）
+        float reach = 2.0 + 1.6 * ${k.anvil.toFixed(2)};                             // 往下风伸多远
+        float up = mix(0.6, reach, ${k.anvilSym.toFixed(2)});                        // 迎风一侧伸多远：对称度 0 = 只探出 0.6 个半宽、1 = 和下风一样（对称）（user「都是可以配置的」）
+        float t = u < 0.0 ? clamp(-u / up, 0.0, 1.0) * ${k.anvilSym.toFixed(2)} : clamp(u / reach, 0.0, 1.0);
+        float hh = topW * 0.36 * (1.0 - 0.55 * t * t);                               // 越往外越薄（尖收得缓一些）
+        float cy = HT - hh;
+        float ax = u < 0.0 ? -u / up : u / reach;
+        d = min(d, (length(vec2(ax, (q.y - cy) / hh)) - 1.0) * hh);
       }
       d = max(d, q.y - HT);                                                         // 对流层顶：上面削平
     }
@@ -400,7 +412,7 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
 export const OCEAN_PALETTE_DEEP: OceanPalette = {
   sky: ["#2c6ad8", "#3c80e4", "#5698ec", "#78b2f2", "#a4cdf6", "#cfe4f8"], skyHorizon: "#f0f6fc",
   cloud: ["#fffcf2", "#e2eaf4", "#b6c6dc"],
-  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 22 },   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
+  cloudShape: { coverage: 0.9, towerChance: 0.65, growth: [3, 6], tropopause: 14, bigShare: 1, neck: "fat", wind: -1, anvil: 0.7, anvilSym: 0.25 },   // 回到 user 说「这个形态不错」的那一版（全都放大、对流层顶 14）   // 远洋上的云更夸张：多、塔多、高（user 12-15「我们换到深蓝的海路，这里会有很多更夸张的云」）
   seaHorizon: "#c8e0f8", sea: ["#88b8f8", "#6898f0", "#5080e8", "#406cd8", "#345cc8", "#2c50b8"], sparkle: "#b8d8f8",   // 海水 = v0.23.160 那一套（user 12-15「深蓝远洋其实…160的海水颜色就不错了，不用再次加深」）
   waveLight: "#78a8f8", waveWhite: "#e8f4ff",
 };
