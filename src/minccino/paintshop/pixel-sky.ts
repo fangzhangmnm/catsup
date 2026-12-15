@@ -260,11 +260,11 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
       return 0;
     }` });
 /** 深蓝的海路的颜色（tentative，user 12-15「现在我们来改海的天和云的颜色」）：开阔深海的上空——头顶深而饱和的蓝、往地平线淡成雾白；
- *  云的受光面带一点暖的白、暗面是蓝灰（不再是草原那套淡紫）；海从远处映着天的亮蓝到脚下的深蓝。 */
+ *  云的受光面带一点暖的白、暗面是蓝灰（不再是草原那套淡紫）；海水照旧是 v0.23.160 的那几档蓝。 */
 export const OCEAN_PALETTE_DEEP: OceanPalette = {
   sky: ["#2c6ad8", "#3c80e4", "#5698ec", "#78b2f2", "#a4cdf6", "#cfe4f8"], skyHorizon: "#f0f6fc",
   cloud: ["#fffcf2", "#e2eaf4", "#b6c6dc"],
-  seaHorizon: "#b8d4f4", sea: ["#78a4ec", "#5888e0", "#4070d0", "#3460c0", "#2c54b0", "#2448a0"], sparkle: "#c8dcf8",
+  seaHorizon: "#c8e0f8", sea: ["#88b8f8", "#6898f0", "#5080e8", "#406cd8", "#345cc8", "#2c50b8"], sparkle: "#b8d8f8",   // 海水 = v0.23.160 那一套（user 12-15「深蓝远洋其实…160的海水颜色就不错了，不用再次加深」）
   waveLight: "#78a8f8", waveWhite: "#e8f4ff",
 };
 /** 夏天的海岛的颜色（tentative）：热带的浅水——海近处透亮的青绿（看得到底下的沙）、往远处变蓝；天更亮更晴；云是厚的白积云。 */
