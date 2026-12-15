@@ -20,7 +20,7 @@
 
 | 号 | 做什么 | user 原话 | 状态 |
 |---|---|---|---|
-| 1 | **原版另存** | 「以及原版也帮我保留一下」 | 没做（main 上就是原版；动 `pixel-sky.ts` 之前先把现在的两个配方复制成新 id，比如 `pixel_meadow_classic`；`pixel-skies` 分支 e2264942 里有现成的复制） |
+| 1 | **原版另存** | 「以及原版也帮我保留一下」 | 实验室里做了（Shader 实验室 `pixel-sky/skies/*_classic.js`；三维这边的 `pixel-sky-classic.ts` 在分支 `pixel-sky-lab`，没合）；以前写的：（main 上就是原版；动 `pixel-sky.ts` 之前先把现在的两个配方复制成新 id，比如 `pixel_meadow_classic`；`pixel-skies` 分支 e2264942 里有现成的复制） |
 | 2 | **启程的海边：在原版上改进**，海面上加几座宏伟的积云 | 「我说的柱子是草地那个可以加一点海面上的很宏伟的云。草地那个good enough但是还是可以improvement」「云你胆子大一点画高柱子也可以」；草簇透视和网格对不上 user 接受（「草地的不对我consent」，天空盒在无限远） | 没做 |
 | 3 | **云海之上：重做颜色和「地板」，冒出来的云塔矮一点** | 「云海的颜色不对，而且做的配不上claude opus 5，尤其是地板」「云海里面还有那么长的柱子吗，虽然也有，但是矮一点，你开过飞机吧」 | 没做 |
 | 4 | **云要像人画的**：不规则、不机械，细致，不能只用球，云和云的衔接不生硬 | 「云的问题是太规则机械啊哈哈，虽然确实有点像gba的mode 5。但是人类的云应该不一样」「我希望能画的细致一点」「我觉得细致的关键是不能只用球球」「以及要不要试一下sdf之类的，因为云和云的衔接比较生硬，但是也许有更便宜的方法」 | 方向，2、3 都要照这个；第三节有试过的路 |
@@ -157,6 +157,7 @@
 
 ## 四、工具
 
+- **像素天空盒实验室在 Shader 实验室**（2026-12-15，Claude Opus 5.5；user「这个应该归shader实验室吧」「在那边复制vendor一份，不移除我们的，以后拷回去」）：`../20261026 Shader实验室/pixel-sky/`（一个天 = 一份数据、生成器拼 GLSL；NDS 视口、全景、参数表、方向模式），一条命令 `node tools/pixel_sky.mjs <输出> [id] [--spec x.json] [--push "说明"]`，说明在那边 README「像素天空盒实验室」。五个天在那边和这里 v0.23.175 的配方逐像素一样；这里 main 没动，生成器的 TS 原稿和原版另存在分支 `pixel-sky-lab`（没合）。TinyLili 同一个 Space 多了 `lab.html`、`shots.html`。
 - **一秒预览**：`node experiments/20261215-pixel-sky/run.mjs <输出文件夹> [配方 id ...]`——不开 app，把涂装车间里 pixel = true 的配方按引擎的映射烘成全景（GBA 密度 1216×608），再按 GBA 屏（240×160、视野 45°）切八个视角拼一张、叠 z = 0 的参考网格；GLSL 编译不过会把编译日志抛出来（app 里只会黑一片）。和引擎对齐的地方写在文件头，改了引擎要回去对。
 - **拼成一页**：`node experiments/20261215-pixel-sky/page.mjs <输出文件夹> <第几轮> "<这一轮改了什么>"` → `<输出文件夹>/sky.html`（图内嵌）。
 - **推给 user 看**：页面拷成某个文件夹里的 `index.html`，`python3 ~/onedrive/TinyLili/Scripts/tinylili.py push <文件夹> "Spaces/20261215 三维像素天空盒" -m "<这一轮>" --as "<模型名>" --replace`（先加 `--dry-run`）；网址 https://fzminiwin.tail8df0a7.ts.net:8443/20261215%20%E4%B8%89%E7%BB%B4%E5%83%8F%E7%B4%A0%E5%A4%A9%E7%A9%BA%E7%9B%92/ （只在 tailnet 里，user 用 iPad 开；WSL 里测用 `/mnt/c/Windows/System32/curl.exe`）。现在那个 Space 里：`index.html` = 原版（基准），`round3-rejected.html` = 12-15 第 3 轮。以后新的一轮当 `index.html`、原版那页改名留着对比（一个项目一个 Space，`--replace` 推）。规矩见记忆「推 tinylili」：只走这个脚本、不翻 TinyLili 别的目录、不往公开平台发。
