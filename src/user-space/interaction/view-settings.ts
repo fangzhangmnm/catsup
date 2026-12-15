@@ -19,15 +19,16 @@
 // 不做的（工单第 3 刀）：逐条轴展开来改、降档的口。窗开没开、开着哪一页只在这里记着（不进视图、不进文件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { LOOK, LOOK_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workbench/keys.ts";
+import { LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
-import type { LookPreset } from "../../look/check.ts";
+import type { LookPreset, PixelPreset } from "../../look/check.ts";
 import { ENVIRONMENTS, ENV_BLOCKS, environmentName, skyName } from "../../look/environments.ts";
+import type { StoredPixel } from "../../look/stored.ts";
 import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
-import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
+import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, describePixel, sameValue } from "../../look/choices.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
   VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
@@ -39,7 +40,13 @@ const NOT_YET = "还没接";
 const PALETTE_KEY = "panelPalette", PANEL_COLOR_KEY = "panelColor:", PALETTE_CUSTOM = "custom";
 /** 反射屏的几格颜色（配色）：单色液晶三格、彩色反射屏一格。 */
 const PANEL_COLOR_FIELDS = { reflective_mono: [["off", "玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], emissive_mono: [["off", "黑玻璃"], ["dot", "没亮的点"], ["on", "亮的点"]], reflective_color: [["tint", "偏色"]], backlit: [["tint", "偏色"]] } as const;
-const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
+const CHAR_COLS_KEY = "charCols", CHAR_ROWS_KEY = "charRows";
+/** 分辨率自己填、存成我的（2026-12-15，user「分辨率应该也能自己设置和保存预设（参考画风预设保存的格式）」「分辨率和aspect也是一起的」）：宽、高、像素的高宽比三格一起是一份分辨率。 */
+const PIXEL_W_KEY = "pixelW", PIXEL_H_KEY = "pixelH", PIXEL_ASPECT_KEY = "pixelAspect", PIXEL_SIZE_KEY = "pixelSize", PIXEL_NAME_KEY = "pixelName";
+/** 两份分辨率一样（固定屏比宽、高、像素的高宽比，不比 pixel_size；铺满比像素大小；只定比例比比例）。 */
+const samePixel = (a: StoredPixel, b: StoredPixel): boolean => a.mode === "fixed" ? b.mode === "fixed" && a.width === b.width && a.height === b.height && (a.pixel_aspect ?? 1) === (b.pixel_aspect ?? 1)
+  : a.mode === "fill" ? b.mode === "fill" && (a.pixel_size ?? 1) === (b.pixel_size ?? 1) : b.mode === "ratio" && a.aspect === b.aspect;
+const PIXEL_MINE = "pixel.mine:", PIXEL_CUSTOM = "pixel.custom", PIXEL_SAVE = "pixel.save", PIXEL_DELETE = "pixel.delete:";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
 const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const DEVICE_PICK = "device.pick:";
@@ -127,7 +134,7 @@ export interface ViewSettings {
 
 export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   const { wb, scene, say } = d;
-  let open = false, page = VIEW_SETTINGS_PAGES[0]!.id, presetName = "";
+  let open = false, page = VIEW_SETTINGS_PAGES[0]!.id, presetName = "", pixelName = "";
   /** 展开着的几节（只在这扇窗里记着，不进视图、不进文件；开窗时都折着）。 */
   const unfolded = new Set<string>();
   const look = (): StoredLook => wb.view.get(LOOK, scene);
@@ -148,6 +155,24 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     if (i >= 0) { wb.view.set(LOOK_PRESETS, list.map((p, j) => (j === i ? { name, look: now } : p))); say(`「${name}」换成了现在的画风`); }
     else { wb.view.set(LOOK_PRESETS, [...list, { name, look: now }]); say(`存成了「${name}」`); }
     presetName = "";
+  }
+  const pixelPresets = (): readonly PixelPreset[] => wb.view.get(PIXEL_PRESETS);
+  /** 现在用着的分辨率，存的样子（固定屏的 pixel_size 不存：一个画面像素看上去多大跟着屏幕）。 */
+  const pixelNow = (): StoredPixel => { const p = resolveLook(look()).look.pixel; return p.mode === "fixed" ? { mode: "fixed", width: p.width, height: p.height, pixel_aspect: p.pixel_aspect } : p.mode === "ratio" ? { mode: "ratio", aspect: p.aspect } : { mode: "fill", pixel_size: p.pixel_size }; };
+  const freePixelName = (): string => { const base = describePixel(pixelNow()), taken = new Set(pixelPresets().map((p) => p.name)); if (!taken.has(base)) return base; let n = 2; while (taken.has(`${base} ${n}`)) n++; return `${base} ${n}`; };
+  /** 现在的分辨率是「我存的」第几份（宽、高、高宽比 / 像素大小都一样；-1 = 不是）。 */
+  const pixelMineNow = (): number => { const k = pixelNow(); return pixelPresets().findIndex((p) => samePixel(p.pixel, k)); };
+  function savePixel(): void {
+    const name = pixelName.trim() || freePixelName(), list = pixelPresets(), i = list.findIndex((p) => p.name === name), now = pixelNow();
+    if (i >= 0) { wb.view.set(PIXEL_PRESETS, list.map((p, j) => (j === i ? { name, pixel: now } : p))); say(`「${name}」换成了现在的分辨率`); }
+    else { wb.view.set(PIXEL_PRESETS, [...list, { name, pixel: now }]); say(`存成了分辨率「${name}」`); }
+    pixelName = "";
+  }
+  function deletePixel(i: number): void {
+    const list = pixelPresets(), p = list[i];
+    if (!p) return;
+    wb.view.set(PIXEL_PRESETS, list.filter((_, j) => j !== i));
+    say(`删掉了分辨率「${p.name}」`);
   }
   function deletePreset(i: number): void {
     const list = presets(), p = list[i];
@@ -257,6 +282,32 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     ];
   }
   /** 字符屏（像素形状按字分格）：一行几个字、几行两格（user 12-14「1602你先就做一个最知名的1602，然后可以配置」）。 */
+  /** 分辨率一格：出厂的几档 + 「我存的」一组；现在的值哪一档都不是 = 「自定义（宽×高）」。 */
+  function pixelField(stored: StoredLook) {
+    const base = blockField(stored, "pixel"), own = stored.pixel, mine = pixelPresets();
+    const mineValues = mine.map((p, i) => ({ id: `${PIXEL_MINE}${i}`, label: p.name, hint: describePixel(p.pixel), group: "我存的" }));
+    const def = base.def as Extract<OptionDef, { kind: "enum" }>;
+    let cur = base.value as string;
+    if (own !== undefined) {
+      const i = mine.findIndex((p) => samePixel(p.pixel, own));
+      if (i >= 0) cur = `${PIXEL_MINE}${i}`;
+      else if (cur === OTHER_CHOICE || (own.mode === "fixed" && (own.pixel_aspect ?? 1) !== 1)) cur = PIXEL_CUSTOM;   // 出厂的几档都是方的像素
+    }
+    const values = [...def.values.filter((v) => v.id !== OTHER_CHOICE), ...mineValues, ...(cur === PIXEL_CUSTOM ? [{ id: PIXEL_CUSTOM, label: `自定义（${describePixel(own)}）`, disabled: "下面几格是自己填的；要留着就存成我的" }] : [])];
+    return { ...base, def: { ...def, values } as OptionDef, value: cur };
+  }
+  /** 分辨率下面自己填的几格：固定屏 = 宽、高、像素的高宽比；铺满 = 几个像素一格；只定比例、字符屏（下面另有字数）没有。 */
+  function pixelSizeFields(stored: StoredLook): InteractionSection["fields"] {
+    const L = resolveLook(stored).look, p = L.pixel;
+    const num = (label: string, v: number, min: number, max: number, step: number): OptionDef => ({ kind: "number", label, def: v, min, max, step, scope: "doc" } as OptionDef);
+    if (p.mode === "fixed" && L.screen.cell.shape !== "char") return [
+      { group: VIEW_SETTINGS_GROUP, key: PIXEL_W_KEY, def: num("宽", p.width, 1, 4096, 1), value: p.width },
+      { group: VIEW_SETTINGS_GROUP, key: PIXEL_H_KEY, def: num("高", p.height, 1, 4096, 1), value: p.height },
+      { group: VIEW_SETTINGS_GROUP, key: PIXEL_ASPECT_KEY, def: num("像素的高宽比", p.pixel_aspect, 0.25, 4, 0.05), value: p.pixel_aspect },
+    ];
+    if (p.mode === "fill") return [{ group: VIEW_SETTINGS_GROUP, key: PIXEL_SIZE_KEY, def: num("几个像素一格", p.pixel_size, 1, 32, 1), value: p.pixel_size }];
+    return [];
+  }
   function charFields(stored: StoredLook): InteractionSection["fields"] {
     const L = resolveLook(stored).look, c = L.screen.cell, p = L.pixel;
     if (c.shape !== "char" || p.mode !== "fixed") return [];
@@ -298,7 +349,11 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     if (render.fold!.open) out.push({ ...folded("render-line", "线", lineFields), sub: true });
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）。
     // 分辨率常露（最常调、最有名）；颜色、塑料壳、效果各一个抽屉、默认折着，先后 = 显著性和知名度（user 12-15「应该是按照显著性和知名度重排吧」「就是壳的效果一个抽屉」「其他的你也可以收一下」）。
-    const pixelFields: InteractionSection["fields"] = [blockField(stored, "pixel"), ...charFields(stored)];
+    const pixelFields: InteractionSection["fields"] = [pixelField(stored), ...pixelSizeFields(stored), ...charFields(stored)];
+    const pixelMine = pixelMineNow();
+    const savePixelDrawer = { ...folded("screen-save-pixel", "存成我的分辨率", [{ group: VIEW_SETTINGS_GROUP, key: PIXEL_NAME_KEY, def: { kind: "text", label: "名字", placeholder: freePixelName() } as unknown as OptionDef, value: pixelName }],
+      { items: [{ id: PIXEL_SAVE, label: "存成我的分辨率", hint: "把现在的分辨率（宽、高、像素的高宽比）存进这一份文件（同名的换掉）" },
+        ...(pixelMine >= 0 ? [{ id: `${PIXEL_DELETE}${pixelMine}`, label: `删掉「${pixelPresets()[pixelMine]!.name}」`, icon: "trash-can", hint: "从「我存的」里删掉现在这一份（画面不变）" }] : [])] }), sub: true as const };
     const drawers: readonly (readonly [string, string, InteractionSection["fields"]])[] = [
       ["screen-color", "颜色", [blockField(stored, "tones"), axis("palette"), ditherField(now)]],
       ["screen-shell", "塑料壳", [blockField(stored, "shell")]],
@@ -306,7 +361,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     ];
     const screen = folded("screen", "屏幕", [...pixelFields, ...drawers.flatMap((d) => d[2])]);
     out.push({ ...screen, fields: screen.fold!.open ? pixelFields : [] });
-    if (screen.fold!.open) for (const [id, title, fields] of drawers) out.push({ ...folded(id, title, fields), sub: true });
+    if (screen.fold!.open) { out.push(savePixelDrawer); for (const [id, title, fields] of drawers) out.push({ ...folded(id, title, fields), sub: true }); }
     out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: SELECTION_COLOR_DEF, value: accent }],
       { note: now.marks.keep ? "这个画风的选中色是它自己的一部分，选中色不换它" : null }));
     const mineNow = presets().findIndex((p) => sameValue(p.look, stored));
@@ -342,6 +397,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
       if (id.startsWith(DELETE_PRESET)) { deletePreset(Number(id.slice(DELETE_PRESET.length))); return true; }
       if (id === SAVE_PRESET) { savePreset(); return true; }
+      if (id === PIXEL_SAVE) { savePixel(); return true; }
+      if (id.startsWith(PIXEL_DELETE)) { deletePixel(Number(id.slice(PIXEL_DELETE.length))); return true; }
       if (id === RESET_DEVICE) { setLook(followDevice(look())); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
       if (id.startsWith(VIEW_SETTINGS_FOLD)) { const k = id.slice(VIEW_SETTINGS_FOLD.length); if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); return true; }
       if (id.startsWith("look.group:") || id === "look.mine.none") return true;   // 小标题、「还没有」：点了不做事
@@ -353,6 +410,26 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (group !== VIEW_SETTINGS_GROUP) return false;
       if (key === VIEW_SETTINGS_PAGE_KEY) { if (VIEW_SETTINGS_PAGES.some((p) => p.id === value)) page = String(value); return true; }
       if (key === NAME_KEY) { presetName = String(value); return true; }
+      if (key === PIXEL_NAME_KEY) { pixelName = String(value); return true; }
+      if (key === `${BLOCK_KEY}pixel` && typeof value === "string" && value.startsWith(PIXEL_MINE)) {   // 我存的一份分辨率：像素那一块写上它
+        const p = pixelPresets()[Number(value.slice(PIXEL_MINE.length))];
+        if (p) { setLook({ ...look(), pixel: p.pixel }); say(`分辨率：${p.name}`); }
+        return true;
+      }
+      if ((key === PIXEL_W_KEY || key === PIXEL_H_KEY || key === PIXEL_ASPECT_KEY) && typeof value === "number") {   // 自己填宽、高、像素的高宽比：像素那一块写上（这一块从此不跟屏幕）
+        const now = look(), p = resolveLook(now).look.pixel;
+        if (p.mode !== "fixed") return true;
+        const own = now.pixel?.mode === "fixed" ? now.pixel.pixel_size : undefined;
+        const width = key === PIXEL_W_KEY ? Math.max(1, Math.round(value)) : p.width, height = key === PIXEL_H_KEY ? Math.max(1, Math.round(value)) : p.height, pixel_aspect = key === PIXEL_ASPECT_KEY ? Math.max(0.01, value) : p.pixel_aspect;
+        setLook({ ...now, pixel: { mode: "fixed", width, height, ...(own !== undefined ? { pixel_size: own } : {}), pixel_aspect } } as StoredLook);
+        say(`分辨率：${describePixel({ mode: "fixed", width, height, pixel_aspect })}`); return true;
+      }
+      if (key === PIXEL_SIZE_KEY && typeof value === "number") {   // 铺满：几个像素一格
+        const now = look(), p = resolveLook(now).look.pixel;
+        if (p.mode !== "fill") return true;
+        const n = Math.max(1, Math.round(value));
+        setLook({ ...now, pixel: { mode: "fill", pixel_size: n } } as StoredLook); say(`分辨率：${describePixel({ mode: "fill", pixel_size: n })}`); return true;
+      }
       if (key === PALETTE_KEY) {
         const now = look();
         if (value === FOLLOW) { setLook(followDevice(now, ["panel"])); say("配色：跟屏幕"); return true; }

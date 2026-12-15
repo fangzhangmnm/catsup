@@ -132,5 +132,12 @@ export function describeBlock(f: BlockField, value: unknown): string {
   const r = value as { mode?: string; aspect?: number };
   if (f.block === "pixel" && r.mode === "ratio" && typeof r.aspect === "number") return `只定比例 ${r.aspect >= 1 ? r.aspect.toFixed(2) + " : 1" : "1 : " + (1 / r.aspect).toFixed(2)}`;   // 手机这一类（屏幕和画风工单第 27 件）
   const id = blockChoiceOf(f, value);
-  return f.choices.find((c) => c.id === id)?.label ?? "屏幕自己的值";
+  return f.choices.find((c) => c.id === id)?.label ?? (f.block === "pixel" ? describePixel(value) : "屏幕自己的值");
+}
+/** 一份分辨率说成几个字：固定屏 = 宽×高（像素不是方的再写高宽比），铺满 = 像素 ×n，只定比例 = 比例。 */
+export function describePixel(value: unknown): string {
+  const p = value as { mode?: string; width?: number; height?: number; pixel_size?: number; pixel_aspect?: number; aspect?: number };
+  if (p.mode === "fixed") return `${p.width}×${p.height}${p.pixel_aspect !== undefined && p.pixel_aspect !== 1 ? ` · 像素高宽比 ${+p.pixel_aspect.toFixed(3)}` : ""}`;
+  if (p.mode === "ratio" && typeof p.aspect === "number") return `只定比例 ${p.aspect >= 1 ? p.aspect.toFixed(2) + " : 1" : "1 : " + (1 / p.aspect).toFixed(2)}`;
+  return p.pixel_size === undefined || p.pixel_size === 1 ? "原生" : `像素 ×${p.pixel_size}`;
 }

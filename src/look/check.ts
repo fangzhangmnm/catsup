@@ -4,7 +4,7 @@
 // 只查程序认识的那些格：每一格要在、形状要对（颜色 = "#rrggbb"，数是有限数，选项是认识的词）；不对 = 整份不读（工作台照它的规矩：这一格回到 initial、说一句）。
 // 程序不认识的格（以后的版本加的轴、加的参数）不查、不拦：它们跟着这一份值留在内存里，存的时候原样写回（user 12-04：不认识的 property、列必须通过）。
 // edited 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）：多 lookGaps——一份画风画不画得出来（引擎的纯函数 lookGapsOf），看法面板照它说；经这条现成的 import 拿，不另开一条往引擎门牌的 import。
-import type { StoredLook } from "./stored.ts";
+import type { StoredLook, StoredPixel } from "./stored.ts";
 export type { StoredLook };   // 工作台的键经这里拿画风的类型
 // 画风这一摊（stored、devices、choices）要的引擎的类型和 lookGapsOf 都经这一条现成的 import 拿，不另开往引擎门牌的 import（翻译层的户口：test/workpiece-view-imports-guard.test.ts）。
 export { lookGapsOf, ENGINE_PLAIN_LOOK, ENV_RECIPES } from "../minccino/index.ts";   // 后两样 2026-12-15 加：环境预设表要默认画风、天空配方的名字（同一条 import，不另开）
@@ -91,4 +91,7 @@ export function isStoredLook(v: unknown): v is StoredLook {
 
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */
 export interface LookPreset { readonly name: string; readonly look: StoredLook }
+/** 用户存的分辨率（名字 + 像素那一块：宽、高、像素的高宽比一起存；look 子模块 2.18.0，user 12-15「分辨率应该也能自己设置和保存预设」「分辨率和aspect也是一起的」）。 */
+export interface PixelPreset { readonly name: string; readonly pixel: StoredPixel }
+export const isPixelPreset = (v: unknown): v is PixelPreset => obj(v) && typeof v.name === "string" && v.name.length > 0 && pixel(v.pixel);
 export const isLookPreset = (v: unknown): v is LookPreset => obj(v) && typeof v.name === "string" && v.name.length > 0 && isStoredLook(v.look);

@@ -146,7 +146,7 @@
       "tenants": []
     },
     "look": {
-      "fields": ["look", "look_presets"],
+      "fields": ["look", "look_presets", "pixel_presets"],
       "tenants": []
     },
     "loop_cut": {
