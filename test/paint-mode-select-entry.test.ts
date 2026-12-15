@@ -49,7 +49,8 @@ function rig(canvas: boolean) {
   const selectedFaces = () => { const tb = d.reader.table(ROOT, "face")!; if (!tb.columns().some((c) => c.name === "selected")) return 0; const c = tb.column("selected"); let n = 0; for (let i = 0; i < tb.end; i++) if (tb.alive(i) && c[i] === 1) n++; return n; };
   const tool = () => wb.appState.get(TOOL, SCENE);
   const rail = () => k.ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).map((x) => x.id);
-  return { k, click, top, selectedFaces, tool, rail };
+  const color = () => wb.config.get("paint_pen", "color");
+  return { k, click, top, selectedFaces, tool, rail, color, feed };
 }
 
 describe("绘制模式里的选择；进模式不拿用不了的画笔", () => {
@@ -78,5 +79,47 @@ describe("绘制模式里的选择；进模式不拿用不了的画笔", () => {
     b.k.ui.act(MODE_ITEM + "paint");
     b.click(b.top.x, b.top.y);
     eq(b.selectedFaces(), 0, "绘制：点面不选");
+  });
+});
+
+describe("绘制工单第 60 刀：吸管在左栏", () => {
+  /** 画笔在顶面画一笔红的，再把画笔的颜色换掉。 */
+  function painted() {
+    const r = rig(true);
+    r.k.ui.act(MODE_ITEM + "paint");
+    r.k.ui.set("paint_pen", "color", "#c02010");
+    const { x, y } = r.top;
+    r.feed("move", x, y); r.feed("down", x, y);
+    for (let i = 1; i <= 6; i++) r.feed("move", x + i * 4, y);
+    r.feed("up", x + 24, y);
+    r.k.ui.set("paint_pen", "color", "#101010");
+    return r;
+  }
+  const quick = (r: ReturnType<typeof rig>) => r.k.ui.display.toolConfig.actions.map((a) => a.id);
+  it("左栏有吸管、能拿；快捷按键面板上没有", () => {
+    const r = painted();
+    const item = r.k.ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).find((x) => x.id === "tool:eyedropper");
+    assert(item && !item.disabled, "左栏有吸管");
+    assert(quick(r).length > 0 && quick(r).every((id) => !id.includes("eyedropper")), `快捷按键面板：${quick(r)}`);
+  });
+  it("左栏拿吸管：没取到 = 还拿着；取到了 = 颜色进画笔、手上换成画笔、那一句还在", () => {
+    const r = painted();
+    r.k.ui.act("tool:paint_eraser"); r.k.ui.act("tool:eyedropper");
+    eq(r.tool(), "eyedropper");
+    r.click(5, 5);
+    eq(r.tool(), "eyedropper", "点在空处");
+    r.click(r.top.x + 10, r.top.y);
+    eq(r.color(), "#c02010");
+    eq(r.tool(), "paint_pen");
+    assert(r.k.ui.display.status.text.includes("#c02010"), r.k.ui.display.status.text);
+  });
+  it("键进的吸管：取完退回手上原来那把（橡皮）", () => {
+    const r = painted();
+    r.k.ui.act("tool:paint_eraser");
+    r.feed("move", r.top.x + 10, r.top.y);
+    r.k.input.key({ kind: "down", key: "i", code: "KeyI", mods: { shift: false, ctrl: false, alt: false }, repeat: false } as never);
+    assert(r.k.ui.display.shortcutTool !== null, "进了快捷工具");
+    r.click(r.top.x + 10, r.top.y);
+    eq(r.color(), "#c02010"); eq(r.tool(), "paint_eraser"); eq(r.k.ui.display.shortcutTool, null);
   });
 });

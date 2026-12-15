@@ -9,8 +9,8 @@
 // 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= texel。
 // 不透明度 = 每颗笔尖的浓度乘它（笔的模型里不透明度管一笔最多多浓；max 叠法下一模一样，over 叠法下近似）。
 // 前提（ToolClass.premise，第 21 刀）：paint target 那一项没有自己的画布 = 光标打叉、按下出工具护栏，consent =「创建画布…」开弹窗（第 20 刀）：铺的方法、密度，确定 = paint.add_image。
-// 吸管 = 直接指令式快捷工具（④）：快捷按键面板上的钮、Shift+X / I 进来，下一下按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色，退出。
-//   它的模式工具的变体只为 ④ 而写（左栏不放）。
+// 吸管：按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色。两个入口（绘制工单第 60 刀，2026-12-15，Claude Opus 5.5）：
+//   左栏拿 = ②c 的模式工具，取完色手上换成画笔（thenTool）；Shift+X / I = 直接指令式快捷工具（④），取完退回手上原来那把。没取到（点在空处、没画过的地方）= 两个入口都留着等下一下。
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
@@ -26,8 +26,8 @@ import type { OptionDef, OptionValue } from "../../../controller/tool-options.ts
 import type { LastStepEdit, PointerSample, ToolClass, ToolCtx, ToolGesture, ToolPremise } from "../tool.ts";
 
 export const PAINT_PEN = "paint_pen", PAINT_ERASER = "paint_eraser", EYEDROPPER = "eyedropper";
-/** 快捷按键面板上的两个动作（和键表进同一个门）：画笔 / 橡皮切换（E）、吸管（Shift+X、I）。 */
-export const PAINT_TOGGLE_ERASER = "paint.toggle_eraser", PAINT_EYEDROPPER = `modal:${EYEDROPPER}`;
+/** 快捷按键面板上的动作（和键表进同一个门）：画笔 / 橡皮切换（E）。吸管第 60 刀起在左栏。 */
+export const PAINT_TOGGLE_ERASER = "paint.toggle_eraser";
 /** 没记密度的 UV map 上，一个 texel 在空间里多长（只给一笔的手感当间距的单位；paint.stroke 自己照 UV map 读密度）。 */
 const FALLBACK_DENSITY = 64;
 
@@ -207,7 +207,6 @@ function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetR
 
 const quickActions = (erase: boolean) => [
   { id: PAINT_TOGGLE_ERASER, label: erase ? "画笔" : "橡皮", icon: erase ? "pencil" : "eraser", hint: erase ? "换回画笔（E）" : "换成橡皮（E）" },
-  { id: PAINT_EYEDROPPER, label: "吸管", icon: "eyedropper", hint: "下一下在模型上点哪里，就取哪里的颜色（Shift+X、I）" },
 ];
 
 export const PAINT_PEN_TOOL: ToolClass = {
@@ -238,7 +237,7 @@ function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
 }
 export const EYEDROPPER_TOOL: ToolClass = {
   id: EYEDROPPER,
-  mode: { kind: "no-selection-command", begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
+  mode: { kind: "no-selection-command", thenTool: PAINT_PEN, begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
   shortcut: { kind: "direct-command" },
 };
 

@@ -151,6 +151,8 @@ export type ToolField = keyof ToolState;
 export interface ToolCursor { take(): ReadonlySet<ToolField> | null; close(): void }
 export interface ToolBase {
   setTool(id: string): void;
+  /** 刚做成的这一下之后手上该换成哪一把（ModeToolVariant.thenTool；绘制工单第 60 刀）；没有 = null。问一次就清掉。底座自己不换：手上的工具只有交互内核写。 */
+  takeNextTool(): string | null;
   /** 这把工具的音系 = 默认音系盖上它自己声明的那几格（ToolClass.phonology；输入模块施工单第 14 刀）。没登记的工具 = 默认。 */
   phonologyOf(id: string): Phonology;
   /** 这把工具（模式工具的变体）这一刻的前提：能用 = null。给界面别处要放同一颗 consent 钮的地方问（大纲窗的图层页放「创建画布…」）；不弹护栏、不说话。 */
@@ -557,6 +559,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     gesture: g ? { phase: g.waiting ? "wait" : "drag", keyed: g.keyed, own: typeof g.gesture.keys === "function" ? g.gesture.keys(g.waiting ? "wait" : "drag") : g.gesture.keys ?? [], usesLock: used.lock, usesSnap: used.snaps, typed: !!g.gesture.typed, repeats: !!g.gesture.typedRepeats, secondary: !!g.gesture.secondary } : null,
   });
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind, on: marks.m.on ?? null } : null, guides: marks.gs, area: marks.area ?? null, preselect: marks.pre ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; set({ keys: keysNow() }); };
+  let nextTool: string | null = null;   // 等交互内核来取（takeNextTool）
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
     const gs = g.gesture, comments = g.comments, tool = g.tool, direct = !g.bySelection && g.grip === null, picked = g.bySelection, axisDrag = !!g.axisBefore;   // 选区是谁定的（selection-origin.ts）   // 落定后的提示和马后炮问这一下的那个工具类型（快捷工具的也是它），手势收了以后照样
@@ -579,6 +582,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
       if (typeof say === "string") set({ hint: say });
     }
     if (how === "commit" && gs.options && deps.setOption) for (const o of gs.options(ctxOf(undefined, tool))) deps.setOption(o.tool, o.key, o.value);   // 这一下要改的工具选项（吸管；绘制工单第 25 刀）：不进撤销，所以只看是不是落定、不看历史多没多一步
+    if ((committed || (how === "commit" && gs.options)) && tool === st.tool) nextTool = modeOf(tool).thenTool ?? null;   // 手上这把做成了一下、声明了接着换成谁（吸管 → 画笔；绘制工单第 60 刀）
     const step = committed ? doc.topHistoryStep() : null;
     if (committed && step !== null && gs.typed) kept = { g: gKeep, axis: axisKeep, typing: typedKeep, step, layer: layerPath().join("/"), once: onceKeep };   // 留着：给上一步打数时重新打开
     else if (again === undefined || committed) kept = null;   // 重新打开的没换成新的一步 = 原来留着的那一份照旧作数
@@ -864,12 +868,14 @@ export function openToolBase(deps: { readonly doc: ToolDoc; readonly scene: Guid
     },
     get state() { pullHandles(); return st; },
     get marks() { pullHandles(); return st; },
+    takeNextTool() { const t = nextTool; nextTool = null; return t; },
     setTool(id) {
       if (!open) throw new Error("ToolBase: closed");
       if (!tools.has(id)) throw new Error(`setTool: no tool ${id}`);
       modeOf(id);   // 没有模式工具的变体的工具类型上不了左栏
       exitShortcut();
       if (id !== st.tool) { closeAfter(); hot = null; hDirty = true; setCustom(null); setAxisEditing(false); dropGuard(); }   // 换工具 = 马后炮收回、手柄跟着换、改过的轴没了
+      nextTool = null;
       origin.reset();   // 进一把工具时已有的选区 = 照常出把手
       set({ tool: id, hint: "", preselect: null, selectionWindow: null });
       set({ keys: keysNow() });

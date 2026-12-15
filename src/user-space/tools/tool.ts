@@ -241,6 +241,9 @@ export interface ModeToolVariant {
   /** 快捷按键面板上这把工具挂的钮（绘制工单第 25 刀；user 12-13「钮就直接连语义/音素」）：一个钮 = 一个动作的名字（和键表、右键进同一个门），点了就做。
    *  排在快捷按键面板的工具选项前面（最左边）。不写 = 没有。 */
   readonly quickActions?: readonly { readonly id: string; readonly label: string; readonly icon?: string; readonly hint?: string }[];
+  /** 拿在手上做成一下之后，手上换成哪一把模式工具（绘制工单第 60 刀，2026-12-15：吸管取完色回画笔）。取消、没认这一下 = 不换；当快捷工具进来的照旧退回手上原来那把，不看这一格。
+   *  底座只记下来（takeNextTool），换手上的工具归交互内核。不写 = 不换。 */
+  readonly thenTool?: string;
   /** 挂的操纵手柄：哪一家 + 原点和三根轴怎么算（handles.ts 的 ToolHandles，第四十七刀「甲」）；不写 = 没有手柄。 */
   readonly handles?: ToolHandles;
   /** 跟着选区的小页：这一刻挂什么（底座在没有手势、没进着快捷工具时问；交回 null = 不挂，一般是没有选区）。不写 = 这把工具没有小页。 */

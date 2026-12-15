@@ -274,6 +274,15 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     stale = true;
   };
 
+  /** 手上那把做成了一下、声明了接着换成哪一把（ModeToolVariant.thenTool；绘制工单第 60 刀：吸管取完色回画笔）：换过去，落定时说的那一句留着。 */
+  const followNextTool = (): void => {
+    const t = base.takeNextTool();
+    if (t === null) return;
+    const said = base.state.hint;
+    pickTool(t);
+    if (said) say(said);
+  };
+
   /** 开一扇弹窗：照这一份先填参数。开不了 = 提示行说为什么。 */
   const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
     const no = dialog.open(edit, afterDone);
@@ -600,6 +609,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   stale = false;
   const pull = (): void => {
     if (!open) return;
+    followNextTool();
     const f = bc.take(), w = ac.take(), v = vc.take(), k = cc.take(), d = dc.take();
     if (w) followListMode();   // 换了模式：图层页签跟着露 / 藏
     if (f?.has("lastStepEdit")) { const o = base.state.lastStepEdit; if (o) lastStep.offer(o.step, o.edit); else lastStep.dismiss(); stale = true; }   // 底座落定时交的 / 收回的
@@ -795,7 +805,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
     pointer(e) { if (!open) return; last = e; if (dialog.now()) return;   // 弹窗开着：指针不交给底座
-      base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
+      base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); followNextTool(); },
     cursor(at) { last = at; },
     // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
     //   没有菜单开着 = 不管。落在开着的菜单的地盘里 = 不管（菜单自己处理）。不然 = 把这一下外面的菜单都关掉（这里弹出的那一份也算），
