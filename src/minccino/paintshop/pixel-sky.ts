@@ -124,3 +124,38 @@ export const PIXEL_Y2K_SILVER: EnvRecipe = {
     return c;
   }`,
 };
+
+/** 启程的海：天原样抄「启程的草原」（积云、一档档的浅蓝）；地平线以下整个是海——越近越深的几档蓝（远处映着天、亮；脚下看进水里、深），
+ *  地平线一道亮边带闪光，近处一排排横着的短浪花（照像素掌机年代水面那种），远了浪花小于一格就不画、只剩平涂。
+ *  浪花的行按「往下看的角度」的对数排：一行在屏幕上的高度跟着透视走，每一行至少约一格高，不会碎成噪点。 */
+export const PIXEL_OCEAN: EnvRecipe = {
+  kind: "env", name: "像素 · 海", source: "天抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路那种深蓝开阔的水面画（user 12-15「先抄草原的，然后看一下海的细节怎么办，体现出深蓝广阔的宝可梦感」）", fn: "envPixelOcean", pixel: true,
+  glsl: COMMON + /* glsl */`
+  vec3 envPixelOcean(vec3 d, vec3 sunDir) {
+    float az = atan(d.z, d.x), e = asin(clamp(d.y, -1.0, 1.0));
+    vec2 p = vec2(az, e);
+    if (e > 0.0) {
+      vec3 c = e > 0.42 ? rgb(104, 192, 248) : e > 0.2 ? rgb(120, 200, 248) : e > 0.09 ? rgb(136, 208, 248) : e > 0.04 ? rgb(168, 220, 248) : e > 0.015 ? rgb(196, 232, 248) : rgb(224, 244, 248);
+      if (e < 0.004) c = rgb(248, 248, 248);                                       // 地平线那一道白
+      if (clouds(p, 0.3, 0.02) < 0.0) c = cloudShade(p, 0.3, 0.02, rgb(248, 248, 248), rgb(232, 228, 248), rgb(208, 200, 236));
+      return c;
+    }
+    float b = -e;
+    if (b < 0.003) return rgb(200, 224, 248);                                     // 地平线一道亮边
+    vec3 c = b < 0.012 ? rgb(136, 184, 248) : b < 0.03 ? rgb(104, 152, 240) : b < 0.07 ? rgb(80, 128, 232) : b < 0.16 ? rgb(64, 108, 216) : b < 0.34 ? rgb(52, 92, 200) : rgb(44, 80, 184);
+    if (b < 0.03) {                                                                // 远处的闪光（映着天）
+      float sp = h2(vec2(floor(az * 200.0), floor(b * 700.0)));
+      if (sp > 0.94) c = rgb(184, 216, 248);
+      return c;
+    }
+    const float K = 0.2;                                                          // 浪花：一行 = 对数角度里的一格
+    float lb = log(b) / K, row = floor(lb), fy = fract(lb), bc = exp((row + 0.5) * K);
+    float cw = 0.85 * min(bc, 0.12);                                               // 一格浪花在方位角上的宽：远处跟着透视变窄，近处封顶（靠多几排显密，不把一道放大）
+    float ax = az / cw + h1(row * 3.7) * 7.0, cell = floor(ax), fx = fract(ax);
+    float dy = b - bc;                                                             // 浪花的粗细在屏幕上固定（约两格），不跟透视放大
+    if (h2(vec2(cell, row)) > 0.45 && dy > -0.0055 && dy < 0.004 && abs(fx - 0.5) * cw < 0.18 * cw + 0.04 * cw * h1(cell + row)) {
+      c = dy < -0.0015 ? rgb(232, 244, 255) : rgb(120, 168, 248);                 // 浪花：下面浅蓝、顶上一格白
+    }
+    return c;
+  }`,
+};
