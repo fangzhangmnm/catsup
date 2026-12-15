@@ -577,10 +577,12 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
   const faces = x.reader.has(asset) ? x.reader.table(asset, "face")?.end ?? 0 : 0;
   const hasSub = Array.isArray(L) && L.some((it) => it && typeof it === "object" && !Array.isArray(it) && it.type === "subdivision");
   const sub = !hasSub && faces < 40 && r() < 0.35, levels = r() < 0.1 ? 0 : 1;
-  const addParams: Json | undefined = sub ? (r() < 0.7 ? { levels } : undefined) : r() < 0.7 ? { axis } : undefined;
+  // 按角度平滑（平滑工单第 2 刀，2026-12-15）：永远排在最后；角度偶尔乱写。不另抽随机数（不挪别的动作的那一串），照新铸的号挑
+  const smooth = !sub && (modifierFresh + 1) % 4 === 0, angle = [0, 30, 60, 180, 200][(modifierFresh + 1) % 5];
+  const addParams: Json | undefined = sub ? (r() < 0.7 ? { levels } : undefined) : smooth ? (r() < 0.7 ? { angle } : undefined) : r() < 0.7 ? { axis } : undefined;
   const c: ApiCall = k < 5 || !ids.length
-    ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : sub ? "subdivision" : "mirror", new_modifier: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(addParams !== undefined ? { params: addParams } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
-    : k < 8 ? { name: "modifier.set", args: { asset, modifier: item, ...(r() < 0.7 ? { params: { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
+    ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : sub ? "subdivision" : smooth ? "smooth_by_angle" : "mirror", new_modifier: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(addParams !== undefined ? { params: addParams } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
+    : k < 8 ? { name: "modifier.set", args: { asset, modifier: item, ...(r() < 0.7 ? { params: smooth ? { angle } : { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
     : k < 9 ? { name: "modifier.apply", args: { asset, modifier: item } }   // 修改器工单第 5 刀（2026-12-08）
     : k < 10 ? { name: "modifier.move", args: { asset, modifier: item, ...(ids.length && r() < 0.6 ? { before: pick(ids) } : {}) } }   // 修改器工单第 6 刀（2026-12-08）
     : { name: "modifier.remove", args: { asset, modifier: item } };

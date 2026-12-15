@@ -10,7 +10,7 @@
 //   · MODIFIER_REGISTRY —— 登记册本身（界面要列出有哪几种、每种的参数时读）。
 //   · modifierClipPlanes —— 一样东西挪点时夹在哪几个坐标面上（2026-12-08）：总接线递给自由建模的登记（FREEFORM.registrationWith）。
 //   · modifierOutputRows —— 一种修改器用一份参数吐出来大约多少行（修改器自己估的；2026-12-08）：界面在会很大的时候先问一句用。
-// 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。现在两种：mirror（./mirror.ts）、细分（./subdivision.ts，2026-12-08）。
+// 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。现在三种：mirror（./mirror.ts）、细分（./subdivision.ts，2026-12-08）、按角度平滑（./smooth-by-angle.ts，2026-12-15）。
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { GEOMETRY_TYPE_KEY } from "../../document-model/geometry-type/index.ts";
@@ -20,6 +20,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { modifierCommands } from "./commands.ts";
 import type { ClipPlaneOf } from "./modifier.ts";
 import { MirrorModifier } from "./mirror.ts";
+import { SmoothByAngleModifier } from "./smooth-by-angle.ts";
 import { SubdivisionModifier } from "./subdivision.ts";
 import { MODIFIERS, MODIFIERS_VERSION, readModifiers } from "./property.ts";
 import { ModifierRegistry } from "./registry.ts";
@@ -34,9 +35,9 @@ export { ModifierRegistry } from "./registry.ts";
 export type { ModifierStanding } from "./registry.ts";
 
 /** 产品里有哪几种修改器。 */
-export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier(), new SubdivisionModifier()]);
+export const MODIFIER_REGISTRY = new ModifierRegistry([new MirrorModifier(), new SubdivisionModifier(), new SmoothByAngleModifier()]);
 /** modifier 这个模块。号从 1.0.0 起；1.1.0 = 加了 modifier.apply（工单第 5 刀，2026-12-08）；1.2.0 = 加了 modifier.move（工单第 6 刀，2026-12-08）。 */
-export const MODIFIERS_API: ApiModule<CommandNamesOf<ReturnType<typeof modifierCommands>>> = Object.freeze({ prefix: "modifier", version: version(2, 2, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY), facesArrived: "modifier.faces_arrived" });   // 2.2.0（2026-12-13，绘制工单第 30 刀）：多 modifier.faces_arrived
+export const MODIFIERS_API: ApiModule<CommandNamesOf<ReturnType<typeof modifierCommands>>> = Object.freeze({ prefix: "modifier", version: version(2, 3, 0), layer: "system", commands: modifierCommands(MODIFIER_REGISTRY), facesArrived: "modifier.faces_arrived" });   // 2.2.0（2026-12-13，绘制工单第 30 刀）：多 modifier.faces_arrived；2.3.0（2026-12-15，平滑工单第 2 刀）：多一种修改器 smooth_by_angle，排在最后的那一种 add / move / copy_all 照着排
 /** 清单从哪来（递给 derived attributes）。 */
 export const MODIFIER_STEPS = modifierSteps(MODIFIER_REGISTRY);
 

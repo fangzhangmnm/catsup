@@ -27,8 +27,17 @@ export interface ModifierParams<P extends ModifierParamValues> {
   problem?(params: P): string | null;
 }
 
-/** 一种图元吐出来的样子。 */
-export interface ModifierDomainResult {
+/** 一种图元吐出来的样子：两种写法。行变了 = ModifierDomainRows；行原样不动、只换（或者加）几列 = ModifierDomainColumns。 */
+export type ModifierDomainResult = ModifierDomainRows | ModifierDomainColumns;
+/** 行原样不动、只换几列（平滑工单第 2 刀，2026-12-15；按角度平滑只写边的 sharp）：没点名的列原样交出去，不照来历抄；这种图元的来历 = null（行原样不动）、没有位移换算。 */
+export interface ModifierDomainColumns {
+  readonly sameRows: true;
+  /** 这个修改器自己算的列：整列（吃进来的行数 × 宽）。吃进来的表里没有的名字 = 加一列。 */
+  readonly columns: { readonly [name: string]: { readonly tuple_size: number; readonly values: AttributeNumbers; readonly unit?: string } };
+}
+/** 行变了的那一种写法。 */
+export interface ModifierDomainRows {
+  readonly sameRows?: undefined;
   /** 吐出来有几行。 */
   readonly rows: number;
   /** 每一行照着吃进来的哪一行（不照着哪一行 = −1；「每一行照着一个」这一档不许有 −1）。照着一行的：活不活跟着那一行；−1 的 = 新造的，活着。 */
@@ -60,6 +69,9 @@ export abstract class Modifier<P extends ModifierParamValues = ModifierParamValu
   abstract readonly params: ModifierParams<P>;
   /** 来历到哪一档。 */
   abstract readonly origin: OriginGrade;
+  /** 排在清单最后（可以不写；平滑工单第 2 刀，2026-12-15）：写了 = modifier.add 把它加在最后，别的修改器加在它前面，modifier.move 不把它挪离最后、不把别的挪到它后面。
+   *  这是这一种修改器自己的意思（按角度平滑写的是最后那份表的 sharp）；读的时候照文件里写的先后算，不替人重排。 */
+  readonly last?: boolean;
   /** 纯函数：只读吃进来的这一份。 */
   abstract evaluate(input: AttributeTables, params: P): ModifierResult;
   /** 夹住（可以不写；2026-12-08，Blender 镜像修改器的 Clipping）：存着的点不许穿过、落在上面的点不许离开的坐标面——这样东西自己坐标架里第 axis 个坐标是 0 的那一面。

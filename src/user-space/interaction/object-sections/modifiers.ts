@@ -100,7 +100,7 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       const can = geometry === null ? [] : MODIFIER_REGISTRY.types().filter((t) => MODIFIER_REGISTRY.get(t)!.geometryTypes.includes(geometry));
       out.push({
         id: "modifier-add", title: "加修改器", adder: true, fields: [],
-        items: can.map((t) => ({ id: ADD + t, label: `加${labelOf(t)}`, ...(MODIFIER_FACES[t] ? { icon: MODIFIER_FACES[t].icon } : {}), hint: keepsRows(t) ? "加在清单里：排在细分这一类的前面" : "加在清单的最后" })),
+        items: can.map((t) => ({ id: ADD + t, label: `加${labelOf(t)}`, ...(MODIFIER_FACES[t] ? { icon: MODIFIER_FACES[t].icon } : {}), hint: MODIFIER_REGISTRY.get(t)!.last === true ? "加在清单的最后：永远排在最后" : keepsRows(t) ? "加在清单里：排在细分这一类的前面" : "加在清单的最后（排在「按角度平滑」这种永远排在最后的前面）" })),
         note: can.length ? (slots.length ? null : "这个定义还没有修改器。修改器挂在定义上：同一个定义的每一份一起变") : "这种东西挂不了修改器",
       });
       return out;

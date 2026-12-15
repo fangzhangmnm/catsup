@@ -7,10 +7,11 @@
 //   · 凭空（origin −1，没有 blend）：声明里 grown 写了 nan = 填 NaN；别的填默认值——行号列 −1，别的 0（和容器加行没给值时填的一样）。
 //   读声明 = 绘制工单第 3 刀（2026-12-09，Claude Fable 5.2）：和自由建模的中层读的是同一份声明、同一对词（以前这里照一列存成什么数判）。
 //   没有声明的列（真相列；上一个修改器自己吐的列）照默认继承规则表的那一栏：存小数的 = linear，别的 = nearest——这里看不到列的种类，只看得到存成什么数。
+// 行原样不动、只换几列的那一种（ModifierDomainColumns，平滑工单第 2 刀，2026-12-15）：没点名的列原样交出吃进来的那一份，一格都不抄；来历 = null。
 // 一列到有人读的时候才算，算过留着（这份表活着的这一段里）。
 import type { StepResult } from "../../derived-data/derived-attributes/step.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
-import type { ModifierResult } from "./modifier.ts";
+import type { ModifierDomainColumns, ModifierDomainRows, ModifierResult } from "./modifier.ts";
 
 type NumbersCtor = new (n: number) => { [i: number]: number; readonly length: number };
 const ctorOf = (v: AttributeNumbers): NumbersCtor => (ArrayBuffer.isView(v) ? (v as unknown as { constructor: NumbersCtor }).constructor : Float64Array);
@@ -21,37 +22,45 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
   for (const d of Object.keys(result)) {
     if (!inDomains.includes(d)) throw new Error(`modifiers: a modifier gave rows for ${d}, which the input does not have`);
     const r = result[d];
+    if (r.sameRows === true) {
+      for (const [name, c] of Object.entries(r.columns)) if (c.values.length < input.rows(d) * c.tuple_size) throw new Error(`modifiers: ${d}.${name}: values are shorter than rows × width`);
+      continue;
+    }
     if (!(r.origin instanceof Int32Array) || r.origin.length < r.rows) throw new Error(`modifiers: ${d}: origin is an Int32Array with one entry per row`);
     if (r.blend !== undefined && (r.blend.start.length < r.rows + 1 || r.blend.row.length < r.blend.start[r.rows] || r.blend.weight.length < r.blend.start[r.rows])) throw new Error(`modifiers: ${d}: blend is { start (rows + 1), row, weight }`);
     if (r.motion !== undefined && (!(r.motion instanceof Float64Array) || r.motion.length < 12 * r.rows)) throw new Error(`modifiers: ${d}: motion is a Float64Array with 12 numbers per row`);
     for (const [name, c] of Object.entries(r.columns ?? {})) if (c.values.length < r.rows * c.tuple_size) throw new Error(`modifiers: ${d}.${name}: values are shorter than rows × width`);
   }
-  const changed = (d: string): boolean => Object.hasOwn(result, d);
+  const changed = (d: string): boolean => Object.hasOwn(result, d) && result[d].sameRows !== true;   // 行变了的
+  const own = (d: string): ModifierDomainColumns | null => { const r = Object.hasOwn(result, d) ? result[d] : undefined; return r?.sameRows === true ? r : null; };
+  const rowsOf = (d: string): ModifierDomainRows => result[d] as ModifierDomainRows;
   const columnsOf = new Map<string, ReturnType<AttributeTables["columns"]>>();
   const got = new Map<string, AttributeNumbers>();
   const tables: AttributeTables = {
     domains: () => inDomains,
-    rows: (d) => (changed(d) ? result[d].rows : input.rows(d)),
+    rows: (d) => (changed(d) ? rowsOf(d).rows : input.rows(d)),
     alive: (d, row) => {
       if (!changed(d)) return input.alive(d, row);
-      const r = result[d], o = row >= 0 && row < r.rows ? r.origin[row] : -1;
+      const r = rowsOf(d), o = row >= 0 && row < r.rows ? r.origin[row] : -1;
       return o >= 0 ? input.alive(d, o) : row >= 0 && row < r.rows;
     },
     columns: (d) => {
-      if (!changed(d)) return input.columns(d);
+      if (!changed(d) && !own(d)) return input.columns(d);
       let cols = columnsOf.get(d);
       if (!cols) {
-        const own = result[d].columns ?? {}, base = input.columns(d);
-        cols = [...base.map((c) => (Object.hasOwn(own, c.name) ? { ...c, tuple_size: own[c.name].tuple_size, ...(own[c.name].unit !== undefined ? { unit: own[c.name].unit } : {}) } : c)),
-          ...Object.keys(own).filter((n) => !base.some((c) => c.name === n)).map((n) => ({ name: n, tuple_size: own[n].tuple_size, ...(own[n].unit !== undefined ? { unit: own[n].unit } : {}) }))];
+        const mine = (Object.hasOwn(result, d) ? result[d].columns : undefined) ?? {}, base = input.columns(d);
+        cols = [...base.map((c) => (Object.hasOwn(mine, c.name) ? { ...c, tuple_size: mine[c.name].tuple_size, ...(mine[c.name].unit !== undefined ? { unit: mine[c.name].unit } : {}) } : c)),
+          ...Object.keys(mine).filter((n) => !base.some((c) => c.name === n)).map((n) => ({ name: n, tuple_size: mine[n].tuple_size, ...(mine[n].unit !== undefined ? { unit: mine[n].unit } : {}) }))];
         columnsOf.set(d, cols);
       }
       return cols;
     },
     column: (d, name) => {
+      const same = own(d);
+      if (same) return Object.hasOwn(same.columns, name) ? same.columns[name].values : input.column(d, name);
       if (!changed(d)) return input.column(d, name);
-      const r = result[d], own = r.columns?.[name];
-      if (own) return own.values;
+      const r = rowsOf(d), own1 = r.columns?.[name];
+      if (own1) return own1.values;
       const key = `${d}\u0000${name}`;
       let v = got.get(key);
       if (!v) {
@@ -76,5 +85,5 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
       return v;
     },
   };
-  return { tables, origin: (d) => (changed(d) ? result[d].origin : null), motion: (d) => (changed(d) ? result[d].motion ?? null : null) };
+  return { tables, origin: (d) => (changed(d) ? rowsOf(d).origin : null), motion: (d) => (changed(d) ? rowsOf(d).motion ?? null : null) };
 }

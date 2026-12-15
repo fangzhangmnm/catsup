@@ -48,6 +48,12 @@ function itemOf(cmd: string, slots: readonly ModifierSlot[], asset: Guid, guid: 
   return slot.item;
 }
 
+/** 清单里头一个「排在最后」的那一种的条目（Modifier.last；平滑工单第 2 刀）：别的加进来、挪到最后、抄进来的都排在它前面。没有 = undefined。 */
+function firstLast(registry: ModifierRegistry, slots: readonly ModifierSlot[]): string | undefined {
+  const s = slots.find((x) => "item" in x && registry.get(x.item.type)?.last === true);
+  return s && "item" in s ? s.item.guid : undefined;
+}
+
 /** 这一档的步骤吐出来的每一行都回得到吃进来的行。 */
 const traceable = (grade: string): boolean => grade === "rows-unchanged" || grade === "each-from-one";
 
@@ -59,7 +65,7 @@ const P = {
 export function modifierCommands(registry: ModifierRegistry) {
   const add = defineCommand({
     name: "modifier.add",
-    doc: "Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every element comes from one stored element (mirror) goes before the first modifier that makes new elements (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.",
+    doc: "Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier that stays last (smooth_by_angle) goes at the end; any other goes before the first one that stays last. Among those, a modifier whose every element comes from one stored element (mirror) goes before the first modifier that makes new elements (subdivision), so that what it makes can still be picked. modifier.move changes the order.",
     params: {
       asset: P.asset,
       type: { schema: { kind: "string" }, doc: `The kind of modifier: ${registry.types().join(" | ")}.` },
@@ -81,9 +87,12 @@ export function modifierCommands(registry: ModifierRegistry) {
       if (bad !== null) cancel("modifier.add", "modifierParamsNotRight", { type }, bad);
       const item: Dict = { [ITEM.guid]: guid, [ITEM.type]: type, [ITEM.scope]: m.scope, [ITEM.enabled]: args.enabled !== false, [ITEM.version]: formatVersion(m.params.version), [ITEM.params]: params };
       // 排在哪（11-14：对称在细分之前）：每一行都回得到存着的行的那一种，排到清单里头一个「有新造的行」的前面——排在它后面的话，算出来的那一部分点不中、吸不到。
-      const before = traceable(m.origin) ? slots.find((x) => "item" in x && registry.get(x.item.type) !== undefined && !traceable(registry.get(x.item.type)!.origin)) : undefined;
+      //   排在最后的那一种（按角度平滑）= 加在最后；别的 = 加在头一个排在最后的那一种前面（平滑工单第 2 刀）。
+      const lastAt = m.last === true ? undefined : firstLast(registry, slots);
+      const making = traceable(m.origin) && m.last !== true ? slots.find((x) => "item" in x && registry.get(x.item.type) !== undefined && registry.get(x.item.type)!.last !== true && !traceable(registry.get(x.item.type)!.origin)) : undefined;
+      const before = making && "item" in making ? making.item.guid : lastAt;
       if (!written) call(ctx, "document.asset.set_property_values", { asset, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: [item] }] });
-      else call(ctx, "document.asset.insert_property_items", { asset, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: [item], ...(before && "item" in before ? { before: before.item.guid } : {}) });
+      else call(ctx, "document.asset.insert_property_items", { asset, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: [item], ...(before !== undefined ? { before } : {}) });
       return undefined;
     },
   });
@@ -149,7 +158,7 @@ export function modifierCommands(registry: ModifierRegistry) {
   // 换先后（工单第 6 刀）：把一个条目挪到另一个条目前面，或者挪到最后。清单有先后（user 12-06：「对顺序敏感」）；排成什么样都照做，不拦。
   const move = defineCommand({
     name: "modifier.move",
-    doc: "Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list.",
+    doc: "Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list. A modifier that stays last (smooth_by_angle) can't be moved in front of one that doesn't, and none can be moved behind it (modifierStaysLast).",
     params: { asset: P.asset, modifier: P.guid, before: { schema: { kind: "guid" }, optional: true, doc: "Put it just before this item (default: at the end)." } },
     run(ctx, args) {
       const asset = args.asset, guid = args.modifier, before = args.before;
@@ -158,6 +167,12 @@ export function modifierCommands(registry: ModifierRegistry) {
       if (from < 0) cancel("modifier.move", "modifierNotFound", { asset, modifier: guid }, `modifier ${guid} is not in the modifiers of ${asset}`);
       if (before !== undefined && !ids.includes(before)) cancel("modifier.move", "modifierNotFound", { asset, modifier: before }, `modifier ${before} is not in the modifiers of ${asset}`);
       if (before === guid || (before === undefined ? from === ids.length - 1 : ids.indexOf(before) === from + 1)) cancel("modifier.move", "modifierAlreadyThere", { asset, modifier: guid }, `modifier ${guid} is already there`);
+      // 排在最后的那一种（平滑工单第 2 刀）：挪完之后，排在最后的那几格还得都在别的后面。
+      const staysLast = (g: string | null): boolean => { const s = slots[ids.indexOf(g)]; return "item" in s && registry.get(s.item.type)?.last === true; };
+      const after = ids.filter((g) => g !== guid), to = before === undefined ? after.length : after.indexOf(before);
+      after.splice(to, 0, guid);
+      const firstStays = after.findIndex(staysLast);
+      if (firstStays >= 0 && after.slice(firstStays).some((g) => !staysLast(g))) cancel("modifier.move", "modifierStaysLast", { asset, modifier: guid }, "a modifier that stays last (smooth_by_angle) stays behind every other one");
       const raw = (ctx.reader.find(asset, [MODIFIERS, MODIFIER_ITEMS]) as readonly Json[])[from];
       const item = copyJson(raw, "modifier.move: item");   // 抄一份：下面一删，读出来的那一格就不作数了
       const at = [MODIFIERS, MODIFIER_ITEMS];
@@ -171,7 +186,7 @@ export function modifierCommands(registry: ModifierRegistry) {
   //   不查 dest 的几何类型合不合（抄的是条目原样，读不懂的也带着）；源没有修改器 = 什么都不写。
   const copyAll = defineCommand({
     name: "modifier.copy_all",
-    doc: "Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. Used when elements are separated into a new definition (Blender's Separate keeps the modifiers). The source has no modifiers = nothing is written.",
+    doc: "Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers (the ones that don't stay last go before the first one there that stays last), each with a new guid. Used when elements are separated into a new definition (Blender's Separate keeps the modifiers). The source has no modifiers = nothing is written.",
     params: {
       asset: { schema: { kind: "guid" }, doc: "The definition whose modifiers are copied." },
       dest: { schema: { kind: "guid" }, doc: "The definition that gets the copies." },
@@ -187,8 +202,12 @@ export function modifierCommands(registry: ModifierRegistry) {
       if (clash !== undefined) cancel(C, "modifierGuidTaken", { asset: dest, modifier: clash }, `the modifiers of ${dest} already have an item ${clash}`);
       const raws = ctx.reader.find(asset, [MODIFIERS, MODIFIER_ITEMS]) as readonly Json[];
       const items = raws.map((raw, i) => { const c = copyJson(raw, `${C}: item`); return isDict(c) ? { ...c, [ITEM.guid]: ids[i] } : c; });
-      if (!to.written) call(ctx, "document.asset.set_property_values", { asset: dest, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: items }] });
-      else call(ctx, "document.asset.insert_property_items", { asset: dest, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items });
+      if (!to.written) { call(ctx, "document.asset.set_property_values", { asset: dest, at: [], ids: [MODIFIERS], values: [{ [MODIFIER_ITEMS]: items }] }); return undefined; }
+      // 排在最后的那一种（平滑工单第 2 刀）：抄来的别的条目插在 dest 头一个排在最后的那一格前面，抄来的排在最后的那几格接在 dest 的末尾。
+      const destLast = firstLast(registry, to.slots), stays = slots.map((s) => "item" in s && registry.get(s.item.type)?.last === true);
+      const front = items.filter((_, i) => !stays[i]), back = items.filter((_, i) => stays[i]);
+      if (front.length) call(ctx, "document.asset.insert_property_items", { asset: dest, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: front, ...(destLast !== undefined ? { before: destLast } : {}) });
+      if (back.length) call(ctx, "document.asset.insert_property_items", { asset: dest, at: [MODIFIERS, MODIFIER_ITEMS], by: ITEM.guid, items: back });
       return undefined;
     },
   });

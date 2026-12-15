@@ -17,7 +17,7 @@ API 总的号：2.1.0
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
-- `modifier` 2.2.0（系统层）
+- `modifier` 2.3.0（系统层）
 - `paint` 2.5.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
@@ -1078,12 +1078,12 @@ Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.un
 
 ### modifier.add
 
-Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier whose every element comes from one stored element (mirror) goes before the first modifier that makes new elements (subdivision), so that what it makes can still be picked; any other goes at the end. modifier.move changes the order.
+Adds a modifier to a definition's modifiers. Every param is written out in the item (the modifier's defaults fill the ones not given). Where it goes: a modifier that stays last (smooth_by_angle) goes at the end; any other goes before the first one that stays last. Among those, a modifier whose every element comes from one stored element (mirror) goes before the first modifier that makes new elements (subdivision), so that what it makes can still be picked. modifier.move changes the order.
 
 - 模块：modifier
 - 参数：
   - `asset`（必有）：guid — The definition that carries the modifiers.
-  - `type`（必有）：string — The kind of modifier: mirror | subdivision.
+  - `type`（必有）：string — The kind of modifier: mirror | smooth_by_angle | subdivision.
   - `new_modifier`（必有）：guid — The guid of the new item (the caller mints it).
   - `params`（可省）：json — The modifier's own params (a dictionary); the ones not given take the modifier's defaults.
   - `enabled`（可省）：boolean — Default true.
@@ -1099,7 +1099,7 @@ Applies a modifier: what the definition's modifiers make, from the first item up
 
 ### modifier.copy_all
 
-Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. Used when elements are separated into a new definition (Blender's Separate keeps the modifiers). The source has no modifiers = nothing is written.
+Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers (the ones that don't stay last go before the first one there that stays last), each with a new guid. Used when elements are separated into a new definition (Blender's Separate keeps the modifiers). The source has no modifiers = nothing is written.
 
 - 模块：modifier
 - 参数：
@@ -1121,7 +1121,7 @@ What the modifier system declares for faces that arrived in another definition (
 
 ### modifier.move
 
-Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list.
+Moves one modifier item (readable or not) to just before another item of the same definition, or to the end. The modifiers run in the order of the list. A modifier that stays last (smooth_by_angle) can't be moved in front of one that doesn't, and none can be moved behind it (modifierStaysLast).
 
 - 模块：modifier
 - 参数：
