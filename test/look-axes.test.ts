@@ -70,7 +70,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
 
   it("Tron 的面和线拆开了：轮廓光的面配线稿、发光的线配跟相机的平光，各自翻得出来", () => {
     const t = leaf("crt-tron");
-    const faceOnly = compileLook({ ...t, line: { edges: "silhouette_structure", edge_style: { kind: "line_art" } } }).recipe;
+    const faceOnly = compileLook({ ...t, line: { edges: "silhouette_structure", edge_style: { kind: "line_art", color: "#2a2a2a" } } }).recipe;
     assert(faceOnly.material.shade === "rim" && faceOnly.material.glow === null && faceOnly.material.edges === "all", "只要轮廓光的面");
     eq(faceOnly.light.gridColor, undefined, "没有发光的线 = 网格照背景算");
     const lineOnly = compileLook({ ...PLAIN, line: t.line }).recipe;
@@ -79,7 +79,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("线：画哪些边 × 怎么画全画得出来，只剩像素描边 × 线框照最近的画（绘制工单第 53 刀）", () => {
     const glowSt = (leaf("crt-tron").line.edge_style), pixSt = leaf("pixel-outline").line.edge_style;
     assert(glowSt.kind === "glow" && pixSt.kind === "pixel_outline");
-    for (const edge_style of [{ kind: "line_art" } as const, glowSt, pixSt]) for (const edges of ["none", "silhouette", "silhouette_structure", "wireframe"] as const) {
+    for (const edge_style of [{ kind: "line_art", color: "#2a2a2a" } as const, glowSt, pixSt]) for (const edges of ["none", "silhouette", "silhouette_structure", "wireframe"] as const) {
       const c = compileLook({ ...PLAIN, line: { edges, edge_style } }), r = c.recipe, lineGap = c.gaps.filter((g) => g.startsWith("线："));
       if (edge_style.kind === "pixel_outline") {
         eq(r.material.edges, "none", "像素描边不画矢量线");

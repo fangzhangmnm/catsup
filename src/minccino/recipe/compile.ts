@@ -30,7 +30,7 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null }),
   color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none", curve: 1 }),
   marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "tint" }),
-  line: Object.freeze({ edges: "silhouette_structure", edge_style: Object.freeze({ kind: "line_art" }) }),
+  line: Object.freeze({ edges: "silhouette_structure", edge_style: Object.freeze({ kind: "line_art", color: toHex(PALETTE.edge) }) }),
   pixel: Object.freeze({ mode: "fill", pixel_size: 1 }),
   screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), bloom: null, ghost_seconds: 0, shell: null }),
 }) as Look;
@@ -136,7 +136,7 @@ export function compileLook(look: Look): CompiledLook {
     ownMarks: sel.keep,
     facesAsEdges: sel.faces === "edges",
     facesTint: sel.faces === "tint",
-    material: { shade, edges: vectorLines ? "all" : "none", lineEdges, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
+    material: { shade, edges: vectorLines ? "all" : "none", lineEdges, lineColor: line.edge_style.kind === "line_art" ? hex(line.edge_style.color) : PALETTE.edge, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
     light: {
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,
       ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),

@@ -25,7 +25,7 @@ import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
 import { ENV_RECIPES } from "../../minccino/index.ts";
 import { ENVIRONMENTS, ENV_BLOCKS, environmentName } from "../../look/environments.ts";
-import { CREASE_BEFORE_2_8, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
+import { LINE_ART_BEFORE_2_14, CREASE_BEFORE_2_8, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, sameValue } from "../../look/choices.ts";
@@ -45,7 +45,7 @@ const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bo
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const DEVICE_PICK = "device.pick:";
 /** 像素描边的结构线角度（绘制工单第 53 刀；user 12-14「看法画风里面可以调」）：只在怎么画 = 像素描边、画哪些边带结构线时露出来。 */
-const CREASE_KEY = "creaseDeg";
+const CREASE_KEY = "creaseDeg", LINE_COLOR_KEY = "lineColor";
 const CURVE_KEY = "quantCurve";
 /** 色阶量化曲线的几档（伽马；二值屏的等效阈值 = 0.5^(1/g)，写在说明里；user 12-14「这一格的说明里直接写出等效的阈值 同意」「自动先试一下」）。 */
 const CURVE_STEPS = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.5, 2] as const;
@@ -286,9 +286,11 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
     const es = now.line.edge_style, crease: InteractionSection["fields"] = es.kind === "pixel_outline" && now.line.edges !== "none" && now.line.edges !== "silhouette"
       ? [{ group: VIEW_SETTINGS_GROUP, key: CREASE_KEY, def: { kind: "number", label: "结构线的角度（°）", def: CREASE_BEFORE_2_8, min: 0, max: 90, step: 1, scope: "doc" } as OptionDef, value: es.crease_deg ?? CREASE_BEFORE_2_8 }] : [];   // 紧跟在怎么画线后面
+    const lineColor: InteractionSection["fields"] = es.kind === "line_art" && now.line.edges !== "none"   // 线稿的颜色（2026-12-15）：轮廓和结构线一个颜色
+      ? [{ group: VIEW_SETTINGS_GROUP, key: LINE_COLOR_KEY, def: { kind: "color", label: "线的颜色", def: es.color ?? LINE_ART_BEFORE_2_14, scope: "doc" } as OptionDef, value: es.color ?? LINE_ART_BEFORE_2_14 }] : [];
     // 环境从渲染里拆出来（user 12-15「环境从渲染里面拆出来」）：环境预设 + 它填的光照、环境两条轴；选中的那一套在「主题色」那一节
     out.push(folded("environment", "环境", [envPresetField(stored), axisField(now, AXES.find((a) => a.id === "lighting")!), axisField(now, AXES.find((a) => a.id === "environment")!)]));
-    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette" && a.id !== "lighting" && a.id !== "environment").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...crease] : [axisField(now, a)])]));
+    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette" && a.id !== "lighting" && a.id !== "environment").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...lineColor, ...crease] : [axisField(now, a)])]));
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
@@ -368,6 +370,11 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         const width = key === CHAR_COLS_KEY ? n * (c.char_w + 1) - 1 : p.width, height = key === CHAR_ROWS_KEY ? n * (c.char_h + 1) - 1 : p.height;
         wb.view.set(LOOK, { ...now, pixel: { mode: "fixed", width, height, pixel_size: p.pixel_size, pixel_aspect: p.pixel_aspect } } as StoredLook, scene);
         say(`字符屏：${Math.round((width + 1) / (c.char_w + 1))} × ${Math.round((height + 1) / (c.char_h + 1))} 个字`); return true;
+      }
+      if (key === LINE_COLOR_KEY && typeof value === "string") {   // 线稿的颜色：写进线那一格（这一格从此不跟画风模板）
+        const l = filled().line;
+        if (l.edge_style.kind !== "line_art") return true;
+        wb.view.set(LOOK, { ...look(), line: { ...l, edge_style: { kind: "line_art", color: value } } }, scene); say(`线的颜色：${value}`); return true;
       }
       if (key === CREASE_KEY && typeof value === "number") {   // 结构线的角度：写进线那一格（这一格从此不跟画风模板）
         const l = filled().line;

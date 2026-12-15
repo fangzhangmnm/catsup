@@ -108,7 +108,8 @@ export interface LookGlowLine { readonly color: LookColor; readonly core: number
 export type LookEdges = "none" | "silhouette" | "silhouette_structure" | "wireframe";
 /** 怎么画（用语规范 G10，user 2026-12-11：「edge_style 就叫edge style」；12-14 收成一个枚举）：line_art = 线稿（沿边画矢量线；像素画风里 1 像素；用语规范 H26）；
  *  pixel_outline = 像素描边（画面上找跳变描一圈）；glow = 发光（矢量线加辉光）。和画哪些边互相独立（user：「发光描边和发光轮廓+硬边都是legitimate的」）。 */
-export type LookEdgeStyle = { readonly kind: "line_art" } | ({ readonly kind: "pixel_outline" } & LookPixelOutline) | ({ readonly kind: "glow" } & LookGlowLine);
+/** 线稿的颜色（2026-12-15，屏幕和画风工单第 58 件；user「线颜色也是需要推荐的，虽然像素画我们就黑吧，然后轮廓和线根据我的像素画经验，没必要区分」）：轮廓和结构线同一个颜色。 */
+export type LookEdgeStyle = { readonly kind: "line_art"; readonly color: LookColor } | ({ readonly kind: "pixel_outline" } & LookPixelOutline) | ({ readonly kind: "glow" } & LookGlowLine);
 /** 画风的线 = 画哪些边 × 怎么画（2026-12-14 从三个开关 edge_style / outline / glow 收成两格，绘制工单第 51 刀）。编辑线不在这里：它归编辑叠加层（FrameInput.editOverlay）。 */
 export interface LookLine { readonly edges: LookEdges; readonly edge_style: LookEdgeStyle }
 

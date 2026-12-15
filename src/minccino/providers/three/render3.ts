@@ -351,6 +351,7 @@ export class Renderer3 implements RenderProvider {
   private faceMatOther: any;
   private faceMatFront: any; private faceMatOtherFront: any;   // 单面身体（mesh）的两份：只画正面（剔背面 = user 10-27「enforce backface culling」）
   private edgeMat: any;
+  private markEdgeMat: any;   // 标记线、叠加层借的那份粗线（和 edgeMat 同一套着色器）：不跟画风的线色（2026-12-15，画风的线色只染模型的线）
   private lineStyle: LineStyle = "pixel";
   /** X 光（DT17）：开着 = 池的边透过面画淡的、选中的边不被挡。 */
   /** 被挡住的边（edgeHidden 标记，刀 d）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
@@ -443,6 +444,8 @@ export class Renderer3 implements RenderProvider {
     // SU 轮廓线：自己的顶点着色器源（profile-line-shader.ts；以前是 onBeforeCompile 在 three 编译时改源——步 5 拔掉的漏点 ①）
     this.edgeMat.vertexShader = PROFILE_LINE_VERTEX;
     this.edgeMat.uniforms.profileAdd = this.profileAdd; this.edgeMat.uniforms.uEdges = this.lineEdges;
+    this.markEdgeMat = this.lineMat(EDGE_PX, { offset: true, vertexColors: true });
+    this.markEdgeMat.vertexShader = PROFILE_LINE_VERTEX; this.markEdgeMat.uniforms.profileAdd = this.profileAdd; this.markEdgeMat.uniforms.uEdges = this.lineEdges;
     // 淡出的边（刀 c）：同一套轮廓线 shader、整组一色（PALETTE.edgeDim），不要顶点色；线宽每帧跟 edgeMat（syncLineScale）
     this.edgeDimMat = this.lineMat(EDGE_PX, { offset: true, vertexColors: false });
     this.edgeDimMat.vertexShader = PROFILE_LINE_VERTEX; this.edgeDimMat.uniforms.profileAdd = this.profileAdd; this.edgeDimMat.uniforms.uEdges = this.lineEdges; this.edgeDimMat.color.setHex(PALETTE.edgeDim);
@@ -461,7 +464,7 @@ export class Renderer3 implements RenderProvider {
     // 辅助几何（步 6a / 6b；刀 a 起材质按 item 的画法参数按需建；切刀第 2 步起按 stage / resolution 挂三层，缺省跟内容）
     const auxHost = { add: (o: any): void => { this.scene.add(o); }, remove: (o: any): void => { this.scene.remove(o); } };
     const auxLayers = { main: AUX_LAYER, late: LATE_LAYER, native: NATIVE_LAYER } as const;
-    this.overlayLines = new OverlayLinesDrawer(auxHost, (px, o) => this.lineMat(px, o), { edge: () => this.edgeMat }, auxLayers);
+    this.overlayLines = new OverlayLinesDrawer(auxHost, (px, o) => this.lineMat(px, o), { edge: () => this.markEdgeMat }, auxLayers);
     this.overlayMarks = new OverlayMarksDrawer(auxHost, auxLayers);
     // 画风专属东西登记进常驻表（对象第一次用到时才建；钩子按当时有没有建好去碰）
     this.residency.register("paperGround", { hide: () => this.paper?.hide(), bytes: () => 0 });
@@ -649,7 +652,7 @@ export class Renderer3 implements RenderProvider {
     for (let i = 0; i < this.lineMats.length; i++) this.lineMats[i].linewidth = this.lineMatPx[i] * scale;
     // 边线：lineWeight 是设备像素（桌面 scale = dpr 已经折进 resolution；XR 按 viewport 高折算）
     const k = presenting ? scale : 1;
-    this.edgeMat.linewidth = Math.max(this.lineWeight, 1) * k; this.edgeDimMat.linewidth = this.edgeMat.linewidth; this.editThickMat.linewidth = this.edgeMat.linewidth;
+    this.edgeMat.linewidth = Math.max(this.lineWeight, 1) * k; this.markEdgeMat.linewidth = this.edgeMat.linewidth; this.edgeDimMat.linewidth = this.edgeMat.linewidth; this.editThickMat.linewidth = this.edgeMat.linewidth;
     this.profileAdd.value = profileAddFor(Math.max(this.lineWeight, 1)) * k;
     if (this.overlayLines) this.overlayLines.edgeWidth(Math.max(this.lineWeight, 1) * k);   // 断口小垂线跟边线一样粗（鼓包，不是另一种线）
     if (this.axesObj) this.axesObj.material.linewidth = Math.min(STATIC_PX * scale, this.lineWeight > 1 ? this.lineWeight * k : 0.6 * k);   // 原生细线（1 px）覆盖的采样点和粗线插件不同，轴同宽会从缝里透红 → 细线模式下轴画 0.6 px   // 轴不比边粗：压在轴上的边要整条盖住轴（2× 屏上轴 2.4 px > 边 1.5 px → 边成了「红边夹黑芯」，2026-10-25）
@@ -971,9 +974,9 @@ export class Renderer3 implements RenderProvider {
       const pxScale = H / this.dpr / ps.h;   // LineSegments2 按画布 CSS 视口算像素：小图里线宽要乘回去（tron-shader.ts 头）——不乘 = 粗线在小图里只有几分之一像素宽、画成断断续续的虚线（user 10-29 iPad 截图：线稿粗细 1.5 的粗线路）
       if (this.tron && (p.material.rim || p.material.glow)) this.tron.sync(p.material.rim, p.material.glow, pxScale);
       const lw0 = this.edgeMat.linewidth, lwd0 = this.edgeDimMat.linewidth, pa0 = this.profileAdd.value;
-      this.edgeMat.linewidth = lw0 * pxScale; this.edgeDimMat.linewidth = lwd0 * pxScale; this.editThickMat.linewidth = lw0 * pxScale; this.profileAdd.value = pa0 * pxScale;
+      this.edgeMat.linewidth = lw0 * pxScale; this.markEdgeMat.linewidth = lw0 * pxScale; this.edgeDimMat.linewidth = lwd0 * pxScale; this.editThickMat.linewidth = lw0 * pxScale; this.profileAdd.value = pa0 * pxScale;
       this.overlayLines.scaleMain(pxScale);   // 主分辨率的粗线在小图里按小图像素
-      const restoreLines = (): void => { this.edgeMat.linewidth = lw0; this.edgeDimMat.linewidth = lwd0; this.editThickMat.linewidth = lw0; this.profileAdd.value = pa0; this.overlayLines.scaleMain(1); };
+      const restoreLines = (): void => { this.edgeMat.linewidth = lw0; this.markEdgeMat.linewidth = lw0; this.edgeDimMat.linewidth = lwd0; this.editThickMat.linewidth = lw0; this.profileAdd.value = pa0; this.overlayLines.scaleMain(1); };
       try {
       this.inkMark(true);
       try { this.renderer.setRenderTarget(low); this.renderer.render(this.scene, cam3); } finally { this.inkMark(false); }
@@ -1364,6 +1367,9 @@ export class Renderer3 implements RenderProvider {
    *  线有两种、两个主人、互不借用（user 12-14）：画风的线 = 画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）；
    *  编辑线 = 编辑叠加层开着时正在编辑的那一层的边，用标准的线材质（不借画风的），像素画风里走 1 像素线那条路（= 像素化）；那一层两样都要画时画编辑线。 */
   private dress(editKey: string | null, editOverlay: boolean): void {
+    // 画风的线色（线稿那一格，2026-12-15）：模型的线顶点里写的是 EDGE_LIN（#2a2a2a 的线性），材质颜色 = 线色 ÷ #2a2a2a（没写 = 1，和以前一样）
+    const lc = hexToLinear(this.frameRecipe.material.lineColor), l0 = hexToLinear(PALETTE.edge), k = [0, 1, 2].map((i) => lc[i]! / l0[i]!);   // 同一个函数算两边：默认正好 1
+    this.edgeMat.color.setRGB(k[0], k[1], k[2]); this.pixelMat.color.setRGB(k[0], k[1], k[2]);
     for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
       n.root.visible = true;
       const key = `${pool}#${g.ids[i]}`;
@@ -1781,7 +1787,7 @@ export class Renderer3 implements RenderProvider {
     const xpixel = new THREE.LineSegments(this.emptyGeo, this.hiddenPixelMat); xpixel.frustumCulled = false; xpixel.visible = false; xpixel.renderOrder = 3;
     const xthick = new LineSegments2(this.emptyLineGeo, this.hiddenThickMat); xthick.frustumCulled = false; xthick.visible = false; xthick.renderOrder = 3;
     // 粗线被标记（选中 / 悬停 / 检查）那几条的拷贝：同一种边线材质、颜色换成标记色，画在底线之后 = 同深度后画的赢（实例化的线没法按索引分段，拷几条比整块重排便宜）
-    const thickMark = new LineSegments2(new LineSegmentsGeometry(), this.edgeMat); thickMark.frustumCulled = false; thickMark.visible = false; thickMark.renderOrder = 1;
+    const thickMark = new LineSegments2(new LineSegmentsGeometry(), this.markEdgeMat); thickMark.frustumCulled = false; thickMark.visible = false; thickMark.renderOrder = 1;
     const thickMarkHidden = new LineSegments2(thickMark.geometry, this.hiddenThickMat); thickMarkHidden.frustumCulled = false; thickMarkHidden.visible = false; thickMarkHidden.renderOrder = 3;
     root.add(plain); root.add(pixel); root.add(thick); root.add(xpixel); root.add(xthick); root.add(thickMark); root.add(thickMarkHidden);
     this.scene.add(root);

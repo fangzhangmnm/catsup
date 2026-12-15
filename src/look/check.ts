@@ -47,7 +47,7 @@ const color2 = (v: unknown): boolean => obj(v) && orNull(v.palette, (p) => Array
 const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bits_per_channel, (b) => num(b) && (b as number) >= 1);
 /** 线 = 画哪些边 × 怎么画（look 子模块 2.5.0，绘制工单第 51 刀）。2.4.0 以前存的三个开关（edge_style 是空的一组 / outline / glow）不认 = 整份不读、说一句（丢一格画风不疼，user 12-14「看法丢东西不疼」）。 */
 const EDGES: ReadonlySet<unknown> = new Set(["none", "silhouette", "silhouette_structure", "wireframe"]);
-const edgeStyle = (e: unknown): boolean => obj(e) && (e.kind === "line_art"
+const edgeStyle = (e: unknown): boolean => obj(e) && ((e.kind === "line_art" && (e.color === undefined || color(e.color)))   // 线稿的颜色（look 子模块 2.14.0；不写 = #2a2a2a，2.13.0 的程序画的就是它）
   || (e.kind === "pixel_outline" && (e.side === "inside" || e.side === "outside") && color(e.color) && nums(e, "follow_base", "shade") && bool(e.dark_side) && bool(e.inner) && (e.crease_deg === undefined || (num(e.crease_deg) && (e.crease_deg as number) >= 0 && (e.crease_deg as number) <= 180)))   // crease_deg 不写 = 15（2.7.0 以前存的；src/look/stored.ts 的 StoredLine）
   || (e.kind === "glow" && color(e.color) && nums(e, "core", "width_px", "profile", "hidden")));
 const line = (v: unknown): boolean => obj(v) && EDGES.has(v.edges) && edgeStyle(v.edge_style);
