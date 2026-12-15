@@ -68,7 +68,7 @@ type Pt = { x: number; y: number; z: number };
 /** 一条命令交回的：这一次新长出来的行。 */
 interface AddedRows { readonly points: readonly number[]; readonly edges: readonly number[]; readonly faces: readonly number[] }
 const NONE: AddedRows = Object.freeze({ points: [], edges: [], faces: [] });
-const MARKS = ["sharp", "smooth", "soft", "hidden", "uv_seam"] as const;   // 取值和 attribute 同名（用语规范 E27，user 12-10；2026-12-11 落地）
+const MARKS = ["sharp", "smooth", "auxiliary", "hidden", "uv_seam"] as const;   // 取值和 attribute 同名（用语规范 E27，user 12-10；2026-12-11 落地）
 /** 有限溶解的分界（Blender 的 delimit；贴图坐标那一种没有，网格没有角上的连续的列）。 */
 const DELIMITS = ["normal", "material", "uv_seam", "sharp"] as const;   // uv_seam、sharp 和边上那两列同名（2026-12-11，user：「第四个也要对齐」）；material = 两边的 material_slot 不一样，normal 不是列
 const SIMILAR_COMPARES: readonly SimilarCompare[] = ["equal", "greater", "less"];
@@ -161,12 +161,13 @@ function rowsOf(cmd: string, A: EditMesh, d: Dom, v: unknown, field: string, twi
 /** 跑算法 / 接口：抛了 = 带原因再抛（规矩 ④；写过的跟着这一步撤）。 */
 function atomic<T>(cmd: string, f: () => T): T { try { return f(); } catch (e) { return refuse(cmd, msg(e)); } }
 
-/** 边上的标记（照老的 src/mesh/edge-smooth.ts markValues / isMarked 原样搬）：手标三档只动手标三列，接缝两档只动接缝那一列。
+/** 边上的标记：棱的手标三态（自动 = 都不标 / 硬 = sharp / 平滑 = smooth）只动 sharp、smooth 两列，标一个清另一个；接缝两档只动接缝那一列。
+ *  两个都标着（老文件、脚本直接写列）读的时候照硬。auxiliary 不在这里：谁都不清（平滑工单第 1 刀，user 12-14）。
  *  「关」= 0（上岸表第 127 件：每一格永远有值）。 */
 type EdgeMark = "sharp" | "smooth" | "none" | "seam" | "unseam";
 function markValues(mark: EdgeMark): readonly (readonly [MeshColumnName, 1 | 0])[] {
   if (mark === "seam" || mark === "unseam") return [["uv_seam", mark === "seam" ? 1 : 0]];
-  return mark === "sharp" ? [["sharp", 1], ["smooth", 0], ["soft", 0]] : mark === "smooth" ? [["sharp", 0], ["smooth", 1], ["soft", 1]] : [["sharp", 0], ["smooth", 0], ["soft", 0]];
+  return mark === "sharp" ? [["sharp", 1], ["smooth", 0]] : mark === "smooth" ? [["sharp", 0], ["smooth", 1]] : [["sharp", 0], ["smooth", 0]];
 }
 /** 这条边上有没有这个标记：这一格是 1。列不在 = 没有。读经胶水的口（第四十六刀：命令里不直接读表）。 */
 const edgeHasMark = (glue: MeshGlue, name: string, e: number): boolean => glue.columns.read("edge", name, [e])[0] === 1;
@@ -962,6 +963,9 @@ const DUPLICATE_COMMANDS = [
       const r = knifeCut(mesh, { verts, edges });
       const on = [...r.cutEdges.filter((x) => selected.has(x.face)).map((x) => x.edge), ...(selected.size ? r.bridges : [])].filter((e) => mesh.edgeAlive(e));
       if (on.length) glue.columns.write("edge", MESH_COLUMNS.selected, [...new Set(on)], [...new Set(on)].map(() => 1));
+      // 补的桥只为把洞连到外圈：写 auxiliary（平滑工单第 1 刀，user 12-14：「ghost只有一个用就是处理洞」）
+      const bridges = r.bridges.filter((e) => mesh.edgeAlive(e));
+      if (bridges.length) glue.columns.write("edge", MESH_COLUMNS.auxiliary, bridges, bridges.map(() => 1));
     });
     const born = { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
     // 2026-11-28（Claude Opus 5.5）：刀整条压在已有的边上（两头的点本来就连着）= 什么都没切开，照规矩 ⑥ 说一句（公共乱走撞出来的）
@@ -1248,7 +1252,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
 // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：倒边从老内核换到新的底层动作、加倒点（src/freeform/ops/bevel.ts）。
 // 同日（上岸表第 51 件）：算法换成全量照 Blender 的 bmesh_bevel.cc；参数照 Blender 倒角那个操作的全套（权重、加硬法向、面强度三样网格没有对应的列，不收）。
 // 悄悄的都说一句：跳过了几条 / 几个（bevel.skipped）、宽度被夹了（bevel.clamped）、一样都没倒成（bevel.nothing）、有几张面建不成（bevel.badFaces）。
-const EDGE_COLS = ["sharp", "smooth", "soft", "hidden", "uv_seam"] as const;   // 边上除了选中的全部保留名字的列（Blender BM_elem_attrs_copy 不抄选中）
+const EDGE_COLS = ["sharp", "smooth", "auxiliary", "hidden", "uv_seam"] as const;   // 边上除了选中的全部保留名字的列（Blender BM_elem_attrs_copy 不抄选中）
 const BEVEL_PARAMS = {
   offset_type: { schema: { kind: "string" }, optional: true, doc: "How width is measured, as Blender's Width Type: offset (default) | width | depth | percent | absolute." },
   segments: { schema: NUM, optional: true, doc: "Segments across the bevel (1 to 1000; default 1)." },
@@ -1442,7 +1446,7 @@ const MERGE_FACE_MARK_COMMANDS = [
     });
   }),
 
-  defineFreeformCommand("mesh.set_edge_marks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hidden, uv_seam.", {
+  defineFreeformCommand("mesh.set_edge_marks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), auxiliary (an edge that only exists to define a hole), hidden, uv_seam.", {
     asset: GUID, edges: ROWS("the edges"), mark: { schema: { kind: "string" }, doc: MARKS.join(" | ") }, on: { schema: { kind: "boolean" }, doc: "Set (true) or clear (false)." },
   }, (w, p, a, C) => {
     const mark = a.mark;
@@ -1453,7 +1457,7 @@ const MERGE_FACE_MARK_COMMANDS = [
     const write = (rows: readonly number[], vals: readonly (readonly [MeshColumnName, 1 | 0])[]) => { for (const [col, v] of vals) glue.columns.write("edge", MESH_COLUMNS[col], rows, rows.map(() => v)); };
     const isMarked = (e: number, m: EdgeMark) => markValues(m).every(([col, v]) => edgeHasMark(glue, col, e) === (v === 1));
     // 只写本来不是要的样子的边；一条都没有 = 说一句 marksUnchanged，什么都不写（2026-11-29：公共乱走撞到「关 sharp、三条都不是 sharp」悄悄什么都没做）
-    const col: MeshColumnName = mark === "uv_seam" ? "uv_seam" : mark === "soft" ? "soft" : "hidden";   // 老的标记规矩里没有单独的 soft / hide：直接写那一列
+    const col: MeshColumnName = mark === "uv_seam" ? "uv_seam" : mark === "auxiliary" ? "auxiliary" : "hidden";   // 这几种是单独的一列：直接写那一列
     const todo = mark === "sharp" || mark === "smooth"
       ? es.filter((e) => isMarked(e, mark) !== on)   // 开一档 = 另两档清掉；关 = 只清本来就是这一档的
       : es.filter((e) => edgeHasMark(glue, col, e) !== on);
@@ -1694,11 +1698,11 @@ export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: C
 export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
   Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, clip) });
 
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 */
+/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 ；2.1.0 = mesh.set_edge_marks 的 mark 拿掉 soft、加 auxiliary，标 sharp / smooth 不再写 soft（平滑工单第 1 刀，2026-12-14；user：「不用bump major」） */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.merge", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
 export const FREEFORM_API_MODULE: ApiModule<CommandNamesOf<typeof FREEFORM_COMMANDS>> = Object.freeze({
-  prefix: "mesh", version: version(2, 0, 0), layer: "adapter" as const, geometry: GEOMETRY,
+  prefix: "mesh", version: version(2, 1, 0), layer: "adapter" as const, geometry: GEOMETRY,
   commands: Object.freeze(FREEFORM_COMMANDS.map(({ name, doc, params }): ApiCommandSpec<CommandNamesOf<typeof FREEFORM_COMMANDS>> => Object.freeze({ name, doc, params }))),
 });

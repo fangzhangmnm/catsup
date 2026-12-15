@@ -16,7 +16,7 @@ API 总的号：2.1.0
 - `document.asset` 2.1.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 2.0.0（adapter）
+- `mesh` 2.1.0（adapter）
 - `modifier` 2.2.0（系统层）
 - `paint` 2.5.0（系统层）
 - `part` 2.2.0（系统层）
@@ -904,13 +904,13 @@ Separates points / edges / faces into dest's mesh the way Blender's Separate > S
 
 ### mesh.set_edge_marks
 
-Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hidden, uv_seam.
+Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), auxiliary (an edge that only exists to define a hole), hidden, uv_seam.
 
 - 模块：mesh
 - 参数：
   - `asset`（必有）：guid — The definition whose freeform geometry this changes.
   - `edges`（必有）：numbers<f64>（可以空） — Indices of the edges.
-  - `mark`（必有）：string — sharp | smooth | soft | hidden | uv_seam
+  - `mark`（必有）：string — sharp | smooth | auxiliary | hidden | uv_seam
   - `on`（必有）：boolean — Set (true) or clear (false).
 
 ### mesh.shrink_fatten

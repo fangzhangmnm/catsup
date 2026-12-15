@@ -25,7 +25,7 @@ import { LINE_FLAG_QUIET, LINE_FLAG_SMOOTH, type DisplayAttribute, type DisplayG
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 const READ_COLUMNS: ReadonlySet<string> = new Set([
   ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`),
-  "edge.sharp", "edge.smooth", "edge.soft", "edge.hidden", "edge.uv_seam", "face.hidden", "face.material_slot",
+  "edge.sharp", "edge.smooth", "edge.hidden", "edge.uv_seam", "face.hidden", "face.material_slot",
 ]);
 
 const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
@@ -106,7 +106,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
   const fCount = (e: number): number => ES[e + 1] - ES[e], fAt = (e: number, i: number): number => posFace[EC[ES[e] + i]];
 
   // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）
-  const sharp = markerOf(geo, "edge", "sharp", nE), smoothM = markerOf(geo, "edge", "smooth", nE), soft = markerOf(geo, "edge", "soft", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
+  const sharp = markerOf(geo, "edge", "sharp", nE), smoothM = markerOf(geo, "edge", "smooth", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
   const auto = (e: number): boolean => {
     if (mode === "hard") return false;
     if (fCount(e) !== 2 || fAt(e, 0) === fAt(e, 1)) return false;
@@ -115,7 +115,7 @@ function compute(geo: AttributeTables, smoothDefault: unknown, tm: DerivedTriMes
     return Math.abs(N[a] * N[b] + N[a + 1] * N[b + 1] + N[a + 2] * N[b + 2]) >= cosMin;
   };
   const isSmooth = (e: number): boolean => !sharp(e) && (smoothM(e) || auto(e));
-  const isQuiet = (e: number): boolean => soft(e) || (!sharp(e) && !smoothM(e) && auto(e));
+  const isQuiet = (e: number): boolean => !sharp(e) && (smoothM(e) || auto(e));   // 平滑工单第 1 刀：soft 并进 smooth（以前标平滑同时写 soft）；第 3 刀收成只问 sharp
 
   // ---- 扇的规矩
   /** 面 f 沿边 e 走的方向和边的 a → b 一样 = +1，反着 = −1（取环上第一次碰到它的那一处）。 */

@@ -9,10 +9,10 @@
 //   · 点：那个坐标恰好是 0 的两半共用，不照第二份；别的照一份，那个坐标取反。
 //   · 边：两头都共用的边两半共用；别的照一份。没有面的边、没有边的点一样照。
 //   · 面、角：一圈点全在镜像面上的面两半共用（2026-12-08；躺在镜像面上的面照一份就是叠着的两张）；别的每一个照一份。面的绕向翻过来（一圈倒着走），所以角的 next、edge 是这里重算的。
-//   · 中线：两半共用的边里，存着的一半只有一张面用它（照完两侧各一张）、人没有标成棱（sharp）的 = 写成「不画线」（soft）。人标了的照标的。
+//   · 中线：不写任何标记（平滑工单第 1 刀，2026-12-14：soft 拿掉了）。中线两侧照完共面，画不画线由显示照棱判。
 //   · 别的列一律照抄（修改器系统照来历带）：UV 照抄 = 两半共用同一块像素。
 // 不按位置找一对，没有容差，不猜哪一半为准（ai-docs/20261123-mirror-data-needs.md 第八节那张表）。
-// 这里知道多边形网格的真相六列和 sharp、soft 两个标记的名字；不知道元婴、谁读结果。
+// 这里知道多边形网格的真相六列；不知道元婴、谁读结果。
 import { version } from "../../backward-compatibility/index.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { Modifier, type ModifierDomainResult, type ModifierParams, type ModifierResult } from "./modifier.ts";
@@ -97,10 +97,9 @@ export class MirrorModifier extends Modifier<MirrorParams> {
     }
 
     // ---- 角：每个活着的照一份（共用的面的角不照）；一圈倒着走
-    const cornerTo = new Int32Array(nC).fill(-1), cornerFrom: number[] = [], prev = new Int32Array(nC).fill(-1), uses = new Int32Array(nE);
+    const cornerTo = new Int32Array(nC).fill(-1), cornerFrom: number[] = [], prev = new Int32Array(nC).fill(-1);
     for (let c = 0; c < nC; c++) {
       if (!input.alive("corner", c)) continue;
-      if (inRange(cEdge[c], nE)) uses[cEdge[c]] += cornerShared[c] ? 2 : 1;   // 共用的面不算「存着的一半只有一张面用它」
       if (cornerShared[c]) continue;
       cornerTo[c] = nC + cornerFrom.length; cornerFrom.push(c);
       if (inRange(cNext[c], nC)) prev[cNext[c]] = c;
@@ -124,17 +123,7 @@ export class MirrorModifier extends Modifier<MirrorParams> {
     for (let f = 0; f < nF; f++) { originF[f] = f; faceCorner[f] = fCorner[f]; }
     for (let i = 0; i < faceFrom.length; i++) { const f = faceFrom[i], q = nF + i, c = fCorner[f]; originF[q] = f; faceCorner[q] = inRange(c, nC) ? cornerTo[c] : -1; }
 
-    // ---- 中线：共用的边、存着的一半只有一张面用它、没标成棱 = 不画线
     const edgeColumns: { [name: string]: { tuple_size: number; values: AttributeNumbers } } = { point: { tuple_size: 2, values: edgePoint } };
-    const has = (name: string): boolean => input.columns("edge").some((c) => c.name === name);
-    const sharp = has("sharp") ? input.column("edge", "sharp") : null, softIn = has("soft") ? input.column("edge", "soft") : null;
-    let soft: Uint8Array | null = null;
-    for (let e = 0; e < nE; e++) {
-      if (edgeTo[e] !== e || uses[e] !== 1 || (sharp && sharp[e] !== 0)) continue;
-      if (!soft) { soft = new Uint8Array(rowsE); if (softIn) for (let q = 0; q < rowsE; q++) soft[q] = softIn[originE[q]] !== 0 ? 1 : 0; }
-      soft[e] = 1;
-    }
-    if (soft) edgeColumns.soft = { tuple_size: 1, values: soft };
 
     // 位移换算（修改器工单第 4 刀）：前 n 行是存着的原样（单位阵），后面镜出来的行是同一个反射（第 k 根轴反号，过原点）。
     const motionOf = (n: number, rows: number): Float64Array => {

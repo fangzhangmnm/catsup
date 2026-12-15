@@ -68,7 +68,7 @@ const TRUTH: readonly TruthColumn[] = Object.freeze([
 
 // 内置列（上岸表第 114 件，user 2026-11-30：声明放进几何类型的登记）。继承规则和原来 src/freeform/kernel/provenance.ts 那张表一样
 //   （第 115 件 user 同日选了不简化）：并成一条时和 Blender 4.5 焊点、溶解点一致——BM_elem_flag_merge_ex：选中、接缝、平滑「有一个就算」，藏「都有才算」；
-//   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、不画线是本仓自己的列。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
+//   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、auxiliary 是本仓自己的列（2026-12-14 平滑工单第 1 刀：soft 拿掉、意思并进平滑，老文件里的 soft 列当成不认识的列原样带着）。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
 const builtin = (name: string, type: "bool" | "generic_int", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
   Object.freeze({ name, type, inheritance: Object.freeze({ merge, grown, differ, interpolation: "nearest" as const }) });   // 内置列都是离散的：夹在几个之间 = 取占得最多的（绘制工单第 3 刀）
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
@@ -76,7 +76,7 @@ export const MESH_BUILTIN_COLUMNS = Object.freeze({
   selected: builtin("selected", "bool", "any", "empty", "quiet"),                     // 选中（点、边、面）
   sharp: builtin("sharp", "bool", "all", "empty", "say"),                   // 棱
   smooth: builtin("smooth", "bool", "all", "empty", "say"),                           // 平滑
-  soft: builtin("soft", "bool", "all", "empty", "say"),                               // 不画线
+  auxiliary: builtin("auxiliary", "bool", "all", "empty", "say"),                     // 只为定义洞而存在的边（刀补的桥）；带标记的普通边，只是转回 brep 的提示（平滑工单第 1 刀，user 12-14）
   uv_seam: builtin("uv_seam", "bool", "any", "empty", "say"),                         // 接缝
   hidden: builtin("hidden", "bool", "all", "empty", "say"),                           // 隐藏（边、面；attribute 名不写 domain，2026-12-11 改名施工：原来是 hide_edge、hide_poly）
   material_slot: builtin("material_slot", "generic_int", "first", "neighbour", "say"), // 材质槽
@@ -85,7 +85,7 @@ export type MeshBuiltinName = keyof typeof MESH_BUILTIN_COLUMNS;
 const B = MESH_BUILTIN_COLUMNS;
 const BUILTIN = Object.freeze([
   { domains: ["point", "edge", "face"], spec: B.selected },
-  ...[B.sharp, B.smooth, B.soft, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
+  ...[B.sharp, B.smooth, B.auxiliary, B.uv_seam].map((spec) => ({ domains: ["edge"], spec })),
   { domains: ["edge", "face"], spec: B.hidden },
   { domains: ["face"], spec: B.material_slot },
 ].map((c) => Object.freeze({ domains: Object.freeze(c.domains), spec: c.spec })));

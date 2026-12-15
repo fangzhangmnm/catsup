@@ -34,7 +34,7 @@ export function pointLooks(ctx: OverlayCtx): Readonly<Record<PointSlot, PointLoo
 }
 
 // ---- 软边淡线（上岸表第 110 件）----
-// 软边 = 标了 soft 或者按角度自动算成平滑的边；平时照 SketchUp 不画（只在转成外轮廓时画）。正在编辑的那一层上，软边另外画成一条淡线：
+// 软边 = 标了 smooth 或者按角度自动算成平滑的边（没标 sharp）；平时照 SketchUp 不画（只在转成外轮廓时画）。正在编辑的那一层上，软边另外画成一条淡线：
 // 这里定每个画风画不画、什么颜色；渲染引擎只认颜色和不透明度（SoftEdgeLook），画成 1 像素线、被挡住不画。
 // 起点照搬老程序（src/look/aux.ts 色板的 softEdge，标准 #6e6e6e；老程序自由建模里正在编辑的那一层每个画风都画）。
 /** 这一帧软边淡线的画法（交给渲染引擎的 FrameInput.softEdgeLook）：每个画风都画，色板的 softEdge、不透明（按画风名字的覆盖表一直是空的，2026-12-10 退了）。 */
