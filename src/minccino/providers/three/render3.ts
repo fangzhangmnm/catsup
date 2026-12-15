@@ -209,8 +209,8 @@ const GRID_PIX_FRAG = /* glsl */`
     if (uStipple > 0.5 && mod(floor(hit < 1.5 ? gl_FragCoord.x : gl_FragCoord.y), 2.0) > 0.5) discard;
     gl_FragColor = vec4(uColor, 1.0);   // 原样写进小图（sRGB 原值）
   }`;
-/** 线的 flag（几何交的按位打包，LINE_FLAG）→ 两条画线的 shader 读的那一种：面数，安静的线再加 10（profile-line-shader.ts、contour-line-material.ts）。只在这里换。 */
-const gpuLineFlag = (f: number): number => (f & LINE_FLAG.FACES) + (f & LINE_FLAG.QUIET ? 10 : 0);
+/** 线的 flag（几何交的按位打包，LINE_FLAG）→ 两条画线的 shader 读的那一种：面数，平滑的线再加 10（profile-line-shader.ts、contour-line-material.ts）。只在这里换。 */
+const gpuLineFlag = (f: number): number => (f & LINE_FLAG.FACES) + (f & LINE_FLAG.SMOOTH ? 10 : 0);
 /** 倒角那几列（bevel-edges.ts 算的）→ 显卡上的属性名。 */
 const BEVEL_GL: readonly (readonly [keyof BevelColumns, string, boolean])[] = [["n0", "aEdgeN0", true], ["n1", "aEdgeN1", true], ["n2", "aEdgeN2", true], ["height", "aEdgeH", false], ["thick", "aEdgeT", false]];   // 第三格 = 归一化（有符号字节的法向）
 // 贴图（绘制工单第 4 刀，2026-12-09）：aUv = 这个顶点在贴图上的像素坐标（x、y）+ 这张面有没有位置（z：1 / 0）。几何上没有这个属性 = 显卡给的缺省值 0 = 没有贴图。
@@ -1730,7 +1730,7 @@ export class Renderer3 implements RenderProvider {
       if (at) {
         const a = at.a.array, b = at.b.array, w1 = at.w1.array, w2 = at.w2.array, fl = at.flag.array;
         for (let s = 0; s < A!.count; s++) {
-          if (!(fl[s] & LINE_FLAG.QUIET)) continue;
+          if (!(fl[s] & LINE_FLAG.SMOOTH)) continue;
           for (let q = 0; q < 3; q++) P.push(a[3 * s + q]); for (let q = 0; q < 3; q++) P.push(b[3 * s + q]);
           for (let q = 0; q < 3; q++) O.push(b[3 * s + q]); for (let q = 0; q < 3; q++) O.push(a[3 * s + q]);
           for (let k = 0; k < 2; k++) for (let q = 0; q < 3; q++) { W1.push(w1[3 * s + q]); W2.push(w2[3 * s + q]); }

@@ -233,7 +233,7 @@ const DOCUMENT_PART_COMMANDS = [
 ] as const;
 
 const DOCUMENT_PART: ApiModule<CommandNamesOf<typeof DOCUMENT_PART_COMMANDS>> = {
-  prefix: "document.part", version: version(2, 0, 0),   // 1.0.1（2026-12-09）：document.part.add、setProperty 拒只认定义上的 property（Registration.definitionOnly：modifiers、default_smooth_mode）
+  prefix: "document.part", version: version(2, 0, 0),   // 1.0.1（2026-12-09）：document.part.add、setProperty 拒只认定义上的 property（Registration.definitionOnly：modifiers、image_mapping、uv_policy；default_smooth_mode 2026-12-15 退役）
   layer: "document-model",
   commands: DOCUMENT_PART_COMMANDS,
 };

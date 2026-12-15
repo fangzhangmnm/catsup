@@ -1,4 +1,4 @@
-// scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（default_smooth_mode = 按 30° 分），拖进页面，
+// scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（修改器「按角度平滑」30°；平滑工单第 3 刀之前是 default_smooth_mode），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
 //   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[#模拟屏幕名][@full][=文件名] ...（#模拟屏幕名 = 选了画风之后再换一台模拟屏幕；@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层；LINE_EDGES=<画哪些边的一档> = 换那一格）
 // 下面是 probe-paint-49 原来的头：
@@ -17,8 +17,8 @@ import type { CommandRegistry } from "../src/document-model/command-registry/ind
 import { STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../lib/editor-scene/index.ts";
-import { MESH_DISPLAY_REGISTRATION } from "../src/derived-data/display-geometry/from-mesh.ts";
-import { productDocumentOptions } from "./gen-commands.mts";   // 产品的注册单照脚本的公共口拿（2026-12-11：以前自己抄一份、直接 import 自由建模，撞自由建模这个模块的边那条守卫，还少了 UV 那张）
+import { PRODUCT_API_MODULES, productDocumentOptions } from "./gen-commands.mts";
+import { APIRegistry } from "../src/systems/api/registry.ts";   // 产品的注册单照脚本的公共口拿（2026-12-11：以前自己抄一份、直接 import 自由建模，撞自由建模这个模块的边那条守卫，还少了 UV 那张）
 import { Painting } from "../src/paint-blob/painting.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc } from "../src/paint/kernel/src/backend/ora.ts";
 import { documentBuild, newDocumentFile, packageBytes } from "../src/systems/document-lifecycle/document-file.ts";
@@ -45,17 +45,17 @@ async function packageOf(): Promise<Uint8Array> {
   const ora = enc instanceof Uint8Array ? enc : new Uint8Array(await enc.arrayBuffer());
   const painting = { name: "probe-painting", commands(reg: CommandRegistry<AssetWriter>): void { reg.define({ name: "probe.painting", run: (w, p, a) => { w.setBlob(p, (a as { guid: Guid }).guid, new Painting(ora, OPTS)); return null; } } as never); } };
   let n = 0;
-  const build = documentBuild({ ...productDocumentOptions([EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, painting as never]), unstamped: STANDARD_UNSTAMPED });
+  const build = documentBuild({ ...productDocumentOptions([EDITOR_SCENE_REGISTRATION, painting as never]), unstamped: STANDARD_UNSTAMPED });
   const file = newDocumentFile({ build: (contents) => withGeometryReadings(build(contents)) }, { conventions: { up: "+Z", length: "m", angle: "deg", color: "sRGB" }, writtenBy: "probe" }), d = file.document;
   d.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [-1.0, -0.3, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "cylinder", frame: { o: [0.9, 0.4, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.9, 0.9, 1.2], segments: 24 } },
-    { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["default_smooth_mode"], values: [{ mode: "angle", angle: 30 }] } },
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
     { name: "probe.painting", args: { guid: IMAGE } },
   ], { label: "scene" });
+  new APIRegistry(d, PRODUCT_API_MODULES).runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "smooth_by_angle", new_modifier: "00000000-0000-4000-8000-00000000a0a0", params: { angle: 30 } } }], { label: "smooth by angle" });
   // 每个角的 UV：它的点的位置（米）斜着投到图上
   const r = d.reader, corner = r.table(ROOT, "corner")!, cp = corner.column("point"), pos = r.table(ROOT, "point")!.column("position"), per = unitEntry(POINT_POSITION_UNIT)!.perSI, values: number[] = [];
   for (let c = 0; c < corner.end; c++) { const p = 3 * cp[c], x = pos[p] / per, y = pos[p + 1] / per, z = pos[p + 2] / per; values.push(32 + 24 * x + 10 * z, 32 + 24 * y + 10 * z); }

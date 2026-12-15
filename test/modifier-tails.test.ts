@@ -9,14 +9,13 @@ import { derivedAttributesOf } from "../src/derived-data/of-document.ts";
 import { addModifierCalls, setModifierCalls } from "../src/controller/modifier-options.ts";
 import { modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { emptyMeshCalls } from "./mesh-def-kit.ts";
-import { MESH_DISPLAY_REGISTRATION } from "../src/derived-data/display-geometry/from-mesh.ts";
 import type { ApiCall } from "../src/systems/api/registry.ts";
 
 const G = "00000000-0000-4000-8000-0000000000a1", MOD = "00000000-0000-4000-8000-0000000000b1";
 type V3 = readonly [number, number, number];
 const box = (center: V3, frame?: { x: V3; y: V3; z: V3 }): ApiCall => ({ name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: center, ...(frame ?? { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }) }, size: [2, 2, 2] } });
 function fresh() {
-  const doc = withGeometryReadings(productDocument([MESH_DISPLAY_REGISTRATION as never])), api = new APIRegistry(doc, PRODUCT_API_MODULES);
+  const doc = withGeometryReadings(productDocument()), api = new APIRegistry(doc, PRODUCT_API_MODULES);
   api.runGesture(emptyMeshCalls(G));
   const P = () => { const t = doc.reader.table(G, "point")!, c = t.column("position"), out: { row: number; x: number; y: number; z: number }[] = []; for (let r = 0; r < t.end; r++) if (t.alive(r)) out.push({ row: r, x: c[3 * r] / 1e6, y: c[3 * r + 1] / 1e6, z: c[3 * r + 2] / 1e6 }); return out; };
   const count = (d: string) => { const t = doc.reader.table(G, d)!; let n = 0; for (let r = 0; r < t.end; r++) if (t.alive(r)) n++; return n; };
@@ -170,7 +169,7 @@ describe("修改器收尾：重切", () => {
 });
 
 describe("修改器收尾：部件的覆盖里写修改器", () => {
-  it("document.part.add 带着 modifiers 的覆盖、document.part.set_property 写 modifiers / default_smooth_mode = 拒，说一句，一格没写", () => {
+  it("document.part.add 带着 modifiers 的覆盖、document.part.set_property 写 modifiers / image_mapping = 拒，说一句，一格没写", () => {
     const { api, doc } = fresh();
     const OWNER = "00000000-0000-4000-8000-0000000000c1", PART = "00000000-0000-4000-8000-0000000000d1", PART2 = "00000000-0000-4000-8000-0000000000d2";
     api.runGesture([{ name: "document.asset.add", args: { asset: OWNER, type: "definitions", properties: { name: { value: "owner" }, geometry_type: { value: "empty" } } } }]);
@@ -179,7 +178,7 @@ describe("修改器收尾：部件的覆盖里写修改器", () => {
     const before = JSON.stringify(doc.reader.find(OWNER, []));
     api.runGesture([{ name: "document.part.add", args: { owner: OWNER, entry: { guid: PART2, asset: G, override: { modifiers: { items: [] } } } } }]);
     assert(api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), `说了一句：${api.lastComments().map((c) => c.code).join()}`);
-    for (const name of ["modifiers", "default_smooth_mode"]) {
+    for (const name of ["modifiers", "image_mapping"]) {
       api.runGesture([{ name: "document.part.set_property", args: { owner: OWNER, parts: [PART], property: name, value: { value: 1 } } }]);
       assert(api.lastComments().some((c) => c.code === "propertyOnlyOnDefinition"), `${name}：说了一句`);
     }

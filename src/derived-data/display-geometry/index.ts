@@ -38,8 +38,9 @@ import { jsonTouched } from "../json-touched.ts";
 type Numbers = Float32Array | Float64Array | Uint8Array | Int32Array;
 /** 一个属性：每顶点（或每段线）size 格。 */
 export interface DisplayAttribute { readonly array: Numbers; readonly size: number; readonly normalized?: boolean }
-/** 线的 flag：低两位 = 这条边挨着几张面（0、1、2，3 = 三张以上）；LINE_FLAG_QUIET = 安静的线（线稿里淡）；LINE_FLAG_SMOOTH = 着色上平滑（法向跨过这条边是连着的）。 */
-export const LINE_FLAG_FACES = 3, LINE_FLAG_QUIET = 4, LINE_FLAG_SMOOTH = 8;
+/** 线的 flag：低两位 = 这条边挨着几张面（0、1、2，3 = 三张以上）；LINE_FLAG_SMOOTH = 平滑（法向跨过这条边是连着的，它也不是结构线）。
+ *  平滑工单第 3 刀（2026-12-15）以前另有一位 QUIET（安静的线），和 SMOOTH 判法不一样；两件事收成一个事实之后合成这一位。 */
+export const LINE_FLAG_FACES = 3, LINE_FLAG_SMOOTH = 4;
 export interface DisplayGeometry {
   /** 三角形，每个三个顶点，不共用顶点：position（3，米，双精度）、normal（3，单精度）、ring（1，整数：这个顶点是它那张面一圈上的第几个，和 faceEdges 的先后同一套）。face = 每个三角形来自哪张面（面那张表的行号）。 */
   readonly tris: { readonly count: number; readonly attributes: Readonly<Record<string, DisplayAttribute>>; readonly face: Int32Array };

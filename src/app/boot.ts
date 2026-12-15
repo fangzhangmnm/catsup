@@ -84,7 +84,6 @@ import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
 import { withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
-import { MESH_DISPLAY_REGISTRATION } from "../derived-data/display-geometry/from-mesh.ts";
 import { PAINT_API, PAINT_REGISTRATION, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
 import { Painting, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
 import { sharedPaintingGraphics } from "./painting-graphics.ts";
@@ -227,7 +226,7 @@ const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.targ
 /** 建文档的选项。每份文档一份（各自的戳的来源）。 */
 function documentOptions(): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, AUTO_UV_REGISTRATION, PAINTING_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // 后两张只交 property 的定义（root、view_layer；default_smooth_mode）；PAINT_REGISTRATION = 绘制系统的两个 property 的定义（image_mapping、color_settings；绘制工单第 4 刀）
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, AUTO_UV_REGISTRATION, PAINTING_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // EDITOR_SCENE_REGISTRATION 只交 property 的定义（root、view_layer；显示那一份的 default_smooth_mode 平滑工单第 3 刀退役了）；PAINT_REGISTRATION = 绘制系统的两个 property 的定义（image_mapping、color_settings；绘制工单第 4 刀）
 }
 /** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
 /** 包里格式是 ora 的内容 = 一张画（画的包装）；别的格式照旧是一段字节（绘制工单第 4 刀）。编、解时的警告进控制台。 */

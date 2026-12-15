@@ -13,7 +13,6 @@ import type { CommandRegistry } from "../src/document-model/command-registry/ind
 import { STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../lib/editor-scene/index.ts";
-import { MESH_DISPLAY_REGISTRATION } from "../src/derived-data/display-geometry/from-mesh.ts";
 import { productDocumentOptions } from "./gen-commands.mts";   // 产品的注册单照脚本的公共口拿（2026-12-11：以前自己抄一份、直接 import 自由建模，撞自由建模这个模块的边那条守卫，还少了 UV 那张）
 import { Painting } from "../src/paint-blob/painting.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc } from "../src/paint/kernel/src/backend/ora.ts";
@@ -41,7 +40,7 @@ async function packageOf(): Promise<Uint8Array> {
   const ora = enc instanceof Uint8Array ? enc : new Uint8Array(await enc.arrayBuffer());
   const painting = { name: "probe-painting", commands(reg: CommandRegistry<AssetWriter>): void { reg.define({ name: "probe.painting", run: (w, p, a) => { w.setBlob(p, (a as { guid: Guid }).guid, new Painting(ora, OPTS)); return null; } } as never); } };
   let n = 0;
-  const build = documentBuild({ ...productDocumentOptions([EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION, painting as never]), unstamped: STANDARD_UNSTAMPED });
+  const build = documentBuild({ ...productDocumentOptions([EDITOR_SCENE_REGISTRATION, painting as never]), unstamped: STANDARD_UNSTAMPED });
   const file = newDocumentFile({ build: (contents) => withGeometryReadings(build(contents)) }, { conventions: { up: "+Z", length: "m", angle: "deg", color: "sRGB" }, writtenBy: "probe" }), d = file.document;
   d.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },

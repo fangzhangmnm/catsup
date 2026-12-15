@@ -35,16 +35,20 @@ export type NameChanges = Readonly<Record<string, readonly NameChange[]>>;
  *  不写成改名（tenant 那一种）：样子变了（条目从 { method, texel_density } 变成 { unwrap: { method, texel_density }, pack: { margin } }），改名会把老的值当成新的样子读。
  *  退役 = 文件里的 uv_layout 成了不认识的 property，原样带着；uv_layout 这个名字以后不许再声明。主人 = 登记里列着 uv_layout 这个租客的每种 asset 类型。 */
 const UV_LAYOUT_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "tenant", name: "uv_layout" });
+/** 2026-12-15（平滑工单第 3 刀，Claude Opus 5.5；user 12-14：「default smooth model……现在到底欠了多少」→ 刀表「default_smooth_mode 退役」）：property default_smooth_mode 退役。
+ *  取代它的是修改器「按角度平滑」（smooth_by_angle，src/systems/modifiers/smooth-by-angle.ts）写进最后那份表的边的 sharp；交给显示的几何只问 sharp。
+ *  退役 = 文件里的 default_smooth_mode 成了不认识的 property，原样带着、不转换；这个名字以后不许再声明。主人和 uv_layout 一样是每种 asset 类型。 */
+const DEFAULT_SMOOTH_MODE_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "tenant", name: "default_smooth_mode" });
 export const NAME_CHANGES: NameChanges = Object.freeze({
-  audio: [UV_LAYOUT_RETIRED],
-  definitions: [UV_LAYOUT_RETIRED],
-  editor_scenes: [UV_LAYOUT_RETIRED],
-  images: [UV_LAYOUT_RETIRED],
-  import_origins: [UV_LAYOUT_RETIRED],
-  import_replicas: [UV_LAYOUT_RETIRED],
-  layers: [UV_LAYOUT_RETIRED],
-  materials: [UV_LAYOUT_RETIRED],
-  texts: [UV_LAYOUT_RETIRED],
+  audio: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  definitions: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  editor_scenes: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  images: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  import_origins: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  import_replicas: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  layers: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  materials: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  texts: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
 });
 
 /** 换租客的名字：给一批兄弟租客在文件里的名字（一个主人的一份内容里的全部），交回「文件里的名字 → 现在的名字」。 */

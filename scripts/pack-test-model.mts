@@ -7,7 +7,7 @@
 // 写进文档的（都经 API；一步）：
 //   · 根定义 = 一份 mesh（名字 = 物体名），开局的编辑器场景指着它（和 app 新建文档的样子一样，见 src/app/boot.ts 的 seedNewDocument）；
 //   · 几何 = mesh.replace_all：点（Blender 的世界坐标，本来就是 +Z 朝上、米）、多边形原样（不三角化）、边从多边形的圈里收、棱 = Blender 标的 sharp_edge；
-//     全部面光滑 → default_smooth_mode = smooth（照原件：每张面 use_smooth）；
+//     全部面光滑 → 不加「按角度平滑」，只有手标的 sharp 是棱（照原件：每张面 use_smooth；平滑工单第 3 刀之前写 default_smooth_mode = smooth）；
 //   · 角上一列 UVMap（float_with_unit，px，两个数）= Blender 的 UV × 贴图的大小，v 上下翻（Blender 的 v 从下往上，image 的第 0 行在最上）；
 //   · 一张 image（images，color_settings = 颜色 / sRGB / 不预乘），image_mapping 的 color 一行 own 它、照 UVMap 读；UV map 不交给 auto uv（没有 uv_policy 的条目 = 手动）。
 // image 的像素：画的包装没有「整张放像素」的改法，所以先建一张同样大的空白画、存成包，再把包里这张 image 的 ORA 换成画画内核的编码器编的
@@ -22,7 +22,6 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { PRODUCT_API_MODULES, productDocumentOptions, scriptPaintingOpts } from "./gen-commands.mts";
 import { STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../src/document-model/document/index.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../lib/editor-scene/index.ts";
-import { MESH_DISPLAY_REGISTRATION } from "../src/derived-data/display-geometry/from-mesh.ts";
 import { documentBuild, inspectPackage, newDocumentFile, packageBytes } from "../src/systems/document-lifecycle/document-file.ts";
 import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 import { softPaintingGraphics } from "../test/painting-kit.ts";
@@ -44,9 +43,9 @@ const png = await decodePngToBytes(new Uint8Array(readFileSync(join(dirname(src)
 const W = png.w, H = png.h;
 
 /** 和 app 一样的文档：产品的登记；etag、时间戳照 app 的样子现铸（不用脚本里的 e1、t1）。 */
-//   productDocumentOptions 只带命令那一侧的登记单；编辑器场景（root、view_layer）和光滑方式（default_smooth_mode）的定义、不算改过的地方照 src/app/boot.ts 的 documentOptions 补上，
+//   productDocumentOptions 只带命令那一侧的登记单；编辑器场景（root、view_layer）的定义、不算改过的地方照 src/app/boot.ts 的 documentOptions 补上，
 //   不补的话这几个 property 存出去不带号，app 不认（编辑器场景读成 0 个）。
-const EXTRA = [EDITOR_SCENE_REGISTRATION, MESH_DISPLAY_REGISTRATION] as unknown as Parameters<typeof productDocumentOptions>[0];
+const EXTRA = [EDITOR_SCENE_REGISTRATION] as unknown as Parameters<typeof productDocumentOptions>[0];
 function options(graphics?: () => ReturnType<typeof softPaintingGraphics>): DocumentOptions {
   return { ...productDocumentOptions(EXTRA, graphics), sources: { mintEtag: () => randomUUID(), now: () => new Date().toISOString() }, unstamped: STANDARD_UNSTAMPED };
 }
@@ -74,7 +73,7 @@ ex.polys.forEach((ring, f) => {
 });
 const nE = edgeP.length / 2, sharp = new Array<number>(nE).fill(0);
 for (const [a, b] of ex.sharp_edges) { const e = edges.get(a < b ? `${a},${b}` : `${b},${a}`); if (e === undefined) throw new Error(`sharp edge ${a}-${b} is not an edge of any face`); sharp[e] = 1; }
-if (!ex.smooth.every(Boolean)) throw new Error("not every face is smooth in Blender; this script only writes default_smooth_mode = smooth");
+if (!ex.smooth.every(Boolean)) throw new Error("not every face is smooth in Blender; this script only writes the sharp marks and no smooth_by_angle");
 const col = (tuple_size: number, values: number[]) => ({ tuple_size, values });
 const zeros = (n: number) => new Array<number>(n).fill(0);
 
@@ -82,7 +81,7 @@ const zeros = (n: number) => new Array<number>(n).fill(0);
 const file = newDocumentFile({ build: build(), blobs: BLOBS }, MANIFEST), doc = file.document, api = new APIRegistry(doc, PRODUCT_API_MODULES);
 const ROOT = randomUUID(), SCENE = randomUUID(), IMAGE = randomUUID(), UV = "UVMap";
 api.runGesture([
-  { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: ex.object }, geometry_type: { value: "mesh" }, default_smooth_mode: { mode: "smooth", angle: 30 } } } },
+  { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: ex.object }, geometry_type: { value: "mesh" } } } },
   { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: UV, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
