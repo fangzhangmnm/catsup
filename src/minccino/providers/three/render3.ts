@@ -40,7 +40,7 @@ import { LineMaterial } from "../../../vendor/three/addons/lines/LineMaterial.js
 import { PROFILE_LINE_VERTEX } from "./profile-line-shader.ts";
 import { contourLineMaterial, LINE_EDGES_GPU } from "./contour-line-material.ts";
 import { OverlayLinesDrawer, linToSrgb, setLineGeometry } from "./overlay-lines.ts";
-import { Residency, type ResidentId, residentsOf } from "./residency.ts";
+import { Residency, type ResidentId, residentsOf, pixelSky as isPixelSky } from "./residency.ts";
 import { OverlayMarksDrawer, pointMaterial } from "./overlay-marks.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines } from "../../overlay/index.ts";
 import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot, LineSlot, PointSlot, PointLook, SoftEdgeLook } from "../../index.ts";
@@ -57,7 +57,7 @@ import { AoBaker } from "./ao-bake.ts";
 import { PaperMaterials } from "./paper-shader.ts";
 import { TronMaterials } from "./tron-shader.ts";
 import { Bloom } from "./bloom.ts";
-import { EnvSky } from "./env-sky.ts";
+import { EnvSky, PixelSky } from "./env-sky.ts";
 import { PbrMaterials } from "./pbr-shader.ts";
 import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
 
@@ -375,6 +375,7 @@ export class Renderer3 implements RenderProvider {
   private tron: TronMaterials | null = null;           // CRT Tron 的面 / 线材质（第一次用到才建）
   private lastTarget: Vec3 = { x: 0, y: 0, z: 0 };     // 视野中心（正交下 Tron 地格的淡出按它）
   private bloom: Bloom | null = null;                  // 辉光（后处理）
+  private pixelSky: PixelSky | null = null;           // 像素天（配方 pixel = true）：只当背景，平涂那份地面背景照它画
   private envSky: EnvSky | null = null;                // 环境图（程序海天 + 球谐；铸铜）
   private pbr: PbrMaterials | null = null;             // 有光照的表面（铸铜）
   private aoSeen = ""; private aoBaked = ""; private aoChangedAt = 0; private aoTimer: ReturnType<typeof setTimeout> | null = null;
@@ -467,6 +468,7 @@ export class Renderer3 implements RenderProvider {
     this.residency.register("pbrGround", { hide: () => this.pbr?.hide(), bytes: () => 0 });
     this.residency.register("pixelScreen", { release: () => this.pixelScreen?.release(), bytes: () => this.pixelScreen?.bytes() ?? 0 });
     this.residency.register("bloom", { release: () => this.bloom?.release(), bytes: () => this.bloom?.bytes() ?? 0 });
+    this.residency.register("pixelSky", { release: () => { this.pixelSky?.release(); this.paper?.setSky(null); }, bytes: () => this.pixelSky?.bytes() ?? 0 });
     this.residency.register("envMap", { release: () => this.envSky?.release(), bytes: () => this.envSky?.bytes() ?? 0 });
     this.residency.register("aoAtlas", { release: () => { this.aoBaker?.release(); this.aoBaked = ""; }, bytes: () => this.aoBaker?.bytes() ?? 0 });
 
@@ -822,7 +824,7 @@ export class Renderer3 implements RenderProvider {
   /** 平涂的材质 / 地面 / 遮蔽烘焙器：第一次有预设要它们时才建（要在拉流之前：槽节点换材质要用）。 */
   private ensurePaper(): void {
     const p = this.frameRecipe;
-    if (this.paper || (!p.light.ao && !p.light.ground && p.material.shade !== "flat" && p.material.shade !== "pbr")) return;
+    if (this.paper || (!p.light.ao && !p.light.ground && p.material.shade !== "flat" && p.material.shade !== "pbr" && !isPixelSky(p))) return;
     this.aoBaker = new AoBaker();
     this.paper = new PaperMaterials(this.aoBaker.uniforms, this.faceBaseU, DEPTH.face, DEPTH.faceOther, DEPTH.faceSlope);
     this.paper.ground.layers.set(GROUND_LAYER); this.scene.add(this.paper.ground);
@@ -859,6 +861,12 @@ export class Renderer3 implements RenderProvider {
       this.pbr.sync(p.material.pbr, p.material.surface, p.material.colorize === "model", env, sunW, L.ao, !!sphere && this.aoBaked !== "", L.ground ? { color: L.ground.color, on: 1 } : null, cam3, fade);
       return;
     }
+    if (env && sunW && isPixelSky(p)) {   // 像素天：按屏幕的像素密度烘（画面中心一个屏幕像素 = 一格），交给平涂那份背景
+      const ps = (this.pixelSky ??= new PixelSky());
+      const tpr = this.pixelSkyDensity(cam3);
+      if (ps.ensure(this.renderer, env.recipe, [sunW.x, sunW.z, -sunW.y], tpr)) { this.perf.last.envBake = ps.lastMs; this.perf.count.envBake = (this.perf.count.envBake ?? 0) + 1; }
+      this.paper.setSky(ps.texture.value);
+    } else this.paper.setSky(null);
     this.paper.useModelColor(p.material.colorize !== "none");
     this.paper.sync(p.material.flat ?? { base: PALETTE.face, shadowTint: 0xffffff, contrast: 0, ramp: 1, steps: 1, soft: 0, lightAz: 0, lightEl: 0 },
       L.ao, !!sphere && this.aoBaked !== "", L.ground ? { color: L.ground.color, on: 1, grid: 0 } : null, p.colors.paper, cam3, null);
@@ -869,6 +877,13 @@ export class Renderer3 implements RenderProvider {
    * 「k × 小图」那么大一块，画布外多出来的那一点裁掉，叠加层和小图逐像素对齐；② 描边（后处理挂点）③ 最近邻放大回画布并写回深度 ④ 叠加层那一层
    * （网格、三轴、选中边、吸附、gizmo、文字、X 光线）按原分辨率画在上面，被写回的深度挡。选中 / 悬停的面是槽里的节点，跟着模型一起像素化。
    */
+  /** 像素天每弧度几格：画面中心一个屏幕像素 = 一格。相机的竖直视野盖住整块画布，走屏幕那条路时一个屏幕像素 = ky 个设备像素
+   *  （固定屏、全屏、铺满都一样算：全屏改的是 ky，所以换全屏会按新的密度重烘）；不走屏幕那条路 = 一个设备像素一格。正交相机没有视野角，照 45° 算。 */
+  private pixelSkyDensity(cam3: any): number {
+    const styled = isStyled(this.frameRecipe), ky = styled ? this.styledKXY()[1] : 1;
+    const fov = cam3.isPerspectiveCamera ? cam3.fov * Math.PI / 180 : Math.PI / 4;
+    return (this.flatRes.h / ky / 2) / Math.tan(fov / 2);
+  }
   /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
   private styledK(): number { return this.styledKXY()[0]; }
   private autoBuf: Uint8Array | null = null;

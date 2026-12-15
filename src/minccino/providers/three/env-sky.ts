@@ -71,3 +71,50 @@ export class EnvSky {
   release(): void { this.rt?.dispose(); this.rt = null; this.key = ""; }
   dispose(): void { this.rt?.dispose(); this.mat.dispose(); }
 }
+
+/**
+ * 像素天（配方 pixel = true）：只当背景画的等距柱状天空盒，RGBA8、最近邻、没有 mip。
+ * 多大按屏幕的像素密度算（2026-12-15，user「就是天空盒，和之前一样，只是算的时候我提醒你一下别算错了」「也许还是1:1」）：
+ * 画面中心一个屏幕像素 = 一格 → 每弧度格数 t = (相机整个竖直视野里有几个屏幕像素 ÷ 2) ÷ tan(竖直视野角 ÷ 2)，宽 = 2πt、高 = πt（取 16 的倍数，宽最多 4096）。
+ * 屏幕像素数由叫的人给（固定屏：画布高 ÷ 一个屏幕像素几个设备像素——全屏、换窗口大小都会变，变了重烘，所以像素始终 1:1）。
+ */
+export class PixelSky {
+  readonly texture = { value: null as any };
+  private rt: any = null;
+  private key = "";
+  private readonly scene = new THREE.Scene();
+  private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly mat: any;
+  private recipe: EnvRecipeId | null = null;
+  lastMs = 0;
+  constructor() {
+    this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: skyFs(ENV_RECIPES["pixel_meadow"]), depthTest: false, depthWrite: false, uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: new THREE.Vector2(16, 8) } } });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene.add(q);
+  }
+  /** 每弧度格数 → 天空盒的宽高。 */
+  static size(texelsPerRadian: number): readonly [number, number] {
+    const w = Math.min(4096, Math.max(64, Math.round(2 * Math.PI * texelsPerRadian / 16) * 16));
+    return [w, w / 2];
+  }
+  /** 配方、太阳、大小变了才重烘；真烘了返回 true。 */
+  ensure(renderer: any, recipe: EnvRecipeId, sunLab: readonly [number, number, number], texelsPerRadian: number): boolean {
+    const [w, h] = PixelSky.size(texelsPerRadian);
+    const key = `${recipe}|${w}|${sunLab.map((x) => x.toFixed(4)).join(",")}`;
+    if (key === this.key && this.rt) return false;
+    if (recipe !== this.recipe) { this.mat.fragmentShader = skyFs(ENV_RECIPES[recipe]); this.mat.needsUpdate = true; this.recipe = recipe; }
+    const t0 = performance.now(), prev = renderer.getRenderTarget();
+    if (!this.rt || this.rt.width !== w) {
+      this.rt?.dispose();
+      this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, depthBuffer: false });
+      this.texture.value = this.rt.texture;
+    }
+    this.mat.uniforms.uSunDir.value.set(sunLab[0], sunLab[1], sunLab[2]);
+    this.mat.uniforms.uSize.value.set(w, h);
+    try { renderer.setRenderTarget(this.rt); renderer.render(this.scene, this.cam); } finally { renderer.setRenderTarget(prev); }
+    this.key = key; this.lastMs = performance.now() - t0;
+    return true;
+  }
+  bytes(): number { return this.rt ? this.rt.width * this.rt.height * 4 : 0; }
+  release(): void { this.rt?.dispose(); this.rt = null; this.texture.value = null; this.key = ""; }
+  dispose(): void { this.rt?.dispose(); this.mat.dispose(); }
+}

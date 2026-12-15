@@ -7,12 +7,14 @@
 // 等车间里出现**烤好的二进制资源**（天空图、贴图集、烘好的程序纹理）时，那些按 id 用到才下载、带哈希（和模型包同一套），那才是热加载的点。
 // 不碰 three、不碰 DOM：只有字符串和纯函数（守卫 ② ③）；后端照着跑。
 import { SKY_SEA } from "./sky-sea.ts";
+import { PIXEL_MEADOW, PIXEL_CLOUD_SEA } from "./pixel-sky.ts";
 import { SAND_CAST } from "./sand-cast.ts";
 import { PATINA } from "./patina.ts";
 export { projectSH } from "./sh.ts";
 
-/** 环境配方：`fn` = `vec3 fn(vec3 dir, vec3 sunDir)`，线性 HDR；坐标按实验室 y 朝上（后端读的时候转）。 */
-export interface EnvRecipe { readonly kind: "env"; readonly name: string; readonly source: string; readonly glsl: string; readonly fn: string }
+/** 环境配方：`fn` = `vec3 fn(vec3 dir, vec3 sunDir)`，线性 HDR；坐标按实验室 y 朝上（后端读的时候转）。
+ *  pixel = 像素天：输出显示用的 sRGB（调色板里的颜色），后端按屏幕的像素密度烘（画面中心一个屏幕像素 = 一格）、最近邻取样，只当背景画、不当光照（2026-12-15）。 */
+export interface EnvRecipe { readonly kind: "env"; readonly name: string; readonly source: string; readonly glsl: string; readonly fn: string; readonly pixel?: boolean }
 /** 表面配方：`fn` = `void fn(inout Surface s, float amount, vec3 color)`，改 s 里的法线 / 底色（线性）/ 粗糙 / 金属；s.occl 是世界空间遮蔽（0 全挡…1）。 */
 export interface SurfaceRecipe { readonly kind: "surface"; readonly name: string; readonly source: string; readonly glsl: string; readonly fn: string }
 
@@ -26,7 +28,7 @@ export const SURFACE_PRELUDE = /* glsl */`
                mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), u.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), u.x), u.y), u.z);
   }`;
 
-export const ENV_RECIPES = { "sky_sea": SKY_SEA } as const satisfies Record<string, EnvRecipe>;
+export const ENV_RECIPES = { "sky_sea": SKY_SEA, "pixel_meadow": PIXEL_MEADOW, "pixel_cloud_sea": PIXEL_CLOUD_SEA } as const satisfies Record<string, EnvRecipe>;
 export const SURFACE_RECIPES = { "sand_cast": SAND_CAST, patina: PATINA } as const satisfies Record<string, SurfaceRecipe>;
 export type EnvRecipeId = keyof typeof ENV_RECIPES;
 export type SurfaceRecipeId = keyof typeof SURFACE_RECIPES;

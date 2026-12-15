@@ -74,9 +74,11 @@ const GROUND_FS = /* glsl */`
   uniform mat4 uInvVP;
   uniform vec3 uBg, uGround, uLine, uFade;
   uniform float uGroundOn, uAoAmt, uGrid, uGridR;
-  uniform bool uAoOn, uGlowPass;
+  uniform bool uAoOn, uGlowPass, uSkyOn;
+  uniform sampler2D uSky;   // 像素天（配方 pixel = true；env-sky.ts 的 PixelSky）：有 = 背景照它画，最近邻
   layout(location = 0) out vec4 oColor;
   ${AO_GLSL}
+  vec2 dirToEquirect(vec3 d) { return vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265); }   // 和 pbr-shader.ts 同式（环境图按实验室 y 朝上存）
   // Tron 的地格（实验室 tron.js BG_FS）：小格 1/4、大格 1（场景半径 = 1），按到相机的距离淡出
   float gridLine(vec2 g) { vec2 fw = max(fwidth(g), vec2(1e-4)); vec2 a = abs(fract(g - 0.5) - 0.5) / fw; return (1.0 - min(min(a.x, a.y), 1.0)) * (1.0 - smoothstep(0.2, 0.7, max(fw.x, fw.y))); }
   void main() {
@@ -85,9 +87,10 @@ const GROUND_FS = /* glsl */`
     vec3 g = p0 + d * (d.z < -1e-9 ? -p0.z / d.z : 0.0);
     vec2 q = g.xy / uGridR;
     float gSmall = gridLine(q * 4.0), gBig = gridLine(q);   // 导数在分支外面求
-    vec3 col = uBg, glow = vec3(0.0);
+    vec3 dn = normalize(d), bg = uSkyOn ? texture(uSky, dirToEquirect(vec3(dn.x, dn.z, -dn.y))).rgb : uBg;   // 世界 z 朝上 → 实验室 y 朝上
+    vec3 col = bg, glow = vec3(0.0);
     if (d.z < -1e-9 && p0.z > 0.0) {   // 往下看、起点在地面以上：打到 z = 0
-      col = mix(uBg, uGround, uGroundOn);
+      col = mix(bg, uGround, uGroundOn);
       if (uAoOn) col *= mix(1.0, aoAt(g, vec3(0.0, 0.0, 1.0)), uAoAmt);   // 模型压在地上的多重阴影
       if (uGrid > 0.0) {
         float al = max(gSmall * 0.3, gBig) * exp(-0.22 * length(g - uFade) / uGridR) * uGrid;
@@ -106,10 +109,10 @@ export class PaperMaterials {
   private readonly aoGround = { uAoRadius: { value: 0.2 }, uAoSoft: { value: 1 }, uAoAmt: { value: 0 }, uAoOn: { value: false } };
   private readonly mats = new Map<string, any>();
   readonly ground: any;
-  private readonly groundU: { uInvVP: { value: any }; uBg: { value: any }; uGround: { value: any }; uGroundOn: { value: number }; uLine: { value: any }; uFade: { value: any }; uGrid: { value: number }; uGridR: { value: number }; uGlowPass: { value: boolean } };
+  private readonly groundU: { uInvVP: { value: any }; uBg: { value: any }; uGround: { value: any }; uGroundOn: { value: number }; uLine: { value: any }; uFade: { value: any }; uGrid: { value: number }; uGridR: { value: number }; uGlowPass: { value: boolean }; uSkyOn: { value: boolean }; uSky: { value: any } };
   /** @param faceBase 面的底色那一段的 uniform（和线稿、全量共用同一组对象） */
   constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
-    this.groundU = { uInvVP: { value: new THREE.Matrix4() }, uBg: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uGroundOn: { value: 1 }, uLine: { value: new THREE.Vector3() }, uFade: { value: new THREE.Vector3() }, uGrid: { value: 0 }, uGridR: { value: 1 }, uGlowPass: { value: false } };
+    this.groundU = { uInvVP: { value: new THREE.Matrix4() }, uBg: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uGroundOn: { value: 1 }, uLine: { value: new THREE.Vector3() }, uFade: { value: new THREE.Vector3() }, uGrid: { value: 0 }, uGridR: { value: 1 }, uGlowPass: { value: false }, uSkyOn: { value: false }, uSky: { value: null } };
     const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.aoGround, ...ao } });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     this.ground.frustumCulled = false; this.ground.renderOrder = -100; this.ground.visible = false;
@@ -152,6 +155,8 @@ export class PaperMaterials {
     if (grid) { this.groundU.uLine.value.copy(srgb3(grid.line)); this.groundU.uGridR.value = Math.max(grid.r, 1e-6); this.groundU.uFade.value.set(grid.fade.x, grid.fade.y, grid.fade.z); }
     this.groundU.uGlowPass.value = false;
   }
+  /** 像素天：给一张天空盒 = 背景照它画；null = 照背景色。 */
+  setSky(tex: any): void { this.groundU.uSkyOn.value = !!tex; this.groundU.uSky.value = tex; }
   /** 辉光那遍：地面只出地格的光。 */
   setGlowPass(on: boolean): void { this.groundU.uGlowPass.value = on; }
   hide(): void { this.ground.visible = false; }

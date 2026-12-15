@@ -119,6 +119,12 @@ try {
     if (process.env.KEEP_PANEL) {   // KEEP_PANEL=1 = 面板留着、展开「渲染」再拍（看面板上的格子）
       if (!(await page.locator(`${WIN} .strip-field:has(.strip-label:text-is("画哪些边"))`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(400); }
     } else { await page.click(".gizmo-menu"); await page.waitForTimeout(200); }
+    if (process.env.ORBIT_DY) {   // ORBIT_DY=<像素> = 拍之前中键竖着拖这么多（转镜头：看地平线、看天；2026-12-15 拍像素天加的）
+      const dy = Number(process.env.ORBIT_DY);
+      await page.mouse.move(W * 0.5, H * 0.5); await page.mouse.down({ button: "middle" });
+      for (let i = 1; i <= 10; i++) await page.mouse.move(W * 0.5, H * 0.5 + dy * i / 10);
+      await page.mouse.up({ button: "middle" }); await page.waitForTimeout(400);
+    }
     await page.mouse.move(W * 0.97, H * 0.5); await page.waitForTimeout(500);
     if (process.env.PANEL) {   // PANEL=1 = 画风窗开着、屏幕那一节展开着一起拍（看面板上的字）
       await page.click(".gizmo-menu"); await page.waitForTimeout(300);
