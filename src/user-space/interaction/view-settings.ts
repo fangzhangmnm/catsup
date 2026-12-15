@@ -23,6 +23,7 @@ import { LOOK, LOOK_PRESETS, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workben
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import type { LookPreset } from "../../look/check.ts";
+import { ENVIRONMENTS, ENV_BLOCKS, environmentName } from "../../look/environments.ts";
 import { CREASE_BEFORE_2_8, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook, type TemplateSlot } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
@@ -49,6 +50,7 @@ const CURVE_KEY = "quantCurve";
 const CURVE_STEPS = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.5, 2] as const;
 const curveLabel = (g: number): string => g === 1 ? "1（不动）" : `${g}（${g < 1 ? "提亮暗部" : "压暗"}）`;
 const curveHint = (g: number): string => `二值屏的阈值 ≈ ${Math.pow(0.5, 1 / g).toFixed(2)}（亮度低于它的点亮成墨）`;
+const ENV_PRESET_KEY = "environmentPreset";   // 环境预设那一格（2026-12-15，屏幕和画风工单第 54 件）
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
 /** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
 type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style" | "palette";
@@ -65,7 +67,7 @@ const withAxis = (s: StoredLook, f: FilledLook, a: AxisId, v: unknown): StoredLo
   : a === "surface" ? { ...s, surface: { ...(v as FilledLook["surface"]), show_textures: showTexturesOf(f) } }
   : a === "edges" || a === "edge_style" ? { ...s, line: { ...f.line, [a]: v } } as StoredLook : { ...s, [a]: v } as StoredLook);
 /** 画风模板填的几格给人看的名字。 */
-const SLOT_LABEL: Readonly<Record<TemplateSlot, string>> = { lighting: "光照", surface: "表面", environment: "环境", line: "线", marks: "选中的那一套", color: "色板和抖动", device: "模拟屏幕" };
+const SLOT_LABEL: Readonly<Record<TemplateSlot, string>> = { lighting: "光照", surface: "表面", environment: "环境", line: "线", marks: "选中的那一套", color: "色板和抖动", device: "模拟屏幕", environment_preset: "环境预设" };
 const RESET_TEMPLATE = "look.followTemplate";
 const SHOW_TEXTURES_DEF: OptionDef = { kind: "bool", label: "显示贴图", def: true, scope: "doc" };
 /** 画哪些边的四档（美术的说法；user 12-14 pinned）。 */
@@ -206,6 +208,14 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       : { id: FOLLOW, label: `跟屏幕（${describeBlock(f, fill[f.block])}）`, hint: "不写自己的值：照模拟屏幕表里这台机器的，表改了跟着变" };
     return { group: VIEW_SETTINGS_GROUP, key: `${BLOCK_KEY}${f.block}`, def: choiceDef(f.label, [follow, ...f.choices], cur), value: cur };
   }
+  /** 环境预设一格：第一档「跟画风模板」（模板写的那个，或者模板没写 = 光照、环境、选中的那一套照模板）；选一个 = 这三格都去掉自己的值、跟它。 */
+  function envPresetField(stored: StoredLook) {
+    const t = stored.preset !== undefined ? lookTemplate(stored.preset) : null, byTemplate = t?.look.environment_preset;
+    const follow = { id: FOLLOW, label: byTemplate !== undefined ? `跟画风模板（${environmentName(byTemplate)}）` : "跟画风模板（不用环境预设）", hint: "不写自己的：照画风模板的，模板改了跟着变" };
+    const own = stored.environment_preset, cur = own ?? FOLLOW;
+    const values = [follow, ...ENVIRONMENTS.map((e) => ({ id: e.id, label: e.name, hint: e.note })), ...(own !== undefined && !ENVIRONMENTS.some((e) => e.id === own) ? [{ id: own, label: own, disabled: "这个程序不认识的环境预设" }] : [])];
+    return { group: VIEW_SETTINGS_GROUP, key: ENV_PRESET_KEY, def: choiceDef("环境预设", values, cur), value: cur };
+  }
   function axisField(now: FilledLook, a: (typeof AXES)[number]) {
     const cs = axisChoices(a.id), k = JSON.stringify(axisValue(now, a.id)), cur = cs.find((c) => JSON.stringify(c.value) === k)?.id ?? OTHER_CHOICE;
     return { group: VIEW_SETTINGS_GROUP, key: `${AXIS_KEY}${a.id}`, def: choiceDef(a.label, cs, cur), value: cur };
@@ -268,7 +278,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
     const es = now.line.edge_style, crease: InteractionSection["fields"] = es.kind === "pixel_outline" && now.line.edges !== "none" && now.line.edges !== "silhouette"
       ? [{ group: VIEW_SETTINGS_GROUP, key: CREASE_KEY, def: { kind: "number", label: "结构线的角度（°）", def: CREASE_BEFORE_2_8, min: 0, max: 90, step: 1, scope: "doc" } as OptionDef, value: es.crease_deg ?? CREASE_BEFORE_2_8 }] : [];   // 紧跟在怎么画线后面
-    out.push(folded("render", "渲染", [showOverlays, ...AXES.filter((a) => a.id !== "palette").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...crease] : [axisField(now, a)])]));
+    out.push(folded("render", "渲染", [showOverlays, envPresetField(stored), ...AXES.filter((a) => a.id !== "palette").flatMap((a): InteractionSection["fields"] => a.id === "surface" ? [axisField(now, a), showTextures] : a.id === "edge_style" ? [axisField(now, a), ...crease] : [axisField(now, a)])]));
     // 屏幕 = 一块屏的事（user 12-10：「屏幕？因为我们主观上就是一块屏？」「不管是壳还是发色数都是一块屏，然后里面有子话题是可以的」）：一个折叠组，展开 = 四个小话题（只有标题、不单独折）
     // 只有一格的小话题不写小标题（那一格的标签就是它）
     const topics: readonly (readonly [string, string | null, InteractionSection["fields"]])[] = [
@@ -374,6 +384,12 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         const d = DITHER_CHOICES.find((x) => x.id === value);
         if (d) { wb.view.set(LOOK, { ...look(), color: { ...filled().color, dither: d.id as FilledLook["color"]["dither"] } }, scene); say(`抖动：${d.label}`); }
         return true;
+      }
+      if (key === ENV_PRESET_KEY && typeof value === "string") {   // 换环境预设：光照、环境、选中的那一套都去掉自己的值、跟它；跟画风模板 = 名字也去掉
+        const o: Record<string, unknown> = { ...look() };
+        for (const b of ENV_BLOCKS) delete o[b];
+        if (value === FOLLOW) delete o.environment_preset; else if (ENVIRONMENTS.some((e) => e.id === value)) o.environment_preset = value; else return true;
+        wb.view.set(LOOK, o as unknown as StoredLook, scene); say(value === FOLLOW ? "环境预设：跟画风模板" : `环境预设：${environmentName(value)}`); return true;
       }
       if (key.startsWith(AXIS_KEY)) {   // 前一半的一条轴：换成那一档的值、写进文件（这一格从此不跟画风模板，画风那一格变「自定义」）
         const a = AXES.find((x) => x.id === key.slice(AXIS_KEY.length)), c = a ? axisChoices(a.id).find((x) => x.id === value) : undefined;

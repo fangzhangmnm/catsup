@@ -80,8 +80,9 @@ const word = (v: unknown): boolean => typeof v === "string" && v.length > 0;
 export function isStoredLook(v: unknown): v is StoredLook {
   if (!obj(v)) return false;
   const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : opt;   // 没有模板：每一格都得写
-  return (v.preset === undefined || word(v.preset))
-    && slot(v.lighting, lighting) && slot(v.surface, surface) && slot(v.environment, environment) && slot(v.line, line) && slot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
+  const envSlot = v.environment_preset === undefined ? slot : opt;   // 写了环境预设：光照、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
+  return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset))
+    && envSlot(v.lighting, lighting) && slot(v.surface, surface) && envSlot(v.environment, environment) && slot(v.line, line) && envSlot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
     && opt(v.tones, tones) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);
 }
 

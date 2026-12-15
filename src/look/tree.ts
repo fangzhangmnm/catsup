@@ -37,11 +37,8 @@ const PLAIN_COLOR = { palette: null, dither: "none" } as const;
 /** 只要一张不分明暗的平面（纸、屏的底）：色阶那种光照、明暗强度 0。 */
 const FLAT = { kind: "quantized", bands: 2, soft: 0, ramp: 1, contrast: 0, shadow_tint: "#ffffff", azimuth_deg: 0, elevation_deg: 90 } as const;
 const BLACK_OUTLINE = (color: string) => ({ kind: "pixel_outline", side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true, crease_deg: 15 } as const);
-/** 像素天当背景（涂装车间里 pixel = true 的配方）：只当背景画、不当光照；背景色是天没烘好时的底（2026-12-15，屏幕和画风工单第 47 件）。 */
-const pixelSky = (recipe: string, grid?: string) => ({ kind: "override", background: "#ffffff", sky: { recipe, amount: 1, exposure: 1, sun_azimuth_deg: 35, sun_elevation_deg: 45 }, ground: null, ambient_occlusion: null, ...(grid ? { grid } : {}) } as const);
-/** GBA 的选中色（2026-12-15，屏幕和画风工单第 53 件；user「我觉得蓝吧，舒服，其实现状也蛮舒服了，你高兴的话可以优化一轮」「会不会和天空打」）：
- *  还是蓝，从线稿那套偏青的浅蓝挪到更饱和、偏群青的蓝，和像素天的浅蓝天 #78c8f8 拉开；15 位色量化后几档仍分得开。 */
-const GBA_MARKS = { ...P.marks, face_selected: "#5a7cf0", face_active: "#3c5ce0", face_hover: "#a8b8f8", edge_selected: "#2038c0", edge_active: "#5a7cf0", point_selected: "#2038c0", point_active: "#5a7cf0" } as const;
+/** 用环境预设的画风：光照、环境、选中的那一套这三格不写、跟环境预设（src/look/environments.ts；2026-12-15）。 */
+const WITHOUT_ENV = (l: StoredLook): StoredLook => { const { lighting: _l, environment: _e, marks: _m, ...rest } = l; return rest; };
 const noSky = (background: string) => ({ kind: "override", background, sky: null, ground: null, ambient_occlusion: null } as const);
 
 /** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）；设备 = 无。填满之后 = 渲染引擎自己的那一份（test/look-axes.test.ts 对着）。 */
@@ -147,8 +144,8 @@ export const LOOK_TREE: readonly LookEntry[] = [
     group("retro-console", "游戏机和掌机", [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，不画线；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
       leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，只描轮廓（最深色）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
-      leaf("gba", "GBA", { ...SKETCH_LOOK, environment: pixelSky("pixel_meadow", "#688c5c"), marks: GBA_MARKS, line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上；背景是像素画的海边草地（照宝可梦绿宝石开场）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
-      leaf("gba_cloud_sea", "GBA · 云海", { ...SKETCH_LOOK, environment: pixelSky("pixel_cloud_sea"), marks: GBA_MARKS, line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上；背景是像素画的云海（照宝可梦金版标题画面）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
+      leaf("gba", "GBA", { ...WITHOUT_ENV(SKETCH_LOOK), environment_preset: "pixel_meadow", line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上；背景是像素画的海边草地（照宝可梦绿宝石开场）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
+      leaf("gba_cloud_sea", "GBA · 云海", { ...WITHOUT_ENV(SKETCH_LOOK), environment_preset: "pixel_cloud_sea", line: { edges: "silhouette", edge_style: { kind: "line_art" } }, device: "gba" }, "线稿只画轮廓，放到 GBA 上；背景是像素画的云海（照宝可梦金版标题画面）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
       leaf("nds", "NDS", { ...SKETCH_LOOK, environment: noSky("#ffffff"), line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
       leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment: noSky("#ffffff") }, "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
       leaf("psp", "PSP", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),

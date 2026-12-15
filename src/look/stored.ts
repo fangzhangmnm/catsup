@@ -20,6 +20,7 @@
 import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "./check.ts";
 import { lookGapsOf } from "./check.ts";
 import { DEVICES, NO_DEVICE, type DeviceFill, type DeviceShell } from "./devices.ts";
+import { ENV_BLOCKS, environmentFill, type EnvironmentFill } from "./environments.ts";
 import { panelPalette } from "./palettes.ts";
 import { lookLeaves } from "./tree.ts";
 
@@ -51,6 +52,8 @@ export interface StoredLook {
   readonly environment?: LookEnvironment;
   readonly line?: StoredLine;
   readonly marks?: LookMarks;
+  /** 环境预设（src/look/environments.ts 的 id；look 子模块 2.12.0）：写了 = 光照、环境、选中的那一套这三格不写就跟它（文件写了的那一格是自己的）。画风模板可以写，文件也可以改写成别的。 */
+  readonly environment_preset?: string;
   /** 颜色轴里画风自己的那一半：色板、抖动。 */
   readonly color?: { readonly palette: readonly LookColor[] | null; readonly dither: LookColorAxis["dither"]; /** 色阶量化曲线：不写 = 1（不动；look 子模块 2.6.0 以前没有这一格）。 */ readonly curve?: LookColorAxis["curve"] };
   /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
@@ -79,10 +82,10 @@ const panelOf = (p: StoredPanel): LookPanel => p.kind === "reflective_mono" ? { 
   : p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
   : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, vignette: p.vignette ?? BACKLIT_2_3.vignette, tint: p.tint ?? "#ffffff" };
 /** 画风模板填的几格（文件里的键）。 */
-export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device"] as const;
+export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device", "environment_preset"] as const;
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
 /** 画风模板那几格都填上了的一份（屏幕的几块照旧可以不写）。 */
-export type FilledLook = StoredLook & { readonly [K in TemplateSlot]-?: NonNullable<StoredLook[K]> };
+export type FilledLook = StoredLook & { readonly [K in Exclude<TemplateSlot, "environment_preset">]-?: NonNullable<StoredLook[K]> };
 const has = (s: StoredLook, k: string): boolean => (s as unknown as Record<string, unknown>)[k] !== undefined;
 /** 这一份画风里写了自己的值、不跟画风模板的是哪几格（没有模板 = 空：每一格都是它自己的）。 */
 export const overriddenSlots = (s: StoredLook): TemplateSlot[] => (s.preset === undefined ? [] : TEMPLATE_SLOTS.filter((k) => has(s, k)));
@@ -98,13 +101,24 @@ export const lookTemplate = (id: string): { readonly id: string; readonly name: 
 const FALLBACK_TEMPLATE = "sketch";
 /** 填上画风模板那几格、屏幕的几块里模板写了而文件没写的：文件写了的 → 模板写了的。模板不认识 = 照「线稿」填、notes 里说一句（引用断了要看得见）。 */
 export function fillTemplate(s: StoredLook): { readonly filled: FilledLook; readonly notes: readonly string[] } {
-  if (s.preset === undefined) return { filled: s as FilledLook, notes: [] };   // 没有模板：检查保证每一格都写着
   const notes: string[] = [];
-  let t = lookTemplate(s.preset);
-  if (!t) { notes.push(`画风模板「${s.preset}」这个程序不认识：没改过的几格照「线稿」画`); t = lookTemplate(FALLBACK_TEMPLATE)!; }
-  const o: Record<string, unknown> = { ...(t.look as unknown as Record<string, unknown>) };
-  delete o.preset;
-  for (const [k, v] of Object.entries(s)) if (v !== undefined) o[k] = v;
+  let o: Record<string, unknown>;
+  if (s.preset === undefined) o = { ...(s as unknown as Record<string, unknown>) };   // 没有模板：检查保证每一格都写着（写了环境预设的那三格除外）
+  else {
+    let t = lookTemplate(s.preset);
+    if (!t) { notes.push(`画风模板「${s.preset}」这个程序不认识：没改过的几格照「线稿」画`); t = lookTemplate(FALLBACK_TEMPLATE)!; }
+    o = { ...(t.look as unknown as Record<string, unknown>) };
+    delete o.preset;
+    for (const [k, v] of Object.entries(s)) if (v !== undefined) o[k] = v;
+  }
+  // 环境预设（2026-12-15）：光照、环境、选中的那一套 = 文件写了的 → 环境预设的（模板自己写的那三格不算：环境预设在时以它为准）
+  const env = o.environment_preset;
+  if (typeof env === "string") {
+    let ef: EnvironmentFill | null = environmentFill(env);
+    if (!ef) { notes.push(`环境预设「${env}」这个程序不认识：没改过的光照、环境、选中的那一套照「线稿」画`); const fb = lookTemplate(FALLBACK_TEMPLATE)!.look; ef = { lighting: fb.lighting!, environment: fb.environment!, marks: fb.marks! }; }
+    const own = s as unknown as Record<string, unknown>;
+    for (const b of ENV_BLOCKS) if (own[b] === undefined) o[b] = ef[b];
+  }
   return { filled: o as unknown as FilledLook, notes };
 }
 
