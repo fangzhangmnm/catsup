@@ -168,26 +168,42 @@ const patternGlsl = (pat: OceanPattern): string => "glsl" in pat ? pat.glsl : /*
  *  屏幕上浪的横向宽度不变、高度按 1/r 变扁（水平面的透视缩短），远处成一道道横着的闪光。显卡的各向异性 mipmap 也按短边选层级，
  *  再沿长边多取几次平均；这里不平均、直接最近邻，颜色守在色板里。试过的：沿视线 α = 1（平方律，远处大色块）、0.7、0.5（碎）。 */
 export interface OceanMip { readonly axis: "max" | "min"; readonly power: number }
-export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = "envPixelOcean", mip: OceanMip = { axis: "min", power: 1 }): EnvRecipe => oceanFrom(Array.isArray(pattern) ? { tile: pattern as OceanTile } : pattern as OceanPattern, size, fn, mip);
-const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip): EnvRecipe => ({
-  kind: "env", name: "像素 · 深蓝的海路", source: "天抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路那种深蓝开阔的水面画（user 12-15「先抄草原的，然后看一下海的细节怎么办，体现出深蓝广阔的宝可梦感」）", fn, pixel: true,
+export const oceanRecipe = (pattern: OceanTile | OceanPattern, size = 1.5, fn = "envPixelOcean", mip: OceanMip = { axis: "min", power: 1 }, palette: OceanPalette = OCEAN_PALETTE_MEADOW, name = "像素 · 海"): EnvRecipe => oceanFrom(Array.isArray(pattern) ? { tile: pattern as OceanTile } : pattern as OceanPattern, size, fn, mip, palette, name);
+/** 海的一套颜色（都是 "#rrggbb"）：天从头顶到地平线六档、地平线那一道、云三档（受光 / 中间 / 暗面）、
+ *  海的地平线亮边、海从远到近六档、远处的闪光、海面花纹的浅色和白色（深一档 = 底色 × 0.86；弱的减淡 = 往浅色混 30%）。 */
+export interface OceanPalette {
+  readonly sky: readonly [string, string, string, string, string, string]; readonly skyHorizon: string;
+  readonly cloud: readonly [string, string, string];
+  readonly seaHorizon: string; readonly sea: readonly [string, string, string, string, string, string]; readonly sparkle: string;
+  readonly waveLight: string; readonly waveWhite: string;
+}
+const glslRgb = (hex: string): string => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`; };
+/** 原来抄启程的草原的那一套（12-15 晚之前「深蓝的海路」的样子）。 */
+export const OCEAN_PALETTE_MEADOW: OceanPalette = {
+  sky: ["#68c0f8", "#78c8f8", "#88d0f8", "#a8dcf8", "#c4e8f8", "#e0f4f8"], skyHorizon: "#f8f8f8",
+  cloud: ["#f8f8f8", "#e8e4f8", "#d0c8ec"],
+  seaHorizon: "#c8e0f8", sea: ["#88b8f8", "#6898f0", "#5080e8", "#406cd8", "#345cc8", "#2c50b8"], sparkle: "#b8d8f8",
+  waveLight: "#78a8f8", waveWhite: "#e8f4ff",
+};
+const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip, P: OceanPalette, name: string): EnvRecipe => ({
+  kind: "env", name, source: "天的形状、云的画法抄 PIXEL_MEADOW；海照宝可梦红蓝宝石的海路画（user 12-15「先抄草原的……体现出深蓝广阔的宝可梦感」）；颜色由 OceanPalette 给", fn, pixel: true,
   glsl: COMMON + patternGlsl(pat) + /* glsl */`
   vec3 ${fn}(vec3 d, vec3 sunDir) {
     float az = atan(d.z, d.x), e = asin(clamp(d.y, -1.0, 1.0));
     vec2 gAll = d.xz / max(-d.y, 1e-3), fwG = fwidth(gAll);                        // 一个像素在海面上盖住多大（在任何分支之前求导）
     vec2 p = vec2(az, e);
     if (e > 0.0) {
-      vec3 c = e > 0.42 ? rgb(104, 192, 248) : e > 0.2 ? rgb(120, 200, 248) : e > 0.09 ? rgb(136, 208, 248) : e > 0.04 ? rgb(168, 220, 248) : e > 0.015 ? rgb(196, 232, 248) : rgb(224, 244, 248);
-      if (e < 0.004) c = rgb(248, 248, 248);                                       // 地平线那一道白
-      if (clouds(p, 0.3, 0.02) < 0.0) c = cloudShade(p, 0.3, 0.02, rgb(248, 248, 248), rgb(232, 228, 248), rgb(208, 200, 236));
+      vec3 c = e > 0.42 ? ${glslRgb(P.sky[0])} : e > 0.2 ? ${glslRgb(P.sky[1])} : e > 0.09 ? ${glslRgb(P.sky[2])} : e > 0.04 ? ${glslRgb(P.sky[3])} : e > 0.015 ? ${glslRgb(P.sky[4])} : ${glslRgb(P.sky[5])};
+      if (e < 0.004) c = ${glslRgb(P.skyHorizon)};                                       // 地平线那一道白
+      if (clouds(p, 0.3, 0.02) < 0.0) c = cloudShade(p, 0.3, 0.02, ${glslRgb(P.cloud[0])}, ${glslRgb(P.cloud[1])}, ${glslRgb(P.cloud[2])});
       return c;
     }
     float b = -e;
-    if (b < 0.003) return rgb(200, 224, 248);                                     // 地平线一道亮边
-    vec3 c = b < 0.012 ? rgb(136, 184, 248) : b < 0.03 ? rgb(104, 152, 240) : b < 0.07 ? rgb(80, 128, 232) : b < 0.16 ? rgb(64, 108, 216) : b < 0.34 ? rgb(52, 92, 200) : rgb(44, 80, 184);
+    if (b < 0.003) return ${glslRgb(P.seaHorizon)};                                     // 地平线一道亮边
+    vec3 c = b < 0.012 ? ${glslRgb(P.sea[0])} : b < 0.03 ? ${glslRgb(P.sea[1])} : b < 0.07 ? ${glslRgb(P.sea[2])} : b < 0.16 ? ${glslRgb(P.sea[3])} : b < 0.34 ? ${glslRgb(P.sea[4])} : ${glslRgb(P.sea[5])};
     if (b < 0.03) {                                                                // 远处的闪光（映着天）
       float sp = h2(vec2(floor(az * 200.0), floor(b * 700.0)));
-      if (sp > 0.94) c = rgb(184, 216, 248);
+      if (sp > 0.94) c = ${glslRgb(P.sparkle)};
       return c;
     }
     // 海面的花纹：海面上按 size / 16 一格取整（mode 7 那种平面贴图：跟着透视走、最近邻取样）
@@ -200,7 +216,7 @@ const oceanFrom = (pat: OceanPattern, size: number, fn: string, mip: OceanMip): 
     float grow = pow(max(fp / 0.9, 1.0), ${mip.power.toFixed(3)});
     float level = grow <= 1.0 ? 0.0 : ceil(log(grow) / log(1.25));
     int w = wave(ivec2(floor(gAll / (texel * pow(1.25, level)))));
-    if (w == 2) c = rgb(232, 244, 255); else if (w == 1) c = rgb(120, 168, 248); else if (w == 3) c = c * 0.86; else if (w == 4) c = mix(c, rgb(120, 168, 248), 0.3);
+    if (w == 2) c = ${glslRgb(P.waveWhite)}; else if (w == 1) c = ${glslRgb(P.waveLight)}; else if (w == 3) c = c * 0.86; else if (w == 4) c = mix(c, ${glslRgb(P.waveLight)}, 0.3);
     return c;
   }`,
 });
@@ -243,7 +259,23 @@ export const oceanVoronoi = (cellLight: number, cellWeak: number, width = 1): Oc
       if (vEdge(q, ${cellWeak.toFixed(2)}, 37.3) < ${(width / 2).toFixed(3)}) return 4;
       return 0;
     }` });
-/** 深蓝的海路的海面：两层 Voronoi 的光纹（user 12-15「波浪果然不行，但光纹能撑得住」；之前试过两层连续水纹、线宽 2 格，看上去凹凸不平）。 */
-export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0);
-/** 对比用：同一片海，海面换成照宝可梦量出来的月牙图块，下面垫一层挪开半块的深月牙（OCEAN_TILE_CRESCENT；user 12-15「波浪抢救一下」「每个tile一个月牙」）。 */
-export const PIXEL_OCEAN_WAVES: EnvRecipe = oceanRecipe(withDarkUnder(OCEAN_TILE_CRESCENT, 8, 8), 1.0, "envPixelOceanWaves");
+/** 深蓝的海路的颜色（tentative，user 12-15「现在我们来改海的天和云的颜色」）：开阔深海的上空——头顶深而饱和的蓝、往地平线淡成雾白；
+ *  云的受光面带一点暖的白、暗面是蓝灰（不再是草原那套淡紫）；海从远处映着天的亮蓝到脚下的深蓝。 */
+export const OCEAN_PALETTE_DEEP: OceanPalette = {
+  sky: ["#2c6ad8", "#3c80e4", "#5698ec", "#78b2f2", "#a4cdf6", "#cfe4f8"], skyHorizon: "#f0f6fc",
+  cloud: ["#fffcf2", "#e2eaf4", "#b6c6dc"],
+  seaHorizon: "#b8d4f4", sea: ["#78a4ec", "#5888e0", "#4070d0", "#3460c0", "#2c54b0", "#2448a0"], sparkle: "#c8dcf8",
+  waveLight: "#78a8f8", waveWhite: "#e8f4ff",
+};
+/** 夏天的海岛的颜色（tentative）：热带的浅水——海近处透亮的青绿（看得到底下的沙）、往远处变蓝；天更亮更晴；云是厚的白积云。 */
+export const OCEAN_PALETTE_TROPICAL: OceanPalette = {
+  sky: ["#2f8ef0", "#48a4f4", "#66b8f8", "#8ccaf8", "#b4dcfa", "#dcf0fc"], skyHorizon: "#ffffff",
+  cloud: ["#ffffff", "#eaf2f8", "#c4d6e6"],
+  seaHorizon: "#a8e0f0", sea: ["#3aa0d8", "#30b0d8", "#30c0d0", "#38cccc", "#48d6c8", "#5ee0c8"], sparkle: "#e0f8fc",
+  waveLight: "#a0f0e8", waveWhite: "#f4fffc",
+};
+/** 深蓝的海路：照宝可梦量出来的月牙 + 挪开半块的深月牙（user 12-15「波浪现在舒服了」）。 */
+export const PIXEL_OCEAN: EnvRecipe = oceanRecipe(withDarkUnder(OCEAN_TILE_CRESCENT, 8, 8), 1.0, "envPixelOcean", undefined, OCEAN_PALETTE_DEEP, "像素 · 深蓝的海路");
+/** 夏天的海岛（岛先不做）：海面是两层光纹（Voronoi：浅线 + 很弱的减淡，格子 9 和 16），像浅水底下的焦散
+ *  （user 12-15「应该给tropic beach之类的」「夏天的海岛（先不管岛），就是热带浅水沙滩岛屿那种」）。 */
+export const PIXEL_ISLAND: EnvRecipe = oceanRecipe(oceanVoronoi(9, 16), 1.0, "envPixelIsland", undefined, OCEAN_PALETTE_TROPICAL, "像素 · 夏天的海岛");
