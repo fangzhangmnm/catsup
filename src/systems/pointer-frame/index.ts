@@ -36,6 +36,8 @@ export interface ScreenPlacement {
   toCanvas(x: number, y: number): { x: number; y: number };
   /** 一个手感像素有多少个 CSS 像素。 */
   cssPerFeelPixel(): number;
+  /** 屏上的一点 → 盖着它的那个渲染像素的正中（都是手感像素；那一格显示的就是正中那一点）。 */
+  renderPixelCenter(x: number, y: number): { x: number; y: number };
   /** 屏在页面上挪了或者换了大小，这个数就变。 */
   rev(): number;
 }

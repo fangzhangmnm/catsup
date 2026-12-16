@@ -96,17 +96,17 @@ async function packageOf(cam: { yaw: number; pitch: number }, pixel: number, mod
 // ───── 对照：自己写的投影和求交
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V): V => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
-function tracer(cam: { yaw: number; pitch: number }, tris: { p: V[]; uv: [number, number][] }[], aspect: number): (nx: number, ny: number) => { t: number; x: number; y: number } | null {
+function tracer(cam: { yaw: number; pitch: number }, tris: { p: V[]; uv: [number, number][] }[], aspect: number): (nx: number, ny: number) => { t: number; u: number; v: number; x: number; y: number } | null {
   const back: V = [Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.cos(cam.pitch) * Math.sin(cam.yaw), Math.sin(cam.pitch)], dist = HALF / Math.tan(FOV / 2), eye = back.map((v) => v * dist) as V;
   const f = back.map((v) => -v) as V, r = unit(cross(f, [0, 0, 1])), u = cross(r, f), h = Math.tan(FOV / 2);
   return (nx, ny) => {   // nx、ny = −1…1，ny 往上
     const dir = [0, 1, 2].map((k) => f[k] + nx * h * aspect * r[k] + ny * h * u[k]) as V;
-    let best = Infinity, hit: { t: number; x: number; y: number } | null = null;
+    let best = Infinity, hit: { t: number; u: number; v: number; x: number; y: number } | null = null;
     tris.forEach(({ p, uv }, i) => {
       const e1 = sub(p[1], p[0]), e2 = sub(p[2], p[0]), n = cross(e1, e2), det = -dot(dir, n); if (det === 0) return;
       const ao = sub(eye, p[0]), q = cross(ao, dir), w1 = dot(e2, q) / det, w2 = -dot(e1, q) / det, s = dot(ao, n) / det;
       if (w1 < 0 || w2 < 0 || w1 + w2 > 1 || s <= 0 || s >= best) return;
-      best = s; hit = { t: i, x: Math.floor(uv[0][0] * (1 - w1 - w2) + uv[1][0] * w1 + uv[2][0] * w2), y: Math.floor(uv[0][1] * (1 - w1 - w2) + uv[1][1] * w1 + uv[2][1] * w2) };
+      const mix = (q: 0 | 1): number => uv[0][q] * (1 - w1 - w2) + uv[1][q] * w1 + uv[2][q] * w2; best = s; hit = { t: i, u: mix(0), v: mix(1), x: Math.floor(uv[0][0] * (1 - w1 - w2) + uv[1][0] * w1 + uv[2][0] * w2), y: Math.floor(uv[0][1] * (1 - w1 - w2) + uv[1][1] * w1 + uv[2][1] * w2) };
     });
     return hit;
   };
@@ -142,28 +142,52 @@ for (const [modName, mod] of CASES) for (const [name, cam] of Object.entries(CAM
       if (m.plain) { plainN++; texels.add(`${m.x},${m.y}`); faces.add(m.t); if (!ok) { plainBad++; if (ex.length < 4) ex.push(`(${X},${Y}) 定义 ${m.x},${m.y} = ${want}，屏幕 ${[...img.slice(i, i + 3)]}`); } } else { edgeN++; if (!ok) edgeBad++; }
     }
     console.log(`\n${what}\n  平常的点 ${plainN} 个，不对 ${plainBad} 个（${texels.size} 种 texel，${faces.size} 个三角形）；贴着格线、边的点 ${edgeN} 个，不对 ${edgeBad} 个`, ex.join("\n    ")); bad += plainBad; if (!plainN) bad++;
-    // ── 光标：像素笔、吸管。光标那一点照定义取哪一格（照光标自己，不照渲染像素的正中：第 4 刀没做）
+    // ── 光标：像素笔、吸管（第 4 刀起 = 光标所在的渲染像素的正中那一点的格，就是那里显示的格）。点故意挑光标自己那一点和显示的不是同一格的，也挑压在渲染像素的线上的
     const cursor = (X: number, Y: number) => trace((2 * X) / (cols * k) - 1, (2 * (PH - Y)) / (rows * k) - 1);
     let differs = 0, n = 0; for (let Y = 2; Y < PH; Y += 3) for (let X = 2; X < PW; X += 3) { const a = cursor(X + 0.5, Y + 0.5), s = seen(X, Y), b = cell[s.r * cols + s.c]; if (a && b) { n++; if (a.x !== b.x || a.y !== b.y) differs++; } }
     console.log(`  光标那一点的格 ≠ 屏幕上那里显示的格：${(100 * differs / n).toFixed(1)}%`);
-    const pts: [number, number][] = []; let seed = 11; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    while (pts.length < 8) { const X = Math.floor(rnd() * PW / dpr) * dpr, Y = Math.floor(rnd() * PH / dpr) * dpr, a = cursor(X, Y); if (a && ([[-3, -3], [3, -3], [-3, 3], [3, 3]] as const).every(([p, q]) => { const b = cursor(X + p * dpr * 0.5, Y + q * dpr * 0.5); return b && b.x === a.x && b.y === a.y && b.t === a.t; }) && !pts.some(([x, y]) => { const b = cursor(x, y)!; return b.x === a.x && b.y === a.y; }) && await page.evaluate(([x, y]: number[]) => document.elementFromPoint(x, y)?.id === "board", [box[0] + X / dpr, box[1] + Y / dpr])) pts.push([X, Y]); }
+    /** 光标（设备像素）那里显示的格：照屏幕像素的正中那一格找，不问产品。 */
+    const shown = (X: number, Y: number) => { const q = seen(X, Y); return cell[q.r * cols + q.c]; };
+    const onBoard = (X: number, Y: number): Promise<boolean> => page.evaluate(([x, y]: number[]) => document.elementFromPoint(x, y)?.id === "board", [box[0] + X / dpr, box[1] + Y / dpr]);
+    const pts: [number, number][] = []; let seed = 11, hard = 0, lines = 0; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let tries = 0; pts.length < 12 && tries < 200000; tries++) {
+      const X = Math.floor(rnd() * PW / dpr) * dpr, Y = Math.floor(rnd() * PH / dpr) * dpr, m = shown(X, Y), a = cursor(X, Y); if (!m?.plain || !a) continue;
+      const differ = a.x !== m.x || a.y !== m.y, line = X % k === 0;
+      if (pixel > 1 && pts.length < 9 && (pts.length < 5 ? !differ : !line)) continue;   // 低分辨率：先 5 个「光标自己那一点不是显示的格」的，再 4 个压在竖线上的
+      if (pts.some(([x, y]) => { const b = shown(x, y)!; return b.x === m.x && b.y === m.y; }) || !(await onBoard(X, Y))) continue;
+      pts.push([X, Y]); if (differ) hard++; if (line) lines++;
+    }
+    console.log(`  点 ${pts.length} 处：光标自己那一点的格和显示的不一样的 ${hard} 处，压在渲染像素的竖线上的 ${lines} 处`);
     let pick = 0, pen = 0, before = img;
     for (const [X, Y] of pts) {
-      const a = cursor(X, Y)!, hex = `#${colorOf(a.x, a.y).map((v) => v.toString(16).padStart(2, "0")).join("")}`, px = box[0] + X / dpr, py = box[1] + Y / dpr;
+      const a = shown(X, Y)!, hex = `#${colorOf(a.x, a.y).map((v) => v.toString(16).padStart(2, "0")).join("")}`, px = box[0] + X / dpr, py = box[1] + Y / dpr;
       await page.mouse.move(px, py); await page.keyboard.press("Shift+X"); await page.waitForTimeout(120); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
       const line = (await st()).line; if (line.includes(hex)) pick++; else console.log(`  吸管 (${X},${Y}) 该是 ${a.x},${a.y} ${hex}：${line}`);
     }
     for (const [i, [X, Y]] of pts.entries()) {   // 笔现在是最后一次吸的颜色：最后一个点自己不看（颜色一样）
       if (i === pts.length - 1) break;
-      const a = cursor(X, Y)!, px = box[0] + X / dpr, py = box[1] + Y / dpr;
+      const a = shown(X, Y)!, px = box[0] + X / dpr, py = box[1] + Y / dpr;
       await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(200); await page.mouse.move(box[0] + 3, box[1] + box[3] - 3);
       const now = await grab(); let wrong = 0, right = 0, all = 0;
       for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) { const s = seen(x, y), m = cell[s.r * cols + s.c], j = 4 * (y * PW + x), ch = Math.abs(now[j] - before[j]) + Math.abs(now[j + 1] - before[j + 1]) + Math.abs(now[j + 2] - before[j + 2]) > 3, mine = !!m && m.x === a.x && m.y === a.y; if (!m?.plain) continue; if (mine) { all++; if (ch) right++; } else if (ch) wrong++; }
       if (right === all && wrong === 0 && all > 0) pen++; else console.log(`  像素笔 (${X},${Y}) 该改 ${a.x},${a.y}：这一格 ${right}/${all} 个屏幕像素变了，别的格变了 ${wrong} 个；${(await st()).line}`);
       before = now;
     }
-    console.log(`  吸管 ${pick}/${pts.length} 对；像素笔 ${pen}/${pts.length - 1} 对`); if (pixel === 1) bad += pts.length - pick + pts.length - 1 - pen;
+    console.log(`  吸管 ${pick}/${pts.length} 对；像素笔 ${pen}/${pts.length - 1} 对`); bad += pts.length - pick + pts.length - 1 - pen;
+    // ── 拖着画一笔：指针停过的每一处，显示的那一格都画上了
+    let from: [number, number] | null = null; const N = 24, D = 4 * dpr;
+    for (let tries = 0; !from && tries < 20000; tries++) { const X = Math.floor(rnd() * PW / dpr) * dpr, Y = Math.floor(rnd() * PH / dpr) * dpr; if (Array.from({ length: N }, (_, i) => shown(X + i * D, Y + i * dpr)).every((m, _i, all) => m?.plain && m.t === all[0]!.t) && await onBoard(X, Y) && await onBoard(X + N * D, Y + N * dpr)) from = [X, Y]; }
+    if (!from) console.log("  拖：没找到一条整个落在一个三角形里的线，没查"); else {
+      const at = (i: number): [number, number] => [box[0] + (from![0] + i * D) / dpr, box[1] + (from![1] + i * dpr) / dpr];
+      await page.mouse.move(...at(0)); await page.mouse.down(); for (let i = 1; i < N; i++) { await page.mouse.move(...at(i)); await page.waitForTimeout(20); } await page.mouse.up(); await page.waitForTimeout(250); await page.mouse.move(box[0] + 3, box[1] + box[3] - 3);
+      const now = await grab(), pal = new Map<string, number>(), under: string[] = [];
+      for (let i = 0; i < N; i++) { const X = from[0] + i * D, Y = from[1] + i * dpr, j = 4 * (Y * PW + X), key = [...now.slice(j, j + 3)].join(); under.push(key); pal.set(key, (pal.get(key) ?? 0) + 1); }
+      const top = [...pal].sort((a, b) => b[1] - a[1])[0];
+      // 像素笔沿线每隔半格落一颗：线在一格里走过的长度不到半格（擦过格角）的，可能没落到，不算不对；漏了的写出走过多长
+      const within = (i: number): number => { const m = shown(from![0] + i * D, from![1] + i * dpr)!; let len = 0, p: { u: number; v: number } | null = null; for (let q = 0; q <= (N - 1) * 200; q++) { const h = cursor(from![0] + (q / 200) * D + (pixel > 1 ? 0 : 0.5), from![1] + (q / 200) * dpr + (pixel > 1 ? 0 : 0.5)); if (h && h.x === m.x && h.y === m.y) { if (p) len += Math.hypot(h.u - p.u, h.v - p.v); p = h; } else p = null; } return len; };
+      const missed = under.flatMap((key, i) => (key === top[0] ? [] : [within(i)])), real = missed.filter((l) => l >= 0.5).length;
+      console.log(`  拖：指针停过 ${N} 处，那里显示的格画上了 ${top[1]} 处${missed.length ? `；漏的格里线走过 ${missed.map((l) => l.toFixed(2)).join("、")} 格` : ""}`); bad += real;
+    }
   } finally { await close(); }
 }
 console.log(bad ? `\n有不对的：${bad}` : "\n平常的点全部对"); process.exit(bad ? 1 : 0);

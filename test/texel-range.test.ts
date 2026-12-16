@@ -13,6 +13,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
 import { softPaintingGraphics } from "./painting-kit.ts";
+import { layoutScreen, onPage, type ScreenSpec } from "../src/minccino/screen-layout.ts";
 
 describe("小库 texel-range", () => {
   it("边长是整数格的方块，挪到哪里（含 uv 过 16384）：四条边、四个角上的点取到的都是自己的格", () => {
@@ -64,5 +65,26 @@ describe("显示和笔取同一格", () => {
       }
     }
     assert(n === 12 * 153, `走了 ${n} 个点`);
+  });
+});
+
+describe("屏上一点 → 盖着它的渲染像素的正中（第 4 刀）", () => {
+  it("每个整数坐标（鼠标）：和照设备像素用整数算的同一格，压在格线上的也是", () => {
+    const fill = (n: number): ScreenSpec => ({ pixelate: n, fixed: null, ratio: null, shell: false });
+    const fixed = (width: number, height: number, aspect: number): ScreenSpec => ({ pixelate: 1, fixed: { width, height, aspect, fit: false }, ratio: null, shell: true });
+    let n = 0, onLine = 0;
+    for (const [w, h, dpr] of [[900, 700, 1], [901, 703, 1], [1133, 744, 2], [1280, 800, 1.5], [900, 640, 1.25]]) for (const spec of [fill(1 / dpr), fill(3), fill(5), fixed(160, 144, 1), fixed(256, 224, 7 / 6), { ...fill(4), ratio: { aspect: 4 / 3 }, shell: true }]) {
+      const W = Math.floor(w * dpr), H = Math.floor(h * dpr), l = layoutScreen(spec, W, H, dpr), s = onPage(l, H, dpr), top = H - l.y - l.h;
+      const one = (X: number, Y: number): void => {
+        const q = s.toScreen(X, Y), m = s.renderPixelCenter(q.x, q.y), back = s.toCanvas(m.x, m.y);
+        // 1.25、1.5 倍时设备像素的坐标都是 1/4 的整数倍，小数里一位不差
+        const c = Math.floor((X * dpr - l.x) / l.kx), r = Math.floor((Y * dpr - top) / l.ky);
+        assert(Math.abs(back.x * dpr - (l.x + (c + 0.5) * l.kx)) < 1e-6 && Math.abs(back.y * dpr - (top + (r + 0.5) * l.ky)) < 1e-6, `${JSON.stringify(spec)} @ ${w}×${h}×${dpr}：(${X}, ${Y}) 该是第 ${c} 列 ${r} 行，交回 ${back.x * dpr}, ${back.y * dpr}`);
+        n++; if ((X * dpr - l.x) % l.kx === 0) onLine++;
+      };
+      for (let X = 0; X < w; X++) one(X, (X * 7) % h);
+      for (let Y = 0; Y < h; Y++) one((Y * 5) % w, Y);
+    }
+    assert(n > 40000 && onLine > 5000, `${n} 个点，${onLine} 个压在线上`);
   });
 });

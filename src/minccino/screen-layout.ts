@@ -75,19 +75,33 @@ export function layoutScreen(sc: ScreenSpec, W: number, H: number, dpr: number):
 /** 屏在页面上的矩形（CSS 像素，画布左上角起）和它的视口：页面坐标 ↔ 手感像素只在这里换。 */
 export interface ScreenOnPage {
   readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly viewport: ScreenViewport;
+  /** 画面几格（渲染像素）。 */
+  readonly cols: number; readonly rows: number;
   /** 画布上的一点（CSS 像素）→ 屏上的一点（手感像素，屏的左上角起）。 */
   toScreen(x: number, y: number): { x: number; y: number };
   /** 屏上的一点 → 画布上的一点。 */
   toCanvas(x: number, y: number): { x: number; y: number };
   /** 一个手感像素有多少个 CSS 像素（长度换算；竖直为准）。 */
   cssPerFeelPixel(): number;
+  /** 屏上的一点（手感像素）→ 盖着它的那个渲染像素的正中（手感像素）：那一格显示的就是正中那一点。画到、取到看见的那一格 = 照它打射线（texel 的映射第 4 刀）。
+   *  格 = 左闭右开、上闭下开。格线照 toScreen 同一句算，再用比较号比：指针正好压在格线上（鼠标的坐标是整数，常有）也不会因为小数的尾巴落到隔壁一格。 */
+  renderPixelCenter(x: number, y: number): { x: number; y: number };
 }
 export function onPage(l: ScreenLayout, canvasH: number, dpr: number): ScreenOnPage {
   const left = l.x / dpr, top = (canvasH - l.y - l.h) / dpr, width = l.w / dpr, height = l.h / dpr, v = l.viewport;
+  const toScreen = (x: number, y: number): { x: number; y: number } => ({ x: ((x - left) / width) * v.w, y: ((y - top) / height) * v.h });
+  /** 从左上角数第 c 列、第 r 行（可以带小数）那条线在屏上的哪里。 */
+  const lineAt = (c: number, r: number): { x: number; y: number } => toScreen((l.x + c * l.kx) / dpr, (canvasH - l.y - l.h + r * l.ky) / dpr);
   return {
-    left, top, width, height, viewport: v,
-    toScreen: (x, y) => ({ x: ((x - left) / width) * v.w, y: ((y - top) / height) * v.h }),
+    left, top, width, height, viewport: v, cols: l.cols, rows: l.rows,
+    toScreen,
     toCanvas: (x, y) => ({ x: left + (x / v.w) * width, y: top + (y / v.h) * height }),
     cssPerFeelPixel: () => height / v.h,
+    renderPixelCenter: (x, y) => {
+      let c = Math.floor((x / v.w) * l.cols), r = Math.floor((y / v.h) * l.rows);
+      if (x < lineAt(c, 0).x) c--; else if (x >= lineAt(c + 1, 0).x) c++;
+      if (y < lineAt(0, r).y) r--; else if (y >= lineAt(0, r + 1).y) r++;
+      return lineAt(c + 0.5, r + 0.5);
+    },
   };
 }

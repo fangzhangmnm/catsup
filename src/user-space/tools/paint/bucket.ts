@@ -5,14 +5,14 @@
 // 一片是什么 = 选项「范围」「停在」（绘制工单第 84 刀，user 12-15：「宁漏杀不滥杀」→ 棱、UV 接缝默认都开，碰到任何一种就停），走法经 ctx.faceRegion（引擎交的）；怎么填归绘制系统。这里只把点中的那一点换成一批面。
 import type { ToolClass, ToolCtx, PointerSample, ToolGesture } from "../tool.ts";
 import { paintTargetState } from "../../../systems/paint/index.ts";
-import { brushPremise, hexToRgb, layerRayOf } from "./brush.ts";
+import { brushPremise, hexToRgb, seenRayOf } from "./brush.ts";
 
 export const PAINT_BUCKET = "paint_bucket";
 
 function bucketBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const layer = ctx.layer, target = ctx.paintTarget;
   if (paintTargetState(ctx.reader, layer, target).kind !== "ready") return null;
-  const ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null;
+  const ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null;
   if (!hit) { ctx.hint("点在模型上填"); return null; }
   if (hit.storedFace < 0) { ctx.hint("这张面是修改器算出来的、不在存着的网格里，填不了"); return null; }
   const o = ctx.config.options, range = String(o.range);

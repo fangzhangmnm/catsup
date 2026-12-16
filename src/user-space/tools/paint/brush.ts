@@ -4,7 +4,7 @@
 // 画笔、橡皮 = ②c 无需选区的直接指令式模式工具（每一下都归这把工具；不看、不改选区）。一笔 = 手势里开着的一样东西（ToolGesture.leavesOpen；绘制返工工单第 3 刀，2026-12-16 Claude Opus 5.5）：
 //   屏幕上的点进一笔的手感（绘制系统 openStrokeFeel：平滑、间距、压感、渐细），每一帧一条 paint.stroke，写明「后面还有」：新定型的笔尖 = tips，还会变的 = tail（下一条来的时候整个换掉）。不回到记号。
 //   抬笔 = 收尾（finish）：平滑收尾、收笔渐细，剩下的全部笔尖一条交完，这一条不写「后面还有」= 落进图层。Esc = 整笔取消。
-// 屏幕上的线怎么落到表面上（placer）：每个点打一条射线（这一层的定义自己的坐标），问最后那一份表面上的落点（ctx.surfaceHit）；没打中 = 这一点和前一点之间断开。
+// 屏幕上的线怎么落到表面上（placer）：平滑之后的每个点先对到它所在的渲染像素的正中（seenRayOf），再打一条射线（这一层的定义自己的坐标），问最后那一份表面上的落点（ctx.surfaceHit）；没打中 = 这一点和前一点之间断开。
 //   路的单位（一个 texel 在空间里多长）= 1 / 这个 UV map 的 uv_policy 里记着的密度。
 // 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= texel。
 // 不透明度 = 每颗笔尖的浓度乘它（笔的模型里不透明度管一笔最多多浓；max 叠法下一模一样，over 叠法下近似）。
@@ -40,6 +40,12 @@ export function layerRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y):
   if (!inv) return null;
   const r = at.pf.ray(x, y, at.vp), o = applyPt(inv, r.origin), d = applyDir(inv, r.dir);
   return { origin: [o.x, o.y, o.z], dir: [d.x, d.y, d.z] };
+}
+/** 看见的那一点的射线：光标所在的渲染像素的正中。那一格画面显示的就是正中那一点，所以画到、取到的是看见的那一格（texel 的映射第 4 刀，2026-12-16）。
+ *  画笔、橡皮、吸管、油漆桶找落点都用它；量长度（pixelLengthAt）照光标自己，不用它。 */
+export function seenRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y): Ray3 | null {
+  const c = ctx.renderPixelCenter(x, y);
+  return layerRayOf(ctx, at, c.x, c.y);
 }
 /** 落点那里一个屏幕像素在空间里多长（定义自己的坐标）：hitAt 投到这一点的视线上，和往右挪一个像素的那条视线上同一深度的点差多远。 */
 function pixelLengthAt(ctx: ToolCtx, at: PointerSample, hitAt: readonly number[]): number | null {
@@ -138,7 +144,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   const layer = ctx.layer, target = ctx.paintTarget;
   const st = paintTargetState(ctx.reader, layer, target);
   if (st.kind !== "ready") return null;
-  const ray0 = layerRayOf(ctx, at), hit0 = ray0 ? ctx.surfaceHit(layer, ray0) : null;
+  const ray0 = seenRayOf(ctx, at), hit0 = ray0 ? ctx.surfaceHit(layer, ray0) : null;
   if (!hit0) { ctx.hint("从模型上起笔"); return null; }
   const o = ctx.config.options, row = presetOf(rows, o.brush), unit = 1 / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY);
   const hardness = row.pixel ? 1 : Number(o.hardness ?? row.hardness), opacity = Math.max(0, Math.min(1, Number(o.opacity ?? 1)));
@@ -156,7 +162,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
       for (let i = 0; i < count; i++) {
         const c = cache[i];
         if (c && c.x === cx[i] && c.y === cy[i]) { pts.push(c.hit); continue; }
-        const r = layerRayOf(ctx, { ...sample, pf, vp }, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r) : null;
+        const r = seenRayOf(ctx, { ...sample, pf, vp }, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r) : null;
         cache[i] = { x: cx[i], y: cy[i], hit: h ? h.at : null };
         pts.push(cache[i].hit);
       }
@@ -196,11 +202,12 @@ function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetR
   ctx.hint(`${row.label}：拖 = ${row.tool === "eraser" ? "擦" : "画"}`);
   let r = Math.max(1, Number(o.size ?? row.size)) / 2;
   if (row.pixel) {
-    const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
+    const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
     r = st.kind === "ready" && px ? (Math.max(1, Number(o.pixelSize ?? 1)) / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY)) / px / 2 : 0;
   }
   if (r < 1.5) { ctx.area(null); return; }
-  const pts = Array.from({ length: 33 }, (_, i) => ({ x: at.x + r * cos((i / 32) * 2 * Math.PI), y: at.y + r * sin((i / 32) * 2 * Math.PI) }));
+  const mid = ctx.renderPixelCenter(at.x, at.y);   // 圈的中心 = 笔真的落的地方
+  const pts = Array.from({ length: 33 }, (_, i) => ({ x: mid.x + r * cos((i / 32) * 2 * Math.PI), y: mid.y + r * sin((i / 32) * 2 * Math.PI) }));
   ctx.area(pts);
 }
 
@@ -227,7 +234,7 @@ function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const layer = ctx.layer;
   const st = paintTargetState(ctx.reader, layer, ctx.paintTarget);
   if (st.kind !== "ready") { ctx.hint("这一层没有能取颜色的画布"); return null; }
-  const ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.uv) : null;
+  const ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.uv) : null;
   if (!hit || !hit.texel) { ctx.hint("点在模型上取颜色"); return null; }
   const c = sampleImageColor(ctx.reader, st.image, hit.texel[0], hit.texel[1]);
   if (!c || c[3] < 128) {   // alpha 不到一半 = 画面上是洞（face-base.ts 的 faceHole），看不到的颜色不取（第 86 刀）
