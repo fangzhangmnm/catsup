@@ -51,6 +51,9 @@ const lineOf = (l: StoredLine): LookLine => (l.edge_style.kind === "pixel_outlin
 /** 能显示几档、色深（颜色轴里设备填的那一半）。 */
 export interface StoredTones { readonly levels: number | null; readonly bits_per_channel: number | null }
 
+/** 画风的摄像机那一格：竖直视场角（弧度）。 */
+export interface LookCamera { readonly fov_y: number }
+
 /** 文件里的一份画风。 */
 export interface StoredLook {
   /** 画风模板（入口树叶子的 id）。不写 = 没有模板：下面画风模板填的几格都得写。 */
@@ -72,6 +75,9 @@ export interface StoredLook {
   readonly render_strategy?: string;
   /** 颜色轴里画风自己的那一半：抖动（怎么画）。色板 2.19.0 搬到屏幕（下面的 palette）；老文件这一格里的 palette 读的时候不理、存的时候不写（lookGaps 说一句）。 */
   readonly color?: { readonly dither: LookColorAxis["dither"] };
+  /** 摄像机（look 子模块 2.23.0；user 2026-12-16「推荐fov属于画风，相机跟着动……画风里面专门开一个摄像机的」）：竖直视场角，弧度。不写 = 照屏幕推荐的（设备表的 fov_y）。
+   *  相机跟着画风走（src/user-space/interaction/look-camera.ts）；引擎不从画风里读它。 */
+  readonly camera?: LookCamera;
   /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
   readonly device?: string;
   // ---- 设备填的七块：不写 = 跟设备 ----
@@ -104,10 +110,10 @@ const panelOf = (p: StoredPanel): LookPanel => p.kind === "reflective_mono" ? { 
   : p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
   : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, tint: p.tint ?? "#ffffff" };
 /** 画风模板填的几格（文件里的键）。 */
-export const TEMPLATE_SLOTS = ["light", "surface", "environment", "shading", "line", "marks", "color", "device", "environment_preset", "render_strategy", "theme_preset"] as const;
+export const TEMPLATE_SLOTS = ["light", "surface", "environment", "shading", "line", "marks", "color", "device", "environment_preset", "render_strategy", "theme_preset", "camera"] as const;
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
 /** 画风模板那几格都填上了的一份（屏幕的几块照旧可以不写）。 */
-export type FilledLook = StoredLook & { readonly [K in Exclude<TemplateSlot, "environment_preset" | "render_strategy" | "theme_preset">]-?: NonNullable<StoredLook[K]> };
+export type FilledLook = StoredLook & { readonly [K in Exclude<TemplateSlot, "environment_preset" | "render_strategy" | "theme_preset" | "camera">]-?: NonNullable<StoredLook[K]> };
 const has = (s: StoredLook, k: string): boolean => (s as unknown as Record<string, unknown>)[k] !== undefined;
 /** 这一份画风里写了自己的值、不跟画风模板的是哪几格（没有模板 = 空：每一格都是它自己的）。子预设下面改过的格也算（屏幕的块、配色）：
  *  画风点名的子预设不再是原样了，画风就是「自定义」（user 12-15「换了子预设当然要变」）。 */
@@ -267,8 +273,10 @@ export function lookGaps(s: StoredLook): readonly string[] {
   return [...r.notes, ...lookGapsOf(r.look)];
 }
 
-/** 这一份画风推荐的竖直视场角（弧度）= 它用的那块屏推荐的；屏不认识、没写 = 缺省。相机归视图，这里只答推荐。 */
-export const recommendedFovY = (s: StoredLook): number => deviceFill(fillTemplate(s).filled.device)?.fov_y ?? DEFAULT_FOV_Y;
+/** 屏幕推荐的竖直视场角（弧度）；屏不认识 = 缺省。 */
+export const screenFovY = (s: StoredLook): number => deviceFill(fillTemplate(s).filled.device)?.fov_y ?? DEFAULT_FOV_Y;
+/** 这一份画风的竖直视场角（弧度）：自己写了的 → 屏幕推荐的。相机照它走。 */
+export const lookFovY = (s: StoredLook): number => fillTemplate(s).filled.camera?.fov_y ?? screenFovY(s);
 
 /** 全屏（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 SCREEN_FILL）：模拟屏幕的固定分辨率换成铺满，一个画面像素照屏幕自己的大小（pixel_size），壳画成窗口四边的一圈框。
  *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，放大照旧是整数倍，壳的框收到最窄。 */

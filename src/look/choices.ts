@@ -145,3 +145,13 @@ export function describePixel(value: unknown): string {
   if (p.mode === "ratio" && typeof p.aspect === "number") return `只定比例 ${p.aspect >= 1 ? p.aspect.toFixed(2) + " : 1" : "1 : " + (1 / p.aspect).toFixed(2)}`;
   return p.pixel_size === undefined || p.pixel_size === 1 ? "原生" : `像素 ×${p.pixel_size}`;
 }
+
+/** 视场角的几档预设（竖直，度；画风的「摄像机」那一节，2026-12-16）。毫米 = 全画幅相机（感光面高 24 mm）的等效焦距：12 ÷ tan(视场角 ÷ 2)。 */
+export const FOV_PRESETS: readonly { readonly id: string; readonly deg: number; readonly name: string; readonly note: string }[] = [
+  { id: "tele", deg: 15, name: "长焦", note: "约 90 mm：几乎没有近大远小，像斜俯视的老游戏、像素画" },
+  { id: "portrait", deg: 25, name: "中焦", note: "约 54 mm：透视很弱，适合看单个物件、角色" },
+  { id: "normal", deg: 35, name: "标准", note: "约 38 mm：平常的产品图" },
+  { id: "default", deg: 45, name: "三维默认", note: "约 29 mm：新文档的镜头，《超级马里奥 64》也是它" },
+  { id: "wide", deg: 60, name: "广角", note: "约 21 mm：第三人称游戏常见，空间感强" },
+  { id: "ultra_wide", deg: 74, name: "超广角", note: "约 16 mm：DOOM、CS 这类第一人称（4:3 的屏上横向 90°）" },
+];

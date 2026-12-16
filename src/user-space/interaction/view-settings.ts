@@ -21,6 +21,7 @@
 // 不做的（工单第 3 刀）：逐条轴展开来改、降档的口。窗开没开、开着哪一页只在这里记着（不进视图、不进文件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
+import { cameraFollowsLook } from "./look-camera.ts";
 import { EDITOR_CAMERA, ELEMENT_TIER, GIZMO_TIER, GRID_COPLANAR, LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY, type EditAidTier, type GridCoplanar } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
@@ -30,10 +31,10 @@ import { ENVIRONMENTS, ENVIRONMENT_CATEGORIES, environmentFill, environmentName,
 import { RENDER_STRATEGIES, renderStrategyName } from "../../look/render-strategies.ts";
 import { THEMES, themeName, themeOf } from "../../look/themes.ts";
 import type { StoredPixel } from "../../look/stored.ts";
-import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, recommendedFovY, type FilledLook, type StoredLook } from "../../look/stored.ts";
+import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, lookFovY, screenFovY, type FilledLook, type StoredLook } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
-import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, describePixel, sameValue } from "../../look/choices.ts";
+import { BLOCK_FIELDS, DITHER_CHOICES, FOV_PRESETS, OTHER_CHOICE, blockChoiceOf, describeBlock, describePixel, sameValue } from "../../look/choices.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import {
   VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_PAGES, VIEW_SETTINGS_PAGE_KEY, VIEW_SETTINGS_WINDOW, VIEW_XRAY,
@@ -84,8 +85,11 @@ const axisValue = (l: FilledLook, a: AxisId): unknown => (a === "surface" ? surf
 const withAxis = (s: StoredLook, f: FilledLook, a: AxisId, v: unknown): StoredLook => (a === "surface" ? { ...s, surface: { ...(v as FilledLook["surface"]), show_textures: showTexturesOf(f) } }
   : a === "edges" || a === "edge_style" ? { ...s, line: { ...f.line, [a]: v } } as StoredLook : { ...s, [a]: v } as StoredLook);
 /** 画风模板填的几格给人看的名字。 */
-const SLOT_LABEL: Readonly<Record<string, string>> = { light: "光源", surface: "表面", environment: "环境", shading: "面的着色", line: "线", marks: "选中的那一套", color: "抖动", device: "模拟屏幕", environment_preset: "环境预设", render_strategy: "渲染策略", theme_preset: "主题色", panel_palette: "配色",
+const SLOT_LABEL: Readonly<Record<string, string>> = { light: "光源", surface: "表面", environment: "环境", shading: "面的着色", line: "线", marks: "选中的那一套", color: "抖动", device: "模拟屏幕", environment_preset: "环境预设", render_strategy: "渲染策略", theme_preset: "主题色", camera: "视场角", panel_palette: "配色",
   ...Object.fromEntries(BLOCK_FIELDS.map((f) => [f.block, f.label])) };
+/** 摄像机那一节（2026-12-16）：标题行的预设、视场角那一格（界面上是度，画风里存弧度）。 */
+const FOV_KEY = "fovY", FOV_PICK = "fov.pick:", FOV_FOLLOW = "fov.follow";
+const toRad = (d: number): number => (d * Math.PI) / 180, toDeg = (r: number): number => Math.round((r * 180000) / Math.PI) / 1000;
 const RESET_TEMPLATE = "look.followTemplate";
 const SHOW_TEXTURES_DEF: OptionDef = { kind: "bool", label: "显示贴图", def: true, scope: "doc" };
 /** 画哪些边的四档（美术的说法；user 12-14 pinned）。 */
@@ -163,14 +167,12 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   /** 展开着的几节（只在这扇窗里记着，不进视图、不进文件；开窗时都折着）。 */
   const unfolded = new Set<string>();
   const look = (): StoredLook => wb.view.get(LOOK, scene);
-  /** 写画风只经这里：画风模板、环境预设填的几格只留改了的参数（屏幕和画风工单第 50 件）。 */
-  const setLook = (v: StoredLook): void => wb.view.set(LOOK, minimizeLook(v), scene);
-  /** 换画风、换屏幕（或者重新跟它）：相机换成它推荐的视场角。视场角的主人是相机，平常改画风里的某一格不碰它（user 2026-12-16）。 */
-  const switchLook = (v: StoredLook): void => {
-    setLook(v);
-    const cam = wb.view.get(EDITOR_CAMERA, scene), fov_y = recommendedFovY(look());
-    if (cam.fov_y !== fov_y) wb.view.set(EDITOR_CAMERA, { ...cam, fov_y }, scene);
-  };
+  /** 写画风只经这里：画风模板、环境预设填的几格只留改了的参数（屏幕和画风工单第 50 件）；相机的视场角跟着画风走（user 2026-12-16）。 */
+  const setLook = (v: StoredLook): void => { wb.view.set(LOOK, minimizeLook(v), scene); cameraFollowsLook(wb, scene); };
+  /** 去掉画风自己写的视场角（= 重新照屏幕推荐的）。 */
+  const withoutCamera = (s: StoredLook): StoredLook => { const { camera: _, ...rest } = s; return rest; };
+  /** 换一台模拟屏幕：它填的几块、视场角都重新跟它。 */
+  const switchDevice = (id: string): void => { setLook({ ...withoutCamera(followDevice(look())), device: id }); say(`模拟屏幕：${templateName(id)}`); };
   /** 填上画风模板之后的那一份（读用；写照旧写 look()）。 */
   const filled = (): FilledLook => fillTemplate(look()).filled;
   const presets = (): readonly LookPreset[] => wb.view.get(LOOK_PRESETS);
@@ -178,7 +180,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   const walk = (es: readonly LookEntry[]): void => { for (const e of es) if (e.kind === "leaf") leaves.set(e.id, e); else walk(e.children); };
   walk(LOOK_TREE);
 
-  const useLook = (l: StoredLook, name: string): void => { switchLook(l); say(`画风：${name}`); };
+  const useLook = (l: StoredLook, name: string): void => { setLook(l); say(`画风：${name}`); };
   const freeName = (): string => { const taken = new Set(presets().map((p) => p.name)); let n = 1; while (taken.has(`${DEFAULT_NAME} ${n}`)) n++; return `${DEFAULT_NAME} ${n}`; };
 
   function savePreset(): void {
@@ -292,6 +294,19 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const name = use !== undefined ? renderStrategyName(use) : "不用渲染策略", why = `照「${name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}`;
     tree.splice(1, 0, resetNode(RESET_RENDER, `都跟「${name}」`, "面的着色、线去掉自己的值，重新跟渲染策略", over, why));
     return headerPicker("render_strategy", over.length ? CUSTOM : name, over.length ? null : own !== undefined ? `${RENDER_PICK}${own}` : RENDER_FOLLOW, tree, over.length ? why : name);
+  }
+  /** 摄像机：视场角的几档预设。第一档 = 跟屏幕推荐的；选别的、自己填 = 写进画风（画风那一格变「自定义」），存成我的时一起存。 */
+  function cameraPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
+    const own = stored.camera, cur = own ? FOV_PRESETS.find((p) => p.deg === toDeg(own.fov_y)) : undefined, now = fillTemplate(stored).filled;
+    const follow = `跟屏幕（${templateName(now.device)} ${toDeg(screenFovY(stored))}°）`;
+    return headerPicker("camera", !own ? follow : cur ? `${cur.name} ${cur.deg}°` : CUSTOM, !own ? FOV_FOLLOW : cur ? `${FOV_PICK}${cur.id}` : null,
+      [{ id: FOV_FOLLOW, label: follow, hint: "不写自己的：照模拟屏幕推荐的，换了屏幕跟着换" }, ...FOV_PRESETS.map((p) => ({ id: `${FOV_PICK}${p.id}`, label: `${p.name} ${p.deg}°`, hint: p.note }))],
+      "相机跟着画风走");
+  }
+  function cameraFields(stored: StoredLook): InteractionSection["fields"] {
+    const v = toDeg(lookFovY(stored));
+    return [{ group: VIEW_SETTINGS_GROUP, key: FOV_KEY, def: { kind: "number", label: "视场角", def: toDeg(screenFovY(stored)), min: 5, max: 120, step: 1, unit: "°", scope: "doc", control: { name: "slider" } } as OptionDef, value: v,
+      ...(wb.view.get(EDITOR_CAMERA, scene).projection === "ortho" ? { disabled: "现在是正交视图，视场角不起作用；切回透视再调" } : {}) }];
   }
   /** 主题色：主题色预设（选中的那一套）。没点名 = 跟环境推荐的那一套（user 12-15「主题色跟画风然后环境里面有自己的默认主题色」）。 */
   function themePicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
@@ -436,6 +451,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
     // 环境：环境预设 → 光源、环境
     out.push(folded("environment", "环境", [axis("light"), axis("environment")], { picker: envPicker(stored) }));
+    // 摄像机：视场角（竖直）。
+    out.push(folded("camera", "摄像机", cameraFields(stored), { picker: cameraPicker(stored) }));
     // 渲染：渲染策略 → 面的着色、线；另外画风自己填的表面、显示贴图｜▸线。
     const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
     const es = now.line.edge_style;
@@ -494,16 +511,18 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     act(id) {
       if (id === VIEW_XRAY) { setXray(!wb.view.get(XRAY, scene)); return true; }
       if (id === VIEW_SETTINGS_WINDOW) { open = !open; return true; }
-      if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) { switchLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); } return true; }   // 换一台：它填的七块都重新跟它
+      if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) switchDevice(d.id); return true; }   // 换一台：它填的七块都重新跟它
       if (id.startsWith(LEAF)) { const l = leaves.get(id.slice(LEAF.length)); if (l) useLook({ preset: l.id }, l.name); return true; }   // 只写模板的名字：跟着模板
-      if (id === RESET_TEMPLATE) { const now = look(), t = now.preset !== undefined ? lookTemplate(now.preset) : null; if (t) { switchLook(followTemplate(now)); say(`画风：都跟「${t.name}」`); } return true; }
+      if (id === RESET_TEMPLATE) { const now = look(), t = now.preset !== undefined ? lookTemplate(now.preset) : null; if (t) { setLook(followTemplate(now)); say(`画风：都跟「${t.name}」`); } return true; }
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
       if (id === `${DELETE_PRESET}-1` || id === `${PIXEL_DELETE}-1`) { say(`删掉：${NOT_MINE}`); return true; }
       if (id.startsWith(DELETE_PRESET)) { deletePreset(Number(id.slice(DELETE_PRESET.length))); return true; }
       if (id === SAVE_PRESET) { savePreset(); return true; }
       if (id === PIXEL_SAVE) { savePixel(); return true; }
       if (id.startsWith(PIXEL_DELETE)) { deletePixel(Number(id.slice(PIXEL_DELETE.length))); return true; }
-      if (id === RESET_DEVICE) { switchLook(followDevice(look())); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
+      if (id === RESET_DEVICE) { setLook(followDevice(look())); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
+      if (id === FOV_FOLLOW) { setLook(withoutCamera(look())); say(`视场角：跟屏幕，${toDeg(lookFovY(look()))}°`); return true; }
+      if (id.startsWith(FOV_PICK)) { const p = FOV_PRESETS.find((x) => x.id === id.slice(FOV_PICK.length)); if (p) { setLook({ ...look(), camera: { fov_y: toRad(p.deg) } }); say(`视场角：${p.name}，${p.deg}°`); } return true; }
       if (id === ENV_FOLLOW || id.startsWith(ENV_PICK) || id === RESET_ENV) {   // 环境预设：光照、环境都去掉自己的值；跟画风 = 名字也去掉；都跟 = 名字不动
         const o: Record<string, unknown> = { ...look() }, env = id.startsWith(ENV_PICK) ? id.slice(ENV_PICK.length) : null;
         for (const k of ENV_CELLS) delete o[k];
@@ -557,6 +576,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         const n = Math.max(1, Math.round(value));
         setLook({ ...now, pixel: { mode: "fill", pixel_size: n } } as StoredLook); say(`分辨率：${describePixel({ mode: "fill", pixel_size: n })}`); return true;
       }
+      if (key === FOV_KEY && typeof value === "number") { if (value > 0 && value < 180) setLook({ ...look(), camera: { fov_y: toRad(value) } }); return true; }   // 拖着一直交，不往提示行说
       if (key === PALETTE_KEY) {
         const now = look();
         if (value === FOLLOW) { setLook(followDevice(now, ["panel"])); say("配色：跟屏幕"); return true; }
@@ -598,7 +618,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (key === SHOW_TEXTURES_KEY) { const on = value === true; setLook({ ...look(), surface: { ...filled().surface, show_textures: on } }); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
         const d = DEVICES.find((x) => x.id === value);
-        if (d) { switchLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); }
+        if (d) switchDevice(d.id);
         return true;
       }
       if (key === DITHER_KEY) {

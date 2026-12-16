@@ -128,6 +128,10 @@ try {
       await page.locator(".menu-item", { has: page.getByText(process.env.LINE_EDGES, { exact: true }) }).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     }
     if ((flag === "full") !== fillOn && await page.locator(`${WIN} [data-field="screenFill"]`).count()) { await page.click(`${WIN} [data-field="screenFill"]`); await page.waitForTimeout(500); }
+    if (process.env.FOV) {   // FOV=<视场角的一档，照界面上的字，比如「广角 60°」>（屏幕和画风工单第 100 件）；面板上「摄像机」那一节留着展开
+      await pick(process.env.FOV, "camera"); await page.waitForTimeout(400);
+      if (!(await page.locator(`${WIN} .strip-field:has(.strip-label:text-is("视场角"))`).count())) { await page.click(`${WIN} button.view-fold:has-text("摄像机")`); await page.waitForTimeout(300); }
+    }
     if (process.env.CURVE) {   // CURVE=<色阶量化曲线的一档，照界面上的字，比如「0.55（提亮暗部）」>（屏幕和画风工单第 85 件）
       const at = `${WIN} .strip-field:has(.strip-label:text-is("色阶量化曲线"))`;
       if (!(await page.locator(at).count())) { await page.click(`${WIN} button.view-fold:has-text("显示变换")`); await page.waitForTimeout(300); }

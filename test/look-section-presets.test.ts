@@ -11,8 +11,9 @@ import { RENDER_STRATEGIES, renderFill } from "../src/look/render-strategies.ts"
 import { compileLook } from "../src/minccino/recipe/index.ts";
 import { openViewSettings } from "../src/user-space/interaction/view-settings.ts";
 import { VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_WINDOW } from "../src/user-space/interaction/ui-interface.ts";
+import { cameraFollowsLook } from "../src/user-space/interaction/look-camera.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
-import { LOOK, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { EDITOR_CAMERA, LOOK, LOOK_PRESETS, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { themeMarks } from "../src/look/themes.ts";
 
 describe("各节的预设（屏幕和画风工单第 74 件）", () => {
@@ -117,5 +118,19 @@ describe("渲染策略（屏幕和画风工单第 82 件）", () => {
     eq(edit, "edit-show,overlays,xray,edit-grid,gridCoplanar,theme,selection_color,edit-tiers,gizmoTier,elementTier");
     for (const k of ["overlays", "xray", "gridCoplanar", "gizmoTier", "elementTier", "selection_color", "theme"]) assert(!look.split(",").includes(k), k);
     for (const id of ["gb", "bronze"]) { v.act(`look.leaf:${id}`); eq(keys(), edit); }
+  });
+  it("摄像机：视场角写进画风、相机跟着动；存成我的一起存；换屏 = 照新屏推荐的；打开文件时对齐（屏幕和画风工单第 100 件）", () => {
+    const wb = openWorkbench(WORKBENCH_KEYS), v = openViewSettings({ wb, scene: "S", say: () => {} });
+    const cam = () => Math.round((wb.view.get(EDITOR_CAMERA, "S").fov_y * 180) / Math.PI), section = () => v.display().window!.sections.find((x) => x.id === "camera")!;
+    v.act(VIEW_SETTINGS_WINDOW); v.act(VIEW_SETTINGS_FOLD + "camera");
+    v.act("device.pick:gb"); eq(cam(), 30, "GB 推荐的");
+    v.act("fov.pick:wide"); eq(cam(), 60); eq(section().picker!.value, "广角 60°");
+    v.set(VIEW_SETTINGS_GROUP, "fovY", 52); eq(cam(), 52); eq(section().picker!.value, "自定义"); eq(section().fields[0]!.value, 52);
+    assert(isStoredLook(wb.view.get(LOOK, "S"))); eq(v.display().window!.sections[0]!.picker!.value, "自定义", "画风变自定义");
+    v.act("look.savePreset"); v.act("look.leaf:sketch"); eq(cam(), 45);
+    assert(wb.view.get(LOOK_PRESETS)[0]!.look.camera !== undefined); v.act("look.preset:0"); eq(cam(), 52, "模板里存着视场角");
+    v.act("device.pick:dos"); eq(cam(), 74, "换屏 = 新屏推荐的"); v.act("fov.pick:tele"); v.act("fov.follow"); eq(cam(), 74);
+    wb.view.set(LOOK, { preset: "sketch", camera: { fov_y: 1 } }, "S"); cameraFollowsLook(wb, "S"); eq(wb.view.get(EDITOR_CAMERA, "S").fov_y, 1);
+    assert(!isStoredLook({ preset: "sketch", camera: { fov_y: 0 } }));
   });
 });
