@@ -40,8 +40,24 @@ export declare const SKY: {
     readonly sun_azimuth_deg: 35;
     readonly sun_elevation_deg: 45;
 };
+/** 环境下拉顶上的几页（2026-12-16，Claude Opus 5.5；user：「环境能也用这种tab吗，你先随便分个组」= 组是 AI 随便分的，没定）。只管下拉怎么排，不进文件。 */
+export declare const ENVIRONMENT_CATEGORIES: readonly [{
+    readonly id: "pixel";
+    readonly name: "像素";
+}, {
+    readonly id: "sky";
+    readonly name: "海天";
+}, {
+    readonly id: "paper";
+    readonly name: "纸";
+}, {
+    readonly id: "plain";
+    readonly name: "纯色";
+}];
+export type EnvironmentCategory = typeof ENVIRONMENT_CATEGORIES[number]["id"];
 export declare const ENVIRONMENTS: readonly {
     readonly id: string;
+    readonly category: EnvironmentCategory;
     readonly name: string;
     readonly note: string;
     readonly fill: EnvironmentFill;
