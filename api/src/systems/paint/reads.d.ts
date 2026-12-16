@@ -16,6 +16,10 @@ export interface PaintFinalSurface {
 export declare const texelOwners: (C: CommandContext, asset: Guid, column: string) => TexelOwnersOf | null;
 /** 最后那一份的表面；这样东西不是形状、三角形读不懂 = null。 */
 export declare function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid, column: string): PaintFinalSurface | null;
+/** 三角形里的一点（第二、第三个角各占 w1、w2）在一列 UV 上的值，夹在这个三角形自己的范围里、每边往里缩一个 TEXEL_SAMPLE_STEPS 分之一格：
+ *  正好压在 chart 最边上那条整数线上时，往下取整要得到这张面自己的那一格。渲染引擎选格照的是同一条规矩（src/minccino/providers/three/face-base.ts 的 faceUvBoxes；
+ *  引擎不 import 外面的东西，两头各写一份，改一头要改另一头）。有角没有值 = null。 */
+export declare function uvInTriangle(uv: ArrayLike<number>, c0: number, c1: number, c2: number, w1: number, w2: number): [number, number] | null;
 /** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算叫它的那一条没做成（三家互相不 import，照代号认）。 */
 export declare const LAYOUT_DECLINED: ReadonlySet<string>;
 /** 这个定义存着的面里，在这一列上有位置的那几张（「每一格归谁」里有一块多边形的；回到存着的面）。读不出 = 空。 */

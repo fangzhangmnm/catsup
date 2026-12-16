@@ -130,7 +130,7 @@ export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiC
                         readonly kind: "boolean";
                     };
                     readonly optional: true;
-                    readonly doc: "Pixel pen: a texel is either fully inside a tip or not at all.";
+                    readonly doc: "Pixel pen: a texel is either fully inside a tip or not at all; the texel a tip sits on is always inside.";
                 };
             };
         };
