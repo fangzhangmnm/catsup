@@ -19,9 +19,13 @@ export declare function finalSurface(C: Pick<CommandContext, "derivedData">, ass
 /** 三角形里的一点（第二、第三个角各占 w1、w2）在一列 UV 上取哪个 texel：三个角的 uv 照权重混，floor 之后夹在这个三角形占着的格里。
  *  和画面上取的是同一格：范围和取法都是小库 src/utilities/texel-range 那一份（交给显示的三角形的范围也是它算的）。有角没有值 = null。 */
 export declare function texelInTriangle(uv: ArrayLike<number>, c0: number, c1: number, c2: number, w1: number, w2: number): [number, number] | null;
+/** 一个 texel 在这个三角形上实际多长（空间里的长度，定义自己的坐标）：uv → 空间的那个对应里最短的那个方向（2 × 2 的 JᵀJ 的小特征值开方）。
+ *  照它定半径的球，盖着的 uv 在哪个方向上都不超过那么多格。P = 点的位置（三个一组），p0 … p2 = 三个点的行号，c0 … c2 = 三个角的行号。
+ *  三角形在 uv 上或者空间里没有面积、有角没有值 = null。 */
+export declare function texelLengthInTriangle(P: ArrayLike<number>, p0: number, p1: number, p2: number, uv: ArrayLike<number>, c0: number, c1: number, c2: number): number | null;
 /** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算叫它的那一条没做成（三家互相不 import，照代号认）。 */
 export declare const LAYOUT_DECLINED: ReadonlySet<string>;
-/** 这个定义存着的面里，在这一列上有位置的那几张（「每一格归谁」里有一块多边形的；回到存着的面）。读不出 = 空。 */
+/** 这个定义存着的面里，在这一列上有位置的那几张（在「每一格归谁」的一块里的；回到存着的面）。读不出 = 空。 */
 export declare function storedFacesWithPlace(C: CommandContext, asset: Guid, column: string): Set<number>;
 /** 这一家会画的几何类型。 */
 export declare const GEOMETRY = "mesh";

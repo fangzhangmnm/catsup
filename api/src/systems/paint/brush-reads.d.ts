@@ -26,3 +26,5 @@ export declare function paintTargetState(reader: AssetReader, asset: Guid, targe
 export declare function sampleImageColor(reader: AssetReader, image: Guid, x: number, y: number): readonly [number, number, number, number] | null;
 /** 最后那一份上的一个落点（derived query「最后那一份上的落点」交的）在 column 这一列上取哪个 texel（整数的格号）。列不在、有角没有值 = null。 */
 export declare function surfaceTexelAt(src: DerivedDataSource, asset: Guid, column: string, hit: FinalSurfaceHit): readonly [number, number] | null;
+/** 同一个落点那里，一个 texel 在空间里实际多长（定义自己的坐标；落点所在的三角形上最短的那个方向）。列不在、这张面在这一列上没有位置 = null。 */
+export declare function surfaceTexelLength(src: DerivedDataSource, asset: Guid, column: string, hit: FinalSurfaceHit): number | null;

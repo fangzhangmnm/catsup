@@ -9,6 +9,7 @@ type Ray3 = {
 };
 /** 屏幕上一点 → 这一层的定义自己坐标里的一条射线。 */
 export declare function layerRayOf(ctx: ToolCtx, at: PointerSample, x?: number, y?: number): Ray3 | null;
+export declare function seenRayOf(ctx: ToolCtx, at: PointerSample, x?: number, y?: number): Ray3 | null;
 export declare const hexToRgb: (h: OptionValue) => [number, number, number];
 /** 画笔、橡皮、油漆桶（./bucket.ts）共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
 export declare function brushPremise(ctx: ToolCtx): ToolPremise | null;

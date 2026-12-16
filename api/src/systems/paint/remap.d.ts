@@ -1,18 +1,25 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type CommandContext } from "../api/registry.ts";
+import { type Dict } from "./reads.ts";
 import { type LayerPairingHow } from "./layer-pairing.ts";
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
 export type RemapFilter = "nearest" | "linear";
+/** 整格平移：存着的面 → 平移了几格；不在里面的点了名的面 = 没有平移。 */
+export interface RemapShifts {
+    readonly shifts: ReadonlyMap<number, readonly [number, number]>;
+}
+/** auto_uv.pack、auto_uv.receive 交回的 moved、shifts → 搬 texel 用的样子。 */
+export declare function remapShiftsOf(out: Dict): RemapShifts;
 /** 一条命令开头记下的 before：最后那一份的这一列（拷贝）和它的「每一格归谁」里要用的几样（拷贝）。 */
 export interface RemapBefore {
     readonly faceRows: number;
     readonly uv: Float64Array;
     readonly width: number;
     readonly height: number;
-    /** before 的每一格归哪一块多边形（−1 = 没人）。 */
+    /** before 的每一格归哪一块（−1 = 没人）。 */
     readonly owner: Int32Array;
-    /** 最后那一份的面 → before 里它的那一块多边形；没有 = −1。 */
-    readonly polygonOfFace: Int32Array;
+    /** 最后那一份的面 → before 里它在哪一块；没有位置 = −1。 */
+    readonly blockOfFace: Int32Array;
 }
 /** 搬了几张存着的面：原样拷贝、重采样、清成空白。 */
 export interface RemapCounts {
@@ -26,7 +33,7 @@ export declare function remapBefore(ctx: CommandContext, guid: Guid, column: str
 export declare function imagesOn(r: AssetReader, guid: Guid, column: string): Guid[];
 /** 有几张面的 texel 在搬之前住在另一张 image 里（绘制工单第 28 刀）：这些面是从别的定义搬进这个定义的，uv 的数照抄过来、还没有 texel 跟着。
  *  faces = 这几张存着的面（要在点了名的面里）；images = 要跟的每张 image（这个定义的）→ 这几张面的 texel 现在住的那张 image。没有对着的源的 image 上，这几张面落到的格清成空白。
- *  这些面只许是整格位移（auto uv 收下的时候只平移整数个 texel）：逐字节拷贝，没有 filter；不是整格 = 整条不做。两张 image 的图层照 layer-pairing.ts 配。 */
+ *  这些面只许是整格位移（auto uv 收下的时候只平移整数个 texel，filter 那一格交 RemapShifts）：逐字节拷贝；不是整格 = 整条不做。两张 image 的图层照 layer-pairing.ts 配。 */
 export interface RemapFrom {
     readonly faces: ReadonlySet<number>;
     readonly images: ReadonlyMap<Guid, Guid>; /** 图层怎么配（不给 = 照名字合）。 */
@@ -41,8 +48,9 @@ export interface RemapLayers {
     readonly differing: readonly string[];
 }
 /** 照 before 和这一列现在的值搬 texel：faces = 点名的存着的面（null = 全部）；images = 要跟的 image（每张都先读得出、摊开着，否则整条不做）。
+ *  filter = 重采样的面怎么读；交 RemapShifts = 这几张面都是整格平移、各平移几格，没有重采样。
  *  命令的上下文里叫；写只经 document.asset.edit_blob。交回搬了几张存着的面。 */
-export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter, from?: RemapFrom): RemapCounts & {
+export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter | RemapShifts, from?: RemapFrom): RemapCounts & {
     readonly layers?: readonly RemapLayers[];
 };
 /** 绘制系统搬 texel 的四条命令。 */

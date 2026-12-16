@@ -139,6 +139,13 @@ export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiC
                     readonly optional: true;
                     readonly doc: "Pixel pen: a texel is either fully inside a tip or not at all; the texel a tip sits on is always inside.";
                 };
+                readonly pixel_size: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                    readonly optional: true;
+                    readonly doc: "Pixel pen only: how many texels wide. 1 = just the texel each tip sits on. More = also a sphere around the tip whose radius is worked out where the tip lands, from how long a texel really is there (the shorter way); the radius in tips is then only used to find the surface. Not given = the spheres in tips as they are.";
+                };
             };
         };
         readonly doc: "The brush.";

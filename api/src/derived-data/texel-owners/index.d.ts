@@ -4,23 +4,31 @@ import type { AttributeTables } from "../../utilities/attribute-tables/index.ts"
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
 import type { DerivedTriMeshes } from "../tri-mesh/index.ts";
-/** 取样点取整到几分之一格。 */
-export declare const TEXEL_SAMPLE_STEPS = 1024;
 /** 一份最多多少格（宽 × 高）；再大 = 不算，说原因。 */
 export declare const TEXEL_OWNERS_MAX_CELLS: number;
+/** 一格的一个取样点：在最后那一份的哪张面上、平面上的位置。 */
+export interface TexelSample {
+    readonly face: number;
+    readonly u: number;
+    readonly v: number;
+}
 /** 一个定义的一列的那一份。只读；下一次输入变了之后可能被原地补：拿到就用，不留着。 */
 export interface TexelOwnersOf {
     /** 这一列占着的范围（从这一列的数算的；不是画布多大）。 */
     readonly width: number;
     readonly height: number;
-    /** 平面上的多边形：每张面在这一列上的那一块（u、v 两个一组）；数完全一样的面并成一块（mirror 的两半）。 */
-    readonly polygons: readonly Float64Array[];
-    /** 每一块的主人：最后那一份的面的行号，从小到大。可以有几个。 */
-    readonly polygonFaces: readonly (readonly number[])[];
+    /** 每一块有哪几张小面（最后那一份的面的行号，从小到大）。一块 = 存着的一张面的全部小面（定义 ①）。 */
+    readonly blockFaces: readonly (readonly number[])[];
     /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；−1 = 没人。 */
     readonly owner: Int32Array;
-    /** 这一格的取样点（平面上的位置）；没人、不在范围里 = null。 */
-    samplePoint(x: number, y: number): readonly [number, number] | null;
+    /** 最后那一份的这张面在哪一块里；没有位置 = −1。 */
+    blockOf(face: number): number;
+    /** 一块在平面上的外框：[u0, v0, u1, v1]。 */
+    boundsOf(block: number): readonly [number, number, number, number];
+    /** 最后那一份的这张面的多边形（u、v 两个一组，从最小的角起、面积为正的方向）；没有位置 = null。 */
+    polygonOn(face: number): Float64Array | null;
+    /** 这一格的取样点：镜出来的每一份一个（定义 ③）；没人、不在范围里 = 空。 */
+    samples(x: number, y: number): readonly TexelSample[];
     /** 平面上这一点在这张面上的空间位置（定义自己的坐标，米）；这张面没有多边形 = null。 */
     positionOn(face: number, u: number, v: number): readonly [number, number, number] | null;
 }

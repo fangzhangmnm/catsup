@@ -15,6 +15,7 @@ export interface ScreenSpec {
         readonly aspect: number;
         readonly fit: boolean;
         readonly cropped_from?: number;
+        readonly pointer_pixels?: number;
     } | null;
     readonly ratio: {
         readonly aspect: number;
@@ -31,6 +32,8 @@ export interface ScreenLayout {
     readonly y: number;
     readonly w: number;
     readonly h: number;
+    /** 一个渲染像素横竖各分成几个鼠标位置的像素（正整数）。 */
+    readonly pointerPixels: number;
     /** 外面有壳或者黑边（不是铺满）。 */
     readonly inset: boolean;
     readonly viewport: ScreenViewport;
@@ -45,7 +48,14 @@ export interface ScreenOnPage {
     readonly top: number;
     readonly width: number;
     readonly height: number;
-    readonly viewport: ScreenViewport;
+    /** 视口，带着屏上两种格的取法（cells）。 */
+    readonly viewport: ScreenViewport & {
+        readonly cells: ScreenCellCenters;
+    };
+    /** 画面几格（渲染像素）、一格横竖各分成几个鼠标位置的像素。 */
+    readonly cols: number;
+    readonly rows: number;
+    readonly pointerPixels: number;
     /** 画布上的一点（CSS 像素）→ 屏上的一点（手感像素，屏的左上角起）。 */
     toScreen(x: number, y: number): {
         x: number;
@@ -58,5 +68,19 @@ export interface ScreenOnPage {
     };
     /** 一个手感像素有多少个 CSS 像素（长度换算；竖直为准）。 */
     cssPerFeelPixel(): number;
+}
+/** 屏上的一点（手感像素）→ 盖着它的那一格的正中（手感像素）。形状同 src/systems/pointer-frame 的 ScreenCells。
+ *  格 = 左闭右开、上闭下开。格线照 toScreen 同一句算，再用比较号比：指针正好压在格线上（鼠标的坐标是整数，常有）也不会因为小数的尾巴落到隔壁一格。不加容差。 */
+export interface ScreenCellCenters {
+    /** 渲染像素：那一格显示的就是正中那一点。 */
+    renderPixelCenter(x: number, y: number): {
+        x: number;
+        y: number;
+    };
+    /** 鼠标位置的像素：指着的那一格。 */
+    pointerPixelCenter(x: number, y: number): {
+        x: number;
+        y: number;
+    };
 }
 export declare function onPage(l: ScreenLayout, canvasH: number, dpr: number): ScreenOnPage;

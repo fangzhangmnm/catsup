@@ -5,3 +5,7 @@
 export declare function pack(occupied: readonly Float64Array[], toPlace: readonly Float64Array[], opts: {
     readonly gap: number;
 }): readonly Float64Array[];
+/** 同 pack，交的是每个多边形平移几格（[dx, dy]，整数）：要知道挪了几格的人用它，不从前后两份数的差里猜。 */
+export declare function packShifts(occupied: readonly Float64Array[], toPlace: readonly Float64Array[], opts: {
+    readonly gap: number;
+}): readonly (readonly [number, number])[];

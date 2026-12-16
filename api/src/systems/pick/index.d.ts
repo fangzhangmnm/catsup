@@ -2,6 +2,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { type ScreenIndex } from "../../derived-data/screen-index/index.ts";
+export { pointedSample } from "../pointer-frame/aim.ts";
 type Vec3 = Ray["origin"];
 /** 拾取的三级。 */
 export type PickDomain = "point" | "edge" | "face";
@@ -121,4 +122,3 @@ export declare function pickArea(world: SnapWorld, index: ScreenIndex | null, pf
     readonly only?: (path: readonly string[]) => boolean;
     readonly rule?: AreaRule;
 }): AreaHit[];
-export {};

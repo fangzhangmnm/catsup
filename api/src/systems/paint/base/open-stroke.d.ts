@@ -9,6 +9,8 @@ export interface StrokeBrush {
     readonly accumulate: "max" | "over";
     readonly erase: boolean;
     readonly pixel: boolean;
+    /** 像素笔几格宽；不是像素笔、没给（照单子里的球）= null。 */
+    readonly pixelSize: number | null;
 }
 /** 画在哪：哪个定义、照哪一列 UV、哪张图的哪个图层、那个图层的伪图层。 */
 export interface StrokePlace {

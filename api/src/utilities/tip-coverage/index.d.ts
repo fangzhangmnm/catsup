@@ -20,6 +20,8 @@ export interface TipShape {
 /** 每颗笔尖自己的那几个数（标准答案和显卡版用同一份）。count = 算数的笔尖有几颗（不算的已经拿掉，先后不变）。 */
 export interface PreparedTips {
     readonly count: number;
+    /** 一颗一个数：它是进来的单子里的第几颗。 */
+    readonly source: Int32Array;
     /** 一颗三个数：球心，32 位小数。 */
     readonly center: Float32Array;
     /** 一颗一个数：倍数 2^e。 */
@@ -42,8 +44,9 @@ export interface GroupedCells {
 export declare function prepareTips(tips: Float64Array, shape: TipShape): PreparedTips;
 export declare function groupCells(cells: CoverageCells): GroupedCells;
 /** 整数的那一份（0–32768），一格一个，照 grouped 的先后。显卡版对拍的就是这个。
- *  from = 接着攒：这些格已经吃了多少（同一批格、同一个先后；前面的笔尖攒出来的）。给了它 = 只算新来的笔尖，结果和把前后的笔尖放在一串里从头算一位不差。 */
-export declare function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: TipShape, from?: Uint16Array): Uint16Array;
+ *  from = 接着攒：这些格已经吃了多少（同一批格、同一个先后；前面的笔尖攒出来的）。给了它 = 只算新来的笔尖，结果和把前后的笔尖放在一串里从头算一位不差。
+ *  sits = 进来的单子里第 i 颗笔尖一定吃到第几格（grouped 的先后；−1 = 没有点名）：那一格吃这颗的 alpha，不看位置。 */
+export declare function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: TipShape, from?: Uint16Array, sits?: Int32Array): Uint16Array;
 /** 每一格吃多少（0–1），照 cells 的先后；同一格出现几次的取大的、只交一次（先后 = 第一次出现的先后）。tips = 一颗 TIP_STRIDE 个数。
  *  from = 接着攒（同 coverageUnits）：上一次对同一批 cells 交出来的那一份。 */
 export declare function tipCoverage(cells: CoverageCells, tips: Float64Array, shape: TipShape, from?: Float32Array): Float32Array;

@@ -5,6 +5,21 @@ export interface Viewport {
     w: number;
     h: number;
     full?: number;
+    cells?: ScreenCells;
+}
+/** 屏上的两种格（src/minccino/screen-layout.ts 算的；texel 的映射第 4、5 刀，定义 = ai-docs/20261216-render-correctness-and-precision.md「三样东西」）。进、出都是手感像素；不写（VR、没有屏的测试）= 不取格。
+ *  谁能叫（守卫 test/screen-viewport-guard.test.ts）：pointerPixelCenter 只有拾取基座（./aim.ts），renderPixelCenter 只有 src/user-space/tools/paint/brush.ts。 */
+export interface ScreenCells {
+    /** 指着的那一格（鼠标位置的像素）的正中：光标下面是谁照它问。 */
+    pointerPixelCenter(x: number, y: number): {
+        x: number;
+        y: number;
+    };
+    /** 看见的那一格（渲染像素）的正中：那一格显示的就是正中那一点，画、取 texel 照它。 */
+    renderPixelCenter(x: number, y: number): {
+        x: number;
+        y: number;
+    };
 }
 /** 页面 ↔ 屏。换算只有两处：进来 = 输入设备（src/user-space/input-devices），出去 = 交互内核交给二维界面的那几个位置。二维界面只用窗口的 CSS 像素，3D 只用手感像素。
  *  画布上的点 = CSS 像素、画布左上角起；屏上的点 = 手感像素、屏的左上角起。 */

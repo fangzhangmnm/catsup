@@ -67,7 +67,7 @@ export interface HandleFrame {
 }
 /** 朝向的轮换顺序（点第二下以后每点一下换一个）。 */
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */
-export declare function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, sx: number, sy: number): Grip | null;
+export declare function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, cx: number, cy: number): Grip | null;
 /** 助残 gizmo 刚出来时提示行那一句。 */
 export declare function handlesSay(family: HandleFamily, purpose?: HandlePurpose): string;
 export declare function handleDraw(h: HandleFrame, pf: PointerFrame, vp: Viewport): HandleDraw;

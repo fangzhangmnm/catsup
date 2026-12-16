@@ -193,7 +193,8 @@ export type LookPixel = {
     readonly pixel_size: number;
     readonly pixel_aspect: number;
     readonly fit: boolean;
-    readonly cropped_from?: number;
+    readonly cropped_from?: number; /** 一个渲染像素横竖各分成几个鼠标位置的像素（正整数；不写 = 1）：格子很大的屏上指得比看得细。同 cropped_from，是屏的属性。 */
+    readonly pointer_pixels?: number;
 } | {
     readonly mode: "ratio";
     readonly aspect: number;
