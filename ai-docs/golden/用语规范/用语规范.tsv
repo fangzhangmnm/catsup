@@ -102,7 +102,7 @@ F04	配置组的字段	orient（copy、move、rotate、scale、transform）	变�
 F05	配置组的字段	bevel.bevelClamp、proportional.proportionalSize 这一类	字段名前面重复了组名	—	—	—	user定	clamp、size……（去掉组名前缀）	字段总带着组的路径读就不加前缀；Blender 加是因为 ToolSettings 扁平，Unity 不加（Light.range）	12-11：可以
 F06	配置组	softErase、weldErase、shrink、compass、axes、create、pick、snap、selectDrag	工具类型的配置	—	—	—	保留	—	工具类型是三维自己的，外面没有对应的词；shrink 对着的命令是 shrinkFatten（Blender 的原词）	
 F07	视图的子模块	active_path、camera、float_windows、hierarchy、look、xray	—	—	Hierarchy（Unity）	Outliner、X-Ray；SketchUp = active_path	保留	—	—	
-G01	画风：光照的 kind	unlit	不打光	unlit	Unlit	—	保留	—	—	
+G01	画风：面的着色的 kind	unlit	无明暗（面只有自己的颜色）	unlit	Unlit	—	user定	shadeless	2026-12-16 第 82 件改的；四档的叫法	12-15：「首先是不光照 shadeless」
 G02	画风：光照的 kind	camera	一盏跟着相机的灯	headlight	headlight	—（Workbench 的 Studio 光）	user定	headlight	X3D 的 NavigationInfo.headlight、ParaView / VTK 的 headlight	12-11：可以
 G03	画风：光照的 kind	bands	明暗分成几阶	toon / cel shading	toon / cel shading	Toon BSDF	user定	quantized（参数 bands 保留）	把明暗压成 N 阶（论文里叫 hard shading / quantized shading）。cel、toon 两边都指，原神那一套是 anime-style rendering，不用；中文「分阶光照」，不叫色阶、不叫卡通着色	12-11：「quantized 用这个说法」
 G04	画风：光照的 kind	rim	轮廓光	rim lighting / Fresnel	rim light	—	保留	—	—	
@@ -171,13 +171,17 @@ H37	中文说法	defringe	alpha 为 0 的 texel 的 RGB 用邻近不透明的颜
 G20	画风	edges	画风的线：画哪些边。none 不画 / silhouette 轮廓 / silhouette_structure 轮廓 + 结构线（结构线 = 硬边 = 明暗断开的边）/ wireframe 线框（所有的边，软边也画）	silhouette、crease、wireframe	—	Wireframe（视口叠加层）	user 定	—	user 12-14：「用美术的说法就是轮廓和结构线啊，然后第三档是图形学的线框」，四档 pinned	user 定
 G21	画风	edge_style（line_art / pixel_outline / glow）	画风的线：怎么画，一个枚举。line_art 线稿（沿边画矢量线）/ pixel_outline 像素描边（画面上找跳变描一圈，统一 1 格）/ glow 发光；和 edges 互相独立	line art、outline、glow	—	Line Art、Freestyle	user 定	—	user 12-14：「怎么画：线稿 / 像素描边 / 发光」「嗯」；G10 的 edge_style 从一组空设置收成这个枚举；线稿 = line art 照 H26	user 定
 D10	mesh 的内置 attribute	auxiliary	宿主（硬表面、NURBS、带洞的多边形）里不存在的边；它在 mesh 里出现，只因为 mesh 得把宿主的一个原子拆成几张面。越过 auxiliary 边连着的那些面 = 宿主里的一个原子（推出来的，不另存）。和 sharp_edge、smooth 同级的核心概念，互不相干：曲面转过来的细分边可以同时带 smooth 和 auxiliary	—	—	—（Rhino / NURBS 里一个曲面是不可分的实体；SketchUp 的 soft 混着这一层意思）	user定	—	12-14 立的时候只指「只为定义洞而存在的边（刀补的桥）」，那是它的第一个例子；12-15 定义立在「宿主里最小不可分的单位」上，为接 NURBS、硬表面互转留位置。生物的皮上人布的线不是 auxiliary（一等公民）	12-15：「我就是要把 我们用polygons拟合曲面 以及 catsup brep接不住有洞的polygon 两件事分开来」「在宿主里面是最小不可分单位用来定义auxiliar边，而不是mark smooth的区别」「auxiliary可以lift成一个和smooth sharp同级别的核心概念……promotion」
-G22	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	渲染策略	画风里「渲染」那一节的预设：一次填面的着色、线、阴影、边缘。现有：全量渲染、像素画三渲二、预渲染 sprite	—	render pipeline / renderer feature 的预设	—	user定	—	user 12-15：「我定义一个官方词吧，它应该是渲染策略」；12-16：「是渲染的策略」	user 定
+G22	画风的结构（材质和渲染纪元，12-15/16 定；第 82 件进了代码）	渲染策略	画风里「渲染」那一节的预设：一次填面的着色、线、阴影、边缘。现有：全量渲染、像素画三渲二、预渲染 sprite	—	render pipeline / renderer feature 的预设	—	user定	—	user 12-15：「我定义一个官方词吧，它应该是渲染策略」；12-16：「是渲染的策略」	user 定
 G23	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	像素画三渲二	渲染策略：用 3D 冒充人手点出来的像素画（GB、GBA 那一代的 sprite）；总称 Sprite 三渲二的一支	—	3D-to-pixel-art	—	user定	—	和预渲染 sprite 分开：这一支模仿人的画法（分阶光照或 shadeless、描边、硬边）	12-15：「像素画三渲二 预渲染 sprite 可以」
 G24	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	预渲染 sprite	渲染策略：用图形学味的明暗器渲一张图、缩小了当 sprite（空之轨迹、FF7 场景、博德之门、帝国时代、Factorio）；总称 Sprite 三渲二的一支	pre-rendered sprites	pre-rendered sprites / pre-rendered graphics	—	user定	—	行业现成的词	12-15：「像素画三渲二 预渲染 sprite 可以」
-G25	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	固定管线光照	面的着色四档之一：平滑的明暗；开关 ambient、diffuse、specular、球面贴图。四档 = shadeless（无明暗）/ 分阶光照 / 固定管线光照 / 全量渲染	Blinn-Phong、Gouraud shading（逐顶点）	fixed-function lighting（OpenGL 1.x、DirectX 7 及以前）	—	user定	—	照年代叫，不照算法叫；PS1、N64、NDS、PSP 的 3D 硬件都是这一类	12-15：「固定管线光照吧，这个也比较符合我的知识量」
-G26	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	全量渲染	面的着色四档之一：照材质设定的画，不做变化；降档归财政部。代码里光照的 kind 叫 standard（G05）	—	Lit / Standard	Rendered	user定	—	不叫「写实」（user 12-15：「我们不要叫写实，其实语义就是全量渲染」）	user 定
+G25	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	固定管线光照	面的着色四档之一：平滑的明暗；开关 ambient、diffuse、specular、球面贴图。代码里面的着色的 kind 叫 fixed_function（AI 起的，没审）。四档 = shadeless（无明暗）/ 分阶光照 / 固定管线光照 / 全量渲染	Blinn-Phong、Gouraud shading（逐顶点）	fixed-function lighting（OpenGL 1.x、DirectX 7 及以前）	—	user定	—	照年代叫，不照算法叫；PS1、N64、NDS、PSP 的 3D 硬件都是这一类	12-15：「固定管线光照吧，这个也比较符合我的知识量」
+G26	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	全量渲染	面的着色四档之一：照材质设定的画，不做变化；降档归财政部。代码里面的着色的 kind 叫 standard（G05）	—	Lit / Standard	Rendered	user定	—	不叫「写实」（user 12-15：「我们不要叫写实，其实语义就是全量渲染」）	user 定
 G27	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	材质覆盖	画风的一节：不盖，或者全部换成一种材质（粘土、铸铜）	material override	material override；全换成粘土 = clay render	View Layer 的 Material Override	user定	—	行业现成的词；「透镜」是 AI 临时起的，不用	12-16：五节「环境材质覆盖渲染显示变换屏幕」
 G28	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	显示变换	画风的一节：把渲染出来的 RGB 变成这块屏吃得下的信号（色阶量化曲线、抖动、以后的色调映射）；在渲染和屏幕之间	display transform；ACES 的 output device transform	—	色彩管理的 View Transform	user定	—	判据：屏幕是完美的，这个效果还在不在——不在、因为屏吃不下 = 显示变换；在 = 后处理；屏的物理 = 屏幕	12-15：「专门加一个显示变换」
 G29	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	外观开发	定成品的样子；画风只有这一个用处（粘土、铸铜只是暂时假设的成品）。包括环境	look development（lookdev）	look development	Material Preview（早期叫 LookDev）	user定	—	照影视游戏美术的定义；lookdev / 成品这种分类是使用场景，不是程序里的机制	12-15：「就用look development」「如果是行业惯例的话，那我就学习一下」
 G30	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	高精度二次元风格化渲染	原神那一类；占坑，现在不做。和分阶光照（G03）是两个概念	anime-style rendering / stylized NPR	anime-style / toon shader	—	user定	—	占这个词是为了不再说「卡通渲染」	12-15：「高精度二次元风格化渲染。对，这个词比较好」；12-16：「先把坑占的」
 G31	画风的结构（材质和渲染纪元，12-15/16 定；还没进代码）	环境（画风的一节）	虚拟世界里有什么：一份 volume 的内容——背景或天空盒、环境光、无穷远的光、雾、天气、后处理有什么。物体上绑的灯和粒子不算。不用 world 这个词	environment	Volume profile（Unity）	World	user定	—	光源归环境，着色归渲染	12-15：「blender的world是一个我不喜欢的起名的词汇，我们不用这个」
+G32	画风：存进文件的格	render_strategy	渲染策略的名字（面的着色、线不写 = 跟它）	—	—	—	保留	—	和 environment_preset、theme_preset 同一种做法	
+G33	画风：存进文件的格	light	光源：lamp = 一盏灯（follow_camera = 跟不跟相机，方位、高度）；sun = 天里的太阳	light	Light	Light	保留	—	2026-12-16 从 lighting 拆出来；归环境	
+G34	画风：存进文件的格	shading	面的着色（四档，加一种等退役的轮廓光）	shading	Shading Model（Unreal）	Shading	保留	—	2026-12-16 从 lighting 拆出来；归渲染	
+G35	画风：固定管线光照的格	falloff	受光怎么随面的朝向变：two_sided = 正反两面一样亮；half_lambert = 背着灯的一面最暗	—	half Lambert（Valve）	—	保留	—	—	

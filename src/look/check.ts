@@ -6,7 +6,7 @@
 // edited 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀）：多 lookGaps——一份画风画不画得出来（引擎的纯函数 lookGapsOf），看法面板照它说；经这条现成的 import 拿，不另开一条往引擎门牌的 import。〔2026-12-15：lookGaps 在 ./stored.ts，引擎的名字的转口搬到 ./render-engine.ts，这个文件只留检查。〕
 import type { StoredLook, StoredPixel } from "./stored.ts";
 export type { StoredLook };   // 工作台的键经这里拿画风的类型
-import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookCutout, LookSurface } from "./render-engine.ts";
+import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookShading, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookCutout, LookSurface } from "./render-engine.ts";
 
 type O = Record<string, unknown>;
 const obj = (v: unknown): v is O => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -17,11 +17,14 @@ const nums = (o: O, ...k: string[]): boolean => k.every((x) => num(o[x]));
 const colors = (o: O, ...k: string[]): boolean => k.every((x) => color(o[x]));
 const orNull = (v: unknown, f: (x: unknown) => boolean): boolean => v === null || f(v);
 
-function lighting(v: unknown): boolean {
+const light = (v: unknown): boolean => obj(v) && (v.kind === "sun" || (v.kind === "lamp" && bool(v.follow_camera) && nums(v, "azimuth_deg", "elevation_deg")));
+/** 面的着色（look 子模块 2.20.0；以前和光源同在 lighting 一格，老文件里的 lighting 不查、不读：src/look/stored.ts 的 withoutRetired）。 */
+function shading(v: unknown): boolean {
   if (!obj(v)) return false;
   switch (v.kind) {
-    case "unlit": case "headlight": case "standard": return true;
-    case "quantized": return nums(v, "bands", "soft", "ramp", "contrast", "azimuth_deg", "elevation_deg") && (v.bands as number) >= 2 && colors(v, "shadow_tint");
+    case "shadeless": case "standard": return true;
+    case "quantized": return nums(v, "bands", "soft", "contrast") && (v.bands as number) >= 2 && colors(v, "shadow_tint");
+    case "fixed_function": return (v.falloff === "two_sided" || v.falloff === "half_lambert") && nums(v, "contrast") && colors(v, "shadow_tint");
     case "rim": return nums(v, "shade", "rim", "rim_power") && colors(v, "rim_color");
     default: return false;
   }
@@ -40,7 +43,7 @@ function environment(v: unknown): boolean {
     && (v.grid === undefined || orNull(v.grid, color));   // 网格颜色（look 子模块 2.11.0 加的；不写 = 引擎推）
 }
 const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered_4x4", "n64"]);
-/** 颜色轴里画风自己的那一半：抖动。色板 2.19.0 搬到屏幕（下面的 palette）：老文件这一格里的 palette 不查、不读（src/look/stored.ts 的 withoutRetiredPalette）。 */
+/** 颜色轴里画风自己的那一半：抖动。色板 2.19.0 搬到屏幕（下面的 palette）：老文件这一格里的 palette 不查、不读（src/look/stored.ts 的 withoutRetired）。 */
 const color2 = (v: unknown): boolean => obj(v) && DITHERS.has(v.dither);
 /** 量化的色板（屏幕填的一块，look 子模块 2.19.0）。 */
 const palette = (v: unknown): boolean => orNull(v, (p) => Array.isArray(p) && p.length > 0 && p.every(color));   // 色阶量化曲线 2.13.0 起不在画风里（视图的 quant_curve）；老文件里的 curve 不理
@@ -77,16 +80,18 @@ const word = (v: unknown): boolean => typeof v === "string" && v.length > 0;
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。
  *  模板、屏幕模板的名字只要是一个不空的词：这个程序不认识的照样合法（填的时候照「线稿」/「不模拟」、说一句）。 */
 /** 画风模板、环境预设填的几格各自的检查（叠上改了的参数之后查；src/look/stored.ts 的 fillTemplate 用）。 */
-export const CELL_CHECKS: Readonly<Record<"lighting" | "surface" | "environment" | "line" | "marks" | "color", (v: unknown) => boolean>> = { lighting, surface, environment, line, marks, color: color2 };
+export const CELL_CHECKS: Readonly<Record<"light" | "surface" | "environment" | "shading" | "line" | "marks" | "color", (v: unknown) => boolean>> = { light, surface, environment, shading, line, marks, color: color2 };
 export function isStoredLook(v: unknown): v is StoredLook {
   if (!obj(v)) return false;
   // 有模板（或环境预设）：一格可以不写、写全，也可以只写改了的几个参数（look 子模块 2.15.0；叠上去之后在 src/look/stored.ts 的 fillTemplate 里再查）
   const part = (x: unknown, f: (y: unknown) => boolean): boolean => x === undefined || f(x) || (obj(x) && !("kind" in x) && !("mode" in x));   // 只写改了的参数的那一格不带种类（种类换了 = 整格存，要整格合法）
   const slot = v.preset === undefined ? (x: unknown, f: (y: unknown) => boolean) => f(x) : part;   // 没有模板：每一格都得写全
-  const envSlot = v.environment_preset === undefined ? slot : part;   // 写了环境预设：光照、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
+  const envSlot = v.environment_preset === undefined ? slot : part;   // 写了环境预设：光源、环境、选中的那一套不写 = 跟它（look 子模块 2.12.0）
+  const renderSlot = v.render_strategy === undefined ? slot : part;   // 写了渲染策略：面的着色、线不写 = 跟它（look 子模块 2.20.0）
   const themeSlot = v.theme_preset === undefined ? envSlot : part;   // 写了主题色预设：选中的那一套不写 = 跟它（look 子模块 2.19.0）
-  return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset)) && (v.theme_preset === undefined || word(v.theme_preset))
-    && envSlot(v.lighting, lighting) && slot(v.surface, surface) && envSlot(v.environment, environment) && slot(v.line, line) && themeSlot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
+  return (v.preset === undefined || word(v.preset)) && (v.environment_preset === undefined || word(v.environment_preset)) && (v.theme_preset === undefined || word(v.theme_preset)) && (v.render_strategy === undefined || word(v.render_strategy))
+    && part(v.light, light) && part(v.shading, shading)   // 没有预设可跟时也可以不写（= 引擎自己的那一份；2.19.0 以前存的没有这两格）
+    && slot(v.surface, surface) && envSlot(v.environment, environment) && renderSlot(v.line, line) && themeSlot(v.marks, marks) && slot(v.color, color2) && slot(v.device, word)
     && opt(v.tones, tones) && opt(v.palette, palette) && opt(v.pixel, pixel) && opt(v.panel, panel) && opt(v.cell, cell) && opt(v.vignette, frac) && opt(v.bloom, glow) && opt(v.ghost_seconds, (g) => num(g) && g >= 0) && opt(v.shell, shell) && opt(v.panel_palette, word);
 }
 

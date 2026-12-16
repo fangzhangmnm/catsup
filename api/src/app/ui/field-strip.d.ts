@@ -39,4 +39,10 @@ export declare function sectionsOf(fields: readonly StripField[]): {
 }[];
 /** 一节里的行（规则 ②③）：连着的开关一排，别的一格一行。导出给测试。 */
 export declare function rowsOf(fields: readonly StripField[]): readonly (readonly StripField[])[];
-export declare function renderFieldStrip(root: HTMLElement, d: FieldStripInput, cb: FieldStripCallbacks): boolean;
+export interface FieldStrip {
+    /** 照 d 画。交回 false = 这一次有该做的没做（断行的地方变了，而条上正有一格在打字：挪元素会把打到一半的字收掉），宿主下一次再叫。 */
+    render(d: FieldStripInput, cb: FieldStripCallbacks): boolean;
+    close(): void;
+}
+/** 在 root 里开一条字段条。 */
+export declare function createFieldStrip(root: HTMLElement): FieldStrip;

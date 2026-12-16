@@ -13,19 +13,21 @@
 //   不写 preset 的（这之前存的文件、「我存的」以前存的）照旧每一格都写着，照原样读；不猜它以前是哪个模板。
 // 谁填哪几格（2026-12-15 照 user 定的严格链条重排，屏幕和画风工单第 74 件；user：「每一格只有一个预设能填它，链条只有一条：文件里写的 → 这一节的预设 → 画风点名用哪个预设。
 //   画风不越过子预设直接填子树里的格。 同意」）：
-//   · 画风模板（入口树的叶子 src/look/tree.ts）= 最上面的预设：点名三个子预设（environment_preset、theme_preset、device），自己填还没有子预设的表面、线、抖动（color）。
+//   · 画风模板（入口树的叶子 src/look/tree.ts）= 最上面的预设：点名四个子预设（environment_preset、render_strategy、theme_preset、device），自己填还没有子预设的表面、抖动（color）。
 //     不写屏幕的块、不写色板（守卫 test/look-section-presets.test.ts）。
-//   · 环境预设（src/look/environments.ts）填光照、环境，另外带一套推荐的选中色。
+//   · 环境预设（src/look/environments.ts）填光源、环境，另外带一套推荐的选中色。
+//   · 渲染策略（src/look/render-strategies.ts）填面的着色、线（2026-12-16，第 82 件：以前面的着色和光源同在「光照」一格、归环境预设，线由画风模板自己填）。
 //   · 主题色预设（src/look/themes.ts）填选中的那一套；没点名 = 跟环境推荐的（user 12-15「主题色跟画风然后环境里面有自己的默认主题色」）。
 //     本机的选中色（配置组 display 的 selection_color）是用户偏好，盖在最上面（总接线做，不在这里；user「本机是用户偏好覆盖」）。
 //   · 屏幕预设（src/look/devices.ts 的设备表）填 DEVICE_BLOCKS 那九块：tones（能显示几档、色深）、palette（量化的色板）、pixel、panel、cell、vignette、bloom、ghost_seconds、shell。
 //     「屏幕只管能画什么，不管怎么画」（user 12-15）：色板归屏幕，抖动归画风。
 //   文件里每一格要么不写（= 跟填它的那个预设，表改了跟着变），要么写自己的值（= 覆盖）。
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
-import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookPixel, LookShell, LookSurface } from "./render-engine.ts";
+import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookLine, LookMarks, LookPanel, LookPixel, LookShading, LookShell, LookSurface } from "./render-engine.ts";
 import { CELL_CHECKS } from "./check.ts";
-import { lookGapsOf } from "./render-engine.ts";
+import { ENGINE_PLAIN_LOOK, lookGapsOf } from "./render-engine.ts";
 import { DEVICES, NO_DEVICE, type DeviceFill, type DeviceShell } from "./devices.ts";
+import { RENDER_BLOCKS, renderFill, type RenderFill } from "./render-strategies.ts";
 import { ENV_BLOCKS, environmentFill, type EnvironmentFill } from "./environments.ts";
 import { themeMarks } from "./themes.ts";
 import { panelPalette } from "./palettes.ts";
@@ -54,15 +56,20 @@ export interface StoredLook {
   /** 画风模板（入口树叶子的 id）。不写 = 没有模板：下面画风模板填的几格都得写。 */
   readonly preset?: string;
   // ---- 画风模板填的几格：写了 preset 时不写 = 跟模板 ----
-  readonly lighting?: LookLighting;
+  /** 光源（环境那一节；look 子模块 2.20.0，和 shading 一起从 lighting 拆出来）。 */
+  readonly light?: LookLight;
+  /** 面的着色（渲染那一节；look 子模块 2.20.0）。没有预设可跟时也可以不写 = 引擎自己的那一份（2.19.0 以前存的没有这一格）；light 同。 */
+  readonly shading?: LookShading;
   readonly surface?: StoredSurface;
   readonly environment?: LookEnvironment;
   readonly line?: StoredLine;
   readonly marks?: LookMarks;
   /** 主题色预设（src/look/themes.ts 的 id；look 子模块 2.19.0）：写了 = 选中的那一套不写就跟它；文件和画风都没写 = 跟环境预设推荐的那一套。 */
   readonly theme_preset?: string;
-  /** 环境预设（src/look/environments.ts 的 id；look 子模块 2.12.0）：写了 = 光照、环境、选中的那一套这三格不写就跟它（文件写了的那一格是自己的）。画风模板可以写，文件也可以改写成别的。 */
+  /** 环境预设（src/look/environments.ts 的 id；look 子模块 2.12.0）：写了 = 光源、环境、选中的那一套这三格不写就跟它（文件写了的那一格是自己的）。画风模板可以写，文件也可以改写成别的。 */
   readonly environment_preset?: string;
+  /** 渲染策略（src/look/render-strategies.ts 的 id；look 子模块 2.20.0）：写了 = 面的着色、线这两格不写就跟它。画风模板点名，文件也可以改写成别的。 */
+  readonly render_strategy?: string;
   /** 颜色轴里画风自己的那一半：抖动（怎么画）。色板 2.19.0 搬到屏幕（下面的 palette）；老文件这一格里的 palette 读的时候不理、存的时候不写（lookGaps 说一句）。 */
   readonly color?: { readonly dither: LookColorAxis["dither"] };
   /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
@@ -95,10 +102,10 @@ const panelOf = (p: StoredPanel): LookPanel => p.kind === "reflective_mono" ? { 
   : p.kind === "crt_pc" ? { kind: "crt_pc", line_doubling: p.line_doubling ?? false } : p.kind !== "backlit" ? p
   : { kind: "backlit", saturation: p.saturation ?? BACKLIT_2_3.saturation, black: p.black ?? BACKLIT_2_3.black, tint: p.tint ?? "#ffffff" };
 /** 画风模板填的几格（文件里的键）。 */
-export const TEMPLATE_SLOTS = ["lighting", "surface", "environment", "line", "marks", "color", "device", "environment_preset", "theme_preset"] as const;
+export const TEMPLATE_SLOTS = ["light", "surface", "environment", "shading", "line", "marks", "color", "device", "environment_preset", "render_strategy", "theme_preset"] as const;
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
 /** 画风模板那几格都填上了的一份（屏幕的几块照旧可以不写）。 */
-export type FilledLook = StoredLook & { readonly [K in Exclude<TemplateSlot, "environment_preset" | "theme_preset">]-?: NonNullable<StoredLook[K]> };
+export type FilledLook = StoredLook & { readonly [K in Exclude<TemplateSlot, "environment_preset" | "render_strategy" | "theme_preset">]-?: NonNullable<StoredLook[K]> };
 const has = (s: StoredLook, k: string): boolean => (s as unknown as Record<string, unknown>)[k] !== undefined;
 /** 这一份画风里写了自己的值、不跟画风模板的是哪几格（没有模板 = 空：每一格都是它自己的）。子预设下面改过的格也算（屏幕的块、配色）：
  *  画风点名的子预设不再是原样了，画风就是「自定义」（user 12-15「换了子预设当然要变」）。 */
@@ -113,8 +120,10 @@ export function followTemplate(s: StoredLook): StoredLook {
 export const lookTemplate = (id: string): { readonly id: string; readonly name: string; readonly look: StoredLook } | null => lookLeaves().find((l) => l.id === id) ?? null;
 /** 模板不认识时没写的几格照它填。 */
 const FALLBACK_TEMPLATE = "sketch";
-/** 环境预设不认识时没写的光照、环境、选中的那一套照它填。 */
+/** 环境预设不认识时没写的光源、环境、选中的那一套照它填。 */
 const FALLBACK_ENVIRONMENT = "paper";
+/** 渲染策略不认识时没写的面的着色、线照它填。 */
+const FALLBACK_RENDER_STRATEGY = "line_art";
 /** 填上画风模板那几格、屏幕的几块里模板写了而文件没写的：文件写了的 → 模板写了的。模板不认识 = 照「线稿」填、notes 里说一句（引用断了要看得见）。 */
 // ---- 只记改了的参数（2026-12-15，屏幕和画风工单第 50 件；user「能不能就是改了参数之后只是记那些改的参数，但是画风别的跟默认的都跟着」「画风只记改了的参数」）----
 // 文件里一格 = 改了的那几个参数，叠在跟的那一份（画风模板、环境预设）上；种类不同（kind、mode 不一样）= 这一格整份是自己的、不叠。数组整个算一个值。
@@ -139,15 +148,15 @@ export function diffCell(full: unknown, base: unknown): unknown {
   return Object.keys(o).length ? o : undefined;
 }
 /** 画风模板、环境预设填的几格里，写的时候只留改了的参数（和不写这一格时的值比；全一样 = 去掉这一格，回到跟随）。没有模板的画风原样（每一格都是它自己的）。 */
-const PARTIAL_CELLS = ["lighting", "surface", "environment", "line", "marks", "color"] as const;
+const PARTIAL_CELLS = ["light", "surface", "environment", "shading", "line", "marks", "color"] as const;
 export function minimizeLook(s0: StoredLook): StoredLook {
-  const s = withoutRetiredPalette(s0);
-  if (s.preset === undefined && s.environment_preset === undefined && s.theme_preset === undefined) return s;
+  const s = withoutRetired(s0);
+  if (s.preset === undefined && s.environment_preset === undefined && s.render_strategy === undefined && s.theme_preset === undefined) return s;
   const o: Record<string, unknown> = { ...(s as unknown as Record<string, unknown>) };
   for (const k of PARTIAL_CELLS) {
     if (o[k] === undefined) continue;
     const without: Record<string, unknown> = { ...o }; delete without[k];
-    const followsSomething = s.preset !== undefined || (s.environment_preset !== undefined && (ENV_BLOCKS as readonly string[]).includes(k)) || (s.theme_preset !== undefined && k === "marks");
+    const followsSomething = s.preset !== undefined || (s.environment_preset !== undefined && (ENV_BLOCKS as readonly string[]).includes(k)) || (s.render_strategy !== undefined && (RENDER_BLOCKS as readonly string[]).includes(k)) || (s.theme_preset !== undefined && k === "marks");
     if (!followsSomething) continue;
     const base = (fillTemplate(without as unknown as StoredLook).filled as unknown as Record<string, unknown>)[k];
     const d = diffCell(mergeCell(base, o[k]), base);
@@ -159,7 +168,8 @@ export function minimizeLook(s0: StoredLook): StoredLook {
 export function fillTemplate(s: StoredLook): { readonly filled: FilledLook; readonly notes: readonly string[] } {
   const notes: string[] = [];
   // ① 跟的那一份：画风模板（不认识 = 线稿）；有环境预设（文件写的 → 模板写的）= 光照、环境、选中的那一套换成它的（不认识 = 「纸（线稿）」）
-  const base: Record<string, unknown> = {};
+  //   渲染策略（文件写的 → 模板写的）= 面的着色、线换成它的（不认识 = 「线稿」）。光源、面的着色什么都没得跟 = 引擎自己的那一份（2.19.0 以前存的、没有模板的画风没有这两格）
+  const base: Record<string, unknown> = { light: ENGINE_PLAIN_LOOK.light, shading: ENGINE_PLAIN_LOOK.shading };
   if (s.preset !== undefined) {
     let t = lookTemplate(s.preset);
     if (!t) { notes.push(`画风模板「${s.preset}」这个程序不认识：没改过的几格照「线稿」画`); t = lookTemplate(FALLBACK_TEMPLATE)!; }
@@ -168,8 +178,14 @@ export function fillTemplate(s: StoredLook): { readonly filled: FilledLook; read
   const env = s.environment_preset ?? (base.environment_preset as string | undefined);
   if (env !== undefined) {
     let ef: EnvironmentFill | null = environmentFill(env);
-    if (!ef) { notes.push(`环境预设「${env}」这个程序不认识：没改过的光照、环境、选中的那一套照「纸（线稿）」画`); ef = environmentFill(FALLBACK_ENVIRONMENT)!; }
+    if (!ef) { notes.push(`环境预设「${env}」这个程序不认识：没改过的光源、环境、选中的那一套照「纸（线稿）」画`); ef = environmentFill(FALLBACK_ENVIRONMENT)!; }
     for (const b of ENV_BLOCKS) base[b] = ef[b];   // 选中的那一套 = 环境推荐的；下面主题色预设点了名就换掉
+  }
+  const strategy = s.render_strategy ?? (base.render_strategy as string | undefined);
+  if (strategy !== undefined) {
+    let rf: RenderFill | null = renderFill(strategy);
+    if (!rf) { notes.push(`渲染策略「${strategy}」这个程序不认识：没改过的面的着色、线照「线稿」画`); rf = renderFill(FALLBACK_RENDER_STRATEGY)!; }
+    for (const b of RENDER_BLOCKS) base[b] = rf[b];
   }
   const theme = s.theme_preset ?? (base.theme_preset as string | undefined);
   if (theme !== undefined) {
@@ -178,7 +194,7 @@ export function fillTemplate(s: StoredLook): { readonly filled: FilledLook; read
   }
   // ② 叠上文件里写的：画风那几格是改了的参数（叠），别的整格换
   const o: Record<string, unknown> = { ...base };
-  for (const [k, v] of Object.entries(withoutRetiredPalette(s))) if (v !== undefined && k !== "preset") o[k] = (PARTIAL_CELLS as readonly string[]).includes(k) && base[k] !== undefined ? mergeCell(base[k], v) : v;
+  for (const [k, v] of Object.entries(withoutRetired(s))) if (v !== undefined && k !== "preset") o[k] = (PARTIAL_CELLS as readonly string[]).includes(k) && base[k] !== undefined ? mergeCell(base[k], v) : v;
   // ③ 叠完再查：叠出来不合法（文件里那几个参数和现在的模板拼不起来）= 这一格照跟的那一份画、说一句
   for (const k of PARTIAL_CELLS) {
     if (base[k] === undefined || o[k] === undefined || CELL_CHECKS[k](o[k])) continue;
@@ -208,6 +224,7 @@ export const deviceFill = (id: string): DeviceFill | null => DEVICES.find((d) =>
 export function resolveLook(stored: StoredLook): { readonly look: Look; readonly notes: readonly string[] } {
   const { filled: s, notes: templateNotes } = fillTemplate(stored), notes = [...templateNotes];
   if (hasRetiredPalette(stored)) notes.push("画风颜色那一格里的色板这一版搬到了屏幕：文件里那一份不读，存的时候不写（在屏幕 › 颜色里重新选）");
+  if (hasRetiredLighting(stored)) notes.push("画风的「光照」那一格这一版拆成了光源和面的着色：文件里那一份不读，存的时候不写（在环境 › 光源、渲染 › 面的着色里重新选）");
   let d = deviceFill(s.device);
   if (!d) { notes.push(`模拟屏幕「${s.device}」这个程序不认识：跟屏幕的几块照「不模拟」画`); d = NO_DEVICE; }
   const tones = s.tones ?? d.tones;
@@ -217,7 +234,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     : px.mode === "ratio" ? { mode: "ratio", aspect: px.aspect, pixel_size: px.pixel_size ?? d.pixel.pixel_size }
     : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1, fit: false };
   const look: Look = {
-    lighting: s.lighting, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: lineOf(s.line), marks: s.marks,
+    light: s.light, shading: s.shading, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: lineOf(s.line), marks: s.marks,
     color: { palette: s.palette !== undefined ? s.palette : d.palette ?? null, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: 1 },   // 色阶量化曲线不在画风里：交给引擎之前 withQuantCurve 填（视图的 quant_curve）
     pixel,
     screen: {
@@ -272,7 +289,12 @@ function withPalette(panel: LookPanel, id: string | undefined, notes: string[]):
 
 /** 2.19.0 之前画风颜色那一格里的色板（退役：读的时候不理、存的时候不写；屏幕和画风工单第 74 件）。 */
 const hasRetiredPalette = (s: StoredLook): boolean => isObj(s.color) && "palette" in s.color;
-function withoutRetiredPalette(s: StoredLook): StoredLook {
+/** 2.20.0 之前的光照那一格（光源和面的着色混在一起；屏幕和画风工单第 82 件拆开）：退役，读的时候不理、存的时候不写，不替人换算成新的两格。 */
+const hasRetiredLighting = (s: StoredLook): boolean => "lighting" in s;
+/** 去掉退役的格。 */
+function withoutRetired(s0: StoredLook): StoredLook {
+  let s = s0;
+  if (hasRetiredLighting(s)) { const { lighting: _, ...rest } = s as unknown as Record<string, unknown>; s = rest as unknown as StoredLook; }
   if (!hasRetiredPalette(s)) return s;
   const { palette: _, ...color } = s.color as Record<string, unknown>;
   return { ...s, color } as unknown as StoredLook;

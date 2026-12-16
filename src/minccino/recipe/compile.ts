@@ -6,11 +6,13 @@
 // 几样跟着别的轴走、不另开一格的（照现有七种画风原样搬，规则写在这里，不按画风的名字分路）：
 //   · 画面只有两色（色板两色，或者只能显示两档）→ 网格线画成最暗那一色的点线（两色的屏没有中间调可用）；
 //   · 发光的线 → 网格线 = 线色的一半亮、地面三色轴 = 线色（Tron 10-29 user「tron三色轴换成主色调」「tron的网络用我们自己的网络」）；
+//   · 面的着色四档走引擎里四条现成的面 shader 中的哪一条，只在这里定（第 82 件）：无明暗、照模型的颜色 = 线稿那条；无明暗、别的表面 = 平涂那条、明暗强度 0；分阶光照、half_lambert = 平涂那条；
+//     two_sided = 线稿那条；全量渲染 = PBR 那条；rim = Tron 那条。四条并成一条 = 第 94 件；
 //   · 轮廓光的面里，选中的面被拉向选中的边的颜色（Tron 的 Clu 橙）。
-import { BEVEL_MAX, type Look, type LookColor, type LookEnvironment } from "../contract/look.ts";
+import { BEVEL_MAX, type Look, type LookColor, type LookEnvironment, type LookShading } from "../contract/look.ts";
 import { ENV_RECIPES, SURFACE_RECIPES, type EnvRecipeId, type SurfaceRecipeId } from "../paintshop/index.ts";
 import { PALETTE } from "../palette.ts";
-import type { PanelMode, Recipe, ScreenRecipe, SurfaceLayer } from "./index.ts";
+import type { FlatShade, PanelMode, Recipe, ScreenRecipe, SurfaceLayer } from "./index.ts";
 
 export interface CompiledLook { readonly recipe: Recipe; readonly gaps: readonly string[] }
 
@@ -21,11 +23,17 @@ const scale = (c: number, f: number): number => {
   const ch = (sh: number): number => Math.min(255, Math.round(((c >> sh) & 255) * f));
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 };
+/** 这种天是像素天（涂装车间里 pixel = true 的配方）：只当背景画，不当光照。 */
+const isPixelSky = (recipe: EnvRecipeId): boolean => !!(ENV_RECIPES[recipe] as { pixel?: boolean }).pixel;
 const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+
+/** 跟相机的平光（建模时的默认那盏灯）：相机的右上方一点（方向 = 朝相机 1、往上 0.55、往右 0.35）。天里没有太阳、光源却写着太阳时也照它。 */
+const HEADLIGHT = Object.freeze({ kind: "lamp", follow_camera: true, azimuth_deg: 19.290046, elevation_deg: 27.434823 } as const);
 
 /** 引擎自己的那一份：跟相机的平光 + 线稿，所有旋钮都是「不动」的那一条渲染（截图基线 0 像素差）。VR 里、拍缩略图时照这一份画；setLook 之前也是这一份。 */
 export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
-  lighting: Object.freeze({ kind: "headlight" }),
+  light: HEADLIGHT,
+  shading: Object.freeze({ kind: "fixed_function", falloff: "two_sided", contrast: 0.34, shadow_tint: "#000000" }),
   surface: Object.freeze({ kind: "model", color: "#ffffff", back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]), show_textures: true, bevel: 0 }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null }),
   color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none", curve: 1 }),
@@ -60,27 +68,42 @@ export function compileLook(look: Look): CompiledLook {
     else gaps.push(`表面层：引擎里没有「${l.recipe}」这种表面层，不画它`);
   }
 
-  // ---- 光照 ----
+  // ---- 光源 ----
+  // 太阳 = 天里写的方向（钉在世界里）。像素天只当背景画、不当光照，但它写着太阳在哪，光源点名太阳照样照它的方向。
+  let key: Recipe["light"]["key"] = { followCamera: HEADLIGHT.follow_camera, az: HEADLIGHT.azimuth_deg, el: HEADLIGHT.elevation_deg };
+  if (look.light.kind === "lamp") key = { followCamera: look.light.follow_camera, az: look.light.azimuth_deg, el: look.light.elevation_deg };
+  else if (sky) key = { followCamera: false, az: sky.sunAz, el: sky.sunEl };
+  else gaps.push("光源「天里的太阳」要环境里有天：照跟相机的平光照");
+
+  // ---- 面的着色 ----
   let shade: Recipe["material"]["shade"], flat: Recipe["material"]["flat"] = null, rim: Recipe["material"]["rim"] = null, pbr: Recipe["material"]["pbr"] = null;
-  const L = look.lighting;
-  if (L.kind === "standard" && !sky) gaps.push("光照「全量」要环境里有天：照跟相机的平光画");
-  const kind = L.kind === "standard" && !sky ? "headlight" : L.kind;
-  if (kind === "unlit" || kind === "headlight") {
-    shade = kind === "unlit" ? "none" : "camera";
-    if (s.kind !== "model") gaps.push("表面：「不打光」「跟相机的平光」现在只照模型的颜色画");
-  } else if (L.kind === "quantized") {
-    shade = "flat";
-    flat = { base: hex(s.color), shadowTint: hex(L.shadow_tint), contrast: L.contrast, ramp: L.ramp, steps: Math.max(1, Math.round(L.bands) - 1), soft: L.soft, lightAz: L.azimuth_deg, lightEl: L.elevation_deg };
-  } else if (L.kind === "rim") {
+  const skyLights = sky !== null && !isPixelSky(sky.recipe);   // 像素天不当光照
+  let sh: LookShading = look.shading;
+  if (sh.kind === "standard" && !skyLights) { gaps.push(`面的着色「全量渲染」要环境里有${sky ? "当光照的天（像素天只当背景）" : "天"}：照固定管线光照画`); sh = ENGINE_PLAIN_LOOK.shading; }
+  const flatOf = (contrast: number, tint: LookColor, ramp: number, bands: number, soft: number): FlatShade => ({ base: hex(s.color), shadowTint: hex(tint), contrast, ramp, steps: Math.max(1, Math.round(bands) - 1), soft });
+  if (sh.kind === "shadeless") {
+    shade = s.kind === "model" ? "none" : "flat";
+    if (s.kind !== "model") flat = flatOf(0, "#ffffff", 1, 2, 0);
+  } else if (sh.kind === "quantized") { shade = "flat"; flat = flatOf(sh.contrast, sh.shadow_tint, 0, sh.bands, sh.soft); }
+  else if (sh.kind === "fixed_function") {
+    if (sh.falloff === "half_lambert") { shade = "flat"; flat = flatOf(sh.contrast, sh.shadow_tint, 1, 2, 0); }
+    else {
+      shade = "camera";
+      if (s.kind !== "model") gaps.push("表面：固定管线光照里正反两面一样亮的那一种现在只照模型的颜色画");
+      if (sh.contrast !== 0.34 || sh.shadow_tint !== "#000000") gaps.push("面的着色：固定管线光照里正反两面一样亮的那一种，明暗强度固定是 0.34、影子是黑的");
+    }
+  } else if (sh.kind === "rim") {
     shade = "rim";
     if (s.kind !== "override") gaps.push("表面：轮廓光不借模型的颜色，照表面的底色画");
-    rim = { face: hex(s.color), back: hex(s.back ?? s.color), shade: L.shade, rim: L.rim, rimPower: L.rim_power, rimColor: hex(L.rim_color), select: hex(sel.edge_selected) };
+    rim = { face: hex(s.color), back: hex(s.back ?? s.color), shade: sh.shade, rim: sh.rim, rimPower: sh.rim_power, rimColor: hex(sh.rim_color), select: hex(sel.edge_selected) };
   } else {
     shade = "pbr";
     pbr = { base: hex(s.color), metal: s.metallic, rough: s.roughness, coat: s.coat, coatRough: s.coat_roughness, spec: s.specular, bevel: Math.max(0, Math.min(BEVEL_MAX, s.bevel)) };
+    if (look.light.kind !== "sun") gaps.push("光源：全量渲染照天里的太阳打光，不看这一盏灯");
   }
-  if (shade !== "pbr" && layers.length) gaps.push("表面层：只在全量光照下画");
-  if (shade !== "pbr" && s.bevel > 0) gaps.push("表面的倒角：只在全量光照下画");
+  if (shade !== "pbr" && skyLights) gaps.push("环境的天：这种天现在只在全量渲染下画，背景照背景色画");
+  if (shade !== "pbr" && layers.length) gaps.push("表面层：只在全量渲染下画");
+  if (shade !== "pbr" && s.bevel > 0) gaps.push("表面的倒角：只在全量渲染下画");
   if (s.bevel > BEVEL_MAX) gaps.push(`表面的倒角：最大画到 ${BEVEL_MAX}`);
   // 画盖在这种表面自己的底色上，三种 kind 一条规矩（绘制工单第 49 刀）；轮廓光那条 shader 还没有接画
   const showTextures = s.show_textures && shade !== "rim";
@@ -138,6 +161,7 @@ export function compileLook(look: Look): CompiledLook {
     facesTint: sel.faces === "tint",
     material: { shade, edges: vectorLines ? "all" : "none", lineEdges, lineColor: line.edge_style.kind === "line_art" ? hex(line.edge_style.color) : PALETTE.edge, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
     light: {
+      key,
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,
       ...(twoTone && quantize ? { gridColor: quantize.dark, gridStipple: true } : glow ? { gridColor: scale(glow.line, 0.5) } : {}),
       ...(env.kind === "override" && env.grid ? { gridColor: hex(env.grid) } : {}),   // 画风写了网格颜色 = 用它（环境那一格，2026-12-15）

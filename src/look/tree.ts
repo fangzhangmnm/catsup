@@ -1,5 +1,6 @@
 // edited 2026-12-10 by Claude Fable 5.2：叶子 = 文件里存的那一种画风（StoredLook：带设备的名字，屏的那一半不写 = 跟设备）；像素单独一页，retro = 一台设备一片叶子；
 //   1-bit 线稿照实验室改回不抖动，抖动版另开一片（user 12-10）。
+// edited 2026-12-16 by Claude Opus 5.5（屏幕和画风工单第 82 件）：面怎么着色、线怎么画不再由叶子自己填，叶子点名渲染策略（render_strategy；表 = src/look/render-strategies.ts）；画面一个没变。
 // look/tree.ts —— 画风的入口树：大类 → 子分类 → 子子分类 → 叶子；叶子 = 一组七条轴的值（程序里带的数据，不进文件）。
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀；设计 = ai-docs/20261209-look-axes-design.md 第四、五节）
 //
@@ -8,7 +9,7 @@
 // 第一版只放引擎画得出来的叶子。七片叶子的值逐项照 2026-12-10 以前渲染引擎里那张画风表（minccino/preset/index.ts，git 历史里）抄的，出处那一列也照抄；
 // 改了的只有一处：Tron 的地面（以前是「和背景同色、不画」的一块地面，10-29 退了 Tron 的地格之后它只剩背景色），这里写成没有地面。
 // 「我存的」（视图的 `look_presets`）不在这棵树里：它是文件里的数据，界面把它接在树的末尾。
-import { ENGINE_PLAIN_LOOK, type LookMarks } from "../minccino/index.ts";
+import { ENGINE_PLAIN_LOOK } from "../minccino/index.ts";
 import type { StoredLook } from "./stored.ts";
 
 export type LookEntry =
@@ -22,23 +23,22 @@ const P = ENGINE_PLAIN_LOOK;
 /** 没上色的面是白的、显示贴图、不是金属、粗糙 0.6（CatsUp 的材质还没有粗糙度 / 金属度这两项）。 */
 const MODEL_SURFACE = P.surface;
 const PLAIN_COLOR = { dither: "none" } as const;
-const BLACK_OUTLINE = (color: string) => ({ kind: "pixel_outline", side: "inside", color, follow_base: 0, shade: 1, dark_side: false, inner: true } as const);
 
 /** 线稿：跟着相机的平光 + 线稿（建模时的默认看法）；设备 = 无。填满之后 = 渲染引擎自己的那一份（test/look-axes.test.ts 对着）。 */
 export const SKETCH_LOOK: StoredLook = {
-  environment_preset: "paper", surface: P.surface, line: P.line, color: PLAIN_COLOR, device: "none",
+  environment_preset: "paper", render_strategy: "line_art", surface: P.surface, color: PLAIN_COLOR, device: "none",
 };
 
 const PIXEL_OUTLINE: StoredLook = {
   environment_preset: "peach_paper", surface: MODEL_SURFACE, color: PLAIN_COLOR,
-  line: { edges: "silhouette_structure", edge_style: { kind: "pixel_outline", side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true } },   // inside：线稿画着，描边和它合成一条
+  render_strategy: "pixel_outline",
   device: "pixel3",   // 2026-12-15：分辨率不再由画风直接写，点名屏幕预设「像素 ×3」（屏幕和画风工单第 74 件）
 };
 /** 1-bit 线稿：白面黑线、两色、不抖动（照实验室「点阵线稿 · 1-bit 线稿」；user 12-10「我其实比较偏好于不用抖动」）。 */
 const ONEBIT: StoredLook = {
   environment_preset: "cream_paper_two_tone", surface: { ...MODEL_SURFACE, kind: "override", color: "#f4f1e8" },
   color: PLAIN_COLOR,
-  line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#111111") },
+  render_strategy: "ink_outline",
   device: "onebit_paper",   // 2026-12-15：分辨率、墨纸两色归屏幕预设「1-bit 纸」（屏幕和画风工单第 74 件）
 };
 /** 1-bit 线稿的抖动版（三维 10-29 做的那一份）：中间调用 4×4 网点，选中的面是网点。 */
@@ -46,7 +46,7 @@ const ONEBIT_DITHER: StoredLook = { ...ONEBIT, color: { dither: "ordered_4x4" },
 const PAPERCUT: StoredLook = {
   environment_preset: "colored_paper_desk",
   surface: { ...MODEL_SURFACE, kind: "part", color: "#f2efe8" },
-  color: PLAIN_COLOR, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
+  color: PLAIN_COLOR, render_strategy: "tinted_smooth", device: "none",
 };
 const TRON: StoredLook = {
   // 2026-12-10（user：「tron不应该显示面啊，但是不开x光也不会透视」「完全看不见试一下，模拟矢量显示器」）：面和背面都涂成背景色、不分明暗、没有轮廓光 = 面看不见，
@@ -54,18 +54,18 @@ const TRON: StoredLook = {
   environment_preset: "black_rim",
   surface: { ...MODEL_SURFACE, kind: "override", color: "#010307", back: "#010307", show_textures: false },   // 面看不见：不画贴图（轮廓光那条 shader 也还没接画）
   color: PLAIN_COLOR,
-  line: { edges: "silhouette_structure", edge_style: { kind: "glow", color: "#3fe6ff", core: 0.45, width_px: 1, profile: 1.3, hidden: 0.12 } },
+  render_strategy: "glow_line",
   device: "tron",   // 像素（铺满 ×3）、CRT 电视、辉光、暗角、残影都跟这台设备（src/look/devices.ts）
 };
 // 画风的背景默认中性白，有理由的（线稿的纸、剪纸的色纸）才带倾向（user 2026-12-14「所有的东西都默认中性白，只有有理由的比如线稿才带一点点倾向」）。
 const REALISTIC: StoredLook = {
   environment_preset: "sea_sky", surface: { ...MODEL_SURFACE, bevel: 0.05 },
-  color: PLAIN_COLOR, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
+  color: PLAIN_COLOR, render_strategy: "full", device: "none",
 };
 /** 实验室「表面」里只用到全量光照、程序海天、遮蔽、金属 / 粗糙 / 清漆、涂装车间的表面层、倒角的那几种：照它的预设抄一张表（绘制工单第 49 刀，2026-12-14）。 */
 const sculpture = (surface: StoredLook["surface"], environment_preset: "sea_sky" | "sea_sky_bright"): StoredLook => ({
   environment_preset, surface,
-  color: PLAIN_COLOR, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "none",
+  color: PLAIN_COLOR, render_strategy: "full", device: "none",
 });
 const BRONZE: StoredLook = sculpture({ kind: "override", color: "#b3804e", back: null, metallic: 1, roughness: 0.38, coat: 0.25, coat_roughness: 0.22, specular: 1, layers: [{ recipe: "sand_cast", amount: 0.5, color: "#000000" }, { recipe: "patina", amount: 0.75, color: "#3b4632" }], show_textures: true, bevel: 0.12 }, "sea_sky_bright");   // 写实 + 涂装车间：砂铸 → 铜绿；铸出来的棱锐不起来 = 倒角
 const CAST_IRON: StoredLook = sculpture({ kind: "override", color: "#5d5e61", back: null, metallic: 0.7, roughness: 0.6, coat: 0.3, coat_roughness: 0.3, specular: 1, layers: [{ recipe: "sand_cast", amount: 1, color: "#000000" }, { recipe: "patina", amount: 0.45, color: "#4a2c1c" }], show_textures: true, bevel: 0.12 }, "sea_sky_bright");   // 坑里生锈（铜绿那一层换成锈色）、一层黑蜡
@@ -78,17 +78,17 @@ const sketchOn = (device: string): StoredLook => ({ ...SKETCH_LOOK, device });
 /** 俄罗斯方块机（实验室「复古平台 · 俄罗斯方块机」）：整个画面只有 10×20 个方块，模型压暗、整块剪影点亮，不画线。 */
 const BRICK: StoredLook = {
   environment_preset: "white_two_tone", surface: { ...MODEL_SURFACE, kind: "override", color: "#505050" },
-  color: PLAIN_COLOR, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "brick",
+  color: PLAIN_COLOR, render_strategy: "cutout", device: "brick",
 };
 /** 卡西欧（实验室「点阵线稿 · 卡西欧 · 线稿」）：白面黑线、不打明暗、不抖动。 */
 const CASIO: StoredLook = {
   environment_preset: "white_two_tone", surface: { ...MODEL_SURFACE, kind: "override", color: "#ffffff" },
-  color: PLAIN_COLOR, line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#000000") }, device: "casio",
+  color: PLAIN_COLOR, render_strategy: "black_outline", device: "casio",
 };
 /** GB（实验室「复古平台 · GB 真实屏幕」）：照模型的颜色、面按朝向分三阶，按亮度落到四档上、不抖动（GB 硬件没有抖动），描一圈最深色的边。 */
 const GB: StoredLook = {
   environment_preset: "white_four_tone", surface: { ...MODEL_SURFACE, color: "#d8d8d8" },
-  color: PLAIN_COLOR, line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#000000") }, device: "gb",   // 有明暗 = 只画轮廓（user 12-15「轮廓+明暗」；指导意见：没明暗画结构线、有明暗只画轮廓）；之前   // 只画轮廓：精灵图那一代的人物只描外圈（user 12-14「gba gb这些人类sprite的设备都用轮廓吧，好看」）
+  color: PLAIN_COLOR, render_strategy: "smooth_outline", device: "gb",   // 有明暗 = 只画轮廓（user 12-15「轮廓+明暗」；指导意见：没明暗画结构线、有明暗只画轮廓）；之前   // 只画轮廓：精灵图那一代的人物只描外圈（user 12-14「gba gb这些人类sprite的设备都用轮廓吧，好看」）
 };
 
 const leaf = (id: string, name: string, look: StoredLook, note: string, source: string): LookEntry => ({ kind: "leaf", id, name, note, source, look });
@@ -116,25 +116,25 @@ export const LOOK_TREE: readonly LookEntry[] = [
     group("retro-console", "游戏机和掌机", [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，不画线；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
       leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，面按朝向分阶，只描轮廓（最深色；有明暗就不画结构线，user 12-15）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
-      leaf("gba", "GBA", { ...SKETCH_LOOK, environment_preset: "pixel_meadow_2d", line: { edges: "silhouette_structure", edge_style: { kind: "line_art", color: "#000000" } }, device: "gba" }, "线稿画轮廓和结构线，放到 GBA 上；背景是环境预设「启程的草原（像素 2D）」（实验室取货，user 12-15「gba是草原2d」；像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
-      leaf("nds", "NDS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver_2d_toon", line: { edges: "silhouette", edge_style: BLACK_OUTLINE("#1b1b1b") }, device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）；背景是环境预设「Y2K 银白（像素 2D）」（实验室取货；user 12-15「nds保留y2k银白」「nds是y2k」）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
+      leaf("gba", "GBA", { ...SKETCH_LOOK, environment_preset: "pixel_meadow_2d", render_strategy: "line_art_black", device: "gba" }, "线稿画轮廓和结构线，放到 GBA 上；背景是环境预设「启程的草原（像素 2D）」（实验室取货，user 12-15「gba是草原2d」；像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
+      leaf("nds", "NDS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver_2d_toon", render_strategy: "pale_smooth_outline", device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）；背景是环境预设「Y2K 银白（像素 2D）」（实验室取货；user 12-15「nds保留y2k银白」「nds是y2k」）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
       leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment_preset: "white" }, "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
-      leaf("psp", "PSP", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),
+      leaf("psp", "PSP", { ...REALISTIC, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),
       leaf("crt-tron", "CRT Tron", TRON, "像矢量显示器：面看不见（和背景一个颜色，照样挡住后面的线），只有青色发光的边（轮廓加粗、线芯发白）；按 1/3 分辨率画、放大进街机的 CRT（扫描线、荫罩、色度横糊、四角暗、辉光）；选中的面不涂，它的边亮成 Clu 橙",
       "实验室 硬边线 tron.js ·「青 Tron · 复古」（lineColor #3fe6ff、lineWidth 1、profile 1.3、lineCore 0.45、hiddenLines 0.12、faceColor #06141e、backColor #1c0b10、shade 0.55、bloom 1.0、bloomRadius 0.7、rim 0.25、rimPower 3、background #010307、vignette 0.55、glowCap 1.8、screen crt-tv；Clu 橙 #ff9a2e 是 Opus 选的，待 user 调）"),
     ]),
     group("retro-pc", "电脑", [
-      leaf("dos", "DOS", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "dos" }, "写实那一档、不画线，放到 DOS 的 320×200 上：像素拉高 1.2 倍铺成 4:3、每行画两遍、CRT 显示器", "设备照 DOOM 的 mode 13h（user 12-14「dos先按照标准doom画」）；渲染器这一半是线稿，线的那一对等绘制工单第 51 刀"),
-      leaf("vga", "VGA", { ...REALISTIC, line: { edges: "none", edge_style: { kind: "line_art" } }, device: "vga" }, "写实那一档、不画线，放到 800×600 的 CRT 显示器上：几乎不模拟，只有柔边和亮处一圈晕", "红警、CS 那一代（user 12-14「VGA 这一档『几乎不模拟』」）；渲染器这一半是线稿"),
+      leaf("dos", "DOS", { ...REALISTIC, device: "dos" }, "写实那一档、不画线，放到 DOS 的 320×200 上：像素拉高 1.2 倍铺成 4:3、每行画两遍、CRT 显示器", "设备照 DOOM 的 mode 13h（user 12-14「dos先按照标准doom画」）；渲染器这一半是线稿，线的那一对等绘制工单第 51 刀"),
+      leaf("vga", "VGA", { ...REALISTIC, device: "vga" }, "写实那一档、不画线，放到 800×600 的 CRT 显示器上：几乎不模拟，只有柔边和亮处一圈晕", "红警、CS 那一代（user 12-14「VGA 这一档『几乎不模拟』」）；渲染器这一半是线稿"),
     ]),
     group("retro-module", "液晶模块和小屏", [
       leaf("lcd1602", "1602", { ...CASIO, device: "lcd1602" }, "1602 字符液晶：16 个字 × 2 行、每个字 5×8 个点，字和字之间的空玻璃不显示；画法同卡西欧", "按字分格照小黑屋、读书的 1602 模式（user 12-14「有希望争取一下1602吗」）"),
-      leaf("vfd", "VFD", { ...CASIO, device: "vfd", line: { edges: "silhouette_structure", edge_style: { kind: "line_art" } } }, "20×2 个字的点阵荧光显示管：青绿色发光、带辉光；画法同卡西欧", "试用（user 12-14）"),
-      leaf("nokia5110", "Nokia 5110", { ...CASIO, line: { edges: "silhouette_structure", edge_style: BLACK_OUTLINE("#000000") }, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧，画轮廓和结构线（12-14 起只画轮廓，12-15 user 让换成结构看效果）", "试用（user 12-14）"),
+      leaf("vfd", "VFD", { ...CASIO, device: "vfd", render_strategy: "flat_line_art" }, "20×2 个字的点阵荧光显示管：青绿色发光、带辉光；画法同卡西欧", "试用（user 12-14）"),
+      leaf("nokia5110", "Nokia 5110", { ...CASIO, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧，画轮廓和结构线（12-14 起只画轮廓，12-15 user 让换成结构看效果）", "试用（user 12-14）"),
       leaf("casio", "卡西欧", CASIO, "卡西欧 fx-9750GII 的 128×64 黑白点阵：白面黑线、只有两档、不打明暗、不抖动；屏偏青、反应很慢", "实验室 点阵线稿 dotmatrix.js ·「卡西欧 · 线稿」（res casio、screen lcd-casio；user 10-29「卡西欧线稿放复古里面」）"),
       leaf("lcd12864", "12864", { ...CASIO, device: "lcd12864" }, "12864 液晶模块：128×64 整面点阵、黄绿玻璃、没亮的点也看得见、只有两档；画法同卡西欧（轮廓 + 结构线、不打明暗、贴图压成两档）", "颜色、缝照字模台和小黑屋、读书的液晶屏（user 12-14「我还想要一块12864」）"),
       leaf("oled", "OLED 小屏", { ...CASIO, device: "oled" }, "128×64 的单色 OLED：黑底、线和贴图里深的地方点亮；画法同卡西欧", "试用（user 12-14）"),
-      leaf("wenquxing", "文曲星彩屏", { ...SKETCH_LOOK, environment_preset: "white", line: { edges: "silhouette_structure", edge_style: { kind: "line_art", color: "#000000" } }, device: "wenquxing" }, "轮廓 + 结构线（黑线稿，和 GBA 一个梯队，user 12-15）放到文曲星的 320×240 彩屏上：它跑不起 3D，2D 的掌机可以有描线（user 12-14）", "试用（user 12-14）"),
+      leaf("wenquxing", "文曲星彩屏", { ...SKETCH_LOOK, environment_preset: "white", render_strategy: "line_art_black", device: "wenquxing" }, "轮廓 + 结构线（黑线稿，和 GBA 一个梯队，user 12-15）放到文曲星的 320×240 彩屏上：它跑不起 3D，2D 的掌机可以有描线（user 12-14）", "试用（user 12-14）"),
     ]),
   ]),
   group("sculpt", "sculpt", [

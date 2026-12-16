@@ -4,11 +4,14 @@ export interface HSliderOpts extends FaderRange {
     readonly value: number;
     readonly colors?: readonly string[];
     readout(v: number): string;
-    /** 每动一下都叫（改旁边的数字用）。 */
-    onMove(v: number): void;
-    /** 交值：一帧最多一次。 */
-    onInput(v: number): void;
+    /** 交值。changing = 手还没松（拖着、按着方向键）。 */
+    onInput(v: number, changing: boolean): void;
 }
-/** 拖着的滑条带这个类：宿主重画前看它（field-control.ts 的 fieldEditing），拖着时把它换掉 = 指针捕获断掉。 */
+export interface HSlider {
+    readonly el: HTMLElement; /** 外面来的值（没在拖的时候叫）。 */
+    set(v: number): void;
+    dragging(): boolean;
+}
+/** 拖着的滑条带这个类（样式用）。 */
 export declare const DRAGGING_CLASS = "is-dragging";
-export declare function createHSlider(o: HSliderOpts): HTMLElement;
+export declare function createHSlider(o: HSliderOpts): HSlider;

@@ -7,11 +7,17 @@ import { lookLeaves } from "../src/look/tree.ts";
 import { DEVICE_BLOCKS, fillTemplate, lookGaps, minimizeLook, resolveLook, type StoredLook } from "../src/look/stored.ts";
 import { isStoredLook } from "../src/look/check.ts";
 import { environmentFill } from "../src/look/environments.ts";
+import { RENDER_STRATEGIES, renderFill } from "../src/look/render-strategies.ts";
+import { compileLook } from "../src/minccino/recipe/index.ts";
+import { openViewSettings } from "../src/user-space/interaction/view-settings.ts";
+import { VIEW_SETTINGS_FOLD, VIEW_SETTINGS_GROUP, VIEW_SETTINGS_WINDOW } from "../src/user-space/interaction/ui-interface.ts";
+import { openWorkbench } from "../src/user-space/workbench/index.ts";
+import { LOOK, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { themeMarks } from "../src/look/themes.ts";
 
 describe("各节的预设（屏幕和画风工单第 74 件）", () => {
-  it("画风模板只点名子预设、只自己填表面、线、抖动：不写屏幕的块、配色、选中的那一套、光照、环境", () => {
-    const allowed = new Set(["surface", "line", "color", "device", "environment_preset", "theme_preset"]);
+  it("画风模板只点名子预设、只自己填表面、抖动：不写屏幕的块、配色、选中的那一套、光源、环境、面的着色、线", () => {
+    const allowed = new Set(["surface", "color", "device", "environment_preset", "render_strategy", "theme_preset"]);
     for (const l of lookLeaves()) {
       const bad = Object.keys(l.look).filter((k) => !allowed.has(k));
       same(bad, [], `画风「${l.name}」越过子预设写了 ${bad.join("、")}`);
@@ -43,4 +49,63 @@ describe("各节的预设（屏幕和画风工单第 74 件）", () => {
     eq(Object.keys(minimizeLook(old).color ?? {}).includes("palette"), false);
   });
   it("屏幕填的块里有色板", () => { assert((DEVICE_BLOCKS as readonly string[]).includes("palette")); });
+});
+
+describe("渲染策略（屏幕和画风工单第 82 件）", () => {
+  it("每片画风都点名了一个表里有的渲染策略；每个渲染策略放到线稿上都画得出来", () => {
+    for (const l of lookLeaves()) assert(renderFill(l.look.render_strategy ?? "") !== null, `画风「${l.name}」点名的渲染策略不在表里：${l.look.render_strategy}`);
+    for (const r of RENDER_STRATEGIES) {
+      const s: StoredLook = { preset: "sketch", render_strategy: r.id };
+      assert(isStoredLook(s)); same(fillTemplate(s).filled.shading, r.fill.shading, r.name); same(fillTemplate(s).filled.line, r.fill.line, r.name);
+    }
+    for (const id of ["full", "pixel_art", "prerendered_sprite"]) assert(renderFill(id) !== null, `user 定的渲染策略 ${id} 要在`);
+  });
+  it("换环境只换光源和背景，不换面的着色；换渲染策略不换光源", () => {
+    const sketch = resolveLook({ preset: "sketch" }).look, envChanged = resolveLook({ preset: "sketch", environment_preset: "white_four_tone" }).look, stratChanged = resolveLook({ preset: "sketch", render_strategy: "pixel_art" }).look;
+    same(envChanged.shading, sketch.shading); same(envChanged.light, environmentFill("white_four_tone")!.light);
+    same(stratChanged.light, sketch.light); same(stratChanged.environment, sketch.environment); same(stratChanged.shading, renderFill("pixel_art")!.shading);
+  });
+  it("分阶光照是真的分阶（不掺平滑）；固定管线光照是平滑的；无明暗在哪种表面上都是强度 0", () => {
+    const q = compileLook(resolveLook({ preset: "gb", render_strategy: "pixel_art" }).look).recipe.material.flat!;
+    eq(q.ramp, 0); eq(q.steps, 1, "二阶 = 阶数 − 1");
+    eq(compileLook(resolveLook({ preset: "gb" }).look).recipe.material.flat!.ramp, 1);
+    eq(compileLook(resolveLook({ preset: "casio" }).look).recipe.material.flat!.contrast, 0);
+    eq(compileLook(resolveLook({ preset: "pixel-outline" }).look).recipe.material.shade, "none");
+  });
+  it("光源：天里的太阳钉在世界里、方向照天写的；没有天 = 照跟相机的平光、说一句；像素天不当光照", () => {
+    same(compileLook(resolveLook({ preset: "gb", environment_preset: "sea_sky" }).look).recipe.light.key, { followCamera: false, az: 35, el: 45 });
+    const noSky = compileLook({ ...resolveLook({ preset: "sketch" }).look, light: { kind: "sun" } });
+    eq(noSky.recipe.light.key.followCamera, true); assert(noSky.gaps.some((g) => g.includes("光源")));
+    const pix = compileLook(resolveLook({ preset: "realistic", environment_preset: "pixel_meadow_2d" }).look);
+    eq(pix.recipe.material.shade, "camera"); assert(pix.gaps.some((g) => g.includes("像素天只当背景")));
+  });
+  it("不认识的渲染策略照「线稿」、说一句；和渲染策略一样的值不写进文件、改过的只写改了的参数", () => {
+    const lost = resolveLook({ preset: "gb", render_strategy: "from-the-future" });
+    same(lost.look.shading, renderFill("line_art")!.shading); assert(lost.notes.some((n) => n.includes("from-the-future")));
+    const f = fillTemplate({ preset: "gb" }).filled;
+    same(minimizeLook({ preset: "gb", shading: f.shading, line: f.line }), { preset: "gb" });
+    same(minimizeLook({ preset: "gb", shading: { ...f.shading, contrast: 0.5 } as never }).shading, { contrast: 0.5 });
+  });
+  it("老文件的光照那一格：合法、不读、说一句，存的时候不写；没有模板的老画风没有新的两格 = 照引擎自己的那一份", () => {
+    const old = { preset: "sketch", lighting: { kind: "standard" } } as unknown as StoredLook;
+    assert(isStoredLook(old)); same(resolveLook(old).look, resolveLook({ preset: "sketch" }).look);
+    assert(lookGaps(old).some((n) => n.includes("光照")), "要说一句"); same(minimizeLook(old), { preset: "sketch" });
+    const f = fillTemplate({ preset: "bronze" }).filled;
+    const bare = { lighting: { kind: "standard" }, surface: f.surface, environment: f.environment, line: f.line, marks: f.marks, color: f.color, device: "none" } as unknown as StoredLook;
+    assert(isStoredLook(bare)); same(resolveLook(bare).look.shading, resolveLook({ preset: "sketch" }).look.shading);
+    const saved = minimizeLook(bare); assert(!("lighting" in saved) && isStoredLook(saved), "存了再开照样合法");
+  });
+  it("视图设置：渲染那一节标题行右边选得到渲染策略；选了写名字、去掉自己的值，跟画风 = 名字去掉；面的着色有真的分阶光照那一档", () => {
+    const wb = openWorkbench(WORKBENCH_KEYS), v = openViewSettings({ wb, scene: "S", say: () => {} });
+    v.act(VIEW_SETTINGS_WINDOW); v.act(VIEW_SETTINGS_FOLD + "render");
+    const render = () => v.display().window!.sections.find((x) => x.id === "render")!;
+    const ids = render().picker!.tree.map((n) => n.id);
+    for (const r of RENDER_STRATEGIES) assert(ids.includes(`render.pick:${r.id}`), r.name);
+    v.act("render.pick:pixel_art"); same(wb.view.get(LOOK, "S"), { preset: "sketch", render_strategy: "pixel_art" }); eq(render().picker!.value, "像素画三渲二");
+    const shading = render().fields.find((f) => f.key === "axis:shading")!, def = shading.def as unknown as { values: { id: string; label: string }[] };
+    assert(def.values.find((x) => x.id === shading.value)!.label.startsWith("分阶光照 2 阶"));
+    v.set(VIEW_SETTINGS_GROUP, "axis:shading", def.values.find((x) => x.label.startsWith("无明暗"))!.id);
+    same(wb.view.get(LOOK, "S").shading, { kind: "shadeless" }); eq(render().picker!.value, "自定义");
+    v.act("render.follow"); same(wb.view.get(LOOK, "S"), { preset: "sketch" });
+  });
 });

@@ -1,10 +1,7 @@
-import type { NumberOption } from "../../controller/tool-options.ts";
-/** 一根推子：键、声明（数值的选项）、现在的值、是不是空心（只管这一下）。 */
+/** 一根推子：键、它的元素。 */
 export interface Fader {
     readonly key: string;
-    readonly def: NumberOption;
-    readonly value: number;
-    readonly once?: boolean;
+    readonly el: HTMLElement;
 }
 export interface FaderBankInput {
     readonly faders: readonly Fader[]; /** 「…」展开着。 */
@@ -17,6 +14,5 @@ export interface FaderBank {
 /** 不展开时露几根。 */
 export declare const SHOWN = 2;
 export declare function mountFaderBank(parent: HTMLElement, on: {
-    readonly change: (key: string, v: number) => void;
     readonly toggle: (open: boolean) => void;
 }): FaderBank;

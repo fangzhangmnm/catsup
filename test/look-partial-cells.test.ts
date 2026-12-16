@@ -18,8 +18,8 @@ describe("画风只记改了的参数", () => {
   });
   it("改回原值 = 去掉这一格、回到跟随", () => eq(minimizeLook({ ...changed, environment: full.environment } as StoredLook).environment, undefined));
   it("种类换了 = 整格存", () => {
-    const q = { kind: "quantized", bands: 3, soft: 0, ramp: 0, contrast: 1, shadow_tint: "#ffffff", azimuth_deg: 0, elevation_deg: 45 };
-    eq(js(minimizeLook({ ...base, lighting: q } as unknown as StoredLook).lighting), js(q));
+    const q = { kind: "quantized", bands: 3, soft: 0, contrast: 1, shadow_tint: "#ffffff" };
+    eq(js(minimizeLook({ ...base, shading: q } as unknown as StoredLook).shading), js(q));
   });
   it("叠：深一层、种类不同不混、数组整个算", () => {
     eq(js(mergeCell({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 9 } })), js({ a: 1, b: { c: 2, d: 9 } }));

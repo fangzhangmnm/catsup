@@ -3,7 +3,7 @@ export type { StoredLook };
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。
  *  模板、屏幕模板的名字只要是一个不空的词：这个程序不认识的照样合法（填的时候照「线稿」/「不模拟」、说一句）。 */
 /** 画风模板、环境预设填的几格各自的检查（叠上改了的参数之后查；src/look/stored.ts 的 fillTemplate 用）。 */
-export declare const CELL_CHECKS: Readonly<Record<"lighting" | "surface" | "environment" | "line" | "marks" | "color", (v: unknown) => boolean>>;
+export declare const CELL_CHECKS: Readonly<Record<"light" | "surface" | "environment" | "shading" | "line" | "marks" | "color", (v: unknown) => boolean>>;
 export declare function isStoredLook(v: unknown): v is StoredLook;
 /** 用户存的一个 preset：名字（不空）+ 一份画风。 */
 export interface LookPreset {

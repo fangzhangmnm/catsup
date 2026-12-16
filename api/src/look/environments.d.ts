@@ -1,12 +1,12 @@
-import { type LookEnvironment, type LookLighting, type LookMarks } from "./render-engine.ts";
+import { type LookEnvironment, type LookLight, type LookMarks } from "./render-engine.ts";
 /** 一个环境预设填的三格（和 ENV_BLOCKS 一一对上）。 */
 export interface EnvironmentFill {
-    readonly lighting: LookLighting;
+    readonly light: LookLight;
     readonly environment: LookEnvironment;
     readonly marks: LookMarks;
 }
 /** 环境预设填的几格（文件里的键）。 */
-export declare const ENV_BLOCKS: readonly ["lighting", "environment", "marks"];
+export declare const ENV_BLOCKS: readonly ["light", "environment", "marks"];
 export type EnvBlock = typeof ENV_BLOCKS[number];
 /** 浅蓝天底下的选中色（user 12-15「我觉得蓝吧，舒服，其实现状也蛮舒服了，你高兴的话可以优化一轮」「会不会和天空打」）：
  *  还是蓝，从线稿那套偏青的浅蓝挪到更饱和、偏群青的蓝，和像素天的浅蓝天 #78c8f8 拉开；15 位色量化后几档仍分得开。 */
@@ -26,17 +26,6 @@ export declare const TRON_SELECTION: LookMarks;
 export declare const ink2: (ink: string, paper: string) => LookMarks;
 /** 四档（GB）：选中的面 = 第二暗的那一档、Active 最暗、悬停第二亮；边和点是最暗那一档。 */
 export declare const GB_SELECTION: LookMarks;
-/** 只要一张不分明暗的平面（纸、屏的底）：色阶那种光照、明暗强度 0。 */
-export declare const FLAT: {
-    readonly kind: "quantized";
-    readonly bands: 2;
-    readonly soft: 0;
-    readonly ramp: 1;
-    readonly contrast: 0;
-    readonly shadow_tint: "#ffffff";
-    readonly azimuth_deg: 0;
-    readonly elevation_deg: 90;
-};
 export declare const noSky: (background: string) => {
     readonly kind: "override";
     readonly background: string;

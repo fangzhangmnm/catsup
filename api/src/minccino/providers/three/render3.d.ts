@@ -111,6 +111,8 @@ export declare class Renderer3 implements RenderProvider {
     private axesPix;
     private gridKey;
     private scratchV;
+    /** 这一帧那一盏灯的方向（视空间、单位长）。 */
+    private keyLightV;
     private scratchV2;
     private scratchM;
     private tmpColor;
@@ -371,7 +373,7 @@ export declare class Renderer3 implements RenderProvider {
     /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 调色板里那个槽位的颜色。 */
     private markMaterial;
     private makeSlotNodes;
-    /** XR：key light 钉在 HMD 相机系（同 keyLight 公式）。 */
+    /** XR：key light 钉在 HMD 相机系（右上方一点：同 recipe/compile.ts 的 HEADLIGHT）。 */
     private xrKeyLight;
     /** 共享粗线材质（resolution 共享 Vector2；linewidth 由 syncLineScale 每帧按 lineScale 写）。 */
     /** 一组小三轴（每个帧：原点出三根屏幕定长 POOL_AXES_PX 的短轴，RGB = XYZ）；key 没变就不重建。返回新 key。 */

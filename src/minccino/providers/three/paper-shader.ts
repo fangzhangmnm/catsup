@@ -136,11 +136,10 @@ export class PaperMaterials {
   }
   /** 面用不用模型的颜色（预设 colorize：none = 一律纸色）。 */
   useModelColor(on: boolean): void { this.shade.uModelColor.value = on; }
-  /** 每帧：光（视空间，跟着相机）、参数、遮蔽开没开；地面的逆矩阵。 */
-  sync(f: FlatShade, ao: { amount: number; radius: number; groundRadius: number; soft: number } | null, aoReady: boolean, ground: { color: number; on: number; grid: number } | null, background: number, cam: any,
+  /** 每帧：光（light = 灯的方向，视空间，引擎每帧照 light.key 算好）、参数、遮蔽开没开；地面的逆矩阵。 */
+  sync(f: FlatShade, light: { readonly x: number; readonly y: number; readonly z: number }, ao: { amount: number; radius: number; groundRadius: number; soft: number } | null, aoReady: boolean, ground: { color: number; on: number; grid: number } | null, background: number, cam: any,
     grid: { line: number; r: number; fade: { x: number; y: number; z: number } } | null = null): void {
-    const az = f.lightAz * Math.PI / 180, el = f.lightEl * Math.PI / 180;
-    this.shade.uLight.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));   // 光跟着相机走（实验室原式，视空间）
+    this.shade.uLight.value.copy(light);
     this.shade.uShadowTint.value.copy(srgb3(f.shadowTint)); this.shade.uBase.value.copy(srgb3(f.base)); this.shade.uSteps.value = f.steps; this.shade.uSoft.value = f.soft;
     this.shade.uContrast.value = f.contrast; this.shade.uRamp.value = f.ramp;
     const on = !!ao && aoReady;

@@ -19,8 +19,12 @@ export declare class PaperMaterials {
     face(side: "front" | "back" | "double", active: boolean, single: boolean): any;
     /** 面用不用模型的颜色（预设 colorize：none = 一律纸色）。 */
     useModelColor(on: boolean): void;
-    /** 每帧：光（视空间，跟着相机）、参数、遮蔽开没开；地面的逆矩阵。 */
-    sync(f: FlatShade, ao: {
+    /** 每帧：光（light = 灯的方向，视空间，引擎每帧照 light.key 算好）、参数、遮蔽开没开；地面的逆矩阵。 */
+    sync(f: FlatShade, light: {
+        readonly x: number;
+        readonly y: number;
+        readonly z: number;
+    }, ao: {
         amount: number;
         radius: number;
         groundRadius: number;

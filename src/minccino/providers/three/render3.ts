@@ -395,6 +395,8 @@ export class Renderer3 implements RenderProvider {
   private gridPix: any = null; private axesPix: any = null;
   private gridKey = "";
   private scratchV = new THREE.Vector3();
+  /** 这一帧那一盏灯的方向（视空间、单位长）。 */
+  private keyLightV = new THREE.Vector3(0, 0, 1);
   private scratchV2 = new THREE.Vector3();
   private scratchM = new THREE.Matrix4();
   private tmpColor = new THREE.Color();
@@ -750,9 +752,13 @@ export class Renderer3 implements RenderProvider {
     this.lastPlan = planFrame(this.passes(), ["frame"]);
 
     // ---- 面：光向 uniform 每帧（视空间：法向走 normalMatrix）；几何只在键变时重建 ----
-    const L = presenting ? this.xrKeyLight() : keyLight(cam);
-    this.scratchV.set(L.x, L.y, L.z).transformDirection(cam3.matrixWorldInverse);
-    this.faceMat.uniforms.uLight.value.copy(this.scratchV);
+    // 那一盏灯（light.key）：跟相机 = 度数就是视空间的；钉在世界里 = 世界方向转进视空间。线稿那条和平涂那条读同一个。VR 里照引擎自己的那一份，灯钉在头显上
+    if (presenting) { const L = this.xrKeyLight(); this.keyLightV.set(L.x, L.y, L.z).transformDirection(cam3.matrixWorldInverse); }
+    else {
+      const k = this.frameRecipe.light.key, az = k.az * Math.PI / 180, el = k.el * Math.PI / 180, sa = Math.sin(az) * Math.cos(el), ca = Math.cos(az) * Math.cos(el);
+      if (k.followCamera) this.keyLightV.set(sa, Math.sin(el), ca); else this.keyLightV.set(sa, ca, Math.sin(el)).transformDirection(cam3.matrixWorldInverse);
+    }
+    this.faceMat.uniforms.uLight.value.copy(this.keyLightV);
     // 池级路径：每槽一组节点 + 每池一份几何（只重建变了的池）。内容键由提供者给（世界身份 + 版本 + 淡出集 = 以前的 kid:rev:dimK）；没给 = 每帧都拉
     const styled = this.lastPlan.order.includes("upscale");   // 这一帧走风格那条路（规划器说了算：XR / 截图时它不在表里）
     this.unlitU.value = this.frameRecipe.material.shade === "none";
@@ -872,7 +878,7 @@ export class Renderer3 implements RenderProvider {
       this.paper.setSky(ps.texture.value);
     } else this.paper.setSky(null);
     this.paper.useModelColor(p.material.colorize !== "none");
-    this.paper.sync(p.material.flat ?? { base: PALETTE.face, shadowTint: 0xffffff, contrast: 0, ramp: 1, steps: 1, soft: 0, lightAz: 0, lightEl: 0 },
+    this.paper.sync(p.material.flat ?? { base: PALETTE.face, shadowTint: 0xffffff, contrast: 0, ramp: 1, steps: 1, soft: 0 }, this.keyLightV,
       L.ao, !!sphere && this.aoBaked !== "", L.ground ? { color: L.ground.color, on: 1, grid: 0 } : null, p.colors.paper, cam3, null);
   }
 
@@ -1826,7 +1832,7 @@ export class Renderer3 implements RenderProvider {
   // 选中 / 悬停的面与边的高亮（原 rebuildOverlay）6c 起由编辑器算（editor/highlight.ts）、经叠加层契约进来，画在 overlay-faces.ts / overlay-lines.ts（"edge" 样式）。
 
 
-  /** XR：key light 钉在 HMD 相机系（同 keyLight 公式）。 */
+  /** XR：key light 钉在 HMD 相机系（右上方一点：同 recipe/compile.ts 的 HEADLIGHT）。 */
   private xrKeyLight(): Vec3 {
     const c = this.renderer.xr.getCamera();
     const m = c.matrixWorld.elements;
@@ -1928,15 +1934,6 @@ function setMatrix(obj: any, m: Xform12): void {
   obj.matrixWorldNeedsUpdate = true;
 }
 
-
-
-/** 相机系 key light：眼方向 + 上 0.55 + 右 0.35（Blender studio 光的最小近似）。 */
-function keyLight(cam: CameraSource): Vec3 {
-  const e = cam.eyeDir(), u = cam.up(), r = cam.right();
-  const v = { x: e.x + u.x * 0.55 + r.x * 0.35, y: e.y + u.y * 0.55 + r.y * 0.35, z: e.z + u.z * 0.55 + r.z * 0.35 };
-  const n = Math.hypot(v.x, v.y, v.z) || 1;
-  return { x: v.x / n, y: v.y / n, z: v.z / n };
-}
 
 // faceTriangles（面的三角剖分：高亮的世界坐标那条路 + OBJ 导出）6c 起住 src/editor/face-triangles.ts，不再借 three 的 earcut。
 

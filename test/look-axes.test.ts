@@ -109,8 +109,8 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     eq(JSON.stringify(odd), before, "翻的时候不改值");
     for (const w of ["照文档", "色板", "N64"]) assert(c.gaps.some((g) => g.includes(w)), `少了「${w}」那一句：${c.gaps.join(" / ")}`);
     eq(JSON.stringify(c.recipe.screen.fixed), JSON.stringify({ width: 320, height: 240, aspect: 1, fit: false }), "固定屏照宽高画");
-    const full = compileLook({ ...PLAIN, lighting: { kind: "standard" } });
-    assert(full.recipe.material.shade === "camera" && full.gaps.some((g) => g.includes("全量")), "全量没有天 = 照平光画、说一句");
+    const full = compileLook({ ...PLAIN, shading: { kind: "standard" } });
+    assert(full.recipe.material.shade === "camera" && full.gaps.some((g) => g.includes("全量")), "全量渲染没有天 = 照固定管线光照画、说一句");
   });
 
   it("设备是预设、引擎只认轴：跟设备的块照设备表填；写了自己的值的不跟；不认识的设备照「无」、说一句", () => {
@@ -142,16 +142,18 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("文件里的检查：程序认识的格要在、要对；不认识的格不拦", () => {
     const t = stored("crt-tron");
     assert(isLook(JSON.parse(JSON.stringify(t))), "叶子过 JSON 来回照样合法");
-    assert(!isLook({ ...t, lighting: { kind: "raytrace" } }), "不认识的光照 = 不合法");
+    assert(!isLook({ ...t, shading: { kind: "raytrace" } }), "不认识的面的着色 = 不合法");
+    assert(!isLook({ ...t, light: { kind: "lamp", azimuth_deg: 0, elevation_deg: 0 } }), "灯要写跟不跟相机");
     assert(!isLook({ ...t, surface: { ...t.surface, color: "#FFF" } }), "颜色只认 #rrggbb 小写");
     assert(!isLook({ ...t, pixel: { mode: "fill", pixel_size: 0 } }), "像素至少 1");
     assert(isLook({ ...t, pixel: { mode: "fill" } }), "铺满可以不写多大（= 跟设备的）");
     assert(!isLook({ ...t, panel: { kind: "plasma" } }) && !isLook({ ...t, panel: { kind: "reflective_mono" } }), "面板：不认识的种类、单色反射屏少两色 = 不合法");
-    const { line: _x, ...noLine } = t; assert(!isLook(noLine), "少一条轴 = 不合法");
+    const { surface: _x, ...noSurface } = t; assert(!isLook(noSurface), "少一条轴 = 不合法");
+    { const { render_strategy: _r, ...noStrategy } = t; assert(!isLook(noStrategy), "没写渲染策略：线要在"); }
     const { device: _d, ...noDevice } = t; assert(!isLook(noDevice), "设备的名字要在");
     assert(!isLook({ ...t, screen: { glow: null, vignette: 0, kind: "gb" } } as unknown) || true, "（12-10 当天早先的 screen.kind 那种不认识的格不拦，但那样的一份没有 device = 上一条已经不合法）");
     assert(isLook({ ...t, marks: undefined }), "写了环境预设：选中的那一套可以不写（跟它；2026-12-15 环境预设）");
-    { const { environment_preset: _e, ...noEnv } = t; assert(!isLook({ ...noEnv, lighting: { kind: "unlit" }, environment: { kind: "document" }, marks: undefined }), "没写环境预设：选中的那一套要在"); }
+    { const { environment_preset: _e, ...noEnv } = t; assert(!isLook({ ...noEnv, environment: { kind: "document" }, marks: undefined }), "没写环境预设：选中的那一套要在"); }
     assert(isLook({ ...t, future: { a: 1 }, line: { ...t.line, wobble: 0.2 } }), "以后加的轴、加的参数不拦");
     assert(isLookPreset({ name: "我的", look: t }) && !isLookPreset({ name: "", look: t }), "preset 要有名字");
   });

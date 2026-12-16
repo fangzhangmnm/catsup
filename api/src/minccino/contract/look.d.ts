@@ -2,27 +2,44 @@
 export declare const BEVEL_MAX = 0.45;
 /** sRGB 颜色，"#rrggbb"（小写、六位）。 */
 export type LookColor = string;
-/** 光照。 */
-export type LookLighting = 
-/** 不打光：面照表面的颜色原样画。 */
+/** 光源：环境里照亮模型的那一盏灯（2026-12-16，屏幕和画风工单第 82 件：以前和面的着色同在「光照」一格里，拆成光源归环境、着色归渲染）。
+ *  lamp = 一盏灯，只有方向：follow_camera = 跟着相机走（方位、高度是相机空间的度：0 / 0 = 从相机那边正对着照，方位往右为正、高度往上为正）；
+ *         不跟相机 = 钉在世界里（度数照天里的太阳那两格：方位从 +Y 往 +X 转，高度从地平面往上）。
+ *  sun = 天里的太阳：方向只写在环境的天那一格（LookSky 的 sun_*），这里不另抄一份。 */
+export type LookLight = {
+    readonly kind: "lamp";
+    readonly follow_camera: boolean;
+    readonly azimuth_deg: number;
+    readonly elevation_deg: number;
+} | {
+    readonly kind: "sun";
+};
+/** 面的着色：同样的光照在面上，怎么变成画面上的明暗。四档（用语规范 G25、G26；user 2026-12-15/16）；第五种 rim 只有 Tron 用，等第 89 件退役。 */
+export type LookShading = 
+/** 无明暗：面只有自己的颜色。 */
 {
-    readonly kind: "unlit";
+    readonly kind: "shadeless";
 }
-/** 跟相机的平光（建模时的看法）：一盏跟着相机的灯。 */
- | {
-    readonly kind: "headlight";
-}
-/** 色阶：一盏跟着相机的灯（方位 / 高度是相机空间的度），明暗分成几阶。
- *  bands = 色阶数（≥ 2）；soft = 交界软硬（0 = 硬边）；ramp = 渐变（1 = 不分阶的平滑过渡被压成阶）；contrast = 明暗强度（0 = 没有明暗）；shadow_tint = 暗部乘的偏色。 */
+/** 分阶光照：明暗分成 bands 档（≥ 2；二阶 = 亮面和影子）；soft = 交界软硬（0 = 硬边）；contrast = 明暗强度（0–1）；shadow_tint = 影子里面的颜色乘的色。 */
  | {
     readonly kind: "quantized";
     readonly bands: number;
     readonly soft: number;
-    readonly ramp: number;
     readonly contrast: number;
     readonly shadow_tint: LookColor;
-    readonly azimuth_deg: number;
-    readonly elevation_deg: number;
+}
+/** 固定管线光照：平滑的明暗 = 面的颜色 ×（1 − contrast ×（1 − shadow_tint）×（1 − 受光））。contrast、shadow_tint 同分阶光照；
+ *  falloff = 受光怎么随面的朝向变：two_sided = |N·L|（正对和背对灯一样亮，建模时两面都看得清）；half_lambert = N·L 从 −1…1 挪到 0…1 再平滑过渡（背着灯的一面最暗）。
+ *  四档里说的 specular、球面贴图两个开关引擎还没有，所以这里没有格。 */
+ | {
+    readonly kind: "fixed_function";
+    readonly falloff: "two_sided" | "half_lambert";
+    readonly contrast: number;
+    readonly shadow_tint: LookColor;
+}
+/** 全量渲染：按表面的材料参数、环境里的天和太阳算光（现在 = PBR + 遮蔽，没有 GI）。 */
+ | {
+    readonly kind: "standard";
 }
 /** 轮廓光（Tron 那种）：面不跟模型的颜色（用表面的底色 / 背面色），一盏钉在相机空间的灯给一点明暗（shade = 明暗强度），掠射处亮一圈 rim_color 的光（rim = 强度，rim_power = 收得多紧）。 */
  | {
@@ -31,10 +48,6 @@ export type LookLighting =
     readonly rim: number;
     readonly rim_power: number;
     readonly rim_color: LookColor;
-}
-/** 全量：按表面的材料参数、环境里的天和太阳算光（现在 = PBR + 遮蔽，没有 GI）。 */
- | {
-    readonly kind: "standard";
 };
 /** 表面上的一层纹理（涂装车间的配方，minccino/paintshop/）：配方名、强度 0–1、颜色（铜绿那种要色的；不要色的照写，不读）。 */
 export interface LookSurfaceLayer {
@@ -44,14 +57,14 @@ export interface LookSurfaceLayer {
 }
 /** 表面：面的颜色从哪来，加上材料参数。
  *  kind：model = 照模型（材质色、画）；part = 一件一色（只认材质色，画印不上）；override = 覆盖成一种材质（不借模型的颜色）。
- *  color = 覆盖时那种材质的颜色（光照是色阶时也是 1-bit「不上色」的纸色）；照模型、一件一色时不读：没上色的面是白的（绘制工单第 34 刀，user 12-13「我想在白的盒子上涂」）。
+ *  color = 覆盖时那种材质的颜色（1-bit「不上色」的纸色也是它）；照模型、一件一色时不读：没上色的面是白的（绘制工单第 34 刀，user 12-13「我想在白的盒子上涂」）。
  *  back = 背面的颜色（null = 和正面一样）。
  *  show_textures = 显示贴图（照 Blender 视口着色里那一类开关；user 12-13）：开 = 画（image_mapping 里名字是 color 的那一行的图）照自己的透明度盖在面的底色上，不乘底色；
  *  关 = 只画面的底色。三种 kind 都管：画盖在这种表面自己的底色上（照模型 = 面的颜色，一件一色 = 那一件的颜色，覆盖 = 那种材质的颜色；绘制工单第 49 刀，2026-12-14）。
- *  全量光照下画到的地方是一层漆：颜色是画的，不是金属（铸铜上画黄色看上去是黄漆，不是黄铜）。名字照用语规范「渲染引擎那一侧用 gamedev 的叫法（texture）」（user 12-09），user 12-14 定 show_textures；
+ *  全量渲染下画到的地方是一层漆：颜色是画的，不是金属（铸铜上画黄色看上去是黄漆，不是黄铜）。名字照用语规范「渲染引擎那一侧用 gamedev 的叫法（texture）」（user 12-09），user 12-14 定 show_textures；
  *  这条轴（表面、kind、color 这几个名字）材质纪元整理文件格式时一起再理（user 12-14）。
- *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量光照时用；layers = 叠上去的表面层，按顺序。
- *  bevel = 倒角（显示上的，不改几何）：硬边倒多宽 = 这里有多厚（这条边两侧两张面的水力直径，取小的）× bevel，0 到 BEVEL_MAX（0 = 不倒）；全量光照时用。
+ *  metallic、roughness、coat（清漆强度）、coat_roughness、specular（高光）= 0–1，全量渲染时用；layers = 叠上去的表面层，按顺序。
+ *  bevel = 倒角（显示上的，不改几何）：硬边倒多宽 = 这里有多厚（这条边两侧两张面的水力直径，取小的）× bevel，0 到 BEVEL_MAX（0 = 不倒）；全量渲染时用。
  *  铸出来的棱锐不起来（实验室 bevelRel；绘制工单第 49 刀，2026-12-14）。 */
 export interface LookSurface {
     readonly kind: "model" | "part" | "override";
@@ -106,7 +119,7 @@ export interface LookMarks {
     readonly warn: LookColor;
     readonly keep: boolean;
     /** 选中的面怎么画（2026-12-10）：fill = 涂面（换成 faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）；
-     *  tint = 染一层（往那几色拉一半，面上的画还看得见；绘制工单第 34 刀，2026-12-14）。全量光照的面不管 fill 还是 tint 都是染一层（它本来就这样画）。 */
+     *  tint = 染一层（往那几色拉一半，面上的画还看得见；绘制工单第 34 刀，2026-12-14）。全量渲染的面不管 fill 还是 tint 都是染一层（它本来就这样画）。 */
     readonly faces: "fill" | "edges" | "tint";
 }
 /** 颜色：画面像素上最后能出现哪些颜色。
@@ -263,9 +276,10 @@ export interface LookScreen {
     readonly ghost_seconds: number;
     readonly shell: LookShell | null;
 }
-/** 画风 = 七条轴的值，加选中的那一套颜色（marks：2026-12-02 user「选中颜色应该是画风配置的不是推断的」；不是一条轴，跟着画风走）。 */
+/** 画风 = 一格一格的值（2026-12-10 立的时候叫七条轴；2026-12-16 光照拆成光源、面的着色两格），加选中的那一套颜色（marks：2026-12-02 user「选中颜色应该是画风配置的不是推断的」；不是一条轴，跟着画风走）。 */
 export interface Look {
-    readonly lighting: LookLighting;
+    readonly light: LookLight;
+    readonly shading: LookShading;
     readonly surface: LookSurface;
     readonly environment: LookEnvironment;
     readonly color: LookColorAxis;

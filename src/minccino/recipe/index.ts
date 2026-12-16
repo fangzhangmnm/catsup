@@ -33,7 +33,7 @@ export interface PixelOutlinePost {
   readonly structure: boolean;
 }
 
-/** 平涂明暗（实验室 flat.js 剪纸那几项）：光跟着相机（方位 / 高度，视空间）、色阶数、交界软硬、渐变（1 = 不分阶）、阴影乘的偏色、明暗强度；没上色的面用 base。 */
+/** 平涂明暗（实验室 flat.js 剪纸那几项；光从哪来 = light.key）：色阶数、交界软硬、渐变（1 = 不分阶）、阴影乘的偏色、明暗强度；没上色的面用 base。 */
 export interface FlatShade {
   readonly base: number;
   readonly shadowTint: number;
@@ -42,9 +42,9 @@ export interface FlatShade {
   /** 色阶数 − 1（实验室 uSteps = max(1, round(bands) − 1)）。 */
   readonly steps: number;
   readonly soft: number;
-  readonly lightAz: number;
-  readonly lightEl: number;
 }
+/** 那一盏灯的方向（度）：跟相机 = 相机空间；不跟 = 世界空间，和天里的太阳同一种度数（轴上 LookLight 的说明）。全量渲染、轮廓光不看它。 */
+export interface KeyLight { readonly followCamera: boolean; readonly az: number; readonly el: number }
 /** 轮廓光的面（实验室 tron.js「青 Tron · 复古」的面那一半）：正面 / 背面色、明暗强度、轮廓光的强度 / 收紧 / 颜色、选中的面被拉向的颜色。 */
 export interface TronFace { readonly face: number; readonly back: number; readonly shade: number; readonly rim: number; readonly rimPower: number; readonly rimColor: number; readonly select: number }
 /** 发光的线（tron.js 的线那一半）：线色、线芯发白、线宽（画面像素）、轮廓加粗倍数、被挡住的边的不透明度。 */
@@ -101,9 +101,9 @@ export interface Recipe {
    *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、画显示不显示（表面照模型的颜色、并且「显示贴图」开着）、发光的线（null = 普通的线）。 */
   readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; readonly edges: "none" | "all"; /** edges = all 时画哪些边（绘制工单第 53 刀）。 */ readonly lineEdges: "silhouette" | "silhouette_structure" | "wireframe"; /** 线稿的颜色（0xRRGGBB，sRGB；轮廓和结构线同一个；2026-12-15）。 */ readonly lineColor: number; readonly colorize: "model" | "part" | "none"; readonly showTextures: boolean;
     readonly flat: FlatShade | null; readonly rim: TronFace | null; readonly glow: GlowLine | null; readonly pbr: PbrShade | null; readonly surface: readonly SurfaceLayer[] };
-  /** 光与环境挂点：地面（z = 0，null = 没有）、世界空间遮蔽（null = 没有）、环境图（null = 没有）、
+  /** 光与环境挂点：那一盏灯、地面（z = 0，null = 没有）、世界空间遮蔽（null = 没有）、环境图（null = 没有）、
    *  走屏幕那条路时网格线的颜色（不写 = 背景 × 网格系数）、网格线画成点线、地面三色轴的颜色（不写 = 红绿蓝）。 */
-  readonly light: { readonly ground: { readonly color: number } | null; readonly ao: AoParams | null; readonly env: EnvLight | null;
+  readonly light: { readonly key: KeyLight; readonly ground: { readonly color: number } | null; readonly ao: AoParams | null; readonly env: EnvLight | null;
     readonly gridColor?: number; readonly gridStipple?: boolean; readonly axisColors?: readonly [number, number, number] };
   /** 后处理挂点：像素描边、辉光、两色抖动。 */
   readonly post: { readonly pixelOutline: PixelOutlinePost | null; readonly bloom: BloomPost | null; readonly quantize: QuantizePost | null };

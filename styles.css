@@ -954,6 +954,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .view-fold-head { display: flex; align-items: center; gap: 8px; min-width: 0; }   /* 一节的标题行：左边折 / 开的钮，右边这一节的预设（2026-12-15） */
 .view-fold-head > .object-section-title.view-fold { flex: 1 1 auto; width: auto; }
 .view-fold-head > .view-fold-preset { flex: 0 1 auto; min-width: 0; max-width: 62%; }
+.view-fold-head > .view-fold-preset .strip-select { min-width: 0; max-width: 100%; overflow: hidden; }   /* 名字长 = 省略号，不顶出窗（2026-12-16） */
+.view-fold-head > .view-fold-preset .cu-select-field-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .object-section.is-folded { padding-bottom: 0; }
 .float-win .object-body { padding: 4px 2px; }   /* 和大纲窗的 .tree-body 一样；左右再由窗格缩 8，和它的页头那一行对齐 */
 .object-pane { display: flex; flex-direction: column; padding: 0 8px; }

@@ -61,7 +61,7 @@ export declare const selectionShape: (sel: {
 export interface EnumOption extends OptionShown {
     readonly kind: "enum";
     readonly label: string;
-    /** icon = 这一档的图标（2026-12-02 UX 表第 43 件：每一档都有图标 = 工具仪表盘上画成只露图标的下拉，名字进提示）。 */
+    /** icon = 这一档的图标（声明点名 control: icon_select 时画在钮面和弹出的格子上）。 */
     readonly values: readonly {
         readonly id: string;
         readonly label: string;
@@ -72,6 +72,10 @@ export interface EnumOption extends OptionShown {
     }[];
     readonly def: string;
     readonly scope: OptionScope;
+    /** 点名用哪一块预制块（UI 预制件工单第 1 刀，2026-12-16）。不写 = 下拉；icon_select = 只露图标的下拉（每一档都要有图标，名字进提示；2026-12-02 UX 表第 43 件）。 */
+    readonly control?: {
+        readonly name: "select" | "icon_select";
+    };
     /** 按住修饰键时临时成为哪个值（ctrl / shift / ctrlShift）。 */
     readonly modifiers?: {
         readonly ctrl?: string;
@@ -94,9 +98,13 @@ export interface NumberOption extends OptionShown<OptionPinned> {
     /** 拿着这把工具（常驻、借着、手势里）时滚轮改的就是这一格（2026-12-02，Claude Opus 5.5；照 Blender 环切切之前滚轮改几刀）：往上一格 = + step，夹在 min..max；
      *  PageUp / PageDown 同。规矩在交互内核（src/user-space/interaction/kernel.ts 的滚轮那一段）；一把工具最多一格写它。手势外改 = 常驻，手势里改 = 只管这一下。 */
     readonly wheel?: true;
-    /** 画成一根横滑条（滑条 · 点了能打字的数值 · 归零），不画 − +（2026-12-15，user：「对，以及图层的透明度也应该用滑块，一起改」）；拖着的时候值一直交，落在 step 上。
+    /** 点名用哪一块预制块（UI 预制件工单第 1 刀，2026-12-16；表 = src/app/ui/field-control.ts）。不写 = 数值默认的那一块（步进：− 值 +）。
+     *  slider = 一根横滑条（滑条 · 点了能打字的数值 · 归零）（2026-12-15，user：「对，以及图层的透明度也应该用滑块，一起改」）；拖着的时候值一直交，落在 step 上。
      *  colors = 轨道从左到右的颜色（等距）：让人看得出往哪边拖变成什么；不写 = 从 0（或者最小值）填到现在的值。 */
-    readonly slider?: {
+    readonly control?: {
+        readonly name: "stepper";
+    } | {
+        readonly name: "slider";
         readonly colors?: readonly string[];
     };
 }
@@ -186,6 +194,9 @@ export declare function coerceOption(def: OptionDef, value: unknown): string | n
 export declare const AXIS_LOCK_DISCLOSURE: {
     readonly kind: "enum";
     readonly label: "锁轴";
+    readonly control: {
+        readonly name: "icon_select";
+    };
     readonly values: readonly [{
         readonly id: "none";
         readonly label: "不锁";
@@ -678,6 +689,9 @@ export declare const TOOL_OPTIONS: {
             readonly stored: "orientation";
             readonly kind: "enum";
             readonly label: "朝向";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "axes";
                 readonly label: "坐标架";
@@ -717,6 +731,9 @@ export declare const TOOL_OPTIONS: {
         readonly pivot: {
             readonly kind: "enum";
             readonly label: "变换中心";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "object";
                 readonly label: "物体";
@@ -899,6 +916,9 @@ export declare const TOOL_OPTIONS: {
         readonly mode: {
             readonly kind: "enum";
             readonly label: "选区";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "replace";
                 readonly label: "替换";
@@ -928,6 +948,9 @@ export declare const TOOL_OPTIONS: {
         readonly drag: {
             readonly kind: "enum";
             readonly label: "空处拖";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "box";
                 readonly label: "框";
@@ -954,6 +977,9 @@ export declare const TOOL_OPTIONS: {
         readonly drag: {
             readonly kind: "enum";
             readonly label: "空处拖";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "box";
                 readonly label: "框";
@@ -1071,6 +1097,9 @@ export declare const TOOL_OPTIONS: {
             readonly stored: "orientation";
             readonly kind: "enum";
             readonly label: "朝向";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "axes";
                 readonly label: "坐标架";
@@ -1110,6 +1139,9 @@ export declare const TOOL_OPTIONS: {
         readonly pivot: {
             readonly kind: "enum";
             readonly label: "变换中心";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "object";
                 readonly label: "物体";
@@ -1299,6 +1331,9 @@ export declare const TOOL_OPTIONS: {
         readonly drag: {
             readonly kind: "enum";
             readonly label: "空处拖";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "box";
                 readonly label: "框";
@@ -1406,6 +1441,9 @@ export declare const TOOL_OPTIONS: {
             readonly stored: "orientation";
             readonly kind: "enum";
             readonly label: "朝向";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "axes";
                 readonly label: "坐标架";
@@ -1445,6 +1483,9 @@ export declare const TOOL_OPTIONS: {
         readonly pivot: {
             readonly kind: "enum";
             readonly label: "变换中心";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "object";
                 readonly label: "物体";
@@ -1634,6 +1675,9 @@ export declare const TOOL_OPTIONS: {
         readonly drag: {
             readonly kind: "enum";
             readonly label: "空处拖";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "box";
                 readonly label: "框";
@@ -1731,6 +1775,9 @@ export declare const TOOL_OPTIONS: {
             readonly stored: "orientation";
             readonly kind: "enum";
             readonly label: "朝向";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "axes";
                 readonly label: "坐标架";
@@ -1770,6 +1817,9 @@ export declare const TOOL_OPTIONS: {
         readonly pivot: {
             readonly kind: "enum";
             readonly label: "变换中心";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "object";
                 readonly label: "物体";
@@ -2396,6 +2446,9 @@ export declare const TOOL_OPTIONS: {
         readonly drag: {
             readonly kind: "enum";
             readonly label: "空处拖";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "box";
                 readonly label: "框";
@@ -2502,6 +2555,9 @@ export declare const TOOL_OPTIONS: {
             readonly stored: "orientation";
             readonly kind: "enum";
             readonly label: "朝向";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "axes";
                 readonly label: "坐标架";
@@ -2541,6 +2597,9 @@ export declare const TOOL_OPTIONS: {
         readonly pivot: {
             readonly kind: "enum";
             readonly label: "变换中心";
+            readonly control: {
+                readonly name: "icon_select";
+            };
             readonly values: readonly [{
                 readonly id: "object";
                 readonly label: "物体";

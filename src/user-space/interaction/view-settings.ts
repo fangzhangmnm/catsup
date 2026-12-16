@@ -23,8 +23,10 @@ import type { Workbench } from "../workbench/index.ts";
 import { LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
+import { ENGINE_PLAIN_LOOK, type LookShading } from "../../look/render-engine.ts";
 import type { LookPreset, PixelPreset } from "../../look/check.ts";
 import { ENVIRONMENTS, environmentFill, environmentName, skyName } from "../../look/environments.ts";
+import { RENDER_STRATEGIES, renderStrategyName } from "../../look/render-strategies.ts";
 import { THEMES, themeName, themeOf } from "../../look/themes.ts";
 import type { StoredPixel } from "../../look/stored.ts";
 import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook } from "../../look/stored.ts";
@@ -60,10 +62,10 @@ const CURVE_STEPS = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.5, 2] as const;
 const curveLabel = (g: number): string => g === 1 ? "1（不动）" : `${g}（${g < 1 ? "提亮暗部" : "压暗"}）`;
 const curveHint = (g: number): string => `二值屏的阈值 ≈ ${Math.pow(0.5, 1 / g).toFixed(2)}（亮度低于它的点亮成墨）`;
 const NAME_KEY = "presetName", SHOW_TEXTURES_KEY = "showTextures", DEVICE_KEY = "device", DITHER_KEY = "dither", BLOCK_KEY = "block:", AXIS_KEY = "axis:", MINE_TAB = "mine";
-/** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值，一个值一档，标签写「是什么（哪几个画风用它）」。 */
-type AxisId = "lighting" | "surface" | "environment" | "edges" | "edge_style";   // 色板 2026-12-15 搬到屏幕（屏幕填的一块，BLOCK_FIELDS）
+/** 前一半能单独换的几条轴（2026-12-10；user：「轴永远都可以编辑」）：每条一格，几档 = 入口树里出现过的值（面的着色 = 渲染策略的表里的），一个值一档，标签写「是什么（哪几个画风用它）」。 */
+type AxisId = "light" | "shading" | "surface" | "environment" | "edges" | "edge_style";   // 色板 2026-12-15 搬到屏幕（屏幕填的一块，BLOCK_FIELDS）
 const AXES: readonly { readonly id: AxisId; readonly label: string }[] = [
-  { id: "lighting", label: "光照" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "edges", label: "画哪些边" }, { id: "edge_style", label: "怎么画线" },
+  { id: "light", label: "光源" }, { id: "shading", label: "面的着色" }, { id: "surface", label: "表面" }, { id: "environment", label: "环境" }, { id: "edges", label: "画哪些边" }, { id: "edge_style", label: "怎么画线" },
 ];
 /** 表面「显示贴图」是表面那条轴上的一个开关，自己一格（绘制工单第 34 刀）：表面那一格的几档不比它、换表面那一档时它不跟着变。 */
 const showTexturesOf = (l: FilledLook): boolean => l.surface.show_textures ?? true;
@@ -74,17 +76,29 @@ const axisValue = (l: FilledLook, a: AxisId): unknown => (a === "surface" ? surf
 const withAxis = (s: StoredLook, f: FilledLook, a: AxisId, v: unknown): StoredLook => (a === "surface" ? { ...s, surface: { ...(v as FilledLook["surface"]), show_textures: showTexturesOf(f) } }
   : a === "edges" || a === "edge_style" ? { ...s, line: { ...f.line, [a]: v } } as StoredLook : { ...s, [a]: v } as StoredLook);
 /** 画风模板填的几格给人看的名字。 */
-const SLOT_LABEL: Readonly<Record<string, string>> = { lighting: "光照", surface: "表面", environment: "环境", line: "线", marks: "选中的那一套", color: "抖动", device: "模拟屏幕", environment_preset: "环境预设", theme_preset: "主题色", panel_palette: "配色",
+const SLOT_LABEL: Readonly<Record<string, string>> = { light: "光源", surface: "表面", environment: "环境", shading: "面的着色", line: "线", marks: "选中的那一套", color: "抖动", device: "模拟屏幕", environment_preset: "环境预设", render_strategy: "渲染策略", theme_preset: "主题色", panel_palette: "配色",
   ...Object.fromEntries(BLOCK_FIELDS.map((f) => [f.block, f.label])) };
 const RESET_TEMPLATE = "look.followTemplate";
 const SHOW_TEXTURES_DEF: OptionDef = { kind: "bool", label: "显示贴图", def: true, scope: "doc" };
 /** 画哪些边的四档（美术的说法；user 12-14 pinned）。 */
 const EDGES_SAID: Readonly<Record<FilledLook["line"]["edges"], string>> = { none: "不画", silhouette: "轮廓", silhouette_structure: "轮廓 + 结构线", wireframe: "线框" };
+/** 面的着色的说法（四档的叫法 = 用语规范 G25、G26；固定管线光照后面写是哪一种平滑明暗）。 */
+function shadingSaid(v: LookShading): string {
+  switch (v.kind) {
+    case "shadeless": return "无明暗";
+    case "quantized": return `分阶光照 ${v.bands} 阶`;
+    case "fixed_function": return v.falloff === "two_sided" ? "固定管线光照 · 两面一样亮" : `固定管线光照 · 强度 ${v.contrast}、影子 ${v.shadow_tint}`;
+    case "standard": return "全量渲染";
+    case "rim": return "轮廓光";
+  }
+}
 /** 一条轴上一个值的说法（只说是哪一种；同一种的几个值靠后面的画风名分开）。 */
 function axisSaid(a: AxisId, v: unknown): string {
   const x = v as Record<string, unknown> | null;
   switch (a) {
-    case "lighting": { const k = x!.kind; return k === "unlit" ? "不打光" : k === "headlight" ? "平光（跟相机）" : k === "quantized" ? `色阶 ${String(x!.bands)} 阶` : k === "rim" ? "轮廓光" : "全量"; }
+    case "light": return x!.kind === "sun" ? "天里的太阳" : x!.follow_camera !== true ? `钉在世界里的灯 ${String(x!.azimuth_deg)}° / ${String(x!.elevation_deg)}°`
+      : sameValue(v, ENGINE_PLAIN_LOOK.light) ? "跟相机的灯" : `跟相机的灯 ${String(x!.azimuth_deg)}° / ${String(x!.elevation_deg)}°`;
+    case "shading": return shadingSaid(v as LookShading);
     case "surface": { const k = x!.kind; return k === "model" ? "照模型" : k === "part" ? "一件一色" : "覆盖成一种材质"; }
     case "environment": {   // 叫具体的名字（user 12-15「环境为什么都叫覆盖。而是应该叫具体的名字，比如像素云海之类的」）：和哪个环境预设一样 = 它的名字；不然有天 = 天的名字，没天 = 纯色
       if (x!.kind === "document") return "照文档";
@@ -101,7 +115,9 @@ function axisSaid(a: AxisId, v: unknown): string {
 function axisChoices(a: AxisId): readonly { readonly id: string; readonly label: string; readonly value: unknown }[] {
   if (a === "edges") return (Object.keys(EDGES_SAID) as FilledLook["line"]["edges"][]).map((e) => ({ id: e, value: e, label: EDGES_SAID[e] }));   // 四档固定（user 12-14 pinned），不从画风预设里收
   const seen = new Map<string, { value: unknown; names: string[] }>();
-  for (const leaf of lookLeaves()) { const v = axisValue(fillTemplate(leaf.look).filled, a), k = JSON.stringify(v); const e = seen.get(k); if (e) e.names.push(leaf.name); else seen.set(k, { value: v, names: [leaf.name] }); }
+  const add = (v: unknown, name: string): void => { const k = JSON.stringify(v), e = seen.get(k); if (e) e.names.push(name); else seen.set(k, { value: v, names: [name] }); };
+  if (a === "shading") for (const r of RENDER_STRATEGIES) add(r.fill.shading, r.name);   // 面的着色从渲染策略的表里收（没有画风点名的几个也选得到），括号里是渲染策略的名字
+  else for (const leaf of lookLeaves()) add(axisValue(fillTemplate(leaf.look).filled, a), leaf.name);
   return [...seen.values()].map((e, i) => ({ id: `v${i}`, value: e.value, label: `${axisSaid(a, e.value)}（${e.names.slice(0, 2).join("、")}${e.names.length > 2 ? " 等" : ""}）` }));
 }
 /** 设备填的一块那一格下拉里的第一档：不写自己的值、跟设备。 */
@@ -109,7 +125,7 @@ const FOLLOW = "follow";
 const RESET_DEVICE = "look.followDevice";
 /** 每一节标题行上预设下拉里的几项（2026-12-15）。 */
 const ENV_PICK = "env.pick:", ENV_FOLLOW = "env.follow", RESET_ENV = "env.reset", THEME_PICK = "theme.pick:", THEME_FOLLOW = "theme.follow", RESET_THEME = "theme.reset",
-  RENDER_FOLLOW = "render.follow", RESET_RENDER = "render.reset", SECTION_CUSTOM = "section.custom";
+  RENDER_PICK = "render.pick:", RENDER_FOLLOW = "render.follow", RESET_RENDER = "render.reset", SECTION_CUSTOM = "section.custom";
 /** 模板的名字（「无」那一台叫「不用模板」）。 */
 const templateName = (id: string): string => (id === "none" ? "不模拟" : deviceName(id));
 /** 画风选择器的钮面：现在的画风不是哪一份现成的。 */
@@ -232,26 +248,27 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return headerPicker("device", over.length ? CUSTOM : name, known && !over.length ? `${DEVICE_PICK}${now.device}` : null, tree,
       over.length ? why : known ? DEVICES.find((d) => d.id === now.device)!.note : "这个程序不认识的模拟屏幕（跟屏幕的几块照「不模拟」画）");
   }
-  /** 环境：环境预设。管光照、环境两格（另外推荐一套选中色，归主题色那一节）。 */
-  const ENV_CELLS = ["lighting", "environment"] as const;
+  /** 环境：环境预设。管光源、环境两格（另外推荐一套选中色，归主题色那一节）。 */
+  const ENV_CELLS = ["light", "environment"] as const;
   function envPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
     const t = templateOf(stored), byTemplate = t?.look.environment_preset, own = stored.environment_preset, over = ownCells(stored, ENV_CELLS), use = own ?? byTemplate;
     const follow: InteractionPickerNode = { id: ENV_FOLLOW, label: byTemplate !== undefined ? `跟画风（${environmentName(byTemplate)}）` : "跟画风（不用环境预设）", hint: "不写自己的：照画风点名的，画风改了跟着变" };
     const tree: InteractionPickerNode[] = [follow, ...ENVIRONMENTS.map((e) => ({ id: `${ENV_PICK}${e.id}`, label: e.name, hint: e.note })),
       ...(own !== undefined && !ENVIRONMENTS.some((e) => e.id === own) ? [{ id: `${ENV_PICK}${own}`, label: own, disabled: "这个程序不认识的环境预设" }] : [])];
     const name = use !== undefined ? environmentName(use) : "不用环境预设", why = `照「${name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}`;
-    if (over.length) tree.unshift(customNode(why), { id: RESET_ENV, label: `都跟「${name}」`, hint: "光照、环境去掉自己的值，重新跟环境预设" });
+    if (over.length) tree.unshift(customNode(why), { id: RESET_ENV, label: `都跟「${name}」`, hint: "光源、环境去掉自己的值，重新跟环境预设" });
     return headerPicker("environment_preset", over.length ? CUSTOM : name, over.length ? null : own !== undefined ? `${ENV_PICK}${own}` : ENV_FOLLOW, tree, over.length ? why : name);
   }
-  /** 渲染：还没有渲染预设（第一版只有「跟画风 / 自定义」，user 12-15）；管表面、线、抖动。 */
-  const RENDER_CELLS = ["surface", "line", "color"] as const;
+  /** 渲染：渲染策略（src/look/render-strategies.ts；2026-12-16，第 82 件）。管面的着色、线两格。这一节里的表面、显示贴图、抖动还由画风自己填（第 84、88 件搬走），改了它们是画风那一格变「自定义」。 */
+  const RENDER_CELLS = ["shading", "line"] as const;
   function renderPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
-    const t = templateOf(stored), over = ownCells(stored, RENDER_CELLS);
-    if (!t) return headerPicker("render", CUSTOM, null, [customNode("这一份不跟画风模板：表面、线、抖动都是文件里写的")], "这一份不跟画风模板");
-    const why = `照「${t.name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}`;
-    const tree: InteractionPickerNode[] = over.length ? [customNode(why), { id: RESET_RENDER, label: `都跟画风「${t.name}」`, hint: "表面、线、抖动去掉自己的值，重新跟画风" }]
-      : [{ id: RENDER_FOLLOW, label: `跟画风（${t.name}）`, hint: "表面、线、抖动照画风写的" }];
-    return headerPicker("render", over.length ? CUSTOM : `跟画风（${t.name}）`, over.length ? null : RENDER_FOLLOW, tree, over.length ? why : "表面、线、抖动照画风写的");
+    const t = templateOf(stored), byTemplate = t?.look.render_strategy, own = stored.render_strategy, over = ownCells(stored, RENDER_CELLS), use = own ?? byTemplate;
+    const follow: InteractionPickerNode = { id: RENDER_FOLLOW, label: byTemplate !== undefined ? `跟画风（${renderStrategyName(byTemplate)}）` : "跟画风（不用渲染策略）", hint: "不写自己的：照画风点名的，画风改了跟着变" };
+    const tree: InteractionPickerNode[] = [follow, ...RENDER_STRATEGIES.map((r) => ({ id: `${RENDER_PICK}${r.id}`, label: r.name, hint: r.note })),
+      ...(own !== undefined && !RENDER_STRATEGIES.some((r) => r.id === own) ? [{ id: `${RENDER_PICK}${own}`, label: own, disabled: "这个程序不认识的渲染策略" }] : [])];
+    const name = use !== undefined ? renderStrategyName(use) : "不用渲染策略", why = `照「${name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}`;
+    if (over.length) tree.unshift(customNode(why), { id: RESET_RENDER, label: `都跟「${name}」`, hint: "面的着色、线去掉自己的值，重新跟渲染策略" });
+    return headerPicker("render_strategy", over.length ? CUSTOM : name, over.length ? null : own !== undefined ? `${RENDER_PICK}${own}` : RENDER_FOLLOW, tree, over.length ? why : name);
   }
   /** 主题色：主题色预设（选中的那一套）。没点名 = 跟环境推荐的那一套（user 12-15「主题色跟画风然后环境里面有自己的默认主题色」）。 */
   function themePicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
@@ -285,7 +302,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.map(said).filter(Boolean))].join(" · ") } };
   }
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
-   *  常露 = 画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光照 环境）、渲染（叠加层 表面 显示贴图 抖动｜▸线）、
+   *  常露 = 画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光源 环境）、渲染（叠加层 面的着色 表面 显示贴图 抖动｜▸线）、
    *  屏幕（分辨率 全屏｜▸颜色：几档 色板｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、调色（色阶量化曲线）、主题色（本机的选中色）、存成我的。抽屉 = 能折的小话题。
    *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
   /** 配色（反射屏才有）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
@@ -359,16 +376,16 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const out: InteractionSection[] = [lookPicker(stored)];
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
-    // 环境：环境预设 → 光照、环境
-    out.push(folded("environment", "环境", [axis("lighting"), axis("environment")], { picker: envPicker(stored) }));
-    // 渲染：表面、显示贴图、抖动（怎么画；user 12-15「抖动确实不是屏幕管的，屏幕只管能画什么，不管怎么画」）｜▸线。叠加层是视图的开关，不归预设。
+    // 环境：环境预设 → 光源、环境
+    out.push(folded("environment", "环境", [axis("light"), axis("environment")], { picker: envPicker(stored) }));
+    // 渲染：渲染策略 → 面的着色、线；另外画风自己填的表面、显示贴图、抖动（怎么画；user 12-15「抖动确实不是屏幕管的，屏幕只管能画什么，不管怎么画」）｜▸线。叠加层是视图的开关，不归预设。
     const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
     const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
     const es = now.line.edge_style;
     const lineColor: InteractionSection["fields"] = es.kind === "line_art" && now.line.edges !== "none"   // 线稿的颜色（2026-12-15）：轮廓和结构线一个颜色
       ? [{ group: VIEW_SETTINGS_GROUP, key: LINE_COLOR_KEY, def: { kind: "color", label: "线的颜色", def: es.color ?? LINE_ART_BEFORE_2_14, scope: "doc" } as OptionDef, value: es.color ?? LINE_ART_BEFORE_2_14 }] : [];
     const lineFields: InteractionSection["fields"] = [axis("edges"), axis("edge_style"), ...lineColor];
-    const renderFields = [showOverlays, axis("surface"), showTextures, ditherField(now)];
+    const renderFields = [showOverlays, axis("shading"), axis("surface"), showTextures, ditherField(now)];
     const render = folded("render", "渲染", [...renderFields, ...lineFields], { picker: renderPicker(stored) });
     out.push({ ...render, fields: render.fold!.open ? renderFields : [] });
     if (render.fold!.open) out.push({ ...folded("render-line", "线", lineFields), sub: true });
@@ -447,8 +464,15 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         setLook(o as unknown as StoredLook);
         say(id === THEME_FOLLOW ? "主题色：跟画风 / 环境" : th !== null ? `主题色：${themeName(th)}` : "主题色：去掉自己写的选中色"); return true;
       }
-      if (id === RESET_RENDER) { const o: Record<string, unknown> = { ...look() }; for (const k of RENDER_CELLS) delete o[k]; setLook(o as unknown as StoredLook); say("渲染：都跟画风"); return true; }
-      if (id === RENDER_FOLLOW || id === SECTION_CUSTOM || id.startsWith("device.group.")) return true;   // 已经是它 / 灰着 / 分类：点了不做事
+      if (id === RENDER_FOLLOW || id.startsWith(RENDER_PICK) || id === RESET_RENDER) {   // 渲染策略：面的着色、线都去掉自己的值；跟画风 = 名字也去掉；都跟 = 名字不动
+        const o: Record<string, unknown> = { ...look() }, rs = id.startsWith(RENDER_PICK) ? id.slice(RENDER_PICK.length) : null;
+        if (rs !== null && !RENDER_STRATEGIES.some((r) => r.id === rs)) return true;
+        for (const k of RENDER_CELLS) delete o[k];
+        if (id === RENDER_FOLLOW) delete o.render_strategy; else if (rs !== null) o.render_strategy = rs;
+        setLook(o as unknown as StoredLook);
+        say(id === RENDER_FOLLOW ? "渲染策略：跟画风" : rs !== null ? `渲染策略：${renderStrategyName(rs)}` : "渲染：都跟渲染策略"); return true;
+      }
+      if (id === SECTION_CUSTOM || id.startsWith("device.group.")) return true;   // 已经是它 / 灰着 / 分类：点了不做事
       if (id.startsWith(VIEW_SETTINGS_FOLD)) { const k = id.slice(VIEW_SETTINGS_FOLD.length); if (unfolded.has(k)) unfolded.delete(k); else unfolded.add(k); return true; }
       if (id.startsWith("look.group:") || id === "look.mine.none") return true;   // 小标题、「还没有」：点了不做事
       if (UNIT_ITEMS.some((u) => u.id === id)) { say(`${UNIT_ITEMS.find((u) => u.id === id)!.label}：${NOT_YET}`); return true; }

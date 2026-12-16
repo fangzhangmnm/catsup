@@ -1,6 +1,6 @@
 // scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱 + 一个没画过的小圆柱（露出画风自己的表面；修改器「按角度平滑」30°；平滑工单第 3 刀之前是 default_smooth_mode），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
-//   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[#模拟屏幕名][@full][=文件名] ...（#模拟屏幕名 = 选了画风之后再换一台模拟屏幕；@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层；LINE_EDGES=<画哪些边的一档> = 换那一格）
+//   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[#模拟屏幕名][@full][=文件名] ...（#模拟屏幕名 = 选了画风之后再换一台模拟屏幕；@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层；LINE_EDGES=<画哪些边的一档> = 换那一格；RENDER_STRATEGY=<渲染策略的名字>、ENVIRONMENT=<环境预设的名字> = 选了画风之后再换那一节的预设）
 // 下面是 probe-paint-49 原来的头：
 // scripts/probe-paint-49-shot.mts —— 无头看绘制工单第 49 刀：铸铜这类覆盖的表面也显示画（画是一层漆）、全量光照下的倒角、从实验室抄过来的三种画风。
 // created 2026-12-14 by Claude Opus 5.5（照 scripts/probe-paint-34-shot.mts 抄，只换了拍哪几张）。用法：node scripts/probe-paint-49-shot.mts <输出文件夹>
@@ -76,7 +76,8 @@ const { page, check, st, close } = await openShot(out, { viewport: { width: W, h
 const WIN = '.float-win[data-win="viewSettings"]';
 const pick = async (label: string, field = "look"): Promise<void> => {   // 画风是一棵带分类的树（界面零件库的分类下拉；0.9.3 起第一级是页签）：点开，一页一页找，收着的分类一个个展开，直到看见这一项
   await page.click(`${WIN} [data-field="${field}"] button`); await page.waitForTimeout(200);
-  const item = page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) });
+  const item = field === "look" || field === "device" ? page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) })
+    : page.getByText(label, { exact: true });   // 平铺的一列（环境、渲染策略）= 普通下拉
   const tabs = page.locator(".wbe-tree-select--tabs .wbe-tab"), pages = Math.max(1, await tabs.count());
   for (let t = 0; t < pages && (await item.count()) === 0; t++) {
     if (t > 0 || pages > 1) { await tabs.nth(t).click(); await page.waitForTimeout(120); }
@@ -86,7 +87,7 @@ const pick = async (label: string, field = "look"): Promise<void> => {   // 画�
       await closed.first().click(); await page.waitForTimeout(120);
     }
   }
-  check((await item.count()) > 0, `${field === "look" ? "画风" : "模拟屏幕"}「${label}」找到了`);
+  check((await item.count()) > 0, `${({ look: "画风", device: "模拟屏幕", render_strategy: "渲染策略", environment_preset: "环境预设" } as Record<string, string>)[field] ?? field}「${label}」找到了`);
   await item.first().click(); await page.waitForTimeout(600);
 };
 try {
@@ -109,6 +110,8 @@ try {
     await page.click(".gizmo-menu"); await page.waitForTimeout(300);
     await pick(label!); await page.waitForTimeout(600);
     if (screen) { await pick(screen, "device"); await page.waitForTimeout(600); }
+    if (process.env.ENVIRONMENT) { await pick(process.env.ENVIRONMENT, "environment_preset"); await page.waitForTimeout(600); }
+    if (process.env.RENDER_STRATEGY) { await pick(process.env.RENDER_STRATEGY, "render_strategy"); await page.waitForTimeout(600); }
     const fillOn = (await page.locator(`${WIN} [data-field="screenFill"]`).getAttribute("aria-pressed").catch(() => null)) === "true";
     if (process.env.NO_OVERLAYS && !(await page.locator(`${WIN} [data-field="overlays"]`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(300); }
     if (process.env.NO_OVERLAYS && (await page.locator(`${WIN} [data-field="overlays"]`).getAttribute("aria-pressed")) === "true") { await page.click(`${WIN} [data-field="overlays"]`); await page.waitForTimeout(400); }   // NO_OVERLAYS=1 = 关掉叠加层

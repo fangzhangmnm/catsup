@@ -21,3 +21,5 @@ export interface LineItem {
  * host 要已经在页面上（要量宽度）。
  */
 export declare function layoutLines(host: HTMLElement, items: readonly LineItem[], maxWidth: number, gap: number): void;
+/** 已经用 layoutLines 摆好的 items 现在还断在原来的地方吗（里面的字变了、宽度变了之后问）。原地量，不挪任何元素；断的地方变了才要再叫 layoutLines（它会挪元素）。 */
+export declare function linesStillFit(host: HTMLElement, items: readonly LineItem[], maxWidth: number, gap: number): boolean;

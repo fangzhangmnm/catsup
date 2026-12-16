@@ -1,4 +1,4 @@
-import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLighting, LookLine, LookMarks, LookPanel, LookSurface } from "./render-engine.ts";
+import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookLine, LookMarks, LookPanel, LookShading, LookSurface } from "./render-engine.ts";
 import { type DeviceFill, type DeviceShell } from "./devices.ts";
 /** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
 export type StoredPixel = {
@@ -47,15 +47,20 @@ export interface StoredTones {
 export interface StoredLook {
     /** 画风模板（入口树叶子的 id）。不写 = 没有模板：下面画风模板填的几格都得写。 */
     readonly preset?: string;
-    readonly lighting?: LookLighting;
+    /** 光源（环境那一节；look 子模块 2.20.0，和 shading 一起从 lighting 拆出来）。 */
+    readonly light?: LookLight;
+    /** 面的着色（渲染那一节；look 子模块 2.20.0）。没有预设可跟时也可以不写 = 引擎自己的那一份（2.19.0 以前存的没有这一格）；light 同。 */
+    readonly shading?: LookShading;
     readonly surface?: StoredSurface;
     readonly environment?: LookEnvironment;
     readonly line?: StoredLine;
     readonly marks?: LookMarks;
     /** 主题色预设（src/look/themes.ts 的 id；look 子模块 2.19.0）：写了 = 选中的那一套不写就跟它；文件和画风都没写 = 跟环境预设推荐的那一套。 */
     readonly theme_preset?: string;
-    /** 环境预设（src/look/environments.ts 的 id；look 子模块 2.12.0）：写了 = 光照、环境、选中的那一套这三格不写就跟它（文件写了的那一格是自己的）。画风模板可以写，文件也可以改写成别的。 */
+    /** 环境预设（src/look/environments.ts 的 id；look 子模块 2.12.0）：写了 = 光源、环境、选中的那一套这三格不写就跟它（文件写了的那一格是自己的）。画风模板可以写，文件也可以改写成别的。 */
     readonly environment_preset?: string;
+    /** 渲染策略（src/look/render-strategies.ts 的 id；look 子模块 2.20.0）：写了 = 面的着色、线这两格不写就跟它。画风模板点名，文件也可以改写成别的。 */
+    readonly render_strategy?: string;
     /** 颜色轴里画风自己的那一半：抖动（怎么画）。色板 2.19.0 搬到屏幕（下面的 palette）；老文件这一格里的 palette 读的时候不理、存的时候不写（lookGaps 说一句）。 */
     readonly color?: {
         readonly dither: LookColorAxis["dither"];
@@ -109,11 +114,11 @@ export declare const BACKLIT_2_3: {
     readonly black: 0.025;
 };
 /** 画风模板填的几格（文件里的键）。 */
-export declare const TEMPLATE_SLOTS: readonly ["lighting", "surface", "environment", "line", "marks", "color", "device", "environment_preset", "theme_preset"];
+export declare const TEMPLATE_SLOTS: readonly ["light", "surface", "environment", "shading", "line", "marks", "color", "device", "environment_preset", "render_strategy", "theme_preset"];
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
 /** 画风模板那几格都填上了的一份（屏幕的几块照旧可以不写）。 */
 export type FilledLook = StoredLook & {
-    readonly [K in Exclude<TemplateSlot, "environment_preset" | "theme_preset">]-?: NonNullable<StoredLook[K]>;
+    readonly [K in Exclude<TemplateSlot, "environment_preset" | "render_strategy" | "theme_preset">]-?: NonNullable<StoredLook[K]>;
 };
 /** 这一份画风里写了自己的值、不跟画风模板的是哪几格（没有模板 = 空：每一格都是它自己的）。子预设下面改过的格也算（屏幕的块、配色）：
  *  画风点名的子预设不再是原样了，画风就是「自定义」（user 12-15「换了子预设当然要变」）。 */
