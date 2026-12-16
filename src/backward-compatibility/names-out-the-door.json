@@ -63,7 +63,7 @@
     },
     "config": {
       "fields": [],
-      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "extrude_freeform", "extrude_hard_surface", "inset", "loop_cut", "move", "paint_eraser", "paint_pen", "pick", "preserve_uv", "proportional", "rotate", "scale", "select", "select_drag", "shrink", "snap", "soft_erase", "transform", "weld_erase"]
+      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "extrude_freeform", "extrude_hard_surface", "inset", "loop_cut", "move", "paint_bucket", "paint_eraser", "paint_pen", "pick", "preserve_uv", "proportional", "rotate", "scale", "select", "select_drag", "shrink", "snap", "soft_erase", "transform", "weld_erase"]
     },
     "copy": {
       "fields": ["orientation", "pivot"],
@@ -175,6 +175,10 @@
     },
     "overlays": {
       "fields": ["overlays"],
+      "tenants": []
+    },
+    "paint_bucket": {
+      "fields": ["delimit_sharp", "delimit_uv_seam", "range"],
       "tenants": []
     },
     "paint_eraser": {
