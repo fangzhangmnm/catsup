@@ -200,6 +200,8 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
 - user 的要求和原话的总账 = `ai-docs/20261116-foundation-requirements-ledger.md`；筑基的设计 = `ai-docs/20261123-derived-data-design.md`；欠着的 = `ai-docs/20261123-v2-debt-ledger.md`（每砍一样、每用一处省事的写法当场加一行）；大刀的施工单 = `ai-docs/20261121-big-knife-workorder.md`（开头写着哪几刀是走过又退回来的、不许照做）。11-27 以前的几张图（`ai-docs/old-big-pictures/20261127-code-and-design-map.svg`、`ai-docs/old-big-pictures/20261125-where-we-are-now.svg`、`ai-docs/old-big-pictures/20261123-where-we-are-now.svg`）旧了，以大局图为准。
 - 改了层与层的接法（谁听谁、谁读谁、一样东西挂在哪）= 同一个提交更新大局图的脚本和相关的设计页。
 
+- **开着的一步上的参与者**（绘制返工工单 `ai-docs/20261216-paint-rework-workorder.md` 第 1 刀，2026-12-16，Claude Fable 5.2；user 12-16：「让钟来管」「甚至只用一个口就是登记一个参与者」；做出来的样子 = 工单第七节）：跟着一步走、又不是真相的东西（开着的一笔这一类）登记在撤销核心里开着的那一步上，不放在命令里、不放在哪一家系统的角落里。合同 = `src/document-model/undo/core.ts` 的 `StepParticipant`（不交记录；立了记号、回到记号、落定之前问收尾、离开名册时被叫；自己报看得见的变了）。**系统层的命令要跨几条命令留着一样不是真相的东西 = `ctx.participants.register(p)` 登记、下一条 `ctx.participants.get(名字)` 要回来**；不是命令的读法（显示）= `document.stepParticipant(名字)`。没收尾就落定 = 整步取消、`commitGesture` 抛 `UnfinishedParticipantError`。发布分两栏：`document.onChanges` 只看真相（派生数据听这个）；`document.onVisibleChanges` 真相变了、参与者报了都叫（显示听这个，第 3 刀接）。工单别的刀还没做：画的包装、`paint.stroke`、画笔工具照旧是这一条上面写的样子。
+
 ## 二、大局图：四层（做任何事之前先对上自己在哪一层）
 
 user 2026-11-29：「要理解元婴 派生数据 小库 系统 用户态 的关系」。2026-11-28：「derived data读元婴，然后和元婴是一个地基，然后不同的系统读他们，订阅。然后最上面一层是用户，手势，编辑器状态机之类的」。2026-11-29：「元婴和派生数据是数据基座」「元婴里面是有一个顺序的，下面不知道上面，然后文件库，壳都和元婴没关系，放在别的地方」。

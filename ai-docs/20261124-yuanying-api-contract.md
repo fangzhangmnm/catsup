@@ -444,3 +444,11 @@ user 2026-11-30 定：「2 说的是 挂在每条指令之后 现在决定这个
 - 现在交了的只有画的包装（格式 `ora`）：`spec` = `{ width, height }`；`edit` = `{ op: "resize", … }` / `{ op: "land", … }`（词在 `src/paint-blob/painting.ts` 的文件头）。
 - `document.asset` 模块 1.1.0 → 1.2.0。
 
+## 追记 2026-12-16（绘制返工工单第 1 刀，Claude Fable 5.2；user 12-16：「让钟来管」「加一个口同意」「catsup 绘制返工第一刀 做」）：开着的一步上的参与者
+
+- `registerStepParticipant(p)`：向开着的这一步登记一个不交记录的参与者（合同 = `src/document-model/undo` 的 `StepParticipant`：`name`、`records: false`、`marked(k)`、`rewound(k)`、`unfinished()`、`left(why)`、`visibleChanges()`）。它不是真相：不进历史、撤销重做看不到。这一步结束、或者回到登记它之前的记号时离开名册。
+- `stepParticipant(name)`：照名字查开着的这一步的名册。读。
+- `markGesture()`：不跑命令，立一个记号。只给 API 登记处用（命令碰过参与者之后）。
+- `onVisibleChanges(fn)`：一次发布里真相变了、或者有参与者报了看得见的变化，就叫一次，交 `{ why, truth, participants }`。给显示用；`onChanges` 照旧只看真相。
+- `commitGesture()`：有参与者没收尾 = 这一步不落定、整步取消，抛 `UnfinishedParticipantError`。
+- 做出来的样子 = `20261216-paint-rework-workorder.md` 第七节。
