@@ -4,6 +4,8 @@
 
 > **2026-12-16 晚改正（Claude Opus 5.5）**：视场角归画风、相机跟着动，下面说「归相机」的作废。PSP 的推荐值改成 35°，下面拿 45° 当 PSP 标准、「调好的构图原样能用」的几句作废（user：「PSP不应该将错就错」）：两张天接进来之后在 35° 下重新看构图。
 
+> **2026-12-16 三张都接进来了（v0.23.248，Claude Opus 5.5；user：「catsup psp三张壁纸收进来」）**：环境预设「柔光」一页 = 葱绿之歌 `soft_leek_green`、冰蓝之光 `soft_ice_blue`、苍白之血 `soft_pale_blood`（实验室 `pale_blood_hide_pale`「白皮的地」；两版地面里选这一版是 AI 照愿望单第 51 件的推荐定的，另一版 = 龟裂的地 `pale_blood_hide_crack`）。图案大小照相机的视场角（视口 = 屏），`visibleFovY`、`fovStep` 删了。PSP 画风下 35° 和实验室 35° 的图比过，对得上。PSP 画风缺省的环境没改。网格色、选中色是 tentative。天只当背景，不给模型打光。下面第二节是接之前的样子。
+
 ## 一、先做这件：视场角不跟窗口变〔2026-12-16 做了，Claude Opus 5.5：视口 = 屏（`src/minccino/screen-layout.ts`），裁剪那一段没了；视场角照旧归相机，PSP 竖直 45°，和实验室一样。下面是做之前的样子〕
 
 - **毛病**：`src/minccino/providers/three/render3.ts` 的 `renderStyled` 把整张画布当视口，固定屏用 `setViewOffset`（`toLow`）从中间裁一块。相机的 `fov_y`（默认 50°）是整张画布的，屏里看到的角度跟着窗口大小、整数倍、壳变。照公式算，PSP 在 1920×1080、2560×1440、1280×720 三种窗口里都约 39°（没实测）。所有固定屏都这样，模型也一起被放大。
