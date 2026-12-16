@@ -84,8 +84,8 @@
 | **一、这一批：乌龟的疼点** | | | UX 表第 123–129 件 |
 | 58 | **做了（2026-12-15，Claude Fable 5.2；做出来的样子 = 第四十五节）。** **三维收画画内核 v0.15.0。** 存出来的画是 ORA 4；图层页认得「读不了的节点」那一行；画的包装里走图层树的几处不把它当图层。没有显卡接口时存画 = 明写占位那一项、说一句，不许因此存不上【AI 提的】 | — | 老表第 38、39 行；画画仓 `20261214-ora4-workorder.md` 第五节 |
 | 59 | **大笔刷不慢。** user 12-15：「是low hanging fruit的话值得这一个礼拜做」。**做了（2026-12-15，v0.23.197，第四十三节）** | — | UX 123 |
-| 82* | **往画里送数据的协议整改（Fable 系统层的活，user 专门开）。** 一大串数（一笔的 coverage、搬 texel 的表）过 `document.asset.edit_blob` 现在是普通 JSON 数组，逐个查、逐个抄，约占大笔一帧 CPU 那一半的一半；还一直留在撤销历史里。交接 = `ai-docs/20261215-handoff-blob-edit-protocol.md`。牵到元婴的口，要 user 批 | — | user 12-15「给我加一刀……我会专门整改」 |
-| 83* | **大笔刷跟手。** 第 59 刀之后 user 12-15：「感觉还是比较慢」。三样：尾巴少重算；每个 texel 的空间位置存下来（派生数据，要 user 批）；「哪些 texel、各吃多少」搬到显卡上。先在 iPad 上量显卡那一半 | 82 | UX 123；user 12-15「等我回来我们做234」 |
+| 82* | **往画里送数据的协议整改（Fable 系统层的活）。协议 2026-12-15 和 user 谈定了，施工范围 = 下面「第 82 刀」一节；可以开工。** 一大串数（一笔的 coverage、搬 texel 的表）过 `document.asset.edit_blob` 现在是普通 JSON 数组，逐个查、逐个抄，约占大笔一帧 CPU 那一半的一半。改成：`edit` 照旧纯 JSON，大块的数走并行的参数 `buffers`（类型化数组）。这一刀不动手势和历史；历史那一半 = 手势工单 `ai-docs/20261215-gesture-record-workorder.md`（两刀）。交接（事实和量到的）= `ai-docs/20261215-handoff-blob-edit-protocol.md` | — | user 12-15「给我加一刀……我会专门整改」；谈的经过 = talks `20261215-blob-edit-protocol-and-gesture-record.md` |
+| 83* | **大笔刷跟手。** 第 59 刀之后 user 12-15：「感觉还是比较慢」。三样：尾巴少重算；每个 texel 的空间位置存下来（派生数据，要 user 批）；「哪些 texel、各吃多少」搬到显卡上。先在 iPad 上量显卡那一半 | 82；第 3 样（搬到显卡上）另等手势工单第 2 刀 | UX 123；user 12-15「等我回来我们做234」 |
 | 84 | 〔**做了** 2026-12-15，做出来的样子在页末〕**油漆桶停在哪；右键「连着的一片」（user 12-15 定，设计 = 下面「第 84 刀」）。** 油漆桶第二档改叫「连着的一片」，下面一行「停在：棱 ｜ UV 接缝」，两格默认都开、碰到任何一种就停；三档都越过 auxiliary 边，「这一张面」带上被桥拆开的几块。右键「选择」一栏加「连着的一片」= 和油漆桶默认填的同一片；双击面照旧选面环 | 65 | talks `20261215-bucket-stop-edges-and-auxiliary.md` |
 | 60 | 〔**做了** 2026-12-15，v0.23.196、v0.23.199，第四十二节〕**吸管从快捷按键面板拿掉，放进左栏。** 键不变；吸完回上一个工具（user 12-15 改的，原来写的是回画笔）。user 12-15：「吸管 做」 | — | UX 125 |
 | 61 | **背景那一行；背景的眼睛关掉 = 没画的地方是洞（alpha cutout）。** 不另立材质设置。这之前存的画没有背景 = 读成不显示，人手动点开一次眼睛，不弹框、不替人开（user 12-15：「接受，现在还没锁模板，而且以后变成可以设置材质的时候也许又会回来」）。打洞要管到每一遍画面的几何：三条面 shader、像素描边读的深度、法线小图（`screen-pixel.ts` 的 `normalMat`）、AO 的深度（`ao-bake.ts` 的 `depthOnly`）、缩略图。洞上照样能落笔 | 58 | 老表第 35 行；UX 126 |
@@ -116,6 +116,29 @@
 | 81 | 〔画画仓〕内核的插件制度 | — | 老表第 48 行 |
 
 58、59、60、65 都做了（2026-12-15）；现在能开：61、63、78（都等的是 58）。59 动 `systems/paint/commands.ts`，58 动画的包装，65 动新工具，文件不撞。**不占刀、各自开一个纪元的**：套索、看 UV 和 image 的小窗（第五节第 9 条）、硬表面（`20261210-hard-surface-return-survey.md`）。
+
+**第 82 刀：往画里送数据的协议（user 2026-12-15 逐条定；Claude Fable 5.2 记，设计会话没施工；原话和每一轮 = `talks/20261215-blob-edit-protocol-and-gesture-record.md`）**
+- **一句话**：`document.asset.edit_blob` 的 `edit` 照旧是纯 JSON，只写小的、结构化的那一半；大块的数走一个并行的、可以省的参数 `buffers`（名字 → 类型化数组的字典），`edit` 照名字用它。和文件里「主 JSON + `geometry.safetensors`」同一个分法，和 12-13 加的 `read` 同一种加法：元婴多转手一样，照旧不看。user：「大块的数单列一个并行的参数，edit 照旧是纯 JSON。 可以」「buffers是不是比较好」「buffer必须是类型化的」。
+- **元婴要动的（user 批了）**：
+  - 命令参数里的数的数组加第四种 `Float32Array`（`src/document-model/undo/json.ts` 的 `Numbers`、`isNumbers`；抄、比都跟上）。user：「必须的，不要浪费空间」。
+  - `edit_blob` 多一个可以省的 `buffers`；程序自己查（是一个字典、每个值是那四种类型化数组之一，不是 = 拒），原样递给内容对象；`BlobInside.edit` 多收一样（没给 = 空的）。内容对象只许读、只在这一次调用里用、不留引用（和 `read` 同一条规矩）。
+  - 手势记参数时类型化数组照旧整块抄一次（现成的 `copyArgs`）；这一份归手势。
+- **API 登记处**：参数的 schema 加一种 `buffers` = 名字 → 类型化数组的字典，只看是不是那四种，不看里面的数（里面的数归内容对象查，同 `edit` 的「handed unread」）；普通的数的清单不收。`numbers` 的 `of` 加 `"f32"`。〔schema 多一种是这一刀施工时才定的写法，做完披露；`document.asset` 升 minor = 2.2.0，`paint` 模块的命令签名不变、不升；API 总的号照升号的脚本说的办，报一声。〕
+- **画的包装的词（`src/paint-blob/painting.ts`，文件头跟着改）**：
+  - 稀疏的一批 texel 的地址一律 = (x, y) 两个一行的 `Int32Array`（画布坐标）。不用「y × 画布宽 + x」的一维序号过口：一笔当中画布可以长大，长大之后同一个 texel 的序号就变了；两头手上本来就是 (x, y)。一维序号只留在画的包装交给内核的 `warpByTable` 的那一步里面。整张画布的一张图（`ofTexel`）照行排，不算稀疏的一批。
+  - `land`：`edit = { op: "land", layer, color, erase, pen }`，`buffers = { texels: Int32Array（两个一行）, coverage: Float32Array（一个 texel 一个，0–1，这一笔到现在为止的总数） }`。没提到的 texel = 不变。一段一条，不照 256 分块（分块是画的包装里面图块的事）。
+  - `warp`（同一份画）：`edit = { op: "warp", filter }`，`buffers = { dst: Int32Array（两个一行）, src: Float64Array（两个一行）, ofRow: Int32Array, clear: Int32Array（两个一行）, ofTexel: Int32Array（宽 × 高，照行排） }`。
+  - `warp`（从另一份画）：`edit = { op: "warp", filter, from: { read, layers } }`，`buffers = { dst, src }`。
+  - 只收类型化数组，种类要对；多出来的名字、少了的名字、长度对不上 = 抛。范围的检查（texel 在不在画布里、coverage 在不在 0–1）折进并进去的那一个循环，不另走一遍；抛了 = 一个字节都没写（照旧）。
+  - 图层的四种改法、`resize` 不动（没有大块的数）。
+- **绘制系统**：
+  - `land`（`src/systems/paint/commands.ts`）：不分块、不摊成矩形；`cells` 原样当 `texels` 交。**只交涨了的 texel**（算新的总数之前已经读了原来攒了多少：新的总数比原来大的才交；结果逐字节一样）。交回的「落下去看得见的 texel 有几个」照旧数全部碰到的。
+  - 搬 texel（`remap.ts`）：几列直接写成类型化数组，不再乘成一维序号。
+  - 油漆桶（`fill.ts`）：照旧走 `land`，交一列全是 1 的 `Float32Array`；不另开「整批同一个数」的写法（user：「可以」：一种写法、一条路）。
+- **CPU 这条路不学显卡排成整块**（user：「好，同意」）：三维一张 face 一个 chart，一笔碰到的 texel 在画布上是散的，整块排满要为空的地方付钱。显卡版（第 83 刀第 3 样）过口的是显卡上的一张图，到时候在 `buffers` 旁边加一种，是加法；`land` 结构化的那一半和「交总数、留大的」的语义两条路共用。
+- **验收**：画出来逐字节不变——`test/paint-11-paint-system`、`paint-16-remap`、`paint-23-stroke-gesture`、`paint-28-across`、`paint-32-layers`、叫 `paint.fill` 的测试；`test/paint-28-across.test.ts` 是唯一直接用 JSON 数组叫 `land` / `warp` 的地方，改成类型化数组。红线测试 `test/document-model-bad-args.test.ts` 要认得新的 schema。交接文档第四节的量法可以再量一次、报数，不设门槛。
+- **跟着改的文档**：`ai-docs/golden/绘制子系统.svg`（改 `.gen.py`）、`ai-docs/20261026-pipelines.md` 的 `paint.stroke` 一节、元婴的契约页、`api/commands.md`（重新生成）、三维仓 `CLAUDE.md`「写像素只有一条路」那一条。
+- **这一刀不做的**：历史里留什么（手势工单）；画的包装退回记号的那本账（每条 `land` 记着盖掉的原来的数，一笔开着时随段数涨；留给第 83 刀第 1 样「尾巴少重算」一起看，做完这一刀在欠账表加一行）。做完之后历史里留的东西和现在同一个量级，手势工单第 2 刀做完才拿掉。
 
 **第 84 刀：油漆桶停在哪；右键「连着的一片」（user 2026-12-15 定；Claude Fable 5.2 记，设计会话没施工）**
 - **不立「面的组」这个概念，也不给「分界」立官方词。** 三样标记各管各的：`sharp_edge` / `smooth` = 明暗断不断（拟合曲面、起形）；`auxiliary` = 这条边在宿主里存不存在；`uv_seam` = UV 剪不剪开。「整张皮是一片」只是油漆桶的一次走法，不存数据。user：「选项叫什么 不定义官方词，就说清楚」。
