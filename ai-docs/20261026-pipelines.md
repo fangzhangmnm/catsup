@@ -2068,6 +2068,7 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 | `paint.addImage` | 命令（经 APIRegistry）→ 绘制系统 → 文件模型 API 加列 → `auto_uv.unwrap_pack`（上面「铺」的那条路，整份）→ 问「每一格归谁」要这一列占着的范围 → 文件模型 API 加图、`document.asset.createBlob`（画的包装新建一张空白的画）、写 `image_mapping` | `uv`（照哪一列；不给 = 已有的头一列 / 新建）；`method`、`density`（原样递给 `uv.layout`） |
 | `paint.stroke` | 命令 → 绘制系统：读 `image_mapping` 的那一行 →（笔尖碰到没有位置的面）`auto_uv.unwrap_pack` 点名：这些 face 要位置 →（要的话）`document.asset.editBlob` 画布长大、清新面落到的格 → 「每一格归谁」+ 小库 `tip-coverage` → `document.asset.editBlob` 落层 → 画的包装 → 画画内核的档口 | `brush.erase`（橡皮）、`brush.pixel`（像素笔）、`brush.accumulate`（max / over） |
 | `paint.fill`（2026-12-15，第 65 刀；油漆桶） | 命令 → 绘制系统 →（有没有位置的面）`auto_uv.unwrap_pack` 点名、清新面落到的格、画布长大（和 `paint.stroke` 同一份 `layFaces`、`growToUvMap`）→「每一格归谁」里归这几张 face 的格 → `document.asset.edit_blob` 落层 → 同上 | `faces`（哪一片由工具挑：`ToolCtx.faceRegion`）；找格 = 这一列占着的面积过一遍（整份，人按一下的事） |
+| `paint.hue_saturation`、`paint.color_balance`（2026-12-15，第 63 刀；图层行「…」里的调色弹窗） | 弹窗改一格 = 回到记号（退掉上一组值写的图块）→ 命令 → 绘制系统找到这一层、查范围 → `document.asset.edit_blob` 的 `filter`（纯 JSON，几个数，没有 `buffers`）→ 画的包装：开着的一笔先落层，逐个图块叫画画内核的滤镜，变了的图块才写 | 哪个滤镜、它的参数；碰多少 = 这一层有的图块全过一遍（随这一层的面积，整份，改一格一次）；留下来的 = 变了的图块的旧样子 |
 | 显示重拿这张图 | 元婴的账（这张图的字节写过）→ 绘制系统的图的像素的读法 → 画的包装 `picture()`（内核合成、读回变了的矩形）→ 显示入口 `texture()` → 渲染引擎只重传那一块 | 撤销、重做、画布长大 = 整张 |
 
 `paint.stroke` 每一步碰多少东西：

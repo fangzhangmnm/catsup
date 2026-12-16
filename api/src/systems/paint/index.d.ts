@@ -2,6 +2,7 @@ export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, I
 export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
 export { FILL_COMMANDS } from "./fill.ts";
+export { ADJUST_COMMANDS } from "./adjust.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS } from "./remap.ts";
@@ -424,6 +425,123 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly doc: "sRGB, each from 0 to 1.";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.hue_saturation", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer to change (its id, as paintLayers / paint.add_layer gave it).";
+    };
+    readonly hue: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "How far the hue turns, in whole degrees, -180 to 180. Default: 0 (no change).";
+    };
+    readonly saturation: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: `${string} -100 to 100. Default: 0 (no change).`;
+    };
+    readonly brightness: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: `${string} -100 to 100. Default: 0 (no change).`;
+    };
+    readonly contrast: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: `${string} -100 to 100. Default: 0 (no change).`;
+    };
+    readonly saturation_method: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "linear (every texel by the same factor) or vibrance (texels that are already saturated change less). Default: linear.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.color_balance", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer to change (its id, as paintLayers / paint.add_layer gave it).";
+    };
+    readonly shadows: {
+        readonly schema: {
+            readonly kind: "tuple";
+            readonly of: readonly [{
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }];
+        };
+        readonly optional: true;
+        readonly doc: `${string}: [cyan to red, magenta to green, yellow to blue], each -100 to 100. Default: [0, 0, 0] (no change).`;
+    };
+    readonly midtones: {
+        readonly schema: {
+            readonly kind: "tuple";
+            readonly of: readonly [{
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }];
+        };
+        readonly optional: true;
+        readonly doc: `${string}: [cyan to red, magenta to green, yellow to blue], each -100 to 100. Default: [0, 0, 0] (no change).`;
+    };
+    readonly highlights: {
+        readonly schema: {
+            readonly kind: "tuple";
+            readonly of: readonly [{
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }];
+        };
+        readonly optional: true;
+        readonly doc: `${string}: [cyan to red, magenta to green, yellow to blue], each -100 to 100. Default: [0, 0, 0] (no change).`;
+    };
 }>];
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。 */
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 63 刀）：多 paint.hue_saturation、paint.color_balance。 */
 export declare const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>>;

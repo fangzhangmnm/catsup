@@ -362,6 +362,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       pointedAt: () => wb.view.get(PAINT_LAYER, scene), setPointedAt: (at) => { wb.view.set(PAINT_LAYER, at, scene); },
       canvas: () => { const p = base.premise(PAINT_PEN), c = p?.consent; return p ? { why: p.why, consent: c ? { label: c.label, ...(c.icon ? { icon: c.icon } : {}) } : null } : null; },   // 画笔这一刻的前提：没有画布 = 放它的那一颗 consent 钮（「创建画布…」），点了和工具护栏上那一颗同一条路
       runCreateCanvas: () => { const c = base.premise(PAINT_PEN)?.consent; if (!c) return; actions.item({ id: TOOL_GUARD_CONSENT, label: c.label, ...(c.calls ? { calls: () => c.calls!() } : {}), ...(c.dialog ? { dialog: () => c.dialog!() } : {}), ...(c.lastStepEdit ? { lastStepEdit: () => c.lastStepEdit!() } : {}), ...(c.afterDone ? { afterDone: () => c.afterDone!() } : {}) }); stale = true; },
+      openDialog: (edit) => { openDialog(edit); stale = true; },
       unfolded: () => { stale = true; },
       step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
     [RESOURCES_LIST, openResourcesList({ carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);

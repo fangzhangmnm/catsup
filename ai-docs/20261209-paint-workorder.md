@@ -90,7 +90,7 @@
 | 60 | 〔**做了** 2026-12-15，v0.23.196、v0.23.199，第四十二节〕**吸管从快捷按键面板拿掉，放进左栏。** 键不变；吸完回上一个工具（user 12-15 改的，原来写的是回画笔）。user 12-15：「吸管 做」 | — | UX 125 |
 | 61 | **背景那一行；背景的眼睛关掉 = 没画的地方是洞（alpha cutout）。** 不另立材质设置。这之前存的画没有背景 = 读成不显示，人手动点开一次眼睛，不弹框、不替人开（user 12-15：「接受，现在还没锁模板，而且以后变成可以设置材质的时候也许又会回来」）。打洞要管到每一遍画面的几何：三条面 shader、像素描边读的深度、法线小图（`screen-pixel.ts` 的 `normalMat`）、AO 的深度（`ao-bake.ts` 的 `depthOnly`）、缩略图。洞上照样能落笔 | 58 | 老表第 35 行；UX 126 |
 | 62 | **打洞之后查白边** | 61 | 老表第 36 行 |
-| 63 | **调色第一批：色相 / 饱和度 / 亮度 / 对比、色彩平衡。** 图层页的「…」里进，用现成的弹窗（改一格重跑、确定一步、取消像没做过）。算法 = 内核现成的 `backend/filters`，画的包装加一个 `op`；白名单加 `getFilterKernel`（user 12-15 批） | 58 | UX 127 |
+| 63 | 〔**做了** 2026-12-15，做出来的样子在页末〕**调色第一批：色相 / 饱和度 / 亮度 / 对比、色彩平衡。** 图层页的「…」里进，用现成的弹窗（改一格重跑、确定一步、取消像没做过）。算法 = 内核现成的 `backend/filters`，画的包装加一个 `op`；白名单加 `getFilterKernel`（user 12-15 批） | 58 | UX 127 |
 | 64 | **按颜色拆图层。** `clusterColors`、`partitionByNearest`（user 12-15 批）、`explodeLeaf`；图层名 = 色名；先选拆几个、看色块和占比，再拆 | 63 | UX 127 |
 | 65 | 〔**做了** 2026-12-15，第四十四节〕**油漆桶 · 填图。** 点一下就填，没有选区、没有预览确认（user 12-15：「不要用weebpaint的别扭的油漆桶是套索，而就是油漆桶是immediate的」）。「把一批 face 的 texel 在一层上填成一个颜色」这一个函数走画的包装现成的 `land`（coverage 全是 1），不用内核的选区、不用加白名单 | — | 老表第 41 行 |
 | 66 | **面上的密度倍数：头和眼睛比身体细。** 选中面 + 右键，不做刷的（user 12-15：「赞……先把数据结构做好，而且说实话，用户主要也是这么弄，而不是刷」「局部密度 做」）。设计 = 下面「面的密度倍数」 | — | UX 129 |
@@ -1656,3 +1656,12 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **动了的测试**：`test/paint-28-across.test.ts` 直接叫 `warp` 的那一段改成 `buffers`，加了七条 `buffers` 样子不对 = 拒的用例；`test/document-model-bad-args.test.ts` 认 `buffers` 这一种 schema、垃圾里加了 `Float32Array`；`test/api-registry.test.ts` 的号。
 - **没做的**：交接文档第四节的 CPU profile 没有再量（工单写的是「可以再量」）。〔2026-12-15 晚量了，Claude Opus 5.5：半径 102 的笔一帧 105 → 58 ms，240 笔随机的逐字节一样；数和怎么跑 = 交接文档第四节。〕历史里留的数和以前同一个量级（手势工单的事）。画的包装退回记号的那本账一笔开着时随段数涨 = 欠账表加了一行，留给第 83 刀第 1 样。
 - **跑了**：类型检查 + `npm test` 全套 1186 过 0 红 7 待办（含红线守卫、画画内核那一套 713），在分支 `paint-82-buffers` 接在 `37aeb063`（v0.23.205）上的提交上；画出来逐字节不变由 `paint-11`、`paint-16`、`paint-23`、`paint-28`、`paint-32`、`paint-65-bucket` 把着。浏览器里没跑。
+
+## 第 63 刀做出来的样子（2026-12-15，Claude Opus 5.5；user：「catsup 63 调色：色相饱和亮度、色彩平衡 做 记得看新的大数协议，顺便看一下油漆桶是不是也走大数协议了」）
+
+- **界面**：图层页每一行的「…」多两项「色相 / 饱和度 / 亮度…」「色彩平衡…」，对着那一行开现成的弹窗：改一格从原来的样子重算、不叠加，确定 = 一步，取消像没做过。有哪几种、哪几格 = `src/user-space/interaction/lists/layer-adjust.ts`。− + 一下走 5，点数值打字能打到 1。没有做滑条（画画软件那边是带渐变的滑条）。
+- **命令**（`src/systems/paint/adjust.ts`，paint 模块 2.7.0）：`paint.hue_saturation { asset, semantic?, layer, hue, saturation, brightness, contrast, saturation_method }`、`paint.color_balance { asset, semantic?, layer, shadows, midtones, highlights }`（后三样各三个数），省掉的 = 不变，交回 `{ texels }`。
+- **画的包装多一种改法 `filter`**：`{ op: "filter", layer, filter, params }`，算法 = 画画内核的 `getFilterKernel`（白名单加了这一个名字）。只收一个 texel 只看自己旧值的滤镜（`TEXEL_FILTERS`）：马赛克、网点的格子照整块区域的左上角排，不能按图块算。空白的 texel 一个字节不动（整张一起算的话，调对比会往空白里写颜色）。
+- **第 82 刀的协议**：调色的参数只有几个数，全在 `edit` 的纯 JSON 里，没有 `buffers`。算的时候一个图块一个图块地过，不拷整张画布；撤销记的是变了的图块，最多这一层有的图块。
+- **油漆桶核过**：`paint.fill` 走的就是第 82 刀的 `land`——`texels` = (x, y) 两个一行的 `Int32Array`，`coverage` = 一列全是 1 的 `Float32Array`。
+- **跑的档**：类型检查 + `npm test` 全套，1194 过、0 红、8 待办（头一遍有 1 红 = 翻译层名单少登记一行，补了之后单跑过）；新测试 `test/paint-63-adjust.test.ts`（6 条，对照 = 拿内核滤镜整张重算）；无头浏览器点过一遍（`scripts/probe-paint-adjust-shot.mjs`）。iPad 上没跑。
