@@ -152,8 +152,8 @@ describe("绘制工单第 29 刀：全部重排压紧（paint.repack）", () => 
     let moved = 0;
     after.layers.forEach((L, layer) => {
       const B = before.layers[layer];
-      o.polygons.forEach((P, p) => {
-        const f = o.polygonFaces[p][0], Q = ob.polygons[ob.polygonFaces.findIndex((fs) => fs.includes(f))];
+      o.blockFaces.forEach((fs, p) => { const P = o.polygonOn(fs[0])!;
+        const f = o.blockFaces[p][0], Q = ob.polygonOn(ob.blockFaces[ob.blockFaces.findIndex((fs) => fs.includes(f))][0])!;
         const dx = P[0] - Q[0], dy = P[1] - Q[1];
         assert(Number.isInteger(dx) && Number.isInteger(dy), `面 ${f} 的位移是整数（${dx}, ${dy}）`);
         if (layer === 0 && (dx || dy)) moved++;

@@ -50,7 +50,7 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
   let cell: [number, number] | null = null, at: [number, number] | null = null;
   if (hit) { at = [0, 1].map((k) => hit.corners.reduce((s, c, i) => s + hit.weights[i] * uv[2 * c + k], 0)) as [number, number]; if (Number.isFinite(at[0]) && Number.isFinite(at[1])) cell = [Math.floor(at[0]), Math.floor(at[1])]; }
   const polygon = cell && cell[0] >= 0 && cell[1] >= 0 && cell[0] < owners.width && cell[1] < owners.height ? owners.owner[cell[1] * owners.width + cell[0]] : -1;
-  const sample = cell ? owners.samplePoint(cell[0], cell[1]) : null;
+  const sample = cell ? ((s) => (s ? [s.u, s.v] as const : null))(owners.samples(cell[0], cell[1])[0]) : null;
 
   const L = 520, H = 420, S = 7, M = 24, K = 300, W = L + 2 * M + owners.width * S + M;
   const X3 = (p: [number, number]) => L / 2 + p[0] * K, Y3 = (p: [number, number]) => 30 + H / 2 - p[1] * K, XU = (u: number) => L + M + u * S, YU = (v: number) => 40 + v * S;
@@ -61,7 +61,7 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
     .map((f) => { let z = 0; const m = tri.ringStart[f + 1] - tri.ringStart[f]; for (let k = tri.ringStart[f]; k < tri.ringStart[f + 1]; k++) { const o = 3 * tri.ringPoint[k]; z += dot(sub([tri.position[o], tri.position[o + 1], tri.position[o + 2]], eye), fwd) / m; } return [f, z] as const; })
     .sort((a, b) => b[1] - a[1]);
   const polygonOfFace = new Map<number, number>();
-  owners.polygonFaces.forEach((fs_, i) => fs_.forEach((f) => polygonOfFace.set(f, i)));
+  owners.blockFaces.forEach((fs_, i) => fs_.forEach((f) => polygonOfFace.set(f, i)));
   for (const [f] of order) {
     const pts: string[] = [];
     for (let k = tri.ringStart[f]; k < tri.ringStart[f + 1]; k++) { const o = 3 * tri.ringPoint[k], q = project([tri.position[o], tri.position[o + 1], tri.position[o + 2]]); pts.push(`${X3(q).toFixed(1)},${Y3(q).toFixed(1)}`); }
@@ -69,7 +69,7 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
     s.push(`<polygon points="${pts.join(" ")}" fill="${i === undefined ? "#eee" : HUES[i % HUES.length]}" fill-opacity="0.85" stroke="#555" stroke-width="0.8"/>`);
   }
   // 那一格在模型上的样子：共用这一格的每张面各一个（格的四个角在这张面上的空间位置）
-  if (cell && polygon >= 0) for (const f of owners.polygonFaces[polygon]) {
+  if (cell && polygon >= 0) for (const f of owners.blockFaces[polygon]) {
     const quad = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => owners.positionOn(f, cell![0] + a, cell![1] + b)).filter((p) => p !== null).map((p) => { const q = project(p!); return `${X3(q).toFixed(1)},${Y3(q).toFixed(1)}`; });
     s.push(`<polygon points="${quad.join(" ")}" fill="#e00" fill-opacity="0.35" stroke="#e00" stroke-width="1.5"/>`);
   }
@@ -79,12 +79,12 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
   for (let y = 0; y < owners.height; y++) for (let x = 0; x < owners.width; x++) { const i = owners.owner[y * owners.width + x]; if (i >= 0) s.push(`<rect x="${XU(x)}" y="${YU(y)}" width="${S}" height="${S}" fill="${HUES[i % HUES.length]}"/>`); }
   for (let i = 0; i <= owners.width; i++) s.push(`<line x1="${XU(i)}" y1="${YU(0)}" x2="${XU(i)}" y2="${YU(owners.height)}" stroke="#fff" stroke-width="0.5"/>`);
   for (let j = 0; j <= owners.height; j++) s.push(`<line x1="${XU(0)}" y1="${YU(j)}" x2="${XU(owners.width)}" y2="${YU(j)}" stroke="#fff" stroke-width="0.5"/>`);
-  for (const P of owners.polygons) { const pts: string[] = []; for (let k = 0; k < P.length; k += 2) pts.push(`${XU(P[k])},${YU(P[k + 1])}`); s.push(`<polygon points="${pts.join(" ")}" fill="none" stroke="#333" stroke-width="1"/>`); }
+  for (const P of owners.blockFaces.flat().map((f) => owners.polygonOn(f)!)) { const pts: string[] = []; for (let k = 0; k < P.length; k += 2) pts.push(`${XU(P[k])},${YU(P[k + 1])}`); s.push(`<polygon points="${pts.join(" ")}" fill="none" stroke="#333" stroke-width="1"/>`); }
   s.push(`<rect x="${XU(0)}" y="${YU(0)}" width="${owners.width * S}" height="${owners.height * S}" fill="none" stroke="#999"/>`);
   if (cell) s.push(`<rect x="${XU(cell[0])}" y="${YU(cell[1])}" width="${S}" height="${S}" fill="none" stroke="#e00" stroke-width="2"/>`);
   if (sample) s.push(`<circle cx="${XU(sample[0])}" cy="${YU(sample[1])}" r="1.8" fill="#e00"/>`);
-  const say = !hit ? "没打中" : `面 ${hit.face}（存着的面 ${hit.storedFace}）· UV (${at![0].toFixed(2)}, ${at![1].toFixed(2)}) · 格 (${cell?.[0]}, ${cell?.[1]}) · ${polygon < 0 ? "没人" : `归第 ${polygon} 块（面 ${owners.polygonFaces[polygon].join("、")}）`}`;
-  s.push(`<text x="12" y="${H + 30}" font-size="13">${say}</text>`, `<text x="${XU(0)}" y="30" font-size="13">画布 ${owners.width} × ${owners.height} 格 · ${owners.polygons.length} 块</text>`, "</svg>");
+  const say = !hit ? "没打中" : `面 ${hit.face}（存着的面 ${hit.storedFace}）· UV (${at![0].toFixed(2)}, ${at![1].toFixed(2)}) · 格 (${cell?.[0]}, ${cell?.[1]}) · ${polygon < 0 ? "没人" : `归第 ${polygon} 块（面 ${owners.blockFaces[polygon].join("、")}）`}`;
+  s.push(`<text x="12" y="${H + 30}" font-size="13">${say}</text>`, `<text x="${XU(0)}" y="30" font-size="13">画布 ${owners.width} × ${owners.height} 格 · ${owners.blockFaces.length} 块</text>`, "</svg>");
   fs.writeFileSync(`${out}/${file}`, s.join("\n"));
   console.log(`${file}: ${say}`);
 }

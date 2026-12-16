@@ -3,7 +3,7 @@
 //   · 归谁：每一格拿另写的一遍笨办法比（格里撒 16 × 16 个点，有一个落在多边形里 = 这一格有人）；取样点在格里、在它的多边形上。
 //   · 位置：同一张面上两个取样点在空间里的距离 × 密度 = 它们在平面上的距离（摊平不拉伸）。
 //   · 落点：从一格的空间位置顺着面的法向退出去再打回来 = 打中同一张面、同一点；拿 corners、weights 在那一列上混出来的 = 那一格的取样点。
-//   · 对称：镜出来的面和存着的面并成一块；细分：最后那一份的每张面回得到存着的面。
+//   · 对称：镜出来的面和存着的面是同一块、一格两个取样点；细分：最后那一份的每张面回得到存着的面。
 //   · 只挪了点 = 补（格子是同一个对象）；名单上「留着的」和「从头算的」两张照片一样。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
@@ -60,17 +60,18 @@ function distance(P: ArrayLike<number>, x: number, y: number): number {
 function checkOwners(o: TexelOwnersOf, what: string): number {
   let owned = 0;
   for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-    const i = o.owner[y * o.width + x], s = o.samplePoint(x, y);
+    const i = o.owner[y * o.width + x], at = o.samples(x, y)[0], s = at ? [at.u, at.v] : null;
     let covered = -1, centre = -1;
-    for (let k = 0; k < o.polygons.length && covered < 0; k++) for (let a = 0; a < 16 && covered < 0; a++) for (let b = 0; b < 16; b++) if (inside(o.polygons[k], x + (a + 0.5) / 16, y + (b + 0.5) / 16)) { covered = k; break; }
-    for (let k = 0; k < o.polygons.length; k++) if (inside(o.polygons[k], x + 0.5, y + 0.5)) { centre = k; break; }
+    const polys = (k: number): Float64Array[] => o.blockFaces[k].map((f) => o.polygonOn(f)!);   // 一块的每张小面各一个
+    for (let k = 0; k < o.blockFaces.length && covered < 0; k++) for (const P of polys(k)) for (let a = 0; a < 16 && covered < 0; a++) for (let b = 0; b < 16; b++) if (inside(P, x + (a + 0.5) / 16, y + (b + 0.5) / 16)) { covered = k; break; }
+    for (let k = 0; k < o.blockFaces.length; k++) if (polys(k).some((P) => inside(P, x + 0.5, y + 0.5))) { centre = k; break; }
     if (covered >= 0) assert(i >= 0, `${what} (${x}, ${y})：多边形 ${covered} 盖着这一格的一部分，这一格该有人`);
     if (centre >= 0) eq(i, centre, `${what} (${x}, ${y})：中心在多边形 ${centre} 里`);
     eq(s === null, i < 0, `${what} (${x}, ${y})：有人才有取样点`);
     if (i < 0 || !s) continue;
     owned++;
     assert(s[0] >= x && s[0] <= x + 1 && s[1] >= y && s[1] <= y + 1, `${what} (${x}, ${y})：取样点 ${s} 在格里`);
-    assert(distance(o.polygons[i], s[0], s[1]) <= 1e-9, `${what} (${x}, ${y})：取样点 ${s} 离它的多边形 ${distance(o.polygons[i], s[0], s[1])}`);
+    assert(o.blockFaces[i].includes(at.face) && distance(o.polygonOn(at.face)!, s[0], s[1]) <= 1e-9, `${what} (${x}, ${y})：取样点 ${s} 在它那张小面的多边形上`);
     if (centre === i) eq(J(s), J([x + 0.5, y + 0.5]), `${what} (${x}, ${y})：中心在里面 = 取样点就是中心`);
   }
   return owned;
@@ -87,10 +88,8 @@ function checkHits(d: Document, o: TexelOwnersOf, uvOfFinalCorner: ArrayLike<num
   const t = tri as Exclude<typeof tri, string | null>;
   let n = 0;
   for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-    const i = o.owner[y * o.width + x], s = o.samplePoint(x, y);
-    if (i < 0 || !s) continue;
-    for (const f of o.polygonFaces[i]) {
-      const p = o.positionOn(f, s[0], s[1]);
+    for (const { face: f, u, v } of o.samples(x, y)) {
+      const s = [u, v], p = o.positionOn(f, u, v);
       assert(p !== null, `${what} (${x}, ${y}) 面 ${f}：有空间位置`);
       const nx = t.normal[3 * f], ny = t.normal[3 * f + 1], nz = t.normal[3 * f + 2];
       const hit = finalSurfaceHit(d, ROOT as Guid, { origin: [p![0] + nx, p![1] + ny, p![2] + nz], dir: [-nx, -ny, -nz] });
@@ -112,9 +111,9 @@ const photosAgree = (d: Document): void => { for (const p of d.derived.photos())
 describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点", () => {
   it("方块铺完：六张面六块，每块占的格数 = 它的面积；块和块之间的格没有人；笨办法整张比过", () => {
     const { d } = paintedBox(), o = ownersOf(d);
-    eq(o.polygons.length, 6, "六块");
-    eq(J(o.polygonFaces.map((x) => x.length)), J([1, 1, 1, 1, 1, 1]), "每块一张面");
-    const owned = checkOwners(o, "方块"), total = o.polygons.reduce((s, P) => s + area(P), 0);
+    eq(o.blockFaces.length, 6, "六块");
+    eq(J(o.blockFaces.map((x) => x.length)), J([1, 1, 1, 1, 1, 1]), "每块一张面");
+    const owned = checkOwners(o, "方块"), total = o.blockFaces.reduce((s, fs) => s + area(o.polygonOn(fs[0])!), 0);
     eq(owned, total, "有人的格数 = 六块的面积之和（角都在整数上）");
     eq(total, DENSITY * DENSITY * 2 * (2 * 1 + 2 * 0.5 + 1 * 0.5), "面积之和 = 表面积 × 密度²");
     assert(owned < o.width * o.height, "块和块之间有没人的格");
@@ -123,8 +122,8 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
   });
   it("同一张面上两个取样点：空间里的距离 × 密度 = 平面上的距离", () => {
     const { d } = paintedBox(), o = ownersOf(d);
-    for (let i = 0; i < o.polygons.length; i++) {
-      const f = o.polygonFaces[i][0], cells: [number, number][] = [];
+    for (let i = 0; i < o.blockFaces.length; i++) {
+      const f = o.blockFaces[i][0], cells: [number, number][] = [];
       for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) if (o.owner[y * o.width + x] === i) cells.push([x + 0.5, y + 0.5]);
       const a = cells[0], b = cells[cells.length - 1], pa = o.positionOn(f, a[0], a[1])!, pb = o.positionOn(f, b[0], b[1])!;
       assert(Math.abs(Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) * DENSITY - Math.hypot(a[0] - b[0], a[1] - b[1])) < 1e-9, `块 ${i}`);
@@ -134,7 +133,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     const { d } = paintedBox(), uv = storedUv(d), rows = Int32Array.from({ length: uv.length / 2 }, (_, i) => i);
     // 整列挪 (0.3, 0.6) 再放大 1.37 倍：角不在整数上
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: rows, values: Float64Array.from(uv, (v, i) => (v + (i % 2 ? 0.6 : 0.3)) * 1.37) } }], { label: "fractional" });
-    const o = ownersOf(d), owned = checkOwners(o, "带小数"), total = o.polygons.reduce((s, P) => s + area(P), 0);
+    const o = ownersOf(d), owned = checkOwners(o, "带小数"), total = o.blockFaces.reduce((s, fs) => s + area(o.polygonOn(fs[0])!), 0);
     assert(owned > total, `边上的格也有人：${owned} 格 > 面积 ${total}`);
     checkHits(d, o, storedUv(d), "带小数");
     photosAgree(d);
@@ -153,15 +152,16 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     }
     eq(one([[1, 2], [2, 1], [3, 2], [2, 3]]), "1,1 2,1 1,2 2,2", "斜着的方块：四个尖、四条边的中点都压在整数上，只碰一个点的格不占");
   });
-  it("对称：镜出来的面和存着的面并成一块；镜出来的那一半打中，回得到存着的面", () => {
+  it("对称：镜出来的面和存着的面是同一块、一格两个取样点；镜出来的那一半打中，回得到存着的面", () => {
     const { d, api } = paintedBox();
     api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(7), params: { axis: "x" } } }]);
     const o = ownersOf(d), tri = finalTriMeshOf(d, ROOT as Guid) as Exclude<ReturnType<typeof finalTriMeshOf>, string | null>;
-    eq(o.polygons.length, 6, "还是六块");
-    eq(J(o.polygonFaces.map((x) => x.length)), J([2, 2, 2, 2, 2, 2]), "每块两张面（存着的、镜出来的）");
+    eq(o.blockFaces.length, 6, "还是六块");
+    eq(J(o.blockFaces.map((x) => x.length)), J([2, 2, 2, 2, 2, 2]), "每块两张面（存着的、镜出来的）");
     checkOwners(o, "对称");
+    for (let k = 0; k < o.owner.length; k++) if (o.owner[k] >= 0) eq(J(o.samples(k % o.width, Math.floor(k / o.width)).map((q) => q.face)), J(o.blockFaces[o.owner[k]]), "一格两处，各在一半上");
     for (let i = 0; i < 6; i++) {
-      const [a, b] = o.polygonFaces[i], P = o.polygons[i], u = (P[0] + P[2] + P[4]) / 3, v = (P[1] + P[3] + P[5]) / 3;
+      const [a, b] = o.blockFaces[i], P = o.polygonOn(o.blockFaces[i][0])!, u = (P[0] + P[2] + P[4]) / 3, v = (P[1] + P[3] + P[5]) / 3;
       const pa = o.positionOn(a, u, v)!, pb = o.positionOn(b, u, v)!;
       assert(Math.abs(pa[0] + pb[0]) < 1e-12 && Math.abs(pa[1] - pb[1]) < 1e-12 && Math.abs(pa[2] - pb[2]) < 1e-12, `块 ${i}：两半的位置隔着 x = 0 对着（${pa} / ${pb}）`);
       const n = [tri.normal[3 * b], tri.normal[3 * b + 1], tri.normal[3 * b + 2]];
@@ -171,26 +171,52 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     }
     photosAgree(d);
   });
-  it("细分：最后那一份的每张面一块，格数不变；打中的面回得到存着的面", () => {
-    const { d, api } = paintedBox(), before = ownersOf(d), ownedBefore = Array.from(before.owner).filter((x) => x >= 0).length;
+  it("细分：一块 = 存着的一张面的全部小面，每一格归谁和细分之前一样；打中的面回得到存着的面", () => {
+    const { d, api } = paintedBox(), before = ownersOf(d);
     api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", new_modifier: gid(8), params: { levels: 1 } } }]);
-    const o = ownersOf(d);
-    eq(o.polygons.length, 24, "每张面分成四张");
-    eq(checkOwners(o, "细分"), ownedBefore, "有人的格数和细分之前一样");
-    const tri = finalTriMeshOf(d, ROOT as Guid) as Exclude<ReturnType<typeof finalTriMeshOf>, string | null>, stored = d.reader.table(ROOT, "face")!.end;
+    const o = ownersOf(d), tri = finalTriMeshOf(d, ROOT as Guid) as Exclude<ReturnType<typeof finalTriMeshOf>, string | null>;
+    eq(J(o.blockFaces.map((x) => x.length)), J([4, 4, 4, 4, 4, 4]), "还是六块，每块四张小面");
+    checkOwners(o, "细分");
+    eq(J(Array.from(o.owner)), J(Array.from(before.owner)), "每一格归谁和细分之前一样");
     let hits = 0;
-    for (let i = 0; i < o.polygons.length; i++) {
-      const f = o.polygonFaces[i][0], P = o.polygons[i], u = (P[0] + P[2] + P[4] + P[6]) / 4, v = (P[1] + P[3] + P[5] + P[7]) / 4, p = o.positionOn(f, u, v)!;
+    o.blockFaces.forEach((fs, stored) => { for (const f of fs) {
+      const P = o.polygonOn(f)!, u = (P[0] + P[2] + P[4] + P[6]) / 4, v = (P[1] + P[3] + P[5] + P[7]) / 4, p = o.positionOn(f, u, v)!;
       const n = [tri.normal[3 * f], tri.normal[3 * f + 1], tri.normal[3 * f + 2]];
       const hit = finalSurfaceHit(d, ROOT as Guid, { origin: [p[0] + 0.01 * n[0], p[1] + 0.01 * n[1], p[2] + 0.01 * n[2]], dir: [-n[0], -n[1], -n[2]] })!;
-      assert(hit !== null && hit.storedFace >= 0 && hit.storedFace < stored, `块 ${i}：回得到存着的面（${hit?.storedFace}）`);
-      if (hit.face === f) hits++;
-    }
+      assert(hit !== null, "打得中");
+      if (hit.face === f) { hits++; eq(hit.storedFace, stored, "小面回到存着的面 = 它在的那一块"); }
+    } });
     assert(hits >= 20, `大多数打中的就是出发的那张面：${hits} / 24`);
     photosAgree(d);
   });
+  it("存着的几何跨着镜像面：一格照旧两处，加了细分也是两处", () => {
+    const { d, api } = paintedBox();
+    api.runGesture([{ name: "mesh.transform_points", args: { asset: ROOT, points: Array.from({ length: d.reader.table(ROOT, "point")!.end }, (_, i) => i), matrix: [1, 0, 0, -0.5, 0, 1, 0, 0, 0, 0, 1, 0] } }]);   // 方块的一面正好躺在 x = 0 上
+    api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(7), params: { axis: "x" } } }]);
+    const two = (o: TexelOwnersOf, what: string): void => {
+      let n = 0;
+      for (let k = 0; k < o.owner.length; k++) {
+        if (o.owner[k] < 0 || o.blockFaces[o.owner[k]].length < 2) continue;
+        const q = o.samples(k % o.width, Math.floor(k / o.width)).map((s) => o.positionOn(s.face, s.u, s.v)!);
+        if (Math.abs(q[0][0]) < 1e-9) continue;   // 躺在镜像面上的那张面：修改器不镜它，只有一份
+        eq(q.length, 2, `${what}：一格两处`); assert(Math.abs(q[0][0] + q[1][0]) < 1e-9, `${what}：两处隔着 x = 0 对着`); n++;
+      }
+      assert(n > 500, `${what}：比过 ${n} 格`);
+    };
+    two(ownersOf(d), "对称");
+    api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", new_modifier: gid(8), params: { levels: 2 } } }]);
+    two(ownersOf(d), "对称加细分");
+    photosAgree(d);
+  });
+  it("两张存着的面的 uv 叠在一起 = 两块，格归在前的那一块", () => {
+    const { d } = paintedBox(), uv = Float64Array.from(storedUv(d)), next = d.reader.table(ROOT, "corner")!.column("next"), fc = d.reader.table(ROOT, "face")!.column("corner");
+    for (let i = 0, a = fc[0], b = fc[1]; i < 4; i++, a = next[a], b = next[b]) { uv[2 * b] = uv[2 * a]; uv[2 * b + 1] = uv[2 * a + 1]; }
+    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: uv.length / 2 }, (_, i) => i), values: uv } }], { label: "stacked" });
+    const o = ownersOf(d);
+    eq(o.blockFaces.length, 6, "六张存着的面六块"); eq(Array.from(o.owner).filter((v) => v === 1).length, 0, "叠着的格都归在前的那一块");
+  });
   it("只挪了点 = 补：格子是同一个对象，位置跟着走；改了 UV、长了面 = 从头算", () => {
-    const { d, api } = paintedBox(), o1 = ownersOf(d), f = o1.polygonFaces[0][0], P = o1.polygons[0], u = (P[0] + P[2] + P[4]) / 3, v = (P[1] + P[3] + P[5]) / 3, p1 = o1.positionOn(f, u, v)!;
+    const { d, api } = paintedBox(), o1 = ownersOf(d), f = o1.blockFaces[0][0], P = o1.polygonOn(o1.blockFaces[0][0])!, u = (P[0] + P[2] + P[4]) / 3, v = (P[1] + P[3] + P[5]) / 3, p1 = o1.positionOn(f, u, v)!;
     const points = Array.from({ length: d.reader.table(ROOT, "point")!.end }, (_, i) => i);
     api.runGesture([{ name: "mesh.transform_points", args: { asset: ROOT, points, matrix: [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0] } }]);
     const o2 = ownersOf(d), p2 = o2.positionOn(f, u, v)!;
@@ -205,7 +231,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     const o4 = ownersOf(d);
     assert(o4 !== o3, "长了面：换了一份");
     checkOwners(o4, "倒角之后");
-    const faces = d.reader.table(ROOT, "face")!.end, placed = new Set(o4.polygonFaces.flat());
+    const faces = d.reader.table(ROOT, "face")!.end, placed = new Set(o4.blockFaces.flat());
     const without = Array.from({ length: faces }, (_, i) => i).filter((i) => !placed.has(i));
     assert(without.length >= 1, "倒角的带没有位置：不在任何一块里");
     for (const i of without) eq(o4.positionOn(i, 1, 1), null, `面 ${i} 没有多边形`);
@@ -216,8 +242,8 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     ownersOf(d);
     assert(api.undo(), "撤得了");
     const o = ownersOf(d);
-    eq(J([o.width, o.height, o.polygons.length, o.owner.length]), J([0, 0, 0, 0]), "没有位置 = 不占任何格");
-    eq(o.samplePoint(0, 0), null);
+    eq(J([o.width, o.height, o.blockFaces.length, o.owner.length]), J([0, 0, 0, 0]), "没有位置 = 不占任何格");
+    eq(J(o.samples(0, 0)), "[]");
     eq(texelOwnersOf(d).of(ROOT as Guid, "NoSuchColumn"), null, "列不在");
     eq(texelOwnersOf(d).of(gid(5) as Guid, COL), null, "东西不在");
     eq(finalSurfaceHit(d, gid(5) as Guid, { origin: [0, 0, 5], dir: [0, 0, -1] }), null, "东西不在 = 没打中");

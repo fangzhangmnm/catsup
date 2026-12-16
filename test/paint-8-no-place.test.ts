@@ -46,7 +46,7 @@ function threeReadings(d: Document, api: APIRegistry): { uv: Set<number>; texel:
   if (out.placed.length) d.undo();
   const uv = new Set(all.filter((f) => !noPlace.has(f)));
   // 每一格归谁：有多边形的面
-  const o = texelOwnersOf(d).of(ROOT, COL)!, texel = new Set(o.polygonFaces.flat());
+  const o = texelOwnersOf(d).of(ROOT, COL)!, texel = new Set(o.blockFaces.flat());
   // 交给显示的三角形：这一列上不是 NaN 的三角形的面
   const tm = finalTriMeshOf(d, ROOT), g = MESH_DISPLAY_GEOMETRY(attributeTablesOf(d.reader, ROOT), tm as never, {}, [COL]);
   assert(typeof g !== "string", `显示读得懂：${g}`);

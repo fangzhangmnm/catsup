@@ -52,10 +52,10 @@ const blank = (rgba: Uint8Array): boolean => rgba.every((v) => v === 0);
 const owners = (d: Document) => { const o = texelOwnersOf(d).of(ROOT, COL); if (!o) throw new Error("no texel owners"); return o; };
 /** 画布上第 k 块多边形中间那一点在它头一个主人面上的空间位置。 */
 function pointOn(d: Document, k: number): [number, number, number] {
-  const o = owners(d), poly = o.polygons[k];
+  const o = owners(d), poly = o.polygonOn(o.blockFaces[k][0])!;
   let u = 0, v = 0;
   for (let i = 0; i < poly.length; i += 2) { u += poly[i]; v += poly[i + 1]; }
-  const at = o.positionOn(o.polygonFaces[k][0], u / (poly.length / 2), v / (poly.length / 2));
+  const at = o.positionOn(o.blockFaces[k][0], u / (poly.length / 2), v / (poly.length / 2));
   if (!at) throw new Error("no position");
   return [at[0], at[1], at[2]];
 }
@@ -141,7 +141,7 @@ describe("一条带整笔 = 分很多条发", () => {
     };
     for (const brush of [MAX, OVER]) {
       const whole = run(null, brush);
-      assert(owners(whole.s.d).polygons.length > 6, "碰到的新面铺上了");
+      assert(owners(whole.s.d).blockFaces.length > 6, "碰到的新面铺上了");
       for (const cuts of [[10], [1, 2, 3, 7, 12, 18]]) same(run(cuts, brush).after, whole.after, `切在 ${cuts.join()}`);
     }
   });
@@ -216,7 +216,7 @@ describe("paint.stroke 的 unfinished、tail", () => {
     const s = scene(); s.api.runGesture([FAR_BOX]);
     const name = `paint.stroke:${IMAGE}:${layerOf(s.d)}`, rects: { w: number; h: number }[] = [];
     s.d.onVisibleChanges((c: { participants: ReadonlyMap<string, object> }) => { const x = c.participants.get(name) as { rect: { w: number; h: number } } | undefined; if (x) rects.push(x.rect); });
-    const dab = (x: number, y: number, r: number): Float64Array => Float64Array.of(x, y, 1, r, 1), laid = (): number => owners(s.d).polygons.length;
+    const dab = (x: number, y: number, r: number): Float64Array => Float64Array.of(x, y, 1, r, 1), laid = (): number => owners(s.d).blockFaces.length;
     s.api.beginGesture("画");
     s.api.appendCall(strokeCall(Float64Array.of(...dab(0, 0, 0.3), ...dab(-0.3, 0.3, 0.1)), MAX, MORE)); s.api.publishFrame();
     const had = laid(); rects.length = 0;

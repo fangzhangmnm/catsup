@@ -41,10 +41,10 @@ function scene(graphics: PaintingGraphics): Scene {
 }
 /** 画布上第 k 块多边形中间那一点在空间里的位置上点一笔。 */
 function dab(s: Scene, k: number): void {
-  const o = texelOwnersOf(s.d).of(ROOT, COL)!, poly = o.polygons[k];
+  const o = texelOwnersOf(s.d).of(ROOT, COL)!, poly = o.polygonOn(o.blockFaces[k][0])!;
   let u = 0, v = 0;
   for (let i = 0; i < poly.length; i += 2) { u += poly[i]; v += poly[i + 1]; }
-  const at = o.positionOn(o.polygonFaces[k][0], u / (poly.length / 2), v / (poly.length / 2))!;
+  const at = o.positionOn(o.blockFaces[k][0], u / (poly.length / 2), v / (poly.length / 2))!;
   const tips = new Float64Array(TIP_STRIDE); tips.set([at[0], at[1], at[2], 0.1, 1]);
   s.api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips, brush: BRUSH } }]);
 }

@@ -148,13 +148,11 @@ function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: number, k
   return [Math.floor(cu - ru) - 1, Math.floor(cv - rv) - 1, Math.floor(cu + ru) + 1, Math.floor(cv + rv) + 1];
 }
 
-/** 第 p 块多边形自己的 texel 里，落在这些方框（x0、y0、x1、y1 四个一组，含两头）里的，每个交一次（绘制工单第 59 刀）。
- *  方框有整支笔那么大，一张 face 一个 chart 时里面绝大部分是别的 face 的 texel，所以先裁到这块多边形占着的范围；
+/** 第 p 块（一张存着的面的全部小面）自己的 texel 里，落在这些方框（x0、y0、x1、y1 四个一组，含两头）里的，每个交一次（绘制工单第 59 刀）。
+ *  方框有整支笔那么大，一张 face 一个 chart 时里面绝大部分是别的 face 的 texel，所以先裁到这一块占着的范围；
  *  几个方框叠在一起的地方只扫一遍：先在一张和它们的外框一样大的标记上并起来。（不拿外框当方框用：一条斜的长线在一张大 face 上，外框里绝大部分是空的。） */
 function texelsNear(owners: TexelOwnersOf, p: number, boxes: readonly number[], each: (x: number, y: number) => void): void {
-  const P = owners.polygons[p], W = owners.width;
-  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
-  for (let k = 0; k < P.length; k += 2) { u0 = Math.min(u0, P[k]); u1 = Math.max(u1, P[k]); v0 = Math.min(v0, P[k + 1]); v1 = Math.max(v1, P[k + 1]); }
+  const [u0, v0, u1, v1] = owners.boundsOf(p), W = owners.width;
   const cx0 = Math.max(0, Math.floor(u0)), cy0 = Math.max(0, Math.floor(v0)), cx1 = Math.min(W, Math.ceil(u1)) - 1, cy1 = Math.min(owners.height, Math.ceil(v1)) - 1;
   const clipped: number[] = [];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -174,13 +172,11 @@ function texelsNear(owners: TexelOwnersOf, p: number, boxes: readonly number[], 
 export function coverTips(surface: PaintFinalSurface, owners: TexelOwnersOf, given: Float64Array, shape: StrokeTipShape, from: Pick<TexelCoverage, "at">, into: Pick<TexelCoverage, "put">): void {
   if (!surface.uv || !liveTips(given).length) return;
   const { tips, touched, landings } = reachOf(surface, given, shape);
-  const polygonOf = new Map<number, number>();   // 最后那一份的面 → 它的那一块多边形
-  owners.polygonFaces.forEach((faces, p) => { for (const f of faces) polygonOf.set(f, p); });
-  // 笔尖附近的格：每一格的取样点在每个主人面上的空间位置（先归拢到多边形再扫，见 texelsNear）
-  const boxesOf = new Map<number, number[]>();   // 多边形 → 一个一个方框（x0、y0、x1、y1 四个一组）
+  // 笔尖附近的格：每一格的取样点在每个主人面上的空间位置（先归拢到块再扫，见 texelsNear）
+  const boxesOf = new Map<number, number[]>();   // 块 → 一个一个方框（x0、y0、x1、y1 四个一组）
   for (const [f, pairs] of touched) {
-    const p = polygonOf.get(f);
-    if (p === undefined) continue;   // 没有位置的面（没铺成的、回不到存着的面的）
+    const p = owners.blockOf(f);
+    if (p < 0) continue;   // 没有位置的面（没铺成的、回不到存着的面的）
     let boxes = boxesOf.get(p);
     if (!boxes) boxesOf.set(p, boxes = []);
     for (let q = 0; q < pairs.length; q += 2) {
@@ -190,10 +186,8 @@ export function coverTips(surface: PaintFinalSurface, owners: TexelOwnersOf, giv
   }
   const cell: number[] = [], position: number[] = [];
   for (const [p, boxes] of boxesOf) texelsNear(owners, p, boxes, (x, y) => {
-    const at = owners.samplePoint(x, y);
-    if (!at) return;
-    for (const face of owners.polygonFaces[p]) {   // 一格有几个主人（mirror 的两半共用一格）= 小库对每个主人各算一次、取吃得多的
-      const where = owners.positionOn(face, at[0], at[1]);
+    for (const { face, u, v } of owners.samples(x, y)) {   // 一格在空间里有几处（mirror 的两半共用一格）= 小库对每一处各算一次、取吃得多的
+      const where = owners.positionOn(face, u, v);
       if (where) { cell.push(x, y); position.push(where[0], where[1], where[2]); }
     }
   });
@@ -201,8 +195,8 @@ export function coverTips(surface: PaintFinalSurface, owners: TexelOwnersOf, giv
   const sitsAt = new Map<number, number>();   // 第几颗笔尖 → 格的序号
   for (const [i, { f, at }] of landings) {
     if (!at || at[0] < 0 || at[1] < 0 || at[0] >= owners.width || at[1] >= owners.height) continue;
-    const id = at[1] * owners.width + at[0], p = polygonOf.get(f);
-    if (p === undefined || owners.owner[id] !== p) continue;
+    const id = at[1] * owners.width + at[0], p = owners.blockOf(f);
+    if (p < 0 || owners.owner[id] !== p) continue;
     cell.push(at[0], at[1]); position.push(NaN, NaN, NaN); sitsAt.set(i / TIP_STRIDE, id);
   }
   if (!cell.length) return;
@@ -222,6 +216,6 @@ export function coverTips(surface: PaintFinalSurface, owners: TexelOwnersOf, giv
 /** 归这批存着的面的每个 texel 写成 units。一个 texel 归几张最后的面（mirror 的两半共用）= 有一张的来历在名单里就写：两半本来就是同一块画。
  *  写的是整个 texel：盖到 face 边上的 texel 只要归这张 face 也写满，没有软边。 */
 export function coverFaces(surface: PaintFinalSurface, owners: TexelOwnersOf, faces: ReadonlySet<number>, units: number, into: Pick<TexelCoverage, "put">): void {
-  const mine = owners.polygonFaces.map((fs) => fs.some((f) => faces.has(surface.storedFace(f)))), W = owners.width;
+  const mine = owners.blockFaces.map((fs) => fs.some((f) => faces.has(surface.storedFace(f)))), W = owners.width;
   for (let id = 0; id < owners.owner.length; id++) { const p = owners.owner[id]; if (p >= 0 && mine[p]) into.put(id % W, Math.floor(id / W), units); }
 }

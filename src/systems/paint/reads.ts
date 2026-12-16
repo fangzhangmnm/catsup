@@ -57,11 +57,11 @@ export function texelLengthInTriangle(P: ArrayLike<number>, p0: number, p1: numb
 
 /** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算叫它的那一条没做成（三家互相不 import，照代号认）。 */
 export const LAYOUT_DECLINED: ReadonlySet<string> = new Set(["uvPolicyManual", "uvPolicyNotAssigned", "uvPolicyMethodNotKnown", "uvPolicyUnreadable", "noDensity", "noMargin"]);
-/** 这个定义存着的面里，在这一列上有位置的那几张（「每一格归谁」里有一块多边形的；回到存着的面）。读不出 = 空。 */
+/** 这个定义存着的面里，在这一列上有位置的那几张（在「每一格归谁」的一块里的；回到存着的面）。读不出 = 空。 */
 export function storedFacesWithPlace(C: CommandContext, asset: Guid, column: string): Set<number> {
   const out = new Set<number>(), surface = finalSurface(C, asset, column), owners = texelOwners(C, asset, column);
   if (!surface || !owners) return out;
-  owners.polygonFaces.forEach((faces) => { for (const f of faces) { const s = surface.storedFace(f); if (s >= 0) out.add(s); } });
+  owners.blockFaces.forEach((faces) => { for (const f of faces) { const s = surface.storedFace(f); if (s >= 0) out.add(s); } });
   return out;
 }
 

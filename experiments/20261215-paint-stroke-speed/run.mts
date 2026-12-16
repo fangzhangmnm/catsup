@@ -32,10 +32,10 @@ function scene(levels: number, mirror: boolean, density: number): { d: any; api:
 }
 /** 第 k 块多边形中间那一点在空间里的位置。 */
 function pointOn(o: any, k: number): number[] {
-  const P = o.polygons[k], m = P.length / 2;
+  const P = o.polygonOn(o.blockFaces[k][0])!, m = P.length / 2;
   let u = 0, v = 0;
   for (let i = 0; i < m; i++) { u += P[2 * i] / m; v += P[2 * i + 1] / m; }
-  return [...o.positionOn(o.polygonFaces[k][0], u, v)];
+  return [...o.positionOn(o.blockFaces[k][0], u, v)];
 }
 const picture = (d: any): any => d.reader.blob(IMAGE).picture();
 
@@ -44,7 +44,7 @@ if (mode === "frame") {
   for (const radius of [0.05, 0.1, 0.2, 0.4]) {
     const s = scene(4, false, DENSITY), a = pointOn(s.owners, 700);
     // 笔尖贴着表面走：绕着竖轴转，每颗走半径的十分之一，再落到最近的那块多边形的中间
-    const mids: number[][] = s.owners.polygons.map((_: unknown, k: number) => pointOn(s.owners, k));
+    const mids: number[][] = s.owners.blockFaces.map((_: unknown, k: number) => pointOn(s.owners, k));
     const onSurface = (p: number[]): number[] => mids.reduce((b, q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < Math.hypot(b[0] - p[0], b[1] - p[1], b[2] - p[2]) ? q : b);
     const ax = a[0] - 0.5, ay = a[1] - 0.5, turn = (0.1 * radius) / Math.hypot(ax, ay);
     const tips = (n: number, from: number): Float64Array => {
@@ -66,16 +66,16 @@ if (mode === "frame") {
     s.api.appendCall(call(new Float64Array(0), {}));   // 收笔
     s.api.commitGesture();
     const pic = picture(s.d);
-    console.log(`半径 ${String(Math.round(radius * DENSITY)).padStart(3)} texel · paint.stroke 交回 ${String(texels).padStart(6)} 个 · 一帧中位 ${ms[ms.length >> 1].toFixed(1).padStart(6)} ms（最快 ${ms[0].toFixed(1)}，最慢 ${ms[ms.length - 1].toFixed(1)}）· ${s.owners.polygons.length} 张 face、画布 ${pic.width} × ${pic.height}`);
+    console.log(`半径 ${String(Math.round(radius * DENSITY)).padStart(3)} texel · paint.stroke 交回 ${String(texels).padStart(6)} 个 · 一帧中位 ${ms[ms.length >> 1].toFixed(1).padStart(6)} ms（最快 ${ms[0].toFixed(1)}，最慢 ${ms[ms.length - 1].toFixed(1)}）· ${s.owners.blockFaces.length} 张 face、画布 ${pic.width} × ${pic.height}`);
   }
 } else {
   let seed = 1;
   const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
   for (const [levels, mirror, density] of [[0, false, 60], [0, true, 60], [2, false, 60], [3, true, 80]] as const) {
     const s = scene(levels, mirror, density);
-    console.log(`细分 ${levels} 级${mirror ? " + mirror" : ""} · ${s.owners.polygons.length} 块多边形`);
+    console.log(`细分 ${levels} 级${mirror ? " + mirror" : ""} · ${s.owners.blockFaces.length} 块多边形`);
     for (let t = 0; t < 60; t++) {
-      const n = 1 + Math.floor(rnd() * 6), tips = new Float64Array(n * STRIDE), a = pointOn(s.owners, Math.floor(rnd() * s.owners.polygons.length));
+      const n = 1 + Math.floor(rnd() * 6), tips = new Float64Array(n * STRIDE), a = pointOn(s.owners, Math.floor(rnd() * s.owners.blockFaces.length));
       for (let i = 0; i < n; i++) tips.set([a[0] + i * 0.05 * rnd(), a[1] + i * 0.05 * rnd(), a[2], 0.02 + rnd() * 0.4, 0.2 + rnd() * 0.8], i * STRIDE);
       const brush = { color: [rnd(), rnd(), rnd()], hardness: rnd(), accumulate: rnd() < 0.5 ? "max" : "over", pixel: rnd() < 0.4, erase: rnd() < 0.15 };
       s.api.runGesture([{ name: "paint.stroke", args: { asset: A, tips, brush } }]);

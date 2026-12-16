@@ -82,7 +82,7 @@ const perFace = (d: Document, width: number, height: number, column = COL) => (l
   const o = ownersOf(d, column), b = new Uint8ClampedArray(4 * width * height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const p = x < o.width && y < o.height ? o.owner[y * o.width + x] : -1;
-    b.set(p < 0 ? [1, 2, 3, 255] : colorOf(o.polygonFaces[p][0], layer), 4 * (y * width + x));
+    b.set(p < 0 ? [1, 2, 3, 255] : colorOf(o.blockFaces[p][0], layer), 4 * (y * width + x));
   }
   return b;
 };
@@ -94,7 +94,7 @@ function checkPerFace(d: Document, what: string, column = COL): number {
     for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
       const p = o.owner[y * o.width + x];
       if (p < 0) continue;
-      const want = colorOf(o.polygonFaces[p][0], layer), at = 4 * (y * width + x);
+      const want = colorOf(o.blockFaces[p][0], layer), at = 4 * (y * width + x);
       for (let c = 0; c < 4; c++) if (L[at + c] !== want[c]) { assert(false, `${what}：图层 ${layer} texel (${x}, ${y}) 通道 ${c} = ${L[at + c]}，这张 face 的颜色 ${want[c]}`); return; }
       n++;
     }
@@ -117,11 +117,11 @@ describe("绘制工单第 16 刀：重排 atlas（paint.pack_remap）", () => {
       const after = layersOf(s.d), uvAfter = uvOf(s.d), o = ownersOf(s.d);
       // 每张面的位移（存着的面 = 最后那一份的面：没有修改器）
       const shift = new Map<number, [number, number]>();
-      o.polygonFaces.forEach((fs) => { for (const f of fs) shift.set(f, [0, 0]); });
-      o.polygons.forEach((P, p) => {
+      o.blockFaces.forEach((fs) => { for (const f of fs) shift.set(f, [0, 0]); });
+      o.blockFaces.forEach((fs, p) => { const P = o.polygonOn(fs[0])!;
         // 这一块多边形在 before 里是哪一块：同一张面
-        const f = o.polygonFaces[p][0], q = ob.polygonFaces.findIndex((fs) => fs.includes(f));
-        const Q = ob.polygons[q];
+        const f = o.blockFaces[p][0], q = ob.blockFaces.findIndex((fs) => fs.includes(f));
+        const Q = ob.polygonOn(ob.blockFaces[q][0])!;
         const dx = P[0] - Q[0], dy = P[1] - Q[1];
         assert(Number.isInteger(dx) && Number.isInteger(dy), `面 ${f} 的位移是整数（${dx}, ${dy}）`);
         for (let i = 0; i < P.length; i += 2) assert(P[i] - Q[i] === dx && P[i + 1] - Q[i + 1] === dy, `面 ${f} 整个平移`);
@@ -137,7 +137,7 @@ describe("绘制工单第 16 刀：重排 atlas（paint.pack_remap）", () => {
         for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
           const p = o.owner[y * o.width + x];
           if (p < 0) continue;
-          const [dx, dy] = shift.get(o.polygonFaces[p][0])!;
+          const [dx, dy] = shift.get(o.blockFaces[p][0])!;
           if (!dx && !dy) continue;
           const a = 4 * (y * after.width + x), b = 4 * ((y - dy) * before.width + (x - dx));
           for (let c = 0; c < 4; c++) if (L[a + c] !== B[b + c]) { assert(false, `图层 ${layer} texel (${x}, ${y}) ← (${x - dx}, ${y - dy}) 通道 ${c}：${L[a + c]} ≠ ${B[b + c]}`); return; }
@@ -196,7 +196,7 @@ describe("绘制工单第 16 刀：重新 unwrap（paint.unwrap_pack_remap）、
     after.layers.forEach((L, layer) => {
       for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
         const p = o.owner[y * o.width + x], at = 4 * (y * after.width + x);
-        if (p >= 0 && o.polygonFaces[p][0] >= 6) { for (let c = 0; c < 4; c++) if (L[at + c] !== 0) { assert(false, `图层 ${layer} 新面的 texel (${x}, ${y}) 没清`); return; } cleared++; }
+        if (p >= 0 && o.blockFaces[p][0] >= 6) { for (let c = 0; c < 4; c++) if (L[at + c] !== 0) { assert(false, `图层 ${layer} 新面的 texel (${x}, ${y}) 没清`); return; } cleared++; }
         else if (x < before.width && y < before.height) { const bt = 4 * (y * before.width + x); for (let c = 0; c < 4; c++) if (L[at + c] !== before.layers[layer][bt + c]) { assert(false, `图层 ${layer} 别的 texel (${x}, ${y}) 变了`); return; } }
       }
     });

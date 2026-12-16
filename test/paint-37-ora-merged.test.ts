@@ -33,10 +33,10 @@ function painted(): Document {
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ]);
   api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 48 } }]);
-  const o = texelOwnersOf(d).of(ROOT, COL)!, poly = o.polygons[0];
+  const o = texelOwnersOf(d).of(ROOT, COL)!, poly = o.polygonOn(o.blockFaces[0][0])!;
   let u = 0, v = 0;
   for (let i = 0; i < poly.length; i += 2) { u += poly[i]; v += poly[i + 1]; }
-  const at = o.positionOn(o.polygonFaces[0][0], u / (poly.length / 2), v / (poly.length / 2))!;
+  const at = o.positionOn(o.blockFaces[0][0], u / (poly.length / 2), v / (poly.length / 2))!;
   const tips = new Float64Array(TIP_STRIDE); tips.set([at[0], at[1], at[2], 0.2, 1]);
   api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips, brush: RED } }]);
   return d;

@@ -97,7 +97,7 @@ function checkFaces(d: Document, dest: Guid, now: Pixels, layer: number, source:
   for (let y = 0; y < owners.height; y++) for (let x = 0; x < owners.width; x++) {
     const p = owners.owner[y * owners.width + x];
     if (p < 0) continue;
-    const f = owners.polygonFaces[p].find((g) => faces.has(g));
+    const f = owners.blockFaces[p].find((g) => faces.has(g));
     if (f === undefined) continue;
     const [dx, dy] = faces.get(f)!, got = texel(now, layer, x, y), want = source && sourceLayer !== null ? texel(source, sourceLayer, x - dx, y - dy) : "0,0,0,0";
     if (got !== want) throw new Error(`${dest} 的面 ${f} 的 texel (${x}, ${y})，图层 ${now.layers[layer].name} = ${got}，该是 (${x - dx}, ${y - dy}) 的 ${want}`);

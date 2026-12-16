@@ -119,7 +119,7 @@ function receiveAndCheck(s: Scene, expectLayer: (targetLayerName: string, indexA
   // 每张面的位移（整数），和归它的 texel
   const shift = new Map<number, [number, number]>();
   for (const f of [3, 4]) { const c = ringOf(s.d, f)[0], dx = uv1[2 * c] - uv0[2 * c], dy = uv1[2 * c + 1] - uv0[2 * c + 1]; assert(Number.isInteger(dx) && Number.isInteger(dy) && (dx !== 0 || dy !== 0), `面 ${f} 挪了整数格`); shift.set(f, [dx, dy]); }
-  const faceAt = (x: number, y: number): number | null => { const p = owners.owner[y * owners.width + x]; if (p < 0) return null; const f = owners.polygonFaces[p].find((g) => shift.has(g)); return f === undefined ? null : f; };
+  const faceAt = (x: number, y: number): number | null => { const p = owners.owner[y * owners.width + x]; if (p < 0) return null; const f = owners.blockFaces[p].find((g) => shift.has(g)); return f === undefined ? null : f; };
   let moved = 0;
   T1.layers.forEach((layer, i) => {
     const fromName = expectLayer(layer.name, i), from = fromName === null ? null : S0.layers.find((l) => l.name === fromName)!, old = T0.layers.find((l) => l.id === layer.id);

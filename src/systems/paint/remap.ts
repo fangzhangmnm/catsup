@@ -10,16 +10,16 @@
 //
 // 表怎么算（写死；坐标和派生数据「每一格归谁」同一个：单位 = texel，整数在 texel 的角上，原点左上，x 往右、y 往下，texel (x, y) 的中心 = (x + 0.5, y + 0.5)）：
 //   · 用的面 = 最后那一份的面（mirror、细分出来的都在里面；画画和显示用的就是这一份），回到存着的面看点没点名。
-//   · 目的 texel = after 的「每一格归谁」里归给一块多边形、这块多边形有一张点了名的面的 texel。别的 texel 一个不动（face 搬走后老位置上的 texel 不清，12-09 的规矩）。
-//   · 每张面分三种（看 before、after 两份 uv 在这张面的一圈角上的值）：
-//       清 —— before 里这张面没有多边形（没有 uv、没有位置）：它的目的 texel 清成空白。
+//   · 目的 texel = after 的「每一格归谁」里归给一块、这一块是一张点了名的面的 texel（一块 = 存着的一张面的全部小面）。别的 texel 一个不动（face 搬走后老位置上的 texel 不清，12-09 的规矩）。
+//   · 每一块分三种（看 before、after 两份 uv 在这一块的全部小面的角上的值；texel 的映射第 7 刀起照块分，2026-12-16）：
+//       清 —— before 里这张面没有位置（没有 uv、没有位置）：它的目的 texel 清成空白。
 //       原样拷贝 —— 每个角 after − before 都是同一个整数的位移 (dx, dy)：源坐标 = 目的 texel 的中心 − (dx, dy)，正好在一个 texel 的中心，内核逐字节抄。
 //         位移是 (0, 0) 的面不出行（抄到自己身上，什么都不变），也不算进交回的数。
-//       重采样 —— 别的：目的 texel 的中心在 after 里落在这张面的哪个三角形（和「每一格归谁」的 positionOn 同一种找法：三个权重里最小的那个最大的三角形；
+//       重采样 —— 别的：目的 texel 的中心在 after 里落在这一块的哪张小面（「每一格归谁」的取样点那一张）的哪个三角形（和它的 positionOn 同一种找法：三个权重里最小的那个最大的三角形；
 //         中心在面外一点点 = 照最接近盖着的那个三角形往外延），同样的权重混 before 里那三个角的值 = 源坐标。
-//   · 读哪些 texel（交给内核的分区）：一行只读 before 里归给这张面那块多边形的 texel（区号 = before 的多边形的号）。现在 per_face 一张面 = 一个 chart 所以对；
-//     有了跨几张面的 chart 之后改成按 chart 分（标准做法是 chart 里面连续地读；工单第五节第 11 条）。原样拷贝的行，它的源 texel 不管 before 归谁都改成它的区号，
-//     这样抄的那一格一定可读（贴边的 texel 在 before、after 里归属可能不一样：旁边的多边形不一样了）。
+//   · 读哪些 texel（交给内核的分区）：一行只读 before 里归给这张面那一块的 texel（区号 = before 的块的号）。现在 per_face 一张面 = 一个 chart 所以对；
+//     有了跨几张面的 chart 之后改成按 chart 分（标准做法是 chart 里面连续地读；工单第五节第 11 条）。原样拷贝的行读的就是一格，它的区号 = 那一格在 before 里归谁的区号
+//     （没人的格 = 记成头一个来抄它的那一块的），所以抄的那一格一定可读：贴边的 texel 在 before、after 里归属可能不一样；几张面的 uv 叠在一起时，它们抄的是同一格。
 //   · 画布：每张 image 先长到 after 占着的范围（只往大长）；表照 texel 的 (x, y) 算一次，每张 image 照自己的宽翻成序号。
 //   · 从另一张 image 搬进来（第 28 刀，2026-12-13 Claude Fable 5.2；remapTexels 的 from）：面从别的定义搬进这个定义之后（uv 的数照抄，auto uv 再整格平移给它们找空地），
 //     before、after 两份 uv 都在这个定义、同一批面上，和上面是同一件事；不一样的只有这几张面在 before 里的 texel 住在另一张 image 上。
@@ -52,10 +52,10 @@ export interface RemapBefore {
   readonly faceRows: number;
   readonly uv: Float64Array;
   readonly width: number; readonly height: number;
-  /** before 的每一格归哪一块多边形（−1 = 没人）。 */
+  /** before 的每一格归哪一块（−1 = 没人）。 */
   readonly owner: Int32Array;
-  /** 最后那一份的面 → before 里它的那一块多边形；没有 = −1。 */
-  readonly polygonOfFace: Int32Array;
+  /** 最后那一份的面 → before 里它在哪一块；没有位置 = −1。 */
+  readonly blockOfFace: Int32Array;
 }
 /** 搬了几张存着的面：原样拷贝、重采样、清成空白。 */
 export interface RemapCounts { readonly copied: number; readonly resampled: number; readonly cleared: number }
@@ -64,9 +64,8 @@ export interface RemapCounts { readonly copied: number; readonly resampled: numb
 export function remapBefore(ctx: CommandContext, guid: Guid, column: string): RemapBefore | null {
   const surface = finalSurface(ctx, guid, column), owners = texelOwners(ctx, guid, column);
   if (!surface || !surface.uv || !owners) return null;
-  const polygonOfFace = new Int32Array(surface.mesh.faceRows).fill(-1);
-  owners.polygonFaces.forEach((faces, p) => { for (const f of faces) if (f < polygonOfFace.length) polygonOfFace[f] = p; });
-  return { faceRows: surface.mesh.faceRows, uv: Float64Array.from(surface.uv), width: owners.width, height: owners.height, owner: owners.owner.slice(), polygonOfFace };
+  const blockOfFace = Int32Array.from({ length: surface.mesh.faceRows }, (_, f) => owners.blockOf(f));
+  return { faceRows: surface.mesh.faceRows, uv: Float64Array.from(surface.uv), width: owners.width, height: owners.height, owner: owners.owner.slice(), blockOfFace };
 }
 
 /** image_mapping 里照这一列画的每一张 image（去重，照行的先后）。 */
@@ -97,56 +96,62 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
   const mesh = surface.mesh, A = surface.uv;
   if (before && (before.faceRows !== mesh.faceRows || before.uv.length !== A.length)) cancel(cmd, "remapTopologyChanged", { guid }, `the faces of ${guid} changed between before and after; texels can only follow UVs on the same faces`);
   const moved = (f: number): boolean => { if (faces === null) return true; const s = surface.storedFace(f); return s >= 0 && faces.has(s); };
-  const ways = new Map<number, FaceWay>();
-  const wayOf = (f: number): FaceWay => {
-    let w = ways.get(f);
-    if (w) return w;
-    const region = before ? before.polygonOfFace[f] : -1;
+  // 每一块（存着的一张面）属哪一种
+  const ways = owners.blockFaces.map((fs): FaceWay | null => {
+    if (!moved(fs[0])) return null;
+    let w: FaceWay;
+    const region = before ? Math.max(...fs.map((f) => before.blockOfFace[f])) : -1;   // 一张存着的面的小面在 before 里是同一块；有几张挤没了 = 看还在的
     if (region < 0) w = { kind: "clear" };
     else {
-      const B = before!.uv, s = mesh.ringStart[f], e = mesh.ringStart[f + 1];
+      const B = before!.uv;
       let du = NaN, dv = NaN, shift = true;
-      for (let j = s; j < e && shift; j++) {
+      for (const f of fs) for (let j = mesh.ringStart[f], e = mesh.ringStart[f + 1]; j < e && shift; j++) {
         const c = mesh.ringCorner[j], u = A[2 * c] - B[2 * c], v = A[2 * c + 1] - B[2 * c + 1];
-        if (j === s) { du = u; dv = v; } else if (!(Math.abs(u - du) <= SHIFT_EPS && Math.abs(v - dv) <= SHIFT_EPS)) shift = false;
+        if (Number.isNaN(du)) { du = u; dv = v; } else if (!(Math.abs(u - du) <= SHIFT_EPS && Math.abs(v - dv) <= SHIFT_EPS)) shift = false;
       }
       shift = shift && Math.abs(du - Math.round(du)) <= SHIFT_EPS && Math.abs(dv - Math.round(dv)) <= SHIFT_EPS;
       w = shift ? { kind: "copy", dx: Math.round(du), dy: Math.round(dv), region } : { kind: "resample", region };
     }
-    ways.set(f, w);
     return w;
-  };
-  // 每张点了名、after 里有多边形的面各属哪一种；照存着的面数（一张存着的面的几张最后的面照头一张算）
-  const byStored = new Map<number, FaceWay>();
-  owners.polygonFaces.forEach((fs) => { for (const f of fs) if (moved(f)) { const s = surface.storedFace(f); if (!byStored.has(s)) byStored.set(s, wayOf(f)); } });
+  });
   let copied = 0, resampled = 0, cleared = 0;
-  for (const [s, w] of byStored) {
-    const other = !!from && from.faces.has(s);
+  for (const [p, w] of ways.entries()) {
+    if (!w) continue;
+    const f = owners.blockFaces[p][0], other = elsewhere(f), s = surface.storedFace(f);
     if (other && w.kind === "resample") cancel(cmd, "notWholeTexelsFromAnotherImage", { guid, face: s }, `face ${s} did not move by whole texels; texels only come from another image byte for byte`);
     if (w.kind === "clear") cleared++; else if (w.kind === "resample") resampled++; else if (other || w.dx !== 0 || w.dy !== 0) copied++;
   }
   // 表：照 texel 的 (x, y)，两个一行（画的包装的词；绘制工单第 82 刀起不乘成一维序号）。从另一张 image 读的面另记一张（fromDst、fromSrc：目的 texel 和源坐标；
   //   没有分区——整格位移，抄的那一格就是源坐标落在的那一格）
-  const dst: number[] = [], src: number[] = [], region: number[] = [], lockX: number[] = [], lockY: number[] = [], lockR: number[] = [], clear: number[] = [];
+  const dst: number[] = [], src: number[] = [], region: number[] = [], clear: number[] = [];
   const fromDst: number[] = [], fromSrc: number[] = [];
   const W0 = owners.width, H0 = owners.height;
+  /** before 里没人的格、被原样拷贝的行读到 = 记成头一个来抄它的那一块的（[x, y, 区号]）。 */
+  const claimed = new Map<string, readonly [number, number, number]>();
+  const regionOfSource = (x: number, y: number, mine: number): number => {
+    const b = before!, had = x >= 0 && y >= 0 && x < b.width && y < b.height ? b.owner[y * b.width + x] : -1;
+    if (had >= 0) return had;
+    const key = `${x},${y}`, c = claimed.get(key);
+    if (c) return c[2];
+    claimed.set(key, [x, y, mine]);
+    return mine;
+  };
   for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
     const p = owners.owner[y * W0 + x];
     if (p < 0) continue;
-    const f = owners.polygonFaces[p].find(moved);
-    if (f === undefined) continue;
-    const w = wayOf(f), cx = x + 0.5, cy = y + 0.5;
+    const w = ways[p], cx = x + 0.5, cy = y + 0.5;
+    if (!w) continue;
     if (w.kind === "clear") { clear.push(x, y); continue; }
-    if (w.kind === "copy" && elsewhere(f)) {   // 这张面的 texel 住在另一张 image 里：位移是 (0, 0) 也要搬；这张 image 上的这一格先清（没配上的图层上不留老的 texel）
+    if (w.kind === "copy" && elsewhere(owners.blockFaces[p][0])) {   // 这张面的 texel 住在另一张 image 里：位移是 (0, 0) 也要搬；这张 image 上的这一格先清（没配上的图层上不留老的 texel）
       clear.push(x, y); fromDst.push(x, y); fromSrc.push(cx - w.dx, cy - w.dy);
       continue;
     }
     if (w.kind === "copy") {
       if (w.dx === 0 && w.dy === 0) continue;
-      dst.push(x, y); src.push(cx - w.dx, cy - w.dy); region.push(w.region); lockX.push(x - w.dx); lockY.push(y - w.dy); lockR.push(w.region);
+      dst.push(x, y); src.push(cx - w.dx, cy - w.dy); region.push(regionOfSource(x - w.dx, y - w.dy, w.region));
       continue;
     }
-    const at = sourceOf(mesh, A, before!.uv, f, cx, cy);
+    const at = sourceOf(mesh, A, before!.uv, owners.samples(x, y)[0].face, cx, cy);
     if (!at) { clear.push(x, y); continue; }
     dst.push(x, y); src.push(at[0], at[1]); region.push(w.region);
   }
@@ -161,7 +166,7 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     if (!dst.length && !clear.length) continue;
     const ofTexel = new Int32Array(W * H).fill(-1);
     if (before) for (let y = 0; y < Math.min(H, before.height); y++) for (let x = 0; x < Math.min(W, before.width); x++) ofTexel[y * W + x] = before.owner[y * before.width + x];
-    for (let i = 0; i < lockX.length; i++) if (lockX[i] >= 0 && lockY[i] >= 0 && lockX[i] < W && lockY[i] < H) ofTexel[lockY[i] * W + lockX[i]] = lockR[i];
+    for (const [x, y, mine] of claimed.values()) if (x >= 0 && y >= 0 && x < W && y < H) ofTexel[y * W + x] = mine;
     call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "warp", filter }, buffers: { ...table, ofTexel } });
     // 从另一张 image 搬进来的那几张面（绘制工单第 28 刀）：上面已经把这些格在每个图层上清了；这张 image 没有对着的源 = 就停在清了的样子
     const source = from?.images.get(image);

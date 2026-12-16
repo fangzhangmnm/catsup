@@ -56,11 +56,11 @@ const differs = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => { for (
 const owners = (d: Document) => { const o = texelOwnersOf(d).of(ROOT, COL); if (!o) throw new Error("no texel owners"); return o; };
 /** 画布上第 k 块多边形中间那一点：画布上的位置和它在头一个主人面上的空间位置。 */
 function middleOf(d: Document, k: number): { readonly u: number; readonly v: number; readonly at: [number, number, number] } {
-  const o = owners(d), poly = o.polygons[k];
+  const o = owners(d), poly = o.polygonOn(o.blockFaces[k][0])!;
   let u = 0, v = 0;
   for (let i = 0; i < poly.length; i += 2) { u += poly[i]; v += poly[i + 1]; }
   u /= poly.length / 2; v /= poly.length / 2;
-  const at = o.positionOn(o.polygonFaces[k][0], u, v);
+  const at = o.positionOn(o.blockFaces[k][0], u, v);
   if (!at) throw new Error("no position");
   return { u, v, at: [at[0], at[1], at[2]] };
 }

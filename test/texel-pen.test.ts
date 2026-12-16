@@ -57,7 +57,7 @@ describe("texel 的映射第 6、7 刀：像素笔", () => {
       api.runGesture([stroke([...hit.at, 0.5 / 32, 1], 1)]);
       const got = painted(d).map(String).join(" ");
       if (!got) nothing++;
-      if (got !== String(at) && !(mod.levels && !got)) bad.push(`[${at}] → ${got || "什么都没画"}`);
+      if (got !== String(at)) bad.push(`[${at}] → ${got || "什么都没画"}`);
       if (got) d.undo();
     }
     eq(bad.length, 0, `${bad.length} / 60 下不对（什么都没画 ${nothing}）：${bad.slice(0, 4).join("；")}`);

@@ -56,23 +56,22 @@ const same = (a: ArrayLike<number>, b: ArrayLike<number>, what: string): void =>
 const owners = (d: Document) => { const o = texelOwnersOf(d).of(ROOT, COL); if (!o) throw new Error("no texel owners"); return o; };
 /** 画布上第 k 块多边形中间那一点在它头一个主人面上的空间位置。 */
 function pointOn(d: Document, k: number, which = 0): [number, number, number] {
-  const o = owners(d), poly = o.polygons[k];
+  const o = owners(d), poly = o.polygonOn(o.blockFaces[k][0])!;
   let u = 0, v = 0;
   for (let i = 0; i < poly.length; i += 2) { u += poly[i]; v += poly[i + 1]; }
-  const at = o.positionOn(o.polygonFaces[k][which], u / (poly.length / 2), v / (poly.length / 2));
+  const at = o.positionOn(o.blockFaces[k][which], u / (poly.length / 2), v / (poly.length / 2));
   if (!at) throw new Error("no position");
   return [at[0], at[1], at[2]];
 }
 const tipsAt = (points: readonly (readonly number[])[], radius: number, flow = 1): Float64Array => { const t = new Float64Array(points.length * TIP_STRIDE); points.forEach((p, i) => t.set([p[0], p[1], p[2], radius, flow], i * TIP_STRIDE)); return t; };
-/** 笨办法：画布上每一格的每个主人面上的空间位置都交给小库。交回每一格吃多少（照格的编号）。 */
+/** 笨办法：画布上每一格的每个取样点的空间位置都交给小库。交回每一格吃多少（照格的编号）。 */
 function brute(d: Document, tips: Float64Array, shape: TipShape): Map<number, number> {
   const o = owners(d), cell: number[] = [], position: number[] = [], ids: number[] = [];
   for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
     const p = o.owner[y * o.width + x];
     if (p < 0) continue;
-    const at = o.samplePoint(x, y)!;
     let any = false;
-    for (const f of o.polygonFaces[p]) { const w = o.positionOn(f, at[0], at[1]); if (w) { cell.push(x, y); position.push(w[0], w[1], w[2]); any = true; } }
+    for (const { face: f, u, v } of o.samples(x, y)) { const w = o.positionOn(f, u, v); if (w) { cell.push(x, y); position.push(w[0], w[1], w[2]); any = true; } }
     if (any) ids.push(y * o.width + x);
   }
   const got = tipCoverage({ count: cell.length / 2, cell: Int32Array.from(cell), position: Float64Array.from(position) }, tips, shape), out = new Map<number, number>();
@@ -98,7 +97,7 @@ describe("绘制工单第 11 刀：开始画", () => {
     eq(out.uv, COL); eq(out.image, IMAGE);
     const o = owners(s.d);
     eq(out.width, o.width); eq(out.height, o.height);
-    assert(o.polygons.length === 6, `六张面都有位置（${o.polygons.length}）`);
+    assert(o.blockFaces.length === 6, `六张面都有位置（${o.blockFaces.length}）`);
     eq(propertyOf(s.d, UV_POLICY), JSON.stringify({ items: { [COL]: { unwrap: { method: "per_face", texel_density: DENSITY }, pack: { margin: DEFAULT_PACK_MARGIN } } } }));
     eq(JSON.stringify(readImageMapping((s.d.reader.find(ROOT, []) as Record<string, unknown>)[IMAGE_MAPPING])), JSON.stringify([{ name: "color", uv: COL, image: IMAGE }]));
     eq(JSON.stringify(s.d.dependency.ownedBy(IMAGE as Guid).map((x) => x.guid)), JSON.stringify([ROOT]), "图归这个定义");
@@ -165,23 +164,23 @@ describe("绘制工单第 11 刀：一笔", () => {
     const kept = pictureOf(s.d);
     // 另一个方块：新长出来的面在这一列上没有位置
     run(s, { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } });
-    eq(owners(s.d).polygons.length, 6, "新面还没有位置");
+    eq(owners(s.d).blockFaces.length, 6, "新面还没有位置");
     const far = tipsAt([[3, 0, 0.5]], 0.6);
     const cells = stroke(s, far);
     assert(cells > 0, `新面上画到了（${cells} 格）`);
-    assert(owners(s.d).polygons.length > 6, "碰到的新面铺上了");
+    assert(owners(s.d).blockFaces.length > 6, "碰到的新面铺上了");
     const size1 = paintingOf(s.d).size()!, o = owners(s.d);
     assert(size1.width >= o.width && size1.height >= o.height && (size1.width > size0.width || size1.height > size0.height), `画布长大了（${size0.width} x ${size0.height} → ${size1.width} x ${size1.height}）`);
     const pic = pictureOf(s.d);
     for (let y = 0; y < kept.height; y++) for (let x = 0; x < kept.width; x++) if (kept.rgba[4 * (y * kept.width + x) + 3] !== pic.rgba[4 * (y * pic.width + x) + 3]) { assert(false, `老面上的像素变了 (${x}, ${y})`); return; }
     eq(s.d.undo(), true);
     eq(JSON.stringify(paintingOf(s.d).size()), JSON.stringify(size0), "撤销：画布回到原来的大小");
-    eq(owners(s.d).polygons.length, 6, "撤销：新面又没有位置了");
+    eq(owners(s.d).blockFaces.length, 6, "撤销：新面又没有位置了");
     same(pictureOf(s.d).rgba, kept.rgba, "撤销：像素回到那一笔之前");
     // 改成手动：不铺，说一句，一格不画
     run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "manual" } });
     eq(stroke(s, far), 0); eq(said(s), "uvPolicyManual");
-    eq(owners(s.d).polygons.length, 6, "手动的列上新面照旧没有位置");
+    eq(owners(s.d).blockFaces.length, 6, "手动的列上新面照旧没有位置");
   });
   it("这一行没有图、图还收着 = 不做，说一句", () => {
     const s = scene();
@@ -195,7 +194,7 @@ describe("绘制工单第 11 刀：mirror、细分开着", () => {
       const s = scene();
       s.api.runGesture(addModifierCalls(ROOT, "mirror", MOD, { axis: "x" }, "positive"));
       start(s);
-      const o = owners(s.d), k = o.polygonFaces.findIndex((f) => f.length === 2);
+      const o = owners(s.d), k = o.blockFaces.findIndex((f) => f.length === 2);
       assert(k >= 0, "有一块多边形是两张面共用的");
       const p = pointOn(s.d, k, 0), q = pointOn(s.d, k, 1);
       assert(Math.abs(p[0] + q[0]) < 1e-9 && Math.abs(p[0]) > 1e-3, `两个主人面上的位置是镜过去的（${p[0]}, ${q[0]}）`);
@@ -211,7 +210,7 @@ describe("绘制工单第 11 刀：mirror、细分开着", () => {
     s.api.runGesture(addModifierCalls(ROOT, "subdivision", MOD, { levels: 2 }));
     start(s);
     const o = owners(s.d);
-    assert(o.polygons.length > 6, `细分出来的面各有一块（${o.polygons.length}）`);
+    eq(o.blockFaces.length, 6, "一块 = 存着的一张面"); eq(o.blockFaces[0].length, 16, "里面是它细分出来的十六张小面");
     const tips = tipsAt([pointOn(s.d, 0), pointOn(s.d, 5)], 0.15);
     stroke(s, tips);
     assert(checkAgainstBrute(s.d, tips, SOFT, "细分") > 30, "吃到格");
