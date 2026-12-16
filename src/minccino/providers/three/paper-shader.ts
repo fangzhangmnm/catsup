@@ -1,6 +1,7 @@
 // minccino/backend/three/paper-shader.ts —— 平涂（剪纸 · 色纸）的面材质 + 地面背景（Tron 第 1 步）。实验室 overrides/flat/flat.js 的 FS / BG_FS 里
 // 剪纸 · 色纸用到的那几段原样移植：明暗 = 光跟着相机（视空间）、色阶 + 交界软硬 + 渐变、阴影乘偏色、明暗强度；遮蔽 = ao-bake.ts 的 aoAt。
-// 刻面感 1 = 面法线（屏幕导数求，和实验室的面法线一样朝着看的这一侧）。颜色 = 面的底色那一段（face-base.ts：顶点色，没上色的面 = 白；
+// 明暗的法线 = 几何交来的（照 evaluated sharp_edge 断开或者连着）。2026-12-16 之前是实验室剪纸的「刻面感 1」：每个三角形自己的法线，
+// 分阶光照、half_lambert 也走这条，所以标了平滑的模型照样一块一块（user 12-16：「有光照的时候三角面很难看」；Claude Opus 5.5 改）。颜色 = 面的底色那一段（face-base.ts：顶点色，没上色的面 = 白；
 // 表面照模型的颜色时画盖在上面，绘制工单第 34 刀）。地面 = 一遍全屏：像素射线打到 z = 0 平面（CatsUp 的地面），地上的多重阴影 = 同一份遮蔽、半径放长。
 // created 2026-10-29 by Claude Opus 5.5
 import * as THREE from "three";
@@ -16,8 +17,9 @@ const PAPER_VS = /* glsl */`
   in vec3 aColorB;
   out vec3 vColorB;
   #endif
-  out vec3 vColor; out vec3 vPosV; out vec3 vPosW;
+  out vec3 vColor; out vec3 vPosV; out vec3 vPosW; out vec3 vNrmV;
   void main() {
+    vNrmV = normalMatrix * normal;
     vColor = aColor; ${FACE_UV_VERT_MAIN}
     #ifndef SINGLE
     vColorB = aColorB;
@@ -29,7 +31,7 @@ const PAPER_VS = /* glsl */`
 
 const PAPER_FS = /* glsl */`
   precision highp float;
-  in vec3 vColor; in vec3 vPosV; in vec3 vPosW;
+  in vec3 vColor; in vec3 vPosV; in vec3 vPosW; in vec3 vNrmV;
   uniform vec3 uMark;
   #ifndef SINGLE
   in vec3 vColorB;
@@ -58,10 +60,11 @@ const PAPER_FS = /* glsl */`
     #ifdef DIM
     c = mix(c, uMark, 0.5);   // 淡出（上下文之外）：往淡出色拉一半（刀 c）
     #endif
-    vec3 N = normalize(cross(dFdx(vPosV), dFdy(vPosV)));   // 刻面感 1：面法线，朝着看的这一侧
+    vec3 Nf = normalize(cross(dFdx(vPosV), dFdy(vPosV)));   // 三角形自己的法线，只给遮蔽用（和全量光照那条一样）
+    vec3 N = normalize(vNrmV); if (!gl_FrontFacing) N = -N;   // 明暗照几何交来的法线：在哪断开只看 evaluated sharp_edge
     float q = (dot(N, uLight) * 0.5 + 0.5) * uSteps;
     float sw = max(uSoft, 0.75 * fwidth(q));
-    float ao = uAoOn ? mix(1.0, aoAt(vPosW, normalize((vec4(N, 0.0) * viewMatrix).xyz)), uAoAmt) : 1.0;
+    float ao = uAoOn ? mix(1.0, aoAt(vPosW, normalize((vec4(Nf, 0.0) * viewMatrix).xyz)), uAoAmt) : 1.0;
     if (uPalShadow) {   // 影子照屏幕的色板画（第 85 件）：底色过曲线、吸到色板，背光几档就照影子表走几步；遮蔽够深的地方也算背光。硬边，不混出中间色
       int dim = uContrast > 0.0 ? int(uSteps - clamp(floor(q + 0.5), 0.0, uSteps)) : 0;
       if (ao < AO_IS_SHADOW) dim = int(uSteps);
