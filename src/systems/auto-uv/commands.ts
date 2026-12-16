@@ -14,6 +14,8 @@
 //     两边密度不一样 = 各是各的，不缩放、不重新 unwrap；搬来的 face 里没有 uv 的不铺（尽量懒：等第一笔画到再铺）。
 //   · 全部重排压紧 = auto_uv.pack 不点名 face（全部 chart 都点名、没有钉住的 = 从空的 atlas 排），不另立一条命令。
 //   像素跟不跟、画布裁不裁是绘制系统的事（paint.repack；收下这一侧的画跟着走等跨图搬 texel，第 28、30 刀）。
+// auto_uv.delete_uvs（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 10 刀，2026-12-16，Claude Opus 5.5；名字 user 定）：删掉点了名的 face 的 uv，face 不动。
+//   点名制：为什么删是叫的人的事（绘制系统一笔收笔时，把这一笔铺过、最后没画到的几张交来），这里不找「没用到的」。删不删照政策：手动的、没有指派的 = 不删、说一句。
 // 系统层的命令：登记在 APIRegistry，拿到的只有读的入口和「叫一条已登记的命令」；写 uv_policy 只经 document.asset.set_property_values。
 // 不碰浏览器、不 import 用户态、不 import 别的系统（UV 系统、绘制系统都只照名字叫 / 被叫）。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -161,5 +163,19 @@ const receive = defineCommand({
   },
 });
 
-export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand, receive] as const);
+const deleteUvs = defineCommand({
+  name: "auto_uv.delete_uvs",
+  doc: "Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to auto uv: they have no UVs afterwards and get new ones when next painted. Which faces, and why, is the caller's business; what is painted there is not looked at. The faces themselves and images stay. A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual. Returns { deleted: the given faces that had UVs }.",
+  params: {
+    asset: P.guid, uv_map: P.column,
+    faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces whose UVs to delete (element indices)." },
+  },
+  run(ctx, args): { readonly deleted: readonly number[] } {
+    const C = "auto_uv.delete_uvs", guid = args.asset, column = args.uv_map;
+    policyOf(C, ctx, guid, column, {});
+    return { deleted: (call(ctx, "uv.delete_uvs", { asset: guid, uv_map: column, faces: args.faces }) as { readonly deleted: readonly number[] }).deleted };
+  },
+});
+
+export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand, receive, deleteUvs] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof AUTO_UV_COMMANDS> {} }

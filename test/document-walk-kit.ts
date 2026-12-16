@@ -611,6 +611,7 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
     : k < 5 ? { name: "auto_uv.unwrap_pack", args: { asset: guid, uv_map: r() < 0.05 ? "NoSuchColumn" : "UVMap", ...(r() < 0.6 ? { method: (() => { const m = r(); return m < 0.04 ? "sideways" : m < 0.22 ? "manual" : "per_face"; })() } : {}), ...(r() < 0.6 ? { texel_density: r() < 0.05 ? -1 : 4 + Math.floor(r() * 28) } : {}), ...(r() < 0.5 ? { faces: some() } : {}) } }
     : k < 7 ? { name: "auto_uv.pack", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } }
     : k < 8 ? { name: "auto_uv.receive", args: { asset: guid, uv_map: "UVMap", faces: some() } }   // 绘制工单第 29 刀
+    : r() < 0.25 ? { name: r() < 0.5 ? "uv.delete_uvs" : "auto_uv.delete_uvs", args: { asset: guid, uv_map: "UVMap", faces: some() } }   // 绘制返工工单第 10 刀
     : { name: "uv.snap", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);
   if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);

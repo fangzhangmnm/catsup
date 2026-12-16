@@ -11,6 +11,8 @@
 //     这一笔自己要来的新位置不算动过（laying）：铺只给没有位置的 face 位置，已经攒着的 texel 一格不挪，接着算。
 // 尾巴 = 还会变的那几颗笔尖：每次 extend 整个换掉，以定了的为底重算，从不进源头、不落进图层；回到记号之后尾巴是空的。
 //
+// 铺过哪些 face 也是源头（绘制返工工单第 10 刀，2026-12-16）：laying 记下，跟着记号截短；收笔时交回其中一个看得见的 texel 都没画到的几张，UV 删不删是叫的人和 auto uv 的事。
+//
 // 跟着这一步走 = 不交记录的参与者（StepParticipant）。名字 = paint.stroke:<图>:<图层>，一步里一个图层一个，先后的几笔都在它里面；所以两张图、两个图层上可以同时各开着一笔。
 //   回到记号的那一下只改源头、不重算（那时文档还在往回退）；重算在下一次 extend、finish，或者下一次发布问 visibleChanges 的时候。
 // 往笔里加一样会改变结果的东西 = 加进 StrokeBrush 和 keyOf，不然两支不一样的笔会续成一笔。
@@ -18,7 +20,7 @@ import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { PaintingRect } from "../../../paint-blob/painting.ts";
 import { unionRect, type PseudoLayer } from "../../../paint-blob/pseudo-layer.ts";
 import { texelOwnersOf } from "../../../derived-data/of-document.ts";
-import { texelOwnersKeyAsset } from "../../../derived-data/texel-owners/index.ts";
+import { texelOwnersKeyAsset, type TexelOwnersOf } from "../../../derived-data/texel-owners/index.ts";
 import { COVERAGE_ONE } from "../../../utilities/tip-coverage/index.ts";
 import type { CommandContext, StepParticipant } from "../../api/registry.ts";
 import { cancel, finalSurface, texelOwners } from "../reads.ts";
@@ -92,9 +94,9 @@ class Growing {
 }
 
 /** 一笔的源头：照笔尖，或者照一批存着的 face（每个 texel 吃满）。key = 续不续得成同一笔只比它。 */
-type Source = { readonly key: string; readonly asset: Guid; readonly column: string; readonly brush: StrokeBrush; readonly tips: Growing; readonly faces: ReadonlySet<number> | null };
-/** 一个记号记下的：那时有几笔、最后一笔的单子多长、它开着没有。 */
-interface Mark { readonly strokes: number; readonly length: number; readonly open: boolean }
+type Source = { readonly key: string; readonly asset: Guid; readonly column: string; readonly brush: StrokeBrush; readonly tips: Growing; readonly faces: ReadonlySet<number> | null; /** 为这一笔铺的存着的面，照铺的先后。 */ readonly laid: number[] };
+/** 一个记号记下的：那时有几笔、最后一笔的单子多长、铺过几张面、它开着没有。 */
+interface Mark { readonly strokes: number; readonly length: number; readonly laid: number; readonly open: boolean }
 
 const NO_TIPS = new Float64Array(0);
 const NAME = "paint.stroke:";
@@ -144,11 +146,13 @@ export class OpenStroke implements StepParticipant {
     this.#strokes.push(source); this.#open = true; this.#tail = NO_TIPS; this.#passedOver = false;
     this.#forget();
   }
-  /** 叫的人替这一笔铺新 face（在 extend 之前）。lay 只许给还没有位置的 face 位置，有位置的一格不挪；交回铺上了没有。
+  /** 叫的人替这一笔铺新 face（在 extend 之前）。lay 只许给还没有位置的 face 位置，有位置的一格不挪；交回铺上了哪几张存着的面（null = 没铺，这个 UV map 不归 auto uv 管）。
    *  先看一遍账（别人动过 = 照旧从头算），铺完把自己这一下从账上划掉。没铺上过 = 不划（见 #passedOver）。 */
-  laying(lay: () => boolean): void {
+  laying(lay: () => readonly number[] | null): void {
     this.#lookAtSurface();
-    if (!lay()) this.#passedOver = true;
+    const placed = lay();
+    if (placed) this.#strokes[this.#strokes.length - 1].laid.push(...placed);
+    if (!placed) this.#passedOver = true;
     else if (!this.#passedOver) this.#surfaceTouched.take();
   }
   /** 单子后面接上定了的笔尖，尾巴换成给的这一串。交回这一笔到现在画到的 texel 有几个（尾巴也算）；表面读不出来 = null。 */
@@ -158,30 +162,30 @@ export class OpenStroke implements StepParticipant {
     this.#fresh = false;
     return this.#refresh() ? this.#settledCells + this.#tailCells : null;
   }
-  /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。交回画到的 texel 有几个；表面读不出来 = null（没有收）。
+  /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面。表面读不出来 = null（没有收）。
    *  land 抛了 = 这一条命令整条退掉，源头跟着回到记号。 */
-  finish(land: () => void): number | null {
+  finish(land: () => void): { readonly cells: number; readonly unpainted: readonly number[] } | null {
     if (!this.#open) throw new Error(`${this.name}: no stroke is open`);
     this.#tail = NO_TIPS; this.#fresh = this.#fresh && !this.#tailOver.box;
     if (!this.#refresh()) return null;
-    const cells = this.#settledCells;
+    const cells = this.#settledCells, unpainted = this.#unpainted();   // 笔迹缓冲扔掉之前问
     this.#open = false;   // 先记成收了：land 是一条命令，它做完时元婴会立记号
     if (this.#shown) { land(); this.#shown = null; }
     this.#forget();
-    return cells;
+    return { cells, unpainted };
   }
   /** 手上各占多少字节（量内存用）：单子、笔迹缓冲（定了的加尾巴）。 */
   get bytes(): { readonly tips: number; readonly coverage: number } { return { tips: this.#strokes.reduce((n, s) => n + s.tips.bytes, this.#tail.byteLength), coverage: this.#settled.bytes + this.#tailOver.bytes }; }
 
   // ───── 参与者的五个回调
-  marked(k: number): void { const n = this.#strokes.length; this.#marks[k] = { strokes: n, length: n ? this.#strokes[n - 1].tips.length : 0, open: this.#open }; }
+  marked(k: number): void { const n = this.#strokes.length; this.#marks[k] = { strokes: n, length: n ? this.#strokes[n - 1].tips.length : 0, laid: n ? this.#strokes[n - 1].laid.length : 0, open: this.#open }; }
   rewound(k: number): void {
     const m = this.#marks[k];
     if (!m) throw new Error(`${this.name}: no mark ${k}`);
     this.#marks.length = k + 1;
     const same = m.strokes === this.#strokes.length && m.open === this.#open;
     this.#strokes.length = m.strokes; this.#open = m.open; this.#tail = NO_TIPS;
-    if (m.strokes) this.#strokes[m.strokes - 1].tips.length = m.length;
+    if (m.strokes) { const last = this.#strokes[m.strokes - 1]; last.tips.length = m.length; last.laid.length = m.laid; }
     this.#fresh = false;
     if (!m.open) { this.#forget(); this.#hide(); }
     else if (!same || m.length < this.#done) this.#forget();
@@ -201,6 +205,30 @@ export class OpenStroke implements StepParticipant {
   }
 
   // ───── 里面
+  /** 这一笔铺过的面里，归它的 texel（mirror、细分出来的也算它的）一个看得见的都没画到的几张。笔迹缓冲要是跟上了的。 */
+  #unpainted(): number[] {
+    const s = this.#strokes[this.#strokes.length - 1];
+    if (!s.laid.length) return [];
+    const surface = finalSurface(this.#ctx, s.asset, s.column), owners = texelOwners(this.#ctx, s.asset, s.column);
+    if (!surface || !owners) return [];
+    const laid = new Set(s.laid), painted = new Set<number>(), placed = new Set<number>();
+    owners.polygonFaces.forEach((faces, i) => {
+      const mine = faces.map((f) => surface.storedFace(f)).filter((f) => laid.has(f));
+      if (!mine.length) return;
+      for (const f of mine) placed.add(f);
+      if (mine.some((f) => !painted.has(f)) && this.#paintedIn(owners, i)) for (const f of mine) painted.add(f);
+    });
+    return [...placed].filter((f) => !painted.has(f)).sort((a, b) => a - b);
+  }
+  /** 归第 i 块多边形的 texel 里有没有看得见的笔迹。 */
+  #paintedIn(owners: TexelOwnersOf, i: number): boolean {
+    const P = owners.polygons[i];
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (let k = 0; k < P.length; k += 2) { u0 = Math.min(u0, P[k]); u1 = Math.max(u1, P[k]); v0 = Math.min(v0, P[k + 1]); v1 = Math.max(v1, P[k + 1]); }
+    const x1 = Math.min(owners.width, Math.ceil(u1)), y1 = Math.min(owners.height, Math.ceil(v1));
+    for (let y = Math.max(0, Math.floor(v0)); y < y1; y++) for (let x = Math.max(0, Math.floor(u0)); x < x1; x++) if (owners.owner[y * owners.width + x] === i && visible(this.#settled.at(x, y))) return true;
+    return false;
+  }
   #say(rect: PaintingRect | null): void { if (rect) this.#said = this.#said ? unionRect(this.#said, rect) : rect; }
   #hide(): void { this.#say(this.#shown); this.#shown = null; this.#slot.clear(); }
   /** 缓存扔掉：下一次照源头从头算。伪图层那一格不动（它要像素时先有下一次 #refresh 换上新的）。 */
@@ -248,6 +276,11 @@ export class OpenStroke implements StepParticipant {
 
 /** 这张图的这个图层上开着的那一笔；没有开着的 = null。 */
 export function openStrokeOn(ctx: CommandContext, image: Guid, layer: number): OpenStroke | null { const s = ctx.participants.get(nameOf(image, layer)) as OpenStroke | undefined; return s?.isOpen ? s : null; }
+/** 这一步里，这几个图层上除了 (image, layer) 还画过别的笔没有（收了的也算）。 */
+export function otherStrokesOn(ctx: CommandContext, places: Iterable<{ readonly image: Guid; readonly layer: number }>, image: Guid, layer: number): boolean {
+  for (const p of places) if ((p.image !== image || p.layer !== layer) && ctx.participants.get(nameOf(p.image, p.layer))) return true;
+  return false;
+}
 /** 发布的第二栏（VisibleChanges.participants）里一笔报的那几份；别家的参与者报的不看。 */
 export function strokeVisibleChanges(participants: ReadonlyMap<string, object>): StrokeVisibleChange[] { return [...participants].filter(([name]) => name.startsWith(NAME)).map(([, said]) => said as StrokeVisibleChange); }
 
@@ -266,13 +299,13 @@ export function openTipsStroke(ctx: CommandContext, cmd: string, place: StrokePl
   const stroke = strokesOn(ctx, place), key = keyOf(place, brush);
   if (stroke.continues(key)) return stroke;
   if (stroke.isOpen) otherOpen(cmd, place);
-  stroke.start({ key, asset: place.asset, column: place.column, brush, tips: new Growing(), faces: null });
+  stroke.start({ key, asset: place.asset, column: place.column, brush, tips: new Growing(), faces: null, laid: [] });
   return stroke;
 }
 /** 照一批存着的 face 的一笔：归它们的每个 texel 吃满这个颜色。开着的是别的一笔 = 这条命令不做，说 strokeOpen。 */
 export function openFacesStroke(ctx: CommandContext, cmd: string, place: StrokePlace, color: readonly [number, number, number], faces: ReadonlySet<number>): OpenStroke {
   const stroke = strokesOn(ctx, place);
   if (stroke.isOpen) otherOpen(cmd, place);
-  stroke.start({ key: "faces", asset: place.asset, column: place.column, brush: { color, hardness: 1, accumulate: "max", erase: false, pixel: true }, tips: new Growing(), faces: new Set(faces) });
+  stroke.start({ key: "faces", asset: place.asset, column: place.column, brush: { color, hardness: 1, accumulate: "max", erase: false, pixel: true }, tips: new Growing(), faces: new Set(faces), laid: [] });
   return stroke;
 }
