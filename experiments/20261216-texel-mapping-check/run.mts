@@ -5,6 +5,7 @@
 //   只向产品要：存着的 uv、「最后那一份」的三角形（定义乙：切法是文件的意思的一部分）。不用 texel-range、相机类、落点的查询。
 // 「平常的点」= 这个像素往四周挪十分之一个像素，取到的还是同一格、同一个三角形。
 // 另外：真的用鼠标拿像素笔点、拿吸管点，看改的、取的是不是光标下看到的那一格。
+// 修改器（第二轮，user 12-16：「查一下开细分和对称的时候会怎么样」）：MODS=1 = 对称、一级细分、两级细分、对称加细分各查一遍；修改器吐出来的 uv 另算一遍对照（expectedQuads）。
 // 用法（先 bash scripts/build.sh）：node experiments/20261216-texel-mapping-check/run.mts <输出文件夹>
 import "../../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../../src/paint/kernel/test/xml-shim.mjs";
@@ -21,20 +22,31 @@ import { encodeDocToOra, paintingDataToEncodeDoc } from "../../src/paint/kernel/
 import { decodePngToBytes } from "../../src/paint/kernel/src/backend/png-codec.ts";
 import { documentBuild, newDocumentFile, packageBytes, type WriteExtras } from "../../src/systems/document-lifecycle/document-file.ts";
 import { streamZipCodec } from "../../src/app/zip-codec.ts";
-import { finalTriMeshOf } from "../../src/derived-data/of-document.ts";
+import { derivedAttributesOf, finalTriMeshOf } from "../../src/derived-data/of-document.ts";
 import { openWorkbench } from "../../src/user-space/workbench/index.ts";
 import { WORKBENCH_PLACE, exportWorkbench, workbenchClient } from "../../src/user-space/workbench/files.ts";
 import { EDITOR_CAMERA, LOOK, MODE, SHOW_OVERLAYS, TOOL, WORKBENCH_KEYS } from "../../src/user-space/workbench/keys.ts";
 const PAINT_PEN = "paint_pen";
 installDomParserShim();
+let bad = 0;
 const out = process.argv[2]; if (!out) throw new Error("用法：node run.mts <输出文件夹>");
 const ROOT = "00000000-0000-4000-8000-000000000001" as Guid, SCENE = "00000000-0000-4000-8000-000000000002" as Guid, IMAGE = "00000000-0000-4000-8000-000000000003" as Guid;
-const TW = 120, TH = 80, FOV = 40 * Math.PI / 180, BG = "#f4f1e8";
+const TW = 120, TH = 80, FOV = 40 * Math.PI / 180, HALF = process.env.MODS ? 1.05 : 0.95, BG = "#f4f1e8";
 const colorOf = (x: number, y: number): [number, number, number] => [10 + 2 * x, 10 + 3 * y, 40 + 60 * ((x + 2 * y) % 4)];
 type V = [number, number, number];
 const CAMS = { "前上": { yaw: -0.9, pitch: 0.55 }, "后下": { yaw: 2.1, pitch: -0.6 } };
 
-async function packageOf(cam: { yaw: number; pitch: number }, pixel: number): Promise<{ bytes: Uint8Array; tris: { p: V[]; uv: [number, number][] }[] }> {
+type Mod = { mirror?: boolean; levels?: number };
+type Quad = [number, number][];
+/** 细分 n 级之后一张面在图上的四边形：每一级 = 角、边的中点、正中，分成四块（uv 照直线分，不跟着形状收）。 */
+function split(q: Quad, n: number): Quad[] {
+  if (!n) return [q];
+  const mid = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], c = mid(mid(q[0], q[1]), mid(q[2], q[3]));
+  return q.flatMap((p, i) => split([p, mid(p, q[(i + 1) % 4]), c, mid(q[(i + 3) % 4], p)], n - 1));
+}
+/** 一圈四个角，不管从哪个角起、哪个方向。 */
+const ringKey = (q: Quad): string => { const t = q.map((p) => p.map((v) => v.toFixed(6)).join(",")), all: string[] = []; for (let i = 0; i < 4; i++) for (const d of [1, 3]) all.push([0, 1, 2, 3].map((k) => t[(i + k * d) % 4]).join(" ")); return all.sort()[0]; };
+async function packageOf(cam: { yaw: number; pitch: number }, pixel: number, mod: Mod): Promise<{ bytes: Uint8Array; tris: { p: V[]; uv: [number, number][] }[] }> {
   const px = new Uint8ClampedArray(TW * TH * 4);
   for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) px.set([...colorOf(x, y), 255], 4 * (y * TW + x));
   const enc = await encodeDocToOra(paintingDataToEncodeDoc({ width: TW, height: TH, nodes: [{ id: 1, guid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "L", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: TW, h: TH }, bytes: px } }] } as never), { wroteWith: "probe", warn: console.warn, whenNoMergedImage: "write-transparent-placeholder" } as never) as Blob | Uint8Array;
@@ -46,7 +58,7 @@ async function packageOf(cam: { yaw: number; pitch: number }, pixel: number): Pr
   api.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, -0.5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
+    { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [mod.mirror ? 0.5 : 0, 0, -0.5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: mod.mirror ? [0.8, 1, 1] : [1, 1, 1] } },
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
   ]);
   d.runGesture([{ name: "probe.painting", args: {} } as never], { label: "p" });
@@ -59,13 +71,21 @@ async function packageOf(cam: { yaw: number; pitch: number }, pixel: number): Pr
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } }, values: [...uv] } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
+  if (mod.mirror) api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: "00000000-0000-4000-8000-0000000000a1", params: { axis: "x" } } }]);
+  if (mod.levels) api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", new_modifier: "00000000-0000-4000-8000-0000000000a2", params: { levels: mod.levels } } }]);
+  const fuv = derivedAttributesOf(d).get(ROOT).final.column("corner", "UVMap") as ArrayLike<number>;
   const m = finalTriMeshOf(d, ROOT) as Exclude<ReturnType<typeof finalTriMeshOf>, string | null>, tris: { p: V[]; uv: [number, number][] }[] = [];
   for (let f = 0; f < m.faceRows; f++) for (let t = m.triStart[f]; t < m.triStart[f] + m.triCount[f]; t++) {
     const j = [0, 1, 2].map((k) => m.ringStart[f] + m.tri[3 * t + k]);
-    tris.push({ p: j.map((x) => [0, 1, 2].map((k) => m.position[3 * m.ringPoint[x] + k]) as V), uv: j.map((x) => [uv[2 * m.ringCorner[x]], uv[2 * m.ringCorner[x] + 1]]) });
+    tris.push({ p: j.map((x) => [0, 1, 2].map((k) => m.position[3 * m.ringPoint[x] + k]) as V), uv: j.map((x) => [fuv[2 * m.ringCorner[x]], fuv[2 * m.ringCorner[x] + 1]]) });
   }
+  // 修改器吐出来的 uv 对不对：另算的四边形（镜出来的一半和原来的用同一块）和「最后那一份」的一张一张对
+  const want: string[] = [], got: string[] = [];
+  for (let f = 0; f < 6; f++) { const q: Quad = []; for (let i = 0, k = fc[f]; i < 4; i++, k = next[k]) q.push([uv[2 * k], uv[2 * k + 1]]); for (const s of split(q, mod.levels ?? 0)) for (let i = 0; i < (mod.mirror ? 2 : 1); i++) want.push(ringKey(s)); }
+  for (let f = 0; f < m.faceRows; f++) { if (m.ringStart[f + 1] - m.ringStart[f] !== 4) continue; got.push(ringKey([0, 1, 2, 3].map((i) => { const c = m.ringCorner[m.ringStart[f] + i]; return [fuv[2 * c], fuv[2 * c + 1]]; }) as Quad)); }
+  const uvOk = want.sort().join("|") === got.sort().join("|"); console.log(`\n  修改器吐出来的 uv：${got.length} 张面，和另算的${uvOk ? "一张不差" : "对不上"}`); if (!uvOk) bad++;
   const wb = openWorkbench(WORKBENCH_KEYS), extras: WriteExtras = {};
-  wb.view.set(EDITOR_CAMERA, { target: [0, 0, 0], yaw: cam.yaw, pitch: cam.pitch, half_h: 0.95, projection: "persp", fov_y: FOV }, SCENE);
+  wb.view.set(EDITOR_CAMERA, { target: [0, 0, 0], yaw: cam.yaw, pitch: cam.pitch, half_h: HALF, projection: "persp", fov_y: FOV }, SCENE);
   wb.view.set(LOOK, { preset: "sketch", render_strategy: "cutout", camera: { fov_y: FOV }, ...(pixel > 1 ? { pixel: { mode: "fill", pixel_size: pixel } } : {}) } as never, SCENE);
   wb.view.set(SHOW_OVERLAYS, false, SCENE); wb.appState.set(MODE, "paint", SCENE); wb.appState.set(TOOL, PAINT_PEN, SCENE);
   wb.config.set(PAINT_PEN, "brush", "default-brush-pixel");
@@ -77,7 +97,7 @@ async function packageOf(cam: { yaw: number; pitch: number }, pixel: number): Pr
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: V): V => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 function tracer(cam: { yaw: number; pitch: number }, tris: { p: V[]; uv: [number, number][] }[], aspect: number): (nx: number, ny: number) => { t: number; x: number; y: number } | null {
-  const back: V = [Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.cos(cam.pitch) * Math.sin(cam.yaw), Math.sin(cam.pitch)], dist = 0.95 / Math.tan(FOV / 2), eye = back.map((v) => v * dist) as V;
+  const back: V = [Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.cos(cam.pitch) * Math.sin(cam.yaw), Math.sin(cam.pitch)], dist = HALF / Math.tan(FOV / 2), eye = back.map((v) => v * dist) as V;
   const f = back.map((v) => -v) as V, r = unit(cross(f, [0, 0, 1])), u = cross(r, f), h = Math.tan(FOV / 2);
   return (nx, ny) => {   // nx、ny = −1…1，ny 往上
     const dir = [0, 1, 2].map((k) => f[k] + nx * h * aspect * r[k] + ny * h * u[k]) as V;
@@ -91,9 +111,9 @@ function tracer(cam: { yaw: number; pitch: number }, tris: { p: V[]; uv: [number
     return hit;
   };
 }
-let bad = 0;
-for (const [name, cam] of Object.entries(CAMS)) for (const { pixel, dpr } of [{ pixel: 1, dpr: 1 }, { pixel: 1, dpr: 2 }, { pixel: 5, dpr: 1 }, { pixel: 5, dpr: 2 }]) {
-  const { bytes, tris } = await packageOf(cam, pixel), W = 900, H = 700, what = `${name} · ${pixel > 1 ? `低分辨率（${pixel} 个屏幕像素一格）` : "平常的分辨率"} · dpr ${dpr}`;
+const CASES: [string, Mod][] = process.env.MODS ? [["对称", { mirror: true }], ["细分 1 级", { levels: 1 }], ["细分 2 级", { levels: 2 }], ["对称 + 细分 2 级", { mirror: true, levels: 2 }]] : [["没有修改器", {}]];
+for (const [modName, mod] of CASES) for (const [name, cam] of Object.entries(CAMS)) for (const { pixel, dpr } of process.env.MODS ? [{ pixel: 1, dpr: 1 }, { pixel: 5, dpr: 1 }] : [{ pixel: 1, dpr: 1 }, { pixel: 1, dpr: 2 }, { pixel: 5, dpr: 1 }, { pixel: 5, dpr: 2 }]) {
+  const { bytes, tris } = await packageOf(cam, pixel, mod), W = 900, H = 700, what = `${modName} · ${name} · ${pixel > 1 ? `低分辨率（${pixel} 个屏幕像素一格）` : "平常的分辨率"} · dpr ${dpr}`;
   const { page, st, close } = await openShot(out, { viewport: { width: W, height: H }, deviceScaleFactor: dpr });
   try {
     await page.evaluate((b64: string) => { const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), dt = new DataTransfer(); dt.items.add(new File([bin], "t.catsup")); for (const t of ["dragover", "drop"]) window.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true })); }, Buffer.from(bytes).toString("base64"));
@@ -114,7 +134,7 @@ for (const [name, cam] of Object.entries(CAMS)) for (const { pixel, dpr } of [{ 
       const plain = ([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).every(([a, b]) => { const n = atCell(c + 0.5 + a * 0.1, r + 0.5 + b * 0.1), far = atCell(c + 0.5 + a, r + 0.5 + b); return n && n.x === m.x && n.y === m.y && far && far.t === m.t; });
       cell[r * cols + c] = { ...m, plain };
     }
-    const img = await grab(`${name}-${pixel}-${dpr}.png`);
+    const img = await grab(`${modName}-${name}-${pixel}-${dpr}.png`);
     let plainN = 0, plainBad = 0, edgeN = 0, edgeBad = 0; const texels = new Set<string>(), faces = new Set<number>(), ex: string[] = [];
     for (let Y = 0; Y < PH; Y++) for (let X = 0; X < PW; X++) {
       const { c, r } = seen(X, Y), m = cell[r * cols + c]; if (!m) continue;
