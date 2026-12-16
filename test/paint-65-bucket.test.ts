@@ -1,0 +1,118 @@
+// test/paint-65-bucket.test.ts —— 绘制工单第 65 刀：paint.fill（把一批 face 的 texel 在一个图层上填成一个颜色）和油漆桶的「范围」「分界」。
+// created 2026-12-15 by Claude Opus 5.5。开发时用的测试（Node，画画内核自带的软件的显卡接口）；对照都是从「每一格归谁」和文档里算出来的。
+import "../src/paint/kernel/test/kernel-shim.mjs";
+import { describe, it, eq, assert } from "./runner.mjs";
+import type { Document } from "../src/document-model/document/index.ts";
+import type { ApiCall } from "../src/systems/api/registry.ts";
+import { APIRegistry } from "../src/systems/api/registry.ts";
+import { paintLayers } from "../src/systems/paint/index.ts";
+import { Painting } from "../src/paint-blob/painting.ts";
+import { derivedAttributesOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
+import { evaluatedEdgeMark } from "../src/derived-data/evaluated-edge-mark/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+import { FREEFORM } from "../src/freeform/index.ts";
+import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
+import { OPTION_GROUPS, optionGroup } from "../src/controller/tool-options.ts";
+import { gid } from "./document-walk-kit.ts";
+import { softPaintingGraphics } from "./painting-kit.ts";
+
+const ROOT = gid(1), IMAGE = gid(2), COL = "UVMap", GRAPHICS = softPaintingGraphics();
+const RED = [1, 0, 0] as const, BLUE = [0, 0, 1] as const;
+type Color = readonly [number, number, number];
+type Scene = { d: Document; api: APIRegistry };
+const run = (s: Scene, ...calls: ApiCall[]): unknown => s.api.runGesture(calls)[0];
+const box = (o: [number, number, number], size: number): ApiCall => ({ name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [size, size, size] } });
+/** 根 = 一个 1 米见方的方块（六张面 = 第 0–5 行），已经开始画。type = 先加哪种修改器。 */
+function scene(type?: string, manual = false): Scene {
+  const d = withGeometryReadings(productDocument([], () => GRAPHICS)), s = { d, api: new APIRegistry(d, PRODUCT_API_MODULES) };
+  run(s, { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } }, box([1, 0, 0], 1));
+  if (type) run(s, { name: "modifier.add", args: { asset: ROOT, new_modifier: gid(9), type } });
+  run(s, { name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 16, ...(manual ? { method: "manual" } : {}) } });
+  return s;
+}
+const fill = (faces: readonly number[], color: Color, layer?: number): ApiCall => ({ name: "paint.fill", args: { asset: ROOT, faces: Int32Array.from(faces), color: [color[0], color[1], color[2]], ...(layer !== undefined ? { layer } : {}) } });
+const pic = (d: Document) => { const p = (d.reader.blob(IMAGE) as Painting).picture()!; return { width: p.width, height: p.height, rgba: p.rgba.slice() }; };
+/** 每个 texel 该是什么颜色：照它归谁（存着的哪张面）算；不归谁、归别的面 = 空白。交回有颜色的有几个。 */
+function check(d: Document, want: ReadonlyMap<number, Color>): number {
+  const o = texelOwnersOf(d).of(ROOT, COL)!, origin = derivedAttributesOf(d).get(ROOT).origin("final", "face"), p = pic(d);
+  let n = 0;
+  for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+    const k = x < o.width && y < o.height ? o.owner[y * o.width + x] : -1, i = 4 * (y * p.width + x), got = [...p.rgba.subarray(i, i + 4)].join();
+    const c = k < 0 ? undefined : o.polygonFaces[k].map((f) => want.get(origin ? origin[f] : f)).find((z) => z), w = (c ? [...c.map((v) => v * 255), 255] : [0, 0, 0, 0]).join();
+    if (c) n++;
+    if (got !== w) { assert(false, `texel ${x},${y}：${got} ≠ ${w}`); return n; }
+  }
+  return n;
+}
+const said = (s: Scene): string => s.api.lastComments().map((c) => c.code).join(" ");
+
+describe("绘制工单第 65 刀：paint.fill", () => {
+  it("点名的 face 的 texel 全填满、别的一个不动；再填盖掉；一条 = 一步撤销", () => {
+    const s = scene(), blank = pic(s.d).rgba;
+    const out = run(s, fill([0, 3], RED)) as { texels: number };
+    eq(check(s.d, new Map([[0, RED], [3, RED]])), out.texels);
+    assert(out.texels >= 2 * 16 * 16, "两张 16 × 16 的面");
+    run(s, fill([3], BLUE));
+    check(s.d, new Map<number, Color>([[0, RED], [3, BLUE]]));
+    s.d.undo(); check(s.d, new Map([[0, RED], [3, RED]]));
+    s.d.undo(); eq(pic(s.d).rgba.join(), blank.join());
+    s.d.redo(); s.d.redo(); check(s.d, new Map<number, Color>([[0, RED], [3, BLUE]]));
+  });
+  it("同一步里两种颜色各填各的", () => {
+    const s = scene();
+    run(s, fill([1], RED), fill([2], BLUE));
+    check(s.d, new Map<number, Color>([[1, RED], [2, BLUE]]));
+  });
+  it("填在点了名的图层：底下那一层填的被上面盖住，藏起上面就露出来", () => {
+    const s = scene(), low = paintLayers(s.d.reader, ROOT)![0].id, top = (run(s, { name: "paint.add_layer", args: { asset: ROOT, name: "上" } }) as { layer: number }).layer;
+    run(s, fill([0], RED)); run(s, fill([0, 1], BLUE, low));
+    check(s.d, new Map<number, Color>([[0, RED], [1, BLUE]]));
+    run(s, { name: "paint.set_layer", args: { asset: ROOT, layer: top, visible: false } });
+    check(s.d, new Map([[0, BLUE], [1, BLUE]]));
+  });
+  it("没有 uv 的面先铺再填，画布跟着长大，原来填的不动", () => {
+    const s = scene(), more = [6, 7, 8, 9, 10, 11];
+    run(s, fill([0], BLUE));
+    run(s, box([5, 0, 0], 2));
+    run(s, fill(more, RED));
+    assert(check(s.d, new Map<number, Color>([[0, BLUE], ...more.map((f): [number, Color] => [f, RED])])) >= 6 * 32 * 32, "六张 32 × 32 的面都填上了");
+  });
+  it("mirror、细分长出来的面跟着存着的那张一起填", () => {
+    for (const type of ["mirror", "subdivision"]) { const s = scene(type); run(s, fill([2], RED)); assert(check(s.d, new Map([[2, RED]])) > 0, type); }
+  });
+  it("做不了的说一句、不写", () => {
+    const s = scene(), before = pic(s.d).rgba.join();
+    const tried = (c: ApiCall): string => { run(s, c); return said(s); };
+    assert(tried(fill([99], RED)).includes("rowNotFound"), said(s));
+    assert(tried(fill([0], [2, 0, 0])).includes("colorNotRight"), said(s));
+    assert(tried(fill([0], RED, 12345)).includes("layerNotFound"), said(s));
+    eq(pic(s.d).rgba.join(), before);
+    const m = scene(undefined, true);
+    eq((run(m, fill([0], RED)) as { texels: number }).texels, 0);
+    assert(said(m).includes("uvPolicyManual"), said(m));
+  });
+});
+
+describe("绘制工单第 65 刀：油漆桶的一片", () => {
+  const region = (d: Document, delimit: readonly string[] | null): string => {
+    const marks = delimit?.map((c) => evaluatedEdgeMark(d, ROOT, c));
+    return FREEFORM.faceRegion(d.reader, ROOT, 0, marks ? (e) => marks.some((m) => m.has(e)) : null)!.join();
+  };
+  const ALL = "0,1,2,3,4,5";
+  it("分界照修改器算过之后的棱：没有「按角度平滑」= 整个方块；加上之后 = 点中的那一张；连着的全部不看分界", () => {
+    eq(region(scene().d, ["sharp_edge"]), ALL);
+    const s = scene("smooth_by_angle");
+    eq(region(s.d, ["sharp_edge"]), "0"); eq(region(s.d, []), ALL); eq(region(s.d, null), ALL);
+  });
+  it("接缝：标了一圈的那张面自己一片", () => {
+    const s = scene(), corner = s.d.reader.table(ROOT, "corner")!, next = corner.column("next"), ring: number[] = [];
+    const first = Number(s.d.reader.table(ROOT, "face")!.column("corner")[0]);
+    for (let c = first; ring.length < 4; c = Number(next[c])) ring.push(Number(corner.column("edge")[c]));
+    run(s, { name: "mesh.set_edge_marks", args: { asset: ROOT, edges: ring, mark: "uv_seam", on: true } });
+    eq(region(s.d, ["uv_seam"]), "0"); eq(region(s.d, ["sharp_edge"]), ALL);
+  });
+  it("颜色和画笔是同一格", () => {
+    eq(optionGroup("paint_bucket", "color"), "paint_pen");
+    assert(!("color" in OPTION_GROUPS.paint_bucket), "油漆桶自己那一组不另存颜色");
+  });
+});

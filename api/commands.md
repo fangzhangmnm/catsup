@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 125 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 126 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。
 
@@ -18,7 +18,7 @@ API 总的号：2.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 2.5.0（系统层）
+- `paint` 2.6.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1039,7 +1039,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（44 条）
+## 系统层（45 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1184,6 +1184,18 @@ What the paint system declares for faces that arrived in another definition (cal
   - `faces`（必有）：list of number（可以空） — The faces in dest (element indices).
   - `moved`（必有）：boolean — true = the faces are gone from the source (separate); false = the source still has them (duplicate, explode).
   - `options`（可省）：json — { new_images?: guids for images that have to be made in dest; layers?: by_name (default) or all_new }.
+
+### paint.fill
+
+Fills every texel of the given faces with one opaque color, in one layer of the image of one entry of image_mapping. Faces that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Mirrored and subdivided faces that come from a given face are filled with it. Texels of other faces are not touched. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { texels: how many texels were filled }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（可省）：number — The layer of the image to fill in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.
+  - `faces`（必有）：numbers<i32> — The faces to fill (element indices of the stored mesh).
+  - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.
 
 ### paint.move_layer
 

@@ -38,6 +38,7 @@ import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
 import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
+import type { Painting } from "../../paint-blob/painting.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
 import { layerOf, topLayer } from "./layers.ts";
 import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
@@ -230,7 +231,7 @@ function texelsNear(owners: TexelOwnersOf, p: number, boxes: readonly number[], 
 /** 一笔的一段：把一批 texel（每个的 coverage）照 LAND_BLOCK 见方的块分开，每一块叫一次 edit_blob（画的包装的 land）。cells = 一个 texel 两个数（列、行）；amount 照 cells 的先后，
  *  是这一笔到现在为止的总数；pen 一样的续成一笔。coverage 不是 0 的都交（落下去四舍五入是 0 的也要交：下一段接着攒的时候要读到它）。
  *  交回 = 落下去看得见的 texel 有几个（每通道 8 位，四舍五入之后不是 0）。 */
-function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, how: { readonly layer: number; readonly color: readonly number[]; readonly erase: boolean; readonly pen: string }): number {
+export function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, how: { readonly layer: number; readonly color: readonly number[]; readonly erase: boolean; readonly pen: string }): number {
   const blocks = new Map<string, { bx: number; by: number; x0: number; y0: number; x1: number; y1: number; at: number[] }>();
   let landed = 0;
   for (let i = 0; i < amount.length; i++) {
@@ -248,6 +249,25 @@ function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Array
     call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land", layer: how.layer, x: b.x0, y: b.y0, width, height, coverage, color: [how.color[0], how.color[1], how.color[2]], erase: how.erase, pen: how.pen } });
   }
   return landed;
+}
+
+/** 这几张存着的面要位置（叫 auto uv 铺），新得到位置的面落到的 texel 在照这个 UV map 画的每张图上清成空白、画布长到够大（搬 texel 的那个函数；这几张面 before 里没有位置，所以只有「清」）。
+ *  auto uv 说这个 UV map 不归它铺 = 不铺，交回 false（它说的那一句已经算进这一条说的话里，APIRegistry）。paint.stroke、paint.fill 共用（2026-12-15 第 65 刀从 paint.stroke 里提出来的）。 */
+export function layFaces(ctx: CommandContext, cmd: string, guid: Guid, column: string, faces: Iterable<number>): boolean {
+  const before = remapBefore(ctx, guid, column);
+  const laid = ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from([...faces].sort((a, b) => a - b)) });
+  if (!laid.done) {
+    if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);
+    return false;
+  }
+  const fresh = new Set(((laid.out as { readonly placed?: readonly number[] } | undefined)?.placed) ?? []);
+  if (fresh.size) remapTexels(ctx, cmd, guid, before, column, fresh, imagesOn(ctx.reader, guid, column), "nearest");
+  return true;
+}
+/** 这一列占着的范围比画布大 = 画布长大（只往大长）。 */
+export function growToUvMap(ctx: CommandContext, image: Guid, painting: Painting, owners: { readonly width: number; readonly height: number }): void {
+  const now = painting.size()!, width = Math.max(now.width, owners.width), height = Math.max(now.height, owners.height);
+  if (width !== now.width || height !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width, height } });
 }
 
 const STROKE = defineCommand({
@@ -294,14 +314,8 @@ const STROKE = defineCommand({
     for (const f of touched.keys()) if (!placed(surface, f)) { const stored = surface.storedFace(f); if (stored < 0) notStored++; else toLay.add(stored); }
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
     if (toLay.size) {
-      const before = remapBefore(ctx, guid, column);
-      const laid = ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from([...toLay].sort((a, b) => a - b)) });
-      if (!laid.done) {
-        if (!LAYOUT_DECLINED.has(String((laid.said as Dict).code))) throw new CommandCanceled(laid.said);   // 它说的那一句已经算进这一条说的话里（APIRegistry）
-      } else {
-        // ③ 新得到位置的面落到的格：照这个 UV map 画的每张图都清成空白、长到这一列占着的范围（搬 texel 的那个函数；这几张面 before 里没有位置，所以只有「清」）
-        const fresh = new Set(((laid.out as { readonly placed?: readonly number[] } | undefined)?.placed) ?? []);
-        if (fresh.size) remapTexels(ctx, C, guid, before, column, fresh, imagesOn(r, guid, column), "nearest");
+      // ③ 新得到位置的面落到的格清成空白：在 layFaces 里
+      if (layFaces(ctx, C, guid, column, toLay)) {
         surface = finalSurface(ctx, guid, column);
         if (!surface || !surface.uv) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
         touched = touchedFaces(surface.mesh, tips, live);
@@ -310,8 +324,7 @@ const STROKE = defineCommand({
     const owners = texelOwners(ctx, guid, column);
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
     // ③ 画布长大（上面清过的时候已经长过；没铺的时候这一列也可能比画布大）
-    const now = painting.size()!, width = Math.max(now.width, owners.width), height = Math.max(now.height, owners.height);
-    if (width !== now.width || height !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width, height } });
+    growToUvMap(ctx, image, painting, owners);
     const polygonOf = new Map<number, number>();   // 最后那一份的面 → 它的那一块多边形
     owners.polygonFaces.forEach((faces, p) => { for (const f of faces) polygonOf.set(f, p); });
     // ④ 笔尖附近的格：每一格的取样点在每个主人面上的空间位置（先归拢到多边形再扫，见 texelsNear）

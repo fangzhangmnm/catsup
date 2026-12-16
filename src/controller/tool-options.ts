@@ -60,7 +60,7 @@ interface OptionShown<P extends OptionPinned = "quick" | "bar"> {
   /** 几把工具共用一个值（2026-11-28 Claude Opus 5.5；Blender 的工具设置那一类：软选择是移动 / 旋转 / 缩放共用的，以后的变换中心、吸附同理）：
    *  值不存在这把工具那一行，存在名字叫 share 的那一行（工作台 tool_options 里和工具并列的一行）；读写只经下面那几个纯函数，工具和工具条不用知道。
    *  同一个 share 里同名的选项在每把工具的表里要写成一样（守卫 test/tool-config.test.ts）。 */
-  readonly share?: string;
+  readonly share?: string;   // 写一把工具的名字也行 = 用那把工具自己的那一格（paint_bucket 的颜色 = paint_pen 的）
   /** 这个选项在配置组里的键名（存进文件的名字；2026-12-11 改名施工，用语规范 F05：配置组的字段不重复组名、一律 snake_case）。不写 = 和表里的键一样。
    *  表里的键是一把工具平铺的一行里的名字（几组共用的选项和工具自己的选项并排，所以带着组名）；存的时候照这一格。 */
   readonly stored?: string;
@@ -484,6 +484,18 @@ export const TOOL_OPTIONS = {
     opacity: { kind: "number", label: "不透明度", def: 1, min: 0.01, max: 1, step: 0.01, scope: "doc", pinned: "fader" },
     hardness: { kind: "number", label: "硬度", def: 0.5, min: 0, max: 1, step: 0.05, scope: "doc", shownWhen: { key: "brush", in: smoothIds(ERASER_PRESETS) } },
   },
+  /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下填一片。范围、分界上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
+   *  颜色 = 画笔那一格（share 指着 paint_pen 那一组：存一份，两把工具、取色面板、吸管改的是同一个颜色）。 */
+  paint_bucket: {
+    color: { kind: "color", label: "颜色", def: "#202020", scope: "doc", share: "paint_pen", pinned: "quick" },
+    range: { kind: "enum", label: "范围", values: [
+      { id: "face", label: "这一张面" },
+      { id: "bounded", label: "到分界为止", hint: "从点中的面往外走，碰到分界停" },
+      { id: "linked", label: "连着的全部", hint: "不看分界" },
+    ], def: "bounded", scope: "doc", pinned: "bar" },
+    delimitSharp: { stored: "delimit_sharp", kind: "bool", label: "棱", def: true, scope: "doc", section: "分界", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
+    delimitUvSeam: { stored: "delimit_uv_seam", kind: "bool", label: "接缝", def: true, scope: "doc", section: "分界", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
+  },
   /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */
   surface: {
     tier: { kind: "enum", label: "范围", values: [
@@ -522,7 +534,8 @@ export const OPTION_GROUPS: Readonly<Record<string, Readonly<Record<string, Opti
     for (const [key, def] of Object.entries(opts)) if (!def.share) out[tool][def.stored ?? key] = def;
   }
   for (const opts of Object.values(TOOL_OPTIONS as Table)) for (const [key, def] of Object.entries(opts)) if (def.share) {
-    if (def.share in (TOOL_OPTIONS as Table)) throw new Error(`tool-config: share "${def.share}" collides with a tool name`);
+    // share 写的是一把工具的名字 = 用那把工具自己的那一格（那一格得在、自己不是共用的；2026-12-15 油漆桶的颜色 = 画笔的颜色）。别的同名 = 撞名
+    if (def.share in (TOOL_OPTIONS as Table) && !(out[def.share]?.[def.stored ?? key])) throw new Error(`tool-config: share "${def.share}" names a tool that has no option ${def.stored ?? key} of its own`);
     (out[def.share] ??= {})[def.stored ?? key] ??= def;
   }
   return out;

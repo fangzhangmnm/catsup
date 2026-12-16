@@ -23,5 +23,6 @@
  "eraser": {"icon": "eraser", "hot": [5.6, 18.4]},
  "new": {"icon": "new", "hot": [12, 12]},
  "pencil": {"icon": "pencil", "hot": [1, 23]},
- "eyedropper": {"icon": "eyedropper", "hot": [3, 21]}
+ "eyedropper": {"icon": "eyedropper", "hot": [3, 21]},
+ "paint-bucket": {"icon": "paint-bucket", "hot": [4.7, 22.6]}
 }

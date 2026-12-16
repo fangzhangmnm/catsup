@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 125 条命令：上架了 38 条，没上架 87 条，不上架 0 条。
+一共 126 条命令：上架了 39 条，没上架 87 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -13,7 +13,7 @@
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 - `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
-## 上架了（38 条）
+## 上架了（39 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -42,6 +42,7 @@
 | `modifier.move` | 物件设置窗口：物件设置窗口 › 修改器那一页 › 一个条目的「上移」「下移」 |
 | `modifier.remove` | 右键菜单：右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器 |
 | `modifier.set` | 物件设置窗口：物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子 |
+| `paint.fill` | 工具栏：工具栏 › 油漆桶（绘制模式） |
 | `paint.repack` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」 |
 | `part.add_child` | 右键菜单：右键点在空处、点在点边面上 › 层次编辑 › 新建子物体 |
 | `part.apply_scale` | 右键菜单：只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放 |
@@ -115,7 +116,7 @@
 | `mesh.select_around` | Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. |
 | `mesh.select_shortest_path` | Selects the shortest path between two points, edges or faces, the way Blender's Pick Shortest Path does (Ctrl+click; BM_mesh_calc_path_*): if every element on the path is already selected they are all deselected, else all selected. |
 | `mesh.separate` | Separates points / edges / faces into dest's mesh the way Blender's Separate > Selection does (MESH_OT_separate, mesh_separate_selected): what is given is first completed upwards as Blender's selection flush does (an edge whose two points are both given comes along; a face all of whose edges come along comes along), then copied into dest as mesh.duplicate with dest does, then removed here as bmesh's delete with DEL_FACES does: the faces that went are deleted; an edge that went is deleted unless a face that stays still runs along it; a point that went is deleted unless an edge that stays still uses it. |
-| `mesh.set_edge_marks` | Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), soft, hidden, uv_seam. |
+| `mesh.set_edge_marks` | Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), auxiliary (an edge that only exists to define a hole), hidden, uv_seam. |
 | `mesh.shrink_fatten` | Moves each point along its own normal by the same distance, the way Blender's Shrink/Fatten does: a point on given faces uses the angle-weighted normal of those faces, any other point the angle-weighted normal of all faces around it. |
 | `mesh.smooth_laplacian` | Laplacian smooth (Blender Smooth Laplacian): solves for new places with cotangent weights over the faces whose points are all given; points on an open border or next to faces not given smooth only along the border. |
 | `mesh.smooth_points` | Smooths points (Blender Smooth Vertices): each point moves toward the average of all the points joined to it by an edge; all are worked out first, then moved; repeated. |
@@ -124,7 +125,7 @@
 | `mesh.to_sphere` | Pushes points toward a sphere (Blender To Sphere): each point slides along the line from the center, toward the average distance of all of them. |
 | `mesh.transform` | Moves, rotates and scales points / edges / faces: first scale along this geometry's axes, then rotate, then move, all about pivot (the same transform part.transform takes). |
 | `mesh.transform_all` | Moves, rotates and scales the whole geometry of this asset (every point): the same transform mesh.transform takes, with nothing to name. |
-| `modifier.copy_all` | Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers, each with a new guid. |
+| `modifier.copy_all` | Copies every modifier item of one definition (readable or not, in order, params and enabled as they are) to the end of another definition's modifiers (the ones that don't stay last go before the first one there that stays last), each with a new guid. |
 | `modifier.faces_arrived` | What the modifier system declares for faces that arrived in another definition (called by the orchestrating commands; see selection.create_parent's arrival_options). |
 | `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (auto_uv.unwrap_pack, with the method and texel_density given here, which auto uv then remembers for the UV map). |
 | `paint.add_layer` | Adds an empty layer to the image of one entry of image_mapping. |

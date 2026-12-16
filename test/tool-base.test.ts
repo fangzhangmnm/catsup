@@ -837,9 +837,11 @@ describe("工具选项：几把工具共用的值（share）", () => {
     eq(stored().proportional.size, 2.5, "半径存在共用的那一组里"); eq(stored().proportional.enabled, false, "改回默认 = 存的是默认（住文件的键全部明写）");
     const seen = new Map<string, string>();
     for (const opts of Object.values(TOOL_OPTIONS as Record<string, Record<string, OptionDef>>)) for (const [k, d] of Object.entries(opts)) if (d.share) {
+      // share 写着一把工具的名字 = 用那把工具自己的那一格（油漆桶的颜色 = 画笔的颜色，2026-12-15）：那一格得在、自己不是共用的，除了 share 写成一样
+      const own = (TOOL_OPTIONS as Record<string, Record<string, OptionDef>>)[d.share]?.[k];
+      if (d.share in TOOL_OPTIONS) { assert(own && !own.share, `${d.share} 自己有 ${k} 这一格`); eq(JSON.stringify({ ...d, share: undefined }), JSON.stringify(own), `${d.share}.${k}：写成一样`); continue; }
       const key = `${d.share}.${k}`, j = JSON.stringify(d), was = seen.get(key);
       if (was !== undefined) eq(j, was, `${key}：每把工具写成一样`); else seen.set(key, j);
-      assert(!(d.share in TOOL_OPTIONS), `${d.share} 不和工具重名`);
     }
   });
 });

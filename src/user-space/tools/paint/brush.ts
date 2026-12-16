@@ -34,7 +34,7 @@ const FALLBACK_DENSITY = 64;
 const IDENTITY: Xform = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 type Ray3 = { readonly origin: readonly [number, number, number]; readonly dir: readonly [number, number, number] };
 /** 屏幕上一点 → 这一层的定义自己坐标里的一条射线。 */
-function layerRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y): Ray3 | null {
+export function layerRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y): Ray3 | null {
   const W = ctx.activeMatrix(), inv = invertXform(W ?? IDENTITY);
   if (!inv) return null;
   const r = at.pf.ray(x, y, at.vp), o = applyPt(inv, r.origin), d = applyDir(inv, r.dir);
@@ -52,7 +52,7 @@ function pixelLengthAt(ctx: ToolCtx, at: PointerSample, hitAt: readonly number[]
   const len = hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
   return len > 0 && Number.isFinite(len) ? len : null;
 }
-const hexToRgb = (h: OptionValue): [number, number, number] => {
+export const hexToRgb = (h: OptionValue): [number, number, number] => {
   const m = /^#([0-9a-f]{6})$/i.exec(String(h)), n = m ? parseInt(m[1], 16) : 0;
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 };
@@ -118,10 +118,10 @@ function createCanvasDialog(ctx: ToolCtx, layer: Guid, target: string): LastStep
   };
 }
 
-/** 画笔、橡皮共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
-function brushPremise(ctx: ToolCtx): ToolPremise | null {
+/** 画笔、橡皮、油漆桶（./bucket.ts）共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
+export function brushPremise(ctx: ToolCtx): ToolPremise | null {
   const layer = ctx.layer, target = ctx.paintTarget;
-  if (geometryTypeName(ctx.reader, layer) !== "mesh") return { why: "这一层不是网格体：画笔只画网格体" };
+  if (geometryTypeName(ctx.reader, layer) !== "mesh") return { why: "这一层不是网格体：只能在网格体上画" };
   const st = paintTargetState(ctx.reader, layer, target);
   if (st.kind === "noRow") return { why: `这一层还没有画布（「${target}」）`, consent: { label: "创建画布…", icon: "image", dialog: () => createCanvasDialog(ctx, layer, target) } };
   if (st.kind === "noImage") return { why: `「${target}」这一项没有自己的画布（图由材质带来）：这一期画笔不画这种` };

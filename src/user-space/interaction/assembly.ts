@@ -15,6 +15,9 @@ import { TOOLS as BASE_TOOLS } from "../tools/index.ts";
 import { makeTransformTools } from "../tools/transform.ts";
 import { ORIGIN_TOOL } from "../tools/origin.ts";   // 原点工具（2026-12-11）
 import { PAINT_TOOLS } from "../tools/paint/brush.ts";   // 绘制模式的画笔、橡皮、吸管（绘制工单第 25 刀）
+import { PAINT_BUCKET_TOOL } from "../tools/paint/bucket.ts";   // 油漆桶（绘制工单第 65 刀）
+import type { FaceRegion } from "../tools/face-region.ts";
+import { evaluatedEdgeMark } from "../../derived-data/evaluated-edge-mark/index.ts";
 import { finalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 import { surfaceUvAt } from "../../systems/paint/index.ts";
 import type { TransformElements } from "../tools/transform-elements.ts";
@@ -56,6 +59,8 @@ export interface InteractionParts {
   readonly tools: readonly ToolClass[];
   /** 管这一层的图元的那一家引擎交给变换这一族工具的那一半（部件引擎工单第 6 刀）：变换、移动、旋转、缩放、复制、挪是用户态自己的工具，这里装起来，排在各家的工具前面。 */
   readonly transformElements: TransformElements;
+  /** 管这一层的图元的那一家引擎交的「从一张面出发的一片面」（绘制工单第 65 刀：油漆桶的「范围」）。不给 = 油漆桶只填点中的那一张。 */
+  readonly faceRegion?: FaceRegion;
   /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
   readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["items"];
   /** 右键「新建子物体 ›」里能新建哪几种（空物体 + 装着的引擎各交一种；部件引擎工单第 7 刀）。 */
@@ -104,7 +109,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   };
   /** 键表认出的动作交什么项：层次编辑的键（做成组件、炸开、合并进这个；和右键那一栏同一份，2026-12-06）先问，不是 = 各家引擎的（要光标）。 */
   const keyItems = (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1] | null, action: string): ContextPopup["items"] | null => hierarchyKeyItems(ctx, at, action, elementPoints) ?? (at ? p.keyItems(ctx, at, action) : null);
-  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...PAINT_TOOLS, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
+  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...PAINT_TOOLS, PAINT_BUCKET_TOOL, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
   /** X 光开没开（视图那一格）：用户态里拾取要问的只有这一个口，底座和动作门拿的是同一个。 */
@@ -112,6 +117,13 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
     snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray, ownElements: () => MODE_FACES[wb.appState.get(MODE, scene)].picksOwnElements, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, setOption: (tool, k, v) => { const g = optionGroup(tool, k); if (g) wb.config.set(g, storedKey(g, k), v); },
     paintTarget: () => wb.view.get(PAINT_TARGET, scene), paintLayer: (asset) => pointedLayer(doc.reader, asset, wb.view.get(PAINT_TARGET, scene), wb.view.get(PAINT_LAYER, scene))?.layer.id ?? null, surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(doc, asset, ray); return h && column !== undefined ? { ...h, uv: surfaceUvAt(doc, asset, column, h) } : h; },
+    // 分界照修改器算过之后的标记认（和画面上看到的棱是同一份），走法归引擎
+    faceRegion: (asset, face, delimit) => {
+      if (!p.faceRegion) return [face];
+      if (!delimit) return p.faceRegion(doc.reader, asset, face, null);
+      const marks = [...(delimit.sharp ? ["sharp_edge"] : []), ...(delimit.uvSeam ? ["uv_seam"] : [])].map((c) => evaluatedEdgeMark(doc, asset, c));
+      return p.faceRegion(doc.reader, asset, face, (e) => marks.some((m) => m.has(e)));
+    },
     ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
