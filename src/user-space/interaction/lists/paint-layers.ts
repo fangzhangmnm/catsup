@@ -49,9 +49,6 @@ export interface PaintLayersDeps {
   canvas(): { readonly why: string; readonly consent: { readonly label: string; readonly icon?: string } | null } | null;
   /** 点了那颗 consent 钮：照画笔的前提做（开创建画布的弹窗）。 */
   runCreateCanvas(): void;
-  /** 跑一串调用：prev 还是历史最上面的那一步 = 换掉它、历史里不多一步（拖滑条时一格一格进来的值）；不是（或者 null）= 新的一步。
-   *  交回落定的那一步的号；什么都没变、换回了做之前的样子（那一步撤掉）、被拒 = null。 */
-  stepAgain(prev: number | null, calls: readonly ApiCall[], label: string, done: string): number | null;
   /** 开一扇弹窗：先填参数，确定了才算一步。afterDone = 确定并且真的落定了一步之后叫一次。 */
   openDialog(edit: LastStepEdit, afterDone?: () => void): void;
   /** 给颜色起名（按颜色拆开）；不给 = 名字写 #rrggbb。 */
@@ -102,8 +99,6 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   /** 哪一张画的背景那一行的抽屉开着（语义的名字；只在这扇窗里记着）。null = 都收着。 */
   let bgDrawer: string | null = null;
   const splitChoices: SplitChoices = { count: 4, set: null };
-  /** 刚才改不透明度的那一步：连着调同一个图层 = 一直换掉这一步（拖一次、拖几次都只撤一下）。 */
-  let opacityStep: { readonly image: string; readonly layer: number; readonly step: number } | null = null;
   /** paint target 那一张的点着的图层（没有画 = null）。 */
   const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedAt());
   /** 这一页叫过解开的画（一份字节一次）；解不开的记着，不再试，直到这张图的字节换过。 */
@@ -377,9 +372,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       if (key !== "opacity" || asset === null || !p || typeof value !== "number") return;
       const v = Math.max(0, Math.min(1, value));
       if (v === p.layer.opacity) return;
-const image = `${asset}/${d.target()}`, prev = opacityStep && opacityStep.image === image && opacityStep.layer === p.layer.id ? opacityStep.step : null;
-      const step = d.stepAgain(prev, [{ name: "paint.set_layer", args: { asset, semantic: d.target(), layer: p.layer.id, opacity: v } }], "改图层的不透明度", `图层「${p.layer.name}」的不透明度 ${Math.round(v * 100)}%`);
-      opacityStep = step === null ? null : { image, layer: p.layer.id, step };
+      d.step([{ name: "paint.set_layer", args: { asset, semantic: d.target(), layer: p.layer.id, opacity: v } }], "改图层的不透明度", { done: `图层「${p.layer.name}」的不透明度 ${Math.round(v * 100)}%` });
     },
     close() { open = false; shown = null; },
   };

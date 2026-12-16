@@ -15,7 +15,7 @@ export function toolConfigPart(ui: InteractionUiInterface, root: HTMLElement): A
   const draw = (): void => {
     const d = ui.display.toolConfig;
     dirty = !strip.render({ title: d.title, titleOnce: d.shortcut, bar: d.bar, more: d.more, open }, {
-      onChange: (f, v) => { const g = d.bar.concat(d.more).find((x) => x.key === f.key)!; ui.set(g.group, g.key, v); },
+      onChange: (f, v, changing) => { const g = d.bar.concat(d.more).find((x) => x.key === f.key)!; ui.set(g.group, g.key, v, changing); },
       onPickColor: (f) => { const g = d.bar.concat(d.more).find((x) => x.key === f.key)!; pointColorPanel(ui, g); },
       onToggle: (o) => { open = o; draw(); },
     });

@@ -538,8 +538,10 @@ export interface InteractionUiInterface {
   readonly display: InteractionDisplay;
   /** 往外：开一本账。 */
   cursor(): InteractionUiCursor;
-  /** 往回：改一个用户配置字段。写到哪（常驻 / 只管这一下）由交互内核照这一刻的状态定。 */
-  set(group: string, key: string, value: OptionValue): void;
+  /** 往回：改一个用户配置字段。写到哪（常驻 / 只管这一下）由交互内核照这一刻的状态定。
+   *  changing = 手还没松（拖着、按着方向键；不给 = 定了，UI 预制件工单第 2 刀，2026-12-16）：会进撤销的格，同一格连着的几下「手还没松」加最后一下「定了」= 一步。
+   *  交过「手还没松」的，松手时必须再交一次「定了」，值和上一次一样也要交。 */
+  set(group: string, key: string, value: OptionValue, changing?: boolean): void;
   /** 往回：点了一个交互操作项。做成没成、说什么，从 display.status 出来。 */
   act(id: string): void;
   /** 往回：拖了一个可以拖动的控件，这一下挪了多少（CSS 像素；右、下为正）。拖了做什么由交互内核定。 */

@@ -5,7 +5,7 @@
 //     右上角那一栏（viewNavigation）= 视图方块（壳递进来的相机这一刻的朝向）和两个拖柄；工作台的视图那张表变了才重算。
 //     算的时机 = 有人读 display 或者取账的时候（同底座的手柄那一栏）：三本账里有变的才重算，逐栏比过、变了的记进每个取账的人的账里。
 //   · cursor()：开一本账。
-//   · set(配置组, 键, 值)：改一个用户配置字段（配置组 = 工作台配置里登记的，config-groups.ts）。先问底座收不收成空心（手势中、手势那把工具读这个键）；
+//   · set(配置组, 键, 值, 手还没松)：「手还没松」的几下和「定了」在 field-drag.ts 并成一步（2026-12-16）。改一个用户配置字段（配置组 = 工作台配置里登记的，config-groups.ts）。先问底座收不收成空心（手势中、手势那把工具读这个键）；
 //     不收 = 常驻，这里写工作台的配置（UX 表第 35 件：只有交互内核写配置；底座只在画布上点手柄时写手柄那一组）。
 //     配置组是保留的 LAST_STEP_EDIT_GROUP = 改马后炮的一个参数，转给马后炮模块（UX 表第 43 件），不进配置。
 //   · act(id)：点了一个交互操作项。三种 id：
@@ -69,9 +69,11 @@ import { chordOf, keyTextOf, resolveKey, resolvePhoneme, toolKeyTextOf, type Key
 import { openCamera } from "../camera/index.ts";
 import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+import type { ApiCall } from "../../systems/api/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
+import { openFieldDrag, type FieldStepSaid } from "./field-drag.ts";
 import { rampKeyOfStopColor, stopColorKey, stopColorOf, withStopColor } from "../../controller/curve-ramp-values.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
@@ -345,6 +347,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; },
     typeIntoLastStep: () => { const ok = lastStep.typeInto(); if (ok) stale = true; return ok; } });
+  /** 拖着改一格字段 = 一个开着的手势，松手落定成一步（UI 预制件工单第 2 刀，2026-12-16）。 */
+  const fieldDrag = openFieldDrag({ doc, say, refuse });
+  /** 各家 set 里交的一串调用：拖着 = 进那个手势；不然 = 照旧一步。 */
+  const fieldStep = (calls: readonly ApiCall[], label: string, o?: FieldStepSaid): boolean => fieldDrag.step(calls, label, o) ?? actions.step(calls, label, undefined, o);
   /** 清单里右键一行：交给底座，点中的是什么已经知道（不在画布上拾取）；弹出来的钉在那一行上。 */
   const listContext = (list: string) => (hit: PickHit | null, row: string): void => {
     if (base.state.gesture) return;
@@ -360,7 +366,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     expanded: () => wb.view.get(HIERARCHY_EXPANDED, scene), setExpanded: (ids) => { wb.view.set(HIERARCHY_EXPANDED, [...ids], scene); },
     merged: () => wb.view.get(HIERARCHY_MERGED, scene), setMerged: (on) => { wb.view.set(HIERARCHY_MERGED, on, scene); },
     context: (hit, row) => listContext(HIERARCHY_LIST)(hit, row),
-    step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
+    step: fieldStep, say, refuse })],
     [PAINT_LAYERS_LIST, openPaintLayersList({ reader: doc.reader, layerAsset: () => actions.layerAsset(),   // 图层页（绘制工单第 33 刀）：点一行 = 写视图的 paint target 和点着的图层
       target: () => wb.view.get(PAINT_TARGET, scene), setTarget: (t) => { wb.view.set(PAINT_TARGET, t, scene); },
       pointedAt: () => wb.view.get(PAINT_LAYER, scene), setPointedAt: (at) => { wb.view.set(PAINT_LAYER, at, scene); },
@@ -368,17 +374,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       runCreateCanvas: () => { const c = base.premise(PAINT_PEN)?.consent; if (!c) return; actions.item({ id: TOOL_GUARD_CONSENT, label: c.label, ...(c.calls ? { calls: () => c.calls!() } : {}), ...(c.dialog ? { dialog: () => c.dialog!() } : {}), ...(c.lastStepEdit ? { lastStepEdit: () => c.lastStepEdit!() } : {}), ...(c.afterDone ? { afterDone: () => c.afterDone!() } : {}) }); stale = true; },
       openDialog: (edit, afterDone) => { openDialog(edit, afterDone); stale = true; },
       ...(deps.colorNaming ? { colorNaming: deps.colorNaming } : {}),
-      stepAgain: (prev, calls, label, done) => {
-        const top = doc.topHistoryStep();
-        if (prev === null || prev !== top) { if (!actions.step(calls, label, undefined, { done })) return null; const now = doc.topHistoryStep(); return now === top ? null : now; }
-        try {
-          const next = doc.adjustLastGesture(prev, calls);
-          if (next === null) doc.undo();   // 换回了做之前的值：那一步没有意思了，撤掉（adjustLastGesture 这时把原来那一步留着）
-          say(done); return next;
-        } catch (e) { refuse(`${label}：做不成`); console.warn(`${label} refused:`, e); return prev; }
-      },
       unfolded: () => { stale = true; },
-      step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse })],
+      step: fieldStep, say, refuse })],
     [RESOURCES_LIST, openResourcesList({ carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
   let listPage: string = LIST_PAGES[0].id;
   /** 大纲窗的几页（标题栏上的页签）。 */
@@ -408,7 +405,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const viewSettings = openViewSettings({ wb, scene, say, suggestedCurve: () => deps.lookStats?.suggestedCurve() ?? null });
   const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath, setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
   const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); }, premise: (id) => base.premise(id) });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
-  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: (calls, label, o) => actions.step(calls, label, undefined, o), say, refuse });
+  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: fieldStep, say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
   const colorPanel = openColorPanel();
   /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。大纲窗自己的一样 = 开着哪一页。 */
@@ -653,6 +650,21 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     display = Object.freeze(next);
   };
 
+  /** 一格字段写到哪：照配置组分给各家。 */
+  const setField = (group: string, key: string, value: OptionValue): void => {
+    if (group === DIALOG_GROUP) { dialog.change(key, value); stale = true; return; }   // 弹窗的参数：回到记号、换参数重跑（不进配置）
+    if (group === COLOR_PANEL_GROUP) { const t = key === COLOR_PANEL_TARGET_KEY ? colorTargetOf(value) : null; if (t) { colorPanel.point(t.group, t.key); stale = true; } return; }   // 点了一格颜色的色块：取色面板指着它（视图态，不进配置；弹窗开着时也收）
+    if (heldByDialog()) return;
+    if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
+    if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }
+    if (group === LIST_GROUP) { const l = lists.get(listPage); if (l?.open) l.set?.(key, value); stale = true; return; }   // 大纲窗开着的那一页的字段（图层页的不透明度）
+    if (viewSettings.set(group, key, value)) { stale = true; return; }   // 视图设置的一格：画风那几格写视图（不进配置），选中色写配置（住本机）
+    if (group === AXIS_EDIT_GROUP) { base.axisEdit(value === true); stale = true; return; }   // 改轴钮：不进配置（UX 表第 76 件）
+    if ((key === "orient" || key === "pivot") && base.state.customFrame?.[key]) { base.dropCustomFrame(key); if (value === "custom") { stale = true; return; } }   // 「自定义」时点了任何一档 = 丢掉改过的那一样，再照点的那一档
+    if (group === SNAP_GROUP && key === SNAP_LOCK) { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); if (!base.setSnap(value)) wb.config.set(group, key, value); }
+    else if (!base.setOption(group, key, value)) wb.config.set(group, storedKey(group, key), value);   // 不合法 = 配置不收，什么都不变
+    stale = true;
+  };
   const ui: InteractionUiInterface = {
     get display() { pull(); return display; },
     cursor() {
@@ -663,27 +675,18 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         close() { cursors.delete(c); },
       };
     },
-    set(group, key, value: OptionValue) {
+    set(group, key, value: OptionValue, changing = false) {
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) throw new Error("InteractionKernel: closed");
       const rampKey = rampKeyOfStopColor(key);   // 点着的那个色标的颜色：写进那条色带里，再照那一格自己的路走
-      if (rampKey !== null) { pull(); const f = shownFields(display).find((x) => x.group === group && x.key === rampKey && x.def.kind === "ramp"), next = f ? withStopColor(f.value, value) : null; if (next !== null) ui.set(group, rampKey, next); return; }
-      if (group === DIALOG_GROUP) { dialog.change(key, value); stale = true; return; }   // 弹窗的参数：回到记号、换参数重跑（不进配置）
-      if (group === COLOR_PANEL_GROUP) { const t = key === COLOR_PANEL_TARGET_KEY ? colorTargetOf(value) : null; if (t) { colorPanel.point(t.group, t.key); stale = true; } return; }   // 点了一格颜色的色块：取色面板指着它（视图态，不进配置；弹窗开着时也收）
-      if (group !== WINDOW_PLACE_GROUP && heldByDialog()) return;
-      if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
-      if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }
-      if (group === LIST_GROUP) { const l = lists.get(listPage); if (l?.open) l.set?.(key, value); stale = true; return; }   // 大纲窗开着的那一页的字段（图层页的不透明度）
-      if (viewSettings.set(group, key, value)) { stale = true; return; }   // 视图设置的一格：画风那几格写视图（不进配置），选中色写配置（住本机）
-      if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置   // 物件设置窗口的一格：落成一条命令，不进配置（UX 表第 58 件）
-      if (group === AXIS_EDIT_GROUP) { base.axisEdit(value === true); stale = true; return; }   // 改轴钮：不进配置（UX 表第 76 件）
-      if ((key === "orient" || key === "pivot") && base.state.customFrame?.[key]) { base.dropCustomFrame(key); if (value === "custom") { stale = true; return; } }   // 「自定义」时点了任何一档 = 丢掉改过的那一样，再照点的那一档
-      if (group === SNAP_GROUP && key === SNAP_LOCK) { if (typeof value !== "boolean") throw new Error("set: snap.lock is a boolean"); if (!base.setSnap(value)) wb.config.set(group, key, value); }
-      else if (!base.setOption(group, key, value)) wb.config.set(group, storedKey(group, key), value);   // 不合法 = 配置不收，什么都不变
+      if (rampKey !== null) { pull(); const f = shownFields(display).find((x) => x.group === group && x.key === rampKey && x.def.kind === "ramp"), next = f ? withStopColor(f.value, value) : null; if (next !== null) ui.set(group, rampKey, next, changing); return; }
+      if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置；窗自己钳位置也走这里，不打断拖着的那一格
       stale = true;
+      fieldDrag.set(group, key, changing, () => setField(group, key, value));   // 「手还没松」和「定了」在这里并成一步（field-drag.ts）
     },
     act(id) {
       if (!open) throw new Error("InteractionKernel: closed");
+      fieldDrag.settle();
       pull();
       if (id === DIALOG_CONFIRM) { confirm({}); return; }   // 弹窗的确定、取消：和回车、Esc 同一条路
       if (id === DIALOG_CANCEL) { cancel({}); return; }
@@ -722,6 +725,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (!open) throw new Error("InteractionKernel: closed");
       const l = lists.get(list);
       if (!l) throw new Error(`list: no list "${list}"`);
+      fieldDrag.settle();
       pull();
       if (heldByDialog()) return;
       if (action.kind === "page") {   // 点了标题栏上的一个页签：关掉这一页、开那一页
@@ -772,6 +776,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   //   ⑤ 键表 + 上下文认成动作（resolvePhoneme；取消 = 退一层）。⑥ 都不认：交底座（确定 = 落定、取消 = 取消这一下 / 丢改过的轴 / 退出快捷工具）。
   //   界面上多步手势小页的「完成」「取消」钮也走这两个函数。
   const confirm = (e: ConfirmCancelInput): void => {
+    if (fieldDrag.open) { fieldDrag.settle(); stale = true; return; }   // 一格字段正拖着：确定 = 照现在的样子落定，取消 = 像没拖过
     if (dialog.now()) { const r = dialog.confirm(); if (r.said) (r.closed ? say : refuse)(r.said); stale = true; return; }   // ⓪ 弹窗开着：确定 = 落定（照这组值做不成 = 不收、说一句）
     if (e.beside) return;
     // ④ 没有手势、马后炮亮着时 = 收起（同马后炮右边的勾：那一步已经做了，收起这一格）。user 2026-12-07：「回车是commit，以后就这个心智模型」；UX 表第 101 件。
@@ -781,6 +786,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     base.confirm();   // ⑥
   };
   const cancel = (e: ConfirmCancelInput): void => {
+    if (fieldDrag.open) { fieldDrag.cancel(); say("取消了"); stale = true; return; }
     if (dialog.now()) { say(dialog.cancel()); stale = true; return; }   // ⓪ 弹窗开着：取消 = 像没做过
     if (e.beside) return;
     if (popup) { setPopup(null); return; }   // ② 弹出的东西开着：取消只关它
@@ -798,6 +804,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       const ki = { kind: e.kind, key: e.key, mods: e.mods };
       if (e.kind === "up") { base.key(ki); return; }
       pull();
+      if (fieldDrag.open) return;   // 一格字段正拖着：别的键不接（色轮按着 Shift 细调也走到这里，不能打断）
       if (dialog.now()) return;   // 弹窗开着：别的键不接（回车、Esc 是「确定」「取消」音位，不到这里）
       // ⓪ 键盘归旁边一个不模态的窗（参考窗、画布小窗）：只认键表里查出来的文档的动作（Ctrl+S、Ctrl+O），别的不接、不进底座（2026-12-09）
       if (e.beside) {
@@ -825,7 +832,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
-    pointer(e) { if (!open) return; last = e; if (dialog.now()) return;   // 弹窗开着：指针不交给底座
+    pointer(e) { if (!open) return; last = e; if (dialog.now() || fieldDrag.open) return;   // 弹窗开着、一格字段正拖着：指针不交给底座
       base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
     cursor(at) { last = at; },
     // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
@@ -833,6 +840,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     //   落在视口上 = 吃掉（不清选区、不起手势；以前出过「点外面关菜单的同时起了一笔」）；落在界面元素上（工具栏的钮……）= 网页照常，一下就换到那颗钮。
     pressAnywhere(e) {
       if (!open) return false;
+      if (fieldDrag.open) stale = true;
+      fieldDrag.pressed();
       const menus = deps.menus, held = dialog.now() !== null && e.onViewport;   // 弹窗开着：按在视口上的那一下吃掉
       if (!popup && !(menus?.open() ?? false)) return held;
       const inside = menus?.inside(e.where) ?? false;
@@ -875,7 +884,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   return {
     ui,
     input,
-    close() { if (!open) return; if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
+    close() { if (!open) return; fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
       open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); lsc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }

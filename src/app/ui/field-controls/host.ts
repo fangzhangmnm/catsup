@@ -5,7 +5,9 @@
 //   ② 手还没松的那几下，一帧最多交一次；定了的那一下当场交。
 //   ③ 只读、空心的样子（.read-only、.once）；只读时点和键到不了里面。容器说了 marks: false = 这个容器不画这两样。
 //   ④ 一轮画完 sweep()：这一轮没要过的收掉。
-// 「手还没松」这一刀只到这里为止：交给容器的 set 带着它，容器交给交互接口时还不带（第 2 刀）。
+//   ⑤ 交过「手还没松」的，一定再交一次「定了」（值和上一次一样也交；这一格半路被收掉也交）。交完等两帧照外面的值再画一次：
+//      拖到一半按了 Esc，外面的值已经回到拖之前，手上那一块还画着拖到的地方。
+// 2026-12-16 Claude Opus 5.5（第 2 刀）：「手还没松」经容器一路交到交互接口的 set。
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
 import type { ControlChoice, ControlOverride, FieldControl, MountedControl } from "./contract.ts";
 
@@ -31,15 +33,17 @@ export interface FieldHost {
   clear(): void;
 }
 
-interface Cell { f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; readOnly: boolean }
+interface Cell { readonly id: string; f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; /** 交过「手还没松」、还没交「定了」。 */ changing: boolean; readOnly: boolean }
 const BLOCKED = ["click", "pointerdown", "mousedown", "keydown"] as const;
 
 export function createFieldHost(deps: FieldHostDeps): FieldHost {
   const cells = new Map<string, Cell>(), marks = deps.marks !== false;
   const idOf = (f: HostField, scope = ""): string => `${scope}\u0000${f.group}\u0000${f.key}`;
   const send = (c: Cell, value: OptionValue, changing: boolean): void => {
-    if (value === c.sent) return;   // 第 2 刀之前：和上一次交的一样就不交（「定了」的那一下单独交要等交互接口认「手还没松」）
-    c.sent = value; deps.set(c.f, value, changing);
+    const closing = !changing && c.changing;
+    if (value === c.sent && !closing) return;
+    c.sent = value; c.changing = changing; deps.set(c.f, value, changing);
+    if (closing) requestAnimationFrame(() => requestAnimationFrame(() => { if (cells.get(c.id) === c && !c.changing) paint(c); }));
   };
   const flush = (c: Cell): void => { if (c.frame) cancelAnimationFrame(c.frame); c.frame = 0; const v = c.waiting; c.waiting = undefined; if (v !== undefined) send(c, v, true); };
   const paint = (c: Cell): void => {
@@ -55,7 +59,7 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
     }
   };
   const mount = (id: string, f: HostField, control: FieldControl, choice: ControlChoice): Cell => {
-    const c: Cell = { f, control, choice, used: true, sent: f.value, frame: 0, waiting: undefined, readOnly: false,
+    const c: Cell = { id, f, control, choice, used: true, sent: f.value, frame: 0, waiting: undefined, changing: false, readOnly: false,
       mounted: control.mount({
         emit: (value, changing) => {
           if (c.readOnly) return;
@@ -70,7 +74,11 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
     cells.set(id, c);
     return c;
   };
-  const drop = (id: string, c: Cell): void => { if (c.frame) cancelAnimationFrame(c.frame); c.mounted.dispose(); cells.delete(id); };
+  const drop = (id: string, c: Cell, settle = true): void => {
+    if (c.frame) cancelAnimationFrame(c.frame);
+    c.mounted.dispose(); cells.delete(id);
+    if (settle && c.changing) { c.changing = false; deps.set(c.f, c.sent, false); }
+  };
   const put = (c: Cell, f: HostField, choice: ControlChoice): void => { c.f = f; c.choice = choice; c.used = true; c.sent = f.value; c.readOnly = marks && !!f.readOnly; paint(c); };
   return {
     cell(f, choice, scope) {
@@ -89,7 +97,7 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
       return true;
     },
     sweep() { for (const [id, c] of [...cells]) { if (!c.used) drop(id, c); else c.used = false; } },
-    clear() { for (const [id, c] of [...cells]) drop(id, c); },
+    clear() { for (const [id, c] of [...cells]) drop(id, c, false); },   // 整个容器收掉（窗关了、换了文档）：没交完的归交互内核收口
   };
 }
 

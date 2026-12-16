@@ -12,7 +12,7 @@ import type { AdapterPart } from "./part.ts";
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 现在接着的那一份适配器：点、改一格交给谁；现在开着哪一页。 */
-interface Current { page: string; act(id: string): void; set(group: string, key: string, value: string | number | boolean): void }
+interface Current { page: string; act(id: string): void; set(group: string, key: string, value: string | number | boolean, changing?: boolean): void }
 let win: { readonly fw: FloatWin; readonly pane: SectionPane; cur: Current | null; onClosed: (() => void) | null; pos: Pos | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
@@ -28,7 +28,7 @@ function windowOnce(): NonNullable<typeof win> {
 /** beside = 第一次打开时窗摆在谁的左边（右上角那一列）。 */
 export function viewSettingsPart(d: { readonly ui: InteractionUiInterface; readonly beside: HTMLElement }): AdapterPart {
   const { ui } = d, tc = ui.cursor();
-  const cur: Current = { page: VIEW_SETTINGS_PAGES[0]!.id, act: (id) => ui.act(id), set: (g, k, v) => ui.set(g, k, v) };
+  const cur: Current = { page: VIEW_SETTINGS_PAGES[0]!.id, act: (id) => ui.act(id), set: (g, k, v, changing) => ui.set(g, k, v, changing) };
   return {
     sync() {
       const f = tc.take();

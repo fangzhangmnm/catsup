@@ -40,7 +40,8 @@ export interface FieldStripInput {
   readonly confirm?: boolean;
 }
 export interface FieldStripCallbacks {
-  onChange(f: StripField, value: OptionValue): void;
+  /** changing = 手还没松。 */
+  onChange(f: StripField, value: OptionValue, changing: boolean): void;
   /** 点了一格颜色的色块（宿主去开取色面板、让它指着这一格）。不给 = 色块点不动。 */
   onPickColor?(f: StripField): void;
   /** 点了「…」：要展开 = true。 */
@@ -136,9 +137,8 @@ export interface FieldStrip {
 export function createFieldStrip(root: HTMLElement): FieldStrip {
   let now: { d: FieldStripInput; cb: FieldStripCallbacks } | null = null, shape = "", bar: HTMLElement | null = null, items: LineItem[] = [];
   const find = (key: string): StripField | undefined => (now ? [...now.d.bar, ...now.d.more].find((x) => x.key === key) : undefined);
-  const change = (f: StripField, v: OptionValue): void => { now?.cb.onChange(f, v); };
   const host = fieldHost({
-    set: (f, v) => { const g = find(f.key); if (g) change(g, v); },
+    set: (f, v, changing) => { const g = find(f.key); if (g) now?.cb.onChange(g, v, changing); },
     editPart: (f) => { const g = find(f.key); if (g) now?.cb.onPickColor?.(g); },
   });
   const boxOf = (f: StripField) => boxOfDef(f.def);
@@ -162,7 +162,7 @@ export function createFieldStrip(root: HTMLElement): FieldStrip {
       if (isMember(f)) continue;
       const k = boxOf(f);
       const members = (): readonly StripField[] => (now ? [...now.d.bar, ...now.d.more] : []).filter((m) => boxOf(m) === k && m.key !== f.key);   // 弹出时照这一刻的值
-      items.push({ el: k && masters.get(k) === f ? boxMaster(host, f, members, change) : cell(host, f, !!d.zero), ...(items.length === 1 ? { glue: "prev" as const } : {}) });   // 标题黏着第一格
+      items.push({ el: k && masters.get(k) === f ? boxMaster(host, f, members, (m, v) => now?.cb.onChange(m, v, false)) : cell(host, f, !!d.zero), ...(items.length === 1 ? { glue: "prev" as const } : {}) });   // 标题黏着第一格
     }
     const tail = document.createElement("span"); tail.className = "fstrip-tail";   // 「…」和关掉钉在一起、不折行
     if (more.length) {

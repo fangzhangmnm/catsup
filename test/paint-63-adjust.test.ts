@@ -123,13 +123,13 @@ describe("绘制工单第 63 刀：调色", () => {
     eq(differences(s.pixels(s.bottom).px, whole("colorBalance", { hiR: 50 }, before)), 0);
     // 不透明度的滑条：拖着时值一格一格进来 = 一步；拖回原来的数 = 没有这一步；中间做了别的 = 另起一步
     s.d.undo();
-    const opacity = (): number => paintLayers(s.d.reader, ROOT)!.find((l) => l.id === s.bottom)!.opacity, set = (v: number): void => k.ui.set(LIST_GROUP, "opacity", v);
+    const opacity = (): number => paintLayers(s.d.reader, ROOT)!.find((l) => l.id === s.bottom)!.opacity, set = (v: number, changing = true): void => k.ui.set(LIST_GROUP, "opacity", v, changing);   // UI 预制件工单第 2 刀起：手还没松 / 定了由界面交
     k.ui.list(PAINT_LAYERS_LIST, { kind: "tap", row: row.id, clicks: 1, shift: false, ctrl: false });
     const top0 = s.d.topHistoryStep();
-    set(0.8); set(0.5); set(0.3); eq(opacity(), 0.3);
+    set(0.8); set(0.5); set(0.3); set(0.3, false); eq(opacity(), 0.3);
     s.d.undo(); eq(opacity(), 1, "撤一下回到拖之前"); eq(s.d.topHistoryStep(), top0);
-    set(0.6); set(1); eq(opacity(), 1); eq(s.d.topHistoryStep(), top0, "拖回原来的数 = 没有这一步");
-    set(0.7); s.api.runGesture([{ name: "paint.set_layer", args: { asset: ROOT, layer: s.top, opacity: 0.5 } }]); set(0.4);
+    set(0.6); set(1); set(1, false); eq(opacity(), 1); eq(s.d.topHistoryStep(), top0, "拖回原来的数 = 没有这一步");
+    set(0.7); set(0.7, false); s.api.runGesture([{ name: "paint.set_layer", args: { asset: ROOT, layer: s.top, opacity: 0.5 } }]); set(0.4); set(0.4, false);
     s.d.undo(); eq(opacity(), 0.7, "中间做了别的 = 另起一步");
   });
 });

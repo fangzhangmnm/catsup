@@ -24,7 +24,7 @@ export function colorNaming(): { readonly sets: { id: string; label: string }[];
   };
 }
 /** 把色轮挂进 el（el 里多三个直系子节点）。onPickRequest 给了 = 画吸管钮。 */
-export function mountColorWheel(el: HTMLElement, d: { getColor(): string; onPick(hex: string): void; onPickRequest?(): void }): ColorWheelHandle {
+export function mountColorWheel(el: HTMLElement, d: { getColor(): string; onPick(hex: string, changing: boolean): void; onPickRequest?(): void }): ColorWheelHandle {
   return mount(el, {
     getColor: d.getColor, onPick: d.onPick, ...(d.onPickRequest ? { onPickRequest: d.onPickRequest } : {}),
     text: { svPad: "饱和度和明度", hue: "色相", hex: "颜色：#rrggbb、色名，或者色温（5600k）", pick: "吸管" },

@@ -24,7 +24,8 @@ export interface FieldStripInput {
     readonly confirm?: boolean;
 }
 export interface FieldStripCallbacks {
-    onChange(f: StripField, value: OptionValue): void;
+    /** changing = 手还没松。 */
+    onChange(f: StripField, value: OptionValue, changing: boolean): void;
     /** 点了一格颜色的色块（宿主去开取色面板、让它指着这一格）。不给 = 色块点不动。 */
     onPickColor?(f: StripField): void;
     /** 点了「…」：要展开 = true。 */

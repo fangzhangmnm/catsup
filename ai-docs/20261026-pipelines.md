@@ -137,6 +137,8 @@ flowchart LR
 ## ⑥ 马后炮 / 数值小窗（`src/editor/param-panel.ts afterthought` · `Editor.applyVcb`）
 
 > **新程序（2026-12-02，UX 表第 43 件，Claude Opus 5.5）**：这一节下面写的是老程序。新程序的马后炮一条线：工具的手势落定 → 底座问一次 `ToolGesture.lastStepEdit()`，连同 `doc.topHistoryStep()` 放进 `state.lastStepEdit` → 交互内核取账时转给马后炮模块（`src/user-space/interaction/last-step-edit.ts`）`offer` → `display.lastStepEdit` → 适配器画（`src/user-space/ui-adapter/last-step-edit.ts`）。改一个值 = `ui.set(LAST_STEP_EDIT_GROUP, 键, 值)` → 模块 `change` → 工具的 `changed(新值)` 交回调用 → `doc.adjustLastGesture(那一步, 调用)`（历史条数不变；拒了原样回来）。收起 = 文档变了时 `check()`（最上面不是那一步了）、底座收回（起新手势、换工具）、点关掉。碰多少东西：重跑那一步的命令，跟这一步改动的量走。
+>
+> **新程序：拖着改一格字段（2026-12-16，UI 预制件工单第 2 刀，Claude Opus 5.5）**：预制块 `emit(值, 手还没松)` → 宿主（一帧最多一次，松手一定交「定了」）→ `ui.set(配置组, 键, 值, 手还没松)` → `field-drag.ts`：头一下 `beginGesture` + `insertMark`，之后每一下 `rollbackToMark` → 那一家的 `set`（物件设置窗口的一节、图层页的抽屉）交一串调用 → `appendCall` → `publishFrame`；「定了」= 再跑一遍、`commitGesture`（历史一步）。取色面板同一条路。写配置、写视图的格不开手势；弹窗、马后炮走自己的路。碰多少东西：每一下重跑这一格的命令，跟这一步改动的量走。
 
 - 每个工具落定时 `recordLast(上一步)` → `offerLastAfterthought`：变换类（复制 / 变换中心）、圆 / 弧（段数 + 公差说明行，DT95）、建组件（原点）、导入（上方向 / 单位）、修复（含子物体）、改组件原点（现成位置）。
 - 改值 = `undoN(这一步占的操作数)` → 按新值重做 → 重新数操作数；之后又提交别的 / 撤销 = 作废。

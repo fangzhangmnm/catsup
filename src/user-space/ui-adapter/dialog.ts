@@ -35,7 +35,7 @@ function windowOnce(): NonNullable<typeof win> {
 export function dialogPart(d: { readonly ui: InteractionUiInterface; readonly beside: HTMLElement }): AdapterPart {
   const { ui } = d, tc = ui.cursor();
   let shownN = 0;
-  const cur: Current = { act: (id) => ui.act(id), set: (g, k, v) => ui.set(g, k, v), cancel: () => { const o = ui.display.dialog; if (o) ui.act(o.cancel.id); }, confirm: () => { const o = ui.display.dialog; if (o) ui.act(o.confirm.id); } };
+  const cur: Current = { act: (id) => ui.act(id), set: (g, k, v, changing) => ui.set(g, k, v, changing), cancel: () => { const o = ui.display.dialog; if (o) ui.act(o.cancel.id); }, confirm: () => { const o = ui.display.dialog; if (o) ui.act(o.confirm.id); } };
   const shut = (): void => {
     if (win && win.cur === cur) { win.fw.setWanted(false); win.pane.clear(); }
     holdForDialog(false);

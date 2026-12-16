@@ -19,7 +19,7 @@ import { pointColorPanel } from "./color-panel.ts";
 import { stopColorKey } from "../../controller/curve-ramp-values.ts";
 
 /** 点一项、改一格交给谁。 */
-export interface SectionHost { act(id: string): void; set(group: string, key: string, value: string | number | boolean): void }
+export interface SectionHost { act(id: string): void; set(group: string, key: string, value: string | number | boolean, changing?: boolean): void }
 export interface SectionPane {
   readonly el: HTMLElement;
   /** 照这几节画。lead = 放在最前面的一行（物件设置的「盯着的是谁」）；fresh = 换了一份东西：上一份挂着的预制块（连同里面打到一半的字）都收掉，从头搭。 */
@@ -32,7 +32,7 @@ const button = (cls: string): HTMLButtonElement => { const b = el("button", cls)
 
 /** 这个模块的宿主：改一格、取色面板指着哪一格都交给现在的 SectionHost。窗里不画空心和只读（marks: false，和以前一样）。 */
 const hostFor = (to: () => SectionHost | null): FieldHost => fieldHost({ marks: false,
-  set: (f, v) => to()?.set(f.group, f.key, v),
+  set: (f, v, changing) => to()?.set(f.group, f.key, v, changing),
   editPart: (f, path) => { const h = to(); if (h) pointColorPanel(h, f.def.kind === "ramp" && path.length ? { group: f.group, key: stopColorKey(f.key) } : f); } });
 /** 窗里一格用哪一块：开关 = 勾选框（排成一排的节里 = 一颗钮）；数值带归零钮。 */
 const choiceOf = (f: InteractionField, o: { readonly zero: boolean; readonly inline?: boolean }): ControlOverride | undefined => (f.def.kind === "bool" && !o.inline ? { name: "checkbox" } : o.zero ? { zero: true } : undefined);

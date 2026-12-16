@@ -15,6 +15,6 @@ export declare function colorNaming(): {
 /** 把色轮挂进 el（el 里多三个直系子节点）。onPickRequest 给了 = 画吸管钮。 */
 export declare function mountColorWheel(el: HTMLElement, d: {
     getColor(): string;
-    onPick(hex: string): void;
+    onPick(hex: string, changing: boolean): void;
     onPickRequest?(): void;
 }): ColorWheelHandle;

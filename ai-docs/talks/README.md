@@ -89,6 +89,6 @@
 - `20261214-supersampling-and-sampler.md` —— 画布开大、贴图降采样；sampler 归 image_mapping 的一行（user 12-14，拍了方向，文件契约 tentative 第二版，没施工）：uv 照输出 texel 算、整数倍数；默认 box、像素画用最近邻；倍数、下采样方法、四个 sampler 键都平着放在带图的一行上，图不知道自己被降采样
 - `20261215-bucket-stop-edges-and-auxiliary.md` —— 油漆桶停在哪；auxiliary 升成核心概念（user 12-15，做了 = 绘制工单第 84 刀）：不立面的组；auxiliary = 宿主里不存在的边；棱读 evaluated；停在棱和 UV 接缝的并集
 - `20261215-material-render-epoch-environment-vs-rendering.md` —— 材质和渲染纪元第一轮：环境只管世界里有什么、渲染是映射；着色的三个词；渲染策略「Sprite 三渲二」；语义 → 材质 → 降档的两条路（user 12-15 定了几条，别的没拍）
-- `20261215-ui-prefab-interface.md` —— UI 元件（预制块）的接口形状（user 12-15 / 12-16 定了四条，排成 UI 预制件工单五刀，第 1 刀 12-16 做了）：通用的轴是交互输入的方案、不是值的形状；一份合同加一个宿主，不用继承；交值带「手还没松 / 定了」；为以后的 inspector 和 VR 留的形状
+- `20261215-ui-prefab-interface.md` —— UI 元件（预制块）的接口形状（user 12-15 / 12-16 定了四条，排成 UI 预制件工单五刀，第 1、2 刀 12-16 做了）：通用的轴是交互输入的方案、不是值的形状；一份合同加一个宿主，不用继承；交值带「手还没松 / 定了」；为以后的 inspector 和 VR 留的形状
 - `20261215-core-mantle-crust.md` —— 地核（元婴）、地幔（系统）、地壳（用户态）：可移植性、可复现性和联机的 Readiness（user 12-15 讲的设计，图在 golden）；三维的画的包装绕过了画画的地幔直接写画画的地核（user：「对，这错了」，借这一次修，画画的联机 readiness 和 API 边界一起做；刀表没谈）
 - `20261216-paint-rework-design-session.md` —— 绘制返工的设计会话（12-16 起，从「没想通的七条」第 1 条谈）：user：像素是真相、会作用到 geometry node，三层模型没有考虑派生数据；Fable 撤回「每帧的续不经元婴」，改判每帧照旧是元婴的命令、过口的换成笔尖、画了一半的一笔在画画里面住临时空间（都没批）

@@ -2,7 +2,7 @@ import { type InteractionField, type InteractionSection } from "../interaction/u
 /** 点一项、改一格交给谁。 */
 export interface SectionHost {
     act(id: string): void;
-    set(group: string, key: string, value: string | number | boolean): void;
+    set(group: string, key: string, value: string | number | boolean, changing?: boolean): void;
 }
 export interface SectionPane {
     readonly el: HTMLElement;

@@ -13,7 +13,7 @@ import type { AdapterPart } from "./part.ts";
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 现在接着的那一份适配器：改一格、点一个钮、换一页交给谁；现在开着哪一页。 */
-interface Current { page: string; set(group: string, key: string, value: string | number | boolean): void; act(id: string): void; place(): Pos | null; moved(p: Pos): void }
+interface Current { page: string; set(group: string, key: string, value: string | number | boolean, changing?: boolean): void; act(id: string): void; place(): Pos | null; moved(p: Pos): void }
 /** 整页一扇：窗、里面装字段的那一块、现在接着的那一份（换一份文档 = 换掉）。 */
 let win: { readonly fw: FloatWin; readonly pane: SectionPane; cur: Current | null; onClosed: (() => void) | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
@@ -45,7 +45,7 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
   btn.type = "button"; btn.className = "tb-btn gizmo-object"; btn.title = "物件设置"; btn.innerHTML = iconHtml("object"); btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", () => ui.act(OBJECT_WINDOW));
   d.before.before(btn);
-  const cur: Current = { page: OBJECT_PAGES[0].id, set: (group, key, value) => ui.set(group, key, value), act: (id) => ui.act(id),
+  const cur: Current = { page: OBJECT_PAGES[0].id, set: (group, key, value, changing) => ui.set(group, key, value, changing), act: (id) => ui.act(id),
     place: () => ui.display.places[OBJECT_WINDOW] ?? null,   // 窗开的时候照它摆（这一份文档上次摆在哪；2026-12-09）
     moved: (p) => { ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "left"), p.left); ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "top"), p.top); } };
   return {

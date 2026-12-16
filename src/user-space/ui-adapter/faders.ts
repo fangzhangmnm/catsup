@@ -11,7 +11,7 @@ import type { AdapterPart } from "./part.ts";
 export function fadersPart(ui: InteractionUiInterface, parent: HTMLElement): AdapterPart {
   const tc = ui.cursor();
   let open = false;
-  const host = fieldHost({ set: (f, v) => ui.set(f.group, f.key, v), editPart: () => {} });
+  const host = fieldHost({ set: (f, v, changing) => ui.set(f.group, f.key, v, changing), editPart: () => {} });
   const bank = mountFaderBank(parent, { toggle: (o) => { open = o; push(); } });
   function push(): void {
     const fs = ui.display.toolConfig.faders.filter((f) => f.def.kind === "number" && !f.readOnly);   // 声明的守卫保证都是数值的；只读的（键盘起手的手势里）不上推子
