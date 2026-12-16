@@ -2,11 +2,11 @@
 // created 2026-12-16 by Claude Fable 5.2（画风和 UX 之间的接口工单第 3 刀：这一刀渲染引擎的契约不动）。
 //
 // UX 往渲染引擎交东西只有这一条路。两段：
-//   · translateUx：UX 交的自带坐标的项（./words.ts 的 UxItem）→ 引擎的辅助几何项。
-//   · engine* 那几个：现在还经渲染引擎的标记槽、一帧输入上的几格画的词（选中的面、边、点；编辑线、全部点、软边淡线）——
-//     从同一个函数取答案，摆成引擎要的形状。第 4、5、6 刀引擎学会「照某几行 / 整份，用给的样子画」之后，这几个一个一个拿掉。
+//   · translateUx：UX 交的项（./words.ts 的 UxItem；自带坐标的，和指着一份摆放的）→ 引擎的辅助几何项。
+//   · engineAccent：现在还经渲染引擎的标记槽画的词（选中的面、边）——从同一个函数取答案，摆成引擎要的形状。第 5、6 刀引擎学会照某几行的边、面画之后拿掉。
+//     编辑线、全部点、软边淡线、选中的点第 4 刀起走 translateUx（引擎的「照一份摆放画」）；以前这里的 enginePointLooks、engineSoftEdgeLook、engineEditLineLook 没了。
 // 这里只有「答案的一格 → 引擎的一个量」的对应，不写任何颜色值、像素数（那些在 ./answer.ts）。
-import { hexToLinear, type EditLineLook, type MarkAccent, type OverlayCtx, type OverlayItem, type OverlayLines, type OverlayMarker, type OverlayPoints, type OverlayTris, type PointLook, type PointSlot, type SoftEdgeLook } from "../render-engine.ts";
+import { hexToLinear, type Mark, type MarkAccent, type OverlayCtx, type OverlayItem, type OverlayLines, type OverlayMarker, type OverlayPlacementEdges, type OverlayPlacementPoints, type OverlayPoints, type OverlayTris } from "../render-engine.ts";
 import type { UxAnswer, UxLook, UxPrimitive } from "./answer.ts";
 import type { UxFacePart, UxItem, UxLinePart, UxScreenPath, UxSolidPart, UxTone, UxWord } from "./words.ts";
 
@@ -77,25 +77,31 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
         break;
       }
       case "screen_path": out.push(...screenPath(it, ctx, ask(it.word, "screen_line", undefined, it.tone), key)); break;
+      case "placement": {   // 指着一份摆放的：不带坐标，引擎照那份摆放现在的几何画
+        if (it.element === "points") {
+          const a = ask(it.word, "point", undefined, it.tone);
+          if (a.shape !== "disc") throw new Error(`一份摆放上的点「${it.word}」答的形状 ${a.shape} 渲染引擎不会画`);
+          out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_px!, shape: "round", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints);
+          break;
+        }
+        const a = ask(it.word, "line", undefined, it.tone);
+        if (it.rows || a.shape !== "solid" || a.occluded !== "hide") throw new Error(`一份摆放上的边「${it.word}」：某几行、虚线、被挡住照画，渲染引擎还不会画（接口工单第 5、8 刀）`);
+        out.push({ kind: "placement_edges", id: it.id, placement: it.placement, edges: it.element === "smooth_edges" ? "smooth" : "all", color: a.color, widthPx: a.size_px ?? "edge", depth: "visible", ...common(a), ...(a.replaces_look_lines ? { insteadOfContentLines: true } : {}) } as OverlayPlacementEdges);
+        break;
+      }
     }
   }
   return out;
 }
 
-// ---------------- 还经引擎的标记槽和一帧输入上的几格画的词 ----------------
-/** 一种点的画法（引擎的 PointLook）。 */
-function pointLook(a: UxAnswer): PointLook {
-  return { sizePx: a.size_px!, shape: "round", pull: a.nudge ?? null, depth: depth(a), ...common(a), color: a.color };
+// ---------------- 还经引擎的标记槽画的词 ----------------
+/** 派生数据「选中的标记」里还交给渲染引擎的标记槽的那几条（面、边；点的那几条走 translateUx）。同一份只筛一次：引擎按同一个对象认「没换」。 */
+let marksOf: { readonly from: readonly { readonly domain: string }[]; readonly out: readonly Mark[] } | null = null;
+export function engineMarks(marks: readonly { readonly pool: string; readonly id: number; readonly domain: string; readonly rows?: readonly number[]; readonly material: string }[]): readonly Mark[] {
+  if (marksOf?.from !== marks) marksOf = { from: marks, out: marks.filter((m) => m.domain !== "point") as readonly Mark[] };
+  return marksOf.out;
 }
-/** 这一帧每种点的画法（一帧输入的 pointLook）：正在编辑的那一层的全部点、选中的点、Active 的那一个点。 */
-export function enginePointLooks(ux: UxLook): Readonly<Record<PointSlot, PointLook>> {
-  return { point: pointLook(ux.answer({ word: "edit_point", primitive: "point" })), pointSelected: pointLook(ux.answer({ word: "selected", primitive: "point" })), pointActive: pointLook(ux.answer({ word: "active", primitive: "point" })) };
-}
-/** 软边淡线（一帧输入的 softEdgeLook）。 */
-export function engineSoftEdgeLook(ux: UxLook): SoftEdgeLook { return { color: ux.answer({ word: "soft_edge", primitive: "line" }).color }; }
-/** 编辑线（一帧输入的 editLineLook）。 */
-export function engineEditLineLook(ux: UxLook): EditLineLook { return { color: ux.answer({ word: "edit_edge", primitive: "line" }).color }; }
-/** 选中的那一套（引擎的 setAccent）：面、边、点的标记槽各用什么颜色。引擎自己不再合成：交给它的画风用 engineLook 包过（./facts.ts）。 */
+/** 选中的那一套（引擎的 setAccent）：面、边的标记槽各用什么颜色（点那两格引擎的标记槽不用了，MarkColors 的形状第 5 刀和这个口一起拿掉）。引擎自己不再合成：交给它的画风用 engineLook 包过（./facts.ts）。 */
 export function engineAccent(ux: UxLook): MarkAccent {
   const c = (word: UxWord, primitive: UxPrimitive): number => ux.answer({ word, primitive }).color;
   return {

@@ -20,7 +20,7 @@ export interface UxQuery { readonly word: UxWord; readonly primitive: UxPrimitiv
 export interface UxAnswer {
   /** 颜色（sRGB）、涂多浓（不写 = 1）。 */
   readonly color: number; readonly alpha?: number;
-  /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度，编辑线跟画风的线一样粗。 */
+  /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度；指着一份摆放的边 = 跟线稿粗细走（视图里那一格，不是画风的值）。 */
   readonly size_px?: number;
   /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂；零件：cone / box / half_sphere / plane。 */
   readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "cone" | "box" | "half_sphere" | "plane";
@@ -35,6 +35,8 @@ export interface UxAnswer {
   readonly resolution: "render" | "native";
   /** 点往相机拉多少（现在的引擎画点要的数；深度的做法在点上也收干净之后拿掉）。 */
   readonly nudge?: number;
+  /** 指着一份摆放的边才有意思：true = 这一样画着的那份摆放上，画风的线不画，由这一样顶替（user 12-14：那一层两样都要画时画编辑线）。不写 = 两样都画，这一样盖在上面。 */
+  readonly replaces_look_lines?: boolean;
 }
 
 /** 本机的偏好：本机的选中色（整组换掉画风推荐的那一套；scrub、warn = 将删、检查让开到的颜色，不给 = 用画风的警示色）。 */
@@ -60,14 +62,14 @@ const fill = (occluded: "hide" | "same", layer: number, alpha?: number): Style =
 const solid = (shape: "cone" | "box" | "half_sphere" | "plane", alpha?: number): Style => ({ shape, occluded: "same", layer: 12, stage: "content", resolution: "render", ...(alpha !== undefined ? { alpha } : {}) });
 /** 标准的答案：词 / 图元（把手的零件 = 词 / 零件）一行。这里没有的组合 = 这个词不会以这种图元出现，问了就抛。 */
 const STYLES: Readonly<Record<string, Style>> = {
-  // 选区（面、边现在还是渲染引擎的标记槽，粗细由引擎定；第 5、6 刀改成照这里画）
+  // 选区（面、边现在还是渲染引擎的标记槽，粗细由引擎定；第 5、6 刀改成照这里画。点从第 4 刀起照这里画）
   "selected/face": fill("hide", 2), "active/face": fill("hide", 2), "hover/face": fill("hide", 2),
   "selected/line": line(undefined, "hide"), "active/line": line(undefined, "hide"), "scrub/line": line(undefined, "hide"), "warn/line": line(undefined, "hide"),
   "selected/point": dot(9, 0.994, 4), "active/point": dot(9, 0.994, 5),
   // 编辑叠加层
-  "edit_edge/line": line(undefined, "hide"),
+  "edit_edge/line": { ...line(undefined, "hide"), replaces_look_lines: true },
   "edit_point/point": dot(5, 0.996, 3),
-  "soft_edge/line": line(1, "hide"),
+  "soft_edge/line": line(1, "hide", 1),
   // 预选和拾取：线压在边线上面，面淡淡涂一层，点比选中的点大一圈；拾取比预选粗一点、浓一点、大一圈
   "preselect/line": line(2.5, "hide", 3), "preselect/face": fill("hide", 2.5, 0.25), "preselect/point": dot(12, 0.993, 4.5),
   "pick/line": line(3.5, "hide", 3.2), "pick/face": fill("hide", 2.6, 0.32), "pick/point": dot(14, 0.992, 4.7),

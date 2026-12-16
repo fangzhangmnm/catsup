@@ -11,7 +11,7 @@ import { type AuxLayers, type AuxPass, auxPassOf, setMatColor } from "./overlay-
 const rgb = (hex: number): [number, number, number] => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];   // 原样 sRGB 数值（ShaderMaterial 不做色彩空间换算）
 
 const pointKey = (it: OverlayPoints): string => `${it.sizePx}|${it.shape}|${it.pull}|${it.color}|${it.depth}|${it.alpha ?? 1}`;
-/** 点的材质（辅助几何的点、内容的点（上岸表第 102 件，render3 的 syncPoints）共用这一份；color = null = 每点自己带颜色）。 */
+/** 点的材质（自带坐标的点、照一份摆放画的点（placement-overlay.ts）共用这一份；color = null = 每点自己带颜色）。 */
 export function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "color">): any {
   const depthTest = it.depth !== "through";
   if (it.color === null) {

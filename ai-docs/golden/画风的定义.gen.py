@@ -262,7 +262,7 @@ def code(y, lines):
         out.append(f'<text x="{PAD + 14}" y="{yy}" font-size="12.5" fill="#7a4a00" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">{esc(ln)}</text>' if ln.lstrip().startswith("//") else
                    f'<text x="{PAD + 14}" y="{yy}" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">{esc(ln)}</text>')
     return y + h
-y = band(y, "6.4 接口头（字段）", "第 3 刀做出来的样子（src/look/ux/）；后面几刀形状变了回写这里")
+y = band(y, "6.4 接口头（字段）", "第 3、4 刀做出来的样子（src/look/ux/）；后面几刀形状变了回写这里")
 y = code(y, [
     "// ---- UX 交的（words.ts；UX 只 import 这个文件、只拿类型）----",
     "type UxWord  = \"selected\" | \"active\" | \"hover\" | \"scrub\" | \"warn\"                  // 选区（scrub = 刮擦将删）",
@@ -273,12 +273,13 @@ y = code(y, [
     "type UxWhich = \"x\" | \"y\" | \"z\" | \"single\" | \"uniform\" | \"view\" | \"center\"            // 把手、锁轴线：哪根轴（single = 只有一种拖法的把手）",
     "             | \"endpoint\" | \"on_edge\" | \"on_face\" | \"inferred\"                       // 吸附：哪一种",
     "interface UxTone { which?: UxWhich; state?: \"idle\" | \"hot\" }                         // hot = 指着或者拖着",
-    "type UxItem =                                                                      // 这一刀只有自带坐标的；「某几行」「整份」第 4–6 刀加",
+    "type UxItem =                                                                      // 自带坐标的五种 + 指着一份摆放的（第 4 刀）；某几行的边、面第 5、6 刀加",
     "  | { geometry: \"lines\";  word; part?: \"shaft\" | \"ring\" | \"center_mark\"; positions; tone? | tones? }   // tones = 每段一份",
     "  | { geometry: \"points\"; word; positions; tone? }",
     "  | { geometry: \"faces\";  word; part?: \"flat_arrow_head\"; positions; tone? }",
     "  | { geometry: \"solid\";  word; part: \"arrow_head\" | \"scale_handle\" | \"center\" | \"plane_handle\"; at; size; orient?; tone? }   // 把手的零件：长什么形状画风答",
     "  | { geometry: \"screen_path\"; word; points; closed }",
+    "  | { geometry: \"placement\"; word; placement: { pool; id }; element: \"edges\" | \"smooth_edges\" | \"points\"; rows? }   // 不带坐标：照那份摆放现在的几何画；rows 不给 = 全部",
     "",
     "// ---- 画风答的（answer.ts）----",
     "function uxLookOf(facts: LookFacts, prefs: UxPreferences): { answer(q: UxQuery): UxAnswer; key }",
@@ -297,6 +298,7 @@ y = code(y, [
     "  stage: \"content\" | \"after_post\";                  // 过不过后处理（「排在屏幕之后」第 9 刀加）",
     "  resolution: \"render\" | \"native\";                  // 画面的像素 / 画布原分辨率",
     "  nudge?: number;                                   // 点往相机拉多少（现在的引擎画点要的数）",
+    "  replaces_look_lines?: boolean;                    // 指着一份摆放的边：这一样画着的那份摆放上画风的线不画（编辑线 = true）",
     "}",
 ]) + 14
 y = bullets(y, [

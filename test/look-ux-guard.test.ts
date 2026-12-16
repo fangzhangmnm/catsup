@@ -33,7 +33,7 @@ const importsOf = (f: string): { to: string; typeOnly: boolean }[] => [...read(f
 describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处", () => {
   it("新程序里说词的文件（import 了 src/look/ux/words.ts 的）只拿类型，里面没有颜色值和 GL 量", () => {
     const speakers = NEW.filter((f) => !f.startsWith("src/look/ux/") && importsOf(f).some((i) => /(^|\/)ux\/words\.ts$/.test(i.to)));
-    assert(speakers.length >= 4, `说词的文件应该至少有交互外围、把手、高亮、外框四个，找到 ${speakers.join(", ")}`);
+    assert(speakers.length >= 5 && speakers.includes("src/look/edit-overlay.ts"), `说词的文件应该至少有交互外围、把手、高亮、外框、编辑叠加层五个，找到 ${speakers.join(", ")}`);
     const GL = /\b(widthPx|sizePx|size_px|dash_px|depthWrite|doubleSide|renderOrder|occluded|nudge)\b|\b(layer|stage|alpha|pull):\s*[\d"]|\b0x[0-9a-fA-F]{6}\b|"#[0-9a-fA-F]{6}"/;
     const bad: string[] = [];
     for (const f of speakers) {
@@ -64,6 +64,12 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     assert(!/\b(sizePx|widthPx|layer|alpha|pull):\s*\d/.test(engine), "to-engine.ts 里出现了写死的像素数、叠放次序");
     assert(!/\d/.test(words.replace(/\b(12|10|15)-\d+\b/g, "")), "words.ts 里只有类型，不该有数");
     assert(!/^import\s+(?!type\b)/m.test(read("src/look/ux/words.ts")), "words.ts 不 import 值");
+  });
+  it("渲染引擎的一帧输入上没有编辑叠加层的那四格，引擎里没有点的槽（接口工单第 4 刀）：编辑线、点、软边淡线只从 overlay 进", () => {
+    const contract = code(read("src/minccino/contract/render-provider.ts")), engine = code(read("src/minccino/providers/three/render3.ts")), drawer = code(read("src/minccino/providers/three/placement-overlay.ts"));
+    assert(!/\b(editOverlay|editLineLook|softEdgeLook|pointLook|PointSlot|PointLook|SoftEdgeLook|EditLineLook)\b/.test(contract + engine), "引擎的契约 / render3.ts 里又出现了编辑线、软边淡线、点的样子的口");
+    assert(!/\b0x[0-9a-fA-F]{6}\b(?<!0xffffff)/.test(drawer), "placement-overlay.ts 里出现了颜色值：样子由交的人给");
+    assert(/it\.kind === "placement_edges"/.test(code(read("src/minccino/providers/three/render3.ts"))), "render3.ts 没有把照一份摆放画的项交给 placement-overlay.ts");
   });
   it("UX 现在会交的每一种问法，每片画风、每套本机的选中色下函数都答得出来", () => {
     const tones = (whiches: readonly string[]): Partial<UxQuery>[] => whiches.flatMap((which) => [{ which }, { which, state: "hot" }] as Partial<UxQuery>[]);

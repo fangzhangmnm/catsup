@@ -13,7 +13,9 @@ import type { MarkColors } from "../recipe/colors.ts";
 import type { Look } from "./look.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
-import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts";
+import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
+// edited 2026-12-16 by Claude Fable 5.2（画风和 UX 之间的接口工单第 4 刀）：一帧的输入上 editOverlay、editLineLook、softEdgeLook、pointLook 四格拿掉，点的槽（PointSlot、PointLook）和点的标记拿掉。
+//   编辑线、全部点、软边淡线、选中的点 = 交在 overlay 里的「照一份摆放画」的辅助几何（overlay/index.ts 的 OverlayPlacementEdges / OverlayPlacementPoints）：样子由交的人给，引擎不问。
 
 /**
  * 一帧的输入（消费方 → 后端；6c）：相机 + 视口 + XR 近平面 + 地面网格 + 叠加层（含选中高亮）。
@@ -23,19 +25,10 @@ import type { OverlayCtx, OverlayItem, OverlayPoints } from "../overlay/index.ts
 export type FaceSlot = "faceSelected" | "faceActive" | "faceHover" | "faceDim";
 /** 线的材质槽（标记用）：edgeSelected / edgeHot / edgeWarn = 按段换材质（选中蓝 / 刮擦·悬停红 / 检查橙；点线面同一个标准，不走叠加层，2026-10-29 Opus）；edgeDim = 淡出的边（整块换材质）。被挡住的那段再画一遍不是标记：一帧输入的 hiddenEdges（2026-12-15 之前是槽 edgeHidden）。 */
 export type LineSlot = "edgeDim" | "edgeSelected" | "edgeActive" | "edgeHot" | "edgeWarn";
-/** 点的样子有两种（上岸表第 102、110 件）：point = 正在编辑的那一层的点（FrameInput.editing 那一层的全部点，不是标记）；pointSelected = 选中的点（标记）。样子归画风（FrameInput.pointLook）。 */
-export type PointSlot = "point" | "pointSelected" | "pointActive";
-/** 一种点的画法（画风给的；引擎只认这些 GL 量）：屏幕大小（CSS px）、圆或方、往相机拉多少（null = 不拉）、被挡住时画不画（visible = 被挡住不画；through = 照画）、
- *  透明度、叠放次序、排在后处理之后（stage 1）、原分辨率（resolution native），颜色（sRGB）。和辅助几何的点同一套量（OverlayPoints）。 */
-export type PointLook = Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution"> & { readonly color: number };
-/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边 / 哪几个点（面那张表 / 边那张表 / 点那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
+/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边（面那张表 / 边那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
  *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。
- *  点（第 110 件起）：点的标记只有 pointSelected = 那几个点画成选中的样子（叠在正在编辑的那一层的点上面）。 */
-export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot | "pointSelected" | "pointActive" }
-/** 软边淡线的画法（上岸表第 110 件；画风给）：颜色（sRGB）、不透明度（不给 = 1）。画成 1 像素线，被挡住不画。 */
-export interface SoftEdgeLook { readonly color: number; readonly alpha?: number }
-/** 编辑线长什么样：颜色（2026-12-14 起由画风给；编辑线不借画风的线，也不用模型顶点上的颜色）。 */
-export interface EditLineLook { readonly color: number }
+ *  点没有标记（接口工单第 4 刀起）：选中的点 = 交在 overlay 里的 OverlayPlacementPoints。 */
+export interface Mark { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot | LineSlot }
 export interface FrameInput {
   readonly camera: CameraSource;
   readonly viewport: ViewportSize;
@@ -48,23 +41,13 @@ export interface FrameInput {
   readonly marks?: () => readonly Mark[];
   /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
   readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
-  /** 点长什么样（上岸表第 102 件）：每种点的槽一种画法，由画风给（ctx.style = 这一帧的画风，ctx.marks = 这一帧选中的那一套标记色：画风写明、视图「选中色」可以整组换）。
-   *  不给 = 不画点（引擎里没有点的缺省样子）。 */
-  readonly pointLook?: (ctx: OverlayCtx) => Readonly<Record<PointSlot, PointLook>>;
   /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。
-   *  只说是哪一层（事实）。共面时它赢（面的深度偏移档）；编辑叠加层开着时，这一层的编辑线、全部点（pointLook.point）、软边淡线（softEdgeLook）画在它上面。
+   *  只说是哪一层（事实），引擎只拿它定一件事：共面时它赢（面的深度偏移档）。这一层上画不画编辑线、点、软边淡线不看这一格：那几样是交在 overlay 里的辅助几何。
    *  2026-12-14 起没有 front 了（user：「它和 editing 是同一个事实」），共面时谁赢由这一格推出来。 */
   readonly editing?: () => { readonly pool: PoolId; readonly id: number } | null;
-  /** 编辑叠加层开没开（user 12-14：编辑线和画风的线「两种线，两个主人，互不借用」；画不画由模式定）：开 = 正在编辑的那一层画编辑线、点、软边淡线；
-   *  关 = 都不画，那一层的线和别的摆放一样只跟画风。不给 = 开。选区的标记由给的人自己照同一格交不交，引擎不管。 */
-  readonly editOverlay?: () => boolean;
   /** 被挡住的边画不画（2026-12-15；这之前是每一份摆放一条 edgeHidden 标记）：开 = 画着的每一份摆放的边，被挡住的那一段淡淡地再画一遍。
-   *  一帧一个值；和有没有标记、编辑叠加层开没开无关。不给 = 不画。 */
+   *  一帧一个值；和有没有标记无关。不给 = 不画。 */
   readonly hiddenEdges?: () => boolean;
-  /** 软边淡线长什么样（上岸表第 110 件）：由画风给；交回 null 或不给 = 这个画风不画软边淡线。 */
-  readonly softEdgeLook?: (ctx: OverlayCtx) => SoftEdgeLook | null;
-  /** 编辑线长什么样（编辑叠加层开着时正在编辑的那一层的边）：由画风给；不给 = 标准的边线色。 */
-  readonly editLineLook?: (ctx: OverlayCtx) => EditLineLook;
 }
 
 /** XR 会话面（vr.ts 消费；three 对象一律 any，不出本文件）。 */

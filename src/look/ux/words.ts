@@ -7,7 +7,8 @@
 //   · 不带颜色值、像素数、深度怎么比、叠放次序；不替画风合并词（现在同色的两样也交两个词）。
 //   · 图元是线、点还是面由交来的几何定，不写在词里（「预选」一个词，线、点、面各自怎么画是画风的函数答的）。
 // 每个词长什么样只在画风的函数里（./answer.ts）；这个文件里没有任何值。守卫 = test/look-ux-guard.test.ts。
-// 这一刀只有「自带坐标」的几何；「指着一份摆放的某几行」「整份」两种是第 4、5、6 刀加的，现在那几样还经渲染引擎的标记槽和一帧输入上的几格（./to-engine.ts 的 engine*）。
+// 几何从哪来两种：自带坐标的（lines / points / faces / solid / screen_path），和指着一份摆放的（placement：不带坐标，画的人照那份摆放现在的几何取；接口工单第 4 刀加）。
+// 指着一份摆放的现在有：全部边、全部软边、全部点、某几行的点。某几行的边、面是第 5、6 刀加的，那几样现在还经渲染引擎的标记槽（./to-engine.ts 的 engineAccent）。
 
 /** 词：语义，闭集。加一个词 = 这里加一个名字 + 画风的函数里答它，渲染引擎不用改。 */
 export type UxWord =
@@ -47,5 +48,10 @@ export interface UxFaces { readonly geometry: "faces"; readonly word: UxWord; re
 export interface UxSolid { readonly geometry: "solid"; readonly word: UxWord; readonly part: UxSolidPart; readonly id: string; readonly at: UxVec; readonly size: number | UxVec; readonly orient?: { readonly kind: "upTo"; readonly dir: UxVec } | { readonly kind: "basis"; readonly x: UxVec; readonly y: UxVec; readonly z: UxVec }; readonly tone?: UxTone }
 /** 屏幕坐标的一条折线：点 = 画布本地 CSS 像素（左上角是原点，y 朝下）；closed = 末点连回首点。没有屏幕的视图（XR）里不画。 */
 export interface UxScreenPath { readonly geometry: "screen_path"; readonly word: UxWord; readonly id: string; readonly points: readonly { readonly x: number; readonly y: number }[]; readonly closed: boolean; readonly tone?: UxTone }
+/** 内容里的一份摆放：哪一份几何（pool = 那份几何的 GUID）的哪一个摆放（id = 摆放表的那一行）。只算这个摆放自己的几何，不算它的孩子。 */
+export interface UxPlacement { readonly pool: string; readonly id: number }
+/** 一份摆放上的图元，不带坐标。element = 哪一种图元：edges 边 / smooth_edges 软边（evaluated 之后不是棱的边）/ points 点；
+ *  rows = 那张表的哪几行（不给 = 这个摆放上的全部）。 */
+export interface UxOfPlacement { readonly geometry: "placement"; readonly word: UxWord; readonly id: string; readonly placement: UxPlacement; readonly element: "edges" | "smooth_edges" | "points"; readonly rows?: readonly number[]; readonly tone?: UxTone }
 /** UX 交的一项。 */
-export type UxItem = UxLines | UxPoints | UxFaces | UxSolid | UxScreenPath;
+export type UxItem = UxLines | UxPoints | UxFaces | UxSolid | UxScreenPath | UxOfPlacement;

@@ -56,7 +56,8 @@ import { selectionView } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
-import { engineAccent, engineEditLineLook, engineLook, enginePointLooks, engineSoftEdgeLook, lookFacts, translateUx, uxLookOf, type DeviceSelection, type UxLook } from "../look/ux/index.ts";
+import { editOverlayAux } from "../look/edit-overlay.ts";
+import { engineAccent, engineLook, engineMarks, lookFacts, translateUx, uxLookOf, type DeviceSelection, type UxLook } from "../look/ux/index.ts";
 import type { Look } from "../look/render-engine.ts";
 import { accentOf } from "../look/choices.ts";
 import { resolvedLook, withQuantCurve, withScreenFill } from "../look/stored.ts";
@@ -269,14 +270,14 @@ function deviceSelection(id: string): DeviceSelection | null {
   return c.marks ? { face_selected: n(c.marks.face_selected), face_active: n(c.marks.face_active), face_hover: n(c.marks.face_hover), edge_selected: n(c.marks.edge_selected), edge_active: n(c.marks.edge_active), point_selected: n(c.marks.point_selected), point_active: n(c.marks.point_active),
     ...(c.scrub ? { scrub: n(c.scrub) } : {}), ...(c.warn ? { warn: n(c.warn) } : {}) } : null;
 }
-/** 画风和 UX 之间的接口在总接线的这一头（接口工单第 3 刀）：这一份画风、这一套本机的选中色下画风的函数，和它翻成渲染引擎现在收的几样。
+/** 画风和 UX 之间的接口在总接线的这一头（接口工单第 3 刀）：这一份画风、这一套本机的选中色下画风的函数，和它翻成渲染引擎现在收的两样（交给引擎的画风、选中的那一套）。
  *  同一份画风、同一套选中色只算一次：引擎按同一个对象认「没换」。 */
-interface UxFrame { readonly look: Look; readonly accentId: string; readonly ux: UxLook; readonly engineLook: Look; readonly accent: ReturnType<typeof engineAccent>; readonly points: ReturnType<typeof enginePointLooks>; readonly softEdge: ReturnType<typeof engineSoftEdgeLook>; readonly editLine: ReturnType<typeof engineEditLineLook> }
+interface UxFrame { readonly look: Look; readonly accentId: string; readonly ux: UxLook; readonly engineLook: Look; readonly accent: ReturnType<typeof engineAccent> }
 let uxFrame: UxFrame | null = null;
 function uxFor(look: Look, accentId: string): UxFrame {
   if (!uxFrame || uxFrame.look !== look || uxFrame.accentId !== accentId) {
     const ux = uxLookOf(lookFacts(look), { selection: deviceSelection(accentId) });
-    uxFrame = { look, accentId, ux, engineLook: engineLook(look), accent: engineAccent(ux), points: enginePointLooks(ux), softEdge: engineSoftEdgeLook(ux), editLine: engineEditLineLook(ux) };
+    uxFrame = { look, accentId, ux, engineLook: engineLook(look), accent: engineAccent(ux) };
   }
   return uxFrame;
 }
@@ -360,10 +361,12 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   // 画面上的东西两个来处，交的都是词和几何，经画风的函数（src/look/ux/，translateUx）交给渲染引擎；壳只把两份接在一起：
   //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux（外面变淡是同一份派生数据交的标记，走 marks）；
   //   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
+  //   · 编辑叠加层（正在编辑的那一层的编辑线、全部点、软边淡线，和选中的点）：同一份派生数据 → editOverlayAux（接口工单第 4 刀；以前是渲染引擎一帧输入上的四格）。
   /** 这一刻视图的画风（文件里存的那一份照设备表填满成轴的值；同一份值不重翻）和本机的选中色下，画风的函数和它翻给引擎的几样。 */
   const uxNow = (): UxFrame => uxFor(withQuantCurve(withScreenFill(resolvedLook(wb.view.get(LOOK, scene)), wb.view.get(SCREEN_FILL, scene)), wb.view.get(QUANT_CURVE, scene)), String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR)));
   let ux = uxNow();   // draw 每一帧换
-  const overlay = (ctx: OverlayCtx): OverlayItem[] => translateUx([...layerBoxAux(selMarks.current().layerBox), ...selectionBoxAux(selMarks.current().boxes), ...interaction.marks.items()], ctx, ux.ux);
+  let editOverlay = false;   // 编辑叠加层这一帧画不画（draw 每一帧定）
+  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(); return translateUx([...(editOverlay ? editOverlayAux(sm.editingLayer, sm.marks) : []), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()], ctx, ux.ux); };
   let changedAt = 0;
   const draw = (): void => {
     // 残影（屏幕轴）：画面变过之后还要接着画一会儿，等残影淡完（引擎按需画、不自己循环；它说要多久）
@@ -371,16 +374,16 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     if (dirty) changedAt = now;
     else if (!(now - changedAt < renderer.settleSeconds() * 1000)) return;
     dirty = false;
-    // 点和软边淡线长什么样归画风；正在编辑的那一层交给画风（上岸表第 104、110 件）
     ux = uxNow();
     renderer.setLook(ux.engineLook);   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     renderer.setAccent(ux.accent);   // 选中的那一套（画风推荐的、本机的选中色盖在上面）在画风的函数里合成一次；引擎的标记槽照它画
     // 编辑叠加层（正在编辑的那一层的编辑线、点、软边淡线，和选区的标记）画不画只看模式表（MODE_FACES 的 editOverlay；user 12-14「由模式决定」）：
     // 绘制模式里不画（选区本身不动，回自由建模还在；绘制工单第 25 刀起绘制模式不画选区，这里并进同一格）。
     const guides = wb.view.get(SHOW_OVERLAYS, scene);   // 视图设置「叠加层」（Overlays）：关 = 编辑叠加层、把手和别的标记、网格和三色轴都不画
-    const editOverlay = MODE_FACES[wb.appState.get(MODE, scene)].editOverlay && guides;
-    renderer.render({ camera: liveCam(), viewport: vp, ...(guides ? {} : { grid: null }), marks: () => (editOverlay ? selMarks.current().marks : []),
-      hiddenEdges: () => wb.view.get(XRAY, scene), editing: () => selMarks.current().editingLayer, editOverlay: () => editOverlay, overlay: guides ? overlay : () => [], pointLook: () => ux.points, softEdgeLook: () => ux.softEdge, editLineLook: () => ux.editLine });
+    editOverlay = MODE_FACES[wb.appState.get(MODE, scene)].editOverlay && guides;
+    // 选中的面、边还是引擎的标记槽（第 5、6 刀）；点的那几条不交给引擎的标记：选中的点走 overlay（editOverlayAux）
+    renderer.render({ camera: liveCam(), viewport: vp, ...(guides ? {} : { grid: null }), marks: () => (editOverlay ? engineMarks(selMarks.current().marks) : []),
+      hiddenEdges: () => wb.view.get(XRAY, scene), editing: () => selMarks.current().editingLayer, overlay: guides ? overlay : () => [] });
     followLookStats();
   };
 

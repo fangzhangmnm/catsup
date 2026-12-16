@@ -1473,7 +1473,7 @@ user 11-29：「淡线归画风」「以后显示相关的都尽量归画风」�
 | 步 | 干什么 | 随什么涨 |
 |---|---|---|
 | 选中的标记重算时：「现在在哪一层」那份摆放（画着的）交成 `editingLayer`（哪一份几何的哪一个摆放，不含孩子）；选区里有点出一条「选中的点」（带行号）；不再出「全部的点」 | 修改锁没接（上岸表第 134 件），接上之后锁着的不算正在编辑 | 这一层选着的点数 |
-| 壳画一帧时交引擎：标记（`FrameInput.marks`）、正在编辑的那一层（`FrameInput.editing`）、画风的点样子和软边淡线样子（2026-12-16 起从画风的函数 `src/look/ux/` 拿：`enginePointLooks`、`engineSoftEdgeLook`；以前是 `src/look/points.ts` 的 `pointLooks`、`softEdgeLook`） | 引擎在那一层画全部的点（样子 `point`），选中的点叠在上面 | 这一层的点数 |
+| 〔2026-12-16 接口工单第 4 刀起，这一行和下一行、上面讲 `FrameInput.pointLook` 的那一行是之前的样子：编辑线、全部点、软边淡线、选中的点 = `src/look/edit-overlay.ts` 交的词，经 `translateUx` 翻成引擎的 `OverlayPlacementEdges` / `OverlayPlacementPoints`，从 `FrameInput.overlay` 进，引擎在 `placement-overlay.ts` 里画；一帧输入上没有 `pointLook`、`softEdgeLook`、`editLineLook`、`editOverlay`，`render3.ts` 里没有 `syncPoints`、`syncSoftEdges`。Claude Fable 5.2〕壳画一帧时交引擎：标记（`FrameInput.marks`）、正在编辑的那一层（`FrameInput.editing`）、画风的点样子和软边淡线样子（2026-12-16 起从画风的函数 `src/look/ux/` 拿：`enginePointLooks`、`engineSoftEdgeLook`；以前是 `src/look/points.ts` 的 `pointLooks`、`softEdgeLook`） | 引擎在那一层画全部的点（样子 `point`），选中的点叠在上面 | 这一层的点数 |
 | 引擎画软边淡线（`render3.ts syncSoftEdges`）：换了一层、或者那份几何重拿时，向上游再要那份几何的线，挑出旗 ≥ 10 的（软边），旗减 10 拷一份 1 像素线挂在那个摆放下；颜色每帧照画风给的写 | 画风交回 null = 不画；别的摆放的软边照旧只在转成外轮廓时画 | 重建：这一份几何的线数；每帧：不算东西 |
 
 
