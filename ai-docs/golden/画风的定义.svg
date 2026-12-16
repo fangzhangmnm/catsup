@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="7161" viewBox="0 0 1560 7161" font-family="system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="7103" viewBox="0 0 1560 7103" font-family="system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
 <rect width="100%" height="100%" fill="#fafafa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 画风的定义</text>
 <text x="24.0" y="74.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一份画风 = 文件里存的几格（StoredLook）→ 照模板、环境预设、模拟屏幕填满 → 引擎收的七条轴（Look）→ 翻成引擎的旋钮（Recipe）→ 每一帧几遍着色器 → 画布 → 浏览器 → 人看的那块屏。</text>
@@ -623,12 +623,11 @@
 <text x="648.0" y="5208.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">读屏幕声明的色板。</text>
 <text x="648.0" y="5231.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">现状：视图设置里有「渲染」一节，标题行右边</text>
 <text x="648.0" y="5249.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">选渲染策略（src/look/render-strategies.</text>
-<text x="648.0" y="5267.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ts，填面的着色、线）；表面、显示贴图、抖动</text>
-<text x="648.0" y="5285.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">还由画风模板自己填。</text>
+<text x="648.0" y="5267.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ts，填面的着色、线）；表面、显示贴图还由画</text>
+<text x="648.0" y="5285.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">风模板自己填。</text>
 <text x="648.0" y="5308.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">差：阴影那一格（第 87 件）；边缘硬不硬、</text>
 <text x="648.0" y="5326.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">贴图取样（第 91 件）；读屏幕的色板（第 85</text>
-<text x="648.0" y="5344.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start"> 件）；表面要拆（第 88 件）、抖动要搬（第</text>
-<text x="648.0" y="5362.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start"> 84 件）。</text>
+<text x="648.0" y="5344.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start"> 件）；表面要拆（第 88 件）。</text>
 <path d="M926.0,5274.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
 <rect x="942.0" y="5105.0" width="288.0" height="338.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="954.0" y="5127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">④ 显示变换</text>
@@ -636,10 +635,12 @@
 <text x="954.0" y="5149.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">display transform。把渲染出来的画面变成</text>
 <text x="954.0" y="5167.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这块屏吃得下的信号：色阶量化曲线、抖动、以</text>
 <text x="954.0" y="5185.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">后的色调映射。</text>
-<text x="954.0" y="5208.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">现状：视图设置里叫「调色」的一节，只有色阶</text>
-<text x="954.0" y="5226.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">量化曲线（视图的 quant_curve，不进任何预</text>
-<text x="954.0" y="5244.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">设）；抖动在渲染那一节。</text>
-<text x="954.0" y="5267.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">差：改名、抖动搬来（第 84 件）。</text>
+<text x="954.0" y="5208.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">现状：视图设置里有「显示变换」一节，在渲染</text>
+<text x="954.0" y="5226.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">和屏幕之间：抖动（画风模板填）、色阶量化曲</text>
+<text x="954.0" y="5244.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">线（视图的 quant_curve，不进任何预设，只</text>
+<text x="954.0" y="5262.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">在量化的时候露）。</text>
+<text x="954.0" y="5285.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">差：色调映射归不归这里还没定（第 86 件）</text>
+<text x="954.0" y="5303.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">。</text>
 <path d="M1232.0,5274.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
 <rect x="1248.0" y="5105.0" width="288.0" height="338.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
 <text x="1260.0" y="5127.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">⑤ 屏幕</text>
@@ -790,62 +791,50 @@
 <text x="1122.0" y="6760.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">拆</text>
 <text x="1232.0" y="6760.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">88</text>
 <rect x="24" y="6771" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">抖动</text>
-<text x="332.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染那一节（颜色轴，画风模板填）</text>
-<text x="702.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显示变换</text>
-<text x="1122.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">搬</text>
-<text x="1232.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">84</text>
-<rect x="24" y="6800" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色阶量化曲线</text>
-<text x="332.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">「调色」一节（视图的 quant_curve）</text>
-<text x="702.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显示变换</text>
-<text x="1122.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改名</text>
-<text x="1232.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">84</text>
-<rect x="24" y="6829" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="6847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">背景、环境光</text>
-<text x="332.0" y="6847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">环境的天，同一格</text>
-<text x="702.0" y="6847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">环境里两格（像素天、卡通天只当背景）</text>
-<text x="1122.0" y="6847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分</text>
-<text x="1232.0" y="6847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">90</text>
-<rect x="24" y="6858" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="6876.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">轮廓光、背面色</text>
-<text x="332.0" y="6876.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的着色的 kind = rim、表面的背面色（只有 Tron 用）</text>
-<text x="702.0" y="6876.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">退役；Tron = 材质覆盖 + shadeless + 发光的线 + 后处理的 bloo</text>
-<text x="702.0" y="6893.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">m + 街机 CRT 屏</text>
-<text x="1122.0" y="6876.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">退</text>
-<text x="1232.0" y="6876.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">89</text>
-<rect x="24" y="6904" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="6922.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选中的那一套（主题色）</text>
-<text x="332.0" y="6922.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风的值里一格 marks，主题色预设 + 环境预设推荐 + 本机</text>
-<text x="332.0" y="6939.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">的选中色</text>
-<text x="702.0" y="6922.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风外面；颜色由画风推荐</text>
-<text x="1122.0" y="6922.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">退</text>
-<text x="1232.0" y="6922.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">92</text>
+<text x="32.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">背景、环境光</text>
+<text x="332.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">环境的天，同一格</text>
+<text x="702.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">环境里两格（像素天、卡通天只当背景）</text>
+<text x="1122.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分</text>
+<text x="1232.0" y="6789.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">90</text>
+<rect x="24" y="6800" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">轮廓光、背面色</text>
+<text x="332.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的着色的 kind = rim、表面的背面色（只有 Tron 用）</text>
+<text x="702.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">退役；Tron = 材质覆盖 + shadeless + 发光的线 + 后处理的 bloo</text>
+<text x="702.0" y="6835.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">m + 街机 CRT 屏</text>
+<text x="1122.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">退</text>
+<text x="1232.0" y="6818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">89</text>
+<rect x="24" y="6846" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="6864.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选中的那一套（主题色）</text>
+<text x="332.0" y="6864.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风的值里一格 marks，主题色预设 + 环境预设推荐 + 本机</text>
+<text x="332.0" y="6881.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">的选中色</text>
+<text x="702.0" y="6864.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风外面；颜色由画风推荐</text>
+<text x="1122.0" y="6864.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">退</text>
+<text x="1232.0" y="6864.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">92</text>
+<rect x="24" y="6892" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="6910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只看成品、网格和坐标轴</text>
+<text x="332.0" y="6910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只有「叠加层」总开关，在渲染那一节里</text>
+<text x="702.0" y="6910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">视图的编辑辅助，和 X 光同一家</text>
+<text x="1122.0" y="6910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
+<text x="1232.0" y="6910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">93</text>
+<rect x="24" y="6921" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="6939.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边缘硬不硬、贴图取样</text>
+<text x="332.0" y="6939.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风里没有</text>
+<text x="702.0" y="6939.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染</text>
+<text x="1122.0" y="6939.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
+<text x="1232.0" y="6939.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">91</text>
 <rect x="24" y="6950" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只看成品、网格和坐标轴</text>
-<text x="332.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只有「叠加层」总开关，在渲染那一节里</text>
-<text x="702.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">视图的编辑辅助，和 X 光同一家</text>
+<text x="32.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分阶光照的影子用色板里的颜色</text>
+<text x="332.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染不读屏幕的色板，量化在后面另做</text>
+<text x="702.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染读屏幕声明的色板；显示变换只做保底</text>
 <text x="1122.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
-<text x="1232.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">93</text>
-<rect x="24" y="6979" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边缘硬不硬、贴图取样</text>
-<text x="332.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风里没有</text>
-<text x="702.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染</text>
-<text x="1122.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
-<text x="1232.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">91</text>
-<rect x="24" y="7008" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分阶光照的影子用色板里的颜色</text>
-<text x="332.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染不读屏幕的色板，量化在后面另做</text>
-<text x="702.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染读屏幕声明的色板；显示变换只做保底</text>
-<text x="1122.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
-<text x="1232.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">85</text>
-<rect x="24" y="7037" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">引擎里面的着色、材质覆盖、贴图、线互相独立</text>
-<text x="332.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">四条面 shader 互不相通；compile.ts 十来条「画不出来、</text>
-<text x="332.0" y="7072.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">照最近的画」</text>
-<text x="702.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一条路</text>
-<text x="1122.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">并</text>
-<text x="1232.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">94（先出设计给 user 批）</text>
-<text x="24.0" y="7116.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 已经在位、不用动的：光源、天、地面、背景色、网格色 = 环境；面的着色、线 = 渲染（渲染策略，第 82 件做了）；色板、档数、色深、分辨率、面板 = 屏幕；预设的链条（文件里写的 → 这一节的预设 → 画风点名用哪个预设，第 74 件）。</text>
-<text x="24.0" y="7135.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 第一到四节讲的「七条轴」是现在引擎收的形状（2026-12-16 起光照拆成光源、面的着色两格；表面、环境、线、颜色、像素、屏幕照旧）；五节是界面和预设的结构。七条轴怎么照五节重排、文件里怎么存，到材质纪元和数据契约一起定，这张图不画。</text>
+<text x="1232.0" y="6968.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">85</text>
+<rect x="24" y="6979" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">引擎里面的着色、材质覆盖、贴图、线互相独立</text>
+<text x="332.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">四条面 shader 互不相通；compile.ts 十来条「画不出来、</text>
+<text x="332.0" y="7014.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">照最近的画」</text>
+<text x="702.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一条路</text>
+<text x="1122.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">并</text>
+<text x="1232.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">94（先出设计给 user 批）</text>
+<text x="24.0" y="7058.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 已经在位、不用动的：光源、天、地面、背景色、网格色 = 环境；面的着色、线 = 渲染（渲染策略，第 82 件做了）；色板、档数、色深、分辨率、面板 = 屏幕；预设的链条（文件里写的 → 这一节的预设 → 画风点名用哪个预设，第 74 件）。</text>
+<text x="24.0" y="7077.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 第一到四节讲的「七条轴」是现在引擎收的形状（2026-12-16 起光照拆成光源、面的着色两格；表面、环境、线、颜色、像素、屏幕照旧）；五节是界面和预设的结构。七条轴怎么照五节重排、文件里怎么存，到材质纪元和数据契约一起定，这张图不画。</text>
 </svg>

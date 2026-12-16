@@ -22,6 +22,6 @@ try {
   await page.getByText("1-bit 线稿", { exact: true }).last().click(); await page.waitForTimeout(300);
   console.log("1-bit 标题行：", await heads());
   await winShot("3-onebit.png");
-  await fold("grade");   // 1-bit 在量化：多一节调色
+  await fold("display-transform");   // 1-bit 在量化：显示变换里多一格色阶量化曲线
   await winShot("4-onebit-grade.png");
 } finally { if (errors.length) console.log("页面报错：", errors); await close(); }

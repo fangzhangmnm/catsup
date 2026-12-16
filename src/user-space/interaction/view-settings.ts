@@ -259,7 +259,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     if (over.length) tree.unshift(customNode(why), { id: RESET_ENV, label: `都跟「${name}」`, hint: "光源、环境去掉自己的值，重新跟环境预设" });
     return headerPicker("environment_preset", over.length ? CUSTOM : name, over.length ? null : own !== undefined ? `${ENV_PICK}${own}` : ENV_FOLLOW, tree, over.length ? why : name);
   }
-  /** 渲染：渲染策略（src/look/render-strategies.ts；2026-12-16，第 82 件）。管面的着色、线两格。这一节里的表面、显示贴图、抖动还由画风自己填（第 84、88 件搬走），改了它们是画风那一格变「自定义」。 */
+  /** 渲染：渲染策略（src/look/render-strategies.ts；2026-12-16，第 82 件）。管面的着色、线两格。这一节里的表面、显示贴图还由画风自己填（第 88 件搬走），改了它们是画风那一格变「自定义」。 */
   const RENDER_CELLS = ["shading", "line"] as const;
   function renderPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
     const t = templateOf(stored), byTemplate = t?.look.render_strategy, own = stored.render_strategy, over = ownCells(stored, RENDER_CELLS), use = own ?? byTemplate;
@@ -302,8 +302,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.map(said).filter(Boolean))].join(" · ") } };
   }
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
-   *  常露 = 画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光源 环境）、渲染（叠加层 面的着色 表面 显示贴图 抖动｜▸线）、
-   *  屏幕（分辨率 全屏｜▸颜色：几档 色板｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、调色（色阶量化曲线）、主题色（本机的选中色）、存成我的。抽屉 = 能折的小话题。
+   *  常露 = 画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光源 环境）、渲染（叠加层 面的着色 表面 显示贴图｜▸线）、显示变换（抖动 色阶量化曲线）、
+   *  屏幕（分辨率 全屏｜▸颜色：几档 色板｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、主题色（本机的选中色）、存成我的。抽屉 = 能折的小话题。
    *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
   /** 配色（反射屏才有）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
   function paletteFields(stored: StoredLook): InteractionSection["fields"] {
@@ -378,17 +378,21 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
     // 环境：环境预设 → 光源、环境
     out.push(folded("environment", "环境", [axis("light"), axis("environment")], { picker: envPicker(stored) }));
-    // 渲染：渲染策略 → 面的着色、线；另外画风自己填的表面、显示贴图、抖动（怎么画；user 12-15「抖动确实不是屏幕管的，屏幕只管能画什么，不管怎么画」）｜▸线。叠加层是视图的开关，不归预设。
+    // 渲染：渲染策略 → 面的着色、线；另外画风自己填的表面、显示贴图｜▸线。叠加层是视图的开关，不归预设。
     const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
     const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
     const es = now.line.edge_style;
     const lineColor: InteractionSection["fields"] = es.kind === "line_art" && now.line.edges !== "none"   // 线稿的颜色（2026-12-15）：轮廓和结构线一个颜色
       ? [{ group: VIEW_SETTINGS_GROUP, key: LINE_COLOR_KEY, def: { kind: "color", label: "线的颜色", def: es.color ?? LINE_ART_BEFORE_2_14, scope: "doc" } as OptionDef, value: es.color ?? LINE_ART_BEFORE_2_14 }] : [];
     const lineFields: InteractionSection["fields"] = [axis("edges"), axis("edge_style"), ...lineColor];
-    const renderFields = [showOverlays, axis("shading"), axis("surface"), showTextures, ditherField(now)];
+    const renderFields = [showOverlays, axis("shading"), axis("surface"), showTextures];
     const render = folded("render", "渲染", [...renderFields, ...lineFields], { picker: renderPicker(stored) });
     out.push({ ...render, fields: render.fold!.open ? renderFields : [] });
     if (render.fold!.open) out.push({ ...folded("render-line", "线", lineFields), sub: true });
+    // 显示变换（display transform；2026-12-16，屏幕和画风工单第 84 件；12-15 叫「调色」，抖动那时在渲染那一节）：把渲染出来的画面变成这块屏吃得下的信号，先后在渲染和屏幕之间。
+    //   抖动 = 画风自己填的一格（color.dither），一直露；色阶量化曲线 + 这一屏的推荐值 = 视图的 quant_curve，不进任何预设，只在量化的时候露。以后的色调映射归不归这里，第 86 件施工前对一次。
+    const curve = curveField(stored), sug = curve.length ? d.suggestedCurve?.() ?? null : null;
+    out.push(folded("display-transform", "显示变换", [ditherField(now), ...curve], { note: sug !== null ? `这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）` : null }));
     // 屏幕 = 一块屏能画什么（user 12-10「不管是壳还是发色数都是一块屏」）：模拟屏幕在标题行；分辨率、全屏常露；颜色（几档、色板）、塑料壳、效果各一个抽屉。
     const pixelFields: InteractionSection["fields"] = [pixelField(stored), ...pixelSizeFields(stored), ...charFields(stored),
       ...(now.device !== "none" ? [{ group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene) }] : [])];   // 全屏：和画风正交，存在视图的另一格
@@ -404,12 +408,6 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const screen = folded("screen", "屏幕", [...pixelFields, ...drawers.flatMap((d) => d[2])], { picker: screenPicker(stored) });
     out.push({ ...screen, fields: screen.fold!.open ? pixelFields : [] });
     if (screen.fold!.open) { out.push(savePixelDrawer); for (const [id, title, fields] of drawers) out.push({ ...folded(id, title, fields), sub: true }); }
-    // 调色（2026-12-15，user「开一个新的调色，以后对应 post processing 之类的东西。现在先屎山」）：色阶量化曲线 + 这一屏的推荐值。不进任何预设（视图的 quant_curve）。只在量化的时候有。
-    const curve = curveField(stored);
-    if (curve.length) {
-      const sug = d.suggestedCurve?.() ?? null;
-      out.push(folded("grade", "调色", curve, { note: sug !== null ? `这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）` : null }));
-    }
     // 主题色：主题色预设（选中的那一套）在标题行；本机的选中色是用户偏好，盖在最上面（user 12-15「本机是用户偏好覆盖」）。
     const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
     out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: accent }],
