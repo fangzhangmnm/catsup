@@ -36,13 +36,14 @@ import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE, tipCoverage, type CoverageCells } from "../../utilities/tip-coverage/index.ts";
 import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
 import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
 import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import type { Painting } from "../../paint-blob/painting.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
 import { NEW_IMAGE_BACKGROUND, layerOf, topLayer } from "./layers.ts";
-import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
+import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, uvInTriangle, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
 /** 开始画时新建的列的名字（Blender 新建 UV 的默认名；撞名加 .001）。 */
@@ -116,14 +117,16 @@ const ADD_IMAGE = defineCommand({
 
 // ───── 一笔
 
+/** distance2ToTriangle 上一次的最近点 = a + v·(b − a) + w·(c − a)。 */
+let nearV = 0, nearW = 0;
 /** 点 p 到三角形 abc 上最近的一点有多远的平方（Ericson, Real-Time Collision Detection 5.1.5）。 */
 function distance2ToTriangle(px: number, py: number, pz: number, P: Float64Array, a: number, b: number, c: number): number {
   const ax = P[a], ay = P[a + 1], az = P[a + 2], abx = P[b] - ax, aby = P[b + 1] - ay, abz = P[b + 2] - az, acx = P[c] - ax, acy = P[c + 1] - ay, acz = P[c + 2] - az;
   const apx = px - ax, apy = py - ay, apz = pz - az;
   const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
   let qx: number, qy: number, qz: number;
-  const at = (v: number, w: number): void => { qx = ax + abx * v + acx * w; qy = ay + aby * v + acy * w; qz = az + abz * v + acz * w; };
-  qx = ax; qy = ay; qz = az;
+  const at = (v: number, w: number): void => { nearV = v; nearW = w; qx = ax + abx * v + acx * w; qy = ay + aby * v + acy * w; qz = az + abz * v + acz * w; };
+  at(0, 0);
   if (!(d1 <= 0 && d2 <= 0)) {
     const bpx = apx - abx, bpy = apy - aby, bpz = apz - abz, d3 = abx * bpx + aby * bpy + abz * bpz, d4 = acx * bpx + acy * bpy + acz * bpz;
     if (d3 >= 0 && d4 <= d3) at(1, 0);
@@ -177,6 +180,35 @@ function touchedFaces(mesh: DerivedTriMesh, tips: Float64Array, live: readonly n
       }
     }
     if (pairs) out.set(f, pairs);
+  }
+  return out;
+}
+
+/** 像素笔（第 86 刀，user 2026-12-15：看到的和写的要对得上）：笔尖落在哪一格，那一格一定画上。
+ *  一格画不画看的是它的取样点在不在笔尖里；1 个 texel 的笔半径是半格，落在一格的角附近时够不着这一格的取样点，什么都画不上。
+ *  这里把这种笔尖挪到它落着的那一格的取样点上；够得着的不动，所以 2 个 texel 以上的笔不受影响。一颗一颗各算各的：一笔拆成几条命令和放在一条里一样。
+ *  落在哪一格 = 离笔尖最近的三角形上最近的那一点的 uv（uvInTriangle）往下取整，和画面上取的是同一格。没有要挪的 = 原样交回。 */
+function tipsOnTexels(tips: Float64Array, touched: ReadonlyMap<number, readonly number[]>, surface: PaintFinalSurface, owners: TexelOwnersOf, polygonOf: ReadonlyMap<number, number>): Float64Array {
+  const { mesh } = surface, uv = surface.uv!, P = mesh.position, near = new Map<number, { d: number; f: number; u: number; v: number }>();
+  for (const [f, pairs] of touched) {
+    if (!polygonOf.has(f)) continue;
+    const s = mesh.ringStart[f];
+    for (let q = 0; q < pairs.length; q += 2) {
+      const i = pairs[q], k = pairs[q + 1], j0 = s + mesh.tri[3 * k], j1 = s + mesh.tri[3 * k + 1], j2 = s + mesh.tri[3 * k + 2];
+      const d = distance2ToTriangle(tips[i], tips[i + 1], tips[i + 2], P, 3 * mesh.ringPoint[j0], 3 * mesh.ringPoint[j1], 3 * mesh.ringPoint[j2]), had = near.get(i);
+      if (had && had.d <= d) continue;
+      const at = uvInTriangle(uv, mesh.ringCorner[j0], mesh.ringCorner[j1], mesh.ringCorner[j2], nearV, nearW);
+      if (at) near.set(i, { d, f, u: at[0], v: at[1] });
+    }
+  }
+  let out = tips;
+  for (const [i, n] of near) {
+    const x = Math.floor(n.u), y = Math.floor(n.v);
+    if (x < 0 || y < 0 || x >= owners.width || y >= owners.height || owners.owner[y * owners.width + x] !== polygonOf.get(n.f)) continue;   // 这一格归别的面
+    const at = owners.samplePoint(x, y), p = at && owners.positionOn(n.f, at[0], at[1]);
+    if (!p || hypot(p[0] - tips[i], p[1] - tips[i + 1], p[2] - tips[i + 2]) < tips[i + 3] * 0.9999) continue;   // 够得着（留一点余地：小库里用 32 位小数比）
+    if (out === tips) out = tips.slice();
+    out[i] = p[0]; out[i + 1] = p[1]; out[i + 2] = p[2];
   }
   return out;
 }
@@ -282,7 +314,7 @@ const STROKE = defineCommand({
       hardness: { schema: { kind: "number" }, doc: "0 to 1: how much of the radius is the hard core." },
       accumulate: { schema: { kind: "string" }, doc: "Within the stroke: max (each texel keeps the most any tip gave it) or over (tips build up one over another)." },
       erase: { schema: { kind: "boolean" }, optional: true, doc: "Eraser." },
-      pixel: { schema: { kind: "boolean" }, optional: true, doc: "Pixel pen: a texel is either fully inside a tip or not at all." },
+      pixel: { schema: { kind: "boolean" }, optional: true, doc: "Pixel pen: a texel is either fully inside a tip or not at all; the texel a tip sits on is always inside." },
     } }, doc: "The brush." },
   },
   run(ctx, args, comment) {
@@ -354,7 +386,7 @@ const STROKE = defineCommand({
     // 接着攒（绘制工单第 23 刀）：这一步里同一支笔在这张图上已经开着一笔 = 这些 texel 已经攒了多少先读出来，小库从它接着算。
     //   算出来的是这一笔到现在为止的总数，和把前后几条 paint.stroke 的笔尖放在一条里算一位不差（小库的 from）。同一支笔 = brush 的每一格都一样。
     const erase = brush.erase === true, pixel = brush.pixel === true, pen = JSON.stringify([brush.color[0], brush.color[1], brush.color[2], brush.hardness, brush.accumulate, erase, pixel]);
-    const had = painting.strokeCoverageAt(pen, layer, unique), amount = tipCoverage(cells, tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel }, had);
+    const had = painting.strokeCoverageAt(pen, layer, unique), amount = tipCoverage(cells, pixel ? tipsOnTexels(tips, touched, surface, owners, polygonOf) : tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel }, had);
     // ⑤ 交给画的包装：并进开着的一笔（这一步收口时落进图层）；只交涨了的 texel
     return { cells: land(ctx, image, Int32Array.from(unique), amount, { layer, color: brush.color, erase, pen }, had) };
   },

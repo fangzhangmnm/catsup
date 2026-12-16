@@ -7,7 +7,7 @@
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import { IMAGE_MAPPING, readImageMapping } from "./properties.ts";
-import { finalSurface } from "./reads.ts";
+import { finalSurface, uvInTriangle } from "./reads.ts";
 import type { DerivedDataSource } from "../api/registry.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 
@@ -46,7 +46,5 @@ export function sampleImageColor(reader: AssetReader, image: Guid, x: number, y:
 export function surfaceUvAt(src: DerivedDataSource, asset: Guid, column: string, hit: FinalSurfaceHit): readonly [number, number] | null {
   const s = finalSurface({ derivedData: src }, asset, column);
   if (!s || !s.uv) return null;
-  let u = 0, v = 0;
-  for (let k = 0; k < 3; k++) { const c = hit.corners[k], w = hit.weights[k], a = s.uv[2 * c], b = s.uv[2 * c + 1]; if (!Number.isFinite(a) || !Number.isFinite(b)) return null; u += a * w; v += b * w; }
-  return [u, v];
+  return uvInTriangle(s.uv, hit.corners[0], hit.corners[1], hit.corners[2], hit.weights[1], hit.weights[2]);
 }

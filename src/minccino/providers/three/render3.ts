@@ -59,7 +59,7 @@ import { TronMaterials } from "./tron-shader.ts";
 import { Bloom } from "./bloom.ts";
 import { EnvSky, PixelSky } from "./env-sky.ts";
 import { PbrMaterials } from "./pbr-shader.ts";
-import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
+import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, faceUvBoxes, type FaceBaseUniforms } from "./face-base.ts";
 
 /** X 光下被挡住的边画多淡（不透明度，0–1）。 */
 const HIDDEN_OPACITY = 0.35;
@@ -219,13 +219,12 @@ const BEVEL_GL: readonly (readonly [keyof BevelColumns, string, boolean])[] = [[
 const FACE_VERT = /* glsl */`
   attribute vec3 aColor;
   attribute vec3 aColorB;
-  attribute vec3 aUv;
+  ${FACE_UV_VERT_DECL}
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
-  centroid varying vec3 vUv;   // centroid：为什么见 face-base.ts
   void main() {
-    vUv = aUv;
+    ${FACE_UV_VERT_MAIN}
     vColor = aColor; vColorB = aColorB;
     vNormal = normalMatrix * normal;   // 视空间（每槽自己的矩阵、非均匀缩放 / 镜像都对）；uLight 也按视空间喂
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
@@ -237,14 +236,13 @@ const FACE_FRAG = /* glsl */`
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
-  centroid varying vec3 vUv;
   ${FACE_BASE_GLSL}
   void main() {
     // 两个表面（DT8）：三角绕 +n 逆时针 → 正面朝着看 = 看到 +n 那侧（aColor），背面 = −n 那侧（aColorB）；负值 = 那侧归贴图网格画，这里不画
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;
-    if (faceHole(vUv)) discard;   // 画上的洞（face-base.ts；绘制工单第 61 刀）
-    c = faceBase(c, vUv);   // 有画的地方 = 画的颜色（不乘底色）
+    ${HOLE_FRAG_MAIN}   // 画上的洞（face-base.ts；绘制工单第 61 刀）
+    c = faceBase(c);   // 有画的地方 = 画的颜色（不乘底色）
     #ifdef SEL
     c = faceMarked(c, uMark);   // 标记（选中 / 悬停）：画风的 marks.faces（fill = 换成状态色、tint = 往状态色拉一半）
     #endif
@@ -641,7 +639,7 @@ export class Renderer3 implements RenderProvider {
     this.dpr = dpr;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(vp.w, vp.h, false);
-    this.flatRes = { w: vp.w * dpr, h: vp.h * dpr };
+    this.flatRes = { w: this.renderer.domElement.width, h: this.renderer.domElement.height };   // 画布真的有几个像素：缩放不是整数倍时 three 往下取整，照 vp × dpr 算会差不到一个像素（第 86 刀）
   }
 
   /** 粗线 resolution / linewidth：桌面 = canvas 设备像素 + DPR；XR = 每眼 viewport（每帧，WebXRManager 在回调前写好）。 */
@@ -1312,6 +1310,7 @@ export class Renderer3 implements RenderProvider {
           for (let k = 0; k < 6; k++) if (!Number.isFinite(src[2 * t + k])) { placed = 0; break; }
           if (placed) for (let i = t; i < t + 3; i++) { uv[3 * i] = src[2 * i]; uv[3 * i + 1] = src[2 * i + 1]; uv[3 * i + 2] = 1; }
         }
+        geo.setAttribute("aUvBox", keep(new THREE.BufferAttribute(faceUvBoxes(uv), 4)));   // 选格的范围（face-base.ts）；先算，uv 传上去之后就放掉
         geo.setAttribute("aUv", keep(new THREE.BufferAttribute(uv, 3)));
         g.map = row.texture;
         if (!this.textures.has(row.texture)) this.fetchTexture(row.texture);

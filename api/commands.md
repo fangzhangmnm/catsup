@@ -1355,7 +1355,7 @@ One stroke: the tips (spheres in the definition's own space) leave paint on the 
     - `hardness`（必有）：number — 0 to 1: how much of the radius is the hard core.
     - `accumulate`（必有）：string — Within the stroke: max (each texel keeps the most any tip gave it) or over (tips build up one over another).
     - `erase`（可省）：boolean — Eraser.
-    - `pixel`（可省）：boolean — Pixel pen: a texel is either fully inside a tip or not at all.
+    - `pixel`（可省）：boolean — Pixel pen: a texel is either fully inside a tip or not at all; the texel a tip sits on is always inside.
 
 ### paint.unwrap_pack_remap
 

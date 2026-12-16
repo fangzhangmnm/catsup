@@ -13,7 +13,7 @@ import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { EnvSky } from "./env-sky.ts";
 import type { PbrShade, SurfaceLayer } from "../../recipe/index.ts";
 import { SURFACE_PRELUDE, SURFACE_RECIPES } from "../../paintshop/index.ts";
-import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
+import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 
 const COMMON = /* glsl */`
   const float PI = 3.14159265;
@@ -41,16 +41,16 @@ const COMMON = /* glsl */`
 
 const FACE_VS = /* glsl */`
   in vec3 aColor;
-  in vec3 aUv;
+  ${FACE_UV_VERT_DECL}
   in vec3 aEdgeN0, aEdgeN1, aEdgeN2, aEdgeH, aEdgeT;   // 倒角那几列（bevel-edges.ts；没有 = 显卡给 0 = 不倒角）
   flat out vec3 vEdgeN0, vEdgeN1, vEdgeN2, vEdgeH, vEdgeT; out vec3 vBary;
   #ifndef SINGLE
   in vec3 aColorB;
   out vec3 vColorB;
   #endif
-  out vec3 vColor; out vec3 vPosW; out vec3 vNrmW; centroid out vec3 vUv;
+  out vec3 vColor; out vec3 vPosW; out vec3 vNrmW;
   void main() {
-    vColor = aColor; vUv = aUv;
+    vColor = aColor; ${FACE_UV_VERT_MAIN}
     int corner = gl_VertexID % 3; vBary = vec3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);   // 三角形不共用顶点：第几个顶点 = 重心坐标的哪一格
     mat3 m3 = mat3(modelMatrix);
     vEdgeN0 = m3 * aEdgeN0; vEdgeN1 = m3 * aEdgeN1; vEdgeN2 = m3 * aEdgeN2; vEdgeH = aEdgeH; vEdgeT = aEdgeT;
@@ -63,7 +63,7 @@ const FACE_VS = /* glsl */`
   }`;
 const FACE_FS = /* glsl */`
   precision highp float;
-  in vec3 vColor; in vec3 vPosW; in vec3 vNrmW; centroid in vec3 vUv;
+  in vec3 vColor; in vec3 vPosW; in vec3 vNrmW;
   flat in vec3 vEdgeN0, vEdgeN1, vEdgeN2, vEdgeH, vEdgeT; in vec3 vBary;
   #ifndef SINGLE
   in vec3 vColorB;
@@ -93,7 +93,7 @@ const FACE_FS = /* glsl */`
     #else
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;   // 那一侧归贴图网格画
-    if (faceHole(vUv)) discard;   // 画上的洞（face-base.ts；绘制工单第 61 刀）
+    ${HOLE_FRAG_MAIN}   // 画上的洞（face-base.ts；绘制工单第 61 刀）
     #endif
     vec3 P = vPosW;
     vec3 V = isOrthographic ? normalize((vec4(0.0, 0.0, 1.0, 0.0) * viewMatrix).xyz) : normalize(cameraPosition - P);
@@ -110,7 +110,7 @@ const FACE_FS = /* glsl */`
     float specAA = min(0.3 * (dot(dNx, dNx) + dot(dNy, dNy)), 0.2);
     // 写实那条路（颜色空间约定第二节第 4 条）：贴图不自动解码，取样拿到 sRGB 的数；画盖在底色上（不乘，绘制工单第 34 刀），再和纯色面走同一个 2.2 解成线性
     //   画是一层漆，盖在这种表面自己的底色上（照模型 = 面的颜色，覆盖 = 材料本色；第 49 刀）：画到的地方颜色是画的、不是金属
-    vec4 paint = faceTexture(vUv);
+    vec4 paint = faceTexture();
     vec3 base = pow(max(mix(uModelColor ? c : uBase, paint.rgb, paint.a), 0.0), vec3(2.2));
     float occl = 1.0, sh = 1.0;
     if (uAoOn) { occl = aoAt(P, Nf); if (uSunOn) sh = sunShadow(P, Nf); }

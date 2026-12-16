@@ -17,7 +17,7 @@
 // 只有这一条路。没有那张图的时候（VR 还没接，要两只眼睛各画一张）= 当作没有面，线全露，不另走一套偏移。
 // 2026-12-15 同一天拆掉了以前的偏移（面按坡度后推、线往镜头拉）：新程序没有 VR 入口、iPad 画得了浮点贴图，没有人用（user：「是不是老算法可以摘了？免得误导？」）。
 import * as THREE from "three";
-import { HOLE_FRAG_DECL, HOLE_FRAG_MAIN, HOLE_VERT_DECL, HOLE_VERT_MAIN, type FaceBaseUniforms } from "./face-base.ts";
+import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 
 /** 地面网格：面（0）之后。 */
 export const GRID_ORDER = 0.4;
@@ -84,10 +84,10 @@ export function useAxisVisibility(m: any): any { useLineVisibility(m); m.uniform
 /** 地面网格：贴着面时算挡；前后照旧问深度缓冲（文件头）。 */
 export function useGridVisibility(m: any): any { useLineVisibility(m); m.uniforms.uVisFacesWin.value = 1; m.depthFunc = THREE.LessDepth; return m; }
 // 画上的洞不挡线（绘制工单第 61 刀）：面的平面这一遍照面 shader 同一个 faceHole 丢掉（face-base.ts）。地面这类没有 aUv 的几何 = 缺省 0 = 不是洞。
-const PLANE_VS = /* glsl */`${HOLE_VERT_DECL}
-  void main() { ${HOLE_VERT_MAIN} gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const PLANE_VS = /* glsl */`${FACE_UV_VERT_DECL}
+  void main() { ${FACE_UV_VERT_MAIN} gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const PLANE_FS = /* glsl */`
-  ${HOLE_FRAG_DECL}
+  ${FACE_BASE_GLSL}
   layout(location = 0) out highp uint oSlope;
   void main() { ${HOLE_FRAG_MAIN} highp float z = gl_FragCoord.z; oSlope = packHalf2x16(vec2(dFdx(z), dFdy(z)) * ${SLOPE_SCALE}); }`;
 

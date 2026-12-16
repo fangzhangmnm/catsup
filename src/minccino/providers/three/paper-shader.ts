@@ -6,18 +6,18 @@
 import * as THREE from "three";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { FlatShade } from "../../recipe/index.ts";
-import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
+import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 
 const PAPER_VS = /* glsl */`
   in vec3 aColor;
-  in vec3 aUv;
+  ${FACE_UV_VERT_DECL}
   #ifndef SINGLE
   in vec3 aColorB;
   out vec3 vColorB;
   #endif
-  out vec3 vColor; out vec3 vPosV; out vec3 vPosW; centroid out vec3 vUv;
+  out vec3 vColor; out vec3 vPosV; out vec3 vPosW;
   void main() {
-    vColor = aColor; vUv = aUv;
+    vColor = aColor; ${FACE_UV_VERT_MAIN}
     #ifndef SINGLE
     vColorB = aColorB;
     #endif
@@ -28,7 +28,7 @@ const PAPER_VS = /* glsl */`
 
 const PAPER_FS = /* glsl */`
   precision highp float;
-  in vec3 vColor; in vec3 vPosV; in vec3 vPosW; centroid in vec3 vUv;
+  in vec3 vColor; in vec3 vPosV; in vec3 vPosW;
   uniform vec3 uMark;
   #ifndef SINGLE
   in vec3 vColorB;
@@ -46,9 +46,9 @@ const PAPER_FS = /* glsl */`
     #else
     vec3 c = gl_FrontFacing ? vColor : vColorB;   // 两个表面（DT8）；负值 = 那侧归贴图网格画
     if (c.r < 0.0) discard;
-    if (faceHole(vUv)) discard;   // 画上的洞（face-base.ts；绘制工单第 61 刀）
+    ${HOLE_FRAG_MAIN}   // 画上的洞（face-base.ts；绘制工单第 61 刀）
     if (!uModelColor) c = uBase;   // 预设「不上色」（1-bit 线稿：材质一律纸色，user 10-29「材质是白的，干净好看」）；选中 / 悬停 / 淡出照旧走下面的标记色
-    c = faceBase(c, vUv);   // 画盖在这种表面自己的底色上（照模型、一件一色、不上色都一样；绘制工单第 49 刀）
+    c = faceBase(c);   // 画盖在这种表面自己的底色上（照模型、一件一色、不上色都一样；绘制工单第 49 刀）
     #endif
     #ifdef SEL
     c = faceMarked(c, uMark);   // 标记（选中 / 悬停）：画风的 marks.faces（fill = 换成状态色、tint = 往状态色拉一半）
