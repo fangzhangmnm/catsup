@@ -86,7 +86,7 @@
 | 59 | **大笔刷不慢。** user 12-15：「是low hanging fruit的话值得这一个礼拜做」。**做了（2026-12-15，v0.23.197，第四十三节）** | — | UX 123 |
 | 82* | **往画里送数据的协议整改（Fable 系统层的活，user 专门开）。** 一大串数（一笔的 coverage、搬 texel 的表）过 `document.asset.edit_blob` 现在是普通 JSON 数组，逐个查、逐个抄，约占大笔一帧 CPU 那一半的一半；还一直留在撤销历史里。交接 = `ai-docs/20261215-handoff-blob-edit-protocol.md`。牵到元婴的口，要 user 批 | — | user 12-15「给我加一刀……我会专门整改」 |
 | 83* | **大笔刷跟手。** 第 59 刀之后 user 12-15：「感觉还是比较慢」。三样：尾巴少重算；每个 texel 的空间位置存下来（派生数据，要 user 批）；「哪些 texel、各吃多少」搬到显卡上。先在 iPad 上量显卡那一半 | 82 | UX 123；user 12-15「等我回来我们做234」 |
-| 84 | 〔油漆桶**做了** 2026-12-15，第八十四刀做出来的样子在页末；双击没动、等 user 定〕**油漆桶和双击选一片：停在哪（user 12-15 定，设计 = 下面「第 84 刀」）。** 油漆桶第二档改叫「连着的一片」，下面一行「停在：棱 ｜ UV 接缝」，两格默认都开、碰到任何一种就停；三档都越过 auxiliary 边，「这一张面」带上被桥拆开的几块。双击选一片改成和油漆桶同一个走法、固定用默认 | 65 | talks `20261215-bucket-stop-edges-and-auxiliary.md` |
+| 84 | 〔**做了** 2026-12-15，做出来的样子在页末〕**油漆桶停在哪；右键「连着的一片」（user 12-15 定，设计 = 下面「第 84 刀」）。** 油漆桶第二档改叫「连着的一片」，下面一行「停在：棱 ｜ UV 接缝」，两格默认都开、碰到任何一种就停；三档都越过 auxiliary 边，「这一张面」带上被桥拆开的几块。右键「选择」一栏加「连着的一片」= 和油漆桶默认填的同一片；双击面照旧选面环 | 65 | talks `20261215-bucket-stop-edges-and-auxiliary.md` |
 | 60 | 〔**做了** 2026-12-15，v0.23.196、v0.23.199，第四十二节〕**吸管从快捷按键面板拿掉，放进左栏。** 键不变；吸完回上一个工具（user 12-15 改的，原来写的是回画笔）。user 12-15：「吸管 做」 | — | UX 125 |
 | 61 | **背景那一行；背景的眼睛关掉 = 没画的地方是洞（alpha cutout）。** 不另立材质设置。这之前存的画没有背景 = 读成不显示，人手动点开一次眼睛，不弹框、不替人开（user 12-15：「接受，现在还没锁模板，而且以后变成可以设置材质的时候也许又会回来」）。打洞要管到每一遍画面的几何：三条面 shader、像素描边读的深度、法线小图（`screen-pixel.ts` 的 `normalMat`）、AO 的深度（`ao-bake.ts` 的 `depthOnly`）、缩略图。洞上照样能落笔 | 58 | 老表第 35 行；UX 126 |
 | 62 | **打洞之后查白边** | 61 | 老表第 36 行 |
@@ -117,15 +117,14 @@
 
 58、59、60、65 都做了（2026-12-15）；现在能开：61、63、78（都等的是 58）。59 动 `systems/paint/commands.ts`，58 动画的包装，65 动新工具，文件不撞。**不占刀、各自开一个纪元的**：套索、看 UV 和 image 的小窗（第五节第 9 条）、硬表面（`20261210-hard-surface-return-survey.md`）。
 
-**第 84 刀：油漆桶和双击选一片停在哪（user 2026-12-15 定；Claude Fable 5.2 记，设计会话没施工）**
+**第 84 刀：油漆桶停在哪；右键「连着的一片」（user 2026-12-15 定；Claude Fable 5.2 记，设计会话没施工）**
 - **不立「面的组」这个概念，也不给「分界」立官方词。** 三样标记各管各的：`sharp_edge` / `smooth` = 明暗断不断（拟合曲面、起形）；`auxiliary` = 这条边在宿主里存不存在；`uv_seam` = UV 剪不剪开。「整张皮是一片」只是油漆桶的一次走法，不存数据。user：「选项叫什么 不定义官方词，就说清楚」。
 - **宁漏不滥**（user：「油漆桶的话应该是宁漏杀不滥杀。所以取并集，还是可以配置，默认并集」）：「棱」「UV 接缝」两格默认都开，碰到任何一种就停；可以关。
 - **三档**：这一张面（宿主的一张面：越过 auxiliary 连着的几张一起填）/ 连着的一片（默认；停在勾了的那几种边上）/ 连着的全部（什么边都不停）。三档都越过 auxiliary。
 - **棱用 evaluated `sharp_edge`，不用存着的手标**（user：「赞！」）。要守的线：这一份来自文档（手标 + 修改器），不来自画风——关掉线、换画风、开 X 光都不改变填哪一片。只在工具里用来挑面；`paint.fill` 收的是明写的面的名单。
-- 〔2026-12-15 施工时查出：下面这一条的前提不对。双击面现在选的是**面环**（user 12-02「面双击的时候可以选面环吗」），`mesh.select_around` 没有任何界面入口；谈的时候 AI 没核对代码。双击没有动，等 user 定。Claude Opus 5.5〕
-- **双击选一片和油漆桶同一个走法**，固定用默认（停在棱和 UV 接缝、越过 auxiliary）。做法：工具经 `ToolCtx.faceRegion` 挑好面，再叫命令选中这些面；`mesh.select_around` 这条命令自己照旧只认存着的手标（自由建模读不到修改器算过的结果），所以脚本叫它和人双击可以不一样。
+- **双击面 = 选面环，不动**（user 12-02 定；12-15：「双击面现在选的是面环 对，这个才是我想要的」）。「连着的一片」在右键「选择」一栏（user 12-15：「可以」），和油漆桶默认填的同一片。
 - **界面上的字**（user：「可以」）：「范围」三档照上面的名字；第二档下面一行「停在：棱 ｜ UV 接缝」；悬停提示「从点中的面往外填，碰到勾了的边就停」。
-- **施工要动的**：`src/controller/tool-options.ts` 的 `paint_bucket`（`bounded` 那一档的字、section「分界」→「停在」；存进文件的键名 `delimit_sharp`、`delimit_uv_seam` 要不要跟着改名由施工会话照用语规范定，才出门一版）；`src/freeform/tools/face-region.ts`（越过 auxiliary：auxiliary 的边永远不算要停的边；「这一张面」= 只停在不是 auxiliary 的边上）；`src/user-space/tools/paint/bucket.ts`（`face` 那一档也走 `faceRegion`）；默认选择行为里双击面的那一处。auxiliary 读存着的那一列还是 evaluated 的：照 `sharp_edge` 的做法读 evaluated（`evaluatedEdgeMark`），一处读法。和手感有关，做完推开发版。
+- **施工要动的**：`src/controller/tool-options.ts` 的 `paint_bucket`（`bounded` 那一档的字、section「分界」→「停在」；存进文件的键名 `delimit_sharp`、`delimit_uv_seam` 要不要跟着改名由施工会话照用语规范定，才出门一版）；`src/freeform/tools/face-region.ts`（越过 auxiliary：auxiliary 的边永远不算要停的边；「这一张面」= 只停在不是 auxiliary 的边上）；`src/user-space/tools/paint/bucket.ts`（`face` 那一档也走 `faceRegion`）。auxiliary 读存着的那一列还是 evaluated 的：照 `sharp_edge` 的做法读 evaluated（`evaluatedEdgeMark`），一处读法。和手感有关，做完推开发版。
 
 **大笔刷为什么慢（第 59 刀）**
 - 在 `paint.stroke` 的第 ④ 步：每一对「笔尖、碰到的三角形」各把**整支笔那么大**的 texel 方框扫一遍，只为挑出这张 face 自己的那几格。一张 face 一个 chart，所以方框里绝大部分是别的 face 的 texel。代价 = 笔尖数 × 碰到的三角形数 × 笔的面积；笔大一倍，后两样各变四倍左右。
@@ -1566,8 +1565,7 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **油漆桶**（`src/user-space/tools/paint/bucket.ts`，左栏原来灰着的那一格）：点一下就填，一下 = 一步撤销；没有选区、没有预览。按住拖 = 只填按下的那一片。没有画布、点着的图层藏着 = 和画笔同一条前提（工具护栏）。
 - **「范围」三档，上条**：这一张面 / 到分界为止（默认）/ 连着的全部。「分界」两格：棱、接缝，都默认开。默认值是施工时定的，user 没定。
 - **棱 = 画面上看到的棱**（evaluated `sharp_edge`，「按角度平滑」修改器算过之后的），不是只看手标：新方块一张手标都没有，只看手标的话点一下整个方块都填了。读法 = derived query `src/derived-data/evaluated-edge-mark/`，不存东西；一条存着的边长出几条 = 有一条是棱就算，和显示的线同一个判法。
-  - 双击选一片（`mesh.select_around`）现在还只看手标的那一列，所以双击选中的一片和油漆桶填的一片可能不一样。这一刀没动它。
-- **走法没有另写**：自由建模交 `FREEFORM.faceRegion`（`src/freeform/tools/face-region.ts`），里面就是双击选一片、选连着的那两个现成的走法；哪条边算分界由交互的组装递。接口 = `src/user-space/tools/face-region.ts`，工具经 `ToolCtx.faceRegion` 拿。
+- **走法没有另写**：自由建模交 `FREEFORM.faceRegion`（`src/freeform/tools/face-region.ts`），里面就是 `mesh.select_around`、`mesh.select_linked` 那两个现成的走法；哪条边要停由交互的组装递。接口 = `src/user-space/tools/face-region.ts`，工具经 `ToolCtx.faceRegion` 拿。
 - **「填一批 face 的 texel」= 命令 `paint.fill`**（`src/systems/paint/fill.ts`；paint 模块 2.6.0）：`{ asset, semantic?, layer?, faces, color }` → `{ texels }`。没有 uv 的面先铺再填；mirror、细分长出来的面跟着存着的那张一起填。第 74 刀叫它，不另写。走画的包装现成的 `land`，画画内核和画的包装一行没改。
   - `paint.stroke` 里「铺这几张面、清新面落到的 texel」「画布长大」两段提成 `layFaces`、`growToUvMap`，两条命令共用。
 - **颜色和画笔是同一格**：配置表的 `share` 可以写一把工具的名字 = 用那把工具自己的那一格。存的地方没变（`paint_pen.color`），老文件里的颜色照旧；吸管、取色面板改的都是它。
@@ -1606,5 +1604,6 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **油漆桶「范围」三档**：这一张面 / 连着的一片（默认）/ 连着的全部；第二档露两格「停在棱」「停在 UV 接缝」，默认都开，碰到任何一种就停。悬停时提示行说这一下会填到哪。
 - **多大、停在哪的规矩只在一处** = `src/user-space/interaction/face-region.ts` 的 `faceRegionIn`：范围（`FaceRange`，`src/user-space/tools/face-region.ts`）换成「哪些边要停」，交给引擎的走法。棱、UV 接缝、auxiliary 都读 evaluated 的。auxiliary 的边三档都越过，哪怕它同时是棱；「这一张面」= 只停在不是 auxiliary 的边上。
 - **存进文件的键改名**：`delimit_sharp` → `stop_at_sharp`，`delimit_uv_seam` → `stop_at_uv_seam`（`src/backward-compatibility/name-changes.ts` 加了两行；第 65 刀存的文件照样读得到，测试走过一遍）。
-- **双击没动**：见第四节前面那一条〔〕里的话。
+- **右键「选择」一栏的「连着的一片」**（同一天第二轮，user：「右键「选择」里加一项「选连着的一片」 可以」）：点在面上出；从点中的面走，停在棱和 UV 接缝、越过 auxiliary，加进选区。走法同油漆桶（`ctx.faceRegion`），写选区 = 框选那一份 `areaCalls`；油漆桶自己关了「停在」不影响它。图标 `select-linked-stop`（AI 画的）。双击面照旧选面环。
 - **跑的档**：类型检查过；`npm test` 全套 1186 过、0 红、7 待办（接在 v0.23.200 上跑的；之后接上 v0.23.201 只重跑了类型检查和画笔、工具、改名那几个文件）；无头浏览器点过一遍（`scripts/probe-paint-bucket-shot.mjs`）。iPad 上没跑。
+  第二轮（右键那一项）：类型检查过、`npm test` 全套 1186 过 0 红 7 待办；无头浏览器里试过有棱的方块（只选点中的一张）和着色换成平滑的方块（六张都选上）。

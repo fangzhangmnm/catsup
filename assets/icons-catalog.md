@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-196 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+197 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -12,7 +12,7 @@
 <svg width="24" height="24"><use href="#blur"/></svg>
 ```
 
-> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`merge-last`、`modifier`、`modifier-mirror`、`modifier-remove`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`target-weld`、`transform-3d`、`tweak`、`walk`、`shade-flat`、`shade-smooth`、`shade-auto-smooth`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`badge-lock`、`badge-select-off`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`zoom-fit`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`key-shift`、`settings`
+> 👁 **待过目**（AI 自画、未经人类审阅，`data-review="pending"`）：`blur`、`compass`、`liquify`、`sharpen`、`rotated-rectangle`、`axis-edit`、`axis-lock-n`、`axis-lock-none`、`axis-lock-x`、`axis-lock-xy`、`axis-lock-y`、`axis-lock-yz`、`axis-lock-z`、`axis-lock-zx`、`bevel`、`bridge`、`brush-flatten`、`brush-inflate`、`connect`、`dissolve`、`duplicate-3d`、`edge-mark`、`eraser-soft`、`eraser-weld`、`extrude`、`fill-hole`、`inset`、`knife`、`loft`、`loop-cut`、`merge`、`merge-by-distance`、`merge-center`、`merge-each`、`merge-here`、`merge-last`、`modifier`、`modifier-mirror`、`modifier-remove`、`orient-axes`、`orient-custom`、`orient-normal`、`orient-object`、`orient-world`、`origin-reset`、`pen-knife`、`pivot-bottom`、`pivot-center`、`pivot-custom`、`pivot-object`、`poly-build`、`protractor`、`push-pull`、`select-edge`、`select-face`、`select-lock`、`select-vertex`、`shrink-fatten`、`snap-master`、`snap-to-geometry`、`snap-to-grid`、`target-weld`、`transform-3d`、`tweak`、`walk`、`shade-flat`、`shade-smooth`、`shade-auto-smooth`、`select-linked-stop`、`select-checker`、`select-less`、`select-linked`、`select-loop`、`select-mirror`、`select-more`、`select-non-manifold`、`select-random`、`select-ring`、`select-sharp-edges`、`select-similar`、`selection-replace`、`selection-xor`、`minus`、`badge-lock`、`badge-select-off`、`create-parent`、`explode`、`hierarchy-tree`、`kind-brep`、`kind-mesh`、`make-unique`、`separate-sibling`、`chevron-left`、`chevron-right`、`forward`、`one-to-one`、`snap-element`、`xray`、`zoom`、`zoom-fit`、`cursor-arrow`、`cursor-grabbing`、`cursor-resize-ew`、`cursor-resize-nesw`、`cursor-resize-ns`、`cursor-resize-nwse`、`cursor-text`、`help`、`key-shift`、`settings`
 > 见库 `index.html` 的「待过目」栏；过目后进库/打回归库 session。
 
 
@@ -124,6 +124,7 @@
 | `shade-flat` 👁待过目 | 着色·平直(Blender Shade Flat):一个低模的球 = 八边形轮廓 + 一条赤道 + 两条竖线分成几块平的面，左上一块实填、旁边一块淡填 = 每块面自己一个明暗；和 shade-smooth、shade-auto-smooth 成一组【CatsUp 右键「修改器」一栏「着色 ›」里的「平直」（按角度平滑设成 0°）；Claude Opus 5.5 2026-12-15 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
 | `shade-smooth` 👁待过目 | 着色·平滑(Blender Shade Smooth):一个圆的球 + 淡填 + 左上一道弧形高光 = 明暗连续；和 shade-flat、shade-auto-smooth 成一组【CatsUp 右键「修改器」一栏「着色 ›」那一格和里面的「平滑」（按角度平滑设成 180°）；Claude Opus 5.5 2026-12-15 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
 | `shade-auto-smooth` 👁待过目 | 着色·按角度(Blender Shade Auto Smooth / Smooth by Angle):左半边是圆的(带高光、淡填)，右半边是折线(一块面实填)，中间一道虚线 = 转得缓的地方平滑、转得急的地方断开；也是修改器「按角度平滑」的图标【CatsUp 右键「着色 ›」里的「按角度」（30°）、物件设置窗口修改器页「按角度平滑」那一块；Claude Opus 5.5 2026-12-15 画（无头浏览器渲过 22 / 96 px、亮暗底）】 |
+| `select-linked-stop` 👁待过目 | 选连着的一片(从点中的面往外走，碰到棱或者 UV 接缝就停):左边四个淡填方格 = 选上的一片，一道两头出头的粗竖线 = 停在这里，右边两个空方格 = 线那一边没选上；和 select-linked(三个方框，不停)同一种淡填方框的语言【CatsUp 右键「选择」一栏的「连着的一片」；Claude Opus 5.5 2026-12-15 画（无头浏览器渲过 22 / 96 px）】 |
 
 ## image-processing
 

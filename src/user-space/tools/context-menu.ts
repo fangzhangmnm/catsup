@@ -74,6 +74,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "sel.less", band: "select", tier: "cell", icon: "select-less" },
   { id: "sel.more", band: "select", tier: "cell", icon: "select-more" },
   { id: "sel.linked", band: "select", tier: "cell", icon: "select-linked" },
+  { id: "sel.linkedStop", band: "select", tier: "cell", icon: "select-linked-stop" },   // 2026-12-15：点在面上出；和油漆桶默认填的同一片
   { id: "sel.loop", band: "select", tier: "cell", icon: "select-loop" },
   { id: "sel.ring", band: "select", tier: "cell", icon: "select-ring" },
   { id: "sel.sameAsset", band: "select", tier: "cell", icon: "select-similar" },   // 点在部件上：选当前层级下所有同一定义（只在这里；12-07 起双击部件 = 进到里面，user：「选全部右键菜单」）

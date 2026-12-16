@@ -11,7 +11,7 @@
 // 选成环：命令 mesh.select_loop（src/freeform/commands.ts）。这里只认得命令的名字、不 import 自由建模、不按点边面角读表（模块的边，守卫 test/workpiece-view-imports-guard.test.ts）：
 //   点中的不是这一层自己的点 / 边 / 面 = 不做、说一句。替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下。
 // 右键弹出里选择那一类的项也在这里：defaultSelectionContext（工具没写自己的右键 = 底座用它）；排成格子归中心表 context-menu.ts（2026-12-02 胶囊退役）。
-import { activeCalls, clickCalls, sameAssetCalls } from "../../systems/select/index.ts";
+import { areaCalls, activeCalls, clickCalls, sameAssetCalls } from "../../systems/select/index.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
@@ -153,10 +153,17 @@ function selectCells(ctx: ToolCtx, at: PointerSample, hit: PickHit | null): Sele
   return [
     less, more,
     { id: "sel.linked", label: "连着的", hint: keyTextOf("select.linked"), calls: () => [{ name: "mesh.select_linked", args: { asset: g, [hit.domain]: hit.row } }] },
+    ...(hit.domain === "face" ? [{ id: "sel.linkedStop", label: "连着的一片", calls: () => linkedStopCalls(ctx, hit.row) }] : []),
     ...(typeof loop === "string" ? [] : [{ id: "sel.loop", label: "一圈", hint: mouseKeyText("alt"), calls: () => loop.calls }]),
     ...(typeof ring === "string" || hit.domain === "face" ? [] : [{ id: "sel.ring", label: "一环", hint: mouseKeyText("ctrl+alt"), calls: () => ring.calls }]),
     ...selectPlain(),
   ];
+}
+/** 「连着的一片」：从点中的面往外走，停在棱和 UV 接缝上、越过 auxiliary——和油漆桶默认填的是同一片（user 2026-12-15；绘制工单第 84 刀，规矩在 ../interaction/face-region.ts）。
+ *  加进选区（同「连着的」）。油漆桶自己的「停在」改了不影响这里。 */
+function linkedStopCalls(ctx: ToolCtx, face: number): readonly ApiCall[] {
+  const faces = ctx.faceRegion(face, { kind: "connected", stopAt: { sharp: true, uvSeam: true } });
+  return faces ? areaCalls(ctx.reader, ctx.sceneGuid, ctx.layerPath, { point: [], edge: [], face: faces }, "add") : [];
 }
 /** 点在部件上：选当前层级下所有同一定义（同双击部件；UX 表第 69 件；名字 user 12-06 定，格子上的短叫法「选择所有实例」也是 user 12-06 定的）。点中的不是这一层的直接部件里的东西 = 不交。 */
 function sameAssetCell(ctx: ToolCtx, hit: PickHit | null): SelectionWindowItem[] {

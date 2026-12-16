@@ -1,4 +1,4 @@
-// src/freeform/ops/select-around.ts —— 选它和挨着的（双击；SketchUp 双击的意思）。只读网格，交回要加进选区的几列，不写。
+// src/freeform/ops/select-around.ts —— 选它和挨着的（SketchUp 双击的意思；三维现在的双击不是它：双击点、边、面都是选环，见 src/user-space/tools/default-selection.ts 的 multiClick）。只读网格，交回要加进选区的几列，不写。
 // created 2026-11-30 by Claude Opus 5.5（user 11-30「选周围的意思你弄错了，是sketchup那种」；双击面带不带点 user 定「面 + 边」，不带点）。
 //   面 = 这一片（越过没标 sharp 的边连过去）+ 这些面的边（11-30 第三轮改）；边 = 这条边 + 两侧的面（不带那几张面的别的边；双击边已经改成选环，11-30）；点 = 这个点 + 和它有边相连的点（11-30 改）。
 //   不带点：选区里有点时删除照删点的规矩会连着删掉周围的面（同一轮和 user 说的理由）。

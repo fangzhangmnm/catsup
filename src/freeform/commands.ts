@@ -503,7 +503,7 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     return NONE;
   }),
 
-  // 2026-11-30（Claude Opus 5.5）：双击 = 选它和挨着的（SketchUp 双击；走法在 src/freeform/ops/select-around.ts）。只往选区里加，只写选中那几列。
+  // 2026-11-30（Claude Opus 5.5）：选它和挨着的（SketchUp 的双击；走法在 src/freeform/ops/select-around.ts）。三维的双击现在选环、不叫这一条，界面上没有入口。只往选区里加，只写选中那几列。
   defineFreeformCommand("mesh.select_around", "Selects the clicked element and what touches it, the way a double-click does in SketchUp: a face = the faces reached from it across edges not marked sharp, and their edges (Blender Select Linked with delimit Sharp); an edge = the edge and the faces on either side; a point = the point and the points joined to it by an edge. Points of a face or edge are not added. Adds to the selection; deselect = take the same elements out instead (Ctrl double-click).", {
     asset: GUID,
     point: { schema: NUM, optional: true, doc: "Index of the clicked point." },

@@ -71,7 +71,7 @@ E14	命令参数	transform 的 position（mesh.transform、part.transform、sele
 E15	命令参数	scaleOrientation、pivot	缩放沿哪个朝向、绕哪个点	X3D Transform 的 scaleOrientation、center	pivot	pivot point	user定	scale_axes_rotation；pivot 保留	12-05 部件引擎工单第 6 刀加的（斜着摆的部件沿自己的轴缩、不带切变），名字原先照 X3D；值是一个旋转，所以不叫 principal axes	12-10：「scaleAxesRotation 用这个」
 E16	命令参数	mesh.movePoints 的 meters	每个 point 挪到哪（位置，不是增量）	translation / offset	—	—	user定	new_positions	new_X = 命令做完之后的 X	12-11：批「newPositions，看一下有没有类似的，也一起改」
 E17	命令参数	mesh.transformPoints 的 xform	变换矩阵	transform matrix（USD 的 Xform）	matrix	matrix	user定	matrix	xform 是老程序里（Placement { xform }）照 USD、Houdini 的缩写	12-10：「叫matrix」
-E18	命令	mesh.selectAround	点一下选中它和挨着它的（SketchUp 的双击）	—	—	Select Linked（delimit Sharp）	user定	—	SketchUp 的双击；三种情况各做各的，外面没有现成的名字	12-10：「selectAround selectLinked 好」
+E18	命令	mesh.selectAround	点一下选中它和挨着它的（SketchUp 的双击）；三维自己的双击选环、不叫这一条	—	—	Select Linked（delimit Sharp）	user定	—	SketchUp 的双击；三种情况各做各的，外面没有现成的名字	12-10：「selectAround selectLinked 好」
 E19	命令	part.explode、part.makeUnique、part.applyScale、part.setOrigin	炸开、做成唯一、应用缩放、设原点	—	Unpack Prefab	Make Instances Real、Make Single User、Apply Scale、Set Origin；SketchUp = Explode、Make Unique	保留	—	前两个是 SketchUp 的原词，后两个是 Blender 的原词。setOrigin 和 import_origins 撞词不用避（user 12-10）；前缀 part. 跟着 B07 走（E31）	12-10：setOrigin 和 import_origins 撞词不用避
 E20	命令参数	selection.* 的 layer	现在正在编辑的是哪一层嵌套（一串部件的 guid）	—	—	—；SketchUp API = active_path	user定	active_path	视图里存的键已经叫 active_path（SketchUp 的原词）；layer 又是 A06、B05 的那个 layer，同一个词两个意思	12-10：「activePath好」
 E21	命令	part.mergeInto	把几个部件并进一个部件	—	—	Join	user定	part.join	和 Blender 的 Join（Ctrl+J）实质一样：几个并成一个；部件指着的定义在别处也用着时，那些地方也会出现，Blender 共用网格数据时也一样	12-10：「用join」
