@@ -2,7 +2,6 @@ import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
 import type { HeldSource, PoolId, SceneSource } from "./scene-source.ts";
-import type { MarkColors } from "../recipe/colors.ts";
 import type { Look } from "./look.ts";
 import type { CameraSource, ViewportSize } from "./view.ts";
 import type { Frame3 } from "./geometry.ts";
@@ -12,19 +11,24 @@ import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
  * **内容不在这里**——走内容那一道（`setSource`，引擎开一本账、每帧取）。编辑器的 ViewState 是编辑器自己的类型，后端只看到这几样。
  */
 /** 面的材质槽（标记用）：风格的材质表给每个槽一种画法（白模 = 换成状态色、写实 = 叠色、Tron = Clu 橙 + 辉光）。 */
-export type FaceSlot = "faceSelected" | "faceActive" | "faceHover" | "faceDim";
-/** 线的材质槽（标记用）：edgeSelected / edgeHot / edgeWarn = 按段换材质（选中蓝 / 刮擦·悬停红 / 检查橙；点线面同一个标准，不走叠加层，2026-10-29 Opus）；edgeDim = 淡出的边（整块换材质）。被挡住的那段再画一遍不是标记：一帧输入的 hiddenEdges（2026-12-15 之前是槽 edgeHidden）。 */
-export type LineSlot = "edgeDim" | "edgeSelected" | "edgeActive" | "edgeHot" | "edgeWarn";
-/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放上（id = 位置表 ids 里的那一个），哪几张面 / 哪几条边（面那张表 / 边那张表的行号）换一个材质槽画。rows 不给 = 这个摆放上的全部。
- *  变淡 = 整个摆放的一条（faceDim / edgeDim，不给 rows）。指着不在的行、不在的摆放 = 当没有。
- *  点没有标记（接口工单第 4 刀起）：选中的点 = 交在 overlay 里的 OverlayPlacementPoints。 */
-export interface Mark {
+export type FaceSlot = "faceSelected" | "faceActive" | "faceHover";
+/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放（id = 位置表 ids 里的那一个）。指着不在的行、不在的摆放 = 当没有。两种：
+ *  · 几张面（rows = 面那张表的行号；不给 = 这个摆放上的全部）换一个材质槽、用给的颜色画（color，sRGB）；
+ *  · 整个摆放变淡：faceDim = 面，edgeDim = 内容自己的线。
+ *  线、点没有选中的标记：选中的边、点 = 交在 overlay 里的 OverlayPlacementEdges / OverlayPlacementPoints。 */
+export type Mark = {
+    readonly pool: PoolId;
+    readonly id: number;
+    readonly domain: "face";
+    readonly rows?: ArrayLike<number>;
+    readonly material: FaceSlot;
+    readonly color: number;
+} | {
     readonly pool: PoolId;
     readonly id: number;
     readonly domain: "face" | "edge";
-    readonly rows?: ArrayLike<number>;
-    readonly material: FaceSlot | LineSlot;
-}
+    readonly material: "faceDim" | "edgeDim";
+};
 export interface FrameInput {
     readonly camera: CameraSource;
     readonly viewport: ViewportSize;
@@ -47,7 +51,8 @@ export interface FrameInput {
         readonly pool: PoolId;
         readonly id: number;
     } | null;
-    /** 被挡住的边画不画（2026-12-15；这之前是每一份摆放一条 edgeHidden 标记）：开 = 画着的每一份摆放的边，被挡住的那一段淡淡地再画一遍。
+    /** 内容自己的线被挡住的那一段画不画（2026-12-15；这之前是每一份摆放一条 edgeHidden 标记）：开 = 画着的每一份摆放的边，被挡住的那一段淡淡地再画一遍。
+     *  只管内容自己的线：照一份摆放画的辅助几何各自说（OverlayPlacementEdges.occludedAlpha）；被它顶替的那一份摆放，这一格不起作用。
      *  一帧一个值；和有没有标记无关。不给 = 不画。 */
     readonly hiddenEdges?: () => boolean;
 }
@@ -77,13 +82,6 @@ export type LineStyle = "pixel" | "thick";
  * 画的供货商：编辑器 / app 用到的全部（= 现状 three 那份的公开面；加一个供货商 = 实现这张脸）。
  * 分组：画一帧 / 内容流 / 视图设定（线稿 / 风格）/ XR / 回执。什么都不认识编辑器（守卫 ③）。
  */
-/** 视口设置「选中色」：选中 = selected（面 = 它往白调淡）；它和将删 / 检查撞色时一起给让开的颜色（比如选中红 → 将删让成橙）。没写的 = 默认。 */
-/** 视图「选中色」：整组换掉画风的选中那一套（2026-12-02，user 选「换整组」）；scrub / warn = 撞色时将删 / 检查让开的颜色，缺 = 画风的警示。 */
-export interface MarkAccent {
-    readonly marks: MarkColors;
-    readonly scrub?: number;
-    readonly warn?: number;
-}
 /** 大刀第四十五刀：引擎也给名单用（HeldSource：取账 / 全部重拿 / 手里每份形状的摘要）。 */
 export interface RenderProvider extends HeldSource {
     readonly name: string;
@@ -117,9 +115,6 @@ export interface RenderProvider extends HeldSource {
     settleSeconds(): number;
     /** 色阶量化曲线：上一帧照画面统计出来的推荐值（让画出来的东西落到正中间的伽马；不量化、还没画 = null）。「自动」用的就是它。 */
     quantCurveSuggestion(): number | null;
-    /** 视口设置「选中色」（sRGB；null = 跟画风）。颜色轴标了 keep 的（1-bit / Tron）不覆盖。 */
-    setAccent(a: MarkAccent | null): void;
-    getAccent(): MarkAccent | null;
     readonly xr: XRFacade;
     setXRQuality(q: {
         foveation?: number;

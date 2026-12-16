@@ -85,14 +85,14 @@ export interface UxPlacement {
     readonly pool: string;
     readonly id: number;
 }
-/** 一份摆放上的图元，不带坐标。element = 哪一种图元：edges 边 / smooth_edges 软边（evaluated 之后不是棱的边）/ points 点；
+/** 一份摆放上的图元，不带坐标。element = 哪一种图元：edges 边 / smooth_edges 软边（evaluated 之后不是棱的边）/ points 点 / faces 面；
  *  rows = 那张表的哪几行（不给 = 这个摆放上的全部）。 */
 export interface UxOfPlacement {
     readonly geometry: "placement";
     readonly word: UxWord;
     readonly id: string;
     readonly placement: UxPlacement;
-    readonly element: "edges" | "smooth_edges" | "points";
+    readonly element: "edges" | "smooth_edges" | "points" | "faces";
     readonly rows?: readonly number[];
     readonly tone?: UxTone;
 }

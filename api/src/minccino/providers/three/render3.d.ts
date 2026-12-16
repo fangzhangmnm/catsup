@@ -1,4 +1,4 @@
-import type { RenderProvider, MarkAccent, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
+import type { RenderProvider, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
 import { type BudgetReport, type Measurement, type Vec3, type View, type ViewportSize } from "../../index.ts";
 import { type Held, type SceneSource } from "../../contract/scene-source.ts";
 import { type PerfSink } from "../../perf.ts";
@@ -219,7 +219,7 @@ export declare class Renderer3 implements RenderProvider {
     private renderStyled;
     /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
     private prepareLines;
-    /** 结构线的小图（像素描边用）：和线稿同一套边（轮廓、开放边、硬边），照几何画成 1 像素线，露不露和别的线同一个判断。编辑线、标记不在里面。
+    /** 结构线的小图（像素描边用）：和线稿同一套边（轮廓、开放边、硬边），照几何画成 1 像素线，露不露和别的线同一个判断。编辑线、标记不在里面；线由辅助几何顶替的那一份摆放不画（两样都要画时画编辑线，user 12-14；不然描边会把选中的边涂黑）。
      *  轮廓也在里面：东西坐在地上的那一圈、贴着脸的刘海，前后差得太少，描边看深度找不到。 */
     private readonly structureMat;
     private renderStructure;
@@ -257,9 +257,6 @@ export declare class Renderer3 implements RenderProvider {
     private currentRecipe;
     private frameLook;
     private frameLookKey;
-    private accent;
-    setAccent(a: MarkAccent | null): void;
-    getAccent(): MarkAccent | null;
     /** 画风 = 七条轴的值（画风工单第 2 刀）。和现在的一份值一样 = 什么都不做；不一样 = 重翻旋钮、重穿衣服。 */
     setLook(look: Look): void;
     getLook(): Look;
@@ -311,56 +308,27 @@ export declare class Renderer3 implements RenderProvider {
     /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 是不是正在编辑的那一层挑材质和几何。editKey = null = 没有在编辑的（都当共面时赢的那一层）。
      *  这里的线只有内容自己的线：画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）。
      *  编辑线不在这里（接口工单第 4 刀）：它是一项照这份摆放画的辅助几何，自己的节点和材质（placement-overlay.ts）。instead = 这一帧有辅助几何顶替了内容的线的那几份摆放：
-     *  它们的线不画；被挡住的边那一遍照旧画（用标准的那份材质，不用画风发光的那份）。 */
+     *  它们的线不画，被挡住的那一遍也不画（顶替它的那一项自己说被挡住时画多浓）。 */
     private dress;
-    /** 选中的面 → 它的边（画风的 marks.faces = edges；画风工单第 3 刀之后，2026-12-10）：faceSelected / faceActive 的标记换成同一份摆放上 edgeSelected / edgeActive 的标记，
-     *  行 = 这几张面围着的边（几何交的 faceEdges）；Active 那张面的边只算 Active。几何说不出面由哪几条边围成（没给 faceEdges）= 这一条照原样涂面。别的标记原样。 */
-    private facesAsEdgesMemo;
-    /** facesAsEdges，照「交进来的那一份标记是不是同一份、几何变没变」记一次（2026-12-15）：选区没动的帧不重算每张面的边。 */
-    private facesAsEdgesOnce;
-    private facesAsEdges;
     /** hidden = 被挡住的边画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
     private syncMarks;
     /** 面的标记 → 顶点段（每个三角形 3 个顶点）。rows 不给 = 整个摆放。 */
     private faceSegs;
-    /** 边的标记 → 线段号。rows 不给 = 整个摆放。 */
-    private edgeSel;
-    private static readonly EDGE_SLOTS;
     /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
     private readonly residency;
     private wanted;
-    /** 标记色：选中的那一套 = 画风的颜色轴写明的（LookMarks），视图「选中色」整组换（撞色的将删 / 检查跟着它让开），颜色轴标了 keep 的不换；将删 / 检查 = 选中那一套里的警示；淡出 = 全局色板。
-     *  （2026-12-02 起不再从强调色推；user「选中颜色应该是画风配置的不是推断的」。换画风 / 换「选中色」= 重穿衣服，标记材质按这一帧重写颜色。） */
-    private markHex;
-    /** 这一帧选中的那一套，交给叠加层 / 画风（OverlayCtx.marks）。 */
-    private frameMarks;
-    private lineMarkMats;
     /**
      * 「这是墨线」的记号（v0.17.51）：画风小图那一遍里，1 像素模型边（普通 / 淡出 / 选中悬停那几份）的透明通道写 0——描边那遍靠它认出墨线，清碎屑时不把对角走的墨线当孤点抹掉
      * （screen-pixel.ts OUTLINE_FS）。不透明 + 普通混合时 three 会把透明通道强制写成 1（OPAQUE），所以这一遍切成「不混合 + 不透明度 0」，画完切回：画到画布的东西一个字节不变。
      */
     private inkMark;
-    /** 原生线的标记材质：可见那份（换成标记色）/ 隐线那份（深度大于才画、半透明）。 */
-    private lineMarkMaterial;
-    /** 原生（1 像素）线：索引把顶点分成「普通的 / 每个标记槽一段」（同面的踢掉再画）；底线不画的风格（剪纸 / 写实…）只画标记那几段。隐线那份同一套分段。 */
-    private applyPixelLineMarks;
-    /** 粗线（实例化）：被标记的那几条拷一份（位置 / 两侧面 / 轮廓旗照抄，颜色换成标记色），用边线材质画；底线换成「旗」自己拷的那份、被标记的旗写 -1（着色器收成零宽）
-     *  = 每条线只画一遍（2026-10-29 Opus；Fable 元规则「一遍」：以前底线照画、拷贝靠画序盖上去）。X 光再配一份「深度大于才画」的，隐线那份底线同样踢掉被标记的。
-     *  第三十三刀：顶点数组传上显卡就放了，拷的那几条和旗从上游再要一遍（lines()；对不上 = 当没有）。 */
-    private syncThickMarks;
-    /** 放掉槽自己那份粗线底线（共享的属性先摘下来，不跟着释放；只放掉自己的旗和底板四边形）。 */
-    private dropThickOwn;
-    /** 槽的节点扔掉时：标记粗线那份自己的几何（thickMark / thickMarkHidden 共用，每个槽建时自己 new 一份）也还掉——以前漏了，每换一次文件漏一份（1-4d「连开十份文件」量出来的，2026-11-11 Opus）。 */
-    private dropThickMark;
-    /** 被标记的边的粗线拷贝（边线材质、颜色 = 标记色）；轮廓旗没有（原生线来的）= 按内边画。 */
-    private setMarkCopy;
-    /** 线的材质槽（刀 c：只有 edgeDim）：白模的边 → 淡出那份；别的风格（Tron）的线材质自己不认淡出 = 照旧。 */
-    private lineSlotMaterial;
+    /** 变淡的线（刀 c）：标准的边 → 淡出那份；别的风格（Tron）的线材质自己不认淡出 = 照旧。 */
+    private dimLine;
     private static readonly MARK_SLOTS;
     private applyMarks;
     private dropMarked;
     private markMats;
-    /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 调色板里那个槽位的颜色。 */
+    /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 标记带着的颜色（变淡 = 调色板的 faceDim）。 */
     private markMaterial;
     private makeSlotNodes;
     /** XR：key light 钉在 HMD 相机系（右上方一点：同 recipe/compile.ts 的 HEADLIGHT）。 */

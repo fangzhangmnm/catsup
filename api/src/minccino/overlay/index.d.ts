@@ -1,5 +1,4 @@
 import type { Vec3 } from "../contract/geometry.ts";
-import type { MarkColors } from "../recipe/colors.ts";
 import type { Look } from "../contract/look.ts";
 /** 画在这一帧的哪一步（见文件头）。 */
 export type AuxStage = 0 | 1;
@@ -99,19 +98,26 @@ export interface OverlayPlacementEdges {
     readonly placement: PlacementRef;
     /** 哪些边：all = 全部（软边和内容的线同一条规矩：转成外轮廓时才画）；smooth = 只画软边（每条都画）。 */
     readonly edges: "all" | "smooth";
+    /** 只画哪几行（边那张表的行号；edges = all 时）。点了名的每条都画（软边也画、也不看是不是外轮廓），一律照外轮廓那么粗。指着不在的行 = 当没有。 */
+    readonly rows?: ArrayLike<number>;
+    /** 只画这几张面（面那张表的行号）围着的边；和 rows 一起给 = 两样都画。几何说不出面由哪几条边围成（没给 faceEdges）= 当没有。 */
+    readonly aroundFaces?: ArrayLike<number>;
     /** 整组一色（sRGB）。 */
     readonly color: number;
     /** 线宽（CSS px）；"edge" = 走内容的线那一路：线稿粗细是多少就多粗，线稿是 1 像素线它也是 1 像素线，轮廓加粗、颜色的写法都和内容的线一样
      *  （所以走小图的画风里，它和内容的线一样比给的颜色暗——内容的线那一路的老毛病，账在绘制工单第 87 刀）。 */
     readonly widthPx: number | "edge";
-    /** 被面挡住的不画（别的深度模式还没有人用，没做）。 */
+    /** 被面挡住的不画（别的深度模式还没有人用，没做）；被挡住的那一段要淡淡地画 = occludedAlpha。 */
     readonly depth: "visible";
     readonly alpha?: number;
-    /** 叠放次序（大的后画）；不写 = 排在内容的线之后。 */
+    /** 被面挡住的那一段也画一遍，涂这么浓（0–1；颜色、粗细和没挡住的一样）。不写 = 不画。 */
+    readonly occludedAlpha?: number;
+    /** 叠放次序（大的后画）；不写 = 排在内容的线之后。
+     *  同一份摆放上，一条边被点了名的一项（rows / aroundFaces）画着，排在它下面的项就不画这一条（一样高 = 后交的在上面）：一条边不叠着画两遍，半透明的那一段不会越叠越深。 */
     readonly layer?: number;
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
-    /** 这一项画着的那份摆放上，内容自己的线这一帧不画（这一项顶替它；被挡住的边那一遍照旧）。不写 = 两样都画，这一项盖在上面。 */
+    /** 这一项画着的那份摆放上，内容自己的线这一帧不画（这一项顶替它；被挡住的那一遍也不画，这一项自己用 occludedAlpha 说）。不写 = 两样都画，这一项盖在上面。 */
     readonly insteadOfContentLines?: boolean;
 }
 /** 照一份摆放的点画一遍：rows = 点那张表的哪几行（不给 = 这个摆放上的全部点；指着不在的行 = 当没有）。别的量和 OverlayPoints 同一套。 */
@@ -149,14 +155,6 @@ export interface OverlayCtx {
     readonly lookKey: string;
     /** 主分辨率的一格有几个 CSS 像素（下采样的屏 = 放大倍数；不下采样 = 1 / 设备像素比）：要按「主分辨率的格」定大小的东西（字）用它。 */
     readonly pixelCss: number;
-    /** 这一帧的状态色（sRGB；引擎按 视口设置 > 画风 > 全局默认 算好）：选中 / 将删 / 检查。面 / 边的标记材质用的是同一组——辅助几何的点、参考线跟它对得上。 */
-    readonly status: {
-        readonly selected: number;
-        readonly scrub: number;
-        readonly warn: number;
-    };
-    /** 这一帧选中的那一套标记色（sRGB；画风写明、视图「选中色」整组换过）。点的样子（look/points.ts）从这里取色。 */
-    readonly marks: MarkColors;
 }
 /** 0xRRGGBB → 线性空间 rgb（= three Color.setHex 在默认色彩管理下的值；公式和 three ColorManagement.SRGBToLinear 逐字一样，结果位级相同）。 */
 export declare function hexToLinear(hex: number): [number, number, number];

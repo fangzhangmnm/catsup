@@ -1,7 +1,6 @@
 import type { PassDecl } from "../graph/frame-graph.ts";
 import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
-import type { MarkColors } from "./colors.ts";
-export { type MarkColors, type MarkColorSlot, isDarkPaper } from "./colors.ts";
+export { isDarkPaper } from "./colors.ts";
 /** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
 /** 量化（后处理挂点，描边那一遍的末尾）：画面的亮度按「暗 → 亮」这一段归一，落到 levels 档上（2 = 两色），每档 = 暗和亮之间的一个颜色；
  *  dither = 档与档之间用 4×4 有序抖动过渡（false = 按最近的一档硬切）；bits = 最后每通道再收到几位（null = 不收）。levels = null = 只收位数。 */
@@ -160,16 +159,10 @@ export interface ScreenRecipe {
 }
 /** 引擎这一帧拧的全部旋钮（轴 → 旋钮 = ./compile.ts）。 */
 export interface Recipe {
-    /** 背景（有环境图时背景是那片天，这个颜色给字的底板）、警示（刮擦将删、检查）。 */
+    /** 背景（有环境图时背景是那片天，这个颜色给字的底板）。 */
     readonly colors: {
         readonly paper: number;
-        readonly warn: number;
     };
-    /** 选中的那一套标记色；ownMarks = 视图的「选中色」不覆盖它。 */
-    readonly marks: MarkColors;
-    readonly ownMarks: boolean;
-    /** 选中的面不涂、换成它的边（画风的 marks.faces = edges）。 */
-    readonly facesAsEdges: boolean;
     /** 选中的面往状态色拉一半、不换掉（画风的 marks.faces = tint；绘制工单第 34 刀：画还看得见）。 */
     readonly facesTint: boolean;
     /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、

@@ -16,11 +16,12 @@ export interface UxAnswer {
     readonly alpha?: number;
     /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度；指着一份摆放的边 = 跟线稿粗细走（视图里那一格，不是画风的值）。 */
     readonly size_px?: number;
-    /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂；零件：cone / box / half_sphere / plane。 */
-    readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "cone" | "box" | "half_sphere" | "plane";
+    /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂 / outline 不涂、画它那一圈边（这时别的几格说的是那一圈边）；零件：cone / box / half_sphere / plane。 */
+    readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "outline" | "cone" | "box" | "half_sphere" | "plane";
     readonly dash_px?: readonly [number, number];
-    /** 被挡住时：hide 不画 / same 照画。 */
-    readonly occluded: "hide" | "same";
+    /** 被挡住时：hide 不画 / same 照画 / faint 被挡住的那一段淡淡地画（涂多浓 = occluded_alpha，颜色和粗细跟没挡住的一样）。 */
+    readonly occluded: "hide" | "same" | "faint";
+    readonly occluded_alpha?: number;
     /** 叠放次序（大的压在上面）；不写 = 引擎的缺省。 */
     readonly layer?: number;
     /** 过不过后处理：content 跟内容（描边、量化、抖动都过）/ after_post 排在后处理之后（还在像素格上）。 */
@@ -40,10 +41,14 @@ export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> {
 export interface UxPreferences {
     readonly selection: DeviceSelection | null;
 }
-/** 这个画风的函数（一份事实、一份偏好一个）。key = 换了事实或者偏好就变的缓存键。 */
+/** 视图的开关里函数要知道的：xray = X 光，「被挡住时」那一格的总开关——开着时线的词被挡住的那一段从不画变成淡淡地画。 */
+export interface UxSwitches {
+    readonly xray: boolean;
+}
+/** 这个画风的函数（一份事实、一份偏好、一组开关一个）。key = 换了其中一样就变的缓存键。 */
 export interface UxLook {
     answer(q: UxQuery): UxAnswer;
     readonly key: string;
 }
 /** 这个画风的函数。 */
-export declare function uxLookOf(facts: LookFacts, prefs: UxPreferences): UxLook;
+export declare function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches?: UxSwitches): UxLook;
