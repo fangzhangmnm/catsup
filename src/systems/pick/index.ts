@@ -29,8 +29,11 @@ import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
 import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
+import { aimAt } from "../pointer-frame/aim.ts";
 import { motionAt } from "../../derived-data/snap-target/index.ts";
 import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.ts";
+
+export { pointedSample } from "../pointer-frame/aim.ts";
 
 type Vec3 = Ray["origin"];
 /** 拾取的三级。 */
@@ -95,7 +98,8 @@ const SURFACE = 1e-5;
 /** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions & { readonly extraSnapTargets: ExtraSnapTargets }): PickHit | ExtraSnapTargetHit | null;
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null;
-export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | ExtraSnapTargetHit | null {
+export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, cx: number, cy: number, opts: PickOptions): PickHit | ExtraSnapTargetHit | null {
+  const { x, y } = aimAt(vp, cx, cy);   // 指着的那一格的正中（../pointer-frame/aim.ts）
   const X = opts.extraSnapTargets;
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
   // ⑥ 的范围：kindsOnly 认的那几份照三个开关；别的（比如这一层下面的部件）点、边、面都参赛（user 11-30「选取孩子的时候点边面都能拾取，不看拾取对象的规则」）

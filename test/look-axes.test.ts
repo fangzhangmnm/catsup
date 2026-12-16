@@ -147,7 +147,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const casio = stored("casio"), dev = DEVICES.find((d) => d.id === "casio")!.fill;
     eq(overriddenBlocks(casio).join(","), "", "卡西欧这片叶子屏的那一半都不写 = 跟设备");
     const r = resolveLook(casio).look;
-    eq(JSON.stringify(r.pixel), JSON.stringify(dev.pixel)); eq(JSON.stringify(r.screen.panel), JSON.stringify(dev.panel)); eq(r.screen.ghost_seconds, dev.ghost_seconds);
+    eq(JSON.stringify(r.pixel), JSON.stringify({ ...dev.pixel, pointer_pixels: dev.pointer_pixels })); eq(JSON.stringify(r.screen.panel), JSON.stringify(dev.panel)); eq(r.screen.ghost_seconds, dev.ghost_seconds);
     eq(r.color.levels, 2, "卡西欧只有两档（user 12-10「卡西欧液晶不应该支持灰度」）");
     eq(JSON.stringify(compileLook(r).recipe.post.quantize), JSON.stringify({ levels: 2, dark: 0, light: 0xffffff, colors: null, dither: false, bits: null, curve: 1 }), "两档、不抖动");
     eq(compileLook({ ...leaf("casio"), color: { ...leaf("casio").color, dither: "ordered_4x4" } }).recipe.post.quantize!.dither, true, "抖动是颜色轴上画风自己的那一格");

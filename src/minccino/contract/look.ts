@@ -128,7 +128,7 @@ export interface LookLine { readonly edges: LookEdges; readonly edge_style: Look
  *  固定屏时屏幕上不用它（倍数跟窗口走），拍缩略图、换成铺满时用它。 */
 export type LookPixel =
   | { readonly mode: "fill"; readonly pixel_size: number }
-  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean; readonly cropped_from?: number }   // fit = 全屏：壳的框只留最窄的一圈，放大照旧是放得下的最大整数倍（user 12-16「不要给我来一个像素裁到一半」，取代 12-14 的非整数倍）；cropped_from = 这块屏是从这个宽高比的屏上裁下来的一条（1602、VFD 这种特别矮的屏），不写 = 不是   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
+  | { readonly mode: "fixed"; readonly width: number; readonly height: number; readonly pixel_size: number; readonly pixel_aspect: number; readonly fit: boolean; readonly cropped_from?: number; /** 一个渲染像素横竖各分成几个鼠标位置的像素（正整数；不写 = 1）：格子很大的屏上指得比看得细。同 cropped_from，是屏的属性。 */ readonly pointer_pixels?: number }   // fit = 全屏：壳的框只留最窄的一圈，放大照旧是放得下的最大整数倍（user 12-16「不要给我来一个像素裁到一半」，取代 12-14 的非整数倍）；cropped_from = 这块屏是从这个宽高比的屏上裁下来的一条（1602、VFD 这种特别矮的屏），不写 = 不是   // pixel_aspect = 一个画面像素的高 ÷ 宽（1 = 方的；DOS 的 320×200 铺成 4:3 = 1.2）
   | { readonly mode: "ratio"; readonly aspect: number; readonly pixel_size: number };   // ratio = 只定比例（手机、平板这一类）：屏 = 放得下的最大的那块 aspect（宽 ÷ 高）的矩形、居中，里面一个画面像素 = pixel_size 个 CSS 像素（1 = 原生，不降分辨率）；2026-12-14 Claude Opus 5.5（屏幕和画风工单第 27 件）
 
 /** 面板：画面像素在屏上怎么发光（物理照 Shader 实验室 lab/app.js 的 SCREEN_FS）。

@@ -146,7 +146,7 @@ export function compileLook(look: Look): CompiledLook {
   let pixelate = 1, fixed: ScreenRecipe["fixed"] = null, ratio: ScreenRecipe["ratio"] = null;
   if (P.mode === "fill") pixelate = Math.max(1, P.pixel_size);
   else if (P.mode === "ratio") { pixelate = Math.max(1, P.pixel_size); ratio = { aspect: P.aspect > 0 ? P.aspect : 1 }; }
-  else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)), aspect: P.pixel_aspect > 0 ? P.pixel_aspect : 1, fit: P.fit, ...(P.cropped_from !== undefined ? { cropped_from: P.cropped_from } : {}) };
+  else fixed = { width: Math.max(1, Math.round(P.width)), height: Math.max(1, Math.round(P.height)), aspect: P.pixel_aspect > 0 ? P.pixel_aspect : 1, fit: P.fit, ...(P.cropped_from !== undefined ? { cropped_from: P.cropped_from } : {}), ...(P.pointer_pixels !== undefined ? { pointer_pixels: P.pointer_pixels } : {}) };
   const PANEL: Readonly<Record<Look["screen"]["panel"]["kind"], PanelMode>> = { none: 0, "crt_tv": 1, "crt_pc": 2, backlit: 3, "reflective_mono": 4, "reflective_color": 5, "crt_rgb": 6, "emissive_mono": 7 };
   const panel = PANEL[S.panel.kind], lcd = (panel >= 3 && panel <= 5) || panel === 7;
   if (panel !== 0 && P.mode !== "fixed" && P.pixel_size < 2) gaps.push("屏幕的面板：像素是原生的，面板的格子、扫描线看不出来（配固定屏或者像素 ×2 以上）");

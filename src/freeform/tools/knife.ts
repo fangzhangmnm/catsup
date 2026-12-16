@@ -28,7 +28,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { clickCalls } from "../../systems/select/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/mesh.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
-import type { PickHit } from "../../systems/pick/index.ts";
+import { pointedSample, type PickHit } from "../../systems/pick/index.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import type { KnifeEdge, KnifeVert } from "../ops/knife.ts";
 import { edgeRing, ringSides } from "../ops/loop-cut.ts";
@@ -217,7 +217,9 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const { layer } = G;
   const first = stopOfHit(ctx, V0, ctx.pick(at), knifeStep(ctx, at));
   if (!first) { ctx.hint("切割：在这一层的模型上点"); return null; }
-  const placed: Placed[] = [{ stop: first, sx: at.x, sy: at.y, pf: at.pf, vp: at.vp }];
+  /** 刀点在屏幕上的位置 = 指着的那一格的正中（和拾取到的是同一条射线）。 */
+  const placedAt = (stop: Stop, s: PointerSample): Placed => { const p = pointedSample(s); return { stop, sx: p.x, sy: p.y, pf: s.pf, vp: s.vp }; };
+  const placed: Placed[] = [placedAt(first, at)];
   let cuts = 0;
   const view = (c: ToolCtx): MeshView | null => meshViewOf(c.reader, layer);
   /** 光标下的刀点：这一刀已经有的、还没落进网格的刀点和网格一起参加拾取（已经是网格的点的那些不用交）。ph = 拾取到的网格上的点 / 边 / 面（点中自己的刀点 = null）。 */
@@ -236,7 +238,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       const { stop: h, ph } = stopAt(c, V, s), last = placed[placed.length - 1];
       c.mark(h ? { at: worldOf(h), kind: "knife", on: ph } : null);
       // 从上一个刀点到光标的引导线 = 真正会走出来的那条路：问的就是按下时的那个 walk（2026-12-02，user「一起做」；原来画两点之间的空间直线，弯的面上对不上，走不通时也照画）
-      const w = h && !(h.key === last.stop.key && sameM(h.M, last.stop.M)) ? walk(V, last, { stop: h, sx: s.x, sy: s.y, pf: s.pf, vp: s.vp }) : null;
+      const w = h && !(h.key === last.stop.key && sameM(h.M, last.stop.M)) ? walk(V, last, placedAt(h, s)) : null;
       // 引导线画在各自那一次出现里：一段刀线两头是同一张面上的，画在它们所在的那一半（跨两半的那一处接在镜像面上，两边算出来是同一点）
       c.guides(w ? w.edges.map((e) => ({ a: applyM(w.stops[e.b].M, toPt(w.stops[e.a].local)), b: worldOf(w.stops[e.b]), axis: null })) : []);
       const net = netOf(V, placed);
@@ -255,7 +257,7 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       if (!V) return;
       const h = stopAt(c, V, s).stop;
       if (!h) { c.hint("切割：这一下没点在这一层的模型上，不算"); return; }
-      const next: Placed = { stop: h, sx: s.x, sy: s.y, pf: s.pf, vp: s.vp };
+      const next = placedAt(h, s);
       if (h.key === placed[placed.length - 1].stop.key && sameM(h.M, placed[placed.length - 1].stop.M)) return;
       if (!walk(V, placed[placed.length - 1], next)) { c.hint("切割：和上一个刀点之间走不通（要隔着相连的面，屏幕上的直线能穿过去），这一下不算"); return; }
       placed.push(next);
@@ -265,8 +267,8 @@ function startKnife(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
 }
 
 /** 光标下的那条边：点在边上 = 它；点在面上 = 这张面里屏幕上离光标最近的那条；点在点上 = 连着它的边里离光标最近的那条。 */
-function edgeUnder(ctx: ToolCtx, V: MeshView, at: PointerSample): { edge: number; M: M34 } | null {
-  const h = ctx.pick(at);
+function edgeUnder(ctx: ToolCtx, V: MeshView, raw: PointerSample): { edge: number; M: M34 } | null {
+  const h = ctx.pick(raw), at = pointedSample(raw);
   if (!h || h.locked || h.asset !== ctx.layer || h.path.length !== ctx.layerPath.length || !h.path.every((x, i) => x === ctx.layerPath[i])) return null;
   const om = ctx.occurrenceMatrix(h);   // 点中的那一次出现画在世界里用的矩阵：量屏幕上的距离、画预览都在光标所在的那一半（user 2026-12-10「只画在光标所在的那一半」）
   if (!om) return null;

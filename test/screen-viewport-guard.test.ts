@@ -99,6 +99,33 @@ describe("屏是 3D 的唯一视口", () => {
     assert(Math.abs(s.cssPerFeelPixel() * 800 - s.height) < 1e-9, "长度");
   });
 
+  it("鼠标位置的像素：一个渲染像素横竖各分成正整数份；写了的屏一份大约 2 到 4 个手感像素", () => {
+    const withN = DEVICES.filter((d) => d.fill.pointer_pixels !== undefined);
+    eq(withN.map((d) => d.id).sort().join(","), "brick,casio,lcd12864,lcd1602,lowrez64,nokia5110,oled,vfd");
+    for (const d of DEVICES) {
+      const n = d.fill.pointer_pixels ?? 1, { l, H, dpr } = at(specOf(d.id, false), WINDOWS[0]), s = onPage(l, H, dpr), px = l.viewport.h / l.rows / n;
+      assert(Number.isInteger(n) && n >= 1 && l.pointerPixels === n, d.id);
+      if (d.fill.pointer_pixels !== undefined) assert(px >= 2 && px <= 4, `${d.id}：${px.toFixed(2)} 个手感像素`);
+      // 指着的那一格 ÷ n 往下取整 = 看见的那一格：先指再看 = 直接看；取两遍 = 取一遍
+      for (let i = 0; i < 400; i++) {
+        const x = (i * 37.31) % l.viewport.w, y = (i * 19.7) % l.viewport.h, c = s.viewport.cells, p = c.pointerPixelCenter(x, y), r = c.renderPixelCenter(x, y);
+        eq(JSON.stringify(c.renderPixelCenter(p.x, p.y)), JSON.stringify(r), d.id); eq(JSON.stringify(c.pointerPixelCenter(p.x, p.y)), JSON.stringify(p), d.id);
+        if (n === 1) eq(JSON.stringify(p), JSON.stringify(r), d.id);
+      }
+    }
+  });
+
+  it("源码：取格只在该取的地方——指着哪归拾取基座，看见的那一格归绘制的 seenRayOf", () => {
+    const files = reachable("src/app/boot.ts"), who = (re: RegExp): string => files.filter((f) => re.test(code(read(f)).replace(/^import[^\n]*$/gm, ""))).sort().join("、");
+    eq(who(/\bpointerPixelCenter\(x, y\)(?!:)/), "src/systems/pointer-frame/aim.ts", "取到鼠标位置的像素只在拾取基座");
+    eq(who(/\brenderPixelCenter\(x, y\)(?!:)/), "src/user-space/tools/paint/brush.ts", "取到渲染像素的正中只在 seenRayOf 那个文件");
+    eq(who(/\baimAt\(vp, cx, cy\)/), ["src/systems/pick/index.ts", "src/systems/snap/freeform.ts", "src/user-space/tools/handles.ts"].join("、"), "点选、吸附、把手的命中自己取");
+    eq(who(/\bpointedSample\(/), ["src/freeform/tools/create.ts", "src/freeform/tools/knife.ts", "src/freeform/tools/poly-build.ts", "src/freeform/tools/target-weld.ts", "src/user-space/tools/area-select.ts", "src/user-space/tools/default-selection.ts"].join("、"),
+      "自己拿光标算落点的只有这几处（框选、选成环的射线、创建的落点、刀点、环切找边、焊接和补面找点）。拖着挪、转、缩是连续的量，不取格；新写一把工具先用 ctx.pick、ctx.snapFreeform");
+    const all = files.map((f) => [f, code(read(f))] as const);
+    for (const [f, t] of all) if (!["src/minccino/screen-layout.ts", "src/systems/pointer-frame/index.ts", "src/systems/pointer-frame/aim.ts", "src/user-space/tools/paint/brush.ts"].includes(f)) assert(!/(pointer|render)PixelCenter/.test(t), `${f} 自己取格了`);
+  });
+
   it("源码：3D 这边不读页面、窗口、画布的尺寸，也没有「先取整窗再裁」", () => {
     const PAGE = /\b(innerWidth|innerHeight|outerWidth|outerHeight|clientWidth|clientHeight|offsetWidth|offsetHeight|getBoundingClientRect|visualViewport|devicePixelRatio|ResizeObserver)\b/;
     const IS_3D = /^src\/(minccino|view|look|controller|systems|freeform|workpiece-view|derived-data|modifiers|utilities)\/|^src\/user-space\/(tools|camera|interaction)\//;

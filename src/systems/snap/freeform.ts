@@ -12,6 +12,7 @@ import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
 import { motionAt, type ElementRef } from "../../derived-data/snap-target/index.ts";
 import { liveOf } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
+import { aimAt } from "../pointer-frame/aim.ts";
 import type { SnapKind } from "./align/solve.ts";
 import { hitTri } from "./align/occlusion.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
@@ -21,7 +22,7 @@ import { hypot } from "../../utilities/exact-math/index.ts";
 /** 屏幕上两个点算同一处的距离（像素）。 */
 const SAME_PX = 0.5;
 export interface FreeformSnap { readonly p: Pt3; readonly kind: SnapKind; readonly on?: ElementRef }
-export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x: number, y: number, radiusPx: number,
+export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, cx: number, cy: number, radiusPx: number,
   moving: { has(point: ElementRef): boolean },
   /** 屏幕索引（src/systems/snap/cache.ts 给的）：点、线、三角形只看指针附近的格；不给 = 全扫。结果一样。 */
   index?: ScreenIndex | null,
@@ -31,6 +32,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, x
   /** 镜像面（世界坐标的一点和法向；2026-12-09，修改器收尾，试行）：给了 = 光标射线打到镜像面、落点在这一层看得见的几何（两半）的外框里，算一个目标「在镜像面上」，
    *  和面同一档（点、线都没吸到时，和光标射线打到的面比谁近）。不给 = 没有。拿着部件挪的时候（held）不看。 */
   planes?: readonly { readonly origin: Pt3; readonly normal: Pt3 }[]): FreeformSnap | null {
+  const { x, y } = aimAt(vp, cx, cy);   // 指着的那一格的正中（拾取基座 src/systems/pointer-frame/aim.ts）
   const own: number[] = [];
   const under = (p: readonly string[]) => held!.some((h) => h.length <= p.length && h.every((x, i) => p[i] === x));
   for (let k = 0; k < world.count; k++) if (held ? !under(world.path(k)) : world.tier(k) === 0) own.push(k);

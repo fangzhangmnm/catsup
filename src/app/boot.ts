@@ -130,10 +130,10 @@ const vp = { ...onPageNow.viewport };
 /** 画风换了、画布大小变了之后叫：屏变了 = 视口、换算跟着换。 */
 const syncScreen = (): void => {
   const s = renderer.screenOnPage(), o = onPageNow;
-  if (s.left === o.left && s.top === o.top && s.width === o.width && s.height === o.height && s.cols === o.cols && s.rows === o.rows && s.viewport.w === o.viewport.w && s.viewport.h === o.viewport.h) return;
+  if (s.left === o.left && s.top === o.top && s.width === o.width && s.height === o.height && s.cols === o.cols && s.rows === o.rows && s.pointerPixels === o.pointerPixels && s.viewport.w === o.viewport.w && s.viewport.h === o.viewport.h) return;
   onPageNow = s; screenRev++; Object.assign(vp, s.viewport);
 };
-const screenPlacement = { toScreen: (x: number, y: number) => onPageNow.toScreen(x, y), toCanvas: (x: number, y: number) => onPageNow.toCanvas(x, y), cssPerFeelPixel: () => onPageNow.cssPerFeelPixel(), renderPixelCenter: (x: number, y: number) => onPageNow.renderPixelCenter(x, y), rev: () => screenRev };
+const screenPlacement = { toScreen: (x: number, y: number) => onPageNow.toScreen(x, y), toCanvas: (x: number, y: number) => onPageNow.toCanvas(x, y), cssPerFeelPixel: () => onPageNow.cssPerFeelPixel(), rev: () => screenRev };
 const resize = (): void => {
   const r = canvas.getBoundingClientRect();
   renderer.resize({ w: Math.max(1, Math.round(r.width)), h: Math.max(1, Math.round(r.height)) }, window.devicePixelRatio || 1);

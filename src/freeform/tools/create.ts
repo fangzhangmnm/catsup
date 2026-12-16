@@ -30,6 +30,7 @@ import { worldPoints } from "../../derived-data/snap-world/live.ts";
 import { occurrenceIn, type ElementRef, type SnapTarget } from "../../derived-data/snap-target/index.ts";
 import { GESTURE_CANCEL, GESTURE_SECONDARY, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
+import { pointedSample } from "../../systems/pick/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
 type PrimitiveKind = "circle_loop" | "square_loop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
@@ -107,10 +108,11 @@ function facesOfPair(shape: SnapTarget, i: number, j: number): number[] {
 const ptW = (wp: Float64Array, i: number): Pt3 => ({ x: wp[3 * i], y: wp[3 * i + 1], z: wp[3 * i + 2] });
 
 /** 落点（老的 Editor.newObjectAnchorAt 原样：点 > 边 > 面 > 原点 > 地面）。 */
-function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
+function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
+  const at = pointedSample(raw);   // 落点 = 指着的那一格
   const ray = at.pf.ray(at.x, at.y, at.vp);
   const toward = (v: Pt3): Pt3 => (dot3(v, ray.dir) > 0 ? scale3(v, -1) : v);
-  const hit = ctx.pick(at), world = ctx.world();
+  const hit = ctx.pick(raw), world = ctx.world();
   // 打中的那一份：按路径问世界（世界里是 t.instance(路)；第五十五刀），而且是同一样东西
   const k = hit ? world.find(hit.path) : -1, part = k >= 0 && world.shape(k).asset === hit!.asset ? k : -1;
   if (hit && part >= 0) {

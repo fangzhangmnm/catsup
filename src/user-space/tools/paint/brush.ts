@@ -43,8 +43,9 @@ export function layerRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y):
 }
 /** 看见的那一点的射线：光标所在的渲染像素的正中。那一格画面显示的就是正中那一点，所以画到、取到的是看见的那一格（texel 的映射第 4 刀，2026-12-16）。
  *  画笔、橡皮、吸管、油漆桶找落点都用它；量长度（pixelLengthAt）照光标自己，不用它。 */
+const seenPoint = (at: PointerSample, x: number, y: number): { x: number; y: number } => at.vp.cells?.renderPixelCenter(x, y) ?? { x, y };
 export function seenRayOf(ctx: ToolCtx, at: PointerSample, x = at.x, y = at.y): Ray3 | null {
-  const c = ctx.renderPixelCenter(x, y);
+  const c = seenPoint(at, x, y);
   return layerRayOf(ctx, at, c.x, c.y);
 }
 /** 落点那里一个屏幕像素在空间里多长（定义自己的坐标）：hitAt 投到这一点的视线上，和往右挪一个像素的那条视线上同一深度的点差多远。 */
@@ -206,7 +207,7 @@ function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetR
     r = st.kind === "ready" && px ? (Math.max(1, Number(o.pixelSize ?? 1)) / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY)) / px / 2 : 0;
   }
   if (r < 1.5) { ctx.area(null); return; }
-  const mid = ctx.renderPixelCenter(at.x, at.y);   // 圈的中心 = 笔真的落的地方
+  const mid = seenPoint(at, at.x, at.y);   // 圈的中心 = 笔真的落的地方
   const pts = Array.from({ length: 33 }, (_, i) => ({ x: mid.x + r * cos((i / 32) * 2 * Math.PI), y: mid.y + r * sin((i / 32) * 2 * Math.PI) }));
   ctx.area(pts);
 }

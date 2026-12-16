@@ -12,7 +12,7 @@
 //   点中的不是这一层自己的点 / 边 / 面 = 不做、说一句。替换时这一层直接选着的部件（view_layer.selected）也清掉，同普通点一下。
 // 右键弹出里选择那一类的项也在这里：defaultSelectionContext（工具没写自己的右键 = 底座用它）；排成格子归中心表 context-menu.ts（2026-12-02 胶囊退役）。
 import { areaCalls, activeCalls, clickCalls, sameAssetCalls } from "../../systems/select/index.ts";
-import type { PickHit } from "../../systems/pick/index.ts";
+import { pointedSample, type PickHit } from "../../systems/pick/index.ts";
 import { activeSelectionOf } from "../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { ContextFingerprint, ContextPopup, ContextTarget, ContextWhere, KeyHint, ToolCtx, ToolGesture, ToolKeys, PointerSample, SelectionWindowItem } from "./tool.ts";
@@ -226,7 +226,7 @@ function loopCalls(ctx: ToolCtx, at: PointerSample, hit: PickHit | null, mode: "
   if (hit.domain !== "edge") {
     const M = ctx.activeMatrix(), inv = M ? invert(M) : null;
     if (!inv) return "选成环：这一层的矩阵是奇异的";
-    const ray = at.pf.ray(at.x, at.y, at.vp), o = ray.origin, d = ray.dir;
+    const p = pointedSample(at), ray = p.pf.ray(p.x, p.y, p.vp), o = ray.origin, d = ray.dir;
     rayArg = [inv[0] * o.x + inv[1] * o.y + inv[2] * o.z + inv[3], inv[4] * o.x + inv[5] * o.y + inv[6] * o.z + inv[7], inv[8] * o.x + inv[9] * o.y + inv[10] * o.z + inv[11],
       inv[0] * d.x + inv[1] * d.y + inv[2] * d.z, inv[4] * d.x + inv[5] * d.y + inv[6] * d.z, inv[8] * d.x + inv[9] * d.y + inv[10] * d.z];
   }

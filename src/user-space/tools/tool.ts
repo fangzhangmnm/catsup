@@ -154,9 +154,6 @@ export interface ToolCtx {
    *  没打中 = null。别的东西挡没挡着、是哪一份部件不在这里。 */
   /** column 给了 = 顺手交落点在这一列 UV 上取哪个 texel（整数的格号，和画面上取的是同一格；吸管用）。 */
   surfaceHit(asset: Guid, ray: { readonly origin: readonly [number, number, number]; readonly dir: readonly [number, number, number] }, column?: string): (FinalSurfaceHit & { readonly texel?: readonly [number, number] | null }) | null;
-  /** 屏上的一点（手感像素）→ 盖着它的那个渲染像素的正中：画面上那一格显示的就是正中那一点。画到、取到 texel 的工具照它打射线（./paint/brush.ts 的 seenRayOf）；
-   *  选择、吸附、把手对的是几何，不用它（texel 的映射第 4 刀，ai-docs/20261216-render-correctness-and-precision.md）。 */
-  renderPixelCenter(x: number, y: number): { readonly x: number; readonly y: number };
   /** 从一张存着的面出发的一片面（存着的面；油漆桶的「范围」，绘制工单第 65、84 刀）。多大、停在哪些边上 = FaceRange（./face-region.ts）；棱照修改器算过之后的认 = 画面上看到的棱。
    *  走法归管这一层的图元的那一家引擎。说不出 = null。 */
   faceRegion(face: number, range: FaceRange): readonly number[] | null;

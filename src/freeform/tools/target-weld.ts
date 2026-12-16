@@ -14,6 +14,7 @@ import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import { type M34, applyM, layerGeom, pointsOf } from "./layer-points.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
+import { pointedSample } from "../../systems/pick/index.ts";
 import { HIT_PX } from "../../controller/feel.ts";
 import type { CommandComment } from "../../document-model/undo/gestures.ts";
 import type { PointerSample, ToolClass, ToolCtx, ToolGesture, ToolKeys } from "../../user-space/tools/tool.ts";
@@ -22,8 +23,8 @@ type View = NonNullable<ReturnType<typeof meshViewOf>>;
 const toPt = (v: readonly number[]): Pt3 => ({ x: v[0], y: v[1], z: v[2] });
 
 /** 光标这一下指着的是这一层的哪个点：点中点 = 它；点中边 / 面 = 那一样上屏幕上离光标最近、又在拾取半径以内的那个点；都不是 = null。 */
-function pointAt(ctx: ToolCtx, V: View, M: M34, layer: string, s: PointerSample): number | null {
-  const hit = ctx.pick(s);
+function pointAt(ctx: ToolCtx, V: View, M: M34, layer: string, raw: PointerSample): number | null {
+  const hit = ctx.pick(raw), s = pointedSample(raw);
   if (!hit || hit.locked || hit.asset !== layer || hit.path.length !== ctx.layerPath.length || !hit.path.every((x, i) => x === ctx.layerPath[i])) return null;
   if (hit.domain === "point") return hit.row;
   const cands = hit.domain === "edge" ? [...V.edgePoints(hit.row)] : hit.domain === "face" ? [...V.ringPoints(hit.row)] : [];

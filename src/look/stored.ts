@@ -244,7 +244,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
   const look: Look = {
     light: s.light, shading: s.shading, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: lineOf(s.line), marks: s.marks,
     color: { palette: paletteOf(s.palette !== undefined ? s.palette : d.palette ?? null), levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: 1 },   // 色阶量化曲线不在画风里：交给引擎之前 withQuantCurve 填（视图的 quant_curve）
-    pixel: pixel.mode === "fixed" && d.cropped_from !== undefined ? { ...pixel, cropped_from: d.cropped_from } : pixel,   // 裁不裁是屏的属性：自己改了宽高也照旧
+    pixel: pixel.mode === "fixed" ? { ...pixel, ...(d.cropped_from !== undefined ? { cropped_from: d.cropped_from } : {}), ...(d.pointer_pixels !== undefined ? { pointer_pixels: d.pointer_pixels } : {}) } : pixel,   // 裁不裁、指得多细是屏的属性：自己改了宽高也照旧
     screen: {
       panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell, vignette: s.vignette ?? d.vignette,
       bloom: glowOf(s.bloom !== undefined ? s.bloom : d.bloom),

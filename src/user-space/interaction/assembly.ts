@@ -124,7 +124,6 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
     snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray, ownElements: () => MODE_FACES[wb.appState.get(MODE, scene)].picksOwnElements, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, setOption: (tool, k, v) => { const g = optionGroup(tool, k); if (g) wb.config.set(g, storedKey(g, k), v); },
     paintTarget: () => wb.view.get(PAINT_TARGET, scene), paintLayer: (asset) => pointedLayer(doc.reader, asset, wb.view.get(PAINT_TARGET, scene), wb.view.get(PAINT_LAYER, scene))?.layer.id ?? null, surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(doc, asset, ray); return h && column !== undefined ? { ...h, texel: surfaceTexelAt(doc, asset, column, h) } : h; },
-    renderPixelCenter: (x, y) => p.screen.renderPixelCenter(x, y),
     faceRegion: (asset, face, range) => (p.faceRegion ? faceRegionIn(doc, p.faceRegion, asset, face, range) : [face]),   // 多大、停在哪 = ./face-region.ts
     ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));

@@ -1065,3 +1065,51 @@ describe("键表和工具的 id 对得上", () => {
     assert([...ids].some((id) => id.includes("_")), "对照：真有带下划线的工具 id");
   });
 });
+
+// ───── texel 的映射第 5 刀（2026-12-16，Claude Opus 5.5）：指着哪 = 鼠标位置的像素的正中；拖着挪了多少 = 连续的量
+import { pickAt } from "../src/systems/pick/index.ts";
+import { gripAt } from "../src/user-space/tools/handles.ts";
+import { layoutScreen, onPage } from "../src/minccino/screen-layout.ts";
+describe("鼠标位置的像素", () => {
+  // 一块格子很大的屏：80 × 60 个渲染像素，一格横竖各分 2 份；视口照屏自己的
+  const l = layoutScreen({ pixelate: 1, fixed: { width: 80, height: 60, aspect: 1, fit: false, pointer_pixels: 2 }, ratio: null, shell: false }, 800, 600, 1), V = onPage(l, 600, 1).viewport;
+  const PLAIN = { w: V.w, h: V.h, full: V.full }, mid = (x: number, y: number) => V.cells.pointerPixelCenter(x, y);
+  const J = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? Array.from(x as Float64Array) : x));
+  it("点选、吸附、把手的命中：和从那一格的正中问一样；同一格里挪光标，答案不变", () => {
+    const d = makeDoc(), r = rig(d), w = r.snap.world(ROOT, [PART]), R = rnd(5); let hits = 0, grips = 0, moved = 0;
+    const g = { origin: { x: 0, y: 0, z: 0.5 }, axes: { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } } } as never;
+    for (let i = 0; i < 600; i++) {
+      const x = V.w * (0.25 + 0.5 * R()), y = V.h * (0.2 + 0.6 * R()), m = mid(x, y), o = { tolerance: 6, pointTolerance: 14 };
+      const a = pickAt(w, r.snap.index(w, r.cam, V), r.cam, V, x, y, o);
+      eq(J(a), J(pickAt(w, r.snap.index(w, r.cam, PLAIN), r.cam, PLAIN, m.x, m.y, o)), "点选"); if (a) hits++;
+      eq(J(freeformSnap(w, r.cam, V, x, y, 12, { has: () => false })), J(freeformSnap(w, r.cam, PLAIN, m.x, m.y, 12, { has: () => false })), "吸附");
+      const h = gripAt(g, "transform", r.cam, V, x, y); eq(J(h), J(gripAt(g, "transform", r.cam, PLAIN, m.x, m.y)), "把手"); if (h) grips++;
+      if (J(pickAt(w, null, r.cam, PLAIN, x, y, o)) !== J(a)) moved++;
+    }
+    assert(hits > 200 && grips > 20 && moved > 100, `点中 ${hits}、抓到把手 ${grips}、和不取格不一样的 ${moved}`);
+    r.base.close(); r.snap.close();
+  });
+  it("创建的落点 = 那一格的正中打到地面的地方", () => {
+    const at = (vp: typeof PLAIN, x: number, y: number): unknown => {
+      const d = makeDoc(), log: { last: readonly ApiCall[] | null } = { last: null }, r = rig(d, ALL, undefined, log), q = { ...r.P("down", x, y).s, vp };
+      r.base.setTool("create"); r.pointer({ kind: "down", s: q }); r.pointer({ kind: "up", s: { ...q, t: q.t + 16 } });
+      const c = log.last; r.base.close(); r.snap.close(); return c;
+    };
+    const s = camera().project({ x: 1.1, y: -1.3, z: 0 }, PLAIN)!, m = mid(s.x, s.y), a = at(V, s.x, s.y);
+    assert(a !== null && J(a).includes("mesh.add_primitive"), J(a)); eq(J(a), J(at(PLAIN, m.x, m.y))); assert(J(a) !== J(at(PLAIN, s.x, s.y)), "这一点不在格的正中");
+  });
+  it("拖着移动、旋转、缩放：带不带格，挪的量一位不差，不是一格一格", () => {
+    for (const tool of ["move", "rotate", "scale"]) {
+      const run = (vp: typeof PLAIN): string[] => {
+        const d = makeDoc(), cam = camera(), snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => false }), ptr = feeder(base); let t = 0;
+        const P = (kind: RawKind, x: number, y: number): Evt => ({ kind, s: { x, y, pf: cam, vp, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } } });
+        base.setTool("select"); const s = mid(cam.project({ x: 0.2, y: 0.15, z: 1 }, PLAIN)!.x, cam.project({ x: 0.2, y: 0.15, z: 1 }, PLAIN)!.y); ptr(P("down", s.x, s.y)); ptr(P("up", s.x, s.y));   // 选顶面
+        base.enterShortcutTool(tool, { ...P("move", s.x + 60, s.y + 40).s, clicks: 1, motion: null }, undefined, "keyboard");
+        const out: string[] = []; for (let i = 1; i <= 12; i++) { ptr(P("move", s.x + 60 + i * 0.7, s.y + 40 + i * 0.4)); out.push(J(pointsFrom(d, 0))); }   // 一步不到一个手感像素
+        base.close(); snap.close(); return out;
+      };
+      const a = run(V), b = run(PLAIN);
+      eq(a.join("\n"), b.join("\n"), tool); eq(new Set(a).size, 12, `${tool}：每一步都动了一点`);
+    }
+  });
+});

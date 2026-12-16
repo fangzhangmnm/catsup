@@ -10,7 +10,7 @@ import { areaCalls, clickCalls } from "../../systems/select/index.ts";
 import { areaModeNow } from "../../controller/stance.ts";
 import { CIRCLE_SELECT_PX } from "../../controller/feel.ts";
 import { cos, hypot, sin } from "../../utilities/exact-math/index.ts";
-import type { ScreenArea } from "../../systems/pick/index.ts";
+import { pointedSample, type ScreenArea } from "../../systems/pick/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { PointerSample, ToolCtx, ToolGesture } from "./tool.ts";
 
@@ -21,7 +21,8 @@ type Pt = { readonly x: number; readonly y: number };
 type Rows = { readonly point: readonly number[]; readonly edge: readonly number[]; readonly face: readonly number[] };
 
 /** 样子照这把工具那一行的「空处拖」。 */
-export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
+export function areaSelectGesture(ctx: ToolCtx, raw0: PointerSample): ToolGesture | null {
+  const at = pointedSample(raw0);   // 圈住谁 = 问指着哪：框的角、套索的点、刷的圆心都落在鼠标位置的像素的正中，画出来的虚线是同一份
   const how: AreaShape = ctx.config.options.drag === "lasso" ? "lasso" : ctx.config.options.drag === "circle" ? "circle" : "box";
   const path: Pt[] = [{ x: at.x, y: at.y }];
   const drag = at.motion === "drag";   // 2026-11-30（UX 表第 2 件）：点还是拖由输入抽象层分（笔的容差大一些，防误滑），这里不再自己量
@@ -31,7 +32,8 @@ export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture 
     // 拖着的每一帧照这一下的 Shift 重算怎么合进选区（下面 areaModeNow），所以拖着时 Shift 有意思：屏幕上的 Shift 钮照它露着、写「加选」
     // （2026-12-11，Claude Opus 5.5；没写的时候手势一开钮就藏了，界面小部件当场松开 Shift，按着 Shift 起的框选拖到第二下就变回「换」）。
     shift: "加选",
-    frame(c, s) {
+    frame(c, raw) {
+      const s = pointedSample(raw);
       if (!drag) { c.hint(""); return clickCalls(c.reader, c.sceneGuid, c.layerPath, null, "replace"); }   // 点空处 = 清掉这一层的
       const last = path[path.length - 1];
       if (s.x !== last.x || s.y !== last.y) path.push({ x: s.x, y: s.y });

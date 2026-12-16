@@ -76,7 +76,7 @@ describe("屏上一点 → 盖着它的渲染像素的正中（第 4 刀）", ()
     for (const [w, h, dpr] of [[900, 700, 1], [901, 703, 1], [1133, 744, 2], [1280, 800, 1.5], [900, 640, 1.25]]) for (const spec of [fill(1 / dpr), fill(3), fill(5), fixed(160, 144, 1), fixed(256, 224, 7 / 6), { ...fill(4), ratio: { aspect: 4 / 3 }, shell: true }]) {
       const W = Math.floor(w * dpr), H = Math.floor(h * dpr), l = layoutScreen(spec, W, H, dpr), s = onPage(l, H, dpr), top = H - l.y - l.h;
       const one = (X: number, Y: number): void => {
-        const q = s.toScreen(X, Y), m = s.renderPixelCenter(q.x, q.y), back = s.toCanvas(m.x, m.y);
+        const q = s.toScreen(X, Y), m = s.viewport.cells.renderPixelCenter(q.x, q.y), back = s.toCanvas(m.x, m.y);
         // 1.25、1.5 倍时设备像素的坐标都是 1/4 的整数倍，小数里一位不差
         const c = Math.floor((X * dpr - l.x) / l.kx), r = Math.floor((Y * dpr - top) / l.ky);
         assert(Math.abs(back.x * dpr - (l.x + (c + 0.5) * l.kx)) < 1e-6 && Math.abs(back.y * dpr - (top + (r + 0.5) * l.ky)) < 1e-6, `${JSON.stringify(spec)} @ ${w}×${h}×${dpr}：(${X}, ${Y}) 该是第 ${c} 列 ${r} 行，交回 ${back.x * dpr}, ${back.y * dpr}`);

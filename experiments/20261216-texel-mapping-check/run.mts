@@ -61,7 +61,8 @@ async function packageOf(cam: { yaw: number; pitch: number }, pixel: number, mod
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [mod.mirror ? 0.5 : 0, 0, -0.5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: mod.mirror ? [0.8, 1, 1] : [1, 1, 1] } },
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
   ]);
-  d.runGesture([{ name: "probe.painting", args: {} } as never], { label: "p" });
+  const paintIt: readonly Parameters<typeof d.runGesture>[0][number][] = JSON.parse('[{ "name": "probe.painting", "args": {} }]');   // 测试自己登记、不在表里的命令
+  d.runGesture(paintIt, { label: "p" });
   const c = d.reader.table(ROOT, "corner")!, next = c.column("next"), fc = d.reader.table(ROOT, "face")!.column("corner"), uv = new Float64Array(2 * c.end);
   const R = (a: number, b: number, t: number): [number, number] => [20 + (a - 20) * Math.cos(t) - (b - 20) * Math.sin(t), 20 + (a - 20) * Math.sin(t) + (b - 20) * Math.cos(t)];
   const Q: [number, number][] = [[4, 4], [36, 4], [36, 36], [4, 36]];
