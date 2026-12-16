@@ -579,14 +579,15 @@ describe("膨胀 / 收缩：mesh.shrink_fatten 进自由建模的乱走", () => 
 // 绘制工单第 5 刀（2026-12-09，Claude Fable 5.2）：uv.* 进公共的随机乱走——和 mesh.* 混着走（刀、倒角、焊点会长出没有位置的面、把角上的 UV 夹在几个之间），
 //   每一下之后元婴的规矩、派生数据的名单照常对账。UV 系统只经 document.asset.set_attribute_values 写角上的一列。
 describe("绘制工单第 5 刀：uv.* 进公共随机走", () => {
-  it("6 组 × 150 下全绿；铺、取整都真做成过，没有密度、乱写的都被拒过", () => {
+  it("12 组 × 150 下全绿；铺、取整都真做成过，没有密度、乱写的都被拒过", () => {
     const make = (extra: readonly Registration[]): Document => userMaker(false, [], true)([...extra, MODIFIERS_REGISTRATION as Registration]);
-    const r = walkDocument({ make, seeds: walkSeeds([91, 92, 93, 94, 95, 96], 1), steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(14).fill(UV_ACTION)], calls: meshCall, opening: userOpening(false) });
-    eq(r.steps, walkSeeds([91, 92, 93, 94, 95, 96], 1).length * 150, "每组 150 下都走完");
+    const r = walkDocument({ make, seeds: walkSeeds([91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102], 1), steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(14).fill(UV_ACTION)], calls: meshCall, opening: userOpening(false) });
+    eq(r.steps, walkSeeds([91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102], 1).length * 150, "每组 150 下都走完");
     for (const k of ["auto_uv.unwrap_pack", "uv.snap"]) covered((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
     for (const k of ["uv.unwrap", "uv.pack", "uv.unwrap_pack", "auto_uv.pack"]) covered((UV_SEEN[k] ?? 0) >= 1, `${k} 真做成过：${J(UV_SEEN)}`);   // 第 15 刀：这两条走得少（只给没有 uv 的面、要有条目），做成过就够
     // 绘制工单第 29 刀：auto_uv.receive 要有条目、密度、点名的面有 uv 才做成，乱走里难得凑齐，只要求走到过（做成和被拒都算）；做成的情况在 test/paint-29-receive-repack.test.ts
     covered(Object.keys(UV_SEEN).some((k) => k.startsWith("auto_uv.receive")), `auto_uv.receive 走到过：${J(UV_SEEN)}`);
+    covered((UV_SEEN["uv.delete_uvs"] ?? 0) >= 1, `uv.delete_uvs 真做成过：${J(UV_SEEN)}`);   // 绘制返工工单第 10 刀：多了两条命令，组数加倍才走得够
     for (const k of ["auto_uv.unwrap_pack:uvPolicyNotAssigned", "auto_uv.unwrap_pack:uvPolicyManual", "auto_uv.unwrap_pack:noDensity", "auto_uv.unwrap_pack:faceNotFound"]) covered((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
     covered(Object.keys(UV_SEEN).some((k) => /^uv\.(unwrap|pack|unwrap_pack):uvColumnNotRight$/.test(k)), `UV 系统的原子拒过不在的列：${J(UV_SEEN)}`);   // 第 26 刀：列对不对是原子把的关
     console.log(`    uv.* 走到的：${J(UV_SEEN)}`);
