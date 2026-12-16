@@ -6,7 +6,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 export interface LastStepEditDoc {
     readonly gestureOpen: boolean;
     topHistoryStep(): number | null;
-    /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；一个字没变 = 原来那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
+    /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
     adjustLastGesture(step: number, commands: readonly ApiCall[]): number | null;
     lastComments(): readonly unknown[];
     /** 接一步新的（马后炮还没有那一步时用：按距离合并第一次什么都没并上）。 */

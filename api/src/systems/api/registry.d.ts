@@ -316,9 +316,9 @@ export declare class APIRegistry {
     commitGesture(): "committed" | "nothing";
     cancelGesture(): void;
     /** 把历史最上面那一步重新变成开着的手势（user 2026-12-07 批开给用户态：工具的底座「给上一步打数」用，UX 表第 103 件）。名字和文档的口一样。
-     *  打开了 = true：这一步照记下来的命令重跑过，样子和落定时一样；rollbackToMark(0) = 回到这一步的开头，之后照常 appendCommand / publishFrame。
+     *  打开了 = true：样子 = 这一步做之前，insertMark() = 0（手势工单，2026-12-15：元婴不留命令、不重跑；要落定时的样子 = 叫的人照自己留着的重跑一遍），之后照常 appendCommand / publishFrame。
      *  cancelGesture = 原来那一步原样回来（号不变）；commitGesture 交 "committed" = 新的一步顶替原来那一步（历史里不多一步），
-     *  交 "nothing" = 和原来一字不差或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
+     *  交 "nothing" = 一条都没跑或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
     reopenGesture(): boolean;
     /** 开一步、照先后跑、落定；中途抛了 = 取消这一步，原样往外抛。joinTopHistoryStep 被拒 = 交回 { refused }，一条都没跑。 */
     runGesture(commands: readonly ApiCall[], opts: {
@@ -329,9 +329,9 @@ export declare class APIRegistry {
         readonly label?: string;
         readonly joinTopHistoryStep?: false;
     }): unknown[];
-    /** 把最上面那一步换成这一串命令重做（马后炮用）。用文档现成的口拼：重新打开最上面那一步 → 退到开头 → 照新的一串跑 → 落定。
+    /** 把最上面那一步换成这一串命令重做（马后炮用）。用文档现成的口拼：重新打开最上面那一步（样子 = 它做之前）→ 照新的一串跑 → 落定。
      *  step 不是最上面那一步、有一步开着、最上面那一步打不开 = 抛。
-     *  新的一串跑出来和原来那一步一字不差 = 原来那一步原样回来，交回原来的 step；跑出来什么都没变 = 原来那一步原样留着，交回 null；
+     *  跑出来什么都没变 = 原来那一步原样留着，交回 null；
      *  成了 = 新的那一步顶替原来那一步（历史里不多一步），交回新的号。中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。 */
     adjustLastGesture(step: number, commands: readonly ApiCall[]): number | null;
     undo(): boolean;

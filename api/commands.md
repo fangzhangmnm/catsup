@@ -905,7 +905,7 @@ Separates points / edges / faces into dest's mesh the way Blender's Separate > S
 
 ### mesh.set_edge_marks
 
-Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), auxiliary (an edge that only exists to define a hole), hidden, uv_seam.
+Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it; smooth = the surface neither breaks nor ends here: between two faces no structure line, on an edge with one face no outline), auxiliary (an edge that only exists to define a hole), hidden, uv_seam.
 
 - 模块：mesh
 - 参数：

@@ -4,7 +4,8 @@
 //   · 按住刮过去的边都算（只收边；点、面不收），松手一次做完（一步撤销）。
 //   · 软化：两张面共面（二面角 < COPLANAR_DEG）= 溶掉这条边、两张面并成一张（mesh.dissolve）；二面角 ≤ 最大角度 = 只写平滑（mesh.set_edge_marks smooth，同时清 sharp；
 //     结构线没了、线框里还在，Blender 的习惯；平滑工单第 1 刀，user 12-14「先这个做」）；
-//     更尖的、不是正好两张面的边（边界边、三张面以上）= 不碰。
+//     只挨着一张面的边（开放边）= 写平滑，不看角度：轮廓线没了（屏幕和画风工单第 72 件，user 12-15；这把橡皮 = 擦掉这条线）。
+//     更尖的、三张面以上的、没有面的边 = 不碰。
 //   · 硬化（工具仪表盘上「动作」那一格选硬化）= 刮过的边全部标成棱（mesh.set_edge_marks sharp），不看角度。
 //   · 按住 Shift = 不管「动作」选的哪一档，刮过的边上 sharp、smooth 两样标记都清掉，回到自动（user 12-14：「橡皮的shift应该是回到3，然后想要1的话是仪表盘」）。auxiliary 不清。
 //   · 只收这一层自己的（别的部件上的、锁着的点到了不算），和删除、溶解两把橡皮同一条。
@@ -42,7 +43,7 @@ export function dihedralDeg(A: MeshView, e: number): number | null {
   return (acos(c) * 180) / Math.PI;
 }
 
-const KEYS: ToolKeys = { any: [{ keys: "点 / 刮过去", does: "柔化（共面的并成一张面）；「动作」选硬化 = 标成棱" }, { keys: "Shift 点 / 刮过去", does: "清掉标记，回到默认" }] };
+const KEYS: ToolKeys = { any: [{ keys: "点 / 刮过去", does: "柔化（共面的并成一张面，开放边不再画轮廓）；「动作」选硬化 = 标成棱" }, { keys: "Shift 点 / 刮过去", does: "清掉标记，回到默认" }] };
 
 const inLayer = (ctx: ToolCtx, h: { readonly locked?: boolean; readonly asset: string; readonly path: readonly string[] }): boolean =>
   !h.locked && h.asset === ctx.layer && h.path.length === ctx.layerPath.length && h.path.every((x, i) => x === ctx.layerPath[i]);
@@ -80,18 +81,20 @@ export const SOFT_ERASE_TOOL: ToolClass = {
           }
           if (harden) { c.hint(`标成棱 ${edges.length} 条`); return [{ name: "mesh.set_edge_marks", args: { asset: layer, edges, mark: "sharp", on: true } }]; }
           const A = meshViewOf(c.reader, layer) ?? A0;   // 底座每一帧先退回记号：读到的是这一下开头的样子
-          const flat: number[] = [], soft: number[] = [];
+          const flat: number[] = [], soft: number[] = [], open: number[] = [];
           let skipped = 0;
           for (const e of edges) {
-            const d = dihedralDeg(A, e);
-            if (d === null || d > maxDeg) skipped++;
+            const [a, b] = A.edgePoints(e), d = dihedralDeg(A, e);
+            if (A.facesOnPair(a, b).length === 1) open.push(e);
+            else if (d === null || d > maxDeg) skipped++;
             else if (d < COPLANAR_DEG) flat.push(e);
             else soft.push(e);
           }
           const calls: ApiCall[] = [];
-          if (soft.length) calls.push({ name: "mesh.set_edge_marks", args: { asset: layer, edges: soft, mark: "smooth", on: true } });
+          const smooth = sorted(new Set([...soft, ...open]));
+          if (smooth.length) calls.push({ name: "mesh.set_edge_marks", args: { asset: layer, edges: smooth, mark: "smooth", on: true } });
           if (flat.length) calls.push({ name: "mesh.dissolve", args: { asset: layer, edges: flat } });
-          c.hint(`柔化 ${soft.length} 条${flat.length ? `，共面的并面 ${flat.length} 条` : ""}${skipped ? `，${skipped} 条比 ${maxDeg}° 尖或者不在两张面之间，没碰` : ""}`);
+          c.hint(`柔化 ${soft.length} 条${open.length ? `，不画轮廓 ${open.length} 条（开放边）` : ""}${flat.length ? `，共面的并面 ${flat.length} 条` : ""}${skipped ? `，${skipped} 条比 ${maxDeg}° 尖或者不是一两张面的边，没碰` : ""}`);
           return calls.length ? calls : null;
         },
       };
