@@ -525,7 +525,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (!sec) secs.push(sec = { title, fields: [] });
       sec.fields.push({ group: DIALOG_GROUP, key: f.key, def: f.def, value: n.values[f.key]!, once: true });
     }
-    return { n: n.n, title: n.title, sections: [...secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), ...(n.swatches.length ? [{ id: "dialog:swatches", title: null, fields: [], items: [], note: null, swatches: n.swatches }] : [])], note: n.note,
+    const computed = n.computed.map((f): InteractionField => ({ group: DISCLOSURE_GROUP, key: f.key, def: f.def, value: f.value, readOnly: true }));   // 算出来给人看的几格：自己一节，排在参数下面
+    return { n: n.n, title: n.title, sections: [...secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), ...(computed.length ? [{ id: "dialog:computed", title: null, fields: computed, items: [], note: null }] : [])], note: n.note,
       confirm: { id: DIALOG_CONFIRM, label: "确定" }, cancel: { id: DIALOG_CANCEL, label: "取消" } };
   };
   /** 页面这一级递进来、要挂到文档那几项底下的（into = 那一项的 id）。 */

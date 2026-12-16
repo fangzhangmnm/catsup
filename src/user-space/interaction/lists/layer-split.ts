@@ -1,10 +1,11 @@
-// src/user-space/interaction/lists/layer-split.ts —— 图层行的「…」里的「按颜色拆开…」：弹窗里有哪几格、色块怎么写、换了值交哪条命令。
+// src/user-space/interaction/lists/layer-split.ts —— 图层行的「…」里的「按颜色拆开…」：弹窗里有哪几格、拆出来的颜色怎么写、换了值交哪条命令。
 // created 2026-12-15 by Claude Opus 5.5（绘制工单第 64 刀；功能照画画软件的「按颜色拆分图层」，界面照 ai-docs/20261215-ui-panel-conventions.md）。
 // 弹窗用现成的（../dialog.ts）：改一格 = 从原来的样子重拆，确定 = 一步，取消 = 像没做过。这里只有声明，不碰像素：
 //   挑哪几种代表色 = 绘制系统的读法 paintLayerColors；拆 = paint.split_layer_by_color；颜色叫什么 = 递进来的 ColorNaming（色表住 app 壳，交互不认识它）。
 // 新图层的名字就是色名（两种颜色同名 = 后一个加序号）；占得最多的在最底下。
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
-import type { EnumOption, NumberOption, Swatch } from "../../../controller/tool-options.ts";
+import type { EnumOption, NumberOption, PaletteOption } from "../../../controller/tool-options.ts";
+import { writePalette } from "../../../controller/palette-value.ts";
 import type { PaintLayerColor } from "../../../systems/paint/index.ts";
 import type { LastStepEdit } from "../../tools/tool.ts";
 
@@ -21,6 +22,7 @@ export const MOST_PARTS = 8;
 /** 上一次拆几个、用哪一套色名：这一份文档开着时记着，不进文件。 */
 export interface SplitChoices { count: number; set: string | null }
 
+const COLORS: PaletteOption = { kind: "palette", label: "拆出来的颜色" };
 /** 每种颜色的新图层叫什么：色名；重名的后一个加序号。 */
 function namesOf(colors: readonly PaintLayerColor[], name: (color: string) => string): string[] {
   const used = new Map<string, number>();
@@ -54,9 +56,9 @@ export function layerSplitEdit(d: {
       if (c.length < 2) throw new Error("只有一种颜色");
       return [{ name: "paint.split_layer_by_color", args: { asset: d.asset, semantic: d.semantic, layer: d.layer, parts: c.map((x, i) => ({ color: x.color, name: n[i]! })) } }];
     },
-    swatches(v): readonly Swatch[] {
+    computed(v) {
       const c = colors(Number(v.count)), n = names(c, String(v.set ?? "")), all = c.reduce((s, x) => s + x.texels, 0);
-      return c.map((x, i) => { const p = (100 * x.texels) / all; return { color: x.color, label: n[i]!, value: p < 1 ? "<1%" : `${Math.round(p)}%` }; });
+      return [{ key: "colors", def: COLORS, value: writePalette(c.map((x, i) => { const p = (100 * x.texels) / all; return { color: x.color, label: n[i]!, note: p < 1 ? "<1%" : `${Math.round(p)}%` }; })) }];
     },
   };
 }

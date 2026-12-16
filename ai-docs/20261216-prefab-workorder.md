@@ -1,6 +1,6 @@
 # UI 预制件工单：字段的输入预制块（五刀）
 
-> created 2026-12-16 by Claude Fable 5.2（设计会话，没施工）。as-of v0.23.222（第 1–3 刀做了）。
+> created 2026-12-16 by Claude Fable 5.2（设计会话，没施工）。as-of v0.23.223（第 1–4 刀做了）。
 > 这张刀表叫「UI 预制件」（user 2026-12-16 定名；之前写「预制块工单」）。一块一块的那个东西照旧叫预制块。
 > 谈的经过和原话 = `talks/20261215-ui-prefab-interface.md`。
 > 范围（user 12-15）：只定 UI 元件的接口形状。不碰编辑器、数据契约；inspector、自定义 property 不在这张工单里，这张工单只保证以后接得住。
@@ -135,3 +135,12 @@ interface FieldControlHost<Value> {
 - **行为变了的两处**：只是换一个点着的点或者色标，不再重跑一遍命令；曲线弹窗里换通道再换回来，点着的那个点不留（每个通道是各自的一格，换走就收掉了）。
 - **看到的、没动的一处**：两个色标的位置完全重合时，「翻转」之后点着的会换成重合的另一个（界面零件库 `flipRamp` 只按位置排，位置一样的不调换先后）。取色面板跟编辑器一致。
 - 跑了：类型检查；全套一次，1233 过、0 红；无头截图脚本 `probe-paint-curves-shot`（加了越过邻居、翻转、删掉、取消再开这几段）、`probe-field-drag-shot`、`probe-paint-split-shot` 走通。在分支 `ui-prefab-3` 上。没测到的：真的手指和笔。
+
+## 八、第 4 刀做出来的样子（2026-12-16，Claude Opus 5.5，v0.23.223）
+
+- **数据类型「色板」** = `kind: "palette"`（`PaletteOption`，和文字一样不是工具选项、不进配置）。值 = 一串字，JSON 的 `[{ color, label, note }]`，读写 = `src/controller/palette-value.ts`。接口上一格的值照旧只有字符串、数、真假三种。
+- **预制块「一排色块」** = `src/app/ui/field-controls/color-chips.ts`（表里的名字 `color_chips`），占满一块，从不交值。值的样子不对 = 抛，不画成空的。
+- **弹窗的声明** = `LastStepEdit.computed(values)`，交回几格（键、声明、值）；交互内核把它们排在参数下面自己的一节（`dialog:computed`），组写现成的 `DISCLOSURE_GROUP`、带 `readOnly`，所以 `set` 收不进来。
+- **拿掉的**：`Swatch` 类型、`DialogNow.swatches`、`InteractionSection.swatches`、`dialog:swatches`、`section-pane.ts` 里的专用画法。交互接口里没有 `swatches`。
+- **工单没写到、动了的一处**：宿主的 `marks: false`（窗里用）原来把只读也一起关掉，窗里的格写了 `readOnly` 不起作用。改名 `hollow`，只管画不画空心；只读在哪个容器里都算数。在这之前窗里没有只读的格，别处样子不变。
+- 跑了：类型检查；全套一次（1231 过、2 红：`field-drag` 里两条宿主测试的假元素没有 `classList`，原来靠 `marks: false` 跳过了；补了假元素、加了一条「只读交不出值」，和 `paint-64-split` 一起单跑 15 过，程序没再改）；截图脚本 `probe-paint-split-shot`（弹窗的几张和改之前逐像素相同）、`probe-paint-curves-shot`、`probe-field-drag-shot` 走通。在分支 `ui-prefab-4` 上。不改样子和手感，只合进本地 main，没推开发版。

@@ -3,7 +3,7 @@
 //   ① 照（范围、配置组、键）留着挂上的预制块：同一格再要 = 只 update，不重建——正在拖的滑条、打到一半的字、键盘的焦点都留得住。
 //      容器重画时只要不把这一格的元素从页面上挪走（挪一下节点 = 浏览器放掉指针捕获和焦点），拖和打字就不断。
 //   ② 手还没松的那几下，一帧最多交一次；定了的那一下当场交。
-//   ③ 只读、空心的样子（.read-only、.once）；只读时点和键到不了里面。容器说了 marks: false = 这个容器不画这两样。
+//   ③ 只读、空心的样子（.read-only、.once）；只读时点和键到不了里面。只读在哪个容器里都算数；容器说了 hollow: false = 这个容器不画空心。
 //   ④ 一轮画完 sweep()：这一轮没要过的收掉。
 //   ⑥ 「点着的那一部分换了」（editPart 的 follow）等这一下的值交出去再说：拖着色标越过邻居时，路径里的号说的是新的值。
 //   ⑤ 交过「手还没松」的，一定再交一次「定了」（值和上一次一样也交；这一格半路被收掉也交）。交完等两帧照外面的值再画一次：
@@ -20,8 +20,8 @@ export interface FieldHostDeps {
   set(f: HostField, value: OptionValue, changing: boolean): void;
   /** follow = 不开取色面板，本来就指着这一格的才跟过去；path = null 只和它一起来（合同 editPart）。 */
   editPart(f: HostField, path: readonly (string | number)[] | null, follow: boolean): void;
-  /** false = 不画只读、空心。 */
-  readonly marks?: boolean;
+  /** false = 不画空心。 */
+  readonly hollow?: boolean;
 }
 export interface FieldHost {
   /** 这一格的元素。choice = 容器换的那一块（不给 = 声明点名的，再没有 = 这种数据类型默认的）；scope = 同一个（配置组、键）在这个容器里出现几处时分开它们。 */
@@ -39,7 +39,7 @@ interface Cell { readonly id: string; f: HostField; readonly control: FieldContr
 const BLOCKED = ["click", "pointerdown", "mousedown", "keydown"] as const;
 
 export function createFieldHost(deps: FieldHostDeps): FieldHost {
-  const cells = new Map<string, Cell>(), marks = deps.marks !== false;
+  const cells = new Map<string, Cell>(), hollow = deps.hollow !== false;
   const idOf = (f: HostField, scope = ""): string => `${scope}\u0000${f.group}\u0000${f.key}`;
   const send = (c: Cell, value: OptionValue, changing: boolean): void => {
     const closing = !changing && c.changing;
@@ -50,10 +50,9 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
   const flush = (c: Cell): void => { if (c.frame) cancelAnimationFrame(c.frame); c.frame = 0; const v = c.waiting; c.waiting = undefined; if (v !== undefined) send(c, v, true); tellFollow(c); };
   const tellFollow = (c: Cell): void => { const w = c.follow; if (!w || c.frame || cells.get(c.id) !== c) return; c.follow = null; deps.editPart(c.f, w.path, true); };
   const paint = (c: Cell): void => {
-    c.mounted.update(c.f.def as never, c.f.value, { label: c.f.def.label, readOnly: c.readOnly, once: marks && !!c.f.once, choice: c.choice });
-    if (!marks) return;
+    c.mounted.update(c.f.def as never, c.f.value, { label: c.f.def.label, readOnly: c.readOnly, once: hollow && !!c.f.once, choice: c.choice });
     const el = c.mounted.el;
-    el.classList.toggle("once", !!c.f.once); el.classList.toggle("read-only", c.readOnly);
+    el.classList.toggle("once", hollow && !!c.f.once); el.classList.toggle("read-only", c.readOnly);
     if (c.readOnly) el.setAttribute("aria-readonly", "true"); else el.removeAttribute("aria-readonly");
     const inner = [...el.querySelectorAll<HTMLElement>("button, input, select"), ...(el.matches("button, input, select") ? [el] : [])];
     for (const x of inner) {
@@ -85,7 +84,7 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
     c.mounted.dispose(); cells.delete(id);
     if (c.changing) { c.changing = false; deps.set(c.f, c.sent, false); }
   };
-  const put = (c: Cell, f: HostField, choice: ControlChoice): void => { c.f = f; c.choice = choice; c.used = true; c.sent = f.value; c.readOnly = marks && !!f.readOnly; paint(c); };
+  const put = (c: Cell, f: HostField, choice: ControlChoice): void => { c.f = f; c.choice = choice; c.used = true; c.sent = f.value; c.readOnly = !!f.readOnly; paint(c); };
   return {
     cell(f, choice, scope) {
       const id = idOf(f, scope), want = deps.control(f.def, choice);

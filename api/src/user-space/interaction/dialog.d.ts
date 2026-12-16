@@ -1,6 +1,6 @@
 import type { ApiCall } from "../../systems/api/index.ts";
-import type { OptionValue, Swatch } from "../../controller/tool-options.ts";
-import type { LastStepEdit } from "../tools/tool.ts";
+import type { OptionValue } from "../../controller/tool-options.ts";
+import type { ComputedField, LastStepEdit } from "../tools/tool.ts";
 /** 弹窗用到的文档的口（都是文档现成的手势的口）。 */
 export interface DialogDoc {
     readonly gestureOpen: boolean;
@@ -21,8 +21,8 @@ export interface DialogNow {
     readonly values: Readonly<Record<string, OptionValue>>;
     /** 照现在这组值做不成时的一句为什么；做得成 = null。 */
     readonly note: string | null;
-    /** 几格下面的一排色块；声明没写 = 空。 */
-    readonly swatches: readonly Swatch[];
+    /** 照现在这组值算出来、只给人看的几格；声明没写 = 空。 */
+    readonly computed: readonly ComputedField[];
 }
 export interface DialogModule {
     /** 现在的样子；没开 = null。 */

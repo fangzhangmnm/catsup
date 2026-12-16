@@ -6,7 +6,7 @@
 //   · 一行 = 样式表的 --row-h，行和行之间不另加空（和层级的行一样）；标签一列、控件一列，列宽照这一节最长的标签；控件框 = --field-h。样式 = styles.css「窗格」那一段。
 //   · 开关 = 勾选框一行；排成一排的节（inline）里 = 一颗亮 / 灭的钮。只露图标的下拉自己不带标签，这里补。
 //   · 一节的标题行有三种：能折的（fold，折没折归交互那一侧）、块（blocks：照 Unity 的 Inspector，折没折这里记着）、一行小标题。
-//   · 比一行高的一格（曲线、色带；绘制工单第 76 刀）= 占满标签和控件两列，高度照它自己。
+//   · 比一行高的一格（曲线、色带、一排色块）= 占满标签和控件两列，高度照它自己。
 //   · 每一格 = 一块预制块，经宿主挂（UI 预制件工单第 1 刀，2026-12-16 Claude Fable 5.2；src/app/ui/field-control.ts）：值变了只更新挂着的那一块，不重建。
 //     一节的样子（哪几格、标题、钮、选择器……）没变 = 这一节的元素原样留着；变了 = 只重搭这一节，挂着的预制块搬进新搭的里面。
 //     所以正在打字的框、正在拖的滑条和曲线、键盘的焦点都留得住，不用等、不用找回。一节的说明（note）只换字。
@@ -29,8 +29,8 @@ export interface SectionPane {
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const button = (cls: string): HTMLButtonElement => { const b = el("button", cls); b.type = "button"; return b; };
 
-/** 这个模块的宿主：改一格、取色面板指着哪一格都交给现在的 SectionHost。窗里不画空心和只读（marks: false，和以前一样）。 */
-const hostFor = (to: () => SectionHost | null): FieldHost => fieldHost({ marks: false,
+/** 这个模块的宿主：改一格、取色面板指着哪一格都交给现在的 SectionHost。窗里不画空心（hollow: false）。 */
+const hostFor = (to: () => SectionHost | null): FieldHost => fieldHost({ hollow: false,
   set: (f, v, changing) => to()?.set(f.group, f.key, v, changing),
   editPart: (f, path, follow) => { const h = to(); if (h) pointColorPanel(h, f, path, follow); } });
 /** 窗里一格用哪一块：开关 = 勾选框（排成一排的节里 = 一颗钮）；数值带归零钮。 */
@@ -159,11 +159,6 @@ export function createSectionPane(o: { readonly blocks?: true } = {}): SectionPa
       if (picker) { picker.classList.add("inspector-row"); body.append(picker); }
       for (const f of s.fields) body.append(fieldRow(cells, f, true));
       sec.append(body);
-    }
-    if (s.swatches) {   // 一排色块：颜色、数、名字（放不下就换行）
-      const row = el("div", "chip-row");
-      for (const w of s.swatches) { const c = el("span", "color-chip"), chip = el("i", "color-chip-color"); chip.style.background = w.color; c.title = `${w.label} ${w.color} ${w.value}`; c.append(chip, el("span", "color-chip-value", w.value), el("span", "color-chip-name", w.label)); row.append(c); }
-      sec.append(row);
     }
     note();
     if (s.items.length) { const r = el("div", "object-items"); r.append(...s.items.map((it) => itemButton(it, host))); sec.append(r); }

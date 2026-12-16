@@ -32,7 +32,7 @@
 //     「改名可以收到...里面吧」「眼睛和锁能不能合租一个图标」→「甲 + 页头三选一 + 划过去批量改 + Alt+点眼睛 solo。tentative，做」）。
 //   ListRow.drawer（清单的一行下面的抽屉：几格字段，图层页的不透明度；改一格 = set(LIST_GROUP, 那一格的 key, 值)；绘制工单第 33 刀之后，2026-12-14；
 //     同一天先做过 ListDisplay.fields = 页头下面的字段，user：「不透明度之类的东西能不能是点开图层之后的抽屉」，换成了这个）。
-import type { FieldDef, OptionValue, Swatch } from "../../controller/tool-options.ts";
+import type { FieldDef, OptionValue } from "../../controller/tool-options.ts";
 import type { PartPath } from "../../controller/field-parts.ts";
 
 /** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
@@ -413,8 +413,6 @@ export interface InteractionSection {
   readonly note: string | null;
   /** 那一句小字画成提醒的颜色。 */
   readonly warn?: true;
-  /** 几格下面的一排色块（绘制工单第 64 刀）：只看，点了没有事。不写 = 没有。 */
-  readonly swatches?: readonly Swatch[];
   /** 块（照 Unity 的 Inspector：一节 = 一个块，2026-12-10 user「按照一个json块编辑器的思路做」）标题行上的启用开关（修改器的「开着」）：画成勾选框，改了照常 set(那一格的 group, key, 值)。不写 = 没有。 */
   readonly toggle?: InteractionField;
   /** 块标题行最右边「⋯」里的动作（修改器的应用、拿掉；user 12-10「应用」「拿掉」收进「⋯」）：点了 = act(id)。不写 = 没有「⋯」。 */

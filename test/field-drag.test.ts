@@ -126,12 +126,16 @@ describe("UI 预制件工单第 2 刀：宿主一定交「定了」", () => {
     const frames: (() => void)[] = [], g = globalThis as unknown as Record<string, unknown>, old = [g.requestAnimationFrame, g.cancelAnimationFrame];
     g.requestAnimationFrame = (f: () => void) => frames.push(f); g.cancelAnimationFrame = (n: number) => { frames[n - 1] = () => {}; };
     let hand!: FieldControlHost; const shown: unknown[] = [], sent: string[] = [];
-    const el = { addEventListener() {} } as unknown as HTMLElement;
+    const el = { addEventListener() {}, setAttribute() {}, removeAttribute() {}, classList: { toggle() {} }, querySelectorAll: () => [], matches: () => false } as unknown as HTMLElement;
     const control = { name: "x", kind: "number", layout: "row", labeled: true, mount: (h: FieldControlHost) => { hand = h; return { el, update: (_d: unknown, v: unknown) => { shown.push(v); }, dispose() {} }; } } as unknown as FieldControl;
-    const h = createFieldHost({ control: () => ({ control, choice: { name: "x" } }), set: (_f, v, c) => { sent.push(`${v}${c ? "…" : "."}`); }, editPart() {}, marks: false });
+    const h = createFieldHost({ control: () => ({ control, choice: { name: "x" } }), set: (_f, v, c) => { sent.push(`${v}${c ? "…" : "."}`); }, editPart() {}, hollow: false });
     h.cell(FIELD);
     return { h, hand, shown, sent, frame: () => { const n = frames.length; for (let i = 0; i < n; i++) { const f = frames[i]; frames[i] = () => {}; f(); } }, done: () => { [g.requestAnimationFrame, g.cancelAnimationFrame] = old; } };
   }
+  it("只读的格：容器不画空心也一样，交不出值（第 4 刀）", () => {
+    const t = host();
+    try { t.h.cell({ ...FIELD, readOnly: true }); t.hand.emit(3, false); t.hand.emit(4, true); t.frame(); eq(t.sent.join(), ""); } finally { t.done(); }
+  });
   it("值和上一次一样也交；没拖过、值没变 = 不交；交完照外面的值再画一次", () => {
     const t = host();
     try {

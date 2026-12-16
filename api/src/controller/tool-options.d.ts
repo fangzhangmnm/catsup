@@ -147,8 +147,14 @@ export interface TextOption {
     /** 空着时框里淡色的字。 */
     readonly placeholder?: string;
 }
-/** 界面上的一格的声明：工具选项的三种，加文字。 */
-export type FieldDef = OptionDef | TextOption;
+/** 色板（UI 预制件工单第 4 刀，2026-12-16）：一串颜色，各带名字和一小段字；值 = 一串字，写法和读法在 ./palette-value.ts。只给人看，没有哪一块预制块改它。
+ *  和文字一样不是工具选项：不进配置、不在 OptionDef 里。 */
+export interface PaletteOption {
+    readonly kind: "palette";
+    readonly label: string;
+}
+/** 界面上的一格的声明：工具选项的几种，加文字、色板。 */
+export type FieldDef = OptionDef | TextOption | PaletteOption;
 export type OptionTable = Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 type ValueOf<D> = D extends EnumOption ? D["values"][number]["id"] : D extends NumberOption ? number : D extends BoolOption ? boolean : D extends ColorOption ? string : never;
 /** 持久化接缝（device scope 用）：同步 get / set，与 app 的 device-kv 同形。 */
@@ -3089,12 +3095,6 @@ export declare const TOOL_OPTIONS: {
 };
 export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
 export type OptionValue = string | number | boolean;
-/** 一块颜色：颜色（"#rrggbb"）、叫什么、旁边写的一个数（占比）。 */
-export interface Swatch {
-    readonly color: string;
-    readonly label: string;
-    readonly value: string;
-}
 /** 这把工具的这个选项存在哪个配置组：共用的 = share 的名字，不然 = 工具自己。表里没有 = null。 */
 export declare function optionGroup(tool: string, key: string): string | null;
 /** 这把工具的这个选项在它那个配置组里的键名（存进文件的名字）：声明里写了 stored = 那一个，不然 = 表里的键。表里没有 = null。 */

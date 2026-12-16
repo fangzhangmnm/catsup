@@ -18,8 +18,8 @@ export interface FieldHostDeps {
     set(f: HostField, value: OptionValue, changing: boolean): void;
     /** follow = 不开取色面板，本来就指着这一格的才跟过去；path = null 只和它一起来（合同 editPart）。 */
     editPart(f: HostField, path: readonly (string | number)[] | null, follow: boolean): void;
-    /** false = 不画只读、空心。 */
-    readonly marks?: boolean;
+    /** false = 不画空心。 */
+    readonly hollow?: boolean;
 }
 export interface FieldHost {
     /** 这一格的元素。choice = 容器换的那一块（不给 = 声明点名的，再没有 = 这种数据类型默认的）；scope = 同一个（配置组、键）在这个容器里出现几处时分开它们。 */

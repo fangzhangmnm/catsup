@@ -33,7 +33,7 @@ import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 import type { FaceRange } from "./face-region.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
-import type { OptionDef, OptionValue, Swatch } from "../../controller/tool-options.ts";
+import type { FieldDef, OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -366,6 +366,8 @@ export interface ToolGesture {
    *  改参数的规矩不在底座：底座只把「落定的这一步 + 这一份」放进 state.lastStepEdit，交互内核转交马后炮模块（src/user-space/interaction/last-step-edit.ts；UX 表第 43 件）。 */
   lastStepEdit?(ctx: ToolCtx): LastStepEdit | null;
 }
+/** 照参数现在的值算出来的一格：声明和值一起交。 */
+export interface ComputedField { readonly key: string; readonly def: FieldDef; readonly value: OptionValue }
 /** 马后炮的一份：这一步的名字、能改的参数（带键名，键 = values 的键）、现在的值、换参数之后交哪串调用。
  *  参数的声明和工具选项同一种（OptionDef）：pinned: "bar" = 折叠时也露在条上（没有一个标 = 露第一个）；section = 「…」里归哪一节；先后 = fields 的先后（UX 表第 43 件）。 */
 export interface LastStepEdit {
@@ -380,6 +382,6 @@ export interface LastStepEdit {
   /** 这一步做了什么的一句（写在马后炮上；2026-12-07，user：「能预览看见有多少个点被合并在马中炮吗……这里太不透明了」）：
    *  said = 刚跑的那一串命令说的话（代号 + 各自带的几栏）；落定时、每改一次值之后各问一次。没有可说的 = null；不写这个口 = 不写。 */
   note?(said: readonly { readonly code: string }[]): string | null;
-  /** 几格参数下面的一排色块（绘制工单第 64 刀：按颜色拆图层要先看拆出哪几种颜色、各占多少）。只有弹窗画它；每改一次值问一次。不写 = 没有。 */
-  swatches?(values: Readonly<Record<string, OptionValue>>): readonly Swatch[];
+  /** 照现在的值算出来、只给人看的几格（按颜色拆图层：拆出哪几种颜色、各占多少）。画在参数下面，只读，键不许和参数的重。只有弹窗画它；每改一次值问一次。不写 = 没有。 */
+  computed?(values: Readonly<Record<string, OptionValue>>): readonly ComputedField[];
 }

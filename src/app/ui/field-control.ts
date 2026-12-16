@@ -18,6 +18,7 @@ import { checkbox, iconToggle, toggle } from "./field-controls/toggles.ts";
 import { swatch } from "./field-controls/swatch.ts";
 import { text } from "./field-controls/text.ts";
 import { curve, ramp } from "./field-controls/curve-ramp.ts";
+import { colorChips } from "./field-controls/color-chips.ts";
 
 export type { ControlChoice, ControlOverride, FieldControl } from "./field-controls/contract.ts";
 export { placeChildren, type FieldHost, type HostField } from "./field-controls/host.ts";
@@ -36,9 +37,10 @@ export const FIELD_CONTROLS: readonly FieldControl[] = [
   text,         // 文字：一个框（默认）
   curve,        // 曲线：曲线编辑器（默认）
   ramp,         // 色带：色带编辑器（默认）
+  colorChips,   // 色板：一排色块，只看（默认）
 ] as FieldControl[];
 /** 每种数据类型默认的那一块。 */
-export const DEFAULT_CONTROL: Readonly<Record<FieldDef["kind"], string>> = { number: "stepper", enum: "select", bool: "toggle", color: "swatch", text: "text", curve: "curve", ramp: "ramp" };
+export const DEFAULT_CONTROL: Readonly<Record<FieldDef["kind"], string>> = { number: "stepper", enum: "select", bool: "toggle", color: "swatch", text: "text", curve: "curve", ramp: "ramp", palette: "color_chips" };
 const BY_NAME = new Map(FIELD_CONTROLS.map((c) => [c.name, c]));
 
 /** 这一格用哪一块、带哪些参数。点名的那一块不在表里、或者改的不是这种数据类型 = 抛（声明写错了）。 */

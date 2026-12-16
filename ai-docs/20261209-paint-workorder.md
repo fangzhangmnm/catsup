@@ -1768,7 +1768,7 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **画的包装多一种改法 `layer_split` 和一个读法 `layerColors`**：算法 = 画画内核的 `clusterColors`、`partitionByNearest`（白名单加了这两个名字）和图层树的 `explodeLeaf`。每个不是空白的 texel 整个归最近的颜色，RGBA 一个字节不改，所以几层叠回去和原来那一层逐字节一样，合成的图不变；看不看得见、不透明度、混合模式照抄原来的。
   - 和画画软件不一样的两处：取样前先把空白的 texel 去掉（展开图大半是空的，不去掉的话取样会浪费在空白上）；占比是把每个 texel 都数过的，不是取样估的，所以弹窗里看到几块就拆出几层。
   - 一个图块一个图块地分，不为每种颜色各拿一整张画布。
-- **一排色块**（做完披露）：`InteractionSection` 多可以省的 `swatches`，画法在共用的 `section-pane.ts`；弹窗的声明（`LastStepEdit`）多可以省的 `swatches(values)`，只有弹窗画它。色块只看，点了没有事。
+- **一排色块**（做完披露）：`InteractionSection` 多可以省的 `swatches`，画法在共用的 `section-pane.ts`；弹窗的声明（`LastStepEdit`）多可以省的 `swatches(values)`，只有弹窗画它。色块只看，点了没有事。〔2026-12-16，UI 预制件工单第 4 刀：这两个 `swatches` 没了，换成 `computed(values)` 交一格只读的色板字段，画法 = 预制块 `color-chips.ts`。〕
 - **色名从哪来**：交互内核多一个可以省的口 `colorNaming`，总接线递 `src/app/ui/color-wheel.ts` 的 `colorNaming()`（和取色面板同一份色表）。
 - **要知道的**：原来那个图层如果被上面的剪贴蒙版图层剪着，拆完之后只剪着最上面的一个，画面会变。三维现在建不出剪贴蒙版，只有从别的程序来的 ORA 里会有；画画软件的按颜色拆分是同一个行为。
 - **跑的档**：类型检查 + `npm test` 全套 1206 过 0 红 8 待办（含红线守卫、画画内核那一套 713），在分支 `paint-64-split` 接在 v0.23.213（`39c59434`）上、升号之前的内容上；新测试 `test/paint-64-split.test.ts`（5 条，对照 = 叠回去逐字节比、拿笨办法重算归哪一种）；无头浏览器点过一遍（`node scripts/probe-paint-split-shot.mjs <输出文件夹>`）。iPad 上没跑。
