@@ -89,7 +89,7 @@ describe("绘制工单第 63 刀：调色", () => {
     refused({ name: "paint.color_balance", args: { asset: ROOT, layer: 9999 } }, "layerNotFound");
     eq(differences(s.pixels(s.bottom).px, before), 0);
   });
-  it("同一步里先填再调：开着的一笔先落进图层，调的是填过的样子", () => {
+  it("同一步里先填再调：调的是填过的样子", () => {
     const s = scene();
     s.api.runGesture([
       { name: "paint.fill", args: { asset: ROOT, layer: s.bottom, faces: Int32Array.of(3), color: [0.9, 0.2, 0.2] } },

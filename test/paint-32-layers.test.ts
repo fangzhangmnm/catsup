@@ -4,7 +4,7 @@
 //   · paint.stroke 不给 layer = 落在最上面的一层。
 //   · 换先后：两层在同一处各画一笔不透明的，中间那个 texel 的颜色 = 上面那一层的；换回去 = 逐字节一样。
 //   · 每条命令 = 历史里一步；撤到头 = 开头，重做到头 = 做完那一刻（逐字节、图层的单子一样，id 不变）。
-//   · 同一步里先后落在两个图层的两条 paint.stroke 不续成一笔；同一层的照旧续。
+//   · 同一步里先后落在两个图层的两条 paint.stroke = 两笔，各落各的。
 //   · 存了再开：图层的名字、先后、看不看得见、不透明度、像素都在。
 //   · 做不了的说一句：只剩一层时删、不是这张 image 的图层、名字是空的。
 import "../src/paint/kernel/test/kernel-shim.mjs";
@@ -153,7 +153,7 @@ describe("绘制工单第 32 刀：一张 image 里的图层", () => {
     same(pictureOf(s.d).rgba, after, "重做到头");
     eq(listOf(s.d), listAfter, "重做到头：图层的单子");
   });
-  it("同一步里先后落在两个图层的两条 paint.stroke 不续成一笔；取消 = 回到开头", () => {
+  it("同一步里先后落在两个图层的两条 paint.stroke = 两笔，各落各的；取消 = 回到开头", () => {
     const { s: want } = twoLayers();
     const s = scene(), red = tipsAt(middleOf(s.d, 0).at, 0.2), blue = tipsAt(middleOf(s.d, 2).at, 0.2), line = layersOf(s.d)[0].id;
     run(s, { name: "paint.set_layer", args: { asset: ROOT, layer: line, name: "线稿" } });

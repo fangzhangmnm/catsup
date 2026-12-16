@@ -52,21 +52,18 @@ if (mode === "frame") {
       for (let i = 0; i < n; i++) { const c = Math.cos((from + i) * turn), w = Math.sin((from + i) * turn); t.set([...onSurface([0.5 + ax * c - ay * w, 0.5 + ax * w + ay * c, a[2]]), radius, 0.7], i * STRIDE); }
       return t;
     };
-    const call = (t: Float64Array) => ({ name: "paint.stroke", args: { asset: A, tips: t, brush: { color: [1, 0, 0], hardness: 0.3, accumulate: "max" } } });
+    const call = (t: Float64Array, more: { unfinished?: true; tail?: Float64Array }) => ({ name: "paint.stroke", args: { asset: A, tips: t, ...more, brush: { color: [1, 0, 0], hardness: 0.3, accumulate: "max" } } });
     const ms: number[] = [];
     let texels = 0;
     s.api.beginGesture("画");
-    let mark = s.api.insertMark();
     for (let k = 0; k < FRAMES; k++) {
-      const keep = call(tips(2, 2 * k)), tail = call(tips(2, 2 * k + 2)), t0 = performance.now();
-      s.api.rollbackToMark(mark);   // 退掉上一帧的尾巴
-      texels = s.api.appendCall(keep).cells;
-      mark = s.api.insertMark();
-      s.api.appendCall(tail);
+      const frame = call(tips(2, 2 * k), { unfinished: true, tail: tips(2, 2 * k + 2) }), t0 = performance.now();
+      texels = s.api.appendCall(frame).cells;
       const t = performance.now() - t0;
       if (k >= WARM) ms.push(t);
     }
     ms.sort((x, y) => x - y);
+    s.api.appendCall(call(new Float64Array(0), {}));   // 收笔
     s.api.commitGesture();
     const pic = picture(s.d);
     console.log(`半径 ${String(Math.round(radius * DENSITY)).padStart(3)} texel · paint.stroke 交回 ${String(texels).padStart(6)} 个 · 一帧中位 ${ms[ms.length >> 1].toFixed(1).padStart(6)} ms（最快 ${ms[0].toFixed(1)}，最慢 ${ms[ms.length - 1].toFixed(1)}）· ${s.owners.polygons.length} 张 face、画布 ${pic.width} × ${pic.height}`);

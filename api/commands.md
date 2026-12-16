@@ -18,7 +18,7 @@ API 总的号：2.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 2.10.0（系统层）
+- `paint` 3.0.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1215,7 +1215,7 @@ What the paint system declares for faces that arrived in another definition (cal
 
 ### paint.fill
 
-Fills every texel of the given faces with one opaque color, in one layer of the image of one entry of image_mapping. Faces that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Mirrored and subdivided faces that come from a given face are filled with it. Texels of other faces are not touched. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { texels: how many texels were filled }.
+Fills every texel of the given faces with one opaque color, in one layer of the image of one entry of image_mapping. Faces that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Mirrored and subdivided faces that come from a given face are filled with it. Texels of other faces are not touched. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, the image is not unfolded yet, or a stroke is open in the layer. Returns { texels: how many texels were filled }.
 
 - 模块：paint
 - 参数：
@@ -1342,14 +1342,16 @@ Splits one layer of the image of one entry of image_mapping into one layer per c
 
 ### paint.stroke
 
-One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Several paint.stroke in one step on the same image, in the same layer, with the same brush continue one stroke: the result is the same as one paint.stroke with their tips joined in order (going over the same place again within the step does not build up beyond what accumulate says); the stroke lands in the image when the step ends, or when a paint.stroke with another brush or another layer comes. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels got paint }.
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels this stroke has put paint on so far, tail included }.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `layer`（可省）：number — The layer of the image the stroke lands in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.
-  - `tips`（必有）：numbers<f64> — The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1).
+  - `tips`（必有）：numbers<f64>（可以空） — The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1). Empty = nothing new (a call that only changes the tail, or only ends the stroke).
+  - `unfinished`（可省）：boolean — true = more of this stroke follows in a later call. Default: false (the stroke ends here and lands in the layer).
+  - `tail`（可省）：numbers<f64>（可以空） — Tips after the given ones that may still change, laid out like tips: shown now, replaced by the next call, never landed. Only together with unfinished: true.
   - `brush`（必有）：record { color, hardness, accumulate, erase?, pixel? } — The brush.
     - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.
     - `hardness`（必有）：number — 0 to 1: how much of the radius is the hard core.

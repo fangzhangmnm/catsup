@@ -76,7 +76,7 @@ export function apiProblems(before: string, after: string): string[] {
     }
     for (const [name, n] of b.commands) if (n.module === prefix && !a.commands.has(name)) { needs = worse(needs, "minor"); why.push(`${name} is new`); }
     if (!bumpDone(was, now, needs)) out.push(`module ${prefix} needs a ${needs} bump (${why.join("; ")})`);
-    if (majorRaised(was, now)) { const lost = withoutApiDestination(prefix, now.major, gone, API_NAME_CHANGES); if (lost.length) out.push(`module ${prefix} went up a major: ${lost.join(", ")} need a row in API_NAME_CHANGES (src/backward-compatibility/api-surface.ts)`); }
+    if (majorRaised(was, now)) { const lost = withoutApiDestination(prefix, was.major, now.major, gone, API_NAME_CHANGES); if (lost.length) out.push(`module ${prefix} went up a major: ${lost.join(", ")} need a row in API_NAME_CHANGES (src/backward-compatibility/api-surface.ts)`); }
   }
   for (const prefix of b.modules.keys()) if (!a.modules.has(prefix)) { apiNeeds = worse(apiNeeds, "minor"); out.push(`module ${prefix} is new: the API version must go up a minor`); }
   if (bumpDone(a.api, b.api, apiNeeds)) return out.filter((l) => !/the API version must go up/.test(l));

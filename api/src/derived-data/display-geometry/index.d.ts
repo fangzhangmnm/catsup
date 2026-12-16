@@ -60,6 +60,9 @@ export interface DisplayGeometry {
     readonly imageMapping: readonly DisplayImageRow[];
     /** 上面写到的每一列（列名 → 每个三角形顶点的 UV 坐标，2，单精度；单位和原点是那一行自己说的；NaN = 这个角没有位置）。几行写同一列 = 只带一份。 */
     readonly uvs: Readonly<Record<string, DisplayAttribute>>;
+    /** uvs 里每一列各一份：这个顶点的三角形在这一列上占着哪些 texel（4，含两头的整数：X0、Y0、X1、Y1；三个顶点写一样的）。没有位置的面 = 0。
+     *  怎么算、里面一点取哪一格 = 小库 src/utilities/texel-range（texel 的映射第 1 刀，2026-12-16）。 */
+    readonly uvTexels: Readonly<Record<string, DisplayAttribute>>;
 }
 /** image_mapping 读出来的一行。 */
 export interface DisplayImageRow {

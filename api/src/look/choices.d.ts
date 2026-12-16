@@ -47,4 +47,11 @@ export declare function blockChoiceOf(f: BlockField, value: unknown): string;
 export declare function describeBlock(f: BlockField, value: unknown): string;
 /** 一份分辨率说成几个字：固定屏 = 宽×高（像素不是方的再写高宽比），铺满 = 像素 ×n，只定比例 = 比例。 */
 export declare function describePixel(value: unknown): string;
+/** 视场角的几档预设（竖直，度；画风的「摄像机」那一节，2026-12-16）。毫米 = 全画幅相机（感光面高 24 mm）的等效焦距：12 ÷ tan(视场角 ÷ 2)。 */
+export declare const FOV_PRESETS: readonly {
+    readonly id: string;
+    readonly deg: number;
+    readonly name: string;
+    readonly note: string;
+}[];
 export {};

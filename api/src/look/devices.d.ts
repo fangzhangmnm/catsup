@@ -4,16 +4,17 @@ export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & {
     readonly corner?: number;
     readonly cutouts?: readonly LookCutout[];
 };
-/** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
-/** 没有写推荐的屏：45°（新文档的相机也是它）。 */
+/** 缺省的视场角 45°：「不模拟」、这个程序不认识的屏；新文档的相机也是它。 */
 export declare const DEFAULT_FOV_Y: number;
+/** 只定比例的屏推荐的竖直视场角：短边看到 45°；竖着的屏竖直最多 60°，横着的屏横向最多 75°（再宽，两边的东西拉得太长）。取整到度。 */
+export declare const ratioFovY: (aspect: number) => number;
 export interface DeviceFill {
     /** 这块屏是从这个宽高比的屏上裁下来的一条（user 2026-12-16：「屏幕有一个裁下来的这个属性」）：特别矮的字符屏照正常的屏算取景和手感，只露中间一段。
      *  跟着屏走，改了几字几行也在；改到比它还方 = 没有东西可裁。不写 = 不是裁下来的（带鱼屏也不是）。 */
     readonly cropped_from?: number;
-    /** 推荐的竖直视场角（弧度；裁下来的一条 = 没裁之前那块屏的）：切到这块屏、切到点名它的画风时，相机换成它。只是推荐——视场角的主人是相机（视图的 editor_camera），换过去之后人怎么改都算数。
-     *  不写 = DEFAULT_FOV_Y。user 2026-12-16：「市场角肯定得跟着相机，画风给的是推荐的市场角，就是你切画风的时候，它会换过去」（「市场角」= 视场角，语音）。 */
-    readonly fov_y?: number;
+    /** 推荐的竖直视场角（弧度；裁下来的一条 = 没裁之前那块屏的）：画风的「摄像机」那一格不写 = 照它，相机跟着画风走。每块屏都明写，依据见文件头「推荐的视场角」。
+     *  user 2026-12-16：「推荐fov属于画风，相机跟着动。不是写相机，而是用户自定画风的规矩，也可以一起存模版」「你把设备推荐给填了」。 */
+    readonly fov_y: number;
     readonly tones: {
         readonly levels: number | null;
         readonly bits_per_channel: number | null;

@@ -43,6 +43,10 @@ export interface StoredTones {
     readonly levels: number | null;
     readonly bits_per_channel: number | null;
 }
+/** 画风的摄像机那一格：竖直视场角（弧度）。 */
+export interface LookCamera {
+    readonly fov_y: number;
+}
 /** 文件里的一份画风。 */
 export interface StoredLook {
     /** 画风模板（入口树叶子的 id）。不写 = 没有模板：下面画风模板填的几格都得写。 */
@@ -65,6 +69,9 @@ export interface StoredLook {
     readonly color?: {
         readonly dither: LookColorAxis["dither"];
     };
+    /** 摄像机（look 子模块 2.23.0；user 2026-12-16「推荐fov属于画风，相机跟着动……画风里面专门开一个摄像机的」）：竖直视场角，弧度。不写 = 照屏幕推荐的（设备表的 fov_y）。
+     *  相机跟着画风走（src/user-space/interaction/look-camera.ts）；引擎不从画风里读它。 */
+    readonly camera?: LookCamera;
     /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
     readonly device?: string;
     readonly tones?: StoredTones;
@@ -116,11 +123,11 @@ export declare const BACKLIT_2_3: {
     readonly black: 0.025;
 };
 /** 画风模板填的几格（文件里的键）。 */
-export declare const TEMPLATE_SLOTS: readonly ["light", "surface", "environment", "shading", "line", "marks", "color", "device", "environment_preset", "render_strategy", "theme_preset"];
+export declare const TEMPLATE_SLOTS: readonly ["light", "surface", "environment", "shading", "line", "marks", "color", "device", "environment_preset", "render_strategy", "theme_preset", "camera"];
 export type TemplateSlot = typeof TEMPLATE_SLOTS[number];
 /** 画风模板那几格都填上了的一份（屏幕的几块照旧可以不写）。 */
 export type FilledLook = StoredLook & {
-    readonly [K in Exclude<TemplateSlot, "environment_preset" | "render_strategy" | "theme_preset">]-?: NonNullable<StoredLook[K]>;
+    readonly [K in Exclude<TemplateSlot, "environment_preset" | "render_strategy" | "theme_preset" | "camera">]-?: NonNullable<StoredLook[K]>;
 };
 /** 这一份画风里写了自己的值、不跟画风模板的是哪几格（没有模板 = 空：每一格都是它自己的）。子预设下面改过的格也算（屏幕的块、配色）：
  *  画风点名的子预设不再是原样了，画风就是「自定义」（user 12-15「换了子预设当然要变」）。 */
@@ -159,8 +166,10 @@ export declare function resolveLook(stored: StoredLook): {
 export declare function resolvedLook(s: StoredLook): Look;
 /** 这一份画风里引擎画不出来、照最近的画了的几样，加上填的时候要说的（不认识的设备）。每样一句话；空 = 都照着画。文件里的值不动。 */
 export declare function lookGaps(s: StoredLook): readonly string[];
-/** 这一份画风推荐的竖直视场角（弧度）= 它用的那块屏推荐的；屏不认识、没写 = 缺省。相机归视图，这里只答推荐。 */
-export declare const recommendedFovY: (s: StoredLook) => number;
+/** 屏幕推荐的竖直视场角（弧度）；屏不认识 = 缺省。 */
+export declare const screenFovY: (s: StoredLook) => number;
+/** 这一份画风的竖直视场角（弧度）：自己写了的 → 屏幕推荐的。相机照它走。 */
+export declare const lookFovY: (s: StoredLook) => number;
 /** 全屏（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 SCREEN_FILL）：模拟屏幕的固定分辨率换成铺满，一个画面像素照屏幕自己的大小（pixel_size），壳画成窗口四边的一圈框。
  *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，放大照旧是整数倍，壳的框收到最窄。 */
 export declare function withScreenFill(look: Look, fill: boolean): Look;

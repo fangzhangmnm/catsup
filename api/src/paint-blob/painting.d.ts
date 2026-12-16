@@ -4,6 +4,7 @@ import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
+import { type PseudoLayer } from "./pseudo-layer.ts";
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
  *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
  *  textureOf = 内核合成好的一张图背后的贴图对象（宿主直接拿它取样，不读回）。内核每次碰显卡之前自己把依赖的状态设好；宿主那边自己作废它记着的状态。 */
@@ -57,8 +58,8 @@ export interface PaintingRect {
 export interface PaintingGraphics {
     readonly port: Gl2Port;
     /** 把一张薄层包成这个显卡接口上的一张和画布一样大的图。pixels = 矩形 rect 里的像素（预乘 RGBA、每通道 8 位、照行排、第 0 行在上），矩形外面是透明的。
-     *  交回的图只在 free() 之前有效；可以同时包着几张（开着的一笔一直包着一张，中间还会包别的）。
-     *  put = 把这张图上的一个矩形换成给的像素（同一种格式；开着的一笔每一段只传新碰到的那一块）。 */
+     *  交回的图只在 free() 之前有效；可以同时包着几张（一格伪图层一张）。
+     *  put = 把这张图上的一个矩形换成给的像素（同一种格式；伪图层每次只传变了的那一块）。 */
     wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number): WrappedThinLayer;
     /** 这个显卡接口建在别人的显卡画面上（和渲染引擎共用）才有：内核合成好的一张图在那块画面上的贴图对象。有它 = pictureOnGraphics() 交得出东西。 */
     readonly textureOf?: (composited: Composited) => unknown;
@@ -120,11 +121,8 @@ export declare class Painting implements WorkpieceBlob {
     private _meta;
     private _open;
     private _marks;
-    /** 开着的一笔；这一步里它的账；每个记号立的时候账有多长（和 _marks 一样长）；上一次发布以来它动过。 */
-    private _stroke;
-    private _log;
-    private _logMarks;
-    private _strokePub;
+    /** 伪图层的格（文件头「伪图层」）。盖着的样子变了 = 那一块要重新合成。 */
+    private readonly _pseudo;
     /** 上一次发布时停在哪；作废过 = 位置的账断了，下一次发布照「内容变了」报。 */
     private _pubPos;
     private _pubUnknown;
@@ -139,6 +137,8 @@ export declare class Painting implements WorkpieceBlob {
     /** 只合成、不上屏的画板（第一次落层、第一次要合成好的图时才建；放掉内核时拆）。 */
     private _board;
     private _graphics;
+    /** 这一次合成不盖伪图层（_mergedNow）。 */
+    private _bare;
     /** 合成好的那一份：在显卡上的那张图（归内核，下一次合成之前有效）和它的号；画面上还没重新合成的那一块（"all" = 整张）。 */
     private _frame;
     private _picSerial;
@@ -237,14 +237,14 @@ export declare class Painting implements WorkpieceBlob {
     private _layerRemove;
     private _layerSet;
     private _layerMove;
-    /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读：开着的一笔还没落进图层的不算。
+    /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读图层里的：上面盖着的伪图层不算。
      *  颜色 = 内核的 k-means（从不是空白的 texel 里取样，同样的像素、同样的 count 每次一样）；texels 是照 layer_split 同一个分法把每个 texel 都数过的，没有 texel 归它的不交。 */
     layerColors(layer: number, count: number): readonly PaintingLayerColor[];
     /** 一个图层的每个 texel 归哪一种颜色，一个图块一个图块地分：texels = 每种几个；keep 收有 texel 的那几块。 */
     private _partition;
     /** 把一个图层按颜色拆成几个（文件头 layer_split）：先分好，再一个令牌里换图层、写像素。 */
     private _layerSplit;
-    /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。开着的一笔不用先落进图层（背景不是图层的像素）。 */
+    /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。 */
     private _backgroundSet;
     /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */
     private _filter;
@@ -256,26 +256,17 @@ export declare class Painting implements WorkpieceBlob {
     private _resize;
     /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
     private _leaf;
-    /** 一笔的一段：并进开着的一笔（文件头「开着的一笔」）。pen 和开着的那一笔不一样 = 开着的那一笔先落进图层。 */
-    private _land;
-    /** 开着的、落在 layer 这个图层上的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔、不在这一层 = 全是 0。只读。
-     *  给接着攒的人用（绘制系统：读出来当小库 tip-coverage 的 from，算出来的总数再 land 回来）。 */
-    strokeCoverageAt(pen: string, layer: number, cells: ArrayLike<number>): Float32Array;
+    /** 画面上这一块要重新合成。 */
+    private _redraw;
+    /** layer 这个图层的伪图层那一格（文件头「伪图层」）。要摊开着；不是这张画的图层 = 抛。不过元婴：它不是真相。 */
+    pseudoLayer(layer: number): PseudoLayer;
+    /** 伪图层那一格现在的图落进图层（文件头 land_pseudo_layer）。落不成 = 抛，那一格照旧盖着。 */
+    private _landPseudoLayer;
     /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
     private _bake;
-    /** 开着的一笔在显卡上的那一张（没包 = 照 box 整块包；包着 = 只传还没传的那一块）。没有开着的一笔、它还是空的 = null。要显卡接口在（叫之前 _boardOf() 过）。 */
-    private _strokeWrapped;
-    /** 合成时盖在图层上的薄层：开着的一笔（和它落进图层时交给内核的是同一张、同一种输入）。 */
+    /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给内核的是同一张、同一种输入）。图层这一刻不在了的那一格 = 不盖。 */
     private _overlays;
-    /** 开着的一笔落进图层（内核封的一步），记进账。没有开着的一笔 = 什么都不做。落不成 = 抛，这一笔照旧开着。 */
-    private _flushStroke;
-    /** 开内核的令牌，不向撤销库报（开着的一笔落进图层时用：写在哪一块，这一笔的每条 land 已经报过）。 */
-    private _beginInner;
-    /** 开着的一笔的账退到只剩 to 条。 */
-    private _rewindLog;
-    /** 开着的一笔和它的账都不要了（作废、放掉内核）。 */
-    private _forgetStroke;
-    /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和 picture() 同一份、逐字节，不 defringe。
+    /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和没有盖着伪图层时的 picture() 逐字节一样（存的是真相），不 defringe。
      *  没有显卡接口、显卡画面丢了 = null：_encode 明写占位那一项、说一句（绘制工单第 58 刀）。 */
     private _mergedNow;
     private _encode;

@@ -9,7 +9,7 @@ export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPl
 export { REMAP_COMMANDS } from "./remap.ts";
 export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
 export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
-export { paintTargetState, sampleImageColor, surfaceUvAt, type PaintTargetState } from "./brush-reads.ts";
+export { paintTargetState, sampleImageColor, surfaceTexelAt, type PaintTargetState } from "./brush-reads.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 export { LAYER_COMMANDS, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayers, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintUnreadableNode } from "./layers.ts";
 declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
@@ -77,8 +77,24 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
     readonly tips: {
         readonly schema: {
             readonly kind: "numbers";
+            readonly allowEmpty: true;
         };
-        readonly doc: "The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1).";
+        readonly doc: "The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1). Empty = nothing new (a call that only changes the tail, or only ends the stroke).";
+    };
+    readonly unfinished: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = more of this stroke follows in a later call. Default: false (the stroke ends here and lands in the layer).";
+    };
+    readonly tail: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly allowEmpty: true;
+        };
+        readonly optional: true;
+        readonly doc: "Tips after the given ones that may still change, laid out like tips: shown now, replaced by the next call, never landed. Only together with unfinished: true.";
     };
     readonly brush: {
         readonly schema: {
@@ -963,5 +979,6 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly doc: "The colors to split into, bottom layer first.";
     };
 }>];
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 63 刀）：多 paint.hue_saturation、paint.color_balance。2.8.0（2026-12-15，绘制工单第 61 刀）：多 paint.set_background；paint.add_image 新建的画带背景的初值。2.9.0（2026-12-15，绘制工单第 64 刀）：多 paint.split_layer_by_color。 2.10.0（2026-12-15，绘制工单第 76 刀）：多 paint.curves、paint.gradient_map（./adjust.ts）。 */
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 63 刀）：多 paint.hue_saturation、paint.color_balance。2.8.0（2026-12-15，绘制工单第 61 刀）：多 paint.set_background；paint.add_image 新建的画带背景的初值。2.9.0（2026-12-15，绘制工单第 64 刀）：多 paint.split_layer_by_color。 2.10.0（2026-12-15，绘制工单第 76 刀）：多 paint.curves、paint.gradient_map（./adjust.ts）。
+ *  3.0.0（2026-12-16，绘制返工工单第 2 刀，user 批）：paint.stroke 一条就是完整的一笔（同一步里的几条不再自己续成一笔）；笔尖分几次给 = 写 unfinished、可以带 tail。 */
 export declare const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>>;

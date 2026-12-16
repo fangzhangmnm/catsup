@@ -45,6 +45,9 @@ export declare const ENVIRONMENT_CATEGORIES: readonly [{
     readonly id: "pixel";
     readonly name: "像素";
 }, {
+    readonly id: "soft";
+    readonly name: "柔光";
+}, {
     readonly id: "sky";
     readonly name: "海天";
 }, {

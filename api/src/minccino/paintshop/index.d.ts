@@ -33,6 +33,9 @@ export declare const ENV_RECIPES: {
     readonly pixel_cloud_sea_2d: EnvRecipe;
     readonly pixel_island_2d: EnvRecipe;
     readonly pixel_y2k_silver_2d: EnvRecipe;
+    readonly soft_leek_green: EnvRecipe;
+    readonly soft_ice_blue: EnvRecipe;
+    readonly soft_pale_blood: EnvRecipe;
 };
 export declare const SURFACE_RECIPES: {
     readonly sand_cast: SurfaceRecipe;

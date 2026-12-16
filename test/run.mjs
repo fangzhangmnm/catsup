@@ -59,7 +59,7 @@ import "./texel-range.test.ts";   // texel 的映射第 1 刀：取格 = 整数�
 import "./frozen-texel-samples.test.ts";   // 常驻：冻住的样本——切三角形的算法、细分吐出来的角上的 uv；红了 = 先报 user（texel 的映射第 3 刀，2026-12-16 Opus 5.5）
 import "./paint-mode-select-entry.test.ts";   // 绘制模式里的选择；进模式时画笔的前提不满足就拿选择（2026-12-14）
 import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「…」：点状态照页头选的那一样改、划过几行一步、Alt+点 solo、上移下移（2026-12-14 tentative）
-import "./paint-23-stroke-gesture.test.ts";   // 绘制工单第 23 刀：同一步里的几条 paint.stroke 续成一笔（分几次交 = 一次交整份笔尖，max、over；取消、退回记号、一笔当中画布长大；2026-12-12 Fable）
+import "./paint-23-stroke-gesture.test.ts";   // 一笔（绘制返工工单第 2 刀，重写了第 23 刀的）：参与者的合同；一条带整笔 = 分很多条发；尾巴；换了笔不许来；内存
 import "./tool-base-append.test.ts";   // 工具的底座：累加的手势（ToolGesture.append；每一帧只退掉上一帧的 tail、落定一步、Esc 回到开头；绘制工单第 23 刀，2026-12-12 Fable）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）

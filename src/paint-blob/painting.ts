@@ -20,36 +20,31 @@
 //         background = { color: "#rrggbb", visible }（绘制工单第 61 刀）= 这张画的背景的初值；不给 = 没有背景（不显示、没有颜色；和这之前存的画一样）。
 //       改里面的 edit：
 //         { op: "resize", width, height } —— 画布换大小，左上角不动：长大 = 多出来的是空白；裁小 = 右边、下面裁掉的 texel 丢掉（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5：
-//             重排压紧之后画布裁到占着的范围；原来只许往大长）。和现在一样大 = 什么都不做。裁小之前开着的一笔先落进图层（它攒的 coverage 可能在裁掉的那一块里）。
+//             重排压紧之后画布裁到占着的范围；原来只许往大长）。和现在一样大 = 什么都不做。
 //             这张画现在不拿选区（三维里没有写画画选区的地方）；以后有了，裁小要像画画软件的 crop 一样把选区一起裁（selection.croppedTo）。
 //       大块的数不在 edit 里（绘制工单第 82 刀，2026-12-15，Claude Fable 5.2；user 12-15 定）：edit 是纯 JSON，只写小的、结构化的那一半；大块的数走那条命令并行的 buffers
 //         （名字 → 类型化数组），下面每种改法写明它要哪几个名字、各是哪一种。只收类型化数组，种类要对；多出来的名字、少了的名字、长度对不上 = 抛。
 //         buffers 只读、只在这一次调用里用：这个文件不写它们、不留着它们的引用（要留的抄一份）。没写要 buffers 的改法 = buffers 得是空的。
 //         稀疏的一批 texel 的地址一律 = (x, y) 两个一行的 Int32Array（画布坐标：列、行）。不用「y × 画布宽 + x」的一维序号过口：一笔当中画布可以长大，
 //         长大之后同一个 texel 的序号就变了。一维序号只留在这个文件交给内核的 warpByTable 的那一步里面。整张画布的一张图（ofTexel）照行排，不算稀疏的一批。
-//         { op: "land", layer, color, erase, pen } + buffers { texels: Int32Array, coverage: Float32Array } —— 一笔的一段（绘制工单第 23 刀，下面「开着的一笔」）：
-//             layer = 落在哪个图层（layers() 交的 id；绘制工单第 32 刀起每一段点名，这个文件不读内核的 activeId）；texels = 这一段提到的 texel，两个一行；
-//             coverage = 一个 texel 一个，这一笔到现在为止在那个 texel 上的总数（0–1）。没提到的 texel = 不变；提到了而总数不比已经攒的大 = 也不变（留大的）。
-//             一段一条，不照图块分（图块是这个文件里面的事）。color = [r, g, b]（sRGB，0–1），erase = 橡皮，pen = 哪一支笔（一个字符串，叫的人自己的词，这里只比一不一样）。
-//             没有一个 texel 的总数涨了 = 什么都不做。范围的检查（texel 在不在画布里、coverage 在不在 0–1）和并进去是同一个循环；查出不对 = 已经并进去的照原样退回、抛。
+//         { op: "land_pseudo_layer", layer } —— 把这个图层的伪图层那一格现在的图落进图层（绘制返工工单第 2 刀；下面「伪图层」），落完那一格是空的。一次 = 内核封的一步。
+//             layer = layers() 交的 id。那一格是空的 = 抛。图整个在画布外面 = 只清空，什么也没记。
 //         { op: "warp", filter } + buffers { dst: Int32Array, src: Float64Array, ofRow: Int32Array, clear: Int32Array, ofTexel: Int32Array } —— 照表搬 texel
 //             （绘制工单第 16 刀，2026-12-12 Claude Opus 5.5；转给画画内核的 warpByTable，规矩在它的文件头）：
 //             dst = 目的 texel，两个一行；src = 每一行的源坐标 (x, y)，两个一行，texel 中心 = 整数 + 0.5；ofRow = 每一行的区号；
 //             clear = 清成空白的目的 texel，两个一行；ofTexel = 画布上每个 texel 的区号（长度 = 宽 × 高，照行排）；filter = "nearest" / "linear"。
 //             一行只读区号和它一样的 texel。画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。表是空的 = 什么都不做。
-//             表里有搬的行（dst 不是空的）= 开着的一笔先落进图层（它攒的 coverage 是照搬之前的位置记的）；只有清的（dst 是空的）= 不碰开着的一笔
-//             （一笔当中笔碰到没有 uv 的 face：新得到位置的 texel 清成空白，这一笔接着画）。
 //         { op: "warp", filter, from } + buffers { dst: Int32Array, src: Float64Array } —— 从另一份画照表搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2；画画内核 warpByTable 的 source，规矩在它的文件头）：
 //             from = { read, layers }：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
 //             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible } } = 在这份画最上面新建一层再搬进去
 //             （新建和搬是同一个令牌 = 内核封的一步；现在的那个图层不换）。图层 id = layers() 交的那个 id。照什么规矩配不归这里（绘制系统的 layer-pairing.ts）。
 //             dst（两个一行）照这份画的画布，src（两个一行）照源那份画的画布（两份的大小可以不一样）；源坐标落在源的画布外面 = 那个目的 texel 成空白。没有 ofRow / ofTexel / clear：
 //             要清别的图层上的这些 texel，叫的人先叫一次只有清的 warp。只写配对表里列的目的图层；目的 texel 的新值换掉原来的（不是叠上去）。
-//             源那份画只读：不开它的令牌、不写它；搬走的是值，这次调用之后这份画不留着它的任何引用。源那份画有开着的一笔 = 抛（那一笔还没落进图层，读到的会少一笔）。
+//             源那份画只读：不开它的令牌、不写它；搬走的是值，这次调用之后这份画不留着它的任何引用。
 //         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；转给画画内核图层树现成的写法，一次 = 内核封的一步；图层 = 树上的一叶，id = layers() 交的那个）：
 //         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
 //             内核有图层数的上限（64）；到了 = 抛。
-//         { op: "layer_remove", layer } —— 删一个图层。最后一个图层不许删 = 抛。开着的一笔先落进图层（它可能正落在这一层上）。
+//         { op: "layer_remove", layer } —— 删一个图层。最后一个图层不许删 = 抛。
 //         { op: "layer_set", layer, name?, visible?, opacity? } —— 改名、看不看得见、不透明度（0–1）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
 //         { op: "layer_move", layer, to } —— 换先后：to = 在它那一级里从下往上第几个（0 = 最底下）。已经在那里 = 什么都不做。
 //         { op: "background_set", color?, visible? } —— 改这张画的背景（绘制工单第 61 刀；下面「画的背景」）：color = "#rrggbb"，visible = 眼睛；给了哪一样改哪一样，
@@ -59,22 +54,19 @@
 //             filter = 内核滤镜的 id，只收 TEXEL_FILTERS 里的（一个 texel 的新值只看它自己的旧值，所以能一个图块一个图块地算，手上不拿整张画布）；
 //             params = 那个滤镜自己的参数（内核的键名），没写的 = 内核的缺省；多出来的键、类型不对 = 抛。参数只有几个数、几个点，所以不要 buffers。
 //             曲线、色带这两种参数是一个对象（第 76 刀），里面的样子由绘制系统的命令查：内核碰到读不懂的会当成不变，这里不重查一遍。
-//             空白的 texel（alpha 0）一个字节不动；alpha 都不动。开着的一笔先落进图层（要读这一层的像素）。交回 { texels: 变了的 texel 有几个 }；一个都没变 = 什么也没记。
+//             空白的 texel（alpha 0）一个字节不动；alpha 都不动。交回 { texels: 变了的 texel 有几个 }；一个都没变 = 什么也没记。
 //             留下来的东西 = 变了的图块的旧样子（最多这一层有的图块，不比画布大）。
 //         { op: "layer_split", layer, parts: [{ color: "#rrggbb", name }, …] } —— 把一个图层按颜色拆成几个（绘制工单第 64 刀，2026-12-15 Claude Opus 5.5）：
 //             原来的那个图层没有了，原地换成几个新的图层（parts 的先后 = 从下往上），看不看得见、不透明度、混合模式照抄原来的。每个不是空白的 texel 整个（RGBA 一个字节不改）
 //             归颜色最近的那一个 part（内核的 partitionByNearest：直接比 sRGB 的三个数），所以几层合起来和原来那一层逐字节一样。没有 texel 归它的 part 不建图层。
 //             不到两个 part 有 texel = 没有可拆的：什么也没写，交回空的一串。交回 { layers: [{ part: 第几个, layer: 新图层的 id, texels }] }（从下往上）。
-//             拆了之后超过图层数的上限 = 抛。开着的一笔先落进图层。一个图块一个图块地分，手上只留有 texel 的那几块。
+//             拆了之后超过图层数的上限 = 抛。一个图块一个图块地分，手上只留有 texel 的那几块。
 //             拆成哪几种颜色归叫的人定；想要一个建议 = 读法 layerColors(图层, 几种)（内核的 clusterColors）。
 //       都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
-//   · 开着的一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2；工单第四节「第 23 刀」和末尾「第 23 刀做出来的样子」）：
-//       同一步里 pen 一样、layer 一样的几条 land 续成一笔。这一笔攒着的 coverage 在这个文件手上（画布坐标，256 见方一块），每个 texel 留大的——
-//       叫的人交的是「到现在为止的总数」（绘制系统先用 strokeCoverageAt 读已经攒了多少、接着攒，只交涨了的 texel），总数只会涨，所以留大的 = 换成新的总数。这里不认识 max、over。
-//       两条命令之间内核的令牌不开着、档口不开着：画布长大（resize）、清 texel（只有清的 warp）随时能做；开着的一笔只盖在显示上（合成时当一张薄层递给内核，和档口预览同一种输入）。
-//       封口 = 落进图层，内核封的一步（档口的 host 方式；混合、橡皮都是画画内核的规矩）：这一步收口（seal）时；来了 pen 不一样、layer 不一样的 land 时；抄一份（clone）之前。
-//       退回记号 = 照账退（每条 land 记着它改了的 texel 和原来的数）；退到这一步开头 = 这一笔没有了，图层没被写过。
-//       往这里加一种会读图层的像素、会挪 texel 的改法 = 开头先 _flushStroke()（开着的一笔先落进图层）；长大的 resize、只有清的 warp 不用。
+//   · 伪图层（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 2 刀，2026-12-16，Claude Opus 5.5；词 user 12-16 批）：一个图层一格，格里是这一刻盖在它上面的一张图。
+//       pseudoLayer(图层) 交那一格的把手（show、clear），不过元婴；格和包显卡的事都在 ./pseudo-layer.ts，这里只做两件要叫内核的：合成时照每一格盖（_overlays），land_pseudo_layer 落层。
+//       它不是真相：changes()、记号、落定都不看它；存、抄一份只含图层里的。别的改法照常读写图层，不管上面盖着什么。
+//       一笔是什么、盖着的图怎么算出来 = 绘制系统的 src/systems/paint/base/open-stroke.ts，这个文件不知道。
 //   · 落层和合成要画画内核的显卡接口：建的时候照口递进来（PaintingOpts.graphics；浏览器里的那一个由 app 壳建，Node 里 = 内核自带的软件的那一个）。这个文件不碰浏览器的全局。
 //       没递 = 落不了层（抛）、交不出合成好的图（picture() = null）。
 //   · picture() = 内核合成的那一份（只合成、不上屏的 GLBoard），不再是「只认一层、抄那一层」的过渡做法。合成好的像素在手上留一份，只重读变了的那一块；
@@ -117,6 +109,7 @@ import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
 import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
+import { PseudoLayers, unionRect, type PseudoLayer } from "./pseudo-layer.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
  *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
@@ -149,8 +142,8 @@ export interface PaintingRect { readonly x: number; readonly y: number; readonly
 export interface PaintingGraphics {
   readonly port: Gl2Port;
   /** 把一张薄层包成这个显卡接口上的一张和画布一样大的图。pixels = 矩形 rect 里的像素（预乘 RGBA、每通道 8 位、照行排、第 0 行在上），矩形外面是透明的。
-   *  交回的图只在 free() 之前有效；可以同时包着几张（开着的一笔一直包着一张，中间还会包别的）。
-   *  put = 把这张图上的一个矩形换成给的像素（同一种格式；开着的一笔每一段只传新碰到的那一块）。 */
+   *  交回的图只在 free() 之前有效；可以同时包着几张（一格伪图层一张）。
+   *  put = 把这张图上的一个矩形换成给的像素（同一种格式；伪图层每次只传变了的那一块）。 */
   wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number): WrappedThinLayer;
   /** 这个显卡接口建在别人的显卡画面上（和渲染引擎共用）才有：内核合成好的一张图在那块画面上的贴图对象。有它 = pictureOnGraphics() 交得出东西。 */
   readonly textureOf?: (composited: Composited) => unknown;
@@ -195,17 +188,6 @@ const NO_BUFFERS: Buffers = Object.freeze({});
  *  往这里加一种之前先看它的 bake 是不是这样：马赛克、网点的格子是照整块区域的左上角排的，不能按图块算，不许直接加。 */
 const TEXEL_FILTERS: ReadonlySet<string> = new Set(["hsb", "colorBalance", "curves", "gradientMap"]);
 const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= PAINTING_MAX_SIDE;
-const unionRect = (a: PaintingRect, b: PaintingRect): PaintingRect => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
-
-/** 一张薄层的像素：矩形 rect 里每个 texel 的 coverage（at：矩形里的列、行）乘上颜色，预乘、每通道 8 位、照行排。 */
-function thinLayerPixels(rect: PaintingRect, color: readonly number[], at: (cx: number, cy: number) => number): Uint8Array {
-  const px = new Uint8Array(4 * rect.w * rect.h), r = color[0], g = color[1], b = color[2];
-  for (let cy = 0; cy < rect.h; cy++) for (let cx = 0; cx < rect.w; cx++) {
-    const c = at(cx, cy), o = 4 * (cy * rect.w + cx);
-    px[o] = Math.round(r * c * 255); px[o + 1] = Math.round(g * c * 255); px[o + 2] = Math.round(b * c * 255); px[o + 3] = Math.round(c * 255);
-  }
-  return px;
-}
 
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob 照格式名找到这里）。建文档的地方放进 registrations。 */
 export function paintingRegistration(opts: PaintingOpts): { readonly name: string; readonly blobKinds: Readonly<Record<string, BlobKind>> } {
@@ -236,35 +218,6 @@ interface Bundle { readonly steps: readonly UndoStep[] }
 /** 手上的一份字节：是哪个位置的。 */
 interface Held { readonly bytes: Uint8Array; readonly pos: number }
 
-/** 开着的一笔攒着的 coverage 一块多大（texel）；一块的名字 = 行 × STROKE_TILE_KEY + 列。 */
-const STROKE_TILE = 256, STROKE_TILE_KEY = 65536;
-/** 开着的一笔（文件头）。 */
-interface OpenStroke {
-  readonly pen: string;
-  /** 落在哪个图层（叶的 id）。 */
-  readonly layer: number;
-  readonly color: readonly [number, number, number];
-  readonly erase: boolean;
-  /** 攒着的 coverage：一块 STROKE_TILE 见方，照行排。 */
-  readonly tiles: Map<number, Float32Array>;
-  /** 有 coverage 的 texel 围着的矩形。 */
-  box: PaintingRect | null;
-  /** 包在显卡上的那一张（和画布一样大；没有 = 下一次要用时照 box 整块包）、包的时候画布多大、还没传上去的那一块。 */
-  wrap: WrappedThinLayer | null; wrapW: number; wrapH: number;
-  stale: PaintingRect | null;
-}
-/** 这一步里开着的一笔的账（退回记号照它退）：开了一笔；一条 land 改了的 texel（at：两个一行，这个文件自己的一份）、它们原来的数（prev）、围着它们的矩形和原来的 box；一笔封口了（内核那一步由 _open 的账退）。 */
-type StrokeLog =
-  | { readonly t: "start" }
-  | { readonly t: "land"; readonly rect: PaintingRect; readonly at: Int32Array; readonly prev: Float32Array; readonly box: PaintingRect | null }
-  | { readonly t: "flush"; readonly stroke: OpenStroke };
-/** 一条 land 并进去的头 count 个 texel 退回原来的数（at：两个一行；prev：一个 texel 一个）。倒着退：同一个 texel 提到两次时回到最早的那个数。 */
-function restoreCoverage(tiles: Map<number, Float32Array>, at: Int32Array, prev: Float32Array, count: number): void {
-  for (let i = count - 1; i >= 0; i--) {
-    const x = at[2 * i], y = at[2 * i + 1], tile = tiles.get(Math.floor(y / STROKE_TILE) * STROKE_TILE_KEY + Math.floor(x / STROKE_TILE));
-    if (tile) tile[(y % STROKE_TILE) * STROKE_TILE + (x % STROKE_TILE)] = prev[i];
-  }
-}
 /** 合成时盖在图层上的一张薄层（内核 GLBoard.composite 收的那一种）。 */
 type Overlay = NonNullable<Parameters<GLBoard["composite"]>[3]>[number];
 /** 内核的 PaintingView 交的节点（只用到的那几样）。view.layers = 这一版读得了的图层和组；view.stackNodes、locateNode 的 siblings = 整个图层栈，
@@ -307,11 +260,8 @@ export class Painting implements WorkpieceBlob {
   private _meta = new Map<number, { readonly prev: number; readonly content: boolean }>();
   private _open: Seen[] = [];
   private _marks: number[] = [];
-  /** 开着的一笔；这一步里它的账；每个记号立的时候账有多长（和 _marks 一样长）；上一次发布以来它动过。 */
-  private _stroke: OpenStroke | null = null;
-  private _log: StrokeLog[] = [];
-  private _logMarks: number[] = [];
-  private _strokePub = false;
+  /** 伪图层的格（文件头「伪图层」）。盖着的样子变了 = 那一块要重新合成。 */
+  private readonly _pseudo = new PseudoLayers((rect) => this._redraw(rect));
   /** 上一次发布时停在哪；作废过 = 位置的账断了，下一次发布照「内容变了」报。 */
   private _pubPos = 0;
   private _pubUnknown = false;
@@ -326,6 +276,8 @@ export class Painting implements WorkpieceBlob {
   /** 只合成、不上屏的画板（第一次落层、第一次要合成好的图时才建；放掉内核时拆）。 */
   private _board: GLBoard | null = null;
   private _graphics: PaintingGraphics | null = null;
+  /** 这一次合成不盖伪图层（_mergedNow）。 */
+  private _bare = false;
   /** 合成好的那一份：在显卡上的那张图（归内核，下一次合成之前有效）和它的号；画面上还没重新合成的那一块（"all" = 整张）。 */
   private _frame: { readonly f: Composited; readonly width: number; readonly height: number } | null = null;
   private _picSerial = 0;
@@ -347,7 +299,7 @@ export class Painting implements WorkpieceBlob {
     this.inside = {
       bind(h) { if (self._host) throw new Error("painting: bound to a blobs twice"); self._host = h; },
       markRefusal: () => (this._tok?.open ? "painting: a stroke is still open (lift the pen first)" : null),
-      mark: () => { this._marks.push(this._open.length); this._logMarks.push(this._log.length); },
+      mark: () => { this._marks.push(this._open.length); },
       rewindTo: (k) => this._rewindTo(k),
       seal: () => this._seal(),
       swap: (rec) => this._swap(rec),
@@ -448,7 +400,7 @@ export class Painting implements WorkpieceBlob {
     const dirty = this._picDirty;
     if (dirty !== null || !this._frame) {
       board.markContentDirty();
-      const f = board.composite({ layers: this._docNodes(), width, height, background: this._viewNow().background }, null, [], this._overlays());   // 背景原样递（文件头「画的背景」）；底色不另传
+      const f = board.composite({ layers: this._docNodes(), width, height, background: this._viewNow().background }, null, [], this._bare ? [] : this._overlays());   // 背景原样递（文件头「画的背景」）；底色不另传
       if (!f) return null;
       this._frame = { f, width, height };
       this._picDirty = null;
@@ -501,7 +453,8 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "released") return "painting: released";
     if (this._state === "unfolding") return "painting: still unfolding";
     if (this._state === "folded") return null;
-    if (this._tok?.open || this._stroke) return "painting: a stroke is still open";
+    if (this._tok?.open) return "painting: a stroke is still open";
+    if (this._pseudo.shown().length) return "painting: a pseudo-layer is still shown";
     const live = this._steps!.liveCount();
     if (live > 0) return `painting: the history still holds ${live} of its steps`;
     return null;
@@ -544,10 +497,9 @@ export class Painting implements WorkpieceBlob {
   /** 这张画的状态不可信：里面的步全部作废，整条历史作废。 */
   distrust(why: string): void {
     if (this._state === "released") throw new Error("painting: distrust after release");
-    const inStep = !!this._tok?.open || this._open.length > 0 || this._marks.length > 0 || this._log.length > 0;
+    const inStep = !!this._tok?.open || this._open.length > 0 || this._marks.length > 0;
     if (this._tok?.open) this._tok.abandon();
     this._tok = null;
-    this._forgetStroke();
     if (this._steps) this._steps.clear();   // → _onReset
     if (inStep) this._stepUnknown = true;
     this._host?.voidHistory(why);
@@ -559,7 +511,7 @@ export class Painting implements WorkpieceBlob {
       if (this._folded) return Promise.resolve(this._folded);
       return this._encode(this._foldData!, this._foldMerged);
     }
-    if (this._tok?.open || this._stroke) return Promise.reject(new Error("painting: toBytes while a stroke is open"));
+    if (this._tok?.open) return Promise.reject(new Error("painting: toBytes while a stroke is open"));
     const pos = this._steps!.cursorStepId();
     const held = this._heldAt(pos);
     if (held) return Promise.resolve(held.bytes);
@@ -579,7 +531,6 @@ export class Painting implements WorkpieceBlob {
     const p = new Painting(NO_BYTES, this._opts);
     if (this._state === "unfolded") {
       if (this._tok?.open) throw new Error("painting: clone while a stroke is open (lift the pen first)");
-      this._flushStroke();   // 抄的是含这一笔的样子：开着的一笔先落进图层
       p._foldData = this._kernel!.exportData(); p._foldMerged = this._mergedNow();
       return p;
     }
@@ -612,7 +563,7 @@ export class Painting implements WorkpieceBlob {
     if (!this._graphics || this._graphics.port.isLost) return null;
     this._board = new GLBoard(this._graphics.port, BOARD_MAX_TILES);
     // 显卡画面丢了又恢复：合成好的那张图没了（内核的画板自己从内存里的图块重建）。记成整张要重新合成；显示那一头由渲染引擎全部重拿时再问到这里。
-    this._unInvalidated = this._graphics.port.onInvalidated(() => { this._frame = null; this._picDirty = "all"; if (this._stroke) this._stroke.wrap = null; });   // 开着的一笔包着的那一张跟着没了：下一次照手上的 coverage 重包
+    this._unInvalidated = this._graphics.port.onInvalidated(() => { this._frame = null; this._picDirty = "all"; this._pseudo.lost(); });
     return this._board;
   }
   /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
@@ -635,11 +586,11 @@ export class Painting implements WorkpieceBlob {
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "background_set", … }');
-    if (edit.op === "land") { this._land(pass, edit, buffers); return null; }
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "background_set", … }');
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
+    if (edit.op === "land_pseudo_layer") { this._landPseudoLayer(pass, edit); return null; }
     if (edit.op === "filter") return this._filter(pass, edit);
     if (edit.op === "layer_add") return this._layerAdd(pass, edit);
     if (edit.op === "layer_remove") { this._layerRemove(pass, edit); return null; }
@@ -647,7 +598,7 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_move") { this._layerMove(pass, edit); return null; }
     if (edit.op === "layer_split") return this._layerSplit(pass, edit);
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -696,7 +647,6 @@ export class Painting implements WorkpieceBlob {
     if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: layer_remove is { op, layer }");
     const id = this._layerIn("layer_remove", e), tree = this._kernel!.layerTree!;
     if (tree.countLeaves() <= 1) throw new Error("painting: the last layer of a painting cannot be removed");
-    this._flushStroke();   // 开着的一笔可能正落在这一层上：先落进图层
     this._inToken(pass, "layer_remove", true, () => { if (!tree.removeLayer(id)) throw new Error(`painting: layer ${id} could not be removed`); });
   }
   private _layerSet(pass: WritePass, e: Dict): void {
@@ -722,7 +672,7 @@ export class Painting implements WorkpieceBlob {
     this._inToken(pass, "layer_move", true, () => { if (!tree.moveLayer(id, place.stack[to] - place.stack[place.index])) throw new Error(`painting: layer ${id} could not be moved`); });
   }
 
-  /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读：开着的一笔还没落进图层的不算。
+  /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读图层里的：上面盖着的伪图层不算。
    *  颜色 = 内核的 k-means（从不是空白的 texel 里取样，同样的像素、同样的 count 每次一样）；texels 是照 layer_split 同一个分法把每个 texel 都数过的，没有 texel 归它的不交。 */
   layerColors(layer: number, count: number): readonly PaintingLayerColor[] {
     if (this._state !== "unfolded" || !this._kernel!.layerTree!.leafById(layer)) throw new Error(`painting: layerColors: ${layer} is not a layer of this painting`);
@@ -756,7 +706,6 @@ export class Painting implements WorkpieceBlob {
       return { color: rgbOfHex(p.color), name: p.name };
     });
     const id = this._layerIn("layer_split", e), tree = this._kernel!.layerTree!;
-    this._flushStroke();
     const tiles: { readonly part: number; readonly tx: number; readonly ty: number; readonly side: number; readonly px: Uint8ClampedArray }[] = [];
     const { texels } = this._partition(id, parts.map((p) => p.color), (part, tx, ty, side, px) => tiles.push({ part, tx, ty, side, px }));
     const used = parts.map((_, i) => i).filter((i) => texels[i] > 0);
@@ -772,7 +721,7 @@ export class Painting implements WorkpieceBlob {
     });
   }
 
-  /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。开着的一笔不用先落进图层（背景不是图层的像素）。 */
+  /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。 */
   private _backgroundSet(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => k !== "op" && k !== "color" && k !== "visible")) throw new Error("painting: background_set is { op, color?, visible? }");
     const { color, visible } = e, bg = this._kernel!.background, now = bg.view();
@@ -794,7 +743,6 @@ export class Painting implements WorkpieceBlob {
       if (typeof v !== typeof defaults[k] || v === null || (typeof v === "number" && !Number.isFinite(v))) throw new Error(`painting: filter ${e.filter}: ${k} is a ${typeof defaults[k]}`);
     }
     const params = { ...defaults, ...e.params };
-    this._flushStroke();
     const leaf = this._leaf(id), changed: { readonly tx: number; readonly ty: number; readonly side: number; readonly out: Uint8ClampedArray }[] = [];
     let texels = 0, mask: Uint8Array | null = null, out: Uint8ClampedArray | null = null;
     leaf.pixels.forEachTile((tx, ty, px) => {
@@ -838,13 +786,12 @@ export class Painting implements WorkpieceBlob {
       } else { S[2 * i] = NaN; S[2 * i + 1] = NaN; R[i] = -1; }
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    if (moved) this._flushStroke();   // 有搬的行：开着的一笔攒的 coverage 是照搬之前的位置记的，先落进图层。只有清的 = 不碰它（文件头）
     const token = this.begin(pass, "warp");
     try { warpByTable(k, { dst: D, src: S, regions: { ofTexel, ofRow: R } }, filter); }   // ofTexel 原样递：内核只在这一次调用里读它
     catch (err) { token.cancel(); throw err; }
     token.commit();
     const rect: PaintingRect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
-    this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect;
+    this._redraw(rect);
   }
 
   /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */
@@ -870,7 +817,7 @@ export class Painting implements WorkpieceBlob {
     if (!(other instanceof Painting)) throw new Error(`painting: warp.from.read ${from.read} is not a painting handed in with this edit`);
     if (other === this) throw new Error("painting: warp.from.read is this painting");
     if (other._state !== "unfolded") throw new Error(`painting: the painting to read from is ${other._state}`);
-    if (other._tok?.open || other._stroke) throw new Error("painting: the painting to read from has a stroke open");
+    if (other._tok?.open) throw new Error("painting: the painting to read from has a stroke open");
     const sourceLeaves = new Set(other.layers()!.map((l) => l.id)), ownLeaves = new Set(this.layers()!.map((l) => l.id)), taken = new Set<number>();
     type Row = { readonly from: number; readonly to: number | null; readonly fresh: { readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean } | null };
     const rows: Row[] = [];
@@ -889,7 +836,6 @@ export class Painting implements WorkpieceBlob {
     }
     if (moved === 0 || rows.length === 0) return;
     if (new Set(D).size !== moved) throw new Error("painting: warp's dst lists a texel twice");
-    this._flushStroke();   // 开着的一笔先落进图层（文件头：会读图层的像素、会挪 texel 的改法）
     const tree = k.layerTree!, active = v.activeId;
     const token = this.begin(pass, "warp");
     try {
@@ -915,7 +861,6 @@ export class Painting implements WorkpieceBlob {
     if (Object.keys(e).some((k) => k !== "op" && k !== "width" && k !== "height") || !isSide(e.width) || !isSide(e.height)) throw new Error(`painting: resize is { op, width, height } of whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
     const k = this._kernel!, v = k.layerTree!.view(), w = e.width, h = e.height;
     if (w === v.width && h === v.height) return;
-    if (w < v.width || h < v.height) this._flushStroke();   // 裁小：开着的一笔攒的 coverage 可能落在裁掉的那一块里，先落进图层
     const token = this.begin(pass, "resize");
     try {
       k.layerTiles.resizeAllLeaves((_id, lp) => lp.cropped(0, 0, w, h));
@@ -935,68 +880,23 @@ export class Painting implements WorkpieceBlob {
     if (!leaf) throw new Error(`painting: ${id} is not a layer of this painting`);
     return leaf;
   }
-  /** 一笔的一段：并进开着的一笔（文件头「开着的一笔」）。pen 和开着的那一笔不一样 = 开着的那一笔先落进图层。 */
-  private _land(pass: WritePass, e: Dict, buffers: Buffers): void {
-    if (Object.keys(e).some((key) => !["op", "color", "erase", "pen", "layer"].includes(key))) throw new Error("painting: land is { op, layer, color, erase, pen } with buffers { texels, coverage }");
-    const layer = this._layerIn("land", e);
-    const color = e.color, erase = e.erase, pen = e.pen;
-    if (!Array.isArray(color) || color.length !== 3 || color.some((c) => typeof c !== "number" || !(c >= 0 && c <= 1))) throw new Error("painting: land.color is [r, g, b], each from 0 to 1");
-    if (typeof erase !== "boolean") throw new Error("painting: land.erase is true or false");
-    if (typeof pen !== "string") throw new Error("painting: land.pen is a string");
-    const { texels, coverage } = buffersOf("land", buffers, { texels: Int32Array, coverage: Float32Array });
-    const n = coverage.length;
-    if (texels.length !== 2 * n) throw new Error("painting: land's texels is two whole numbers (x, y) per number of coverage");
-    if (n === 0) return;
-    if (!this._boardOf()) throw new Error("painting: no graphics to land a stroke with (the painting was made without one, or the graphics context is lost)");
-    if (!this._host) throw new Error("painting: not in any blobs");
-    const open = this._stroke, joins = !!open && open.pen === pen && open.layer === layer;
-    if (joins && (open!.erase !== erase || open!.color.some((c, i) => c !== color[i]))) throw new Error("painting: land with the pen of the open stroke but another color or erase");
-    this._host.beforeWrite(pass, AREA_PICTURE, "stroke");
-    // 并进去：续着开着的那一笔 = 写在它的图块上；不然 = 写在一份新的图块上，查完了、有涨了的 texel 才换上去（那时开着的那一笔才落进图层）。
-    //   范围的检查折在这一个循环里（工单第 82 刀）：查出不对 = 已经并进去的照 at / prev 退回、抛，和没叫过一样。at / prev 是这个文件自己的，记进账里；buffers 不留。
-    const v = this._kernel!.layerTree!.view(), W = v.width, H = v.height;
-    const tiles = joins ? open!.tiles : new Map<number, Float32Array>(), at = new Int32Array(2 * n), prev = new Float32Array(n);
-    let m = 0, x0 = W, y0 = H, x1 = -1, y1 = -1, lastKey = -1, tile: Float32Array | undefined, wrong: string | null = null;
-    for (let i = 0; i < n; i++) {
-      const x = texels[2 * i], y = texels[2 * i + 1], c = coverage[i];
-      if (x < 0 || y < 0 || x >= W || y >= H) { wrong = `painting: land texel ${i}: (${x}, ${y}) is outside the canvas (${W} x ${H})`; break; }
-      if (!(c >= 0 && c <= 1)) { wrong = `painting: land coverage ${i}: ${c} is not a number from 0 to 1`; break; }
-      const key = Math.floor(y / STROKE_TILE) * STROKE_TILE_KEY + Math.floor(x / STROKE_TILE), j = (y % STROKE_TILE) * STROKE_TILE + (x % STROKE_TILE);
-      if (key !== lastKey) { tile = tiles.get(key); lastKey = key; }
-      const old = tile ? tile[j] : 0;
-      if (!(c > old)) continue;
-      if (!tile) tiles.set(key, tile = new Float32Array(STROKE_TILE * STROKE_TILE));
-      tile[j] = c; at[2 * m] = x; at[2 * m + 1] = y; prev[m] = old; m++;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    }
-    if (wrong !== null) { if (joins) restoreCoverage(tiles, at, prev, m); throw new Error(wrong); }
-    if (m === 0) return;
-    let s = open;
-    if (!joins || !s) {
-      if (open) this._flushStroke();
-      s = this._stroke = { pen, layer, color: [color[0] as number, color[1] as number, color[2] as number], erase, tiles, box: null, wrap: null, wrapW: 0, wrapH: 0, stale: null };
-      this._log.push({ t: "start" });
-    }
-    const rect: PaintingRect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
-    this._log.push({ t: "land", rect, at: m === n ? at : at.slice(0, 2 * m), prev: m === n ? prev : prev.slice(0, m), box: s.box });
-    s.box = s.box ? unionRect(s.box, rect) : rect;
-    s.stale = s.stale ? unionRect(s.stale, rect) : rect;
-    this._strokePub = true;
-    this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect;
+  /** 画面上这一块要重新合成。 */
+  private _redraw(rect: PaintingRect): void { this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect; }
+  /** layer 这个图层的伪图层那一格（文件头「伪图层」）。要摊开着；不是这张画的图层 = 抛。不过元婴：它不是真相。 */
+  pseudoLayer(layer: number): PseudoLayer {
+    if (this._state !== "unfolded") throw new Error(`painting: pseudoLayer while ${this._state}`);
+    if (!this._kernel!.layerTree!.leafById(layer)) throw new Error(`painting: pseudoLayer: ${layer} is not a layer of this painting`);
+    return this._pseudo.of(layer);
   }
-
-  /** 开着的、落在 layer 这个图层上的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔、不在这一层 = 全是 0。只读。
-   *  给接着攒的人用（绘制系统：读出来当小库 tip-coverage 的 from，算出来的总数再 land 回来）。 */
-  strokeCoverageAt(pen: string, layer: number, cells: ArrayLike<number>): Float32Array {
-    const n = cells.length >> 1, out = new Float32Array(n), s = this._stroke;
-    if (!s || s.pen !== pen || s.layer !== layer) return out;
-    for (let i = 0; i < n; i++) {
-      const x = cells[2 * i], y = cells[2 * i + 1];
-      if (!(x >= 0 && y >= 0)) continue;
-      const tile = s.tiles.get(Math.floor(y / STROKE_TILE) * STROKE_TILE_KEY + Math.floor(x / STROKE_TILE));
-      if (tile) out[i] = tile[(y % STROKE_TILE) * STROKE_TILE + (x % STROKE_TILE)];
-    }
-    return out;
+  /** 伪图层那一格现在的图落进图层（文件头 land_pseudo_layer）。落不成 = 抛，那一格照旧盖着。 */
+  private _landPseudoLayer(pass: WritePass, e: Dict): void {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: land_pseudo_layer is { op, layer }");
+    const layer = this._layerIn("land_pseudo_layer", e);
+    if (!this._pseudo.shown().includes(layer)) throw new Error(`painting: land_pseudo_layer: nothing is shown on layer ${layer}`);
+    if (!this._boardOf()) throw new Error("painting: no graphics to land a pseudo-layer with (the painting was made without one, or the graphics context is lost)");
+    const v = this._kernel!.layerTree!.view(), w = this._pseudo.wrapped(layer, this._graphics!, v.width, v.height);
+    if (w) this._bake(w.wrap.tex, w.box, w.erase, layer, (label) => this.begin(pass, label));
+    this._pseudo.of(layer).clear();
   }
 
   /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
@@ -1023,82 +923,29 @@ export class Painting implements WorkpieceBlob {
     const session = new StrokeSession(deps, engine as never, [leaf as never], { historyType: "stroke", finalize: true }, "host");
     try { session.setHostLayers([{ tex, bx: rect.x, by: rect.y, bw: rect.w, bh: rect.h, layerId: leaf.id, opacity: 1, erase, blendMode: "source-over" }]); session.end(); }
     catch (err) { session.cancel(); throw err; }
-    this._picDirty = this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, rect) : rect;
+    this._redraw(rect);
   }
 
-  /** 开着的一笔在显卡上的那一张（没包 = 照 box 整块包；包着 = 只传还没传的那一块）。没有开着的一笔、它还是空的 = null。要显卡接口在（叫之前 _boardOf() 过）。 */
-  private _strokeWrapped(): { readonly s: OpenStroke; readonly box: PaintingRect; readonly wrap: WrappedThinLayer } | null {
-    const s = this._stroke;
-    if (!s || !s.box) return null;
-    const v = this._kernel!.layerTree!.view(), W = v.width, H = v.height;
-    const at = (r: PaintingRect) => (cx: number, cy: number): number => {
-      const x = r.x + cx, y = r.y + cy, tile = s.tiles.get(Math.floor(y / STROKE_TILE) * STROKE_TILE_KEY + Math.floor(x / STROKE_TILE));
-      return tile ? tile[(y % STROKE_TILE) * STROKE_TILE + (x % STROKE_TILE)] : 0;
-    };
-    if (s.wrap && (s.wrapW !== W || s.wrapH !== H)) { s.wrap.free(); s.wrap = null; }   // 画布长大了：重包
-    if (!s.wrap) { s.wrap = this._graphics!.wrap(thinLayerPixels(s.box, s.color, at(s.box)), s.box, W, H); s.wrapW = W; s.wrapH = H; }
-    else if (s.stale) s.wrap.put(thinLayerPixels(s.stale, s.color, at(s.stale)), s.stale);
-    s.stale = null;
-    return { s, box: s.box, wrap: s.wrap };
-  }
-  /** 合成时盖在图层上的薄层：开着的一笔（和它落进图层时交给内核的是同一张、同一种输入）。 */
+  /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给内核的是同一张、同一种输入）。图层这一刻不在了的那一格 = 不盖。 */
   private _overlays(): Overlay[] {
-    const w = this._strokeWrapped();
-    if (!w) return [];
-    const leaf = this._leaf(w.s.layer), b = w.box;
-    return [{ kind: "host", tex: w.wrap.tex, bx: b.x, by: b.y, bw: b.w, bh: b.h, layerId: leaf.id, opacity: 1, erase: w.s.erase, blendMode: "source-over", lockAlpha: leaf.lockAlpha, selMask: null }];
-  }
-  /** 开着的一笔落进图层（内核封的一步），记进账。没有开着的一笔 = 什么都不做。落不成 = 抛，这一笔照旧开着。 */
-  private _flushStroke(): void {
-    const s = this._stroke;
-    if (!s) return;
-    if (s.box) {
-      if (!this._boardOf()) throw new Error("painting: no graphics to land the open stroke with (the graphics context is lost)");
-      const w = this._strokeWrapped()!;
-      this._bake(w.wrap.tex, w.box, s.erase, s.layer, (label) => this._beginInner(label));
+    const v = this._kernel!.layerTree!.view(), out: Overlay[] = [];
+    for (const layer of this._pseudo.shown()) {
+      if (!this._kernel!.layerTree!.leafById(layer)) continue;
+      const w = this._pseudo.wrapped(layer, this._graphics!, v.width, v.height), b = w?.box;
+      if (w && b) out.push({ kind: "host", tex: w.wrap.tex, bx: b.x, by: b.y, bw: b.w, bh: b.h, layerId: layer, opacity: 1, erase: w.erase, blendMode: "source-over", lockAlpha: this._leaf(layer).lockAlpha, selMask: null });
     }
-    s.wrap?.free(); s.wrap = null; s.stale = null;
-    this._log.push({ t: "flush", stroke: s });
-    this._stroke = null;
-    this._strokePub = true;
-  }
-  /** 开内核的令牌，不向撤销库报（开着的一笔落进图层时用：写在哪一块，这一笔的每条 land 已经报过）。 */
-  private _beginInner(label: string): WriteToken {
-    if (this._kernel!.tokenOpen) throw new Error("painting: a token is already open (commit or cancel it first)");
-    let t: WriteToken;
-    this._allow = true;
-    try { t = this._kernel!.begin(label); } finally { this._allow = false; }
-    this._tok = t; this._tokView = false;
-    return t;
-  }
-  /** 开着的一笔的账退到只剩 to 条。 */
-  private _rewindLog(to: number | undefined): void {
-    if (to === undefined) throw new Error("painting: no mark for the open stroke");
-    if (this._log.length > to) this._strokePub = true;
-    while (this._log.length > to) {
-      const e = this._log.pop()!;
-      if (e.t === "flush") { this._stroke = e.stroke; continue; }   // 内核的那一步由 _open 的账退掉了：这一笔回到开着（下一次要用时重包）
-      const s = this._stroke;
-      if (!s) throw new Error("painting: the open stroke's log is out of step");
-      if (e.t === "start") { s.wrap?.free(); s.wrap = null; this._stroke = null; continue; }
-      const r = e.rect;
-      restoreCoverage(s.tiles, e.at, e.prev, e.prev.length);
-      s.box = e.box;
-      s.stale = s.stale ? unionRect(s.stale, r) : r;
-    }
-  }
-  /** 开着的一笔和它的账都不要了（作废、放掉内核）。 */
-  private _forgetStroke(): void {
-    if (this._stroke || this._log.length) this._strokePub = true;
-    this._stroke?.wrap?.free();
-    this._stroke = null; this._log = []; this._logMarks = this._logMarks.map(() => 0);
+    return out;
   }
 
-  /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和 picture() 同一份、逐字节，不 defringe。
+  /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和没有盖着伪图层时的 picture() 逐字节一样（存的是真相），不 defringe。
    *  没有显卡接口、显卡画面丢了 = null：_encode 明写占位那一项、说一句（绘制工单第 58 刀）。 */
   private _mergedNow(): OraMerged | null {
-    const pic = this.picture();
-    return pic ? { data: new Uint8ClampedArray(pic.rgba), w: pic.width, h: pic.height } : null;
+    const covered = this._pseudo.shown().length > 0;
+    if (covered) { this._bare = true; this._picDirty = "all"; }
+    try {
+      const pic = this.picture();
+      return pic ? { data: new Uint8ClampedArray(pic.rgba), w: pic.width, h: pic.height } : null;
+    } finally { if (covered) { this._bare = false; this._picDirty = "all"; } }
   }
   private _encode(data: PaintingData, merged: OraMerged | null): Promise<Uint8Array> {
     // 没有合成好的字节（没有显卡接口、显卡画面丢了）= 图层照存，合成图和缩略图明写成透明的占位、说一句；不因此存不上（绘制工单第 58 刀）。
@@ -1116,7 +963,6 @@ export class Painting implements WorkpieceBlob {
     this._kernel = k; this._steps = steps;
     this._pos = this._pubPos = steps.cursorStepId();
     this._meta = new Map(); this._open = []; this._marks = [];
-    this._stroke = null; this._log = []; this._logMarks = [];
     this._epoch++;
     this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
     this._state = "unfolded";
@@ -1127,7 +973,7 @@ export class Painting implements WorkpieceBlob {
     const k = this._kernel!;
     if (this._tok?.open) this._tok.abandon();
     this._tok = null;
-    this._forgetStroke();
+    this._pseudo.clear();
     this._allow = true; this._loading = true;
     try { k.load(BLANK_1x1); } finally { this._allow = false; this._loading = false; }
     k.layerTiles.dispose();
@@ -1158,7 +1004,6 @@ export class Painting implements WorkpieceBlob {
     // 作废：位置的账从这一下重新算起；这一步里之前的改动回不去了
     this._open = [];
     this._marks = this._marks.map(() => 0);
-    this._forgetStroke();
     this._meta = new Map();
     this._pos = 0; this._pubPos = 0; this._pubUnknown = true;
     this._origin = null; this._latest = null;
@@ -1185,17 +1030,14 @@ export class Painting implements WorkpieceBlob {
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`painting: no mark ${k}`);
     while (this._open.length > to) { const s = this._open.pop()!; this._flip(s.step, "undo"); this._steps!.drop(s.step); }
-    this._rewindLog(k === 0 ? 0 : this._logMarks[k - 1]);
-    this._marks.length = k; this._logMarks.length = k;
+    this._marks.length = k;
     this._picDirty = "all";
   }
 
   private _seal(): { rec: Bundle } | null {
     if (this._tok?.open) this._tok.commit();   // 收口：开着的令牌落定进这一步
-    this._flushStroke();   // 开着的一笔落进图层（内核封的一步，进 _open）
     const open = this._open;
     this._open = []; this._marks = []; this._stepUnknown = false;
-    this._log = []; this._logMarks = [];
     if (!open.length) return null;
     return { rec: { steps: open.map((s) => s.step) } };
   }
@@ -1239,13 +1081,13 @@ export class Painting implements WorkpieceBlob {
   private _changes(since: "step" | "publish"): { areas: readonly string[] } | null {
     const tok = this._tok?.open ? !this._tokView : null;
     if (since === "step") {
-      if (this._stepUnknown || this._stroke || this._log.length) return areasOf(true);   // 开着的一笔、这一步里退掉过的一笔：照「画面变了」报（多报，不漏）
+      if (this._stepUnknown) return areasOf(true);
       if (tok !== null) return areasOf(tok || this._open.some((s) => s.content));
       return this._open.length ? areasOf(this._open.some((s) => s.content)) : null;
     }
-    const d = this._pubDiff(), carry = this._strokePub ? true : this._pubCarry;
+    const d = this._pubDiff(), carry = this._pubCarry;
     if (since === "publish") {
-      this._pubCarry = null; this._pubUnknown = false; this._strokePub = false;
+      this._pubCarry = null; this._pubUnknown = false;
       if (this._steps) this._pubPos = this._steps.cursorStepId();
     }
     if (d === null && carry === null && tok === null) return null;

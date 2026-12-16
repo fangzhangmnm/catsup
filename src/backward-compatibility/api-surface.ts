@@ -26,8 +26,9 @@ export type ApiChange =
   | { readonly module: string; readonly atMajor: number; readonly kind: "retire"; readonly name: string }
   | { readonly module: string; readonly atMajor: number; readonly kind: "params"; readonly name: string; readonly note: string };
 /** 表本身（数据）在 src/systems/api/name-changes.ts（2026-12-11 起；这个文件夹不认识任何一条真的命令），叫的人递进来。 */
-/** 一个模块升到 major 的那一次，名单上不见了的命令在表里有没有去向（改名的 from、退役的 name）。交回没有去向的。 */
-export function withoutApiDestination(module: string, major: number, gone: readonly string[], table: readonly ApiChange[]): string[] {
-  const rows = table.filter((r) => r.module === module && r.atMajor === major);
+/** 一个模块从 was 这个 major 升到 now，名单上不见了的命令在表里有没有去向（改名的 from、退役的 name；was 之后、到 now 为止的每一次 major 登记的都算）。交回没有去向的。
+ *  比的两页之间可以隔着不止一次 major（一轮 major 没收口时对着开工之前的那一页比）。 */
+export function withoutApiDestination(module: string, was: number, now: number, gone: readonly string[], table: readonly ApiChange[]): string[] {
+  const rows = table.filter((r) => r.module === module && r.atMajor > was && r.atMajor <= now);
   return gone.filter((n) => !rows.some((r) => (r.kind === "rename" && r.from === n) || (r.kind === "retire" && r.name === n)));
 }

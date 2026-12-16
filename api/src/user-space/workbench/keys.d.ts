@@ -7,6 +7,7 @@ export interface EditorCamera {
     readonly pitch: number;
     readonly half_h: number;
     readonly projection: "persp" | "ortho";
+    /** 竖直视场角：跟着画风走（画风的摄像机那一格 → 屏幕推荐的），只由 src/user-space/interaction/look-camera.ts 写。 */
     readonly fov_y: number;
 }
 export declare const EDITOR_CAMERA: WorkbenchKey<EditorCamera>;

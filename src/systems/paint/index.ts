@@ -11,7 +11,7 @@
 // 第 16 刀（2026-12-12，Claude Opus 5.5）加的：uv 变了画跟着走——paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）；paint.stroke、paint.add_image 清 texel 改成对照这个 UV map 画的每张图都清（同一个函数）。
 // 第 23 刀（2026-12-12，Claude Fable 5.2）加的：
 //   · openStrokeFeel —— 一笔的手感（给画笔工具，不是命令）：屏幕上的输入点进，paint.stroke 的笔尖出，分「新定型的」和「还会变的尾巴」两截（./stroke-feel.ts）。
-//   · 同一步里的几条 paint.stroke 续成一笔（./commands.ts 文件头）。
+//   · 一笔的笔尖可以分几条 paint.stroke 给（绘制返工工单第 2 刀起前面几条写 unfinished；./commands.ts 文件头）。
 // 第 29 刀（2026-12-13，Claude Opus 5.5）加的：paint.repack —— 全部重排压紧、画跟着走、画布裁小（./remap.ts）；人点的「重排」叫它。
 // 第 25 刀（2026-12-13，Claude Opus 5.5）加的：paintTargetState、surfaceTexelAt、sampleImageColor —— 给画笔、吸管的读法（./brush-reads.ts）。
 // 第 30 刀（2026-12-13，Claude Fable 5.2）加的：paint.faces_arrived —— face 到了另一个定义之后画跟过去（./arrive.ts）；这个模块在 API 的登记处声明它（PAINT_API.facesArrived），
@@ -49,5 +49,6 @@ import { LAYER_COMMANDS } from "./layers.ts";
 export { LAYER_COMMANDS, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayers, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintUnreadableNode } from "./layers.ts";
 
 const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS, ...LAYER_COMMANDS, ...FILL_COMMANDS, ...ADJUST_COMMANDS, ...SPLIT_COMMANDS] as const;
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 63 刀）：多 paint.hue_saturation、paint.color_balance。2.8.0（2026-12-15，绘制工单第 61 刀）：多 paint.set_background；paint.add_image 新建的画带背景的初值。2.9.0（2026-12-15，绘制工单第 64 刀）：多 paint.split_layer_by_color。 2.10.0（2026-12-15，绘制工单第 76 刀）：多 paint.curves、paint.gradient_map（./adjust.ts）。 */
-export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 10, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 63 刀）：多 paint.hue_saturation、paint.color_balance。2.8.0（2026-12-15，绘制工单第 61 刀）：多 paint.set_background；paint.add_image 新建的画带背景的初值。2.9.0（2026-12-15，绘制工单第 64 刀）：多 paint.split_layer_by_color。 2.10.0（2026-12-15，绘制工单第 76 刀）：多 paint.curves、paint.gradient_map（./adjust.ts）。
+ *  3.0.0（2026-12-16，绘制返工工单第 2 刀，user 批）：paint.stroke 一条就是完整的一笔（同一步里的几条不再自己续成一笔）；笔尖分几次给 = 写 unfinished、可以带 tail。 */
+export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(3, 0, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });
