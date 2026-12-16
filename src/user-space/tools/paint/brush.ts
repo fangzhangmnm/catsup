@@ -9,8 +9,9 @@
 // 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= texel。
 // 不透明度 = 每颗笔尖的浓度乘它（笔的模型里不透明度管一笔最多多浓；max 叠法下一模一样，over 叠法下近似）。
 // 前提（ToolClass.premise，第 21 刀）：paint target 那一项没有自己的画布 = 光标打叉、按下出工具护栏，consent =「创建画布…」开弹窗（第 20 刀）：铺的方法、密度，确定 = paint.add_image。
-// 吸管：按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色。两个入口（绘制工单第 60 刀，2026-12-15，Claude Opus 5.5）：
-//   左栏拿 = ②c 的模式工具，取完色手上换回拿吸管之前的那一把，选择也一样（once）；Shift+X / I = 直接指令式快捷工具（④），取完退回手上原来那把。没取到（点在空处、没画过的地方）= 两个入口都留着等下一下。
+// 吸管：按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色。直接指令式快捷工具（④）；两个入口进的是同一个变体（UX 表第 131 件，2026-12-15，Claude Fable 5.2）：
+//   左栏那一格（放置表 RAIL_SHORTCUT）、Shift+X / I 都 = 进快捷工具，手上的模式工具不动；取完退出。没取到（点在空处、没画过的地方）= 留着等下一下；Esc、右键、再点一次左栏那一格 = 退出。
+//   模式工具的变体留着是因为 ④ 的悬停、按下用它（tool.ts 的 ShortcutToolKind）；现在没有入口把它拿在手上。
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
@@ -237,7 +238,7 @@ function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
 }
 export const EYEDROPPER_TOOL: ToolClass = {
   id: EYEDROPPER,
-  mode: { kind: "no-selection-command", once: true, begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
+  mode: { kind: "no-selection-command", begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
   shortcut: { kind: "direct-command" },
 };
 

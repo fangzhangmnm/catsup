@@ -10,6 +10,7 @@ import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
+import type { RegionDelimit } from "./face-region.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
@@ -165,6 +166,9 @@ export interface ToolCtx {
     }, column?: string): (FinalSurfaceHit & {
         readonly uv?: readonly [number, number] | null;
     }) | null;
+    /** 从一张存着的面出发的一片面（存着的面；油漆桶的「范围」，绘制工单第 65 刀）：delimit = 看哪几种分界（照修改器算过之后的标记 = 画面上看到的棱），null = 连着的全部。
+     *  走法归管这一层的图元的那一家引擎（./face-region.ts）。说不出 = null。 */
+    faceRegion(face: number, delimit: RegionDelimit | null): readonly number[] | null;
     /** 最近一次指针在画布上的样本（悬停、按下、拖都算；没有过 = null）。前提、弹窗这类没有指针递进来的地方要看相机和视口时读它（「创建画布」照现在的视口推荐密度；绘制工单第 25 刀）。 */
     lastPointer(): PointerSample | null;
     preselect(hit: PickHit | null, /** 按下去会对它做什么：不写 = 选上 / 对它做（浅蓝）；remove = 会删掉、溶掉它（红；橡皮、溶解橡皮）。颜色归画风，意思归交互（2026-12-03，user「橡皮和溶解橡皮应该和刀一样悬浮的是红的吧，理一下颜色语义」）。 */ does?: "remove"): void;
@@ -218,8 +222,9 @@ export interface ContextCell {
 /**
  * 工具类型（tool class）和工具类型变体（tool class variant）。名字 user 2026-12-02 定；结构 user 同日「可以」。
  *   · 工具类型：一种叫得出名字的操作在界面上的做法（挤出、刀、环切、移动）。配置组、图标、名字都跟着工具类型的 id。
- *   · 工具类型变体：同一个工具类型在某一种进法下的那一份。同一个工具类型的变体做同一件事、用同一行工具选项，不同的只是从哪进、对象从哪来。
- *     一个工具类型有一到两个变体：模式工具的变体（mode，左栏上拿的，常驻）、快捷工具的变体（shortcut，快捷键、空格搜索、右键进来，做完或取消就退出）。
+ *   · 工具类型变体：同一个工具类型在某一种寿命下的那一份。同一个工具类型的变体做同一件事、用同一行工具选项，不同的只是活多久、对象从哪来。
+ *     一个工具类型有一到两个变体：模式工具的变体（mode，拿在手上，常驻）、快捷工具的变体（shortcut，进着，做完或取消就退出，手上那把不动）。
+ *     寿命和入口是两件事（user 2026-12-15）：左栏的一格、一个键叫哪个变体写在放置表和键表里，不是变体的定义。
  *     每个变体明写自己是哪一种（kind）：模式工具五种、快捷工具两种（手势基座图第二节）。底座只照 kind 办事，不从变体写了哪几个口去推。
  *   · 基于选区的即时命令（F、M、X）不是工具，是命令的入口，不在这里。
  *
@@ -454,9 +459,9 @@ export interface LastStepEdit {
     readonly values: Readonly<Record<string, OptionValue>>;
     changed(values: Readonly<Record<string, OptionValue>>): readonly ApiCall[] | null;
     /** 再做一次上一步（UX 表第 68 件，2026-12-02；Blender 的 Repeat Last，Shift+R）：对现在的选区、照这些参数再做一次要交的调用。
-     *  layer = 现在在哪一层的那样东西（没有 = null）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
+     *  layer = 现在在哪一层的那样东西（一定有：叫的人从「现在在哪一层」的那一处读法拿，场景读不出来在入口就挡住了）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
      *  做不了（换了一层、没有选区）= null；不写这个口 = 这一步不能再做一次。 */
-    repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid | null): readonly ApiCall[] | null;
+    repeat?(values: Readonly<Record<string, OptionValue>>, layer: Guid): readonly ApiCall[] | null;
     /** 这一步做了什么的一句（写在马后炮上；2026-12-07，user：「能预览看见有多少个点被合并在马中炮吗……这里太不透明了」）：
      *  said = 刚跑的那一串命令说的话（代号 + 各自带的几栏）；落定时、每改一次值之后各问一次。没有可说的 = null；不写这个口 = 不写。 */
     note?(said: readonly {

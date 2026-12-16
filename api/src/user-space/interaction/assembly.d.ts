@@ -2,6 +2,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { type ToolDoc } from "../tools/base.ts";
+import type { FaceRegion } from "../tools/face-region.ts";
 import type { TransformElements } from "../tools/transform-elements.ts";
 import { type NewChildType } from "../tools/hierarchy-items.ts";
 import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
@@ -32,6 +33,8 @@ export interface InteractionParts {
     readonly tools: readonly ToolClass[];
     /** 管这一层的图元的那一家引擎交给变换这一族工具的那一半（部件引擎工单第 6 刀）：变换、移动、旋转、缩放、复制、挪是用户态自己的工具，这里装起来，排在各家的工具前面。 */
     readonly transformElements: TransformElements;
+    /** 管这一层的图元的那一家引擎交的「从一张面出发的一片面」（绘制工单第 65 刀：油漆桶的「范围」）。不给 = 油漆桶只填点中的那一张。 */
+    readonly faceRegion?: FaceRegion;
     /** 右键弹出下半截里各家挂的命令：拼在工具交的那一份后面。 */
     readonly contextCommands: (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1], on: ContextPopup["on"]) => ContextPopup["items"];
     /** 右键「新建子物体 ›」里能新建哪几种（空物体 + 装着的引擎各交一种；部件引擎工单第 7 刀）。 */

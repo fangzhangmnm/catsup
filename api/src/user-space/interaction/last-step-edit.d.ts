@@ -45,6 +45,6 @@ export interface LastStepEditModule {
     /** 再做一次上一步（UX 表第 68 件，2026-12-02；Blender 的 Repeat Last，Shift+R）：历史最上面还是记下的那一步（来路交的、马后炮改过值的、上一次「再做一次」做出来的）
      *  = 问那一份的 repeat（现在的参数、现在在哪一层），交回的那串接一步新的。马后炮那一条收起（它的 changed 认的是原来那批图元），再按还是接着做。
      *  交回要在提示行说的一句。 */
-    repeat(layer: Guid | null): string;
+    repeat(layer: Guid): string;
 }
 export declare function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule;

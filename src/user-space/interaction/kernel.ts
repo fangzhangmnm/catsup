@@ -61,7 +61,7 @@ import { activePath, readActivePath } from "./active-path.ts";
 import { openWindowPlaces } from "./window-places.ts";
 import { openColorPanel } from "./color-panel.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../workbench/config-groups.ts";
-import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS } from "../../controller/placement.ts";
+import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL_MEMBERS, RAIL_SHORTCUT } from "../../controller/placement.ts";
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionPinned, type OptionValue } from "../../controller/tool-options.ts";
@@ -212,6 +212,7 @@ const VIEW_HANDLES = [
 ] as const;
 /** 左栏底部快捷工具那一格交回的 id：点了 = 退出快捷工具（UX 表第 40 件）。 */
 const SHORTCUT_TOOL_EXIT = "shortcutTool.exit";
+const RAIL_SHORTCUT_ITEM = "rail.shortcut:";   // 左栏上叫快捷工具的变体的那一格的 id（放置表 RAIL_SHORTCUT）
 /** 右键里「物件设置」那两项交回的动作名（项在 src/user-space/tools/context-menu.ts）：点在部件上 = 盯着 Active 的那一份；点在空处 = 盯着现在在的这一层。 */
 const OBJECT_POINT_ACTIVE = "object.pointActive", OBJECT_POINT_LAYER = "object.pointLayer";
 /** 跟着选区的小页上的钮交回的 id 的开头，后面跟着动作的名字。 */
@@ -265,24 +266,15 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!base.setOption(g, e.key, v)) wb.config.set(g, storedKey(g, e.key), v);
     say(`大小 ${v}${e.def.unit ? ` ${e.def.unit}` : ""}`); stale = true;
   };
-  let previousTool: string | null = null;   // 手上这一把之前拿的那一把（只为做成一下就换回去的工具，ModeToolVariant.once）；不进文件
   const pickTool = (t: string): void => {
     if (base.state.shortcutTool) base.exitShortcutTool();   // 点左栏任何一格 = 退出快捷工具（点的是别的模式工具就同时换过去；UX 表第 40 件）
     if (!registered.has(t)) { say(`${labelOf(modeNow(), t)}：还没做`); return; }
     if (!modeTools.has(t)) { say(`${labelOf(modeNow(), t)}：只有快捷工具，左栏上拿不了`); return; }   // 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S）
     wb.appState.set(TOOL, t, scene);
-    if (t !== base.state.tool) { previousTool = base.state.tool; base.setTool(t); }
+    if (t !== base.state.tool) base.setTool(t);
     stale = true;
   };
 
-  /** 手上那把做成了一下、声明了做成一下就换回去（ModeToolVariant.once；绘制工单第 60 刀：吸管）：换回拿它之前的那一把，不分是不是绘制的工具；落定时说的那一句留着。
-   *  没有上一把（开文件时手上就是它）= 照进这个模式时拿的那一把。 */
-  const followDoneOnce = (): void => {
-    if (!base.takeDoneOnce()) return;
-    const said = base.state.hint;
-    pickTool(previousTool ?? toolOnEntering(wb.appState.get(MODE, scene), (id) => base.premise(id)));
-    if (said) say(said);
-  };
 
   /** 开一扇弹窗：照这一份先填参数。开不了 = 提示行说为什么。 */
   const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
@@ -461,11 +453,12 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   }
 
   // ---------- 界面要显示的状态 ----------
+  const railShortcut = (mode: ModeId, t: string): boolean => (RAIL_SHORTCUT[mode] ?? []).includes(t as ToolId);
   const toolItem = (mode: ModeId, t: string, held: string, shortcut: string | null): InteractionActionItem => ({
-    id: `tool:${t}`, label: labelOf(mode, t), icon: toolFace(t).icon,
+    id: railShortcut(mode, t) ? `${RAIL_SHORTCUT_ITEM}${t}` : `tool:${t}`, label: labelOf(mode, t), icon: toolFace(t).icon,   // 放置表里写着叫快捷工具的变体的那一格（RAIL_SHORTCUT）：点了 = 进 / 退出它的快捷工具
     ...(toolKeyTextOf(t) ? { hint: toolKeyTextOf(t)! } : {}),   // 同一个工具类型的键（界面上写的快捷键的规矩，user 12-02）
     ...(t === held ? { state: "held" as const } : t === shortcut ? { state: "shortcut" as const } : {}),
-    ...(modeTools.has(t) ? {} : { disabled: registered.has(t) ? "只有快捷工具" : "还没做" }),
+    ...(railShortcut(mode, t) ? (registered.has(t) ? {} : { disabled: "还没做" }) : modeTools.has(t) ? {} : { disabled: registered.has(t) ? "只有快捷工具" : "还没做" }),
   });
   const viewNavigation = (): InteractionDisplay["viewNavigation"] => {
     const c = deps.camera(), r = c.right(), u = c.up(), f = c.forward();
@@ -576,7 +569,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       : [{ id: "fixed", pinned: items(RAIL_FIXED[mode] ?? []), pool: items(fold), budget: fold.length, room: fold.length, fill: true }];
     const shown: Omit<InteractionDisplay, "colorPanel"> = {
       rail,
-      shortcutTool: shortcut ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: "快捷工具；点一下 = 退出" } : null,   // 左栏底部那一格（UX 表第 40 件）
+      shortcutTool: shortcut && !railShortcut(mode, shortcut) ? { ...toolItem(mode, shortcut, st.tool, shortcut), id: SHORTCUT_TOOL_EXIT, hint: "快捷工具；点一下 = 退出" } : null,   // 左栏底部那一格（UX 表第 40 件）；栏上有自己那一格的（RAIL_SHORTCUT）在原格画空心，底部不另长
       shiftKey: (() => { const does = base.shiftMeaning(); return does === null ? null : { does }; })(),   // 屏幕上的 Shift 钮（2026-12-11）：意思照工具声明（底座 shiftMeaning）
       fixed: [
         { id: "undo", label: "撤销", ...(doc.canUndo() ? {} : { disabled: "没有可撤销的" }) },
@@ -610,7 +603,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   stale = false;
   const pull = (): void => {
     if (!open) return;
-    followDoneOnce();
     const f = bc.take(), w = ac.take(), v = vc.take(), k = cc.take(), d = dc.take();
     if (w) followListMode();   // 换了模式：图层页签跟着露 / 藏
     if (f?.has("lastStepEdit")) { const o = base.state.lastStepEdit; if (o) lastStep.offer(o.step, o.edit); else lastStep.dismiss(); stale = true; }   // 底座落定时交的 / 收回的
@@ -694,6 +686,11 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         if (it.action === GESTURE_CANCEL) { cancel({}); stale = true; return; }
         if (it.action) { runAction(it.action, it.label, "mouse"); return; }
         actions.item(it); stale = true; return; }
+      if (id.startsWith(RAIL_SHORTCUT_ITEM)) {   // 左栏上叫快捷工具的变体的那一格（UX 表第 131 件）：进着它 = 退出；不然进它（④ 进来不起手，所以光标在哪不要紧：没进过画布就拿视口正中）
+        const t = id.slice(RAIL_SHORTCUT_ITEM.length);
+        if (base.state.shortcutTool === t) base.exitShortcutTool();
+        else if (!base.state.gesture && registered.has(t)) base.enterShortcutTool(t, cursorAt() ?? still({ x: deps.vp.w / 2, y: deps.vp.h / 2, t: performance.now(), device: "mouse", pressure: 0, mods: { shift: false, ctrl: false, alt: false }, vp: deps.vp }), undefined, "mouse");
+        stale = true; return; }
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (id === SHORTCUT_TOOL_EXIT) { base.exitShortcutTool(); stale = true; return; }
       if (!runAction(id, id)) say(`「${id}」：现在做不了`);
@@ -806,7 +803,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
     pointer(e) { if (!open) return; last = e; if (dialog.now()) return;   // 弹窗开着：指针不交给底座
-      base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); followDoneOnce(); },
+      base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
     cursor(at) { last = at; },
     // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
     //   没有菜单开着 = 不管。落在开着的菜单的地盘里 = 不管（菜单自己处理）。不然 = 把这一下外面的菜单都关掉（这里弹出的那一份也算），

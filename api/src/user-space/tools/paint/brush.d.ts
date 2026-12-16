@@ -1,10 +1,21 @@
-import type { ToolClass } from "../tool.ts";
+import type { OptionValue } from "../../../controller/tool-options.ts";
+import type { PointerSample, ToolClass, ToolCtx, ToolPremise } from "../tool.ts";
 export declare const PAINT_PEN = "paint_pen", PAINT_ERASER = "paint_eraser", EYEDROPPER = "eyedropper";
-/** 快捷按键面板上的两个动作（和键表进同一个门）：画笔 / 橡皮切换（E）、吸管（Shift+X、I）。 */
-export declare const PAINT_TOGGLE_ERASER = "paint.toggle_eraser", PAINT_EYEDROPPER = "modal:eyedropper";
+/** 快捷按键面板上的动作（和键表进同一个门）：画笔 / 橡皮切换（E）。吸管第 60 刀起在左栏。 */
+export declare const PAINT_TOGGLE_ERASER = "paint.toggle_eraser";
+type Ray3 = {
+    readonly origin: readonly [number, number, number];
+    readonly dir: readonly [number, number, number];
+};
+/** 屏幕上一点 → 这一层的定义自己坐标里的一条射线。 */
+export declare function layerRayOf(ctx: ToolCtx, at: PointerSample, x?: number, y?: number): Ray3 | null;
+export declare const hexToRgb: (h: OptionValue) => [number, number, number];
+/** 画笔、橡皮、油漆桶（./bucket.ts）共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
+export declare function brushPremise(ctx: ToolCtx): ToolPremise | null;
 export declare const PAINT_PEN_TOOL: ToolClass;
 export declare const PAINT_ERASER_TOOL: ToolClass;
 export declare const EYEDROPPER_TOOL: ToolClass;
 export declare const PAINT_TOOLS: readonly ToolClass[];
 /** 进一个模式拿哪一把（user 12-13「每个模式进去是选默认（鼠标，画笔），而不是记上次工具」）。 */
 export declare const PAINT_DEFAULT_TOOL = "paint_pen";
+export {};

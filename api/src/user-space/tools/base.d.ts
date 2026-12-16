@@ -3,6 +3,7 @@ import type { CommandComment } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
+import type { RegionDelimit } from "./face-region.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { type PickHit } from "../../systems/pick/index.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
@@ -235,7 +236,8 @@ export interface ToolDoc {
     };
 }
 export declare function openToolBase(deps: {
-    readonly doc: ToolDoc;
+    readonly doc: ToolDoc; /** 从一张面出发的一片面（组装的那一处把引擎的走法和算过之后的边的标记接起来；绘制工单第 65 刀）。不递 = 说不出。 */
+    readonly faceRegion?: (asset: Guid, face: number, delimit: RegionDelimit | null) => readonly number[] | null;
     readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */
     readonly layerPath: () => readonly string[];
     readonly setLayerPath: (path: readonly string[]) => void;
