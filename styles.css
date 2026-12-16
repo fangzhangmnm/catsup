@@ -633,7 +633,10 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
    浮窗标题栏的页签和下拉第一级的页签（零件库 .wbe-tree-select--tabs）是同一个零件库的页签条（tab-strip，带「»」），样子也只有这一份
    （2026-12-14 user「tab是不是太高了一点，以及要不要参考我们家做成一样的tab画风」「是不是可以共享一些深模块」）。不照零件库页签条的 44 px。 */
 .float-head .float-tabs { flex: 1 1 auto; align-self: stretch; padding: 0; gap: 0; margin: 0 0 -1px; border-bottom: 0; align-items: flex-end; }
-.float-head .float-tabs.is-title > .wbe-tab { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 只有标题的窗：标题画成唯一的一个页签，太长就截 */
+.float-head .float-tabs[hidden], .float-head .float-title[hidden] { display: none; }
+/* 只有一页的窗：普通的标题字，没有页签的框；标题栏和有页签的一样高（menu-window.ts） */
+.float-head:has(.float-tabs):not(.has-tabs) { padding: 3px 8px 3px 4px; }
+.float-head .float-title { padding: 5px 0; }
 .popup-menu.wbe-tree-select--tabs { padding-top: 0; }
 .popup-menu.wbe-tree-select--tabs > .wbe-tabs { margin: 0 -4px 4px; padding: 6px 8px 0; gap: 0; align-items: flex-end; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line, #ddd);
   background: color-mix(in srgb, var(--panel, #fff) 93%, var(--ink, #000)); }

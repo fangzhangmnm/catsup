@@ -51,7 +51,7 @@ export interface FloatWin {
   clamp(): void;
   /** 换标题字（没有页签的窗）。 */
   setTitle(text: string): void;
-  /** 换页签（有页签的窗）：几页、现在哪一页。样子一样就不动。 */
+  /** 换页签（有页签的窗）：几页、现在哪一页。只有一页 = 画成普通标题。样子一样就不动。 */
   setTabs(tabs: readonly FloatTab[], current: string): void;
 }
 /** 标题栏里的一个页签（只有字，不带图标）。 */
@@ -76,17 +76,19 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
   const el = document.createElement("div"); el.className = `float-win${spec.winClass ? ` ${spec.winClass}` : ""}`; el.dataset.win = spec.id; el.hidden = true;
   const head = document.createElement("div"); head.className = "float-head";
   const tt = spec.tabs;
-  // 标题栏只有一种：把手 + 页签条（「»」在条的末尾）+ 关闭钮。没有页签的窗 = 标题就是唯一的一个页签（2026-12-15 user：和图层、层级那扇对齐；以前是另一种白底的一行字）
+  // 标题栏 = 把手 + 标题或者页签条（「»」在条的末尾）+ 关闭钮，同一种底色、同样高。只有一页 = 普通的标题字，两页起才画页签
+  // （2026-12-16 user：「能不能不要tab，除非我专门设计比如一个调整有很多页，比如滤镜库之类的这种」；12-15 到这时标题画成唯一的一个页签）。照页数定，开窗的地方不用说。
   const handle = document.createElement("span"); handle.className = "float-grip-handle"; handle.title = "拖这里挪窗"; handle.setAttribute("aria-hidden", "true");
   // 页签条 = 界面零件库的 tab-strip（0.9.5 起带「»」：照字宽排、放不下从末尾往前藏、现在那一页永远露着、不横着滚）；下拉第一级的页签是同一个（2026-12-14 user「是不是可以共享一些深模块」）。
   //   样子（真的 tab）在 styles.css「页签（真的 tab）」那一段，和下拉第一级的页签共用。
   let tabsKey = "";
   const strip = createTabStrip<string>({ tabs: [], current: "", onPick: (id) => tt?.pick(id), more: { title: "别的几页" } });
-  strip.el.classList.add("float-tabs"); if (!tt) strip.el.classList.add("is-title");
+  strip.el.classList.add("float-tabs");
+  const title = document.createElement("span"); title.className = "float-title";
   const layoutTabs = (): void => { if (!el.hidden) strip.layout(); };
   const close = document.createElement("button"); close.type = "button"; close.className = "float-close"; close.title = "关"; close.setAttribute("aria-label", `关掉「${spec.title}」`); close.textContent = "×";
   const tools = spec.tools ?? [];
-  head.append(handle, strip.el, ...tools, close);
+  head.append(handle, title, strip.el, ...tools, close);
   const body = document.createElement("div"); body.className = `float-body${spec.bodyClass ? ` ${spec.bodyClass}` : ""}`; if (spec.bodyRole) body.setAttribute("role", spec.bodyRole);
   el.append(head, body);
   const grip = spec.resize ? document.createElement("div") : null;
@@ -120,6 +122,8 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
       const key = JSON.stringify([next, cur]);
       if (key === tabsKey) return;
       tabsKey = key;
+      const paged = next.length > 1, only = next[0]?.label ?? "";
+      head.classList.toggle("has-tabs", paged); title.hidden = paged; strip.el.hidden = !paged; title.textContent = title.title = paged ? "" : only;
       strip.update(next.map((t) => ({ id: t.id, label: t.label, ...(t.hint ? { title: t.hint } : {}) })), cur);
       close.setAttribute("aria-label", `关掉「${next.find((t) => t.id === cur)?.label ?? spec.title}」`);
       layoutTabs();

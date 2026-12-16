@@ -46,7 +46,7 @@ export interface FloatWin {
     clamp(): void;
     /** 换标题字（没有页签的窗）。 */
     setTitle(text: string): void;
-    /** 换页签（有页签的窗）：几页、现在哪一页。样子一样就不动。 */
+    /** 换页签（有页签的窗）：几页、现在哪一页。只有一页 = 画成普通标题。样子一样就不动。 */
     setTabs(tabs: readonly FloatTab[], current: string): void;
 }
 /** 标题栏里的一个页签（只有字，不带图标）。 */
