@@ -91,22 +91,24 @@
 <text x="490.5" y="331.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/auto-uv/ · 第 26 刀立的（2026-12-13）</text>
 <text x="490.5" y="352.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">夹在绘制系统和 UV 系统中间：三家排成一条直线，上面</text>
 <text x="490.5" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">叫下面。管一个 UV map 归不归它管、什么时候铺、照</text>
-<text x="490.5" y="388.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">什么设置铺；尽量懒。三条命令：auto_uv.unwrap_pac</text>
-<text x="490.5" y="406.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">k（这些 face 要位置）、auto_uv.pack（不点名 = 全</text>
-<text x="490.5" y="424.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">部重排压紧）、auto_uv.receive（第 29 刀：收下别</text>
-<text x="490.5" y="442.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的定义带着 uv 搬来的 face，只整数平移找空地；没有</text>
-<text x="490.5" y="460.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> uv 的不铺）。</text>
-<text x="490.5" y="483.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">定义 uv_policy 这个 property（第 10 刀立，第 15</text>
-<text x="490.5" y="501.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 刀从 uv_layout 改成 uv_policy，第 26 刀从 UV </text>
-<text x="490.5" y="519.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">系统搬来）：一个 UV map 一个条目，unwrap 一组（m</text>
-<text x="490.5" y="537.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ethod = per_face / manual，texel_density）、p</text>
-<text x="490.5" y="555.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ack 一组（margin，条目新建时明写成 1）。给了的方</text>
-<text x="490.5" y="573.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">法和密度写进条目，没给照条目；没有条目、manual 的</text>
-<text x="490.5" y="591.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> UV map = 手动的，不碰。</text>
-<text x="490.5" y="614.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">查过了照名字叫 uv.unwrap_pack、uv.pack，参数全部</text>
-<text x="490.5" y="632.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">明写。</text>
-<text x="490.5" y="655.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：像素、图、image_mapping、谁在问；face 怎</text>
-<text x="490.5" y="673.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">么摊平、chart 怎么找空地。</text>
+<text x="490.5" y="388.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">什么设置铺；尽量懒。四条命令：auto_uv.delete_uvs</text>
+<text x="490.5" y="406.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（点了名的 face 删掉 uv，归它管才删；face 不动；</text>
+<text x="490.5" y="424.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">返工第 10 刀）、auto_uv.unwrap_pack（这些 face </text>
+<text x="490.5" y="442.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">要位置）、auto_uv.pack（不点名 = 全部重排压紧）</text>
+<text x="490.5" y="460.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、auto_uv.receive（第 29 刀：收下别的定义带着 u</text>
+<text x="490.5" y="478.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">v 搬来的 face，只整数平移找空地；没有 uv 的不铺）</text>
+<text x="490.5" y="496.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。</text>
+<text x="490.5" y="519.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">定义 uv_policy 这个 property（第 10 刀立，第 15</text>
+<text x="490.5" y="537.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 刀从 uv_layout 改成 uv_policy，第 26 刀从 UV </text>
+<text x="490.5" y="555.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">系统搬来）：一个 UV map 一个条目，unwrap 一组（m</text>
+<text x="490.5" y="573.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ethod = per_face / manual，texel_density）、p</text>
+<text x="490.5" y="591.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ack 一组（margin，条目新建时明写成 1）。给了的方</text>
+<text x="490.5" y="609.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">法和密度写进条目，没给照条目；没有条目、manual 的</text>
+<text x="490.5" y="627.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> UV map = 手动的，不碰。</text>
+<text x="490.5" y="650.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">查过了照名字叫 uv.unwrap_pack、uv.pack、uv.dele</text>
+<text x="490.5" y="668.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">te_uvs，参数全部明写。</text>
+<text x="490.5" y="691.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：像素、图、image_mapping、谁在问；face 怎</text>
+<text x="490.5" y="709.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">么摊平、chart 怎么找空地。</text>
 <rect x="837.0" y="289.0" width="340.5" height="1359.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="849.0" y="311.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">UV 系统 uv.*</text>
 <text x="849.0" y="331.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/uv/ · 第 5、15 刀做了；第 26 刀参数全</text>
@@ -115,11 +117,12 @@
 <text x="849.0" y="385.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">给点名的 face 定 chart 的形状、不找位置；uv.pack</text>
 <text x="849.0" y="403.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 给点名的 chart 找位置、只平移整数个 texel、没点</text>
 <text x="849.0" y="421.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">名的钉住；uv.unwrap_pack 两样一起。uv.snap：取整</text>
-<text x="849.0" y="439.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">到格点。</text>
-<text x="849.0" y="462.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">方法、texel density、margin 都是叫的人明写的参数</text>
-<text x="849.0" y="480.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；不读、不写任何 property。chart 是什么由给的方</text>
-<text x="849.0" y="498.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">法定（per_face = 一张 face）。</text>
-<text x="849.0" y="521.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：政策、像素、图、image_mapping、谁叫它。</text>
+<text x="849.0" y="439.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">到格点。uv.delete_uvs：点了名的 face 删掉 uv（写</text>
+<text x="849.0" y="457.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">成 NaN），face 不动。</text>
+<text x="849.0" y="480.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">方法、texel density、margin 都是叫的人明写的参数</text>
+<text x="849.0" y="498.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；不读、不写任何 property。chart 是什么由给的方</text>
+<text x="849.0" y="516.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">法定（per_face = 一张 face）。</text>
+<text x="849.0" y="539.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：政策、像素、图、image_mapping、谁叫它。</text>
 <rect x="1195.5" y="289.0" width="340.5" height="1359.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1207.5" y="311.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显示</text>
 <text x="1207.5" y="331.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/workpiece-view/ · src/derived-data/display-g</text>

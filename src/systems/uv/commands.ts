@@ -16,6 +16,7 @@
 //   · chart 是什么由 unwrap 的方法定：per_face 的 chart = 一张 face。uv.pack 照叫的人给的方法认，不从 uv 的值里猜岛。
 //   · 这个 UV map 是哪一列由叫的人说（列的名字）。它不问这一列是不是谁的 UV，不认识像素、image、image_mapping、笔、谁叫它。
 //     像素跟不跟是叫的人的事：叫的人拿之前和之后的这一列自己比（绘制系统的 paint.remap 一族）。
+//   · 删 uv = uv.delete_uvs（绘制返工工单第 10 刀，2026-12-16，Claude Opus 5.5；名字 user 定）：点了名的就删，不问为什么、不找「没用到的」；face 不动。
 //   · 参数全部明写（绘制工单第 26 刀，2026-12-13，Claude Fable 5.2；user：「UV 系统的原子只收明写的参数」）：方法、texel density、margin 都由叫的人给，
 //     这一家不读 uv_policy、不记任何设置。「这个 UV map 归不归自动管、照什么设置铺」是 auto uv（src/systems/auto-uv/）的事，它查完照名字叫这里的原子。
 //     uv 模块照旧 2.0.0：改名那一轮还开着，不另升 major（user 12-13：「好，那么改回来」）。
@@ -244,5 +245,20 @@ const snap = defineCommand({
   },
 });
 
-export const UV_COMMANDS = Object.freeze([unwrap, packCommand, unwrapPack, snap] as const);
+const deleteUvs = defineCommand({
+  name: "uv.delete_uvs",
+  doc: "Deletes the UVs of the given faces in this UV map: every corner of them becomes NaN, so they have no UVs and take no room in the atlas. The faces themselves, the UVs of other faces and the UV map stay. Every face given loses its UVs, whatever is painted there; images are not touched. Returns { deleted: the given faces that had UVs }.",
+  params: {
+    asset: P.guid, uv_map: P.column,
+    faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces whose UVs to delete (element indices)." },
+  },
+  run(ctx, args) {
+    const C = "uv.delete_uvs", guid = args.asset, column = args.uv_map;
+    const s = sheetOf(C, ctx, guid, column), faces = namedFaces(C, s, guid, args.faces)!, had = faces.filter((f) => placedPolygon(s, f) !== null);
+    write(ctx, s, guid, column, faces, faces.map((f) => new Float64Array(2 * s.ring(f).length).fill(NaN)));
+    return { deleted: had };
+  },
+});
+
+export const UV_COMMANDS = Object.freeze([unwrap, packCommand, unwrapPack, snap, deleteUvs] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof UV_COMMANDS> {} }

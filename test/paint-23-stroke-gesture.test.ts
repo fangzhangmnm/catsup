@@ -147,6 +147,74 @@ describe("一条带整笔 = 分很多条发", () => {
   });
 });
 
+describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（绘制返工工单第 10 刀）", () => {
+  const uv = (d: Document): Float64Array => Float64Array.from(attributeTablesOf(d.reader, ROOT).column("corner", COL) as Float64Array);
+  const placed = (d: Document): Set<number> => new Set(owners(d).blockFaces.flat());
+  const far = (): Scene => { const s = scene(); s.api.runGesture([FAR_BOX]); return s; };
+  const onFar = Float64Array.of(1.2, 0, 1, 0.2, 1), dab = Float64Array.of(0, 0, 1, 0.2, 1);
+  /** 这张面归它的 texel 里有没有看得见的像素。 */
+  const painted = (d: Document, f: number): boolean => { const o = owners(d), i = o.blockFaces.findIndex((x) => x.includes(f)), p = pictureOf(d); return o.owner.some((own, k) => own === i && p.rgba[4 * (Math.floor(k / o.width) * p.width + (k % o.width)) + 3] > 0); };
+  it("尾巴扫过的新面：一笔当中有 uv，收笔之后整列 uv 逐个数和画之前一样；撤销、重做、回到记号都跟着", () => {
+    const s = far(), start = uv(s.d), had = placed(s.d), steps = historyLength(s.d), plain = far();
+    plain.api.runGesture([strokeCall(dab, MAX)]);
+    s.api.beginGesture("画");
+    s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: onFar })); s.api.publishFrame();
+    assert(placed(s.d).size > had.size, "尾巴碰到的铺上了"); const m = s.api.insertMark();
+    s.api.appendCall(strokeCall(NONE, MAX)); same(uv(s.d), start, "收笔");
+    s.api.rollbackToMark(m); s.api.publishFrame(); assert(placed(s.d).size > had.size, "退到收笔之前：uv 又在");
+    s.api.appendCall(strokeCall(NONE, MAX)); eq(s.api.commitGesture(), "committed"); eq(s.api.lastComments().length, 0);
+    same(uv(s.d), start, "落定"); const p = plain.d, w = pictureOf(p), g = pictureOf(s.d);
+    for (let y = 0; y < w.height; y++) same(g.rgba.subarray(4 * y * g.width, 4 * (y * g.width + w.width)), w.rgba.subarray(4 * y * w.width, 4 * (y + 1) * w.width), `像素第 ${y} 行`);
+    eq(historyLength(s.d), steps + 1); s.d.undo(); same(uv(s.d), start, "撤"); s.d.redo(); same(uv(s.d), start, "重做");
+    s.api.runGesture([strokeCall(onFar, MAX)]); assert(placed(s.d).size > had.size, "之后真画到 = 再铺");
+  });
+  it("画到的留着、没画到的删；mirror 的另一半画到也算画到", () => {
+    for (const mirror of [false, true]) {
+      const s = far();
+      if (mirror) s.api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(9), params: { axis: "x" } } }]);
+      const had = placed(s.d);
+      s.api.beginGesture("画");
+      s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: Float64Array.of(1.7, 0, 0.5, 0.2, 1) }));   // 尾巴在远处那个方块的侧面
+      s.api.appendCall(strokeCall(mirror ? Float64Array.of(-1.2, 0, 1, 0.2, 1) : onFar, MAX)); eq(s.api.commitGesture(), "committed");
+      const now = [...placed(s.d)].filter((f) => !had.has(f));
+      assert(now.length >= 1, `mirror ${mirror}：画到的留着`);
+      for (const f of now) assert(painted(s.d, f), `mirror ${mirror}：留着的第 ${f} 张画到了`);
+    }
+  });
+  it("以前就有 uv 的没画到也不动；同一步里别的图层也有笔 = 不删；填色不管", () => {
+    const s = far();
+    s.api.runGesture([strokeCall(onFar, MAX), { name: "paint.add_layer", args: { asset: ROOT, name: "上" } }]);
+    const start = uv(s.d), [low, top] = paintingOf(s.d).layers()!.map((l) => l.id), side = Float64Array.of(1.7, 0, 0.5, 0.2, 1);
+    s.api.beginGesture("画"); s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: onFar })); s.api.appendCall(strokeCall(NONE, MAX)); s.api.commitGesture();
+    same(uv(s.d), start, "以前铺的");
+    s.api.beginGesture("两层");
+    s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: side, layer: low })); const laid = uv(s.d);
+    assert(laid.some((v, i) => !Object.is(v, start[i])), "侧面铺上了");
+    s.api.appendCall(strokeCall(side, MAX, { layer: top })); s.api.appendCall(strokeCall(NONE, MAX, { layer: low }));
+    eq(s.api.commitGesture(), "committed"); same(uv(s.d), laid, "上面那一层画在侧面上：留着");
+  });
+  it("auto_uv.delete_uvs：点名的删、别的不动；手动的不做、说 uvPolicyManual；uv.delete_uvs 不看政策；不在的 face = 不做", () => {
+    const s = scene(), start = uv(s.d), one = Int32Array.of(2);
+    eq(JSON.stringify(s.api.runGesture([{ name: "auto_uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: one } }])) + s.api.lastComments().map((c) => c.why).join(), '[{"deleted":[2]}]');
+    eq(placed(s.d).size, 5); eq(uv(s.d).filter((v, i) => !Object.is(v, start[i])).length, 8, "只动了那张面的四个角"); s.d.undo();
+    s.api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "manual" } }]);
+    s.api.runGesture([{ name: "auto_uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: one } }]); eq(s.api.lastComments().map((c) => c.code).join(), "uvPolicyManual"); same(uv(s.d), start, "手动的");
+    s.api.runGesture([{ name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(99) } }]); eq(s.api.lastComments().map((c) => c.code).join(), "faceNotFound");
+    s.api.runGesture([{ name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: one } }]); eq(placed(s.d).size, 5);
+  });
+});
+
+describe("document.asset.set_attribute_values 的 NaN（绘制返工工单第 10 刀）", () => {
+  it("声明了 grown: nan 的列（UV）收；点的位置、无穷大不收，什么都没变", () => {
+    const s = scene(), set = (domain: string, attribute: string, values: number[] | Float64Array): ApiCall => ({ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain, attribute, indices: Int32Array.of(0), values } });
+    const start = truth(s.d), points = (): Float64Array => Float64Array.from(attributeTablesOf(s.d.reader, ROOT).column("point", "position") as Float64Array), at = points();
+    for (const v of [[NaN, NaN, NaN], Float64Array.of(NaN, NaN, NaN)]) { let threw = ""; try { s.api.runGesture([set("point", "position", v)]); } catch (e) { threw = String(e); } assert(/not a finite number/.test(threw), threw || "没有拒"); }
+    for (const v of [[Infinity, 0], Float64Array.of(Infinity, 0)]) { s.api.runGesture([set("corner", COL, v)]); eq(s.api.lastComments().map((c) => c.code).join(), "badArgs"); }
+    same(truth(s.d), start, "没变"); same(points(), at, "点没变"); eq(s.api.gestureOpen, false);
+    s.api.runGesture([set("corner", COL, Float64Array.of(NaN, NaN))]); assert(Number.isNaN((attributeTablesOf(s.d.reader, ROOT).column("corner", COL) as Float64Array)[0]), "UV 收");
+  });
+});
+
 describe("paint.stroke 的 unfinished、tail", () => {
   it("同一步里两条不写 unfinished 的 = 两笔，盖上去变深；和分两步画一样", () => {
     const s = scene(), dab = path(pointOn(s.d, 0), 1, 0, 0.2, 0.4), two = scene(), once = scene();

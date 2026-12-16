@@ -490,8 +490,9 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
     readonly values: {
         readonly schema: {
             readonly kind: "numbers";
+            readonly allowNaN: true;
         };
-        readonly doc: "indices x tuple_size numbers.";
+        readonly doc: "indices x tuple_size numbers. NaN (no value) is accepted only by an attribute whose inheritance.grown is nan.";
     };
 }>, ApiCommandSpec<"document.asset.set_blob", {
     readonly asset: {

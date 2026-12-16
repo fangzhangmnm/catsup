@@ -17,7 +17,7 @@ export type ParameterSchema =
   | { readonly kind: "tuple"; readonly of: readonly ParameterSchema[] }                                  // 定长
   | { readonly kind: "record"; readonly fields: { readonly [key: string]: Param } }            // 固定键的字典：多出来的、少了必有的 = 不对
   | { readonly kind: "union"; readonly of: readonly ParameterSchema[] }                                 // 几种里合上一种就算对
-  | { readonly kind: "numbers"; readonly of?: "f64" | "f32" | "i32" | "u8"; readonly allowEmpty?: true }   // 数的数组（Float64Array / Float32Array / Int32Array / Uint8Array 或普通的数的清单；默认非空）；of 管每个数（不写 = f64），不管是哪种数组
+  | { readonly kind: "numbers"; readonly of?: "f64" | "f32" | "i32" | "u8"; readonly allowEmpty?: true; readonly allowNaN?: true }   // 数的数组（Float64Array / Float32Array / Int32Array / Uint8Array 或普通的数的清单；默认非空）；of 管每个数（不写 = f64），不管是哪种数组；allowNaN = NaN 放行，能不能写进去由收它的命令判（绘制返工工单第 10 刀，2026-12-16，user 批；无穷大照旧不收）
   | { readonly kind: "buffers" };   // 名字 → 类型化数组的字典（可以空；绘制工单第 82 刀，2026-12-15）：只看每个值是不是那四种类型化数组之一，不看里面的数（里面的数归收它的那一家查）；普通的数的清单不收
 export interface Param { readonly schema: ParameterSchema; readonly optional?: true; readonly doc?: string }
 /** 一张参数表（一条命令的 params、record 的 fields）。 */
@@ -67,10 +67,11 @@ function schemaOf(s: unknown, at: string): ParameterSchema {
   switch (s.kind) {
     case "guid": case "string": case "number": case "boolean": case "json": case "buffers": only(); return Object.freeze({ kind: s.kind });
     case "numbers": {
-      only("of", "allowEmpty");
+      only("of", "allowEmpty", "allowNaN");
       if (has(s, "of") && s.of !== "f64" && s.of !== "f32" && s.of !== "i32" && s.of !== "u8") throw new Error(`${at}: numbers.of is "f64", "f32", "i32", "u8" or left out`);
       if (has(s, "allowEmpty") && s.allowEmpty !== true) throw new Error(`${at}: numbers.allowEmpty is true or left out`);
-      return Object.freeze({ kind: "numbers", ...(has(s, "of") ? { of: s.of as "f64" | "f32" | "i32" | "u8" } : {}), ...(s.allowEmpty ? { allowEmpty: true as const } : {}) });
+      if (has(s, "allowNaN") && s.allowNaN !== true) throw new Error(`${at}: numbers.allowNaN is true or left out`);
+      return Object.freeze({ kind: "numbers", ...(has(s, "of") ? { of: s.of as "f64" | "f32" | "i32" | "u8" } : {}), ...(s.allowEmpty ? { allowEmpty: true as const } : {}), ...(s.allowNaN ? { allowNaN: true as const } : {}) });
     }
     case "list": {
       only("of", "unique", "allowEmpty");
@@ -142,10 +143,10 @@ function mismatch(s: ParameterSchema, v: Arg | undefined, at: string): string | 
       //   （x - x 只有 NaN / ±Infinity 不是 0，和 Number.isFinite 一样）。查出来不合的那一处、那句话和一个一个查的一样。
       if ((v instanceof Int32Array && of !== "u8") || v instanceof Uint8Array) return null;
       if ((v instanceof Float64Array || v instanceof Float32Array) && (of === "f64" || of === "f32")) {
-        for (let i = 0; i < v.length; i++) { const x = v[i]; if (x - x !== 0) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
+        for (let i = 0; i < v.length; i++) { const x = v[i]; if (x - x !== 0 && !(s.allowNaN && x !== x)) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
         return null;
       }
-      for (let i = 0; i < v.length; i++) { const x = (v as ArrayLike<unknown>)[i]; if (typeof x !== "number" || !ok(x)) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
+      for (let i = 0; i < v.length; i++) { const x = (v as ArrayLike<unknown>)[i]; if (typeof x !== "number" || (!ok(x) && !(s.allowNaN && x !== x))) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
       return null;
     }
     case "list": {

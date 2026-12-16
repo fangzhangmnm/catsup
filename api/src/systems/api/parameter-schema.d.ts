@@ -36,6 +36,7 @@ export type ParameterSchema = {
     readonly kind: "numbers";
     readonly of?: "f64" | "f32" | "i32" | "u8";
     readonly allowEmpty?: true;
+    readonly allowNaN?: true;
 } | {
     readonly kind: "buffers";
 };
