@@ -52,10 +52,11 @@ async function packageOf(): Promise<Uint8Array> {
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [-1.0, -0.3, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "cylinder", frame: { o: [0.9, 0.4, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.9, 0.9, 1.2], segments: 24 } },
+    ...(process.env.FLOOR ? [{ name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, -0.1], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [4, 3, 0.1] } } as const] : []),   // FLOOR=1 = 加一块地板，顶面正好在高度 0（和网格、坐标轴共面；接口工单第 2 刀）
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
     { name: "probe.painting", args: { guid: IMAGE } },
   ], { label: "scene" });
-  new APIRegistry(d, PRODUCT_API_MODULES).runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "smooth_by_angle", new_modifier: "00000000-0000-4000-8000-00000000a0a0", params: { angle: 30 } } }], { label: "smooth by angle" });
+  new APIRegistry(d, [...PRODUCT_API_MODULES, { prefix: "probe", version: "1.0.0", layer: "adapter", commands: [{ name: "probe.painting", doc: "Put the probe painting into an image.", params: {} }] } as never]).runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "smooth_by_angle", new_modifier: "00000000-0000-4000-8000-00000000a0a0", params: { angle: 30 } } }], { label: "smooth by angle" });
   // 每个角的 UV：它的点的位置（米）斜着投到图上
   const r = d.reader, corner = r.table(ROOT, "corner")!, cp = corner.column("point"), pos = r.table(ROOT, "point")!.column("position"), per = unitEntry(POINT_POSITION_UNIT)!.perSI, values: number[] = [];
   for (let c = 0; c < corner.end; c++) { const p = 3 * cp[c], x = pos[p] / per, y = pos[p + 1] / per, z = pos[p + 2] / per; values.push(32 + 24 * x + 10 * z, 32 + 24 * y + 10 * z); }

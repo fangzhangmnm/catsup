@@ -37,8 +37,8 @@ import { LineSegments2 } from "../../../vendor/three/addons/lines/LineSegments2.
 import { LineSegmentsGeometry } from "../../../vendor/three/addons/lines/LineSegmentsGeometry.js";
 import { LineMaterial } from "../../../vendor/three/addons/lines/LineMaterial.js";
 import { PROFILE_LINE_VERTEX } from "./profile-line-shader.ts";
-import { contourLineMaterial, LINE_EDGES_GPU } from "./contour-line-material.ts";
-import { FacePlanes, LINE_ORDER, lineVisibilityFragment, lineVisibilityThickVertex, useLineVisibility } from "./line-visibility.ts";
+import { contourLineMaterial, LINE_EDGES_GPU, plainLineMaterial } from "./contour-line-material.ts";
+import { AXES_ORDER, FacePlanes, GRID_ORDER, LINE_ORDER, VIS_FRAG, lineVisibilityFragment, lineVisibilityThickVertex, useAxisVisibility, useGridVisibility, useLineVisibility } from "./line-visibility.ts";
 import { OverlayLinesDrawer, linToSrgb, setLineGeometry } from "./overlay-lines.ts";
 import { Residency, type ResidentId, residentsOf, pixelSky as isPixelSky } from "./residency.ts";
 import { OverlayMarksDrawer, pointMaterial } from "./overlay-marks.ts";
@@ -132,7 +132,7 @@ interface ThickOwn { geo: any; flag: any; src: any }
 // ViewState（编辑器这一帧的视图状态）6c 起住 src/editor/view-state.ts；后端只吃 FrameInput。
 
 /**
- * 地面网格 = 一张 shader 平面（Blender 式；user 2026-10-24「根治，修……z-fight 加一个 z-offset」）：像素定宽（梯度抗锯齿）、正片叠底只变暗底下的东西、polygonOffset = 贴在 z=0 的面不 z-fight。
+ * 地面网格 = 一张 shader 平面（Blender 式；user 2026-10-24「根治，修……z-fight 加一个 z-offset」）：像素定宽（梯度抗锯齿）、正片叠底只变暗底下的东西。露不露问面的平面那张图（line-visibility.ts），贴在 z=0 的面算挡（2026-12-15；以前往镜头拉 2 档、盖在面上）。
  * v0.17.45（账本 T154 / 总账 A12「要淘汰的是写死的网格尺寸」；user 10-29「grid的范围计算也不对」「可能用视锥好好想一下数学」「学一下shader实验室里面grid的画法」）：
  * 范围不算——一张同心圈平面（半径一圈比一圈翻倍，圆心在相机脚下 / 正交时在视线目标下，外圈 = 相机能看到的最远处 × 2）覆盖视锥能看到的全部地面；
  * 画不画由每个像素自己决定（实验室同款）：地面坐标 c 在这个像素上的梯度 = 每像素多少米，一组平行线在屏幕上的间距 = 格距 ÷ |∇c|（像素），
@@ -142,8 +142,8 @@ interface ThickOwn { geo: any; flag: any; src: any }
  */
 const GRID_VERT = /* glsl */`
   uniform vec2 uCenter; uniform float uReach;
-  varying vec2 vUv; varying vec3 vView;
-  void main() { vec2 p = position.xy * uReach + uCenter; vUv = p; vec4 v = modelViewMatrix * vec4(p, 0.0, 1.0); vView = v.xyz; gl_Position = projectionMatrix * v; }`;
+  varying vec2 vUv; varying vec3 vView; varying highp vec4 vTrue;
+  void main() { vec2 p = position.xy * uReach + uCenter; vUv = p; vec4 v = modelViewMatrix * vec4(p, 0.0, 1.0); vView = v.xyz; gl_Position = projectionMatrix * v; vTrue = gl_Position; }`;
 /** 同心圈平面（单位半径；GRID_VERT 按 uReach 放大）：圈半径 2^(k−RINGS+1)，最里一圈扇形到圆心。 */
 function ringPlane(rings = 24, sectors = 32): any {
   const pos: number[] = [0, 0, 0], idx: number[] = [];
@@ -156,14 +156,15 @@ function ringPlane(rings = 24, sectors = 32): any {
 }
 /**
  * 共面时谁在前（polygonOffset units；一档 = 深度缓冲的最小一格）——一处定，别处只引用。从后到前：
- *   别的层的面（+3，不然和正在编辑的那一层完全重合的面会闪）  <  正在编辑的那一层的面（0 = 真的深度）  <  栅格 / 三色轴（−2：是它们往前让一格，深度测试严格小于）。
- * 面的深度是真的，不按坡度往后推；线不在这张表里：它拿同一个点去比、一样深就露，画在面和网格之后（line-visibility.ts，2026-12-15）。
+ *   别的层的面（+3，不然和正在编辑的那一层完全重合的面会闪）  <  正在编辑的那一层的面（0 = 真的深度）。
+ * 面的深度是真的，不按坡度往后推；线、网格、三色轴不在这张表里：它们拿同一个点去比（line-visibility.ts，2026-12-15）——一样深时线露、网格和轴不露。
  * 谁迎合谁：面是主，坐标轴、网格、线迎合面；不为了它们看得见去动面的深度（user 2026-12-15）。
  */
 /** 小图那条路：面的平面一个小图像素画几格（小图本来就小；贴得很近的两层之间判得细一点）。画到画布的 = 1。 */
 const LINE_PLANES_PER_PIXEL = 2;
-const DEPTH = { face: 0, faceOther: 3, grid: -2 } as const;
+const DEPTH = { face: 0, faceOther: 3 } as const;
 const GRID_FRAG = /* glsl */`
+  ${VIS_FRAG}
   uniform float uLv[${GRID_LEVELS}], uPx;
   uniform vec3 uMajor;
   varying vec2 vUv;
@@ -173,7 +174,8 @@ const GRID_FRAG = /* glsl */`
     return (1.0 - smoothstep(uPx * 0.5 - 1.0, uPx * 0.5 + 1.0, dist)) * smoothstep(3.0, 9.0, px);
   }
   void main() {
-    vec2 du = vec2(dFdx(vUv.x), dFdy(vUv.x)), dv = vec2(dFdx(vUv.y), dFdy(vUv.y));
+    vec2 du = vec2(dFdx(vUv.x), dFdy(vUv.x)), dv = vec2(dFdx(vUv.y), dFdy(vUv.y));   // 先算导数，再判露不露（判断里有 discard）
+    lineVisibility();
     float a = 0.0;
     for (int k = 0; k < ${GRID_LEVELS}; k++) a = max(a, max(lines(vUv.x, du, uLv[k]), lines(vUv.y, dv, uLv[k])));
     if (a < 0.004) discard;
@@ -183,7 +185,7 @@ const GRID_FRAG = /* glsl */`
  *  到最近线的带号距离落在「沿线主方向走一格时 c 变多少」的半开区间里 = 一列（或一行）恰好亮一个像素 = 光栅器的 1 像素细线；uStipple = 沿线主方向隔一格画一格（1-bit 的点线）。
  *  梯度是解析的（user 10-29「可能用视锥好好想一下数学」）：地面上沿网格轴走 1 米 → 投影矩阵 → 透视除法求导 = 这个像素处的 2×2 雅可比 J，求逆 = 两组坐标在屏幕上的梯度。
  *  不用 dFdx：有限差分有噪声，一组线的间距正好卡在门槛上时同一根线上的像素有的过有的不过 = 虚线 + 散点（v0.17.45 第一版样张）；解析的是光滑函数，门槛是一条干净的曲线，线穿过它就干净地断。 */
-const GRID_PIX_FRAG = /* glsl */`
+const GRID_PIX_FRAG = lineVisibilityFragment(/* glsl */`
   uniform float uLv[${GRID_LEVELS}], uMinPx, uStipple;
   uniform vec3 uColor, uAxX, uAxY;   // 网格两根轴（视图空间）
   uniform mat4 uProj; uniform vec2 uRes;   // 这一遍的投影矩阵（含小图的视口偏移）/ 小图像素
@@ -207,7 +209,7 @@ const GRID_PIX_FRAG = /* glsl */`
     if (hit < 0.5) discard;
     if (uStipple > 0.5 && mod(floor(hit < 1.5 ? gl_FragCoord.x : gl_FragCoord.y), 2.0) > 0.5) discard;
     gl_FragColor = vec4(uColor, 1.0);   // 原样写进小图（sRGB 原值）
-  }`;
+  }`);
 /** 线的 flag（几何交的按位打包，LINE_FLAG）→ 两条画线的 shader 读的那一种：面数，平滑的线再加 10（profile-line-shader.ts、contour-line-material.ts）。只在这里换。 */
 const gpuLineFlag = (f: number): number => (f & LINE_FLAG.FACES) + (f & LINE_FLAG.SMOOTH ? 10 : 0);
 /** 倒角那几列（bevel-edges.ts 算的）→ 显卡上的属性名。 */
@@ -1013,10 +1015,10 @@ export class Renderer3 implements RenderProvider {
       if (cam3.view?.enabled) cam3.clearViewOffset();
     }
   }
-  /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
+  /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
   private prepareLines(cam3: any, w: number, h: number): void {
     if (this.renderer.xr.isPresenting) { this.facePlanes.off(); return; }
-    const faces = new Set<any>(); let lines = !!this.frameRecipe.post.pixelOutline?.structure || !!this.soft?.obj.visible || this.overlayLines.any() || this.overlayMarks.anyTris();
+    const faces = new Set<any>(); let lines = !!this.gridMesh?.visible || !!this.frameRecipe.post.pixelOutline?.structure || !!this.soft?.obj.visible || this.overlayLines.any() || this.overlayMarks.anyTris();
     for (const g of this.gpus.values()) for (const n of g.nodes) { if (n.plain.visible) faces.add(n.plain); if (n.linesVisible || n.pixel.visible || n.thickMark.visible) lines = true; }
     this.facePlanes.prepare(this.renderer, this.scene, cam3, w, h, lines ? faces : null);
   }
@@ -1863,16 +1865,16 @@ export class Renderer3 implements RenderProvider {
       this.gridMat = new THREE.ShaderMaterial({
         uniforms: { uLv: { value: new Array(GRID_LEVELS).fill(1) }, uPx: { value: STATIC_PX }, uMajor: { value: new THREE.Color(PALETTE.gridMajor) }, uCenter: { value: new THREE.Vector2() }, uReach: { value: 1 } },
         vertexShader: GRID_VERT, fragmentShader: GRID_FRAG,
-        transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, side: THREE.DoubleSide,   // three 的 MultiplyBlending 只在 premultipliedAlpha 下生效（否则只报错不混合 = 白格子盖满地面）
-        depthFunc: THREE.LessDepth, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: DEPTH.grid,   // 深度阶梯（DEPTH 注释）：面后、边前，不 z-fight（user「加一个 z-offset 的事情」）
+        blending: THREE.MultiplyBlending, premultipliedAlpha: true, side: THREE.DoubleSide,   // 不写 transparent：排在不透明那一队里照 GRID_ORDER 画（面之后、坐标轴和线之前）； three 的 MultiplyBlending 只在 premultipliedAlpha 下生效（否则只报错不混合 = 白格子盖满地面）
       });
+      useGridVisibility(this.gridMat);
       this.gridMesh = new THREE.Mesh(ringPlane(), this.gridMat);
-      this.gridMesh.frustumCulled = false; this.gridMesh.renderOrder = -1; this.gridMesh.matrixAutoUpdate = false; this.gridMesh.layers.set(GRID_LAYER);
+      this.gridMesh.frustumCulled = false; this.gridMesh.renderOrder = GRID_ORDER; this.gridMesh.matrixAutoUpdate = false; this.gridMesh.layers.set(GRID_LAYER);
       this.scene.add(this.gridMesh);
-      const axesMat = this.lineMat(STATIC_PX, { vertexColors: true });   // 轴在边后面（DEPTH 注释）
-      axesMat.depthFunc = THREE.LessDepth; axesMat.polygonOffset = true; axesMat.polygonOffsetFactor = 0; axesMat.polygonOffsetUnits = DEPTH.grid;
+      const axesMat = this.lineMat(STATIC_PX, { vertexColors: true });
+      axesMat.vertexShader = lineVisibilityThickVertex(axesMat.vertexShader); axesMat.fragmentShader = lineVisibilityFragment(axesMat.fragmentShader); useAxisVisibility(axesMat);
       this.axesObj = new LineSegments2(new LineSegmentsGeometry(), axesMat);
-      this.axesObj.frustumCulled = false; this.axesObj.layers.set(GRID_LAYER);
+      this.axesObj.frustumCulled = false; this.axesObj.renderOrder = AXES_ORDER; this.axesObj.layers.set(GRID_LAYER);
       this.scene.add(this.axesObj);
     }
     this.gridMesh.matrix.set(X.x, Y.x, Zd.x, o.x, X.y, Y.y, Zd.y, o.y, X.z, Y.z, Zd.z, o.z, 0, 0, 0, 1);
@@ -1894,14 +1896,14 @@ export class Renderer3 implements RenderProvider {
       const pixMat = new THREE.ShaderMaterial({
         uniforms: { uLv: this.gridMat.uniforms.uLv, uMinPx: { value: PIXEL_GRID_MIN_PX }, uStipple: { value: 0 }, uColor: { value: new THREE.Vector3(1, 1, 1) },
           uAxX: { value: new THREE.Vector3(1, 0, 0) }, uAxY: { value: new THREE.Vector3(0, 1, 0) }, uProj: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uCenter: this.gridMat.uniforms.uCenter, uReach: this.gridMat.uniforms.uReach },
-        vertexShader: GRID_VERT, fragmentShader: GRID_PIX_FRAG, side: THREE.DoubleSide, depthWrite: false,   // 实色、不混合（user「半透明对移动设备不友好」）
-        depthFunc: THREE.LessDepth, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: DEPTH.grid,   // 深度阶梯同原分辨率那张
+        vertexShader: GRID_VERT, fragmentShader: GRID_PIX_FRAG, side: THREE.DoubleSide,   // 实色、不混合（user「半透明对移动设备不友好」）
       });
+      useGridVisibility(pixMat);
       this.gridPix = new THREE.Mesh(ringPlane(), pixMat); this.gridPix.matrixAutoUpdate = false;
-      this.axesPix = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthWrite: false, depthFunc: THREE.LessEqualDepth }));
+      this.axesPix = new THREE.LineSegments(new THREE.BufferGeometry(), plainLineMaterial({ vertexColors: true, axis: true }));
       for (const o of [this.gridPix, this.axesPix]) { o.frustumCulled = false; o.layers.set(PIXEL_GRID_LAYER); this.scene.add(o); }
-      // 排在内容的面之后画（不透明那一队按 renderOrder 排）：不写深度的东西排在前面 = 后画的面不论前后都盖上去——从地下往上看，地面格点被它后面（上方）的几何盖掉（user 10-30「从下往上看的话在下面的格点会被上方的几何挡住」）。原分辨率那张是半透明队、本来就在面后画
-      this.gridPix.renderOrder = 0.5; this.axesPix.renderOrder = 0.5;
+      // 排在内容的面之后画（不透明那一队按 renderOrder 排）：不写深度的东西排在前面 = 后画的面不论前后都盖上去——从地下往上看，地面格点被它后面（上方）的几何盖掉（user 10-30「从下往上看的话在下面的格点会被上方的几何挡住」）
+      this.gridPix.renderOrder = GRID_ORDER; this.axesPix.renderOrder = AXES_ORDER;
     }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(apos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(acol.map(linToSrgb), 3));   // 只画进小图：sRGB 原值（小图的约定，overlay-lines.ts linToSrgb）
     this.axesPix.geometry.dispose(); this.axesPix.geometry = g;
