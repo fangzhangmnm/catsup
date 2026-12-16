@@ -11,6 +11,7 @@ export declare class PixelScreen {
     private readonly outlineMat;
     private readonly upscaleMat;
     private readonly ghostMat;
+    private readonly copyMat;
     /** 残影的两张历史图（小图那么大，轮流写）；fresh = 还没有上一帧（刚建、刚换过大小）。 */
     private hist;
     private hi;
@@ -54,14 +55,18 @@ export declare class PixelScreen {
         bgInTex?: boolean;
         quantize?: QuantizePost | null;
     }): void;
+    private before;
+    private after;
+    /** 量化之后的辅助几何画进 target 之前：把 target 现在的颜色拷一份（只有单色的面板要：文件头）。 */
+    keepBefore(renderer: any, target: any): void;
     /** 残影：post 和上一帧混进历史图，交回放大那一遍要读的贴图。seconds = 衰减到 1/e 的秒数；dt = 离上一帧多少秒；phosphor = 荧光粉（CRT）那一种。
      *  seconds = 0 = 不混、历史放掉。 */
     ghost(renderer: any, seconds: number, dt: number, phosphor: boolean): any;
     private dropHistory;
-    /** 放大回 target（屏幕一刀）：tex = 要放大的那张（描边后的小图，或者残影混过的）；sc = 屏幕的旋钮（面板、缝、回字格、壳）；writeDepth = 把小图的深度写回 target（后面还要按原分辨率画东西时才要）。
+    /** 放大回 target（屏幕一刀）：tex = 要放大的那张（描边后的小图，或者残影混过的）；sc = 屏幕的旋钮（面板、缝、回字格、壳）；depth = 写回 target 的深度（target 那么大的深度贴图；后面还要按原分辨率画东西时才给，null = 不写）。keepBefore 拷过的那一帧，量化之后画上去的格子在单色的面板上留住颜色。
      *  固定屏：小图居中摆，外面画塑料壳（没有壳 = 黑；宽度按 dpr 换成 CSS 像素）、深度写最远；有壳时屏里四边压暗。
      *  铺满带壳（prepare 给了 inset）：小图整格、居中，外面到画布边是下陷框、最外 1 像素斜面，屏里四边压暗。 */
-    upscale(renderer: any, target: any, tex: any, sc: ScreenRecipe, writeDepth: boolean, dpr?: number): void;
+    upscale(renderer: any, target: any, tex: any, sc: ScreenRecipe, depth: any, dpr?: number): void;
     /** 显存估算（血槽位）：小图颜色 + 深度 + 描边后的小图（颜色 + 深度）。 */
     bytes(): number;
     /** 只放显存（两张小图）；材质留着，下次 prepare 重建（常驻表 residency.ts 调）。 */

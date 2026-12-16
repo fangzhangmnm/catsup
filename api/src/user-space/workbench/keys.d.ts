@@ -57,6 +57,14 @@ export declare const PIXEL_PRESETS: WorkbenchKey<readonly PixelPreset[]>;
  *  「编辑的线框选区gizmos都可以关，类似Unity和blender的那个开关，名字也取得一样」）：关 = 编辑线、点、选中的标记、把手（gizmo）、吸附的标记、网格和三色轴都不画，只看画风画出来的样子
  *  （画风自己的线照画）；= 只看成品的那一颗。它和模式、X 光各管哪几族 = src/user-space/interaction/edit-aids.ts 的表。按编辑器场景各记一份，跟着文件走。 */
 export declare const SHOW_OVERLAYS: WorkbenchKey<boolean>;
+/** 编辑辅助的两组在像素化的画面里照哪一档画（接口工单第 9 刀，2026-12-16；user「然后就是分像素化和不像素化，然后像素化里面分量化和不量化」）：把手（连同吸附点、锁轴线）一格，点线面（编辑线、点、选中的、预选和拾取、外框）一格。
+ *  auto = 照这块屏定（规矩在画风的函数 src/look/ux/answer.ts）。哪个词归哪一组 = src/user-space/interaction/edit-aids.ts。按编辑器场景各记一份，跟着文件走。 */
+export type EditAidTier = "auto" | "unpixelated" | "pixelated" | "pixelated_quantized";
+export declare const GIZMO_TIER: WorkbenchKey<EditAidTier>;
+export declare const ELEMENT_TIER: WorkbenchKey<EditAidTier>;
+/** 网格和坐标轴与面一样深（贴着面）时谁画在前面（user 2026-12-16「优先面遮挡网格，如果深度一样的话。其实我是想这个可以配置」）。真的在面后面的照旧被挡住。 */
+export type GridCoplanar = "faces" | "grid";
+export declare const GRID_COPLANAR: WorkbenchKey<GridCoplanar>;
 export declare const SCREEN_FILL: WorkbenchKey<boolean>;
 /** 色阶量化曲线（2026-12-15 从画风里搬出来，屏幕和画风工单第 56 件；user 12-15「色阶量化曲线 我说了这个不进画风，是和内容有关的调整」）：
  *  量化之前对亮度做的伽马（1 = 不动）；"auto"（每一帧照画面挑）2026-12-16 退役（第 85 件；user：「那么先不要自动」），存着它的这一格照默认；和全屏一样是视图里和画风正交的一格，按编辑器场景各记一份、跟着文件走。 */

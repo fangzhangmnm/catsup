@@ -10,8 +10,8 @@ import type { UxFacePart, UxItem, UxLinePart, UxScreenPath, UxSolidPart, UxTone,
 
 const srgb = (hex: number): [number, number, number] => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 const depth = (a: UxAnswer): "visible" | "through" => (a.occluded === "same" ? "through" : "visible");   // faint：被挡住的那一段另说（occludedAlpha）
-/** 答案里引擎的每种辅助几何都认的几格：涂多浓、叠放次序、排在后处理之后、原分辨率（缺省的不写）。 */
-const common = (a: UxAnswer): { alpha?: number; layer?: number; stage?: 1; resolution?: "native" } => ({ ...(a.alpha !== undefined ? { alpha: a.alpha } : {}), ...(a.layer !== undefined ? { layer: a.layer } : {}), ...(a.stage === "after_post" ? { stage: 1 as const } : {}), ...(a.resolution === "native" ? { resolution: "native" as const } : {}) });
+/** 答案里引擎的每种辅助几何都认的几格：涂多浓、叠放次序、画在哪一步（量化之后 = stage 1，屏幕之后 = 原分辨率；缺省的不写）。 */
+const common = (a: UxAnswer): { alpha?: number; layer?: number; stage?: 1; resolution?: "native" } => ({ ...(a.alpha !== undefined ? { alpha: a.alpha } : {}), ...(a.layer !== undefined ? { layer: a.layer } : {}), ...(a.pass === "after_quantize" ? { stage: 1 as const } : {}), ...(a.pass === "after_screen" ? { resolution: "native" as const } : {}) });
 const GEOM = { cone: "cone", box: "box", half_sphere: "sphereHalf", plane: "plane", ball: "sphere" } as const;
 
 /** 屏幕坐标的折线 → 一组线段：虚线在屏幕像素里切好，每个端点用引擎的量尺换成世界里的点。这个视图没有屏幕 = 不画。 */
@@ -41,7 +41,7 @@ function screenPath(it: UxScreenPath, ctx: OverlayCtx, a: UxAnswer, key: string)
 export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLook): OverlayItem[] {
   const key = `${ctx.lookKey}|${ux.key}`, out: OverlayItem[] = [];
   const ask = (word: UxWord, primitive: UxPrimitive, part: UxLinePart | UxSolidPart | UxFacePart | undefined, tone: UxTone | undefined): UxAnswer =>
-    ux.answer({ word, primitive, ...(part !== undefined ? { part } : {}), ...(tone?.which !== undefined ? { which: tone.which } : {}), ...(tone?.state !== undefined ? { state: tone.state } : {}) });
+    ux.answer({ word, primitive, pixel_css: ctx.pixelCss, ...(part !== undefined ? { part } : {}), ...(tone?.which !== undefined ? { which: tone.which } : {}), ...(tone?.state !== undefined ? { state: tone.state } : {}) });
   for (const it of items) {
     switch (it.geometry) {
       case "lines": {
@@ -70,6 +70,10 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
       }
       case "solid": {
         const a = ask(it.word, "solid", it.part, it.tone);
+        if (a.shape === "pixel_square") {   // 数着画面的像素画的方块 = 一个方的点，正对屏幕
+          out.push({ kind: "points", id: it.id, key: `${it.at.x},${it.at.y},${it.at.z}|${key}`, positions: [it.at.x, it.at.y, it.at.z], colors: null, color: a.color, sizePx: a.size_cells! * ctx.pixelCss, shape: "square", pull: null, depth: depth(a), ...common(a) } as OverlayPoints);
+          break;
+        }
         if (a.shape !== "cone" && a.shape !== "box" && a.shape !== "half_sphere" && a.shape !== "plane") throw new Error(`实心的零件「${it.part}」答的形状 ${a.shape} 渲染引擎不会画`);
         out.push({ kind: "marker", id: it.id, at: it.at, scale: it.size, color: a.color, ...(it.orient ? { orient: it.orient } : {}), geom: GEOM[a.shape], depth: depth(a), ...(a.shape === "plane" ? { doubleSide: true } : {}), ...common(a) } as OverlayMarker);
         break;

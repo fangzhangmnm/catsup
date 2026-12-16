@@ -22,6 +22,14 @@ export interface LookFacts {
     readonly two_tone: boolean;
     /** 画风推荐的选中的那一套。 */
     readonly selection: SelectionSet;
+    /** 画在量化之后的用的那一套：这块屏颜色不够、推荐的那一套是照它的几个颜色挑的（墨、几档灰）= 换成缺省的那一套；别的画风 = 和 selection 一样。 */
+    readonly selection_in_color: SelectionSet;
+    /** 画面有没有像素化（固定屏，或者一个画面像素比一个 CSS 像素大）；没有 = 编辑辅助的三档是同一个样子。 */
+    readonly pixelated: boolean;
+    /** 固定屏短边几个画面像素；不是固定屏 = null。 */
+    readonly screen_short_side: number | null;
+    /** 不是固定屏时一个画面像素多少个 CSS 像素；固定屏的放大倍数随窗口变 = null。 */
+    readonly pixel_css: number | null;
 }
 /** 一份画风（轴的值）的几样事实。同一份值只算一次。 */
 export declare function lookFacts(look: Look): LookFacts;

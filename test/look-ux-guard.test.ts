@@ -102,7 +102,7 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     const on = editAids({ mode: "freeform", overlays: false, xray: true }), off = editAids({ mode: "freeform", overlays: true, xray: false });
     assert(on.occluded_look_lines && on.picks_occluded && !off.occluded_look_lines && !off.picks_occluded && off.reveals_occluded.length === 0, "X 光管内容自己的线和拾取，不跟叠加层走");
     assert(editAids({ mode: "paint", overlays: true, xray: true }) === editAids({ mode: "paint", overlays: true, xray: true }), "同一组开关 = 同一个对象（画风的函数照它认要不要重算）");
-    const readers = NEW.filter((f) => f !== "src/user-space/workbench/keys.ts" && /\b(SHOW_OVERLAYS|XRAY)\b/.test(code(read(f))));
+    const readers = NEW.filter((f) => f !== "src/user-space/workbench/keys.ts" && /\b(SHOW_OVERLAYS|XRAY|GIZMO_TIER|ELEMENT_TIER|GRID_COPLANAR)\b/.test(code(read(f))));
     eq(readers.sort().join(", "), "src/user-space/interaction/edit-aids.ts, src/user-space/interaction/view-settings.ts");
   });
   it("外面变淡（接口工单第 6 刀）：面和画风自己的线各盖一层背景色，洞不盖；两色的画风里选中的面涂实，别的盖一半", () => {
@@ -111,8 +111,27 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
       const f = facts(id), out = translateUx(outsideAux([{ pool: "h", id: 5 }]), ctx, uxLookOf(f, { selection: null }));
       eq(JSON.stringify(out.map((i) => [i.kind, "edges" in i ? i.edges : "holes" in i ? i.holes : "", (i as { color?: number }).color])), JSON.stringify([["placement_faces", "skip", f.background], ["placement_edges", "content", f.background]]), id);
     }
-    const alpha = (id: string) => uxLookOf(facts(id), { selection: null }).answer({ word: "selected", primitive: "face" }).alpha;
+    const alpha = (id: string) => uxLookOf(facts(id), { selection: null }, editAids({ mode: "freeform", overlays: true, xray: false, element_tier: "pixelated_quantized" })).answer({ word: "selected", primitive: "face" }).alpha;
     eq(alpha("casio"), 1); eq(alpha("gb"), alpha("sketch")); assert(alpha("sketch")! < 1, "面上的画要看得见");
+  });
+  it("档（接口工单第 9 刀）：自动照固定屏的短边定；把手、点线面各跟各的；外面变淡、框选的圈不分档；不量化的颜色不受屏限制；窄的画面里把手的零件是方块", () => {
+    const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), base = { mode: "freeform", overlays: true, xray: false } as const;
+    const look = (id: string, more: object = {}) => uxLookOf(facts(id), { selection: null }, editAids({ ...base, ...more }));
+    eq(["sketch", "gba", "pico8", "one-bit", "casio", "lowrez64", "pixel-outline", "nokia5110", "brick"].map((id) => { const t = look(id).auto_tier; return `${id} ${t && `${t.gizmo}/${t.element}`}`; }).join(", "),
+      "sketch null, gba pixelated/pixelated, pico8 pixelated/pixelated, one-bit pixelated/pixelated, casio unpixelated/pixelated, lowrez64 unpixelated/pixelated, pixel-outline unpixelated/pixelated, nokia5110 unpixelated/unpixelated, brick unpixelated/unpixelated", "自动：把手 / 点线面");
+    const edge: UxQuery = { word: "selected", primitive: "line" }, shaft: UxQuery = { word: "gizmo", primitive: "line", part: "shaft", which: "x" }, head: UxQuery = { word: "gizmo", primitive: "solid", part: "arrow_head", which: "x" };
+    for (const [tier, pass] of [["unpixelated", "after_screen"], ["pixelated", "after_quantize"], ["pixelated_quantized", "with_content"]] as const) {
+      const g = look("gba", { gizmo_tier: tier }), e = look("gba", { element_tier: tier });
+      eq([g.answer(shaft).pass, g.answer(edge).pass, e.answer(shaft).pass, e.answer(edge).pass].join(" "), `${pass} after_quantize after_quantize ${pass}`, tier);
+      eq([e.answer({ word: "outside", primitive: "face" }).pass, g.answer({ word: "area_select", primitive: "screen_line" }).pass].join(" "), "with_content after_screen");
+      const wide = g.answer({ ...head, pixel_css: 1 }).shape, narrow = g.answer({ ...head, pixel_css: 8 }).shape;
+      eq(`${wide} ${narrow}`, tier === "unpixelated" ? "cone cone" : "cone pixel_square");
+    }
+    const ink = look("casio", { element_tier: "pixelated_quantized" }).answer(edge).color, blue = look("casio").answer(edge).color;
+    eq(ink, facts("casio").selection.edge_selected); eq(blue, facts("sketch").selection.edge_selected, "两色屏上不量化的选中色 = 缺省的那一套");
+    eq(look("crt-tron").answer(edge).color, facts("crt-tron").selection.edge_selected, "Tron 的橙是画风自己的，不是屏逼的，不换");
+    assert(look("gba").key !== look("gba", { gizmo_tier: "unpixelated" }).key, "换了档 = 缓存键要变");
+    assert(!/\bstage\b|\bresolution\b/.test(code(read("src/look/ux/answer.ts"))), "answer.ts 只说画在哪一步（pass），引擎的 stage / resolution 归 to-engine.ts");
   });
   it("渲染引擎里没有 UX 的词（接口工单第 6 刀）：契约、辅助几何、面的 shader、材质的代码里没有选中、悬停、变淡；一帧输入上没有标记", () => {
     const files = NEW.filter((f) => f.startsWith("src/minccino/") && f !== "src/minccino/contract/look.ts" && f !== "src/minccino/recipe/compile.ts" && f !== "src/minccino/palette.ts");   // 前两个里是画风的值（marks 那一格，退掉 = 屏幕和画风工单第 92 件）；palette.ts = 老程序还在用的底色表

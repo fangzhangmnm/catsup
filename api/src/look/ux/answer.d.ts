@@ -1,5 +1,5 @@
 import type { LookFacts, SelectionSet } from "./facts.ts";
-import type { UxFacePart, UxLinePart, UxSolidPart, UxState, UxWhich, UxWord } from "./words.ts";
+import type { UxFacePart, UxLinePart, UxSolidPart, UxState, UxTier, UxTierGroup, UxWhich, UxWord } from "./words.ts";
 /** 图元：交来的几何是哪一种（screen_line = 屏幕坐标的折线）。 */
 export type UxPrimitive = "line" | "point" | "face" | "solid" | "screen_line";
 export interface UxQuery {
@@ -8,6 +8,8 @@ export interface UxQuery {
     readonly part?: UxLinePart | UxSolidPart | UxFacePart;
     readonly which?: UxWhich;
     readonly state?: UxState;
+    /** 这一帧一个画面像素有几个 CSS 像素（是这一帧的事，不是画风的事实，所以跟着问法进来）；不给 = 当作没有像素化。 */
+    readonly pixel_css?: number;
 }
 /** 画风答的几格。 */
 export interface UxAnswer {
@@ -16,18 +18,17 @@ export interface UxAnswer {
     readonly alpha?: number;
     /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度；指着一份摆放的边 = 跟线稿粗细走（视图里那一格，不是画风的值）。 */
     readonly size_px?: number;
-    /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂 / outline 不涂、画它那一圈边（这时别的几格说的是那一圈边）；零件：cone / box / half_sphere / plane。 */
-    readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "outline" | "cone" | "box" | "half_sphere" | "plane";
+    /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂 / outline 不涂、画它那一圈边（这时别的几格说的是那一圈边）；零件：cone / box / half_sphere / plane / pixel_square 正对屏幕的实心方块，边长 size_cells 个画面像素。 */
+    readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "outline" | "cone" | "box" | "half_sphere" | "plane" | "pixel_square";
+    readonly size_cells?: number;
     readonly dash_px?: readonly [number, number];
     /** 被挡住时：hide 不画 / same 照画 / faint 被挡住的那一段淡淡地画（涂多浓 = occluded_alpha，颜色和粗细跟没挡住的一样）。 */
     readonly occluded: "hide" | "same" | "faint";
     readonly occluded_alpha?: number;
     /** 叠放次序（大的压在上面）；不写 = 引擎的缺省（盖在面上的：垫在网格、坐标轴和线底下）。 */
     readonly layer?: number;
-    /** 过不过后处理：content 跟内容（描边、量化、抖动都过）/ after_post 排在后处理之后（还在像素格上）。 */
-    readonly stage: "content" | "after_post";
-    /** 画面的像素 / 画布原分辨率。 */
-    readonly resolution: "render" | "native";
+    /** 画在这一帧的哪一步：with_content 跟内容一起（描边、量化、抖动都过）/ after_quantize 量化之后（还在画面的像素上，残影、面板、像素形状、壳都过）/ after_screen 屏幕之后（画布的分辨率，什么都不过）。 */
+    readonly pass: "with_content" | "after_quantize" | "after_screen";
     /** 点往相机拉多少（现在的引擎画点要的数；深度的做法在点上也收干净之后拿掉）。 */
     readonly nudge?: number;
     /** 指着一份摆放的边才有意思：true = 这一样画着的那份摆放上，画风的线不画，由这一样顶替（user 12-14：那一层两样都要画时画编辑线）。不写 = 两样都画，这一样盖在上面。 */
@@ -46,11 +47,17 @@ export interface UxPreferences {
 /** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
 export interface UxSwitches {
     readonly reveals_occluded: readonly UxWord[];
+    /** 这个词跟哪一组换档；null = 不分档（样子表里写着画在哪一步）。 */
+    readonly tier_group: (word: UxWord) => UxTierGroup | null;
+    /** 每一组照哪一档画：一档 = 人选的；auto = 这里照这块屏定。 */
+    readonly tiers: Readonly<Record<UxTierGroup, UxTier | "auto">>;
 }
 /** 这个画风的函数（一份事实、一份偏好、一组开关一个）。key = 换了其中一样就变的缓存键。 */
 export interface UxLook {
     answer(q: UxQuery): UxAnswer;
     readonly key: string;
+    /** auto 在这块屏上是哪一档；画面没有像素化、三档一个样子 = null。 */
+    readonly auto_tier: Readonly<Record<UxTierGroup, UxTier>> | null;
 }
 /** 这个画风的函数。 */
 export declare function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches?: UxSwitches): UxLook;

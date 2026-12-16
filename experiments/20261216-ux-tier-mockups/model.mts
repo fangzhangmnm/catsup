@@ -16,6 +16,7 @@ import { encodeDocToOra, paintingDataToEncodeDoc } from "../../src/paint/kernel/
 import { documentBuild, newDocumentFile, packageBytes } from "../../src/systems/document-lifecycle/document-file.ts";
 import { streamZipCodec } from "../../src/app/zip-codec.ts";
 import { POINT_POSITION_UNIT, unitEntry } from "../../src/utilities/units/index.ts";
+import { areaCalls } from "../../src/systems/select/index.ts";
 installDomParserShim();
 
 const out = process.argv[2];
@@ -39,6 +40,7 @@ const PRIMS: readonly (readonly [string, readonly number[], readonly number[], n
   ["box", [0, 0, 0], [2.2, 1.8, 1.3], undefined, false], ["cone", [0, 0, 1.3], [1.95, 1.95, 1.15], 4, true],
   ["box", [0.5, 0.35, 1.6], [0.36, 0.36, 0.95], undefined, false], ["box", [0.5, -0.94, 0], [0.5, 0.08, 0.9], undefined, false],
   ["cylinder", [-1.0, -1.35, 0], [0.3, 0.3, 0.62], 10, false],
+  ...(process.env.FLOOR ? [["box", [0, 0, -0.1], [5, 4, 0.1], undefined, false] as const] : []),   // FLOOR=1 = 顶面正好在高度 0 的地板（和网格、坐标轴一样深）
 ];
 const colorOf = (m: readonly [number, number, number]): number => {
   if (m[1] < -1.0 && m[2] < 1) return m[0] < 0 ? 4 : 3;                   // 木桶（门的正面在 y = −0.98，归下一条）
@@ -54,10 +56,11 @@ async function packageOf(): Promise<Uint8Array> {
   let n = 0;
   const build = documentBuild({ ...productDocumentOptions([EDITOR_SCENE_REGISTRATION, painting as never]), unstamped: STANDARD_UNSTAMPED });
   const file = newDocumentFile({ build: (contents) => withGeometryReadings(build(contents)) }, { conventions: { up: "+Z", length: "m", angle: "deg", color: "sRGB" }, writtenBy: "probe" }), d = file.document;
+  const prims = PRIMS.map(([kind, o, size, segments, turn]) => ({ name: "mesh.add_primitive", args: { asset: ROOT, kind, frame: { o, x: [Math.SQRT1_2 ** (turn ? 1 : 0), turn ? Math.SQRT1_2 : 0, 0], y: [turn ? -Math.SQRT1_2 : 0, Math.SQRT1_2 ** (turn ? 1 : 0), 0], z: [0, 0, 1] }, size, ...(segments ? { segments } : {}) } }) as never);
   d.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
-    ...PRIMS.map(([kind, o, size, segments, turn]) => ({ name: "mesh.add_primitive", args: { asset: ROOT, kind, frame: { o, x: [Math.SQRT1_2 ** (turn ? 1 : 0), turn ? Math.SQRT1_2 : 0, 0], y: [turn ? -Math.SQRT1_2 : 0, Math.SQRT1_2 ** (turn ? 1 : 0), 0], z: [0, 0, 1] }, size, ...(segments ? { segments } : {}) } }) as never),
+    ...prims,
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
     { name: "probe.painting", args: { guid: IMAGE } },
   ], { label: "scene" });
@@ -77,6 +80,8 @@ async function packageOf(): Promise<Uint8Array> {
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet" } }, values } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
+  const picked = areaCalls(d.reader, SCENE, [], { face: [2], edge: [12, 18, 19], point: [18] }, "replace");
+  if (process.env.SELECT) d.runGesture(picked, { label: "select" });   // SELECT=1 = 存着选区（第 9 刀的截图用）
   return packageBytes(file.copy(), streamZipCodec);
 }
 

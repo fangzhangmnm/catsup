@@ -54,6 +54,8 @@ export interface InteractionParts {
     readonly pageMenu?: InteractionKernelDeps["pageMenu"];
     /** 给颜色起名（按颜色拆图层）。不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: InteractionKernelDeps["colorNaming"];
+    /** 编辑辅助的「自动」在现在的画风里是哪一档（视图设置那两格写给人看）。 */
+    readonly autoTier?: InteractionKernelDeps["autoTier"];
     /** 开着的菜单的名册（点外面关；输入模块施工单第 17 刀）。不给 = 没有。 */
     readonly menus?: InteractionKernelDeps["menus"];
     /** 一个定义的镜像面（吸附的「在镜像面上」；2026-12-09）。总接线递修改器系统的那一份；不给 = 没有。 */

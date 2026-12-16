@@ -174,7 +174,7 @@
       "tenants": []
     },
     "overlays": {
-      "fields": ["overlays"],
+      "fields": ["element_tier", "gizmo_tier", "grid_coplanar", "overlays"],
       "tenants": []
     },
     "paint_bucket": {

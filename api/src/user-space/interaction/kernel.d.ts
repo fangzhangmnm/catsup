@@ -3,7 +3,7 @@ import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { type FloatWindowState } from "../workbench/keys.ts";
+import { type EditAidTier, type FloatWindowState } from "../workbench/keys.ts";
 import { type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import { type InteractionDoc } from "./actions.ts";
 import { type LastStepEditDoc } from "./last-step-edit.ts";
@@ -136,5 +136,10 @@ export interface InteractionKernelDeps {
     readonly menus?: OpenMenusPort;
     /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: ColorNaming;
+    /** 编辑辅助的「自动」在现在的画风里是哪一档；null = 画面没有像素化，几档一个样子。规矩归画风的函数，总接线递。不给 = 只写「自动」。 */
+    readonly autoTier?: () => {
+        readonly gizmo: Exclude<EditAidTier, "auto">;
+        readonly element: Exclude<EditAidTier, "auto">;
+    } | null;
 }
 export declare function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel;

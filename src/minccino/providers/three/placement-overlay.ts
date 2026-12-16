@@ -19,6 +19,9 @@
 //   · holes cover：面的平面那张图在洞里没有这张面，判断交回「露」，洞里照涂；skip：照面 shader 同一个 faceHole 丢掉。
 //   · 辉光那一遍里画成黑的：盖的这一层自己不发光，只把底下的光压暗（setGlowPass）。
 // 一条边不叠着画两遍：同一份摆放上，被点了名的一项画着的边，排在它下面的项不画（overlay/index.ts 的 layer）。下面的项因此要踢掉几条时：1 像素线 = 共用属性、自己的索引；粗线 = 拷一份剩下的。
+// 走小图的画风里，排在后处理之后 / 原分辨率那两遍（接口工单第 9 刀，2026-12-16 Claude Opus 5.5）：面、边、点都能画，颜色一律照给的 sRGB 写（小图里那个「比给的暗」的老毛病只留在跟内容一起画的那一遍）。
+//   原分辨率那一遍画在画布上，1 像素线太细：edges all 的边画成粗线、照外轮廓那么粗，软边不在里面（软边另有自己的一项）。不走小图的画风本来就画在画布上，三遍一个样子。
+//   edges content 只有跟内容一起画的。
 // occludedAlpha：同一份几何再挂一个节点，材质换成「深度大于才画、半透明」的那一份。
 // 点：全部（共用内容那份点几何）或者某几行（属性共享、自己的索引）。
 import * as THREE from "three";
@@ -146,8 +149,8 @@ export class PlacementOverlayDrawer {
   inkMaterials(): any[] { return [...this.edgeMats.values()].filter((e) => e.ink).map((e) => e.m); }
 
   /** 一份边的材质。occluded = 被挡住的那一段的；srgbOut = 画进小图，颜色写 sRGB 原值（content 不写：文件头）。 */
-  private edgeMaterial(it: OverlayPlacementEdges, kind: EdgeMat, thick: boolean, occluded: boolean, srgbOut: boolean): any {
-    const alpha = occluded ? it.occludedAlpha! : it.alpha ?? 1, k = `${kind}|${thick ? 1 : 0}|${occluded ? 1 : 0}|${it.color}|${alpha}`;
+  private edgeMaterial(it: OverlayPlacementEdges, kind: EdgeMat, thick: boolean, occluded: boolean, srgbOut: boolean, pass: AuxPass): any {
+    const alpha = occluded ? it.occludedAlpha! : it.alpha ?? 1, k = `${kind}|${thick ? 1 : 0}|${occluded ? 1 : 0}|${it.color}|${alpha}|${pass}`;
     let e = this.edgeMats.get(k);
     if (!e) {
       const m = thick ? this.host.thickEdgeMaterial(occluded) : contourLineMaterial(occluded ? { depthFunc: THREE.GreaterDepth } : {}), see = occluded || alpha < 1 || kind === "smooth";
@@ -156,7 +159,7 @@ export class PlacementOverlayDrawer {
       m.depthWrite = false;
       this.edgeMats.set(k, (e = { m, thick, ink: !thick && !see }));
     }
-    if (kind === "content") e.m.color.setHex(it.color); else setMatColor(e.m, it.color, srgbOut);
+    if (kind === "content" && pass === "main") e.m.color.setHex(it.color); else setMatColor(e.m, it.color, srgbOut);
     return e.m;
   }
   /** 自己的几何放掉；共享的属性是源几何的，先摘下来、不跟着释放。 */
@@ -218,34 +221,35 @@ export class PlacementOverlayDrawer {
       if (o.kind !== "placement_edges" || o === it || o.placement.pool !== it.placement.pool || o.placement.id !== it.placement.id) return;
       if (orderOf(o) > order || (orderOf(o) === order && i > at)) { const n = this.namedSegments(o, on); if (n?.segs.length) above.push(n); }
     });
-    const thick = kind === "content" ? L.instanced : kind === "named" ? L.instanced || !styled : false;
+    const fine = styled && auxPassOf(it) === "native" && kind !== "smooth";   // 小图的画风里画在画布上的那一遍：一律粗线
+    const thick = fine || (kind === "content" ? L.instanced : kind === "named" ? L.instanced || !styled : false);
     const e = this.entry(it, thick ? "thick" : "line", on, () => (thick ? new LineSegments2(new LineSegmentsGeometry(), undefined) : new THREE.LineSegments(L.geo, undefined)));
-    const key = `${kind}|${mine?.gen ?? "*"}|${above.map((n) => n.gen).join(",")}`;
+    const key = `${kind}|${fine ? 1 : 0}|${mine?.gen ?? "*"}|${above.map((n) => n.gen).join(",")}`;
     if (e.src !== L.geo || e.key !== key) {
       this.dropOwn(e);
-      if (kind === "content" && !above.length) e.obj.geometry = L.geo;
+      if (kind === "content" && !above.length && !fine) e.obj.geometry = L.geo;
       else {
         const off = new Set<number>(); for (const n of above) for (const s of n.segs) off.add(s);
         const A = kind === "content" && !thick ? null : this.host.lineAttributes(it.placement.pool), segs: number[] = [];
         if (mine) { for (const s of mine.segs) if (!off.has(s)) segs.push(s); }
-        else for (let s = 0; s < L.count; s++) if (!off.has(s) && (kind !== "smooth" || (A && A.flag.array[s]! & LINE_FLAG.SMOOTH))) segs.push(s);
+        else for (let s = 0; s < L.count; s++) if (!off.has(s) && (kind === "smooth" ? A && A.flag.array[s]! & LINE_FLAG.SMOOTH : !(fine && A && A.flag.array[s]! & LINE_FLAG.SMOOTH))) segs.push(s);
         let geo: any;
         if (kind === "content" && !thick) {   // 属性共享，不拷
           geo = new THREE.BufferGeometry(); for (const name of Object.keys(L.geo.attributes)) geo.setAttribute(name, L.geo.attributes[name]);
           const idx = new Uint32Array(2 * segs.length); segs.forEach((s, i) => { idx[2 * i] = 2 * s; idx[2 * i + 1] = 2 * s + 1; });
           geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.setDrawRange(0, idx.length); e.shared = true;
-        } else { geo = !A ? new THREE.BufferGeometry() : thick ? thickGeometry(A, segs, kind === "named") : hairGeometry(A, segs); e.shared = false; }
+        } else { geo = !A ? new THREE.BufferGeometry() : thick ? thickGeometry(A, segs, kind === "named" || fine) : hairGeometry(A, segs); e.shared = false; }
         geo.boundingSphere = L.geo.boundingSphere; geo.userData.segments = e.shared || A ? segs.length : 0;   // 上游的线段属性和显卡上那一份对不上（A = null）= 这一帧不画
         e.obj.geometry = geo; e.own = geo;
       }
       e.src = L.geo; e.key = key;
     }
     const srgb = styled && e.pass !== "native";
-    e.obj.material = this.edgeMaterial(it, kind, thick, false, srgb); e.obj.renderOrder = order;
+    e.obj.material = this.edgeMaterial(it, kind, thick, false, srgb, e.pass); e.obj.renderOrder = order;
     e.obj.visible = !e.own || e.own.userData.segments > 0;
     if (it.occludedAlpha !== undefined) {
       if (!e.back) { e.back = thick ? new LineSegments2(e.obj.geometry, undefined) : new THREE.LineSegments(e.obj.geometry, undefined); e.back.frustumCulled = false; on.root.add(e.back); }
-      e.back.geometry = e.obj.geometry; e.back.material = this.edgeMaterial(it, kind, thick, true, srgb); e.back.renderOrder = order; e.back.layers.mask = e.obj.layers.mask; e.back.visible = e.obj.visible;
+      e.back.geometry = e.obj.geometry; e.back.material = this.edgeMaterial(it, kind, thick, true, srgb, e.pass); e.back.renderOrder = order; e.back.layers.mask = e.obj.layers.mask; e.back.visible = e.obj.visible;
     } else if (e.back) e.back.visible = false;
     return true;
   }
@@ -253,7 +257,6 @@ export class PlacementOverlayDrawer {
   private syncFaces(it: OverlayPlacementFaces, on: PlacementOnGpu): boolean {
     const F = on.faces;
     if (!F) return false;
-    if (it.stage || it.resolution === "native") throw new Error("照一份摆放的面画：排在后处理之后 / 原分辨率还没有画法（src/minccino/providers/three/placement-overlay.ts；接口工单第 9 刀）");
     const e = this.entry(it, "faces", on, () => new THREE.Mesh(F.geo, undefined));
     const key = it.rows ? Array.from(it.rows).join(",") : "*";
     if (e.src !== F.geo || e.key !== key) {

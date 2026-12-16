@@ -123,6 +123,15 @@ export const SHOW_OVERLAYS: WorkbenchKey<boolean> = Object.freeze({
   name: "overlays", home: "file", initial: true,
   check: (v: unknown): v is boolean => typeof v === "boolean",
 });
+/** 编辑辅助的两组在像素化的画面里照哪一档画（接口工单第 9 刀，2026-12-16；user「然后就是分像素化和不像素化，然后像素化里面分量化和不量化」）：把手（连同吸附点、锁轴线）一格，点线面（编辑线、点、选中的、预选和拾取、外框）一格。
+ *  auto = 照这块屏定（规矩在画风的函数 src/look/ux/answer.ts）。哪个词归哪一组 = src/user-space/interaction/edit-aids.ts。按编辑器场景各记一份，跟着文件走。 */
+export type EditAidTier = "auto" | "unpixelated" | "pixelated" | "pixelated_quantized";
+const isTier = (v: unknown): v is EditAidTier => v === "auto" || v === "unpixelated" || v === "pixelated" || v === "pixelated_quantized";
+export const GIZMO_TIER: WorkbenchKey<EditAidTier> = Object.freeze({ name: "gizmo_tier", home: "file", initial: "auto", check: isTier });
+export const ELEMENT_TIER: WorkbenchKey<EditAidTier> = Object.freeze({ name: "element_tier", home: "file", initial: "auto", check: isTier });
+/** 网格和坐标轴与面一样深（贴着面）时谁画在前面（user 2026-12-16「优先面遮挡网格，如果深度一样的话。其实我是想这个可以配置」）。真的在面后面的照旧被挡住。 */
+export type GridCoplanar = "faces" | "grid";
+export const GRID_COPLANAR: WorkbenchKey<GridCoplanar> = Object.freeze({ name: "grid_coplanar", home: "file", initial: "faces", check: (v: unknown): v is GridCoplanar => v === "faces" || v === "grid" });
 export const SCREEN_FILL: WorkbenchKey<boolean> = Object.freeze({
   name: "screen_fill", home: "file", initial: false,
   check: (v: unknown): v is boolean => typeof v === "boolean",
@@ -162,7 +171,8 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "xray", version: version(1, 0, 0), keys: [XRAY] },
   { name: "screen_fill", version: version(1, 0, 0), keys: [SCREEN_FILL] },
   { name: "quant_curve", version: version(1, 1, 0), keys: [QUANT_CURVE] },   // 1.1.0（2026-12-16，第 85 件）：不再有 "auto"，1.0.0 存着它的照默认 1、说一句。 2026-12-15：色阶量化曲线从画风（look 的 color.curve）搬到这里
-  { name: "overlays", version: version(1, 0, 0), keys: [SHOW_OVERLAYS] },   // 叠加层（Overlays）：和画风、模式都正交   // 全屏：和画风正交，所以不住 look 子模块   // X 光（画风工单第 3 刀）
+  { name: "overlays", version: version(1, 1, 0), keys: [SHOW_OVERLAYS, GIZMO_TIER, ELEMENT_TIER, GRID_COPLANAR] },   // 1.1.0（2026-12-16，接口工单第 9 刀）：多三格——把手、点线面照哪一档画，网格贴着面时谁在前
+    // 叠加层（Overlays）：和画风、模式都正交   // 全屏：和画风正交，所以不住 look 子模块   // X 光（画风工单第 3 刀）
   { name: "paint_target", version: version(1, 1, 0), keys: [PAINT_TARGET, PAINT_LAYER] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）
 ]);
 /** AppState 的子模块。 */

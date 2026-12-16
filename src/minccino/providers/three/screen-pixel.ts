@@ -3,7 +3,11 @@
 //   ① CatsUp 有正交相机：内部深度跳变的「按对面那格外推」在透视下用 1/z（屏幕上仿射）、正交下用 z 本身（也仿射）；透视那支和实验室逐字一样。
 //   ② 背景格：实验室靠清屏色，这里小图清成全零、背景色在这遍补上（渲染目标里 three 不给背景做色彩换算，自己补最稳）。
 // 描边那遍把小图的深度一起写进描边后的那张（gl_FragDepth）：排在描边之后画的辅助几何（stage 1）照样被模型挡。
-// 放大那遍按需把小图的深度写回画布：只有这一帧有原分辨率的辅助几何（resolution native，缺省没有）才写——不写省一遍全屏深度带宽。
+// 放大那遍按需把深度写回画布：只有这一帧有原分辨率的辅助几何（resolution native，缺省没有）才写——不写省一遍全屏深度带宽。
+//   写的是照画布分辨率另画的那张面的平面的深度（2026-12-16 接口工单第 9 刀；以前写小图的深度，挡住的边界是一格一格的）。
+// 单色的面板（uMode 4、7）只取亮度、换成屏自己的两色。量化之后才画上去的格子不取亮度（2026-12-16 接口工单第 9 刀，Claude Opus 5.5；user「带颜色就可以」）：
+//   画之前把小图拷一份（keepBefore），放大时同一格前后不一样 = 后画上去的，一个通道一个通道地在面板的两色之间换，像点前面放了彩色滤光片；缝、影子、按字分格照旧。
+//   自己发光的屏（uMode 7）画面是反的（纸黑、墨亮）：先把这个颜色的明暗反过来、色相不动，不然蓝的会变成橙的。
 // edited 2026-12-10 by Claude Fable 5.2：放大那一遍只认屏幕的旋钮（面板的号、反射屏的两色、缝、回字格、壳的两色和深浅），不再认哪台机器；描边那一遍末尾的量化认档数、抖不抖、色深；加残影。
 // edited 2026-12-10 by Claude Opus 5.5（屏幕效果：铺满也有壳）：铺满时有壳 = 画布扣掉四边各 4 CSS 像素之后放得下几整格就几整格、居中（user 12-10「有塑料壳的时候像素的开始点不要slop」：
 //   画面从壳的内沿整格开始，不被壳盖掉半格），余下的都是下陷框，画布最外 1 像素是斜面；屏里四边照样压暗。相机照旧用视口偏移裁那一块，拾取对得上。
@@ -111,7 +115,7 @@ const OUTLINE_FS = /* glsl */`
 
 const UPSCALE_FS = /* glsl */`
   precision highp float;
-  uniform sampler2D uCol, uDepth;
+  uniform sampler2D uCol, uBefore, uAfter; uniform highp sampler2D uDepth; uniform bool uLater;   // uDepth = 画布分辨率的；uLater = 这一帧有量化之后画上去的格子：同一格 uBefore、uAfter 不一样的就是
   uniform int uMode; uniform vec2 uK; uniform bool uDouble;   // uK = 一格横、竖各几个设备像素；uDouble = CRT 显示器每一行送两遍
   uniform vec2 uSrcSize, uDstSize, uOrigin, uLo, uHi, uCanvas;
   uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW, uVig; uniform vec3 uBacklit;   // 带背光的液晶：颜色留几成、黑抬到多亮（z 不用）；uVig = 屏自己的四角暗（每种面板都一样）
@@ -203,7 +207,7 @@ const UPSCALE_FS = /* glsl */`
     vec2 fc = gl_FragCoord.xy - uOrigin;
     if (any(lessThan(fc, vec2(0.0))) || any(greaterThanEqual(fc, uDstSize))) { gl_FragDepth = 1.0; oColor = vec4(uShell ? shell(fc) : vec3(0.0), 1.0); return; }   // 固定屏外面 = 塑料壳（没有壳 = 黑）
     ivec2 i = ivec2(floor(fc / uK));
-    gl_FragDepth = texelFetch(uDepth, i, 0).r;
+    gl_FragDepth = texelFetch(uDepth, clamp(ivec2(gl_FragCoord.xy), ivec2(0), textureSize(uDepth, 0) - 1), 0).r;
     vec3 col = px(i);
     if (uMode == 0) { col = vignette(col, fc); oColor = vec4(covered(uShell ? recess(col, fc) : col, fc), 1.0); return; }   // 屏里四边压不压暗照壳的 depth（recess 里定）
     vec2 scale2 = uK; float scale = min(uK.x, uK.y);
@@ -241,15 +245,18 @@ const UPSCALE_FS = /* glsl */`
     } else if (uMode == 4 || uMode == 7) {   // 没有背光的单色反射屏：画面 = 反光板的颜色（uOff）× 透光率，通电到底 = uOn
       float dc = 1.0 - Y(col);
       if (uBinary) dc = step(0.5, dc);   // 只有两档的屏：点要么亮要么灭
+      bool later = uLater && texelFetch(uBefore, i, 0).rgb != texelFetch(uAfter, i, 0).rgb;   // 量化之后画上去的格子（文件头）
+      vec3 tone = uMode == 7 ? clamp(col + 1.0 - max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)), 0.0, 1.0) : col;   // 自己发光的屏：明暗反过来、色相不动
+      vec3 cell = !later ? mix(uDot, uOn, dc) : uMode == 7 ? mix(uDot, uOn, tone) : mix(uOn, uDot, tone);
       bool dead = uChar.x > 0 && (i.x % (uChar.x + 1) == uChar.x || i.y % (uChar.y + 1) == uChar.y);   // 按字分格：字和字之间、行和行之间那一列、一行没有点
       if (dead) col = uOff;
-      else if (uRing) col = mix(uOff, uOn, ringShape * mix(0.07, 1.0, dc));   // 回字格：没点亮的格子也淡淡印着
+      else if (uRing) col = later ? mix(uOff, cell, ringShape) : mix(uOff, uOn, ringShape * mix(0.07, 1.0, dc));   // 回字格：没点亮的格子也淡淡印着
       else {
         ivec2 nb = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
         float dn = cov.x > cov.y ? 1.0 - Y(px(i + ivec2(nb.x, 0))) : 1.0 - Y(px(i + ivec2(0, nb.y)));
         float sd = 0.35 * (dc + dn), d = mix(dc, sd, gapCov);   // 缝的通电程度 ≈ 两边像素的平均 × 0.7
         float ds = darkAt(sp + vec2(-0.35, 0.35));   // 左上那一点的像素投到这里的影子（光从左上来）
-        col = mix(mix(uDot, uOn, dc), mix(uOff, uOn, sd), gapCov) * (uMode == 7 ? 1.0 : 1.0 - 0.22 * ds * (1.0 - d));   // 自己发光的屏没有点投在反光板上的影子   // 点里 = 没亮的点 → 亮的点；缝 = 玻璃（没亮的点和玻璃一样时 = 改之前的式子）
+        col = mix(cell, mix(uOff, uOn, sd), gapCov) * (uMode == 7 ? 1.0 : 1.0 - 0.22 * ds * (1.0 - d));   // 自己发光的屏没有点投在反光板上的影子   // 点里 = 没亮的点 → 亮的点；缝 = 玻璃（没亮的点和玻璃一样时 = 改之前的式子）
       }
     } else if (uMode == 5) {   // 没有背光的彩色反射屏（GBA 那种），按「台灯下、眼睛适应以后」画
       col = vec3(uReflBlack) + pow(mix(vec3(Y(col)), col, 0.82), vec3(1.15)) * uTint;
@@ -293,6 +300,7 @@ export class PixelScreen {
   private readonly outlineMat: any;
   private readonly upscaleMat: any;
   private readonly ghostMat: any;
+  private readonly copyMat: any;
   /** 残影的两张历史图（小图那么大，轮流写）；fresh = 还没有上一帧（刚建、刚换过大小）。 */
   private hist: any[] | null = null; private hi = 0; private fresh = true;
   /** 小图尺寸（设备像素 ÷ k，向上取整）和放大倍数 k。 */
@@ -309,12 +317,13 @@ export class PixelScreen {
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uVig: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) }, uBinary: { value: false }, uCorner: { value: 0 }, uCutN: { value: 0 }, uCut: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCutCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
+      uniforms: { uCol: { value: null }, uDepth: { value: null }, uBefore: { value: null }, uAfter: { value: null }, uLater: { value: false }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uVig: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) }, uBinary: { value: false }, uCorner: { value: 0 }, uCutN: { value: 0 }, uCut: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCutCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
     });
     this.ghostMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: GHOST_FS, depthTest: false, depthWrite: false,
       uniforms: { uCur: { value: null }, uPrev: { value: null }, uK: { value: 0 }, uPhosphor: { value: false } },
     });
+    this.copyMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: "precision highp float; uniform sampler2D uSrc; layout(location = 0) out vec4 oColor; void main() { oColor = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }", depthTest: false, depthWrite: false, uniforms: { uSrc: { value: null } } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outlineMat);
     this.quad.frustumCulled = false;
     this.quadScene.add(this.quad);
@@ -369,6 +378,14 @@ export class PixelScreen {
     this.quad.material = this.outlineMat;
     renderer.setRenderTarget(this.post); renderer.render(this.quadScene, this.quadCam);
   }
+  private before: any = null; private after: any = null;
+  /** 量化之后的辅助几何画进 target 之前：把 target 现在的颜色拷一份（只有单色的面板要：文件头）。 */
+  keepBefore(renderer: any, target: any): void {
+    if (!this.before || this.before.width !== this.w || this.before.height !== this.h) { this.before?.dispose(); this.before = new THREE.WebGLRenderTarget(this.w, this.h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: false }); }
+    this.copyMat.uniforms.uSrc.value = target.texture; this.quad.material = this.copyMat;
+    renderer.setRenderTarget(this.before); renderer.render(this.quadScene, this.quadCam);
+    this.after = target;
+  }
   /** 残影：post 和上一帧混进历史图，交回放大那一遍要读的贴图。seconds = 衰减到 1/e 的秒数；dt = 离上一帧多少秒；phosphor = 荧光粉（CRT）那一种。
    *  seconds = 0 = 不混、历史放掉。 */
   ghost(renderer: any, seconds: number, dt: number, phosphor: boolean): any {
@@ -386,13 +403,15 @@ export class PixelScreen {
     return dst.texture;
   }
   private dropHistory(): void { if (this.hist) for (const h of this.hist) h.dispose(); this.hist = null; this.fresh = true; }
-  /** 放大回 target（屏幕一刀）：tex = 要放大的那张（描边后的小图，或者残影混过的）；sc = 屏幕的旋钮（面板、缝、回字格、壳）；writeDepth = 把小图的深度写回 target（后面还要按原分辨率画东西时才要）。
+  /** 放大回 target（屏幕一刀）：tex = 要放大的那张（描边后的小图，或者残影混过的）；sc = 屏幕的旋钮（面板、缝、回字格、壳）；depth = 写回 target 的深度（target 那么大的深度贴图；后面还要按原分辨率画东西时才给，null = 不写）。keepBefore 拷过的那一帧，量化之后画上去的格子在单色的面板上留住颜色。
    *  固定屏：小图居中摆，外面画塑料壳（没有壳 = 黑；宽度按 dpr 换成 CSS 像素）、深度写最远；有壳时屏里四边压暗。
    *  铺满带壳（prepare 给了 inset）：小图整格、居中，外面到画布边是下陷框、最外 1 像素斜面，屏里四边压暗。 */
-  upscale(renderer: any, target: any, tex: any, sc: ScreenRecipe, writeDepth: boolean, dpr = 1): void {
-    this.upscaleMat.depthWrite = writeDepth; this.upscaleMat.depthTest = writeDepth;
+  upscale(renderer: any, target: any, tex: any, sc: ScreenRecipe, depth: any, dpr = 1): void {
+    this.upscaleMat.depthWrite = !!depth; this.upscaleMat.depthTest = !!depth;
     const v = this.upscaleMat.uniforms;
-    v.uCol.value = tex; v.uDepth.value = this.low.depthTexture; v.uK.value.set(this.k, this.ky);
+    v.uCol.value = tex; v.uDepth.value = depth ?? this.low.depthTexture;
+    v.uLater.value = !!this.after; v.uBefore.value = this.before?.texture ?? null; v.uAfter.value = this.after?.texture ?? null; this.after = null;
+    v.uK.value.set(this.k, this.ky);
     v.uMode.value = sc.panel; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.ky); v.uDouble.value = sc.lineDoubling; v.uOrigin.value.set(this.ox, this.oy);
     v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, 0); v.uVig.value = sc.vignette; v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on)); v.uDot.value.copy(srgbVec(sc.dot ?? sc.off)); v.uTint.value.copy(srgbVec(sc.reflTint)); v.uReflBlack.value = sc.reflBlack; v.uBinary.value = sc.binary; v.uChar.value.set(sc.charCell?.[0] ?? 0, sc.charCell?.[1] ?? 0);
     v.uShell.value = !!sc.shell; v.uDpr.value = dpr;
@@ -405,8 +424,8 @@ export class PixelScreen {
     renderer.setRenderTarget(target); renderer.render(this.quadScene, this.quadCam);
   }
   /** 显存估算（血槽位）：小图颜色 + 深度 + 描边后的小图（颜色 + 深度）。 */
-  bytes(): number { return this.low ? this.w * this.h * (4 + 4 + 4 + 4 + (this.hist ? 8 : 0)) : 0; }
+  bytes(): number { return this.low ? this.w * this.h * (4 + 4 + 4 + 4 + (this.hist ? 8 : 0) + (this.before ? 4 : 0)) : 0; }
   /** 只放显存（两张小图）；材质留着，下次 prepare 重建（常驻表 residency.ts 调）。 */
-  release(): void { this.low?.dispose(); this.post?.dispose(); this.low = this.post = null; this.w = this.h = 0; this.dropHistory(); }
-  dispose(): void { this.low?.dispose(); this.post?.dispose(); this.lines?.dispose(); this.lines = null; this.low = this.post = null; this.dropHistory(); this.outlineMat.dispose(); this.upscaleMat.dispose(); this.ghostMat.dispose(); this.quad.geometry.dispose(); }
+  release(): void { this.low?.dispose(); this.post?.dispose(); this.before?.dispose(); this.low = this.post = this.before = this.after = null; this.w = this.h = 0; this.dropHistory(); }
+  dispose(): void { this.low?.dispose(); this.post?.dispose(); this.lines?.dispose(); this.lines = null; this.before?.dispose(); this.low = this.post = this.before = this.after = null; this.dropHistory(); this.copyMat.dispose(); this.outlineMat.dispose(); this.upscaleMat.dispose(); this.ghostMat.dispose(); this.quad.geometry.dispose(); }
 }

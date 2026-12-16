@@ -2,6 +2,10 @@
 export type UxWord = "selected" | "active" | "hover" | "scrub" | "warn" | "edit_edge" | "edit_point" | "soft_edge" | "outside" | "preselect" | "pick" | "remove" | "gizmo" | "snap" | "lock_axis" | "selection_box" | "layer_box" | "area_select";
 /** 限定：把手和锁轴线 = 哪根轴（single = 只有一种拖法的把手，不分轴；uniform = 等比；view = 视线环；center = 中心）；吸附 = 哪一种。 */
 export type UxWhich = "x" | "y" | "z" | "single" | "uniform" | "view" | "center" | "endpoint" | "on_edge" | "on_face" | "inferred";
+/** 档：编辑辅助在像素化的画面里怎么画（接口工单第 9 刀；user 2026-12-16「就是分像素化和不像素化，然后像素化里面分量化和不量化」）。人选的或者编辑辅助的表说的；auto = 画风的函数照这块屏定。 */
+/** 一起换档的一组词：gizmo 把手、吸附点、锁轴线；element 点线面。哪个词归哪一组 = src/user-space/interaction/edit-aids.ts。 */
+export type UxTierGroup = "gizmo" | "element";
+export type UxTier = "unpixelated" | "pixelated" | "pixelated_quantized";
 /** 状态：hot = 指着或者拖着的那一个。 */
 export type UxState = "idle" | "hot";
 /** 一样东西的限定和状态（一组线里可以每段各一份）。 */

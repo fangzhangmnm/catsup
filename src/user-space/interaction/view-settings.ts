@@ -20,7 +20,7 @@
 // 不做的（工单第 3 刀）：逐条轴展开来改、降档的口。窗开没开、开着哪一页只在这里记着（不进视图、不进文件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY } from "../workbench/keys.ts";
+import { ELEMENT_TIER, GIZMO_TIER, GRID_COPLANAR, LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY, type EditAidTier, type GridCoplanar } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import { ENGINE_PLAIN_LOOK, type LookShading } from "../../look/render-engine.ts";
@@ -53,6 +53,11 @@ const samePixel = (a: StoredPixel, b: StoredPixel): boolean => a.mode === "fixed
 const PIXEL_MINE = "pixel.mine:", PIXEL_CUSTOM = "pixel.custom", PIXEL_SAVE = "pixel.save", PIXEL_DELETE = "pixel.delete:";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
 const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
 const XRAY_KEY = "xray", XRAY_DEF: OptionDef = { kind: "bool", label: "X 光", def: false, scope: "doc" };   // 和右上角那颗、Alt+Z 是同一格
+// 编辑辅助照哪一档画、网格贴着面时谁在前（接口工单第 9 刀，2026-12-16）
+const TIER_KEYS = { gizmoTier: { key: GIZMO_TIER, label: "把手", group: "gizmo" }, elementTier: { key: ELEMENT_TIER, label: "点线面", group: "element" } } as const;
+const TIER_NAMES: Readonly<Record<Exclude<EditAidTier, "auto">, readonly [string, string]>> = {
+  unpixelated: ["不像素化", "照窗口的分辨率画在模拟屏幕上面"], pixelated: ["像素化", "画成画面的像素，颜色不受屏幕的色板限制"], pixelated_quantized: ["像素化并量化", "和模型一起画，颜色也收进屏幕的色板"] };
+const GRID_COPLANAR_KEY = "gridCoplanar", GRID_COPLANAR_NAMES: Readonly<Record<GridCoplanar, string>> = { faces: "面在前", grid: "网格在前" };
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const DEVICE_PICK = "device.pick:";
 const NOT_MINE = "现在这一份不是自己存的";
@@ -140,6 +145,8 @@ export interface ViewSettingsDeps {
   readonly scene: Guid;
   /** 提示行说一句。 */
   readonly say: (text: string) => void;
+  /** 编辑辅助的「自动」在现在的画风里是哪一档（kernel.ts 的 autoTier）。 */
+  readonly autoTier?: () => { readonly gizmo: Exclude<EditAidTier, "auto">; readonly element: Exclude<EditAidTier, "auto"> } | null;
 }
 export interface ViewSettings {
   display(): ViewSettingsDisplay;
@@ -387,6 +394,14 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const values = CURVE_STEPS.map((g) => ({ id: String(g), label: curveLabel(g), hint: curveHint(g) }));
     return [{ group: VIEW_SETTINGS_GROUP, key: CURVE_KEY, def: choiceDef("色阶量化曲线", values, cur), value: cur, ...(off ? { disabled: "这一屏没有在量化，曲线不起作用" } : {}) }];
   }
+  /** 画风自己定死选中那一套的屏（两色、几档灰）：点线面画在量化之后 / 屏幕之后时颜色不受屏限制，本机的选中色照样换得动（src/look/ux/facts.ts 的 selection_in_color）。 */
+  const accentShows = (stored: StoredLook): boolean => { const c = resolveLook(stored).look.color; return (c.palette !== null || c.levels !== null) && wb.view.get(ELEMENT_TIER, scene) !== "pixelated_quantized"; };
+  /** 把手、点线面各照哪一档画（edit-aids.ts 说哪个词归哪一组）。画面没有像素化 = 几档一个样子，灰着。 */
+  function tierFields(): InteractionSection["fields"] {
+    const auto = d.autoTier?.();
+    const values = (g: "gizmo" | "element") => [{ id: "auto", label: auto ? `自动（${TIER_NAMES[auto[g]][0]}）` : "自动", hint: "照这块模拟屏幕定：画面像素太粗时不像素化，别的像素化" }, ...(Object.keys(TIER_NAMES) as (keyof typeof TIER_NAMES)[]).map((id) => ({ id, label: TIER_NAMES[id][0], hint: TIER_NAMES[id][1] }))];
+    return (Object.keys(TIER_KEYS) as (keyof typeof TIER_KEYS)[]).map((k) => { const v = wb.view.get(TIER_KEYS[k].key, scene); return { group: VIEW_SETTINGS_GROUP, key: k, def: choiceDef(TIER_KEYS[k].label, values(TIER_KEYS[k].group), v), value: v, ...(auto === null ? { disabled: "这个画风的画面没有像素化，几档一个样子" } : {}) }; });
+  }
   function renderPage(): InteractionSection[] {
     const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
     // 常露的只有画风（2026-12-15，屏幕和画风工单第 74 件）：环境、渲染、屏幕、主题色各自的预设在各节标题行右边，折着也看得见（user「最好是展开前，就是比如环境右边是一个下拉」）。
@@ -397,8 +412,10 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const out: InteractionSection[] = [
       { id: "edit-aids", title: "编辑辅助", items: [], note: null, fields: [
         { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) },
-        { group: VIEW_SETTINGS_GROUP, key: XRAY_KEY, def: XRAY_DEF, value: wb.view.get(XRAY, scene) }] },
-      { ...folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: accent, ...(now.marks.keep ? { disabled: "这一套是画风自己的一部分，本机的选中色不换它" } : {}) }], { picker: themePicker(stored) }), sub: true },
+        { group: VIEW_SETTINGS_GROUP, key: XRAY_KEY, def: XRAY_DEF, value: wb.view.get(XRAY, scene) }, ...tierFields(),
+        { group: VIEW_SETTINGS_GROUP, key: GRID_COPLANAR_KEY, value: wb.view.get(GRID_COPLANAR, scene),
+          def: choiceDef("网格贴着面时", (Object.keys(GRID_COPLANAR_NAMES) as GridCoplanar[]).map((id) => ({ id, label: GRID_COPLANAR_NAMES[id], hint: id === "faces" ? "和面一样高的网格、坐标轴被面盖住" : "和面一样高的网格、坐标轴画在面上；真的在面后面的照旧被挡住" })), wb.view.get(GRID_COPLANAR, scene)) }] },
+      { ...folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: accent, ...(now.marks.keep && !accentShows(stored) ? { disabled: "这一套是画风自己的一部分，本机的选中色不换它" } : {}) }], { picker: themePicker(stored) }), sub: true },
       lookPicker(stored)];
     const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
     // 环境：环境预设 → 光源、环境
@@ -553,6 +570,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       }
       if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
       if (key === XRAY_KEY) { setXray(value === true); return true; }
+      if (key === "gizmoTier" || key === "elementTier") { const t = TIER_KEYS[key], v = value as EditAidTier; wb.view.set(t.key, v, scene); say(`${t.label}：${v === "auto" ? "自动" : TIER_NAMES[v][0]}`); return true; }
+      if (key === GRID_COPLANAR_KEY) { const v = value as GridCoplanar; wb.view.set(GRID_COPLANAR, v, scene); say(`网格贴着面时：${GRID_COPLANAR_NAMES[v]}`); return true; }
       if (key === CURVE_KEY && typeof value === "string") {   // 视图里和画风正交的一格（2026-12-15）
         const g = Number(value);
         if (!(g > 0)) return true;

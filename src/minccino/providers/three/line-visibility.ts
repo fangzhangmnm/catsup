@@ -51,7 +51,7 @@ void lineVisibility() {
   if (!all || texelFetch(uVisDepth, clamp(ivec2(floor(s)), ivec2(0), size - 1), 0).r < 1.0) for (int i = 0; i < 4; i++) {
     ivec2 cell = c + ivec2(i & 1, i >> 1), q = clamp(cell, ivec2(0), size - 1);
     highp vec2 away = abs(s - (vec2(cell) + 0.5));
-    if (facesWin && max(away.x, away.y) > 0.99) continue;   // 真点在别的格子的正中心：这一格的权重是 0
+    if ((facesWin || all) && max(away.x, away.y) > 0.99) continue;   // 真点在别的格子的正中心：这一格的权重是 0
     highp float z = texelFetch(uVisDepth, q, 0).r;   // 没有面 = 1
     highp vec2 g = unpackHalf2x16(texelFetch(uVisSlope, q, 0).r) / ${SLOPE_SCALE};
     highp float at = z + dot(g, s - (vec2(q) + 0.5)), slack = 1e-6 + uVisSnap * length(g);
@@ -81,6 +81,11 @@ export function useLineVisibility(m: any, hidden = false): any {
 }
 /** 坐标轴：同一个判断，贴着面时算挡（文件头）。 */
 export function useAxisVisibility(m: any): any { useLineVisibility(m); m.uniforms.uVisFacesWin.value = 1; m.uniforms.uVisAll.value = 1; return m; }
+/** 坐标轴、网格贴着面时谁在前（一帧输入的 gridCoplanar；接口工单第 9 刀）。onTop = 一样深算它们赢，周围几格全说不挡才露（不然轮廓外一格会漏出来）。网格这时不问深度缓冲：一样深的格和缓冲比不出稳定的结果，前后也照面的平面判。 */
+export function coplanarOnTop(m: any, onTop: boolean, grid: boolean): void {
+  m.uniforms.uVisFacesWin.value = onTop ? 0 : 1; m.uniforms.uVisAll.value = onTop || !grid ? 1 : 0;
+  if (grid) m.depthFunc = onTop ? THREE.AlwaysDepth : THREE.LessDepth;
+}
 /** 地面网格：贴着面时算挡；前后照旧问深度缓冲（文件头）。 */
 export function useGridVisibility(m: any): any { useLineVisibility(m); m.uniforms.uVisFacesWin.value = 1; m.depthFunc = THREE.LessDepth; return m; }
 // 画上的洞不挡线（绘制工单第 61 刀）：面的平面这一遍照面 shader 同一个 faceHole 丢掉（face-base.ts）。地面这类没有 aUv 的几何 = 缺省 0 = 不是洞。
@@ -123,6 +128,8 @@ export class FacePlanes {
   }
   /** 这一遍没有那张图 = 当作没有面。 */
   off(): void { U.uVisDepth.value = NO_DEPTH; U.uVisSlope.value = NO_SLOPE; }
+  /** 上一次画的那张图的深度（原分辨率那一遍之前，放大时写回画布）；没画 = null。 */
+  get depth(): any { return this.target?.depthTexture ?? null; }
   bytes(): number { return this.target ? this.target.width * this.target.height * 8 : 0; }
   release(): void { this.target?.depthTexture?.dispose(); this.target?.dispose(); this.target = null; this.off(); }
 }

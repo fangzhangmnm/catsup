@@ -21,7 +21,7 @@ export function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull
       fragmentShader: `varying vec3 vC; void main(){ vec2 d = ${it.shape === "square" ? "abs(gl_PointCoord - 0.5); if (max(d.x, d.y) > 0.5)" : "gl_PointCoord - 0.5; if (dot(d, d) > 0.25)"} discard; gl_FragColor = vec4(vC, ${(it.alpha ?? 1).toFixed(3)}); }`,
     });
   }
-  const [r, g, b] = rgb(it.color), pull = it.pull ?? 1;
+  const [r, g, b] = rgb(it.color), pull = (it.pull ?? 1).toFixed(6);   // 着色器里要写成小数：整数 1 乘浮点数编译不过
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Vector3(r, g, b) }, uSize: { value: it.sizePx } }, depthTest,
     vertexShader: `uniform float uSize; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z *= ${pull}; else mv.xyz *= ${pull}; gl_Position = projectionMatrix * mv; gl_PointSize = uSize; }`,

@@ -328,7 +328,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, colorNaming: colorNaming(), snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, colorNaming: colorNaming(), autoTier: () => uxNow().ux.auto_tier, snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
@@ -363,7 +363,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     // 模式、叠加层、X 光各管哪几族 = 编辑辅助的表（src/user-space/interaction/edit-aids.ts），这里照合成的结果交。
     // hiddenEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数答。
     const aids = ux.aids;
-    renderer.render({ camera: liveCam(), viewport: vp, ...(aids.grid ? {} : { grid: null }), hiddenEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
+    renderer.render({ camera: liveCam(), viewport: vp, ...(aids.grid ? {} : { grid: null }), gridCoplanar: aids.grid_in_front ? "grid" : "faces", hiddenEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
@@ -379,7 +379,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         if (moved) interaction.layerChanged();
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, lp));
         const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
-        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || w?.includes(`quant_curve@${scene}`) || w?.includes(`overlays@${scene}`) || w?.includes(`xray@${scene}`) || k || t) dirty = true;
+        if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || w?.includes(`quant_curve@${scene}`) || readEditAids(wb, scene) !== ux.aids || k || t) dirty = true;
       },
       close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); selMarksSub.close(); },
     };

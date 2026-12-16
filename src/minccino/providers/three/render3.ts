@@ -38,7 +38,7 @@ import { LineSegmentsGeometry } from "../../../vendor/three/addons/lines/LineSeg
 import { LineMaterial } from "../../../vendor/three/addons/lines/LineMaterial.js";
 import { PROFILE_LINE_VERTEX } from "./profile-line-shader.ts";
 import { contourLineMaterial, gpuLineFlag, LINE_EDGES_GPU, plainLineMaterial } from "./contour-line-material.ts";
-import { AXES_ORDER, FacePlanes, GRID_ORDER, LINE_ORDER, VIS_FRAG, lineVisibilityFragment, lineVisibilityThickVertex, useAxisVisibility, useGridVisibility, useLineVisibility } from "./line-visibility.ts";
+import { AXES_ORDER, FacePlanes, GRID_ORDER, LINE_ORDER, VIS_FRAG, coplanarOnTop, lineVisibilityFragment, lineVisibilityThickVertex, useAxisVisibility, useGridVisibility, useLineVisibility } from "./line-visibility.ts";
 import { OverlayLinesDrawer, linToSrgb, setLineGeometry } from "./overlay-lines.ts";
 import { Residency, type ResidentId, residentsOf, pixelSky as isPixelSky } from "./residency.ts";
 import { OverlayMarksDrawer } from "./overlay-marks.ts";
@@ -291,6 +291,7 @@ export class Renderer3 implements RenderProvider {
   /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
   private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowTexture: { value: true } };
   private readonly facePlanes = new FacePlanes(this.faceBaseU);   // 面的平面：线露不露照它判（line-visibility.ts）
+  private readonly canvasPlanes = new FacePlanes(this.faceBaseU);   // 同一样，照画布的分辨率：走小图的画风里，原分辨率那一遍才画（和上面那张大小不一样，各留一张，免得每帧重建）
   private cursor: SceneCursor | null = null;
   private readonly gpus = new Map<PoolId, GpuPool>();
   /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -783,7 +784,9 @@ export class Renderer3 implements RenderProvider {
     const gk = `${gfr.origin.x},${gfr.origin.y},${gfr.origin.z}|${gfr.x.x},${gfr.x.y},${gfr.x.z}|${gfr.y.x},${gfr.y.y},${gfr.y.z}|${gfr.z.x},${gfr.z.y},${gfr.z.z}|${this.frameRecipe.light.axisColors?.join(",") ?? ""}`;
     if (gk !== this.gridKey) { this.gridKey = gk; this.rebuildGrid(gfr); }
     this.syncGridSpan(cam3, cam.target);
-    const gridShown = input.grid !== null;
+    const gridShown = input.grid !== null, onTop = input.gridCoplanar === "grid" && !presenting;
+    for (const o of [this.gridMesh, this.gridPix]) coplanarOnTop(o.material, onTop, true);
+    for (const o of [this.axesObj, this.axesPix]) coplanarOnTop(o.material, onTop, false);
     for (const o of [this.gridMesh, this.axesObj, this.gridPix, this.axesPix]) if (o) o.visible = gridShown;
     if (input.grid) { const lv = ladderWindow(input.grid.ladder, this.worldPerPx(cam, vp, cam.target), GRID_FINEST_PX, GRID_LEVELS), u = this.gridMat.uniforms.uLv.value as number[]; for (let k = 0; k < GRID_LEVELS; k++) u[k] = lv[k]; }
 
@@ -798,7 +801,7 @@ export class Renderer3 implements RenderProvider {
     // ---- 血槽位（步 7）：三个数 + 预算核对。显存 = 每份几何的显卡副本 + 风格的小图 ----
     const info = info3?.render;
     // 显存 = 实际常驻的（常驻表；以前只算当前画风的那几块：切过别的画风后显存比显示的多）
-    let bytes = this.residency.bytes() + this.facePlanes.bytes();
+    let bytes = this.residency.bytes() + this.facePlanes.bytes() + this.canvasPlanes.bytes();
     for (const g of this.gpus.values()) bytes += g.bytes;   // 每份几何上传那一下数好的（数组传上去就放了）
     const m: Measurement = { frameMs: performance.now() - t0, vramMb: bytes / 1048576, drawCalls: info?.calls ?? 0, triangles: info?.triangles ?? 0, passes: this.lastPlan?.order.length ?? 0 };
     this.lastMeasurement = m; this.lastBudget = this.lastView ? checkBudget(m, this.lastView.budget) : null;
@@ -912,6 +915,7 @@ export class Renderer3 implements RenderProvider {
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）
     const late = this.overlayLines.has("late") || this.overlayMarks.has("late") || this.placementOverlay.has("late"), native = this.overlayLines.has("native") || this.overlayMarks.has("native") || this.placementOverlay.has("native");
+    const keep = sc.panel === 4 || sc.panel === 7;   // 单色的面板：量化之后画上去的格子要留住颜色（screen-pixel.ts 文件头）
     const toLow = (): void => cam3.setViewOffset(W, H, ps.ox, H - ps.oy - ps.h * ky, ps.w * k, ps.h * ky);   // 小图盖住画布上的哪一块（固定屏 = 居中那一块；相机不变 = 拾取照旧对得上）
     try {
       // ① 模型 + 辅助几何 + 网格 → 小图：先清成画风背景色的原始 sRGB 数（setRGB 按线性空间存 = 原样写进渲染目标）；
@@ -945,32 +949,40 @@ export class Renderer3 implements RenderProvider {
         this.tron?.setGlowPass(true); this.paper?.setGlowPass(true); this.placementOverlay.setGlowPass(true); this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 1);
         const unhush = p.material.shade === "rim" ? null : this.hushFaces();   // 伪 HDR：普通的面亮度到不了 1，辉光那遍只写深度（挡住后面的线，自己不晕开）
         try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { unhush?.(); this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.placementOverlay.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
-        if (late) this.renderLayer(cam3, LATE_LAYER, low);   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
+        if (late) { if (keep) ps.keepBefore(this.renderer, low); this.renderLayer(cam3, LATE_LAYER, low); }   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
         cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
         bl.run(this.renderer, low.texture, ps.postTarget, p.post.bloom);
-        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native, this.dpr);
+        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native ? this.canvasDepth(cam3) : null, this.dpr);
       } else {
         cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
         ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, quantize: p.post.quantize });
-        if (late) { toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
-        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native, this.dpr);
+        if (late) { if (keep) ps.keepBefore(this.renderer, ps.postTarget); toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
+        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native ? this.canvasDepth(cam3) : null, this.dpr);
       }
       } finally { restoreLines(); }
-      // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大那遍把小图的深度写回了画布，照样被模型挡
-      if (native) { this.prepareLines(cam3, W, H); this.renderLayer(cam3, NATIVE_LAYER, target); }
+      // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大之前照画布分辨率画了面的平面，深度写回了画布，照样被模型挡
+      if (native) this.renderNative(cam3, ps, target);
     } finally {
       this.scene.background = bg; cam3.layers.mask = mask; this.renderer.autoClear = auto; this.renderer.setClearColor(cc, ca);
       if (cam3.view?.enabled) cam3.clearViewOffset();
     }
   }
   /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
-  private prepareLines(cam3: any, w: number, h: number): void {
+  private prepareLines(cam3: any, w: number, h: number, planes: FacePlanes = this.facePlanes): void {
     if (this.renderer.xr.isPresenting) { this.facePlanes.off(); return; }
     const faces = new Set<any>(); let lines = !!this.gridMesh?.visible || !!this.frameRecipe.post.pixelOutline?.structure || this.placementOverlay.anyLines() || this.overlayLines.any() || this.overlayMarks.anyTris();
     for (const g of this.gpus.values()) for (const n of g.nodes) { if (n.plain.visible) faces.add(n.plain); if (n.linesVisible) lines = true; }
-    this.facePlanes.prepare(this.renderer, this.scene, cam3, w, h, lines ? faces : null);
+    planes.prepare(this.renderer, this.scene, cam3, w, h, lines || planes === this.canvasPlanes ? faces : null);
+  }
+  /** 原分辨率那一遍之前：照画布的分辨率画面的平面，交回它的深度（放大那一遍写回画布，点照它被挡；线、盖在面上的读平面）。 */
+  private canvasDepth(cam3: any): any { this.prepareLines(cam3, this.flatRes.w, this.flatRes.h, this.canvasPlanes); return this.canvasPlanes.depth; }
+  /** 原分辨率那一遍：只画在屏里（固定屏、铺满带壳 = 小图在画布上占的那一块），不画到塑料壳上。屏的圆角、屏上盖着的几块没有裁（欠账）。 */
+  private renderNative(cam3: any, ps: PixelScreen, target: any): void {
+    const r = this.renderer, was = r.getScissorTest(), box = r.getScissor(new THREE.Vector4()), inside = !target && (ps.fixed || ps.framed), d = r.getPixelRatio();
+    if (inside) { r.setScissor(ps.ox / d, ps.oy / d, ps.w * ps.k / d, ps.h * ps.ky / d); r.setScissorTest(true); }
+    try { this.renderLayer(cam3, NATIVE_LAYER, target); } finally { if (inside) { r.setScissor(box); r.setScissorTest(was); } }
   }
   /** 结构线的小图（像素描边用）：和线稿同一套边（轮廓、开放边、硬边），照几何画成 1 像素线，露不露和别的线同一个判断。编辑线、标记不在里面；线由辅助几何顶替的那一份摆放不画（两样都要画时画编辑线，user 12-14；不然描边会把选中的边涂黑）。
    *  轮廓也在里面：东西坐在地上的那一圈、贴着脸的刘海，前后差得太少，描边看深度找不到。 */

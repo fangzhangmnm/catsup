@@ -21,6 +21,8 @@ export interface FrameInput {
         readonly frame: Frame3;
         readonly ladder: readonly number[];
     } | null;
+    /** 网格和三色轴与面一样深（贴着面）时谁在前：faces = 面盖住它们（不给 = 这个）；grid = 它们画在面上。真的在面后面的两种都被挡住。VR 里一律 faces。 */
+    readonly gridCoplanar?: "faces" | "grid";
     /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
     readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
     /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。

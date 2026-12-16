@@ -7,7 +7,7 @@
 //   · glow_line 现在读线那一格（发光的线）；Tron 照管线拆了之后（第 89 件）还是从渲染那一节的线读。
 //   · palette 读屏幕声明的色板的颜色（影子表不归 UX）。
 // 加一样事实 = 函数里真的有一条答案要它。一个画面像素多大是这一帧的事（跟画布和屏走），不在这里：翻成引擎收的样子时从引擎的量尺拿。
-import { PALETTE, type Look } from "../render-engine.ts";
+import { ENGINE_PLAIN_LOOK, PALETTE, type Look } from "../render-engine.ts";
 
 /** 选中的那一套（sRGB 的数）：面、边、点各自选中、Active 的颜色，悬停的面，警示色；keep = 这一套是画风自己的一部分，本机的选中色不换它。 */
 export interface SelectionSet {
@@ -28,22 +28,35 @@ export interface LookFacts {
   readonly two_tone: boolean;
   /** 画风推荐的选中的那一套。 */
   readonly selection: SelectionSet;
+  /** 画在量化之后的用的那一套：这块屏颜色不够、推荐的那一套是照它的几个颜色挑的（墨、几档灰）= 换成缺省的那一套；别的画风 = 和 selection 一样。 */
+  readonly selection_in_color: SelectionSet;
+  /** 画面有没有像素化（固定屏，或者一个画面像素比一个 CSS 像素大）；没有 = 编辑辅助的三档是同一个样子。 */
+  readonly pixelated: boolean;
+  /** 固定屏短边几个画面像素；不是固定屏 = null。 */
+  readonly screen_short_side: number | null;
+  /** 不是固定屏时一个画面像素多少个 CSS 像素；固定屏的放大倍数随窗口变 = null。 */
+  readonly pixel_css: number | null;
 }
 
 const hexOf = (c: string): number => parseInt(c.slice(1), 16);
+const selectionOf = (m: Look["marks"]): SelectionSet => ({ face_selected: hexOf(m.face_selected), face_active: hexOf(m.face_active), face_hover: hexOf(m.face_hover), edge_selected: hexOf(m.edge_selected), edge_active: hexOf(m.edge_active),
+  point_selected: hexOf(m.point_selected), point_active: hexOf(m.point_active), warn: hexOf(m.warn), keep: m.keep });
 const cache = new WeakMap<Look, LookFacts>();
 /** 一份画风（轴的值）的几样事实。同一份值只算一次。 */
 export function lookFacts(look: Look): LookFacts {
   let f = cache.get(look);
   if (!f) {
-    const m = look.marks;
+    const m = look.marks, limited = look.color.palette !== null || look.color.levels !== null, p = look.pixel;
+    const selection = selectionOf(m);
     f = {
       background: look.environment.kind === "override" ? hexOf(look.environment.background) : PALETTE.background,
       glow_line: look.line.edges !== "none" && look.line.edge_style.kind === "glow" ? hexOf(look.line.edge_style.color) : null,
       palette: look.color.palette ? look.color.palette.colors.map(hexOf) : null,
       two_tone: look.color.palette ? look.color.palette.colors.length <= 2 : look.color.levels === 2,
-      selection: { face_selected: hexOf(m.face_selected), face_active: hexOf(m.face_active), face_hover: hexOf(m.face_hover), edge_selected: hexOf(m.edge_selected), edge_active: hexOf(m.edge_active),
-        point_selected: hexOf(m.point_selected), point_active: hexOf(m.point_active), warn: hexOf(m.warn), keep: m.keep },
+      selection, selection_in_color: limited && m.keep ? selectionOf(ENGINE_PLAIN_LOOK.marks) : selection,
+      pixelated: p.mode === "fixed" || p.pixel_size > 1,
+      screen_short_side: p.mode === "fixed" ? Math.min(p.width, p.height) : null,
+      pixel_css: p.mode === "fixed" ? null : p.pixel_size,
     };
     cache.set(look, f);
   }

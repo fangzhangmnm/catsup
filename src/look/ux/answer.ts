@@ -10,11 +10,13 @@
 // 第 3 刀照搬以前两处的数（src/look/aux.ts 的几张表、src/look/points.ts），每个画风的画面不变。
 import { PALETTE } from "../render-engine.ts";
 import type { LookFacts, SelectionSet } from "./facts.ts";
-import type { UxFacePart, UxLinePart, UxSolidPart, UxState, UxWhich, UxWord } from "./words.ts";
+import type { UxFacePart, UxLinePart, UxSolidPart, UxState, UxTier, UxTierGroup, UxWhich, UxWord } from "./words.ts";
 
 /** 图元：交来的几何是哪一种（screen_line = 屏幕坐标的折线）。 */
 export type UxPrimitive = "line" | "point" | "face" | "solid" | "screen_line";
-export interface UxQuery { readonly word: UxWord; readonly primitive: UxPrimitive; readonly part?: UxLinePart | UxSolidPart | UxFacePart; readonly which?: UxWhich; readonly state?: UxState }
+export interface UxQuery { readonly word: UxWord; readonly primitive: UxPrimitive; readonly part?: UxLinePart | UxSolidPart | UxFacePart; readonly which?: UxWhich; readonly state?: UxState;
+  /** 这一帧一个画面像素有几个 CSS 像素（是这一帧的事，不是画风的事实，所以跟着问法进来）；不给 = 当作没有像素化。 */
+  readonly pixel_css?: number }
 
 /** 画风答的几格。 */
 export interface UxAnswer {
@@ -22,18 +24,17 @@ export interface UxAnswer {
   readonly color: number; readonly alpha?: number;
   /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度；指着一份摆放的边 = 跟线稿粗细走（视图里那一格，不是画风的值）。 */
   readonly size_px?: number;
-  /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂 / outline 不涂、画它那一圈边（这时别的几格说的是那一圈边）；零件：cone / box / half_sphere / plane。 */
-  readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "outline" | "cone" | "box" | "half_sphere" | "plane";
+  /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂 / outline 不涂、画它那一圈边（这时别的几格说的是那一圈边）；零件：cone / box / half_sphere / plane / pixel_square 正对屏幕的实心方块，边长 size_cells 个画面像素。 */
+  readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "outline" | "cone" | "box" | "half_sphere" | "plane" | "pixel_square";
+  readonly size_cells?: number;
   readonly dash_px?: readonly [number, number];
   /** 被挡住时：hide 不画 / same 照画 / faint 被挡住的那一段淡淡地画（涂多浓 = occluded_alpha，颜色和粗细跟没挡住的一样）。 */
   readonly occluded: "hide" | "same" | "faint";
   readonly occluded_alpha?: number;
   /** 叠放次序（大的压在上面）；不写 = 引擎的缺省（盖在面上的：垫在网格、坐标轴和线底下）。 */
   readonly layer?: number;
-  /** 过不过后处理：content 跟内容（描边、量化、抖动都过）/ after_post 排在后处理之后（还在像素格上）。 */
-  readonly stage: "content" | "after_post";
-  /** 画面的像素 / 画布原分辨率。 */
-  readonly resolution: "render" | "native";
+  /** 画在这一帧的哪一步：with_content 跟内容一起（描边、量化、抖动都过）/ after_quantize 量化之后（还在画面的像素上，残影、面板、像素形状、壳都过）/ after_screen 屏幕之后（画布的分辨率，什么都不过）。 */
+  readonly pass: "with_content" | "after_quantize" | "after_screen";
   /** 点往相机拉多少（现在的引擎画点要的数；深度的做法在点上也收干净之后拿掉）。 */
   readonly nudge?: number;
   /** 指着一份摆放的边才有意思：true = 这一样画着的那份摆放上，画风的线不画，由这一样顶替（user 12-14：那一层两样都要画时画编辑线）。不写 = 两样都画，这一样盖在上面。 */
@@ -47,10 +48,20 @@ export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> { r
 export interface UxPreferences { readonly selection: DeviceSelection | null }
 
 /** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
-export interface UxSwitches { readonly reveals_occluded: readonly UxWord[] }
+export interface UxSwitches {
+  readonly reveals_occluded: readonly UxWord[];
+  /** 这个词跟哪一组换档；null = 不分档（样子表里写着画在哪一步）。 */
+  readonly tier_group: (word: UxWord) => UxTierGroup | null;
+  /** 每一组照哪一档画：一档 = 人选的；auto = 这里照这块屏定。 */
+  readonly tiers: Readonly<Record<UxTierGroup, UxTier | "auto">>;
+}
 
 /** 这个画风的函数（一份事实、一份偏好、一组开关一个）。key = 换了其中一样就变的缓存键。 */
-export interface UxLook { answer(q: UxQuery): UxAnswer; readonly key: string }
+export interface UxLook {
+  answer(q: UxQuery): UxAnswer; readonly key: string;
+  /** auto 在这块屏上是哪一档；画面没有像素化、三档一个样子 = null。 */
+  readonly auto_tier: Readonly<Record<UxTierGroup, UxTier>> | null;
+}
 
 // ---------------- 底色 ----------------
 /** 十种彩色、五级灰（2026-12-02 收、12-03 并过；和 src/look/aux.ts 里老程序用的那一份同值）。 */
@@ -61,16 +72,16 @@ const half = (c: number): number => ((((c >> 16) & 255) >> 1) << 16) | ((((c >> 
 // ---------------- 样子（颜色之外的几格）----------------
 type Style = Omit<UxAnswer, "color">;
 const HINT_PX = 1.2;
-const line = (size_px: number | undefined, occluded: "hide" | "same", layer?: number, alpha?: number): Style => ({ shape: "solid", occluded, stage: "content", resolution: "render", ...(size_px !== undefined ? { size_px } : {}), ...(layer !== undefined ? { layer } : {}), ...(alpha !== undefined ? { alpha } : {}) });
-/** 点排在后处理之后：像素化的画面里不被描边涂成线色、不被抖动、不发光（user 10-29「像素里面点应该遮住线，而不是被线遮住」）。 */
-const dot = (size_px: number, nudge: number, layer: number): Style => ({ shape: "disc", size_px, nudge, occluded: "hide", layer, stage: "after_post", resolution: "render" });
-const fill = (occluded: "hide" | "same", layer: number, alpha?: number): Style => ({ shape: "fill", occluded, layer, stage: "content", resolution: "render", ...(alpha !== undefined ? { alpha } : {}) });
-const solid = (shape: "cone" | "box" | "half_sphere" | "plane", alpha?: number): Style => ({ shape, occluded: "same", layer: 12, stage: "content", resolution: "render", ...(alpha !== undefined ? { alpha } : {}) });
+const line = (size_px: number | undefined, occluded: "hide" | "same", layer?: number, alpha?: number): Style => ({ shape: "solid", occluded, pass: "with_content", ...(size_px !== undefined ? { size_px } : {}), ...(layer !== undefined ? { layer } : {}), ...(alpha !== undefined ? { alpha } : {}) });
+/** 点画在量化之后：像素化的画面里不被描边涂成线色、不被抖动、不发光（user 10-29「像素里面点应该遮住线，而不是被线遮住」）。 */
+const dot = (size_px: number, nudge: number, layer: number): Style => ({ shape: "disc", size_px, nudge, occluded: "hide", layer, pass: "after_quantize" });
+const fill = (occluded: "hide" | "same", layer: number, alpha?: number): Style => ({ shape: "fill", occluded, layer, pass: "with_content", ...(alpha !== undefined ? { alpha } : {}) });
+const solid = (shape: "cone" | "box" | "half_sphere" | "plane", alpha?: number): Style => ({ shape, occluded: "same", layer: 12, pass: "with_content", ...(alpha !== undefined ? { alpha } : {}) });
 /** 选中的面：盖一层、洞里也涂，不写叠放次序 = 垫在线底下。 */
-const UNDER_LINES: Style = { shape: "fill", occluded: "hide", stage: "content", resolution: "render", covers_holes: true };
+const UNDER_LINES: Style = { shape: "fill", occluded: "hide", pass: "with_content", covers_holes: true };
 /** 外面变淡：往背景色拉多少（user 12-16：一半，tentative）。洞不盖，不然洞后面的（可能正是在编辑的那一份）也跟着淡。 */
-const OUTSIDE: Style = { shape: "fill", occluded: "hide", stage: "content", resolution: "render", alpha: 0.5 };
-/** 标准的答案：词 / 图元（把手的零件 = 词 / 零件）一行。这里没有的组合 = 这个词不会以这种图元出现，问了就抛。 */
+const OUTSIDE: Style = { shape: "fill", occluded: "hide", pass: "with_content", alpha: 0.5 };
+/** 标准的答案（pass 那一格只有不分档的词用得上）：词 / 图元（把手的零件 = 词 / 零件）一行。这里没有的组合 = 这个词不会以这种图元出现，问了就抛。 */
 const STYLES: Readonly<Record<string, Style>> = {
   // 选区。涂的面盖一层、垫在线底下，涂多浓照事实答（faceAlpha）。选中的边压在软边淡线上面、Active 的再压一层；不写粗细 = 走内容的线那一路的外轮廓（走小图的画风里 1 像素）
   "selected/face": UNDER_LINES, "active/face": UNDER_LINES, "hover/face": UNDER_LINES,
@@ -91,12 +102,26 @@ const STYLES: Readonly<Record<string, Style>> = {
   "gizmo/arrow_head": solid("cone"), "gizmo/scale_handle": solid("box"), "gizmo/center": solid("half_sphere"), "gizmo/plane_handle": solid("plane", 0.85),
   "gizmo/flat_arrow_head": fill("same", 12),
   // 吸附和引导
-  "snap/point": { shape: "ball", size_px: 5, occluded: "hide", stage: "content", resolution: "render" },
+  "snap/point": { shape: "ball", size_px: 5, occluded: "hide", pass: "with_content" },
   "lock_axis/line": line(HINT_PX, "same", 11, 0.75),
   // 外框（八个角的短线）、框选的圈（像素化的画风里也是一条细线）
   "selection_box/line": line(2, "hide"), "layer_box/line": line(2, "hide"),
-  "area_select/screen_line": { shape: "dashed", dash_px: [4, 3], size_px: 1, occluded: "same", layer: 20, stage: "after_post", resolution: "native" },
+  "area_select/screen_line": { shape: "dashed", dash_px: [4, 3], size_px: 1, occluded: "same", layer: 20, pass: "after_screen" },
 };
+
+// ---------------- 档（接口工单第 9 刀）----------------
+/** 自动：画面像素太粗时不像素化。固定屏看短边有几个画面像素，别的看一个画面像素有多大。
+ *  把手（user 2026-12-16：「我觉得六十四乘六十四这一级的已经要有高清的gizmos了」「卡西欧它是勉强擦边看得清」）：把手在窗口里的大小是固定的，里面的环和箭头要 20 格上下才分得开；
+ *    短边 64 的屏只有十几格，128 的有二十几格，中间没有别的屏，所以画在 100。不照这一刻的格数算：那样拉一下窗口把手就换样子。
+ *  点线面贴着模型，格子粗一点也认得出来：短边比 64 还少才不像素化（同日看模拟图定的：「卡西欧和六十四都可以，但是比六十四更小的，我觉得可以试下高清」）。 */
+const COARSE: Readonly<Record<UxTierGroup, { readonly short_side_below: number; readonly pixel_css_from: number }>> = {
+  gizmo: { short_side_below: 100, pixel_css_from: 6 },
+  element: { short_side_below: 64, pixel_css_from: Infinity },
+};
+const PASS: Readonly<Record<UxTier, UxAnswer["pass"]>> = { unpixelated: "after_screen", pixelated: "after_quantize", pixelated_quantized: "with_content" };
+/** 把手的实心零件在像素化的画面里：一个画面像素到了这么多 CSS 像素，圆锥只剩几格、认不出来，改成数着像素画的方块（user 2026-12-16「就是相当于一个四个像素的方块，或者九个像素的这种，就差不多就够了，不用太区分」）。 */
+const SQUARE_FROM_CSS = 3, SQUARE_CELLS = 3;
+const SQUARE_PARTS: readonly (UxQuery["part"])[] = ["arrow_head", "scale_handle", "center"];
 
 /** 被挡住的那一段也画的线，那一段涂多浓。 */
 const OCCLUDED_ALPHA = 0.35;
@@ -108,16 +133,22 @@ function finalSelection(look: SelectionSet, device: DeviceSelection | null): Omi
   return { ...marks, scrub: scrub ?? look.warn, warn: warn ?? scrub ?? look.warn };
 }
 
+/** 词表里的词（缓存键里列每个词的档用）。 */
+const TIERED: readonly UxWord[] = [...new Set(Object.keys(STYLES).map((k) => k.split("/")[0] as UxWord))];
+
 /** 这个画风的函数。 */
-export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { reveals_occluded: [] }): UxLook {
-  const sel = finalSelection(facts.selection, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
+export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { reveals_occluded: [], tier_group: () => null, tiers: { gizmo: "auto", element: "auto" } }): UxLook {
+  const autoOf = (g: UxTierGroup): UxTier => ((facts.screen_short_side ?? Infinity) < COARSE[g].short_side_below || (facts.pixel_css ?? 0) >= COARSE[g].pixel_css_from ? "unpixelated" : "pixelated");
+  const auto = { gizmo: autoOf("gizmo"), element: autoOf("element") };
+  // 选中的那一套两份：跟内容一起量化的用画风照这块屏挑的；量化之后画的颜色不受屏的限制
+  const quantized = finalSelection(facts.selection, prefs.selection), in_color = finalSelection(facts.selection_in_color, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
   // 三根轴：线发光的画风里用线色（Tron，user 10-29「tron三色轴换成主色调」）
   const axis = (w: UxWhich | undefined): number | null => (w === "x" || w === "y" || w === "z" ? glow ?? (w === "x" ? PALETTE.axisX : w === "y" ? PALETTE.axisY : PALETTE.axisZ) : null);
   // 线发光的画风面近黑，涂上去不像它：选中的面不涂、亮它那一圈边（user 12-10「边变色同意」）
   const outlined = (q: UxQuery): boolean => glow !== null && q.primitive === "face" && (q.word === "selected" || q.word === "active");
-  // 选中的面涂多浓：盖一层、底下的画看得见；只有两种颜色的画风没有中间色，涂实（选中在那里认不认得出来归第 9 刀：排在屏幕之后）
-  const faceAlpha = facts.two_tone ? 1 : 0.5;
-  const color = (q: UxQuery): number => {
+  // 选中的面涂多浓：盖一层、底下的画看得见；跟内容一起量化、又只有两种颜色的没有中间色，涂实
+  const faceAlpha = (pass: UxAnswer["pass"]): number => (facts.two_tone && pass === "with_content" ? 1 : 0.5);
+  const color = (q: UxQuery, sel: typeof quantized): number => {
     switch (q.word) {
       case "selected": return q.primitive === "face" ? sel.face_selected : q.primitive === "point" ? sel.point_selected : sel.edge_selected;
       case "active": return q.primitive === "face" ? sel.face_active : q.primitive === "point" ? sel.point_active : sel.edge_active;
@@ -147,14 +178,16 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
     }
   };
   return {
-    key: JSON.stringify([facts, prefs.selection, switches.reveals_occluded]),
+    key: JSON.stringify([facts, prefs.selection, switches.reveals_occluded, switches.tiers, TIERED.map(switches.tier_group)]), auto_tier: facts.pixelated ? auto : null,
     answer(asked) {
       const ring = outlined(asked), q: UxQuery = ring ? { ...asked, primitive: "line" } : asked;   // 选中的面亮它那一圈边 = 照选中的边答，形状写 outline
       const style = STYLES[`${q.word}/${q.part ?? q.primitive}`];
       if (!style) throw new Error(`画风的函数没有答「${q.word}」的 ${q.part ?? q.primitive}（src/look/ux/answer.ts 的 STYLES）`);
       const covers = q.primitive === "face" && (q.word === "selected" || q.word === "active" || q.word === "hover");
       const faint = q.primitive === "line" && switches.reveals_occluded.includes(q.word);
-      return { ...style, color: color(q), ...(covers ? { alpha: faceAlpha } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
+      const g = switches.tier_group(q.word), tier = g && switches.tiers[g], pass = !g || !tier ? style.pass : PASS[tier === "auto" ? auto[g] : tier];
+      const square = pass !== "after_screen" && (q.pixel_css ?? 0) >= SQUARE_FROM_CSS && SQUARE_PARTS.includes(q.part);
+      return { ...style, pass, color: color(q, pass === "with_content" ? quantized : in_color), ...(covers ? { alpha: faceAlpha(pass) } : {}), ...(square ? { shape: "pixel_square" as const, size_cells: SQUARE_CELLS } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
     },
   };
 }

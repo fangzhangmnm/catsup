@@ -30,6 +30,7 @@ export declare class Renderer3 implements RenderProvider {
     /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
     private readonly faceBaseU;
     private readonly facePlanes;
+    private readonly canvasPlanes;
     private cursor;
     private readonly gpus;
     /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -211,6 +212,10 @@ export declare class Renderer3 implements RenderProvider {
     private renderStyled;
     /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
     private prepareLines;
+    /** 原分辨率那一遍之前：照画布的分辨率画面的平面，交回它的深度（放大那一遍写回画布，点照它被挡；线、盖在面上的读平面）。 */
+    private canvasDepth;
+    /** 原分辨率那一遍：只画在屏里（固定屏、铺满带壳 = 小图在画布上占的那一块），不画到塑料壳上。屏的圆角、屏上盖着的几块没有裁（欠账）。 */
+    private renderNative;
     /** 结构线的小图（像素描边用）：和线稿同一套边（轮廓、开放边、硬边），照几何画成 1 像素线，露不露和别的线同一个判断。编辑线、标记不在里面；线由辅助几何顶替的那一份摆放不画（两样都要画时画编辑线，user 12-14；不然描边会把选中的边涂黑）。
      *  轮廓也在里面：东西坐在地上的那一圈、贴着脸的刘海，前后差得太少，描边看深度找不到。 */
     private readonly structureMat;

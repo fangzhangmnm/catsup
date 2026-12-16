@@ -1,5 +1,6 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
+import { type EditAidTier } from "../workbench/keys.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { type ViewSettingsDisplay } from "./ui-interface.ts";
 export interface ViewSettingsDeps {
@@ -7,6 +8,11 @@ export interface ViewSettingsDeps {
     readonly scene: Guid;
     /** 提示行说一句。 */
     readonly say: (text: string) => void;
+    /** 编辑辅助的「自动」在现在的画风里是哪一档（kernel.ts 的 autoTier）。 */
+    readonly autoTier?: () => {
+        readonly gizmo: Exclude<EditAidTier, "auto">;
+        readonly element: Exclude<EditAidTier, "auto">;
+    } | null;
 }
 export interface ViewSettings {
     display(): ViewSettingsDisplay;
