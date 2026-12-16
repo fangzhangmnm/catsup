@@ -1,4 +1,4 @@
-// paintshop/pixel-world/skies.ts —— 从 Shader 实验室 pixel-sky 取货的天（标签 pixel-sky-v0.3.39，skies/*.js 原样转成数据；改这里 = 改实验室那边、重新取货）。
+// paintshop/pixel-world/skies.ts —— 从 Shader 实验室 pixel-sky 取货的天（标签 pixel-sky-v0.3.54，skies/*.js 原样转成数据；改这里 = 改实验室那边、重新取货）。
 // created 2026-12-15 by Claude Opus 5.5（user：「catsup 天空盒收一下货……就搬一下几个2d的」「也搬一个tentative的3d海路」）。键 = 实验室里的 id。
 export const LAB_SKIES: Readonly<Record<string, object>> = {
  "pixel_meadow_2d": {
@@ -461,6 +461,92 @@ export const LAB_SKIES: Readonly<Record<string, object>> = {
     "width": 0.008,
     "sharpness": 6
    }
+  }
+ },
+ "psp_circles_flat": {
+  "name": "葱绿之歌",
+  "circles": {
+   "style": "flat",
+   "seed": 5,
+   "large": 6,
+   "medium": 8,
+   "small": 10,
+   "size": 1,
+   "white": false,
+   "mirror": 0.22
+  },
+  "colors": {
+   "sky": "#f7fdfc",
+   "floor": "#e3f6f4",
+   "main": "#39c5bb",
+   "light": "#86ddd6",
+   "pale": "#c4efeb",
+   "white": "#ffffff"
+  }
+ },
+ "psp_breath_silver": {
+  "name": "冰蓝之光",
+  "flesh": {
+   "silk": 0.95,
+   "silk_sheets": 2,
+   "silk_height": 0.7,
+   "veil": 0.6,
+   "veil_lift": 8,
+   "smoke": 0.5,
+   "smoke_heat": 0.5,
+   "hide": 0,
+   "heat": 1,
+   "line": 1
+  },
+  "ground": {
+   "kind": "mirror",
+   "strength": 0.2,
+   "reach": 16,
+   "cell": 5,
+   "heat": 1
+  },
+  "colors": {
+   "void": "#090a0b",
+   "deep": "#1d1f24",
+   "flesh": "#7d8288",
+   "pale": "#eeece6",
+   "blood": "#0e62a8",
+   "lava": "#8fe0ff"
+  }
+ },
+ "pale_blood_hide_pale": {
+  "name": "苍白之血 · 白皮的地",
+  "flesh": {
+   "silk": 0,
+   "silk_sheets": 3,
+   "silk_height": 1,
+   "veil": 0,
+   "veil_lift": 0,
+   "smoke": 0,
+   "smoke_heat": 1,
+   "hide": 1,
+   "heat": 1,
+   "line": 0.9
+  },
+  "ground": {
+   "kind": "pale",
+   "strength": 0.85,
+   "reach": 4.5,
+   "cell": 0.85,
+   "heat": 0.8,
+   "dome": [
+    2,
+    7.5,
+    0.6
+   ]
+  },
+  "colors": {
+   "deep": "#3b2c33",
+   "flesh": "#a3958f",
+   "pale": "#f0e6dd",
+   "blood": "#9c0a0c",
+   "lava": "#ff5226",
+   "void": "#0b090a"
   }
  }
 };

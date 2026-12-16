@@ -5,7 +5,7 @@
 // created 2026-10-29 by Claude Opus 5.5（Tron 第 1 步第四个风格：铸铜）
 import * as THREE from "three";
 import { ENV_RECIPES, projectSH, type EnvRecipe, type EnvRecipeId } from "../../paintshop/index.ts";
-import { PIXEL_BACKDROP } from "../../paintshop/pixel-world/index.ts";
+import { PIXEL_BACKDROP, SOFT_SKY, type SoftSkyBake } from "../../paintshop/pixel-world/index.ts";
 
 export const ENV_W = 1024, ENV_H = 512, ENV_MAX_LOD = Math.log2(ENV_W) - 2;
 
@@ -77,6 +77,7 @@ export class EnvSky {
  * 像素天（配方 pixel = true）：只当背景画的等距柱状天空盒，RGBA8、最近邻、没有 mip。
  * 多大按屏幕的像素密度算（2026-12-15，user「就是天空盒，和之前一样，只是算的时候我提醒你一下别算错了」「也许还是1:1」）：
  * 画面中心一个屏幕像素 = 一格 → 每弧度格数 t = (相机整个竖直视野里有几个屏幕像素 ÷ 2) ÷ tan(竖直视野角 ÷ 2)，宽 = 2πt、高 = πt（取 16 的倍数，宽最多 4096）。
+ * 柔的天（SOFT_SKY.accepts；2026-12-16）也走这里：显卡烘、双线性取样、比屏幕的像素密一倍；图案多大照 fovY（相机的竖直视场角；视口 = 屏，所以就是屏里看到的）定，不照像素密度。
  * 屏幕像素数由叫的人给（固定屏：画布高 ÷ 一个屏幕像素几个设备像素——全屏、换窗口大小都会变，变了重烘，所以像素始终 1:1）。
  */
 export class PixelSky {
@@ -88,6 +89,7 @@ export class PixelSky {
   private readonly mat: any;
   private recipe: EnvRecipeId | null = null;
   private data: any = null;                  // 实验室取货的天烘出来的那一张（DataTexture）；老的配方用 rt
+  private soft: { key: string; mat: any; scene: any } | null = null;   // 柔的天现在这一段 shader（两种，换了才重编译）
   lastMs = 0;
   constructor() {
     this.mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: skyFs(ENV_RECIPES["pixel_meadow"]), depthTest: false, depthWrite: false, uniforms: { uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSize: { value: new THREE.Vector2(16, 8) } } });
@@ -98,8 +100,34 @@ export class PixelSky {
     const w = Math.min(4096, Math.max(64, Math.round(2 * Math.PI * texelsPerRadian / 16) * 16));
     return [w, w / 2];
   }
-  /** 配方、太阳、大小变了才重烘；真烘了返回 true。 */
-  ensure(renderer: any, recipe: EnvRecipeId, sunLab: readonly [number, number, number], texelsPerRadian: number): boolean {
+  private bakeSoft(renderer: any, spec: object, recipe: EnvRecipeId, texelsPerRadian: number, fovY: number): boolean {
+    const [w, h] = PixelSky.size(texelsPerRadian * 2), key = `soft|${recipe}|${w}|${fovY.toFixed(5)}`;
+    if (key === this.key && this.rt) return false;
+    const t0 = performance.now(), prev = renderer.getRenderTarget(), b: SoftSkyBake = SOFT_SKY.prepare(spec, { w, h, fovY });
+    this.data?.dispose(); this.data = null;
+    if (this.soft?.key !== b.key) {
+      this.disposeSoft();
+      const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: "in vec3 position; void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: b.fs.replace(/^#version 300 es\n/, ""), depthTest: false, depthWrite: false, uniforms: {} });
+      const scene = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); q.frustumCulled = false; scene.add(q);
+      this.soft = { key: b.key, mat, scene };
+    }
+    const U = this.soft!.mat.uniforms;
+    for (const [n, v] of [...Object.entries(b.uniforms), ...Object.entries(b.ints)]) U[n] = { value: v };
+    let list: any = null;
+    if (b.texture) { list = new THREE.DataTexture(b.texture.data, b.texture.w, b.texture.h, THREE.RGBAFormat, THREE.FloatType); list.minFilter = list.magFilter = THREE.NearestFilter; list.needsUpdate = true; U[b.texture.name] = { value: list }; }
+    this.soft!.mat.uniformsNeedUpdate = true;
+    this.rt?.dispose();
+    this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, depthBuffer: false });
+    this.texture.value = this.rt.texture;
+    try { renderer.setRenderTarget(this.rt); renderer.render(this.soft!.scene, this.cam); } finally { renderer.setRenderTarget(prev); list?.dispose(); }
+    this.key = key; this.lastMs = performance.now() - t0;
+    return true;
+  }
+  private disposeSoft(): void { if (!this.soft) return; this.soft.scene.children[0].geometry.dispose(); this.soft.mat.dispose(); this.soft = null; }
+  /** 配方、太阳、大小变了才重烘；真烘了返回 true。fovY 只有柔的天看。 */
+  ensure(renderer: any, recipe: EnvRecipeId, sunLab: readonly [number, number, number], texelsPerRadian: number, fovY: number): boolean {
+    const world = (ENV_RECIPES[recipe] as EnvRecipe).world;
+    if (world && SOFT_SKY.accepts(world)) return this.bakeSoft(renderer, world, recipe, texelsPerRadian, fovY);
     const [w, h] = PixelSky.size(texelsPerRadian);
     const key = `${recipe}|${w}|${sunLab.map((x) => x.toFixed(4)).join(",")}`;
     if (key === this.key && (this.rt || this.data)) return false;
@@ -117,7 +145,7 @@ export class PixelSky {
     this.data?.dispose(); this.data = null;
     if (recipe !== this.recipe) { this.mat.fragmentShader = skyFs(r); this.mat.needsUpdate = true; this.recipe = recipe; }
     const t0 = performance.now(), prev = renderer.getRenderTarget();
-    if (!this.rt || this.rt.width !== w) {
+    if (!this.rt || this.rt.width !== w || this.key.startsWith("soft|")) {   // 柔的天留下的那张是双线性的，不接着用
       this.rt?.dispose();
       this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, depthBuffer: false });
       this.texture.value = this.rt.texture;
@@ -130,6 +158,6 @@ export class PixelSky {
   }
   bytes(): number { return this.rt ? this.rt.width * this.rt.height * 4 : this.data ? this.data.image.width * this.data.image.height * 4 : 0; }
   release(): void { this.rt?.dispose(); this.rt = null; this.data?.dispose(); this.data = null; this.texture.value = null; this.key = ""; }
-  dispose(): void { this.release(); this.mat.dispose(); }
+  dispose(): void { this.release(); this.disposeSoft(); this.mat.dispose(); }
 }
 

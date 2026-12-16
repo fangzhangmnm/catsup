@@ -18,7 +18,7 @@ export type EnvBlock = typeof ENV_BLOCKS[number];
 
 const P = ENGINE_PLAIN_LOOK;
 /** 像素天当背景（涂装车间里 pixel = true 的配方）：只当背景画、不当光照；背景色是天没烘好时的底和字的底板。 */
-const pixelSky = (recipe: string, grid: string | null): LookEnvironment => ({ kind: "override", background: "#ffffff", sky: { recipe, amount: 1, exposure: 1, sun_azimuth_deg: 35, sun_elevation_deg: 45 }, ground: null, ambient_occlusion: null, grid });
+const pixelSky = (recipe: string, grid: string | null, background = "#ffffff"): LookEnvironment => ({ kind: "override", background, sky: { recipe, amount: 1, exposure: 1, sun_azimuth_deg: 35, sun_elevation_deg: 45 }, ground: null, ambient_occlusion: null, grid });
 /** 浅蓝天底下的选中色（user 12-15「我觉得蓝吧，舒服，其实现状也蛮舒服了，你高兴的话可以优化一轮」「会不会和天空打」）：
  *  还是蓝，从线稿那套偏青的浅蓝挪到更饱和、偏群青的蓝，和像素天的浅蓝天 #78c8f8 拉开；15 位色量化后几档仍分得开。 */
 export const SKY_BLUE_MARKS: LookMarks = { ...P.marks, face_selected: "#5a7cf0", face_active: "#3c5ce0", face_hover: "#a8b8f8", edge_selected: "#2038c0", edge_active: "#5a7cf0", point_selected: "#2038c0", point_active: "#5a7cf0" };
@@ -51,7 +51,7 @@ export const SKY = { recipe: "sky_sea", amount: 1, exposure: 0.9, sun_azimuth_de
 const seaSky = (sky: { readonly amount: number; readonly exposure: number }): LookEnvironment => ({ kind: "override", background: "#ffffff", sky: { ...SKY, ...sky }, ground: "#9a9a96", ambient_occlusion: { amount: 1, radius: 0.5, ground_radius: 0.25, soft: 1 } });
 
 /** 环境下拉顶上的几页（2026-12-16，Claude Opus 5.5；user：「环境能也用这种tab吗，你先随便分个组」= 组是 AI 随便分的，没定）。只管下拉怎么排，不进文件。 */
-export const ENVIRONMENT_CATEGORIES = [{ id: "pixel", name: "像素" }, { id: "sky", name: "海天" }, { id: "paper", name: "纸" }, { id: "plain", name: "纯色" }] as const;
+export const ENVIRONMENT_CATEGORIES = [{ id: "pixel", name: "像素" }, { id: "soft", name: "柔光" }, { id: "sky", name: "海天" }, { id: "paper", name: "纸" }, { id: "plain", name: "纯色" }] as const;
 export type EnvironmentCategory = typeof ENVIRONMENT_CATEGORIES[number]["id"];
 export const ENVIRONMENTS: readonly { readonly id: string; readonly category: EnvironmentCategory; readonly name: string; readonly note: string; readonly fill: EnvironmentFill }[] = [
   // 2026-12-15 从 Shader 实验室取货（pixel-sky-v0.3.27，user「搬一下几个2d的，然后gba是草原2d，nds是y2k」「也搬一个tentative的3d海路」）：
@@ -72,6 +72,13 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly category: En
   // 2026-12-15（屏幕和画风工单第 74 件）：画风 NDS 以前在「Y2K 银白」上自己写了一盏灯，越过了环境预设；收成这一个，值一个没改（id 里的 toon 是那时的叫法，存进了文件，不改）
   { id: "pixel_y2k_silver_2d_toon", category: "pixel", name: "Y2K 银白（像素 2D）· 左上的灯", note: "同 Y2K 银白，灯从相机的左上方照过来（NDS 用的）", fill: {
     light: cameraLamp(-30, 55), environment: pixelSky("pixel_y2k_silver_2d", "#8a94a6"), marks: BRIGHT_SKY_MARKS } },
+  // 2026-12-16 PSP 那一代的柔的天（实验室 pixel-sky-v0.3.54；名字 user 起的；先进开发版看效果）。网格色、选中色 tentative：两张都是冷色，选中用暖橙
+  { id: "soft_leek_green", category: "soft", name: "葱绿之歌", note: "白底、平涂的大圆小圆，深浅几档的青绿，地面一层淡倒影；跟着相机的灯；选中暖橙（tentative）", fill: {
+    light: HEADLIGHT, environment: pixelSky("soft_leek_green", "#9fd4ce", "#f7fdfc"), marks: WARM_ORANGE_MARKS } },
+  { id: "soft_ice_blue", category: "soft", name: "冰蓝之光", note: "黑底，银灰的薄绸、极光和烟，折边透出冰蓝，地面像黑水；跟着相机的灯；选中暖橙（tentative）", fill: {
+    light: HEADLIGHT, environment: pixelSky("soft_ice_blue", "#2c343d", "#090a0b"), marks: WARM_ORANGE_MARKS } },
+  { id: "soft_pale_blood", category: "soft", name: "苍白之血", note: "黑底，一个半球扣在平地上，尸体白的兽皮，红只在缝里、墙和地的交界有红光；跟着相机的灯；选中蓝（tentative）", fill: {
+    light: HEADLIGHT, environment: pixelSky("soft_pale_blood", "#4a3a3e", "#0b090a"), marks: BRIGHT_SKY_MARKS } },
   // ---- 2026-12-15 从各个画风的叶子收来的（屏幕和画风工单第 61 件；user「把其他画风的环境也收成环境预设」）----
   { id: "paper", category: "paper", name: "纸（线稿）", note: "暖白纸色的背景、没有天和地面；跟着相机的灯；选中是蓝的（建模时的默认看法）", fill: {
     light: HEADLIGHT, environment: P.environment, marks: P.marks } },

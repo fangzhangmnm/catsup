@@ -863,7 +863,7 @@ export class Renderer3 implements RenderProvider {
     if (env && sunW && isPixelSky(p)) {   // 像素天：按屏幕的像素密度烘（画面中心一个屏幕像素 = 一格），交给平涂那份背景
       const ps = (this.pixelSky ??= new PixelSky());
       const tpr = this.pixelSkyDensity(cam3);
-      if (ps.ensure(this.renderer, env.recipe, [sunW.x, sunW.z, -sunW.y], tpr)) { this.perf.last.envBake = ps.lastMs; this.perf.count.envBake = (this.perf.count.envBake ?? 0) + 1; }
+      if (ps.ensure(this.renderer, env.recipe, [sunW.x, sunW.z, -sunW.y], tpr, this.skyFovY(cam3))) { this.perf.last.envBake = ps.lastMs; this.perf.count.envBake = (this.perf.count.envBake ?? 0) + 1; }
       this.paper.setSky(ps.texture.value);
     } else this.paper.setSky(null);
     this.paper.useModelColor(p.material.colorize !== "none");
@@ -878,10 +878,9 @@ export class Renderer3 implements RenderProvider {
    */
   /** 像素天每弧度几格：画面中心一个屏幕像素 = 一格。相机的竖直视野盖住整块画布，走屏幕那条路时一个屏幕像素 = ky 个设备像素
    *  （固定屏、全屏、铺满都一样算：全屏改的是 ky，所以换全屏会按新的密度重烘）；不走屏幕那条路 = 一个设备像素一格。正交相机没有视野角，照 45° 算。 */
-  private pixelSkyDensity(cam3: any): number {
-    const fov = cam3.isPerspectiveCamera ? cam3.fov * Math.PI / 180 : Math.PI / 4;
-    return (this.layout().rows / 2) / Math.tan(fov / 2);
-  }
+  private pixelSkyDensity(cam3: any): number { return (this.layout().rows / 2) / Math.tan(this.skyFovY(cam3) / 2); }
+  /** 天照哪个竖直视场角画（弧度）= 相机的（视口 = 屏，所以就是屏里看到的）；正交相机没有视野角，照 45° 算。 */
+  private skyFovY(cam3: any): number { return cam3.isPerspectiveCamera ? cam3.fov * Math.PI / 180 : Math.PI / 4; }
   /** 屏现在摆在画布的哪里、视口多大（src/minccino/screen-layout.ts）。3D 的尺寸都从这里拿，这个文件别处不拿画布的大小算 3D。不走小图 = 一格一个设备像素、铺满。 */
   private layout(r: Recipe = this.frameRecipe): ScreenLayout {
     const sc = r.screen, spec = isStyled(r) ? { pixelate: sc.pixelate, fixed: sc.fixed, ratio: sc.ratio, shell: !!sc.shell && !this.capturing } : { pixelate: 1 / this.dpr, fixed: null, ratio: null, shell: false };

@@ -36,8 +36,8 @@ const stop = (msg) => { console.error("停：" + msg); process.exit(1); };
 // 1. 四个 .js
 const swap = (s) => s.replace(/\(typeof window !== "undefined" \? window : globalThis\)/g, "globalThis")
   .replace(/typeof window !== "undefined" \? window : globalThis/g, "globalThis").replace(/window\./g, "globalThis.");
-for (const f of ["backdrop2d"]) {
-  const js = swap(show(`pixel-sky/${f}.js`));
+for (const f of ["backdrop2d", "soft-sky"]) {
+  const js = swap(show(`pixel-sky/${f}.js`));   // soft-sky.js（2026-12-16）= 柔的天，走显卡；也挂在 globalThis 上
   if (/\bwindow\b/.test(js)) stop(`${f}.js 换完还有 window：${js.split("\n").filter((l) => /\bwindow\b/.test(l)).join(" / ")}`);
   writeFileSync(path.join(D, `${f}.js`), js);
 }
@@ -46,9 +46,12 @@ const PAINTSHOP = path.join(repo, "src/minccino/paintshop/index.ts"), psSrc = re
 const ids = [...new Set([...psSrc.matchAll(/labSky\("([a-z0-9_]+)"\)/g)].map((m) => m[1]))];
 if (!ids.length) stop("paintshop/index.ts 里没找到 labSky(\"…\")——写法变了，看一眼再改这个脚本");
 const skies = {};
+const files = execFileSync("git", ["-C", LAB, "ls-tree", "--name-only", tag, "pixel-sky/skies/"], { encoding: "utf8" }).split("\n").filter((f) => f.endsWith(".js")), has = (f) => files.includes(f);
 globalThis.PixelSky = { sky: (id, o) => { skies[id] = o; } };
 for (const id of ids) {
-  let src; try { src = show(`pixel-sky/skies/${id}.js`); } catch { stop(`实验室 ${tag} 里没有 skies/${id}.js`); }
+  if (skies[id]) continue;   // 一个文件里登记好几个天的（pale_blood.js），前面已经带出来了
+  const src = has(`pixel-sky/skies/${id}.js`) ? show(`pixel-sky/skies/${id}.js`) : files.map(show).find((t) => t.includes(`"${id}"`));
+  if (!src) stop(`实验室 ${tag} 里没有哪个 skies/*.js 登记了 ${id}`);
   new Function(src)();
   if (!skies[id]) stop(`skies/${id}.js 没登记 ${id}`);
 }
@@ -59,6 +62,8 @@ writeFileSync(skPath, retag(old.slice(0, cut)) + "export const LAB_SKIES: Readon
 const ix = path.join(D, "index.ts"); writeFileSync(ix, retag(readFileSync(ix, "utf8"))); writeFileSync(PAINTSHOP, retag(psSrc));
 // 3. 在 node 里跑一遍拷来的 backdrop2d.js：每个天都收、烘得出一张小全景
 await import(pathToFileURL(path.join(D, "backdrop2d.js")).href);
-const B = globalThis.PixelBackdrop; if (!B) stop("backdrop2d.js 没挂上 PixelBackdrop");
-for (const id of ids) { if (!B.accepts(skies[id])) stop(`PixelBackdrop 不收 ${id}`); const px = B.bake(JSON.parse(JSON.stringify(skies[id])), { w: 256, h: 128 }); if (px.length !== 256 * 128 * 4) stop(`${id} 烘出来的大小不对`); console.log(`  ${id}`); }
+await import(pathToFileURL(path.join(D, "soft-sky.js")).href);
+const B = globalThis.PixelBackdrop, F = globalThis.SoftSky; if (!B) stop("backdrop2d.js 没挂上 PixelBackdrop"); if (!F) stop("soft-sky.js 没挂上 SoftSky");
+for (const id of ids) { if (F.accepts(skies[id])) { const q = F.prepare(skies[id], { w: 256, h: 128, fovY: Math.PI / 4 }); if (!q.fs.startsWith("#version 300 es\n")) stop(`${id} 的 shader 开头不是版本号那一行（env-sky.ts 要去掉它）`); console.log(`  ${id}（柔的天）`); continue; }
+  if (!B.accepts(skies[id])) stop(`PixelBackdrop 不收 ${id}`); const px = B.bake(JSON.parse(JSON.stringify(skies[id])), { w: 256, h: 128 }); if (px.length !== 256 * 128 * 4) stop(`${id} 烘出来的大小不对`); console.log(`  ${id}`); }
 console.log(`收了 ${tag}：${ids.length} 个天、backdrop2d.js → ${path.relative(repo, D)}/`);
