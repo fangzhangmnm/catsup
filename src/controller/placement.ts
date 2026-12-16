@@ -40,6 +40,10 @@ export const RAIL_GROUPS: readonly RailGroup[] = [
 export const RAIL_FIXED_FLYOUTS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, readonly Tool[]>>>>> = {
   // 自由建模那一行（推拉 ▾ 沿法线、删除 ▾ 软边橡皮、笔刷 ▾）2026-11-30 随自由建模换成分组（RAIL_GROUPED）拿掉了；新页面不画小三角
 };
+/** 左栏上叫快捷工具的变体的那几格（UX 表第 131 件，2026-12-15，Claude Fable 5.2；user 12-15：吸管「感觉确实是4」「做」）：点了 = 进这个工具类型的直接指令式快捷工具（④），
+ *  手上的模式工具不动，做完、取消就退出；这一格画空心，再点一次 = 退出。不在这张表里的格子 = 拿模式工具。模式工具、快捷工具照寿命分，不照入口分。
+ *  只放 ④（进来不起手、等下一下按下）；哪一把该进这张表逐把由 user 定。 */
+export const RAIL_SHORTCUT: Readonly<Partial<Record<ModeId, readonly Tool[]>>> = { paint: ["eyedropper"] };
 export const RAIL_FIXED: Readonly<Partial<Record<ModeId, readonly Tool[]>>> = {
   // 自由建模 2026-11-30 起不走定死一列，走 RAIL_GROUPED（user 定的三组清单）
   paint: ["select", "paint_pen", "paint_eraser", "eyedropper", "paint_bucket"],   // 选择在最前（user 12-14：「左栏最前面放现成的那把选择 对，当然是同一把」；绘制里只选部件 = 层级导航，MODE_FACES.picksOwnElements）。绘制（第 25 刀，user 12-13）：画笔、橡皮；油漆桶 = 第 65 刀（2026-12-15：填图；写物体色、面色 = 第 75 刀）。吸管 = 左栏一格（绘制工单第 60 刀，user 12-15「吸管应该从快捷面板拿掉，放在工具面板里面」），取完色换回上一把；键照旧 Shift+X / I

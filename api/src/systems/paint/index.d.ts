@@ -1,6 +1,7 @@
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, COLOR_SETTINGS, COLOR_SETTINGS_VERSION, isReadableColor, readImageMapping, readColorSettings, type ImageMappingRow, type ColorSettings } from "./properties.ts";
 export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
+export { FILL_COMMANDS } from "./fill.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS } from "./remap.ts";
@@ -8,7 +9,7 @@ export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingR
 export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
 export { paintTargetState, sampleImageColor, surfaceUvAt, type PaintTargetState } from "./brush-reads.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
-export { LAYER_COMMANDS, MAX_LAYERS, paintLayers, type PaintLayer } from "./layers.ts";
+export { LAYER_COMMANDS, MAX_LAYERS, paintLayers, paintUnreadableNodes, type PaintLayer, type PaintUnreadableNode } from "./layers.ts";
 declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
     readonly asset: {
         readonly schema: {
@@ -382,6 +383,47 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly doc: "The place it ends up at, counted from the bottom: 0 = the bottom layer, (number of layers − 1) = the top layer. (In an image that has layer groups: the place among the layers of its own group.)";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.fill", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The layer of the image to fill in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly of: "i32";
+        };
+        readonly doc: "The faces to fill (element indices of the stored mesh).";
+    };
+    readonly color: {
+        readonly schema: {
+            readonly kind: "tuple";
+            readonly of: readonly [{
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }, {
+                readonly kind: "number";
+            }];
+        };
+        readonly doc: "sRGB, each from 0 to 1.";
+    };
 }>];
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。 */
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。 */
 export declare const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>>;

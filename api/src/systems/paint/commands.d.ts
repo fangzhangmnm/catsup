@@ -1,3 +1,23 @@
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
+import { type CommandContext } from "../api/registry.ts";
+import type { Painting } from "../../paint-blob/painting.ts";
+/** 一笔的一段：把一批 texel（每个的 coverage）照 LAND_BLOCK 见方的块分开，每一块叫一次 edit_blob（画的包装的 land）。cells = 一个 texel 两个数（列、行）；amount 照 cells 的先后，
+ *  是这一笔到现在为止的总数；pen 一样的续成一笔。coverage 不是 0 的都交（落下去四舍五入是 0 的也要交：下一段接着攒的时候要读到它）。
+ *  交回 = 落下去看得见的 texel 有几个（每通道 8 位，四舍五入之后不是 0）。 */
+export declare function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, how: {
+    readonly layer: number;
+    readonly color: readonly number[];
+    readonly erase: boolean;
+    readonly pen: string;
+}): number;
+/** 这几张存着的面要位置（叫 auto uv 铺），新得到位置的面落到的 texel 在照这个 UV map 画的每张图上清成空白、画布长到够大（搬 texel 的那个函数；这几张面 before 里没有位置，所以只有「清」）。
+ *  auto uv 说这个 UV map 不归它铺 = 不铺，交回 false（它说的那一句已经算进这一条说的话里，APIRegistry）。paint.stroke、paint.fill 共用（2026-12-15 第 65 刀从 paint.stroke 里提出来的）。 */
+export declare function layFaces(ctx: CommandContext, cmd: string, guid: Guid, column: string, faces: Iterable<number>): boolean;
+/** 这一列占着的范围比画布大 = 画布长大（只往大长）。 */
+export declare function growToUvMap(ctx: CommandContext, image: Guid, painting: Painting, owners: {
+    readonly width: number;
+    readonly height: number;
+}): void;
 /** 绘制系统的命令。 */
 export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
     readonly asset: {

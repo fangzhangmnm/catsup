@@ -96,35 +96,47 @@ describe("绘制工单第 60 刀：吸管在左栏", () => {
     return r;
   }
   const quick = (r: ReturnType<typeof rig>) => r.k.ui.display.toolConfig.actions.map((a) => a.id);
-  it("左栏有吸管、能拿；快捷按键面板上没有", () => {
+  const railItem = (r: ReturnType<typeof rig>) => r.k.ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).find((x) => x.id === "rail.shortcut:eyedropper");
+  it("左栏有吸管那一格，叫的是快捷工具的变体；快捷按键面板上没有", () => {
     const r = painted();
-    const item = r.k.ui.display.rail.flatMap((g) => [...g.pinned, ...g.pool]).find((x) => x.id === "tool:eyedropper");
+    const item = railItem(r);
     assert(item && !item.disabled, "左栏有吸管");
     assert(quick(r).length > 0 && quick(r).every((id) => !id.includes("eyedropper")), `快捷按键面板：${quick(r)}`);
   });
-  it("左栏拿吸管：没取到 = 还拿着；取到了 = 颜色进画笔、手上换回上一把、那一句还在", () => {
+  it("左栏点吸管 = 进快捷工具：手上那把不动、原格空心、底部不另长一格；没取到 = 留着；取到了 = 颜色进画笔、退出、那一句还在", () => {
     const r = painted();
-    r.k.ui.act("tool:paint_eraser"); r.k.ui.act("tool:eyedropper");
-    eq(r.tool(), "eyedropper");
+    r.k.ui.act("tool:paint_eraser"); r.k.ui.act("rail.shortcut:eyedropper");
+    eq(r.tool(), "paint_eraser", "手上那把不动");
+    eq(railItem(r)!.state, "shortcut"); eq(r.k.ui.display.shortcutTool, null, "底部不另长一格");
     r.click(5, 5);
-    eq(r.tool(), "eyedropper", "点在空处");
+    eq(railItem(r)!.state, "shortcut", "点在空处：还进着");
     r.click(r.top.x + 10, r.top.y);
     eq(r.color(), "#c02010");
-    eq(r.tool(), "paint_eraser");
+    eq(r.tool(), "paint_eraser"); eq(railItem(r)!.state, undefined, "退出了");
     assert(r.k.ui.display.status.text.includes("#c02010"), r.k.ui.display.status.text);
   });
-  it("不分是不是绘制的工具：拿着选择过来的回选择", () => {
+  it("不分手上是哪一把：拿着选择进的，取完还是选择", () => {
     const r = painted();
-    r.k.ui.act("tool:select"); r.k.ui.act("tool:eyedropper");
+    r.k.ui.act("tool:select"); r.k.ui.act("rail.shortcut:eyedropper");
     r.click(r.top.x + 10, r.top.y);
-    eq(r.color(), "#c02010"); eq(r.tool(), "select");
+    eq(r.color(), "#c02010"); eq(r.tool(), "select"); eq(railItem(r)!.state, undefined);
+  });
+  it("能取消：再点一次那一格 = 退出；取消音位 = 退出；点别的格 = 退出并换过去", () => {
+    const r = painted();
+    r.k.ui.act("tool:paint_eraser");
+    r.k.ui.act("rail.shortcut:eyedropper"); r.k.ui.act("rail.shortcut:eyedropper");
+    eq(railItem(r)!.state, undefined, "再点一次"); eq(r.tool(), "paint_eraser");
+    r.k.ui.act("rail.shortcut:eyedropper"); r.k.input.cancel({} as never);
+    eq(railItem(r)!.state, undefined, "取消"); eq(r.tool(), "paint_eraser");
+    r.k.ui.act("rail.shortcut:eyedropper"); r.k.ui.act("tool:paint_pen");
+    eq(railItem(r)!.state, undefined); eq(r.tool(), "paint_pen"); eq(r.color(), "#101010", "没取色");
   });
   it("键进的吸管：取完退回手上原来那把（橡皮）", () => {
     const r = painted();
     r.k.ui.act("tool:paint_eraser");
     r.feed("move", r.top.x + 10, r.top.y);
     r.k.input.key({ kind: "down", key: "i", code: "KeyI", mods: { shift: false, ctrl: false, alt: false }, repeat: false } as never);
-    assert(r.k.ui.display.shortcutTool !== null, "进了快捷工具");
+    eq(railItem(r)!.state, "shortcut", "进了快捷工具");
     r.click(r.top.x + 10, r.top.y);
     eq(r.color(), "#c02010"); eq(r.tool(), "paint_eraser"); eq(r.k.ui.display.shortcutTool, null);
   });

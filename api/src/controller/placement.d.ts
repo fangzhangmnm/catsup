@@ -29,6 +29,10 @@ export declare const RAIL_GROUPS: readonly RailGroup[];
  */
 /** 定死一列里的小三角组（2026-10-28 夜 user「沿法向移动和推拉合租小三角」）：列里写组的第一把，格子显示最近用的那把，小三角 / 长按 / 右键 = 整组。 */
 export declare const RAIL_FIXED_FLYOUTS: Readonly<Partial<Record<ModeId, Partial<Record<Tool, readonly Tool[]>>>>>;
+/** 左栏上叫快捷工具的变体的那几格（UX 表第 131 件，2026-12-15，Claude Fable 5.2；user 12-15：吸管「感觉确实是4」「做」）：点了 = 进这个工具类型的直接指令式快捷工具（④），
+ *  手上的模式工具不动，做完、取消就退出；这一格画空心，再点一次 = 退出。不在这张表里的格子 = 拿模式工具。模式工具、快捷工具照寿命分，不照入口分。
+ *  只放 ④（进来不起手、等下一下按下）；哪一把该进这张表逐把由 user 定。 */
+export declare const RAIL_SHORTCUT: Readonly<Partial<Record<ModeId, readonly Tool[]>>>;
 export declare const RAIL_FIXED: Readonly<Partial<Record<ModeId, readonly Tool[]>>>;
 /**
  * 定死一列下面的折叠组（user 10-28 夜「笔刷小三角同意。然后算是自动折叠的不是常驻的。删除，插入倒角也折叠」）：

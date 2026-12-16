@@ -21,6 +21,15 @@ export interface PaintingLayer {
     readonly opacity: number;
     readonly visible: boolean;
 }
+/** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
+ *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
+export interface PaintingUnreadableNode {
+    readonly guid: string;
+    readonly tag: string;
+    readonly name: string;
+    readonly why: string;
+    readonly above: number;
+}
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect {
     readonly x: number;
@@ -79,6 +88,8 @@ export declare class Painting implements WorkpieceBlob {
     private _foldData;
     /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
     private _foldMerged;
+    /** 内核的 PaintingView（_viewNow；跟着内核换）。 */
+    private _view;
     private _unfolding;
     private _kernel;
     private _steps;
@@ -138,6 +149,8 @@ export declare class Painting implements WorkpieceBlob {
     } | null;
     /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
     layers(): readonly PaintingLayer[] | null;
+    /** 图层栈里这一版读不了的节点（没有 = 空）。没摊开 = null。只读。 */
+    unreadableNodes(): readonly PaintingUnreadableNode[] | null;
     /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
     siblingCount(id: number): number;
     /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
@@ -186,9 +199,14 @@ export declare class Painting implements WorkpieceBlob {
     private _boardOf;
     /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
     private _docNodes;
+    /** 内核的 PaintingView：一个内核一份（它自己跟着内核的每次改动更新）。画的包装里「哪些节点是图层」只问它，不自己走内核的图层树。 */
+    private _viewNow;
+    /** 这一版读得了的图层和组（读不了的节点不在里面）。 */
+    private _readable;
     /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
     private _edit;
-    /** 树上 id 这个节点在哪一级、那一级里第几个（从下往上）；没有 = null。 */
+    /** 树上 id 这个节点在哪一级、那一级里第几个（从下往上）；没有 = null。
+     *  siblings、index 只数这一版读得了的图层和组（给外面看的位置）；stack = 同一级在整个图层栈里的位置，连读不了的节点在内（内核挪图层用的是这一套）。 */
     private _placeOf;
     /** edit.layer 是这张画的一个图层（叶）：交回它的 id；不是 = 抛。 */
     private _layerIn;
@@ -228,7 +246,7 @@ export declare class Painting implements WorkpieceBlob {
     /** 开着的一笔和它的账都不要了（作废、放掉内核）。 */
     private _forgetStroke;
     /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和 picture() 同一份、逐字节，不 defringe。
-     *  没有显卡接口、显卡画面丢了 = null，编码器照旧写透明的占位（第 38 刀让内核在这时说一声）。 */
+     *  没有显卡接口、显卡画面丢了 = null：_encode 明写占位那一项、说一句（绘制工单第 58 刀）。 */
     private _mergedNow;
     private _encode;
     private _build;
