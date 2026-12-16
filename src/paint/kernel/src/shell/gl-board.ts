@@ -16,8 +16,16 @@ import type { FloatInput, OverlayInput, SurrogateInput } from "../backend/gl/gl-
 import type { LayerPixels } from "../backend/tiles/tile-layer.ts";
 import type { DocNode, DocLeaf } from "../backend/gl/gl-doc-bridge.ts";
 import type { Background, ScreenGridBg } from "../backend/gl/gl-compositor.ts";
+import { backgroundRgba, shownBackgroundColor, type PaintingBackground } from "../common/painting-background.ts";
 
-export interface GLDoc { layers: DocNode[]; width: number; height: number; }
+/** background = 这幅画自己的背景（ORA 4 工单第 4 刀；PaintingView 直接有这个读口）。显示而且有颜色时，render / composite / pickColor 最底下垫它，
+ *  宿主传的 docBg 这时不起作用；背景不显示（或者没有这个键）时才轮到 docBg。 */
+export interface GLDoc { layers: DocNode[]; width: number; height: number; background?: PaintingBackground; }
+/** 这幅画自己的背景要垫的颜色（合成器的铺底）；不显示 = undefined。 */
+function paintingBg(doc: GLDoc): Background | undefined {
+  const c = shownBackgroundColor(doc.background);
+  return c === null ? undefined : backgroundRgba(c);
+}
 // board live-sync 接缝用的叶类型别名（结构上 = DocLeaf，board 传活动 Layer 进来）。
 export type { DocLeaf as GLLeaf } from "../backend/gl/gl-doc-bridge.ts";
 
@@ -158,19 +166,20 @@ export class GLBoard {
   // 字节合成面（v0.6.39）：merge-down/collapse/导出等字节 op 用；GL lost → null。
   //   （C1：canvas 包装面 compositeToCanvas 撤出 src/gl——屏显域 canvas 归壳，board.ts 自包字节。）
   //   surrogate/overlay（v0.9.18 timelapse 采帧 WYSIWYG，同 pickColor 待遇）：save/export 不传，语义不变。
+  //   background（ORA 4 工单第 4 刀）：给了 "#rrggbb" = 最底下垫这个颜色、结果不透明；不给 / null = 保留 alpha。给不给由调用方定（见 doc-render.ts DocCompositorBytesFn）。
   compositeToBytes(nodes: DocNode[], docW: number, docH: number,
-                   surrogates: readonly SurrogateInput[] = [], overlays: readonly OverlayInput[] = []): { data: Uint8ClampedArray; w: number; h: number } | null {
+                   surrogates: readonly SurrogateInput[] = [], overlays: readonly OverlayInput[] = [], background: string | null = null): { data: Uint8ClampedArray; w: number; h: number } | null {
     this._live();
     if (this._glctx.isLost) return null;
-    return this._raster.compositeToBytes(nodes, docW, docH, surrogates, overlays);
+    return this._raster.compositeToBytes(nodes, docW, docH, surrogates, overlays, background ? backgroundRgba(background) : undefined);
   }
 
-  // S8 吸管：一次性合成（compositeOnce，不建缓存）+ 1px readback。bg 语义同 render 的 docBg。
+  // S8 吸管：一次性合成（compositeOnce，不建缓存）+ 1px readback。bg 语义同 render：画自己的背景显示着 = 吸到的是垫着背景色的合成图；不显示 = 垫 docBg。
   pickColor(doc: GLDoc, docBg: string | null, x: number, y: number, surrogates: readonly SurrogateInput[] = [], overlays: readonly OverlayInput[] = []): [number, number, number, number] | null {
     this._live();
     if (this._glctx.isLost) return null;
-    const bg: Background | undefined = docBg === "checker" ? "checker"
-      : docBg ? [...hexToRgb(docBg), 1] as [number, number, number, number] : undefined;
+    const bg: Background | undefined = paintingBg(doc) ?? (docBg === "checker" ? "checker"
+      : docBg ? [...hexToRgb(docBg), 1] as [number, number, number, number] : undefined);
     return this._raster.pickColor(doc.layers, doc.width, doc.height, bg, x, y, surrogates, overlays);
   }
 
@@ -185,23 +194,25 @@ export class GLBoard {
    * 只合成、不上屏（2026-11-10 贴图主线 0-5）：参数和 render 一样，去掉屏幕那几个；返回合成好的整幅图（预乘、和画布一样大、第 0 行 = 画布第 0 行）。
    * 那张图归内核：下一次合成（render / composite）之前有效，宿主不许归还、不许改它的采样设置。docBg 可以是 "#rrggbb"、"checker"、null，
    * 或者直接给一个不透明的颜色 [r, g, b, a]（0..1）当底——三维放材质自己的底色，交出去的图就是不透明的。GL 丢了 = null。
+   * 画自己的背景（doc.background）显示着 = 垫它，docBg 不起作用（ORA 4 工单第 4 刀）。
    */
   composite(doc: GLDoc, docBg: string | readonly [number, number, number, number] | null, floats: FloatInput[] = [], stampOverlays: readonly OverlayInput[] = [], liveSyncLeaf: DocLeaf | null = null, surrogates: readonly SurrogateInput[] = []): PooledFBO | null {
     this._live();
     if (this._glctx.isLost) return null;
-    const bg: Background | undefined = Array.isArray(docBg) ? [docBg[0], docBg[1], docBg[2], docBg[3]] as [number, number, number, number]
-      : docBg === "checker" ? "checker" : typeof docBg === "string" && docBg ? [...hexToRgb(docBg), 1] as [number, number, number, number] : undefined;
+    const bg: Background | undefined = paintingBg(doc) ?? (Array.isArray(docBg) ? [docBg[0], docBg[1], docBg[2], docBg[3]] as [number, number, number, number]
+      : docBg === "checker" ? "checker" : typeof docBg === "string" && docBg ? [...hexToRgb(docBg), 1] as [number, number, number, number] : undefined);
     return this._tree.compositeFrame(doc.layers, doc.width, doc.height, bg, floats, stampOverlays, surrogates, liveSyncLeaf ? liveSyncLeaf.id : null);
   }
 
   // 渲染一帧。affine6 = board _applyDocTransform 的 device-px 6 参；canvasW/H = device px。
   // liveSyncLeaf 只取 id（标 updated，像素变更由 contentVersion 快路径自己发现）。
   // gridBg 非空 = 透明显示模式（docBg 应为 null）：present 时整屏「主题底(voidColor)+点网格」，doc 真透明叠上。
+  // docBg = 画自己的背景不显示时，透明的地方屏幕上垫什么；画自己的背景（doc.background）显示着 = 垫它，docBg 不起作用（ORA 4 工单第 4 刀）。
   render(doc: GLDoc, affine6: number[], canvasW: number, canvasH: number, scale: number, voidColor: string, docBg: string | null, floats: FloatInput[] = [], stampOverlays: readonly OverlayInput[] = [], liveSyncLeaf: DocLeaf | null = null, surrogates: readonly SurrogateInput[] = [], gridBg: { dotColor: string; stepPx: number; radiusPx: number } | null = null): void {
     this._live();
     if (this._glctx.isLost) return;
-    const bg: Background | undefined = docBg === "checker" ? "checker"
-      : docBg ? [...hexToRgb(docBg), 1] as [number, number, number, number] : undefined;
+    const bg: Background | undefined = paintingBg(doc) ?? (docBg === "checker" ? "checker"
+      : docBg ? [...hexToRgb(docBg), 1] as [number, number, number, number] : undefined);
     const screenGrid: ScreenGridBg | null = gridBg
       ? { bg: hexToRgb(voidColor), dot: hexToRgb(gridBg.dotColor), stepPx: gridBg.stepPx, radiusPx: gridBg.radiusPx }
       : null;

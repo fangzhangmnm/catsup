@@ -61,8 +61,13 @@
 //       pictureOnGraphics() 交合成好的那张图在那块画面上的贴图：只合成，不读回，手上不留字节。没带 textureOf（Node 里软件的那一个）= null，照旧用 picture()。
 //       合成和读回分开记：合成好的那一份的号（serial）两个口共用；字节那一份只在有人叫 picture() 时才重读。
 //   · 存成 ORA 时 mergedimage.png（和从它缩的缩略图）= 编的那一刻 picture() 的字节（绘制工单第 37 刀，2026-12-14，Claude Opus 5.5）：摊开着存、折回、抄一份三处
-//       都在内核还在手上时抄一份（_mergedNow），和拷出的数据一起拿着。不 defringe（第 39 刀归内核的编码器）；没有显卡接口 = 编码器写透明的占位。
+//       都在内核还在手上时抄一份（_mergedNow），和拷出的数据一起拿着。不 defringe（内核的编码器写之前自己填）；没有显卡接口 = 明写占位那一项、说一句（第 58 刀）。
 //       显卡画面丢了又恢复：内核的显卡接口广播（onInvalidated），这里把合成好的那一份记成整张要重合成；内核自己从内存里的图块重建。
+//   · 图层栈里可以有这一版的画画内核读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2；内核 v0.15.0 的 ORA 4）：别的程序、更新的版本写的图层和元素。
+//       「哪些节点是图层」只问内核的 PaintingView（_viewNow / _readable）：layers()、合成的输入、档口的那一层都只走读得了的；这个文件不自己走内核的图层树。
+//       读不了的节点 = unreadableNodes()（只读：GUID、元素名、名字、原因、排在它下面的图层有几个）；不能画、不能改，存的时候内核原样写回。
+//       给外面看的同级位置（siblingCount、layer_move 的 to）只数读得了的图层和组；换成内核的位置（整个图层栈，连读不了的节点在内）只在 _placeOf。
+//       往这个文件加一处要走图层的地方 = 从 _readable() 走。画自己的背景（内核的 PaintingView.background）这一刀没接进合成，等第 61 刀。
 //   · 这个文件是新的线里碰画画内核的唯一一处，所以「一笔的手感」（内核的 StrokeCore、resolveBrush、resolveSmooth；绘制工单第 23 刀）也从这里交出去：
 //       文件末尾的 openKernelStrokeFeel。它和一张画没有关系（不认识图层、blob、撤销），只是经这里过手；绘制系统把它换成 paint.stroke 的笔尖（src/systems/paint/stroke-feel.ts）。
 
@@ -97,6 +102,9 @@ type Composited = Parameters<Gl2Port["readPixels"]>[0];
 
 /** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。 */
 export interface PaintingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean }
+/** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
+ *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
+export interface PaintingUnreadableNode { readonly guid: string; readonly tag: string; readonly name: string; readonly why: string; readonly above: number }
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** 画画内核的显卡接口，和「一张薄层怎么交给它」（真的显卡和软件的显卡各收一种形态，所以包这一步跟着接口走）。建画的人照口递进来。 */
@@ -198,8 +206,12 @@ type StrokeLog =
   | { readonly t: "flush"; readonly stroke: OpenStroke };
 /** 合成时盖在图层上的一张薄层（内核 GLBoard.composite 收的那一种）。 */
 type Overlay = NonNullable<Parameters<GLBoard["composite"]>[3]>[number];
-/** 图层树上的一个节点（只用到的那几样）：叶没有 children。 */
-type TreeShape = { readonly id: number; readonly children?: readonly TreeShape[] };
+/** 内核的 PaintingView 交的节点（只用到的那几样）。view.layers = 这一版读得了的图层和组；view.stackNodes、locateNode 的 siblings = 整个图层栈，
+ *  里面多一种「读不了的节点」（内核的 ViewUnreadable：isUnreadable = true，不是图层，不合成、不能画、不能改）。 */
+type ViewShape = { readonly id: number; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean;
+  readonly children?: readonly ViewShape[]; readonly pixels?: unknown };
+type StackShape = { readonly id: number; readonly guid: string; readonly isUnreadable?: true; readonly isGroup?: boolean; readonly stackChildren?: readonly StackShape[];
+  readonly unreadable?: { readonly tag: string; readonly why: string; readonly name?: string } };
 /** 档口要的一层（只用到的那几样）。 */
 type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels: { readonly docW: number; readonly docH: number }; applyRegionDiff(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): { tx: number; ty: number }[] };
 
@@ -218,6 +230,8 @@ export class Painting implements WorkpieceBlob {
   private _foldData: PaintingData | null = null;
   /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
   private _foldMerged: OraMerged | null = null;
+  /** 内核的 PaintingView（_viewNow；跟着内核换）。 */
+  private _view: { readonly k: PaintingWorkpiece; readonly view: PaintingView } | null = null;
   private _unfolding: Promise<void> | null = null;
   private _kernel: PaintingWorkpiece | null = null;
   private _steps: HostedSteps | null = null;
@@ -305,9 +319,22 @@ export class Painting implements WorkpieceBlob {
   layers(): readonly PaintingLayer[] | null {
     if (this._state !== "unfolded") return null;
     const out: PaintingLayer[] = [];
-    type N = { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly children?: readonly N[] };
-    const walk = (ns: readonly N[]): void => { for (const n of ns) { if (n.children) walk(n.children); else out.push({ id: n.id, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible }); } };
-    walk(this._kernel!.layerTree!.view().nodes as unknown as readonly N[]);
+    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.isGroup) walk(n.children ?? []); else out.push({ id: n.id, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible }); } };
+    walk(this._readable());
+    return out;
+  }
+
+  /** 图层栈里这一版读不了的节点（没有 = 空）。没摊开 = null。只读。 */
+  unreadableNodes(): readonly PaintingUnreadableNode[] | null {
+    if (this._state !== "unfolded") return null;
+    const out: PaintingUnreadableNode[] = [];
+    let below = 0;
+    const walk = (ns: readonly StackShape[]): void => { for (const n of ns) {
+      if (n.isUnreadable) out.push({ guid: n.guid, tag: n.unreadable?.tag ?? "", name: n.unreadable?.name ?? "", why: n.unreadable?.why ?? "", above: below });
+      else if (n.isGroup) walk(n.stackChildren ?? []);
+      else below++;
+    } };
+    walk(this._viewNow().stackNodes as unknown as readonly StackShape[]);
     return out;
   }
 
@@ -522,16 +549,20 @@ export class Painting implements WorkpieceBlob {
   }
   /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
   private _docNodes(): DocNode[] {
-    const k = this._kernel!;
-    type N = { readonly id: number; readonly opacity: number; readonly mode: string; readonly clippingMask: boolean; readonly visible: boolean; readonly children?: readonly N[]; readonly pixelsRef?: number };
-    const conv = (ns: readonly N[]): DocNode[] => ns.map((n): DocNode => {
-      if (n.children) return { isGroup: true, id: n.id, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, visible: n.visible, children: conv(n.children) } as DocNode;
-      const px = k.layerTiles.tilesetPixels(n.pixelsRef!);
-      if (!px) throw new Error(`painting: layer ${n.id} has no pixels`);
-      return { isGroup: false, id: n.id, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, visible: n.visible, pixels: px } as DocNode;
+    const conv = (ns: readonly ViewShape[]): DocNode[] => ns.map((n): DocNode => {
+      if (n.isGroup) return { isGroup: true, id: n.id, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, visible: n.visible, children: conv(n.children ?? []) } as DocNode;
+      return { isGroup: false, id: n.id, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, visible: n.visible, pixels: n.pixels } as DocNode;   // pixels：这个图层没有像素 = 内核抛
     });
-    return conv(k.layerTree!.view().nodes as unknown as readonly N[]);
+    return conv(this._readable());
   }
+  /** 内核的 PaintingView：一个内核一份（它自己跟着内核的每次改动更新）。画的包装里「哪些节点是图层」只问它，不自己走内核的图层树。 */
+  private _viewNow(): PaintingView {
+    const k = this._kernel!;
+    if (!this._view || this._view.k !== k) this._view = { k, view: new PaintingView(k) };
+    return this._view.view;
+  }
+  /** 这一版读得了的图层和组（读不了的节点不在里面）。 */
+  private _readable(): readonly ViewShape[] { return this._viewNow().layers as unknown as readonly ViewShape[]; }
 
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = []): null | { readonly layer: number } {
@@ -549,13 +580,16 @@ export class Painting implements WorkpieceBlob {
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
 
-  /** 树上 id 这个节点在哪一级、那一级里第几个（从下往上）；没有 = null。 */
-  private _placeOf(id: number): { readonly siblings: readonly TreeShape[]; readonly index: number } | null {
-    const find = (ns: readonly TreeShape[]): { readonly siblings: readonly TreeShape[]; readonly index: number } | null => {
-      for (let i = 0; i < ns.length; i++) { if (ns[i].id === id) return { siblings: ns, index: i }; const c = ns[i].children; if (c) { const got = find(c); if (got) return got; } }
-      return null;
-    };
-    return find(this._kernel!.layerTree!.view().nodes as unknown as readonly TreeShape[]);
+  /** 树上 id 这个节点在哪一级、那一级里第几个（从下往上）；没有 = null。
+   *  siblings、index 只数这一版读得了的图层和组（给外面看的位置）；stack = 同一级在整个图层栈里的位置，连读不了的节点在内（内核挪图层用的是这一套）。 */
+  private _placeOf(id: number): { readonly siblings: readonly StackShape[]; readonly index: number; readonly stack: readonly number[] } | null {
+    const loc = this._viewNow().locateNode(id);
+    if (!loc) return null;
+    const all = loc.siblings as unknown as readonly StackShape[];
+    if (all[loc.index].isUnreadable) return null;
+    const stack: number[] = [];
+    all.forEach((n, i) => { if (!n.isUnreadable) stack.push(i); });
+    return { siblings: stack.map((i) => all[i]), index: stack.indexOf(loc.index), stack };
   }
   /** edit.layer 是这张画的一个图层（叶）：交回它的 id；不是 = 抛。 */
   private _layerIn(what: string, e: Dict): number {
@@ -613,7 +647,7 @@ export class Painting implements WorkpieceBlob {
     const id = this._layerIn("layer_move", e), tree = this._kernel!.layerTree!, place = this._placeOf(id)!, to = e.to;
     if (typeof to !== "number" || !Number.isInteger(to) || to < 0 || to >= place.siblings.length) throw new Error(`painting: layer_move.to is a whole number from 0 to ${place.siblings.length - 1} (the place among its siblings, from the bottom)`);
     if (to === place.index) return;
-    this._inToken(pass, "layer_move", true, () => { if (!tree.moveLayer(id, to - place.index)) throw new Error(`painting: layer ${id} could not be moved`); });
+    this._inToken(pass, "layer_move", true, () => { if (!tree.moveLayer(id, place.stack[to] - place.stack[place.index])) throw new Error(`painting: layer ${id} could not be moved`); });
   }
 
   /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
@@ -721,7 +755,7 @@ export class Painting implements WorkpieceBlob {
 
   /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
   private _leaf(id: number): Leaf {
-    const view = new PaintingView(this._kernel!);
+    const view = this._viewNow();
     type V = Leaf & { readonly isGroup?: boolean; readonly children?: readonly V[] };
     const find = (ns: readonly V[]): Leaf | null => { for (const n of ns) { if (n.isGroup) { const got = find(n.children ?? []); if (got) return got; } else if (n.id === id) return n; } return null; };
     const leaf = find(view.layers as unknown as readonly V[]);
@@ -895,13 +929,15 @@ export class Painting implements WorkpieceBlob {
   }
 
   /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和 picture() 同一份、逐字节，不 defringe。
-   *  没有显卡接口、显卡画面丢了 = null，编码器照旧写透明的占位（第 38 刀让内核在这时说一声）。 */
+   *  没有显卡接口、显卡画面丢了 = null：_encode 明写占位那一项、说一句（绘制工单第 58 刀）。 */
   private _mergedNow(): OraMerged | null {
     const pic = this.picture();
     return pic ? { data: new Uint8ClampedArray(pic.rgba), w: pic.width, h: pic.height } : null;
   }
   private _encode(data: PaintingData, merged: OraMerged | null): Promise<Uint8Array> {
-    return encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: this._opts.wroteWith, warn: this._opts.warn, mergedBytes: merged })
+    // 没有合成好的字节（没有显卡接口、显卡画面丢了）= 图层照存，合成图和缩略图明写成透明的占位、说一句；不因此存不上（绘制工单第 58 刀）。
+    if (!merged) this._opts.warn("painting: no graphics to composite with, so this painting is saved with a transparent placeholder as its merged image and thumbnail; the layers are saved in full");
+    return encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: this._opts.wroteWith, warn: this._opts.warn, mergedBytes: merged, ...(merged ? {} : { whenNoMergedImage: "write-transparent-placeholder" as const }) })
       .then(async (x: Blob | Uint8Array) => (x instanceof Uint8Array ? x : new Uint8Array(await x.arrayBuffer())));
   }
 
@@ -932,7 +968,7 @@ export class Painting implements WorkpieceBlob {
     this._unInvalidated?.(); this._unInvalidated = null;
     if (this._board) { if (!this._board.disposed) this._board.dispose(); this._board = null; }
     this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
-    this._kernel = null; this._steps = null;
+    this._kernel = null; this._steps = null; this._view = null;
     this._meta = new Map(); this._open = []; this._marks = [];
     this._epoch++;
     this._origin = null; this._latest = null;

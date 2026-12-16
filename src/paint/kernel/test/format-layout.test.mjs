@@ -1,7 +1,7 @@
 // 布局归一化表（backend/format/layout.ts）：过去散在 ora.ts 里的兼容分支，现在一张表、一组测试。
 // created 2026-09-29 by Claude Fable 5.1（持久化立宪）
 import { describe, it, assert, eq } from "./runner.mjs";
-import { normalizeLayout, REFERENCES_MANIFEST, REFERENCES_DIR } from "../src/backend/format/layout.ts";
+import { normalizeLayout, REFERENCES_MANIFEST, REFERENCES_DIR, DESK_PATH, TIMELAPSE_MP4_PATH, TIMELAPSE_JSON_PATH } from "../src/backend/format/layout.ts";
 import { migrate, FormatTooNewError, FORMAT } from "../src/backend/format/migrate.ts";
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -14,10 +14,10 @@ describe("布局归一化 · 幂等", () => {
   it("当前布局的文件跑一遍：零搬动、表逐键相同", () => {
     const cur = {
       "mimetype": b(1), "stack.xml": b(2), "mergedimage.png": b(3), "data/layer1.png": b(4),
-      ".weebpaint/timelapse.mp4": b(5), ".weebpaint/timelapse.json": b(6),
+      [TIMELAPSE_MP4_PATH]: b(5), [TIMELAPSE_JSON_PATH]: b(6),
       [REFERENCES_MANIFEST]: json({ version: 1, index: 0, items: [{ kind: "image", src: `${REFERENCES_DIR}/r0.jpg`, vp: null }] }),
       [`${REFERENCES_DIR}/r0.jpg`]: b(7),
-      ".weebpaint/editor-state.json": json({ version: 1, refPanel: { enabled: true } }),
+      [DESK_PATH]: json({ version: 1, refPanel: { enabled: true } }),
       "Thumbnails/thumbnail.png": b(8),
     };
     const r = normalizeLayout(cur);
@@ -36,25 +36,36 @@ describe("布局归一化 · 幂等", () => {
 describe("布局归一化 · 旧路径 → 新路径", () => {
   it(".webpaint/ 点目录改名成 .weebpaint/（新名已存在时不覆盖）", () => {
     const r = normalizeLayout({ ".webpaint/editor-state.json": b(1), ".webpaint/timelapse.json": b(2), ".weebpaint/timelapse.json": b(3) });
-    assert(r.files[".weebpaint/editor-state.json"] && !r.files[".webpaint/editor-state.json"]);
-    eq(r.files[".weebpaint/timelapse.json"][0], 3, "已有的新名赢");
+    assert(r.files[DESK_PATH] && !r.files[".webpaint/editor-state.json"] && !r.files[".weebpaint/editor-state.json"]);
+    eq(r.files[TIMELAPSE_JSON_PATH][0], 3, "已有的新名赢");
     assert(r.files[".webpaint/timelapse.json"], "输了的旧名原样留着（写端不会写它）");
   });
-  it("根目录 timelapse.mp4 搬进 .weebpaint/", () => {
+  it("根目录 timelapse.mp4 搬进 .weebpaint/timelapse/（先照 format 2 搬进 .weebpaint/，再照 format 4 搬进文件夹）", () => {
     const r = normalizeLayout({ "timelapse.mp4": b(7) });
-    eq(r.files[".weebpaint/timelapse.mp4"][0], 7); assert(!("timelapse.mp4" in r.files));
-    eq(r.migrated.join(), "timelapse.mp4 → .weebpaint/timelapse.mp4");
+    eq(r.files[TIMELAPSE_MP4_PATH][0], 7); assert(!("timelapse.mp4" in r.files) && !(".weebpaint/timelapse.mp4" in r.files));
+    eq(r.migrated.join(), `timelapse.mp4 → .weebpaint/timelapse.mp4,.weebpaint/timelapse.mp4 → ${TIMELAPSE_MP4_PATH}`);
+  });
+  it("format 3 → 4：.weebpaint/ 下三个文件搬进各自的文件夹，字节对象原样；参考目录不动", () => {
+    const d = json({ version: 1 }), m = b(5), j = b(6), man = json({ version: 1, index: 0, items: [] });
+    const r = normalizeLayout({ ".weebpaint/editor-state.json": d, ".weebpaint/timelapse.mp4": m, ".weebpaint/timelapse.json": j, [REFERENCES_MANIFEST]: man });
+    assert(r.files[DESK_PATH] === d && r.files[TIMELAPSE_MP4_PATH] === m && r.files[TIMELAPSE_JSON_PATH] === j && r.files[REFERENCES_MANIFEST] === man);
+    eq(keys(r.files), [DESK_PATH, TIMELAPSE_MP4_PATH, TIMELAPSE_JSON_PATH, REFERENCES_MANIFEST].sort().join("|"));
+    eq(r.migrated.length, 3);
+  });
+  it("新旧两个名字都在：读新名字的，老名字的那一个原样留着（没人认领、带着）", () => {
+    const r = normalizeLayout({ ".weebpaint/editor-state.json": b(1), [DESK_PATH]: b(2) });
+    eq(r.files[DESK_PATH][0], 2); eq(r.files[".weebpaint/editor-state.json"][0], 1); eq(r.migrated.length, 0);
   });
   it("format 2：desk 里的 refPanels 独立成 manifest.json，desk 里那个键消失，清单原文不动", () => {
     const refPanels = { index: 1, items: [{ kind: "image", src: `${REFERENCES_DIR}/r0.jpg`, vp: { tx: 1, ty: 2, scale: 3, rot: 0 } }, { kind: "live", vp: null }] };
     const r = normalizeLayout({ ".weebpaint/editor-state.json": json({ refPanel: { enabled: true }, refPanels, other: 5 }), [`${REFERENCES_DIR}/r0.jpg`]: b(1) });
     eq(dec.decode(r.files[REFERENCES_MANIFEST]), JSON.stringify(refPanels), "清单逐字节 = 原 refPanels");
-    const d = parse(r.files[".weebpaint/editor-state.json"]);
+    const d = parse(r.files[DESK_PATH]);
     eq(d.refPanels, undefined); eq(d.other, 5); eq(d.refPanel.enabled, true);
   });
   it("format 2 但 refPanels 是空的（从没加过参考）→ 不造空清单，只把键清掉", () => {
     const r = normalizeLayout({ ".weebpaint/editor-state.json": json({ refPanels: { index: 0, items: [] } }) });
-    assert(!(REFERENCES_MANIFEST in r.files)); eq(parse(r.files[".weebpaint/editor-state.json"]).refPanels, undefined);
+    assert(!(REFERENCES_MANIFEST in r.files)); eq(parse(r.files[DESK_PATH]).refPanels, undefined);
   });
   it("已经有 manifest.json 时不再从 desk 搬（新的赢）", () => {
     const r = normalizeLayout({ [REFERENCES_MANIFEST]: json({ index: 0, items: [{ kind: "live" }] }), ".weebpaint/editor-state.json": json({ refPanels: { index: 0, items: [{ kind: "image", src: "x" }] } }) });

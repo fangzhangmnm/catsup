@@ -40,7 +40,6 @@
   "tests": [
     "test/alpha-audit.test.mjs",
     "test/anim-curve.test.mjs",
-    "test/app-version.test.mjs",
     "test/backend-stroke.test.mjs",
     "test/blend-glsl.test.mjs",
     "test/brush-settings-model.test.mjs",
@@ -61,6 +60,7 @@
     "test/filter-gate.test.mjs",
     "test/flat-coloring-partition.test.mjs",
     "test/format-layout.test.mjs",
+    "test/format-ora-unreadable.test.mjs",
     "test/format-stack-xml-unknown.test.mjs",
     "test/frame-demand.test.mjs",
     "test/full-mock-multiplayer.test.mjs",
@@ -82,6 +82,7 @@
     "test/liquify-bicubic.test.mjs",
     "test/liquify-bilinear.test.mjs",
     "test/ora-tree.test.mjs",
+    "test/painting-background.test.mjs",
     "test/painting-workpiece.test.mjs",
     "test/pending-fill.test.mjs",
     "test/persp-component.test.mjs",

@@ -58,7 +58,7 @@ function scene(): Scene {
 async function reopenWith(s: Scene, width: number, height: number, fill: (layer: number) => Uint8ClampedArray, layers = 2): Promise<Scene> {
   const files = await savedFiles(s.d);
   const nodes = Array.from({ length: layers }, (_, i) => ({ id: i + 1, name: `L${i}`, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: width, h: height }, bytes: fill(i) } }));
-  const ora = await encodeDocToOra(paintingDataToEncodeDoc({ width, height, activeId: 1, referenceLayerId: null, nodes }), { warn: () => {} } as never);
+  const ora = await encodeDocToOra(paintingDataToEncodeDoc({ width, height, activeId: 1, referenceLayerId: null, nodes }), { warn: () => {}, whenNoMergedImage: "write-transparent-placeholder" } as never);
   const bytes = ora instanceof Uint8Array ? ora : new Uint8Array(await (ora as Blob).arrayBuffer());
   const key = [...files.keys()].find((k) => k.includes(IMAGE) && k.endsWith(".ora"));
   if (!key) throw new Error(`no file for the image among ${[...files.keys()].join(", ")}`);

@@ -86,7 +86,7 @@ def table(x, y, cols, rows, size=12.5):
 
 y = 34
 text(PAD, y, "三维 · 画画内核的口子", 24, "#111", "bold"); y += 24
-text(PAD, y, "画画内核是一个黑盒。三维只说要什么，不看里面。as-of 2026-12-15，三维里的拷贝 = 画画仓 v0.14.96。", 13, GRAY); y += 30
+text(PAD, y, "画画内核是一个黑盒。三维只说要什么，不看里面。as-of 2026-12-15，三维里的拷贝 = 画画仓 v0.15.0。", 13, GRAY); y += 30
 row_h = row([
     dict(title="三维这边：只有一个文件叫它", where="src/paint-blob/painting.ts（画的包装）", body=["绘制系统把 face、UV、点击的位置翻译成画画的词（texel、矩形、蒙版、一张坐标的表），再交给画的包装。别的文件 import 内核 = 测试红。"]),
     dict(title="画画内核：黑盒", where="src/paint/kernel/ · 正本在画画仓，这里逐字节拷贝、不改", fill="#eceff1", body=["只认识：图层、像素、蒙版、矩形、颜色、一步撤销。", "不认识：face、UV、mesh、相机、笔在空间里的位置。这些词不许出现在口子上。"]),

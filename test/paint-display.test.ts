@@ -30,7 +30,7 @@ const OPTS = { wroteWith: "catsup paint-display test", warn: (m: string) => { th
 /** 造那张画时写进去的像素：每一格都不一样，有不透明的、半透明的、全透明的。 */
 const PIXELS = ((): Uint8ClampedArray => { const p = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < W * H; i++) { p[4 * i] = 10 + 20 * i; p[4 * i + 1] = 200 - 15 * i; p[4 * i + 2] = 7 * i; p[4 * i + 3] = i === 3 ? 0 : i === 5 ? 128 : 255; } return p; })();
 async function oraBytes(): Promise<Uint8Array> {
-  const x: Blob | Uint8Array = await encodeDocToOra(paintingDataToEncodeDoc({ width: W, height: H, nodes: [{ id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: W, h: H }, bytes: PIXELS.slice() } }] }), OPTS as never);
+  const x: Blob | Uint8Array = await encodeDocToOra(paintingDataToEncodeDoc({ width: W, height: H, nodes: [{ id: 1, guid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: W, h: H }, bytes: PIXELS.slice() } }] }), { ...OPTS, whenNoMergedImage: "write-transparent-placeholder" } as never);
   return x instanceof Uint8Array ? x : new Uint8Array(await x.arrayBuffer());
 }
 /** 写一个 property（整个值）。 */

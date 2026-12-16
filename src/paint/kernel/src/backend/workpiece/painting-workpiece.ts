@@ -14,30 +14,58 @@
 
 import { Workpiece, type WorkpieceOpts, type CollectorComponent } from "./workpiece.ts";
 import { LayerTiles, type TilesHost, type Rect } from "./layer-tiles.ts";
-import { LayerTree, isGroupNode, type TreeJson, type TreeNode, type TreeLeaf } from "./layer-tree.ts";
+import { LayerTree, isGroupNode, isLeafNode, isUnreadableNode, type TreeJson, type TreeNode, type TreeLeaf, type CarriedXml, type StackXmlCarried, type UnreadableStackNode } from "./layer-tree.ts";
 import { SelectionComponent } from "./selection-component.ts";
 import { FloatLayerComponent } from "./float-component.ts";
 import { PendingFill } from "./pending-fill.ts";
 import { PerspComponent, type PerspHost } from "./persp-component.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
+import { isGuid, newGuid } from "../../common/guid.ts";
+import { BackgroundComponent } from "./background-component.ts";
+import { isBackgroundColor, type PaintingBackground } from "../../common/painting-background.ts";
 
 // ---- 装载/导出的 plain data（解码器/编码器的唯一交换形；判别同 TreeNode："children" in n）----
-export interface PaintingDataLeaf {
+/** 节点上带着的（ORA 4 工单第 1 刀；意思见 layer-tree.ts 的 NodeCarried）。都可以没有。 */
+interface PaintingDataCarried { carried?: CarriedXml; unknownCompositeOp?: string }
+/**
+ * 节点的身份（ORA 4 工单第 3 刀）：guid = 文件里的身份；id = 内存里的句柄，不进文件。
+ * 两个都可以不给：load 的时候没给 id 的照先后发；没给 guid、给的不是 GUID 的写法、和前面的节点重复的，发新的（exportData 交出来的每个节点都有）。
+ */
+interface PaintingDataIdentity { id?: number; guid?: string }
+export interface PaintingDataLeaf extends PaintingDataCarried, PaintingDataIdentity {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean;
   pixels: { rect: Rect; bytes: Uint8ClampedArray } | null;
 }
-export interface PaintingDataGroup {
+export interface PaintingDataGroup extends PaintingDataCarried, PaintingDataIdentity {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; children: PaintingDataNode[];
 }
-export type PaintingDataNode = PaintingDataLeaf | PaintingDataGroup;
+/** 读不了的节点（ORA 4 工单第 2 刀；意思见 layer-tree.ts 的 TreeUnreadable）。判别："unreadable" in n，先于 "children" in n。 */
+export interface PaintingDataUnreadable extends PaintingDataIdentity { unreadable: UnreadableStackNode }
+export type PaintingDataNode = PaintingDataLeaf | PaintingDataGroup | PaintingDataUnreadable;
 export interface PaintingData {
   width: number; height: number;
   activeId?: number | null;
   referenceLayerId?: number | null;
   nodes: PaintingDataNode[];
+  /** <image> 的 xres / yres 原文；没有 = 不写进文件。 */
+  xres?: string;
+  yres?: string;
+  /** <image> 和根 <stack> 上带着的。 */
+  stackXmlCarried?: StackXmlCarried;
+  /** 背景（ORA 4 工单第 4 刀）：一个颜色、一个眼睛。没有这个键 = 文件里没有背景 = 不显示、没有颜色（load 不猜、不补白）。exportData 交出来的一定有。 */
+  background?: PaintingBackground;
 }
+const carriedOf = (n: { carried?: CarriedXml; unknownCompositeOp?: string }): PaintingDataCarried => ({
+  ...(n.carried ? { carried: n.carried } : {}),
+  ...(n.unknownCompositeOp !== undefined ? { unknownCompositeOp: n.unknownCompositeOp } : {}),
+});
+const docCarriedOf = (d: { xres?: string; yres?: string; stackXmlCarried?: StackXmlCarried }): { xres?: string; yres?: string; stackXmlCarried?: StackXmlCarried } => ({
+  ...(d.xres !== undefined ? { xres: d.xres } : {}),
+  ...(d.yres !== undefined ? { yres: d.yres } : {}),
+  ...(d.stackXmlCarried ? { stackXmlCarried: d.stackXmlCarried } : {}),
+});
 
 /** 无 app（node 测试）时的内存 persp host：只承接快照互换，无 remap 数学。 */
 function memoryPerspHost(): PerspHost {
@@ -53,6 +81,7 @@ export class PaintingWorkpiece extends Workpiece {
   readonly floatLayer: FloatLayerComponent; // recorded（不持久化，退出前 settle——T4b）
   readonly pendingFill: PendingFill;        // recorded（不持久化；fill 工具期非 null——T4c）
   readonly persp: PerspComponent;           // recorded（持久化去向=desk 文件；记账面=doc 变换 remap——T4d）
+  readonly background: BackgroundComponent; // recorded（进文件：stack.xml 的 <image> 上——ORA 4 工单第 4 刀）
 
   constructor(opts: WorkpieceOpts & {
     host?: TilesHost;
@@ -84,9 +113,10 @@ export class PaintingWorkpiece extends Workpiece {
       this.layerTree = new LayerTree({
         wp: this, tiles: this.layerTiles, maxLeaves: opts.tree.maxLeaves,
         initial: {
-          nodes: [{ id: 1, name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixelsRef: ref0 }],
+          nodes: [{ id: 1, guid: newGuid(), name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixelsRef: ref0 }],
           activeId: 1, referenceLayerId: null,
           width: opts.tree.width, height: opts.tree.height,
+          xres: "72", yres: "72",   // 新建的画写 72；读进来的画照文件（load 整个换掉）
         },
       });
       this.layerTiles.releaseTileset(ref0);   // json 已收养——净移交
@@ -106,11 +136,15 @@ export class PaintingWorkpiece extends Workpiece {
     this.register(this.pendingFill, { undo: "recorded" });
     this.persp = new PerspComponent(this, opts.persp ?? memoryPerspHost());
     this.register(this.persp, { undo: "recorded" });
+    this.background = new BackgroundComponent(this);   // 出生 = 不显示、没有颜色；新建的画的白色背景由建画的地方给（load 的 data.background）
+    this.register(this.background, { undo: "recorded" });
   }
 
   /** 装载（杀 docRaw/adoptState 的后继）：令牌灌入 → 清栈 → markSaved。 */
   load(data: PaintingData): void {
     const tree = this._requireTree();
+    // 先查再开令牌：背景色不是 "#rrggbb" 的写法 = 交错了东西（从文件读来的画在解码时已经分出去了，见 ora-stack-xml.ts）。
+    if (data.background?.color !== undefined && !isBackgroundColor(data.background.color)) throw new Error(`PaintingWorkpiece.load: background color is not "#rrggbb" (${String(data.background.color)})`);
     const token = this.begin("load");
     this.layerTiles._suspendCollect(true);   // 树根记录携带全部所有权；tile diff 白收（马上清栈）
     let created: number[] = [];
@@ -119,7 +153,8 @@ export class PaintingWorkpiece extends Workpiece {
       created = built.refs;
       const firstLeaf = (ns: TreeNode[]): number | null => {
         for (const n of ns) {
-          if (!isGroupNode(n)) return n.id;
+          if (isLeafNode(n)) return n.id;
+          if (isUnreadableNode(n)) continue;
           const r = firstLeaf(n.children); if (r !== null) return r;
         }
         return null;
@@ -129,7 +164,9 @@ export class PaintingWorkpiece extends Workpiece {
         activeId: data.activeId ?? firstLeaf(built.nodes),
         referenceLayerId: data.referenceLayerId ?? null,
         width: data.width, height: data.height,
+        ...docCarriedOf(data),
       });
+      this.background.replace(data.background);   // 没给 = 不显示、没有颜色
     } finally {
       for (const r of created) this.layerTiles.releaseTileset(r);   // 新根已收养——净移交
       this.layerTiles._suspendCollect(false);
@@ -143,14 +180,15 @@ export class PaintingWorkpiece extends Workpiece {
   exportData(): PaintingData {
     const tree = this._requireTree();
     const v = tree.view();
-    const walk = (ns: readonly TreeNode[]): PaintingDataNode[] => ns.map((n) => {
+    const walk = (ns: readonly TreeNode[]): PaintingDataNode[] => ns.map((n): PaintingDataNode => {
+      if (isUnreadableNode(n)) return { id: n.id, guid: n.guid, unreadable: n.unreadable };
       if (isGroupNode(n)) {
-        return { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) };
+        return { id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
       const b = this.layerTiles.contentBounds(n.id, true);
       return {
-        id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
-        clippingMask: n.clippingMask, lockAlpha: n.lockAlpha,
+        id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
+        clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n),
         pixels: b ? { rect: b, bytes: this.layerTiles.getRegion(n.id, b.x, b.y, b.w, b.h) } : null,
       };
     });
@@ -158,6 +196,8 @@ export class PaintingWorkpiece extends Workpiece {
       width: v.width, height: v.height,
       activeId: v.activeId, referenceLayerId: v.referenceLayerId,
       nodes: walk(v.nodes),
+      ...docCarriedOf(v),
+      background: this.background.view(),
     };
   }
 
@@ -177,16 +217,26 @@ export class PaintingWorkpiece extends Workpiece {
     };
     collectIds(nodes);
     const nextAuto = () => { while (usedIds.has(auto)) auto++; usedIds.add(auto); return auto; };
+    // GUID：一棵树里互不重复。按走法的先后（深度优先、组先于它的子节点），给的是 GUID 的写法而且前面没出现过 = 留着；别的发新的。
+    //   从文件读来的画在解码的时候已经处理过重复和没有的（ora.ts，并且报了一句），到这里每个都留着。
+    const seenGuids = new Set<string>();
+    const guidOf = (n: PaintingDataNode): string => {
+      const g = isGuid(n.guid) && !seenGuids.has(n.guid) ? n.guid : newGuid();
+      seenGuids.add(g);
+      return g;
+    };
     const walk = (ns: PaintingDataNode[]): TreeNode[] => ns.map((n): TreeNode => {
       const id = n.id ?? nextAuto();
+      const guid = guidOf(n);
+      if ("unreadable" in n) return { id, guid, unreadable: n.unreadable };
       if ("children" in n) {
-        return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, children: walk(n.children) };
+        return { id, guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
       const lp = new LayerPixels(docW, docH);
       if (n.pixels) lp.putRegion(n.pixels.rect.x, n.pixels.rect.y, n.pixels.rect.w, n.pixels.rect.h, n.pixels.bytes);
       const ref = this.layerTiles.createTileset(lp);
       refs.push(ref);
-      return { id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, pixelsRef: ref } satisfies TreeLeaf;
+      return { id, guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n), pixelsRef: ref } satisfies TreeLeaf;
     });
     return { nodes: walk(nodes), refs };
   }

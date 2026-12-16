@@ -91,7 +91,7 @@ async function scene(target: readonly LayerSpec[], source: readonly LayerSpec[])
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const o = 4 * (y * width + x); bytes[o] = (x * 7 + i * 40 + salt) & 255; bytes[o + 1] = (y * 11 + i * 90 + salt) & 255; bytes[o + 2] = (x * y + i * 13) & 255; bytes[o + 3] = 128 + ((x + y + i) & 63); }
       return { id: i + 1, name: l.name, visible: true, opacity: l.opacity ?? 1, mode: l.mode ?? "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: width, h: height }, bytes } };
     });
-    const ora = await encodeDocToOra(paintingDataToEncodeDoc({ width, height, activeId: 1, referenceLayerId: null, nodes }), { warn: () => {} } as never);
+    const ora = await encodeDocToOra(paintingDataToEncodeDoc({ width, height, activeId: 1, referenceLayerId: null, nodes }), { warn: () => {}, whenNoMergedImage: "write-transparent-placeholder" } as never);
     const key = [...files.keys()].find((k) => k.includes(image) && k.endsWith(".ora"));
     if (!key) throw new Error(`no file for the image ${image}`);
     files.set(key, ora instanceof Uint8Array ? ora : new Uint8Array(await (ora as Blob).arrayBuffer()));

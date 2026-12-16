@@ -10,10 +10,12 @@
 // mergeDown 的合成字节在此烤（renderNodesToBytes 纯函数面）——v2 verb 收字节不碰 GL（T3a 定形）。
 
 import type { History } from "./workpiece/history.ts";
-import type { LayerTree, LayerPropKey } from "./workpiece/layer-tree.ts";
+import { isUnreadableNode, type LayerTree, type LayerPropKey } from "./workpiece/layer-tree.ts";
 import type { LayerTiles, Rect } from "./workpiece/layer-tiles.ts";
-import { type PaintingView, type ViewLeaf, type ViewGroup, type ViewNode } from "./workpiece/painting-view.ts";
+import { isViewUnreadable, type PaintingView, type ViewLeaf, type ViewNode } from "./workpiece/painting-view.ts";
 import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
+import type { BackgroundComponent } from "./workpiece/background-component.ts";
+import { isBackgroundColor } from "../common/painting-background.ts";
 
 export type OpStatus = { ok: true } | { ok: false; msg?: string };
 export interface TreeStatuses { undoStatus?: string; redoStatus?: string }
@@ -28,9 +30,12 @@ export class LayersFace {
   private _port: PaintingView;
   private _status: (msg: string) => void;
   private _compositor: DocCompositorBytesFn;
+  private _background: BackgroundComponent;
 
   constructor(deps: {
     history: History; tree: LayerTree; tiles: LayerTiles; port: PaintingView; status?: (msg: string) => void;
+    /** 这幅画的背景部件（PaintingWorkpiece.background）。 */
+    background: BackgroundComponent;
     /** per-tenant 合成注入（C7）：多 backend 并存时各持己面；缺省回落 doc-render 全局接缝（壳单租户）。 */
     compositorBytes?: DocCompositorBytesFn;
   }) {
@@ -40,6 +45,7 @@ export class LayersFace {
     this._port = deps.port;
     this._status = deps.status ?? (() => {});
     this._compositor = deps.compositorBytes ?? renderNodesToBytes;
+    this._background = deps.background;
   }
 
   /** o.statuses → step.hint（undo/redo 时报状态栏；非权威附注）。 */
@@ -67,7 +73,9 @@ export class LayersFace {
   /** 复制节点——叶或组（插源之上 + 设 active；叶 tileset 句柄共享零拷贝、组递归深拷）。
    *  msg="max"（叶数预算超上限）|"missing"。 */
   duplicateNode(id: number, o?: RunOpts): AddNodeResult {
-    if (!this._tree.nodeById(id)) return { ok: false, msg: "missing" };
+    const src = this._tree.nodeById(id);
+    if (!src) return { ok: false, msg: "missing" };
+    if (isUnreadableNode(src)) return { ok: false, msg: "unreadable" };   // 读不了的节点不能复制
     const r = this._point("duplicateNode", o, () => this._tree.duplicateNode(id));
     if (!r.ok) return { ok: false, msg: r.msg };
     if (!r.value) return { ok: false, msg: "max" };
@@ -79,6 +87,13 @@ export class LayersFace {
     const r = this._point("removeLayer", o, () => this._tree.removeLayer(id));
     if (!r.ok) return { ok: false, msg: r.msg };
     return r.value ? { ok: true } : { ok: false, msg: "keep-one guard" };
+  }
+
+  /** 删掉一个读不了的节点（整个元素和它指着的文件；一步撤销，撤销回来字节一样）。msg="not-unreadable"。 */
+  removeUnreadable(id: number, statuses?: TreeStatuses, o?: RunOpts): OpStatus {
+    const r = this._point("removeUnreadable", { ...o, statuses }, () => this._tree.removeUnreadable(id));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    return r.value ? { ok: true } : { ok: false, msg: "not-unreadable" };
   }
 
   /** 删组（连带 children；删到 0 叶自动补一张空层）。 */
@@ -103,11 +118,9 @@ export class LayersFace {
     if (!top || top.isGroup) return { ok: false, msg: "bottom" };
     const loc = port.locateNode(id);
     if (!loc || loc.index <= 0) return { ok: false, msg: "bottom" };
-    const siblings: readonly ViewNode[] = loc.parentId == null
-      ? port.layers
-      : (port.findLayer(loc.parentId) as ViewGroup | null)?.children ?? [];
-    const underNode = siblings[loc.index - 1];
-    if (!underNode || underNode.isGroup) return { ok: false, msg: "merge-into-group" };
+    // 正下方 = 整个图层栈里的正下方（连读不了的节点在内）：是组、或者是读不了的节点，都不能合进去。
+    const underNode = loc.siblings[loc.index - 1];
+    if (!underNode || isViewUnreadable(underNode) || underNode.isGroup) return { ok: false, msg: "merge-into-group" };
     const under = underNode;
     if (under.clippingMask && !top.clippingMask) return { ok: false, msg: "clipping-under" };
     const L = top as ViewLeaf;
@@ -159,6 +172,37 @@ export class LayersFace {
     if (!this._tree.leafById(id)) return { ok: false, msg: "layer gone" };
     const r = this._point("clearLayer", o, () => this._tiles.clearLayer(id));
     return r.ok ? { ok: true } : { ok: false, msg: r.msg };
+  }
+
+  // ---- 背景（ORA 4 工单第 4 刀）：一个颜色、一个眼睛；文件一级的，不是图层。两个操作各自一个标签、各自一步撤销。----
+
+  /** 改背景色（"#rrggbb"）。标签 backgroundColor = 内容。msg="bad-color"（不是这个写法）| "unchanged"（和现在一样，不占撤销的步）。 */
+  setBackgroundColor(color: string, statuses?: TreeStatuses, o?: RunOpts): OpStatus {
+    if (!isBackgroundColor(color)) return { ok: false, msg: "bad-color" };
+    const r = this._point("backgroundColor", { ...o, statuses }, () => this._background.setColor(color));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    return r.value ? { ok: true } : { ok: false, msg: "unchanged" };
+  }
+
+  /** 开关背景的眼睛。标签 backgroundVisible = 看法（进文件）。msg="unchanged"。 */
+  setBackgroundVisible(visible: boolean, statuses?: TreeStatuses, o?: RunOpts): OpStatus {
+    const r = this._point("backgroundVisible", { ...o, statuses }, () => this._background.setVisible(visible));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    return r.value ? { ok: true } : { ok: false, msg: "unchanged" };
+  }
+
+  // ---- GUID（ORA 4 工单第 3 刀）：文件里指着节点的地方用 GUID；id 是内存里的句柄，这两个口在两边之间换。读口，不要令牌。----
+
+  /** 按 GUID 找节点（图层、图层组、读不了的节点都算），交回它的 id；这幅画里没有 = null。 */
+  idByGuid(guid: string): number | null {
+    const n = this._tree.nodeByGuid(guid);
+    return n ? n.id : null;
+  }
+
+  /** 一个节点的 GUID；这幅画里没有这个 id = null。 */
+  guidOf(id: number): string | null {
+    const n = this._tree.nodeById(id);
+    return n ? n.guid : null;
   }
 
   /** 焦点写（显式声明的不入 undo 写；undo/redo 的焦点还原由根快照天然给出）。 */

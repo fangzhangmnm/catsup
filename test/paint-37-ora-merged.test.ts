@@ -42,9 +42,15 @@ function painted(): Document {
   return d;
 }
 const paintingOf = (d: Document): Painting => d.reader.blob(IMAGE) as Painting;
+/** 存进去的合成图 a 对 picture() 的 b：alpha 逐字节一样；alpha 不是 0 的 texel 的 RGB 逐字节一样。
+ *  alpha 是 0 的 texel 的 RGB 不比：画画内核的编码器写之前 defringe（绘制工单第 58 刀收的内核 v0.14.98 起），那里填的是最近的不透明颜色。 */
 const same = (a: ArrayLike<number>, b: ArrayLike<number>, what: string): void => {
   eq(a.length, b.length, `${what}：长度`);
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { assert(false, `${what}：第 ${i >> 2} 个 texel 通道 ${i & 3}：${a[i]} ≠ ${b[i]}`); return; }
+  for (let i = 0; i < a.length; i += 4) {
+    if (a[i + 3] !== b[i + 3]) { assert(false, `${what}：第 ${i >> 2} 个 texel 的 alpha：${a[i + 3]} ≠ ${b[i + 3]}`); return; }
+    if (b[i + 3] === 0) continue;
+    for (let c = 0; c < 3; c++) if (a[i + c] !== b[i + c]) { assert(false, `${what}：第 ${i >> 2} 个 texel 通道 ${c}：${a[i + c]} ≠ ${b[i + c]}`); return; }
+  }
 };
 /** 一份 ORA 字节里的合成图和缩略图。 */
 async function previewsOf(ora: Uint8Array): Promise<{ merged: { data: Uint8ClampedArray; w: number; h: number }; thumb: Uint8ClampedArray }> {

@@ -14,7 +14,7 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { defineCommand, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PAINTING_MAX_LAYERS, Painting, type PaintingLayer } from "../../paint-blob/painting.ts";
+import { PAINTING_MAX_LAYERS, Painting, type PaintingLayer, type PaintingUnreadableNode } from "../../paint-blob/painting.ts";
 import { call, cancel, meshOf, paintingOf, type Dict } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, readImageMapping } from "./properties.ts";
 
@@ -28,6 +28,16 @@ export function paintLayers(reader: AssetReader, asset: Guid, semantic: string =
   if (!row?.image || !reader.has(row.image as Guid) || reader.find(row.image as Guid, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
   const blob = reader.blob(row.image as Guid);
   return blob instanceof Painting ? blob.layers() : null;
+}
+/** 图层栈里这一版的画画内核读不了的一个节点（= 画的包装 Painting.unreadableNodes() 的一行）：不是图层，命令不认它；above = 排在它下面的图层有几个。 */
+export type PaintUnreadableNode = PaintingUnreadableNode;
+/** 一个定义的一个语义的 image 的图层栈里读不了的节点（没有 = 空；绘制工单第 58 刀）。和 paintLayers 同样的时候交 null。只读。 */
+export function paintUnreadableNodes(reader: AssetReader, asset: Guid, semantic: string = COLOR_SEMANTIC): readonly PaintUnreadableNode[] | null {
+  if (!reader.has(asset)) return null;
+  const row = readImageMapping((reader.find(asset, []) as Dict | undefined)?.[IMAGE_MAPPING]).find((x) => x.name === semantic);
+  if (!row?.image || !reader.has(row.image as Guid) || reader.find(row.image as Guid, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
+  const blob = reader.blob(row.image as Guid);
+  return blob instanceof Painting ? blob.unreadableNodes() : null;
 }
 /** 一张画最多几个图层（三维自己定的，住画的包装；paint.add_layer 到了就说 tooManyLayers）。给用户态把「新建图层」灰掉用。 */
 export const MAX_LAYERS = PAINTING_MAX_LAYERS;

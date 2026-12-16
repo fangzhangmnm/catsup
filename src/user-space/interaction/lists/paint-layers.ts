@@ -12,10 +12,12 @@
 //     以后的混合模式、锁透明进这里），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
 //   · 行尾只留「状态」（眼睛）和「…」（2026-12-14 tentative，和层级页同一套）：点眼睛 = 显示 / 藏起；按住划过几行 = 一步改完；Alt+点 = 只显示这一层（同一张画的别的都藏起，再 Alt+点 = 都显示）。
 //     「…」（每一行都有，界面零件库 0.9.1；user 12-14「ipad右键不方便」）= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉，都对着那一行——不拖也能排先后。
+//   · 读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2）：图层栈里这一版的画画内核读不了的东西（画画仓 ORA 4：别的程序、更新的版本写的图层）。
+//     照它在图层栈里的位置排一行、画淡，不是图层：点了只说一句，不能点着、不能画、不能改名、不能拖、没有眼睛和「…」；存的时候内核原样写回。别的图层照常能越过它换先后。
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
-import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
+import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
 import { Painting } from "../../../paint-blob/painting.ts";
 import type { NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
@@ -52,6 +54,9 @@ const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session" };
 const imageRow = (semantic: string): string => `i:${semantic}`;
 const layerRow = (semantic: string, layer: number): string => `l:${layer}:${semantic}`;
+/** 读不了的节点那一行（parseRow 不认它：对着它的动作都不做）。 */
+const UNREADABLE_ROW = "u:";
+const unreadableRow = (semantic: string, guid: string): string => `${UNREADABLE_ROW}${guid}:${semantic}`;
 type RowRef = { readonly kind: "image"; readonly semantic: string } | { readonly kind: "layer"; readonly semantic: string; readonly layer: number };
 function parseRow(id: string): RowRef | null {
   if (id.startsWith("i:")) return { kind: "image", semantic: id.slice(2) };
@@ -109,6 +114,12 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       if (m.image === null) marks.push("hidden");
       rows.push({ id: imageRow(m.name), depth: 0, label: m.name + note, icon: "image", caret: null, marks, cells: [], rename: false, drag: false });
       if (!layers) continue;
+      const unreadable = paintUnreadableNodes(reader, asset, m.name) ?? [];
+      const unreadableAt = (above: number): void => { for (let u = unreadable.length - 1; u >= 0; u--) if (unreadable[u].above === above) {   // 同一个位置上的几个：上面的在前
+        const n = unreadable[u];
+        rows.push({ id: unreadableRow(m.name, n.guid), depth: 1, label: `读不了的节点（${n.name || n.tag || "没有名字"}）`, icon: "help", caret: null, marks: ["hidden"], cells: [], rename: false, drag: false });
+      } };
+      unreadableAt(layers.length);
       for (let i = layers.length - 1; i >= 0; i--) {
         const l = layers[i], lm: ListMark[] = [], here = m.name === target && pointed !== null && pointed.index === i;
         if (here) lm.push("selected");
@@ -127,6 +138,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
             { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
           ],
           ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
+        unreadableAt(i);
       }
     }
     const noPainting = pointed === null ? `「${target}」这一项没有能改的画` : null;
@@ -184,7 +196,10 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (!layers) return;
     // 排的是从上往下（最上面的图层在最前）；命令的 to 从最底下数
     const shownOrder = [...layers].reverse().map((l) => l.id).filter((x) => x !== r.layer);
-    const k = bef && bef.kind === "layer" ? shownOrder.indexOf(bef.layer) : shownOrder.length;
+    // 落在读不了的节点那一行前面 = 排在它下面的图层的上面（内核挪图层只在图层之间换位置，和读不了的节点谁上谁下由内核定）
+    const u = a.before !== null && a.before.startsWith(UNREADABLE_ROW) ? (paintUnreadableNodes(reader, asset, r.semantic) ?? []).find((n) => unreadableRow(r.semantic, n.guid) === a.before) : undefined;
+    const below = u ? layers.slice(0, u.above).filter((l) => l.id !== r.layer).length : 0;
+    const k = u ? shownOrder.length - below : bef && bef.kind === "layer" ? shownOrder.indexOf(bef.layer) : shownOrder.length;
     if (k < 0) return;
     shownOrder.splice(k, 0, r.layer);
     const to = shownOrder.length - 1 - shownOrder.indexOf(r.layer), from = layers.findIndex((l) => l.id === r.layer);
@@ -249,6 +264,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       if (a.kind === "command") { command(a.command); return; }
       if (a.kind === "option" || a.kind === "page" || a.kind === "statusMode") return;
       if (a.kind === "status") { status(a.rows, a.alt); return; }
+      if (a.kind === "tap" && a.row.startsWith(UNREADABLE_ROW)) { d.say("这个节点是这一版读不了的：不合成、不能画、不能改；存的时候原样写回文件"); return; }
       const r = parseRow(a.row), asset = d.layerAsset();
       if (!r || asset === null) return;
       if (a.kind === "tap") { tap(r, a.clicks); return; }

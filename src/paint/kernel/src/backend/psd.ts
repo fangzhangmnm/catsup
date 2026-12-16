@@ -24,6 +24,26 @@ import { renderNodesToBytes } from "./doc-render.ts";
 import { flattenViewLeaves } from "./workpiece/painting-view.ts";
 import type { ViewLeaf } from "./workpiece/painting-view.ts";
 import type { PaintingView } from "./workpiece/painting-view.ts";
+import { backgroundRgba, shownBackgroundColor } from "../common/painting-background.ts";
+
+/** 写一条图层记录要读的那几样（ViewLeaf 有；背景显示时最底下多的那一张也照这个形状造）。 */
+type PsdLayer = Pick<ViewLeaf, "bboxX" | "bboxY" | "bboxW" | "bboxH" | "mode" | "opacity" | "visible" | "name"> & {
+  /** 只读 data（straight RGBA）；ViewLeaf 交的 ImageData 也合这个形状。 */
+  getImageData(x: number, y: number, w: number, h: number): { readonly data: Uint8ClampedArray };
+};
+
+/** 背景显示时 PSD 最底下多的那一张像素图层：整幅填满背景色、不透明，名字「Background」（PSD 没有文件一级的背景色；ORA 4 工单第 4 刀）。 */
+function backgroundPsdLayer(hex: string, docW: number, docH: number): PsdLayer {
+  const [r, g, b] = backgroundRgba(hex).map((v) => Math.round(v * 255));
+  return {
+    bboxX: 0, bboxY: 0, bboxW: docW, bboxH: docH, mode: "source-over", opacity: 1, visible: true, name: "Background",
+    getImageData(_x: number, _y: number, w: number, h: number): { readonly data: Uint8ClampedArray } {
+      const px = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < px.length; i += 4) { px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = 255; }
+      return { data: px };
+    },
+  };
+}
 
 // doc.layers / compositeLayers 的节点联合（ViewLeaf | LayerGroup）；这两个类型在 doc.ts 未导出，
 // compositeLayers 接受 doc.layers 原样传入即可，这里给本地用到的画布上下文类型。
@@ -231,7 +251,9 @@ export async function encodeDocToPsd(doc: PaintingView) {
   // ViewLeaf count（正数 = 普通；负数 = 第一个 alpha channel 是 doc 的合成透明，我们不用）
   // 图层组（batch 2）：PSD per-layer records 仍是**扁平叶**（组拍平进 merged，lsct 真组留 P2）。
   //   组本身无像素 canvas → 用 flattenLeaves 取所有叶，组结构丢失但像素不丢。
-  const layers = flattenViewLeaves(doc.layers);
+  //   背景显示着（而且有颜色）= 最底下多一张填满背景色的像素图层（第一条记录 = 最底下）。
+  const bgColor = shownBackgroundColor(doc.background);
+  const layers: PsdLayer[] = [...(bgColor !== null ? [backgroundPsdLayer(bgColor, docW, docH)] : []), ...flattenViewLeaves(doc.layers)];
   w.writeInt16(layers.length);
 
   // 预先编码所有 layer 通道，记下每通道字节长度供 layer record 写入
@@ -265,7 +287,7 @@ export async function encodeDocToPsd(doc: PaintingView) {
 }
 
 // ---- 每 layer 通道编码（预算长度用）----
-function encodeLayerChannels(layer: ViewLeaf): EncodedChannel[] {
+function encodeLayerChannels(layer: PsdLayer): EncodedChannel[] {
   const lw = layer.bboxW || 0;
   const lh = layer.bboxH || 0;
   let channels;
@@ -291,7 +313,7 @@ function encodeLayerChannels(layer: ViewLeaf): EncodedChannel[] {
   });
 }
 
-function writeLayerRecord(w: BinaryWriter, layer: ViewLeaf, encChannels: EncodedChannel[]) {
+function writeLayerRecord(w: BinaryWriter, layer: PsdLayer, encChannels: EncodedChannel[]) {
   // bbox（PSD wants top, left, bottom, right）
   const empty = !(layer.bboxW > 0 && layer.bboxH > 0);
   const top    = empty ? 0 : layer.bboxY;
@@ -365,7 +387,7 @@ function writeLuni(w: BinaryWriter, name: string) {
   w.fillUInt32(lenOff, dataLen);
 }
 
-function writeLayerChannelData(w: BinaryWriter, layer: ViewLeaf, encChannels: EncodedChannel[]) {
+function writeLayerChannelData(w: BinaryWriter, layer: PsdLayer, encChannels: EncodedChannel[]) {
   const lh = layer.bboxH || 0;
   for (const ch of encChannels) {
     w.writeUInt16(1);                            // compression = RLE
@@ -381,7 +403,8 @@ function writeMergedImage(w: BinaryWriter, doc: PaintingView, docW: number, docH
   // S9：合成走 GL（doc-render，与 display 同源；respect clip + mode + 组隔离）。
   //   v0.6.39 去 canvas 化：readPixels 字节直接分通道（旧 drawImage+getImageData 又一轮 premult 往返）。
   //   GL 不可用 → merged 透明占位（层数据仍完整；导出场景 GL 必在——无 GL app 无画布）。
-  const merged = renderNodesToBytes(doc.layers, docW, docH);
+  //   背景显示着 = 合成图那一份带背景色（不透明）。
+  const merged = renderNodesToBytes(doc.layers, docW, docH, shownBackgroundColor(doc.background));
   const ch = splitRGBAChannels(merged ? merged.data : new Uint8ClampedArray(docW * docH * 4), docW, docH);
 
   w.writeUInt16(1);                              // compression = RLE

@@ -19,10 +19,11 @@
 // ViewLeaf 按 id 复用（物化缓存/引擎持引用跨 commit 有效），属性镜像每次 resync 回灌。
 
 import { LayerPixels, editRegionBytes as editPixelsBytes, disposePixelsSnapshot, type PixelsSnapshot } from "../tiles/tile-layer.ts";
-import type { PaintingWorkpiece } from "./painting-workpiece.ts";
+import type { PaintingWorkpiece, PaintingData } from "./painting-workpiece.ts";
 import type { LayerTiles } from "./layer-tiles.ts";
-import { isGroupNode, type TreeNode, type TreeLeaf } from "./layer-tree.ts";
+import { isGroupNode, isUnreadableNode, type TreeNode, type TreeLeaf, type CarriedXml, type StackXmlCarried, type UnreadableStackNode } from "./layer-tree.ts";
 import type { Selection } from "../selection.ts";
+import type { PaintingBackground } from "../../common/painting-background.ts";
 
 // ---- 层数上限策略（C3：随 doc.ts 拆除迁入；board/_configureDocMemory 同款消费）----
 export const LAYER_HARD_CEIL = 64;
@@ -62,12 +63,17 @@ function revFor(lp: LayerPixels): number {
 export class ViewLeaf {
   readonly isGroup = false as const;
   readonly id: number;
+  /** 这个节点的 GUID（文件里的身份；id 只是内存里的句柄）。每次 resync 回灌：换了一幅画之后同一个 id 可以是另一个节点。 */
+  guid = "";
   name = "";
   visible = true;
   opacity = 1;
   mode = "source-over";
   clippingMask = false;
   lockAlpha = false;
+  /** 这个节点带着的（stack.xml 里这一版不读的）；导出 .ora 的那条路从这里拿。 */
+  carried: CarriedXml | undefined = undefined;
+  unknownCompositeOp: string | undefined = undefined;
   docW = 0;
   docH = 0;
   /** @internal 属性回灌（端口 resync 用）。 */
@@ -149,16 +155,33 @@ export class ViewLeaf {
 export class ViewGroup {
   readonly isGroup = true as const;
   readonly id: number;
+  guid = "";
   name = "";
   visible = true;
   opacity = 1;
   mode = "pass-through";
   clippingMask = false;
+  carried: CarriedXml | undefined = undefined;
+  unknownCompositeOp: string | undefined = undefined;
   children: ViewNode[] = [];
+  /** 这个组的直接子节点，连读不了的节点在内（先后 = 文件里的图层栈）。children = 其中这一版读得了的。 */
+  stackChildren: StackViewNode[] = [];
   constructor(id: number) { this.id = id; }
 }
 
 export type ViewNode = ViewLeaf | ViewGroup;
+
+/** 读不了的节点的 view（ORA 4 工单第 2 刀）：只有身份和带着的东西。不在 layers / children 里——那两个只放这一版读得了的图层和组，
+ *  合成、画笔、导出图都走它们，所以读不了的节点不参与合成、不能画。要看整个图层栈（图层面板、位置的计算）走 stackNodes / stackChildren。 */
+export class ViewUnreadable {
+  readonly isUnreadable = true as const;
+  readonly id: number;
+  readonly guid: string;
+  readonly unreadable: UnreadableStackNode;
+  constructor(id: number, guid: string, unreadable: UnreadableStackNode) { this.id = id; this.guid = guid; this.unreadable = unreadable; }
+}
+export type StackViewNode = ViewNode | ViewUnreadable;
+export const isViewUnreadable = (n: StackViewNode): n is ViewUnreadable => "isUnreadable" in n;
 
 // ---- 树工具（view 节点版；doc.ts eachLeaf/flattenLeaves/findNodeById/countLeaves 的后继）----
 export function eachViewLeaf(nodes: readonly ViewNode[], fn: (leaf: ViewLeaf) => void): void {
@@ -192,6 +215,7 @@ export function countViewLeaves(nodes: readonly ViewNode[]): number {
 export class PaintingView {
   private _wp: PaintingWorkpiece;
   private _nodes: ViewNode[] = [];
+  private _stackNodes: StackViewNode[] = [];
   private _leafCache = new Map<number, ViewLeaf>();
   private _lastRoot: unknown = null;
   // 内存预算档（board 按 GL 配额配）。
@@ -213,17 +237,23 @@ export class PaintingView {
     if (json === this._lastRoot) return;
     this._lastRoot = json;
     const alive = new Set<number>();
-    const build = (ns: readonly TreeNode[]): ViewNode[] => ns.map((n): ViewNode => {
+    const readable = (ns: readonly StackViewNode[]): ViewNode[] => ns.filter((n): n is ViewNode => !isViewUnreadable(n));
+    const build = (ns: readonly TreeNode[]): StackViewNode[] => ns.map((n): StackViewNode => {
+      if (isUnreadableNode(n)) return new ViewUnreadable(n.id, n.guid, n.unreadable);
       if (isGroupNode(n)) {
         const g = new ViewGroup(n.id);
+        g.guid = n.guid;
         g.name = n.name; g.visible = n.visible; g.opacity = n.opacity; g.mode = n.mode;
         g.clippingMask = n.clippingMask;
-        g.children = build(n.children);
+        g.carried = n.carried; g.unknownCompositeOp = n.unknownCompositeOp;
+        g.stackChildren = build(n.children);
+        g.children = readable(g.stackChildren);
         return g;
       }
       return this._syncLeaf(n, json.width, json.height, alive);
     });
-    this._nodes = build(json.nodes);
+    this._stackNodes = build(json.nodes);
+    this._nodes = readable(this._stackNodes);
     for (const id of [...this._leafCache.keys()]) {
       if (!alive.has(id)) this._leafCache.delete(id);
     }
@@ -231,8 +261,10 @@ export class PaintingView {
   private _syncLeaf(n: TreeLeaf, docW: number, docH: number, alive: Set<number>): ViewLeaf {
     let leaf = this._leafCache.get(n.id);
     if (!leaf) { leaf = new ViewLeaf(this._wp.layerTiles, n.id); this._leafCache.set(n.id, leaf); }
+    leaf.guid = n.guid;
     leaf.name = n.name; leaf.visible = n.visible; leaf.opacity = n.opacity; leaf.mode = n.mode;
     leaf.clippingMask = n.clippingMask; leaf.lockAlpha = n.lockAlpha;
+    leaf.carried = n.carried; leaf.unknownCompositeOp = n.unknownCompositeOp;
     leaf._pixelsRef = n.pixelsRef;
     leaf.docW = docW; leaf.docH = docH;
     alive.add(n.id);
@@ -244,7 +276,19 @@ export class PaintingView {
   get height(): number { return this._tree.view().height; }
   get activeId(): number | null { return this._tree.view().activeId; }
   get referenceLayerId(): number | null { return this._tree.view().referenceLayerId; }
+  // stack.xml 里文件一级带着的（导出 .ora 的那条路把这个端口直接交给编码器）。
+  get xres(): string | undefined { return this._tree.view().xres; }
+  get yres(): string | undefined { return this._tree.view().yres; }
+  get stackXmlCarried(): StackXmlCarried | undefined { return this._tree.view().stackXmlCarried; }
+  /** 这幅画的背景（一个颜色、一个眼睛）。合成、显示、编码器从这里拿；改走 LayersFace.setBackgroundColor / setBackgroundVisible。 */
+  get background(): PaintingBackground { return this._wp.background.view(); }
+  /** 这一版读得了的图层和组（合成、画笔、导出图走这里）。读不了的节点不在里面。 */
   get layers(): ViewNode[] { this._sync(); return this._nodes; }
+  /** 整个图层栈，连读不了的节点在内（图层面板、同级位置的计算走这里）。 */
+  get stackNodes(): StackViewNode[] { this._sync(); return this._stackNodes; }
+
+  /** 编码器读口（冻结快照，连读不了的节点、带着的东西在内）：导出 .ora 走这里，不直接拿 layers（layers 里没有读不了的节点）。 */
+  exportData(): PaintingData { return this._wp.exportData(); }
 
   get activeLayer(): ViewNode | null { return findViewNodeById(this.layers, this.activeId); }
   findLayer(id: number): ViewNode | null { return findViewNodeById(this.layers, id); }
@@ -254,31 +298,23 @@ export class PaintingView {
     return flattenViewLeaves(this.layers).findIndex((l) => l.id === this.activeId);
   }
 
-  /** 节点同级位置（面板按钮态用）。 */
-  locateNode(id: number): { parentId: number | null; index: number } | null {
-    const walk = (ns: readonly ViewNode[], parent: ViewGroup | null): { parentId: number | null; index: number } | null => {
+  /** 节点同级位置（面板按钮态用）。index 和 siblings 都是整个图层栈里的（连读不了的节点在内，和 LayerTree 的 verb 用的是同一套位置）。 */
+  locateNode(id: number): { parentId: number | null; index: number; siblings: readonly StackViewNode[] } | null {
+    const walk = (ns: readonly StackViewNode[], parent: ViewGroup | null): { parentId: number | null; index: number; siblings: readonly StackViewNode[] } | null => {
       for (let i = 0; i < ns.length; i++) {
         const n = ns[i];
-        if (n.id === id) return { parentId: parent ? parent.id : null, index: i };
-        if (n.isGroup) { const r = walk(n.children, n); if (r) return r; }
+        if (n.id === id) return { parentId: parent ? parent.id : null, index: i, siblings: ns };
+        if (!isViewUnreadable(n) && n.isGroup) { const r = walk(n.stackChildren, n); if (r) return r; }
       }
       return null;
     };
-    return walk(this.layers, null);
+    return walk(this.stackNodes, null);
   }
   canMoveLayer(id: number, toward: number): boolean {
-    const find = (ns: readonly ViewNode[]): { arr: readonly ViewNode[]; i: number } | null => {
-      for (let i = 0; i < ns.length; i++) {
-        const n = ns[i];
-        if (n.id === id) return { arr: ns, i };
-        if (n.isGroup) { const r = find(n.children); if (r) return r; }
-      }
-      return null;
-    };
-    const loc = find(this.layers);
-    if (!loc) return false;
-    const j = loc.i + toward;
-    return j >= 0 && j < loc.arr.length;
+    const loc = this.locateNode(id);
+    if (!loc || isViewUnreadable(loc.siblings[loc.index])) return false;   // 读不了的节点自己不挪
+    const j = loc.index + toward;
+    return j >= 0 && j < loc.siblings.length;
   }
 
   /** 「能否在当前 active 写像素」单谓词（语义沿旧 PaintDoc.activeEditableLeaf）。 */

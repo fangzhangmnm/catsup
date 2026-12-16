@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1063" viewBox="0 0 1560 1063" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
 <rect width="1560" height="1063" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 画画内核的口子</text>
-<text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">画画内核是一个黑盒。三维只说要什么，不看里面。as-of 2026-12-15，三维里的拷贝 = 画画仓 v0.14.96。</text>
+<text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">画画内核是一个黑盒。三维只说要什么，不看里面。as-of 2026-12-15，三维里的拷贝 = 画画仓 v0.15.0。</text>
 <rect x="24.0" y="88.0" width="492.0" height="103.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="36.0" y="110.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维这边：只有一个文件叫它</text>
 <text x="36.0" y="130.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/paint-blob/painting.ts（画的包装）</text>

@@ -8,6 +8,12 @@ const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts")
 const { SoftGl2Port } = await import("../src/backend/soft-gl2-port.ts");
 const { GlRoom, poolCapacityForBudget } = await import("../src/backend/gl/gl-room.ts");
 const { RasterService } = await import("../src/backend/gl/raster-service.ts");
+const { setGuidSource, countingGuidSource } = await import("../src/common/guid.ts");
+
+// 2026-12-15（ORA 4 工单第 3 刀）：id 是内存里的句柄，同一份文件再开一次可以不一样；比两代的投影时把 id 拿掉，身份看 guid。
+const noIds = (ns) => ns.map(({ id: _id, children, ...rest }) => ({ ...rest, ...(children ? { children: noIds(children) } : {}) }));
+const guidOfId = (be, id) => { const f = (ns) => { for (const n of ns) { if (n.id === id) return n.guid; if (n.children) { const r = f(n.children); if (r) return r; } } return null; }; return f(be.layerTree()); };
+const docInfoByGuid = (be) => { const d = be.docInfo(); return { ...d, activeId: guidOfId(be, d.activeId), referenceLayerId: d.referenceLayerId == null ? null : guidOfId(be, d.referenceLayerId) }; };
 
 const bytesEq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
@@ -70,14 +76,14 @@ function buildRichPainting() {
 describe("full · 全量画作 round-trip（决定论 encode）", () => {
   it("encodeOra → open → encodeOra 逐字节；两代 exportImage 逐字节；层树/docInfo 投影相同", async () => {
     const be1 = buildRichPainting();
-    const ora1 = await be1.encodeOra();
+    const ora1 = await be1.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(ora1.length > 10000, `全量画作有分量（${ora1.length} 字节）`);
     const { backend: be2, sidecar } = await WeebPaintBackend.open(ora1, mkInject());
     eq(sidecar.wroteWith, "v0.0.0-full", "wrote-with 戳 round-trip");
-    const ora2 = await be2.encodeOra();
+    const ora2 = await be2.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(bytesEq(ora1, ora2), "encodeOra 两代逐字节相同（1980 epoch zip + 决定论全链）");
-    eq(JSON.stringify(be2.layerTree()), JSON.stringify(be1.layerTree()), "层树投影相同（嵌套组/属性全谱）");
-    eq(JSON.stringify(be2.docInfo()), JSON.stringify(be1.docInfo()), "docInfo 相同（bg 字段已全量删除——ORA 对齐拍板）");
+    eq(JSON.stringify(noIds(be2.layerTree())), JSON.stringify(noIds(be1.layerTree())), "层树投影相同（嵌套组/属性全谱；每个节点的 GUID 相同）");
+    eq(JSON.stringify(docInfoByGuid(be2)), JSON.stringify(docInfoByGuid(be1)), "docInfo 相同（当前图层、参考图层按 GUID 比；bg 字段已全量删除——ORA 对齐拍板）");
     const png1 = await be1.exportImage("png");
     const png2 = await be2.exportImage("png");
     assert(bytesEq(png1, png2), "两代 exportImage 合成逐字节相同（SoftGl2 软合成域）");
@@ -85,8 +91,12 @@ describe("full · 全量画作 round-trip（决定论 encode）", () => {
   });
 
   it("同一构建脚本两次 → ora 逐字节相同（构建路径决定论，ADR-0009 全链）", async () => {
-    const a = buildRichPainting(), b = buildRichPainting();
-    const oa = await a.encodeOra(), ob = await b.encodeOra();
+    // 新建的节点各发一个随机的 GUID，所以同一个脚本两次建出来的画 GUID 不一样、字节不一样；这一条钉的是除了 GUID 之外的全链，
+    //   两次都注入按先后数数的 GUID 来源（要逐字节重现一份画的调用方同样这么做）。
+    let a, b;
+    try { setGuidSource(countingGuidSource(1)); a = buildRichPainting(); setGuidSource(countingGuidSource(1)); b = buildRichPainting(); }
+    finally { setGuidSource(null); }
+    const oa = await a.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" }), ob = await b.encodeOra({ whenNoMergedImage: "write-transparent-placeholder" });
     assert(bytesEq(oa, ob), "同脚本 → 同字节");
     a.dispose(); b.dispose();
   });
