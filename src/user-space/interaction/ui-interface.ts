@@ -33,6 +33,7 @@
 //   ListRow.drawer（清单的一行下面的抽屉：几格字段，图层页的不透明度；改一格 = set(LIST_GROUP, 那一格的 key, 值)；绘制工单第 33 刀之后，2026-12-14；
 //     同一天先做过 ListDisplay.fields = 页头下面的字段，user：「不透明度之类的东西能不能是点开图层之后的抽屉」，换成了这个）。
 import type { FieldDef, OptionValue, Swatch } from "../../controller/tool-options.ts";
+import type { PartPath } from "../../controller/field-parts.ts";
 
 /** 字段：配置组 + 键 + 值，带声明（种类、名字、取值或范围、单位、图标；声明 = 工具选项的三种加文字）。工具仪表盘、马后炮、物件设置窗口、视图设置四处用的是这一个类型。
  *  group = 配置里的组（用户配置字段），或者保留的名字（LAST_STEP_EDIT_GROUP、DIALOG_GROUP、OBJECT_GROUP、VIEW_SETTINGS_GROUP、AXIS_EDIT_GROUP、DISCLOSURE_GROUP、LIST_GROUP：不进配置）。
@@ -429,20 +430,27 @@ export interface InteractionSection {
  *  往外 = display.colorPanel（窗没开 = null）：field = 现在指着的那个字段（它这一刻的值就是色轮上的颜色）；没有可以指的 = null（色轮灰着）。
  *  往回：人在色轮上改了颜色 = set(那个字段的 group, key, "#rrggbb")，和在别处改这一格是同一条路；
  *  点了一格颜色的色块 = set(COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, colorTarget(那一格的 group, key)) = 取色面板指着这一格、开窗；开关这扇窗 = act(COLOR_WINDOW)。
+ *  指着值里的一部分（色带的一个色标的颜色；UI 预制件工单第 3 刀）：colorTarget 多给一段路径；往外 field = 那一格整个、part = 那一部分的路径、名字、颜色。
+ *  写回 = set(那个字段的 group, key, 换过这一部分的整个值)，换 = src/controller/field-parts.ts 的 withPart。
+ *  那一格里点着的换了 = set(COLOR_PANEL_GROUP, COLOR_PANEL_FOLLOW_KEY, colorTarget(…))：不开窗，本来就指着那一格的才跟过去；路径 null = 一个都没点着。
  *  指着谁、指着的那一格不在了怎么办都在交互那一侧（color-panel.ts）；界面只画、原样交回。COLOR_PANEL_GROUP 是保留的名字，不是配置里的组。 */
 export const COLOR_WINDOW = "window.color";
 export const COLOR_PANEL_GROUP = "colorPanel";
 export const COLOR_PANEL_TARGET_KEY = "target";
-/** 「哪个字段」拼成 set 的值；交互内核用 colorTargetOf 拆，别处不拼字。 */
-export const colorTarget = (group: string, key: string): string => JSON.stringify([group, key]);
+export const COLOR_PANEL_FOLLOW_KEY = "follow";
+/** 「哪个字段」（和它值里的哪一部分；空 = 整个值，null = 没有点着的）拼成 set 的值；交互内核用 colorTargetOf 拆，别处不拼字。 */
+export const colorTarget = (group: string, key: string, path: PartPath | null = []): string => JSON.stringify([group, key, path]);
+const isPath = (v: unknown): v is PartPath | null => v === null || (Array.isArray(v) && v.every((x) => typeof x === "string" || (Number.isInteger(x) && (x as number) >= 0)));
 /** set 的值拆回「哪个字段」；不是 colorTarget 拼的 = null。 */
-export function colorTargetOf(value: unknown): { readonly group: string; readonly key: string } | null {
+export function colorTargetOf(value: unknown): { readonly group: string; readonly key: string; readonly path: PartPath | null } | null {
   if (typeof value !== "string") return null;
-  try { const v: unknown = JSON.parse(value); return Array.isArray(v) && v.length === 2 && typeof v[0] === "string" && typeof v[1] === "string" ? { group: v[0], key: v[1] } : null; } catch { return null; }
+  try { const v: unknown = JSON.parse(value); return Array.isArray(v) && v.length === 3 && typeof v[0] === "string" && typeof v[1] === "string" && isPath(v[2]) ? { group: v[0], key: v[1], path: v[2] } : null; } catch { return null; }
 }
 export interface ColorPanelDisplay {
-  /** 现在指着的字段（声明是颜色的）；没有可以指的 = null。 */
+  /** 现在指着的字段（声明是颜色的，或者值里有一部分是颜色的）；没有可以指的 = null。 */
   readonly field: InteractionField | null;
+  /** 指着的是 field 的值里的一部分；指着整个值 = null。value = 那一部分现在的颜色。 */
+  readonly part: { readonly path: PartPath; readonly label: string; readonly value: string } | null;
 }
 /** 视图设置里一节的折 / 开：act(VIEW_SETTINGS_FOLD + 那一节的 id)。 */
 export const VIEW_SETTINGS_FOLD = "view.fold:";

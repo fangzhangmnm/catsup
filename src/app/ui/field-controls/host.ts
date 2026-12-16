@@ -5,6 +5,7 @@
 //   ② 手还没松的那几下，一帧最多交一次；定了的那一下当场交。
 //   ③ 只读、空心的样子（.read-only、.once）；只读时点和键到不了里面。容器说了 marks: false = 这个容器不画这两样。
 //   ④ 一轮画完 sweep()：这一轮没要过的收掉。
+//   ⑥ 「点着的那一部分换了」（editPart 的 follow）等这一下的值交出去再说：拖着色标越过邻居时，路径里的号说的是新的值。
 //   ⑤ 交过「手还没松」的，一定再交一次「定了」（值和上一次一样也交；这一格半路被收掉也交）。交完等两帧照外面的值再画一次：
 //      拖到一半按了 Esc，外面的值已经回到拖之前，手上那一块还画着拖到的地方。
 // 2026-12-16 Claude Opus 5.5（第 2 刀）：「手还没松」经容器一路交到交互接口的 set。
@@ -17,7 +18,8 @@ export interface FieldHostDeps {
   /** 一格用哪一块预制块（预制块表的 controlFor）。 */
   control(def: FieldDef, choice?: ControlOverride): { readonly control: FieldControl; readonly choice: ControlChoice };
   set(f: HostField, value: OptionValue, changing: boolean): void;
-  editPart(f: HostField, path: readonly (string | number)[]): void;
+  /** follow = 不开取色面板，本来就指着这一格的才跟过去；path = null 只和它一起来（合同 editPart）。 */
+  editPart(f: HostField, path: readonly (string | number)[] | null, follow: boolean): void;
   /** false = 不画只读、空心。 */
   readonly marks?: boolean;
 }
@@ -33,7 +35,7 @@ export interface FieldHost {
   clear(): void;
 }
 
-interface Cell { readonly id: string; f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; /** 交过「手还没松」、还没交「定了」。 */ changing: boolean; readOnly: boolean }
+interface Cell { readonly id: string; f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; /** 交过「手还没松」、还没交「定了」。 */ changing: boolean; readOnly: boolean; /** 还没说出去的 follow。 */ follow: { readonly path: readonly (string | number)[] | null } | null }
 const BLOCKED = ["click", "pointerdown", "mousedown", "keydown"] as const;
 
 export function createFieldHost(deps: FieldHostDeps): FieldHost {
@@ -45,7 +47,8 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
     c.sent = value; c.changing = changing; deps.set(c.f, value, changing);
     if (closing) requestAnimationFrame(() => requestAnimationFrame(() => { if (cells.get(c.id) === c && !c.changing) paint(c); }));
   };
-  const flush = (c: Cell): void => { if (c.frame) cancelAnimationFrame(c.frame); c.frame = 0; const v = c.waiting; c.waiting = undefined; if (v !== undefined) send(c, v, true); };
+  const flush = (c: Cell): void => { if (c.frame) cancelAnimationFrame(c.frame); c.frame = 0; const v = c.waiting; c.waiting = undefined; if (v !== undefined) send(c, v, true); tellFollow(c); };
+  const tellFollow = (c: Cell): void => { const w = c.follow; if (!w || c.frame || cells.get(c.id) !== c) return; c.follow = null; deps.editPart(c.f, w.path, true); };
   const paint = (c: Cell): void => {
     c.mounted.update(c.f.def as never, c.f.value, { label: c.f.def.label, readOnly: c.readOnly, once: marks && !!c.f.once, choice: c.choice });
     if (!marks) return;
@@ -59,15 +62,18 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
     }
   };
   const mount = (id: string, f: HostField, control: FieldControl, choice: ControlChoice): Cell => {
-    const c: Cell = { id, f, control, choice, used: true, sent: f.value, frame: 0, waiting: undefined, changing: false, readOnly: false,
+    const c: Cell = { id, f, control, choice, used: true, sent: f.value, frame: 0, waiting: undefined, changing: false, readOnly: false, follow: null,
       mounted: control.mount({
         emit: (value, changing) => {
           if (c.readOnly) return;
-          if (!changing) { if (c.frame) cancelAnimationFrame(c.frame); c.frame = 0; c.waiting = undefined; send(c, value, false); return; }
+          if (!changing) { if (c.frame) cancelAnimationFrame(c.frame); c.frame = 0; c.waiting = undefined; send(c, value, false); queueMicrotask(() => tellFollow(c)); return; }
           c.waiting = value;
           if (!c.frame) c.frame = requestAnimationFrame(() => { c.frame = 0; flush(c); });
         },
-        editPart: (path) => { if (!c.readOnly) deps.editPart(c.f, path); },
+        editPart: (path: readonly (string | number)[] | null, follow = false) => {
+          if (follow) { c.follow = { path }; queueMicrotask(() => tellFollow(c)); }   // 编辑器先说「点着的换了」、再交值：等它这一下做完
+          else if (!c.readOnly) deps.editPart(c.f, path, false);
+        },
       }) };
     // 只读：点、按键都到不了里面的控件（样子归样式表的 .read-only）
     for (const t of BLOCKED) c.mounted.el.addEventListener(t, (e) => { if (c.readOnly) { e.stopPropagation(); e.preventDefault(); } }, true);

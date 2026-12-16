@@ -16,7 +16,8 @@ export interface FieldHostDeps {
         readonly choice: ControlChoice;
     };
     set(f: HostField, value: OptionValue, changing: boolean): void;
-    editPart(f: HostField, path: readonly (string | number)[]): void;
+    /** follow = 不开取色面板，本来就指着这一格的才跟过去；path = null 只和它一起来（合同 editPart）。 */
+    editPart(f: HostField, path: readonly (string | number)[] | null, follow: boolean): void;
     /** false = 不画只读、空心。 */
     readonly marks?: boolean;
 }

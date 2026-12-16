@@ -13,9 +13,13 @@ export declare function curveEditor(o: {
     readonly accent?: string;
     changed(changing: boolean): void;
 }): EditorCell;
-/** 色带：色带条、色标、插值和色彩空间。 */
+/** 色带：色带条、色标、插值和色彩空间。一开始点着头一个色标；点着的换了（人点的、加了、删了、拖过了邻居、外面换的值里没有那个号了）= 叫 onSelect。 */
+export interface RampCell extends EditorCell {
+    selected(): number;
+}
 export declare function rampEditor(o: {
     readonly label: string;
     readonly value: string;
     changed(changing: boolean): void;
-}): EditorCell;
+    onSelect(): void;
+}): RampCell;

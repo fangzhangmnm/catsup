@@ -74,7 +74,6 @@ import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openFieldDrag, type FieldStepSaid } from "./field-drag.ts";
-import { rampKeyOfStopColor, stopColorKey, stopColorOf, withStopColor } from "../../controller/curve-ramp-values.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
 import { openPaintLayersList } from "./lists/paint-layers.ts";
@@ -89,7 +88,7 @@ import { paintSections } from "./object-sections/paint.ts";
 import { openModeBar, toolOnEntering } from "./mode-bar.ts";
 import { PAINT_ERASER, PAINT_PEN, PAINT_TOGGLE_ERASER } from "../tools/paint/brush.ts";
 import { PAINT_SIZE_BIGGER, PAINT_SIZE_SMALLER } from "../../controller/keymap.ts";
-import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, LIST_PAGES, PAINT_LAYERS_LIST, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
+import { COLOR_PANEL_FOLLOW_KEY, COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, LIST_PAGES, PAINT_LAYERS_LIST, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
 export interface InteractionKernel {
@@ -570,7 +569,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (d.lastStepEdit) out.push(...d.lastStepEdit.bar, ...d.lastStepEdit.more);
     sections(d.dialog?.sections); sections(d.object?.sections); sections(d.viewSettings.window?.sections);
     for (const l of Object.values(d.lists)) for (const r of l?.rows ?? []) if (r.drawer) out.push(...r.drawer);   // 大纲窗的行的抽屉里的字段（图层页背景那一行的颜色；绘制工单第 61 刀）
-    for (const f of [...out]) if (f.def.kind === "ramp") { const c = stopColorOf(f.value); if (c !== null) out.push({ group: f.group, key: stopColorKey(f.key), def: { kind: "color", label: "色标颜色", def: c, scope: "session" }, value: c }); }   // 一条色带点着的那个色标的颜色也是一格（写回 = set 的开头）
     return out;
   };
   const compute = (): InteractionDisplay => {
@@ -613,7 +611,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       mode: modeBar.mode(),
       layerPath: layerPathBar.display(),
     };
-    // 弹窗开着：别的字段都改不了，取色面板只在指着弹窗里的一格时开着（绘制工单第 76 刀，色带的色标）；人开没开着它照旧记着
+    // 弹窗开着：别的字段都改不了，取色面板只在指着弹窗里的一格时开着（绘制工单第 76 刀）；人开没开着它照旧记着
     if (shown.dialog) { const c = colorPanel.display(() => shownFields(shown).filter((x) => x.group === DIALOG_GROUP), () => []); return { ...shown, colorPanel: c?.field ? c : null }; }
     return { ...shown, colorPanel: colorPanel.display(() => shownFields(shown), () => { const t = shown.toolConfig; return t ? [...t.quick, ...t.bar, ...t.more] : []; }) };   // 取色面板最后算：它指着的是上面这几栏里露着的一格
   };
@@ -653,7 +651,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 一格字段写到哪：照配置组分给各家。 */
   const setField = (group: string, key: string, value: OptionValue): void => {
     if (group === DIALOG_GROUP) { dialog.change(key, value); stale = true; return; }   // 弹窗的参数：回到记号、换参数重跑（不进配置）
-    if (group === COLOR_PANEL_GROUP) { const t = key === COLOR_PANEL_TARGET_KEY ? colorTargetOf(value) : null; if (t) { colorPanel.point(t.group, t.key); stale = true; } return; }   // 点了一格颜色的色块：取色面板指着它（视图态，不进配置；弹窗开着时也收）
+    if (group === COLOR_PANEL_GROUP) { const t = key === COLOR_PANEL_TARGET_KEY ? colorTargetOf(value) : null; if (t?.path) { colorPanel.point(t.group, t.key, t.path); stale = true; } return; }   // 点了一格颜色的色块：取色面板指着它（视图态，不进配置；弹窗开着时也收）
     if (heldByDialog()) return;
     if (group === LAST_STEP_EDIT_GROUP) { const said = lastStep.change(key, value); if (said !== null) say(said); stale = true; return; }   // 马后炮：不进配置
     if (group === OBJECT_GROUP) { objectWindow.set(key, value); stale = true; return; }
@@ -678,9 +676,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     set(group, key, value: OptionValue, changing = false) {
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) { if (changing === false) return; throw new Error("InteractionKernel: closed"); }   // 关了之后补交的「定了」：没有要收的
-      const rampKey = rampKeyOfStopColor(key);   // 点着的那个色标的颜色：写进那条色带里，再照那一格自己的路走
-      if (rampKey !== null) { pull(); const f = shownFields(display).find((x) => x.group === group && x.key === rampKey && x.def.kind === "ramp"), next = f ? withStopColor(f.value, value) : null; if (next !== null) ui.set(group, rampKey, next, changing); return; }
       if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置；窗自己钳位置也走这里，不打断拖着的那一格
+      if (group === COLOR_PANEL_GROUP && key === COLOR_PANEL_FOLLOW_KEY) { const t = colorTargetOf(value); if (t) { colorPanel.follow(t.group, t.key, t.path); stale = true; } return; }   // 取色面板指着的那一格里点着的换了：拖着那一格的时候也会来，不打断它
       stale = true;
       fieldDrag.set(group, key, changing, () => setField(group, key, value));   // 「手还没松」和「定了」在这里并成一步（field-drag.ts）
     },

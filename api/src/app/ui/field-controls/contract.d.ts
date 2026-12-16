@@ -21,8 +21,10 @@ export interface ControlState {
 export interface FieldControlHost {
     /** 交值。changing = 手还没松（拖着、按着方向键）；false = 这一下定了。宿主管「手没松时一帧最多交一次」。 */
     emit(value: OptionValue, changing: boolean): void;
-    /** 请宿主用另一块预制块改这个值里的一部分。path 照值的 JSON 结构；空 = 整个值（色块：请宿主开取色面板指着这一格）。 */
-    editPart(path: readonly (string | number)[]): void;
+    /** 请宿主用另一块预制块改这个值里的一部分。path 照值的 JSON 结构（读写 = src/controller/field-parts.ts）；空 = 整个值（色块：请宿主开取色面板指着这一格）。
+     *  follow = 不开：这一块里点着的那一部分换了（null = 一个都没点着），取色面板本来就指着这一格的话跟过去，不然什么都不变。什么时候说都行，宿主保证排在已经交出去的值后面。 */
+    editPart(path: readonly (string | number)[], follow?: false): void;
+    editPart(path: readonly (string | number)[] | null, follow: true): void;
 }
 export interface MountedControl<D extends FieldDef = FieldDef> {
     readonly el: HTMLElement;

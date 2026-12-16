@@ -26,8 +26,8 @@ export interface FieldStripInput {
 export interface FieldStripCallbacks {
     /** changing = 手还没松。 */
     onChange(f: StripField, value: OptionValue, changing: boolean): void;
-    /** 点了一格颜色的色块（宿主去开取色面板、让它指着这一格）。不给 = 色块点不动。 */
-    onPickColor?(f: StripField): void;
+    /** 请宿主开取色面板指着这一格（path = 值里的哪一部分，空 = 整个值）；follow、path = null 照预制块的合同（field-controls/contract.ts 的 editPart）。不给 = 色块点不动。 */
+    onPickColor?(f: StripField, path: readonly (string | number)[] | null, follow: boolean): void;
     /** 点了「…」：要展开 = true。 */
     onToggle(open: boolean): void;
     /** 有这个 = 条的最右边画一个关掉的钮。 */

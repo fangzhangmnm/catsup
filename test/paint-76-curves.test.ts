@@ -15,9 +15,10 @@ import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { ACTIVE_PATH, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
-import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, HIERARCHY_LIST, HIERARCHY_WINDOW, MODE_ITEM, PAINT_LAYERS_LIST, colorTarget } from "../src/user-space/interaction/ui-interface.ts";
+import { COLOR_PANEL_FOLLOW_KEY, COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, HIERARCHY_LIST, HIERARCHY_WINDOW, MODE_ITEM, PAINT_LAYERS_LIST, colorTarget } from "../src/user-space/interaction/ui-interface.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
-import { GRAY_RAMP, IDENTITY_CURVE, readCurve, readRamp, stopColorKey, withStopColor, writeCurve, writeRamp } from "../src/controller/curve-ramp-values.ts";
+import { GRAY_RAMP, IDENTITY_CURVE, readCurve, readRamp, writeCurve } from "../src/controller/curve-ramp-values.ts";
+import { partOf, withPart } from "../src/controller/field-parts.ts";
 import { coerceOption } from "../src/controller/tool-options.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -47,7 +48,8 @@ const mapped = (px: Px, f: (r: number, g: number, b: number) => readonly number[
 const same = (a: Px, b: Px, what: string): void => { eq(a.length, b.length); let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; eq(n, 0, what); };
 const rampOf = (text: string): ColorRamp => { const r = readRamp(text)!; return { stops: r.stops.map((s) => ({ t: s.t, rgba: hexToRgba8(s.color)! })), interp: r.interp as ColorRamp["interp"], space: r.space as ColorRamp["space"] }; };
 const throughRamp = (px: Px, r: ColorRamp): Px => { const lut = bakeRampLut(r); return mapped(px, (R, G, B) => { const l = 4 * Math.round(0.2126 * R + 0.7152 * G + 0.0722 * B); return [lut[l]!, lut[l + 1]!, lut[l + 2]!]; }); };
-const valueOf = (c: AnimCurve, selected = -1): string => writeCurve({ keys: c.keys, selected });
+const valueOf = (c: AnimCurve): string => writeCurve({ keys: c.keys });
+const stopPath = (i: number) => ["stops", i, "color"];
 
 describe("绘制工单第 76 刀：曲线、渐变映射", () => {
   it("曲线：先过 rgb 那一条，再过各自通道那一条；一条 = 一步；和编辑器画的是同一条曲线", () => {
@@ -80,14 +82,15 @@ describe("绘制工单第 76 刀：曲线、渐变映射", () => {
     refused({ name: "paint.gradient_map", args: { ...at, stops: [{ t: 0.5, color: [0, 0, 0] }], color_space: "hsv" } }, "rampNotRight");
     same(s.pixels(), before, "一个字节都没写");
   });
-  it("值的写法：读写来回一样，样子不对 = 不收；换点着的色标的颜色", () => {
+  it("值的写法：读写来回一样，样子不对 = 不收；换一个色标的颜色", () => {
     eq(valueOf(makeCurve([{ t: 0, v: 0 }, { t: 1, v: 1 }])), IDENTITY_CURVE, "不变的曲线 = 零件库的那一条");
     const def = { kind: "curve", label: "", def: IDENTITY_CURVE, scope: "session" } as const, ramp = { kind: "ramp", label: "", def: GRAY_RAMP, scope: "session" } as const;
     eq(coerceOption(def, IDENTITY_CURVE), IDENTITY_CURVE); eq(coerceOption(ramp, GRAY_RAMP), GRAY_RAMP);
-    for (const bad of ["", "{}", "null", GRAY_RAMP, IDENTITY_CURVE.replace('"selected":-1', '"selected":2'), IDENTITY_CURVE.replace("clampedAuto", "x")]) eq(coerceOption(def, bad), undefined, bad);
+    for (const bad of ["", "{}", "null", GRAY_RAMP, IDENTITY_CURVE.replace("clampedAuto", "x")]) eq(coerceOption(def, bad), undefined, bad);
     for (const bad of ["", "[]", IDENTITY_CURVE, GRAY_RAMP.replace("#000000", "#000")]) eq(coerceOption(ramp, bad), undefined, bad);
-    eq(readRamp(withStopColor(GRAY_RAMP, "#AABBCC")!)!.stops.map((x) => x.color).join(), "#aabbcc,#ffffff");
-    eq(withStopColor(writeRamp({ ...readRamp(GRAY_RAMP)!, selected: -1 }), "#aabbcc"), null, "没点着 = 没有可换的"); eq(withStopColor(GRAY_RAMP, "red"), null);
+    eq(readRamp(withPart(ramp, GRAY_RAMP, stopPath(0), "#AABBCC")!)!.stops.map((x) => x.color).join(), "#aabbcc,#ffffff");
+    eq(withPart(ramp, GRAY_RAMP, stopPath(2), "#aabbcc"), null, "没有这个号"); eq(withPart(ramp, GRAY_RAMP, stopPath(0), "red"), null); eq(withPart(ramp, GRAY_RAMP, ["interp"], "#aabbcc"), null);
+    eq(partOf(ramp, GRAY_RAMP, stopPath(1))?.value, "#ffffff"); eq(partOf(def, IDENTITY_CURVE, ["keys", 0, "v"]), null, "曲线没有可以单独改的一部分");
   });
   it("两扇弹窗：露选着的那个通道、别的通道照旧算数；取色面板只在指着弹窗里的色标时开着、改的就是它", () => {
     const s = scene(), wb = openWorkbench(WORKBENCH_KEYS), cam = new OrbitCamera(), before = s.pixels();
@@ -104,20 +107,22 @@ describe("绘制工单第 76 刀：曲线、渐变映射", () => {
     open("曲线"); eq(keys(), "channel,rgb"); same(s.pixels(), before, "开了还没变"); eq(k.ui.display.colorPanel, null, "弹窗里没有颜色 = 先收起");
     const up = makeCurve([{ t: 0, v: 0.5 }, { t: 1, v: 1 }]), down = makeCurve([{ t: 0, v: 0 }, { t: 0.5, v: 0.1, inTan: 2, outTan: 2, inMode: "free", outMode: "free", inWeight: 0.6, outWeight: 0.2 } as Keyframe, { t: 1, v: 1 }]);
     k.ui.set(DIALOG_GROUP, "rgb", valueOf(up)); k.ui.set(DIALOG_GROUP, "channel", "blue"); eq(keys(), "channel,blue");
-    k.ui.set(DIALOG_GROUP, "blue", valueOf(down, 1));
+    k.ui.set(DIALOG_GROUP, "blue", valueOf(down));
     const a = bakeCurveLut8(up), b = bakeCurveLut8(down), want = mapped(before, (R, G, B) => [a[R]!, a[G]!, b[a[B]!]!]);
     same(s.pixels(), want, "两条都算"); k.ui.act(DIALOG_CONFIRM); same(s.pixels(), want, "确定"); assert(k.ui.display.colorPanel, "弹窗关了，取色面板回来");
     s.d.undo(); same(s.pixels(), before, "一步");
 
     open("渐变映射"); eq(k.ui.display.colorPanel, null);
-    k.ui.set(COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, colorTarget(DIALOG_GROUP, stopColorKey("ramp")));
-    const f = k.ui.display.colorPanel!.field!; eq(f.value, "#000000");
-    k.ui.set(f.group, f.key, "#402060"); k.ui.set(f.group, f.key, "#804020");
+    k.ui.set(COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, colorTarget(DIALOG_GROUP, "ramp", stopPath(0)));
+    const part = () => k.ui.display.colorPanel!.part!; eq(part().value, "#000000");
+    const pick = (hex: string): void => { const f = k.ui.display.colorPanel!.field!; k.ui.set(f.group, f.key, withPart(f.def, f.value, part().path, hex)!); };   // 取色面板的适配器做的
+    pick("#402060"); pick("#804020");
     const now = (): string => String(k.ui.display.dialog!.sections[0]!.fields[0]!.value);
-    eq(readRamp(now())!.stops[0]!.color, "#804020"); eq(k.ui.display.colorPanel!.field!.value, "#804020");
+    eq(readRamp(now())!.stops[0]!.color, "#804020"); eq(part().value, "#804020");
     same(s.pixels(), throughRamp(before, rampOf(now())), "照新颜色重算");
-    k.ui.set(DIALOG_GROUP, "ramp", writeRamp({ ...readRamp(now())!, selected: 1 })); eq(k.ui.display.colorPanel!.field!.value, "#ffffff", "换了色标，取色面板跟着");
-    k.ui.set(DIALOG_GROUP, "ramp", writeRamp({ ...readRamp(now())!, selected: -1 })); eq(k.ui.display.colorPanel, null, "没点着色标 = 没有可改的");
+    const follow = (i: number | null): void => k.ui.set(COLOR_PANEL_GROUP, COLOR_PANEL_FOLLOW_KEY, colorTarget(DIALOG_GROUP, "ramp", i === null ? null : stopPath(i)));
+    follow(1); eq(part().value, "#ffffff", "换了色标，取色面板跟着");
+    follow(null); eq(k.ui.display.colorPanel, null, "没点着色标 = 没有可改的");
     k.ui.act(DIALOG_CANCEL); same(s.pixels(), before, "取消像没做过");
     eq(readCurve(IDENTITY_CURVE)!.keys.length, 2);
   });

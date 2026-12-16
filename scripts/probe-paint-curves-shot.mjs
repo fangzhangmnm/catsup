@@ -1,4 +1,5 @@
 // scripts/probe-paint-curves-shot.mjs —— 无头走一遍图层行「…」里的曲线、渐变映射（绘制工单第 76 刀）：加点、拖点、拖把手、方向键、换通道、确定、撤销；点色标、取色面板改色标、拖色标、翻转、取消。
+// 2026-12-16 加（UI 预制件工单第 3 刀）：点别的色标、拖着越过邻居、删掉、取消再开，取色面板指着谁。
 // created 2026-12-15 by Claude Opus 5.5。用法：node scripts/probe-paint-curves-shot.mjs <输出文件夹>
 import { openShot } from "./shot-kit.mjs";
 const out = process.argv[2];
@@ -44,6 +45,15 @@ try {
   await page.locator(`${COL} .wbe-cw-input`).fill("#ff8040"); await page.keyboard.press("Enter"); await wait();
   check((await attr(`${RE} .wbe-re-stop.selected`, "data-rgba")) === "255,128,64,255", "取色面板跟着换到新的那一个");
   await drag(`${RE} .wbe-re-stop.selected`, 60, 0, "ramp-2-dragging.png"); check(Number(await attr(`${RE} .wbe-re-stop.selected`, "data-t")) > 0.6, "拖色标");
-  await page.click(`${RE} [data-act="flip"]`); await wait(); await shot("ramp-3-flipped.png");
+  const hex = () => page.locator(`${COL} .wbe-cw-input`).inputValue().then((v) => v.toLowerCase().replace("#", ""));
+  check((await hex()) === "ff8040", "拖完还指着它");
+  await page.locator(`${RE} .wbe-re-stop[data-i="2"]`).click(); await wait(); check((await hex()) === "ffffff", `点别的色标，取色面板跟着：${await hex()}`);
+  await page.locator(`${RE} .wbe-re-stop[data-i="0"]`).click(); await wait(); check((await hex()) === "402080", "再点回头一个");
+  await drag(`${RE} .wbe-re-stop.selected`, 225, 0); check((await attr(`${RE} .wbe-re-stop.selected`, "data-i")) !== "0" && (await hex()) === "402080", `拖着越过邻居：还是它（第 ${await attr(`${RE} .wbe-re-stop.selected`, "data-i")} 个，${await hex()}）`);
+  await page.locator(`${COL} .wbe-cw-input`).fill("#20a060"); await page.keyboard.press("Enter"); await wait(); check((await attr(`${RE} .wbe-re-stop.selected`, "data-rgba")) === "32,160,96,255", "改的还是它");
+  await page.click(`${RE} [data-act="flip"]`); await wait(); await shot("ramp-3-flipped.png"); check((await hex()) === "20a060", "翻转：还是它");
+  await page.click(`${RE} [data-act="del"]`); await wait(); check((await count(`${RE} .wbe-re-stop`)) === 2 && !(await page.locator(COL).isVisible()), "删了 = 没有点着的，取色面板收起");
+  check(await page.locator(`${DLG} .strip-color-swatch`).isDisabled(), "色块点不动"); await page.locator(`${RE} .wbe-re-stop[data-i="1"]`).click(); await wait(); check(await page.locator(COL).isVisible(), "又点着一个 = 回来");
+  await page.click('.dialog-actions [data-item="cancel"]'); await wait(400); await menu("渐变映射…"); check((await attr(`${RE} .wbe-re-stop.selected`, "data-i")) === "0" && (await hex()) === "000000", `重新打开：点着头一个，取色面板指着它（${await hex()}）`);
   await page.click('.dialog-actions [data-item="cancel"]'); await wait(400); console.log((await st()).line); await shot("ramp-4-cancelled.png");
 } finally { await close(); }

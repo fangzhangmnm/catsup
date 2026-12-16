@@ -19,7 +19,7 @@ export function lastStepEditPart(ui: InteractionUiInterface, root: HTMLElement):
     const plain = (fs: typeof d.bar) => fs.map((f) => ({ ...f, once: false }));   // 整格已经是空心框（马后炮全是 transient），格里不再一格一格画
     dirty = !strip.render({ title: d.title, bar: plain(d.bar), more: plain(d.more), open: d.open, zero: true, note: d.note, confirm: true }, {
       onChange: (f, v, changing) => ui.set(LAST_STEP_EDIT_GROUP, f.key, v, changing),
-      onPickColor: (f) => pointColorPanel(ui, { group: LAST_STEP_EDIT_GROUP, key: f.key }),
+      onPickColor: (f, path, follow) => pointColorPanel(ui, { group: LAST_STEP_EDIT_GROUP, key: f.key }, path, follow),
       onToggle: (o) => ui.act(o ? LAST_STEP_EDIT_OPEN : LAST_STEP_EDIT_FOLD),
       onDismiss: () => ui.act(LAST_STEP_EDIT_DISMISS),
     });

@@ -16,7 +16,6 @@ import { createTreeSelectField, fieldHost, placeChildren, type ControlOverride, 
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { pointColorPanel } from "./color-panel.ts";
-import { stopColorKey } from "../../controller/curve-ramp-values.ts";
 
 /** 点一项、改一格交给谁。 */
 export interface SectionHost { act(id: string): void; set(group: string, key: string, value: string | number | boolean, changing?: boolean): void }
@@ -33,7 +32,7 @@ const button = (cls: string): HTMLButtonElement => { const b = el("button", cls)
 /** 这个模块的宿主：改一格、取色面板指着哪一格都交给现在的 SectionHost。窗里不画空心和只读（marks: false，和以前一样）。 */
 const hostFor = (to: () => SectionHost | null): FieldHost => fieldHost({ marks: false,
   set: (f, v, changing) => to()?.set(f.group, f.key, v, changing),
-  editPart: (f, path) => { const h = to(); if (h) pointColorPanel(h, f.def.kind === "ramp" && path.length ? { group: f.group, key: stopColorKey(f.key) } : f); } });
+  editPart: (f, path, follow) => { const h = to(); if (h) pointColorPanel(h, f, path, follow); } });
 /** 窗里一格用哪一块：开关 = 勾选框（排成一排的节里 = 一颗钮）；数值带归零钮。 */
 const choiceOf = (f: InteractionField, o: { readonly zero: boolean; readonly inline?: boolean }): ControlOverride | undefined => (f.def.kind === "bool" && !o.inline ? { name: "checkbox" } : o.zero ? { zero: true } : undefined);
 /** 一格字段 = 一行：标签 | 控件。 */

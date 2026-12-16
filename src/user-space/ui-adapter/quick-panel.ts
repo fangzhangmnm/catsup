@@ -23,7 +23,7 @@ export function quickPanelPart(ui: InteractionUiInterface, el: HTMLElement, latc
   const acts = document.createElement("div"); acts.className = "quick-keys quick-actions";
   el.append(acts, keys, fields);
   let actsSig = "";
-  const host = fieldHost({ set: (f, v, changing) => ui.set(f.group, f.key, v, changing), editPart: (f) => pointColorPanel(ui, f) });
+  const host = fieldHost({ set: (f, v, changing) => ui.set(f.group, f.key, v, changing), editPart: (f, path, follow) => pointColorPanel(ui, f, path, follow) });
   // 锁着的时候钮不藏（界面小部件的规矩）；这一刻 Shift 没有意思 = 钮上只写键名，不留上一刻的意思（2026-12-11）。
   let latched = false;
   const row = mountOnScreenKeyRow(keys, { latch: (id, on) => { if (id !== SHIFT) return; latched = on; latchKey?.("shift", on); push(); }, tap: () => {} });

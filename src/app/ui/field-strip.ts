@@ -42,8 +42,8 @@ export interface FieldStripInput {
 export interface FieldStripCallbacks {
   /** changing = 手还没松。 */
   onChange(f: StripField, value: OptionValue, changing: boolean): void;
-  /** 点了一格颜色的色块（宿主去开取色面板、让它指着这一格）。不给 = 色块点不动。 */
-  onPickColor?(f: StripField): void;
+  /** 请宿主开取色面板指着这一格（path = 值里的哪一部分，空 = 整个值）；follow、path = null 照预制块的合同（field-controls/contract.ts 的 editPart）。不给 = 色块点不动。 */
+  onPickColor?(f: StripField, path: readonly (string | number)[] | null, follow: boolean): void;
   /** 点了「…」：要展开 = true。 */
   onToggle(open: boolean): void;
   /** 有这个 = 条的最右边画一个关掉的钮。 */
@@ -139,7 +139,7 @@ export function createFieldStrip(root: HTMLElement): FieldStrip {
   const find = (key: string): StripField | undefined => (now ? [...now.d.bar, ...now.d.more].find((x) => x.key === key) : undefined);
   const host = fieldHost({
     set: (f, v, changing) => { const g = find(f.key); if (g) now?.cb.onChange(g, v, changing); },
-    editPart: (f) => { const g = find(f.key); if (g) now?.cb.onPickColor?.(g); },
+    editPart: (f, path, follow) => { const g = find(f.key); if (g) now?.cb.onPickColor?.(g, path, follow); },
   });
   const boxOf = (f: StripField) => boxOfDef(f.def);
   /** 条长什么样的记号：值不在里面（值变了只更新挂着的预制块）。 */

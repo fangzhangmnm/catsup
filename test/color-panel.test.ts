@@ -7,6 +7,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import { coerceOption, type OptionDef } from "../src/controller/tool-options.ts";
 import { openColorPanel } from "../src/user-space/interaction/color-panel.ts";
 import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, WINDOW_PLACE_GROUP, colorTarget, colorTargetOf, windowPlaceKey, type InteractionField } from "../src/user-space/interaction/ui-interface.ts";
+import { GRAY_RAMP } from "../src/controller/curve-ramp-values.ts";
 import { FLOAT_WINDOW } from "../src/user-space/workbench/keys.ts";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -33,7 +34,9 @@ describe("颜色的选项（绘制工单第 24 刀）", () => {
   });
   it("「哪个字段」拼成 set 的值、拆得回来；不是拼出来的 = null", () => {
     const t = colorTargetOf(colorTarget("paint_pen", "color"));
-    eq(t?.group, "paint_pen"); eq(t?.key, "color");
+    eq(t?.group, "paint_pen"); eq(t?.key, "color"); eq(t?.path?.length, 0, "整个值");
+    eq(JSON.stringify(colorTargetOf(colorTarget("d", "r", ["stops", 1, "color"]))?.path), '["stops",1,"color"]'); eq(colorTargetOf(colorTarget("d", "r", null))?.path, null);
+    eq(colorTargetOf('["a","b",[1.5]]'), null); eq(colorTargetOf('["a","b",3]'), null);
     eq(colorTargetOf("paint_pen"), null); eq(colorTargetOf(3), null); eq(colorTargetOf("[1,2]"), null); eq(colorTargetOf('["a"]'), null);
   });
 });
@@ -62,6 +65,18 @@ describe("取色面板指着谁（绘制工单第 24 刀）", () => {
     eq(p.display(() => [F("eraser", "color", "#444444")], () => [])?.field, null, "键一样、组不一样 = 不是它");
     p.setOpen(false);
     eq(p.display(() => [], () => []), null);
+  });
+  it("指着值里的一部分：颜色是那一部分的；点着的换了，指针本来就在那一格才跟过去、不开窗（UI 预制件工单第 3 刀）", () => {
+    const p = openColorPanel(), pen = F("pen", "color", "#111111");
+    const ramp: InteractionField = { group: "d", key: "r", def: { kind: "ramp", label: "色带", def: GRAY_RAMP, scope: "session" }, value: GRAY_RAMP };
+    const now = () => p.display(() => [pen, ramp], () => [pen]), stop = (i: number) => ["stops", i, "color"];
+    p.follow("d", "r", stop(1)); eq(p.open, false, "follow 不开窗");
+    p.point("pen", "color"); p.follow("d", "r", stop(1)); eq(now()?.field, pen, "指着别的 = 不动");
+    p.point("d", "r", stop(0)); eq(now()?.field, ramp); eq(now()?.part?.value, "#000000"); eq(now()?.part?.label, "色标颜色");
+    p.follow("d", "r", stop(1)); eq(now()?.part?.value, "#ffffff", "跟过去");
+    p.follow("d", "r", stop(5)); eq(now()?.field, pen, "没有这个号 = 这一刻不在界面上");
+    p.follow("d", "r", null); eq(now()?.field, pen, "没有点着的"); p.follow("d", "r", stop(0)); eq(now()?.part?.value, "#000000", "又点着了 = 回来");
+    p.point("d", "r"); eq(now()?.field, pen, "整条色带不是一种颜色");
   });
 });
 
