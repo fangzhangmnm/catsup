@@ -74,10 +74,10 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
     cells.set(id, c);
     return c;
   };
-  const drop = (id: string, c: Cell, settle = true): void => {
+  const drop = (id: string, c: Cell): void => {
     if (c.frame) cancelAnimationFrame(c.frame);
     c.mounted.dispose(); cells.delete(id);
-    if (settle && c.changing) { c.changing = false; deps.set(c.f, c.sent, false); }
+    if (c.changing) { c.changing = false; deps.set(c.f, c.sent, false); }
   };
   const put = (c: Cell, f: HostField, choice: ControlChoice): void => { c.f = f; c.choice = choice; c.used = true; c.sent = f.value; c.readOnly = marks && !!f.readOnly; paint(c); };
   return {
@@ -97,7 +97,7 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
       return true;
     },
     sweep() { for (const [id, c] of [...cells]) { if (!c.used) drop(id, c); else c.used = false; } },
-    clear() { for (const [id, c] of [...cells]) drop(id, c, false); },   // 整个容器收掉（窗关了、换了文档）：没交完的归交互内核收口
+    clear() { for (const [id, c] of [...cells]) drop(id, c); },
   };
 }
 

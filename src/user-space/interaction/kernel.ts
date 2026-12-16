@@ -677,7 +677,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     set(group, key, value: OptionValue, changing = false) {
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
-      if (!open) throw new Error("InteractionKernel: closed");
+      if (!open) { if (changing === false) return; throw new Error("InteractionKernel: closed"); }   // 关了之后补交的「定了」：没有要收的
       const rampKey = rampKeyOfStopColor(key);   // 点着的那个色标的颜色：写进那条色带里，再照那一格自己的路走
       if (rampKey !== null) { pull(); const f = shownFields(display).find((x) => x.group === group && x.key === rampKey && x.def.kind === "ramp"), next = f ? withStopColor(f.value, value) : null; if (next !== null) ui.set(group, rampKey, next, changing); return; }
       if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置；窗自己钳位置也走这里，不打断拖着的那一格
@@ -841,7 +841,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     pressAnywhere(e) {
       if (!open) return false;
       if (fieldDrag.open) stale = true;
-      fieldDrag.pressed();
+      fieldDrag.settle();   // 另一个指针按下：拖着的那一格落定，那只手后面来的不算
       const menus = deps.menus, held = dialog.now() !== null && e.onViewport;   // 弹窗开着：按在视口上的那一下吃掉
       if (!popup && !(menus?.open() ?? false)) return held;
       const inside = menus?.inside(e.where) ?? false;

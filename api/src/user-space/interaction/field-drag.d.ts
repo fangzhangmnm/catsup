@@ -24,7 +24,5 @@ export interface FieldDrag {
     settle(): void;
     /** 取消：像没拖过。 */
     cancel(): void;
-    /** 页面上有新的一下按下：拖着的落定，不再等上一次的松手。 */
-    pressed(): void;
 }
 export declare function openFieldDrag(d: FieldDragDeps): FieldDrag;

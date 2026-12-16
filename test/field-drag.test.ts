@@ -95,11 +95,21 @@ describe("UI 预制件工单第 2 刀：一次拖动 = 一步", () => {
     eq(r.opacity(), 0.5); eq(r.color(), "#123456");
     r.k.ui.act("undo");   // 先落定、再撤销
     eq(r.color(), was); eq(r.opacity(), 0.5);
-    r.k.input.pressAnywhere(press);
-    r.alpha(0.2, true); r.k.input.pressAnywhere(press);   // 松手没来，又按了一下
-    eq(r.api.gestureOpen, false); eq(r.opacity(), 0.2);
-    r.alpha(0.9, true); eq(r.opacity(), 0.9, "那一下之后的拖动不受上一次影响");
+    r.alpha(0.5, false);
+    r.alpha(0.2, true); r.k.input.pressAnywhere(press);
+    eq(r.api.gestureOpen, false); eq(r.opacity(), 0.2); r.alpha(0.2, false);
+    r.alpha(0.9, true); eq(r.opacity(), 0.9, "松手之后的拖动照常");
     r.k.close(); eq(r.opacity(), 0.2, "关文档 = 取消"); eq(r.api.gestureOpen, false);
+    r.alpha(0.9, false);   // 关了之后才补交的「定了」：不抛
+  });
+  it("两个指针：手指拖着滑条，笔又按了几下 = 滑条落定，手指后面来的不再开手势；松了手才算新的", () => {
+    const r = rig();
+    r.alpha(0.5, true); r.k.input.pressAnywhere(press);
+    const top = r.top();
+    r.alpha(0.4, true); eq(r.api.gestureOpen, false, "没有再开一个");
+    r.k.input.pressAnywhere(press); r.alpha(0.3, true); eq(r.api.gestureOpen, false, "笔第二下也一样");
+    r.alpha(0.3, false); eq(r.opacity(), 0.5); eq(r.top(), top);
+    r.alpha(0.7, true); r.alpha(0.7, false); eq(r.opacity(), 0.7); r.k.close();
   });
   it("拖着时按别的键（色轮的 Shift 细调）不打断；回车 = 落定", () => {
     const r = rig(), mods = { shift: true, ctrl: false, alt: false };

@@ -5,7 +5,8 @@
 //   · 「定了」= 同样再跑一遍，落定成一步；和拖之前一样 = 历史里不多一步。没有拖着、直接「定了」= 不经这里，照旧一步。
 //   · 那一家没交调用（写配置、写视图的格）= 不开手势：那些本来就不进撤销。弹窗、马后炮有自己的并法，也不经 step。
 //   · 没等到松手就要收口：Esc、关文档 = 取消，像没拖过；别的（点了别处、别的动作、改了别的格、回车）= 照最后的样子落定。
-//     收口之后手可能还按着：这一格后面来的不算，直到它松手；页面上有新的一下按下 = 不再等（松手可能永远不来：指针被系统收走了）。
+//     收口之后手可能还按着：这一格后面来的不算，直到它交「定了」（预制块和宿主保证一定交）。页面上新的一下按下不算松手：手指拖着滑条、笔又落在画布上时，
+//     滑条后面来的值再开一个手势，笔那一下就被挡住了（Fable 12-16 审出来的）。
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { CommandComment } from "../../document-model/undo/index.ts";
 import { isCanceledComment } from "../../systems/api/index.ts";
@@ -29,8 +30,6 @@ export interface FieldDrag {
   settle(): void;
   /** 取消：像没拖过。 */
   cancel(): void;
-  /** 页面上有新的一下按下：拖着的落定，不再等上一次的松手。 */
-  pressed(): void;
 }
 
 export function openFieldDrag(d: FieldDragDeps): FieldDrag {
@@ -74,6 +73,5 @@ export function openFieldDrag(d: FieldDragDeps): FieldDrag {
     },
     settle,
     cancel() { if (!cur) return; ended = cur.id; cur = null; doc.cancelGesture(); },
-    pressed() { settle(); ended = null; },
   };
 }

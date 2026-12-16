@@ -124,3 +124,4 @@ interface FieldControlHost<Value> {
 - **界面零件库 0.9.7**（补丁）：色轮的 `onPick` 多第二个参数 `changing`。
 - 跑了：类型检查；全套一次，1223 过、红一条（`paint-63-adjust` 里照旧的并法写的不透明度那一段，改成交「手还没松 / 定了」之后单跑过）；新的 `test/field-drag.test.ts`；无头真拖一遍 `scripts/probe-field-drag-shot.mjs`（滑条、方向键、色轮、Shift、Esc）和现成的曲线、调色、物件设置三个截图脚本，都走通。在分支 `ui-prefab-2` 上。
 - 没测到的：真的手指和笔（无头里只有鼠标）。
+- **审（Claude Fable 5.2，2026-12-16；接口没有漂移）之后修的一处**（Claude Opus 5.5，v0.23.220）：手指拖着滑条、笔又按下时，滑条落定，那只手后面来的值不再开手势，直到它松手；原来会再开一个手势，把画布上的笔挡住。窗关掉时拖到一半的格也补交「定了」。跑了：类型检查、全套一次、`probe-field-drag-shot`。两根真的手指和笔没测到。

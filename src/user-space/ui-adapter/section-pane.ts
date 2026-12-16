@@ -191,9 +191,9 @@ export function createSectionPane(o: { readonly blocks?: true } = {}): SectionPa
   return {
     el: pane,
     set(sections, host, how = {}) {
-      if (how.fresh || (last && last.host !== host)) reset();
+      if (how.fresh || (last && last.host !== host)) { last = null; reset(); }   // 换了一份东西：上一份拖到一半的不补交（会交到新的这一份上）
       last = { sections, host, lead: how.lead }; draw();
     },
-    clear() { last = null; reset(); pane.replaceChildren(); },
+    clear() { reset(); last = null; pane.replaceChildren(); },
   };
 }
