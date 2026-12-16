@@ -30,7 +30,6 @@ const OUTLINE_FS = /* glsl */`
   // 2026-12-15 之前是看法线小图的跳变猜哪里是硬边：平滑过的圆柱侧面法线一格一格地变，零散地猜错成黑点。哪些边是硬的几何本来就知道，不从图上猜。
   uniform sampler2D uLines;
   uniform bool uStructure;
-  #define SLOPE_TOL 3.0
   layout(location = 0) out vec4 oColor;   // three r185 的 GLSL3 不再替你定义 gl_FragColor，自己声明输出
   // 量化（颜色轴）：亮度按「暗 → 亮」这一段归一，落到 uLevels 档上（0 = 不分档），每档 = 暗和亮之间的一个颜色；uDither = 档与档之间用 4×4 Bayer 过渡，不开 = 按最近的一档硬切。
   // uBits > 0 = 最后每通道收到这么多位（开着抖动时也照 Bayer 过渡）。函数名照旧叫 dither（描边那一遍的末尾都经过它）。
@@ -59,16 +58,15 @@ const OUTLINE_FS = /* glsl */`
     float dq = texelFetch(uDepth, q, 0).r;
     bool hit = uInside ? (d < 1.0 && dq >= 1.0) : (d >= 1.0 && dq < 1.0);
     if (d < 1.0 && uInner && dq < 1.0) {
-      // 外推对不上多少才算错开：3% + 两侧各自一格的坡度 × SLOPE_TOL（2026-10-30 Opus）——面按坡度往后推（polygonOffset factor）推的量各张面不一样，
-      // 侧对镜头的面和旁边那张之间就有一个按坡度算的假台阶；不让开它 = 光滑物体的剪影里侧多描一条点点断断的线（圆锥近看两侧双线）。真的前后错开远大于这个。
-      float z = viewZ(d), w = 1.0 / z, dr = texelFetch(uDepth, clamp(p - k * s, ivec2(0), hi), 0).r, dq2 = texelFetch(uDepth, clamp(p + k * (s + 1), ivec2(0), hi), 0).r;
+      // 外推对不上 3% 才算错开（2026-10-30 到 12-15 还按坡度多让一截，是给「面按坡度往后推」造出来的假台阶留的；面的深度现在是真的，不用让）
+      float z = viewZ(d), w = 1.0 / z, dr = texelFetch(uDepth, clamp(p - k * s, ivec2(0), hi), 0).r;
       if (uOrtho) {   // 正交：z 在屏幕上仿射；邻格近（远）4% 以上且外推对不上
         float zq = viewZ(dq), pred = dr < 1.0 ? 2.0 * z - viewZ(dr) : z;
-        float tol = 0.03 * z + SLOPE_TOL * max(dr < 1.0 ? abs(z - viewZ(dr)) : 0.0, dq2 < 1.0 ? abs(viewZ(dq2) - zq) : 0.0);
+        float tol = 0.03 * z;
         hit = uInside ? (zq > z * 1.04 && zq - pred > tol) : (zq * 1.04 < z && pred - zq > tol);
       } else {        // 透视：1/z 仿射（实验室原式）
         float wq = 1.0 / viewZ(dq), pred = dr < 1.0 ? 2.0 * w - 1.0 / viewZ(dr) : w;
-        float tol = 0.03 * w + SLOPE_TOL * max(dr < 1.0 ? abs(w - 1.0 / viewZ(dr)) : 0.0, dq2 < 1.0 ? abs(1.0 / viewZ(dq2) - wq) : 0.0);
+        float tol = 0.03 * w;
         hit = uInside ? (wq * 1.04 < w && pred - wq > tol) : (wq > w * 1.04 && wq - pred > tol);
       }
     }
@@ -290,7 +288,6 @@ const GHOST_FS = /* glsl */`
 /** 铺满时四边至少让给塑料壳多宽（CSS 像素）：最外 1 像素斜面，余下（至少 3 像素，加上凑不满一格的零头）是下陷框。固定屏的框是 6 + 1。 */
 export const FILL_SHELL_PX = 4;
 
-/** 法线小图的材质：视空间的法线，翻到朝镜头那面（存的法线朝向不定，见 editor/profile-edges.ts 头），写成 xyz × 0.5 + 0.5、a = 1。 */
 const srgbVec = (hex: number): any => new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
 
 /** 小图（颜色 + 深度贴图）+ 描边后的小图 + 两遍全屏。尺寸变了才重建。 */

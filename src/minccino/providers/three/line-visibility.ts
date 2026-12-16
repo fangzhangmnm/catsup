@@ -10,26 +10,24 @@
 //   不许拿它调「线够不够靠前」：放大到 1e-3 藏着的边就透出来了（2026-12-15 试过）。
 // 线不和深度缓冲比、也不写深度：谁盖谁看画的先后（LINE_ORDER：面、网格、坐标轴之后）。
 // 被挡住的线（X 光）= 同一个判断反过来。
-// 画不了这张图的时候（VR：两只眼睛各一张；显卡不给画浮点贴图）uVisOn = 0，走以前的偏移那条路（FACE_SLOPE、contour-line-material 的 pull）。
+// 只有这一条路。没有那张图的时候（显卡不给画浮点贴图；VR 还没接，要两只眼睛各画一张）= 当作没有面，线全露，不另走一套偏移。
+// 2026-12-15 同一天拆掉了以前的偏移（面按坡度后推、线往镜头拉）：新程序没有 VR 入口、iPad 画得了浮点贴图，没有人用（user：「是不是老算法可以摘了？免得误导？」）。
 import * as THREE from "three";
 
 /** 模型的线排在面（0）和像素画风的网格、坐标轴（0.5）之后。 */
 export const LINE_ORDER = 0.6;
-/** 只在画不了那张图时用：面按坡度往后推几倍。 */
-const FACE_SLOPE = 2;
-
+/** 没有面的图（1 × 1，深度最远）：什么都不挡。 */
+const NOTHING = new THREE.DataTexture(new Float32Array([1, 0, 0, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType);
+NOTHING.needsUpdate = true;
 /** 几份线材质共用的 uniform。同一时刻只有一个引擎在画，每次画之前由 prepare / off 设好。 */
-const U = { uVisTex: { value: null as any }, uVisOn: { value: 0 }, uVisSnap: { value: 2 / 256 } };
-export const lineVisibilityOn = (): boolean => U.uVisOn.value > 0.5;
+const U = { uVisTex: { value: NOTHING as any }, uVisSnap: { value: 2 / 256 } };
 
 const VIS_FRAG = /* glsl */`
 uniform highp sampler2D uVisTex;
-uniform float uVisOn;
 uniform float uVisSnap;     // 显卡把顶点吸到多细的格子上（像素；两头各吸一次 = 乘 2）
 uniform float uVisHidden;   // 1 = 画被挡住的那些（X 光）
 varying highp vec4 vTrue;   // 线上的真点（裁剪空间；粗线 = 中心线上的点）
 void lineVisibility() {
-  if (uVisOn < 0.5) return;
   highp vec3 t = vTrue.xyz / vTrue.w * 0.5 + 0.5;
   ivec2 size = textureSize(uVisTex, 0);
   highp vec2 s = t.xy * vec2(size);
@@ -58,24 +56,10 @@ export function lineVisibilityThickVertex(src: string): string {
 }
 /** 一份线材质挂上判断：uniform + 画的时候不和深度缓冲比、不写深度。hidden = 画被挡住的那些。着色器的源由调用的人接（上面两个函数）。 */
 export function useLineVisibility(m: any, hidden = false): any {
-  m.uniforms.uVisTex = U.uVisTex; m.uniforms.uVisOn = U.uVisOn; m.uniforms.uVisSnap = U.uVisSnap; m.uniforms.uVisHidden = { value: hidden ? 1 : 0 };
-  const func = m.depthFunc, before = m.onBeforeRender;
-  let wrote: boolean | null = null;
-  m.onBeforeRender = function (this: any, ...a: unknown[]): void {
-    const on = lineVisibilityOn();
-    if (wrote === null) wrote = m.depthWrite;   // 材质自己要不要写深度（建好之后才定的也算），只在画不了那张图时用
-    m.depthFunc = on ? THREE.AlwaysDepth : func; m.depthWrite = on ? false : wrote;
-    before.apply(this, a);
-  };
+  m.uniforms.uVisTex = U.uVisTex; m.uniforms.uVisSnap = U.uVisSnap; m.uniforms.uVisHidden = { value: hidden ? 1 : 0 };
+  m.depthFunc = THREE.AlwaysDepth; m.depthWrite = false;
   return m;
 }
-/** 一份面的材质：深度是真的；画不了那张图时才照以前按坡度往后推。 */
-export function trueFaceDepth(m: any): any {
-  m.polygonOffset = true;
-  m.onBeforeRender = (): void => { m.polygonOffsetFactor = lineVisibilityOn() ? 0 : FACE_SLOPE; };
-  return m;
-}
-
 const PLANE_VS = /* glsl */`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const PLANE_FS = /* glsl */`void main() { highp float z = gl_FragCoord.z; gl_FragColor = vec4(z, dFdx(z), dFdy(z), 1.0); }`;
 
@@ -84,16 +68,15 @@ export class FacePlanes {
   private target: any = null;
   private readonly material = new THREE.ShaderMaterial({ vertexShader: PLANE_VS, fragmentShader: PLANE_FS, side: THREE.DoubleSide });
   private ok: boolean | null = null;   // 这块显卡画得了浮点贴图没有；第一次画时问一次
-  /** 画 occluders（模型的面、地面）的平面进 w × h 的图；cam = 这一遍画线用的同一个相机（含视口偏移）。画不了 = 走以前的路；null = 这一遍没有线，不画图、面的深度照旧是真的。 */
+  /** 画 occluders（模型的面、地面）的平面进 w × h 的图；cam = 这一遍画线用的同一个相机（含视口偏移）。null = 这一遍没有线，不画。 */
   prepare(renderer: any, scene: any, cam: any, w: number, h: number, occluders: ReadonlySet<any> | null): void {
-    if (this.ok === null) { this.ok = renderer.extensions.has("EXT_color_buffer_float"); const gl = renderer.getContext(); U.uVisSnap.value = 2 / 2 ** gl.getParameter(gl.SUBPIXEL_BITS); }
-    if (!this.ok) { this.off(); return; }
-    if (!occluders) { U.uVisOn.value = 1; return; }
+    if (this.ok === null) { this.ok = renderer.extensions.has("EXT_color_buffer_float"); if (!this.ok) console.warn("line-visibility: this GPU cannot render to float textures; hidden lines are not hidden"); const gl = renderer.getContext(); U.uVisSnap.value = 2 / 2 ** gl.getParameter(gl.SUBPIXEL_BITS); }
+    if (!this.ok || !occluders) { this.off(); return; }
     if (!this.target || this.target.width !== w || this.target.height !== h) {
       this.target?.dispose();
       this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true });
     }
-    U.uVisTex.value = this.target.texture; U.uVisOn.value = 1;
+    U.uVisTex.value = this.target.texture;
     const before = renderer.getRenderTarget(), bg = scene.background, over = scene.overrideMaterial, mask = cam.layers.mask, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     const hidden: any[] = [];
     scene.traverseVisible((o: any) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && !occluders.has(o)) hidden.push(o); });
@@ -106,8 +89,8 @@ export class FacePlanes {
       scene.background = bg; scene.overrideMaterial = over; cam.layers.mask = mask; renderer.setClearColor(cc, ca); renderer.setRenderTarget(before);
     }
   }
-  /** 这一遍没有那张图：线走以前的偏移。 */
-  off(): void { U.uVisOn.value = 0; U.uVisTex.value = null; }
+  /** 这一遍没有那张图 = 当作没有面。 */
+  off(): void { U.uVisTex.value = NOTHING; }
   bytes(): number { return this.target ? this.target.width * this.target.height * 20 : 0; }
   release(): void { this.target?.dispose(); this.target = null; this.off(); }
 }

@@ -26,7 +26,7 @@ export function setLineGeometry(obj: any, pos: readonly number[], col: readonly 
   old.dispose();
 }
 
-export type LineMatFactory = (px: number, opts: { offset?: boolean; vertexColors?: boolean }) => any;
+export type LineMatFactory = (px: number, opts: { vertexColors?: boolean }) => any;
 /** `shared: "edge"` 的材质由后端给（每次 sync 都问一遍——X 光开关会换材质）。 */
 export type SharedLineMats = { edge?: () => any };
 /** 三层：主分辨率跟内容（stage 0）/ 主分辨率排在后处理之后（stage 1）/ 原分辨率（resolution native）。 */
@@ -66,8 +66,7 @@ export class OverlayLinesDrawer {
     const k = matKey(it);
     let m = this.mats.get(k);
     if (m) return m;
-    const visible = it.depth === "visible";
-    m = this.lineMat(it.widthPx === "edge" ? 1 : it.widthPx, { offset: visible, vertexColors: !!it.colors });
+    m = this.lineMat(it.widthPx === "edge" ? 1 : it.widthPx, { vertexColors: !!it.colors });
     this.depthOf(m, it);
     if (it.depth !== "through") { m.vertexShader = lineVisibilityThickVertex(m.vertexShader); m.fragmentShader = lineVisibilityFragment(m.fragmentShader); useLineVisibility(m, it.depth === "hidden"); }
     if (it.widthPx === "edge") this.edgeWidthMats.push(m); else this.baseWidth.set(m, it.widthPx);

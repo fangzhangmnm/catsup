@@ -89,7 +89,7 @@ export function compileLook(look: Look): CompiledLook {
 
   // ---- 线 ----
   // 画哪些边 × 怎么画（绘制工单第 51、53 刀，2026-12-14）。矢量线（线稿 / 发光）：轮廓、轮廓 + 结构线、线框都画（线的着色器按 lineEdges 收）。
-  // 像素描边：轮廓 = 画面上的深度跳变；结构线 = 小图里的法线跳变（明暗断开，和明暗同一份法线）；线框画不出来（画面上看不出软边）、照轮廓 + 结构线画。
+  // 像素描边：轮廓 = 画面上的深度跳变；结构线 = 线稿那一套边照几何画（render3 的 renderStructure）；线框画不出来（画面上看不出软边）、照轮廓 + 结构线画。
   const st = line.edge_style, drawn = line.edges !== "none";
   const lineEdges = line.edges === "none" ? "silhouette_structure" : line.edges;
   const glow = drawn && st.kind === "glow" ? { line: hex(st.color), core: st.core, widthPx: st.width_px, profile: st.profile, hidden: st.hidden } : null;

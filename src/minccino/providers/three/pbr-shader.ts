@@ -9,7 +9,6 @@
 //   硬边是哪几条、对面那张面朝哪、这里有多厚 = bevel-edges.ts 照几何交的拓扑事实算（只在画风开着倒角时算），倒多宽 = 画风的 bevel × 多厚。几何不知道画风，这个 shader 不知道网格。
 //   画（显示贴图）在这里是一层漆：盖在这种表面自己的底色上（照模型 = 面的颜色，覆盖 = 材料本色），画到的地方不是金属。
 import * as THREE from "three";
-import { trueFaceDepth } from "./line-visibility.ts";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { EnvSky } from "./env-sky.ts";
 import type { PbrShade, SurfaceLayer } from "../../recipe/index.ts";
@@ -199,11 +198,11 @@ export class PbrMaterials {
     let m = this.mats.get(key);
     if (!m) {
       const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1;
-      m = trueFaceDepth(new THREE.ShaderMaterial({
+      m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: FACE_VS, fragmentShader: faceFs(layers), defines, uniforms: { ...this.light, ...this.mat, ...this.aoModel, ...this.ao, ...this.env.uniforms, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
-        polygonOffsetUnits: active ? this.depthFace : this.depthOther,
-      }));
+        polygonOffset: true, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
+      });
       this.mats.set(key, m);
     }
     return m;

@@ -4,7 +4,7 @@
 //
 // 窄接口（刀 a，v0.17.17；user 10-29「小仓鼠不应该认识编辑器。它只认识最少的东西，不应该有graphics.drawgizmosline这种东西，接口要窄！」）：
 // 引擎这边**没有样式表、没有编辑器的名字**（以前的 LINE_STYLES 是 lock / gizmo / protractor… 一张编辑器词表）。每个 item 自带几个 GL 层面的画法参数：
-// 线宽 / 点大小、深度模式（visible 测深度并前拉 · through 压最上 · hidden 只画被挡住的那段）、透明度、叠放次序（layer）。
+// 线宽 / 点大小、深度模式（visible 被面挡住的不画 · through 压最上 · hidden 只画被挡住的那段）、透明度、叠放次序（layer）。
 // 「锁轴线 = 细 · 压最上 · 0.75」这种话留在提交方自己的画风表里（src/look/aux.ts）。设计稿 ai-docs/20261029-narrow-interface-design.md。
 import type { Vec3 } from "../contract/geometry.ts";
 import type { MarkColors } from "../recipe/colors.ts";
@@ -22,7 +22,7 @@ export type AuxStage = 0 | 1;
 /** 画在哪个分辨率（见文件头）。 */
 export type AuxResolution = "main" | "native";
 
-/** 深度模式（GL 概念）：visible = 测深度 + 前拉（共面时线赢面）；through = 不测、压在最上；hidden = 深度**大于**才画 = 只画被挡住的那段（隐线，T73）。 */
+/** 深度模式（GL 概念）：visible = 被面挡住的不画、共面时线赢面（line-visibility.ts）；through = 不测、压在最上；hidden = 深度**大于**才画 = 只画被挡住的那段（隐线，T73）。 */
 export type DepthMode = "visible" | "through" | "hidden";
 
 /** 一组线段（世界坐标，a b 成对）；颜色 = 每顶点线性空间 rgb（null = 用 color 整组一色）；key 没变 = 后端不重建几何。 */

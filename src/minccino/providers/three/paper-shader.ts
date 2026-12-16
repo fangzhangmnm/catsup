@@ -4,7 +4,6 @@
 // 表面照模型的颜色时画盖在上面，绘制工单第 34 刀）。地面 = 一遍全屏：像素射线打到 z = 0 平面（CatsUp 的地面），地上的多重阴影 = 同一份遮蔽、半径放长。
 // created 2026-10-29 by Claude Opus 5.5
 import * as THREE from "three";
-import { trueFaceDepth } from "./line-visibility.ts";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { FlatShade } from "../../recipe/index.ts";
 import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
@@ -124,12 +123,12 @@ export class PaperMaterials {
     const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}`;
     let m = this.mats.get(key);
     if (!m) {
-      m = trueFaceDepth(new THREE.ShaderMaterial({
+      m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: PAPER_VS, fragmentShader: PAPER_FS, defines: single ? { SINGLE: 1 } : {},
         uniforms: { ...this.shade, ...this.aoModel, ...this.ao, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
-        polygonOffsetUnits: active ? this.depthFace : this.depthOther,
-      }));
+        polygonOffset: true, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
+      });
       this.mats.set(key, m);
     }
     return m;

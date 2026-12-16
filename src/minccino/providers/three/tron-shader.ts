@@ -10,7 +10,7 @@
 // edited 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）：面和线分开——面 = 光照轴的「轮廓光」（TronFace，轮廓光有自己的颜色 uRimColor），线 = 线轴的「发光的线」（GlowLine）；
 //   两样各自可有可无，任何一样都能和别的画风配。
 import * as THREE from "three";
-import { lineVisibilityFragment, lineVisibilityThickVertex, trueFaceDepth, useLineVisibility } from "./line-visibility.ts";
+import { lineVisibilityFragment, lineVisibilityThickVertex, useLineVisibility } from "./line-visibility.ts";
 import { LineMaterial } from "../../../vendor/three/addons/lines/LineMaterial.js";
 import { PROFILE_LINE_VERTEX } from "./profile-line-shader.ts";
 import { contourLineMaterial } from "./contour-line-material.ts";
@@ -71,7 +71,7 @@ export class TronMaterials {
   private hidden = 0.12;
   /** edges = 画风的线画哪些边（render3 的 lineEdges，几份画风的线材质共用；绘制工单第 53 刀）。 */
   constructor(private readonly depthFace: number, private readonly depthOther: number, edges: { value: number } = { value: 0 }) {
-    this.lineThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    this.lineThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false });
     thickVisibility(this.lineThick); this.lineThick.uniforms.profileAdd = this.profileAdd; this.lineThick.uniforms.uEdges = edges;   // 轮廓加粗照 SU 轮廓线那套（按实例判剪影）
     this.linePixel = contourLineMaterial({ color: 0xffffff, edges });   // 软边只在外轮廓时画（I12）
     this.hiddenThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false, transparent: true, opacity: 0.12, depthWrite: false, depthFunc: THREE.GreaterDepth });
@@ -84,11 +84,11 @@ export class TronMaterials {
     let m = this.faces.get(key);
     if (!m) {
       const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1;
-      m = trueFaceDepth(new THREE.ShaderMaterial({
+      m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: TRON_VS, fragmentShader: TRON_FS, defines, uniforms: { ...this.u },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
-        polygonOffsetUnits: active ? this.depthFace : this.depthOther,
-      }));
+        polygonOffset: true, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
+      });
       this.faces.set(key, m);
     }
     return m;
