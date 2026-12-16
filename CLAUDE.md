@@ -495,6 +495,7 @@ user 2026-11-26：「我们系统的思考一下，你这些测试是不是严�
 - **收件箱 = `ai-docs/inbox/`**（user 10-30「你自己开一个inbox」；照 WeebPaint 便条箱的形状，created 2026-10-30 by Claude Opus 5.5）：别的会话 / 兄弟仓给 CatsUp 留的便条，一张一个文件 `yyyymmdd-from-<哪来>-<事>.md`。开工先扫一眼；看完在便条末尾签「已阅」，不删。
 - **app 界面里不出现「SketchUp」（含缩写「SU」）这个词（user 2026-10-28「不要在app里面用sketchup这个词。就叫硬表面建模，或者之后我再想个概念」）**：工作台叫硬表面建模，brep 身体叫「硬表面体」；代码注释 / ai-docs 不在此列。edited by Claude Opus 5.5
 - **调参纪律（user 2026-09-08 拍板，全仓）**：每个有物理意义的参数按自己的量纲独立定义（米/度/CSS px/秒），不从会影响一大堆东西的共享参数推导；想改 a 就改 a 的常量，没有就先立一个。反例 = 为改 Z 轴线容差去动 VR 虚拟屏视场（A17 记录）。
+- **微调、调手感的时候，必须保证第一性原理是正确的；禁止在错误的仪表上调，然后把它当真相调下一个**（user 2026-12-16：「写catsup的规则，在微调，调手感的时候，必须保证第一性原理是正确的，禁止在错误的仪表上调然后把它当真相调下一个」「PSP不应该将错就错」）。起因：PSP 的天空是在实验室缺省的视场角 45° 下调的，那个 45° 没和实机对过；AI 又拿「天空照 45° 调的」当依据，把 45° 写成 PSP 的推荐值。【读法，Claude Opus 5.5】发现仪表错了先修仪表，之前在上面调出来的东西到对的仪表上重新看，不为了保住它们留着错的数。
 - **坐标约定（2026-09-01 立，edited by Claude Fable 5）**：**右手系，+Z 上（SU 蓝轴），+X 红，+Y 绿=北**；X×Y=+Z。渲染适配层不得引入 Y-up（three 只在 `src/minccino/providers/three/`，相机全由 `src/view/camera.ts` 纯数学喂）；SU 同款 RGB=XYZ 配色是家族契约。OBJ 出入口在文件边界做 Y-up 互换，仓内永远 Z-up。
 - **图标**：`python3 "../20260708 SVG Icons/extract-icons.py" assets/icons.svg <ids> --catalog --overwrite` → `python3 scripts/inline-sprites.py`（build 门）。`push-pull` 是 fable 2026-09-06 自画的**待过目**图标（库 PENDING 层），user 过目前别当定稿。
 - **命令做成可以扔的模块（user 2026-10-26「以及这些修复的东西即使可能代码量不大，但是也做成可以扔的模块化的，最好是各种命令都这样」；edited by Claude Opus 5.5）**。老程序里的做法（修复模块、指令注册表）在存档里；新程序的命令登记看第五节「APIRegistry」一条和 `api/commands.md`。

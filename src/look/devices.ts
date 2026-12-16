@@ -27,9 +27,9 @@
 //     NDS #fffaf2 略暖：libretro 论坛「Real GBA and DS-Phat colors」有人用色度计量 DS 初代，白比 6500K 略暖（下屏更暖，这里画上屏）；
 //     PSP #ffffff：私仓 PSP prepare 的 PSP-1000 实测灰阶近 sRGB；文曲星彩屏 #ffffff：没有资料，user 说过它「不应该偏黄」。
 // 推荐的视场角（竖直；2026-12-16，Claude Opus 5.5；屏幕和画风工单第 99 件。没有对着真机截图量过，user 看了再改）：
-//   · 有出处的：老电视 45° = 《超级马里奥 64》的默认镜头；DOS 74° = DOOM 横向 90° 在 4:3 的屏上折成的竖直角；PSP 45° = user 在实验室照这个角度调的天空，不动它。
+//   · 有出处的：老电视 45° = 《超级马里奥 64》的默认镜头；DOS 74° = DOOM 横向 90° 在 4:3 的屏上折成的竖直角。
 //   · 照那台机器上常见的游戏类型估的：VGA 20° = 红警那一类俯视的即时战略（斜俯视、几乎没有透视）；NDS 30° = 掌机上常见的远镜头俯视；街机 60° = 赛车、射击的宽镜头。
-//   · 格子少的屏往窄里推（user 12-15「low rez的时候fov小一点会有帮助」）：一格很大时，近大远小会让边歪歪扭扭。10×20 到 84×48 = 20–25°，128×64 到 240×160 = 30°，320×240 的文曲星 = 35°。
+//   · 格子少的屏往窄里推（user 12-15「low rez的时候fov小一点会有帮助」）：一格很大时，近大远小会让边歪歪扭扭。10×20 到 84×48 = 20–25°，128×64 到 240×160 = 30°，320×240 的文曲星、480×272 的 PSP = 35°（PSP 不照实验室调天空时的 45°：那是实验室的缺省值，不是依据；user 2026-12-16「PSP不应该将错就错」）。
 //   · 只定比例的屏照 ratioFovY 算。
 import { atan, tan } from "../utilities/exact-math/index.ts";
 import type { LookCell, LookCutout, LookGlow, LookPalette, LookPanel, LookPixel, LookShell } from "./render-engine.ts";
@@ -156,7 +156,7 @@ export const DEVICES: readonly Device[] = [
     fov_y: deg(35), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 2), panel: { kind: "backlit", saturation: 1.15, black: 0.12, tint: "#ffffff" }, cell: { shape: "square", gap: 0.08 },
     vignette: 0.04, bloom: null, ghost_seconds: 0.03, shell: { bezel: "#1a1a1c", body: "#9aa0a8", depth: 0.3 } } },
   { id: "psp", category: "retro", name: "PSP", note: "480×272 带背光的液晶，16 位色；颜色褪一些，黑是真黑、没有缝、四角不暗", fill: {
-    fov_y: deg(45), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, tint: "#ffffff" }, cell: NO_GAP,
+    fov_y: deg(35), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, tint: "#ffffff" }, cell: NO_GAP,
     vignette: 0, bloom: null, ghost_seconds: 0.02, shell: { bezel: "#08080a", body: "#17171b", depth: 0 } } },
   { id: "vga", category: "retro", name: "VGA 显示器", note: "800×600 的 CRT 显示器（红警、CS 那一代；严格说是 SVGA）：看不见扫描线和栅格，只有柔边和亮处一圈晕", fill: {
     fov_y: deg(20), tones: { levels: null, bits_per_channel: null }, pixel: fixed(800, 600, 2), panel: { kind: "crt_pc", line_doubling: false }, cell: NO_GAP,
