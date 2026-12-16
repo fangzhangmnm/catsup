@@ -13,7 +13,7 @@ import { selectionView } from "../../../src/systems/select/index.ts";
 import { Renderer3 } from "../../../src/minccino/providers/three/render3.ts";
 import type { OverlayCtx } from "../../../src/minccino/index.ts";
 import { OrbitCamera } from "../../../src/view/camera.ts";
-import { pointLooks } from "../../../src/look/points.ts";
+import { enginePointLooks, lookFacts, uxLookOf } from "../../../src/look/ux/index.ts";   // 2026-12-16 接口工单第 3 刀：点长什么样问画风的函数（没有本机的选中色）
 import { lookLeaves } from "../../../src/look/tree.ts";
 import { resolveLook } from "../../../src/look/stored.ts";
 
@@ -57,7 +57,7 @@ function enter(path: string[]): void { layerPath = path; }
 function frame(): { px: number[]; w: number; selected: number; vert: number; marks: unknown; pts: { row: number; x: number; y: number }[] } {
   selMarks.selection.set(selectionView(doc.reader, SCENE, layerPath));
   let selected = -1, vert = -1;
-  const pointLook = (ctx: OverlayCtx) => { const L = pointLooks(ctx); selected = L.pointSelected.color; vert = L.point.color; return L; };
+  const pointLook = (ctx: OverlayCtx) => { const L = enginePointLooks(uxLookOf(lookFacts(ctx.look), { selection: null })); selected = L.pointSelected.color; vert = L.point.color; return L; };
   const marks = selMarks.current().marks;
   r.render({ camera: cam, viewport: vp, grid: null, marks: () => marks, editing: () => selMarks.current().editingLayer, pointLook });
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true }) as WebGL2RenderingContext;

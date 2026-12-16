@@ -212,7 +212,7 @@ READ = dict(title="读：文档和派生数据", where="src/document-model/（�
 PICK = dict(title="3d 的拾取基座和吸附", where="src/systems/pick · pointer-frame（光标）· select · snap（cache、freeform）", span=0.85,
             body=["这一下光标下是什么、吸到哪、选区现在是什么。底座和动作的门来问。"],
             fill="#fff", stroke="#555")
-LOOK = dict(title="画风和相机", where="src/look/aux.ts（辅助几何）· selection-box.ts · src/view/camera.ts · transform-gizmo.ts · handle-pick.ts", span=0.85,
+LOOK = dict(title="画风和相机", where="src/look/ux/（画风和 UX 之间的接口：词表、画风的函数）· selection-box.ts · src/view/camera.ts · transform-gizmo.ts · handle-pick.ts", span=0.85,
             body=["标记长什么样归画风。把手的形状和按没按中在 src/view。选中的部件的外框不是交互的标记，来处是派生数据「选中的标记」。"],
             fill="#fff", stroke="#555")
 h6, p6 = row([WB, API, READ, PICK, LOOK], y)
@@ -230,7 +230,7 @@ y = band(y, "六、总接线和守卫")
 BOOT = dict(title="总接线（app 壳）", where="src/app/boot.ts", span=1.0,
             body=["交互这一块只叫三个入口：assembleInteraction（组装）、mountUiAdapter（适配器）、attachInput（输入抽象层）。只有它 import 适配器。",
                   "递给交互的口：文档的口 DocumentPort（名字、存没存、修改锁；doc.new / doc.open / doc.save 这几个动作原样交回文档的生命周期）、浮窗的口 PageWindowsPort（参考小窗：开关、眼前的样子、照存着的摆回去；样子和视图里那一格之间的换算在总接线）。",
-                  "交互交出的标记由它交给画风（translateAux）；输入闸的名册在它这里登记。"],
+                  "交互交出的标记由它交给画风的函数（translateUx）；输入闸的名册在它这里登记。"],
             fill="#f4f4f4")
 GUARD = dict(title="守卫（import 的方向有测试守着）", where="test/interaction-ui-interface.test.ts · test/keyboard-whitelist-vs-keymap.test.ts", span=1.2,
              body=["适配器和它用到的界面小部件，import 只许指向接口的类型文件、界面小部件、src/controller、src/utilities。",

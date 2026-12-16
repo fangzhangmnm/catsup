@@ -1,0 +1,96 @@
+// 画风和 UX 之间的接口的守卫（画风和 UX 之间的接口工单第 3 刀，2026-12-16 Claude Fable 5.2；定义 = golden《画风的定义》第六节）。
+// user 12-15：「我想画风和UX（比如各种gizmos，叠加层，选择）之间收一个中心化的窄接口」「画风主要是加花，我们这里是把画风的混乱隔离开来」。
+// 圈的是新程序（从 src/app/boot.ts 走得到的代码）；老程序的那一圈（src/editor 对 src/look/aux.ts）在 test/aux-look-guard.test.ts，照旧。
+//   ① UX 只说词：新程序里 import 了词表的文件（src/look/ux/words.ts）只拿类型，里面不出现颜色值和 GL 量；除了总接线，谁都不 import 画风的函数和翻译。
+//   ② 新程序不再经老的那两张表（src/look/aux.ts、src/look/points.ts）。
+//   ③ 画风的值长什么样，src/look/ux/ 里只有 facts.ts 读；答案（answer.ts）不认识渲染引擎收的样子，翻译（to-engine.ts）里不写颜色值和像素数。
+//   ④ 词表里的每个词函数都答得出来（照 UX 现在会交的图元问一遍，每片画风、每套本机的选中色都不抛）。
+import { describe, it, assert, eq } from "./runner.mjs";
+import { lookFacts, uxLookOf, type UxQuery } from "../src/look/ux/index.ts";
+import { LOOK_TREE, type LookEntry } from "../src/look/tree.ts";
+import { resolveLook } from "../src/look/stored.ts";
+import { ACCENTS } from "../src/look/choices.ts";
+const fs = (await import("node:fs" as string)) as { existsSync(u: URL): boolean; readFileSync(u: URL, e: string): string };
+
+const read = (rel: string): string => fs.readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+const ROOT = decodeURIComponent(new URL("../", import.meta.url).pathname);
+const code = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+/** 从总接线走得到的源文件（只跟相对路径的 import；仓里的相对路径）。 */
+function reachable(entry: string): string[] {
+  const seen = new Set<string>(), todo = [entry];
+  while (todo.length) {
+    const f = todo.pop()!; if (seen.has(f)) continue; seen.add(f);
+    for (const m of code(read(f)).matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+\.ts)"/g)) {
+      const to = decodeURIComponent(new URL(m[1]!, new URL(`../${f}`, import.meta.url)).pathname).slice(ROOT.length);
+      if (fs.existsSync(new URL(`../${to}`, import.meta.url))) todo.push(to);
+    }
+  }
+  return [...seen];
+}
+const NEW = reachable("src/app/boot.ts");
+const importsOf = (f: string): { to: string; typeOnly: boolean }[] => [...read(f).matchAll(/^import\s+(type\s+)?[^;]*?from\s+"([^"]+)"/gm)].map((m) => ({ to: m[2]!, typeOnly: !!m[1] }));
+
+describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处", () => {
+  it("新程序里说词的文件（import 了 src/look/ux/words.ts 的）只拿类型，里面没有颜色值和 GL 量", () => {
+    const speakers = NEW.filter((f) => !f.startsWith("src/look/ux/") && importsOf(f).some((i) => /(^|\/)ux\/words\.ts$/.test(i.to)));
+    assert(speakers.length >= 4, `说词的文件应该至少有交互外围、把手、高亮、外框四个，找到 ${speakers.join(", ")}`);
+    const GL = /\b(widthPx|sizePx|size_px|dash_px|depthWrite|doubleSide|renderOrder|occluded|nudge)\b|\b(layer|stage|alpha|pull):\s*[\d"]|\b0x[0-9a-fA-F]{6}\b|"#[0-9a-fA-F]{6}"/;
+    const bad: string[] = [];
+    for (const f of speakers) {
+      for (const i of importsOf(f)) if (/(^|\/)ux\/words\.ts$/.test(i.to) && !i.typeOnly) bad.push(`${f}：从词表拿的不是类型`);
+      code(read(f)).split("\n").forEach((l, n) => { if (GL.test(l)) bad.push(`${f}:${n + 1}: ${l.trim().slice(0, 110)}`); });
+    }
+    eq(bad.join("\n"), "", "颜色值、像素数、深度怎么比、叠放次序写进画风的函数 src/look/ux/answer.ts");
+  });
+  it("画风的函数和翻译（src/look/ux/ 里除了词表的那几个文件）只有总接线 import；新程序不经老的两张表", () => {
+    const bad: string[] = [];
+    for (const f of NEW) {
+      if (f.startsWith("src/look/ux/")) continue;
+      for (const i of importsOf(f)) {
+        if (/(^|\/)ux\/(index|facts|answer|to-engine)\.ts$/.test(i.to) && f !== "src/app/boot.ts") bad.push(`${f} → ${i.to}`);
+        if (/look\/(aux|points)\.ts$/.test(i.to)) bad.push(`${f} → ${i.to}（老的表）`);
+      }
+    }
+    eq(bad.join("\n"), "");
+  });
+  it("src/look/ux/ 里只有 facts.ts 读画风的值；答案不认识引擎收的样子；翻译里没有颜色值和像素数", () => {
+    const answer = code(read("src/look/ux/answer.ts")), engine = code(read("src/look/ux/to-engine.ts")), words = code(read("src/look/ux/words.ts"));
+    const READS_LOOK = /\.(environment|lighting|surface|line|color|marks|pixel|screen)\b\s*[.?[]/;
+    assert(!READS_LOOK.test(answer), "answer.ts 读了画风的值：要的事实加进 facts.ts 的 LookFacts");
+    assert(!READS_LOOK.test(engine.replace(/\b(a|it)\.(line|color|pixel|screen)\b/g, "")) && !/\bLook\b/.test(engine.replace(/\b(UxLook|PointLook|SoftEdgeLook|EditLineLook)\b/g, "")), "to-engine.ts 读了画风的值：只有 facts.ts 认识画风的值的样子");
+    assert(!/\bLook\b/.test(answer.replace(/\b(UxLook|LookFacts)\b/g, "")), "answer.ts 不拿画风的值的类型");
+    assert(!/Overlay|PointLook|MarkAccent|widthPx|sizePx|depthWrite|"through"|"visible"/.test(answer), "answer.ts 里出现了渲染引擎收的样子（翻译在 to-engine.ts）");
+    assert(!/\b0x[0-9a-fA-F]{6}\b|"#[0-9a-fA-F]{6}"/.test(engine), "to-engine.ts 里出现了颜色值");
+    assert(!/\b(sizePx|widthPx|layer|alpha|pull):\s*\d/.test(engine), "to-engine.ts 里出现了写死的像素数、叠放次序");
+    assert(!/\d/.test(words.replace(/\b(12|10|15)-\d+\b/g, "")), "words.ts 里只有类型，不该有数");
+    assert(!/^import\s+(?!type\b)/m.test(read("src/look/ux/words.ts")), "words.ts 不 import 值");
+  });
+  it("UX 现在会交的每一种问法，每片画风、每套本机的选中色下函数都答得出来", () => {
+    const tones = (whiches: readonly string[]): Partial<UxQuery>[] => whiches.flatMap((which) => [{ which }, { which, state: "hot" }] as Partial<UxQuery>[]);
+    const GIZMO = tones(["x", "y", "z", "single", "uniform", "view", "center"]);
+    const ASKED: UxQuery[] = [
+      ...(["selected", "active"] as const).flatMap((word) => (["face", "line", "point"] as const).map((primitive): UxQuery => ({ word, primitive }))),
+      { word: "hover", primitive: "face" }, { word: "scrub", primitive: "line" }, { word: "warn", primitive: "line" },
+      { word: "edit_edge", primitive: "line" }, { word: "edit_point", primitive: "point" }, { word: "soft_edge", primitive: "line" },
+      ...(["preselect", "pick", "remove"] as const).flatMap((word) => (["face", "line", "point"] as const).map((primitive): UxQuery => ({ word, primitive }))),
+      ...(["shaft", "ring", "center_mark"] as const).flatMap((part) => GIZMO.map((t): UxQuery => ({ word: "gizmo", primitive: "line", part, ...t }))),
+      ...(["arrow_head", "scale_handle", "center", "plane_handle"] as const).flatMap((part) => GIZMO.map((t): UxQuery => ({ word: "gizmo", primitive: "solid", part, ...t }))),
+      ...GIZMO.map((t): UxQuery => ({ word: "gizmo", primitive: "face", part: "flat_arrow_head", ...t })),
+      ...(["endpoint", "on_edge", "on_face", "inferred"] as const).map((which): UxQuery => ({ word: "snap", primitive: "point", which })),
+      ...(["x", "y", "z", undefined] as const).map((which): UxQuery => ({ word: "lock_axis", primitive: "line", ...(which ? { which } : {}) })),
+      { word: "selection_box", primitive: "line" }, { word: "layer_box", primitive: "line" }, { word: "area_select", primitive: "screen_line" },
+    ];
+    type Leaf = Extract<LookEntry, { kind: "leaf" }>;
+    const leaves: Leaf[] = [], walk = (es: readonly LookEntry[]): void => { for (const e of es) if (e.kind === "leaf") leaves.push(e); else if (e.kind === "group") walk(e.children); };
+    walk(LOOK_TREE);
+    assert(leaves.length > 10, "入口树里的画风没走到");
+    for (const leaf of leaves) for (const acc of ACCENTS) {
+      const n = (h: string): number => parseInt(h.slice(1), 16), m = acc.marks;
+      const ux = uxLookOf(lookFacts(resolveLook(leaf.look).look), { selection: m ? { face_selected: n(m.face_selected), face_active: n(m.face_active), face_hover: n(m.face_hover), edge_selected: n(m.edge_selected), edge_active: n(m.edge_active), point_selected: n(m.point_selected), point_active: n(m.point_active) } : null });
+      for (const q of ASKED) { const a = ux.answer(q); assert(Number.isInteger(a.color) && a.color >= 0 && a.color <= 0xffffff, `${leaf.name}：「${q.word}」答的颜色不是一个颜色`); }
+    }
+    // 词表里没有的问法 = 抛（不默默给一个样子）
+    let threw = false; try { uxLookOf(lookFacts(resolveLook(leaves[0]!.look).look), { selection: null }).answer({ word: "area_select", primitive: "face" }); } catch { threw = true; }
+    assert(threw, "问了一个词不会以它出现的图元，应该抛");
+  });
+});

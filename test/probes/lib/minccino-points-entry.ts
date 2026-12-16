@@ -5,7 +5,7 @@ import type { Mark, OverlayCtx, PoolGeometry, SceneSource } from "../../../src/m
 import { lookLeaves } from "../../../src/look/tree.ts";
 import { resolveLook } from "../../../src/look/stored.ts";
 import { OrbitCamera } from "../../../src/view/camera.ts";
-import { pointLooks } from "../../../src/look/points.ts";
+import { enginePointLooks, lookFacts, uxLookOf } from "../../../src/look/ux/index.ts";   // 2026-12-16 接口工单第 3 刀：点长什么样问画风的函数（没有本机的选中色）
 
 // 单位方块，摆在 x + 2 处（看点的位置是不是按摆放的矩阵换算）。点表的行号故意跳过 4（看行号对照）。
 const C = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
@@ -44,7 +44,7 @@ const cam = new OrbitCamera(); cam.target = { x: 2.5, y: 0.5, z: 0.5 }; cam.half
 function run(preset: string, given: (Mark | { pool: string; id: number; domain: "point"; material: "point" })[], withLook = true, projection: "ortho" | "persp" = "ortho"): { px: number[]; w: number; h: number; selected: number; vert: number; at: { x: number; y: number }[] } {
   r.setLook(resolveLook(lookLeaves().find((l) => l.id === preset)!.look).look); cam.projection = projection;   // 画风工单第 2 刀：preset = 入口树叶子的 id
   let selected = -1, vert = -1;
-  const pointLook = (ctx: OverlayCtx) => { const L = pointLooks(ctx); selected = L.pointSelected.color; vert = L.point.color; return L; };
+  const pointLook = (ctx: OverlayCtx) => { const L = enginePointLooks(uxLookOf(lookFacts(ctx.look), { selection: null })); selected = L.pointSelected.color; vert = L.point.color; return L; };
   const ed = given.find((m) => m.material === "point"), marks = given.filter((m): m is Mark => m.material !== "point");
   r.render({ camera: cam, viewport: vp, grid: null, marks: () => marks, editing: () => (ed ? { pool: ed.pool, id: ed.id } : null), ...(withLook ? { pointLook } : {}) });
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true }) as WebGL2RenderingContext;

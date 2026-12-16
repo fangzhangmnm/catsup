@@ -54,7 +54,7 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     assert(!/openToolBase|openInteractionKernel|\bbase\./.test(boot.replace(/^\s*\/\/.*$/gm, "")), "boot.ts 不直接装底座和交互内核、不读底座（组装在 src/user-space/interaction/assembly.ts）");
     assert(!/handleAux|highlightAux|getElementById\("lasso"\)/.test(boot), "boot.ts 里不翻画面上的标记（翻译在 src/user-space/interaction/periphery/marks.ts）");
     const marks = (await read("src/user-space/interaction/periphery/marks.ts")).replace(/^\s*\/\/.*$/gm, "");
-    assert(!/\b0x[0-9a-fA-F]{6}\b|Px\b/.test(marks), "翻译里不出现颜色值和像素数（归画风 src/look/aux.ts）");
+    assert(!/\b0x[0-9a-fA-F]{6}\b|Px\b/.test(marks), "翻译里不出现颜色值和像素数（归画风的函数 src/look/ux/answer.ts）");
   });
   // UX 表第 36 件「键盘只在输入抽象层听」（2026-12-02 Claude Fable 5.2）2026-12-11 并进了 test/input-listen-guard.test.ts（输入模块施工单第 19 刀：从 boot.ts 走得到的代码，输入模块以外不在整页、画布上听输入）。
   it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是十三个成员（2026-12-02 加 wheel，user「同意」；12-11 输入模块施工单第 15 刀加 confirm、cancel，第 17 刀加 pressAnywhere）", async () => {

@@ -183,6 +183,7 @@ y += 30
 
 # ---------- 六、画风和 UX 之间的接口 ----------
 # 2026-12-15 从提案图 ai-docs/20261215-look-ux-interface-proposal.gen.py（Claude Fable 5.2）并进来（接口工单第 1 刀，Claude Opus 5.5）；以后改这里，提案图留作经过。
+# 2026-12-16 接口工单第 3 刀（Claude Fable 5.2）：6.1、6.4、6.5、6.7、6.8 照做出来的样子回写。
 # 「现状」几处照当天的代码重对过：src/look/aux.ts、points.ts、themes.ts、environments.ts，src/minccino/contract/render-provider.ts，
 #   src/minccino/providers/three/render3.ts（markHex、hiddenPixelMat）、line-visibility.ts，src/app/boot.ts（一帧的输入），test/aux-look-guard.test.ts、minccino-vocabulary.test.ts。
 def bullets(y, lines, fill="#333"):
@@ -197,7 +198,7 @@ text(PAD, y + 16, "六、画风和 UX 之间的接口", 20, "#111", "bold")
 y += 24
 for ln in [
     "UX = 把手（gizmos）、叠加层、选择、吸附和引导。目的：把画风的变动和 UX 隔开——UX 加一样东西不改渲染引擎，画风以后装进材质、管线、光照也不用管 UX。",
-    "虚线以下是定义（要成为的样子），程序里还没有这一处；施工 = ai-docs/20261215-look-ux-interface-workorder.md（接口工单）。",
+    "虚线以下是定义（要成为的样子）。那一处 = src/look/ux/（接口工单第 3 刀，2026-12-16 立）：words.ts 词表的类型 · facts.ts 画风的几样事实 · answer.ts 画风的函数 · to-engine.ts 翻成渲染引擎现在收的样子。施工 = ai-docs/20261215-look-ux-interface-workorder.md（接口工单）。",
     "这一节的颜色：绿「定了」= user 说定的；紫「建议」= Fable 建议、user 没逐条回；棕「现状」= 现在程序里的样子；红 = 现在和定义不一样、没定的。",
 ]:
     y += 18; text(PAD, y, ln, 12.5, GRAY)
@@ -215,8 +216,8 @@ h = row([
         "概念的接口，可以是画风管的一个小类。",
         "建议：代码里是真的一处（一个词表的类型 + 一个函数），UX 往渲染引擎交东西只有这一条路。",
         "谁和谁用同一个颜色，只写在这里。",
-        "它向画风别的部分只要几样事实：背景色、面大致多暗多亮、有没有色板和最暗最亮的颜色、线是不是发光和线色、一个画面像素多大。",
-        "盖的先后：标准的答案 → 照这几样事实推 → 选中的那一套（文件写的 → 主题色预设 → 环境预设推荐的）→ 本机的选中色（那一套标了 keep 的不换）。"]},
+        "它向画风别的部分只要几样事实（facts.ts，这一摊里只有它读画风的值）：背景色、线是不是发光和线色、有没有色板、画风推荐的选中的那一套。画风理成五节时只改这一个文件。",
+        "盖的先后：标准的答案 → 照这几样事实推 → 画风推荐的选中的那一套 → 本机的选中色（那一套标了 keep 的不换）。"]},
     {"title": "渲染引擎：只认图元和 GL 量", "tag": "定了", "dashed": True, "arrow": False, "body": [
         "收的 = 一串画好样子的图元：颜色值、粗细、形状、深度怎么比、叠放次序、哪一遍、哪个分辨率。",
         "UX 的词一个都不认识：没有「选中」「Active」「编辑线」「把手」这些名字，没有为它们专门开的格。",
@@ -259,40 +260,47 @@ def code(y, lines):
         out.append(f'<text x="{PAD + 14}" y="{yy}" font-size="12.5" fill="#7a4a00" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">{esc(ln)}</text>' if ln.lstrip().startswith("//") else
                    f'<text x="{PAD + 14}" y="{yy}" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">{esc(ln)}</text>')
     return y + h
-y = band(y, "6.4 接口头（字段；提案的样子）", "有哪几格、每格几档都是提案；名字暂用，照用语规范另定")
+y = band(y, "6.4 接口头（字段）", "第 3 刀做出来的样子（src/look/ux/）；后面几刀形状变了回写这里")
 y = code(y, [
-    "// ---- UX 交的 ----",
-    "interface UxItem { word: UxWord; which?: UxWhich; state?: \"idle\" | \"hot\" | \"dragging\"; geometry: UxGeometry }",
-    "type UxWord  = \"selected\" | \"active\" | \"hover\" | \"dim\" | \"warn\"                    // 选区",
+    "// ---- UX 交的（words.ts；UX 只 import 这个文件、只拿类型）----",
+    "type UxWord  = \"selected\" | \"active\" | \"hover\" | \"scrub\" | \"warn\"                  // 选区（scrub = 刮擦将删）",
     "             | \"edit_edge\" | \"edit_point\" | \"soft_edge\"                            // 编辑叠加层",
     "             | \"preselect\" | \"pick\" | \"remove\"                                     // 预选和拾取",
-    "             | \"gizmo\" | \"snap\" | \"guide\" | \"lock_axis\" | \"knife\" | \"tape\" | \"protractor\"   // 把手、吸附和引导",
-    "             | \"selection_box\" | \"layer_box\" | \"area_select\" | \"origin_axes\" | \"unit_label\"  // 外框、框选、轴和字",
-    "type UxWhich = \"x\" | \"y\" | \"z\" | \"normal\" | \"uniform\" | \"view\"                      // 把手、锁轴线：哪根轴",
-    "             | \"endpoint\" | \"midpoint\" | \"on_edge\" | \"on_face\" | \"intersection\" | \"inferred\" | \"grid\" | \"step\"   // 吸附：哪一种",
-    "type UxGeometry =",
-    "  | { from: \"own\";  lines | points | triangles | screen_path | text: … }               // 自带坐标",
-    "  | { from: \"own\";  part: \"arrow_head\" | \"scale_handle\" | \"center\" | \"plane_handle\" | \"landing\"; at; direction; }   // 把手的一个零件：UX 说是哪个零件，长什么形状画风定",
-    "  | { from: \"rows\"; placement; domain: \"face\" | \"edge\" | \"point\"; rows }             // 模型上的某几行",
-    "  | { from: \"all\";  placement; domain: \"edge\" | \"point\" | \"soft_edge\" | \"face\" }       // 模型上的整份",
+    "             | \"gizmo\" | \"snap\" | \"lock_axis\"                                      // 把手、吸附和引导",
+    "             | \"selection_box\" | \"layer_box\" | \"area_select\"                       // 外框、框选",
+    "type UxWhich = \"x\" | \"y\" | \"z\" | \"single\" | \"uniform\" | \"view\" | \"center\"            // 把手、锁轴线：哪根轴（single = 只有一种拖法的把手）",
+    "             | \"endpoint\" | \"on_edge\" | \"on_face\" | \"inferred\"                       // 吸附：哪一种",
+    "interface UxTone { which?: UxWhich; state?: \"idle\" | \"hot\" }                         // hot = 指着或者拖着",
+    "type UxItem =                                                                      // 这一刀只有自带坐标的；「某几行」「整份」第 4–6 刀加",
+    "  | { geometry: \"lines\";  word; part?: \"shaft\" | \"ring\" | \"center_mark\"; positions; tone? | tones? }   // tones = 每段一份",
+    "  | { geometry: \"points\"; word; positions; tone? }",
+    "  | { geometry: \"faces\";  word; part?: \"flat_arrow_head\"; positions; tone? }",
+    "  | { geometry: \"solid\";  word; part: \"arrow_head\" | \"scale_handle\" | \"center\" | \"plane_handle\"; at; size; orient?; tone? }   // 把手的零件：长什么形状画风答",
+    "  | { geometry: \"screen_path\"; word; points; closed }",
     "",
-    "// ---- 画风答的 ----",
-    "function uxLook(word, which, state, primitive: \"line\" | \"point\" | \"face\" | \"part\", facts: LookFacts): UxAnswer",
-    "interface LookFacts { background; face_dark; face_light; palette: Color[] | null; glow_line: Color | null; pixel_css: number }",
+    "// ---- 画风答的（answer.ts）----",
+    "function uxLookOf(facts: LookFacts, prefs: UxPreferences): { answer(q: UxQuery): UxAnswer; key }",
+    "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state? }",
+    "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; selection: SelectionSet }   // facts.ts",
+    "interface UxPreferences { selection: DeviceSelection | null }                      // 本机的选中色",
     "interface UxAnswer {",
-    "  color: Color; alpha: number;                      // 颜色、涂多浓",
-    "  size_px: number;                                  // 线的粗细、点的大小、零件的大小",
-    "  shape: \"solid\" | \"dashed\"                         // 线",
-    "       | \"disc\" | \"ring\" | \"square\"                  // 点",
-    "       | \"cone\" | \"box\" | \"sphere\" | \"half_sphere\" | \"ring\" | \"plane\" | \"flat_arrow\";   // 零件（user 12-15：把手的形状归画风，窄分辨率时可能得换）",
-    "  occluded: \"hide\" | \"same\" | \"faint\";              // 被挡住时：不画 / 照画 / 淡淡地再画一遍（X 光开着才有第三种）",
-    "  layer: number;                                    // 叠放次序",
-    "  stage: \"content\" | \"after_post\";                  // 过不过后处理",
+    "  color: Color; alpha?: number;                     // 颜色、涂多浓",
+    "  size_px?: number;                                 // 线的粗细、点的大小（实心的零件多大是 UX 给的世界长度）",
+    "  shape: \"solid\" | \"dashed\"                         // 线（dash_px = 画几个像素、空几个）",
+    "       | \"disc\" | \"ball\"                            // 点：平的圆点 / 小球",
+    "       | \"fill\"                                     // 面",
+    "       | \"cone\" | \"box\" | \"half_sphere\" | \"plane\";   // 零件",
+    "  occluded: \"hide\" | \"same\";                        // 被挡住时：不画 / 照画（「淡淡地再画一遍」第 5 刀加）",
+    "  layer?: number;                                   // 叠放次序",
+    "  stage: \"content\" | \"after_post\";                  // 过不过后处理（「排在屏幕之后」第 9 刀加）",
     "  resolution: \"render\" | \"native\";                  // 画面的像素 / 画布原分辨率",
-    "  sorry?: string;                                   // 这个画风里看不清，是取舍（写一句为什么）",
+    "  nudge?: number;                                   // 点往相机拉多少（现在的引擎画点要的数）",
     "}",
 ]) + 14
-y = bullets(y, ["建议：这一节是提案的接口头，名字都是暂用的；施工时形状变了回写这里（接口工单第 3 刀起）。state 那一格现状是三个颜色类型（把手、指着的把手、只有一种拖法时指着的），提成一格。"], STATUS["建议"])
+y = bullets(y, [
+    "和提案不一样的地方：词表只收新程序现在有人交的词（外面变淡第 6 刀进；刀线、卷尺、量角器、原点的轴、「1 m」的字新程序没有人交）；状态只有指着没有；事实里没放面的明暗（现在没有答案用它，第 10 刀要时加），一个画面像素多大是这一帧的事、不算画风的事实；sorry、空心的点、三维里的虚线、被挡住时淡淡再画一遍还没有（第 5、8、10 刀）。",
+    "这一刀标准的答案只有现成的几条是照事实写的（线发光时用线色、有色板时用最暗的一色、选中的那一套）；别的还是底色的常数，因为这一刀要求画面不变。",
+], STATUS["现状"])
 y += 24
 
 y = band(y, "6.5 几个例子", "「标准」「CRT Tron」两栏的数是现在程序里读到的；标「建议」的是现在没有、这个接口要能答的")
@@ -302,7 +310,7 @@ y = table(PAD, y, [("UX 交的", 300), ("标准的画风", 400), ("CRT Tron（�
     ["selected · 某几行的边", "选中的蓝（画风的「选中的那一套」；本机选中色可以整组换）· 粗线", "画风写明的橙，不跟本机选中色", "画风写明，不跟本机选中色。建议：加粗或者虚线来分"],
     ["selected · 某几行的面", "现状：换面的材质槽（涂 / 染）。定了：那几张面再画一遍，选中的蓝、半透明，被挡住不画", "现状：面不涂，它的边亮成选中的边的颜色", "现状：不抖动的涂成墨，点和边一起没了（屏幕和画风工单第 78 件）；抖动的涂灰、抖成网点。建议：只画边线，或者网点"],
     ["preselect · 自带坐标的三角形", "淡蓝 #6fa8dc · 涂 25% · 被挡住不画 · 压在面上面一层", "同标准", "建议：sorry（半透明会混出色板之外的颜色），改成只画边线"],
-    ["gizmo · which x · part arrow_head", "X 轴的红 · 圆锥 · 不被模型挡 · 跟内容（像素画风里会被像素化）", "红绿蓝照旧（参考轴换成线色，把手不换）", "建议：排在后处理之后；画面很窄时圆锥换成方块"],
+    ["gizmo · which x · part arrow_head", "X 轴的红 · 圆锥 · 不被模型挡 · 跟内容（像素画风里会被像素化）", "现状：线色（12-02 把手改读参考轴那一套之后，把手的三根轴跟着参考轴一起换成了线色；这之前写的是红绿蓝照旧，哪个对等 user 看）", "建议：排在屏幕之后；画面很窄时圆锥换成方块"],
     ["gizmo · which x · state hot", "橙", "橙", "建议：两色里用加粗"],
     ["snap · which on_edge · 自带坐标的点", "橙 · 5 px 的小球 · 被挡住不画", "同标准", "建议：不同种类的吸附用不同的形状（方、圆、叉）"],
     ["area_select · 屏幕坐标的折线", "深灰 #666 · 1 px · 虚线 画 4 空 3 · 排在后处理之后 · 画布原分辨率", "同标准", "同标准（原分辨率，不受两色限制）"],
@@ -331,14 +339,14 @@ y += 30
 y = band(y, "6.7 现在的程序和这一节不一样的地方", "照 2026-12-15 的代码；每条后面是接口工单里收它的那一刀")
 y = bullets(y, [
     "· 标记槽：渲染引擎的契约里写着选中、Active、悬停、变淡、将删、检查（FaceSlot、LineSlot），每个槽在引擎里有自己的材质；加一种标记要改引擎（第 5、6 刀）。",
-    "· 选中色：渲染引擎有一个专门的口 setAccent 收本机的选中色，自己定哪个槽用哪个颜色（第 3、5 刀）。",
+    "· 选中色：第 3 刀起在画风的函数里合成一次（画风推荐的 → 本机的选中色）；渲染引擎的口 setAccent 还在，收的是合成好的那一套，引擎里「标了 keep 的不换」那一条不再起作用（第 5 刀连口一起拿掉）。",
     "· 选中的面换的是材质槽（涂 / 染 / 只亮边），不是叠加层（第 6 刀）。",
     "· 编辑叠加层：一帧的输入上四格（editOverlay、editLineLook、pointLook、softEdgeLook），引擎里照「是不是正在编辑的那一层」分路（第 4 刀）。",
     "· 选中的软边在像素画风里不亮；X 光下被挡住的那一半是灰色细线、不跟编辑线（第 5 刀）；编辑线走粗线还是 1 像素线跟着画风的线走（第 4 刀）。",
     "· 被挡住的边（hiddenEdges）是一帧的输入上的一个布尔，样子写死在渲染引擎里（第 5 刀）。",
-    "· 点的样子写在两张表里（aux.ts 的 POINT_LOOKS、points.ts 的 STANDARD），数是抄的；「预选」在线、点、面三张表里各有一行（第 3 刀）。",
+    "· 〔第 3 刀收了〕点的样子、「预选」在线、点、面的样子现在只在画风的函数里（answer.ts 的 STYLES）；src/look/points.ts 没了，src/look/aux.ts 只剩老程序用。",
     "· 黑白的画风里（1-bit、卡西欧、GB）把手和选中的面糊成一团黑，点和线同色看不见（第 8、9 刀）。",
-    "· 守卫：查「UX 里不出现颜色值和 GL 量」的两条圈的是老程序的目录 src/editor，新程序里只有交互外围那一个文件有人查；查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，材质槽的名字明写不查（第 3、6 刀）。",
+    "· 守卫：〔第 3 刀收了〕新程序里说词的文件不出现颜色值和 GL 量、画风的函数只有总接线叫、只有 facts.ts 读画风的值 = test/look-ux-guard.test.ts。查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，材质槽的名字明写不查（第 6 刀）。",
 ], STATUS["问题"])
 y += 30
 
@@ -354,6 +362,9 @@ y = bullets(y, [
 y = bullets(y, [
     "· 没定：X 光开着时，被面挡住的坐标轴、网格要不要淡淡地画出来；hiddenEdges（被挡住的边）和 hiddenLines（人藏起来的边）重名，改不改、叫什么；外面变淡改成盖一层之后的样子。",
 ], STATUS["等定"])
+y = bullets(y, [
+    "· 12-15、12-16 材质和渲染纪元的讨论定的（屏幕和画风工单第 81–95 件）和这一节的关系：画风理成五节（环境 / 材质覆盖 / 渲染 / 显示变换 / 屏幕）= 这里只改 facts.ts；主题色拿出画风 = 选中的那一套只由画风推荐、本机的选中色盖（第 92 件）；编辑辅助（只看成品、X 光、网格和坐标轴）住视图、在画风外面 = 6.6 的开关表住视图（接口工单第 7 刀）；把手和选区默认排在屏幕之后、跟内容可选 = 「过不过后处理」那一格多一档「排在屏幕之后」（接口工单第 9 刀）。",
+], STATUS["定了"])
 y += 26
 
 # ---------- 七、目标的结构 ----------

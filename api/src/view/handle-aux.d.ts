@@ -1,5 +1,5 @@
 import type { Pt3 } from "../utilities/exact-math/vec3.ts";
-import type { AuxItem } from "../look/aux.ts";
+import type { UxItem } from "../look/ux/words.ts";
 import { type XformGizmoGeom } from "./transform-gizmo.ts";
 /** 手柄的几样东西：不给 parts = 全画移动箭头 + 旋转环 + 缩放块 + 平面片 + 中心；视线环、等比块（2026-11-30）只有点名要的那一家画。 */
 /** normalArrow = 只有一根箭头，沿把手的 Z（工具把法向放在 Z 上），用法向的颜色（挤出那一家：建议的拖动方向）。 */
@@ -21,4 +21,4 @@ export interface HandleDraw extends XformGizmoGeom {
     /** dragRing 那一圈环的半径（世界长度）：环躺在 X、Y 张成的平面里。 */
     readonly dragRadius?: number;
 }
-export declare function handleAux(xg: HandleDraw): AuxItem[];
+export declare function handleAux(xg: HandleDraw): UxItem[];

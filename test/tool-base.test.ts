@@ -919,7 +919,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     const marks = openInteractionMarks({ base, doc: d, scene: SCENE, layerPath: () => [], snap: snap2, camera: () => cam as never, vp: VP });
     const row = [...o.moved].sort((a, b) => b[1].z - a[1].z || a[1].x - b[1].x)[0][0], m = o.moved.get(row)!, p = o.stored.get(row)!;
     const near = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, msg: string) => assert(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-9, `${msg}（${JSON.stringify(a)} ≠ ${JSON.stringify(b)}）`);
-    const pointOf = (role: string) => { const it = marks.items().find((q) => q.kind === "points" && q.role === role) as { positions: number[] } | undefined; return it ? { x: it.positions[0], y: it.positions[1], z: it.positions[2] } : null; };
+    const pointOf = (role: string) => { const it = marks.items().find((q) => q.geometry === "points" && q.word === role) as { positions: number[] } | undefined; return it ? { x: it.positions[0], y: it.positions[1], z: it.positions[2] } : null; };
     base.setTool("select");
     let s = cam.project(m, VP)!; pointer(P("move", s.x, s.y));
     near(pointOf("preselect")!, m, "预选：光标在另一半的点上 = 画在另一半");
