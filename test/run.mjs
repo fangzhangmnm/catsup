@@ -56,6 +56,7 @@ import "./paint-58-kernel-0150.test.ts";   // 绘制工单第 58 刀：收画画
 import "./paint-61-background.test.ts";   // 绘制工单第 61 刀：画的背景（新建 = 白、显示着；关着 = 合成图保留 alpha；存了再开；图层页的「背景」一行）
 import "./paint-86-sampling.test.ts";   // 绘制工单第 86 刀：写和看对得上（像素笔点在哪一格，画上的就是那一格）
 import "./texel-range.test.ts";   // texel 的映射第 1 刀：取格 = 整数夹，显示和笔对同一点取到同一格（2026-12-16 Opus 5.5）
+import "./texel-pen.test.ts";   // texel 的映射第 6、7 刀：像素笔画上的就是看到的那一格，开没开修改器都一样；一笔拆几条发和整条发一样（2026-12-16 Opus 5.5）
 import "./frozen-texel-samples.test.ts";   // 常驻：冻住的样本——切三角形的算法、细分吐出来的角上的 uv；红了 = 先报 user（texel 的映射第 3 刀，2026-12-16 Opus 5.5）
 import "./paint-mode-select-entry.test.ts";   // 绘制模式里的选择；进模式时画笔的前提不满足就拿选择（2026-12-14）
 import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「…」：点状态照页头选的那一样改、划过几行一步、Alt+点 solo、上移下移（2026-12-14 tentative）

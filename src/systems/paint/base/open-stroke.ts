@@ -31,6 +31,8 @@ export interface StrokeBrush {
   readonly accumulate: "max" | "over";
   readonly erase: boolean;
   readonly pixel: boolean;
+  /** 像素笔几格宽；不是像素笔、没给（照单子里的球）= null。 */
+  readonly pixelSize: number | null;
 }
 /** 画在哪：哪个定义、照哪一列 UV、哪张图的哪个图层、那个图层的伪图层。 */
 export interface StrokePlace { readonly asset: Guid; readonly column: string; readonly image: Guid; readonly layer: number; readonly pseudoLayer: PseudoLayer }
@@ -99,7 +101,7 @@ interface Mark { readonly strokes: number; readonly length: number; readonly ope
 const NO_TIPS = new Float64Array(0);
 const NAME = "paint.stroke:";
 const nameOf = (image: Guid, layer: number): string => `${NAME}${image}:${layer}`;
-const keyOf = (p: StrokePlace, b: StrokeBrush): string => JSON.stringify([p.asset, p.column, b.color[0], b.color[1], b.color[2], b.hardness, b.accumulate, b.erase, b.pixel]);
+const keyOf = (p: StrokePlace, b: StrokeBrush): string => JSON.stringify([p.asset, p.column, b.color[0], b.color[1], b.color[2], b.hardness, b.accumulate, b.erase, b.pixel, b.pixelSize]);
 
 export class OpenStroke implements StepParticipant {
   readonly name: string;
@@ -222,7 +224,7 @@ export class OpenStroke implements StepParticipant {
     let changed = this.#done === 0 ? this.#shown : this.#tailOver.box;
     const settled = this.#settled, over = this.#tailOver, written = new Written(settled, settled), tail = new Written(settled, over);
     over.clear();
-    const shape = { hardness: s.brush.hardness, accumulate: s.brush.accumulate, pixel: s.brush.pixel };
+    const shape = { hardness: s.brush.hardness, accumulate: s.brush.accumulate, pixel: s.brush.pixel, pixelSize: s.brush.pixelSize };
     if (s.faces) { if (this.#done === 0) coverFaces(surface, owners, s.faces, COVERAGE_ONE, written); this.#done = 1; }
     else if (s.tips.length > this.#done) { coverTips(surface, owners, s.tips.from(this.#done), shape, settled, written); this.#done = s.tips.length; }
     if (this.#tail.length) coverTips(surface, owners, this.#tail, shape, settled, tail);
@@ -273,6 +275,6 @@ export function openTipsStroke(ctx: CommandContext, cmd: string, place: StrokePl
 export function openFacesStroke(ctx: CommandContext, cmd: string, place: StrokePlace, color: readonly [number, number, number], faces: ReadonlySet<number>): OpenStroke {
   const stroke = strokesOn(ctx, place);
   if (stroke.isOpen) otherOpen(cmd, place);
-  stroke.start({ key: "faces", asset: place.asset, column: place.column, brush: { color, hardness: 1, accumulate: "max", erase: false, pixel: true }, tips: new Growing(), faces: new Set(faces) });
+  stroke.start({ key: "faces", asset: place.asset, column: place.column, brush: { color, hardness: 1, accumulate: "max", erase: false, pixel: true, pixelSize: null }, tips: new Growing(), faces: new Set(faces) });
   return stroke;
 }

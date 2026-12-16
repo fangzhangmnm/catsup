@@ -1,6 +1,6 @@
 // test/paint-6-texel-owners.test.ts —— 绘制工单第 6 刀的验收：派生数据「每一格归谁」、derived query「最后那一份上的落点」。
 // created 2026-12-09 by Claude Fable 5.2。开发时用的测试；对照都是算出来的：
-//   · 归谁：每一格拿另写的一遍笨办法比（格里撒 16 × 16 个点，有一个落在多边形里 = 这一格有人）；取样点在格里、离它的多边形不到 1/1024 格、是 1/1024 的整数倍。
+//   · 归谁：每一格拿另写的一遍笨办法比（格里撒 16 × 16 个点，有一个落在多边形里 = 这一格有人）；取样点在格里、在它的多边形上。
 //   · 位置：同一张面上两个取样点在空间里的距离 × 密度 = 它们在平面上的距离（摊平不拉伸）。
 //   · 落点：从一格的空间位置顺着面的法向退出去再打回来 = 打中同一张面、同一点；拿 corners、weights 在那一列上混出来的 = 那一格的取样点。
 //   · 对称：镜出来的面和存着的面并成一块；细分：最后那一份的每张面回得到存着的面。
@@ -11,7 +11,7 @@ import type { Document } from "../src/document-model/document/index.ts";
 import { APIRegistry } from "../src/systems/api/registry.ts";
 import { finalSurfaceHit } from "../src/derived-data/final-surface-hit/index.ts";
 import { finalTriMeshOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
-import { TEXEL_SAMPLE_STEPS, type TexelOwnersOf } from "../src/derived-data/texel-owners/index.ts";
+import type { TexelOwnersOf } from "../src/derived-data/texel-owners/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -70,8 +70,7 @@ function checkOwners(o: TexelOwnersOf, what: string): number {
     if (i < 0 || !s) continue;
     owned++;
     assert(s[0] >= x && s[0] <= x + 1 && s[1] >= y && s[1] <= y + 1, `${what} (${x}, ${y})：取样点 ${s} 在格里`);
-    assert(Number.isInteger(s[0] * TEXEL_SAMPLE_STEPS) && Number.isInteger(s[1] * TEXEL_SAMPLE_STEPS), `${what} (${x}, ${y})：取样点 ${s} 是 1/${TEXEL_SAMPLE_STEPS} 的整数倍`);
-    assert(distance(o.polygons[i], s[0], s[1]) <= 1.5 / TEXEL_SAMPLE_STEPS, `${what} (${x}, ${y})：取样点 ${s} 离它的多边形 ${distance(o.polygons[i], s[0], s[1])}`);
+    assert(distance(o.polygons[i], s[0], s[1]) <= 1e-9, `${what} (${x}, ${y})：取样点 ${s} 离它的多边形 ${distance(o.polygons[i], s[0], s[1])}`);
     if (centre === i) eq(J(s), J([x + 0.5, y + 0.5]), `${what} (${x}, ${y})：中心在里面 = 取样点就是中心`);
   }
   return owned;

@@ -18,7 +18,7 @@ API 总的号：2.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.0.0（系统层）
+- `paint` 3.1.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1352,12 +1352,13 @@ One stroke: the tips (spheres in the definition's own space) leave paint on the 
   - `tips`（必有）：numbers<f64>（可以空） — The tips in order, 5 numbers each: x, y, z of the center (the definition's own coordinates, meters), radius (meters), flow (0 to 1). Empty = nothing new (a call that only changes the tail, or only ends the stroke).
   - `unfinished`（可省）：boolean — true = more of this stroke follows in a later call. Default: false (the stroke ends here and lands in the layer).
   - `tail`（可省）：numbers<f64>（可以空） — Tips after the given ones that may still change, laid out like tips: shown now, replaced by the next call, never landed. Only together with unfinished: true.
-  - `brush`（必有）：record { color, hardness, accumulate, erase?, pixel? } — The brush.
+  - `brush`（必有）：record { color, hardness, accumulate, erase?, pixel?, pixel_size? } — The brush.
     - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.
     - `hardness`（必有）：number — 0 to 1: how much of the radius is the hard core.
     - `accumulate`（必有）：string — Within the stroke: max (each texel keeps the most any tip gave it) or over (tips build up one over another).
     - `erase`（可省）：boolean — Eraser.
     - `pixel`（可省）：boolean — Pixel pen: a texel is either fully inside a tip or not at all; the texel a tip sits on is always inside.
+    - `pixel_size`（可省）：number — Pixel pen only: how many texels wide. 1 = just the texel each tip sits on. More = also a sphere around the tip whose radius is worked out where the tip lands, from how long a texel really is there (the shorter way); the radius in tips is then only used to find the surface. Not given = the spheres in tips as they are.
 
 ### paint.unwrap_pack_remap
 

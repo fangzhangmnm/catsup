@@ -39,7 +39,7 @@ import type { Painting } from "../../paint-blob/painting.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
 import { NEW_IMAGE_BACKGROUND, layerOf, topLayer } from "./layers.ts";
 import { openStrokeOn, openTipsStroke } from "./base/open-stroke.ts";
-import { liveTips, touchedFaces } from "./base/tips-on-surface.ts";
+import { facesUnderTips, liveTips } from "./base/tips-on-surface.ts";
 import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
@@ -151,6 +151,7 @@ const STROKE = defineCommand({
       accumulate: { schema: { kind: "string" }, doc: "Within the stroke: max (each texel keeps the most any tip gave it) or over (tips build up one over another)." },
       erase: { schema: { kind: "boolean" }, optional: true, doc: "Eraser." },
       pixel: { schema: { kind: "boolean" }, optional: true, doc: "Pixel pen: a texel is either fully inside a tip or not at all; the texel a tip sits on is always inside." },
+      pixel_size: { schema: { kind: "number" }, optional: true, doc: "Pixel pen only: how many texels wide. 1 = just the texel each tip sits on. More = also a sphere around the tip whose radius is worked out where the tip lands, from how long a texel really is there (the shorter way); the radius in tips is then only used to find the surface. Not given = the spheres in tips as they are." },
     } }, doc: "The brush." },
   },
   run(ctx, args, comment) {
@@ -163,6 +164,8 @@ const STROKE = defineCommand({
     if (args.tail !== undefined && !unfinished) cancel(C, "tailNeedsUnfinished", {}, "tail goes only with unfinished: true (the tail is never landed)");
     if (brush.accumulate !== "max" && brush.accumulate !== "over") cancel(C, "brushNotRight", { accumulate: brush.accumulate }, "brush.accumulate is max or over");
     if (!(brush.hardness >= 0 && brush.hardness <= 1) || brush.color.some((c) => !(c >= 0 && c <= 1))) cancel(C, "brushNotRight", {}, "brush.hardness and each of brush.color are from 0 to 1");
+    const pixel = brush.pixel === true, pixelSize = brush.pixel_size ?? null;
+    if (pixelSize !== null && !(pixel && pixelSize > 0 && Number.isFinite(pixelSize))) cancel(C, "brushNotRight", { pixel_size: pixelSize }, "brush.pixel_size is a positive number of texels and goes only with pixel: true");
     // ① 哪张图、哪一列
     meshOf(C, r, guid);
     const row = readImageMapping((r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING]).find((x) => x.name === semantic);
@@ -176,12 +179,11 @@ const STROKE = defineCommand({
     if (!live.length && !going) return { cells: 0 };   // 没有算数的笔尖，也没有要收的一笔
     const surface = finalSurface(ctx, guid, column);
     if (!surface || !surface.uv) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
-    const touched = touchedFaces(surface.mesh, reach, live);
     const placed = (s: PaintFinalSurface, f: number): boolean => ringHasPlace(s.uv!, s.mesh.ringCorner, s.mesh.ringStart[f], s.mesh.ringStart[f + 1] - s.mesh.ringStart[f]);
     // ② 碰到的面里没有位置的 → 存着的面 → 铺
     const toLay = new Set<number>();
     let notStored = 0;
-    for (const f of touched.keys()) if (!placed(surface, f)) { const stored = surface.storedFace(f); if (stored < 0) notStored++; else toLay.add(stored); }
+    for (const f of facesUnderTips(surface, reach, { pixel, pixelSize })) if (!placed(surface, f)) { const stored = surface.storedFace(f); if (stored < 0) notStored++; else toLay.add(stored); }
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
     if (toLay.size) {
       // ③ 新得到位置的面落到的格清成空白：在 layFaces 里
@@ -193,7 +195,7 @@ const STROKE = defineCommand({
     // ③ 画布长大（上面清过的时候已经长过；没铺的时候这一列也可能比画布大）
     growToUvMap(ctx, image, painting, owners);
     // ④ ⑤
-    const stroke = openTipsStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer) }, { color: brush.color, hardness: brush.hardness, accumulate: brush.accumulate, erase: brush.erase === true, pixel: brush.pixel === true });
+    const stroke = openTipsStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer) }, { color: brush.color, hardness: brush.hardness, accumulate: brush.accumulate, erase: brush.erase === true, pixel, pixelSize });
     const shown = stroke.extend(tips, tail), cells = unfinished || shown === null ? shown : stroke.finish(landPseudoLayer(ctx, image, layer));
     if (cells === null) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
     return { cells };

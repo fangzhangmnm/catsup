@@ -5,8 +5,10 @@
 //   屏幕上的点进一笔的手感（绘制系统 openStrokeFeel：平滑、间距、压感、渐细），每一帧一条 paint.stroke，写明「后面还有」：新定型的笔尖 = tips，还会变的 = tail（下一条来的时候整个换掉）。不回到记号。
 //   抬笔 = 收尾（finish）：平滑收尾、收笔渐细，剩下的全部笔尖一条交完，这一条不写「后面还有」= 落进图层。Esc = 整笔取消。
 // 屏幕上的线怎么落到表面上（placer）：平滑之后的每个点先对到它所在的渲染像素的正中（seenRayOf），再打一条射线（这一层的定义自己的坐标），问最后那一份表面上的落点（ctx.surfaceHit）；没打中 = 这一点和前一点之间断开。
-//   路的单位（一个 texel 在空间里多长）= 1 / 这个 UV map 的 uv_policy 里记着的密度。
-// 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= texel。
+//   路的单位（一个 texel 在空间里多长；笔尖沿线至少隔半个单位）= 1 / 这个 UV map 的 uv_policy 里记着的密度。
+//   像素笔（texel 的映射第 6 刀，2026-12-16）：开了细分的面上 texel 比密度说的短，照密度隔会漏格，所以单位 = 这一笔到现在碰到过的最短的 texel；
+//     比一个屏幕像素还短的不再往短里算（密度本来就比屏幕像素细的照密度）。
+// 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= 几格宽，随命令带着（brush.pixel_size），空间里多大由绘制系统照每颗笔尖的落点算。
 // 不透明度 = 每颗笔尖的浓度乘它（笔的模型里不透明度管一笔最多多浓；max 叠法下一模一样，over 叠法下近似）。
 // 前提（ToolClass.premise，第 21 刀）：paint target 那一项没有自己的画布 = 光标打叉、按下出工具护栏，consent =「创建画布…」开弹窗（第 20 刀）：铺的方法、密度，确定 = paint.add_image。
 // 吸管：按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色。直接指令式快捷工具（④）；两个入口进的是同一个变体（UX 表第 131 件，2026-12-15，Claude Fable 5.2）：
@@ -145,25 +147,32 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   const layer = ctx.layer, target = ctx.paintTarget;
   const st = paintTargetState(ctx.reader, layer, target);
   if (st.kind !== "ready") return null;
-  const ray0 = seenRayOf(ctx, at), hit0 = ray0 ? ctx.surfaceHit(layer, ray0) : null;
+  const ray0 = seenRayOf(ctx, at), hit0 = ray0 ? ctx.surfaceHit(layer, ray0, st.uv) : null;
   if (!hit0) { ctx.hint("从模型上起笔"); return null; }
   const o = ctx.config.options, row = presetOf(rows, o.brush), unit = 1 / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY);
   const hardness = row.pixel ? 1 : Number(o.hardness ?? row.hardness), opacity = Math.max(0, Math.min(1, Number(o.opacity ?? 1)));
+  const pixelSize = row.pixel ? Math.max(1, Number(o.pixelSize ?? 1)) : null;   // 几格宽
   const px = pixelLengthAt(ctx, at, hit0.at);
-  const size = row.pixel ? Math.max(1, Number(o.pixelSize ?? 1)) * unit : px ? Math.max(1, Number(o.size ?? row.size)) * px : null;
+  const size = pixelSize !== null ? pixelSize * unit : px ? Math.max(1, Number(o.size ?? row.size)) * px : null;
   if (!size || !(size > 0)) { ctx.hint("算不出笔在这里有多大"); return null; }
-  const brush: ApiCommandMap["paint.stroke"]["brush"] = { color: erase ? [0, 0, 0] : hexToRgb(o.color ?? "#202020"), hardness, accumulate: row.composite === "buildup" ? "over" : "max", ...(erase ? { erase: true } : {}), ...(row.pixel ? { pixel: true } : {}) };
+  const brush: ApiCommandMap["paint.stroke"]["brush"] = { color: erase ? [0, 0, 0] : hexToRgb(o.color ?? "#202020"), hardness, accumulate: row.composite === "buildup" ? "over" : "max", ...(erase ? { erase: true } : {}), ...(pixelSize !== null ? { pixel: true, pixel_size: pixelSize } : {}) };
   // 屏幕上的中心线 → 表面上的路。定了型的点（frozenCount 之前）不再变，算过的留着
   const pf = at.pf, vp = at.vp, sample = at, paintLayer = ctx.paintLayer;   // 这一笔落在起笔那一刻点着的图层（一笔当中换了点着的也不换）
   const cache: { x: number; y: number; hit: readonly number[] | null }[] = [];
+  // 像素笔：碰到过的最短的 texel（文件头）。只会变短；已经定型的笔尖不受影响
+  let shortest = unit;
+  const floor = Math.min(unit, px ?? unit);
+  const seen = (texel: number | null | undefined): void => { if (pixelSize !== null && texel != null && texel < shortest) shortest = Math.max(texel, floor); };
+  seen(hit0.texelLength);
   const placer: StrokeFeelPlacer = {
-    dim: 3, unit,
+    dim: 3, get unit() { return shortest; },
     place(cx, cy, cp, count): StrokeFeelPath {
       const pts: (readonly number[] | null)[] = [];
       for (let i = 0; i < count; i++) {
         const c = cache[i];
         if (c && c.x === cx[i] && c.y === cy[i]) { pts.push(c.hit); continue; }
-        const r = seenRayOf(ctx, { ...sample, pf, vp }, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r) : null;
+        const r = seenRayOf(ctx, { ...sample, pf, vp }, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r, pixelSize !== null ? st.uv : undefined) : null;
+        if (h) seen(h.texelLength);
         cache[i] = { x: cx[i], y: cy[i], hit: h ? h.at : null };
         pts.push(cache[i].hit);
       }
@@ -203,8 +212,8 @@ function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetR
   ctx.hint(`${row.label}：拖 = ${row.tool === "eraser" ? "擦" : "画"}`);
   let r = Math.max(1, Number(o.size ?? row.size)) / 2;
   if (row.pixel) {
-    const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
-    r = st.kind === "ready" && px ? (Math.max(1, Number(o.pixelSize ?? 1)) / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY)) / px / 2 : 0;
+    const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.kind === "ready" ? st.uv : undefined) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
+    r = st.kind === "ready" && px ? Math.max(1, Number(o.pixelSize ?? 1)) * (hit!.texelLength ?? 1 / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY)) / px / 2 : 0;
   }
   if (r < 1.5) { ctx.area(null); return; }
   const mid = seenPoint(at, at.x, at.y);   // 圈的中心 = 笔真的落的地方

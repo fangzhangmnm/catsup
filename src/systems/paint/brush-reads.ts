@@ -3,11 +3,12 @@
 //   · paintTargetState：一个定义的 image_mapping 里 paint target 那一项现在是什么样（有没有这一项、有没有自己的图、图解开了没有、照哪一列；密度归 UV 系统，这一家不 import 它）。
 //     画笔的前提照它说「没有画布 → 创建画布…」「画布还在解开」。
 //   · surfaceTexelAt：最后那一份上的一个落点在一列 UV 上取哪个 texel（和画面上取的是同一格）——吸管用。2026-12-16 前叫 surfaceUvAt，交的是 uv 的值。
+//   · surfaceTexelLength：同一个落点那里，一个 texel 在空间里实际多长（texel 的映射第 6 刀，2026-12-16）——像素笔的间距、光标处那一圈用。
 //   · sampleImageColor：一张图合成好的那一份里某个 texel 的颜色（吸管）。读的是合成好的图（所有可见图层叠起来的样子），不是某一层。
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import { IMAGE_MAPPING, readImageMapping } from "./properties.ts";
-import { finalSurface, texelInTriangle } from "./reads.ts";
+import { finalSurface, texelInTriangle, texelLengthInTriangle } from "./reads.ts";
 import type { DerivedDataSource } from "../api/registry.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 
@@ -46,4 +47,15 @@ export function surfaceTexelAt(src: DerivedDataSource, asset: Guid, column: stri
   const s = finalSurface({ derivedData: src }, asset, column);
   if (!s || !s.uv) return null;
   return texelInTriangle(s.uv, hit.corners[0], hit.corners[1], hit.corners[2], hit.weights[1], hit.weights[2]);
+}
+/** 同一个落点那里，一个 texel 在空间里实际多长（定义自己的坐标；落点所在的三角形上最短的那个方向）。列不在、这张面在这一列上没有位置 = null。 */
+export function surfaceTexelLength(src: DerivedDataSource, asset: Guid, column: string, hit: FinalSurfaceHit): number | null {
+  const s = finalSurface({ derivedData: src }, asset, column);
+  if (!s || !s.uv) return null;
+  const { mesh } = s;
+  for (let k = mesh.triStart[hit.face], e = k + mesh.triCount[hit.face]; k < e; k++) {
+    const j = [0, 1, 2].map((i) => mesh.ringStart[hit.face] + mesh.tri[3 * k + i]);
+    if (j.every((x, i) => mesh.ringCorner[x] === hit.corners[i])) return texelLengthInTriangle(mesh.position, mesh.ringPoint[j[0]], mesh.ringPoint[j[1]], mesh.ringPoint[j[2]], s.uv, hit.corners[0], hit.corners[1], hit.corners[2]);
+  }
+  return null;
 }

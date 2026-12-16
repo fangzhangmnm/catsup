@@ -19,9 +19,8 @@
 //      · c 在 P 里面（奇偶规则）；
 //      · P 有一条边落在闭的方块里的那一段不是一个点，并且这一段的中点严格在方块里面。
 //    边正好躺在整数线上（中点的 u 或者 v 等于格的边）、只在格的角上碰一下的，不算。所以画面上取得到的格（小库 texel-range）都在够得着的里面。
-// ③ P 在这一格的取样点：c 在 P 里面 = c；不在 = P 的边落在这一格（含边）里的那些点当中离 c 最近的一点。然后两个坐标各取整到 1/1024 格。
-//    取整之后的那一点就是定义本身（取整之后可能落在 P 外面不到 1/1024 格，positionOn 照样答）。
-// ④ 一格归谁：够得着它的多边形里，c 在里面的优先；都不在里面 = 取样点（取整之前）离 c 近的优先；一样 = 先后在前的那一块。没有 = −1。
+// ③ P 在这一格的取样点：c 在 P 里面 = c；不在 = P 的边落在这一格（含边）里的那些点当中离 c 最近的一点。不取整（2026-12-16 texel 的映射第 6 刀拿掉了取整到 1/1024 格；笔的小库 tip-coverage 把空间位置取成 32 位小数，一格一份，怎么问都一样）。
+// ④ 一格归谁：够得着它的多边形里，c 在里面的优先；都不在里面 = 取样点离 c 近的优先；一样 = 先后在前的那一块。没有 = −1。
 // ⑤ 范围：width = 所有多边形的 u 的最大值往上取整，height 同（不到 0 = 0）。落在 x < 0、y < 0 的部分不占格。
 // ⑥ 平面上一点 (u, v) 在一张面上的空间位置：照这张面在三角形的缓存里的那几个三角形（和显示画的是同一份切法），找在平面上盖着这一点的三角形，
 //    照它三个角各占多少混三个点的位置。没有一个盖着（点在这张面的外面一点点）= 取最接近盖着的那一个往外延。平面上没有面积的三角形不用。
@@ -41,8 +40,6 @@ import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 
-/** 取样点取整到几分之一格。 */
-export const TEXEL_SAMPLE_STEPS = 1024;
 /** 一份最多多少格（宽 × 高）；再大 = 不算，说原因。 */
 export const TEXEL_OWNERS_MAX_CELLS = 1 << 26;
 
@@ -70,7 +67,7 @@ export interface TexelOwnersKind {
 }
 
 // ───── 一格和一块多边形（纯函数；定义 ②③）
-/** 上一次 reach 的结果：取样点（取整之后）、它离中心多远的平方（取整之前；中心在里面 = −1）。 */
+/** 上一次 reach 的结果：取样点、它离中心多远的平方（中心在里面 = −1）。 */
 let reachX = 0, reachY = 0, reachD = 0;
 /** 上一次 clip 的结果：线段落在方块里的那一段的两头（0–1）。 */
 let clipA = 0, clipB = 0;
@@ -115,7 +112,7 @@ function reach(P: Float64Array, x: number, y: number): boolean {
     if (!enters && clipA < clipB) { const m = (clipA + clipB) / 2, mx = ax + m * dx, my = ay + m * dy; if (mx > x && mx < x + 1 && my > y && my < y + 1) enters = true; }
   }
   if (!enters) return false;
-  reachX = Math.round(sx * TEXEL_SAMPLE_STEPS) / TEXEL_SAMPLE_STEPS; reachY = Math.round(sy * TEXEL_SAMPLE_STEPS) / TEXEL_SAMPLE_STEPS; reachD = best;
+  reachX = sx; reachY = sy; reachD = best;
   return true;
 }
 

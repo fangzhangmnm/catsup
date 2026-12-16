@@ -1115,7 +1115,7 @@ export interface StrokeFeelPath {
 /** 把屏幕上平滑好的中心线落成空间里的一条路（内核 PathPlacer 的样子）。 */
 export interface StrokeFeelPlacer {
   readonly dim: 3;
-  /** 路的坐标里一个 texel 多大（空间里的长度）：间距最少半个、笔尖最小半个。 */
+  /** 路的坐标里一个 texel 多大（空间里的长度）：间距最少半个、笔尖最小半个。内核每次走步都重新读，可以一笔当中变短（先叫 place 再读）。 */
   readonly unit: number;
   /** 中心线 = 屏幕上的 count 个点（cx、cy）和压感（cp），前 frozenCount 个不会再变。每次要走步之前叫一次；路上的点可以比中心线上的多。 */
   place(cx: readonly number[], cy: readonly number[], cp: readonly number[], count: number, frozenCount: number): StrokeFeelPath;

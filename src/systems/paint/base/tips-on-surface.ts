@@ -3,15 +3,23 @@
 //   只有进出换了——原来交回一串总数，现在照着一块缓冲读、写（TexelCoverage）。
 // 算「一段笔尖吃到哪些 texel、各吃多少」全仓只有这一份：整笔一次算、一段一段接着算、尾巴、从头重算，都叫 coverTips。
 // 分几段算和一次算逐位一样：一段只看自己的笔尖碰到的 texel，已经攒了多少从缓冲里读出来当小库 tip-coverage 的 from。
+// 像素笔（texel 的映射第 6 刀，2026-12-16 Claude Opus 5.5；ai-docs/20261216-render-correctness-and-precision.md「第 6 刀的工单」）：
+//   · 笔尖落在哪一格，那一格一定画上：离笔尖最近的那个三角形上最近的一点取的格（texelInTriangle，和画面上取的是同一格）。不经过空间里的球。
+//   · pixelSize = 笔几格宽。1 格 = 只有那一格。比 1 格大 = 再加空间里的一个球，半径 = 格数的一半 × 落点那里一个 texel 实际多长（texelLengthInTriangle）；单子里写的半径只用来找落点。
+//     没给 pixelSize（脚本直接给球）= 那一格，加单子里写的那个球。
+//   · 一颗一颗各算各的：一笔拆成几条命令和放在一条里一样。
 // 纯函数：不认识一笔的开和收、命令、画、图层。表面和「每一格归谁」由叫的人递，只在这一次调用里用。
 import { TIP_STRIDE, coverageUnits, groupCells, prepareTips, type TipShape } from "../../../utilities/tip-coverage/index.ts";
-import { hypot } from "../../../utilities/exact-math/index.ts";
+import { ringHasPlace } from "../../../utilities/place-on-canvas/index.ts";
 import type { DerivedTriMesh } from "../../../derived-data/tri-mesh/index.ts";
 import type { TexelOwnersOf } from "../../../derived-data/texel-owners/index.ts";
-import { texelInTriangle, type PaintFinalSurface } from "../reads.ts";
+import { texelInTriangle, texelLengthInTriangle, type PaintFinalSurface } from "../reads.ts";
 
 /** 一块笔迹缓冲给算的人看的两样：一个 texel 攒到现在多少（0–32768 的整数，小库的 COVERAGE_ONE = 吃满）、换成新的总数。 */
 export interface TexelCoverage { at(x: number, y: number): number; put(x: number, y: number, units: number): void }
+
+/** 一支笔在表面上的样子：小库的那几样，加上像素笔几格宽（不是像素笔、没给 = null）。 */
+export interface StrokeTipShape extends TipShape { readonly pixelSize: number | null }
 
 /** distance2ToTriangle 上一次的最近点 = a + v·(b − a) + w·(c − a)。 */
 let nearV = 0, nearW = 0;
@@ -80,33 +88,41 @@ export function touchedFaces(mesh: DerivedTriMesh, tips: Float64Array, live: rea
   return out;
 }
 
-/** 像素笔（第 86 刀，user 2026-12-15：看到的和写的要对得上）：笔尖落在哪一格，那一格一定画上。
- *  一格画不画看的是它的取样点在不在笔尖里；1 个 texel 的笔半径是半格，落在一格的角附近时够不着这一格的取样点，什么都画不上。
- *  这里把这种笔尖挪到它落着的那一格的取样点上；够得着的不动，所以 2 个 texel 以上的笔不受影响。一颗一颗各算各的：一笔拆成几条命令和放在一条里一样。
- *  落在哪一格 = 离笔尖最近的三角形上最近的那一点取的那一格（texelInTriangle），和画面上取的是同一格。没有要挪的 = 原样交回。 */
-function tipsOnTexels(tips: Float64Array, touched: ReadonlyMap<number, readonly number[]>, surface: PaintFinalSurface, owners: TexelOwnersOf, polygonOf: ReadonlyMap<number, number>): Float64Array {
-  const { mesh } = surface, uv = surface.uv!, P = mesh.position, near = new Map<number, { d: number; f: number; x: number; y: number }>();
+/** 一颗笔尖落在哪：离它最近的那个三角形（最后那一份的面 f）；最近的那一点取的格 at、那里一个 texel 实际多长（这张面在这一列上没有位置 = 都是 null）。 */
+interface Landing { readonly f: number; readonly at: readonly [number, number] | null; readonly texel: number | null }
+/** 每颗碰到了面的笔尖（单子里的下标）落在哪。touched = touchedFaces 交的。 */
+function landingsOf(surface: PaintFinalSurface, tips: Float64Array, touched: ReadonlyMap<number, readonly number[]>): Map<number, Landing> {
+  const { mesh } = surface, uv = surface.uv!, P = mesh.position, near = new Map<number, Landing & { readonly d: number }>();
   for (const [f, pairs] of touched) {
-    if (!polygonOf.has(f)) continue;
-    const s = mesh.ringStart[f];
+    const s = mesh.ringStart[f], placed = ringHasPlace(uv, mesh.ringCorner, s, mesh.ringStart[f + 1] - s);
     for (let q = 0; q < pairs.length; q += 2) {
-      const i = pairs[q], k = pairs[q + 1], j0 = s + mesh.tri[3 * k], j1 = s + mesh.tri[3 * k + 1], j2 = s + mesh.tri[3 * k + 2];
-      const d = distance2ToTriangle(tips[i], tips[i + 1], tips[i + 2], P, 3 * mesh.ringPoint[j0], 3 * mesh.ringPoint[j1], 3 * mesh.ringPoint[j2]), had = near.get(i);
-      if (had && had.d <= d) continue;
-      const at = texelInTriangle(uv, mesh.ringCorner[j0], mesh.ringCorner[j1], mesh.ringCorner[j2], nearV, nearW);
-      if (at) near.set(i, { d, f, x: at[0], y: at[1] });
+      const i = pairs[q], k = pairs[q + 1], j0 = s + mesh.tri[3 * k], j1 = s + mesh.tri[3 * k + 1], j2 = s + mesh.tri[3 * k + 2], p0 = mesh.ringPoint[j0], p1 = mesh.ringPoint[j1], p2 = mesh.ringPoint[j2];
+      const d = distance2ToTriangle(tips[i], tips[i + 1], tips[i + 2], P, 3 * p0, 3 * p1, 3 * p2), had = near.get(i);
+      if (had && (had.d < d || (had.d === d && (had.at !== null || !placed)))) continue;   // 一样近（正好在两张面共用的边上）= 先碰到的；有位置的优先
+      const c0 = mesh.ringCorner[j0], c1 = mesh.ringCorner[j1], c2 = mesh.ringCorner[j2];
+      near.set(i, placed ? { d, f, at: texelInTriangle(uv, c0, c1, c2, nearV, nearW), texel: texelLengthInTriangle(P, p0, p1, p2, uv, c0, c1, c2) } : { d, f, at: null, texel: null });
     }
   }
-  let out = tips;
-  for (const [i, n] of near) {
-    const { x, y } = n;
-    if (x < 0 || y < 0 || x >= owners.width || y >= owners.height || owners.owner[y * owners.width + x] !== polygonOf.get(n.f)) continue;   // 这一格归别的面
-    const at = owners.samplePoint(x, y), p = at && owners.positionOn(n.f, at[0], at[1]);
-    if (!p || hypot(p[0] - tips[i], p[1] - tips[i + 1], p[2] - tips[i + 2]) < tips[i + 3] * 0.9999) continue;   // 够得着（留一点余地：小库里用 32 位小数比）
-    if (out === tips) out = tips.slice();
-    out[i] = p[0]; out[i + 1] = p[1]; out[i + 2] = p[2];
-  }
-  return out;
+  return near;
+}
+type PixelShape = Pick<StrokeTipShape, "pixel" | "pixelSize">;
+/** 一格宽的像素笔：只有落着的那一格，没有球。 */
+const onlyLandings = (shape: PixelShape): boolean => shape.pixel && shape.pixelSize !== null && shape.pixelSize <= 1;
+/** 这一段笔尖真正要算的样子：半径换好的单子（不用换 = 原样）、球碰到的面、像素笔每颗落在哪（不是像素笔 = 空）。 */
+function reachOf(surface: PaintFinalSurface, tips: Float64Array, shape: PixelShape): { readonly tips: Float64Array; readonly touched: ReadonlyMap<number, readonly number[]>; readonly landings: ReadonlyMap<number, Landing> } {
+  const touched = touchedFaces(surface.mesh, tips, liveTips(tips));
+  if (!shape.pixel) return { tips, touched, landings: new Map() };
+  const landings = landingsOf(surface, tips, touched);
+  if (onlyLandings(shape)) return { tips, touched: new Map(), landings };
+  if (shape.pixelSize === null) return { tips, touched, landings };
+  const sized = tips.slice();
+  for (const [i, l] of landings) if (l.texel !== null) sized[i + 3] = (shape.pixelSize / 2) * l.texel;
+  return { tips: sized, touched: touchedFaces(surface.mesh, sized, liveTips(sized)), landings };
+}
+/** 这一段笔尖会画到哪几张面（最后那一份的行号；没有位置的也算，由叫的人去铺）：球碰到的，加上像素笔落着的。 */
+export function facesUnderTips(surface: PaintFinalSurface, tips: Float64Array, shape: PixelShape): Set<number> {
+  const r = reachOf(surface, tips, shape);
+  return new Set([...r.touched.keys(), ...[...r.landings.values()].map((l) => l.f)]);
 }
 
 /** 一颗笔尖在一个三角形上，在画布上最多够得着的方框（格；[x0, y0, x1, y1]，含两头）。三角形在画布上没有面积 = null。
@@ -155,10 +171,9 @@ function texelsNear(owners: TexelOwnersOf, p: number, boxes: readonly number[], 
 }
 
 /** 这一段笔尖接着 from 攒，攒出来的总数写进 into（from 和 into 可以是同一块）。吃到的每个 texel 写一次，没吃到的不碰。 */
-export function coverTips(surface: PaintFinalSurface, owners: TexelOwnersOf, tips: Float64Array, shape: TipShape, from: Pick<TexelCoverage, "at">, into: Pick<TexelCoverage, "put">): void {
-  const live = liveTips(tips);
-  if (!live.length || !surface.uv) return;
-  const touched = touchedFaces(surface.mesh, tips, live);
+export function coverTips(surface: PaintFinalSurface, owners: TexelOwnersOf, given: Float64Array, shape: StrokeTipShape, from: Pick<TexelCoverage, "at">, into: Pick<TexelCoverage, "put">): void {
+  if (!surface.uv || !liveTips(given).length) return;
+  const { tips, touched, landings } = reachOf(surface, given, shape);
   const polygonOf = new Map<number, number>();   // 最后那一份的面 → 它的那一块多边形
   owners.polygonFaces.forEach((faces, p) => { for (const f of faces) polygonOf.set(f, p); });
   // 笔尖附近的格：每一格的取样点在每个主人面上的空间位置（先归拢到多边形再扫，见 texelsNear）
@@ -182,10 +197,25 @@ export function coverTips(surface: PaintFinalSurface, owners: TexelOwnersOf, tip
       if (where) { cell.push(x, y); position.push(where[0], where[1], where[2]); }
     }
   });
+  // 像素笔落着的那一格：不带位置（球照不到它也算），由 sits 点名。归别的面的格不写
+  const sitsAt = new Map<number, number>();   // 第几颗笔尖 → 格的序号
+  for (const [i, { f, at }] of landings) {
+    if (!at || at[0] < 0 || at[1] < 0 || at[0] >= owners.width || at[1] >= owners.height) continue;
+    const id = at[1] * owners.width + at[0], p = polygonOf.get(f);
+    if (p === undefined || owners.owner[id] !== p) continue;
+    cell.push(at[0], at[1]); position.push(NaN, NaN, NaN); sitsAt.set(i / TIP_STRIDE, id);
+  }
   if (!cell.length) return;
   const grouped = groupCells({ count: cell.length / 2, cell: Int32Array.from(cell), position: Float64Array.from(position) }), had = new Uint16Array(grouped.count);
   for (let g = 0; g < grouped.count; g++) had[g] = from.at(grouped.cell[2 * g], grouped.cell[2 * g + 1]);
-  const units = coverageUnits(grouped, prepareTips(shape.pixel ? tipsOnTexels(tips, touched, surface, owners, polygonOf) : tips, shape), shape, had);
+  let sits: Int32Array | undefined;
+  if (sitsAt.size) {
+    const index = new Map<number, number>();
+    for (let g = 0; g < grouped.count; g++) index.set(grouped.cell[2 * g + 1] * owners.width + grouped.cell[2 * g], g);
+    sits = new Int32Array(tips.length / TIP_STRIDE).fill(-1);
+    for (const [i, id] of sitsAt) sits[i] = index.get(id)!;
+  }
+  const units = coverageUnits(grouped, prepareTips(tips, shape), shape, had, sits);
   for (let g = 0; g < grouped.count; g++) if (units[g] > had[g]) into.put(grouped.cell[2 * g], grouped.cell[2 * g + 1], units[g]);
 }
 

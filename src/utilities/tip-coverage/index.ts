@@ -21,6 +21,7 @@
 //   一格对一颗笔尖吃多少（0–32768 的整数，32768 = 吃满）：
 //     n = 三个方向上的差（上面 ② 的整数）；有一个方向上 |n| ≥ radius = 不吃；d2 = n·n；d2 ≥ radius² = 不吃。
 //     像素笔（pixel）：吃 alpha。
+//     叫的人点名「这颗笔尖一定吃到这一格」（coverageUnits 的 sits）：吃 alpha，不看位置（texel 的映射第 6 刀，2026-12-16 Claude Opus 5.5：像素笔落在哪一格，那一格一定画上）。
 //     别的：s = d2 开方往下取整；s ≤ core = 1；不然 u = (s − core) / (radius − core)，吃 1 − u²(3 − 2u)（和二维笔尖 stampFalloff 同一条曲线，定点 15 位）；再乘 alpha。
 //   一格有几个位置（mirror 的两半共用一格）= 每颗笔尖对它取吃得多的那个位置。
 //   一笔之内：max = 每一格留吃得最多的那一颗；over = 照笔尖的先后一颗一颗盖上去（a + v·(1 − a)，每盖一次四舍五入到 15 位）。
@@ -59,6 +60,8 @@ export interface TipShape {
 /** 每颗笔尖自己的那几个数（标准答案和显卡版用同一份）。count = 算数的笔尖有几颗（不算的已经拿掉，先后不变）。 */
 export interface PreparedTips {
   readonly count: number;
+  /** 一颗一个数：它是进来的单子里的第几颗。 */
+  readonly source: Int32Array;
   /** 一颗三个数：球心，32 位小数。 */
   readonly center: Float32Array;
   /** 一颗一个数：倍数 2^e。 */
@@ -81,7 +84,7 @@ export interface GroupedCells {
 
 export function prepareTips(tips: Float64Array, shape: TipShape): PreparedTips {
   if (tips.length % TIP_STRIDE !== 0) throw new Error(`tip-coverage: tips holds ${tips.length} numbers, not a multiple of ${TIP_STRIDE}`);
-  const n = tips.length / TIP_STRIDE, center = new Float32Array(3 * n), scale = new Float32Array(n), reach = new Float32Array(n), radius = new Int32Array(n), core = new Int32Array(n), alpha = new Int32Array(n);
+  const n = tips.length / TIP_STRIDE, source = new Int32Array(n), center = new Float32Array(3 * n), scale = new Float32Array(n), reach = new Float32Array(n), radius = new Int32Array(n), core = new Int32Array(n), alpha = new Int32Array(n);
   const hard = Math.max(0, Math.min(0.999, Number.isFinite(shape.hardness) ? shape.hardness : 0));
   let k = 0;
   for (let i = 0; i < n; i++) {
@@ -94,10 +97,10 @@ export function prepareTips(tips: Float64Array, shape: TipShape): PreparedTips {
     while (r * sc < HALF) sc *= 2;
     const R = Math.floor(r * sc);
     center[3 * k] = tips[o]; center[3 * k + 1] = tips[o + 1]; center[3 * k + 2] = tips[o + 2];
-    scale[k] = sc; reach[k] = 2 * r; radius[k] = R; core[k] = Math.floor(hard * R); alpha[k] = aq;
+    source[k] = i; scale[k] = sc; reach[k] = 2 * r; radius[k] = R; core[k] = Math.floor(hard * R); alpha[k] = aq;
     k++;
   }
-  return { count: k, center: center.subarray(0, 3 * k), scale: scale.subarray(0, k), reach: reach.subarray(0, k), radius: radius.subarray(0, k), core: core.subarray(0, k), alpha: alpha.subarray(0, k) };
+  return { count: k, source: source.subarray(0, k), center: center.subarray(0, 3 * k), scale: scale.subarray(0, k), reach: reach.subarray(0, k), radius: radius.subarray(0, k), core: core.subarray(0, k), alpha: alpha.subarray(0, k) };
 }
 
 export function groupCells(cells: CoverageCells): GroupedCells {
@@ -152,8 +155,9 @@ function eats(nx: number, ny: number, nz: number, R: number, core: number, alpha
 }
 
 /** 整数的那一份（0–32768），一格一个，照 grouped 的先后。显卡版对拍的就是这个。
- *  from = 接着攒：这些格已经吃了多少（同一批格、同一个先后；前面的笔尖攒出来的）。给了它 = 只算新来的笔尖，结果和把前后的笔尖放在一串里从头算一位不差。 */
-export function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: TipShape, from?: Uint16Array): Uint16Array {
+ *  from = 接着攒：这些格已经吃了多少（同一批格、同一个先后；前面的笔尖攒出来的）。给了它 = 只算新来的笔尖，结果和把前后的笔尖放在一串里从头算一位不差。
+ *  sits = 进来的单子里第 i 颗笔尖一定吃到第几格（grouped 的先后；−1 = 没有点名）：那一格吃这颗的 alpha，不看位置。 */
+export function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: TipShape, from?: Uint16Array, sits?: Int32Array): Uint16Array {
   if (from && from.length !== grouped.count) throw new Error(`tip-coverage: from holds ${from.length} cells, the cells are ${grouped.count}`);
   const out = new Uint16Array(grouped.count), over = shape.accumulate === "over", pixel = shape.pixel, P = grouped.position;
   for (let g = 0; g < grouped.count; g++) {
@@ -161,7 +165,7 @@ export function coverageUnits(grouped: GroupedCells, tips: PreparedTips, shape: 
     let a = from ? Math.min(from[g], COVERAGE_ONE) : 0;
     for (let k = 0; k < tips.count; k++) {
       const cx = tips.center[3 * k], cy = tips.center[3 * k + 1], cz = tips.center[3 * k + 2], sc = tips.scale[k], rc = tips.reach[k], R = tips.radius[k], core = tips.core[k], alpha = tips.alpha[k];
-      let best = 0;
+      let best = sits !== undefined && sits[tips.source[k]] === g ? alpha : 0;
       for (let j = first; j < to; j++) {
         const nx = step(P[3 * j], cx, rc, sc, R);
         if (nx === OUT) continue;

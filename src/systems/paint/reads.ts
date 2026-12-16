@@ -41,6 +41,20 @@ export function texelInTriangle(uv: ArrayLike<number>, c0: number, c1: number, c
   return texelInRange(u0 + (uv[2 * c1] - u0) * w1 + (uv[2 * c2] - u0) * w2, v0 + (uv[2 * c1 + 1] - v0) * w1 + (uv[2 * c2 + 1] - v0) * w2, range);
 }
 
+/** 一个 texel 在这个三角形上实际多长（空间里的长度，定义自己的坐标）：uv → 空间的那个对应里最短的那个方向（2 × 2 的 JᵀJ 的小特征值开方）。
+ *  照它定半径的球，盖着的 uv 在哪个方向上都不超过那么多格。P = 点的位置（三个一组），p0 … p2 = 三个点的行号，c0 … c2 = 三个角的行号。
+ *  三角形在 uv 上或者空间里没有面积、有角没有值 = null。 */
+export function texelLengthInTriangle(P: ArrayLike<number>, p0: number, p1: number, p2: number, uv: ArrayLike<number>, c0: number, c1: number, c2: number): number | null {
+  const du1 = uv[2 * c1] - uv[2 * c0], dv1 = uv[2 * c1 + 1] - uv[2 * c0 + 1], du2 = uv[2 * c2] - uv[2 * c0], dv2 = uv[2 * c2 + 1] - uv[2 * c0 + 1], det = du1 * dv2 - du2 * dv1;
+  let a = 0, b = 0, c = 0;   // |∂P/∂u|²、∂P/∂u · ∂P/∂v、|∂P/∂v|²
+  for (let k = 0; k < 3; k++) {
+    const e1 = P[3 * p1 + k] - P[3 * p0 + k], e2 = P[3 * p2 + k] - P[3 * p0 + k], pu = (e1 * dv2 - e2 * dv1) / det, pv = (e2 * du1 - e1 * du2) / det;
+    a += pu * pu; b += pu * pv; c += pv * pv;
+  }
+  const big = (a + c + Math.sqrt((a - c) * (a - c) + 4 * b * b)) / 2, small = (a * c - b * b) / big;
+  return small > 0 && Number.isFinite(small) ? Math.sqrt(small) : null;
+}
+
 /** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算叫它的那一条没做成（三家互相不 import，照代号认）。 */
 export const LAYOUT_DECLINED: ReadonlySet<string> = new Set(["uvPolicyManual", "uvPolicyNotAssigned", "uvPolicyMethodNotKnown", "uvPolicyUnreadable", "noDensity", "noMargin"]);
 /** 这个定义存着的面里，在这一列上有位置的那几张（「每一格归谁」里有一块多边形的；回到存着的面）。读不出 = 空。 */
