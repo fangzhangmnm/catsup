@@ -80,7 +80,7 @@ async function packageOf(): Promise<Uint8Array> {
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet" } }, values } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
-  const picked = areaCalls(d.reader, SCENE, [], { face: [2], edge: [12, 18, 19], point: [18] }, "replace");
+  const picked = areaCalls(d.reader, SCENE, [], { face: (process.env.FACES ?? "2").split(",").filter(Boolean).map(Number), edge: (process.env.EDGES ?? "12,18,19").split(",").filter(Boolean).map(Number), point: (process.env.POINTS ?? "18").split(",").filter(Boolean).map(Number) }, "replace");
   if (process.env.SELECT) d.runGesture(picked, { label: "select" });   // SELECT=1 = 存着选区（第 9 刀的截图用）
   return packageBytes(file.copy(), streamZipCodec);
 }
