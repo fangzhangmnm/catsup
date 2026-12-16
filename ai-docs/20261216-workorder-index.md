@@ -19,8 +19,8 @@
 | 画风和 UX 之间的接口工单 | `20261215-look-ux-interface-workorder.md` | 11 刀；第 2 刀做了，别的没核 |
 | 天空盒工单 | `20261215-skybox-workorder.md` | 进行中 |
 | 绘制返工工单（暂名） | `20261216-paint-rework-workorder.md` | 九刀，草稿：刀的拆法和先后 user 还没定；没开工。设计 = 那一页第一节，原话 = `talks/20261216-paint-rework-design-session.md` |
-| 预制块工单 | `20261216-prefab-workorder.md` | 5 刀，没开工 |
-| 输入模块施工单 | `20261211-input-module-workorder.md` | 剩第 23、25、26、27 刀，都在等 user 定视口菜单 |
+| UI 预制件工单 | `20261216-prefab-workorder.md` | 7 刀都做了（12-16） |
+| 输入模块施工单 | `20261211-input-module-workorder.md` | 剩两刀，都能开：第 26 刀（键先问控件、再问窗，先做）、第 23 刀（菜单和弹窗的深模块，含原第 25 刀）；定义 = 那一页第十九节；第 27 刀挪去「图片和UV编辑」 |
 | 刷选的面（单刀） | `20261211-workorder-circle-select-faces.md` | 页上没写状态，没核 |
 
 ## 只记账、现在不做的
@@ -34,6 +34,7 @@
 | 页 | 文件 | 现在 |
 |---|---|---|
 | 绘制返工（暂名）的问题页 | `20261216-paint-rework-open-questions.md` | 主线（第 1–4 条）12-16 谈定、出了工单 `20261216-paint-rework-workorder.md`；第 5、6 条还没谈；这一页第四节的判断多数已被推翻，等工单第 9 刀改写 |
+| 图片和UV编辑 | `20261216-image-and-uv-editing-workorder.md` | 12-16 开的页，没设计、没排刀；不算绘制纪元 |
 
 ## 做完的，只当记录
 
