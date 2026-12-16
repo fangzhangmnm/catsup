@@ -241,6 +241,7 @@ const FACE_FRAG = /* glsl */`
     // 两个表面（DT8）：三角绕 +n 逆时针 → 正面朝着看 = 看到 +n 那侧（aColor），背面 = −n 那侧（aColorB）；负值 = 那侧归贴图网格画，这里不画
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;
+    if (faceHole(vUv)) discard;   // 画上的洞（face-base.ts；绘制工单第 61 刀）
     c = faceBase(c, vUv);   // 画盖在底色上（不乘底色）
     #ifdef SEL
     c = faceMarked(c, uMark);   // 标记（选中 / 悬停）：画风的 marks.faces（fill = 换成状态色、tint = 往状态色拉一半）
@@ -307,7 +308,6 @@ export class Renderer3 implements RenderProvider {
   private dpr = 1;
   private flatRes = { w: 1, h: 1 };
   private resolution: any;               // 所有 LineMaterial 共享的 resolution uniform（Vector2，原地改）
-  private readonly facePlanes = new FacePlanes();   // 面的平面：线露不露照它判（line-visibility.ts）
   private lineMats: any[] = [];          // 共享粗线材质（linewidth 随 lineScale 原地改）
   private lineMatPx: number[] = [];
   // ---- 持久节点（retained）----
@@ -329,6 +329,7 @@ export class Renderer3 implements RenderProvider {
   private readonly mapSizeU = { value: new THREE.Vector2(0, 0) };
   /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
   private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowTexture: { value: true }, uMarkTint: { value: false } };
+  private readonly facePlanes = new FacePlanes(this.faceBaseU);   // 面的平面：线露不露照它判（line-visibility.ts）
   private cursor: SceneCursor | null = null;
   private readonly gpus = new Map<PoolId, GpuPool>();
   /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -828,7 +829,7 @@ export class Renderer3 implements RenderProvider {
   private ensurePaper(): void {
     const p = this.frameRecipe;
     if (this.paper || (!p.light.ao && !p.light.ground && p.material.shade !== "flat" && p.material.shade !== "pbr" && !isPixelSky(p))) return;
-    this.aoBaker = new AoBaker();
+    this.aoBaker = new AoBaker(this.faceBaseU);
     this.paper = new PaperMaterials(this.aoBaker.uniforms, this.faceBaseU, DEPTH.face, DEPTH.faceOther);
     this.paper.ground.layers.set(GROUND_LAYER); this.scene.add(this.paper.ground);
   }

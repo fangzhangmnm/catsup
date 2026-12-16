@@ -58,7 +58,7 @@ describe("绘制工单第 33 刀：图层页", () => {
     const r = rig();
     const rows = r.page().rows;
     eq(rows[0].id, "i:color"); eq(rows[0].depth, 0);
-    eq(rows.filter((x) => x.depth === 1).map((x) => x.label).join(","), [...r.layers()].reverse().map((l) => l.name).join(","));
+    eq(rows.filter((x) => x.depth === 1).map((x) => x.label).join(","), [...[...r.layers()].reverse().map((l) => l.name), "背景"].join(","));   // 最后一行 = 这张画的背景（绘制工单第 61 刀）
     assert(r.rowOf(r.pointed().layer.id).marks.includes("selected"), "点着的 = 没写过 = 最上面那一个");
   });
   it("新建图层 = 一步，点着新的那一个；点一行 = 写视图的位置，不进撤销", () => {

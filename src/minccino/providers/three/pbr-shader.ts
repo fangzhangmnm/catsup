@@ -93,6 +93,7 @@ const FACE_FS = /* glsl */`
     #else
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;   // 那一侧归贴图网格画
+    if (faceHole(vUv)) discard;   // 画上的洞（face-base.ts；绘制工单第 61 刀）
     #endif
     vec3 P = vPosW;
     vec3 V = isOrthographic ? normalize((vec4(0.0, 0.0, 1.0, 0.0) * viewMatrix).xyz) : normalize(cameraPosition - P);

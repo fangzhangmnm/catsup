@@ -11,6 +11,7 @@ import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type Tre
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionField, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
 import { fieldControl } from "../../app/ui/field-control.ts";
+import { pointColorPanel } from "./color-panel.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
@@ -23,7 +24,7 @@ type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
 let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 /** 现在接着的那一份适配器：回调、现在开着哪一页、开关。 */
-interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; field(f: InteractionField, v: OptionValue): void; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
+interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; field(f: InteractionField, v: OptionValue): void; pickColor(f: InteractionField): void; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
@@ -74,7 +75,7 @@ function drawHead(el: HTMLElement, l: ListDisplay): void {
  *  什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里，样子一样不重填、正在打字不被打断。 */
 function fillDrawer(el: HTMLElement, fields: readonly InteractionField[], cur: Current): void {
   for (const f of fields) {
-    const c = fieldControl(f.def, f.value, (v) => cur.field(f, v));
+    const c = fieldControl(f.def, f.value, (v) => cur.field(f, v), { pickColor: () => cur.pickColor(f) });   // 颜色那一格的色块：取色面板指着它
     let r: HTMLElement = c;
     if (!c.classList.contains("strip-field")) { r = document.createElement("div"); const t = document.createElement("span"); t.className = "strip-label"; t.textContent = f.def.label; r.append(t, c); }
     r.classList.add("inspector-row"); r.dataset.field = f.key; el.append(r);
@@ -102,7 +103,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       },
     },
     statusMode: (mode) => act({ kind: "statusMode", mode }),
-    field: (f, v) => ui.set(f.group, f.key, v),
+    field: (f, v) => ui.set(f.group, f.key, v), pickColor: (f) => pointColorPanel(ui, f),
     option: (id) => act({ kind: "option", option: id }),
     command: (id) => act({ kind: "command", command: id }),
     pick: (p) => act({ kind: "page", page: p }),

@@ -11,10 +11,16 @@
 //   要跨一次打开记住「哪一层」的人（视图里点着的图层）自己定记什么（第 33 刀）。
 // 哪一层是「点着的」不归这一家：系统层不知道界面。paint.stroke 的 layer 不给 = 最上面的一个图层（topLayer）。
 // 第一期不露：混合模式、剪贴蒙版、锁透明、图层组（内核都有；带着这些的画照原样合成、原样存）。
+//
+// 背景（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：一张画 = 一个不是像素的背景（一个颜色、一个眼睛）+ 图层；背景住画里（画画内核，进文件、进撤销）。
+//   读法 paintBackground、命令 paint.set_background 也只做转手。背景色只认画自己的（user 12-15：「以画为准，单一真相，三维不写额外的逻辑」）：
+//   三维只在新建一张画的时候写初值（NEW_IMAGE_BACKGROUND，paint.add_image 用；face 到了另一个定义新建的那一张 = 抄源那一张的），之后不另存、不另传底色。
+//   眼睛开着而且有颜色 = 合成好的图不透明；不然 = 没画的地方 alpha 是 0，显示把 alpha 不到一半的地方画成洞（渲染引擎的 face-base.ts）。
+//   这之前存的画没有背景 = 不显示、没有颜色：人自己点开眼睛（user 12-15：「接受」），这里不替人补。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { defineCommand, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PAINTING_MAX_LAYERS, Painting, type PaintingLayer, type PaintingUnreadableNode } from "../../paint-blob/painting.ts";
+import { PAINTING_MAX_LAYERS, Painting, type PaintingBackgroundView, type PaintingLayer, type PaintingUnreadableNode } from "../../paint-blob/painting.ts";
 import { call, cancel, meshOf, paintingOf, type Dict } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, readImageMapping } from "./properties.ts";
 
@@ -39,6 +45,20 @@ export function paintUnreadableNodes(reader: AssetReader, asset: Guid, semantic:
   const blob = reader.blob(row.image as Guid);
   return blob instanceof Painting ? blob.unreadableNodes() : null;
 }
+/** 一张画的背景给外面看的两样（= 画的包装 Painting.background()）：color = "#rrggbb"，没有颜色 = null；visible = 眼睛。 */
+export type PaintBackground = PaintingBackgroundView;
+/** 一个定义的一个语义的 image 的背景。和 paintLayers 同样的时候交 null。只读。 */
+export function paintBackground(reader: AssetReader, asset: Guid, semantic: string = COLOR_SEMANTIC): PaintBackground | null {
+  if (!reader.has(asset)) return null;
+  const row = readImageMapping((reader.find(asset, []) as Dict | undefined)?.[IMAGE_MAPPING]).find((x) => x.name === semantic);
+  if (!row?.image || !reader.has(row.image as Guid) || reader.find(row.image as Guid, ["_type"]) !== IMAGE_ASSET_TYPE) return null;
+  const blob = reader.blob(row.image as Guid);
+  return blob instanceof Painting ? blob.background() : null;
+}
+/** 新建一张画时背景的初值（paint.add_image 写进画里；之后只认画自己的）：白、显示着。物体色当初值 = 第 74 刀。 */
+export const NEW_IMAGE_BACKGROUND = Object.freeze({ color: "#ffffff", visible: true });
+/** 是不是背景色的写法（"#rrggbb"）。 */
+export const isBackgroundColor = (s: string): boolean => /^#[0-9a-fA-F]{6}$/.test(s);
 /** 一张画最多几个图层（三维自己定的，住画的包装；paint.add_layer 到了就说 tooManyLayers）。给用户态把「新建图层」灰掉用。 */
 export const MAX_LAYERS = PAINTING_MAX_LAYERS;
 /** 一张画最上面的那个图层的 id（paint.stroke 没点名时落在这一层）。 */
@@ -131,6 +151,24 @@ const MOVE_LAYER = defineCommand({
   },
 });
 
-/** 图层的四条命令。 */
-export const LAYER_COMMANDS = Object.freeze([ADD_LAYER, REMOVE_LAYER, SET_LAYER, MOVE_LAYER] as const);
+const SET_BACKGROUND = defineCommand({
+  name: "paint.set_background",
+  doc: "Changes the background of the image of one entry of image_mapping: its color, whether it shows. An image is a background (one color and one switch, not pixels) under its layers. Showing with a color = the composited image is opaque (that color wherever nothing is painted); otherwise the composited image keeps its alpha, and the display draws a hole wherever alpha is under one half. Only what is given changes. Does nothing and says nothingToSet if neither is given, colorNotRight if color is not \"#rrggbb\", backgroundHasNoColor if visible is true while the background has no color and none is given (an image saved before backgrounds existed has none).",
+  params: {
+    asset: P_GUID, semantic: P_SEMANTIC,
+    color: { schema: { kind: "string" }, optional: true, doc: 'The color, sRGB, as "#rrggbb".' },
+    visible: { schema: { kind: "boolean" }, optional: true, doc: "Whether the background shows." },
+  },
+  run(ctx, args) {
+    const C = "paint.set_background", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
+    if (args.color === undefined && args.visible === undefined) cancel(C, "nothingToSet", { image }, "neither color nor visible is given");
+    if (args.color !== undefined && !isBackgroundColor(args.color)) cancel(C, "colorNotRight", { image, color: args.color }, 'color is "#rrggbb"');
+    if (args.visible === true && args.color === undefined && painting.background()!.color === null) cancel(C, "backgroundHasNoColor", { image }, `the background of image ${image} has no color; give color together with visible`);
+    edit(ctx, image, { op: "background_set", ...(args.color !== undefined ? { color: args.color } : {}), ...(args.visible !== undefined ? { visible: args.visible } : {}) });
+    return null;
+  },
+});
+
+/** 图层的四条命令，和背景的一条。 */
+export const LAYER_COMMANDS = Object.freeze([ADD_LAYER, REMOVE_LAYER, SET_LAYER, MOVE_LAYER, SET_BACKGROUND] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof LAYER_COMMANDS> {} }

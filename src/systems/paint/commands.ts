@@ -41,7 +41,7 @@ import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMap
 import type { Param } from "../api/parameter-schema.ts";
 import type { Painting } from "../../paint-blob/painting.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
-import { layerOf, topLayer } from "./layers.ts";
+import { NEW_IMAGE_BACKGROUND, layerOf, topLayer } from "./layers.ts";
 import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
@@ -106,7 +106,7 @@ const ADD_IMAGE = defineCommand({
     // 图一开始多大 = 这一列现在占着的范围（至少一格）
     const owners = texelOwners(ctx, guid, column), width = Math.max(1, owners?.width ?? 0), height = Math.max(1, owners?.height ?? 0);
     call(ctx, "document.asset.add", { asset: image, type: IMAGE_ASSET_TYPE, properties: { name: { value: semantic }, [COLOR_SETTINGS]: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } });
-    call(ctx, "document.asset.create_blob", { asset: image, format: PAINTING_FORMAT, spec: { width, height } });
+    call(ctx, "document.asset.create_blob", { asset: image, format: PAINTING_FORMAT, spec: { width, height, background: { ...NEW_IMAGE_BACKGROUND } } });   // 背景的初值写进画里（第 61 刀）；之后只认画自己的
     const line: Json = { [MAPPING_ROW.image]: { own: image }, [MAPPING_ROW.uv]: column };
     if (whole === undefined) call(ctx, "document.asset.set_property_values", { asset: guid, at: [], ids: [IMAGE_MAPPING], values: [{ [IMAGE_MAPPING_ITEMS]: { [semantic]: line } }] });
     else call(ctx, "document.asset.set_property_values", { asset: guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: [semantic], values: [line] });

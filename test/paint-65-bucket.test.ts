@@ -32,7 +32,7 @@ function scene(type?: string, manual = false): Scene {
   const d = withGeometryReadings(productDocument([], () => GRAPHICS)), s = { d, api: new APIRegistry(d, PRODUCT_API_MODULES) };
   run(s, { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } }, box([1, 0, 0], 1));
   if (type) run(s, { name: "modifier.add", args: { asset: ROOT, new_modifier: gid(9), type } });
-  run(s, { name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 16, ...(manual ? { method: "manual" } : {}) } });
+  run(s, { name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 16, ...(manual ? { method: "manual" } : {}) } }, { name: "paint.set_background", args: { asset: ROOT, visible: false } });   // 背景关掉（绘制工单第 61 刀：新建的画带白色的背景）：这份测试看的是图层的像素，没画的地方要是透明的
   return s;
 }
 const fill = (faces: readonly number[], color: Color, layer?: number): ApiCall => ({ name: "paint.fill", args: { asset: ROOT, faces: Int32Array.from(faces), color: [color[0], color[1], color[2]], ...(layer !== undefined ? { layer } : {}) } });

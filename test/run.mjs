@@ -49,6 +49,7 @@ import "./paint-37-ora-merged.test.ts";   // 绘制工单第 37 刀：存进 ORA
 import "./paint-65-bucket.test.ts";   // 绘制工单第 65 刀：paint.fill、油漆桶的一片
 import "./paint-33-layers-page.test.ts";   // 绘制工单第 33 刀：大纲窗的图层页（列出画和图层、点着哪一层、新建、删、眼睛、改名、拖着换先后、不透明度；UV 读数）
 import "./paint-58-kernel-0150.test.ts";   // 绘制工单第 58 刀：收画画内核 v0.15.0（存出来是 ORA 4；读不了的节点不当图层、列得出来、原样写回；没有显卡接口也存得上）
+import "./paint-61-background.test.ts";   // 绘制工单第 61 刀：画的背景（新建 = 白、显示着；关着 = 合成图保留 alpha；存了再开；图层页的「背景」一行）
 import "./paint-mode-select-entry.test.ts";   // 绘制模式里的选择；进模式时画笔的前提不满足就拿选择（2026-12-14）
 import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「…」：点状态照页头选的那一样改、划过几行一步、Alt+点 solo、上移下移（2026-12-14 tentative）
 import "./paint-23-stroke-gesture.test.ts";   // 绘制工单第 23 刀：同一步里的几条 paint.stroke 续成一笔（分几次交 = 一次交整份笔尖，max、over；取消、退回记号、一笔当中画布长大；2026-12-12 Fable）

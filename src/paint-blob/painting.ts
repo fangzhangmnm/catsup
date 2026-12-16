@@ -16,7 +16,8 @@
 //
 // 绘制工单第 11 刀（edited 2026-12-10 by Claude Fable 5.2；接口提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第六节，user 12-09 批）：
 //   · 这种 blob 怎么新建、怎么改里面，词是它自己的（元婴的 document.asset.create_blob / editBlob 原样转手，不看）：
-//       新建的 spec = { width, height }（格，正整数）：一张空白的画，一个图层，已经摊开。
+//       新建的 spec = { width, height, background? }（宽高 = 格，正整数）：一张空白的画，一个图层，已经摊开。
+//         background = { color: "#rrggbb", visible }（绘制工单第 61 刀）= 这张画的背景的初值；不给 = 没有背景（不显示、没有颜色；和这之前存的画一样）。
 //       改里面的 edit：
 //         { op: "resize", width, height } —— 画布换大小，左上角不动：长大 = 多出来的是空白；裁小 = 右边、下面裁掉的 texel 丢掉（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5：
 //             重排压紧之后画布裁到占着的范围；原来只许往大长）。和现在一样大 = 什么都不做。裁小之前开着的一笔先落进图层（它攒的 coverage 可能在裁掉的那一块里）。
@@ -51,6 +52,8 @@
 //         { op: "layer_remove", layer } —— 删一个图层。最后一个图层不许删 = 抛。开着的一笔先落进图层（它可能正落在这一层上）。
 //         { op: "layer_set", layer, name?, visible?, opacity? } —— 改名、看不看得见、不透明度（0–1）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
 //         { op: "layer_move", layer, to } —— 换先后：to = 在它那一级里从下往上第几个（0 = 最底下）。已经在那里 = 什么都不做。
+//         { op: "background_set", color?, visible? } —— 改这张画的背景（绘制工单第 61 刀；下面「画的背景」）：color = "#rrggbb"，visible = 眼睛；给了哪一样改哪一样，
+//             和现在一样的不写。一样都没给 = 抛。一次 = 内核封的一步（进撤销）。
 //         第一期不露：混合模式、剪贴蒙版、锁透明、图层组（内核都有；老的 ORA 里带着的照原样合成、原样存）。
 //       都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
 //   · 开着的一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2；工单第四节「第 23 刀」和末尾「第 23 刀做出来的样子」）：
@@ -74,7 +77,11 @@
 //       「哪些节点是图层」只问内核的 PaintingView（_viewNow / _readable）：layers()、合成的输入、档口的那一层都只走读得了的；这个文件不自己走内核的图层树。
 //       读不了的节点 = unreadableNodes()（只读：GUID、元素名、名字、原因、排在它下面的图层有几个）；不能画、不能改，存的时候内核原样写回。
 //       给外面看的同级位置（siblingCount、layer_move 的 to）只数读得了的图层和组；换成内核的位置（整个图层栈，连读不了的节点在内）只在 _placeOf。
-//       往这个文件加一处要走图层的地方 = 从 _readable() 走。画自己的背景（内核的 PaintingView.background）这一刀没接进合成，等第 61 刀。
+//       往这个文件加一处要走图层的地方 = 从 _readable() 走。
+//   · 画的背景（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2；内核 v0.15.0 的 PaintingBackground；user 12-15：「以画为准，单一真相，三维不写额外的逻辑，就是画给你的是什么就是什么」）：
+//       一张画 = 一个不是像素的背景（一个颜色、一个眼睛）+ 图层。背景住内核（进文件、进撤销），这个文件只转手：读 = background()，改 = background_set。
+//       合成时把内核的背景原样递给 GLBoard.composite：眼睛开着而且有颜色 = 最底下垫这个颜色，picture() 交出去的整张不透明；不然 = 保留 alpha（没画的地方 alpha 是 0）。
+//       这个文件不另传底色（composite 的 docBg 一直是 null）。拿到合成好的图的人怎么读 alpha（三维的显示：alpha 不到一半 = 洞）不归这里。
 //   · 这个文件是新的线里碰画画内核的唯一一处，所以「一笔的手感」（内核的 StrokeCore、resolveBrush、resolveSmooth；绘制工单第 23 刀）也从这里交出去：
 //       文件末尾的 openKernelStrokeFeel。它和一张画没有关系（不认识图层、blob、撤销），只是经这里过手；绘制系统把它换成 paint.stroke 的笔尖（src/systems/paint/stroke-feel.ts）。
 
@@ -112,6 +119,9 @@ export interface PaintingLayer { readonly id: number; readonly name: string; rea
 /** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
  *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
 export interface PaintingUnreadableNode { readonly guid: string; readonly tag: string; readonly name: string; readonly why: string; readonly above: number }
+/** 一张画的背景给外面看的两样（background()）：color = "#rrggbb"，没有颜色 = null（这时眼睛开着也垫不出东西）；visible = 眼睛。 */
+export interface PaintingBackgroundView { readonly color: string | null; readonly visible: boolean }
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** 画画内核的显卡接口，和「一张薄层怎么交给它」（真的显卡和软件的显卡各收一种形态，所以包这一步跟着接口走）。建画的人照口递进来。 */
@@ -181,8 +191,10 @@ export function paintingRegistration(opts: PaintingOpts): { readonly name: strin
 export function paintingKind(opts: PaintingOpts): BlobKind {
   return Object.freeze({
     create(spec: unknown): WorkpieceBlob {
-      if (!isDict(spec) || Object.keys(spec).some((k) => k !== "width" && k !== "height") || !isSide(spec.width) || !isSide(spec.height)) throw new Error(`painting: spec is { width, height } of whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
-      return Painting.blank(spec.width, spec.height, opts);
+      if (!isDict(spec) || Object.keys(spec).some((k) => k !== "width" && k !== "height" && k !== "background") || !isSide(spec.width) || !isSide(spec.height)) throw new Error(`painting: spec is { width, height, background? }, width and height whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
+      const bg = spec.background;
+      if (bg !== undefined && (!isDict(bg) || Object.keys(bg).some((k) => k !== "color" && k !== "visible") || typeof bg.color !== "string" || !HEX_COLOR.test(bg.color) || typeof bg.visible !== "boolean")) throw new Error('painting: spec.background is { color: "#rrggbb", visible: true | false }');
+      return Painting.blank(spec.width, spec.height, opts, bg === undefined ? undefined : { color: bg.color as string, visible: bg.visible as boolean });
     },
   });
 }
@@ -322,10 +334,10 @@ export class Painting implements WorkpieceBlob {
     };
   }
 
-  /** 新的一张空画，已经摊开。 */
-  static blank(width: number, height: number, opts: PaintingOpts): Painting {
+  /** 新的一张空画，已经摊开。background = 背景的初值（不给 = 没有背景：不显示、没有颜色）。 */
+  static blank(width: number, height: number, opts: PaintingOpts, background?: { readonly color: string; readonly visible: boolean }): Painting {
     const p = new Painting(NO_BYTES, opts);
-    p._build({ width, height, nodes: [{ name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }] });
+    p._build({ width, height, nodes: [{ name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }], ...(background ? { background: { color: background.color, visible: background.visible } } : {}) });
     return p;
   }
 
@@ -361,6 +373,13 @@ export class Painting implements WorkpieceBlob {
     } };
     walk(this._viewNow().stackNodes as unknown as readonly StackShape[]);
     return out;
+  }
+
+  /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
+  background(): PaintingBackgroundView | null {
+    if (this._state !== "unfolded") return null;
+    const b = this._viewNow().background;
+    return { color: b.color ?? null, visible: b.visible };
   }
 
   /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
@@ -405,7 +424,7 @@ export class Painting implements WorkpieceBlob {
     const dirty = this._picDirty;
     if (dirty !== null || !this._frame) {
       board.markContentDirty();
-      const f = board.composite({ layers: this._docNodes(), width, height }, null, [], this._overlays());
+      const f = board.composite({ layers: this._docNodes(), width, height, background: this._viewNow().background }, null, [], this._overlays());   // 背景原样递（文件头「画的背景」）；底色不另传
       if (!f) return null;
       this._frame = { f, width, height };
       this._picDirty = null;
@@ -592,7 +611,7 @@ export class Painting implements WorkpieceBlob {
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "layer_add" | "layer_remove" | "layer_set" | "layer_move", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "background_set", … }');
     if (edit.op === "land") { this._land(pass, edit, buffers); return null; }
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
@@ -601,7 +620,8 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_remove") { this._layerRemove(pass, edit); return null; }
     if (edit.op === "layer_set") { this._layerSet(pass, edit); return null; }
     if (edit.op === "layer_move") { this._layerMove(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "layer_add", "layer_remove", "layer_set" or "layer_move"`);
+    if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "layer_add", "layer_remove", "layer_set", "layer_move" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -674,6 +694,18 @@ export class Painting implements WorkpieceBlob {
     if (typeof to !== "number" || !Number.isInteger(to) || to < 0 || to >= place.siblings.length) throw new Error(`painting: layer_move.to is a whole number from 0 to ${place.siblings.length - 1} (the place among its siblings, from the bottom)`);
     if (to === place.index) return;
     this._inToken(pass, "layer_move", true, () => { if (!tree.moveLayer(id, place.stack[to] - place.stack[place.index])) throw new Error(`painting: layer ${id} could not be moved`); });
+  }
+
+  /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。开着的一笔不用先落进图层（背景不是图层的像素）。 */
+  private _backgroundSet(pass: WritePass, e: Dict): void {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "color" && k !== "visible")) throw new Error("painting: background_set is { op, color?, visible? }");
+    const { color, visible } = e, bg = this._kernel!.background, now = bg.view();
+    if (color === undefined && visible === undefined) throw new Error("painting: background_set gives neither color nor visible");
+    if (color !== undefined && (typeof color !== "string" || !HEX_COLOR.test(color))) throw new Error('painting: background_set.color is "#rrggbb"');
+    if (visible !== undefined && typeof visible !== "boolean") throw new Error("painting: background_set.visible is true or false");
+    const setColor = color !== undefined && color !== now.color, setVisible = visible !== undefined && visible !== now.visible;
+    if (!setColor && !setVisible) return;
+    this._inToken(pass, "background_set", true, () => { if (setColor) bg.setColor(color as string); if (setVisible) bg.setVisible(visible as boolean); });
   }
 
   /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */

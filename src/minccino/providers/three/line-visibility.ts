@@ -14,6 +14,7 @@
 // 只有这一条路。没有那张图的时候（VR 还没接，要两只眼睛各画一张）= 当作没有面，线全露，不另走一套偏移。
 // 2026-12-15 同一天拆掉了以前的偏移（面按坡度后推、线往镜头拉）：新程序没有 VR 入口、iPad 画得了浮点贴图，没有人用（user：「是不是老算法可以摘了？免得误导？」）。
 import * as THREE from "three";
+import { HOLE_FRAG_DECL, HOLE_FRAG_MAIN, HOLE_VERT_DECL, HOLE_VERT_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 
 /** 模型的线排在面（0）和像素画风的网格、坐标轴（0.5）之后。 */
 export const LINE_ORDER = 0.6;
@@ -65,16 +66,23 @@ export function useLineVisibility(m: any, hidden = false): any {
   m.depthFunc = THREE.AlwaysDepth; m.depthWrite = false;
   return m;
 }
-const PLANE_VS = /* glsl */`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// 画上的洞不挡线（绘制工单第 61 刀）：面的平面这一遍照面 shader 同一个 faceHole 丢掉（face-base.ts）。地面这类没有 aUv 的几何 = 缺省 0 = 不是洞。
+const PLANE_VS = /* glsl */`${HOLE_VERT_DECL}
+  void main() { ${HOLE_VERT_MAIN} gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const PLANE_FS = /* glsl */`
+  ${HOLE_FRAG_DECL}
   layout(location = 0) out highp uint oSlope;
-  void main() { highp float z = gl_FragCoord.z; oSlope = packHalf2x16(vec2(dFdx(z), dFdy(z)) * ${SLOPE_SCALE}); }`;
+  void main() { ${HOLE_FRAG_MAIN} highp float z = gl_FragCoord.z; oSlope = packHalf2x16(vec2(dFdx(z), dFdy(z)) * ${SLOPE_SCALE}); }`;
 
 /** 那张图（面的平面）：建、画、放。一个引擎一份。 */
 export class FacePlanes {
   private target: any = null;
-  private readonly material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: PLANE_VS, fragmentShader: PLANE_FS, side: THREE.DoubleSide });
+  private readonly material: any;
   private asked = false;
+  /** faceBase = 面的底色那一段的 uniform（和三条面 shader 共用同一组对象：图由 Renderer3.bindMap 每画一个槽之前换）。 */
+  constructor(faceBase: FaceBaseUniforms) {
+    this.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: PLANE_VS, fragmentShader: PLANE_FS, uniforms: { ...faceBase }, side: THREE.DoubleSide });
+  }
   /** 画 occluders（模型的面、地面）的平面进 w × h 的图；cam = 这一遍画线用的同一个相机（含视口偏移）。null = 这一遍没有线，不画。 */
   prepare(renderer: any, scene: any, cam: any, w: number, h: number, occluders: ReadonlySet<any> | null): void {
     if (!this.asked) { this.asked = true; const gl = renderer.getContext(); U.uVisSnap.value = 2 / 2 ** gl.getParameter(gl.SUBPIXEL_BITS); }

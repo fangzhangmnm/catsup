@@ -44,7 +44,7 @@ function scene(): Scene {
 }
 const run = (s: Scene, call: ApiCall): unknown => s.api.runGesture([call])[0];
 const said = (s: Scene): string => s.api.lastComments().map((c) => c.code).join(" ");
-const start = (s: Scene, more: Partial<ApiCommandMap["paint.add_image"]> = {}): unknown => run(s, { name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: DENSITY, ...more } });
+const start = (s: Scene, more: Partial<ApiCommandMap["paint.add_image"]> = {}): unknown => s.api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: DENSITY, ...more } }, { name: "paint.set_background", args: { asset: ROOT, visible: false } }])[0];   // 背景关掉（绘制工单第 61 刀：新建的画带白色的背景）：这份测试看的是图层的像素，没画的地方要是透明的
 const stroke = (s: Scene, tips: Float64Array, brush: ApiCommandMap["paint.stroke"]["brush"] = BRUSH): number => ((run(s, { name: "paint.stroke", args: { asset: ROOT, tips, brush } }) as { cells: number } | undefined)?.cells ?? -1);
 const paintingOf = (d: Document): Painting => d.reader.blob(IMAGE) as Painting;
 const pictureOf = (d: Document): { width: number; height: number; rgba: Uint8Array } => { const p = paintingOf(d).picture(); if (!p) throw new Error("no picture"); return { width: p.width, height: p.height, rgba: p.rgba.slice() }; };

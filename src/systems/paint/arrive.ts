@@ -107,14 +107,15 @@ const FACES_ARRIVED = defineCommand({
       // 对着的 image：没有的新建
       const sourceOf = new Map<Guid, Guid>(), fresh: Guid[] = [];
       for (const p of here) {
-        paintingOf(C, r, from, p.semantic, p.source);   // 源那张读不了、没摊开 = 整条不做（不静默丢画）
+        const sourcePainting = paintingOf(C, r, from, p.semantic, p.source);   // 源那张读不了、没摊开 = 整条不做（不静默丢画）
         let target = p.target as Guid | null;
         if (target === null) {
           const image = pool[0];
           if (image === undefined) cancel(C, "needImageGuids", { count: need }, `${dest} needs a new image for ${JSON.stringify(p.semantic)}; give options.new_images (up to ${need} are needed)`);
           pool = pool.slice(1);
           call(ctx, "document.asset.add", { asset: image, type: IMAGE_ASSET_TYPE, properties: { name: { value: p.semantic }, [COLOR_SETTINGS]: copyJson(r.find(p.source, [COLOR_SETTINGS]) as Json, `${C}: color_settings`) } });
-          call(ctx, "document.asset.create_blob", { asset: image, format: PAINTING_FORMAT, spec: { width: 1, height: 1 } });
+          const bg = sourcePainting.background()!;   // 新建的那一张的背景 = 抄源那一张的（第 61 刀；源没有颜色 = 不给，新的那一张也没有背景）
+          call(ctx, "document.asset.create_blob", { asset: image, format: PAINTING_FORMAT, spec: { width: 1, height: 1, ...(bg.color !== null ? { background: { color: bg.color, visible: bg.visible } } : {}) } });
           const whole = (r.find(dest, []) as Dict | undefined)?.[IMAGE_MAPPING], row = isDict(whole) && isDict(whole[IMAGE_MAPPING_ITEMS]) ? (whole[IMAGE_MAPPING_ITEMS] as Dict)[p.semantic] : undefined;
           const line: Json = { ...(isDict(row) ? (copyJson(row as Json, `${C}: row`) as { readonly [k: string]: Json }) : {}), [MAPPING_ROW.image]: { own: image }, [MAPPING_ROW.uv]: column };
           if (whole === undefined) call(ctx, "document.asset.set_property_values", { asset: dest, at: [], ids: [IMAGE_MAPPING], values: [{ [IMAGE_MAPPING_ITEMS]: { [p.semantic]: line } }] });

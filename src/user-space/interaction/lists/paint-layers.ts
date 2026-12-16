@@ -14,12 +14,16 @@
 //     「…」（每一行都有，界面零件库 0.9.1；user 12-14「ipad右键不方便」）= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉，都对着那一行——不拖也能排先后。
 //   · 读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2）：图层栈里这一版的画画内核读不了的东西（画画仓 ORA 4：别的程序、更新的版本写的图层）。
 //     照它在图层栈里的位置排一行、画淡，不是图层：点了只说一句，不能点着、不能画、不能改名、不能拖、没有眼睛和「…」；存的时候内核原样写回。别的图层照常能越过它换先后。
+//   · 背景那一行（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：每张画的图层下面最后一行「背景」= 这张画自己的背景（一个颜色、一个眼睛；住画里，读法 paintBackground、
+//     改 = paint.set_background，一下 = 一步）。它不是图层：不能点着、不能画、不能改名、不能拖。眼睛开着 = 没画的地方是这个颜色；关着 = 没画的地方是洞。
+//     点这一行（或者它的「…」› 颜色）= 在它下面展开抽屉，里面一格颜色（色块点了 = 取色面板指着它）。这之前存的画没有背景色：第一次点开眼睛时这里明写白色一起交。
+//     取色面板上每改一下是一步（并成一步 = 取色面板那一头的欠账，绘制工单第 24 刀「没做的」）。
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
-import { IMAGE_MAPPING, MAX_LAYERS, paintLayers, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
+import { IMAGE_MAPPING, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayers, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
 import { Painting } from "../../../paint-blob/painting.ts";
-import type { NumberOption, OptionValue } from "../../../controller/tool-options.ts";
+import type { ColorOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
 import { pointedLayer } from "../pointed-layer.ts";
 import { NO_SCENE } from "../../tools/base.ts";
@@ -47,19 +51,23 @@ export interface PaintLayersDeps {
   refuse(text: string): void;
 }
 const TITLE = "图层";
-const HELP = "只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名。";
+const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名。";
 const ADD = "paint_layers.add", REMOVE = "paint_layers.remove", CREATE = "paint_layers.create_canvas";
 /** 「…」里的几项的 id。 */
 const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER = "drawer", M_REMOVE = "remove";
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session" };
+const BG_COLOR: ColorOption = { kind: "color", label: "背景色", def: NEW_IMAGE_BACKGROUND.color, scope: "session" };
+const BG_COLOR_KEY = "background_color", M_BG_COLOR = "background_color";
 const imageRow = (semantic: string): string => `i:${semantic}`;
+const backgroundRow = (semantic: string): string => `b:${semantic}`;
 const layerRow = (semantic: string, layer: number): string => `l:${layer}:${semantic}`;
 /** 读不了的节点那一行（parseRow 不认它：对着它的动作都不做）。 */
 const UNREADABLE_ROW = "u:";
 const unreadableRow = (semantic: string, guid: string): string => `${UNREADABLE_ROW}${guid}:${semantic}`;
-type RowRef = { readonly kind: "image"; readonly semantic: string } | { readonly kind: "layer"; readonly semantic: string; readonly layer: number };
+type RowRef = { readonly kind: "image"; readonly semantic: string } | { readonly kind: "layer"; readonly semantic: string; readonly layer: number } | { readonly kind: "background"; readonly semantic: string };
 function parseRow(id: string): RowRef | null {
   if (id.startsWith("i:")) return { kind: "image", semantic: id.slice(2) };
+  if (id.startsWith("b:")) return { kind: "background", semantic: id.slice(2) };
   if (!id.startsWith("l:")) return null;
   const k = id.indexOf(":", 2), layer = Number(id.slice(2, k));
   return k < 0 || !Number.isInteger(layer) ? null : { kind: "layer", semantic: id.slice(k + 1), layer };
@@ -77,6 +85,8 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   let open = false, shown: Omit<ListDisplay, "pages"> | null = null, shownJson = "", dirty = true;
   /** 点着的那一行下面的抽屉开没开（只在这扇窗里记着，不进文件）。点着别的图层 = 收起。 */
   let drawerOpen = false;
+  /** 哪一张画的背景那一行的抽屉开着（语义的名字；只在这扇窗里记着）。null = 都收着。 */
+  let bgDrawer: string | null = null;
   /** paint target 那一张的点着的图层（没有画 = null）。 */
   const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedAt());
   /** 这一页叫过解开的画（一份字节一次）；解不开的记着，不再试，直到这张图的字节换过。 */
@@ -140,6 +150,16 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
           ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
         unreadableAt(i);
       }
+      // 背景那一行：这张画自己的背景（不是图层）
+      const bg = paintBackground(reader, asset, m.name);
+      if (bg) {
+        const shown = bg.visible && bg.color !== null;
+        rows.push({ id: backgroundRow(m.name), depth: 1, label: "背景", caret: null, marks: shown ? [] : ["hidden"], rename: false, drag: false, cells: [],
+          status: { icon: shown ? "visibility-show" : "visibility-hide", ...(shown ? {} : { dim: true }), badges: [],
+            label: shown ? "显示着：没画的地方是背景色；点了 = 关掉（没画的地方变成洞）" : "关着：没画的地方是洞；点了 = 显示背景色" },
+          menu: [{ id: M_BG_COLOR, label: bgDrawer === m.name ? "收起颜色" : "颜色…", icon: "settings" }],
+          ...(bgDrawer === m.name ? { drawer: [{ group: LIST_GROUP, key: BG_COLOR_KEY, def: BG_COLOR, value: bg.color ?? NEW_IMAGE_BACKGROUND.color }] } : {}) });
+      }
     }
     const noPainting = pointed === null ? `「${target}」这一项没有能改的画` : null;
     if (noPainting) { const c = createCommand(); if (c.length) return page(rows, null, c); }   // paint target 那一项还没有画布：只放「创建画布…」
@@ -158,9 +178,18 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (i >= 0 && i !== d.pointedAt()) d.setPointedAt(i);
     return true;
   }
+  /** 开关一张画的背景的眼睛：一步。背景还没有颜色（这之前存的画）= 点开时明写白色一起交。 */
+  function toggleBackground(asset: Guid, semantic: string): void {
+    const bg = paintBackground(reader, asset, semantic);
+    if (!bg) return;
+    const to = !(bg.visible && bg.color !== null);
+    d.step([{ name: "paint.set_background", args: { asset, semantic, visible: to, ...(to && bg.color === null ? { color: NEW_IMAGE_BACKGROUND.color } : {}) } }], to ? "显示背景" : "关掉背景",
+      { done: to ? "背景显示着：没画的地方是背景色" : "背景关着：没画的地方是洞" });
+  }
   function tap(r: RowRef, clicks: number): void {
     const asset = d.layerAsset();
     if (asset === null) return;
+    if (r.kind === "background") { if (clicks === 1) bgDrawer = bgDrawer === r.semantic ? null : r.semantic; return; }   // 背景不是图层：不点着它，只展开 / 收起它的抽屉（颜色）
     if (r.semantic !== d.target()) { d.setTarget(r.semantic); drawerOpen = false; }
     if (r.kind === "image") { d.say(`画笔以后写进「${r.semantic}」这一张`); return; }
     const layers = paintLayers(reader, asset, r.semantic) ?? [], i = layers.findIndex((l) => l.id === r.layer);
@@ -191,7 +220,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   function drop(a: Extract<ListAction, { kind: "drop" }>, r: RowRef): void {
     const onto = parseRow(a.parent), bef = a.before === null ? null : parseRow(a.before), asset = d.layerAsset();
     if (r.kind !== "layer" || asset === null) return;
-    if (!onto || onto.kind !== "image" || onto.semantic !== r.semantic || (bef && (bef.kind !== "layer" || bef.semantic !== r.semantic))) { d.refuse("图层只能在自己那张画里换先后"); return; }
+    if (!onto || onto.kind !== "image" || onto.semantic !== r.semantic || (bef && (bef.kind === "image" || bef.semantic !== r.semantic))) { d.refuse("图层只能在自己那张画里换先后"); return; }
     const layers = paintLayers(reader, asset, r.semantic);
     if (!layers) return;
     // 排的是从上往下（最上面的图层在最前）；命令的 to 从最底下数
@@ -231,6 +260,8 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   function status(rows: readonly string[], alt: boolean): void {
     const asset = d.layerAsset();
     if (asset === null) return;
+    const head = rows.length ? parseRow(rows[0]) : null;
+    if (head?.kind === "background") { toggleBackground(asset, head.semantic); return; }   // 从背景那一行起手 = 只开关背景（划过的图层不跟）
     const refs = rows.map(parseRow).filter((r): r is Extract<RowRef, { kind: "layer" }> => r?.kind === "layer");
     const find = (r: Extract<RowRef, { kind: "layer" }>) => (paintLayers(reader, asset, r.semantic) ?? []).find((l) => l.id === r.layer);
     const first = refs[0] && find(refs[0]);
@@ -269,6 +300,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       if (!r || asset === null) return;
       if (a.kind === "tap") { tap(r, a.clicks); return; }
       if (a.kind === "drop") { drop(a, r); return; }
+      if (r.kind === "background") { if (a.kind === "menu" && a.item === M_BG_COLOR) bgDrawer = bgDrawer === r.semantic ? null : r.semantic; return; }
       if (r.kind !== "layer") return;
       const layer = (paintLayers(reader, asset, r.semantic) ?? []).find((l) => l.id === r.layer);
       if (!layer) return;
@@ -297,6 +329,13 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     set(key: string, value: OptionValue) {
       dirty = true;
       const asset = d.layerAsset(), p = asset === null ? null : pointedNow(asset);
+      if (key === BG_COLOR_KEY) {   // 背景那一行的抽屉里的颜色
+        if (asset === null || bgDrawer === null || typeof value !== "string") return;
+        const bg = paintBackground(reader, asset, bgDrawer);
+        if (!bg || value === bg.color) return;
+        d.step([{ name: "paint.set_background", args: { asset, semantic: bgDrawer, color: value } }], "改背景色", { done: `背景色 ${value}` });
+        return;
+      }
       if (key !== "opacity" || asset === null || !p || typeof value !== "number") return;
       const v = Math.max(0, Math.min(1, value));
       if (v === p.layer.opacity) return;

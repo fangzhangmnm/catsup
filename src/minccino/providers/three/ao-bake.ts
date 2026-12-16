@@ -5,6 +5,7 @@
 // created 2026-10-29 by Claude Opus 5.5
 import * as THREE from "three";
 import type { Vec3 } from "../../contract/geometry.ts";
+import { HOLE_FRAG_DECL, HOLE_FRAG_MAIN, HOLE_VERT_DECL, HOLE_VERT_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 
 export const AO_DIRS = 20, AO_RES = 512, AO_TILES_X = 5, AO_TILES_Y = 5;   // 20 格遮蔽 + 第 21 格太阳（铸铜的投影；实验室 shadows 服务的第 21 层）
 
@@ -73,13 +74,18 @@ export class AoBaker {
   private readonly dirs = fibDirs();
   /** 上次烘用了多少毫秒（血槽位 / 黑匣子）。 */
   lastMs = 0;
-  constructor() {
+  /** faceBase = 面的底色那一段的 uniform（和三条面 shader 共用同一组对象：图由 Renderer3.bindMap 每画一个槽之前换）。 */
+  constructor(faceBase: FaceBaseUniforms) {
     this.uniforms = {
       uAoDepth: { value: null }, uAoVP: { value: [...this.dirs, null].map(() => new THREE.Matrix4()) }, uAoDir: { value: this.dirs },
       uAoR: { value: 1 }, uAoTiles: { value: new THREE.Vector2(AO_TILES_X, AO_TILES_Y) },
     };
     // 只写深度；斜坡偏移免得表面自己挡自己（遮蔽版的阴影痤疮；实验室 polygonOffset(2, 4)）
-    this.depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+    //   画上的洞不投影子、不遮蔽（绘制工单第 61 刀）：照面 shader 同一个 faceHole 丢掉（face-base.ts）
+    this.depthOnly = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...faceBase },
+      vertexShader: `${HOLE_VERT_DECL}\nvoid main() { ${HOLE_VERT_MAIN} gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `${HOLE_FRAG_DECL}\nvoid main() { ${HOLE_FRAG_MAIN} }`,
+      colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
     this.cam.layers.set(0);   // 只烘模型那一层（叠加层、地面不进）
   }
   /** 把 scene 里第 0 层的东西从 20 个方向（+ 给了太阳方向就再烘一格太阳）烘进图集。sphere = 场景包围球（世界坐标）。 */

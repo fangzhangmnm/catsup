@@ -549,12 +549,13 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     };
   };
   /** 界面上这一刻露着的全部字段（工具仪表盘、马后炮、弹窗、物件设置窗口、视图设置）：取色面板从里面找它指着的那一格。 */
-  const shownFields = (d: Pick<InteractionDisplay, "toolConfig" | "lastStepEdit" | "dialog" | "object" | "viewSettings">): InteractionField[] => {
+  const shownFields = (d: Pick<InteractionDisplay, "toolConfig" | "lastStepEdit" | "dialog" | "object" | "viewSettings" | "lists">): InteractionField[] => {
     const out: InteractionField[] = [];
     const sections = (ss: readonly { readonly fields: readonly InteractionField[]; readonly toggle?: InteractionField }[] | undefined): void => { for (const s of ss ?? []) { out.push(...s.fields); if (s.toggle) out.push(s.toggle); } };
     if (d.toolConfig) out.push(...d.toolConfig.quick, ...d.toolConfig.faders, ...d.toolConfig.bar, ...d.toolConfig.more);
     if (d.lastStepEdit) out.push(...d.lastStepEdit.bar, ...d.lastStepEdit.more);
     sections(d.dialog?.sections); sections(d.object?.sections); sections(d.viewSettings.window?.sections);
+    for (const l of Object.values(d.lists)) for (const r of l?.rows ?? []) if (r.drawer) out.push(...r.drawer);   // 大纲窗的行的抽屉里的字段（图层页背景那一行的颜色；绘制工单第 61 刀）
     return out;
   };
   const compute = (): InteractionDisplay => {
