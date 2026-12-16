@@ -52,7 +52,7 @@ export interface FlatShade {
 /** 那一盏灯的方向（度）：跟相机 = 相机空间；不跟 = 世界空间，和天里的太阳同一种度数（轴上 LookLight 的说明）。全量渲染、轮廓光不看它。 */
 export interface KeyLight { readonly followCamera: boolean; readonly az: number; readonly el: number }
 /** 轮廓光的面（实验室 tron.js「青 Tron · 复古」的面那一半）：正面 / 背面色、明暗强度、轮廓光的强度 / 收紧 / 颜色、选中的面被拉向的颜色。 */
-export interface TronFace { readonly face: number; readonly back: number; readonly shade: number; readonly rim: number; readonly rimPower: number; readonly rimColor: number; readonly select: number }
+export interface TronFace { readonly face: number; readonly back: number; readonly shade: number; readonly rim: number; readonly rimPower: number; readonly rimColor: number }
 /** 发光的线（tron.js 的线那一半）：线色、线芯发白、线宽（画面像素）、轮廓加粗倍数、被挡住的边的不透明度。 */
 export interface GlowLine { readonly line: number; readonly core: number; readonly widthPx: number; readonly profile: number; readonly hidden: number }
 /** 写实的底子（实验室 material.js「表面」）：底色（照模型上色时只给没上色的面）、金属、粗糙、清漆（强度 / 粗糙）、高光。 */
@@ -96,8 +96,6 @@ export interface ScreenRecipe {
 export interface Recipe {
   /** 背景（有环境图时背景是那片天，这个颜色给字的底板）。 */
   readonly colors: { readonly paper: number };
-  /** 选中的面往状态色拉一半、不换掉（画风的 marks.faces = tint；绘制工单第 34 刀：画还看得见）。 */
-  readonly facesTint: boolean;
   /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、
    *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、画显示不显示（表面照模型的颜色、并且「显示贴图」开着）、发光的线（null = 普通的线）。 */
   readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; readonly edges: "none" | "all"; /** edges = all 时画哪些边（绘制工单第 53 刀）。 */ readonly lineEdges: "silhouette" | "silhouette_structure" | "wireframe"; /** 线稿的颜色（0xRRGGBB，sRGB；轮廓和结构线同一个；2026-12-15）。 */ readonly lineColor: number; readonly colorize: "model" | "part" | "none"; readonly showTextures: boolean;

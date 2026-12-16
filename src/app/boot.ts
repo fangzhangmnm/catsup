@@ -56,8 +56,8 @@ import { selectionView } from "../systems/select/index.ts";
 import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
-import { editOverlayAux } from "../look/edit-overlay.ts";
-import { engineMarks, lookFacts, translateUx, uxLookOf, type DeviceSelection, type UxLook } from "../look/ux/index.ts";
+import { editOverlayAux, outsideAux } from "../look/edit-overlay.ts";
+import { lookFacts, translateUx, uxLookOf, type DeviceSelection, type UxLook } from "../look/ux/index.ts";
 import type { Look } from "../look/render-engine.ts";
 import { accentOf } from "../look/choices.ts";
 import { resolvedLook, withQuantCurve, withScreenFill } from "../look/stored.ts";
@@ -343,14 +343,14 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const uiParts = mountUiAdapter({ ui: interaction.ui, places, ...(touchScreen ? { latchKey: (key: "shift", on: boolean) => (on ? onScreenKeys.press(key) : onScreenKeys.release(key)), tapKey: (key: "menu") => onScreenKeys.tap(key) } : {}) });
 
   // 画面上的东西两个来处，交的都是词和几何，经画风的函数（src/look/ux/，translateUx）交给渲染引擎；壳只把两份接在一起：
-  //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux（外面变淡是同一份派生数据交的标记，走 marks）；
+  //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux；
   //   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
   //   · 编辑叠加层（正在编辑的那一层的编辑线、全部点、软边淡线，和选中的边、点）：同一份派生数据 → editOverlayAux（接口工单第 4 刀；以前是渲染引擎一帧输入上的四格）。
   /** 这一刻视图的画风（文件里存的那一份照设备表填满成轴的值；同一份值不重翻）、本机的选中色、X 光下，画风的函数。 */
   const uxNow = (): UxFrame => uxFor(withQuantCurve(withScreenFill(resolvedLook(wb.view.get(LOOK, scene)), wb.view.get(SCREEN_FILL, scene)), wb.view.get(QUANT_CURVE, scene)), String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR)), wb.view.get(XRAY, scene));
   let ux = uxNow();   // draw 每一帧换
   let editOverlay = false;   // 编辑叠加层这一帧画不画（draw 每一帧定）
-  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(); return translateUx([...(editOverlay ? editOverlayAux(sm.editingLayer, sm.marks) : []), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()], ctx, ux.ux); };
+  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(); return translateUx([...(editOverlay ? [...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks)] : []), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()], ctx, ux.ux); };
   let changedAt = 0;
   const draw = (): void => {
     // 残影（屏幕轴）：画面变过之后还要接着画一会儿，等残影淡完（引擎按需画、不自己循环；它说要多久）
@@ -364,8 +364,8 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     // 绘制模式里不画（选区本身不动，回自由建模还在；绘制工单第 25 刀起绘制模式不画选区，这里并进同一格）。
     const guides = wb.view.get(SHOW_OVERLAYS, scene);   // 视图设置「叠加层」（Overlays）：关 = 编辑叠加层、把手和别的标记、网格和三色轴都不画
     editOverlay = MODE_FACES[wb.appState.get(MODE, scene)].editOverlay && guides;
-    // 涂的选中的面、外面变淡还是引擎的标记（第 6 刀）；选中的边、点走 overlay（editOverlayAux）。hiddenEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数照 X 光答
-    renderer.render({ camera: liveCam(), viewport: vp, ...(guides ? {} : { grid: null }), marks: () => (editOverlay ? engineMarks(selMarks.current().marks, ux.ux) : []),
+    // 选区、编辑叠加层、外面变淡都走 overlay（editOverlayAux、outsideAux；接口工单第 6 刀起引擎没有标记了）。hiddenEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数照 X 光答
+    renderer.render({ camera: liveCam(), viewport: vp, ...(guides ? {} : { grid: null }),
       hiddenEdges: () => wb.view.get(XRAY, scene), editing: () => selMarks.current().editingLayer, overlay: guides ? overlay : () => [] });
   };
 

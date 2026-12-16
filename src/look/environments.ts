@@ -30,16 +30,16 @@ export const BRIGHT_SKY_MARKS: LookMarks = { ...P.marks, face_selected: "#48a8f0
 
 // ---- 画风表里原来各自写着的光照、环境、选中色（2026-12-15 收成环境预设时从 src/look/tree.ts 搬来，值一个没改；屏幕和画风工单第 61 件）----
 /** 选中的两路（user 10-29「纸 线稿是蓝 写实和铜和像素是红」「像素描边蓝色还是配色受不了」）：蓝 = 线稿 / 剪纸（将删红）；红 = 写实 / 铸铜 / 像素描边（将删让成橙）。
- *  选中的面 = 染一层（faces: tint，绘制工单第 34 刀：面上的画还看得见）；两色的（1-bit、卡西欧）照旧涂面：没有中间调。 */
-export const RED: LookMarks = { face_selected: "#eda3a6", face_active: "#e67a7f", face_hover: "#f3c2c4", edge_selected: "#d8323a", edge_active: "#ea8e93", point_selected: "#d8323a", point_active: "#ea8e93", warn: "#f08a00", keep: false, faces: "tint" };
+ *  选中的面怎么画不在这里（接口工单第 6 刀，2026-12-16）：涂多浓、涂还是亮一圈边由画风的函数答（src/look/ux/answer.ts）。 */
+export const RED: LookMarks = { face_selected: "#eda3a6", face_active: "#e67a7f", face_hover: "#f3c2c4", edge_selected: "#d8323a", edge_active: "#ea8e93", point_selected: "#d8323a", point_active: "#ea8e93", warn: "#f08a00", keep: false };
 /** 1-bit：选中 = 墨（边和别的边一样、面 = 网点：灰被抖成两色）；视图的「选中色」不换。 */
-export const ONEBIT_SELECTION: LookMarks = { face_selected: "#949494", face_active: "#646464", face_hover: "#b8b8b8", edge_selected: "#111111", edge_active: "#7c7c7c", point_selected: "#111111", point_active: "#7c7c7c", warn: "#111111", keep: true, faces: "fill" };
-/** Tron：Clu 橙选中、红将删（橙是 Opus 选的，待 user 调）；视图的「选中色」不换；选中的面不涂、亮它的边（faces: edges，2026-12-10 user「边变色同意」）。 */
-export const TRON_SELECTION: LookMarks = { face_selected: "#ffd2a1", face_active: "#ffbd77", face_hover: "#ffe1c0", edge_selected: "#ff9a2e", edge_active: "#ffc78c", point_selected: "#ff9a2e", point_active: "#ffc78c", warn: "#ff4d6d", keep: true, faces: "edges" };
+export const ONEBIT_SELECTION: LookMarks = { face_selected: "#949494", face_active: "#646464", face_hover: "#b8b8b8", edge_selected: "#111111", edge_active: "#7c7c7c", point_selected: "#111111", point_active: "#7c7c7c", warn: "#111111", keep: true };
+/** Tron：Clu 橙选中、红将删（橙是 Opus 选的，待 user 调）；视图的「选中色」不换。 */
+export const TRON_SELECTION: LookMarks = { face_selected: "#ffd2a1", face_active: "#ffbd77", face_hover: "#ffe1c0", edge_selected: "#ff9a2e", edge_active: "#ffc78c", point_selected: "#ff9a2e", point_active: "#ffc78c", warn: "#ff4d6d", keep: true };
 /** 两色、不抖动（1-bit 线稿、卡西欧）：没有中间调，选中的面涂成墨、悬停不显示；选中的边和别的边一样是墨（2026-12-10 Fable：硬切之后灰会整片落到纸上，网点那一套只有抖动版能用）。视图的「选中色」不换。 */
-export const ink2 = (ink: string, paper: string): LookMarks => ({ face_selected: ink, face_active: ink, face_hover: paper, edge_selected: ink, edge_active: ink, point_selected: ink, point_active: ink, warn: ink, keep: true, faces: "fill" });
+export const ink2 = (ink: string, paper: string): LookMarks => ({ face_selected: ink, face_active: ink, face_hover: paper, edge_selected: ink, edge_active: ink, point_selected: ink, point_active: ink, warn: ink, keep: true });
 /** 四档（GB）：选中的面 = 第二暗的那一档、Active 最暗、悬停第二亮；边和点是最暗那一档。 */
-export const GB_SELECTION: LookMarks = { face_selected: "#555555", face_active: "#000000", face_hover: "#aaaaaa", edge_selected: "#000000", edge_active: "#555555", point_selected: "#000000", point_active: "#555555", warn: "#000000", keep: true, faces: "tint" };
+export const GB_SELECTION: LookMarks = { face_selected: "#555555", face_active: "#000000", face_hover: "#aaaaaa", edge_selected: "#000000", edge_active: "#555555", point_selected: "#000000", point_active: "#555555", warn: "#000000", keep: true };
 /** 跟相机的平光（引擎自己的那一份用的那一盏：相机右上方一点）。 */
 const HEADLIGHT = P.light;
 /** 跟着相机、偏左上的一盏灯。 */

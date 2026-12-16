@@ -5,4 +5,4 @@ export { lookGapsOf, ENGINE_PLAIN_LOOK, ENV_RECIPES } from "../minccino/index.ts
 export type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookShading, LookLine, LookMarks, LookPalette, LookPanel, LookPixel, LookShell, LookCutout, LookSurface } from "../minccino/index.ts";
 // 2026-12-16（画风和 UX 之间的接口工单第 3 刀）：画风的函数（src/look/ux/）翻成引擎现在收的样子时要的名字
 export { PALETTE, hexToLinear } from "../minccino/index.ts";
-export type { Mark, OverlayCtx, OverlayItem, OverlayLines, OverlayMarker, OverlayPoints, OverlayTris, OverlayPlacementEdges, OverlayPlacementPoints } from "../minccino/index.ts";
+export type { OverlayCtx, OverlayItem, OverlayLines, OverlayMarker, OverlayPoints, OverlayTris, OverlayPlacementEdges, OverlayPlacementFaces, OverlayPlacementPoints } from "../minccino/index.ts";

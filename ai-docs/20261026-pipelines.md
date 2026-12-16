@@ -2056,7 +2056,8 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 | 窗里「没照着画的」那一句 | 交互内核算 `display.viewSettings` 时叫 `src/look/check.ts` 的 `lookGaps`（引擎的纯函数 `lookGapsOf` = `compileLook` 的 `gaps`），和引擎 `setLook` 之后 `lookGaps()` 是同一份话 | 每算一次 display 翻一次值（只在窗开着时） |
 | X 光 | 右上角的钮 / Alt+Z = 动作 `view.xray` → 写视图的 `xray@编辑器场景` → 总接线看到变了 = set 进选中的标记的参数 `xray` → 选中的标记重算：开着 = 画着的每一份摆放各一条不带行号的 `edgeHidden` 标记（和有没有选区无关）→ 引擎照这个标记把被挡住的那段淡淡地再画一遍。拾取没跟着透过去 | 开关那一下：走一遍整个场景画着的行（同选中的标记重算的量级）；开着时每次重算都多走这一遍 |
 | 选中色 | 窗里那一格是真的用户配置字段：`set("display", "selection_color", id)` → 配置（住本机，改了就写本机那一家）→ 总接线的同步点看到配置变了 = 要重画，`draw` 照 id 查 `src/look/choices.ts` 的那一套、翻成数，拿画风的函数（`uxLookOf`，一组画风 / 选中色 / X 光只算一次）；选中的边、点、面的颜色都从它来；画风标了 `keep` 的在函数里不换。引擎没有选中色的口（接口工单第 5 刀） | 换那一下重建选中那几行的材质 |
-| 选中的面画成边（画风 `marks.faces = edges`，现在只有 Tron） | 选中的标记 → `editOverlayAux` 交「这几行的面」→ 画风的函数答 `outline` → 照一份摆放画的边（`aroundFaces`），引擎照几何交的 `faceEdges` 找是哪几条边（接口工单第 5 刀） | 选中的面的边数 |
+| 涂的选中的面、外面变淡（接口工单第 6 刀，2026-12-16；引擎的标记没了，上面别处写面的标记、`faceDim` / `edgeDim` 的是之前的样子） | 选中的标记（`marks` 的面、`outside`）→ `editOverlayAux` / `outsideAux` 交词 → 画风的函数答颜色、涂多浓、洞盖不盖 → `translateUx` 翻成 `OverlayPlacementFaces`、`OverlayPlacementEdges`（`content`）→ `placement-overlay.ts`：共用内容的几何（点名的 = 自己的索引），露不露问面的平面那张图，画在面之后、网格和线之前（变淡的线在内容的线之后） | 选中的面的三角形；外面的摆放数 |
+| 选中的面画成边（画风的线发光 = 函数答一圈边，现在只有 Tron） | 选中的标记 → `editOverlayAux` 交「这几行的面」→ 画风的函数答 `outline` → 照一份摆放画的边（`aroundFaces`），引擎照几何交的 `faceEdges` 找是哪几条边（接口工单第 5 刀） | 选中的面的边数 |
 | X 光下的拾取（2026-12-10 接上） | 工具的底座调 `pickAt` / `pickArea` 时带 `xray`（总装交互递的口，读视图的 `xray@编辑器场景`）；按 L 选连着的一块同样带上。开着 = 拾取不判遮挡 | 同拾取 |
 
 ## 追记 2026-12-10（绘制工单第 11 刀，Claude Fable 5.2）：新程序多两条「画」的路

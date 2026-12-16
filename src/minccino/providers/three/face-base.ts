@@ -3,13 +3,11 @@
 //
 // 一张面的底色 = 顶点的颜色（现在没有物体色、面色，一律白；第 43 刀换成照读法交的颜色，这一段不用再改），
 // 有画的地方（image_mapping 里名字是 color 的那一行的图）换成画的颜色：不乘底色，画黄色就是黄色。光照照旧乘在后面，归各条 shader。
-// 选中的面怎么画也在这里（画风的 marks.faces）：fill = 换成状态色，tint = 往状态色拉一半（画还看得见）。
 //
 // 每样东西的来处：
 //   aUv（顶点属性，vec3）= 这个顶点在图上的像素坐标 + 这张面有没有位置（z：1 / 0）；几何上没有这个属性 = 显卡给的缺省 0 = 没有画。
 //   uMap / uMapSize = 这一份几何的图（Renderer3.bindMap 每画一个槽之前换；uMapSize 是 0 = 这一刻没有图）。
 //   uShowTexture = 画风的表面「显示贴图」开着（compile.ts 算好交进来；三种表面都管，第 49 刀起：底色是哪一种由各条 shader 先定好再交进来）。
-//   uMarkTint = 画风的 marks.faces 是 tint。
 // 洞（alpha cutout；绘制工单第 61 刀，2026-12-15，Claude Fable 5.2；user 12-13：背景的眼睛关掉才是打洞）：这一格有画、而画在这一格的 alpha 不到一半 = 这一格不画（faceHole）。
 //   引擎只照交来的图的 alpha 办，不知道背景、图层：上游的画背景显示着 = 交来的图整张不透明 = 没有洞。不做半透明。
 //   没有画的面（没有图、这张面在图上没有位置、「显示贴图」关着）不是洞，照旧画底色。
@@ -31,7 +29,6 @@ export const FACE_BASE_GLSL = /* glsl */`
   uniform sampler2D uMap;
   uniform vec2 uMapSize;
   uniform bool uShowTexture;
-  uniform bool uMarkTint;
   centroid in vec3 vUv;
   flat in vec4 vUvBox;
   // 这个片元取画的哪一格的正中（贴图坐标 0–1）。
@@ -43,9 +40,7 @@ export const FACE_BASE_GLSL = /* glsl */`
   // 这一格是不是画上的洞（文件头）。
   bool faceHole() { return faceMapped() && texture2D(uMap, faceTexel()).a < 0.5; }
   // c = 面的底色。交回有画的地方换成画的颜色之后的（sRGB）。
-  vec3 faceBase(vec3 c) { vec4 t = faceTexture(); return mix(c, t.rgb, t.a); }
-  // 选中 / 悬停的面：fill = 换成状态色；tint = 往状态色拉一半。
-  vec3 faceMarked(vec3 c, vec3 mark) { return uMarkTint ? mix(c, mark, 0.5) : mark; }`;
+  vec3 faceBase(vec3 c) { vec4 t = faceTexture(); return mix(c, t.rgb, t.a); }`;
 
 /** 读画的每一条 shader 的顶点那一半：声明，和 main 里的一句。 */
 export const FACE_UV_VERT_DECL = /* glsl */`in vec3 aUv; in vec4 aUvBox; centroid out vec3 vUv; flat out vec4 vUvBox;`;
@@ -75,5 +70,4 @@ export interface FaceBaseUniforms {
   readonly uMap: { value: unknown };
   readonly uMapSize: { value: unknown };
   readonly uShowTexture: { value: boolean };
-  readonly uMarkTint: { value: boolean };
 }

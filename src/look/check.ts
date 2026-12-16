@@ -76,7 +76,7 @@ const shell = (v: unknown): boolean => orNull(v, (x) => obj(x) && colors(x, "bez
   && (x.corner === undefined || (num(x.corner) && (x.corner as number) >= 0)) && (x.cutouts === undefined || (Array.isArray(x.cutouts) && x.cutouts.every(cutout))));   // corner、cutouts 不写 = 方的、什么都不盖（look 子模块 2.9.0 加的）
 /** 设备填的块：不写 = 跟设备；写了就要对。 */
 const opt = (v: unknown, f: (x: unknown) => boolean): boolean => v === undefined || f(v);
-const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep) && (v.faces === "fill" || v.faces === "edges" || v.faces === "tint");
+const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep);   // faces（选中的面怎么画）look 子模块 2.22.0 退役：老文件里写着的不理
 
 const word = (v: unknown): boolean => typeof v === "string" && v.length > 0;
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。

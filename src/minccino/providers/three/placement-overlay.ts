@@ -1,10 +1,10 @@
-// minccino/providers/three/placement-overlay.ts —— 「照一份摆放画」的两种辅助几何（OverlayPlacementEdges / OverlayPlacementPoints）的 three 画法。
+// minccino/providers/three/placement-overlay.ts —— 「照一份摆放画」的三种辅助几何（OverlayPlacementFaces / OverlayPlacementEdges / OverlayPlacementPoints）的 three 画法。
 // created 2026-12-16 by Claude Fable 5.2（画风和 UX 之间的接口工单第 4 刀；以前是 render3.ts 里的 syncPoints、syncSoftEdges，和借内容的线节点画的编辑线）。
 //
 // 每一项一个节点，挂在那份摆放的 root 下（位置的换算 = 摆放的矩阵）；材质照这一项给的画法参数按需建、参数一样的共用。
 // 不碰内容自己的线节点：内容的线画不画、用什么材质只看画风（render3.ts 的 dress）；这里只多画一遍。
 // 这一帧没给的项 = 节点拿掉、自己建的几何放掉。那份摆放不在、那份几何没有边 / 点 = 当没有。
-// 这里没有任何颜色值、像素数，也不认识交来的是什么（编辑线、软边淡线、选中的点……都只是「照这份摆放的边 / 点画一遍」）。
+// 这里没有任何颜色值、像素数，也不认识交来的是什么（编辑线、软边淡线、选中的点……都只是「照这份摆放的面 / 边 / 点画一遍」）。
 //
 // 边现在会画的组合（别的组合 = 抛，等有人用的时候在这里加，不在别处另写一条路）：
 //   · edges all + widthPx "edge"，没点名哪几行：走内容的线那一路——共用内容那份线几何（不另占显存），内容的线是粗线它就是粗线、是 1 像素线它就是 1 像素线；
@@ -12,6 +12,12 @@
 //   · edges all + widthPx "edge" + 点了名的（rows / aroundFaces；接口工单第 5 刀，2026-12-16 Claude Opus 5.5）：自己的一份几何，每条都画（软边也画），一律照外轮廓那么粗；
 //     走小图的画风里是 1 像素线，别的是粗线。颜色照给的 sRGB 写，没有上面那个毛病。
 //   · edges smooth + widthPx < 2：1 像素线，自己的一份几何（只有软边那几条，从上游再要一遍顶点数组；旗减掉「软边」那一位 = 每条都画）。
+//   · edges content（第 6 刀）：内容的线这一帧画着的那些，原样盖一遍——共用它的几何，粗细、画哪些边和内容那份线材质共用同一组 uniform。盖一层 = 只混颜色、不动透明通道（小图里那一格记着「这是墨线」）。
+// 面（接口工单第 6 刀，2026-12-16 Claude Opus 5.5）：共用内容那份面几何，点名哪几行 = 属性共享、自己的索引。
+//   · 露不露 = 线露不露的那一个判断（line-visibility.ts：同一个点和面的平面比，一样深 = 盖的这一层赢）；不推面、不加深度偏移、不写深度。
+//   · 垫在网格、坐标轴、线底下靠画的先后（FACE_COVER_ORDER）：three 把透明的排在所有不透明的后面画，所以这几份材质记成不透明、混色自己写明（coverBlending）。
+//   · holes cover：面的平面那张图在洞里没有这张面，判断交回「露」，洞里照涂；skip：照面 shader 同一个 faceHole 丢掉。
+//   · 辉光那一遍里画成黑的：盖的这一层自己不发光，只把底下的光压暗（setGlowPass）。
 // 一条边不叠着画两遍：同一份摆放上，被点了名的一项画着的边，排在它下面的项不画（overlay/index.ts 的 layer）。下面的项因此要踢掉几条时：1 像素线 = 共用属性、自己的索引；粗线 = 拷一份剩下的。
 // occludedAlpha：同一份几何再挂一个节点，材质换成「深度大于才画、半透明」的那一份。
 // 点：全部（共用内容那份点几何）或者某几行（属性共享、自己的索引）。
@@ -19,22 +25,47 @@ import * as THREE from "three";
 import { contourLineMaterial, gpuLineFlag } from "./contour-line-material.ts";
 import { pointMaterial } from "./overlay-marks.ts";
 import { type AuxLayers, type AuxPass, auxPassOf, setMatColor } from "./overlay-lines.ts";
-import { LINE_ORDER } from "./line-visibility.ts";
+import { LINE_ORDER, VIS_FRAG, useLineVisibility } from "./line-visibility.ts";
+import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 import { LineSegments2 } from "../../../vendor/three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "../../../vendor/three/addons/lines/LineSegmentsGeometry.js";
 import { LINE_FLAG, type PoolGeometry } from "../../contract/scene-source.ts";
-import type { OverlayOfPlacement, OverlayPlacementEdges, OverlayPlacementPoints, PlacementRef } from "../../overlay/index.ts";
+import type { OverlayOfPlacement, OverlayPlacementEdges, OverlayPlacementFaces, OverlayPlacementPoints, PlacementRef } from "../../overlay/index.ts";
 
 /** 照摆放画的边排在内容的线之后（没写 layer 的时候）。 */
 export const PLACEMENT_LINE_ORDER = LINE_ORDER + 0.1;
+/** 盖在内容的线上的那一层：内容的线之后、照摆放画的边之前。 */
+const LINE_COVER_ORDER = LINE_ORDER + 0.05;
+/** 盖在面上的那一层（没写 layer 的时候）：面（0）之后、网格（GRID_ORDER）之前。 */
+const FACE_COVER_ORDER = 0.2;
+/** 盖一层的混色：颜色照 alpha 混，透明通道不动。记成不透明 = 和内容的面、线排在同一队里，先后照 renderOrder。 */
+function coverBlending(m: any): any {
+  m.transparent = false; m.depthWrite = false;
+  m.blending = THREE.CustomBlending; m.blendSrc = THREE.SrcAlphaFactor; m.blendDst = THREE.OneMinusSrcAlphaFactor; m.blendSrcAlpha = THREE.ZeroFactor; m.blendDstAlpha = THREE.OneFactor;
+  return m;
+}
+const COVER_VERT = /* glsl */`${FACE_UV_VERT_DECL}
+  varying highp vec4 vTrue;
+  void main() { ${FACE_UV_VERT_MAIN} gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vTrue = gl_Position; }`;
+const COVER_FRAG = /* glsl */`
+  uniform vec3 uColor; uniform float uAlpha; uniform bool uSkipHoles;
+  ${FACE_BASE_GLSL}
+  ${VIS_FRAG}
+  void main() { if (uSkipHoles) { ${HOLE_FRAG_MAIN} } lineVisibility(); gl_FragColor = vec4(uColor, uAlpha); }   // 颜色已是 sRGB，直接出（和面的 shader 一样）`;
 
-/** 一份摆放现在在显卡上的那一份（render3 交）：root = 这个摆放的节点；lines / points = 这份几何的线、点（没有 = null）；cells = 点那张表的几行 → 点几何里的第几格；segments = 边那张表的几行 → 线几何里的第几段。 */
+/** 一份摆放现在在显卡上的那一份（render3 交）：root = 这个摆放的节点；lines / points = 这份几何的线、点（没有 = null）；cells = 点那张表的几行 → 点几何里的第几格；segments = 边那张表的几行 → 线几何里的第几段；triangles = 面那张表的几行 → 第几个三角形。 */
 export interface PlacementOnGpu {
   readonly root: any;
+  /** 这份几何的面：side = 内容这一帧画哪一侧；bind = 每画一个节点之前把这份几何的图换进面的底色那一组 uniform。没有面 / 这一帧不画 = null。 */
+  readonly faces: { readonly geo: any; readonly count: number; readonly side: number; readonly bind: (...a: any[]) => void } | null;
+  /** 内容自己的线这一帧用的材质；不画 = null。 */
+  readonly contentLine: any | null;
   readonly lines: { readonly geo: any; readonly count: number; readonly instanced: boolean } | null;
   readonly points: { readonly geo: any } | null;
   cells(rows: readonly number[]): number[];
   segments(rows: Iterable<number>): number[];
+  /** 面那张表的几行 → 面几何里的第几个三角形。 */
+  triangles(rows: Iterable<number>): number[];
 }
 /** 这个文件向 render3 要的几样。 */
 export interface PlacementHost {
@@ -45,6 +76,8 @@ export interface PlacementHost {
   faceEdges(pool: string): PoolGeometry["faceEdges"] | null;
   /** 新建一份粗的边线材质：和内容的粗线同一套轮廓线 shader、不要顶点色（线宽由 edgeWidth 每帧给）。occluded = 画被挡住的那一段的。 */
   thickEdgeMaterial(occluded: boolean): any;
+  /** 面的底色那一组 uniform（洞照它认）。 */
+  readonly faceBase: FaceBaseUniforms;
 }
 
 interface Entry { obj: any; /** 被挡住的那一段的节点（occludedAlpha；几何和 obj 共用）。 */ back: any | null; root: any; kind: string; /** 自己建的几何（要放掉的）；共用内容的 = null。 */ own: any | null; /** 自己的索引、属性是源几何的。 */ shared: boolean; src: any; key: string; pass: AuxPass }
@@ -81,7 +114,7 @@ function thickGeometry(A: Lines, segs: readonly number[], contour: boolean): any
   geo.setAttribute("instanceW1", new THREE.InstancedBufferAttribute(W1, 3)); geo.setAttribute("instanceW2", new THREE.InstancedBufferAttribute(W2, 3)); geo.setAttribute("instanceFlag", new THREE.InstancedBufferAttribute(F, 1));
   return geo;
 }
-const orderOf = (it: OverlayPlacementEdges): number => Math.max(it.layer ?? 0, PLACEMENT_LINE_ORDER);
+const orderOf = (it: OverlayPlacementEdges): number => it.edges === "content" ? LINE_COVER_ORDER : Math.max(it.layer ?? 0, PLACEMENT_LINE_ORDER);
 /** 画法的几种材质：content = 走内容的线那一路（颜色的写法也和它一样）；named = 点了名的；smooth = 软边。 */
 type EdgeMat = "content" | "named" | "smooth";
 
@@ -91,12 +124,18 @@ export class PlacementOverlayDrawer {
   private named = new Map<string, Named>();
   private namedGen = 0;
   private ptMats = new Map<string, any>();
+  /** 盖一层的材质（面；内容的线照它那份材质各一份）。 */
+  private faceMats = new Map<string, any>();
+  private lineCovers = new Map<any, Map<string, any>>();
+  private covers: { readonly color: any; readonly keep: any }[] = [];
   private edgeLinewidth = 1;
   constructor(private readonly host: PlacementHost, private readonly layers: AuxLayers) {}
 
   /** 这一帧有没有画在这一层的（没有就不画那一遍）。 */
   has(pass: AuxPass): boolean { for (const e of this.objs.values()) if (e.pass === pass && e.obj.visible) return true; return false; }
-  /** 这一帧有没有画着的线（有 = 画线之前要先有面的平面那张图）。 */
+  /** 辉光那一遍：盖一层的都画成黑的（文件头）。 */
+  setGlowPass(on: boolean): void { for (const c of this.covers) if (on) { c.keep.copy(c.color); c.color.multiplyScalar(0); } else c.color.copy(c.keep); }
+  /** 这一帧有没有画着的线、盖在面上的（有 = 画线之前要先有面的平面那张图）。 */
   anyLines(): boolean { for (const e of this.objs.values()) if (e.kind !== "points" && e.obj.visible) return true; return false; }
   /** 探针：这个 id 这一帧画着没有 / 画在这一层的 id。 */
   isVisible(id: string): boolean { return !!this.objs.get(id)?.obj.visible; }
@@ -148,7 +187,7 @@ export class PlacementOverlayDrawer {
     for (const it of items) {
       const on = this.host.placement(it.placement);
       if (!on) continue;
-      if (it.kind === "placement_edges" ? this.syncEdges(it, on, items, styled) : this.syncPoints(it, on, mainScale, dpr)) seen.add(it.id);
+      if (it.kind === "placement_faces" ? this.syncFaces(it, on) : it.kind === "placement_points" ? this.syncPoints(it, on, mainScale, dpr) : it.edges === "content" ? this.syncLineCover(it, on, styled) : this.syncEdges(it, on, items, styled)) seen.add(it.id);
     }
     for (const id of [...this.named.keys()]) if (!seen.has(id)) this.named.delete(id);
     for (const [id, e] of [...this.objs]) if (!seen.has(id)) { this.drop(e); this.objs.delete(id); }
@@ -208,6 +247,52 @@ export class PlacementOverlayDrawer {
       if (!e.back) { e.back = thick ? new LineSegments2(e.obj.geometry, undefined) : new THREE.LineSegments(e.obj.geometry, undefined); e.back.frustumCulled = false; on.root.add(e.back); }
       e.back.geometry = e.obj.geometry; e.back.material = this.edgeMaterial(it, kind, thick, true, srgb); e.back.renderOrder = order; e.back.layers.mask = e.obj.layers.mask; e.back.visible = e.obj.visible;
     } else if (e.back) e.back.visible = false;
+    return true;
+  }
+
+  private syncFaces(it: OverlayPlacementFaces, on: PlacementOnGpu): boolean {
+    const F = on.faces;
+    if (!F) return false;
+    if (it.stage || it.resolution === "native") throw new Error("照一份摆放的面画：排在后处理之后 / 原分辨率还没有画法（src/minccino/providers/three/placement-overlay.ts；接口工单第 9 刀）");
+    const e = this.entry(it, "faces", on, () => new THREE.Mesh(F.geo, undefined));
+    const key = it.rows ? Array.from(it.rows).join(",") : "*";
+    if (e.src !== F.geo || e.key !== key) {
+      this.dropOwn(e);
+      if (!it.rows) e.obj.geometry = F.geo;
+      else {
+        const tris = on.triangles(new Set(Array.from(it.rows))), idx = new Uint32Array(3 * tris.length); tris.forEach((t, i) => { idx[3 * i] = 3 * t; idx[3 * i + 1] = 3 * t + 1; idx[3 * i + 2] = 3 * t + 2; });
+        const geo = new THREE.BufferGeometry(); for (const name of Object.keys(F.geo.attributes)) geo.setAttribute(name, F.geo.attributes[name]);   // 属性共享，不拷
+        geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.boundingSphere = F.geo.boundingSphere; e.obj.geometry = geo; e.own = geo; e.shared = true;
+      }
+      e.src = F.geo; e.key = key;
+    }
+    const alpha = it.alpha ?? 1, mk = `${it.color}|${alpha}|${it.holes}|${F.side}`;
+    let m = this.faceMats.get(mk);
+    if (!m) {
+      const color = new THREE.Vector3(((it.color >> 16) & 255) / 255, ((it.color >> 8) & 255) / 255, (it.color & 255) / 255);
+      m = new THREE.ShaderMaterial({ vertexShader: COVER_VERT, fragmentShader: COVER_FRAG, uniforms: { ...this.host.faceBase, uColor: { value: color }, uAlpha: { value: alpha }, uSkipHoles: { value: it.holes === "skip" } }, side: F.side });
+      coverBlending(useLineVisibility(m));
+      this.faceMats.set(mk, m); this.covers.push({ color, keep: color.clone() });
+    }
+    e.obj.material = m; e.obj.onBeforeRender = F.bind; e.obj.renderOrder = it.layer ?? FACE_COVER_ORDER; e.obj.visible = !e.own || e.own.index.count > 0;
+    return true;
+  }
+  /** edges content：内容的线画着的那些，原样盖一遍。 */
+  private syncLineCover(it: OverlayPlacementEdges, on: PlacementOnGpu, styled: boolean): boolean {
+    const L = on.lines, src = on.contentLine;
+    if (!L || !(L.count > 0) || !src) return false;
+    if (it.widthPx !== "edge" || it.rows || it.aroundFaces || it.occludedAlpha !== undefined || it.stage || it.resolution === "native") throw new Error("照一份摆放的边画：edges content 只有「原样盖一遍」这一种画法（src/minccino/providers/three/placement-overlay.ts 文件头）");
+    const e = this.entry(it, L.instanced ? "cover-thick" : "cover", on, () => (L.instanced ? new LineSegments2(L.geo, undefined) : new THREE.LineSegments(L.geo, undefined)));
+    const alpha = it.alpha ?? 1, mk = `${it.color}|${alpha}|${styled ? 1 : 0}`;
+    let by = this.lineCovers.get(src); if (!by) this.lineCovers.set(src, (by = new Map()));
+    let m = by.get(mk);
+    if (!m) {
+      m = L.instanced ? this.host.thickEdgeMaterial(false) : contourLineMaterial();
+      for (const u of ["uEdges", "profileAdd", "linewidth"]) if (src.uniforms[u]) m.uniforms[u] = src.uniforms[u];   // 同一个对象：它每帧怎么换，这一份跟着换
+      m.opacity = alpha; coverBlending(m); setMatColor(m, it.color, styled);
+      by.set(mk, m); this.covers.push({ color: m.color, keep: m.color.clone() });
+    }
+    e.obj.geometry = L.geo; e.obj.material = m; e.obj.renderOrder = orderOf(it); e.obj.visible = true;
     return true;
   }
 

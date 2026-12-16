@@ -273,18 +273,18 @@ y = code(y, [
     "type UxWhich = \"x\" | \"y\" | \"z\" | \"single\" | \"uniform\" | \"view\" | \"center\"            // 把手、锁轴线：哪根轴（single = 只有一种拖法的把手）",
     "             | \"endpoint\" | \"on_edge\" | \"on_face\" | \"inferred\"                       // 吸附：哪一种",
     "interface UxTone { which?: UxWhich; state?: \"idle\" | \"hot\" }                         // hot = 指着或者拖着",
-    "type UxItem =                                                                      // 自带坐标的五种 + 指着一份摆放的（第 4 刀）；涂的面第 6 刀起才从这里画",
+    "type UxItem =                                                                      // 自带坐标的五种 + 指着一份摆放的（第 4 刀；涂的面、外面变淡第 6 刀起也是）",
     "  | { geometry: \"lines\";  word; part?: \"shaft\" | \"ring\" | \"center_mark\"; positions; tone? | tones? }   // tones = 每段一份",
     "  | { geometry: \"points\"; word; positions; tone? }",
     "  | { geometry: \"faces\";  word; part?: \"flat_arrow_head\"; positions; tone? }",
     "  | { geometry: \"solid\";  word; part: \"arrow_head\" | \"scale_handle\" | \"center\" | \"plane_handle\"; at; size; orient?; tone? }   // 把手的零件：长什么形状画风答",
     "  | { geometry: \"screen_path\"; word; points; closed }",
-    "  | { geometry: \"placement\"; word; placement: { pool; id }; element: \"edges\" | \"smooth_edges\" | \"points\" | \"faces\"; rows? }   // 不带坐标：照那份摆放现在的几何画；rows 不给 = 全部",
+    "  | { geometry: \"placement\"; word; placement: { pool; id }; element: \"edges\" | \"smooth_edges\" | \"points\" | \"faces\" | \"look_lines\"; rows? }   // look_lines = 画风自己画在上面的线；不带坐标：照那份摆放现在的几何画；rows 不给 = 全部",
     "",
     "// ---- 画风答的（answer.ts）----",
     "function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches): { answer(q: UxQuery): UxAnswer; key }",
     "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state? }",
-    "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; faces_as_edges; selection: SelectionSet }   // facts.ts",
+    "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; two_tone; selection: SelectionSet }   // facts.ts",
     "interface UxPreferences { selection: DeviceSelection | null }                      // 本机的选中色",
     "interface UxSwitches { xray: boolean }                                            // 视图的 X 光：「被挡住时」那一格的总开关",
     "interface UxAnswer {",
@@ -303,7 +303,7 @@ y = code(y, [
     "}",
 ]) + 14
 y = bullets(y, [
-    "和提案不一样的地方：词表只收新程序现在有人交的词（外面变淡第 6 刀进；刀线、卷尺、量角器、原点的轴、「1 m」的字新程序没有人交）；状态只有指着没有；事实里没放面的明暗（现在没有答案用它，第 10 刀要时加），一个画面像素多大是这一帧的事、不算画风的事实；sorry、空心的点、三维里的虚线还没有（第 8、10 刀）。",
+    "和提案不一样的地方：词表只收新程序现在有人交的词（刀线、卷尺、量角器、原点的轴、「1 m」的字新程序没有人交）；状态只有指着没有；事实里没放面的明暗（现在没有答案用它，第 10 刀要时加），一个画面像素多大是这一帧的事、不算画风的事实；sorry、空心的点、三维里的虚线还没有（第 8、10 刀）。",
     "这一刀标准的答案只有现成的几条是照事实写的（线发光时用线色、有色板时用最暗的一色、选中的那一套）；别的还是底色的常数，因为这一刀要求画面不变。",
 ], STATUS["现状"])
 y += 24
@@ -324,8 +324,8 @@ y = table(PAD, y, [("UX 交的", 300), ("标准的画风", 400), ("CRT Tron（�
 # ---------- 四 ----------
 y = band(y, "6.6 词表：UX 现在能说的全部", "读代码整理的；「现在走哪」是要收的起点")
 y = table(PAD, y, [("族", 130), ("词", 500), ("几何从哪来", 190), ("现在走哪", 480), ("谁开关", 212)], [
-    ["选区", "选中 / Active / 悬停的面；选中 / Active 的边；选中 / Active 的点", "某几行", "边、点 = 照一份摆放画的辅助几何；涂的面 = 渲染引擎的标记槽（颜色跟着标记来）。颜色 = 选中的那一套（文件写的 → 主题色预设 → 环境预设推荐的），本机的选中色盖在最上面，标了 keep 的不换", "模式；叠加层"],
-    ["选区", "外面变淡；刮擦将删；检查", "整份 / 某几行", "渲染引擎的标记槽", "叠加层"],
+    ["选区", "选中 / Active / 悬停的面；选中 / Active 的边；选中 / Active 的点", "某几行", "边、点 = 照一份摆放画的辅助几何；涂的面也是（第 6 刀）。颜色 = 选中的那一套（文件写的 → 主题色预设 → 环境预设推荐的），本机的选中色盖在最上面，标了 keep 的不换", "模式；叠加层"],
+    ["选区", "外面变淡（面、画风自己的线）；刮擦将删；检查", "整份 / 某几行", "照一份摆放画的辅助几何（刮擦将删、检查新程序还没有人交）", "叠加层"],
     ["选区", "选中的部件的外框；打开的组件的外框", "自带坐标", "辅助几何", "叠加层"],
     ["编辑叠加层", "编辑线；全部点；软边淡线", "整份", "一帧输入上各一格，另加「哪一层」「开没开」两格", "模式；叠加层"],
     ["被挡住的边", "X 光", "（是「被挡住时」那一格的开关）", "正在编辑的那一层 = 画风的函数答；别的摆放上内容自己的线 = 一帧输入上一个布尔，样子在渲染引擎里", "X 光"],
@@ -343,15 +343,15 @@ y += 30
 # ---------- 6.7 ----------
 y = band(y, "6.7 现在的程序和这一节不一样的地方", "照 2026-12-15 的代码；每条后面是接口工单里收它的那一刀")
 y = bullets(y, [
-    "· 标记槽：渲染引擎的契约里还写着选中、Active、悬停的面和变淡（第 6 刀）；线的标记槽〔第 5 刀收了〕。",
+    "· 标记槽〔第 5、6 刀收了〕：渲染引擎没有标记了，契约和面的 shader 里没有选中、悬停、变淡；画风的值里选中的那一套（marks）还住在渲染引擎的契约文件 look.ts（屏幕和画风工单第 92 件退掉）。",
     "· 〔第 5 刀收了〕选中色只在画风的函数里合成（画风推荐的 → 本机的选中色）；渲染引擎没有选中色的口了。",
-    "· 选中的面换的是材质槽（涂 / 染 / 只亮边），不是叠加层（第 6 刀）。",
+    "· 〔第 6 刀收了〕选中的面 = 盖一层、垫在线底下；涂多浓、涂还是亮一圈边由画风的函数答（两色的涂实，线发光的亮边，别的一半）。",
     "· 编辑叠加层：一帧的输入上四格（editOverlay、editLineLook、pointLook、softEdgeLook），引擎里照「是不是正在编辑的那一层」分路（第 4 刀）。",
     "· 〔第 4、5 刀收了〕选中的软边在像素画风里亮了；X 光下被挡住的那一半跟它那条线自己的颜色，软边也画。选中的边多粗还是跟线稿粗细走、不是函数答的一个数。",
     "· 被挡住的边：正在编辑的那一层〔第 5 刀收了〕；别的摆放上内容自己的线还是一帧输入上的一个布尔（hiddenEdges），样子在渲染引擎里（Tron 的归线那一格）。",
     "· 〔第 3 刀收了〕点的样子、「预选」在线、点、面的样子现在只在画风的函数里（answer.ts 的 STYLES）；src/look/points.ts 没了，src/look/aux.ts 只剩老程序用。",
     "· 黑白的画风里（1-bit、卡西欧、GB）把手和选中的面糊成一团黑，点和线同色看不见（第 8、9 刀）。",
-    "· 守卫：〔第 3 刀收了〕新程序里说词的文件不出现颜色值和 GL 量、画风的函数只有总接线叫、只有 facts.ts 读画风的值 = test/look-ux-guard.test.ts。查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，材质槽的名字明写不查（第 6 刀）。",
+    "· 守卫：〔第 3 刀收了〕新程序里说词的文件不出现颜色值和 GL 量、画风的函数只有总接线叫、只有 facts.ts 读画风的值 = test/look-ux-guard.test.ts。查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，〔第 6 刀加了一条〕渲染引擎的代码里不出现选中、悬停、变淡、标记。",
 ], STATUS["问题"])
 y += 30
 

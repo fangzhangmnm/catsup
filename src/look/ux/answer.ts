@@ -28,7 +28,7 @@ export interface UxAnswer {
   /** 被挡住时：hide 不画 / same 照画 / faint 被挡住的那一段淡淡地画（涂多浓 = occluded_alpha，颜色和粗细跟没挡住的一样）。 */
   readonly occluded: "hide" | "same" | "faint";
   readonly occluded_alpha?: number;
-  /** 叠放次序（大的压在上面）；不写 = 引擎的缺省。 */
+  /** 叠放次序（大的压在上面）；不写 = 引擎的缺省（盖在面上的：垫在网格、坐标轴和线底下）。 */
   readonly layer?: number;
   /** 过不过后处理：content 跟内容（描边、量化、抖动都过）/ after_post 排在后处理之后（还在像素格上）。 */
   readonly stage: "content" | "after_post";
@@ -38,6 +38,8 @@ export interface UxAnswer {
   readonly nudge?: number;
   /** 指着一份摆放的边才有意思：true = 这一样画着的那份摆放上，画风的线不画，由这一样顶替（user 12-14：那一层两样都要画时画编辑线）。不写 = 两样都画，这一样盖在上面。 */
   readonly replaces_look_lines?: boolean;
+  /** 盖在面上的才有意思：画上的洞（透明的地方）盖不盖。true = 洞里也涂（选中的是整张面，user 12-16）；不写 = 只盖画出来的地方。 */
+  readonly covers_holes?: boolean;
 }
 
 /** 本机的偏好：本机的选中色（整组换掉画风推荐的那一套；scrub、warn = 将删、检查让开到的颜色，不给 = 用画风的警示色）。 */
@@ -64,16 +66,22 @@ const line = (size_px: number | undefined, occluded: "hide" | "same", layer?: nu
 const dot = (size_px: number, nudge: number, layer: number): Style => ({ shape: "disc", size_px, nudge, occluded: "hide", layer, stage: "after_post", resolution: "render" });
 const fill = (occluded: "hide" | "same", layer: number, alpha?: number): Style => ({ shape: "fill", occluded, layer, stage: "content", resolution: "render", ...(alpha !== undefined ? { alpha } : {}) });
 const solid = (shape: "cone" | "box" | "half_sphere" | "plane", alpha?: number): Style => ({ shape, occluded: "same", layer: 12, stage: "content", resolution: "render", ...(alpha !== undefined ? { alpha } : {}) });
+/** 选中的面：盖一层、洞里也涂，不写叠放次序 = 垫在线底下。 */
+const UNDER_LINES: Style = { shape: "fill", occluded: "hide", stage: "content", resolution: "render", covers_holes: true };
+/** 外面变淡：往背景色拉多少（user 12-16：一半，tentative）。洞不盖，不然洞后面的（可能正是在编辑的那一份）也跟着淡。 */
+const OUTSIDE: Style = { shape: "fill", occluded: "hide", stage: "content", resolution: "render", alpha: 0.5 };
 /** 标准的答案：词 / 图元（把手的零件 = 词 / 零件）一行。这里没有的组合 = 这个词不会以这种图元出现，问了就抛。 */
 const STYLES: Readonly<Record<string, Style>> = {
-  // 选区（涂的面现在还是渲染引擎的标记槽，第 6 刀改成照这里画）。选中的边压在软边淡线上面、Active 的再压一层；不写粗细 = 走内容的线那一路的外轮廓（走小图的画风里 1 像素）
-  "selected/face": fill("hide", 2), "active/face": fill("hide", 2), "hover/face": fill("hide", 2),
+  // 选区。涂的面盖一层、垫在线底下，涂多浓照事实答（faceAlpha）。选中的边压在软边淡线上面、Active 的再压一层；不写粗细 = 走内容的线那一路的外轮廓（走小图的画风里 1 像素）
+  "selected/face": UNDER_LINES, "active/face": UNDER_LINES, "hover/face": UNDER_LINES,
   "selected/line": line(undefined, "hide", 1.1), "active/line": line(undefined, "hide", 1.2), "scrub/line": line(undefined, "hide", 1.1), "warn/line": line(undefined, "hide", 1.1),
   "selected/point": dot(9, 0.994, 4), "active/point": dot(9, 0.994, 5),
   // 编辑叠加层
   "edit_edge/line": { ...line(undefined, "hide"), replaces_look_lines: true },
   "edit_point/point": dot(5, 0.996, 3),
   "soft_edge/line": line(1, "hide", 1),
+  // 打开着一个组件时的外面：面和画风的线各盖一层背景色
+  "outside/face": OUTSIDE, "outside/line": { ...OUTSIDE, shape: "solid" },
   // 预选和拾取：线压在边线上面，面淡淡涂一层，点比选中的点大一圈；拾取比预选粗一点、浓一点、大一圈
   "preselect/line": line(2.5, "hide", 3), "preselect/face": fill("hide", 2.5, 0.25), "preselect/point": dot(12, 0.993, 4.5),
   "pick/line": line(3.5, "hide", 3.2), "pick/face": fill("hide", 2.6, 0.32), "pick/point": dot(14, 0.992, 4.7),
@@ -106,13 +114,17 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
   const sel = finalSelection(facts.selection, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
   // 三根轴：线发光的画风里用线色（Tron，user 10-29「tron三色轴换成主色调」）
   const axis = (w: UxWhich | undefined): number | null => (w === "x" || w === "y" || w === "z" ? glow ?? (w === "x" ? PALETTE.axisX : w === "y" ? PALETTE.axisY : PALETTE.axisZ) : null);
-  const outlined = (q: UxQuery): boolean => facts.faces_as_edges && q.primitive === "face" && (q.word === "selected" || q.word === "active");
+  // 线发光的画风面近黑，涂上去不像它：选中的面不涂、亮它那一圈边（user 12-10「边变色同意」）
+  const outlined = (q: UxQuery): boolean => glow !== null && q.primitive === "face" && (q.word === "selected" || q.word === "active");
+  // 选中的面涂多浓：盖一层、底下的画看得见；只有两种颜色的画风没有中间色，涂实（选中在那里认不认得出来归第 9 刀：排在屏幕之后）
+  const faceAlpha = facts.two_tone ? 1 : 0.5;
   const color = (q: UxQuery): number => {
     switch (q.word) {
       case "selected": return q.primitive === "face" ? sel.face_selected : q.primitive === "point" ? sel.point_selected : sel.edge_selected;
       case "active": return q.primitive === "face" ? sel.face_active : q.primitive === "point" ? sel.point_active : sel.edge_active;
       case "hover": return sel.face_hover;
       case "scrub": return sel.scrub;
+      case "outside": return facts.background;
       case "warn": return sel.warn;
       // 选中的部件的外框和选中的边同色：「选着」只有一个颜色，靠形状分
       case "selection_box": return sel.edge_selected;
@@ -141,8 +153,9 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
       const ring = outlined(asked), q: UxQuery = ring ? { ...asked, primitive: "line" } : asked;   // 选中的面亮它那一圈边 = 照选中的边答，形状写 outline
       const style = STYLES[`${q.word}/${q.part ?? q.primitive}`];
       if (!style) throw new Error(`画风的函数没有答「${q.word}」的 ${q.part ?? q.primitive}（src/look/ux/answer.ts 的 STYLES）`);
+      const covers = q.primitive === "face" && (q.word === "selected" || q.word === "active" || q.word === "hover");
       const faint = switches.xray && q.primitive === "line" && XRAY_WORDS.has(q.word);
-      return { ...style, color: color(q), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: XRAY_ALPHA } : {}) };
+      return { ...style, color: color(q), ...(covers ? { alpha: faceAlpha } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: XRAY_ALPHA } : {}) };
     },
   };
 }

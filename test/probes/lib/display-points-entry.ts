@@ -13,7 +13,7 @@ import { selectionView } from "../../../src/systems/select/index.ts";
 import { Renderer3 } from "../../../src/minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../../../src/minccino/index.ts";
 import { OrbitCamera } from "../../../src/view/camera.ts";
-import { engineMarks, lookFacts, translateUx, uxLookOf } from "../../../src/look/ux/index.ts";   // 2026-12-16 接口工单第 3 刀：点长什么样问画风的函数（没有本机的选中色）
+import { lookFacts, translateUx, uxLookOf } from "../../../src/look/ux/index.ts";   // 2026-12-16 接口工单第 3 刀：点长什么样问画风的函数（没有本机的选中色）
 import { editOverlayAux } from "../../../src/look/edit-overlay.ts";   // 接口工单第 4 刀：编辑线、全部点、软边淡线、选中的点 = 交在 overlay 里的辅助几何
 import { lookLeaves } from "../../../src/look/tree.ts";
 import { resolveLook } from "../../../src/look/stored.ts";
@@ -64,7 +64,7 @@ function frame(): { px: number[]; w: number; selected: number; vert: number; mar
     selected = ux.answer({ word: "selected", primitive: "point" }).color; vert = ux.answer({ word: "edit_point", primitive: "point" }).color;
     return translateUx(editOverlayAux(selMarks.current().editingLayer, marks), ctx, ux);
   };
-  r.render({ camera: cam, viewport: vp, grid: null, marks: () => engineMarks(marks, uxLookOf(lookFacts(r.getLook()), { selection: null })), editing: () => selMarks.current().editingLayer, overlay });
+  r.render({ camera: cam, viewport: vp, grid: null, editing: () => selMarks.current().editingLayer, overlay });
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true }) as WebGL2RenderingContext;
   const buf = new Uint8Array(vp.w * vp.h * 4); gl.readPixels(0, 0, vp.w, vp.h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
   const px: number[] = []; for (let y = vp.h - 1; y >= 0; y--) for (let x = 0; x < vp.w; x++) { const o = 4 * (y * vp.w + x); px.push((buf[o] << 16) | (buf[o + 1] << 8) | buf[o + 2]); }

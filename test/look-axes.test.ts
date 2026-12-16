@@ -51,7 +51,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     assert(!isStyled(compileLook(leaf("sketch")).recipe) && !isStyled(compileLook(leaf("papercut")).recipe), "原生分辨率、没有后处理的不走屏幕那条路");
   });
 
-  it("轴翻成旋钮：照轴推的几样（网格、地面三色轴、Tron 的选中）和以前表里写的数一样", () => {
+  it("轴翻成旋钮：照轴推的几样（网格、地面三色轴）和以前表里写的数一样", () => {
     const one = compileLook(leaf("one-bit")).recipe;
     eq(JSON.stringify(one.post.quantize), JSON.stringify({ levels: 2, dark: 0x111111, light: 0xf4f1e8, colors: null, dither: false, bits: null, curve: 1 }), "1-bit 线稿：两色、不抖动");
     eq(compileLook(leaf("one-bit-dither")).recipe.post.quantize!.dither, true, "抖动版只差抖动");
@@ -60,7 +60,6 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const tron = compileLook(leaf("crt-tron")).recipe;
     eq(tron.light.gridColor, 0x207380, "Tron 的网格 = 线色 × 0.5（以前表里写死的 #207380）");
     eq(tron.light.axisColors!.join(","), [0x3fe6ff, 0x3fe6ff, 0x3fe6ff].join(","));
-    eq(tron.material.rim!.select, 0xff9a2e, "选中的面拉向选中的边的颜色（Clu 橙）");
     eq(tron.material.edges, "all"); assert(!!tron.material.glow && tron.material.shade === "rim");
     eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1.8, radius: 1.2, cap: 1.8 }));
     eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, ratio: null, panel: 6, dot: null, reflTint: 0xffffff, reflBlack: 0, lineDoubling: false, backlit: { saturation: 1, black: 0 }, vignette: 1, off: 0xffffff, on: 0, gap: 0, ring: false, binary: false, charCell: null, ghost: 0.012, shell: { frame: 0x050506, body: 0x121214, depth: 0, corner: 0, cutouts: [] } }));

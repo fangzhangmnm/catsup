@@ -1,12 +1,10 @@
 // src/look/ux/to-engine.ts —— 画风的函数答出来的几格，翻成渲染引擎现在收的样子。
 // created 2026-12-16 by Claude Fable 5.2（画风和 UX 之间的接口工单第 3 刀：这一刀渲染引擎的契约不动）。
 //
-// UX 往渲染引擎交东西只有这一条路。两段：
-//   · translateUx：UX 交的项（./words.ts 的 UxItem；自带坐标的，和指着一份摆放的）→ 引擎的辅助几何项。
-//   · engineMarks：现在还经渲染引擎的标记槽画的词（涂的选中的面）和外面变淡——从同一个函数取颜色，写在标记上。第 6 刀引擎学会照某几行的面画之后拿掉。
-//     编辑线、全部点、软边淡线、选中的点（第 4 刀起）、选中的边（第 5 刀起）走 translateUx（引擎的「照一份摆放画」）；以前的 setAccent、engineAccent、engineLook 没了。
+// UX 往渲染引擎交东西只有这一条路：translateUx = UX 交的项（./words.ts 的 UxItem；自带坐标的，和指着一份摆放的）→ 引擎的辅助几何项。
+// 以前另有一段 engineMarks（涂的选中的面、外面变淡经引擎的标记槽），第 6 刀（2026-12-16）拿掉：引擎没有标记槽了。
 // 这里只有「答案的一格 → 引擎的一个量」的对应，不写任何颜色值、像素数（那些在 ./answer.ts）。
-import { hexToLinear, type Mark, type OverlayCtx, type OverlayItem, type OverlayLines, type OverlayMarker, type OverlayPlacementEdges, type OverlayPlacementPoints, type OverlayPoints, type OverlayTris } from "../render-engine.ts";
+import { hexToLinear, type OverlayCtx, type OverlayItem, type OverlayLines, type OverlayMarker, type OverlayPlacementEdges, type OverlayPlacementFaces, type OverlayPlacementPoints, type OverlayPoints, type OverlayTris } from "../render-engine.ts";
 import type { UxAnswer, UxLook, UxPrimitive } from "./answer.ts";
 import type { UxFacePart, UxItem, UxLinePart, UxScreenPath, UxSolidPart, UxTone, UxWord } from "./words.ts";
 
@@ -84,8 +82,16 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
           out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_px!, shape: "round", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints);
           break;
         }
+        if (it.element === "look_lines") {   // 画风的线原样盖一遍
+          out.push({ kind: "placement_edges", id: it.id, placement: it.placement, edges: "content", color: ask(it.word, "line", undefined, it.tone).color, widthPx: "edge", depth: "visible", ...common(ask(it.word, "line", undefined, it.tone)) } as OverlayPlacementEdges);
+          break;
+        }
         const face = it.element === "faces", a = ask(it.word, face ? "face" : "line", undefined, it.tone);
-        if (face && a.shape === "fill") break;   // 涂的面还经引擎的标记槽（engineMarks；第 6 刀改成从这里走）
+        if (face && a.shape === "fill") {
+          if (a.occluded !== "hide") throw new Error(`一份摆放上的面「${it.word}」：被挡住照画，渲染引擎还不会画`);
+          out.push({ kind: "placement_faces", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, depth: "visible", holes: a.covers_holes ? "cover" : "skip", ...common(a) } as OverlayPlacementFaces);
+          break;
+        }
         if (face && !it.rows) throw new Error(`一份摆放上的面「${it.word}」要点名哪几行`);
         if (a.shape !== (face ? "outline" : "solid") || a.occluded === "same") throw new Error(`一份摆放上的边「${it.word}」：虚线、被挡住照画，渲染引擎还不会画（接口工单第 8 刀）`);
         out.push({ kind: "placement_edges", id: it.id, placement: it.placement, edges: it.element === "smooth_edges" ? "smooth" : "all", ...(it.rows ? (face ? { aroundFaces: it.rows } : { rows: it.rows }) : {}), color: a.color, widthPx: a.size_px ?? "edge", depth: "visible", ...common(a), ...(a.occluded === "faint" ? { occludedAlpha: a.occluded_alpha! } : {}), ...(a.replaces_look_lines ? { insteadOfContentLines: true } : {}) } as OverlayPlacementEdges);
@@ -93,24 +99,5 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
       }
     }
   }
-  return out;
-}
-
-// ---------------- 还经引擎的标记槽画的词 ----------------
-/** 派生数据「选中的标记」→ 渲染引擎的标记：外面变淡原样；选中的面 = 画风答涂的才交，颜色从函数取（答一圈边的、选中的边和点走 translateUx）。
- *  同一份标记、同一个函数只翻一次。 */
-const FACE_WORDS: Readonly<Record<string, UxWord>> = { faceSelected: "selected", faceActive: "active", faceHover: "hover" };
-let marksOf: { readonly from: readonly unknown[]; readonly ux: UxLook; readonly out: readonly Mark[] } | null = null;
-export function engineMarks(marks: readonly { readonly pool: string; readonly id: number; readonly domain: string; readonly rows?: readonly number[]; readonly material: string }[], ux: UxLook): readonly Mark[] {
-  if (marksOf?.from === marks && marksOf.ux === ux) return marksOf.out;
-  const out: Mark[] = [];
-  for (const { pool, id, domain, rows, material } of marks) {
-    if ((domain === "face" || domain === "edge") && (material === "faceDim" || material === "edgeDim")) { out.push({ pool, id, domain, material }); continue; }
-    const word = domain === "face" ? FACE_WORDS[material] : undefined;
-    if (!word) continue;
-    const a = ux.answer({ word, primitive: "face" });
-    if (a.shape === "fill") out.push({ pool, id, domain: "face", ...(rows ? { rows } : {}), material: material as "faceSelected" | "faceActive" | "faceHover", color: a.color });
-  }
-  marksOf = { from: marks, ux, out };
   return out;
 }

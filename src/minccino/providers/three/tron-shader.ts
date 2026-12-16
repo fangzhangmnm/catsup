@@ -37,11 +37,10 @@ const TRON_FS = /* glsl */`
   #ifndef SINGLE
   in vec3 vColorB;
   #endif
-  uniform vec3 uRimColor, uFace, uBack, uSel;
+  uniform vec3 uRimColor, uFace, uBack;
   uniform float uShade, uRim, uRimPow;
   uniform bool uGlowPass;
   layout(location = 0) out vec4 oColor;
-  uniform vec3 uMark;
   void main() {
     #ifndef SINGLE
     vec3 c = gl_FrontFacing ? vColor : vColorB;
@@ -51,12 +50,6 @@ const TRON_FS = /* glsl */`
     float lam = max(dot(N, normalize(vec3(-0.35, 0.8, 0.5))), 0.0);
     vec3 base = (gl_FrontFacing ? uFace : uBack) * mix(1.0, 0.5 + 0.7 * lam, uShade);
     vec3 glow = uRimColor * pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), uRimPow) * uRim;   // 轮廓光（实验室 faceGlow，扫描线那项没接：CatsUp 按需画、不常驻循环）
-    #ifdef SEL
-    base = mix(base, uSel, 0.45); glow += uSel * 0.25;   // 选中：风格认领成 Clu 橙
-    #endif
-    #ifdef DIM
-    base = mix(base, uMark, 0.5); glow *= 0.5;   // 淡出（上下文之外）：往淡出色拉一半、轮廓光减半（刀 c）
-    #endif
     oColor = uGlowPass ? vec4(glow, 1.0) : vec4(base + glow, 1.0);
   }`;
 
@@ -64,7 +57,7 @@ const hex3 = (h: number): any => new THREE.Vector3(((h >> 16) & 255) / 255, ((h 
 
 const thickVisibility = (m: any, hidden = false): void => { m.vertexShader = lineVisibilityThickVertex(PROFILE_LINE_VERTEX); m.fragmentShader = lineVisibilityFragment(m.fragmentShader); useLineVisibility(m, hidden); };
 export class TronMaterials {
-  private readonly u = { uRimColor: { value: new THREE.Vector3() }, uFace: { value: new THREE.Vector3() }, uBack: { value: new THREE.Vector3() }, uSel: { value: new THREE.Vector3() }, uShade: { value: 0.5 }, uRim: { value: 0 }, uRimPow: { value: 3 }, uGlowPass: { value: false } };
+  private readonly u = { uRimColor: { value: new THREE.Vector3() }, uFace: { value: new THREE.Vector3() }, uBack: { value: new THREE.Vector3() }, uShade: { value: 0.5 }, uRim: { value: 0 }, uRimPow: { value: 3 }, uGlowPass: { value: false } };
   private readonly faces = new Map<string, any>();
   private readonly profileAdd = { value: 0 };
   readonly lineThick: any; readonly linePixel: any; readonly hiddenThick: any; readonly hiddenPixel: any;
@@ -78,12 +71,12 @@ export class TronMaterials {
     thickVisibility(this.hiddenThick, true); this.hiddenThick.uniforms.profileAdd = { value: 0 }; this.hiddenThick.uniforms.uEdges = edges;   // 软边只在外轮廓时画（I12）；隐线不加粗
     this.hiddenPixel = contourLineMaterial({ edges, color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, depthFunc: THREE.GreaterDepth });
   }
-  /** 面材质：side / 深度偏移按槽；single = 贴图网格（只有 aColor）；sel = 选中 / 悬停的那份（认领色）。 */
-  face(side: "front" | "back" | "double", active: boolean, single: boolean, sel = false): any {
-    const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}|${sel ? 1 : 0}`;
+  /** 面材质：side / 深度偏移按槽；single = 贴图网格（只有 aColor）。 */
+  face(side: "front" | "back" | "double", active: boolean, single: boolean): any {
+    const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}`;
     let m = this.faces.get(key);
     if (!m) {
-      const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1;
+      const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1;
       m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: TRON_VS, fragmentShader: TRON_FS, defines, uniforms: { ...this.u },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
@@ -96,7 +89,7 @@ export class TronMaterials {
   /** 每帧：面的参数（f，null = 这一帧没有轮廓光的面）、线的参数 + 线宽换算（g，null = 没有发光的线；pxScale = 画布 CSS 高 ÷ 小图高：LineSegments2 按画布视口算像素，见文件头）。 */
   sync(f: TronFace | null, g: GlowLine | null, pxScale: number): void {
     if (f) {
-      this.u.uRimColor.value.copy(hex3(f.rimColor)); this.u.uFace.value.copy(hex3(f.face)); this.u.uBack.value.copy(hex3(f.back)); this.u.uSel.value.copy(hex3(f.select));
+      this.u.uRimColor.value.copy(hex3(f.rimColor)); this.u.uFace.value.copy(hex3(f.face)); this.u.uBack.value.copy(hex3(f.back));
       this.u.uShade.value = f.shade; this.u.uRim.value = f.rim; this.u.uRimPow.value = f.rimPower;
     }
     if (!g) { this.setGlowPass(false); return; }

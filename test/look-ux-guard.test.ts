@@ -6,8 +6,8 @@
 //   ③ 画风的值长什么样，src/look/ux/ 里只有 facts.ts 读；答案（answer.ts）不认识渲染引擎收的样子，翻译（to-engine.ts）里不写颜色值和像素数。
 //   ④ 词表里的每个词函数都答得出来（照 UX 现在会交的图元问一遍，每片画风、每套本机的选中色都不抛）。
 import { describe, it, assert, eq } from "./runner.mjs";
-import { engineMarks, lookFacts, translateUx, uxLookOf, type UxQuery } from "../src/look/ux/index.ts";
-import { editOverlayAux } from "../src/look/edit-overlay.ts";
+import { lookFacts, translateUx, uxLookOf, type UxQuery } from "../src/look/ux/index.ts";
+import { editOverlayAux, outsideAux } from "../src/look/edit-overlay.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../src/look/tree.ts";
 import { resolveLook } from "../src/look/stored.ts";
 import { ACCENTS } from "../src/look/choices.ts";
@@ -78,8 +78,7 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
   });
   it("选中的边、X 光：某几行的边照函数答的画；X 光开着时线的词被挡住的那一段淡淡地画，别的词不变；选中的面照画风答成涂的或者一圈边", () => {
     const at = { pool: "g", id: 3 }, marks = [
-      { ...at, domain: "face", rows: [4], material: "faceSelected" }, { ...at, domain: "edge", rows: [1, 2], material: "edgeSelected" }, { ...at, domain: "edge", rows: [7], material: "edgeActive" },
-      { pool: "h", id: 5, domain: "face", material: "faceDim" }, { pool: "h", id: 5, domain: "edge", material: "edgeDim" }] as const;
+      { ...at, domain: "face", rows: [4], material: "faceSelected" }, { ...at, domain: "edge", rows: [1, 2], material: "edgeSelected" }, { ...at, domain: "edge", rows: [7], material: "edgeActive" }] as const;
     const leaf = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;
     for (const [id, ring] of [["sketch", false], ["crt-tron", true]] as const) for (const xray of [false, true]) {
       const ux = uxLookOf(leaf(id), { selection: null }, { xray }), items = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_edges");
@@ -89,17 +88,32 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
       eq(JSON.stringify(named), JSON.stringify(want), `${id}：选中的边、一圈边`);
       eq(items.every((i) => (i.occludedAlpha !== undefined) === xray), true, `${id}：被挡住的那一段跟 X 光走`);
       eq(ux.answer({ word: "preselect", primitive: "line" }).occluded, "hide", "预选不跟 X 光"); eq(ux.answer({ word: "gizmo", primitive: "line", part: "shaft", which: "x" }).occluded, "same", "把手不跟 X 光");
-      const m = engineMarks(marks, ux);
-      eq(m.map((x) => x.material).join(","), ring ? "faceDim,edgeDim" : "faceSelected,faceDim,edgeDim", `${id}：交给引擎的标记`);
-      if (!ring) eq("color" in m[0]! && m[0].color, ux.answer({ word: "selected", primitive: "face" }).color, "面的标记带着函数答的颜色");
+      const faces = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_faces");
+      eq(JSON.stringify(faces.map((i) => [i.rows, i.color, i.holes, i.layer ?? null])), JSON.stringify(ring ? [] : [[[4], ux.answer({ word: "selected", primitive: "face" }).color, "cover", null]]), `${id}：涂的面，洞里也涂，垫在线底下`);
     }
+  });
+  it("外面变淡（接口工单第 6 刀）：面和画风自己的线各盖一层背景色，洞不盖；两色的画风里选中的面涂实，别的盖一半", () => {
+    const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;
+    for (const id of ["sketch", "crt-tron", "casio"]) {
+      const f = facts(id), out = translateUx(outsideAux([{ pool: "h", id: 5 }]), ctx, uxLookOf(f, { selection: null }));
+      eq(JSON.stringify(out.map((i) => [i.kind, "edges" in i ? i.edges : "holes" in i ? i.holes : "", (i as { color?: number }).color])), JSON.stringify([["placement_faces", "skip", f.background], ["placement_edges", "content", f.background]]), id);
+    }
+    const alpha = (id: string) => uxLookOf(facts(id), { selection: null }).answer({ word: "selected", primitive: "face" }).alpha;
+    eq(alpha("casio"), 1); eq(alpha("gb"), alpha("sketch")); assert(alpha("sketch")! < 1, "面上的画要看得见");
+  });
+  it("渲染引擎里没有 UX 的词（接口工单第 6 刀）：契约、辅助几何、面的 shader、材质的代码里没有选中、悬停、变淡；一帧输入上没有标记", () => {
+    const files = NEW.filter((f) => f.startsWith("src/minccino/") && f !== "src/minccino/contract/look.ts" && f !== "src/minccino/recipe/compile.ts" && f !== "src/minccino/palette.ts");   // 前两个里是画风的值（marks 那一格，退掉 = 屏幕和画风工单第 92 件）；palette.ts = 老程序还在用的底色表
+    assert(files.length > 20, "没走到渲染引擎的文件");
+    const bad: string[] = [];
+    for (const f of files) code(read(f)).split("\n").forEach((l, n) => { if (/select|hover|\bdim(med)?\b(?!\s*[=);:,]|\s*\?)|preselect|highlight(?!Material)|faceMark|uMark\b|FaceSlot|\bMark\b|\bmarks\s*[?:(]|ifdef (SEL|DIM)\b/i.test(l)) bad.push(`${f}:${n + 1}: ${l.trim().slice(0, 110)}`); });
+    eq(bad.join("\n"), "", "UX 的词归 src/look/ux/；引擎只认图元和 GL 量");
   });
   it("UX 现在会交的每一种问法，每片画风、每套本机的选中色下函数都答得出来", () => {
     const tones = (whiches: readonly string[]): Partial<UxQuery>[] => whiches.flatMap((which) => [{ which }, { which, state: "hot" }] as Partial<UxQuery>[]);
     const GIZMO = tones(["x", "y", "z", "single", "uniform", "view", "center"]);
     const ASKED: UxQuery[] = [
       ...(["selected", "active"] as const).flatMap((word) => (["face", "line", "point"] as const).map((primitive): UxQuery => ({ word, primitive }))),
-      { word: "hover", primitive: "face" }, { word: "scrub", primitive: "line" }, { word: "warn", primitive: "line" },
+      { word: "hover", primitive: "face" }, { word: "outside", primitive: "face" }, { word: "outside", primitive: "line" }, { word: "scrub", primitive: "line" }, { word: "warn", primitive: "line" },
       { word: "edit_edge", primitive: "line" }, { word: "edit_point", primitive: "point" }, { word: "soft_edge", primitive: "line" },
       ...(["preselect", "pick", "remove"] as const).flatMap((word) => (["face", "line", "point"] as const).map((primitive): UxQuery => ({ word, primitive }))),
       ...(["shaft", "ring", "center_mark"] as const).flatMap((part) => GIZMO.map((t): UxQuery => ({ word: "gizmo", primitive: "line", part, ...t }))),

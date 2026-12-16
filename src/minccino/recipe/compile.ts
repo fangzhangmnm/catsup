@@ -37,7 +37,7 @@ export const ENGINE_PLAIN_LOOK: Look = Object.freeze({
   surface: Object.freeze({ kind: "model", color: "#ffffff", back: null, metallic: 0, roughness: 0.6, coat: 0, coat_roughness: 0.05, specular: 1, layers: Object.freeze([]), show_textures: true, bevel: 0 }),
   environment: Object.freeze({ kind: "override", background: toHex(PALETTE.background), sky: null, ground: null, ambient_occlusion: null }),
   color: Object.freeze({ palette: null, levels: null, bits_per_channel: null, dither: "none", curve: 1 }),
-  marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false, faces: "tint" }),
+  marks: Object.freeze({ face_selected: "#96bde5", face_active: "#679fda", face_hover: "#b9d3ee", edge_selected: "#2b6cb0", edge_active: "#7eaee0", point_selected: "#2b6cb0", point_active: "#7eaee0", warn: "#cc3333", keep: false }),
   line: Object.freeze({ edges: "silhouette_structure", edge_style: Object.freeze({ kind: "line_art", color: toHex(PALETTE.edge) }) }),
   pixel: Object.freeze({ mode: "fill", pixel_size: 1 }),
   screen: Object.freeze({ panel: Object.freeze({ kind: "none" }), cell: Object.freeze({ shape: "square", gap: 0 }), vignette: 0, bloom: null, ghost_seconds: 0, shell: null }),
@@ -48,7 +48,7 @@ const FALLBACK_ENVIRONMENT = { kind: "override", background: toHex(PALETTE.backg
 
 export function compileLook(look: Look): CompiledLook {
   const gaps: string[] = [];
-  const s = look.surface, sel = look.marks, line = look.line;
+  const s = look.surface, line = look.line;
 
   // ---- 环境 ----
   let env: Extract<LookEnvironment, { kind: "override" }>;
@@ -95,7 +95,7 @@ export function compileLook(look: Look): CompiledLook {
   } else if (sh.kind === "rim") {
     shade = "rim";
     if (s.kind !== "override") gaps.push("表面：轮廓光不借模型的颜色，照表面的底色画");
-    rim = { face: hex(s.color), back: hex(s.back ?? s.color), shade: sh.shade, rim: sh.rim, rimPower: sh.rim_power, rimColor: hex(sh.rim_color), select: hex(sel.edge_selected) };
+    rim = { face: hex(s.color), back: hex(s.back ?? s.color), shade: sh.shade, rim: sh.rim, rimPower: sh.rim_power, rimColor: hex(sh.rim_color) };
   } else {
     shade = "pbr";
     pbr = { base: hex(s.color), metal: s.metallic, rough: s.roughness, coat: s.coat, coatRough: s.coat_roughness, spec: s.specular, bevel: Math.max(0, Math.min(BEVEL_MAX, s.bevel)) };
@@ -167,7 +167,6 @@ export function compileLook(look: Look): CompiledLook {
 
   const recipe: Recipe = {
     colors: { paper: hex(env.background) },
-    facesTint: sel.faces === "tint",
     material: { shade, edges: vectorLines ? "all" : "none", lineEdges, lineColor: line.edge_style.kind === "line_art" ? hex(line.edge_style.color) : PALETTE.edge, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
     light: {
       key,

@@ -44,7 +44,7 @@ import { Residency, type ResidentId, residentsOf, pixelSky as isPixelSky } from 
 import { OverlayMarksDrawer } from "./overlay-marks.ts";
 import { PlacementOverlayDrawer } from "./placement-overlay.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines, OverlayOfPlacement } from "../../overlay/index.ts";
-import type { RenderProvider, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput, Mark, FaceSlot } from "../../index.ts";
+import type { RenderProvider, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
 import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Frame3, type Measurement, type PassDecl, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
 import { bevelColumns, type BevelColumns } from "./bevel-edges.ts";
 import { geometryDigest, placementsDigest, LINE_FLAG, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry, type TextureId } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
@@ -118,24 +118,17 @@ interface GpuPool {
 }
 /** 行号 → 段（CSR）：第 r 行的段 = at[off[r]] … at[off[r + 1] - 1]。 */
 interface Rev { off: Int32Array; at: Int32Array }
-/** 面的标记换成的段（渲染器自己的，不出这个文件）：顶点偏移 + 个数 + 材质槽 + 颜色。 */
-interface Seg { readonly start: number; readonly count: number; readonly material: FaceSlot; readonly color: number }
 /** 一个槽（实例 / group 出现的一个位置）的 three 节点：一个 Group 带矩阵，下面纯色面 / 贴图面 / 原生线 / 粗线，几何全是共享引用。 */
 interface SlotNodes {
   root: any; plain: any;
-  /** 这个槽的面现在用的源几何 / 材质（面的标记按它分段，刀 b）。 */
-  plainSrc: any; plainMat: any;
-  /** 内容的线：原生 1 像素线 / 粗线，各有一份被挡住的那一遍（FrameInput.hiddenEdges）；thickMat、pixelMat = 现在的底材质（变淡的标记换它）。 */
-  pixel: any; thick: any; xpixel: any; xthick: any; thickMat: any; pixelMat: any;
+  /** 内容的线：原生 1 像素线 / 粗线，各有一份被挡住的那一遍（FrameInput.hiddenEdges）。 */
+  pixel: any; thick: any; xpixel: any; xthick: any;
   /** 这个槽的线这一帧画不画、粗线还是像素线。 */
   linesVisible: boolean; thickLines: boolean;
   /** 这一份的线这一帧由辅助几何顶替（OverlayPlacementEdges.insteadOfContentLines）：内容的线、结构线都不画。 */
   replaced: boolean;
   gen: number;
-  /** 上次应用的标记签名；面的标记的几何 = 共享源几何的属性 + 自己的索引分段。 */
-  markKey: string; marked: Map<string, MarkedGeo>;
 }
-interface MarkedGeo { geo: any; src: any; index: any }
 // ViewState（编辑器这一帧的视图状态）6c 起住 src/editor/view-state.ts；后端只吃 FrameInput。
 
 /**
@@ -238,7 +231,6 @@ const FACE_VERT = /* glsl */`
 const FACE_FRAG = /* glsl */`
   uniform vec3 uLight;
   uniform bool uUnlit;
-  uniform vec3 uMark;
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
@@ -249,43 +241,8 @@ const FACE_FRAG = /* glsl */`
     if (c.r < 0.0) discard;
     ${HOLE_FRAG_MAIN}   // 画上的洞（face-base.ts；绘制工单第 61 刀）
     c = faceBase(c);   // 有画的地方 = 画的颜色（不乘底色）
-    #ifdef SEL
-    c = faceMarked(c, uMark);   // 标记（选中 / 悬停）：画风的 marks.faces（fill = 换成状态色、tint = 往状态色拉一半）
-    #endif
-    #ifdef DIM
-    c = mix(c, uMark, 0.5);   // 淡出（上下文之外）：往淡出色拉一半（刀 c；以前没上色的面是纯淡出色，现在一律拉一半）
-    #endif
     float k = uUnlit ? 1.0 : 0.66 + 0.34 * abs(dot(normalize(vNormal), uLight));   // 不打光（风格：像素描边 = 纯色）
     gl_FragColor = vec4(c * k, 1.0);   // 颜色已是 sRGB，直接出（与旧 shade() 同值）
-  }`;
-const TEX_VERT = /* glsl */`
-  attribute vec2 aUv;
-  attribute vec3 aColor;
-  varying vec2 vUv;
-  varying vec3 vColor;
-  varying vec3 vNormal;
-  void main() { vUv = aUv; vColor = aColor; vNormal = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const TEX_FRAG = /* glsl */`
-  uniform vec3 uLight;
-  uniform bool uUnlit;
-  uniform vec3 uMark;
-  uniform sampler2D uMap;
-  varying vec2 vUv;
-  varying vec3 vColor;
-  varying vec3 vNormal;
-  // 复古那条路（颜色空间约定第二节第 3 条）：贴图不自动解码，取样拿到的就是存着的 sRGB 的数（过滤 / 缩小图也在这些数上做）；明暗 = 直接乘一个系数，和纯色面同一段。
-  // 历史：W-14（v0.19.17）时贴图是会自动解码的格式、这里先编码回 sRGB——放大逐级对，缩小着看（线性里平均）偏白；2026-11-11 换成不解码的格式，这一步去掉。
-  void main() {
-    float k = uUnlit ? 1.0 : 0.66 + 0.34 * abs(dot(normalize(vNormal), uLight));
-    vec3 t = texture2D(uMap, vUv).rgb;
-    vec3 c = t * vColor;
-    #ifdef SEL
-    c = t * uMark;   // 标记：贴图 × 状态色（和以前的贴图高亮同一个式子）
-    #endif
-    #ifdef DIM
-    c = t * uMark;   // 淡出：贴图 × 淡出色（= 以前烤进顶点色的那个值）
-    #endif
-    gl_FragColor = vec4(c * k, 1.0);
   }`;
 
 /** three 的层（不用 1 / 2：three 的 XR 用它们分左右眼）。2026-10-29 Opus 5.5 切刀第 2 步：没有「叠加层那一遍」了——
@@ -320,7 +277,6 @@ export class Renderer3 implements RenderProvider {
   private faceMat: any;
   // ---- 池级几何（#22 池级局部性，2026-10-21）：每个槽一组节点 + 每个 kernel 一份共享几何；选中 / 悬停走覆盖层 ----
   private pixelMat: any;                            // 原生线材质（顶点色，共享）
-  private edgeDimMat: any; private pixelDimMat: any;   // 淡出的边（刀 c）：整组一色
   private slotNodes = new Map<string, SlotNodes>();
   /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
   private source: SceneSource | null = null;
@@ -333,7 +289,7 @@ export class Renderer3 implements RenderProvider {
   private readonly mapU: { value: any } = { value: this.noMap };
   private readonly mapSizeU = { value: new THREE.Vector2(0, 0) };
   /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
-  private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowTexture: { value: true }, uMarkTint: { value: false } };
+  private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowTexture: { value: true } };
   private readonly facePlanes = new FacePlanes(this.faceBaseU);   // 面的平面：线露不露照它判（line-visibility.ts）
   private cursor: SceneCursor | null = null;
   private readonly gpus = new Map<PoolId, GpuPool>();
@@ -455,10 +411,6 @@ export class Renderer3 implements RenderProvider {
     this.edgeMat.uniforms.profileAdd = this.profileAdd; this.edgeMat.uniforms.uEdges = this.lineEdges;
     this.markEdgeMat = this.lineMat(EDGE_PX, { vertexColors: true });
     this.profileLine(this.markEdgeMat); this.markEdgeMat.uniforms.profileAdd = this.profileAdd; this.markEdgeMat.uniforms.uEdges = this.lineEdges;
-    // 淡出的边（刀 c）：同一套轮廓线 shader、整组一色（PALETTE.edgeDim），不要顶点色；线宽每帧跟 edgeMat（syncLineScale）
-    this.edgeDimMat = this.lineMat(EDGE_PX, { vertexColors: false });
-    this.profileLine(this.edgeDimMat); this.edgeDimMat.uniforms.profileAdd = this.profileAdd; this.edgeDimMat.uniforms.uEdges = this.lineEdges; this.edgeDimMat.color.setHex(PALETTE.edgeDim);
-    this.pixelDimMat = contourLineMaterial({ color: PALETTE.edgeDim, edges: this.lineEdges });
     // X 光（DT17，2026-10-26）：池的边再画一遍（共用几何、不另占内存）+ 覆盖层不做深度测试；半透明渲染那半留 Tron 纪元
     this.hiddenPixelMat = contourLineMaterial({ edges: this.lineEdges, vertexColors: true, transparent: true, opacity: HIDDEN_OPACITY, depthWrite: false, depthFunc: THREE.GreaterDepth });
     this.hiddenThickMat = this.lineMat(EDGE_PX, { vertexColors: true });
@@ -477,7 +429,12 @@ export class Renderer3 implements RenderProvider {
       placement: (ref) => {
         const g = this.gpus.get(ref.pool), i = g ? Array.prototype.indexOf.call(g.ids, ref.id) : -1;
         if (!g || i < 0) return null;
-        return { root: g.nodes[i].root, lines: g.lines, points: g.points, cells: (rows) => {
+        const n = g.nodes[i], shown = n.thickLines ? n.thick : n.pixel;
+        return { root: n.root, faces: g.faces && n.plain.visible ? { geo: g.faces.geo, count: g.faces.count, side: n.plain.material.side, bind: g.bind } : null, contentLine: n.linesVisible ? shown.material : null, triangles: (rows) => {
+          const rev = (g.faceRev ??= revOf(g.face)), out: number[] = [];
+          for (const r of rows) if (r >= 0 && r + 1 < rev.off.length) for (let q = rev.off[r]; q < rev.off[r + 1]; q++) out.push(rev.at[q]);
+          return out;
+        }, lines: g.lines, points: g.points, cells: (rows) => {
           const rev = (g.pointRev ??= revOf(g.point)), idx: number[] = [];   // 同一个行号可以有好几格（修改器镜出来的那一个和存着的是同一行；修改器工单第 2 刀）
           for (const r of rows) if (r >= 0 && r + 1 < rev.off.length) for (let q = rev.off[r]; q < rev.off[r + 1]; q++) idx.push(rev.at[q]);   // 指着不在的行 = 当没有
           return idx;
@@ -490,6 +447,7 @@ export class Renderer3 implements RenderProvider {
       faceEdges: (pool) => this.source?.geometry(pool)?.faceEdges ?? null,
       lineAttributes: (pool) => { const A = this.source?.geometry(pool)?.lines; return A && A.count === (this.gpus.get(pool)?.lines?.count ?? -1) ? A.attributes : null; },
       thickEdgeMaterial: (hidden) => { const m = this.lineMat(EDGE_PX); this.profileLine(m, hidden); m.uniforms.profileAdd = this.profileAdd; return m; },   // 和内容的粗线同一套轮廓线 shader、不要顶点色
+      faceBase: this.faceBaseU,
     }, auxLayers);
     // 画风专属东西登记进常驻表（对象第一次用到时才建；钩子按当时有没有建好去碰）
     this.residency.register("paperGround", { hide: () => this.paper?.hide(), bytes: () => 0 });
@@ -677,7 +635,7 @@ export class Renderer3 implements RenderProvider {
     for (let i = 0; i < this.lineMats.length; i++) this.lineMats[i].linewidth = this.lineMatPx[i] * scale;
     // 边线：lineWeight 是设备像素（桌面 scale = dpr 已经折进 resolution；XR 按 viewport 高折算）
     const k = presenting ? scale : 1;
-    this.edgeMat.linewidth = Math.max(this.lineWeight, 1) * k; this.markEdgeMat.linewidth = this.edgeMat.linewidth; this.edgeDimMat.linewidth = this.edgeMat.linewidth;
+    this.edgeMat.linewidth = Math.max(this.lineWeight, 1) * k; this.markEdgeMat.linewidth = this.edgeMat.linewidth;
     this.placementOverlay?.edgeWidth(this.edgeMat.linewidth);   // 照摆放画的边里跟线稿粗细走的那些
     this.profileAdd.value = profileAddFor(Math.max(this.lineWeight, 1)) * k;
     if (this.overlayLines) this.overlayLines.edgeWidth(Math.max(this.lineWeight, 1) * k);   // 断口小垂线跟边线一样粗（鼓包，不是另一种线）
@@ -785,7 +743,7 @@ export class Renderer3 implements RenderProvider {
     // 池级路径：每槽一组节点 + 每池一份几何（只重建变了的池）。内容键由提供者给（世界身份 + 版本 + 淡出集 = 以前的 kid:rev:dimK）；没给 = 每帧都拉
     const styled = this.lastPlan.order.includes("upscale");   // 这一帧走风格那条路（规划器说了算：XR / 截图时它不在表里）
     this.unlitU.value = this.frameRecipe.material.shade === "none";
-    this.faceBaseU.uShowTexture.value = this.frameRecipe.material.showTextures; this.faceBaseU.uMarkTint.value = this.frameRecipe.facesTint;
+    this.faceBaseU.uShowTexture.value = this.frameRecipe.material.showTextures;
     this.ensurePaper();
     if (!styled && this.tron && (this.frameRecipe.material.rim || this.frameRecipe.material.glow)) this.tron.sync(this.frameRecipe.material.rim, this.frameRecipe.material.glow, 1);   // 不走屏幕那条路：线宽按画布像素（走屏幕的在 renderStyled 里按小图换算）
     if ((this.frameRecipe.material.rim || this.frameRecipe.material.glow) && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, this.lineEdges);
@@ -808,7 +766,7 @@ export class Renderer3 implements RenderProvider {
     };
     const items = input.overlay ? input.overlay(octx) : [];
     // 照一份摆放画的那几项（接口工单第 4 刀）：有的说「这份摆放上内容自己的线这一帧不画」——穿衣服之前要知道是哪几份
-    const ofPlacement = items.filter((it): it is OverlayOfPlacement => it.kind === "placement_edges" || it.kind === "placement_points");
+    const ofPlacement = items.filter((it): it is OverlayOfPlacement => it.kind === "placement_faces" || it.kind === "placement_edges" || it.kind === "placement_points");
     const instead = new Set<string>(); for (const it of ofPlacement) if (it.kind === "placement_edges" && it.insteadOfContentLines) instead.add(`${it.placement.pool}#${it.placement.id}`);
     // 正在编辑的那一层（事实）：定共面时谁赢（user 12-14：front 退掉，「它和 editing 是同一个事实」）
     const editing = input.editing?.() ?? null;
@@ -816,7 +774,7 @@ export class Renderer3 implements RenderProvider {
     const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.frameLookKey()}:${editKey ?? "*"}:${[...instead].sort().join(",")}`;
     if (dk !== this.dressKey) { this.dressKey = dk; this.dress(editKey, instead); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
-    this.syncMarks(input.marks ? input.marks() : [], input.hiddenEdges?.() === true);   // 标记（面换材质槽；刀 b）：行号经 face 对照换成顶点段
+    this.syncHiddenLines(input.hiddenEdges?.() === true);
 
     // ---- 地面网格 + 三色轴：跟上下文的帧（绘图轴 / 组的轴）与格距走（0.11 ⑤）----
     // 显示不细分（user 2026-10-25「即使开了，grid也不应该在显示层细分」「sub incremental就是sub刻度的」）：吸附的 1/5、1/10 只管吸，像尺子上的小刻度，不画成网格线
@@ -830,7 +788,7 @@ export class Renderer3 implements RenderProvider {
     if (input.grid) { const lv = ladderWindow(input.grid.ladder, this.worldPerPx(cam, vp, cam.target), GRID_FINEST_PX, GRID_LEVELS), u = this.gridMat.uniforms.uLv.value as number[]; for (let k = 0; k < GRID_LEVELS; k++) u[k] = lv[k]; }
 
     this.overlayLines.sync(items.filter((it): it is OverlayLines => it.kind === "lines"), styled && this.lineStyleInUse() === "pixel", styled);   // 像素那条路：细线 = 1 像素 GL 线（和模型的边同一条规矩）
-    this.overlayMarks.sync(items.filter((it) => it.kind !== "lines" && it.kind !== "placement_edges" && it.kind !== "placement_points") as Exclude<OverlayItem, OverlayLines | OverlayOfPlacement>[], this.dpr, styled ? this.styledK() : 1, styled);
+    this.overlayMarks.sync(items.filter((it) => it.kind !== "lines" && it.kind !== "placement_faces" && it.kind !== "placement_edges" && it.kind !== "placement_points") as Exclude<OverlayItem, OverlayLines | OverlayOfPlacement>[], this.dpr, styled ? this.styledK() : 1, styled);
     this.placementOverlay.sync(ofPlacement, styled, styled ? this.styledK() : 1, this.dpr);   // 照一份摆放画的边、点：量尺和自带坐标的点同一套
 
     const t0 = performance.now();
@@ -971,10 +929,10 @@ export class Renderer3 implements RenderProvider {
       if (this.gridPix) this.gridPix.material.uniforms.uProj.value.copy(cam3.projectionMatrix);   // 小图那遍的投影（含视口偏移）：解析雅可比用
       const pxScale = H / this.dpr / ps.h;   // LineSegments2 按画布 CSS 视口算像素：小图里线宽要乘回去（tron-shader.ts 头）——不乘 = 粗线在小图里只有几分之一像素宽、画成断断续续的虚线（user 10-29 iPad 截图：线稿粗细 1.5 的粗线路）
       if (this.tron && (p.material.rim || p.material.glow)) this.tron.sync(p.material.rim, p.material.glow, pxScale);
-      const lw0 = this.edgeMat.linewidth, lwd0 = this.edgeDimMat.linewidth, pa0 = this.profileAdd.value;
-      this.edgeMat.linewidth = lw0 * pxScale; this.markEdgeMat.linewidth = lw0 * pxScale; this.edgeDimMat.linewidth = lwd0 * pxScale; this.placementOverlay.edgeWidth(lw0 * pxScale); this.profileAdd.value = pa0 * pxScale;
+      const lw0 = this.edgeMat.linewidth, pa0 = this.profileAdd.value;
+      this.edgeMat.linewidth = lw0 * pxScale; this.markEdgeMat.linewidth = lw0 * pxScale; this.placementOverlay.edgeWidth(lw0 * pxScale); this.profileAdd.value = pa0 * pxScale;
       this.overlayLines.scaleMain(pxScale);   // 主分辨率的粗线在小图里按小图像素
-      const restoreLines = (): void => { this.edgeMat.linewidth = lw0; this.markEdgeMat.linewidth = lw0; this.edgeDimMat.linewidth = lwd0; this.placementOverlay.edgeWidth(lw0); this.profileAdd.value = pa0; this.overlayLines.scaleMain(1); };
+      const restoreLines = (): void => { this.edgeMat.linewidth = lw0; this.markEdgeMat.linewidth = lw0; this.placementOverlay.edgeWidth(lw0); this.profileAdd.value = pa0; this.overlayLines.scaleMain(1); };
       try {
       this.prepareLines(cam3, ps.w * LINE_PLANES_PER_PIXEL, ps.h * LINE_PLANES_PER_PIXEL);
       this.inkMark(true);
@@ -984,9 +942,9 @@ export class Renderer3 implements RenderProvider {
         // 辉光那遍：同一个场景再画一遍进半精度的辉光图（面只出轮廓光、线全色、被挡的边 × 0.4、地格的光）
         const bl = (this.bloom ??= new Bloom()); bl.prepare(ps.w, ps.h);
         // 辉光图清成黑的：背景不发光（以前 Tron 带着一块和背景同色、不画的地面，那一遍里它把整屏写成黑的；画风工单第 2 刀拿掉那块地面之后由这里清）
-        this.tron?.setGlowPass(true); this.paper?.setGlowPass(true); this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 1);
+        this.tron?.setGlowPass(true); this.paper?.setGlowPass(true); this.placementOverlay.setGlowPass(true); this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 1);
         const unhush = p.material.shade === "rim" ? null : this.hushFaces();   // 伪 HDR：普通的面亮度到不了 1，辉光那遍只写深度（挡住后面的线，自己不晕开）
-        try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { unhush?.(); this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
+        try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { unhush?.(); this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.placementOverlay.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
         if (late) this.renderLayer(cam3, LATE_LAYER, low);   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
         cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
@@ -1258,7 +1216,6 @@ export class Renderer3 implements RenderProvider {
     return fresh;
   }
   private dropNode(n: SlotNodes): void {
-    for (const k of [...n.marked.keys()]) this.dropMarked(n.marked, k);
     this.scene.remove(n.root);
   }
   private dropPool(pool: PoolId): void {
@@ -1273,7 +1230,6 @@ export class Renderer3 implements RenderProvider {
     g.faces?.geo.dispose(); g.lines?.geo.dispose(); g.points?.geo.dispose();
     g.faces = null; g.lines = null; g.faceRev = null; g.edgeRev = null; g.sphere = null; g.bytes = 0; g.face = EMPTY_I32; g.edge = EMPTY_I32;
     g.points = null; g.point = EMPTY_I32; g.pointRev = null; g.map = null;
-    for (const n of g.nodes) { for (const k of [...n.marked.keys()]) this.dropMarked(n.marked, k); n.markKey = "\u0000"; }
     const pg = this.source!.geometry(pool);
     g.heldGeo = geometryDigest(pg);   // 交给显卡之前（传上去之后数组放掉）
     if (!pg) return;
@@ -1388,119 +1344,36 @@ export class Renderer3 implements RenderProvider {
       const tron = this.frameRecipe.material.shade === "rim" ? this.tron : null;      // 轮廓光的面（Tron）：深色面；选中面被拉向选中的边的颜色
       const glow = this.frameRecipe.material.glow ? this.tron : null;                   // 发光的线（Tron）：和面分开（画风工单第 2 刀）
       const pbr = this.frameRecipe.material.shade === "pbr" ? this.pbr : null;          // 铸铜：有光照的表面，不借模型颜色
-      n.plain.material = paper ? paper.face("double", isFront, false) : tron ? tron.face("double", isFront, false) : pbr ? pbr.face("double", isFront, false, false, this.frameRecipe.material.surface) : (isFront ? this.faceMat : this.faceMatOther);
+      n.plain.material = paper ? paper.face("double", isFront, false) : tron ? tron.face("double", isFront, false) : pbr ? pbr.face("double", isFront, false, this.frameRecipe.material.surface) : (isFront ? this.faceMat : this.faceMatOther);
       const F = g.faces, showPlain = !!F && F.count > 0;
       n.plain.geometry = showPlain ? F!.geo : this.emptyGeo; n.plain.visible = showPlain;
-      n.plainSrc = n.plain.geometry; n.plainMat = n.plain.material; n.markKey = "\u0000";   // 标记下一帧按新的源几何重分段
       // 边：画不画线（ai-docs/20261029-edge-display-scenarios.md）：归画风（all / none）；被辅助几何顶替的那一份不画
       const edgesMode = this.frameRecipe.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && edgesMode === "all" && !replaced;
       const thickLines = !!Lg && Lg.instanced;
       if (thickLines) { n.thick.geometry = Lg!.geo; n.thick.visible = showL; n.pixel.visible = false; }
       else { n.pixel.geometry = hasL ? Lg!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }
       n.thick.material = glow ? glow.lineThick : this.edgeMat; n.pixel.material = glow ? glow.linePixel : this.pixelMat;
-      n.thickMat = n.thick.material; n.pixelMat = n.pixel.material;
-      // 被挡住的边（FrameInput.hiddenEdges）：同一份线几何再画一遍、深度大于才画；显不显示在 syncMarks 里照那一格定，这里只备好几何 / 材质
+      // 被挡住的边（FrameInput.hiddenEdges）：同一份线几何再画一遍、深度大于才画；显不显示在 syncHiddenLines 里照那一格定，这里只备好几何 / 材质
       n.xthick.material = glow ? glow.hiddenThick : this.hiddenThickMat; n.xpixel.material = glow ? glow.hiddenPixel : this.hiddenPixelMat;
       n.xthick.geometry = n.thick.geometry; n.xpixel.geometry = n.pixel.geometry;
       n.linesVisible = showL; n.thickLines = thickLines; n.replaced = replaced; n.xthick.visible = false; n.xpixel.visible = false;
     });
   }
-  // ---- 标记（契约 v2 第 ② 批，刀 b；user 10-29「我想的是画原色但是踢掉选中的，然后画选中的」「index赞！」）----
-  // 大刀第三十三刀：标记指的是「哪一份几何的第几个摆放上哪几张面」（行号）；行号经 face 对照换成三角形（反过来的表有人指到那一份时才建）。
-  // 边的标记只剩整个摆放变淡（接口工单第 5 刀，2026-12-16）：选中的边 = 照一份摆放的某几行画的辅助几何（placement-overlay.ts）。
-  // 之后照旧：有标记的网格换成「共享源几何的属性 + 自己的索引」，普通的在前、每个材质槽的标记段接在后面 = 不重叠、不画两遍。指着不在的行、不在的摆放 = 当没有。
-  /** hidden = 被挡住的边画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
-  private syncMarks(marks: readonly Mark[], hidden: boolean): void {
-    const byNode = new Map<string, Mark[]>();
-    for (const m of marks) { const k = `${m.pool}#${m.id}`; let l = byNode.get(k); if (!l) { l = []; byNode.set(k, l); } l.push(m); }
-    for (const [pool, g] of this.gpus) g.nodes.forEach((n, i) => {
-      const ms = byNode.get(`${pool}#${g.ids[i]}`) ?? [];
-      const key = (hidden ? "H" : "") + (ms.length ? ms.map((m) => ("color" in m ? `${m.material}:${m.color}:${m.rows ? Array.from(m.rows).join(",") : "*"}` : m.material)).sort().join("|") : "");
-      if (n.markKey === key) return;
-      n.markKey = key;
-      this.applyMarks(n.plain, n.plainSrc, n.plainMat, ms.some((m) => m.material === "faceDim"), this.faceSegs(g, ms), n.marked);
-      // 线：变淡 = 底材质整块换；被挡住的边（hidden）= 同一份几何再画一遍、深度大于才画
-      const dim = ms.some((m) => m.material === "edgeDim");
-      n.thick.material = dim ? this.dimLine(n.thickMat) : n.thickMat; n.pixel.material = dim ? this.dimLine(n.pixelMat) : n.pixelMat;
-      n.xthick.visible = hidden && n.linesVisible && n.thickLines; n.xpixel.visible = hidden && n.linesVisible && !n.thickLines;
-    });
-  }
-  /** 面的标记 → 顶点段（每个三角形 3 个顶点）。rows 不给 = 整个摆放。 */
-  private faceSegs(g: GpuPool, ms: readonly Mark[]): Seg[] {
-    const out: Seg[] = [], V = g.faces?.count ?? 0;
-    if (!V) return out;
-    for (const m of ms) {
-      if (!("color" in m)) continue;
-      const { material, color } = m;
-      if (!m.rows) { out.push({ start: 0, count: V, material, color }); continue; }
-      const rev = (g.faceRev ??= revOf(g.face));
-      for (const r of Array.from(m.rows)) { if (!(r >= 0 && r + 1 < rev.off.length)) continue; for (let k = rev.off[r]; k < rev.off[r + 1]; k++) out.push({ start: 3 * rev.at[k], count: 3, material, color }); }
-    }
-    return out;
+  /** 内容的线被挡住的那一遍画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
+  private syncHiddenLines(hidden: boolean): void {
+    for (const g of this.gpus.values()) for (const n of g.nodes) { n.xthick.visible = hidden && n.linesVisible && n.thickLines; n.xpixel.visible = hidden && n.linesVisible && !n.thickLines; }
   }
   /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
   private readonly residency = new Residency();
   private wanted: Set<ResidentId> = new Set();
   /**
-   * 「这是墨线」的记号（v0.17.51）：画风小图那一遍里，1 像素模型边（普通 / 淡出 / 选中悬停那几份）的透明通道写 0——描边那遍靠它认出墨线，清碎屑时不把对角走的墨线当孤点抹掉
+   * 「这是墨线」的记号（v0.17.51）：画风小图那一遍里，1 像素模型边（普通的、照摆放画的那几份）的透明通道写 0——描边那遍靠它认出墨线，清碎屑时不把对角走的墨线当孤点抹掉
    * （screen-pixel.ts OUTLINE_FS）。不透明 + 普通混合时 three 会把透明通道强制写成 1（OPAQUE），所以这一遍切成「不混合 + 不透明度 0」，画完切回：画到画布的东西一个字节不变。
    */
   private inkMark(on: boolean): void {
     const b = on ? THREE.NoBlending : THREE.NormalBlending, o = on ? 0 : 1;
     const set = (m: any): void => { if (m.blending !== b || m.opacity !== o) { m.blending = b; m.opacity = o; m.needsUpdate = true; } };
-    set(this.pixelMat); set(this.pixelDimMat); for (const m of this.placementOverlay.inkMaterials()) if (!m.transparent) set(m);
-  }
-  /** 变淡的线（刀 c）：标准的边 → 淡出那份；别的风格（Tron）的线材质自己不认淡出 = 照旧。 */
-  private dimLine(base: any): any { return base === this.edgeMat ? this.edgeDimMat : base === this.pixelMat ? this.pixelDimMat : base; }
-  private static readonly MARK_SLOTS: readonly FaceSlot[] = ["faceSelected", "faceActive", "faceHover"];   // 分段的槽；faceDim 是整块的（底材质换掉）
-  private applyMarks(mesh: any, src: any, mat: any, dim: boolean, mine: readonly Seg[], cache: Map<string, MarkedGeo>): void {
-    const count: number = !src || src === this.emptyGeo ? 0 : Number.isFinite(src.drawRange.count) ? src.drawRange.count : src.attributes.position.count;
-    // 整块的标记（淡出 faceDim）= 底材质换掉，不分段；分段只管选中 / 悬停
-    if (dim) mat = this.markMaterial(mat, "faceDim", PALETTE.faceDim);
-    if (!mine.length || !count) { mesh.geometry = src ?? this.emptyGeo; mesh.material = mat; this.dropMarked(cache, "faces"); return; }
-    let e = cache.get("faces");
-    if (e && (e.src !== src || e.index.count !== count)) { this.dropMarked(cache, "faces"); e = undefined; }
-    if (!e) {
-      const geo = new THREE.BufferGeometry();
-      for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.attributes[name]);   // 属性共享，不拷
-      const index = new THREE.BufferAttribute(new Uint32Array(count), 1); index.setUsage(THREE.DynamicDrawUsage);
-      geo.setIndex(index); geo.boundingSphere = src.boundingSphere;
-      e = { geo, src, index }; cache.set("faces", e);
-    }
-    const slots = Renderer3.MARK_SLOTS, taken = new Uint8Array(count);   // 0 = 普通；k + 1 = 第 k 个材质槽
-    for (const m of mine) { const si = slots.indexOf(m.material) + 1; if (!si) continue; const end = Math.min(m.start + m.count, count); for (let i = Math.max(m.start, 0); i < end; i++) taken[i] = si; }
-    const idx = e.index.array as Uint32Array;
-    let w = 0;
-    for (let i = 0; i < count; i++) if (taken[i] === 0) idx[w++] = i;
-    e.geo.clearGroups(); e.geo.addGroup(0, w, 0);
-    const mats: any[] = [mat];
-    slots.forEach((sl, k) => {
-      const s0 = w;
-      for (let i = 0; i < count; i++) if (taken[i] === k + 1) idx[w++] = i;
-      if (w > s0) { e!.geo.addGroup(s0, w - s0, mats.length); mats.push(this.markMaterial(mat, sl, mine.find((m) => m.material === sl)!.color)); }
-    });
-    e.index.needsUpdate = true;
-    e.geo.setDrawRange(0, w);
-    mesh.geometry = e.geo; mesh.material = mats;
-  }
-  private dropMarked(cache: Map<string, MarkedGeo>, which: string): void {
-    const e = cache.get(which); if (!e) return;
-    for (const name of Object.keys(e.geo.attributes)) e.geo.deleteAttribute(name);   // 属性是源几何的，不跟着释放；只放掉自己的索引
-    e.geo.dispose(); cache.delete(which);
-  }
-  private markMats = new Map<any, Map<FaceSlot | "faceDim", any>>();
-  /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 标记带着的颜色（变淡 = 调色板的 faceDim）。 */
-  private markMaterial(plain: any, slot: FaceSlot | "faceDim", hex: number): any {
-    let by = this.markMats.get(plain); if (!by) { by = new Map(); this.markMats.set(plain, by); }
-    let m = by.get(slot);
-    if (m) { m.uniforms.uMark.value.set(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255); return m; }   // 同一份底材质（白模 / 像素描边共用）换画风 = 换标记色
-    m = new THREE.ShaderMaterial({
-      glslVersion: plain.glslVersion, vertexShader: plain.vertexShader, fragmentShader: plain.fragmentShader, defines: { ...plain.defines, [slot === "faceDim" ? "DIM" : "SEL"]: 1 },
-      uniforms: { ...plain.uniforms, uMark: { value: new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255) } },
-      side: plain.side, transparent: plain.transparent, depthTest: plain.depthTest, depthWrite: plain.depthWrite, blending: plain.blending,
-      polygonOffset: true, polygonOffsetUnits: plain.polygonOffsetUnits,
-    });
-    by.set(slot, m); return m;
+    set(this.pixelMat); for (const m of this.placementOverlay.inkMaterials()) if (!m.transparent) set(m);
   }
   private makeSlotNodes(): SlotNodes {
     const root = new THREE.Group();
@@ -1512,7 +1385,7 @@ export class Renderer3 implements RenderProvider {
     const xthick = new LineSegments2(this.emptyLineGeo, this.hiddenThickMat); xthick.frustumCulled = false; xthick.visible = false; xthick.renderOrder = 3;
     root.add(plain); root.add(pixel); root.add(thick); root.add(xpixel); root.add(xthick);
     this.scene.add(root);
-    return { root, plain, plainSrc: this.emptyGeo, plainMat: this.faceMat, pixel, thick, thickMat: this.edgeMat, pixelMat: this.pixelMat, linesVisible: false, thickLines: false, replaced: false, xpixel, xthick, gen: 0, markKey: "\u0000", marked: new Map() };
+    return { root, plain, pixel, thick, linesVisible: false, thickLines: false, replaced: false, xpixel, xthick, gen: 0 };
   }
   // 选中 / 悬停的面与边的高亮（原 rebuildOverlay）6c 起由编辑器算（editor/highlight.ts）、经叠加层契约进来，画在 overlay-faces.ts / overlay-lines.ts（"edge" 样式）。
 

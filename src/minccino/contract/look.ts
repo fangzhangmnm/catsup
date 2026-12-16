@@ -78,7 +78,7 @@ export type LookEnvironment =
   | { readonly kind: "document" }
   | { readonly kind: "override"; readonly background: LookColor; readonly sky: LookSky | null; readonly ground: LookColor | null; readonly ambient_occlusion: LookOcclusion | null; readonly grid?: LookColor | null };
 
-/** 选中的那一套颜色（选中、Active Selection、悬停的面 / 边 / 点）+ 警示（刮擦将删、检查）+ 选中的面怎么画。
+/** 选中的那一套颜色（选中、Active Selection、悬停的面 / 边 / 点）+ 警示（刮擦将删、检查）。选中的面怎么画不在这里（接口工单第 6 刀，2026-12-16）：画风的函数答。
  *  keep = 视图的「选中色」不换掉它（1-bit 只有两色、Tron 的橙是画风的一部分）。 */
 export interface LookMarks {
   readonly face_selected: LookColor; readonly face_active: LookColor; readonly face_hover: LookColor;
@@ -86,9 +86,6 @@ export interface LookMarks {
   readonly point_selected: LookColor; readonly point_active: LookColor;
   readonly warn: LookColor;
   readonly keep: boolean;
-  /** 选中的面怎么画（2026-12-10）：fill = 涂面（换成 faceSelected、faceActive 那几色）；edges = 面不涂、它的边亮成选中的边的颜色（Tron：面看不见，user 12-10「边变色同意」）；
-   *  tint = 染一层（往那几色拉一半，面上的画还看得见；绘制工单第 34 刀，2026-12-14）。全量渲染的面不管 fill 还是 tint 都是染一层（它本来就这样画）。 */
-  readonly faces: "fill" | "edges" | "tint";
 }
 /** 一块色板：屏幕能显示的几个颜色（第一个最暗），和每个颜色的影子是哪个颜色（第几个，0 起；和 colors 一样长；没有更暗的 = 它自己）。
  *  shadows = null = 没有影子表：分阶光照的影子照 shadow_tint 乘。影子表由写色板的人填，不许串到相反的色相（user 2026-12-16：「如果找到一个明度对但是相反色的，还不如用自己或者更黑」）。 */

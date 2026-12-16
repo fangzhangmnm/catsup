@@ -15,22 +15,14 @@ import type { Frame3 } from "./geometry.ts";
 import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
 // edited 2026-12-16 by Claude Fable 5.2（画风和 UX 之间的接口工单第 4 刀）：一帧的输入上 editOverlay、editLineLook、softEdgeLook、pointLook 四格拿掉，点的槽（PointSlot、PointLook）和点的标记拿掉。
 // edited 2026-12-16 by Claude Opus 5.5（同一份工单第 5 刀）：选中色的口（setAccent / getAccent、MarkAccent）和线的标记槽（选中、Active、刮擦将删、检查）拿掉。选中的边 = 交在 overlay 里的 OverlayPlacementEdges（点名哪几行）；
-//   面的标记自己带着颜色。
+// edited 2026-12-16 by Claude Opus 5.5（同一份工单第 6 刀）：标记整个拿掉（FrameInput.marks、Mark、FaceSlot）。涂的选中的面、外面变淡 = 交在 overlay 里的 OverlayPlacementFaces / OverlayPlacementEdges；
+//   引擎的契约里没有「选中」「悬停」「变淡」这些词了。
 //   （第 4 刀）编辑线、全部点、软边淡线、选中的点 = 交在 overlay 里的「照一份摆放画」的辅助几何（overlay/index.ts 的 OverlayPlacementEdges / OverlayPlacementPoints）：样子由交的人给，引擎不问。
 
 /**
  * 一帧的输入（消费方 → 后端；6c）：相机 + 视口 + XR 近平面 + 地面网格 + 叠加层（含选中高亮）。
  * **内容不在这里**——走内容那一道（`setSource`，引擎开一本账、每帧取）。编辑器的 ViewState 是编辑器自己的类型，后端只看到这几样。
  */
-/** 面的材质槽（标记用）：风格的材质表给每个槽一种画法（白模 = 换成状态色、写实 = 叠色、Tron = Clu 橙 + 辉光）。 */
-export type FaceSlot = "faceSelected" | "faceActive" | "faceHover";
-/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放（id = 位置表 ids 里的那一个）。指着不在的行、不在的摆放 = 当没有。两种：
- *  · 几张面（rows = 面那张表的行号；不给 = 这个摆放上的全部）换一个材质槽、用给的颜色画（color，sRGB）；
- *  · 整个摆放变淡：faceDim = 面，edgeDim = 内容自己的线。
- *  线、点没有选中的标记：选中的边、点 = 交在 overlay 里的 OverlayPlacementEdges / OverlayPlacementPoints。 */
-export type Mark =
-  | { readonly pool: PoolId; readonly id: number; readonly domain: "face"; readonly rows?: ArrayLike<number>; readonly material: FaceSlot; readonly color: number }
-  | { readonly pool: PoolId; readonly id: number; readonly domain: "face" | "edge"; readonly material: "faceDim" | "edgeDim" };
 export interface FrameInput {
   readonly camera: CameraSource;
   readonly viewport: ViewportSize;
@@ -39,8 +31,6 @@ export interface FrameInput {
   /** 地面网格：跟哪个坐标架、格距（米）；不给 = 世界帧、1 m。 */
   /** 地面网格：帧 + 进位表（米，从细到粗、相邻整数倍；引擎每帧按视角挑几层画——minccino/grid-ladder.ts）。2026-10-30 起不再是一个格距（user「自动缩放grid也要注意不同的进位」）。 */
   readonly grid?: { readonly frame: Frame3; readonly ladder: readonly number[] } | null;
-  /** 标记（选中 / 悬停的面 / 边换材质槽）；取完账之后才调；不给 = 没有。 */
-  readonly marks?: () => readonly Mark[];
   /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
   readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
   /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。

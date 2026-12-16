@@ -17,7 +17,6 @@ import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, t
 
 const COMMON = /* glsl */`
   const float PI = 3.14159265;
-  uniform vec3 uMark;
   uniform sampler2D uEnv; uniform float uEnvMaxLod, uEnvAmt, uExposure; uniform vec3 uSH[9]; uniform bool uHasSH;
   uniform vec3 uSunDir, uSunCol, uSkyCol, uGroundCol; uniform bool uSunOn;
   vec3 toLab(vec3 w) { return vec3(w.x, w.z, -w.y); }   // 世界 z 朝上 → 实验室 y 朝上（环境图按实验室坐标存）
@@ -132,12 +131,6 @@ const FACE_FS = /* glsl */`
       col = col * (1.0 - uCoat * Fc) + uCoat * Fc * (uSunCol * Dc * max(ndl, 0.0) * sh * 0.25 + envSpec(reflect(-V, N), uCoatRough, occl));
     }
     vec3 o = pow(aces(col * uExposure), vec3(1.0 / 2.2));
-    #ifdef DIM
-    o = mix(o, uMark, 0.5);   // 淡出（上下文之外）：往淡出色拉一半（刀 c）
-    #endif
-    #ifdef SEL
-    o = mix(o, uMark, 0.45);   // 标记（选中 / 悬停）：往状态色拉一半 = 叠色（刀 b；这个风格的材质表 = 叠色，T66「写实反而需要叠加层」）
-    #endif
     oColor = vec4(o, 1.0);
   }`;
 
@@ -194,11 +187,11 @@ export class PbrMaterials {
     this.ground.frustumCulled = false; this.ground.renderOrder = -100; this.ground.visible = false;
   }
   /** 面材质：layers = 涂装车间的表面层（按顺序拼进着色器）。画从面的底色那一段来（第 34 刀起不再按一张图一组材质）。 */
-  face(side: "front" | "back" | "double", active: boolean, single: boolean, sel = false, layers: readonly SurfaceLayer[] = []): any {
-    const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}|${sel ? 1 : 0}|${layers.map((l) => l.recipe).join(",")}`;
+  face(side: "front" | "back" | "double", active: boolean, single: boolean, layers: readonly SurfaceLayer[] = []): any {
+    const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}|${layers.map((l) => l.recipe).join(",")}`;
     let m = this.mats.get(key);
     if (!m) {
-      const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1;
+      const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1;
       m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: FACE_VS, fragmentShader: faceFs(layers), defines, uniforms: { ...this.light, ...this.mat, ...this.aoModel, ...this.ao, ...this.env.uniforms, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
