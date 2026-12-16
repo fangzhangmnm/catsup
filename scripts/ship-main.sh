@@ -74,7 +74,10 @@ fi
 MARKED="$(git grep -l -E '^(<<<<<<< |>>>>>>> )' "$BR" -- . ':!ai-docs' ':!test' ':!*.md' 2>/dev/null | sed "s/^$BR://" || true)"
 [ -z "$MARKED" ] || die "随 app 发出去的文件里有合并冲突的标记：$(echo "$MARKED" | tr '\n' ' ')——解开再来"
 if [ "$CHECK" = "--check" ]; then say "核对都过了（--check：不合、不推）"; exit 0; fi
+# 这次合的碰没碰随机乱走管得着的那几层（画风、渲染引擎、界面不算）；碰了 = 合完提醒后台跑完整的乱走（2026-12-16，Claude Opus 5.5；user 12-16「可以，要」）
+DEEP="$(git diff --name-only main "$BR" -- src lib ':!src/look' ':!src/minccino' ':!src/app' ':!src/user-space' ':!src/version.ts' | head -1)"
 git -C "$MAIN_DIR" merge --ff-only --quiet "$BR"
+[ -z "$DEEP" ] || say "这次碰了 $DEEP 一带：后台跑一次完整的随机乱走 = node test/par.mjs --full（不用等；红了照红线办）"
 say "main 快进到 $(git log -1 --format='%h %s' main | cut -c1-70)"
 if [ -n "$LOCAL" ]; then say "--local：没有推。本地 main 比 github 多 $(git rev-list --count github/main..main) 个提交"; exit 0; fi
 git -C "$MAIN_DIR" push --quiet github main

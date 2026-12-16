@@ -9,6 +9,7 @@
 //   ③ 翻两次 = 一模一样，角上的列也一样（角不换行，角上的列跟着点走）。
 // 原子经一条只在这里登记的测试命令 atomtest.step 跑（产品里没有这条命令；一下 2–6 个原子）；随机挑的原子和公共乱走的 mesh.* 命令、底层命令掺着走。
 //   第四十一刀（底座补齐）开头加一道：④ mesh.add_primitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
+import { WALK_FULL, covered, walkSeeds } from "./walk-share.ts";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
@@ -266,20 +267,20 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
 
 describe("第四十刀：新内核的原子、现算的邻接、翻两次（挂在公共随机走上）", () => {
   it("8 组 × 200 下：每个原子做完都对；邻接两头对得上；翻两次一样；原子真都做过、真都拒过", () => {
-    const r = walkDocument({ make: maker, seeds: [11, 12, 13, 14, 15, 16, 17, 18], steps: 200, actions: [BOTH, BOTH, ...new Array<WalkAction>(8).fill(FLIP_TWICE)], calls });
-    eq(r.steps, 1600, "8 × 200");
+    const r = walkDocument({ make: maker, seeds: walkSeeds([11, 12, 13, 14, 15, 16, 17, 18], 3), steps: 200, actions: [BOTH, BOTH, ...new Array<WalkAction>(8).fill(FLIP_TWICE)], calls });
+    eq(r.steps, walkSeeds([11, 12, 13, 14, 15, 16, 17, 18], 3).length * 200, "每组 200 下都走完");
     eq(atomProblems.slice(0, 5).join("\n"), "", "① 原子");
     eq(bothProblems.slice(0, 5).join("\n"), "", "② 邻接两头");
     eq(flipProblems.slice(0, 5).join("\n"), "", "③ 翻两次");
     // 「真走到过」的门槛只要求至少 1 次（统筹 11-26）：以前的 10 / 3 / 1000 / 20 是凑的数，随机序列一变就红，查的不是对错
     // 第 113 件之后喂坏拓扑的那一步会提前停下，随机序列变了，哪个原子这几组里没做成看运气（覆盖面，不是对错）：没做成的标待办、写进报告，不改轮数去凑。
-    for (const a of ATOMS) if (a.done && !(atomSeen[a.method] ?? 0)) todo(`${a.name} 这一轮没做成过（随机序列没撞到）：拒过 ${J(atomRefused)}`);
+    if (WALK_FULL) for (const a of ATOMS) if (a.done && !(atomSeen[a.method] ?? 0)) todo(`${a.name} 这一轮没做成过（随机序列没撞到）：拒过 ${J(atomRefused)}`);
     // 第 113 件之后：原子当场拒的是「给了两遍」（翻面、拆点各给两遍）；坏拓扑由 mesh 规矩拒（建面、补边）。各至少一次 = 真走到过。
     //   哪一个原子撞上看运气，所以门槛只要两类各至少一次。
     const twice = ["flipFaces", "separatePoints", "separateCorners", "splitEdges", "weldPoints", "copyEdges"].reduce((n, m) => n + (atomRefused[m] ?? 0), 0);
-    assert(twice >= 1, `「给了两遍」真被原子拒过：${J(atomRefused)}`);
-    assert((ruleCaught.buildFaces ?? 0) + (ruleCaught.addEdges ?? 0) >= 1, `坏拓扑真被 mesh 规矩拒过：${J(ruleCaught)}`);
-    assert(bothFaces >= 1 && flipped >= 1, `真查过：面 ${bothFaces}、翻两次 ${flipped}`);
+    covered(twice >= 1, `「给了两遍」真被原子拒过：${J(atomRefused)}`);
+    covered((ruleCaught.buildFaces ?? 0) + (ruleCaught.addEdges ?? 0) >= 1, `坏拓扑真被 mesh 规矩拒过：${J(ruleCaught)}`);
+    covered(bothFaces >= 1 && flipped >= 1, `真查过：面 ${bothFaces}、翻两次 ${flipped}`);
   });
 });
 

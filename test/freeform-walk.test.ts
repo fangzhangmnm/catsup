@@ -1,6 +1,7 @@
 // test/freeform-walk.test.ts —— 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（常驻，公共乱走那一样）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。edited 同日（大刀第三十六刀）：查吸附那一道真问过几次。只经 document 的口。底座每一下查的三样照旧（照片、规矩、撤到头再重做），
 // 这里多查一样（规矩 ⑥）：没有手势开着时，每样有几何的东西 lib/mesh 都认得出。
+import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -349,19 +350,19 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
   // 2026-12-04（文件协议收尾工单第 1 刀）：乱走里的 mesh 带着用户挂的列，多一种动作往这些列里写值；走完再做两件——
   //   ① 前 TWINS 组种子照「孪生」的列（认识的普通种类、继承规则明写）再走一遍，两边每一张表逐格一样；② 每一份存了再开，每一列的声明和数一样。
   const ACTIONS = [...new Array<WalkAction>(6).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK), ...new Array<WalkAction>(8).fill(SILENT), ...new Array<WalkAction>(8).fill(USER_VALUES)];
-  const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], TWINS = 5;
+  const SEEDS = walkSeeds([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 3), TWINS = walkSeeds([1, 2, 3, 4, 5], 1).length;   // 平时 3 组、孪生 1 组（test/walk-share.ts）
   const given: Document[] = [], twins: Document[] = [];
   it("14 组 × 150 下全绿；没有手势开着时有几何的东西都认得出；真长出过面", () => {
     const r = walkDocument({ make: userMaker(false, given), seeds: SEEDS, steps: 150, actions: ACTIONS, calls: meshCall, opening: userOpening(false) });
-    eq(r.steps, 2100, "14 × 150");
+    eq(r.steps, SEEDS.length * 150, "每组 150 下都走完");
     eq(unreadable.join("\n"), "", "认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", `文档上跑的和内存版上跑同一个算法文件，几何不一样（一共 ${crossBad.length} 处）`);
-    for (const n of CROSS) assert((crossSeen[n] ?? 0) >= 3, `对拍的命令都真比过：${J(crossSeen)}`);
+    for (const n of CROSS) covered((crossSeen[n] ?? 0) >= 3, `对拍的命令都真比过：${J(crossSeen)}`);
     assert(faces > 0, `长出过面：${J(r.done)}`);
     eq(silentBad.slice(0, 8).join("\n"), "", `照常结束、工件没变、什么都没说（一共 ${silentBad.length} 处；名单外的）`);
-    assert(silentSeen.said >= 5 && silentSeen.changed >= 10, `悄悄检查真跑过：${J(silentSeen)}`);
+    covered(silentSeen.said >= 5 && silentSeen.changed >= 10, `悄悄检查真跑过：${J(silentSeen)}`);
     // 大刀第三十六刀：吸附那一道（test/snap-check.ts）每一下之后两套各问两下；挑不出能问的就跳过，所以要查真问过几次（全跳过 = 假绿）
-    for (const k of Object.keys(SNAP_SEEN) as (keyof typeof SNAP_SEEN)[]) assert(SNAP_SEEN[k] >= 20, `吸附那一道真问过：${J(SNAP_SEEN)}`);
+    for (const k of Object.keys(SNAP_SEEN) as (keyof typeof SNAP_SEEN)[]) covered(SNAP_SEEN[k] >= 20, `吸附那一道真问过：${J(SNAP_SEEN)}`);
   });
   it("用户挂的列：没写继承规则的、不认识的种类的、带着不认识的键的，和同名、普通种类、继承规则明写的孪生走完逐格一样；四张表上每一列都真写过值", () => {
     eq(given.length, SEEDS.length, "上一条走过了");
@@ -370,7 +371,7 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     eq(crossBad.slice(0, 5).join("\n"), "", "孪生那一遍：和内存版不一样的");
     for (const d of [...given, ...twins]) if (d.gestureOpen) d.cancelGesture();
     for (let i = 0; i < TWINS; i++) eq(userLook(given[i]), userLook(twins[i]), `第 ${SEEDS[i]} 组：带着用户挂的列走完，和孪生的不一样`);
-    for (const domain of USER_DOMAINS) for (const name of USER_COLUMN_NAMES) assert((USER_WRITES[`${domain}.${name}`] ?? 0) >= 5, `${domain}.${name} 真写过不是 0 的值：${J(USER_WRITES)}`);
+    for (const domain of USER_DOMAINS) for (const name of USER_COLUMN_NAMES) covered((USER_WRITES[`${domain}.${name}`] ?? 0) >= 5, `${domain}.${name} 真写过不是 0 的值：${J(USER_WRITES)}`);
   });
   // 2026-12-04（文件协议收尾工单第 2 刀）：同一个包里每个 mesh 的几何去掉角的 edge 那一列再开一遍——打开时照别的真相列恢复，开回来的表和存之前的一样（每个角的边只有一个答案）。
   it("用户挂的列：每一份走完存了再开，不挡、不问丢不丢，每一张表每一列的声明和数一样；包里去掉角的 edge 再开也一样", async () => {
@@ -407,14 +408,14 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
       eq(full(door2.open().document), full(d), `第 ${SEEDS[i]} 组：角的 edge 恢复出来的和存之前的一样`);
       strippedAll += cut.stripped;
     }
-    assert(strippedAll >= 14, `真去掉过：${strippedAll} 份`);
+    covered(strippedAll >= 14, `真去掉过：${strippedAll} 份`);
   });
 });
 
 // 修改器工单第 2 刀（2026-12-07，Claude Fable 5.2）：modifier.* 进公共的随机乱走——和 mesh.* 混着走，每一下之后派生数据的名单照常对账
 //   （derived attributes、三角形的缓存、吸附对象、交给显示的三角形和线：「留着的」和「从头算的」一样）；走完每一份存了再开，modifiers 原样回来。
 describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再开带着 modifiers", () => {
-  const SEEDS = [81, 82, 83, 84, 85, 86], walked: Document[] = [];
+  const SEEDS = walkSeeds([81, 82, 83, 84, 85, 86, 1007, 1008], 2), walked: Document[] = [];
   const ACTIONS = [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(10).fill(MODIFIER_ACTION)];
   it("8 组 × 150 下全绿；加、删、改都真做成过，乱写的都被拒过；真有过开着的 mirror", () => {
     let mirrored = 0;
@@ -424,16 +425,16 @@ describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再�
     // 文档登记着 modifiers 的定义（和产品一样）：存的时候这个 property 带着号，开回来才读得了
     const make = (extra: readonly Registration[]): Document => userMaker(false, walked, true)([...extra, MODIFIERS_REGISTRATION as Registration]);
     // 多走两组：手势工单（2026-12-15）公共的动作里退役了 modifyPreviousCommand，随机序列换了，原来的 6 组里 modifier.remove 只做成 2 回
-    const r = walkDocument({ make, seeds: [...SEEDS, 1007, 1008], steps: 150, actions: [...ACTIONS, SEEN, SEEN], calls: meshCall, opening: userOpening(false) });
-    eq(r.steps, (SEEDS.length + 2) * 150, "8 × 150");
+    const r = walkDocument({ make, seeds: SEEDS, steps: 150, actions: [...ACTIONS, SEEN, SEEN], calls: meshCall, opening: userOpening(false) });
+    eq(r.steps, SEEDS.length * 150, "每组 150 下都走完");
     eq(unreadable.join("\n"), "", "认不出的");
-    for (const k of ["modifier.add", "modifier.set", "modifier.remove"]) assert((MODIFIER_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(MODIFIER_SEEN)}`);
-    assert((MODIFIER_SEEN["modifier.apply"] ?? 0) >= 1, `modifier.apply 真做成过（工单第 5 刀；要开着、读得懂的条目才做得成，乱走里少）：${J(MODIFIER_SEEN)}`);
-    assert((MODIFIER_SEEN["modifier.move"] ?? 0) >= 1, `modifier.move 真做成过（工单第 6 刀）：${J(MODIFIER_SEEN)}`);
-    for (const k of ["modifier.add:modifierTypeNotKnown", "modifier.add:modifierParamsNotRight"]) assert((MODIFIER_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(MODIFIER_SEEN)}`);
+    for (const k of ["modifier.add", "modifier.set", "modifier.remove"]) covered((MODIFIER_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(MODIFIER_SEEN)}`);
+    covered((MODIFIER_SEEN["modifier.apply"] ?? 0) >= 1, `modifier.apply 真做成过（工单第 5 刀；要开着、读得懂的条目才做得成，乱走里少）：${J(MODIFIER_SEEN)}`);
+    covered((MODIFIER_SEEN["modifier.move"] ?? 0) >= 1, `modifier.move 真做成过（工单第 6 刀）：${J(MODIFIER_SEEN)}`);
+    for (const k of ["modifier.add:modifierTypeNotKnown", "modifier.add:modifierParamsNotRight"]) covered((MODIFIER_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(MODIFIER_SEEN)}`);
     // 指着不在清单里的条目：哪一条命令被拒都算（第 6 刀加了细分和换先后，随机序列变了，落在哪一条上不一定）
-    assert(Object.keys(MODIFIER_SEEN).some((k) => k.endsWith(":modifierNotFound")), `指错条目真被拒过：${J(MODIFIER_SEEN)}`);
-    assert(mirrored >= 8, `真有过开着的 mirror：${mirrored}`);
+    covered(Object.keys(MODIFIER_SEEN).some((k) => k.endsWith(":modifierNotFound")), `指错条目真被拒过：${J(MODIFIER_SEEN)}`);
+    covered(mirrored >= 8, `真有过开着的 mirror：${mirrored}`);
   });
   it("每一份走完存了再开：不挡、不问丢不丢，modifiers 这个 property 和存之前的一样，进门没有「没算的条目」", async () => {
     let n = 0, withItems = 0;
@@ -448,7 +449,7 @@ describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再�
       eq(J(door.columnNotes.filter((x) => x.code === "modifierNotRun")), "[]", `第 ${SEEDS[i]} 组：进门没有没算的条目`);
       eq(look(door.open().document), look(d), `第 ${SEEDS[i]} 组：开回来的 modifiers 和存之前的一样`);
     }
-    assert(withItems >= 2, `存的时候真带着条目：${withItems} 份`);
+    covered(withItems >= 2, `存的时候真带着条目：${withItems} 份`);
   });
 });
 
@@ -549,11 +550,11 @@ describe("部件引擎工单第 9 刀：mesh.duplicate 带 dest 进自由建模�
     const KEY = "mesh.duplicate+dest", badBefore = crossBad.length;
     intoOn = true;
     try {
-      const r = walkDocument({ make: userMaker(false, []), seeds: [41, 42, 43, 44], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: meshCall, opening: userOpening(false) });
-      eq(r.steps, 600, "4 × 150");
+      const r = walkDocument({ make: userMaker(false, []), seeds: walkSeeds([41, 42, 43, 44], 1), steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: meshCall, opening: userOpening(false) });
+      eq(r.steps, walkSeeds([41, 42, 43, 44], 1).length * 150, "每组 150 下都走完");
     } finally { intoOn = false; }
     eq(crossBad.slice(badBefore, badBefore + 5).join("\n"), "", `抄进另一个 mesh 之后和对照不一样（一共 ${crossBad.length - badBefore} 处）`);
-    assert((crossSeen[KEY] ?? 0) >= 10, `带 dest 的真比过：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);
+    covered((crossSeen[KEY] ?? 0) >= 10, `带 dest 的真比过：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);
     console.log(`    mesh.duplicate 带 dest：${J(Object.fromEntries(Object.entries(crossSeen).filter(([k]) => k.startsWith(KEY))))}`);
     crossBad.length = badBefore;
   });
@@ -566,11 +567,11 @@ describe("膨胀 / 收缩：mesh.shrink_fatten 进自由建模的乱走", () => 
     const KEY = "mesh.shrink_fatten", badBefore = crossBad.length, seen0 = crossSeen[KEY] ?? 0;
     shrinkOn = true;
     try {
-      const r = walkDocument({ make: userMaker(false, []), seeds: [61, 62, 63], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: (d, rnd) => meshCall(d, rnd, rnd() < 0.3 ? KEY : undefined), opening: userOpening(false) });
-      eq(r.steps, 450, "3 × 150");
+      const r = walkDocument({ make: userMaker(false, []), seeds: walkSeeds([61, 62, 63], 1), steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(40).fill(CROSSCHECK)], calls: (d, rnd) => meshCall(d, rnd, rnd() < 0.3 ? KEY : undefined), opening: userOpening(false) });
+      eq(r.steps, walkSeeds([61, 62, 63], 1).length * 150, "每组 150 下都走完");
     } finally { shrinkOn = false; }
     eq(crossBad.slice(badBefore, badBefore + 5).join("\n"), "", `膨胀 / 收缩和内存版不一样（一共 ${crossBad.length - badBefore} 处）`);
-    assert((crossSeen[KEY] ?? 0) - seen0 >= 10, `膨胀 / 收缩真比过：${(crossSeen[KEY] ?? 0) - seen0}`);
+    covered((crossSeen[KEY] ?? 0) - seen0 >= 10, `膨胀 / 收缩真比过：${(crossSeen[KEY] ?? 0) - seen0}`);
     crossBad.length = badBefore;
   });
 });
@@ -580,14 +581,14 @@ describe("膨胀 / 收缩：mesh.shrink_fatten 进自由建模的乱走", () => 
 describe("绘制工单第 5 刀：uv.* 进公共随机走", () => {
   it("6 组 × 150 下全绿；铺、取整都真做成过，没有密度、乱写的都被拒过", () => {
     const make = (extra: readonly Registration[]): Document => userMaker(false, [], true)([...extra, MODIFIERS_REGISTRATION as Registration]);
-    const r = walkDocument({ make, seeds: [91, 92, 93, 94, 95, 96], steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(14).fill(UV_ACTION)], calls: meshCall, opening: userOpening(false) });
-    eq(r.steps, 900, "6 × 150");
-    for (const k of ["auto_uv.unwrap_pack", "uv.snap"]) assert((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
-    for (const k of ["uv.unwrap", "uv.pack", "uv.unwrap_pack", "auto_uv.pack"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真做成过：${J(UV_SEEN)}`);   // 第 15 刀：这两条走得少（只给没有 uv 的面、要有条目），做成过就够
+    const r = walkDocument({ make, seeds: walkSeeds([91, 92, 93, 94, 95, 96], 1), steps: 150, actions: [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(14).fill(UV_ACTION)], calls: meshCall, opening: userOpening(false) });
+    eq(r.steps, walkSeeds([91, 92, 93, 94, 95, 96], 1).length * 150, "每组 150 下都走完");
+    for (const k of ["auto_uv.unwrap_pack", "uv.snap"]) covered((UV_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(UV_SEEN)}`);
+    for (const k of ["uv.unwrap", "uv.pack", "uv.unwrap_pack", "auto_uv.pack"]) covered((UV_SEEN[k] ?? 0) >= 1, `${k} 真做成过：${J(UV_SEEN)}`);   // 第 15 刀：这两条走得少（只给没有 uv 的面、要有条目），做成过就够
     // 绘制工单第 29 刀：auto_uv.receive 要有条目、密度、点名的面有 uv 才做成，乱走里难得凑齐，只要求走到过（做成和被拒都算）；做成的情况在 test/paint-29-receive-repack.test.ts
-    assert(Object.keys(UV_SEEN).some((k) => k.startsWith("auto_uv.receive")), `auto_uv.receive 走到过：${J(UV_SEEN)}`);
-    for (const k of ["auto_uv.unwrap_pack:uvPolicyNotAssigned", "auto_uv.unwrap_pack:uvPolicyManual", "auto_uv.unwrap_pack:noDensity", "auto_uv.unwrap_pack:faceNotFound"]) assert((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
-    assert(Object.keys(UV_SEEN).some((k) => /^uv\.(unwrap|pack|unwrap_pack):uvColumnNotRight$/.test(k)), `UV 系统的原子拒过不在的列：${J(UV_SEEN)}`);   // 第 26 刀：列对不对是原子把的关
+    covered(Object.keys(UV_SEEN).some((k) => k.startsWith("auto_uv.receive")), `auto_uv.receive 走到过：${J(UV_SEEN)}`);
+    for (const k of ["auto_uv.unwrap_pack:uvPolicyNotAssigned", "auto_uv.unwrap_pack:uvPolicyManual", "auto_uv.unwrap_pack:noDensity", "auto_uv.unwrap_pack:faceNotFound"]) covered((UV_SEEN[k] ?? 0) >= 1, `${k} 真被拒过：${J(UV_SEEN)}`);
+    covered(Object.keys(UV_SEEN).some((k) => /^uv\.(unwrap|pack|unwrap_pack):uvColumnNotRight$/.test(k)), `UV 系统的原子拒过不在的列：${J(UV_SEEN)}`);   // 第 26 刀：列对不对是原子把的关
     console.log(`    uv.* 走到的：${J(UV_SEEN)}`);
   });
 });

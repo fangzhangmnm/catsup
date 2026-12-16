@@ -5,6 +5,7 @@
 // 写进去了的只许是下面 ALLOWED 那几种——元婴自己的定义本来就收、API 比它严的（元婴的引用 = 值是字符串的 ref，不要求是 GUID 的样子；部件的身份 = 非空的字符串；表的说明可以是空的）。
 // 第一次跑查出来、当时补在元婴里的五处：字节不是 0 到 255 的整数（setBlob / setBlobRange）；摆的不是引用、覆盖不是字典、覆盖里夹着数的数组（document.part.add）；
 //   摆的不是字符串（document.part.set_asset）；property 的名字不是字符串（document.part.set_property / revertProperty）。
+import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { DOCUMENT_MODEL_API, compileParams, type ApiCommandSpec, type ApiModule, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
@@ -85,11 +86,11 @@ function attack(seed: number, rounds: number) {
 describe("红线：样子不对的参数直接打元婴（文件模型 API 的每一条）", () => {
   it("4 组种子 × 40 轮：抛了 = 一格没变；没有一条把样子不对的东西写进去（元婴自己收、API 比它严的那三种除外）；规矩都过", () => {
     let tried = 0, threw = 0, said = 0;
-    for (const seed of [7, 11, 23, 101]) {
+    for (const seed of walkSeeds([7, 11, 23, 101], 1)) {
       const r = attack(seed, 40);
       eq(r.bad.slice(0, 5).join("\n"), "", `种子 ${seed}`);
       tried += r.tried; threw += r.threw; said += r.said;
     }
-    assert(tried > 3000 && threw > 1000 && said > 100, `真打过：${tried} 次，抛 ${threw}，说了一句 ${said}`);
+    covered(tried > 3000 && threw > 1000 && said > 100, `真打过：${tried} 次，抛 ${threw}，说了一句 ${said}`);
   });
 });

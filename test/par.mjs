@@ -3,6 +3,7 @@
 //   node test/par.mjs                          全套（npm test）：登记处 test/run.mjs 里的全部 + 红线守卫 + 画画内核那一套，一起并行
 //   node test/par.mjs --changed [--since=提交]   只跑被改到的（npm run test:changed）；默认从和 main 分叉的地方算，加上没提交的、没跟踪的
 //   node test/par.mjs --files=a.test.ts,b.test.ts   点名
+//   node test/par.mjs --full                   完整的随机乱走：只跑 WALKS 那几份，全部种子；最低优先级、全机同时只许一份；给后台用（2026-12-16，Claude Opus 5.5）
 //   --old                                      停用了（大刀第三十三刀：老程序在这条分支上不编译）；只打一句说明
 //   --jobs=N（默认 min(8, 核数 − 2)）  --dry（只打选中了哪些，不跑）  --verbose（每条都打）  --times（打最慢的 15 个）  --no-retry
 //
@@ -19,6 +20,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(H
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join("/");
 const args = process.argv.slice(2), flag = (n) => args.includes(`--${n}`), opt = (n) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const JOBS = Number(opt("jobs")) || Math.max(1, Math.min(8, os.cpus().length - 2));
+/** 随机乱走：平时只走前几组种子，--full 走全部（test/walk-share.ts）。 */
+export const WALKS = ["freeform-walk.test.ts", "document-walk.test.ts", "document-model-bad-args.test.ts", "index-walk.test.ts", "column-sums-walk.test.ts", "freeform-atoms.test.ts"];
+const FULL = flag("full"), FILE_LIMIT = FULL ? 1800000 : 180000;   // 一份文件最多跑多久：完整的乱走在忙机器上要好几分钟
 const VERBOSE = flag("verbose"), DRY = flag("dry");
 const red = (s) => `\x1b[31m${s}\x1b[0m`, green = (s) => `\x1b[32m${s}\x1b[0m`, yellow = (s) => `\x1b[33m${s}\x1b[0m`, dim = (s) => `\x1b[90m${s}\x1b[0m`;
 
@@ -133,9 +137,11 @@ export function suggestProbes(changed) {
 }
 
 // ---------- 跑 ----------
+const FULL_LOCK = path.join(os.tmpdir(), "catsup-test-full.lock");
 const TIMES = path.join(ROOT, "node_modules", ".cache", "catsup-test-times.json");
 const loadTimes = () => { try { return JSON.parse(fs.readFileSync(TIMES, "utf8")); } catch { return {}; } };
 function saveTimes(results) {
+  if (FULL) return;   // 完整的乱走的耗时不进平时派活用的那张表
   const t = loadTimes();
   for (const [f, r] of results) if (!r.crashed) t[f] = Math.round(r.importMs + r.runMs);
   try { fs.mkdirSync(path.dirname(TIMES), { recursive: true }); fs.writeFileSync(TIMES, JSON.stringify(t, null, 1)); } catch { /* 缓存写不了不要紧 */ }
@@ -167,7 +173,7 @@ function runFiles(files, jobs) {
         cur = queue.shift() ?? null;
         if (!cur) { w.kill(); return; }
         clearTimeout(timer);
-        timer = setTimeout(() => { results.set(cur, { pass: 0, fail: 1, todo: 0, failed: [`${cur} 三分钟没跑完，工人杀掉了`], out: [], importMs: 0, runMs: 180000, crashed: true }); cur = null; w.kill(); }, 180000);
+        timer = setTimeout(() => { results.set(cur, { pass: 0, fail: 1, todo: 0, failed: [`${cur} ${FILE_LIMIT / 60000} 分钟没跑完，工人杀掉了`], out: [], importMs: 0, runMs: FILE_LIMIT, crashed: true }); cur = null; w.kill(); }, FILE_LIMIT);
         w.send({ file: `./${cur}` });
       };
       w.on("message", (m) => {
@@ -190,7 +196,14 @@ async function main() {
   const t0 = performance.now();
   if (unregistered().length) { console.error(red(`✗ 测试文件没登记进 test/run.mjs 或 test/run-old.mjs（不会跑）：${unregistered().join("、")}`)); process.exit(1); }
   let files, extras, header = "";
-  if (opt("files")) {
+  if (FULL) {   // 全机同时只许一份：锁 = 一个写着进程号的文件；那个进程不在了 = 锁作废
+    const held = (() => { try { const p = Number(fs.readFileSync(FULL_LOCK, "utf8")); process.kill(p, 0); return p; } catch { return 0; } })();
+    if (held) { console.log(`完整的乱走已经有一份在跑（进程 ${held}），这次没跑。`); process.exitCode = 3; return; }
+    fs.writeFileSync(FULL_LOCK, String(process.pid)); process.on("exit", () => fs.rmSync(FULL_LOCK, { force: true }));
+    process.env.WALK_FULL = "1"; os.setPriority(19);   // 子进程跟着
+  }
+  if (FULL) { files = [...WALKS]; extras = []; header = "完整的随机乱走"; }
+  else if (opt("files")) {
     files = opt("files").split(",").map((s) => s.replace(/^test\//, "").trim()).filter(Boolean);
     const bad = files.filter((f) => !REGISTRY.includes(f) && !OLD_REGISTRY.includes(f));
     if (bad.length) { console.error(red(`✗ 不在登记处：${bad.join("、")}`)); process.exit(1); }

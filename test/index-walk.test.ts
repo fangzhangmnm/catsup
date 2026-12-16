@@ -2,6 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十四刀第 4 段）。只经 document 的口（+ 两个测试工具箱）。
 // 每一下底座照旧查（照片 / 没手势开着时 checkRules() 是空的 / 撤到头重做到底）；这里再查三样：拒了之后表的样子和之前一样、
 // 笨办法（不经规矩）从头数每个行号格都指着活着的行、行号命令真的落定过也真的被规矩 index 拒过。
+import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document, type Registration } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -22,13 +23,13 @@ function maker(extra: readonly Registration[]): Document {
 describe("第二十四刀第 3 节：行号进公共随机走", () => {
   it("12 组 × 150 下：底座全绿；拒了之后样子不变；笨办法查不出死号；行号命令落定过、也被 index 拒过", () => {
     const { actions, stats } = indexActions();
-    const r = walkDocument({ make: (x) => maker([...x, columnSums()]), seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], steps: 150, actions, calls: indexCall });
-    eq(r.steps, 1800, "12 × 150");
+    const r = walkDocument({ make: (x) => maker([...x, columnSums()]), seeds: walkSeeds([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 3), steps: 150, actions, calls: indexCall });
+    eq(r.steps, walkSeeds([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 3).length * 150, "每组 150 下都走完");
     eq(J(stats.changedAfterRefusal.slice(0, 3)), "[]", "拒了之后样子和之前一样");
     eq(J(stats.deadCells.slice(0, 3)), "[]", "笨办法从头数：每个行号格都指着活着的行");
-    assert((r.done.testIdx ?? 0) > 270, `行号动作做得够（上岸表第 99 件之后随机的先后变了，约 299）：${J(r.done)}`);
-    assert(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
-    assert(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 document.asset.add_attribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
+    covered((r.done.testIdx ?? 0) > 270, `行号动作做得够（上岸表第 99 件之后随机的先后变了，约 299）：${J(r.done)}`);
+    covered(stats.committedWithIndex > 30, `带行号命令的手势落定过：${J(stats)}`);
+    covered(stats.refusedByIndex > 15, `被规矩 index 拒过（第三十刀换成 document.asset.add_attribute 后，乱写的一部分在命令那一层就被拒，约 29 次）：${J(stats)}`);
   });
   it("上岸表第 95 件：改拓扑不用先进什么态（「不在编辑态不能改拓扑」的闸退役了）；行号反查被问到就建、说放就放、放了再改照样对", () => {
     const d = maker([columnSums()]), G = gid(1);

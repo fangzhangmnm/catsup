@@ -1,6 +1,7 @@
 // test/document-walk.test.ts —— 大刀第二十二刀测试第 3、4、5 条：公共的对拍底座（test/document-walk-kit.ts）和开发检查。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十二刀」第 3、5 节和「补」第 5 件。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。只经 document 的口；测试自己登记一张表（照账补），故意写错一处看抓不抓得到。
+import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { TestTable } from "./derived-kit.ts";
@@ -61,49 +62,49 @@ describe("第二十二刀测试第 3 条：对拍抓得到错，红的时候点�
 
 describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 × 150 下全绿", () => {
   it("每一下照片都一样、规矩查出来是空的、撤到头重做到底都对；乱写的命令真的抛过", () => {
-    const r = walkDocument({ make: (x) => maker(x), seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], steps: 150 });
-    eq(r.steps, 1500, "10 × 150");
+    const r = walkDocument({ make: (x) => maker(x), seeds: walkSeeds([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3), steps: 150 });
+    eq(r.steps, walkSeeds([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3).length * 150, "每组 150 下都走完");
     // 第五十二刀：根那样东西被删、又回来（撤销 / 重做）真走到过——每一下的对账里根那一行的 id 一直不变
-    assert((r.done.instanceRootGone ?? 0) > 0 && (r.done.instanceRootBack ?? 0) > 0, `根没了又回来走到过：${J(r.done)}`);
-    assert(r.threw > 50, `乱写的有抛的：${r.threw}`);
+    covered((r.done.instanceRootGone ?? 0) > 0 && (r.done.instanceRootBack ?? 0) > 0, `根没了又回来走到过：${J(r.done)}`);
+    covered(r.threw > 50, `乱写的有抛的：${r.threw}`);
     for (const k of ["beginGesture", "appendCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "runGesture", "undo", "redo", "saveAndConfirm"])
-      assert((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);
+      covered((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);
     // 第五十刀：换参数重做上一步三条路都走过（跑出来没变 / 中间抛了 / 顶替）
-    for (const k of ["nothing", "threw", "replaced", "redoEndBusy"] as const) assert(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
+    for (const k of ["nothing", "threw", "replaced", "redoEndBusy"] as const) covered(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
   });
 });
 
 describe("换主人、世界里不动（part.set_parent，2026-12-06）经 APIRegistry 进公共随机走", () => {
   it("8 组 × 150 下全绿；真做成过，也说过「做不了」", () => {
-    const r = walkDocument({ make: (x) => maker(x), seeds: [61, 62, 63, 64, 65, 66, 67, 68], steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 6 }, () => SET_PARENT_ACTION)] });
-    eq(r.steps, 1200, "8 × 150");
-    assert((SET_PARENT_SEEN.done ?? 0) > 0, `part.set_parent 做成过：${J(SET_PARENT_SEEN)}`);
-    for (const code of ["wouldLoop", "cannotKeepPlace"]) assert((SET_PARENT_SEEN[code] ?? 0) > 0, `part.set_parent 说过 ${code}：${J(SET_PARENT_SEEN)}`);
+    const r = walkDocument({ make: (x) => maker(x), seeds: walkSeeds([61, 62, 63, 64, 65, 66, 67, 68], 2), steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 6 }, () => SET_PARENT_ACTION)] });
+    eq(r.steps, walkSeeds([1, 2, 3, 4, 5, 6, 7, 8], 2).length * 150, "每组 150 下都走完");
+    covered((SET_PARENT_SEEN.done ?? 0) > 0, `part.set_parent 做成过：${J(SET_PARENT_SEEN)}`);
+    for (const code of ["wouldLoop", "cannotKeepPlace"]) covered((SET_PARENT_SEEN[code] ?? 0) > 0, `part.set_parent 说过 ${code}：${J(SET_PARENT_SEEN)}`);
     console.log(`    part.set_parent 走到的：${J(SET_PARENT_SEEN)}`);
   });
 });
 
 describe("把摆放写成给的数（part.set_transform，2026-12-07）经 APIRegistry 进公共随机走", () => {
   it("8 组 × 150 下全绿；真做成过，也说过「做不了」", () => {
-    const r = walkDocument({ make: (x) => maker(x), seeds: [71, 72, 73, 74, 75, 76, 77, 78], steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 6 }, () => SET_PLACEMENT_ACTION)] });
-    eq(r.steps, 1200, "8 × 150");
-    assert((SET_PLACEMENT_SEEN.done ?? 0) > 0, `part.set_transform 做成过：${J(SET_PLACEMENT_SEEN)}`);
-    for (const code of ["badArgs", "partNotInOwner"]) assert((SET_PLACEMENT_SEEN[code] ?? 0) > 0, `part.set_transform 说过 ${code}：${J(SET_PLACEMENT_SEEN)}`);
+    const r = walkDocument({ make: (x) => maker(x), seeds: walkSeeds([71, 72, 73, 74, 75, 76, 77, 78], 2), steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 6 }, () => SET_PLACEMENT_ACTION)] });
+    eq(r.steps, walkSeeds([1, 2, 3, 4, 5, 6, 7, 8], 2).length * 150, "每组 150 下都走完");
+    covered((SET_PLACEMENT_SEEN.done ?? 0) > 0, `part.set_transform 做成过：${J(SET_PLACEMENT_SEEN)}`);
+    for (const code of ["badArgs", "partNotInOwner"]) covered((SET_PLACEMENT_SEEN[code] ?? 0) > 0, `part.set_transform 说过 ${code}：${J(SET_PLACEMENT_SEEN)}`);
     console.log(`    part.set_transform 走到的：${J(SET_PLACEMENT_SEEN)}`);
   });
 });
 
 describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegistry 进公共随机走", () => {
   it("8 组 × 200 下全绿；每条都真做成过，也都被拒过", () => {
-    const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 200, actions: Array.from({ length: 12 }, () => PART_ENGINE_ACTION) });   // 12 份（原来 6 份；合并进这一个加进来之后，份额小了抽不全每条的成和拒，2026-12-06）
-    eq(r.steps, 1600, "8 × 200");
+    const r = walkDocument({ make: (x) => maker(x), seeds: walkSeeds([21, 22, 23, 24, 25, 26, 27, 28], 2), steps: 200, actions: Array.from({ length: 12 }, () => PART_ENGINE_ACTION) });   // 12 份（原来 6 份；合并进这一个加进来之后，份额小了抽不全每条的成和拒，2026-12-06）
+    eq(r.steps, walkSeeds([21, 22, 23, 24, 25, 26, 27, 28], 2).length * 200, "每组 200 下都走完");
     for (const n of ["part.transform", "part.duplicate", "part.create_parent", "part.make_unique", "part.add_child", "part.set_origin", "part.explode", "part.join", "part.reset_origin", "part.apply_scale"]) {   // 后两条：2026-12-06   // part.join：合并进这一个（2026-12-06）；part.explode：第 10 刀   // part.add_child：第 7 刀；part.set_origin：第 8 刀（2026-12-06）
-      assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
-      assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
+      covered((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
+      covered(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
     }
     // 第 9 刀（2026-12-06）：带 dest 的也真做成过、也被拒过（折不成、会摆出圈）
-    assert((PART_ENGINE_SEEN["part.duplicate+dest"] ?? 0) > 0, `part.duplicate 带 dest 做成过：${J(PART_ENGINE_SEEN)}`);
-    assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith("part.duplicate+dest:")), `part.duplicate 带 dest 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
+    covered((PART_ENGINE_SEEN["part.duplicate+dest"] ?? 0) > 0, `part.duplicate 带 dest 做成过：${J(PART_ENGINE_SEEN)}`);
+    covered(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith("part.duplicate+dest:")), `part.duplicate 带 dest 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
     console.log(`    part.* 走到的：${J(PART_ENGINE_SEEN)}`);
   });
 });
@@ -111,13 +112,13 @@ describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegist
 describe("部件引擎工单第 5 刀：selection-broadcasting 的四条指令经 APIRegistry 进公共随机走", () => {
   it("8 组 × 150 下全绿；四条都真做成过，也都说过「做不了」", () => {
     const A = SELECTION_ACTION;
-    const r = walkDocument({ make: (x) => maker(x), seeds: [31, 32, 33, 34, 35, 36, 37, 38], steps: 150, actions: [A, A, A, A, A, A, A, A, A, A, A, A] });   // 第 10 刀：六条了，A 从 8 份加到 12 份
-    eq(r.steps, 1200, "8 × 150");
+    const r = walkDocument({ make: (x) => maker(x), seeds: walkSeeds([31, 32, 33, 34, 35, 36, 37, 38], 2), steps: 150, actions: [A, A, A, A, A, A, A, A, A, A, A, A] });   // 第 10 刀：六条了，A 从 8 份加到 12 份
+    eq(r.steps, walkSeeds([1, 2, 3, 4, 5, 6, 7, 8], 2).length * 150, "每组 150 下都走完");
     for (const n of ["selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.create_parent", "selection.explode"]) {   // 后两条：第 10 刀
-      assert((SELECTION_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(SELECTION_SEEN)}`);
-      assert(Object.keys(SELECTION_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过话：${J(SELECTION_SEEN)}`);
+      covered((SELECTION_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(SELECTION_SEEN)}`);
+      covered(Object.keys(SELECTION_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过话：${J(SELECTION_SEEN)}`);
     }
-    assert((SELECTION_SEEN["selection.duplicate+dest"] ?? 0) + (SELECTION_SEEN["selection.duplicate+dest:childNotNeeded"] ?? 0) > 0, `selection.duplicate 带 dest 做成过（第 9 刀；做成了又说了一句「给的子物体的 GUID 没用上」的也算）：${J(SELECTION_SEEN)}`);
+    covered((SELECTION_SEEN["selection.duplicate+dest"] ?? 0) + (SELECTION_SEEN["selection.duplicate+dest:childNotNeeded"] ?? 0) > 0, `selection.duplicate 带 dest 做成过（第 9 刀；做成了又说了一句「给的子物体的 GUID 没用上」的也算）：${J(SELECTION_SEEN)}`);
     console.log(`    selection.* 走到的：${J(SELECTION_SEEN)}`);
   });
 });
