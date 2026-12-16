@@ -1,4 +1,4 @@
-// scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱（修改器「按角度平滑」30°；平滑工单第 3 刀之前是 default_smooth_mode），拖进页面，
+// scripts/probe-screen-preview.mts —— 屏幕效果的预览场景：带贴图的方块 + 侧面软边、顶盖硬边的圆柱 + 一个没画过的小圆柱（露出画风自己的表面；修改器「按角度平滑」30°；平滑工单第 3 刀之前是 default_smooth_mode），拖进页面，
 //   切到绘制模式（编辑用的线关着），按给的画风一张一张拍。created 2026-12-14 by Claude Opus 5.5（模型照 scripts/probe-paint-49-shot.mts 抄）。
 //   MODEL=<文件> 换成现成的模型；用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[#模拟屏幕名][@full][=文件名] ...（#模拟屏幕名 = 选了画风之后再换一台模拟屏幕；@full = 打开全屏；环境变量 FREEFORM=1 = 留在自由建模，看编辑叠加层；LINE_EDGES=<画哪些边的一档> = 换那一格）
 // 下面是 probe-paint-49 原来的头：
@@ -27,11 +27,11 @@ import { POINT_POSITION_UNIT, unitEntry } from "../src/utilities/units/index.ts"
 installDomParserShim();
 
 const out = process.argv[2];
-if (!out) throw new Error("用法：node scripts/probe-paint-display.mts <输出文件夹>");
+if (!out) throw new Error("用法：node scripts/probe-screen-preview.mts <输出文件夹> <画风名>[#模拟屏幕名][@full][=文件名] ...");
 const ROOT = "00000000-0000-4000-8000-000000000001", SCENE = "00000000-0000-4000-8000-000000000002", IMAGE = "00000000-0000-4000-8000-000000000003";
 const S = 64, OPTS = { wroteWith: "catsup paint-display probe", warn: (m: string) => console.warn(m) };
 
-/** 四个色块（红、绿、蓝、黄），每块里一格一格深浅相间；一条斜带全透明（露出面自己的灰）。 */
+/** 四个色块（红、绿、蓝、黄），每块里一格一格深浅相间；一条斜带全透明（画没有背景，所以这条带是洞，方块和圆柱在这里是切开的；绘制工单第 61 刀）。 */
 function pixels(): Uint8ClampedArray {
   const p = new Uint8ClampedArray(S * S * 4), base = [[220, 60, 50], [60, 180, 80], [60, 100, 220], [235, 200, 60]];
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -61,9 +61,12 @@ async function packageOf(): Promise<Uint8Array> {
   const r = d.reader, corner = r.table(ROOT, "corner")!, cp = corner.column("point"), pos = r.table(ROOT, "point")!.column("position"), per = unitEntry(POINT_POSITION_UNIT)!.perSI, values: number[] = [];
   for (let c = 0; c < corner.end; c++) { const p = 3 * cp[c], x = pos[p] / per, y = pos[p + 1] / per, z = pos[p + 2] / per; values.push(32 + 24 * x + 10 * z, 32 + 24 * y + 10 * z); }
   d.runGesture([
-    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet" } }, values } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet" } }, values } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
+  // 没画过的小圆柱：UV 那一列之后才加，新的角照 grown: "nan" 填 = 在图上没有位置 = 露出画风自己的表面（颜色、金属、粗糙）。2026-12-16 加（屏幕和画风工单第 67 件）：
+  //   透明的斜带从绘制工单第 61 刀起是洞，不露底色了；没有这一个，写实、白模、铸铜、铸铁、钢铁几片拍出来几乎一样，表面改坏了对图也看不出来。
+  d.runGesture([{ name: "mesh.add_primitive", args: { asset: ROOT, kind: "cylinder", frame: { o: [0.1, -0.9, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.6, 0.6, 0.7], segments: 24 } }], { label: "unpainted" });
   return packageBytes(file.copy(), streamZipCodec);
 }
 
