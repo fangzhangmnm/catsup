@@ -8,14 +8,21 @@
 // 取真点周围最近的四格，有一格说不挡就算露：真点正落在轮廓上时，四格里总有一格是自己的面或者空的。
 // 余量只有两样有出处的误差：单精度（1e-6），和显卡把顶点吸到亚像素格子上（SUBPIXEL_BITS，一般 1/256 像素）带来的「坡度 × 那么多像素」——小红帽全身镜头里不到 0.1 毫米。
 //   不许拿它调「线够不够靠前」：放大到 1e-3 藏着的边就透出来了（2026-12-15 试过）。
-// 线不和深度缓冲比、也不写深度：谁盖谁看画的先后（LINE_ORDER：面、网格、坐标轴之后）。
+// 坐标轴、网格问同一张图，一样深 = 面赢（接口工单第 2 刀，2026-12-15 Claude Opus 5.5；user 12-15 定：贴着面时算挡，真的在面前面才画）。两样再各有一条：
+//   坐标轴（useAxisVisibility）：最近的四格全说在前面才算露——轴只比皮低一两毫米时，凹的折痕旁边那张面的平面延过来会比真的面远，有一格说露就算露的话会漏出来。真点那一格没有面 = 露，不问旁边的。
+//   网格（useGridVisibility）：它是一张面，片元的深度就是像素中心那一点的，和面的深度缓冲比的是同一个点 → 前后照旧问深度缓冲；这里只管「一样深」。真点正落在格子中心 = 只问那一格。
+// 线、坐标轴不和深度缓冲比，都不写深度：谁盖谁看画的先后：面（0）→ 网格（GRID_ORDER）→ 坐标轴（AXES_ORDER）→ 模型的线（LINE_ORDER）。
 // 被挡住的线（X 光）= 同一个判断反过来。
 // 每格 8 字节：深度贴图（24 位）+ 一个 32 位无符号整数（两个梯度各 16 位小数，packHalf2x16）。两样都是 WebGL2 一定能画的格式，不用问显卡支不支持（浮点贴图能不能画是可选的；v0.23.201 到 204 用过，每格 20 字节）。
 // 只有这一条路。没有那张图的时候（VR 还没接，要两只眼睛各画一张）= 当作没有面，线全露，不另走一套偏移。
 // 2026-12-15 同一天拆掉了以前的偏移（面按坡度后推、线往镜头拉）：新程序没有 VR 入口、iPad 画得了浮点贴图，没有人用（user：「是不是老算法可以摘了？免得误导？」）。
 import * as THREE from "three";
 
-/** 模型的线排在面（0）和像素画风的网格、坐标轴（0.5）之后。 */
+/** 地面网格：面（0）之后。 */
+export const GRID_ORDER = 0.4;
+/** 三色轴：网格之后（盖住和它重合的那条格线）、模型的线之前（边压过轴，user 2026-10-24）。 */
+export const AXES_ORDER = 0.5;
+/** 模型的线排在面、网格、坐标轴之后。 */
 export const LINE_ORDER = 0.6;
 /** 没有面（1 × 1，深度最远、梯度 0）：什么都不挡。 */
 const NO_DEPTH = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); NO_DEPTH.needsUpdate = true;
@@ -25,24 +32,30 @@ const SLOPE_SCALE = "4096.0";
 /** 几份线材质共用的 uniform。同一时刻只有一个引擎在画，每次画之前由 prepare / off 设好。 */
 const U = { uVisDepth: { value: NO_DEPTH as any }, uVisSlope: { value: NO_SLOPE as any }, uVisSnap: { value: 2 / 256 } };
 
-const VIS_FRAG = /* glsl */`
+/** 判断本身（lineVisibility()：不露 = discard）。着色器里要先算导数的（地面网格）自己拼、在导数之后叫：discard 之后再 dFdx 没有定义。别的用 lineVisibilityFragment。 */
+export const VIS_FRAG = /* glsl */`
 uniform highp sampler2D uVisDepth;    // 面的深度
 uniform highp usampler2D uVisSlope;   // 深度往右、往上一格变多少（packHalf2x16，乘过 SLOPE_SCALE）
 uniform float uVisSnap;     // 显卡把顶点吸到多细的格子上（像素；两头各吸一次 = 乘 2）
 uniform float uVisHidden;   // 1 = 画被挡住的那些（X 光）
+uniform float uVisFacesWin;   // 1 = 一样深算面赢（坐标轴、网格）
+uniform float uVisAll;        // 1 = 最近的几格全说露才露（坐标轴）；0 = 有一格说露就露
 varying highp vec4 vTrue;   // 线上的真点（裁剪空间；粗线 = 中心线上的点）
 void lineVisibility() {
   highp vec3 t = vTrue.xyz / vTrue.w * 0.5 + 0.5;
   ivec2 size = textureSize(uVisDepth, 0);
   highp vec2 s = t.xy * vec2(size);
   ivec2 c = ivec2(floor(s - 0.5));
-  bool seen = false;
-  for (int i = 0; i < 4; i++) {
-    ivec2 q = clamp(c + ivec2(i & 1, i >> 1), ivec2(0), size - 1);
+  bool facesWin = uVisFacesWin > 0.5, all = uVisAll > 0.5, seen = all;
+  if (!all || texelFetch(uVisDepth, clamp(ivec2(floor(s)), ivec2(0), size - 1), 0).r < 1.0) for (int i = 0; i < 4; i++) {
+    ivec2 cell = c + ivec2(i & 1, i >> 1), q = clamp(cell, ivec2(0), size - 1);
+    highp vec2 away = abs(s - (vec2(cell) + 0.5));
+    if (facesWin && max(away.x, away.y) > 0.99) continue;   // 真点在别的格子的正中心：这一格的权重是 0
     highp float z = texelFetch(uVisDepth, q, 0).r;   // 没有面 = 1
     highp vec2 g = unpackHalf2x16(texelFetch(uVisSlope, q, 0).r) / ${SLOPE_SCALE};
-    highp float at = z + dot(g, s - (vec2(q) + 0.5));
-    if (z >= 1.0 || t.z <= at + 1e-6 + uVisSnap * length(g)) { seen = true; break; }   // 一样深 = 线赢
+    highp float at = z + dot(g, s - (vec2(q) + 0.5)), slack = 1e-6 + uVisSnap * length(g);
+    bool front = z >= 1.0 || (facesWin ? t.z < at - slack : t.z <= at + slack);   // 一样深：线赢；坐标轴、网格 = 面赢
+    if (front != all) { seen = front; break; }
   }
   if (seen == (uVisHidden > 0.5)) discard;
 }
@@ -61,10 +74,14 @@ export function lineVisibilityThickVertex(src: string): string {
 }
 /** 一份线材质挂上判断：uniform + 画的时候不和深度缓冲比、不写深度。hidden = 画被挡住的那些。着色器的源由调用的人接（上面两个函数）。 */
 export function useLineVisibility(m: any, hidden = false): any {
-  m.uniforms.uVisDepth = U.uVisDepth; m.uniforms.uVisSlope = U.uVisSlope; m.uniforms.uVisSnap = U.uVisSnap; m.uniforms.uVisHidden = { value: hidden ? 1 : 0 };
+  m.uniforms.uVisDepth = U.uVisDepth; m.uniforms.uVisSlope = U.uVisSlope; m.uniforms.uVisSnap = U.uVisSnap; m.uniforms.uVisHidden = { value: hidden ? 1 : 0 }; m.uniforms.uVisFacesWin = { value: 0 }; m.uniforms.uVisAll = { value: 0 };
   m.depthFunc = THREE.AlwaysDepth; m.depthWrite = false;
   return m;
 }
+/** 坐标轴：同一个判断，贴着面时算挡（文件头）。 */
+export function useAxisVisibility(m: any): any { useLineVisibility(m); m.uniforms.uVisFacesWin.value = 1; m.uniforms.uVisAll.value = 1; return m; }
+/** 地面网格：贴着面时算挡；前后照旧问深度缓冲（文件头）。 */
+export function useGridVisibility(m: any): any { useLineVisibility(m); m.uniforms.uVisFacesWin.value = 1; m.depthFunc = THREE.LessDepth; return m; }
 const PLANE_VS = /* glsl */`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const PLANE_FS = /* glsl */`
   layout(location = 0) out highp uint oSlope;

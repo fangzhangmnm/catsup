@@ -9,7 +9,7 @@
 // · 露不露由片元判（line-visibility.ts），线画在真的深度上。2026-10-30 到 12-15 之间线会沿视线往镜头挪（盖过线像素和面像素深度对不上的那半格），低分辨率下后面的线会透出来，拆了。
 import * as THREE from "three";
 import type { Recipe } from "../../recipe/index.ts";
-import { lineVisibilityFragment, useLineVisibility } from "./line-visibility.ts";
+import { lineVisibilityFragment, useAxisVisibility, useLineVisibility } from "./line-visibility.ts";
 
 export const CONTOUR_LINE_VERTEX = /* glsl */ `
 #include <common>
@@ -68,11 +68,11 @@ export function contourLineMaterial(o: ContourLineOpts = {}): any {
   Object.defineProperty(m, "opacity", { get: () => uniforms.opacity.value, set: (v: number) => { uniforms.opacity.value = v; }, configurable: true });
   return m;
 }
-/** 叠加层的 1 像素线（没有轮廓属性）：照 basic 画，露不露同一个判断。 */
-export function plainLineMaterial(o: { vertexColors?: boolean; hidden?: boolean } = {}): any {
+/** 叠加层、坐标轴的 1 像素线（没有轮廓属性）：照 basic 画，露不露同一个判断。axis = 坐标轴（贴着面时算挡）。 */
+export function plainLineMaterial(o: { vertexColors?: boolean; hidden?: boolean; axis?: boolean } = {}): any {
   const uniforms = THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms);
   const m = new THREE.ShaderMaterial({ uniforms, vertexShader: PLAIN_VERTEX, fragmentShader: LINE_FRAGMENT, vertexColors: !!o.vertexColors, depthFunc: o.hidden ? THREE.GreaterDepth : THREE.LessEqualDepth, fog: true });
-  useLineVisibility(m, !!o.hidden);
+  if (o.axis) useAxisVisibility(m); else useLineVisibility(m, !!o.hidden);
   Object.defineProperty(m, "color", { get: () => uniforms.diffuse.value, configurable: true });
   Object.defineProperty(m, "opacity", { get: () => uniforms.opacity.value, set: (v: number) => { uniforms.opacity.value = v; }, configurable: true });
   return m;
