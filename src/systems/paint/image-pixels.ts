@@ -9,12 +9,14 @@
 //   · 它的字节是一张画（画的包装 Painting，格式 ora）——导入的原图（png、jpg）这一版不读；
 //   · 画摊开了。还收着 = 这一下就叫它摊开（异步），摊开好了记进账；摊开失败说一句（warn），不再试，直到这张图的字节被换过。
 // 谁叫摊开：显示问到的才摊开（没有人摆着的图不动）。以后画笔工具进工具时也叫（提案第 2.4 节的 readyImage），那是第 11 刀的事。
-// 账上记什么：显示问过的图里——文档里它的 JSON 或者字节被写过、它整个加了 / 没了、它摊开好了。可以多报，不许漏。
+// 账上记什么：显示问过的图里——文档里它的 JSON 或者字节被写过、它整个加了 / 没了、它摊开好了、开着的一笔盖在它上面的样子变了。可以多报，不许漏。
+//   最后一样不是文档里的写（伪图层不是真相）：听发布的第二栏（onVisibleChanges；绘制返工工单第 3 刀，2026-12-16 Claude Opus 5.5）。这里只拿它知道哪张图要重拿，盖着什么只问画要合成好的图。
 // 绘制工单第 14 刀（2026-12-10，Claude Fable 5.2）：画的显卡接口和渲染引擎共用一块显卡画面时（浏览器里），交的是合成好的那张图在显卡上的贴图（onGraphics），
 //   不读回、不交字节；不共用时（Node 里）照旧交字节。哪一种由画的包装答（pictureOnGraphics() 有没有），这个文件不解释那张贴图。
 // 这个文件不碰浏览器，不 import 用户态；认识的只有元婴读的面、画的包装、自己那两个 property。
-import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, DocumentChangeSubscription, Guid, VisibleChanges } from "../../document-model/asset-workpiece/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
+import { strokeVisibleChanges } from "./base/open-stroke.ts";
 import { IMAGE_ASSET_TYPE, COLOR_SETTINGS, isReadableColor, readColorSettings } from "./properties.ts";
 
 /** 一张图合成好的像素：sRGB、不预乘、行从上到下（color_settings 1.0.0 写的那三样）。rgba 是画的包装手上留着的那一份：下一次问之前有效，不许改。
@@ -33,11 +35,11 @@ export interface PaintImagePixels {
   /** 不再听文档。 */
   close(): void;
 }
-type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly blob?: boolean }): DocumentChangeSubscription };
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly blob?: boolean }): DocumentChangeSubscription; onVisibleChanges(fn: (c: VisibleChanges) => void): () => void };
 
 /** 一份文档的图的像素。warn = 摊开失败时往哪说（不许吞）。 */
 export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): PaintImagePixels {
-  if (!doc || !doc.reader || typeof doc.subscribeChanges !== "function") throw new Error("openPaintImagePixels: doc is the document (reader, subscribeChanges)");
+  if (!doc || !doc.reader || typeof doc.subscribeChanges !== "function" || typeof doc.onVisibleChanges !== "function") throw new Error("openPaintImagePixels: doc is the document (reader, subscribeChanges, onVisibleChanges)");
   if (typeof warn !== "function") throw new Error("openPaintImagePixels: warn is a function");
   const r = doc.reader, changes = doc.subscribeChanges({ json: true, blob: true });
   /** 显示问过的图。 */
@@ -47,6 +49,7 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
   const books = new Set<Set<Guid>>();
   let open = true;
   const mark = (g: Guid): void => { for (const b of books) b.add(g); };
+  const stopVisible = doc.onVisibleChanges((c) => { for (const s of strokeVisibleChanges(c.participants)) if (asked.has(s.image)) mark(s.image); });
   /** 把文档的账翻进自己的账：问过的图被写过、加了、没了。 */
   const follow = (): void => {
     const touched = changes.take();
@@ -77,7 +80,7 @@ export function openPaintImagePixels(doc: Src, warn: (msg: string) => void): Pai
       books.add(book);
       return { take: (): readonly Guid[] => { follow(); const out = [...book]; book.clear(); return out; }, close: (): void => { books.delete(book); } };
     },
-    close(): void { if (!open) return; open = false; changes.close(); books.clear(); asked.clear(); },
+    close(): void { if (!open) return; open = false; changes.close(); stopVisible(); books.clear(); asked.clear(); },
   });
 }
 

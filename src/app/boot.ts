@@ -389,6 +389,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
    *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
   const drawPart = (): UiPart => {
     const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.occurrences(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor(), ac = wb.appState.cursor();   // ac：换模式 = 重画（绘制模式里不画选区）   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+    const stopVisible = doc.onVisibleChanges((c) => { if (c.participants.size) dirty = true; });   // 发布的第二栏：看得见但不是真相的变了（开着的一笔；绘制返工工单第 3 刀）。真相那一栏走上面几本账
     return {
       sync() {
         // 现在在哪一层变了 = 交互交的那条路和上一次的不一样：视图那一格被写了，或者文档变了、存着的路走得通的那一段变了（撤销把所在的部件撤没了）
@@ -401,10 +402,10 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         const p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
         if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || w?.includes(`quant_curve@${scene}`) || readEditAids(wb, scene) !== ux.aids || k || t) dirty = true;
       },
-      close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); selMarksSub.close(); },
+      close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); stopVisible(); selMarksSub.close(); },
     };
   };
-  /** 图的像素变了（文档里写过的另有上面那一条；这里管的是不经文档的那一种：收着的画摊开好了）= 重画。 */
+  /** 图的像素变了（文档里写过的另有上面那一条；这里管的是不经文档的那一种：收着的画摊开好了、开着的一笔盖着的变了）= 重画。 */
   const imagesPart = (): UiPart => {
     const ic = images.subscribe();
     return { sync() { if (ic.take().length) dirty = true; }, close() { ic.close(); } };

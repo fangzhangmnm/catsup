@@ -1,9 +1,9 @@
 // src/user-space/tools/paint/brush.ts —— 绘制模式的画笔、橡皮、吸管（绘制工单第 25 刀 = 第一期毕业）。
 // created 2026-12-13 by Claude Opus 5.5。摆法 user 12-13 定 = ai-docs/talks/20261213-paint-knife25-layout.md；工具的种类和前提 = 工单第四节「第 25 刀」。
 //
-// 画笔、橡皮 = ②c 无需选区的直接指令式模式工具（每一下都归这把工具；不看、不改选区）。一笔 = 累加的手势（ToolGesture.append，第 23 刀）：
-//   屏幕上的点进一笔的手感（绘制系统 openStrokeFeel：平滑、间距、压感、渐细），交出的笔尖照「新定型的留下、还会变的尾巴下一帧重交」追加成 paint.stroke。
-//   抬笔 = lift 里收笔（平滑收尾、收笔渐细），底座接着重算最后一帧，交出剩下的全部笔尖，再落定。Esc = 整笔取消。
+// 画笔、橡皮 = ②c 无需选区的直接指令式模式工具（每一下都归这把工具；不看、不改选区）。一笔 = 手势里开着的一样东西（ToolGesture.leavesOpen；绘制返工工单第 3 刀，2026-12-16 Claude Opus 5.5）：
+//   屏幕上的点进一笔的手感（绘制系统 openStrokeFeel：平滑、间距、压感、渐细），每一帧一条 paint.stroke，写明「后面还有」：新定型的笔尖 = tips，还会变的 = tail（下一条来的时候整个换掉）。不回到记号。
+//   抬笔 = 收尾（finish）：平滑收尾、收笔渐细，剩下的全部笔尖一条交完，这一条不写「后面还有」= 落进图层。Esc = 整笔取消。
 // 屏幕上的线怎么落到表面上（placer）：每个点打一条射线（这一层的定义自己的坐标），问最后那一份表面上的落点（ctx.surfaceHit）；没打中 = 这一点和前一点之间断开。
 //   路的单位（一个 texel 在空间里多长）= 1 / 这个 UV map 的 uv_policy 里记着的密度。
 // 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= texel。
@@ -168,23 +168,21 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
     },
   };
   const feel = openStrokeFeel({ preset: kernelPresetOf(row, hardness) as unknown as KernelBrushPreset, size, placer, first: sampleOf(at) });
-  let lastAdded: PointerSample = at, finished = false;
-  const strokeOf = (tips: Float64Array): ApiCall => {
-    if (opacity < 1) for (let i = 4; i < tips.length; i += TIP_STRIDE) tips[i] *= opacity;
-    return { name: "paint.stroke", args: { asset: layer, semantic: target, tips, brush, ...(paintLayer !== null ? { layer: paintLayer } : {}) } };
-  };
-  const feed = (s: PointerSample): void => { if (finished || s === lastAdded || (s.x === lastAdded.x && s.y === lastAdded.y)) return; feel.add(sampleOf(s)); lastAdded = s; };
+  let lastAdded: PointerSample = at;
+  const faded = (tips: Float64Array): Float64Array => { if (opacity < 1) for (let i = 4; i < tips.length; i += TIP_STRIDE) tips[i] *= opacity; return tips; };
+  /** tail 给了 = 这一笔后面还有；null = 收笔。 */
+  const strokeOf = (tips: Float64Array, tail: Float64Array | null): ApiCall =>
+    ({ name: "paint.stroke", args: { asset: layer, semantic: target, tips: faded(tips), brush, ...(paintLayer !== null ? { layer: paintLayer } : {}), ...(tail ? { unfinished: true, tail: faded(tail) } : {}) } });
+  const feed = (s: PointerSample): void => { if (s === lastAdded || (s.x === lastAdded.x && s.y === lastAdded.y)) return; feel.add(sampleOf(s)); lastAdded = s; };
   return {
     label: erase ? "擦" : "画",
     frame: () => null,
-    append(_c, s) {
-      feed(s);
-      const t = feel.take();
-      return { keep: t.keep.length ? [strokeOf(t.keep)] : [], tail: t.tail.length ? [strokeOf(t.tail)] : [] };
+    leavesOpen: {
+      frame(_c, s) { feed(s); const t = feel.take(); return [strokeOf(t.keep, t.tail)]; },
+      finish(_c, s) { feed(s); feel.finish(); return [strokeOf(feel.take().keep, null)]; },
     },
-    lift(_c, s) { feed(s); if (!finished) { feel.finish(); finished = true; } return false; },
-    more: () => false,
     said(_c, comments) {
+      if (comments.some((x) => x.code === "strokeOpen")) return "这个图层上另有一笔还没画完，这一笔没画上";
       const c = comments.find((x) => x.code === "uvPolicyManual" || x.code === "uvPolicyNotAssigned" || x.code === "paintFacesNotStored");
       if (!c) return;
       return c.code === "paintFacesNotStored" ? "有几张面算出来的、不在存着的网格里，没画上" : "这个 UV map 是手动的：笔碰到没有位置的面画不上，先展 UV";

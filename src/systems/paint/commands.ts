@@ -38,7 +38,7 @@ import type { Param } from "../api/parameter-schema.ts";
 import type { Painting } from "../../paint-blob/painting.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
 import { NEW_IMAGE_BACKGROUND, layerOf, topLayer } from "./layers.ts";
-import { openTipsStroke, strokeIsOpen } from "./base/open-stroke.ts";
+import { openStrokeOn, openTipsStroke } from "./base/open-stroke.ts";
 import { liveTips, touchedFaces } from "./base/tips-on-surface.ts";
 import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
@@ -172,8 +172,8 @@ const STROKE = defineCommand({
     if (have === "notPixels") cancel(C, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
     const painting = paintingOf(C, r, guid, semantic, image);
     const layer = args.layer === undefined ? topLayer(painting) : layerOf(C, painting, image, args.layer).id;
-    const reach = tail.length ? Float64Array.from([...tips, ...tail]) : tips, live = liveTips(reach);
-    if (!live.length && !strokeIsOpen(ctx, image, layer)) return { cells: 0 };   // 没有算数的笔尖，也没有要收的一笔
+    const reach = tail.length ? Float64Array.from([...tips, ...tail]) : tips, live = liveTips(reach), going = openStrokeOn(ctx, image, layer);
+    if (!live.length && !going) return { cells: 0 };   // 没有算数的笔尖，也没有要收的一笔
     const surface = finalSurface(ctx, guid, column);
     if (!surface || !surface.uv) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
     const touched = touchedFaces(surface.mesh, reach, live);
@@ -185,7 +185,8 @@ const STROKE = defineCommand({
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
     if (toLay.size) {
       // ③ 新得到位置的面落到的格清成空白：在 layFaces 里
-      layFaces(ctx, C, guid, column, toLay);
+      const lay = (): boolean => layFaces(ctx, C, guid, column, toLay);
+      if (going) going.laying(lay); else lay();   // 开着的一笔替自己铺：攒着的笔迹缓冲不用从头算
     }
     const owners = texelOwners(ctx, guid, column);
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);

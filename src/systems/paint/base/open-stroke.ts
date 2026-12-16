@@ -8,6 +8,7 @@
 //   · 源头 =【还没有提交的真相】（用语规范 H42）：每一笔的笔尖（只追加）和笔，加上「开着没有」。每个记号记下那一刻的长度；回到记号 = 截短。
 //   · 缓存 = 定了的笔迹缓冲，和尾巴的那一层。照派生数据的规矩管：扔了只会慢。源头变短了、表面或者「每一格归谁」动过 = 照源头从头重算；只是笔尖多了 = 接着算。
 //     表面动没动过 = 自己在派生数据「每一格归谁」上订阅一本账（它听三角形和那一列 UV）。只比对象不够：只挪了点时那一份是原地补的，对象不换。
+//     这一笔自己要来的新位置不算动过（laying）：铺只给没有位置的 face 位置，已经攒着的 texel 一格不挪，接着算。
 // 尾巴 = 还会变的那几颗笔尖：每次 extend 整个换掉，以定了的为底重算，从不进源头、不落进图层；回到记号之后尾巴是空的。
 //
 // 跟着这一步走 = 不交记录的参与者（StepParticipant）。名字 = paint.stroke:<图>:<图层>，一步里一个图层一个，先后的几笔都在它里面；所以两张图、两个图层上可以同时各开着一笔。
@@ -96,7 +97,8 @@ type Source = { readonly key: string; readonly asset: Guid; readonly column: str
 interface Mark { readonly strokes: number; readonly length: number; readonly open: boolean }
 
 const NO_TIPS = new Float64Array(0);
-const nameOf = (image: Guid, layer: number): string => `paint.stroke:${image}:${layer}`;
+const NAME = "paint.stroke:";
+const nameOf = (image: Guid, layer: number): string => `${NAME}${image}:${layer}`;
 const keyOf = (p: StrokePlace, b: StrokeBrush): string => JSON.stringify([p.asset, p.column, b.color[0], b.color[1], b.color[2], b.hardness, b.accumulate, b.erase, b.pixel]);
 
 export class OpenStroke implements StepParticipant {
@@ -117,6 +119,8 @@ export class OpenStroke implements StepParticipant {
   readonly #tailOver = new CoverageBuffer();
   #done = 0;
   #fresh = false;
+  /** 这一笔碰到过没铺上的 face（手动的 UV map）：以后铺上了，前面的笔尖在那上面也要算，所以不接着算、从头算。 */
+  #passedOver = false;
   /** 画到的（落成每通道 8 位看得见的）texel 有几个：定了的、只在尾巴里的。 */
   #settledCells = 0; #tailCells = 0;
   // 交出去的
@@ -137,8 +141,15 @@ export class OpenStroke implements StepParticipant {
   /** 新开一笔（上一笔已经收了）。 */
   start(source: Source): void {
     if (this.#open) throw new Error(`${this.name}: the stroke before is still open`);
-    this.#strokes.push(source); this.#open = true; this.#tail = NO_TIPS;
+    this.#strokes.push(source); this.#open = true; this.#tail = NO_TIPS; this.#passedOver = false;
     this.#forget();
+  }
+  /** 叫的人替这一笔铺新 face（在 extend 之前）。lay 只许给还没有位置的 face 位置，有位置的一格不挪；交回铺上了没有。
+   *  先看一遍账（别人动过 = 照旧从头算），铺完把自己这一下从账上划掉。没铺上过 = 不划（见 #passedOver）。 */
+  laying(lay: () => boolean): void {
+    this.#lookAtSurface();
+    if (!lay()) this.#passedOver = true;
+    else if (!this.#passedOver) this.#surfaceTouched.take();
   }
   /** 单子后面接上定了的笔尖，尾巴换成给的这一串。交回这一笔到现在画到的 texel 有几个（尾巴也算）；表面读不出来 = null。 */
   extend(tips: Float64Array, tail: Float64Array): number | null {
@@ -195,10 +206,15 @@ export class OpenStroke implements StepParticipant {
   /** 缓存扔掉：下一次照源头从头算。伪图层那一格不动（它要像素时先有下一次 #refresh 换上新的）。 */
   #forget(): void { this.#settled.clear(); this.#tailOver.clear(); this.#done = 0; this.#settledCells = 0; this.#tailCells = 0; this.#fresh = false; }
 
-  /** 让笔迹缓冲和伪图层跟上源头和表面。已经跟上 = 什么都不做。表面读不出来 = false，格清空。 */
-  #refresh(): boolean {
+  /** 表面或者「每一格归谁」动过 = 缓存扔掉。 */
+  #lookAtSurface(): void {
     const s = this.#strokes[this.#strokes.length - 1], touched = this.#surfaceTouched.take();
     if (touched && (touched === "all" || [...touched].some((key) => texelOwnersKeyAsset(key) === s.asset))) this.#forget();
+  }
+  /** 让笔迹缓冲和伪图层跟上源头和表面。已经跟上 = 什么都不做。表面读不出来 = false，格清空。 */
+  #refresh(): boolean {
+    const s = this.#strokes[this.#strokes.length - 1];
+    this.#lookAtSurface();
     if (this.#fresh) return true;
     const surface = finalSurface(this.#ctx, s.asset, s.column), owners = texelOwners(this.#ctx, s.asset, s.column);
     if (!surface || !surface.uv || !owners) { this.#forget(); this.#hide(); return false; }
@@ -230,8 +246,10 @@ export class OpenStroke implements StepParticipant {
   }
 }
 
-/** 这张图的这个图层上有没有开着的一笔。 */
-export function strokeIsOpen(ctx: CommandContext, image: Guid, layer: number): boolean { return (ctx.participants.get(nameOf(image, layer)) as OpenStroke | undefined)?.isOpen === true; }
+/** 这张图的这个图层上开着的那一笔；没有开着的 = null。 */
+export function openStrokeOn(ctx: CommandContext, image: Guid, layer: number): OpenStroke | null { const s = ctx.participants.get(nameOf(image, layer)) as OpenStroke | undefined; return s?.isOpen ? s : null; }
+/** 发布的第二栏（VisibleChanges.participants）里一笔报的那几份；别家的参与者报的不看。 */
+export function strokeVisibleChanges(participants: ReadonlyMap<string, object>): StrokeVisibleChange[] { return [...participants].filter(([name]) => name.startsWith(NAME)).map(([, said]) => said as StrokeVisibleChange); }
 
 /** 这一步里这个图层的那一个参与者：没有就建、登记。 */
 function strokesOn(ctx: CommandContext, place: StrokePlace): OpenStroke {

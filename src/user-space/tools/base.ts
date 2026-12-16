@@ -67,7 +67,7 @@
 //   · state.handles 是算出来的数据：底座开一本文档的账，页面来取账（cursor().take）或者读 state 时，先看文档的账和 handles 那组选项变没变，
 //     有变才重算（撤销、重做、马后炮改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { CommandComment } from "../../document-model/undo/index.ts";
+import { UnfinishedParticipantError, type CommandComment } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
@@ -561,11 +561,21 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind, on: marks.m.on ?? null } : null, guides: marks.gs, area: marks.area ?? null, preselect: marks.pre ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; set({ keys: keysNow() }); };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
+    if (how === "commit" && g.gesture.leavesOpen && doc.gestureOpen) {   // 收尾：落定之前跑工具交的最后几条（GestureLeavesOpen.finish）
+      const said: CommandComment[] = [];
+      try { for (const c of g.gesture.leavesOpen.finish(ctxOf(), g.last)) { doc.appendCall(c); said.push(...doc.lastComments()); } }
+      catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+      g.comments = said;
+      why = g.gesture.said?.(ctxOf(), said) || why;
+    }
     const gs = g.gesture, comments = g.comments, tool = g.tool, direct = !g.bySelection && g.grip === null, picked = g.bySelection, axisDrag = !!g.axisBefore;   // 选区是谁定的（selection-origin.ts）   // 落定后的提示和马后炮问这一下的那个工具类型（快捷工具的也是它），手势收了以后照样
     const again = g.again, gKeep = g, axisKeep = axis, typedKeep = st.typing, onceKeep = st.once;
     let committed = false;
     // 给上一步打数：重新打开之后什么都没动就确定 = 当取消办（原来那一步原样回来、号不变）
-    if (doc.gestureOpen) { if (how === "commit" && !(g.again !== undefined && !g.changed)) committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }   // 重新打开的：取消 / 没换成新的一步 = 原来那一步原样回来（APIRegistry 管）
+    if (doc.gestureOpen) { if (how === "commit" && !(g.again !== undefined && !g.changed)) {
+      try { committed = doc.commitGesture() === "committed"; }
+      catch (e) { if (!(e instanceof UnfinishedParticipantError)) throw e; how = "cancel"; why = `没做成，这一下整个取消了：${e.message}`; }   // 有东西没收尾：元婴已经整步取消
+    } else doc.cancelGesture(); }   // 重新打开的：取消 / 没换成新的一步 = 原来那一步原样回来（APIRegistry 管）
     if (again !== undefined && !committed && !why) why = how === "commit" ? "上一步没变" : "没改上一步";
     g = null; assist = null; axis = axisBegin(1); hDirty = true; ctrlHeld = false; altHeld = false;
     if (axisDrag) setAxisEditing(false);   // 改轴的那一拖完了：回到变换的样子（一下就完）
@@ -596,11 +606,13 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   const rerun = (): void => {
     if (!g) return;
     if (g.again !== undefined) g.changed = true;
-    try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    const open = g.gesture.leavesOpen;   // 开着一样要收尾的东西的手势（画笔的一笔）：不回到记号，每一帧只往后追加
+    if (!open) try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     const ctx = ctxOf();
     const comments: CommandComment[] = [];
     try {
-      if (g.gesture.append) {   // 累加的手势（绘制工单第 23 刀）：g.mark 跟着留下的调用往前走——上面退回的是上一帧立的记号，只退掉上一帧的 tail
+      if (open) { for (const c of open.frame(ctx, g.last) ?? []) { doc.appendCall(c); comments.push(...doc.lastComments()); } }
+      else if (g.gesture.append) {   // 累加的手势（绘制工单第 23 刀）：g.mark 跟着留下的调用往前走——上面退回的是上一帧立的记号，只退掉上一帧的 tail
         const a = g.gesture.append(ctx, g.last);
         if (a) {
           for (const c of a.keep) { doc.appendCall(c); comments.push(...doc.lastComments()); }
@@ -620,6 +632,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   };
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null, bySelection = false): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
+    if (gesture.leavesOpen) for (const k of ["append", "typed", "lift", "press", "more", "secondary"] as const) if (gesture[k]) throw new Error(`ToolBase: the gesture ${gesture.label} of ${tool} has both leavesOpen and ${k}`);
     closeAfter();   // 人做了别的事（另一个手势）= 马后炮收回
     dropGuard(); if (st.blocked) set({ blocked: false });   // 起了手势 = 工具护栏收
     if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
@@ -798,7 +811,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     if (gs.lift && !atMark(() => { more = gs.lift!(ctxOf(), at); })) return;
     if (at.device === "pen") more = false;   // 笔抬起 = 全部落定（全局规则，不管工具交什么）
     if (more) { g.waiting = true; hDirty = true; set({ gesture: { tool: g.tool, phase: "wait", keyed: g.keyed, usesLock: used.lock }, typing: null }); }   // 进等着就清掉打的字：每一步各打各的数（统筹 11-26 定）
-    rerun();
+    if (!gs.leavesOpen) rerun();   // 开着东西的手势：最后的位置由收尾那一下交
     if (!g || more) return;
     endGesture("commit");
   };
@@ -818,7 +831,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
       if (wait) { g.waiting = true; pressAgain(at); return; }   // 下一步从这一点起；抬笔照旧 = 全部落定（lift 里的全局规则）
     }
     g.last = at;
-    rerun();
+    if (!gs.leavesOpen) rerun();
     if (g) endGesture("commit");
     spent = true;
   };

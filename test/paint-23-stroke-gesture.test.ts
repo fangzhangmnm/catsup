@@ -212,6 +212,22 @@ describe("paint.stroke 的 unfinished、tail", () => {
     s.api.appendCall(strokeCall(NONE, OVER)); s.api.commitGesture();
     same(pictureOf(s.d).rgba, pictureOf(want.d).rgba, "落定");
   });
+  it("一笔自己铺了新面 = 攒着的不从头算（报出来的只有这一条改到的那一块）；别人动过的照旧从头算", () => {
+    const s = scene(); s.api.runGesture([FAR_BOX]);
+    const name = `paint.stroke:${IMAGE}:${layerOf(s.d)}`, rects: { w: number; h: number }[] = [];
+    s.d.onVisibleChanges((c: { participants: ReadonlyMap<string, object> }) => { const x = c.participants.get(name) as { rect: { w: number; h: number } } | undefined; if (x) rects.push(x.rect); });
+    const dab = (x: number, y: number, r: number): Float64Array => Float64Array.of(x, y, 1, r, 1), laid = (): number => owners(s.d).polygons.length;
+    s.api.beginGesture("画");
+    s.api.appendCall(strokeCall(Float64Array.of(...dab(0, 0, 0.3), ...dab(-0.3, 0.3, 0.1)), MAX, MORE)); s.api.publishFrame();
+    const had = laid(); rects.length = 0;
+    s.api.appendCall(strokeCall(dab(1.2, 0, 0.05), MAX, MORE)); s.api.publishFrame();
+    assert(laid() > had, "铺了新面"); eq(rects.length, 1);
+    assert(rects[0].w <= 8 && rects[0].h <= 8, `只报了新画到的那一块（${rects[0].w} × ${rects[0].h}）`);
+    rects.length = 0;
+    s.api.appendCall({ name: "mesh.transform_all", args: { asset: ROOT, transform: { translation: [0.01, 0, 0] } } });
+    s.api.appendCall(strokeCall(dab(1.2, 0, 0.05), MAX, MORE)); s.api.publishFrame();
+    assert(rects[0].w > 20, "别人挪了点 = 整块重算"); s.api.cancelGesture();
+  });
   it("内存：同一块地方来回画四百条，笔迹缓冲不涨，单子照笔尖的颗数", () => {
     const s = scene(), tips = path(pointOn(s.d, 0), 5, 0.02, 0.15, 0.3);
     s.api.beginGesture("画");
