@@ -76,9 +76,9 @@ import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
 import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
 import { deployment } from "../deployment.ts";
 import { showHintLines } from "./site-hint.ts";
-import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, MODE, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
+import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, MODE, QUANT_CURVE, SCREEN_FILL, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
-import { MODE_FACES } from "../user-space/interaction/mode-bar.ts";
+import { readEditAids, type EditAids } from "../user-space/interaction/edit-aids.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { docModule } from "../systems/document-lifecycle/index.ts";
@@ -258,11 +258,11 @@ function deviceSelection(id: string): DeviceSelection | null {
   return c.marks ? { face_selected: n(c.marks.face_selected), face_active: n(c.marks.face_active), face_hover: n(c.marks.face_hover), edge_selected: n(c.marks.edge_selected), edge_active: n(c.marks.edge_active), point_selected: n(c.marks.point_selected), point_active: n(c.marks.point_active),
     ...(c.scrub ? { scrub: n(c.scrub) } : {}), ...(c.warn ? { warn: n(c.warn) } : {}) } : null;
 }
-/** 画风和 UX 之间的接口在总接线的这一头（接口工单第 3 刀）：这一份画风、这一套本机的选中色、X 光开没开，画风的函数是哪一个。同一组只算一次。 */
-interface UxFrame { readonly look: Look; readonly accentId: string; readonly xray: boolean; readonly ux: UxLook }
+/** 画风和 UX 之间的接口在总接线的这一头（接口工单第 3 刀）：这一份画风、这一套本机的选中色、这一刻的编辑辅助，画风的函数是哪一个。同一组只算一次。 */
+interface UxFrame { readonly look: Look; readonly accentId: string; readonly aids: EditAids; readonly ux: UxLook }
 let uxFrame: UxFrame | null = null;
-function uxFor(look: Look, accentId: string, xray: boolean): UxFrame {
-  if (!uxFrame || uxFrame.look !== look || uxFrame.accentId !== accentId || uxFrame.xray !== xray) uxFrame = { look, accentId, xray, ux: uxLookOf(lookFacts(look), { selection: deviceSelection(accentId) }, { xray }) };
+function uxFor(look: Look, accentId: string, aids: EditAids): UxFrame {
+  if (!uxFrame || uxFrame.look !== look || uxFrame.accentId !== accentId || uxFrame.aids !== aids) uxFrame = { look, accentId, aids, ux: uxLookOf(lookFacts(look), { selection: deviceSelection(accentId) }, aids) };
   return uxFrame;
 }
 
@@ -346,11 +346,11 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   //   · 选中的部件的外框、打开的组件的灰色外框：派生数据「选中的标记」→ 画风的 selectionBoxAux、layerBoxAux；
   //   · 画面上的标记（吸附点、引导线、预选、拾取高亮、手柄、框选的圈）：交互交出来的 interaction.marks（画面的口，UX 表第 37 件）。
   //   · 编辑叠加层（正在编辑的那一层的编辑线、全部点、软边淡线，和选中的边、点）：同一份派生数据 → editOverlayAux（接口工单第 4 刀；以前是渲染引擎一帧输入上的四格）。
-  /** 这一刻视图的画风（文件里存的那一份照设备表填满成轴的值；同一份值不重翻）、本机的选中色、X 光下，画风的函数。 */
-  const uxNow = (): UxFrame => uxFor(withQuantCurve(withScreenFill(resolvedLook(wb.view.get(LOOK, scene)), wb.view.get(SCREEN_FILL, scene)), wb.view.get(QUANT_CURVE, scene)), String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR)), wb.view.get(XRAY, scene));
+  /** 这一刻视图的画风（文件里存的那一份照设备表填满成轴的值；同一份值不重翻）、本机的选中色、编辑辅助下，画风的函数。 */
+  const uxNow = (): UxFrame => uxFor(withQuantCurve(withScreenFill(resolvedLook(wb.view.get(LOOK, scene)), wb.view.get(SCREEN_FILL, scene)), wb.view.get(QUANT_CURVE, scene)), String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR)), readEditAids(wb, scene));
   let ux = uxNow();   // draw 每一帧换
-  let editOverlay = false;   // 编辑叠加层这一帧画不画（draw 每一帧定）
-  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(); return translateUx([...(editOverlay ? [...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks)] : []), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()], ctx, ux.ux); };
+  /** 来处全部接在一起，画不画只问编辑辅助的表（哪个开关管哪几族；这里不写条件）。 */
+  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(); return translateUx([...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()].filter((it) => ux.aids.draws(it.word)), ctx, ux.ux); };
   let changedAt = 0;
   const draw = (): void => {
     // 残影（屏幕轴）：画面变过之后还要接着画一会儿，等残影淡完（引擎按需画、不自己循环；它说要多久）
@@ -360,13 +360,10 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     dirty = false;
     ux = uxNow();
     renderer.setLook(ux.look);   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
-    // 编辑叠加层（正在编辑的那一层的编辑线、点、软边淡线，和选区的标记）画不画只看模式表（MODE_FACES 的 editOverlay；user 12-14「由模式决定」）：
-    // 绘制模式里不画（选区本身不动，回自由建模还在；绘制工单第 25 刀起绘制模式不画选区，这里并进同一格）。
-    const guides = wb.view.get(SHOW_OVERLAYS, scene);   // 视图设置「叠加层」（Overlays）：关 = 编辑叠加层、把手和别的标记、网格和三色轴都不画
-    editOverlay = MODE_FACES[wb.appState.get(MODE, scene)].editOverlay && guides;
-    // 选区、编辑叠加层、外面变淡都走 overlay（editOverlayAux、outsideAux；接口工单第 6 刀起引擎没有标记了）。hiddenEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数照 X 光答
-    renderer.render({ camera: liveCam(), viewport: vp, ...(guides ? {} : { grid: null }),
-      hiddenEdges: () => wb.view.get(XRAY, scene), editing: () => selMarks.current().editingLayer, overlay: guides ? overlay : () => [] });
+    // 模式、叠加层、X 光各管哪几族 = 编辑辅助的表（src/user-space/interaction/edit-aids.ts），这里照合成的结果交。
+    // hiddenEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数答。
+    const aids = ux.aids;
+    renderer.render({ camera: liveCam(), viewport: vp, ...(aids.grid ? {} : { grid: null }), hiddenEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。

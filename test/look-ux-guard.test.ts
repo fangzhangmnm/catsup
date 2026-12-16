@@ -8,6 +8,7 @@
 import { describe, it, assert, eq } from "./runner.mjs";
 import { lookFacts, translateUx, uxLookOf, type UxQuery } from "../src/look/ux/index.ts";
 import { editOverlayAux, outsideAux } from "../src/look/edit-overlay.ts";
+import { editAids } from "../src/user-space/interaction/edit-aids.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../src/look/tree.ts";
 import { resolveLook } from "../src/look/stored.ts";
 import { ACCENTS } from "../src/look/choices.ts";
@@ -81,7 +82,7 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
       { ...at, domain: "face", rows: [4], material: "faceSelected" }, { ...at, domain: "edge", rows: [1, 2], material: "edgeSelected" }, { ...at, domain: "edge", rows: [7], material: "edgeActive" }] as const;
     const leaf = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;
     for (const [id, ring] of [["sketch", false], ["crt-tron", true]] as const) for (const xray of [false, true]) {
-      const ux = uxLookOf(leaf(id), { selection: null }, { xray }), items = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_edges");
+      const ux = uxLookOf(leaf(id), { selection: null }, editAids({ mode: "freeform", overlays: true, xray })), items = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_edges");
       const named = items.filter((i) => i.rows || i.aroundFaces).map((i) => [i.rows ?? null, i.aroundFaces ?? null, i.color]);
       const want = [[[1, 2], null, ux.answer({ word: "selected", primitive: "line" }).color], [[7], null, ux.answer({ word: "active", primitive: "line" }).color]] as unknown[];
       if (ring) want.unshift([null, [4], ux.answer({ word: "selected", primitive: "line" }).color]);
@@ -91,6 +92,18 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
       const faces = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_faces");
       eq(JSON.stringify(faces.map((i) => [i.rows, i.color, i.holes, i.layer ?? null])), JSON.stringify(ring ? [] : [[[4], ux.answer({ word: "selected", primitive: "face" }).color, "cover", null]]), `${id}：涂的面，洞里也涂，垫在线底下`);
     }
+  });
+  it("编辑辅助（接口工单第 7 刀）：模式、叠加层、X 光各管哪几族只在一张表里；叠加层、X 光两格别处只为了拨开关才读", () => {
+    const words = ["edit_edge", "edit_point", "soft_edge", "selected", "active", "outside", "selection_box", "preselect", "gizmo", "snap", "area_select"] as const;
+    const drawn = (mode: "freeform" | "paint", overlays: boolean, xray = false): string => { const a = editAids({ mode, overlays, xray }); return [...words.filter((w) => a.draws(w)), ...(a.grid ? ["grid"] : [])].join(" "); };
+    eq(drawn("freeform", true), [...words, "grid"].join(" "), "自由建模：都画");
+    eq(drawn("paint", true), "selection_box preselect gizmo snap area_select grid", "绘制：编辑叠加层、点边面的选区、外面变淡不画，选中的部件的外框照画");
+    for (const m of ["freeform", "paint"] as const) for (const x of [false, true]) eq(drawn(m, false, x), "", "叠加层关着 = 只看成品：一样都不画，X 光也不把它们叫回来");
+    const on = editAids({ mode: "freeform", overlays: false, xray: true }), off = editAids({ mode: "freeform", overlays: true, xray: false });
+    assert(on.occluded_look_lines && on.picks_occluded && !off.occluded_look_lines && !off.picks_occluded && off.reveals_occluded.length === 0, "X 光管内容自己的线和拾取，不跟叠加层走");
+    assert(editAids({ mode: "paint", overlays: true, xray: true }) === editAids({ mode: "paint", overlays: true, xray: true }), "同一组开关 = 同一个对象（画风的函数照它认要不要重算）");
+    const readers = NEW.filter((f) => f !== "src/user-space/workbench/keys.ts" && /\b(SHOW_OVERLAYS|XRAY)\b/.test(code(read(f))));
+    eq(readers.sort().join(", "), "src/user-space/interaction/edit-aids.ts, src/user-space/interaction/view-settings.ts");
   });
   it("外面变淡（接口工单第 6 刀）：面和画风自己的线各盖一层背景色，洞不盖；两色的画风里选中的面涂实，别的盖一半", () => {
     const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;

@@ -27,7 +27,8 @@ import { hierarchyItems, hierarchyKeyItems, type NewChildType } from "../tools/h
 import type { ContextPopup, ModeToolVariant, ToolClass } from "../tools/tool.ts";
 import type { InputReceiver } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { ACTIVE_PATH, MODE, PAINT_LAYER, PAINT_TARGET, TOOL, XRAY } from "../workbench/keys.ts";
+import { ACTIVE_PATH, MODE, PAINT_LAYER, PAINT_TARGET, TOOL } from "../workbench/keys.ts";
+import { readEditAids } from "./edit-aids.ts";
 import { MODE_FACES } from "./mode-bar.ts";
 import { activePath } from "./active-path.ts";
 import { pointedLayer } from "./pointed-layer.ts";
@@ -113,8 +114,8 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...PAINT_TOOLS, PAINT_BUCKET_TOOL, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
-  /** X 光开没开（视图那一格）：用户态里拾取要问的只有这一个口，底座和动作门拿的是同一个。 */
-  const xray = (): boolean => wb.view.get(XRAY, scene);
+  /** 被挡住的拾不拾得到（X 光；编辑辅助的表 ./edit-aids.ts）：用户态里拾取要问的只有这一个口，底座和动作门拿的是同一个。 */
+  const xray = (): boolean => readEditAids(wb, scene).picks_occluded;
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
     snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray, ownElements: () => MODE_FACES[wb.appState.get(MODE, scene)].picksOwnElements, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, setOption: (tool, k, v) => { const g = optionGroup(tool, k); if (g) wb.config.set(g, storedKey(g, k), v); },
     paintTarget: () => wb.view.get(PAINT_TARGET, scene), paintLayer: (asset) => pointedLayer(doc.reader, asset, wb.view.get(PAINT_TARGET, scene), wb.view.get(PAINT_LAYER, scene))?.layer.id ?? null, surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(doc, asset, ray); return h && column !== undefined ? { ...h, uv: surfaceUvAt(doc, asset, column, h) } : h; },

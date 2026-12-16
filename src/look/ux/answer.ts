@@ -3,7 +3,7 @@
 // user 12-15：「这个思路好，比我一开始想的一个统一的struct也许更好，而是一个函数」「是一个概念的接口，不是一个系统的接口，或者我们可以专门写一个小类，但是这个也是画风管」。
 //
 // 每个词在这个画风里长什么样、谁和谁同色，只写在这个文件里。
-//   · 进来的：词、限定、状态、图元（UxQuery），画风的几样事实（./facts.ts 的 LookFacts），本机的偏好（UxPreferences：本机的选中色），视图的开关（UxSwitches：X 光）。
+//   · 进来的：词、限定、状态、图元（UxQuery），画风的几样事实（./facts.ts 的 LookFacts），本机的偏好（UxPreferences：本机的选中色），视图的编辑辅助（UxSwitches：哪些词被挡住的那一段也画）。
 //   · 出去的：UxAnswer 那几格。这个文件不认识渲染引擎收的样子（翻译在 ./to-engine.ts），也不读画风的值（只读事实）。
 // 盖的先后：标准的答案 → 照事实推（线发光、有色板）→ 画风推荐的选中的那一套 → 本机的选中色（那一套标了 keep 的不换）。
 // 改「谁和谁同色」「在某个画风里长什么样」= 只改这里。加一种新颜色之前先问 user（底色的总结 = ai-docs/20261202-look-palette-summary.md）。
@@ -46,8 +46,8 @@ export interface UxAnswer {
 export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> { readonly scrub?: number; readonly warn?: number }
 export interface UxPreferences { readonly selection: DeviceSelection | null }
 
-/** 视图的开关里函数要知道的：xray = X 光，「被挡住时」那一格的总开关——开着时线的词被挡住的那一段从不画变成淡淡地画。 */
-export interface UxSwitches { readonly xray: boolean }
+/** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
+export interface UxSwitches { readonly reveals_occluded: readonly UxWord[] }
 
 /** 这个画风的函数（一份事实、一份偏好、一组开关一个）。key = 换了其中一样就变的缓存键。 */
 export interface UxLook { answer(q: UxQuery): UxAnswer; readonly key: string }
@@ -98,9 +98,8 @@ const STYLES: Readonly<Record<string, Style>> = {
   "area_select/screen_line": { shape: "dashed", dash_px: [4, 3], size_px: 1, occluded: "same", layer: 20, stage: "after_post", resolution: "native" },
 };
 
-/** X 光开着时，被挡住的那一段淡淡地画的词（线；画的是正在编辑的那一层的边）。别的词不跟 X 光：把手本来就不被挡，预选、外框这类只说看得见的那一段。 */
-const XRAY_WORDS: ReadonlySet<UxWord> = new Set<UxWord>(["edit_edge", "soft_edge", "selected", "active", "scrub", "warn"]);
-const XRAY_ALPHA = 0.35;
+/** 被挡住的那一段也画的线，那一段涂多浓。 */
+const OCCLUDED_ALPHA = 0.35;
 
 /** 选中的那一套最后是哪一套：画风推荐的，本机的选中色整组换（标了 keep 的不换）；将删、检查撞色时让开。 */
 function finalSelection(look: SelectionSet, device: DeviceSelection | null): Omit<SelectionSet, "keep"> & { readonly scrub: number } {
@@ -110,7 +109,7 @@ function finalSelection(look: SelectionSet, device: DeviceSelection | null): Omi
 }
 
 /** 这个画风的函数。 */
-export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { xray: false }): UxLook {
+export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { reveals_occluded: [] }): UxLook {
   const sel = finalSelection(facts.selection, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
   // 三根轴：线发光的画风里用线色（Tron，user 10-29「tron三色轴换成主色调」）
   const axis = (w: UxWhich | undefined): number | null => (w === "x" || w === "y" || w === "z" ? glow ?? (w === "x" ? PALETTE.axisX : w === "y" ? PALETTE.axisY : PALETTE.axisZ) : null);
@@ -148,14 +147,14 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
     }
   };
   return {
-    key: JSON.stringify([facts, prefs.selection, switches]),
+    key: JSON.stringify([facts, prefs.selection, switches.reveals_occluded]),
     answer(asked) {
       const ring = outlined(asked), q: UxQuery = ring ? { ...asked, primitive: "line" } : asked;   // 选中的面亮它那一圈边 = 照选中的边答，形状写 outline
       const style = STYLES[`${q.word}/${q.part ?? q.primitive}`];
       if (!style) throw new Error(`画风的函数没有答「${q.word}」的 ${q.part ?? q.primitive}（src/look/ux/answer.ts 的 STYLES）`);
       const covers = q.primitive === "face" && (q.word === "selected" || q.word === "active" || q.word === "hover");
-      const faint = switches.xray && q.primitive === "line" && XRAY_WORDS.has(q.word);
-      return { ...style, color: color(q), ...(covers ? { alpha: faceAlpha } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: XRAY_ALPHA } : {}) };
+      const faint = q.primitive === "line" && switches.reveals_occluded.includes(q.word);
+      return { ...style, color: color(q), ...(covers ? { alpha: faceAlpha } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
     },
   };
 }

@@ -65,7 +65,7 @@ export async function openShot(out, { viewport = { width: 800, height: 600 }, de
     canRedo: !(document.getElementById("btnRedo")?.disabled ?? true),
   }));
   const cam = new OrbitCamera(), c0 = EDITOR_CAMERA.initial;
-  cam.target = { x: c0.target[0], y: c0.target[1], z: c0.target[2] }; cam.yaw = c0.yaw; cam.pitch = c0.pitch; cam.halfH = c0.halfH; cam.projection = c0.projection; cam.fovY = c0.fovY;
+  cam.target = { x: c0.target[0], y: c0.target[1], z: c0.target[2] }; cam.yaw = c0.yaw; cam.pitch = c0.pitch; cam.halfH = c0.half_h; cam.projection = c0.projection; cam.fovY = c0.fov_y;
   /** 三维点（米）在画布上的位置（像素）：起始相机 + 画布现在的大小。 */
   const scr = async (p) => {
     const r = await page.evaluate(() => { const b = document.getElementById("board").getBoundingClientRect(); return { w: Math.max(1, Math.round(b.width)), h: Math.max(1, Math.round(b.height)) }; });
