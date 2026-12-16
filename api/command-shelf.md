@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 132 条命令：上架了 44 条，没上架 88 条，不上架 0 条。
+一共 134 条命令：上架了 44 条，没上架 90 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -62,10 +62,11 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（88 条）
+## 没上架：还没有不靠键盘的入口（90 条）
 
 | 命令 | 做什么 |
 | --- | --- |
+| `auto_uv.delete_uvs` | Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to auto uv: they have no UVs afterwards and get new ones when next painted. |
 | `auto_uv.pack` | Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. |
 | `auto_uv.receive` | Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). |
 | `auto_uv.unwrap_pack` | Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). |
@@ -150,6 +151,7 @@
 | `part.set_transform` | Writes the placement of the given parts as given: each key given replaces that part of each part's placement (position in the owner's coordinates; rotation as an axis and an angle in degrees, stored as given; scale along the part's own axes); a key left out stays as it is. |
 | `selection.delete` | Deletes what is selected in this layer: selected points / edges / faces go to the delete command of the layer's geometry type (mesh.delete_elements); selected parts are taken out of the selection and deleted from the owner's parts. |
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |
+| `uv.delete_uvs` | Deletes the UVs of the given faces in this UV map: every corner of them becomes NaN, so they have no UVs and take no room in the atlas. |
 | `uv.pack` | Packs charts: moves the charts of the given faces to free places in the atlas, each by whole texels only (shapes do not change, so the texels under them can be copied as they are). |
 | `uv.snap` | Snaps positions to the grid: every corner of the given faces moves to the nearest whole texel (u and v each rounded). |
 | `uv.unwrap` | Unwraps faces: gives each given face the shape of its chart in the UV map, without looking for a place (charts unwrapped alone lie on top of each other at the top-left corner of the atlas; uv.pack places them). |

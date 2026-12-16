@@ -39,7 +39,8 @@ type Source = {
     readonly column: string;
     readonly brush: StrokeBrush;
     readonly tips: Growing;
-    readonly faces: ReadonlySet<number> | null;
+    readonly faces: ReadonlySet<number> | null; /** 为这一笔铺的存着的面，照铺的先后。 */
+    readonly laid: number[];
 };
 export declare class OpenStroke implements StepParticipant {
     #private;
@@ -51,14 +52,17 @@ export declare class OpenStroke implements StepParticipant {
     continues(key: string): boolean;
     /** 新开一笔（上一笔已经收了）。 */
     start(source: Source): void;
-    /** 叫的人替这一笔铺新 face（在 extend 之前）。lay 只许给还没有位置的 face 位置，有位置的一格不挪；交回铺上了没有。
+    /** 叫的人替这一笔铺新 face（在 extend 之前）。lay 只许给还没有位置的 face 位置，有位置的一格不挪；交回铺上了哪几张存着的面（null = 没铺，这个 UV map 不归 auto uv 管）。
      *  先看一遍账（别人动过 = 照旧从头算），铺完把自己这一下从账上划掉。没铺上过 = 不划（见 #passedOver）。 */
-    laying(lay: () => boolean): void;
+    laying(lay: () => readonly number[] | null): void;
     /** 单子后面接上定了的笔尖，尾巴换成给的这一串。交回这一笔到现在画到的 texel 有几个（尾巴也算）；表面读不出来 = null。 */
     extend(tips: Float64Array, tail: Float64Array): number | null;
-    /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。交回画到的 texel 有几个；表面读不出来 = null（没有收）。
+    /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面。表面读不出来 = null（没有收）。
      *  land 抛了 = 这一条命令整条退掉，源头跟着回到记号。 */
-    finish(land: () => void): number | null;
+    finish(land: () => void): {
+        readonly cells: number;
+        readonly unpainted: readonly number[];
+    } | null;
     /** 手上各占多少字节（量内存用）：单子、笔迹缓冲（定了的加尾巴）。 */
     get bytes(): {
         readonly tips: number;
@@ -72,6 +76,11 @@ export declare class OpenStroke implements StepParticipant {
 }
 /** 这张图的这个图层上开着的那一笔；没有开着的 = null。 */
 export declare function openStrokeOn(ctx: CommandContext, image: Guid, layer: number): OpenStroke | null;
+/** 这一步里，这几个图层上除了 (image, layer) 还画过别的笔没有（收了的也算）。 */
+export declare function otherStrokesOn(ctx: CommandContext, places: Iterable<{
+    readonly image: Guid;
+    readonly layer: number;
+}>, image: Guid, layer: number): boolean;
 /** 发布的第二栏（VisibleChanges.participants）里一笔报的那几份；别家的参与者报的不看。 */
 export declare function strokeVisibleChanges(participants: ReadonlyMap<string, object>): StrokeVisibleChange[];
 /** 照笔尖的一笔：这支笔在这里开着 = 续它；没有开着的 = 新开；开着的是别的一笔 = 这条命令不做，说 strokeOpen。 */

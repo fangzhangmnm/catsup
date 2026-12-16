@@ -16,7 +16,8 @@ const V1 = version(1, 0, 0);
 // document.asset 1.2.0（2026-12-10，绘制工单第 11 刀；user 12-09 批）：多两条命令 document.asset.createBlob、document.asset.editBlob。
 // document.asset 2.1.0（2026-12-13，绘制工单第 28 刀；user 12-13 批）：document.asset.edit_blob 多一个可以省的 read（另外几样东西的内容递过去给被改的那一样读）。
 // document.asset 2.2.0（2026-12-15，绘制工单第 82 刀；user 12-15 批）：document.asset.edit_blob 多一个可以省的 buffers（大块的数走并行的类型化数组，edit 照旧是纯 JSON）。
-const ASSET_VERSION = version(2, 2, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/systems/api/name-changes.ts
+// document.asset 2.3.0（2026-12-16，绘制返工工单第 10 刀；user 12-16 批）：document.asset.set_attribute_values 的 values 可以有 NaN；这一列收不收由元婴照列的声明判（写了 grown: "nan" 的收）。
+const ASSET_VERSION = version(2, 3, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/systems/api/name-changes.ts
 
 const DOCUMENT_ASSET_COMMANDS = [
     defineCommand({ name: "document.asset.add",
@@ -115,7 +116,7 @@ const DOCUMENT_ASSET_COMMANDS = [
         domain: { schema: { kind: "string" }, doc: "The kind of element (point, corner, face, edge, ...): which domain of the asset." },
         attribute: { schema: { kind: "string" }, doc: "The attribute name." },
         indices: { schema: { kind: "numbers", of: "i32" }, doc: "Element indices in that domain." },
-        values: { schema: { kind: "numbers" }, doc: "indices x tuple_size numbers." },
+        values: { schema: { kind: "numbers", allowNaN: true }, doc: "indices x tuple_size numbers. NaN (no value) is accepted only in a Float64Array and only by an attribute whose inheritance.grown is nan." },
       } }),
     defineCommand({ name: "document.asset.set_blob",
       doc: "Puts bytes on an asset (or replaces its bytes entirely) as the kind written by range.",

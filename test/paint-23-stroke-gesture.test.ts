@@ -170,8 +170,9 @@ describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（�
   });
   it("画到的留着、没画到的删；mirror 的另一半画到也算画到", () => {
     for (const mirror of [false, true]) {
-      const s = far(), had = placed(s.d);
+      const s = far();
       if (mirror) s.api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(9), params: { axis: "x" } } }]);
+      const had = placed(s.d);
       s.api.beginGesture("画");
       s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: Float64Array.of(1.7, 0, 0.5, 0.2, 1) }));   // 尾巴在远处那个方块的侧面
       s.api.appendCall(strokeCall(mirror ? Float64Array.of(-1.2, 0, 1, 0.2, 1) : onFar, MAX)); eq(s.api.commitGesture(), "committed");
@@ -200,6 +201,17 @@ describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（�
     s.api.runGesture([{ name: "auto_uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: one } }]); eq(s.api.lastComments().map((c) => c.code).join(), "uvPolicyManual"); same(uv(s.d), start, "手动的");
     s.api.runGesture([{ name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(99) } }]); eq(s.api.lastComments().map((c) => c.code).join(), "faceNotFound");
     s.api.runGesture([{ name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: one } }]); eq(placed(s.d).size, 5);
+  });
+});
+
+describe("document.asset.set_attribute_values 的 NaN（绘制返工工单第 10 刀）", () => {
+  it("声明了 grown: nan 的列（UV）收；点的位置、无穷大不收，什么都没变", () => {
+    const s = scene(), set = (domain: string, attribute: string, values: number[] | Float64Array): ApiCall => ({ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain, attribute, indices: Int32Array.of(0), values } });
+    const start = truth(s.d), points = (): Float64Array => Float64Array.from(attributeTablesOf(s.d.reader, ROOT).column("point", "position") as Float64Array), at = points();
+    for (const v of [[NaN, NaN, NaN], Float64Array.of(NaN, NaN, NaN)]) { let threw = ""; try { s.api.runGesture([set("point", "position", v)]); } catch (e) { threw = String(e); } assert(/not a finite number/.test(threw), threw || "没有拒"); }
+    for (const v of [[Infinity, 0], Float64Array.of(Infinity, 0)]) { s.api.runGesture([set("corner", COL, v)]); eq(s.api.lastComments().map((c) => c.code).join(), "badArgs"); }
+    same(truth(s.d), start, "没变"); same(points(), at, "点没变"); eq(s.api.gestureOpen, false);
+    s.api.runGesture([set("corner", COL, Float64Array.of(NaN, NaN))]); assert(Number.isNaN((attributeTablesOf(s.d.reader, ROOT).column("corner", COL) as Float64Array)[0]), "UV 收");
   });
 });
 

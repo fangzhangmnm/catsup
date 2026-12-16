@@ -91,6 +91,7 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
     - **工具的手势里开着一样要收尾的东西（画笔、橡皮的一笔）= 写 `ToolGesture.leavesOpen`**（`src/user-space/tools/tool.ts`；第 3 刀，2026-12-16，Claude Opus 5.5）：`frame` 每一帧只往后追加，底座不回到记号；`finish` 交收尾的几条，底座在落定之前跑（抬笔、回车、重按都走它，取消不问）。两个口都必填；交 `unfinished` 的文件没写它 = 守卫 `test/tool-leaves-open-guard.test.ts` 红；运行时没收尾 = 整个取消、提示行说出来。`ToolGesture.append` 现在只有油漆桶用（一下只交一次）。
     - 显示怎么知道一笔当中要重画：给显示的图的像素（`src/systems/paint/image-pixels.ts`）听发布的第二栏，记「哪张图要重拿」；总接线照第二栏判断画不画。显示不认识「一笔」。
     - 命令替开着的一笔铺新 face = 包在 `OpenStroke.laying(…)` 里（只许给没有位置的 face 位置）：攒着的笔迹缓冲接着算，不从头算。
+    - **收笔时删一次**（第 10 刀，2026-12-16，Claude Opus 5.5；user：「落定的时候收一次」）：这一笔自己铺过（`laying` 记下的）、最后一个看得见的 texel 都没画到的 face，名单交给 `auto_uv.delete_uvs`。「没画到」归绘制系统判，删不删归 auto uv 的政策；命令是点名制，不找「没用到的」。**替一笔铺面的新路也经 `laying`，不然收笔时不知道。**
     - 一笔的手感 = `openStrokeFeel`（`src/systems/paint/stroke-feel.ts`）：屏幕上的输入点进，`paint.stroke` 的笔尖出（新定型的、还会变的尾巴两截）；平滑在屏幕上做，中心线怎么落到表面上由叫的人给 `placer`。画笔工具（第 25 刀）接它。
   - **画画内核缺的能力 = 给内核加（在画画仓做、user 批），不在画的包装里绕着内核逐层读写像素**（user 2026-12-12）；规矩全文 = 家族根 `CLAUDE.md`「画画内核是画画和三维共用的」。三维的词（face、chart、UV map）不进内核，由绘制系统翻译成表或者蒙版。
   - **画画内核的 `warpByTable` 可以从另一份画读**（绘制工单第 27 刀，2026-12-13，Claude Fable 5.2；画画仓 v0.14.96）：第四个参数 `source = { painting, layers }`，图层照叫的人交的配对表（源的叶 id → 目的的叶 id）读写；目的图层要新建 = 叫的人在同一个令牌里先建。画的包装、绘制系统还没接（第 28 刀）。做出来的样子 = 工单第三十节。

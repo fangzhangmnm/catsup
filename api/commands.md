@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 132 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 134 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。
 
@@ -12,16 +12,16 @@
 
 API 总的号：2.1.0
 
-- `auto_uv` 1.2.0（系统层）
-- `document.asset` 2.2.0（文件模型 API）
+- `auto_uv` 1.3.0（系统层）
+- `document.asset` 2.3.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.0.0（系统层）
+- `paint` 3.1.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
-- `uv` 2.0.0（系统层）
+- `uv` 2.1.0（系统层）
 - `doc` 2.0.0（在文档外面）
 
 ## 文件模型 API（29 条）
@@ -200,7 +200,7 @@ Sets one attribute's values on the given elements (indices x tuple_size numbers,
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
   - `attribute`（必有）：string — The attribute name.
   - `indices`（必有）：numbers<i32> — Element indices in that domain.
-  - `values`（必有）：numbers<f64> — indices x tuple_size numbers.
+  - `values`（必有）：numbers<f64> — indices x tuple_size numbers. NaN (no value) is accepted only in a Float64Array and only by an attribute whose inheritance.grown is nan.
 
 ### document.asset.set_blob
 
@@ -1040,9 +1040,19 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（51 条）
+## 系统层（53 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
+
+### auto_uv.delete_uvs
+
+Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to auto uv: they have no UVs afterwards and get new ones when next painted. Which faces, and why, is the caller's business; what is painted there is not looked at. The faces themselves and images stay. A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual. Returns { deleted: the given faces that had UVs }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（必有）：numbers<i32> — The faces whose UVs to delete (element indices).
 
 ### auto_uv.pack
 
@@ -1342,7 +1352,7 @@ Splits one layer of the image of one entry of image_mapping into one layer per c
 
 ### paint.stroke
 
-One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels this stroke has put paint on so far, tail included }.
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. When the stroke ends, faces that got UVs for it but ended up with no paint from it lose them again (auto_uv.delete_uvs), unless another layer along the same UV map was also painted in this step. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels this stroke has put paint on so far, tail included }.
 
 - 模块：paint
 - 参数：
@@ -1637,6 +1647,16 @@ Moves, rotates and scales what is selected in this layer: the selected parts go 
       - `angle`（必有）：number — Degrees, counterclockwise looking down the axis.
   - `pivot`（可省）：tuple [number, number, number] — The center for the scale and the rotation, in the layer's coordinates (default: the layer's origin).
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes (as in Blender), passed to the geometry's transform command for the selected points / edges / faces: corner values declared linear follow where the moved points now lie. Parts are not affected. Default: the geometry's own default.
+
+### uv.delete_uvs
+
+Deletes the UVs of the given faces in this UV map: every corner of them becomes NaN, so they have no UVs and take no room in the atlas. The faces themselves, the UVs of other faces and the UV map stay. Every face given loses its UVs, whatever is painted there; images are not touched. Returns { deleted: the given faces that had UVs }.
+
+- 模块：uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（必有）：numbers<i32> — The faces whose UVs to delete (element indices).
 
 ### uv.pack
 

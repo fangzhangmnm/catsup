@@ -81,6 +81,26 @@ export declare const AUTO_UV_COMMANDS: readonly [import("../api/registry.ts").Ap
         readonly optional: true;
         readonly doc: "The definition the faces came from. When this UV map has no uv_policy entry here and has one there, that entry is copied here first (the UV map came along with the faces, so its policy comes along too). An entry that is already here is never changed.";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"auto_uv.delete_uvs", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly of: "i32";
+        };
+        readonly doc: "The faces whose UVs to delete (element indices).";
+    };
 }>];
 declare module "../api/registry.ts" {
     interface ApiCommandMap extends CommandMapOf<typeof AUTO_UV_COMMANDS> {

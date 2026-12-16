@@ -190,13 +190,17 @@ const STROKE = defineCommand({
     let notStored = 0;
     for (const f of touched.keys()) if (!placed(surface, f)) { const stored = surface.storedFace(f); if (stored < 0) notStored++; else toLay.add(stored); }
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
-    const stroke = openTipsStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer) }, { color: brush.color, hardness: brush.hardness, accumulate: brush.accumulate, erase: brush.erase === true, pixel: brush.pixel === true });
-    if (toLay.size) stroke.laying(() => layFaces(ctx, C, guid, column, toLay));   // ③ 新得到位置的面落到的格清成空白：在 layFaces 里。一笔记着自己铺过哪几张，攒着的笔迹缓冲不用从头算
+    // ③ 新得到位置的面落到的格清成空白：在 layFaces 里。一笔记着自己铺过哪几张，攒着的笔迹缓冲不用从头算
+    const lay = (): readonly number[] | null => layFaces(ctx, C, guid, column, toLay);
+    let first: readonly number[] | null | undefined;   // 新开的一笔：先铺好，开了再告诉它
+    if (toLay.size) { if (going) going.laying(lay); else first = lay(); }
     const owners = texelOwners(ctx, guid, column);
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
     // ③ 画布长大（上面清过的时候已经长过；没铺的时候这一列也可能比画布大）
     growToUvMap(ctx, image, painting, owners);
     // ④ ⑤
+    const stroke = openTipsStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer) }, { color: brush.color, hardness: brush.hardness, accumulate: brush.accumulate, erase: brush.erase === true, pixel: brush.pixel === true });
+    if (first !== undefined) { const placed = first; stroke.laying(() => placed); }
     const unreadable = (): never => cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
     const shown = stroke.extend(tips, tail) ?? unreadable();
     if (unfinished) return { cells: shown };

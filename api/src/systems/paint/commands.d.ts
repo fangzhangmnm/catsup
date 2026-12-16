@@ -1,9 +1,9 @@
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type CommandContext } from "../api/registry.ts";
-import type { Painting } from "../../paint-blob/painting.ts";
+import { Painting } from "../../paint-blob/painting.ts";
 /** 这几张存着的面要位置（叫 auto uv 铺），新得到位置的面落到的 texel 在照这个 UV map 画的每张图上清成空白、画布长到够大（搬 texel 的那个函数；这几张面 before 里没有位置，所以只有「清」）。
- *  auto uv 说这个 UV map 不归它铺 = 不铺，交回 false（它说的那一句已经算进这一条说的话里，APIRegistry）。paint.stroke、paint.fill 共用（2026-12-15 第 65 刀从 paint.stroke 里提出来的）。 */
-export declare function layFaces(ctx: CommandContext, cmd: string, guid: Guid, column: string, faces: Iterable<number>): boolean;
+ *  交回铺上了哪几张。auto uv 说这个 UV map 不归它铺 = 不铺，交回 null（它说的那一句已经算进这一条说的话里，APIRegistry）。paint.stroke、paint.fill 共用（2026-12-15 第 65 刀从 paint.stroke 里提出来的）。 */
+export declare function layFaces(ctx: CommandContext, cmd: string, guid: Guid, column: string, faces: Iterable<number>): readonly number[] | null;
 /** 把 layer 这一层的伪图层落进图层（收笔时叫）。paint.stroke、paint.fill 共用。 */
 export declare const landPseudoLayer: (ctx: CommandContext, image: Guid, layer: number) => () => void;
 /** 这一列占着的范围比画布大 = 画布长大（只往大长）。 */
