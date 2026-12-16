@@ -210,7 +210,7 @@
 <text x="38" y="2059" font-size="13" fill="#222" font-weight="normal" text-anchor="start">容差：拾取半径、吸附半径、算点还是算拖、连点</text>
 <text x="368" y="2059" font-size="13" fill="#222" font-weight="normal" text-anchor="start">表里的数就是手感像素，不再乘比例。点按、连点再照鼠标、笔、手指分开给。</text>
 <text x="888" y="2059" font-size="13" fill="#222" font-weight="normal" text-anchor="start">同一块屏换一台设备，摸到的要一样。</text>
-<text x="34" y="2096" font-size="14" fill="#222" font-weight="normal" text-anchor="start">主人 = 手感表 src/controller/feel.ts，新的像素数写进它。还有几个没搬进去，比如插入的环的半径、拉出的箭头从哪里起（src/user-space/tools/handles.ts）。VR 里没有像素，那一帧的容差用度。</text>
+<text x="34" y="2096" font-size="14" fill="#222" font-weight="normal" text-anchor="start">主人 = 手感表 src/controller/feel.ts。还有几个没搬进去，比如插入的环的半径、拉出的箭头从哪里起（src/user-space/tools/handles.ts）。VR 里没有像素，那一帧的容差用度。</text>
 <text x="34" y="2125" font-size="14" fill="#222" font-weight="normal" text-anchor="start">和渲染像素的关系：渲染像素 = 模拟屏幕上的一格，管看不看得清，不管抓不抓得到。画面再粗，抓的范围占屏的比例也一样。两个单位只在画风那一侧相除一次：把手占几格，决定它画成像素还是画清楚（《画</text>
 <text x="34" y="2145" font-size="14" fill="#222" font-weight="normal" text-anchor="start">风的定义》6.8）。</text>
 <text x="30" y="2188" font-size="22" fill="#111" font-weight="bold" text-anchor="start">五、左栏（自由建模）</text>
