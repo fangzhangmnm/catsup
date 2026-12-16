@@ -6,7 +6,8 @@
 //   抬笔 = 收尾（finish）：平滑收尾、收笔渐细，剩下的全部笔尖一条交完，这一条不写「后面还有」= 落进图层。Esc = 整笔取消。
 // 屏幕上的线怎么落到表面上（placer）：平滑之后的每个点先对到它所在的渲染像素的正中（seenRayOf），再打一条射线（这一层的定义自己的坐标），问最后那一份表面上的落点（ctx.surfaceHit）；没打中 = 这一点和前一点之间断开。
 //   路的单位（一个 texel 在空间里多长；笔尖沿线至少隔半个单位）= 1 / 这个 UV map 的 uv_policy 里记着的密度。
-//   像素笔（texel 的映射第 6 刀，2026-12-16）：开了细分的面上 texel 比密度说的短，照密度隔会漏格，所以单位 = 这一笔到现在碰到过的最短的 texel；
+//   像素笔（texel 的映射第 6 刀，2026-12-16）：开了细分的面上 texel 比密度说的短，照密度隔会漏格。所以笔尖沿线隔半支笔，笔宽 = 几格 × 这一笔到现在碰到过的最短的 texel：
+//     预设里照笔的大小算的那个间距（大小一笔之内不变）不用，单位 = 笔宽；
 //     比一个屏幕像素还短的不再往短里算（密度本来就比屏幕像素细的照密度）。
 // 笔的大小：普通的笔 = 屏幕像素，落笔那一刻换成空间里的直径（落点那里一个屏幕像素在空间里多大；一笔之内不变）；一格一格的笔（像素笔、像素橡皮）= 几格宽，随命令带着（brush.pixel_size），空间里多大由绘制系统照每颗笔尖的落点算。
 // 不透明度 = 每颗笔尖的浓度乘它（笔的模型里不透明度管一笔最多多浓；max 叠法下一模一样，over 叠法下近似）。
@@ -165,7 +166,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   const seen = (texel: number | null | undefined): void => { if (pixelSize !== null && texel != null && texel < shortest) shortest = Math.max(texel, floor); };
   seen(hit0.texelLength);
   const placer: StrokeFeelPlacer = {
-    dim: 3, get unit() { return shortest; },
+    dim: 3, get unit() { return shortest * (pixelSize ?? 1); },
     place(cx, cy, cp, count): StrokeFeelPath {
       const pts: (readonly number[] | null)[] = [];
       for (let i = 0; i < count; i++) {
@@ -183,7 +184,8 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
       return { dim: 3, count: keep.length, coord: (i, k) => pts[keep[i]]![k], pressure: (i) => cp[keep[i]], breakBefore: (i) => brk[i] === true } as StrokeFeelPath;
     },
   };
-  const feel = openStrokeFeel({ preset: kernelPresetOf(row, hardness) as unknown as KernelBrushPreset, size, placer, first: sampleOf(at) });
+  const preset = { ...kernelPresetOf(row, hardness), ...(pixelSize !== null ? { spacing: 0 } : {}) };
+  const feel = openStrokeFeel({ preset: preset as unknown as KernelBrushPreset, size, placer, first: sampleOf(at) });
   let lastAdded: PointerSample = at;
   const faded = (tips: Float64Array): Float64Array => { if (opacity < 1) for (let i = 4; i < tips.length; i += TIP_STRIDE) tips[i] *= opacity; return tips; };
   /** tail 给了 = 这一笔后面还有；null = 收笔。 */

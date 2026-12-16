@@ -7,9 +7,10 @@ import "../src/paint/kernel/test/kernel-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
 import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
-import { openPaintImagePixels } from "../src/systems/paint/index.ts";
+import { openPaintImagePixels, surfaceTexelAt, surfaceTexelLength } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { finalSurfaceHit } from "../src/derived-data/final-surface-hit/index.ts";
+import { derivedAttributesOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
@@ -26,7 +27,7 @@ import { softPaintingGraphics } from "./painting-kit.ts";
 const ROOT = gid(1), IMAGE = gid(2), SCENE = gid(3), GRAPHICS = softPaintingGraphics(), VP = { w: 800, h: 600 };
 type Stroke = ApiCommandMap["paint.stroke"];
 
-function rig(options: Readonly<Record<string, string | number | boolean>> = {}, more: readonly ToolClass[] = []) {
+function rig(options: Readonly<Record<string, string | number | boolean>> = {}, more: readonly ToolClass[] = [], levels = 0) {
   const d = withGeometryReadings(productDocument([], () => GRAPHICS)), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
@@ -34,6 +35,7 @@ function rig(options: Readonly<Record<string, string | number | boolean>> = {}, 
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ]);
   api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 32 } }, { name: "paint.set_background", args: { asset: ROOT, visible: false } }]);
+  if (levels) api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "subdivision", new_modifier: gid(8), params: { levels } } }]);
   const strokes: Stroke[] = [], doc = commandsThroughApi(d, api);
   let rollbacks = 0;
   // 底座拿到的文档：原样转手，顺手记下画一笔的命令和回到记号的次数
@@ -46,13 +48,13 @@ function rig(options: Readonly<Record<string, string | number | boolean>> = {}, 
   } });
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0.5 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const base = openToolBase({ doc: seen, scene: SCENE, layerPath: () => [], setLayerPath: () => {}, snap: openSnapCache(d, "Snap"), tools: [...PAINT_TOOLS, ...more], snapLock: () => true,
-    options: (t) => ({ ...defaultRow(t), ...options }), surfaceHit: (asset, ray) => finalSurfaceHit(d, asset, ray) });
+    options: (t) => ({ ...defaultRow(t), ...options }), surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(d, asset, ray); return h && column !== undefined ? { ...h, texel: surfaceTexelAt(d, asset, column, h), texelLength: surfaceTexelLength(d, asset, column, h) } : h; } });
   base.setTool(PAINT_PEN);
   const ch = openToolChannel<RawPointerSample>({ phonology: () => ({ penLight: "press" }), sink: (e) => base.pointer(e) });
   let t = 0;
   const P = (kind: RawKind, x: number, y: number): void => ch.feed(kind, { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } });
   const picture = (): Uint8Array => (d.reader.blob(IMAGE) as Painting).picture()!.rgba.slice();
-  return { d, api, base, P, strokes, rollbacks: () => rollbacks, picture };
+  return { d, api, base, cam, P, strokes, rollbacks: () => rollbacks, picture };
 }
 const drag = (r: ReturnType<typeof rig>, n = 14): void => { r.P("down", 340, 290); for (let i = 1; i <= n; i++) r.P("move", 340 + i * 9, 290 + 12 * Math.sin(i / 2)); };
 const END: readonly [number, number] = [340 + 14 * 9, 290 + 12 * Math.sin(7)];
@@ -75,6 +77,25 @@ describe("画笔经底座画一笔", () => {
       same(r.picture(), one.picture(), "整份笔尖一条交");
       r.d.undo(); same(r.picture(), before, "撤一步");
     });
+  it("1 格的像素笔拖着画：细分之后 texel 比密度说的短，线照样不漏格（texel 的映射第 6 刀）", () => {
+    for (const levels of [0, 2]) for (const [x0, y0, x1, y1] of [[330, 270, 460, 320], [345, 250, 440, 225], [320, 330, 390, 370], [420, 370, 470, 280], [350, 300, 395, 225], [330, 350, 470, 340]]) {
+      const r = rig({ brush: "default-brush-pixel", pixelSize: 1 }, [], levels), line = (q: number): [number, number] => [x0 + (x1 - x0) * q, y0 + (y1 - y0) * q], N = 5200;
+      assert(finalSurfaceHit(r.d, ROOT, ((q) => ({ origin: [q.origin.x, q.origin.y, q.origin.z], dir: [q.dir.x, q.dir.y, q.dir.z] }))(r.cam.ray(x0, y0, VP))) !== null, "起点在模型上");
+      r.P("down", ...line(0)); for (let i = 1; i < 130; i++) r.P("move", ...line(i / 130)); r.P("up", ...line(1));
+      const pic = (r.d.reader.blob(IMAGE) as Painting).picture()!;
+      // 线在每一格里走过多长（格）：沿线密密地取，uv 的差加起来
+      const uv = (c: number, h: { corners: readonly number[]; weights: readonly number[] }, col: ArrayLike<number>): number => h.corners.reduce((a, x, i) => a + h.weights[i] * col[2 * x + c], 0), col = derivedAttributesOf(r.d).get(ROOT).final.column("corner", "UVMap") as ArrayLike<number>;
+      const walked = new Map<string, number>(); let had: { key: string; u: number; v: number } | null = null, cells = 0, longest = 0;
+      for (let i = 0; i <= N; i++) {
+        const ray = r.cam.ray(...line(i / N), VP), h = finalSurfaceHit(r.d, ROOT, { origin: [ray.origin.x, ray.origin.y, ray.origin.z], dir: [ray.dir.x, ray.dir.y, ray.dir.z] }); if (!h) { had = null; continue; }
+        const key = surfaceTexelAt(r.d, ROOT, "UVMap", h)!.join(), u = uv(0, h, col), v = uv(1, h, col);
+        if (had && had.key === key) walked.set(key, (walked.get(key) ?? 0) + Math.hypot(u - had.u, v - had.v));
+        had = { key, u, v };
+      }
+      for (const [key, long] of walked) { cells++; const [x, y] = key.split(",").map(Number); if (!pic.rgba[4 * (y * pic.width + x) + 3]) longest = Math.max(longest, long); }
+      assert(cells > 10, `线走过 ${cells} 格`); assert(longest < 0.5, `细分 ${levels} 级：漏了一格，线在里面走过 ${longest.toFixed(2)} 格`);
+    }
+  });
   it("回车 = 在最后的位置收尾落定；之后抬手不再起一笔", () => {
     const r = rig(), steps = historyLength(r.d);
     drag(r); r.base.confirm(); const px = r.picture(); r.P("up", ...END);
