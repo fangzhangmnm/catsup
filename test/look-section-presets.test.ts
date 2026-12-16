@@ -108,4 +108,14 @@ describe("渲染策略（屏幕和画风工单第 82 件）", () => {
     same(wb.view.get(LOOK, "S").shading, { kind: "shadeless" }); eq(render().picker!.value, "自定义");
     v.act("render.follow"); same(wb.view.get(LOOK, "S"), { preset: "sketch" });
   });
+  it("视图设置：画风页没有编辑器专用的几格，编辑视图页没有画风的几节；换画风时编辑视图页的行不多不少", () => {
+    const wb = openWorkbench(WORKBENCH_KEYS), v = openViewSettings({ wb, scene: "S", say: () => {} });
+    v.act(VIEW_SETTINGS_WINDOW);
+    const sections = () => v.display().window!.sections, keys = () => sections().flatMap((s) => [s.id, ...s.fields.map((f) => f.key)]).join(",");
+    const look = keys();
+    v.set(VIEW_SETTINGS_GROUP, "page", "edit-view"); const edit = keys();
+    eq(edit, "edit-show,overlays,xray,edit-grid,gridCoplanar,theme,selection_color,edit-tiers,gizmoTier,elementTier");
+    for (const k of ["overlays", "xray", "gridCoplanar", "gizmoTier", "elementTier", "selection_color", "theme"]) assert(!look.split(",").includes(k), k);
+    for (const id of ["gb", "bronze"]) { v.act(`look.leaf:${id}`); eq(keys(), edit); }
+  });
 });

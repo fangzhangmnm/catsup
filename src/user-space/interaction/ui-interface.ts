@@ -373,7 +373,7 @@ export const VIEW_SETTINGS_WINDOW = "window.viewSettings";
 /** X 光的开关（右上角的钮、Alt+Z 都交这一个）。 */
 export const VIEW_XRAY = "view.xray";
 /** 视图设置那扇窗的几页（标题的下拉）。加一页 = 这里加一行。 */
-export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "render", title: "渲染" }, { id: "units", title: "单位" }];
+export const VIEW_SETTINGS_PAGES: readonly { readonly id: string; readonly title: string }[] = [{ id: "look", title: "画风" }, { id: "edit-view", title: "编辑视图" }, { id: "units", title: "单位" }];
 /** 一节里的一个选择器（现在只有视图设置的画风；2026-12-10 user「画风应该是下拉而不是占用一大堆panel空间」「或者就不是下拉，而是按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
  *  面板上只占一格 = 名字 + 钮面上的字（现在的是哪一份；哪一份都不是 = 「自定义」）；点开 = 一棵带分类、能展开收起的树（2026-12-14 起，界面零件库 0.9.2 的分类下拉；以前是带分页的菜单），
  *  点一项 = act(那一项的 id)。current = 现在选着的那一项的 id（null = 哪一项都不是，钮面写 value）。分类就是有 children 的节点（选不中）。 */

@@ -9,6 +9,7 @@ const face = (id) => page.locator(`${WIN} [data-section="${id}"] .view-settings-
 const popAt = () => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? `${Math.round(r.left)},${Math.round(r.top)}` : "没开"; }, POP);
 const row = (n) => page.locator(`${POP} .wbe-tree-select-leaf:not([disabled])`).nth(n);
 const checked = () => page.locator(`${POP} .wbe-tree-select-leaf.on .menu-item-label`).allTextContents();
+const goPage = async (name) => { await page.click(`${WIN} [role="tab"]:has-text("${name}")`); await wait(); };
 const open = async (id) => { await page.click(`${WIN} [data-section="${id}"] .view-settings-picker`); await wait(); };
 /** 画布左半边（弹层和窗都在右边，盖不到）。 */
 const board = async () => Buffer.from(await page.screenshot({ clip: { x: 80, y: 120, width: 600, height: 640 } })).toString("base64");
@@ -27,6 +28,7 @@ try {
   console.log("弹层位置：", at, at2);
   // 平铺的一列：渲染、主题色；带分类的：环境、屏幕
   for (const id of ["environment", "render", "theme", "screen"]) {
+    await goPage(id === "theme" ? "编辑视图" : "画风");
     await open(id); const p0 = await popAt(), names = [];
     const tabs = await page.locator(`${POP} .wbe-tab`).count(); if (tabs > 1) { await page.locator(`${POP} .wbe-tab`).nth(1).click(); await wait(); }
     const n = Math.min(3, await page.locator(`${POP} .wbe-tree-select-leaf:not([disabled])`).count());

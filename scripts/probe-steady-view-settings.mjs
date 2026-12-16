@@ -15,11 +15,12 @@ const diff = (a, b) => a.length !== b.length ? `行数 ${a.length} → ${b.lengt
 const pop = () => page.evaluate((s) => { const p = document.querySelector(s); if (!p) return "没开"; const r = p.getBoundingClientRect(); return [Math.round(r.top), ...[...p.querySelectorAll(".wbe-tree-select-row")].map((x) => Math.round(x.getBoundingClientRect().top))].join(","); }, POP);
 try {
   await page.click(".gizmo-menu"); await wait(300);
-  for (const id of ["environment", "render", "display-transform", "screen", "theme", "save"]) { await page.click(`${WIN} [data-section="${id}"] .view-fold`); await wait(120); }
+  for (const id of ["environment", "render", "display-transform", "screen", "save"]) { await page.click(`${WIN} [data-section="${id}"] .view-fold`); await wait(120); }
   for (const id of ["render-line", "screen-save-pixel", "screen-color", "screen-shell", "screen-effects"]) { await page.click(`${WIN} [data-section="${id}"] .view-fold`); await wait(120); }
   await winShot("1-all-open.png");
   console.log(`${(await rows()).length} 行`);
   for (const id of ["look", "environment", "render", "screen", "theme"]) {
+    if (id === "theme") { await page.click(`${WIN} [role="tab"]:has-text("编辑视图")`); await wait(200); await winShot("2-edit-view.png"); }   // 主题色在编辑视图页（2026-12-16）
     await page.click(`${WIN} [data-section="${id}"] .view-settings-picker`); await wait(200);
     const tabs = page.locator(`${POP} .wbe-tab`), pages = Math.max(1, await tabs.count()); let picked = 0; const bad = [], base = await rows();   // 开弹层的那一下可能把窗滚了一段，所以每一节重新量
     for (let t = 0; t < pages; t++) {

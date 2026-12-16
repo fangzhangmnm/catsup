@@ -681,7 +681,7 @@
 <text x="1260.0" y="5555.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">画面内容的 bloom 归环境里的后处理（第 86</text>
 <text x="1260.0" y="5573.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start"> 件）。</text>
 <text x="24.0" y="5759.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 定了：用法三级 = 选画风（粗）→ 换每一节的预设（细）→ 调节里面的格（更细）；预设带子预设，改了就是自己的；一个作品存的几份样子地位平等。映射为主，材质里自己写的 fallback 为辅。</text>
-<text x="24.0" y="5778.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 定了：主题色不是画风的一节，拿出画风，用画风推荐的。现状：视图设置里还有「主题色」一节（主题色预设 + 本机的选中色）→ 第 92 件。</text>
+<text x="24.0" y="5778.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 定了：主题色不是画风的一节，拿出画风，用画风推荐的。现状：视图设置的「编辑视图」页里还有「主题色」一节（主题色预设 + 本机的选中色）→ 第 92 件。</text>
 <text x="24.0" y="5824.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">7.2 面的着色四档</text>
 <text x="178.1" y="5824.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">渲染那一节里的一格；不说「卡通渲染」「写实」</text>
 <rect x="24" y="5836" width="1512" height="30" fill="#37474f"/>
@@ -770,7 +770,7 @@
 <text x="24.0" y="6697.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 只做三颗：只看成品（藏掉所有编辑器专用的）、网格和坐标轴（不急）、X 光。编辑线和点不单独给。</text>
 <text x="24.0" y="6716.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 把手和选区默认排在屏幕之后（原分辨率、全彩），跟内容可选；跟内容没做好之前不无脑跟内容。</text>
 <text x="24.0" y="6735.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 选中、把手、网格的颜色由画风推荐（第六节那个函数答），不另立主题色。</text>
-<text x="24.0" y="6754.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· 现状：视图里有 X 光（子模块 xray）和「叠加层」总开关（编辑线、选中的标记、把手、网格、坐标轴一起开关），两颗都在视图设置的「编辑辅助」一节（2026-12-16），主题色是它的一个抽屉。</text>
+<text x="24.0" y="6754.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· 现状：视图里有 X 光（子模块 xray）和「叠加层」总开关（编辑线、选中的标记、把手、网格、坐标轴一起开关），两颗都在视图设置的「编辑视图」页（2026-12-16），主题色也在这一页。</text>
 <text x="24.0" y="6773.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· 现状：过不过后处理一行一行写死，只有点和框选的圈排在后面（6.3）；主题色预设（src/look/themes.ts、theme_preset）和本机的选中色还在。</text>
 <text x="24.0" y="6792.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 差：三颗和「排在屏幕之后」= 第 93 件（住处 = 接口工单第 7、9 刀）；主题色退掉 = 第 92 件。等定：本机的选中色退不退，施工前和 user 对一次。</text>
 <text x="24.0" y="6838.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">7.6 现状和目标差在哪几处</text>
@@ -839,8 +839,8 @@
 <text x="1232.0" y="7147.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">92</text>
 <rect x="24" y="7175" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="7193.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只看成品、网格和坐标轴</text>
-<text x="332.0" y="7193.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只有「叠加层」总开关（= 只看成品），在视图设置的「编辑辅</text>
-<text x="332.0" y="7210.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">助」一节</text>
+<text x="332.0" y="7193.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只有「叠加层」总开关（= 只看成品），在视图设置的「编辑视</text>
+<text x="332.0" y="7210.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图」页</text>
 <text x="702.0" y="7193.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">视图的编辑辅助，和 X 光同一家</text>
 <text x="1122.0" y="7193.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
 <text x="1232.0" y="7193.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">93</text>

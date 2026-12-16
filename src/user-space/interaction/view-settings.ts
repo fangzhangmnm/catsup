@@ -1,13 +1,14 @@
 // src/user-space/interaction/view-settings.ts —— 视图设置：右上角的 X 光钮、视图设置钮、视图设置那扇窗里每一项做什么、写到哪（display.viewSettings ↔ 工作台）。
 // created 2026-12-10 by Claude Opus 5.5（画风工单第 3 刀；user：「开worktree做，做好合」；范围 = 工单第 3 刀那一行，12-10 验收第 2 刀时改过）。
 //
-// 窗里两页：
-//   · 渲染：
+// 窗里三页（2026-12-16 把渲染页拆成画风、编辑视图；Claude Opus 5.5）：
+//   · 编辑视图：编辑器专用的东西画不画、怎么画（叠加层、X 光、网格、主题色、像素化的三档），见 editViewPage。
+//   · 画风：
 //     ① 画风：一个选择器（2026-12-10 改，user「画风应该是下拉而不是占用一大堆panel空间」「按了出tabs，然后是一个文本框，如果你换了就会变成自定义」）：
 //        钮面 = 现在的画风名，和哪一份都不一样 = 「自定义」；点开 = 带分页的菜单，大类一页（入口树 src/look/tree.ts，子分类是小标题），「我存的」一页（视图的 look_presets）。
 //        点一片叶子 = 视图的 look（这个编辑器场景的那一份）换成只写这个画风模板的名字：模板填的几格都跟模板，程序改了模板跟着变（2026-12-14，user「如果你选了某个模板…是会跟着更新一起动的」）；
 //        改过模板填的哪几格 = 钮面写「自定义」、说明里写照哪个模板改过哪几格，多一颗「都跟「它」」。点存的一份 = 换成它存的那一份（它自己可以是「模板 + 改过的几格」）。
-//     （2026-12-15 起：环境、渲染、屏幕各一节（主题色 2026-12-16 起是「编辑辅助」一节的抽屉），预设在各节标题行右边，链条 = 文件里写的 → 这一节的预设 → 画风点名的预设；见 renderPage。下面 ②⑤ 是之前的样子。）
+//     （2026-12-15 起：环境、渲染、屏幕各一节（主题色 2026-12-16 起在编辑视图页），预设在各节标题行右边，链条 = 文件里写的 → 这一节的预设 → 画风点名的预设；见 lookPage。下面 ②⑤ 是之前的样子。）
 //     ② 设备（2026-12-10 Fable；user「一个是整体的画风预设…还有一个是设备的预设，但它填一些东西之后，你还能 override…一编辑之后，它就变成自定义了」）：
 //        设备一格（设备表 src/look/devices.ts）；它填的七块（像素、几档、面板、像素形状、辉光、残影、塑料壳）各一格，第一档「跟设备」、选别的 = 这一块写自己的值；
 //        改过哪一块，设备那一格显示「自定义」，多一颗「都跟设备」。抖动一格（画风自己的）。几档在 src/look/choices.ts；值不是哪一档 = 多一档「文件里的值」灰着。
@@ -205,7 +206,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     say(`删掉了「${p.name}」`);
   }
 
-  // ---------- 渲染页 ----------
+  // ---------- 画风页、编辑视图页 ----------
   /** 画风的选择器：大类一页（页里的子分类是小标题，子子分类接在后面写成「像素 · …」），「我存的」一页。 */
   function lookPicker(now: StoredLook): InteractionSection {
     let current: { id: string; name: string } | null = null;
@@ -228,7 +229,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       label: "画风", key: "look", stayOpen: true, value: cur?.name ?? CUSTOM, current: cur?.id ?? null, tree,
       hint: cur ? `画风：${cur.name}` : customHint,
       // 一直在、没改过就灰着（2026-12-16，user：「让钮不要挪，弹层就不用动 对」）；以前改过了才在下面多出一行，把下面几节的钮往下推、被开着的弹层盖住
-      reset: { id: RESET_TEMPLATE, label: "都跟它", hint: template ? `都跟「${template.name}」：改过的几格（含环境、屏幕、主题色下面改过的）都去掉自己的值，整份重新跟这个画风模板` : "",
+      reset: { id: RESET_TEMPLATE, label: "都跟它", hint: template ? `都跟「${template.name}」：改过的几格（含环境、屏幕下面改过的，和编辑视图页的主题色）都去掉自己的值，整份重新跟这个画风模板` : "",
         ...(!template ? { disabled: "这一份不跟哪个画风模板" } : !over.length ? { disabled: `没有改过的，已经都跟着「${template.name}」` } : {}) },
     }, items: [] };
   }
@@ -317,10 +318,10 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const said = (f: InteractionSection["fields"][number]): string => { if (f.def.kind === "bool") return `${f.def.label}${f.value ? "开" : "关"}`; const d = f.def as { values?: readonly { id: string; label: string }[] }; return d.values?.find((v) => v.id === f.value)?.label.replace(/（.*$/, "") ?? String(f.value); };
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.filter((f) => f.disabled === undefined).map(said).filter(Boolean))].join(" · ") } };
   }
-  /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
-   *  常露 = 编辑辅助（叠加层 X 光｜▸主题色：本机的选中色）、画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光源 环境）、渲染（面的着色 表面 显示贴图｜▸线）、显示变换（抖动 色阶量化曲线）、
+  /** 画风页（2026-12-16 之前叫渲染页；2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
+   *  常露 = 画风、没照着画的（编辑器专用的东西在编辑视图页）；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光源 环境）、渲染（面的着色 表面 显示贴图｜▸线）、显示变换（抖动 色阶量化曲线）、
    *  屏幕（分辨率 全屏｜▸颜色：几档 色板｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、存成我的。抽屉 = 能折的小话题。
-   *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。编辑器专用的东西的设置往编辑辅助那一节加，不进画风的几节。 */
+   *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。编辑器专用的东西的设置往编辑视图页加（editViewPage），不进这一页。 */
   /** 配色（反射屏、单色发光屏、带背光的屏才有；一直占四行，没有的灰着）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
   function paletteFields(stored: StoredLook): InteractionSection["fields"] {
     const panel = resolveLook(stored).look.screen.panel;
@@ -402,21 +403,30 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const values = (g: "gizmo" | "element") => [{ id: "auto", label: auto ? `自动（${TIER_NAMES[auto[g]][0]}）` : "自动", hint: "照这块模拟屏幕定：画面像素太粗时不像素化，别的像素化" }, ...(Object.keys(TIER_NAMES) as (keyof typeof TIER_NAMES)[]).map((id) => ({ id, label: TIER_NAMES[id][0], hint: TIER_NAMES[id][1] }))];
     return (Object.keys(TIER_KEYS) as (keyof typeof TIER_KEYS)[]).map((k) => { const v = wb.view.get(TIER_KEYS[k].key, scene); return { group: VIEW_SETTINGS_GROUP, key: k, def: choiceDef(TIER_KEYS[k].label, values(TIER_KEYS[k].group), v), value: v, ...(auto === null ? { disabled: "这个画风的画面没有像素化，几档一个样子" } : {}) }; });
   }
-  function renderPage(): InteractionSection[] {
-    const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
-    // 常露的只有画风（2026-12-15，屏幕和画风工单第 74 件）：环境、渲染、屏幕、主题色各自的预设在各节标题行右边，折着也看得见（user「最好是展开前，就是比如环境右边是一个下拉」）。
-    // 编辑辅助：编辑器专用的东西怎么画，不是画风的一节，所以单独一节、排在画风前面，一直露着（user 12-16：「开编辑辅助吧，就是叠加层和 X 光都在那里，然后以后有别的什么也可以扔在那。然后它和画风不一样」）。
-    //   开关各管什么 = ./edit-aids.ts 的表。主题色（编辑用的配色偏好）是它的一个抽屉（user 同日「如果不摘的话，它也放在这儿」；摘不摘 = 屏幕和画风工单第 92 件）：
-    //   预设（选中的那一套）在标题行，本机的选中色是用户偏好、盖在最上面（user 12-15「本机是用户偏好覆盖」）。
-    const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
-    const out: InteractionSection[] = [
-      { id: "edit-aids", title: "编辑辅助", items: [], note: null, fields: [
+  /** 编辑视图页（2026-12-16 从渲染页拆出来；user：「渲染窗格拆，一个叫画风就是管画风，一个叫编辑视图。然后编辑视图帮我整理一下」）：编辑器专用的东西画不画、怎么画，不进画风。
+   *  四节都一直露着、不折，行数固定（用不上的灰着）：显示（叠加层、X 光）、网格和坐标轴、主题色、像素化的画面里（把手、点线面各照哪一档）。先后 = 【AI 定的】常用的在上，只有像素化的画风才用得上的在最下。
+   *  开关各管什么 = ./edit-aids.ts 的表。编辑器专用的东西以后的设置往这一页加。
+   *  主题色的预设（选中的那一套）现在还存在画风的值里（theme_preset、marks），所以画风页的「都跟它」「存成我的」照旧管它；摘出来 = 屏幕和画风工单第 92 件。本机的选中色是用户偏好、盖在最上面（user 12-15「本机是用户偏好覆盖」）。 */
+  function editViewPage(): InteractionSection[] {
+    const stored = look(), now = fillTemplate(stored).filled, coplanar = wb.view.get(GRID_COPLANAR, scene);
+    const part = (id: string, title: string, fields: InteractionSection["fields"], rest: Partial<InteractionSection> = {}): InteractionSection => ({ id, title, fields, items: [], note: null, ...rest });
+    return [
+      part("edit-show", "显示", [
         { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) },
-        { group: VIEW_SETTINGS_GROUP, key: XRAY_KEY, def: XRAY_DEF, value: wb.view.get(XRAY, scene) }, ...tierFields(),
-        { group: VIEW_SETTINGS_GROUP, key: GRID_COPLANAR_KEY, value: wb.view.get(GRID_COPLANAR, scene),
-          def: choiceDef("网格贴着面时", (Object.keys(GRID_COPLANAR_NAMES) as GridCoplanar[]).map((id) => ({ id, label: GRID_COPLANAR_NAMES[id], hint: id === "faces" ? "和面一样高的网格、坐标轴被面盖住" : "和面一样高的网格、坐标轴画在面上；真的在面后面的照旧被挡住" })), wb.view.get(GRID_COPLANAR, scene)) }] },
-      { ...folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: accent, ...(now.marks.keep && !accentShows(stored) ? { disabled: "这一套是画风自己的一部分，本机的选中色不换它" } : {}) }], { picker: themePicker(stored) }), sub: true },
-      lookPicker(stored)];
+        { group: VIEW_SETTINGS_GROUP, key: XRAY_KEY, def: XRAY_DEF, value: wb.view.get(XRAY, scene) }]),
+      part("edit-grid", "网格和坐标轴", [
+        { group: VIEW_SETTINGS_GROUP, key: GRID_COPLANAR_KEY, value: coplanar,
+          def: choiceDef("贴着面时", (Object.keys(GRID_COPLANAR_NAMES) as GridCoplanar[]).map((id) => ({ id, label: GRID_COPLANAR_NAMES[id], hint: id === "faces" ? "和面一样高的网格、坐标轴被面盖住" : "和面一样高的网格、坐标轴画在面上；真的在面后面的照旧被挡住" })), coplanar) }]),
+      part("theme", "主题色", [
+        { group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: wb.config.get(DISPLAY_GROUP, SELECTION_COLOR), ...(now.marks.keep && !accentShows(stored) ? { disabled: "这一套是画风自己的一部分，本机的选中色不换它" } : {}) }],
+        { picker: { ...themePicker(stored), label: "预设" } }),
+      part("edit-tiers", "像素化的画面里", tierFields()),
+    ];
+  }
+  function lookPage(): InteractionSection[] {
+    const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
+    // 常露的只有画风（2026-12-15，屏幕和画风工单第 74 件）：环境、渲染、屏幕各自的预设在各节标题行右边，折着也看得见（user「最好是展开前，就是比如环境右边是一个下拉」）。
+    const out: InteractionSection[] = [lookPicker(stored)];
     const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
     // 环境：环境预设 → 光源、环境
     out.push(folded("environment", "环境", [axis("light"), axis("environment")], { picker: envPicker(stored) }));
@@ -472,7 +482,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       return {
         xray: { id: VIEW_XRAY, label: "X 光", icon: "xray", hint: "被挡住的边也淡淡地画出来（Alt+Z）", ...(xrayOn ? { state: "on" as const } : {}) },
         button: { id: VIEW_SETTINGS_WINDOW, label: "视图设置", icon: "view-settings", ...(open ? { state: "on" as const } : {}) },
-        window: open ? { page, sections: page === "units" ? unitsPage() : renderPage() } : null,
+        window: open ? { page, sections: page === "units" ? unitsPage() : page === "edit-view" ? editViewPage() : lookPage() } : null,
       };
     },
     act(id) {

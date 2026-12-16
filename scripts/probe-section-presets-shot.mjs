@@ -1,4 +1,4 @@
-// scripts/probe-section-presets-shot.mjs —— 无头看视图设置窗各节标题行上的预设（屏幕和画风工单第 74 件）：开窗、展开屏幕、换成 1-bit、展开主题色。
+// scripts/probe-section-presets-shot.mjs —— 无头看视图设置窗各节标题行上的预设（屏幕和画风工单第 74 件）：开窗、展开屏幕、换成 1-bit、编辑视图页。
 // created 2026-12-15 by Claude Opus 5.5。用法：node scripts/probe-section-presets-shot.mjs <输出文件夹>
 import path from "node:path";
 import { openShot } from "./shot-kit.mjs";
@@ -14,8 +14,10 @@ try {
   check(await page.locator(WIN).isVisible(), "窗开了");
   console.log("标题行：", await heads());
   await winShot("1-closed.png");
-  await fold("screen"); await fold("theme");
-  await winShot("2-screen-theme-open.png");
+  await fold("screen");
+  await winShot("2-screen-open.png");
+  await page.click(`${WIN} [role="tab"]:has-text("编辑视图")`); await page.waitForTimeout(250); await winShot("2-edit-view.png");
+  await page.click(`${WIN} [role="tab"]:has-text("画风")`); await page.waitForTimeout(250);
   // 画风换成 1-bit：点画风那一格的选择器、选「1-bit 线稿」
   await page.click(`${WIN} [data-section="look"] .view-settings-picker`); await page.waitForTimeout(200);
   await page.getByText("像素", { exact: true }).last().click(); await page.waitForTimeout(200);   // 弹层第一级是页签
