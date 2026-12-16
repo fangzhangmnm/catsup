@@ -171,6 +171,7 @@
 （跑了哪一档、结果、在哪个提交上。）
 
 - 第 1 刀（2026-12-16，Claude Fable 5.2）：类型检查过；`npm test` 全套 124 个文件绿（红线守卫过、画画内核那一套过）；提交 4b5a47195。没跑无头浏览器、没跑完整的随机乱走、没推开发版（筑基）。
+- 第 2 刀（2026-12-16，Claude Opus 5.5）：类型检查过；`npm test` 全套 126 个文件 1283 过、1 红，红线守卫过、画画内核那一套 713 过；提交 01b50a0c1（分支 `paint-rework-2`，没合、没推）。红的那一处不是这一刀的：`experiments/20261216-texel-mapping-check/run.mts` 第 52 行的 `as never` 撞上 `test/typed-api-guard.test.ts`，main 上就有。全套之后只改了注释、文档和一个量速度的脚本，补跑了四个文件。没跑无头浏览器、没跑完整的随机乱走。
 
 ## 七、第 1 刀做出来的样子（2026-12-16，Claude Fable 5.2；提交 4b5a47195，在分支 `paint-rework-1` 上做、合进本地 main）
 
@@ -277,3 +278,23 @@ user 12-16：「catsup 绘制返工第一刀 做」。第四节里第 1 刀的�
 - 自由建模以后是不是也经暂存提速：愿望单第 33 件。
 - 参与者的合同测试有了第二个用户时，要不要抽基类。
 - 第五节列的那几件。
+
+## 十一、第 2 刀做出来的样子（2026-12-16，Claude Opus 5.5；提交 01b50a0c1，分支 `paint-rework-2`，从本地 main `7b1f81c0b` 开）
+
+第 3 刀的会话从这里和第八节读起。照第八节做的不重复，只写第八节没写、或者做出来不一样的。
+
+1. **文件**：伪图层 = `src/paint-blob/pseudo-layer.ts`（`PseudoLayer` 一格的把手，`PseudoLayers` 画的底座拿着的全部的格）；一笔 = `src/systems/paint/base/open-stroke.ts`（开法 `openTipsStroke`、`openFacesStroke`，动作 `extend`、`finish`）；算法 = `src/systems/paint/base/tips-on-surface.ts`（`coverTips`、`coverFaces`，从 `commands.ts` 原样搬的）。
+2. **钥匙**：表面和「每一格归谁」没有比对象。只挪了点时派生数据是原地补的，对象不换、里面变了，比对象会漏。换成一笔自己在「每一格归谁」上订阅一本账（它听三角形和那一列 UV）：动过 = 从头算。没有给派生数据加口。
+3. **回到记号之后什么时候重算**：下一次 `extend`、`finish`，或者下一次发布问 `visibleChanges` 时。从回到记号到发布之间，伪图层还是退之前的样子。`visibleChanges` 交 `{ image, layer, rect }`。
+4. **`paint.stroke`**：`tips`、`tail` 都可以是空的（只换尾巴的一帧；抬笔时没有新笔尖的那一条）。交回的 `cells` = 这一笔到现在画到的 texel 有几个，尾巴也算。新的两句话：`strokeOpen`（同一层上开着别的一笔）、`tailNeedsUnfinished`。笔尖全在空处、又没有开着的一笔 = 不开笔，交回 0。
+5. **没收笔时的存和折回**：存的字节、抄的那一份只有图层里的，不含盖着的；有盖着的时候不许折回。
+6. **一笔当中碰到没有位置的面** = 铺完这一笔从头算一遍（UV 动了）。
+7. **同一条命令里「笔尖碰到哪些面」算两遍**：命令为了铺算一遍，一笔里算笔迹缓冲时又算一遍。没有为了省它把中间结果递过两个模块。
+8. **paint 模块 3.0.0，和号的检查**：改名那一轮的 major 还没收口（`api/open-major-round.txt`），检查拿 1.x 的清单来比，只认 `atMajor` 正好是 3 的去向，把 2.0.0 登记过的 `paint.addImage` 说成没有去向。`withoutApiDestination` 改成两页之间每一次 major 登记的都算。（uv 模块 12-13 碰到过同样的情形，user 知道那一轮没收口之后选了不另升。）
+9. **验收**：
+   - 只碰到已有位置的面：一条带整笔 = 随机切成很多条发，逐字节一样（max、over、像素笔、橡皮；尾巴故意画到别处）。
+   - 碰到没有位置的面：两边各 `paint.repack` 之后逐字节一样，没有用到逐张 face 对齐那一招。
+   - 参与者的合同 = `test/step-participant-contract.ts`，一笔跑四种（带不带尾巴、铺不铺新面）。尾巴不进记号，所以带尾巴的不比「退回那一刻」，另有一条测。
+   - 内存：同一块地方来回画 400 条、2000 颗，笔迹缓冲 256 KB，和第一条之后一样大；单子 100 KB。
+   - 搬算法有没有改结果：`experiments/20261215-paint-stroke-speed/run.mts hash`，240 笔和 main 全一样。
+10. **留给第 3 刀的**：画笔工具现在每帧交的几条没写 `unfinished`，各成一笔；把 `feel.take()` 的 `keep` 当 `tips`、`tail` 当 `tail` 交，抬笔那一条不写 `unfinished`。显示听 `document.onVisibleChanges`。`strokeOpen` 在提示行上怎么说还没写。`golden/绘制子系统.svg` 归第 9 刀。
