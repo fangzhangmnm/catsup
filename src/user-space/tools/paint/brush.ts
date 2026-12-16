@@ -10,7 +10,7 @@
 // 不透明度 = 每颗笔尖的浓度乘它（笔的模型里不透明度管一笔最多多浓；max 叠法下一模一样，over 叠法下近似）。
 // 前提（ToolClass.premise，第 21 刀）：paint target 那一项没有自己的画布 = 光标打叉、按下出工具护栏，consent =「创建画布…」开弹窗（第 20 刀）：铺的方法、密度，确定 = paint.add_image。
 // 吸管：按在模型上 = 取那一点 paint target 那张图合成好的颜色，写进画笔的颜色。两个入口（绘制工单第 60 刀，2026-12-15，Claude Opus 5.5）：
-//   左栏拿 = ②c 的模式工具，取完色手上换成画笔（thenTool）；Shift+X / I = 直接指令式快捷工具（④），取完退回手上原来那把。没取到（点在空处、没画过的地方）= 两个入口都留着等下一下。
+//   左栏拿 = ②c 的模式工具，取完色手上换回拿吸管之前的那一把，选择也一样（once）；Shift+X / I = 直接指令式快捷工具（④），取完退回手上原来那把。没取到（点在空处、没画过的地方）= 两个入口都留着等下一下。
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
@@ -237,7 +237,7 @@ function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
 }
 export const EYEDROPPER_TOOL: ToolClass = {
   id: EYEDROPPER,
-  mode: { kind: "no-selection-command", thenTool: PAINT_PEN, begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
+  mode: { kind: "no-selection-command", once: true, begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
   shortcut: { kind: "direct-command" },
 };
 

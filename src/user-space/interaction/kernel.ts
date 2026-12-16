@@ -82,7 +82,7 @@ import { openViewSettings } from "./view-settings.ts";
 import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
 import { paintSections } from "./object-sections/paint.ts";
-import { openModeBar } from "./mode-bar.ts";
+import { openModeBar, toolOnEntering } from "./mode-bar.ts";
 import { PAINT_ERASER, PAINT_PEN, PAINT_TOGGLE_ERASER } from "../tools/paint/brush.ts";
 import { PAINT_SIZE_BIGGER, PAINT_SIZE_SMALLER } from "../../controller/keymap.ts";
 import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, LIST_PAGES, PAINT_LAYERS_LIST, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
@@ -265,21 +265,22 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!base.setOption(g, e.key, v)) wb.config.set(g, storedKey(g, e.key), v);
     say(`大小 ${v}${e.def.unit ? ` ${e.def.unit}` : ""}`); stale = true;
   };
+  let previousTool: string | null = null;   // 手上这一把之前拿的那一把（只为做成一下就换回去的工具，ModeToolVariant.once）；不进文件
   const pickTool = (t: string): void => {
     if (base.state.shortcutTool) base.exitShortcutTool();   // 点左栏任何一格 = 退出快捷工具（点的是别的模式工具就同时换过去；UX 表第 40 件）
     if (!registered.has(t)) { say(`${labelOf(modeNow(), t)}：还没做`); return; }
     if (!modeTools.has(t)) { say(`${labelOf(modeNow(), t)}：只有快捷工具，左栏上拿不了`); return; }   // 移动 / 旋转 / 缩放：只有快捷工具的变体（G / R / S）
     wb.appState.set(TOOL, t, scene);
-    if (t !== base.state.tool) base.setTool(t);
+    if (t !== base.state.tool) { previousTool = base.state.tool; base.setTool(t); }
     stale = true;
   };
 
-  /** 手上那把做成了一下、声明了接着换成哪一把（ModeToolVariant.thenTool；绘制工单第 60 刀：吸管取完色回画笔）：换过去，落定时说的那一句留着。 */
-  const followNextTool = (): void => {
-    const t = base.takeNextTool();
-    if (t === null) return;
+  /** 手上那把做成了一下、声明了做成一下就换回去（ModeToolVariant.once；绘制工单第 60 刀：吸管）：换回拿它之前的那一把，不分是不是绘制的工具；落定时说的那一句留着。
+   *  没有上一把（开文件时手上就是它）= 照进这个模式时拿的那一把。 */
+  const followDoneOnce = (): void => {
+    if (!base.takeDoneOnce()) return;
     const said = base.state.hint;
-    pickTool(t);
+    pickTool(previousTool ?? toolOnEntering(wb.appState.get(MODE, scene), (id) => base.premise(id)));
     if (said) say(said);
   };
 
@@ -609,7 +610,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   stale = false;
   const pull = (): void => {
     if (!open) return;
-    followNextTool();
+    followDoneOnce();
     const f = bc.take(), w = ac.take(), v = vc.take(), k = cc.take(), d = dc.take();
     if (w) followListMode();   // 换了模式：图层页签跟着露 / 藏
     if (f?.has("lastStepEdit")) { const o = base.state.lastStepEdit; if (o) lastStep.offer(o.step, o.edit); else lastStep.dismiss(); stale = true; }   // 底座落定时交的 / 收回的
@@ -805,7 +806,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
     pointer(e) { if (!open) return; last = e; if (dialog.now()) return;   // 弹窗开着：指针不交给底座
-      base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); followNextTool(); },
+      base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); followDoneOnce(); },
     cursor(at) { last = at; },
     // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
     //   没有菜单开着 = 不管。落在开着的菜单的地盘里 = 不管（菜单自己处理）。不然 = 把这一下外面的菜单都关掉（这里弹出的那一份也算），

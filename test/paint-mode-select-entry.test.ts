@@ -102,7 +102,7 @@ describe("绘制工单第 60 刀：吸管在左栏", () => {
     assert(item && !item.disabled, "左栏有吸管");
     assert(quick(r).length > 0 && quick(r).every((id) => !id.includes("eyedropper")), `快捷按键面板：${quick(r)}`);
   });
-  it("左栏拿吸管：没取到 = 还拿着；取到了 = 颜色进画笔、手上换成画笔、那一句还在", () => {
+  it("左栏拿吸管：没取到 = 还拿着；取到了 = 颜色进画笔、手上换回上一把、那一句还在", () => {
     const r = painted();
     r.k.ui.act("tool:paint_eraser"); r.k.ui.act("tool:eyedropper");
     eq(r.tool(), "eyedropper");
@@ -110,8 +110,14 @@ describe("绘制工单第 60 刀：吸管在左栏", () => {
     eq(r.tool(), "eyedropper", "点在空处");
     r.click(r.top.x + 10, r.top.y);
     eq(r.color(), "#c02010");
-    eq(r.tool(), "paint_pen");
+    eq(r.tool(), "paint_eraser");
     assert(r.k.ui.display.status.text.includes("#c02010"), r.k.ui.display.status.text);
+  });
+  it("不分是不是绘制的工具：拿着选择过来的回选择", () => {
+    const r = painted();
+    r.k.ui.act("tool:select"); r.k.ui.act("tool:eyedropper");
+    r.click(r.top.x + 10, r.top.y);
+    eq(r.color(), "#c02010"); eq(r.tool(), "select");
   });
   it("键进的吸管：取完退回手上原来那把（橡皮）", () => {
     const r = painted();

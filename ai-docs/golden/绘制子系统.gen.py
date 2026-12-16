@@ -99,7 +99,7 @@ y = band(y, "一、谁知道什么", "上面的叫下面的；下面的不知道
 USER = [dict(title="画笔、橡皮、吸管", where="src/user-space/tools/paint/brush.ts · 第 25 刀做了（2026-12-13）",
              body=["画笔、橡皮 = ②c；一笔 = 累加的手势：屏幕上的点交给「一笔的手感」，placer = 每个点打一条射线问「最后那一份上的落点」（ctx.surfaceHit），没打中 = 断开；抬笔在 lift 里收笔。",
                    "笔的大小：普通的笔按屏幕像素、落笔那一刻换成空间里的直径；像素笔按 texel。几支笔 = src/controller/brush-presets.ts（画画软件的出厂笔）。",
-                   "前提：paint target 那一项没有画布 = 工具护栏，consent「创建画布…」开弹窗（铺的方法、密度）→ paint.add_image。吸管 = 左栏一格（②c，取完换回画笔）或者键进（④，取完退回原来那把），取合成好的图那一点的颜色写进画笔的颜色。不拿元婴的写入口。"])]
+                   "前提：paint target 那一项没有画布 = 工具护栏，consent「创建画布…」开弹窗（铺的方法、密度）→ paint.add_image。吸管 = 左栏一格（②c，取完换回上一把）或者键进（④，取完退回原来那把），取合成好的图那一点的颜色写进画笔的颜色。不拿元婴的写入口。"])]
 SYS = [dict(title="绘制系统 paint.*", where="src/systems/paint/ · 第 4、11、16、23 刀做了",
             body=["管像素。定义 image_mapping、color_settings 两个 property，交给显示两份读法（第 4 刀）。两条命令（第 11 刀）：paint.add_image：开始画（建列、叫 auto_uv.unwrap_pack、建图、写 image_mapping）。paint.stroke：一笔（参数 = 笔尖在空间里的单子）。",
                   "一笔里：读 image_mapping 的那一行 → 笔尖碰到的没有 uv 的面照名字叫 auto_uv.unwrap_pack（这些 face 要位置）→ 画布长大、清新面落到的格（照这个 UV map 画的每张图都清）→ 算笔尖附近每一格吃多少 → 照名字叫 document.asset.edit_blob 把这一段交给图的 blob。",
