@@ -1646,5 +1646,5 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **绘制系统**：`land`（`commands.ts`）一条命令、不分块，多一个可以省的 `had`（这些 texel 已经攒了多少）= 只交总数比它大的；`paint.stroke` 把读出来的那一份递进去，`paint.fill` 不递（一列全是 1 的 `Float32Array`）。`remap.ts` 的表 = (x, y) 两个一行的类型化数组，几张 image 交同一份。
 - **脚本、MCP**：直接叫 `edit_blob` 的 `land` / `warp` 现在只收 `buffers` 里的类型化数组，`edit` 里的 JSON 数组不再认（工单定的「只收类型化数组」）。走 `paint.stroke`、`paint.fill`、`paint.remap` 的不受影响。
 - **动了的测试**：`test/paint-28-across.test.ts` 直接叫 `warp` 的那一段改成 `buffers`，加了七条 `buffers` 样子不对 = 拒的用例；`test/document-model-bad-args.test.ts` 认 `buffers` 这一种 schema、垃圾里加了 `Float32Array`；`test/api-registry.test.ts` 的号。
-- **没做的**：交接文档第四节的 CPU profile 没有再量（工单写的是「可以再量」）。历史里留的数和以前同一个量级（手势工单的事）。画的包装退回记号的那本账一笔开着时随段数涨 = 欠账表加了一行，留给第 83 刀第 1 样。
+- **没做的**：交接文档第四节的 CPU profile 没有再量（工单写的是「可以再量」）。〔2026-12-15 晚量了，Claude Opus 5.5：半径 102 的笔一帧 105 → 58 ms，240 笔随机的逐字节一样；数和怎么跑 = 交接文档第四节。〕历史里留的数和以前同一个量级（手势工单的事）。画的包装退回记号的那本账一笔开着时随段数涨 = 欠账表加了一行，留给第 83 刀第 1 样。
 - **跑了**：类型检查 + `npm test` 全套 1186 过 0 红 7 待办（含红线守卫、画画内核那一套 713），在分支 `paint-82-buffers` 接在 `37aeb063`（v0.23.205）上的提交上；画出来逐字节不变由 `paint-11`、`paint-16`、`paint-23`、`paint-28`、`paint-32`、`paint-65-bucket` 把着。浏览器里没跑。
