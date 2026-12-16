@@ -25,7 +25,7 @@ try {
   check((await face("look")) === seen[1] && (await checked()).join() === seen[1], `上键：${f0} → ${await face("look")}`);
   await page.keyboard.press("Escape"); await wait(); check((await popAt()) === "没开", "Esc 收弹层"); check(await page.locator(WIN).isVisible(), "窗还在");
   console.log("弹层位置：", at, at2);
-  // 平铺的一列：环境、渲染、主题色；带分类的：屏幕
+  // 平铺的一列：渲染、主题色；带分类的：环境、屏幕
   for (const id of ["environment", "render", "theme", "screen"]) {
     await open(id); const p0 = await popAt(), names = [];
     const tabs = await page.locator(`${POP} .wbe-tab`).count(); if (tabs > 1) { await page.locator(`${POP} .wbe-tab`).nth(1).click(); await wait(); }
@@ -33,9 +33,8 @@ try {
     for (let i = 0; i < n; i++) { await row(i).click(); await wait(350); names.push(await face(id)); }
     check((await popAt()) !== "没开" && new Set(names).size === n, `${id}：连点 ${names.join(" / ")}，弹层开着（${p0} → ${await popAt()}）`);
     await shot(`3-${id}.png`);
-    // 选了自己的环境 = 画风那一节多一行「都跟…」，钮往下挪了，弹层不跟着挪、会盖住钮：这一格用 Esc 收
-    if (id === "environment") await page.keyboard.press("Escape"); else await page.click(`${WIN} [data-section="${id}"] .view-settings-picker`);
-    await wait(); check((await popAt()) === "没开", `${id}：${id === "environment" ? "Esc" : "再点一次钮"} = 收`);
+    await page.click(`${WIN} [data-section="${id}"] .view-settings-picker`);
+    await wait(); check((await popAt()) === "没开", `${id}：再点一次钮 = 收`);
   }
   // 点画布：只收弹层
   await page.click(`${WIN} [data-section="look"] .view-settings-picker`); await wait(); await page.locator(`${POP} .wbe-tab`).nth(0).click(); await wait(); await row(0).click(); await wait(400);

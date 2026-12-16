@@ -76,8 +76,8 @@ const { page, check, st, close } = await openShot(out, { viewport: { width: W, h
 const WIN = '.float-win[data-win="viewSettings"]';
 const pick = async (label: string, field = "look"): Promise<void> => {   // 画风是一棵带分类的树（界面零件库的分类下拉；0.9.3 起第一级是页签）：点开，一页一页找，收着的分类一个个展开，直到看见这一项
   await page.click(`${WIN} [data-field="${field}"] button`); await page.waitForTimeout(200);
-  const item = field === "look" || field === "device" ? page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) })
-    : page.getByText(label, { exact: true });   // 平铺的一列（环境、渲染策略）= 普通下拉
+  const item = field === "look" || field === "device" || field === "environment_preset" ? page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) })
+    : page.getByText(label, { exact: true });   // 平铺的一列（渲染策略）= 普通下拉
   const tabs = page.locator(".wbe-tree-select--tabs .wbe-tab"), pages = Math.max(1, await tabs.count());
   for (let t = 0; t < pages && (await item.count()) === 0; t++) {
     if (t > 0 || pages > 1) { await tabs.nth(t).click(); await page.waitForTimeout(120); }
