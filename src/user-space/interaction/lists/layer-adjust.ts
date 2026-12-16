@@ -21,7 +21,7 @@ interface LayerAdjustment {
 
 /** 一根滑条，落在整数上；colors = 轨道的颜色（照画画软件那两扇；没有 = 从 0 填起）。 */
 const amount = (label: string, o: { readonly most?: number; readonly unit?: string; readonly section?: string; readonly colors?: readonly string[] } = {}): NumberOption =>
-  ({ kind: "number", label, def: 0, min: -(o.most ?? 100), max: o.most ?? 100, step: 1, scope: "session", slider: o.colors ? { colors: o.colors } : {}, ...(o.unit ? { unit: o.unit } : {}), ...(o.section ? { section: o.section } : {}) });
+  ({ kind: "number", label, def: 0, min: -(o.most ?? 100), max: o.most ?? 100, step: 1, scope: "session", control: { name: "slider", ...(o.colors ? { colors: o.colors } : {}) }, ...(o.unit ? { unit: o.unit } : {}), ...(o.section ? { section: o.section } : {}) });
 /** 色相那根：正中（0°）= 红，往右 = 红变成的颜色（120° = 绿）。 */
 const HUES = ["#0ff", "#00f", "#f0f", "#f00", "#ff0", "#0f0", "#0ff"] as const;
 const METHOD: EnumOption = { kind: "enum", label: "饱和度算法", def: "linear", scope: "session", values: [

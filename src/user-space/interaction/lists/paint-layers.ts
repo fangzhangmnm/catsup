@@ -71,7 +71,7 @@ const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER
 const M_ADJUST = "adjust:", M_SPLIT = "split";
 const BG_COLOR: ColorOption = { kind: "color", label: "背景色", def: NEW_IMAGE_BACKGROUND.color, scope: "session" };
 const BG_COLOR_KEY = "background_color", M_BG_COLOR = "background_color";
-const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session", slider: {} };
+const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session", control: { name: "slider" } };
 const imageRow = (semantic: string): string => `i:${semantic}`;
 const backgroundRow = (semantic: string): string => `b:${semantic}`;
 const layerRow = (semantic: string, layer: number): string => `l:${layer}:${semantic}`;

@@ -71,6 +71,12 @@ export function layoutLines(host: HTMLElement, items: readonly LineItem[], maxWi
   for (const it of items) probe.appendChild(it.el);
   const widths = items.map((it) => it.el.getBoundingClientRect().width);
   probe.remove();
-  const rows = breakLines(items.map((it, i) => ({ width: widths[i]!, ...(it.group ? { group: it.group } : {}), ...(it.glue ? { glue: it.glue } : {}) })), Math.max(1, maxWidth), gap);
-  host.replaceChildren(...rows.map(([a, b]) => { const line = document.createElement("div"); line.className = "line"; for (let i = a; i < b; i++) line.appendChild(items[i]!.el); return line; }));
+  host.replaceChildren(...rowsOf(items, widths, maxWidth, gap).map(([a, b]) => { const line = document.createElement("div"); line.className = "line"; for (let i = a; i < b; i++) line.appendChild(items[i]!.el); return line; }));
+}
+const rowsOf = (items: readonly LineItem[], widths: readonly number[], maxWidth: number, gap: number) =>
+  breakLines(items.map((it, i) => ({ width: widths[i]!, ...(it.group ? { group: it.group } : {}), ...(it.glue ? { glue: it.glue } : {}) })), Math.max(1, maxWidth), gap);
+/** 已经用 layoutLines 摆好的 items 现在还断在原来的地方吗（里面的字变了、宽度变了之后问）。原地量，不挪任何元素；断的地方变了才要再叫 layoutLines（它会挪元素）。 */
+export function linesStillFit(host: HTMLElement, items: readonly LineItem[], maxWidth: number, gap: number): boolean {
+  const rows = rowsOf(items, items.map((it) => it.el.getBoundingClientRect().width), maxWidth, gap), lines = [...host.children];
+  return rows.length === lines.length && rows.every(([a, b], k) => lines[k]!.children.length === b - a && lines[k]!.firstElementChild === items[a]!.el);
 }

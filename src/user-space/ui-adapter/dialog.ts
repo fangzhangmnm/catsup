@@ -43,7 +43,7 @@ export function dialogPart(d: { readonly ui: InteractionUiInterface; readonly be
   return {
     sync() {
       const f = tc.take();
-      if (f && !f.has("dialog") && !win?.pane.waiting) return;
+      if (f && !f.has("dialog")) return;
       const o = ui.display.dialog;
       if (!o) { shut(); return; }
       const w = windowOnce();

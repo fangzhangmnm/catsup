@@ -51,7 +51,7 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
   return {
     sync() {
       const f = tc.take();
-      if (f && !f.has("object") && !win?.pane.waiting) return;
+      if (f && !f.has("object")) return;
       const o = ui.display.object;
       btn.setAttribute("aria-pressed", String(o !== null));
       if (!o) {

@@ -41,7 +41,7 @@ export function layerSplitEdit(d: {
   if (!seen.length) return `图层「${d.layerName}」上什么都没画，没有可拆的`;
   if (seen.length < 2) return `图层「${d.layerName}」只有一种颜色，没有可拆的`;
   const set = choices.set ?? naming?.initial ?? "";
-  const COUNT: NumberOption = { kind: "number", label: "拆几个", def: count, min: 2, max: most, step: 1, scope: "session", slider: {} };
+  const COUNT: NumberOption = { kind: "number", label: "拆几个", def: count, min: 2, max: most, step: 1, scope: "session", control: { name: "slider" } };
   const SET: EnumOption | null = naming ? { kind: "enum", label: "色名", def: set, scope: "session", values: naming.sets.map((s) => ({ id: s.id, label: s.label })) } : null;
   const names = (c: readonly PaintLayerColor[], of: string): string[] => namesOf(c, (color) => naming?.name(of, color) ?? color);
   return {

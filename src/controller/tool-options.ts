@@ -80,12 +80,14 @@ export const selectionShape = (sel: { readonly face: readonly number[]; readonly
 export interface EnumOption extends OptionShown {
   readonly kind: "enum";
   readonly label: string;
-  /** icon = 这一档的图标（2026-12-02 UX 表第 43 件：每一档都有图标 = 工具仪表盘上画成只露图标的下拉，名字进提示）。 */
+  /** icon = 这一档的图标（声明点名 control: icon_select 时画在钮面和弹出的格子上）。 */
   readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string; readonly icon?: string;
     /** 下拉里的小标题：同一个 group 的几档挨着放、前面一行标题（2026-12-10，视图设置的像素、屏幕）。 */ readonly group?: string;
     /** 这一档还没做：界面上灰着、选不了，写的是为什么（user 2026-12-03「先露着，灰色，提醒我们这个没做」）；值不合法（coerceOption 不收）。 */ readonly disabled?: string }[];
   readonly def: string;
   readonly scope: OptionScope;
+  /** 点名用哪一块预制块（UI 预制件工单第 1 刀，2026-12-16）。不写 = 下拉；icon_select = 只露图标的下拉（每一档都要有图标，名字进提示；2026-12-02 UX 表第 43 件）。 */
+  readonly control?: { readonly name: "select" | "icon_select" };
   /** 按住修饰键时临时成为哪个值（ctrl / shift / ctrlShift）。 */
   readonly modifiers?: { readonly ctrl?: string; readonly shift?: string; readonly ctrlShift?: string };
 }
@@ -104,9 +106,10 @@ export interface NumberOption extends OptionShown<OptionPinned> {
   /** 拿着这把工具（常驻、借着、手势里）时滚轮改的就是这一格（2026-12-02，Claude Opus 5.5；照 Blender 环切切之前滚轮改几刀）：往上一格 = + step，夹在 min..max；
    *  PageUp / PageDown 同。规矩在交互内核（src/user-space/interaction/kernel.ts 的滚轮那一段）；一把工具最多一格写它。手势外改 = 常驻，手势里改 = 只管这一下。 */
   readonly wheel?: true;
-  /** 画成一根横滑条（滑条 · 点了能打字的数值 · 归零），不画 − +（2026-12-15，user：「对，以及图层的透明度也应该用滑块，一起改」）；拖着的时候值一直交，落在 step 上。
+  /** 点名用哪一块预制块（UI 预制件工单第 1 刀，2026-12-16；表 = src/app/ui/field-control.ts）。不写 = 数值默认的那一块（步进：− 值 +）。
+   *  slider = 一根横滑条（滑条 · 点了能打字的数值 · 归零）（2026-12-15，user：「对，以及图层的透明度也应该用滑块，一起改」）；拖着的时候值一直交，落在 step 上。
    *  colors = 轨道从左到右的颜色（等距）：让人看得出往哪边拖变成什么；不写 = 从 0（或者最小值）填到现在的值。 */
-  readonly slider?: { readonly colors?: readonly string[] };
+  readonly control?: { readonly name: "stepper" } | { readonly name: "slider"; readonly colors?: readonly string[] };
 }
 export interface BoolOption extends OptionShown {
   readonly kind: "bool";
@@ -263,7 +266,7 @@ const PICK = {
 } as const satisfies Readonly<Record<string, OptionDef>>;
 /** 锁轴的八档（图标库 axis-lock-*）：**只用来披露**——手势里按了 X / Y / Z、拖了哪个把手，工具仪表盘上只读地亮出这一格（交互内核 toolConfig 拼）。
  *  不是哪把工具的选项、不进配置（2026-12-03 晚 user「gizmos模式的左栏复制不应该带，因为有gizmos」：复制那一行拿掉了；定轴移动、定轴旋转做的时候再有能点的锁轴，UX 表第 48 件）。 */
-export const AXIS_LOCK_DISCLOSURE = { kind: "enum", label: "锁轴", values: [
+export const AXIS_LOCK_DISCLOSURE = { kind: "enum", label: "锁轴", control: { name: "icon_select" }, values: [
   { id: "none", label: "不锁", icon: "axis-lock-none" },
   { id: "x", label: "X", icon: "axis-lock-x" }, { id: "y", label: "Y", icon: "axis-lock-y" }, { id: "z", label: "Z", icon: "axis-lock-z" },
   { id: "xy", label: "XY 面", icon: "axis-lock-xy" }, { id: "yz", label: "YZ 面", icon: "axis-lock-yz" }, { id: "zx", label: "ZX 面", icon: "axis-lock-zx" },
@@ -287,14 +290,14 @@ const ALIGN = {
  *  把手、X / Y / Z 键、变换工具绕的那一点读的是同一份（自由建模 = src/freeform/tools/handle-gizmo.ts 的 freeformGizmo）。
  *  朝向四档（user 12-03「axes，世界，物体，法向」）：坐标架那一档等坐标架工具，先灰着。变换中心三档（user 12-03「物体（参考blender），中间，底面中间」）：中间 = 包围盒的中心；包围盒照朝向的轴量。 */
 const FRAME = {
-  orient: { stored: "orientation", kind: "enum", label: "朝向", values: [
+  orient: { stored: "orientation", kind: "enum", label: "朝向", control: { name: "icon_select" }, values: [
     { id: "axes", label: "坐标架", hint: "坐标架工具定的那一套轴", icon: "orient-axes", disabled: "坐标架工具还没做" },
     { id: "object", label: "物体", hint: "这一层自己的轴；只选着一个部件 = 这个部件自己的轴", icon: "orient-object" },
     { id: "world", label: "世界", hint: "世界的 X / Y / Z", icon: "orient-world" },
     { id: "normal", label: "法向", hint: "选中的面的法向 = Z（边 / 点 = 连着的面的平均）", icon: "orient-normal" },
     { id: "custom", label: "自定义", hint: "改过的轴：只管这一次变换，落定就回到原来那一档", icon: "orient-custom", disabled: "按改轴（Ctrl + .）改过轴才有；点别的档 = 丢掉改过的" },
   ], def: "object", scope: "session", when: { mode: ["freeform"] }, section: "把手", pinned: "bar" },
-  pivot: { kind: "enum", label: "变换中心", values: [
+  pivot: { kind: "enum", label: "变换中心", control: { name: "icon_select" }, values: [
     { id: "object", label: "物体", hint: "这一层的原点", icon: "pivot-object" },
     { id: "center", label: "中间", hint: "选中的东西的包围盒的中心（包围盒照朝向的轴量）；只选着一个部件 = 这个部件的原点", icon: "pivot-center" },
     { id: "bottom", label: "底面中间", hint: "包围盒最低那一面的中心：缩放时底不动、往地上摆时拿底去对", icon: "pivot-bottom" },
@@ -314,7 +317,7 @@ export function pickKindsOf(row: Readonly<Record<string, OptionValue>>): { point
 /** 保持 UV（绘制工单第 25 刀，2026-12-13 Claude Opus 5.5；命令里的 correct_face_attributes = Blender 的 Correct Face Attributes，Maya / 3ds Max 叫 Preserve UVs；中文名 tentative，user 12-13：「校正面属性 翻译很差」）：
  *  开着 = 挪点时画留在模型表面原来的地方、点在画上滑过去；关着 = 画跟着面拉伸。挪、移动、旋转、缩放、变换共用一格；常驻在条上，只在这一层有画时露（user 12-12「赞」）。 */
 const PRESERVE_UV = { stored: "correct_face_attributes", kind: "bool", label: "保持 UV", def: false, scope: "session", share: "preserve_uv", when: { layerHasImage: [true] }, pinned: "bar" } as const satisfies OptionDef;
-const SELECT_DRAG = { kind: "enum", label: "空处拖", values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }, { id: "circle", label: "刷选", hint: "按住刷过去，刷到的都算", icon: "select-pen" }], def: "box", scope: "session", share: "select_drag", pinned: "bar" } as const satisfies OptionDef;   // 常驻在工具仪表盘的条上（2026-12-11 user「选择的框模式也算右下角的常驻吧」；12-02 曾收进「…」：「框 vs 套索这个我觉得可以折叠」）；刷选 = Blender 的 Select Circle（2026-12-11，user「和blender的名字对齐」；图标借选区笔 select-pen）
+const SELECT_DRAG = { kind: "enum", label: "空处拖", control: { name: "icon_select" }, values: [{ id: "box", label: "框", hint: "拉一个矩形，整个框进来的才算", icon: "select-rectangle" }, { id: "lasso", label: "套索", hint: "画一圈，整个圈进来的才算", icon: "select-freehand" }, { id: "circle", label: "刷选", hint: "按住刷过去，刷到的都算", icon: "select-pen" }], def: "box", scope: "session", share: "select_drag", pinned: "bar" } as const satisfies OptionDef;   // 常驻在工具仪表盘的条上（2026-12-11 user「选择的框模式也算右下角的常驻吧」；12-02 曾收进「…」：「框 vs 套索这个我觉得可以折叠」）；刷选 = Blender 的 Select Circle（2026-12-11，user「和blender的名字对齐」；图标借选区笔 select-pen）
 
 /** 软选择那几格（Blender 的 use_proportional_edit / proportional_size / proportional_edit_falloff / use_proportional_connected / use_proportional_projected；不透明度是三维加的）。 */
 const PROPORTIONAL = {
@@ -393,7 +396,7 @@ export const TOOL_OPTIONS = {
   select: {
     // 2026-12-02（UX 表第 43 件第四版，user「为什么自动不是替换？blender没有自动档，然后还需要减选。其实关键是键鼠的话没人会用，只有用笔的时候这些才有用。然后偶尔会有人用xor选」）：
     //   照 Blender 工具头的那一排改成四档，默认 = 替换；「自动」「多选」两档没了（配置里存着这两个值的，读进来不认、丢掉 = 回到替换）。键鼠照旧靠 Shift / Ctrl，规矩在立场表 controller/stance.ts。
-    mode: { kind: "enum", label: "选区", values: [
+    mode: { kind: "enum", label: "选区", control: { name: "icon_select" }, values: [
       { id: "replace", label: "替换", hint: "新选的换掉原来的（键鼠：按住 Shift = 加上 / 去掉点中的、Ctrl = 减）", icon: "selection-replace" },
       { id: "add", label: "加选", hint: "点 / 框到的加进选区", icon: "selection-union" },
       { id: "subtract", label: "减选", hint: "点 / 框到的从选区里去掉", icon: "selection-difference" },

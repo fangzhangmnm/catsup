@@ -1,6 +1,7 @@
-# 预制块工单：字段的输入预制块（五刀）
+# UI 预制件工单：字段的输入预制块（五刀）
 
-> created 2026-12-16 by Claude Fable 5.2（设计会话，没施工）。as-of v0.23.215。
+> created 2026-12-16 by Claude Fable 5.2（设计会话，没施工）。as-of v0.23.217（第 1 刀做了）。
+> 这张刀表叫「UI 预制件」（user 2026-12-16 定名；之前写「预制块工单」）。一块一块的那个东西照旧叫预制块。
 > 谈的经过和原话 = `talks/20261215-ui-prefab-interface.md`。
 > 范围（user 12-15）：只定 UI 元件的接口形状。不碰编辑器、数据契约；inspector、自定义 property 不在这张工单里，这张工单只保证以后接得住。
 > 用语：**字段的数据类型** = 声明里的 `kind`（number、enum、bool、color、text、curve、ramp……），管值合不合法；**预制块** = 一种交互输入的方案（user 的词；代码里沿用现成的名字 field control）。「值的形状」是讨论时的说法，不再用。
@@ -97,3 +98,17 @@ interface FieldControlHost<Value> {
 - 工具仪表盘的条上放不下占一块的预制块时怎么办（现在占一块的只出在窗和弹窗里）。
 - VR 里打字。
 - 预制块表以后接自定义 property（声明从文件里来）时，不认识的名字照数据类型的默认那一块画。
+
+## 五、第 1 刀做出来的样子（2026-12-16，Claude Fable 5.2，v0.23.217）
+
+- **预制块表** = `src/app/ui/field-control.ts`（`FIELD_CONTROLS`、每种数据类型默认的那一块 `DEFAULT_CONTROL`、`controlFor`）。十二行，一块一个文件，在 `src/app/ui/field-controls/`：步进 `stepper`、横滑条 `slider`、竖推子 `fader`（数值）；下拉 `select`、图标下拉 `icon_select`（几选一）；开关钮 `toggle`、勾选框 `checkbox`、图标开关 `icon_toggle`（开关）；色块 `swatch`；文字 `text`；曲线 `curve`；色带 `ramp`。比工单列的九块多三块：勾选框（原来在 `section-pane.ts`）、图标开关（原来在 `field-strip.ts`）、竖推子（原来在 `fader-bank.ts`），都是容器换的那一块。
+- **合同** = `field-controls/contract.ts`。和第二节的示意不一样的两处：`update` 的状态里多 `choice`（这一格用的那一块的参数：归零钮、轨道颜色）；多一个 `labeled`（名字已经在这一块上了没有，容器照它决定要不要在旁边补标签）。标签没有收给宿主画：同一块在字段条的条上不带标签、在小窗和窗格里带，是容器的排版。
+- **宿主** = `field-controls/host.ts`（容器经 `fieldHost(…)` 开）：照（范围、配置组、键）留着挂上的预制块；手还没松的几下一帧最多交一次；只读、空心的样子；`sweep()` 收掉这一轮没要的。`changing` 到宿主为止：和上一次交的值一样就不交，所以「定了」的那一下现在不会单独到容器（第 2 刀改这一行）。
+- **声明**：`control: { name }`。`slider` 标志没了；每一档都有图标的几选一六处写了 `control: { name: "icon_select" }`（锁轴、朝向、变换中心、选区、空处拖、新物体的原点）。带图标的开关在字段条上画成图标开关，照旧看声明的 `icon`（那一格的说明本来就是这个意思），由字段条换。
+- **容器**：窗格 `section-pane.ts`（每一节照「样子的记号」留着，值变了只更新；`waiting` 没了）、字段条 `field-strip.ts`（`createFieldStrip`；结构变了才重搭，只是字宽变了 = 断行的地方没变就不挪）、快捷面板、推子组、大纲窗的抽屉（记号里不再带值）。
+- **拿掉的**：`fieldEditing`、各容器问它的地方、`section-pane.ts` 重画后找回焦点的那一段、`hslider.ts` 和 `curve-ramp-field.ts` 各自的一帧一次。
+- **老程序的两处**（`src/app/context-bar.ts`、`src/app/vcb.ts`）不在构建和类型检查里，没动；它们还写着 `fieldControl`、`fieldEditing` 这两个名字（`src` 里只剩这两个文件有）。
+- **样子变了的一处**：拖横滑条时旁边的归零钮当场亮起（以前拖着时那一格不重画）。
+- **留着的一处等**：字段条的断行要变、而条上正有一格在打字 = 等打完再重排（挪元素会把框里的字收掉）。
+- 导入守卫的名单 `LINE` 多一项 `src/app/ui/field-controls`（同一个零件拆成的文件夹）。
+- 跑了：类型检查；全套一次（1210 过，只红导入守卫那一条，补名单后单跑过）；四个截图脚本（调色、曲线、拆图层、物件设置）走通、和主仓逐张比过。视图设置、图层页两个截图脚本在没改的主仓上就走不通（脚本过时），没跑。在分支 `ui-prefab-1` 上。

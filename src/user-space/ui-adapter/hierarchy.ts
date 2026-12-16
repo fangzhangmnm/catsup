@@ -10,8 +10,7 @@
 import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
-import { fieldRows } from "./section-pane.ts";
-import { fieldEditing } from "../../app/ui/field-control.ts";
+import { createFieldRows } from "./section-pane.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import type { AdapterPart } from "./part.ts";
@@ -83,7 +82,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       tap: (row, how) => act({ kind: "tap", row, ...how }), expand: (row, open) => act({ kind: "expand", row, open }), count: (row) => act({ kind: "count", row }),
       cell: (row, cell) => act({ kind: "cell", row, cell }), rename: (row, name) => act({ kind: "rename", row, name }), drop: (row, parent, before) => act({ kind: "drop", row, parent, before }),
       context: (row) => act({ kind: "context", row }),
-      drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) el.append(fieldRows(r.drawer, ui)); },   // 什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里
+      drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) el.append(drawers.rows(r.drawer, row)); },   // 什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里
       status: (rows, how) => act({ kind: "status", rows, alt: how.alt }),
       menu: (row, anchor) => {   // 「…」：贴着那颗钮弹一层；改名 = 直接在行上改（不交回）
         const items = cur.rows.find((x) => x.id === row)?.menu ?? [];
@@ -98,13 +97,13 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
     place: () => ui.display.places[HIERARCHY_WINDOW] ?? null,   // 窗开的时候照它摆（这一份文档上次摆在哪；2026-12-09）
     moved: (p) => { ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(HIERARCHY_WINDOW, "left"), p.left); ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(HIERARCHY_WINDOW, "top"), p.top); },
   };
-  /** 抽屉里正在打数、拖滑条时攒着没画的变动：做完的那一帧补画。 */
-  let pending = false;
+  /** 抽屉里的几格（预制块经宿主挂）：值变了只更新；抽屉长什么样变了（记号）树形列表才叫 drawer 重填。 */
+  const drawers = createFieldRows(ui);
   function act(a: Parameters<InteractionUiInterface["list"]>[1]): void { ui.list(cur.list, a); }
   return {
     sync() {
       const f = tc.take();
-      if (f && !f.has("lists") && !pending) return;
+      if (f && !f.has("lists")) return;
       const open = LIST_PAGES.find((p) => ui.display.lists[p.id])?.id;
       const list = open ? ui.display.lists[open]! : null;
       btn.setAttribute("aria-pressed", String(list !== null));
@@ -113,20 +112,20 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
         return;
       }
       const w = windowOnce();
-      pending = w.cur === cur && fieldEditing(w.fw.body);   // 重画会把抽屉里的框、滑条换掉
-      if (pending) return;
       cur.list = open; cur.options = list.options;
       w.cur = cur; w.onClosed = () => { if (LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(list.pages.map((p) => ({ id: p.id, label: p.title })), open);
       drawHead(w.head, list);
       cur.rows = list.rows;
       w.empty.hidden = list.empty === null || list.rows.length > 0; w.empty.textContent = list.empty ?? "";
-      w.tree.set({ rows: list.rows.map(({ drawer, menu, ...r }) => ({ ...r, ...(menu?.length ? { menu: true } : {}), ...(drawer ? { drawer: JSON.stringify(drawer) } : {}) })), minDragDepth: list.minDragDepth });   // 抽屉的记号 = 里面字段的 JSON；「…」里的项留在这边，点开时照 cur.rows 弹
+      w.tree.set({ rows: list.rows.map(({ drawer, menu, ...r }) => ({ ...r, ...(menu?.length ? { menu: true } : {}), ...(drawer ? { drawer: drawers.shape(drawer) } : {}) })), minDragDepth: list.minDragDepth });   // 抽屉的记号 = 里面字段的 JSON；「…」里的项留在这边，点开时照 cur.rows 弹
+      for (const r of list.rows) if (r.drawer) drawers.refresh(r.drawer, r.id);
+      drawers.sweep();
       w.fw.setWanted(true, btn, "start");
       w.fw.clamp();
     },
     close() {
-      tc.close(); btn.remove();
+      tc.close(); btn.remove(); drawers.clear();
       if (page && page.cur === cur) { page.cur = null; page.onClosed = null; page.fw.setWanted(false); page.tree.set({ rows: [], minDragDepth: 0 }); }
     },
   };

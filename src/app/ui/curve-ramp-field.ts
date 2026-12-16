@@ -1,8 +1,7 @@
-// curve-ramp-field.ts —— 一格曲线、一格色带的控件（field-control.ts 用；声明的 kind 是 "curve"、"ramp"）。created 2026-12-15 by Claude Opus 5.5（绘制工单第 76 刀）
-// 两个编辑器住界面零件库（@internal/workbench-elements 0.9.6，画画软件搬来的；手感、画法都在库里）；三维要它们的只经这个文件。这里只做四样：
-//   ① 界面上的字，用词照画画软件；② 值的写法（一串字，src/controller/curve-ramp-values.ts）和库的数据之间来回；
-//   ③ 交值：一帧最多一次（收的人每次要重算整个图层），松手、点钮、选下拉当场交；④ 下拉的皮照窗里别的下拉。
-// 拖着时库在根元素上挂 is-dragging，宿主先不重画（field-control.ts 的 fieldEditing）。
+// curve-ramp-field.ts —— 曲线编辑器、色带编辑器的接头（预制块「曲线」「色带」field-controls/curve-ramp.ts 用）。created 2026-12-15 by Claude Opus 5.5（绘制工单第 76 刀）
+// 两个编辑器住界面零件库（@internal/workbench-elements 0.9.6，画画软件搬来的；手感、画法都在库里）；三维要它们的只经这个文件。这里只做三样：
+//   ① 界面上的字，用词照画画软件；② 值的写法（一串字，src/controller/curve-ramp-values.ts）和库的数据之间来回；③ 下拉的皮照窗里别的下拉。
+// 交值（UI 预制件工单第 1 刀，2026-12-16 Claude Fable 5.2）：库说「动了」= 手还没松，库说「定了」、点着的那一个换了 = 定了；「一帧最多交一次」归预制块的宿主。
 import { hexToRgba8, makeCurveEditor, makeRampEditor, type AnimCurve, type ColorRamp, type CurveEditorText, type Keyframe, type RampEditorText, type RampInterp, type RampSpace } from "@internal/workbench-elements";
 import { readCurve, readRamp, writeCurve, writeRamp } from "../../controller/curve-ramp-values.ts";
 
@@ -15,42 +14,41 @@ const RAMP_TEXT: RampEditorText = {
   flip: "翻转", addStop: "加色标", removeStop: "删色标", position: "位置",
 };
 const SELECT_CLASS = "strip-select cu-select-field";
-/** 正在拖的编辑器（宿主重画前看它）。 */
-export const EDITOR_DRAGGING = ".wbe-curve-editor.is-dragging, .wbe-ramp-editor.is-dragging";
 
-/** 交值：一帧最多一次；flush = 现在就交。和上次交的一样 = 不交。 */
-function sender(first: string, read: () => string, send: (v: string) => void): { soon(): void; flush(): void } {
-  let sent = first, frame = 0;
-  const flush = (): void => { if (frame) cancelAnimationFrame(frame); frame = 0; const v = read(); if (v !== sent) { sent = v; send(v); } };
-  return { soon() { if (!frame) frame = requestAnimationFrame(flush); }, flush };
-}
+/** 一块编辑器：read = 现在的值（一串字）；write = 照外面来的值换；dragging = 手还按着。 */
+export interface EditorCell { readonly el: HTMLElement; read(): string; write(value: string): void; dragging(): boolean; dispose(): void }
+const dragging = (el: HTMLElement): boolean => el.classList.contains("is-dragging");
 
-/** 一格曲线：绘图区、读数、切线那一行。accent = 曲线的颜色（CSS）。横竖的读数都是 0–255。 */
-export function curveControl(label: string, value: string, onChange: (v: string) => void, accent?: string): HTMLElement {
-  const v = readCurve(value);
-  if (!v) throw new Error(`curveControl: not a curve: ${value}`);
-  const curve: AnimCurve = { keys: v.keys.map((k): Keyframe => ({ ...k }) as Keyframe), preWrap: "clamp", postWrap: "clamp" };
-  let selected = v.selected;
-  const out = sender(value, () => writeCurve({ keys: curve.keys, selected }), onChange);
+/** 曲线：绘图区、读数、切线那一行。accent = 曲线的颜色（CSS）。横竖的读数都是 0–255。 */
+export function curveEditor(o: { readonly label: string; readonly value: string; readonly accent?: string; changed(changing: boolean): void }): EditorCell {
+  const parse = (value: string): { curve: AnimCurve; selected: number } => {
+    const v = readCurve(value);
+    if (!v) throw new Error(`curveEditor: not a curve: ${value}`);
+    return { curve: { keys: v.keys.map((k): Keyframe => ({ ...k }) as Keyframe), preWrap: "clamp", postWrap: "clamp" }, selected: v.selected };
+  };
+  let { curve, selected } = parse(o.value), writing = false;   // writing = 正在照外面来的值换：库这时报的「点着的换了」不是人点的
   const ed = makeCurveEditor({
-    curve, selected, lockEndpointsT: true, text: CURVE_TEXT, ariaLabel: label, selectClass: SELECT_CLASS, ...(accent ? { accent } : {}),
+    curve, selected, lockEndpointsT: true, text: CURVE_TEXT, ariaLabel: o.label, selectClass: SELECT_CLASS, ...(o.accent ? { accent: o.accent } : {}),
     fmt: (t, y) => `${Math.round(t * 255)} → ${Math.round(y * 255)}`,
-    onInput: out.soon, onCommit: out.flush, onSelect: (i) => { selected = i; out.soon(); },
+    onInput: () => o.changed(true), onCommit: () => o.changed(false), onSelect: (i) => { if (writing || i === selected) return; selected = i; o.changed(false); },
   });
-  return ed.el;
+  return { el: ed.el, read: () => writeCurve({ keys: curve.keys, selected }), dragging: () => dragging(ed.el), dispose: () => ed.dispose(),
+    write(value) { const n = parse(value); curve = n.curve; selected = n.selected; writing = true; try { ed.setCurve(curve); ed.select(selected); } finally { writing = false; } } };
 }
 
-/** 一格色带：色带条、色标、插值和色彩空间。点着的色标的颜色在下面另一行的色块里改（field-control.ts 画）。 */
-export function rampControl(label: string, value: string, onChange: (v: string) => void): HTMLElement {
-  const v = readRamp(value);
-  if (!v) throw new Error(`rampControl: not a ramp: ${value}`);
-  const ramp: ColorRamp = { stops: v.stops.map((s) => ({ t: s.t, rgba: hexToRgba8(s.color)! })), interp: v.interp as RampInterp, space: v.space as RampSpace };
+/** 色带：色带条、色标、插值和色彩空间。 */
+export function rampEditor(o: { readonly label: string; readonly value: string; changed(changing: boolean): void }): EditorCell {
+  const parse = (value: string): { ramp: ColorRamp; selected: number } => {
+    const v = readRamp(value);
+    if (!v) throw new Error(`rampEditor: not a ramp: ${value}`);
+    return { ramp: { stops: v.stops.map((s) => ({ t: s.t, rgba: hexToRgba8(s.color)! })), interp: v.interp as RampInterp, space: v.space as RampSpace }, selected: v.selected };
+  };
   const hex = (c: readonly number[]): string => `#${[0, 1, 2].map((i) => c[i]!.toString(16).padStart(2, "0")).join("")}`;
-  let selected = v.selected;
-  const out = sender(value, () => writeRamp({ stops: ramp.stops.map((s) => ({ t: s.t, color: hex(s.rgba) })), interp: ramp.interp, space: ramp.space, selected }), onChange);
+  let { ramp, selected } = parse(o.value), writing = false;
   const ed = makeRampEditor({
-    ramp, selected, text: RAMP_TEXT, ariaLabel: label, selectClass: SELECT_CLASS,
-    onInput: out.soon, onCommit: out.flush, onSelect: (i) => { selected = i; out.soon(); },
+    ramp, selected, text: RAMP_TEXT, ariaLabel: o.label, selectClass: SELECT_CLASS,
+    onInput: () => o.changed(true), onCommit: () => o.changed(false), onSelect: (i) => { if (writing || i === selected) return; selected = i; o.changed(false); },
   });
-  return ed.el;
+  return { el: ed.el, read: () => writeRamp({ stops: ramp.stops.map((s) => ({ t: s.t, color: hex(s.rgba) })), interp: ramp.interp, space: ramp.space, selected }), dragging: () => dragging(ed.el), dispose: () => ed.dispose(),
+    write(value) { const n = parse(value); ramp = n.ramp; selected = n.selected; writing = true; try { ed.setRamp(ramp); ed.select(selected); } finally { writing = false; } } };
 }

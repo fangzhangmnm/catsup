@@ -32,7 +32,7 @@ export function viewSettingsPart(d: { readonly ui: InteractionUiInterface; reado
   return {
     sync() {
       const f = tc.take();
-      if (f && !f.has("viewSettings") && !win?.pane.waiting) return;
+      if (f && !f.has("viewSettings")) return;
       const o = ui.display.viewSettings.window;
       if (!o) {
         if (win && win.cur === cur) { win.fw.setWanted(false); win.pane.clear(); }

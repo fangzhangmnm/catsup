@@ -16,7 +16,7 @@
 | 一行下面展开的几格 | 清单的行写 `ListRow.drawer`（图层页的不透明度） | 几格字段 |
 | 一扇浮窗的壳、标题栏 | `src/app/ui/menu-window.ts` 的 `createFloatWin` | 标题，或者几个页签 |
 | 一格字段 | `src/controller/tool-options.ts` 的声明：数值、几选一、开关、颜色、文字、曲线（`curve`）、色带（`ramp`） | 声明 |
-| 数值要能拖着看效果 | 数值的声明写 `slider`；`colors` = 轨道的颜色 | 颜色（可以照画画软件那根滑条的渐变抄） |
+| 数值要能拖着看效果 | 数值的声明写 `control: { name: "slider" }`；`colors` = 轨道的颜色 | 颜色（可以照画画软件那根滑条的渐变抄） |
 | 一列带眼睛、「…」、能拖的行 | 清单 `src/user-space/interaction/lists/`（树形列表画） | 行 |
 | 点一个钮弹出几项 | `src/app/ui/popup-menu.ts`、图标格子 `src/app/ui/icon-grid.ts` | 几项 |
 
@@ -39,12 +39,26 @@
 
 ## 四、现成的零件不够用时
 
-缺的是一种画法（比如曲线编辑器、色带编辑器、一排色块）= 加在共用的零件里，让每扇窗都能用，不写在自己那扇窗里：
+缺的是一种画法 = 加在共用的零件里，让每扇窗都能用，不写在自己那扇窗里。
 
-1. 一格字段的新种类：`tool-options.ts` 加一种 `kind`，`src/app/ui/field-control.ts` 画它。它比一行高也可以，但左右边距、标签、小字照旧。
-2. 一节的新画法：`InteractionSection` 加一格，`section-pane.ts` 画它。
-3. 拖着会一直改值的控件，拖的时候挂 `is-dragging` 一类的记号、让 `fieldEditing` 认得（样板 `src/app/ui/hslider.ts`）：不然宿主一重画，手上那个控件就被换掉。值一帧最多交一次。
-4. 画画和三维都要用的大零件进界面零件库；零件库升小号要 user 批。
+**一格字段的新画法 = 加一块预制块**（UI 预制件工单第 1 刀，2026-12-16）。字段的数据类型 = 声明里的 `kind`（管值合不合法）；预制块 = 一种交互输入的方案；一种数据类型可以有几块预制块，一块只改一种数据类型。步骤：
+
+1. `src/app/ui/field-controls/` 里写一个文件，照合同 `contract.ts`：`mount(host)` 只调一次，交回 `el`、`update(声明, 值, 状态)`、`dispose()`。`update` 不重建 `el`；手还按着、正在打字时来的值，由这一块自己定什么时候照它画（样板：`slider.ts`、`text.ts`）。
+2. 交值只经 `host.emit(值, 手还没松吗)`：拖着、按着方向键 = `true`，松手、点一下、回车 = `false`。「一帧最多交一次」归宿主，预制块里不写。要用另一块改值里的一部分（色块要取色面板）= `host.editPart(路径)`。
+3. 在预制块表 `src/app/ui/field-control.ts` 的 `FIELD_CONTROLS` 加一行。是一种新的数据类型 = `tool-options.ts` 加一种 `kind`、`DEFAULT_CONTROL` 写它默认的那一块。
+4. 声明里点名：`control: { name: "…", 它自己的参数 }`。不写 = 这种数据类型默认的那一块。不照声明的样子猜用哪一块。
+5. 容器（窗格、字段条、快捷面板、推子组、抽屉）不用改：它们经宿主 `fieldHost` 挂，不认识任何一块预制块。新写一个容器 = 开一个宿主，每一轮 `cell(字段)` 拿元素、画完 `sweep()`；已经在位置上的元素不要挪（`placeChildren`），挪一下节点浏览器就放掉指针捕获和焦点。
+
+给做预制块的人的三条建议（为以后的 VR 留的）：
+
+- 只靠悬停、点选、拖、松开、右键就能用全，不依赖键盘。
+- 尺寸只用样式变量（`--row-h`、`--field-h`……），不写像素数。
+- 弹层经零件库管弹层的那一处（`select-field`、`popup-menu`），不自己往 body 上挂。
+
+别的：
+
+- 一节的新画法：`InteractionSection` 加一格，`section-pane.ts` 画它。
+- 画画和三维都要用的大零件进界面零件库；零件库升小号要 user 批。
 
 交互接口的形状（`ui-interface.ts`）多了什么，做完说一声。
 

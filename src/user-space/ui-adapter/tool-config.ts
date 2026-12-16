@@ -2,7 +2,7 @@
 // created 2026-12-02 by Claude Opus 5.5。改一格 = ui.set(那一格的配置组, 键, 值)；露哪几格、哪几格上条、值是实心还是空心都由交互内核交出来。
 // 这里留的只有排版的记忆：「…」展没展开（这次会话；换了主人照旧）。摆法归界面小部件 field-strip.ts。
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
-import { renderFieldStrip } from "../../app/ui/field-strip.ts";
+import { createFieldStrip } from "../../app/ui/field-strip.ts";
 import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
 
@@ -11,9 +11,10 @@ export function toolConfigPart(ui: InteractionUiInterface, root: HTMLElement): A
   el.className = "hud fstrip fstrip-tool-config"; el.setAttribute("aria-label", "工具仪表盘");
   root.appendChild(el);
   let open = false, dirty = true;
+  const strip = createFieldStrip(el);
   const draw = (): void => {
     const d = ui.display.toolConfig;
-    dirty = !renderFieldStrip(el, { title: d.title, titleOnce: d.shortcut, bar: d.bar, more: d.more, open }, {
+    dirty = !strip.render({ title: d.title, titleOnce: d.shortcut, bar: d.bar, more: d.more, open }, {
       onChange: (f, v) => { const g = d.bar.concat(d.more).find((x) => x.key === f.key)!; ui.set(g.group, g.key, v); },
       onPickColor: (f) => { const g = d.bar.concat(d.more).find((x) => x.key === f.key)!; pointColorPanel(ui, g); },
       onToggle: (o) => { open = o; draw(); },
@@ -23,6 +24,6 @@ export function toolConfigPart(ui: InteractionUiInterface, root: HTMLElement): A
   addEventListener("resize", () => draw(), { signal: off.signal });   // 宽度变了：条上在哪里断要重排（field-strip.ts → line-break.ts）
   return {
     sync() { const f = tc.take(); if (f === null || f.has("toolConfig") || dirty) draw(); },
-    close() { tc.close(); off.abort(); el.remove(); },
+    close() { tc.close(); off.abort(); strip.close(); el.remove(); },
   };
 }

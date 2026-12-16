@@ -2,14 +2,14 @@
 // created 2026-12-12 by Claude Opus 5.5（绘制工单第 19 刀；原来这里是 on-screen-keys.ts「☰ 下面那一行屏幕上的键」，2026-12-11 Opus）。
 // 装三样（从左到右）：
 //   · display.toolConfig.actions = 工具类型声明的钮（绘制工单第 25 刀：画笔 / 橡皮切换、吸管）：点了 = ui.act(id)；state on = 亮着。
-//   · display.toolConfig.quick = 声明里 pinned 是 quick 的工具选项：一格一个控件（field-control.ts，和工具仪表盘同一份），改了 = ui.set。一直露（tentative，user 12-12）。
+//   · display.toolConfig.quick = 声明里 pinned 是 quick 的工具选项：一格一块预制块（经宿主挂，field-control.ts；值变了只更新、不重建），改了 = ui.set。一直露（tentative，user 12-12）。
 //   · 没有键盘时的 Shift 钮：display.shiftKey 有才露，小字 = 这一刻 Shift 的意思；点一下锁住、再点一下放开（切换），交给 latchKey，不经交互内核
 //     （user 12-11「把shift换成切换的」）。给不给 latchKey 由壳照「这台设备有没有触屏」定，这里不认设备。
 //   右键钮（「…」）2026-12-12 搬到顶栏「层级 · 物体 · 模式」后面 = menu-key.ts。
 // 什么都没有 = 整块藏起来。左栏让出的高度（--quick-reserve）2026-12-14 起由 ui-adapter/index.ts 的 topStackReservePart 照顶栏下面几排的总高写（路径 + 这一块）。
 import type { InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { mountOnScreenKeyRow } from "../../app/ui/on-screen-key-row.ts";
-import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
+import { fieldHost, placeChildren } from "../../app/ui/field-control.ts";
 import { fitIconCellLabel, iconCellHtml } from "../../app/ui/icon-grid.ts";
 import { pointColorPanel } from "./color-panel.ts";
 import type { AdapterPart } from "./part.ts";
@@ -23,6 +23,7 @@ export function quickPanelPart(ui: InteractionUiInterface, el: HTMLElement, latc
   const acts = document.createElement("div"); acts.className = "quick-keys quick-actions";
   el.append(acts, keys, fields);
   let actsSig = "";
+  const host = fieldHost({ set: (f, v) => ui.set(f.group, f.key, v), editPart: (f) => pointColorPanel(ui, f) });
   // 锁着的时候钮不藏（界面小部件的规矩）；这一刻 Shift 没有意思 = 钮上只写键名，不留上一刻的意思（2026-12-11）。
   let latched = false;
   const row = mountOnScreenKeyRow(keys, { latch: (id, on) => { if (id !== SHIFT) return; latched = on; latchKey?.("shift", on); push(); }, tap: () => {} });
@@ -44,15 +45,14 @@ export function quickPanelPart(ui: InteractionUiInterface, el: HTMLElement, latc
       acts.hidden = a.length === 0;
     }
     const q = ui.display.toolConfig.quick;
-    if (!fieldEditing(fields)) {
-      fields.replaceChildren(...q.map((f) => { const c = fieldControl(f.def, f.value, (v) => ui.set(f.group, f.key, v), { pickColor: () => pointColorPanel(ui, f) }); if (f.once) c.classList.add("once"); if (f.readOnly) c.classList.add("read-only"); return c; }));
-      fields.hidden = q.length === 0;
-    }
+    placeChildren(fields, q.map((f) => host.cell(f)));
+    host.sweep();
+    fields.hidden = q.length === 0;
     el.hidden = keys.hidden && q.length === 0 && a.length === 0;
   }
   push();
   return {
     sync() { const f = tc.take(); if (f && !f.has("shiftKey") && !f.has("toolConfig")) return; push(); },
-    close() { tc.close(); row.close(); acts.remove(); keys.remove(); fields.remove(); el.hidden = true; },
+    close() { tc.close(); row.close(); host.clear(); acts.remove(); keys.remove(); fields.remove(); el.hidden = true; },
   };
 }
