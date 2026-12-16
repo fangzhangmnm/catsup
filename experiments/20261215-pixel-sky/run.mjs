@@ -7,6 +7,7 @@
 //   · 大小 = env-sky.ts 的 PixelSky.size：每弧度格数 t = (屏幕竖着的像素数 ÷ 2) ÷ tan(视野 ÷ 2)，宽 = round(2πt ÷ 16)·16，高 = 宽 ÷ 2；
 //   · 取样 = paper-shader.ts 的背景：世界 z 朝上 → 实验室 (x, z, −y)，dirToEquirect，最近邻。
 // 视角里叠的网格是参考：z = 0 平面上 1 单位一格，眼睛高度照工作台相机的起始值（离目标 4、仰角 asin(1/|(0.9,−1.4,1)|)，约 2 单位高）。
+import { LAUNCH } from "../../scripts/headless-launch.mjs";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -75,7 +76,7 @@ void main() {
 }`;
 
 const { chromium } = loadPlaywright();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch(LAUNCH);
 try {
   const page = await browser.newPage();
   await page.setContent("<canvas id=c></canvas>");

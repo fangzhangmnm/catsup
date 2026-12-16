@@ -3,6 +3,7 @@
 // created 2026-09-06 by Claude Fable 5.1（家规：不许把不确定性转嫁给人类真机——能 headless 先自己跑）
 // 用法：先 python3 -m http.server 8765；node scripts/probe-boot.mjs [url] [outdir]
 // 依赖：借 WeebPaint 的 playwright（家族兄弟仓 node_modules；本仓不装）。
+import { LAUNCH } from "./headless-launch.mjs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,7 @@ const { chromium } = createRequire(path.join(wp, "package.json"))("playwright");
 const url = process.argv[2] ?? "http://localhost:8765/";
 const out = process.argv[3] ?? "/tmp";
 const errors = [];
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch(LAUNCH);
 const page = await browser.newPage({ viewport: { width: 744, height: 1133 }, deviceScaleFactor: 2 /* iPad mini 6 竖屏（user 2026-10-21「默认测试按 ipad mini」「我比较习惯竖屏」）*/ });
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
 page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") errors.push(`console.${m.type()}: ${m.text()}`); });

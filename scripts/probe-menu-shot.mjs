@@ -1,7 +1,8 @@
 // ☰ 三页、调试日志、使用手册的无头截图探针（2026-12-10 Claude Fable 5.2）。先 bash scripts/build.sh，再在仓根起 python3 -m http.server 8791，然后 node scripts/probe-menu-shot.mjs。
+import { LAUNCH } from "./headless-launch.mjs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire("/home/fangzhangmnm/jupyter/20260601 PWAProjects/20260524 WeebPaint/package.json")("playwright");
-const b = await chromium.launch();
+const b = await chromium.launch(LAUNCH);
 const p = await b.newPage({ viewport: { width: 900, height: 700 }, deviceScaleFactor: 1 });
 const errs = [];
 p.on("pageerror", (e) => errs.push(String(e)));

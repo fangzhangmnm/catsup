@@ -112,7 +112,7 @@ try {
     if (screen) { await pick(screen, "device"); await page.waitForTimeout(600); }
     if (process.env.ENVIRONMENT) { await pick(process.env.ENVIRONMENT, "environment_preset"); await page.waitForTimeout(600); }
     if (process.env.RENDER_STRATEGY) { await pick(process.env.RENDER_STRATEGY, "render_strategy"); await page.waitForTimeout(600); }
-    const fillOn = (await page.locator(`${WIN} [data-field="screenFill"]`).getAttribute("aria-pressed").catch(() => null)) === "true";
+    const fill = page.locator(`${WIN} [data-field="screenFill"]`), fillOn = (await fill.count()) > 0 && (await fill.getAttribute("aria-pressed")) === "true";   // 先数再读：这颗钮常常不在，直接 getAttribute 会干等 Playwright 默认的 30 秒（2026-12-16 之前每拍一张都等，一直当成是软件渲染慢）
     if (process.env.NO_OVERLAYS && !(await page.locator(`${WIN} [data-field="overlays"]`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(300); }
     if (process.env.NO_OVERLAYS && (await page.locator(`${WIN} [data-field="overlays"]`).getAttribute("aria-pressed")) === "true") { await page.click(`${WIN} [data-field="overlays"]`); await page.waitForTimeout(400); }   // NO_OVERLAYS=1 = 关掉叠加层
     if (process.env.LINE_EDGES) {   // LINE_EDGES=轮廓 / 轮廓 + 结构线 / 线框 / 不画 = 选了画风之后换「画哪些边」那一格（绘制工单第 53 刀）

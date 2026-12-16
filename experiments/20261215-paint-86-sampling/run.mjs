@@ -3,6 +3,7 @@
 //   同「每一格归谁」定义 ②）不透明。数：该画而被当成洞丢掉的屏幕像素。应当是 0。对照 = 不夹范围、不写 centroid 的老写法。
 // 另量：加了 centroid 之后，里面（整个像素都在面里）选的格和不加时不一样的有多少（四边形的对角线）。
 // 用法：node experiments/20261215-paint-86-sampling/run.mjs      无头、软件显卡。
+import { LAUNCH } from "../../scripts/headless-launch.mjs";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -31,7 +32,7 @@ for (let i = 0; i < 16; i++) for (const w of [64, 80.5]) for (const f of [0, 1, 
 for (let i = 0; i < 300; i++) add("斜着看，边在整格上", tilt(), R, [0, 1, 2, 0, 2, 3]);
 for (let i = 0; i < 300; i++) add("斜着看，边不在整格上", tilt(), R.map(([a, b]) => [O + (a - O) * 0.83, O + (b - O) * 0.83]), [0, 1, 2, 0, 2, 3]);
 for (let i = 0; i < 300; i++) { const q = tilt(); let T; do T = [0, 1, 2].map(() => [O + rnd() * C, O + rnd() * C]); while ((T[1][0] - T[0][0]) * (T[2][1] - T[0][1]) - (T[1][1] - T[0][1]) * (T[2][0] - T[0][0]) < 100); if (i & 1) T = T.map((p) => p.map(Math.round)); add("斜边的三角形", q, T, [0, 1, 2]); }
-const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const b = await chromium.launch(LAUNCH);
 const page = await b.newPage();
 const out = await page.evaluate(({ scenes, N, DECL, MAIN, BASE, HOLE }) => {
   const S = 128, gl = document.createElement("canvas").getContext("webgl2");

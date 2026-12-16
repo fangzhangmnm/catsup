@@ -1,5 +1,6 @@
 // experiments/20261210-paint-14-shared-graphics/run.mjs —— 打包 page.ts、起一个本地小服务、开无头浏览器、把结果打出来（绘制工单第 14 刀：共用显卡画面）。
 // created 2026-12-10 by Claude Fable 5.2。用法：node experiments/20261210-paint-14-shared-graphics/run.mjs <输出文件夹>
+import { LAUNCH } from "../../scripts/headless-launch.mjs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -26,7 +27,7 @@ const server = createServer((req, res) => {
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const { chromium } = loadPlaywright();
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch(LAUNCH);
 const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));

@@ -10,6 +10,7 @@
 //   ㉑ 「选」点顶面 ㉒ 「移动」拖到一半（预演）㉓ 抬起之后 ㉔ 按 X 锁轴（画出轴线）㉕ 打「1」= 沿 X 挪 1 m（回车之前）㉖ 「旋转」拖到一半 ㉗ 「缩放」拖到一半 ㉘ 撤到选之前。
 // ④⑤⑥ = 大刀第三十四刀：在屏幕上点一下（pickAt）——顶面的中间（面）、顶面一条边的中点（边）、顶面的一个角（点；画面上盖一个橙色小方块）。
 // 依赖：esbuild = tools/esbuild/esbuild（scripts/build.sh 会自动拉）；playwright 借 WeebPaint 的（家族兄弟仓 node_modules；本仓不装）。
+import { LAUNCH } from "../headless-launch.mjs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
@@ -40,7 +41,7 @@ const url = `http://127.0.0.1:${server.address().port}/index.html`;
 
 const wp = path.resolve(repo, "../20260524 WeebPaint");
 const { chromium } = createRequire(path.join(wp, "package.json"))("playwright");
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch(LAUNCH);
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 800, height: 600 } });

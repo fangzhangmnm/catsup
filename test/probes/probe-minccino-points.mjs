@@ -2,6 +2,7 @@
 // 看的：① 没有点的标记 = 不画点；② 「全部的点」= 看得见的角上是画风给的点色（位置按摆放的矩阵换算）；③ 「指定的若干行」= 只有那几个点换成选中色（行号经点表的行号对照）；
 //       ④ 画风没给点的样子 = 不画；⑤ 像素化的画风（像素描边）、1-bit 也画（排在后处理之后，颜色不被描边 / 抖动改掉）；⑥ 引擎手里的摘要带上点。
 // 跑法：node test/probes/probe-minccino-points.mjs（自己打包、塞进空白页，不用起服务）；--shot <目录> 另存截图。
+import { LAUNCH } from "../../scripts/headless-launch.mjs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,7 +14,7 @@ const { chromium } = createRequire(join(root, "../20260524 WeebPaint/package.jso
 const dir = mkdtempSync(join(tmpdir(), "pts-")), out = join(dir, "entry.js");
 execFileSync(join(root, "tools/esbuild/esbuild"), [join(root, "test/probes/lib/minccino-points-entry.ts"), "--bundle", "--format=iife", "--target=es2020", `--alias:three=${join(root, "src/vendor/three/three.module.js")}`, `--outfile=${out}`], { stdio: "inherit" });
 const shotDir = process.argv.includes("--shot") ? process.argv[process.argv.indexOf("--shot") + 1] : null;
-const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const b = await chromium.launch(LAUNCH);
 const page = await b.newPage({ viewport: { width: 400, height: 300 } });
 const errs = []; page.on("pageerror", (e) => errs.push(String(e.stack ?? e).slice(0, 300)));
 await page.setContent(`<canvas id="c" width="400" height="300" style="width:400px;height:300px"></canvas>`);

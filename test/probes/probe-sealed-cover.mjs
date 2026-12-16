@@ -4,10 +4,11 @@
 //   走法：假选夹（OPFS 子目录，照 probe-gallery-menu）→ 改一笔存进图库 → ☰ 加密保护（设口令两遍）→ 再改、^S → 开图库：卡片上要有图；
 //   再扫一遍文件夹和本机所有 IndexedDB：不许有明文的 JPEG（缩略图只以密文落盘）。
 // 用法：python3 -m http.server 8765（仓根，先 bash scripts/build.sh）后 `node test/probes/probe-sealed-cover.mjs [url] [截图文件夹]`（≈ 30 s）。
+import { LAUNCH } from "../../scripts/headless-launch.mjs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire("/home/fangzhangmnm/jupyter/20260601 PWAProjects/20260524 WeebPaint/package.json")("playwright");
 const OUT = process.argv[3] ?? (await import("node:os")).tmpdir();
-const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const b = await chromium.launch(LAUNCH);
 const FAKE_FSA = (folder) => { window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create: true });
   const P = globalThis.FileSystemHandle?.prototype; if (P) { P.queryPermission = async () => "granted"; P.requestPermission = async () => "granted"; } };
 const ctx = await b.newContext({ viewport: { width: 1100, height: 760 } });

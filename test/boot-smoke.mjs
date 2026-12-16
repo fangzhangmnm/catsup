@@ -2,6 +2,7 @@
 // test/boot-smoke.mjs —— 转正纪元 ② 冒烟（headless，借 WeebPaint 的 playwright）：无地导出/重开 → 图库懒建 → 新建安家 → 保存（缩略图）→ 刷新回到上次文档
 //   → ③ 缩略图 IDB 命中 → ④ 盲快照 / redirect 留声 / 自动领养 → ⑤ crash 帧通知 → 恢复（0.5.2，user 2026-09-20「234批准」）。
 // 用法：python3 -m http.server 8765 后 `node test/boot-smoke.mjs [url] [outdir]`。created 2026-09-20 by Claude Fable 5.1 · 2026-10-25 收 store 2.2.0（occupied / file 去 isZip；Claude Fable 5.1）
+import { LAUNCH } from "../scripts/headless-launch.mjs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { readFileSync } from "node:fs";
@@ -14,7 +15,7 @@ const url = process.argv[2] ?? "http://127.0.0.1:8765/";
 const out = process.argv[3] ?? "/tmp";
 const BENIGN = /Not signed in|CloudNetworkError|Failed to fetch|net::ERR|msal|favicon|GPU stall due to ReadPixels|not persisted yet/i;
 const errors = [];
-const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch(LAUNCH);
 const ctx = await browser.newContext({ viewport: { width: 1100, height: 720 }, deviceScaleFactor: 1, acceptDownloads: true });
 const page = await ctx.newPage();
 page.on("pageerror", (e) => errors.push("pageerror: " + e.message));

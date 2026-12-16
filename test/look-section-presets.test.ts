@@ -68,8 +68,8 @@ describe("渲染策略（屏幕和画风工单第 82 件）", () => {
   it("分阶光照是真的分阶（不掺平滑）；固定管线光照是平滑的；无明暗在哪种表面上都是强度 0", () => {
     const q = compileLook(resolveLook({ preset: "gb", render_strategy: "pixel_art" }).look).recipe.material.flat!;
     eq(q.ramp, 0); eq(q.steps, 1, "二阶 = 阶数 − 1");
-    eq(compileLook(resolveLook({ preset: "gb" }).look).recipe.material.flat!.ramp, 1);
-    eq(compileLook(resolveLook({ preset: "casio" }).look).recipe.material.flat!.contrast, 0);
+    eq(compileLook(resolveLook({ preset: "gb", render_strategy: "smooth_outline" }).look).recipe.material.flat!.ramp, 1);
+    eq(compileLook(resolveLook({ preset: "casio", render_strategy: "black_outline" }).look).recipe.material.flat!.contrast, 0);
     eq(compileLook(resolveLook({ preset: "pixel-outline" }).look).recipe.material.shade, "none");
   });
   it("光源：天里的太阳钉在世界里、方向照天写的；没有天 = 照跟相机的平光、说一句；像素天不当光照", () => {

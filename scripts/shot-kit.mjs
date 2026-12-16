@@ -11,6 +11,7 @@ import { createServer } from "node:http";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { LAUNCH, reportRenderer } from "./headless-launch.mjs";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { EDITOR_CAMERA } from "../src/user-space/workbench/keys.ts";
 
@@ -44,14 +45,16 @@ export async function openShot(out, { viewport = { width: 800, height: 600 }, de
   // edited 2026-11-28 by Claude Opus 5.5（验收）：原来写死往上四层找 WeebPaint，只在 worktree 里对，主目录里找到 /home 去了。
   // 改成先照常 require；找不到再从仓往上一层一层找兄弟仓 WeebPaint 借。
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const browser = await chromium.launch(LAUNCH);
   const errors = [], fails = [];
   const page = await browser.newPage({ viewport, deviceScaleFactor });
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (c) => { if (c.type() === "error") errors.push(`console.error: ${c.text()}`); });
+  page.setDefaultTimeout(8000);   // Playwright 默认 30 秒：等一个不在的元件、又被 catch 吞掉，就是每张图悄悄多 30 秒（2026-12-16 查出来的）
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: "load" });
   await page.waitForSelector("#toolbar .tb-btn.active", { timeout: 8000 });   // 工具栏亮了一格 = 页面起来了
   await page.waitForTimeout(300);
+  await reportRenderer(page);
 
   const check = (ok, what) => { console.log(ok ? "  ✓" : "  ✗", what); if (!ok) fails.push(what); };
   /** 页面上看得见的状态：手上的工具（工具栏亮着的那格）、提示行、撤销 / 重做钮能不能按。 */

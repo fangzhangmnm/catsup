@@ -55,6 +55,9 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
   // 2D = 一块背景板（方位角 × 仰角，没有透视、不往地上投）；推荐色照同一个天原来那一行
   { id: "pixel_meadow_2d", name: "启程的草原（像素 2D）", note: "启程的草原的背景板版：云都坐在同一个仰角上、平底鼓包；地上碎草和小花，没有透视；跟着相机的灯；网格深一档的草绿", fill: {
     light: HEADLIGHT, environment: pixelSky("pixel_meadow_2d", "#688c5c"), marks: SKY_BLUE_MARKS } },
+  // 2026-12-16（屏幕和画风工单第 83 件）：像素画三渲二要看得见影子，灯得从左上照；跟相机的灯正对着模型，看得见的面全在亮的那一档。id 照 pixel_y2k_silver_2d 那一对的做法另开一个，原来那一个不动
+  { id: "pixel_meadow_2d_upper_left", name: "启程的草原（像素 2D）· 左上的灯", note: "同启程的草原，灯从相机的左上方照过来（GBA 用的）", fill: {
+    light: cameraLamp(-30, 55), environment: pixelSky("pixel_meadow_2d", "#688c5c"), marks: SKY_BLUE_MARKS } },
   { id: "pixel_ocean_2d", name: "深蓝的海路（像素 2D）", note: "深蓝的海路的背景板版：粗脖子的柱子云和铁砧，纯色几档的海和碎光，没有倒影；跟着相机的灯；网格浅一档的蓝、选中暖橙（tentative）", fill: {
     light: HEADLIGHT, environment: pixelSky("pixel_ocean_2d", "#7ea6ec"), marks: WARM_ORANGE_MARKS } },
   { id: "pixel_cloud_sea_2d", name: "云海之上（像素 2D）", note: "云海之上的背景板版：远处照原版长法的小柱子云、前面一层放大的大团积云底座（近大远小，柱子只在远处），锯齿的云海顶，脚下纯色几档；跟着相机的灯；网格蓝灰、选中暖橙（tentative）", fill: {
@@ -79,8 +82,8 @@ export const ENVIRONMENTS: readonly { readonly id: string; readonly name: string
     light: HEADLIGHT, environment: noSky("#f4f1e8"), marks: ink2("#111111", "#f4f1e8") } },
   { id: "cream_paper_dither", name: "米白纸 · 网点", note: "米白纸底；选中是网点（抖动的两色）", fill: {
     light: HEADLIGHT, environment: noSky("#f4f1e8"), marks: ONEBIT_SELECTION } },
-  { id: "white_two_tone", name: "白底 · 两色屏", note: "白底；选中涂成墨（只有两档的屏）", fill: {
-    light: HEADLIGHT, environment: noSky("#ffffff"), marks: ink2("#000000", "#ffffff") } },
+  { id: "white_two_tone", name: "白底 · 两色屏", note: "白底；灯从相机的左上方照过来；选中涂成墨（只有两档的屏）", fill: {
+    light: cameraLamp(-30, 55), environment: noSky("#ffffff"), marks: ink2("#000000", "#ffffff") } },
   { id: "white_four_tone", name: "白底 · 四档屏", note: "白底；灯从相机的左上方照过来；选中落在四档上（GB 那种）", fill: {
     light: cameraLamp(-30, 55), environment: noSky("#ffffff"), marks: GB_SELECTION } },
   { id: "white", name: "白底", note: "白底、没有天和地面；跟着相机的灯；选中是蓝的", fill: {

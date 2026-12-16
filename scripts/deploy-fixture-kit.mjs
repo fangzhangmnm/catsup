@@ -11,7 +11,7 @@ export function loadPlaywright() {
   for (let d = repo; d !== path.dirname(d); d = path.dirname(d)) { const wp = path.join(d, "20260524 WeebPaint", "package.json"); if (existsSync(wp)) return createRequire(wp)("playwright"); }
   throw new Error("找不到 playwright");
 }
-export const LAUNCH = { headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] };
+export { LAUNCH } from "./headless-launch.mjs";
 export const PREFIX = "catsup-7c1f0d2e9a4b6c58";
 
 export function tally(name) {

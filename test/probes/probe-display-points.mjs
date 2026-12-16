@@ -3,6 +3,7 @@
 // 看的：① 方块是「现在在哪一层」：看得见的七个角都画了点（被挡住的那个不画），点色 = 画风的点色；
 //       ② 选两个点：那两个换成选中色，别的点不变；③ 站到根上（方块那份摆放不是这一层）：方块上不打点的标记；①的「画了」都是和这一帧比出来的。
 // 跑法：node test/probes/probe-display-points.mjs（自己打包、塞进空白页，不用起服务）；--shot <目录> 另存截图。一律无头。
+import { LAUNCH } from "../../scripts/headless-launch.mjs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -14,7 +15,7 @@ const { chromium } = createRequire(join(root, "../20260524 WeebPaint/package.jso
 const dir = mkdtempSync(join(tmpdir(), "dpts-")), out = join(dir, "entry.js");
 execFileSync(join(root, "tools/esbuild/esbuild"), [join(root, "test/probes/lib/display-points-entry.ts"), "--bundle", "--format=iife", "--target=es2020", `--alias:three=${join(root, "src/vendor/three/three.module.js")}`, `--outfile=${out}`, "--log-level=warning"], { stdio: "inherit" });
 const shotDir = process.argv.includes("--shot") ? process.argv[process.argv.indexOf("--shot") + 1] : null;
-const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const b = await chromium.launch(LAUNCH);
 const page = await b.newPage({ viewport: { width: 400, height: 300 } });
 const errs = []; page.on("pageerror", (e) => errs.push(String(e.stack ?? e).slice(0, 300)));
 await page.setContent(`<canvas id="c" width="400" height="300" style="width:400px;height:300px"></canvas>`);
