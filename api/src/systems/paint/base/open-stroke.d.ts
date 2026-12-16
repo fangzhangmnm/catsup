@@ -51,6 +51,9 @@ export declare class OpenStroke implements StepParticipant {
     continues(key: string): boolean;
     /** 新开一笔（上一笔已经收了）。 */
     start(source: Source): void;
+    /** 叫的人替这一笔铺新 face（在 extend 之前）。lay 只许给还没有位置的 face 位置，有位置的一格不挪；交回铺上了没有。
+     *  先看一遍账（别人动过 = 照旧从头算），铺完把自己这一下从账上划掉。没铺上过 = 不划（见 #passedOver）。 */
+    laying(lay: () => boolean): void;
     /** 单子后面接上定了的笔尖，尾巴换成给的这一串。交回这一笔到现在画到的 texel 有几个（尾巴也算）；表面读不出来 = null。 */
     extend(tips: Float64Array, tail: Float64Array): number | null;
     /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。交回画到的 texel 有几个；表面读不出来 = null（没有收）。
@@ -67,8 +70,10 @@ export declare class OpenStroke implements StepParticipant {
     left(): void;
     visibleChanges(): StrokeVisibleChange | null;
 }
-/** 这张图的这个图层上有没有开着的一笔。 */
-export declare function strokeIsOpen(ctx: CommandContext, image: Guid, layer: number): boolean;
+/** 这张图的这个图层上开着的那一笔；没有开着的 = null。 */
+export declare function openStrokeOn(ctx: CommandContext, image: Guid, layer: number): OpenStroke | null;
+/** 发布的第二栏（VisibleChanges.participants）里一笔报的那几份；别家的参与者报的不看。 */
+export declare function strokeVisibleChanges(participants: ReadonlyMap<string, object>): StrokeVisibleChange[];
 /** 照笔尖的一笔：这支笔在这里开着 = 续它；没有开着的 = 新开；开着的是别的一笔 = 这条命令不做，说 strokeOpen。 */
 export declare function openTipsStroke(ctx: CommandContext, cmd: string, place: StrokePlace, brush: StrokeBrush): OpenStroke;
 /** 照一批存着的 face 的一笔：归它们的每个 texel 吃满这个颜色。开着的是别的一笔 = 这条命令不做，说 strokeOpen。 */

@@ -6,8 +6,8 @@
 // 和提案第 2.4 节不一样的地方：
 //   · 进来的是屏幕上的点，不是空间里的落点：平滑在屏幕上做（画画内核定的：轨迹在屏幕上，笔尖在空间里）。屏幕上平滑好的中心线怎么落到表面上 = 叫的人给的 placer
 //     （画笔工具知道相机和拾取：打射线、把线落密、落点跳到别处时断开）。
-//   · 交出去的分两截（为了接进累加的手势，绘制工单第 23 刀）：keep = 上一次问之后新定型的笔尖，以后不再交、也不会变；tail = 还会变的那几颗（平滑还在改的尾巴），下一次重交。
-//     画笔工具每一帧：keep 追加成留下的 paint.stroke，tail 追加成下一帧会退掉的 paint.stroke。抬笔（finish）之后再问一次：keep = 剩下的全部（含收笔渐细），tail 是空的。
+//   · 交出去的分两截：keep = 上一次问之后新定型的笔尖，以后不再交、也不会变；tail = 还会变的那几颗（平滑还在改的尾巴），下一次重交。
+//     画笔工具每一帧一条 paint.stroke：keep = tips，tail = tail（绘制返工工单第 3 刀）。抬笔（finish）之后再问一次：keep = 剩下的全部（含收笔渐细），tail 是空的。
 //     每次交的 keep 接起来 = 抬笔之后整份笔尖的单子，逐位一样。
 import { openKernelStrokeFeel, type KernelBrushPreset, type StrokeFeelPlacer, type StrokeFeelSample } from "../../paint-blob/painting.ts";
 import { TIP_STRIDE } from "../../utilities/tip-coverage/index.ts";

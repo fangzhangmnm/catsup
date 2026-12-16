@@ -1,5 +1,5 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { CommandComment } from "../../document-model/undo/index.ts";
+import { type CommandComment } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
