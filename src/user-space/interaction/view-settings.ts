@@ -7,7 +7,7 @@
 //        钮面 = 现在的画风名，和哪一份都不一样 = 「自定义」；点开 = 带分页的菜单，大类一页（入口树 src/look/tree.ts，子分类是小标题），「我存的」一页（视图的 look_presets）。
 //        点一片叶子 = 视图的 look（这个编辑器场景的那一份）换成只写这个画风模板的名字：模板填的几格都跟模板，程序改了模板跟着变（2026-12-14，user「如果你选了某个模板…是会跟着更新一起动的」）；
 //        改过模板填的哪几格 = 钮面写「自定义」、说明里写照哪个模板改过哪几格，多一颗「都跟「它」」。点存的一份 = 换成它存的那一份（它自己可以是「模板 + 改过的几格」）。
-//     （2026-12-15 起：环境、渲染、屏幕、主题色各一节，预设在各节标题行右边，链条 = 文件里写的 → 这一节的预设 → 画风点名的预设；见 renderPage。下面 ②⑤ 是之前的样子。）
+//     （2026-12-15 起：环境、渲染、屏幕各一节（主题色 2026-12-16 起是「编辑辅助」一节的抽屉），预设在各节标题行右边，链条 = 文件里写的 → 这一节的预设 → 画风点名的预设；见 renderPage。下面 ②⑤ 是之前的样子。）
 //     ② 设备（2026-12-10 Fable；user「一个是整体的画风预设…还有一个是设备的预设，但它填一些东西之后，你还能 override…一编辑之后，它就变成自定义了」）：
 //        设备一格（设备表 src/look/devices.ts）；它填的七块（像素、几档、面板、像素形状、辉光、残影、塑料壳）各一格，第一档「跟设备」、选别的 = 这一块写自己的值；
 //        改过哪一块，设备那一格显示「自定义」，多一颗「都跟设备」。抖动一格（画风自己的）。几档在 src/look/choices.ts；值不是哪一档 = 多一档「文件里的值」灰着。
@@ -52,6 +52,7 @@ const samePixel = (a: StoredPixel, b: StoredPixel): boolean => a.mode === "fixed
   : a.mode === "fill" ? b.mode === "fill" && (a.pixel_size ?? 1) === (b.pixel_size ?? 1) : b.mode === "ratio" && a.aspect === b.aspect;
 const PIXEL_MINE = "pixel.mine:", PIXEL_CUSTOM = "pixel.custom", PIXEL_SAVE = "pixel.save", PIXEL_DELETE = "pixel.delete:";   // 字符屏：一行几个字、几行（写进像素那一块：点数 = 字数 × (字宽 + 1) − 1）
 const SHOW_OVERLAYS_KEY = "overlays", SHOW_OVERLAYS_DEF: OptionDef = { kind: "bool", label: "叠加层", def: true, scope: "doc" };   // Overlays：编辑线、选中的标记、把手、网格、坐标轴一起开关（和画风正交；名字照 Blender）
+const XRAY_KEY = "xray", XRAY_DEF: OptionDef = { kind: "bool", label: "X 光", def: false, scope: "doc" };   // 和右上角那颗、Alt+Z 是同一格
 const SCREEN_FILL_KEY = "screenFill", SCREEN_FILL_DEF: OptionDef = { kind: "bool", label: "全屏", def: false, scope: "doc" };
 const DEVICE_PICK = "device.pick:";
 const NOT_MINE = "现在这一份不是自己存的";
@@ -310,9 +311,9 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id, title, fields, items: [], note: null, ...rest, fold: { open: unfolded.has(id), summary: [...new Set(fields.filter((f) => f.disabled === undefined).map(said).filter(Boolean))].join(" · ") } };
   }
   /** 渲染页（2026-12-10 照管线分节，user：「渲染这边是不是应该折叠一下。。。太长了」）：
-   *  常露 = 画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光源 环境）、渲染（叠加层 面的着色 表面 显示贴图｜▸线）、显示变换（抖动 色阶量化曲线）、
-   *  屏幕（分辨率 全屏｜▸颜色：几档 色板｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、主题色（本机的选中色）、存成我的。抽屉 = 能折的小话题。
-   *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。以后的叠加层（gizmo、overlay 的开关）另开一节。 */
+   *  常露 = 编辑辅助（叠加层 X 光｜▸主题色：本机的选中色）、画风、没照着画的；折着、标题行右边是这一节的预设（2026-12-15）= 环境（光源 环境）、渲染（面的着色 表面 显示贴图｜▸线）、显示变换（抖动 色阶量化曲线）、
+   *  屏幕（分辨率 全屏｜▸颜色：几档 色板｜▸塑料壳｜▸效果：辉光 残影 四角暗 面板 像素形状 配色）、存成我的。抽屉 = 能折的小话题。
+   *  先后 = 管线的先后（user 12-10 第十一轮：渲染器 → 颜色和抖动 → 像素 | 屏幕效果、塑料壳）。编辑器专用的东西的设置往编辑辅助那一节加，不进画风的几节。 */
   /** 配色（反射屏、单色发光屏、带背光的屏才有；一直占四行，没有的灰着）：预设 = 存名字、跟着程序的配色表变；改了哪一格颜色 = 颜色写进面板那一块、不再跟预设（自定义）。 */
   function paletteFields(stored: StoredLook): InteractionSection["fields"] {
     const panel = resolveLook(stored).look.screen.panel;
@@ -389,18 +390,26 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   function renderPage(): InteractionSection[] {
     const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
     // 常露的只有画风（2026-12-15，屏幕和画风工单第 74 件）：环境、渲染、屏幕、主题色各自的预设在各节标题行右边，折着也看得见（user「最好是展开前，就是比如环境右边是一个下拉」）。
-    const out: InteractionSection[] = [lookPicker(stored)];
+    // 编辑辅助：编辑器专用的东西怎么画，不是画风的一节，所以单独一节、排在画风前面，一直露着（user 12-16：「开编辑辅助吧，就是叠加层和 X 光都在那里，然后以后有别的什么也可以扔在那。然后它和画风不一样」）。
+    //   开关各管什么 = ./edit-aids.ts 的表。主题色（编辑用的配色偏好）是它的一个抽屉（user 同日「如果不摘的话，它也放在这儿」；摘不摘 = 屏幕和画风工单第 92 件）：
+    //   预设（选中的那一套）在标题行，本机的选中色是用户偏好、盖在最上面（user 12-15「本机是用户偏好覆盖」）。
+    const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
+    const out: InteractionSection[] = [
+      { id: "edit-aids", title: "编辑辅助", items: [], note: null, fields: [
+        { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) },
+        { group: VIEW_SETTINGS_GROUP, key: XRAY_KEY, def: XRAY_DEF, value: wb.view.get(XRAY, scene) }] },
+      { ...folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: accent, ...(now.marks.keep ? { disabled: "这一套是画风自己的一部分，本机的选中色不换它" } : {}) }], { picker: themePicker(stored) }), sub: true },
+      lookPicker(stored)];
     const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
     // 环境：环境预设 → 光源、环境
     out.push(folded("environment", "环境", [axis("light"), axis("environment")], { picker: envPicker(stored) }));
-    // 渲染：渲染策略 → 面的着色、线；另外画风自己填的表面、显示贴图｜▸线。叠加层是视图的开关，不归预设。
+    // 渲染：渲染策略 → 面的着色、线；另外画风自己填的表面、显示贴图｜▸线。
     const showTextures = { group: VIEW_SETTINGS_GROUP, key: SHOW_TEXTURES_KEY, def: SHOW_TEXTURES_DEF, value: showTexturesOf(now) };   // 紧跟在表面后面（照 Blender 视口着色的开关；只在表面照模型的颜色时有用）
-    const showOverlays = { group: VIEW_SETTINGS_GROUP, key: SHOW_OVERLAYS_KEY, def: SHOW_OVERLAYS_DEF, value: wb.view.get(SHOW_OVERLAYS, scene) };
     const es = now.line.edge_style;
     const lineColor: InteractionSection["fields"] = es.kind === "line_art" && now.line.edges !== "none"   // 线稿的颜色（2026-12-15）：轮廓和结构线一个颜色；不是线稿 = 灰着
       ? [{ group: VIEW_SETTINGS_GROUP, key: LINE_COLOR_KEY, def: { kind: "color", label: "线的颜色", def: es.color ?? LINE_ART_BEFORE_2_14, scope: "doc" } as OptionDef, value: es.color ?? LINE_ART_BEFORE_2_14 }] : [offField("line-color", "线的颜色", "只有线稿的线换得了颜色")];
     const lineFields: InteractionSection["fields"] = [axis("edges"), axis("edge_style"), ...lineColor];
-    const renderFields = [showOverlays, axis("shading"), axis("surface"), showTextures];
+    const renderFields = [axis("shading"), axis("surface"), showTextures];
     const render = folded("render", "渲染", [...renderFields, ...lineFields], { picker: renderPicker(stored) });
     out.push({ ...render, fields: render.fold!.open ? renderFields : [] });
     if (render.fold!.open) out.push({ ...folded("render-line", "线", lineFields), sub: true });
@@ -422,10 +431,6 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const screen = folded("screen", "屏幕", [...pixelFields, ...drawers.flatMap((d) => d[2])], { picker: screenPicker(stored) });
     out.push({ ...screen, fields: screen.fold!.open ? pixelFields : [] });
     if (screen.fold!.open) { out.push(savePixelDrawer); for (const [id, title, fields] of drawers) out.push({ ...folded(id, title, fields), sub: true }); }
-    // 主题色：主题色预设（选中的那一套）在标题行；本机的选中色是用户偏好，盖在最上面（user 12-15「本机是用户偏好覆盖」）。
-    const accent = wb.config.get(DISPLAY_GROUP, SELECTION_COLOR);
-    out.push(folded("theme", "主题色", [{ group: DISPLAY_GROUP, key: SELECTION_COLOR, def: { ...SELECTION_COLOR_DEF, label: "本机的选中色" } as OptionDef, value: accent, ...(now.marks.keep ? { disabled: "这一套是画风自己的一部分，本机的选中色不换它" } : {}) }],
-      { picker: themePicker(stored) }));
     const mineNow = presets().findIndex((p) => sameValue(p.look, stored));
     const save = folded("save", "存成我的", [{ group: VIEW_SETTINGS_GROUP, key: NAME_KEY, def: { kind: "text", label: "名字", placeholder: freeName() }, value: presetName }],
       { items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" },
@@ -435,6 +440,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     return out;
   }
+  const setXray = (on: boolean): void => { wb.view.set(XRAY, on, scene); say(on ? "X 光：开" : "X 光：关"); };
   // ---------- 单位页 ----------
   const UNIT_ITEMS: readonly InteractionActionItem[] = [
     { id: "units.system", label: "单位制", hint: "公制、英制……", disabled: NOT_YET },
@@ -453,7 +459,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       };
     },
     act(id) {
-      if (id === VIEW_XRAY) { const on = !wb.view.get(XRAY, scene); wb.view.set(XRAY, on, scene); say(on ? "X 光：开" : "X 光：关"); return true; }
+      if (id === VIEW_XRAY) { setXray(!wb.view.get(XRAY, scene)); return true; }
       if (id === VIEW_SETTINGS_WINDOW) { open = !open; return true; }
       if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) { setLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); } return true; }   // 换一台：它填的七块都重新跟它
       if (id.startsWith(LEAF)) { const l = leaves.get(id.slice(LEAF.length)); if (l) useLook({ preset: l.id }, l.name); return true; }   // 只写模板的名字：跟着模板
@@ -546,6 +552,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
         setLook({ ...look(), line: { ...l, edge_style: { kind: "line_art", color: value } } }); say(`线的颜色：${value}`); return true;
       }
       if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
+      if (key === XRAY_KEY) { setXray(value === true); return true; }
       if (key === CURVE_KEY && typeof value === "string") {   // 视图里和画风正交的一格（2026-12-15）
         const g = Number(value);
         if (!(g > 0)) return true;

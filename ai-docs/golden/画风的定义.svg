@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="7190" viewBox="0 0 1560 7190" font-family="system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="7207" viewBox="0 0 1560 7207" font-family="system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
 <rect width="100%" height="100%" fill="#fafafa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 画风的定义</text>
 <text x="24.0" y="74.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一份画风 = 文件里存的几格（StoredLook）→ 照模板、环境预设、模拟屏幕填满 → 引擎收的七条轴（Look）→ 翻成引擎的旋钮（Recipe）→ 每一帧几遍着色器 → 画布 → 浏览器 → 人看的那块屏。</text>
@@ -749,7 +749,7 @@
 <text x="24.0" y="6484.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 只做三颗：只看成品（藏掉所有编辑器专用的）、网格和坐标轴（不急）、X 光。编辑线和点不单独给。</text>
 <text x="24.0" y="6503.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 把手和选区默认排在屏幕之后（原分辨率、全彩），跟内容可选；跟内容没做好之前不无脑跟内容。</text>
 <text x="24.0" y="6522.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 选中、把手、网格的颜色由画风推荐（第六节那个函数答），不另立主题色。</text>
-<text x="24.0" y="6541.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· 现状：视图里有 X 光（子模块 xray）和「叠加层」总开关（编辑线、选中的标记、把手、网格、坐标轴一起开关），「叠加层」摆在视图设置的渲染那一节里。</text>
+<text x="24.0" y="6541.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· 现状：视图里有 X 光（子模块 xray）和「叠加层」总开关（编辑线、选中的标记、把手、网格、坐标轴一起开关），两颗都在视图设置的「编辑辅助」一节（2026-12-16），主题色是它的一个抽屉。</text>
 <text x="24.0" y="6560.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· 现状：过不过后处理一行一行写死，只有点和框选的圈排在后面（6.3）；主题色预设（src/look/themes.ts、theme_preset）和本机的选中色还在。</text>
 <text x="24.0" y="6579.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 差：三颗和「排在屏幕之后」= 第 93 件（住处 = 接口工单第 7、9 刀）；主题色退掉 = 第 92 件。等定：本机的选中色退不退，施工前和 user 对一次。</text>
 <text x="24.0" y="6625.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">7.6 现状和目标差在哪几处</text>
@@ -816,32 +816,33 @@
 <text x="702.0" y="6934.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风外面；颜色由画风推荐</text>
 <text x="1122.0" y="6934.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">退</text>
 <text x="1232.0" y="6934.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">92</text>
-<rect x="24" y="6962" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<rect x="24" y="6962" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="6980.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只看成品、网格和坐标轴</text>
-<text x="332.0" y="6980.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只有「叠加层」总开关，在渲染那一节里</text>
+<text x="332.0" y="6980.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只有「叠加层」总开关（= 只看成品），在视图设置的「编辑辅</text>
+<text x="332.0" y="6997.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">助」一节</text>
 <text x="702.0" y="6980.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">视图的编辑辅助，和 X 光同一家</text>
 <text x="1122.0" y="6980.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
 <text x="1232.0" y="6980.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">93</text>
-<rect x="24" y="6991" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="7009.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边缘硬不硬、贴图取样</text>
-<text x="332.0" y="7009.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风里没有</text>
-<text x="702.0" y="7009.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染</text>
-<text x="1122.0" y="7009.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
-<text x="1232.0" y="7009.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">91</text>
-<rect x="24" y="7020" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="7038.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分阶光照的影子用色板里的颜色</text>
-<text x="332.0" y="7038.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">做了（2026-12-16）：屏幕的色板带影子表，面的 shader 过</text>
-<text x="332.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">曲线、吸到色板、查表</text>
-<text x="702.0" y="7038.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染读屏幕声明的色板；显示变换只做保底</text>
-<text x="1122.0" y="7038.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">做了</text>
-<text x="1232.0" y="7038.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">85</text>
-<rect x="24" y="7066" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="7084.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">引擎里面的着色、材质覆盖、贴图、线互相独立</text>
-<text x="332.0" y="7084.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">四条面 shader 互不相通；compile.ts 十来条「画不出来、</text>
-<text x="332.0" y="7101.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">照最近的画」</text>
-<text x="702.0" y="7084.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一条路</text>
-<text x="1122.0" y="7084.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">并</text>
-<text x="1232.0" y="7084.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">94（先出设计给 user 批）</text>
-<text x="24.0" y="7145.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 已经在位、不用动的：光源、天、地面、背景色、网格色 = 环境；面的着色、线 = 渲染（渲染策略，第 82 件做了）；色板、档数、色深、分辨率、面板 = 屏幕；预设的链条（文件里写的 → 这一节的预设 → 画风点名用哪个预设，第 74 件）。</text>
-<text x="24.0" y="7164.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 第一到四节讲的「七条轴」是现在引擎收的形状（2026-12-16 起光照拆成光源、面的着色两格；表面、环境、线、颜色、像素、屏幕照旧）；五节是界面和预设的结构。七条轴怎么照五节重排、文件里怎么存，到材质纪元和数据契约一起定，这张图不画。</text>
+<rect x="24" y="7008" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边缘硬不硬、贴图取样</text>
+<text x="332.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风里没有</text>
+<text x="702.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染</text>
+<text x="1122.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新</text>
+<text x="1232.0" y="7026.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">91</text>
+<rect x="24" y="7037" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分阶光照的影子用色板里的颜色</text>
+<text x="332.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">做了（2026-12-16）：屏幕的色板带影子表，面的 shader 过</text>
+<text x="332.0" y="7072.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">曲线、吸到色板、查表</text>
+<text x="702.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染读屏幕声明的色板；显示变换只做保底</text>
+<text x="1122.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">做了</text>
+<text x="1232.0" y="7055.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">85</text>
+<rect x="24" y="7083" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="7101.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">引擎里面的着色、材质覆盖、贴图、线互相独立</text>
+<text x="332.0" y="7101.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">四条面 shader 互不相通；compile.ts 十来条「画不出来、</text>
+<text x="332.0" y="7118.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">照最近的画」</text>
+<text x="702.0" y="7101.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一条路</text>
+<text x="1122.0" y="7101.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">并</text>
+<text x="1232.0" y="7101.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">94（先出设计给 user 批）</text>
+<text x="24.0" y="7162.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 已经在位、不用动的：光源、天、地面、背景色、网格色 = 环境；面的着色、线 = 渲染（渲染策略，第 82 件做了）；色板、档数、色深、分辨率、面板 = 屏幕；预设的链条（文件里写的 → 这一节的预设 → 画风点名用哪个预设，第 74 件）。</text>
+<text x="24.0" y="7181.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">· 第一到四节讲的「七条轴」是现在引擎收的形状（2026-12-16 起光照拆成光源、面的着色两格；表面、环境、线、颜色、像素、屏幕照旧）；五节是界面和预设的结构。七条轴怎么照五节重排、文件里怎么存，到材质纪元和数据契约一起定，这张图不画。</text>
 </svg>
