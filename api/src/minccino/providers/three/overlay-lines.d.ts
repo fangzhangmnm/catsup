@@ -6,7 +6,6 @@ export declare function setMatColor(m: any, hex: number, srgbOut: boolean): void
 /** 换粗线几何（dispose 旧的）。col = 每段 6 个分量（起 / 止顶点色，线性空间）或 null。 */
 export declare function setLineGeometry(obj: any, pos: readonly number[], col: readonly number[] | null): void;
 export type LineMatFactory = (px: number, opts: {
-    offset?: boolean;
     vertexColors?: boolean;
 }) => any;
 /** `shared: "edge"` 的材质由后端给（每次 sync 都问一遍——X 光开关会换材质）。 */
@@ -36,6 +35,8 @@ export declare class OverlayLinesDrawer {
     scaleMain(f: number): void;
     /** 这一帧有没有画在这一层的线（没有就不画那一遍）。 */
     has(pass: AuxPass): boolean;
+    /** 这一帧有没有画着的线。 */
+    any(): boolean;
     /** 探针：这一帧画在这一层的 id。 */
     idsIn(pass: AuxPass): string[];
     /** 探针：这个 id 的线这一帧画着没有 / 画着的那些的键。 */

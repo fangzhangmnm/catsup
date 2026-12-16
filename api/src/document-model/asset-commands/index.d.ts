@@ -4,6 +4,10 @@ import type { CommandRegistry } from "../command-registry/index.ts";
 type BlobKind = {
     create(spec: unknown): NonNullable<Parameters<AssetWriter["setBlob"]>[2]>;
 };
+/** 一样东西的内容对象（类型同样从写的面的签名上取）。 */
+type WorkpieceBlob = NonNullable<Parameters<AssetWriter["setBlob"]>[2]>;
+/** 改里面时并行递过去的大块的数（名字 → 数的数组；类型从内容对象的 edit 的签名上取）。 */
+type Buffers = Parameters<NonNullable<NonNullable<WorkpieceBlob["inside"]>["edit"]>>[3];
 /** 写的面收的 JSON 值。 */
 type Json = Parameters<AssetWriter["put"]>[4][number];
 /** 一列的样子、一张表（从写的面的签名上取）。 */
@@ -133,6 +137,7 @@ declare module "../command-registry/index.ts" {
             readonly asset: Guid;
             readonly edit: Json;
             readonly read?: readonly Guid[];
+            readonly buffers?: Buffers;
         };
     }
 }

@@ -5,7 +5,7 @@ import type { Look } from "../contract/look.ts";
 export type AuxStage = 0 | 1;
 /** 画在哪个分辨率（见文件头）。 */
 export type AuxResolution = "main" | "native";
-/** 深度模式（GL 概念）：visible = 测深度 + 前拉（共面时线赢面）；through = 不测、压在最上；hidden = 深度**大于**才画 = 只画被挡住的那段（隐线，T73）。 */
+/** 深度模式（GL 概念）：visible = 被面挡住的不画、共面时线赢面（line-visibility.ts）；through = 不测、压在最上；hidden = 深度**大于**才画 = 只画被挡住的那段（隐线，T73）。 */
 export type DepthMode = "visible" | "through" | "hidden";
 /** 一组线段（世界坐标，a b 成对）；颜色 = 每顶点线性空间 rgb（null = 用 color 整组一色）；key 没变 = 后端不重建几何。 */
 export interface OverlayLines {

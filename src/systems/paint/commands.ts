@@ -21,7 +21,8 @@
 //   ③ 比铺之前和之后：新得到位置的面落到的格清成空白（那块地方上可能留着已经删掉的面的像素）——照这个 UV map 画的每张图都清（第 16 刀起，搬 texel 的那个函数 ./remap.ts）；
 //      这一列占着的范围比画布大 = 画布长大（只往大长）。
 //   ④ 读「每一格归谁」；只取笔尖附近的格（每颗笔尖 × 它碰到的三角形，在画布上围出的方框，裁到这张面自己的那块多边形里）；每一格的取样点在每个主人面上的空间位置 × 笔尖 → 每一格吃多少（小库 tip-coverage）。
-//   ⑤ 吃到的格照 256 格见方的块分开，每一块叫一次 document.asset.edit_blob（一笔的一段）。
+//   ⑤ 涨了的 texel 一条 document.asset.edit_blob 交给画的包装（一笔的一段；绘制工单第 82 刀，2026-12-15：edit 是纯 JSON，texel 和 coverage 走并行的 buffers，
+//      不照块分、不摊成矩形；只交总数比已经攒的大的 texel）。
 // 一笔落在点了名的那个图层（绘制工单第 32 刀，2026-12-14，Claude Fable 5.2；./layers.ts）：layer 不给 = 最上面的一个图层。
 // 同一步里的几条 paint.stroke 续成一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2）：同一张图、同一个图层、同一支笔（brush 的每一格都一样）的几条，
 //   结果和把它们的笔尖接成一串、一条命令画的一样（半透明的笔来回涂同一处，一笔之内不变深）。开着的一笔由画的包装拿着，这一步收口时落进图层；
@@ -48,8 +49,6 @@ import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, M
 const NEW_COLUMN = "UVMap";
 /** 开始画时新建的列没给方法 = 每张面一个 chart（UV 系统的 unwrap 方法的名字；递给 auto uv，它写进这个 UV map 的条目，文件里看得见）。 */
 const NEW_COLUMN_METHOD = "per_face";
-/** 一张薄层一块最多多大（格）：和画画内核的图块一样大。 */
-const LAND_BLOCK = 256;
 /** 画的格式名（画的包装）。 */
 const PAINTING_FORMAT = "ora";
 
@@ -228,26 +227,26 @@ function texelsNear(owners: TexelOwnersOf, p: number, boxes: readonly number[], 
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (marked[(y - y0) * w + x - x0] && owners.owner[y * W + x] === p) each(x, y);
 }
 
-/** 一笔的一段：把一批 texel（每个的 coverage）照 LAND_BLOCK 见方的块分开，每一块叫一次 edit_blob（画的包装的 land）。cells = 一个 texel 两个数（列、行）；amount 照 cells 的先后，
- *  是这一笔到现在为止的总数；pen 一样的续成一笔。coverage 不是 0 的都交（落下去四舍五入是 0 的也要交：下一段接着攒的时候要读到它）。
- *  交回 = 落下去看得见的 texel 有几个（每通道 8 位，四舍五入之后不是 0）。 */
-export function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: ArrayLike<number>, how: { readonly layer: number; readonly color: readonly number[]; readonly erase: boolean; readonly pen: string }): number {
-  const blocks = new Map<string, { bx: number; by: number; x0: number; y0: number; x1: number; y1: number; at: number[] }>();
-  let landed = 0;
-  for (let i = 0; i < amount.length; i++) {
-    if (!(amount[i] > 0)) continue;
-    if (Math.round(Math.min(1, amount[i]) * 255) > 0) landed++;
-    const x = cells[2 * i], y = cells[2 * i + 1], bx = Math.floor(x / LAND_BLOCK), by = Math.floor(y / LAND_BLOCK), key = `${bx},${by}`;
-    let b = blocks.get(key);
-    if (!b) blocks.set(key, b = { bx, by, x0: x, y0: y, x1: x, y1: y, at: [] });
-    if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y;
-    b.at.push(i);
+/** 一笔的一段：把一批 texel（每个的 coverage）一条 edit_blob 交给画的包装的 land（绘制工单第 82 刀：texel 和 coverage 走 buffers，类型化数组，不分块）。
+ *  cells = 一个 texel 两个数（列、行）；amount 照 cells 的先后，是这一笔到现在为止的总数；pen 一样的续成一笔。
+ *  had = 这些 texel 上开着的这一笔已经攒了多少（照 cells 的先后；不给 = 都当 0）：只交总数比它大的 texel——别的 texel 画的包装那边留大的，交了也不变。
+ *  落下去四舍五入是 0 的也要交（下一段接着攒的时候要读到它）。
+ *  交回 = 落下去看得见的 texel 有几个（每通道 8 位，四舍五入之后不是 0；数的是全部碰到的，不只是这一段涨了的）。 */
+export function land(ctx: CommandContext, image: Guid, cells: Int32Array, amount: Float32Array, how: { readonly layer: number; readonly color: readonly number[]; readonly erase: boolean; readonly pen: string }, had?: Float32Array): number {
+  const n = amount.length, texels = new Int32Array(2 * n), coverage = new Float32Array(n);
+  let landed = 0, m = 0;
+  for (let i = 0; i < n; i++) {
+    const a = amount[i];
+    if (!(a > 0)) continue;
+    const c = a < 1 ? a : 1;
+    if (Math.round(c * 255) > 0) landed++;
+    if (had && !(c > had[i])) continue;
+    texels[2 * m] = cells[2 * i]; texels[2 * m + 1] = cells[2 * i + 1]; coverage[m] = c; m++;
   }
-  for (const b of [...blocks.values()].sort((p, q) => p.by - q.by || p.bx - q.bx)) {
-    const width = b.x1 - b.x0 + 1, height = b.y1 - b.y0 + 1, coverage: number[] = new Array<number>(width * height).fill(0);
-    for (const i of b.at) coverage[(cells[2 * i + 1] - b.y0) * width + cells[2 * i] - b.x0] = Math.min(1, amount[i]);
-    call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land", layer: how.layer, x: b.x0, y: b.y0, width, height, coverage, color: [how.color[0], how.color[1], how.color[2]], erase: how.erase, pen: how.pen } });
-  }
+  if (m) call(ctx, "document.asset.edit_blob", {
+    asset: image, edit: { op: "land", layer: how.layer, color: [how.color[0], how.color[1], how.color[2]], erase: how.erase, pen: how.pen },
+    buffers: { texels: m === n ? texels : texels.subarray(0, 2 * m), coverage: m === n ? coverage : coverage.subarray(0, m) },
+  });
   return landed;
 }
 
@@ -355,9 +354,9 @@ const STROKE = defineCommand({
     // 接着攒（绘制工单第 23 刀）：这一步里同一支笔在这张图上已经开着一笔 = 这些 texel 已经攒了多少先读出来，小库从它接着算。
     //   算出来的是这一笔到现在为止的总数，和把前后几条 paint.stroke 的笔尖放在一条里算一位不差（小库的 from）。同一支笔 = brush 的每一格都一样。
     const erase = brush.erase === true, pixel = brush.pixel === true, pen = JSON.stringify([brush.color[0], brush.color[1], brush.color[2], brush.hardness, brush.accumulate, erase, pixel]);
-    const amount = tipCoverage(cells, tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel }, painting.strokeCoverageAt(pen, layer, unique));
-    // ⑤ 交给画的包装：并进开着的一笔（这一步收口时落进图层）
-    return { cells: land(ctx, image, Int32Array.from(unique), amount, { layer, color: brush.color, erase, pen }) };
+    const had = painting.strokeCoverageAt(pen, layer, unique), amount = tipCoverage(cells, tips, { hardness: brush.hardness, accumulate: brush.accumulate, pixel }, had);
+    // ⑤ 交给画的包装：并进开着的一笔（这一步收口时落进图层）；只交涨了的 texel
+    return { cells: land(ctx, image, Int32Array.from(unique), amount, { layer, color: brush.color, erase, pen }, had) };
   },
 });
 

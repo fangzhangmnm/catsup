@@ -15,7 +15,8 @@ const V1 = version(1, 0, 0);
 //   当天先照升号脚本的判法升成过 2.0.0，user：「改回minor」；脚本同一天改成认得「record 里只多了可以省的键 = minor」。
 // document.asset 1.2.0（2026-12-10，绘制工单第 11 刀；user 12-09 批）：多两条命令 document.asset.createBlob、document.asset.editBlob。
 // document.asset 2.1.0（2026-12-13，绘制工单第 28 刀；user 12-13 批）：document.asset.edit_blob 多一个可以省的 read（另外几样东西的内容递过去给被改的那一样读）。
-const ASSET_VERSION = version(2, 1, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/systems/api/name-changes.ts
+// document.asset 2.2.0（2026-12-15，绘制工单第 82 刀；user 12-15 批）：document.asset.edit_blob 多一个可以省的 buffers（大块的数走并行的类型化数组，edit 照旧是纯 JSON）。
+const ASSET_VERSION = version(2, 2, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/systems/api/name-changes.ts
 
 const DOCUMENT_ASSET_COMMANDS = [
     defineCommand({ name: "document.asset.add",
@@ -134,7 +135,8 @@ const DOCUMENT_ASSET_COMMANDS = [
       doc: "Edits the inside of an asset's content; edit is handed to the content unread, and content that cannot be edited inside refuses.",
       params: {
         asset: { schema: { kind: "guid" }, doc: "The asset whose content to edit." },
-        edit: { schema: { kind: "json" }, doc: "The edit; its meaning belongs to that kind of content." },
+        edit: { schema: { kind: "json" }, doc: "The edit; its meaning belongs to that kind of content. Plain JSON: the small, structured half. Large runs of numbers go in buffers." },
+        buffers: { schema: { kind: "buffers" }, optional: true, doc: "Large runs of numbers for the edit, as typed arrays by name (Float64Array, Float32Array, Int32Array or Uint8Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none." },
         read: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "Other assets in this file whose content is handed, read-only and for this call only, to the content being edited (in this order); each must have content and none may be the asset being edited. Whether the edit uses them belongs to that kind of content. Default: none." },
       } }),
     defineCommand({ name: "document.asset.set_blob_length",

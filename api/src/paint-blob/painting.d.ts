@@ -224,8 +224,6 @@ export declare class Painting implements WorkpieceBlob {
     private _resize;
     /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
     private _leaf;
-    /** 一个矩形和每个 texel 的 coverage（land 的检查）：交回有 coverage 的 texel 围着的那一块（画布坐标）；全是 0 = null。 */
-    private _coverageOf;
     /** 一笔的一段：并进开着的一笔（文件头「开着的一笔」）。pen 和开着的那一笔不一样 = 开着的那一笔先落进图层。 */
     private _land;
     /** 开着的、落在 layer 这个图层上的 pen 这一笔在这些 texel 上已经攒了多少 coverage（0–1；cells = 一个 texel 两个数：列、行；照 cells 的先后）。没有开着的一笔、开着的不是这支笔、不在这一层 = 全是 0。只读。

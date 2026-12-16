@@ -37,11 +37,9 @@ export declare class PixelScreen {
         readonly width: number;
         readonly height: number;
     } | null, inset?: number, ky?: number): any;
-    private normals;
-    /** 法线小图的材质（场景的 overrideMaterial；只画面，render3 那边把别的藏起来）。 */
-    readonly normalMat: any;
-    /** 法线小图（和小图一样大；描边要结构线时才建、才画）。 */
-    normalTarget(): any;
+    private lines;
+    /** 结构线的小图（和小图一样大，深度 = 小图那一张；描边要结构线时才建、才画）。 */
+    structureTarget(): any;
     /** 描边后的那张小图（辉光合成也写进它）。 */
     get postTarget(): any;
     get lowTarget(): any;

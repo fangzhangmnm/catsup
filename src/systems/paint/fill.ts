@@ -2,7 +2,7 @@
 // created 2026-12-15 by Claude Opus 5.5（绘制工单 ai-docs/20261209-paint-workorder.md 第 65 刀）。
 //
 // 「填一批 face 的 texel」全仓只有这一份：油漆桶叫它；以后把颜色从面搬到图上（第 74 刀）也叫它，不另写。
-// 怎么填：存着的 face → 没有 uv 的先铺（和 paint.stroke 同一个 layFaces）→ 派生数据「每一格归谁」里归这些 face 的 texel → 画的包装的 land，coverage 全是 1。
+// 怎么填：存着的 face → 没有 uv 的先铺（和 paint.stroke 同一个 layFaces）→ 派生数据「每一格归谁」里归这些 face 的 texel → 画的包装的 land，coverage 全是 1（一列全是 1 的 Float32Array；不另开「整批同一个数」的写法，绘制工单第 82 刀）。
 //   一个 texel 归几张最后的面（mirror 的两半共用）= 有一张的来历在名单里就填：两半本来就是同一块画。
 //   填的是整个 texel：盖到 face 边上的 texel 只要归这张 face 也填满，没有软边。
 // 不知道：这一批 face 是怎么挑出来的（范围、停在哪归用户态）。
@@ -44,7 +44,7 @@ const FILL = defineCommand({
     const mine = owners.polygonFaces.map((fs) => fs.some((f) => faces.has(surface.storedFace(f)))), cells: number[] = [], W = owners.width;
     for (let id = 0; id < owners.owner.length; id++) { const p = owners.owner[id]; if (p >= 0 && mine[p]) cells.push(id % W, Math.floor(id / W)); }
     // pen 带着颜色：同一步里颜色一样的几次填续成一笔（填过的 texel 再填一次还是这个颜色），不一样的各是各的
-    return { texels: land(ctx, image, Int32Array.from(cells), new Float64Array(cells.length / 2).fill(1), { layer, color, erase: false, pen: JSON.stringify(["fill", color[0], color[1], color[2]]) }) };
+    return { texels: land(ctx, image, Int32Array.from(cells), new Float32Array(cells.length / 2).fill(1), { layer, color, erase: false, pen: JSON.stringify(["fill", color[0], color[1], color[2]]) }) };
   },
 });
 

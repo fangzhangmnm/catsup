@@ -30,7 +30,7 @@ export const OUT = "api/commands.md";
 /** 一个 schema 写成一行字。record 的键在下面一层另起几行（fieldLines）。 */
 function schemaText(s: ParameterSchema): string {
   switch (s.kind) {
-    case "guid": case "string": case "number": case "boolean": case "json": return s.kind;
+    case "guid": case "string": case "number": case "boolean": case "json": case "buffers": return s.kind;
     case "list": return `list of ${schemaText(s.of)}${s.unique ? "（不许重）" : ""}${s.allowEmpty ? "（可以空）" : ""}`;
     case "map": return `map ${s.keys} → ${schemaText(s.of)}${s.allowEmpty ? "（可以空）" : ""}`;
     case "tuple": return `tuple [${s.of.map(schemaText).join(", ")}]`;
@@ -68,9 +68,9 @@ export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] =
     "",
     `一共 ${list.length} 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 ${actions.length} 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。`,
     "",
-    "参数的样子（十一种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；"
+    "参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；"
       + "map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；"
-      + "a | b = 几种样子里合上一种就算对；numbers<f64 / i32 / u8> = 数的数组。",
+      + "a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。",
     "",
     "## 模块和号", "",
     "号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。", "",

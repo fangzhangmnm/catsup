@@ -1,6 +1,6 @@
 import { type Arg, type Json, type Numbers } from "../../document-model/undo/index.ts";
 import { type Guid } from "../../document-model/asset-workpiece/index.ts";
-/** 参数的 schema：数据，能列出来给人和脚本看。十一种（统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的；第十一种 numbers 是第二十八刀加的）。 */
+/** 参数的 schema：数据，能列出来给人和脚本看。十二种（第十二种 buffers 是绘制工单第 82 刀加的；统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的；第十一种 numbers 是第二十八刀加的）。 */
 export type ParameterSchema = {
     readonly kind: "guid";
 } | {
@@ -34,8 +34,10 @@ export type ParameterSchema = {
     readonly of: readonly ParameterSchema[];
 } | {
     readonly kind: "numbers";
-    readonly of?: "f64" | "i32" | "u8";
+    readonly of?: "f64" | "f32" | "i32" | "u8";
     readonly allowEmpty?: true;
+} | {
+    readonly kind: "buffers";
 };
 export interface Param {
     readonly schema: ParameterSchema;
@@ -67,6 +69,10 @@ export type InferSchema<S> = [
 } ? Json : S extends {
     readonly kind: "numbers";
 } ? Numbers | readonly number[] : S extends {
+    readonly kind: "buffers";
+} ? {
+    readonly [name: string]: Numbers;
+} : S extends {
     readonly kind: "list";
     readonly of: infer O;
 } ? readonly InferSchema<O>[] : S extends {

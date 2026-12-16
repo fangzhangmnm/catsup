@@ -16,6 +16,8 @@ export declare class OverlayMarksDrawer {
     constructor(scene: any, layers: AuxLayers);
     private all;
     /** 这一帧有没有画在这一层的东西（没有就不画那一遍）。 */
+    /** 这一帧有没有盖在面上的高亮（要面的平面那张图）。 */
+    anyTris(): boolean;
     has(pass: AuxPass): boolean;
     /** 探针：这一帧画在这一层的 id。 */
     idsIn(pass: AuxPass): string[];

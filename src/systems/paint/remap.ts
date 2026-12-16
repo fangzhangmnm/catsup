@@ -125,9 +125,10 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     if (other && w.kind === "resample") cancel(cmd, "notWholeTexelsFromAnotherImage", { guid, face: s }, `face ${s} did not move by whole texels; texels only come from another image byte for byte`);
     if (w.kind === "clear") cleared++; else if (w.kind === "resample") resampled++; else if (other || w.dx !== 0 || w.dy !== 0) copied++;
   }
-  // 表：照 texel 的 (x, y)。从另一张 image 读的面另记一张（fromX… ：目的 texel 和源坐标；没有分区——整格位移，抄的那一格就是源坐标落在的那一格）
-  const dstX: number[] = [], dstY: number[] = [], src: number[] = [], region: number[] = [], lockX: number[] = [], lockY: number[] = [], lockR: number[] = [], clearX: number[] = [], clearY: number[] = [];
-  const fromX: number[] = [], fromY: number[] = [], fromSrc: number[] = [];
+  // 表：照 texel 的 (x, y)，两个一行（画的包装的词；绘制工单第 82 刀起不乘成一维序号）。从另一张 image 读的面另记一张（fromDst、fromSrc：目的 texel 和源坐标；
+  //   没有分区——整格位移，抄的那一格就是源坐标落在的那一格）
+  const dst: number[] = [], src: number[] = [], region: number[] = [], lockX: number[] = [], lockY: number[] = [], lockR: number[] = [], clear: number[] = [];
+  const fromDst: number[] = [], fromSrc: number[] = [];
   const W0 = owners.width, H0 = owners.height;
   for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
     const p = owners.owner[y * W0 + x];
@@ -135,37 +136,39 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     const f = owners.polygonFaces[p].find(moved);
     if (f === undefined) continue;
     const w = wayOf(f), cx = x + 0.5, cy = y + 0.5;
-    if (w.kind === "clear") { clearX.push(x); clearY.push(y); continue; }
+    if (w.kind === "clear") { clear.push(x, y); continue; }
     if (w.kind === "copy" && elsewhere(f)) {   // 这张面的 texel 住在另一张 image 里：位移是 (0, 0) 也要搬；这张 image 上的这一格先清（没配上的图层上不留老的 texel）
-      clearX.push(x); clearY.push(y); fromX.push(x); fromY.push(y); fromSrc.push(cx - w.dx, cy - w.dy);
+      clear.push(x, y); fromDst.push(x, y); fromSrc.push(cx - w.dx, cy - w.dy);
       continue;
     }
     if (w.kind === "copy") {
       if (w.dx === 0 && w.dy === 0) continue;
-      dstX.push(x); dstY.push(y); src.push(cx - w.dx, cy - w.dy); region.push(w.region); lockX.push(x - w.dx); lockY.push(y - w.dy); lockR.push(w.region);
+      dst.push(x, y); src.push(cx - w.dx, cy - w.dy); region.push(w.region); lockX.push(x - w.dx); lockY.push(y - w.dy); lockR.push(w.region);
       continue;
     }
     const at = sourceOf(mesh, A, before!.uv, f, cx, cy);
-    if (!at) { clearX.push(x); clearY.push(y); continue; }
-    dstX.push(x); dstY.push(y); src.push(at[0], at[1]); region.push(w.region);
+    if (!at) { clear.push(x, y); continue; }
+    dst.push(x, y); src.push(at[0], at[1]); region.push(w.region);
   }
+  // 大块的数走 edit_blob 的 buffers（类型化数组）；几张 image 交的是同一份（只读）
+  const table = { dst: Int32Array.from(dst), src: Float64Array.from(src), ofRow: Int32Array.from(region), clear: Int32Array.from(clear) };
+  const fromTable = { dst: Int32Array.from(fromDst), src: Float64Array.from(fromSrc) };
   const layers: RemapLayers[] = [];
-  // 每张 image：先长到 after 占着的范围，再照自己的宽翻成序号、交给画的包装
+  // 每张 image：先长到 after 占着的范围，再交给画的包装（每个 texel 的区号那一张图照这张 image 自己的宽排）
   for (const image of images) {
     const now = paintingOf(cmd, r, guid, "", image).size()!, W = Math.max(now.width, W0), H = Math.max(now.height, H0);
     if (W !== now.width || H !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width: W, height: H } });
-    if (!dstX.length && !clearX.length) continue;
-    const ofTexel: number[] = new Array<number>(W * H).fill(-1);
+    if (!dst.length && !clear.length) continue;
+    const ofTexel = new Int32Array(W * H).fill(-1);
     if (before) for (let y = 0; y < Math.min(H, before.height); y++) for (let x = 0; x < Math.min(W, before.width); x++) ofTexel[y * W + x] = before.owner[y * before.width + x];
     for (let i = 0; i < lockX.length; i++) if (lockX[i] >= 0 && lockY[i] >= 0 && lockX[i] < W && lockY[i] < H) ofTexel[lockY[i] * W + lockX[i]] = lockR[i];
-    const edit: Json = { op: "warp", dst: dstX.map((x, i) => dstY[i] * W + x), src, ofRow: region, clear: clearX.map((x, i) => clearY[i] * W + x), ofTexel, filter };
-    call(ctx, "document.asset.edit_blob", { asset: image, edit });
+    call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "warp", filter }, buffers: { ...table, ofTexel } });
     // 从另一张 image 搬进来的那几张面（绘制工单第 28 刀）：上面已经把这些格在每个图层上清了；这张 image 没有对着的源 = 就停在清了的样子
     const source = from?.images.get(image);
-    if (!fromX.length || source === undefined) continue;
+    if (!fromDst.length || source === undefined) continue;
     const pairing = pairLayers(paintingOf(cmd, r, guid, "", source).layers()!, paintingOf(cmd, r, guid, "", image).layers()!, from!.layers);
     layers.push({ image, from: source, matched: pairing.matched, created: pairing.created, differing: pairing.differing.map((d) => d.name) });
-    call(ctx, "document.asset.edit_blob", { asset: image, read: [source], edit: { op: "warp", dst: fromX.map((x, i) => fromY[i] * W + x), src: fromSrc, filter: "nearest", from: { read: 0, layers: pairing.rows as unknown as Json } } });
+    call(ctx, "document.asset.edit_blob", { asset: image, read: [source], edit: { op: "warp", filter: "nearest", from: { read: 0, layers: pairing.rows as unknown as Json } }, buffers: fromTable });
   }
   return from ? { copied, resampled, cleared, layers } : { copied, resampled, cleared };
 }

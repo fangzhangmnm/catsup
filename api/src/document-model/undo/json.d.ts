@@ -52,13 +52,13 @@ export declare function sameJson(a: Val, b: Val): boolean;
 /** 查是不是 JSON，交回深冻住的一份新的：原来那份不动、不冻（调的人之后改它不影响这一份）。不是 = 抛。
  *  手势记命令的参数用（大刀第三刀第 3 节「进门」）；要留一份不变的读出来的值也用它。它冻过的值原样交回，不再抄。 */
 export declare function copyJson(v: unknown, where: string): Json;
-/** 数的数组：命令参数里可以夹的三种。 */
-export type Numbers = Float64Array | Int32Array | Uint8Array;
+/** 数的数组：命令参数里可以夹的四种（Float32Array = 绘制工单第 82 刀，2026-12-15；user 批）。 */
+export type Numbers = Float64Array | Float32Array | Int32Array | Uint8Array;
 /** 命令的参数 = JSON，再加上任何一层可以是数的数组。组件里面照旧只放 JSON。 */
 export type Arg = null | boolean | number | string | Numbers | readonly Arg[] | {
     readonly [k: string]: Arg;
 };
-/** 是不是那三种数的数组之一（别的类型化数组、DataView 都不算）。 */
+/** 是不是那四种数的数组之一（别的类型化数组、DataView 都不算）。 */
 export declare function isNumbers(v: unknown): v is Numbers;
 /** 手势记命令参数用：JSON 的部分同 copyJson（查、深冻）；数的数组抄一份同类型的（冻不住，不冻）。命令要拿它当存储就再抄一份。 */
 export declare function copyArgs(v: unknown, where: string): Arg;

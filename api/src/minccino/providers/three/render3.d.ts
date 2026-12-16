@@ -12,6 +12,7 @@ export declare class Renderer3 implements RenderProvider {
     private dpr;
     private flatRes;
     private resolution;
+    private readonly facePlanes;
     private lineMats;
     private lineMatPx;
     private faceMat;
@@ -215,9 +216,12 @@ export declare class Renderer3 implements RenderProvider {
     /** 这一帧的固定屏：像素轴是固定屏 = 它；只定比例 = 画布里（四边先让出壳的框）放得下的最大的 aspect 矩形，按一格 k 个设备像素折成整数个画面像素；铺满 = null。 */
     private fixedNow;
     private renderStyled;
-    /** 法线小图（像素描边找结构线；绘制工单第 53 刀）：只画模型的面（每个摆放的 plain），线、点、标记、网格、地面都藏起来；面换成法线材质。
-     *  法线 = 面交给显示的那一份（和明暗同一份：软边两侧共用、硬边断开），所以跳变处 = 明暗断开的地方。 */
-    private renderNormals;
+    /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
+    private prepareLines;
+    /** 结构线的小图（像素描边用）：和线稿同一套边（轮廓、开放边、硬边），照几何画成 1 像素线，露不露和别的线同一个判断。编辑线、标记不在里面。
+     *  轮廓也在里面：东西坐在地上的那一圈、贴着脸的刘海，前后差得太少，描边看深度找不到。 */
+    private readonly structureMat;
+    private renderStructure;
     /** 残影：描边 / 辉光之后的小图和上一帧混（屏幕的旋钮 ghost = 衰减时间）；拍缩略图那一帧不混、也不动历史。交回放大那一遍读的贴图。 */
     private ghostAt;
     private ghosted;
@@ -369,9 +373,11 @@ export declare class Renderer3 implements RenderProvider {
     private makeSlotNodes;
     /** XR：key light 钉在 HMD 相机系（同 keyLight 公式）。 */
     private xrKeyLight;
-    /** 共享粗线材质（resolution 共享 Vector2；linewidth 由 syncLineScale 每帧按 lineScale 写）。offset=true：深度前拉，共面线赢面。 */
+    /** 共享粗线材质（resolution 共享 Vector2；linewidth 由 syncLineScale 每帧按 lineScale 写）。 */
     /** 一组小三轴（每个帧：原点出三根屏幕定长 POOL_AXES_PX 的短轴，RGB = XYZ）；key 没变就不重建。返回新 key。 */
     /** 锁着时的轴线：每根过 through、两头各伸 LOCK_LINE_SPAN_PX 屏幕像素那么长（按那一点的一像素多长换算）；颜色 = 轴色，斜面 = 中性灰。 */
+    /** 模型的粗线：轮廓线的顶点着色器（PROFILE_LINE_VERTEX）+ 露不露的判断。 */
+    private profileLine;
     private lineMat;
     /**
      * 地面网格 = 一张 shader 平面（GRID_FRAG；0.13.23 起不再一条条线）+ 三色轴一份粗线（SU 约定：X 红 / Y 绿 / Z 蓝向上）。

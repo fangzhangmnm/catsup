@@ -1,4 +1,5 @@
 import type { Workpiece, WorkpieceComponent, WritePass } from "./core.ts";
+import type { Numbers } from "./json.ts";
 /** blob：不知道里面是什么的一样东西。它自己没有「整块写」的口。 */
 export interface WorkpieceBlob {
     /** 格式名：这个 blob 里面是什么（"png"、"ora"）。一辈子不变。非空，不含 "/"。Blobs 不解释它（大刀第五刀第 1 节）。 */
@@ -26,8 +27,12 @@ export interface BlobInside<R = unknown> extends Omit<WorkpieceComponent<R>, "na
     /** 改里面（绘制工单第 11 刀，2026-12-10；user 12-09 批）：上面的「改里面」那条命令把参数里的 edit 原样交进来。edit 是什么意思归这种 blob 自己（它自己查、自己拒）；
      *  元婴不看。写之前照旧经 host.beforeWrite(pass, …)。交回的东西 = 那条命令交回的。没有这个口的 blob = 那条命令拒。
      *  read（绘制工单第 28 刀，2026-12-13；user 批）= 那条命令的 read 点名的另外几样东西的内容，照点名的先后，没点名 = 空的。只许读、只在这一次调用里用：
-     *  不许写它们、不许留着它们或者它们里面的任何引用（读走的是值）。它们是不是自己读得懂的那一种由这种 blob 自己认、自己拒；元婴不看。 */
-    edit?(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[]): unknown;
+     *  不许写它们、不许留着它们或者它们里面的任何引用（读走的是值）。它们是不是自己读得懂的那一种由这种 blob 自己认、自己拒；元婴不看。
+     *  buffers（绘制工单第 82 刀，2026-12-15；user 批）= 那条命令的 buffers：名字 → 数的数组（四种类型化数组之一），大块的数走这里，edit 照名字用它；没给 = 空的字典。
+     *  和 read 同一条规矩：只许读、只在这一次调用里用，不许写、不许留着引用（这几个数组归记参数的手势）。哪些名字、各是哪一种、多长、里面的数对不对由这种 blob 自己认、自己拒；元婴不看。 */
+    edit?(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[], buffers: {
+        readonly [name: string]: Numbers;
+    }): unknown;
 }
 /** 一种 blob 怎么新建（绘制工单第 11 刀，2026-12-10；user 12-09 批）：上面的「新建内容」那条命令照格式名找到它、把参数里的 spec 原样交进来。
  *  spec 是什么意思归这种 blob 自己（它自己查、自己拒）；元婴只存「格式名 → 这一样」的表，不看里面。交回的 blob 的 format 要等于那个格式名。 */

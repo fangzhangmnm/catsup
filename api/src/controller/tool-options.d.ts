@@ -2919,7 +2919,7 @@ export declare const TOOL_OPTIONS: {
             };
         };
     };
-    /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下填一片。范围、分界上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
+    /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下填一片。范围、停在上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
      *  颜色 = 画笔那一格（share 指着 paint_pen 那一组：存一份，两把工具、取色面板、吸管改的是同一个颜色）。 */
     readonly paint_bucket: {
         readonly color: {
@@ -2938,37 +2938,35 @@ export declare const TOOL_OPTIONS: {
                 readonly label: "这一张面";
             }, {
                 readonly id: "bounded";
-                readonly label: "到分界为止";
-                readonly hint: "从点中的面往外走，碰到分界停";
+                readonly label: "连着的一片";
+                readonly hint: "从点中的面往外填，碰到勾了的边就停";
             }, {
                 readonly id: "linked";
                 readonly label: "连着的全部";
-                readonly hint: "不看分界";
+                readonly hint: "什么边都不停";
             }];
             readonly def: "bounded";
             readonly scope: "doc";
             readonly pinned: "bar";
         };
-        readonly delimitSharp: {
-            readonly stored: "delimit_sharp";
+        readonly stopAtSharp: {
+            readonly stored: "stop_at_sharp";
             readonly kind: "bool";
-            readonly label: "棱";
+            readonly label: "停在棱";
             readonly def: true;
             readonly scope: "doc";
-            readonly section: "分界";
             readonly pinned: "bar";
             readonly shownWhen: {
                 readonly key: "range";
                 readonly in: readonly ["bounded"];
             };
         };
-        readonly delimitUvSeam: {
-            readonly stored: "delimit_uv_seam";
+        readonly stopAtUvSeam: {
+            readonly stored: "stop_at_uv_seam";
             readonly kind: "bool";
-            readonly label: "接缝";
+            readonly label: "停在 UV 接缝";
             readonly def: true;
             readonly scope: "doc";
-            readonly section: "分界";
             readonly pinned: "bar";
             readonly shownWhen: {
                 readonly key: "range";

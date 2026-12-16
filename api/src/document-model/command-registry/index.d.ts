@@ -17,7 +17,7 @@ export type Args = {
  *  （`declare module "../command-registry/index.ts" { interface DocumentModelCommandMap { "document.asset.add": {…} } }`），类型和处理函数写在一处。 */
 export interface DocumentModelCommandMap {
 }
-/** 数的数组：Float64Array / Int32Array / Uint8Array，或者普通的数的清单。 */
+/** 数的数组：Float64Array / Float32Array / Int32Array / Uint8Array，或者普通的数的清单。 */
 export type NumbersArg = Numbers | readonly number[];
 /** 名字为 N 的命令的参数类型：在表里的照表；不在表里的（自由建模的 mesh.*，第 2 刀那边自己管）= 一个字典，里面是什么不保证。 */
 export type CommandArgs<N extends string> = N extends keyof DocumentModelCommandMap ? DocumentModelCommandMap[N] : Args;

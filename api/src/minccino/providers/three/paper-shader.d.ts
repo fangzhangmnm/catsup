@@ -7,7 +7,6 @@ export declare class PaperMaterials {
     private readonly faceBase;
     private readonly depthFace;
     private readonly depthOther;
-    private readonly depthSlope;
     private readonly shade;
     private readonly aoModel;
     private readonly aoGround;
@@ -15,7 +14,7 @@ export declare class PaperMaterials {
     readonly ground: any;
     private readonly groundU;
     /** @param faceBase 面的底色那一段的 uniform（和线稿、全量共用同一组对象） */
-    constructor(ao: AoUniforms, faceBase: FaceBaseUniforms, depthFace: number, depthOther: number, depthSlope: number);
+    constructor(ao: AoUniforms, faceBase: FaceBaseUniforms, depthFace: number, depthOther: number);
     /** 面材质：single = 贴图网格那份（只有 aColor）；side / 深度偏移按槽（活动池 / 别的池、单面 / 双面）。 */
     face(side: "front" | "back" | "double", active: boolean, single: boolean): any;
     /** 面用不用模型的颜色（预设 colorize：none = 一律纸色）。 */

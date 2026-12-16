@@ -25,6 +25,11 @@ import type { CommandRegistry, NumbersArg } from "../command-registry/index.ts";
 type BlobKind = { create(spec: unknown): NonNullable<Parameters<AssetWriter["setBlob"]>[2]> };
 /** 一样东西的内容对象（类型同样从写的面的签名上取）。 */
 type WorkpieceBlob = NonNullable<Parameters<AssetWriter["setBlob"]>[2]>;
+/** 改里面时并行递过去的大块的数（名字 → 数的数组；类型从内容对象的 edit 的签名上取）。 */
+type Buffers = Parameters<NonNullable<NonNullable<WorkpieceBlob["inside"]>["edit"]>>[3];
+const NO_BUFFERS: Buffers = Object.freeze({});
+/** 是不是命令参数里可以夹的那四种数的数组之一（和撤销库的 isNumbers 同一张名单；这个文件出去的 import 只指向工件和登记册，所以自己写一遍）。 */
+const isTyped = (v: unknown): boolean => v instanceof Float64Array || v instanceof Float32Array || v instanceof Int32Array || v instanceof Uint8Array;
 /** 写的面收的 JSON 值。 */
 type Json = Parameters<AssetWriter["put"]>[4][number];
 /** 一列的样子、一张表（从写的面的签名上取）。 */
@@ -199,7 +204,16 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
           read.push(other);
         }
       }
-      return inside.edit(p, a.edit, read) as never;
+      // buffers（绘制工单第 82 刀，2026-12-15；user 批）：大块的数走并行的这一个参数，edit 照旧是纯 JSON。这里只查是一个字典、每个值是那四种数的数组之一；
+      //   里面的数、哪些名字、多长不看，原样递给内容对象（它只许读、只在这一次调用里用，规矩写在 BlobInside.edit）。没给 = 空的字典。
+      let buffers: Buffers = NO_BUFFERS;
+      if (has(a, "buffers")) {
+        const bs: unknown = a.buffers;
+        if (bs === null || typeof bs !== "object" || Array.isArray(bs) || ArrayBuffer.isView(bs)) bad(C, "buffers is a dictionary from name to a typed array");
+        for (const name of Object.keys(bs)) if (!isTyped((bs as { [k: string]: unknown })[name])) bad(C, `buffers.${name} is a Float64Array, Float32Array, Int32Array or Uint8Array`);
+        buffers = bs as Buffers;
+      }
+      return inside.edit(p, a.edit, read, buffers) as never;
     } });
 }
 
@@ -231,6 +245,6 @@ declare module "../command-registry/index.ts" {
     "document.asset.set_blob_range": { readonly asset: Guid; readonly offset: number; readonly bytes: NumbersArg };
     "document.asset.set_blob_length": { readonly asset: Guid; readonly length: number };
     "document.asset.create_blob": { readonly asset: Guid; readonly format: string; readonly spec: Json };
-    "document.asset.edit_blob": { readonly asset: Guid; readonly edit: Json; readonly read?: readonly Guid[] };
+    "document.asset.edit_blob": { readonly asset: Guid; readonly edit: Json; readonly read?: readonly Guid[]; readonly buffers?: Buffers };
   }
 }

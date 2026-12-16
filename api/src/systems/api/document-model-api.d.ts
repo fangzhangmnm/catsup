@@ -543,7 +543,14 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
         readonly schema: {
             readonly kind: "json";
         };
-        readonly doc: "The edit; its meaning belongs to that kind of content.";
+        readonly doc: "The edit; its meaning belongs to that kind of content. Plain JSON: the small, structured half. Large runs of numbers go in buffers.";
+    };
+    readonly buffers: {
+        readonly schema: {
+            readonly kind: "buffers";
+        };
+        readonly optional: true;
+        readonly doc: "Large runs of numbers for the edit, as typed arrays by name (Float64Array, Float32Array, Int32Array or Uint8Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none.";
     };
     readonly read: {
         readonly schema: {

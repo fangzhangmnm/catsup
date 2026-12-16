@@ -174,12 +174,12 @@ const copyIn = (v: unknown, where: string, label: string | null = null, i = 0): 
 export function copyJson(v: unknown, where: string): Json { return take(v, { w: where, label: null, i: 0 }, [], [], new Set(), true); }
 
 // ---- 命令的参数（大刀第二十八刀乙；统筹 11-26 批的样子）----
-/** 数的数组：命令参数里可以夹的三种。 */
-export type Numbers = Float64Array | Int32Array | Uint8Array;
+/** 数的数组：命令参数里可以夹的四种（Float32Array = 绘制工单第 82 刀，2026-12-15；user 批）。 */
+export type Numbers = Float64Array | Float32Array | Int32Array | Uint8Array;
 /** 命令的参数 = JSON，再加上任何一层可以是数的数组。组件里面照旧只放 JSON。 */
 export type Arg = null | boolean | number | string | Numbers | readonly Arg[] | { readonly [k: string]: Arg };
-/** 是不是那三种数的数组之一（别的类型化数组、DataView 都不算）。 */
-export function isNumbers(v: unknown): v is Numbers { return v instanceof Float64Array || v instanceof Int32Array || v instanceof Uint8Array; }
+/** 是不是那四种数的数组之一（别的类型化数组、DataView 都不算）。 */
+export function isNumbers(v: unknown): v is Numbers { return v instanceof Float64Array || v instanceof Float32Array || v instanceof Int32Array || v instanceof Uint8Array; }
 /** 手势记命令参数用：JSON 的部分同 copyJson（查、深冻）；数的数组抄一份同类型的（冻不住，不冻）。命令要拿它当存储就再抄一份。 */
 export function copyArgs(v: unknown, where: string): Arg { return take(v, { w: where, label: null, i: 0 }, [], [], new Set(), true, true) as Arg; }
 /** 两份参数一不一样：JSON 同 sameJson；数的数组要类型、长度、每个数都相等。 */
