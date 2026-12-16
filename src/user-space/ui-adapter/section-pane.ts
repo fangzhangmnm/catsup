@@ -92,6 +92,8 @@ function mountPicker(first: InteractionPicker, act: (id: string) => void): Picke
   const toItem = (n: InteractionPickerNode): TreeSelectItem => ({ value: n.id, label: n.label, ...(n.short ? { short: n.short } : {}), ...(n.hint ? { hint: n.hint } : {}), ...(n.disabled ? { disabled: n.disabled } : {}), ...(n.children ? { children: n.children.map(toItem) } : {}) });
   const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, topTabs: { moreTitle: "别的几页" }, ...(p.stayOpen ? { stayOpen: true } : {}),
     onChange: (id, changing) => { const again = !changing && acted === id; acted = changing ? id : null; if (!again) act(id); }, className: "strip-select cu-select-field view-settings-picker" });
+  const cell = el("span", "picker-cell"), reset = button("object-item");
+  reset.addEventListener("click", (e) => { e.preventDefault(); if (p.reset && !p.reset.disabled) act(p.reset.id); });
   wrap.append(f.el);
   return { el: wrap, dispose: () => f.dispose(), update(next) {
     p = next;
@@ -99,6 +101,11 @@ function mountPicker(first: InteractionPicker, act: (id: string) => void): Picke
     f.el.title = p.hint ?? p.value;
     label.textContent = p.label;
     if (p.label) { if (!label.parentElement) wrap.prepend(label); } else label.remove();
+    if (p.reset) {   // 右端的钮一直在、只换灰不灰（位置不动，弹层挨着的钮就不动）
+      if (!reset.parentElement) { f.el.replaceWith(cell); cell.append(f.el, reset); }
+      reset.dataset.item = p.reset.id; reset.textContent = p.reset.label; reset.classList.toggle("is-disabled", !!p.reset.disabled);
+      reset.title = p.reset.disabled ?? p.reset.hint ?? p.reset.label; reset.setAttribute("aria-disabled", String(!!p.reset.disabled));
+    } else if (reset.parentElement) { cell.replaceWith(f.el); reset.remove(); }
     f.refresh();
   } };
 }

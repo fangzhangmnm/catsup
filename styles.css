@@ -925,6 +925,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .inspector-row > :not(.strip-label) { grid-column: 2; justify-self: stretch; min-width: 0; }
 .inspector-row > .inspector-check { justify-self: start; }
 .inspector-row .strip-select { width: 100%; }
+.picker-cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
 .inspector-row .strip-number { display: flex; align-items: center; gap: 2px; width: 100%; }
 .inspector-row .strip-step { width: var(--field-h); height: var(--field-h); flex: none; font-size: var(--fs-title); border-radius: var(--field-r); }
 .inspector-row .strip-value { flex: 1 1 auto; min-width: 0; }

@@ -25,7 +25,7 @@ import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbenc
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import { ENGINE_PLAIN_LOOK, type LookShading } from "../../look/render-engine.ts";
 import type { LookPreset, PixelPreset } from "../../look/check.ts";
-import { ENVIRONMENTS, environmentFill, environmentName, skyName } from "../../look/environments.ts";
+import { ENVIRONMENTS, ENVIRONMENT_CATEGORIES, environmentFill, environmentName, skyName } from "../../look/environments.ts";
 import { RENDER_STRATEGIES, renderStrategyName } from "../../look/render-strategies.ts";
 import { THEMES, themeName, themeOf } from "../../look/themes.ts";
 import type { StoredPixel } from "../../look/stored.ts";
@@ -220,7 +220,10 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     return { id: "look", title: null, fields: [], note: null, picker: {
       label: "画风", key: "look", stayOpen: true, value: cur?.name ?? CUSTOM, current: cur?.id ?? null, tree,
       hint: cur ? `画风：${cur.name}` : customHint,
-    }, items: template && over.length ? [{ id: RESET_TEMPLATE, label: `都跟「${template.name}」`, hint: "改过的几格（含环境、屏幕、主题色下面改过的）都去掉自己的值，整份重新跟这个画风模板" }] : [] };
+      // 一直在、没改过就灰着（2026-12-16，user：「让钮不要挪，弹层就不用动 对」）；以前改过了才在下面多出一行，把下面几节的钮往下推、被开着的弹层盖住
+      reset: { id: RESET_TEMPLATE, label: "都跟它", hint: template ? `都跟「${template.name}」：改过的几格（含环境、屏幕、主题色下面改过的）都去掉自己的值，整份重新跟这个画风模板` : "",
+        ...(!template ? { disabled: "这一份不跟哪个画风模板" } : !over.length ? { disabled: `没有改过的，已经都跟着「${template.name}」` } : {}) },
+    }, items: [] };
   }
   /** 一格下拉：几档照表；现在的值不是哪一档 = 多一档灰着的「文件里的值」，值就是它。 */
   const choiceDef = (label: string, values: readonly { id: string; label: string; hint?: string; group?: string; disabled?: string }[], current: string): OptionDef => ({
@@ -253,10 +256,13 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   function envPicker(stored: StoredLook): NonNullable<InteractionSection["picker"]> {
     const t = templateOf(stored), byTemplate = t?.look.environment_preset, own = stored.environment_preset, over = ownCells(stored, ENV_CELLS), use = own ?? byTemplate;
     const follow: InteractionPickerNode = { id: ENV_FOLLOW, label: byTemplate !== undefined ? `跟画风（${environmentName(byTemplate)}）` : "跟画风（不用环境预设）", hint: "不写自己的：照画风点名的，画风改了跟着变" };
-    const tree: InteractionPickerNode[] = [follow, ...ENVIRONMENTS.map((e) => ({ id: `${ENV_PICK}${e.id}`, label: e.name, hint: e.note })),
+    // 顶上一排页签（2026-12-16，user「环境能也用这种tab吗」）：第一页「跟画风」放不是预设的几行（跟画风、自定义、都跟…、不认识的），后面一类一页。
+    const top: InteractionPickerNode[] = [follow,
       ...(own !== undefined && !ENVIRONMENTS.some((e) => e.id === own) ? [{ id: `${ENV_PICK}${own}`, label: own, disabled: "这个程序不认识的环境预设" }] : [])];
     const name = use !== undefined ? environmentName(use) : "不用环境预设", why = `照「${name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}`;
-    if (over.length) tree.unshift(customNode(why), { id: RESET_ENV, label: `都跟「${name}」`, hint: "光源、环境去掉自己的值，重新跟环境预设" });
+    if (over.length) top.unshift(customNode(why), { id: RESET_ENV, label: `都跟「${name}」`, hint: "光源、环境去掉自己的值，重新跟环境预设" });
+    const tree: InteractionPickerNode[] = [{ id: "env.group.follow", label: "跟画风", children: top },
+      ...ENVIRONMENT_CATEGORIES.map((c) => ({ id: `env.group.${c.id}`, label: c.name, children: ENVIRONMENTS.filter((e) => e.category === c.id).map((e) => ({ id: `${ENV_PICK}${e.id}`, label: e.name, hint: e.note })) }))];
     return headerPicker("environment_preset", over.length ? CUSTOM : name, over.length ? null : own !== undefined ? `${ENV_PICK}${own}` : ENV_FOLLOW, tree, over.length ? why : name);
   }
   /** 渲染：渲染策略（src/look/render-strategies.ts；2026-12-16，第 82 件）。管面的着色、线两格。这一节里的表面、显示贴图还由画风自己填（第 88 件搬走），改了它们是画风那一格变「自定义」。 */
@@ -374,7 +380,6 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
     // 常露的只有画风（2026-12-15，屏幕和画风工单第 74 件）：环境、渲染、屏幕、主题色各自的预设在各节标题行右边，折着也看得见（user「最好是展开前，就是比如环境右边是一个下拉」）。
     const out: InteractionSection[] = [lookPicker(stored)];
-    if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     const axis = (id: AxisId) => axisField(now, AXES.find((a) => a.id === id)!);
     // 环境：环境预设 → 光源、环境
     out.push(folded("environment", "环境", [axis("light"), axis("environment")], { picker: envPicker(stored) }));
@@ -417,6 +422,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       { items: [{ id: SAVE_PRESET, label: "存成我的", hint: "把现在的画风存进这一份文件（同名的换掉）" },
         ...(mineNow >= 0 ? [{ id: `${DELETE_PRESET}${mineNow}`, label: `删掉「${presets()[mineNow]!.name}」`, icon: "trash-can", hint: "从「我存的」里删掉现在这一份（画面不变）" }] : [])] });
     out.push({ ...save, fold: { open: save.fold!.open, summary: mineNow >= 0 ? `现在是「${presets()[mineNow]!.name}」` : "" } });
+    // 放在最底下（2026-12-16）：换画风时冒出来、没了，上面几节的钮都不动
+    if (gaps.length) out.push({ id: "gaps", title: "没照着画的", fields: [], items: [], note: gaps.join("\n"), warn: true });
     return out;
   }
   // ---------- 单位页 ----------
