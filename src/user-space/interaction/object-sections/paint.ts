@@ -22,7 +22,7 @@ export const PAINT_PAGE = "paint";
 /** 一格的 key：paint/map/<项的名字>/uv、paint/policy/<UV map>/<method | texel_density | margin>；名字用 encodeURIComponent 包着（名字里可以有 /）。界面原样交回，不拼、不拆。 */
 const MAP = "paint/map/", POLICY = "paint/policy/";
 /** 「重排」钮的 id：paint/repack/<UV map>（名字用 encodeURIComponent 包着）。 */
-const REPACK = "paint/repack/";
+const REPACK = "paint/repack/", REPACK_OFF = "这个 UV map 不归自动管";
 const enc = encodeURIComponent, dec = decodeURIComponent;
 const UNASSIGNED = "";
 
@@ -65,8 +65,9 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
       if (e.margin === undefined) notes.push("UV pack margin 没写（格子上的 0 = 没写）：pack 不做");
     }
     const fields: InteractionField[] = [field(k("method"), METHOD_DEF(methodKnown), methodKnown ? e!.method! : UNASSIGNED)];
-    if (e !== null) fields.push(field(k("texel_density"), DENSITY_DEF, e.density ?? 0), field(k("margin"), MARGIN_DEF, e.margin ?? 0));
-    const items = e?.method === UNWRAP_METHOD.perFace ? [{ id: `${REPACK}${enc(column)}`, label: "重排", tip: "全部 chart 从空的 atlas 重新排、压紧；画跟着整格平移，画布裁到占着的范围" }] : [];
+    const off = e === null ? { disabled: "没有指派：先选上面的方法" } : {};
+    fields.push({ ...field(k("texel_density"), DENSITY_DEF, e?.density ?? 0), ...off }, { ...field(k("margin"), MARGIN_DEF, e?.margin ?? 0), ...off });
+    const items = [{ id: `${REPACK}${enc(column)}`, label: "重排", tip: "全部 chart 从空的 atlas 重新排、压紧；画跟着整格平移，画布裁到占着的范围", ...(e?.method === UNWRAP_METHOD.perFace ? {} : { disabled: REPACK_OFF }) }];   // 一直在，不是自动的灰着：换方法时下面不跳
     return { id, title, icon: "grid", fields, items, note: notes.length ? notes.join("；") : null };
   }
 
@@ -137,6 +138,8 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
     act(s, id) {
       if (!id.startsWith(REPACK)) return false;
       const column = dec(id.slice(REPACK.length));
+      const read = readUvPolicyEntry(propsOf(s.asset)?.[UV_POLICY], column);
+      if (read === "unreadable" || read.entry?.method !== UNWRAP_METHOD.perFace) { d.say(`重排：${REPACK_OFF}`); return true; }
       d.step([{ name: "paint.repack", args: { asset: s.asset, uv_map: column } }], "重排", { done: `UV map「${column}」重排压紧了` });
       return true;
     },

@@ -993,6 +993,8 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .category-list > .wbe-tabs { margin: 0 0 4px; }   /* 页签的样子和弹层里的同一份（上面「页签」那一段），只是没有弹层的内边距要抵 */
 .view-settings-pane { min-width: 240px; }
 .view-settings-pane .cu-select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-off, .inspector-row:has(> .is-off) > .strip-label { opacity: .45; }
+.is-off, .is-off * { cursor: var(--cur-arrow, default) !important; }
 .object-item.is-disabled { opacity: .45; cursor: var(--cur-arrow, default); }
 .object-note.is-warn { color: #b45309; white-space: pre-line; }
 .inspector-head { display: flex; align-items: center; gap: 4px; min-height: var(--row-h); font-size: var(--fs-body); color: var(--ink); font-weight: 600; }

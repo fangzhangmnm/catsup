@@ -13,7 +13,7 @@ import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts"
 import type { ControlChoice, ControlOverride, FieldControl, MountedControl } from "./contract.ts";
 
 /** 宿主认识的一格（交互接口的字段就是这个形状；宿主不 import 交互接口）。 */
-export interface HostField { readonly group: string; readonly key: string; readonly def: FieldDef; readonly value: OptionValue; readonly once?: boolean; readonly readOnly?: boolean }
+export interface HostField { readonly group: string; readonly key: string; readonly def: FieldDef; readonly value: OptionValue; readonly once?: boolean; readonly readOnly?: boolean; /** 这一刻用不上的原因：灰着、占着位置、点不动。 */ readonly disabled?: string }
 export interface FieldHostDeps {
   /** 一格用哪一块预制块（预制块表的 controlFor）。 */
   control(def: FieldDef, choice?: ControlOverride): { readonly control: FieldControl; readonly choice: ControlChoice };
@@ -35,7 +35,7 @@ export interface FieldHost {
   clear(): void;
 }
 
-interface Cell { readonly id: string; f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; /** 交过「手还没松」、还没交「定了」。 */ changing: boolean; readOnly: boolean; /** 还没说出去的 follow。 */ follow: { readonly path: readonly (string | number)[] | null } | null }
+interface Cell { readonly id: string; f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; offTitle?: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; /** 交过「手还没松」、还没交「定了」。 */ changing: boolean; readOnly: boolean; /** 还没说出去的 follow。 */ follow: { readonly path: readonly (string | number)[] | null } | null }
 const BLOCKED = ["click", "pointerdown", "mousedown", "keydown"] as const;
 
 export function createFieldHost(deps: FieldHostDeps): FieldHost {
@@ -50,9 +50,11 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
   const flush = (c: Cell): void => { if (c.frame) cancelAnimationFrame(c.frame); c.frame = 0; const v = c.waiting; c.waiting = undefined; if (v !== undefined) send(c, v, true); tellFollow(c); };
   const tellFollow = (c: Cell): void => { const w = c.follow; if (!w || c.frame || cells.get(c.id) !== c) return; c.follow = null; deps.editPart(c.f, w.path, true); };
   const paint = (c: Cell): void => {
-    c.mounted.update(c.f.def as never, c.f.value, { label: c.f.def.label, readOnly: c.readOnly, once: hollow && !!c.f.once, choice: c.choice });
+    if (c.offTitle) { c.mounted.el.removeAttribute("title"); c.offTitle = false; }
+    c.mounted.update(c.f.def as never, c.f.value, { label: c.f.def.label, readOnly: !!c.f.readOnly, once: hollow && !!c.f.once, choice: c.choice });
     const el = c.mounted.el;
-    el.classList.toggle("once", hollow && !!c.f.once); el.classList.toggle("read-only", c.readOnly);
+    el.classList.toggle("once", hollow && !!c.f.once); el.classList.toggle("read-only", !!c.f.readOnly); el.classList.toggle("is-off", c.f.disabled !== undefined);
+    if (c.f.disabled !== undefined) { el.title = c.f.disabled; c.offTitle = true; }
     if (c.readOnly) el.setAttribute("aria-readonly", "true"); else el.removeAttribute("aria-readonly");
     const inner = [...el.querySelectorAll<HTMLElement>("button, input, select"), ...(el.matches("button, input, select") ? [el] : [])];
     for (const x of inner) {
@@ -84,7 +86,7 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
     c.mounted.dispose(); cells.delete(id);
     if (c.changing) { c.changing = false; deps.set(c.f, c.sent, false); }
   };
-  const put = (c: Cell, f: HostField, choice: ControlChoice): void => { c.f = f; c.choice = choice; c.used = true; c.sent = f.value; c.readOnly = !!f.readOnly; paint(c); };
+  const put = (c: Cell, f: HostField, choice: ControlChoice): void => { c.f = f; c.choice = choice; c.used = true; c.sent = f.value; c.readOnly = !!f.readOnly || f.disabled !== undefined; paint(c); };
   return {
     cell(f, choice, scope) {
       const id = idOf(f, scope), want = deps.control(f.def, choice);

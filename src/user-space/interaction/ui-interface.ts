@@ -49,6 +49,8 @@ export interface InteractionField {
   /** 只读：这一格只是披露这一下生效的是什么，点不了（「在光标处马上起手」里鼠标一挪就是量；UX 表第 85 件，2026-12-03，user「做，然后看一下ui怎么分，不要和disabled搞混」）。
    *  能不能点只由交互内核定，界面照这个记号画：值照常亮、没有钮的样子。和灰着的（没做的那一档，def 里的 disabled）不是一回事。 */
   readonly readOnly?: true;
+  /** 这一刻用不上的原因：这一格照常占着位置、灰着、点不动（2026-12-16；家族根 CLAUDE.md「快毕业的界面位置要稳」：不因为选了别的就多一行、少一行）。不写 = 用得上。 */
+  readonly disabled?: string;
 }
 /** 只披露、不进配置的格写的配置组（保留的名字；这种格一定带 readOnly）。 */
 export const DISCLOSURE_GROUP = "disclosure";

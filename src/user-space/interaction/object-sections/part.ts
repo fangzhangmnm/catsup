@@ -21,6 +21,7 @@ import type { ObjectSectionSourceOf, ObjectSubject } from "./source.ts";
 
 /** 窗里的钮交回的 id。 */
 export const OBJECT_MAKE_UNIQUE = "object.makeUnique";
+const ONLY_ONE = "只摆了这一份，已经是唯一的";
 type Subject = ObjectSubject;
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -65,7 +66,7 @@ export const partSections: ObjectSectionSourceOf = (d) => {
   function sections(s: Subject): InteractionSection[] {
     const field = (key: string, def: FieldDef, value: OptionValue): InteractionField => ({ group: OBJECT_GROUP, key, def, value });
     const n = placedCount(s.asset), isPart = s.owner !== null && s.part !== null;
-    const unique: InteractionActionItem[] = isPart && n > 1 ? [{ id: OBJECT_MAKE_UNIQUE, label: "做成唯一", icon: "make-unique", hint: "这一份换成一个新的定义，和别的几份分开" }] : [];
+    const unique: InteractionActionItem[] = isPart ? [{ id: OBJECT_MAKE_UNIQUE, label: "做成唯一", icon: "make-unique", hint: "这一份换成一个新的定义，和别的几份分开", ...(n > 1 ? {} : { disabled: ONLY_ONE }) }] : [];
     const out: InteractionSection[] = [{
       id: "definition", title: null,
       fields: [field(NAME_KEY, { kind: "text", label: "名字", placeholder: s.asset.slice(0, 4) }, assetName(doc.reader, s.asset) ?? "")],
@@ -128,6 +129,7 @@ export const partSections: ObjectSectionSourceOf = (d) => {
     act(s, id) {
       if (id !== OBJECT_MAKE_UNIQUE) return false;
       if (s.owner === null || s.part === null) { d.say("做成唯一：盯着的不是一份部件"); return true; }
+      if (placedCount(s.asset) <= 1) { d.say(`做成唯一：${ONLY_ONE}`); return true; }
       d.step([makeUniqueCall(doc.dependency, s.owner, [s.part], s.asset, () => (d.newGuid ? d.newGuid() : (crypto.randomUUID() as Guid)))], "做成唯一", { done: `「${assetLabel(doc.reader, s.asset)}」的这一份做成了唯一的` });
       return true;
     },
