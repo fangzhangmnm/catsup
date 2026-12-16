@@ -15,6 +15,10 @@
 //      在 face 上挂着东西的那一家（绘制系统：画；修改器系统：清单）在自己的模块上声明「face 到了另一个定义之后叫我的这条命令」（ApiModule.facesArrived），
 //      参数定死（FacesArrivedArgs）。统筹的系统做完几何那一步问 CommandContext.facesArrivedCommands、逐家叫（./faces-arrived.ts 的 announceFacesArrived），不写任何一家的名字。
 //      声明的那一家不知道谁来叫；直接叫几何命令（mesh.duplicate、mesh.separate）的脚本不经这里 = 属性的数照抄、挂着的东西不跟（和 Blender 一样）。
+//   ⑥ 开着的这一步的参与者（绘制返工工单第 1 刀，2026-12-16 Claude Fable 5.2；user 12-16：「让钟来管」）：系统层的命令经 CommandContext.participants
+//      向这一步登记一个不交记录的参与者、照名字查。名册在元婴的撤销核心里（开着的那一步），这里只转手，外加一件事：
+//      参与者的样子是照元婴的记号记的，所以一条命令碰过参与者之后，这里替它在元婴里立一个记号（一条命令做完时；叫下一条命令之前），
+//      后面的命令没做成时才退得回这一刻。三维的命令照旧不带状态：状态在这一步上，不在命令里、不在哪一家系统里。
 // 元婴拒了、抛了：这一条之前的样子由元婴的记号退回去，原因原样往外抛（工具的底座、交互的动作门照旧把它说成「没做成：……」）。
 // 元婴不知道有这个文件；这个文件不 import 用户态、不碰浏览器的全局。文档是建的时候递进来的（结构类型 ApiDocument）。
 //
@@ -27,7 +31,7 @@ import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { Occurrences } from "../../derived-data/occurrences/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
-import type { Arg, CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { Arg, CommandComment, Json, StepParticipant } from "../../document-model/undo/index.ts";
 import { CANCELED, CANCELED_KEY, CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
 import { compileParams, type Args, type InferArgs, type Param, type Params } from "./parameter-schema.ts";
@@ -35,6 +39,7 @@ import type { RouteArg, TransformArg, Vec3Arg } from "./transform-schema.ts";
 import { API_VERSION } from "./version.ts";
 
 export { CommandCanceled, isCanceledComment };
+export type { StepParticipant };
 export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
 
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
@@ -56,6 +61,10 @@ export interface CommandContext {
   /** 这份文档的派生数据（2026-12-10，绘制工单第 11 刀之后补的；user 11-28：「各家系统应该同时读元婴和derived data」，12-10：命令和系统里不是命令的函数都可以读）。
    *  用法：src/derived-data 里的 xxxOf(ctx.derivedData)。命令叫了别的命令之后再读，读到的是写过之后的。 */
   readonly derivedData: DerivedDataSource;
+  /** 开着的这一步的参与者（绘制返工工单第 1 刀）：跟着这一步走、又不是真相的东西（合同 = StepParticipant：不交记录，立了记号、回到记号、要落定了、离开名册时被叫）。
+   *  register = 向这一步登记（名字重了 = 抛）；get = 照名字查（没有 = undefined）。命令不带状态：要跨几条命令留着的东西登记在这里，下一条照名字要回来。
+   *  登记的东西没收尾就落定 = 这一步不落定、整步取消。 */
+  readonly participants: { register(p: StepParticipant): void; get(name: string): StepParticipant | undefined };
   /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
    *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
    *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
@@ -198,6 +207,9 @@ export interface ApiDocument {
   beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
   beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
   appendCommand(name: string, args?: Arg): unknown;
+  registerStepParticipant(p: StepParticipant): void;
+  stepParticipant(name: string): StepParticipant | undefined;
+  markGesture(): number;
   insertMark(): number;
   rollbackToMark(mark: number): void;
   publishFrame(): void;
@@ -232,6 +244,9 @@ export class APIRegistry {
   /** reopenGesture 打开的是历史里的哪一步（没有 = null）：落定时照它把原来那一步放回来。 */
   #reopened: number | null = null;
   #last: readonly CommandComment[] = NONE;
+  /** 元婴最近一个记号之后，有命令碰过这一步的参与者（登记了、照名字拿走了）。 */
+  #participantsTouched = false;
+  readonly #participants: CommandContext["participants"];
 
   /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的 schema写错 = 抛。
    *  文件模型 API、adapter 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
@@ -239,6 +254,10 @@ export class APIRegistry {
   constructor(document: ApiDocument, modules: readonly ApiModule[]) {
     this.#doc = document;
     this.#derivedData = Object.freeze({ reader: document.reader, subscribeChanges: (want: { readonly json?: boolean; readonly tables?: boolean }) => document.subscribeChanges(want), derived: document.derived, occurrences: (root: Guid) => document.occurrences(root) });
+    this.#participants = Object.freeze({
+      register: (p: StepParticipant): void => { document.registerStepParticipant(p); this.#participantsTouched = true; },
+      get: (name: string): StepParticipant | undefined => { const p = document.stepParticipant(name); if (p) this.#participantsTouched = true; return p; },
+    });
     const inDocument = new Set(document.commandNames());
     for (const m of modules) {
       if (!isPlain(m) || typeof m.prefix !== "string" || !PREFIX_RE.test(m.prefix)) throw new Error(`APIRegistry: a module is { prefix, version, layer, commands } (prefix ${JSON.stringify((m as ApiModule)?.prefix)})`);
@@ -307,6 +326,7 @@ export class APIRegistry {
     const a = args === undefined ? {} : args;
     const m = e.mismatch(a);
     if (m) { const c = canceled({ code: "badArgs", why: `${name}: ${m}` }); said.push(c); return { done: false, said: c }; }
+    this.#markAfterParticipants();   // 叫的人碰过参与者：先立一个记号，这一条没做成时退回的是这一刻
     if (!e.run) {
       const out = this.#doc.appendCommand(name, a), cs = this.#doc.lastComments();
       said.push(...cs);
@@ -314,7 +334,7 @@ export class APIRegistry {
       return no ? { done: false, said: no } : { done: true, out };
     }
     const mark = this.#doc.insertMark(), saidBefore = said.length;
-    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, call: (n: string | ApiCall, x?: unknown) => (typeof n === "string" ? this.#call(n, x as Arg | undefined, said) : this.#call(n.name, n.args, said)), geometryCommand: (t, w) => this.geometryCommand(t, w), facesArrivedCommands: () => this.facesArrivedCommands() };
+    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, participants: this.#participants, call: (n: string | ApiCall, x?: unknown) => (typeof n === "string" ? this.#call(n, x as Arg | undefined, said) : this.#call(n.name, n.args, said)), geometryCommand: (t, w) => this.geometryCommand(t, w), facesArrivedCommands: () => this.facesArrivedCommands() };
     const comment = (c: CommandComment): void => {
       if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
       said.push(Object.freeze({ ...c }));
@@ -324,11 +344,19 @@ export class APIRegistry {
       if (!(x instanceof CommandCanceled) || !this.#doc.gestureOpen) throw x;
       // 它自己说做不了：这一条退掉（连同它叫的那几条和它们说的话），说它带的那一句
       this.#doc.rollbackToMark(mark);
+      this.#participantsTouched = false;
       said.length = saidBefore;
       const c = canceled(x.comment);
       said.push(c);
       return { done: false, said: c };
     }
+  }
+
+  /** 最近一个记号之后有命令碰过参与者 = 在元婴里立一个记号（参与者这时记下自己的样子）。 */
+  #markAfterParticipants(): void {
+    if (!this.#participantsTouched) return;
+    this.#participantsTouched = false;
+    if (this.#doc.gestureOpen) this.#doc.markGesture();
   }
 
   // ---- 手势：名字和文档的口一样；「一条命令」= 人叫的那一条 ----
@@ -355,9 +383,11 @@ export class APIRegistry {
     try { const r = this.#call(name, args, said); out = r.done ? r.out : undefined; }
     catch (e) {
       this.#last = NONE;
-      if (this.#doc.gestureOpen && this.#doc.insertMark() !== before) this.#doc.rollbackToMark(before);
+      const touched = this.#participantsTouched; this.#participantsTouched = false;
+      if (this.#doc.gestureOpen && (touched || this.#doc.insertMark() !== before)) this.#doc.rollbackToMark(before);
       throw e;
     }
+    this.#markAfterParticipants();
     this.#marks.push(this.#doc.insertMark());
     this.#last = Object.freeze(said);
     return out;
@@ -373,17 +403,22 @@ export class APIRegistry {
     if (!Number.isInteger(mark) || mark < 0 || mark > n) throw new Error(`rollbackToMark: there is no mark ${String(mark)} (the gesture has ${n} commands)`);
     if (!this.#marks.length) return;
     this.#doc.rollbackToMark(this.#marks[mark]);
+    this.#participantsTouched = false;
     this.#marks.length = mark + 1;
   }
   publishFrame(): void { this.#doc.publishFrame(); }
   commitGesture(): "committed" | "nothing" {
     const re = this.#reopened; this.#reopened = null;
-    const r = this.#doc.commitGesture(); this.#marks = [];
+    this.#participantsTouched = false;
+    // 落定的门不让（手势照旧开着）= 记号留着；别的（落定了、落定没成整步取消了、有参与者没收尾整步取消了）= 这一步关了
+    let r: "committed" | "nothing";
+    try { r = this.#doc.commitGesture(); } catch (e) { if (!this.#doc.gestureOpen) this.#marks = []; throw e; }
+    this.#marks = [];
     // 重新打开的那一步，落定出来没换成新的一步（一条都没跑、跑了什么都没变）：元婴的手势自己把原来那一步重做回来。
     if (re !== null && r !== "committed" && this.#doc.topHistoryStep() !== re) throw new Error(`commitGesture: the reopened step ${String(re)} did not come back`);
     return r;
   }
-  cancelGesture(): void { this.#reopened = null; this.#doc.cancelGesture(); this.#marks = []; }
+  cancelGesture(): void { this.#reopened = null; this.#participantsTouched = false; this.#doc.cancelGesture(); this.#marks = []; }
   /** 把历史最上面那一步重新变成开着的手势（user 2026-12-07 批开给用户态：工具的底座「给上一步打数」用，UX 表第 103 件）。名字和文档的口一样。
    *  打开了 = true：样子 = 这一步做之前，insertMark() = 0（手势工单，2026-12-15：元婴不留命令、不重跑；要落定时的样子 = 叫的人照自己留着的重跑一遍），之后照常 appendCommand / publishFrame。
    *  cancelGesture = 原来那一步原样回来（号不变）；commitGesture 交 "committed" = 新的一步顶替原来那一步（历史里不多一步），

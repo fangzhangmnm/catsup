@@ -135,6 +135,13 @@ export interface AssetChanges {
     readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
     readonly assets: ReadonlyMap<Guid, AssetChange>;
 }
+/** 「看得见的变了」（绘制返工工单第 1 刀，2026-12-16）：一次发布的两栏合成的一份，给显示用。
+ *  truth = 真相那一栏变没变（变了什么照旧听 onChanges、subscribeChanges）；participants = 不交记录的参与者的名字 → 它报的（看得见、不是真相；样子由它自己定）。 */
+export interface VisibleChanges {
+    readonly why: AssetChanges["why"];
+    readonly truth: boolean;
+    readonly participants: ReadonlyMap<string, object>;
+}
 export interface RuleProblem {
     readonly rule: string;
     readonly guid: Guid | null;
@@ -215,6 +222,9 @@ export declare class AssetWorkpiece {
     /** 订阅「变了什么」。每次发布叫一次，交按「东西」排好的那一份（每次发布只翻译一次，几个订阅的人拿到同一个对象）。
      *  空的清单底盘不叫，这里也不叫；订阅的人抛了 = 照旧是底盘的 ListenerError（别人照样叫到）。交回退订的函数。 */
     onChanges(fn: (c: AssetChanges) => void): () => void;
+    /** 订阅「看得见的变了」：一次发布里真相变了、或者有不交记录的参与者报了看得见的变化，就叫一次；排在 onChanges 的人之后。交回退订的函数。
+     *  派生数据不订这个（它们的账只看真相）。 */
+    onVisibleChanges(fn: (c: VisibleChanges) => void): () => void;
     /** @internal 大刀第四十六刀开头：和 onChanges 交同一份翻译好的，只是排在这一次发布的全部订阅之后（底盘的 _onAfterListeners）。只给文档的开发检查用，不对外。 */
     _afterChanges(fn: (c: AssetChanges) => void): () => void;
     /** 有一步开着。 */

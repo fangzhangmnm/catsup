@@ -5,12 +5,15 @@
 // 撤销记录是「这一步做了什么」的唯一真相（手势工单，2026-12-15，Claude Fable 5.2；user 12-15 批）：手势不留跑过的命令和参数，历史上不记命令，没有「照记下的参数重跑」。
 // 怎么做到：每条命令跑完手势自己立一个记号，所以「还算数的命令有几条」（count）= 核心这一步的记号数；一条命令抛了（或者它后面的门、立记号抛了）= 回到它之前的那个记号。
 //   重新打开 = 撤掉那一步、开一个空的手势（样子 = 那一步做之前）；取消、落定出来没有换成新的一步 = 原来那一步重做回来（靠撤销记录）。
+// 参与者（绘制返工工单第 1 刀，2026-12-16 Claude Fable 5.2）：手势把核心这一步的名册转出来（register、participant），再加一个「不跑命令、立一个记号」（mark）——
+//   参与者的样子是照记号记的；两条命令之间只有参与者变了、没有命令写过组件时，叫的人（API 登记处）立这个记号，之后才退得回这一刻。
+//   所以 count 数的是记号：每跑成一条命令加一，每叫一次 mark 加一。
 // 越权（第三刀第 3 节；第四刀第 4 节拿掉了临时换门）：命令跑完，这一步关了、或者记号的个数变了 = 手势关掉、抛 CommandMisuseError。
 //   命令真把这一步落定了 = 历史里多出半截的一条（没有手势的记录）；防它靠的是写的面上摸不到核心（第四刀第 5 节），不靠这里。
 // 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）（忙不忙 busy 第三十一刀删了，没人用）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
 // 越权的收尾路上订阅的人又抛 = 照抛 CommandMisuseError、那几个挂在 suppressed；重新打开时撤销那一下订阅的人抛了 = 手势照开、再抛（第五刀之二第 5 节）。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
 
-import { ListenerError, RefusedError, type Changes, type Entry, type History, type Step, type Workpiece, type WritePass } from "./core.ts";
+import { ListenerError, RefusedError, type Changes, type Entry, type History, type Step, type StepParticipant, type Workpiece, type WritePass } from "./core.ts";
 import { copyArgs, type Arg } from "./json.ts";
 
 export interface Call { readonly name: string; readonly args?: Arg }
@@ -73,13 +76,19 @@ export interface Gesture {
   readonly label: string;
   readonly session: string | undefined;
   readonly closed: boolean;
-  /** 还算数的命令有几条（= 记号的号：第 k 个记号 = 跑过 k 条之后的样子，0 = 手势开头）。 */
+  /** 记号有几个（0 = 手势开头）：每跑成一条命令立一个，每叫一次 mark 立一个。没人叫过 mark = 还算数的命令有几条。 */
   readonly count: number;
 
   /** 跑一条，跑完立一个记号。抛了（命令、它后面的门、立记号被拒）= 回到这一条之前，原样往外抛。 */
   run(call: Call): unknown;
-  /** 回到跑过 k 条之后的样子（0 = 手势开头）。 */
+  /** 回到第 k 个记号刚立好时的样子（0 = 手势开头）。 */
   backTo(k: number): void;
+  /** 不跑命令，立一个记号，交回它是第几个（绘制返工工单第 1 刀）。有组件说不能立 = 抛，什么都没动。 */
+  mark(): number;
+  /** 向这一步登记一个不交记录的参与者（核心的 Step.register）。 */
+  register(p: StepParticipant): void;
+  /** 照名字查这一步的名册（核心的 Step.participant）。没有 = undefined。 */
+  participant(name: string): StepParticipant | undefined;
   /** 发布一帧（核心的 Step.flush）。 */
   flush(): Changes;
   /** 重新打开的手势落定出来没有换成新的一步（一条都没跑、跑了什么都没变）= 原来那一步重做回来，交 "nothing"。 */
@@ -162,6 +171,9 @@ class GestureImpl<W> implements Gesture {
     return out;
   }
   backTo(k: number): void { this.#live("backTo"); this.#step.rewindTo(k); }   // k 不对 = 核心抛，什么都没动
+  mark(): number { this.#live("mark"); return this.#step.mark(); }
+  register(p: StepParticipant): void { this.#live("register"); this.#step.register(p); }
+  participant(name: string): StepParticipant | undefined { return this.#closed ? undefined : this.#step.participant(name); }
   flush(): Changes { this.#live("flush"); return this.#step.flush(); }
 
   commit(): "committed" | "nothing" {

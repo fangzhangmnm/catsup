@@ -83,6 +83,7 @@ import "./binary-layout-zip64.test.ts";   // 数据层 src/utilities/binary-layo
 import "./dep-refs-guard.test.ts";   // 大刀第十五刀第 3 节：工件不认识引用、旧的口不回来、isRef 只在一处（2026-11-23 Opus）
 import "./derived-guard.test.ts";   // 大刀第十六刀测试第 7 条：src/document-model/derived 只 import src/document-model/undo 的类型、算差那一族不回来、两张图没有 settled / now（2026-11-23 Opus）
 import "./api-registry.test.ts";   // 部件引擎工单第 2 刀：APIRegistry——参数的样子、登记、系统层的命令、手势的口、adapter 的守卫（2026-12-05 Fable；替掉 command-registry.test.ts）
+import "./step-participants.test.ts";   // 绘制返工工单第 1 刀：开着的一步上的参与者——名册、落定前问收尾、发布的两栏、命令的上下文登记和照名字查（2026-12-16 Fable）
 import "./document-model-bad-args.test.ts";   // 红线（部件引擎工单第 2 刀，2026-12-05 Fable）：样子不对的参数直接打元婴，元婴自己拒、不写坏
 import "./command-replay.test.ts";   // 大刀第十八刀测试第 4 条：九条命令照着放一遍字节一样；api/commands.md 不过期（2026-11-24 Opus）
 import "./document.test.ts";   // 大刀第二十一刀测试：document 的装配口、手势八个口、历史和修改门、file 只转手（2026-11-25 Opus）

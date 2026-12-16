@@ -3,12 +3,13 @@ import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { Occurrences } from "../../derived-data/occurrences/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { PartReads } from "../../document-model/expansion/index.ts";
-import type { Arg, CommandComment, Json } from "../../document-model/undo/index.ts";
+import type { Arg, CommandComment, Json, StepParticipant } from "../../document-model/undo/index.ts";
 import { CommandCanceled, isCanceledComment } from "../../document-model/command-registry/index.ts";
 import type { Version } from "../../backward-compatibility/index.ts";
 import { type Args, type InferArgs, type Param, type Params } from "./parameter-schema.ts";
 import type { RouteArg, TransformArg, Vec3Arg } from "./transform-schema.ts";
 export { CommandCanceled, isCanceledComment };
+export type { StepParticipant };
 export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
 /** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
 export type CommandLayer = "document-model" | "adapter" | "system";
@@ -31,6 +32,13 @@ export interface CommandContext {
     /** 这份文档的派生数据（2026-12-10，绘制工单第 11 刀之后补的；user 11-28：「各家系统应该同时读元婴和derived data」，12-10：命令和系统里不是命令的函数都可以读）。
      *  用法：src/derived-data 里的 xxxOf(ctx.derivedData)。命令叫了别的命令之后再读，读到的是写过之后的。 */
     readonly derivedData: DerivedDataSource;
+    /** 开着的这一步的参与者（绘制返工工单第 1 刀）：跟着这一步走、又不是真相的东西（合同 = StepParticipant：不交记录，立了记号、回到记号、要落定了、离开名册时被叫）。
+     *  register = 向这一步登记（名字重了 = 抛）；get = 照名字查（没有 = undefined）。命令不带状态：要跨几条命令留着的东西登记在这里，下一条照名字要回来。
+     *  登记的东西没收尾就落定 = 这一步不落定、整步取消。 */
+    readonly participants: {
+        register(p: StepParticipant): void;
+        get(name: string): StepParticipant | undefined;
+    };
     /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
      *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
      *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
@@ -261,6 +269,9 @@ export interface ApiDocument {
         readonly joinTopHistoryStep?: false;
     }): void;
     appendCommand(name: string, args?: Arg): unknown;
+    registerStepParticipant(p: StepParticipant): void;
+    stepParticipant(name: string): StepParticipant | undefined;
+    markGesture(): number;
     insertMark(): number;
     rollbackToMark(mark: number): void;
     publishFrame(): void;

@@ -199,6 +199,13 @@ export interface AssetChanges {
   readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
   readonly assets: ReadonlyMap<Guid, AssetChange>;
 }
+/** 「看得见的变了」（绘制返工工单第 1 刀，2026-12-16）：一次发布的两栏合成的一份，给显示用。
+ *  truth = 真相那一栏变没变（变了什么照旧听 onChanges、subscribeChanges）；participants = 不交记录的参与者的名字 → 它报的（看得见、不是真相；样子由它自己定）。 */
+export interface VisibleChanges {
+  readonly why: AssetChanges["why"];
+  readonly truth: boolean;
+  readonly participants: ReadonlyMap<string, object>;
+}
 
 export interface RuleProblem { readonly rule: string; readonly guid: Guid | null; readonly detail: string }
 /** 规矩读「这一格原来的值」的口（上岸表第 112 件，2026-11-30；user 批）：guid 这样东西的 domain 表的 column 列里，
@@ -894,6 +901,12 @@ export class AssetWorkpiece {
       if (!t) { t = translate(inner, c); memo.set(c, t); }
       fn(t);
     });
+  }
+  /** 订阅「看得见的变了」：一次发布里真相变了、或者有不交记录的参与者报了看得见的变化，就叫一次；排在 onChanges 的人之后。交回退订的函数。
+   *  派生数据不订这个（它们的账只看真相）。 */
+  onVisibleChanges(fn: (c: VisibleChanges) => void): () => void {
+    if (typeof fn !== "function") throw new Error("onVisibleChanges: fn is a function");
+    return this.#wp.onVisibleChanges((c) => fn(Object.freeze({ why: c.why, truth: c.reports.size > 0, participants: c.participants })));
   }
   /** @internal 大刀第四十六刀开头：和 onChanges 交同一份翻译好的，只是排在这一次发布的全部订阅之后（底盘的 _onAfterListeners）。只给文档的开发检查用，不对外。 */
   _afterChanges(fn: (c: AssetChanges) => void): () => void {

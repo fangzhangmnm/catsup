@@ -1,4 +1,4 @@
-import { type Changes, type Entry, type History, type Step, type Workpiece, type WritePass } from "./core.ts";
+import { type Changes, type Entry, type History, type Step, type StepParticipant, type Workpiece, type WritePass } from "./core.ts";
 import { type Arg } from "./json.ts";
 export interface Call {
     readonly name: string;
@@ -45,12 +45,18 @@ export interface Gesture {
     readonly label: string;
     readonly session: string | undefined;
     readonly closed: boolean;
-    /** 还算数的命令有几条（= 记号的号：第 k 个记号 = 跑过 k 条之后的样子，0 = 手势开头）。 */
+    /** 记号有几个（0 = 手势开头）：每跑成一条命令立一个，每叫一次 mark 立一个。没人叫过 mark = 还算数的命令有几条。 */
     readonly count: number;
     /** 跑一条，跑完立一个记号。抛了（命令、它后面的门、立记号被拒）= 回到这一条之前，原样往外抛。 */
     run(call: Call): unknown;
-    /** 回到跑过 k 条之后的样子（0 = 手势开头）。 */
+    /** 回到第 k 个记号刚立好时的样子（0 = 手势开头）。 */
     backTo(k: number): void;
+    /** 不跑命令，立一个记号，交回它是第几个（绘制返工工单第 1 刀）。有组件说不能立 = 抛，什么都没动。 */
+    mark(): number;
+    /** 向这一步登记一个不交记录的参与者（核心的 Step.register）。 */
+    register(p: StepParticipant): void;
+    /** 照名字查这一步的名册（核心的 Step.participant）。没有 = undefined。 */
+    participant(name: string): StepParticipant | undefined;
     /** 发布一帧（核心的 Step.flush）。 */
     flush(): Changes;
     /** 重新打开的手势落定出来没有换成新的一步（一条都没跑、跑了什么都没变）= 原来那一步重做回来，交 "nothing"。 */

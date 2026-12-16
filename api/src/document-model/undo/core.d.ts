@@ -24,6 +24,38 @@ export interface WorkpieceComponent<R = unknown> {
      *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心不看。 */
     changes(since: "step" | "publish" | "mark"): object | null;
 }
+/** 不交记录的参与者的合同（绘制返工工单第 1 刀）。活在一步里面：一步当中登记，这一步结束（落定、取消）或者回到登记它之前的记号时离开名册。
+ *  它不是真相：不进历史、撤销重做看不到它、组件的 changes 里没有它。回调里不许写组件、不许动这一步（立记号、回到记号、落定、取消）。 */
+export interface StepParticipant {
+    /** 在这一步的名册里的名字，不重。「看得见的变了」那一栏按它分。 */
+    readonly name: string;
+    /** 声明：不交记录。（交记录的参与者 = 组件，走 Workpiece.attach。） */
+    readonly records: false;
+    /** 立了第 k 个记号：记下自己这一刻的样子。不许失败。 */
+    marked(k: number): void;
+    /** 回到了第 k 个记号：回到那一刻的样子（k 不小于登记它之后的第一个记号；更早 = 不叫这个，叫 left("rewind")）。 */
+    rewound(k: number): void;
+    /** 这一步要落定了：收尾了吗。收了 = null；没收 = 一句原因（这一步不落定、整步取消）。只问，不许在里面收尾。 */
+    unfinished(): string | null;
+    /** 它不在名册里了：这一步落定了 / 取消了 / 回到了登记它之前的记号。拿着的东西在这里放掉。之后核心还会问一次 visibleChanges。 */
+    left(why: "commit" | "cancel" | "rewind"): void;
+    /** 上一次问到现在，看得见的变了什么（问完清账）。没变 = null。样子由它自己定，核心不看。 */
+    visibleChanges(): object | null;
+}
+/** 落定时有参与者没收尾：整步取消了（这一步关了，历史没动）。who = 没收尾的每一个和它说的原因；changes = 取消时发布的那一份。
+ *  取消的路上又抛了的在 suppressed。 */
+export declare class UnfinishedParticipantError extends Error {
+    readonly who: readonly {
+        readonly name: string;
+        readonly why: string;
+    }[];
+    readonly changes: Changes;
+    readonly suppressed: readonly unknown[];
+    constructor(who: readonly {
+        readonly name: string;
+        readonly why: string;
+    }[], changes: Changes, suppressed?: readonly unknown[]);
+}
 /** 装在口上的函数（writeHook、turnHook）用它说「不让」：什么都没动。核心自己不抛它。 */
 export declare class RefusedError extends Error {
     readonly reason: string;
@@ -76,8 +108,10 @@ export interface Entry {
 }
 export interface Changes {
     readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";
-    /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
+    /** 组件的名字 → 那个组件报的（没变的组件不在里面）。真相那一栏。 */
     readonly reports: ReadonlyMap<string, object>;
+    /** 不交记录的参与者的名字 → 它报的（看得见、不是真相）。只有发布的那一份里有（"step" 那两种问法里是空的）。 */
+    readonly participants: ReadonlyMap<string, object>;
 }
 interface Rec {
     readonly c: WorkpieceComponent;
@@ -109,6 +143,9 @@ export declare class Workpiece {
     private _open;
     private readonly _listeners;
     private readonly _afterListeners;
+    private readonly _visibleListeners;
+    /** 已经离开名册的参与者最后报的，等下一次发布带出去。 */
+    private readonly _leftVisible;
     constructor(opts?: {
         quotaBytes?: number;
     });
@@ -129,11 +166,17 @@ export declare class Workpiece {
     get open(): Step | null;
     /** 订阅「变了什么」。交回退订的函数。空的清单不叫。 */
     onChanges(fn: (c: Changes) => void): () => void;
+    /** 订阅「看得见的变了」：发布的两栏（reports、participants）有一栏不空就叫，排在 onChanges 的人全部叫完之后。交回退订的函数。
+     *  给显示用（两次合流的第一次：一步里的东西在这里合成一个来源）。派生数据不订这个，订 onChanges。 */
+    onVisibleChanges(fn: (c: Changes) => void): () => void;
     /** @internal 大刀第四十六刀开头：「这一次发布的订阅全叫完之后」再叫的（只给文档的开发检查用：对照的前提是发布做完了）。不对外。 */
     _onAfterListeners(fn: (c: Changes) => void): () => void;
     /** @internal */ _members(): readonly WorkpieceComponent[];
     /** @internal */ _close(s: Step): void;
-    /** @internal 发布：每个组件交「上一次发布到现在」，空的不叫订阅的。 */
+    /** @internal 离开名册的参与者最后报的那一份。 */
+    _leftSaid(name: string, x: object): void;
+    /** @internal 发布：每个组件交「上一次发布到现在」，参与者交「上一次问到现在看得见的」；两栏都空 = 不叫订阅的。
+     *  真相那一栏空 = 不叫 onChanges 的人（和有参与者之前一样）。 */
     _publish(why: Changes["why"]): Changes;
     /** @internal */
     _collect(why: Changes["why"], since: "step" | "publish" | "mark"): Changes;
@@ -145,6 +188,8 @@ export declare class Step {
     private _marks;
     private readonly _join;
     private _wrote;
+    /** 名册：不交记录的参与者，照登记的先后。since = 登记时这一步的记号数（回到第 k 个记号，k <= since = 它那时还不在）。 */
+    private readonly _participants;
     /** @internal */
     constructor(wp: Workpiece, key: symbol, join?: boolean);
     /** 落定时接在最上面那一条后面（丙）。 */
@@ -156,6 +201,14 @@ export declare class Step {
     private _live;
     /** 落定之前的门、落定时补写的口叫完：它们在里面把这一步关了（commit / cancel）= 说清是谁，不接着封（第 70 条 U12）。 */
     private _stillOpen;
+    /** 登记一个不交记录的参与者（绘制返工工单第 1 刀）。一步当中什么时候都行；名字空、重了、没声明 records: false、缺回调 = 抛，什么都没动。
+     *  它从下一个记号起跟着这一步走；这一步结束、或者回到登记它之前的记号时离开名册（叫它的 left）。 */
+    register(p: StepParticipant): void;
+    /** 照名字查这一步的名册。没有 = undefined。这一步关了 = undefined（名册空了）。 */
+    participant(name: string): StepParticipant | undefined;
+    /** @internal */ _roster(): StepParticipant[];
+    /** 名册清掉其中几个（或者全部）：叫 left、收它最后报的。抛了的记进 errors，别的照样做。 */
+    private _leave;
     /** 立一个记号，交回它是第几个。有组件说不能立 = 抛，什么都没动。 */
     mark(): number;
     /** 回到第 k 个记号（0 = 开头）。k 不对 = 抛，什么都没动。不发布。 */

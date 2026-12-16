@@ -7,7 +7,7 @@ import type { APIRegistry } from "./registry.ts";
 
 const THROUGH = ["beginGesture", "appendCommand", "appendCall", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "reopenGesture", "runGesture", "adjustLastGesture", "lastComments", "undo", "redo", "canUndo", "canRedo", "topHistoryStep", "gestureOpen"] as const;
 /** 文档上叫命令、看命令的口里 APIRegistry 不给的：经这个对象碰了 = 抛。 */
-const CLOSED = ["commandNames"] as const;
+const CLOSED = ["commandNames", "registerStepParticipant", "markGesture"] as const;   // 后两样（绘制返工工单第 1 刀）：登记参与者只经命令的上下文；立记号是 APIRegistry 自己的事
 
 /** 包出来的对象：手势和历史的那几个口是 APIRegistry 的（名字只收表里的、参数照名字取类型），APIRegistry 不给的那几个没有，别的是文档的。 */
 export type ThroughApi<D> = Omit<D, (typeof THROUGH)[number] | (typeof CLOSED)[number]> & Pick<APIRegistry, (typeof THROUGH)[number]>;

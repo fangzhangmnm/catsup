@@ -1,5 +1,5 @@
-import { AssetWorkpiece, type AssetChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
-import { type Arg, type Call, type ColumnInit, type CommandComment, type BlobKind, type WorkpieceBlob } from "../undo/index.ts";
+import { AssetWorkpiece, type AssetChanges, type VisibleChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
+import { type Arg, type Call, type ColumnInit, type CommandComment, type BlobKind, type StepParticipant, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry } from "../command-registry/index.ts";
 import { type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
@@ -136,6 +136,15 @@ export interface Document {
         readonly joinTopHistoryStep?: false;
     }): unknown[];
     readonly gestureOpen: boolean;
+    /** 向开着的这一步登记一个不交记录的参与者（合同 = src/document-model/undo 的 StepParticipant）：它不是真相，不进历史；
+     *  跟着这一步的记号走（立了记号、回到记号时被叫），落定之前被问「收尾了吗」，这一步结束时离开名册。没有手势开着、名字重了 = 抛。
+     *  有参与者没收尾就落定 = 这一步不落定、整步取消，commitGesture 抛 UnfinishedParticipantError。 */
+    registerStepParticipant(p: StepParticipant): void;
+    /** 照名字查开着的这一步的名册。没有这个名字、没有手势开着 = undefined。 */
+    stepParticipant(name: string): StepParticipant | undefined;
+    /** 不跑命令，在开着的这一步上立一个记号（之后 insertMark() 多一）。参与者的样子是照记号记的：
+     *  两条命令之间只有参与者变了时，叫的人立这个记号，之后才退得回这一刻。没有手势开着 = 抛。 */
+    markGesture(): number;
     /** 最近一次叫命令（appendCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
      *  下一次叫命令就换掉；那一次叫抛了 = 空；退回不碰它；不进历史、不进文件、不留清单。 */
     lastComments(): readonly CommandComment[];
@@ -214,6 +223,8 @@ export interface Document {
     /** 登记了的命令的名字（照登记的先后）。每条命令对外怎么叫（说明、参数的 schema）不归这里：那是 API 的事（src/systems/api；部件引擎工单第 2 刀，2026-12-05）。 */
     commandNames(): readonly string[];
     onChanges(fn: (c: AssetChanges) => void): () => void;
+    /** 「看得见的变了」：一次发布里真相变了、或者有不交记录的参与者报了看得见的变化，就叫一次（绘制返工工单第 1 刀）。给显示用；派生数据的账不看它。 */
+    onVisibleChanges(fn: (c: VisibleChanges) => void): () => void;
     /** 开一本「哪些东西的哪里被写过」的账（工件的 subscribeChanges，want 原样往下传；第二十三刀第 2 节）。 */
     subscribeChanges(want: Parameters<AssetWorkpiece["subscribeChanges"]>[0]): DocumentChangeSubscription;
     onBroken(fn: (e: Broken) => void): () => void;

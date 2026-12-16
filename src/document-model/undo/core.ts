@@ -7,6 +7,11 @@
 // 时间线和额度照老的 lib/undo-tables/timeline.ts 搬过来（不是 import）：按字节，整条驱逐，最老的先走，最新的一条一直在；
 //   游标在栈底还超（把额度调小时会有）= 从等着重做那一头最远的丢起。丢掉的每条记录都叫一次组件的 dispose。
 // 本文件不 import 任何东西。
+// 参与者（绘制返工工单第 1 刀，2026-12-16 Claude Fable 5.2；user 12-16：「让钟来管」「甚至只用一个口就是登记一个参与者」「这个模型可以」）：
+//   一步是一条能倒回去的时间轴；活在这段时间里的东西，不管是不是真相，都向开着的这一步登记。交记录的 = 组件（WorkpieceComponent，attach，和历史一样久）；
+//   不交记录的 = StepParticipant（Step.register，一步当中来、这一步结束走）。核心只拿着它、照名字交出去、在四个时刻叫它，不看里面。
+//   发布分两栏：reports（组件报的，真相）、participants（不交记录的参与者报的：看得见、不是真相）。onChanges 只在真相那一栏不空时叫（和以前一样）；
+//   onVisibleChanges 两栏有一栏不空就叫。落定之前先问每个参与者「收尾了吗」：有一个没收 = 这一步不落定、整步取消、抛 UnfinishedParticipantError。
 // 收尾的路上再出错（第五刀之二第 5 节）：落定失败的取消、撤销重做往回对调又抛 = 别的照样收、后来的错挂在 suppressed、回不去 = 整条历史作废；落定之前的门 / 补写的口把这一步关了 = 说清是谁。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
 
 /** 组件的合同（只有一份）。 */
@@ -32,6 +37,37 @@ export interface WorkpieceComponent<R = unknown> {
    *  上岸表第 112 件，2026-11-30：规矩在每条指令之后查的就是这一份）。
    *  只报真不一样的：写了又写回原值的不算。什么都没变 = null。样子由组件自己定，核心不看。 */
   changes(since: "step" | "publish" | "mark"): object | null;
+}
+
+/** 不交记录的参与者的合同（绘制返工工单第 1 刀）。活在一步里面：一步当中登记，这一步结束（落定、取消）或者回到登记它之前的记号时离开名册。
+ *  它不是真相：不进历史、撤销重做看不到它、组件的 changes 里没有它。回调里不许写组件、不许动这一步（立记号、回到记号、落定、取消）。 */
+export interface StepParticipant {
+  /** 在这一步的名册里的名字，不重。「看得见的变了」那一栏按它分。 */
+  readonly name: string;
+  /** 声明：不交记录。（交记录的参与者 = 组件，走 Workpiece.attach。） */
+  readonly records: false;
+  /** 立了第 k 个记号：记下自己这一刻的样子。不许失败。 */
+  marked(k: number): void;
+  /** 回到了第 k 个记号：回到那一刻的样子（k 不小于登记它之后的第一个记号；更早 = 不叫这个，叫 left("rewind")）。 */
+  rewound(k: number): void;
+  /** 这一步要落定了：收尾了吗。收了 = null；没收 = 一句原因（这一步不落定、整步取消）。只问，不许在里面收尾。 */
+  unfinished(): string | null;
+  /** 它不在名册里了：这一步落定了 / 取消了 / 回到了登记它之前的记号。拿着的东西在这里放掉。之后核心还会问一次 visibleChanges。 */
+  left(why: "commit" | "cancel" | "rewind"): void;
+  /** 上一次问到现在，看得见的变了什么（问完清账）。没变 = null。样子由它自己定，核心不看。 */
+  visibleChanges(): object | null;
+}
+
+/** 落定时有参与者没收尾：整步取消了（这一步关了，历史没动）。who = 没收尾的每一个和它说的原因；changes = 取消时发布的那一份。
+ *  取消的路上又抛了的在 suppressed。 */
+export class UnfinishedParticipantError extends Error {
+  readonly who: readonly { readonly name: string; readonly why: string }[];
+  readonly changes: Changes;
+  readonly suppressed: readonly unknown[];
+  constructor(who: readonly { readonly name: string; readonly why: string }[], changes: Changes, suppressed: readonly unknown[] = []) {
+    super(`commit: ${who.map((w) => `${w.name} is not finished (${w.why})`).join("; ")}; the step was cancelled, history unchanged`);
+    this.name = "UnfinishedParticipantError"; this.who = Object.freeze(who.map((w) => Object.freeze({ ...w }))); this.changes = changes; this.suppressed = frozenList(suppressed);
+  }
 }
 
 /** 装在口上的函数（writeHook、turnHook）用它说「不让」：什么都没动。核心自己不抛它。 */
@@ -100,8 +136,10 @@ export class WritePass {
 export interface Entry { readonly id: number; readonly meta: unknown; readonly note: unknown }
 export interface Changes {
   readonly why: "commit" | "cancel" | "undo" | "redo" | "frame" | "step";   // frame = flush；step = changed()
-  /** 组件的名字 → 那个组件报的（没变的组件不在里面）。 */
+  /** 组件的名字 → 那个组件报的（没变的组件不在里面）。真相那一栏。 */
   readonly reports: ReadonlyMap<string, object>;
+  /** 不交记录的参与者的名字 → 它报的（看得见、不是真相）。只有发布的那一份里有（"step" 那两种问法里是空的）。 */
+  readonly participants: ReadonlyMap<string, object>;
 }
 
 const DEFAULT_QUOTA = 128 * 1024 * 1024;
@@ -135,6 +173,9 @@ export class Workpiece {
   private _open: Step | null = null;
   private readonly _listeners = new Set<(c: Changes) => void>();
   private readonly _afterListeners = new Set<(c: Changes) => void>();
+  private readonly _visibleListeners = new Set<(c: Changes) => void>();
+  /** 已经离开名册的参与者最后报的，等下一次发布带出去。 */
+  private readonly _leftVisible = new Map<string, object>();
 
   constructor(opts: { quotaBytes?: number } = {}) {
     const q = opts.quotaBytes ?? DEFAULT_QUOTA;
@@ -188,6 +229,13 @@ export class Workpiece {
     return () => { this._listeners.delete(fn); };
   }
 
+  /** 订阅「看得见的变了」：发布的两栏（reports、participants）有一栏不空就叫，排在 onChanges 的人全部叫完之后。交回退订的函数。
+   *  给显示用（两次合流的第一次：一步里的东西在这里合成一个来源）。派生数据不订这个，订 onChanges。 */
+  onVisibleChanges(fn: (c: Changes) => void): () => void {
+    this._visibleListeners.add(fn);
+    return () => { this._visibleListeners.delete(fn); };
+  }
+
   /** @internal 大刀第四十六刀开头：「这一次发布的订阅全叫完之后」再叫的（只给文档的开发检查用：对照的前提是发布做完了）。不对外。 */
   _onAfterListeners(fn: (c: Changes) => void): () => void {
     this._afterListeners.add(fn);
@@ -195,13 +243,19 @@ export class Workpiece {
   }
   /** @internal */ _members(): readonly WorkpieceComponent[] { return this._attached; }
   /** @internal */ _close(s: Step): void { if (this._open === s) this._open = null; }
-  /** @internal 发布：每个组件交「上一次发布到现在」，空的不叫订阅的。 */
+  /** @internal 离开名册的参与者最后报的那一份。 */
+  _leftSaid(name: string, x: object): void { this._leftVisible.set(name, x); }
+  /** @internal 发布：每个组件交「上一次发布到现在」，参与者交「上一次问到现在看得见的」；两栏都空 = 不叫订阅的。
+   *  真相那一栏空 = 不叫 onChanges 的人（和有参与者之前一样）。 */
   _publish(why: Changes["why"]): Changes {
     const c = this._collect(why, "publish");
-    if (!c.reports.size) return c;
+    if (!c.reports.size && !c.participants.size) return c;
     const errors: unknown[] = [];
-    for (const fn of [...this._listeners]) { try { fn(c); } catch (e) { errors.push(e); } }
-    for (const fn of [...this._afterListeners]) { try { fn(c); } catch (e) { errors.push(e); } }   // 订阅全叫完之后；抛了收进同一个 ListenerError
+    if (c.reports.size) {
+      for (const fn of [...this._listeners]) { try { fn(c); } catch (e) { errors.push(e); } }
+      for (const fn of [...this._afterListeners]) { try { fn(c); } catch (e) { errors.push(e); } }   // 订阅全叫完之后；抛了收进同一个 ListenerError
+    }
+    for (const fn of [...this._visibleListeners]) { try { fn(c); } catch (e) { errors.push(e); } }
     if (errors.length) throw new ListenerError(c, errors);
     return c;
   }
@@ -212,13 +266,19 @@ export class Workpiece {
       const x = c.changes(since);
       if (x) by.set(c.name, x);
     }
-    return Object.freeze({ why, reports: by });
+    if (since !== "publish") return Object.freeze({ why, reports: by, participants: NO_PARTICIPANTS });
+    // 第二栏：离开了的最后报的在前，还在名册里的后问（同名 = 还在的那一个说了算）
+    const seen = new Map<string, object>(this._leftVisible);
+    this._leftVisible.clear();
+    if (this._open) for (const p of this._open._roster()) { const x = p.visibleChanges(); if (x) seen.set(p.name, x); }
+    return Object.freeze({ why, reports: by, participants: seen.size ? seen : NO_PARTICIPANTS });
   }
 }
 
 const STEP_KEY = Symbol("step");
 /** 取消那一份发布不出来时（组件的 changes 抛了）交给 CommitError 的空清单。 */
-const EMPTY_CANCEL: Changes = Object.freeze({ why: "cancel", reports: new Map() });
+const NO_PARTICIPANTS: ReadonlyMap<string, object> = new Map();
+const EMPTY_CANCEL: Changes = Object.freeze({ why: "cancel", reports: new Map(), participants: NO_PARTICIPANTS });
 
 export class Step {
   readonly pass: WritePass = new WritePass(PASS_KEY);
@@ -227,6 +287,8 @@ export class Step {
   private _marks = 0;
   private readonly _join: boolean;
   private _wrote = false;
+  /** 名册：不交记录的参与者，照登记的先后。since = 登记时这一步的记号数（回到第 k 个记号，k <= since = 它那时还不在）。 */
+  private readonly _participants = new Map<string, { readonly p: StepParticipant; readonly since: number }>();
   /** @internal */
   constructor(wp: Workpiece, key: symbol, join = false) { if (key !== STEP_KEY) throw new Error("Step: use Workpiece.begin()"); this._wp = wp; this._join = join; }
   /** 落定时接在最上面那一条后面（丙）。 */
@@ -242,13 +304,38 @@ export class Step {
     if (this._state !== "open") throw new Error(`commit: ${who} closed the step (it called commit or cancel on it); nothing more was sealed`);
   }
 
+  /** 登记一个不交记录的参与者（绘制返工工单第 1 刀）。一步当中什么时候都行；名字空、重了、没声明 records: false、缺回调 = 抛，什么都没动。
+   *  它从下一个记号起跟着这一步走；这一步结束、或者回到登记它之前的记号时离开名册（叫它的 left）。 */
+  register(p: StepParticipant): void {
+    this._live("register");
+    if (!p || typeof p !== "object" || typeof p.name !== "string" || !p.name) throw new Error("register: a participant has a non-empty name");
+    if (p.records !== false) throw new Error(`register ${p.name}: a participant registered on a step declares records: false (the ones that hand records go through Workpiece.attach)`);
+    for (const k of ["marked", "rewound", "unfinished", "left", "visibleChanges"] as const) if (typeof p[k] !== "function") throw new Error(`register ${p.name}: it has no ${k}`);
+    if (this._participants.has(p.name)) throw new Error(`register: the name ${p.name} is already on this step`);
+    this._participants.set(p.name, { p, since: this._marks });
+  }
+  /** 照名字查这一步的名册。没有 = undefined。这一步关了 = undefined（名册空了）。 */
+  participant(name: string): StepParticipant | undefined { return this._participants.get(name)?.p; }
+  /** @internal */ _roster(): StepParticipant[] { return [...this._participants.values()].map((x) => x.p); }
+  /** 名册清掉其中几个（或者全部）：叫 left、收它最后报的。抛了的记进 errors，别的照样做。 */
+  private _leave(why: "commit" | "cancel" | "rewind", only: ((since: number) => boolean) | null, errors: unknown[]): void {
+    for (const [name, x] of [...this._participants]) {
+      if (only && !only(x.since)) continue;
+      this._participants.delete(name);
+      try { x.p.left(why); } catch (e) { errors.push(e); }
+      try { const said = x.p.visibleChanges(); if (said) this._wp._leftSaid(name, said); } catch (e) { errors.push(e); }
+    }
+  }
+
   /** 立一个记号，交回它是第几个。有组件说不能立 = 抛，什么都没动。 */
   mark(): number {
     this._live("mark");
     const cs = this._wp._members();
     for (const c of cs) { const why = c.markRefusal(); if (why !== null) throw new Error(`mark: ${c.name} refuses: ${why}`); }
     for (const c of cs) c.mark();
-    return ++this._marks;
+    const k = ++this._marks;
+    for (const p of this._roster()) p.marked(k);
+    return k;
   }
   /** 回到第 k 个记号（0 = 开头）。k 不对 = 抛，什么都没动。不发布。 */
   rewindTo(k: number): void {
@@ -256,6 +343,11 @@ export class Step {
     if (!Number.isInteger(k) || k < 0 || k > this._marks) throw new Error(`rewindTo: there is no mark ${k} (marks: ${this._marks})`);
     for (const c of this._wp._members()) c.rewindTo(k);
     this._marks = k;
+    // 参与者：登记在第 k 个记号之后的 = 那时还不在，离开名册；别的回到那一刻
+    const errors: unknown[] = [];
+    this._leave("rewind", (since) => since >= k, errors);
+    for (const p of this._roster()) p.rewound(k);
+    if (errors.length) throw new AggregateError(errors, `rewindTo: ${errors.length} participant(s) threw while leaving; the step is at mark ${k}`);
   }
   /** 这一步开头到现在变了什么。不发布、不清账。 */
   changed(): Changes { this._live("changed"); return this._wp._collect("step", "step"); }
@@ -267,6 +359,17 @@ export class Step {
   /** 落定：封成一条历史、发布、关掉。没有组件真变了 = 不进历史。meta 原样记在那一条上。 */
   commit(meta?: unknown): Changes {
     this._live("commit");
+    // 不交记录的参与者先收尾：有一个没收 = 这一步不落定、整步取消、说出来（绘制返工工单第 1 刀）
+    if (this._participants.size) {
+      const un: { name: string; why: string }[] = [];
+      for (const p of this._roster()) { const why = p.unfinished(); if (why !== null) un.push({ name: p.name, why: String(why) }); }
+      if (un.length) {
+        const sup: unknown[] = [];
+        let ch: Changes = EMPTY_CANCEL;
+        try { ch = this.cancel(); } catch (e) { if (e instanceof ListenerError) { ch = e.changes; sup.push(...e.errors); } else sup.push(e); }
+        throw new UnfinishedParticipantError(un, ch, sup);
+      }
+    }
     // 接在后面的：开的时候查过，落定时只再断言一次（中间不会有别的落定、撤销、重做：一步开着时它们都抛）
     if (this._join) { const why = this._wp.history._joinRefusal(); if (why) throw new Error(`commit: cannot join the top history step (${why}); the history moved while the step was open`); }
     // 落定之前的门：它抛 = 这一步照旧开着、什么都没动；然后落定时补写的口（门和口装了任何一个，清单只算一次）
@@ -305,10 +408,12 @@ export class Step {
     this._marks = 0;
     this._state = "closed";
     this._wp._close(this);
+    const pe: unknown[] = [];   // 参与者离开名册时抛的
+    this._leave(fail ? "cancel" : "commit", null, pe);
     if (fail) {
       // 封了的对调回去（交回的那一条 dispose 掉）；没封的（连抛的那个）回到开头。
       // 路上又有组件抛了：别的照样收，错挂在 suppressed；回不去的（swap / rewindTo / seal 抛了）= 整条历史作废
-      const sup: unknown[] = [];
+      const sup: unknown[] = [...pe];
       let stuck: string | null = null;
       for (let i = recs.length - 1; i >= 0; i--) {
         const r = recs[i];
@@ -329,7 +434,9 @@ export class Step {
       throw new CommitError(fail.who, fail.cause, ch, le, sup, stuck !== null);
     }
     if (recs.length) { if (this._join) this._wp.history._join(recs, bytes); else this._wp.history._push(meta, note, recs, bytes); this._wrote = true; }
-    return this._wp._publish("commit");
+    const out = this._wp._publish("commit");
+    if (pe.length) throw new AggregateError(pe, `commit: ${pe.length} participant(s) threw while leaving; the step itself is committed`);
+    return out;
   }
   /** 取消：回到开头、发布、关掉。 */
   cancel(): Changes {
@@ -343,7 +450,10 @@ export class Step {
     this._marks = 0;
     this._state = "closed";
     this._wp._close(this);
+    const pe: unknown[] = [];
+    this._leave("cancel", null, pe);
     const out = this._wp._publish("cancel");
+    if (pe.length) throw new AggregateError(pe, `cancel: ${pe.length} participant(s) threw while leaving; the step itself is cancelled`);
     if (bad.length) throw new Error(`cancel: ${bad.join(", ")} sealed a change after rewindTo(0) (contract broken)`);
     return out;
   }
