@@ -202,6 +202,8 @@ export declare class Renderer3 implements RenderProvider {
     private pixelSkyDensity;
     /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
     private styledK;
+    /** 渲染像素的尺子：现在的画风、现在的画布里，一个画面像素多少个 CSS 像素（不走小图 = 1 / 设备像素比）。辅助几何的量尺 pixelCss 是同一个数。 */
+    pixelCss(): number;
     /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
     private shellFrame;
     /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；

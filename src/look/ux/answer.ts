@@ -8,6 +8,7 @@
 // 盖的先后：标准的答案 → 照事实推（线发光、有色板）→ 画风推荐的选中的那一套 → 本机的选中色（那一套标了 keep 的不换）。
 // 改「谁和谁同色」「在某个画风里长什么样」= 只改这里。加一种新颜色之前先问 user（底色的总结 = ai-docs/20261202-look-palette-summary.md）。
 // 第 3 刀照搬以前两处的数（src/look/aux.ts 的几张表、src/look/points.ts），每个画风的画面不变。
+import { XG_RING_PX } from "../../controller/feel.ts";
 import { PALETTE } from "../render-engine.ts";
 import type { LookFacts, SelectionSet } from "./facts.ts";
 import type { UxFacePart, UxLinePart, UxSolidPart, UxState, UxTier, UxTierGroup, UxWhich, UxWord } from "./words.ts";
@@ -59,8 +60,8 @@ export interface UxSwitches {
 /** 这个画风的函数（一份事实、一份偏好、一组开关一个）。key = 换了其中一样就变的缓存键。 */
 export interface UxLook {
   answer(q: UxQuery): UxAnswer; readonly key: string;
-  /** auto 在这块屏上是哪一档；画面没有像素化、三档一个样子 = null。 */
-  readonly auto_tier: Readonly<Record<UxTierGroup, UxTier>> | null;
+  /** auto 在这块屏、这个窗口里是哪一档（pixel_css = 一个画面像素多少个 CSS 像素）；画面没有像素化、三档一个样子 = null。 */
+  auto_tier(pixel_css: number): Readonly<Record<UxTierGroup, UxTier>> | null;
 }
 
 // ---------------- 底色 ----------------
@@ -110,14 +111,15 @@ const STYLES: Readonly<Record<string, Style>> = {
 };
 
 // ---------------- 档（接口工单第 9 刀）----------------
-/** 自动：画面像素太粗时不像素化。固定屏看一共有几个画面像素：屏撑着窗口放大，总数越少一格越粗（只看短边分不开 64 × 64 和 128 × 64：后一块先碰到窗口的左右两边，一格放不了那么大）。别的看一个画面像素有多大。
- *  把手（user 2026-12-16：「六十四乘六十四是把手看不清，但是卡西欧是勉强看得清」）：线画在 LowRez 64（4096 个）和卡西欧（8192 个）之间；铺满的画面照同样的粗细折成 9 个 CSS 像素一格。
- *    不照这一刻把手占几格算：那样拉一下窗口把手就换样子。
- *  点线面贴着模型，格子粗一点也认得出来：比 64 × 64 还少才不像素化（同日看模拟图定的：「卡西欧和六十四都可以，但是比六十四更小的，我觉得可以试下高清」）。 */
-const COARSE: Readonly<Record<UxTierGroup, { readonly pixels_below: number; readonly pixel_css_from: number }>> = {
-  gizmo: { pixels_below: 6000, pixel_css_from: 9 },
-  element: { pixels_below: 64 * 64, pixel_css_from: Infinity },
-};
+/** 两把尺子在这里相遇（user 2026-12-16：「一个是 CSS 像素，它指的是我们的手感能不能抓得住」；另一个是渲染像素；golden《画风的定义》6.8）：
+ *    CSS 像素 = 窗口的尺子，管抓不抓得到：把手多大、拾取半径、容差，都在手感表 src/controller/feel.ts。
+ *    渲染像素 = 屏的尺子，管看不看得清：一格多少个 CSS 像素由渲染引擎每一帧量（跟着问法进来的 pixel_css）。
+ *  看不看得清只问这两个数的商，不从屏的格数、短边去猜。 */
+/** 把手的自动：旋转环的直径占不到这么多格 = 环和箭头糊在一起，不像素化（user 同日：「为什么不是看球的大小？」；LowRez 64 看不清、卡西欧勉强看得清，线画在它们之间）。 */
+const BALL_CELLS = 12;
+const ballCells = (pixel_css: number): number => (2 * XG_RING_PX) / pixel_css;
+/** 点线面的自动：贴着模型，没有自己的大小可除，看屏本身：比 64 × 64 还少才不像素化（同日看模拟图定的：「卡西欧和六十四都可以，但是比六十四更小的，我觉得可以试下高清」）。 */
+const ELEMENT_PIXELS = 64 * 64;
 const PASS: Readonly<Record<UxTier, UxAnswer["pass"]>> = { unpixelated: "after_screen", pixelated: "after_quantize", pixelated_quantized: "with_content" };
 /** 把手的实心零件在像素化的画面里：一个画面像素到了这么多 CSS 像素，圆锥只剩几格、认不出来，改成数着像素画的方块（user 2026-12-16「就是相当于一个四个像素的方块，或者九个像素的这种，就差不多就够了，不用太区分」）。 */
 const SQUARE_FROM_CSS = 3, SQUARE_CELLS = 2;   // user 同日看过 3 × 3：「三乘三太大了，能不能改成二乘二」
@@ -138,8 +140,7 @@ const TIERED: readonly UxWord[] = [...new Set(Object.keys(STYLES).map((k) => k.s
 
 /** 这个画风的函数。 */
 export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { reveals_occluded: [], tier_group: () => null, tiers: { gizmo: "auto", element: "auto" } }): UxLook {
-  const autoOf = (g: UxTierGroup): UxTier => ((facts.screen_pixels ?? Infinity) < COARSE[g].pixels_below || (facts.pixel_css ?? 0) >= COARSE[g].pixel_css_from ? "unpixelated" : "pixelated");
-  const auto = { gizmo: autoOf("gizmo"), element: autoOf("element") };
+  const autoOf = (g: UxTierGroup, pixel_css = 0): UxTier => ((g === "gizmo" ? ballCells(pixel_css) < BALL_CELLS : (facts.screen_pixels ?? Infinity) < ELEMENT_PIXELS) ? "unpixelated" : "pixelated");
   // 选中的那一套两份：跟内容一起量化的用画风照这块屏挑的；量化之后画的颜色不受屏的限制
   const quantized = finalSelection(facts.selection, prefs.selection), in_color = finalSelection(facts.selection_in_color, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
   // 三根轴：线发光的画风里用线色（Tron，user 10-29「tron三色轴换成主色调」）
@@ -178,14 +179,14 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
     }
   };
   return {
-    key: JSON.stringify([facts, prefs.selection, switches.reveals_occluded, switches.tiers, TIERED.map(switches.tier_group)]), auto_tier: facts.pixelated ? auto : null,
+    key: JSON.stringify([facts, prefs.selection, switches.reveals_occluded, switches.tiers, TIERED.map(switches.tier_group)]), auto_tier: (css) => (facts.pixelated ? { gizmo: autoOf("gizmo", css), element: autoOf("element", css) } : null),
     answer(asked) {
       const ring = outlined(asked), q: UxQuery = ring ? { ...asked, primitive: "line" } : asked;   // 选中的面亮它那一圈边 = 照选中的边答，形状写 outline
       const style = STYLES[`${q.word}/${q.part ?? q.primitive}`];
       if (!style) throw new Error(`画风的函数没有答「${q.word}」的 ${q.part ?? q.primitive}（src/look/ux/answer.ts 的 STYLES）`);
       const covers = q.primitive === "face" && (q.word === "selected" || q.word === "active" || q.word === "hover");
       const faint = q.primitive === "line" && switches.reveals_occluded.includes(q.word);
-      const g = switches.tier_group(q.word), tier = g && switches.tiers[g], pass = !g || !tier ? style.pass : PASS[tier === "auto" ? auto[g] : tier];
+      const g = switches.tier_group(q.word), tier = g && switches.tiers[g], pass = !g || !tier ? style.pass : PASS[tier === "auto" ? autoOf(g, q.pixel_css) : tier];
       const square = pass !== "after_screen" && (q.pixel_css ?? 0) >= SQUARE_FROM_CSS && SQUARE_PARTS.includes(q.part);
       return { ...style, pass, color: color(q, pass === "with_content" ? quantized : in_color), ...(covers ? { alpha: faceAlpha(pass) } : {}), ...(square ? { shape: "pixel_square" as const, size_cells: SQUARE_CELLS } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
     },

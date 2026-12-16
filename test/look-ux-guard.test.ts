@@ -117,8 +117,11 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
   it("档（接口工单第 9 刀）：自动照固定屏的短边定；把手、点线面各跟各的；外面变淡、框选的圈不分档；不量化的颜色不受屏限制；窄的画面里把手的零件是方块", () => {
     const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), base = { mode: "freeform", overlays: true, xray: false } as const;
     const look = (id: string, more: object = {}) => uxLookOf(facts(id), { selection: null }, editAids({ ...base, ...more }));
-    eq(["sketch", "gba", "pico8", "one-bit", "casio", "lowrez64", "pixel-outline", "nokia5110", "brick"].map((id) => { const t = look(id).auto_tier; return `${id} ${t && `${t.gizmo}/${t.element}`}`; }).join(", "),
-      "sketch null, gba pixelated/pixelated, pico8 pixelated/pixelated, one-bit pixelated/pixelated, casio pixelated/pixelated, lowrez64 unpixelated/pixelated, pixel-outline pixelated/pixelated, nokia5110 unpixelated/unpixelated, brick unpixelated/unpixelated", "自动：把手 / 点线面");
+    // 把手看旋转环占几格（手感表里的大小 ÷ 一格多少个 CSS 像素），点线面看屏的总格数
+    const auto = (id: string, css: number): string => { const t = look(id).auto_tier(css); return `${t && `${t.gizmo}/${t.element}`}`; };
+    eq(auto("sketch", 0.5), "null");
+    for (const [id, css, want] of [["gba", 3.5, "pixelated/pixelated"], ["casio", 7, "pixelated/pixelated"], ["casio", 12, "unpixelated/pixelated"], ["lowrez64", 10.5, "unpixelated/pixelated"], ["lowrez64", 4, "pixelated/pixelated"], ["brick", 31, "unpixelated/unpixelated"]] as const) eq(auto(id, css), want, `${id}，一格 ${css}`);
+    for (const css of [7, 12]) eq(look("casio").answer({ word: "gizmo", primitive: "line", part: "shaft", which: "x", pixel_css: css }).pass, css === 7 ? "after_quantize" : "after_screen", "答的和写给人看的是同一条规矩");
     const edge: UxQuery = { word: "selected", primitive: "line" }, shaft: UxQuery = { word: "gizmo", primitive: "line", part: "shaft", which: "x" }, head: UxQuery = { word: "gizmo", primitive: "solid", part: "arrow_head", which: "x" };
     for (const [tier, pass] of [["unpixelated", "after_screen"], ["pixelated", "after_quantize"], ["pixelated_quantized", "with_content"]] as const) {
       const g = look("gba", { gizmo_tier: tier }), e = look("gba", { element_tier: tier });

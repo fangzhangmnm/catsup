@@ -34,8 +34,6 @@ export interface LookFacts {
   readonly pixelated: boolean;
   /** 固定屏一共几个画面像素（宽 × 高）；不是固定屏 = null。 */
   readonly screen_pixels: number | null;
-  /** 不是固定屏时一个画面像素多少个 CSS 像素；固定屏的放大倍数随窗口变 = null。 */
-  readonly pixel_css: number | null;
 }
 
 const hexOf = (c: string): number => parseInt(c.slice(1), 16);
@@ -56,7 +54,6 @@ export function lookFacts(look: Look): LookFacts {
       selection, selection_in_color: limited && m.keep ? selectionOf(ENGINE_PLAIN_LOOK.marks) : selection,
       pixelated: p.mode === "fixed" || p.pixel_size > 1,
       screen_pixels: p.mode === "fixed" ? p.width * p.height : null,
-      pixel_css: p.mode === "fixed" ? null : p.pixel_size,
     };
     cache.set(look, f);
   }

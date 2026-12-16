@@ -876,15 +876,16 @@ export class Renderer3 implements RenderProvider {
   }
   /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
   private styledK(): number { return this.styledKXY()[0]; }
+  /** 渲染像素的尺子：现在的画风、现在的画布里，一个画面像素多少个 CSS 像素（不走小图 = 1 / 设备像素比）。辅助几何的量尺 pixelCss 是同一个数。 */
+  pixelCss(): number { const r = this.currentRecipe(); return isStyled(r) ? this.styledKXY(r.screen)[0] / this.dpr : 1 / this.dpr; }
   /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
-  private shellFrame(): number {
-    const sc = this.frameRecipe.screen;
+  private shellFrame(sc: Recipe["screen"] = this.frameRecipe.screen): number {
     return sc.shell && !this.capturing ? Math.round(Math.max(FILL_SHELL_PX * this.dpr, 0.05 * Math.min(this.flatRes.w, this.flatRes.h))) : 0;
   }
   /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；
    *  先找比例差不到 2% 的（DOS 的 1.2 = 5:6、10:12），找不到就取放得下的里面比例最准的（宁可画面小一圈，不让画面变形）。 */
-  private styledKXY(): readonly [number, number] {
-    const sc = this.frameRecipe.screen, m = 2 * this.shellFrame(), W = this.flatRes.w - m, H = this.flatRes.h - m;   // 有壳 = 四边先让出一圈框
+  private styledKXY(sc: Recipe["screen"] = this.frameRecipe.screen): readonly [number, number] {
+    const m = 2 * this.shellFrame(sc), W = this.flatRes.w - m, H = this.flatRes.h - m;   // 有壳 = 四边先让出一圈框
     if (sc.ratio || !sc.fixed) { const k = Math.max(1, Math.round(sc.pixelate * this.dpr)); return [k, k]; }   // 只定比例：一格照 pixelate，屏多大由 fixedNow 照画布定
     const f = sc.fixed;
     if (f.fit) { const k = Math.max(1, Math.min(W / f.width, H / (f.height * f.aspect))); return [k, k * f.aspect]; }   // 全屏：按比例撑满，可以是非整数倍（user 12-14「全屏撑满时允许非整数倍」）

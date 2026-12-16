@@ -1,13 +1,13 @@
 // experiments/20261216-ux-tiers/shoot.mts —— 接口工单第 9 刀的截图：把手、点线面的三档画法，网格贴着面时谁在前。走产品的界面，不留后门。
 // created 2026-12-16 by Claude Opus 5.5。用法：
 //   node experiments/20261216-ux-tiers/shoot.mts <输出文件夹> <模型.catsup> <画风名>[#模拟屏幕名][@档] ...
-//   档 = 视图设置里那一格的字（把手、点线面两格一起换）；不写 = 不碰那两格。GRID_FRONT=1 = 网格在前；XRAY=1 = 开 X 光；TOOL=<左栏那一格的 data-tool>（不写 = 变换）。
+//   档 = 视图设置里那一格的字（把手、点线面两格一起换）；不写 = 不碰那两格。GRID_FRONT=1 = 网格在前；XRAY=1 = 开 X 光；VW、VH = 窗口多大（CSS 像素，缺省 1000 × 700）；TOOL=<左栏那一格的 data-tool>（不写 = 变换）。
 //   模型 = experiments/20261216-ux-tier-mockups/model.mts 写出来的（SELECT=1 = 存着一张面、三条边、一个点的选区）。
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { openShot } from "../../scripts/shot-kit.mjs";
 const [out, model, ...specs] = process.argv.slice(2);
-const { page, check, st, close } = await openShot(out, { viewport: { width: 1000, height: 700 }, deviceScaleFactor: 2 });
+const { page, check, st, close } = await openShot(out, { viewport: { width: Number(process.env.VW ?? 1000), height: Number(process.env.VH ?? 700) }, deviceScaleFactor: 2 });
 const WIN = '.float-win[data-win="viewSettings"]';
 const closeMenus = async (): Promise<void> => { if (await page.locator(".popup-menu").filter({ visible: true }).count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(150); } };
 const pickTree = async (field: string, label: string): Promise<void> => {

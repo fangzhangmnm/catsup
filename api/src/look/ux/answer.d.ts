@@ -56,8 +56,8 @@ export interface UxSwitches {
 export interface UxLook {
     answer(q: UxQuery): UxAnswer;
     readonly key: string;
-    /** auto 在这块屏上是哪一档；画面没有像素化、三档一个样子 = null。 */
-    readonly auto_tier: Readonly<Record<UxTierGroup, UxTier>> | null;
+    /** auto 在这块屏、这个窗口里是哪一档（pixel_css = 一个画面像素多少个 CSS 像素）；画面没有像素化、三档一个样子 = null。 */
+    auto_tier(pixel_css: number): Readonly<Record<UxTierGroup, UxTier>> | null;
 }
 /** 这个画风的函数。 */
 export declare function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches?: UxSwitches): UxLook;

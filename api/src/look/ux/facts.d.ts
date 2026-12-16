@@ -28,8 +28,6 @@ export interface LookFacts {
     readonly pixelated: boolean;
     /** 固定屏一共几个画面像素（宽 × 高）；不是固定屏 = null。 */
     readonly screen_pixels: number | null;
-    /** 不是固定屏时一个画面像素多少个 CSS 像素；固定屏的放大倍数随窗口变 = null。 */
-    readonly pixel_css: number | null;
 }
 /** 一份画风（轴的值）的几样事实。同一份值只算一次。 */
 export declare function lookFacts(look: Look): LookFacts;

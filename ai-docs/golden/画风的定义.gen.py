@@ -246,8 +246,7 @@ y = table(PAD, y, [("格", 190), ("答什么", 640), ("状态", 70), ("说明", 
     ["形状、线型", "点：实心 / 空心 / 方；线：实线 / 虚线；面：涂多浓。", "建议", "两色的画风里颜色分不开选中和没选中，只能靠这一格。空心的点、三维里的虚线渲染引擎还不会画。"],
     ["被挡住时", "不画 / 照画 / 淡淡地再画一遍；另加一格「贴着面时算露还是算挡」。", "建议", "v0.23.201 起三档是同一个判断（拿线上的同一个点和面的平面比；不画 = 照判断，照画 = 不判断，淡淡再画 = 判断反过来）。模型的线、辅助几何的线、坐标轴、网格都接上了。贴着面时：内容的线算露；坐标轴、网格算挡，必须真的在面前面才画（user 12-15 定；接口工单第 2 刀）；把手照旧不被模型挡。"],
     ["叠放次序", "谁压在谁上面。", "现状", "v0.23.201 起线不写深度、线和线之间不比深度，谁盖谁只看这一格。"],
-    ["过不过后处理", "跟内容（描边、量化、抖动都过）/ 排在后处理之后（还在像素格上）。", "现状", "现在一行一行写死：只有点和框选的圈排在后面。建议提成每族一个开关（把手不被像素描边、抖动弄花）。"],
-    ["哪个分辨率", "画面的像素 / 画布原分辨率。", "现状", "只有框选的圈用原分辨率。「原分辨率 + 要被模型挡」：新的判断存的是每格面的平面，原分辨率的线也许可以直接问它，没试过。"],
+    ["画在哪一步", "跟内容一起（描边、量化、抖动都过）/ 量化之后（还是画面的像素，颜色不受屏限制）/ 屏幕之后（画布的分辨率）。", "现状", "把手、点线面各由人选一档，缺省自动（视图的编辑辅助）；自动怎么定 = 6.8。外面变淡跟内容一起，框选的圈在屏幕之后。"],
     ["看不清的取舍", "画风可以明写「这个词在这个画风里看不清，是取舍」。", "定了", "user 12-15：对比度的检查「不做硬规则，只做建议，而且可以explicit sorry」。检查只出一张建议的单子，不拦提交。"],
 ]) + 30
 
@@ -282,18 +281,18 @@ y = code(y, [
     "  | { geometry: \"placement\"; word; placement: { pool; id }; element: \"edges\" | \"smooth_edges\" | \"points\" | \"faces\" | \"look_lines\"; rows? }   // look_lines = 画风自己画在上面的线；不带坐标：照那份摆放现在的几何画；rows 不给 = 全部",
     "",
     "// ---- 画风答的（answer.ts）----",
-    "function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches): { answer(q: UxQuery): UxAnswer; key }",
-    "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state? }",
-    "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; two_tone; selection: SelectionSet }   // facts.ts",
+    "function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches): { answer(q: UxQuery): UxAnswer; key; auto_tier(pixel_css) }",
+    "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state?; pixel_css? }   // pixel_css = 这一帧一格多少个 CSS 像素",
+    "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; two_tone; selection; selection_in_color; pixelated; screen_pixels }   // facts.ts",
     "interface UxPreferences { selection: DeviceSelection | null }                      // 本机的选中色",
-    "interface UxSwitches { reveals_occluded: readonly UxWord[] }                       // 视图的编辑辅助：哪些词的线被挡住的那一段也画（X 光）",
+    "interface UxSwitches { reveals_occluded: readonly UxWord[]; tier_group(word); tiers: { gizmo; element } }                       // 视图的编辑辅助：哪些词的线被挡住的那一段也画（X 光）",
     "interface UxAnswer {",
     "  color: Color; alpha?: number;                     // 颜色、涂多浓",
     "  size_px?: number;                                 // 线的粗细、点的大小（实心的零件多大是 UX 给的世界长度）",
     "  shape: \"solid\" | \"dashed\"                         // 线（dash_px = 画几个像素、空几个）",
     "       | \"disc\" | \"ball\"                            // 点：平的圆点 / 小球",
     "       | \"fill\" | \"outline\"                         // 面：涂 / 不涂、画它那一圈边（Tron）",
-    "       | \"cone\" | \"box\" | \"half_sphere\" | \"plane\";   // 零件",
+    "       | \"cone\" | \"box\" | \"half_sphere\" | \"plane\" | \"pixel_square\";   // 零件（pixel_square = 数着渲染像素画的方块，size_cells 格）",
     "  occluded: \"hide\" | \"same\" | \"faint\"; occluded_alpha?;   // 被挡住时：不画 / 照画 / 那一段淡淡地画（涂多浓；X 光开着时线的词答这一档）",
     "  layer?: number;                                   // 叠放次序",
     "  pass: \"with_content\" | \"after_quantize\" | \"after_screen\"; // 跟内容一起 / 量化之后（还是画面的像素）/ 屏幕之后",
@@ -349,13 +348,27 @@ y = bullets(y, [
     "· 〔第 4、5 刀收了〕选中的软边在像素画风里亮了；X 光下被挡住的那一半跟它那条线自己的颜色，软边也画。选中的边多粗还是跟线稿粗细走、不是函数答的一个数。",
     "· 被挡住的边：正在编辑的那一层〔第 5 刀收了〕；别的摆放上内容自己的线还是一帧输入上的一个布尔（hiddenEdges），样子在渲染引擎里（Tron 的归线那一格）。",
     "· 〔第 3 刀收了〕点的样子、「预选」在线、点、面的样子现在只在画风的函数里（answer.ts 的 STYLES）；src/look/points.ts 没了，src/look/aux.ts 只剩老程序用。",
-    "· 黑白的画风里（1-bit、卡西欧、GB）把手和选中的面糊成一团黑，点和线同色看不见（第 8、9 刀）。",
+    "· 〔第 9 刀收了〕黑白的画风里把手和选中的面画在量化之后，颜色留得住；人选了「像素化并量化」时照旧糊成一团（第 8 刀）。",
     "· 守卫：〔第 3 刀收了〕新程序里说词的文件不出现颜色值和 GL 量、画风的函数只有总接线叫、只有 facts.ts 读画风的值 = test/look-ux-guard.test.ts。查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，〔第 6 刀加了一条〕渲染引擎的代码里不出现选中、悬停、变淡、标记。",
 ], STATUS["问题"])
 y += 30
 
 # ---------- 6.8 ----------
-y = band(y, "6.8 user 定了的和没定的", "原话在 ai-docs/20261215-look-ux-interface-workorder.md 第二节")
+y = band(y, "6.8 两把尺子：CSS 像素和渲染像素", "user 2026-12-16 定；量的是两件事，各有一个主人，只在一处相除")
+y = table(PAD, y, [("尺子", 200), ("管什么", 420), ("量的是哪些", 520), ("唯一的主人", 372)], [
+    ["CSS 像素（窗口）", "手感：抓不抓得到。手指和鼠标在真的玻璃上，不在模拟的屏里。", "把手多大、拾取半径、吸附半径、点和拖的容差。换模拟屏幕、换画风都不动它们。", "手感表 src/controller/feel.ts"],
+    ["渲染像素（屏的一格）", "看不看得清：一样东西分到几格。", "一格多少个 CSS 像素。屏有几格是固定的，一格放多大跟着窗口变（屏撑着窗口放大）。", "渲染引擎每一帧量：pixelCss"],
+    ["相遇的地方", "把手的「自动」：旋转环的直径 ÷ 一格多大 = 占几格；不到 12 格 = 不像素化。", "所以同一块屏，窗口大了会换档：一格变粗，把手占的格数变少。", "画风的函数 src/look/ux/answer.ts"],
+]) + 14
+y = bullets(y, [
+    "· 要知道一样东西在屏上看不看得清 = 拿它的 CSS 像素大小除以一格多大；不从短边、总格数去猜（v0.23.238、239 猜过两次）。",
+    "· 不把把手、拾取改成照渲染像素量：小窗口里会小到按不准，大窗口里会占掉半个画面。",
+    "· 点线面贴着模型，没有自己的大小可除：它的「自动」看屏本身（少于 64 × 64 格 = 不像素化）。",
+], STATUS["定了"])
+y += 26
+
+# ---------- 6.9 ----------
+y = band(y, "6.9 user 定了的和没定的", "原话在 ai-docs/20261215-look-ux-interface-workorder.md 第二节")
 y = bullets(y, [
     "· 概念的接口，不是一个系统的接口；可以是画风管的一个小类。UX 说词和几何从哪来，画风是一个函数，谁和谁同色只在画风里，渲染引擎只认图元和 GL 量。",
     "· 把手的形状归画风：UX 说是哪个零件，圆锥还是方块画风答。",

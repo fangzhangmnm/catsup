@@ -94,6 +94,8 @@ export interface RenderProvider extends HeldSource {
     lookGaps(): readonly string[];
     /** 画完一帧之后还要接着画多少秒画面才停下来（屏幕轴的残影淡完；没有 = 0）。引擎不自己循环：画面变过之后，叫的人照这个数接着叫 render。 */
     settleSeconds(): number;
+    /** 现在的画风、现在的画布里，一个画面像素多少个 CSS 像素（和 OverlayCtx.pixelCss 同一个数；没有一帧在画的时候也问得到）。 */
+    pixelCss(): number;
     readonly xr: XRFacade;
     setXRQuality(q: {
         foveation?: number;
