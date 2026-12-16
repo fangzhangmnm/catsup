@@ -1,249 +1,550 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1659" viewBox="0 0 1560 1659" font-family="system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="4707" viewBox="0 0 1560 4707" font-family="system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
 <rect width="100%" height="100%" fill="#fafafa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 画风的定义</text>
 <text x="24.0" y="74.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一份画风 = 文件里存的几格（StoredLook）→ 照模板、环境预设、模拟屏幕填满 → 引擎收的七条轴（Look）→ 翻成引擎的旋钮（Recipe）→ 每一帧几遍着色器 → 画布 → 浏览器 → 人看的那块屏。</text>
 <text x="24.0" y="92.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">这张图只画 2026-12-15 读代码、跑无头截图核实过的。绿 = 查实；橙 = 待查（下一轮调查的起点）；红 = 已知不对、等定；蓝 = 在分支 screen-color-calibration 上、没合进 main。要定的事在屏幕和画风工单第 62–67 件。</text>
-<text x="24.0" y="134.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">一、存的一份画风怎么填满成七条轴</text>
-<text x="310.0" y="134.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">每帧在总接线里做；纯函数，node 里能跑</text>
-<rect x="24.0" y="146.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="168.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">文件里存的</text>
-<text x="249.0" y="167.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="36.0" y="188.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">视图的子模块 look（按编辑器场景各一</text>
-<text x="36.0" y="203.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">份）、look_presets；src/look/stor</text>
-<text x="36.0" y="218.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ed.ts 的 StoredLook</text>
-<text x="36.0" y="239.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">preset = 画风模板的名字；environ</text>
-<text x="36.0" y="257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ment_preset = 环境预设的名字；de</text>
-<text x="36.0" y="275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">vice = 模拟屏幕的名字。</text>
-<text x="36.0" y="298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">别的格只写和跟的那一份不一样的参数</text>
-<text x="36.0" y="316.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（look 子模块 2.15.0 起）。</text>
-<path d="M263.0,241.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="279.0" y="146.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="291.0" y="168.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画风模板</text>
-<text x="504.0" y="167.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="291.0" y="188.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/tree.ts 的叶子；fillTemp</text>
-<text x="291.0" y="203.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">late</text>
-<text x="291.0" y="224.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填光照、表面、环境、线、选中的那一</text>
-<text x="291.0" y="242.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">套、颜色（色板、抖动）、模拟屏幕的</text>
-<text x="291.0" y="260.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">名字。</text>
-<text x="291.0" y="283.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">文件写了的 → 画风模板写了的 → </text>
-<text x="291.0" y="301.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">屏幕模板的。</text>
-<path d="M518.0,241.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="534.0" y="146.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="546.0" y="168.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">环境预设</text>
-<text x="759.0" y="167.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="546.0" y="188.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/environments.ts</text>
-<text x="546.0" y="209.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一起填光照、环境（天、地面、遮蔽、</text>
-<text x="546.0" y="227.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">背景色、网格色）、选中的那一套。</text>
-<path d="M773.0,241.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="789.0" y="146.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="801.0" y="168.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">模拟屏幕</text>
-<text x="1014.0" y="167.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="801.0" y="188.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/devices.ts 的设备表；reso</text>
-<text x="801.0" y="203.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">lveLook</text>
-<text x="801.0" y="224.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填屏幕的七块：几档和色深、像素、面</text>
-<text x="801.0" y="242.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">板、像素形状、辉光、残影秒数、塑料</text>
-<text x="801.0" y="260.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">壳。</text>
-<text x="801.0" y="283.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每块不写 = 跟屏幕；面板的颜色可以</text>
-<text x="801.0" y="301.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">选屏的配色（src/look/palettes.t</text>
-<text x="801.0" y="319.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">s）。</text>
-<path d="M1028.0,241.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="1044.0" y="146.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1056.0" y="168.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">视图里另外两格</text>
-<text x="1269.0" y="167.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="1056.0" y="188.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">withScreenFill、withQuantCurve</text>
-<text x="1056.0" y="209.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">全屏（screen_fill）、色阶量化曲</text>
-<text x="1056.0" y="227.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">线（quant_curve）不进画风，交给</text>
-<text x="1056.0" y="245.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">引擎之前填进去。</text>
-<path d="M1283.0,241.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="1299.0" y="146.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1311.0" y="168.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">七条轴 → 旋钮</text>
-<text x="1524.0" y="167.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="1311.0" y="188.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/minccino/recipe/compile.ts 的</text>
-<text x="1311.0" y="203.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start"> compileLook（唯一翻译的地方）</text>
-<text x="1311.0" y="224.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">引擎只收轴的值，不认识设备和画风的</text>
-<text x="1311.0" y="242.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">名字。</text>
-<text x="1311.0" y="265.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">颜色在这里全是 sRGB 的十六进制数</text>
-<text x="1311.0" y="283.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（#rrggbb）。</text>
-<text x="24.0" y="382.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、每一帧颜色走过的几遍（走模拟屏幕那条路）</text>
-<text x="412.0" y="382.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">src/minccino/recipe/index.ts 的 recipePasses；不走屏幕那条路时没有后面三遍，模型直接画到画布</text>
-<rect x="24.0" y="394.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="416.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">① 画进小图</text>
-<text x="300.0" y="415.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">待查</text>
-<text x="36.0" y="436.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ground → scene → grid → aux，写进 lowre</text>
-<text x="36.0" y="451.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">s（8 位、最近邻，画面像素那么大）</text>
-<text x="36.0" y="472.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">光照、表面（材质色、贴图）、环境（天、地面</text>
-<text x="36.0" y="490.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、遮蔽）、线、网格、辅助几何。</text>
-<text x="36.0" y="513.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：模型那一遍写进小图的数是什么编码——</text>
-<text x="36.0" y="531.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">代码里没看到明写；实测（线稿 × 不模拟 / </text>
-<text x="36.0" y="549.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">GBA / PSP）色块的数和直接画到画布的同一个</text>
-<text x="36.0" y="567.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">量级，所以后面几遍都把它当 sRGB 编码值。</text>
-<text x="36.0" y="590.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：色调映射（写实那几档）在哪一步、用哪</text>
-<text x="36.0" y="608.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">一种（工单第 31、34 件）。</text>
-<path d="M314.0,521.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="330.0" y="394.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="342.0" y="416.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">② 描边 + 量化</text>
-<text x="606.0" y="415.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="342.0" y="436.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">screen-pixel.ts 的 OUTLINE_FS；开了辉光 = </text>
-<text x="342.0" y="451.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">走辉光合成那一遍（bloom.ts），不走这一遍</text>
-<text x="342.0" y="472.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">背景色在这一遍补上（uBg = sRGB 数）。</text>
-<text x="342.0" y="495.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">像素描边、结构线。</text>
-<text x="342.0" y="518.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">量化（末尾的 dither）：有档数 = 照「暗 </text>
-<text x="342.0" y="536.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">→ 亮」的亮度（0.299 / 0.587 / 0.114，</text>
-<text x="342.0" y="554.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在编码值上）先过色阶量化曲线再分档；有色深</text>
-<text x="342.0" y="572.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> = 每通道收到几位（GBA 5 位、NDS 6 位）</text>
-<text x="342.0" y="590.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，在编码值上收——这就是真机存的数。抖动 =</text>
-<text x="342.0" y="608.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 4×4 Bayer。</text>
-<text x="342.0" y="631.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：开了辉光时量化还做不做。</text>
-<path d="M620.0,521.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="636.0" y="394.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="648.0" y="416.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">③ 残影</text>
-<text x="912.0" y="415.0" font-size="11.5" fill="#1565c0" font-weight="bold" text-anchor="end">分支</text>
-<text x="648.0" y="436.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">screen-pixel.ts 的 GHOST_FS，在小图上和上</text>
-<text x="648.0" y="451.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">一帧混</text>
-<text x="648.0" y="472.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">液晶 = 混合；荧光粉 = 取亮的那个。</text>
-<text x="648.0" y="495.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">main：混的是编码值。</text>
-<text x="648.0" y="518.0" font-size="12.5" fill="#1565c0" font-weight="normal" text-anchor="start">分支：先换成线性光（2.2）再混。</text>
-<path d="M926.0,521.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="942.0" y="394.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="954.0" y="416.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">④ 放大到画布</text>
-<text x="1218.0" y="415.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
-<text x="954.0" y="436.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">screen-pixel.ts 的 UPSCALE_FS</text>
-<text x="954.0" y="457.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">面板（下一节）→ 像素形状（缝、回字格、按</text>
-<text x="954.0" y="475.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">字分格）→ 屏自己的四角暗（屏幕的 vignett</text>
-<text x="954.0" y="493.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">e：照屏的那块矩形、在线性光里压，每种面板</text>
-<text x="954.0" y="511.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">都一样；v0.23.183 起）→ 反射屏的室内光</text>
-<text x="954.0" y="529.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">和窗框影 → 屏里四边压暗（壳的 depth）→ </text>
-<text x="954.0" y="547.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">塑料壳、圆角、盖着的几块。</text>
-<text x="954.0" y="570.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">写进画布的就是 sRGB 编码值，没有再转换。</text>
-<path d="M1232.0,521.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
-<rect x="1248.0" y="394.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1260.0" y="416.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">⑤ 画布之后</text>
-<text x="1524.0" y="415.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">待查</text>
-<text x="1260.0" y="438.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画布照 sRGB 交给浏览器；浏览器按系统的色</text>
-<text x="1260.0" y="456.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">彩管理换到人那块屏（iPad、Mac 是 P3）。</text>
-<text x="1260.0" y="479.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：画布有没有标颜色空间、P3 屏上饱和度</text>
-<text x="1260.0" y="497.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">会不会被拉高。</text>
-<text x="24.0" y="694.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、面板：画面像素在屏上怎么发光</text>
-<text x="310.0" y="694.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">UPSCALE_FS 里按 panel 分；数都是轴上的值，引擎里没有哪台机器的名字</text>
-<rect x="24" y="706" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="726.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">面板</text>
-<text x="202.0" y="726.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪几台</text>
-<text x="422.0" y="726.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">怎么算</text>
-<text x="1062.0" y="726.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">在哪个空间</text>
-<text x="1302.0" y="726.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">状态</text>
-<rect x="24" y="736" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="754.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">none 不模拟</text>
-<text x="202.0" y="754.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">无、手机这一类</text>
-<text x="422.0" y="754.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">最近邻放大，什么都不加</text>
-<text x="1062.0" y="754.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">—</text>
-<text x="1302.0" y="754.0" font-size="12.5" fill="#2e7d32" font-weight="bold" text-anchor="start">查实</text>
-<rect x="24" y="765" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="783.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">backlit 带背光的液晶（m</text>
-<text x="32.0" y="800.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">ain）</text>
-<text x="202.0" y="783.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GBA、NDS、PSP、文曲星</text>
-<text x="422.0" y="783.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">黑抬 black + 褪色 mix(亮度, 颜色, saturation) × 背光偏色 tint × (1 − black)；缝 × (1 − 0</text>
-<text x="422.0" y="800.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">.15 × 缝占的比例) 的 1/2.2 次方</text>
-<text x="1062.0" y="783.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">sRGB 编码值上（褪色的亮度权重 0.29</text>
-<text x="1062.0" y="800.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">9 / 0.587 / 0.114）</text>
-<text x="1302.0" y="783.0" font-size="12.5" fill="#c62828" font-weight="bold" text-anchor="start">问题</text>
-<rect x="24" y="811" width="1512" height="63" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="829.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">backlit 带背光的液晶（</text>
-<text x="32.0" y="846.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支）</text>
-<text x="202.0" y="829.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同上</text>
-<text x="422.0" y="829.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2.2 伽马解码 → 色域 gamut（3×3）→ 褪色（亮度权重 0.2126 / 0.7152 / 0.0722）→ × tint 的光 </text>
-<text x="422.0" y="846.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">→ 漏光的黑 → 缝 → 2.2 编码。black、tint 的意思 = 全黑、全白的像素上屏时的颜色，两头和 main 一</text>
-<text x="422.0" y="863.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">样</text>
-<text x="1062.0" y="829.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">线性光</text>
-<text x="1302.0" y="829.0" font-size="12.5" fill="#1565c0" font-weight="bold" text-anchor="start">分支</text>
-<rect x="24" y="874" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="892.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">reflective_color 彩色</text>
-<text x="32.0" y="909.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">反射屏</text>
-<text x="202.0" y="892.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">屏的配色「GBA 原版（台灯下）」</text>
-<text x="422.0" y="892.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">黑抬 + (褪到 0.82 的颜色)^1.15 × tint</text>
-<text x="1062.0" y="892.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编码值上</text>
-<text x="1302.0" y="892.0" font-size="12.5" fill="#b04a00" font-weight="bold" text-anchor="start">待查</text>
-<rect x="24" y="920" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="938.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">reflective_mono 单色反</text>
-<text x="32.0" y="955.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">射屏</text>
-<text x="202.0" y="938.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GB、卡西欧、方块机、1602、12864</text>
-<text x="202.0" y="955.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">、Nokia 5110</text>
-<text x="422.0" y="938.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">通电程度 = 1 − 亮度；颜色 = 没亮的点 / 玻璃 → 亮的点；两档的屏一刀切；左上的点投影子；上亮下暗、</text>
-<text x="422.0" y="955.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一道斜的反光</text>
-<text x="1062.0" y="938.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编码值上（亮度当通电程度）</text>
-<text x="1302.0" y="938.0" font-size="12.5" fill="#b04a00" font-weight="bold" text-anchor="start">待查</text>
-<rect x="24" y="966" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">emissive_mono 自己发光</text>
-<text x="32.0" y="1001.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">的单色屏</text>
-<text x="202.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">OLED、VFD</text>
-<text x="422.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同单色反射屏，没有影子和室内光</text>
-<text x="1062.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编码值上</text>
-<text x="1302.0" y="984.0" font-size="12.5" fill="#b04a00" font-weight="bold" text-anchor="start">待查</text>
-<rect x="24" y="1012" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1030.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">crt_tv / crt_pc / crt</text>
-<text x="32.0" y="1047.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">_rgb</text>
-<text x="202.0" y="1030.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老电视游戏机、DOS、VGA、街机 CR</text>
-<text x="202.0" y="1047.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">T</text>
-<text x="422.0" y="1030.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色度横糊（电视）、电子束横向连续，然后换成光（2.2）：荧光粉的晕、越亮越粗的扫描线、荫罩，再换回来、</text>
-<text x="422.0" y="1047.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">抬一点关着的荧光屏的灰</text>
-<text x="1062.0" y="1030.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">糊在编码值上，扫描线、荫罩在线性光</text>
-<text x="1302.0" y="1030.0" font-size="12.5" fill="#2e7d32" font-weight="bold" text-anchor="start">查实</text>
-<text x="24.0" y="1104.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、真机的校色数据</text>
-<text x="191.0" y="1104.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">色域矩阵 = libretro slang-shaders handheld/shaders/color（Pokefan531 实测，公有领域）；都在 2.2 伽马的线性光里乘，每一行加起来是 1（白点归到 D65）</text>
-<rect x="24" y="1116" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="1136.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">屏</text>
-<text x="162.0" y="1136.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">数据</text>
-<text x="682.0" y="1136.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">出处</text>
-<text x="1202.0" y="1136.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">用了没有</text>
-<rect x="24" y="1146" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1164.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GBA（SP 背光版）</text>
-<text x="162.0" y="1164.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 sp101-color：R = 0.96 R + 0.11 G − 0.07 B；G = 0.0325 R + 0.89 G + </text>
-<text x="162.0" y="1181.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">0.0775 B；B = 0.001 R − 0.03 G + 1.029 B；亮度 0.935</text>
-<text x="682.0" y="1164.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro；偏色 #f0f4ff 略冷 = 爱好者站「a bit blue」、照片（没有实测）</text>
-<text x="1202.0" y="1164.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支：色域用了，亮度没照搬（user 12-14「真机的暗、</text>
-<text x="1202.0" y="1181.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">灰没必要照搬」）</text>
-<rect x="24" y="1192" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1210.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">NDS（初代）</text>
-<text x="162.0" y="1210.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 nds-color：R = 0.835 R + 0.27 G − 0.105 B；G = 0.10 R + 0.6375 G + </text>
-<text x="162.0" y="1227.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">0.2625 B；B = 0.105 R + 0.175 G + 0.72 B；亮度 0.905</text>
-<text x="682.0" y="1210.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro；偏色 #fffaf2 略暖 = libretro 论坛有人用色度计量（白比 6500K 略暖）</text>
-<text x="1202.0" y="1210.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支：用了；蓝偏青、黄偏橙粉，和 user 喜欢的现状差</text>
-<text x="1202.0" y="1227.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">很多 → 工单第 62 件</text>
-<rect x="24" y="1238" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1256.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">DS Lite</text>
-<text x="162.0" y="1256.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 dslite-color：接近 sRGB（对角 0.93 / 0.90 / 1.022）；亮度 0.935</text>
-<text x="682.0" y="1256.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro</text>
-<text x="1202.0" y="1256.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没用（工单第 62 件的一个选项）</text>
-<rect x="24" y="1267" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1285.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">PSP-1000</text>
-<text x="162.0" y="1285.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 psp-color：R = 0.965 R + 0.185 G − 0.15 B；G = 0.0425 R + 0.79 G + </text>
-<text x="162.0" y="1302.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">0.1675 B；B = 0.0175 R + 0.01 G + 0.9725 B；亮度 0.87</text>
-<text x="682.0" y="1285.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro；另一份 = 私仓 PSP prepare 的实测（灰阶近 sRGB、黑 0、白不削、淡色</text>
-<text x="682.0" y="1302.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">要提 1.5 倍）</text>
-<text x="1202.0" y="1285.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">main：褪色 1/1.5（私仓那份）；分支：换成 libretro</text>
-<text x="1202.0" y="1302.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start"> 的色域、褪色 1 → 工单第 63 件</text>
-<rect x="24" y="1313" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1331.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GB Micro、GBC、</text>
-<text x="32.0" y="1348.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">原版 GBA</text>
-<text x="162.0" y="1331.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">gbMicro-color、gbc-color、gba-color（原版 GBA 和 GBC 是同一组数）</text>
-<text x="682.0" y="1331.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro</text>
-<text x="1202.0" y="1331.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没用</text>
-<rect x="24" y="1359" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1377.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">卡西欧、12864、16</text>
-<text x="32.0" y="1394.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">02……</text>
-<text x="162.0" y="1377.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两色 = 照片取色、读书 / 小黑屋的色表</text>
-<text x="682.0" y="1377.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">设备表 src/look/devices.ts 文件头</text>
-<text x="1202.0" y="1377.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有实测</text>
-<rect x="24" y="1405" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1423.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文曲星彩屏</text>
-<text x="162.0" y="1423.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有资料</text>
-<text x="682.0" y="1423.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 12-14「不应该偏黄，然后平艳一点」</text>
-<text x="1202.0" y="1423.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支上同一个 saturation 1.15 在线性光里更艳 → 工</text>
-<text x="1202.0" y="1440.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">单第 64 件</text>
-<text x="24.0" y="1497.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、这一次没核实的（下一轮调查从这里起）</text>
-<text x="24.0" y="1529.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 模型那一遍写进小图的编码（三维内置的材质是不是全在编码值上算光照、贴图是不是被解码成线性再没编回去）。</text>
-<text x="24.0" y="1549.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 不走屏幕那条路时（直接画到画布）three 的输出颜色空间、色调映射，和走屏幕那条路是不是同一套。</text>
-<text x="24.0" y="1569.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 辉光（bloom.ts，半浮点）在哪个空间叠、开了辉光时量化做不做。</text>
-<text x="24.0" y="1589.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 选中的标记、叠加层、网格的颜色在屏幕那条路上过不过面板（看截图像过了）。</text>
-<text x="24.0" y="1609.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 浏览器那一侧：画布的颜色空间、P3 屏。</text>
-<text x="24.0" y="1629.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 截图脚本 scripts/probe-screen-preview.mts 自带的测试模型现在建不起来（脚本自己登记的命令过不了 APIRegistry 的检查；工单第 67 件）。</text>
+<text x="24.0" y="110.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">第六节「画风和 UX 之间的接口」不一样：那一节是定义，程序里还没有，颜色的意思写在那一节开头。</text>
+<text x="24.0" y="152.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">一、存的一份画风怎么填满成七条轴</text>
+<text x="310.0" y="152.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">每帧在总接线里做；纯函数，node 里能跑</text>
+<rect x="24.0" y="164.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="186.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">文件里存的</text>
+<text x="249.0" y="185.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="36.0" y="206.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">视图的子模块 look（按编辑器场景各一</text>
+<text x="36.0" y="221.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">份）、look_presets；src/look/stor</text>
+<text x="36.0" y="236.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ed.ts 的 StoredLook</text>
+<text x="36.0" y="257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">preset = 画风模板的名字；environ</text>
+<text x="36.0" y="275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ment_preset = 环境预设的名字；de</text>
+<text x="36.0" y="293.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">vice = 模拟屏幕的名字。</text>
+<text x="36.0" y="316.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">别的格只写和跟的那一份不一样的参数</text>
+<text x="36.0" y="334.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（look 子模块 2.15.0 起）。</text>
+<path d="M263.0,259.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="279.0" y="164.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="291.0" y="186.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画风模板</text>
+<text x="504.0" y="185.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="291.0" y="206.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/tree.ts 的叶子；fillTemp</text>
+<text x="291.0" y="221.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">late</text>
+<text x="291.0" y="242.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填光照、表面、环境、线、选中的那一</text>
+<text x="291.0" y="260.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">套、颜色（色板、抖动）、模拟屏幕的</text>
+<text x="291.0" y="278.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">名字。</text>
+<text x="291.0" y="301.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">文件写了的 → 画风模板写了的 → </text>
+<text x="291.0" y="319.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">屏幕模板的。</text>
+<path d="M518.0,259.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="534.0" y="164.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="546.0" y="186.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">环境预设</text>
+<text x="759.0" y="185.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="546.0" y="206.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/environments.ts</text>
+<text x="546.0" y="227.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一起填光照、环境（天、地面、遮蔽、</text>
+<text x="546.0" y="245.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">背景色、网格色）、选中的那一套。</text>
+<path d="M773.0,259.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="789.0" y="164.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="801.0" y="186.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">模拟屏幕</text>
+<text x="1014.0" y="185.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="801.0" y="206.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/look/devices.ts 的设备表；reso</text>
+<text x="801.0" y="221.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">lveLook</text>
+<text x="801.0" y="242.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填屏幕的七块：几档和色深、像素、面</text>
+<text x="801.0" y="260.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">板、像素形状、辉光、残影秒数、塑料</text>
+<text x="801.0" y="278.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">壳。</text>
+<text x="801.0" y="301.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每块不写 = 跟屏幕；面板的颜色可以</text>
+<text x="801.0" y="319.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">选屏的配色（src/look/palettes.t</text>
+<text x="801.0" y="337.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">s）。</text>
+<path d="M1028.0,259.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="1044.0" y="164.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1056.0" y="186.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">视图里另外两格</text>
+<text x="1269.0" y="185.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="1056.0" y="206.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">withScreenFill、withQuantCurve</text>
+<text x="1056.0" y="227.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">全屏（screen_fill）、色阶量化曲</text>
+<text x="1056.0" y="245.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">线（quant_curve）不进画风，交给</text>
+<text x="1056.0" y="263.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">引擎之前填进去。</text>
+<path d="M1283.0,259.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="1299.0" y="164.0" width="237.0" height="190.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1311.0" y="186.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">七条轴 → 旋钮</text>
+<text x="1524.0" y="185.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="1311.0" y="206.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/minccino/recipe/compile.ts 的</text>
+<text x="1311.0" y="221.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start"> compileLook（唯一翻译的地方）</text>
+<text x="1311.0" y="242.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">引擎只收轴的值，不认识设备和画风的</text>
+<text x="1311.0" y="260.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">名字。</text>
+<text x="1311.0" y="283.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">颜色在这里全是 sRGB 的十六进制数</text>
+<text x="1311.0" y="301.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（#rrggbb）。</text>
+<text x="24.0" y="400.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、每一帧颜色走过的几遍（走模拟屏幕那条路）</text>
+<text x="412.0" y="400.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">src/minccino/recipe/index.ts 的 recipePasses；不走屏幕那条路时没有后面三遍，模型直接画到画布</text>
+<rect x="24.0" y="412.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="434.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">① 画进小图</text>
+<text x="300.0" y="433.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">待查</text>
+<text x="36.0" y="454.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">ground → scene → grid → aux，写进 lowre</text>
+<text x="36.0" y="469.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">s（8 位、最近邻，画面像素那么大）</text>
+<text x="36.0" y="490.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">光照、表面（材质色、贴图）、环境（天、地面</text>
+<text x="36.0" y="508.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、遮蔽）、线、网格、辅助几何。</text>
+<text x="36.0" y="531.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：模型那一遍写进小图的数是什么编码——</text>
+<text x="36.0" y="549.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">代码里没看到明写；实测（线稿 × 不模拟 / </text>
+<text x="36.0" y="567.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">GBA / PSP）色块的数和直接画到画布的同一个</text>
+<text x="36.0" y="585.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">量级，所以后面几遍都把它当 sRGB 编码值。</text>
+<text x="36.0" y="608.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：色调映射（写实那几档）在哪一步、用哪</text>
+<text x="36.0" y="626.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">一种（工单第 31、34 件）。</text>
+<path d="M314.0,539.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="330.0" y="412.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="342.0" y="434.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">② 描边 + 量化</text>
+<text x="606.0" y="433.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="342.0" y="454.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">screen-pixel.ts 的 OUTLINE_FS；开了辉光 = </text>
+<text x="342.0" y="469.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">走辉光合成那一遍（bloom.ts），不走这一遍</text>
+<text x="342.0" y="490.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">背景色在这一遍补上（uBg = sRGB 数）。</text>
+<text x="342.0" y="513.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">像素描边、结构线。</text>
+<text x="342.0" y="536.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">量化（末尾的 dither）：有档数 = 照「暗 </text>
+<text x="342.0" y="554.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">→ 亮」的亮度（0.299 / 0.587 / 0.114，</text>
+<text x="342.0" y="572.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在编码值上）先过色阶量化曲线再分档；有色深</text>
+<text x="342.0" y="590.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> = 每通道收到几位（GBA 5 位、NDS 6 位）</text>
+<text x="342.0" y="608.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，在编码值上收——这就是真机存的数。抖动 =</text>
+<text x="342.0" y="626.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 4×4 Bayer。</text>
+<text x="342.0" y="649.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：开了辉光时量化还做不做。</text>
+<path d="M620.0,539.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="636.0" y="412.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="648.0" y="434.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">③ 残影</text>
+<text x="912.0" y="433.0" font-size="11.5" fill="#1565c0" font-weight="bold" text-anchor="end">分支</text>
+<text x="648.0" y="454.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">screen-pixel.ts 的 GHOST_FS，在小图上和上</text>
+<text x="648.0" y="469.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">一帧混</text>
+<text x="648.0" y="490.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">液晶 = 混合；荧光粉 = 取亮的那个。</text>
+<text x="648.0" y="513.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">main：混的是编码值。</text>
+<text x="648.0" y="536.0" font-size="12.5" fill="#1565c0" font-weight="normal" text-anchor="start">分支：先换成线性光（2.2）再混。</text>
+<path d="M926.0,539.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="942.0" y="412.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="954.0" y="434.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">④ 放大到画布</text>
+<text x="1218.0" y="433.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">查实</text>
+<text x="954.0" y="454.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">screen-pixel.ts 的 UPSCALE_FS</text>
+<text x="954.0" y="475.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">面板（下一节）→ 像素形状（缝、回字格、按</text>
+<text x="954.0" y="493.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">字分格）→ 屏自己的四角暗（屏幕的 vignett</text>
+<text x="954.0" y="511.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">e：照屏的那块矩形、在线性光里压，每种面板</text>
+<text x="954.0" y="529.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">都一样；v0.23.183 起）→ 反射屏的室内光</text>
+<text x="954.0" y="547.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">和窗框影 → 屏里四边压暗（壳的 depth）→ </text>
+<text x="954.0" y="565.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">塑料壳、圆角、盖着的几块。</text>
+<text x="954.0" y="588.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">写进画布的就是 sRGB 编码值，没有再转换。</text>
+<path d="M1232.0,539.0 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="1248.0" y="412.0" width="288.0" height="254.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1260.0" y="434.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">⑤ 画布之后</text>
+<text x="1524.0" y="433.0" font-size="11.5" fill="#b04a00" font-weight="bold" text-anchor="end">待查</text>
+<text x="1260.0" y="456.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画布照 sRGB 交给浏览器；浏览器按系统的色</text>
+<text x="1260.0" y="474.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">彩管理换到人那块屏（iPad、Mac 是 P3）。</text>
+<text x="1260.0" y="497.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">待查：画布有没有标颜色空间、P3 屏上饱和度</text>
+<text x="1260.0" y="515.0" font-size="12.5" fill="#b04a00" font-weight="normal" text-anchor="start">会不会被拉高。</text>
+<text x="24.0" y="712.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、面板：画面像素在屏上怎么发光</text>
+<text x="310.0" y="712.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">UPSCALE_FS 里按 panel 分；数都是轴上的值，引擎里没有哪台机器的名字</text>
+<rect x="24" y="724" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="744.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">面板</text>
+<text x="202.0" y="744.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪几台</text>
+<text x="422.0" y="744.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">怎么算</text>
+<text x="1062.0" y="744.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">在哪个空间</text>
+<text x="1302.0" y="744.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">状态</text>
+<rect x="24" y="754" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="772.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">none 不模拟</text>
+<text x="202.0" y="772.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">无、手机这一类</text>
+<text x="422.0" y="772.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">最近邻放大，什么都不加</text>
+<text x="1062.0" y="772.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">—</text>
+<text x="1302.0" y="772.0" font-size="12.5" fill="#2e7d32" font-weight="bold" text-anchor="start">查实</text>
+<rect x="24" y="783" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="801.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">backlit 带背光的液晶（m</text>
+<text x="32.0" y="818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">ain）</text>
+<text x="202.0" y="801.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GBA、NDS、PSP、文曲星</text>
+<text x="422.0" y="801.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">黑抬 black + 褪色 mix(亮度, 颜色, saturation) × 背光偏色 tint × (1 − black)；缝 × (1 − 0</text>
+<text x="422.0" y="818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">.15 × 缝占的比例) 的 1/2.2 次方</text>
+<text x="1062.0" y="801.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">sRGB 编码值上（褪色的亮度权重 0.29</text>
+<text x="1062.0" y="818.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">9 / 0.587 / 0.114）</text>
+<text x="1302.0" y="801.0" font-size="12.5" fill="#c62828" font-weight="bold" text-anchor="start">问题</text>
+<rect x="24" y="829" width="1512" height="63" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">backlit 带背光的液晶（</text>
+<text x="32.0" y="864.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支）</text>
+<text x="202.0" y="847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同上</text>
+<text x="422.0" y="847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2.2 伽马解码 → 色域 gamut（3×3）→ 褪色（亮度权重 0.2126 / 0.7152 / 0.0722）→ × tint 的光 </text>
+<text x="422.0" y="864.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">→ 漏光的黑 → 缝 → 2.2 编码。black、tint 的意思 = 全黑、全白的像素上屏时的颜色，两头和 main 一</text>
+<text x="422.0" y="881.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">样</text>
+<text x="1062.0" y="847.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">线性光</text>
+<text x="1302.0" y="847.0" font-size="12.5" fill="#1565c0" font-weight="bold" text-anchor="start">分支</text>
+<rect x="24" y="892" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">reflective_color 彩色</text>
+<text x="32.0" y="927.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">反射屏</text>
+<text x="202.0" y="910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">屏的配色「GBA 原版（台灯下）」</text>
+<text x="422.0" y="910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">黑抬 + (褪到 0.82 的颜色)^1.15 × tint</text>
+<text x="1062.0" y="910.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编码值上</text>
+<text x="1302.0" y="910.0" font-size="12.5" fill="#b04a00" font-weight="bold" text-anchor="start">待查</text>
+<rect x="24" y="938" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="956.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">reflective_mono 单色反</text>
+<text x="32.0" y="973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">射屏</text>
+<text x="202.0" y="956.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GB、卡西欧、方块机、1602、12864</text>
+<text x="202.0" y="973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">、Nokia 5110</text>
+<text x="422.0" y="956.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">通电程度 = 1 − 亮度；颜色 = 没亮的点 / 玻璃 → 亮的点；两档的屏一刀切；左上的点投影子；上亮下暗、</text>
+<text x="422.0" y="973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一道斜的反光</text>
+<text x="1062.0" y="956.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编码值上（亮度当通电程度）</text>
+<text x="1302.0" y="956.0" font-size="12.5" fill="#b04a00" font-weight="bold" text-anchor="start">待查</text>
+<rect x="24" y="984" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">emissive_mono 自己发光</text>
+<text x="32.0" y="1019.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">的单色屏</text>
+<text x="202.0" y="1002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">OLED、VFD</text>
+<text x="422.0" y="1002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同单色反射屏，没有影子和室内光</text>
+<text x="1062.0" y="1002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编码值上</text>
+<text x="1302.0" y="1002.0" font-size="12.5" fill="#b04a00" font-weight="bold" text-anchor="start">待查</text>
+<rect x="24" y="1030" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">crt_tv / crt_pc / crt</text>
+<text x="32.0" y="1065.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">_rgb</text>
+<text x="202.0" y="1048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老电视游戏机、DOS、VGA、街机 CR</text>
+<text x="202.0" y="1065.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">T</text>
+<text x="422.0" y="1048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色度横糊（电视）、电子束横向连续，然后换成光（2.2）：荧光粉的晕、越亮越粗的扫描线、荫罩，再换回来、</text>
+<text x="422.0" y="1065.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">抬一点关着的荧光屏的灰</text>
+<text x="1062.0" y="1048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">糊在编码值上，扫描线、荫罩在线性光</text>
+<text x="1302.0" y="1048.0" font-size="12.5" fill="#2e7d32" font-weight="bold" text-anchor="start">查实</text>
+<text x="24.0" y="1122.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、真机的校色数据</text>
+<text x="191.0" y="1122.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">色域矩阵 = libretro slang-shaders handheld/shaders/color（Pokefan531 实测，公有领域）；都在 2.2 伽马的线性光里乘，每一行加起来是 1（白点归到 D65）</text>
+<rect x="24" y="1134" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="1154.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">屏</text>
+<text x="162.0" y="1154.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">数据</text>
+<text x="682.0" y="1154.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">出处</text>
+<text x="1202.0" y="1154.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">用了没有</text>
+<rect x="24" y="1164" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1182.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GBA（SP 背光版）</text>
+<text x="162.0" y="1182.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 sp101-color：R = 0.96 R + 0.11 G − 0.07 B；G = 0.0325 R + 0.89 G + </text>
+<text x="162.0" y="1199.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">0.0775 B；B = 0.001 R − 0.03 G + 1.029 B；亮度 0.935</text>
+<text x="682.0" y="1182.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro；偏色 #f0f4ff 略冷 = 爱好者站「a bit blue」、照片（没有实测）</text>
+<text x="1202.0" y="1182.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支：色域用了，亮度没照搬（user 12-14「真机的暗、</text>
+<text x="1202.0" y="1199.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">灰没必要照搬」）</text>
+<rect x="24" y="1210" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1228.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">NDS（初代）</text>
+<text x="162.0" y="1228.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 nds-color：R = 0.835 R + 0.27 G − 0.105 B；G = 0.10 R + 0.6375 G + </text>
+<text x="162.0" y="1245.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">0.2625 B；B = 0.105 R + 0.175 G + 0.72 B；亮度 0.905</text>
+<text x="682.0" y="1228.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro；偏色 #fffaf2 略暖 = libretro 论坛有人用色度计量（白比 6500K 略暖）</text>
+<text x="1202.0" y="1228.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支：用了；蓝偏青、黄偏橙粉，和 user 喜欢的现状差</text>
+<text x="1202.0" y="1245.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">很多 → 工单第 62 件</text>
+<rect x="24" y="1256" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1274.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">DS Lite</text>
+<text x="162.0" y="1274.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 dslite-color：接近 sRGB（对角 0.93 / 0.90 / 1.022）；亮度 0.935</text>
+<text x="682.0" y="1274.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro</text>
+<text x="1202.0" y="1274.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没用（工单第 62 件的一个选项）</text>
+<rect x="24" y="1285" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1303.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">PSP-1000</text>
+<text x="162.0" y="1303.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色域 psp-color：R = 0.965 R + 0.185 G − 0.15 B；G = 0.0425 R + 0.79 G + </text>
+<text x="162.0" y="1320.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">0.1675 B；B = 0.0175 R + 0.01 G + 0.9725 B；亮度 0.87</text>
+<text x="682.0" y="1303.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro；另一份 = 私仓 PSP prepare 的实测（灰阶近 sRGB、黑 0、白不削、淡色</text>
+<text x="682.0" y="1320.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">要提 1.5 倍）</text>
+<text x="1202.0" y="1303.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">main：褪色 1/1.5（私仓那份）；分支：换成 libretro</text>
+<text x="1202.0" y="1320.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start"> 的色域、褪色 1 → 工单第 63 件</text>
+<rect x="24" y="1331" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1349.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">GB Micro、GBC、</text>
+<text x="32.0" y="1366.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">原版 GBA</text>
+<text x="162.0" y="1349.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">gbMicro-color、gbc-color、gba-color（原版 GBA 和 GBC 是同一组数）</text>
+<text x="682.0" y="1349.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">libretro</text>
+<text x="1202.0" y="1349.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没用</text>
+<rect x="24" y="1377" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1395.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">卡西欧、12864、16</text>
+<text x="32.0" y="1412.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">02……</text>
+<text x="162.0" y="1395.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两色 = 照片取色、读书 / 小黑屋的色表</text>
+<text x="682.0" y="1395.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">设备表 src/look/devices.ts 文件头</text>
+<text x="1202.0" y="1395.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有实测</text>
+<rect x="24" y="1423" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1441.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文曲星彩屏</text>
+<text x="162.0" y="1441.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有资料</text>
+<text x="682.0" y="1441.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 12-14「不应该偏黄，然后平艳一点」</text>
+<text x="1202.0" y="1441.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">分支上同一个 saturation 1.15 在线性光里更艳 → 工</text>
+<text x="1202.0" y="1458.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">单第 64 件</text>
+<text x="24.0" y="1515.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、这一次没核实的（下一轮调查从这里起）</text>
+<text x="24.0" y="1547.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 模型那一遍写进小图的编码（三维内置的材质是不是全在编码值上算光照、贴图是不是被解码成线性再没编回去）。</text>
+<text x="24.0" y="1567.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 不走屏幕那条路时（直接画到画布）three 的输出颜色空间、色调映射，和走屏幕那条路是不是同一套。</text>
+<text x="24.0" y="1587.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 辉光（bloom.ts，半浮点）在哪个空间叠、开了辉光时量化做不做。</text>
+<text x="24.0" y="1607.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 选中的标记、叠加层、网格的颜色在屏幕那条路上过不过面板（看截图像过了）。</text>
+<text x="24.0" y="1627.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 浏览器那一侧：画布的颜色空间、P3 屏。</text>
+<text x="24.0" y="1647.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">· 截图脚本 scripts/probe-screen-preview.mts 自带的测试模型现在建不起来（脚本自己登记的命令过不了 APIRegistry 的检查；工单第 67 件）。</text>
+<line x1="24" y1="1677.0" x2="1536" y2="1677.0" stroke="#b58900" stroke-width="3" stroke-dasharray="12 6"/>
+<text x="24.0" y="1715.0" font-size="20" fill="#111" font-weight="bold" text-anchor="start">六、画风和 UX 之间的接口</text>
+<text x="24.0" y="1741.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">UX = 把手（gizmos）、叠加层、选择、吸附和引导。目的：把画风的变动和 UX 隔开——UX 加一样东西不改渲染引擎，画风以后装进材质、管线、光照也不用管 UX。</text>
+<text x="24.0" y="1759.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">虚线以下是定义（要成为的样子），程序里还没有这一处；施工 = ai-docs/20261215-look-ux-interface-workorder.md（接口工单）。</text>
+<text x="24.0" y="1777.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">这一节的颜色：绿「定了」= user 说定的；紫「建议」= Fable 建议、user 没逐条回；棕「现状」= 现在程序里的样子；红 = 现在和定义不一样、没定的。</text>
+<text x="24.0" y="1819.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.1 三方各知道什么</text>
+<text x="195.1" y="1819.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">概念的接口：只定两头交什么，不定谁来画</text>
+<rect x="24.0" y="1831.0" width="492.0" height="207.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="36.0" y="1853.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">UX：只说「是什么」</text>
+<text x="504.0" y="1852.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">定了</text>
+<text x="36.0" y="1875.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交的一项 = 一个词 + 几何从哪来（6.2）。</text>
+<text x="36.0" y="1898.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不带颜色值、像素数、材质的名字、深度怎么比。</text>
+<text x="36.0" y="1921.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不替画风合并词：现在同色的两样（选中的边、选中的点）也交两个词。</text>
+<text x="36.0" y="1944.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">谁能交：交互、工具的底座、「选」、模式表。</text>
+<path d="M518.0,1934.5 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="534.0" y="1831.0" width="492.0" height="207.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="546.0" y="1853.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画风的函数：词进，几格答案出</text>
+<text x="1014.0" y="1852.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">定了</text>
+<text x="546.0" y="1875.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">概念的接口，可以是画风管的一个小类。</text>
+<text x="546.0" y="1898.0" font-size="12.5" fill="#6a1b9a" font-weight="normal" text-anchor="start">建议：代码里是真的一处（一个词表的类型 + 一个函数），UX 往渲染引擎交东西只</text>
+<text x="546.0" y="1916.0" font-size="12.5" fill="#6a1b9a" font-weight="normal" text-anchor="start">有这一条路。</text>
+<text x="546.0" y="1939.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">谁和谁用同一个颜色，只写在这里。</text>
+<text x="546.0" y="1962.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它向画风别的部分只要几样事实：背景色、面大致多暗多亮、有没有色板和最暗最亮</text>
+<text x="546.0" y="1980.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的颜色、线是不是发光和线色、一个画面像素多大。</text>
+<text x="546.0" y="2003.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">盖的先后：标准的答案 → 照这几样事实推 → 选中的那一套（文件写的 → 主题色</text>
+<text x="546.0" y="2021.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">预设 → 环境预设推荐的）→ 本机的选中色（那一套标了 keep 的不换）。</text>
+<path d="M1028.0,1934.5 l12,0 m-6,-5 l6,5 l-6,5" stroke="#555" stroke-width="1.6" fill="none"/>
+<rect x="1044.0" y="1831.0" width="492.0" height="207.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1056.0" y="1853.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">渲染引擎：只认图元和 GL 量</text>
+<text x="1524.0" y="1852.0" font-size="11.5" fill="#2e7d32" font-weight="bold" text-anchor="end">定了</text>
+<text x="1056.0" y="1875.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">收的 = 一串画好样子的图元：颜色值、粗细、形状、深度怎么比、叠放次序、哪一</text>
+<text x="1056.0" y="1893.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">遍、哪个分辨率。</text>
+<text x="1056.0" y="1916.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">UX 的词一个都不认识：没有「选中」「Active」「编辑线」「把手」这些名字，没</text>
+<text x="1056.0" y="1934.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有为它们专门开的格。</text>
+<text x="1056.0" y="1957.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">要它改的只有一种时候：要一种它还不会画的图元或者画法。</text>
+<text x="1056.0" y="1980.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">现状：「正在编辑的是哪一层」这一句事实留着（共面时谁赢）；深度的做法不在这</text>
+<text x="1056.0" y="1998.0" font-size="12.5" fill="#7a4a00" font-weight="normal" text-anchor="start">次的范围里。</text>
+<text x="24.0" y="2084.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.2 UX 交的一项：一个词 + 几何从哪来</text>
+<text x="354.2" y="2084.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">词 = 语义，闭集；可以带一个限定（哪根轴、哪种吸附）</text>
+<rect x="24" y="2096" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="2116.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">几何从哪来</text>
+<text x="362.0" y="2116.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">意思</text>
+<text x="922.0" y="2116.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪些词用</text>
+<rect x="24" y="2126" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2144.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自带坐标</text>
+<text x="362.0" y="2144.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">世界里的线、点、三角形、标记物；屏幕坐标的折线；一行字。</text>
+<text x="922.0" y="2144.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把手、吸附和引导、预选和拾取、框选的圈、外框、轴和字</text>
+<rect x="24" y="2155" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2173.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">指着一份摆放的面、边、点的某几行</text>
+<text x="362.0" y="2173.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不带坐标；画的人去模型那一份几何里取这几行。</text>
+<text x="922.0" y="2173.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选中、Active、悬停的面 / 边 / 点；将删；检查</text>
+<rect x="24" y="2184" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2202.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">指着一份摆放的全部边、全部点、全部软边</text>
+<text x="362.0" y="2202.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不带坐标、不带行号；整份。</text>
+<text x="922.0" y="2202.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编辑线、点、软边淡线；外面变淡</text>
+<text x="24.0" y="2246.0" font-size="12.5" fill="#6a1b9a" font-weight="normal" text-anchor="start">建议：词是语义（「预选」），图元是线、点还是面由交来的几何定。现状：辅助几何的词是按图元分的，「预选」要在线、点、面三张表里各写一行。</text>
+<text x="24.0" y="2292.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.3 画风对每个词答同样的几格</text>
+<rect x="24" y="2304" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="2324.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">格</text>
+<text x="222.0" y="2324.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">答什么</text>
+<text x="862.0" y="2324.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">状态</text>
+<text x="932.0" y="2324.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">说明</text>
+<rect x="24" y="2334" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2352.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">颜色</text>
+<text x="222.0" y="2352.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个颜色值。标准的答案写成相对画风的事实（比背景深、比面亮、用线色），不写死一个数。</text>
+<text x="862.0" y="2352.0" font-size="12.5" fill="#6a1b9a" font-weight="bold" text-anchor="start">建议</text>
+<text x="932.0" y="2352.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">现状：两级——词 → 颜色类型（四十几个）→ 底色（十种彩色、五级灰）。两个词指到同一个底色 = 对</text>
+<text x="932.0" y="2369.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">齐。</text>
+<rect x="24" y="2380" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2398.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">粗细、大小</text>
+<text x="222.0" y="2398.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">CSS 像素。</text>
+<text x="862.0" y="2398.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="start">现状</text>
+<text x="932.0" y="2398.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何的表里每行都有。</text>
+<rect x="24" y="2409" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">形状、线型</text>
+<text x="222.0" y="2427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点：实心 / 空心 / 方；线：实线 / 虚线；面：涂多浓。</text>
+<text x="862.0" y="2427.0" font-size="12.5" fill="#6a1b9a" font-weight="bold" text-anchor="start">建议</text>
+<text x="932.0" y="2427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两色的画风里颜色分不开选中和没选中，只能靠这一格。空心的点、三维里的虚线渲染引擎还不会画。</text>
+<rect x="24" y="2438" width="1512" height="63" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">被挡住时</text>
+<text x="222.0" y="2456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不画 / 照画 / 淡淡地再画一遍；另加一格「贴着面时算露还是算挡」。</text>
+<text x="862.0" y="2456.0" font-size="12.5" fill="#6a1b9a" font-weight="bold" text-anchor="start">建议</text>
+<text x="932.0" y="2456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">v0.23.201 起三档是同一个判断（拿线上的同一个点和面的平面比；不画 = 照判断，照画 = 不判断，淡</text>
+<text x="932.0" y="2473.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">淡再画 = 判断反过来）。模型的线、辅助几何的线接上了；坐标轴、网格没接。贴着面时：内容的线算露；</text>
+<text x="932.0" y="2490.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标轴、网格算挡，必须真的在面前面才画（user 12-15 定）；把手照旧不被模型挡。</text>
+<rect x="24" y="2501" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2519.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠放次序</text>
+<text x="222.0" y="2519.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">谁压在谁上面。</text>
+<text x="862.0" y="2519.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="start">现状</text>
+<text x="932.0" y="2519.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">v0.23.201 起线不写深度、线和线之间不比深度，谁盖谁只看这一格。</text>
+<rect x="24" y="2530" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2548.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">过不过后处理</text>
+<text x="222.0" y="2548.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">跟内容（描边、量化、抖动都过）/ 排在后处理之后（还在像素格上）。</text>
+<text x="862.0" y="2548.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="start">现状</text>
+<text x="932.0" y="2548.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">现在一行一行写死：只有点和框选的圈排在后面。建议提成每族一个开关（把手不被像素描边、抖动弄花）</text>
+<text x="932.0" y="2565.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">。</text>
+<rect x="24" y="2576" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2594.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">哪个分辨率</text>
+<text x="222.0" y="2594.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画面的像素 / 画布原分辨率。</text>
+<text x="862.0" y="2594.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="start">现状</text>
+<text x="932.0" y="2594.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">只有框选的圈用原分辨率。「原分辨率 + 要被模型挡」：新的判断存的是每格面的平面，原分辨率的线也许</text>
+<text x="932.0" y="2611.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">可以直接问它，没试过。</text>
+<rect x="24" y="2622" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2640.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">看不清的取舍</text>
+<text x="222.0" y="2640.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风可以明写「这个词在这个画风里看不清，是取舍」。</text>
+<text x="862.0" y="2640.0" font-size="12.5" fill="#2e7d32" font-weight="bold" text-anchor="start">定了</text>
+<text x="932.0" y="2640.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 12-15：对比度的检查「不做硬规则，只做建议，而且可以explicit sorry」。检查只出一张建议的</text>
+<text x="932.0" y="2657.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">单子，不拦提交。</text>
+<text x="24.0" y="2714.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.4 接口头（字段；提案的样子）</text>
+<text x="297.1" y="2714.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">有哪几格、每格几档都是提案；名字暂用，照用语规范另定</text>
+<rect x="24" y="2726" width="1512" height="530" rx="6" fill="#f3f1ea" stroke="#d8d3c4"/>
+<text x="38" y="2751" font-size="12.5" fill="#7a4a00" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">// ---- UX 交的 ----</text>
+<text x="38" y="2768" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">interface UxItem { word: UxWord; which?: UxWhich; state?: &quot;idle&quot; | &quot;hot&quot; | &quot;dragging&quot;; geometry: UxGeometry }</text>
+<text x="38" y="2785" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">type UxWord  = &quot;selected&quot; | &quot;active&quot; | &quot;hover&quot; | &quot;dim&quot; | &quot;warn&quot;                    // 选区</text>
+<text x="38" y="2802" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">             | &quot;edit_edge&quot; | &quot;edit_point&quot; | &quot;soft_edge&quot;                            // 编辑叠加层</text>
+<text x="38" y="2819" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">             | &quot;preselect&quot; | &quot;pick&quot; | &quot;remove&quot;                                     // 预选和拾取</text>
+<text x="38" y="2836" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">             | &quot;gizmo&quot; | &quot;snap&quot; | &quot;guide&quot; | &quot;lock_axis&quot; | &quot;knife&quot; | &quot;tape&quot; | &quot;protractor&quot;   // 把手、吸附和引导</text>
+<text x="38" y="2853" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">             | &quot;selection_box&quot; | &quot;layer_box&quot; | &quot;area_select&quot; | &quot;origin_axes&quot; | &quot;unit_label&quot;  // 外框、框选、轴和字</text>
+<text x="38" y="2870" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">type UxWhich = &quot;x&quot; | &quot;y&quot; | &quot;z&quot; | &quot;normal&quot; | &quot;uniform&quot; | &quot;view&quot;                      // 把手、锁轴线：哪根轴</text>
+<text x="38" y="2887" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">             | &quot;endpoint&quot; | &quot;midpoint&quot; | &quot;on_edge&quot; | &quot;on_face&quot; | &quot;intersection&quot; | &quot;inferred&quot; | &quot;grid&quot; | &quot;step&quot;   // 吸附：哪一种</text>
+<text x="38" y="2904" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">type UxGeometry =</text>
+<text x="38" y="2921" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  | { from: &quot;own&quot;;  lines | points | triangles | screen_path | text: … }               // 自带坐标</text>
+<text x="38" y="2938" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  | { from: &quot;own&quot;;  part: &quot;arrow_head&quot; | &quot;scale_handle&quot; | &quot;center&quot; | &quot;plane_handle&quot; | &quot;landing&quot;; at; direction; }   // 把手的一个零件：UX 说是哪个零件，长什么形状画风定</text>
+<text x="38" y="2955" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  | { from: &quot;rows&quot;; placement; domain: &quot;face&quot; | &quot;edge&quot; | &quot;point&quot;; rows }             // 模型上的某几行</text>
+<text x="38" y="2972" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  | { from: &quot;all&quot;;  placement; domain: &quot;edge&quot; | &quot;point&quot; | &quot;soft_edge&quot; | &quot;face&quot; }       // 模型上的整份</text>
+<text x="38" y="2989" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve"></text>
+<text x="38" y="3006" font-size="12.5" fill="#7a4a00" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">// ---- 画风答的 ----</text>
+<text x="38" y="3023" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">function uxLook(word, which, state, primitive: &quot;line&quot; | &quot;point&quot; | &quot;face&quot; | &quot;part&quot;, facts: LookFacts): UxAnswer</text>
+<text x="38" y="3040" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">interface LookFacts { background; face_dark; face_light; palette: Color[] | null; glow_line: Color | null; pixel_css: number }</text>
+<text x="38" y="3057" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">interface UxAnswer {</text>
+<text x="38" y="3074" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  color: Color; alpha: number;                      // 颜色、涂多浓</text>
+<text x="38" y="3091" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  size_px: number;                                  // 线的粗细、点的大小、零件的大小</text>
+<text x="38" y="3108" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  shape: &quot;solid&quot; | &quot;dashed&quot;                         // 线</text>
+<text x="38" y="3125" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">       | &quot;disc&quot; | &quot;ring&quot; | &quot;square&quot;                  // 点</text>
+<text x="38" y="3142" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">       | &quot;cone&quot; | &quot;box&quot; | &quot;sphere&quot; | &quot;half_sphere&quot; | &quot;ring&quot; | &quot;plane&quot; | &quot;flat_arrow&quot;;   // 零件（user 12-15：把手的形状归画风，窄分辨率时可能得换）</text>
+<text x="38" y="3159" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  occluded: &quot;hide&quot; | &quot;same&quot; | &quot;faint&quot;;              // 被挡住时：不画 / 照画 / 淡淡地再画一遍（X 光开着才有第三种）</text>
+<text x="38" y="3176" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  layer: number;                                    // 叠放次序</text>
+<text x="38" y="3193" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  stage: &quot;content&quot; | &quot;after_post&quot;;                  // 过不过后处理</text>
+<text x="38" y="3210" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  resolution: &quot;render&quot; | &quot;native&quot;;                  // 画面的像素 / 画布原分辨率</text>
+<text x="38" y="3227" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">  sorry?: string;                                   // 这个画风里看不清，是取舍（写一句为什么）</text>
+<text x="38" y="3244" font-size="12.5" fill="#222" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve">}</text>
+<text x="24.0" y="3289.0" font-size="12.5" fill="#6a1b9a" font-weight="normal" text-anchor="start">建议：这一节是提案的接口头，名字都是暂用的；施工时形状变了回写这里（接口工单第 3 刀起）。state 那一格现状是三个颜色类型（把手、指着的把手、只有一种拖法时指着的），提成一格。</text>
+<text x="24.0" y="3329.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.5 几个例子</text>
+<text x="144.1" y="3329.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">「标准」「CRT Tron」两栏的数是现在程序里读到的；标「建议」的是现在没有、这个接口要能答的</text>
+<rect x="24" y="3341" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="3361.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">UX 交的</text>
+<text x="332.0" y="3361.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">标准的画风</text>
+<text x="732.0" y="3361.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">CRT Tron（线发光、面近黑）</text>
+<text x="1112.0" y="3361.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">两色的画风（1-bit）</text>
+<rect x="24" y="3371" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3389.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edit_edge · 整份的边</text>
+<text x="332.0" y="3389.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边线色 #2a2a2a · 跟线稿一样粗 · 实线 · 被挡住不画 · 跟</text>
+<text x="332.0" y="3406.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内容</text>
+<text x="732.0" y="3389.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">线色（标准的深色在近黑的面上看不见）</text>
+<text x="1112.0" y="3389.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">色板最暗的一色；像素格上 1 格宽</text>
+<rect x="24" y="3417" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3435.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edit_point · 整份的点</text>
+<text x="332.0" y="3435.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">墨色 #222 · 5 px 实心圆 · 排在后处理之后</text>
+<text x="732.0" y="3435.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">线色</text>
+<text x="1112.0" y="3435.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">最暗的一色。建议：没选中 = 空心、选中 = 实心（两色里颜色分不开）</text>
+<rect x="24" y="3446" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3464.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">selected · 某几行的边</text>
+<text x="332.0" y="3464.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选中的蓝（画风的「选中的那一套」；本机选中色可以整组换）· 粗</text>
+<text x="332.0" y="3481.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">线</text>
+<text x="732.0" y="3464.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风写明的橙，不跟本机选中色</text>
+<text x="1112.0" y="3464.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画风写明，不跟本机选中色。建议：加粗或者虚线来分</text>
+<rect x="24" y="3492" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3510.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">selected · 某几行的面</text>
+<text x="332.0" y="3510.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">现状：换面的材质槽（涂 / 染）。定了：那几张面再画一遍，选中的</text>
+<text x="332.0" y="3527.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">蓝、半透明，被挡住不画</text>
+<text x="732.0" y="3510.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">现状：面不涂，它的边亮成选中的边的颜色</text>
+<text x="1112.0" y="3510.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">现状：不抖动的涂成墨，点和边一起没了（屏幕和画风工单第 78 件）；抖</text>
+<text x="1112.0" y="3527.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">动的涂灰、抖成网点。建议：只画边线，或者网点</text>
+<rect x="24" y="3538" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3556.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">preselect · 自带坐标的三角形</text>
+<text x="332.0" y="3556.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">淡蓝 #6fa8dc · 涂 25% · 被挡住不画 · 压在面上面一层</text>
+<text x="732.0" y="3556.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同标准</text>
+<text x="1112.0" y="3556.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">建议：sorry（半透明会混出色板之外的颜色），改成只画边线</text>
+<rect x="24" y="3567" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3585.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">gizmo · which x · part arrow_head</text>
+<text x="332.0" y="3585.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">X 轴的红 · 圆锥 · 不被模型挡 · 跟内容（像素画风里会被像素</text>
+<text x="332.0" y="3602.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">化）</text>
+<text x="732.0" y="3585.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">红绿蓝照旧（参考轴换成线色，把手不换）</text>
+<text x="1112.0" y="3585.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">建议：排在后处理之后；画面很窄时圆锥换成方块</text>
+<rect x="24" y="3613" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3631.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">gizmo · which x · state hot</text>
+<text x="332.0" y="3631.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">橙</text>
+<text x="732.0" y="3631.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">橙</text>
+<text x="1112.0" y="3631.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">建议：两色里用加粗</text>
+<rect x="24" y="3642" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3660.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">snap · which on_edge · 自带坐标的点</text>
+<text x="332.0" y="3660.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">橙 · 5 px 的小球 · 被挡住不画</text>
+<text x="732.0" y="3660.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同标准</text>
+<text x="1112.0" y="3660.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">建议：不同种类的吸附用不同的形状（方、圆、叉）</text>
+<rect x="24" y="3671" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3689.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">area_select · 屏幕坐标的折线</text>
+<text x="332.0" y="3689.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">深灰 #666 · 1 px · 虚线 画 4 空 3 · 排在后处理之后 · </text>
+<text x="332.0" y="3706.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画布原分辨率</text>
+<text x="732.0" y="3689.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同标准</text>
+<text x="1112.0" y="3689.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同标准（原分辨率，不受两色限制）</text>
+<rect x="24" y="3717" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3735.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">soft_edge · 整份的软边</text>
+<text x="332.0" y="3735.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">深灰 #666 · 1 像素线 · 被挡住不画</text>
+<text x="732.0" y="3735.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">线色压暗一半</text>
+<text x="1112.0" y="3735.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">建议：虚线（三维里的虚线渲染引擎还不会画）</text>
+<text x="24.0" y="3792.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.6 词表：UX 现在能说的全部</text>
+<text x="274.6" y="3792.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">读代码整理的；「现在走哪」是要收的起点</text>
+<rect x="24" y="3804" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="3824.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">族</text>
+<text x="162.0" y="3824.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">词</text>
+<text x="662.0" y="3824.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">几何从哪来</text>
+<text x="852.0" y="3824.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">现在走哪</text>
+<text x="1332.0" y="3824.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁开关</text>
+<rect x="24" y="3834" width="1512" height="63" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3852.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="162.0" y="3852.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选中 / Active / 悬停的面；选中 / Active 的边；选中 / Active 的点</text>
+<text x="662.0" y="3852.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">某几行</text>
+<text x="852.0" y="3852.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面、边 = 渲染引擎的标记槽（引擎里各有材质）；点 = 点的槽。颜色 = 选中的那</text>
+<text x="852.0" y="3869.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一套（文件写的 → 主题色预设 → 环境预设推荐的），本机的选中色盖在最上面</text>
+<text x="852.0" y="3886.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">，标了 keep 的不换</text>
+<text x="1332.0" y="3852.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">模式；叠加层</text>
+<rect x="24" y="3897" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3915.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="162.0" y="3915.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">外面变淡；刮擦将删；检查</text>
+<text x="662.0" y="3915.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整份 / 某几行</text>
+<text x="852.0" y="3915.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">渲染引擎的标记槽</text>
+<text x="1332.0" y="3915.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠加层</text>
+<rect x="24" y="3926" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3944.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选区</text>
+<text x="162.0" y="3944.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">选中的部件的外框；打开的组件的外框</text>
+<text x="662.0" y="3944.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自带坐标</text>
+<text x="852.0" y="3944.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何</text>
+<text x="1332.0" y="3944.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠加层</text>
+<rect x="24" y="3955" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编辑叠加层</text>
+<text x="162.0" y="3973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">编辑线；全部点；软边淡线</text>
+<text x="662.0" y="3973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整份</text>
+<text x="852.0" y="3973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一帧输入上各一格，另加「哪一层」「开没开」两格</text>
+<text x="1332.0" y="3973.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">模式；叠加层</text>
+<rect x="24" y="3984" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="4002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">被挡住的边</text>
+<text x="162.0" y="4002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">X 光</text>
+<text x="662.0" y="4002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">（是「被挡住时」那一格的开</text>
+<text x="662.0" y="4019.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">关）</text>
+<text x="852.0" y="4002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一帧输入上一个布尔，样子写死在渲染引擎里</text>
+<text x="1332.0" y="4002.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">X 光</text>
+<rect x="24" y="4030" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="4048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把手</text>
+<text x="162.0" y="4048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">变换的箭头、环、方块、中心、平面块（带哪根轴：X / Y / Z / 法向 / 等比 / 视</text>
+<text x="162.0" y="4065.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">线）；只有一种拖法的把手；指着的、拖着的</text>
+<text x="662.0" y="4048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自带坐标</text>
+<text x="852.0" y="4048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何</text>
+<text x="1332.0" y="4048.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠加层</text>
+<rect x="24" y="4076" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="4094.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">吸附和引导</text>
+<text x="162.0" y="4094.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">吸附点（端点、中点、在边上、在面上、交点、推断、网格、步长、参考线）；引导线</text>
+<text x="162.0" y="4111.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">；锁轴线；卷尺；量角器；刀线</text>
+<text x="662.0" y="4094.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自带坐标</text>
+<text x="852.0" y="4094.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何</text>
+<text x="1332.0" y="4094.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠加层</text>
+<rect x="24" y="4122" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="4140.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">预选和拾取</text>
+<text x="162.0" y="4140.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">预选；拾取高亮；将删</text>
+<text x="662.0" y="4140.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自带坐标</text>
+<text x="852.0" y="4140.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何（线、点、面各一行）</text>
+<text x="1332.0" y="4140.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠加层</text>
+<rect x="24" y="4151" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="4169.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">屏幕坐标</text>
+<text x="162.0" y="4169.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">框选、套索的圈</text>
+<text x="662.0" y="4169.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自带坐标（屏幕）</text>
+<text x="852.0" y="4169.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何</text>
+<text x="1332.0" y="4169.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠加层</text>
+<rect x="24" y="4180" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="4198.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">轴、字、网格</text>
+<text x="162.0" y="4198.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">原点的三根轴；「1 m」的字；地面网格</text>
+<text x="662.0" y="4198.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自带坐标 / 渲染引擎自己画</text>
+<text x="852.0" y="4198.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何；网格 = 一帧输入上单独一格，颜色在画风的环境里</text>
+<text x="1332.0" y="4198.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">叠加层</text>
+<text x="24.0" y="4242.0" font-size="12.5" fill="#6a1b9a" font-weight="normal" text-anchor="start">开关三个：模式（MODE_FACES 的一格，绘制模式关编辑叠加层和选区的面、边、点）、视图设置的「叠加层」（关 = 全部不画）、X 光。建议：哪个开关管哪几族写成一张表，合成只在一处。</text>
+<text x="24.0" y="4288.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.7 现在的程序和这一节不一样的地方</text>
+<text x="331.1" y="4288.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">照 2026-12-15 的代码；每条后面是接口工单里收它的那一刀</text>
+<text x="24.0" y="4319.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 标记槽：渲染引擎的契约里写着选中、Active、悬停、变淡、将删、检查（FaceSlot、LineSlot），每个槽在引擎里有自己的材质；加一种标记要改引擎（第 5、6 刀）。</text>
+<text x="24.0" y="4338.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 选中色：渲染引擎有一个专门的口 setAccent 收本机的选中色，自己定哪个槽用哪个颜色（第 3、5 刀）。</text>
+<text x="24.0" y="4357.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 选中的面换的是材质槽（涂 / 染 / 只亮边），不是叠加层（第 6 刀）。</text>
+<text x="24.0" y="4376.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 编辑叠加层：一帧的输入上四格（editOverlay、editLineLook、pointLook、softEdgeLook），引擎里照「是不是正在编辑的那一层」分路（第 4 刀）。</text>
+<text x="24.0" y="4395.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 选中的软边在像素画风里不亮；X 光下被挡住的那一半是灰色细线、不跟编辑线（第 5 刀）；编辑线走粗线还是 1 像素线跟着画风的线走（第 4 刀）。</text>
+<text x="24.0" y="4414.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 被挡住的边（hiddenEdges）是一帧的输入上的一个布尔，样子写死在渲染引擎里（第 5 刀）。</text>
+<text x="24.0" y="4433.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 坐标轴、网格没接「拿同一个点比」的判断（第 2 刀）。</text>
+<text x="24.0" y="4452.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 点的样子写在两张表里（aux.ts 的 POINT_LOOKS、points.ts 的 STANDARD），数是抄的；「预选」在线、点、面三张表里各有一行（第 3 刀）。</text>
+<text x="24.0" y="4471.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 黑白的画风里（1-bit、卡西欧、GB）把手和选中的面糊成一团黑，点和线同色看不见（第 8、9 刀）。</text>
+<text x="24.0" y="4490.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 守卫：查「UX 里不出现颜色值和 GL 量」的两条圈的是老程序的目录 src/editor，新程序里只有交互外围那一个文件有人查；查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，材质槽的名字明写不查（第 3、6 </text>
+<text x="38.0" y="4509.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">刀）。</text>
+<text x="24.0" y="4555.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">6.8 user 定了的和没定的</text>
+<text x="242.7" y="4555.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">原话在 ai-docs/20261215-look-ux-interface-workorder.md 第二节</text>
+<text x="24.0" y="4586.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 概念的接口，不是一个系统的接口；可以是画风管的一个小类。UX 说词和几何从哪来，画风是一个函数，谁和谁同色只在画风里，渲染引擎只认图元和 GL 量。</text>
+<text x="24.0" y="4605.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 把手的形状归画风：UX 说是哪个零件，圆锥还是方块画风答。</text>
+<text x="24.0" y="4624.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 选中的面只走叠加层一边（那几张面再画一遍、半透明，材质不用配合）；接口里没有「面的渲染」那一格。</text>
+<text x="24.0" y="4643.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 坐标轴、网格贴着面时算挡；把手照旧不被模型挡。</text>
+<text x="24.0" y="4662.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 对比度的检查只出建议、不拦；画风可以明写 sorry。</text>
+<text x="24.0" y="4681.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 没定：X 光开着时，被面挡住的坐标轴、网格要不要淡淡地画出来；hiddenEdges（被挡住的边）和 hiddenLines（人藏起来的边）重名，改不改、叫什么；外面变淡改成盖一层之后的样子。</text>
 </svg>

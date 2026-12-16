@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1560" height="3273" viewBox="0 0 1560 3273" font-family="system-ui, -apple-system, 'PingFang SC', 'Noto Sans CJK SC', sans-serif">
 <rect width="100%" height="100%" fill="#fafafa"/>
-<text x="24.0" y="34.0" font-size="22" fill="#111" font-weight="bold" text-anchor="start">三维 · 画风和 UX 之间的接口（提案，2026-12-15，等 user 审；工单名 user 定 =「画风和 UX 之间的接口」）</text>
+<text x="24.0" y="34.0" font-size="22" fill="#111" font-weight="bold" text-anchor="start">三维 · 画风和 UX 之间的接口（提案，2026-12-15；已经并进 golden《画风的定义》第六节，这一份留作经过、不再改）</text>
 <text x="24.0" y="74.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">UX = 把手（gizmos）、叠加层、选择、吸附和引导。目的：把画风的变动和 UX 隔开——UX 加一样东西不改渲染引擎，画风以后装进材质、管线、光照也不用管 UX。</text>
-<text x="24.0" y="92.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">绿 = user 说定了的；蓝 = Fable 建议、user 没回；红 = 等 user 定；棕 = 现在程序里的样子。批了之后并进 golden 的《画风的定义》。</text>
+<text x="24.0" y="92.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">绿 = user 说定了的；蓝 = Fable 建议、user 没回；红 = 等 user 定；棕 = 画这张图时程序里的样子。</text>
 <text x="24.0" y="134.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">一、三方各知道什么</text>
 <text x="191.0" y="134.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">概念的接口：只定两头交什么，不定谁来画</text>
 <rect x="24.0" y="146.0" width="492.0" height="184.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>

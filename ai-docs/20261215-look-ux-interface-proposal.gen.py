@@ -3,6 +3,7 @@
 # created 2026-12-15 by Claude Fable 5.2（user 12-15：「我想画风和UX（比如各种gizmos，叠加层，选择）之间收一个中心化的窄接口，需要在画风的定义svg上面写全」
 #   「现在我需要审查接口，是svg吗」）。
 # > as-of v0.23.195 / 2026-12-15。这是提案，不是现在的样子：user 批了之后并进 ai-docs/golden/画风的定义.gen.py，这一份留作经过。
+# 2026-12-15 并进了 ai-docs/golden/画风的定义.gen.py 第六节（接口工单第 1 刀，Claude Opus 5.5）：以后改那边，这一份留作经过、不再改。
 # 标色：绿 = user 说定了的；蓝 = Fable 建议、user 没回；红 = 等 user 定；棕 = 现在程序里的样子（读代码看到的）。
 # 画法照 ai-docs/golden/画风的定义.gen.py（那几个小函数是抄的）。
 import html, os
@@ -86,11 +87,11 @@ def bullets(y, lines, fill="#333"):
     return y
 
 y = 34
-text(PAD, y, "三维 · 画风和 UX 之间的接口（提案，2026-12-15，等 user 审；工单名 user 定 =「画风和 UX 之间的接口」）", 22, "#111", "bold")
+text(PAD, y, "三维 · 画风和 UX 之间的接口（提案，2026-12-15；已经并进 golden《画风的定义》第六节，这一份留作经过、不再改）", 22, "#111", "bold")
 y += 22
 for ln in [
     "UX = 把手（gizmos）、叠加层、选择、吸附和引导。目的：把画风的变动和 UX 隔开——UX 加一样东西不改渲染引擎，画风以后装进材质、管线、光照也不用管 UX。",
-    "绿 = user 说定了的；蓝 = Fable 建议、user 没回；红 = 等 user 定；棕 = 现在程序里的样子。批了之后并进 golden 的《画风的定义》。",
+    "绿 = user 说定了的；蓝 = Fable 建议、user 没回；红 = 等 user 定；棕 = 画这张图时程序里的样子。",
 ]:
     y += 18; text(PAD, y, ln, 12.5, GRAY)
 y += 26
