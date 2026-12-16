@@ -3,6 +3,8 @@
 // 2026-10-29 Opus 5.5（切刀第 2 步）：没有「叠加层那一遍」了——item 按 stage / resolution 挂到三层之一（主分辨率跟内容 / 主分辨率排在后处理之后 / 原分辨率），
 // 缺省 = 跟内容；主分辨率被下采样时（像素那条路），细于 2 格的线换成 1 像素的 GL 线（和模型的边同一条规矩：粗线三角带在小图里会断成虚线）。
 import * as THREE from "three";
+import { LINE_ORDER, lineVisibilityFragment, lineVisibilityThickVertex, useLineVisibility } from "./line-visibility.ts";
+import { plainLineMaterial } from "./contour-line-material.ts";
 import { LineSegments2 } from "../../../vendor/three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "../../../vendor/three/addons/lines/LineSegmentsGeometry.js";
 import type { OverlayLines } from "../../overlay/index.ts";
@@ -51,6 +53,8 @@ export class OverlayLinesDrawer {
   scaleMain(f: number): void { for (const e of this.objs.values()) if (e.pass !== "native" && e.obj.visible) { const b = this.baseWidth.get(e.obj.material); if (b !== undefined) e.obj.material.linewidth = b * f; } }
   /** 这一帧有没有画在这一层的线（没有就不画那一遍）。 */
   has(pass: AuxPass): boolean { for (const e of this.objs.values()) if (e.pass === pass && (e.obj.visible || e.hair?.visible)) return true; return false; }
+  /** 这一帧有没有画着的线。 */
+  any(): boolean { for (const e of this.objs.values()) if (e.obj.visible || e.hair?.visible) return true; return false; }
   /** 探针：这一帧画在这一层的 id。 */
   idsIn(pass: AuxPass): string[] { return [...this.objs].filter(([, e]) => e.pass === pass && (e.obj.visible || e.hair?.visible)).map(([id]) => id); }
   /** 探针：这个 id 的线这一帧画着没有 / 画着的那些的键。 */
@@ -65,6 +69,7 @@ export class OverlayLinesDrawer {
     const visible = it.depth === "visible";
     m = this.lineMat(it.widthPx === "edge" ? 1 : it.widthPx, { offset: visible, vertexColors: !!it.colors });
     this.depthOf(m, it);
+    if (it.depth !== "through") { m.vertexShader = lineVisibilityThickVertex(m.vertexShader); m.fragmentShader = lineVisibilityFragment(m.fragmentShader); useLineVisibility(m, it.depth === "hidden"); }
     if (it.widthPx === "edge") this.edgeWidthMats.push(m); else this.baseWidth.set(m, it.widthPx);
     this.mats.set(k, m);
     return m;
@@ -74,7 +79,7 @@ export class OverlayLinesDrawer {
     const k = `${it.depth}|${it.alpha ?? 1}|${it.colors ? "v" : it.color ?? "-"}|${it.depthWrite ?? "-"}`;   // 整组一色的按颜色分开（材质共用，颜色写在材质上）
     let m = this.hairMats.get(k);
     if (m) return m;
-    m = new THREE.LineBasicMaterial({ vertexColors: !!it.colors });
+    m = it.depth === "through" ? new THREE.LineBasicMaterial({ vertexColors: !!it.colors }) : plainLineMaterial({ vertexColors: !!it.colors, hidden: it.depth === "hidden" });
     this.depthOf(m, it);
     this.hairMats.set(k, m);
     return m;
@@ -102,7 +107,7 @@ export class OverlayLinesDrawer {
         this.objs.set(it.id, e);
       }
       e.pass = auxPassOf(it);
-      e.obj.renderOrder = it.layer ?? 0;
+      e.obj.renderOrder = Math.max(it.layer ?? 0, LINE_ORDER);   // 不和深度缓冲比 = 一定得画在面之后
       e.obj.layers.set(this.layers[e.pass]);
       if (sm) e.obj.material = mat;   // 共享材质每帧跟后端走
       const out = srgbOut && e.pass !== "native", gk = `${it.key}|${out ? "s" : "l"}`;
@@ -120,7 +125,7 @@ export class OverlayLinesDrawer {
           e.hair.geometry.dispose(); e.hair.geometry = g;
         }
         if (it.color !== undefined) setMatColor(e.hair.material, it.color, out); else if (!it.colors) e.hair.material.color.setHex(0xffffff);
-        e.hair.renderOrder = it.layer ?? 0; e.hair.layers.set(this.layers[e.pass]);
+        e.hair.renderOrder = Math.max(it.layer ?? 0, LINE_ORDER); e.hair.layers.set(this.layers[e.pass]);
         e.hair.visible = true; e.obj.visible = false;
       } else {
         if (it.color !== undefined) setMatColor(e.obj.material, it.color, out);

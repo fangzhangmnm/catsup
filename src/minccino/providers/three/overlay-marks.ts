@@ -3,6 +3,8 @@
 // 2026-10-29 Opus 5.5（切刀第 2 步）：item 按 stage / resolution 挂到三层之一（缺省 = 主分辨率跟内容），见 overlay-lines.ts。
 // 材质参数全从 item 自带的画法参数来（刀 a：引擎这边没有样式表）；参数变了才重建。created 2026-10-29 by Claude Fable 5.1
 import * as THREE from "three";
+import { plainLineMaterial } from "./contour-line-material.ts";
+import { LINE_ORDER } from "./line-visibility.ts";
 import type { MarkerGeom, OverlayMarker, OverlayPoints, OverlayTris } from "../../overlay/index.ts";
 import { type AuxLayers, type AuxPass, auxPassOf, setMatColor } from "./overlay-lines.ts";
 
@@ -38,6 +40,12 @@ function markerGeometry(geom: MarkerGeom): any {
 }
 const markerKey = (it: OverlayMarker): string => `${it.geom}|${it.depth}|${it.depthWrite ?? "-"}|${it.alpha ?? 1}|${it.doubleSide ? 1 : 0}`;
 const trisKey = (it: OverlayTris): string => `${it.color}|${it.depth}|${it.alpha ?? 1}|${it.doubleSide ? 1 : 0}`;
+/** 盖在面上的高亮（预选、拾取）：和它底下的面共面，露不露跟线用同一个判断（line-visibility.ts），一样深 = 高亮赢。颜色每帧由 setMatColor 写。 */
+function faceHighlightMaterial(alpha: number | undefined, doubleSide: boolean | undefined): any {
+  const m = plainLineMaterial();
+  m.depthWrite = false; m.side = doubleSide ? THREE.DoubleSide : THREE.FrontSide; m.transparent = alpha !== undefined && alpha < 1; m.opacity = alpha ?? 1;
+  return m;
+}
 function basicMaterial(color: number, depth: "visible" | "through", depthWrite: boolean | undefined, alpha: number | undefined, doubleSide: boolean | undefined): any {
   const transparent = alpha !== undefined && alpha < 1;
   return new THREE.MeshBasicMaterial({ color, depthTest: depth !== "through", depthWrite: depthWrite ?? false, transparent,   // 辅助几何缺省不写深度（契约）
@@ -54,6 +62,8 @@ export class OverlayMarksDrawer {
   constructor(private readonly scene: any, private readonly layers: AuxLayers) {}
   private *all(): Generator<[string, { obj: any; pass: AuxPass }]> { yield* this.points; yield* this.markers; yield* this.tris; }
   /** 这一帧有没有画在这一层的东西（没有就不画那一遍）。 */
+  /** 这一帧有没有盖在面上的高亮（要面的平面那张图）。 */
+  anyTris(): boolean { for (const e of this.tris.values()) if (e.obj.visible) return true; return false; }
   has(pass: AuxPass): boolean { for (const [, e] of this.all()) if (e.pass === pass && e.obj.visible) return true; return false; }
   /** 探针：这一帧画在这一层的 id。 */
   idsIn(pass: AuxPass): string[] { const out: string[] = []; for (const [id, e] of this.all()) if (e.pass === pass && e.obj.visible) out.push(id); return out; }
@@ -85,7 +95,7 @@ export class OverlayMarksDrawer {
           if (it.colors) g.setAttribute("color", new THREE.Float32BufferAttribute(it.colors as number[], 3));
           e.obj.geometry.dispose(); e.obj.geometry = g;
         }
-        e.obj.renderOrder = it.layer ?? 0;
+        e.obj.renderOrder = Math.max(it.layer ?? 0, LINE_ORDER);   // 不和深度缓冲比 = 画在面之后
         e.pass = auxPassOf(it); e.obj.layers.set(this.layers[e.pass]);
         e.obj.material.uniforms.uSize.value = Math.max(1, it.sizePx * dpr / (e.pass === "native" ? 1 : mainScale));   // 主分辨率的点在小图里按小图像素
         e.obj.visible = true;
@@ -116,7 +126,7 @@ export class OverlayMarksDrawer {
         let e = this.tris.get(it.id);
         if (!e || e.mat !== mk) {
           if (e) { this.scene.remove(e.obj); e.obj.geometry.dispose(); e.obj.material.dispose(); }
-          const obj = new THREE.Mesh(new THREE.BufferGeometry(), basicMaterial(it.color, it.depth, undefined, it.alpha, it.doubleSide));
+          const obj = new THREE.Mesh(new THREE.BufferGeometry(), it.depth === "through" ? basicMaterial(it.color, it.depth, undefined, it.alpha, it.doubleSide) : faceHighlightMaterial(it.alpha, it.doubleSide));
           obj.frustumCulled = false; obj.visible = false;
           this.scene.add(obj);
           e = { obj, key: "\u0000", mat: mk, pass: "main" }; this.tris.set(it.id, e);

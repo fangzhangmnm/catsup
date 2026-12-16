@@ -9,6 +9,7 @@
 //   硬边是哪几条、对面那张面朝哪、这里有多厚 = bevel-edges.ts 照几何交的拓扑事实算（只在画风开着倒角时算），倒多宽 = 画风的 bevel × 多厚。几何不知道画风，这个 shader 不知道网格。
 //   画（显示贴图）在这里是一层漆：盖在这种表面自己的底色上（照模型 = 面的颜色，覆盖 = 材料本色），画到的地方不是金属。
 import * as THREE from "three";
+import { trueFaceDepth } from "./line-visibility.ts";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { EnvSky } from "./env-sky.ts";
 import type { PbrShade, SurfaceLayer } from "../../recipe/index.ts";
@@ -186,7 +187,7 @@ export class PbrMaterials {
   private readonly mats = new Map<string, any>();
   readonly ground: any;
   /** faceBase = 面的底色那一段的 uniform（和线稿、纸共用同一组对象：图由 Renderer3.bindMap 每画一个槽之前换）。 */
-  constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly env: EnvSky, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
+  constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly env: EnvSky, private readonly depthFace: number, private readonly depthOther: number) {
     const gm = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.light, ...this.aoGround, ...ao, ...env.uniforms } });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gm);
     this.ground.onBeforeRender = (_r: any, _s: any, cam: any) => { this.groundU.uInvVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); };   // 逆矩阵在画的那一刻按当时的相机算：走屏幕那条路时小图那一遍相机带着视口偏移（toLow），在这之前算的会按整块画布铺、地平线对不上（2026-12-15 修）
@@ -198,11 +199,11 @@ export class PbrMaterials {
     let m = this.mats.get(key);
     if (!m) {
       const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1;
-      m = new THREE.ShaderMaterial({
+      m = trueFaceDepth(new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: FACE_VS, fragmentShader: faceFs(layers), defines, uniforms: { ...this.light, ...this.mat, ...this.aoModel, ...this.ao, ...this.env.uniforms, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: this.depthSlope, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
-      });
+        polygonOffsetUnits: active ? this.depthFace : this.depthOther,
+      }));
       this.mats.set(key, m);
     }
     return m;

@@ -4,6 +4,7 @@
 // 表面照模型的颜色时画盖在上面，绘制工单第 34 刀）。地面 = 一遍全屏：像素射线打到 z = 0 平面（CatsUp 的地面），地上的多重阴影 = 同一份遮蔽、半径放长。
 // created 2026-10-29 by Claude Opus 5.5
 import * as THREE from "three";
+import { trueFaceDepth } from "./line-visibility.ts";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { FlatShade } from "../../recipe/index.ts";
 import { FACE_BASE_GLSL, type FaceBaseUniforms } from "./face-base.ts";
@@ -111,7 +112,7 @@ export class PaperMaterials {
   readonly ground: any;
   private readonly groundU: { uInvVP: { value: any }; uBg: { value: any }; uGround: { value: any }; uGroundOn: { value: number }; uLine: { value: any }; uFade: { value: any }; uGrid: { value: number }; uGridR: { value: number }; uGlowPass: { value: boolean }; uSkyOn: { value: boolean }; uSky: { value: any } };
   /** @param faceBase 面的底色那一段的 uniform（和线稿、全量共用同一组对象） */
-  constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number) {
+  constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly depthFace: number, private readonly depthOther: number) {
     this.groundU = { uInvVP: { value: new THREE.Matrix4() }, uBg: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uGroundOn: { value: 1 }, uLine: { value: new THREE.Vector3() }, uFade: { value: new THREE.Vector3() }, uGrid: { value: 0 }, uGridR: { value: 1 }, uGlowPass: { value: false }, uSkyOn: { value: false }, uSky: { value: null } };
     const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.aoGround, ...ao } });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
@@ -123,12 +124,12 @@ export class PaperMaterials {
     const key = `${side}|${active ? 1 : 0}|${single ? 1 : 0}`;
     let m = this.mats.get(key);
     if (!m) {
-      m = new THREE.ShaderMaterial({
+      m = trueFaceDepth(new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: PAPER_VS, fragmentShader: PAPER_FS, defines: single ? { SINGLE: 1 } : {},
         uniforms: { ...this.shade, ...this.aoModel, ...this.ao, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: this.depthSlope, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
-      });
+        polygonOffsetUnits: active ? this.depthFace : this.depthOther,
+      }));
       this.mats.set(key, m);
     }
     return m;

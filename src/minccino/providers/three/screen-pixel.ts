@@ -26,12 +26,11 @@ const OUTLINE_FS = /* glsl */`
   uniform vec3 uDark, uLight;
   uniform int uLevels, uBits; uniform float uCurve;   // uCurve = 色阶量化曲线（量化之前对亮度做的伽马；1 = 不动）
   uniform int uWidth;
-  // 结构线（绘制工单第 53 刀）：uNormal = 法线小图（视空间、朝镜头那面，xyz × 0.5 + 0.5；a = 1 有面、0 没面）；uStructure = 法线断开处也描（平滑工单第 6 刀：法线只在 evaluated sharp_edge 上断开，这里不判角度；CREASE_EPS 只滤掉浮点误差）
-  uniform sampler2D uNormal;
+  // 结构线：uLines = 线稿那一套边画在哪几格（render3 的 renderStructure 照几何画的 1 像素线，露不露 = line-visibility.ts）。
+  // 2026-12-15 之前是看法线小图的跳变猜哪里是硬边：平滑过的圆柱侧面法线一格一格地变，零散地猜错成黑点。哪些边是硬的几何本来就知道，不从图上猜。
+  uniform sampler2D uLines;
   uniform bool uStructure;
-  #define CREASE_EPS 0.002
   #define SLOPE_TOL 3.0
-  #define NORMAL_SLOPE_TOL 2.0
   layout(location = 0) out vec4 oColor;   // three r185 的 GLSL3 不再替你定义 gl_FragColor，自己声明输出
   // 量化（颜色轴）：亮度按「暗 → 亮」这一段归一，落到 uLevels 档上（0 = 不分档），每档 = 暗和亮之间的一个颜色；uDither = 档与档之间用 4×4 Bayer 过渡，不开 = 按最近的一档硬切。
   // uBits > 0 = 最后每通道收到这么多位（开着抖动时也照 Bayer 过渡）。函数名照旧叫 dither（描边那一遍的末尾都经过它）。
@@ -54,20 +53,6 @@ const OUTLINE_FS = /* glsl */`
   bool inkAt(ivec2 q) { return texelFetch(uCol, q, 0).a < 0.25 && texelFetch(uDepth, q, 0).r < 1.0; }
   vec4 colAt(ivec2 q, float dq) { return dq < 1.0 || uBgTex ? texelFetch(uCol, q, 0) : vec4(uBg, 1.0); }
   const ivec2 K[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-  // 法线跳变：p 和往 k 走第 s 格的邻格都有面，法线断开（差过 CREASE_EPS）、又比两侧各自往外一格的变化大 NORMAL_SLOPE_TOL 倍（光滑的曲面一格一格地变 = 不描；明暗断开 = 一下子跳）。
-  // 只看 +x、+y 两个方向 = 一条跳变只描一侧、1 格宽（两侧同样远，没有近的那侧可挑）。
-  bool creaseAt(ivec2 p, ivec2 k, int s, ivec2 hi) {
-    if (k.x + k.y < 0) return false;
-    ivec2 q = clamp(p + k * s, ivec2(0), hi);
-    vec4 a = texelFetch(uNormal, p, 0), b = texelFetch(uNormal, q, 0);
-    if (a.a < 0.5 || b.a < 0.5) return false;
-    vec3 na = a.xyz * 2.0 - 1.0, nb = b.xyz * 2.0 - 1.0;
-    float j = distance(na, nb);
-    if (j < CREASE_EPS) return false;
-    vec4 a0 = texelFetch(uNormal, clamp(p - k, ivec2(0), hi), 0), b1 = texelFetch(uNormal, clamp(q + k, ivec2(0), hi), 0);
-    float g = max(a0.a > 0.5 ? distance(na, a0.xyz * 2.0 - 1.0) : 0.0, b1.a > 0.5 ? distance(nb, b1.xyz * 2.0 - 1.0) : 0.0);
-    return j > NORMAL_SLOPE_TOL * g;
-  }
   // p（深度 d）往 k 方向第 s 格：该不该描。outside：描背景那侧（p 是背景 / 远的、邻格是物体 / 近的）；inside：描物体那侧——和线稿同一格
   bool hitAt(ivec2 p, float d, ivec2 k, int s, ivec2 hi) {
     ivec2 q = clamp(p + k * s, ivec2(0), hi);
@@ -87,17 +72,23 @@ const OUTLINE_FS = /* glsl */`
         hit = uInside ? (wq * 1.04 < w && pred - wq > tol) : (wq > w * 1.04 && wq - pred > tol);
       }
     }
-    if (!hit && uStructure && d < 1.0) hit = creaseAt(p, k, s, hi);
     return hit;
   }
-  bool lineAt(ivec2 q, ivec2 hi) { float dq = texelFetch(uDepth, q, 0).r; for (int i = 0; i < 4; i++) if (hitAt(q, dq, K[i], 1, hi)) return true; return false; }
+  bool depthLineAt(ivec2 q, ivec2 hi) { float dq = texelFetch(uDepth, q, 0).r; for (int i = 0; i < 4; i++) if (hitAt(q, dq, K[i], 1, hi)) return true; return false; }
+  // 照几何画的那条线：自己或者紧挨着的一格已经照深度描了 = 同一条边，不描第二遍
+  bool structureAt(ivec2 q, ivec2 hi) {
+    if (!uStructure || texelFetch(uDepth, q, 0).r >= 1.0 || texelFetch(uLines, q, 0).r < 0.5) return false;
+    for (int i = 0; i < 4; i++) if (depthLineAt(clamp(q + K[i], ivec2(0), hi), hi)) return false;
+    return true;
+  }
+  bool lineAt(ivec2 q, ivec2 hi) { return depthLineAt(q, hi) || structureAt(q, hi); }
   void main() {
     ivec2 p = ivec2(gl_FragCoord.xy), hi = textureSize(uDepth, 0) - 1;
     float d = texelFetch(uDepth, p, 0).r;
     gl_FragDepth = d;   // 深度跟着写进描边后的那张（排在描边之后的辅助几何要被模型挡）
     vec4 c = colAt(p, d);   // uBgTex：小图已先清成背景色（网格跟内容进小图时，背景上有网格）
     if (!uOn) { oColor = dither(c, p); return; }
-    bool line = false; vec3 nb = c.rgb;
+    bool line = structureAt(p, hi); vec3 nb = c.rgb;
     for (int s = 1; s <= 2; s++) {
       if (s > uWidth || line) break;
       for (int i = 0; i < 4; i++) if (!line && hitAt(p, d, K[i], s, hi)) { line = true; nb = uInside ? c.rgb : texelFetch(uCol, clamp(p + K[i] * s, ivec2(0), hi), 0).rgb; }   // inside：线色跟自己这一格（物体）走
@@ -300,12 +291,6 @@ const GHOST_FS = /* glsl */`
 export const FILL_SHELL_PX = 4;
 
 /** 法线小图的材质：视空间的法线，翻到朝镜头那面（存的法线朝向不定，见 editor/profile-edges.ts 头），写成 xyz × 0.5 + 0.5、a = 1。 */
-const NORMAL_VS = /* glsl */`
-  varying vec3 vN; varying vec3 vP; varying float vPersp;
-  void main() { vN = normalMatrix * normal; vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = mv.xyz; vPersp = projectionMatrix[2][3] == -1.0 ? 1.0 : 0.0; gl_Position = projectionMatrix * mv; }`;
-const NORMAL_FS = /* glsl */`
-  varying vec3 vN; varying vec3 vP; varying float vPersp;
-  void main() { vec3 n = normalize(vN); vec3 v = vPersp > 0.5 ? normalize(-vP) : vec3(0.0, 0.0, 1.0); if (dot(n, v) < 0.0) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, 1.0); }`;
 const srgbVec = (hex: number): any => new THREE.Vector3(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
 
 /** 小图（颜色 + 深度贴图）+ 描边后的小图 + 两遍全屏。尺寸变了才重建。 */
@@ -329,7 +314,7 @@ export class PixelScreen {
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.outlineMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: OUTLINE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCurve: { value: 1 }, uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uNormal: { value: null }, uStructure: { value: false } },
+      uniforms: { uCurve: { value: 1 }, uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uLines: { value: null }, uStructure: { value: false } },
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
@@ -367,16 +352,14 @@ export class PixelScreen {
     this.ox = fixed || framed ? Math.floor((W - w * k) / 2) : 0; this.oy = fixed || framed ? Math.floor((H - h * this.ky) / 2) : 0;
     return this.low;
   }
-  private normals: any = null;
-  /** 法线小图的材质（场景的 overrideMaterial；只画面，render3 那边把别的藏起来）。 */
-  readonly normalMat: any = new THREE.ShaderMaterial({ vertexShader: NORMAL_VS, fragmentShader: NORMAL_FS, side: THREE.DoubleSide });
-  /** 法线小图（和小图一样大；描边要结构线时才建、才画）。 */
-  normalTarget(): any {
-    if (!this.normals || this.normals.width !== this.w || this.normals.height !== this.h) {
-      this.normals?.dispose();
-      this.normals = new THREE.WebGLRenderTarget(this.w, this.h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true });
+  private lines: any = null;
+  /** 结构线的小图（和小图一样大，深度 = 小图那一张；描边要结构线时才建、才画）。 */
+  structureTarget(): any {
+    if (!this.lines || this.lines.width !== this.w || this.lines.height !== this.h || this.lines.depthTexture !== this.low.depthTexture) {
+      this.lines?.dispose();
+      this.lines = new THREE.WebGLRenderTarget(this.w, this.h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, depthTexture: this.low.depthTexture });
     }
-    return this.normals;
+    return this.lines;
   }
   /** 描边后的那张小图（辉光合成也写进它）。 */
   get postTarget(): any { return this.post; }
@@ -391,7 +374,7 @@ export class PixelScreen {
     u.uCol.value = this.low.texture; u.uDepth.value = this.low.depthTexture;
     u.uBg.value.copy(srgbVec(o.background)); u.uOn.value = !!pl;
     if (pl) { u.uLineCol.value.copy(srgbVec(pl.color)); u.uLineTint.value = pl.tint; u.uLineMul.value = pl.shade; u.uDarkSide.value = pl.darkSide; u.uInner.value = pl.inner; u.uWidth.value = pl.width; u.uInside.value = pl.side === "inside"; }
-    u.uStructure.value = !!pl?.structure && !!this.normals;  u.uNormal.value = this.normals?.texture ?? null;
+    u.uStructure.value = !!pl?.structure && !!this.lines; u.uLines.value = this.lines?.texture ?? null;
     u.uNear.value = o.near; u.uFar.value = o.far; u.uOrtho.value = o.ortho;
     this.quad.material = this.outlineMat;
     renderer.setRenderTarget(this.post); renderer.render(this.quadScene, this.quadCam);
@@ -435,5 +418,5 @@ export class PixelScreen {
   bytes(): number { return this.low ? this.w * this.h * (4 + 4 + 4 + 4 + (this.hist ? 8 : 0)) : 0; }
   /** 只放显存（两张小图）；材质留着，下次 prepare 重建（常驻表 residency.ts 调）。 */
   release(): void { this.low?.dispose(); this.post?.dispose(); this.low = this.post = null; this.w = this.h = 0; this.dropHistory(); }
-  dispose(): void { this.low?.dispose(); this.post?.dispose(); this.normals?.dispose(); this.normals = null; this.normalMat.dispose(); this.low = this.post = null; this.dropHistory(); this.outlineMat.dispose(); this.upscaleMat.dispose(); this.ghostMat.dispose(); this.quad.geometry.dispose(); }
+  dispose(): void { this.low?.dispose(); this.post?.dispose(); this.lines?.dispose(); this.lines = null; this.low = this.post = null; this.dropHistory(); this.outlineMat.dispose(); this.upscaleMat.dispose(); this.ghostMat.dispose(); this.quad.geometry.dispose(); }
 }

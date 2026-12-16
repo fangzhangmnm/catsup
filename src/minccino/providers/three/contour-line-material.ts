@@ -6,6 +6,7 @@
 // · 顶点 = 自己的源：begin / project / 颜色 / 雾同 basic；多读四个属性 aOther（这条边另一头）/ aW1 / aW2（两张面从边往面里走的方向）/ aFlag（面数，≥ 10 = 只在外轮廓画）。
 // · 两个端点各算一次，视线基准取线段中点 → 两头判得一模一样（不然一头收掉一头不收 = 拉出一条怪线）。收掉 = 两头都挪到裁剪体外。
 // · 原来对 LineBasicMaterial 的读写照旧：.color 落到 diffuse、.opacity 落到 opacity（标记换色、像素描边那遍的墨线记号、Tron 每帧换色）。
+// · 2026-12-15 起只在 VR 里（和画不了浮点贴图的显卡上）：平时露不露由片元判（line-visibility.ts），线不挪。
 // · 每条线沿视线往镜头挪一点（2026-10-30；user 截图 1-bit 圆锥「还是有一点点断边」）：原生线没有 polygonOffset，只靠面往后推（units 6 + 按坡度 × 1）赢面；
 //   光栅化出来的线像素离真线能有半格多，贴着的面在这些格子里只要比线近就把线挡掉。两处栽了：① 外轮廓上贴着的面几乎侧对镜头（坡度极大）→ 轮廓断成一截一截；
 //   ② 线躺在一张面里（圆锥底圈和地面同一平面）→ 坡度那一项刚好不够，零星缺一格。面往后多推（factor 2）也能接上，但会把相邻两张面推出深度台阶、
@@ -14,6 +15,7 @@
 //   沿视线挪 = 屏幕上一个像素不动。uPx = 一个像素在 NDC 里多高（2 / 目标高度），画之前按当前渲染目标填（onBeforeRender；小图那遍就是小图的高度）。
 import * as THREE from "three";
 import type { Recipe } from "../../recipe/index.ts";
+import { lineVisibilityFragment, useLineVisibility } from "./line-visibility.ts";
 
 export const CONTOUR_LINE_VERTEX = /* glsl */ `
 #include <common>
@@ -24,6 +26,8 @@ attribute vec3 aW1;
 attribute vec3 aW2;
 attribute float aFlag;
 uniform float uPx;
+uniform float uVisOn;      // 1 = 露不露由片元拿同一个点去比（line-visibility.ts），线画在真的深度上；0 = 画不了那张图（VR），照下面的 pull 往镜头挪
+varying highp vec4 vTrue;
 // 画哪些边（绘制工单第 53 刀；= profile-line-shader 的 uEdges、profile-edges.ts lineKind 的 edges）：0 = 轮廓 + 结构线；1 = 只画轮廓；2 = 线框（软边也画）
 uniform float uEdges;
 #define PULL_FLOOR_PX 2.0
@@ -67,9 +71,10 @@ void main() {
 			float pxView = uPx * ( persp ? - csA.z : 1.0 ) / projectionMatrix[ 1 ][ 1 ];
 			vec3 e = normalize( csB.xyz - csA.xyz );
 			float pull = min( max( max( tiltPerPx( wA, e, r, pxView ), tiltPerPx( wB, e, r, pxView ) ), PULL_FLOOR_PX * pxView ), 0.02 * dist );
-			gl_Position = projectionMatrix * vec4( csA.xyz - r * pull, 1.0 );
+			gl_Position = projectionMatrix * vec4( csA.xyz - r * ( uVisOn > 0.5 ? 0.0 : pull ), 1.0 );
 		}
 	}
+	vTrue = gl_Position;
 }
 `;
 
@@ -77,6 +82,7 @@ void main() {
 export const LINE_EDGES_GPU: Readonly<Record<Recipe["material"]["lineEdges"], number>> = { silhouette_structure: 0, silhouette: 1, wireframe: 2 };
 /** edges = 画哪些边的 uniform（{ value: 0 | 1 | 2 }）；几份材质共用一个对象 = 一处改、都跟着。不给 = 自己一份 0（轮廓 + 结构线）。 */
 export interface ContourLineOpts { edges?: { value: number }; vertexColors?: boolean; color?: number; transparent?: boolean; opacity?: number; depthWrite?: boolean; depthFunc?: number }
+const LINE_FRAGMENT = lineVisibilityFragment(THREE.ShaderLib.basic.fragmentShader);
 /** LineBasicMaterial 的替身（同参数）：画池里的 1 像素线都用它。 */
 export function contourLineMaterial(o: ContourLineOpts = {}): any {
   const uniforms = THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms);
@@ -85,11 +91,34 @@ export function contourLineMaterial(o: ContourLineOpts = {}): any {
   uniforms.uPx = { value: 2 / 1080 };
   uniforms.uEdges = o.edges ?? { value: 0 };
   const m = new THREE.ShaderMaterial({
-    uniforms, vertexShader: CONTOUR_LINE_VERTEX, fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+    uniforms, vertexShader: CONTOUR_LINE_VERTEX, fragmentShader: LINE_FRAGMENT,
     vertexColors: !!o.vertexColors, transparent: !!o.transparent, depthWrite: o.depthWrite ?? true, depthFunc: o.depthFunc ?? THREE.LessEqualDepth, fog: true,
   });
   m.onBeforeRender = (renderer: any): void => { const t = renderer.getRenderTarget(); uniforms.uPx.value = 2 / Math.max(1, t ? t.height : renderer.getContext().drawingBufferHeight); };
+  useLineVisibility(m, o.depthFunc === THREE.GreaterDepth);
   Object.defineProperty(m, "color", { get: () => uniforms.diffuse.value, configurable: true });
   Object.defineProperty(m, "opacity", { get: () => uniforms.opacity.value, set: (v: number) => { uniforms.opacity.value = v; }, configurable: true });
   return m;
 }
+/** 叠加层的 1 像素线（没有轮廓属性）：照 basic 画，露不露同一个判断。 */
+export function plainLineMaterial(o: { vertexColors?: boolean; hidden?: boolean } = {}): any {
+  const uniforms = THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms);
+  const m = new THREE.ShaderMaterial({ uniforms, vertexShader: PLAIN_VERTEX, fragmentShader: LINE_FRAGMENT, vertexColors: !!o.vertexColors, depthFunc: o.hidden ? THREE.GreaterDepth : THREE.LessEqualDepth, fog: true });
+  useLineVisibility(m, !!o.hidden);
+  Object.defineProperty(m, "color", { get: () => uniforms.diffuse.value, configurable: true });
+  Object.defineProperty(m, "opacity", { get: () => uniforms.opacity.value, set: (v: number) => { uniforms.opacity.value = v; }, configurable: true });
+  return m;
+}
+const PLAIN_VERTEX = /* glsl */ `
+#include <common>
+#include <color_pars_vertex>
+#include <fog_pars_vertex>
+varying highp vec4 vTrue;
+void main() {
+	#include <color_vertex>
+	#include <begin_vertex>
+	#include <project_vertex>
+	#include <fog_vertex>
+	vTrue = gl_Position;
+}
+`;

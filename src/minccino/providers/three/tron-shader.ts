@@ -10,6 +10,7 @@
 // edited 2026-12-10 by Claude Opus 5.5（画风工单第 2 刀）：面和线分开——面 = 光照轴的「轮廓光」（TronFace，轮廓光有自己的颜色 uRimColor），线 = 线轴的「发光的线」（GlowLine）；
 //   两样各自可有可无，任何一样都能和别的画风配。
 import * as THREE from "three";
+import { lineVisibilityFragment, lineVisibilityThickVertex, trueFaceDepth, useLineVisibility } from "./line-visibility.ts";
 import { LineMaterial } from "../../../vendor/three/addons/lines/LineMaterial.js";
 import { PROFILE_LINE_VERTEX } from "./profile-line-shader.ts";
 import { contourLineMaterial } from "./contour-line-material.ts";
@@ -61,6 +62,7 @@ const TRON_FS = /* glsl */`
 
 const hex3 = (h: number): any => new THREE.Vector3(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255);
 
+const thickVisibility = (m: any, hidden = false): void => { m.vertexShader = lineVisibilityThickVertex(PROFILE_LINE_VERTEX); m.fragmentShader = lineVisibilityFragment(m.fragmentShader); useLineVisibility(m, hidden); };
 export class TronMaterials {
   private readonly u = { uRimColor: { value: new THREE.Vector3() }, uFace: { value: new THREE.Vector3() }, uBack: { value: new THREE.Vector3() }, uSel: { value: new THREE.Vector3() }, uShade: { value: 0.5 }, uRim: { value: 0 }, uRimPow: { value: 3 }, uGlowPass: { value: false } };
   private readonly faces = new Map<string, any>();
@@ -68,12 +70,12 @@ export class TronMaterials {
   readonly lineThick: any; readonly linePixel: any; readonly hiddenThick: any; readonly hiddenPixel: any;
   private hidden = 0.12;
   /** edges = 画风的线画哪些边（render3 的 lineEdges，几份画风的线材质共用；绘制工单第 53 刀）。 */
-  constructor(private readonly depthFace: number, private readonly depthOther: number, private readonly depthSlope: number, edges: { value: number } = { value: 0 }) {
+  constructor(private readonly depthFace: number, private readonly depthOther: number, edges: { value: number } = { value: 0 }) {
     this.lineThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
-    this.lineThick.vertexShader = PROFILE_LINE_VERTEX; this.lineThick.uniforms.profileAdd = this.profileAdd; this.lineThick.uniforms.uEdges = edges;   // 轮廓加粗照 SU 轮廓线那套（按实例判剪影）
+    thickVisibility(this.lineThick); this.lineThick.uniforms.profileAdd = this.profileAdd; this.lineThick.uniforms.uEdges = edges;   // 轮廓加粗照 SU 轮廓线那套（按实例判剪影）
     this.linePixel = contourLineMaterial({ color: 0xffffff, edges });   // 软边只在外轮廓时画（I12）
     this.hiddenThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false, transparent: true, opacity: 0.12, depthWrite: false, depthFunc: THREE.GreaterDepth });
-    this.hiddenThick.vertexShader = PROFILE_LINE_VERTEX; this.hiddenThick.uniforms.profileAdd = { value: 0 }; this.hiddenThick.uniforms.uEdges = edges;   // 软边只在外轮廓时画（I12）；隐线不加粗
+    thickVisibility(this.hiddenThick, true); this.hiddenThick.uniforms.profileAdd = { value: 0 }; this.hiddenThick.uniforms.uEdges = edges;   // 软边只在外轮廓时画（I12）；隐线不加粗
     this.hiddenPixel = contourLineMaterial({ edges, color: 0xffffff, transparent: true, opacity: 0.12, depthWrite: false, depthFunc: THREE.GreaterDepth });
   }
   /** 面材质：side / 深度偏移按槽；single = 贴图网格（只有 aColor）；sel = 选中 / 悬停的那份（认领色）。 */
@@ -82,11 +84,11 @@ export class TronMaterials {
     let m = this.faces.get(key);
     if (!m) {
       const defines: Record<string, number> = {}; if (single) defines.SINGLE = 1; if (sel) defines.SEL = 1;
-      m = new THREE.ShaderMaterial({
+      m = trueFaceDepth(new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: TRON_VS, fragmentShader: TRON_FS, defines, uniforms: { ...this.u },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
-        polygonOffset: true, polygonOffsetFactor: this.depthSlope, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
-      });
+        polygonOffsetUnits: active ? this.depthFace : this.depthOther,
+      }));
       this.faces.set(key, m);
     }
     return m;
