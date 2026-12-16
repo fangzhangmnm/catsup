@@ -203,12 +203,6 @@ export declare class Renderer3 implements RenderProvider {
     private pixelSkyDensity;
     /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
     private styledK;
-    private autoBuf;
-    private curveSuggestion;
-    quantCurveSuggestion(): number | null;
-    /** 色阶量化曲线「自动」：读回这一帧的小图（量化之前的），亮度照量化那一步一样按暗色 → 亮色归一；两档 = 大津法挑阈值，多档 = 中位数；
-     *  只统计不是背景色的像素；交回让它落到 0.5 的伽马（log 0.5 / log t），夹在 0.2–5。小图很小（最大几百 × 几百），读回只在开着「自动」的画风、画面要重画时做一次。 */
-    private autoCurve;
     /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
     private shellFrame;
     /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；

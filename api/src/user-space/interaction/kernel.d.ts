@@ -22,14 +22,6 @@ export interface InteractionKernel {
 /** 文档的口：app 壳里文档的生命周期交给交互内核的三样（上岸表第 132 件）。 */
 /** 这一页上的浮窗的口（2026-12-03；参考小窗）：窗不归交互管，住 app 壳，比这个内核活得长。这里只把它们算成 display.windows 那一栏、把点的那一下原样交回 act；
  *  窗里面是什么、开了做什么这里不知道。 */
-/** 画风画出来的统计（2026-12-14，user：「最好能显示当前屏幕统计的推荐值？」）：现在只有色阶量化曲线的推荐值；cursor 的 take() = 上次取过以后变过没有。 */
-export interface LookStatsPort {
-    suggestedCurve(): number | null;
-    cursor(): {
-        take(): boolean;
-        close(): void;
-    };
-}
 export interface PageWindowsPort {
     /** 每扇窗一项（id 交回 act；state "on" = 开着）。 */
     items(): readonly InteractionActionItem[];
@@ -142,8 +134,6 @@ export interface InteractionKernelDeps {
     readonly pageMenu?: PageMenuPort;
     /** 开着的菜单（点外面关）。不给 = 只有这里自己弹出的那一份（按下一律算在它外面）。 */
     readonly menus?: OpenMenusPort;
-    /** 画风画出来的统计（视图设置显示色阶量化曲线的推荐值）；不给 = 不显示。 */
-    readonly lookStats?: LookStatsPort;
     /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: ColorNaming;
 }

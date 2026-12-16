@@ -52,7 +52,6 @@ export interface InteractionParts {
     /** 这一页上的浮窗的口（参考小窗）。不给 = 没有。 */
     readonly windows?: InteractionKernelDeps["windows"];
     readonly pageMenu?: InteractionKernelDeps["pageMenu"];
-    readonly lookStats?: InteractionKernelDeps["lookStats"];
     /** 给颜色起名（按颜色拆图层）。不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: InteractionKernelDeps["colorNaming"];
     /** 开着的菜单的名册（点外面关；输入模块施工单第 17 刀）。不给 = 没有。 */

@@ -113,8 +113,6 @@ export interface RenderProvider extends HeldSource {
     lookGaps(): readonly string[];
     /** 画完一帧之后还要接着画多少秒画面才停下来（屏幕轴的残影淡完；没有 = 0）。引擎不自己循环：画面变过之后，叫的人照这个数接着叫 render。 */
     settleSeconds(): number;
-    /** 色阶量化曲线：上一帧照画面统计出来的推荐值（让画出来的东西落到正中间的伽马；不量化、还没画 = null）。「自动」用的就是它。 */
-    quantCurveSuggestion(): number | null;
     readonly xr: XRFacade;
     setXRQuality(q: {
         foveation?: number;

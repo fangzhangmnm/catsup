@@ -7,6 +7,7 @@ export declare class PaperMaterials {
     private readonly faceBase;
     private readonly depthFace;
     private readonly depthOther;
+    private readonly palU;
     private readonly shade;
     private readonly aoModel;
     private readonly aoGround;

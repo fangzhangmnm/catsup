@@ -1,4 +1,4 @@
-import type { LookCell, LookCutout, LookGlow, LookPanel, LookPixel, LookShell } from "./render-engine.ts";
+import type { LookCell, LookCutout, LookGlow, LookPalette, LookPanel, LookPixel, LookShell } from "./render-engine.ts";
 /** 壳在设备表和文件里的样子：圆角、屏上盖着的几块可以不写 = 方的、什么都不盖（look 子模块 2.9.0 加的这两格；2.8.0 以前存的壳都是方的、没有盖着的，所以不写读成那个样子，resolveLook 明写进引擎收的值）。 */
 export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & {
     readonly corner?: number;
@@ -10,8 +10,8 @@ export interface DeviceFill {
         readonly levels: number | null;
         readonly bits_per_channel: number | null;
     };
-    /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」写了）。 */
-    readonly palette?: readonly string[] | null;
+    /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」「PICO-8」写了）。带影子表（第 85 件）：每个颜色的影子是第几个颜色；几档灰（tones.levels）不用写，引擎往暗走一档。 */
+    readonly palette?: LookPalette | null;
     readonly pixel: LookPixel;
     readonly panel: LookPanel;
     readonly cell: LookCell;

@@ -21,6 +21,7 @@ export declare class PixelScreen {
     k: number;
     /** 竖着一格几个设备像素（像素不是方的时候和 k 不一样；方的 = k）。 */
     ky: number;
+    private readonly palU;
     constructor();
     /** 小图左下角在画布上的位置（设备像素，GL 的坐标：左下原点）：铺满 = (0, 0)；固定屏 = 居中。fixed = 这一帧是固定屏（外面有塑料壳）。 */
     ox: number;

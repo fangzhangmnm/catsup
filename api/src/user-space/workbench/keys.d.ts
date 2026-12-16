@@ -59,8 +59,8 @@ export declare const PIXEL_PRESETS: WorkbenchKey<readonly PixelPreset[]>;
 export declare const SHOW_OVERLAYS: WorkbenchKey<boolean>;
 export declare const SCREEN_FILL: WorkbenchKey<boolean>;
 /** 色阶量化曲线（2026-12-15 从画风里搬出来，屏幕和画风工单第 56 件；user 12-15「色阶量化曲线 我说了这个不进画风，是和内容有关的调整」）：
- *  量化之前对亮度做的伽马（数）或者 "auto"（每一帧照画面挑）；和全屏一样是视图里和画风正交的一格，按编辑器场景各记一份、跟着文件走。 */
-export declare const QUANT_CURVE: WorkbenchKey<number | "auto">;
+ *  量化之前对亮度做的伽马（1 = 不动）；"auto"（每一帧照画面挑）2026-12-16 退役（第 85 件；user：「那么先不要自动」），存着它的这一格照默认；和全屏一样是视图里和画风正交的一格，按编辑器场景各记一份、跟着文件走。 */
+export declare const QUANT_CURVE: WorkbenchKey<number>;
 export declare const XRAY: WorkbenchKey<boolean>;
 /** paint target（绘制工单第 22 刀，2026-12-12；名字 = 用语规范 B14，user 12-12 定）：画笔这一下写进的那一个 image_mapping 的项，按项的名字指（项里换了 image，target 不变）。
  *  按编辑器场景各记一份（像「现在在哪一层」）；跟着文件走。一开始 = color（第一期唯一的语义）。这一层的定义里没有这一项 = 存着的不改，顶栏照「没有这一项」说。

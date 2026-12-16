@@ -1,5 +1,5 @@
 import { type Look } from "../contract/look.ts";
-import type { Recipe } from "./index.ts";
+import { type Recipe } from "./index.ts";
 export interface CompiledLook {
     readonly recipe: Recipe;
     readonly gaps: readonly string[];

@@ -1,4 +1,4 @@
-import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookLine, LookMarks, LookPanel, LookShading, LookSurface } from "./render-engine.ts";
+import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookLine, LookMarks, LookPalette, LookPanel, LookShading, LookSurface } from "./render-engine.ts";
 import { type DeviceFill, type DeviceShell } from "./devices.ts";
 /** 像素那一块在文件里的样子：pixel_size（一个画面像素看上去多大）可以不写 = 跟设备的。 */
 export type StoredPixel = {
@@ -68,8 +68,8 @@ export interface StoredLook {
     /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
     readonly device?: string;
     readonly tones?: StoredTones;
-    /** 量化的色板（屏幕能显示哪几色；null = 不限）。look 子模块 2.19.0 从画风的 color 搬来。 */
-    readonly palette?: readonly LookColor[] | null;
+    /** 量化的色板（屏幕能显示哪几色；null = 不限）。look 子模块 2.19.0 从画风的 color 搬来；2.21.0 起带影子表（每个颜色的影子是哪个颜色），只写了一串颜色的 = 没有影子表。 */
+    readonly palette?: StoredPalette | null;
     readonly pixel?: StoredPixel;
     readonly panel?: StoredPanel;
     /** 屏幕的配色预设（src/look/palettes.ts 的 id）：写了 = 面板的颜色照这张表填（表改了跟着变）；自己填的颜色写在 panel 里、不写它（= 自定义）。look 子模块 2.6.0 加的。 */
@@ -81,6 +81,8 @@ export interface StoredLook {
     readonly ghost_seconds?: number;
     readonly shell?: DeviceShell | null;
 }
+/** 存的色板：颜色加影子表；只有一串颜色 = look 子模块 2.20.0 以前存的，没有影子表。 */
+export type StoredPalette = LookPalette | readonly LookColor[];
 /** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
 export type StoredPanel = Exclude<LookPanel, {
     kind: "backlit";
@@ -161,4 +163,4 @@ export declare function lookGaps(s: StoredLook): readonly string[];
  *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，只是放大倍数可以不是整数。 */
 export declare function withScreenFill(look: Look, fill: boolean): Look;
 /** 色阶量化曲线（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 QUANT_CURVE；2026-12-15 从画风里搬出来）：填进引擎收的颜色轴。 */
-export declare function withQuantCurve(look: Look, curve: number | "auto"): Look;
+export declare function withQuantCurve(look: Look, curve: number): Look;
