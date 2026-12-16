@@ -9,7 +9,7 @@
 // 两个帧是**同一个基契约的两个实现**（不是 VR 继承桌面）：VR 的容差常量集独立，不被 PC 手感参数劫持。
 // **没有虚拟屏**——VR 输入只有 (origin, dir)。user 2026-09-08：「需要投影平面的时候 explicit，no 静默。如果你只能看见 pointer，
 // 那么你就只有 origin 和 dir」「每一个有物理意义的参数应该都是从物理意义定义的」。
-// 每个帧带自己的容差集（eps）：桌面 px 常量（solver.EPS × vp.h/800）、VR 度常量（xr-pointer-frame.ts EPS_VR_DEG）——两套各自可调、互不牵动。
+// 每个帧带自己的容差集（eps）：桌面 = 手感像素常量（直接用、不乘比例）、VR 度常量（xr-pointer-frame.ts EPS_VR_DEG）——两套各自可调、互不牵动。
 //
 // 契约（solver / pick / editor 只用这些）：
 //   ray(x, y, vp)                 过光标的射线（VR：永远是手柄射线，(x, y) 只是光标坐标的名义载体）。

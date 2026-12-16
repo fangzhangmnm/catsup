@@ -54,7 +54,7 @@ import { freeformGizmo } from "./handle-gizmo.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { splitTypedRepeat } from "../../user-space/tools/typed-repeat.ts";
 
-/** 起手后要先往外挪这么多才开始倒（Blender MVAL_PIXEL_MARGIN = 5 px）。单位 = fovY 的 1/800（家里的桌面度量，feel.ts unitPx；2026-11-30 收到这条规矩上）。 */
+/** 起手后要先往外挪这么多才开始倒（Blender MVAL_PIXEL_MARGIN = 5 px）。单位 = 手感像素（正常的屏高的 1/800，src/minccino/screen-layout.ts）。 */
 const MARGIN = 5;
 /** 百分比量法：鼠标走一「英寸」加多少（Blender value_scale_per_inch 的百分比那一格 = 100）；这里的一英寸 = 96 个度量单位（CSS 的 96 px/in 搬过来；Blender 用 U.dpi，界面缩放 1 时是 72）。 */
 const PCT_PER_INCH = 100, UNITS_PER_INCH = 96;

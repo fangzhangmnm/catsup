@@ -79,7 +79,7 @@ const GRID_STEP = 1, GRID_N = 50;
 const GRID_LEVELS = 12;   // 最细那层 = GRID_FINEST_PX（minccino/grid-ladder.ts：编辑器的 Z 轴刻度也按它挑，两边对齐）
 /** 像素化风格的网格：一组线在这个像素处的屏幕间距不到几个小图像素就不画这一档（粗十倍的那档接着画；再密 = 压成一条带）。点线隔一格才一个点，看着密一倍，门槛高一些。 */
 const PIXEL_GRID_MIN_PX = 5, PIXEL_GRID_MIN_PX_STIPPLE = 8;
-/** XR 里「屏幕像素」的定义：指示物角尺寸 = px / XR_PX_PER_DEG 度。桌面 800 px / 50° = 16 px/°；VR 取 32 = 同 px 数只有桌面一半大。 */
+/** XR 里「屏幕像素」的定义：指示物角尺寸 = px / XR_PX_PER_DEG 度。桌面 = 800 手感像素 ÷ 竖直视场角（默认 45° ≈ 18 px/°）；VR 取 32 = 同 px 数只有桌面一半多一点。 */
 const XR_PX_PER_DEG = 32;
 
 /** XR 粗线 px → 设备像素倍率：每眼 viewport 高 / 900（桌面里这个角色是 DPR）。 */

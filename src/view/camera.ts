@@ -9,7 +9,7 @@
 //   对齐引擎的模型投影无关（snap-model §7 预留）：屏距 ε 走 angularPx，射线走 ray，
 //   遮挡走 viewDir(p)（正交=常向量，透视=p→眼）。
 //   **height + aspect 老 GL 约定**（user 2026-09-06）：相机只由「竖直量 + 视口宽高比」定义——透视=fovY（gluPerspective 的 fovy），
-//   正交=halfH；横向永远 = 竖直量 × aspect。吸附 ε 因此以视口高度为分母（solver.epsScale），≡ fovY 的角度分数。
+//   正交=halfH；横向永远 = 竖直量 × aspect。吸附 ε 的单位因此是手感像素（正常的屏高的 1/800），≡ fovY 的角度分数。
 
 import { type Pt3, type Xform, add3, applyDir, applyPt, cross3, dot3, normalize3, pointInRing, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
 
