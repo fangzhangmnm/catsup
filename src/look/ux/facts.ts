@@ -32,8 +32,8 @@ export interface LookFacts {
   readonly selection_in_color: SelectionSet;
   /** 画面有没有像素化（固定屏，或者一个画面像素比一个 CSS 像素大）；没有 = 编辑辅助的三档是同一个样子。 */
   readonly pixelated: boolean;
-  /** 固定屏短边几个画面像素；不是固定屏 = null。 */
-  readonly screen_short_side: number | null;
+  /** 固定屏一共几个画面像素（宽 × 高）；不是固定屏 = null。 */
+  readonly screen_pixels: number | null;
   /** 不是固定屏时一个画面像素多少个 CSS 像素；固定屏的放大倍数随窗口变 = null。 */
   readonly pixel_css: number | null;
 }
@@ -55,7 +55,7 @@ export function lookFacts(look: Look): LookFacts {
       two_tone: look.color.palette ? look.color.palette.colors.length <= 2 : look.color.levels === 2,
       selection, selection_in_color: limited && m.keep ? selectionOf(ENGINE_PLAIN_LOOK.marks) : selection,
       pixelated: p.mode === "fixed" || p.pixel_size > 1,
-      screen_short_side: p.mode === "fixed" ? Math.min(p.width, p.height) : null,
+      screen_pixels: p.mode === "fixed" ? p.width * p.height : null,
       pixel_css: p.mode === "fixed" ? null : p.pixel_size,
     };
     cache.set(look, f);

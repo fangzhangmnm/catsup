@@ -110,17 +110,17 @@ const STYLES: Readonly<Record<string, Style>> = {
 };
 
 // ---------------- 档（接口工单第 9 刀）----------------
-/** 自动：画面像素太粗时不像素化。固定屏看短边有几个画面像素，别的看一个画面像素有多大。
- *  把手（user 2026-12-16：「我觉得六十四乘六十四这一级的已经要有高清的gizmos了」「卡西欧它是勉强擦边看得清」）：把手在窗口里的大小是固定的，里面的环和箭头要 20 格上下才分得开；
- *    短边 64 的屏只有十几格，128 的有二十几格，中间没有别的屏，所以画在 100。不照这一刻的格数算：那样拉一下窗口把手就换样子。
- *  点线面贴着模型，格子粗一点也认得出来：短边比 64 还少才不像素化（同日看模拟图定的：「卡西欧和六十四都可以，但是比六十四更小的，我觉得可以试下高清」）。 */
-const COARSE: Readonly<Record<UxTierGroup, { readonly short_side_below: number; readonly pixel_css_from: number }>> = {
-  gizmo: { short_side_below: 100, pixel_css_from: 6 },
-  element: { short_side_below: 64, pixel_css_from: Infinity },
+/** 自动：画面像素太粗时不像素化。固定屏看一共有几个画面像素：屏撑着窗口放大，总数越少一格越粗（只看短边分不开 64 × 64 和 128 × 64：后一块先碰到窗口的左右两边，一格放不了那么大）。别的看一个画面像素有多大。
+ *  把手（user 2026-12-16：「六十四乘六十四是把手看不清，但是卡西欧是勉强看得清」）：线画在 LowRez 64（4096 个）和卡西欧（8192 个）之间；铺满的画面照同样的粗细折成 9 个 CSS 像素一格。
+ *    不照这一刻把手占几格算：那样拉一下窗口把手就换样子。
+ *  点线面贴着模型，格子粗一点也认得出来：比 64 × 64 还少才不像素化（同日看模拟图定的：「卡西欧和六十四都可以，但是比六十四更小的，我觉得可以试下高清」）。 */
+const COARSE: Readonly<Record<UxTierGroup, { readonly pixels_below: number; readonly pixel_css_from: number }>> = {
+  gizmo: { pixels_below: 6000, pixel_css_from: 9 },
+  element: { pixels_below: 64 * 64, pixel_css_from: Infinity },
 };
 const PASS: Readonly<Record<UxTier, UxAnswer["pass"]>> = { unpixelated: "after_screen", pixelated: "after_quantize", pixelated_quantized: "with_content" };
 /** 把手的实心零件在像素化的画面里：一个画面像素到了这么多 CSS 像素，圆锥只剩几格、认不出来，改成数着像素画的方块（user 2026-12-16「就是相当于一个四个像素的方块，或者九个像素的这种，就差不多就够了，不用太区分」）。 */
-const SQUARE_FROM_CSS = 3, SQUARE_CELLS = 3;
+const SQUARE_FROM_CSS = 3, SQUARE_CELLS = 2;   // user 同日看过 3 × 3：「三乘三太大了，能不能改成二乘二」
 const SQUARE_PARTS: readonly (UxQuery["part"])[] = ["arrow_head", "scale_handle", "center"];
 
 /** 被挡住的那一段也画的线，那一段涂多浓。 */
@@ -138,7 +138,7 @@ const TIERED: readonly UxWord[] = [...new Set(Object.keys(STYLES).map((k) => k.s
 
 /** 这个画风的函数。 */
 export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { reveals_occluded: [], tier_group: () => null, tiers: { gizmo: "auto", element: "auto" } }): UxLook {
-  const autoOf = (g: UxTierGroup): UxTier => ((facts.screen_short_side ?? Infinity) < COARSE[g].short_side_below || (facts.pixel_css ?? 0) >= COARSE[g].pixel_css_from ? "unpixelated" : "pixelated");
+  const autoOf = (g: UxTierGroup): UxTier => ((facts.screen_pixels ?? Infinity) < COARSE[g].pixels_below || (facts.pixel_css ?? 0) >= COARSE[g].pixel_css_from ? "unpixelated" : "pixelated");
   const auto = { gizmo: autoOf("gizmo"), element: autoOf("element") };
   // 选中的那一套两份：跟内容一起量化的用画风照这块屏挑的；量化之后画的颜色不受屏的限制
   const quantized = finalSelection(facts.selection, prefs.selection), in_color = finalSelection(facts.selection_in_color, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;

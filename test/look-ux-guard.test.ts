@@ -118,7 +118,7 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), base = { mode: "freeform", overlays: true, xray: false } as const;
     const look = (id: string, more: object = {}) => uxLookOf(facts(id), { selection: null }, editAids({ ...base, ...more }));
     eq(["sketch", "gba", "pico8", "one-bit", "casio", "lowrez64", "pixel-outline", "nokia5110", "brick"].map((id) => { const t = look(id).auto_tier; return `${id} ${t && `${t.gizmo}/${t.element}`}`; }).join(", "),
-      "sketch null, gba pixelated/pixelated, pico8 pixelated/pixelated, one-bit pixelated/pixelated, casio unpixelated/pixelated, lowrez64 unpixelated/pixelated, pixel-outline unpixelated/pixelated, nokia5110 unpixelated/unpixelated, brick unpixelated/unpixelated", "自动：把手 / 点线面");
+      "sketch null, gba pixelated/pixelated, pico8 pixelated/pixelated, one-bit pixelated/pixelated, casio pixelated/pixelated, lowrez64 unpixelated/pixelated, pixel-outline pixelated/pixelated, nokia5110 unpixelated/unpixelated, brick unpixelated/unpixelated", "自动：把手 / 点线面");
     const edge: UxQuery = { word: "selected", primitive: "line" }, shaft: UxQuery = { word: "gizmo", primitive: "line", part: "shaft", which: "x" }, head: UxQuery = { word: "gizmo", primitive: "solid", part: "arrow_head", which: "x" };
     for (const [tier, pass] of [["unpixelated", "after_screen"], ["pixelated", "after_quantize"], ["pixelated_quantized", "with_content"]] as const) {
       const g = look("gba", { gizmo_tier: tier }), e = look("gba", { element_tier: tier });

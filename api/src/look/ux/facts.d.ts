@@ -26,8 +26,8 @@ export interface LookFacts {
     readonly selection_in_color: SelectionSet;
     /** 画面有没有像素化（固定屏，或者一个画面像素比一个 CSS 像素大）；没有 = 编辑辅助的三档是同一个样子。 */
     readonly pixelated: boolean;
-    /** 固定屏短边几个画面像素；不是固定屏 = null。 */
-    readonly screen_short_side: number | null;
+    /** 固定屏一共几个画面像素（宽 × 高）；不是固定屏 = null。 */
+    readonly screen_pixels: number | null;
     /** 不是固定屏时一个画面像素多少个 CSS 像素；固定屏的放大倍数随窗口变 = null。 */
     readonly pixel_css: number | null;
 }
