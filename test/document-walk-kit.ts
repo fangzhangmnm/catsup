@@ -108,7 +108,7 @@ export const SET_PROPERTY_SEEN: Record<string, number> = {};
 /** 第五十刀：换参数重做上一步走了哪几种（same = 一字不差交回原来的号；nothing = 跑出来没变；threw = 中间抛了；replaced = 顶替）。 */
 /** 命令说了一句、一格没写 = 拒（CommandCanceled 被登记那一层接住时说的代号）：登记那一层查样子的 badArgs + 命令自己查出来的情况（代号统筹 11-26 定，暂定）。 */
 export const CANCEL_CODES: ReadonlySet<string> = new Set(["badArgs", "assetNotFound", "rowNotAlive", "tooFewElements", "axesNotIndependent", "partAlreadyInOwner", "partNotInOwner", "targetIsCurrentOwner", "guidAlreadyUsed", "partsPlaceDifferentAssets", "partsUnreadable", "transformUnreadable", "cannotKeepPlace", "wouldLoop", "destNotThisGeometry", "columnMismatch", "needChildGuids"]);
-export const ADJUST_SEEN = { same: 0, nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
+export const ADJUST_SEEN = { nothing: 0, threw: 0, replaced: 0, redoEndBusy: 0 };   // redoEndBusy = 做的时候重做那一头还有别的步
 let adjustExtra = 0;
 /** document.part.set_property：九成挑文档里真有的部件（owner + 它的一项），盖 color / transform / hidden / layer / locked / select_locked 之一；值多半是对的样子，少数乱写。
  *  property 的值是字典（2026-12-04 夜）：对的样子 = { value: … }（transform 本来就是字典）；乱写的两种 = 不是字典（命令拒：badArgs）、是字典可是里面认不出（落得下来，读的人当没写）。 */
@@ -281,10 +281,10 @@ export function look(d: Pick<Document, "reader">): string {
   return J([...r.guids()].sort().map((g) => [g, (r.find(g, []) as AssetDoc | undefined), r.domains(g)]));
 }
 
-/** 比 look 更细的样子：再加上每张表的每一格（含哪几行活着、哪几格有）、每样东西的字节、手势（开着没、哪几条命令）、能不能撤销 / 重做。 */
+/** 比 look 更细的样子：再加上每张表的每一格（含哪几行活着、哪几格有）、每样东西的字节、手势（开着没、跑了几条命令）、能不能撤销 / 重做。 */
 /** withHistory = false（第四十九刀）：只看数据，不看手势的命令清单、能不能撤 / 重做。 */
 export function deepLook(d: Document, withHistory = true): string {
-  const r = d.reader, out: unknown[] = withHistory ? [look(d), d.gestureOpen, d.gestureCommands, d.canUndo(), d.canRedo()] : [look(d), d.gestureOpen];
+  const r = d.reader, out: unknown[] = withHistory ? [look(d), d.gestureOpen, d.gestureOpen ? d.insertMark() : null, d.canUndo(), d.canRedo()] : [look(d), d.gestureOpen];
   for (const g of [...r.guids()].sort()) {
     for (const k of r.domains(g)) {
       const t = r.table(g, k)!, alive: number[] = [];
@@ -366,38 +366,31 @@ function badNumbers(report: (why: string) => void): WalkAction {
           : { name: "document.asset.set_blob", args: { asset: bg, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
       }
     }
-    const before = deepLook(d), dataBefore = deepLook(d, false), cmdsBefore = d.gestureCommands?.length ?? 0;
-    const prev = d.gestureCommands?.length ? d.gestureCommands[d.gestureCommands.length - 1] : null;
-    let refused = false, said = false, way = "run" as "run" | "runPre" | "modify" | "append";
+    const before = deepLook(d), dataBefore = deepLook(d, false), cmdsBefore = d.gestureOpen ? d.insertMark() : 0;
+    let refused = false, said = false, way = "run" as "run" | "runPre" | "append";
     try {
       if (!d.gestureOpen) {
         const pre: Call[] = rows.length && rnd() < 0.3 ? [{ name: "document.asset.set_attribute_values", args: { asset: g, domain: SAMPLE, attribute: "u", indices: [rows[0]], values: [7] } }] : [];
         way = pre.length ? "runPre" : "run";
         d.runGesture([...pre, call]);
-      } else if (d.gestureCommands!.length && rnd() < 0.5) { way = "modify"; d.modifyPreviousCommand(call.name, call.args); }
-      else { way = "append"; d.appendCommand(call.name, call.args); }
+      } else { way = "append"; d.appendCommand(call.name, call.args); }
     } catch { refused = true; }
     // 大刀第四十九刀 ②：查参数不过不再抛，改成说一句 badArgs（不叫 run、一格不写）——说了这一句也算拒。
     //   抛 = 整个回到这一下之前（照旧逐样比）；说了一句 = 坏的那一条一格没写，各条路这样查：
     //   run：一步里只有它 = 落定之后什么都不多（撤销历史也不多一步）；runPre：前面那条照常落定，撤一步 = 回到之前的数据；
-    //   append：数据不变，手势的命令清单多它一条（它在清单里、重放时照样只说一句）；
-    //   modify：它顶掉了上一条（上一条写的跟着没了，这是 Document 现在的做法）——再用上一条原来的参数改回去 = 整个回到这一下之前。
+    //   append：数据不变，手势里跑过的命令多它一条。
     if (!refused && d.lastComments().some((c) => CANCEL_CODES.has(c.code))) { refused = true; said = true; }   // 说了一句、样子不变就算拒（各种代号）
     if (!refused) { report(`a bad number was let in: ${call.name} ${JSON.stringify(call.args)}`); return; }
     if (!said || way === "run") { const after = deepLook(d); if (after !== before) report(`refusing ${call.name} (${said ? "said badArgs" : "threw"}, ${way}) changed something: ${firstChange(before, after)}`); return; }
     if (way === "runPre" && deepLook(d, false) !== dataBefore) d.undo();   // 前面那条什么都没写 = 这一步不进历史，不撤
-    if (way === "modify") {
-      d.modifyPreviousCommand(prev!.name, prev!.args);
-      const back = deepLook(d);
-      if (back !== before) report(`refusing ${call.name} (said badArgs, modify), then putting back ${prev!.name}: not what was there before: ${firstChange(before, back)}`);
-      return;
-    }
     const dataAfter = deepLook(d, false);
     if (dataAfter !== dataBefore) report(`refusing ${call.name} (said badArgs, ${way}) changed the data: ${firstChange(dataBefore, dataAfter)}`);
-    const cmdsAfter = d.gestureCommands?.length ?? 0, want = way === "append" ? cmdsBefore + 1 : 0;   // runPre：落定了、手势关着
+    const cmdsAfter = d.gestureOpen ? d.insertMark() : 0, want = way === "append" ? cmdsBefore + 1 : 0;   // runPre：落定了、手势关着
     if (cmdsAfter !== want) report(`refusing ${call.name} (said badArgs, ${way}): the gesture has ${cmdsAfter} commands, expected ${want}`);
   } });
 }
+/** deepLook(d, false) 去掉「手势开着没」那一格：比一步开着时和关着时的数据。 */
+const sansOpen = (s: string): string => { const o = JSON.parse(s) as unknown[]; o.splice(1, 1); return JSON.stringify(o); };
 function firstChange(a: string, b: string): string {
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
@@ -748,7 +741,6 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     const own: WalkAction[] = [
       { name: "beginGesture", run: (x) => { x.beginGesture("walk"); marks = []; } },
       { name: "appendCommand", run: (x, r) => { const c = command(r); x.appendCommand(c.name, c.args); } },
-      { name: "modifyPreviousCommand", run: (x, r) => { const c = command(r); x.modifyPreviousCommand(c.name, c.args); } },
       { name: "insertMark", run: (x) => { marks.push(x.insertMark()); } },
       { name: "rollbackToMark", run: (x, r) => { const m = marks.length && r() < 0.8 ? marks[Math.floor(r() * marks.length)] : Math.floor(r() * 6) - 1; x.rollbackToMark(m); } },
       { name: "publishFrame", run: (x) => { x.publishFrame(); } },
@@ -757,13 +749,19 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       { name: "runGesture", run: (x, r) => { const n = 1 + Math.floor(r() * 3), cs: Call[] = []; for (let k = 0; k < n; k++) cs.push(command(r)); x.runGesture(cs); } },
       { name: "undo", run: (x) => { x.undo(); } },
       { name: "redo", run: (x) => { x.redo(); } },
-      // 第二十四刀第 0 节：重新打开最上面那一条；打开了 = 每条命令后面一个记号（0 到 n 都是能回到的记号）
-      { name: "reopenGesture", run: (x) => { if (x.reopenGesture()) marks = Array.from({ length: x.gestureCommands!.length + 1 }, (_, k) => k); } },
-      // 第五十刀：换参数重做上一步。一字不差 / 跑出来没变 / 中间抛了 = 文档连历史一格不变；顶替 = 新号在最上面、撤销一次落在撤销原来那一步的地方、重做回来
+      // 第二十四刀第 0 节：重新打开最上面那一条；打开了 = 一个空的手势，样子 = 那一步做之前（手势工单，2026-12-15），只有记号 0
+      { name: "reopenGesture", run: (x) => {
+        const t0 = x.topHistoryStep(), full0 = t0 === null || x.gestureOpen ? null : deepLook(x, false);
+        let under: string | null = null;
+        if (full0 !== null) { x.undo(); under = deepLook(x, false); x.redo(); }
+        if (!x.reopenGesture()) return;
+        marks = [0];
+        if (under !== null && sansOpen(deepLook(x, false)) !== sansOpen(under)) spoiled = "reopenGesture: the gesture did not open on what was there before the step";
+      } },
+      // 第五十刀：换参数重做上一步。跑出来没变 / 中间抛了 = 文档连历史一格不变；顶替 = 新号在最上面、撤销一次落在撤销原来那一步的地方、重做回来
       { name: "adjustLastGesture", run: (x, r) => {
         const t0 = x.topHistoryStep();
         if (t0 === null || x.gestureOpen || !x.reopenGesture()) return;
-        const was = [...x.gestureCommands!];
         x.cancelGesture();
         if (x.topHistoryStep() !== t0) { spoiled = `adjustLastGesture: reopen + cancel moved the top step ${t0} → ${x.topHistoryStep()}`; return; }
         const full0 = deepLook(x);
@@ -771,19 +769,19 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         if (deepLook(x) !== full0) { spoiled = "adjustLastGesture: undo + redo of the top step did not come back"; return; }
         const tmp = gid(0xad0000);   // 加了又删 = 跑出来什么都没变。（2026-12-05：以前写的不是 GUID 的样子，靠登记那一层查参数说一句 badArgs 才「什么都没变」；现在元婴不查参数的 schema，给它真的 GUID，这一路才是真的加了又删）
         const k = (r() * 9973) % 1, cs: Call[] =   // 挑中这个动作的那一下和紧跟的这一下相关（种子生成器），取小数部分拆开
-          k < 0.25 ? was : k < 0.4 ? [{ name: "walk.noSuchCommand" }]
+          k < 0.2 ? [{ name: "walk.noSuchCommand" }]
           : k < 0.55 ? [{ name: "document.asset.add", args: { asset: tmp, type: "definitions", properties: { name: { value: "tmp" } } } }, { name: "document.asset.delete", args: { assets: [tmp] } }]
-          : k < 0.75 ? [...was, { name: "document.asset.add", args: { asset: gid(0xae0000 + ++adjustExtra), type: "definitions", properties: { name: { value: "extra" } } } }]   // 原来那串再多加一个 = 一定顶替
+          : k < 0.75 ? [{ name: "document.asset.add", args: { asset: gid(0xae0000 + ++adjustExtra), type: "definitions", properties: { name: { value: "extra" } } } }]   // 加一个新的 = 一定顶替
           : Array.from({ length: 1 + Math.floor(r() * 2) }, () => command(r));
-        if (x.canRedo()) ADJUST_SEEN.redoEndBusy++;   // 没变 / 一字不差 / 抛了三条路下面比 deepLook（含 canRedo）：重做了人家的步 = 样子变了 = 红
+        if (x.canRedo()) ADJUST_SEEN.redoEndBusy++;   // 没变 / 抛了两条路下面比 deepLook（含 canRedo）：重做了人家的步 = 样子变了 = 红
         let out: number | null = null, threw = false;
         try { out = x.adjustLastGesture(t0, cs); } catch { threw = true; }
-        if (threw || out === null || out === t0) {
-          ADJUST_SEEN[threw ? "threw" : out === null ? "nothing" : "same"]++;
-          if (deepLook(x) !== full0) spoiled = `adjustLastGesture (${threw ? "threw" : out === null ? "nothing changed" : "same commands"}): the document or its history changed`;
-          else if (k < 0.25 && (threw || out !== t0)) spoiled = `adjustLastGesture with the very same commands gave ${threw ? "a throw" : String(out)}, not step ${t0}`;
+        if (threw || out === null) {
+          ADJUST_SEEN[threw ? "threw" : "nothing"]++;
+          if (deepLook(x) !== full0) spoiled = `adjustLastGesture (${threw ? "threw" : "nothing changed"}): the document or its history changed`;
           return;
         }
+        if (out === t0) { spoiled = `adjustLastGesture replaced step ${t0} and gave the same id back`; return; }
         ADJUST_SEEN.replaced++;
         if (x.topHistoryStep() !== out) { spoiled = `adjustLastGesture: it gave step ${out} but the top is ${x.topHistoryStep()}`; return; }
         const nowData = deepLook(x, false);

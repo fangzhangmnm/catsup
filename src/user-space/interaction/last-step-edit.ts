@@ -19,7 +19,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 export interface LastStepEditDoc {
   readonly gestureOpen: boolean;
   topHistoryStep(): number | null;
-  /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；一个字没变 = 原来那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
+  /** 把历史最上面那一步换成这一串命令重做：交回新的那一步；重跑什么都没变 = null；命令拒了 = 抛。 */
   adjustLastGesture(step: number, commands: readonly ApiCall[]): number | null;
   lastComments(): readonly unknown[];
   /** 接一步新的（马后炮还没有那一步时用：按距离合并第一次什么都没并上）。 */
@@ -100,7 +100,6 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
       const step = c.step;
       try { r = doc.adjustLastGesture(step, calls); }
       catch (e) { return `${title}：没改成，还是原来那样（${why(e)}）`; }
-      if (r === step) { c.values = next; if (rep && rep.step === step) rep = { ...rep, values: next }; reshow(); return null; }   // 换了值、命令一个字没变：原来那一步原样
       // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串每一条说的（2026-12-07 起整串）
       if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
       c.step = r; c.values = next; c.note = noteOf(c.edit); rep = { edit: c.edit, values: next, step: r }; reshow();

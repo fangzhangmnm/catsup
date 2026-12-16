@@ -284,7 +284,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   const layerPath = deps.layerPath;
   const follow = followEditLayer(doc, scene, layerPath);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  type LiveGesture = { /** 重新打开的上一步（给上一步打数）：原来那一步的号。光标冻在落定那一刻；按下 = 确定。 */ again?: number; /** 重新打开时带回来的那串字还没动过：打的第一个字顶替它（像全选着）。 */ fresh?: boolean; gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null }; /** 起手那一下点中的那一次出现的位移换算（拾取交的 PickHit.motion）：有 = 这一下手势里 ctx.activeMatrix() 交乘过它的那一个（src/systems/to-stored）。点中的是存着的那一行、键盘起手、按在把手上 = null。 */ motion: Float64Array | null };
+  type LiveGesture = { /** 重新打开的上一步（给上一步打数）：原来那一步的号。光标冻在落定那一刻；按下 = 确定。 */ again?: number; /** 重新打开时带回来的那串字还没动过：打的第一个字顶替它（像全选着）。 */ fresh?: boolean; /** 重新打开之后动过没有（打数、换轴、改选项……重跑过一帧）：没动过就确定 = 当取消办。 */ changed?: boolean; gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null }; /** 起手那一下点中的那一次出现的位移换算（拾取交的 PickHit.motion）：有 = 这一下手势里 ctx.activeMatrix() 交乘过它的那一个（src/systems/to-stored）。点中的是存着的那一行、键盘起手、按在把手上 = null。 */ motion: Float64Array | null };
   let g = null as LiveGesture | null;
   /** 正在问工具 begin 的那一下的位移换算（手势还没开，g 还没有）；开了手势就记在 g.motion 上。 */
   let startMotion: Float64Array | null = null;
@@ -564,7 +564,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     const gs = g.gesture, comments = g.comments, tool = g.tool, direct = !g.bySelection && g.grip === null, picked = g.bySelection, axisDrag = !!g.axisBefore;   // 选区是谁定的（selection-origin.ts）   // 落定后的提示和马后炮问这一下的那个工具类型（快捷工具的也是它），手势收了以后照样
     const again = g.again, gKeep = g, axisKeep = axis, typedKeep = st.typing, onceKeep = st.once;
     let committed = false;
-    if (doc.gestureOpen) { if (how === "commit") committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }   // 重新打开的：取消 / 没换成新的一步 = 原来那一步原样回来（APIRegistry 管）
+    // 给上一步打数：重新打开之后什么都没动就确定 = 当取消办（原来那一步原样回来、号不变）
+    if (doc.gestureOpen) { if (how === "commit" && !(g.again !== undefined && !g.changed)) committed = doc.commitGesture() === "committed"; else doc.cancelGesture(); }   // 重新打开的：取消 / 没换成新的一步 = 原来那一步原样回来（APIRegistry 管）
     if (again !== undefined && !committed && !why) why = how === "commit" ? "上一步没变" : "没改上一步";
     g = null; assist = null; axis = axisBegin(1); hDirty = true; ctrlHeld = false; altHeld = false;
     if (axisDrag) setAxisEditing(false);   // 改轴的那一拖完了：回到变换的样子（一下就完）
@@ -594,6 +595,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   /** 累加的手势（ToolGesture.append）：记号跟着留下的调用往前走，每一帧只退掉上一帧的 tail；别的照旧。 */
   const rerun = (): void => {
     if (!g) return;
+    if (g.again !== undefined) g.changed = true;
     try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     const ctx = ctxOf();
     const comments: CommandComment[] = [];
@@ -945,11 +947,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
       if (k && (doc.gestureOpen || doc.topHistoryStep() !== k.step || layerPath().join("/") !== k.layer)) kept = null;
       if (!kept || !k) { set({ hint: "给上一步打数：上一步不是拖出来的（或者那把工具不收打数），没有可改的" }); return; }
       if (!doc.reopenGesture()) { set({ hint: "给上一步打数：这一步打不开，没改" }); return; }
-      g = { ...k.g, mark: 0, waiting: true, keyed: true, comments: [], again: k.step, fresh: k.typing !== null };
+      g = { ...k.g, mark: 0, waiting: true, keyed: true, comments: [], again: k.step, fresh: k.typing !== null, changed: false };
       axis = k.axis; hDirty = true; ctrlHeld = false; altHeld = false;
       set({ once: k.once });
-      set({ gesture: { tool: g.tool, phase: "wait", keyed: true, usesLock: false, again: true }, typing: k.typing, locks: locksOf(), snap: null, guides: [], preselect: null,
-        hint: `给上一步打数（${g.gesture.label}）：打数、X / Y / Z 换方向；回车 / 点一下 = 确定，Esc / \` = 不改` });
+      set({ gesture: { tool: g.tool, phase: "wait", keyed: true, usesLock: false, again: true }, typing: k.typing, locks: locksOf(), snap: null, guides: [], preselect: null });
+      // 元婴重新打开的样子 = 那一步做之前（手势工单，2026-12-15）：照留着的那一下手势马上重跑一帧，画面 = 落定时的样子（人打第一个字时走的也是这一条）
+      rerun();
+      if (!g) return;   // 重跑没成 = 取消了：原来那一步原样回来，提示行是为什么
+      g.changed = false;   // 到这里什么都没动：这时确定 = 当取消办
+      set({ hint: `给上一步打数（${g.gesture.label}）：打数、X / Y / Z 换方向；回车 / 点一下 = 确定，Esc / \` = 不改` });
       set({ keys: keysNow() });
     },
     setOption(group, key, value) {
@@ -1026,7 +1032,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
       if (!open) throw new Error("ToolBase: closed");
       if (noScene()) return;
       if (!g) return;
-      if (st.typing !== null) rerun();
+      if (st.typing !== null && !(g.again !== undefined && !g.changed)) rerun();   // 给上一步打数、重新打开之后什么都没动：不重跑，下面当取消办
       endGesture("commit");
     },
     cancel() {   // 改轴的取消分两层（UX 表第 76 件）：手势里 = 只取消这一下（改过的轴留着；改轴的那一拖 = 退回拖之前）；没手势 = 先丢等着改轴、再丢改过的轴

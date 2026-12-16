@@ -66,10 +66,10 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
     // 第五十二刀：根那样东西被删、又回来（撤销 / 重做）真走到过——每一下的对账里根那一行的 id 一直不变
     assert((r.done.instanceRootGone ?? 0) > 0 && (r.done.instanceRootBack ?? 0) > 0, `根没了又回来走到过：${J(r.done)}`);
     assert(r.threw > 50, `乱写的有抛的：${r.threw}`);
-    for (const k of ["beginGesture", "appendCommand", "modifyPreviousCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "runGesture", "undo", "redo", "saveAndConfirm"])
+    for (const k of ["beginGesture", "appendCommand", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "runGesture", "undo", "redo", "saveAndConfirm"])
       assert((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);
-    // 第五十刀：换参数重做上一步四条路都走过（一字不差 / 跑出来没变 / 中间抛了 / 顶替）
-    for (const k of ["same", "nothing", "threw", "replaced", "redoEndBusy"] as const) assert(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
+    // 第五十刀：换参数重做上一步三条路都走过（跑出来没变 / 中间抛了 / 顶替）
+    for (const k of ["nothing", "threw", "replaced", "redoEndBusy"] as const) assert(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
   });
 });
 
@@ -94,9 +94,10 @@ describe("把摆放写成给的数（part.set_transform，2026-12-07）经 APIRe
 });
 
 describe("部件引擎工单第 3 刀：部件引擎的四条命令经 APIRegistry 进公共随机走", () => {
-  it("8 组 × 200 下全绿；每条都真做成过，也都被拒过", () => {
-    const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28], steps: 200, actions: Array.from({ length: 12 }, () => PART_ENGINE_ACTION) });   // 12 份（原来 6 份；合并进这一个加进来之后，份额小了抽不全每条的成和拒，2026-12-06）
-    eq(r.steps, 1600, "8 × 200");
+  it("10 组 × 200 下全绿；每条都真做成过，也都被拒过", () => {
+    // 10 组（原来 8 组）：手势工单（2026-12-15）从公共的动作里拿掉了 modifyPreviousCommand，随机序列换了，8 组里 part.join 一次没做成
+    const r = walkDocument({ make: (x) => maker(x), seeds: [21, 22, 23, 24, 25, 26, 27, 28, 29, 30], steps: 200, actions: Array.from({ length: 12 }, () => PART_ENGINE_ACTION) });   // 12 份（原来 6 份；合并进这一个加进来之后，份额小了抽不全每条的成和拒，2026-12-06）
+    eq(r.steps, 2000, "10 × 200");
     for (const n of ["part.transform", "part.duplicate", "part.create_parent", "part.make_unique", "part.add_child", "part.set_origin", "part.explode", "part.join", "part.reset_origin", "part.apply_scale"]) {   // 后两条：2026-12-06   // part.join：合并进这一个（2026-12-06）；part.explode：第 10 刀   // part.add_child：第 7 刀；part.set_origin：第 8 刀（2026-12-06）
       assert((PART_ENGINE_SEEN[n] ?? 0) > 0, `${n} 做成过：${J(PART_ENGINE_SEEN)}`);
       assert(Object.keys(PART_ENGINE_SEEN).some((k) => k.startsWith(`${n}:`)), `${n} 说过「做不了」：${J(PART_ENGINE_SEEN)}`);
@@ -133,7 +134,7 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     try { d.appendCommand("document.part.add", { owner: B, entry: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
     assert(/no-place-loop/.test(why), `摆出圈的那一条被拒：${why}`);
     eq(d.gestureOpen, true, "手势照旧开着");
-    eq(J(d.gestureCommands), "[]", "那一条没加上");
+    eq(d.insertMark(), 0, "那一条没加上");
     eq(J(d.checkRules()), "[]", "手势里的样子合规矩");
     d.cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");

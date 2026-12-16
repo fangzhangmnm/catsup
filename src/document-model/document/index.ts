@@ -14,13 +14,11 @@
 // 公共的对拍（第二十二刀第 3 节）：checkRules() = 规矩从头查；derived.photos() 转手名单的 photos()。devChecks 开着：每次发布之后（落定、取消、撤销、重做、
 //   发布一帧）把照片比一遍，有哪张表两张不一样、或者拍的时候抛了 = 抛（工件照它的规矩报成听的人的错）。edited 2026-11-25（第 3 段）
 // 用语（user 定的）：手势里面是一条一条命令。命令只在手势里跑，没有手势外面的命令。历史里的一条，是一个落定了的手势。
-// 手势的八个口照「一张命令清单」说，建在 src/document-model/undo 现成的手势上（不改 src/document-model/undo）：
-//   加一条 = 现成的 run 再 mark，所以第 k 个记号 = 跑完第 k 条之后，记号的个数永远等于清单的条数；
-//   换最后一条 = 回到倒数第二个记号、跑新的、立记号，跑不成就把原来那一条重跑回来；退到 m = 回到第 m 个记号。
-//   不变量：任何时候，文档的样子 = 手势开头的样子，照先后跑过 gestureCommands 里的每一条。
-// src/document-model/undo 手势上现成的 preview、do、reopen 原样留着，这里不用。
+// 手势的口建在 src/document-model/undo 现成的手势上：加一条 = 现成的 run（跑完自己立一个记号），所以第 k 个记号 = 跑完第 k 条之后；退到 m = 回到第 m 个记号。
+//   撤销记录是「这一步做了什么」的唯一真相（手势工单，2026-12-15，Claude Fable 5.2；user 12-15 批）：文档不留跑过的命令、历史上不记命令、没有重跑。
+//   modifyPreviousCommand、gestureCommands 同一刀退役。
 import { AssetWorkpiece, type AssetChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
-import { CommandMisuseError, sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type BlobKind, type WorkpieceBlob } from "../undo/index.ts";
+import { sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type BlobKind, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry } from "../command-registry/index.ts";
 import { Checkpoint, type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
 import type { DependencyGraph, DepReads } from "../dependency/index.ts";
@@ -116,7 +114,6 @@ export interface Document {
   beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
   beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
   appendCommand(name: string, args?: Arg): unknown;
-  modifyPreviousCommand(name: string, args?: Arg): unknown;
   insertMark(): number;
   rollbackToMark(mark: number): void;
   publishFrame(): void;
@@ -126,15 +123,13 @@ export interface Document {
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | JoinRefused;
   runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: false }): unknown[];
   readonly gestureOpen: boolean;
-  /** 开着的手势里现在的那张命令清单（没有手势开着 = null）。 */
-  readonly gestureCommands: readonly Call[] | null;
-  /** 最近一次叫命令（appendCommand / modifyPreviousCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
-   *  下一次叫命令就换掉；那一次叫抛了 = 空；退回、重跑不碰它；不进历史、不进文件、不留清单。 */
+  /** 最近一次叫命令（appendCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
+   *  下一次叫命令就换掉；那一次叫抛了 = 空；退回不碰它；不进历史、不进文件、不留清单。 */
   lastComments(): readonly CommandComment[];
-  /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它、照记下来的命令重跑一遍、每条后面一个记号。
-   *  打开了 = true：gestureOpen 是 true，gestureCommands 就是那几条，之后照平常用（改上一条、回到记号、落定、取消）。
-   *  打不开 = false，什么都没动（没有历史、最上面那一条不是命令的手势、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。
-   *  取消 = 原来那一条回来（src/document-model/undo 现成的）。 */
+  /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它，开一个空的手势——
+   *  样子 = 那一步做之前，insertMark() = 0；不重跑任何东西（手势工单，2026-12-15）。
+   *  打开了 = true：之后照平常用（加命令、回到记号、落定、取消）。取消、落定出来没有换成新的一步 = 原来那一条原样回来（还是原来的号）。
+   *  打不开 = false，什么都没动（没有历史、最上面那一条不是手势落定的、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。 */
   reopenGesture(): boolean;
   // ---- 行号反查的放法（上岸表第 95 件；工件那两个口转出来，说明在 AssetWorkpiece.thingsWithRowReferrers） ----
   thingsWithRowReferrers(): Guid[];
@@ -147,8 +142,7 @@ export interface Document {
    *  有手势开着 = 抛。之后 canUndo / canRedo = false、topHistoryStep = null；清空前的号不会再出现。 */
   clearHistory(): void;
   /** 把最上面那一步换成这一串命令重做（第五十刀；落定后改参数的小窗用）。
-   *  step 不是最上面那一步 = 抛；有手势开着 = 抛；最上面那一步不是命令的手势（打不开）= 抛。
-   *  新的一串和那一步记下的一字不差 = 什么都不做，交回原来的 step。
+   *  step 不是最上面那一步 = 抛；有手势开着 = 抛；最上面那一步不是手势落定的（打不开）= 抛。
    *  新的一串跑出来什么都没变 = 原来那一步原样留着，交回 null。
    *  成了 = 新的那一步顶替原来那一步（历史里不多出一步），交回新的号；落定时发布一次。
    *  中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。lastComments() = 新的那一串里最后跑的那条说的。 */
@@ -397,22 +391,13 @@ class Doc implements Document {
 
   // ---- 手势 ----
   get gestureOpen(): boolean { return this.#aw.gestures.open !== null; }
-  get gestureCommands(): readonly Call[] | null { return this.#aw.gestures.open?.calls ?? null; }
   lastComments(): readonly CommandComment[] { return this.#aw.gestures.lastComments; }
-  /** 叫命令的三个口抛了 = 当它没说（改上一条没成时跑回原来那条、立记号被拒，都在这里收）。 */
+  /** 叫命令的口抛了 = 当它没说。 */
   #saying<T>(fn: () => T): T { try { return fn(); } catch (e) { this.#aw.gestures._forgetComments(); throw e; } }
   #open(what: string): Gesture {
     const g = this.#aw.gestures.open;
     if (!g) throw new Error(`${what}: no gesture is open`);
     return g;
-  }
-  /** 加一条：跑、立记号。立记号被拒 = 这一条退掉（回到它之前的那个记号），原样抛。 */
-  #append(g: Gesture, c: Call): unknown {
-    const n = g.calls.length;
-    const out = g.run(c);
-    try { g.mark(); }
-    catch (e) { if (!g.closed) g.backTo(n); throw e; }
-    return out;
   }
   beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
   beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
@@ -425,36 +410,17 @@ class Doc implements Document {
     this.#aw.gestures.begin({ label });
   }
   appendCommand(name: string, args?: Arg): unknown {
-    return this.#saying(() => this.#append(this.#open("appendCommand"), callOf(name, args)));
+    return this.#saying(() => this.#open("appendCommand").run(callOf(name, args)));
   }
-  modifyPreviousCommand(name: string, args?: Arg): unknown { return this.#saying(() => this.#modifyPrevious(name, args)); }
-  #modifyPrevious(name: string, args?: Arg): unknown {
-    const g = this.#open("modifyPreviousCommand"), n = g.calls.length;
-    if (!n) throw new Error("modifyPreviousCommand: the gesture has no commands yet");
-    const old = g.calls[n - 1];
-    g.backTo(n - 1);
-    try { return this.#append(g, callOf(name, args)); }
-    catch (e) {
-      if (g.closed) throw e;
-      // 新的跑不成：把原来那一条重跑回来。同样的参数重跑也抛 = 照 src/document-model/undo 的规矩算命令用错了：手势取消，抛
-      try { this.#append(g, old); }
-      catch (e2) {
-        const sup: unknown[] = [e];
-        if (!g.closed) { try { g.cancel(); } catch (e3) { sup.push(e3); } }
-        throw new CommandMisuseError(`modifyPreviousCommand: ${old.name} threw when run again with the same args, so the gesture was cancelled`, { cause: e2, suppressed: sup });
-      }
-      throw e;
-    }
-  }
-  insertMark(): number { return this.#open("insertMark").calls.length; }
+  insertMark(): number { return this.#open("insertMark").count; }
   rollbackToMark(mark: number): void {
-    const g = this.#open("rollbackToMark"), n = g.calls.length;
+    const g = this.#open("rollbackToMark"), n = g.count;
     if (!Number.isInteger(mark) || mark < 0 || mark > n) throw new Error(`rollbackToMark: there is no mark ${String(mark)} (the gesture has ${n} commands)`);
     g.backTo(mark);
   }
   publishFrame(): void { this.#open("publishFrame").flush(); }
   commitGesture(): "committed" | "nothing" {
-    return this.#open("commitGesture").commit() === "committed" ? "committed" : "nothing";
+    return this.#open("commitGesture").commit();
   }
   cancelGesture(): void { this.#open("cancelGesture").cancel(); }
   reopenGesture(): boolean {
@@ -475,7 +441,7 @@ class Doc implements Document {
     else this.beginGesture(label);
     const g = this.#aw.gestures.open!;
     try {
-      const outs = commands.map((c) => this.#append(g, c));
+      const outs = commands.map((c) => g.run(c));
       g.commit();
       return outs;
     } catch (e) {
@@ -505,21 +471,15 @@ class Doc implements Document {
     if (top === null || step !== top) throw new Error(`adjustLastGesture: step ${String(step)} is not the top of the history (the top is ${String(top)})`);
     return this.#saying(() => {
       if (!this.#aw.gestures.reopen()) throw new Error("adjustLastGesture: the top step is not a gesture of commands that can be reopened");
-      // 打开了：原来那一步已经撤掉、照记下来的命令重跑过。取消 = 它原样回来（还是原来的号）
+      // 打开了：原来那一步已经撤掉，样子 = 它做之前。取消、落定出来没有换成新的一步 = 它原样回来（还是原来的号；手势自己重做回来）
+      let r: "committed" | "nothing";
       try {
-        const was = this.gestureCommands!;
-        if (sameJson(was as unknown as Json, commands.map((c) => callOf(c.name, c.args)) as unknown as Json)) { this.cancelGesture(); return step; }
-        this.rollbackToMark(0);   // 0 = 这一步的开头
-        for (const c of commands) this.#append(this.#open("adjustLastGesture"), callOf(c.name, c.args));
+        const g = this.#open("adjustLastGesture");
+        for (const c of commands) g.run(callOf(c.name, c.args));
+        r = g.commit();
       } catch (e) { if (this.#aw.gestures.open) this.cancelGesture(); throw e; }
-      let r: "committed" | "nothing" | "restored";
-      try { r = this.#open("adjustLastGesture").commit(); }   // 直接问手势：「restored」不能并进「nothing」（统筹 11-26）
-      catch (e) { if (this.#aw.gestures.open) this.cancelGesture(); throw e; }
       if (r === "committed") return this.topHistoryStep();
-      if (r === "restored") return step;   // 和原来一字不差：手势自己已经按号把原来那一步重做回来了，不再 redo
-      // 新的一串什么都没变：原来那一步在重做那一头的顶上，只重做它（重做那一头还有人家撤掉的步时不碰）
-      if (this.#aw.history.peek("redo")?.id !== step) throw new Error(`adjustLastGesture: after a run that changed nothing, step ${String(step)} is not on top of the redo end`);
-      this.redo();
+      if (this.topHistoryStep() !== step) throw new Error(`adjustLastGesture: after a run that changed nothing, step ${String(step)} did not come back`);
       return null;
     });
   }

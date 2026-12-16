@@ -819,52 +819,47 @@ describe("第五刀之二第 4 段：热循环里的几处（第 18–20 条）"
     assert(e instanceof U.CommitError && /not a finite number/.test(String((e as Error).cause)), String(e));
     eq(Array.from(t.column("p")).join(","), "0,0,1,1,2,2", "整步取消了");
   });
-  it("第 19 条：view.rows 两次读是同一个数组；calls、entries() 没变时是同一个数组，变了换一个", () => {
+  it("第 19 条：view.rows 两次读是同一个数组；entries() 没变时是同一个数组，变了换一个；手势只数跑了几条", () => {
     const { wp, t } = arraysOne(), s = wp.begin();
     const v = t.touch(s.pass, "p", [2, 0]);
     assert(v.rows === v.rows, "rows 同一个"); eq([...v.rows].join(","), "2,0");
     s.cancel();
     const tab = new U.CommandTable<{ n: number }>();
-    tab.define("add", { run: (w, _p, args) => { w.n += (args as { k: number }).k; } });
     const w = { n: 0 }, wp2 = new U.Workpiece(), c = new U.JsonStore(wp2, "c");
     c.load("x", 0);
     tab.define("put", { run: (_w, p, args) => { c.put(p, [], ["x"], [args as U.Json]); } });
     const gs = new U.Gestures(wp2, tab, w);
     const g = gs.begin({ label: "试" });
-    const c0 = g.calls;
-    assert(c0 === g.calls && Object.isFrozen(c0), "没跑命令 = 同一个、冻住的");
-    g.run({ name: "put", args: 1 }); const c1 = g.calls;
-    assert(c1 !== c0 && c1 === g.calls, "跑了一条换一个，之后两次读同一个");
-    const k = g.mark(); g.run({ name: "put", args: 2 }); const c2 = g.calls;
-    g.backTo(k); assert(g.calls !== c2 && g.calls.length === 1, "回了记号换一个");
-    g.backTo(k); const c3 = g.calls; g.backTo(k); assert(g.calls === c3, "回到同一个记号、什么都没去掉 = 还是那个");
+    eq(g.count, 0, "没跑命令 = 0");
+    g.run({ name: "put", args: 1 }); eq(g.count, 1);
+    g.run({ name: "put", args: 2 }); eq(g.count, 2); eq(c.get("x"), 2);
+    g.backTo(1); eq(g.count, 1, "回到跑过一条之后"); eq(c.get("x"), 1);
+    g.backTo(1); eq(g.count, 1, "回到同一个记号 = 不变");
     g.commit();
     const e0 = wp2.history.entries();
     assert(e0 === wp2.history.entries() && Object.isFrozen(e0), "entries 没变 = 同一个、冻住的");
-    assert(U.gestureMeta(e0[0])!.calls === c3, "落定时不再另抄 calls");
     wp2.history.undo();
     assert(wp2.history.entries() === e0, "撤销不改条目 = 还是那个");
     const g2 = gs.begin({ label: "又" }); g2.run({ name: "put", args: 3 }); g2.commit();
     assert(wp2.history.entries() !== e0, "落定一条（重做那头丢了）= 换一个");
   });
-  it("第 20 条：进过门的命令再跑，参数是同一个对象（没再抄）；手写的照旧抄一份", () => {
+  it("第 20 条：命令拿到的参数是进门时抄的一份、冻住的；落定的那一条历史上不带命令、不带参数（手势工单，2026-12-15）", () => {
     const tab = new U.CommandTable<null>(), seen: unknown[] = [];
     const wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), gs = new U.Gestures(wp, tab, null);
     js.load("n", 0);
     tab.define("see", { run: (_w, p, args) => { seen.push(args); js.put(p, [], ["n"], [seen.length]); } });
     const raw = { deep: { list: [1, 2, 3] } };
-    let g = gs.begin({ label: "一" }); g.run({ name: "see", args: raw }); const first = g.calls[0]; g.commit();
-    assert(first.args !== raw && Object.isFrozen(first.args), "手写的抄了一份冻住的");
-    assert(seen[0] === first.args, "命令拿到的就是进门的那一份");
-    g = gs.begin({ label: "二" }); g.run(first); g.commit();
-    assert(seen[1] === first.args, "进过门的再跑：参数原样，没再抄");
-    const again = U.gestureMeta(wp.history.entries()[1])!.calls[0];
-    assert(again === first, "历史里记的就是进过门的那一条");
-    wp.history.undo(); const re = gs.reopen()!; re.commit();
-    assert(seen[2] === first.args, "重新打开重跑：参数原样");
+    const g = gs.begin({ label: "一", session: "s" }); g.run({ name: "see", args: raw }); g.commit();
+    assert(seen[0] !== raw && Object.isFrozen(seen[0]), "手写的抄了一份冻住的");
+    const m = U.gestureMeta(wp.history.entries()[0])!;
+    eq(Object.keys(m).sort().join(","), "label,session", "历史上记的只有 label 和会话记号");
+    const re = gs.reopen()!;
+    eq(seen.length, 1, "重新打开不重跑");
+    eq(re.count, 0); eq(js.get("n"), 0, "样子 = 那一步做之前");
+    eq(re.commit(), "nothing", "一条都没跑就落定");
+    eq(js.get("n"), 1, "原来那一条重做回来"); eq(wp.history.entries().length, 1); eq(wp.history.canRedo(), false);
   });
 });
-
 describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和定义没写到的几处（第 22 条）", () => {
   /** 前几次对调照常，之后再叫就抛（「第二次也抛的假组件」）。 */
   class Flaky extends Counter {
@@ -948,6 +943,7 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     tab.define("abuse", { run: () => { wp.open!.mark(); } });
     const g = gs.begin({ label: "一" }); g.run({ name: "put", args: 1 }); g.commit();
     const re = gs.reopen()!;
+    re.run({ name: "put", args: 5 });
     re.flush();   // 发布一帧，取消时才有变化可报
     let arm = false;
     wp.onChanges((c) => { if (arm && (c.why === "cancel" || c.why === "redo")) throw new Error(`听的人在 ${c.why} 抛`); });
@@ -971,7 +967,7 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     const g = gs.begin({ label: "一" }); g.run({ name: "put", args: 1 }); g.run({ name: "put", args: 2 }); g.commit();
     return { wp, js, n, gs };
   };
-  it("第 22 条 U4：重新打开时撤掉原来那一条已经做完、订阅的人抛了 = 手势照样开出来、命令照样重跑，最后抛那个 ListenerError", () => {
+  it("第 22 条 U4：重新打开时撤掉原来那一条已经做完、订阅的人抛了 = 手势照样开出来（样子 = 那一步做之前），再抛那个 ListenerError", () => {
     const { wp, js, gs } = gestureKit();
     let arm = true;
     wp.onChanges((c) => { if (arm && c.why === "undo") { arm = false; throw new Error("撤销时听的人抛"); } });
@@ -979,19 +975,34 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     assert(e instanceof U.ListenerError && /撤销时听的人抛/.test(String(e.errors[0])), String(e));
     const open = gs.open;
     assert(open !== null && !open.closed, "手势开着，从 gestures.open 拿");
-    eq(open!.calls.length, 2); eq(js.get("n"), 2, "命令重跑了");
+    eq(open!.count, 0); eq(js.get("n"), 0, "没有重跑：那一步做之前的样子");
     open!.run({ name: "put", args: 3 }); open!.commit();
     eq(js.get("n"), 3); eq(wp.history.entries().length, 1, "落定 = 换掉原来那一条");
   });
-  it("第 22 条 U9：重新打开时立记号被组件拒了 = 取消、原来那一条重做回来，拒的那个错原样抛出去", () => {
+  it("第 22 条 U9：立记号被组件拒了 = 这一条退掉、拒的那个错原样抛出去、手势照旧开着；重新打开的取消 = 原来那一条重做回来", () => {
     const { wp, js, n, gs } = gestureKit();
+    const g = gs.reopen()!;
     n.markRefusal = () => "正在拖";
-    const e = throws(() => gs.reopen());
+    const e = throws(() => g.run({ name: "put", args: 9 }));
     assert(!(e instanceof U.CommandMisuseError) && /mark: n refuses: 正在拖/.test(String(e)), `原样：${String(e)}`);
+    assert(!g.closed && gs.open === g, "手势照旧开着");
+    eq(g.count, 0); eq(js.get("n"), 0, "那一条退掉了");
+    n.markRefusal = () => null;
+    g.cancel();
     eq(gs.open, null); eq(wp.open, null);
     eq(js.get("n"), 2, "原来那一条重做回来了"); eq(wp.history.canRedo(), false); eq(wp.history.entries().length, 1);
-    n.markRefusal = () => null;
-    const g = gs.reopen()!; eq(g.calls.length, 2, "不拒了就打得开"); g.cancel();
+  });
+  it("手势工单：命令抛了 = 回到这一条之前，前面跑成的照旧算数，不重跑任何一条", () => {
+    const tab = new U.CommandTable<null>(), wp = new U.Workpiece(), js = new U.JsonStore(wp, "j"), gs = new U.Gestures(wp, tab, null);
+    js.load("n", 0);
+    let ran = 0;
+    tab.define("put", { run: (_w, p, args) => { ran++; js.put(p, [], ["n"], [args as U.Json]); } });
+    tab.define("bad", { run: (_w, p) => { js.put(p, [], ["n"], [99]); throw new Error("坏"); } });
+    const g = gs.begin({ label: "一" });
+    g.run({ name: "put", args: 1 }); g.run({ name: "put", args: 2 });
+    throws(() => g.run({ name: "bad" }), /坏/);
+    eq(js.get("n"), 2, "回到 bad 之前"); eq(g.count, 2); eq(ran, 2, "前面两条没有重跑");
+    eq(g.commit(), "committed"); eq(js.get("n"), 2);
   });
   it("第 22 条 U12：落定之前的门、落定时补写的口里面把这一步关了 = 说清是哪个口、不接着封", () => {
     const wp = new U.Workpiece(), j = new U.JsonStore(wp, "j");

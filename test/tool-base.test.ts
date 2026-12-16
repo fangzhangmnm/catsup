@@ -725,7 +725,7 @@ describe("工具的底座（第三十八刀）", () => {
     assert(Math.abs(z1 - 1) > 1e-6, "顶面沿 Z 挪开了");
     // 回车 = 换掉那一步
     r.base.retypeLast();
-    assert(r.base.state.gesture?.again === true && d.gestureOpen, "重新打开了"); assert(Math.abs(zs() - z1) < 1e-9, "打开时样子和落定时一样（照记下来的命令重跑过，戳是新的）"); eq(r.base.state.locks.axis, "z", "锁的轴带回来了");
+    assert(r.base.state.gesture?.again === true && d.gestureOpen, "重新打开了"); assert(Math.abs(zs() - z1) < 1e-9, "打开时样子和落定时一样（底座照留着的那一下手势重跑了一帧）"); eq(r.base.state.locks.axis, "z", "锁的轴带回来了");
     const lr = look(d); r.pointer(r.P("move", r.top.x - 200, r.top.y + 100)); eq(look(d), lr, "光标冻着：挪鼠标不重算");
     r.key("2"); assert(Math.abs(zs() - 3) < 1e-6, `打 2 = 沿 Z 挪 2（顶面到 3，现在 ${zs()}）`);
     r.key("Enter");
@@ -737,12 +737,15 @@ describe("工具的底座（第三十八刀）", () => {
     r.pointer(r.P("down", 10, 10));   // 按下 = 确定
     eq(r.base.state.gesture, null); eq(steps(d), s0 + 1); assert(Math.abs(zs() - 1) < 1e-6 && Math.abs(xs() - (x0 + 5)) < 1e-6, `改成沿 X 挪 5（z ${zs()}，x ${xs()}）`);
     r.pointer(r.P("up", 10, 10)); eq(steps(d), s0 + 1, "确定的那一下不再起别的手势");
-    // Esc / 再叫一次 / 右键 = 原样；打了一样的数回车 = 原样
+    // 重新打开之后什么都没动就确定 = 当取消办：原来那一步原样回来（号不变）
+    { const lu = look(d), tu = d.topHistoryStep(); r.base.retypeLast(); assert(r.base.state.gesture?.again === true, "打开了"); r.key("Enter");
+      eq(d.gestureOpen, false); eq(r.base.state.gesture, null); eq(look(d), lu, "没动就确定：一个字不变"); eq(d.topHistoryStep(), tu, "没动就确定：还是原来那一步"); eq(r.base.state.hint, "上一步没变"); }
+    // Esc / 再叫一次 / 右键 = 原样；打了一样的数回车 = 照做一遍（元婴不留命令，没有东西可比），数据一样、历史条数不变
     const l2 = look(d);
     for (const how of ["esc", "again", "secondary", "same"] as const) {
       r.base.retypeLast(); r.key(how === "same" ? "5" : "9"); if (how !== "same") assert(look(d) !== l2, `${how}：在预演`);
       if (how === "esc") r.key("Escape"); else if (how === "again") r.base.retypeLast(); else if (how === "secondary") r.pointer(r.P("secondary", 10, 10)); else r.key("Enter");
-      eq(d.gestureOpen, false, how); eq(r.base.state.gesture, null, how); eq(look(d), l2, `${how}：一个字不变`); eq(steps(d), s0 + 1, `${how}：历史条数不变`);
+      eq(d.gestureOpen, false, how); eq(r.base.state.gesture, null, how); if (how === "same") assert(Math.abs(zs() - 1) < 1e-6 && Math.abs(xs() - (x0 + 5)) < 1e-6, "same：点还在原处（那一步照做了一遍，戳是新的）"); else eq(look(d), l2, `${how}：一个字不变`); eq(steps(d), s0 + 1, `${how}：历史条数不变`);
     }
     d.undo(); eq(look(d), l0, "撤一步 = 回到拖之前");
     r.base.retypeLast(); eq(r.base.state.gesture, null, "历史最上面不是那一步了 = 不开");

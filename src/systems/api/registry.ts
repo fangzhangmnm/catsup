@@ -379,15 +379,15 @@ export class APIRegistry {
   commitGesture(): "committed" | "nothing" {
     const re = this.#reopened; this.#reopened = null;
     const r = this.#doc.commitGesture(); this.#marks = [];
-    // 重新打开的那一步，落定出来没换成新的一步：和原来一字不差 = 元婴自己把原来那一步放回来了；什么都没变 = 原来那一步在重做那一头的顶上，重做回来。
-    if (re !== null && r !== "committed" && this.#doc.topHistoryStep() !== re && (!this.#doc.redo() || this.#doc.topHistoryStep() !== re)) throw new Error(`commitGesture: the reopened step ${String(re)} did not come back`);
+    // 重新打开的那一步，落定出来没换成新的一步（一条都没跑、跑了什么都没变）：元婴的手势自己把原来那一步重做回来。
+    if (re !== null && r !== "committed" && this.#doc.topHistoryStep() !== re) throw new Error(`commitGesture: the reopened step ${String(re)} did not come back`);
     return r;
   }
   cancelGesture(): void { this.#reopened = null; this.#doc.cancelGesture(); this.#marks = []; }
   /** 把历史最上面那一步重新变成开着的手势（user 2026-12-07 批开给用户态：工具的底座「给上一步打数」用，UX 表第 103 件）。名字和文档的口一样。
-   *  打开了 = true：这一步照记下来的命令重跑过，样子和落定时一样；rollbackToMark(0) = 回到这一步的开头，之后照常 appendCommand / publishFrame。
+   *  打开了 = true：样子 = 这一步做之前，insertMark() = 0（手势工单，2026-12-15：元婴不留命令、不重跑；要落定时的样子 = 叫的人照自己留着的重跑一遍），之后照常 appendCommand / publishFrame。
    *  cancelGesture = 原来那一步原样回来（号不变）；commitGesture 交 "committed" = 新的一步顶替原来那一步（历史里不多一步），
-   *  交 "nothing" = 和原来一字不差或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
+   *  交 "nothing" = 一条都没跑或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
   reopenGesture(): boolean {
     if (this.#doc.gestureOpen) return false;
     const top = this.#doc.topHistoryStep();
@@ -415,9 +415,9 @@ export class APIRegistry {
       throw e;
     }
   }
-  /** 把最上面那一步换成这一串命令重做（马后炮用）。用文档现成的口拼：重新打开最上面那一步 → 退到开头 → 照新的一串跑 → 落定。
+  /** 把最上面那一步换成这一串命令重做（马后炮用）。用文档现成的口拼：重新打开最上面那一步（样子 = 它做之前）→ 照新的一串跑 → 落定。
    *  step 不是最上面那一步、有一步开着、最上面那一步打不开 = 抛。
-   *  新的一串跑出来和原来那一步一字不差 = 原来那一步原样回来，交回原来的 step；跑出来什么都没变 = 原来那一步原样留着，交回 null；
+   *  跑出来什么都没变 = 原来那一步原样留着，交回 null；
    *  成了 = 新的那一步顶替原来那一步（历史里不多一步），交回新的号。中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。 */
   adjustLastGesture(step: number, commands: readonly ApiCall[]): number | null {
     if (this.#doc.gestureOpen) throw new Error("adjustLastGesture: a gesture is still open");
@@ -427,7 +427,6 @@ export class APIRegistry {
     if (!this.#doc.reopenGesture()) throw new Error("adjustLastGesture: the top step is not a gesture of commands that can be reopened");
     let r: "committed" | "nothing";
     try {
-      this.#doc.rollbackToMark(0);
       this.#marks = [0];
       const said: CommandComment[] = [];
       for (const c of commands) { this.appendCall(c); said.push(...this.#last); }
@@ -440,9 +439,8 @@ export class APIRegistry {
       throw e;
     }
     if (r === "committed") return this.#doc.topHistoryStep();
-    if (this.#doc.topHistoryStep() === step) return step;   // 和原来一字不差：元婴的手势自己把原来那一步放回来了
-    // 新的一串什么都没变：原来那一步在重做那一头的顶上，重做回来
-    if (!this.#doc.redo() || this.#doc.topHistoryStep() !== step) throw new Error(`adjustLastGesture: after a run that changed nothing, step ${String(step)} did not come back`);
+    // 新的一串什么都没变：元婴的手势自己把原来那一步重做回来了
+    if (this.#doc.topHistoryStep() !== step) throw new Error(`adjustLastGesture: after a run that changed nothing, step ${String(step)} did not come back`);
     return null;
   }
   #checkCalls(who: string, commands: readonly ApiCall[]): void {

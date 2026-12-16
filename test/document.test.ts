@@ -90,45 +90,44 @@ function pick(rnd: () => number): Call {
 function rng(seed: number): () => number { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 describe("第二十一刀测试第 2 条：手势的不变量", () => {
-  it("随机做八个口：每一下之后，样子 = 另开一份、从同一个开头照 gestureCommands 依次跑出来的样子", () => {
+  it("随机做七个口：每一下之后，样子 = 另开一份、从同一个开头照测试自己记着的那几条依次跑出来的样子（文档自己不留命令：手势工单，2026-12-15）", () => {
     let steps = 0, throws = 0, refused = 0, commits = 0, ruled = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const rnd = rng(seed), d = started(), committed: Call[][] = [];
+      let cur: Call[] | null = null;   // 开着的手势里还算数的命令（测试自己记）
       const replay = (): string => {
         const f = started();
         for (const g of committed) if (g.length) f.runGesture(g);   // 空清单落定 = "nothing"，什么都没改
-        const cs = d.gestureCommands;
-        if (cs) { f.beginGesture("replay"); for (const c of cs) f.appendCommand(c.name, c.args); }
+        if (cur) { f.beginGesture("replay"); for (const c of cur) f.appendCommand(c.name, c.args); }
         return look(f);
       };
       for (let i = 0; i < 150; i++, steps++) {
-        const open = d.gestureOpen, n = d.gestureCommands?.length ?? 0, before = look(d), cmds = d.gestureCommands;
-        const op = Math.floor(rnd() * 8);
+        const open = d.gestureOpen, n: number = cur ? cur.length : 0, before = look(d);
+        eq(open, cur !== null, "开没开和测试记的一样");
+        const op = Math.floor(rnd() * 7);
         let e: Error | null = null;
         if (!open && op !== 0) {
-          // 没有手势开着：后七个都抛，什么都没动
-          const f = [() => d.appendCommand("document.asset.add", {}), () => d.modifyPreviousCommand("document.asset.add", {}), () => d.insertMark(), () => d.rollbackToMark(0), () => d.publishFrame(), () => d.commitGesture(), () => d.cancelGesture()][op - 1];
+          // 没有手势开着：后六个都抛，什么都没动
+          const f = [() => d.appendCommand("document.asset.add", {}), () => d.insertMark(), () => d.rollbackToMark(0), () => d.publishFrame(), () => d.commitGesture(), () => d.cancelGesture()][op - 1];
           assert(threw(f) !== null, `第 ${i} 下：没有手势开着时口 ${op} 抛`);
           eq(look(d), before, "什么都没动");
           continue;
         }
         switch (op) {
-          case 0: e = threw(() => d.beginGesture(`g${i}`)); assert((e !== null) === open, "已经开着 = 抛"); break;
-          case 1: { const c = pick(rnd); e = threw(() => d.appendCommand(c.name, c.args)); if (e) { throws++; if (e.name === "RuleRefusedError") ruled++; eq(J(d.gestureCommands), J(cmds), "抛了：没加上"); eq(look(d), before, "抛了：样子没变"); } else eq(d.gestureCommands!.length, n + 1, "加上了"); break; }
-          case 2: { const c = pick(rnd); e = threw(() => d.modifyPreviousCommand(c.name, c.args)); if (e) { throws++; if (e.name === "RuleRefusedError") ruled++; if (d.gestureOpen) { eq(J(d.gestureCommands), J(cmds), "抛了：原来那一条还在"); eq(look(d), before, "抛了：样子没变"); } } else eq(d.gestureCommands!.length, n, "换了：条数不变"); break; }
-          case 3: eq(d.insertMark(), n, "记号 = 条数"); eq(look(d), before, "不写东西"); break;
-          case 4: { const m = Math.floor(rnd() * (n + 3)) - 1; e = threw(() => d.rollbackToMark(m)); if (m < 0 || m > n) { assert(e !== null, `错的记号 ${m} 抛`); eq(look(d), before, "错的记号：什么都没动"); } else eq(d.gestureCommands!.length, m, "退到 m 条"); break; }
-          case 5: d.publishFrame(); eq(look(d), before, "发布一帧不改样子"); break;
-          case 6: {
-            const cs = d.gestureCommands!.slice();
+          case 0: e = threw(() => d.beginGesture(`g${i}`)); assert((e !== null) === open, "已经开着 = 抛"); if (!e) cur = []; break;
+          case 1: { const c = pick(rnd); e = threw(() => d.appendCommand(c.name, c.args)); if (e) { throws++; if (e.name === "RuleRefusedError") ruled++; eq(d.insertMark(), n, "抛了：没加上"); eq(look(d), before, "抛了：样子没变"); } else { cur!.push(c); eq(d.insertMark(), n + 1, "加上了"); } break; }
+          case 2: eq(d.insertMark(), n, "记号 = 条数"); eq(look(d), before, "不写东西"); break;
+          case 3: { const m = Math.floor(rnd() * (n + 3)) - 1; e = threw(() => d.rollbackToMark(m)); if (m < 0 || m > n) { assert(e !== null, `错的记号 ${m} 抛`); eq(look(d), before, "错的记号：什么都没动"); } else { cur!.length = m; eq(d.insertMark(), m, "退到 m 条"); } break; }
+          case 4: d.publishFrame(); eq(look(d), before, "发布一帧不改样子"); break;
+          case 5: {
             e = threw(() => d.commitGesture());
             if (e) { refused++; eq(d.gestureOpen, true, "被拒：手势照旧开着"); eq(look(d), before, "被拒：样子没变"); }
-            else { commits++; committed.push(cs); eq(d.gestureOpen, false, "落定了"); eq(d.parts.reaches(A1, A1), false, "落定之后没有圈"); }
+            else { commits++; committed.push(cur!); cur = null; eq(d.gestureOpen, false, "落定了"); eq(d.parts.reaches(A1, A1), false, "落定之后没有圈"); }
             break;
           }
-          default: d.cancelGesture(); eq(d.gestureOpen, false, "取消了"); break;
+          default: d.cancelGesture(); cur = null; eq(d.gestureOpen, false, "取消了"); break;
         }
-        eq(look(d), replay(), `第 ${seed} 组第 ${i} 下（口 ${op}）之后：样子 = 照 gestureCommands 重跑`);
+        eq(look(d), replay(), `第 ${seed} 组第 ${i} 下（口 ${op}）之后：样子 = 照记着的那几条重跑`);
       }
     }
     // 上岸表第 112 件（2026-11-30）：规矩挂在每条指令之后，摆出圈的那一条当条被规矩拒（算在抛里，另数 ruled）；命令跑出来的一步落定时不再被规矩拒
@@ -136,20 +135,7 @@ describe("第二十一刀测试第 2 条：手势的不变量", () => {
   });
 });
 
-describe("第二十一刀测试第 3、4 条：modifyPreviousCommand、rollbackToMark", () => {
-  it("换最后一条：新的抛了原来那一条还在；清单空 = 抛；换了之后长度不变", () => {
-    const d = started();
-    d.beginGesture("m");
-    assert(threw(() => d.modifyPreviousCommand(set(X, "name", "a").name, set(X, "name", "a").args)) !== null, "清单空 = 抛");
-    d.appendCommand("document.asset.set_property_values", set(X, "name", "a").args);
-    const before = look(d), cs = J(d.gestureCommands);
-    assert(threw(() => d.modifyPreviousCommand("document.asset.set_property_values", set(gid(0x77), "name", "b").args)) !== null, "新的抛了");
-    eq(J(d.gestureCommands), cs, "原来那一条还在"); eq(look(d), before, "样子没变");
-    d.modifyPreviousCommand("document.asset.set_property_values", set(X, "name", "c").args);
-    eq(d.gestureCommands!.length, 1, "长度不变");
-    eq(d.reader.find(X, ["name", "value"]), "c", "换成了新的");
-    d.cancelGesture();
-  });
+describe("第二十一刀测试第 4 条：rollbackToMark", () => {
   it("退回去之后再加 = 一开始就这样加；错的记号 = 抛、什么都没动", () => {
     const a = set(X, "name", "a"), b = { name: "document.asset.add", args: { asset: gid(0x41), type: "materials" } } as Call, c = set(A3, "name", "c"), dd = { name: "document.asset.copy", args: { from: X, new_asset: gid(0x51) } } as Call;
     const d = started();
@@ -159,18 +145,18 @@ describe("第二十一刀测试第 3、4 条：modifyPreviousCommand、rollbackT
     d.appendCommand(dd.name, dd.args);
     const ref = started(); ref.beginGesture("r"); for (const x of [a, dd]) ref.appendCommand(x.name, x.args);
     eq(look(d), look(ref), "a、(b、c 退掉)、d = a、d");
-    const before = look(d), cs = J(d.gestureCommands);
-    for (const m of [-1, 3, 1.5, NaN]) { assert(threw(() => d.rollbackToMark(m)) !== null, `记号 ${m} 抛`); eq(look(d), before, `记号 ${m}：什么都没动`); eq(J(d.gestureCommands), cs, `记号 ${m}：清单没动`); }
-    d.rollbackToMark(0); eq(d.gestureCommands!.length, 0, "退到 0 = 空清单"); eq(look(d), look(started()), "退到 0 = 手势开头");
+    const before = look(d), cs = d.insertMark();
+    for (const m of [-1, 3, 1.5, NaN]) { assert(threw(() => d.rollbackToMark(m)) !== null, `记号 ${m} 抛`); eq(look(d), before, `记号 ${m}：什么都没动`); eq(d.insertMark(), cs, `记号 ${m}：条数没动`); }
+    d.rollbackToMark(0); eq(d.insertMark(), 0, "退到 0 = 一条都没有"); eq(look(d), look(started()), "退到 0 = 手势开头");
   });
 });
 
 describe("第二十一刀测试第 5 条：拖动的样子", () => {
-  const drag = (d: Document) => { d.beginGesture("drag"); d.appendCommand("document.asset.set_property_values", set(X, "name", "p0").args); for (let i = 1; i <= 10; i++) d.modifyPreviousCommand("document.asset.set_property_values", set(X, "name", `p${i}`).args); };
-  it("开、加一条、换最后一条 N 次、落定：历史多一条，里面只有最后一次的参数", () => {
+  const drag = (d: Document) => { d.beginGesture("drag"); d.appendCommand("document.asset.set_property_values", set(X, "name", "p0").args); for (let i = 1; i <= 10; i++) { d.rollbackToMark(0); d.appendCommand("document.asset.set_property_values", set(X, "name", `p${i}`).args); } };
+  it("开、加一条、退回开头换一条 N 次、落定：历史多一条，样子是最后一次的", () => {
     const d = started(), start = look(d);
     drag(d);
-    eq(J(d.gestureCommands), J([set(X, "name", "p10")]), "清单里只有一条、参数是最后一次的");
+    eq(d.insertMark(), 1, "还算数的只有一条"); eq(d.reader.find(X, ["name", "value"]), "p10", "样子是最后一次的");
     eq(d.commitGesture(), "committed");
     const after = look(d);
     eq(d.undo(), true); eq(look(d), start, "撤一下 = 拖之前");
@@ -206,7 +192,7 @@ describe("第二十一刀测试第 6 条：runGesture", () => {
     assert(threw(() => d.runGesture([])) !== null, "空的 = 抛");
     d.beginGesture("open");
     assert(threw(() => d.runGesture([set(X, "name", "a")])) !== null, "已经开着 = 抛");
-    eq(d.gestureCommands!.length, 0, "开着的那个没被碰");
+    eq(d.insertMark(), 0, "开着的那个没被碰");
     d.cancelGesture();
   });
 });

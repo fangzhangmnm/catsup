@@ -209,19 +209,20 @@ describe("APIRegistry：系统层的命令", () => {
     eq(there(doc, A, B), "11"); eq(api.insertMark(), 1);
     api.commitGesture();
   });
-  it("马后炮（adjustLastGesture）：一字不差 = 原来的号；换一串 = 顶替、历史不多一步；跑出来没变 = null、原来那一步留着；中间抛了 = 原样回来", () => {
+  it("马后炮（adjustLastGesture）：同样的一串 = 照做一遍、新的号、样子一样（元婴不留命令，没有东西可比）；换一串 = 顶替、历史不多一步；跑出来没变 = null、原来那一步留着；中间抛了 = 原样回来", () => {
     const { doc, api } = fresh();
     api.runGesture([{ name: "test.add_two", args: { a: A, b: B } }]);
-    const s = api.topHistoryStep()!;
-    eq(api.adjustLastGesture(s, [{ name: "test.add_two", args: { a: A, b: B } }]), s, "一字不差");
-    eq(there(doc, A, B), "11");
+    const s0 = api.topHistoryStep()!;
+    const s = api.adjustLastGesture(s0, [{ name: "test.add_two", args: { a: A, b: B } }])!;
+    assert(s !== null && s !== s0, "同样的一串 = 新的号");
+    eq(there(doc, A, B), "11"); eq(api.topHistoryStep(), s);
     const s2 = api.adjustLastGesture(s, [{ name: "test.add_two", args: { a: C, b: D } }]);
     assert(s2 !== null && s2 !== s, "换了一串 = 新的号"); eq(there(doc, A, B, C, D), "0011"); eq(api.topHistoryStep(), s2);
     eq(api.adjustLastGesture(s2!, [{ name: "test.nothing" }]), null, "跑出来什么都没变");
     eq(there(doc, C, D), "11", "原来那一步留着"); eq(api.topHistoryStep(), s2);
     throwsRe(() => api.adjustLastGesture(s2!, [{ name: "test.add_then_throw", args: { a: A } }]), /not now/, "中间抛了");
     eq(there(doc, A, C, D), "011"); eq(api.topHistoryStep(), s2); eq(api.gestureOpen, false);
-    throwsRe(() => api.adjustLastGesture(s, [{ name: "test.nothing" }]), /is not the top of the history/, "不是最上面那一步");
+    throwsRe(() => api.adjustLastGesture(s0, [{ name: "test.nothing" }]), /is not the top of the history/, "不是最上面那一步");
     api.undo(); eq(there(doc, A, B, C, D), "0000", "历史里只有一步"); eq(api.canUndo(), false);
   });
 });
@@ -233,7 +234,7 @@ describe("叫命令经 APIRegistry 的包装（commandsThroughApi）", () => {
     d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { geometry_type: { value: "empty" } } } }, { name: "part.add_child", args: { owner: A, geometry_type: "empty", new_asset: B, new_part: C } }]);
     eq(there(d, A, B), "11", "系统层的命令叫得到（直接对着文档叫不到）");
     throwsRe(() => doc.runGesture([{ name: "part.add_child", args: { owner: A, geometry_type: "empty", new_asset: D, new_part: C } }]), /./, "对照：文档不认识系统层的命令");
-    for (const k of ["modifyPreviousCommand", "gestureCommands", "commandNames"] as const) throwsRe(() => (d as unknown as Record<string, unknown>)[k], /commands go through the APIRegistry/, k);
+    for (const k of ["commandNames"] as const) throwsRe(() => (d as unknown as Record<string, unknown>)[k], /commands go through the APIRegistry/, k);
     eq(d.canUndo(), true); eq(typeof d.checkRules, "function");
   });
 });

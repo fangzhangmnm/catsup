@@ -9,7 +9,7 @@ export function doCall<W>(g: Gestures<W>, call: Call): unknown {
   catch (e) { if (!o.closed) o.cancel(); throw e; }
 }
 
-/** 预演一帧：回到开手势后立的那个记号 k，再跑这一条（document 的 modifyPreviousCommand 同一个做法）。
+/** 预演一帧：回到记号 k（= 跑过 k 条之后的样子，0 = 手势开头），再跑这一条。
  *  这一帧抛了 = 留在记号 k 的样子（原来的 preview 是放回上一帧）。 */
 export function previewFrame(o: Gesture, k: number, call: Call): unknown {
   o.backTo(k);

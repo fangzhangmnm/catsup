@@ -157,7 +157,7 @@ const ATTACKS: readonly ScriptStep[] = [
     { name: "document.asset.delete_elements", args: { asset: gid(6), domain: "sample", indices: [3] } },
     { name: "document.asset.add_elements", args: { asset: gid(6), domain: "sample", count: 1, values: { k: [2] } } },
   ] },
-  // 8（续）换参数重做上一步，四种出口：成了 / 一字不差 / 跑出来什么都没变 / 被拒。每一种之后样子和撤销、重做都对
+  // 8（续）换参数重做上一步，出口：成了 / 同样的一串再做一遍 / 跑出来什么都没变 / 被拒。每一种之后样子和撤销、重做都对
   { name: "8 set k[0] = 11", before: (d) => { base8 = deepLook(d, false); }, calls: [setK(11)], check: (d) => { after8 = deepLook(d, false); return null; } },
   { name: "8 redo the last step with 12: done", run: (d) => { const before = deepLook(d, false); adjust([setK(12)])(d); base8 = before; },
     check: (d) => {
@@ -168,8 +168,9 @@ const ATTACKS: readonly ScriptStep[] = [
       if (back === base8) return "after redoing with 12, one undo went past the step (the history gained a step)";
       return deepLook(d, false) === now ? null : "undo then redo does not give the redone step back";
     } },
-  { name: "8 redo it with the very same commands: nothing done", run: adjust([setK(12)]),
-    check: (d) => (got8 !== top8 ? `the very same commands should give the same step back, gave ${J(got8)} (top was ${J(top8)}) ${threw8}` : deepLook(d) === base8 ? null : `the very same commands changed something: ${deepLook(d).length}`) },
+  // 手势工单（2026-12-15）：元婴不留命令，没有「一字不差」可比——同样的一串照做一遍，数据一样、换一个新的号
+  { name: "8 redo it with the very same commands: done again, a new step in its place", run: adjust([setK(12)]),
+    check: (d) => (got8 === null || got8 === "threw" || got8 === top8 ? `the very same commands should run again and give a new step, gave ${J(got8)} (top was ${J(top8)}) ${threw8}` : d.topHistoryStep() !== got8 ? "the new step is not on top" : (() => { d.undo(); const under = d.topHistoryStep(); d.redo(); return under === top8 ? "the old step is still under the new one (the history gained a step)" : null; })()) },
   { name: "8 redo it with commands that change nothing: the step stays", run: adjust([setK(7)]),
     check: (d) => (got8 !== null ? `commands that change nothing should give null, gave ${J(got8)} ${threw8}` : deepLook(d) === base8 ? null : `commands that change nothing changed the document or its history: ${where(base8, deepLook(d))}`) },
   { name: "8 redo it with a command that throws: back as it was", run: adjust([{ name: "document.asset.set_attribute_values", args: { asset: gid(6), domain: "sample", attribute: "k", indices: [99], values: [1] } }]),
