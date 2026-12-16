@@ -75,7 +75,7 @@ const CLAY_WHITE: StoredLook = sculpture({ kind: "override", color: "#e6e4de", b
 // retro 各片的画法 2026-12-16 重排过一遍（屏幕和画风工单第 83 件第五轮，Claude Opus 5.5；user「你能预设都用常识推荐吗，根据我们现在的观察规律，所有的retro都推荐一波，然后我来微调」）。
 //   一台机器照它最有代表性的内容定一种，不三种内容取平均：
 //     怪物、角色的精灵图（GB、GBA、PICO-8、Nokia 5110、1602、VFD）= 无明暗 + 黑外框；NDS = 固定管线光照 + 轮廓线（user 12-16「nds 轮廓线 固定管线光照」）；文曲星 = 无明暗、不画线；
-//     整面点阵的小屏画线框似的物件（卡西欧、12864、OLED）= 无明暗 + 轮廓和结构线；老的 3D 游戏（老电视）= 预渲染 sprite 那种平滑的明暗、不画线。PSP、DOS、VGA 照旧写实。
+//     整面点阵的小屏画线框似的物件（卡西欧、12864、OLED）= 无明暗 + 轮廓和结构线；老的 3D 游戏（老电视、DOS）= 预渲染 sprite 那种平滑的明暗、不画线。PSP、VGA 照旧写实。
 // ---- retro：一台设备 + 配它的渲染器设置（user 12-10「retro 选的就是这些设备呀」）。屏的那一半（像素、面板、缝、残影、壳、几档）都不写 = 跟设备。 ----
 /** 设备上放线稿（彩屏的几台）：跟相机的平光 + 线稿，和 default 的线稿只差设备。 */
 const sketchOn = (device: string): StoredLook => ({ ...SKETCH_LOOK, device });
@@ -127,7 +127,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
       "实验室 硬边线 tron.js ·「青 Tron · 复古」（lineColor #3fe6ff、lineWidth 1、profile 1.3、lineCore 0.45、hiddenLines 0.12、faceColor #06141e、backColor #1c0b10、shade 0.55、bloom 1.0、bloomRadius 0.7、rim 0.25、rimPower 3、background #010307、vignette 0.55、glowCap 1.8、screen crt-tv；Clu 橙 #ff9a2e 是 Opus 选的，待 user 调）"),
     ]),
     group("retro-pc", "电脑", [
-      leaf("dos", "DOS", { ...REALISTIC, device: "dos" }, "写实那一档、不画线，放到 DOS 的 320×200 上：像素拉高 1.2 倍铺成 4:3、每行画两遍、CRT 显示器", "设备照 DOOM 的 mode 13h（user 12-14「dos先按照标准doom画」）；渲染器这一半是线稿，线的那一对等绘制工单第 51 刀"),
+      leaf("dos", "DOS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver_2d_toon", render_strategy: "prerendered_sprite", device: "dos" }, "平滑的明暗、不画线（那时候的怪物是渲好了再缩成精灵图的），放到 DOS 的 320×200 上：像素拉高 1.2 倍铺成 4:3、每行画两遍、CRT 显示器", "设备照 DOOM 的 mode 13h（user 12-14「dos先按照标准doom画」）；渲染器这一半是线稿，线的那一对等绘制工单第 51 刀"),
       leaf("vga", "VGA", { ...REALISTIC, device: "vga" }, "写实那一档、不画线，放到 800×600 的 CRT 显示器上：几乎不模拟，只有柔边和亮处一圈晕", "红警、CS 那一代（user 12-14「VGA 这一档『几乎不模拟』」）；渲染器这一半是线稿"),
     ]),
     group("retro-fantasy", "幻想主机", [   // fantasy console：没有真机的游戏机（2026-12-16 user：「pico 8 lowrez 64专门放一个栏目」）
