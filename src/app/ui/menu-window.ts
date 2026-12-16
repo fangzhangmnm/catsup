@@ -76,27 +76,24 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
   const el = document.createElement("div"); el.className = `float-win${spec.winClass ? ` ${spec.winClass}` : ""}`; el.dataset.win = spec.id; el.hidden = true;
   const head = document.createElement("div"); head.className = "float-head";
   const tt = spec.tabs;
-  const title = document.createElement("span"); title.className = "float-title";
-  const titleText = document.createElement("span"); titleText.className = "float-title-text"; titleText.textContent = spec.title; title.append(titleText);
-  // 有页签的窗：把手 + 页签条（「»」在条的末尾）；没有页签的窗照旧一行字
-  const handle = tt ? document.createElement("span") : null;
-  if (handle) { handle.className = "float-grip-handle"; handle.title = "拖这里挪窗"; handle.setAttribute("aria-hidden", "true"); }
+  // 标题栏只有一种：把手 + 页签条（「»」在条的末尾）+ 关闭钮。没有页签的窗 = 标题就是唯一的一个页签（2026-12-15 user：和图层、层级那扇对齐；以前是另一种白底的一行字）
+  const handle = document.createElement("span"); handle.className = "float-grip-handle"; handle.title = "拖这里挪窗"; handle.setAttribute("aria-hidden", "true");
   // 页签条 = 界面零件库的 tab-strip（0.9.5 起带「»」：照字宽排、放不下从末尾往前藏、现在那一页永远露着、不横着滚）；下拉第一级的页签是同一个（2026-12-14 user「是不是可以共享一些深模块」）。
   //   样子（真的 tab）在 styles.css「页签（真的 tab）」那一段，和下拉第一级的页签共用。
   let tabsKey = "";
   const strip = createTabStrip<string>({ tabs: [], current: "", onPick: (id) => tt?.pick(id), more: { title: "别的几页" } });
-  strip.el.classList.add("float-tabs");
-  const layoutTabs = (): void => { if (tt && !el.hidden) strip.layout(); };
+  strip.el.classList.add("float-tabs"); if (!tt) strip.el.classList.add("is-title");
+  const layoutTabs = (): void => { if (!el.hidden) strip.layout(); };
   const close = document.createElement("button"); close.type = "button"; close.className = "float-close"; close.title = "关"; close.setAttribute("aria-label", `关掉「${spec.title}」`); close.textContent = "×";
   const tools = spec.tools ?? [];
-  if (tt) head.append(handle!, strip.el, ...tools, close); else head.append(title, ...tools, close);
+  head.append(handle, strip.el, ...tools, close);
   const body = document.createElement("div"); body.className = `float-body${spec.bodyClass ? ` ${spec.bodyClass}` : ""}`; if (spec.bodyRole) body.setAttribute("role", spec.bodyRole);
   el.append(head, body);
   const grip = spec.resize ? document.createElement("div") : null;
   if (grip) { grip.className = "float-grip"; grip.setAttribute("aria-hidden", "true"); el.append(grip); }
   document.body.appendChild(el);
   const win: FloatingWindowHandle = registerFloatingWindow(el, {
-    id: spec.id, head, ignoreDragOn: (t) => close.contains(t) || !!t.closest?.(".wbe-tab, .wbe-tabs-more") || tools.some((b) => b.contains(t)),
+    id: spec.id, head, ignoreDragOn: (t) => close.contains(t) || (!!tt && !!t.closest?.(".wbe-tab, .wbe-tabs-more")) || tools.some((b) => b.contains(t)),
     onMove: (pos) => spec.store.set(spec.id, pos),
     onOpenChange: (open) => { if (open) { place(anchor0 ?? el, align0); win.clamp(); layoutTabs(); } spec.onOpenChange?.(open); },   // 露出来的那一下才量得到尺寸、才摆
     ...(spec.resize ? { resize: { grip, min: spec.resize.min } } : {}),
@@ -118,7 +115,7 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
     toggle(anchor, align = "end") { fw.setWanted(!win.isOpen(), anchor, align); },
     isOpen: () => win.isOpen(),
     clamp: () => win.clamp(),
-    setTitle: (text) => { titleText.textContent = text; close.setAttribute("aria-label", `关掉「${text}」`); },
+    setTitle: (text) => fw.setTabs([{ id: "title", label: text, hint: text }], "title"),
     setTabs(next, cur) {
       const key = JSON.stringify([next, cur]);
       if (key === tabsKey) return;
@@ -128,6 +125,7 @@ export function createFloatWin(spec: { id: string; title: string; store: MenuWin
       layoutTabs();
     },
   };
+  if (!tt) fw.setTitle(spec.title);
   return fw;
 }
 

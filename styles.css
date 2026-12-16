@@ -631,6 +631,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
    浮窗标题栏的页签和下拉第一级的页签（零件库 .wbe-tree-select--tabs）是同一个零件库的页签条（tab-strip，带「»」），样子也只有这一份
    （2026-12-14 user「tab是不是太高了一点，以及要不要参考我们家做成一样的tab画风」「是不是可以共享一些深模块」）。不照零件库页签条的 44 px。 */
 .float-head .float-tabs { flex: 1 1 auto; align-self: stretch; padding: 0; gap: 0; margin: 0 0 -1px; border-bottom: 0; align-items: flex-end; }
+.float-head .float-tabs.is-title > .wbe-tab { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 只有标题的窗：标题画成唯一的一个页签，太长就截 */
 .popup-menu.wbe-tree-select--tabs { padding-top: 0; }
 .popup-menu.wbe-tree-select--tabs > .wbe-tabs { margin: 0 -4px 4px; padding: 6px 8px 0; gap: 0; align-items: flex-end; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line, #ddd);
   background: color-mix(in srgb, var(--panel, #fff) 93%, var(--ink, #000)); }
@@ -694,8 +695,8 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 /* 一键藏起所有窗（ui/hide-windows.ts；四指轻点 / \ 键）：窗口自己的开关不动，样式藏掉 */
 html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden wp-reference-window { display: none !important; }
 /* 弹窗：窗底下的一句为什么、确定和取消 */
-.dialog-pane { display: flex; flex-direction: column; gap: var(--gap-section); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.dialog-pane { display: flex; flex-direction: column; }
+.dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: var(--row-h); margin-top: 4px; padding: 0 8px; }
 .dialog-actions button { height: var(--field-h); padding: 0 12px; border-radius: var(--field-r); border: 1px solid var(--line, #d4d4d8); background: transparent; color: inherit; font-size: var(--fs-body); cursor: var(--cur-arrow, default); }
 .dialog-actions button.is-primary { background: var(--accent, #2563eb); border-color: var(--accent, #2563eb); color: #fff; }
 .float-title-menu { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: inherit; font: inherit; padding: 2px 6px; margin-left: -6px; border-radius: 6px; cursor: var(--cur-arrow, pointer); }
@@ -912,7 +913,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .wbe-row-note { font-size: var(--fs-small); line-height: var(--lh-text); }
 
 /* ── 窗格：窗里一节一节的字段（ui-adapter/section-pane.ts 一份画法：物件设置、视图设置、弹窗、大纲窗的抽屉；2026-12-15）──
-   行高只在这里定：一行 = --row-h，行和行之间不另加空（和层级的行一样）；标签一列照这一节最长的标签、控件一列撑满；控件和小钮 = --field-h。别处不写窗格里的行高、钮的大小。 */
+   样子照大纲窗的层级页、图层页（user 12-15：「图层和场景它是比较舒服的」）：一行 = --row-h，行和行、节和节之间都不另加空（节之间一条线），窗的内边距一样；标签一列照这一节最长的标签、控件一列撑满；控件和小钮 = --field-h。别处不写窗格里的行高、钮的大小。 */
 .inspector-body { display: grid; grid-template-columns: fit-content(38%) minmax(0, 1fr); column-gap: 8px; }
 .inspector-row { display: grid !important; grid-column: 1 / -1; grid-template-columns: minmax(56px, 38%) minmax(0, 1fr); grid-template-columns: subgrid; column-gap: 8px; align-items: center; height: var(--row-h); white-space: nowrap; }
 .inspector-row > .strip-label { overflow: hidden; text-overflow: ellipsis; }
@@ -929,7 +930,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .object-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
 .object-pane.has-blocks > .object-section > :not(.object-section-title):not(.inspector-add) { margin-left: 20px; }   /* 和标题行的名字对齐 */
 .object-inline > .strip-field { flex: 0 0 auto; white-space: nowrap; }
-.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--ink, inherit); text-align: left; padding: 2px 0; cursor: var(--cur-arrow, pointer); min-width: 0; -webkit-tap-highlight-color: transparent; }
+.object-section-title.view-fold { display: flex; align-items: center; min-height: var(--row-h); gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--ink, inherit); text-align: left; padding: 0; cursor: var(--cur-arrow, pointer); min-width: 0; -webkit-tap-highlight-color: transparent; }
 .object-section-title.view-fold:focus { outline: none; }
 .object-section-title.view-fold:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; border-radius: 4px; }
 .view-fold-caret { flex: none; width: 10px; font-size: var(--fs-small); color: var(--muted); }
@@ -940,12 +941,12 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .view-fold-head > .object-section-title.view-fold { flex: 1 1 auto; width: auto; }
 .view-fold-head > .view-fold-preset { flex: 0 1 auto; min-width: 0; max-width: 62%; }
 .object-section.is-folded { padding-bottom: 0; }
-.float-win .object-body { padding: 8px 10px 12px; }
-.object-pane { display: flex; flex-direction: column; gap: var(--gap-section); }
-.object-who { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-title); overflow-wrap: anywhere; }
+.float-win .object-body { padding: 4px 2px; }   /* 和大纲窗的 .tree-body 一样；左右再由窗格缩 8，和它的页头那一行对齐 */
+.object-pane { display: flex; flex-direction: column; padding: 0 8px; }
+.object-who { display: flex; align-items: center; gap: 6px; min-height: var(--row-h); font-weight: 600; font-size: var(--fs-body); overflow-wrap: anywhere; }
 .object-who .ico { width: 16px; height: 16px; flex: none; }
-.object-section + .object-section { border-top: 1px solid var(--line); padding-top: var(--gap-section); }
-.object-section-title { color: var(--muted); font-size: var(--fs-small); display: flex; align-items: center; gap: 4px; }
+.object-section + .object-section { border-top: 1px solid var(--line); }   /* 节和节之间只有一条线，不另加空 */
+.object-section-title { color: var(--muted); font-size: var(--fs-small); display: flex; align-items: center; gap: 4px; min-height: var(--field-h); }
 .object-section-title svg { width: 14px; height: 14px; flex: none; }
 .object-section-mark { display: inline-flex; opacity: .7; }
 .object-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: var(--cur-arrow, pointer); }
@@ -955,8 +956,9 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .object-section.is-dragging { opacity: .5; }
 .object-section.is-drop-before { box-shadow: 0 -2px 0 var(--accent, #4a8cff); }
 .object-section.is-drop-after { box-shadow: 0 2px 0 var(--accent, #4a8cff); }
-.object-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.object-note { color: var(--muted); font-size: var(--fs-body); line-height: var(--lh-text); }
+.object-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: var(--row-h); }
+.object-note { color: var(--muted); font-size: var(--fs-small); line-height: var(--lh-text); padding: 2px 0 4px; }
+.dialog-pane > .object-note { padding: 2px 8px 4px; }
 .object-item { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .object-item:hover { background: var(--hover); }
 .object-item .ico { width: 14px; height: 14px; }
@@ -976,10 +978,9 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .inspector-check::after { content: ""; position: absolute; inset: -8px; }   /* 手指的点击区比看到的大 */
 .inspector-check.is-on { background: var(--accent); border-color: var(--accent); }
 .inspector-check .ico { width: 12px; height: 12px; }
-.inspector-add { width: 100%; min-height: var(--field-h); border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
+.inspector-add { margin: 3px 0; width: 100%; min-height: var(--field-h); border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .inspector-add:disabled { opacity: .5; }
-.object-section.is-sub { padding-left: 16px; border-top: 0 !important; padding-top: 0 !important; }
-.object-section.is-sub > .object-section-title { padding-top: 2px; }
+.object-section.is-sub { padding-left: 16px; border-top: 0 !important; }
 /* 折叠组里的小话题（视图设置「屏幕」里的颜色、像素化、面板、外壳）：缩进、不画分隔线、标题用小字 */
 /* 颜色的字段：一块色块（绘制工单第 24 刀，2026-12-12）；点了 = 取色面板指着这一格 */
 .strip-field-color { display: inline-flex; align-items: center; gap: 6px; }
@@ -987,7 +988,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .strip-color-swatch:disabled { opacity: .6; }
 /* 取色面板那扇窗：里面是界面零件库的色轮（.wbe-cw-*），竖着排 */
 .float-win.color-panel-win { width: min(92vw, 232px); }
-.float-win .color-panel-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.float-win .color-panel-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 .color-panel-body.is-empty > :not(.color-panel-none) { opacity: .35; pointer-events: none; }
 .color-panel-none { font-size: var(--fs-small); line-height: var(--lh-text); color: var(--muted); }
 .color-panel-body .wbe-cw-pad { cursor: var(--cur-arrow, crosshair); }
