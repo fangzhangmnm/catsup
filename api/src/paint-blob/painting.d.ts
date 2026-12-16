@@ -30,6 +30,11 @@ export interface PaintingUnreadableNode {
     readonly why: string;
     readonly above: number;
 }
+/** 一张画的背景给外面看的两样（background()）：color = "#rrggbb"，没有颜色 = null（这时眼睛开着也垫不出东西）；visible = 眼睛。 */
+export interface PaintingBackgroundView {
+    readonly color: string | null;
+    readonly visible: boolean;
+}
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect {
     readonly x: number;
@@ -137,8 +142,11 @@ export declare class Painting implements WorkpieceBlob {
     readonly inside: BlobInside<Bundle>;
     /** 从字节建回来：收着的，不解码。 */
     constructor(ora: Uint8Array, opts: PaintingOpts);
-    /** 新的一张空画，已经摊开。 */
-    static blank(width: number, height: number, opts: PaintingOpts): Painting;
+    /** 新的一张空画，已经摊开。background = 背景的初值（不给 = 没有背景：不显示、没有颜色）。 */
+    static blank(width: number, height: number, opts: PaintingOpts, background?: {
+        readonly color: string;
+        readonly visible: boolean;
+    }): Painting;
     get state(): "folded" | "unfolding" | "unfolded" | "released";
     /** 读的面：摊开着才有，别的时候 null。只许读。 */
     get kernel(): PaintingWorkpiece | null;
@@ -151,6 +159,8 @@ export declare class Painting implements WorkpieceBlob {
     layers(): readonly PaintingLayer[] | null;
     /** 图层栈里这一版读不了的节点（没有 = 空）。没摊开 = null。只读。 */
     unreadableNodes(): readonly PaintingUnreadableNode[] | null;
+    /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
+    background(): PaintingBackgroundView | null;
     /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
     siblingCount(id: number): number;
     /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
@@ -216,6 +226,8 @@ export declare class Painting implements WorkpieceBlob {
     private _layerRemove;
     private _layerSet;
     private _layerMove;
+    /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。开着的一笔不用先落进图层（背景不是图层的像素）。 */
+    private _backgroundSet;
     /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */
     private _filter;
     /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */

@@ -94,6 +94,11 @@ export interface NumberOption extends OptionShown<OptionPinned> {
     /** 拿着这把工具（常驻、借着、手势里）时滚轮改的就是这一格（2026-12-02，Claude Opus 5.5；照 Blender 环切切之前滚轮改几刀）：往上一格 = + step，夹在 min..max；
      *  PageUp / PageDown 同。规矩在交互内核（src/user-space/interaction/kernel.ts 的滚轮那一段）；一把工具最多一格写它。手势外改 = 常驻，手势里改 = 只管这一下。 */
     readonly wheel?: true;
+    /** 画成一根横滑条（滑条 · 点了能打字的数值 · 归零），不画 − +（2026-12-15，user：「对，以及图层的透明度也应该用滑块，一起改」）；拖着的时候值一直交，落在 step 上。
+     *  colors = 轨道从左到右的颜色（等距）：让人看得出往哪边拖变成什么；不写 = 从 0（或者最小值）填到现在的值。 */
+    readonly slider?: {
+        readonly colors?: readonly string[];
+    };
 }
 export interface BoolOption extends OptionShown {
     readonly kind: "bool";

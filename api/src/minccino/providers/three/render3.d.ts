@@ -12,7 +12,6 @@ export declare class Renderer3 implements RenderProvider {
     private dpr;
     private flatRes;
     private resolution;
-    private readonly facePlanes;
     private lineMats;
     private lineMatPx;
     private faceMat;
@@ -34,6 +33,7 @@ export declare class Renderer3 implements RenderProvider {
     private readonly mapSizeU;
     /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
     private readonly faceBaseU;
+    private readonly facePlanes;
     private cursor;
     private readonly gpus;
     /** 显卡画面丢了 / 换了源 = 下一帧全部重拿。 */
@@ -216,7 +216,7 @@ export declare class Renderer3 implements RenderProvider {
     /** 这一帧的固定屏：像素轴是固定屏 = 它；只定比例 = 画布里（四边先让出壳的框）放得下的最大的 aspect 矩形，按一格 k 个设备像素折成整数个画面像素；铺满 = null。 */
     private fixedNow;
     private renderStyled;
-    /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
+    /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
     private prepareLines;
     /** 结构线的小图（像素描边用）：和线稿同一套边（轮廓、开放边、硬边），照几何画成 1 像素线，露不露和别的线同一个判断。编辑线、标记不在里面。
      *  轮廓也在里面：东西坐在地上的那一圈、贴着脸的刘海，前后差得太少，描边看深度找不到。 */

@@ -16,8 +16,9 @@ export interface ContourLineOpts {
 }
 /** LineBasicMaterial 的替身（同参数）：画池里的 1 像素线都用它。 */
 export declare function contourLineMaterial(o?: ContourLineOpts): any;
-/** 叠加层的 1 像素线（没有轮廓属性）：照 basic 画，露不露同一个判断。 */
+/** 叠加层、坐标轴的 1 像素线（没有轮廓属性）：照 basic 画，露不露同一个判断。axis = 坐标轴（贴着面时算挡）。 */
 export declare function plainLineMaterial(o?: {
     vertexColors?: boolean;
     hidden?: boolean;
+    axis?: boolean;
 }): any;

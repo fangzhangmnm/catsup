@@ -23,6 +23,9 @@ export interface PaintLayersDeps {
     } | null;
     /** 点了那颗 consent 钮：照画笔的前提做（开创建画布的弹窗）。 */
     runCreateCanvas(): void;
+    /** 跑一串调用：prev 还是历史最上面的那一步 = 换掉它、历史里不多一步（拖滑条时一格一格进来的值）；不是（或者 null）= 新的一步。
+     *  交回落定的那一步的号；什么都没变、换回了做之前的样子（那一步撤掉）、被拒 = null。 */
+    stepAgain(prev: number | null, calls: readonly ApiCall[], label: string, done: string): number | null;
     /** 开一扇弹窗：先填参数，确定了才算一步。 */
     openDialog(edit: LastStepEdit): void;
     /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */

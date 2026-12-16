@@ -17,7 +17,7 @@ try {
   await click(); console.log((await st()).line);
   await page.click(".gizmo-hier"); await page.waitForTimeout(250);
   await page.locator(WIN).getByText("图层", { exact: true }).first().click(); await page.waitForTimeout(300);
-  const menu = async (label, name) => { await page.locator(`${WIN} .wbe-tree-row`).nth(1).hover(); await page.locator(`${WIN} .wbe-tree-menu`).last().click(); await page.waitForTimeout(250); if (name) await shot(name); await page.getByText(label).last().click(); await page.waitForTimeout(400); };
+  const menu = async (label, name) => { await page.locator(`${WIN} .wbe-tree-row.is-selected .wbe-tree-menu`).click(); await page.waitForTimeout(250); if (name) await shot(name); await page.getByText(label).last().click(); await page.waitForTimeout(400); };
   const type = async (key, v) => { await page.locator(`${DLG} [data-field="${key}"] .strip-value`).click(); await page.keyboard.type(String(v)); await page.keyboard.press("Enter"); await page.waitForTimeout(400); };
   await menu("色相 / 饱和度", "adjust-1-menu.png");
   check(await page.locator(DLG).isVisible(), "弹窗开了");
