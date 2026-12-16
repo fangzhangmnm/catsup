@@ -16,6 +16,7 @@
 | 屏幕和画风工单 | `20261214-screen-and-look-workorder.md` | 80 件，没做的二十来件，另有没谈完的话题 |
 | 画风和 UX 之间的接口工单 | `20261215-look-ux-interface-workorder.md` | 11 刀；第 2 刀做了，别的没核 |
 | 天空盒工单 | `20261215-skybox-workorder.md` | 进行中 |
+| 绘制返工工单（暂名） | `20261216-paint-rework-workorder.md` | 九刀，草稿：刀的拆法和先后 user 还没定；没开工。设计 = 那一页第一节，原话 = `talks/20261216-paint-rework-design-session.md` |
 | 预制块工单 | `20261216-prefab-workorder.md` | 5 刀，没开工 |
 | 输入模块施工单 | `20261211-input-module-workorder.md` | 剩第 23、25、26、27 刀，都在等 user 定视口菜单 |
 | 刷选的面（单刀） | `20261211-workorder-circle-select-faces.md` | 页上没写状态，没核 |
@@ -24,7 +25,7 @@
 
 | 页 | 文件 | 现在 |
 |---|---|---|
-| 绘制返工（暂名） | `20261216-paint-rework-open-questions.md` | 定了的、可以先做的、没想通的；谈定之后才出刀表 |
+| 绘制返工（暂名）的问题页 | `20261216-paint-rework-open-questions.md` | 主线（第 1–4 条）12-16 谈定、出了工单 `20261216-paint-rework-workorder.md`；第 5、6 条还没谈；这一页第四节的判断多数已被推翻，等工单第 9 刀改写 |
 
 ## 做完的，只当记录
 
