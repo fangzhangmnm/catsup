@@ -29,7 +29,8 @@ export type LookLight =
 export type LookShading =
   /** 无明暗：面只有自己的颜色。 */
   | { readonly kind: "shadeless" }
-  /** 分阶光照：明暗分成 bands 档（≥ 2；二阶 = 亮面和影子）；soft = 交界软硬（0 = 硬边）；contrast = 明暗强度（0–1）；shadow_tint = 影子里面的颜色乘的色。 */
+  /** 分阶光照：明暗分成 bands 档（≥ 2；二阶 = 亮面和影子）；soft = 交界软硬（0 = 硬边）；contrast = 明暗强度（0–1）；shadow_tint = 影子里面的颜色乘的色。
+   *  屏幕的色板写了影子表（LookPalette.shadows，或者能显示的就是几档灰）= 影子照那张表换颜色，shadow_tint、soft 不看（2026-12-16，屏幕和画风工单第 85 件）。 */
   | { readonly kind: "quantized"; readonly bands: number; readonly soft: number; readonly contrast: number; readonly shadow_tint: LookColor }
   /** 固定管线光照：平滑的明暗 = 面的颜色 ×（1 − contrast ×（1 − shadow_tint）×（1 − 受光））。contrast、shadow_tint 同分阶光照；
    *  falloff = 受光怎么随面的朝向变：two_sided = |N·L|（正对和背对灯一样亮，建模时两面都看得清）；half_lambert = N·L 从 −1…1 挪到 0…1 再平滑过渡（背着灯的一面最暗）。
@@ -89,20 +90,23 @@ export interface LookMarks {
    *  tint = 染一层（往那几色拉一半，面上的画还看得见；绘制工单第 34 刀，2026-12-14）。全量渲染的面不管 fill 还是 tint 都是染一层（它本来就这样画）。 */
   readonly faces: "fill" | "edges" | "tint";
 }
+/** 一块色板：屏幕能显示的几个颜色（第一个最暗），和每个颜色的影子是哪个颜色（第几个，0 起；和 colors 一样长；没有更暗的 = 它自己）。
+ *  shadows = null = 没有影子表：分阶光照的影子照 shadow_tint 乘。影子表由写色板的人填，不许串到相反的色相（user 2026-12-16：「如果找到一个明度对但是相反色的，还不如用自己或者更黑」）。 */
+export interface LookPalette { readonly colors: readonly LookColor[]; readonly shadows: readonly number[] | null }
 /** 颜色：画面像素上最后能出现哪些颜色。
- *  palette = 色板（null = 不限；现在只画两色：暗、亮，画面按亮度落到这两色上）；
+ *  palette = 色板（null = 不限；两色 = 暗、亮，画面按亮度落到这两色上；多于两色 = 吸到最近的那一个，不抖动）；
  *  levels = 能显示几档亮度（null = 不限；2 = 黑白、4 = 四档灰……画面变成这几档灰，灰到屏上是什么颜色归屏幕轴的面板）；有色板时不看这一格；
  *  bitsPerChannel = 色深（每通道几位，null = 不限）；
  *  dither = 档与档之间怎么过渡：none = 不抖动，按最近的一档硬切；ordered_4x4 = 4×4 有序抖动；n64 = 还没有。 */
 export interface LookColorAxis {
-  readonly palette: readonly LookColor[] | null;
+  readonly palette: LookPalette | null;
   readonly levels: number | null;
   readonly bits_per_channel: number | null;
   readonly dither: "none" | "ordered_4x4" | "n64";
   /** 量化曲线（2026-12-14，user：「二值化的屏幕加一个独立的二值化阈值，这样的话碰到比较暗的场景也可以修」）：量化之前先对亮度做伽马，决定画面落到哪一档；
-   *  1 = 不动，小于 1 = 提亮暗部；"auto" = 每一帧照画面自己挑（两档 = 大津法的阈值，多档 = 亮度的中位数，都换成落到正中间的伽马）。只在有档数、色深限制、色板的时候起作用；
+   *  1 = 不动，小于 1 = 提亮暗部（"auto" 2026-12-16 退役）。只在有档数、色深限制、色板的时候起作用；影子照色板画的时候它是面的前处理，背景、网格、线不过它（第 85 件）；
    *  和屏幕面板的伽马不是一回事（那是量化之后每一档在屏上多亮）。 */
-  readonly curve: number | "auto";
+  readonly curve: number;
 }
 
 /** 像素描边：画面像素上，模型边界那一圈（inside）或外面一圈（outside）涂成描边色。

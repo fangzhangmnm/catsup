@@ -46,7 +46,9 @@ const DITHERS: ReadonlySet<unknown> = new Set(["none", "ordered_4x4", "n64"]);
 /** 颜色轴里画风自己的那一半：抖动。色板 2.19.0 搬到屏幕（下面的 palette）：老文件这一格里的 palette 不查、不读（src/look/stored.ts 的 withoutRetired）。 */
 const color2 = (v: unknown): boolean => obj(v) && DITHERS.has(v.dither);
 /** 量化的色板（屏幕填的一块，look 子模块 2.19.0）。 */
-const palette = (v: unknown): boolean => orNull(v, (p) => Array.isArray(p) && p.length > 0 && p.every(color));   // 色阶量化曲线 2.13.0 起不在画风里（视图的 quant_curve）；老文件里的 curve 不理
+const colorList = (v: unknown): v is unknown[] => Array.isArray(v) && v.length > 0 && v.every(color);
+const palette = (v: unknown): boolean => orNull(v, (p) => colorList(p)   // 2.20.0 以前存的 = 只有颜色、没有影子表
+  || (obj(p) && colorList(p.colors) && orNull(p.shadows, (s) => Array.isArray(s) && s.length === (p.colors as unknown[]).length && s.every((i) => Number.isInteger(i) && i >= 0 && i < (p.colors as unknown[]).length))));   // 色阶量化曲线 2.13.0 起不在画风里（视图的 quant_curve）；老文件里的 curve 不理
 const tones = (v: unknown): boolean => obj(v) && orNull(v.levels, (n) => num(n) && (n as number) >= 2) && orNull(v.bits_per_channel, (b) => num(b) && (b as number) >= 1);
 /** 线 = 画哪些边 × 怎么画（look 子模块 2.5.0，绘制工单第 51 刀）。2.4.0 以前存的三个开关（edge_style 是空的一组 / outline / glow）不认 = 整份不读、说一句（丢一格画风不疼，user 12-14「看法丢东西不疼」）。 */
 const EDGES: ReadonlySet<unknown> = new Set(["none", "silhouette", "silhouette_structure", "wireframe"]);

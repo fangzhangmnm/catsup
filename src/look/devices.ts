@@ -26,7 +26,7 @@
 //     GBA（SP 背光版）#f0f4ff 略冷：爱好者站说 AGS-101 的背光「a bit blue」，照片也偏蓝，没有实测；
 //     NDS #fffaf2 略暖：libretro 论坛「Real GBA and DS-Phat colors」有人用色度计量 DS 初代，白比 6500K 略暖（下屏更暖，这里画上屏）；
 //     PSP #ffffff：私仓 PSP prepare 的 PSP-1000 实测灰阶近 sRGB；文曲星彩屏 #ffffff：没有资料，user 说过它「不应该偏黄」。
-import type { LookCell, LookCutout, LookGlow, LookPanel, LookPixel, LookShell } from "./render-engine.ts";
+import type { LookCell, LookCutout, LookGlow, LookPalette, LookPanel, LookPixel, LookShell } from "./render-engine.ts";
 
 /** 壳在设备表和文件里的样子：圆角、屏上盖着的几块可以不写 = 方的、什么都不盖（look 子模块 2.9.0 加的这两格；2.8.0 以前存的壳都是方的、没有盖着的，所以不写读成那个样子，resolveLook 明写进引擎收的值）。 */
 export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & { readonly corner?: number; readonly cutouts?: readonly LookCutout[] };
@@ -34,8 +34,8 @@ export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & { readonly cor
 /** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
 export interface DeviceFill {
   readonly tones: { readonly levels: number | null; readonly bits_per_channel: number | null };
-  /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」写了）。 */
-  readonly palette?: readonly string[] | null;
+  /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」「PICO-8」写了）。带影子表（第 85 件）：每个颜色的影子是第几个颜色；几档灰（tones.levels）不用写，引擎往暗走一档。 */
+  readonly palette?: LookPalette | null;
   readonly pixel: LookPixel;
   readonly panel: LookPanel;
   readonly cell: LookCell;
@@ -71,6 +71,17 @@ const turned = (c: Cut): Cut => ({ x: c.y, y: 1 - c.x, w: c.h, h: c.w, color: c.
 /** 「无」：现在的屏，原生像素，什么都不加。 */
 export const NO_DEVICE: DeviceFill = { tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP, vignette: 0, bloom: null, ghost_seconds: 0, shell: null };
 
+/** PICO-8 的十六色（官方手册的色值，0–15 的先后）和影子表（2026-12-16，屏幕和画风工单第 85 件；Claude Opus 5.5 照像素画的习惯填的，user 看图改）：
+ *  每一行 = 颜色 → 影子。冷的往蓝、暖的往红和棕走；不串到相反的色相，没有合适的就往黑走。 */
+const PICO8: LookPalette = (() => {
+  const C = { black: "#000000", navy: "#1d2b53", plum: "#7e2553", green: "#008751", brown: "#ab5236", slate: "#5f574f", silver: "#c2c3c7", white: "#fff1e8",
+    red: "#ff004d", orange: "#ffa300", yellow: "#ffec27", lime: "#00e436", blue: "#29adff", mauve: "#83769c", pink: "#ff77a8", peach: "#ffccaa" } as const;
+  const SHADOW: Readonly<Record<keyof typeof C, keyof typeof C>> = { black: "black", navy: "black", plum: "navy", green: "navy", brown: "plum", slate: "navy", silver: "mauve", white: "silver",
+    red: "plum", orange: "brown", yellow: "orange", lime: "green", blue: "mauve", mauve: "slate", pink: "red", peach: "brown" };
+  const names = Object.keys(C) as (keyof typeof C)[];
+  return { colors: names.map((n) => C[n]), shadows: names.map((n) => names.indexOf(SHADOW[n])) };
+})();
+
 /** 设备表（先后 = 下拉里的先后 = 照分辨率从小到大；user 12-14「按屏幕大小排的整理思路你忘了」）。 */
 export const DEVICES: readonly Device[] = [
   { id: "none", name: "无", note: "现在的屏：原生像素，不加屏幕效果", fill: NO_DEVICE },
@@ -79,7 +90,7 @@ export const DEVICES: readonly Device[] = [
   { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "pixel8", name: "像素 ×8", note: "铺满画布，八个屏幕像素一格；不加别的屏幕效果（像素描边用的，2026-12-16 起）", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 8 } } },
   { id: "lowrez64", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: fixed(64, 64, 1) } },
-  { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, palette: ["#111111", "#f4f1e8"], pixel: { mode: "fill", pixel_size: 3 } } },
+  { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, palette: { colors: ["#111111", "#f4f1e8"], shadows: [0, 0] }, pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     vignette: 0, bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
@@ -101,6 +112,8 @@ export const DEVICES: readonly Device[] = [
   { id: "oled", category: "embedded", name: "OLED 小屏", note: "0.96 寸 128×64 的单色 OLED（SSD1306）：纯黑底、点自己发光、没有残影", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 2), panel: { kind: "emissive_mono", off: "#000000", on: "#f0f0f0", dot: "#070707" }, cell: { shape: "square", gap: 0.12 },
     vignette: 0, bloom: null, ghost_seconds: 0, shell: { bezel: "#0a0a0a", body: "#1d4f7c", depth: 0 } } },
+  { id: "pico8", category: "retro", name: "PICO-8", note: "128×128 的 fantasy console：固定的十六个颜色，每个颜色写着影子用哪个颜色；画面是电脑上的一个窗口，不加面板的效果", fill: {
+    ...NO_DEVICE, palette: PICO8, pixel: fixed(128, 128, 4) } },
   { id: "gb", category: "retro", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
     tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f", dot: null }, cell: { shape: "square", gap: 0.1 },
     vignette: 0, bloom: null, ghost_seconds: 0.06, shell: { bezel: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },

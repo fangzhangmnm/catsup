@@ -124,6 +124,14 @@ try {
       await page.locator(".menu-item", { has: page.getByText(process.env.LINE_EDGES, { exact: true }) }).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
     }
     if ((flag === "full") !== fillOn && await page.locator(`${WIN} [data-field="screenFill"]`).count()) { await page.click(`${WIN} [data-field="screenFill"]`); await page.waitForTimeout(500); }
+    if (process.env.CURVE) {   // CURVE=<色阶量化曲线的一档，照界面上的字，比如「0.55（提亮暗部）」>（屏幕和画风工单第 85 件）
+      const at = `${WIN} .strip-field:has(.strip-label:text-is("色阶量化曲线"))`;
+      if (!(await page.locator(at).count())) { await page.click(`${WIN} button.view-fold:has-text("显示变换")`); await page.waitForTimeout(300); }
+      const f = page.locator(at).first();
+      check((await f.count()) > 0, "「色阶量化曲线」那一格找到了");
+      await f.locator("button").first().click(); await page.waitForTimeout(300);
+      await page.locator(".menu-item", { has: page.getByText(process.env.CURVE, { exact: true }) }).filter({ visible: true }).first().click(); await page.waitForTimeout(500);
+    }
     if (process.env.KEEP_PANEL) {   // KEEP_PANEL=1 = 面板留着、展开「渲染」再拍（看面板上的格子）
       if (!(await page.locator(`${WIN} .strip-field:has(.strip-label:text-is("画哪些边"))`).count())) { await page.click(`${WIN} button.view-fold:has-text("渲染")`); await page.waitForTimeout(400); }
     } else { await page.click(".gizmo-menu"); await page.waitForTimeout(200); }

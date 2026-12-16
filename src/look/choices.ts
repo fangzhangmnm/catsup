@@ -62,7 +62,7 @@ export const BLOCK_FIELDS: readonly BlockField[] = [
   ] },
   { block: "palette", label: "色板", choices: [   // 2026-12-15 从画风搬到屏幕（屏幕和画风工单第 74 件）：屏幕能显示哪几色
     { id: "any", label: "不限", value: null },
-    ...DEVICES.filter((d) => d.fill.palette).map((d) => ({ id: `pal-${d.id}`, label: `${d.fill.palette!.length} 色（${d.name}）`, value: d.fill.palette })),
+    ...DEVICES.filter((d) => d.fill.palette).map((d) => ({ id: `pal-${d.id}`, label: `${d.fill.palette!.colors.length} 色（${d.name}）`, value: d.fill.palette })),
   ] },
   { block: "panel", label: "面板", choices: [
     { id: "none", label: "无", hint: "最近邻放大，不加面板的效果", value: { kind: "none" } },

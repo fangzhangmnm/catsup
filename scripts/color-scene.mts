@@ -27,7 +27,7 @@ const ROOT = "00000000-0000-4000-8000-000000000001", SCENE = "00000000-0000-4000
 const S = 64, CELL = 8, OPTS = { wroteWith: "catsup color scene", warn: (m: string) => console.warn(m) };
 
 type V3 = [number, number, number];
-interface Piece { readonly color: string; readonly kind: string; readonly frame: { o: V3; x: V3; y: V3; z: V3 }; readonly size: V3; readonly segments?: number }
+interface Piece { readonly color: string; readonly kind: "box" | "cylinder" | "cone" | "sphere"; readonly frame: { o: V3; x: V3; y: V3; z: V3 }; readonly size: V3; readonly segments?: number }
 const pieces: Piece[] = [];
 const X: V3 = [1, 0, 0], Y: V3 = [0, 1, 0], Z: V3 = [0, 0, 1];
 const at = (x: number, y: number, z: number): V3 => [x, -z, y];   // 实验室的坐标 → 三维的
@@ -83,7 +83,7 @@ d.runGesture([
 // 一块一块加：记着每一块从哪张面开始，就知道每张面什么颜色
 const colorOfFace: string[] = [];
 for (const { color, ...a } of pieces) {
-  d.runGesture([{ name: "mesh.add_primitive", args: { asset: ROOT, ...a } } as never], { label: color });
+  d.runGesture([{ name: "mesh.add_primitive", args: { asset: ROOT, ...a } }], { label: color });
   const end = d.reader.table(ROOT, "face")!.end; while (colorOfFace.length < end) colorOfFace.push(color);
 }
 new APIRegistry(d, [...PRODUCT_API_MODULES, { prefix: "probe", version: "1.0.0", layer: "adapter", commands: [{ name: "probe.painting", doc: "Put the probe painting into an image.", params: {} }] } as never]).runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "smooth_by_angle", new_modifier: "00000000-0000-4000-8000-00000000a0a0", params: { angle: 30 } } }], { label: "smooth by angle" });

@@ -13,6 +13,7 @@
 // created 2026-10-29 by Claude Opus 5.5（Tron 纪元第 1 步）
 import * as THREE from "three";
 import type { PixelOutlinePost, QuantizePost, ScreenRecipe } from "../../recipe/index.ts";
+import { PALETTE_SNAP_GLSL, paletteUniforms, setPaletteUniforms } from "./palette-snap.ts";
 
 const FULLSCREEN_VS = /* glsl */`
   void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -22,30 +23,22 @@ const OUTLINE_FS = /* glsl */`
   uniform sampler2D uCol, uDepth;
   uniform vec3 uLineCol, uBg;
   uniform float uLineTint, uNear, uFar, uLineMul;
-  uniform bool uInner, uDarkSide, uOrtho, uOn, uInside, uBgTex, uDither;
-  uniform vec3 uDark, uLight;
-  uniform int uLevels, uBits; uniform float uCurve;   // uCurve = 色阶量化曲线（量化之前对亮度做的伽马；1 = 不动）
+  uniform bool uInner, uDarkSide, uOrtho, uOn, uInside, uBgTex;
+  uniform int uBits; uniform float uCurve;   // uCurve = 色阶量化曲线（量化之前对亮度做的伽马；1 = 不动）
   uniform int uWidth;
   // 结构线：uLines = 线稿那一套边画在哪几格（render3 的 renderStructure 照几何画的 1 像素线，露不露 = line-visibility.ts）。
   // 2026-12-15 之前是看法线小图的跳变猜哪里是硬边：平滑过的圆柱侧面法线一格一格地变，零散地猜错成黑点。哪些边是硬的几何本来就知道，不从图上猜。
   uniform sampler2D uLines;
   uniform bool uStructure;
   layout(location = 0) out vec4 oColor;   // three r185 的 GLSL3 不再替你定义 gl_FragColor，自己声明输出
-  // 量化（颜色轴）：亮度按「暗 → 亮」这一段归一，落到 uLevels 档上（0 = 不分档），每档 = 暗和亮之间的一个颜色；uDither = 档与档之间用 4×4 Bayer 过渡，不开 = 按最近的一档硬切。
-  // uBits > 0 = 最后每通道收到这么多位（开着抖动时也照 Bayer 过渡）。函数名照旧叫 dither（描边那一遍的末尾都经过它）。
+  ${PALETTE_SNAP_GLSL}
+  // 量化（颜色轴）= 显示变换的保底：吸到屏幕的色板（palette-snap.ts）；uBits > 0 = 每通道收到这么多位（开着抖动时也照 Bayer 过渡）。函数名照旧叫 dither（描边那一遍的末尾都经过它）。
   vec4 dither(vec4 c, ivec2 p) {
-    if (uLevels < 2 && uBits <= 0) return c;
-    const float B[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-    float t = uDither ? (B[(p.y & 3) * 4 + (p.x & 3)] + 0.5) / 16.0 : 0.5;
-    vec3 o = c.rgb;
-    if (uLevels >= 2) {
-      vec3 L = vec3(0.299, 0.587, 0.114);
-      float y = pow(clamp((dot(o, L) - dot(uDark, L)) / max(dot(uLight, L) - dot(uDark, L), 1e-3), 0.0, 1.0), uCurve);   // 暗色 = 0、亮色 = 1；先过色阶量化曲线
-      float n = float(uLevels - 1);
-      o = mix(uDark, uLight, min(floor(y * n + t), n) / n);
-    }
-    if (uBits > 0) { float m = exp2(float(uBits)) - 1.0; if (uLevels < 2) o = pow(max(o, 0.0), vec3(uCurve)); o = min(floor(o * m + t), m) / m; }
-    return vec4(o, 1.0);
+    int i = quantIndex(c.rgb, uCurve, p);
+    if (i >= 0) return vec4(quantColor(i), 1.0);
+    if (uBits <= 0) return c;
+    float m = exp2(float(uBits)) - 1.0;
+    return vec4(min(floor(pow(max(c.rgb, 0.0), vec3(uCurve)) * m + bayerAt(p)), m) / m, 1.0);
   }
   float viewZ(float d) { if (uOrtho) return uNear + d * (uFar - uNear); float z = d * 2.0 - 1.0; return 2.0 * uNear * uFar / ((uFar + uNear) - z * (uFar - uNear)); }
   // 墨线：模型的边画进小图时透明通道写 0（render3 那几份线材质：不混合、不透明度 0），面 / 网格 / 背景都是 1
@@ -306,12 +299,13 @@ export class PixelScreen {
   w = 0; h = 0; k = 1;
   /** 竖着一格几个设备像素（像素不是方的时候和 k 不一样；方的 = k）。 */
   ky = 1;
+  private readonly palU = paletteUniforms();
   constructor() {
     this.quadScene = new THREE.Scene();
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.outlineMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: OUTLINE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
-      uniforms: { uCurve: { value: 1 }, uLevels: { value: 0 }, uBits: { value: 0 }, uDither: { value: false }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uLines: { value: null }, uStructure: { value: false } },
+      uniforms: { ...this.palU, uCurve: { value: 1 }, uBits: { value: 0 }, uInside: { value: false }, uBgTex: { value: false }, uCol: { value: null }, uDepth: { value: null }, uLineCol: { value: new THREE.Vector3() }, uBg: { value: new THREE.Vector3() }, uLineTint: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 100 }, uLineMul: { value: 0.42 }, uInner: { value: false }, uDarkSide: { value: false }, uOrtho: { value: false }, uOn: { value: true }, uWidth: { value: 1 }, uLines: { value: null }, uStructure: { value: false } },
     });
     this.upscaleMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
@@ -365,8 +359,7 @@ export class PixelScreen {
   outline(renderer: any, o: { outline: PixelOutlinePost | null; background: number; near: number; far: number; ortho: boolean; bgInTex?: boolean; quantize?: QuantizePost | null }): void {
     const u = this.outlineMat.uniforms, pl = o.outline;
     const q = o.quantize ?? null;
-    u.uCurve.value = q && typeof q.curve === "number" && q.curve > 0 ? q.curve : 1; u.uLevels.value = q?.levels ?? 0; u.uBits.value = q?.bits ?? 0; u.uDither.value = !!q?.dither;
-    if (q) { u.uDark.value.copy(srgbVec(q.dark)); u.uLight.value.copy(srgbVec(q.light)); }
+    setPaletteUniforms(this.palU, q); u.uCurve.value = q?.curve ?? 1; u.uBits.value = q?.bits ?? 0;
     u.uBgTex.value = !!o.bgInTex;
     u.uCol.value = this.low.texture; u.uDepth.value = this.low.depthTexture;
     u.uBg.value.copy(srgbVec(o.background)); u.uOn.value = !!pl;

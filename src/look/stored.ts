@@ -23,7 +23,7 @@
 //     「屏幕只管能画什么，不管怎么画」（user 12-15）：色板归屏幕，抖动归画风。
 //   文件里每一格要么不写（= 跟填它的那个预设，表改了跟着变），要么写自己的值（= 覆盖）。
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
-import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookLine, LookMarks, LookPanel, LookPixel, LookShading, LookShell, LookSurface } from "./render-engine.ts";
+import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookLine, LookMarks, LookPalette, LookPanel, LookPixel, LookShading, LookShell, LookSurface } from "./render-engine.ts";
 import { CELL_CHECKS } from "./check.ts";
 import { ENGINE_PLAIN_LOOK, lookGapsOf } from "./render-engine.ts";
 import { DEVICES, NO_DEVICE, type DeviceFill, type DeviceShell } from "./devices.ts";
@@ -76,8 +76,8 @@ export interface StoredLook {
   readonly device?: string;
   // ---- 设备填的七块：不写 = 跟设备 ----
   readonly tones?: StoredTones;
-  /** 量化的色板（屏幕能显示哪几色；null = 不限）。look 子模块 2.19.0 从画风的 color 搬来。 */
-  readonly palette?: readonly LookColor[] | null;
+  /** 量化的色板（屏幕能显示哪几色；null = 不限）。look 子模块 2.19.0 从画风的 color 搬来；2.21.0 起带影子表（每个颜色的影子是哪个颜色），只写了一串颜色的 = 没有影子表。 */
+  readonly palette?: StoredPalette | null;
   readonly pixel?: StoredPixel;
   readonly panel?: StoredPanel;
   /** 屏幕的配色预设（src/look/palettes.ts 的 id）：写了 = 面板的颜色照这张表填（表改了跟着变）；自己填的颜色写在 panel 里、不写它（= 自定义）。look 子模块 2.6.0 加的。 */
@@ -89,6 +89,8 @@ export interface StoredLook {
   readonly ghost_seconds?: number;
   readonly shell?: DeviceShell | null;
 }
+/** 存的色板：颜色加影子表；只有一串颜色 = look 子模块 2.20.0 以前存的，没有影子表。 */
+export type StoredPalette = LookPalette | readonly LookColor[];
 /** 存的面板：带背光的液晶那三格可以都不写 = look 子模块 2.3.0 存的（那时这块面板没有格子），读成那时的程序画的样子 BACKLIT_2_3。 */
 export type StoredPanel = Exclude<LookPanel, { kind: "backlit" } | { kind: "crt_pc" } | { kind: "reflective_mono" } | { kind: "reflective_color" }> | { readonly kind: "backlit"; readonly saturation?: number; readonly black?: number; readonly tint?: LookColor }   // tint 不写 = #ffffff（look 子模块 2.10.0 以前没有这一格，那时不偏色）
 
@@ -235,7 +237,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
     : { mode: "fixed", width: px.width, height: px.height, pixel_size: px.pixel_size ?? d.pixel.pixel_size, pixel_aspect: px.pixel_aspect ?? 1, fit: false };
   const look: Look = {
     light: s.light, shading: s.shading, surface: { ...s.surface, show_textures: s.surface.show_textures ?? true, bevel: s.surface.bevel ?? 0 }, environment: s.environment, line: lineOf(s.line), marks: s.marks,
-    color: { palette: s.palette !== undefined ? s.palette : d.palette ?? null, levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: 1 },   // 色阶量化曲线不在画风里：交给引擎之前 withQuantCurve 填（视图的 quant_curve）
+    color: { palette: paletteOf(s.palette !== undefined ? s.palette : d.palette ?? null), levels: tones.levels, bits_per_channel: tones.bits_per_channel, dither: s.color.dither, curve: 1 },   // 色阶量化曲线不在画风里：交给引擎之前 withQuantCurve 填（视图的 quant_curve）
     pixel,
     screen: {
       panel: withPalette(s.panel ? panelOf(s.panel) : d.panel, s.panel_palette, notes), cell: s.cell ?? d.cell, vignette: s.vignette ?? d.vignette,
@@ -246,6 +248,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
   };
   return { look, notes };
 }
+const paletteOf = (p: StoredPalette | null): LookPalette | null => p && !("colors" in p) ? { colors: p, shadows: null } : p as LookPalette | null;
 /** 辉光：只取三格（2.17.0 以前存的还带着暗角 vignette，退役了，不理）。 */
 const glowOf = (g: LookGlow | null): LookGlow | null => g ? { amount: g.amount, radius: g.radius, cap: g.cap } : null;
 /** 壳：圆角、盖着的几块不写 = 方的、什么都不盖（2.8.0 以前存的壳就是这个样子）。 */
@@ -273,7 +276,7 @@ export function withScreenFill(look: Look, fill: boolean): Look {
 }
 
 /** 色阶量化曲线（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 QUANT_CURVE；2026-12-15 从画风里搬出来）：填进引擎收的颜色轴。 */
-export function withQuantCurve(look: Look, curve: number | "auto"): Look {
+export function withQuantCurve(look: Look, curve: number): Look {
   return { ...look, color: { ...look.color, curve } };
 }
 

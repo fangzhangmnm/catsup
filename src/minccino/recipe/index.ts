@@ -8,10 +8,15 @@ import type { PassDecl } from "../graph/frame-graph.ts";
 import type { EnvRecipeId, SurfaceRecipeId } from "../paintshop/index.ts";
 export { isDarkPaper } from "./colors.ts";
 
-/** 两色抖动：亮度过 4×4 有序抖动的阈值 = light，否则 = dark（sRGB）。 */
 /** 量化（后处理挂点，描边那一遍的末尾）：画面的亮度按「暗 → 亮」这一段归一，落到 levels 档上（2 = 两色），每档 = 暗和亮之间的一个颜色；
- *  dither = 档与档之间用 4×4 有序抖动过渡（false = 按最近的一档硬切）；bits = 最后每通道再收到几位（null = 不收）。levels = null = 只收位数。 */
-export interface QuantizePost { readonly levels: number | null; readonly dark: number; readonly light: number; readonly dither: boolean; readonly bits: number | null; /** 量化曲线：伽马（1 = 不动）或者每一帧自己挑。 */ readonly curve: number | "auto" }
+ *  dither = 档与档之间用 4×4 有序抖动过渡（false = 按最近的一档硬切）；bits = 最后每通道再收到几位（null = 不收）。levels = null = 不照亮度分档。
+ *  colors = 一批颜色的色板（第一个最暗；吸到最近的一个，不分档、不抖动；null = 没有）。算式只有一份 = providers/three/palette-snap.ts。 */
+export interface QuantizePost { readonly levels: number | null; readonly dark: number; readonly light: number; readonly colors: readonly number[] | null; readonly dither: boolean; readonly bits: number | null; /** 量化曲线：伽马（1 = 不动）。 */ readonly curve: number }
+/** 一批颜色的色板最多几个（shader 里的数组一样长）。 */
+export const PALETTE_MAX = 32;
+/** 影子照色板画（屏幕和画风工单第 85 件）：分阶光照遇上写了影子表的色板。底色 → curve → 吸到 palette → 背光的格照 shadows 换（第 i 个颜色的影子是第几个）。
+ *  有它的时候面直接输出色板里的颜色，后处理的量化只保底（那一份的 curve = 1）。 */
+export interface PaletteShadow { readonly palette: QuantizePost; readonly curve: number; readonly shadows: readonly number[] }
 /** 像素描边后处理（实验室公用件 `ShaderLab.pixelOutline`，lab/core.js）：背景挨着模型的那一格涂成描边色；可选内部深度跳变也描。 */
 export interface PixelOutlinePost {
   /** 描在哪一侧：outside = 物体外面一圈（背景那侧，经典精灵描边）；inside = 物体边界那一圈（近的那侧）——和线稿落在同一个像素上、合成一条，不打架（T116 user「如果有勾线的话描边会和勾线打架」）。 */
@@ -41,6 +46,8 @@ export interface FlatShade {
   /** 色阶数 − 1（实验室 uSteps = max(1, round(bands) − 1)）。 */
   readonly steps: number;
   readonly soft: number;
+  /** 影子照色板画（null = 影子乘 shadowTint）；有它的时候 shadowTint、soft 不看，contrast 只看是不是 0。 */
+  readonly shadow: PaletteShadow | null;
 }
 /** 那一盏灯的方向（度）：跟相机 = 相机空间；不跟 = 世界空间，和天里的太阳同一种度数（轴上 LookLight 的说明）。全量渲染、轮廓光不看它。 */
 export interface KeyLight { readonly followCamera: boolean; readonly az: number; readonly el: number }

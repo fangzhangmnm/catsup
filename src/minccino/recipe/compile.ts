@@ -12,7 +12,7 @@
 import { BEVEL_MAX, type Look, type LookColor, type LookEnvironment, type LookShading } from "../contract/look.ts";
 import { ENV_RECIPES, SURFACE_RECIPES, type EnvRecipeId, type SurfaceRecipeId } from "../paintshop/index.ts";
 import { PALETTE } from "../palette.ts";
-import type { FlatShade, PanelMode, Recipe, ScreenRecipe, SurfaceLayer } from "./index.ts";
+import { PALETTE_MAX, type FlatShade, type PanelMode, type Recipe, type ScreenRecipe, type SurfaceLayer } from "./index.ts";
 
 export interface CompiledLook { readonly recipe: Recipe; readonly gaps: readonly string[] }
 
@@ -80,7 +80,7 @@ export function compileLook(look: Look): CompiledLook {
   const skyLights = sky !== null && !isPixelSky(sky.recipe);   // 像素天不当光照
   let sh: LookShading = look.shading;
   if (sh.kind === "standard" && !skyLights) { gaps.push(`面的着色「全量渲染」要环境里有${sky ? "当光照的天（像素天只当背景）" : "天"}：照固定管线光照画`); sh = ENGINE_PLAIN_LOOK.shading; }
-  const flatOf = (contrast: number, tint: LookColor, ramp: number, bands: number, soft: number): FlatShade => ({ base: hex(s.color), shadowTint: hex(tint), contrast, ramp, steps: Math.max(1, Math.round(bands) - 1), soft });
+  const flatOf = (contrast: number, tint: LookColor, ramp: number, bands: number, soft: number): FlatShade => ({ base: hex(s.color), shadowTint: hex(tint), contrast, ramp, steps: Math.max(1, Math.round(bands) - 1), soft, shadow: null });
   if (sh.kind === "shadeless") {
     shade = s.kind === "model" ? "none" : "flat";
     if (s.kind !== "model") flat = flatOf(0, "#ffffff", 1, 2, 0);
@@ -128,12 +128,17 @@ export function compileLook(look: Look): CompiledLook {
   if (c.dither === "n64") gaps.push("颜色：N64 那种抖动还没有，照不抖动画");
   const bits = c.bits_per_channel !== null ? Math.max(1, Math.min(8, Math.round(c.bits_per_channel))) : null;
   if (c.palette) {
-    if (c.palette.length === 2) quantize = { levels: 2, dark: hex(c.palette[0]!), light: hex(c.palette[1]!), dither: ordered, bits: null, curve: c.curve };
-    else gaps.push("颜色：色板现在只画两色");
+    const colors = c.palette.colors.map(hex);
+    if (colors.length === 2) quantize = { levels: 2, dark: colors[0]!, light: colors[1]!, colors: null, dither: ordered, bits: null, curve: c.curve };
+    else {
+      if (colors.length > PALETTE_MAX) gaps.push(`颜色：色板只用前 ${PALETTE_MAX} 个颜色`);
+      if (ordered) gaps.push("颜色：多于两色的色板不抖动");
+      quantize = { levels: null, dark: colors[0]!, light: colors[colors.length - 1]!, colors: colors.slice(0, PALETTE_MAX), dither: false, bits: null, curve: c.curve };
+    }
     if (c.levels !== null) gaps.push("颜色：有色板时不看「能显示几档」");
-  } else if (c.levels !== null) quantize = { levels: Math.max(2, Math.round(c.levels)), dark: 0x000000, light: 0xffffff, dither: ordered, bits: null, curve: c.curve };
+  } else if (c.levels !== null) quantize = { levels: Math.max(2, Math.round(c.levels)), dark: 0x000000, light: 0xffffff, colors: null, dither: ordered, bits: null, curve: c.curve };
   else if (ordered && bits === null) gaps.push("颜色：抖动要有色板、档数或者色深");
-  if (!quantize && bits !== null && bits < 8) quantize = { levels: null, dark: 0x000000, light: 0xffffff, dither: ordered, bits, curve: c.curve };
+  if (!quantize && bits !== null && bits < 8) quantize = { levels: null, dark: 0x000000, light: 0xffffff, colors: null, dither: ordered, bits, curve: c.curve };
   /** 两色（色板两色，或者只有两档）：没有中间调可用——网格线画成最暗那一色的点线。 */
   const twoTone = quantize !== null && quantize.levels === 2;
 
@@ -152,6 +157,13 @@ export function compileLook(look: Look): CompiledLook {
   const bloom = G ? { amount: G.amount, radius: G.radius, cap: G.cap } : null;
   if (bloom && pixelOutline) gaps.push("线：有辉光时不画像素描边");
   if (bloom && quantize) { gaps.push("颜色：有辉光时不收档数、色深，也不抖动"); quantize = null; }
+  // 影子照色板画（第 85 件）：分阶光照、色板有影子表。面自己过曲线、吸到色板、查表，后处理的量化只保底（不再过曲线）。几档灰的影子表 = 往暗走一档。
+  const shadows = !quantize ? null : c.palette ? c.palette.shadows?.slice(0, PALETTE_MAX).map((i) => Math.min(i, PALETTE_MAX - 1)) ?? null : quantize.levels !== null ? Array.from({ length: quantize.levels }, (_, i) => Math.max(0, i - 1)) : null;
+  if (flat && quantize && shadows && shadows.length <= PALETTE_MAX && sh.kind === "quantized") {
+    if (sh.soft > 0 || (sh.contrast > 0 && sh.contrast < 1)) gaps.push("面的着色：影子照屏幕的色板画，是硬边，没有浓淡");
+    flat = { ...flat, shadow: { palette: quantize, curve: quantize.curve, shadows } };
+    quantize = { ...quantize, curve: 1 };
+  }
 
   const recipe: Recipe = {
     colors: { paper: hex(env.background) },

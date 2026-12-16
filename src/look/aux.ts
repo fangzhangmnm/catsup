@@ -192,7 +192,7 @@ function lookAux(look: Look): StyleAux {
     // 编辑叠加层（编辑线、点、软边淡线）也用线色：发光的画风面近黑，标准的深色编辑线和点在上面看不见（2026-12-14，v0.23.113 拆开编辑线之后露出来；「PSP屏幕效果与VGA显示器」会话报的）
     palette.editEdge = g; palette.vert = g; palette.softEdge = ((((g >> 16) & 255) >> 1) << 16) | ((((g >> 8) & 255) >> 1) << 8) | ((g & 255) >> 1);
   }
-  if (look.color.palette?.length) { const d = hexOf(look.color.palette[0]!); palette.vert = d; palette.mirror = d; palette.editEdge = d; }
+  if (look.color.palette) { const d = hexOf(look.color.palette.colors[0]!); palette.vert = d; palette.mirror = d; palette.editEdge = d; }
   return { palette };
 }
 const lin = (hex: number): [number, number, number] => hexToLinear(hex);

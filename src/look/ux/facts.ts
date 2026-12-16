@@ -40,7 +40,7 @@ export function lookFacts(look: Look): LookFacts {
     f = {
       background: look.environment.kind === "override" ? hexOf(look.environment.background) : PALETTE.background,
       glow_line: look.line.edges !== "none" && look.line.edge_style.kind === "glow" ? hexOf(look.line.edge_style.color) : null,
-      palette: look.color.palette?.length ? look.color.palette.map(hexOf) : null,
+      palette: look.color.palette ? look.color.palette.colors.map(hexOf) : null,
       faces_as_edges: m.faces === "edges",
       selection: { face_selected: hexOf(m.face_selected), face_active: hexOf(m.face_active), face_hover: hexOf(m.face_hover), edge_selected: hexOf(m.edge_selected), edge_active: hexOf(m.edge_active),
         point_selected: hexOf(m.point_selected), point_active: hexOf(m.point_active), warn: hexOf(m.warn), keep: m.keep },

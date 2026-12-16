@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { AO_GLSL, type AoUniforms } from "./ao-bake.ts";
 import type { FlatShade } from "../../recipe/index.ts";
+import { PALETTE_SHADOW_GLSL, paletteShadowUniforms, setPaletteShadowUniforms } from "./palette-snap.ts";
 import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 
 const PAPER_VS = /* glsl */`
@@ -39,6 +40,7 @@ const PAPER_FS = /* glsl */`
   uniform bool uAoOn;
   layout(location = 0) out vec4 oColor;
   ${AO_GLSL}
+  ${PALETTE_SHADOW_GLSL}
   ${FACE_BASE_GLSL}
   void main() {
     #ifdef SINGLE
@@ -59,10 +61,17 @@ const PAPER_FS = /* glsl */`
     vec3 N = normalize(cross(dFdx(vPosV), dFdy(vPosV)));   // 刻面感 1：面法线，朝着看的这一侧
     float q = (dot(N, uLight) * 0.5 + 0.5) * uSteps;
     float sw = max(uSoft, 0.75 * fwidth(q));
+    float ao = uAoOn ? mix(1.0, aoAt(vPosW, normalize((vec4(N, 0.0) * viewMatrix).xyz)), uAoAmt) : 1.0;
+    if (uPalShadow) {   // 影子照屏幕的色板画（第 85 件）：底色过曲线、吸到色板，背光几档就照影子表走几步；遮蔽够深的地方也算背光。硬边，不混出中间色
+      int dim = uContrast > 0.0 ? int(uSteps - clamp(floor(q + 0.5), 0.0, uSteps)) : 0;
+      if (ao < AO_IS_SHADOW) dim = int(uSteps);
+      oColor = vec4(paletteShade(c, uPalCurve, dim), 1.0);
+      return;
+    }
     float lv = (floor(q) + smoothstep(0.5 - sw, 0.5 + sw + 1e-4, fract(q))) / uSteps;
     lv = mix(clamp(lv, 0.0, 1.0), smoothstep(0.0, 1.0, q / uSteps), uRamp);
     vec3 col = mix(c, mix(c * uShadowTint, c, lv), uContrast);   // 阴影乘偏色；明暗强度 0 = 纯色
-    if (uAoOn) col *= mix(1.0, aoAt(vPosW, normalize((vec4(N, 0.0) * viewMatrix).xyz)), uAoAmt);
+    col *= ao;
     oColor = vec4(col, 1.0);
   }`;
 
@@ -79,6 +88,7 @@ const GROUND_FS = /* glsl */`
   uniform sampler2D uSky;   // 像素天（配方 pixel = true；env-sky.ts 的 PixelSky）：有 = 背景照它画，最近邻
   layout(location = 0) out vec4 oColor;
   ${AO_GLSL}
+  ${PALETTE_SHADOW_GLSL}
   vec2 dirToEquirect(vec3 d) { return vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265); }   // 和 pbr-shader.ts 同式（环境图按实验室 y 朝上存）
   // Tron 的地格（实验室 tron.js BG_FS）：小格 1/4、大格 1（场景半径 = 1），按到相机的距离淡出
   float gridLine(vec2 g) { vec2 fw = max(fwidth(g), vec2(1e-4)); vec2 a = abs(fract(g - 0.5) - 0.5) / fw; return (1.0 - min(min(a.x, a.y), 1.0)) * (1.0 - smoothstep(0.2, 0.7, max(fw.x, fw.y))); }
@@ -92,7 +102,10 @@ const GROUND_FS = /* glsl */`
     vec3 col = bg, glow = vec3(0.0);
     if (d.z < -1e-9 && p0.z > 0.0) {   // 往下看、起点在地面以上：打到 z = 0
       col = mix(bg, uGround, uGroundOn);
-      if (uAoOn) col *= mix(1.0, aoAt(g, vec3(0.0, 0.0, 1.0)), uAoAmt);   // 模型压在地上的多重阴影
+      if (uAoOn) {   // 模型压在地上的多重阴影；影子照色板画时 = 够深的地方照影子表暗一步（地面不过曲线）
+        float ao = mix(1.0, aoAt(g, vec3(0.0, 0.0, 1.0)), uAoAmt);
+        if (!uPalShadow) col *= ao; else if (ao < AO_IS_SHADOW) col = paletteShade(col, 1.0, 1);
+      }
       if (uGrid > 0.0) {
         float al = max(gSmall * 0.3, gBig) * exp(-0.22 * length(g - uFade) / uGridR) * uGrid;
         col = mix(col, uLine, al * 0.55); glow = uLine * al * 0.3;
@@ -105,6 +118,7 @@ const srgb3 = (hex: number): any => new THREE.Vector3(((hex >> 16) & 255) / 255,
 
 /** 平涂的一组材质（同一套 uniform 对象：换参数 / 遮蔽烘好，大家一起变）。 */
 export class PaperMaterials {
+  private readonly palU = paletteShadowUniforms();
   private readonly shade = { uLight: { value: new THREE.Vector3(0, 0, 1) }, uShadowTint: { value: new THREE.Vector3(1, 1, 1) }, uBase: { value: new THREE.Vector3(1, 1, 1) }, uModelColor: { value: true }, uSteps: { value: 1 }, uSoft: { value: 0.1 }, uContrast: { value: 1 }, uRamp: { value: 0 } };
   private readonly aoModel = { uAoRadius: { value: 0.5 }, uAoSoft: { value: 1 }, uAoAmt: { value: 0 }, uAoOn: { value: false } };
   private readonly aoGround = { uAoRadius: { value: 0.2 }, uAoSoft: { value: 1 }, uAoAmt: { value: 0 }, uAoOn: { value: false } };
@@ -114,7 +128,7 @@ export class PaperMaterials {
   /** @param faceBase 面的底色那一段的 uniform（和线稿、全量共用同一组对象） */
   constructor(private readonly ao: AoUniforms, private readonly faceBase: FaceBaseUniforms, private readonly depthFace: number, private readonly depthOther: number) {
     this.groundU = { uInvVP: { value: new THREE.Matrix4() }, uBg: { value: new THREE.Vector3() }, uGround: { value: new THREE.Vector3() }, uGroundOn: { value: 1 }, uLine: { value: new THREE.Vector3() }, uFade: { value: new THREE.Vector3() }, uGrid: { value: 0 }, uGridR: { value: 1 }, uGlowPass: { value: false }, uSkyOn: { value: false }, uSky: { value: null } };
-    const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.aoGround, ...ao } });
+    const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: GROUND_VS, fragmentShader: GROUND_FS, depthTest: false, depthWrite: false, uniforms: { ...this.groundU, ...this.palU, ...this.aoGround, ...ao } });
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     this.ground.onBeforeRender = (_r: any, _s: any, cam: any) => { this.groundU.uInvVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert(); };   // 逆矩阵在画的那一刻按当时的相机算：走屏幕那条路时小图那一遍相机带着视口偏移（toLow），在这之前算的会按整块画布铺、地平线对不上（2026-12-15 修）
     this.ground.frustumCulled = false; this.ground.renderOrder = -100; this.ground.visible = false;
@@ -126,7 +140,7 @@ export class PaperMaterials {
     if (!m) {
       m = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3, vertexShader: PAPER_VS, fragmentShader: PAPER_FS, defines: single ? { SINGLE: 1 } : {},
-        uniforms: { ...this.shade, ...this.aoModel, ...this.ao, ...this.faceBase },
+        uniforms: { ...this.shade, ...this.palU, ...this.aoModel, ...this.ao, ...this.faceBase },
         side: side === "front" ? THREE.FrontSide : side === "back" ? THREE.BackSide : THREE.DoubleSide,
         polygonOffset: true, polygonOffsetUnits: active ? this.depthFace : this.depthOther,
       });
@@ -142,6 +156,7 @@ export class PaperMaterials {
     this.shade.uLight.value.copy(light);
     this.shade.uShadowTint.value.copy(srgb3(f.shadowTint)); this.shade.uBase.value.copy(srgb3(f.base)); this.shade.uSteps.value = f.steps; this.shade.uSoft.value = f.soft;
     this.shade.uContrast.value = f.contrast; this.shade.uRamp.value = f.ramp;
+    setPaletteShadowUniforms(this.palU, f.shadow);
     const on = !!ao && aoReady;
     this.aoModel.uAoOn.value = on; this.aoGround.uAoOn.value = on;
     if (ao) {

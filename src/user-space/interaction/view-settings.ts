@@ -58,7 +58,7 @@ const NOT_MINE = "现在这一份不是自己存的";
 /** 像素描边的结构线角度（绘制工单第 53 刀；user 12-14「看法画风里面可以调」）：只在怎么画 = 像素描边、画哪些边带结构线时露出来。 */
 const LINE_COLOR_KEY = "lineColor";
 const CURVE_KEY = "quantCurve";
-/** 色阶量化曲线的几档（伽马；二值屏的等效阈值 = 0.5^(1/g)，写在说明里；user 12-14「这一格的说明里直接写出等效的阈值 同意」「自动先试一下」）。 */
+/** 色阶量化曲线的几档（伽马；二值屏的等效阈值 = 0.5^(1/g)，写在说明里；user 12-14「这一格的说明里直接写出等效的阈值 同意」）。 */
 const CURVE_STEPS = [0.4, 0.55, 0.7, 0.85, 1, 1.2, 1.5, 2] as const;
 const curveLabel = (g: number): string => g === 1 ? "1（不动）" : `${g}（${g < 1 ? "提亮暗部" : "压暗"}）`;
 const curveHint = (g: number): string => `二值屏的阈值 ≈ ${Math.pow(0.5, 1 / g).toFixed(2)}（亮度低于它的点亮成墨）`;
@@ -139,8 +139,6 @@ export interface ViewSettingsDeps {
   readonly scene: Guid;
   /** 提示行说一句。 */
   readonly say: (text: string) => void;
-  /** 色阶量化曲线这一屏统计出来的推荐值（不量化、还没画 = null）。 */
-  readonly suggestedCurve?: () => number | null;
 }
 export interface ViewSettings {
   display(): ViewSettingsDisplay;
@@ -383,12 +381,10 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   /** 色阶量化曲线：只在量化的时候用得上（有档数、色深限制、两色色板），别的时候灰着；量化之前对亮度做的伽马，和屏幕面板的伽马不是一回事。 */
   function curveField(stored: StoredLook): InteractionSection["fields"] {
     const c = resolveLook(stored).look.color;
-    const off = c.levels === null && c.bits_per_channel === null && !(c.palette && c.palette.length >= 2);
-    const g = wb.view.get(QUANT_CURVE, scene), cur = g === "auto" ? "auto" : CURVE_STEPS.includes(g as (typeof CURVE_STEPS)[number]) ? String(g) : OTHER_CHOICE;   // 不在画风里：视图的一格（user 12-15「是和内容有关的调整」）
-    const sug = off ? null : d.suggestedCurve?.() ?? null, sugText = sug === null ? "" : `这一屏推荐 ≈ ${sug.toFixed(2)}（${curveHint(sug)}）`;
-    const values = [{ id: "auto", label: sug === null ? "自动" : `自动（现在 ≈ ${sug.toFixed(2)}）`, hint: `每一帧照画面自己挑：两档用大津法挑阈值，多档用亮度的中位数，都让它落到正中间${sugText ? "；" + sugText : ""}` },
-      ...CURVE_STEPS.map((g) => ({ id: String(g), label: curveLabel(g), hint: curveHint(g) }))];
-    return [{ group: VIEW_SETTINGS_GROUP, key: CURVE_KEY, def: { ...choiceDef("色阶量化曲线", values, cur), ...(sugText ? { hint: sugText } : {}) } as OptionDef, value: cur, ...(off ? { disabled: "这一屏没有在量化，曲线不起作用" } : {}) }];
+    const off = c.levels === null && c.bits_per_channel === null && !(c.palette && c.palette.colors.length >= 2);
+    const g = wb.view.get(QUANT_CURVE, scene), cur = CURVE_STEPS.includes(g as (typeof CURVE_STEPS)[number]) ? String(g) : OTHER_CHOICE;   // 不在画风里：视图的一格（user 12-15「是和内容有关的调整」）
+    const values = CURVE_STEPS.map((g) => ({ id: String(g), label: curveLabel(g), hint: curveHint(g) }));
+    return [{ group: VIEW_SETTINGS_GROUP, key: CURVE_KEY, def: choiceDef("色阶量化曲线", values, cur), value: cur, ...(off ? { disabled: "这一屏没有在量化，曲线不起作用" } : {}) }];
   }
   function renderPage(): InteractionSection[] {
     const stored = look(), now = fillTemplate(stored).filled, gaps = lookGaps(stored);
@@ -409,9 +405,8 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     out.push({ ...render, fields: render.fold!.open ? renderFields : [] });
     if (render.fold!.open) out.push({ ...folded("render-line", "线", lineFields), sub: true });
     // 显示变换（display transform；2026-12-16，屏幕和画风工单第 84 件；12-15 叫「调色」，抖动那时在渲染那一节）：把渲染出来的画面变成这块屏吃得下的信号，先后在渲染和屏幕之间。
-    //   抖动 = 画风自己填的一格（color.dither），一直露；色阶量化曲线 + 这一屏的推荐值 = 视图的 quant_curve，不进任何预设，一直占着一行、没在量化时灰着（2026-12-16）。以后的色调映射归不归这里，第 86 件施工前对一次。
-    const curve = curveField(stored), off = curve[0]!.disabled, sug = off === undefined ? d.suggestedCurve?.() ?? null : null;
-    out.push(folded("display-transform", "显示变换", [ditherField(now), ...curve], { note: sug !== null ? `这一屏推荐 ≈ ${sug.toFixed(2)}（二值屏的阈值 ≈ ${Math.pow(0.5, 1 / sug).toFixed(2)}）` : off ?? "这一屏的推荐值还没算出来" }));
+    //   抖动 = 画风自己填的一格（color.dither），一直露；色阶量化曲线 = 视图的 quant_curve，不进任何预设，一直占着一行、没在量化时灰着（2026-12-16）。以后的色调映射归不归这里，第 86 件施工前对一次。
+    out.push(folded("display-transform", "显示变换", [ditherField(now), ...curveField(stored)]));
     // 屏幕 = 一块屏能画什么（user 12-10「不管是壳还是发色数都是一块屏」）：模拟屏幕在标题行；分辨率、全屏常露；颜色（几档、色板）、塑料壳、效果各一个抽屉。
     const pixelFields: InteractionSection["fields"] = [pixelField(stored), ...sizeRows(stored),
       { group: VIEW_SETTINGS_GROUP, key: SCREEN_FILL_KEY, def: SCREEN_FILL_DEF, value: wb.view.get(SCREEN_FILL, scene), ...(now.device === "none" ? { disabled: "没有模拟屏幕，本来就是满的" } : {}) }];   // 全屏：和画风正交，存在视图的另一格
@@ -552,10 +547,10 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       }
       if (key === SHOW_OVERLAYS_KEY) { const on = value === true; wb.view.set(SHOW_OVERLAYS, on, scene); say(on ? "叠加层：开" : "叠加层：关"); return true; }
       if (key === CURVE_KEY && typeof value === "string") {   // 视图里和画风正交的一格（2026-12-15）
-        const g = value === "auto" ? "auto" as const : Number(value);
-        if (g !== "auto" && !(g > 0)) return true;
+        const g = Number(value);
+        if (!(g > 0)) return true;
         wb.view.set(QUANT_CURVE, g, scene);   // 视图的一格，不进画风
-        say(`色阶量化曲线：${g === "auto" ? "自动" : curveLabel(g)}`); return true;
+        say(`色阶量化曲线：${curveLabel(g)}`); return true;
       }
       if (key === SCREEN_FILL_KEY) { const on = value === true; wb.view.set(SCREEN_FILL, on, scene); say(on ? "全屏：开" : "全屏：关"); return true; }
       if (key === SHOW_TEXTURES_KEY) { const on = value === true; setLook({ ...look(), surface: { ...filled().surface, show_textures: on } }); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }

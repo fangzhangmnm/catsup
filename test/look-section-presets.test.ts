@@ -30,7 +30,7 @@ describe("各节的预设（屏幕和画风工单第 74 件）", () => {
   });
   it("1-bit 跟着模板 = 墨和米白纸两色、×3（从屏幕预设「1-bit 纸」来）；换成 GB = 色板跟着屏幕走", () => {
     const own = resolveLook({ preset: "one-bit" }).look;
-    same(own.color.palette, ["#111111", "#f4f1e8"]);
+    same(own.color.palette, { colors: ["#111111", "#f4f1e8"], shadows: [0, 0] });
     assert(own.pixel.mode === "fill" && own.pixel.pixel_size === 3, JSON.stringify(own.pixel));
     same(resolveLook({ preset: "one-bit", device: "gb" }).look.color.palette, null);
   });
