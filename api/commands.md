@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 127 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 129 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。
 
@@ -18,7 +18,7 @@ API 总的号：2.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 2.7.0（系统层）
+- `paint` 2.8.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -905,7 +905,7 @@ Separates points / edges / faces into dest's mesh the way Blender's Separate > S
 
 ### mesh.set_edge_marks
 
-Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it), auxiliary (an edge that only exists to define a hole), hidden, uv_seam.
+Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it; smooth = the surface neither breaks nor ends here: between two faces no structure line, on an edge with one face no outline), auxiliary (an edge that only exists to define a hole), hidden, uv_seam.
 
 - 模块：mesh
 - 参数：
@@ -1040,7 +1040,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（46 条）
+## 系统层（48 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1174,6 +1174,19 @@ Adds an empty layer to the image of one entry of image_mapping. Layers are compo
   - `name`（必有）：string — The name of the new layer (not empty; names need not be unique).
   - `above`（可省）：number — Put the new layer right above this layer. Default: on top of all layers.
 
+### paint.color_balance
+
+Shifts the color of the dark, middle and light parts of one layer of the image of one entry of image_mapping, each on its own. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, or a number is out of range. Returns { texels: how many texels changed }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer to change (its id, as paintLayers / paint.add_layer gave it).
+  - `shadows`（可省）：tuple [number, number, number] — The dark parts: [cyan to red, magenta to green, yellow to blue], each -100 to 100. Default: [0, 0, 0] (no change).
+  - `midtones`（可省）：tuple [number, number, number] — The middle parts: [cyan to red, magenta to green, yellow to blue], each -100 to 100. Default: [0, 0, 0] (no change).
+  - `highlights`（可省）：tuple [number, number, number] — The light parts: [cyan to red, magenta to green, yellow to blue], each -100 to 100. Default: [0, 0, 0] (no change).
+
 ### paint.faces_arrived
 
 What the paint system declares for faces that arrived in another definition (called by the orchestrating commands: part.explode, part.join, selection.create_parent, selection.duplicate with dest_path, selection.explode; the faces' UVs were already copied as numbers): the paint follows. Images are matched by the name of the semantic (the key in image_mapping): the texels go into dest's image of the same semantic painted along the same UV map; where dest has none, a new image is made for it (guids from options.new_images, the first ones not in the file yet; too few = nothing is done, needImageGuids) unless none of the faces has UVs in that UV map; where dest paints that semantic along another UV map, that paint does not follow (paintNotCarried). Per UV map: auto_uv.receive moves only the arrived charts by whole texels to free places (the UV map's uv_policy entry comes along when dest has none), then the texels are copied byte for byte from the source image, layer to layer (layers matched by name; both sides one layer = merged; unmatched = a new layer on top; a matched pair with different blend mode or opacity is merged with dest's settings; options.layers all_new = every source layer becomes a new layer). On dest's images with no counterpart, the texels the arrived faces land on are cleared. A UV map auto uv does not manage (manual, no policy): charts stay; only images made here get the texels, in place. With moved (the faces are gone from the source): every painted UV map of the source is repacked tight and its images cropped (paint.repack). The source images are otherwise not changed. Either definition not a mesh = nothing is done. Returns { images: the new images, faces: how many stored faces got their texels }.
@@ -1197,6 +1210,21 @@ Fills every texel of the given faces with one opaque color, in one layer of the 
   - `layer`（可省）：number — The layer of the image to fill in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.
   - `faces`（必有）：numbers<i32> — The faces to fill (element indices of the stored mesh).
   - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.
+
+### paint.hue_saturation
+
+Changes the hue, saturation, brightness and contrast of one layer of the image of one entry of image_mapping. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, or a number is out of range. Returns { texels: how many texels changed }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer to change (its id, as paintLayers / paint.add_layer gave it).
+  - `hue`（可省）：number — How far the hue turns, in whole degrees, -180 to 180. Default: 0 (no change).
+  - `saturation`（可省）：number — Saturation; -100 = gray. -100 to 100. Default: 0 (no change).
+  - `brightness`（可省）：number — Brightness; -100 = black. -100 to 100. Default: 0 (no change).
+  - `contrast`（可省）：number — Contrast around middle gray; -100 = all middle gray. -100 to 100. Default: 0 (no change).
+  - `saturation_method`（可省）：string — linear (every texel by the same factor) or vibrance (texels that are already saturated change less). Default: linear.
 
 ### paint.move_layer
 

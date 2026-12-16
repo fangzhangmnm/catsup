@@ -75,7 +75,7 @@ const builtin = (name: string, type: "bool" | "generic_int", merge: "all" | "any
 export const MESH_BUILTIN_COLUMNS = Object.freeze({
   selected: builtin("selected", "bool", "any", "empty", "quiet"),                     // 选中（点、边、面）
   sharp_edge: builtin("sharp_edge", "bool", "all", "empty", "say"),         // 硬边（Blender sharp_edge；2026-12-15 由 sharp 改回，user：「还是和blender对齐吧，叫sharp_edge」）
-  smooth: builtin("smooth", "bool", "all", "empty", "say"),                           // 平滑
+  smooth: builtin("smooth", "bool", "all", "empty", "say"),                           // 平滑：曲面在这条边上没有断、也没有结束（挨着两张面 = 光滑接过去；只挨着一张 = 后面省略、不画轮廓线；用语规范 D07，user 12-15）
   auxiliary: builtin("auxiliary", "bool", "all", "empty", "say"),                     // 只为定义洞而存在的边（刀补的桥）；带标记的普通边，只是转回 brep 的提示（平滑工单第 1 刀，user 12-14）
   uv_seam: builtin("uv_seam", "bool", "any", "empty", "say"),                         // 接缝
   hidden: builtin("hidden", "bool", "all", "empty", "say"),                           // 隐藏（边、面；attribute 名不写 domain，2026-12-11 改名施工：原来是 hide_edge、hide_poly）

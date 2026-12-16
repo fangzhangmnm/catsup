@@ -63,7 +63,7 @@ export interface AttrArray {
     readonly size: number;
     readonly normalized?: boolean;
 }
-/** 线的 flag（按位）：低两位 = 这条边挨着几张面（3 = 三张以上）；SMOOTH = 平滑：着色上跨过它是连着的，它不是结构线（线稿里只在转成轮廓时画）。
+/** 线的 flag（按位）：低两位 = 这条边挨着几张面（3 = 三张以上）；SMOOTH = 平滑：着色上跨过它是连着的，它不是结构线（线稿里只在转成轮廓时画）；只挨着一张面的边带着它 = 不画轮廓线。
  *  不进文件，只在显示几何和引擎之间传：每一版可以变，和 src/derived-data/display-geometry/index.ts 的 LINE_FLAG_* 同值、同一个提交里改
  *  （两份值不一样 = 显示 src/workpiece-view/scene-source.ts 里那句类型上的相等编译不过）。 */
 export declare const LINE_FLAG: Readonly<{

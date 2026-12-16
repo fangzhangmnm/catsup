@@ -11,7 +11,7 @@ export interface DisplayAttribute {
     readonly size: number;
     readonly normalized?: boolean;
 }
-/** 线的 flag：低两位 = 这条边挨着几张面（0、1、2，3 = 三张以上）；LINE_FLAG_SMOOTH = 平滑（法向跨过这条边是连着的，它也不是结构线）。
+/** 线的 flag：低两位 = 这条边挨着几张面（0、1、2，3 = 三张以上）；LINE_FLAG_SMOOTH = 平滑（曲面在这条边上没有断、也没有结束：挨着两张面 = 法向跨过它是连着的、不是结构线；只挨着一张面 = 后面省略、不是轮廓线）。
  *  平滑工单第 3 刀（2026-12-15）以前另有一位 QUIET（安静的线），和 SMOOTH 判法不一样；两件事收成一个事实之后合成这一位。 */
 export declare const LINE_FLAG_FACES = 3, LINE_FLAG_SMOOTH = 4;
 export interface DisplayGeometry {

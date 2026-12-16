@@ -216,6 +216,8 @@ export declare class Painting implements WorkpieceBlob {
     private _layerRemove;
     private _layerSet;
     private _layerMove;
+    /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */
+    private _filter;
     /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
     private _warp;
     /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */

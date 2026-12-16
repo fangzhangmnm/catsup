@@ -1,6 +1,7 @@
 import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { InteractionList } from "./list.ts";
+import type { LastStepEdit } from "../../tools/tool.ts";
 export interface PaintLayersDeps {
     readonly reader: AssetReader;
     /** 现在在的这一层摆的定义；编辑器场景读不出来 = null。 */
@@ -22,6 +23,8 @@ export interface PaintLayersDeps {
     } | null;
     /** 点了那颗 consent 钮：照画笔的前提做（开创建画布的弹窗）。 */
     runCreateCanvas(): void;
+    /** 开一扇弹窗：先填参数，确定了才算一步。 */
+    openDialog(edit: LastStepEdit): void;
     /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
     unfolded(): void;
     step(calls: readonly ApiCall[], label: string, o?: {

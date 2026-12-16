@@ -14,6 +14,7 @@
 //     「…」（每一行都有，界面零件库 0.9.1；user 12-14「ipad右键不方便」）= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉，都对着那一行——不拖也能排先后。
 //   · 读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2）：图层栈里这一版的画画内核读不了的东西（画画仓 ORA 4：别的程序、更新的版本写的图层）。
 //     照它在图层栈里的位置排一行、画淡，不是图层：点了只说一句，不能点着、不能画、不能改名、不能拖、没有眼睛和「…」；存的时候内核原样写回。别的图层照常能越过它换先后。
+//   · 调色（绘制工单第 63 刀，2026-12-15，Claude Opus 5.5）：「…」里的「色相 / 饱和度 / 亮度…」「色彩平衡…」= 对着那一行开弹窗；有哪几种、哪几格 = ./layer-adjust.ts。
 //   · 背景那一行（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：每张画的图层下面最后一行「背景」= 这张画自己的背景（一个颜色、一个眼睛；住画里，读法 paintBackground、
 //     改 = paint.set_background，一下 = 一步）。它不是图层：不能点着、不能画、不能改名、不能拖。眼睛开着 = 没画的地方是这个颜色；关着 = 没画的地方是洞。
 //     点这一行（或者它的「…」› 颜色）= 在它下面展开抽屉，里面一格颜色（色块点了 = 取色面板指着它）。这之前存的画没有背景色：第一次点开眼睛时这里明写白色一起交。
@@ -28,6 +29,8 @@ import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, t
 import { pointedLayer } from "../pointed-layer.ts";
 import { NO_SCENE } from "../../tools/base.ts";
 import type { InteractionList } from "./list.ts";
+import type { LastStepEdit } from "../../tools/tool.ts";
+import { LAYER_ADJUSTMENTS, layerAdjustEdit } from "./layer-adjust.ts";
 
 export interface PaintLayersDeps {
   readonly reader: AssetReader;
@@ -44,6 +47,8 @@ export interface PaintLayersDeps {
   canvas(): { readonly why: string; readonly consent: { readonly label: string; readonly icon?: string } | null } | null;
   /** 点了那颗 consent 钮：照画笔的前提做（开创建画布的弹窗）。 */
   runCreateCanvas(): void;
+  /** 开一扇弹窗：先填参数，确定了才算一步。 */
+  openDialog(edit: LastStepEdit): void;
   /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
   unfolded(): void;
   step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
@@ -51,10 +56,12 @@ export interface PaintLayersDeps {
   refuse(text: string): void;
 }
 const TITLE = "图层";
-const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名。";
+const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名、调色。";
 const ADD = "paint_layers.add", REMOVE = "paint_layers.remove", CREATE = "paint_layers.create_canvas";
 /** 「…」里的几项的 id。 */
 const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER = "drawer", M_REMOVE = "remove";
+/** 调色的几项：M_ADJUST + 那一种的 id。 */
+const M_ADJUST = "adjust:";
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session" };
 const BG_COLOR: ColorOption = { kind: "color", label: "背景色", def: NEW_IMAGE_BACKGROUND.color, scope: "session" };
 const BG_COLOR_KEY = "background_color", M_BG_COLOR = "background_color";
@@ -145,6 +152,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
             { id: M_TOP, label: "移到最上", ...(top ? { disabled: "已经在最上面" } : {}) },
             { id: M_BOTTOM, label: "移到最下", ...(bottom ? { disabled: "已经在最下面" } : {}) },
             { id: M_DRAWER, label: here && drawerOpen ? "收起设置" : "设置（不透明度…）", icon: "settings" },
+            ...LAYER_ADJUSTMENTS.map((a, k) => ({ id: M_ADJUST + a.id, label: `${a.title}…`, ...(k === 0 ? { icon: "sliders" } : {}) })),
             { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
           ],
           ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
@@ -316,6 +324,10 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         else if (a.item === M_DRAWER) {   // 设置：这一行没点着 = 先点着它、展开它的抽屉；点着的 = 展开 / 收起
           if (pointedNow(asset)?.layer.id === r.layer && r.semantic === d.target()) drawerOpen = !drawerOpen;
           else { if (r.semantic !== d.target()) d.setTarget(r.semantic); d.setPointedAt(i); drawerOpen = true; }
+        }
+        else if (a.item.startsWith(M_ADJUST)) {
+          const kind = LAYER_ADJUSTMENTS.find((x) => M_ADJUST + x.id === a.item);
+          if (kind) d.openDialog(layerAdjustEdit(kind, { asset, semantic: r.semantic, layer: r.layer }, layer.name));
         }
         else if (a.item === M_REMOVE) removeLayer(asset, r);   // 「…」每一行都有（0.9.1）：删的是这一行的图层
         return;

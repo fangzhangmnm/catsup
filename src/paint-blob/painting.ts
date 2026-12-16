@@ -55,6 +55,11 @@
 //         { op: "background_set", color?, visible? } —— 改这张画的背景（绘制工单第 61 刀；下面「画的背景」）：color = "#rrggbb"，visible = 眼睛；给了哪一样改哪一样，
 //             和现在一样的不写。一样都没给 = 抛。一次 = 内核封的一步（进撤销）。
 //         第一期不露：混合模式、剪贴蒙版、锁透明、图层组（内核都有；老的 ORA 里带着的照原样合成、原样存）。
+//         { op: "filter", layer, filter, params } —— 调一个图层的颜色（绘制工单第 63 刀，2026-12-15 Claude Opus 5.5；算法 = 画画内核的 backend/filters，和画画软件的调色同一份）：
+//             filter = 内核滤镜的 id，只收 TEXEL_FILTERS 里的（一个 texel 的新值只看它自己的旧值，所以能一个图块一个图块地算，手上不拿整张画布）；
+//             params = 那个滤镜自己的参数（内核的键名），没写的 = 内核的缺省（不变）；多出来的键、类型不对 = 抛。参数只有几个数，所以不要 buffers。
+//             空白的 texel（alpha 0）一个字节不动；alpha 都不动。开着的一笔先落进图层（要读这一层的像素）。交回 { texels: 变了的 texel 有几个 }；一个都没变 = 什么也没记。
+//             留下来的东西 = 变了的图块的旧样子（最多这一层有的图块，不比画布大）。
 //       都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
 //   · 开着的一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2；工单第四节「第 23 刀」和末尾「第 23 刀做出来的样子」）：
 //       同一步里 pen 一样、layer 一样的几条 land 续成一笔。这一笔攒着的 coverage 在这个文件手上（画布坐标，256 见方一块），每个 texel 留大的——
@@ -103,6 +108,7 @@ import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
 import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
+import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
  *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
@@ -170,6 +176,9 @@ function buffersOf<T extends { readonly [name: string]: BufferKind }>(what: stri
   return buffers as unknown as { readonly [K in keyof T]: InstanceType<T[K]> };
 }
 const NO_BUFFERS: Buffers = Object.freeze({});
+/** 改法 filter 收的内核滤镜：都是一个 texel 的新值只看它自己的旧值（一个图块一个图块地算，结果和整张一起算一样）。
+ *  往这里加一种之前先看它的 bake 是不是这样：马赛克、网点的格子是照整块区域的左上角排的，不能按图块算，不许直接加。 */
+const TEXEL_FILTERS: ReadonlySet<string> = new Set(["hsb", "colorBalance"]);
 const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= PAINTING_MAX_SIDE;
 const unionRect = (a: PaintingRect, b: PaintingRect): PaintingRect => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
@@ -250,7 +259,7 @@ type ViewShape = { readonly id: number; readonly isGroup: boolean; readonly name
 type StackShape = { readonly id: number; readonly guid: string; readonly isUnreadable?: true; readonly isGroup?: boolean; readonly stackChildren?: readonly StackShape[];
   readonly unreadable?: { readonly tag: string; readonly why: string; readonly name?: string } };
 /** 档口要的一层（只用到的那几样）。 */
-type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels: { readonly docW: number; readonly docH: number }; applyRegionDiff(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): { tx: number; ty: number }[] };
+type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels: { readonly docW: number; readonly docH: number; forEachTile(cb: (tx: number, ty: number, pixels: Uint8ClampedArray) => void): void }; applyRegionDiff(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): { tx: number; ty: number }[] };
 
 const BLANK_1x1: PaintingData = { width: 1, height: 1, nodes: [{ name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }] };
 const NO_BYTES = new Uint8Array(0);
@@ -609,19 +618,20 @@ export class Painting implements WorkpieceBlob {
   private _readable(): readonly ViewShape[] { return this._viewNow().layers as unknown as readonly ViewShape[]; }
 
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
-  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } {
+  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "background_set", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "background_set", … }');
     if (edit.op === "land") { this._land(pass, edit, buffers); return null; }
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
+    if (edit.op === "filter") return this._filter(pass, edit);
     if (edit.op === "layer_add") return this._layerAdd(pass, edit);
     if (edit.op === "layer_remove") { this._layerRemove(pass, edit); return null; }
     if (edit.op === "layer_set") { this._layerSet(pass, edit); return null; }
     if (edit.op === "layer_move") { this._layerMove(pass, edit); return null; }
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "layer_add", "layer_remove", "layer_set", "layer_move" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -706,6 +716,33 @@ export class Painting implements WorkpieceBlob {
     const setColor = color !== undefined && color !== now.color, setVisible = visible !== undefined && visible !== now.visible;
     if (!setColor && !setVisible) return;
     this._inToken(pass, "background_set", true, () => { if (setColor) bg.setColor(color as string); if (setVisible) bg.setVisible(visible as boolean); });
+  }
+
+  /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */
+  private _filter(pass: WritePass, e: Dict): { readonly texels: number } {
+    if (Object.keys(e).some((k) => !["op", "layer", "filter", "params"].includes(k)) || typeof e.filter !== "string" || !isDict(e.params)) throw new Error("painting: filter is { op, layer, filter, params }");
+    if (!TEXEL_FILTERS.has(e.filter)) throw new Error(`painting: filter.filter ${JSON.stringify(e.filter)} is not one of ${[...TEXEL_FILTERS].join(", ")}`);
+    const id = this._layerIn("filter", e), kernel = getFilterKernel(e.filter), defaults = kernel.defaults();
+    for (const [k, v] of Object.entries(e.params)) {
+      if (!Object.prototype.hasOwnProperty.call(defaults, k)) throw new Error(`painting: filter ${e.filter} has no parameter ${JSON.stringify(k)}`);
+      if (typeof v !== typeof defaults[k] || (typeof v === "number" && !Number.isFinite(v))) throw new Error(`painting: filter ${e.filter}: ${k} is a ${typeof defaults[k]}`);
+    }
+    const params = { ...defaults, ...e.params };
+    this._flushStroke();
+    const leaf = this._leaf(id), changed: { readonly tx: number; readonly ty: number; readonly side: number; readonly out: Uint8ClampedArray }[] = [];
+    let texels = 0, mask: Uint8Array | null = null, out: Uint8ClampedArray | null = null;
+    leaf.pixels.forEachTile((tx, ty, px) => {
+      const n = px.length >> 2, side = Math.sqrt(n);
+      if (!mask) mask = new Uint8Array(n);
+      if (!out) out = new Uint8ClampedArray(px.length);
+      for (let i = 0; i < n; i++) mask[i] = px[4 * i + 3] ? 255 : 0;   // 空白的 texel 不碰：不然调对比会往空白里写颜色
+      kernel.bake(px, out, params, mask, side, side);
+      let m = 0;
+      for (let o = 0; o < px.length; o += 4) if (out[o] !== px[o] || out[o + 1] !== px[o + 1] || out[o + 2] !== px[o + 2] || out[o + 3] !== px[o + 3]) m++;
+      if (m) { changed.push({ tx, ty, side, out }); out = null; texels += m; }
+    });
+    if (changed.length) this._inToken(pass, "filter", true, () => { for (const t of changed) leaf.applyRegionDiff(t.tx * t.side, t.ty * t.side, t.side, t.side, t.out); });
+    return { texels };
   }
 
   /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */

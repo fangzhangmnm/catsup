@@ -121,7 +121,6 @@ export interface Document {
         readonly joinTopHistoryStep?: false;
     }): void;
     appendCommand(name: string, args?: Arg): unknown;
-    modifyPreviousCommand(name: string, args?: Arg): unknown;
     insertMark(): number;
     rollbackToMark(mark: number): void;
     publishFrame(): void;
@@ -137,15 +136,13 @@ export interface Document {
         readonly joinTopHistoryStep?: false;
     }): unknown[];
     readonly gestureOpen: boolean;
-    /** 开着的手势里现在的那张命令清单（没有手势开着 = null）。 */
-    readonly gestureCommands: readonly Call[] | null;
-    /** 最近一次叫命令（appendCommand / modifyPreviousCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
-     *  下一次叫命令就换掉；那一次叫抛了 = 空；退回、重跑不碰它；不进历史、不进文件、不留清单。 */
+    /** 最近一次叫命令（appendCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
+     *  下一次叫命令就换掉；那一次叫抛了 = 空；退回不碰它；不进历史、不进文件、不留清单。 */
     lastComments(): readonly CommandComment[];
-    /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它、照记下来的命令重跑一遍、每条后面一个记号。
-     *  打开了 = true：gestureOpen 是 true，gestureCommands 就是那几条，之后照平常用（改上一条、回到记号、落定、取消）。
-     *  打不开 = false，什么都没动（没有历史、最上面那一条不是命令的手势、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。
-     *  取消 = 原来那一条回来（src/document-model/undo 现成的）。 */
+    /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它，开一个空的手势——
+     *  样子 = 那一步做之前，insertMark() = 0；不重跑任何东西（手势工单，2026-12-15）。
+     *  打开了 = true：之后照平常用（加命令、回到记号、落定、取消）。取消、落定出来没有换成新的一步 = 原来那一条原样回来（还是原来的号）。
+     *  打不开 = false，什么都没动（没有历史、最上面那一条不是手势落定的、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。 */
     reopenGesture(): boolean;
     thingsWithRowReferrers(): Guid[];
     releaseRowReferrers(guid: Guid): void;
@@ -159,8 +156,7 @@ export interface Document {
      *  有手势开着 = 抛。之后 canUndo / canRedo = false、topHistoryStep = null；清空前的号不会再出现。 */
     clearHistory(): void;
     /** 把最上面那一步换成这一串命令重做（第五十刀；落定后改参数的小窗用）。
-     *  step 不是最上面那一步 = 抛；有手势开着 = 抛；最上面那一步不是命令的手势（打不开）= 抛。
-     *  新的一串和那一步记下的一字不差 = 什么都不做，交回原来的 step。
+     *  step 不是最上面那一步 = 抛；有手势开着 = 抛；最上面那一步不是手势落定的（打不开）= 抛。
      *  新的一串跑出来什么都没变 = 原来那一步原样留着，交回 null。
      *  成了 = 新的那一步顶替原来那一步（历史里不多出一步），交回新的号；落定时发布一次。
      *  中间抛了 = 回到原来那一步还在最上面的样子，原样往外抛。lastComments() = 新的那一串里最后跑的那条说的。 */

@@ -19,6 +19,7 @@
 // 第 32 刀（2026-12-14，Claude Fable 5.2）加的：一张 image 里的图层——paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，读法 paintLayers（./layers.ts）；
 //   paint.stroke 多一个可以省的 layer = 这一笔落在哪个图层（不给 = 最上面的一个）。
 // 第 65 刀（2026-12-15，Claude Opus 5.5）加的：paint.fill —— 把一批 face 的 texel 在一个图层上填成一个颜色（./fill.ts）。
+// 第 63 刀（2026-12-15，Claude Opus 5.5）加的：paint.hue_saturation、paint.color_balance —— 调一个图层的颜色（./adjust.ts）。
 // 第 61 刀（2026-12-15，Claude Fable 5.2）加的：画的背景——paint.set_background，读法 paintBackground（./layers.ts）；paint.add_image 新建的画带背景的初值（白、显示着）。
 // 接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节（一笔的手感和它不一样的地方写在 ./stroke-feel.ts 文件头）。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
@@ -26,6 +27,7 @@ export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, I
 export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
 export { FILL_COMMANDS } from "./fill.ts";
+export { ADJUST_COMMANDS } from "./adjust.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
 export { REMAP_COMMANDS } from "./remap.ts";
@@ -38,9 +40,10 @@ import { PAINT_COMMANDS } from "./commands.ts";
 import { REMAP_COMMANDS } from "./remap.ts";
 import { ARRIVE_COMMANDS } from "./arrive.ts";
 import { FILL_COMMANDS } from "./fill.ts";
+import { ADJUST_COMMANDS } from "./adjust.ts";
 import { LAYER_COMMANDS } from "./layers.ts";
 export { LAYER_COMMANDS, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayers, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintUnreadableNode } from "./layers.ts";
 
-const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS, ...LAYER_COMMANDS, ...FILL_COMMANDS] as const;
-/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 61 刀）：多 paint.set_background；paint.add_image 新建的画带背景的初值。 */
-export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 7, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });
+const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS, ...LAYER_COMMANDS, ...FILL_COMMANDS, ...ADJUST_COMMANDS] as const;
+/** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 63 刀）：多 paint.hue_saturation、paint.color_balance。2.8.0（2026-12-15，绘制工单第 61 刀）：多 paint.set_background；paint.add_image 新建的画带背景的初值。 */
+export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(2, 8, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });

@@ -14,7 +14,9 @@
 // edited 2026-12-15 by Claude Opus 5.5（平滑工单第 3 刀；user 12-14：「这不是要多copy一轮吗?但是确实应该这么做……我建议一次做干净」）：显示只问一件事——
 //   递进来的那份表（最后那一份，修改器「按角度平滑」写过的）里这条边标没标 sharp。标了 = 棱：明暗在这里断开、是结构线；没标、挨着正好两张不同的面 = 平滑。
 //   只挨着一张面、三张以上、没有面的边不平滑（跨过它没有另一张面可以连），所以照旧是轮廓 / 非流形线，不进「平滑」。
-//   没有那条修改器的物体 = 没标的边都平滑：这是 sharp 这一列自己的意思，不是藏起来的默认。按角度判、property default_smooth_mode、smooth 列这三样这里都不再读。
+//   没有那条修改器的物体 = 没标的边都平滑：这是 sharp 这一列自己的意思，不是藏起来的默认。按角度判、property default_smooth_mode 这两样这里都不再读。
+// edited 2026-12-15 by Claude Opus 5.5（屏幕和画风工单第 72 件，user 12-15：「就用smooth」）：只挨着一张面的边，人标了 smooth、没标 sharp = 曲面在这里没有结束、后面省略（关节上故意切开的口子）：
+//   它的线也带「平滑」那一位 = 不画轮廓线。明暗不受影响（没有另一面可以连）。smooth 列只问开放边；挨着两张面的边照旧只问 evaluated sharp_edge。
 // edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）和缓存本身递来的 property 的值。
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
@@ -28,7 +30,7 @@ import { LINE_FLAG_SMOOTH, type DisplayAttribute, type DisplayGeometryFrom, type
 /** 显示几何读的列（"<domain>.<列名>"）= 网格的那几列 + 标记。上游的那一头拿它判「显示读的列变了没有」。 */
 const READ_COLUMNS: ReadonlySet<string> = new Set([
   ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => `${c.domain}.${c.column}`),
-  "edge.sharp_edge", "edge.hidden", "edge.uv_seam", "face.hidden", "face.material_slot",
+  "edge.sharp_edge", "edge.smooth", "edge.hidden", "edge.uv_seam", "face.hidden", "face.material_slot",
 ]);
 
 const DOMAINS: ReadonlySet<string> = new Set(["point", "corner", "face", "edge"]);
@@ -95,9 +97,11 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   const fCount = (e: number): number => ES[e + 1] - ES[e], fAt = (e: number, i: number): number => posFace[EC[ES[e] + i]];
 
   // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）
-  const sharp = markerOf(geo, "edge", "sharp_edge", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
+  const sharp = markerOf(geo, "edge", "sharp_edge", nE), smoothM = markerOf(geo, "edge", "smooth", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
   /** 平滑 = 没标 sharp、挨着正好两张不同的面（文件头）。明暗跨过它连着、它不是结构线：两件事是同一个事实。 */
   const isSmooth = (e: number): boolean => !sharp(e) && fCount(e) === 2 && fAt(e, 0) !== fAt(e, 1);
+  /** 开放边上人标了 smooth（没标 sharp）= 曲面从这里延续出去、后面省略：不画轮廓线（文件头）。 */
+  const isOmitted = (e: number): boolean => fCount(e) === 1 && smoothM(e) && !sharp(e);
 
   // ---- 扇的规矩
   /** 面 f 沿边 e 走的方向和边的 a → b 一样 = +1，反着 = −1（取环上第一次碰到它的那一处）。 */
@@ -226,7 +230,7 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
       for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
       const nfs = fCount(e);   // 没有面的边（零面）：两侧往里的方向都是 0。w1 = 走这条边的头一个环上位置的那张面，w2 = 第二个（三角形的 line 的「哪一侧」照同一个先后）
       if (nfs > 0) { inward(fAt(e, 0), e, W1, 3 * i); if (nfs > 1) inward(fAt(e, 1), e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
-      flag[i] = Math.min(nfs, 3) | (isSmooth(e) ? LINE_FLAG_SMOOTH : 0);
+      flag[i] = Math.min(nfs, 3) | (isSmooth(e) || isOmitted(e) ? LINE_FLAG_SMOOTH : 0);
       seam[i] = seamM(e) ? 1 : 0;
     }
     return { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge };
