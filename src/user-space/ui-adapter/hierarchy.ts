@@ -9,10 +9,9 @@
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件）；钮跟着这一份适配器装、拆。
 import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
-import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionField, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
-import { pointColorPanel } from "./color-panel.ts";
-import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
-import type { OptionValue } from "../../controller/tool-options.ts";
+import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
+import { fieldRows } from "./section-pane.ts";
+import { fieldEditing } from "../../app/ui/field-control.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import type { AdapterPart } from "./part.ts";
@@ -24,7 +23,7 @@ type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
 let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 /** 现在接着的那一份适配器：回调、现在开着哪一页、开关。 */
-interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; field(f: InteractionField, v: OptionValue): void; pickColor(f: InteractionField): void; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
+interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
@@ -71,16 +70,6 @@ function drawHead(el: HTMLElement, l: ListDisplay): void {
   el.innerHTML = settingRowHtml({ labelHtml: search, notes: l.help ? [{ mark: "?", label: "这是什么", html: esc(l.help).replace(/\n/g, "<br>") }] : [], ...(commands || show || modes ? { controlHtml: commands + modes + show } : {}) });
 }
 
-/** 一行的抽屉里装那一行的字段（行的 drawer）。一格的控件 = 和工具仪表盘、物件设置窗口同一份（field-control.ts）。
- *  什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里，样子一样不重填、正在打字不被打断。 */
-function fillDrawer(el: HTMLElement, fields: readonly InteractionField[], cur: Current): void {
-  for (const f of fields) {
-    const c = fieldControl(f.def, f.value, (v) => cur.field(f, v), { pickColor: () => cur.pickColor(f) });   // 颜色那一格的色块：取色面板指着它
-    let r: HTMLElement = c;
-    if (!c.classList.contains("strip-field")) { r = document.createElement("div"); const t = document.createElement("span"); t.className = "strip-label"; t.textContent = f.def.label; r.append(t, c); }
-    r.classList.add("inspector-row"); r.dataset.field = f.key; el.append(r);
-  }
-}
 /** before = 钮插在谁前面（左上那一排）。 */
 export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly before: HTMLElement }): AdapterPart {
   const { ui } = d, tc = ui.cursor();
@@ -94,7 +83,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       tap: (row, how) => act({ kind: "tap", row, ...how }), expand: (row, open) => act({ kind: "expand", row, open }), count: (row) => act({ kind: "count", row }),
       cell: (row, cell) => act({ kind: "cell", row, cell }), rename: (row, name) => act({ kind: "rename", row, name }), drop: (row, parent, before) => act({ kind: "drop", row, parent, before }),
       context: (row) => act({ kind: "context", row }),
-      drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) fillDrawer(el, r.drawer, cur); },
+      drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) el.append(fieldRows(r.drawer, ui)); },   // 什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里
       status: (rows, how) => act({ kind: "status", rows, alt: how.alt }),
       menu: (row, anchor) => {   // 「…」：贴着那颗钮弹一层；改名 = 直接在行上改（不交回）
         const items = cur.rows.find((x) => x.id === row)?.menu ?? [];
@@ -103,7 +92,6 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       },
     },
     statusMode: (mode) => act({ kind: "statusMode", mode }),
-    field: (f, v) => ui.set(f.group, f.key, v), pickColor: (f) => pointColorPanel(ui, f),
     option: (id) => act({ kind: "option", option: id }),
     command: (id) => act({ kind: "command", command: id }),
     pick: (p) => act({ kind: "page", page: p }),

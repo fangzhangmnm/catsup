@@ -642,17 +642,6 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 :is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tabs-more:hover { background: var(--menu-hover); }
 /* 视图设置里能折的一节的标题（2026-12-10）：▸ / ▾ + 标题 + 折着时的值；没有框、没有底色（user 12-10「这个没必要专门一个框吧，标签和箭头应该能懂」）。
    悬停只在有鼠标的设备上让箭头变深；焦点框只在用键盘时出。 */
-.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--ink, inherit); text-align: left; padding: 2px 0; cursor: var(--cur-arrow, pointer); min-width: 0; -webkit-tap-highlight-color: transparent; }
-.object-section-title.view-fold:focus { outline: none; }
-.object-section-title.view-fold:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; border-radius: 4px; }
-.view-fold-caret { flex: none; width: 10px; font-size: var(--fs-small); color: var(--muted); }
-.view-fold-title { flex: none; white-space: nowrap; }   /* 标题不让摘要挤成竖排（user 12-10「渲染」被挤成两行） */
-@media (hover: hover) { .object-section-title.view-fold:hover .view-fold-caret { color: var(--ink); } }
-.view-fold-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: var(--fs-small); color: var(--muted); }
-.view-fold-head { display: flex; align-items: center; gap: 8px; min-width: 0; }   /* 一节的标题行：左边折 / 开的钮，右边这一节的预设（2026-12-15） */
-.view-fold-head > .object-section-title.view-fold { flex: 1 1 auto; width: auto; }
-.view-fold-head > .view-fold-preset { flex: 0 1 auto; min-width: 0; max-width: 62%; }
-.object-section.is-folded { padding-bottom: 0; }
 /* 大纲窗一页的页头（一行，零件库的设置行）：搜索框、「?」、命令钮、「显示 ▾」；说明只在点了「?」时展开。没有行的页画一个灰框。 */
 .outliner-head { padding: 0 8px; }
 .outliner-head[hidden] { display: none; }
@@ -697,40 +686,6 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .canvas-win-stats { left: 6px; right: 24px; bottom: 6px; color: var(--muted); }
 /* 层级浮窗（hierarchy-window.ts；0.18 I1）：一行 = 小三角 · 名字 · [锁] · 小眼睛 · …，缩进 = padding-left；没起名（四位码）= 等宽淡色（MoonSinger 同款） */
 .float-win .tree-body { padding: 4px 2px; }
-/* 物件设置窗口（ui-adapter/object-window.ts；UX 表第 58 件，2026-12-07）：第一行 = 盯着的是谁；下面一节一节的字段，一格一行（名字在左、控件在右），连着的开关排成一排 */
-.float-win .object-body { padding: 8px 10px 12px; }
-.object-pane { display: flex; flex-direction: column; gap: var(--gap-section); }
-.object-who { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-title); overflow-wrap: anywhere; }
-.object-who .ico { width: 16px; height: 16px; flex: none; }
-.object-section { display: flex; flex-direction: column; gap: var(--gap-row); }
-.object-section + .object-section { border-top: 1px solid var(--line); padding-top: var(--gap-section); }
-.object-section-title { color: var(--muted); font-size: var(--fs-small); display: flex; align-items: center; gap: 4px; }
-.object-section-title svg { width: 14px; height: 14px; flex: none; }
-.object-section-mark { display: inline-flex; opacity: .7; }
-/* 修改器的小图标（第一行后面）；拖着换先后的小标题（2026-12-09） */
-.object-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: var(--cur-arrow, pointer); }
-.object-badge .ico, .object-badge svg { width: 16px; height: 16px; }
-.object-badge.is-off { opacity: .35; }
-.object-section-title.is-draggable { cursor: var(--cur-grab, grab); touch-action: none; user-select: none; }
-.object-section.is-dragging { opacity: .5; }
-.object-section.is-drop-before { box-shadow: 0 -2px 0 var(--accent, #4a8cff); }
-.object-section.is-drop-after { box-shadow: 0 2px 0 var(--accent, #4a8cff); }
-.object-row { display: flex; }
-.object-row > .strip-field { flex: 1 1 auto; justify-content: space-between; white-space: nowrap; min-width: 0; }
-/* 一节排成一排（视图设置「模拟屏幕、全屏……放一排」，2026-12-15）：选择器和几格横着放，放不下就折行 */
-.object-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.object-inline > .object-row { flex: 0 0 auto; }
-.object-toggles, .object-items { display: flex; flex-wrap: wrap; gap: 6px; }
-.object-note { color: var(--muted); font-size: var(--fs-body); line-height: var(--lh-text); }
-.object-item { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
-.object-item:hover { background: var(--hover); }
-.object-item .ico { width: 14px; height: 14px; }
-/* 视图设置那扇窗（画风工单第 3 刀，2026-12-10）：画风是一格选择器（和下拉同一个样子）；没照着画的那一句是提醒的颜色 */
-.view-settings-pane { min-width: 240px; }
-.view-settings-pane .cu-select-field { max-width: 200px; }
-.view-settings-pane .cu-select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.object-item.is-disabled { opacity: .45; cursor: var(--cur-arrow, default); }
-.object-note.is-warn { color: #b45309; white-space: pre-line; }
 /* 文字的字段（field-control.ts 的 text）：一个常驻的框 */
 .strip-text { flex: 1 1 auto; min-width: 0; height: var(--field-h); box-sizing: border-box; padding: 0 8px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; }
 .strip-text:focus { outline: none; border-color: var(--accent); }
@@ -823,15 +778,11 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .selgrow[hidden] { display: none; }
 .selgrow-btn { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1; cursor: var(--cur-arrow, pointer); }
 /* 字段里的横滑条（ui/hslider.ts，2026-12-15）：--p = 钮的位置，--from / --len = 没有颜色的轨道填哪一段（都是 0..1） */
-.hslider { position: relative; flex: 1 1 auto; min-width: 96px; height: var(--row-h); touch-action: none; cursor: var(--cur-resize-ew, ew-resize); outline: none; --thumb: 16px; }
+.hslider { position: relative; flex: 1 1 auto; min-width: 72px; height: var(--row-h); touch-action: none; cursor: var(--cur-resize-ew, ew-resize); outline: none; --thumb: 16px; }
 .hslider-track { position: absolute; top: 50%; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); height: 6px; transform: translateY(-50%); border-radius: 3px; background: var(--line); }
 .hslider-fill { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * 100%); width: calc(var(--len) * 100%); border-radius: 3px; background: var(--ink); }
 .hslider-thumb { position: absolute; top: 50%; left: calc(var(--p) * (100% - var(--thumb))); width: var(--thumb); height: var(--thumb); transform: translateY(-50%); box-sizing: border-box; border-radius: 50%; background: var(--panel); border: 2px solid var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 .hslider:focus-visible .hslider-thumb { box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 3px rgba(0,0,0,.25); }
-.strip-field.has-slider > .strip-label { flex: 0 0 64px; }
-.strip-field.has-slider .strip-number { flex: 1 1 auto; min-width: 0; gap: 6px; }
-.strip-field.has-slider .strip-value { flex: 0 0 44px; min-width: 0; }
-.strip-field.has-slider .strip-input { flex: 0 0 auto; width: 64px; }
 .selgrow-track { position: relative; width: 90px; height: 22px; border-radius: 999px; background: var(--line); touch-action: none; cursor: var(--cur-resize-ew, ew-resize); }
 .selgrow-knob { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 999px; background: var(--accent, #2b6cb0); }
 .selgrow-label { min-width: 52px; text-align: center; }
@@ -960,7 +911,59 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .wbe-row-label { font-size: var(--fs-body); }
 .wbe-row-note { font-size: var(--fs-small); line-height: var(--lh-text); }
 
-/* 属性面板 = 一个一个的块（照 Unity 的 Inspector；2026-12-10 user「按照一个json块编辑器的思路做」）：标题行（折叠、图标、名字 | 勾选框、⋯），下面一个键一行（标签 | 控件撑满）。 */
+/* ── 窗格：窗里一节一节的字段（ui-adapter/section-pane.ts 一份画法：物件设置、视图设置、弹窗、大纲窗的抽屉；2026-12-15）──
+   行高只在这里定：一行 = --row-h，行和行之间不另加空（和层级的行一样）；标签一列照这一节最长的标签、控件一列撑满；控件和小钮 = --field-h。别处不写窗格里的行高、钮的大小。 */
+.inspector-body { display: grid; grid-template-columns: fit-content(38%) minmax(0, 1fr); column-gap: 8px; }
+.inspector-row { display: grid !important; grid-column: 1 / -1; grid-template-columns: minmax(56px, 38%) minmax(0, 1fr); grid-template-columns: subgrid; column-gap: 8px; align-items: center; height: var(--row-h); white-space: nowrap; }
+.inspector-row > .strip-label { overflow: hidden; text-overflow: ellipsis; }
+.inspector-row > :not(.strip-label) { grid-column: 2; justify-self: stretch; min-width: 0; }
+.inspector-row > .inspector-check { justify-self: start; }
+.inspector-row .strip-select { width: 100%; }
+.inspector-row .strip-number { display: flex; align-items: center; gap: 2px; width: 100%; }
+.inspector-row .strip-step { width: var(--field-h); height: var(--field-h); flex: none; font-size: var(--fs-title); border-radius: var(--field-r); }
+.inspector-row .strip-value { flex: 1 1 auto; min-width: 0; }
+.inspector-row .strip-input { flex: 1 1 auto; width: 0; min-width: 0; height: var(--field-h); }
+.inspector-row.has-slider .strip-number { gap: 6px; }
+.inspector-row.has-slider .strip-value, .inspector-row.has-slider .strip-input { flex: 0 0 40px; }
+.object-section { display: flex; flex-direction: column; }
+.object-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
+.object-pane.has-blocks > .object-section > :not(.object-section-title):not(.inspector-add) { margin-left: 20px; }   /* 和标题行的名字对齐 */
+.object-inline > .strip-field { flex: 0 0 auto; white-space: nowrap; }
+.object-section-title.view-fold { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--ink, inherit); text-align: left; padding: 2px 0; cursor: var(--cur-arrow, pointer); min-width: 0; -webkit-tap-highlight-color: transparent; }
+.object-section-title.view-fold:focus { outline: none; }
+.object-section-title.view-fold:focus-visible { outline: 2px solid var(--accent, var(--ink)); outline-offset: 2px; border-radius: 4px; }
+.view-fold-caret { flex: none; width: 10px; font-size: var(--fs-small); color: var(--muted); }
+.view-fold-title { flex: none; white-space: nowrap; }   /* 标题不让摘要挤成竖排（user 12-10「渲染」被挤成两行） */
+@media (hover: hover) { .object-section-title.view-fold:hover .view-fold-caret { color: var(--ink); } }
+.view-fold-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: var(--fs-small); color: var(--muted); }
+.view-fold-head { display: flex; align-items: center; gap: 8px; min-width: 0; }   /* 一节的标题行：左边折 / 开的钮，右边这一节的预设（2026-12-15） */
+.view-fold-head > .object-section-title.view-fold { flex: 1 1 auto; width: auto; }
+.view-fold-head > .view-fold-preset { flex: 0 1 auto; min-width: 0; max-width: 62%; }
+.object-section.is-folded { padding-bottom: 0; }
+.float-win .object-body { padding: 8px 10px 12px; }
+.object-pane { display: flex; flex-direction: column; gap: var(--gap-section); }
+.object-who { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-title); overflow-wrap: anywhere; }
+.object-who .ico { width: 16px; height: 16px; flex: none; }
+.object-section + .object-section { border-top: 1px solid var(--line); padding-top: var(--gap-section); }
+.object-section-title { color: var(--muted); font-size: var(--fs-small); display: flex; align-items: center; gap: 4px; }
+.object-section-title svg { width: 14px; height: 14px; flex: none; }
+.object-section-mark { display: inline-flex; opacity: .7; }
+.object-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: var(--cur-arrow, pointer); }
+.object-badge .ico, .object-badge svg { width: 16px; height: 16px; }
+.object-badge.is-off { opacity: .35; }
+.object-section-title.is-draggable { cursor: var(--cur-grab, grab); touch-action: none; user-select: none; }
+.object-section.is-dragging { opacity: .5; }
+.object-section.is-drop-before { box-shadow: 0 -2px 0 var(--accent, #4a8cff); }
+.object-section.is-drop-after { box-shadow: 0 2px 0 var(--accent, #4a8cff); }
+.object-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.object-note { color: var(--muted); font-size: var(--fs-body); line-height: var(--lh-text); }
+.object-item { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
+.object-item:hover { background: var(--hover); }
+.object-item .ico { width: 14px; height: 14px; }
+.view-settings-pane { min-width: 240px; }
+.view-settings-pane .cu-select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.object-item.is-disabled { opacity: .45; cursor: var(--cur-arrow, default); }
+.object-note.is-warn { color: #b45309; white-space: pre-line; }
 .inspector-head { display: flex; align-items: center; gap: 4px; min-height: var(--row-h); font-size: var(--fs-body); color: var(--ink); font-weight: 600; }
 .inspector-head .ico { width: 14px; height: 14px; }
 .inspector-caret { flex: none; width: 16px; border: 0; padding: 0; background: none; color: var(--muted); font-size: var(--fs-small); cursor: var(--cur-arrow, pointer); }
@@ -973,21 +976,11 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .inspector-check::after { content: ""; position: absolute; inset: -8px; }   /* 手指的点击区比看到的大 */
 .inspector-check.is-on { background: var(--accent); border-color: var(--accent); }
 .inspector-check .ico { width: 12px; height: 12px; }
-.inspector-body { display: flex; flex-direction: column; gap: var(--gap-row); padding-left: 20px; }
-.inspector-row { display: grid !important; grid-template-columns: minmax(56px, 38%) 1fr; align-items: center; gap: 8px; min-height: var(--row-h); white-space: nowrap; }
-.inspector-row > .strip-label { overflow: hidden; text-overflow: ellipsis; }
-.inspector-row > :not(.strip-label) { justify-self: stretch; min-width: 0; }
-.inspector-row > .inspector-check { justify-self: start; }
-.inspector-row .strip-select { width: 100%; }
 .inspector-add { width: 100%; min-height: var(--field-h); border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .inspector-add:disabled { opacity: .5; }
-.inspector-block + .inspector-block { padding-top: var(--gap-row); }
-.inspector-row .strip-number { display: flex; align-items: center; gap: 2px; width: 100%; }
-.inspector-row .strip-step { width: 22px; height: var(--field-h); font-size: var(--fs-title); border-radius: 6px; }
-.inspector-row .strip-value { flex: 1 1 auto; min-width: 0; }
-/* 折叠组里的小话题（视图设置「屏幕」里的颜色、像素化、面板、外壳）：缩进、不画分隔线、标题用小字 */
 .object-section.is-sub { padding-left: 16px; border-top: 0 !important; padding-top: 0 !important; }
 .object-section.is-sub > .object-section-title { padding-top: 2px; }
+/* 折叠组里的小话题（视图设置「屏幕」里的颜色、像素化、面板、外壳）：缩进、不画分隔线、标题用小字 */
 /* 颜色的字段：一块色块（绘制工单第 24 刀，2026-12-12）；点了 = 取色面板指着这一格 */
 .strip-field-color { display: inline-flex; align-items: center; gap: 6px; }
 .strip-color-swatch { width: calc(var(--field-h) + 6px); height: var(--field-h); flex: none; box-sizing: border-box; padding: 0; border: 1px solid var(--edge, var(--line)); border-radius: var(--field-r); cursor: var(--cur-arrow, default); }

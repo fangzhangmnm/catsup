@@ -9,7 +9,7 @@ const { page, check, st, shot, close } = await openShot(out, { viewport: { width
 const WIN = '.float-win[data-win="object"]';
 const who = () => page.evaluate((w) => document.querySelector(`${w} .object-who`)?.textContent ?? null, WIN);
 const sections = () => page.evaluate((w) => [...document.querySelectorAll(`${w} .object-section`)].map((s) => s.dataset.section), WIN);
-const toggles = () => page.evaluate((w) => [...document.querySelectorAll(`${w} .object-toggles .strip-toggle`)].map((b) => `${b.textContent}${b.classList.contains("on") ? "✓" : ""}`).join(" "), WIN);
+const toggles = () => page.evaluate((w) => [...document.querySelectorAll(`${w} .inspector-check`)].map((b) => `${b.getAttribute("aria-label")}${b.classList.contains("is-on") ? "✓" : ""}`).join(" "), WIN);
 const rows = () => page.evaluate(() => [...document.querySelectorAll('.float-win[data-win="hierarchy"] .wbe-tree-row')].map((r) => ({ key: r.dataset.key, cls: r.className })));
 try {
   // 开场站在根这一层（根自己带着方块）：点左上的钮 = 盯着现在在的这一层；根没有摆放，只有定义那一节
@@ -45,15 +45,15 @@ try {
   await page.waitForTimeout(250);
   check((await who()) === "部件「方块甲」", `改了名：${await who()}；${(await st()).line}`);
   // 锁定
-  await page.click(`${WIN} .object-toggles .strip-toggle:has-text("锁定"):not(:has-text("选择"))`);
+  await page.click(`${WIN} .inspector-check[aria-label="锁定"]`);
   await page.waitForTimeout(250);
   check((await toggles()).includes("锁定✓"), `锁上了：${await toggles()}；${(await st()).line}`);
   // 藏起：选区里没有它了，窗口还盯着它，能在这里显示回来
-  await page.click(`${WIN} .object-toggles .strip-toggle:has-text("藏起")`);
+  await page.click(`${WIN} .inspector-check[aria-label="藏起"]`);
   await page.waitForTimeout(250);
   check((await toggles()).includes("藏起✓") && (await who()) === "部件「方块甲」", `藏起来了，窗口还盯着它：${await toggles()}；${(await st()).line}`);
   await shot("object-4-hidden.png");
-  await page.click(`${WIN} .object-toggles .strip-toggle:has-text("藏起")`);
+  await page.click(`${WIN} .inspector-check[aria-label="藏起"]`);
   await page.waitForTimeout(250);
   check(!(await toggles()).includes("藏起✓"), `在窗口里显示回来了：${await toggles()}`);
   // 位置 X：点 +

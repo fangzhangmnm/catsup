@@ -3,107 +3,39 @@
 // 这里只做翻译：display.object 变了 → 照它重画窗里的几节；人改了一格 → ui.set(那一格的 group, key, 值)；标题栏上的页签里换一页 → ui.set(OBJECT_GROUP, OBJECT_PAGE_KEY, 那一页)；
 //   点了窗里的一个钮 → ui.act(那一项的 id)；点左上那颗钮、点窗上的 × → ui.act(OBJECT_WINDOW)。窗开没开以 display 为准（那一栏是不是 null），这里不另记。
 // 盯着谁、有哪几节、每一格读哪里写哪里都在交互那一侧（src/user-space/interaction/object-window.ts）。
-// 一格的控件 = 界面小部件 field-control.ts（带单位的数、下拉、文字，和工具仪表盘同一份）；开关画成勾选框。2026-12-10 起一节 = 一个块（照 Unity 的 Inspector）：标题行 + 一个键一行（标签 | 控件）。
+// 几节怎么画（块、一格一行、行高）= ./section-pane.ts，这里只多第一行「盯着的是谁」。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件；和层级窗口同一个做法）；钮跟着这一份适配器装、拆。
-import { OBJECT_GROUP, OBJECT_PAGES, OBJECT_PAGE_KEY, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type InteractionField, type ObjectWindowDisplay } from "../interaction/ui-interface.ts";
+import { OBJECT_GROUP, OBJECT_PAGES, OBJECT_PAGE_KEY, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceKey, type InteractionUiInterface, type ObjectWindowDisplay } from "../interaction/ui-interface.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
-import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
-import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
-import { pointColorPanel } from "./color-panel.ts";
+import { createSectionPane, type SectionPane } from "./section-pane.ts";
 import type { AdapterPart } from "./part.ts";
 
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 现在接着的那一份适配器：改一格、点一个钮、换一页交给谁；现在开着哪一页。 */
 interface Current { page: string; set(group: string, key: string, value: string | number | boolean): void; act(id: string): void; place(): Pos | null; moved(p: Pos): void }
 /** 整页一扇：窗、里面装字段的那一块、现在接着的那一份（换一份文档 = 换掉）。 */
-let win: { readonly fw: FloatWin; readonly pane: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
+let win: { readonly fw: FloatWin; readonly pane: SectionPane; cur: Current | null; onClosed: (() => void) | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
   const fw = createFloatWin({ id: "object", title: OBJECT_PAGES[0].title, bodyClass: "object-body", store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onUserClose: () => win?.onClosed?.(),
     tabs: { pick: (id) => win?.cur?.set(OBJECT_GROUP, OBJECT_PAGE_KEY, id) } });
-  const pane = document.createElement("div"); pane.className = "object-pane";
-  fw.body.append(pane);
+  const pane = createSectionPane({ blocks: true });
+  fw.body.append(pane.el);
   win = { fw, pane, cur: null, onClosed: null };
   return win;
 }
 
-/** 折起来的块（这扇窗里记着；不进视图、不进文件）。 */
-const foldedBlocks = new Set<string>();
-/** 勾选框：一个小方块，勾着 = 实心带勾。 */
-function checkbox(label: string, on: boolean, onChange: (v: boolean) => void): HTMLButtonElement {
-  const b = document.createElement("button"); b.type = "button"; b.className = `inspector-check${on ? " is-on" : ""}`; b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-label", label); b.title = `${label}：${on ? "开着" : "关着"}`;
-  if (on) b.innerHTML = iconHtml("check");
-  b.addEventListener("click", (e) => { e.stopPropagation(); onChange(!on); });
-  return b;
-}
-/** 照 display.object 重画窗里的几节（整块重画）。 */
-function draw(pane: HTMLElement, d: ObjectWindowDisplay, cur: Current): void {
-  const kids: HTMLElement[] = [];
+/** 第一行：盯着的是谁 + 带着的修改器的小图标（2026-12-09；点了 = 交回 id）。 */
+function whoLine(d: ObjectWindowDisplay, cur: Current): HTMLElement {
   const who = document.createElement("div"); who.className = "object-who"; who.innerHTML = iconHtml(d.icon);
-  const whoText = document.createElement("span"); whoText.textContent = d.who; who.append(whoText);
-  for (const b of d.badges ?? []) {   // 带着的修改器的小图标（2026-12-09）：点了 = 交回 id
+  const text = document.createElement("span"); text.textContent = d.who; who.append(text);
+  for (const b of d.badges ?? []) {
     const k = document.createElement("button"); k.type = "button"; k.className = `object-badge${b.on ? "" : " is-off"}`; k.title = b.label; k.setAttribute("aria-label", b.label); k.innerHTML = iconHtml(b.icon);
     k.addEventListener("click", () => cur.act(b.id));
     who.append(k);
   }
-  kids.push(who);
-  for (const s of d.sections) {
-    // 照 Unity 的 Inspector 画成一块（2026-12-10 user「按照一个json块编辑器的思路做」）：标题行 = 折叠箭头、图标、名字、记号 | 启用的勾选框、「⋯」；下面一个键一行（标签 | 控件）
-    const sec = document.createElement("div"); sec.className = "object-section inspector-block"; sec.dataset.section = s.id;
-    if (s.adder) {   // 「加…」= 一颗撑满的下拉（照 Unity 的 Add Component）
-      const b = document.createElement("button"); b.type = "button"; b.className = "inspector-add"; b.textContent = `${s.title ?? "加"} ▾`; b.disabled = s.items.length === 0;
-      b.addEventListener("click", () => togglePopupMenu<string>({ anchor: b, align: "start", items: () => s.items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { tip: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}) })), onPick: (id) => cur.act(id) }));
-      sec.append(b);
-      if (s.note) { const n = document.createElement("div"); n.className = "object-note"; n.textContent = s.note; sec.append(n); }
-      kids.push(sec); continue;
-    }
-    const folded = s.title !== null && foldedBlocks.has(s.id);
-    if (s.title) {
-      const h = document.createElement("div"); h.className = "object-section-title inspector-head";
-      const caret = document.createElement("button"); caret.type = "button"; caret.className = "inspector-caret"; caret.textContent = folded ? "▸" : "▾"; caret.setAttribute("aria-label", folded ? "展开" : "收起");
-      caret.addEventListener("click", () => { if (foldedBlocks.has(s.id)) foldedBlocks.delete(s.id); else foldedBlocks.add(s.id); draw(pane, d, cur); });
-      h.append(caret);
-      if (s.icon) h.insertAdjacentHTML("beforeend", iconHtml(s.icon));
-      const t = document.createElement("span"); t.className = "inspector-name"; t.textContent = s.title; h.append(t);
-      for (const m of s.marks ?? []) { const k = document.createElement("span"); k.className = "object-section-mark"; k.title = m.hint; k.setAttribute("aria-label", m.hint); k.innerHTML = iconHtml(m.icon); h.append(k); }
-      const tail = document.createElement("span"); tail.className = "inspector-tail";
-      if (s.toggle) { const f = s.toggle; tail.append(checkbox(f.def.label, f.value === true, (v) => cur.set(f.group, f.key, v))); }
-      if (s.menu?.length) {
-        const m = document.createElement("button"); m.type = "button"; m.className = "inspector-menu"; m.title = "更多"; m.setAttribute("aria-label", `${s.title}：更多`); m.innerHTML = iconHtml("more");
-        const items = s.menu;
-        m.addEventListener("click", () => togglePopupMenu<string>({ anchor: m, align: "end", items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { tip: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}) })), onPick: (id) => cur.act(id) }));
-        tail.append(m);
-      }
-      h.append(tail);
-      sec.append(h);
-    }
-    if (!folded) {
-      const body = document.createElement("div"); body.className = "inspector-body";
-      for (const f of s.fields) {
-        if (f.def.kind === "bool") { const r = document.createElement("div"); r.className = "inspector-row"; const l = document.createElement("span"); l.className = "strip-label"; l.textContent = f.def.label; r.append(l, checkbox(f.def.label, f.value === true, (v) => cur.set(f.group, f.key, v))); r.dataset.field = f.key; body.append(r); continue; }
-        const c = fieldControl(f.def, f.value, (v) => cur.set(f.group, f.key, v), { zero: true, pickColor: () => pointColorPanel(cur, f) });
-        let r: HTMLElement = c;
-        if (!c.classList.contains("strip-field")) { r = document.createElement("div"); const l = document.createElement("span"); l.className = "strip-label"; l.textContent = f.def.label; r.append(l, c); }   // 只露图标的下拉自己不带标签
-        r.classList.add("inspector-row"); r.dataset.field = f.key; body.append(r);
-      }
-      if (s.note) { const n = document.createElement("div"); n.className = "object-note"; n.textContent = s.note; body.append(n); }
-      if (s.items.length) {
-        const r = document.createElement("div"); r.className = "object-items";
-        for (const it of s.items) {
-          const b = document.createElement("button"); b.type = "button"; b.className = "object-item"; b.dataset.item = it.id; if (it.hint) b.title = it.hint;
-          b.innerHTML = it.icon ? iconHtml(it.icon) : "";
-          const t = document.createElement("span"); t.textContent = it.label; b.append(t);
-          b.addEventListener("click", () => cur.act(it.id));
-          r.append(b);
-        }
-        body.append(r);
-      }
-      if (body.childNodes.length) sec.append(body);
-    }
-    kids.push(sec);
-  }
-  pane.replaceChildren(...kids);
+  return who;
 }
 
 /** before = 钮插在谁前面（左上那一排）；beside = 第一次打开时窗摆在谁的左边（右上角那一列：层级窗口在左、这扇窗在右，两扇不叠在一起；人拖过之后照拖到的位置）。 */
@@ -113,34 +45,30 @@ export function objectWindowPart(d: { readonly ui: InteractionUiInterface; reado
   btn.type = "button"; btn.className = "tb-btn gizmo-object"; btn.title = "物件设置"; btn.innerHTML = iconHtml("object"); btn.setAttribute("aria-pressed", "false");
   btn.addEventListener("click", () => ui.act(OBJECT_WINDOW));
   d.before.before(btn);
-  /** 有一格正在打字，上一次没重画：下一次同步再画。 */
-  let pending = false;
   const cur: Current = { page: OBJECT_PAGES[0].id, set: (group, key, value) => ui.set(group, key, value), act: (id) => ui.act(id),
     place: () => ui.display.places[OBJECT_WINDOW] ?? null,   // 窗开的时候照它摆（这一份文档上次摆在哪；2026-12-09）
     moved: (p) => { ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "left"), p.left); ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(OBJECT_WINDOW, "top"), p.top); } };
   return {
     sync() {
       const f = tc.take();
-      if (f && !f.has("object") && !pending) return;
+      if (f && !f.has("object") && !win?.pane.waiting) return;
       const o = ui.display.object;
       btn.setAttribute("aria-pressed", String(o !== null));
       if (!o) {
-        pending = false;
-        if (win && win.cur === cur) win.fw.setWanted(false);
+        if (win && win.cur === cur) { win.fw.setWanted(false); win.pane.clear(); }
         return;
       }
       const w = windowOnce();
       cur.page = o.page;
       w.cur = cur; w.onClosed = () => { if (ui.display.object) ui.act(OBJECT_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(OBJECT_PAGES.map((p) => ({ id: p.id, label: p.title })), o.page);
-      if (fieldEditing(w.pane)) pending = true;   // 正在打字：重画会把框换掉、打到一半的字就没了
-      else { pending = false; draw(w.pane, o, cur); }
+      w.pane.set(o.sections, cur, { lead: whoLine(o, cur) });
       w.fw.setWanted(true, d.beside, "beside");
       w.fw.clamp();
     },
     close() {
       tc.close(); btn.remove();
-      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; win.fw.setWanted(false); win.pane.replaceChildren(); }
+      if (win && win.cur === cur) { win.cur = null; win.onClosed = null; win.fw.setWanted(false); win.pane.clear(); }
     },
   };
 }
