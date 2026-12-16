@@ -72,23 +72,27 @@ const CAST_IRON: StoredLook = sculpture({ kind: "override", color: "#5d5e61", ba
 const STEEL: StoredLook = sculpture({ kind: "override", color: "#c9cdd2", back: null, metallic: 1, roughness: 0.08, coat: 0, coat_roughness: 0.05, specular: 1, layers: [], show_textures: true, bevel: 0.05 }, "sea_sky_bright");
 const CLAY_WHITE: StoredLook = sculpture({ kind: "override", color: "#e6e4de", back: null, metallic: 0, roughness: 0.7, coat: 0, coat_roughness: 0.05, specular: 1, layers: [], show_textures: true, bevel: 0.05 }, "sea_sky");
 
+// retro 各片的画法 2026-12-16 重排过一遍（屏幕和画风工单第 83 件第五轮，Claude Opus 5.5；user「你能预设都用常识推荐吗，根据我们现在的观察规律，所有的retro都推荐一波，然后我来微调」）。
+//   一台机器照它最有代表性的内容定一种，不三种内容取平均：
+//     怪物、角色的精灵图（GB、GBA、PICO-8、Nokia 5110、1602、VFD）= 无明暗 + 黑外框；小小的 3D 角色和贴图场景（NDS、文曲星）= 无明暗、不画线；
+//     整面点阵的小屏画线框似的物件（卡西欧、12864、OLED）= 无明暗 + 轮廓和结构线；老的 3D 游戏（老电视）= 预渲染 sprite 那种平滑的明暗、不画线。PSP、DOS、VGA 照旧写实。
 // ---- retro：一台设备 + 配它的渲染器设置（user 12-10「retro 选的就是这些设备呀」）。屏的那一半（像素、面板、缝、残影、壳、几档）都不写 = 跟设备。 ----
 /** 设备上放线稿（彩屏的几台）：跟相机的平光 + 线稿，和 default 的线稿只差设备。 */
 const sketchOn = (device: string): StoredLook => ({ ...SKETCH_LOOK, device });
-/** 俄罗斯方块机（实验室「复古平台 · 俄罗斯方块机」）：整个画面只有 10×20 个方块，模型压暗、整块剪影点亮。2026-12-16 起像素画三渲二（屏幕和画风工单第 83 件：浅色的模型以前几乎不点亮，描了轮廓、有了影子才认得出）。 */
+/** 俄罗斯方块机（实验室「复古平台 · 俄罗斯方块机」）：整个画面只有 10×20 个方块，模型压暗、整块剪影点亮。描轮廓：浅色的模型不描就几乎不点亮（屏幕和画风工单第 83 件）；10×20 格里分不出明暗，所以不要影子。 */
 const BRICK: StoredLook = {
   environment_preset: "white_two_tone", surface: { ...MODEL_SURFACE, kind: "override", color: "#505050" },
-  color: PLAIN_COLOR, render_strategy: "pixel_art", device: "brick",
+  color: PLAIN_COLOR, render_strategy: "black_silhouette", device: "brick",
 };
-/** 卡西欧（实验室「点阵线稿 · 卡西欧 · 线稿」）：白面黑线、不抖动；2026-12-16 起像素画三渲二（第 83 件，user 12-15「包括是更小的那些也都统一试下二阶」），影子落成黑。 */
+/** 卡西欧（实验室「点阵线稿 · 卡西欧 · 线稿」）：白面黑线、不抖动；无明暗、画轮廓和结构线（第 83 件第五轮：两色屏上影子和深色分不开，线才是主角；二阶试过、退了）。 */
 const CASIO: StoredLook = {
   environment_preset: "white_two_tone", surface: { ...MODEL_SURFACE, kind: "override", color: "#ffffff" },
-  color: PLAIN_COLOR, render_strategy: "pixel_art", device: "casio",
+  color: PLAIN_COLOR, render_strategy: "black_outline", device: "casio",
 };
-/** GB（实验室「复古平台 · GB 真实屏幕」）：照模型的颜色、明暗两档（像素画三渲二；屏幕和画风工单第 83 件，user 12-15「我建议先试下二阶」），按亮度落到四档上、不抖动（GB 硬件没有抖动），描一圈最深色的边。 */
+/** GB（实验室「复古平台 · GB 真实屏幕」）：照模型的颜色、不分明暗（精灵图那一代的怪物；第 83 件第五轮，二阶试过、退了），按亮度落到四档上、不抖动（GB 硬件没有抖动），描一圈最深色的边。 */
 const GB: StoredLook = {
   environment_preset: "white_four_tone", surface: { ...MODEL_SURFACE, color: "#d8d8d8" },
-  color: PLAIN_COLOR, render_strategy: "pixel_art", device: "gb",   // 有明暗 = 只画轮廓（user 12-15「轮廓+明暗」；指导意见：没明暗画结构线、有明暗只画轮廓）；之前   // 只画轮廓：精灵图那一代的人物只描外圈（user 12-14「gba gb这些人类sprite的设备都用轮廓吧，好看」）
+  color: PLAIN_COLOR, render_strategy: "black_silhouette", device: "gb",   // 只画轮廓：精灵图那一代的人物只描外圈（user 12-14「gba gb这些人类sprite的设备都用轮廓吧，好看」）
 };
 
 const leaf = (id: string, name: string, look: StoredLook, note: string, source: string): LookEntry => ({ kind: "leaf", id, name, note, source, look });
@@ -112,13 +116,12 @@ export const LOOK_TREE: readonly LookEntry[] = [
       "CatsUp 自己的（Opus 2026-10-29）：线稿 + 平涂纸面 + 描边那遍最后两色量化（中间调用 4×4 Bayer 网点）"),
   ]),
   group("retro", "retro", [
-    leaf("lowrez64", "LowRez64", { ...PIXEL_OUTLINE, device: "lowrez64" }, "像素描边那一套（平涂、只描黑外框），画面只有 64×64；不模拟屏幕，就是普通的屏、像素大", "LowRezJam 的规格（user 12-15「只要一个low rez64，就放复古，但是就是普通的，没有屏幕模拟」「low rez 64用像素描边试一下」）"),
     group("retro-console", "游戏机和掌机", [
-      leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，描轮廓、明暗两档；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
-      leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，明暗两档、硬边，只描轮廓（最深色；有明暗就不画结构线，user 12-15）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
-      leaf("gba", "GBA", { ...SKETCH_LOOK, environment_preset: "pixel_meadow_2d_upper_left", render_strategy: "pixel_art", device: "gba" }, "像素画三渲二（明暗两档、硬边、只描轮廓，灯从左上照）放到 GBA 上；背景是环境预设「启程的草原（像素 2D）· 左上的灯」（实验室取货，user 12-15「gba是草原2d」；像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
-      leaf("nds", "NDS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver_2d_toon", render_strategy: "pale_smooth_outline", device: "nds" }, "只画轮廓（像素描边）放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件真的在做卡通渲染（edge marking），所以只有轮廓（user 12-14）；背景是环境预设「Y2K 银白（像素 2D）」（实验室取货；user 12-15「nds保留y2k银白」「nds是y2k」）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
-      leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment_preset: "white" }, "线稿放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
+      leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，描轮廓；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
+      leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，不分明暗，只描轮廓（最深色），像精灵图", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
+      leaf("gba", "GBA", { ...SKETCH_LOOK, environment_preset: "pixel_meadow_2d_upper_left", render_strategy: "black_silhouette", device: "gba" }, "精灵图那样（不分明暗、只描黑外框）放到 GBA 上；背景是环境预设「启程的草原（像素 2D）· 左上的灯」（实验室取货，user 12-15「gba是草原2d」；像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
+      leaf("nds", "NDS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver_2d_toon", render_strategy: "cutout", device: "nds" }, "贴图原样、不分明暗、不画线（小小的 3D 角色，描了黑边就糊）放到 NDS 上：256×192、带背光的液晶、18 位色；背景是环境预设「Y2K 银白（像素 2D）」（实验室取货；user 12-15「nds保留y2k银白」「nds是y2k」）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
+      leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment_preset: "pixel_meadow_2d_upper_left", render_strategy: "prerendered_sprite" }, "平滑的明暗、不画线，放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
       leaf("psp", "PSP", { ...REALISTIC, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),
       leaf("crt-tron", "CRT Tron", TRON, "像矢量显示器：面看不见（和背景一个颜色，照样挡住后面的线），只有青色发光的边（轮廓加粗、线芯发白）；按 1/3 分辨率画、放大进街机的 CRT（扫描线、荫罩、色度横糊、四角暗、辉光）；选中的面不涂，它的边亮成 Clu 橙",
       "实验室 硬边线 tron.js ·「青 Tron · 复古」（lineColor #3fe6ff、lineWidth 1、profile 1.3、lineCore 0.45、hiddenLines 0.12、faceColor #06141e、backColor #1c0b10、shade 0.55、bloom 1.0、bloomRadius 0.7、rim 0.25、rimPower 3、background #010307、vignette 0.55、glowCap 1.8、screen crt-tv；Clu 橙 #ff9a2e 是 Opus 选的，待 user 调）"),
@@ -127,14 +130,18 @@ export const LOOK_TREE: readonly LookEntry[] = [
       leaf("dos", "DOS", { ...REALISTIC, device: "dos" }, "写实那一档、不画线，放到 DOS 的 320×200 上：像素拉高 1.2 倍铺成 4:3、每行画两遍、CRT 显示器", "设备照 DOOM 的 mode 13h（user 12-14「dos先按照标准doom画」）；渲染器这一半是线稿，线的那一对等绘制工单第 51 刀"),
       leaf("vga", "VGA", { ...REALISTIC, device: "vga" }, "写实那一档、不画线，放到 800×600 的 CRT 显示器上：几乎不模拟，只有柔边和亮处一圈晕", "红警、CS 那一代（user 12-14「VGA 这一档『几乎不模拟』」）；渲染器这一半是线稿"),
     ]),
+    group("retro-fantasy", "幻想主机", [   // fantasy console：没有真机的游戏机（2026-12-16 user：「pico 8 lowrez 64专门放一个栏目」）
+      leaf("pico8", "PICO-8", { ...GB, device: "pico8" }, "128×128、固定的十六色（不存在的那台游戏机）：颜色吸到最近的一色，不分明暗、只描黑外框", "PICO-8 官方手册的屏和色值（屏幕和画风工单第 85 件）；单开一片 = 第 83 件第五轮推荐的"),
+      leaf("lowrez64", "LowRez64", { ...PIXEL_OUTLINE, device: "lowrez64" }, "像素描边那一套（平涂、只描黑外框），画面只有 64×64；不模拟屏幕，就是普通的屏、像素大", "LowRezJam 的规格（user 12-15「只要一个low rez64，就放复古，但是就是普通的，没有屏幕模拟」「low rez 64用像素描边试一下」）"),
+    ]),
     group("retro-module", "液晶模块和小屏", [
-      leaf("lcd1602", "1602", { ...CASIO, device: "lcd1602" }, "1602 字符液晶：16 个字 × 2 行、每个字 5×8 个点，字和字之间的空玻璃不显示；画法同卡西欧", "按字分格照小黑屋、读书的 1602 模式（user 12-14「有希望争取一下1602吗」）"),
+      leaf("lcd1602", "1602", { ...CASIO, device: "lcd1602", render_strategy: "black_silhouette" }, "1602 字符液晶：16 个字 × 2 行、每个字 5×8 个点，字和字之间的空玻璃不显示；不分明暗、只描外框（字太少，结构线会糊）", "按字分格照小黑屋、读书的 1602 模式（user 12-14「有希望争取一下1602吗」）"),
       leaf("vfd", "VFD", { ...CASIO, device: "vfd", render_strategy: "black_silhouette" }, "20×2 个字的点阵荧光显示管：青绿色发光、四档亮度；不分明暗，外框最亮", "试用（user 12-14）"),
-      leaf("nokia5110", "Nokia 5110", { ...CASIO, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧（像素画三渲二）", "试用（user 12-14）"),
-      leaf("casio", "卡西欧", CASIO, "卡西欧 fx-9750GII 的 128×64 黑白点阵：白面黑线、只有两档、影子涂黑、不抖动；屏偏青、反应很慢", "实验室 点阵线稿 dotmatrix.js ·「卡西欧 · 线稿」（res casio、screen lcd-casio；user 10-29「卡西欧线稿放复古里面」）"),
-      leaf("lcd12864", "12864", { ...CASIO, device: "lcd12864" }, "12864 液晶模块：128×64 整面点阵、黄绿玻璃、没亮的点也看得见、只有两档；画法同卡西欧（像素画三渲二、贴图压成两档）", "颜色、缝照字模台和小黑屋、读书的液晶屏（user 12-14「我还想要一块12864」）"),
+      leaf("nokia5110", "Nokia 5110", { ...CASIO, device: "nokia5110", render_strategy: "black_silhouette" }, "84×48 的诺基亚单色液晶；不分明暗、只描外框，像初代宝可梦的怪物图", "试用（user 12-14）"),
+      leaf("casio", "卡西欧", CASIO, "卡西欧 fx-9750GII 的 128×64 黑白点阵：白面黑线（轮廓和结构线）、只有两档、不抖动；屏偏青、反应很慢", "实验室 点阵线稿 dotmatrix.js ·「卡西欧 · 线稿」（res casio、screen lcd-casio；user 10-29「卡西欧线稿放复古里面」）"),
+      leaf("lcd12864", "12864", { ...CASIO, device: "lcd12864" }, "12864 液晶模块：128×64 整面点阵、黄绿玻璃、没亮的点也看得见、只有两档；画法同卡西欧（贴图压成两档）", "颜色、缝照字模台和小黑屋、读书的液晶屏（user 12-14「我还想要一块12864」）"),
       leaf("oled", "OLED 小屏", { ...CASIO, device: "oled" }, "128×64 的单色 OLED：黑底、线和贴图里深的地方点亮；画法同卡西欧", "试用（user 12-14）"),
-      leaf("wenquxing", "文曲星彩屏", { ...SKETCH_LOOK, environment_preset: "white", render_strategy: "line_art_black", device: "wenquxing" }, "轮廓 + 结构线（黑线稿，和 GBA 一个梯队，user 12-15）放到文曲星的 320×240 彩屏上：它跑不起 3D，2D 的掌机可以有描线（user 12-14）", "试用（user 12-14）"),
+      leaf("wenquxing", "文曲星彩屏", { ...SKETCH_LOOK, environment_preset: "white", render_strategy: "cutout", device: "wenquxing" }, "贴图原样、不分明暗、不画线，放到文曲星的 320×240 彩屏上", "试用（user 12-14）"),
     ]),
   ]),
   group("sculpt", "sculpt", [

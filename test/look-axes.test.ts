@@ -25,7 +25,7 @@ const order = (look: Look): string => planFrame(recipePasses(compileLook(look).r
 describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("入口树：七片叶子，id 不重；每片都是合法的一份画风、写了说明和出处，引擎全画得出来（没有一条画不出来的）", () => {
     const L = lookLeaves();
-    eq(L.map((l) => l.id).join(","), "realistic,white-model,sketch,pixel-outline,one-bit,one-bit-dither,lowrez64,brick,gb,gba,nds,tv,psp,crt-tron,dos,vga,lcd1602,vfd,nokia5110,casio,lcd12864,oled,wenquxing,papercut,bronze,cast-iron,steel");
+    eq(L.map((l) => l.id).join(","), "realistic,white-model,sketch,pixel-outline,one-bit,one-bit-dither,brick,gb,gba,nds,tv,psp,crt-tron,dos,vga,pico8,lowrez64,lcd1602,vfd,nokia5110,casio,lcd12864,oled,wenquxing,papercut,bronze,cast-iron,steel");
     eq(new Set(L.map((l) => l.id)).size, L.length);
     eq(LOOK_TREE.map((g) => g.name).join(","), "default,像素,retro,sculpt", "四页（user 12-09 三个大类；12-10「像素，算是专门的一个类别」）");
     for (const l of L) {
@@ -114,15 +114,15 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
   });
 
   it("影子照屏幕的色板画（第 85 件）：分阶光照遇上影子表才有；曲线归面，后处理只保底；没有影子表的屏照旧乘", () => {
-    const of = (id: string, device: string, curve = 1) => { const l = resolveLook({ preset: id, device } as StoredLook).look; return compileLook({ ...l, color: { ...l.color, curve } }); };
+    const of = (id: string, device: string, curve = 1, render_strategy: string | null = "pixel_art") => { const l = resolveLook({ preset: id, device, ...(render_strategy ? { render_strategy } : {}) } as StoredLook).look; return compileLook({ ...l, color: { ...l.color, curve } }); };
     const gb = of("gb", "gb", 0.55).recipe, s = gb.material.flat!.shadow!;
     eq(s.shadows.join(","), "0,0,1,2", "四档 = 往暗走一档"); eq(s.curve, 0.55); eq(gb.post.quantize!.curve, 1, "后处理不再过曲线");
     eq(of("casio", "casio").recipe.material.flat!.shadow!.shadows.join(","), "0,0", "两档：白 → 黑，黑 → 黑");
     const gba = of("gba", "gba", 0.55).recipe;
     eq(gba.material.flat!.shadow, null, "只有色深限制的屏没有影子表"); eq(gba.post.quantize!.curve, 0.55, "曲线照旧在后处理");
-    eq(of("papercut", "gb").recipe.material.flat!.shadow, null, "平滑的明暗不查影子表");
+    eq(of("papercut", "gb", 1, null).recipe.material.flat!.shadow, null, "平滑的明暗不查影子表");
     const pico = of("gb", "pico8"); eq(pico.recipe.material.flat!.shadow!.palette.colors!.length, 16); eq(pico.gaps.join(), "");
-    eq(of("one-bit-dither", "pico8").gaps.some((g) => g.includes("不抖动")), true);
+    eq(of("one-bit-dither", "pico8", 1, null).gaps.some((g) => g.includes("不抖动")), true);
   });
   it("每块屏的影子表：一样长、影子不比自己亮、走几步就到头（没有圈）", () => {
     const lum = (c: string): number => okLabOf(parseInt(c.slice(1), 16))[0];

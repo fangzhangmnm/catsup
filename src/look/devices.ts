@@ -49,9 +49,9 @@ export interface Device { readonly id: string; readonly name: string; readonly n
   /** 模拟屏幕下拉里归哪一类（DEVICE_CATEGORIES 的 id；不写 = 放在最上面，不分类：「无」）。屏幕和画风分开之后屏也要分类（user 12-14）。 */
   readonly category?: string }
 /** 模拟屏幕的分类（下拉里的先后；分类不进文件，文件里只存设备的 id）。2026-12-14 照 user 改成四类（「就叫复古啊不是有专业词的」「反正就是单片机那一系的」「移动设备之类的。然后电脑怎么办」）：
- *  复古 = 老游戏机和老电脑（DOS、VGA 并进来）；嵌入式 = 单片机那一系的显示模块，卡西欧、文曲星这类不算正式游戏机的也在这里；移动设备 = 只定比例的手机、平板、手表、掌机；桌面 = 只定比例的显示器。 */
+ *  复古 = 老游戏机和老电脑（DOS、VGA 并进来）；幻想主机 = fantasy console，没有真机的游戏机（2026-12-16 user 要的一栏）；嵌入式 = 单片机那一系的显示模块，卡西欧、文曲星这类不算正式游戏机的也在这里；移动设备 = 只定比例的手机、平板、手表、掌机；桌面 = 只定比例的显示器。 */
 export const DEVICE_CATEGORIES: readonly { readonly id: string; readonly name: string; readonly short: string }[] = [
-  { id: "retro", name: "复古", short: "复古" }, { id: "embedded", name: "嵌入式", short: "嵌入式" },
+  { id: "retro", name: "复古", short: "复古" }, { id: "fantasy", name: "幻想主机", short: "幻想" }, { id: "embedded", name: "嵌入式", short: "嵌入式" },
   { id: "mobile", name: "移动设备", short: "移动" }, { id: "desktop", name: "桌面", short: "桌面" },
 ];   // short = 下拉第一级的页签上写的
 
@@ -89,7 +89,7 @@ export const DEVICES: readonly Device[] = [
   // 以前像素描边、1-bit 两个画风直接写了分辨率（和色板），越过了屏幕预设；现在画风只点名这两块屏。
   { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "pixel8", name: "像素 ×8", note: "铺满画布，八个屏幕像素一格；不加别的屏幕效果（像素描边用的，2026-12-16 起）", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 8 } } },
-  { id: "lowrez64", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: fixed(64, 64, 1) } },
+  { id: "lowrez64", category: "fantasy", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: fixed(64, 64, 1) } },
   { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, palette: { colors: ["#111111", "#f4f1e8"], shadows: [0, 0] }, pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
@@ -112,7 +112,7 @@ export const DEVICES: readonly Device[] = [
   { id: "oled", category: "embedded", name: "OLED 小屏", note: "0.96 寸 128×64 的单色 OLED（SSD1306）：纯黑底、点自己发光、没有残影", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 2), panel: { kind: "emissive_mono", off: "#000000", on: "#f0f0f0", dot: "#070707" }, cell: { shape: "square", gap: 0.12 },
     vignette: 0, bloom: null, ghost_seconds: 0, shell: { bezel: "#0a0a0a", body: "#1d4f7c", depth: 0 } } },
-  { id: "pico8", category: "retro", name: "PICO-8", note: "128×128 的 fantasy console：固定的十六个颜色，每个颜色写着影子用哪个颜色；画面是电脑上的一个窗口，不加面板的效果", fill: {
+  { id: "pico8", category: "fantasy", name: "PICO-8", note: "128×128 的 fantasy console：固定的十六个颜色，每个颜色写着影子用哪个颜色；画面是电脑上的一个窗口，不加面板的效果", fill: {
     ...NO_DEVICE, palette: PICO8, pixel: fixed(128, 128, 4) } },
   { id: "gb", category: "retro", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
     tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f", dot: null }, cell: { shape: "square", gap: 0.1 },
