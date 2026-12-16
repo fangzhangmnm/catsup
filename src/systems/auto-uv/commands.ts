@@ -40,6 +40,9 @@ function uvStep(C: string, r: CallResult, guid: Guid, column: string, method: st
   throw new CommandCanceled(r.said);
 }
 
+/** uv.pack 交回的两样（哪几张挪了、各挪几格），原样转手。 */
+const movedOf = (out: unknown): { readonly moved: readonly number[]; readonly shifts: readonly number[] } => { const o = out as { readonly moved: readonly number[]; readonly shifts: readonly number[] }; return { moved: o.moved, shifts: o.shifts }; };
+
 const P = {
   guid: { schema: { kind: "guid" }, doc: "The definition (a mesh)." },
   column: { schema: { kind: "string" }, doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels." },
@@ -101,7 +104,7 @@ const unwrapPack = defineCommand({
 
 const packCommand = defineCommand({
   name: "auto_uv.pack",
-  doc: "Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. With no faces given, every chart is repacked from an empty atlas (the atlas is packed tight). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed }.",
+  doc: "Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. With no faces given, every chart is repacked from an empty atlas (the atlas is packed tight). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; shifts: how far each moved (uv.pack's) }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs." },
@@ -110,7 +113,7 @@ const packCommand = defineCommand({
     const C = "auto_uv.pack", guid = args.asset, column = args.uv_map;
     const pol = policyOf(C, ctx, guid, column, {}), margin = needMargin(C, guid, column, pol.margin);
     const out = uvStep(C, ctx.call("uv.pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}), method: pol.method, margin }), guid, column, pol.method, true);
-    return { moved: (out as { readonly moved: readonly number[] }).moved };
+    return movedOf(out);
   },
 });
 
@@ -144,7 +147,7 @@ function inheritEntry(C: string, ctx: CommandContext, from: Guid, dest: Guid, co
 
 const receive = defineCommand({
   name: "auto_uv.receive",
-  doc: "Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; left: the given faces that have no UVs }.",
+  doc: "Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; shifts: how far each moved (uv.pack's); left: the given faces that have no UVs }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces that came in (element indices)." },
@@ -155,9 +158,9 @@ const receive = defineCommand({
     if (args.from !== undefined) inheritEntry(C, ctx, args.from, guid, column);
     const pol = policyOf(C, ctx, guid, column, {}), margin = needMargin(C, guid, column, pol.margin);
     const placed = facesWithUvs(ctx, guid, column, given), has = new Set(placed), left = given.filter((f) => !has.has(f));
-    if (!placed.length) return { moved: [] as number[], left };
+    if (!placed.length) return { moved: [] as number[], shifts: [] as number[], left };
     const out = uvStep(C, ctx.call("uv.pack", { asset: guid, uv_map: column, faces: placed, method: pol.method, margin }), guid, column, pol.method, true);
-    return { moved: (out as { readonly moved: readonly number[] }).moved, left };
+    return { ...movedOf(out), left };
   },
 });
 

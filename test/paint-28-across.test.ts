@@ -16,7 +16,7 @@ import type { Document } from "../src/document-model/document/index.ts";
 import { APIRegistry, defineCommand, type ApiCommandMap, type ApiModule, type CallResult, type CommandContext, type InferArgs } from "../src/systems/api/index.ts";
 import { version } from "../src/backward-compatibility/index.ts";
 import { pairLayers, readyPaintImage } from "../src/systems/paint/index.ts";
-import { imagesOn, remapBefore, remapTexels } from "../src/systems/paint/remap.ts";
+import { imagesOn, remapBefore, remapShiftsOf, remapTexels } from "../src/systems/paint/remap.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -45,7 +45,7 @@ const RECEIVE = defineCommand({
     const done: CallResult = ctx.call("auto_uv.receive", { asset: a.asset, uv_map: a.uv_map, faces: a.faces });
     if (!done.done) throw new Error("auto_uv.receive did nothing");
     const faces = new Set(Array.from(a.faces));
-    return remapTexels(ctx, C, a.asset, before, a.uv_map, faces, imagesOn(ctx.reader, a.asset, a.uv_map), "nearest", { faces, images: new Map([[a.image, a.from_image]]) });
+    return remapTexels(ctx, C, a.asset, before, a.uv_map, faces, imagesOn(ctx.reader, a.asset, a.uv_map), remapShiftsOf(done.out as { readonly [k: string]: unknown }), { faces, images: new Map([[a.image, a.from_image]]) });
   },
 });
 const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "system", commands: [RECEIVE] };

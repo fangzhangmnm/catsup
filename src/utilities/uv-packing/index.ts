@@ -74,6 +74,10 @@ const WIDTH_TRIES = [1.15, 1.3, 1.5, 1.75, 2] as const;
  *  gap = 块和块之间至少隔几格（不是负数的整数）。
  *  toPlace 里没有点、有不是有限的数的多边形 = 抛（叫的人先筛掉）；occupied 里这样的多边形 = 不占地方。 */
 export function pack(occupied: readonly Float64Array[], toPlace: readonly Float64Array[], opts: { readonly gap: number }): readonly Float64Array[] {
+  return packShifts(occupied, toPlace, opts).map(([dx, dy], i) => toPlace[i].map((v, k) => v + (k & 1 ? dy : dx)));
+}
+/** 同 pack，交的是每个多边形平移几格（[dx, dy]，整数）：要知道挪了几格的人用它，不从前后两份数的差里猜。 */
+export function packShifts(occupied: readonly Float64Array[], toPlace: readonly Float64Array[], opts: { readonly gap: number }): readonly (readonly [number, number])[] {
   const gap = opts.gap;
   if (!Number.isInteger(gap) || gap < 0) throw new Error(`pack: gap is a whole number of cells, not negative (got ${gap})`);
   const taken: [number, number, number, number][] = [];
@@ -114,11 +118,5 @@ export function pack(occupied: readonly Float64Array[], toPlace: readonly Float6
     const t = tryWidth(Math.ceil(base * k)), a = Math.max(t.w, t.h), b = Math.max(best.w, best.h);
     if (a < b || (a === b && t.w * t.h < best.w * best.h)) best = t;
   }
-  const out = new Array<Float64Array>(toPlace.length);
-  for (const b of blocks) {
-    const dx = best.at[b.i].x - b.x0, dy = best.at[b.i].y - b.y0, src = toPlace[b.i], moved = new Float64Array(src.length);
-    for (let k = 0; k < src.length; k += 2) { moved[k] = src[k] + dx; moved[k + 1] = src[k + 1] + dy; }
-    out[b.i] = moved;
-  }
-  return out;
+  return blocks.map((b) => [best.at[b.i].x - b.x0, best.at[b.i].y - b.y0] as const);
 }

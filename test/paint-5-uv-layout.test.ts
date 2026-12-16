@@ -388,7 +388,7 @@ describe("绘制工单第 15 刀：uv.unwrap、uv.pack、uv.unwrap_pack", () => 
     const keys = [...facesOf(d).keys()], a = facesOf(d).get(keys[1])!, b = facesOf(d).get(keys[4])!;
     d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from([...a.corners, ...b.corners]), values: Float64Array.from([...a.uv.flatMap(([u, v]) => [u + 400.3, v + 0.7]), ...b.uv.flatMap(([u, v]) => [u + 900.5, v + 250.25])]) } }], { label: "far" });
     const was = facesOf(d), pick = [keys[1], keys[4]];
-    const [out] = api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(pick) } }]) as [{ moved: number[] }];
+    const [out] = api.runGesture([{ name: "auto_uv.pack", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(pick) } }]) as [{ moved: number[]; shifts: number[] }];
     eq(said(api), ""); eq(JSON.stringify(out.moved), JSON.stringify(pick));
     const F = facesOf(d);
     for (const [k, f] of F) {
@@ -396,6 +396,7 @@ describe("绘制工单第 15 刀：uv.unwrap、uv.pack、uv.unwrap_pack", () => 
       if (!pick.includes(k)) { eq(exact(f), exact(w), `没点名的面 ${k} 逐个数一样`); continue; }
       const dx = f.uv[0][0] - w.uv[0][0], dy = f.uv[0][1] - w.uv[0][1];
       assert(Number.isInteger(dx) && Number.isInteger(dy), `面 ${k} 位移是整数 (${dx}, ${dy})`);
+      eq(JSON.stringify(out.shifts.slice(2 * pick.indexOf(k), 2 * pick.indexOf(k) + 2)), JSON.stringify([dx, dy]), `面 ${k} 交回的位移`);
       assert(f.uv.every(([u, v], i) => u - w.uv[i][0] === dx && v - w.uv[i][1] === dy), `面 ${k} 形状不变（每个角同一个位移）`);
       const bb = box(flatUv(f)); assert(bb[2] < 200 && bb[3] < 200, `面 ${k} 回来了 [${bb}]`);
     }

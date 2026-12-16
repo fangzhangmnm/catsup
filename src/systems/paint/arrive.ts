@@ -30,7 +30,7 @@ import { defineCommand, type CommandMapOf } from "../api/registry.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import { GEOMETRY, LAYOUT_DECLINED, call, cancel, isDict, paintingOf, pixelColumn, storedFacesWithPlace, type Dict } from "./reads.ts";
 import { LAYER_PAIRING_HOWS, pairLayers, type LayerPairingHow } from "./layer-pairing.ts";
-import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
+import { imagesOn, remapBefore, remapShiftsOf, remapTexels } from "./remap.ts";
 import { COLOR_SETTINGS, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
 const PAINTING_FORMAT = "ora";
@@ -137,7 +137,7 @@ const FACES_ARRIVED = defineCommand({
         if (!images.length) continue;
       }
       const set = new Set(placed);
-      const out = remapTexels(ctx, C, dest, before, column, set, images, "nearest", { faces: set, images: sourceOf, layers: opts.layers });
+      const out = remapTexels(ctx, C, dest, before, column, set, images, received.done ? remapShiftsOf(received.out as Dict) : { shifts: new Map() }, { faces: set, images: sourceOf, layers: opts.layers });
       carried += out.copied;
       for (const l of out.layers ?? []) { matched += l.matched; created += l.created; differing += l.differing.length; }
     }

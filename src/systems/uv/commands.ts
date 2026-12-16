@@ -27,7 +27,7 @@ import type { CommandComment } from "../../document-model/undo/index.ts";
 import { attributeTablesOf, type AttributeNumbers, type AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { unitEntry } from "../../utilities/units/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
-import { pack } from "../../utilities/uv-packing/index.ts";
+import { pack, packShifts } from "../../utilities/uv-packing/index.ts";
 import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { flattenRing } from "./flatten.ts";
@@ -172,7 +172,7 @@ const unwrap = defineCommand({
 
 const packCommand = defineCommand({
   name: "uv.pack",
-  doc: "Packs charts: moves the charts of the given faces to free places in the atlas, each by whole texels only (shapes do not change, so the texels under them can be copied as they are). Faces not given stay exactly where they are and the given ones keep clear of them. What a chart is comes from the method given (per_face: one face is one chart); it is not guessed from the UVs. Charts keep margin texels between each other. Nothing is read from or written to any property. Returns { moved: the faces whose UVs changed }.",
+  doc: "Packs charts: moves the charts of the given faces to free places in the atlas, each by whole texels only (shapes do not change, so the texels under them can be copied as they are). Faces not given stay exactly where they are and the given ones keep clear of them. What a chart is comes from the method given (per_face: one face is one chart); it is not guessed from the UVs. Charts keep margin texels between each other. Nothing is read from or written to any property. Returns { moved: the faces whose UVs changed; shifts: how far each of them moved, two whole numbers of texels (du, dv) per face, in the order of moved }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs." },
@@ -189,11 +189,11 @@ const packCommand = defineCommand({
     // 没点名的、有位置的占着地方、不动；没有位置的不占地方
     const occupied: Float64Array[] = [];
     for (const [f, p] of now) if (p && !givenSet.has(f)) occupied.push(p);
-    const was = given.map((f) => now.get(f)!), moved = given.length ? pack(occupied, was, { gap: margin }) : [];
-    const faces: number[] = [], polys: Float64Array[] = [];
-    given.forEach((f, i) => { if (moved[i].some((x, k) => x !== was[i][k])) { faces.push(f); polys.push(moved[i]); } });
+    const was = given.map((f) => now.get(f)!), by = given.length ? packShifts(occupied, was, { gap: margin }) : [];
+    const faces: number[] = [], polys: Float64Array[] = [], shifts: number[] = [];   // 平移的整数交回去：搬 texel 的照它办，不用从 uv 的差里猜（texel 的映射第 8 刀）
+    given.forEach((f, i) => { const [dx, dy] = by[i]; if (dx || dy) { faces.push(f); shifts.push(dx, dy); polys.push(was[i].map((v, k) => v + (k & 1 ? dy : dx))); } });
     write(ctx, s, guid, column, faces, polys);
-    return { moved: faces };
+    return { moved: faces, shifts };
   },
 });
 

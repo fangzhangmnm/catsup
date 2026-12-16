@@ -94,4 +94,12 @@ describe("texel 的映射第 6、7 刀：像素笔", () => {
       eq(bytes() === whole, true, `${uv}、${soft ? "软笔" : `${size} 格`}、${accumulate}`);
     }
   });
+  it("重排（paint.repack）：整格平移由 uv.pack 交过来，没有重采样；模型上每一点看到的颜色和重排之前一样（对称加细分，uv 带小数、转过）", () => {
+    const { d, api } = scene(24, { mirror: true, levels: 2 }, "turned");
+    for (let n = 0; n < 40; n++) api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips: Float64Array.from([...anyHit(d).at, 0.1, 1]), brush: { color: [rnd(), rnd(), rnd()], hardness: 1, accumulate: "max", pixel: true, pixel_size: 5 } } }]);
+    const hits = Array.from({ length: 400 }, () => anyHit(d)), look = (): string => { const p = (d.reader.blob(IMAGE) as Painting).picture()!; return hits.map((h) => { const [x, y] = surfaceTexelAt(d, ROOT, "UVMap", h)!, o = 4 * (y * p.width + x); return p.rgba.slice(o, o + 4).join(); }).join(" "); };
+    const before = look(), out = api.runGesture([{ name: "paint.repack", args: { asset: ROOT, uv_map: "UVMap" } }])[0] as { copied: number; resampled: number };
+    assert(out.copied > 0 && out.resampled === 0, `搬了 ${out.copied} 张、重采样 ${out.resampled} 张`);
+    eq(look() === before, true, "看到的颜色一样");
+  });
 });

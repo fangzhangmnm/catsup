@@ -119,7 +119,7 @@ describe("绘制工单第 29 刀：auto uv 收下搬来的 chart（auto_uv.recei
     const before = uvOf(s.d);
     const out = run(s, { name: "auto_uv.receive", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(5) } }) as { moved: number[]; left: number[] } | undefined;
     assert(out !== undefined, `做了（${said(s)}）`);
-    eq(J(out), J({ moved: [], left: [5] }));
+    eq(J(out), J({ moved: [], shifts: [], left: [5] }));
     eq(J(uvOf(s.d)), J(before), "uv 一个数都不变");
   });
 
