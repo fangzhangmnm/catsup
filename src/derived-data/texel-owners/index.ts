@@ -14,8 +14,11 @@
 //    数完全一样的面并成一块（mirror 的两半：镜出来的面一圈的先后是反的、起点可能不同，所以先摆成同一种写法再比——从 (u, v) 最小的那个角起、照面积为正的方向）。
 //    多边形的先后 = 它的头一张面的行号从小到大。
 // ② 归属按多边形认，不按三角形认（一张面切成哪几个三角形会变）。格 (x, y) 盖着 [x, x+1] × [y, y+1]，中心 c = (x + 0.5, y + 0.5)。
-//    一块多边形 P「够得着」这一格 = c 在 P 里面（奇偶规则），或者 P 的边穿过这一格每边往里缩 1/1024 格之后的那个方块。
-//    （缩 1/1024：只贴着格的边、或者只靠浮点误差蹭进来不到 1/1024 格的，不算够得着。）
+//    一块多边形 P「够得着」这一格 = 两个重叠的面积大于零（texel 的映射第 2 刀，2026-12-16，Claude Opus 5.5；
+//    ai-docs/20261216-render-correctness-and-precision.md 第四节戊）。判法只用比较，没有容差的数，满足一条就是：
+//      · c 在 P 里面（奇偶规则）；
+//      · P 有一条边落在闭的方块里的那一段不是一个点，并且这一段的中点严格在方块里面。
+//    边正好躺在整数线上（中点的 u 或者 v 等于格的边）、只在格的角上碰一下的，不算。所以画面上取得到的格（小库 texel-range）都在够得着的里面。
 // ③ P 在这一格的取样点：c 在 P 里面 = c；不在 = P 的边落在这一格（含边）里的那些点当中离 c 最近的一点。然后两个坐标各取整到 1/1024 格。
 //    取整之后的那一点就是定义本身（取整之后可能落在 P 外面不到 1/1024 格，positionOn 照样答）。
 // ④ 一格归谁：够得着它的多边形里，c 在里面的优先；都不在里面 = 取样点（取整之前）离 c 近的优先；一样 = 先后在前的那一块。没有 = −1。
@@ -67,7 +70,6 @@ export interface TexelOwnersKind {
 }
 
 // ───── 一格和一块多边形（纯函数；定义 ②③）
-const Q = 1 / TEXEL_SAMPLE_STEPS;
 /** 上一次 reach 的结果：取样点（取整之后）、它离中心多远的平方（取整之前；中心在里面 = −1）。 */
 let reachX = 0, reachY = 0, reachD = 0;
 /** 上一次 clip 的结果：线段落在方块里的那一段的两头（0–1）。 */
@@ -100,7 +102,7 @@ function reach(P: Float64Array, x: number, y: number): boolean {
     if (d < near) near = d;
   }
   if (inside) { reachX = cx; reachY = cy; reachD = -1; return true; }
-  if (near > 0.5) return false;   // 最近的边都在格的外接圆外面
+  if (near > 1) return false;   // 最近的边离中心比 1 格还远：一定碰不到这一格（只为少算；外接圆的半径是 √0.5）
   let enters = false, best = Infinity, sx = 0, sy = 0;
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const ax = P[2 * j], ay = P[2 * j + 1], bx = P[2 * i], by = P[2 * i + 1];
@@ -110,7 +112,7 @@ function reach(P: Float64Array, x: number, y: number): boolean {
     t = t < clipA ? clipA : t > clipB ? clipB : t;
     const px = ax + t * dx, py = ay + t * dy, d = (px - cx) * (px - cx) + (py - cy) * (py - cy);
     if (d < best) { best = d; sx = px; sy = py; }
-    if (!enters && clip(ax, ay, bx, by, x + Q, y + Q, x + 1 - Q, y + 1 - Q) && clipA < clipB) enters = true;
+    if (!enters && clipA < clipB) { const m = (clipA + clipB) / 2, mx = ax + m * dx, my = ay + m * dy; if (mx > x && mx < x + 1 && my > y && my < y + 1) enters = true; }
   }
   if (!enters) return false;
   reachX = Math.round(sx * TEXEL_SAMPLE_STEPS) / TEXEL_SAMPLE_STEPS; reachY = Math.round(sy * TEXEL_SAMPLE_STEPS) / TEXEL_SAMPLE_STEPS; reachD = best;

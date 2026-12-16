@@ -140,6 +140,20 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     checkHits(d, o, storedUv(d), "带小数");
     photosAgree(d);
   });
+  it("够得着 = 重叠的面积大于零（texel 的映射第 2 刀）：边躺在整数线上的不多占；往邻格蹭进去一点点就占着；只碰角的不占", () => {
+    const { d } = paintedBox(), uv0 = Float64Array.from(storedUv(d)), rows = Int32Array.from({ length: uv0.length / 2 }, (_, i) => i);
+    const put = (f: (k: number) => number): TexelOwnersOf => { d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: rows, values: Float64Array.from(uv0, (_, k) => f(k)) } }], { label: "uv" }); return ownersOf(d); };
+    const c = d.reader.table(ROOT, "face")!.column("corner")[0], next = d.reader.table(ROOT, "corner")!.column("next"), ring = [c, next[c], next[next[c]], next[next[next[c]]]];
+    /** 只留头一张面，四个角放在 pts。交回占着的格。 */
+    const one = (pts: readonly (readonly [number, number])[]): string => { const o = put((k) => { const i = ring.indexOf(k >> 1); return i < 0 ? NaN : pts[i][k & 1]; }), out: string[] = []; o.owner.forEach((v, i) => { if (v >= 0) out.push(`${i % o.width},${Math.floor(i / o.width)}`); }); return out.join(" "); };
+    eq(one([[1, 1], [3, 1], [3, 2], [1, 2]]), "1,1 2,1", "边躺在整数线上");
+    for (const e of [1 / 512, 1 / 4096, 1e-9]) {
+      eq(one([[1, 1], [3 + e, 1], [3 + e, 2], [1, 2]]), "1,1 2,1 3,1", `往右蹭进去 ${e}`);
+      eq(one([[1 - e, 1], [3, 1], [3, 2], [1 - e, 2]]), "0,1 1,1 2,1", `往左蹭进去 ${e}`);
+      eq(one([[1 + e, 1 + e], [3 - e, 1 + e], [3 - e, 2 - e], [1 + e, 2 - e]]), "1,1 2,1", `往里缩 ${e}`);
+    }
+    eq(one([[1, 2], [2, 1], [3, 2], [2, 3]]), "1,1 2,1 1,2 2,2", "斜着的方块：四个尖、四条边的中点都压在整数上，只碰一个点的格不占");
+  });
   it("对称：镜出来的面和存着的面并成一块；镜出来的那一半打中，回得到存着的面", () => {
     const { d, api } = paintedBox();
     api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(7), params: { axis: "x" } } }]);

@@ -149,9 +149,10 @@
 <text x="693.6" y="1723.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义的一列一份，读最后那一份表：每一格归哪一块多边形（一张</text>
 <text x="693.6" y="1741.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">面的一圈角在这一列上围出来的）、这一格的取样点、平面上一点在一</text>
 <text x="693.6" y="1759.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">张面上的空间位置。一块可以有几张面（mirror 的两半并成一块）。</text>
-<text x="693.6" y="1782.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">归属按多边形认；取样点取整到 1/1024 格是定义本身（写在文件头）</text>
-<text x="693.6" y="1800.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">。只挪了点 = 补，格子不重算。</text>
-<text x="693.6" y="1823.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：这一列是 UV、图、像素。</text>
+<text x="693.6" y="1782.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">归属按多边形认；够得着一格 = 和这一格重叠的面积大于零，没有容</text>
+<text x="693.6" y="1800.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">差的数（texel 的映射第 2 刀）；取样点取整到 1/1024 格是定义本</text>
+<text x="693.6" y="1818.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">身（写在文件头）。只挪了点 = 补，格子不重算。</text>
+<text x="693.6" y="1841.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不知道：这一列是 UV、图、像素。</text>
 <rect x="1117.8" y="1660.0" width="418.2" height="198.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1129.8" y="1682.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">derived query：最后那一份上的落点</text>
 <text x="1129.8" y="1702.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/derived-data/final-surface-hit/ · 第 6 刀做了</text>
