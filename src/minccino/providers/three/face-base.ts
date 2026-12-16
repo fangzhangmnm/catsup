@@ -19,9 +19,10 @@
 // 取哪一格有两道保证（第 62、86 刀）：
 // ① vUv 声明成 centroid：开着抗锯齿时，三角形边上的像素中心可以在三角形外面，照中心插值的 uv 会跑到 chart 外面那一格（空的 = 洞），
 //   填满的面沿着棱漏出一串点。
-// ② 选格之前把 uv 夹在这个三角形自己的 uv 范围里，每边往里缩 1/1024 格（aUvBox，faceUvBoxes 算）：取样点正好压在 chart 最边上那条整数线上时，
-//   floor 会选到外面一格（没有抗锯齿时也会）。1/1024 = 「每一格归谁」判够不够得着的那个数（src/derived-data/texel-owners 定义 ②），所以画上的格和看到的格是同一套；
-//   离边 1/1024 格以内才会被夹到，里面的取样一个不变。
+// ② floor 出来的格夹在这个三角形自己占着的格里（aTexels：X0、Y0、X1、Y1，含两头的整数；texel 的映射第 1 刀，2026-12-16，Claude Opus 5.5）：
+//   取样点正好压在 chart 最右、最下那条整数线上时，floor 会选到外面一格（没有抗锯齿时也会），夹回里面那一格。没有容差的数。
+//   四个整数由上游照文件里的双精度坐标算好随几何交来（contract/scene-source.ts 的 texels 属性），引擎不自己算；
+//   定义和算法 = src/utilities/texel-range（笔、吸管用的是同一份），faceTexel() 是它末尾那一句的 GLSL 写法，改一头要改另一头。
 // 取样拿到的是存着的 sRGB 的数（不预乘）；取那一格的正中：放大缩小都是最近的那一格，不靠贴图自己的取样设置（上游交来的那一种引擎不许改）。
 
 /** 片段着色器里的声明和两个函数。GLSL1、GLSL3 都能用（three 在 GLSL3 里把 texture2D 定义成 texture）。 */
@@ -30,9 +31,9 @@ export const FACE_BASE_GLSL = /* glsl */`
   uniform vec2 uMapSize;
   uniform bool uShowTexture;
   centroid in vec3 vUv;
-  flat in vec4 vUvBox;
+  flat in vec4 vTexels;
   // 这个片元取画的哪一格的正中（贴图坐标 0–1）。
-  vec2 faceTexel() { return (floor(clamp(vUv.xy, vUvBox.xy, vUvBox.zw)) + 0.5) / uMapSize; }
+  vec2 faceTexel() { return (clamp(floor(vUv.xy), vTexels.xy, vTexels.zw) + 0.5) / uMapSize; }
   // 这个片元这里有没有图可取。
   bool faceMapped() { return uShowTexture && vUv.z > 0.5 && uMapSize.x > 0.0; }
   // 交回这一格的画的颜色（sRGB）和有没有画（a：1 / 0）。先问过 faceHole 再叫：alpha 不到一半的格不会到这里。
@@ -43,27 +44,10 @@ export const FACE_BASE_GLSL = /* glsl */`
   vec3 faceBase(vec3 c) { vec4 t = faceTexture(); return mix(c, t.rgb, t.a); }`;
 
 /** 读画的每一条 shader 的顶点那一半：声明，和 main 里的一句。 */
-export const FACE_UV_VERT_DECL = /* glsl */`in vec3 aUv; in vec4 aUvBox; centroid out vec3 vUv; flat out vec4 vUvBox;`;
-export const FACE_UV_VERT_MAIN = /* glsl */`vUv = aUv; vUvBox = aUvBox;`;
+export const FACE_UV_VERT_DECL = /* glsl */`in vec3 aUv; in vec4 aTexels; centroid out vec3 vUv; flat out vec4 vTexels;`;
+export const FACE_UV_VERT_MAIN = /* glsl */`vUv = aUv; vTexels = aTexels;`;
 /** 片元 main 开头的一句：洞不画。只写深度的那几遍（线露不露读的面的平面、遮蔽的深度）也是这一句。 */
 export const HOLE_FRAG_MAIN = /* glsl */`if (faceHole()) discard;`;
-
-/** 选格时往里缩多少格（文件头 ②）。 */
-const UV_INSET = 1 / 1024;
-/** aUvBox：每个三角形的 uv 范围往里缩过的（x0、y0、x1、y1），三个顶点写一样的。uv = aUv 那一列（三个一组；三个顶点一个三角形，第三格 0 = 没有位置，留 0）。窄到缩没了 = 取中间。 */
-export function faceUvBoxes(uv: Float32Array): Float32Array {
-  const V = uv.length / 3, out = new Float32Array(4 * V);
-  for (let t = 0; t + 2 < V; t += 3) {
-    if (uv[3 * t + 2] === 0) continue;
-    for (let k = 0; k < 2; k++) {
-      const a = uv[3 * t + k], b = uv[3 * t + 3 + k], c = uv[3 * t + 6 + k];
-      let lo = Math.min(a, b, c) + UV_INSET, hi = Math.max(a, b, c) - UV_INSET;
-      if (lo > hi) lo = hi = (lo + hi) / 2;
-      for (let i = t; i < t + 3; i++) { out[4 * i + k] = lo; out[4 * i + 2 + k] = hi; }
-    }
-  }
-  return out;
-}
 
 /** 这一段要的 uniform（几条 shader 共用同一组对象：换图、换开关大家一起变）。 */
 export interface FaceBaseUniforms {

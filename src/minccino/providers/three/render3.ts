@@ -61,7 +61,7 @@ import { TronMaterials } from "./tron-shader.ts";
 import { Bloom } from "./bloom.ts";
 import { EnvSky, PixelSky } from "./env-sky.ts";
 import { PbrMaterials } from "./pbr-shader.ts";
-import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, faceUvBoxes, type FaceBaseUniforms } from "./face-base.ts";
+import { FACE_BASE_GLSL, FACE_UV_VERT_DECL, FACE_UV_VERT_MAIN, HOLE_FRAG_MAIN, type FaceBaseUniforms } from "./face-base.ts";
 
 /** X 光下被挡住的边画多淡（不透明度，0–1）。 */
 const HIDDEN_OPACITY = 0.35;
@@ -1252,15 +1252,15 @@ export class Renderer3 implements RenderProvider {
       const bv = this.bevelBuilt ? bevelColumns(pg) : null;
       if (bv) for (const [k, to, norm] of BEVEL_GL) geo.setAttribute(to, keep(new THREE.BufferAttribute(bv[k], 3, norm)));
       // 贴图（绘制工单第 4 刀）：现在没有材质，名字是 color 的那一行画成面的颜色，别的行带着不画。有一个角没有位置（NaN）的三角形照没有贴图画。
-      const row = pg.imageMapping?.find((r) => r.name === "color"), uvA = row ? A[row.uv] : undefined;
-      if (row && row.texture !== undefined && uvA && uvA.size === 2 && uvA.array.length >= 2 * V) {
+      const row = pg.imageMapping?.find((r) => r.name === "color"), uvA = row ? A[row.uv] : undefined, texelsA = row ? A[row.texels] : undefined;
+      if (row && row.texture !== undefined && uvA && uvA.size === 2 && uvA.array.length >= 2 * V && texelsA && texelsA.size === 4 && texelsA.array.length >= 4 * V) {
         const src = uvA.array, uv = new Float32Array(3 * V);
         for (let t = 0; t + 2 < V; t += 3) {
           let placed = 1;
           for (let k = 0; k < 6; k++) if (!Number.isFinite(src[2 * t + k])) { placed = 0; break; }
           if (placed) for (let i = t; i < t + 3; i++) { uv[3 * i] = src[2 * i]; uv[3 * i + 1] = src[2 * i + 1]; uv[3 * i + 2] = 1; }
         }
-        geo.setAttribute("aUvBox", keep(new THREE.BufferAttribute(faceUvBoxes(uv), 4)));   // 选格的范围（face-base.ts）；先算，uv 传上去之后就放掉
+        geo.setAttribute("aTexels", keep(new THREE.BufferAttribute(f32(texelsA.array), 4)));   // 每个三角形占着哪些格（face-base.ts 文件头 ②）
         geo.setAttribute("aUv", keep(new THREE.BufferAttribute(uv, 3)));
         g.map = row.texture;
         if (!this.textures.has(row.texture)) this.fetchTexture(row.texture);

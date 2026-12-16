@@ -13,7 +13,7 @@
 //   · openStrokeFeel —— 一笔的手感（给画笔工具，不是命令）：屏幕上的输入点进，paint.stroke 的笔尖出，分「新定型的」和「还会变的尾巴」两截（./stroke-feel.ts）。
 //   · 同一步里的几条 paint.stroke 续成一笔（./commands.ts 文件头）。
 // 第 29 刀（2026-12-13，Claude Opus 5.5）加的：paint.repack —— 全部重排压紧、画跟着走、画布裁小（./remap.ts）；人点的「重排」叫它。
-// 第 25 刀（2026-12-13，Claude Opus 5.5）加的：paintTargetState、surfaceUvAt、sampleImageColor —— 给画笔、吸管的读法（./brush-reads.ts）。
+// 第 25 刀（2026-12-13，Claude Opus 5.5）加的：paintTargetState、surfaceTexelAt、sampleImageColor —— 给画笔、吸管的读法（./brush-reads.ts）。
 // 第 30 刀（2026-12-13，Claude Fable 5.2）加的：paint.faces_arrived —— face 到了另一个定义之后画跟过去（./arrive.ts）；这个模块在 API 的登记处声明它（PAINT_API.facesArrived），
 //   统筹的系统照声明叫。arrivalNewImages、arrivalLayerDifferences —— 给用户态数新 image 的 GUID、做之前问一句用的读法。
 // 第 32 刀（2026-12-14，Claude Fable 5.2）加的：一张 image 里的图层——paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，读法 paintLayers（./layers.ts）；
@@ -36,7 +36,7 @@ export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPl
 export { REMAP_COMMANDS } from "./remap.ts";
 export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
 export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
-export { paintTargetState, sampleImageColor, surfaceUvAt, type PaintTargetState } from "./brush-reads.ts";
+export { paintTargetState, sampleImageColor, surfaceTexelAt, type PaintTargetState } from "./brush-reads.ts";
 import { version } from "../../backward-compatibility/index.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
 import { PAINT_COMMANDS } from "./commands.ts";

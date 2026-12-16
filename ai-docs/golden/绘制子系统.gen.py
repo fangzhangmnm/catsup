@@ -143,6 +143,8 @@ INFRA = [dict(title="画的包装", where="src/paint-blob/painting.ts · 第 11 
               body=["已经占着的多边形和要铺的多边形进，位置出：每个多边形一块，只平移整数格，互相不叠。"]),
          dict(title="小库：画布上有没有位置", where="src/utilities/place-on-canvas/ · 第 8 刀做了",
               body=["一圈角在一列 UV 上有没有位置，只有这一处读法：有角是 NaN、或者围着的面积不到门槛（十亿分之一格的平方）= 没有位置。", "问它的：UV 系统、每一格归谁、交给显示的三角形和线（替渲染引擎判好：没有位置的面整张交 NaN）。"]),
+         dict(title="小库：三角形占着哪些 texel", where="src/utilities/texel-range/ · texel 的映射第 1 刀做了",
+              body=["一个三角形占着的 texel 的范围（照 64 位小数算），和里面一点取哪个 texel（floor 之后夹在范围里），只有这一处算法，没有容差的数。", "问它的：交给显示的三角形和线（四个整数随几何交给渲染引擎，引擎不自己算范围）、绘制系统（像素笔、吸管）。"]),
          dict(title="小库：笔尖的标准答案", where="src/utilities/tip-coverage/ · 第 7 刀做了，第 11 刀起绘制系统用",
               body=["每一格的空间位置和笔尖的单子进，每一格吃多少出。CPU 版，Node 里能跑。", "定义全程是整数（小数只做一次减法、乘 2 的整数次幂、截成整数），显卡版靠这个和它逐位一样；可以接着上一次的结果往下攒。"]),
          dict(title="渲染引擎", where="src/minccino/",

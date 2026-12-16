@@ -90,8 +90,10 @@ export interface PoolGeometry {
     readonly point: Int32Array };
   /** 这份几何带着的每一行（照名字；先后不作数）：语义的名字、贴图（可以没有）、用 tris.attributes 里的哪一个 UV 属性。不给 = 没有。
    *  UV 属性（"uv:" + 列名，2，单精度）：这一行带贴图时 = 那张贴图的像素坐标（原点左上、u 往右、v 往下、整数在像素的角上）；NaN = 这个顶点的角没有位置（这张面照没有贴图画）。
+   *  texels 属性（"texels:" + 列名，4，单精度存着的整数）：这个顶点的三角形在那张贴图上占着哪些像素 X0、Y0、X1、Y1，含两头，三个顶点一样。
+   *    三角形里一点画哪个像素 = floor(uv) 夹在这个范围里；范围由上游照双精度的坐标算好，引擎不自己算（2026-12-16，texel 的映射第 1 刀）。
    *  哪一行画成什么是引擎的事：现在没有材质，名字是 "color" 的那一行画成面的颜色，别的行带着不画。 */
-  readonly imageMapping?: readonly { readonly name: string; readonly texture?: TextureId; readonly uv: string }[];
+  readonly imageMapping?: readonly { readonly name: string; readonly texture?: TextureId; readonly uv: string; readonly texels: string }[];
 }
 export interface PoolPlacements {
   readonly count: number;
@@ -130,7 +132,7 @@ export function geometryDigest(g: PoolGeometry | null): HeldJson {
     lines: [g.lines.count, attrs(g.lines.attributes), arrayDigest(g.lines.edge)],
     ...(g.hiddenLines ? { hiddenLines: [g.hiddenLines.count, attrs(g.hiddenLines.attributes), arrayDigest(g.hiddenLines.edge)] } : {}),
     ...(g.points ? { points: [g.points.count, attrs(g.points.attributes), arrayDigest(g.points.point)] } : {}),
-    ...(g.imageMapping && g.imageMapping.length ? { imageMapping: g.imageMapping.map((r) => [r.name, r.texture ?? null, r.uv]) } : {}) };
+    ...(g.imageMapping && g.imageMapping.length ? { imageMapping: g.imageMapping.map((r) => [r.name, r.texture ?? null, r.uv, r.texels]) } : {}) };
 }
 /** 一份位置表的摘要：个数 + 矩阵的摘要。 */
 export function placementsDigest(p: PoolPlacements): HeldJson { return [p.count, arrayDigest(p.matrices), arrayDigest(p.ids)]; }

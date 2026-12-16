@@ -43,7 +43,7 @@ import type { Param } from "../api/parameter-schema.ts";
 import type { Painting } from "../../paint-blob/painting.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
 import { NEW_IMAGE_BACKGROUND, layerOf, topLayer } from "./layers.ts";
-import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, uvInTriangle, type Dict, type PaintFinalSurface } from "./reads.ts";
+import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelInTriangle, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
 /** 开始画时新建的列的名字（Blender 新建 UV 的默认名；撞名加 .001）。 */
@@ -187,9 +187,9 @@ function touchedFaces(mesh: DerivedTriMesh, tips: Float64Array, live: readonly n
 /** 像素笔（第 86 刀，user 2026-12-15：看到的和写的要对得上）：笔尖落在哪一格，那一格一定画上。
  *  一格画不画看的是它的取样点在不在笔尖里；1 个 texel 的笔半径是半格，落在一格的角附近时够不着这一格的取样点，什么都画不上。
  *  这里把这种笔尖挪到它落着的那一格的取样点上；够得着的不动，所以 2 个 texel 以上的笔不受影响。一颗一颗各算各的：一笔拆成几条命令和放在一条里一样。
- *  落在哪一格 = 离笔尖最近的三角形上最近的那一点的 uv（uvInTriangle）往下取整，和画面上取的是同一格。没有要挪的 = 原样交回。 */
+ *  落在哪一格 = 离笔尖最近的三角形上最近的那一点取的那一格（texelInTriangle），和画面上取的是同一格。没有要挪的 = 原样交回。 */
 function tipsOnTexels(tips: Float64Array, touched: ReadonlyMap<number, readonly number[]>, surface: PaintFinalSurface, owners: TexelOwnersOf, polygonOf: ReadonlyMap<number, number>): Float64Array {
-  const { mesh } = surface, uv = surface.uv!, P = mesh.position, near = new Map<number, { d: number; f: number; u: number; v: number }>();
+  const { mesh } = surface, uv = surface.uv!, P = mesh.position, near = new Map<number, { d: number; f: number; x: number; y: number }>();
   for (const [f, pairs] of touched) {
     if (!polygonOf.has(f)) continue;
     const s = mesh.ringStart[f];
@@ -197,13 +197,13 @@ function tipsOnTexels(tips: Float64Array, touched: ReadonlyMap<number, readonly 
       const i = pairs[q], k = pairs[q + 1], j0 = s + mesh.tri[3 * k], j1 = s + mesh.tri[3 * k + 1], j2 = s + mesh.tri[3 * k + 2];
       const d = distance2ToTriangle(tips[i], tips[i + 1], tips[i + 2], P, 3 * mesh.ringPoint[j0], 3 * mesh.ringPoint[j1], 3 * mesh.ringPoint[j2]), had = near.get(i);
       if (had && had.d <= d) continue;
-      const at = uvInTriangle(uv, mesh.ringCorner[j0], mesh.ringCorner[j1], mesh.ringCorner[j2], nearV, nearW);
-      if (at) near.set(i, { d, f, u: at[0], v: at[1] });
+      const at = texelInTriangle(uv, mesh.ringCorner[j0], mesh.ringCorner[j1], mesh.ringCorner[j2], nearV, nearW);
+      if (at) near.set(i, { d, f, x: at[0], y: at[1] });
     }
   }
   let out = tips;
   for (const [i, n] of near) {
-    const x = Math.floor(n.u), y = Math.floor(n.v);
+    const { x, y } = n;
     if (x < 0 || y < 0 || x >= owners.width || y >= owners.height || owners.owner[y * owners.width + x] !== polygonOf.get(n.f)) continue;   // 这一格归别的面
     const at = owners.samplePoint(x, y), p = at && owners.positionOn(n.f, at[0], at[1]);
     if (!p || hypot(p[0] - tips[i], p[1] - tips[i + 1], p[2] - tips[i + 2]) < tips[i + 3] * 0.9999) continue;   // 够得着（留一点余地：小库里用 32 位小数比）

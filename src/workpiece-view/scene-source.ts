@@ -59,7 +59,7 @@ export interface DisplayImages {
 type SameType<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const LINE_FLAGS_MATCH: SameType<typeof LINE_FLAG, { readonly FACES: typeof LINE_FLAG_FACES; readonly SMOOTH: typeof LINE_FLAG_SMOOTH }> = true;
 void LINE_FLAGS_MATCH;
-const uvAttribute = (column: string): string => `uv:${column}`;
+const uvAttribute = (column: string): string => `uv:${column}`, texelsAttribute = (column: string): string => `texels:${column}`;
 
 /** 一本开着的账。底下两本都是派生数据的订阅：显示的几何（哪几份几何的样子动过、是不是形状变了）+ 摆放表（哪几份几何的摆放动过：摆放、藏、层、眼睛、生、死都在里面）。
  *  reset = 全部重拿（开账后的第一次）。 */
@@ -133,14 +133,15 @@ export class AssetSceneSource implements SceneSource {
   geometry(pool: PoolId): PoolGeometry | null {
     const g = this.#display.geometry(pool);   // 留着的那一份（派生数据：没动过就不重算）
     if (!g) return null;
-    if (g.imageMapping.length === 0) return g;   // 不带图：原样那一份（多出来的两格是空的，渲染引擎不看）
+    if (g.imageMapping.length === 0) { const plain: Omit<DisplayGeometry, "imageMapping"> = g; return plain; }   // 不带图：原样那一份（多出来的几格是空的，渲染引擎不看）
     // 带着图的行：UV 列挂到三角形的属性上（数组还是那一份，不抄），行原样交
     const made = this.#withImages.get(g);
     if (made) return made;   // 同一份留着的几何 = 同一份交出去的（没动的时候两次问是同一份）
     const attributes: Record<string, AttrArray> = { ...g.tris.attributes };
     for (const [column, a] of Object.entries(g.uvs)) attributes[uvAttribute(column)] = a;
+    for (const [column, a] of Object.entries(g.uvTexels)) attributes[texelsAttribute(column)] = a;
     const out: PoolGeometry = { tris: { ...g.tris, attributes }, groups: g.groups, lines: g.lines, ...(g.hiddenLines ? { hiddenLines: g.hiddenLines } : {}), points: g.points, ...(g.faceEdges ? { faceEdges: g.faceEdges } : {}),
-      imageMapping: g.imageMapping.map((r) => (r.image === null ? { name: r.name, uv: uvAttribute(r.uv) } : { name: r.name, texture: r.image, uv: uvAttribute(r.uv) })) };
+      imageMapping: g.imageMapping.map((r) => (r.image === null ? { name: r.name, uv: uvAttribute(r.uv), texels: texelsAttribute(r.uv) } : { name: r.name, texture: r.image, uv: uvAttribute(r.uv), texels: texelsAttribute(r.uv) })) };
     this.#withImages.set(g, out);
     return out;
   }

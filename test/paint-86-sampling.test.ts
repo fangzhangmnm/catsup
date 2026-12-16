@@ -1,11 +1,11 @@
 // test/paint-86-sampling.test.ts —— 绘制工单第 86 刀：写和看对得上——像素笔点在哪一格，画上的就是那一格。
 // created 2026-12-15 by Claude Opus 5.5。开发时用的测试（Node，画画内核自带的软件的显卡接口）。
-//   看到的那一格 = 落点的 uv 往下取整（渲染引擎 face-base.ts 的取法）；对照从产品的落点、合成好的图里读，不手写期望值。
+//   看到的那一格 = 落点取的 texel（surfaceTexelAt，和渲染引擎 face-base.ts 同一个取法）；对照从产品的落点、合成好的图里读，不手写期望值。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Document } from "../src/document-model/document/index.ts";
 import { APIRegistry } from "../src/systems/api/index.ts";
-import { sampleImageColor, surfaceUvAt } from "../src/systems/paint/index.ts";
+import { surfaceTexelAt } from "../src/systems/paint/index.ts";
 import { finalSurfaceHit } from "../src/derived-data/final-surface-hit/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -32,11 +32,11 @@ describe("绘制工单第 86 刀：写和看对得上", () => {
     let shots = 0; const bad: string[] = [];
     for (let i = 0; i < 14; i++) for (let j = 0; j < 14; j++) {
       const x = -0.44 + i * 0.0637, y = -0.44 + j * 0.0651;
-      const hit = finalSurfaceHit(d, ROOT, { origin: [x, y, 5], dir: [0, 0, -1] })!, uv = surfaceUvAt(d, ROOT, "UVMap", hit);
-      assert(!!uv, "落点有 uv");
+      const hit = finalSurfaceHit(d, ROOT, { origin: [x, y, 5], dir: [0, 0, -1] })!, at = surfaceTexelAt(d, ROOT, "UVMap", hit);
+      assert(!!at, "落点有 uv");
       api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips: Float64Array.from([...hit.at, 0.5 / N, 1]), brush: { color: [1, 0, 0], hardness: 1, accumulate: "max", pixel: true } } }]);
-      const got = painted(d).join(" "), want = `${Math.floor(uv![0])},${Math.floor(uv![1])}`;
-      if (got !== want) bad.push(`[${uv!.map((v) => v.toFixed(2))}] → ${got || "什么都没画"}`);
+      const got = painted(d).join(" "), want = at!.join(",");
+      if (got !== want) bad.push(`[${at}] → ${got || "什么都没画"}`);
       if (got) d.undo();
       shots++;
     }

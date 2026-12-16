@@ -21,6 +21,7 @@
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
+import { triangleTexelRange } from "../../utilities/texel-range/index.ts";
 import { markerOf } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
 import type { DerivedTriMesh } from "../tri-mesh/index.ts";
@@ -198,7 +199,9 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   // ---- 点名要带的角上的列（UV）：是角上宽 2 的小数的，照三角形的顶点排好带上；别的不带
   //   一张面在这一列上没有位置（问小库 src/utilities/place-on-canvas；绘制工单第 8 刀，2026-12-10）= 这张面的每个顶点在这一列上都交 NaN。
   //   渲染引擎什么都不 import、只认 NaN（有角是 NaN 的三角形照白模画），所以由这里替它判好：有角是 NaN 的面、画布上没有面积的面，整张照白模画。
-  const uvs: Record<string, DisplayAttribute> = {};
+  //   同一趟算好每个三角形占着哪些 texel（小库 src/utilities/texel-range，照这一列存着的 64 位小数；texel 的映射第 1 刀，2026-12-16 Claude Opus 5.5）：
+  //   四个整数三个顶点写一样的，渲染引擎选格照它夹，自己不算。没有位置的面 = 0。
+  const uvs: Record<string, DisplayAttribute> = {}, uvTexels: Record<string, DisplayAttribute> = {};
   for (const name of uvColumns) {
     const c = col("corner", name);
     if (!c || c.tuple_size !== 2 || Object.hasOwn(uvs, name)) continue;
@@ -210,7 +213,12 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
       if (!placed[triFace[(i / 3) | 0]]) { out[2 * i] = NaN; out[2 * i + 1] = NaN; continue; }
       const k = 2 * triCorner[i]; out[2 * i] = v[k]; out[2 * i + 1] = v[k + 1];
     }
-    uvs[name] = { array: out, size: 2 };
+    const texels = new Float32Array(4 * (o / 3));
+    for (let t = 0, T = o / 9; t < T; t++) {
+      if (!placed[triFace[t]] || !triangleTexelRange(v, triCorner[3 * t], triCorner[3 * t + 1], triCorner[3 * t + 2], texels, 12 * t)) continue;
+      texels.copyWithin(12 * t + 4, 12 * t, 12 * t + 4); texels.copyWithin(12 * t + 8, 12 * t, 12 * t + 4);
+    }
+    uvs[name] = { array: out, size: 2 }; uvTexels[name] = { array: texels, size: 4 };
   }
   // ---- 线：每条活的边一段（按行号）。没藏的 = lines；藏着的 = hiddenLines（不画，只给要拓扑的人读；第 57 刀）
   const shown: number[] = [], hiddenEdges: number[] = [];
@@ -258,7 +266,7 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
     lines: linesOf(shown), hiddenLines: linesOf(hiddenEdges),
     points: { count: nPt, attributes: { position: { array: PP, size: 3 } }, point: pointRow },
     faceEdges: { start: Int32Array.from(st.start), edge: ringEdge },   // 每张面那一圈起头的边（corner.edge 照环的先后，上面那份草稿原样交出去；2026-12-10 画风工单第 3 刀之后）
-    uvs,
+    uvs, uvTexels,
   };
 }
 

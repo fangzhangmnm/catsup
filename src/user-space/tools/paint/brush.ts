@@ -230,8 +230,8 @@ function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const st = paintTargetState(ctx.reader, layer, ctx.paintTarget);
   if (st.kind !== "ready") { ctx.hint("这一层没有能取颜色的画布"); return null; }
   const ray = layerRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.uv) : null;
-  if (!hit || !hit.uv) { ctx.hint("点在模型上取颜色"); return null; }
-  const c = sampleImageColor(ctx.reader, st.image, hit.uv[0], hit.uv[1]);
+  if (!hit || !hit.texel) { ctx.hint("点在模型上取颜色"); return null; }
+  const c = sampleImageColor(ctx.reader, st.image, hit.texel[0], hit.texel[1]);
   if (!c || c[3] < 128) {   // alpha 不到一半 = 画面上是洞（face-base.ts 的 faceHole），看不到的颜色不取（第 86 刀）
     ctx.hint("这里还没画东西"); return null; }
   const hex = rgbToHex(c[0], c[1], c[2]);

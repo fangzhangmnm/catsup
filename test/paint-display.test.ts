@@ -82,7 +82,7 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     const d = scene(await oraBytes(), MAPPING), images = openPaintImagePixels(d, (m) => { throw new Error(m); }), src = new AssetSceneSource(d, ROOT, images);
     writeUvs(d, src);
     const g = src.geometry(ROOT)!;
-    eq(JSON.stringify(g.imageMapping), JSON.stringify([{ name: "color", texture: IMAGE, uv: "uv:UVMap" }, { name: "tile_uv", uv: "uv:UVMap" }]), "两行照名字排好；写同一列 = 同一个属性");
+    eq(JSON.stringify(g.imageMapping), JSON.stringify([{ name: "color", texture: IMAGE, uv: "uv:UVMap", texels: "texels:UVMap" }, { name: "tile_uv", uv: "uv:UVMap", texels: "texels:UVMap" }]), "两行照名字排好；写同一列 = 同一个属性");
     const uv = g.tris.attributes["uv:UVMap"], P = g.tris.attributes.position.array;
     assert(uv !== undefined && uv.size === 2 && uv.array.length === 2 * g.tris.count, "UV 属性：每个三角形顶点两格");
     let bad = 0;
@@ -113,7 +113,7 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     const ora = await oraBytes();
     const d = scene(ora, { items: { color: { image: { own: IMAGE }, uv: "NoSuchColumn" }, a: { uv: "UVMap" }, b: { image: "not a reference", uv: "UVMap" }, c: {}, d: 3 } });
     const images = openPaintImagePixels(d, (m) => { throw new Error(m); }), src = new AssetSceneSource(d, ROOT, images);
-    eq(JSON.stringify(src.geometry(ROOT)!.imageMapping), JSON.stringify([{ name: "a", uv: "uv:UVMap" }]), "只有读得懂、列在的那一行");
+    eq(JSON.stringify(src.geometry(ROOT)!.imageMapping), JSON.stringify([{ name: "a", uv: "uv:UVMap", texels: "texels:UVMap" }]), "只有读得懂、列在的那一行");
     eq(Object.keys(src.geometry(ROOT)!.tris.attributes).filter((k) => k.startsWith("uv:")).join(" "), "uv:UVMap");
     d.runGesture([setProperty(ROOT, "image_mapping", { items: [] })], { label: "bad" });
     eq((src.geometry(ROOT)!.imageMapping ?? []).length, 0, "items 不是字典 = 一行都不交");

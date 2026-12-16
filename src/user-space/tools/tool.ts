@@ -152,8 +152,8 @@ export interface ToolCtx {
   readonly paintLayer: number | null;
   /** 一条射线（这个定义自己的坐标，米）打在它最后那一份表面的哪里（derived query「最后那一份上的落点」，src/derived-data/final-surface-hit；绘制工单第 25 刀：画笔把屏幕上的线落到表面上）。
    *  没打中 = null。别的东西挡没挡着、是哪一份部件不在这里。 */
-  /** column 给了 = 顺手交落点在这一列上的值（三个角照权重混；吸管找 texel）。 */
-  surfaceHit(asset: Guid, ray: { readonly origin: readonly [number, number, number]; readonly dir: readonly [number, number, number] }, column?: string): (FinalSurfaceHit & { readonly uv?: readonly [number, number] | null }) | null;
+  /** column 给了 = 顺手交落点在这一列 UV 上取哪个 texel（整数的格号，和画面上取的是同一格；吸管用）。 */
+  surfaceHit(asset: Guid, ray: { readonly origin: readonly [number, number, number]; readonly dir: readonly [number, number, number] }, column?: string): (FinalSurfaceHit & { readonly texel?: readonly [number, number] | null }) | null;
   /** 从一张存着的面出发的一片面（存着的面；油漆桶的「范围」，绘制工单第 65、84 刀）。多大、停在哪些边上 = FaceRange（./face-region.ts）；棱照修改器算过之后的认 = 画面上看到的棱。
    *  走法归管这一层的图元的那一家引擎。说不出 = null。 */
   faceRegion(face: number, range: FaceRange): readonly number[] | null;

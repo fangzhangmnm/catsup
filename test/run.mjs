@@ -55,6 +55,7 @@ import "./paint-33-layers-page.test.ts";   // 绘制工单第 33 刀：大纲窗
 import "./paint-58-kernel-0150.test.ts";   // 绘制工单第 58 刀：收画画内核 v0.15.0（存出来是 ORA 4；读不了的节点不当图层、列得出来、原样写回；没有显卡接口也存得上）
 import "./paint-61-background.test.ts";   // 绘制工单第 61 刀：画的背景（新建 = 白、显示着；关着 = 合成图保留 alpha；存了再开；图层页的「背景」一行）
 import "./paint-86-sampling.test.ts";   // 绘制工单第 86 刀：写和看对得上（像素笔点在哪一格，画上的就是那一格）
+import "./texel-range.test.ts";   // texel 的映射第 1 刀：取格 = 整数夹，显示和笔对同一点取到同一格（2026-12-16 Opus 5.5）
 import "./paint-mode-select-entry.test.ts";   // 绘制模式里的选择；进模式时画笔的前提不满足就拿选择（2026-12-14）
 import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「…」：点状态照页头选的那一样改、划过几行一步、Alt+点 solo、上移下移（2026-12-14 tentative）
 import "./paint-23-stroke-gesture.test.ts";   // 绘制工单第 23 刀：同一步里的几条 paint.stroke 续成一笔（分几次交 = 一次交整份笔尖，max、over；取消、退回记号、一笔当中画布长大；2026-12-12 Fable）

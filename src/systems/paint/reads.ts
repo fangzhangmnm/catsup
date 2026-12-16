@@ -5,10 +5,10 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { derivedAttributesOf, finalTriMeshOf, texelOwnersOf } from "../../derived-data/of-document.ts";
 import { MESH_TEXEL_OWNERS } from "../../derived-data/texel-owners/from-mesh.ts";
-import { TEXEL_SAMPLE_STEPS } from "../../derived-data/texel-owners/index.ts";
 import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
 import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
+import { texelInRange, triangleTexelRange } from "../../utilities/texel-range/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import type { ApiCommandMap, CallResult, CommandContext } from "../api/registry.ts";
 import { IMAGE_ASSET_TYPE, COLOR_SETTINGS, isReadableColor, readColorSettings } from "./properties.ts";
@@ -32,18 +32,13 @@ export function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid
   return { mesh, uv: MESH_TEXEL_OWNERS.column(d.final, column), storedFace: (face: number) => (origin ? (face < origin.length ? origin[face] : -1) : face) };
 }
 
-/** 三角形里的一点（第二、第三个角各占 w1、w2）在一列 UV 上的值，夹在这个三角形自己的范围里、每边往里缩一个 TEXEL_SAMPLE_STEPS 分之一格：
- *  正好压在 chart 最边上那条整数线上时，往下取整要得到这张面自己的那一格。渲染引擎选格照的是同一条规矩（src/minccino/providers/three/face-base.ts 的 faceUvBoxes；
- *  引擎不 import 外面的东西，两头各写一份，改一头要改另一头）。有角没有值 = null。 */
-export function uvInTriangle(uv: ArrayLike<number>, c0: number, c1: number, c2: number, w1: number, w2: number): [number, number] | null {
-  const out: [number, number] = [0, 0], inset = 1 / TEXEL_SAMPLE_STEPS;
-  for (let k = 0; k < 2; k++) {
-    const a = uv[2 * c0 + k], b = uv[2 * c1 + k], c = uv[2 * c2 + k];
-    if (!Number.isFinite(a + b + c)) return null;
-    const lo = Math.min(a, b, c) + inset, hi = Math.max(a, b, c) - inset;
-    out[k] = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, a + (b - a) * w1 + (c - a) * w2));
-  }
-  return out;
+/** 三角形里的一点（第二、第三个角各占 w1、w2）在一列 UV 上取哪个 texel：三个角的 uv 照权重混，floor 之后夹在这个三角形占着的格里。
+ *  和画面上取的是同一格：范围和取法都是小库 src/utilities/texel-range 那一份（交给显示的三角形的范围也是它算的）。有角没有值 = null。 */
+export function texelInTriangle(uv: ArrayLike<number>, c0: number, c1: number, c2: number, w1: number, w2: number): [number, number] | null {
+  const range: [number, number, number, number] = [0, 0, 0, 0];
+  if (!triangleTexelRange(uv, c0, c1, c2, range)) return null;
+  const u0 = uv[2 * c0], v0 = uv[2 * c0 + 1];
+  return texelInRange(u0 + (uv[2 * c1] - u0) * w1 + (uv[2 * c2] - u0) * w2, v0 + (uv[2 * c1 + 1] - v0) * w1 + (uv[2 * c2 + 1] - v0) * w2, range);
 }
 
 /** auto uv 说「这个 UV map 不归我铺」的那几句：转述，不算叫它的那一条没做成（三家互相不 import，照代号认）。 */

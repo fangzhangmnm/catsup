@@ -68,6 +68,9 @@ export interface DisplayGeometry {
   readonly imageMapping: readonly DisplayImageRow[];
   /** 上面写到的每一列（列名 → 每个三角形顶点的 UV 坐标，2，单精度；单位和原点是那一行自己说的；NaN = 这个角没有位置）。几行写同一列 = 只带一份。 */
   readonly uvs: Readonly<Record<string, DisplayAttribute>>;
+  /** uvs 里每一列各一份：这个顶点的三角形在这一列上占着哪些 texel（4，含两头的整数：X0、Y0、X1、Y1；三个顶点写一样的）。没有位置的面 = 0。
+   *  怎么算、里面一点取哪一格 = 小库 src/utilities/texel-range（texel 的映射第 1 刀，2026-12-16）。 */
+  readonly uvTexels: Readonly<Record<string, DisplayAttribute>>;
 }
 /** image_mapping 读出来的一行。 */
 export interface DisplayImageRow { readonly name: string; readonly image: Guid | null; readonly uv: string }
@@ -94,7 +97,7 @@ function photoOf(v: DisplayGeometry | string | null): Json {
   return { tris: [v.tris.count, attrs(v.tris.attributes), Array.from(v.tris.face), v.tris.line ? Array.from(v.tris.line) : null, v.tris.polygon ? Array.from(v.tris.polygon) : null], groups: v.groups.map((x) => [x.slot, x.start, x.count]),
     lines: [v.lines.count, attrs(v.lines.attributes), Array.from(v.lines.edge)], hiddenLines: v.hiddenLines ? [v.hiddenLines.count, attrs(v.hiddenLines.attributes), Array.from(v.hiddenLines.edge)] : null, points: [v.points.count, attrs(v.points.attributes), Array.from(v.points.point)],
     // UV 里的 NaN（没有位置）拍成一个词：普通 JSON 里没有 NaN
-    imageMapping: v.imageMapping.map((r) => [r.name, r.image, r.uv]), uvs: Object.keys(v.uvs).sort().map((k) => [k, v.uvs[k].size, Array.from(v.uvs[k].array, (x) => (Number.isNaN(x) ? "nan" : x))]) };
+    imageMapping: v.imageMapping.map((r) => [r.name, r.image, r.uv]), uvs: Object.keys(v.uvs).sort().map((k) => [k, v.uvs[k].size, Array.from(v.uvs[k].array, (x) => (Number.isNaN(x) ? "nan" : x))]), uvTexels: attrs(v.uvTexels) };
 }
 
 /** 一格一格的行号照来历翻成存着的行号（原地改；做法每次交的是新的数组）。来历 = null = 行原样不动。 */
@@ -192,7 +195,7 @@ export class DisplayGeometries extends DerivedData<Guid, DisplayGeometry | strin
     toStoredRows(cage.lines.edge, a.origin("traceable", "edge")); toStoredRows(cage.points.point, a.origin("traceable", "point"));
     hardFromFinal(cage.lines, out.lines);
     // 三角形和线不是同一份表的：三角形的 line 指的是最后那一份自己的线，对不上笼子的线，所以 line、polygon、hiddenLines 都不交（这种几何不倒角）
-    return { tris: { count: out.tris.count, attributes: out.tris.attributes, face: out.tris.face }, groups: out.groups, lines: cage.lines, points: cage.points, imageMapping, uvs: out.uvs };
+    return { tris: { count: out.tris.count, attributes: out.tris.attributes, face: out.tris.face }, groups: out.groups, lines: cage.lines, points: cage.points, imageMapping, uvs: out.uvs, uvTexels: out.uvTexels };
   }
   protected photo(v: DisplayGeometry | string | null): Json { return photoOf(v); }
 }

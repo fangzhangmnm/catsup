@@ -2,12 +2,12 @@
 // created 2026-12-13 by Claude Opus 5.5。
 //   · paintTargetState：一个定义的 image_mapping 里 paint target 那一项现在是什么样（有没有这一项、有没有自己的图、图解开了没有、照哪一列；密度归 UV 系统，这一家不 import 它）。
 //     画笔的前提照它说「没有画布 → 创建画布…」「画布还在解开」。
-//   · surfaceUvAt：最后那一份上的一个落点在一列上的值（三个角照权重混）——吸管拿它找 texel。
+//   · surfaceTexelAt：最后那一份上的一个落点在一列 UV 上取哪个 texel（和画面上取的是同一格）——吸管用。2026-12-16 前叫 surfaceUvAt，交的是 uv 的值。
 //   · sampleImageColor：一张图合成好的那一份里某个 texel 的颜色（吸管）。读的是合成好的图（所有可见图层叠起来的样子），不是某一层。
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import { IMAGE_MAPPING, readImageMapping } from "./properties.ts";
-import { finalSurface, uvInTriangle } from "./reads.ts";
+import { finalSurface, texelInTriangle } from "./reads.ts";
 import type { DerivedDataSource } from "../api/registry.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 
@@ -30,21 +30,20 @@ export function paintTargetState(reader: AssetReader, asset: Guid, target: strin
   return { kind: "ready", uv: row.uv, image };
 }
 
-/** 一张图合成好的那一份里 (x, y) 那个 texel 的颜色（sRGB 0–255，带 alpha）。图不在、还没解开、出了画布 = null。 */
+/** 一张图合成好的那一份里 texel (x, y)（整数的格号）的颜色（sRGB 0–255，带 alpha）。图不在、还没解开、出了画布 = null。 */
 export function sampleImageColor(reader: AssetReader, image: Guid, x: number, y: number): readonly [number, number, number, number] | null {
   const blob = reader.has(image) ? reader.blob(image) : undefined;
   if (!(blob instanceof Painting) || blob.state !== "unfolded") return null;
   const p = blob.picture();
   if (!p) return null;
-  const ix = Math.floor(x), iy = Math.floor(y);
-  if (ix < 0 || iy < 0 || ix >= p.width || iy >= p.height) return null;
-  const o = 4 * (iy * p.width + ix);
+  if (x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
+  const o = 4 * (y * p.width + x);
   return [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2], p.rgba[o + 3]];
 }
 
-/** 最后那一份上的一个落点（derived query「最后那一份上的落点」交的）在 column 这一列上的值：三个角照权重混。列不在、有角没有值 = null。 */
-export function surfaceUvAt(src: DerivedDataSource, asset: Guid, column: string, hit: FinalSurfaceHit): readonly [number, number] | null {
+/** 最后那一份上的一个落点（derived query「最后那一份上的落点」交的）在 column 这一列上取哪个 texel（整数的格号）。列不在、有角没有值 = null。 */
+export function surfaceTexelAt(src: DerivedDataSource, asset: Guid, column: string, hit: FinalSurfaceHit): readonly [number, number] | null {
   const s = finalSurface({ derivedData: src }, asset, column);
   if (!s || !s.uv) return null;
-  return uvInTriangle(s.uv, hit.corners[0], hit.corners[1], hit.corners[2], hit.weights[1], hit.weights[2]);
+  return texelInTriangle(s.uv, hit.corners[0], hit.corners[1], hit.corners[2], hit.weights[1], hit.weights[2]);
 }
