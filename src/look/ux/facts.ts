@@ -24,6 +24,8 @@ export interface LookFacts {
   readonly glow_line: number | null;
   /** 画面只有这几个颜色时的色板（第一个 = 最暗）；不限 = null。 */
   readonly palette: readonly number[] | null;
+  /** 选中的面不涂、亮它那一圈边（Tron：面近黑，涂上去不像它）。 */
+  readonly faces_as_edges: boolean;
   /** 画风推荐的选中的那一套。 */
   readonly selection: SelectionSet;
 }
@@ -39,6 +41,7 @@ export function lookFacts(look: Look): LookFacts {
       background: look.environment.kind === "override" ? hexOf(look.environment.background) : PALETTE.background,
       glow_line: look.line.edges !== "none" && look.line.edge_style.kind === "glow" ? hexOf(look.line.edge_style.color) : null,
       palette: look.color.palette?.length ? look.color.palette.map(hexOf) : null,
+      faces_as_edges: m.faces === "edges",
       selection: { face_selected: hexOf(m.face_selected), face_active: hexOf(m.face_active), face_hover: hexOf(m.face_hover), edge_selected: hexOf(m.edge_selected), edge_active: hexOf(m.edge_active),
         point_selected: hexOf(m.point_selected), point_active: hexOf(m.point_active), warn: hexOf(m.warn), keep: m.keep },
     };
@@ -46,7 +49,3 @@ export function lookFacts(look: Look): LookFacts {
   }
   return f;
 }
-
-/** 交给渲染引擎的画风（第 5 刀引擎的选中色的口拿掉时一起拿掉）：选中的那一套「不换」的记号关掉，引擎的标记槽一律照画风的函数合成好的那一套画
- *  （./to-engine.ts 的 engineAccent）——谁盖谁只在画风的函数里定，引擎里那一条判断不再起作用。别的格一个不动。 */
-export function engineLook(look: Look): Look { return look.marks.keep ? { ...look, marks: { ...look.marks, keep: false } } : look; }

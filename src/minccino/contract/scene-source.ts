@@ -82,7 +82,7 @@ export interface PoolGeometry {
   /** 不画的线段（藏起来的边），样子和 lines 一样。引擎不画、不给标记用；只在要拓扑的时候读（三角形的 line 指得到它：倒角）。不给 = 没有。 */
   readonly hiddenLines?: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>; readonly edge: Int32Array };
   /** 每张面由哪几条边围成（画风工单第 3 刀之后，2026-12-10）：面 f 的边 = edge[start[f]] 到 edge[start[f + 1] − 1]（边那张表的行号，照面上一圈的先后）；start 有「面数 + 1」格。
-   *  引擎拿它把选中的面换成它的边（画风的「选中的那一套」写了 faces = edges 时）。不给 = 这份几何说不出来，选中的面照涂面画。 */
+   *  引擎拿它画几张面围着的边（辅助几何 OverlayPlacementEdges 的 aroundFaces）。不给 = 这份几何说不出来，这样的项不画。 */
   readonly faceEdges?: { readonly start: Int32Array; readonly edge: Int32Array };
   /** 点（上岸表第 102 件）：一个点一格。属性按名字带；有 position（3，米，这份几何自己的坐标，双精度）。不给 = 这份几何没有点可画。 */
   readonly points?: { readonly count: number; readonly attributes: Readonly<Record<string, AttrArray>>;

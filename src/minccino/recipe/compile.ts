@@ -154,10 +154,7 @@ export function compileLook(look: Look): CompiledLook {
   if (bloom && quantize) { gaps.push("颜色：有辉光时不收档数、色深，也不抖动"); quantize = null; }
 
   const recipe: Recipe = {
-    colors: { paper: hex(env.background), warn: hex(sel.warn) },
-    marks: { faceSelected: hex(sel.face_selected), faceActive: hex(sel.face_active), faceHover: hex(sel.face_hover), edgeSelected: hex(sel.edge_selected), edgeActive: hex(sel.edge_active), pointSelected: hex(sel.point_selected), pointActive: hex(sel.point_active) },
-    ownMarks: sel.keep,
-    facesAsEdges: sel.faces === "edges",
+    colors: { paper: hex(env.background) },
     facesTint: sel.faces === "tint",
     material: { shade, edges: vectorLines ? "all" : "none", lineEdges, lineColor: line.edge_style.kind === "line_art" ? hex(line.edge_style.color) : PALETTE.edge, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
     light: {

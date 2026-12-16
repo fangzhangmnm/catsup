@@ -3,15 +3,15 @@
 //
 // UX 往渲染引擎交东西只有这一条路。两段：
 //   · translateUx：UX 交的项（./words.ts 的 UxItem；自带坐标的，和指着一份摆放的）→ 引擎的辅助几何项。
-//   · engineAccent：现在还经渲染引擎的标记槽画的词（选中的面、边）——从同一个函数取答案，摆成引擎要的形状。第 5、6 刀引擎学会照某几行的边、面画之后拿掉。
-//     编辑线、全部点、软边淡线、选中的点第 4 刀起走 translateUx（引擎的「照一份摆放画」）；以前这里的 enginePointLooks、engineSoftEdgeLook、engineEditLineLook 没了。
+//   · engineMarks：现在还经渲染引擎的标记槽画的词（涂的选中的面）和外面变淡——从同一个函数取颜色，写在标记上。第 6 刀引擎学会照某几行的面画之后拿掉。
+//     编辑线、全部点、软边淡线、选中的点（第 4 刀起）、选中的边（第 5 刀起）走 translateUx（引擎的「照一份摆放画」）；以前的 setAccent、engineAccent、engineLook 没了。
 // 这里只有「答案的一格 → 引擎的一个量」的对应，不写任何颜色值、像素数（那些在 ./answer.ts）。
-import { hexToLinear, type Mark, type MarkAccent, type OverlayCtx, type OverlayItem, type OverlayLines, type OverlayMarker, type OverlayPlacementEdges, type OverlayPlacementPoints, type OverlayPoints, type OverlayTris } from "../render-engine.ts";
+import { hexToLinear, type Mark, type OverlayCtx, type OverlayItem, type OverlayLines, type OverlayMarker, type OverlayPlacementEdges, type OverlayPlacementPoints, type OverlayPoints, type OverlayTris } from "../render-engine.ts";
 import type { UxAnswer, UxLook, UxPrimitive } from "./answer.ts";
 import type { UxFacePart, UxItem, UxLinePart, UxScreenPath, UxSolidPart, UxTone, UxWord } from "./words.ts";
 
 const srgb = (hex: number): [number, number, number] => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
-const depth = (a: UxAnswer): "visible" | "through" => (a.occluded === "hide" ? "visible" : "through");
+const depth = (a: UxAnswer): "visible" | "through" => (a.occluded === "same" ? "through" : "visible");   // faint：被挡住的那一段另说（occludedAlpha）
 /** 答案里引擎的每种辅助几何都认的几格：涂多浓、叠放次序、排在后处理之后、原分辨率（缺省的不写）。 */
 const common = (a: UxAnswer): { alpha?: number; layer?: number; stage?: 1; resolution?: "native" } => ({ ...(a.alpha !== undefined ? { alpha: a.alpha } : {}), ...(a.layer !== undefined ? { layer: a.layer } : {}), ...(a.stage === "after_post" ? { stage: 1 as const } : {}), ...(a.resolution === "native" ? { resolution: "native" as const } : {}) });
 const GEOM = { cone: "cone", box: "box", half_sphere: "sphereHalf", plane: "plane", ball: "sphere" } as const;
@@ -84,9 +84,11 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
           out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_px!, shape: "round", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints);
           break;
         }
-        const a = ask(it.word, "line", undefined, it.tone);
-        if (it.rows || a.shape !== "solid" || a.occluded !== "hide") throw new Error(`一份摆放上的边「${it.word}」：某几行、虚线、被挡住照画，渲染引擎还不会画（接口工单第 5、8 刀）`);
-        out.push({ kind: "placement_edges", id: it.id, placement: it.placement, edges: it.element === "smooth_edges" ? "smooth" : "all", color: a.color, widthPx: a.size_px ?? "edge", depth: "visible", ...common(a), ...(a.replaces_look_lines ? { insteadOfContentLines: true } : {}) } as OverlayPlacementEdges);
+        const face = it.element === "faces", a = ask(it.word, face ? "face" : "line", undefined, it.tone);
+        if (face && a.shape === "fill") break;   // 涂的面还经引擎的标记槽（engineMarks；第 6 刀改成从这里走）
+        if (face && !it.rows) throw new Error(`一份摆放上的面「${it.word}」要点名哪几行`);
+        if (a.shape !== (face ? "outline" : "solid") || a.occluded === "same") throw new Error(`一份摆放上的边「${it.word}」：虚线、被挡住照画，渲染引擎还不会画（接口工单第 8 刀）`);
+        out.push({ kind: "placement_edges", id: it.id, placement: it.placement, edges: it.element === "smooth_edges" ? "smooth" : "all", ...(it.rows ? (face ? { aroundFaces: it.rows } : { rows: it.rows }) : {}), color: a.color, widthPx: a.size_px ?? "edge", depth: "visible", ...common(a), ...(a.occluded === "faint" ? { occludedAlpha: a.occluded_alpha! } : {}), ...(a.replaces_look_lines ? { insteadOfContentLines: true } : {}) } as OverlayPlacementEdges);
         break;
       }
     }
@@ -95,17 +97,20 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
 }
 
 // ---------------- 还经引擎的标记槽画的词 ----------------
-/** 派生数据「选中的标记」里还交给渲染引擎的标记槽的那几条（面、边；点的那几条走 translateUx）。同一份只筛一次：引擎按同一个对象认「没换」。 */
-let marksOf: { readonly from: readonly { readonly domain: string }[]; readonly out: readonly Mark[] } | null = null;
-export function engineMarks(marks: readonly { readonly pool: string; readonly id: number; readonly domain: string; readonly rows?: readonly number[]; readonly material: string }[]): readonly Mark[] {
-  if (marksOf?.from !== marks) marksOf = { from: marks, out: marks.filter((m) => m.domain !== "point") as readonly Mark[] };
-  return marksOf.out;
-}
-/** 选中的那一套（引擎的 setAccent）：面、边的标记槽各用什么颜色（点那两格引擎的标记槽不用了，MarkColors 的形状第 5 刀和这个口一起拿掉）。引擎自己不再合成：交给它的画风用 engineLook 包过（./facts.ts）。 */
-export function engineAccent(ux: UxLook): MarkAccent {
-  const c = (word: UxWord, primitive: UxPrimitive): number => ux.answer({ word, primitive }).color;
-  return {
-    marks: { faceSelected: c("selected", "face"), faceActive: c("active", "face"), faceHover: c("hover", "face"), edgeSelected: c("selected", "line"), edgeActive: c("active", "line"), pointSelected: c("selected", "point"), pointActive: c("active", "point") },
-    scrub: c("scrub", "line"), warn: c("warn", "line"),
-  };
+/** 派生数据「选中的标记」→ 渲染引擎的标记：外面变淡原样；选中的面 = 画风答涂的才交，颜色从函数取（答一圈边的、选中的边和点走 translateUx）。
+ *  同一份标记、同一个函数只翻一次。 */
+const FACE_WORDS: Readonly<Record<string, UxWord>> = { faceSelected: "selected", faceActive: "active", faceHover: "hover" };
+let marksOf: { readonly from: readonly unknown[]; readonly ux: UxLook; readonly out: readonly Mark[] } | null = null;
+export function engineMarks(marks: readonly { readonly pool: string; readonly id: number; readonly domain: string; readonly rows?: readonly number[]; readonly material: string }[], ux: UxLook): readonly Mark[] {
+  if (marksOf?.from === marks && marksOf.ux === ux) return marksOf.out;
+  const out: Mark[] = [];
+  for (const { pool, id, domain, rows, material } of marks) {
+    if ((domain === "face" || domain === "edge") && (material === "faceDim" || material === "edgeDim")) { out.push({ pool, id, domain, material }); continue; }
+    const word = domain === "face" ? FACE_WORDS[material] : undefined;
+    if (!word) continue;
+    const a = ux.answer({ word, primitive: "face" });
+    if (a.shape === "fill") out.push({ pool, id, domain: "face", ...(rows ? { rows } : {}), material: material as "faceSelected" | "faceActive" | "faceHover", color: a.color });
+  }
+  marksOf = { from: marks, ux, out };
+  return out;
 }

@@ -54,7 +54,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const one = compileLook(leaf("one-bit")).recipe;
     eq(JSON.stringify(one.post.quantize), JSON.stringify({ levels: 2, dark: 0x111111, light: 0xf4f1e8, dither: false, bits: null, curve: 1 }), "1-bit 线稿：两色、不抖动");
     eq(compileLook(leaf("one-bit-dither")).recipe.post.quantize!.dither, true, "抖动版只差抖动");
-    eq(one.light.gridColor, 0x111111); eq(one.light.gridStipple, true); eq(one.ownMarks, true);
+    eq(one.light.gridColor, 0x111111); eq(one.light.gridStipple, true);
     eq(one.material.flat!.steps, 1, "两阶 = 色阶数 − 1");
     const tron = compileLook(leaf("crt-tron")).recipe;
     eq(tron.light.gridColor, 0x207380, "Tron 的网格 = 线色 × 0.5（以前表里写死的 #207380）");

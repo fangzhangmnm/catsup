@@ -6,8 +6,9 @@
 //   ③ 画风的值长什么样，src/look/ux/ 里只有 facts.ts 读；答案（answer.ts）不认识渲染引擎收的样子，翻译（to-engine.ts）里不写颜色值和像素数。
 //   ④ 词表里的每个词函数都答得出来（照 UX 现在会交的图元问一遍，每片画风、每套本机的选中色都不抛）。
 import { describe, it, assert, eq } from "./runner.mjs";
-import { lookFacts, uxLookOf, type UxQuery } from "../src/look/ux/index.ts";
-import { LOOK_TREE, type LookEntry } from "../src/look/tree.ts";
+import { engineMarks, lookFacts, translateUx, uxLookOf, type UxQuery } from "../src/look/ux/index.ts";
+import { editOverlayAux } from "../src/look/edit-overlay.ts";
+import { LOOK_TREE, lookLeaves, type LookEntry } from "../src/look/tree.ts";
 import { resolveLook } from "../src/look/stored.ts";
 import { ACCENTS } from "../src/look/choices.ts";
 const fs = (await import("node:fs" as string)) as { existsSync(u: URL): boolean; readFileSync(u: URL, e: string): string };
@@ -70,6 +71,28 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     assert(!/\b(editOverlay|editLineLook|softEdgeLook|pointLook|PointSlot|PointLook|SoftEdgeLook|EditLineLook)\b/.test(contract + engine), "引擎的契约 / render3.ts 里又出现了编辑线、软边淡线、点的样子的口");
     assert(!/\b0x[0-9a-fA-F]{6}\b(?<!0xffffff)/.test(drawer), "placement-overlay.ts 里出现了颜色值：样子由交的人给");
     assert(/it\.kind === "placement_edges"/.test(code(read("src/minccino/providers/three/render3.ts"))), "render3.ts 没有把照一份摆放画的项交给 placement-overlay.ts");
+  });
+  it("渲染引擎没有选中色的口，也没有选中的边的标记槽（接口工单第 5 刀）：选中的边只从 overlay 进，面的颜色跟着标记来", () => {
+    const contract = code(read("src/minccino/contract/render-provider.ts")), engine = code(read("src/minccino/providers/three/render3.ts")), overlay = code(read("src/minccino/overlay/index.ts")), recipe = code(read("src/minccino/recipe/index.ts"));
+    assert(!/\b([sg]etAccent|MarkAccent|MarkColors|LineSlot|ownMarks|facesAsEdges|edge(Selected|Active|Hot|Warn)|point(Selected|Active))\b/.test(contract + engine + overlay + recipe), "引擎里又出现了选中色的口 / 选中的边、点的槽");
+  });
+  it("选中的边、X 光：某几行的边照函数答的画；X 光开着时线的词被挡住的那一段淡淡地画，别的词不变；选中的面照画风答成涂的或者一圈边", () => {
+    const at = { pool: "g", id: 3 }, marks = [
+      { ...at, domain: "face", rows: [4], material: "faceSelected" }, { ...at, domain: "edge", rows: [1, 2], material: "edgeSelected" }, { ...at, domain: "edge", rows: [7], material: "edgeActive" },
+      { pool: "h", id: 5, domain: "face", material: "faceDim" }, { pool: "h", id: 5, domain: "edge", material: "edgeDim" }] as const;
+    const leaf = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;
+    for (const [id, ring] of [["sketch", false], ["crt-tron", true]] as const) for (const xray of [false, true]) {
+      const ux = uxLookOf(leaf(id), { selection: null }, { xray }), items = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_edges");
+      const named = items.filter((i) => i.rows || i.aroundFaces).map((i) => [i.rows ?? null, i.aroundFaces ?? null, i.color]);
+      const want = [[[1, 2], null, ux.answer({ word: "selected", primitive: "line" }).color], [[7], null, ux.answer({ word: "active", primitive: "line" }).color]] as unknown[];
+      if (ring) want.unshift([null, [4], ux.answer({ word: "selected", primitive: "line" }).color]);
+      eq(JSON.stringify(named), JSON.stringify(want), `${id}：选中的边、一圈边`);
+      eq(items.every((i) => (i.occludedAlpha !== undefined) === xray), true, `${id}：被挡住的那一段跟 X 光走`);
+      eq(ux.answer({ word: "preselect", primitive: "line" }).occluded, "hide", "预选不跟 X 光"); eq(ux.answer({ word: "gizmo", primitive: "line", part: "shaft", which: "x" }).occluded, "same", "把手不跟 X 光");
+      const m = engineMarks(marks, ux);
+      eq(m.map((x) => x.material).join(","), ring ? "faceDim,edgeDim" : "faceSelected,faceDim,edgeDim", `${id}：交给引擎的标记`);
+      if (!ring) eq("color" in m[0]! && m[0].color, ux.answer({ word: "selected", primitive: "face" }).color, "面的标记带着函数答的颜色");
+    }
   });
   it("UX 现在会交的每一种问法，每片画风、每套本机的选中色下函数都答得出来", () => {
     const tones = (whiches: readonly string[]): Partial<UxQuery>[] => whiches.flatMap((which) => [{ which }, { which, state: "hot" }] as Partial<UxQuery>[]);

@@ -8,6 +8,7 @@
 // · 原来对 LineBasicMaterial 的读写照旧：.color 落到 diffuse、.opacity 落到 opacity（标记换色、像素描边那遍的墨线记号、Tron 每帧换色）。
 // · 露不露由片元判（line-visibility.ts），线画在真的深度上。2026-10-30 到 12-15 之间线会沿视线往镜头挪（盖过线像素和面像素深度对不上的那半格），低分辨率下后面的线会透出来，拆了。
 import * as THREE from "three";
+import { LINE_FLAG } from "../../contract/scene-source.ts";
 import type { Recipe } from "../../recipe/index.ts";
 import { lineVisibilityFragment, useAxisVisibility, useLineVisibility } from "./line-visibility.ts";
 
@@ -48,6 +49,8 @@ void main() {
 }
 `;
 
+/** 线的 flag（几何交的按位打包，LINE_FLAG）→ 两条画线的 shader 读的那一种：面数，平滑的线再加 10（profile-line-shader.ts、contour-line-material.ts）。只在这里换。 */
+export const gpuLineFlag = (f: number): number => (f & LINE_FLAG.FACES) + (f & LINE_FLAG.SMOOTH ? 10 : 0);
 /** 画哪些边 → 两份线着色器的 uEdges（profile-edges.ts lineKind 的 edges 是它的 TS 镜像；绘制工单第 53 刀）。 */
 export const LINE_EDGES_GPU: Readonly<Record<Recipe["material"]["lineEdges"], number>> = { silhouette_structure: 0, silhouette: 1, wireframe: 2 };
 /** edges = 画哪些边的 uniform（{ value: 0 | 1 | 2 }）；几份材质共用一个对象 = 一处改、都跟着。不给 = 自己一份 0（轮廓 + 结构线）。 */

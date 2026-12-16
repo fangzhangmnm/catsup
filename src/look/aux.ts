@@ -249,8 +249,9 @@ function layoutScreenPath(it: AuxScreenPath, ctx: OverlayCtx, look: ScreenLook, 
 }
 
 /** 编辑器的语义项 → 小栗鼠的辅助几何项（照 ctx.look 这个画风推覆盖；字按 ctx 的量尺排）。键带上画风的缓存键：换画风 = 颜色可能变了，后端重建。 */
+const statusOf = (look: Look): { selected: number; scrub: number; warn: number } => { const n = (c: string): number => parseInt(c.slice(1), 16), m = look.marks; return { selected: n(m.edge_selected), scrub: n(m.warn), warn: n(m.warn) }; };   // 2026-12-16：引擎的 ctx.status 没了（接口工单第 5 刀）；这个文件只剩老程序用
 export function translateAux(items: readonly AuxItem[], ctx: OverlayCtx): OverlayItem[] {
-  const style = ctx.lookKey, S = lookAux(ctx.look), st = ctx.status;
+  const style = ctx.lookKey, S = lookAux(ctx.look), st = statusOf(ctx.look);
   const col = (c: AuxColor): number => (c === "selected" ? st.selected : c === "scrub" ? st.scrub : c === "warn" ? st.warn : auxColor(ctx.look, c));   // 状态色 = 引擎那一份（面 / 边的标记材质同一组）
   const bk = `|${st.selected.toString(16)}.${st.scrub.toString(16)}.${st.warn.toString(16)}`;   // 状态色变了（换设置 / 换画风）：每顶点色烘在几何里的要换几何
   const out: OverlayItem[] = [];
