@@ -223,7 +223,7 @@ const FACE_VERT = /* glsl */`
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
-  varying vec3 vUv;
+  centroid varying vec3 vUv;   // centroid：为什么见 face-base.ts
   void main() {
     vUv = aUv;
     vColor = aColor; vColorB = aColorB;
@@ -237,14 +237,14 @@ const FACE_FRAG = /* glsl */`
   varying vec3 vColor;
   varying vec3 vColorB;
   varying vec3 vNormal;
-  varying vec3 vUv;
+  centroid varying vec3 vUv;
   ${FACE_BASE_GLSL}
   void main() {
     // 两个表面（DT8）：三角绕 +n 逆时针 → 正面朝着看 = 看到 +n 那侧（aColor），背面 = −n 那侧（aColorB）；负值 = 那侧归贴图网格画，这里不画
     vec3 c = gl_FrontFacing ? vColor : vColorB;
     if (c.r < 0.0) discard;
     if (faceHole(vUv)) discard;   // 画上的洞（face-base.ts；绘制工单第 61 刀）
-    c = faceBase(c, vUv);   // 画盖在底色上（不乘底色）
+    c = faceBase(c, vUv);   // 有画的地方 = 画的颜色（不乘底色）
     #ifdef SEL
     c = faceMarked(c, uMark);   // 标记（选中 / 悬停）：画风的 marks.faces（fill = 换成状态色、tint = 往状态色拉一半）
     #endif

@@ -48,7 +48,7 @@ const FACE_VS = /* glsl */`
   in vec3 aColorB;
   out vec3 vColorB;
   #endif
-  out vec3 vColor; out vec3 vPosW; out vec3 vNrmW; out vec3 vUv;
+  out vec3 vColor; out vec3 vPosW; out vec3 vNrmW; centroid out vec3 vUv;
   void main() {
     vColor = aColor; vUv = aUv;
     int corner = gl_VertexID % 3; vBary = vec3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);   // 三角形不共用顶点：第几个顶点 = 重心坐标的哪一格
@@ -63,7 +63,7 @@ const FACE_VS = /* glsl */`
   }`;
 const FACE_FS = /* glsl */`
   precision highp float;
-  in vec3 vColor; in vec3 vPosW; in vec3 vNrmW; in vec3 vUv;
+  in vec3 vColor; in vec3 vPosW; in vec3 vNrmW; centroid in vec3 vUv;
   flat in vec3 vEdgeN0, vEdgeN1, vEdgeN2, vEdgeH, vEdgeT; in vec3 vBary;
   #ifndef SINGLE
   in vec3 vColorB;

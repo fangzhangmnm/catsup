@@ -15,7 +15,7 @@ const PAPER_VS = /* glsl */`
   in vec3 aColorB;
   out vec3 vColorB;
   #endif
-  out vec3 vColor; out vec3 vPosV; out vec3 vPosW; out vec3 vUv;
+  out vec3 vColor; out vec3 vPosV; out vec3 vPosW; centroid out vec3 vUv;
   void main() {
     vColor = aColor; vUv = aUv;
     #ifndef SINGLE
@@ -28,7 +28,7 @@ const PAPER_VS = /* glsl */`
 
 const PAPER_FS = /* glsl */`
   precision highp float;
-  in vec3 vColor; in vec3 vPosV; in vec3 vPosW; in vec3 vUv;
+  in vec3 vColor; in vec3 vPosV; in vec3 vPosW; centroid in vec3 vUv;
   uniform vec3 uMark;
   #ifndef SINGLE
   in vec3 vColorB;
