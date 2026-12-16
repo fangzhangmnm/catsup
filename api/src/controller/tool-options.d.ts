@@ -3015,6 +3015,12 @@ export declare const TOOL_OPTIONS: {
 };
 export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
 export type OptionValue = string | number | boolean;
+/** 一块颜色：颜色（"#rrggbb"）、叫什么、旁边写的一个数（占比）。 */
+export interface Swatch {
+    readonly color: string;
+    readonly label: string;
+    readonly value: string;
+}
 /** 这把工具的这个选项存在哪个配置组：共用的 = share 的名字，不然 = 工具自己。表里没有 = null。 */
 export declare function optionGroup(tool: string, key: string): string | null;
 /** 这把工具的这个选项在它那个配置组里的键名（存进文件的名字）：声明里写了 stored = 那一个，不然 = 表里的键。表里没有 = null。 */

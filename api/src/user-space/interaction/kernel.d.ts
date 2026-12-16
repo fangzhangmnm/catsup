@@ -9,6 +9,7 @@ import { type InteractionDoc } from "./actions.ts";
 import { type LastStepEditDoc } from "./last-step-edit.ts";
 import { type DialogDoc } from "./dialog.ts";
 import { type HierarchyDeps } from "./lists/hierarchy.ts";
+import type { ColorNaming } from "./lists/layer-split.ts";
 import { type ObjectWindowDeps } from "./object-window.ts";
 import { type InteractionActionItem, type InteractionUiInterface } from "./ui-interface.ts";
 export interface InteractionKernel {
@@ -143,5 +144,7 @@ export interface InteractionKernelDeps {
     readonly menus?: OpenMenusPort;
     /** 画风画出来的统计（视图设置显示色阶量化曲线的推荐值）；不给 = 不显示。 */
     readonly lookStats?: LookStatsPort;
+    /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
+    readonly colorNaming?: ColorNaming;
 }
 export declare function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel;

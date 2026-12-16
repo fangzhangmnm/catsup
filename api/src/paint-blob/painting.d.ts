@@ -35,6 +35,17 @@ export interface PaintingBackgroundView {
     readonly color: string | null;
     readonly visible: boolean;
 }
+/** 一个图层里的一种代表色（layerColors()）：texels = 不是空白的 texel 里归它的有几个。 */
+export interface PaintingLayerColor {
+    readonly color: string;
+    readonly texels: number;
+}
+/** layer_split 建出来的一个图层：part = 叫的人给的第几个。 */
+export interface PaintingSplitLayer {
+    readonly part: number;
+    readonly layer: number;
+    readonly texels: number;
+}
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect {
     readonly x: number;
@@ -226,6 +237,13 @@ export declare class Painting implements WorkpieceBlob {
     private _layerRemove;
     private _layerSet;
     private _layerMove;
+    /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读：开着的一笔还没落进图层的不算。
+     *  颜色 = 内核的 k-means（从不是空白的 texel 里取样，同样的像素、同样的 count 每次一样）；texels 是照 layer_split 同一个分法把每个 texel 都数过的，没有 texel 归它的不交。 */
+    layerColors(layer: number, count: number): readonly PaintingLayerColor[];
+    /** 一个图层的每个 texel 归哪一种颜色，一个图块一个图块地分：texels = 每种几个；keep 收有 texel 的那几块。 */
+    private _partition;
+    /** 把一个图层按颜色拆成几个（文件头 layer_split）：先分好，再一个令牌里换图层、写像素。 */
+    private _layerSplit;
     /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。开着的一笔不用先落进图层（背景不是图层的像素）。 */
     private _backgroundSet;
     /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */

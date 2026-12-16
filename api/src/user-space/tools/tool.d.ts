@@ -12,7 +12,7 @@ import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 import type { FaceRange } from "./face-region.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
-import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import type { OptionDef, OptionValue, Swatch } from "../../controller/tool-options.ts";
 import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
 import type { Device, Motion, Phonology } from "../input-abstraction/index.ts";
 export type { Device, Motion } from "../input-abstraction/index.ts";
@@ -467,4 +467,6 @@ export interface LastStepEdit {
     note?(said: readonly {
         readonly code: string;
     }[]): string | null;
+    /** 几格参数下面的一排色块（绘制工单第 64 刀：按颜色拆图层要先看拆出哪几种颜色、各占多少）。只有弹窗画它；每改一次值问一次。不写 = 没有。 */
+    swatches?(values: Readonly<Record<string, OptionValue>>): readonly Swatch[];
 }

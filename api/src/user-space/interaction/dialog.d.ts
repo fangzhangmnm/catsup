@@ -1,5 +1,5 @@
 import type { ApiCall } from "../../systems/api/index.ts";
-import type { OptionValue } from "../../controller/tool-options.ts";
+import type { OptionValue, Swatch } from "../../controller/tool-options.ts";
 import type { LastStepEdit } from "../tools/tool.ts";
 /** 弹窗用到的文档的口（都是文档现成的手势的口）。 */
 export interface DialogDoc {
@@ -21,6 +21,8 @@ export interface DialogNow {
     readonly values: Readonly<Record<string, OptionValue>>;
     /** 照现在这组值做不成时的一句为什么；做得成 = null。 */
     readonly note: string | null;
+    /** 几格下面的一排色块；声明没写 = 空。 */
+    readonly swatches: readonly Swatch[];
 }
 export interface DialogModule {
     /** 现在的样子；没开 = null。 */
