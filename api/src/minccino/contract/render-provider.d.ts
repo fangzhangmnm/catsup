@@ -10,25 +10,6 @@ import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
  * 一帧的输入（消费方 → 后端；6c）：相机 + 视口 + XR 近平面 + 地面网格 + 叠加层（含选中高亮）。
  * **内容不在这里**——走内容那一道（`setSource`，引擎开一本账、每帧取）。编辑器的 ViewState 是编辑器自己的类型，后端只看到这几样。
  */
-/** 面的材质槽（标记用）：风格的材质表给每个槽一种画法（白模 = 换成状态色、写实 = 叠色、Tron = Clu 橙 + 辉光）。 */
-export type FaceSlot = "faceSelected" | "faceActive" | "faceHover";
-/** 改画的段（大刀第三十三刀；第五十三刀起摆放认 id，不认第几个）：哪一份几何的哪一个摆放（id = 位置表 ids 里的那一个）。指着不在的行、不在的摆放 = 当没有。两种：
- *  · 几张面（rows = 面那张表的行号；不给 = 这个摆放上的全部）换一个材质槽、用给的颜色画（color，sRGB）；
- *  · 整个摆放变淡：faceDim = 面，edgeDim = 内容自己的线。
- *  线、点没有选中的标记：选中的边、点 = 交在 overlay 里的 OverlayPlacementEdges / OverlayPlacementPoints。 */
-export type Mark = {
-    readonly pool: PoolId;
-    readonly id: number;
-    readonly domain: "face";
-    readonly rows?: ArrayLike<number>;
-    readonly material: FaceSlot;
-    readonly color: number;
-} | {
-    readonly pool: PoolId;
-    readonly id: number;
-    readonly domain: "face" | "edge";
-    readonly material: "faceDim" | "edgeDim";
-};
 export interface FrameInput {
     readonly camera: CameraSource;
     readonly viewport: ViewportSize;
@@ -40,8 +21,6 @@ export interface FrameInput {
         readonly frame: Frame3;
         readonly ladder: readonly number[];
     } | null;
-    /** 标记（选中 / 悬停的面 / 边换材质槽）；取完账之后才调；不给 = 没有。 */
-    readonly marks?: () => readonly Mark[];
     /** 叠加层内容（消费方算，引擎给量尺）；不给 = 没有。 */
     readonly overlay?: (ctx: OverlayCtx) => readonly OverlayItem[];
     /** 正在编辑的那一层（上岸表第 110 件）：哪一份几何的哪一个摆放，只算这个摆放自己的几何，不算它的孩子。不给 / null = 没有在编辑的。

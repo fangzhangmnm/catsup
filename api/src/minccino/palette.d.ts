@@ -4,8 +4,6 @@ export declare const PALETTE: {
     readonly faceBack: 10135997;
     readonly faceSelected: 9417960;
     readonly faceHover: 11980784;
-    readonly faceDim: 15329769;
-    readonly edgeDim: 12105912;
     readonly edge: 2763306;
     readonly edgeWire: 1118481;
     readonly edgeSelected: 2845872;

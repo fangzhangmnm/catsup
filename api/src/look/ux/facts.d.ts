@@ -18,8 +18,8 @@ export interface LookFacts {
     readonly glow_line: number | null;
     /** 画面只有这几个颜色时的色板（第一个 = 最暗）；不限 = null。 */
     readonly palette: readonly number[] | null;
-    /** 选中的面不涂、亮它那一圈边（Tron：面近黑，涂上去不像它）。 */
-    readonly faces_as_edges: boolean;
+    /** 画面一共只有两种颜色（两阶的屏，或者色板只有两色）：没有中间色。 */
+    readonly two_tone: boolean;
     /** 画风推荐的选中的那一套。 */
     readonly selection: SelectionSet;
 }

@@ -16,11 +16,11 @@ export declare const WARM_ORANGE_MARKS: LookMarks;
 /** NDS 银白的选中色（tentative，同上）：银白的底几乎没有颜色，用那一代掌机系统菜单的亮天蓝。 */
 export declare const BRIGHT_SKY_MARKS: LookMarks;
 /** 选中的两路（user 10-29「纸 线稿是蓝 写实和铜和像素是红」「像素描边蓝色还是配色受不了」）：蓝 = 线稿 / 剪纸（将删红）；红 = 写实 / 铸铜 / 像素描边（将删让成橙）。
- *  选中的面 = 染一层（faces: tint，绘制工单第 34 刀：面上的画还看得见）；两色的（1-bit、卡西欧）照旧涂面：没有中间调。 */
+ *  选中的面怎么画不在这里（接口工单第 6 刀，2026-12-16）：涂多浓、涂还是亮一圈边由画风的函数答（src/look/ux/answer.ts）。 */
 export declare const RED: LookMarks;
 /** 1-bit：选中 = 墨（边和别的边一样、面 = 网点：灰被抖成两色）；视图的「选中色」不换。 */
 export declare const ONEBIT_SELECTION: LookMarks;
-/** Tron：Clu 橙选中、红将删（橙是 Opus 选的，待 user 调）；视图的「选中色」不换；选中的面不涂、亮它的边（faces: edges，2026-12-10 user「边变色同意」）。 */
+/** Tron：Clu 橙选中、红将删（橙是 Opus 选的，待 user 调）；视图的「选中色」不换。 */
 export declare const TRON_SELECTION: LookMarks;
 /** 两色、不抖动（1-bit 线稿、卡西欧）：没有中间调，选中的面涂成墨、悬停不显示；选中的边和别的边一样是墨（2026-12-10 Fable：硬切之后灰会整片落到纸上，网点那一套只有抖动版能用）。视图的「选中色」不换。 */
 export declare const ink2: (ink: string, paper: string) => LookMarks;

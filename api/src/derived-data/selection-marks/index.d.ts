@@ -15,13 +15,13 @@ export interface SelectionInput {
         readonly row: number;
     } | null;
 }
-/** 和引擎的 Mark 同形（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
+/** 选着的几行（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
 export interface SelectionMark {
     readonly pool: string;
     readonly id: number;
     readonly domain: "face" | "edge" | "point";
-    readonly rows?: readonly number[];
-    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" | "faceDim" | "edgeDim";
+    readonly rows: readonly number[];
+    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive";
 }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer {
@@ -32,7 +32,8 @@ export interface SelectionMarksValue {
     readonly boxes: readonly (readonly number[])[];
     readonly marks: readonly SelectionMark[];
     readonly editingLayer: EditingLayer | null;
-    readonly layerBox: readonly number[] | null;
+    readonly layerBox: readonly number[] | null; /** 打开着一个组件时，它外面画着的每一份摆放（不含它自己和它下面的）；在最外面一层 = 空。 */
+    readonly outside: readonly EditingLayer[];
 }
 declare const ONE = "all";
 type Src = {

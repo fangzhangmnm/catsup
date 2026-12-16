@@ -1,5 +1,5 @@
 /** 词：语义，闭集。加一个词 = 这里加一个名字 + 画风的函数里答它，渲染引擎不用改。 */
-export type UxWord = "selected" | "active" | "hover" | "scrub" | "warn" | "edit_edge" | "edit_point" | "soft_edge" | "preselect" | "pick" | "remove" | "gizmo" | "snap" | "lock_axis" | "selection_box" | "layer_box" | "area_select";
+export type UxWord = "selected" | "active" | "hover" | "scrub" | "warn" | "edit_edge" | "edit_point" | "soft_edge" | "outside" | "preselect" | "pick" | "remove" | "gizmo" | "snap" | "lock_axis" | "selection_box" | "layer_box" | "area_select";
 /** 限定：把手和锁轴线 = 哪根轴（single = 只有一种拖法的把手，不分轴；uniform = 等比；view = 视线环；center = 中心）；吸附 = 哪一种。 */
 export type UxWhich = "x" | "y" | "z" | "single" | "uniform" | "view" | "center" | "endpoint" | "on_edge" | "on_face" | "inferred";
 /** 状态：hot = 指着或者拖着的那一个。 */
@@ -85,14 +85,14 @@ export interface UxPlacement {
     readonly pool: string;
     readonly id: number;
 }
-/** 一份摆放上的图元，不带坐标。element = 哪一种图元：edges 边 / smooth_edges 软边（evaluated 之后不是棱的边）/ points 点 / faces 面；
+/** 一份摆放上的图元，不带坐标。element = 哪一种图元：edges 边 / smooth_edges 软边（evaluated 之后不是棱的边）/ points 点 / faces 面 / look_lines 画风自己这一刻画在它上面的那些线；
  *  rows = 那张表的哪几行（不给 = 这个摆放上的全部）。 */
 export interface UxOfPlacement {
     readonly geometry: "placement";
     readonly word: UxWord;
     readonly id: string;
     readonly placement: UxPlacement;
-    readonly element: "edges" | "smooth_edges" | "points" | "faces";
+    readonly element: "edges" | "smooth_edges" | "points" | "faces" | "look_lines";
     readonly rows?: readonly number[];
     readonly tone?: UxTone;
 }

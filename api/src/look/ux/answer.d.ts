@@ -22,7 +22,7 @@ export interface UxAnswer {
     /** 被挡住时：hide 不画 / same 照画 / faint 被挡住的那一段淡淡地画（涂多浓 = occluded_alpha，颜色和粗细跟没挡住的一样）。 */
     readonly occluded: "hide" | "same" | "faint";
     readonly occluded_alpha?: number;
-    /** 叠放次序（大的压在上面）；不写 = 引擎的缺省。 */
+    /** 叠放次序（大的压在上面）；不写 = 引擎的缺省（盖在面上的：垫在网格、坐标轴和线底下）。 */
     readonly layer?: number;
     /** 过不过后处理：content 跟内容（描边、量化、抖动都过）/ after_post 排在后处理之后（还在像素格上）。 */
     readonly stage: "content" | "after_post";
@@ -32,6 +32,8 @@ export interface UxAnswer {
     readonly nudge?: number;
     /** 指着一份摆放的边才有意思：true = 这一样画着的那份摆放上，画风的线不画，由这一样顶替（user 12-14：那一层两样都要画时画编辑线）。不写 = 两样都画，这一样盖在上面。 */
     readonly replaces_look_lines?: boolean;
+    /** 盖在面上的才有意思：画上的洞（透明的地方）盖不盖。true = 洞里也涂（选中的是整张面，user 12-16）；不写 = 只盖画出来的地方。 */
+    readonly covers_holes?: boolean;
 }
 /** 本机的偏好：本机的选中色（整组换掉画风推荐的那一套；scrub、warn = 将删、检查让开到的颜色，不给 = 用画风的警示色）。 */
 export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> {

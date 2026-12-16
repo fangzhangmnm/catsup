@@ -16,8 +16,6 @@ export declare class Renderer3 implements RenderProvider {
     private lineMatPx;
     private faceMat;
     private pixelMat;
-    private edgeDimMat;
-    private pixelDimMat;
     private slotNodes;
     /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
     private source;
@@ -304,26 +302,16 @@ export declare class Renderer3 implements RenderProvider {
      *  编辑线不在这里（接口工单第 4 刀）：它是一项照这份摆放画的辅助几何，自己的节点和材质（placement-overlay.ts）。instead = 这一帧有辅助几何顶替了内容的线的那几份摆放：
      *  它们的线不画，被挡住的那一遍也不画（顶替它的那一项自己说被挡住时画多浓）。 */
     private dress;
-    /** hidden = 被挡住的边画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
-    private syncMarks;
-    /** 面的标记 → 顶点段（每个三角形 3 个顶点）。rows 不给 = 整个摆放。 */
-    private faceSegs;
+    /** 内容的线被挡住的那一遍画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
+    private syncHiddenLines;
     /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
     private readonly residency;
     private wanted;
     /**
-     * 「这是墨线」的记号（v0.17.51）：画风小图那一遍里，1 像素模型边（普通 / 淡出 / 选中悬停那几份）的透明通道写 0——描边那遍靠它认出墨线，清碎屑时不把对角走的墨线当孤点抹掉
+     * 「这是墨线」的记号（v0.17.51）：画风小图那一遍里，1 像素模型边（普通的、照摆放画的那几份）的透明通道写 0——描边那遍靠它认出墨线，清碎屑时不把对角走的墨线当孤点抹掉
      * （screen-pixel.ts OUTLINE_FS）。不透明 + 普通混合时 three 会把透明通道强制写成 1（OPAQUE），所以这一遍切成「不混合 + 不透明度 0」，画完切回：画到画布的东西一个字节不变。
      */
     private inkMark;
-    /** 变淡的线（刀 c）：标准的边 → 淡出那份；别的风格（Tron）的线材质自己不认淡出 = 照旧。 */
-    private dimLine;
-    private static readonly MARK_SLOTS;
-    private applyMarks;
-    private dropMarked;
-    private markMats;
-    /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 标记带着的颜色（变淡 = 调色板的 faceDim）。 */
-    private markMaterial;
     private makeSlotNodes;
     /** XR：key light 钉在 HMD 相机系（右上方一点：同 recipe/compile.ts 的 HEADLIGHT）。 */
     private xrKeyLight;

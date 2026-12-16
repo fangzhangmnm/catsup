@@ -6,7 +6,7 @@ export interface AccentChoice {
     readonly id: string;
     readonly label: string;
     readonly hint?: string;
-    readonly marks: Omit<Marks, "warn" | "keep" | "faces"> | null;
+    readonly marks: Omit<Marks, "warn" | "keep"> | null;
     readonly scrub?: string;
     readonly warn?: string;
 }
