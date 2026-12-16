@@ -43,9 +43,9 @@ export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> {
 export interface UxPreferences {
     readonly selection: DeviceSelection | null;
 }
-/** 视图的开关里函数要知道的：xray = X 光，「被挡住时」那一格的总开关——开着时线的词被挡住的那一段从不画变成淡淡地画。 */
+/** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
 export interface UxSwitches {
-    readonly xray: boolean;
+    readonly reveals_occluded: readonly UxWord[];
 }
 /** 这个画风的函数（一份事实、一份偏好、一组开关一个）。key = 换了其中一样就变的缓存键。 */
 export interface UxLook {

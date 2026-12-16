@@ -30,7 +30,7 @@ export interface Device {
     readonly category?: string;
 }
 /** 模拟屏幕的分类（下拉里的先后；分类不进文件，文件里只存设备的 id）。2026-12-14 照 user 改成四类（「就叫复古啊不是有专业词的」「反正就是单片机那一系的」「移动设备之类的。然后电脑怎么办」）：
- *  复古 = 老游戏机和老电脑（DOS、VGA 并进来）；嵌入式 = 单片机那一系的显示模块，卡西欧、文曲星这类不算正式游戏机的也在这里；移动设备 = 只定比例的手机、平板、手表、掌机；桌面 = 只定比例的显示器。 */
+ *  复古 = 老游戏机和老电脑（DOS、VGA 并进来）；幻想主机 = fantasy console，没有真机的游戏机（2026-12-16 user 要的一栏）；嵌入式 = 单片机那一系的显示模块，卡西欧、文曲星这类不算正式游戏机的也在这里；移动设备 = 只定比例的手机、平板、手表、掌机；桌面 = 只定比例的显示器。 */
 export declare const DEVICE_CATEGORIES: readonly {
     readonly id: string;
     readonly name: string;

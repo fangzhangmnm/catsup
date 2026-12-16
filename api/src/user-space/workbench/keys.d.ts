@@ -55,7 +55,7 @@ export declare const PIXEL_PRESETS: WorkbenchKey<readonly PixelPreset[]>;
  *  窗口四边一圈框照这块屏自己的壳；关着 = 屏幕模板写的固定分辨率。不进画风（换它画风那一格不变成「自定义」）；按编辑器场景各记一份，跟着文件走。 */
 /** 叠加层（Overlays，名字照 Blender 视口右上那颗钮；Unity 叫 Gizmos）（2026-12-14，user：「我建议是显示编辑线和轴之类的先做同一个开关，正交，放渲染里面，这样预览效果方便」
  *  「编辑的线框选区gizmos都可以关，类似Unity和blender的那个开关，名字也取得一样」）：关 = 编辑线、点、选中的标记、把手（gizmo）、吸附的标记、网格和三色轴都不画，只看画风画出来的样子
- *  （画风自己的线照画）；和模式表的 editOverlay 是「并且」的关系。按编辑器场景各记一份，跟着文件走。 */
+ *  （画风自己的线照画）；= 只看成品的那一颗。它和模式、X 光各管哪几族 = src/user-space/interaction/edit-aids.ts 的表。按编辑器场景各记一份，跟着文件走。 */
 export declare const SHOW_OVERLAYS: WorkbenchKey<boolean>;
 export declare const SCREEN_FILL: WorkbenchKey<boolean>;
 /** 色阶量化曲线（2026-12-15 从画风里搬出来，屏幕和画风工单第 56 件；user 12-15「色阶量化曲线 我说了这个不进画风，是和内容有关的调整」）：
