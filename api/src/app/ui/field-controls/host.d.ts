@@ -7,7 +7,8 @@ export interface HostField {
     readonly def: FieldDef;
     readonly value: OptionValue;
     readonly once?: boolean;
-    readonly readOnly?: boolean;
+    readonly readOnly?: boolean; /** 这一刻用不上的原因：灰着、占着位置、点不动。 */
+    readonly disabled?: string;
 }
 export interface FieldHostDeps {
     /** 一格用哪一块预制块（预制块表的 controlFor）。 */
