@@ -6,6 +6,8 @@
 //   · 一行 = 样式表的 --row-h，行和行之间不另加空（和层级的行一样）；标签一列、控件一列，列宽照这一节最长的标签；控件框 = --field-h。样式 = styles.css「窗格」那一段。
 //   · 开关 = 勾选框一行；排成一排的节（inline）里 = 一颗亮 / 灭的钮。只露图标的下拉自己不带标签，这里补。
 //   · 一节的标题行有三种：能折的（fold，折没折归交互那一侧）、块（blocks：照 Unity 的 Inspector，折没折这里记着）、一行小标题。
+//   · 比一行高的一格（曲线、色带；绘制工单第 76 刀）= 占满标签和控件两列，高度照它自己。
+//   · 重画之后键盘还在原来那一格的控件上（滑条、曲线、色带用方向键挪：每挪一下都会重画）。
 //   · 有一格正在打字、滑条正在拖 = 先不重画（重画会把框换掉），记在 waiting；宿主每一帧 sync 时看到它就再 set 一次。
 // 往几扇窗里加一种画法 = 在这里加，InteractionSection 加一格；不在某一扇窗的适配器里加。
 import { VIEW_SETTINGS_FOLD, type InteractionActionItem, type InteractionField, type InteractionPicker, type InteractionPickerNode, type InteractionSection } from "../interaction/ui-interface.ts";
@@ -13,6 +15,7 @@ import { createTreeSelectField, fieldControl, fieldEditing, type TreeSelectItem 
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { pointColorPanel } from "./color-panel.ts";
+import { stopColorKey } from "../../controller/curve-ramp-values.ts";
 
 /** 点一项、改一格交给谁。 */
 export interface SectionHost { act(id: string): void; set(group: string, key: string, value: string | number | boolean): void }
@@ -36,7 +39,7 @@ function checkbox(f: InteractionField, host: SectionHost): HTMLButtonElement {
   b.addEventListener("click", (e) => { e.stopPropagation(); host.set(f.group, f.key, !on); });
   return b;
 }
-const control = (f: InteractionField, host: SectionHost, zero: boolean): HTMLElement => fieldControl(f.def, f.value, (v) => host.set(f.group, f.key, v), { zero, pickColor: () => pointColorPanel(host, f) });
+const control = (f: InteractionField, host: SectionHost, zero: boolean): HTMLElement => fieldControl(f.def, f.value, (v) => host.set(f.group, f.key, v), { zero, pickColor: () => pointColorPanel(host, f.def.kind === "ramp" ? { group: f.group, key: stopColorKey(f.key) } : f) });
 /** 一格字段 = 一行：标签 | 控件。 */
 function fieldRow(f: InteractionField, host: SectionHost, zero: boolean): HTMLElement {
   const c = f.def.kind === "bool" ? checkbox(f, host) : control(f, host, zero);
@@ -144,7 +147,14 @@ export function createSectionPane(o: { readonly blocks?: true } = {}): SectionPa
     if (s.items.length) { const r = el("div", "object-items"); r.append(...s.items.map((it) => itemButton(it, host))); sec.append(r); }
     return sec;
   }
-  function draw(): void { if (last) pane.replaceChildren(...(last.lead ? [last.lead] : []), ...last.sections.map((s) => section(s, last!.host))); }
+  /** 收方向键的控件（里面自己带 tabindex 的那一个；一格最多一个）。 */
+  const keyed = (field: string): HTMLElement | null => pane.querySelector(`[data-field="${CSS.escape(field)}"] div[tabindex="0"]`);
+  function draw(): void {
+    if (!last) return;
+    const at = document.activeElement as HTMLElement | null, field = at && pane.contains(at) ? at.closest<HTMLElement>("[data-field]")?.dataset.field : undefined, held = field !== undefined && keyed(field) === at;
+    pane.replaceChildren(...(last.lead ? [last.lead] : []), ...last.sections.map((s) => section(s, last!.host)));
+    if (held) keyed(field!)?.focus({ preventScroll: true });
+  }
   return {
     el: pane,
     set(sections, host, how = {}) {

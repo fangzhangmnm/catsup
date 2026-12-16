@@ -1,14 +1,16 @@
-// src/systems/paint/adjust.ts —— 调一个图层的颜色：paint.hue_saturation、paint.color_balance。
+// src/systems/paint/adjust.ts —— 调一个图层的颜色：paint.hue_saturation、paint.color_balance、paint.curves、paint.gradient_map。
 // created 2026-12-15 by Claude Opus 5.5（绘制工单 ai-docs/20261209-paint-workorder.md 第 63 刀）。
 //
 // 这个文件只做转手：照「定义 + 语义 + 图层」找到那张画，查参数的范围，把 API 的参数名换成画画内核滤镜的键名，
 //   叫 document.asset.edit_blob 的 filter（画的包装）。怎么算 = 画画内核的 backend/filters（和画画软件的调色同一份），这里没有颜色的算式。
 // 参数都是几个数，走 edit 的 JSON，不要 buffers（大块的数才走 buffers，绘制工单第 82 刀）。
 // 调的是整个图层：有颜色的 texel 各看自己的旧颜色；空白的和 alpha 不动。每条都是从图层现在的样子调一次，不记「调过多少」。
-// 往这里加一种（曲线、渐变映射 = 第 76 刀）= 加一条命令，内核滤镜的 id 放进画的包装的 TEXEL_FILTERS。
+// 第 76 刀（2026-12-15，Claude Opus 5.5）加的：paint.curves、paint.gradient_map。点和色标的先后、范围在这里查，不对 = 不做；不替人排序、不夹。
+// 往这里加一种 = 加一条命令，内核滤镜的 id 放进画的包装的 TEXEL_FILTERS。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { defineCommand, type CommandContext, type CommandMapOf } from "../api/registry.ts";
-import type { Param } from "../api/parameter-schema.ts";
+import type { InferSchema, Param } from "../api/parameter-schema.ts";
+import type { Json } from "../../document-model/undo/index.ts";
 import { imageToPaint, layerOf } from "./layers.ts";
 import { COLOR_SEMANTIC } from "./properties.ts";
 import { call, cancel } from "./reads.ts";
@@ -28,7 +30,7 @@ function inRange(cmd: string, name: string, v: number, most: number): number {
   if (!(v >= -most && v <= most)) cancel(cmd, "amountNotRight", { name, value: v, most }, `${name} is from ${-most} to ${most}`);
   return v;
 }
-function filterLayer(ctx: CommandContext, cmd: string, args: { readonly asset: Guid; readonly semantic?: string; readonly layer: number }, filter: string, params: Readonly<Record<string, number | string>>): { texels: number } {
+function filterLayer(ctx: CommandContext, cmd: string, args: { readonly asset: Guid; readonly semantic?: string; readonly layer: number }, filter: string, params: { readonly [key: string]: Json }): { texels: number } {
   const { image, painting } = imageToPaint(cmd, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC);
   layerOf(cmd, painting, image, args.layer);
   const out = call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "filter", layer: args.layer, filter, params } }) as unknown as { readonly texels: number };
@@ -74,5 +76,70 @@ const COLOR_BALANCE = defineCommand({
   },
 });
 
-export const ADJUST_COMMANDS = Object.freeze([HUE_SATURATION, COLOR_BALANCE] as const);
+/** 切线怎么来（API 的词 → 内核的词）：clamped_auto = 照左右两个点算、不冲过头；auto = 照左右两个点算；free = 用 in_tangent / out_tangent；flat = 平；linear = 直直连到那一边的点；constant = 到下一个点之前不变。 */
+const TANGENT_MODES: Readonly<Record<string, string>> = { clamped_auto: "clampedAuto", auto: "auto", free: "free", flat: "flat", linear: "linear", constant: "constant" };
+const MIN_WEIGHT = 0.05;
+const N = { kind: "number" } as const;
+const CURVE = { kind: "list", of: { kind: "record", fields: {
+  t: { schema: N, doc: "The old value, 0 to 1." }, v: { schema: N, doc: "The new value, 0 to 1." },
+  in_mode: { schema: { kind: "string" }, optional: true, doc: `The tangent on the side of the key before: ${Object.keys(TANGENT_MODES).join(", ")}. Default: clamped_auto.` },
+  out_mode: { schema: { kind: "string" }, optional: true, doc: "The tangent on the side of the key after. Default: clamped_auto." },
+  in_tangent: { schema: N, optional: true, doc: "The slope dv/dt for in_mode free. Default: 0." }, out_tangent: { schema: N, optional: true, doc: "The slope dv/dt for out_mode free. Default: 0." },
+  in_weight: { schema: N, optional: true, doc: `How far the handle reaches, as a part of the way to the key before, ${MIN_WEIGHT} to 1. Left out = not weighted.` }, out_weight: { schema: N, optional: true, doc: "The same toward the key after." },
+} } } as const;
+const curve = (what: string) => ({ schema: CURVE, optional: true, doc: `${what}: keys in order of t. Default: no change.` }) as const satisfies Param;
+
+/** 内核的曲线。t 没有照先后排、有两个一样，数不在范围里 = 这条命令不做。 */
+function kernelCurve(cmd: string, name: string, keys: InferSchema<typeof CURVE>): Json {
+  const bad = (i: number, why: string): never => cancel(cmd, "curveNotRight", { name, key: i }, `${name}, key ${i}: ${why}`);
+  const mode = (i: number, m: string | undefined): string => { const k = m ?? "clamped_auto"; return Object.prototype.hasOwnProperty.call(TANGENT_MODES, k) ? TANGENT_MODES[k]! : bad(i, `a mode is ${Object.keys(TANGENT_MODES).join(", ")}`); };
+  const unit = (v: number): boolean => v >= 0 && v <= 1;
+  return { preWrap: "clamp", postWrap: "clamp", keys: keys.map((k, i) => {
+    if (!unit(k.t) || !unit(k.v)) bad(i, "t and v are from 0 to 1");
+    if (i > 0 && !(k.t > keys[i - 1]!.t)) bad(i, "t is larger than in the key before");
+    for (const w of [k.in_weight, k.out_weight]) if (w !== undefined && !(w >= MIN_WEIGHT && w <= 1)) bad(i, `a weight is from ${MIN_WEIGHT} to 1`);
+    return { t: k.t, v: k.v, inMode: mode(i, k.in_mode), outMode: mode(i, k.out_mode), inTan: k.in_tangent ?? 0, outTan: k.out_tangent ?? 0, broken: true,
+      ...(k.in_weight !== undefined ? { inWeight: k.in_weight } : {}), ...(k.out_weight !== undefined ? { outWeight: k.out_weight } : {}) };
+  }) };
+}
+
+const CURVES = defineCommand({
+  name: "paint.curves",
+  doc: `Maps the old channel values of one layer of the image of one entry of image_mapping to new ones through curves: first rgb on all three channels, then red, green and blue each on its own. ${SAME.replace("or a number is out of range", "or a curve is not right")}`,
+  params: { asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER, rgb: curve("All three channels"), red: curve("Red"), green: curve("Green"), blue: curve("Blue") },
+  run(ctx, args) {
+    const C = "paint.curves", params: { [key: string]: Json } = {};
+    for (const [name, key] of [["rgb", "comp"], ["red", "r"], ["green", "g"], ["blue", "b"]] as const) { const v = args[name]; if (v !== undefined) params[key] = kernelCurve(C, name, v); }
+    return filterLayer(ctx, C, args, "curves", params);
+  },
+});
+
+/** 两个色标之间怎么过渡、在哪个色彩空间里过渡（和内核同一套词）。 */
+export const RAMP_INTERPOLATIONS = ["linear", "constant", "ease"] as const, RAMP_COLOR_SPACES = ["srgb", "oklab"] as const;
+const GRADIENT_MAP = defineCommand({
+  name: "paint.gradient_map",
+  doc: `Replaces every color of one layer of the image of one entry of image_mapping by the color of a ramp at its brightness (Rec. 709 luma, 0 to 1). ${SAME.replace("or a number is out of range", "or the ramp is not right")}`,
+  params: {
+    asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER,
+    stops: { schema: { kind: "list", of: { kind: "record", fields: {
+      t: { schema: N, doc: "The brightness, 0 to 1." }, color: { schema: { kind: "tuple", of: [N, N, N] }, doc: "sRGB, each from 0 to 1." },
+    } } }, doc: "The color stops, in order of t (two may be at the same t). Before the first and after the last the color stays." },
+    interpolation: { schema: { kind: "string" }, optional: true, doc: "Between two stops: linear, constant (the color of the stop before) or ease. Default: linear." },
+    color_space: { schema: { kind: "string" }, optional: true, doc: "Where colors are mixed: srgb or oklab. Default: srgb." },
+  },
+  run(ctx, args) {
+    const C = "paint.gradient_map", interp = args.interpolation ?? "linear", space = args.color_space ?? "srgb", unit = (v: number): boolean => v >= 0 && v <= 1;
+    const bad = (why: string): never => cancel(C, "rampNotRight", {}, why);
+    if (!(RAMP_INTERPOLATIONS as readonly string[]).includes(interp)) bad(`interpolation is ${RAMP_INTERPOLATIONS.join(", ")}`);
+    if (!(RAMP_COLOR_SPACES as readonly string[]).includes(space)) bad(`color_space is ${RAMP_COLOR_SPACES.join(", ")}`);
+    const stops = args.stops.map((s, i) => {
+      if (!unit(s.t) || !s.color.every(unit)) bad(`stop ${i}: t and the three numbers of color are from 0 to 1`);
+      if (i > 0 && s.t < args.stops[i - 1]!.t) bad(`stop ${i}: t is not smaller than in the stop before`);
+      return { t: s.t, rgba: [...s.color.map((c) => Math.round(c * 255)), 255] };
+    });
+    return filterLayer(ctx, C, args, "gradientMap", { ramp: { stops, interp, space } });
+  },
+});
+
+export const ADJUST_COMMANDS = Object.freeze([HUE_SATURATION, COLOR_BALANCE, CURVES, GRADIENT_MAP] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof ADJUST_COMMANDS> {} }

@@ -57,7 +57,8 @@
 //         第一期不露：混合模式、剪贴蒙版、锁透明、图层组（内核都有；老的 ORA 里带着的照原样合成、原样存）。
 //         { op: "filter", layer, filter, params } —— 调一个图层的颜色（绘制工单第 63 刀，2026-12-15 Claude Opus 5.5；算法 = 画画内核的 backend/filters，和画画软件的调色同一份）：
 //             filter = 内核滤镜的 id，只收 TEXEL_FILTERS 里的（一个 texel 的新值只看它自己的旧值，所以能一个图块一个图块地算，手上不拿整张画布）；
-//             params = 那个滤镜自己的参数（内核的键名），没写的 = 内核的缺省（不变）；多出来的键、类型不对 = 抛。参数只有几个数，所以不要 buffers。
+//             params = 那个滤镜自己的参数（内核的键名），没写的 = 内核的缺省；多出来的键、类型不对 = 抛。参数只有几个数、几个点，所以不要 buffers。
+//             曲线、色带这两种参数是一个对象（第 76 刀），里面的样子由绘制系统的命令查：内核碰到读不懂的会当成不变，这里不重查一遍。
 //             空白的 texel（alpha 0）一个字节不动；alpha 都不动。开着的一笔先落进图层（要读这一层的像素）。交回 { texels: 变了的 texel 有几个 }；一个都没变 = 什么也没记。
 //             留下来的东西 = 变了的图块的旧样子（最多这一层有的图块，不比画布大）。
 //         { op: "layer_split", layer, parts: [{ color: "#rrggbb", name }, …] } —— 把一个图层按颜色拆成几个（绘制工单第 64 刀，2026-12-15 Claude Opus 5.5）：
@@ -192,7 +193,7 @@ function buffersOf<T extends { readonly [name: string]: BufferKind }>(what: stri
 const NO_BUFFERS: Buffers = Object.freeze({});
 /** 改法 filter 收的内核滤镜：都是一个 texel 的新值只看它自己的旧值（一个图块一个图块地算，结果和整张一起算一样）。
  *  往这里加一种之前先看它的 bake 是不是这样：马赛克、网点的格子是照整块区域的左上角排的，不能按图块算，不许直接加。 */
-const TEXEL_FILTERS: ReadonlySet<string> = new Set(["hsb", "colorBalance"]);
+const TEXEL_FILTERS: ReadonlySet<string> = new Set(["hsb", "colorBalance", "curves", "gradientMap"]);
 const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= PAINTING_MAX_SIDE;
 const unionRect = (a: PaintingRect, b: PaintingRect): PaintingRect => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 
@@ -790,7 +791,7 @@ export class Painting implements WorkpieceBlob {
     const id = this._layerIn("filter", e), kernel = getFilterKernel(e.filter), defaults = kernel.defaults();
     for (const [k, v] of Object.entries(e.params)) {
       if (!Object.prototype.hasOwnProperty.call(defaults, k)) throw new Error(`painting: filter ${e.filter} has no parameter ${JSON.stringify(k)}`);
-      if (typeof v !== typeof defaults[k] || (typeof v === "number" && !Number.isFinite(v))) throw new Error(`painting: filter ${e.filter}: ${k} is a ${typeof defaults[k]}`);
+      if (typeof v !== typeof defaults[k] || v === null || (typeof v === "number" && !Number.isFinite(v))) throw new Error(`painting: filter ${e.filter}: ${k} is a ${typeof defaults[k]}`);
     }
     const params = { ...defaults, ...e.params };
     this._flushStroke();

@@ -72,6 +72,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
+import { rampKeyOfStopColor, stopColorKey, stopColorOf, withStopColor } from "../../controller/curve-ramp-values.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
 import { openPaintLayersList } from "./lists/paint-layers.ts";
@@ -289,7 +290,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 弹窗开着：别的交互操作项、别的字段、清单都不收，说一句。 */
   const heldByDialog = (): boolean => { const n = dialog.now(); if (!n) return false; refuse(`先确定或者取消「${n.title}」`); return true; };
   /** 弹窗开着时 act 照收的：视图方块的那三样（只写视图）。 */
-  const actsDuringDialog = (id: string): boolean => id.startsWith("view.axis:") || id === "view.toggleProjection" || id === "view.zoomTap";
+  const actsDuringDialog = (id: string): boolean => id === COLOR_WINDOW || id.startsWith("view.axis:") || id === "view.toggleProjection" || id === "view.zoomTap";
 
   // ---------- 钉在三维位置上的页（弹出的东西、跟着选区的小页；UX 表第 74 件）----------
   /** 钉子：世界里的球，加上照这一刻的相机和视口算的屏幕上的样子。相机（工作台的视图）变了、视口大小变了都会重算 display（pull）。 */
@@ -521,6 +522,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (!n) return null;
     const secs: { title: string | null; fields: InteractionField[] }[] = [];
     for (const f of n.fields) {
+      const on = (f.def as OptionDef).shownWhen;   // 只看这扇弹窗里另一格的值（曲线：通道选了哪个，露哪一条；绘制工单第 76 刀）
+      if (on && !on.in.includes(String(n.values[on.key]))) continue;
       const title = (f.def as OptionDef).section ?? null;
       let sec = secs.find((x) => x.title === title);
       if (!sec) secs.push(sec = { title, fields: [] });
@@ -570,6 +573,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (d.lastStepEdit) out.push(...d.lastStepEdit.bar, ...d.lastStepEdit.more);
     sections(d.dialog?.sections); sections(d.object?.sections); sections(d.viewSettings.window?.sections);
     for (const l of Object.values(d.lists)) for (const r of l?.rows ?? []) if (r.drawer) out.push(...r.drawer);   // 大纲窗的行的抽屉里的字段（图层页背景那一行的颜色；绘制工单第 61 刀）
+    for (const f of [...out]) if (f.def.kind === "ramp") { const c = stopColorOf(f.value); if (c !== null) out.push({ group: f.group, key: stopColorKey(f.key), def: { kind: "color", label: "色标颜色", def: c, scope: "session" }, value: c }); }   // 一条色带点着的那个色标的颜色也是一格（写回 = set 的开头）
     return out;
   };
   const compute = (): InteractionDisplay => {
@@ -612,6 +616,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       mode: modeBar.mode(),
       layerPath: layerPathBar.display(),
     };
+    // 弹窗开着：别的字段都改不了，取色面板只在指着弹窗里的一格时开着（绘制工单第 76 刀，色带的色标）；人开没开着它照旧记着
+    if (shown.dialog) { const c = colorPanel.display(() => shownFields(shown).filter((x) => x.group === DIALOG_GROUP), () => []); return { ...shown, colorPanel: c?.field ? c : null }; }
     return { ...shown, colorPanel: colorPanel.display(() => shownFields(shown), () => { const t = shown.toolConfig; return t ? [...t.quick, ...t.bar, ...t.more] : []; }) };   // 取色面板最后算：它指着的是上面这几栏里露着的一格
   };
   let display: InteractionDisplay = Object.freeze(compute());
@@ -660,6 +666,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     set(group, key, value: OptionValue) {
       if (group === DISCLOSURE_GROUP) return;   // 只披露的格：没有可改的东西
       if (!open) throw new Error("InteractionKernel: closed");
+      const rampKey = rampKeyOfStopColor(key);   // 点着的那个色标的颜色：写进那条色带里，再照那一格自己的路走
+      if (rampKey !== null) { pull(); const f = shownFields(display).find((x) => x.group === group && x.key === rampKey && x.def.kind === "ramp"), next = f ? withStopColor(f.value, value) : null; if (next !== null) ui.set(group, rampKey, next); return; }
       if (group === DIALOG_GROUP) { dialog.change(key, value); stale = true; return; }   // 弹窗的参数：回到记号、换参数重跑（不进配置）
       if (group === COLOR_PANEL_GROUP) { const t = key === COLOR_PANEL_TARGET_KEY ? colorTargetOf(value) : null; if (t) { colorPanel.point(t.group, t.key); stale = true; } return; }   // 点了一格颜色的色块：取色面板指着它（视图态，不进配置；弹窗开着时也收）
       if (group !== WINDOW_PLACE_GROUP && heldByDialog()) return;

@@ -8,9 +8,11 @@ import type { FieldDef as ParamFieldDef, OptionValue as ParamValue } from "../..
 import { formatQuantity, nudgeQuantity, parseQuantity, readoutQuantity } from "../../controller/units.ts";
 import { showNotice } from "./notice.ts";
 import { createHSlider, DRAGGING_CLASS } from "./hslider.ts";
+import { curveControl, EDITOR_DRAGGING, rampControl } from "./curve-ramp-field.ts";
+import { stopColorOf } from "../../controller/curve-ramp-values.ts";
 
-/** 这一片里有字段正在打字、滑条正在拖（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
-export const fieldEditing = (root: HTMLElement): boolean => !!root.querySelector(`.strip-input, .strip-text:focus, .hslider.${DRAGGING_CLASS}`);   // 文字框（.strip-text）常驻，有焦点才算正在打字
+/** 这一片里有字段正在打字，滑条、曲线、色带正在拖（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
+export const fieldEditing = (root: HTMLElement): boolean => !!root.querySelector(`.strip-input, .strip-text:focus, .hslider.${DRAGGING_CLASS}, ${EDITOR_DRAGGING}`);   // 文字框（.strip-text）常驻，有焦点才算正在打字
 
 /** 返回一个 `<label class="strip-field">`：标签 + 控件；值变了调 onChange（受控：宿主改完值重画）。
  *  opts.zero = 数值那格在 + 后面多一颗「0」= 一键归零（马后炮用；2026-12-03 user「马后炮除了+-之外还有一个一键归零按钮」）；0 不在这一格的范围里 = 不出。
@@ -23,6 +25,14 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
     b.title = `${def.label}：${String(value)}${opts.pickColor ? "（点一下在取色面板里改）" : ""}`; b.setAttribute("aria-label", `${def.label}：${String(value)}`);
     if (opts.pickColor) { const pick = opts.pickColor; b.addEventListener("click", () => pick()); } else b.disabled = true;
     wrap.append(lab, b);
+    return wrap;
+  }
+  if (def.kind === "curve" || def.kind === "ramp") {   // 曲线、色带（绘制工单第 76 刀）：一块比一行高的编辑器，占满标签和控件两列，自己不带标签（名字给读屏）
+    const wrap = document.createElement("div"); wrap.className = "strip-field strip-field-tall";
+    if (def.kind === "curve") { wrap.append(curveControl(def.label, String(value), onChange, def.accent)); return wrap; }
+    // 点着的那个色标的颜色 = 一格颜色；一个都没点着 = 色块点不动
+    const color = stopColorOf(value);
+    wrap.append(rampControl(def.label, String(value), onChange), fieldControl({ kind: "color", label: "色标颜色", def: "#000000", scope: "session" }, color ?? "transparent", () => {}, color !== null && opts.pickColor ? { pickColor: opts.pickColor } : {}));
     return wrap;
   }
   if (def.kind === "text") {   // 文字（2026-12-07，物件设置窗口的名字）：一个常驻的框；回车 / 点别处 = 定（和原来不一样才交回），Esc = 不改

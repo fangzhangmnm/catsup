@@ -4,7 +4,7 @@
 //   人在色轮上改了颜色 → ui.set(那个字段的 group, key, "#rrggbb")；点窗上的 × → ui.act(COLOR_WINDOW)；
 //   人挪了窗 → ui.set(WINDOW_PLACE_GROUP, …)；窗开的时候照 display.places 摆。窗开没开以 display 为准，这里不另记。
 // 点了一格颜色的色块（各处的字段控件）→ pointColorPanel：取色面板指着那一格。指着谁、那一格不在了怎么办在交互那一侧（src/user-space/interaction/color-panel.ts）。
-// 浮窗整页只有一扇，换一份文档接着用。弹窗开着时和别的浮窗一样先藏起。
+// 浮窗整页只有一扇，换一份文档接着用。弹窗开着时留着（keepDuringDialog）：开不开照旧只看 display.colorPanel——指着弹窗里的一格颜色才有，别的时候交互内核交 null（绘制工单第 76 刀）。
 import { COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, WINDOW_PLACE_GROUP, colorTarget, windowPlaceKey, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
 import { mountColorWheel, type ColorWheelHandle } from "../../app/ui/color-wheel.ts";
@@ -21,7 +21,7 @@ interface Current { pick(hex: string): void; place(): Pos | null; moved(p: Pos):
 let win: { readonly fw: FloatWin; readonly wheel: ColorWheelHandle; readonly none: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
-  const fw = createFloatWin({ id: "color", title: "颜色", bodyClass: "color-panel-body", winClass: "color-panel-win",
+  const fw = createFloatWin({ id: "color", title: "颜色", bodyClass: "color-panel-body", winClass: "color-panel-win", keepDuringDialog: true,
     store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onUserClose: () => win?.onClosed?.() });
   const wheel = mountColorWheel(fw.body, { getColor: () => "#000000", onPick: (hex) => win?.cur?.pick(hex) });
   const none = document.createElement("div"); none.className = "color-panel-none"; none.textContent = "现在没有可以改的颜色"; none.hidden = true;

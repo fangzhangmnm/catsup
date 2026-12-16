@@ -8,7 +8,9 @@ input:not([type]), input[type="text"], input[type="number"], input[type="search"
 /* 界面零件库（vendor/internal-css/workbench-elements.css）里写的系统光标，这里照它的选择器盖掉（这一份比它后加载）。图库页的 gallery.css 这一轮不盖。 */
 .menu-item, .menu-item:disabled, .menu-item.wbe-tree-select-row:disabled, .lasso-tool-btn, .toast button, .select-field, .wbe-tab, .wbe-panel-btn, .wbe-row-mark, .wbe-tree-count { cursor: var(--cur-arrow, default); }
 .wbe-float-knob { cursor: var(--cur-grab, grab); }
-.wbe-float-knob:active, .wbe-tree.is-dragging .wbe-tree-row { cursor: var(--cur-grabbing, grabbing); }
+.wbe-ce-key, .wbe-ce-knob, .wbe-re-stop { cursor: var(--cur-grab, grab); }
+.wbe-ce-gizmo, .wbe-ce-btn { cursor: var(--cur-arrow, pointer); }
+.wbe-curve-editor.is-dragging *, .wbe-ramp-editor.is-dragging *, .wbe-float-knob:active, .wbe-tree.is-dragging .wbe-tree-row { cursor: var(--cur-grabbing, grabbing); }
 .wbe-float-grip { cursor: var(--cur-resize-nwse, nwse-resize); }
 
 /* styles.css —— CatsUp app 壳样式。created 2026-09-06 by Claude Fable 5.1
@@ -927,6 +929,18 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .inspector-row.has-slider .strip-number { gap: 6px; }
 .inspector-row.has-slider .strip-value, .inspector-row.has-slider .strip-input { flex: 0 0 40px; }
 .object-section { display: flex; flex-direction: column; }
+/* 比一行高的一格：曲线、色带编辑器（零件库 0.9.6 的 .wbe-ce-* / .wbe-re-*；绘制工单第 76 刀）。占满两列；里面的行、钮、字照窗里别的行 */
+.inspector-row.strip-field-tall { display: block !important; height: auto; }
+.strip-field-tall .wbe-curve-editor, .strip-field-tall .wbe-ramp-editor { gap: 0; --wbe-ce-strong: var(--muted); }
+.strip-field-tall .wbe-ce-plot { margin: 8px auto 4px; }
+.strip-field-tall .wbe-re-bar-wrap { height: 28px; }
+.strip-field-tall .wbe-ce-row { min-height: var(--row-h); font-size: var(--fs-body); }
+.strip-field-tall .wbe-ce-label { font-size: var(--fs-small); color: var(--muted); }
+.strip-field-tall .wbe-ce-btn { height: var(--field-h); padding: 0 8px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); font-size: var(--fs-body); }
+.strip-field-tall .wbe-ce-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.strip-field-tall .wbe-ce-gizmo { width: var(--row-h); height: var(--row-h); }
+.strip-field-tall .wbe-re-tools .wbe-ce-gizmo { width: var(--field-h); height: var(--field-h); border-radius: var(--field-r); background: var(--field); border-color: var(--edge); }
+.strip-field-tall > .strip-field-color { display: flex; align-items: center; justify-content: space-between; height: var(--row-h); }
 .object-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 0; }
 .object-pane.has-blocks > .object-section > :not(.object-section-title):not(.inspector-add) { margin-left: 20px; }   /* 和标题行的名字对齐 */
 .object-inline > .strip-field { flex: 0 0 auto; white-space: nowrap; }
