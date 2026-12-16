@@ -3,41 +3,46 @@
 //
 // 毛病的根：光栅化出来的线像素离真线有半格多，显卡拿「线上的点」的深度和「像素中心」那一点的面深度比 = 两个不同的点，差「面的坡度 × 半格」，有正有负 → 自己的面挡掉自己的线（断成虚线）。
 // 以前靠偏移盖过去：面按坡度往后推（polygonOffset factor 2）+ 线往镜头拉（至少 2 个像素的量）。两样都按像素算，低分辨率下一格就是一厘米多，加起来超过前后两层的间距 = 后面的线、后面的面透到前面来。
-// 现在：先把面单独画进一张图，每格记深度和深度在屏幕上的梯度（面是平的，深度在屏幕上是仿射的，这两样 = 那张面的整张平面）；画线时片元拿线上的真点（vTrue），
+// 现在：先把面单独画一遍，每格有深度（这一遍自己的深度缓冲）和深度在屏幕上的梯度（面是平的，深度在屏幕上是仿射的，这两样 = 那张面的整张平面）；画线时片元拿线上的真点（vTrue），
 //   算挡在那里的面在**同一点**的深度再比。自己的面在那一点和线一样深 = 不挡；藏在后面的，差多少都挡得住。面的深度是真的，线不拉。
 // 取真点周围最近的四格，有一格说不挡就算露：真点正落在轮廓上时，四格里总有一格是自己的面或者空的。
 // 余量只有两样有出处的误差：单精度（1e-6），和显卡把顶点吸到亚像素格子上（SUBPIXEL_BITS，一般 1/256 像素）带来的「坡度 × 那么多像素」——小红帽全身镜头里不到 0.1 毫米。
 //   不许拿它调「线够不够靠前」：放大到 1e-3 藏着的边就透出来了（2026-12-15 试过）。
 // 线不和深度缓冲比、也不写深度：谁盖谁看画的先后（LINE_ORDER：面、网格、坐标轴之后）。
 // 被挡住的线（X 光）= 同一个判断反过来。
-// 只有这一条路。没有那张图的时候（显卡不给画浮点贴图；VR 还没接，要两只眼睛各画一张）= 当作没有面，线全露，不另走一套偏移。
+// 每格 8 字节：深度贴图（24 位）+ 一个 32 位无符号整数（两个梯度各 16 位小数，packHalf2x16）。两样都是 WebGL2 一定能画的格式，不用问显卡支不支持（浮点贴图能不能画是可选的；v0.23.201 到 204 用过，每格 20 字节）。
+// 只有这一条路。没有那张图的时候（VR 还没接，要两只眼睛各画一张）= 当作没有面，线全露，不另走一套偏移。
 // 2026-12-15 同一天拆掉了以前的偏移（面按坡度后推、线往镜头拉）：新程序没有 VR 入口、iPad 画得了浮点贴图，没有人用（user：「是不是老算法可以摘了？免得误导？」）。
 import * as THREE from "three";
 
 /** 模型的线排在面（0）和像素画风的网格、坐标轴（0.5）之后。 */
 export const LINE_ORDER = 0.6;
-/** 没有面的图（1 × 1，深度最远）：什么都不挡。 */
-const NOTHING = new THREE.DataTexture(new Float32Array([1, 0, 0, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType);
-NOTHING.needsUpdate = true;
+/** 没有面（1 × 1，深度最远、梯度 0）：什么都不挡。 */
+const NO_DEPTH = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); NO_DEPTH.needsUpdate = true;
+const NO_SLOPE = new THREE.DataTexture(new Uint32Array([0]), 1, 1, THREE.RedIntegerFormat, THREE.UnsignedIntType); NO_SLOPE.internalFormat = "R32UI"; NO_SLOPE.needsUpdate = true;
+/** 梯度存之前乘多少：一格深度变 1e-7 到 16 都放得进 16 位小数；精度（千分之一以内）比顶点吸格子那一项细一个量级。 */
+const SLOPE_SCALE = "4096.0";
 /** 几份线材质共用的 uniform。同一时刻只有一个引擎在画，每次画之前由 prepare / off 设好。 */
-const U = { uVisTex: { value: NOTHING as any }, uVisSnap: { value: 2 / 256 } };
+const U = { uVisDepth: { value: NO_DEPTH as any }, uVisSlope: { value: NO_SLOPE as any }, uVisSnap: { value: 2 / 256 } };
 
 const VIS_FRAG = /* glsl */`
-uniform highp sampler2D uVisTex;
+uniform highp sampler2D uVisDepth;    // 面的深度
+uniform highp usampler2D uVisSlope;   // 深度往右、往上一格变多少（packHalf2x16，乘过 SLOPE_SCALE）
 uniform float uVisSnap;     // 显卡把顶点吸到多细的格子上（像素；两头各吸一次 = 乘 2）
 uniform float uVisHidden;   // 1 = 画被挡住的那些（X 光）
 varying highp vec4 vTrue;   // 线上的真点（裁剪空间；粗线 = 中心线上的点）
 void lineVisibility() {
   highp vec3 t = vTrue.xyz / vTrue.w * 0.5 + 0.5;
-  ivec2 size = textureSize(uVisTex, 0);
+  ivec2 size = textureSize(uVisDepth, 0);
   highp vec2 s = t.xy * vec2(size);
   ivec2 c = ivec2(floor(s - 0.5));
   bool seen = false;
   for (int i = 0; i < 4; i++) {
     ivec2 q = clamp(c + ivec2(i & 1, i >> 1), ivec2(0), size - 1);
-    highp vec3 f = texelFetch(uVisTex, q, 0).xyz;   // x = 深度，yz = 往右、往上一格深度变多少；没有面 = 1, 0, 0
-    highp float at = f.x + dot(f.yz, s - (vec2(q) + 0.5));
-    if (f.x >= 1.0 || t.z <= at + 1e-6 + uVisSnap * length(f.yz)) { seen = true; break; }   // 一样深 = 线赢
+    highp float z = texelFetch(uVisDepth, q, 0).r;   // 没有面 = 1
+    highp vec2 g = unpackHalf2x16(texelFetch(uVisSlope, q, 0).r) / ${SLOPE_SCALE};
+    highp float at = z + dot(g, s - (vec2(q) + 0.5));
+    if (z >= 1.0 || t.z <= at + 1e-6 + uVisSnap * length(g)) { seen = true; break; }   // 一样深 = 线赢
   }
   if (seen == (uVisHidden > 0.5)) discard;
 }
@@ -56,33 +61,35 @@ export function lineVisibilityThickVertex(src: string): string {
 }
 /** 一份线材质挂上判断：uniform + 画的时候不和深度缓冲比、不写深度。hidden = 画被挡住的那些。着色器的源由调用的人接（上面两个函数）。 */
 export function useLineVisibility(m: any, hidden = false): any {
-  m.uniforms.uVisTex = U.uVisTex; m.uniforms.uVisSnap = U.uVisSnap; m.uniforms.uVisHidden = { value: hidden ? 1 : 0 };
+  m.uniforms.uVisDepth = U.uVisDepth; m.uniforms.uVisSlope = U.uVisSlope; m.uniforms.uVisSnap = U.uVisSnap; m.uniforms.uVisHidden = { value: hidden ? 1 : 0 };
   m.depthFunc = THREE.AlwaysDepth; m.depthWrite = false;
   return m;
 }
 const PLANE_VS = /* glsl */`void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const PLANE_FS = /* glsl */`void main() { highp float z = gl_FragCoord.z; gl_FragColor = vec4(z, dFdx(z), dFdy(z), 1.0); }`;
+const PLANE_FS = /* glsl */`
+  layout(location = 0) out highp uint oSlope;
+  void main() { highp float z = gl_FragCoord.z; oSlope = packHalf2x16(vec2(dFdx(z), dFdy(z)) * ${SLOPE_SCALE}); }`;
 
 /** 那张图（面的平面）：建、画、放。一个引擎一份。 */
 export class FacePlanes {
   private target: any = null;
-  private readonly material = new THREE.ShaderMaterial({ vertexShader: PLANE_VS, fragmentShader: PLANE_FS, side: THREE.DoubleSide });
-  private ok: boolean | null = null;   // 这块显卡画得了浮点贴图没有；第一次画时问一次
+  private readonly material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: PLANE_VS, fragmentShader: PLANE_FS, side: THREE.DoubleSide });
+  private asked = false;
   /** 画 occluders（模型的面、地面）的平面进 w × h 的图；cam = 这一遍画线用的同一个相机（含视口偏移）。null = 这一遍没有线，不画。 */
   prepare(renderer: any, scene: any, cam: any, w: number, h: number, occluders: ReadonlySet<any> | null): void {
-    if (this.ok === null) { this.ok = renderer.extensions.has("EXT_color_buffer_float"); if (!this.ok) console.warn("line-visibility: this GPU cannot render to float textures; hidden lines are not hidden"); const gl = renderer.getContext(); U.uVisSnap.value = 2 / 2 ** gl.getParameter(gl.SUBPIXEL_BITS); }
-    if (!this.ok || !occluders) { this.off(); return; }
+    if (!this.asked) { this.asked = true; const gl = renderer.getContext(); U.uVisSnap.value = 2 / 2 ** gl.getParameter(gl.SUBPIXEL_BITS); }
+    if (!occluders) { this.off(); return; }
     if (!this.target || this.target.width !== w || this.target.height !== h) {
-      this.target?.dispose();
-      this.target = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true });
+      this.release();
+      this.target = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedIntegerFormat, type: THREE.UnsignedIntType, internalFormat: "R32UI", minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h) });
     }
-    U.uVisTex.value = this.target.texture;
+    U.uVisDepth.value = this.target.depthTexture; U.uVisSlope.value = this.target.texture;
     const before = renderer.getRenderTarget(), bg = scene.background, over = scene.overrideMaterial, mask = cam.layers.mask, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     const hidden: any[] = [];
     scene.traverseVisible((o: any) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && !occluders.has(o)) hidden.push(o); });
     for (const o of hidden) o.visible = false;
     scene.background = null; scene.overrideMaterial = this.material; cam.layers.enableAll();
-    renderer.setClearColor(new THREE.Color().setRGB(1, 0, 0, THREE.LinearSRGBColorSpace), 1);
+    renderer.setClearColor(new THREE.Color(0, 0, 0), 0);   // 没有面的格子看深度 = 1，梯度是多少不读
     try { renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(scene, cam); }
     finally {
       for (const o of hidden) o.visible = true;
@@ -90,7 +97,7 @@ export class FacePlanes {
     }
   }
   /** 这一遍没有那张图 = 当作没有面。 */
-  off(): void { U.uVisTex.value = NOTHING; }
-  bytes(): number { return this.target ? this.target.width * this.target.height * 20 : 0; }
-  release(): void { this.target?.dispose(); this.target = null; this.off(); }
+  off(): void { U.uVisDepth.value = NO_DEPTH; U.uVisSlope.value = NO_SLOPE; }
+  bytes(): number { return this.target ? this.target.width * this.target.height * 8 : 0; }
+  release(): void { this.target?.depthTexture?.dispose(); this.target?.dispose(); this.target = null; this.off(); }
 }
