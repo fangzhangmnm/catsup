@@ -83,11 +83,13 @@ export interface EnumOption extends OptionShown {
   /** icon = 这一档的图标（声明点名 control: icon_select 时画在钮面和弹出的格子上）。 */
   readonly values: readonly { readonly id: string; readonly label: string; readonly hint?: string; readonly icon?: string;
     /** 下拉里的小标题：同一个 group 的几档挨着放、前面一行标题（2026-12-10，视图设置的像素、屏幕）。 */ readonly group?: string;
+    /** 在哪一级一级的分类下面，从第一级起的一串名字（2026-12-16，UI 预制件工单第 7 刀）；不写 = 不在分类里。只有 category_list 照它排：第一级 = 一页，再往下 = 能展开的分类。 */ readonly category?: readonly string[];
     /** 这一档还没做：界面上灰着、选不了，写的是为什么（user 2026-12-03「先露着，灰色，提醒我们这个没做」）；值不合法（coerceOption 不收）。 */ readonly disabled?: string }[];
   readonly def: string;
   readonly scope: OptionScope;
-  /** 点名用哪一块预制块（UI 预制件工单第 1 刀，2026-12-16）。不写 = 下拉；icon_select = 只露图标的下拉（每一档都要有图标，名字进提示；2026-12-02 UX 表第 43 件）。 */
-  readonly control?: { readonly name: "select" | "icon_select" };
+  /** 点名用哪一块预制块（UI 预制件工单第 1 刀，2026-12-16）。不写 = 下拉；icon_select = 只露图标的下拉（每一档都要有图标，名字进提示；2026-12-02 UX 表第 43 件）；
+   *  category_list = 一直铺着的分类列表（几档各写 category），点一项就生效，给要连着试的几选一用。 */
+  readonly control?: { readonly name: "select" | "icon_select" | "category_list" };
   /** 按住修饰键时临时成为哪个值（ctrl / shift / ctrlShift）。 */
   readonly modifiers?: { readonly ctrl?: string; readonly shift?: string; readonly ctrlShift?: string };
 }

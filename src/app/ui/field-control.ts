@@ -4,9 +4,6 @@
 // 用哪一块的先后：容器换的（推子组 = 竖推子、窗里的开关 = 勾选框）→ 声明点名的（control: { name }）→ 这种数据类型默认的那一块。不照声明的样子猜。
 // 加一块预制块 = ./field-controls/ 里一个文件 + 这张表一行；步骤和给做预制块的人的三条建议 = ai-docs/20261215-ui-panel-conventions.md 第四节。
 // 老程序的两处（src/app/context-bar.ts、src/app/vcb.ts）还写着这个文件以前的函数名，它们不进构建、不进类型检查，没有跟着改。
-/** 带分类、能展开收起的下拉（界面零件库 0.9.2 的 select-field；视图设置的「画风」「模拟屏幕」两格用；2026-12-14 user：「因为屏幕和画风解耦所以屏也需要category……做一个深模块」）。
- *  弹层的一生（挂 body、点外面关、Esc、钳视口）归库的 popup-menu：它不在三维的「开着的菜单的名册」（open-menus.ts）里，点画布关弹层的那一下画布照样收到。 */
-export { createSelectField as createTreeSelectField, type SelectItem as TreeSelectItem } from "@internal/workbench-elements";
 import type { FieldDef } from "../../controller/tool-options.ts";
 import type { ControlChoice, ControlOverride, FieldControl } from "./field-controls/contract.ts";
 import { createFieldHost, type FieldHost, type FieldHostDeps } from "./field-controls/host.ts";
@@ -14,6 +11,7 @@ import { stepper } from "./field-controls/stepper.ts";
 import { slider } from "./field-controls/slider.ts";
 import { fader } from "./field-controls/fader.ts";
 import { iconSelect, select } from "./field-controls/select.ts";
+import { categoryList } from "./field-controls/category-list.ts";
 import { checkbox, iconToggle, toggle } from "./field-controls/toggles.ts";
 import { swatch } from "./field-controls/swatch.ts";
 import { text } from "./field-controls/text.ts";
@@ -30,6 +28,7 @@ export const FIELD_CONTROLS: readonly FieldControl[] = [
   fader,        // 数值：竖推子（推子组）
   select,       // 几选一：下拉（默认）
   iconSelect,   // 几选一：只露图标的下拉
+  categoryList, // 几选一：一直铺着的分类列表，顶上一排页签
   toggle,       // 开关：一颗亮 / 灭的钮（默认）
   checkbox,     // 开关：勾选框（窗里）
   iconToggle,   // 开关：图标开关（字段条上带图标的开关）

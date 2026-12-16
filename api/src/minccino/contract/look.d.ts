@@ -171,7 +171,7 @@ export type LookEdgeStyle = {
 } & LookPixelOutline) | ({
     readonly kind: "glow";
 } & LookGlowLine);
-/** 画风的线 = 画哪些边 × 怎么画（2026-12-14 从三个开关 edge_style / outline / glow 收成两格，绘制工单第 51 刀）。编辑线不在这里：它归编辑叠加层（FrameInput.editOverlay）。 */
+/** 画风的线 = 画哪些边 × 怎么画（2026-12-14 从三个开关 edge_style / outline / glow 收成两格，绘制工单第 51 刀）。编辑线不在这里：它是 UX 交的辅助几何（照一份摆放的边画一遍，overlay 的 OverlayPlacementEdges）。 */
 export interface LookLine {
     readonly edges: LookEdges;
     readonly edge_style: LookEdgeStyle;

@@ -393,6 +393,8 @@ export interface InteractionPicker {
   readonly key?: string;
   readonly tree: readonly InteractionPickerNode[];
   readonly current: string | null;
+  /** 选了不关（UI 预制件工单第 7 刀，2026-12-16；user：「点一个，画面就跟着变 要」「但是不是每次都是这样。可以专门配置」）：点一项 = 照常 act，弹层留着；上下键走到哪一项就 act 哪一项。不写 = 选了就关。 */
+  readonly stayOpen?: true;
 }
 /** 一节：小标题（没有 = null）、一个选择器（没有 = 不写）、几格字段、几个钮、一句小字（没有 = null）。物件设置窗口、视图设置两扇窗用的是这一个类型
  *  （绘制工单第 18 刀，2026-12-12：原来的 ObjectSection、ViewSettingsSection 并成这一个）；一节由谁交 = 交互那一侧的来源（物件设置窗口：object-sections/source.ts；视图设置：view-settings.ts），

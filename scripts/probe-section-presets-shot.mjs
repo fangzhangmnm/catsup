@@ -20,6 +20,7 @@ try {
   await page.click(`${WIN} [data-section="look"] .view-settings-picker`); await page.waitForTimeout(200);
   await page.getByText("像素", { exact: true }).last().click(); await page.waitForTimeout(200);   // 弹层第一级是页签
   await page.getByText("1-bit 线稿", { exact: true }).last().click(); await page.waitForTimeout(300);
+  await page.keyboard.press("Escape"); await page.waitForTimeout(200);   // 选了不关（UI 预制件工单第 7 刀）
   console.log("1-bit 标题行：", await heads());
   await winShot("3-onebit.png");
   await fold("display-transform");   // 1-bit 在量化：显示变换里多一格色阶量化曲线

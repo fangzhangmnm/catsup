@@ -638,14 +638,14 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .float-head:has(.float-tabs):not(.has-tabs) { padding: 3px 8px 3px 4px; }
 .float-head .float-title { padding: 5px 0; }
 .popup-menu.wbe-tree-select--tabs { padding-top: 0; }
-.popup-menu.wbe-tree-select--tabs > .wbe-tabs { margin: 0 -4px 4px; padding: 6px 8px 0; gap: 0; align-items: flex-end; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line, #ddd);
+:is(.popup-menu.wbe-tree-select--tabs, .category-list) > .wbe-tabs { margin: 0 -4px 4px; padding: 6px 8px 0; gap: 0; align-items: flex-end; border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line, #ddd);
   background: color-mix(in srgb, var(--panel, #fff) 93%, var(--ink, #000)); }
-:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tab { flex: none; min-height: 0; min-width: auto; gap: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs, .category-list > .wbe-tabs) > .wbe-tab { flex: none; min-height: 0; min-width: auto; gap: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
   background: none; color: var(--muted); font: inherit; font-size: var(--fs-title); padding: 5px 12px 6px; white-space: nowrap; cursor: var(--cur-arrow, pointer); }
-:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tab:hover:not(.on) { color: var(--ink, inherit); }
-:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tab.on { color: var(--ink, inherit); font-weight: 600; background: var(--panel, #fff); border-color: var(--line, #ddd); }
-:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tabs-more { color: var(--muted); font-size: 14px; padding: 2px 6px; cursor: var(--cur-arrow, pointer); }
-:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs) > .wbe-tabs-more:hover { background: var(--menu-hover); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs, .category-list > .wbe-tabs) > .wbe-tab:hover:not(.on) { color: var(--ink, inherit); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs, .category-list > .wbe-tabs) > .wbe-tab.on { color: var(--ink, inherit); font-weight: 600; background: var(--panel, #fff); border-color: var(--line, #ddd); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs, .category-list > .wbe-tabs) > .wbe-tabs-more { color: var(--muted); font-size: 14px; padding: 2px 6px; cursor: var(--cur-arrow, pointer); }
+:is(.float-tabs, .popup-menu.wbe-tree-select--tabs > .wbe-tabs, .category-list > .wbe-tabs) > .wbe-tabs-more:hover { background: var(--menu-hover); }
 /* 视图设置里能折的一节的标题（2026-12-10）：▸ / ▾ + 标题 + 折着时的值；没有框、没有底色（user 12-10「这个没必要专门一个框吧，标签和箭头应该能懂」）。
    悬停只在有鼠标的设备上让箭头变深；焦点框只在用键盘时出。 */
 /* 大纲窗一页的页头（一行，零件库的设置行）：搜索框、「?」、命令钮、「显示 ▾」；说明只在点了「?」时展开。没有行的页画一个灰框。 */
@@ -987,6 +987,9 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .object-item { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }
 .object-item:hover { background: var(--hover); }
 .object-item .ico { width: 14px; height: 14px; }
+/* 预制块「分类列表」（field-controls/category-list.ts；UI 预制件工单第 7 刀）：一直铺着，定高九行半（露半行 = 看得出下面还有），换页、展开窗都不跳；矮屏跟着缩 */
+.category-list { height: min(calc(var(--row-h) * 9.5), 45vh); margin: 4px 0; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--panel, #fff); }
+.category-list > .wbe-tabs { margin: 0 0 4px; }   /* 页签的样子和弹层里的同一份（上面「页签」那一段），只是没有弹层的内边距要抵 */
 .view-settings-pane { min-width: 240px; }
 .view-settings-pane .cu-select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .object-item.is-disabled { opacity: .45; cursor: var(--cur-arrow, default); }

@@ -80,5 +80,21 @@ export interface UxScreenPath {
     readonly closed: boolean;
     readonly tone?: UxTone;
 }
+/** 内容里的一份摆放：哪一份几何（pool = 那份几何的 GUID）的哪一个摆放（id = 摆放表的那一行）。只算这个摆放自己的几何，不算它的孩子。 */
+export interface UxPlacement {
+    readonly pool: string;
+    readonly id: number;
+}
+/** 一份摆放上的图元，不带坐标。element = 哪一种图元：edges 边 / smooth_edges 软边（evaluated 之后不是棱的边）/ points 点；
+ *  rows = 那张表的哪几行（不给 = 这个摆放上的全部）。 */
+export interface UxOfPlacement {
+    readonly geometry: "placement";
+    readonly word: UxWord;
+    readonly id: string;
+    readonly placement: UxPlacement;
+    readonly element: "edges" | "smooth_edges" | "points";
+    readonly rows?: readonly number[];
+    readonly tone?: UxTone;
+}
 /** UX 交的一项。 */
-export type UxItem = UxLines | UxPoints | UxFaces | UxSolid | UxScreenPath;
+export type UxItem = UxLines | UxPoints | UxFaces | UxSolid | UxScreenPath | UxOfPlacement;

@@ -17,6 +17,8 @@
 | 一扇浮窗的壳、标题栏 | `src/app/ui/menu-window.ts` 的 `createFloatWin` | 标题，或者几个页签 |
 | 一格字段 | `src/controller/tool-options.ts` 的声明：数值、几选一、开关、颜色、文字、曲线（`curve`）、色带（`ramp`）、色板（`palette`，只看） | 声明 |
 | 弹窗里照现在的值算出来、只给人看的几格 | 弹窗的声明写 `computed(values)`，样板 = `layer-split.ts` | 声明和值 |
+| 一张分很多类、要连着试的几选一（滤镜库） | 几选一的声明写 `control: { name: "category_list" }`：一直铺着，顶上页签、下面分类，点一项画面就变 | 几档，每一档写 `category`（一串名字，第一级 = 一页） |
+| 一节的选择器点一项之后弹层留着 | `InteractionPicker` 写 `stayOpen`（逐个写；视图设置的五个开着） | 一棵树 |
 | 数值要能拖着看效果 | 数值的声明写 `control: { name: "slider" }`；`colors` = 轨道的颜色 | 颜色（可以照画画软件那根滑条的渐变抄） |
 | 一列带眼睛、「…」、能拖的行 | 清单 `src/user-space/interaction/lists/`（树形列表画） | 行 |
 | 点一个钮弹出几项 | `src/app/ui/popup-menu.ts`、图标格子 `src/app/ui/icon-grid.ts` | 几项 |

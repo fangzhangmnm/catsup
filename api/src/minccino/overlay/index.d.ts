@@ -87,7 +87,44 @@ export interface OverlayTris {
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
 }
-export type OverlayItem = OverlayLines | OverlayPoints | OverlayMarker | OverlayTris;
+/** 内容里的一份摆放：哪一份几何（pool）的哪一个摆放（id = 位置表 ids 里的那一个）。只算这个摆放自己的几何，不算它的孩子。指着不在的 = 当没有。 */
+export interface PlacementRef {
+    readonly pool: string;
+    readonly id: number;
+}
+/** 照一份摆放的边画一遍。 */
+export interface OverlayPlacementEdges {
+    readonly kind: "placement_edges";
+    readonly id: string;
+    readonly placement: PlacementRef;
+    /** 哪些边：all = 全部（软边和内容的线同一条规矩：转成外轮廓时才画）；smooth = 只画软边（每条都画）。 */
+    readonly edges: "all" | "smooth";
+    /** 整组一色（sRGB）。 */
+    readonly color: number;
+    /** 线宽（CSS px）；"edge" = 走内容的线那一路：线稿粗细是多少就多粗，线稿是 1 像素线它也是 1 像素线，轮廓加粗、颜色的写法都和内容的线一样
+     *  （所以走小图的画风里，它和内容的线一样比给的颜色暗——内容的线那一路的老毛病，账在绘制工单第 87 刀）。 */
+    readonly widthPx: number | "edge";
+    /** 被面挡住的不画（别的深度模式还没有人用，没做）。 */
+    readonly depth: "visible";
+    readonly alpha?: number;
+    /** 叠放次序（大的后画）；不写 = 排在内容的线之后。 */
+    readonly layer?: number;
+    readonly stage?: AuxStage;
+    readonly resolution?: AuxResolution;
+    /** 这一项画着的那份摆放上，内容自己的线这一帧不画（这一项顶替它；被挡住的边那一遍照旧）。不写 = 两样都画，这一项盖在上面。 */
+    readonly insteadOfContentLines?: boolean;
+}
+/** 照一份摆放的点画一遍：rows = 点那张表的哪几行（不给 = 这个摆放上的全部点；指着不在的行 = 当没有）。别的量和 OverlayPoints 同一套。 */
+export interface OverlayPlacementPoints extends Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution"> {
+    readonly kind: "placement_points";
+    readonly id: string;
+    readonly placement: PlacementRef;
+    readonly rows?: ArrayLike<number>;
+    /** 整组一色（sRGB）。 */
+    readonly color: number;
+}
+export type OverlayOfPlacement = OverlayPlacementEdges | OverlayPlacementPoints;
+export type OverlayItem = OverlayLines | OverlayPoints | OverlayMarker | OverlayTris | OverlayOfPlacement;
 /** 引擎给提交方的量尺：都按当前视图（XR = HMD 位置 + 角尺寸；桌面 = 相机深度 / 正交半高）。 */
 export interface OverlayCtx {
     /** 这一点处一个 CSS 像素多长（世界米）。 */

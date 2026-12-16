@@ -12,7 +12,8 @@
 //     所以正在打字的框、正在拖的滑条和曲线、键盘的焦点都留得住，不用等、不用找回。一节的说明（note）只换字。
 // 往几扇窗里加一种画法 = 在这里加，InteractionSection 加一格；不在某一扇窗的适配器里加。
 import { VIEW_SETTINGS_FOLD, type InteractionActionItem, type InteractionField, type InteractionPicker, type InteractionPickerNode, type InteractionSection } from "../interaction/ui-interface.ts";
-import { createTreeSelectField, fieldHost, placeChildren, type ControlOverride, type FieldHost, type TreeSelectItem } from "../../app/ui/field-control.ts";
+import { fieldHost, placeChildren, type ControlOverride, type FieldHost } from "../../app/ui/field-control.ts";
+import { createTreeSelectField, type TreeSelectItem } from "../../app/ui/tree-select.ts";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { pointColorPanel } from "./color-panel.ts";
@@ -81,29 +82,37 @@ function itemButton(it: InteractionActionItem, host: SectionHost): HTMLButtonEle
 const itemsMenu = (b: HTMLElement, align: "start" | "end", items: readonly InteractionActionItem[], host: SectionHost): void => b.addEventListener("click", () => togglePopupMenu<string>({ anchor: b, align,
   items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.hint ? { tip: it.hint } : {}), ...(it.disabled ? { disabled: true } : {}) })), onPick: (id) => host.act(id) }));
 
-/** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分类、能展开收起的树（界面零件库 0.9.2 的 select-field），点一项 = 交回它的 id。
- *  树的第一级画成弹层顶上一排页签、下面是这一页的树（零件库 0.9.3 的 topTabs；屏幕和画风工单第 23 件，user 12-14「第一级还是tab，下面是可以下拉的列表」）。 */
-function pickerControl(p: InteractionPicker, host: SectionHost): HTMLElement {
-  const wrap = el("label", "strip-field"); if (p.key) wrap.dataset.field = p.key;
-  const tabs = p.tree.some((n) => n.children?.length);   // 第一级有分类才排成页签；平铺的一列（环境、主题色……）不排
+/** 选择器：一格「名字 + 钮面」（和下拉同一个样子）；点开 = 带分类、能展开收起的树（界面零件库的 select-field，接头 = src/app/ui/tree-select.ts），点一项 = 交回它的 id。
+ *  树的第一级有分类 = 画成弹层顶上一排页签、下面是这一页的树（屏幕和画风工单第 23 件，user 12-14「第一级还是tab，下面是可以下拉的列表」）；平铺的一列（环境、主题色……）不排。
+ *  挂一次、之后只更新（UI 预制件工单第 7 刀）：弹层挨着钮面，选了不关的时候钮面被换掉，弹层就没了依靠。 */
+interface Picker { readonly el: HTMLElement; update(p: InteractionPicker): void; dispose(): void }
+function mountPicker(first: InteractionPicker, act: (id: string) => void): Picker {
+  let p = first, acted: string | null = null;   // acted = 按着上下键时最后交过的那一项：松开的那一次是同一项，不再交
+  const wrap = el("label", "strip-field"), label = el("span", "strip-label");
   const toItem = (n: InteractionPickerNode): TreeSelectItem => ({ value: n.id, label: n.label, ...(n.short ? { short: n.short } : {}), ...(n.hint ? { hint: n.hint } : {}), ...(n.disabled ? { disabled: n.disabled } : {}), ...(n.children ? { children: n.children.map(toItem) } : {}) });
-  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, onChange: (id) => host.act(id), topTabs: tabs ? { moreTitle: "别的几页" } : false, className: "strip-select cu-select-field view-settings-picker" });
-  f.el.title = p.hint ?? p.value;
-  if (p.label) wrap.append(el("span", "strip-label", p.label));
+  const f = createTreeSelectField({ items: () => p.tree.map(toItem), value: () => p.current ?? p.value, topTabs: { moreTitle: "别的几页" }, ...(p.stayOpen ? { stayOpen: true } : {}),
+    onChange: (id, changing) => { const again = !changing && acted === id; acted = changing ? id : null; if (!again) act(id); }, className: "strip-select cu-select-field view-settings-picker" });
   wrap.append(f.el);
-  return wrap;
+  return { el: wrap, dispose: () => f.dispose(), update(next) {
+    p = next;
+    if (p.key) wrap.dataset.field = p.key; else delete wrap.dataset.field;
+    f.el.title = p.hint ?? p.value;
+    label.textContent = p.label;
+    if (p.label) { if (!label.parentElement) wrap.prepend(label); } else label.remove();
+    f.refresh();
+  } };
 }
 
 /** 能折的一节的标题行：一颗钮（▸ / ▾ + 标题 + 折着时每格现在的值）；有选择器 = 画在右边（这一节的预设，折着也看得见，这时不再写摘要；2026-12-15 屏幕和画风工单第 74 件）。 */
-function foldHead(s: InteractionSection, fold: NonNullable<InteractionSection["fold"]>, host: SectionHost): HTMLElement {
+function foldHead(s: InteractionSection, fold: NonNullable<InteractionSection["fold"]>, picker: HTMLElement | null, host: SectionHost): HTMLElement {
   const h = button(`object-section-title view-fold${fold.open ? " is-open" : ""}`); h.setAttribute("aria-expanded", String(fold.open));
   const c = el("span", "view-fold-caret", fold.open ? "▾" : "▸"); c.setAttribute("aria-hidden", "true");
   h.append(c, el("span", "view-fold-title", s.title!));
   if (!fold.open && fold.summary) { h.title = fold.summary; if (!s.picker) h.append(el("span", "view-fold-summary", fold.summary)); }
   h.addEventListener("click", () => host.act(`${VIEW_SETTINGS_FOLD}${s.id}`));
-  if (!s.picker) return h;
-  const row = el("div", "view-fold-head"), pc = pickerControl(s.picker, host); pc.classList.add("view-fold-preset");
-  row.append(h, pc);
+  if (!picker) return h;
+  const row = el("div", "view-fold-head"); picker.classList.add("view-fold-preset");
+  row.append(h, picker);
   return row;
 }
 /** 块的标题行（照 Unity 的 Inspector；2026-12-10 user「按照一个json块编辑器的思路做」）：折叠箭头、图标、名字、记号 | 启用的勾选框、「⋯」。 */
@@ -128,35 +137,46 @@ export function createSectionPane(o: { readonly blocks?: true } = {}): SectionPa
   const cells = hostFor(() => last?.host ?? null);
   /** 搭好的每一节：样子的记号、元素、说明那一行。 */
   const built = new Map<string, { readonly shape: string; readonly el: HTMLElement; readonly note: HTMLElement | null }>();
-  /** 一节长什么样的记号：字段的值、说明的字不在里面；能折的一节开着时摘要不画，也不在里面。 */
-  const shapeOf = (s: InteractionSection): string => JSON.stringify({ ...s, note: s.note != null, shut: folded.has(s.id),
+  /** 挂着的选择器（一节至多一个，照这一节的 id 记）。选了不关是挂上时定的，变了 = 换一个。 */
+  const pickers = new Map<string, Picker & { readonly stay: boolean }>();
+  function pickerOf(s: InteractionSection): HTMLElement | null {
+    let p = pickers.get(s.id);
+    if (p && (!s.picker || p.stay !== !!s.picker.stayOpen)) { p.dispose(); pickers.delete(s.id); p = undefined; }
+    if (!s.picker) return null;
+    if (!p) { p = { ...mountPicker(s.picker, (id) => last?.host.act(id)), stay: !!s.picker.stayOpen }; pickers.set(s.id, p); }
+    p.update(s.picker);
+    return p.el;
+  }
+  /** 一节长什么样的记号：字段的值、选择器里的东西、说明的字不在里面；能折的一节开着时摘要不画，也不在里面。 */
+  const shapeOf = (s: InteractionSection): string => JSON.stringify({ ...s, note: s.note != null, picker: s.picker ? { stay: !!s.picker.stayOpen } : null, shut: folded.has(s.id),
     fold: s.fold ? (s.fold.open ? { open: true } : s.fold) : null,
     toggle: s.toggle ? [s.toggle.group, s.toggle.key] : null,
     fields: s.fields.map((f) => fieldShape(cells, f, { zero: true, inline: !!s.inline })) });
   function section(s: InteractionSection, host: SectionHost): { readonly el: HTMLElement; readonly note: HTMLElement | null } {
     const sec = el("div", `object-section${s.sub ? " is-sub" : ""}`); sec.dataset.section = s.id;
     let noted: HTMLElement | null = null;
+    const picker = pickerOf(s);
     const note = (): void => { if (s.note) { noted = el("div", `object-note${s.warn ? " is-warn" : ""}`, s.note); sec.append(noted); } };
     const done = () => ({ el: sec, note: noted });
     if (s.adder) {   // 「加…」= 一颗撑满的下拉（照 Unity 的 Add Component）
       const b = button("inspector-add"); b.textContent = `${s.title ?? "加"} ▾`; b.disabled = s.items.length === 0; itemsMenu(b, "start", s.items, host);
       sec.append(b); note(); return done();
     }
-    if (s.title && s.fold) { sec.append(foldHead(s, s.fold, host)); if (!s.fold.open) { sec.classList.add("is-folded"); return done(); } }
+    if (s.title && s.fold) { sec.append(foldHead(s, s.fold, picker, host)); if (!s.fold.open) { sec.classList.add("is-folded"); return done(); } }
     else if (s.title && o.blocks) {
       const shut = folded.has(s.id);
       sec.append(blockHead(cells, s, shut, () => { if (shut) folded.delete(s.id); else folded.add(s.id); draw(); }, host));
       if (shut) return done();
     } else if (s.title) sec.append(el("div", "object-section-title", s.title));
-    const picker = s.picker && !s.fold ? pickerControl(s.picker, host) : null;
+    const inBody = s.fold ? null : picker;   // 能折的一节：选择器在标题行上
     if (s.inline) {   // 排一排：选择器和几格放进同一行
       const row = el("div", "object-inline");
-      if (picker) row.append(picker);
+      if (inBody) row.append(inBody);
       for (const f of s.fields) { const c = cells.cell(f, choiceOf(f, { zero: true, inline: true })); c.dataset.field = f.key; row.append(c); }
       sec.append(row);
-    } else if (picker || s.fields.length) {
+    } else if (inBody || s.fields.length) {
       const body = el("div", "inspector-body");
-      if (picker) { picker.classList.add("inspector-row"); body.append(picker); }
+      if (inBody) { inBody.classList.add("inspector-row"); body.append(inBody); }
       for (const f of s.fields) body.append(fieldRow(cells, f, true));
       sec.append(body);
     }
@@ -173,15 +193,17 @@ export function createSectionPane(o: { readonly blocks?: true } = {}): SectionPa
       if (b && b.shape === shape && !seen.has(s.id)) {   // 样子没变：这一节原样留着，只更新值和说明的字
         for (const f of s.fields) cells.refresh(f);
         if (s.toggle) cells.refresh(s.toggle);
+        if (s.picker) pickerOf(s);
         if (b.note) b.note.textContent = s.note ?? "";
       } else { b = { shape, ...section(s, last.host) }; built.set(s.id, b); }
       seen.add(s.id); want.push(b.el);
     }
     for (const id of [...built.keys()]) if (!seen.has(id)) built.delete(id);
+    for (const [id, p] of [...pickers]) if (!seen.has(id)) { p.dispose(); pickers.delete(id); }
     placeChildren(pane, want);
     cells.sweep();
   }
-  const reset = (): void => { built.clear(); cells.clear(); };
+  const reset = (): void => { built.clear(); cells.clear(); for (const p of pickers.values()) p.dispose(); pickers.clear(); };
   return {
     el: pane,
     set(sections, host, how = {}) {

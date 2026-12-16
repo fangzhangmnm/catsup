@@ -153,7 +153,7 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 
 /* ── select-field 的分类树（.wbe-tree-select；0.9.2，Claude Opus 5.5）：项带 children = 分类一行（▸ / ▾），孩子缩进一层；
    行高、字号跟着宿主的 .menu-item；只多缩进（--wbe-depth 由库写）、三角、勾、行尾的说明。长了弹层自己滚（.menu-panel 的 max-height）。 */
-.wbe-tree-select { min-width: 220px; }
+.menu-panel.wbe-tree-select { min-width: 220px; }
 .menu-item.wbe-tree-select-row { justify-content: flex-start; gap: 6px; padding-left: calc(8px + var(--wbe-depth, 0) * 16px); }
 .wbe-tree-select-chev, .wbe-tree-select-check { width: 10px; height: 10px; flex: none; color: var(--ink-soft); }
 .wbe-tree-select-chev { transition: transform .12s; }
@@ -166,8 +166,14 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .menu-item.wbe-tree-select-row:disabled { opacity: 1; cursor: not-allowed; }
 .menu-item.wbe-tree-select-row:disabled .menu-item-label { opacity: .45; }
 /* 第一级做成页签（.wbe-tree-select--tabs；0.9.3，Claude Opus 5.5）：顶上一排页签（.wbe-tabs 那一件），下面一层装这一页的行 */
-.wbe-tree-select--tabs { min-width: 260px; }
-.wbe-tree-select--tabs > .wbe-tabs { position: sticky; top: 0; z-index: 1; background: inherit; }
+.menu-panel.wbe-tree-select--tabs { min-width: 260px; }
+.menu-panel.wbe-tree-select--tabs > .wbe-tabs { position: sticky; top: 0; z-index: 1; background: inherit; }
+/* 不在弹层里、直接铺着的（0.9.9，mountSelectTree 单独挂）：宿主给根元素定高 / 最高，页签不动、下面的行自己滚；宽度听宿主的 */
+.wbe-tree-select { outline: none; }   /* 键盘接着走时焦点可能在根元素上，不画框 */
+.wbe-tree-select:not(.menu-panel) { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.wbe-tree-select--tabs:not(.menu-panel) { overflow: hidden; }
+.wbe-tree-select:not(.menu-panel) > .wbe-tabs, .wbe-tree-select:not(.menu-panel) > .wbe-tree-select-row { flex: none; }
+.wbe-tree-select:not(.menu-panel) > .wbe-tree-select-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 /* ── 页签条（.wbe-tabs；0.4.0，Claude Opus 5.5）：一排平分的格子，图标在上、小字在下，没有边框，选中的一块底色；永远一排，字放不下省略号；一格点击高度 ≥ 44 px ── */
 .wbe-tabs { display: flex; gap: 2px; padding: 2px 2px 4px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }

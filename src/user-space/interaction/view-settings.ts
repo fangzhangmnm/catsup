@@ -218,7 +218,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     const customHint = template && over.length ? `照「${template.name}」，改过：${over.map((k) => SLOT_LABEL[k]).join("、")}；没改的几格跟着模板`
       : now.preset !== undefined ? `画风模板「${now.preset}」这个程序不认识` : "这一份不跟哪个画风模板（这之前存的文件、或者改过之后存的）：每一格都是文件里写的值";
     return { id: "look", title: null, fields: [], note: null, picker: {
-      label: "画风", key: "look", value: cur?.name ?? CUSTOM, current: cur?.id ?? null, tree,
+      label: "画风", key: "look", stayOpen: true, value: cur?.name ?? CUSTOM, current: cur?.id ?? null, tree,
       hint: cur ? `画风：${cur.name}` : customHint,
     }, items: template && over.length ? [{ id: RESET_TEMPLATE, label: `都跟「${template.name}」`, hint: "改过的几格（含环境、屏幕、主题色下面改过的）都去掉自己的值，整份重新跟这个画风模板" }] : [] };
   }
@@ -232,7 +232,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   // user 12-15：「环境有环境的预设，以后渲染有渲染的预设，屏幕的预设是不是也应该进抽屉」「最好是展开前，就是比如环境右边是一个下拉，自定义，或者预设」；
   // 链条（user「同意」）：文件里写的 → 这一节的预设 → 画风点名用哪个预设；画风不越过子预设直接填子树里的格。
   // 一节的下拉 = 跟画风的那一档 + 这一节的几个预设 + 改过时「自定义」（灰着）和「都跟『它』」。选一个 = 这一节的格都去掉自己的值、写上预设的名字。
-  const headerPicker = (key: string, value: string, current: string | null, tree: InteractionPickerNode[], hint: string): NonNullable<InteractionSection["picker"]> => ({ label: "", key, value, current, tree, hint });
+  const headerPicker = (key: string, value: string, current: string | null, tree: InteractionPickerNode[], hint: string): NonNullable<InteractionSection["picker"]> => ({ label: "", key, value, current, tree, hint, stayOpen: true });
   const customNode = (why: string): InteractionPickerNode => ({ id: SECTION_CUSTOM, label: CUSTOM, disabled: why });
   const templateOf = (s: StoredLook) => (s.preset !== undefined ? lookTemplate(s.preset) : null);
   const ownCells = (s: StoredLook, keys: readonly string[]): string[] => keys.filter((k) => (s as unknown as Record<string, unknown>)[k] !== undefined);

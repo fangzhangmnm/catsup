@@ -18,8 +18,6 @@ export declare class Renderer3 implements RenderProvider {
     private pixelMat;
     private edgeDimMat;
     private pixelDimMat;
-    private editThickMat;
-    private editPixelMat;
     private slotNodes;
     /** 内容：上游（SceneSource）、开着的那本账、每份几何的显卡副本（大刀第三十三刀）。 */
     private source;
@@ -101,6 +99,7 @@ export declare class Renderer3 implements RenderProvider {
     onRedrawWanted: (() => void) | null;
     private overlayLines;
     private overlayMarks;
+    private placementOverlay;
     /** 计时口（消费方递进来的计数器；不给 = 不计）。 */
     private readonly perf;
     private gridMesh;
@@ -310,8 +309,9 @@ export declare class Renderer3 implements RenderProvider {
     /** 场景的包围球：每份几何自己的球按每个摆放的矩阵挪过去（半径乘最大的轴长），再合成一个。内容没变 = 用上次的。 */
     private sceneSphere;
     /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 是不是正在编辑的那一层挑材质和几何。editKey = null = 没有在编辑的（都当共面时赢的那一层）。
-     *  线有两种、两个主人、互不借用（user 12-14）：画风的线 = 画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）；
-     *  编辑线 = 编辑叠加层开着时正在编辑的那一层的边，用标准的线材质（不借画风的），像素画风里走 1 像素线那条路（= 像素化）；那一层两样都要画时画编辑线。 */
+     *  这里的线只有内容自己的线：画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）。
+     *  编辑线不在这里（接口工单第 4 刀）：它是一项照这份摆放画的辅助几何，自己的节点和材质（placement-overlay.ts）。instead = 这一帧有辅助几何顶替了内容的线的那几份摆放：
+     *  它们的线不画；被挡住的边那一遍照旧画（用标准的那份材质，不用画风发光的那份）。 */
     private dress;
     /** 选中的面 → 它的边（画风的 marks.faces = edges；画风工单第 3 刀之后，2026-12-10）：faceSelected / faceActive 的标记换成同一份摆放上 edgeSelected / edgeActive 的标记，
      *  行 = 这几张面围着的边（几何交的 faceEdges）；Active 那张面的边只算 Active。几何说不出面由哪几条边围成（没给 faceEdges）= 这一条照原样涂面。别的标记原样。 */
@@ -358,16 +358,6 @@ export declare class Renderer3 implements RenderProvider {
     private lineSlotMaterial;
     private static readonly MARK_SLOTS;
     private applyMarks;
-    private static readonly POINT_SLOTS;
-    /** 这一帧有点画在哪几层（后处理之后 / 原分辨率那遍有人才画）。 */
-    private ptPasses;
-    /** 点的材质：画法一样的共用一份（大小每帧按量尺设）。 */
-    private ptMats;
-    private syncPoints;
-    private soft;
-    private softMat;
-    private syncSoftEdges;
-    private dropPtOwn;
     private dropMarked;
     private markMats;
     /** 标记的材质 = 这个槽的面材质 + SEL / DIM 变体（同一套 shader / uniforms / 深度偏移；每个风格的 shader 自己说变体长什么样：白模 = 换成状态色 / 往淡出色拉一半、写实 = 叠色、Tron = Clu 橙 + 辉光）。uMark = 调色板里那个槽位的颜色。 */

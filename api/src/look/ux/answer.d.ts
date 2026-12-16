@@ -14,7 +14,7 @@ export interface UxAnswer {
     /** 颜色（sRGB）、涂多浓（不写 = 1）。 */
     readonly color: number;
     readonly alpha?: number;
-    /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度，编辑线跟画风的线一样粗。 */
+    /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度；指着一份摆放的边 = 跟线稿粗细走（视图里那一格，不是画风的值）。 */
     readonly size_px?: number;
     /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂；零件：cone / box / half_sphere / plane。 */
     readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "cone" | "box" | "half_sphere" | "plane";
@@ -29,6 +29,8 @@ export interface UxAnswer {
     readonly resolution: "render" | "native";
     /** 点往相机拉多少（现在的引擎画点要的数；深度的做法在点上也收干净之后拿掉）。 */
     readonly nudge?: number;
+    /** 指着一份摆放的边才有意思：true = 这一样画着的那份摆放上，画风的线不画，由这一样顶替（user 12-14：那一层两样都要画时画编辑线）。不写 = 两样都画，这一样盖在上面。 */
+    readonly replaces_look_lines?: boolean;
 }
 /** 本机的偏好：本机的选中色（整组换掉画风推荐的那一套；scrub、warn = 将删、检查让开到的颜色，不给 = 用画风的警示色）。 */
 export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> {
