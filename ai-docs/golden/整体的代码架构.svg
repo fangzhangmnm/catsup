@@ -744,7 +744,7 @@
 <text x="1600.5" y="5960.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">着的点（别的摆放不</text>
 <text x="1600.5" y="5979.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画点）。选区由壳放</text>
 <text x="1600.5" y="5998.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">进来。</text>
-<rect x="975.9" y="6333.0" width="157.5" height="333.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="975.9" y="6333.0" width="157.5" height="314.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="989.9" y="6353.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="989.9" y="6386.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">每一格归谁</text>
 <text x="989.9" y="6404.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">texel-owners</text>
@@ -752,14 +752,13 @@
 <text x="989.9" y="6450.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">（绘制系统拿 UV 列</text>
 <text x="989.9" y="6469.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的名字来问）：这一</text>
 <text x="989.9" y="6488.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">列当成画布上的位置</text>
-<text x="989.9" y="6507.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，每一格归最后那一</text>
-<text x="989.9" y="6526.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">份里哪一块多边形、</text>
-<text x="989.9" y="6545.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">这一格的取样点、画</text>
-<text x="989.9" y="6564.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">布上一点在一张面上</text>
-<text x="989.9" y="6583.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的空间位置。一块可</text>
-<text x="989.9" y="6602.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">以有几张面（mirror </text>
-<text x="989.9" y="6621.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的两半并成一块）。</text>
-<text x="989.9" y="6640.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只挪了点 = 补。</text>
+<text x="989.9" y="6507.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，每一格归哪一块（</text>
+<text x="989.9" y="6526.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一块 = 回到同一张存</text>
+<text x="989.9" y="6545.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">着的面的全部小面）</text>
+<text x="989.9" y="6564.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、这一格的取样点、</text>
+<text x="989.9" y="6583.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">画布上一点在一张面</text>
+<text x="989.9" y="6602.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">上的空间位置。只挪</text>
+<text x="989.9" y="6621.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">了点 = 补。</text>
 <rect x="1179.4" y="6333.0" width="157.5" height="341.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1193.4" y="6353.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1193.4" y="6386.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">derived query</text>

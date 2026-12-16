@@ -98,7 +98,7 @@ y += 28
 y = band(y, "一、谁知道什么", "上面的叫下面的；下面的不知道上面的。一笔从上往下走。")
 USER = [dict(title="画笔、橡皮、吸管", where="src/user-space/tools/paint/brush.ts · 第 25 刀做了（2026-12-13）",
              body=["画笔、橡皮 = ②c；一笔 = 累加的手势：屏幕上的点交给「一笔的手感」，placer = 每个点打一条射线问「最后那一份上的落点」（ctx.surfaceHit），没打中 = 断开；抬笔在 lift 里收笔。",
-                   "笔的大小：普通的笔按屏幕像素、落笔那一刻换成空间里的直径；像素笔按 texel。几支笔 = src/controller/brush-presets.ts（画画软件的出厂笔）。",
+                   "笔的大小：普通的笔按屏幕像素、落笔那一刻换成空间里的直径；像素笔按 texel：1 格的只写落点取到的那一格，大的照落点那里一个 texel 实际多长算空间里的球。几支笔 = src/controller/brush-presets.ts（画画软件的出厂笔）。",
                    "前提：paint target 那一项没有画布 = 工具护栏，consent「创建画布…」开弹窗（铺的方法、密度）→ paint.add_image。吸管 = 左栏一格（②c，取完换回上一把）或者键进（④，取完退回原来那把），取合成好的图那一点的颜色写进画笔的颜色。不拿元婴的写入口。"])]
 SYS = [dict(title="绘制系统 paint.*", where="src/systems/paint/ · 第 4、11、16、23 刀做了",
             body=["管像素。定义 image_mapping、color_settings 两个 property，交给显示两份读法（第 4 刀）。两条命令（第 11 刀）：paint.add_image：开始画（建列、叫 auto_uv.unwrap_pack、建图、写 image_mapping）。paint.stroke：一笔（参数 = 笔尖在空间里的单子）。",
@@ -130,8 +130,8 @@ DATA = [dict(title="元婴里的三样", where="数据契约 = ai-docs/20261209-
                    "image_mapping = 定义上的 property：语义的名字 → 哪张图、照哪一列。写着的那一列就是 UV。（第 4 刀做了）",
                    "图 = 一样东西（asset 类型 images；第 4 刀由 textures 改名，老名字在改名表里），带一个 blob；图上的 color_settings 说像素是哪种数。"], span=1.3),
         dict(title="派生数据：每一格归谁", where="src/derived-data/texel-owners/ · 第 6 刀做了",
-             body=["一个定义的一列一份，读最后那一份表：每一格归哪一块多边形（一张面的一圈角在这一列上围出来的）、这一格的取样点、平面上一点在一张面上的空间位置。一块可以有几张面（mirror 的两半并成一块）。",
-                   "归属按多边形认；够得着一格 = 和这一格重叠的面积大于零，没有容差的数（texel 的映射第 2 刀）；取样点取整到 1/1024 格是定义本身（写在文件头）。只挪了点 = 补，格子不重算。", "不知道：这一列是 UV、图、像素。"]),
+             body=["一个定义的一列一份，读最后那一份表：每一格归哪一块（一块 = 回到同一张存着的面的全部小面：细分、mirror 出来的都在里面）、这一格的取样点（mirror 的每一份各一个）、平面上一点在一张面上的空间位置。",
+                   "归属按块认；够得着一格 = 和这一格重叠的面积大于零，没有容差的数（texel 的映射第 2 刀），取样点不取整。只挪了点 = 补，格子不重算。", "不知道：这一列是 UV、图、像素。"]),
         dict(title="derived query：最后那一份上的落点", where="src/derived-data/final-surface-hit/ · 第 6 刀做了",
              body=["一条射线打在这个定义最后那一份的哪张面、哪一点、存着的哪张面，打中的三角形的三个角各占多少。不存东西，每问一次过一遍三角形。", "不知道：UV、相机、藏没藏。"])]
 INFRA = [dict(title="画的包装", where="src/paint-blob/painting.ts · 第 11 刀接上了落层和合成",
