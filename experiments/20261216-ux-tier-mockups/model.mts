@@ -80,6 +80,13 @@ async function packageOf(): Promise<Uint8Array> {
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet" } }, values } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
+  if (process.env.DUMP) {   // DUMP=1 = 打印点、边、面各在哪（挑选区用）
+    const P = d.reader.table(ROOT, "point")!, pp = P.column("position"), ep = d.reader.table(ROOT, "edge")!.column("point"), C = d.reader.table(ROOT, "corner")!, qp = C.column("point"), qn = C.column("next"), F = d.reader.table(ROOT, "face")!.column("corner");
+    const xyz = (i: number): string => [0, 1, 2].map((k) => (Number(pp[3 * i + k]) / per).toFixed(2)).join(",");
+    for (let i = 0; i < pp.length / 3; i++) console.log("P", i, xyz(i));
+    for (let i = 0; i < ep.length / 2; i++) console.log("E", i, ep[2 * i], ep[2 * i + 1], "|", xyz(Number(ep[2 * i])), "|", xyz(Number(ep[2 * i + 1])));
+    for (let f = 0; f < F.length; f++) { const l: number[] = []; let c = F[f]!; do { l.push(qp[c]!); c = qn[c]!; } while (c !== F[f] && l.length < 50); console.log("F", f, l.join(" ")); }
+  }
   const picked = areaCalls(d.reader, SCENE, [], { face: (process.env.FACES ?? "2").split(",").filter(Boolean).map(Number), edge: (process.env.EDGES ?? "12,18,19").split(",").filter(Boolean).map(Number), point: (process.env.POINTS ?? "18").split(",").filter(Boolean).map(Number) }, "replace");
   if (process.env.SELECT) d.runGesture(picked, { label: "select" });   // SELECT=1 = 存着选区（第 9 刀的截图用）
   return packageBytes(file.copy(), streamZipCodec);

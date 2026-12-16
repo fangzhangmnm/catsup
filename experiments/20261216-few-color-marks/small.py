@@ -53,4 +53,4 @@ def page(t):
     for r in rows: o.paste(r, (0, y)); y += r.height
     return o
 a, b = page(0), page(1); a.save(f"{OUT}/small-0.png"); b.save(f"{OUT}/small-1.png")
-fr = [x.convert("P", palette=Image.ADAPTIVE, colors=64) for x in (a, b)]; fr[0].save(f"{OUT}/small.gif", save_all=True, append_images=fr[1:], duration=400, loop=0)
+fr = [x.convert("P", palette=Image.ADAPTIVE, colors=64) for x in (a, b)]; fr[0].save(f"{OUT}/small.gif", save_all=True, append_images=fr[1:], duration=[700, 200], loop=0)
