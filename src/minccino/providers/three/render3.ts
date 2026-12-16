@@ -122,7 +122,7 @@ interface Rev { off: Int32Array; at: Int32Array }
 /** 一个槽（实例 / group 出现的一个位置）的 three 节点：一个 Group 带矩阵，下面纯色面 / 贴图面 / 原生线 / 粗线，几何全是共享引用。 */
 interface SlotNodes {
   root: any; plain: any;
-  /** 内容的线：原生 1 像素线 / 粗线，各有一份被挡住的那一遍（FrameInput.hiddenEdges）。 */
+  /** 内容的线：原生 1 像素线 / 粗线，各有一份被挡住的那一遍（FrameInput.occludedEdges）。 */
   pixel: any; thick: any; xpixel: any; xthick: any;
   /** 这个槽的线这一帧画不画、粗线还是像素线。 */
   linesVisible: boolean; thickLines: boolean;
@@ -322,7 +322,7 @@ export class Renderer3 implements RenderProvider {
   private markEdgeMat: any;   // 自带坐标的辅助几何借的那份粗线（OverlayLines.shared；和 edgeMat 同一套着色器）：不跟画风的线色（2026-12-15，画风的线色只染模型的线）
   private lineStyle: LineStyle = "pixel";
   /** X 光（DT17）：开着 = 池的边透过面画淡的、选中的边不被挡。 */
-  /** 被挡住的边（FrameInput.hiddenEdges；2026-12-15 之前是 edgeHidden 标记）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
+  /** 被挡住的边（FrameInput.occludedEdges；2026-12-15 之前是 edgeHidden 标记）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
   private hiddenPixelMat: any; private hiddenThickMat: any;
   private lineWeight = 1;                              // 设备像素；1 = 原生线
   private readonly profileAdd = { value: 1 };          // 轮廓线加粗（设备像素）；edgeMat 的 shader uniform
@@ -783,7 +783,7 @@ export class Renderer3 implements RenderProvider {
     const dk = `${this.contentGen}:${this.lineStyleInUse()}:${this.frameLookKey()}:${editKey ?? "*"}:${[...instead].sort().join(",")}`;
     if (dk !== this.dressKey) { this.dressKey = dk; this.dress(editKey, instead); }
     this.syncPaper(cam3);   // 平涂 / 地面 / 遮蔽（剪纸）：没用到 = 地面藏着、什么都不建
-    this.syncHiddenLines(input.hiddenEdges?.() === true);
+    this.syncHiddenLines(input.occludedEdges?.() === true);
 
     // ---- 地面网格 + 三色轴：跟上下文的帧（绘图轴 / 组的轴）与格距走（0.11 ⑤）----
     // 显示不细分（user 2026-10-25「即使开了，grid也不应该在显示层细分」「sub incremental就是sub刻度的」）：吸附的 1/5、1/10 只管吸，像尺子上的小刻度，不画成网格线
@@ -1357,13 +1357,13 @@ export class Renderer3 implements RenderProvider {
       if (thickLines) { n.thick.geometry = Lg!.geo; n.thick.visible = showL; n.pixel.visible = false; }
       else { n.pixel.geometry = hasL ? Lg!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }
       n.thick.material = glow ? glow.lineThick : this.edgeMat; n.pixel.material = glow ? glow.linePixel : this.pixelMat;
-      // 被挡住的边（FrameInput.hiddenEdges）：同一份线几何再画一遍、深度大于才画；显不显示在 syncHiddenLines 里照那一格定，这里只备好几何 / 材质
+      // 被挡住的边（FrameInput.occludedEdges）：同一份线几何再画一遍、深度大于才画；显不显示在 syncHiddenLines 里照那一格定，这里只备好几何 / 材质
       n.xthick.material = glow ? glow.hiddenThick : this.hiddenThickMat; n.xpixel.material = glow ? glow.hiddenPixel : this.hiddenPixelMat;
       n.xthick.geometry = n.thick.geometry; n.xpixel.geometry = n.pixel.geometry;
       n.linesVisible = showL; n.thickLines = thickLines; n.replaced = replaced; n.xthick.visible = false; n.xpixel.visible = false;
     });
   }
-  /** 内容的线被挡住的那一遍画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
+  /** 内容的线被挡住的那一遍画不画（FrameInput.occludedEdges；一帧一个值，每一份摆放都一样）。 */
   private syncHiddenLines(hidden: boolean): void {
     for (const g of this.gpus.values()) for (const n of g.nodes) { n.xthick.visible = hidden && n.linesVisible && n.thickLines; n.xpixel.visible = hidden && n.linesVisible && !n.thickLines; }
   }

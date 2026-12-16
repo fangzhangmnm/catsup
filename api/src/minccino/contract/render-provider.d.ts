@@ -35,7 +35,7 @@ export interface FrameInput {
     /** 内容自己的线被挡住的那一段画不画（2026-12-15；这之前是每一份摆放一条 edgeHidden 标记）：开 = 画着的每一份摆放的边，被挡住的那一段淡淡地再画一遍。
      *  只管内容自己的线：照一份摆放画的辅助几何各自说（OverlayPlacementEdges.occludedAlpha）；被它顶替的那一份摆放，这一格不起作用。
      *  一帧一个值；和有没有标记无关。不给 = 不画。 */
-    readonly hiddenEdges?: () => boolean;
+    readonly occludedEdges?: () => boolean;
 }
 /** XR 会话面（vr.ts 消费；three 对象一律 any，不出本文件）。 */
 export type XRHand = "left" | "right";

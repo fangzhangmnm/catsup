@@ -378,9 +378,9 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     ux = uxNow();
     renderer.setLook(ux.look); syncScreen();   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     // 模式、叠加层、X 光各管哪几族 = 编辑辅助的表（src/user-space/interaction/edit-aids.ts），这里照合成的结果交。
-    // hiddenEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数答。
+    // occludedEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数答。
     const aids = ux.aids;
-    renderer.render({ camera: liveCam(), ...(aids.grid ? {} : { grid: null }), gridCoplanar: aids.grid_in_front ? "grid" : "faces", hiddenEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
+    renderer.render({ camera: liveCam(), ...(aids.grid ? {} : { grid: null }), gridCoplanar: aids.grid_in_front ? "grid" : "faces", occludedEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。

@@ -66,7 +66,7 @@ export declare class Renderer3 implements RenderProvider {
     private markEdgeMat;
     private lineStyle;
     /** X 光（DT17）：开着 = 池的边透过面画淡的、选中的边不被挡。 */
-    /** 被挡住的边（FrameInput.hiddenEdges；2026-12-15 之前是 edgeHidden 标记）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
+    /** 被挡住的边（FrameInput.occludedEdges；2026-12-15 之前是 edgeHidden 标记）：深度模式 hidden（深度大于才画）+ 半透明，画在模型那一层。 */
     private hiddenPixelMat;
     private hiddenThickMat;
     private lineWeight;
@@ -308,7 +308,7 @@ export declare class Renderer3 implements RenderProvider {
      *  编辑线不在这里（接口工单第 4 刀）：它是一项照这份摆放画的辅助几何，自己的节点和材质（placement-overlay.ts）。instead = 这一帧有辅助几何顶替了内容的线的那几份摆放：
      *  它们的线不画，被挡住的那一遍也不画（顶替它的那一项自己说被挡住时画多浓）。 */
     private dress;
-    /** 内容的线被挡住的那一遍画不画（FrameInput.hiddenEdges；一帧一个值，每一份摆放都一样）。 */
+    /** 内容的线被挡住的那一遍画不画（FrameInput.occludedEdges；一帧一个值，每一份摆放都一样）。 */
     private syncHiddenLines;
     /** 画风专属东西的常驻表（residency.ts）：每帧画风递交「要哪几样」，表去对账（要的亮、不要的藏、久没要的放显存）。 */
     private readonly residency;

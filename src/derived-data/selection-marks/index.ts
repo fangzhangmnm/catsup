@@ -15,7 +15,7 @@
 //   · 打开的组件（2026-12-07，Claude Opus 5.5；user：「打开的组件画一个灰色虚线框；组件外面的东西变淡。这个也做，尤其是第二条」，照 SketchUp）：
 //     不在最外面一层时，「现在在哪一层」那份摆放和它下面的不动，别的画着的摆放列在 outside 里（变淡；2026-12-16 之前是每份两条标记 faceDim、edgeDim）；
 //     layerBox = 那份摆放的外框（和选中的部件同一个算法），画风画成灰色的八个角。在最外面一层 = 不淡、没有框。修改锁新程序里还没接（上岸表第 134 件），接上之后锁着的不算正在编辑。
-//   · X 光不在这里（2026-12-15，Claude Fable 5.2 验收画风工单第 3 刀之后改的）：被挡住的边画不画是一帧一个布尔值，总接线照视图那一格直接交给渲染引擎（FrameInput.hiddenEdges）。
+//   · X 光不在这里（2026-12-15，Claude Fable 5.2 验收画风工单第 3 刀之后改的）：被挡住的边画不画是一帧一个布尔值，总接线照视图那一格直接交给渲染引擎（FrameInput.occludedEdges）。
 // 一个根一份，整份只有一份。听谁：① 选区（壳更新的参数 selection：壳拿选的系统读出来的选区 set 进来，这一层不认识选区住在哪）；② 这个根的摆放表；③ 几何的外框。
 //   哪一样动了都整份重算。
 import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";

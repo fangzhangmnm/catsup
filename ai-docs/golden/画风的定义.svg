@@ -558,7 +558,7 @@
 <text x="24.0" y="4589.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 〔第 6 刀收了〕选中的面 = 盖一层、垫在线底下；涂多浓、涂还是亮一圈边由画风的函数答（两色的涂实，线发光的亮边，别的一半）。</text>
 <text x="24.0" y="4608.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 编辑叠加层：一帧的输入上四格（editOverlay、editLineLook、pointLook、softEdgeLook），引擎里照「是不是正在编辑的那一层」分路（第 4 刀）。</text>
 <text x="24.0" y="4627.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 〔第 4、5 刀收了〕选中的软边在像素画风里亮了；X 光下被挡住的那一半跟它那条线自己的颜色，软边也画。选中的边多粗还是跟线稿粗细走、不是函数答的一个数。</text>
-<text x="24.0" y="4646.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 被挡住的边：正在编辑的那一层〔第 5 刀收了〕；别的摆放上内容自己的线还是一帧输入上的一个布尔（hiddenEdges），样子在渲染引擎里（Tron 的归线那一格）。</text>
+<text x="24.0" y="4646.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 被挡住的边：正在编辑的那一层〔第 5 刀收了〕；别的摆放上内容自己的线还是一帧输入上的一个布尔（occludedEdges），样子在渲染引擎里（Tron 的归线那一格）。</text>
 <text x="24.0" y="4665.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 〔第 3 刀收了〕点的样子、「预选」在线、点、面的样子现在只在画风的函数里（answer.ts 的 STYLES）；src/look/points.ts 没了，src/look/aux.ts 只剩老程序用。</text>
 <text x="24.0" y="4684.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 〔第 9 刀收了〕黑白的画风里把手和选中的面画在量化之后，颜色留得住；〔第 8 刀收了〕人选了「像素化并量化」时靠形状分：GB、1-bit 静止（网点、镶边），卡西欧和更小的屏闪。</text>
 <text x="24.0" y="4703.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 守卫：〔第 3 刀收了〕新程序里说词的文件不出现颜色值和 GL 量、画风的函数只有总接线叫、只有 facts.ts 读画风的值 = test/look-ux-guard.test.ts。查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，</text>
@@ -599,7 +599,7 @@
 <text x="24.0" y="5130.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 选中的面只走叠加层一边（那几张面再画一遍、半透明，材质不用配合）；接口里没有「面的渲染」那一格。</text>
 <text x="24.0" y="5149.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 坐标轴、网格贴着面时算挡；把手照旧不被模型挡。</text>
 <text x="24.0" y="5168.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 对比度的检查只出建议、不拦；画风可以明写 sorry。</text>
-<text x="24.0" y="5187.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 没定：X 光开着时，被面挡住的坐标轴、网格要不要淡淡地画出来；hiddenEdges（被挡住的边）和 hiddenLines（人藏起来的边）重名，改不改、叫什么；外面变淡改成盖一层之后的样子。</text>
+<text x="24.0" y="5187.0" font-size="12.5" fill="#c62828" font-weight="normal" text-anchor="start">· 没定：X 光开着时，被面挡住的坐标轴、网格要不要淡淡地画出来；外面变淡改成盖一层之后的样子。</text>
 <text x="24.0" y="5206.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">· 12-15、12-16 材质和渲染纪元的讨论定的（屏幕和画风工单第 81–95 件）和这一节的关系：画风理成五节（环境 / 材质覆盖 / 渲染 / 显示变换 / 屏幕）= 这里只改 facts.ts；主题色拿出画风 = 选中的那一套只由画风推荐、本机的选中色盖（第 92 件）；</text>
 <text x="38.0" y="5225.0" font-size="12.5" fill="#2e7d32" font-weight="normal" text-anchor="start">编辑辅助（只看成品、X 光、网格和坐标轴）住视图、在画风外面 = 6.6 的开关表住视图（接口工单第 7 刀）；把手和选区默认排在屏幕之后、跟内容可选 = 「过不过后处理」那一格多一档「排在屏幕之后」（接口工单第 9 刀）。</text>
 <line x1="24" y1="5251.0" x2="1536" y2="5251.0" stroke="#b58900" stroke-width="3" stroke-dasharray="12 6"/>

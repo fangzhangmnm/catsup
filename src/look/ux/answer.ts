@@ -72,8 +72,8 @@ export interface UxLook {
 
 // ---------------- 底色 ----------------
 /** 十种彩色、五级灰（2026-12-02 收、12-03 并过；和 src/look/aux.ts 里老程序用的那一份同值）。 */
-const BASE = { blue: 0x2b6cb0, blueLight: 0x6fa8dc, green: 0x2e8b57, yellow: 0xe6b800, orange: 0xd97706, red: 0xcc3333, violet: 0x8b5cf6 } as const;
-const GRAY = { ink: 0x222222, dark: 0x666666, pale: 0xbdbdbd } as const;
+const BASE = { blue: 0x2b6cb0, blueLight: 0x6fa8dc, green: 0x2e8b57, yellow: 0xe6b800, yellowDeep: 0xb08500, orange: 0xd97706, red: 0xcc3333, violet: 0x8b5cf6 } as const;
+const GRAY = { ink: 0x222222, dark: 0x666666, mid: 0x8a8a8a } as const;
 const half = (c: number): number => ((((c >> 16) & 255) >> 1) << 16) | ((((c >> 8) & 255) >> 1) << 8) | ((c & 255) >> 1);
 
 // ---------------- 样子（颜色之外的几格）----------------
@@ -191,11 +191,11 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
       case "lock_axis": return axis(q.which) ?? GRAY.dark;
       // 吸附（SketchUp 的老规矩：端点绿、在面上蓝、推断紫；在边上 = 橙，user 12-03）
       case "snap": return q.which === "endpoint" ? BASE.green : q.which === "on_edge" ? BASE.orange : q.which === "inferred" ? BASE.violet : BASE.blue;
-      // 把手：分三根轴的 = 轴的颜色、指着变橙；只有一种拖法的 = 橙、指着变黄（user 12-03）；等比 = 黄；中心 = 墨；视线环 = 浅灰
+      // 把手：分三根轴的 = 轴的颜色、指着变橙；只有一种拖法的 = 橙、指着变黄（user 12-03）；等比 = 深黄；中心 = 墨；视线环 = 中灰（这两样 2026-12-16 各深一档：原来的黄和浅灰在浅底的画风里对比度只有 1.6–1.9，scripts/ux-contrast.mts）
       case "gizmo":
         if (q.which === "single") return q.state === "hot" ? BASE.yellow : BASE.orange;
         if (q.state === "hot") return BASE.orange;
-        return axis(q.which) ?? (q.which === "uniform" ? BASE.yellow : q.which === "view" ? GRAY.pale : GRAY.ink);
+        return axis(q.which) ?? (q.which === "uniform" ? BASE.yellowDeep : q.which === "view" ? GRAY.mid : GRAY.ink);
     }
   };
   /** 这个词照「只有深浅的屏」那一套画吗：屏没有颜色，并且它落在跟内容一起量化的那一档。 */
