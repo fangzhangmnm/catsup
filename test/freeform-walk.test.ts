@@ -416,15 +416,16 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
 describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再开带着 modifiers", () => {
   const SEEDS = [81, 82, 83, 84, 85, 86], walked: Document[] = [];
   const ACTIONS = [...new Array<WalkAction>(4).fill(READABLE), ...new Array<WalkAction>(10).fill(MODIFIER_ACTION)];
-  it("6 组 × 150 下全绿；加、删、改都真做成过，乱写的都被拒过；真有过开着的 mirror", () => {
+  it("8 组 × 150 下全绿；加、删、改都真做成过，乱写的都被拒过；真有过开着的 mirror", () => {
     let mirrored = 0;
     const SEEN: WalkAction = Object.freeze({ name: "mirrorSeen", run: (d: Document) => {
       for (const g of d.reader.guids()) { const L = d.reader.find(g, ["modifiers", "items"]) as unknown; if (Array.isArray(L) && L.some((it) => it && it.enabled === true && it.type === "mirror")) mirrored++; }
     } });
     // 文档登记着 modifiers 的定义（和产品一样）：存的时候这个 property 带着号，开回来才读得了
     const make = (extra: readonly Registration[]): Document => userMaker(false, walked, true)([...extra, MODIFIERS_REGISTRATION as Registration]);
-    const r = walkDocument({ make, seeds: SEEDS, steps: 150, actions: [...ACTIONS, SEEN, SEEN], calls: meshCall, opening: userOpening(false) });
-    eq(r.steps, 900, "6 × 150");
+    // 多走两组：手势工单（2026-12-15）公共的动作里退役了 modifyPreviousCommand，随机序列换了，原来的 6 组里 modifier.remove 只做成 2 回
+    const r = walkDocument({ make, seeds: [...SEEDS, 1007, 1008], steps: 150, actions: [...ACTIONS, SEEN, SEEN], calls: meshCall, opening: userOpening(false) });
+    eq(r.steps, (SEEDS.length + 2) * 150, "8 × 150");
     eq(unreadable.join("\n"), "", "认不出的");
     for (const k of ["modifier.add", "modifier.set", "modifier.remove"]) assert((MODIFIER_SEEN[k] ?? 0) >= 3, `${k} 真做成过：${J(MODIFIER_SEEN)}`);
     assert((MODIFIER_SEEN["modifier.apply"] ?? 0) >= 1, `modifier.apply 真做成过（工单第 5 刀；要开着、读得懂的条目才做得成，乱走里少）：${J(MODIFIER_SEEN)}`);

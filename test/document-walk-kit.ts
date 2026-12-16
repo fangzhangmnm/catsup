@@ -741,6 +741,8 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     const own: WalkAction[] = [
       { name: "beginGesture", run: (x) => { x.beginGesture("walk"); marks = []; } },
       { name: "appendCommand", run: (x, r) => { const c = command(r); x.appendCommand(c.name, c.args); } },
+      // 这一格原来是 modifyPreviousCommand（手势工单 2026-12-15 退役）：留一格同样取随机数的「再加一条」，别的测试里「某条命令真做成过几回」的计数靠的随机序列才不至于整个换掉
+      { name: "appendCommand", run: (x, r) => { const c = command(r); x.appendCommand(c.name, c.args); } },
       { name: "insertMark", run: (x) => { marks.push(x.insertMark()); } },
       { name: "rollbackToMark", run: (x, r) => { const m = marks.length && r() < 0.8 ? marks[Math.floor(r() * marks.length)] : Math.floor(r() * 6) - 1; x.rollbackToMark(m); } },
       { name: "publishFrame", run: (x) => { x.publishFrame(); } },

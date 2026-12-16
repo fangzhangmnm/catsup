@@ -121,7 +121,7 @@ moves = [
     (2, BLUE, "回到更早的记号", "rollbackToMark(k)：回到第 k 个记号刚立好时的样子，比它晚的记号作废。"),
     (3, BLUE, "取消", "cancelGesture：回到开头，像没做过。Esc、指针取消、换工具走这里；写被拒（锁着、命令不收）也是取消这一下、提示行说为什么。"),
     (4, PURPLE, "撤销 / 重做", "undo / redo：历史最上面那一步和现在对调。有手势开着时叫 = 抛，得先让手势收口。"),
-    (5, PURPLE, "改上一步（马后炮）", "adjustLastGesture(那一步, 新的一串命令)：把最上面那一步换成新的一串重做，历史里不多出一步。和原来一字不差 = 什么都不做；跑出来什么都没变 = 原来那一步留着；中间抛了 = 回到原来的样子。"),
+    (5, PURPLE, "改上一步（马后炮）", "adjustLastGesture(那一步, 新的一串命令)：把最上面那一步换成新的一串重做，历史里不多出一步。元婴先撤掉那一步、从它做之前跑新的一串（不留命令、不重跑，2026-12-15）；跑出来什么都没变 = 原来那一步留着；中间抛了 = 回到原来的样子。"),
     (6, GREEN, "落定", "commitGesture：开头到现在封成一步，不重跑。真的什么都没变 = 不进历史（交回 nothing）。"),
 ]
 colw = (W - 2 * PAD - 2 * 22) / 3
@@ -142,18 +142,18 @@ USER = dict(title="用户态：工具的底座、交互内核、马后炮模块"
             fill="#f3ecfa", stroke=PURPLE)
 API = dict(title="APIRegistry：用户态叫命令的唯一的门", where="src/systems/api/ · through.ts（commandsThroughApi）",
            body=["给的口和文档上的同名：beginGesture、appendCommand、insertMark、rollbackToMark、publishFrame、commitGesture、cancelGesture、reopenGesture（2026-12-07 开给用户态：工具的底座给上一步打数用）、runGesture、adjustLastGesture、lastComments、undo、redo、canUndo、canRedo、topHistoryStep、gestureOpen。",
-                 "不给的：modifyPreviousCommand、reopenGesture、gestureCommands、commandNames（经它碰了 = 抛）。",
+                 "不给的：commandNames（经它碰了 = 抛）。reopenGesture 打开的样子 = 那一步做之前；要落定时的样子 = 叫的人照自己留着的重跑一帧。",
                  "一条命令 = 人叫的那一条：一条系统层的命令在元婴里展开成几条，记号数的是人叫的。查参数、命令的说明在这里。"],
            fill="#fff", stroke="#555")
 DOC = dict(title="文档的口", where="src/document-model/document/index.ts",
-           body=["手势的口（名字 user 定的）和历史的口都在这里转手。多出来的三个：reopenGesture（把最上面那一步重新变成开着的手势；APIRegistry 上有同名的口）、modifyPreviousCommand（改开着的手势里的上一条）、clearHistory（开机建好场景之后叫一次）。",
+           body=["手势的口（名字 user 定的）和历史的口都在这里转手。多出来的一个：clearHistory（开机建好场景之后叫一次）。modifyPreviousCommand、gestureCommands 2026-12-15 退役（手势工单）。",
                  "joinTopHistoryStep：这一笔落定时接在历史最上面那一步后面，撤销一次连它一起退；站在历史中间、历史空着 = 拒。照自适应的规则办事时用。"],
            fill="#eaf5ea", stroke=GREEN)
 h = row([USER, API, DOC], y)
 y += h + 16
 GEST = dict(title="命令表和手势", where="src/document-model/undo/gestures.ts",
-            body=["命令表：名字 → 一段能重跑的写法。结果只看两样：进来时的样子、参数。",
-                  "手势的不变量：任何时候，所有组件的样子 = 手势开头时的样子，依次跑过还算数的每一条命令。",
+            body=["命令表：名字 → 一段写法。",
+                  "撤销记录是「这一步做了什么」的唯一真相（2026-12-15）：手势不留跑过的命令，历史上不记命令，没有重跑。每条命令跑完立一个记号；命令抛了 = 回到它之前的记号；重新打开 = 撤掉那一步、从它做之前开。",
                   "每条命令之后的门（user 11-30 定）：每条命令跑完，工件照这条命令碰过的查全部规矩；不过 = 拒这一条、回到这一条之前、手势照旧开着。所以除了一条命令正在跑的当中，任何时候读到的都满足不变量。",
                   "命令可以说一句（comment）：做成了但有话说，或者参数不对什么都没写。"],
             fill="#eaf5ea", stroke=GREEN, sw=2.2)

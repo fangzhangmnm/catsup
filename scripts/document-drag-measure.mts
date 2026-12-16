@@ -42,7 +42,7 @@ for (let f = 1; f <= FRAMES + WARM; f++) {
   const a = args(f);
   tBack = 0; tRun = 0;
   const t0 = performance.now();
-  d.modifyPreviousCommand("document.asset.set_attribute_values", a);
+  d.rollbackToMark(0); d.appendCommand("document.asset.set_attribute_values", a);   // modifyPreviousCommand 2026-12-15 退役（手势工单）
   const t1 = performance.now();
   d.publishFrame();
   const t2 = performance.now();

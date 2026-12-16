@@ -137,6 +137,15 @@ describe("face 到了另一个定义之后画跟过去（绘制工单第 30 刀�
     checkFaces(s.d, A, pa1, 0, pb0, 0, moved);
     eq(J(pixelsOf(s.d, IMG_B)), J(pb0), "B 的 image 一个字节不变");
     undoRedo(s, () => J([uvsOf(s.d, A).uv, pixelsOf(s.d, IMG_A)]));
+    // 手势工单（2026-12-15）：画过的物体上合并之后，马后炮换参数重做照样能用——元婴不留命令、不重跑，那一步撤掉、照新的一串做一遍
+    const joined = J([uvsOf(s.d, A).uv, pixelsOf(s.d, IMG_A)]), top = s.api.topHistoryStep()!;
+    const next = s.api.adjustLastGesture(top, [{ name: "part.join", args: { owner: ROOT, into: PA, parts: [PB], new_parts: [], weld: 0.001 } }]);
+    assert(next !== null && next !== top, "换了参数重做 = 新的一步顶替");
+    assert(said(s).includes("paintCarried"), `重做的那一遍画也跟过去了（${said(s)}）`);
+    eq(J([uvsOf(s.d, A).uv, pixelsOf(s.d, IMG_A)]), joined, "两个方块隔着 3、焊不上：uv 和画和头一遍一样");
+    eq(J(pixelsOf(s.d, IMG_B)), J(pb0), "B 的 image 一个字节不变");
+    assert(s.api.undo(), "能撤销"); eq(J(pixelsOf(s.d, IMG_A)), J(pa0), "撤一步 = 合并之前（历史没有多出一步）");
+    assert(s.api.redo(), "能重做"); eq(J([uvsOf(s.d, A).uv, pixelsOf(s.d, IMG_A)]), joined);
   });
 
   it("留下的那一个没画过：照语义新建一张 image（GUID 从 new_images 取）、uv_policy 的条目跟着 UV map 抄过来；不给 GUID = 整条不做", () => {
