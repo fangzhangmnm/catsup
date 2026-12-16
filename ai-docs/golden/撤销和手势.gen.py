@@ -1,7 +1,7 @@
 # 生成 ai-docs/golden/撤销和手势.svg —— 撤销系统怎么接住预演、多步的手势和落定后改参数。
 # 改图改这个脚本，再跑 python3 本文件。不手改 svg。
 # created 2026-12-06 by Claude Fable 5.2（user 12-05：「golden应该积极重构……整理重写对齐一下」）。
-# 前身 = ai-docs/20261121-undo-system-gestures.svg（2026-11-21，scripts/draw-undo-system-gestures.py 画的）：那张的时间线和「几种用法」留下来了，
+# 前身 = ai-docs/20261121-undo-system-gestures.svg（2026-11-21，scripts/draw-undo-system-gestures.py 画的）：那张的 undo history 和「几种用法」留下来了，
 #   过时的拿掉了（工具还没有、选区是不存盘的参与者、画是 blob 的一个实现、会话记号的用法、一路真改的画一笔），11-30 之后加的补上了。
 # 每一格对过的：src/document-model/undo/（core.ts、gestures.ts 的头和接口）、src/document-model/document/index.ts（手势和历史的口）、
 #   src/systems/api/through.ts（APIRegistry 给哪些、不给哪些）、src/user-space/tools/base.ts 的头（底座怎么用这组口）、三维仓 CLAUDE.md 第五节。
@@ -83,13 +83,13 @@ def table(x, y, cols, rows, size=12.5):
 y = 34
 text(PAD, y, "三维 · 撤销和手势", 24, "#111", "bold")
 y += 24
-text(PAD, y, "预演、多步的手势、落定后改参数、撤销重做，都是同一条时间线上的「回到某一个点」。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06。", 13, GRAY)
+text(PAD, y, "预演、多步的手势、落定后改参数、撤销重做，都是「回到某一个点」。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06。", 13, GRAY)
 y += 19
 text(PAD, y, "这张是《整体的代码架构》里元婴的「容器和撤销」「文档的口」两格的展开。工具怎么用手势（落定、取消、多步的规矩）在《交互的规则》第四节。", 13, GRAY)
 y += 26
 
-# ── 一、一条时间线
-y = band(y, "一、一条时间线", "所有的「回去」都是回到线上的某一个点。写进去的就是真相，只有一份；没有另外一份预演的数据。")
+# ── 一、undo history 和开着的手势
+y = band(y, "一、undo history 和开着的手势", "所有的「回去」都是回到线上的某一个点。写进去的就是真相，只有一份；没有另外一份预演的数据。")
 ty = y + 64
 x0, x1 = PAD + 30, W - PAD - 30
 hist_end = x0 + 560
