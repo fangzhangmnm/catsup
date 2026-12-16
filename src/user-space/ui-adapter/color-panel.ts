@@ -8,7 +8,7 @@
 // 浮窗整页只有一扇，换一份文档接着用。弹窗开着时留着（keepDuringDialog）：开不开照旧只看 display.colorPanel——指着弹窗里的一格颜色才有，别的时候交互内核交 null（绘制工单第 76 刀）。
 import { COLOR_PANEL_FOLLOW_KEY, COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, WINDOW_PLACE_GROUP, colorTarget, windowPlaceKey, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
-import { mountColorWheel, type ColorWheelHandle } from "../../app/ui/color-wheel.ts";
+import { mountColorWheel } from "../../app/ui/color-wheel.ts";
 import { withPart, type PartPath } from "../../controller/field-parts.ts";
 import type { AdapterPart } from "./part.ts";
 
@@ -21,14 +21,14 @@ export function pointColorPanel(host: { set(group: string, key: string, value: s
 type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 现在接着的那一份适配器。 */
 interface Current { pick(hex: string, changing: boolean): void; place(): Pos | null; moved(p: Pos): void }
-let win: { readonly fw: FloatWin; readonly wheel: ColorWheelHandle; readonly none: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
+let win: { readonly fw: FloatWin; readonly wheel: ReturnType<typeof mountColorWheel>; readonly none: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 function windowOnce(): NonNullable<typeof win> {
   if (win) return win;
   const fw = createFloatWin({ id: "color", title: "颜色", bodyClass: "color-panel-body", winClass: "color-panel-win", keepDuringDialog: true,
     store: { get: () => win?.cur?.place() ?? null, set: (_id, p) => win?.cur?.moved(p) }, onUserClose: () => win?.onClosed?.() });
-  const wheel = mountColorWheel(fw.body, { getColor: () => "#000000", onPick: (hex, changing) => win?.cur?.pick(hex, changing) });
+  const wheel = mountColorWheel({ value: "#000000", emit: (hex, changing) => win?.cur?.pick(hex, changing) });
   const none = document.createElement("div"); none.className = "color-panel-none"; none.textContent = "现在没有可以改的颜色"; none.hidden = true;
-  fw.body.append(none);
+  fw.body.append(wheel.el, none);
   win = { fw, wheel, none, cur: null, onClosed: null };
   return win;
 }
@@ -55,7 +55,7 @@ export function colorPanelPart(d: { readonly ui: InteractionUiInterface; readonl
       w.fw.setTitle(o.part?.label ?? o.field?.def.label ?? "颜色");
       w.fw.body.classList.toggle("is-empty", o.field === null);
       w.none.hidden = o.field !== null;
-      if (o.field) w.wheel.setColor(o.part?.value ?? String(o.field.value));
+      if (o.field) w.wheel.update(o.part?.value ?? String(o.field.value));
       w.fw.setWanted(true, d.beside, "beside");
       w.fw.clamp();
     },

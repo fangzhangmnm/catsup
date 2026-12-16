@@ -6,10 +6,9 @@
 //      加类加词不用改码），打进主程序的包（三种部署方式都不用在运行时读旁边的文件）；第一次有人要色轮时才建索引；
 //   ③ 颜色的值的写法 = "#rrggbb"（和工具选项里颜色那一种的值同一个写法）。
 // 吸管钮现在不画（没有递 onPickRequest）：吸管是绘制工单第 25 刀的快捷工具，到时候由叫的人递。
-import { createColorNames, mountColorWheel as mount, type ColorNames, type ColorWheelHandle, type ColorWords } from "@internal/workbench-elements";
+import { createColorNames, mountColorWheel as mount, type ColorNames, type ColorWords, type ValueControl, type ValueControlOpts } from "@internal/workbench-elements";
 import WORDS from "./color-words/colors.json" with { type: "json" };
 
-export type { ColorWheelHandle };
 let names: ColorNames | null = null;
 /** 色表上的问法（解析、联想、起名）；整页一份。 */
 export function colorNames(): ColorNames { return names ??= createColorNames(WORDS as unknown as ColorWords); }
@@ -23,10 +22,10 @@ export function colorNaming(): { readonly sets: { id: string; label: string }[];
     name: (set, color) => colorNames().nameIn(set, parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)),
   };
 }
-/** 把色轮挂进 el（el 里多三个直系子节点）。onPickRequest 给了 = 画吸管钮。 */
-export function mountColorWheel(el: HTMLElement, d: { getColor(): string; onPick(hex: string, changing: boolean): void; onPickRequest?(): void }): ColorWheelHandle {
-  return mount(el, {
-    getColor: d.getColor, onPick: d.onPick, ...(d.onPickRequest ? { onPickRequest: d.onPickRequest } : {}),
+/** 挂一个色轮（库的 value-control 那种写法；值 = "#rrggbb"），el 由叫的人放进页面。onPickRequest 给了 = 画吸管钮。 */
+export function mountColorWheel(d: ValueControlOpts<string> & { onPickRequest?(): void }): ValueControl<string> {
+  return mount({
+    value: d.value, emit: d.emit, ...(d.onPickRequest ? { onPickRequest: d.onPickRequest } : {}),
     text: { svPad: "饱和度和明度", hue: "色相", hex: "颜色：#rrggbb、色名，或者色温（5600k）", pick: "吸管" },
     names: colorNames(),
   });

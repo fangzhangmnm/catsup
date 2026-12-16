@@ -1,6 +1,6 @@
 # UI 预制件工单：字段的输入预制块（五刀）
 
-> created 2026-12-16 by Claude Fable 5.2（设计会话，没施工）。as-of v0.23.223（第 1–4 刀做了）。
+> created 2026-12-16 by Claude Fable 5.2（设计会话，没施工）。as-of v0.23.225（五刀都做了）。
 > 这张刀表叫「UI 预制件」（user 2026-12-16 定名；之前写「预制块工单」）。一块一块的那个东西照旧叫预制块。
 > 谈的经过和原话 = `talks/20261215-ui-prefab-interface.md`。
 > 范围（user 12-15）：只定 UI 元件的接口形状。不碰编辑器、数据契约；inspector、自定义 property 不在这张工单里，这张工单只保证以后接得住。
@@ -144,3 +144,13 @@ interface FieldControlHost<Value> {
 - **拿掉的**：`Swatch` 类型、`DialogNow.swatches`、`InteractionSection.swatches`、`dialog:swatches`、`section-pane.ts` 里的专用画法。交互接口里没有 `swatches`。
 - **工单没写到、动了的一处**：宿主的 `marks: false`（窗里用）原来把只读也一起关掉，窗里的格写了 `readOnly` 不起作用。改名 `hollow`，只管画不画空心；只读在哪个容器里都算数。在这之前窗里没有只读的格，别处样子不变。
 - 跑了：类型检查；全套一次（1231 过、2 红：`field-drag` 里两条宿主测试的假元素没有 `classList`，原来靠 `marks: false` 跳过了；补了假元素、加了一条「只读交不出值」，和 `paint-64-split` 一起单跑 15 过，程序没再改）；截图脚本 `probe-paint-split-shot`（弹窗的几张和改之前逐像素相同）、`probe-paint-curves-shot`、`probe-field-drag-shot` 走通。在分支 `ui-prefab-4` 上。不改样子和手感，只合进本地 main，没推开发版。
+
+## 九、第 5 刀做出来的样子（2026-12-16，Claude Opus 5.5；五刀到这里做完）
+
+- **界面零件库 0.9.8**（补丁）：统一写法 = `src/value-control.ts`（只有类型，规矩在文件头）：`mountXxx({ value, emit, … })` 交回 `{ el, update, dispose }`，`emit(值, changing)`。色轮 `mountColorWheel`、曲线编辑器 `mountCurveEditor`、色带编辑器 `mountRampEditor` 照它；老的口没留（这三件只有三维在用），升上来改什么写在库的 README 末尾一节。
+- **换了主人的两件**：编辑器自己留一份值（以前原地改宿主的数据）；「一样的不动、手还按着时先不照它画、换了值之后点着的号留着」归库（以前在三维的 `curve-ramp.ts`、`curve-ramp-field.ts`）。色轮照旧当场照外面的值画（拖到一半按 Esc 要马上回去）。
+- **三维的接头**：`curve-ramp-field.ts` 只换值的写法（一串字）和字；`curve-ramp.ts` 只管名字、颜色变了重建，和色标那一行色块；`color-wheel.ts` 配字和色表。预制块的合同没动，多一句和库的关系。
+- **顺手修好的一处**：编辑器里改成 甲、外面换成 乙、外面又换回 甲 的时候，编辑器停在 乙（原来的接头把和上一次交出去的一样的值都当成回声）。
+- **留着的一处**：手按着色标没动、这时外面换了值，松手之后色标那一行的色块要等下一次更新才跟上。
+- 跑了：零件库的测试 132 过；两个编辑器的新规矩用一次性的无头脚本对着真浏览器走了 12 条（不常驻，库的 DOM 假件不认 innerHTML）；三维类型检查、全套一次（1234 过、0 红，在接到 v0.23.225 上之前；接上之后类型检查过）；截图脚本 `probe-paint-curves-shot`、`probe-field-drag-shot`、`probe-paint-split-shot` 走通，和改之前逐张比过，样子不变。在分支 `ui-prefab-5` 上。没测到的：真的手指和笔。
+- 不改样子和手感，只合进本地 main，没升号、没推开发版。

@@ -265,7 +265,8 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .wbe-tree-drop-line { position: absolute; right: 4px; height: 2px; border-radius: 1px; background: var(--accent); pointer-events: none; z-index: 1; }
 .wbe-tree-drop-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg, #fff); box-sizing: border-box; }
 
-/* ── 色轮（.wbe-cw-*；0.7.0，WeebPaint 的 .sv-pad / .hue-slider.ramp-slider / .picker-row 搬来）：挂上去 = 宿主元素里三个直系子节点，竖着排和间距归宿主 ── */
+/* ── 色轮（.wbe-cw-*；0.7.0，WeebPaint 的 .sv-pad / .hue-slider.ramp-slider / .picker-row 搬来）：三个子节点竖着排；间距 = --wbe-cw-gap（缺 8px） ── */
+.wbe-color-wheel { display: flex; flex-direction: column; gap: var(--wbe-cw-gap, 8px); }
 .wbe-cw-pad { display: block; width: 100%; height: auto; border-radius: 6px; cursor: crosshair; touch-action: none; }   /* canvas 的属性 240×180 定比例，指针按 boundingRect 缩放 */
 .wbe-cw-hue {
   position: relative; width: 100%; height: 18px; box-sizing: border-box; border-radius: 999px; border: 1px solid var(--line);
