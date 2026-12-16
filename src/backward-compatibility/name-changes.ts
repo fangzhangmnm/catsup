@@ -39,6 +39,8 @@ const UV_LAYOUT_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "te
  *  取代它的是修改器「按角度平滑」（smooth_by_angle，src/systems/modifiers/smooth-by-angle.ts）写进最后那份表的边的 sharp；交给显示的几何只问 sharp。
  *  退役 = 文件里的 default_smooth_mode 成了不认识的 property，原样带着、不转换；这个名字以后不许再声明。主人和 uv_layout 一样是每种 asset 类型。 */
 const DEFAULT_SMOOTH_MODE_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "tenant", name: "default_smooth_mode" });
+/** 2026-12-15（绘制工单第 84 刀，Claude Opus 5.5；user：「要不要跟着界面改名 可以」）：油漆桶「停在」那两格改名，和界面上的字一个意思（「分界」user 定了不当官方词）。值的意思没变。 */
+const BUCKET_STOP_AT: readonly NameChange[] = Object.freeze([{ kind: "field", from: ["delimit_sharp"], to: ["stop_at_sharp"] }, { kind: "field", from: ["delimit_uv_seam"], to: ["stop_at_uv_seam"] }] as const);
 export const NAME_CHANGES: NameChanges = Object.freeze({
   audio: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   definitions: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
@@ -48,6 +50,7 @@ export const NAME_CHANGES: NameChanges = Object.freeze({
   import_replicas: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   layers: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   materials: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  paint_bucket: BUCKET_STOP_AT,
   texts: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
 });
 

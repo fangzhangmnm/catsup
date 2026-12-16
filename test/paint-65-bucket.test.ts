@@ -1,4 +1,4 @@
-// test/paint-65-bucket.test.ts —— 绘制工单第 65 刀：paint.fill（把一批 face 的 texel 在一个图层上填成一个颜色）和油漆桶的「范围」「分界」。
+// test/paint-65-bucket.test.ts —— 绘制工单第 65、84 刀：paint.fill（把一批 face 的 texel 在一个图层上填成一个颜色）和油漆桶的「范围」「停在」。
 // created 2026-12-15 by Claude Opus 5.5。开发时用的测试（Node，画画内核自带的软件的显卡接口）；对照都是从「每一格归谁」和文档里算出来的。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -8,7 +8,12 @@ import { APIRegistry } from "../src/systems/api/registry.ts";
 import { paintLayers } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { derivedAttributesOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
-import { evaluatedEdgeMark } from "../src/derived-data/evaluated-edge-mark/index.ts";
+import { faceRegionIn } from "../src/user-space/interaction/face-region.ts";
+import type { FaceRange } from "../src/user-space/tools/face-region.ts";
+import { openWorkbench } from "../src/user-space/workbench/index.ts";
+import { WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { exportWorkbench, importWorkbench, workbenchClient } from "../src/user-space/workbench/files.ts";
+import { NAME_CHANGES, listCarried, open, save } from "../src/backward-compatibility/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
@@ -93,26 +98,53 @@ describe("绘制工单第 65 刀：paint.fill", () => {
   });
 });
 
-describe("绘制工单第 65 刀：油漆桶的一片", () => {
-  const region = (d: Document, delimit: readonly string[] | null): string => {
-    const marks = delimit?.map((c) => evaluatedEdgeMark(d, ROOT, c));
-    return FREEFORM.faceRegion(d.reader, ROOT, 0, marks ? (e) => marks.some((m) => m.has(e)) : null)!.join();
-  };
+describe("绘制工单第 84 刀：油漆桶的一片是多大、停在哪", () => {
+  const region = (d: Document, range: FaceRange, face = 0): string => faceRegionIn(d, FREEFORM.faceRegion, ROOT, face, range)!.join();
+  const to = (sharp: boolean, uvSeam: boolean): FaceRange => ({ kind: "connected", stopAt: { sharp, uvSeam } });
   const ALL = "0,1,2,3,4,5";
-  it("分界照修改器算过之后的棱：没有「按角度平滑」= 整个方块；加上之后 = 点中的那一张；连着的全部不看分界", () => {
-    eq(region(scene().d, ["sharp_edge"]), ALL);
+  /** 存着的面 face 一圈的边，照圈的先后。 */
+  const ringOf = (d: Document, face: number): number[] => {
+    const corner = d.reader.table(ROOT, "corner")!, next = corner.column("next"), edge = corner.column("edge"), first = Number(d.reader.table(ROOT, "face")!.column("corner")[face]), out: number[] = [];
+    let c = first;
+    do { out.push(Number(edge[c])); c = Number(next[c]); } while (c !== first);
+    return out;
+  };
+  const mark = (s: Scene, edges: readonly number[], what: string): void => { run(s, { name: "mesh.set_edge_marks", args: { asset: ROOT, edges: [...edges], mark: what, on: true } }); };
+
+  it("棱照修改器算过之后的：没有「按角度平滑」= 整个方块；加上之后 = 点中的那一张", () => {
+    eq(region(scene().d, to(true, true)), ALL);
     const s = scene("smooth_by_angle");
-    eq(region(s.d, ["sharp_edge"]), "0"); eq(region(s.d, []), ALL); eq(region(s.d, null), ALL);
+    eq(region(s.d, to(true, true)), "0"); eq(region(s.d, to(true, false)), "0");
+    eq(region(s.d, to(false, false)), ALL); eq(region(s.d, { kind: "all" }), ALL); eq(region(s.d, { kind: "face" }), "0");
   });
-  it("接缝：标了一圈的那张面自己一片", () => {
-    const s = scene(), corner = s.d.reader.table(ROOT, "corner")!, next = corner.column("next"), ring: number[] = [];
-    const first = Number(s.d.reader.table(ROOT, "face")!.column("corner")[0]);
-    for (let c = first; ring.length < 4; c = Number(next[c])) ring.push(Number(corner.column("edge")[c]));
-    run(s, { name: "mesh.set_edge_marks", args: { asset: ROOT, edges: ring, mark: "uv_seam", on: true } });
-    eq(region(s.d, ["uv_seam"]), "0"); eq(region(s.d, ["sharp_edge"]), ALL);
+  it("棱和 UV 接缝取并集：碰到任何一种就停", () => {
+    const s = scene(), ring = ringOf(s.d, 0);
+    mark(s, ring.slice(0, 2), "sharp"); mark(s, ring.slice(2), "uv_seam");
+    eq(region(s.d, to(true, true)), "0", "两种合起来围住了");
+    eq(region(s.d, to(true, false)), ALL, "只看棱 = 从接缝漏出去");
+    eq(region(s.d, to(false, true)), ALL, "只看接缝 = 从棱漏出去");
+  });
+  it("auxiliary 的边三档都越过：这一张面 = 宿主的一张面", () => {
+    const s = scene("smooth_by_angle"), e = ringOf(s.d, 0)[0], other = [1, 2, 3, 4, 5].find((f) => ringOf(s.d, f).includes(e))!, two = `0,${other}`;
+    mark(s, [e], "auxiliary");
+    eq(region(s.d, { kind: "face" }), two); eq(region(s.d, { kind: "face" }, other), two, "从另一半点也一样");
+    eq(region(s.d, to(true, true)), two, "这条边同时是棱也照样越过"); eq(region(s.d, { kind: "all" }), ALL);
   });
   it("颜色和画笔是同一格", () => {
     eq(optionGroup("paint_bucket", "color"), "paint_pen");
     assert(!("color" in OPTION_GROUPS.paint_bucket), "油漆桶自己那一组不另存颜色");
+  });
+  it("第 65 刀存的文件（delimit_sharp、delimit_uv_seam）读成 stop_at_*", () => {
+    const wb = openWorkbench(WORKBENCH_KEYS), client = workbenchClient(WORKBENCH_KEYS);
+    wb.config.set("paint_bucket", "stop_at_sharp", false);
+    const raw = new Map(save(client, exportWorkbench(wb)).raw as ReadonlyMap<string, Uint8Array>), text = new TextDecoder().decode(raw.get("config.json")!);
+    assert(text.includes("stop_at_sharp"), "存进了文件");
+    raw.set("config.json", new TextEncoder().encode(text.replaceAll("stop_at_", "delimit_")));
+    const r = open(client, { raw }, { names: NAME_CHANGES });
+    if (r.kind !== "opened") throw new Error(r.kind);
+    eq(listCarried(r.carried).length, 0, "没有不认识的键");
+    const back = openWorkbench(WORKBENCH_KEYS);
+    importWorkbench(back, r.value as never);
+    eq(back.config.get("paint_bucket", "stop_at_sharp"), false); eq(back.config.get("paint_bucket", "stop_at_uv_seam"), true);
   });
 });

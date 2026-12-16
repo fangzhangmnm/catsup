@@ -17,7 +17,7 @@ import { ORIGIN_TOOL } from "../tools/origin.ts";   // 原点工具（2026-12-11
 import { PAINT_TOOLS } from "../tools/paint/brush.ts";   // 绘制模式的画笔、橡皮、吸管（绘制工单第 25 刀）
 import { PAINT_BUCKET_TOOL } from "../tools/paint/bucket.ts";   // 油漆桶（绘制工单第 65 刀）
 import type { FaceRegion } from "../tools/face-region.ts";
-import { evaluatedEdgeMark } from "../../derived-data/evaluated-edge-mark/index.ts";
+import { faceRegionIn } from "./face-region.ts";
 import { finalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 import { surfaceUvAt } from "../../systems/paint/index.ts";
 import type { TransformElements } from "../tools/transform-elements.ts";
@@ -117,13 +117,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const base = openToolBase({ doc, scene, layerPath, setLayerPath: (path) => wb.view.set(ACTIVE_PATH, [...path], scene), snap, tools, context: withCommands(defaultSelectionContext), keyItems,
     snapLock: () => wb.config.get(SNAP_GROUP, SNAP_LOCK) === true, xray, ownElements: () => MODE_FACES[wb.appState.get(MODE, scene)].picksOwnElements, options: (t) => toolRow(t, wb.config.get), setHandleSetting: (g, k, v) => { wb.config.set(g, storedKey(g, k), v); }, setOption: (tool, k, v) => { const g = optionGroup(tool, k); if (g) wb.config.set(g, storedKey(g, k), v); },
     paintTarget: () => wb.view.get(PAINT_TARGET, scene), paintLayer: (asset) => pointedLayer(doc.reader, asset, wb.view.get(PAINT_TARGET, scene), wb.view.get(PAINT_LAYER, scene))?.layer.id ?? null, surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(doc, asset, ray); return h && column !== undefined ? { ...h, uv: surfaceUvAt(doc, asset, column, h) } : h; },
-    // 分界照修改器算过之后的标记认（和画面上看到的棱是同一份），走法归引擎
-    faceRegion: (asset, face, delimit) => {
-      if (!p.faceRegion) return [face];
-      if (!delimit) return p.faceRegion(doc.reader, asset, face, null);
-      const marks = [...(delimit.sharp ? ["sharp_edge"] : []), ...(delimit.uvSeam ? ["uv_seam"] : [])].map((c) => evaluatedEdgeMark(doc, asset, c));
-      return p.faceRegion(doc.reader, asset, face, (e) => marks.some((m) => m.has(e)));
-    },
+    faceRegion: (asset, face, range) => (p.faceRegion ? faceRegionIn(doc, p.faceRegion, asset, face, range) : [face]),   // 多大、停在哪 = ./face-region.ts
     ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把

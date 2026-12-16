@@ -5,7 +5,7 @@
 // 怎么填：存着的 face → 没有 uv 的先铺（和 paint.stroke 同一个 layFaces）→ 派生数据「每一格归谁」里归这些 face 的 texel → 画的包装的 land，coverage 全是 1。
 //   一个 texel 归几张最后的面（mirror 的两半共用）= 有一张的来历在名单里就填：两半本来就是同一块画。
 //   填的是整个 texel：盖到 face 边上的 texel 只要归这张 face 也填满，没有软边。
-// 不知道：这一批 face 是怎么挑出来的（范围、分界归油漆桶）。
+// 不知道：这一批 face 是怎么挑出来的（范围、停在哪归用户态）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { defineCommand, type CommandMapOf } from "../api/registry.ts";

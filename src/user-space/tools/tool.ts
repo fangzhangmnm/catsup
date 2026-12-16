@@ -31,7 +31,7 @@ import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
-import type { RegionDelimit } from "./face-region.ts";
+import type { FaceRange } from "./face-region.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
@@ -154,9 +154,9 @@ export interface ToolCtx {
    *  没打中 = null。别的东西挡没挡着、是哪一份部件不在这里。 */
   /** column 给了 = 顺手交落点在这一列上的值（三个角照权重混；吸管找 texel）。 */
   surfaceHit(asset: Guid, ray: { readonly origin: readonly [number, number, number]; readonly dir: readonly [number, number, number] }, column?: string): (FinalSurfaceHit & { readonly uv?: readonly [number, number] | null }) | null;
-  /** 从一张存着的面出发的一片面（存着的面；油漆桶的「范围」，绘制工单第 65 刀）：delimit = 看哪几种分界（照修改器算过之后的标记 = 画面上看到的棱），null = 连着的全部。
-   *  走法归管这一层的图元的那一家引擎（./face-region.ts）。说不出 = null。 */
-  faceRegion(face: number, delimit: RegionDelimit | null): readonly number[] | null;
+  /** 从一张存着的面出发的一片面（存着的面；油漆桶的「范围」，绘制工单第 65、84 刀）。多大、停在哪些边上 = FaceRange（./face-region.ts）；棱照修改器算过之后的认 = 画面上看到的棱。
+   *  走法归管这一层的图元的那一家引擎。说不出 = null。 */
+  faceRegion(face: number, range: FaceRange): readonly number[] | null;
   /** 最近一次指针在画布上的样本（悬停、按下、拖都算；没有过 = null）。前提、弹窗这类没有指针递进来的地方要看相机和视口时读它（「创建画布」照现在的视口推荐密度；绘制工单第 25 刀）。 */
   lastPointer(): PointerSample | null;
   preselect(hit: PickHit | null, /** 按下去会对它做什么：不写 = 选上 / 对它做（浅蓝）；remove = 会删掉、溶掉它（红；橡皮、溶解橡皮）。颜色归画风，意思归交互（2026-12-03，user「橡皮和溶解橡皮应该和刀一样悬浮的是红的吧，理一下颜色语义」）。 */ does?: "remove"): void;

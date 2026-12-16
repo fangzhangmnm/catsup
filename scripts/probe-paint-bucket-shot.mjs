@@ -1,4 +1,4 @@
-// scripts/probe-paint-bucket-shot.mjs —— 无头看油漆桶（绘制工单第 65 刀）：进绘制模式、左栏拿油漆桶、点模型 → 「创建画布…」、点一张面 = 填到分界为止；换「连着的全部」再点一下；撤销。
+// scripts/probe-paint-bucket-shot.mjs —— 无头看油漆桶（绘制工单第 65 刀）：进绘制模式、左栏拿油漆桶、点模型 → 「创建画布…」、点一张面 = 填连着的一片（停在棱上）；换「连着的全部」再点一下；撤销。
 // created 2026-12-15 by Claude Opus 5.5。用法：node scripts/probe-paint-bucket-shot.mjs <输出文件夹>
 import { openShot } from "./shot-kit.mjs";
 const out = process.argv[2];
@@ -15,9 +15,9 @@ try {
   await page.click(".tool-guard-consent"); await page.waitForTimeout(300);
   await page.click('.dialog-actions [data-item="confirm"]'); await page.waitForTimeout(800);
   await click();
-  check(/填了 1 张面/.test((await st()).line), `到分界为止 = 方块的一张面：${(await st()).line}`);
+  check(/填了 1 张面/.test((await st()).line), `连着的一片 = 方块的一张面：${(await st()).line}`);
   await shot("bucket-1-bounded.png");
-  console.log(await page.evaluate(() => [...document.querySelectorAll("select, [role=combobox], button")].map((b) => b.textContent.trim()).filter((t) => /分界|范围|棱|接缝/.test(t)).join(" | ")));
+  console.log(await page.evaluate(() => [...document.querySelectorAll("select, [role=combobox], button")].map((b) => b.textContent.trim()).filter((t) => /范围|停在/.test(t)).join(" | ")));
   await page.keyboard.press("Control+z"); await page.waitForTimeout(500);
   await shot("bucket-2-undone.png");
 } finally { await close(); }

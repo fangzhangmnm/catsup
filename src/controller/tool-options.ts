@@ -484,17 +484,18 @@ export const TOOL_OPTIONS = {
     opacity: { kind: "number", label: "不透明度", def: 1, min: 0.01, max: 1, step: 0.01, scope: "doc", pinned: "fader" },
     hardness: { kind: "number", label: "硬度", def: 0.5, min: 0, max: 1, step: 0.05, scope: "doc", shownWhen: { key: "brush", in: smoothIds(ERASER_PRESETS) } },
   },
-  /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下填一片。范围、分界上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
+  /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下填一片。范围、停在上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
    *  颜色 = 画笔那一格（share 指着 paint_pen 那一组：存一份，两把工具、取色面板、吸管改的是同一个颜色）。 */
   paint_bucket: {
     color: { kind: "color", label: "颜色", def: "#202020", scope: "doc", share: "paint_pen", pinned: "quick" },
     range: { kind: "enum", label: "范围", values: [
       { id: "face", label: "这一张面" },
-      { id: "bounded", label: "到分界为止", hint: "从点中的面往外走，碰到分界停" },
-      { id: "linked", label: "连着的全部", hint: "不看分界" },
+      { id: "bounded", label: "连着的一片", hint: "从点中的面往外填，碰到勾了的边就停" },
+      { id: "linked", label: "连着的全部", hint: "什么边都不停" },
     ], def: "bounded", scope: "doc", pinned: "bar" },
-    delimitSharp: { stored: "delimit_sharp", kind: "bool", label: "棱", def: true, scope: "doc", section: "分界", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
-    delimitUvSeam: { stored: "delimit_uv_seam", kind: "bool", label: "接缝", def: true, scope: "doc", section: "分界", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
+    // 两格都勾着 = 碰到任何一种就停（user 12-15「宁漏杀不滥杀。所以取并集……默认并集」）
+    stopAtSharp: { stored: "stop_at_sharp", kind: "bool", label: "停在棱", def: true, scope: "doc", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
+    stopAtUvSeam: { stored: "stop_at_uv_seam", kind: "bool", label: "停在 UV 接缝", def: true, scope: "doc", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
   },
   /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */
   surface: {

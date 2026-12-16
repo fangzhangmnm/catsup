@@ -1,5 +1,5 @@
 // src/derived-data/evaluated-edge-mark/index.ts —— derived query「一条存着的边，在修改器算过之后带不带某个标记」。
-// created 2026-12-15 by Claude Opus 5.5（绘制工单 ai-docs/20261209-paint-workorder.md 第 65 刀：油漆桶的分界要和画面上看到的棱是同一份）。
+// created 2026-12-15 by Claude Opus 5.5（绘制工单 ai-docs/20261209-paint-workorder.md 第 65 刀：油漆桶停在的棱要和画面上看到的棱是同一份）。
 //
 // derived query（见 ../in-part-tree）：不存任何东西，每次问都当场从输入答；不订阅、不上名单。
 // 读的只有 derived attributes 的最后那一份：边上那一列布尔，加它的来历（最后那一份的边 → 存着的哪条边）。

@@ -32,7 +32,7 @@
 <text x="132.0" y="578.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填一批面（第 65 刀，fill.ts 的 paint.fill）：把</text>
 <text x="132.0" y="596.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点了名的 face 的 texel 在一个图层上填成一个颜色；</text>
 <text x="132.0" y="614.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">没有 uv 的面先铺。油漆桶叫它；这一批面怎么挑（范围</text>
-<text x="132.0" y="632.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、分界）归工具。</text>
+<text x="132.0" y="632.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、停在哪些边上）归用户态。</text>
 <text x="132.0" y="655.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">uv 变了画跟着走（第 16 刀，remap.ts）：一个函数</text>
 <text x="132.0" y="673.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">收 before、after 两份 uv，算「目的 texel → 源</text>
 <text x="132.0" y="691.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">坐标」的表（整数平移的面原样拷贝，别的面重采样，be</text>
