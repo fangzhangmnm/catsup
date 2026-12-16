@@ -34,7 +34,8 @@ export const RENDER_STRATEGIES: readonly { readonly id: string; readonly name: s
     line: { edges: "silhouette_structure", edge_style: { kind: "pixel_outline", side: "inside", color: "#1b1b1b", follow_base: 1, shade: 0.25, dark_side: true, inner: true } } } },   // inside：线稿画着，描边和它合成一条
   { id: "ink_outline", name: "无明暗 · 墨色描边", note: "无明暗；轮廓和结构线描一格墨色（1-bit 线稿用的）", fill: { shading: SHADELESS, line: outline("silhouette_structure", "#111111") } },
   { id: "black_outline", name: "无明暗 · 黑描边", note: "无明暗；轮廓和结构线描一格纯黑（卡西欧那一类单色小屏以前用的）", fill: { shading: SHADELESS, line: outline("silhouette_structure", "#000000") } },
-  { id: "flat_line_art", name: "无明暗 · 线稿", note: "无明暗；轮廓和结构线画深灰的线（VFD 用的）", fill: { shading: SHADELESS, line: { edges: "silhouette_structure", edge_style: { kind: "line_art" } } } },
+  { id: "black_silhouette", name: "无明暗 · 黑外框", note: "无明暗；只描轮廓、纯黑一格（LowRez64、像素描边、VFD 用的；user 12-16 看九格图选的）", fill: { shading: SHADELESS, line: outline("silhouette", "#000000") } },
+  { id: "flat_line_art", name: "无明暗 · 线稿", note: "无明暗；轮廓和结构线画深灰的线（VFD 以前用的）", fill: { shading: SHADELESS, line: { edges: "silhouette_structure", edge_style: { kind: "line_art" } } } },
   { id: "cutout", name: "无明暗 · 不画线", note: "无明暗、不画线，只剩一整块颜色（俄罗斯方块机以前用的）", fill: { shading: SHADELESS, line: NO_LINE } },
   { id: "smooth_outline", name: "平滑 · 黑描边", note: "背着灯的一面明显变暗的平滑明暗；只描轮廓、纯黑（GB 以前用的）", fill: { shading: smooth(0.9, "#5a5a5a"), line: outline("silhouette", "#000000") } },
   // 影子的偏色是纯白 = 乘上去不变，所以明暗强度 0.6 在画面上看不出来；值照 NDS 以前的原样搬（这一件不改样子），要不要给它真的明暗 = 第 83 件

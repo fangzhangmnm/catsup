@@ -31,8 +31,8 @@ export const SKETCH_LOOK: StoredLook = {
 
 const PIXEL_OUTLINE: StoredLook = {
   environment_preset: "peach_paper", surface: MODEL_SURFACE, color: PLAIN_COLOR,
-  render_strategy: "pixel_outline",
-  device: "pixel3",   // 2026-12-15：分辨率不再由画风直接写，点名屏幕预设「像素 ×3」（屏幕和画风工单第 74 件）
+  render_strategy: "black_silhouette",   // 2026-12-16 和 LowRez64 一起改（user「lowrez64 无光照，外框」「像素描边和lowrez对齐，然后试一下x8?」）；之前 pixel_outline、像素 ×3
+  device: "pixel8",   // 2026-12-15：分辨率不再由画风直接写，点名屏幕预设（屏幕和画风工单第 74 件）
 };
 /** 1-bit 线稿：白面黑线、两色、不抖动（照实验室「点阵线稿 · 1-bit 线稿」；user 12-10「我其实比较偏好于不用抖动」）。 */
 const ONEBIT: StoredLook = {
@@ -104,7 +104,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
     leaf("sketch", "线稿", SKETCH_LOOK, "跟着相机的平光 + 线稿（建模时的默认看法）", "CatsUp 现状（≈ 实验室「最省 · 白模」）"),
   ]),
   group("pixel", "像素", [
-    leaf("pixel-outline", "像素描边", PIXEL_OUTLINE, "按 1/3 分辨率画、最近邻放大，模型外轮廓和前后错开处描一格黑线；不打光",
+    leaf("pixel-outline", "像素描边", PIXEL_OUTLINE, "八个屏幕像素一格、铺满画布，外轮廓描一格黑线；不打光。和 LowRez64 同一种画法，只是像素更多",
       "实验室 平涂 flat.js ·「像素描边」（contrast 0、pixelate 3、pixOutline、outlineTint 1、outlineShade 0.25、outlineDark；BASE 的 pixInner true、outline #1b1b1b、background #fde6bd）"),
     leaf("one-bit", "1-bit 线稿", ONEBIT, "线稿的两色版：按 1/3 分辨率画，面是纸、线和描边是墨，不抖动；选中的面涂成墨",
       "实验室 点阵线稿 dotmatrix.js ·「1-bit 线稿」（白面黑线、每个点只有两档、pixelate 3、不接哪台机器）；纸色 #f4f1e8 / 墨色 #111111 是三维 10-29 那一份的"),
@@ -112,7 +112,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
       "CatsUp 自己的（Opus 2026-10-29）：线稿 + 平涂纸面 + 描边那遍最后两色量化（中间调用 4×4 Bayer 网点）"),
   ]),
   group("retro", "retro", [
-    leaf("lowrez64", "LowRez64", { ...PIXEL_OUTLINE, device: "lowrez64" }, "像素描边那一套（平涂、描轮廓和结构线），画面只有 64×64；不模拟屏幕，就是普通的屏、像素大", "LowRezJam 的规格（user 12-15「只要一个low rez64，就放复古，但是就是普通的，没有屏幕模拟」「low rez 64用像素描边试一下」）"),
+    leaf("lowrez64", "LowRez64", { ...PIXEL_OUTLINE, device: "lowrez64" }, "像素描边那一套（平涂、只描黑外框），画面只有 64×64；不模拟屏幕，就是普通的屏、像素大", "LowRezJam 的规格（user 12-15「只要一个low rez64，就放复古，但是就是普通的，没有屏幕模拟」「low rez 64用像素描边试一下」）"),
     group("retro-console", "游戏机和掌机", [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，描轮廓、明暗两档；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
       leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，明暗两档、硬边，只描轮廓（最深色；有明暗就不画结构线，user 12-15）", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
@@ -129,7 +129,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
     ]),
     group("retro-module", "液晶模块和小屏", [
       leaf("lcd1602", "1602", { ...CASIO, device: "lcd1602" }, "1602 字符液晶：16 个字 × 2 行、每个字 5×8 个点，字和字之间的空玻璃不显示；画法同卡西欧", "按字分格照小黑屋、读书的 1602 模式（user 12-14「有希望争取一下1602吗」）"),
-      leaf("vfd", "VFD", { ...CASIO, device: "vfd", render_strategy: "flat_line_art" }, "20×2 个字的点阵荧光显示管：青绿色发光、带辉光；不分明暗，画轮廓和结构线（二阶试过：描边不亮、整个变暗，没换）", "试用（user 12-14）"),
+      leaf("vfd", "VFD", { ...CASIO, device: "vfd", render_strategy: "black_silhouette" }, "20×2 个字的点阵荧光显示管：青绿色发光、四档亮度；不分明暗，外框最亮", "试用（user 12-14）"),
       leaf("nokia5110", "Nokia 5110", { ...CASIO, device: "nokia5110" }, "84×48 的诺基亚单色液晶；画法同卡西欧（像素画三渲二）", "试用（user 12-14）"),
       leaf("casio", "卡西欧", CASIO, "卡西欧 fx-9750GII 的 128×64 黑白点阵：白面黑线、只有两档、影子涂黑、不抖动；屏偏青、反应很慢", "实验室 点阵线稿 dotmatrix.js ·「卡西欧 · 线稿」（res casio、screen lcd-casio；user 10-29「卡西欧线稿放复古里面」）"),
       leaf("lcd12864", "12864", { ...CASIO, device: "lcd12864" }, "12864 液晶模块：128×64 整面点阵、黄绿玻璃、没亮的点也看得见、只有两档；画法同卡西欧（像素画三渲二、贴图压成两档）", "颜色、缝照字模台和小黑屋、读书的液晶屏（user 12-14「我还想要一块12864」）"),

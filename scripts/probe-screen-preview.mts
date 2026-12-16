@@ -89,6 +89,7 @@ const pick = async (label: string, field = "look"): Promise<void> => {   // 画�
   }
   check((await item.count()) > 0, `${({ look: "画风", device: "模拟屏幕", render_strategy: "渲染策略", environment_preset: "环境预设" } as Record<string, string>)[field] ?? field}「${label}」找到了`);
   await item.first().click(); await page.waitForTimeout(600);
+  if (await page.locator(".popup-menu").filter({ visible: true }).count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(200); }   // 2026-12-16 起这几个下拉选了不关，不收会盖住后面的钮
 };
 try {
   await page.evaluate(async (b64) => {

@@ -20,7 +20,7 @@
 //   · 1602（2026-12-14，user「有希望争取一下1602吗」）：95×17 = 16×(5+1)−1 列、2×(8+1)−1 行，格外的那一列、一行没有点（像素形状 char）；
 //     点距照常见的 1602 模块（字格约 2.95×5.55 mm、5×8 点）≈ 0.6 × 0.7 mm，所以像素高 ÷ 宽 = 7/6。颜色同 12864。自定义字形一次只能 8 个这件事没做。
 //   · Nokia 5110、OLED 小屏、VFD、文曲星彩屏（2026-12-14，user「nokia, oled，以及文曲星的TFT都要」「可以都tentative试一下，之后整理」）：分辨率照常见的型号，
-//     颜色、反应时间、壳、VFD 的像素高宽比（点是竖长的）都是 Opus 估的，没对过真机；VFD 的辉光有了就不收档数（引擎的规矩），所以不写两档。
+//     颜色、反应时间、壳、VFD 的像素高宽比（点是竖长的）都是 Opus 估的，没对过真机；VFD 2026-12-16 起四档、没有辉光（user 看九格图选的）：引擎有辉光时不收档数、不画像素描边，两样都要得改引擎。
 //   · VGA 显示器的壳（米色机身）实验室没有，是 AI 选的，待 user 调。
 //   · 带背光的液晶的偏色 tint（2026-12-14，Claude Opus 5.5；user「背光的偏色当然算屏幕的效果，不是渲染的背景」「其他的面板你也考据之后定一下」；屏幕和画风工单第 46 件）：
 //     GBA（SP 背光版）#f0f4ff 略冷：爱好者站说 AGS-101 的背光「a bit blue」，照片也偏蓝，没有实测；
@@ -76,7 +76,8 @@ export const DEVICES: readonly Device[] = [
   { id: "none", name: "无", note: "现在的屏：原生像素，不加屏幕效果", fill: NO_DEVICE },
   // 不是哪台真机的两块（2026-12-15，屏幕和画风工单第 74 件，user「像素描边和 1-bit 写的分辨率，改成点名一个屏幕预设」tentative）：
   // 以前像素描边、1-bit 两个画风直接写了分辨率（和色板），越过了屏幕预设；现在画风只点名这两块屏。
-  { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果（像素描边用的）", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 3 } } },
+  { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 3 } } },
+  { id: "pixel8", name: "像素 ×8", note: "铺满画布，八个屏幕像素一格；不加别的屏幕效果（像素描边用的，2026-12-16 起）", fill: { ...NO_DEVICE, pixel: { mode: "fill", pixel_size: 8 } } },
   { id: "lowrez64", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, pixel: fixed(64, 64, 1) } },
   { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, palette: ["#111111", "#f4f1e8"], pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
@@ -85,9 +86,9 @@ export const DEVICES: readonly Device[] = [
   { id: "lcd1602", category: "embedded", name: "1602 液晶", note: "16 个字 × 2 行的字符液晶模块：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃；黄绿玻璃、两档", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
     vignette: 0, bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
-  { id: "vfd", category: "embedded", name: "VFD", note: "20 个字 × 2 行的点阵荧光显示管（收银机、老音响）：黑底、青绿色的点自己发光、带一圈辉光；每个字 5×7 个点", fill: {
-    tones: { levels: null, bits_per_channel: null }, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
-    vignette: 0, bloom: { amount: 0.9, radius: 0.6, cap: 1.4 }, ghost_seconds: 0.01, shell: { bezel: "#0c0c0d", body: "#26262a", depth: 0.3 } } },
+  { id: "vfd", category: "embedded", name: "VFD", note: "20 个字 × 2 行的点阵荧光显示管（收银机、老音响）：黑底、青绿色的点自己发光、四档亮度；每个字 5×7 个点", fill: {
+    tones: { levels: 4, bits_per_channel: null }, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
+    vignette: 0, bloom: null, ghost_seconds: 0.01, shell: { bezel: "#0c0c0d", body: "#26262a", depth: 0.3 } } },
   { id: "nokia5110", category: "embedded", name: "Nokia 5110", note: "84×48 的单色液晶（老诺基亚手机、单片机玩具）：灰绿底、绿色背光、两档", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(84, 48, 4), panel: { kind: "reflective_mono", off: "#a9c29a", on: "#18261a", dot: null }, cell: { shape: "square", gap: 0.08 },
     vignette: 0, bloom: null, ghost_seconds: 0.15, shell: { bezel: "#1e232a", body: "#33465e", depth: 0.4 } } },
