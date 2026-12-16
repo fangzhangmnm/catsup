@@ -250,6 +250,7 @@ const FACE_FRAG = /* glsl */`
  *  第 5 层 = 原分辨率（混合分辨率这项功能，缺省没人用）。第 0 层只放模型：遮蔽烘焙的相机只看它（辅助几何烘进影子 = 错）。不走风格那条路时相机全都看 = 一遍画完。 */
 const NATIVE_LAYER = 5;
 const LATE_LAYER = 8;
+const RIM_LAYER = 11;   // 要镶边的辅助几何（overlay/index.ts 的 rim）
 const AUX_LAYER = 10;
 /** 原分辨率的网格（shader 网格 + 粗线三色轴）：不走风格那条路时画；风格那条路用第 7 层的 1 像素线版进小图。 */
 const GRID_LAYER = 9;
@@ -291,6 +292,9 @@ export class Renderer3 implements RenderProvider {
   /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
   private readonly faceBaseU: FaceBaseUniforms = { uMap: this.mapU, uMapSize: this.mapSizeU, uShowTexture: { value: true } };
   private readonly facePlanes = new FacePlanes(this.faceBaseU);   // 面的平面：线露不露照它判（line-visibility.ts）
+  /** 这一帧量化的最深、最浅两端，和量化之后的辅助几何画之前的那张小图（照底下的深浅挑颜色、镶边用）。 */
+  private readonly ends = { uUnder: { value: null as any }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3(1, 1, 1) } };
+  private needsUnder = false;
   private readonly canvasPlanes = new FacePlanes(this.faceBaseU);   // 同一样，照画布的分辨率：走小图的画风里，原分辨率那一遍才画（和上面那张大小不一样，各留一张，免得每帧重建）
   private cursor: SceneCursor | null = null;
   private readonly gpus = new Map<PoolId, GpuPool>();
@@ -383,7 +387,7 @@ export class Renderer3 implements RenderProvider {
     this.scene.background = new THREE.Color(PALETTE.background);
     this.camOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20000);
     this.camPersp = new THREE.PerspectiveCamera(50, 1, 1, 20000);
-    for (const c of [this.camOrtho, this.camPersp]) for (const l of [NATIVE_LAYER, GROUND_LAYER, LATE_LAYER, GRID_LAYER, AUX_LAYER]) c.layers.enable(l);
+    for (const c of [this.camOrtho, this.camPersp]) for (const l of [NATIVE_LAYER, GROUND_LAYER, LATE_LAYER, RIM_LAYER, GRID_LAYER, AUX_LAYER]) c.layers.enable(l);
     this.resolution = new THREE.Vector2(1, 1);
     this.rebuildGrid(WORLD_FRAME3);
 
@@ -422,7 +426,7 @@ export class Renderer3 implements RenderProvider {
     // 样式表定死它最后画（renderOrder 2）；它没有轮廓属性 = 按悬空边加粗画，本来就比底下的黑边宽，盖得住。探针 probe-erase-red。X 光开着换成不做深度测试那份。
     // 辅助几何（步 6a / 6b；刀 a 起材质按 item 的画法参数按需建；切刀第 2 步起按 stage / resolution 挂三层，缺省跟内容）
     const auxHost = { add: (o: any): void => { this.scene.add(o); }, remove: (o: any): void => { this.scene.remove(o); } };
-    const auxLayers = { main: AUX_LAYER, late: LATE_LAYER, native: NATIVE_LAYER } as const;
+    const auxLayers = { main: AUX_LAYER, late: LATE_LAYER, native: NATIVE_LAYER, rim: RIM_LAYER } as const;
     this.overlayLines = new OverlayLinesDrawer(auxHost, (px, o) => this.lineMat(px, o), { edge: () => this.markEdgeMat }, auxLayers);
     this.overlayMarks = new OverlayMarksDrawer(auxHost, auxLayers);
     // 照一份摆放画的辅助几何（接口工单第 4 刀）：节点挂在那份摆放的 root 下，自己的材质；这里只交三样（那份摆放在显卡上的样子、线段属性、粗的边线材质）
@@ -448,7 +452,7 @@ export class Renderer3 implements RenderProvider {
       faceEdges: (pool) => this.source?.geometry(pool)?.faceEdges ?? null,
       lineAttributes: (pool) => { const A = this.source?.geometry(pool)?.lines; return A && A.count === (this.gpus.get(pool)?.lines?.count ?? -1) ? A.attributes : null; },
       thickEdgeMaterial: (hidden) => { const m = this.lineMat(EDGE_PX); this.profileLine(m, hidden); m.uniforms.profileAdd = this.profileAdd; return m; },   // 和内容的粗线同一套轮廓线 shader、不要顶点色
-      faceBase: this.faceBaseU,
+      faceBase: this.faceBaseU, under: this.ends,
     }, auxLayers);
     // 画风专属东西登记进常驻表（对象第一次用到时才建；钩子按当时有没有建好去碰）
     this.residency.register("paperGround", { hide: () => this.paper?.hide(), bytes: () => 0 });
@@ -792,6 +796,7 @@ export class Renderer3 implements RenderProvider {
 
     this.overlayLines.sync(items.filter((it): it is OverlayLines => it.kind === "lines"), styled && this.lineStyleInUse() === "pixel", styled);   // 像素那条路：细线 = 1 像素 GL 线（和模型的边同一条规矩）
     this.overlayMarks.sync(items.filter((it) => it.kind !== "lines" && it.kind !== "placement_faces" && it.kind !== "placement_edges" && it.kind !== "placement_points") as Exclude<OverlayItem, OverlayLines | OverlayOfPlacement>[], this.dpr, styled ? this.styledK() : 1, styled);
+    this.needsUnder = this.placementOverlay.wantsUnder(ofPlacement);
     this.placementOverlay.sync(ofPlacement, styled, styled ? this.styledK() : 1, this.dpr);   // 照一份摆放画的边、点：量尺和自带坐标的点同一套
 
     const t0 = performance.now();
@@ -916,6 +921,17 @@ export class Renderer3 implements RenderProvider {
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）
     const late = this.overlayLines.has("late") || this.overlayMarks.has("late") || this.placementOverlay.has("late"), native = this.overlayLines.has("native") || this.overlayMarks.has("native") || this.placementOverlay.has("native");
+    const rim = this.overlayLines.has("rim") || this.overlayMarks.has("rim") || this.placementOverlay.has("rim"), ends = p.post.quantize, rgb = (v: any, h: number): void => { v.set(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255); };
+    rgb(this.ends.uDark.value, ends?.dark ?? 0x000000); rgb(this.ends.uLight.value, ends?.light ?? 0xffffff);
+    /** 量化之后的辅助几何画进 t（相机已经对准小图）。 */
+    const afterQuantize = (t: any): void => {
+      if (keep || this.needsUnder) { ps.keepBefore(this.renderer, t); this.ends.uUnder.value = ps.beforeTexture; }
+      if (late) this.renderLayer(cam3, LATE_LAYER, t);
+      if (!rim) return;
+      const rt = ps.rimTarget(), c0 = this.renderer.getClearColor(new THREE.Color()), a0 = this.renderer.getClearAlpha();
+      this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 0); this.renderer.setRenderTarget(rt); this.renderer.clear(true, false, false); this.renderer.setClearColor(c0, a0);
+      this.renderLayer(cam3, RIM_LAYER, rt); ps.rimmed(this.renderer, t, this.ends.uDark.value, this.ends.uLight.value);
+    };
     const keep = sc.panel === 4 || sc.panel === 7;   // 单色的面板：量化之后画上去的格子要留住颜色（screen-pixel.ts 文件头）
     const toLow = (): void => cam3.setViewOffset(W, H, ps.ox, H - ps.oy - ps.h * ky, ps.w * k, ps.h * ky);   // 小图盖住画布上的哪一块（固定屏 = 居中那一块；相机不变 = 拾取照旧对得上）
     try {
@@ -950,7 +966,7 @@ export class Renderer3 implements RenderProvider {
         this.tron?.setGlowPass(true); this.paper?.setGlowPass(true); this.placementOverlay.setGlowPass(true); this.renderer.setClearColor(this.tmpColor.setRGB(0, 0, 0), 1);
         const unhush = p.material.shade === "rim" ? null : this.hushFaces();   // 伪 HDR：普通的面亮度到不了 1，辉光那遍只写深度（挡住后面的线，自己不晕开）
         try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { unhush?.(); this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.placementOverlay.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
-        if (late) { if (keep) ps.keepBefore(this.renderer, low); this.renderLayer(cam3, LATE_LAYER, low); }   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
+        if (late || rim) afterQuantize(low);   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
         cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
         bl.run(this.renderer, low.texture, ps.postTarget, p.post.bloom);
@@ -959,7 +975,7 @@ export class Renderer3 implements RenderProvider {
         cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
         ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, quantize: p.post.quantize });
-        if (late) { if (keep) ps.keepBefore(this.renderer, ps.postTarget); toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
+        if (late || rim) { toLow(); afterQuantize(ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
         ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native ? this.canvasDepth(cam3) : null, this.dpr);
       }
       } finally { restoreLines(); }

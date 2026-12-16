@@ -43,6 +43,7 @@ try {
     await page.mouse.move(5, 400); await page.waitForTimeout(900);
     if (process.env.PANEL) { await page.screenshot({ path: path.join(out!, "panel.png") }); }   // PANEL=1 = 连窗一起再拍一张
     const hide = await page.addStyleTag({ content: "body *:not(:has(#board)):not(#board) { visibility: hidden !important; } #board { visibility: visible !important; }" });
+    if (process.env.FRAMES) for (let i = 0; i < Number(process.env.FRAMES); i++) { await page.screenshot({ path: path.join(out!, `${spec.replace(/[#@ /·]/g, "_")}-${i}.png`) }); await page.waitForTimeout(60); }   // FRAMES=<几张> = 连着拍几张（看闪）
     await page.screenshot({ path: path.join(out!, `${spec.replace(/[#@ /·]/g, "_")}.png`) }); await hide.evaluate((e: any) => e.remove()); console.log("shot", spec);
   }
 } finally { await close(); }

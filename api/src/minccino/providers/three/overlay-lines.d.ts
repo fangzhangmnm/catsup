@@ -13,11 +13,12 @@ export type SharedLineMats = {
     edge?: () => any;
 };
 /** 三层：主分辨率跟内容（stage 0）/ 主分辨率排在后处理之后（stage 1）/ 原分辨率（resolution native）。 */
-export type AuxPass = "main" | "late" | "native";
+export type AuxPass = "main" | "late" | "native" | "rim";
 export type AuxLayers = Readonly<Record<AuxPass, number>>;
 export declare const auxPassOf: (it: {
     stage?: 0 | 1;
     resolution?: "main" | "native";
+    rim?: boolean;
 }) => AuxPass;
 export declare class OverlayLinesDrawer {
     private readonly scene;

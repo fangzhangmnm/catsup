@@ -105,14 +105,13 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     const readers = NEW.filter((f) => f !== "src/user-space/workbench/keys.ts" && /\b(SHOW_OVERLAYS|XRAY|GIZMO_TIER|ELEMENT_TIER|GRID_COPLANAR)\b/.test(code(read(f))));
     eq(readers.sort().join(", "), "src/user-space/interaction/edit-aids.ts, src/user-space/interaction/view-settings.ts");
   });
-  it("外面变淡（接口工单第 6 刀）：面和画风自己的线各盖一层背景色，洞不盖；两色的画风里选中的面涂实，别的盖一半", () => {
+  it("外面变淡（接口工单第 6 刀）：面和画风自己的线各盖一层背景色，洞不盖；选中的面盖一半", () => {
     const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;
     for (const id of ["sketch", "crt-tron", "casio"]) {
       const f = facts(id), out = translateUx(outsideAux([{ pool: "h", id: 5 }]), ctx, uxLookOf(f, { selection: null }));
       eq(JSON.stringify(out.map((i) => [i.kind, "edges" in i ? i.edges : "holes" in i ? i.holes : "", (i as { color?: number }).color])), JSON.stringify([["placement_faces", "skip", f.background], ["placement_edges", "content", f.background]]), id);
     }
-    const alpha = (id: string) => uxLookOf(facts(id), { selection: null }, editAids({ mode: "freeform", overlays: true, xray: false, element_tier: "pixelated_quantized" })).answer({ word: "selected", primitive: "face" }).alpha;
-    eq(alpha("casio"), 1); eq(alpha("gb"), alpha("sketch")); assert(alpha("sketch")! < 1, "面上的画要看得见");
+    const a = uxLookOf(facts("sketch"), { selection: null }).answer({ word: "selected", primitive: "face" }).alpha; assert(a! < 1, "面上的画要看得见");
   });
   it("档（接口工单第 9 刀）：自动照固定屏的短边定；把手、点线面各跟各的；外面变淡、框选的圈不分档；不量化的颜色不受屏限制；窄的画面里把手的零件是方块", () => {
     const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), base = { mode: "freeform", overlays: true, xray: false } as const;
@@ -135,6 +134,24 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     eq(look("crt-tron").answer(edge).color, facts("crt-tron").selection.edge_selected, "Tron 的橙是画风自己的，不是屏逼的，不换");
     assert(look("gba").key !== look("gba", { gizmo_tier: "unpixelated" }).key, "换了档 = 缓存键要变");
     assert(!/\bstage\b|\bresolution\b/.test(code(read("src/look/ux/answer.ts"))), "answer.ts 只说画在哪一步（pass），引擎的 stage / resolution 归 to-engine.ts");
+  });
+  it("只有深浅的屏（接口工单第 8 刀）：像素化并量化时，格子多的静止、格子少的闪；别的档、有颜色的屏不归这一套；答的颜色只有最深、最浅两端", () => {
+    const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look);
+    const look = (id: string, tier: "auto" | "pixelated" | "pixelated_quantized" = "pixelated_quantized") => uxLookOf(facts(id), { selection: null }, editAids({ mode: "freeform", overlays: true, xray: true, gizmo_tier: tier, element_tier: tier }));
+    const ask = (id: string, word: UxQuery["word"], primitive: UxQuery["primitive"], phase?: "rest" | "flip") => look(id).answer({ word, primitive, pixel_css: 7, ...(phase ? { phase } : {}) });
+    for (const id of ["one-bit", "gb"]) {
+      assert(!look(id).blinks("selected"), `${id} 静止`);
+      eq([ask(id, "selected", "face").shape, ask(id, "selected", "line").rim, ask(id, "selected", "point").shape].join(" "), "dots true hollow_square", id);
+    }
+    for (const id of ["casio", "nokia5110", "lcd1602", "brick", "vfd", "oled", "lcd12864"]) {
+      assert(look(id).blinks("selected") && !look(id).blinks("gizmo") && !look(id).blinks("preselect") && !look(id).blinks("edit_edge"), `${id}：只有选中的闪`);
+      eq([ask(id, "selected", "face").shape, ask(id, "selected", "face", "flip").shape].join(" "), "none invert", id);
+      const { dark, light } = facts(id).shades!;
+      for (const p of ["line", "point"] as const) { eq([ask(id, "selected", p).color, ask(id, "selected", p, "flip").color].join(), [dark, light].join(), `${id} ${p}`); assert(!ask(id, "selected", p).rim, "闪的不镶边：会盖住旁边的东西"); }
+    }
+    for (const id of ["gba", "pico8", "crt-tron", "sketch"]) assert(facts(id).shades === null && !look(id).blinks("selected"), `${id} 有颜色`);
+    for (const t of ["auto", "pixelated"] as const) assert(!look("casio", t).blinks("selected") && look("casio", t).answer({ word: "selected", primitive: "face" }).shape === "fill", "别的档照旧用颜色");
+    eq(look("casio").answer({ word: "edit_edge", primitive: "line" }).pass, "with_content", "没选中的照旧跟内容一起量化");
   });
   it("渲染引擎里没有 UX 的词（接口工单第 6 刀）：契约、辅助几何、面的 shader、材质的代码里没有选中、悬停、变淡；一帧输入上没有标记", () => {
     const files = NEW.filter((f) => f.startsWith("src/minccino/") && f !== "src/minccino/contract/look.ts" && f !== "src/minccino/recipe/compile.ts" && f !== "src/minccino/palette.ts");   // 前两个里是画风的值（marks 那一格，退掉 = 屏幕和画风工单第 92 件）；palette.ts = 老程序还在用的底色表

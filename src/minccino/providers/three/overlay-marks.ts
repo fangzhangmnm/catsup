@@ -18,14 +18,14 @@ export function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull
     return new THREE.ShaderMaterial({
       uniforms: { uSize: { value: it.sizePx } }, depthTest, depthWrite: false, transparent: true,
       vertexShader: "uniform float uSize; attribute vec3 color; varying vec3 vC; void main(){ vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = uSize; }",
-      fragmentShader: `varying vec3 vC; void main(){ vec2 d = ${it.shape === "square" ? "abs(gl_PointCoord - 0.5); if (max(d.x, d.y) > 0.5)" : "gl_PointCoord - 0.5; if (dot(d, d) > 0.25)"} discard; gl_FragColor = vec4(vC, ${(it.alpha ?? 1).toFixed(3)}); }`,
+      fragmentShader: `varying vec3 vC; void main(){ vec2 d = ${it.shape !== "round" ? "abs(gl_PointCoord - 0.5); if (max(d.x, d.y) > 0.5)" : "gl_PointCoord - 0.5; if (dot(d, d) > 0.25)"} discard; gl_FragColor = vec4(vC, ${(it.alpha ?? 1).toFixed(3)}); }`,
     });
   }
   const [r, g, b] = rgb(it.color), pull = (it.pull ?? 1).toFixed(6);   // 着色器里要写成小数：整数 1 乘浮点数编译不过
   return new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Vector3(r, g, b) }, uSize: { value: it.sizePx } }, depthTest,
     vertexShader: `uniform float uSize; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z *= ${pull}; else mv.xyz *= ${pull}; gl_Position = projectionMatrix * mv; gl_PointSize = uSize; }`,
-    fragmentShader: `uniform vec3 uColor; void main(){ vec2 d = ${it.shape === "square" ? "abs(gl_PointCoord - 0.5); if (max(d.x, d.y) > 0.5)" : "gl_PointCoord - 0.5; if (dot(d, d) > 0.25)"} discard; gl_FragColor = vec4(uColor, 1.0); }`,
+    fragmentShader: `uniform vec3 uColor; void main(){ vec2 d = ${it.shape !== "round" ? "abs(gl_PointCoord - 0.5); if (max(d.x, d.y) > 0.5)" : "gl_PointCoord - 0.5; if (dot(d, d) > 0.25)"} discard; gl_FragColor = vec4(${it.shape === "hollow" ? "max(d.x, d.y) < 0.1667 ? 1.0 - step(0.5, uColor) : uColor" : "uColor"}, 1.0); }`,
   });
 }
 function markerGeometry(geom: MarkerGeom): any {

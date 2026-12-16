@@ -30,9 +30,9 @@ export type LineMatFactory = (px: number, opts: { vertexColors?: boolean }) => a
 /** `shared: "edge"` 的材质由后端给（每次 sync 都问一遍——X 光开关会换材质）。 */
 export type SharedLineMats = { edge?: () => any };
 /** 三层：主分辨率跟内容（stage 0）/ 主分辨率排在后处理之后（stage 1）/ 原分辨率（resolution native）。 */
-export type AuxPass = "main" | "late" | "native";
+export type AuxPass = "main" | "late" | "native" | "rim";   // rim = 先单独画一张、镶了边再盖上小图（screen-pixel.ts 的 rimmed）
 export type AuxLayers = Readonly<Record<AuxPass, number>>;
-export const auxPassOf = (it: { stage?: 0 | 1; resolution?: "main" | "native" }): AuxPass => (it.resolution === "native" ? "native" : it.stage === 1 ? "late" : "main");
+export const auxPassOf = (it: { stage?: 0 | 1; resolution?: "main" | "native"; rim?: boolean }): AuxPass => (it.rim ? "rim" : it.resolution === "native" ? "native" : it.stage === 1 ? "late" : "main");
 
 // 整组一色的按颜色分开（颜色写在材质上；同一份材质给两种颜色的线 = 后写的盖掉先写的：打开的组件的灰框被选中部件的蓝框染蓝，2026-12-07 修，Claude Opus 5.5）
 const matKey = (it: OverlayLines): string => `${it.widthPx}|${it.depth}|${it.alpha ?? 1}|${it.colors ? "v" : it.color ?? "-"}|${it.depthWrite ?? "-"}`;

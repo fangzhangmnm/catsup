@@ -281,9 +281,9 @@ y = code(y, [
     "  | { geometry: \"placement\"; word; placement: { pool; id }; element: \"edges\" | \"smooth_edges\" | \"points\" | \"faces\" | \"look_lines\"; rows? }   // look_lines = 画风自己画在上面的线；不带坐标：照那份摆放现在的几何画；rows 不给 = 全部",
     "",
     "// ---- 画风答的（answer.ts）----",
-    "function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches): { answer(q: UxQuery): UxAnswer; key; auto_tier(pixel_css) }",
-    "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state?; pixel_css? }   // pixel_css = 这一帧一格多少个 CSS 像素",
-    "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; two_tone; selection; selection_in_color; pixelated; screen_pixels }   // facts.ts",
+    "function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches): { answer(q: UxQuery): UxAnswer; key; auto_tier(pixel_css); blinks(word) }",
+    "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state?; pixel_css?; phase? }   // pixel_css = 这一帧一格多少个 CSS 像素",
+    "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; selection; selection_in_color; shades; pixelated; screen_pixels; screen_short_side }   // facts.ts",
     "interface UxPreferences { selection: DeviceSelection | null }                      // 本机的选中色",
     "interface UxSwitches { reveals_occluded: readonly UxWord[]; tier_group(word); tiers: { gizmo; element } }                       // 视图的编辑辅助：哪些词的线被挡住的那一段也画（X 光）",
     "interface UxAnswer {",
@@ -348,7 +348,7 @@ y = bullets(y, [
     "· 〔第 4、5 刀收了〕选中的软边在像素画风里亮了；X 光下被挡住的那一半跟它那条线自己的颜色，软边也画。选中的边多粗还是跟线稿粗细走、不是函数答的一个数。",
     "· 被挡住的边：正在编辑的那一层〔第 5 刀收了〕；别的摆放上内容自己的线还是一帧输入上的一个布尔（hiddenEdges），样子在渲染引擎里（Tron 的归线那一格）。",
     "· 〔第 3 刀收了〕点的样子、「预选」在线、点、面的样子现在只在画风的函数里（answer.ts 的 STYLES）；src/look/points.ts 没了，src/look/aux.ts 只剩老程序用。",
-    "· 〔第 9 刀收了〕黑白的画风里把手和选中的面画在量化之后，颜色留得住；人选了「像素化并量化」时照旧糊成一团（第 8 刀）。",
+    "· 〔第 9 刀收了〕黑白的画风里把手和选中的面画在量化之后，颜色留得住；〔第 8 刀收了〕人选了「像素化并量化」时靠形状分：GB、1-bit 静止（网点、镶边），卡西欧和更小的屏闪。",
     "· 守卫：〔第 3 刀收了〕新程序里说词的文件不出现颜色值和 GL 量、画风的函数只有总接线叫、只有 facts.ts 读画风的值 = test/look-ux-guard.test.ts。查「引擎不认识 UX 的词」的两条（aux-look-guard、minccino-vocabulary）各查一串写死的词，〔第 6 刀加了一条〕渲染引擎的代码里不出现选中、悬停、变淡、标记。",
 ], STATUS["问题"])
 y += 30

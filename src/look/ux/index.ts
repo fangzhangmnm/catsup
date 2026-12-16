@@ -4,5 +4,5 @@
 // 总接线从这里拿；UX 的文件不从这里拿（守卫 test/look-ux-guard.test.ts）。
 export type { UxItem, UxWord, UxWhich, UxState, UxTone, UxPlacement } from "./words.ts";
 export { lookFacts, type LookFacts, type SelectionSet } from "./facts.ts";
-export { uxLookOf, type UxLook, type UxAnswer, type UxQuery, type UxPreferences, type UxSwitches, type DeviceSelection } from "./answer.ts";
+export { BLINK_MS, uxLookOf, type UxLook, type UxAnswer, type UxQuery, type UxPreferences, type UxSwitches, type DeviceSelection } from "./answer.ts";
 export { translateUx } from "./to-engine.ts";

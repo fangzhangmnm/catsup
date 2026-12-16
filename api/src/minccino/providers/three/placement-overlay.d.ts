@@ -40,6 +40,18 @@ export interface PlacementHost {
     thickEdgeMaterial(occluded: boolean): any;
     /** 面的底色那一组 uniform（洞照它认）。 */
     readonly faceBase: FaceBaseUniforms;
+    /** 照底下的深浅挑颜色要的三样（每帧由小图那一遍设）：画之前那张小图、这一帧最深和最浅的颜色。 */
+    readonly under: {
+        readonly uUnder: {
+            value: any;
+        };
+        readonly uDark: {
+            value: any;
+        };
+        readonly uLight: {
+            value: any;
+        };
+    };
 }
 export declare class PlacementOverlayDrawer {
     private readonly host;
@@ -57,6 +69,8 @@ export declare class PlacementOverlayDrawer {
     constructor(host: PlacementHost, layers: AuxLayers);
     /** 这一帧有没有画在这一层的（没有就不画那一遍）。 */
     has(pass: AuxPass): boolean;
+    /** 这一帧有没有照底下的深浅挑颜色的（要先把小图拷一份）。 */
+    wantsUnder(items: readonly OverlayOfPlacement[]): boolean;
     /** 辉光那一遍：盖一层的都画成黑的（文件头）。 */
     setGlowPass(on: boolean): void;
     /** 这一帧有没有画着的线、盖在面上的（有 = 画线之前要先有面的平面那张图）。 */

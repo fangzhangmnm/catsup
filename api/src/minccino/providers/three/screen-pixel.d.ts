@@ -12,6 +12,7 @@ export declare class PixelScreen {
     private readonly upscaleMat;
     private readonly ghostMat;
     private readonly copyMat;
+    private readonly rimMat;
     /** 残影的两张历史图（小图那么大，轮流写）；fresh = 还没有上一帧（刚建、刚换过大小）。 */
     private hist;
     private hi;
@@ -55,6 +56,13 @@ export declare class PixelScreen {
         bgInTex?: boolean;
         quantize?: QuantizePost | null;
     }): void;
+    private rimRt;
+    /** 要镶边的那几项画进的小图（透明底；深度 = 小图那一张，照样被模型挡）。 */
+    rimTarget(): any;
+    /** 镶了边盖上 target。dark、light = 这一帧最深、最浅的颜色（sRGB 原值）。 */
+    rimmed(renderer: any, target: any, dark: any, light: any): void;
+    /** 量化之后的辅助几何画之前那一份小图（keepBefore 拷的）。 */
+    get beforeTexture(): any;
     private before;
     private after;
     /** 量化之后的辅助几何画进 target 之前：把 target 现在的颜色拷一份（只有单色的面板要：文件头）。 */

@@ -51,10 +51,15 @@ const COVER_VERT = /* glsl */`${FACE_UV_VERT_DECL}
   varying highp vec4 vTrue;
   void main() { ${FACE_UV_VERT_MAIN} gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vTrue = gl_Position; }`;
 const COVER_FRAG = /* glsl */`
-  uniform vec3 uColor; uniform float uAlpha; uniform bool uSkipHoles;
+  uniform vec3 uColor, uDark, uLight; uniform float uAlpha; uniform bool uSkipHoles; uniform int uAgainst; uniform highp sampler2D uUnder;   // uAgainst：0 不用 / 1 每一格 / 2 隔几格一个点
   ${FACE_BASE_GLSL}
   ${VIS_FRAG}
-  void main() { if (uSkipHoles) { ${HOLE_FRAG_MAIN} } lineVisibility(); gl_FragColor = vec4(uColor, uAlpha); }   // 颜色已是 sRGB，直接出（和面的 shader 一样）`;
+  void main() { if (uSkipHoles) { ${HOLE_FRAG_MAIN} } 
+    if (uAgainst == 2) { ivec2 q = ivec2(gl_FragCoord.xy); if ((q.x & 1) != 0 || (q.y & 1) != 0 || ((q.x + q.y) & 3) != 0) discard; }
+    lineVisibility();
+    if (uAgainst == 0) { gl_FragColor = vec4(uColor, uAlpha); return; }
+    float y = dot(texelFetch(uUnder, ivec2(gl_FragCoord.xy), 0).rgb, vec3(0.299, 0.587, 0.114));
+    gl_FragColor = vec4(y < 0.5 ? uLight : uDark, 1.0); }   // 颜色已是 sRGB，直接出（和面的 shader 一样）`;
 
 /** 一份摆放现在在显卡上的那一份（render3 交）：root = 这个摆放的节点；lines / points = 这份几何的线、点（没有 = null）；cells = 点那张表的几行 → 点几何里的第几格；segments = 边那张表的几行 → 线几何里的第几段；triangles = 面那张表的几行 → 第几个三角形。 */
 export interface PlacementOnGpu {
@@ -81,6 +86,8 @@ export interface PlacementHost {
   thickEdgeMaterial(occluded: boolean): any;
   /** 面的底色那一组 uniform（洞照它认）。 */
   readonly faceBase: FaceBaseUniforms;
+  /** 照底下的深浅挑颜色要的三样（每帧由小图那一遍设）：画之前那张小图、这一帧最深和最浅的颜色。 */
+  readonly under: { readonly uUnder: { value: any }; readonly uDark: { value: any }; readonly uLight: { value: any } };
 }
 
 interface Entry { obj: any; /** 被挡住的那一段的节点（occludedAlpha；几何和 obj 共用）。 */ back: any | null; root: any; kind: string; /** 自己建的几何（要放掉的）；共用内容的 = null。 */ own: any | null; /** 自己的索引、属性是源几何的。 */ shared: boolean; src: any; key: string; pass: AuxPass }
@@ -136,6 +143,8 @@ export class PlacementOverlayDrawer {
 
   /** 这一帧有没有画在这一层的（没有就不画那一遍）。 */
   has(pass: AuxPass): boolean { for (const e of this.objs.values()) if (e.pass === pass && e.obj.visible) return true; return false; }
+  /** 这一帧有没有照底下的深浅挑颜色的（要先把小图拷一份）。 */
+  wantsUnder(items: readonly OverlayOfPlacement[]): boolean { return items.some((it) => it.kind === "placement_faces" && !!it.against); }
   /** 辉光那一遍：盖一层的都画成黑的（文件头）。 */
   setGlowPass(on: boolean): void { for (const c of this.covers) if (on) { c.keep.copy(c.color); c.color.multiplyScalar(0); } else c.color.copy(c.keep); }
   /** 这一帧有没有画着的线、盖在面上的（有 = 画线之前要先有面的平面那张图）。 */
@@ -269,11 +278,11 @@ export class PlacementOverlayDrawer {
       }
       e.src = F.geo; e.key = key;
     }
-    const alpha = it.alpha ?? 1, mk = `${it.color}|${alpha}|${it.holes}|${F.side}`;
+    const alpha = it.alpha ?? 1, mk = `${it.color}|${alpha}|${it.holes}|${F.side}|${it.against ?? ""}`;
     let m = this.faceMats.get(mk);
     if (!m) {
       const color = new THREE.Vector3(((it.color >> 16) & 255) / 255, ((it.color >> 8) & 255) / 255, (it.color & 255) / 255);
-      m = new THREE.ShaderMaterial({ vertexShader: COVER_VERT, fragmentShader: COVER_FRAG, uniforms: { ...this.host.faceBase, uColor: { value: color }, uAlpha: { value: alpha }, uSkipHoles: { value: it.holes === "skip" } }, side: F.side });
+      m = new THREE.ShaderMaterial({ vertexShader: COVER_VERT, fragmentShader: COVER_FRAG, uniforms: { ...this.host.faceBase, ...this.host.under, uAgainst: { value: it.against === "every" ? 1 : it.against === "dots" ? 2 : 0 }, uColor: { value: color }, uAlpha: { value: alpha }, uSkipHoles: { value: it.holes === "skip" } }, side: F.side });
       coverBlending(useLineVisibility(m));
       this.faceMats.set(mk, m); this.covers.push({ color, keep: color.clone() });
     }

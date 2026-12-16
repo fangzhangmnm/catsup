@@ -26,6 +26,7 @@ export interface OverlayLines {
     readonly depthWrite?: boolean;
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
+    readonly rim?: boolean;
     /** 不另建材质，用后端自己的边线材质（线宽跟线稿粗细走、SU 轮廓线 shader、X 光下换透视那份）；widthPx / depth 只是说明。 */
     readonly shared?: "edge";
 }
@@ -37,7 +38,8 @@ export interface OverlayPoints {
     readonly positions: readonly number[];
     readonly colors?: readonly number[] | null;
     readonly sizePx: number;
-    readonly shape: "round" | "square";
+    /** hollow = 方的、中间三分之一是相反的那一端的颜色（见文件头的 rim）。 */
+    readonly shape: "round" | "square" | "hollow";
     readonly pull: number | null;
     readonly color: number | null;
     readonly depth: "visible" | "through";
@@ -45,6 +47,7 @@ export interface OverlayPoints {
     readonly layer?: number;
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
+    readonly rim?: boolean;
 }
 export type MarkerGeom = "sphere" | "sphereHalf" | "box" | "cone" | "ring" | "plane";
 /** 一个实心标记：几何形状 + 位置 + 缩放 + 颜色 + 朝向（朝向的矩阵数学归后端：upTo = 让 +Y 指向 dir；basis = 按三根轴摆）。每帧可变。 */
@@ -71,6 +74,7 @@ export interface OverlayMarker {
     readonly layer?: number;
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
+    readonly rim?: boolean;
 }
 /** 一组三角（世界坐标，每 3 个点一个）；key 没变不重建。 */
 export interface OverlayTris {
@@ -85,6 +89,7 @@ export interface OverlayTris {
     readonly layer?: number;
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
+    readonly rim?: boolean;
 }
 /** 内容里的一份摆放：哪一份几何（pool）的哪一个摆放（id = 位置表 ids 里的那一个）。只算这个摆放自己的几何，不算它的孩子。指着不在的 = 当没有。 */
 export interface PlacementRef {
@@ -118,6 +123,7 @@ export interface OverlayPlacementEdges {
     readonly layer?: number;
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
+    readonly rim?: boolean;
     /** 这一项画着的那份摆放上，内容自己的线这一帧不画（这一项顶替它；被挡住的那一遍也不画，这一项自己用 occludedAlpha 说）。不写 = 两样都画，这一项盖在上面。 */
     readonly insteadOfContentLines?: boolean;
 }
@@ -135,13 +141,16 @@ export interface OverlayPlacementFaces {
     readonly depth: "visible";
     /** 面上的洞（贴图透明、内容不画的那些格）：cover = 整张面都盖，洞里也涂；skip = 内容画出来的地方才盖。 */
     readonly holes: "cover" | "skip";
+    /** 照底下的深浅挑颜色（文件头；color、alpha 不用）：every = 每一格；dots = 隔几格一个点，底下看得见。只在排在后处理之后（stage 1）时有。 */
+    readonly against?: "every" | "dots";
     /** 叠放次序（大的后画）；不写 = 垫在网格、坐标轴和所有的线底下。 */
     readonly layer?: number;
     readonly stage?: AuxStage;
     readonly resolution?: AuxResolution;
+    readonly rim?: boolean;
 }
 /** 照一份摆放的点画一遍：rows = 点那张表的哪几行（不给 = 这个摆放上的全部点；指着不在的行 = 当没有）。别的量和 OverlayPoints 同一套。 */
-export interface OverlayPlacementPoints extends Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution"> {
+export interface OverlayPlacementPoints extends Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "layer" | "stage" | "resolution" | "rim"> {
     readonly kind: "placement_points";
     readonly id: string;
     readonly placement: PlacementRef;

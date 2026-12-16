@@ -57,7 +57,7 @@ import { Renderer3 } from "../minccino/providers/three/render3.ts";
 import type { OverlayCtx, OverlayItem } from "../minccino/overlay/index.ts";
 import { layerBoxAux, selectionBoxAux } from "../look/selection-box.ts";
 import { editOverlayAux, outsideAux } from "../look/edit-overlay.ts";
-import { lookFacts, translateUx, uxLookOf, type DeviceSelection, type UxLook } from "../look/ux/index.ts";
+import { BLINK_MS, lookFacts, translateUx, uxLookOf, type DeviceSelection, type UxLook } from "../look/ux/index.ts";
 import type { Look } from "../look/render-engine.ts";
 import { accentOf } from "../look/choices.ts";
 import { resolvedLook, withQuantCurve, withScreenFill } from "../look/stored.ts";
@@ -351,11 +351,17 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const uxNow = (): UxFrame => uxFor(withQuantCurve(withScreenFill(resolvedLook(wb.view.get(LOOK, scene)), wb.view.get(SCREEN_FILL, scene)), wb.view.get(QUANT_CURVE, scene)), String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR)), readEditAids(wb, scene));
   let ux = uxNow();   // draw 每一帧换
   /** 来处全部接在一起，画不画只问编辑辅助的表（哪个开关管哪几族；这里不写条件）。 */
-  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(); return translateUx([...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()].filter((it) => ux.aids.draws(it.word)), ctx, ux.ux); };
+  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(), items = [...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()].filter((it) => ux.aids.draws(it.word)); blinking = items.some((it) => ux.ux.blinks(it.word)); return translateUx(items, ctx, ux.ux, phase); };
   let changedAt = 0;
+  // 小的黑白屏上选中的靠闪（画风的函数说哪些词闪，节奏也是它的 BLINK_MS；接口工单第 8 刀）。只在换的那一下重画，中间不画。
+  //   选区一变先翻一下（马上看得见选上了）；手势开着时停在原样，不边拖边闪。
+  let blinking = false, blinkFrom = 0, phase: "rest" | "flip" = "rest";
+  const phaseAt = (now: number): "rest" | "flip" => (doc.gestureOpen || (now - blinkFrom) % (BLINK_MS.rest + BLINK_MS.flip) >= BLINK_MS.flip ? "rest" : "flip");
   const draw = (): void => {
     // 残影（屏幕轴）：画面变过之后还要接着画一会儿，等残影淡完（引擎按需画、不自己循环；它说要多久）
     const now = performance.now();
+    if (blinking && phaseAt(now) !== phase) dirty = true;
+    phase = phaseAt(now);
     if (dirty) changedAt = now;
     else if (!(now - changedAt < renderer.settleSeconds() * 1000)) return;
     dirty = false;
@@ -379,7 +385,8 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         layerSeen = lp;
         if (moved) interaction.layerChanged();
         if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, lp));
-        const m = selMarksSub.take(), p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
+        const m = selMarksSub.take(); if (m !== null && !doc.gestureOpen) blinkFrom = performance.now();
+        const p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
         if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || w?.includes(`quant_curve@${scene}`) || readEditAids(wb, scene) !== ux.aids || k || t) dirty = true;
       },
       close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); selMarksSub.close(); },

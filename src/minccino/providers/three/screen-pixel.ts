@@ -246,6 +246,7 @@ const UPSCALE_FS = /* glsl */`
       float dc = 1.0 - Y(col);
       if (uBinary) dc = step(0.5, dc);   // 只有两档的屏：点要么亮要么灭
       bool later = uLater && texelFetch(uBefore, i, 0).rgb != texelFetch(uAfter, i, 0).rgb;   // 量化之后画上去的格子（文件头）
+      if (later) { col = texelFetch(uAfter, i, 0).rgb; dc = 1.0 - Y(col); if (uBinary) dc = step(0.5, dc); }   // 不吃残影：闪的时候 0.2 秒里淡不完，会糊成灰的（接口工单第 8 刀）
       vec3 tone = uMode == 7 ? clamp(col + 1.0 - max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)), 0.0, 1.0) : col;   // 自己发光的屏：明暗反过来、色相不动
       vec3 cell = !later ? mix(uDot, uOn, dc) : uMode == 7 ? mix(uDot, uOn, tone) : mix(uOn, uDot, tone);
       bool dead = uChar.x > 0 && (i.x % (uChar.x + 1) == uChar.x || i.y % (uChar.y + 1) == uChar.y);   // 按字分格：字和字之间、行和行之间那一列、一行没有点
@@ -275,6 +276,20 @@ const UPSCALE_FS = /* glsl */`
     oColor = vec4(covered(uShell ? recess(col, fc) : col, fc), 1.0);
   }`;
 
+// 镶边（接口工单第 8 刀，2026-12-16 Claude Opus 5.5）：画进那一张的格收成最深、最浅两端里近的那个，盖上去；它们外面一圈空格涂相反的那一端（挨着的偏浅 = 最深，偏深 = 最浅）。
+const RIM_FS = /* glsl */`
+  precision highp float;
+  uniform sampler2D uSrc; uniform vec3 uDark, uLight;
+  layout(location = 0) out vec4 oColor;
+  void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy), hi = textureSize(uSrc, 0) - 1; vec4 c = texelFetch(uSrc, p, 0);
+    if (c.a > 0.5) { oColor = vec4(dot(c.rgb, vec3(0.299, 0.587, 0.114)) < 0.5 ? uDark : uLight, 1.0); return; }
+    const ivec2 K[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+    for (int i = 0; i < 4; i++) { ivec2 q = p + K[i]; if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, hi))) continue; vec4 n = texelFetch(uSrc, q, 0);
+      if (n.a > 0.5) { oColor = vec4(dot(n.rgb, vec3(0.299, 0.587, 0.114)) < 0.5 ? uLight : uDark, 1.0); return; } }
+    discard;
+  }`;
+
 // 残影（实验室 lab/app.js 的 GHOST_FS）：在小图上和上一帧混——液晶两头一样慢（混合），荧光粉只是亮的那头慢慢暗下去（取亮）。uK = 上一帧留多少 = exp(−dt / 衰减时间)。
 const GHOST_FS = /* glsl */`
   precision highp float;
@@ -301,6 +316,7 @@ export class PixelScreen {
   private readonly upscaleMat: any;
   private readonly ghostMat: any;
   private readonly copyMat: any;
+  private readonly rimMat: any;
   /** 残影的两张历史图（小图那么大，轮流写）；fresh = 还没有上一帧（刚建、刚换过大小）。 */
   private hist: any[] | null = null; private hi = 0; private fresh = true;
   /** 小图尺寸（设备像素 ÷ k，向上取整）和放大倍数 k。 */
@@ -324,6 +340,7 @@ export class PixelScreen {
       uniforms: { uCur: { value: null }, uPrev: { value: null }, uK: { value: 0 }, uPhosphor: { value: false } },
     });
     this.copyMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: "precision highp float; uniform sampler2D uSrc; layout(location = 0) out vec4 oColor; void main() { oColor = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); }", depthTest: false, depthWrite: false, uniforms: { uSrc: { value: null } } });
+    this.rimMat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: RIM_FS, depthTest: false, depthWrite: false, uniforms: { uSrc: { value: null }, uDark: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3(1, 1, 1) } } });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.outlineMat);
     this.quad.frustumCulled = false;
     this.quadScene.add(this.quad);
@@ -378,6 +395,19 @@ export class PixelScreen {
     this.quad.material = this.outlineMat;
     renderer.setRenderTarget(this.post); renderer.render(this.quadScene, this.quadCam);
   }
+  private rimRt: any = null;
+  /** 要镶边的那几项画进的小图（透明底；深度 = 小图那一张，照样被模型挡）。 */
+  rimTarget(): any {
+    if (!this.rimRt || this.rimRt.width !== this.w || this.rimRt.height !== this.h || this.rimRt.depthTexture !== this.low.depthTexture) { this.rimRt?.dispose(); this.rimRt = new THREE.WebGLRenderTarget(this.w, this.h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, depthTexture: this.low.depthTexture }); }
+    return this.rimRt;
+  }
+  /** 镶了边盖上 target。dark、light = 这一帧最深、最浅的颜色（sRGB 原值）。 */
+  rimmed(renderer: any, target: any, dark: any, light: any): void {
+    const u = this.rimMat.uniforms, auto = renderer.autoClear; u.uSrc.value = this.rimRt.texture; u.uDark.value.copy(dark); u.uLight.value.copy(light); this.quad.material = this.rimMat;
+    renderer.autoClear = false; try { renderer.setRenderTarget(target); renderer.render(this.quadScene, this.quadCam); } finally { renderer.autoClear = auto; }
+  }
+  /** 量化之后的辅助几何画之前那一份小图（keepBefore 拷的）。 */
+  get beforeTexture(): any { return this.before?.texture ?? null; }
   private before: any = null; private after: any = null;
   /** 量化之后的辅助几何画进 target 之前：把 target 现在的颜色拷一份（只有单色的面板要：文件头）。 */
   keepBefore(renderer: any, target: any): void {
@@ -424,8 +454,8 @@ export class PixelScreen {
     renderer.setRenderTarget(target); renderer.render(this.quadScene, this.quadCam);
   }
   /** 显存估算（血槽位）：小图颜色 + 深度 + 描边后的小图（颜色 + 深度）。 */
-  bytes(): number { return this.low ? this.w * this.h * (4 + 4 + 4 + 4 + (this.hist ? 8 : 0) + (this.before ? 4 : 0)) : 0; }
+  bytes(): number { return this.low ? this.w * this.h * (4 + 4 + 4 + 4 + (this.hist ? 8 : 0) + (this.before ? 4 : 0) + (this.rimRt ? 4 : 0)) : 0; }
   /** 只放显存（两张小图）；材质留着，下次 prepare 重建（常驻表 residency.ts 调）。 */
-  release(): void { this.low?.dispose(); this.post?.dispose(); this.before?.dispose(); this.low = this.post = this.before = this.after = null; this.w = this.h = 0; this.dropHistory(); }
-  dispose(): void { this.low?.dispose(); this.post?.dispose(); this.lines?.dispose(); this.lines = null; this.before?.dispose(); this.low = this.post = this.before = this.after = null; this.dropHistory(); this.copyMat.dispose(); this.outlineMat.dispose(); this.upscaleMat.dispose(); this.ghostMat.dispose(); this.quad.geometry.dispose(); }
+  release(): void { this.low?.dispose(); this.post?.dispose(); this.before?.dispose(); this.rimRt?.dispose(); this.rimRt = null; this.low = this.post = this.before = this.after = null; this.w = this.h = 0; this.dropHistory(); }
+  dispose(): void { this.low?.dispose(); this.post?.dispose(); this.lines?.dispose(); this.lines = null; this.before?.dispose(); this.rimRt?.dispose(); this.rimRt = null; this.low = this.post = this.before = this.after = null; this.dropHistory(); this.copyMat.dispose(); this.rimMat.dispose(); this.outlineMat.dispose(); this.upscaleMat.dispose(); this.ghostMat.dispose(); this.quad.geometry.dispose(); }
 }

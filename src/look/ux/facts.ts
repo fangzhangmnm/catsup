@@ -24,12 +24,14 @@ export interface LookFacts {
   readonly glow_line: number | null;
   /** 画面只有这几个颜色时的色板（第一个 = 最暗）；不限 = null。 */
   readonly palette: readonly number[] | null;
-  /** 画面一共只有两种颜色（两阶的屏，或者色板只有两色）：没有中间色。 */
-  readonly two_tone: boolean;
   /** 画风推荐的选中的那一套。 */
   readonly selection: SelectionSet;
   /** 画在量化之后的用的那一套：这块屏颜色不够、推荐的那一套是照它的几个颜色挑的（墨、几档灰）= 换成缺省的那一套；别的画风 = 和 selection 一样。 */
   readonly selection_in_color: SelectionSet;
+  /** 画面只有深浅、没有颜色（黑白、几档灰）= 选中和没选中只能靠形状分：最深、最浅两端各是什么颜色；有颜色 = null。 */
+  readonly shades: { readonly dark: number; readonly light: number } | null;
+  /** 固定屏的短边几个画面像素；不是固定屏 = null。 */
+  readonly screen_short_side: number | null;
   /** 画面有没有像素化（固定屏，或者一个画面像素比一个 CSS 像素大）；没有 = 编辑辅助的三档是同一个样子。 */
   readonly pixelated: boolean;
   /** 固定屏一共几个画面像素（宽 × 高）；不是固定屏 = null。 */
@@ -50,8 +52,9 @@ export function lookFacts(look: Look): LookFacts {
       background: look.environment.kind === "override" ? hexOf(look.environment.background) : PALETTE.background,
       glow_line: look.line.edges !== "none" && look.line.edge_style.kind === "glow" ? hexOf(look.line.edge_style.color) : null,
       palette: look.color.palette ? look.color.palette.colors.map(hexOf) : null,
-      two_tone: look.color.palette ? look.color.palette.colors.length <= 2 : look.color.levels === 2,
       selection, selection_in_color: limited && m.keep ? selectionOf(ENGINE_PLAIN_LOOK.marks) : selection,
+      shades: look.color.palette ? (look.color.palette.colors.length <= 2 ? { dark: hexOf(look.color.palette.colors[0]!), light: hexOf(look.color.palette.colors[look.color.palette.colors.length - 1]!) } : null) : look.color.levels !== null ? { dark: 0x000000, light: 0xffffff } : null,
+      screen_short_side: p.mode === "fixed" ? Math.min(p.width, p.height) : null,
       pixelated: p.mode === "fixed" || p.pixel_size > 1,
       screen_pixels: p.mode === "fixed" ? p.width * p.height : null,
     };

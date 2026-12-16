@@ -30,6 +30,9 @@ export declare class Renderer3 implements RenderProvider {
     /** 面的底色那一段的 uniform（face-base.ts）：三条面 shader 共用同一组对象；两个开关每帧照画风设。 */
     private readonly faceBaseU;
     private readonly facePlanes;
+    /** 这一帧量化的最深、最浅两端，和量化之后的辅助几何画之前的那张小图（照底下的深浅挑颜色、镶边用）。 */
+    private readonly ends;
+    private needsUnder;
     private readonly canvasPlanes;
     private cursor;
     private readonly gpus;
