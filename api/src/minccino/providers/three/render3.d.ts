@@ -3,6 +3,7 @@ import { type BudgetReport, type Measurement, type Vec3, type View, type Viewpor
 import { type Held, type SceneSource } from "../../contract/scene-source.ts";
 import { type PerfSink } from "../../perf.ts";
 import type { Look } from "../../contract/look.ts";
+import { type ScreenOnPage } from "../../screen-layout.ts";
 export declare class Renderer3 implements RenderProvider {
     readonly name = "three";
     private renderer;
@@ -70,7 +71,7 @@ export declare class Renderer3 implements RenderProvider {
     private hiddenThickMat;
     private lineWeight;
     private readonly profileAdd;
-    /** 画风的线画哪些边（两份线着色器的 uEdges；绘制工单第 53 刀）：画风的线那几份材质共用这一个对象，每帧照 material.lineEdges 填；编辑线、标记、软边淡线各有自己的 0。 */
+    /** 画风的线画哪些边（两份线着色器的 uEdges；绘制工单第 53 刀）：画风的线那几份材质共用这一个对象，每帧照 material.edges 填；编辑线、标记、软边淡线各有自己的 0。 */
     private readonly lineEdges;
     /** 画风（画风工单第 2 刀）：收进来的七条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
     private look;
@@ -167,7 +168,7 @@ export declare class Renderer3 implements RenderProvider {
     resize(vp: ViewportSize, dpr: number): void;
     /** 粗线 resolution / linewidth：桌面 = canvas 设备像素 + DPR；XR = 每眼 viewport（每帧，WebXRManager 在回调前写好）。 */
     private syncLineScale;
-    /** 世界单位/CSS 像素（在点 p 的深度处）——指示物按屏幕尺寸定大小用。XR：按到 HMD 的距离与 XR_PX_PER_DEG 折算。 */
+    /** 世界单位 / 手感像素（在点 p 的深度处）——指示物按屏幕尺寸定大小用。XR：按到 HMD 的距离与 XR_PX_PER_DEG 折算。 */
     /** 调试 / 探针：画着的辅助几何的 id 和键（键里有什么归提交方）。 */
     auxKeys(): {
         id: string;
@@ -203,17 +204,12 @@ export declare class Renderer3 implements RenderProvider {
     /** 像素天每弧度几格：画面中心一个屏幕像素 = 一格。相机的竖直视野盖住整块画布，走屏幕那条路时一个屏幕像素 = ky 个设备像素
      *  （固定屏、全屏、铺满都一样算：全屏改的是 ky，所以换全屏会按新的密度重烘）；不走屏幕那条路 = 一个设备像素一格。正交相机没有视野角，照 45° 算。 */
     private pixelSkyDensity;
-    /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
-    private styledK;
-    /** 渲染像素的尺子：现在的画风、现在的画布里，一个画面像素多少个 CSS 像素（不走小图 = 1 / 设备像素比）。辅助几何的量尺 pixelCss 是同一个数。 */
-    pixelCss(): number;
-    /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
-    private shellFrame;
-    /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；
-     *  先找比例差不到 2% 的（DOS 的 1.2 = 5:6、10:12），找不到就取放得下的里面比例最准的（宁可画面小一圈，不让画面变形）。 */
-    private styledKXY;
-    /** 这一帧的固定屏：像素轴是固定屏 = 它；只定比例 = 画布里（四边先让出壳的框）放得下的最大的 aspect 矩形，按一格 k 个设备像素折成整数个画面像素；铺满 = null。 */
-    private fixedNow;
+    /** 屏现在摆在画布的哪里、视口多大（src/minccino/screen-layout.ts）。3D 的尺寸都从这里拿，这个文件别处不拿画布的大小算 3D。不走小图 = 一格一个设备像素、铺满。 */
+    private layout;
+    /** 屏在页面上的矩形和它的视口（手感像素）：总接线拿它换指针坐标、当 3D 的视口。 */
+    screenOnPage(): ScreenOnPage;
+    /** 一个渲染像素有多少个手感像素（看得清看不清照它判）。辅助几何的量尺（OverlayCtx）里是同一个数。 */
+    feelPerRenderPixel(): number;
     private renderStyled;
     /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
     private prepareLines;
@@ -248,7 +244,7 @@ export declare class Renderer3 implements RenderProvider {
      * 叫的人再按 dpr 平均回去（package-thumbnail 的四格平均）块的边不糊（user 12-10「像素屏当然是要有一个整数像素的换算」）。
      * 返回 RGBA、行序**自上而下**（three 读回是自下而上，这里翻好）。XR 会话中不截（相机归 XR）；VR 里退回线稿是另一回事（plainNow）。
      */
-    captureRgba(input: FrameInput, dpr?: number): Uint8Array;
+    captureRgba(input: FrameInput, size: ViewportSize, dpr?: number): Uint8Array;
     /** 线稿风格（视图菜单「粗线稿」）：池的边换粗线 / 像素线 = 重拉一次（块不变，槽节点换几何）。 */
     setLineStyle(style: LineStyle): void;
     /** 这一帧的 pass 声明：不走屏幕 = 膜 + 边直接画进 frame；走屏幕 = 场景画进小图 → 后处理 → 放大（minccino/recipe recipePasses）。开关 = 在不在表里。
@@ -308,7 +304,7 @@ export declare class Renderer3 implements RenderProvider {
     /** 场景的包围球：每份几何自己的球按每个摆放的矩阵挪过去（半径乘最大的轴长），再合成一个。内容没变 = 用上次的。 */
     private sceneSphere;
     /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 是不是正在编辑的那一层挑材质和几何。editKey = null = 没有在编辑的（都当共面时赢的那一层）。
-     *  这里的线只有内容自己的线：画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）。
+     *  这里的线只有内容自己的线：画风说画（material.edges 不是 none）就画，用画风的材质（Tron 的发光线）。
      *  编辑线不在这里（接口工单第 4 刀）：它是一项照这份摆放画的辅助几何，自己的节点和材质（placement-overlay.ts）。instead = 这一帧有辅助几何顶替了内容的线的那几份摆放：
      *  它们的线不画，被挡住的那一遍也不画（顶替它的那一项自己说被挡住时画多浓）。 */
     private dress;

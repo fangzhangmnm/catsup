@@ -17,6 +17,7 @@ interface Vertical {
 export declare function centerSquare<C extends Vertical>(camera: C, screen: {
     readonly w: number;
     readonly h: number;
+    readonly full?: number;
 }): C;
 /** 拍一张：正方形视口的边长（CSS 像素）、按几倍的设备像素比拍。 */
 export interface ThumbShot {

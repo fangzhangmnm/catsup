@@ -79,7 +79,7 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
   });
   it("选中的边、X 光：某几行的边照函数答的画；X 光开着时线的词被挡住的那一段淡淡地画，别的词不变；选中的面照画风答成涂的或者一圈边", () => {
     const at = { pool: "g", id: 3 }, marks = [
-      { ...at, domain: "face", rows: [4], material: "faceSelected" }, { ...at, domain: "edge", rows: [1, 2], material: "edgeSelected" }, { ...at, domain: "edge", rows: [7], material: "edgeActive" }] as const;
+      { ...at, domain: "face", rows: [4], active: false }, { ...at, domain: "edge", rows: [1, 2], active: false }, { ...at, domain: "edge", rows: [7], active: true }] as const;
     const leaf = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look), ctx = { lookKey: "k" } as never;
     for (const [id, ring] of [["sketch", false], ["crt-tron", true]] as const) for (const xray of [false, true]) {
       const ux = uxLookOf(leaf(id), { selection: null }, editAids({ mode: "freeform", overlays: true, xray })), items = translateUx(editOverlayAux(at, marks), ctx, ux).filter((i) => i.kind === "placement_edges");

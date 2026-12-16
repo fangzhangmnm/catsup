@@ -326,7 +326,7 @@ export class Renderer3 implements RenderProvider {
   private hiddenPixelMat: any; private hiddenThickMat: any;
   private lineWeight = 1;                              // 设备像素；1 = 原生线
   private readonly profileAdd = { value: 1 };          // 轮廓线加粗（设备像素）；edgeMat 的 shader uniform
-  /** 画风的线画哪些边（两份线着色器的 uEdges；绘制工单第 53 刀）：画风的线那几份材质共用这一个对象，每帧照 material.lineEdges 填；编辑线、标记、软边淡线各有自己的 0。 */
+  /** 画风的线画哪些边（两份线着色器的 uEdges；绘制工单第 53 刀）：画风的线那几份材质共用这一个对象，每帧照 material.edges 填；编辑线、标记、软边淡线各有自己的 0。 */
   private readonly lineEdges = { value: 0 };
   /** 画风（画风工单第 2 刀）：收进来的七条轴的值、翻成的旋钮、画不出来的几样；lookGen = 换了一份不一样的画风就加一（辅助几何的缓存键、穿衣服的键跟它）。 */
   private look: Look = ENGINE_PLAIN_LOOK;
@@ -734,7 +734,7 @@ export class Renderer3 implements RenderProvider {
     const eye = cam.eye(); this.lastTarget = cam.target;
     this.lastView = { id: "main", camera: { view: cam3.matrixWorldInverse.elements, projection: cam3.projectionMatrix.elements, eye, kind: cam.projection === "persp" ? "persp" : "ortho" }, target: presenting ? { kind: "xr-eye", width: this.flatRes.w, height: this.flatRes.h } : { kind: "canvas", width: this.flatRes.w, height: this.flatRes.h }, budget: DEFAULT_VIEW_BUDGET, quality: "full" };
     this.frameRecipe = this.currentRecipe();   // XR 走引擎自己的那一份
-    this.lineEdges.value = LINE_EDGES_GPU[this.frameRecipe.material.lineEdges];   // 画风的线画哪些边（绘制工单第 53 刀）
+    { const e = this.frameRecipe.material.edges; if (e !== "none") this.lineEdges.value = LINE_EDGES_GPU[e]; }   // 画风的线画哪些边（绘制工单第 53 刀）
     this.wanted = residentsOf(this.frameRecipe);
     this.residency.submit(this.wanted, performance.now());   // 画风递交名单：要的亮、不要的藏、久没要的放显存（常驻表）
     { const b = this.frameRecipe.colors.paper; if (b !== this.bgHex) { this.bgHex = b; this.scene.background.setHex(b); } }   // 不走屏幕那条路时的背景 = 环境的背景色
@@ -1332,7 +1332,7 @@ export class Renderer3 implements RenderProvider {
     return out;
   }
   /** 给每个槽节点穿衣服：按画风 / 线稿设定 / 是不是正在编辑的那一层挑材质和几何。editKey = null = 没有在编辑的（都当共面时赢的那一层）。
-   *  这里的线只有内容自己的线：画风说画（material.edges = all）就画，用画风的材质（Tron 的发光线）。
+   *  这里的线只有内容自己的线：画风说画（material.edges 不是 none）就画，用画风的材质（Tron 的发光线）。
    *  编辑线不在这里（接口工单第 4 刀）：它是一项照这份摆放画的辅助几何，自己的节点和材质（placement-overlay.ts）。instead = 这一帧有辅助几何顶替了内容的线的那几份摆放：
    *  它们的线不画，被挡住的那一遍也不画（顶替它的那一项自己说被挡住时画多浓）。 */
   private dress(editKey: string | null, instead: ReadonlySet<string>): void {
@@ -1352,7 +1352,7 @@ export class Renderer3 implements RenderProvider {
       const F = g.faces, showPlain = !!F && F.count > 0;
       n.plain.geometry = showPlain ? F!.geo : this.emptyGeo; n.plain.visible = showPlain;
       // 边：画不画线（ai-docs/20261029-edge-display-scenarios.md）：归画风（all / none）；被辅助几何顶替的那一份不画
-      const edgesMode = this.frameRecipe.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && edgesMode === "all" && !replaced;
+      const edgesMode = this.frameRecipe.material.edges, Lg = g.lines, hasL = !!Lg && Lg.count > 0, showL = hasL && edgesMode !== "none" && !replaced;
       const thickLines = !!Lg && Lg.instanced;
       if (thickLines) { n.thick.geometry = Lg!.geo; n.thick.visible = showL; n.pixel.visible = false; }
       else { n.pixel.geometry = hasL ? Lg!.geo : this.emptyGeo; n.pixel.visible = showL; n.thick.visible = false; }

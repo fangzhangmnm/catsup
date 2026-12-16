@@ -10,7 +10,7 @@ export declare class TronMaterials {
     readonly hiddenThick: any;
     readonly hiddenPixel: any;
     private hidden;
-    /** edges = 画风的线画哪些边（render3 的 lineEdges，几份画风的线材质共用；绘制工单第 53 刀）。 */
+    /** edges = 画风的线画哪些边（render3 的 uEdges，几份画风的线材质共用；绘制工单第 53 刀）。 */
     constructor(depthFace: number, depthOther: number, edges?: {
         value: number;
     });

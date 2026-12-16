@@ -335,7 +335,7 @@
 <text x="932.0" y="2471.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">齐。</text>
 <rect x="24" y="2482" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2500.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">粗细、大小</text>
-<text x="222.0" y="2500.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">CSS 像素。</text>
+<text x="222.0" y="2500.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手感像素（6.8）。</text>
 <text x="862.0" y="2500.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="start">现状</text>
 <text x="932.0" y="2500.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">辅助几何的表里每行都有。</text>
 <rect x="24" y="2511" width="1512" height="29" fill="#fff" stroke="#ddd"/>

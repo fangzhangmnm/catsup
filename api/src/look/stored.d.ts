@@ -159,8 +159,10 @@ export declare function resolveLook(stored: StoredLook): {
 export declare function resolvedLook(s: StoredLook): Look;
 /** 这一份画风里引擎画不出来、照最近的画了的几样，加上填的时候要说的（不认识的设备）。每样一句话；空 = 都照着画。文件里的值不动。 */
 export declare function lookGaps(s: StoredLook): readonly string[];
+/** 这一份画风推荐的竖直视场角（弧度）= 它用的那块屏推荐的；屏不认识、没写 = 缺省。相机归视图，这里只答推荐。 */
+export declare const recommendedFovY: (s: StoredLook) => number;
 /** 全屏（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 SCREEN_FILL）：模拟屏幕的固定分辨率换成铺满，一个画面像素照屏幕自己的大小（pixel_size），壳画成窗口四边的一圈框。
- *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，只是放大倍数可以不是整数。 */
+ *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，放大照旧是整数倍，壳的框收到最窄。 */
 export declare function withScreenFill(look: Look, fill: boolean): Look;
 /** 色阶量化曲线（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 QUANT_CURVE；2026-12-15 从画风里搬出来）：填进引擎收的颜色轴。 */
 export declare function withQuantCurve(look: Look, curve: number): Look;

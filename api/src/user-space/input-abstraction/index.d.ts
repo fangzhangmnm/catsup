@@ -1,3 +1,4 @@
+import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
 import { type ConfirmCancelInput } from "./confirm-cancel.ts";
@@ -183,7 +184,8 @@ export interface InputGateLike extends KeyGate {
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
-export declare function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts?: {
+export declare function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: {
+    readonly screen: ScreenPlacement;
     readonly gate?: InputGateLike;
     readonly devices?: Devices;
     readonly onHardPress?: (clientX: number, clientY: number) => void;

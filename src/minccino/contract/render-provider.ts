@@ -2,9 +2,7 @@
 // three 那层只是拿 GL 画画的库，可换（WebGPU / 无头各一个，住 providers/）；「后端」这个词留给无头的小栗鼠本体 / 几何引擎。
 // 编辑器只持这张脸（RenderProvider），由 app 层决定 new 哪个供货商。和内容的 SceneSource 对称：一个供画、一个供内容。
 // 原 backend/backend.ts（步 2 立、6c 填 FrameInput）。created 2026-10-29 by Claude Fable 5.1
-// edited 2026-11-29 by Claude Opus 5.5（上岸表第 102 件）：标记加「点」（PointSlot），点长什么样每帧问画风（FrameInput.pointLook → PointLook）；引擎里不写点的任何数。
-// edited 2026-11-29 by Claude Opus 5.5（上岸表第 110 件；user 11-29「以后显示相关的都尽量归画风」「只有selected才用编辑标记」「画风能识别在编辑的那一层（不包括它的孩子）」）：
-//   一帧的输入多「正在编辑的那一层」（FrameInput.editing）：那一层的全部点、软边淡线由画风画（pointLook.point / softEdgeLook），不再走标记；标记里的点只剩选中的。
+// 一帧的输入里「正在编辑的那一层」（FrameInput.editing，上岸表第 110 件）只定共面时谁赢；编辑线、点、软边淡线、选中的都是交在 overlay 里的辅助几何（下面几条 edited）。
 import type { ScreenOnPage } from "../screen-layout.ts";
 import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";

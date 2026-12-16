@@ -1,3 +1,4 @@
+import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
@@ -126,6 +127,8 @@ export interface InteractionKernelDeps {
     /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
     readonly camera: () => OrbitCamera;
     readonly vp: Viewport;
+    /** 页面 ↔ 屏：交给二维界面的位置（钉子、拖柄的挪动量）在这里换，界面只见 CSS 像素。 */
+    readonly screen: ScreenPlacement;
     /** 文档的口。 */
     readonly document: DocumentPort;
     /** 这一页上的浮窗的口。不给 = 没有。 */

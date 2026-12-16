@@ -1,3 +1,4 @@
+import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { type LongPressCount } from "./long-press.ts";
 import type { Devices } from "./devices.ts";
 import type { Device } from "./device-model.ts";
@@ -86,6 +87,8 @@ export interface AnyPress {
     };
 }
 export interface GestureOpts {
+    /** 页面 ↔ 屏（src/systems/pointer-frame 的 ScreenPlacement）：交出去的坐标、挪动量一律是屏上的手感像素，窗口多大到这里为止。 */
+    readonly screen: ScreenPlacement;
     /** 输入闸（第二层自检）：这一下能不能进场景。门口没吞到的（程序发的事件、以后别的输入适配器）在这里挡。 */
     admits?(source: "pointer" | "touch" | "wheel"): boolean;
     fingerDraws(): boolean;

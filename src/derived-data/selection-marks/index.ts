@@ -37,7 +37,7 @@ export interface SelectionInput {
   readonly active: { readonly domain: "point" | "edge" | "face"; readonly row: number } | null;
 }
 /** 选着的几行（pool = 那份几何的 GUID，id = 摆放表那一行）。 */
-export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows: readonly number[]; readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive" }
+export interface SelectionMark { readonly pool: string; readonly id: number; readonly domain: "face" | "edge" | "point"; readonly rows: readonly number[]; /** Active Selection 的那一个；false = 选着的。 */ readonly active: boolean }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer { readonly pool: string; readonly id: number }
 export interface SelectionMarksValue { readonly boxes: readonly (readonly number[])[]; readonly marks: readonly SelectionMark[]; readonly editingLayer: EditingLayer | null; readonly layerBox: readonly number[] | null; /** 打开着一个组件时，它外面画着的每一份摆放（不含它自己和它下面的）；在最外面一层 = 空。 */ readonly outside: readonly EditingLayer[] }
@@ -130,13 +130,13 @@ export class SelectionMarks extends DerivedData<typeof ONE, SelectionMarksValue>
       for (const d of ["face", "edge", "point"] as const) {
         const all = sel[d], a = act && act.domain === d && all.includes(act.row) ? act.row : null;
         const rows = a === null ? all : all.filter((r) => r !== a);
-        if (rows.length) marks.push({ pool, id, domain: d, rows, material: `${d}Selected` });
-        if (a !== null) marks.push({ pool, id, domain: d, rows: [a], material: `${d}Active` });
+        if (rows.length) marks.push({ pool, id, domain: d, rows, active: false });
+        if (a !== null) marks.push({ pool, id, domain: d, rows: [a], active: true });
       }
     }
     return { boxes, marks, editingLayer, layerBox, outside };
   }
-  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.material, [...m.rows]]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null, layerBox: v.layerBox ? [...v.layerBox] : null, outside: v.outside.map((o) => [o.pool, o.id]) }; }
+  protected photo(v: SelectionMarksValue): Json { return { boxes: v.boxes.map((b) => [...b]), marks: v.marks.map((m) => [m.pool, m.id, m.domain, m.active, [...m.rows]]), editingLayer: v.editingLayer ? [v.editingLayer.pool, v.editingLayer.id] : null, layerBox: v.layerBox ? [...v.layerBox] : null, outside: v.outside.map((o) => [o.pool, o.id]) }; }
 }
 
 const OPEN = new WeakMap<object, Map<Guid, SelectionMarks>>();

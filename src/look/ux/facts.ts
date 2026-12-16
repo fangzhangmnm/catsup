@@ -30,6 +30,8 @@ export interface LookFacts {
   readonly selection_in_color: SelectionSet;
   /** 画面只有深浅、没有颜色（黑白、几档灰）= 选中和没选中只能靠形状分：最深、最浅两端各是什么颜色；有颜色 = null。 */
   readonly shades: { readonly dark: number; readonly light: number } | null;
+  /** 自己发光的单色屏（画面是反的：纸黑、墨亮）：亮的点是什么颜色；别的 = null。画在屏幕之后的不过面板，要自己换成亮的。 */
+  readonly lit: number | null;
   /** 固定屏的短边几个画面像素；不是固定屏 = null。 */
   readonly screen_short_side: number | null;
   /** 画面有没有像素化（固定屏，或者一个画面像素比一个 CSS 像素大）；没有 = 编辑辅助的三档是同一个样子。 */
@@ -54,6 +56,7 @@ export function lookFacts(look: Look): LookFacts {
       palette: look.color.palette ? look.color.palette.colors.map(hexOf) : null,
       selection, selection_in_color: limited && m.keep ? selectionOf(ENGINE_PLAIN_LOOK.marks) : selection,
       shades: look.color.palette ? (look.color.palette.colors.length <= 2 ? { dark: hexOf(look.color.palette.colors[0]!), light: hexOf(look.color.palette.colors[look.color.palette.colors.length - 1]!) } : null) : look.color.levels !== null ? { dark: 0x000000, light: 0xffffff } : null,
+      lit: look.screen.panel.kind === "emissive_mono" ? hexOf(look.screen.panel.on) : null,
       screen_short_side: p.mode === "fixed" ? Math.min(p.width, p.height) : null,
       pixelated: p.mode === "fixed" || p.pixel_size > 1,
       screen_pixels: p.mode === "fixed" ? p.width * p.height : null,

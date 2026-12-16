@@ -47,7 +47,7 @@ type PointMark = { pool: string; id: number; domain: "point"; rows: readonly num
 function run(preset: string, given: PointMark[], withLook = true, projection: "ortho" | "persp" = "ortho"): { px: number[]; w: number; h: number; selected: number; vert: number; at: { x: number; y: number }[] } {
   r.setLook(resolveLook(lookLeaves().find((l) => l.id === preset)!.look).look); cam.projection = projection;   // 画风工单第 2 刀：preset = 入口树叶子的 id
   let selected = -1, vert = -1;
-  const ed = given.find((m) => m.material === "point"), pointMarks = given.filter((m) => m.material !== "point");
+  const ed = given.find((m) => m.material === "point"), pointMarks = given.filter((m) => m.material !== "point").map((m) => ({ ...m, active: m.material === "pointActive" }));
   const editing = ed ? { pool: ed.pool, id: ed.id } : null;
   const overlay = (ctx: OverlayCtx): OverlayItem[] => {
     const ux = uxLookOf(lookFacts(ctx.look), { selection: null });

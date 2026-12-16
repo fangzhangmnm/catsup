@@ -9,8 +9,10 @@ import { openShot } from "../../scripts/shot-kit.mjs";
 const [out, model, ...specs] = process.argv.slice(2);
 const { page, check, st, close } = await openShot(out, { viewport: { width: Number(process.env.VW ?? 1000), height: Number(process.env.VH ?? 700) }, deviceScaleFactor: 2 });
 const WIN = '.float-win[data-win="viewSettings"]';
+const tab = async (name: string): Promise<void> => { const t = page.locator(`${WIN} .wbe-tab, ${WIN} [role="tab"]`, { hasText: name }).first(); if (await t.count()) { await t.click(); await page.waitForTimeout(200); } };   // 视图设置分两页：画风 / 编辑视图（v0.23.242）
 const closeMenus = async (): Promise<void> => { if (await page.locator(".popup-menu").filter({ visible: true }).count()) { await page.keyboard.press("Escape"); await page.waitForTimeout(150); } };
 const pickTree = async (field: string, label: string): Promise<void> => {
+  await tab("画风");
   await page.click(`${WIN} [data-field="${field}"] button`); await page.waitForTimeout(200);
   const item = page.locator(".wbe-tree-select-leaf", { has: page.getByText(label, { exact: true }) }), tabs = page.locator(".wbe-tree-select--tabs .wbe-tab"), pages = Math.max(1, await tabs.count());
   for (let t = 0; t < pages && !(await item.count()); t++) {
@@ -21,6 +23,7 @@ const pickTree = async (field: string, label: string): Promise<void> => {
   await item.first().click(); await page.waitForTimeout(400); await closeMenus();
 };
 const pickEnum = async (field: string, label: string): Promise<void> => {
+  await tab("编辑视图");
   const f = page.locator(`${WIN} .strip-field:has(.strip-label:text-is("${field}"))`).first(); check((await f.count()) > 0, `「${field}」那一格在`);
   await f.locator("button").first().click(); await page.waitForTimeout(200);
   await page.locator(".menu-item").filter({ visible: true, has: page.getByText(label === "自动" ? /^自动/ : label, { exact: true }) }).first().click(); await page.waitForTimeout(300); await closeMenus();
@@ -34,7 +37,7 @@ try {
   await page.click(".gizmo-fit"); await page.waitForTimeout(150); await page.click(".gizmo-fit"); await page.waitForTimeout(400);
   await page.locator("#toolbar .tb-btn", { hasText: process.env.TOOL ?? "变换" }).first().click(); await page.waitForTimeout(300);
   await page.click(".gizmo-menu"); await page.waitForTimeout(300);
-  if (process.env.XRAY) { await page.click(`${WIN} [data-field="xray"] button`); await page.waitForTimeout(200); }
+  if (process.env.XRAY) { await tab("编辑视图"); await page.click(`${WIN} [data-field="xray"] button`); await page.waitForTimeout(200); }
   if (process.env.GRID_FRONT) await pickEnum("网格贴着面时", "网格在前");
   for (const spec of specs) {
     const [names, tier] = spec.split("@"), [look, screen] = names!.split("#");

@@ -20,8 +20,8 @@ export interface SelectionMark {
     readonly pool: string;
     readonly id: number;
     readonly domain: "face" | "edge" | "point";
-    readonly rows: readonly number[];
-    readonly material: "faceSelected" | "edgeSelected" | "pointSelected" | "faceActive" | "edgeActive" | "pointActive";
+    readonly rows: readonly number[]; /** Active Selection 的那一个；false = 选着的。 */
+    readonly active: boolean;
 }
 /** 正在编辑的那一层：哪一份几何（pool = GUID）的哪一个摆放（id = 摆放表那一行）。 */
 export interface EditingLayer {

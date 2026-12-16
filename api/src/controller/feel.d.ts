@@ -1,5 +1,5 @@
 import type { EpsSet } from "../systems/pointer-frame/index.ts";
-/** 桌面帧的度量单位 = fovY 的 1/800 ≡ 800 px 高视口里的 px；所有桌面 ε 按它标定，实际按 vp.h / 800 等比缩放；VR 帧的单位 = 度。 */
+/** 正常的屏高 = 这么多手感像素。 */
 export declare const REF_VP_H = 800;
 /** 求解器候选 ε：点 / 边 / 线（无限直线 & 轴线）/ 合成（角点）。line 5 → 3.5 =「点松线紧」试验（user 2026-09-07「可以试试」；B6）。 */
 export declare const EPS: {
@@ -36,13 +36,13 @@ export declare const PICK_SHARES: {
         readonly pointFace: 0.25;
     };
 };
-/** 刷选（Blender 的 Select Circle）那个圆的半径，CSS px（照 800 px 高的视口，用的时候乘 unitPx）。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
+/** 刷选（Blender 的 Select Circle）那个圆的半径，手感像素。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
 export declare const CIRCLE_SELECT_PX = 25;
 /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */
 export declare const PLANE_NEAR_PX = 24;
 /** 1-D 轨迹与指针射线夹角小于这么多度 = 公垂点病态，该轨迹不参赛（2026-09-08 user「小屋子的侧面上画线的时候 z 轴对齐不见了」）。单位：度。 */
 export declare const RAY_PARALLEL_DEG = 10;
-/** 桌面帧的点按 / 拖动门槛（frameEps 里的 tap / drag；drag 按 vp.h / 800 缩放，tap 不缩）。 */
+/** 桌面帧的点按 / 拖动门槛（frameEps 里的 tap / drag）。 */
 export declare const FRAME_TAP = 4, FRAME_DRAG = 16;
 /** 硬表面对齐吸附的手感（上面这几样打成一包，形状 = src/systems/snap/align/solve.ts 的 SnapFeel）：调用吸附的一方递给吸附，吸附不 import 这张表（上岸表第 101 件，2026-11-29 Claude Opus 5.5）。 */
 export declare const SNAP_FEEL: {
@@ -57,7 +57,6 @@ export declare const SNAP_FEEL: {
     readonly planeNearPx: 24;
     readonly tapPx: 4;
     readonly dragPx: 16;
-    readonly refVpH: 800;
     readonly rayParallelDeg: 10;
 };
 export declare const EPS_VR_DEG: EpsSet;
@@ -80,18 +79,8 @@ export interface TapRule {
  * 单独一下 4 → 6、跟进那一下 12 → 20（iPad mini 竖屏 ≈ 28 css px ≈ 4.7 mm）、同一处 12 → 24。手指版还没调（先是「手指画」开关下的现状）。
  */
 export declare const TAP_RULES: Readonly<Record<string, TapRule>>;
-/**
- * 桌面帧：本帧 1 个度量单位（fovY 的 1/800）折成多少 CSS px = 视口高度 ÷ 800。光标坐标、distTo 都是 CSS px，
- * 所以新程序里按屏幕距离判断的常量（拾取、吸附、点按容差、倒角的边……）一律乘它再比（2026-11-30 user「新程序做，收到这条规则上」）。
- * VR 帧的单位是度、常量另一套（EPS_VR_DEG），不走这个换算；新程序接 VR 时由那一帧自己给。
- */
-export declare const unitPx: (vp: {
-    readonly h: number;
-}) => number;
-/** 一种指针的点按规矩折成本帧 CSS px（时间不动；不认识的指针按鼠标）。 */
-export declare function tapRulePx(device: string, vp: {
-    readonly h: number;
-}): TapRule;
+/** 一种指针的点按规矩（手感像素；不认识的指针按鼠标）。 */
+export declare const tapRule: (device: string) => TapRule;
 /** 不认识的指针（VR 手柄等）：本帧自己的 tap 容差、不偏向；同一处 = 1.5 × tap。 */
 export declare const FRAME_TAP_RULE: {
     readonly windowMs: 350;

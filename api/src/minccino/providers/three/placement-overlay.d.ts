@@ -90,8 +90,8 @@ export declare class PlacementOverlayDrawer {
     /** 这一项的节点：没有、换了一种、那份摆放的 root 换了 = 重建。 */
     private entry;
     /** @param styled 主分辨率画进小图（风格那条路）：颜色按小图的约定写
-     *  @param mainScale 主分辨率的一格 = 几个画布像素（不走小图 = 1）；dpr = 设备像素比 */
-    sync(items: readonly OverlayOfPlacement[], styled: boolean, mainScale: number, dpr: number): void;
+     *  @param mainPx 一个手感像素 = 主分辨率的几格；nativePx = 几个设备像素 */
+    sync(items: readonly OverlayOfPlacement[], styled: boolean, mainPx: number, nativePx: number): void;
     /** 点了名的一项画哪几段（从小到大、不重复）；没点名 = null。 */
     private namedSegments;
     private syncEdges;

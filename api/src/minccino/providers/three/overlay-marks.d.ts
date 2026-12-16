@@ -28,7 +28,7 @@ export declare class OverlayMarksDrawer {
         id: string;
         key: string;
     }[];
-    /** @param mainScale 主分辨率的点画进小图时的缩小倍数（小图一格 = 几个设备像素；不下采样 = 1）
+    /** @param mainPx 一个手感像素 = 主分辨率的几格；nativePx = 几个设备像素
      *  @param srgbOut 主分辨率画进小图（风格那条路）：标记 / 三角的颜色按 sRGB 原值写（点的 shader 本来就直接出 sRGB） */
-    sync(items: readonly (OverlayPoints | OverlayMarker | OverlayTris)[], dpr: number, mainScale?: number, srgbOut?: boolean): void;
+    sync(items: readonly (OverlayPoints | OverlayMarker | OverlayTris)[], mainPx: number, nativePx: number, srgbOut?: boolean): void;
 }

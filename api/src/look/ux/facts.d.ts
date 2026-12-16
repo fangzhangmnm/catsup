@@ -27,6 +27,8 @@ export interface LookFacts {
         readonly dark: number;
         readonly light: number;
     } | null;
+    /** 自己发光的单色屏（画面是反的：纸黑、墨亮）：亮的点是什么颜色；别的 = null。画在屏幕之后的不过面板，要自己换成亮的。 */
+    readonly lit: number | null;
     /** 固定屏的短边几个画面像素；不是固定屏 = null。 */
     readonly screen_short_side: number | null;
     /** 画面有没有像素化（固定屏，或者一个画面像素比一个 CSS 像素大）；没有 = 编辑辅助的三档是同一个样子。 */

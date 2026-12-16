@@ -111,10 +111,9 @@ export function compileLook(look: Look): CompiledLook {
   if (shade !== "rim" && s.back !== null) gaps.push("表面的背面色：只在轮廓光下画");
 
   // ---- 线 ----
-  // 画哪些边 × 怎么画（绘制工单第 51、53 刀，2026-12-14）。矢量线（线稿 / 发光）：轮廓、轮廓 + 结构线、线框都画（线的着色器按 lineEdges 收）。
+  // 画哪些边 × 怎么画（绘制工单第 51、53 刀，2026-12-14）。矢量线（线稿 / 发光）：轮廓、轮廓 + 结构线、线框都画（线的着色器按 material.edges 收）。
   // 像素描边：轮廓 = 画面上的深度跳变；结构线 = 线稿那一套边照几何画（render3 的 renderStructure）；线框画不出来（画面上看不出软边）、照轮廓 + 结构线画。
   const st = line.edge_style, drawn = line.edges !== "none";
-  const lineEdges = line.edges === "none" ? "silhouette_structure" : line.edges;
   const glow = drawn && st.kind === "glow" ? { line: hex(st.color), core: st.core, widthPx: st.width_px, profile: st.profile, hidden: st.hidden } : null;
   const pixelOutline = drawn && st.kind === "pixel_outline" ? { side: st.side, color: hex(st.color), tint: st.follow_base, shade: st.shade, darkSide: st.dark_side, inner: st.inner, width: 1 as const, structure: line.edges !== "silhouette" } : null;
   /** 矢量线画不画：线稿、发光画；像素描边不画矢量线（结构线在描边那一遍里找）。 */
@@ -167,7 +166,7 @@ export function compileLook(look: Look): CompiledLook {
 
   const recipe: Recipe = {
     colors: { paper: hex(env.background) },
-    material: { shade, edges: vectorLines ? "all" : "none", lineEdges, lineColor: line.edge_style.kind === "line_art" ? hex(line.edge_style.color) : PALETTE.edge, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
+    material: { shade, edges: vectorLines ? line.edges : "none", lineColor: line.edge_style.kind === "line_art" ? hex(line.edge_style.color) : PALETTE.edge, colorize, showTextures, flat, rim, glow, pbr, surface: layers },
     light: {
       key,
       ground: env.ground !== null ? { color: hex(env.ground) } : null, ao: env.ambient_occlusion ? { amount: env.ambient_occlusion.amount, radius: env.ambient_occlusion.radius, groundRadius: env.ambient_occlusion.ground_radius, soft: env.ambient_occlusion.soft } : null, env: sky,

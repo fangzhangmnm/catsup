@@ -126,6 +126,7 @@ export interface ScreenRecipe {
         readonly height: number;
         readonly aspect: number;
         readonly fit: boolean;
+        readonly cropped_from?: number;
     } | null;
     /** 只定比例（像素轴的 ratio）：屏 = 放得下的最大的 aspect（宽 ÷ 高）矩形，pixelate 照常是一个画面像素几个 CSS 像素；null = 不是这一种。每帧照画布换成固定屏（render3 的 fixedNow）。 */
     readonly ratio: {
@@ -177,9 +178,8 @@ export interface Recipe {
     /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、
      *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、画显示不显示（表面照模型的颜色、并且「显示贴图」开着）、发光的线（null = 普通的线）。 */
     readonly material: {
-        readonly shade: "camera" | "none" | "flat" | "rim" | "pbr";
-        readonly edges: "none" | "all"; /** edges = all 时画哪些边（绘制工单第 53 刀）。 */
-        readonly lineEdges: "silhouette" | "silhouette_structure" | "wireframe"; /** 线稿的颜色（0xRRGGBB，sRGB；轮廓和结构线同一个；2026-12-15）。 */
+        readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; /** 内容自己的矢量线画哪些边；none = 不画（不画线，或者线归像素描边那一遍）。 */
+        readonly edges: "none" | "silhouette" | "silhouette_structure" | "wireframe"; /** 线稿的颜色（0xRRGGBB，sRGB；轮廓和结构线同一个；2026-12-15）。 */
         readonly lineColor: number;
         readonly colorize: "model" | "part" | "none";
         readonly showTextures: boolean;

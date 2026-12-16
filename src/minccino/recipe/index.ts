@@ -98,7 +98,7 @@ export interface Recipe {
   readonly colors: { readonly paper: number };
   /** 材质翻译挂点：面怎么上明暗（camera = 跟相机平光 / none = 不打光 / flat = 平涂 / rim = 轮廓光 / pbr = 全量）、模型的边画不画（all / none；正在编辑的那一层的结构线照画）、
    *  上色方式（model = 照模型；part = 一件一色；none = 不借模型的颜色）、画显示不显示（表面照模型的颜色、并且「显示贴图」开着）、发光的线（null = 普通的线）。 */
-  readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; readonly edges: "none" | "all"; /** edges = all 时画哪些边（绘制工单第 53 刀）。 */ readonly lineEdges: "silhouette" | "silhouette_structure" | "wireframe"; /** 线稿的颜色（0xRRGGBB，sRGB；轮廓和结构线同一个；2026-12-15）。 */ readonly lineColor: number; readonly colorize: "model" | "part" | "none"; readonly showTextures: boolean;
+  readonly material: { readonly shade: "camera" | "none" | "flat" | "rim" | "pbr"; /** 内容自己的矢量线画哪些边；none = 不画（不画线，或者线归像素描边那一遍）。 */ readonly edges: "none" | "silhouette" | "silhouette_structure" | "wireframe"; /** 线稿的颜色（0xRRGGBB，sRGB；轮廓和结构线同一个；2026-12-15）。 */ readonly lineColor: number; readonly colorize: "model" | "part" | "none"; readonly showTextures: boolean;
     readonly flat: FlatShade | null; readonly rim: TronFace | null; readonly glow: GlowLine | null; readonly pbr: PbrShade | null; readonly surface: readonly SurfaceLayer[] };
   /** 光与环境挂点：那一盏灯、地面（z = 0，null = 没有）、世界空间遮蔽（null = 没有）、环境图（null = 没有）、
    *  走屏幕那条路时网格线的颜色（不写 = 背景 × 网格系数）、网格线画成点线、地面三色轴的颜色（不写 = 红绿蓝）。 */

@@ -8,7 +8,7 @@
 import type { UxItem, UxPlacement } from "./ux/words.ts";
 
 /** 派生数据「选中的标记」的一条（只读这里用得着的几格）。 */
-interface SelectionMarkLike { readonly pool: string; readonly id: number; readonly domain: string; readonly rows: readonly number[]; readonly material: string }
+interface SelectionMarkLike { readonly pool: string; readonly id: number; readonly domain: string; readonly rows: readonly number[]; readonly active: boolean }
 
 /** 正在编辑的那一层的编辑线、软边淡线、全部点；选中的边、点、面和 Active Selection 的那一个。editing = null = 没有在编辑的那一层：只有选中的那几条。 */
 export function editOverlayAux(editing: UxPlacement | null, marks: readonly SelectionMarkLike[]): UxItem[] {
@@ -19,9 +19,9 @@ export function editOverlayAux(editing: UxPlacement | null, marks: readonly Sele
     out.push({ geometry: "placement", word: "edit_point", id: "edit/points", placement: editing, element: "points" });
   }
   for (const m of marks) {
-    const word = m.material.endsWith("Selected") ? "selected" : m.material.endsWith("Active") ? "active" : null;
+    const word = m.active ? "active" : "selected";
     const element = m.domain === "edge" ? "edges" : m.domain === "point" ? "points" : m.domain === "face" ? "faces" : null;
-    if (word && element) out.push({ geometry: "placement", word, id: `${word}/${element}/${m.pool}#${m.id}`, placement: { pool: m.pool, id: m.id }, element, rows: m.rows });
+    if (element) out.push({ geometry: "placement", word, id: `${word}/${element}/${m.pool}#${m.id}`, placement: { pool: m.pool, id: m.id }, element, rows: m.rows });
   }
   return out;
 }

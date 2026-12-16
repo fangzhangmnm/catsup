@@ -30,7 +30,7 @@ export interface OverlayLines {
     /** 不另建材质，用后端自己的边线材质（线宽跟线稿粗细走、SU 轮廓线 shader、X 光下换透视那份）；widthPx / depth 只是说明。 */
     readonly shared?: "edge";
 }
-/** 一组点（世界坐标）；sizePx = CSS px；shape 圆 / 方；pull = 往相机拉的系数（null = 不拉）；color null = 每点一色（colors，**sRGB 浮点**，点的 shader 直接出）。 */
+/** 一组点（世界坐标）；sizePx = 手感像素；shape 圆 / 方；pull = 往相机拉的系数（null = 不拉）；color null = 每点一色（colors，**sRGB 浮点**，点的 shader 直接出）。 */
 export interface OverlayPoints {
     readonly kind: "points";
     readonly id: string;
@@ -162,9 +162,9 @@ export type OverlayOfPlacement = OverlayPlacementFaces | OverlayPlacementEdges |
 export type OverlayItem = OverlayLines | OverlayPoints | OverlayMarker | OverlayTris | OverlayOfPlacement;
 /** 引擎给提交方的量尺：都按当前视图（XR = HMD 位置 + 角尺寸；桌面 = 相机深度 / 正交半高）。 */
 export interface OverlayCtx {
-    /** 这一点处一个 CSS 像素多长（世界米）。 */
+    /** 这一点处一个手感像素多长（世界米）。 */
     worldPerPx(p: Vec3): number;
-    /** 屏幕上的一点（画布本地 CSS 像素，左上角是原点，y 朝下）在世界里的位置：落在过视野中心 target、正对相机的那张平面上（那一处的精度和模型一样）。
+    /** 屏上的一点（手感像素，屏的左上角是原点，y 朝下）在世界里的位置：落在过视野中心 target、正对相机的那张平面上（那一处的精度和模型一样）。
      *  屏幕坐标的辅助几何（框选的圈）用它换成世界里的线，压在最上画。这个视图没有屏幕（XR）= null。 */
     atScreen(xPx: number, yPx: number): Vec3 | null;
     /** 无限长直线能画多远（过 p、方向 dir）：从离视野中心最近的那点往两边各「视野范围 + 到中心的距离」。 */
@@ -182,8 +182,8 @@ export interface OverlayCtx {
     readonly look: Look;
     /** 这一帧的画风的缓存键（换了一份不一样的画风就变）：颜色可能跟着画风变的辅助几何把它拼进自己的键。 */
     readonly lookKey: string;
-    /** 主分辨率的一格有几个 CSS 像素（下采样的屏 = 放大倍数；不下采样 = 1 / 设备像素比）：要按「主分辨率的格」定大小的东西（字）用它。 */
-    readonly pixelCss: number;
+    /** 主分辨率的一格（一个渲染像素）有几个手感像素：要按「主分辨率的格」定大小的东西（字）用它。 */
+    readonly feelPerRenderPixel: number;
 }
 /** 0xRRGGBB → 线性空间 rgb（= three Color.setHex 在默认色彩管理下的值；公式和 three ColorManagement.SRGBToLinear 逐字一样，结果位级相同）。 */
 export declare function hexToLinear(hex: number): [number, number, number];

@@ -27,7 +27,12 @@ export declare class FacePlanes {
     /** faceBase = 面的底色那一段的 uniform（和三条面 shader 共用同一组对象：图由 Renderer3.bindMap 每画一个槽之前换）。 */
     constructor(faceBase: FaceBaseUniforms);
     /** 画 occluders（模型的面、地面）的平面进 w × h 的图；cam = 这一遍画线用的同一个相机（含视口偏移）。null = 这一遍没有线，不画。 */
-    prepare(renderer: any, scene: any, cam: any, w: number, h: number, occluders: ReadonlySet<any> | null): void;
+    prepare(renderer: any, scene: any, cam: any, w: number, h: number, occluders: ReadonlySet<any> | null, at?: {
+        readonly x: number;
+        readonly y: number;
+        readonly w: number;
+        readonly h: number;
+    } | null): void;
     /** 这一遍没有那张图 = 当作没有面。 */
     off(): void;
     /** 上一次画的那张图的深度（原分辨率那一遍之前，放大时写回画布）；没画 = null。 */

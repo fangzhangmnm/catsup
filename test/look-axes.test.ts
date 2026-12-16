@@ -60,7 +60,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
     const tron = compileLook(leaf("crt-tron")).recipe;
     eq(tron.light.gridColor, 0x207380, "Tron 的网格 = 线色 × 0.5（以前表里写死的 #207380）");
     eq(tron.light.axisColors!.join(","), [0x3fe6ff, 0x3fe6ff, 0x3fe6ff].join(","));
-    eq(tron.material.edges, "all"); assert(!!tron.material.glow && tron.material.shade === "rim");
+    assert(tron.material.edges !== "none", "Tron 画线"); assert(!!tron.material.glow && tron.material.shade === "rim");
     eq(JSON.stringify(tron.post.bloom), JSON.stringify({ amount: 1.8, radius: 1.2, cap: 1.8 }));
     eq(JSON.stringify(tron.screen), JSON.stringify({ pixelate: 3, fixed: null, ratio: null, panel: 6, dot: null, reflTint: 0xffffff, reflBlack: 0, lineDoubling: false, backlit: { saturation: 1, black: 0 }, vignette: 1, off: 0xffffff, on: 0, gap: 0, ring: false, binary: false, charCell: null, ghost: 0.012, shell: { frame: 0x050506, body: 0x121214, depth: 0, corner: 0, cutouts: [] } }));
     const bronze = compileLook(leaf("bronze")).recipe;
@@ -71,7 +71,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
   it("Tron 的面和线拆开了：轮廓光的面配线稿、发光的线配跟相机的平光，各自翻得出来", () => {
     const t = leaf("crt-tron");
     const faceOnly = compileLook({ ...t, line: { edges: "silhouette_structure", edge_style: { kind: "line_art", color: "#2a2a2a" } } }).recipe;
-    assert(faceOnly.material.shade === "rim" && faceOnly.material.glow === null && faceOnly.material.edges === "all", "只要轮廓光的面");
+    assert(faceOnly.material.shade === "rim" && faceOnly.material.glow === null && faceOnly.material.edges !== "none", "只要轮廓光的面");
     eq(faceOnly.light.gridColor, undefined, "没有发光的线 = 网格照背景算");
     const lineOnly = compileLook({ ...PLAIN, line: t.line }).recipe;
     assert(lineOnly.material.shade === "camera" && lineOnly.material.rim === null && !!lineOnly.material.glow, "只要发光的线");
@@ -87,8 +87,7 @@ describe("画风的七条轴（画风工单第 2 刀）", () => {
         if (r.post.pixelOutline) eq(r.post.pixelOutline.structure, edges !== "silhouette", `${edges}：结构线在描边那一遍找`);
         eq(lineGap.length, edges === "wireframe" ? 1 : 0, `${edges}：${lineGap.join(" / ")}`);
       } else {
-        eq(r.material.edges, edges === "none" ? "none" : "all");
-        if (edges !== "none") eq(r.material.lineEdges, edges);
+        eq(r.material.edges, edges);
         eq(lineGap.length, 0, `${edge_style.kind} × ${edges}：${lineGap.join(" / ")}`);
       }
     }

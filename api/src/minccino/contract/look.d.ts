@@ -193,6 +193,7 @@ export type LookPixel = {
     readonly pixel_size: number;
     readonly pixel_aspect: number;
     readonly fit: boolean;
+    readonly cropped_from?: number;
 } | {
     readonly mode: "ratio";
     readonly aspect: number;

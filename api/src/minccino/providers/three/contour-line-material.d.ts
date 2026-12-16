@@ -3,7 +3,7 @@ export declare const CONTOUR_LINE_VERTEX = "\n#include <common>\n#include <color
 /** 线的 flag（几何交的按位打包，LINE_FLAG）→ 两条画线的 shader 读的那一种：面数，平滑的线再加 10（profile-line-shader.ts、contour-line-material.ts）。只在这里换。 */
 export declare const gpuLineFlag: (f: number) => number;
 /** 画哪些边 → 两份线着色器的 uEdges（profile-edges.ts lineKind 的 edges 是它的 TS 镜像；绘制工单第 53 刀）。 */
-export declare const LINE_EDGES_GPU: Readonly<Record<Recipe["material"]["lineEdges"], number>>;
+export declare const LINE_EDGES_GPU: Readonly<Record<Exclude<Recipe["material"]["edges"], "none">, number>>;
 /** edges = 画哪些边的 uniform（{ value: 0 | 1 | 2 }）；几份材质共用一个对象 = 一处改、都跟着。不给 = 自己一份 0（轮廓 + 结构线）。 */
 export interface ContourLineOpts {
     edges?: {

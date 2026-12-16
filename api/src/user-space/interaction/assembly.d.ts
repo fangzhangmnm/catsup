@@ -1,3 +1,4 @@
+import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -47,6 +48,8 @@ export interface InteractionParts {
     /** 现在的相机（只读）。 */
     readonly camera: () => OrbitCamera;
     readonly vp: Viewport;
+    /** 页面 ↔ 屏：交给二维界面的位置从屏换成页面（src/systems/pointer-frame 的 ScreenPlacement）。 */
+    readonly screen: ScreenPlacement;
     /** 文档的口（app 壳里文档的生命周期；上岸表第 132 件）。 */
     readonly document: InteractionKernelDeps["document"];
     /** 这一页上的浮窗的口（参考小窗）。不给 = 没有。 */

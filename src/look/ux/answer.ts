@@ -142,6 +142,8 @@ const POINT_CELLS = 3;
 /** 闪的节奏（毫秒）：原样停多久、翻过去停多久（user 2026-12-16：「闪试一下零点七秒」）。 */
 export const BLINK_MS = { rest: 700, flip: 200 } as const;
 const PICKED: readonly UxWord[] = ["selected", "active", "hover", "scrub", "warn"];
+/** 画成墨色的几样：自己发光的屏是黑底，画在屏幕之后要换成屏自己亮的颜色（VFD；接口工单第 10 刀的单子查出来的）。 */
+const INK: readonly UxWord[] = ["edit_edge", "edit_point", "soft_edge"];
 /** 没选中的和外面变淡：不归这一套。 */
 const PLAIN: readonly UxWord[] = ["edit_edge", "edit_point", "soft_edge", "outside"];
 
@@ -226,7 +228,7 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
       const faint = q.primitive === "line" && switches.reveals_occluded.includes(q.word);
       const g = switches.tier_group(q.word), tier = g && switches.tiers[g], pass = !g || !tier ? style.pass : PASS[tier === "auto" ? autoOf(g, q.feel_per_render_pixel) : tier];
       const square = pass !== "after_screen" && (q.feel_per_render_pixel ?? 0) >= SQUARE_FROM && SQUARE_PARTS.includes(q.part);
-      return { ...style, pass, color: color(q, pass === "with_content" ? quantized : in_color), ...(covers ? { alpha: FACE_ALPHA } : {}), ...(square ? { shape: "pixel_square" as const, size_cells: SQUARE_CELLS } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
+      return { ...style, pass, color: facts.lit !== null && pass === "after_screen" && INK.includes(q.word) ? facts.lit : color(q, pass === "with_content" ? quantized : in_color), ...(covers ? { alpha: FACE_ALPHA } : {}), ...(square ? { shape: "pixel_square" as const, size_cells: SQUARE_CELLS } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
     },
   };
 }

@@ -62,7 +62,7 @@ export class TronMaterials {
   private readonly profileAdd = { value: 0 };
   readonly lineThick: any; readonly linePixel: any; readonly hiddenThick: any; readonly hiddenPixel: any;
   private hidden = 0.12;
-  /** edges = 画风的线画哪些边（render3 的 lineEdges，几份画风的线材质共用；绘制工单第 53 刀）。 */
+  /** edges = 画风的线画哪些边（render3 的 uEdges，几份画风的线材质共用；绘制工单第 53 刀）。 */
   constructor(private readonly depthFace: number, private readonly depthOther: number, edges: { value: number } = { value: 0 }) {
     this.lineThick = new LineMaterial({ color: 0xffffff, linewidth: 1, vertexColors: false });
     thickVisibility(this.lineThick); this.lineThick.uniforms.profileAdd = this.profileAdd; this.lineThick.uniforms.uEdges = edges;   // 轮廓加粗照 SU 轮廓线那套（按实例判剪影）

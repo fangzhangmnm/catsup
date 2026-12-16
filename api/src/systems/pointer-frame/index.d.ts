@@ -1,7 +1,26 @@
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
+/** 屏的视口。桌面的单位 = 手感像素（正常的屏高 = 800；src/minccino/screen-layout.ts），不是窗口的 CSS 像素。
+ *  full = 屏是从一块正常的屏上裁下来的一条时，没裁之前有多高（相机的竖直视场角、半高说的是它）；不写 = 没裁，和 h 一样。 */
 export interface Viewport {
     w: number;
     h: number;
+    full?: number;
+}
+/** 页面 ↔ 屏。换算只有两处：进来 = 输入设备（src/user-space/input-devices），出去 = 交互内核交给二维界面的那几个位置。二维界面只用窗口的 CSS 像素，3D 只用手感像素。
+ *  画布上的点 = CSS 像素、画布左上角起；屏上的点 = 手感像素、屏的左上角起。 */
+export interface ScreenPlacement {
+    toScreen(x: number, y: number): {
+        x: number;
+        y: number;
+    };
+    toCanvas(x: number, y: number): {
+        x: number;
+        y: number;
+    };
+    /** 一个手感像素有多少个 CSS 像素。 */
+    cssPerFeelPixel(): number;
+    /** 屏在页面上挪了或者换了大小，这个数就变。 */
+    rev(): number;
 }
 export interface Ray {
     origin: Pt3;

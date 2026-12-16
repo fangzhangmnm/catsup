@@ -5,7 +5,15 @@ export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & {
     readonly cutouts?: readonly LookCutout[];
 };
 /** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
+/** 没有写推荐的屏：45°（新文档的相机也是它）。 */
+export declare const DEFAULT_FOV_Y: number;
 export interface DeviceFill {
+    /** 这块屏是从这个宽高比的屏上裁下来的一条（user 2026-12-16：「屏幕有一个裁下来的这个属性」）：特别矮的字符屏照正常的屏算取景和手感，只露中间一段。
+     *  跟着屏走，改了几字几行也在；改到比它还方 = 没有东西可裁。不写 = 不是裁下来的（带鱼屏也不是）。 */
+    readonly cropped_from?: number;
+    /** 推荐的竖直视场角（弧度；裁下来的一条 = 没裁之前那块屏的）：切到这块屏、切到点名它的画风时，相机换成它。只是推荐——视场角的主人是相机（视图的 editor_camera），换过去之后人怎么改都算数。
+     *  不写 = DEFAULT_FOV_Y。user 2026-12-16：「市场角肯定得跟着相机，画风给的是推荐的市场角，就是你切画风的时候，它会换过去」（「市场角」= 视场角，语音）。 */
+    readonly fov_y?: number;
     readonly tones: {
         readonly levels: number | null;
         readonly bits_per_channel: number | null;

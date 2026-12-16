@@ -29,11 +29,8 @@ export declare class OverlayLinesDrawer {
     private hairMats;
     private edgeWidthMats;
     private objs;
-    /** 每份材质建的时候的线宽（CSS px）：主分辨率被下采样时那一遍按小图像素放大（scaleMain）。 */
-    private baseWidth;
     constructor(scene: any, lineMat: LineMatFactory, shared: SharedLineMats, layers: AuxLayers);
     /** 小图那遍：主分辨率的粗线（自己建的材质）线宽 × f（LineSegments2 按画布视口算像素）；f = 1 还原。 */
-    scaleMain(f: number): void;
     /** 这一帧有没有画在这一层的线（没有就不画那一遍）。 */
     has(pass: AuxPass): boolean;
     /** 这一帧有没有画着的线。 */
