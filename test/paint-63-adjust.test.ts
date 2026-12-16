@@ -15,7 +15,7 @@ import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { ACTIVE_PATH, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
-import { DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, HIERARCHY_LIST, HIERARCHY_WINDOW, MODE_ITEM, PAINT_LAYERS_LIST } from "../src/user-space/interaction/ui-interface.ts";
+import { LIST_GROUP, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, HIERARCHY_LIST, HIERARCHY_WINDOW, MODE_ITEM, PAINT_LAYERS_LIST } from "../src/user-space/interaction/ui-interface.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
@@ -121,5 +121,15 @@ describe("绘制工单第 63 刀：调色", () => {
     eq(k.ui.display.dialog!.sections.map((x) => `${x.title}${x.fields.length}`).join(), "阴影3,中间调3,高光3");
     k.ui.set(DIALOG_GROUP, "highlights.0", 50); k.ui.act(DIALOG_CONFIRM);
     eq(differences(s.pixels(s.bottom).px, whole("colorBalance", { hiR: 50 }, before)), 0);
+    // 不透明度的滑条：拖着时值一格一格进来 = 一步；拖回原来的数 = 没有这一步；中间做了别的 = 另起一步
+    s.d.undo();
+    const opacity = (): number => paintLayers(s.d.reader, ROOT)!.find((l) => l.id === s.bottom)!.opacity, set = (v: number): void => k.ui.set(LIST_GROUP, "opacity", v);
+    k.ui.list(PAINT_LAYERS_LIST, { kind: "tap", row: row.id, clicks: 1, shift: false, ctrl: false });
+    const top0 = s.d.topHistoryStep();
+    set(0.8); set(0.5); set(0.3); eq(opacity(), 0.3);
+    s.d.undo(); eq(opacity(), 1, "撤一下回到拖之前"); eq(s.d.topHistoryStep(), top0);
+    set(0.6); set(1); eq(opacity(), 1); eq(s.d.topHistoryStep(), top0, "拖回原来的数 = 没有这一步");
+    set(0.7); s.api.runGesture([{ name: "paint.set_layer", args: { asset: ROOT, layer: s.top, opacity: 0.5 } }]); set(0.4);
+    s.d.undo(); eq(opacity(), 0.7, "中间做了别的 = 另起一步");
   });
 });

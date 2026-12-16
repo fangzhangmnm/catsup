@@ -7,9 +7,10 @@ export { createSelectField as createTreeSelectField, type SelectItem as TreeSele
 import type { FieldDef as ParamFieldDef, OptionValue as ParamValue } from "../../controller/tool-options.ts";   // 11-26 小刀「改工具选项的那一条界面」：这一份进了新的线，类型和单位改从新的线里那一份拿（统筹定，Claude Opus 5.5）
 import { formatQuantity, nudgeQuantity, parseQuantity, readoutQuantity } from "../../controller/units.ts";
 import { showNotice } from "./notice.ts";
+import { createHSlider, DRAGGING_CLASS } from "./hslider.ts";
 
-/** 这一片里有字段正在打字（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
-export const fieldEditing = (root: HTMLElement): boolean => !!root.querySelector(".strip-input, .strip-text:focus");   // 文字框（.strip-text）常驻，有焦点才算正在打字
+/** 这一片里有字段正在打字、滑条正在拖（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
+export const fieldEditing = (root: HTMLElement): boolean => !!root.querySelector(`.strip-input, .strip-text:focus, .hslider.${DRAGGING_CLASS}`);   // 文字框（.strip-text）常驻，有焦点才算正在打字
 
 /** 返回一个 `<label class="strip-field">`：标签 + 控件；值变了调 onChange（受控：宿主改完值重画）。
  *  opts.zero = 数值那格在 + 后面多一颗「0」= 一键归零（马后炮用；2026-12-03 user「马后炮除了+-之外还有一个一键归零按钮」）；0 不在这一格的范围里 = 不出。
@@ -89,7 +90,11 @@ export function fieldControl(def: ParamFieldDef, value: ParamValue, onChange: (v
         inp.addEventListener("blur", () => finish(true));
         val.replaceWith(inp); inp.focus(); inp.select();
       });
-      box.append(mk("−", -1), val, mk("+", 1));
+      if (def.slider) {   // 横滑条 · 数值（照旧点了打字）：拖着时这一格自己改数字，宿主等松手再重画
+        wrap.classList.add("has-slider");
+        const face2 = (v: number): string => (q ? readoutQuantity(v, q) : `${v}${def.unit ?? ""}`);
+        box.append(createHSlider({ min: def.min, max: def.max, step: def.step, ariaLabel: def.label, value: num, ...(def.slider.colors ? { colors: def.slider.colors } : {}), readout: face2, onMove: (v) => { val.textContent = face2(v); }, onInput: onChange }), val);
+      } else box.append(mk("−", -1), val, mk("+", 1));
       if (opts.zero && def.min <= 0 && def.max >= 0) {
         const z = document.createElement("button"); z.type = "button"; z.className = "strip-step strip-zero"; z.textContent = "0"; z.title = `${def.label}归零`;
         z.disabled = num === 0; z.addEventListener("click", () => onChange(0));

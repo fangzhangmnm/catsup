@@ -10,8 +10,8 @@
 import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
 import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
 import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionField, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
-import { fieldControl } from "../../app/ui/field-control.ts";
 import { pointColorPanel } from "./color-panel.ts";
+import { fieldControl, fieldEditing } from "../../app/ui/field-control.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
 import { createFloatWin, type FloatWin } from "../../app/ui/menu-window.ts";
@@ -110,11 +110,13 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
     place: () => ui.display.places[HIERARCHY_WINDOW] ?? null,   // 窗开的时候照它摆（这一份文档上次摆在哪；2026-12-09）
     moved: (p) => { ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(HIERARCHY_WINDOW, "left"), p.left); ui.set(WINDOW_PLACE_GROUP, windowPlaceKey(HIERARCHY_WINDOW, "top"), p.top); },
   };
+  /** 抽屉里正在打数、拖滑条时攒着没画的变动：做完的那一帧补画。 */
+  let pending = false;
   function act(a: Parameters<InteractionUiInterface["list"]>[1]): void { ui.list(cur.list, a); }
   return {
     sync() {
       const f = tc.take();
-      if (f && !f.has("lists")) return;
+      if (f && !f.has("lists") && !pending) return;
       const open = LIST_PAGES.find((p) => ui.display.lists[p.id])?.id;
       const list = open ? ui.display.lists[open]! : null;
       btn.setAttribute("aria-pressed", String(list !== null));
@@ -123,6 +125,8 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
         return;
       }
       const w = windowOnce();
+      pending = w.cur === cur && fieldEditing(w.fw.body);   // 重画会把抽屉里的框、滑条换掉
+      if (pending) return;
       cur.list = open; cur.options = list.options;
       w.cur = cur; w.onClosed = () => { if (LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(list.pages.map((p) => ({ id: p.id, label: p.title })), open);

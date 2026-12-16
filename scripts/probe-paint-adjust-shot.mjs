@@ -22,6 +22,15 @@ try {
   await menu("色相 / 饱和度", "adjust-1-menu.png");
   check(await page.locator(DLG).isVisible(), "弹窗开了");
   await shot("adjust-2-before.png");
+  const drag = async (sel, to, name) => {   // 按住钮拖到 to（0..1），松手之前先拍一张
+    const b = await page.locator(sel).boundingBox(), yy = b.y + b.height / 2;
+    await page.mouse.move(b.x + b.width / 2, yy); await page.mouse.down();
+    await page.mouse.move(b.x + b.width * (0.5 + to) / 2, yy, { steps: 6 }); await page.mouse.move(b.x + b.width * to, yy, { steps: 6 });
+    await page.waitForTimeout(300); if (name) await shot(name); await page.mouse.up(); await page.waitForTimeout(300);
+  };
+  await drag(`${DLG} [data-field="saturation"] .hslider`, 0.8);
+  await drag(`${DLG} [data-field="contrast"] .hslider`, 0.2, "adjust-2b-dragging.png");
+  check(/^-\d+/.test(await page.locator(`${DLG} [data-field="contrast"] .strip-value`).textContent()), "拖着的值写在旁边");
   await type("hue", 120); await type("brightness", 30);
   await shot("adjust-3-hue.png");
   await page.click('.dialog-actions [data-item="confirm"]'); await page.waitForTimeout(400);
@@ -32,4 +41,12 @@ try {
   await page.click('.dialog-actions [data-item="cancel"]'); await page.waitForTimeout(400);
   console.log((await st()).line);
   await shot("adjust-5-cancelled.png");
+  await page.locator(`${WIN} .wbe-tree-row.is-selected .wbe-tree-name`).click(); await page.waitForTimeout(300);   // 抽屉
+  await drag(`${WIN} .wbe-tree-drawer .hslider`, 0.3, "adjust-6-opacity.png");
+  console.log((await st()).line);
+  const now = async () => page.locator(`${WIN} .wbe-tree-drawer .strip-value`).textContent();
+  const dragged = await now();
+  await page.locator(`${WIN} .outliner-head`).click({ position: { x: 100, y: 5 } }).catch(() => {}); await page.keyboard.press("Control+z"); await page.waitForTimeout(400);
+  check(Number(dragged) < 0.5 && (await now()) === "1", `拖一次 = 撤一下：${dragged} → ${await now()}`);
+  await shot("adjust-7-undone.png");
 } finally { await close(); }

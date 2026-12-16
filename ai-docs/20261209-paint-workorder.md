@@ -1659,7 +1659,9 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 
 ## 第 63 刀做出来的样子（2026-12-15，Claude Opus 5.5；user：「catsup 63 调色：色相饱和亮度、色彩平衡 做 记得看新的大数协议，顺便看一下油漆桶是不是也走大数协议了」）
 
-- **界面**：图层页每一行的「…」多两项「色相 / 饱和度 / 亮度…」「色彩平衡…」，对着那一行开现成的弹窗：改一格从原来的样子重算、不叠加，确定 = 一步，取消像没做过。有哪几种、哪几格 = `src/user-space/interaction/lists/layer-adjust.ts`。− + 一下走 5，点数值打字能打到 1。没有做滑条（画画软件那边是带渐变的滑条）。
+- **界面**：图层页每一行的「…」多两项「色相 / 饱和度 / 亮度…」「色彩平衡…」，对着那一行开现成的弹窗：改一格从原来的样子重算、不叠加，确定 = 一步，取消像没做过。有哪几种、哪几格 = `src/user-space/interaction/lists/layer-adjust.ts`。数值是滑条（下一条）。
+- **滑条**（同一天补的；user：「对，以及图层的透明度也应该用滑块，一起改」）：数值字段的声明写 `slider` = 画成横滑条（`src/app/ui/hslider.ts`）加能打字的数值，不画 − +；`colors` = 轨道的颜色。调色两扇弹窗、图层抽屉的不透明度在用。拖着时一帧最多交一次值，松手之前宿主不重画那一格。
+  - 不透明度的撤销：连着调同一个图层的不透明度 = 一直换掉历史最上面的那一步（中间做了别的才另起一步；拖回原来的数 = 没有这一步）。接口上没有「开始拖 / 拖完」，所以分开拖两次、中间没做别的，也是一步。
 - **命令**（`src/systems/paint/adjust.ts`，paint 模块 2.7.0）：`paint.hue_saturation { asset, semantic?, layer, hue, saturation, brightness, contrast, saturation_method }`、`paint.color_balance { asset, semantic?, layer, shadows, midtones, highlights }`（后三样各三个数），省掉的 = 不变，交回 `{ texels }`。
 - **画的包装多一种改法 `filter`**：`{ op: "filter", layer, filter, params }`，算法 = 画画内核的 `getFilterKernel`（白名单加了这一个名字）。只收一个 texel 只看自己旧值的滤镜（`TEXEL_FILTERS`）：马赛克、网点的格子照整块区域的左上角排，不能按图块算。空白的 texel 一个字节不动（整张一起算的话，调对比会往空白里写颜色）。
 - **第 82 刀的协议**：调色的参数只有几个数，全在 `edit` 的纯 JSON 里，没有 `buffers`。算的时候一个图块一个图块地过，不拷整张画布；撤销记的是变了的图块，最多这一层有的图块。
