@@ -49,6 +49,7 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "modifier.move", surface: "物件设置窗口", path: "物件设置窗口 › 修改器那一页 › 一个条目的「上移」「下移」", file: "src/user-space/interaction/object-sections/modifiers.ts" },   // 修改器工单第 6 刀
   { command: "paint.hue_saturation", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 色相 / 饱和度 / 亮度…", file: "src/user-space/interaction/lists/layer-adjust.ts" },   // 绘制工单第 63 刀
   { command: "paint.color_balance", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 色彩平衡…", file: "src/user-space/interaction/lists/layer-adjust.ts" },
+  { command: "paint.split_layer_by_color", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 按颜色拆开…", file: "src/user-space/interaction/lists/layer-split.ts" },   // 绘制工单第 64 刀
   T("paint.fill", "油漆桶", "src/user-space/tools/paint/bucket.ts", "（绘制模式）"),   // 绘制工单第 65 刀
   { command: "paint.repack", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」", file: "src/user-space/interaction/object-sections/paint.ts" },   // 绘制工单第 29 刀
   { command: "modifier.remove", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器", file: "src/user-space/tools/hierarchy-items.ts" },

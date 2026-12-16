@@ -135,6 +135,11 @@ export function createSectionPane(o: { readonly blocks?: true } = {}): SectionPa
       for (const f of s.fields) body.append(fieldRow(f, host, true));
       sec.append(body);
     }
+    if (s.swatches) {   // 一排色块：颜色、数、名字（放不下就换行）
+      const row = el("div", "chip-row");
+      for (const w of s.swatches) { const c = el("span", "color-chip"), chip = el("i", "color-chip-color"); chip.style.background = w.color; c.title = `${w.label} ${w.color} ${w.value}`; c.append(chip, el("span", "color-chip-value", w.value), el("span", "color-chip-name", w.label)); row.append(c); }
+      sec.append(row);
+    }
     note();
     if (s.items.length) { const r = el("div", "object-items"); r.append(...s.items.map((it) => itemButton(it, host))); sec.append(r); }
     return sec;

@@ -75,6 +75,7 @@ import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
 import { openPaintLayersList } from "./lists/paint-layers.ts";
+import type { ColorNaming } from "./lists/layer-split.ts";
 import { paintUvReadout } from "./paint-uv-readout.ts";
 import type { InteractionList } from "./lists/list.ts";
 import { openObjectWindow, type ObjectWindowDeps } from "./object-window.ts";
@@ -202,6 +203,8 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
   /** 画风画出来的统计（视图设置显示色阶量化曲线的推荐值）；不给 = 不显示。 */
   readonly lookStats?: LookStatsPort;
+  /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
+  readonly colorNaming?: ColorNaming;
 }
 
 const COLUMNS: readonly InteractionDisplayColumn[] = ["rail", "shortcutTool", "shiftKey", "fixed", "popup", "page", "pointerIcon", "pointerBadge", "pointerBlocked", "toolGuard", "status", "refused", "chrome", "viewNavigation", "toolConfig", "lastStepEdit", "dialog", "document", "windows", "lists", "object", "places", "viewSettings", "mode", "layerPath", "colorPanel"];
@@ -362,7 +365,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       pointedAt: () => wb.view.get(PAINT_LAYER, scene), setPointedAt: (at) => { wb.view.set(PAINT_LAYER, at, scene); },
       canvas: () => { const p = base.premise(PAINT_PEN), c = p?.consent; return p ? { why: p.why, consent: c ? { label: c.label, ...(c.icon ? { icon: c.icon } : {}) } : null } : null; },   // 画笔这一刻的前提：没有画布 = 放它的那一颗 consent 钮（「创建画布…」），点了和工具护栏上那一颗同一条路
       runCreateCanvas: () => { const c = base.premise(PAINT_PEN)?.consent; if (!c) return; actions.item({ id: TOOL_GUARD_CONSENT, label: c.label, ...(c.calls ? { calls: () => c.calls!() } : {}), ...(c.dialog ? { dialog: () => c.dialog!() } : {}), ...(c.lastStepEdit ? { lastStepEdit: () => c.lastStepEdit!() } : {}), ...(c.afterDone ? { afterDone: () => c.afterDone!() } : {}) }); stale = true; },
-      openDialog: (edit) => { openDialog(edit); stale = true; },
+      openDialog: (edit, afterDone) => { openDialog(edit, afterDone); stale = true; },
+      ...(deps.colorNaming ? { colorNaming: deps.colorNaming } : {}),
       stepAgain: (prev, calls, label, done) => {
         const top = doc.topHistoryStep();
         if (prev === null || prev !== top) { if (!actions.step(calls, label, undefined, { done })) return null; const now = doc.topHistoryStep(); return now === top ? null : now; }
@@ -522,7 +526,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (!sec) secs.push(sec = { title, fields: [] });
       sec.fields.push({ group: DIALOG_GROUP, key: f.key, def: f.def, value: n.values[f.key]!, once: true });
     }
-    return { n: n.n, title: n.title, sections: secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), note: n.note,
+    return { n: n.n, title: n.title, sections: [...secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), ...(n.swatches.length ? [{ id: "dialog:swatches", title: null, fields: [], items: [], note: null, swatches: n.swatches }] : [])], note: n.note,
       confirm: { id: DIALOG_CONFIRM, label: "确定" }, cancel: { id: DIALOG_CANCEL, label: "取消" } };
   };
   /** 页面这一级递进来、要挂到文档那几项底下的（into = 那一项的 id）。 */

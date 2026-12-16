@@ -957,6 +957,12 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .object-section.is-drop-before { box-shadow: 0 -2px 0 var(--accent, #4a8cff); }
 .object-section.is-drop-after { box-shadow: 0 2px 0 var(--accent, #4a8cff); }
 .object-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: var(--row-h); }
+/* 一排色块（section-pane.ts 的 swatches；按颜色拆图层的弹窗）：一块 = 颜色、占比、名字，一行四个 */
+.chip-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-row); padding: 4px 0; }
+.color-chip { display: flex; flex-direction: column; align-items: center; min-width: 0; font-size: var(--fs-small); line-height: var(--lh-tight); }
+.color-chip-color { width: var(--field-h); height: var(--field-h); border-radius: var(--field-r); border: 1px solid var(--line); }
+.color-chip-value { color: var(--muted); }
+.color-chip-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .object-note { color: var(--muted); font-size: var(--fs-small); line-height: var(--lh-text); padding: 2px 0 4px; }
 .dialog-pane > .object-note { padding: 2px 8px 4px; }
 .object-item { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 10px; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--field); color: inherit; font: inherit; cursor: var(--cur-arrow, pointer); }

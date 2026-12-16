@@ -33,7 +33,7 @@ import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
 import type { FaceRange } from "./face-region.ts";
 import type { AxisConstraint } from "../../controller/axis-constraint.ts";
-import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
+import type { OptionDef, OptionValue, Swatch } from "../../controller/tool-options.ts";
 import type { CustomFrame, Grip, HandleFamily, HandleGizmo, ToolHandles } from "./handles.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 
@@ -380,4 +380,6 @@ export interface LastStepEdit {
   /** 这一步做了什么的一句（写在马后炮上；2026-12-07，user：「能预览看见有多少个点被合并在马中炮吗……这里太不透明了」）：
    *  said = 刚跑的那一串命令说的话（代号 + 各自带的几栏）；落定时、每改一次值之后各问一次。没有可说的 = null；不写这个口 = 不写。 */
   note?(said: readonly { readonly code: string }[]): string | null;
+  /** 几格参数下面的一排色块（绘制工单第 64 刀：按颜色拆图层要先看拆出哪几种颜色、各占多少）。只有弹窗画它；每改一次值问一次。不写 = 没有。 */
+  swatches?(values: Readonly<Record<string, OptionValue>>): readonly Swatch[];
 }

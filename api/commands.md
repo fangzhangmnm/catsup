@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 129 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 130 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。
 
@@ -18,7 +18,7 @@ API 总的号：2.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 2.8.0（系统层）
+- `paint` 2.9.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.0.0（系统层）
@@ -1040,7 +1040,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（48 条）
+## 系统层（49 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1301,6 +1301,17 @@ Changes one layer of the image of one entry of image_mapping: its name, whether 
   - `name`（可省）：string — The new name (not empty).
   - `visible`（可省）：boolean — Whether the layer shows in the composited image.
   - `opacity`（可省）：number — 0 to 1.
+
+### paint.split_layer_by_color
+
+Splits one layer of the image of one entry of image_mapping into one layer per color: the layer is replaced, in its place, by new layers (bottom to top in the order given) that keep its visibility, opacity and blend mode. Every texel that is not blank goes unchanged, whole, to the color nearest to it (distance between the three sRGB numbers), so the new layers together look exactly like the old one. A color no texel is nearest to makes no layer. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image (layerNotFound), a color is not "#rrggbb" (colorNotRight), the image could not hold that many layers (tooManyLayers), or fewer than two of the colors get any texel (nothingToSplit). Returns { layers: [{ part: which of the given ones, layer: the id of the new layer, texels }] }, bottom to top.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer to split (its id, as paintLayers / paint.add_layer gave it). It is gone afterwards.
+  - `parts`（必有）：list of record { color, name } — The colors to split into, bottom layer first.
 
 ### paint.stroke
 

@@ -9,7 +9,7 @@
 //   · 这组值做不成（changed 交回空、命令拒了）= 回到记号、弹窗照旧开着、note 写为什么；这时按确定 = 不收，说一句。
 // 它开着时别的手势起不了、别的命令跑不了：由交互内核在输入和 act / set 的入口拦，这个模块不管。
 import type { ApiCall } from "../../systems/api/index.ts";
-import type { OptionValue } from "../../controller/tool-options.ts";
+import type { OptionValue, Swatch } from "../../controller/tool-options.ts";
 import type { LastStepEdit } from "../tools/tool.ts";
 
 /** 弹窗用到的文档的口（都是文档现成的手势的口）。 */
@@ -32,6 +32,8 @@ export interface DialogNow {
   readonly values: Readonly<Record<string, OptionValue>>;
   /** 照现在这组值做不成时的一句为什么；做得成 = null。 */
   readonly note: string | null;
+  /** 几格下面的一排色块；声明没写 = 空。 */
+  readonly swatches: readonly Swatch[];
 }
 export interface DialogModule {
   /** 现在的样子；没开 = null。 */
@@ -49,7 +51,7 @@ export interface DialogModule {
 export function openDialogModule(doc: DialogDoc): DialogModule {
   let cur: { n: number; edit: LastStepEdit; mark: number; values: Record<string, OptionValue>; note: string | null; afterDone: (() => void) | null } | null = null;
   let shown: DialogNow | null = null, count = 0;
-  const reshow = (): void => { shown = cur ? Object.freeze({ n: cur.n, title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), note: cur.note }) : null; };
+  const reshow = (): void => { shown = cur ? Object.freeze({ n: cur.n, title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), note: cur.note, swatches: cur.edit.swatches?.(cur.values) ?? [] }) : null; };
   const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   /** 回到记号、照 cur.values 跑一遍、发布一帧。 */
   const rerun = (): void => {

@@ -47,6 +47,7 @@ import "./paint-28-across.test.ts";   // 绘制工单第 28 刀：两张 image �
 import "./paint-30-faces-arrived.test.ts";   // 绘制工单第 30 刀：face 到了另一个定义之后画跟过去（合并、炸开进子物体、做成组件带着画 + 原定义重排压紧、新建 image 的 GUID、全部新建图层）（2026-12-13 Fable）
 import "./paint-32-layers.test.ts";   // 绘制工单第 32 刀：一张 image 里的图层（新建、删、改名、换先后、可见性、不透明度；一笔落在点了名的那一层；撤销、存了再开）
 import "./paint-37-ora-merged.test.ts";   // 绘制工单第 37 刀：存进 ORA 的合成图（mergedimage.png）= picture() 的字节，不是透明的占位
+import "./paint-64-split.test.ts";   // 绘制工单第 64 刀：paint.split_layer_by_color、图层行「…」里的「按颜色拆开…」
 import "./paint-63-adjust.test.ts";   // 绘制工单第 63 刀：paint.hue_saturation、paint.color_balance、图层行「…」里的弹窗
 import "./paint-65-bucket.test.ts";   // 绘制工单第 65 刀：paint.fill、油漆桶的一片
 import "./paint-33-layers-page.test.ts";   // 绘制工单第 33 刀：大纲窗的图层页（列出画和图层、点着哪一层、新建、删、眼睛、改名、拖着换先后、不透明度；UV 读数）

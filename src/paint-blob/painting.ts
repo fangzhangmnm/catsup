@@ -60,6 +60,12 @@
 //             params = 那个滤镜自己的参数（内核的键名），没写的 = 内核的缺省（不变）；多出来的键、类型不对 = 抛。参数只有几个数，所以不要 buffers。
 //             空白的 texel（alpha 0）一个字节不动；alpha 都不动。开着的一笔先落进图层（要读这一层的像素）。交回 { texels: 变了的 texel 有几个 }；一个都没变 = 什么也没记。
 //             留下来的东西 = 变了的图块的旧样子（最多这一层有的图块，不比画布大）。
+//         { op: "layer_split", layer, parts: [{ color: "#rrggbb", name }, …] } —— 把一个图层按颜色拆成几个（绘制工单第 64 刀，2026-12-15 Claude Opus 5.5）：
+//             原来的那个图层没有了，原地换成几个新的图层（parts 的先后 = 从下往上），看不看得见、不透明度、混合模式照抄原来的。每个不是空白的 texel 整个（RGBA 一个字节不改）
+//             归颜色最近的那一个 part（内核的 partitionByNearest：直接比 sRGB 的三个数），所以几层合起来和原来那一层逐字节一样。没有 texel 归它的 part 不建图层。
+//             不到两个 part 有 texel = 没有可拆的：什么也没写，交回空的一串。交回 { layers: [{ part: 第几个, layer: 新图层的 id, texels }] }（从下往上）。
+//             拆了之后超过图层数的上限 = 抛。开着的一笔先落进图层。一个图块一个图块地分，手上只留有 texel 的那几块。
+//             拆成哪几种颜色归叫的人定；想要一个建议 = 读法 layerColors(图层, 几种)（内核的 clusterColors）。
 //       都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
 //   · 开着的一笔（绘制工单第 23 刀，2026-12-12，Claude Fable 5.2；工单第四节「第 23 刀」和末尾「第 23 刀做出来的样子」）：
 //       同一步里 pen 一样、layer 一样的几条 land 续成一笔。这一笔攒着的 coverage 在这个文件手上（画布坐标，256 见方一块），每个 texel 留大的——
@@ -109,6 +115,7 @@ import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
 import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
+import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
  *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
@@ -128,6 +135,13 @@ export interface PaintingUnreadableNode { readonly guid: string; readonly tag: s
 /** 一张画的背景给外面看的两样（background()）：color = "#rrggbb"，没有颜色 = null（这时眼睛开着也垫不出东西）；visible = 眼睛。 */
 export interface PaintingBackgroundView { readonly color: string | null; readonly visible: boolean }
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+type Rgb = [number, number, number];
+const rgbOfHex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const hexOfRgb = (c: Rgb): string => `#${c.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+/** 一个图层里的一种代表色（layerColors()）：texels = 不是空白的 texel 里归它的有几个。 */
+export interface PaintingLayerColor { readonly color: string; readonly texels: number }
+/** layer_split 建出来的一个图层：part = 叫的人给的第几个。 */
+export interface PaintingSplitLayer { readonly part: number; readonly layer: number; readonly texels: number }
 /** 画布上的一个矩形（格）。 */
 export interface PaintingRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** 画画内核的显卡接口，和「一张薄层怎么交给它」（真的显卡和软件的显卡各收一种形态，所以包这一步跟着接口走）。建画的人照口递进来。 */
@@ -618,9 +632,9 @@ export class Painting implements WorkpieceBlob {
   private _readable(): readonly ViewShape[] { return this._viewNow().layers as unknown as readonly ViewShape[]; }
 
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
-  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number } {
+  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "background_set", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "background_set", … }');
     if (edit.op === "land") { this._land(pass, edit, buffers); return null; }
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
@@ -630,8 +644,9 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_remove") { this._layerRemove(pass, edit); return null; }
     if (edit.op === "layer_set") { this._layerSet(pass, edit); return null; }
     if (edit.op === "layer_move") { this._layerMove(pass, edit); return null; }
+    if (edit.op === "layer_split") return this._layerSplit(pass, edit);
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -704,6 +719,56 @@ export class Painting implements WorkpieceBlob {
     if (typeof to !== "number" || !Number.isInteger(to) || to < 0 || to >= place.siblings.length) throw new Error(`painting: layer_move.to is a whole number from 0 to ${place.siblings.length - 1} (the place among its siblings, from the bottom)`);
     if (to === place.index) return;
     this._inToken(pass, "layer_move", true, () => { if (!tree.moveLayer(id, place.stack[to] - place.stack[place.index])) throw new Error(`painting: layer ${id} could not be moved`); });
+  }
+
+  /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读：开着的一笔还没落进图层的不算。
+   *  颜色 = 内核的 k-means（从不是空白的 texel 里取样，同样的像素、同样的 count 每次一样）；texels 是照 layer_split 同一个分法把每个 texel 都数过的，没有 texel 归它的不交。 */
+  layerColors(layer: number, count: number): readonly PaintingLayerColor[] {
+    if (this._state !== "unfolded" || !this._kernel!.layerTree!.leafById(layer)) throw new Error(`painting: layerColors: ${layer} is not a layer of this painting`);
+    if (!Number.isInteger(count) || count < 1) throw new Error("painting: layerColors: count is a whole number from 1");
+    const pixels = this._leaf(layer).pixels;
+    let n = 0;
+    pixels.forEachTile((_tx, _ty, px) => { for (let o = 3; o < px.length; o += 4) if (px[o]) n++; });
+    const solid = new Uint8ClampedArray(4 * n);   // 不是空白的 texel 挨着排：取样不会浪费在空白上（展开图大半是空的）
+    let at = 0;
+    pixels.forEachTile((_tx, _ty, px) => { for (let o = 0; o < px.length; o += 4) if (px[o + 3]) { solid[at++] = px[o]; solid[at++] = px[o + 1]; solid[at++] = px[o + 2]; solid[at++] = px[o + 3]; } });
+    const centers = clusterColors(solid, count).map((c) => c.center);
+    if (!centers.length) return [];
+    const { texels } = this._partition(layer, centers);
+    return centers.map((c, i) => ({ color: hexOfRgb(c), texels: texels[i] })).filter((c) => c.texels > 0).sort((a, b) => b.texels - a.texels);
+  }
+  /** 一个图层的每个 texel 归哪一种颜色，一个图块一个图块地分：texels = 每种几个；keep 收有 texel 的那几块。 */
+  private _partition(layer: number, centers: Rgb[], keep?: (part: number, tx: number, ty: number, side: number, px: Uint8ClampedArray) => void): { readonly texels: number[] } {
+    const texels = centers.map(() => 0);
+    this._leaf(layer).pixels.forEachTile((tx, ty, px) => {
+      const { parts, counts } = partitionByNearest(px, centers), side = Math.sqrt(px.length >> 2);
+      counts.forEach((c, i) => { if (c) { texels[i] += c; keep?.(i, tx, ty, side, parts[i]); } });
+    });
+    return { texels };
+  }
+  /** 把一个图层按颜色拆成几个（文件头 layer_split）：先分好，再一个令牌里换图层、写像素。 */
+  private _layerSplit(pass: WritePass, e: Dict): { readonly layers: readonly PaintingSplitLayer[] } {
+    const says = "painting: layer_split is { op, layer, parts: [{ color: \"#rrggbb\", name (not empty) }, …] }";
+    if (Object.keys(e).some((k) => !["op", "layer", "parts"].includes(k)) || !Array.isArray(e.parts) || !e.parts.length) throw new Error(says);
+    const parts = (e.parts as readonly unknown[]).map((p) => {
+      if (!isDict(p) || Object.keys(p).some((k) => k !== "color" && k !== "name") || typeof p.color !== "string" || !HEX_COLOR.test(p.color) || typeof p.name !== "string" || p.name === "") throw new Error(says);
+      return { color: rgbOfHex(p.color), name: p.name };
+    });
+    const id = this._layerIn("layer_split", e), tree = this._kernel!.layerTree!;
+    this._flushStroke();
+    const tiles: { readonly part: number; readonly tx: number; readonly ty: number; readonly side: number; readonly px: Uint8ClampedArray }[] = [];
+    const { texels } = this._partition(id, parts.map((p) => p.color), (part, tx, ty, side, px) => tiles.push({ part, tx, ty, side, px }));
+    const used = parts.map((_, i) => i).filter((i) => texels[i] > 0);
+    if (used.length < 2) return { layers: [] };
+    const active = tree.view().activeId;
+    return this._inToken(pass, "layer_split", true, () => {
+      const made = tree.explodeLeaf(id, used.map((i) => ({ data: new Uint8ClampedArray(0), name: parts[i].name })), { x: 0, y: 0, w: 0, h: 0 });   // 先换成几个空的图层，像素下面一块一块写
+      if (!made) throw new Error("painting: this painting cannot hold that many layers");
+      const ids = made.map((l) => l.id), leaves = ids.map((x) => this._leaf(x));
+      for (const t of tiles) leaves[used.indexOf(t.part)].applyRegionDiff(t.tx * t.side, t.ty * t.side, t.side, t.side, t.px);
+      if (active !== null && active !== id) tree.setActive(active);   // 内核的「现在的那个」不归这个文件用：还在就照原样放回去
+      return { layers: used.map((part, i) => ({ part, layer: ids[i], texels: texels[part] })) };
+    });
   }
 
   /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。开着的一笔不用先落进图层（背景不是图层的像素）。 */

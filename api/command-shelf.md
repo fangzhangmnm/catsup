@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 128 条命令：上架了 41 条，没上架 87 条，不上架 0 条。
+一共 130 条命令：上架了 42 条，没上架 88 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -13,7 +13,7 @@
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 - `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
-## 上架了（41 条）
+## 上架了（42 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -46,6 +46,7 @@
 | `paint.fill` | 工具栏：工具栏 › 油漆桶（绘制模式） |
 | `paint.hue_saturation` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 色相 / 饱和度 / 亮度… |
 | `paint.repack` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」 |
+| `paint.split_layer_by_color` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 按颜色拆开… |
 | `part.add_child` | 右键菜单：右键点在空处、点在点边面上 › 层次编辑 › 新建子物体 |
 | `part.apply_scale` | 右键菜单：只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放 |
 | `part.join` | 右键菜单：选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个 |
@@ -59,7 +60,7 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（87 条）
+## 没上架：还没有不靠键盘的入口（88 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -136,6 +137,7 @@
 | `paint.pack_remap` | auto_uv.pack (uv.pack with the UV map's policy), then every image painted along the UV map follows: the charts move by whole texels only, so their texels are copied byte for byte (lossless; there is no filter). |
 | `paint.remap` | Moves the texels of every image painted along one UV map so that they follow another UV map of the same definition, then rewrites every entry of image_mapping that names the first UV map to name the second. |
 | `paint.remove_layer` | Removes one layer of the image of one entry of image_mapping, with what is painted on it. |
+| `paint.set_background` | Changes the background of the image of one entry of image_mapping: its color, whether it shows. |
 | `paint.set_layer` | Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity. |
 | `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
 | `paint.unwrap_pack_remap` | auto_uv.unwrap_pack (uv.unwrap_pack with the UV map's policy), then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. |

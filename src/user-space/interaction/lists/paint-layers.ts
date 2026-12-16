@@ -15,6 +15,7 @@
 //   · 读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2）：图层栈里这一版的画画内核读不了的东西（画画仓 ORA 4：别的程序、更新的版本写的图层）。
 //     照它在图层栈里的位置排一行、画淡，不是图层：点了只说一句，不能点着、不能画、不能改名、不能拖、没有眼睛和「…」；存的时候内核原样写回。别的图层照常能越过它换先后。
 //   · 调色（绘制工单第 63 刀，2026-12-15，Claude Opus 5.5）：「…」里的「色相 / 饱和度 / 亮度…」「色彩平衡…」= 对着那一行开弹窗；有哪几种、哪几格 = ./layer-adjust.ts。
+//   · 按颜色拆开（绘制工单第 64 刀，2026-12-15，Claude Opus 5.5）：「…」里的「按颜色拆开…」= 对着那一行开弹窗（./layer-split.ts）；拆的是点着的那一个 = 之后点着拆出来的最上面一个。
 //   · 背景那一行（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：每张画的图层下面最后一行「背景」= 这张画自己的背景（一个颜色、一个眼睛；住画里，读法 paintBackground、
 //     改 = paint.set_background，一下 = 一步）。它不是图层：不能点着、不能画、不能改名、不能拖。眼睛开着 = 没画的地方是这个颜色；关着 = 没画的地方是洞。
 //     点这一行（或者它的「…」› 颜色）= 在它下面展开抽屉，里面一格颜色（色块点了 = 取色面板指着它）。这之前存的画没有背景色：第一次点开眼睛时这里明写白色一起交。
@@ -22,7 +23,7 @@
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
-import { IMAGE_MAPPING, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayers, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
+import { IMAGE_MAPPING, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
 import { Painting } from "../../../paint-blob/painting.ts";
 import type { ColorOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
@@ -31,6 +32,7 @@ import { NO_SCENE } from "../../tools/base.ts";
 import type { InteractionList } from "./list.ts";
 import type { LastStepEdit } from "../../tools/tool.ts";
 import { LAYER_ADJUSTMENTS, layerAdjustEdit } from "./layer-adjust.ts";
+import { layerSplitEdit, type ColorNaming, type SplitChoices } from "./layer-split.ts";
 
 export interface PaintLayersDeps {
   readonly reader: AssetReader;
@@ -50,8 +52,10 @@ export interface PaintLayersDeps {
   /** 跑一串调用：prev 还是历史最上面的那一步 = 换掉它、历史里不多一步（拖滑条时一格一格进来的值）；不是（或者 null）= 新的一步。
    *  交回落定的那一步的号；什么都没变、换回了做之前的样子（那一步撤掉）、被拒 = null。 */
   stepAgain(prev: number | null, calls: readonly ApiCall[], label: string, done: string): number | null;
-  /** 开一扇弹窗：先填参数，确定了才算一步。 */
-  openDialog(edit: LastStepEdit): void;
+  /** 开一扇弹窗：先填参数，确定了才算一步。afterDone = 确定并且真的落定了一步之后叫一次。 */
+  openDialog(edit: LastStepEdit, afterDone?: () => void): void;
+  /** 给颜色起名（按颜色拆开）；不给 = 名字写 #rrggbb。 */
+  readonly colorNaming?: ColorNaming;
   /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
   unfolded(): void;
   step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
@@ -59,12 +63,12 @@ export interface PaintLayersDeps {
   refuse(text: string): void;
 }
 const TITLE = "图层";
-const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名、调色。";
+const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名、调色、按颜色拆开。";
 const ADD = "paint_layers.add", REMOVE = "paint_layers.remove", CREATE = "paint_layers.create_canvas";
 /** 「…」里的几项的 id。 */
 const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER = "drawer", M_REMOVE = "remove";
 /** 调色的几项：M_ADJUST + 那一种的 id。 */
-const M_ADJUST = "adjust:";
+const M_ADJUST = "adjust:", M_SPLIT = "split";
 const BG_COLOR: ColorOption = { kind: "color", label: "背景色", def: NEW_IMAGE_BACKGROUND.color, scope: "session" };
 const BG_COLOR_KEY = "background_color", M_BG_COLOR = "background_color";
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session", slider: {} };
@@ -97,6 +101,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   let drawerOpen = false;
   /** 哪一张画的背景那一行的抽屉开着（语义的名字；只在这扇窗里记着）。null = 都收着。 */
   let bgDrawer: string | null = null;
+  const splitChoices: SplitChoices = { count: 4, set: null };
   /** 刚才改不透明度的那一步：连着调同一个图层 = 一直换掉这一步（拖一次、拖几次都只撤一下）。 */
   let opacityStep: { readonly image: string; readonly layer: number; readonly step: number } | null = null;
   /** paint target 那一张的点着的图层（没有画 = null）。 */
@@ -158,6 +163,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
             { id: M_BOTTOM, label: "移到最下", ...(bottom ? { disabled: "已经在最下面" } : {}) },
             { id: M_DRAWER, label: here && drawerOpen ? "收起设置" : "设置（不透明度…）", icon: "settings" },
             ...LAYER_ADJUSTMENTS.map((a, k) => ({ id: M_ADJUST + a.id, label: `${a.title}…`, ...(k === 0 ? { icon: "sliders" } : {}) })),
+            { id: M_SPLIT, label: "按颜色拆开…", ...(layers.length >= MAX_LAYERS ? { disabled: `一张画最多 ${MAX_LAYERS} 个图层` } : {}) },
             { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
           ],
           ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
@@ -269,6 +275,20 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     }
     if (r.semantic === d.target()) stepKeeping(asset, [call], "删掉图层", done); else d.step([call], "删掉图层", { done });
   }
+  /** 按颜色拆开一个图层：开弹窗。确定之后点着的跟着：拆的就是点着的那一个 = 拆出来的最上面一个；不是 = 还是原来那一层。 */
+  function splitLayer(asset: Guid, r: Extract<RowRef, { kind: "layer" }>, layerName: string): void {
+    const { semantic, layer } = r, had = paintLayers(reader, asset, semantic) ?? [], at = had.findIndex((l) => l.id === layer);
+    const edit = layerSplitEdit({ asset, semantic, layer, layerName, room: MAX_LAYERS - had.length + 1, colorsOf: (n) => paintLayerColors(reader, asset, semantic, layer, n) ?? [], naming: d.colorNaming, choices: splitChoices });
+    if (typeof edit === "string") { d.refuse(edit); return; }
+    const pointed = semantic === d.target() ? pointedNow(asset) : null;
+    d.openDialog(edit, () => {
+      dirty = true;
+      if (!pointed) return;
+      const more = (paintLayers(reader, asset, semantic) ?? []).length - had.length;   // 多出来几个
+      if (pointed.index >= at) d.setPointedAt(pointed.index + more);
+      if (pointed.index === at) drawerOpen = false;
+    });
+  }
   /** 点了眼睛、划过几行的眼睛：都改成和第一行改完一样；Alt+点（单击）= 只显示这一层。一步。 */
   function status(rows: readonly string[], alt: boolean): void {
     const asset = d.layerAsset();
@@ -330,6 +350,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
           if (pointedNow(asset)?.layer.id === r.layer && r.semantic === d.target()) drawerOpen = !drawerOpen;
           else { if (r.semantic !== d.target()) d.setTarget(r.semantic); d.setPointedAt(i); drawerOpen = true; }
         }
+        else if (a.item === M_SPLIT) splitLayer(asset, r, layer.name);
         else if (a.item.startsWith(M_ADJUST)) {
           const kind = LAYER_ADJUSTMENTS.find((x) => M_ADJUST + x.id === a.item);
           if (kind) d.openDialog(layerAdjustEdit(kind, { asset, semantic: r.semantic, layer: r.layer }, layer.name));

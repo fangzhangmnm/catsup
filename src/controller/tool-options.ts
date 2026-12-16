@@ -517,6 +517,8 @@ export type CatsUpToolConfig = ToolConfig<typeof TOOL_OPTIONS>;
 // 2026-12-02 Claude Opus 5.5：原来这里是「tool_options 一整格」的几个纯函数（optionRow / withOption / isToolOptionValues），整格拆成配置组之后删了。
 //   这张表照旧是选项的声明（种类、默认、范围）；配置组怎么排 = 下面两样，值住工作台的配置（src/user-space/workbench/config.ts）。
 export type OptionValue = string | number | boolean;
+/** 一块颜色：颜色（"#rrggbb"）、叫什么、旁边写的一个数（占比）。 */
+export interface Swatch { readonly color: string; readonly label: string; readonly value: string }
 type Table = Readonly<Record<string, Readonly<Record<string, OptionDef>>>>;
 const rowDefs = (tool: string): Readonly<Record<string, OptionDef>> | undefined => (TOOL_OPTIONS as Table)[tool];
 
