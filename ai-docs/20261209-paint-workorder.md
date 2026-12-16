@@ -107,7 +107,7 @@
 | 74 | **颜色从一级搬到另一级** | 65、69 | 老表第 44 行 |
 | 75 | **油漆桶 · 物体色和面色；吸管吸三级** | 65、70、74 | 老表第 45 行 |
 | **五、配色** | | | |
-| 76* | **调色第二批：曲线、渐变映射。** 曲线编辑器、色带编辑器从画画仓搬进界面零件库（零件库升小号要 user 批）。**界面照 `20261215-ui-panel-conventions.md`。** | 63 | UX 127 |
+| 76* | 〔程序做好了（2026-12-15，Claude Opus 5.5，分支 `paint-76-curves`，做出来的样子在页末）；差导入守卫名单上的一条等 user 点头，点头之后合〕**调色第二批：曲线、渐变映射。** 曲线编辑器、色带编辑器从画画仓搬进界面零件库（零件库升小号要 user 批）。**界面照 `20261215-ui-panel-conventions.md`。** | 63 | UX 127 |
 | 77 | **recolor 研发轮。** 第 0 次试过了、成立；设计和接下来试什么 = 下面「recolor 研发轮」。不挡别的刀，随时能接着做。和 anime skill 的重连有关的那一条 user 自己管。进产品时**界面照 `20261215-ui-panel-conventions.md`。** | 进产品等 58、64 | UX 127 |
 | **六、分辨率和取样** | | | |
 | 78 | 画布开大、贴图降采样 | 58 | 老表第 54 行 |
@@ -1717,3 +1717,21 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **色名从哪来**：交互内核多一个可以省的口 `colorNaming`，总接线递 `src/app/ui/color-wheel.ts` 的 `colorNaming()`（和取色面板同一份色表）。
 - **要知道的**：原来那个图层如果被上面的剪贴蒙版图层剪着，拆完之后只剪着最上面的一个，画面会变。三维现在建不出剪贴蒙版，只有从别的程序来的 ORA 里会有；画画软件的按颜色拆分是同一个行为。
 - **跑的档**：类型检查 + `npm test` 全套 1206 过 0 红 8 待办（含红线守卫、画画内核那一套 713），在分支 `paint-64-split` 接在 v0.23.213（`39c59434`）上、升号之前的内容上；新测试 `test/paint-64-split.test.ts`（5 条，对照 = 叠回去逐字节比、拿笨办法重算归哪一种）；无头浏览器点过一遍（`node scripts/probe-paint-split-shot.mjs <输出文件夹>`）。iPad 上没跑。
+
+---
+
+## 第 76 刀做出来的样子（2026-12-15，Claude Opus 5.5；user：「catsup 绘制76 做」）
+
+- **界面**：图层页每一行的「…」多两项「曲线…」「渐变映射…」，开的是第 63 刀那一种弹窗（改一格从原来的样子重算，确定 = 一步，取消像没做过）。
+  - 曲线：上面一格「通道」（全部、红、绿、蓝），下面露那个通道的一条；换通道时别的通道改过的照旧算数。先过「全部」那一条，再过各自的。没有透明度那个通道（画画软件有）：三维的调色都不动 alpha。
+  - 渐变映射：照亮度（Rec. 709）查色带；一开始是黑到白，所以一打开这一层就是灰的。点着一个色标，下面「色标颜色」的色块打开取色面板，改的就是它；换点另一个，取色面板跟着。
+- **界面零件库 0.9.6**（本机 `4fb2b59`、标签 v0.9.6，没推远端）：`makeCurveEditor`、`makeRampEditor`，连同数学 `anim-curve`、`color-ramp`，从画画软件 v0.15.0 搬来，手感和数学不改；字由宿主递，多 `selected` / `onSelect` / `is-dragging`。升的是补丁号：user 没说升小号，家规是没说就只升补丁号。画画软件自己没动。
+- **字段多两种 `kind`**：`curve`、`ramp`（`src/controller/tool-options.ts`）。值是一串字（JSON），写法和读法只在 `src/controller/curve-ramp-values.ts`，点着谁也记在里面；控件 = `src/app/ui/curve-ramp-field.ts`。任何一扇窗的字段都能用。
+- **命令**（`src/systems/paint/adjust.ts`，paint 模块 2.10.0）：
+  - `paint.curves { asset, semantic?, layer, rgb?, red?, green?, blue? }`，每条 = 照 t 排好的点 `{ t, v, in_mode?, out_mode?, in_tangent?, out_tangent?, in_weight?, out_weight? }`；省掉 = 不变。
+  - `paint.gradient_map { asset, semantic?, layer, stops: [{ t, color }], interpolation?, color_space? }`。
+  - 点没照先后排、数出了范围 = 这条命令不做、说一句；不替人排序、不夹。
+  - 算法 = 画画内核的滤镜 `curves`、`gradientMap`，经第 63 刀的 `filter`；参数全在 `edit` 的纯 JSON 里，没有 `buffers`。
+- **交互上多的（披露）**：弹窗认声明里的 `shownWhen`（只看这扇弹窗里另一格的值）；一条色带点着的色标的颜色算一格颜色，取色面板指得到；弹窗开着时取色面板只在指着弹窗里的一格时开着，别的时候照旧收起；窗格重画之后，收方向键的控件（滑条、曲线、色带）键盘焦点还在。接口的成员没有多。
+- **同一份数学现在有两处**：画画内核烤表的一份、界面零件库画编辑器的一份。`test/paint-76-curves.test.ts` 拿零件库的表逐个 texel 对内核算出来的，两边漂了就红。
+- **跑的档**：类型检查过；`npm test` 全套 1207 过、4 红，其中 3 条是名单和号要跟着改，改完单跑过；剩 1 条 = 导入守卫名单要加 `src/app/ui/curve-ramp-field.ts → @internal/workbench-elements`（往外 42 → 43），等 user 点头。无头浏览器走过一遍（`scripts/probe-paint-curves-shot.mjs`）。iPad 上没跑。

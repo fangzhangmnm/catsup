@@ -115,7 +115,22 @@ export interface ColorOption extends OptionShown {
     readonly def: string;
     readonly scope: OptionScope;
 }
-export type OptionDef = EnumOption | NumberOption | BoolOption | ColorOption;
+/** 一条曲线（绘制工单第 76 刀，2026-12-15）：值 = 一串字，写法和读法在 ./curve-ramp-values.ts。界面上 = 一块曲线编辑器，比一行高。accent = 曲线的颜色（CSS；不写 = 强调色）。 */
+export interface CurveOption extends OptionShown {
+    readonly kind: "curve";
+    readonly label: string;
+    readonly def: string;
+    readonly scope: OptionScope;
+    readonly accent?: string;
+}
+/** 一条色带（同一刀）：值 = 一串字，写法同上。界面上 = 一块色带编辑器，下面一行是点着的那个色标的颜色（取色面板指得到）。 */
+export interface RampOption extends OptionShown {
+    readonly kind: "ramp";
+    readonly label: string;
+    readonly def: string;
+    readonly scope: OptionScope;
+}
+export type OptionDef = EnumOption | NumberOption | BoolOption | ColorOption | CurveOption | RampOption;
 /** 文字的字段（2026-12-07，user：「加文字字段可以」）：一行字。物件设置窗口的名字用。不是工具选项：不进配置、不在 OptionDef 里，
  *  所以配置的表、查值的函数都不认识它；界面上和别的字段用同一个控件（src/app/ui/field-control.ts）。 */
 export interface TextOption {

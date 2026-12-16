@@ -9,7 +9,7 @@ input:not([type]), input[type="text"], input[type="number"], input[type="search"
 .menu-item, .menu-item:disabled, .menu-item.wbe-tree-select-row:disabled, .lasso-tool-btn, .toast button, .select-field, .wbe-tab, .wbe-panel-btn, .wbe-row-mark, .wbe-tree-count { cursor: var(--cur-arrow, default); }
 .wbe-float-knob { cursor: var(--cur-grab, grab); }
 .wbe-ce-key, .wbe-ce-knob, .wbe-re-stop { cursor: var(--cur-grab, grab); }
-.wbe-ce-gizmo, .wbe-ce-btn { cursor: var(--cur-arrow, pointer); }
+.wbe-ce-gizmo, .wbe-ce-gizmo:disabled, .wbe-ce-btn, .wbe-ce-btn:disabled { cursor: var(--cur-arrow, pointer); }
 .wbe-curve-editor.is-dragging *, .wbe-ramp-editor.is-dragging *, .wbe-float-knob:active, .wbe-tree.is-dragging .wbe-tree-row { cursor: var(--cur-grabbing, grabbing); }
 .wbe-float-grip { cursor: var(--cur-resize-nwse, nwse-resize); }
 

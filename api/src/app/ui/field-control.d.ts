@@ -2,7 +2,7 @@
  *  弹层的一生（挂 body、点外面关、Esc、钳视口）归库的 popup-menu：它不在三维的「开着的菜单的名册」（open-menus.ts）里，点画布关弹层的那一下画布照样收到。 */
 export { createSelectField as createTreeSelectField, type SelectItem as TreeSelectItem } from "@internal/workbench-elements";
 import type { FieldDef as ParamFieldDef, OptionValue as ParamValue } from "../../controller/tool-options.ts";
-/** 这一片里有字段正在打字、滑条正在拖（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
+/** 这一片里有字段正在打字，滑条、曲线、色带正在拖（宿主重画前问一下：重画会把输入框换掉、打到一半的字就没了）。 */
 export declare const fieldEditing: (root: HTMLElement) => boolean;
 /** 返回一个 `<label class="strip-field">`：标签 + 控件；值变了调 onChange（受控：宿主改完值重画）。
  *  opts.zero = 数值那格在 + 后面多一颗「0」= 一键归零（马后炮用；2026-12-03 user「马后炮除了+-之外还有一个一键归零按钮」）；0 不在这一格的范围里 = 不出。
