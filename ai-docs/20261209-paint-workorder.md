@@ -1734,4 +1734,4 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
   - 算法 = 画画内核的滤镜 `curves`、`gradientMap`，经第 63 刀的 `filter`；参数全在 `edit` 的纯 JSON 里，没有 `buffers`。
 - **交互上多的（披露）**：弹窗认声明里的 `shownWhen`（只看这扇弹窗里另一格的值）；一条色带点着的色标的颜色算一格颜色，取色面板指得到；弹窗开着时取色面板只在指着弹窗里的一格时开着，别的时候照旧收起；窗格重画之后，收方向键的控件（滑条、曲线、色带）键盘焦点还在。接口的成员没有多。
 - **同一份数学现在有两处**：画画内核烤表的一份、界面零件库画编辑器的一份。`test/paint-76-curves.test.ts` 拿零件库的表逐个 texel 对内核算出来的，两边漂了就红。
-- **跑的档**：类型检查过；`npm test` 全套 1207 过、4 红，其中 3 条是名单和号要跟着改，改完单跑过；剩 1 条 = 导入守卫名单要加 `src/app/ui/curve-ramp-field.ts → @internal/workbench-elements`（往外 42 → 43），user「同意」之后加上、单跑过。无头浏览器走过一遍（`scripts/probe-paint-curves-shot.mjs`）。iPad 上没跑。
+- **跑的档**：类型检查过；`npm test` 全套 1207 过、4 红，其中 3 条是名单和号要跟着改；另 1 条 = 导入守卫名单要加 `src/app/ui/curve-ramp-field.ts → @internal/workbench-elements`（往外 42 → 43），user「同意」之后加上。接上 main 之后全套重跑：1211 过、0 红（v0.23.215）。无头浏览器走过一遍（`scripts/probe-paint-curves-shot.mjs`）。iPad 上没跑。
