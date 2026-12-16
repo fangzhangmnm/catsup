@@ -1,0 +1,203 @@
+diff --git a/src/app/boot.ts b/src/app/boot.ts
+index 61e6f0c5..2c993b52 100644
+--- a/src/app/boot.ts
++++ b/src/app/boot.ts
+@@ -1,3 +1,4 @@
++import { areaCalls } from "../systems/select/index.ts";
+ // src/app/boot.ts —— 新的总接线（大刀第三十九刀「页面起来」）：老的 src/app/main.ts、session.ts 不改、不进编译，产品的入口换成这一个文件。
+ // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。施工单 ai-docs/20261121-big-knife-workorder.md「第三十九刀」。
+ // 它是最上面把 document 递进去的那一处（和开发页 scripts/engine-view/main.ts 同一个角色；户口守卫「document 是唯一装配口」只点名放过这一个文件）。
+@@ -262,7 +263,7 @@ function deviceSelection(id: string): DeviceSelection | null {
+ interface UxFrame { readonly look: Look; readonly accentId: string; readonly aids: EditAids; readonly ux: UxLook }
+ let uxFrame: UxFrame | null = null;
+ function uxFor(look: Look, accentId: string, aids: EditAids): UxFrame {
+-  if (!uxFrame || uxFrame.look !== look || uxFrame.accentId !== accentId || uxFrame.aids !== aids) uxFrame = { look, accentId, aids, ux: uxLookOf(lookFacts(look), { selection: deviceSelection(accentId) }, aids) };
++  if ((globalThis as any).__mock || !uxFrame || uxFrame.look !== look || uxFrame.accentId !== accentId || uxFrame.aids !== aids) uxFrame = { look, accentId, aids, ux: uxLookOf(lookFacts(look), { selection: deviceSelection(accentId) }, aids) };
+   return uxFrame;
+ }
+ 
+@@ -351,6 +352,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
+   let ux = uxNow();   // draw 每一帧换
+   /** 来处全部接在一起，画不画只问编辑辅助的表（哪个开关管哪几族；这里不写条件）。 */
+   const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(); return translateUx([...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()].filter((it) => ux.aids.draws(it.word)), ctx, ux.ux); };
++  (globalThis as any).__kit = { cam: (v: any) => { wb.view.set(EDITOR_CAMERA, { ...wb.view.get(EDITOR_CAMERA, scene), ...v }, scene); dirty = true; }, redraw: () => { dirty = true; }, doc, root, scene, select: (rows: any) => { const c = areaCalls(doc.reader, scene, [], rows, "replace"); if (c.length) apiOf(doc).runGesture(c as any, { label: "mock" }); } };
+   let changedAt = 0;
+   const draw = (): void => {
+     // 残影（屏幕轴）：画面变过之后还要接着画一会儿，等残影淡完（引擎按需画、不自己循环；它说要多久）
+diff --git a/src/look/ux/answer.ts b/src/look/ux/answer.ts
+index 088b15f3..9ac0e4a5 100644
+--- a/src/look/ux/answer.ts
++++ b/src/look/ux/answer.ts
+@@ -110,13 +110,16 @@ function finalSelection(look: SelectionSet, device: DeviceSelection | null): Omi
+ 
+ /** 这个画风的函数。 */
+ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { reveals_occluded: [] }): UxLook {
+-  const sel = finalSelection(facts.selection, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
++  // 模拟图（接口工单第 12 刀，一次性）：tier A = 不像素化 / B = 像素化、不量化 / C = 像素化、量化；tint = 单色屏开几种颜色
++  const mock = (globalThis as any).__mock as { tier?: "A" | "B" | "C"; tint?: "gray" | "one" | "full"; blue?: boolean } | undefined;
++  const BLUE_SET: SelectionSet = { face_selected: 0x6fa8dc, face_active: 0x2b6cb0, face_hover: 0xb8d4f0, edge_selected: 0x2b6cb0, edge_active: 0x6fa8dc, point_selected: 0x2b6cb0, point_active: 0x6fa8dc, warn: 0xcc3333, keep: true, ...(globalThis as any).__mock?.set };
++  const sel = finalSelection(mock?.tier && mock.tier !== "C" && facts.two_tone ? BLUE_SET : facts.selection, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
+   // 三根轴：线发光的画风里用线色（Tron，user 10-29「tron三色轴换成主色调」）
+   const axis = (w: UxWhich | undefined): number | null => (w === "x" || w === "y" || w === "z" ? glow ?? (w === "x" ? PALETTE.axisX : w === "y" ? PALETTE.axisY : PALETTE.axisZ) : null);
+   // 线发光的画风面近黑，涂上去不像它：选中的面不涂、亮它那一圈边（user 12-10「边变色同意」）
+   const outlined = (q: UxQuery): boolean => glow !== null && q.primitive === "face" && (q.word === "selected" || q.word === "active");
+   // 选中的面涂多浓：盖一层、底下的画看得见；只有两种颜色的画风没有中间色，涂实（选中在那里认不认得出来归第 9 刀：排在屏幕之后）
+-  const faceAlpha = facts.two_tone ? 1 : 0.5;
++  const faceAlpha = facts.two_tone && !(mock?.tier && mock.tier !== "C") ? 1 : 0.5;
+   const color = (q: UxQuery): number => {
+     switch (q.word) {
+       case "selected": return q.primitive === "face" ? sel.face_selected : q.primitive === "point" ? sel.point_selected : sel.edge_selected;
+@@ -147,14 +150,18 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
+     }
+   };
+   return {
+-    key: JSON.stringify([facts, prefs.selection, switches.reveals_occluded]),
++    key: JSON.stringify([mock ?? null, facts, prefs.selection, switches.reveals_occluded]),
+     answer(asked) {
+       const ring = outlined(asked), q: UxQuery = ring ? { ...asked, primitive: "line" } : asked;   // 选中的面亮它那一圈边 = 照选中的边答，形状写 outline
+       const style = STYLES[`${q.word}/${q.part ?? q.primitive}`];
+       if (!style) throw new Error(`画风的函数没有答「${q.word}」的 ${q.part ?? q.primitive}（src/look/ux/answer.ts 的 STYLES）`);
+       const covers = q.primitive === "face" && (q.word === "selected" || q.word === "active" || q.word === "hover");
+       const faint = q.primitive === "line" && switches.reveals_occluded.includes(q.word);
+-      return { ...style, color: color(q), ...(covers ? { alpha: faceAlpha } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
++      const groupOut = q.word !== "outside" && q.word !== "area_select";
++      const place = mock?.tier && groupOut ? (mock.tier === "A" ? { stage: "content" as const, resolution: "native" as const } : mock.tier === "B" ? { stage: "after_post" as const, resolution: "render" as const } : { stage: "content" as const, resolution: "render" as const }) : {};
++      const picked = ["selected", "active", "hover", "selection_box"].includes(q.word);
++      const toned = (c: number): number => { if (!mock?.tint || mock.tint === "full" || (mock.tint === "one" && picked)) return c; const y = Math.round(0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)); return (y << 16) | (y << 8) | y; };
++      return { ...style, ...place, color: toned(color(q)), ...(covers ? { alpha: faceAlpha } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
+     },
+   };
+ }
+diff --git a/src/minccino/providers/three/placement-overlay.ts b/src/minccino/providers/three/placement-overlay.ts
+index 0ec7f8cc..6655beb7 100644
+--- a/src/minccino/providers/three/placement-overlay.ts
++++ b/src/minccino/providers/three/placement-overlay.ts
+@@ -218,23 +218,24 @@ export class PlacementOverlayDrawer {
+       if (o.kind !== "placement_edges" || o === it || o.placement.pool !== it.placement.pool || o.placement.id !== it.placement.id) return;
+       if (orderOf(o) > order || (orderOf(o) === order && i > at)) { const n = this.namedSegments(o, on); if (n?.segs.length) above.push(n); }
+     });
+-    const thick = kind === "content" ? L.instanced : kind === "named" ? L.instanced || !styled : false;
++    const nat = it.resolution === "native";   // 模拟图：原分辨率的边画粗线
++    const thick = nat && kind !== "smooth" ? true : kind === "content" ? L.instanced : kind === "named" ? L.instanced || !styled : false;
+     const e = this.entry(it, thick ? "thick" : "line", on, () => (thick ? new LineSegments2(new LineSegmentsGeometry(), undefined) : new THREE.LineSegments(L.geo, undefined)));
+-    const key = `${kind}|${mine?.gen ?? "*"}|${above.map((n) => n.gen).join(",")}`;
++    const key = `${nat ? "n" : ""}${kind}|${mine?.gen ?? "*"}|${above.map((n) => n.gen).join(",")}`;
+     if (e.src !== L.geo || e.key !== key) {
+       this.dropOwn(e);
+-      if (kind === "content" && !above.length) e.obj.geometry = L.geo;
++      if (kind === "content" && !above.length && !nat) e.obj.geometry = L.geo;
+       else {
+         const off = new Set<number>(); for (const n of above) for (const s of n.segs) off.add(s);
+         const A = kind === "content" && !thick ? null : this.host.lineAttributes(it.placement.pool), segs: number[] = [];
+         if (mine) { for (const s of mine.segs) if (!off.has(s)) segs.push(s); }
+-        else for (let s = 0; s < L.count; s++) if (!off.has(s) && (kind !== "smooth" || (A && A.flag.array[s]! & LINE_FLAG.SMOOTH))) segs.push(s);
++        else for (let s = 0; s < L.count; s++) if (!off.has(s) && (kind !== "smooth" ? !(nat && A && A.flag.array[s]! & LINE_FLAG.SMOOTH) : (A && A.flag.array[s]! & LINE_FLAG.SMOOTH))) segs.push(s);
+         let geo: any;
+         if (kind === "content" && !thick) {   // 属性共享，不拷
+           geo = new THREE.BufferGeometry(); for (const name of Object.keys(L.geo.attributes)) geo.setAttribute(name, L.geo.attributes[name]);
+           const idx = new Uint32Array(2 * segs.length); segs.forEach((s, i) => { idx[2 * i] = 2 * s; idx[2 * i + 1] = 2 * s + 1; });
+           geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.setDrawRange(0, idx.length); e.shared = true;
+-        } else { geo = !A ? new THREE.BufferGeometry() : thick ? thickGeometry(A, segs, kind === "named") : hairGeometry(A, segs); e.shared = false; }
++        } else { geo = !A ? new THREE.BufferGeometry() : thick ? thickGeometry(A, segs, kind === "named" || nat) : hairGeometry(A, segs); e.shared = false; }
+         geo.boundingSphere = L.geo.boundingSphere; geo.userData.segments = e.shared || A ? segs.length : 0;   // 上游的线段属性和显卡上那一份对不上（A = null）= 这一帧不画
+         e.obj.geometry = geo; e.own = geo;
+       }
+@@ -253,7 +254,7 @@ export class PlacementOverlayDrawer {
+   private syncFaces(it: OverlayPlacementFaces, on: PlacementOnGpu): boolean {
+     const F = on.faces;
+     if (!F) return false;
+-    if (it.stage || it.resolution === "native") throw new Error("照一份摆放的面画：排在后处理之后 / 原分辨率还没有画法（src/minccino/providers/three/placement-overlay.ts；接口工单第 9 刀）");
++    if (false) throw new Error("照一份摆放的面画：排在后处理之后 / 原分辨率还没有画法（src/minccino/providers/three/placement-overlay.ts；接口工单第 9 刀）");
+     const e = this.entry(it, "faces", on, () => new THREE.Mesh(F.geo, undefined));
+     const key = it.rows ? Array.from(it.rows).join(",") : "*";
+     if (e.src !== F.geo || e.key !== key) {
+diff --git a/src/minccino/providers/three/render3.ts b/src/minccino/providers/three/render3.ts
+index 3c5af052..e934ab36 100644
+--- a/src/minccino/providers/three/render3.ts
++++ b/src/minccino/providers/three/render3.ts
+@@ -954,11 +954,26 @@ export class Renderer3 implements RenderProvider {
+         cam3.clearViewOffset();
+         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
+         ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, quantize: p.post.quantize });
+-        if (late) { toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
++        ps.mark = null;
++        if (late) {
++          const tint = (globalThis as any).__mock?.tint, n = ps.w * ps.h * 4, a = new Uint8Array(n), b2 = new Uint8Array(n);
++          if (tint) this.renderer.readRenderTargetPixels(ps.postTarget, 0, 0, ps.w, ps.h, a);
++          toLow(); this.renderLayer(cam3, LATE_LAYER, ps.postTarget); cam3.clearViewOffset();
++          if (tint) { this.renderer.readRenderTargetPixels(ps.postTarget, 0, 0, ps.w, ps.h, b2); for (let i = 0; i < n; i += 4) b2[i + 3] = a[i] !== b2[i] || a[i + 1] !== b2[i + 1] || a[i + 2] !== b2[i + 2] ? 255 : 0;
++            const t = new THREE.DataTexture(b2, ps.w, ps.h, THREE.RGBAFormat); t.needsUpdate = true; ps.mark = t; }
++        }   // 排在描边之后：同一张小图、同一块深度
+         ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native, this.dpr);
+       }
+       } finally { restoreLines(); }
+       // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大那遍把小图的深度写回了画布，照样被模型挡
++      if (native && (globalThis as any).__mock) {   // 模拟图：深度照屏幕分辨率把面再画一遍（第十三节的乙）
++        const faces = new Set<any>(), hid: any[] = []; for (const g of this.gpus.values()) for (const nn of g.nodes) if (nn.plain.visible) faces.add(nn.plain);
++        this.scene.traverseVisible((o: any) => { if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && !faces.has(o)) hid.push(o); });
++        for (const o of hid) o.visible = false;
++        const over = this.scene.overrideMaterial; this.scene.overrideMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }); this.renderer.autoClear = false; cam3.layers.mask = 1;
++        this.renderer.setRenderTarget(target); this.renderer.clear(false, true, false); this.renderer.render(this.scene, cam3);
++        this.scene.overrideMaterial.dispose(); this.scene.overrideMaterial = over; for (const o of hid) o.visible = true;
++      }
+       if (native) { this.prepareLines(cam3, W, H); this.renderLayer(cam3, NATIVE_LAYER, target); }
+     } finally {
+       this.scene.background = bg; cam3.layers.mask = mask; this.renderer.autoClear = auto; this.renderer.setClearColor(cc, ca);
+diff --git a/src/minccino/providers/three/screen-pixel.ts b/src/minccino/providers/three/screen-pixel.ts
+index 12313004..6a767365 100644
+--- a/src/minccino/providers/three/screen-pixel.ts
++++ b/src/minccino/providers/three/screen-pixel.ts
+@@ -111,7 +111,7 @@ const OUTLINE_FS = /* glsl */`
+ 
+ const UPSCALE_FS = /* glsl */`
+   precision highp float;
+-  uniform sampler2D uCol, uDepth;
++  uniform sampler2D uCol, uDepth, uMark; uniform bool uMarkOn;
+   uniform int uMode; uniform vec2 uK; uniform bool uDouble;   // uK = 一格横、竖各几个设备像素；uDouble = CRT 显示器每一行送两遍
+   uniform vec2 uSrcSize, uDstSize, uOrigin, uLo, uHi, uCanvas;
+   uniform bool uShell, uRing, uFill; uniform float uDpr, uGap, uDepthIn, uFrameW, uVig; uniform vec3 uBacklit;   // 带背光的液晶：颜色留几成、黑抬到多亮（z 不用）；uVig = 屏自己的四角暗（每种面板都一样）
+@@ -241,15 +241,17 @@ const UPSCALE_FS = /* glsl */`
+     } else if (uMode == 4 || uMode == 7) {   // 没有背光的单色反射屏：画面 = 反光板的颜色（uOff）× 透光率，通电到底 = uOn
+       float dc = 1.0 - Y(col);
+       if (uBinary) dc = step(0.5, dc);   // 只有两档的屏：点要么亮要么灭
++      vec4 mk = uMarkOn ? texelFetch(uMark, i, 0) : vec4(0.0);   // 模拟图：这一格是编辑辅助
+       bool dead = uChar.x > 0 && (i.x % (uChar.x + 1) == uChar.x || i.y % (uChar.y + 1) == uChar.y);   // 按字分格：字和字之间、行和行之间那一列、一行没有点
+       if (dead) col = uOff;
+       else if (uRing) col = mix(uOff, uOn, ringShape * mix(0.07, 1.0, dc));   // 回字格：没点亮的格子也淡淡印着
+       else {
++        vec3 cell = mk.a > 0.5 ? mix(uOn, uDot, mk.rgb) : mix(uDot, uOn, dc);   // 编辑辅助的格子：一个通道一个通道地照面板的两色换（像同一块反光板前面的彩色滤光片），不压成两档
+         ivec2 nb = ivec2(f.x < 0.5 ? -1 : 1, f.y < 0.5 ? -1 : 1);
+         float dn = cov.x > cov.y ? 1.0 - Y(px(i + ivec2(nb.x, 0))) : 1.0 - Y(px(i + ivec2(0, nb.y)));
+         float sd = 0.35 * (dc + dn), d = mix(dc, sd, gapCov);   // 缝的通电程度 ≈ 两边像素的平均 × 0.7
+         float ds = darkAt(sp + vec2(-0.35, 0.35));   // 左上那一点的像素投到这里的影子（光从左上来）
+-        col = mix(mix(uDot, uOn, dc), mix(uOff, uOn, sd), gapCov) * (uMode == 7 ? 1.0 : 1.0 - 0.22 * ds * (1.0 - d));   // 自己发光的屏没有点投在反光板上的影子   // 点里 = 没亮的点 → 亮的点；缝 = 玻璃（没亮的点和玻璃一样时 = 改之前的式子）
++        col = mix(cell, mix(uOff, uOn, sd), gapCov) * (uMode == 7 ? 1.0 : 1.0 - 0.22 * ds * (1.0 - d));   // 自己发光的屏没有点投在反光板上的影子   // 点里 = 没亮的点 → 亮的点；缝 = 玻璃（没亮的点和玻璃一样时 = 改之前的式子）
+       }
+     } else if (uMode == 5) {   // 没有背光的彩色反射屏（GBA 那种），按「台灯下、眼睛适应以后」画
+       col = vec3(uReflBlack) + pow(mix(vec3(Y(col)), col, 0.82), vec3(1.15)) * uTint;
+@@ -309,7 +311,7 @@ export class PixelScreen {
+     });
+     this.upscaleMat = new THREE.ShaderMaterial({
+       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: UPSCALE_FS, depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
+-      uniforms: { uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uVig: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) }, uBinary: { value: false }, uCorner: { value: 0 }, uCutN: { value: 0 }, uCut: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCutCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
++      uniforms: { uMark: { value: null }, uMarkOn: { value: false }, uCol: { value: null }, uDepth: { value: null }, uK: { value: new THREE.Vector2(1, 1) }, uDouble: { value: false }, uMode: { value: 0 }, uSrcSize: { value: new THREE.Vector2() }, uDstSize: { value: new THREE.Vector2() }, uOrigin: { value: new THREE.Vector2() }, uLo: { value: new THREE.Vector2() }, uHi: { value: new THREE.Vector2() }, uCanvas: { value: new THREE.Vector2() }, uFill: { value: false }, uFrameW: { value: 6 }, uShell: { value: false }, uRing: { value: false }, uDpr: { value: 1 }, uGap: { value: 0 }, uBacklit: { value: new THREE.Vector3(1, 0, 0) }, uDepthIn: { value: 0 }, uVig: { value: 0 }, uFrame: { value: new THREE.Vector3() }, uBody: { value: new THREE.Vector3() }, uOff: { value: new THREE.Vector3(1, 1, 1) }, uOn: { value: new THREE.Vector3() }, uDot: { value: new THREE.Vector3(1, 1, 1) }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uReflBlack: { value: 0 }, uChar: { value: new THREE.Vector2(0, 0) }, uBinary: { value: false }, uCorner: { value: 0 }, uCutN: { value: 0 }, uCut: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCutCol: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
+     });
+     this.ghostMat = new THREE.ShaderMaterial({
+       glslVersion: THREE.GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: GHOST_FS, depthTest: false, depthWrite: false,
+@@ -320,7 +322,7 @@ export class PixelScreen {
+     this.quadScene.add(this.quad);
+   }
+   /** 小图左下角在画布上的位置（设备像素，GL 的坐标：左下原点）：铺满 = (0, 0)；固定屏 = 居中。fixed = 这一帧是固定屏（外面有塑料壳）。 */
+-  ox = 0; oy = 0; fixed = false;
++  ox = 0; oy = 0; fixed = false; mark: any = null;
+   /** 铺满、四边让给了塑料壳（小图居中、不盖满画布）。 */
+   framed = false;
+   /** 画布多大（设备像素）：铺满时壳沿着它的边画。 */
+@@ -392,6 +394,7 @@ export class PixelScreen {
+   upscale(renderer: any, target: any, tex: any, sc: ScreenRecipe, writeDepth: boolean, dpr = 1): void {
+     this.upscaleMat.depthWrite = writeDepth; this.upscaleMat.depthTest = writeDepth;
+     const v = this.upscaleMat.uniforms;
++    v.uMark.value = this.mark; v.uMarkOn.value = !!this.mark;
+     v.uCol.value = tex; v.uDepth.value = this.low.depthTexture; v.uK.value.set(this.k, this.ky);
+     v.uMode.value = sc.panel; v.uSrcSize.value.set(this.w, this.h); v.uDstSize.value.set(this.w * this.k, this.h * this.ky); v.uDouble.value = sc.lineDoubling; v.uOrigin.value.set(this.ox, this.oy);
+     v.uBacklit.value.set(sc.backlit.saturation, sc.backlit.black, 0); v.uVig.value = sc.vignette; v.uGap.value = sc.gap; v.uRing.value = sc.ring; v.uOff.value.copy(srgbVec(sc.off)); v.uOn.value.copy(srgbVec(sc.on)); v.uDot.value.copy(srgbVec(sc.dot ?? sc.off)); v.uTint.value.copy(srgbVec(sc.reflTint)); v.uReflBlack.value = sc.reflBlack; v.uBinary.value = sc.binary; v.uChar.value.set(sc.charCell?.[0] ?? 0, sc.charCell?.[1] ?? 0);
