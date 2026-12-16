@@ -17,7 +17,7 @@ import { EDITOR_CAMERA } from "../src/user-space/workbench/keys.ts";
 
 export const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function loadPlaywright() {
+export function loadPlaywright() {
   try { return createRequire(path.join(repo, "package.json"))("playwright"); } catch { /* 往下找兄弟仓 */ }
   for (let d = repo; d !== path.dirname(d); d = path.dirname(d)) {
     const wp = path.join(d, "20260524 WeebPaint", "package.json");
@@ -54,7 +54,7 @@ export async function openShot(out, { viewport = { width: 800, height: 600 }, de
   await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: "load" });
   await page.waitForSelector("#toolbar .tb-btn.active", { timeout: 8000 });   // 工具栏亮了一格 = 页面起来了
   await page.waitForTimeout(300);
-  await reportRenderer(page);
+  const renderer = await reportRenderer(page);
 
   const check = (ok, what) => { console.log(ok ? "  ✓" : "  ✗", what); if (!ok) fails.push(what); };
   /** 页面上看得见的状态：手上的工具（工具栏亮着的那格）、提示行、撤销 / 重做钮能不能按。 */
@@ -93,5 +93,5 @@ export async function openShot(out, { viewport = { width: 800, height: 600 }, de
     console.log(errors.length ? `页面报错 ${errors.length} 条：\n${errors.join("\n")}` : "页面没报错");
     if (fails.length || errors.length) process.exitCode = 1;
   };
-  return { page, out, check, st, scr, cam, fire, click, shot, pickTool, M, close, errors, fails };
+  return { page, out, check, st, scr, cam, fire, click, shot, pickTool, M, close, errors, fails, renderer };
 }
