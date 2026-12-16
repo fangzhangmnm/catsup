@@ -311,13 +311,47 @@ Fable 给的表（照「地幔给地幔、不传大数组」；标「要做」�
 - 往上，第二条（提交，抬笔）：画画的 `layer-tiles.ts` 的 `_onTileSwap` 留住旧图块、`workpiece.ts` 封口 → 三维的 `undo/blobs.ts`、`undo/core.ts` 的 `Step.commit`（中间报给元婴那一段现在是画的包装手工的，要换成 workpiece 自己回答 = 常驻的 fork）→ `undo/core.ts` 的发布，派生数据、显示、改没改过都听它，记录排进时间线（现成）。
 - 撤销走第二条：时间线 → `blobs.ts` → 画的 `swap` → `layer-tiles.ts` 的 `swapRecord`，图块换回去之后照「提交」往上报一遍。
 
-## 状态（2026-12-16，第十二轮之后）
+## 第十三轮：表重打，每一行标了层
+
+user（原话）：
+
+> 重新打一下表，你忘了表地核地幔地壳。别的信息也全要
+
+（「表」读作标。）
+
+层的名字：三维的地壳 = 用户态（`src/user-space/`）；API（`src/systems/api/`）；三维的地幔 = 系统层（`src/systems/`）；三维的窄接口 = 元婴的命令 `document.*`（`src/document-model/asset-commands/`）；三维的地核 = 元婴（`src/document-model/`）；画的包装 = 三维这边组装画画零件的地方、两个地核之间的转接（`src/paint-blob/painting.ts`）；画画的地幔 = 画画的档口、合成（`src/paint/kernel/src/backend/`、`shell/`）；画画的窄接口 = 写令牌（`…/backend/workpiece/workpiece.ts`）；画画的地核 = workpiece 和图块。
+
+往下：
+
+| 时刻 | 从哪一层到哪一层 | 文件 · 函数 | 传什么 | 现成还是要做 |
+|---|---|---|---|---|
+| 每帧 | 三维的地壳 → API | `user-space/tools/paint/brush.ts` 的 `append`，经 `user-space/tools/base.ts`，到 `systems/api/registry.ts` | 这一帧的笔尖 | 现成 |
+| 每帧 | API → 三维的地幔 | `systems/paint/commands.ts` 的 `paint.stroke` | 同上 | 要改：不再出大数组 |
+| 每帧 | 三维的地幔里面 | 在显卡上照三角形算 coverage，画进这一笔的 coverage 贴图 | 不出这一层 | 显卡版要新写；CPU 上的 `utilities/tip-coverage` 留着当对照 |
+| 碰到新 face 的那一帧 | 三维的地幔 → 三维的窄接口 → 三维的地核 | `commands.ts` 的 `layFaces`，叫 `auto_uv.unwrap_pack` | UV 那一列的新值 | 现成 |
+| 碰到新 face 的那一帧 | 三维的地幔 → 三维的窄接口 → 画的包装 → 画画的地核 | `layFaces` 里的清 texel、`growToUvMap`，经 `document.asset.edit_blob` | 要清的 texel 的地址；画布长到多大 | 现成 |
+| 每帧 | 三维的地幔 → 画的包装 → 画画的地幔 | `paint-blob/painting.ts` 上一个新口，替掉现在的 `land` | 贴图的句柄、范围、哪个图层、颜色、是不是橡皮 | 要新写；不过三维的窄接口，不碰任何地核 |
+| 抬笔 | 三维的地壳 → API → 三维的地幔 | 「落定这一笔」的一条调用 | 很小 | 要新写 |
+| 抬笔 | 三维的地幔 → 三维的窄接口 → 画的包装 | `document.asset.edit_blob`（`document-model/asset-commands/index.ts`），到 `painting.ts` 的 `_edit` | 一句「落定这一笔」；元婴发写的通行证 | 改 `_edit` 的词 |
+| 抬笔 | 画画的地幔 → 画画的窄接口 → 画画的地核 | 画画的 `StrokeSession` 的 `end`，到 `GLBoard.commitBrushStroke`，到 `painting-view.ts` 的 `applyRegionDiff` | 薄层混进图层的图块 | 现成 |
+
+往上（两条路）：
+
+| 哪一条 | 时刻 | 从哪一层到哪一层 | 文件 · 函数 | 传什么 | 现成还是要做 |
+|---|---|---|---|---|---|
+| 预览 | 每帧 | 画画的地幔 → 画的包装 → 三维的地幔 → 渲染引擎 → 屏幕 | 画画的 `GLBoard.composite`（图层加这张薄层），经 `painting.ts` 的 `pictureOnGraphics`，到 `systems/paint/image-pixels.ts`，到 `workpiece-view/`，到 `minccino/` | 合成好的贴图的句柄 | 合成现成；「预览变了」怎么通知显示要改 |
+| 提交 | 抬笔 | 画画的地核 → 画的包装 → 三维的地核 | 画画的 `layer-tiles.ts` 的 `_onTileSwap`、`workpiece.ts` 封口；到三维的 `document-model/undo/blobs.ts`、`undo/core.ts` 的 `Step.commit` | 记录（旧图块）；「这张图变了」 | 留旧图块现成；报给元婴那一段要换成 workpiece 自己回答（常驻的 fork） |
+| 提交 | 抬笔 | 三维的地核 → 派生数据、三维的地幔、三维的地壳 | `undo/core.ts` 的发布；记录排进时间线 | 变了哪里 | 现成 |
+
+撤销：三维的地壳 → API → 三维的地核（时间线，`undo/core.ts`）→ 画的包装 → 画画的地核（`undo/blobs.ts`，画的 `swap`，画画的 `layer-tiles.ts` 的 `swapRecord`），然后照「提交」的两行往上再报一遍。第一条路不经任何地核；第二条路从画画的地核出发、经三维的地核往上。
+
+## 状态（2026-12-16，第十三轮之后）
 
 - **没有一条算拍。** user 12-16：「之前的议题……我还没完全懂，不能算拍」。
 - **user 自己说的**（原话在上面各轮）：像素是真相、是很硬的数据，会作用到 geometry node；笔尖怎么变成像素地核不能知道；三层模型没有考虑派生数据，得改；照 4K 的方向做；不要跟着 user 的反思跑、user 把关、七条都谈；抽库等做 Bureaucratic 时抽（愿望单第 23 件）；双黄蛋的 SVG 进愿望单（第 24 件）。
 - **方向上说过「可以」「对」「我要这个」，还没算拍的**：该共用的是合同、不一定是一个库；双黄蛋的实质是组合，时间线只有最外面的星球跑一条；画画的 workpiece 直接实现合同（在画画的地核里加记号，只加不改）；coverage 画画自己算（乙）。
 - **第六轮改了的**：coverage 那一条 user 第五轮说要乙，第六轮自己提出「画画不知道 3D、以后各种 3D 的笔」；Fable 改判成「笔尖过关、coverage 是三维这边的派生数据、画画只收薄层」（没批）。「照格子去重」user 说不是撤销系统的规矩，已经从规矩里拿出去。显卡上算 coverage、更新 golden《撤销和手势》各记成将来小刀表里的一刀。
-- **第十二轮 user 逐行回了**：每帧不碰地核、coverage 在地幔手上不是真相（可以）；抬笔时提交；画的时候依赖贴图的东西不实时更新（对的）；撤销只有三维的一条时间线（可以）。还没回的三处：三维叫画画的地幔是经画画的 API 还是由三维的 `painting.ts` 直接组装画画地幔的零件；常驻的 fork 的读法；三层模型补派生数据的那一句。往下和往上的路（带文件名、哪些现成哪些要做）在第十二轮。
+- **第十二轮 user 逐行回了**：每帧不碰地核、coverage 在地幔手上不是真相（可以）；抬笔时提交；画的时候依赖贴图的东西不实时更新（对的）；撤销只有三维的一条时间线（可以）。还没回的三处：三维叫画画的地幔是经画画的 API 还是由三维的 `painting.ts` 直接组装画画地幔的零件；常驻的 fork 的读法；三层模型补派生数据的那一句。往下和往上的路（带层、文件名、哪些现成哪些要做）看第十三轮的表。
 - **现在的描述看第十一轮**（user：「我觉得我都换方向了啊」）：地幔直接叫地幔、每帧不碰地核、撤销只看到抬笔的提交、3D 的笔留在三维、画画的地核自己回答合同。等 user 回四个问题。
 - **第十轮 user 定的**：workpiece 加记号直接加在画画仓，算常驻的 fork，不许动画画的 dev（main）和 prod。第 1 条没谈完；第 2 条 Fable 提前讲过一段，不算谈过。
 - **第九轮**：user 说了「让画画的地核完成元婴的一些协议」「做小改动」「可以先是我们这边特供的，但是也要想着画画能接回去」；先特供还是直接加在画画仓没定（Fable 偏直接加在画画仓、照插件的标准写）。
