@@ -1,5 +1,6 @@
 // test/field-drag.test.ts —— UI 预制件工单第 2 刀：拖着改一格字段 = 一个开着的手势，松手落定成一步；没等到松手时怎么收口；宿主一定交「定了」。
 // created 2026-12-16 by Claude Opus 5.5。开发时用的测试（Node）；对照都从文档里读出来。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -38,7 +39,7 @@ function rig() {
   const wb = openWorkbench(WORKBENCH_KEYS), cam = new OrbitCamera();
   wb.view.set(ACTIVE_PATH, [], SCENE);
   const k = assembleInteraction({ doc: commandsThroughApi(d, api) as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: documentPort });
   k.ui.act(MODE_ITEM + "paint"); k.ui.act(HIERARCHY_WINDOW);
   k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
   k.ui.list(PAINT_LAYERS_LIST, { kind: "tap", row: "b:color", clicks: 1, shift: false, ctrl: false });

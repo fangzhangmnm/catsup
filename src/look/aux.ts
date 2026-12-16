@@ -209,7 +209,7 @@ export function auxColor(look: Look, c: AuxColor): number {
 /** 一行字 → 一组线（折线字）+ 一块底板（两个三角），排在点的哪一侧按 anchor；大小按 CSS px 换成世界长度（这一点处一像素多长），面朝相机。 */
 function layoutText(it: AuxText, ctx: OverlayCtx, col: (c: AuxColor) => number, style: string): OverlayItem[] {   // style = 画风的缓存键（ctx.lookKey）
   const T: TextLook = TEXT_LOOKS[it.role], wpp = ctx.worldPerPx(it.at), R = ctx.right, U = ctx.up;
-  const emPx = Math.max(T.emPx, T.minMainPx * ctx.pixelCss), padX = Math.max(T.padX, ctx.pixelCss), padY = Math.max(T.padY, ctx.pixelCss);
+  const emPx = Math.max(T.emPx, T.minMainPx * ctx.feelPerRenderPixel), padX = Math.max(T.padX, ctx.feelPerRenderPixel), padY = Math.max(T.padY, ctx.feelPerRenderPixel);
   const w = textWidthEm(it.text) * emPx + padX * 2, h = 0.7 * emPx + padY * 2, gap = it.gapPx ?? 3;
   // 底板左下角（屏幕 px，相对挂点）
   const [x0, y0] = it.anchor === "below" ? [-w / 2, -gap - h] : it.anchor === "above" ? [-w / 2, gap] : it.anchor === "left" ? [-gap - w, -h / 2] : it.anchor === "right" ? [gap, -h / 2] : [-w / 2, -h / 2];

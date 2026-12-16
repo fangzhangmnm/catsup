@@ -120,13 +120,13 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
     const auto = (id: string, css: number): string => { const t = look(id).auto_tier(css); return `${t && `${t.gizmo}/${t.element}`}`; };
     eq(auto("sketch", 0.5), "null");
     for (const [id, css, want] of [["gba", 3.5, "pixelated/pixelated"], ["casio", 7, "pixelated/pixelated"], ["casio", 12, "unpixelated/pixelated"], ["lowrez64", 10.5, "unpixelated/pixelated"], ["lowrez64", 4, "pixelated/pixelated"], ["brick", 31, "unpixelated/unpixelated"]] as const) eq(auto(id, css), want, `${id}，一格 ${css}`);
-    for (const css of [7, 12]) eq(look("casio").answer({ word: "gizmo", primitive: "line", part: "shaft", which: "x", pixel_css: css }).pass, css === 7 ? "after_quantize" : "after_screen", "答的和写给人看的是同一条规矩");
+    for (const css of [7, 12]) eq(look("casio").answer({ word: "gizmo", primitive: "line", part: "shaft", which: "x", feel_per_render_pixel: css }).pass, css === 7 ? "after_quantize" : "after_screen", "答的和写给人看的是同一条规矩");
     const edge: UxQuery = { word: "selected", primitive: "line" }, shaft: UxQuery = { word: "gizmo", primitive: "line", part: "shaft", which: "x" }, head: UxQuery = { word: "gizmo", primitive: "solid", part: "arrow_head", which: "x" };
     for (const [tier, pass] of [["unpixelated", "after_screen"], ["pixelated", "after_quantize"], ["pixelated_quantized", "with_content"]] as const) {
       const g = look("gba", { gizmo_tier: tier }), e = look("gba", { element_tier: tier });
       eq([g.answer(shaft).pass, g.answer(edge).pass, e.answer(shaft).pass, e.answer(edge).pass].join(" "), `${pass} after_quantize after_quantize ${pass}`, tier);
       eq([e.answer({ word: "outside", primitive: "face" }).pass, g.answer({ word: "area_select", primitive: "screen_line" }).pass].join(" "), "with_content after_screen");
-      const wide = g.answer({ ...head, pixel_css: 1 }).shape, narrow = g.answer({ ...head, pixel_css: 8 }).shape;
+      const wide = g.answer({ ...head, feel_per_render_pixel: 1 }).shape, narrow = g.answer({ ...head, feel_per_render_pixel: 8 }).shape;
       eq(`${wide} ${narrow}`, tier === "unpixelated" ? "cone cone" : "cone pixel_square");
     }
     const ink = look("casio", { element_tier: "pixelated_quantized" }).answer(edge).color, blue = look("casio").answer(edge).color;
@@ -138,7 +138,7 @@ describe("画风和 UX 之间的接口：UX 只说词，画风的函数在一处
   it("只有深浅的屏（接口工单第 8 刀）：像素化并量化时，格子多的静止、格子少的闪；别的档、有颜色的屏不归这一套；答的颜色只有最深、最浅两端", () => {
     const facts = (id: string) => lookFacts(resolveLook(lookLeaves().find((l) => l.id === id)!.look).look);
     const look = (id: string, tier: "auto" | "pixelated" | "pixelated_quantized" = "pixelated_quantized") => uxLookOf(facts(id), { selection: null }, editAids({ mode: "freeform", overlays: true, xray: true, gizmo_tier: tier, element_tier: tier }));
-    const ask = (id: string, word: UxQuery["word"], primitive: UxQuery["primitive"], phase?: "rest" | "flip") => look(id).answer({ word, primitive, pixel_css: 7, ...(phase ? { phase } : {}) });
+    const ask = (id: string, word: UxQuery["word"], primitive: UxQuery["primitive"], phase?: "rest" | "flip") => look(id).answer({ word, primitive, feel_per_render_pixel: 7, ...(phase ? { phase } : {}) });
     for (const id of ["one-bit", "gb"]) {
       assert(!look(id).blinks("selected"), `${id} 静止`);
       eq([ask(id, "selected", "face").shape, ask(id, "selected", "line").rim, ask(id, "selected", "point").shape].join(" "), "dots true hollow_square", id);

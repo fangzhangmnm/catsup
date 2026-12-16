@@ -2,7 +2,7 @@
 
 > created 2026-12-16 by Claude Opus 5.5（user：「你这边快速收束记录，我到时候去换别的agent」）。as-of v0.23.240 / 实验室 pixel-sky-v0.3.54。带引号的是 user 原话；标「AI 提的」的 user 没点头。
 
-## 一、先做这件：视场角不跟窗口变
+## 一、先做这件：视场角不跟窗口变〔2026-12-16 做了，Claude Opus 5.5：视口 = 屏（`src/minccino/screen-layout.ts`），裁剪那一段没了；视场角照旧归相机，PSP 竖直 45°，和实验室一样。下面是做之前的样子〕
 
 - **毛病**：`src/minccino/providers/three/render3.ts` 的 `renderStyled` 把整张画布当视口，固定屏用 `setViewOffset`（`toLow`）从中间裁一块。相机的 `fov_y`（默认 50°）是整张画布的，屏里看到的角度跟着窗口大小、整数倍、壳变。照公式算，PSP 在 1920×1080、2560×1440、1280×720 三种窗口里都约 39°（没实测）。所有固定屏都这样，模型也一起被放大。
 - **user 定的**：

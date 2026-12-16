@@ -2,6 +2,7 @@
 // created 2026-12-14 by Claude Fable 5.2。起因 = user 12-14 报的：做成组件、进到组件里、撤销到做成组件之前、再点一下 = 抛
 //   「clickCalls: the active path … does not lead anywhere」（视图里存着的那条路不进撤销，撤销之后还指着撤没了的部件）。
 // 从交互内核的口喂（和总接线一样装）；对照都从文档、工作台里读。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
@@ -38,7 +39,7 @@ function rig() {
   const doc = commandsThroughApi(d, api), wb = openWorkbench(WORKBENCH_KEYS);
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const k = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort });
   const ch = openToolChannel<InputSample>({ phonology: () => k.input.phonology(), sink: (e) => k.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };

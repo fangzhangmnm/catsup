@@ -119,14 +119,24 @@ window.addEventListener("unhandledrejection", (ev) => reportError(ev.reason));
 // ---------- 整页只有一份的：画布、渲染引擎、显示按键、页面上的位置 ----------
 const canvas = document.getElementById("board") as HTMLCanvasElement;
 const keyCast = mountKeyCast(document.getElementById("keyCast")!);   // 显示按键（UX 表第 6 件，默认开）：只从输入模块的只看的口拿（下面 attachInput 的 watch；输入模块施工单第 18 刀）
-const vp = { w: 1, h: 1 };
 const renderer = new Renderer3(canvas);
 /** 这一帧要不要画：画布大小变了、开着的那一份文档有东西变了。 */
 let dirty = true;
+// 3D 的视口 = 屏，不是窗口（user 2026-12-16：「窗口大小不得进入任何3d。屏的大小是唯一真相」；src/minccino/screen-layout.ts）。
+// 画布的 CSS 尺寸只交给渲染引擎；屏摆在哪、视口多大由它答，这里照抄进 vp（同一个对象，交互一直拿着它）。
+let onPageNow = renderer.screenOnPage(), screenRev = 0;
+const vp = { ...onPageNow.viewport };
+/** 画风换了、画布大小变了之后叫：屏变了 = 视口、换算跟着换。 */
+const syncScreen = (): void => {
+  const s = renderer.screenOnPage(), o = onPageNow;
+  if (s.left === o.left && s.top === o.top && s.width === o.width && s.height === o.height && s.viewport.w === o.viewport.w && s.viewport.h === o.viewport.h) return;
+  onPageNow = s; screenRev++; Object.assign(vp, s.viewport);
+};
+const screenPlacement = { toScreen: (x: number, y: number) => onPageNow.toScreen(x, y), toCanvas: (x: number, y: number) => onPageNow.toCanvas(x, y), cssPerFeelPixel: () => onPageNow.cssPerFeelPixel(), rev: () => screenRev };
 const resize = (): void => {
   const r = canvas.getBoundingClientRect();
-  vp.w = Math.max(1, Math.round(r.width)); vp.h = Math.max(1, Math.round(r.height));
-  renderer.resize(vp, window.devicePixelRatio || 1);
+  renderer.resize({ w: Math.max(1, Math.round(r.width)), h: Math.max(1, Math.round(r.height)) }, window.devicePixelRatio || 1);
+  syncScreen();
   dirty = true;
 };
 new ResizeObserver(resize).observe(canvas);
@@ -328,14 +338,14 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.pixelCss()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, screen: screenPlacement, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.feelPerRenderPixel()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
     snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
-  const input = attachInput(canvas, window, interaction.input, { gate: inputGate, devices: new Devices(), onHardPress: pressPulse, onLongPress: (e) => longPressRing(e), watch: keyCast.watch, onScreen: onScreenKeys, onKeyboardPlace: followKeyboard });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), onHardPress: pressPulse, onLongPress: (e) => longPressRing(e), watch: keyCast.watch, onScreen: onScreenKeys, onKeyboardPlace: followKeyboard });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   keyboardPlace = input.keyboardPlace;
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
@@ -366,11 +376,11 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     else if (!(now - changedAt < renderer.settleSeconds() * 1000)) return;
     dirty = false;
     ux = uxNow();
-    renderer.setLook(ux.look);   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
+    renderer.setLook(ux.look); syncScreen();   // 画风归视图（按编辑器场景各一份）：文件里存的那一份照设备表填满成轴的值再交给引擎（引擎不认识设备）；同一份值不重翻
     // 模式、叠加层、X 光各管哪几族 = 编辑辅助的表（src/user-space/interaction/edit-aids.ts），这里照合成的结果交。
     // hiddenEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数答。
     const aids = ux.aids;
-    renderer.render({ camera: liveCam(), viewport: vp, ...(aids.grid ? {} : { grid: null }), gridCoplanar: aids.grid_in_front ? "grid" : "faces", hiddenEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
+    renderer.render({ camera: liveCam(), ...(aids.grid ? {} : { grid: null }), gridCoplanar: aids.grid_in_front ? "grid" : "faces", hiddenEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
   };
 
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
@@ -418,11 +428,11 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     wb,
     // 包里的缩略图（上岸表第 140 件）：存、导出的那一下照现在的相机和画风离屏拍一张（不带网格，屏幕正中间最大的那块正方形）。画布还没摆好 = 不拍。
     shot() {
-      if (vp.w < 2 || vp.h < 2) return null;
+      if (canvas.width < 2 || canvas.height < 2) return null;
       const camera = cropForThumbnail(centerSquare(liveCam(), vp), interaction.drawnPoints()).camera;   // 裁切：眼睛不动、框进画出来的东西；场景照原样（src/view/thumbnail-crop.ts）
       const look = renderer.getLook(), plan = thumbnailPlan(look.pixel, look.screen.panel.kind !== "none");
       // 不带网格、标记、叠加层；plan.cell = 拍的那一下像素那一格临时换成「铺满 cell」（画 n × n 格、屏效果按 cell 倍画），拍完换回来
-      try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", pixel_size: t.cell }, screen: { ...look.screen, shell: null } }); return renderer.captureRgba({ camera, viewport: { w: t.shot.side, h: t.shot.side }, grid: null }, t.shot.dpr); }, plan); }
+      try { return packageThumbnail((t) => { if (t.cell !== null) renderer.setLook({ ...look, pixel: { mode: "fill", pixel_size: t.cell }, screen: { ...look.screen, shell: null } }); return renderer.captureRgba({ camera, grid: null }, { w: t.shot.side, h: t.shot.side }, t.shot.dpr); }, plan); }
       finally { renderer.setLook(look); dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。

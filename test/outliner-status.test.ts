@@ -1,5 +1,6 @@
 // test/outliner-status.test.ts —— 大纲窗层级页行尾的「状态」和「…」（2026-12-14，tentative）：点状态照页头选的那一样改；划过几行 = 一步；Alt+点眼睛 = solo；「…」里的锁、上移下移。
 // created 2026-12-14 by Claude Opus 5.5。对照都从文档里读（hidden / locked / select_locked 的有效值、部件清单的先后）。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -36,7 +37,7 @@ function rig() {
   const doc = commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
   const wb = openWorkbench(WORKBENCH_KEYS), cam = new OrbitCamera();
   const k = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: documentPort });
   k.ui.act(HIERARCHY_WINDOW);
   const page = () => k.ui.display.lists[HIERARCHY_LIST]!;
   const row = (i: number) => page().rows.find((r) => r.id === `p:${PARTS[i]}`)!;

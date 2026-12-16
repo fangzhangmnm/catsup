@@ -1,5 +1,6 @@
 // test/paint-63-adjust.test.ts —— 绘制工单第 63 刀：调一个图层的颜色（paint.hue_saturation、paint.color_balance）和图层行「…」里的弹窗。
 // created 2026-12-15 by Claude Opus 5.5。对照都是算出来的：整张画布拿画画内核的滤镜从头算一遍，和逐个图块算的比。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -103,7 +104,7 @@ describe("绘制工单第 63 刀：调色", () => {
     wb.view.set(ACTIVE_PATH, [], SCENE);
     const port: DocumentPort = { state: () => ({ name: "t.catsup", home: "none", library: "off", pushed: null, dirty: false, blank: false, note: null, lock: "none", lockFlash: 0, carried: false, revertable: false, crypt: "off", versions: false }), cursor: () => ({ take: () => false, close() {} }), act() {}, carried: () => [], carriedToggle() {} };
     const k = assembleInteraction({ doc: commandsThroughApi(s.d, s.api) as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-      keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: port });
+      keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: port });
     k.ui.act(MODE_ITEM + "paint"); k.ui.act(HIERARCHY_WINDOW); k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
     const row = k.ui.display.lists[PAINT_LAYERS_LIST]!.rows.find((r) => r.id.startsWith(`l:${s.bottom}:`))!, before = s.pixels(s.bottom);
     const open = (label: string): void => { const it = row.menu!.find((m) => m.label.startsWith(label))!; k.ui.list(PAINT_LAYERS_LIST, { kind: "menu", row: row.id, item: it.id }); };

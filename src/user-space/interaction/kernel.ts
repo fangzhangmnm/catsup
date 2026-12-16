@@ -48,6 +48,7 @@
 //   那边说的一句经这里进提示行（提示行只有这里一个说话的）。
 // 画面上的标记（吸附点、引导线、预选、手柄、框选的框）不经这个文件：底座的 base.marks → 交互外围的翻译 periphery/marks.ts → 画风（画面的口，UX 表第 37 件）。
 // 这个文件只管规则；翻译这一类功能在交互外围，把几块装起来在 assembly.ts（user 12-02）。这个文件不 import 那两处。
+import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { MODIFIERS_PAGE } from "./object-sections/modifiers.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
@@ -190,6 +191,8 @@ export interface InteractionKernelDeps {
   /** 现在的相机（只读；壳从工作台的视图照出来的那一份）。 */
   readonly camera: () => OrbitCamera;
   readonly vp: Viewport;
+  /** 页面 ↔ 屏：交给二维界面的位置（钉子、拖柄的挪动量）在这里换，界面只见 CSS 像素。 */
+  readonly screen: ScreenPlacement;
   /** 文档的口。 */
   readonly document: DocumentPort;
   /** 这一页上的浮窗的口。不给 = 没有。 */
@@ -298,7 +301,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       for (const p of extent) { const q = cam.project(p, deps.vp); if (!q) { ok = false; break; } l = Math.min(l, q.x); r = Math.max(r, q.x); t = Math.min(t, q.y); b = Math.max(b, q.y); }
       if (ok) rect = { left: l, top: t, right: r, bottom: b };
     }
-    return { center: [c.x, c.y, c.z], radius, screen: s ? { x: s.x, y: s.y, r: k && k > 0 ? radius / k : 0, ...(rect ? { rect } : {}) } : null };
+    const S = deps.screen, css = S.cssPerFeelPixel(), tl = rect && S.toCanvas(rect.left, rect.top), br = rect && S.toCanvas(rect.right, rect.bottom);
+    return { center: [c.x, c.y, c.z], radius, screen: s ? { ...S.toCanvas(s.x, s.y), r: k && k > 0 ? (radius / k) * css : 0, ...(tl && br ? { rect: { left: tl.x, top: tl.y, right: br.x, bottom: br.y } } : {}) } : null };
   };
   /** 画布上的一点 → 世界里的一点：这一点的视线上、相机看着的那个深度。 */
   const worldAt = (x: number, y: number): Pt3 => {
@@ -306,7 +310,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const t = ((cam.target.x - r.origin.x) * r.dir.x + (cam.target.y - r.origin.y) * r.dir.y + (cam.target.z - r.origin.z) * r.dir.z) / dd;
     return { x: r.origin.x + r.dir.x * t, y: r.origin.y + r.dir.y * t, z: r.origin.z + r.dir.z * t };
   };
-  let vpSeen = { w: deps.vp.w, h: deps.vp.h };
+  let screenSeen = deps.screen.rev();
   // ---------- 弹出的东西 ----------
   const setPopup = (p: typeof popup): void => { popup = p; stale = true; };
   /** 键叫出来的小菜单：弹在光标最后的位置，没有 = 画布中间。 */
@@ -632,7 +636,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (pmc?.take()) stale = true;
     for (const l of lists.values()) if (l.open && l.changed()) stale = true;
     if (objectWindow.open && objectWindow.changed()) stale = true;
-    if (vpSeen.w !== deps.vp.w || vpSeen.h !== deps.vp.h) { vpSeen = { w: deps.vp.w, h: deps.vp.h }; stale = true; }   // 视口大小变了：钉子在屏幕上的位置要重算
+    if (screenSeen !== deps.screen.rev()) { screenSeen = deps.screen.rev(); stale = true; }   // 屏变了或者在页面上挪了：钉子在屏幕上的位置要重算
     if (p) { const n = deps.document.state().note; if (n && n.n !== noteSeen) { noteSeen = n.n; say(n.text); } }   // 文档那边说的一句进提示行
     if (!stale && !(f && f.size) && !w && !v && !k && d === null && !p) return;
     stale = false;
@@ -729,9 +733,10 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     },
     drag(id, dxPx, dyPx) {
       if (!open) throw new Error("InteractionKernel: closed");
-      if (id === "view.orbit") camera.drag("orbit", dxPx, dyPx);
-      else if (id === "view.pan") camera.drag("pan", dxPx, dyPx);
-      else if (id === "view.zoom") camera.drag("zoom", dxPx, dyPx);
+      const css = deps.screen.cssPerFeelPixel(), dx = dxPx / css, dy = dyPx / css;
+      if (id === "view.orbit") camera.drag("orbit", dx, dy);
+      else if (id === "view.pan") camera.drag("pan", dx, dy);
+      else if (id === "view.zoom") camera.drag("zoom", dx, dy);
       else throw new Error(`drag: no drag control "${id}"`);
     },
   };

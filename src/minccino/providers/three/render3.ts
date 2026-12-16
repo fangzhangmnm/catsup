@@ -53,7 +53,8 @@ import { hexToLinear } from "../../overlay/index.ts";
 import { NOOP_PERF, type PerfSink } from "../../perf.ts";
 import { isStyled, recipePasses, compileLook, ENGINE_PLAIN_LOOK, type Recipe, type ScreenRecipe } from "../../recipe/index.ts";
 import type { Look } from "../../contract/look.ts";
-import { PixelScreen, FILL_SHELL_PX } from "./screen-pixel.ts";
+import { PixelScreen } from "./screen-pixel.ts";
+import { layoutScreen, onPage, type ScreenLayout, type ScreenOnPage, type ScreenViewport } from "../../screen-layout.ts";
 import { AoBaker } from "./ao-bake.ts";
 import { PaperMaterials } from "./paper-shader.ts";
 import { TronMaterials } from "./tron-shader.ts";
@@ -647,18 +648,18 @@ export class Renderer3 implements RenderProvider {
     if (this.axesObj) this.axesObj.material.linewidth = Math.min(STATIC_PX * scale, this.lineWeight > 1 ? this.lineWeight * k : 0.6 * k);   // 原生细线（1 px）覆盖的采样点和粗线插件不同，轴同宽会从缝里透红 → 细线模式下轴画 0.6 px   // 轴不比边粗：压在轴上的边要整条盖住轴（2× 屏上轴 2.4 px > 边 1.5 px → 边成了「红边夹黑芯」，2026-10-25）
   }
 
-  /** 世界单位/CSS 像素（在点 p 的深度处）——指示物按屏幕尺寸定大小用。XR：按到 HMD 的距离与 XR_PX_PER_DEG 折算。 */
+  /** 世界单位 / 手感像素（在点 p 的深度处）——指示物按屏幕尺寸定大小用。XR：按到 HMD 的距离与 XR_PX_PER_DEG 折算。 */
   /** 调试 / 探针：画着的辅助几何的 id 和键（键里有什么归提交方）。 */
   auxKeys(): { id: string; key: string }[] { return [...this.overlayLines.keys(), ...this.overlayMarks.keys()]; }
-  private worldPerPx(cam: CameraSource, vp: ViewportSize, p: Vec3): number {
+  private worldPerPx(cam: CameraSource, vp: ScreenViewport, p: Vec3): number {
     const eye = this.xrEye();
     if (eye) return (Math.max(0.2, Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)) * (Math.PI / 180)) / XR_PX_PER_DEG;
     if (cam.projection === "persp") {
       const e = cam.eye(), f = cam.forward();
       const z = Math.max((p.x - e.x) * f.x + (p.y - e.y) * f.y + (p.z - e.z) * f.z, cam.nearClamp());
-      return (2 * z * Math.tan(cam.fovY / 2)) / vp.h;
+      return (2 * z * Math.tan(cam.fovY / 2)) / vp.full;
     }
-    return (2 * cam.halfH) / vp.h;
+    return (2 * cam.halfH) / vp.full;
   }
 
   /**
@@ -668,7 +669,7 @@ export class Renderer3 implements RenderProvider {
    */
   private viewReach = 1;
   /** 屏幕上的一点 → 过视野中心、正对相机的那张平面上的点（视野中心在画布正中；那张平面上一像素多长处处一样）。XR 里没有屏幕。 */
-  private atScreen(cam: CameraSource, vp: ViewportSize, o: OverlayCtx, x: number, y: number): Vec3 | null {
+  private atScreen(cam: CameraSource, vp: ScreenViewport, o: OverlayCtx, x: number, y: number): Vec3 | null {
     if (this.xrEye()) return null;
     const k = this.worldPerPx(cam, vp, cam.target), dx = (x - vp.w / 2) * k, dy = (vp.h / 2 - y) * k, t = cam.target;
     return { x: t.x + o.right.x * dx + o.up.x * dy, y: t.y + o.right.y * dx + o.up.y * dy, z: t.z + o.right.z * dx + o.up.z * dy };
@@ -681,13 +682,14 @@ export class Renderer3 implements RenderProvider {
   }
   /** 画无限长线的缓存键：视野范围按对数分档、中心按范围量化（相机大挪才重建）。 */
   private reachKey(target: Vec3): string { const q = this.viewReach / 8; return `${Math.round(Math.log2(this.viewReach) * 2)}@${Math.round(target.x / q)},${Math.round(target.y / q)},${Math.round(target.z / q)}`; }
-  private syncCamera(cam: CameraSource, vp: ViewportSize, sphere: { c: Vec3; r: number } | null): any {
+  private syncCamera(cam: CameraSource, vp: ScreenViewport, sphere: { c: Vec3; r: number } | null): any {
     const eye = cam.eye(), up = cam.up();
+    const shown = vp.h / vp.full;   // 裁下来的一条露出正常屏高的几成（不是裁下来的 = 1）
     let c: any;
     if (cam.projection === "persp") {
       c = this.camPersp;
       const d = cam.eyeDist();
-      c.fov = (cam.fovY * 180) / Math.PI;
+      c.fov = (2 * Math.atan(Math.tan(cam.fovY / 2) * shown) * 180) / Math.PI;
       c.aspect = vp.w / vp.h;
       c.near = Math.max(cam.nearClamp(), d * 0.02);
       const toScene = sphere ? Math.hypot(sphere.c.x - eye.x, sphere.c.y - eye.y, sphere.c.z - eye.z) + sphere.r : 0;
@@ -697,7 +699,7 @@ export class Renderer3 implements RenderProvider {
       c = this.camOrtho;
       const halfW = cam.halfW(vp);
       c.left = -halfW; c.right = halfW;
-      c.top = cam.halfH; c.bottom = -cam.halfH;
+      c.top = cam.halfH * shown; c.bottom = -cam.halfH * shown;
       // 深度窗口围着 target（眼在 5000 m 外）：R 随 zoom 走、并且盖住整个场景（以前下限写死 500 m）；小零件也有细的深度分辨率
       const D = cam.eyeDist(), toScene = sphere ? Math.hypot(sphere.c.x - cam.target.x, sphere.c.y - cam.target.y, sphere.c.z - cam.target.z) + sphere.r : 0;
       const R = Math.max(cam.halfH * 100, toScene * 1.05);
@@ -713,8 +715,9 @@ export class Renderer3 implements RenderProvider {
 
   render(input: FrameInput): void {
     this.ownGraphics();
-    const cam = input.camera, vp = input.viewport;
+    const cam = input.camera;
     const presenting = !!this.renderer.xr.isPresenting;
+    const screen = this.layout(this.currentRecipe()), vp = screen.viewport;   // 视口 = 屏，不是画布
     let cam3: any;
     if (presenting) {
       // XR：three 从 HMD 写 camPersp 姿态与投影；我们只管 near/far（会话 depthNear/Far）
@@ -767,8 +770,9 @@ export class Renderer3 implements RenderProvider {
       right: { x: cam3.matrixWorld.elements[0], y: cam3.matrixWorld.elements[1], z: cam3.matrixWorld.elements[2] },
       up: { x: cam3.matrixWorld.elements[4], y: cam3.matrixWorld.elements[5], z: cam3.matrixWorld.elements[6] },
       lineWeightPx: this.lineWeight, dpr: this.renderer.getPixelRatio?.() || 1, look: this.frameLook(), lookKey: this.frameLookKey(),
-      pixelCss: styled ? this.styledK() / this.dpr : 1 / this.dpr,
+      feelPerRenderPixel: presenting ? 1 / this.dpr : vp.h / screen.rows,
     };
+    const nativePx = presenting ? this.dpr : screen.h / vp.h, mainPx = styled ? screen.rows / vp.h : nativePx;   // 一个手感像素 = 主分辨率的几格 / 几个设备像素（点的大小用）
     const items = input.overlay ? input.overlay(octx) : [];
     // 照一份摆放画的那几项（接口工单第 4 刀）：有的说「这份摆放上内容自己的线这一帧不画」——穿衣服之前要知道是哪几份
     const ofPlacement = items.filter((it): it is OverlayOfPlacement => it.kind === "placement_faces" || it.kind === "placement_edges" || it.kind === "placement_points");
@@ -795,9 +799,9 @@ export class Renderer3 implements RenderProvider {
     if (input.grid) { const lv = ladderWindow(input.grid.ladder, this.worldPerPx(cam, vp, cam.target), GRID_FINEST_PX, GRID_LEVELS), u = this.gridMat.uniforms.uLv.value as number[]; for (let k = 0; k < GRID_LEVELS; k++) u[k] = lv[k]; }
 
     this.overlayLines.sync(items.filter((it): it is OverlayLines => it.kind === "lines"), styled && this.lineStyleInUse() === "pixel", styled);   // 像素那条路：细线 = 1 像素 GL 线（和模型的边同一条规矩）
-    this.overlayMarks.sync(items.filter((it) => it.kind !== "lines" && it.kind !== "placement_faces" && it.kind !== "placement_edges" && it.kind !== "placement_points") as Exclude<OverlayItem, OverlayLines | OverlayOfPlacement>[], this.dpr, styled ? this.styledK() : 1, styled);
+    this.overlayMarks.sync(items.filter((it) => it.kind !== "lines" && it.kind !== "placement_faces" && it.kind !== "placement_edges" && it.kind !== "placement_points") as Exclude<OverlayItem, OverlayLines | OverlayOfPlacement>[], mainPx, nativePx, styled);
     this.needsUnder = this.placementOverlay.wantsUnder(ofPlacement);
-    this.placementOverlay.sync(ofPlacement, styled, styled ? this.styledK() : 1, this.dpr);   // 照一份摆放画的边、点：量尺和自带坐标的点同一套
+    this.placementOverlay.sync(ofPlacement, styled, mainPx, nativePx);   // 照一份摆放画的边、点：量尺和自带坐标的点同一套
 
     const t0 = performance.now();
     const info3 = this.renderer.info;
@@ -875,48 +879,26 @@ export class Renderer3 implements RenderProvider {
   /** 像素天每弧度几格：画面中心一个屏幕像素 = 一格。相机的竖直视野盖住整块画布，走屏幕那条路时一个屏幕像素 = ky 个设备像素
    *  （固定屏、全屏、铺满都一样算：全屏改的是 ky，所以换全屏会按新的密度重烘）；不走屏幕那条路 = 一个设备像素一格。正交相机没有视野角，照 45° 算。 */
   private pixelSkyDensity(cam3: any): number {
-    const styled = isStyled(this.frameRecipe), ky = styled ? this.styledKXY()[1] : 1;
     const fov = cam3.isPerspectiveCamera ? cam3.fov * Math.PI / 180 : Math.PI / 4;
-    return (this.flatRes.h / ky / 2) / Math.tan(fov / 2);
+    return (this.layout().rows / 2) / Math.tan(fov / 2);
   }
-  /** 小图一格 = 几个设备像素（固定屏：放得下的最大整数倍，居中、四周黑边；铺满：像素化 × 设备像素比取整）。 */
-  private styledK(): number { return this.styledKXY()[0]; }
-  /** 渲染像素的尺子：现在的画风、现在的画布里，一个画面像素多少个 CSS 像素（不走小图 = 1 / 设备像素比）。辅助几何的量尺 pixelCss 是同一个数。 */
-  pixelCss(): number { const r = this.currentRecipe(); return isStyled(r) ? this.styledKXY(r.screen)[0] / this.dpr : 1 / this.dpr; }
-  /** 有壳的屏四边留多宽的框（设备像素）：画面短边的 5%，至少 FILL_SHELL_PX 个 CSS 像素（user 12-14「所有的屏幕全屏的时候都要有框」；显像管的黑玻璃和壳的内沿要放得下）。没有壳 = 0。 */
-  private shellFrame(sc: Recipe["screen"] = this.frameRecipe.screen): number {
-    return sc.shell && !this.capturing ? Math.round(Math.max(FILL_SHELL_PX * this.dpr, 0.05 * Math.min(this.flatRes.w, this.flatRes.h))) : 0;
+  /** 屏现在摆在画布的哪里、视口多大（src/minccino/screen-layout.ts）。3D 的尺寸都从这里拿，这个文件别处不拿画布的大小算 3D。不走小图 = 一格一个设备像素、铺满。 */
+  private layout(r: Recipe = this.frameRecipe): ScreenLayout {
+    const sc = r.screen, spec = isStyled(r) ? { pixelate: sc.pixelate, fixed: sc.fixed, ratio: sc.ratio, shell: !!sc.shell && !this.capturing } : { pixelate: 1 / this.dpr, fixed: null, ratio: null, shell: false };
+    return layoutScreen(spec, this.flatRes.w, this.flatRes.h, this.dpr);
   }
-  /** 横、竖各几个设备像素一格。固定屏的像素不是方的（aspect = 高 ÷ 宽）时横竖各取整数：从放得下的最大 kx 往下找，竖 = round(kx × aspect)；
-   *  先找比例差不到 2% 的（DOS 的 1.2 = 5:6、10:12），找不到就取放得下的里面比例最准的（宁可画面小一圈，不让画面变形）。 */
-  private styledKXY(sc: Recipe["screen"] = this.frameRecipe.screen): readonly [number, number] {
-    const m = 2 * this.shellFrame(sc), W = this.flatRes.w - m, H = this.flatRes.h - m;   // 有壳 = 四边先让出一圈框
-    if (sc.ratio || !sc.fixed) { const k = Math.max(1, Math.round(sc.pixelate * this.dpr)); return [k, k]; }   // 只定比例：一格照 pixelate，屏多大由 fixedNow 照画布定
-    const f = sc.fixed;
-    if (f.fit) { const k = Math.max(1, Math.min(W / f.width, H / (f.height * f.aspect))); return [k, k * f.aspect]; }   // 全屏：按比例撑满，可以是非整数倍（user 12-14「全屏撑满时允许非整数倍」）
-    let best: [number, number] = [1, Math.max(1, Math.round(f.aspect))], bestErr = Infinity;
-    for (let kx = Math.max(1, Math.floor(W / f.width)); kx >= 1; kx--) {
-      const ky = Math.max(1, Math.round(kx * f.aspect)); if (ky * f.height > H) continue;
-      const err = Math.abs(ky / kx / f.aspect - 1);
-      if (err <= 0.02) return [kx, ky];
-      if (err < bestErr) { best = [kx, ky]; bestErr = err; }
-    }
-    return best;
-  }
-  /** 这一帧的固定屏：像素轴是固定屏 = 它；只定比例 = 画布里（四边先让出壳的框）放得下的最大的 aspect 矩形，按一格 k 个设备像素折成整数个画面像素；铺满 = null。 */
-  private fixedNow(): ScreenRecipe["fixed"] {
-    const sc = this.frameRecipe.screen;
-    if (!sc.ratio) return sc.fixed;
-    const a = sc.ratio.aspect, k = Math.max(1, Math.round(sc.pixelate * this.dpr)), m = 2 * this.shellFrame();
-    const W = Math.max(1, this.flatRes.w - m), H = Math.max(1, this.flatRes.h - m), w = Math.min(W, H * a);
-    return { width: Math.max(1, Math.floor(w / k)), height: Math.max(1, Math.floor(w / a / k)), aspect: 1, fit: false };
-  }
+  /** 屏在页面上的矩形和它的视口（手感像素）：总接线拿它换指针坐标、当 3D 的视口。 */
+  screenOnPage(): ScreenOnPage { return onPage(this.layout(this.currentRecipe()), this.flatRes.h, this.dpr); }
+  /** 一个渲染像素有多少个手感像素（看得清看不清照它判）。辅助几何的量尺（OverlayCtx）里是同一个数。 */
+  feelPerRenderPixel(): number { const l = this.layout(this.currentRecipe()); return l.viewport.h / l.rows; }
   private renderStyled(cam3: any): void {
-    const p = this.frameRecipe, W = this.flatRes.w, H = this.flatRes.h;
-    const sc0 = this.frameRecipe.screen, [k, ky] = this.styledKXY();
+    const p = this.frameRecipe, l = this.layout(), sc0 = p.screen;
     const sc = this.capturing && sc0.shell ? { ...sc0, shell: null } : sc0;   // 缩略图不带塑料壳（只拍画面）
     const ps = (this.pixelScreen ??= new PixelScreen());
-    const fixed = this.fixedNow(), low = ps.prepare(W, H, k, fixed, sc.shell && !fixed ? this.shellFrame() : 0, ky), target = this.renderer.getRenderTarget();
+    const low = ps.prepare(l, this.flatRes.w, this.flatRes.h, !sc.fixed && !sc.ratio && l.inset), target = this.renderer.getRenderTarget();
+    const vpWas = this.renderer.getViewport(new THREE.Vector4());
+    // 视口 = 屏：画小图的几遍把 three 的视口设成小图那么大（粗线拿它当分辨率 = 线宽直接是渲染像素）；画回画布之前放回去
+    const onLow = (): void => this.renderer.setViewport(0, 0, ps.w, ps.h), onCanvas = (): void => this.renderer.setViewport(vpWas);
     const bg = this.scene.background, mask = cam3.layers.mask, auto = this.renderer.autoClear;
     const cc = this.renderer.getClearColor(new THREE.Color()), ca = this.renderer.getClearAlpha();
     // 辅助几何缺省跟内容一起进小图（切刀第 2 步）；排在后处理之后的 / 原分辨率的，这一帧有才多画那一遍（画风表开了白名单才有）
@@ -933,7 +915,6 @@ export class Renderer3 implements RenderProvider {
       this.renderLayer(cam3, RIM_LAYER, rt); ps.rimmed(this.renderer, t, this.ends.uDark.value, this.ends.uLight.value);
     };
     const keep = sc.panel === 4 || sc.panel === 7;   // 单色的面板：量化之后画上去的格子要留住颜色（screen-pixel.ts 文件头）
-    const toLow = (): void => cam3.setViewOffset(W, H, ps.ox, H - ps.oy - ps.h * ky, ps.w * k, ps.h * ky);   // 小图盖住画布上的哪一块（固定屏 = 居中那一块；相机不变 = 拾取照旧对得上）
     try {
       // ① 模型 + 辅助几何 + 网格 → 小图：先清成画风背景色的原始 sRGB 数（setRGB 按线性空间存 = 原样写进渲染目标）；
       //    网格 / 轴用 1 像素线版跟内容一起进小图（T101；切刀第 2 步起走这条路的画风全都这样，Tron 用自己的网格色，T57）
@@ -946,15 +927,9 @@ export class Renderer3 implements RenderProvider {
         u.uRes.value.set(ps.w, ps.h);
         u.uAxX.value.set(f.x.x, f.x.y, f.x.z).transformDirection(cam3.matrixWorldInverse); u.uAxY.value.set(f.y.x, f.y.y, f.y.z).transformDirection(cam3.matrixWorldInverse); u.uColor.value.set(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255); u.uStipple.value = p.light.gridStipple ? 1 : 0; u.uMinPx.value = p.light.gridStipple ? PIXEL_GRID_MIN_PX_STIPPLE : PIXEL_GRID_MIN_PX;
       }
-      toLow();
-      if (this.gridPix) this.gridPix.material.uniforms.uProj.value.copy(cam3.projectionMatrix);   // 小图那遍的投影（含视口偏移）：解析雅可比用
-      const pxScale = H / this.dpr / ps.h;   // LineSegments2 按画布 CSS 视口算像素：小图里线宽要乘回去（tron-shader.ts 头）——不乘 = 粗线在小图里只有几分之一像素宽、画成断断续续的虚线（user 10-29 iPad 截图：线稿粗细 1.5 的粗线路）
-      if (this.tron && (p.material.rim || p.material.glow)) this.tron.sync(p.material.rim, p.material.glow, pxScale);
-      const lw0 = this.edgeMat.linewidth, pa0 = this.profileAdd.value;
-      this.edgeMat.linewidth = lw0 * pxScale; this.markEdgeMat.linewidth = lw0 * pxScale; this.placementOverlay.edgeWidth(lw0 * pxScale); this.profileAdd.value = pa0 * pxScale;
-      this.overlayLines.scaleMain(pxScale);   // 主分辨率的粗线在小图里按小图像素
-      const restoreLines = (): void => { this.edgeMat.linewidth = lw0; this.markEdgeMat.linewidth = lw0; this.placementOverlay.edgeWidth(lw0); this.profileAdd.value = pa0; this.overlayLines.scaleMain(1); };
-      try {
+      onLow();
+      if (this.gridPix) this.gridPix.material.uniforms.uProj.value.copy(cam3.projectionMatrix);   // 小图那遍的投影：解析雅可比用
+      if (this.tron && (p.material.rim || p.material.glow)) this.tron.sync(p.material.rim, p.material.glow, 1);
       this.prepareLines(cam3, ps.w * LINE_PLANES_PER_PIXEL, ps.h * LINE_PLANES_PER_PIXEL);
       this.inkMark(true);
       try { this.renderer.setRenderTarget(low); this.renderer.render(this.scene, cam3); } finally { this.inkMark(false); }
@@ -967,39 +942,39 @@ export class Renderer3 implements RenderProvider {
         const unhush = p.material.shade === "rim" ? null : this.hushFaces();   // 伪 HDR：普通的面亮度到不了 1，辉光那遍只写深度（挡住后面的线，自己不晕开）
         try { this.renderer.setRenderTarget(bl.glow); this.renderer.render(this.scene, cam3); } finally { unhush?.(); this.tron?.setGlowPass(false); this.paper?.setGlowPass(false); this.placementOverlay.setGlowPass(false); this.renderer.setClearColor(this.tmpColor.setRGB(((b >> 16) & 255) / 255, ((b >> 8) & 255) / 255, (b & 255) / 255, THREE.LinearSRGBColorSpace), 1); }
         if (late || rim) afterQuantize(low);   // 排在辉光之后：画进小图（辉光图已经取过样了 = 它们不发光）
-        cam3.clearViewOffset();
         // ② 辉光合成（后处理挂点）③ 放大回画布（屏幕一刀：CRT 电视）
         bl.run(this.renderer, low.texture, ps.postTarget, p.post.bloom);
-        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native ? this.canvasDepth(cam3) : null, this.dpr);
+        onCanvas();
+        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native ? this.canvasDepth(cam3) : null, l.viewport);
       } else {
-        cam3.clearViewOffset();
         // ② 描边（后处理挂点；把小图的深度一起写进描边后的那张）③ 放大
         ps.outline(this.renderer, { outline: p.post.pixelOutline, background: b, near: cam3.near, far: cam3.far, ortho: !!cam3.isOrthographicCamera, bgInTex: true, quantize: p.post.quantize });
-        if (late || rim) { toLow(); afterQuantize(ps.postTarget); cam3.clearViewOffset(); }   // 排在描边之后：同一张小图、同一块深度
-        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native ? this.canvasDepth(cam3) : null, this.dpr);
+        if (late || rim) afterQuantize(ps.postTarget);   // 排在描边之后：同一张小图、同一块深度
+        onCanvas();
+        ps.upscale(this.renderer, target, this.ghosted(ps, sc), sc, native ? this.canvasDepth(cam3) : null, l.viewport);
       }
-      } finally { restoreLines(); }
       // ④ 原分辨率那层（混合分辨率这项功能；缺省没人用 = 这一遍不画）：放大之前照画布分辨率画了面的平面，深度写回了画布，照样被模型挡
       if (native) this.renderNative(cam3, ps, target);
     } finally {
       this.scene.background = bg; cam3.layers.mask = mask; this.renderer.autoClear = auto; this.renderer.setClearColor(cc, ca);
-      if (cam3.view?.enabled) cam3.clearViewOffset();
+      onCanvas();
     }
   }
   /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
-  private prepareLines(cam3: any, w: number, h: number, planes: FacePlanes = this.facePlanes): void {
+  private prepareLines(cam3: any, w: number, h: number, planes: FacePlanes = this.facePlanes, at: ScreenLayout | null = null): void {
     if (this.renderer.xr.isPresenting) { this.facePlanes.off(); return; }
     const faces = new Set<any>(); let lines = !!this.gridMesh?.visible || !!this.frameRecipe.post.pixelOutline?.structure || this.placementOverlay.anyLines() || this.overlayLines.any() || this.overlayMarks.anyTris();
     for (const g of this.gpus.values()) for (const n of g.nodes) { if (n.plain.visible) faces.add(n.plain); if (n.linesVisible) lines = true; }
-    planes.prepare(this.renderer, this.scene, cam3, w, h, lines || planes === this.canvasPlanes ? faces : null);
+    planes.prepare(this.renderer, this.scene, cam3, w, h, lines || planes === this.canvasPlanes ? faces : null, at);
   }
   /** 原分辨率那一遍之前：照画布的分辨率画面的平面，交回它的深度（放大那一遍写回画布，点照它被挡；线、盖在面上的读平面）。 */
-  private canvasDepth(cam3: any): any { this.prepareLines(cam3, this.flatRes.w, this.flatRes.h, this.canvasPlanes); return this.canvasPlanes.depth; }
+  private canvasDepth(cam3: any): any { this.prepareLines(cam3, this.flatRes.w, this.flatRes.h, this.canvasPlanes, this.layout()); return this.canvasPlanes.depth; }
   /** 原分辨率那一遍：只画在屏里（固定屏、铺满带壳 = 小图在画布上占的那一块），不画到塑料壳上。屏的圆角、屏上盖着的几块没有裁（欠账）。 */
   private renderNative(cam3: any, ps: PixelScreen, target: any): void {
-    const r = this.renderer, was = r.getScissorTest(), box = r.getScissor(new THREE.Vector4()), inside = !target && (ps.fixed || ps.framed), d = r.getPixelRatio();
-    if (inside) { r.setScissor(ps.ox / d, ps.oy / d, ps.w * ps.k / d, ps.h * ps.ky / d); r.setScissorTest(true); }
-    try { this.renderLayer(cam3, NATIVE_LAYER, target); } finally { if (inside) { r.setScissor(box); r.setScissorTest(was); } }
+    const r = this.renderer, was = r.getScissorTest(), box = r.getScissor(new THREE.Vector4()), inside = !target && (ps.fixed || ps.framed), d = r.getPixelRatio(), l = this.layout(), view = r.getViewport(new THREE.Vector4());
+    if (inside) { r.setScissor(l.x / d, l.y / d, l.w / d, l.h / d); r.setScissorTest(true); }
+    r.setViewport(l.x / d, l.y / d, l.w / d, l.h / d); target?.viewport.set(l.x, l.y, l.w, l.h);
+    try { this.renderLayer(cam3, NATIVE_LAYER, target); } finally { r.setViewport(view); target?.viewport.set(0, 0, target.width, target.height); if (inside) { r.setScissor(box); r.setScissorTest(was); } }
   }
   /** 结构线的小图（像素描边用）：和线稿同一套边（轮廓、开放边、硬边），照几何画成 1 像素线，露不露和别的线同一个判断。编辑线、标记不在里面；线由辅助几何顶替的那一份摆放不画（两样都要画时画编辑线，user 12-14；不然描边会把选中的边涂黑）。
    *  轮廓也在里面：东西坐在地上的那一圈、贴着脸的刘海，前后差得太少，描边看深度找不到。 */
@@ -1067,12 +1042,12 @@ export class Renderer3 implements RenderProvider {
    * 叫的人再按 dpr 平均回去（package-thumbnail 的四格平均）块的边不糊（user 12-10「像素屏当然是要有一个整数像素的换算」）。
    * 返回 RGBA、行序**自上而下**（three 读回是自下而上，这里翻好）。XR 会话中不截（相机归 XR）；VR 里退回线稿是另一回事（plainNow）。
    */
-  captureRgba(input: FrameInput, dpr = 1): Uint8Array {
+  captureRgba(input: FrameInput, size: ViewportSize, dpr = 1): Uint8Array {
     if (this.renderer.xr.isPresenting) throw new Error("captureRgba: not available during an XR session");
     this.ownGraphics();
     // viewport = CSS 尺寸（和 resize 一样）；交回 (w × d) × (h × d) 个像素。2026-12-11 Claude Opus 5.5：以前这里把 viewport 当成拍出来的像素数，
     //   叫的人（src/app/boot.ts 拍缩略图）照合同递 CSS 边长、要 side × dpr，两倍那条路拍出来少了一半 → 抛 → 默认画风存的包里没有缩略图（12-10 起）。
-    const vp = input.viewport, d = Math.max(1, Math.round(dpr)), W = vp.w * d, H = vp.h * d;
+    const vp = size, d = Math.max(1, Math.round(dpr)), W = vp.w * d, H = vp.h * d;
     const styled = planFrame(this.passes(), ["frame"]).order.includes("upscale");
     const down = styled && d > 1;   // 屏幕那条路：照 CSS 尺寸、一倍画，再每格原样放大 d 倍
     const rw = down ? vp.w : W, rh = down ? vp.h : H, rd = down ? 1 : d;
@@ -1083,7 +1058,7 @@ export class Renderer3 implements RenderProvider {
     this.flatRes = { w: rw, h: rh }; this.dpr = rd;   // 这一帧的画布 = 拍的这一张
     try {
       this.renderer.setRenderTarget(rt);
-      this.render({ ...input, viewport: { w: rw / rd, h: rh / rd } });
+      this.render(input);
       const buf = new Uint8Array(rw * rh * 4);
       this.renderer.readRenderTargetPixels(rt, 0, 0, rw, rh, buf);
       const out = new Uint8Array(W * H * 4), f = down ? d : 1;

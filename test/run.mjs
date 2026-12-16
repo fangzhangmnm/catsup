@@ -100,6 +100,7 @@ import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放�
 import "./look-axes.test.ts";   // 画风工单第 2 刀：七条轴 → 引擎的旋钮、入口树的叶子、文件里的检查（前身 = minccino-preset.test.ts，大刀第三十三刀从 run-old.mjs 挪来；2026-12-10 Opus）
 import "./look-section-presets.test.ts";   // 屏幕和画风工单第 74 件：每一节的预设只管自己的格，画风只点名子预设（2026-12-15 Opus）
 import "./look-ux-guard.test.ts";   // 画风和 UX 之间的接口工单第 3 刀：UX 只说词、画风的函数在一处、只有 facts.ts 读画风的值（2026-12-16 Fable）
+import "./screen-viewport-guard.test.ts";   // 屏是 3D 的唯一视口：换窗口、换设备像素比，屏里的东西一个数都不变；3D 这边不读窗口的尺寸（user 2026-12-16；Opus）
 import "./look-partial-cells.test.ts";   // 画风只记改了的参数：只留不一样的参数、叠回去读（屏幕和画风工单第 60 件；2026-12-15 Opus）
 import "./minccino-vocabulary.test.ts";   // 大刀第三十三刀从 run-old.mjs 挪过来（引擎自己的测试）
 import "./input-pen-channel.test.ts";   // 输入模块：笔的硬件模型 → 中心化抽象层（施工单第 2 刀，2026-12-11 Opus）

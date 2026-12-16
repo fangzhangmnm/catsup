@@ -32,7 +32,15 @@ import type { LookCell, LookCutout, LookGlow, LookPalette, LookPanel, LookPixel,
 export type DeviceShell = Omit<LookShell, "corner" | "cutouts"> & { readonly corner?: number; readonly cutouts?: readonly LookCutout[] };
 
 /** 一台设备填的七块（和 src/look/stored.ts 的 DEVICE_BLOCKS 一一对上；每块都明写）。 */
+/** 没有写推荐的屏：45°（新文档的相机也是它）。 */
+export const DEFAULT_FOV_Y = (45 * Math.PI) / 180;
 export interface DeviceFill {
+  /** 这块屏是从这个宽高比的屏上裁下来的一条（user 2026-12-16：「屏幕有一个裁下来的这个属性」）：特别矮的字符屏照正常的屏算取景和手感，只露中间一段。
+   *  跟着屏走，改了几字几行也在；改到比它还方 = 没有东西可裁。不写 = 不是裁下来的（带鱼屏也不是）。 */
+  readonly cropped_from?: number;
+  /** 推荐的竖直视场角（弧度；裁下来的一条 = 没裁之前那块屏的）：切到这块屏、切到点名它的画风时，相机换成它。只是推荐——视场角的主人是相机（视图的 editor_camera），换过去之后人怎么改都算数。
+   *  不写 = DEFAULT_FOV_Y。user 2026-12-16：「市场角肯定得跟着相机，画风给的是推荐的市场角，就是你切画风的时候，它会换过去」（「市场角」= 视场角，语音）。 */
+  readonly fov_y?: number;
   readonly tones: { readonly levels: number | null; readonly bits_per_channel: number | null };
   /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」「PICO-8」写了）。带影子表（第 85 件）：每个颜色的影子是第几个颜色；几档灰（tones.levels）不用写，引擎往暗走一档。 */
   readonly palette?: LookPalette | null;
@@ -95,10 +103,10 @@ export const DEVICES: readonly Device[] = [
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     vignette: 0, bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
   { id: "lcd1602", category: "embedded", name: "1602 液晶", note: "16 个字 × 2 行的字符液晶模块：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃；黄绿玻璃、两档", fill: {
-    tones: { levels: 2, bits_per_channel: null }, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
+    tones: { levels: 2, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
     vignette: 0, bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
   { id: "vfd", category: "embedded", name: "VFD", note: "20 个字 × 2 行的点阵荧光显示管（收银机、老音响）：黑底、青绿色的点自己发光、四档亮度；每个字 5×7 个点", fill: {
-    tones: { levels: 4, bits_per_channel: null }, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
+    tones: { levels: 4, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
     vignette: 0, bloom: null, ghost_seconds: 0.01, shell: { bezel: "#0c0c0d", body: "#26262a", depth: 0.3 } } },
   { id: "nokia5110", category: "embedded", name: "Nokia 5110", note: "84×48 的单色液晶（老诺基亚手机、单片机玩具）：灰绿底、绿色背光、两档", fill: {
     tones: { levels: 2, bits_per_channel: null }, pixel: fixed(84, 48, 4), panel: { kind: "reflective_mono", off: "#a9c29a", on: "#18261a", dot: null }, cell: { shape: "square", gap: 0.08 },

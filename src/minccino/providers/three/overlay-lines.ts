@@ -46,11 +46,8 @@ export class OverlayLinesDrawer {
   private hairMats = new Map<string, any>();
   private edgeWidthMats: any[] = [];
   private objs = new Map<string, Entry>();
-  /** 每份材质建的时候的线宽（CSS px）：主分辨率被下采样时那一遍按小图像素放大（scaleMain）。 */
-  private baseWidth = new Map<any, number>();
   constructor(private readonly scene: any, private readonly lineMat: LineMatFactory, private readonly shared: SharedLineMats, private readonly layers: AuxLayers) {}
   /** 小图那遍：主分辨率的粗线（自己建的材质）线宽 × f（LineSegments2 按画布视口算像素）；f = 1 还原。 */
-  scaleMain(f: number): void { for (const e of this.objs.values()) if (e.pass !== "native" && e.obj.visible) { const b = this.baseWidth.get(e.obj.material); if (b !== undefined) e.obj.material.linewidth = b * f; } }
   /** 这一帧有没有画在这一层的线（没有就不画那一遍）。 */
   has(pass: AuxPass): boolean { for (const e of this.objs.values()) if (e.pass === pass && (e.obj.visible || e.hair?.visible)) return true; return false; }
   /** 这一帧有没有画着的线。 */
@@ -69,7 +66,7 @@ export class OverlayLinesDrawer {
     m = this.lineMat(it.widthPx === "edge" ? 1 : it.widthPx, { vertexColors: !!it.colors });
     this.depthOf(m, it);
     if (it.depth !== "through") { m.vertexShader = lineVisibilityThickVertex(m.vertexShader); m.fragmentShader = lineVisibilityFragment(m.fragmentShader); useLineVisibility(m, it.depth === "hidden"); }
-    if (it.widthPx === "edge") this.edgeWidthMats.push(m); else this.baseWidth.set(m, it.widthPx);
+    if (it.widthPx === "edge") this.edgeWidthMats.push(m);
     this.mats.set(k, m);
     return m;
   }

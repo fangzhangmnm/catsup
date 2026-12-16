@@ -31,6 +31,7 @@
 //      任何 down 前清掉 8s 没动静的 touch。
 // Editor 只吃工具指针（pointerDown/Move/Up/Leave）；相机改动直接打 editor.cam 再 draw。
 
+import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { LongPressTimer, type LongPressCount } from "./long-press.ts";
 import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_MAX_MS, GESTURE_TAP_MAX_MOVE, PALM_DRAG_GUARD_MS, PALM_PEN_GUARD_MS, STALE_TOUCH_MS, SINGLE_TAP_MS, UNLOCK_PX, WHEEL_LINE_PX } from "../../controller/feel.ts";   // 时间 / 距离的数值住手感表（2026-10-28）
 import { hypot } from "../../utilities/exact-math/index.ts";
@@ -104,6 +105,8 @@ interface Tracked { type: string; role: Role; button: number; mods: { shift: boo
 interface GestureTap { firstDownTime: number; isTap: boolean; maxCount: number; start: Map<number, { x: number; y: number }>; }
 
 export interface GestureOpts {
+  /** 页面 ↔ 屏（src/systems/pointer-frame 的 ScreenPlacement）：交出去的坐标、挪动量一律是屏上的手感像素，窗口多大到这里为止。 */
+  readonly screen: ScreenPlacement;
   /** 输入闸（第二层自检）：这一下能不能进场景。门口没吞到的（程序发的事件、以后别的输入适配器）在这里挡。 */
   admits?(source: "pointer" | "touch" | "wheel"): boolean;
   fingerDraws(): boolean;
@@ -148,10 +151,12 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
 
   const NO_KEYS = { shift: false, ctrl: false, alt: false } as const;
   const held = (): { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } => opts.heldKeys?.() ?? NO_KEYS;
-  const local = (ev: PointerEvent): { x: number; y: number } => {
+  const local = (ev: { readonly clientX: number; readonly clientY: number }): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
-    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    return opts.screen.toScreen(ev.clientX - r.left, ev.clientY - r.top);
   };
+  /** 落在屏里（不是外面的壳、黑边）。 */
+  const inside = (p: { readonly x: number; readonly y: number }): boolean => { const v = editor.vp(); return p.x >= 0 && p.y >= 0 && p.x <= v.w && p.y <= v.h; };
   const tp = (ev: PointerEvent): ToolPointer => {
     const s = local(ev), L = held();   // 屏幕上按着的修饰键 = 实体键盘上按着
     opts.devices?.notePointer(ev.pointerType === "pen" ? "pen" : ev.pointerType === "touch" ? "touch" : "mouse");
@@ -234,6 +239,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       else if (!penEverSeen && opts.fingerDraws() && touches().length === 0 && !toolPointerActive()) base.role = "tool";
       else base.role = "look";
     }
+    if (base.role === "tool" && !inside(s)) base.role = "hold";   // 按在屏外面的壳、黑边上：工具不起手
     pointers.set(ev.pointerId, base);
     if (ev.pointerType === "mouse" && ev.button === 2) rightDown = { x: s.x, y: s.y, moved: false };
     armLongPress(ev, base);
@@ -260,7 +266,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     const s = local(ev);
     if (!t) {
       // 悬停（mouse / Pencil hover）：吸附预告
-      if (ev.pointerType !== "touch" && !toolPointerActive()) { if (opts.toolBlocked?.()) editor.pointerLeave(); else { lastTool = tp(ev); editor.pointerMove(lastTool); } }
+      if (ev.pointerType !== "touch" && !toolPointerActive()) { if (opts.toolBlocked?.() || (!inside(s) && !editor.gestureInProgress())) editor.pointerLeave(); else { lastTool = tp(ev); editor.pointerMove(lastTool); } }
       return;
     }
     const dx = s.x - t.x, dy = s.y - t.y;
@@ -348,10 +354,10 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   const onWheel = (ev: WheelEvent): void => {
     ev.preventDefault();
     if (opts.admits && !opts.admits("wheel")) return;
-    const r = canvas.getBoundingClientRect();
+    const at = local(ev);
     // 2026-12-02（Claude Opus 5.5）：原来在这里直接缩放（滚一下 × 1.1）；改成交出去，缩放还是手势里的几刀由收的那一方定（缩放的倍数搬进手感表 WHEEL_ZOOM_STEP）
     const dyPx = ev.deltaMode === 1 ? ev.deltaY * WHEEL_LINE_PX : ev.deltaMode === 2 ? ev.deltaY * editor.vp().h : ev.deltaY;
-    editor.wheel({ dyPx, x: ev.clientX - r.left, y: ev.clientY - r.top, shiftKey: ev.shiftKey || held().shift, ctrlKey: ev.ctrlKey || ev.metaKey || held().ctrl, altKey: ev.altKey || held().alt });
+    editor.wheel({ dyPx, x: at.x, y: at.y, shiftKey: ev.shiftKey || held().shift, ctrlKey: ev.ctrlKey || ev.metaKey || held().ctrl, altKey: ev.altKey || held().alt });
     retrack();
     editor.draw();
   };
@@ -366,8 +372,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     // 施工单第 16 刀（2026-12-11）：右键只交这一次，不再先问手势开着没有。手势里问工具（原地留下、取消）、手势外弹菜单，归交互内核分
     //   （以前这里先问 editor.rightClickInGesture()，手势里经工具指针的通道交 secondary，手势外才交 onContext）。
     if (!opts.onRightClick) return;
-    const r = canvas.getBoundingClientRect();
-    opts.onRightClick(me.clientX - r.left, me.clientY - r.top, me.clientX, me.clientY);
+    const at = local(me);
+    if (!inside(at)) return;   // 壳上右键：不进 3D
+    opts.onRightClick(at.x, at.y, me.clientX, me.clientY);
   };
   const up = (ev: PointerEvent): void => onUp(ev, false);
   const cancel = (ev: PointerEvent): void => onUp(ev, true);
@@ -408,7 +415,8 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   return {
     penHard: (at) => {   // 笔的驱动判到重按（第 24 刀）：按着的那支笔从这一点起算长按
       const r = canvas.getBoundingClientRect();
-      longPress.hard({ x: at.x, y: at.y, cx: r.left + at.x, cy: r.top + at.y });
+      const c = opts.screen.toCanvas(at.x, at.y);
+      longPress.hard({ x: at.x, y: at.y, cx: r.left + c.x, cy: r.top + c.y });
     },
     penEverSeen: () => penEverSeen,
     lastPointer: () => lastSeen,

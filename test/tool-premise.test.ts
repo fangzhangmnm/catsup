@@ -2,6 +2,7 @@
 // 验收（工单第四节）：一把测试用的工具声明前提 → 停着时光标打叉、按下不起手、工具护栏那一栏有内容、点 consent 跑了那串调用、前提满足之后护栏收；
 //   快捷工具没有选区时走的是同一条路。台子照 test/dialog.test.ts：交互内核从输入的口喂。
 // 测试用的前提挂在刀上（②c，K = ④ 快捷工具）：方块最高的点不到 1.5 米 = 用不了（position 列存的是微米）；consent = 把八个点抬高 1（一串调用），或者开一扇弹窗填抬多高。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -53,7 +54,7 @@ function rig(how: "calls" | "dialog" | "none" = "calls") {
   wb.view.set(ACTIVE_PATH, [PART], SCENE);
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const it: Interaction = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: withPremise(how), transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort });
   const ch = openToolChannel<InputSample>({ phonology: () => it.input.phonology(), sink: (e) => it.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };

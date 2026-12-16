@@ -30,7 +30,6 @@ import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
 import { moveLock, rotateLock, scaleLock } from "../../controller/axis-apply.ts";
 import { parseQuantity } from "../../controller/units.ts";
 import { FINE_ANGLE_FACTOR, fineCursor } from "../../controller/fine-cursor.ts";
-import { unitPx } from "../../controller/feel.ts";
 import { TOOL_OPTIONS, type EnumOption, type OptionDef, type OptionValue } from "../../controller/tool-options.ts";
 import type { AxisName } from "../../view/transform-gizmo.ts";
 import type { HandleGizmo, Orient, Pivot, ToolHandles } from "./handles.ts";
@@ -398,7 +397,7 @@ export function makeTransformTools(E: TransformElements): readonly ToolClass[] {
       }
       const k = scaleLock(c.lock), keyed = !!(k.axis || k.plane), ax = keyed ? k.axis : c.grip?.axis ?? null, pn = keyed ? k.plane : c.grip?.plane ?? null;
       const L0 = hypot(at.x - ps.x, at.y - ps.y), dist = hypot(s.x - ps.x, s.y - ps.y);
-      let f = s.x === at.x && s.y === at.y ? 1 : dist / (L0 > 0 ? L0 : unitPx(s.vp));
+      let f = s.x === at.x && s.y === at.y ? 1 : dist / (L0 > 0 ? L0 : 1);
       // 吸到几何：缩到抓住的那一点落在吸到的那一点上
       const t = geo && typed === null ? snapAt(c, rawS, inc) : null;
       const along = (v: Pt3): number => (ax ? dot3(v, ax) : len3(pn ? sub3(v, scale3(pn, dot3(v, pn))) : v));

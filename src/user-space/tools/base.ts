@@ -82,7 +82,7 @@ import { pickAt, pickArea, type ExtraSnapTargets, type PickHit } from "../../sys
 import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../../controller/axis-constraint.ts";
-import { HIT_PX, MESH_VERT_HIT_PX, PICK_SHARES, SNAP_PX, tapRulePx, unitPx } from "../../controller/feel.ts";
+import { HIT_PX, MESH_VERT_HIT_PX, PICK_SHARES, SNAP_PX, tapRule } from "../../controller/feel.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { add3, cross3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import { dragDelta, dragMaxLen } from "../../controller/lock-drag.ts";
@@ -414,15 +414,15 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
       pick: ((at: PointerSample, extraSnapTargets?: ExtraSnapTargets) => {
         if (!extraSnapTargets && pickMemo && pickMemo.at === at && pickMemo.tool === tool) return pickMemo.hit;
         const w = world(), kinds = deps.ownElements?.() === false ? NO_OWN_ELEMENTS : pickKindsOf(optionsOf(tool)), shares = PICK_SHARES[tools.get(tool)?.pickPriority ?? "point"];   // 几级都拾到了怎么分 = 这把工具类型优先哪一级（ToolClass.pickPriority；2026-12-11）
-        const opts = { tolerance: HIT_PX * unitPx(at.vp), pointTolerance: MESH_VERT_HIT_PX * unitPx(at.vp), shares, xray: deps.xray?.() === true, ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) };
+        const opts = { tolerance: HIT_PX, pointTolerance: MESH_VERT_HIT_PX, shares, xray: deps.xray?.() === true, ...(kinds ? { kinds, kindsOnly: (p: readonly string[]) => p.length === ap.length && p.every((x, i) => x === ap[i]) } : {}) };
         if (extraSnapTargets) return pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, { ...opts, extraSnapTargets });   // 工具带来的吸附对象原样递给拾取，不记那一份（2026-12-02）
         const hit = pickAt(w, snap.index(w, at.pf, at.vp), at.pf, at.vp, at.x, at.y, opts); pickMemo = { at, tool, hit }; return hit;
-      }) as ToolCtx["pick"],   // 半径按 fovY 的 1/800 换算（feel.ts unitPx）；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
+      }) as ToolCtx["pick"],   // 半径 = 手感像素；拾取范围 = 这把工具那一行的 pick 三个开关（配置表 PICK，share），只管正在编辑的这一层；下面的部件点、边、面都点得中（user 11-30）
       snapFreeform: (at, moving, held) => {
         const w = world(), F = w.frame, cl = deps.snapPlanes ? deps.snapPlanes(layer) : [];
         // 镜像面（2026-12-09，修改器收尾，试行）：这一层的定义交的坐标面换到世界里（法向 = 另外两根轴的叉积）。哪几个面由组装的那一处递，底座不认识修改器
         const planes = cl.map(({ axis }) => ({ origin: F.origin, normal: cross3(axis === 0 ? F.y : axis === 1 ? F.z : F.x, axis === 0 ? F.z : axis === 1 ? F.x : F.y) }));
-        return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX * unitPx(at.vp), moving, snap.index(w, at.pf, at.vp), held, planes.length ? planes : undefined);
+        return freeformSnap(w, at.pf, at.vp, at.x, at.y, SNAP_PX, moving, snap.index(w, at.pf, at.vp), held, planes.length ? planes : undefined);
       },
       get lock() { if (g) used.lock = true; return axisConstraint(axis); },
       grip: grip !== undefined ? grip : g?.grip ?? null,
@@ -758,7 +758,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   /** 再点一下最后那个点：这一下点在上一下按下那一点的点按容差以内（同一种设备；容差照手感表 TAP_RULES，和输入抽象层分点 / 拖的同一个数）。 */
   const onLastPress = (at: PointerSample): boolean => {
     const p = g?.pressAt;
-    return !!p && p.device === at.device && hypot(at.x - p.x, at.y - p.y) <= tapRulePx(at.device, at.vp).slop;
+    return !!p && p.device === at.device && hypot(at.x - p.x, at.y - p.y) <= tapRule(at.device).slop;
   };
   /** 等着的时候又按下了（笔 = 重按那一刻）。 */
   const pressAgain = (at: PointerSample): void => {

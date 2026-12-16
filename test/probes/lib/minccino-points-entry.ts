@@ -54,7 +54,7 @@ function run(preset: string, given: PointMark[], withLook = true, projection: "o
     selected = ux.answer({ word: "selected", primitive: "point" }).color; vert = ux.answer({ word: "edit_point", primitive: "point" }).color;
     return translateUx(editOverlayAux(editing, pointMarks), ctx, ux);
   };
-  r.render({ camera: cam, viewport: vp, grid: null, editing: () => editing, ...(withLook ? { overlay } : {}) });
+  r.render({ camera: cam, grid: null, editing: () => editing, ...(withLook ? { overlay } : {}) });
   const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true }) as WebGL2RenderingContext;
   const buf = new Uint8Array(vp.w * vp.h * 4); gl.readPixels(0, 0, vp.w, vp.h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
   const px: number[] = []; for (let y = vp.h - 1; y >= 0; y--) for (let x = 0; x < vp.w; x++) { const o = 4 * (y * vp.w + x); px.push((buf[o] << 16) | (buf[o + 1] << 8) | buf[o + 2]); }

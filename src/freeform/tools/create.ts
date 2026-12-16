@@ -23,7 +23,7 @@ import { type Pt3, add3, cross3, dot3, len3, normalize3, scale3, sub3 } from "..
 import { worldPerPx } from "../../view/camera.ts";
 import { rayPlane } from "../../utilities/exact-math/vec3.ts";
 import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts";
-import { SNAP_PX, unitPx } from "../../controller/feel.ts";
+import { SNAP_PX } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
 import { worldPoints } from "../../derived-data/snap-world/live.ts";
@@ -163,7 +163,7 @@ function anchorAt(ctx: ToolCtx, at: PointerSample): Anchor | null {
     }
   }
   const F = world.frame, os = at.pf.project?.(F.origin, at.vp);
-  if (os && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX * unitPx(at.vp)) return { p: F.origin, n: null, on: "原点" };
+  if (os && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
   const zN = normalize3(F.z), g = rayPlane(ray.origin, ray.dir, zN, dot3(zN, F.origin));
   if (g && dot3(sub3(g, ray.origin), ray.dir) > 0) return { p: g, n: null, on: "地面" };
   return null;

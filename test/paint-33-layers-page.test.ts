@@ -1,5 +1,6 @@
 // test/paint-33-layers-page.test.ts —— 绘制工单第 33 刀：大纲窗的「图层」页；点着哪一层就画哪一层。
 // created 2026-12-14 by Claude Opus 5.5。开发时用的测试；对照都从文档、工作台里读（paintLayers、视图的两格），不抄期望的整份值。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -40,7 +41,7 @@ function rig(o: { readonly noCanvas?: boolean } = {}) {
   wb.view.set(ACTIVE_PATH, [], SCENE);
   const cam = new OrbitCamera();
   const k = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: documentPort });
   k.ui.act(MODE_ITEM + "paint");   // 图层页只在绘制模式露
   k.ui.act(HIERARCHY_WINDOW);
   k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });

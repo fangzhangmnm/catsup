@@ -106,13 +106,14 @@ export class FacePlanes {
     this.material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: PLANE_VS, fragmentShader: PLANE_FS, uniforms: { ...faceBase }, side: THREE.DoubleSide });
   }
   /** 画 occluders（模型的面、地面）的平面进 w × h 的图；cam = 这一遍画线用的同一个相机（含视口偏移）。null = 这一遍没有线，不画。 */
-  prepare(renderer: any, scene: any, cam: any, w: number, h: number, occluders: ReadonlySet<any> | null): void {
+  prepare(renderer: any, scene: any, cam: any, w: number, h: number, occluders: ReadonlySet<any> | null, at: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null = null): void {
     if (!this.asked) { this.asked = true; const gl = renderer.getContext(); U.uVisSnap.value = 2 / 2 ** gl.getParameter(gl.SUBPIXEL_BITS); }
     if (!occluders) { this.off(); return; }
     if (!this.target || this.target.width !== w || this.target.height !== h) {
       this.release();
       this.target = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedIntegerFormat, type: THREE.UnsignedIntType, internalFormat: "R32UI", minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h) });
     }
+    if (at) this.target.viewport.set(at.x, at.y, at.w, at.h); else this.target.viewport.set(0, 0, w, h);   // 画布那么大的图里，屏只占一块
     U.uVisDepth.value = this.target.depthTexture; U.uVisSlope.value = this.target.texture;
     const before = renderer.getRenderTarget(), bg = scene.background, over = scene.overrideMaterial, mask = cam.layers.mask, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     const hidden: any[] = [];

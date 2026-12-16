@@ -5,8 +5,11 @@
 // 这个文件零 import（除 type）——无头骑士守卫（test/stance.test.ts）管着。
 import type { EpsSet } from "../systems/pointer-frame/index.ts";
 
-// ---------- 度量基准（solver.ts，2026-09-06 user「吸附的语义还是屏幕大小…height+aspect 这个老 gl convention」）----------
-/** 桌面帧的度量单位 = fovY 的 1/800 ≡ 800 px 高视口里的 px；所有桌面 ε 按它标定，实际按 vp.h / 800 等比缩放；VR 帧的单位 = 度。 */
+// ---------- 单位：手感像素（user 2026-12-16：「手感单位我们可以吧，就叫手感像素」）----------
+// 桌面上这张表里的长度一律是手感像素 = 正常的屏高的 1/800（user 2026-09-06「吸附的语义还是屏幕大小…height+aspect 这个老 gl convention」）。
+// 视口、光标、把手、拾取用的就是这个单位，拿来直接用，不乘任何东西；窗口多大和这里没有关系（src/minccino/screen-layout.ts）。VR 帧的单位 = 度，另一套（EPS_VR_DEG）。
+// 下面注释里写「CSS px」「px」的长度都是它。滚轮的几样（WHEEL_*）除外：那是浏览器报的数。
+/** 正常的屏高 = 这么多手感像素。 */
 export const REF_VP_H = 800;
 
 // ---------- 吸附 / 拾取容差（桌面，单位 = fovY 的 1/800；原 solver.ts）----------
@@ -28,17 +31,17 @@ export const PICK_SHARES = {
   face: { pointEdge: 0.25, edgeFace: 0.1, pointFace: 0.15 },
   edge: { pointEdge: 0.1, edgeFace: 0.5, pointFace: 0.25 },
 } as const satisfies Record<"point" | "edge" | "face", { pointEdge: number; edgeFace: number; pointFace: number }>;
-/** 刷选（Blender 的 Select Circle）那个圆的半径，CSS px（照 800 px 高的视口，用的时候乘 unitPx）。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
+/** 刷选（Blender 的 Select Circle）那个圆的半径，手感像素。照 Blender 的默认 25（2026-12-11，Claude Opus 5.5；没在 user 的设备上调过）。 */
 export const CIRCLE_SELECT_PX = 25;
 /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */
 export const PLANE_NEAR_PX = 24;
 /** 1-D 轨迹与指针射线夹角小于这么多度 = 公垂点病态，该轨迹不参赛（2026-09-08 user「小屋子的侧面上画线的时候 z 轴对齐不见了」）。单位：度。 */
 export const RAY_PARALLEL_DEG = 10;
-/** 桌面帧的点按 / 拖动门槛（frameEps 里的 tap / drag；drag 按 vp.h / 800 缩放，tap 不缩）。 */
+/** 桌面帧的点按 / 拖动门槛（frameEps 里的 tap / drag）。 */
 export const FRAME_TAP = 4, FRAME_DRAG = 16;
 
 /** 硬表面对齐吸附的手感（上面这几样打成一包，形状 = src/systems/snap/align/solve.ts 的 SnapFeel）：调用吸附的一方递给吸附，吸附不 import 这张表（上岸表第 101 件，2026-11-29 Claude Opus 5.5）。 */
-export const SNAP_FEEL = { eps: EPS, snapPx: SNAP_PX, hitPx: HIT_PX, planeNearPx: PLANE_NEAR_PX, tapPx: FRAME_TAP, dragPx: FRAME_DRAG, refVpH: REF_VP_H, rayParallelDeg: RAY_PARALLEL_DEG } as const;
+export const SNAP_FEEL = { eps: EPS, snapPx: SNAP_PX, hitPx: HIT_PX, planeNearPx: PLANE_NEAR_PX, tapPx: FRAME_TAP, dragPx: FRAME_DRAG, rayParallelDeg: RAY_PARALLEL_DEG } as const;
 
 // ---------- VR 帧容差（度；原 xr-pointer-frame.ts，独立的角度常量，不从视场推——user 2026-09-08 调参纪律）----------
 export const EPS_VR_DEG: EpsSet = { point: 1.0, edge: 0.7, line: 0.5, combo: 1.2, hit: 1.0, snap: 0.8, planeNear: 2.0, tap: 0.4, drag: 1.2 };
@@ -67,17 +70,8 @@ export const TAP_RULES: Readonly<Record<string, TapRule>> = {   // 键 = 指针�
   pen: { windowMs: 500, quickMs: 350, slop: 6, followSlop: 20, reach: 24 },
   touch: { windowMs: 350, quickMs: 250, slop: 4, followSlop: 16, reach: 16 },
 };
-/**
- * 桌面帧：本帧 1 个度量单位（fovY 的 1/800）折成多少 CSS px = 视口高度 ÷ 800。光标坐标、distTo 都是 CSS px，
- * 所以新程序里按屏幕距离判断的常量（拾取、吸附、点按容差、倒角的边……）一律乘它再比（2026-11-30 user「新程序做，收到这条规则上」）。
- * VR 帧的单位是度、常量另一套（EPS_VR_DEG），不走这个换算；新程序接 VR 时由那一帧自己给。
- */
-export const unitPx = (vp: { readonly h: number }): number => vp.h / REF_VP_H;
-/** 一种指针的点按规矩折成本帧 CSS px（时间不动；不认识的指针按鼠标）。 */
-export function tapRulePx(device: string, vp: { readonly h: number }): TapRule {
-  const r = TAP_RULES[device] ?? TAP_RULES.mouse, k = unitPx(vp);
-  return { ...r, slop: r.slop * k, followSlop: r.followSlop * k, reach: r.reach * k };
-}
+/** 一种指针的点按规矩（手感像素；不认识的指针按鼠标）。 */
+export const tapRule = (device: string): TapRule => TAP_RULES[device] ?? TAP_RULES.mouse;
 /** 不认识的指针（VR 手柄等）：本帧自己的 tap 容差、不偏向；同一处 = 1.5 × tap。 */
 export const FRAME_TAP_RULE = { windowMs: 350, quickMs: 250, reachK: 1.5 } as const;
 

@@ -25,6 +25,7 @@
 // 笔重按那一刻笔尖闪一圈：硬件驱动层的事（user 12-11「重按的闪烁应该是设备驱动层的事情」）——接线里笔的驱动交回的特征带 hardAt（这支笔报压感）就当场报（openToolChannel 的 onHard），
 //   不问音系、不问工具，所以哪把工具里按重了都闪；attachInput 换成 client 坐标交 opts.onHardPress。圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
 // 没做的：虚拟鼠标（屏幕上的小控件，单键鼠标）、VR 手柄——来了都从 openToolChannel 的 feed 进来，device 用它们自己的词；VR 直接触碰要的抓住 / 抓拽 / 放开、球形 query（施工单第 7 刀）。
+import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { PressClassifier, type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
 import { confirmCancelOf, type ConfirmCancelInput } from "./confirm-cancel.ts";
@@ -207,11 +208,11 @@ export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
-export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
+export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { /** 页面 ↔ 屏：窗口多大到输入设备这一层为止，往里全是屏上的手感像素。 */ readonly screen: ScreenPlacement; readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
   /** 「键盘归哪一块」的那一点挪了（施工单第 22 刀）：where 不透明（网页上 = composedPath），在不在自己的地盘里由宿主认。 */
   readonly onKeyboardPlace?: (where: unknown) => void;
   /** 「在数长按」（笔重按之后停着；施工单第 24 刀）：画特效的那一方收，坐标 = client。 */
-  readonly onLongPress?: (e: LongPressCount) => void } = {}): InputAttachment {
+  readonly onLongPress?: (e: LongPressCount) => void }): InputAttachment {
   const watch = opts.watch, onScreen = opts.onScreen;
   const sampleOf = (p: ToolPointer): InputSample => ({
     x: p.x, y: p.y, t: p.at ?? performance.now(),
@@ -252,7 +253,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   const channel = openToolChannel<InputSample>({
     phonology: () => receiver.phonology(), sink: (e) => receiver.pointer(e),
     onHard: (at: { readonly x: number; readonly y: number }) => {
-      if (onHardPress) { const r = canvas.getBoundingClientRect(); onHardPress(r.left + at.x, r.top + at.y); }
+      if (onHardPress) { const r = canvas.getBoundingClientRect(), c = opts.screen.toCanvas(at.x, at.y); onHardPress(r.left + c.x, r.top + c.y); }
       penHard(at);   // 笔的长按从重按那一点起算（第 24 刀）；重按在分点和拖之前报，手势里重按落定的那一下这时手势还开着，不起算
     },
   });
@@ -279,7 +280,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   };
   const gate = opts.gate;
   const route = attachGestures(canvas, target, {
-    fingerDraws: () => false, devices: opts.devices,
+    screen: opts.screen, fingerDraws: () => false, devices: opts.devices,
     ...(onScreen ? { heldKeys: () => onScreen.held() } : {}),
     ...(opts.onLongPress ? { onLongPress: opts.onLongPress } : {}),   // 笔、手指长按 = 右键：不分工具（第 24 刀；笔要先重按，input-devices/long-press.ts）
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),

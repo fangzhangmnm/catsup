@@ -3,6 +3,7 @@
 // · when 三种条件各一条：工作台（mode）、选区的样子（selection）、这一层有没有画（layerHasImage）；写了几格 = 每一格都要满足；和 shownWhen 叠着。
 // · 守卫：pinned "fader" 只许数值的选项（pinnedProblems 拦表；类型上也拦着）；现在的几张表都干净。
 // · 交互内核：display.toolConfig 照 pinned 分成 quick / faders / bar 三串，more = 不在条上的全部；软选择开着时推子组露出软半径。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { TOOL_OPTIONS, optionEntries, pinnedProblems, shownIn, type OptionContext, type OptionDef } from "../src/controller/tool-options.ts";
 import { MODIFIER_FACES } from "../src/controller/modifier-options.ts";
@@ -90,7 +91,7 @@ function rig() {
   wb.view.set(ACTIVE_PATH, [PART], SCENE);
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const it = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort });
   return { wb, it, d, cam };
 }
 

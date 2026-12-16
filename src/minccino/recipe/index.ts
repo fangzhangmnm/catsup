@@ -72,7 +72,7 @@ export type PanelMode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;   // 7 = 自己发光的�
  *  panel = 面板的号，off / on = 反射单色屏的两色；gap = 像素之间的缝（一格的比例）；ring = 回字格；ghost = 残影衰减到 1/e 的秒数（0 = 没有）；
  *  shell = 塑料壳（null = 没有；固定屏 = 屏外面那一圈，没有壳外面涂黑；铺满 = 画板边缘往里一圈细边，画面整格、居中）。有壳时屏里四边压暗。 */
 export interface ScreenRecipe {
-  readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number; readonly aspect: number; readonly fit: boolean } | null;
+  readonly pixelate: number; readonly fixed: { readonly width: number; readonly height: number; readonly aspect: number; readonly fit: boolean; readonly cropped_from?: number } | null;
   /** 只定比例（像素轴的 ratio）：屏 = 放得下的最大的 aspect（宽 ÷ 高）矩形，pixelate 照常是一个画面像素几个 CSS 像素；null = 不是这一种。每帧照画布换成固定屏（render3 的 fixedNow）。 */
   readonly ratio: { readonly aspect: number } | null;
   /** CRT 显示器每一行画面送两遍（panel = 2 时才看）。 */

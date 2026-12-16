@@ -281,8 +281,8 @@ y = code(y, [
     "  | { geometry: \"placement\"; word; placement: { pool; id }; element: \"edges\" | \"smooth_edges\" | \"points\" | \"faces\" | \"look_lines\"; rows? }   // look_lines = 画风自己画在上面的线；不带坐标：照那份摆放现在的几何画；rows 不给 = 全部",
     "",
     "// ---- 画风答的（answer.ts）----",
-    "function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches): { answer(q: UxQuery): UxAnswer; key; auto_tier(pixel_css); blinks(word) }",
-    "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state?; pixel_css?; phase? }   // pixel_css = 这一帧一格多少个 CSS 像素",
+    "function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches): { answer(q: UxQuery): UxAnswer; key; auto_tier(feel_per_render_pixel); blinks(word) }",
+    "interface UxQuery  { word; primitive: \"line\" | \"point\" | \"face\" | \"solid\" | \"screen_line\"; part?; which?; state?; feel_per_render_pixel?; phase? }   // feel_per_render_pixel = 一个渲染像素有多少个手感像素",
     "interface LookFacts { background; glow_line: Color | null; palette: Color[] | null; selection; selection_in_color; shades; pixelated; screen_pixels; screen_short_side }   // facts.ts",
     "interface UxPreferences { selection: DeviceSelection | null }                      // 本机的选中色",
     "interface UxSwitches { reveals_occluded: readonly UxWord[]; tier_group(word); tiers: { gizmo; element } }                       // 视图的编辑辅助：哪些词的线被挡住的那一段也画（X 光）",
@@ -354,15 +354,15 @@ y = bullets(y, [
 y += 30
 
 # ---------- 6.8 ----------
-y = band(y, "6.8 两把尺子：CSS 像素和渲染像素", "user 2026-12-16 定；量的是两件事，各有一个主人，只在一处相除")
-y = table(PAD, y, [("尺子", 200), ("管什么", 420), ("量的是哪些", 520), ("唯一的主人", 372)], [
-    ["CSS 像素（窗口）", "手感：抓不抓得到。手指和鼠标在真的玻璃上，不在模拟的屏里。", "把手多大（固定的 CSS 像素）；拾取、吸附、点和拖的容差（× 窗口高度 ÷ 800）。换模拟屏幕、换画风都不动它们。细的在《交互的规则》四之二。", "手感表 src/controller/feel.ts"],
-    ["渲染像素（屏的一格）", "看不看得清：一样东西分到几格。", "一格多少个 CSS 像素。屏有几格是固定的，一格放多大跟着窗口变（屏撑着窗口放大）。", "渲染引擎每一帧量：pixelCss"],
-    ["相遇的地方", "把手的「自动」：旋转环的直径 ÷ 一格多大 = 占几格；不到 12 格 = 不像素化。", "所以同一块屏，窗口大了会换档：一格变粗，把手占的格数变少。", "画风的函数 src/look/ux/answer.ts"],
+y = band(y, "6.8 两个单位：手感像素和渲染像素", "user 2026-12-16：「窗口大小不得进入任何3d。屏的大小是唯一真相」；两个都只由屏定")
+y = table(PAD, y, [("单位", 200), ("管什么", 420), ("量的是哪些", 520), ("唯一的主人", 372)], [
+    ["手感像素（屏高的 1/800）", "手感：抓不抓得到。1602、VFD 这种特别矮的屏 = 从 16:9 的屏上裁下来的一条，照没裁之前的屏高算。", "把手多大；拾取、吸附、点和拖的容差。换模拟屏幕、换画风都不动它们。细的在《交互的规则》四之二。", "手感表 src/controller/feel.ts"],
+    ["渲染像素（屏的一格）", "看不看得清：一样东西分到几格。", "一格多少个手感像素 = 屏高 ÷ 行数，是屏自己的数。窗口只定一格放大成几个设备像素，永远整数倍。", "src/minccino/screen-layout.ts"],
+    ["相遇的地方", "把手的「自动」：旋转环的直径 ÷ 一格多大 = 占几格；不到 12 格 = 不像素化。", "一块屏只有一个答案，窗口多大都不换档。64 行的屏（LowRez 64、卡西欧）约 9 格。", "画风的函数 src/look/ux/answer.ts"],
 ]) + 14
 y = bullets(y, [
-    "· 要知道一样东西在屏上看不看得清 = 拿它的 CSS 像素大小除以一格多大；不从短边、总格数去猜（v0.23.238、239 猜过两次）。",
-    "· 不把把手、拾取改成照渲染像素量：小窗口里会小到按不准，大窗口里会占掉半个画面。",
+    "· 要知道一样东西在屏上看不看得清 = 拿它的手感像素大小除以一格多大；不从短边、总格数去猜（v0.23.238、239 猜过两次）。",
+    "· 窗口只定两件事：屏摆在画布的哪里、一格放大成几个设备像素（整数）。3D 不读窗口的尺寸；二维界面照旧用窗口（守卫 test/screen-viewport-guard.test.ts）。",
     "· 点线面贴着模型，没有自己的大小可除：它的「自动」看屏本身（少于 64 × 64 格 = 不像素化）。",
 ], STATUS["定了"])
 y += 26

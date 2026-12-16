@@ -1,6 +1,7 @@
 // test/paint-61-background.test.ts —— 绘制工单第 61 刀：画的背景（一个颜色、一个眼睛）；背景关着 = 合成好的图保留 alpha（显示把 alpha 不到一半的地方画成洞）。
 // created 2026-12-15 by Claude Fable 5.2。开发时用的测试（Node，画画内核自带的软件的显卡接口）；对照都从文档、画里读出来。
 //   洞在渲染引擎里是 shader 的一句（face-base.ts 的 faceHole），Node 里画不了，这里测到「交给显示的那张图的 alpha」为止。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -115,7 +116,7 @@ describe("绘制工单第 61 刀：画的背景", () => {
     wb.view.set(ACTIVE_PATH, [], SCENE);
     const cam = new OrbitCamera();
     const k = assembleInteraction({ doc: commandsThroughApi(d, api) as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-      keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
+      keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: documentPort });
     k.ui.act(MODE_ITEM + "paint");
     k.ui.act(HIERARCHY_WINDOW);
     k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });

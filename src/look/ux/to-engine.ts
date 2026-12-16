@@ -41,7 +41,7 @@ function screenPath(it: UxScreenPath, ctx: OverlayCtx, a: UxAnswer, key: string)
 export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLook, phase: "rest" | "flip" = "rest"): OverlayItem[] {
   const key = `${ctx.lookKey}|${ux.key}`, out: OverlayItem[] = [];
   const ask = (word: UxWord, primitive: UxPrimitive, part: UxLinePart | UxSolidPart | UxFacePart | undefined, tone: UxTone | undefined): UxAnswer =>
-    ux.answer({ word, primitive, pixel_css: ctx.pixelCss, phase, ...(part !== undefined ? { part } : {}), ...(tone?.which !== undefined ? { which: tone.which } : {}), ...(tone?.state !== undefined ? { state: tone.state } : {}) });
+    ux.answer({ word, primitive, feel_per_render_pixel: ctx.feelPerRenderPixel, phase, ...(part !== undefined ? { part } : {}), ...(tone?.which !== undefined ? { which: tone.which } : {}), ...(tone?.state !== undefined ? { state: tone.state } : {}) });
   for (const it of items) {
     switch (it.geometry) {
       case "lines": {
@@ -53,7 +53,7 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
       }
       case "points": {
         const a = ask(it.word, "point", undefined, it.tone);
-        if (a.shape === "pixel_square" || a.shape === "hollow_square") { out.push({ kind: "points", id: it.id, key: `${it.key}|${key}`, positions: it.positions, colors: null, color: a.color, sizePx: a.size_cells! * ctx.pixelCss, shape: a.shape === "hollow_square" ? "hollow" : "square", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPoints); break; }
+        if (a.shape === "pixel_square" || a.shape === "hollow_square") { out.push({ kind: "points", id: it.id, key: `${it.key}|${key}`, positions: it.positions, colors: null, color: a.color, sizePx: a.size_cells! * ctx.feelPerRenderPixel, shape: a.shape === "hollow_square" ? "hollow" : "square", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPoints); break; }
         if (a.shape === "ball") {   // 画风答的是小球：每个点一个，大小照那一点处一个 CSS 像素多长换成世界长度
           for (let i = 0; 3 * i < it.positions.length; i++) {
             const at = { x: it.positions[3 * i]!, y: it.positions[3 * i + 1]!, z: it.positions[3 * i + 2]! };
@@ -79,7 +79,7 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
       case "solid": {
         const a = ask(it.word, "solid", it.part, it.tone);
         if (a.shape === "pixel_square") {   // 数着画面的像素画的方块 = 一个方的点，正对屏幕
-          out.push({ kind: "points", id: it.id, key: `${it.at.x},${it.at.y},${it.at.z}|${key}`, positions: [it.at.x, it.at.y, it.at.z], colors: null, color: a.color, sizePx: a.size_cells! * ctx.pixelCss, shape: "square", pull: null, depth: depth(a), ...common(a) } as OverlayPoints);
+          out.push({ kind: "points", id: it.id, key: `${it.at.x},${it.at.y},${it.at.z}|${key}`, positions: [it.at.x, it.at.y, it.at.z], colors: null, color: a.color, sizePx: a.size_cells! * ctx.feelPerRenderPixel, shape: "square", pull: null, depth: depth(a), ...common(a) } as OverlayPoints);
           break;
         }
         if (a.shape !== "cone" && a.shape !== "box" && a.shape !== "half_sphere" && a.shape !== "plane") throw new Error(`实心的零件「${it.part}」答的形状 ${a.shape} 渲染引擎不会画`);
@@ -90,7 +90,7 @@ export function translateUx(items: readonly UxItem[], ctx: OverlayCtx, ux: UxLoo
       case "placement": {   // 指着一份摆放的：不带坐标，引擎照那份摆放现在的几何画
         if (it.element === "points") {
           const a = ask(it.word, "point", undefined, it.tone);
-          if (a.shape === "pixel_square" || a.shape === "hollow_square") { out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_cells! * ctx.pixelCss, shape: a.shape === "hollow_square" ? "hollow" : "square", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints); break; }
+          if (a.shape === "pixel_square" || a.shape === "hollow_square") { out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_cells! * ctx.feelPerRenderPixel, shape: a.shape === "hollow_square" ? "hollow" : "square", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints); break; }
           if (a.shape !== "disc") throw new Error(`一份摆放上的点「${it.word}」答的形状 ${a.shape} 渲染引擎不会画`);
           out.push({ kind: "placement_points", id: it.id, placement: it.placement, ...(it.rows ? { rows: it.rows } : {}), color: a.color, sizePx: a.size_px!, shape: "round", pull: a.nudge ?? null, depth: depth(a), ...common(a) } as OverlayPlacementPoints);
           break;

@@ -5,6 +5,7 @@
 // edited 2026-11-29 by Claude Opus 5.5（上岸表第 102 件）：标记加「点」（PointSlot），点长什么样每帧问画风（FrameInput.pointLook → PointLook）；引擎里不写点的任何数。
 // edited 2026-11-29 by Claude Opus 5.5（上岸表第 110 件；user 11-29「以后显示相关的都尽量归画风」「只有selected才用编辑标记」「画风能识别在编辑的那一层（不包括它的孩子）」）：
 //   一帧的输入多「正在编辑的那一层」（FrameInput.editing）：那一层的全部点、软边淡线由画风画（pointLook.point / softEdgeLook），不再走标记；标记里的点只剩选中的。
+import type { ScreenOnPage } from "../screen-layout.ts";
 import type { ProviderCaps, Measurement } from "./cost.ts";
 import type { BudgetReport } from "../budget.ts";
 import type { Vec3 } from "./geometry.ts";
@@ -25,7 +26,6 @@ import type { OverlayCtx, OverlayItem } from "../overlay/index.ts";
  */
 export interface FrameInput {
   readonly camera: CameraSource;
-  readonly viewport: ViewportSize;
   /** XR 会话里透视近平面（米）；不给 = 0.05。 */
   readonly near?: number;
   /** 地面网格：跟哪个坐标架、格距（米）；不给 = 世界帧、1 m。 */
@@ -79,7 +79,7 @@ export interface RenderProvider extends HeldSource {
   render(input: FrameInput): void;
   resize(vp: ViewportSize, dpr: number): void;
   /** 离屏截图（缩略图）：照现在的画风拍，RGBA、行序自上而下。viewport = CSS 尺寸（同 resize）；dpr = 几个像素算一个 CSS 像素（缺省 1）：交回 (w × dpr) × (h × dpr) 个像素，线宽、像素块照它算。 */
-  captureRgba(input: FrameInput, dpr?: number): Uint8Array;
+  captureRgba(input: FrameInput, size: ViewportSize, dpr?: number): Uint8Array;
   setLoop(cb: ((timeMs: number, frame?: unknown) => void) | null): void;
   // ---- 内容（引擎开账、每帧取；null = 不画内容）----
   setSource(src: SceneSource | null): void;
@@ -103,8 +103,10 @@ export interface RenderProvider extends HeldSource {
   lookGaps(): readonly string[];
   /** 画完一帧之后还要接着画多少秒画面才停下来（屏幕轴的残影淡完；没有 = 0）。引擎不自己循环：画面变过之后，叫的人照这个数接着叫 render。 */
   settleSeconds(): number;
-  /** 现在的画风、现在的画布里，一个画面像素多少个 CSS 像素（和 OverlayCtx.pixelCss 同一个数；没有一帧在画的时候也问得到）。 */
-  pixelCss(): number;
+  /** 屏在页面上的矩形和它的视口（手感像素）。3D 的视口只从这里拿（src/minccino/screen-layout.ts）。 */
+  screenOnPage(): ScreenOnPage;
+  /** 一个渲染像素有多少个手感像素（和 OverlayCtx.feelPerRenderPixel 同一个数；没有一帧在画的时候也问得到）。 */
+  feelPerRenderPixel(): number;
   // ---- XR（会话钩子 + 手上的东西）----
   readonly xr: XRFacade;
   setXRQuality(q: { foveation?: number; framebufferScale?: number }): void;

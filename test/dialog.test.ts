@@ -1,6 +1,7 @@
 // 绘制工单第 20 刀：弹窗——一条即时命令跑之前先填参数。created 2026-12-12 by Claude Fable 5.2。
 // 验收（工单第四节）：打开 → 改一格 → 取消 = 文档回到打开之前、历史里不多一步；打开 → 改 → 确定 = 一步、撤销一次回去；弹窗开着时按在视口上不起手。
 // 台子照 test/kernel-cancel-and-keys.test.ts：交互内核从输入的口喂；测试用的那一项挂在 J 上（键叫出项的那条路，和右键里的项进同一个入口 actions.item）。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -52,7 +53,7 @@ function rig() {
   wb.view.set(ACTIVE_PATH, [PART], SCENE);   // 站在方块那一层
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const it: Interaction = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: (ctx, at, action) => (action === "mesh.connect" ? [RAISE.item] : FREEFORM.keyItems(ctx, at, action)), snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
+    keyItems: (ctx, at, action) => (action === "mesh.connect" ? [RAISE.item] : FREEFORM.keyItems(ctx, at, action)), snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort });
   const ch = openToolChannel<InputSample>({ phonology: () => it.input.phonology(), sink: (e) => it.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };

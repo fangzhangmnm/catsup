@@ -3,6 +3,7 @@
 // · 颜色的选项：值只收写全的 "#rrggbb"，存成小写；别的不收。
 // · 取色面板的模块（纯的）：点了色块 = 指着那一格、开窗；指着的那一格不在了 = 改指工具仪表盘里第一格颜色，指针留着；都没有 = 没有可以指的；只读的格不指。
 // · 交互内核：set(COLOR_PANEL_GROUP, …) 开窗、act(COLOR_WINDOW) 开关；开没开进视图的 float_window（scope = window.color）；人挪了窗进 display.places。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { coerceOption, type OptionDef } from "../src/controller/tool-options.ts";
 import { openColorPanel } from "../src/user-space/interaction/color-panel.ts";
@@ -103,7 +104,7 @@ function rig() {
   wb.view.set(ACTIVE_PATH, [PART], SCENE);
   const cam = new OrbitCamera();
   const it = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort });
   return { wb, it };
 }
 

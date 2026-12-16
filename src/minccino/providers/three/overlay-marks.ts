@@ -72,9 +72,9 @@ export class OverlayMarksDrawer {
   /** 探针：画着的点 / 三角的 id 和键。 */
   keys(): { id: string; key: string }[] { const out: { id: string; key: string }[] = []; for (const [id, e] of [...this.points, ...this.tris]) if (e.obj.visible) out.push({ id, key: e.key }); return out; }
 
-  /** @param mainScale 主分辨率的点画进小图时的缩小倍数（小图一格 = 几个设备像素；不下采样 = 1）
+  /** @param mainPx 一个手感像素 = 主分辨率的几格；nativePx = 几个设备像素
    *  @param srgbOut 主分辨率画进小图（风格那条路）：标记 / 三角的颜色按 sRGB 原值写（点的 shader 本来就直接出 sRGB） */
-  sync(items: readonly (OverlayPoints | OverlayMarker | OverlayTris)[], dpr: number, mainScale = 1, srgbOut = false): void {
+  sync(items: readonly (OverlayPoints | OverlayMarker | OverlayTris)[], mainPx: number, nativePx: number, srgbOut = false): void {
     const seenPts = new Set<string>(), seenM = new Set<string>(), seenT = new Set<string>();
     for (const it of items) {
       if (it.kind === "points") {
@@ -97,7 +97,7 @@ export class OverlayMarksDrawer {
         }
         e.obj.renderOrder = Math.max(it.layer ?? 0, LINE_ORDER);   // 不和深度缓冲比 = 画在面之后
         e.pass = auxPassOf(it); e.obj.layers.set(this.layers[e.pass]);
-        e.obj.material.uniforms.uSize.value = Math.max(1, it.sizePx * dpr / (e.pass === "native" ? 1 : mainScale));   // 主分辨率的点在小图里按小图像素
+        e.obj.material.uniforms.uSize.value = Math.max(1, it.sizePx * (e.pass === "native" ? nativePx : mainPx));   // 主分辨率的点在小图里按小图像素
         e.obj.visible = true;
       } else if (it.kind === "marker") {
         seenM.add(it.id);

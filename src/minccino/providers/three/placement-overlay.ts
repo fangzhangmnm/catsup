@@ -193,13 +193,13 @@ export class PlacementOverlayDrawer {
   }
 
   /** @param styled 主分辨率画进小图（风格那条路）：颜色按小图的约定写
-   *  @param mainScale 主分辨率的一格 = 几个画布像素（不走小图 = 1）；dpr = 设备像素比 */
-  sync(items: readonly OverlayOfPlacement[], styled: boolean, mainScale: number, dpr: number): void {
+   *  @param mainPx 一个手感像素 = 主分辨率的几格；nativePx = 几个设备像素 */
+  sync(items: readonly OverlayOfPlacement[], styled: boolean, mainPx: number, nativePx: number): void {
     const seen = new Set<string>();
     for (const it of items) {
       const on = this.host.placement(it.placement);
       if (!on) continue;
-      if (it.kind === "placement_faces" ? this.syncFaces(it, on) : it.kind === "placement_points" ? this.syncPoints(it, on, mainScale, dpr) : it.edges === "content" ? this.syncLineCover(it, on, styled) : this.syncEdges(it, on, items, styled)) seen.add(it.id);
+      if (it.kind === "placement_faces" ? this.syncFaces(it, on) : it.kind === "placement_points" ? this.syncPoints(it, on, mainPx, nativePx) : it.edges === "content" ? this.syncLineCover(it, on, styled) : this.syncEdges(it, on, items, styled)) seen.add(it.id);
     }
     for (const id of [...this.named.keys()]) if (!seen.has(id)) this.named.delete(id);
     for (const [id, e] of [...this.objs]) if (!seen.has(id)) { this.drop(e); this.objs.delete(id); }
@@ -308,13 +308,13 @@ export class PlacementOverlayDrawer {
     return true;
   }
 
-  private syncPoints(it: OverlayPlacementPoints, on: PlacementOnGpu, mainScale: number, dpr: number): boolean {
+  private syncPoints(it: OverlayPlacementPoints, on: PlacementOnGpu, mainPx: number, nativePx: number): boolean {
     const P = on.points;
     if (!P) return false;
     const e = this.entry(it, "points", on, () => new THREE.Points(P.geo, undefined));
     const mk = `${it.sizePx}|${it.shape}|${it.pull}|${it.color}|${it.depth}|${it.alpha ?? 1}|${e.pass}`;
     let mat = this.ptMats.get(mk); if (!mat) { mat = pointMaterial(it); this.ptMats.set(mk, mat); }
-    mat.uniforms.uSize.value = Math.max(1, it.sizePx * dpr / (e.pass === "native" ? 1 : mainScale));   // 主分辨率的点在小图里按小图像素（和自带坐标的点一样）
+    mat.uniforms.uSize.value = Math.max(1, it.sizePx * (e.pass === "native" ? nativePx : mainPx));   // 主分辨率的点在小图里按小图像素（和自带坐标的点一样）
     const key = it.rows ? [...new Set(Array.from(it.rows))].sort((a, b) => a - b).join(",") : "*";
     if (e.src !== P.geo || e.key !== key) {
       this.dropOwn(e);

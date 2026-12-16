@@ -53,7 +53,6 @@ import { clickCalls } from "../../systems/select/index.ts";
 import { freeformGizmo } from "./handle-gizmo.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { splitTypedRepeat } from "../../user-space/tools/typed-repeat.ts";
-import { unitPx } from "../../controller/feel.ts";
 
 /** 起手后要先往外挪这么多才开始倒（Blender MVAL_PIXEL_MARGIN = 5 px）。单位 = fovY 的 1/800（家里的桌面度量，feel.ts unitPx；2026-11-30 收到这条规矩上）。 */
 const MARGIN = 5;
@@ -94,15 +93,15 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
   const scale = len3(d) > 1e-12 ? len3(applyM(lin, d)) / len3(d) : 1;
 
   /** 从 at 拖到 s：离中心（屏幕）远了多少 CSS px，先减边（MARGIN 个度量单位折成 px；照 Blender edbm_bevel_mouse_set_value：(离中心 − 5 px − 起手离中心) × 每像素多少）；连同中心那里每像素多少米、本帧 1 单位多少 px。 */
-  const outward = (s: PointerSample): { px: number; wpp: number; u: number } => {
-    const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center), u = unitPx(s.vp);
-    if (!cs || !wpp) return { px: 0, wpp: 0, u };
+  const outward = (s: PointerSample): { px: number; wpp: number } => {
+    const cs = s.pf.project?.(center, s.vp), wpp = worldPerPx(s.pf, s.vp, center);
+    if (!cs || !wpp) return { px: 0, wpp: 0 };
     const ax = ctx.grip?.axis;
     if (ax) {   // 抓着往外分的箭头（2026-12-03）：沿那一根箭头在屏幕上的方向拖了多少 = 宽，不量离中心多远
       const q = s.pf.project?.(add3(center, scale3(ax, wpp * 40)), s.vp), dx = q ? q.x - cs.x : 0, dy = q ? q.y - cs.y : 0, L = hypot(dx, dy);
-      if (L >= 1) return { px: ((s.x - at.x) * dx + (s.y - at.y) * dy) / L, wpp, u };
+      if (L >= 1) return { px: ((s.x - at.x) * dx + (s.y - at.y) * dy) / L, wpp };
     }
-    return { px: hypot(s.x - cs.x, s.y - cs.y) - MARGIN * u - hypot(at.x - cs.x, at.y - cs.y), wpp, u };
+    return { px: hypot(s.x - cs.x, s.y - cs.y) - MARGIN - hypot(at.x - cs.x, at.y - cs.y), wpp };
   };
   /** Shift 微调（照 Blender 的 Fake shift-transform）：按下 Shift 那一刻的值，之后离它的变化 × 0.1；松开 = null。 */
   let shiftAt: number | null = null, cur = 0;
@@ -131,7 +130,7 @@ export function startBevel(ctx: ToolCtx, at: PointerSample, kind: BevelKind, wit
     let v: number;
     if (typed !== null) v = typed;
     else {
-      const o = outward(s), raw = pctMode ? (o.px / o.u * PCT_PER_INCH) / UNITS_PER_INCH : o.px * o.wpp;
+      const o = outward(s), raw = pctMode ? (o.px * PCT_PER_INCH) / UNITS_PER_INCH : o.px * o.wpp;
       if (s.mods.shift) { if (shiftAt === null) shiftAt = cur; } else shiftAt = null;
       v = shiftAt !== null ? (raw - shiftAt) * 0.1 + shiftAt : raw;
     }

@@ -46,7 +46,7 @@ export const RANK = { endpoint: 90, origin: 80, poolOrigin: 80, guidePoint: 75, 
  * （数值住 src/controller/feel.ts 的 SNAP_FEEL，一个不改）。VR 帧自带 eps（PointerFrame.eps），桌面的这几样它不用。
  *
  * ε 语义（user 2026-09-06「吸附的语义还是屏幕大小…height+aspect 这个老 gl convention」）：
- * 所有 ε 按 **refVpH（800）px 高的视口**标定，实际使用按 `vp.h / refVpH` 等比缩放——等价于「fovY 的角度分数」
+ * 所有 ε 的单位 = 手感像素（正常的屏高的 1/800，视口就是这个单位；src/minccino/screen-layout.ts），不乘比例——等价于「fovY 的角度分数」
  * （透视：ε_px = θ/fovY·vp.h；正交拿 halfH 当"角度"换算，同一个式子）。屏幕越大圈越大，high-DPI 无关，宽屏/竖屏只看高度。
  */
 export interface SnapFeel {
@@ -58,25 +58,22 @@ export interface SnapFeel {
   readonly hitPx: number;
   /** 第二点平面「近擦」容差：光标离含锚点膜的剪影这么近 = 仍算在那张膜上（滑出底边不翻面）。 */
   readonly planeNearPx: number;
-  /** 点按 / 拖动门槛（tap 不缩放，drag 按 vp.h / refVpH 缩放）。 */
+  /** 点按 / 拖动门槛。 */
   readonly tapPx: number;
   readonly dragPx: number;
-  /** 桌面 ε 标定用的视口高度（px）。 */
-  readonly refVpH: number;
   /** 1-D 轨迹与指针射线夹角小于这么多度 = 公垂点病态（射线每动 1° 点飞 1/sin），该轨迹不参赛。单位：度。
    *  2026-09-08 user「小屋子的侧面上画线的时候 z 轴对齐不见了」：朝北看时 Y 轴线与 Z 轴线在视线里重合、并列取 Y、点飞到 18 m 外。 */
   readonly rayParallelDeg: number;
 }
-const epsScale = (vp: Viewport, feel: SnapFeel): number => vp.h / feel.refVpH;
 /**
  * 本帧的容差集（A17）：帧自带 eps → 用它（VR：度常量，独立）；否则桌面 = feel.eps × (tolPx / feel.snapPx)，单位 = fovY 的 1/800
- * （tolPx = snapPx·vp.h/800 即等比 epsScale——数值与旧「scale = tolPx/8」路径逐字相同）。planeNear/hit/tap/drag 同理。
+ * 。
  */
 export function frameEps(pf: PointerFrame, vp: Viewport, tolPx: number, feel: SnapFeel): EpsSet {
   const own = pf.eps?.(vp);
   if (own) return own;
   const k = tolPx / feel.snapPx, E = feel.eps;
-  return { point: E.point * k, edge: E.edge * k, line: E.line * k, combo: E.combo * k, hit: feel.hitPx * k, snap: feel.snapPx * k, planeNear: feel.planeNearPx * epsScale(vp, feel), tap: feel.tapPx, drag: feel.dragPx * epsScale(vp, feel) };
+  return { point: E.point * k, edge: E.edge * k, line: E.line * k, combo: E.combo * k, hit: feel.hitPx * k, snap: feel.snapPx * k, planeNear: feel.planeNearPx, tap: feel.tapPx, drag: feel.dragPx };
 }
 const GAP_WORLD = 1e-5;
 

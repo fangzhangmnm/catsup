@@ -3,6 +3,7 @@
 //   取消 = ① 旁边的小窗不接 → ② 弹出的东西开着 = 关它 → ③ 没有手势、马后炮亮着 = 收起马后炮（这一刀加的）→ ⑤ 键表（退一层）→ ⑥ 底座。
 //   右键弹出的那一页开着、键表认出了动作 = 先关页、再照做（user 12-11：「这个快捷键是菜单上一个实体按钮，然后用户按了它。所以应该就是右键菜单关掉」）。
 // 交互内核从输入的口喂（和总接线一样装：assembleInteraction + 自由建模），不碰底座。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -46,7 +47,7 @@ function rig() {
   wb.view.set(ACTIVE_PATH, [PART], SCENE);   // 站在方块那一层
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const it: Interaction = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort });
   const ch = openToolChannel<InputSample>({ phonology: () => it.input.phonology(), sink: (e) => it.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };

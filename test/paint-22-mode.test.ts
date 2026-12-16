@@ -1,5 +1,6 @@
 // test/paint-22-mode.test.ts —— 绘制工单第 22 刀：模式、paint target、物件设置窗口「绘制」那一页。
 // created 2026-12-12 by Claude Opus 5.5。对照都是从文档、工作台里读出来的（不抄期望的整份值）。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "../src/document-model/document/index.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
@@ -40,7 +41,7 @@ function rig(boxProps: { readonly [k: string]: { readonly [k: string]: Json } } 
   wb.view.set(ACTIVE_PATH, [PART], SCENE);
   const cam = new OrbitCamera();
   const it = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: documentPort });
   return { d, wb, it };
 }
 /** 换 paint target = 大纲窗图层页点那一张画的行（第 33 刀起；顶栏那一格拿掉了）。 */

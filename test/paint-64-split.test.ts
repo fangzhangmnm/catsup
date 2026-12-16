@@ -1,5 +1,6 @@
 // test/paint-64-split.test.ts —— 绘制工单第 64 刀：把一个图层按颜色拆成几个（paint.split_layer_by_color、读法 paintLayerColors）和图层行「…」里的弹窗。
 // created 2026-12-15 by Claude Opus 5.5。对照都是算出来的：拆出来的几层叠回去和拆之前逐字节比；每个 texel 归哪一种拿笨办法（逐个比距离）重算。
+import { PLAIN_SCREEN } from "./plain-screen.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -103,7 +104,7 @@ describe("绘制工单第 64 刀：按颜色拆图层", () => {
     const port: DocumentPort = { state: () => ({ name: "t.catsup", home: "none", library: "off", pushed: null, dirty: false, blank: false, note: null, lock: "none", lockFlash: 0, carried: false, revertable: false, crypt: "off", versions: false }), cursor: () => ({ take: () => false, close() {} }), act() {}, carried: () => [], carriedToggle() {} };
     const colorNaming = { sets: [{ id: "a", label: "甲" }, { id: "b", label: "乙" }], initial: "a", name: (set: string, color: string) => (set === "a" ? (color === "#0000ff" ? "蓝" : "红") : color) };
     const k = assembleInteraction({ doc: commandsThroughApi(s.d, s.api) as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-      keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, document: port, colorNaming });
+      keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: port, colorNaming });
     k.ui.act(MODE_ITEM + "paint"); k.ui.act(HIERARCHY_WINDOW); k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
     const open = (layer: number): void => { const row = k.ui.display.lists[PAINT_LAYERS_LIST]!.rows.find((r) => r.id.startsWith(`l:${layer}:`))!; k.ui.list(PAINT_LAYERS_LIST, { kind: "menu", row: row.id, item: row.menu!.find((m) => m.label.startsWith("按颜色拆开"))!.id }); };
     const chips = () => k.ui.display.dialog!.sections.flatMap((x) => x.fields).filter((f) => f.def.kind === "palette"), swatches = () => readPalette(chips()[0].value)!, step = s.d.topHistoryStep();

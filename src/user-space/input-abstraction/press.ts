@@ -18,7 +18,7 @@
 //   · 按住之后再来的重按（轻按是悬停的那一下、已经按下了、特征里又报了 hardAt）= 发「重按」，位置 = hardAt。
 //     这里只报，算不算落定归底座（是最后一步才落定，2026-12-02 user「数位笔模式时，抬起commit，重按也可以是commit，如果是最后一步的话」）。
 // 纯状态机：不认识 DOM、工具、底座；样本形状由调用方定（只要有下面 DeviceSample 那几栏），原样带出去，只改 x / y 和加 clicks / motion。
-import { LIFT_GRACE_MS, tapRulePx } from "../../controller/feel.ts";
+import { LIFT_GRACE_MS, tapRule } from "../../controller/feel.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import type { Device, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 import type { Phonology } from "./phonology.ts";
@@ -96,7 +96,7 @@ export class PressClassifier<S extends DeviceSample> {
     this.finish(g.at, emit);
   }
   private press(at: S, emit: Emit<S>): void {
-    const c = this.c!, rule = tapRulePx(at.device, at.vp), lt = this.lastTap;
+    const c = this.c!, rule = tapRule(at.device), lt = this.lastTap;
     c.clicks = lt && lt.device === at.device && at.t - lt.t <= rule.windowMs && hypot(at.x - lt.x, at.y - lt.y) <= rule.reach ? lt.clicks + 1 : 1;
     c.down = at;
     emit("press", at, c.clicks, null);
@@ -119,7 +119,7 @@ export class PressClassifier<S extends DeviceSample> {
   private dragTo(c: Contact<S>, s: S, emit: Emit<S>): void {
     const d = c.down!;
     if (!c.dragging) {
-      if (hypot(s.x - d.x, s.y - d.y) <= tapRulePx(s.device, s.vp).slop) return;   // 还在容差里：不发东西
+      if (hypot(s.x - d.x, s.y - d.y) <= tapRule(s.device).slop) return;   // 还在容差里：不发东西
       c.dragging = true;
       emit("dragStart", d, c.clicks, "drag");
     }

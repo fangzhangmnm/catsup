@@ -29,6 +29,9 @@ export const DEFAULT_HALF_H = 4;
 export const HALF_H_MIN = 1e-3;
 export const HALF_H_MAX = 1e5;
 
+/** 屏露出正常屏高的几成（裁下来的一条 < 1；src/minccino/screen-layout.ts）。 */
+const shown = (vp: Viewport): number => vp.h / (vp.full ?? vp.h);
+
 export class OrbitCamera implements PointerFrame {
   target: Pt3 = { x: 0, y: 0, z: 0 };
   yaw = -Math.PI / 4;          // 绕 z
@@ -69,7 +72,7 @@ export class OrbitCamera implements PointerFrame {
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + dyPx * 0.008));
   }
   pan(dxPx: number, dyPx: number, vp: Viewport): void {
-    const perPx = (2 * this.halfH) / vp.h;
+    const perPx = (2 * this.halfH) / (vp.full ?? vp.h);
     this.target = add3(this.target, add3(scale3(this.right(), -dxPx * perPx), scale3(this.up(), dyPx * perPx)));
   }
   zoomBy(f: number): void {
@@ -80,7 +83,7 @@ export class OrbitCamera implements PointerFrame {
   /** 朝光标缩放：target 深度平面上光标下的世界点保持钉在光标下（两制同式）。 */
   zoomAt(f: number, sx: number, sy: number, vp: Viewport): void {
     const wx = ((sx / vp.w) * 2 - 1) * this.halfW(vp);
-    const wy = (1 - (sy / vp.h) * 2) * this.halfH;
+    const wy = (1 - (sy / vp.h) * 2) * this.halfH * shown(vp);
     const P = add3(add3(this.target, scale3(this.right(), wx)), scale3(this.up(), wy));
     const before = this.halfH;
     this.zoomBy(f);
@@ -88,7 +91,7 @@ export class OrbitCamera implements PointerFrame {
     this.target = add3(P, scale3(sub3(this.target, P), k));
   }
 
-  halfW(vp: Viewport): number { return (this.halfH * vp.w) / vp.h; }
+  halfW(vp: Viewport): number { return (this.halfH * vp.w) / (vp.full ?? vp.h); }
 
   /** 世界 → 屏幕 px（桌面专属：框选与本类度量的内部算术；**不在 PointerFrame 契约里**——A17 后求解器只认度量）。透视：眼前 near 之内的点按 near 深度投影（有限值，不 NaN）。 */
   /** PointerFrame.project：屏幕索引用（= angularPx）。 */
@@ -97,14 +100,14 @@ export class OrbitCamera implements PointerFrame {
     if (this.projection === "persp") {
       const rel = sub3(p, this.eye());
       const z = Math.max(dot3(rel, this.forward()), this.nearClamp());
-      const t = tan(this.fovY / 2);
+      const t = tan(this.fovY / 2) * shown(vp);
       const sx = dot3(rel, this.right()) / (z * t * (vp.w / vp.h));
       const sy = dot3(rel, this.up()) / (z * t);
       return { x: (sx * 0.5 + 0.5) * vp.w, y: (0.5 - sy * 0.5) * vp.h };
     }
     const rel = sub3(p, this.target);
     const sx = dot3(rel, this.right()) / this.halfW(vp);
-    const sy = dot3(rel, this.up()) / this.halfH;
+    const sy = dot3(rel, this.up()) / (this.halfH * shown(vp));
     return { x: (sx * 0.5 + 0.5) * vp.w, y: (0.5 - sy * 0.5) * vp.h };
   }
 
@@ -184,14 +187,14 @@ export class OrbitCamera implements PointerFrame {
   /** 屏幕 px → 世界拾取射线（PointerFrame.ray；正交：方向恒为 forward；透视：过眼点的发散射线）。 */
   ray(x: number, y: number, vp: Viewport): Ray {
     if (this.projection === "persp") {
-      const t = tan(this.fovY / 2);
+      const t = tan(this.fovY / 2) * shown(vp);
       const nx = ((x / vp.w) * 2 - 1) * t * (vp.w / vp.h);
       const ny = (1 - (y / vp.h) * 2) * t;
       const dir = normalize3(add3(add3(this.forward(), scale3(this.right(), nx)), scale3(this.up(), ny)));
       return { origin: this.eye(), dir };
     }
     const wx = ((x / vp.w) * 2 - 1) * this.halfW(vp);
-    const wy = (1 - (y / vp.h) * 2) * this.halfH;
+    const wy = (1 - (y / vp.h) * 2) * this.halfH * shown(vp);
     const origin = add3(add3(this.eye(), scale3(this.right(), wx)), scale3(this.up(), wy));
     return { origin, dir: this.forward() };
   }
@@ -230,7 +233,7 @@ export class OrbitCamera implements PointerFrame {
     let need = 0;
     for (const p of pts) {
       const rel = sub3(p, this.target);
-      need = Math.max(need, Math.max(Math.abs(dot3(rel, u)), Math.abs(dot3(rel, r)) / aspect) * margin + t * dot3(rel, toEye));
+      need = Math.max(need, Math.max(Math.abs(dot3(rel, u)), Math.abs(dot3(rel, r)) / aspect) / shown(vp) * margin + t * dot3(rel, toEye));
     }
     this.halfH = Math.max(HALF_H_MIN, Math.min(HALF_H_MAX, need));
   }

@@ -21,7 +21,7 @@
 // 不做的（工单第 3 刀）：逐条轴展开来改、降档的口。窗开没开、开着哪一页只在这里记着（不进视图、不进文件）。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Workbench } from "../workbench/index.ts";
-import { ELEMENT_TIER, GIZMO_TIER, GRID_COPLANAR, LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY, type EditAidTier, type GridCoplanar } from "../workbench/keys.ts";
+import { EDITOR_CAMERA, ELEMENT_TIER, GIZMO_TIER, GRID_COPLANAR, LOOK, LOOK_PRESETS, PIXEL_PRESETS, QUANT_CURVE, SCREEN_FILL, SHOW_OVERLAYS, XRAY, type EditAidTier, type GridCoplanar } from "../workbench/keys.ts";
 import { DISPLAY_GROUP, SELECTION_COLOR, SELECTION_COLOR_DEF } from "../workbench/config-groups.ts";
 import { LOOK_TREE, lookLeaves, type LookEntry } from "../../look/tree.ts";
 import { ENGINE_PLAIN_LOOK, type LookShading } from "../../look/render-engine.ts";
@@ -30,7 +30,7 @@ import { ENVIRONMENTS, ENVIRONMENT_CATEGORIES, environmentFill, environmentName,
 import { RENDER_STRATEGIES, renderStrategyName } from "../../look/render-strategies.ts";
 import { THEMES, themeName, themeOf } from "../../look/themes.ts";
 import type { StoredPixel } from "../../look/stored.ts";
-import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, type FilledLook, type StoredLook } from "../../look/stored.ts";
+import { minimizeLook, LINE_ART_BEFORE_2_14, DEVICE_BLOCKS, deviceFill, resolveLook, fillTemplate, followDevice, followTemplate, lookGaps, lookTemplate, overriddenBlocks, overriddenSlots, recommendedFovY, type FilledLook, type StoredLook } from "../../look/stored.ts";
 import { DEVICES, DEVICE_CATEGORIES, NO_DEVICE, deviceName } from "../../look/devices.ts";
 import { PANEL_PALETTES } from "../../look/palettes.ts";
 import { BLOCK_FIELDS, DITHER_CHOICES, OTHER_CHOICE, blockChoiceOf, describeBlock, describePixel, sameValue } from "../../look/choices.ts";
@@ -165,6 +165,12 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   const look = (): StoredLook => wb.view.get(LOOK, scene);
   /** 写画风只经这里：画风模板、环境预设填的几格只留改了的参数（屏幕和画风工单第 50 件）。 */
   const setLook = (v: StoredLook): void => wb.view.set(LOOK, minimizeLook(v), scene);
+  /** 换画风、换屏幕（或者重新跟它）：相机换成它推荐的视场角。视场角的主人是相机，平常改画风里的某一格不碰它（user 2026-12-16）。 */
+  const switchLook = (v: StoredLook): void => {
+    setLook(v);
+    const cam = wb.view.get(EDITOR_CAMERA, scene), fov_y = recommendedFovY(look());
+    if (cam.fov_y !== fov_y) wb.view.set(EDITOR_CAMERA, { ...cam, fov_y }, scene);
+  };
   /** 填上画风模板之后的那一份（读用；写照旧写 look()）。 */
   const filled = (): FilledLook => fillTemplate(look()).filled;
   const presets = (): readonly LookPreset[] => wb.view.get(LOOK_PRESETS);
@@ -172,7 +178,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
   const walk = (es: readonly LookEntry[]): void => { for (const e of es) if (e.kind === "leaf") leaves.set(e.id, e); else walk(e.children); };
   walk(LOOK_TREE);
 
-  const useLook = (l: StoredLook, name: string): void => { setLook(l); say(`画风：${name}`); };
+  const useLook = (l: StoredLook, name: string): void => { switchLook(l); say(`画风：${name}`); };
   const freeName = (): string => { const taken = new Set(presets().map((p) => p.name)); let n = 1; while (taken.has(`${DEFAULT_NAME} ${n}`)) n++; return `${DEFAULT_NAME} ${n}`; };
 
   function savePreset(): void {
@@ -488,16 +494,16 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
     act(id) {
       if (id === VIEW_XRAY) { setXray(!wb.view.get(XRAY, scene)); return true; }
       if (id === VIEW_SETTINGS_WINDOW) { open = !open; return true; }
-      if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) { setLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); } return true; }   // 换一台：它填的七块都重新跟它
+      if (id.startsWith(DEVICE_PICK)) { const d = DEVICES.find((x) => x.id === id.slice(DEVICE_PICK.length)); if (d) { switchLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); } return true; }   // 换一台：它填的七块都重新跟它
       if (id.startsWith(LEAF)) { const l = leaves.get(id.slice(LEAF.length)); if (l) useLook({ preset: l.id }, l.name); return true; }   // 只写模板的名字：跟着模板
-      if (id === RESET_TEMPLATE) { const now = look(), t = now.preset !== undefined ? lookTemplate(now.preset) : null; if (t) { setLook(followTemplate(now)); say(`画风：都跟「${t.name}」`); } return true; }
+      if (id === RESET_TEMPLATE) { const now = look(), t = now.preset !== undefined ? lookTemplate(now.preset) : null; if (t) { switchLook(followTemplate(now)); say(`画风：都跟「${t.name}」`); } return true; }
       if (id.startsWith(PRESET)) { const p = presets()[Number(id.slice(PRESET.length))]; if (p) useLook(p.look, p.name); return true; }
       if (id === `${DELETE_PRESET}-1` || id === `${PIXEL_DELETE}-1`) { say(`删掉：${NOT_MINE}`); return true; }
       if (id.startsWith(DELETE_PRESET)) { deletePreset(Number(id.slice(DELETE_PRESET.length))); return true; }
       if (id === SAVE_PRESET) { savePreset(); return true; }
       if (id === PIXEL_SAVE) { savePixel(); return true; }
       if (id.startsWith(PIXEL_DELETE)) { deletePixel(Number(id.slice(PIXEL_DELETE.length))); return true; }
-      if (id === RESET_DEVICE) { setLook(followDevice(look())); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
+      if (id === RESET_DEVICE) { switchLook(followDevice(look())); say(`模拟屏幕：都跟「${templateName(filled().device)}」`); return true; }
       if (id === ENV_FOLLOW || id.startsWith(ENV_PICK) || id === RESET_ENV) {   // 环境预设：光照、环境都去掉自己的值；跟画风 = 名字也去掉；都跟 = 名字不动
         const o: Record<string, unknown> = { ...look() }, env = id.startsWith(ENV_PICK) ? id.slice(ENV_PICK.length) : null;
         for (const k of ENV_CELLS) delete o[k];
@@ -592,7 +598,7 @@ export function openViewSettings(d: ViewSettingsDeps): ViewSettings {
       if (key === SHOW_TEXTURES_KEY) { const on = value === true; setLook({ ...look(), surface: { ...filled().surface, show_textures: on } }); say(on ? "显示贴图：开" : "显示贴图：关"); return true; }
       if (key === DEVICE_KEY) {   // 换一台设备：设备填的七块都重新跟它（别的格不动）
         const d = DEVICES.find((x) => x.id === value);
-        if (d) { setLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); }
+        if (d) { switchLook({ ...followDevice(look()), device: d.id }); say(`模拟屏幕：${templateName(d.id)}`); }
         return true;
       }
       if (key === DITHER_KEY) {

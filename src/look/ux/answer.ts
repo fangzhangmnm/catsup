@@ -16,8 +16,8 @@ import type { UxFacePart, UxLinePart, UxSolidPart, UxState, UxTier, UxTierGroup,
 /** 图元：交来的几何是哪一种（screen_line = 屏幕坐标的折线）。 */
 export type UxPrimitive = "line" | "point" | "face" | "solid" | "screen_line";
 export interface UxQuery { readonly word: UxWord; readonly primitive: UxPrimitive; readonly part?: UxLinePart | UxSolidPart | UxFacePart; readonly which?: UxWhich; readonly state?: UxState;
-  /** 这一帧一个画面像素有几个 CSS 像素（是这一帧的事，不是画风的事实，所以跟着问法进来）；不给 = 当作没有像素化。 */
-  readonly pixel_css?: number;
+  /** 一个渲染像素有几个手感像素（屏的事，不是画风的事实，所以跟着问法进来）；不给 = 当作没有像素化。 */
+  readonly feel_per_render_pixel?: number;
   /** 闪到哪一半：rest 原样（不给 = 这个）/ flip 翻过去。只有会闪的屏看它（blinks）。 */
   readonly phase?: "rest" | "flip" }
 
@@ -25,7 +25,7 @@ export interface UxQuery { readonly word: UxWord; readonly primitive: UxPrimitiv
 export interface UxAnswer {
   /** 颜色（sRGB）、涂多浓（不写 = 1）。 */
   readonly color: number; readonly alpha?: number;
-  /** 线的粗细、点的大小（CSS 像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度；指着一份摆放的边 = 跟线稿粗细走（视图里那一格，不是画风的值）。 */
+  /** 线的粗细（渲染像素；画面没有像素化 = CSS 像素）、点的大小（手感像素）。不写 = 这一样多大不归这一格：实心的零件是 UX 给的世界长度；指着一份摆放的边 = 跟线稿粗细走（视图里那一格，不是画风的值）。 */
   readonly size_px?: number;
   /** 形状。线：solid 实线 / dashed 虚线（dash_px = 画几个 CSS 像素、空几个）；点：disc 平的圆点 / ball 小球；面：fill 涂 / outline 不涂、画它那一圈边（这时别的几格说的是那一圈边）；零件：cone / box / half_sphere / plane / pixel_square 正对屏幕的实心方块 / hollow_square 正对屏幕的空心方块，边长 size_cells 个画面像素；面的 dots 隔几格一个点 / invert 每一格都翻（两样都照底下的深浅挑最深或者最浅，不看 color）；none 这一刻不画。 */
   readonly shape: "solid" | "dashed" | "disc" | "ball" | "fill" | "outline" | "cone" | "box" | "half_sphere" | "plane" | "pixel_square" | "hollow_square" | "dots" | "invert" | "none";
@@ -66,8 +66,8 @@ export interface UxLook {
   answer(q: UxQuery): UxAnswer; readonly key: string;
   /** 这个词在这块屏上靠不靠闪（总接线照它定要不要接着画；没有一样在闪 = 不用重画）。 */
   blinks(word: UxWord): boolean;
-  /** auto 在这块屏、这个窗口里是哪一档（pixel_css = 一个画面像素多少个 CSS 像素）；画面没有像素化、三档一个样子 = null。 */
-  auto_tier(pixel_css: number): Readonly<Record<UxTierGroup, UxTier>> | null;
+  /** auto 在这块屏上是哪一档（feel_per_render_pixel = 一个渲染像素有多少个手感像素）；画面没有像素化、三档一个样子 = null。 */
+  auto_tier(feel_per_render_pixel: number): Readonly<Record<UxTierGroup, UxTier>> | null;
 }
 
 // ---------------- 底色 ----------------
@@ -119,18 +119,16 @@ const STYLES: Readonly<Record<string, Style>> = {
 };
 
 // ---------------- 档（接口工单第 9 刀）----------------
-/** 两把尺子在这里相遇（user 2026-12-16：「一个是 CSS 像素，它指的是我们的手感能不能抓得住」；另一个是渲染像素；golden《画风的定义》6.8）：
- *    CSS 像素 = 窗口的尺子，管抓不抓得到：把手多大、拾取半径、容差，都在手感表 src/controller/feel.ts。
- *    渲染像素 = 屏的尺子，管看不看得清：一格多少个 CSS 像素由渲染引擎每一帧量（跟着问法进来的 pixel_css）。
- *  看不看得清只问这两个数的商，不从屏的格数、短边去猜。 */
-/** 把手的自动：旋转环的直径占不到这么多格 = 环和箭头糊在一起，不像素化（user 同日：「为什么不是看球的大小？」；LowRez 64 看不清、卡西欧勉强看得清，线画在它们之间）。 */
+/** 看不看得清照渲染像素判：把手多大是手感像素（手感表 src/controller/feel.ts），除以一个渲染像素有多少个手感像素 = 它占几格。两个单位都只由屏定，不知道窗口
+ *  （src/minccino/screen-layout.ts 文件头；user 2026-12-16：「窗口大小不得进入任何3d。屏的大小是唯一真相」）。不从屏的总格数、短边去猜。 */
+/** 把手的自动：旋转环的直径占不到这么多格 = 环和箭头糊在一起，不像素化（user 同日：「为什么不是看球的大小？」；LowRez 64、卡西欧都是 64 行，约 9 格，不像素化）。 */
 const BALL_CELLS = 12;
-const ballCells = (pixel_css: number): number => (2 * XG_RING_PX) / pixel_css;
+const ballCells = (feel_per_render_pixel: number): number => (2 * XG_RING_PX) / feel_per_render_pixel;
 /** 点线面的自动：贴着模型，没有自己的大小可除，看屏本身：比 64 × 64 还少才不像素化（同日看模拟图定的：「卡西欧和六十四都可以，但是比六十四更小的，我觉得可以试下高清」）。 */
 const ELEMENT_PIXELS = 64 * 64;
 const PASS: Readonly<Record<UxTier, UxAnswer["pass"]>> = { unpixelated: "after_screen", pixelated: "after_quantize", pixelated_quantized: "with_content" };
-/** 把手的实心零件在像素化的画面里：一个画面像素到了这么多 CSS 像素，圆锥只剩几格、认不出来，改成数着像素画的方块（user 2026-12-16「就是相当于一个四个像素的方块，或者九个像素的这种，就差不多就够了，不用太区分」）。 */
-const SQUARE_FROM_CSS = 3, SQUARE_CELLS = 2;   // user 同日看过 3 × 3：「三乘三太大了，能不能改成二乘二」
+/** 把手的实心零件在像素化的画面里：一个渲染像素到了这么多手感像素，圆锥只剩几格、认不出来，改成数着像素画的方块（user 2026-12-16「就是相当于一个四个像素的方块，或者九个像素的这种，就差不多就够了，不用太区分」）。 */
+const SQUARE_FROM = 3, SQUARE_CELLS = 2;   // user 同日看过 3 × 3：「三乘三太大了，能不能改成二乘二」
 const SQUARE_PARTS: readonly (UxQuery["part"])[] = ["arrow_head", "scale_handle", "center"];
 
 // ---------------- 只有深浅的屏（接口工单第 8 刀）----------------
@@ -162,7 +160,7 @@ const TIERED: readonly UxWord[] = [...new Set(Object.keys(STYLES).map((k) => k.s
 
 /** 这个画风的函数。 */
 export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwitches = { reveals_occluded: [], tier_group: () => null, tiers: { gizmo: "auto", element: "auto" } }): UxLook {
-  const autoOf = (g: UxTierGroup, pixel_css = 0): UxTier => ((g === "gizmo" ? ballCells(pixel_css) < BALL_CELLS : (facts.screen_pixels ?? Infinity) < ELEMENT_PIXELS) ? "unpixelated" : "pixelated");
+  const autoOf = (g: UxTierGroup, feel_per_render_pixel = 0): UxTier => ((g === "gizmo" ? ballCells(feel_per_render_pixel) < BALL_CELLS : (facts.screen_pixels ?? Infinity) < ELEMENT_PIXELS) ? "unpixelated" : "pixelated");
   // 选中的那一套两份：跟内容一起量化的用画风照这块屏挑的；量化之后画的颜色不受屏的限制
   const quantized = finalSelection(facts.selection, prefs.selection), in_color = finalSelection(facts.selection_in_color, prefs.selection), glow = facts.glow_line, darkest = facts.palette ? facts.palette[0]! : null;
   // 三根轴：线发光的画风里用线色（Tron，user 10-29「tron三色轴换成主色调」）
@@ -199,7 +197,7 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
     }
   };
   /** 这个词照「只有深浅的屏」那一套画吗：屏没有颜色，并且它落在跟内容一起量化的那一档。 */
-  const shaped = (word: UxWord, pixel_css?: number): boolean => { const g = switches.tier_group(word); return !!facts.shades && !!g && !PLAIN.includes(word) && (switches.tiers[g] === "auto" ? autoOf(g, pixel_css) : switches.tiers[g]) === "pixelated_quantized"; };
+  const shaped = (word: UxWord, feel_per_render_pixel?: number): boolean => { const g = switches.tier_group(word); return !!facts.shades && !!g && !PLAIN.includes(word) && (switches.tiers[g] === "auto" ? autoOf(g, feel_per_render_pixel) : switches.tiers[g]) === "pixelated_quantized"; };
   const few = facts.screen_short_side !== null && facts.screen_short_side < FEW_CELLS;
   const blinks = (word: UxWord): boolean => few && PICKED.includes(word) && shaped(word);
   const shapedAnswer = (q: UxQuery): UxAnswer => {
@@ -223,11 +221,11 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
       const ring = outlined(asked), q: UxQuery = ring ? { ...asked, primitive: "line" } : asked;   // 选中的面亮它那一圈边 = 照选中的边答，形状写 outline
       const style = STYLES[`${q.word}/${q.part ?? q.primitive}`];
       if (!style) throw new Error(`画风的函数没有答「${q.word}」的 ${q.part ?? q.primitive}（src/look/ux/answer.ts 的 STYLES）`);
-      if (!ring && shaped(q.word, q.pixel_css)) return shapedAnswer(q);
+      if (!ring && shaped(q.word, q.feel_per_render_pixel)) return shapedAnswer(q);
       const covers = q.primitive === "face" && (q.word === "selected" || q.word === "active" || q.word === "hover");
       const faint = q.primitive === "line" && switches.reveals_occluded.includes(q.word);
-      const g = switches.tier_group(q.word), tier = g && switches.tiers[g], pass = !g || !tier ? style.pass : PASS[tier === "auto" ? autoOf(g, q.pixel_css) : tier];
-      const square = pass !== "after_screen" && (q.pixel_css ?? 0) >= SQUARE_FROM_CSS && SQUARE_PARTS.includes(q.part);
+      const g = switches.tier_group(q.word), tier = g && switches.tiers[g], pass = !g || !tier ? style.pass : PASS[tier === "auto" ? autoOf(g, q.feel_per_render_pixel) : tier];
+      const square = pass !== "after_screen" && (q.feel_per_render_pixel ?? 0) >= SQUARE_FROM && SQUARE_PARTS.includes(q.part);
       return { ...style, pass, color: color(q, pass === "with_content" ? quantized : in_color), ...(covers ? { alpha: FACE_ALPHA } : {}), ...(square ? { shape: "pixel_square" as const, size_cells: SQUARE_CELLS } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
     },
   };

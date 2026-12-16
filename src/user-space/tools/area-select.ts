@@ -8,7 +8,7 @@
 //   圆的半径 = 手感表 CIRCLE_SELECT_PX（照 800 px 高的视口折）。
 import { areaCalls, clickCalls } from "../../systems/select/index.ts";
 import { areaModeNow } from "../../controller/stance.ts";
-import { CIRCLE_SELECT_PX, unitPx } from "../../controller/feel.ts";
+import { CIRCLE_SELECT_PX } from "../../controller/feel.ts";
 import { cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import type { ScreenArea } from "../../systems/pick/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
@@ -37,7 +37,7 @@ export function areaSelectGesture(ctx: ToolCtx, at: PointerSample): ToolGesture 
       if (s.x !== last.x || s.y !== last.y) path.push({ x: s.x, y: s.y });
       let rows: Rows;
       if (how === "circle") {
-        const r = CIRCLE_SELECT_PX * unitPx(s.vp), from = path[Math.max(0, path.length - 2)];
+        const r = CIRCLE_SELECT_PX, from = path[Math.max(0, path.length - 2)];
         const got = c.pickArea({ pts: capsule(from, s, r) }, s, "crossing");
         for (const k of ["point", "edge", "face"] as const) for (const i of got[k]) brushed[k].add(i);
         rows = { point: [...brushed.point].sort((a, b) => a - b), edge: [...brushed.edge].sort((a, b) => a - b), face: [...brushed.face].sort((a, b) => a - b) };
