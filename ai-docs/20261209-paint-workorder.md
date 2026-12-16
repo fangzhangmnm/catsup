@@ -1666,7 +1666,7 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **画的包装多一种改法 `filter`**：`{ op: "filter", layer, filter, params }`，算法 = 画画内核的 `getFilterKernel`（白名单加了这一个名字）。只收一个 texel 只看自己旧值的滤镜（`TEXEL_FILTERS`）：马赛克、网点的格子照整块区域的左上角排，不能按图块算。空白的 texel 一个字节不动（整张一起算的话，调对比会往空白里写颜色）。
 - **第 82 刀的协议**：调色的参数只有几个数，全在 `edit` 的纯 JSON 里，没有 `buffers`。算的时候一个图块一个图块地过，不拷整张画布；撤销记的是变了的图块，最多这一层有的图块。
 - **油漆桶核过**：`paint.fill` 走的就是第 82 刀的 `land`——`texels` = (x, y) 两个一行的 `Int32Array`，`coverage` = 一列全是 1 的 `Float32Array`。
-- **跑的档**：类型检查 + `npm test` 全套，1194 过、0 红、8 待办（头一遍有 1 红 = 翻译层名单少登记一行，补了之后单跑过）；新测试 `test/paint-63-adjust.test.ts`（6 条，对照 = 拿内核滤镜整张重算）；无头浏览器点过一遍（`scripts/probe-paint-adjust-shot.mjs`）。iPad 上没跑。
+- **跑的档**：类型检查 + `npm test` 全套，1194 过、0 红、8 待办（头一遍有 1 红 = 翻译层名单少登记一行，补了之后单跑过）；新测试 `test/paint-63-adjust.test.ts`（6 条，对照 = 拿内核滤镜整张重算）；无头浏览器点过一遍。iPad 上没跑。
 
 ## 第 61 刀做出来的样子（2026-12-15，Claude Fable 5.2；user：「catsup 绘制61 背景的眼睛、打洞透明 做」）
 
