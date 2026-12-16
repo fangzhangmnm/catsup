@@ -74,7 +74,7 @@ const CLAY_WHITE: StoredLook = sculpture({ kind: "override", color: "#e6e4de", b
 
 // retro 各片的画法 2026-12-16 重排过一遍（屏幕和画风工单第 83 件第五轮，Claude Opus 5.5；user「你能预设都用常识推荐吗，根据我们现在的观察规律，所有的retro都推荐一波，然后我来微调」）。
 //   一台机器照它最有代表性的内容定一种，不三种内容取平均：
-//     怪物、角色的精灵图（GB、GBA、PICO-8、Nokia 5110、1602、VFD）= 无明暗 + 黑外框；小小的 3D 角色和贴图场景（NDS、文曲星）= 无明暗、不画线；
+//     怪物、角色的精灵图（GB、GBA、PICO-8、Nokia 5110、1602、VFD）= 无明暗 + 黑外框；NDS = 固定管线光照 + 轮廓线（user 12-16「nds 轮廓线 固定管线光照」）；文曲星 = 无明暗、不画线；
 //     整面点阵的小屏画线框似的物件（卡西欧、12864、OLED）= 无明暗 + 轮廓和结构线；老的 3D 游戏（老电视）= 预渲染 sprite 那种平滑的明暗、不画线。PSP、DOS、VGA 照旧写实。
 // ---- retro：一台设备 + 配它的渲染器设置（user 12-10「retro 选的就是这些设备呀」）。屏的那一半（像素、面板、缝、残影、壳、几档）都不写 = 跟设备。 ----
 /** 设备上放线稿（彩屏的几台）：跟相机的平光 + 线稿，和 default 的线稿只差设备。 */
@@ -120,7 +120,7 @@ export const LOOK_TREE: readonly LookEntry[] = [
       leaf("brick", "俄罗斯方块机", BRICK, "整个画面只有 10×20 个回字格：模型是点亮的一块剪影，描轮廓；单色反射屏、反应慢", "实验室 复古平台 retro.js ·「俄罗斯方块机」（colMode none、base #505050、pal mono、background #ffffff）"),
       leaf("gb", "GB", GB, "160×144、四档橄榄绿：照模型的颜色按亮度落到四档上、不抖动，不分明暗，只描轮廓（最深色），像精灵图", "实验室 复古平台 retro.js ·「GB 真实屏幕」（pal dmg、朝向分阶、outline #000000、background #ffffff；光照是色阶那一种近似的）"),
       leaf("gba", "GBA", { ...SKETCH_LOOK, environment_preset: "pixel_meadow_2d_upper_left", render_strategy: "black_silhouette", device: "gba" }, "精灵图那样（不分明暗、只描黑外框）放到 GBA 上；背景是环境预设「启程的草原（像素 2D）· 左上的灯」（实验室取货，user 12-15「gba是草原2d」；像素掌机年代的开场画面那种）（精灵图那一代只描外圈，user 12-14）：240×160、带背光的液晶（照 SP 背光版）、15 位色", "设备照实验室 复古平台「GBA」的屏和分辨率；渲染器这一半是线稿（实验室是逐顶点光照，引擎还没有）"),
-      leaf("nds", "NDS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver_2d_toon", render_strategy: "cutout", device: "nds" }, "贴图原样、不分明暗、不画线（小小的 3D 角色，描了黑边就糊）放到 NDS 上：256×192、带背光的液晶、18 位色；背景是环境预设「Y2K 银白（像素 2D）」（实验室取货；user 12-15「nds保留y2k银白」「nds是y2k」）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
+      leaf("nds", "NDS", { ...SKETCH_LOOK, environment_preset: "pixel_y2k_silver_2d_toon", render_strategy: "smooth_outline", device: "nds" }, "固定管线光照（平滑的明暗，灯从左上照）+ 轮廓线放到 NDS 上：256×192、带背光的液晶、18 位色；NDS 的 3D 硬件就有这两样（逐顶点光照、edge marking）；背景是环境预设「Y2K 银白（像素 2D）」（实验室取货；user 12-15「nds保留y2k银白」「nds是y2k」）", "设备照实验室 复古平台「NDS」的屏和分辨率；渲染器这一半是线稿"),
       leaf("tv", "老电视游戏机", { ...sketchOn("tv"), environment_preset: "pixel_meadow_2d_upper_left", render_strategy: "prerendered_sprite" }, "平滑的明暗、不画线，放到接 CRT 电视的游戏机上：320×240、色度横糊、扫描线、荫罩、四角暗", "设备照实验室 复古平台「PS1」「N64 原机」的屏和分辨率；渲染器这一半是线稿"),
       leaf("psp", "PSP", { ...REALISTIC, device: "psp" }, "线稿放到 PSP 上：480×272、带背光的液晶、16 位色", "设备照实验室 复古平台「PSP」的屏和分辨率；渲染器这一半是线稿"),
       leaf("crt-tron", "CRT Tron", TRON, "像矢量显示器：面看不见（和背景一个颜色，照样挡住后面的线），只有青色发光的边（轮廓加粗、线芯发白）；按 1/3 分辨率画、放大进街机的 CRT（扫描线、荫罩、色度横糊、四角暗、辉光）；选中的面不涂，它的边亮成 Clu 橙",
