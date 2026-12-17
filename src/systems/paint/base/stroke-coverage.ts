@@ -17,6 +17,7 @@ import { COVERAGE_ONE } from "../../../utilities/tip-coverage/index.ts";
 import type { DerivedDataSource } from "../../api/registry.ts";
 import type { PaintFinalSurface } from "../reads.ts";
 import { coverFaces, coverTips, type StrokeTipShape, type TexelCoverage } from "./tips-on-surface.ts";
+import { facesNotPainted } from "./tips-on-triangles.ts";
 
 /** 画在哪份表面上。owners 叫了才去算「每一格归谁」；读不出 = null。 */
 export interface StrokeSurface { readonly surface: PaintFinalSurface; owners(): TexelOwnersOf | null }
@@ -36,7 +37,7 @@ export interface StrokeCoverage {
   readonly box: PaintingRect | null;
   readonly picture: StrokeCoveragePicture;
   /** 收笔前问一次（这时没有尾巴）。laid = 点名的存着的面；没有位置的不算在 unpainted 里。 */
-  finish(on: StrokeSurface, laid: ReadonlySet<number>): StrokeCoverageEnd | null;
+  finish(on: StrokeSurface, laid: ReadonlySet<number>): StrokeCoverageEnd;
   /** 手上占多少字节（量内存用）。 */
   readonly bytes: number;
   /** 不用了。 */
@@ -99,14 +100,14 @@ class CpuCoverage implements StrokeCoverage {
   constructor(brush: StrokeCoverageBrush, faces: ReadonlySet<number> | null) { this.#brush = brush; this.#faces = faces; }
   lost(): boolean { return false; }
   add(on: StrokeSurface, settled: Float64Array, tail: Float64Array): PaintingRect | null | false {
-    const owners = on.owners();
-    if (!owners) return false;
+    const owners = this.#faces ? on.owners() : null;   // 只有填一批 face 问归属（绘制返工工单第 13 刀）
+    if (this.#faces && !owners) return false;
     let changed = this.#tail.box;
     const into = (tiles: Tiles): Pick<TexelCoverage, "put"> => ({ put: (x, y, units) => { tiles.put(x, y, units); changed = grown(changed, x, y); } });
     this.#tail.clear();
-    if (this.#faces) { coverFaces(on.surface, owners, this.#faces, COVERAGE_ONE, into(this.#settled)); this.#faces = null; }
-    if (settled.length) coverTips(on.surface, owners, settled, this.#brush.shape, this.#settled, into(this.#settled));
-    if (tail.length) coverTips(on.surface, owners, tail, this.#brush.shape, this.#settled, into(this.#tail));
+    if (this.#faces && owners) { coverFaces(on.surface, owners, this.#faces, COVERAGE_ONE, into(this.#settled)); this.#faces = null; }
+    if (settled.length) coverTips(on.surface, settled, this.#brush.shape, this.#settled, into(this.#settled));
+    if (tail.length) coverTips(on.surface, tail, this.#brush.shape, this.#settled, into(this.#tail));
     return changed;
   }
   get box(): PaintingRect | null { return either(this.#settled.box, this.#tail.box); }
@@ -119,32 +120,8 @@ class CpuCoverage implements StrokeCoverage {
     }
     return px;
   } };
-  finish(on: StrokeSurface, laid: ReadonlySet<number>): StrokeCoverageEnd | null {
-    let unpainted: readonly number[] = [];
-    if (laid.size) {
-      const owners = on.owners();
-      if (!owners) return null;
-      unpainted = this.#unpainted(on.surface, owners, laid);
-    }
-    return { cells: this.#settled.count(), box: this.#settled.box, unpainted };
-  }
-  /** laid 里，归它的 texel（mirror、细分出来的也算它的）一个看得见的都没画到的几张。 */
-  #unpainted(surface: PaintFinalSurface, owners: TexelOwnersOf, laid: ReadonlySet<number>): number[] {
-    const painted = new Set<number>(), placed = new Set<number>();
-    owners.blockFaces.forEach((faces, i) => {
-      const mine = faces.map((f) => surface.storedFace(f)).filter((f) => laid.has(f));
-      if (!mine.length) return;
-      for (const f of mine) placed.add(f);
-      if (mine.some((f) => !painted.has(f)) && this.#paintedIn(owners, i)) for (const f of mine) painted.add(f);
-    });
-    return [...placed].filter((f) => !painted.has(f)).sort((a, b) => a - b);
-  }
-  /** 归第 i 块（存着的一张面的全部小面；texel 的映射第 7 刀）的 texel 里有没有看得见的笔迹。 */
-  #paintedIn(owners: TexelOwnersOf, i: number): boolean {
-    const [u0, v0, u1, v1] = owners.boundsOf(i);
-    const x1 = Math.min(owners.width, Math.ceil(u1)), y1 = Math.min(owners.height, Math.ceil(v1));
-    for (let y = Math.max(0, Math.floor(v0)); y < y1; y++) for (let x = Math.max(0, Math.floor(u0)); x < x1; x++) if (owners.owner[y * owners.width + x] === i && visible(this.#settled.at(x, y))) return true;
-    return false;
+  finish(on: StrokeSurface, laid: ReadonlySet<number>): StrokeCoverageEnd {
+    return { cells: this.#settled.count(), box: this.#settled.box, unpainted: facesNotPainted(on.surface, laid, (x, y) => visible(this.#settled.at(x, y))) };
   }
   get bytes(): number { return this.#settled.bytes + this.#tail.bytes; }
   release(): void { this.#settled.clear(); this.#tail.clear(); }

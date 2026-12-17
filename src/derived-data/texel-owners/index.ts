@@ -126,6 +126,27 @@ function reach(P: Float64Array, x: number, y: number): boolean {
   return true;
 }
 
+/** 平面上的一点 (u, v) 在这张面上的空间位置（定义 ⑥）。这张面的三角形在平面上都没有面积 = null。纯函数：有没有位置由叫的人先问。 */
+export function positionOnFace(t: DerivedTriMesh, uv: ArrayLike<number>, face: number, u: number, v: number): readonly [number, number, number] | null {
+  const s = t.ringStart[face];
+  let best = -Infinity, b0 = 0, b1 = 0, b2 = 0, r0 = 0, r1 = 0, r2 = 0;
+  for (let k = t.triStart[face], e = k + t.triCount[face]; k < e; k++) {
+    const j0 = s + t.tri[3 * k], j1 = s + t.tri[3 * k + 1], j2 = s + t.tri[3 * k + 2];
+    const c0 = t.ringCorner[j0], c1 = t.ringCorner[j1], c2 = t.ringCorner[j2];
+    const ax = uv[2 * c0], ay = uv[2 * c0 + 1], bx = uv[2 * c1] - ax, by = uv[2 * c1 + 1] - ay, cx = uv[2 * c2] - ax, cy = uv[2 * c2 + 1] - ay;
+    const det = bx * cy - by * cx;
+    if (det === 0 || !Number.isFinite(det)) continue;
+    const px = u - ax, py = v - ay, w1 = (px * cy - py * cx) / det, w2 = (bx * py - by * px) / det, w0 = 1 - w1 - w2, low = Math.min(w0, w1, w2);
+    if (low > best) { best = low; b0 = w0; b1 = w1; b2 = w2; r0 = t.ringPoint[j0]; r1 = t.ringPoint[j1]; r2 = t.ringPoint[j2]; }
+    if (low >= 0) break;
+  }
+  if (best === -Infinity) return null;
+  const p = t.position;
+  return [b0 * p[3 * r0] + b1 * p[3 * r1] + b2 * p[3 * r2], b0 * p[3 * r0 + 1] + b1 * p[3 * r1 + 1] + b2 * p[3 * r2 + 1], b0 * p[3 * r0 + 2] + b1 * p[3 * r1 + 2] + b2 * p[3 * r2 + 2]];
+}
+/** 一张小面的多边形（u、v 两个一组）够不够得着格 (x, y)（定义 ②）：够得着 = 取样点 [u, v]（定义 ③）；够不着 = null。纯函数，笔也叫它（绘制返工工单第 13 刀，2026-12-16）。 */
+export function sampleOnPolygon(polygon: Float64Array, x: number, y: number): readonly [number, number] | null { return reach(polygon, x, y) ? [reachX, reachY] : null; }
+
 /** 一张面的一圈在这一列上的值，摆成同一种写法（从 (u, v) 最小的角起、面积为正的方向）；flipped = 圈本来的方向面积是负的。没有多边形 = null。 */
 interface Piece { readonly polygon: Float64Array; readonly flipped: boolean; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
 function pieceOf(tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): Piece | null {
@@ -228,24 +249,7 @@ class Owners implements TexelOwnersOf {
     }
     return out;
   }
-  positionOn(face: number, u: number, v: number): readonly [number, number, number] | null {
-    if (this.blockOf(face) < 0) return null;
-    const t = this.#tri, uv = this.#uv, s = t.ringStart[face];
-    let best = -Infinity, b0 = 0, b1 = 0, b2 = 0, r0 = 0, r1 = 0, r2 = 0;
-    for (let k = t.triStart[face], e = k + t.triCount[face]; k < e; k++) {
-      const j0 = s + t.tri[3 * k], j1 = s + t.tri[3 * k + 1], j2 = s + t.tri[3 * k + 2];
-      const c0 = t.ringCorner[j0], c1 = t.ringCorner[j1], c2 = t.ringCorner[j2];
-      const ax = uv[2 * c0], ay = uv[2 * c0 + 1], bx = uv[2 * c1] - ax, by = uv[2 * c1 + 1] - ay, cx = uv[2 * c2] - ax, cy = uv[2 * c2 + 1] - ay;
-      const det = bx * cy - by * cx;
-      if (det === 0 || !Number.isFinite(det)) continue;
-      const px = u - ax, py = v - ay, w1 = (px * cy - py * cx) / det, w2 = (bx * py - by * px) / det, w0 = 1 - w1 - w2, low = Math.min(w0, w1, w2);
-      if (low > best) { best = low; b0 = w0; b1 = w1; b2 = w2; r0 = t.ringPoint[j0]; r1 = t.ringPoint[j1]; r2 = t.ringPoint[j2]; }
-      if (low >= 0) break;
-    }
-    if (best === -Infinity) return null;
-    const p = t.position;
-    return [b0 * p[3 * r0] + b1 * p[3 * r1] + b2 * p[3 * r2], b0 * p[3 * r0 + 1] + b1 * p[3 * r1 + 1] + b2 * p[3 * r2 + 1], b0 * p[3 * r0 + 2] + b1 * p[3 * r1 + 2] + b2 * p[3 * r2 + 2]];
-  }
+  positionOn(face: number, u: number, v: number): readonly [number, number, number] | null { return this.blockOf(face) < 0 ? null : positionOnFace(this.#tri, this.#uv, face, u, v); }
 }
 
 /** 拍成普通 JSON（名单对账用）：范围、每一块的小面和它们的多边形、每一格归谁（连着一样的并成一段）、每张小面的每个角和正中的空间位置（补的那一半照这个比）。

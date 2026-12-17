@@ -34,7 +34,7 @@ export interface StrokeCoverage {
     readonly box: PaintingRect | null;
     readonly picture: StrokeCoveragePicture;
     /** 收笔前问一次（这时没有尾巴）。laid = 点名的存着的面；没有位置的不算在 unpainted 里。 */
-    finish(on: StrokeSurface, laid: ReadonlySet<number>): StrokeCoverageEnd | null;
+    finish(on: StrokeSurface, laid: ReadonlySet<number>): StrokeCoverageEnd;
     /** 手上占多少字节（量内存用）。 */
     readonly bytes: number;
     /** 不用了。 */

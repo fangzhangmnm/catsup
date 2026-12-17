@@ -10,7 +10,8 @@ import { strokeCoverageGraphics } from "../../src/app/stroke-coverage-graphics.t
 import type { Painting } from "../../src/paint-blob/painting.ts";
 import { withGeometryReadings } from "../../src/app/geometry-readings.ts";
 import { APIRegistry, type ApiCommandMap } from "../../src/systems/api/registry.ts";
-import { texelOwnersOf } from "../../src/derived-data/of-document.ts";
+import { finalTriMeshOf, texelOwnersOf } from "../../src/derived-data/of-document.ts";
+import type { DerivedTriMesh } from "../../src/derived-data/tri-mesh/index.ts";
 import { TIP_STRIDE } from "../../src/utilities/tip-coverage/index.ts";
 import type { Guid } from "../../src/document-model/asset-workpiece/index.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../../scripts/gen-commands.mts";
@@ -37,6 +38,15 @@ for (const n of ["deleteTexture", "deleteFramebuffer", "deleteBuffer", "deleteVe
 const graphics = sharedPaintingGraphics(() => gl), coverage = strokeCoverageGraphics(() => gl);
 
 interface Scene { readonly d: ReturnType<typeof productDocument>; readonly api: APIRegistry; readonly painting: Painting }
+/** 六张面的 UV 叠在一起、错开半格（第 13 刀：够得着就画，两份同一条规矩）。 */
+function stack(s: Scene): void {
+  const t = s.d.reader.table(A, "corner")!, uv = t.column(COL) as Float64Array, m = finalTriMeshOf(s.d, A) as DerivedTriMesh, indices: number[] = [], values: number[] = [];
+  for (let f = 0; f < m.faceRows; f++) {
+    const cs = Array.from(m.ringCorner.subarray(m.ringStart[f], m.ringStart[f + 1])), u0 = Math.min(...cs.map((c) => uv[2 * c])), v0 = Math.min(...cs.map((c) => uv[2 * c + 1]));
+    for (const c of cs) { indices.push(c); values.push(uv[2 * c] - u0 + 13.5 * f + 0.25, uv[2 * c + 1] - v0 + 15.5 * f + 0.5); }
+  }
+  s.api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: A, domain: "corner", attribute: COL, indices, values: Float64Array.from(values) } }]);
+}
 function scene(onGraphics: boolean, levels: number, mirror: boolean, density: number): Scene {
   const d = withGeometryReadings(productDocument([], graphics)), api = new APIRegistry(d, PRODUCT_API_MODULES);
   if (onGraphics) configureStrokeCoverage(d, coverage);
@@ -100,10 +110,11 @@ function tally(into: Diff, a: Uint8Array, b: Uint8Array, skip: (i: number) => bo
 }
 
 async function main(): Promise<void> {
-  const shapes = [["方块", 0, false, 60], ["方块 + mirror", 0, true, 60], ["细分 2 级", 2, false, 60], ["细分 3 级 + mirror", 3, true, 80]] as const;
+  const shapes = [["方块", 0, false, 60], ["方块 + mirror", 0, true, 60], ["细分 2 级", 2, false, 60], ["细分 3 级 + mirror", 3, true, 80], ["方块，六张面的 UV 叠着", 0, false, 60]] as const;
   const compare: Record<string, unknown> = {}, worstCase: unknown[] = [];
   for (const [name, levels, mirror, density] of shapes) {
     const g = scene(true, levels, mirror, density), c = scene(false, levels, mirror, density);
+    if (name.includes("叠着")) { stack(g); stack(c); }
     const all: Record<string, Diff> = {};
     for (let t = 0; t < 36; t++) {
       const n = 2 + Math.floor(rnd() * 6), tips = new Float64Array(n * TIP_STRIDE), a = pointOn(c), soft = t % 3 !== 0, over = t % 2 === 1;

@@ -126,8 +126,9 @@ export class OpenStroke implements StepParticipant {
     if (!this.#open) throw new Error(`${this.name}: no stroke is open`);
     this.#fresh = this.#fresh && !this.#tail.length; this.#tail = NO_TIPS;
     if (!this.#refresh()) return null;
-    const s = this.#strokes[this.#strokes.length - 1], on = this.#on(s), end = on && this.#coverage!.finish(on, new Set(s.laid));   // 笔迹缓冲扔掉之前问
-    if (!end) return null;
+    const s = this.#strokes[this.#strokes.length - 1], on = this.#on(s);
+    if (!on) return null;
+    const end = this.#coverage!.finish(on, new Set(s.laid));   // 笔迹缓冲扔掉之前问
     this.#open = false;   // 先记成收了：land 是一条命令，它做完时元婴会立记号
     if (end.box) { this.#show(end.box, null); land(); this.#shown = null; } else this.#hide();
     this.#forget();

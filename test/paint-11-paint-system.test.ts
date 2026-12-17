@@ -15,7 +15,10 @@ import { APIRegistry } from "../src/systems/api/registry.ts";
 import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage, type ImagePixels } from "../src/systems/paint/index.ts";
 import { DEFAULT_PACK_MARGIN, UV_POLICY } from "../src/systems/auto-uv/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
-import { texelOwnersOf } from "../src/derived-data/of-document.ts";
+import { finalTriMeshOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
+import type { DerivedTriMesh } from "../src/derived-data/tri-mesh/index.ts";
+import { texelInTriangle } from "../src/systems/paint/reads.ts";
+import { seeded } from "./step-participant-contract.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { addModifierCalls } from "../src/controller/modifier-options.ts";
 import { TIP_STRIDE, tipCoverage, type TipShape } from "../src/utilities/tip-coverage/index.ts";
@@ -214,6 +217,35 @@ describe("绘制工单第 11 刀：mirror、细分开着", () => {
     const tips = tipsAt([pointOn(s.d, 0), pointOn(s.d, 5)], 0.15);
     stroke(s, tips);
     assert(checkAgainstBrute(s.d, tips, SOFT, "细分") > 30, "吃到格");
+  });
+});
+
+describe("绘制返工工单第 13 刀：够得着就画（2026-12-16，Claude Opus 5.5）", () => {
+  it("六张面的 UV 叠在一起、半格错开：在哪张面上的哪一点画，画面上那一点取的那一格就画上了（像素笔、圆笔）", () => {
+    const s = scene();
+    start(s);
+    const t = s.d.reader.table(ROOT as Guid, "corner")!, uv = t.column(COL) as Float64Array, m = finalTriMeshOf(s.d, ROOT as Guid) as DerivedTriMesh, indices: number[] = [], values: number[] = [];
+    for (let f = 0; f < m.faceRows; f++) {
+      const cs = Array.from(m.ringCorner.subarray(m.ringStart[f], m.ringStart[f + 1])), u0 = Math.min(...cs.map((c) => uv[2 * c])), v0 = Math.min(...cs.map((c) => uv[2 * c + 1]));
+      for (const c of cs) { indices.push(c); values.push(uv[2 * c] - u0 + 3.5 * f + 0.25, uv[2 * c + 1] - v0 + 5.5 * f + 0.5); }
+    }
+    run(s, { name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices, values: Float64Array.from(values) } });
+    const o = owners(s.d), rnd = seeded(13);
+    let notOwner = 0;
+    for (let k = 0; k < 60; k++) {
+      const f = k % m.faceRows, tri = m.triStart[f] + Math.floor(rnd() * m.triCount[f]), a = rnd(), b = rnd() * (1 - a);
+      const js = [0, 1, 2].map((i) => m.ringStart[f] + m.tri[3 * tri + i]), cs = js.map((j) => m.ringCorner[j]), P = js.map((j) => 3 * m.ringPoint[j]);
+      const at = [0, 1, 2].map((i) => m.position[P[0] + i] * (1 - a - b) + m.position[P[1] + i] * a + m.position[P[2] + i] * b);
+      const [x, y] = texelInTriangle(s.d.reader.table(ROOT as Guid, "corner")!.column(COL) as Float64Array, cs[0], cs[1], cs[2], a, b)!;
+      if (o.owner[y * o.width + x] !== o.blockOf(f)) notOwner++;
+      for (const brush of [{ ...BRUSH, pixel: true, pixel_size: 1 }, { ...BRUSH, hardness: 1 }]) {
+        assert(stroke(s, tipsAt([at], 0.08), brush) > 0, `第 ${k} 点画到了`);
+        const p = pictureOf(s.d);
+        eq(p.rgba[4 * (y * p.width + x) + 3], 255, `第 ${k} 点（面 ${f}，格 ${x}, ${y}${brush.hardness === 1 ? "，圆笔" : "，像素笔"}）`);
+        s.d.undo();
+      }
+    }
+    assert(notOwner > 20, `这些点里真的有不是主人的（${notOwner}）`);
   });
 });
 
