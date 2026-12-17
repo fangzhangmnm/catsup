@@ -23,28 +23,29 @@ export type Kind = "ramp" | "grading" | "balance" | "curves" | "hsb" | "map";
 export interface Step { readonly id: number; readonly kind: Kind; on: boolean; ramp?: ColorRamp; balance?: Balance; wheels?: Wheels; curves?: Record<(typeof CHANNELS)[number], AnimCurve>; /** 色相、饱和度、亮度、对比度 */ hsb?: number[]; map?: ColorRamp }
 export const KINDS: readonly { kind: Kind; name: string }[] = [{ kind: "ramp", name: "色带" }, { kind: "grading", name: "颜色分级" }, { kind: "balance", name: "色彩平衡" }, { kind: "curves", name: "曲线" }, { kind: "hsb", name: "色相/饱和度" }, { kind: "map", name: "渐变映射" }];
 let next = 1;
-/** 「色带」是「这一组原来从暗到亮的颜色 → 新的颜色」，整张画没有它（g = null）。 */
-export function makeStep(kind: Kind, g: Group | null): Step {
+/** 「色带」是「这一组原来从暗到亮的颜色 → 新的颜色」，整张画没有它（g = null）。input = 挂上去那一刻吃进来的颜色，把手照它摆。 */
+export function makeStep(kind: Kind, g: Group | null, input: Spots = { px: new Uint8ClampedArray(0), n: [] }): Step {
   const s: Step = { id: next++, kind, on: true };
-  if (kind === "ramp") s.ramp = structuredClone(g!.source); if (kind === "grading") s.wheels = noWheels(); if (kind === "balance") s.balance = noBalance(); if (kind === "curves") s.curves = { comp: identityCurve(), r: identityCurve(), g: identityCurve(), b: identityCurve() }; if (kind === "hsb") s.hsb = [0, 0, 0, 0]; if (kind === "map") s.map = grayRamp(); return s;
+  if (kind === "ramp") s.ramp = structuredClone(g!.source); if (kind === "grading") s.wheels = noWheels(placeHandles(input)); if (kind === "balance") s.balance = noBalance(placeHandles(input)); if (kind === "curves") s.curves = { comp: identityCurve(), r: identityCurve(), g: identityCurve(), b: identityCurve() }; if (kind === "hsb") s.hsb = [0, 0, 0, 0]; if (kind === "map") s.map = grayRamp(); return s;
 }
 /** 开着，并且不是「什么都不改」的缺省值（渐变映射一加上就改：黑到白 = 变灰，同 Photoshop）。 */
 export const active = (s: Step, g: Group | null): boolean => s.on && (s.kind === "ramp" ? rampTouched(g!, s.ramp!) : s.kind === "grading" ? wheelsTouched(s.wheels!) : s.kind === "balance" ? balanceTouched(s.balance!) : s.kind === "curves" ? CHANNELS.some((c) => !curveEquals(s.curves![c], identityCurve())) : s.kind === "hsb" ? s.hsb!.some((v) => v !== 0) : true);
 const kernel = (k: FilterKernel, p: FilterParams): Batch => (px) => { const out = new Uint8ClampedArray(px.length); k.bake(px, out, { ...k.defaults(), ...p }, null, px.length / 4, 1); return out; };
 const perColor = (f: (l: V3) => V3): Batch => (px) => { const out = new Uint8ClampedArray(px.length); for (let i = 0; i < px.length; i += 4) { const c = toLin(...f(lab(px[i]!, px[i + 1]!, px[i + 2]!))); for (let k = 0; k < 3; k++) out[i + k] = Math.round(enc(c[k]!) * 255); out[i + 3] = px[i + 3]!; } return out; };
 const asCells = (s: Spots) => s.n.map((n, i) => ({ n, lab: lab(s.px[i * 4]!, s.px[i * 4 + 1]!, s.px[i * 4 + 2]!) }));
-export const atOf = (b: { readonly at: V3 | null }, s: Spots): V3 => b.at ?? autoAt(asCells(s));
-function stage(s: Step, g: Group | null, spots: Spots): Batch {
+/** 把手照这堆颜色该摆在哪。 */
+export const placeHandles = (s: Spots): V3 => autoAt(asCells(s));
+function stage(s: Step, g: Group | null): Batch {
   if (s.kind === "ramp") return perColor(rampFn(g!, s.ramp!));
   if (s.kind === "curves") return kernel(CurvesKernel, { ...s.curves! });
   if (s.kind === "hsb") return kernel(HsbKernel, { hue: s.hsb![0], saturation: s.hsb![1], brightness: s.hsb![2], contrast: s.hsb![3] });
   if (s.kind === "map") return kernel(GradientMapKernel, { ramp: s.map! });
-  if (s.kind === "grading") return perColor(wheeler(s.wheels!, atOf(s.wheels!, spots)));
-  const b = s.balance!; if (b.old) return kernel(ColorBalanceKernel, Object.fromEntries(["shR", "shG", "shB", "mR", "mG", "mB", "hiR", "hiG", "hiB"].map((k, i) => [k, b.v[i]]))); return perColor(balancer(b, atOf(b, spots)));
+  if (s.kind === "grading") return perColor(wheeler(s.wheels!));
+  const b = s.balance!; if (b.old) return kernel(ColorBalanceKernel, Object.fromEntries(["shR", "shG", "shB", "mR", "mG", "mB", "hiR", "hiG", "hiB"].map((k, i) => [k, b.v[i]]))); return perColor(balancer(b));
 }
-/** 整串走一遍。inputs = 每一步吃进来的颜色（直方图画它、色彩平衡的把手照它自动摆）；fns = 真的改颜色的那几步；out = 走完的颜色。 */
+/** 整串走一遍。inputs = 每一步吃进来的颜色（直方图画它）；fns = 真的改颜色的那几步；out = 走完的颜色。 */
 export function walk(steps: readonly Step[], g: Group | null, spots: Spots): { inputs: Spots[]; fns: Batch[]; out: Spots } {
   const inputs: Spots[] = [], fns: Batch[] = []; let now = spots;
-  for (const s of steps) { inputs.push(now); if (!active(s, g)) continue; const f = stage(s, g, now); fns.push(f); now = { px: f(now.px), n: now.n }; }
+  for (const s of steps) { inputs.push(now); if (!active(s, g)) continue; const f = stage(s, g); fns.push(f); now = { px: f(now.px), n: now.n }; }
   return { inputs, fns, out: now };
 }

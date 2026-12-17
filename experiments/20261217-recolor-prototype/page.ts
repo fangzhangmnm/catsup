@@ -7,7 +7,7 @@ import { flatTones } from "./flat.ts";
 import { noBalance, oldWeights, weights, WHEEL_REACH, type Wheel } from "./balance.ts";
 import { enc } from "./gamut.ts";
 import { bake, cellsOf, contactOf, groupTones, makeGroup, moveTogether, nearestTone, LUT, MAX, RECOLOR_FS, type Group } from "./materials.ts";
-import { active, atOf, CHANNELS, KINDS, makeStep, walk, type Batch, type Kind, type Spots, type Step } from "./stack.ts";
+import { active, placeHandles, CHANNELS, KINDS, makeStep, walk, type Batch, type Kind, type Spots, type Step } from "./stack.ts";
 import type { Cell } from "./balance.ts";
 
 /** try = AI 试调的一版：把离 from 最近的色块换成 to。 */
@@ -103,7 +103,7 @@ const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n);
 const LIGHT = ((az, el) => [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)])(-30 * Math.PI / 180, 55 * Math.PI / 180);
 function recolorPass(): void {
   const { model: m, swatches: s, groups } = cur, of = s.map((_, i) => groups.findIndex((x) => x.g.tones.includes(i))), whole = cur.whole.some((x) => active(x, null)), wholeFns = whole ? walk(cur.whole, null, beforeWhole()).fns : [], on = groups.map((x) => !peek && (x.steps.some((q) => active(q, x.g)) || whole));
-  const wholeKey = whole ? JSON.stringify([cur.whole, groups.map((x) => x.steps)]) : "";   // 整张画的把手照各组调完的颜色摆，所以组里变了它也跟着变
+  const wholeKey = whole ? JSON.stringify(cur.whole) : "";
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, cur.lut);
   groups.forEach((x, i) => { if (!on[i]) return; const key = JSON.stringify(x.steps) + wholeKey; if (cur.baked[i] === key) return; cur.baked[i] = key;
     gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, i * LUT, LUT, LUT, LUT, gl.RGBA, gl.UNSIGNED_BYTE, bake([...walk(x.steps, x.g, spotsOf(x.g)).fns, ...wholeFns])); });
@@ -202,24 +202,24 @@ const wheelUi = ["全局", "阴影", "中间调", "高光"].map((n, z) => {
 const hsb = ([["色相", 180], ["饱和度", 100], ["亮度", 100], ["对比度", 100]] as const).map(([n, most], k) => slider("hsb", n, "", most, (v) => { const s = step(); if (s?.hsb) s.hsb[k] = v; }));
 
 // 色彩平衡
-const bal = () => step()?.balance ?? noBalance(), zoned = (): { at: V3 | null; old?: boolean } => step()?.wheels ?? bal();   // zoned = 直方图和把手现在管着的那一份
+const bal = () => step()?.balance ?? noBalance([0.25, 0.5, 0.75]), zoned = (): { at: V3; old?: boolean } => step()?.wheels ?? bal();   // zoned = 直方图和把手现在管着的那一份
 const sliders = [["青", "红"], ["品红", "绿"], ["黄", "蓝"]].map(([a, b], k) => slider("axes", a!, b!, 100, (v) => { bal().v[zone * 3 + k] = v; })), hist = $<HTMLCanvasElement>("hist"), PAD = 9;
 /** 直方图：横 = 明度，柱子 = 这一步吃进来、调过之后的颜色；三条线 = 每个明度各听多少；三个把手。 */
 function drawHist(s: Step): void {
-  const spots = inputOf(s), b = zoned(), at = atOf(b, spots), r = devicePixelRatio, W = hist.clientWidth, H = hist.clientHeight, plot = H - 18, g = hist.getContext("2d")!, N = 80, X = (x: number) => PAD + x * (W - 2 * PAD);
+  const spots = inputOf(s), b = zoned(), at = b.at, r = devicePixelRatio, W = hist.clientWidth, H = hist.clientHeight, plot = H - 18, g = hist.getContext("2d")!, N = 80, X = (x: number) => PAD + x * (W - 2 * PAD);
   hist.width = W * r; hist.height = H * r; g.scale(r, r); const after = walk([s], owner(), spots).out.px, bins = Array.from({ length: N }, () => [0, 0, 0, 0]); spots.n.forEach((n, i) => { const L = lab(spots.px[i * 4]!, spots.px[i * 4 + 1]!, spots.px[i * 4 + 2]!)[0], q = bins[Math.min(N - 1, Math.max(0, Math.floor(L * N)))]!; q[0]! += n; for (let k = 0; k < 3; k++) q[k + 1]! += after[i * 4 + k]! * n; });
   const top = Math.max(1, ...bins.map((q) => q[0]!)); g.fillStyle = "#e9e6de"; g.fillRect(PAD, 0, W - 2 * PAD, plot);
   bins.forEach((q, i) => { if (!q[0]) return; const h = Math.max(3, (q[0] / top) ** 0.4 * (plot - 4)); g.fillStyle = `rgb(${[1, 2, 3].map((k) => Math.round(q[k]! / q[0]!)).join()})`; g.fillRect(X(i / N), plot - h, (W - 2 * PAD) / N + 0.5, h); });
   const ink = ["#3b4a8f", "#6b6b6b", "#c9822b"]; for (let z = 0; z < 3; z++) { g.beginPath(); for (let i = 0; i <= 120; i++) { const x = i / 120, y = b.old ? oldWeights(enc(x ** 3))[z]! : weights(x, at)[z]!; g[i ? "lineTo" : "moveTo"](X(x), plot - 2 - y * (plot - 6)); } g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = ink[z]!; g.lineWidth = z === zone ? 2.2 : 1; g.stroke(); }
   if (!b.old) at.forEach((x, z) => { g.beginPath(); g.moveTo(X(x), plot + 1); g.lineTo(X(x) - 7, plot + 12); g.lineTo(X(x) + 7, plot + 12); g.closePath(); g.fillStyle = ink[z]!; g.fill(); if (z === zone) { g.strokeStyle = "#2b6cb0"; g.lineWidth = 2; g.stroke(); } });
 }
-let held = -1; const histX = (e: PointerEvent) => { const q = hist.getBoundingClientRect(); return (e.clientX - q.left - PAD) / (q.width - 2 * PAD); }, handles = () => atOf(zoned(), inputOf(step()!));
+let held = -1; const histX = (e: PointerEvent) => { const q = hist.getBoundingClientRect(); return (e.clientX - q.left - PAD) / (q.width - 2 * PAD); }, handles = () => zoned().at;
 hist.addEventListener("pointerdown", (e) => { if (zoned().old) return; const at = handles(), x = histX(e); held = at.reduce((a, v, i) => (Math.abs(v - x) < Math.abs(at[a]! - x) ? i : a), 0); zone = held; hist.setPointerCapture(e.pointerId); paint(); });
 hist.addEventListener("pointermove", (e) => { if (held < 0) return; const at = [...handles()] as V3, gap = 0.02; at[held] = Math.min(held < 2 ? at[held + 1]! - gap : 1, Math.max(held > 0 ? at[held - 1]! + gap : 0, histX(e))); zoned().at = at; changed(); });
 for (const t of ["pointerup", "pointercancel"]) hist.addEventListener(t, () => { held = -1; });
 for (const b of $("zone").querySelectorAll("button")) b.onclick = () => { zone = +b.dataset.id!; paint(); };
 for (const b of $("formula").querySelectorAll("button")) b.onclick = () => { bal().old = b.dataset.id === "old"; changed(); };
-$("auto").onclick = () => { zoned().at = null; changed(); }; $("zero").onclick = () => { bal().v.fill(0); changed(); };
+$("auto").onclick = () => { zoned().at = placeHandles(inputOf(step()!)); changed(); }; $("zero").onclick = () => { bal().v.fill(0); changed(); };
 $("keep").onchange = () => { bal().keep = $<HTMLInputElement>("keep").checked; changed(); };
 
 // 那一串
@@ -236,7 +236,7 @@ function rows(): void {
     grip.onpointerup = grip.onpointercancel = () => { $("steps").classList.remove("dragging"); el.classList.remove("held"); };
     if (s.id === openId) { const body = $("edit-" + s.kind); el.append(body); if (s.wheels || s.balance) body.prepend($("histbox")); if (s.ramp) { cur.stop = Math.max(0, Math.min(s.ramp.stops.length - 1, cur.stop)); } } return el; }));
   const s = step(); if (s?.ramp) { ramp.update(s.ramp); ramp.select(cur.stop); wheel.update(hexOf(s.ramp.stops[cur.stop]!.rgba)); } if (s?.curves) curve.update(s.curves[channel]); if (s?.map) { mapStop = Math.min(mapStop, s.map.stops.length - 1); mapRamp.update(s.map); mapRamp.select(mapStop); mapWheel.update(hexOf(s.map.stops[mapStop]!.rgba)); }
-  $("add").replaceChildren(...KINDS.filter((k) => scope === "group" || k.kind !== "ramp").map((k) => { const b = document.createElement("button"); b.className = "btn"; b.dataset.id = k.kind; b.textContent = k.name; b.onclick = () => { const n = makeStep(k.kind, owner()); steps().push(n); openId = n.id; openKind = k.kind; rows(); }; return b; }));
+  $("add").replaceChildren(...KINDS.filter((k) => scope === "group" || k.kind !== "ramp").map((k) => { const b = document.createElement("button"); b.className = "btn"; b.dataset.id = k.kind; b.textContent = k.name; b.onclick = () => { const n = makeStep(k.kind, owner(), walk(steps(), owner(), scope === "whole" ? beforeWhole() : spotsOf(group().g)).out); steps().push(n); openId = n.id; openKind = k.kind; rows(); }; return b; }));
   paint();
 }
 
@@ -262,7 +262,7 @@ function paint(): void {
   $("was").style.background = rampCssGradient(bakeRampLut(set.g.source)); $("join").textContent = joining ? "点要并进来的那一组" : "并入另一组…"; $("join").classList.toggle("on", joining); $<HTMLButtonElement>("split").disabled = set.g.tones.length < 2;
   const fixed = set.steps.length === 1 && set.steps[0]!.kind === "ramp"; $<HTMLButtonElement>("reset-one").disabled = scope === "whole" ? !cur.whole.length : !busy(set) && fixed; $<HTMLButtonElement>("reset-all").disabled = !cur.whole.length && cur.groups.every((x) => !busy(x) && x.steps.length === 1);
   if (s?.hsb) hsb.forEach((el, k) => { el.value = String(s.hsb![k]); }); if (s?.balance) { sliders.forEach((el, k) => { el.value = String(s.balance!.v[zone * 3 + k]); }); $<HTMLInputElement>("keep").checked = s.balance.keep; $<HTMLInputElement>("keep").disabled = s.balance.old; }
-  if (s?.ramp) { hsbOf = before ? hsbOf : toHsb(s.ramp.stops[cur.stop]!.rgba); knob.forEach((el, k) => { el.value = String(hsbOf[k]); el.nextElementSibling!.textContent = String(Math.round(hsbOf[k]!)); }); } if (s?.wheels) wheelUi.forEach((f) => f()); if (s?.wheels || s?.balance) { $<HTMLButtonElement>("auto").disabled = !zoned().at || !!zoned().old; drawHist(s); }
+  if (s?.ramp) { hsbOf = before ? hsbOf : toHsb(s.ramp.stops[cur.stop]!.rgba); knob.forEach((el, k) => { el.value = String(hsbOf[k]); el.nextElementSibling!.textContent = String(Math.round(hsbOf[k]!)); }); } if (s?.wheels) wheelUi.forEach((f) => f()); if (s?.wheels || s?.balance) { $<HTMLButtonElement>("auto").disabled = !!zoned().old || placeHandles(inputOf(s)).every((x, i) => Math.abs(x - zoned().at[i]!) < 1e-6); drawHist(s); }
 }
 for (const b of $("scope").querySelectorAll("button")) b.onclick = () => { scope = b.dataset.id as typeof scope; rows(); };
 for (const m of MODELS) { const b = document.createElement("button"); b.textContent = m.name; b.dataset.id = m.id; b.onclick = () => void open(m.id); $("models").append(b); }
@@ -280,6 +280,6 @@ const hold = (on: boolean) => () => { peek = on; stale = true; }; $("peek").addE
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /** 测试用（run.mjs）。 */
-(window as any).__probe = { state: () => { const now = results(), q = step(); return { id: curId, groups: cur.groups.map((x, i) => ({ source: x.g.source.stops.map((c) => hexOf(c.rgba)), now: now[i]! })), picked: cur.picked, steps: steps().map((x) => x.kind), at: q?.balance || q?.wheels ? handles() : null }; }, tryIt,
+(window as any).__probe = { state: () => { const now = results(), q = step(); return { id: curId, groups: cur.groups.map((x, i) => ({ source: x.g.source.stops.map((c) => hexOf(c.rgba)), now: now[i]! })), picked: cur.picked, steps: steps().map((x) => x.kind), at: q?.balance || q?.wheels ? handles() : null }; }, darkenRamp() { const r = steps().find((x) => x.ramp)!.ramp!; r.stops.forEach((x) => { x.rgba = x.rgba.map((c, k) => (k < 3 ? Math.round(c * 0.6) : c)) as typeof x.rgba; }); changed(); }, tryIt,
   texture() { recolorPass(); const { w, h, rgba, fbo } = cur.model, o = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, o); stale = true; let worst = 0; for (let i = 0; i < o.length; i += 4) if (rgba[i + 3]) for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(o[i + c]! - rgba[i + c]!)); let b = ""; for (let i = 0; i < o.length; i += 32768) b += String.fromCharCode(...o.subarray(i, i + 32768)); return { w, h, worst, rgba: btoa(b) }; } };
 void open(MODELS[0]!.id).then(() => frame(), (e) => { document.body.append(Object.assign(document.createElement("pre"), { textContent: "打不开：" + e })); });

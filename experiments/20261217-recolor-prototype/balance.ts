@@ -10,9 +10,9 @@
 import { lab, type V3 } from "./palette.ts";
 import { enc, inGamut, toLin } from "./gamut.ts";
 
-/** v = 暗 r g b、中 r g b、亮 r g b；at = 三个把手，null = 自动。 */
-export interface Balance { v: number[]; at: V3 | null; /** 保留明度（Photoshop 的 Preserve Luminosity，缺省开） */ keep: boolean; /** 用画画内核现在的老公式 */ old: boolean }
-export const noBalance = (): Balance => ({ v: Array(9).fill(0), at: null, keep: true, old: false });
+/** v = 暗 r g b、中 r g b、亮 r g b；at = 三个把手：挂上去那一刻照当时的颜色自动摆一次（autoAt），之后只有人动它（user 12-17：「只有挂上去的时候，你根据算出来的自动摆一下」）。 */
+export interface Balance { v: number[]; at: V3; /** 保留明度（Photoshop 的 Preserve Luminosity，缺省开） */ keep: boolean; /** 用画画内核现在的老公式 */ old: boolean }
+export const noBalance = (at: V3): Balance => ({ v: Array(9).fill(0), at, keep: true, old: false });
 export const balanceTouched = (b: Balance) => b.v.some((x) => x !== 0);
 
 export function weights(x: number, [d, m, l]: V3): V3 {
@@ -29,8 +29,8 @@ function pull(l: V3): V3 {
   for (let i = 0; i < 12; i++) { const t = (lo + hi) / 2; if (inGamut(toLin(...at(t)))) lo = t; else hi = t; } return at(lo);
 }
 /** OKLab 进、OKLab 出。 */
-export function balancer(b: Balance, at: V3): (l: V3) => V3 {
-  if (!balanceTouched(b)) return (l) => l; const v = b.v;
+export function balancer(b: Balance): (l: V3) => V3 {
+  if (!balanceTouched(b)) return (l) => l; const { v, at } = b;
   // 不保留明度 = 照老公式那样直接加在三个通道上，只是权重换成新的
   if (!b.keep) return (l) => { const w = weights(l[0], at), c = toLin(...l).map((x) => enc(x) * 255); return lab(...(c.map((x, k) => Math.min(255, Math.max(0, x + (v[k]! * w[0] + v[3 + k]! * w[1] + v[6 + k]! * w[2]) / 100 * 64))) as V3)); };
   const o = [0, 1, 2].map((z) => [0, 1].map((i) => AXES.reduce((sum, a, k) => sum + v[z * 3 + k]! * a[i]! / 100, 0)));
@@ -44,13 +44,13 @@ export function balancer(b: Balance, at: V3): (l: V3) => V3 {
 //   明度  ΔL = (light全 + w₁·light暗 + w₂·light中 + w₃·light亮)/100 · LIGHT_REACH
 //   结果  L' = L + ΔL，(a, b)' = k·(a, b) + o；出了 sRGB 照上面那样收回来。权重照吃进来的明度算，不照调完的算。
 export interface Wheel { x: number; y: number; light: number; sat: number }
-export interface Wheels { z: [Wheel, Wheel, Wheel, Wheel]; at: V3 | null }
+export interface Wheels { z: [Wheel, Wheel, Wheel, Wheel]; at: V3 }
 export const WHEEL_REACH = 0.14, LIGHT_REACH = 0.35;
 const still = (): Wheel => ({ x: 0, y: 0, light: 0, sat: 0 });
-export const noWheels = (): Wheels => ({ z: [still(), still(), still(), still()], at: null });
+export const noWheels = (at: V3): Wheels => ({ z: [still(), still(), still(), still()], at });
 export const wheelsTouched = (w: Wheels) => w.z.some((q) => q.x !== 0 || q.y !== 0 || q.light !== 0 || q.sat !== 0);
-export function wheeler(q: Wheels, at: V3): (l: V3) => V3 {
-  const [all, ...z] = q.z; return (l) => { const w = weights(l[0], at), mix = (f: (x: Wheel) => number) => z.reduce((s, x, i) => s + w[i]! * f(x), 0), k = (1 + all.sat / 100) * (1 + mix((x) => x.sat) / 100);
+export function wheeler(q: Wheels): (l: V3) => V3 {
+  const { at } = q, [all, ...z] = q.z; return (l) => { const w = weights(l[0], at), mix = (f: (x: Wheel) => number) => z.reduce((s, x, i) => s + w[i]! * f(x), 0), k = (1 + all.sat / 100) * (1 + mix((x) => x.sat) / 100);
     return pull([Math.min(1, Math.max(0, l[0] + (all.light + mix((x) => x.light)) / 100 * LIGHT_REACH)), l[1] * k + (all.x + mix((x) => x.x)) * WHEEL_REACH, l[2] * k + (all.y + mix((x) => x.y)) * WHEEL_REACH]); };
 }
 
