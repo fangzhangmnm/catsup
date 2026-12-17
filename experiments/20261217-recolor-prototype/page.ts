@@ -12,7 +12,7 @@ import type { Cell } from "./balance.ts";
 
 /** try = AI 试调的一版：把离 from 最近的色块换成 to。 */
 interface Try { from: string; to: string }
-declare const MODELS: { id: string; name: string; swatches: number; glb?: string; image?: string; try?: Try[] }[];
+declare const MODELS: { id: string; name: string; swatches: number; glb?: string; image?: string; picture?: ImageData; try?: Try[] }[];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("view"), gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true })!;
 
@@ -26,17 +26,26 @@ void main() { vec2 p = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. :
 const draw = program(`#version 300 es
 layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 t; uniform mat4 uV, uP; out vec3 vN; out vec2 vT;
 void main() { vN = mat3(uV) * n; vT = t; gl_Position = uP * uV * vec4(p, 1.); }`, `#version 300 es
-precision highp float; in vec3 vN; in vec2 vT; uniform sampler2D uTex; uniform bool uLit; uniform vec3 uLight; out vec4 o;
-void main() { vec4 t = texture(uTex, vT); vec3 c = t.rgb; if (uLit) { vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; c = mix(c, mix(c * vec3(90. / 255.), c, smoothstep(0., 1., dot(N, uLight) * .5 + .5)), .9); } o = vec4(c, t.a); }`);
+precision highp float; in vec3 vN; in vec2 vT; uniform sampler2D uTex; uniform bool uLit, uPicture; uniform vec3 uLight; out vec4 o;
+void main() { vec4 t = texture(uTex, vT); vec3 c = t.rgb; if (uLit) { vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; c = mix(c, mix(c * vec3(90. / 255.), c, smoothstep(0., 1., dot(N, uLight) * .5 + .5)), .9); } o = vec4(c, uPicture ? t.a : 1.); }`);
 const emptyVao = gl.createVertexArray();
 
 // ---- 读 glb（只读这两个模型用得到的：位置、法线、uv、一张图；节点只有缩放和平移）----
-interface Model { own: WebGLTexture | null; flat: ReturnType<typeof flatTones> | null; pos: Float32Array; uv: Float32Array; idx: Uint32Array; vao: WebGLVertexArray; src: WebGLTexture; out: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number; rgba: Uint8ClampedArray; center: number[]; radius: number }
-/** 平涂的画 = 一张立着的板。 */
-async function loadImage(b64: string): Promise<Model> {
-  const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]), { premultiplyAlpha: "none", colorSpaceConversion: "none" }), w = bmp.width, h = bmp.height, x = w / h;
-  const m = upload(bmp, [-x, -1, 0, x, -1, 0, x, 1, 0, -x, 1, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3], false); m.flat = flatTones(m.rgba, w, h); m.radius = 1.05;
-  m.own = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, m.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.flat.own); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST); return m;
+interface Model { /** 平着看的一张画（不是三维模型） */ picture: boolean; own: WebGLTexture | null; flat: ReturnType<typeof flatTones> | null; pos: Float32Array; uv: Float32Array; idx: Uint32Array; vao: WebGLVertexArray; src: WebGLTexture; out: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number; rgba: Uint8ClampedArray; center: number[]; radius: number }
+/** 一张画 = 一张立着的板。 */
+function loadPicture(px: ImageData): Model {
+  const x = px.width / px.height, m = upload(px, [-x, -1, 0, x, -1, 0, x, 1, 0, -x, 1, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3], false); m.radius = 1.05; m.picture = true; return m;
+}
+/** 平涂 = 先算好每个 texel 是哪两种颜色；厚涂 = 没有这张归属图，照颜色远近算。 */
+function readAsFlat(m: Model, yes: boolean): void {
+  if (!yes) { m.flat = null; return; } m.flat = flatTones(m.rgba, m.w, m.h); m.own ??= gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, m.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.flat.own); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+}
+const MOST = 1024;
+/** 图片文件 → 长边不超过 1024 的像素。在 2D 画布里缩：透明的边不会渗出底下的颜色。 */
+async function readPicture(file: Blob): Promise<ImageData> {
+  let from: ImageBitmap | HTMLCanvasElement = await createImageBitmap(file); const k = Math.min(1, MOST / Math.max(from.width, from.height)), w = Math.max(1, Math.round(from.width * k)), h = Math.max(1, Math.round(from.height * k));
+  for (const times of [2, 1]) { if (times === 2 && k > 0.5) continue; const c = document.createElement("canvas"); c.width = w * times; c.height = h * times; const g = c.getContext("2d")!; g.imageSmoothingQuality = "high"; g.drawImage(from, 0, 0, c.width, c.height); from = c; }
+  return (from as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, w, h);
 }
 async function load(b64: string): Promise<Model> {
   const b = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), dv = new DataView(b.buffer), jl = dv.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + jl))), bin = 28 + jl;
@@ -52,7 +61,7 @@ async function load(b64: string): Promise<Model> {
   const bmp = await createImageBitmap(new Blob([b.subarray(at, at + iv.byteLength)], { type: j.images[0].mimeType }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
   return upload(bmp, pos, nrm, uv, idx, true);
 }
-function upload(bmp: ImageBitmap, pos: number[], nrm: number[], uv: number[], idx: number[], pad: boolean): Model {
+function upload(bmp: ImageBitmap | ImageData, pos: number[], nrm: number[], uv: number[], idx: number[], pad: boolean): Model {
   const w = bmp.width, h = bmp.height;
   const lo = [0, 1, 2].map((a) => Math.min(...pos.filter((_, i) => i % 3 === a))), hi = [0, 1, 2].map((a) => Math.max(...pos.filter((_, i) => i % 3 === a)));
   const src = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, src); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp);   // 不经 2D 画布：半透明的 texel 会被预乘改掉
@@ -61,12 +70,12 @@ function upload(bmp: ImageBitmap, pos: number[], nrm: number[], uv: number[], id
   // 没画的地方往外铺 8 圈最近的颜色，平滑取样时接缝不渗黑（alpha 留 0，取色块时不算）
   const full = new Uint8Array(rgba), has = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) has[i] = rgba[i * 4 + 3]! > 0 ? 1 : 0;
   for (let r = 0; pad && r < 8; r++) { const add: number[] = []; for (let i = 0; i < w * h; i++) if (!has[i]) { const x = i % w; for (const k of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (k >= 0 && k < w * h && has[k]) { full.set(full.subarray(k * 4, k * 4 + 3), i * 4); add.push(i); break; } } for (const i of add) has[i] = 1; }
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, full); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, full); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);   // 前后对照的「前」直接画它
   const out = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, out); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, out, 0);
   const vao = gl.createVertexArray()!; gl.bindVertexArray(vao); [pos, nrm, uv].forEach((d, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, i === 2 ? 2 : 3, gl.FLOAT, false, 0, 0); });
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW); gl.bindVertexArray(null);
-  return { own: null, flat: null, pos: new Float32Array(pos), uv: new Float32Array(uv), idx: new Uint32Array(idx), vao, src, out, fbo, w, h, rgba: new Uint8ClampedArray(rgba.buffer), center: lo.map((x, a) => (x + hi[a]!) / 2), radius: Math.hypot(...lo.map((x, a) => hi[a]! - x)) / 2 };
+  return { picture: false, own: null, flat: null, pos: new Float32Array(pos), uv: new Float32Array(uv), idx: new Uint32Array(idx), vao, src, out, fbo, w, h, rgba: new Uint8ClampedArray(rgba.buffer), center: lo.map((x, a) => (x + hi[a]!) / 2), radius: Math.hypot(...lo.map((x, a) => hi[a]! - x)) / 2 };
 }
 
 // ---- 状态：改过的东西只记在每个色组的那一串和整张画的那一串（steps）里 ----
@@ -80,9 +89,9 @@ function take(o: Open, k: number): void {
   const { model: m } = o; o.swatches = m.flat ? m.flat.swatches : swatchesOf(m.rgba, k); o.cells = cellsOf(m.rgba, o.swatches, m.flat?.own ?? null); o.groups = []; regroup(o, groupTones(o.swatches, m.flat ? m.flat.contact : contactOf(m.rgba, m.w, m.h, o.swatches))); const vivid = (g: Group) => Math.max(...g.tones.map((i) => Math.hypot(o.swatches[i]!.center[1], o.swatches[i]!.center[2]))) * g.tones.length; o.picked = o.groups.reduce((a, g, i) => (vivid(g.g) > vivid(o.groups[a]!.g) ? i : a), 0);
 }
 async function open(id: string): Promise<void> {
-  if (!opened.has(id)) { const m = MODELS.find((x) => x.id === id)!, lut = gl.createTexture()!, o: Open = { model: await (m.image ? loadImage(m.image) : load(m.glb!)), swatches: [], groups: [], picked: 0, stop: 0, cells: [], whole: [], lut, baked: [], yaw: m.image ? 0 : 0.45, pitch: m.image ? 0 : 0.12, dist: 1, pan: [0, 0] };
+  if (!opened.has(id)) { const m = MODELS.find((x) => x.id === id)!; if (m.image) m.picture ??= await readPicture(new Blob([Uint8Array.from(atob(m.image), (c) => c.charCodeAt(0))])); const lut = gl.createTexture()!, o: Open = { model: m.picture ? loadPicture(m.picture) : await load(m.glb!), swatches: [], groups: [], picked: 0, stop: 0, cells: [], whole: [], lut, baked: [], yaw: m.picture ? 0 : 0.45, pitch: m.picture ? 0 : 0.12, dist: 1, pan: [0, 0] };
     gl.bindTexture(gl.TEXTURE_3D, lut); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, LUT, LUT, LUT * MAX); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
-    take(o, m.swatches); opened.set(id, o); }
+    if (m.picture) readAsFlat(o.model, true); take(o, m.swatches); opened.set(id, o); }
   cur = opened.get(id)!; curId = id; joining = false; panel();
 }
 const group = () => cur.groups[cur.picked]!;
@@ -92,12 +101,16 @@ const beforeWhole = (): Spots => { const all = cur.groups.map((x) => walk(x.step
 
 // ---- 画 ----
 const FOV = 30 * Math.PI / 180;
-function camera(): { V: number[]; P: number[]; eye: number[]; right: number[]; up: number[]; fwd: number[]; tan: number; asp: number } {
-  const o = cur, asp = canvas.width / canvas.height, tan = Math.tan(FOV / 2), D = o.model.radius / Math.sin(FOV / 2) * o.dist * (asp < 0.8 ? 0.8 / asp : 1);
+let compare = false;
+/** 画面分成几块（CSS 像素，左上角起）：平时一块；前后对照 = 两块，横着放得下就左右、不然上下。 */
+const panes = () => { const W = canvas.clientWidth, H = canvas.clientHeight; return !compare ? [{ x: 0, y: 0, w: W, h: H, old: false }] : W >= H ? [0, 1].map((i) => ({ x: i * W / 2, y: 0, w: W / 2, h: H, old: !i })) : [0, 1].map((i) => ({ x: 0, y: i * H / 2, w: W, h: H / 2, old: !i })); };
+const unitOf = () => { const p = panes()[0]!, c = camera(p.w / p.h); return 2 * c.D * c.tan / p.h; };   // 一个 CSS 像素在模型那里多长
+function camera(asp: number): { V: number[]; P: number[]; eye: number[]; right: number[]; up: number[]; fwd: number[]; tan: number; asp: number; D: number } {
+  const o = cur, tan = Math.tan(FOV / 2), m = o.model, D = o.dist * (m.picture ? 1.05 * Math.max(1, m.w / m.h / asp) / tan : m.radius / Math.sin(FOV / 2) * (asp < 0.8 ? 0.8 / asp : 1));
   const cy = Math.cos(o.yaw), sy = Math.sin(o.yaw), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch), back = [sy * cp, sp, cy * cp], right = [cy, 0, -sy], up = [-sy * sp, cp, -cy * sp];
   const at = o.model.center.map((c, i) => c - right[i]! * o.pan[0] - up[i]! * o.pan[1]), eye = at.map((c, i) => c + back[i]! * D), dot = (a: number[]) => -(a[0]! * eye[0]! + a[1]! * eye[1]! + a[2]! * eye[2]!);
   const n = D * 0.01, f = D * 4;
-  return { eye, right, up, fwd: back.map((x) => -x), tan, asp, V: [right[0]!, up[0]!, back[0]!, 0, right[1]!, up[1]!, back[1]!, 0, right[2]!, up[2]!, back[2]!, 0, dot(right), dot(up), dot(back), 1], P: [1 / (tan * asp), 0, 0, 0, 0, 1 / tan, 0, 0, 0, 0, (n + f) / (n - f), -1, 0, 0, 2 * n * f / (n - f), 0] };
+  return { D, eye, right, up, fwd: back.map((x) => -x), tan, asp, V: [right[0]!, up[0]!, back[0]!, 0, right[1]!, up[1]!, back[1]!, 0, right[2]!, up[2]!, back[2]!, 0, dot(right), dot(up), dot(back), 1], P: [1 / (tan * asp), 0, 0, 0, 0, 1 / tan, 0, 0, 0, 0, (n + f) / (n - f), -1, 0, 0, 2 * n * f / (n - f), 0] };
 }
 const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n);
 const LIGHT = ((az, el) => [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)])(-30 * Math.PI / 180, 55 * Math.PI / 180);
@@ -116,14 +129,15 @@ function frame(): void {
   requestAnimationFrame(frame); if (!cur) return;
   const r = Math.min(devicePixelRatio, 3), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r); if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; dirty = true; }
   if (stale) { recolorPass(); stale = false; dirty = true; } if (!dirty) return; dirty = false;
-  const c = camera(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); const flat = !!cur.model.flat; if (flat) gl.clearColor(1, 1, 1, 1); else gl.clearColor(0.93, 0.925, 0.905, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); if (flat) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } gl.useProgram(draw);
-  gl.uniformMatrix4fv(u(draw, "uV"), false, c.V); gl.uniformMatrix4fv(u(draw, "uP"), false, c.P); gl.uniform1i(u(draw, "uLit"), lit && !flat ? 1 : 0); gl.uniform3fv(u(draw, "uLight"), LIGHT);
-  gl.bindTexture(gl.TEXTURE_2D, cur.model.out); gl.bindVertexArray(cur.model.vao); gl.drawElements(gl.TRIANGLES, cur.model.idx.length, gl.UNSIGNED_INT, 0);
+  const { picture } = cur.model; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); if (picture) gl.clearColor(1, 1, 1, 1); else gl.clearColor(0.93, 0.925, 0.905, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); if (picture) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } gl.useProgram(draw);
+  gl.uniform1i(u(draw, "uPicture"), picture ? 1 : 0); gl.uniform1i(u(draw, "uLit"), lit && !picture ? 1 : 0); gl.uniform3fv(u(draw, "uLight"), LIGHT); gl.bindVertexArray(cur.model.vao);
+  for (const p of panes()) { const c = camera(p.w / p.h), box = [p.x * r, canvas.height - (p.y + p.h) * r, p.w * r, p.h * r].map(Math.round) as [number, number, number, number]; gl.viewport(...box);
+    gl.uniformMatrix4fv(u(draw, "uV"), false, c.V); gl.uniformMatrix4fv(u(draw, "uP"), false, c.P); gl.bindTexture(gl.TEXTURE_2D, p.old ? cur.model.src : cur.model.out); gl.drawElements(gl.TRIANGLES, cur.model.idx.length, gl.UNSIGNED_INT, 0); }
 }
 
 // ---- 点模型 = 选中那一格归的色块；拖 = 转；两指 / 滚轮 = 缩放、平移 ----
 function pick(x: number, y: number): void {
-  const b = canvas.getBoundingClientRect(), c = camera(), nx = ((x - b.left) / b.width * 2 - 1) * c.tan * c.asp, ny = (1 - (y - b.top) / b.height * 2) * c.tan, d = c.fwd.map((f, i) => f + c.right[i]! * nx + c.up[i]! * ny), { pos, uv, idx, rgba, w, h } = cur.model;
+  const b = canvas.getBoundingClientRect(), q0 = panes().find((p) => x - b.left < p.x + p.w && y - b.top < p.y + p.h)!, c = camera(q0.w / q0.h), nx = ((x - b.left - q0.x) / q0.w * 2 - 1) * c.tan * c.asp, ny = (1 - (y - b.top - q0.y) / q0.h * 2) * c.tan, d = c.fwd.map((f, i) => f + c.right[i]! * nx + c.up[i]! * ny), { pos, uv, idx, rgba, w, h } = cur.model;
   let best = Infinity, hit: number[] | null = null; const P = (i: number) => [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!], sub = (a: number[], e: number[]) => a.map((v, i) => v - e[i]!), cross = (a: number[], e: number[]) => [a[1]! * e[2]! - a[2]! * e[1]!, a[2]! * e[0]! - a[0]! * e[2]!, a[0]! * e[1]! - a[1]! * e[0]!], dot = (a: number[], e: number[]) => a[0]! * e[0]! + a[1]! * e[1]! + a[2]! * e[2]!;
   for (let i = 0; i < idx.length; i += 3) { const [A, B, C] = [idx[i]!, idx[i + 1]!, idx[i + 2]!], p = P(A), e1 = sub(P(B), p), e2 = sub(P(C), p), q = cross(d, e2), det = dot(e1, q); if (Math.abs(det) < 1e-12) continue;
     const s = sub(c.eye, p), a = dot(s, q) / det, r = cross(s, e1), g = dot(d, r) / det, t = dot(e2, r) / det; if (a < 0 || g < 0 || a + g > 1 || t <= 0 || t >= best) continue; best = t; hit = [0, 1].map((k) => uv[A * 2 + k]! * (1 - a - g) + uv[B * 2 + k]! * a + uv[C * 2 + k]! * g); }
@@ -133,8 +147,8 @@ function pick(x: number, y: number): void {
 const fingers = new Map<number, { x: number; y: number }>(); let moved = 0;
 canvas.addEventListener("pointerdown", (e) => { if (!fingers.size) moved = 0; canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size > 1) moved = 99; });
 canvas.addEventListener("pointermove", (e) => {
-  const p = fingers.get(e.pointerId); if (!p || !cur) return; const dx = e.clientX - p.x, dy = e.clientY - p.y, unit = 2 * cur.model.radius * cur.dist / canvas.clientHeight; moved += Math.abs(dx) + Math.abs(dy);
-  if (fingers.size === 1) { if (e.shiftKey || e.buttons === 4 || cur.model.flat) { cur.pan[0] += dx * unit; cur.pan[1] -= dy * unit; } else if (moved > 4) { cur.yaw -= dx * 0.01; cur.pitch = Math.max(-1.5, Math.min(1.5, cur.pitch + dy * 0.01)); } }
+  const p = fingers.get(e.pointerId); if (!p || !cur) return; const dx = e.clientX - p.x, dy = e.clientY - p.y, unit = unitOf(); moved += Math.abs(dx) + Math.abs(dy);
+  if (fingers.size === 1) { if (e.shiftKey || e.buttons === 4 || cur.model.picture) { cur.pan[0] += dx * unit; cur.pan[1] -= dy * unit; } else if (moved > 4) { cur.yaw -= dx * 0.01; cur.pitch = Math.max(-1.5, Math.min(1.5, cur.pitch + dy * 0.01)); } }
   else if (fingers.size === 2) { const o = [...fingers].find(([id]) => id !== e.pointerId)![1], a = Math.hypot(p.x - o.x, p.y - o.y), b = Math.hypot(e.clientX - o.x, e.clientY - o.y); if (b > 1) zoom(a / b); cur.pan[0] += dx / 2 * unit; cur.pan[1] -= dy / 2 * unit; }
   p.x = e.clientX; p.y = e.clientY; dirty = true;
 });
@@ -246,7 +260,7 @@ function pickGroup(i: number, stop = group().g.tones.length - 1): void {
 }
 function panel(): void {
   for (const [box, on] of [["models", curId], ["shading", lit ? "lit" : "flat"]] as const) for (const b of $(box).querySelectorAll("button")) b.classList.toggle("on", b.dataset.id === on);
-  const flat = !!cur.model.flat; $("shading").hidden = flat; $("tones").hidden = flat; $("try").hidden = !MODELS.find((m) => m.id === curId)!.try; $("count").textContent = String(cur.swatches.length);
+  const { picture, flat } = cur.model; $("shading").hidden = picture; $("kind").hidden = !picture; for (const b of $("kind").querySelectorAll("button")) b.classList.toggle("on", (b.dataset.id === "flat") === !!flat); $("tones").hidden = !!flat; $("try").hidden = !MODELS.find((m) => m.id === curId)!.try; $("count").textContent = String(cur.swatches.length);
   $("groups").replaceChildren(...cur.groups.map((x, i) => { const b = document.createElement("button"); b.className = "group"; b.innerHTML = `<i></i><b></b><span>${Math.max(1, Math.round(byShare(cur, x.g.tones) * 100))}%</span>`; b.onclick = () => pickGroup(i); return b; }));
   cur.picked = Math.min(cur.picked, cur.groups.length - 1); cur.stop = group().g.tones.length - 1; stale = true; rows();
 }
@@ -265,7 +279,20 @@ function paint(): void {
   if (s?.ramp) { hsbOf = before ? hsbOf : toHsb(s.ramp.stops[cur.stop]!.rgba); knob.forEach((el, k) => { el.value = String(hsbOf[k]); el.nextElementSibling!.textContent = String(Math.round(hsbOf[k]!)); }); } if (s?.wheels) wheelUi.forEach((f) => f()); if (s?.wheels || s?.balance) { $<HTMLButtonElement>("auto").disabled = !!zoned().old || placeHandles(inputOf(s)).every((x, i) => Math.abs(x - zoned().at[i]!) < 1e-6); drawHist(s); }
 }
 for (const b of $("scope").querySelectorAll("button")) b.onclick = () => { scope = b.dataset.id as typeof scope; rows(); };
-for (const m of MODELS) { const b = document.createElement("button"); b.textContent = m.name; b.dataset.id = m.id; b.onclick = () => void open(m.id); $("models").append(b); }
+const tab = (m: (typeof MODELS)[number]) => { const b = document.createElement("button"); b.textContent = m.name; b.dataset.id = m.id; b.onclick = () => void open(m.id); $("models").append(b); };
+MODELS.forEach(tab);
+// 打开自己的图：选、拖进来、粘贴。只在这一页里处理，不往外传
+const say = (t: string) => { $("say").textContent = t; $("say").hidden = !t; };
+async function openFile(file: File | null | undefined): Promise<void> {
+  if (!file) return; say("正在认颜色…"); await new Promise((r) => setTimeout(r, 30));
+  let picture: ImageData; try { picture = await readPicture(file); } catch { say(`打不开「${file.name}」：浏览器读不了这种图片`); setTimeout(() => say(""), 5000); return; }
+  const m = { id: "file-" + MODELS.length, name: file.name.replace(/\.[^.]*$/, "").slice(0, 10) || "图片", swatches: 8, picture }; MODELS.push(m); tab(m); await open(m.id); say("");
+}
+$("compare").onclick = () => { compare = !compare; $("compare").classList.toggle("on", compare); $("stage").classList.toggle("compare", compare); dirty = true; };
+$("pick").onclick = () => $("file").click(); $<HTMLInputElement>("file").onchange = (e) => { const el = e.target as HTMLInputElement; void openFile(el.files?.[0]); el.value = ""; };
+addEventListener("dragover", (e) => { if (!e.dataTransfer?.types.includes("Files")) return; e.preventDefault(); $("drop").hidden = false; }); addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("drop").hidden = true; });
+addEventListener("drop", (e) => { e.preventDefault(); $("drop").hidden = true; void openFile(e.dataTransfer?.files[0]); }); addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])][0]; if (f) { e.preventDefault(); void openFile(f); } });
+for (const b of $("kind").querySelectorAll("button")) b.onclick = () => { const flat = b.dataset.id === "flat"; if (flat === !!cur.model.flat) return; say("正在认颜色…"); setTimeout(() => { readAsFlat(cur.model, flat); cur.whole = []; take(cur, MODELS.find((m) => m.id === curId)!.swatches || 8); say(""); panel(); }, 30); };
 for (const b of $("shading").querySelectorAll("button")) b.onclick = () => { lit = b.dataset.id === "lit"; dirty = true; panel(); };
 for (const b of $("link").querySelectorAll("button")) b.onclick = () => { together = b.dataset.id === "all"; for (const x of $("link").querySelectorAll("button")) x.classList.toggle("on", x === b); };
 for (const [id, d] of [["less", -1], ["more", 1]] as const) $(id).onclick = () => { const k = cur.swatches.length + d; if (k < 2 || k > 12) return; take(cur, k); panel(); };

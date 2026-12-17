@@ -100,5 +100,5 @@ void main() {
     o = vec4(c, t.a); return; }
   vec3 f = toLab(c) * vec3(${WL}, 1., 1.), d = vec3(0.); float sum = 0.;
   for (int i = 0; i < uN; i++) { vec3 e = f - uFeat[i]; float q = dot(e, e) + 1e-6; q = 1. / (q * q); sum += q; if (uTouched[i]) d += (graded(c, i) - c) * q; }
-  o = vec4(clamp(c + d / sum, 0., 1.), 1.);
+  o = vec4(clamp(c + d / sum, 0., 1.), t.a);
 }`;
