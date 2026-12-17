@@ -8,11 +8,12 @@
 //       真相（PaintingWorkpiece，树模式）和 PaintingView 都从它那里读，这个文件不自己建。图层数的上限、画布一边的上限建的时候递给它。
 //       图层和背景的改法叫装配根的方法（第 18 刀，2026-12-17，Claude Opus 5.5；转手的口 = _ask）：能不能做、做完什么样都是画画的规矩，这里只查参数、转手。
 //       画布换大小、调色同样叫它（第 20 刀，2026-12-17，Claude Opus 5.5）。还直接写真相的（只许减；守卫 test/painting-token-guard.test.ts 里有名单）：搬 texel、按颜色拆时的像素、「放在最上面」的新图层。
-//       另拿画画的几样零件（合成、落层、ORA、搬 texel……）：后面几刀改成叫装配根的方法（工单 34.3）。新的能力先看装配根上有没有，不在这里再接零件。
+//       合成、落层同样叫它（第 21 刀，2026-12-17，Claude Opus 5.5）：一张画在显卡上只有一套图块，住装配根里；这个文件不建画板、不装档口。显卡接口写成函数递给它，第一次要用时才问。
+//       另拿画画的几样零件（ORA、搬 texel、图块的压缩……）：后面几刀改成叫装配根的方法（工单 34.3）。新的能力先看装配根上有没有，不在这里再接零件。
 //   · 步的去处 = 内核的 HostedSubsteps（绘制返工工单第 8 刀，2026-12-16，Claude Opus 5.5）；步的账是装配根建的那一份，HostedSubsteps 认它。元婴那份合同里和撤销有关的八个口
 //       （立记号、回到记号、落定、对调、多大、不要了、变了什么）由它答，这个文件只转手。一步里封过哪几步、记号立在哪、两个位置之间走过什么，这里都不记。
 //       元婴说的记号 = 它说的子步。落定时一步里的小份并成一份：同一个图块只留最早的那一块。内核自己的 History 不用。
-//   · 令牌只在这个文件的一个函数里开、在同一个函数里关（_write；落层的 _bake 交给档口开关，出来之前再看一眼；图层和背景的改法 _ask 由装配根自己开关，也再看一眼），不存成字段。外面要写 = write(通行证, 标签, 写的函数)：
+//   · 令牌只在这个文件的一个函数里开、在同一个函数里关（write；叫装配根的改法都走 _ask，令牌由装配根自己开关，出来之前再看一眼），不存成字段。外面要写 = write(通行证, 标签, 写的函数)：
 //       函数抛了 = 令牌取消、再抛。所以立记号、落定的时候画画的令牌一定是关着的；一条命令跑完令牌还开着 = 抛。守卫 test/painting-token-guard.test.ts。
 //   · 后门：内核的写门只在包装自己开令牌、装载（摊开 / 放掉）的那一下放行；别人直接 kernel.begin() = 内核抛 WriteRefusedError。
 //   · 一步算不算内容，看内核封的那一步碰了哪些组件：只碰了选区 = 看法，别的 = 内容。
@@ -78,12 +79,12 @@
 //             拆成哪几种颜色归叫的人定；想要一个建议 = 读法 layerColors(图层, 几种)（内核的 clusterColors）。
 //       都要画摊开着；样子不对、画还收着 = 抛（那条命令被拒，文档不变）。
 //   · 伪图层（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 2 刀，2026-12-16，Claude Opus 5.5；词 user 12-16 批）：一个图层一格，格里是这一刻盖在它上面的一张图。
-//       pseudoLayer(图层) 交那一格的把手（show、clear），不过元婴；格和包显卡的事都在 ./pseudo-layer.ts，这里只做两件要叫内核的：合成时照每一格盖（_overlays），land_pseudo_layer 落层。
+//       pseudoLayer(图层) 交那一格的把手（show、clear），不过元婴；格和包显卡的事都在 ./pseudo-layer.ts，这里只做两件要叫装配根的：合成时照每一格盖（_covers → compositeFrame），land_pseudo_layer 落层（layerLand）；怎么叠是画画的规矩，两处同一种。
 //       它不是真相：changes()、记号、落定都不看它；存、抄一份只含图层里的。别的改法照常读写图层，不管上面盖着什么。
 //       一笔是什么、盖着的图怎么算出来 = 绘制系统的 src/systems/paint/base/open-stroke.ts，这个文件不知道。
 //   · 落层和合成要画画内核的显卡接口：建的时候照口递进来（PaintingOpts.graphics；浏览器里的那一个 = ./painting-graphics.ts，Node 里 = 内核自带的软件的那一个）。这个文件不碰浏览器的全局。
 //       没递 = 落不了层（抛）、交不出合成好的图（picture() = null）。
-//   · picture() = 内核合成的那一份（只合成、不上屏的 GLBoard），不再是「只认一层、抄那一层」的过渡做法。合成好的像素在手上留一份，只重读变了的那一块；
+//   · picture() = 装配根合成的那一份（compositeFrame）。合成好的像素在手上留一份，只重读变了的那一块；
 //       pictureChangedSince(serial) 答「从那一份到现在画面上变了的矩形」（给显示：只重传改到的那一块）。撤销、重做、画布长大 = 整张。
 //   · 和渲染引擎共用一块显卡画面（绘制工单第 14 刀，2026-12-10，Claude Fable 5.2）：递进来的显卡接口带着 textureOf = 它建在别人的显卡画面上。
 //       pictureOnGraphics() 交合成好的那张图在那块画面上的贴图：只合成，不读回，手上不留字节。没带 textureOf（Node 里软件的那一个）= null，照旧用 picture()。
@@ -92,14 +93,14 @@
 //       都在内核还在手上时抄一份（_mergedNow），和拷出的数据一起拿着。不 defringe（内核的编码器写之前自己填）；没有显卡接口 = 明写占位那一项、说一句（第 58 刀）。
 //       显卡画面丢了又恢复：内核的显卡接口广播（onInvalidated），这里把合成好的那一份记成整张要重合成；内核自己从内存里的图块重建。
 //   · 图层栈里可以有这一版的画画内核读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2；内核 v0.15.0 的 ORA 4）：别的程序、更新的版本写的图层和元素。
-//       「哪些节点是图层」只问内核的 PaintingView（_viewNow / _readable）：layers()、合成的输入、档口的那一层都只走读得了的；这个文件不自己走内核的图层树。
+//       「哪些节点是图层」只问内核的 PaintingView（_viewNow / _readable）：layers()、合成、落层都只走读得了的；这个文件不自己走内核的图层树。
 //       读不了的节点 = unreadableNodes()（只读：GUID、元素名、名字、原因、排在它下面的图层有几个）；不能画、不能改，存的时候内核原样写回。
 //       给外面看的同级位置（siblingCount、layer_move 的 to）只数读得了的图层和组；换成内核的位置（整个图层栈，连读不了的节点在内）只在 _placeOf。
 //       往这个文件加一处要走图层的地方 = 从 _readable() 走。
 //   · 画的背景（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2；内核 v0.15.0 的 PaintingBackground；user 12-15：「以画为准，单一真相，三维不写额外的逻辑，就是画给你的是什么就是什么」）：
 //       一张画 = 一个不是像素的背景（一个颜色、一个眼睛）+ 图层。背景住内核（进文件、进撤销），这个文件只转手：读 = background()，改 = background_set。
-//       合成时把内核的背景原样递给 GLBoard.composite：眼睛开着而且有颜色 = 最底下垫这个颜色，picture() 交出去的整张不透明；不然 = 保留 alpha（没画的地方 alpha 是 0）。
-//       这个文件不另传底色（composite 的 docBg 一直是 null）。拿到合成好的图的人怎么读 alpha（三维的显示：alpha 不到一半 = 洞）不归这里。
+//       合成时垫不垫由装配根定：眼睛开着而且有颜色 = 最底下垫这个颜色，picture() 交出去的整张不透明；不然 = 保留 alpha（没画的地方 alpha 是 0）。
+//       这个文件不另传底色。拿到合成好的图的人怎么读 alpha（三维的显示：alpha 不到一半 = 洞）不归这里。
 //   · 这个文件是新的线里碰画画内核的唯一一处，所以「一笔的手感」（内核的 StrokeCore、resolveBrush、resolveSmooth；绘制工单第 23 刀）也从这里交出去：
 //       文件末尾的 openKernelStrokeFeel。它和一张画没有关系（不认识图层、blob、撤销），只是经这里过手；绘制系统把它换成 paint.stroke 的笔尖（src/systems/paint/stroke-feel.ts）。
 
@@ -112,10 +113,7 @@ import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.
 import { encodeDocToOra, paintingDataToEncodeDoc, decodeOraToPainting } from "../paint/kernel/src/backend/ora.ts";
 /** 交给 ORA 编码器的合成好的字节（编码器的 mergedBytes 那一格的样子）。 */
 type OraMerged = { readonly data: Uint8ClampedArray; readonly w: number; readonly h: number };
-import { StrokeSession, type StrokeSessionDeps } from "../paint/kernel/src/backend/stroke-session.ts";
 import type { PaintingView } from "../paint/kernel/src/backend/workpiece/painting-view.ts";
-import { GLBoard } from "../paint/kernel/src/shell/gl-board.ts";
-import type { DocNode } from "../paint/kernel/src/backend/gl/gl-doc-bridge.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { BrowserGl2Port } from "../paint/kernel/src/shell/browser-gl2-port.ts";
 import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
@@ -128,7 +126,7 @@ import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/a
 import { STAMP_FALLOFF_GLSL } from "../paint/kernel/src/backend/gl/stamp-falloff.ts";
 import { appTilePool, setTilePoolCodec, setTilePoolLeakReporter } from "../paint/kernel/src/backend/tiles/app-tile-pool.ts";
 import { deflateTileCodec } from "../paint/kernel/src/backend/tiles/cpu-tile-compression.ts";
-import { PseudoLayers, unionRect, type PseudoLayer } from "./pseudo-layer.ts";
+import { PseudoLayers, onCanvas, unionRect, type PseudoLayer, type WrappedPseudoLayer } from "./pseudo-layer.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
  *  新的线里别的文件不 import 内核，所以经这里拿。交回的接口的 wrapExternal 收的是这块画面上的贴图（{ gl: WebGLTexture, w, h, prec: "u8" }）。
@@ -214,8 +212,6 @@ export interface PaintingOpts {
   readonly graphics?: () => PaintingGraphics | null;
 }
 
-/** 一张画的图块在显卡上最多几块（画画内核的图块池惰性增长的顶；一块 256 格见方、每格 4 个字节，1024 块 = 256 MB）。 */
-const BOARD_MAX_TILES = 1024;
 /** 一张画最多几个图层：三维自己定的数，只写在这一处，建内核的图层树时递进去（内核的口 = 宿主递上限；递了就不看内核自己的缺省，画画仓改那个缺省不影响这里）。
  *  user 2026-12-14：「我们用我们自己定的上限……host递是最灵活的，我只是怕写两个罢了」。绘制系统的 paint.add_layer 查的是这同一个常量。 */
 export const PAINTING_MAX_LAYERS = 64;
@@ -266,19 +262,21 @@ const contentIn = (c: SubstepChanges): boolean | null => (c === null ? null : c 
 /** 手上的一份字节：是哪个位置的。 */
 interface Held { readonly bytes: Uint8Array; readonly pos: number }
 
-/** 合成时盖在图层上的一张薄层（内核 GLBoard.composite 收的那一种）。 */
-type Overlay = NonNullable<Parameters<GLBoard["composite"]>[3]>[number];
+/** 盖在一个图层上的一张图（装配根的 compositeFrame、layerLand 收的那一种）。 */
+type Cover = Parameters<WeebPaintBackend["layerLand"]>[0];
 /** 内核的 PaintingView 交的节点（只用到的那几样）。view.layers = 这一版读得了的图层和组；view.stackNodes、locateNode 的 siblings = 整个图层栈，
  *  里面多一种「读不了的节点」（内核的 ViewUnreadable：isUnreadable = true，不是图层，不合成、不能画、不能改）。 */
 type ViewShape = { readonly id: number; readonly guid: string; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha?: boolean;
   readonly children?: readonly ViewShape[]; readonly pixels?: unknown };
 type StackShape = { readonly id: number; readonly guid: string; readonly isUnreadable?: true; readonly isGroup?: boolean; readonly stackChildren?: readonly StackShape[];
   readonly unreadable?: { readonly tag: string; readonly why: string; readonly name?: string } };
-/** 档口要的一层（只用到的那几样）。 */
+/** 一个图层（内核的 ViewLeaf，只用到的那几样）。 */
 type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels: { readonly docW: number; readonly docH: number; forEachTile(cb: (tx: number, ty: number, pixels: Uint8ClampedArray) => void): void }; applyRegionDiff(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): { tx: number; ty: number }[] };
 
 /** 合并要的一个图层（内核的 ViewLeaf，只用到的那几样）。bbox = 不是空白的 texel 的范围，内核照改动缓存着。 */
 type MergeLeaf = ViewShape & { readonly isUnreadable?: true; readonly bboxX: number; readonly bboxY: number; readonly bboxW: number; readonly bboxH: number };
+
+const coverOf = (w: WrappedPseudoLayer): Cover => ({ layerId: w.layer, tex: w.wrap.tex, rect: w.box, erase: w.erase });
 
 const NO_BYTES = new Uint8Array(0);
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -312,8 +310,7 @@ export class Painting implements WorkpieceBlob {
   private _latest: Held | null = null;
   /** 位置的账换了一代（作废 / 折回 / 放掉）：编到一半的那份不记。 */
   private _epoch = 0;
-  /** 只合成、不上屏的画板（第一次落层、第一次要合成好的图时才建；放掉内核时拆）。 */
-  private _board: GLBoard | null = null;
+  /** 显卡接口：第一次要用时才问（_graphicsNow）。 */
   private _graphics: PaintingGraphics | null = null;
   /** 这一次合成不盖伪图层（_mergedNow）。 */
   private _bare = false;
@@ -419,7 +416,7 @@ export class Painting implements WorkpieceBlob {
 
   /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
    *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
-   *  合成是画画内核的事（只合成、不上屏的 GLBoard；绘制工单第 11 刀接上）。serial = 这一份的号：像素每变一次换一个。 */
+   *  合成是画画内核的事（装配根的 compositeFrame）。serial = 这一份的号：像素每变一次换一个。 */
   picture(): { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly serial: number } | null {
     const frame = this._composited();
     if (!frame) return null;
@@ -439,8 +436,7 @@ export class Painting implements WorkpieceBlob {
    *  显卡接口不是建在别人的显卡画面上（没带 textureOf）、没摊开、显卡画面丢了 = null。 */
   pictureOnGraphics(): { readonly width: number; readonly height: number; readonly onGraphics: unknown; readonly serial: number } | null {
     if (this._state !== "unfolded") return null;
-    if (!this._graphics) this._graphics = this._opts.graphics?.() ?? null;
-    const textureOf = this._graphics?.textureOf;
+    const textureOf = this._graphicsNow()?.textureOf;
     if (!textureOf) return null;
     const frame = this._composited();
     if (!frame) return null;
@@ -449,16 +445,18 @@ export class Painting implements WorkpieceBlob {
   /** 合成好的那一份：有没重新合成的那一块 = 现在合成，换一个号、记进账。没摊开、没有显卡接口、显卡画面丢了 = null。 */
   private _composited(): { readonly f: Composited; readonly width: number; readonly height: number } | null {
     if (this._state !== "unfolded") return null;
-    const board = this._boardOf();
-    if (!board || this._graphics!.port.isLost) return null;
+    const root = this._root!, graphics = this._graphicsNow();
+    if (!graphics || graphics.port.isLost) return null;
     const v = this._kernel!.layerTree!.view(), width = v.width, height = v.height;
     if (this._frame && (this._frame.width !== width || this._frame.height !== height)) this._picDirty = "all";
     const bases = this._clipBasesMark();
     if (this._picDirty !== null && bases !== this._frameBases) this._picDirty = "all";
+    // 伪图层报的矩形可以伸出画布：变了的只算画布里的（读回、报给显示的都照它）。整个在外面 = 没变
+    if (this._picDirty !== null && this._picDirty !== "all") this._picDirty = onCanvas(this._picDirty, width, height);
     const dirty = this._picDirty;
     if (dirty !== null || !this._frame) {
-      board.markContentDirty();
-      const f = board.composite({ layers: this._docNodes(), width, height, background: this._viewNow().background }, null, [], this._bare ? [] : this._overlays());   // 背景原样递（文件头「画的背景」）；底色不另传
+      root.compositeInvalidate();
+      const f = root.compositeFrame(this._bare ? [] : this._covers(graphics));
       if (!f) return null;
       this._frame = { f, width, height }; this._frameBases = bases;
       this._picDirty = null;
@@ -564,7 +562,7 @@ export class Painting implements WorkpieceBlob {
     if (!this._host) throw new Error("painting: not in any blobs");
     this._host.beforeWrite(pass, area, label);
   }
-  /** 开内核的令牌。只有 write 和 _bake 叫：谁叫谁在同一个函数里关，不留着。 */
+  /** 开内核的令牌。只有 write 叫，在同一个函数里关，不留着。 */
   private _openToken(pass: WritePass, label: string, view: boolean): WriteToken {
     this._enter(pass, view ? AREA_SELECTION : AREA_PICTURE, label);
     this._viewOnly = view;
@@ -631,23 +629,12 @@ export class Painting implements WorkpieceBlob {
 
   // ---- 内部 ----
 
-  /** 只合成、不上屏的画板：第一次要用时建。没有显卡接口 = null。 */
-  private _boardOf(): GLBoard | null {
-    if (this._board) return this._board;
-    if (!this._graphics) this._graphics = this._opts.graphics?.() ?? null;
-    if (!this._graphics || this._graphics.port.isLost) return null;
-    this._board = new GLBoard(this._graphics.port, BOARD_MAX_TILES);
-    // 显卡画面丢了又恢复：合成好的那张图没了（内核的画板自己从内存里的图块重建）。记成整张要重新合成；显示那一头由渲染引擎全部重拿时再问到这里。
-    this._unInvalidated = this._graphics.port.onInvalidated(() => { this._frame = null; this._picDirty = "all"; this._pseudo.lost(); });
-    return this._board;
-  }
-  /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
-  private _docNodes(): DocNode[] {
-    const conv = (ns: readonly ViewShape[]): DocNode[] => ns.map((n): DocNode => {
-      if (n.isGroup) return { isGroup: true, id: n.id, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, visible: n.visible, children: conv(n.children ?? []) } as DocNode;
-      return { isGroup: false, id: n.id, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, visible: n.visible, pixels: n.pixels } as DocNode;   // pixels：这个图层没有像素 = 内核抛
-    });
-    return conv(this._readable());
+  /** 显卡接口：第一次要用时才问，之后留着。没有 = null（下次再问）。装配根要用时也问这里。 */
+  private _graphicsNow(): PaintingGraphics | null {
+    this._graphics ??= this._opts.graphics?.() ?? null;
+    // 显卡画面丢了又恢复：合成好的那张图没了（装配根自己从内存里的图块重建）。记成整张要重新合成；显示那一头由渲染引擎全部重拿时再问到这里。
+    if (this._graphics && !this._unInvalidated) this._unInvalidated = this._graphics.port.onInvalidated(() => { this._frame = null; this._picDirty = "all"; this._pseudo.lost(); });
+    return this._graphics;
   }
   /** 装配根手上的 PaintingView（它自己跟着真相的每次改动更新）。画的底座里「哪些节点是图层」只问它，不自己走内核的图层树。 */
   private _viewNow(): PaintingView { return this._root!.view; }
@@ -770,15 +757,13 @@ export class Painting implements WorkpieceBlob {
     if (this.layerIsBlank(id)) return;
     this._ask(pass, "layer_clear", true, (root) => root.layerClear(id));
   }
-  /** 把几个节点合成一张（不带背景），切出 leaves 不是空白的范围；都是空白 = 空的矩形。 */
-  private _flatten(nodes: DocNode[], leaves: readonly MergeLeaf[]): { readonly bytes: Uint8ClampedArray; readonly rect: PaintingRect } {
+  /** 看得见的图层合成一张（不带背景），切出图层不是空白的范围；都是空白 = 空的矩形。 */
+  private _flatten(): { readonly bytes: Uint8ClampedArray; readonly rect: PaintingRect } {
     let rect: PaintingRect | null = null;
-    for (const l of leaves) if (l.bboxW > 0) { const b = { x: l.bboxX, y: l.bboxY, w: l.bboxW, h: l.bboxH }; rect = rect ? unionRect(rect, b) : b; }
+    for (const { id } of this.layers()!) { const l = this._leaf(id) as unknown as MergeLeaf; if (l.bboxW > 0) { const b = { x: l.bboxX, y: l.bboxY, w: l.bboxW, h: l.bboxH }; rect = rect ? unionRect(rect, b) : b; } }
     if (!rect) return { bytes: new Uint8ClampedArray(0), rect: { x: 0, y: 0, w: 0, h: 0 } };
-    const board = this._boardOf();
-    if (!board) throw new Error("painting: no graphics to merge layers with (the painting was made without one, or the graphics context is lost)");
-    const v = this._kernel!.layerTree!.view(), all = board.compositeToBytes(nodes, v.width, v.height);
-    if (!all) throw new Error("painting: the layers could not be composited (the graphics context is lost)");
+    const v = this._kernel!.layerTree!.view(), all = this._root!.compositeToBytes(this._viewNow().layers, v.width, v.height);
+    if (!all) throw new Error("painting: no graphics to merge layers with (the painting was made without one, or the graphics context is lost)");
     const bytes = new Uint8ClampedArray(4 * rect.w * rect.h);
     for (let y = 0; y < rect.h; y++) { const from = 4 * ((rect.y + y) * v.width + rect.x); bytes.set(all.data.subarray(from, from + 4 * rect.w), 4 * y * rect.w); }
     return { bytes, rect };
@@ -791,7 +776,7 @@ export class Painting implements WorkpieceBlob {
   }
   private _layerMergeAll(pass: WritePass, e: Dict): { readonly layer: number } {
     if (Object.keys(e).some((k) => k !== "op" && k !== "name") || typeof e.name !== "string" || e.name === "") throw new Error("painting: layer_merge_all is { op, name (not empty) }");
-    const name = e.name, merged = this._flatten(this._docNodes(), this.layers()!.map((l) => this._leaf(l.id) as unknown as MergeLeaf));
+    const name = e.name, merged = this._flatten();
     return this._keepingActive(() => ({ layer: this._ask(pass, "layer_merge_all", true, (root) => root.layerStampAll(name, merged)).id }));
   }
   /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读图层里的：上面盖着的伪图层不算。
@@ -974,7 +959,7 @@ export class Painting implements WorkpieceBlob {
     this._ask(pass, "resize", true, (root) => root.crop(0, 0, w, h));
   }
 
-  /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
+  /** id 这个图层。不是这张画的图层 = 抛。 */
   private _leaf(id: number): Leaf {
     const view = this._viewNow();
     type V = Leaf & { readonly isGroup?: boolean; readonly children?: readonly V[] };
@@ -996,49 +981,19 @@ export class Painting implements WorkpieceBlob {
     if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: land_pseudo_layer is { op, layer }");
     const layer = this._layerIn("land_pseudo_layer", e);
     if (!this._pseudo.shown().includes(layer)) throw new Error(`painting: land_pseudo_layer: nothing is shown on layer ${layer}`);
-    if (!this._boardOf()) throw new Error("painting: no graphics to land a pseudo-layer with (the painting was made without one, or the graphics context is lost)");
-    const v = this._kernel!.layerTree!.view(), w = this._pseudo.wrapped(layer, this._graphics!, v.width, v.height);
-    if (w) this._bake(pass, w.wrap.tex, w.box, w.erase, layer);
+    const graphics = this._graphicsNow();
+    if (!graphics || graphics.port.isLost) throw new Error("painting: no graphics to land a pseudo-layer with (the painting was made without one, or the graphics context is lost)");
+    const v = this._kernel!.layerTree!.view(), w = this._pseudo.wrapped(layer, graphics, v.width, v.height);
+    if (w) { this._ask(pass, "stroke", false, (root) => root.layerLand(coverOf(w))); this._redraw(w.box); }
     this._pseudo.of(layer).clear();
   }
 
-  /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。 */
-  private _bake(pass: WritePass, tex: ExternalTexture, rect: PaintingRect, erase: boolean, layer: number): void {
-    const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height;
-    const board = this._boardOf();
-    if (!board) throw new Error("painting: no graphics to land a stroke with (the painting was made without one, or the graphics context is lost)");
-    const leaf = this._leaf(layer);
-    let token: WriteToken | null = null;   // 档口自己开、自己关；这里拿着一份，出去之前再看一眼
-    const deps: StrokeSessionDeps = {
-      begin: (label) => (token = this._openToken(pass, label, false)),
-      tokenChanged: (lid) => k.layerTiles.tokenChanged(lid),
-      tokenBeforeImage: (lid) => k.layerTiles.tokenBeforeImage(lid),
-      getSelection: () => null,
-      commitStamps: () => false,
-      invalidate: () => { board.markContentDirty(); },
-      setShadows: () => {},
-      openRegion: () => { throw new Error("painting: no region strokes here"); },
-      setRegions: () => {},
-      commitRegion: () => false,
-      setHostOverlays: () => {},
-      commitHost: (ov) => board.commitBrushStroke(ov.layerId, leaf.pixels as never, ov, W, H, (bytes, bx, by, bwid, bhei) => leaf.applyRegionDiff(bx, by, bwid, bhei, bytes)),
-    };
-    const engine = { extendStroke() {}, endStroke() { return null; }, cancelStroke() {}, flushDirty() { return null; } };
-    try {
-      const session = new StrokeSession(deps, engine as never, [leaf as never], { historyType: "stroke", finalize: true }, "host");
-      try { session.setHostLayers([{ tex, bx: rect.x, by: rect.y, bw: rect.w, bh: rect.h, layerId: leaf.id, opacity: 1, erase, blendMode: "source-over" }]); session.end(); }
-      catch (err) { session.cancel(); throw err; }
-    } finally { const t = token as WriteToken | null; if (t?.open) t.cancel(); }
-    this._redraw(rect);
-  }
-
-  /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给内核的是同一张、同一种输入）。图层这一刻不在了的那一格 = 不盖。 */
-  private _overlays(): Overlay[] {
-    const v = this._kernel!.layerTree!.view(), out: Overlay[] = [];
+  /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给装配根的是同一张）。图层这一刻不在了的那一格 = 不盖。 */
+  private _covers(graphics: PaintingGraphics): Cover[] {
+    const tree = this._kernel!.layerTree!, v = tree.view(), out: Cover[] = [];
     for (const layer of this._pseudo.shown()) {
-      if (!this._kernel!.layerTree!.leafById(layer)) continue;
-      const w = this._pseudo.wrapped(layer, this._graphics!, v.width, v.height), b = w?.box;
-      if (w && b) out.push({ kind: "host", tex: w.wrap.tex, bx: b.x, by: b.y, bw: b.w, bh: b.h, layerId: layer, opacity: 1, erase: w.erase, blendMode: "source-over", lockAlpha: this._leaf(layer).lockAlpha, selMask: null });
+      const w = tree.leafById(layer) ? this._pseudo.wrapped(layer, graphics, v.width, v.height) : null;
+      if (w) out.push(coverOf(w));
     }
     return out;
   }
@@ -1072,7 +1027,8 @@ export class Painting implements WorkpieceBlob {
     try {
       root = WeebPaintBackend.fromData(data, {
         stepHost: sub.host, maxLayers: PAINTING_MAX_LAYERS, maxSide: PAINTING_MAX_SIDE,
-        compositorBytes: (nodes, w, h, background) => this._boardOf()?.compositeToBytes(nodes as DocNode[], w, h, [], [], background) ?? null,   // 向下合并要的合成：和显示同一个画板；没有显卡接口 = null，画画自己说 no-gl
+        gl: () => this._graphicsNow()?.port ?? null,
+        compositorBytes: (nodes, w, h, background) => this._root!.compositeToBytes(nodes, w, h, background),   // 向下合并要的合成：用它自己的栅格（和显示同一套）；没有显卡接口 = null，画画自己说 no-gl
         hooks: {
           writeGate: () => (this._allow ? null : "only through Painting.begin"),
           onUnrecoverable: (e) => this.distrust(`painting: the kernel could not undo a failed write (${msgOf(e)})`),
@@ -1092,7 +1048,6 @@ export class Painting implements WorkpieceBlob {
     this._allow = true; this._loading = true;
     try { this._root!.dispose(); } finally { this._allow = false; this._loading = false; }   // 放的时候它要换成一张空的：写门得开着
     this._unInvalidated?.(); this._unInvalidated = null;
-    if (this._board) { if (!this._board.disposed) this._board.dispose(); this._board = null; }
     this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
     this._root = null; this._sub = null;
     this._epoch++;

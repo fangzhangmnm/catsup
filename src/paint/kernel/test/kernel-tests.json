@@ -41,6 +41,7 @@
   "tests": [
     "test/alpha-audit.test.mjs",
     "test/anim-curve.test.mjs",
+    "test/backend-host.test.mjs",
     "test/backend-stroke.test.mjs",
     "test/blend-glsl.test.mjs",
     "test/brush-settings-model.test.mjs",

@@ -12,7 +12,11 @@
 //   imageDecoder —— open() png 之外的位图解码（jpg/webp…；headless 缺席响亮失败）
 //   stepHost / maxLayers / maxSide —— 嵌进别的程序时由宿主递（三维绘制返工工单第 19 刀，2026-12-17 Claude Opus 5.5）；都可以省，省了和以前一样
 //   gl / brush   —— 显卡接口、画画的二维笔：**没有自带的缺省**（2026-12-17，三维绘制返工工单第 23 刀）。要用到而没递 = 抛，说要递什么。
+//                   gl 可以写成一个函数：第一次要用时才叫，交回 null = 现在没有（三维绘制返工工单第 21 刀，2026-12-17）。
 //                   没有浏览器时的那一份 = ./headless-inject.ts；本文件不许引用它，也不许引用 soft-gl2-port、brush（引用了就跟进每个嵌入方的包）
+// 栅格域（懒建，一份画一套）：GlRoom + RasterService（一次性算像素、落层）+ RenderTree（合成一帧，记着哪里脏了；
+//   宿主第一次叫 compositeFrame 才建）。三样共用一个 GlRoom，和 shell/gl-board.ts 同一种装法：一份画在显卡上只有一套图块。
+//   给宿主（把画嵌进自己画面里的程序）的几个方法在「宿主面」那一段（2026-12-17，三维绘制返工工单第 21 刀）。
 // 合成面（mergedimage/exportImage/mergeDown）走 doc-render 全局接缝（setDocCompositorBytes）——
 // per-tenant 合成注入 + GPU tile arena 归 Port 记账排 C7 后棒（handoff §1 C7 行）。
 
@@ -31,16 +35,19 @@ import type { ResolvedBrush } from "../common/resolved-brush.ts";
 import { resolveSmooth } from "../common/smooth-defaults.ts";
 import { GlRoom, poolCapacityForBudget } from "./gl/gl-room.ts";
 import { RasterService } from "./gl/raster-service.ts";
+import { RenderTree } from "./gl/render-tree.ts";
+import type { HostOverlayInput } from "./gl/gl-room.ts";
+import type { DocNode } from "./gl/gl-doc-bridge.ts";
 import { RegionStroke } from "./gl/region-stroke.ts";
 import type { LayerPixels } from "./tiles/tile-layer.ts";
 import { TILE_SIZE } from "../common/tile-geometry.ts";
-import type { Gl2Port } from "../common/gl2-port.ts";
+import type { Gl2Port, PooledFBO, ExternalTexture } from "../common/gl2-port.ts";
 import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
 import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type DecodedPainting } from "./ora.ts";
 import { FORMAT, judge, FormatTooNewError } from "./format/migrate.ts";   // 格式版本纪律：ora 的 major 比本版新 → open 拒开
 import { encodePngFromBytes, decodePngToBytes, type RgbaPlane } from "./png-codec.ts";
 import { isGroupNode, isUnreadableNode, type TreeNode } from "./workpiece/layer-tree.ts";
-import { shownBackgroundColor, type PaintingBackground } from "../common/painting-background.ts";
+import { backgroundRgba, shownBackgroundColor, type PaintingBackground } from "../common/painting-background.ts";
 import type {
   WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent,
   BackendOpResult, BackendAddResult, BackendExplodeResult, BackendPixels, BackendMergeDownRefusal, ResolvedBrushSnapshot, StrokeId, FilterSessionId,
@@ -48,6 +55,11 @@ import type {
 
 const UNDO_QUOTA_BYTES = 128 * 1024 * 1024;   // app.ts 同款配额
 const MAX_SIDE = 8192;   // 画布一边最多多少像素（宿主没递 maxSide 时）
+
+/** 图是宿主画好的，档口不用引擎（layerLand）。 */
+const NO_ENGINE = { extendStroke() {}, endStroke() { return null; }, cancelStroke() {}, flushDirty() { return null; } };
+/** 整张画布的直值 RGBA 字节。 */
+type BackendPixelsPlane = NonNullable<ReturnType<DocCompositorBytesFn>>;
 
 /** 壳侧编排钩子（进程内壳专用；headless 缺省 no-op。MCP/embedding 面走 onChange 事件——
  *  序列化墙那侧不存在这组细粒度钩子，它们是浏览器壳「同步刷新面板/画面」的过渡协作面）。 */
@@ -75,8 +87,9 @@ export interface BackendInject {
   jpgEncoder?: (plane: RgbaPlane) => Promise<Uint8Array>;
   imageDecoder?: (bytes: Uint8Array) => Promise<RgbaPlane>;
   /** 栅格域 Port（C8 档口）：stroke 档的 bake/merge 走它。没有缺省：要栅格而没递 = 抛（2026-12-17）。
-   *  headless / MCP / 测试递 headless-inject.ts 的软件那一份；壳 / embedding 递 BrowserGl2Port 共享真 GPU。 */
-  gl?: Gl2Port;
+   *  headless / MCP / 测试递 headless-inject.ts 的软件那一份；壳 / embedding 递 BrowserGl2Port 共享真 GPU。
+   *  写成函数 = 第一次要用时才叫（宿主的显卡画面可能比画晚有）；交回 null = 现在没有，下次要用时再问。 */
+  gl?: Gl2Port | (() => Gl2Port | null);
   /** 画画的二维笔。没有缺省：strokeBegin 而没递 = 抛（2026-12-17）。不用画画的笔的宿主不递，包里就不带它。 */
   brush?: BackendBrush;
   /** desk persp 配置读写口（壳接 workbench-state；缺省内存 host——headless/测试）。 */
@@ -92,6 +105,17 @@ export interface BackendInject {
   maxLayers?: number;
   /** 画布一边最多多少像素（crop 查它），由宿主定。不给 = 8192。 */
   maxSide?: number;
+}
+
+/** 宿主盖在一个图层上的一张图（compositeFrame 合成时盖上、layerLand 落进图层；两处是同一种叠法）。 */
+export interface BackendCover {
+  layerId: number;
+  /** 和画布一样大，预乘 RGBA，第 0 行 = 画布第 0 行。归宿主：这里只读，不归还、不删。 */
+  tex: PooledFBO | ExternalTexture;
+  /** 有东西的范围（画布像素）：外面是透明的。伸出画布的那一截不算。 */
+  rect: { x: number; y: number; w: number; h: number };
+  /** true = 照这张图的 alpha 擦；false = 正常叠上去。锁定不透明度、选区照图层和这份画现在的。 */
+  erase: boolean;
 }
 
 /** 整块算的滤镜（kernel 没写 perPixel）在档口里留的东西。 */
@@ -157,6 +181,8 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   // ---- 栅格域（C8 档口）：懒建——纯结构/codec 用途的 backend 不付 GL/软 arena 钱 ----
   private _room: GlRoom | null = null;
   private _raster: RasterService | null = null;
+  private _tree: RenderTree | null = null;
+  private _unInvalidated: (() => void) | null = null;   // 摘掉挂在显卡接口上的「画面丢了又恢复」
   // ---- stroke 档口状态（单令牌墙：同时最多一个 open stroke）----
   private _stroke: {
     id: StrokeId; session: StrokeSession; engine: BrushEngine;
@@ -266,6 +292,8 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     if (this._filter) { const fs = this._filter; this._filter = null; fs.token.cancel(); }
     // 栅格域退租（C8 ⑥）：room.dispose 释放 arena/IndexTexture/pseudo 纹理——注入共享 Port 时
     // Port.arenaStats 同步减（真 GPU 显式 free；SoftGl2 弃引用交 GC）。懒建未发生 = 本就零持有。
+    this._unInvalidated?.(); this._unInvalidated = null;
+    if (this._tree) { this._tree.dispose(); this._tree = null; }   // 树先、房间后（同 GLBoard.dispose）
     if (this._room) { this._room.dispose(); this._room = null; this._raster = null; }
     // 换 1×1 空根释放当前 doc 全部 tileset → 清栈释放 undo 持有 → 观察者退租。
     this._wp2.load(blankData({ width: 1, height: 1 }));
@@ -434,8 +462,9 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   // ── 多步事务档口 · stroke 档（C8 接通：StrokeSession 进程内升格，栅格域 = inject.gl，笔 = inject.brush）──
 
+  private _gl(): Gl2Port | null { const gl = this._inject.gl; return (typeof gl === "function" ? gl() : gl) ?? null; }
   private _requireGl(op: string): Gl2Port {
-    const gl = this._inject.gl;
+    const gl = this._gl();
     if (!gl) throw new Error(`${op}: no GL port injected — pass inject.gl (a BrowserGl2Port in a browser; headlessInject() from headless-inject.ts without one)`);
     return gl;
   }
@@ -448,10 +477,80 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   // 栅格域懒建：预算与浏览器壳同款 256MB（软 arena 初始 64 slice 按需长，闲置 backend 零付费）。
   private _ensureRaster(): RasterService {
     if (!this._raster) {
-      this._room = new GlRoom(this._requireGl("raster"), poolCapacityForBudget(256 * 1024 * 1024));
+      const gl = this._requireGl("raster");
+      this._room = new GlRoom(gl, poolCapacityForBudget(256 * 1024 * 1024));
       this._raster = new RasterService(this._room);
+      // 显卡画面丢了又恢复：图块都没了，下一次要用时从内存里的图块重建
+      this._unInvalidated = gl.onInvalidated(() => { if (this._tree) this._tree.handleContextRestored(); else this._room?.handleContextRestored(); });
     }
     return this._raster;
+  }
+
+  // ── 宿主面：进程内、显卡上的几个口（三维绘制返工工单第 21 刀，2026-12-17）。给把画嵌进自己画面里的程序用：
+  //    合成好的图留在显卡上交给它取样，它在显卡上算好的图直接盖上来、落进图层，都不摊成字节。不过序列化墙，所以不在 interface 文件里。
+  //    没有显卡接口、或者画面正丢着：两个合成的交 null，落层交 ok: false。──
+
+  private _hostRaster(): RasterService | null {
+    const gl = this._gl();
+    return gl && !gl.isLost ? this._ensureRaster() : null;
+  }
+  private _selMask(): HostOverlayInput["selMask"] {
+    const m = this._view.selection?.bboxMask() ?? null;
+    return m ? { data: m.data, ox: m.x, oy: m.y, ow: m.w, oh: m.h } : null;
+  }
+  /** 裁在画布里的范围（落层只读写画布里的像素）；整个在外面 = 宽或高是 0。 */
+  private _onCanvas(r: BackendCover["rect"]): { bx: number; by: number; bw: number; bh: number } {
+    const bx = Math.max(0, r.x), by = Math.max(0, r.y);
+    return { bx, by, bw: Math.max(0, Math.min(this._view.width, r.x + r.w) - bx), bh: Math.max(0, Math.min(this._view.height, r.y + r.h) - by) };
+  }
+
+  /** 把这份画现在的样子合成成一张图，留在显卡上。covers = 盖在图层上的图，一个图层最多一张；图层不在了的那一张不盖。
+   *  背景显示着 = 最底下垫它；不然没画的地方透明。交回的图归这里：下一次叫之前有效，宿主只许取样、读回，不归还、不改采样设置。
+   *  改过画之后要先 compositeInvalidate()，不然可能交上一次的。 */
+  compositeFrame(covers: readonly BackendCover[] = []): PooledFBO | null {
+    this._guard();
+    if (!this._hostRaster()) return null;
+    this._tree ??= new RenderTree(this._room!);
+    const overlays: HostOverlayInput[] = [], selMask = covers.length ? this._selMask() : null;
+    for (const c of covers) {
+      const leaf = findViewNodeById(this._view.layers, c.layerId);
+      if (!leaf || leaf.isGroup) continue;
+      overlays.push({ kind: "host", tex: c.tex, ...this._onCanvas(c.rect), layerId: c.layerId, opacity: 1, erase: c.erase, blendMode: "source-over", lockAlpha: !!(leaf as ViewLeaf).lockAlpha, selMask });
+    }
+    const bg = shownBackgroundColor(this._view.background);
+    return this._tree.compositeFrame(this._view.layers as unknown as DocNode[], this._view.width, this._view.height, bg === null ? undefined : backgroundRgba(bg), [], overlays, [], null);
+  }
+  /** 画变过了（图层的像素、结构、设置、撤销）：下一次 compositeFrame 重新合成。 */
+  compositeInvalidate(): void { this._guard(); this._tree?.markDirty(); }
+
+  /** 把几个节点合成成字节（直值 RGBA，整张画布）。签名就是注入里的 compositorBytes：宿主想让合并、导出用这份画自己的栅格，就把它递进去。 */
+  compositeToBytes(nodes: readonly unknown[], docW: number, docH: number, background: string | null = null): BackendPixelsPlane | null {
+    this._guard();
+    return this._hostRaster()?.compositeToBytes(nodes as DocNode[], docW, docH, [], [], background ? backgroundRgba(background) : undefined) ?? null;
+  }
+
+  /** 把盖着的一张图落进它的图层：和 compositeFrame 盖着它时看到的同一种叠法，一次 = 一步。整个在画布外面 = 什么都不做。 */
+  layerLand(cover: BackendCover): BackendOpResult {
+    this._guard();
+    this._txGuard("layerLand");
+    const leaf = findViewNodeById(this._view.layers, cover.layerId);
+    if (!leaf || leaf.isGroup) return { ok: false, msg: `layerLand: leaf missing or is a group (id=${cover.layerId})` };
+    const box = this._onCanvas(cover.rect);
+    if (box.bw <= 0 || box.bh <= 0) return { ok: true };
+    const raster = this._hostRaster();
+    if (!raster) return { ok: false, msg: "layerLand: no GL port, or its context is lost" };
+    const layer = leaf as ViewLeaf;
+    const deps: StrokeSessionDeps = {
+      ...this._strokeSessionDeps(),
+      setHostOverlays: () => {},   // 没有自己的屏：宿主自己合成
+      commitHost: (ov) => raster.bakeStamps(layer.id, layer.pixels, ov, this._view.width, this._view.height, (px, x, y, w, h) => layer.applyRegionDiff(x, y, w, h, px)),
+    };
+    const session = new StrokeSession(deps, NO_ENGINE, [layer], { historyType: "stroke", finalize: true }, "host");
+    try {
+      session.setHostLayers([{ tex: cover.tex, ...box, layerId: layer.id, opacity: 1, erase: cover.erase, blendMode: "source-over" }]);
+      session.end();   // 落不成 = 它自己取消令牌、抛
+    } finally { session.cancel(); }   // 已经收口 = 空操作；交图那一下就抛了 = 令牌在这里取消
+    return { ok: true };
   }
 
   // StrokeSession 的注入面（input.ts _strokeDeps 的 headless 化身）：屏显三口（commitStamps 走本

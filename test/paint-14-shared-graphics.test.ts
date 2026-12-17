@@ -104,4 +104,16 @@ describe("绘制工单第 14 刀：画的显卡接口建在别人的显卡画面
     pa.pictureOnGraphics();
     same(pa.picture()!.rgba, pb.picture()!.rgba, "撤销之后");
   });
+  it("伪图层的图有一截伸出画布：报的变了的矩形裁在画布里，盖着、清掉之后都读得回（绘制返工工单第 21 刀）", () => {
+    const graphics = softPaintingGraphics(), p = Painting.blank(50, 40, { wroteWith: "test", warn: () => {}, graphics: () => graphics }), layer = p.layers()![0].id;
+    const blank = Uint8Array.from(p.picture()!.rgba);
+    for (const [box, seen] of [[{ x: 30, y: 20, w: 60, h: 60 }, { x: 30, y: 20, w: 20, h: 20 }], [{ x: -10, y: -10, w: 20, h: 20 }, { x: 0, y: 0, w: 10, h: 10 }], [{ x: 500, y: 0, w: 5, h: 5 }, { x: 0, y: 0, w: 0, h: 0 }]] as const) {
+      const before = p.picture()!.serial;
+      p.pseudoLayer(layer).show({ erase: false, box, pixels: (r) => new Uint8Array(4 * r.w * r.h).fill(200) }, box);
+      p.picture(); eq(JSON.stringify(p.pictureChangedSince(before)), JSON.stringify(seen));
+      p.pseudoLayer(layer).clear();
+      same(p.picture()!.rgba, blank, "清掉之后");
+    }
+    p.release();
+  });
 });

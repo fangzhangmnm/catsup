@@ -68,10 +68,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/workpiece/workpiece.ts": ["WriteToken"],   // 写的令牌
     "src/backend/workpiece/undo-stack.ts": ["UndoStep"],   // 画收到的每一步的类型
     "src/backend/ora.ts": ["encodeDocToOra", "paintingDataToEncodeDoc", "decodeOraToPainting"],   // ORA 的读写
-    "src/backend/stroke-session.ts": ["StrokeSession", "StrokeSessionDeps"],   // 档口（宿主画好的薄层那一种）：把一张薄层落进图层，混合、橡皮都是内核的规矩
     "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 只当类型用（第 19 刀起由装配根建）：哪些节点是图层、档口要的那一层
-    "src/shell/gl-board.ts": ["GLBoard"],   // 只合成、不上屏：交给显示的那张合成好的图；落层
-    "src/backend/gl/gl-doc-bridge.ts": ["DocNode"],   // 合成的输入
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
     "src/backend/plugins/warp-by-table.ts": ["warpByTable", "WarpFilter"],   // 照表搬 texel（绘制工单第 13 刀的动词，user 12-12 批的就是这一刀本身；第 16 刀接上：uv 变了画跟着走）
     "src/backend/filters/index.ts": ["getFilterKernel"],   // 调色的算法（绘制工单第 63 刀，user 2026-12-15 批）：色相 / 饱和度 / 亮度 / 对比、色彩平衡，和画画软件同一份

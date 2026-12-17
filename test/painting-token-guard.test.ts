@@ -13,13 +13,16 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
     eq(all(/^\s*(?:private|protected|public|readonly|static|#)[^=;(]*:\s*[^=;(]*\bWriteToken\b.*$/gm).join("\n"), "", "类型是 WriteToken 的字段");
     eq(all(/this\.[#\w]+\s*=[^=\n]*(?:\.begin\(|_openToken\()/g).join("\n"), "", "把开出来的令牌存到 this 上");
   });
-  it("开内核的令牌只有一处；叫它的只有 write 和落层", () => {
+  it("开内核的令牌只有一处；叫它的只有 write", () => {
     eq(all(/_kernel!?\.begin\(/g).length, 1, "kernel.begin(");
-    eq(all(/(?<!private )\b_openToken\(/g).length, 2, "_openToken( 的调用");
+    eq(all(/(?<!private )\b_openToken\(/g).length, 1, "_openToken( 的调用");
   });
   it("画画的真相、视图、历史、图层操作不自己建：都从装配根拿，装配根只在一处建（第 19 刀，2026-12-17）", () => {
     eq(all(/\bnew (?:PaintingWorkpiece|PaintingView|History|LayersFace)\b/g).join("\n"), "");
     eq(all(/\bWeebPaintBackend\.\w+\(/g).join("\n"), "painting.ts: WeebPaintBackend.fromData(");
+  });
+  it("画的底座不建画画的画板、不装档口：合成、落层叫装配根的方法，一张画在显卡上只有一套图块（第 21 刀，2026-12-17）", () => {
+    eq(all(/\b(?:GLBoard|GlRoom|RenderTree|RasterService|StrokeSession)\b/g).join("\n"), "");
   });
   it("直接写画画的图层树、图块、背景的地方只剩这几处，只许减：新的改法叫装配根的方法（第 18 刀，2026-12-17）", () => {
     const WRITES = /\b(?:addLayer|addLayerTop|addGroup|duplicateNode|removeLayer|removeUnreadable|removeGroupAndFillEmpty|moveLayer|moveIntoGroup|moveOutOfGroup|explodeGroupInPlace|collapseGroupToLeaf|explodeLeaf|mergeDown|setLayerProp|setTreeProp|setActive|loadRoot|replaceLayer|clearLayer|resizeAllLeaves|setColor|setVisible|applyRegionDiff|warpByTable)\(/g;
@@ -27,10 +30,10 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
     for (const x of all(WRITES)) left.set(x, (left.get(x) ?? 0) + 1);
     eq([...left].map(([k, n]) => `${k} ${n}`).sort().join("\n"), [
       "painting.ts: addLayerTop( 2",       // 新图层放在最上面：装配根没有这个口（layer_add 不给 above；从另一份画搬 texel 时新建）
-      "painting.ts: setActive( 1",         // 从另一份画搬 texel 时新建图层（和搬同一个令牌；第 21 刀）
+      "painting.ts: setActive( 1",         // 从另一份画搬 texel 时新建图层（和搬同一个令牌；第 24 刀）
       "painting.ts: setLayerProp( 5",      // 同上
-      "painting.ts: warpByTable( 2",       // 照表搬 texel（第 21 刀）
-      "painting.ts: applyRegionDiff( 3",   // 落层、按颜色拆时的像素（第 21 刀）；还有一处是类型
+      "painting.ts: warpByTable( 2",       // 照表搬 texel（第 24 刀）
+      "painting.ts: applyRegionDiff( 2",   // 按颜色拆时的像素（第 24 刀）；还有一处是类型
     ].sort().join("\n"));
   });
   it("不直接碰 HostedSteps 的账（封、翻、丢都经内核的子步）", () => {

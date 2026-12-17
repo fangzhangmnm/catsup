@@ -38,7 +38,7 @@ export interface WrappedPseudoLayer { readonly layer: number; readonly erase: bo
 
 export const unionRect = (a: PaintingRect, b: PaintingRect): PaintingRect => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }; };
 /** 裁在画布里的那一块；没有 = null。 */
-const onCanvas = (r: PaintingRect, width: number, height: number): PaintingRect | null => {
+export const onCanvas = (r: PaintingRect, width: number, height: number): PaintingRect | null => {
   const x = Math.max(0, r.x), y = Math.max(0, r.y), w = Math.min(width, r.x + r.w) - x, h = Math.min(height, r.y + r.h) - y;
   return w > 0 && h > 0 ? { x, y, w, h } : null;
 };
