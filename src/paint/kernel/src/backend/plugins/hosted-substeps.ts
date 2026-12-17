@@ -16,7 +16,7 @@
 //
 // 变了什么：交组件的名字（kind）。走过又走回来的不算（撤销再重做回到同一步 = 没变）。作废过 = "all"（账断了，什么都可能变了）。可以多报，不漏。
 
-import { HostedSteps, StepOrderError } from "../workpiece/hosted-steps.ts";
+import { HostedSteps, StepOrderError, type StepHost } from "../workpiece/hosted-steps.ts";
 import type { UndoStep } from "../workpiece/undo-stack.ts";
 
 export interface HostedSubstepsOpts {
@@ -35,8 +35,11 @@ interface Leg { readonly id: number; readonly dir: "undo" | "redo"; readonly kin
 const NEVER = -1;   // 步的编号从 1 起：这个数对不上任何一步
 
 export class HostedSubsteps {
-  /** 步的去处：建 Workpiece 时递给它的 undo。 */
-  readonly steps: HostedSteps;
+  /** 内核封好一步 / 作废以前的步时告诉这里。两种装法，步的账都只有一份：
+   *    · 自己建 Workpiece：把 steps 递给它的 undo，attach(wp)。账是这里建的。
+   *    · 用装配根 WeebPaintBackend：把 host 递给它的 stepHost，attach(backend.wp2, backend.hostedSteps)。账是装配根建的（2026-12-17，三维绘制返工工单第 19 刀）。 */
+  readonly host: StepHost = { onStep: (s) => this._onStep(s), onReset: () => this._onReset() };
+  private _steps: HostedSteps | null = null;
   private _opts: HostedSubstepsOpts;
   private _wp: { readonly tokenOpen: boolean } | null = null;
   private _open: UndoStep[] = [];      // 宿主这一步里封过、还在的步，旧到新
@@ -47,11 +50,18 @@ export class HostedSubsteps {
 
   constructor(opts: HostedSubstepsOpts) {
     this._opts = opts;
-    this.steps = new HostedSteps({ onStep: (s) => this._onStep(s), onReset: () => this._onReset() });
   }
 
-  /** 建好 Workpiece、装载完之后叫一次：认这幅画（问它令牌开着没有），账从这一刻重新算起（装载封的那一步不算）。 */
-  attach(wp: { readonly tokenOpen: boolean }): void {
+  /** 步的账。第一次要的时候还没认过别人的 = 在这里建。 */
+  get steps(): HostedSteps { return (this._steps ??= new HostedSteps(this.host)); }
+
+  /** 建好 Workpiece、装载完之后叫一次：认这幅画（问它令牌开着没有），账从这一刻重新算起（装载封的那一步不算）。
+   *  steps = 别人用 host 建的那一份账（装配根的）；这里已经有另一份 = 抛。 */
+  attach(wp: { readonly tokenOpen: boolean }, steps?: HostedSteps): void {
+    if (steps) {
+      if (this._steps && this._steps !== steps) throw new Error("HostedSubsteps: already has its own steps (one workpiece has one set of steps)");
+      this._steps = steps;
+    }
     this._wp = wp;
     this._open = []; this._marks = []; this._stepUnknown = false; this._legs = []; this._legsUnknown = false;
   }

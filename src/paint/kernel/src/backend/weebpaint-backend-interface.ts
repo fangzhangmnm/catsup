@@ -107,7 +107,7 @@ export interface WeebPaintBackendInterface {
   backgroundSetVisible(visible: boolean): BackendOpResult;
 
   // ── doc 几何（C8 MCP 验收点名 crop；其余 doc 几何 verbs 随后棒逐条过——§6.3 留白纪律）──
-  // 允许负向扩张（x/y<0、w/h>doc——doc-ops v127 语义）；尺寸 1..8192；选区随裁剪映射、persp VP 平移。
+  // 允许负向扩张（x/y<0、w/h>doc——doc-ops v127 语义）；尺寸 1..8192（嵌入的宿主可以递别的上限）；选区随裁剪映射、persp VP 平移。
   crop(x: number, y: number, w: number, h: number): BackendOpResult;
 
   // ── undo（open transaction 期间 throw——令牌墙语义）──

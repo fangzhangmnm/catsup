@@ -10,6 +10,7 @@
 //   appVersion   —— .ora wrote-with 戳（壳传 WEEBPAINT_VERSION；缺省 ""）
 //   jpgEncoder   —— exportImage("jpg") 的编码器（壳 = canvas toBlob 域；headless 缺席响亮失败）
 //   imageDecoder —— open() png 之外的位图解码（jpg/webp…；headless 缺席响亮失败）
+//   stepHost / maxLayers / maxSide —— 嵌进别的程序时由宿主递（三维绘制返工工单第 19 刀，2026-12-17 Claude Opus 5.5）；都可以省，省了和以前一样
 // 合成面（mergedimage/exportImage/mergeDown）走 doc-render 全局接缝（setDocCompositorBytes）——
 // per-tenant 合成注入 + GPU tile arena 归 Port 记账排 C7 后棒（handoff §1 C7 行）。
 
@@ -45,6 +46,7 @@ import type {
 } from "./weebpaint-backend-interface.ts";
 
 const UNDO_QUOTA_BYTES = 128 * 1024 * 1024;   // app.ts 同款配额
+const MAX_SIDE = 8192;   // 画布一边最多多少像素（宿主没递 maxSide 时）
 
 /** 壳侧编排钩子（进程内壳专用；headless 缺省 no-op。MCP/embedding 面走 onChange 事件——
  *  序列化墙那侧不存在这组细粒度钩子，它们是浏览器壳「同步刷新面板/画面」的过渡协作面）。 */
@@ -77,6 +79,10 @@ export interface BackendInject {
   /** 给了 = 封好的步交给宿主的撤销栈去存（贴图主线 0-2：三维把画画和建模接成一条撤销线）——宿主走到哪一步调 `history.flip(step)`；
    *  这时 undo / redo / canUndo 抛（归宿主管），onHistChange 不发。不给 = 和以前一模一样（内核自带的栈）。 */
   stepHost?: StepHost;
+  /** 最多几个图层，由宿主定。不给 = 照内存预算算（PaintingView.maxLayers）。 */
+  maxLayers?: number;
+  /** 画布一边最多多少像素（crop 查它），由宿主定。不给 = 8192。 */
+  maxSide?: number;
 }
 
 export interface BackendOpenResult {
@@ -128,6 +134,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   private _layers: LayersFace;
   private _inject: BackendInject;
   private _compositor: DocCompositorBytesFn;
+  private _hostedSteps: HostedSteps | null;
   private _disposed = false;
   private _listeners = new Set<(ev: BackendChangeEvent) => void>();
   // ---- 栅格域（C8 档口）：懒建——纯结构/codec 用途的 backend 不付 GL/软 arena 钱 ----
@@ -158,24 +165,27 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   get view(): PaintingView { return this._view; }
   get layersFace(): LayersFace { return this._layers; }
   get history(): History { return this._history; }
+  /** 步归宿主管时（给了 stepHost）封好的步的那一份账；不是 = null。宿主翻步、插件 HostedSubsteps 认账都用这一份，不另建。 */
+  get hostedSteps(): HostedSteps | null { return this._hostedSteps; }
 
   private constructor(data: PaintingData, inject: BackendInject) {
     this._inject = inject;
     this._compositor = inject.compositorBytes ?? renderNodesToBytes;
     const hooks = inject.hooks;
+    // 步归宿主管（0-2）：「真落了一步」照样从步的变化数（strokeEnd / filterCommit 要）；能不能撤销归宿主，不发 onHistChange
+    this._hostedSteps = inject.stepHost ? new HostedSteps(inject.stepHost, { onChange: () => { this._histRev++; this._emit(); } }) : null;
     this._history = new History({
       maxQuotaBytes: UNDO_QUOTA_BYTES,
       // 不可恢复协议：壳钩子接 error banner + 全量重绘；栈已重置这一事实同时经 onChange 广播。
       onUnrecoverable: (e) => { hooks?.onUnrecoverable?.(e); this._emit(); },
       onChange: () => { this._histRev++; hooks?.onHistChange?.(this._history.canUndo(), this._history.canRedo()); this._emit(); },
       onApplied: (info) => { hooks?.onApplied?.(info); },   // 屏显刷新是壳的事（headless 无耗）
-      // 步归宿主管（0-2）：「真落了一步」照样从步的变化数（strokeEnd / filterCommit 要）；能不能撤销归宿主，不发 onHistChange
-      ...(inject.stepHost ? { hosted: new HostedSteps(inject.stepHost, { onChange: () => { this._histRev++; this._emit(); } }) } : {}),
+      ...(this._hostedSteps ? { hosted: this._hostedSteps } : {}),
     });
     // born 出生形：1×1 脚手架树——仅存在于本构造函数内（load 立即换根），外界不可观测。
     this._wp2 = new PaintingWorkpiece({
       undo: this._history.steps,
-      tree: { width: 1, height: 1, maxLeaves: (): number => this._view.maxLayers },
+      tree: { width: 1, height: 1, maxLeaves: (): number => inject.maxLayers ?? this._view.maxLayers },
       persp: inject.persp,
     });
     if (hooks?.writeGate) this._wp2.writeGate = (label) => hooks.writeGate!(label);   // 2026-11-08：锁着的画不开写令牌（壳注入）
@@ -190,6 +200,11 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   static blank(meta: { width: number; height: number }, inject: BackendInject = {}): WeebPaintBackend {
     return new WeebPaintBackend(blankData(meta), inject);
+  }
+
+  /** 照一份现成的画的数据建（宿主自己解好的、从另一份画拷出来的）。data 照原样装载：没写背景 = 没有背景，不补白。 */
+  static fromData(data: PaintingData, inject: BackendInject = {}): WeebPaintBackend {
+    return new WeebPaintBackend(data, inject);
   }
 
   /** 魔数嗅探：zip→ora、8BPS→psd（后棒）、png→UPNG 单图成层、其余→注入解码器单图成层。 */
@@ -356,9 +371,10 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   crop(x: number, y: number, w: number, h: number): BackendOpResult {
     this._guard();
     this._txGuard("crop");
+    const maxSide = this._inject.maxSide ?? MAX_SIDE;
     const cx = Math.round(x), cy = Math.round(y), cw = Math.round(w), ch = Math.round(h);
-    if (!Number.isFinite(cx) || !Number.isFinite(cy) || cw < 1 || ch < 1 || cw > 8192 || ch > 8192) {
-      return { ok: false, msg: `crop: invalid rect (w/h must be within 1..8192, got ${w}x${h})` };
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || cw < 1 || ch < 1 || cw > maxSide || ch > maxSide) {
+      return { ok: false, msg: `crop: invalid rect (w/h must be within 1..${maxSide}, got ${w}x${h})` };
     }
     const res = this._history.withPoint("docTransform", {}, () => {
       this._wp2.layerTiles.resizeAllLeaves((_id, lp) => lp.cropped(cx, cy, cw, ch));

@@ -2,7 +2,7 @@
   "about": "Paint kernel copied verbatim from WeebPaint by scripts/pull-paint-kernel.sh. Do not edit here: change it in WeebPaint, then pull again. test/paint-kernel-guard.test.ts checks every hash.",
   "source": {
     "repo": "WeebPaint",
-    "commit": "ad88b1d8bdc468761d47b608447107ac06b79a75",
+    "commit": "4f400d84cf26056a8f64171432605e7d24258bdd",
     "version": "v0.15.0-2026-12-15"
   },
   "files": {
@@ -51,7 +51,7 @@
     "src/backend/layers-face.ts": "8dbcdd057ab036da2bdf77f08d124d6bf141b2ca254489ba24e96bbe69731ac1",
     "src/backend/ora-stack-xml.ts": "8d2fb444a674f075f48d921aeba301da30f168e6a0aa9ef82a97a2d71e394684",
     "src/backend/ora.ts": "54e9ad4746c4051ad94fdcc528adb76b089346d828ce0765f7119aa4b0ee917c",
-    "src/backend/plugins/hosted-substeps.ts": "6d54a9af4c27793879dba792256a920e618fba31d1bd4a30212b93c6ab0f0464",
+    "src/backend/plugins/hosted-substeps.ts": "c55f9311e7911980ca7b889cdef8d3b40363b5b821878b01c0ab5f096125f22b",
     "src/backend/plugins/warp-by-table.ts": "14e2b519868219f57d03d2e6334c019587fa6e27dcb126a49ae74a826e5b63cb",
     "src/backend/png-codec.ts": "f13056cc3d87a5b0fdfdb33e57de804457b28556df77f338ae50e1616c38772b",
     "src/backend/psd.ts": "2d9031f6ec16b17b0d8cac8ed06a83a245d3fcf68384a749b3d3a8714b55ba06",
@@ -65,8 +65,8 @@
     "src/backend/tiles/cpu-tile-compression.ts": "12ce89f53051220bec957585073d1b638e2f2eb5fc5efb7a57658b022fb9148f",
     "src/backend/tiles/cpu-tile-pool.ts": "51a43055bc1d84b971e40a9c2e92f3d2150839b69737576d2e5fa66eca815209",
     "src/backend/tiles/tile-layer.ts": "6301aa7b91422cb584241af9dfcac387d042a02818a4f647e680d2267ef9ae35",
-    "src/backend/weebpaint-backend-interface.ts": "7f19781b5f0a7e7e019d4c09f3a1c3fb6a961f8b01cd2c2c3eeceacf28db7c82",
-    "src/backend/weebpaint-backend.ts": "8c60a50c4ea038ab2b08917e95bcdfe3da08cc2d97004e912df69647ba6e5b06",
+    "src/backend/weebpaint-backend-interface.ts": "b54c7ca71d8595f70a6c510ae80e9c203cd7e6d5bfc54233765bbc92fb66b624",
+    "src/backend/weebpaint-backend.ts": "a381440b7a62d19256bfd91e60492183a321394651cf96cdb06c33138043e97f",
     "src/backend/workpiece/background-component.ts": "c7e7050be8e209f0fdcebc6fe512a2db621adc7e274158a81722ac417e6a0b20",
     "src/backend/workpiece/float-component.ts": "59c61590007f9b7d4c1e202cf6d07fcb8aeaced88db876976020a0db2d63e215",
     "src/backend/workpiece/float-ops.ts": "0b85d853b62fff8f9dfcf31881bfe61d094c94665ecb78e2fd51ab7072b9e5ef",
@@ -144,7 +144,7 @@
     "test/host-external.test.mjs": "a69828840d6509efde35783bd1e1723e48d47df1b9f6e8f1272528ced9464c13",
     "test/host-overlay.test.mjs": "0a8aa8b6bbd76830c93e9d55eacd5092103a87e9558c879a4da11b00a205e86d",
     "test/hosted-steps.test.mjs": "9f17e687ff0ee209eb266d458e89620361ed46bf0f017cc148eb60899810ada7",
-    "test/hosted-substeps.test.mjs": "f20b63108229b69e6b8a50827b509ec90bea56f6a9605341446d87e885b42173",
+    "test/hosted-substeps.test.mjs": "5a37dba2614a6dff93ec63b7341fe5ce671176039f3db54f0230813201efb5cb",
     "test/incremental-composite.test.mjs": "14a333bd116fdc9c14d6e6fd553c7ff02b4b8e43afecc316002be8555894969f",
     "test/kernel-shim.mjs": "dcf663ec7e7cebcc1c07e5f3d8002b12baf04b615de90c0d7600b8c119d46f19",
     "test/kernel-tests.json": "5cdca36c7320d22523278efe4a36ae465c562c6bed9808a2e08dfe3d7831217a",

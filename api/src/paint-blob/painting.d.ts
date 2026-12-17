@@ -1,5 +1,5 @@
 import type { WorkpieceBlob, BlobInside, BlobKind, WritePass } from "../document-model/undo/index.ts";
-import { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
+import type { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
@@ -128,11 +128,10 @@ export declare class Painting implements WorkpieceBlob {
     private _foldData;
     /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
     private _foldMerged;
-    /** 内核的 PaintingView（_viewNow；跟着内核换）。 */
-    private _view;
     private _unfolding;
-    private _kernel;
-    /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _kernel 同生同灭。 */
+    /** 画画的装配根：摊开着才有（文件头）。 */
+    private _root;
+    /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _root 同生同灭。 */
     private _sub;
     private _host;
     /** 正在写的那一下声明了只动看法。 */
@@ -174,6 +173,8 @@ export declare class Painting implements WorkpieceBlob {
         readonly visible: boolean;
     }): Painting;
     get state(): "folded" | "unfolding" | "unfolded" | "released";
+    /** 画画的真相：装配根手上的那一个。 */
+    private get _kernel();
     /** 读的面：摊开着才有，别的时候 null。只许读。 */
     get kernel(): PaintingWorkpiece | null;
     /** 画布多大（格）；没摊开 = null。 */
@@ -245,7 +246,7 @@ export declare class Painting implements WorkpieceBlob {
     private _boardOf;
     /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
     private _docNodes;
-    /** 内核的 PaintingView：一个内核一份（它自己跟着内核的每次改动更新）。画的包装里「哪些节点是图层」只问它，不自己走内核的图层树。 */
+    /** 装配根手上的 PaintingView（它自己跟着真相的每次改动更新）。画的底座里「哪些节点是图层」只问它，不自己走内核的图层树。 */
     private _viewNow;
     /** 这一版读得了的图层和组（读不了的节点不在里面）。 */
     private _readable;
@@ -304,7 +305,7 @@ export declare class Painting implements WorkpieceBlob {
     private _mergedNow;
     private _encode;
     private _build;
-    /** 放掉内核：图块还给图块池（照 src/paint/board.ts 的 dispose：换 1×1 空根 + 清栈 + 图块账退租）。 */
+    /** 放掉装配根：图块还给图块池。 */
     private _teardown;
     /** 内核那边以前的步全部作废了：手上的字节都不认了（位置从头数起）。 */
     private _onReset;

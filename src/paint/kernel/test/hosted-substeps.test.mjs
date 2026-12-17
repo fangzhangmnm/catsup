@@ -8,6 +8,7 @@ import { describe, it, assert, eq } from "./runner.mjs";
 import { PaintingWorkpiece } from "../src/backend/workpiece/painting-workpiece.ts";
 import { StepOrderError } from "../src/backend/workpiece/hosted-steps.ts";
 import { Workpiece } from "../src/backend/workpiece/workpiece.ts";
+import { WeebPaintBackend } from "../src/backend/weebpaint-backend.ts";
 import { HostedSubsteps } from "../src/backend/plugins/hosted-substeps.ts";
 import { Selection } from "../src/backend/selection.ts";
 import { CpuTilePool } from "../src/backend/tiles/cpu-tile-pool.ts";
@@ -198,6 +199,28 @@ describe("子步（hosted-substeps）", () => {
     eq(a.look(), look); eq(a.sub.steps.liveCount(), 3);
     const s = a.sub.seal(); throwsOrder(() => a.sub.steps.flip(got[2]), "换掉的那一步不是活步了");
     a.sub.dispose(s); eq(a.sub.steps.liveCount(), 0);
+  });
+
+  // 三维绘制返工工单第 19 刀，2026-12-17 Claude Opus 5.5
+  it("接在装配根上：步的账只有装配根那一份；装载不算进一步里；立子步、退回、落定、对调照旧；上限由宿主递", () => {
+    const errs = [], sub = new HostedSubsteps({ onUnrecoverable: (e) => errs.push(e) });
+    const px = (c) => ({ rect: { x: 0, y: 0, w: 4, h: 4 }, bytes: solid(4, 4, c) }), leaf = (name, c) => ({ name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: px(c) });
+    const be = WeebPaintBackend.fromData({ width: W, height: H, nodes: [leaf("a", [1, 2, 3, 255]), leaf("b", [4, 5, 6, 255])] }, { stepHost: sub.host, maxLayers: 3, maxSide: 300 });
+    sub.attach(be.wp2, be.hostedSteps);
+    assert(sub.steps === be.hostedSteps && be.history.steps === be.hostedSteps, "同一份账");
+    eq(sub.inStep, false); eq(sub.changes("asked"), null); eq(be.hostedSteps.liveCount(), 0);
+    eq(JSON.stringify(be.background()), JSON.stringify(new PaintingWorkpiece({ undo: new HostedSubsteps({ onUnrecoverable() {} }).steps, tree: { width: 1, height: 1 } }).background.view()), "数据里没写背景 = 没有背景，不补白");
+    const names = () => be.layerTree().map((n) => n.name).join();
+    eq(names(), "a,b");
+    be.layerSetProp(be.layerTree()[0].id, "name", "A"); sub.mark();
+    eq(be.layerAdd("c").ok, true); eq(be.layerAdd("d").msg, "maxLayers", "宿主递的图层数上限");
+    sub.rewindTo(1); eq(names(), "A,b");
+    eq(be.crop(0, 0, 301, 10).ok, false, "宿主递的边长上限"); eq(be.crop(0, 0, 300, 10).ok, true);
+    const s = sub.seal(); sub.swap(s); eq(names(), "a,b"); eq(be.docInfo().width, W); sub.swap(s); eq(names(), "A,b"); eq(be.docInfo().width, 300);
+    let msg = ""; try { const other = new HostedSubsteps({ onUnrecoverable() {} }); other.steps; other.attach(be.wp2, be.hostedSteps); } catch (e) { msg = e.message; }
+    assert(/its own steps/.test(msg), "已经有自己的一份账 = 抛");
+    be.dispose(); eq(sub.steps.liveCount(), 0); eq(errs.length, 0);
+    const plain = WeebPaintBackend.blank({ width: 8, height: 8 }); eq(plain.hostedSteps, null); eq(plain.crop(0, 0, 8193, 1).ok, false); eq(plain.crop(0, 0, 8192, 1).ok, true); plain.dispose();
   });
 
   it("（收尾）清掉这些作品的步：图块的句柄都还回去（泄漏门在整个套件跑完后查）", () => {

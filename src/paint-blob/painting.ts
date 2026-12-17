@@ -4,7 +4,10 @@
 //   用内核的哪几个口 = test/paint-kernel-surface.test.ts 里新的线的那张表（绘制工单第 11 刀起两张表：老目录一张冻住，新的线一张）。
 //
 // 怎么接内核：
-//   · 内核的工件 = PaintingWorkpiece（树模式）；步的去处 = 内核的 HostedSubsteps（绘制返工工单第 8 刀，2026-12-16，Claude Opus 5.5）：元婴那份合同里和撤销有关的八个口
+//   · 一张画只拿画画的一个装配根 WeebPaintBackend（绘制返工工单第 19 刀，2026-12-17，Claude Opus 5.5；user 12-17：「画的底座一张画只拿一个装配根 必须」）：_build 里照画的数据建一个、_teardown 里放掉。
+//       真相（PaintingWorkpiece，树模式）和 PaintingView 都从它那里读，这个文件不自己建。图层数的上限、画布一边的上限建的时候递给它。
+//       这个文件现在还直接写真相、另拿画画的几样零件（合成、落层、ORA、搬 texel……）：后面几刀改成叫装配根的方法（工单 34.3）。新的能力先看装配根上有没有，不在这里再接零件。
+//   · 步的去处 = 内核的 HostedSubsteps（绘制返工工单第 8 刀，2026-12-16，Claude Opus 5.5）；步的账是装配根建的那一份，HostedSubsteps 认它。元婴那份合同里和撤销有关的八个口
 //       （立记号、回到记号、落定、对调、多大、不要了、变了什么）由它答，这个文件只转手。一步里封过哪几步、记号立在哪、两个位置之间走过什么，这里都不记。
 //       元婴说的记号 = 它说的子步。落定时一步里的小份并成一份：同一个图块只留最早的那一块。内核自己的 History 不用。
 //   · 令牌只在这个文件的一个函数里开、在同一个函数里关（_write；落层的 _bake 交给档口开关，出来之前再看一眼），不存成字段。外面要写 = write(通行证, 标签, 写的函数)：
@@ -101,7 +104,8 @@
 //       文件末尾的 openKernelStrokeFeel。它和一张画没有关系（不认识图层、blob、撤销），只是经这里过手；绘制系统把它换成 paint.stroke 的笔尖（src/systems/paint/stroke-feel.ts）。
 
 import type { WorkpieceBlob, BlobInside, BlobHost, BlobKind, WritePass, Numbers } from "../document-model/undo/index.ts";
-import { PaintingWorkpiece, type PaintingData } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
+import { WeebPaintBackend } from "../paint/kernel/src/backend/weebpaint-backend.ts";
+import type { PaintingWorkpiece, PaintingData } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
 import { HostedSubsteps, type SubstepChanges } from "../paint/kernel/src/backend/plugins/hosted-substeps.ts";
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
@@ -109,7 +113,7 @@ import { encodeDocToOra, paintingDataToEncodeDoc, decodeOraToPainting } from "..
 /** 交给 ORA 编码器的合成好的字节（编码器的 mergedBytes 那一格的样子）。 */
 type OraMerged = { readonly data: Uint8ClampedArray; readonly w: number; readonly h: number };
 import { StrokeSession, type StrokeSessionDeps } from "../paint/kernel/src/backend/stroke-session.ts";
-import { PaintingView } from "../paint/kernel/src/backend/workpiece/painting-view.ts";
+import type { PaintingView } from "../paint/kernel/src/backend/workpiece/painting-view.ts";
 import { GLBoard } from "../paint/kernel/src/shell/gl-board.ts";
 import type { DocNode } from "../paint/kernel/src/backend/gl/gl-doc-bridge.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
@@ -278,7 +282,6 @@ type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels:
 /** 合并要的一个图层（内核的 ViewLeaf，只用到的那几样）。bbox = 不是空白的 texel 的范围，内核照改动缓存着。 */
 type MergeLeaf = ViewShape & { readonly isUnreadable?: true; readonly bboxX: number; readonly bboxY: number; readonly bboxW: number; readonly bboxH: number };
 
-const BLANK_1x1: PaintingData = { width: 1, height: 1, nodes: [{ name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }] };
 const NO_BYTES = new Uint8Array(0);
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -293,11 +296,10 @@ export class Painting implements WorkpieceBlob {
   private _foldData: PaintingData | null = null;
   /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
   private _foldMerged: OraMerged | null = null;
-  /** 内核的 PaintingView（_viewNow；跟着内核换）。 */
-  private _view: { readonly k: PaintingWorkpiece; readonly view: PaintingView } | null = null;
   private _unfolding: Promise<void> | null = null;
-  private _kernel: PaintingWorkpiece | null = null;
-  /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _kernel 同生同灭。 */
+  /** 画画的装配根：摊开着才有（文件头）。 */
+  private _root: WeebPaintBackend | null = null;
+  /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _root 同生同灭。 */
   private _sub: HostedSubsteps | null = null;
   private _host: BlobHost | null = null;
   /** 正在写的那一下声明了只动看法。 */
@@ -363,6 +365,8 @@ export class Painting implements WorkpieceBlob {
   }
 
   get state(): "folded" | "unfolding" | "unfolded" | "released" { return this._state; }
+  /** 画画的真相：装配根手上的那一个。 */
+  private get _kernel(): PaintingWorkpiece | null { return this._root?.wp2 ?? null; }
   /** 读的面：摊开着才有，别的时候 null。只许读。 */
   get kernel(): PaintingWorkpiece | null { return this._state === "unfolded" ? this._kernel : null; }
 
@@ -643,12 +647,8 @@ export class Painting implements WorkpieceBlob {
     });
     return conv(this._readable());
   }
-  /** 内核的 PaintingView：一个内核一份（它自己跟着内核的每次改动更新）。画的包装里「哪些节点是图层」只问它，不自己走内核的图层树。 */
-  private _viewNow(): PaintingView {
-    const k = this._kernel!;
-    if (!this._view || this._view.k !== k) this._view = { k, view: new PaintingView(k) };
-    return this._view.view;
-  }
+  /** 装配根手上的 PaintingView（它自己跟着真相的每次改动更新）。画的底座里「哪些节点是图层」只问它，不自己走内核的图层树。 */
+  private _viewNow(): PaintingView { return this._root!.view; }
   /** 这一版读得了的图层和组（读不了的节点不在里面）。 */
   private _readable(): readonly ViewShape[] { return this._viewNow().layers as unknown as readonly ViewShape[]; }
 
@@ -1105,28 +1105,33 @@ export class Painting implements WorkpieceBlob {
       onReset: () => this._onReset(),
       onUnrecoverable: (e) => this.distrust(`painting: the kernel failed to flip a step (${msgOf(e)})`),
     });
-    const k = new PaintingWorkpiece({ undo: sub.steps, tree: { width: data.width, height: data.height, maxLeaves: () => PAINTING_MAX_LAYERS } });
-    k.writeGate = () => (this._allow ? null : "only through Painting.begin");
-    this._allow = true; this._loading = true;
-    try { k.load(data); } finally { this._allow = false; this._loading = false; }
-    sub.attach(k);
-    this._kernel = k; this._sub = sub;
+    this._allow = true; this._loading = true;   // 装配根建的时候就把 data 装载进去
+    let root: WeebPaintBackend;
+    try {
+      root = WeebPaintBackend.fromData(data, {
+        stepHost: sub.host, maxLayers: PAINTING_MAX_LAYERS, maxSide: PAINTING_MAX_SIDE,
+        hooks: {
+          writeGate: () => (this._allow ? null : "only through Painting.begin"),
+          onUnrecoverable: (e) => this.distrust(`painting: the kernel could not undo a failed write (${msgOf(e)})`),
+        },
+      });
+    } finally { this._allow = false; this._loading = false; }
+    sub.attach(root.wp2, root.hostedSteps!);
+    this._root = root; this._sub = sub;
     this._epoch++;
     this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
     this._state = "unfolded";
   }
 
-  /** 放掉内核：图块还给图块池（照 src/paint/board.ts 的 dispose：换 1×1 空根 + 清栈 + 图块账退租）。 */
+  /** 放掉装配根：图块还给图块池。 */
   private _teardown(): void {
-    const k = this._kernel!;
     this._pseudo.clear();
     this._allow = true; this._loading = true;
-    try { k.load(BLANK_1x1); } finally { this._allow = false; this._loading = false; }
-    k.layerTiles.dispose();
+    try { this._root!.dispose(); } finally { this._allow = false; this._loading = false; }   // 放的时候它要换成一张空的：写门得开着
     this._unInvalidated?.(); this._unInvalidated = null;
     if (this._board) { if (!this._board.disposed) this._board.dispose(); this._board = null; }
     this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
-    this._kernel = null; this._sub = null; this._view = null;
+    this._root = null; this._sub = null;
     this._epoch++;
     this._origin = null; this._latest = null;
   }

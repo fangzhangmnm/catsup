@@ -17,6 +17,10 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
     eq(all(/_kernel!?\.begin\(/g).length, 1, "kernel.begin(");
     eq(all(/(?<!private )\b_openToken\(/g).length, 2, "_openToken( 的调用");
   });
+  it("画画的真相、视图、历史、图层操作不自己建：都从装配根拿，装配根只在一处建（第 19 刀，2026-12-17）", () => {
+    eq(all(/\bnew (?:PaintingWorkpiece|PaintingView|History|LayersFace)\b/g).join("\n"), "");
+    eq(all(/\bWeebPaintBackend\.\w+\(/g).join("\n"), "painting.ts: WeebPaintBackend.fromData(");
+  });
   it("不直接碰 HostedSteps 的账（封、翻、丢都经内核的子步）", () => {
     eq(all(/\bnew HostedSteps\b|\.steps\.(?:flip|drop|push|joinTail|directionOf)\(/g).join("\n"), "");
   });

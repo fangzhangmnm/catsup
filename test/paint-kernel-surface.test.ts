@@ -9,6 +9,7 @@
 //   · 老的那一张（ALLOWED）冻住，只管老目录 src/paint/（老程序自己写的画画那一层，不进新程序的包）：不再往里加名字。
 //   · 新的线一张（NEW_LINE）：老目录之外碰画画内核只许经画的包装 src/paint-blob/painting.ts 一个文件；它用到的每个模块和名字列在这张表里。
 //     从 12-10 现在用着的和 user 批过的起（接口提案第 6.3 节那张表 12-09「白名单可以」；第 7 刀回来多的 PaintingView、DocNode、StrokeSessionDeps，少的 stampFalloff，12-10「可以」）。
+//     2026-12-17 起（绘制返工工单第 19 刀，user 批）：一张画只拿画画的一个装配根，往这张表里只许为装配根加名字，不为画画的零件加；零件的名字后面几刀一样一样拿掉。
 //     往这张表里加名字 = 先问 user。老目录之外别的文件 import 内核 = 红（不管 import 的是什么）。
 import { describe, it, eq } from "./runner.mjs";
 const fs = (await import("node:fs" as string)) as { readFileSync(p: string, enc: string): string; readdirSync(p: string): string[]; statSync(p: string): { isDirectory(): boolean } };
@@ -61,13 +62,14 @@ const OLD_DIR = "src/paint/";
 /** 新的线的那一张：文件 → 模块（相对 src/paint/kernel/）→ 名字。不在这张表里的文件不许 import 内核。 */
 const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   "src/paint-blob/painting.ts": {
-    "src/backend/workpiece/painting-workpiece.ts": ["PaintingWorkpiece", "PaintingData"],   // 一张画 = 内核的一份作品
+    "src/backend/weebpaint-backend.ts": ["WeebPaintBackend"],   // 一张画只拿这一个：画画给无头、MCP、嵌入用的装配根（绘制返工工单第 19 刀，user 2026-12-17 批）
+    "src/backend/workpiece/painting-workpiece.ts": ["PaintingWorkpiece", "PaintingData"],   // 两个都只当类型用（第 19 刀起真相由装配根建）：画画的真相；建一张画、拷一份出来的数据
     "src/backend/plugins/hosted-substeps.ts": ["HostedSubsteps", "SubstepChanges"],   // 宿主管撤销，一步里能退回子步，落定时并成一份（绘制返工工单第 8 刀，user 2026-12-16 批；替掉直接用 HostedSteps）
     "src/backend/workpiece/workpiece.ts": ["WriteToken"],   // 写的令牌
     "src/backend/workpiece/undo-stack.ts": ["UndoStep"],   // 画收到的每一步的类型
     "src/backend/ora.ts": ["encodeDocToOra", "paintingDataToEncodeDoc", "decodeOraToPainting"],   // ORA 的读写
     "src/backend/stroke-session.ts": ["StrokeSession", "StrokeSessionDeps"],   // 档口（宿主画好的薄层那一种）：把一张薄层落进图层，混合、橡皮都是内核的规矩
-    "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 档口要的那一层
+    "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 只当类型用（第 19 刀起由装配根建）：哪些节点是图层、档口要的那一层
     "src/shell/gl-board.ts": ["GLBoard"],   // 只合成、不上屏：交给显示的那张合成好的图；落层
     "src/backend/gl/gl-doc-bridge.ts": ["DocNode"],   // 合成的输入
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
