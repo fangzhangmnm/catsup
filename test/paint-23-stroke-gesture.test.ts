@@ -194,6 +194,31 @@ describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（�
     apiHandOf(s.api).appendCall(strokeCall(side, MAX, { layer: top })); apiHandOf(s.api).appendCall(strokeCall(NONE, MAX, { layer: low }));
     eq(apiHandOf(s.api).commitGesture(), "committed"); same(uv(s.d), laid, "上面那一层画在侧面上：留着");
   });
+  it("一笔当中面增删过 = 记着的行号作不得数：一张都不删、说 paintLaidFacesUnknown；退回到增删之前 = 照旧删；只挪了点不算（绘制返工工单第 30 刀）", () => {
+    for (const mirror of [false, true]) {
+      const s = far(), start = uv(s.d), api = apiHandOf(s.api);
+      if (mirror) s.api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(9), params: { axis: "x" } } }]);
+      const had = placed(s.d), codes = (): string => s.api.lastComments().map((c) => c.code).join();
+      api.beginGesture("画");
+      api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: onFar }));
+      const fresh = [...placed(s.d)].filter((f) => !had.has(f)), m = api.insertMark();
+      assert(fresh.length > 0, "尾巴碰到的铺上了");
+      // 删掉铺过的头一张，再加一个方块：空出来的行号可能归了别的面
+      api.appendCall({ name: "mesh.delete_elements", args: { asset: ROOT, faces: Int32Array.of(fresh[0]), only: true } });
+      api.appendCall({ name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 5, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } });
+      const before = uv(s.d);
+      api.appendCall(strokeCall(NONE, MAX));
+      eq(codes(), "paintLaidFacesUnknown", `mirror ${mirror}`); same(uv(s.d), before, "一张都没删");
+      api.rollbackToMark(m);
+      api.appendCall({ name: "mesh.move_points", args: { asset: ROOT, points: Int32Array.of(0), new_positions: Float64Array.of(-0.6, -0.5, -0.1) } });
+      api.appendCall(strokeCall(NONE, MAX));
+      eq(codes(), "", "退回去、只挪了点"); same(uv(s.d), start, "铺过没画到的删了"); eq(api.commitGesture(), "committed");
+      // 没铺过面的一笔：面增删过也不说
+      api.beginGesture("画"); api.appendCall(strokeCall(dab, MAX, { unfinished: true }));
+      api.appendCall({ name: "mesh.delete_elements", args: { asset: ROOT, faces: Int32Array.of(fresh[0]), only: true } });
+      api.appendCall(strokeCall(NONE, MAX)); eq(codes(), "", "没铺过"); api.commitGesture();
+    }
+  });
   it("auto_uv.delete_uvs：点名的删、别的不动；手动的不做、说 uvPolicyManual；uv.delete_uvs 不看政策；不在的 face = 不做", () => {
     const s = scene(), start = uv(s.d), one = Int32Array.of(2);
     eq(JSON.stringify(s.api.runGesture([{ name: "auto_uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: one } }])) + s.api.lastComments().map((c) => c.why).join(), '[{"deleted":[2]}]');

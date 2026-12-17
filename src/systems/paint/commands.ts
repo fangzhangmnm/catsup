@@ -27,6 +27,7 @@
 //   开着一笔时同一个图层上来了别的笔 = 那一条不做，说 strokeOpen。
 //   ② ③ 照 tips 加 tail 碰到的面铺；尾巴铺的不跟着尾巴退。收笔之后删一次（绘制返工工单第 10 刀，2026-12-16；user：「落定的时候收一次」）：
 //     这一笔自己铺过、最后一个看得见的 texel 都没画到的 face，名单交给 auto_uv.delete_uvs；删不删是它的事。铺了又删在同一步里，所以这几张 face 和没画过一样。
+//     一笔开着时这个定义的面增删过 = 记着的行号作不得数：一张都不删，说 paintLaidFacesUnknown（第 30 刀，2026-12-17；画笔工具碰不到，脚本在同一步里插别的命令才会）。
 //     这一步里照这个 UV map 画的别的图层上也有笔 = 不删（那一笔可能画在这几张 face 上）。画布长大过的不缩回去。
 // 一笔落在点了名的那个图层（绘制工单第 32 刀，2026-12-14，Claude Fable 5.2；./layers.ts）：layer 不给 = 最上面的一个图层。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -152,7 +153,7 @@ export function layersAlong(ctx: CommandContext, guid: Guid, column: string): { 
 
 const STROKE = defineCommand({
   name: "paint.stroke",
-  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. When the stroke ends, faces that got UVs for it but ended up with no paint from it lose them again (auto_uv.delete_uvs), unless another layer along the same UV map was also painted in this step. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels the stroke put paint on } when the stroke ends, and an empty record while it is unfinished.",
+  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. When the stroke ends, faces that got UVs for it but ended up with no paint from it lose them again (auto_uv.delete_uvs), unless another layer along the same UV map was also painted in this step, or faces of the definition were added or removed while the stroke was open (says paintLaidFacesUnknown). One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels the stroke put paint on } when the stroke ends, and an empty record while it is unfinished.",
   params: {
     asset: P_GUID,
     semantic: P_SEMANTIC,
@@ -215,8 +216,9 @@ const STROKE = defineCommand({
     const unreadable = (): never => cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
     if (!stroke.extend(tips, tail)) unreadable();
     if (unfinished) return {};   // 画到几个 texel 只在收笔那一条说：一笔当中图在显卡上，不为它每帧读回（绘制返工工单第 4 刀）
-    const { cells, unpainted } = stroke.finish(landPseudoLayer(ctx, image, layer)) ?? unreadable();
-    // 铺过、最后没画到的 face：删掉 uv
+    const { cells, unpainted, stale } = stroke.finish(landPseudoLayer(ctx, image, layer)) ?? unreadable();
+    // 铺过、最后没画到的 face：删掉 uv。记着的是行号，这一笔当中面增删过 = 不照它删、说一句（多留几张没画到的 uv，好过删到别的面的）
+    if (stale) comment({ code: "paintLaidFacesUnknown", guid, why: `${C}: faces were added to or removed from ${guid} while the stroke was open, so the faces that got UVs for it can't be told apart any more; none lost their UVs, painted or not` });
     if (unpainted.length && !otherStrokesOn(ctx, layersAlong(ctx, guid, column), image, layer)) {
       const gone = ctx.call("auto_uv.delete_uvs", { asset: guid, uv_map: column, faces: Int32Array.from(unpainted) });
       if (!gone.done && !LAYOUT_DECLINED.has(String((gone.said as Dict).code))) throw new CommandCanceled(gone.said);

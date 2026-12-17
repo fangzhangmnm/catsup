@@ -13,6 +13,8 @@
 // 尾巴 = 还会变的那几颗笔尖：每次 extend 整个换掉，以定了的为底重算，从不进源头、不落进图层；回到记号之后尾巴是空的。
 //
 // 铺过哪些 face 也是源头（绘制返工工单第 10 刀，2026-12-16）：laying 记下，跟着记号截短；收笔时交回其中一个看得见的 texel 都没画到的几张，UV 删不删是叫的人和 auto uv 的事。
+//   记的是面的行号，面没有不变的身份：这一笔开着时存着的面增删过 = 行号作不得数，收笔时一张都不交、说 stale（第 30 刀，2026-12-17；user 批）。
+//   认的是元婴那本账上「面这张表加删过行」（写 uv、挪点不算）；不看 derived attributes 的账：有修改器时那边写什么都报整张换过。「作不得数」跟着记号走。
 //
 // 跟着这一步走 = 不交记录的参与者（StepParticipant）。名字 = paint.stroke:<图>:<图层>，一步里一个图层一个，先后的几笔都在它里面；所以两张图、两个图层上可以同时各开着一笔。
 //   回到记号的那一下只改源头、不重算（那时文档还在往回退）；重算在下一次 extend、finish，或者下一次发布问 visibleChanges 的时候。
@@ -54,9 +56,9 @@ class Growing {
 }
 
 /** 一笔的源头。key = 续不续得成同一笔只比它。 */
-type Source = { readonly key: string; readonly asset: Guid; readonly column: string; readonly brush: StrokeBrush; readonly tips: Growing; /** 为这一笔铺的存着的面，照铺的先后。 */ readonly laid: number[] };
-/** 一个记号记下的：那时有几笔、最后一笔的单子多长、铺过几张面、它开着没有。 */
-interface Mark { readonly strokes: number; readonly length: number; readonly laid: number; readonly open: boolean }
+type Source = { readonly key: string; readonly asset: Guid; readonly column: string; readonly brush: StrokeBrush; readonly tips: Growing; /** 为这一笔铺的存着的面，照铺的先后。 */ readonly laid: number[]; /** 这一笔开了之后，存着的面增删过：laid 的行号作不得数。 */ stale: boolean };
+/** 一个记号记下的：那时有几笔、最后一笔的单子多长、铺过几张面、那些行号作不作数、它开着没有。 */
+interface Mark { readonly strokes: number; readonly length: number; readonly laid: number; readonly stale: boolean; readonly open: boolean }
 
 const NO_TIPS = new Float64Array(0);
 const NAME = "paint.stroke:";
@@ -72,6 +74,8 @@ export class OpenStroke implements StepParticipant {
   /** 命令的上下文里活得和文档一样久的那一样（不留 call）。 */
   readonly #ctx: Pick<CommandContext, "derivedData">;
   readonly #surfaceTouched: ReturnType<ReturnType<typeof derivedAttributesOf>["tablesTouched"]["subscribe"]>;
+  /** 元婴的账：只用来认存着的面增删过没有。 */
+  readonly #stored: ReturnType<CommandContext["derivedData"]["subscribeChanges"]>;
   // 源头
   readonly #strokes: Source[] = [];
   readonly #marks: Mark[] = [];
@@ -92,6 +96,7 @@ export class OpenStroke implements StepParticipant {
     this.name = nameOf(place.image, place.layer); this.#image = place.image; this.#layer = place.layer; this.#slot = place.pseudoLayer; this.#canvas = place.canvas;
     this.#ctx = Object.freeze({ derivedData: ctx.derivedData });
     this.#surfaceTouched = derivedAttributesOf(ctx.derivedData).tablesTouched.subscribe();
+    this.#stored = ctx.derivedData.subscribeChanges({ tables: true });
   }
 
   // ───── 对命令
@@ -101,6 +106,7 @@ export class OpenStroke implements StepParticipant {
   /** 新开一笔（上一笔已经收了）。 */
   start(source: Source): void {
     if (this.#open) throw new Error(`${this.name}: the stroke before is still open`);
+    this.#stored.take();   // 开之前的增删和这一笔没关系
     this.#strokes.push(source); this.#open = true; this.#tail = NO_TIPS; this.#passedOver = false;
     this.#forget();
   }
@@ -120,32 +126,39 @@ export class OpenStroke implements StepParticipant {
     this.#fresh = false;
     return this.#refresh();
   }
-  /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面。表面读不出来 = null（没有收）。
+  /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面；stale = 铺过几张、可是行号作不得数了（unpainted 是空的）。表面读不出来 = null（没有收）。
    *  land 抛了 = 这一条命令整条退掉，源头跟着回到记号。 */
-  finish(land: () => void): { readonly cells: number; readonly unpainted: readonly number[] } | null {
+  finish(land: () => void): { readonly cells: number; readonly unpainted: readonly number[]; readonly stale: boolean } | null {
     if (!this.#open) throw new Error(`${this.name}: no stroke is open`);
     this.#fresh = this.#fresh && !this.#tail.length; this.#tail = NO_TIPS;
     if (!this.#refresh()) return null;
     const s = this.#strokes[this.#strokes.length - 1], on = this.#on(s);
     if (!on) return null;
-    const end = this.#coverage!.finish(on, new Set(s.laid));   // 笔迹缓冲扔掉之前问
+    this.#lookAtStoredFaces();
+    const stale = s.stale && s.laid.length > 0;
+    const end = this.#coverage!.finish(on, new Set(stale ? [] : s.laid));   // 笔迹缓冲扔掉之前问
     this.#open = false;   // 先记成收了：land 是一条命令，它做完时元婴会立记号
     if (end.box) { this.#show(end.box, null); land(); this.#shown = null; } else this.#hide();
     this.#forget();
-    return { cells: end.cells, unpainted: end.unpainted };
+    return { cells: end.cells, unpainted: end.unpainted, stale };
   }
   /** 手上各占多少字节（量内存用）：单子、笔迹缓冲。 */
   get bytes(): { readonly tips: number; readonly coverage: number } { return { tips: this.#strokes.reduce((n, s) => n + s.tips.bytes, this.#tail.byteLength), coverage: this.#coverage?.bytes ?? 0 }; }
 
   // ───── 参与者的五个回调
-  marked(k: number): void { const n = this.#strokes.length; this.#marks[k] = { strokes: n, length: n ? this.#strokes[n - 1].tips.length : 0, laid: n ? this.#strokes[n - 1].laid.length : 0, open: this.#open }; }
+  marked(k: number): void {
+    this.#lookAtStoredFaces();
+    const n = this.#strokes.length, last = n ? this.#strokes[n - 1] : null;
+    this.#marks[k] = { strokes: n, length: last?.tips.length ?? 0, laid: last?.laid.length ?? 0, stale: last?.stale ?? false, open: this.#open };
+  }
   rewound(k: number): void {
     const m = this.#marks[k];
     if (!m) throw new Error(`${this.name}: no mark ${k}`);
     this.#marks.length = k + 1;
     const same = m.strokes === this.#strokes.length && m.open === this.#open;
     this.#strokes.length = m.strokes; this.#open = m.open; this.#tail = NO_TIPS;
-    if (m.strokes) { const last = this.#strokes[m.strokes - 1]; last.tips.length = m.length; last.laid.length = m.laid; }
+    if (m.strokes) { const last = this.#strokes[m.strokes - 1]; last.tips.length = m.length; last.laid.length = m.laid; last.stale = m.stale; }
+    this.#stored.take();   // 文档已经退回那一刻：退的这一路上的增删不算
     this.#fresh = false;
     if (!m.open) { this.#forget(); this.#hide(); }
     else if (!same || m.length < this.#done) this.#forget();
@@ -153,7 +166,7 @@ export class OpenStroke implements StepParticipant {
   unfinished(): string | null { return this.#open ? `a stroke in layer ${this.#layer} of image ${this.#image} is still open` : null; }
   left(): void {
     this.#left = true; this.#open = false;
-    this.#surfaceTouched.close();
+    this.#surfaceTouched.close(); this.#stored.close();
     this.#hide(); this.#forget();
     this.#strokes.length = 0; this.#marks.length = 0; this.#tail = NO_TIPS;
   }
@@ -185,6 +198,11 @@ export class OpenStroke implements StepParticipant {
   #on(s: Source): StrokeSurface | null {
     const surface = finalSurface(this.#ctx, s.asset, s.column);
     return surface?.uv ? { surface } : null;
+  }
+  /** 存着的面增删过 = 这一笔记着的行号作不得数。 */
+  #lookAtStoredFaces(): void {
+    const s = this.#strokes[this.#strokes.length - 1], faces = this.#stored.take()?.get(s?.asset)?.tables.get("face");
+    if (s && this.#open && faces && (faces.rows || faces.whole)) s.stale = true;
   }
   /** 表面动过 = 缓存扔掉。 */
   #lookAtSurface(): void {
@@ -234,6 +252,6 @@ export function openTipsStroke(ctx: CommandContext, cmd: string, place: StrokePl
   const stroke = strokesOn(ctx, place), key = keyOf(place, brush);
   if (stroke.continues(key)) return stroke;
   if (stroke.isOpen) otherOpen(cmd, place);
-  stroke.start({ key, asset: place.asset, column: place.column, brush, tips: new Growing(), laid: [] });
+  stroke.start({ key, asset: place.asset, column: place.column, brush, tips: new Growing(), laid: [], stale: false });
   return stroke;
 }
