@@ -1,5 +1,5 @@
 // src/systems/parts/commands.ts —— 部件引擎的十条命令（第九、十条 = 原点复位 part.reset_origin、应用缩放 part.apply_scale，2026-12-06 Claude Opus 5.5；第八条 = 合并进这一个 part.join，2026-12-06 Claude Opus 5.5；第七条 = 炸开 part.explode，第 10 刀，2026-12-06 Claude Fable 5.2；第六条 = 改原点 part.set_origin，第 8 刀，2026-12-06 Claude Fable 5.2）；前五条：挪转缩（part.transform；会让部件带切变的缩放拒，第 6 刀）、多摆一份（part.duplicate；给了 dest = 摆进另一个主人，第 9 刀）、创建父物体（part.create_parent）、做成唯一（part.make_unique）、
-//   新建子物体（part.add_child；第 7 刀，2026-12-06 Claude Opus 5.5）。
+//   新建子物体（part.add_child；第 7 刀，2026-12-06 Claude Opus 5.5）；顶替父物体（part.replace_parent，2026-12-17 Claude Opus 5.5）。
 // created 2026-12-05 by Claude Opus 5.5（部件引擎工单第 3 刀；工单 ai-docs/20261204-part-engine-workorder.md）。
 // 系统层的命令：登记在 APIRegistry（src/systems/api/），拿到的只有读的入口和「叫一条已登记的命令」，写只经文件模型 API（document.*）。
 // 不碰浏览器、不 import 用户态、不拿元婴的写入口（守卫在 test/part-engine.test.ts）。
@@ -247,6 +247,58 @@ const CREATE_PARENT_CMD = defineCommand({
     call(ctx, "document.part.add", { owner, entry: parentPart, before: movedIds[0] });
     for (const g of movedIds) call(ctx, "document.part.set_owner", { owner, part: g, new_owner: asset });
     if (moved) call(ctx, "document.part.set_property", { owner: asset, parts: movedIds, property: TRANSFORM, values: moved });
+  },
+});
+
+// 顶替父物体（2026-12-17，Claude Opus 5.5；顶替父物体工单第 1 刀，定义 = ai-docs/20261217-replace-parent-workorder.md 第三节）：
+//   part（摆着 C）升到它的主人 P 的位置，P 变成 C 的孩子；P 的几何、P 的别的孩子都留在 P 里，不搬几何。两种：
+//   · P 摆在 owner 里的 parent_part 那一份：C 那一份挪进 owner、排在 P 原来的位置，摆放 = P 的 × C 的；P 那一份挪进 C，摆放 = C 的逆。两份的 GUID 都不变，世界里不动。
+//     先挪 C、再挪 P（反过来会绕成圈）。
+//   · P 没有人摆着（场景的根；这里不认识编辑器场景，改指归叫的人）：C 那一份删掉，C 里多一份 P（GUID = new_parent_part），摆放 = C 的逆。
+//     C 不再有摆放：它定义自己的 transform 也拿掉；别处靠那一块摆着它的部件先抄成自己的覆盖，那里不动。
+//   部件清单属于定义：P、C 别处也有人摆着 = 那几处跟着变，说一句 sharedDefinitionsChanged（带几处）。
+const REPLACE_PARENT_CMD = defineCommand({
+  name: "part.replace_parent",
+  doc: "Swaps a part with the definition it is in: the asset the part places (the child) takes the place of `parent`, and parent becomes a part of the child. No geometry is moved; parent keeps its geometry and its other parts. With owner and parent_part (the part of owner that places parent): the child's part goes into owner's parts where parent_part was, parent_part goes last into the child's parts, both keep their guids, and nothing moves in the world. With new_parent_part instead (no part places parent: it is the root of a scene): the child's part is deleted, the child is left with no placement (its own transform property is removed), and parent is placed in the child by a new part with that guid; only the relative placement is kept, and pointing the scene at the new root is the caller's. Every other place that parent or the child is placed changes too (sharedDefinitionsChanged says how many). Refused when parent would still contain the child (wouldLoop) or when a placement can't be kept (cannotKeepPlace: it would need a shear, a mirror, or a scale of 0).",
+  params: {
+    parent: { schema: { kind: "guid" }, doc: "The definition whose parts list holds the part." },
+    part: { schema: { kind: "string" }, doc: "The part that takes the parent's place (in parent's parts)." },
+    owner: { schema: { kind: "guid" }, optional: true, doc: "The asset whose parts list holds parent_part (goes with parent_part)." },
+    parent_part: { schema: { kind: "string" }, optional: true, doc: "The part of owner that places parent." },
+    new_parent_part: { schema: { kind: "string" }, optional: true, doc: "Instead of owner and parent_part: the guid of the new part that places parent in the child (not in the child's parts yet)." },
+  },
+  run(ctx, a, comment) {
+    const C = "part.replace_parent", P = a.parent, part = a.part, G = a.owner, up = a.parent_part, fresh = a.new_parent_part;
+    if ((G === undefined) !== (up === undefined) || (G === undefined) === (fresh === undefined)) cancel(C, "badArgs", {}, "give owner and parent_part, or new_parent_part alone");
+    const L = listOf(C, ctx, P, "parent"), [it] = itemsOf(C, L, P, [part]), child = it.asset.ref;
+    listOf(C, ctx, child, "the placed asset");
+    for (const x of L) if (x.guid !== part && (x.asset.ref === child || ctx.parts.reaches(x.asset.ref, child))) cancel(C, "wouldLoop", { part: x.guid, dest: child }, `part ${x.guid} of ${P} also places ${child} or something that contains it`);
+    const keep = (r: Placement | null, g: string): Placement => r ?? cancel(C, "cannotKeepPlace", { part: g }, `part ${g} can't keep its place (it would need a shear, a mirror, or a scale of 0)`);
+    const block = blockOf(ctx, it), Tc = placementOf(C, part, block);
+    const back = keep(underParent(Tc, { p: [0, 0, 0], R: IDENTITY, S: [1, 1, 1] }), up ?? fresh!);
+    const rowsOf = (asset: Guid): number => ctx.dependency.usedBy(asset).reduce((n, u) => { const l = partsOf(ctx.reader, u.guid); return n + (l === "unreadable" ? 0 : l.filter((x) => x.asset.ref === asset).length); }, 0);
+    const elsewhere = rowsOf(P) + rowsOf(child) - 1 - (G === undefined ? 0 : 1);
+    if (G !== undefined) {
+      const [top] = itemsOf(C, listOf(C, ctx, G), G, [up!]);
+      if (top.asset.ref !== P) cancel(C, "badArgs", {}, `part ${up} of ${G} does not place ${P}`);
+      const topBlock = blockOf(ctx, top), n = keep(overParent(placementOf(C, up!, topBlock), Tc), part);
+      const raised = writeBlock(block, n.p, n.R, n.S), lowered = writeBlock(topBlock, back.p, back.R, back.S);
+      call(ctx, "document.part.set_owner", { owner: P, part, new_owner: G });
+      call(ctx, "document.part.reorder", { owner: G, part, before: up! });
+      call(ctx, "document.part.set_property", { owner: G, parts: [part], property: TRANSFORM, values: [raised] });
+      call(ctx, "document.part.set_owner", { owner: G, part: up!, new_owner: child });
+      call(ctx, "document.part.set_property", { owner: child, parts: [up!], property: TRANSFORM, values: [lowered] });
+    } else {
+      const ownBlock = (ctx.reader.find(child, []) as AssetDoc | undefined)?.[TRANSFORM], own = ownBlock === undefined ? undefined : copyJson(ownBlock, "part.replace_parent: transform");
+      call(ctx, "document.part.delete", { owner: P, parts: [part] });
+      if (own !== undefined) {
+        const lean = ctx.dependency.usedBy(child).map((u) => { const l = partsOf(ctx.reader, u.guid); return { owner: u.guid, parts: l === "unreadable" ? [] : l.filter((x) => x.asset.ref === child && !(x.override && TRANSFORM in x.override)).map((x) => x.guid) }; });
+        for (const u of lean) if (u.parts.length) call(ctx, "document.part.set_property", { owner: u.owner, parts: u.parts, property: TRANSFORM, value: own });
+        call(ctx, "document.asset.delete_property_values", { asset: child, at: [], ids: [TRANSFORM] });
+      }
+      call(ctx, "document.part.add", { owner: child, entry: { guid: fresh!, asset: P, override: { [TRANSFORM]: writeBlock(undefined, back.p, back.R, back.S) } } });
+    }
+    if (elsewhere > 0) comment({ code: "sharedDefinitionsChanged", count: elsewhere, why: `${C}: ${P} and ${child} are also placed in ${elsewhere} other places, which changed too` });
   },
 });
 
@@ -578,5 +630,5 @@ const SET_PLACEMENT_CMD = defineCommand({
   },
 });
 
-export const PART_COMMANDS = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, ALIGN_AXES_CMD, APPLY_SCALE_CMD, SET_PLACEMENT_CMD] as const);
+export const PART_COMMANDS = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, SET_PARENT_CMD, CREATE_PARENT_CMD, REPLACE_PARENT_CMD, MAKE_UNIQUE_CMD, ADD_CHILD_CMD, SET_ORIGIN_CMD, EXPLODE_CMD, MERGE_INTO_CMD, RESET_ORIGIN_CMD, ALIGN_AXES_CMD, APPLY_SCALE_CMD, SET_PLACEMENT_CMD] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof PART_COMMANDS> {} }

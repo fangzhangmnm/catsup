@@ -20,7 +20,7 @@ import { defineCommand, type CallResult, type CommandContext, type CommandMapOf,
 import type { Param } from "../api/parameter-schema.ts";
 import { PLACEMENT_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-schema.ts";
 import { HIDDEN, partsOf } from "../../document-model/expansion/index.ts";
-import { dropPartsCalls, partFlagCalls, replacePartsCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
+import { changeRootCalls, dropPartsCalls, partFlagCalls, replacePartsCalls, replacedParentCalls, rootOf, selectionAt, type LayerSelection } from "../select/index.ts";
 import { routeBetween as routeOf } from "../select/route.ts";
 import { ARRIVAL_OPTIONS, announceFacesArrived, checkArrivalOptions } from "../api/faces-arrived.ts";
 
@@ -270,5 +270,34 @@ const EXPLODE_CMD = defineCommand({
   },
 });
 
-export const SELECTION_COMMANDS = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, DELETE_CMD, HIDE_CMD, CREATE_PARENT_CMD, EXPLODE_CMD] as const);
+// 顶替父物体（顶替父物体工单第 1 刀，2026-12-17 Claude Opus 5.5；user：「创建父物体和顶替父物体（父物体变成你的孩子）…然后对父物体是根的时候也应该生效」）：
+//   这一层选着的那一个部件和这一层的定义（父物体）换位置。部件清单和摆放 = part.replace_parent；这里多做的是编辑器场景那一半：
+//   这一层是根 = 场景的 root 改指到那个孩子（世界里整个换一次坐标系，相对位置不变），Selection 的路照新的根重写；不是根 = 世界里不动，Selection 的路跟着换。
+const REPLACE_PARENT_CMD = defineCommand({
+  name: "selection.replace_parent",
+  doc: "The one part selected in this layer takes the place of its parent (the definition of this layer), and the parent becomes its child (part.replace_parent: no geometry is moved, the parent keeps its geometry and its other parts). When this layer is not the root, nothing moves in the world. When it is the root of the scene, the scene's root becomes the asset the part places, with no placement: everything keeps its relative place, and the whole scene is seen in the new root's coordinates. What was selected stays selected, except the new root itself. The path of this layer no longer exists afterwards (unless it is the root). Selected points / edges / faces are not affected.",
+  params: {
+    scene: SCENE, active_path: LAYER,
+    new_part: { schema: { kind: "string" }, optional: true, doc: "The guid of the new part that places the old root in the new one. Only used when this layer is the root; needed and missing = nothing is done (needPartGuids)." },
+  },
+  run(ctx, a) {
+    const C = "selection.replace_parent", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), P = h.sel.owner;
+    if (h.sel.parts.length !== 1) cancel(C, "needOnePart", { count: h.sel.parts.length }, `${h.sel.parts.length} parts are selected in this layer, one is needed`);
+    const part = h.sel.parts[0];
+    if (layer.length) {
+      const owner = selectionAt(ctx.reader, scene, layer.slice(0, -1))!.owner, view = replacedParentCalls(ctx.reader, scene, layer, part);
+      call(ctx, { name: "part.replace_parent", args: { parent: P, part, owner, parent_part: layer[layer.length - 1] } });
+      for (const c of view) call(ctx, c);
+      return;
+    }
+    const fresh = a.new_part, list = partsOf(ctx.reader, P), child = list === "unreadable" ? undefined : list.find((x) => x.guid === part)?.asset.ref;
+    if (fresh === undefined) cancel(C, "needPartGuids", { count: 1 }, "this layer is the root; give new_part for the part that will place the old root");
+    if (child === undefined) cancel(C, "partsUnreadable", { owner: P }, `the parts of ${P} can't be read`);
+    const view = changeRootCalls(ctx.reader, scene, child, (p) => (p[0] === part ? p.slice(1) : [fresh, ...p]));
+    call(ctx, { name: "part.replace_parent", args: { parent: P, part, new_parent_part: fresh } });
+    for (const c of view) call(ctx, c);
+  },
+});
+
+export const SELECTION_COMMANDS = Object.freeze([TRANSFORM_CMD, DUPLICATE_CMD, DELETE_CMD, HIDE_CMD, CREATE_PARENT_CMD, EXPLODE_CMD, REPLACE_PARENT_CMD] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof SELECTION_COMMANDS> {} }

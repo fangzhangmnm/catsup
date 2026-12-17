@@ -62,6 +62,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "newChild", band: "parent", tier: "cell", icon: "object", grid: true },   // 只在空处出
   { id: "createParent", band: "parent", tier: "cell", icon: "create-parent" },
   { id: "makeComponent", band: "parent", tier: "cell", icon: "create-parent" },   // 第 10 刀起点在点、边、面上也出
+  { id: "replaceParent", band: "parent", tier: "cell", icon: "replace-parent" },   // 顶替父物体工单第 1 刀（2026-12-17）：只选着一个部件时出，根这一层也出
   { id: "separateSibling", band: "parent", tier: "cell", icon: "separate-sibling" },   // 2026-12-07：选着的点、边、面分离成和这一层同级的物体（Blender P）
   // 原点 ›（2026-12-11 并成一格，user：「轴对齐，xyz all复位，应用缩放大概这么几个选项」「不喜欢blender的ctrl a分的这么细」）：到选区中间 / 中间 / 底面中间、轴对齐、原点复位、应用缩放、用把手调…
   //   以前的三格「设置原点」（部件引擎工单第 8 刀）、「原点复位」「应用缩放」（UX 表第 93 件）收进这一格的下一层

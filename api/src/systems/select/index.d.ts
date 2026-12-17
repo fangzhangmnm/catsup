@@ -70,6 +70,12 @@ export declare function replacePartsCalls(reader: AssetReader, scene: Guid, laye
 /** 一个部件换了地方（路径从 from 变成 to：换了主人，或者上面哪一层换了主人）→ 要跑的命令：Selection 里从 from 开头的路径都换成从 to 开头（它自己和它里面选着的），
  *  active 同样。没有一条要换 = 空。（层级窗口里拖一行换主人，2026-12-06 Claude Fable 5.2。）在换主人之前、之后跑都行：这里只换路径，不问路径走不走得通。 */
 export declare function movedPartCalls(reader: AssetReader, scene: Guid, from: readonly string[], to: readonly string[]): readonly ApiCall[];
+/** 顶替父物体（2026-12-17 Claude Opus 5.5；顶替父物体工单第 1 刀）→ Selection 要跑的命令：layerPath 这一层的直接部件 part 和它的父物体换了位置之后，选着的、Active 的还指着原来的东西。
+ *  父物体是 layerPath 最后那一份部件：[…, 父, part, 余] → […, part, 余]，[…, 父, 余] → […, part, 父, 余]。只换这一条路上的；没有一条要换 = 空。在换之前算。 */
+export declare function replacedParentCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string): readonly ApiCall[];
+/** 换根 → 要跑的命令：编辑器场景的 root 改指到 root，Selection 里的路照 rewrite 重写（交回空的路 = 指着新的根自己，不是部件，拿掉）。在换之前算：rewrite 只换路径，不问走不走得通。
+ *  写编辑器场景的 root 只有这一处（顶替父物体工单）。 */
+export declare function changeRootCalls(reader: AssetReader, scene: Guid, root: Guid, rewrite: (path: readonly string[]) => readonly string[]): readonly ApiCall[];
 /** 点了这一层的一个直接部件（不经拾取：层级窗口里点一行）→ 要跑的命令。和画布上点中这个部件是同一条规矩（clickCalls 里「点中的是这一层的直接部件」那一支）。
  *  能不能选（锁定了选择）由叫的人先问过。（2026-12-06 Claude Fable 5.2。） */
 export declare function partClickCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], part: string, mode: SelectMode, where: {

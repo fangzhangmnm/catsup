@@ -571,6 +571,40 @@ export declare const PART_COMMANDS: readonly [import("../api/registry.ts").ApiCo
         readonly optional: true;
         readonly doc: "The new definition's geometry type (default \"empty\"); written as given, like part.add_child's.";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"part.replace_parent", {
+    readonly parent: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition whose parts list holds the part.";
+    };
+    readonly part: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The part that takes the parent's place (in parent's parts).";
+    };
+    readonly owner: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly optional: true;
+        readonly doc: "The asset whose parts list holds parent_part (goes with parent_part).";
+    };
+    readonly parent_part: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The part of owner that places parent.";
+    };
+    readonly new_parent_part: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "Instead of owner and parent_part: the guid of the new part that places parent in the child (not in the child's parts yet).";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"part.make_unique", {
     readonly owner: {
         readonly schema: {

@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 144 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 146 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。
 
@@ -19,8 +19,8 @@ API 总的号：2.2.0
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
 - `paint` 3.7.0（系统层）
-- `part` 2.2.0（系统层）
-- `selection` 2.3.0（系统层）
+- `part` 2.3.0（系统层）
+- `selection` 2.4.0（系统层）
 - `uv` 2.3.0（系统层）
 - `doc` 2.0.0（在文档外面）
 
@@ -1041,7 +1041,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（63 条）
+## 系统层（65 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1598,6 +1598,18 @@ Copies the one asset the given parts place to a new guid and makes those parts p
   - `new_asset`（必有）：guid — The new guid for the copy.
   - `owned`（可省）：map string → guid（可以空） — Old guid to new guid for each thing the asset owns (default: none).
 
+### part.replace_parent
+
+Swaps a part with the definition it is in: the asset the part places (the child) takes the place of `parent`, and parent becomes a part of the child. No geometry is moved; parent keeps its geometry and its other parts. With owner and parent_part (the part of owner that places parent): the child's part goes into owner's parts where parent_part was, parent_part goes last into the child's parts, both keep their guids, and nothing moves in the world. With new_parent_part instead (no part places parent: it is the root of a scene): the child's part is deleted, the child is left with no placement (its own transform property is removed), and parent is placed in the child by a new part with that guid; only the relative placement is kept, and pointing the scene at the new root is the caller's. Every other place that parent or the child is placed changes too (sharedDefinitionsChanged says how many). Refused when parent would still contain the child (wouldLoop) or when a placement can't be kept (cannotKeepPlace: it would need a shear, a mirror, or a scale of 0).
+
+- 模块：part
+- 参数：
+  - `parent`（必有）：guid — The definition whose parts list holds the part.
+  - `part`（必有）：string — The part that takes the parent's place (in parent's parts).
+  - `owner`（可省）：guid — The asset whose parts list holds parent_part (goes with parent_part).
+  - `parent_part`（可省）：string — The part of owner that places parent.
+  - `new_parent_part`（可省）：string — Instead of owner and parent_part: the guid of the new part that places parent in the child (not in the child's parts yet).
+
 ### part.reset_origin
 
 Puts the origin of the asset a part places where its owner's origin is, as Blender's Apply Location: the part's position becomes zero (or only the given components of it, in the owner's coordinates), its rotation and scale stay, and nothing moves in the world (part.set_origin with the point that does it; every other part placing the same asset is compensated by it). Refused as part.set_origin is, and when the part's scale has a 0 (zeroScale).
@@ -1734,6 +1746,16 @@ Hides what is selected in this layer: selected parts are taken out of the select
 - 参数：
   - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
   - `active_path`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+
+### selection.replace_parent
+
+The one part selected in this layer takes the place of its parent (the definition of this layer), and the parent becomes its child (part.replace_parent: no geometry is moved, the parent keeps its geometry and its other parts). When this layer is not the root, nothing moves in the world. When it is the root of the scene, the scene's root becomes the asset the part places, with no placement: everything keeps its relative place, and the whole scene is seen in the new root's coordinates. What was selected stays selected, except the new root itself. The path of this layer no longer exists afterwards (unless it is the root). Selected points / edges / faces are not affected.
+
+- 模块：selection
+- 参数：
+  - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
+  - `active_path`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
+  - `new_part`（可省）：string — The guid of the new part that places the old root in the new one. Only used when this layer is the root; needed and missing = nothing is done (needPartGuids).
 
 ### selection.transform
 

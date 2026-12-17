@@ -409,6 +409,30 @@ export declare const SELECTION_COMMANDS: readonly [import("../api/registry.ts").
         };
         readonly optional: true;
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"selection.replace_parent", {
+    readonly scene: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The editor scene whose view_layer holds the selection.";
+    };
+    readonly active_path: {
+        readonly schema: {
+            readonly kind: "list";
+            readonly of: {
+                readonly kind: "string";
+            };
+            readonly allowEmpty: true;
+        };
+        readonly doc: "The path of the layer being edited (part guids from the scene's root; empty = the root).";
+    };
+    readonly new_part: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The guid of the new part that places the old root in the new one. Only used when this layer is the root; needed and missing = nothing is done (needPartGuids).";
+    };
 }>];
 declare module "../api/registry.ts" {
     interface ApiCommandMap extends CommandMapOf<typeof SELECTION_COMMANDS> {

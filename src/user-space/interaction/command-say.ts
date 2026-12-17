@@ -48,6 +48,10 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   // 炸开、做成组件（部件引擎工单第 10 刀）：世界里不动做不到 = 没做；外面这一层放不下这种几何 = 做了，几何装进了新建的子物体
   if (said.includes("cannotKeepPlace")) return `${label}：没做，有部件到了那一层要带切变或者镜像才能留在原地，摆放存不了`;
   // 合并进这个（part.join，2026-12-06）：被合并的那几份摆的就是留下的这一份的定义、或者它在里面 = 会摆出圈
+  if (said.includes("wouldLoop") && label === "顶替父物体") return `${label}：没做，父物体里别的地方也摆着这一个，换了会绕成圈`;
+  if (said.includes("needOnePart")) return `${label}：没做，要只选着一个部件`;
+  const shared = comments.find((c) => c.code === "sharedDefinitionsChanged") as (Said & { readonly count?: unknown }) | undefined;
+  if (shared) return `${o.done ?? label}（这两个定义别处还摆着 ${String(shared.count)} 份，那里跟着变了）`;
   if (said.includes("wouldLoop")) return `${label}：没做，要合并的部件里摆着留下的这一个，合并了会摆出圈`;
   // 应用修改器（modifier.apply，修改器工单第 5 刀，2026-12-08）：做不了的几种
   if (said.includes("modifierOff")) return `${label}：没做，这个修改器关着，没有算出来的可以写`;

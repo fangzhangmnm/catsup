@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none">
 <!--
-  204 icons extracted from the family icon library (../../../../20260708 SVG Icons/icons.svg) by extract-icons.py — do not hand-edit; re-run the script instead.
+  205 icons extracted from the family icon library (../../../../20260708 SVG Icons/icons.svg) by extract-icons.py — do not hand-edit; re-run the script instead.
   Family SVG Icons — MIT License, Copyright (c) 2026 fangzhangmnm.
   Contains work derived from (per-icon provenance in data-src):
     Bootstrap Icons — MIT License, Copyright (c) 2019-2024 The Bootstrap Authors · https://github.com/twbs/icons
@@ -337,6 +337,8 @@
   <symbol id="visibility-show" data-cat="hierarchy" data-src="own" data-note="可见:撑高眼裂+瞳孔 r4.3(甲方实测原版太小)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12 Q12 1.8 20.8 12" stroke-width="2.2"/><path d="M3.2 12 Q12 22.2 20.8 12"/><circle cx="12" cy="12" r="4.3" fill="currentColor" stroke="none"/></symbol>
   <!-- badge-clip — 角标·剪贴蒙版:粗的折角箭头，和 clipping-mask 同一个指向(往下折)、箭头实心。只在 11px 左右当角标用，正常大小用 clipping-mask【界面零件库树形列表行尾「状态」图标左下角：这个图层开着剪贴蒙版（CatsUp 大纲窗图层页）；Claude Opus 5.5 2026-12-17 画】 -->
   <symbol id="badge-clip" data-cat="hierarchy" data-src="own" data-note="角标·剪贴蒙版:粗的折角箭头，和 clipping-mask 同一个指向(往下折)、箭头实心。只在 11px 左右当角标用，正常大小用 clipping-mask【界面零件库树形列表行尾「状态」图标左下角：这个图层开着剪贴蒙版（CatsUp 大纲窗图层页）；Claude Opus 5.5 2026-12-17 画】" data-review="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3 V12 a4 4 0 0 0 4 4 H13" stroke-width="3.4"/><path d="M12.5 8.5 L21.5 16 L12.5 23 Z" fill="currentColor" stroke="none"/></symbol>
+  <!-- replace-parent — 顶替父物体：左上一只实线淡填小块（升上来的那一个）+ 一根拐弯的树线连到右下一只虚线小框（原来的父亲，变成了孩子）；右边一根箭头从虚线框往上拐到左上那只 = 它升到了父亲的位置；虚线框 = 父亲，和 create-parent 同一种画法，分工：create-parent 是外面多一层，这一枚是两层换位置【CatsUp 右键部件「父子和原点」一栏的「顶替父物体」（顶替父物体工单第 1 刀）；Claude Opus 5.5 2026-12-17 画（无头浏览器渲过 24 / 96 px 亮暗底）】 -->
+  <symbol id="replace-parent" data-cat="hierarchy" data-src="own" data-note="顶替父物体：左上一只实线淡填小块（升上来的那一个）+ 一根拐弯的树线连到右下一只虚线小框（原来的父亲，变成了孩子）；右边一根箭头从虚线框往上拐到左上那只 = 它升到了父亲的位置；虚线框 = 父亲，和 create-parent 同一种画法，分工：create-parent 是外面多一层，这一枚是两层换位置【CatsUp 右键部件「父子和原点」一栏的「顶替父物体」（顶替父物体工单第 1 刀）；Claude Opus 5.5 2026-12-17 画（无头浏览器渲过 24 / 96 px 亮暗底）】" data-review="pending" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="9" height="6.5" rx="1" fill="currentColor" fill-opacity="0.25" stroke-width="1.5"/><path d="M5.5 9 V18.25 H12.5" stroke-width="1.5"/><rect x="12.5" y="15" width="9" height="6.5" rx="1" stroke-dasharray="2 1.7" stroke-width="1.5"/><path d="M17 12.5 V5.75 H13.8" stroke-width="1.5"/><path d="M16.2 3.35 L13.8 5.75 L16.2 8.15" stroke-width="1.5"/></symbol>
   <!-- common -->
   <!-- back — 返回:左向整箭头(带杆;裸 chevron-left 曾因小尺寸渲染差被 sunset) -->
   <symbol id="back" data-cat="common" data-src="own" data-note="返回:左向整箭头(带杆;裸 chevron-left 曾因小尺寸渲染差被 sunset)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5"/><polyline points="11 6 5 12 11 18"/></symbol>

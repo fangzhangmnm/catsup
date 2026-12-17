@@ -39,7 +39,7 @@ import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-so
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
 import { derivedAttributesOf, geometryBoundsOf } from "../src/derived-data/of-document.ts";
 import { openResourceManagement } from "../src/systems/resource-management/index.ts";
-import { selectionAt, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
+import { replacePartsCalls, selectionAt, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
 import type { PoolGeometry } from "../src/minccino/contract/scene-source.ts";
 import { SourceMirror } from "./source-mirror.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
@@ -536,6 +536,46 @@ export const SET_PLACEMENT_ACTION: WalkAction = Object.freeze({ name: "setPlacem
   runApiCall(x, api, c);
   const key = api.lastComments().length ? api.lastComments()[0].code : "done";
   SET_PLACEMENT_SEEN[key] = (SET_PLACEMENT_SEEN[key] ?? 0) + 1;
+} });
+
+/** 顶替父物体（顶替父物体工单第 1 刀，2026-12-17 Claude Opus 5.5）：selection.replace_parent 跑了几次、说了什么；键带上这一层是不是根。wrong = 做成了、位置却不对的（测试要它是空的）。 */
+export const REPLACE_PARENT_SEEN: Record<string, number> = {};
+export const REPLACE_PARENT_WRONG: string[] = [];
+let replaceParentFresh = 0;
+/** 单独一个动作（放进 SELECTION_ACTION 会改掉原来的乱走的随机序列）。从根随机走 0 到 2 段，先只选上一个直接部件再叫；少数不选、不给新 GUID。
+ *  做成了就比：父物体和孩子的相对位置不变；不是根 = 孩子在世界里也不变。 */
+export const REPLACE_PARENT_ACTION: WalkAction = Object.freeze({ name: "replaceParent", run: (x: Document, r: () => number) => {
+  if (!x.reader.has(SCENE)) { runCalls(x, viewLayerCalls(x, r)); return; }
+  const api = walkApiOf(x), rootNow = (): string | undefined => x.reader.find(SCENE, ["root", "value", "ref"]) as string | undefined;
+  const layer: string[] = [], root = rootNow() ?? gid(1);
+  const kids = (g: string) => { const L: ReturnType<typeof partsOf> = x.reader.has(g) ? partsOf(x.reader, g) : "unreadable"; return L === "unreadable" ? [] : L; };
+  let at = root;
+  for (let k = Math.floor(r() * 3); k > 0; k--) { const L = kids(at).filter((p) => kids(p.asset.ref).length); if (!L.length) break; const p = L[Math.floor(r() * L.length)]; layer.push(p.guid); at = p.asset.ref; }
+  const L = kids(at), part = L.length ? L[Math.floor(r() * L.length)].guid : null;
+  if (part !== null && r() < 0.95) { try { for (const c of replacePartsCalls(x.reader, SCENE, layer, [part], part)) runApiCall(x, api, c); } catch { /* 场景读不出：下面那一条自己会说 */ } }
+  const fresh = `00000000-0000-4000-9300-${(++replaceParentFresh).toString(16).padStart(12, "0")}`;
+  const M = (rt: string, path: readonly string[]): number[] | null => { const t = x.occurrences(rt), id = t.occurrence(path); return id === undefined ? null : Array.from(t.matrix(id)); };
+  const P0 = M(root, layer), C0 = part === null ? null : M(root, [...layer, part]);
+  runApiCall(x, api, { name: "selection.replace_parent", args: { scene: SCENE, active_path: layer, ...(layer.length || r() < 0.05 ? {} : { new_part: fresh }) } });
+  const said = api.lastComments().map((c) => c.code), done = said.every((c) => c === "sharedDefinitionsChanged"), key = `${layer.length ? "inner" : "root"}${said.length ? `:${said[0]}` : ""}`;
+  REPLACE_PARENT_SEEN[key] = (REPLACE_PARENT_SEEN[key] ?? 0) + 1;
+  if (!done || part === null || !P0 || !C0) return;
+  const rt = rootNow()!, up = layer.slice(0, -1), C1 = M(rt, layer.length ? [...up, part] : []), P1 = M(rt, layer.length ? [...up, part, layer[layer.length - 1]] : [fresh]);
+  // 相对位置：孩子的三根轴和原点在父物体的坐标里 = 换之前换之后一样。不求逆：比 C0 和 P0·P1⁻¹·C1 等价于比两边各自作用的点，这里照「孩子 = 父物体的逆乘它」算
+  const rel = (p: number[], c: number[]): number[] | null => {
+    const [a, b, e, , d, f, g, , h, i, j] = p, det = a * (f * j - g * i) - b * (d * j - g * h) + e * (d * i - f * h);
+    if (Math.abs(det) < 1e-12) return null;
+    const inv = [(f * j - g * i) / det, (e * i - b * j) / det, (b * g - e * f) / det, (g * h - d * j) / det, (a * j - e * h) / det, (e * d - a * g) / det, (d * i - f * h) / det, (b * h - a * i) / det, (a * f - b * d) / det];
+    const out: number[] = [];
+    for (let row = 0; row < 3; row++) for (let col = 0; col < 4; col++) { let v = 0; for (let k = 0; k < 3; k++) v += inv[3 * row + k] * (c[4 * k + col] - (col === 3 ? p[4 * k + 3] : 0)); out.push(v); }
+    return out;
+  };
+  const near = (u: number[] | null, v: number[] | null): boolean => !!u && !!v && u.every((n, k) => Math.abs(n - v[k]) <= 1e-6 * (1 + Math.abs(n)));
+  const before = rel(P0, C0);
+  if (!C1 || !P1) REPLACE_PARENT_WRONG.push(`${key}: the new paths can't be walked`);
+  else if (before && !near(before, rel(P1, C1))) REPLACE_PARENT_WRONG.push(`${key}: the relative place changed`);
+  else if (layer.length && !near(C0, C1)) REPLACE_PARENT_WRONG.push(`${key}: the child moved in the world`);
+  else if (!layer.length && !near(C1, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])) REPLACE_PARENT_WRONG.push(`${key}: the new root has a placement`);
 } });
 
 /** part.set_parent 跑了几次、说了什么（键 = "done" 或者说的那一句的代号）。 */

@@ -310,7 +310,7 @@ function onlyEditorScene(doc: Document): string {
  *  start.workbench = 打开的文件带来的工作台的值（工作台的客户读出来的）。已经开着一份 = 抛（先关）。交回读工作台时没读的每一条（哪里：为什么）。 */
 function openDocument(doc: Document, start: { readonly activePath?: readonly string[]; readonly workbench?: unknown } = {}): readonly string[] {
   if (opened) throw new Error("boot: a document is already open; close it before opening another");
-  const scene = onlyEditorScene(doc), root = readEditorScene(doc.reader, scene)!.root;
+  const scene = onlyEditorScene(doc);
 
   // 工作台：三个顶层对象 config / view / appState（上岸表第 125 件），一份文档一个。先读本机那一家（建的时候），再读文件带来的三个文件（上岸表第 133 件）。
   const unread: string[] = [];
@@ -329,11 +329,18 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   // 显示入口：这一份文档的根交给渲染引擎
   // 图的像素（绘制工单第 4 刀）：绘制系统的那一份读法，递给显示入口；显示不 import 绘制系统。还收着的画被显示问到时由它叫摊开，摊开好了记进它的账。
   const images = openPaintImagePixels(doc, (msg) => console.warn(msg));
-  const source = new AssetSceneSource(doc, root, images);
-  renderer.setSource(source);
-  const held = listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
-  // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
-  const selMarks = selectionMarksOf(doc, root), selMarksSub = selMarks.subscribe();
+  // 照场景的根开的几样，收在一起：场景的根能改指（顶替父物体，2026-12-17），改指了 = 整组换成照新的根开的那一组（下面 rootPart；撤销、重做把根改回去也走它）。
+  //   别处要知道根是谁 = 现读编辑器场景，不留着。
+  const openRooted = (root: string) => {
+    const source = new AssetSceneSource(doc, root, images);
+    renderer.setSource(source);
+    const held = listEngineHeld(doc, "EngineHeld", source, renderer);   // 引擎手里的那一份进名单（大刀第四十五刀）：这一页只有一个视图
+    // 选中的标记是派生数据（上岸表第 103 件）：这里只把选的系统读出来的选区 set 进去、把它交给引擎（面、边的标记）和叠加层（选中的部件的外框）。
+    const marks = selectionMarksOf(doc, root), marksSub = marks.subscribe(), moved = doc.occurrences(root).cursor();
+    return { root, marks, marksSub, moved, resources: openResourceManagement(doc, root),
+      close() { moved.close(); marksSub.close(); marks.selection.set(null); held.dispose(); renderer.setSource(null); source.dispose(); } };
+  };
+  let rooted = openRooted(readEditorScene(doc.reader, scene)!.root);
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
@@ -341,7 +348,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
-  selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
+  rooted.marks.selection.set(selectionView(doc.reader, scene, layerSeen));
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记；浮窗由窗口系统登记（ui/float-host.ts）。实例住输入模块（input-abstraction/input-gate.ts）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
   const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys });   // 认设备：推可能的交互范式（眼下没有哪一处读）
@@ -359,7 +366,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const uxNow = (): UxFrame => uxFor(withQuantCurve(withScreenFill(resolvedLook(wb.view.get(LOOK, scene)), wb.view.get(SCREEN_FILL, scene)), wb.view.get(QUANT_CURVE, scene)), String(wb.config.get(DISPLAY_GROUP, SELECTION_COLOR)), readEditAids(wb, scene));
   let ux = uxNow();   // draw 每一帧换
   /** 来处全部接在一起，画不画只问编辑辅助的表（哪个开关管哪几族；这里不写条件）。 */
-  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = selMarks.current(), items = [...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()].filter((it) => ux.aids.draws(it.word)); blinking = items.some((it) => ux.ux.blinks(it.word)); return translateUx(items, ctx, ux.ux, phase); };
+  const overlay = (ctx: OverlayCtx): OverlayItem[] => { const sm = rooted.marks.current(), items = [...outsideAux(sm.outside), ...editOverlayAux(sm.editingLayer, sm.marks), ...layerBoxAux(sm.layerBox), ...selectionBoxAux(sm.boxes), ...interaction.marks.items()].filter((it) => ux.aids.draws(it.word)); blinking = items.some((it) => ux.ux.blinks(it.word)); return translateUx(items, ctx, ux.ux, phase); };
   let changedAt = 0;
   // 小的黑白屏上选中的靠闪（画风的函数说哪些词闪，节奏也是它的 BLINK_MS；接口工单第 8 刀）。只在换的那一下重画，中间不画。
   //   选区一变先翻一下（马上看得见选上了）；手势开着时停在原样，不边拖边闪。
@@ -380,13 +387,29 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     // 模式、叠加层、X 光各管哪几族 = 编辑辅助的表（src/user-space/interaction/edit-aids.ts），这里照合成的结果交。
     // occludedEdges 只管内容自己的线；照一份摆放画的线被挡住时怎么画 = 画风的函数答。
     const aids = ux.aids;
-    renderer.render({ camera: liveCam(), ...(aids.grid ? {} : { grid: null }), gridCoplanar: aids.grid_in_front ? "grid" : "faces", occludedEdges: () => aids.occluded_look_lines, editing: () => selMarks.current().editingLayer, overlay });
+    renderer.render({ camera: liveCam(), ...(aids.grid ? {} : { grid: null }), gridCoplanar: aids.grid_in_front ? "grid" : "faces", occludedEdges: () => aids.occluded_look_lines, editing: () => rooted.marks.current().editingLayer, overlay });
   };
 
+  /** 场景的根改指了（命令、撤销、重做）= 照新的根重开那一组；排在同步点的最前面，后面几样拿到的都是新的。根读不出来 = 留着原来的。 */
+  const rootPart = (): UiPart => {
+    const dc = doc.subscribeChanges({ json: true });
+    return {
+      sync() {
+        if (dc.take() === null) return;
+        const root = readEditorScene(doc.reader, scene)?.root;
+        if (root === undefined || root === rooted.root) return;
+        rooted.close();
+        rooted = openRooted(root);
+        interaction.layerChanged();   // 现在在哪一层的路可以一个字没变（都是最外面一层），那一层的定义换了
+        dirty = true;
+      },
+      close() { dc.close(); },
+    };
+  };
   /** 画不画：文档写过、摆放变了、选中的标记变了、相机键变了、现在在哪一层变了、画面上的标记变了。
    *  文档写过或者现在在哪一层变了 = 重读选区交给选中的标记；现在在哪一层变了还告诉交互一声（行号反查、手柄跟着）。 */
   const drawPart = (): UiPart => {
-    const dc = doc.subscribeChanges({ json: true, tables: true }), ic = doc.occurrences(root).cursor(), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor(), ac = wb.appState.cursor();   // ac：换模式 = 重画（绘制模式里不画选区）   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
+    const dc = doc.subscribeChanges({ json: true, tables: true }), wc = wb.view.cursor(), mc = interaction.marks.cursor(), cc = wb.config.cursor(), ac = wb.appState.cursor();   // ac：换模式 = 重画（绘制模式里不画选区）   // 第五十三刀：摆放变了 = 实例化物体的表的账（摆放的账收掉）
     const stopVisible = doc.onVisibleChanges((c) => { if (c.participants.size) dirty = true; });   // 发布的第二栏：看得见但不是真相的变了（开着的一笔；绘制返工工单第 3 刀）。真相那一栏走上面几本账
     return {
       sync() {
@@ -395,12 +418,12 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
         const moved = lp.length !== layerSeen.length || lp.some((x, i) => x !== layerSeen[i]);
         layerSeen = lp;
         if (moved) interaction.layerChanged();
-        if (d || moved) selMarks.selection.set(selectionView(doc.reader, scene, lp));
-        const m = selMarksSub.take(); if (m !== null && !doc.gestureOpen) blinkFrom = performance.now();
-        const p = ic.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
+        if (d || moved) rooted.marks.selection.set(selectionView(doc.reader, scene, lp));
+        const m = rooted.marksSub.take(); if (m !== null && !doc.gestureOpen) blinkFrom = performance.now();
+        const p = rooted.moved.take(), t = mc.take(), k = !!cc.take()?.length || !!ac.take()?.length;
         if (d || moved || m !== null || p === null || p.born.length || p.died.length || p.changed.length || w?.includes(`editor_camera@${scene}`) || w?.includes(`look@${scene}`) || w?.includes(`screen_fill@${scene}`) || w?.includes(`quant_curve@${scene}`) || readEditAids(wb, scene) !== ux.aids || k || t) dirty = true;
       },
-      close() { dc.close(); ic.close(); wc.close(); mc.close(); cc.close(); ac.close(); stopVisible(); selMarksSub.close(); },
+      close() { dc.close(); wc.close(); mc.close(); cc.close(); ac.close(); stopVisible(); },
     };
   };
   /** 图的像素变了（文档里写过的另有上面那一条；这里管的是不经文档的那一种：收着的画摊开好了、开着的一笔盖着的变了）= 重画。 */
@@ -410,20 +433,20 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   };
   /** 财政部的时机（上岸表第 111 件）：文档写过、而且没有手势开着 = 一步落定了（命令落定、撤销、重做都会写），告诉财政部一声。过不过一遍由财政部定。 */
   const resourcePart = (): UiPart => {
-    const rm = openResourceManagement(doc, root), dc = doc.subscribeChanges({ json: true, tables: true });
+    const dc = doc.subscribeChanges({ json: true, tables: true });
     let written = false;
     return {
       sync() {
         if (dc.take() !== null) written = true;
         if (!written || doc.gestureOpen) return;
         written = false;
-        rm.stepSettled();
+        rooted.resources.stepSettled();
       },
       close() { dc.close(); },
     };
   };
   dirty = true;
-  const loop = startUiLoop([...uiParts, resourcePart(), { sync: () => interaction.paintAhead.sync(), close() {} }, drawPart(), imagesPart()], draw);
+  const loop = startUiLoop([rootPart(), ...uiParts, resourcePart(), { sync: () => interaction.paintAhead.sync(), close() {} }, drawPart(), imagesPart()], draw);
 
   opened = {
     wb,
@@ -437,7 +460,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
       finally { renderer.setLook(look); dirty = true; }   // 拍的时候引擎换过一身衣服：下一帧照主视图重画
     },
     // 收的顺序和装的顺序倒着：同步点（连同每个界面零件、画面和财政部的账）→ 输入 → 交互（开着的手势在这里取消）→ 引擎手里的源和显示入口。
-    close() { loop.stop(); input.dispose(); interaction.close(); held.dispose(); renderer.setSource(null); source.dispose(); images.close(); },
+    close() { loop.stop(); input.dispose(); interaction.close(); rooted.close(); images.close(); },
   };
   return unread;
 }

@@ -119,6 +119,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
   if (pop.on === "child") {
     const parts = partsAfterFirst(ctx, at, pop);
     if (parts.length) out.push(createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints));
+    if (parts.length === 1) out.push(replaceParentItem(ctx, scene));
     if (sharedAsset(ctx, owner, parts)) out.push(makeUniqueItem(ctx, owner));
     if (parts.length) out.push(explodeItem(ctx, scene, owner));
     const hit = parts.length >= 2 ? ctx.pick(at) : null, lp = ctx.layerPath, into = hit && hit.path.length > lp.length ? hit.path[lp.length] : null;
@@ -270,6 +271,13 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
       return originLastStepEdit(label, "新父亲摆在", ran.choices, ran.origin, {}, callsOf);
     },
   };
+}
+
+/** 顶替父物体（顶替父物体工单第 1 刀，2026-12-17 Claude Opus 5.5）：选着的那一个部件和这一层的定义换位置，这一层变成它的孩子；这一层是场景的根也行（它成了新的根）。
+ *  没有量，不出马后炮。做完之后人站在外面一层（不是根时）或者新的根这一层：现在在哪一层照 active-path.ts 的读法自己跟上，这里不写视图。 */
+function replaceParentItem(ctx: ToolCtx, scene: Guid): SelectionWindowItem {
+  const lp = [...ctx.layerPath], fresh = crypto.randomUUID();
+  return { id: "replaceParent", label: "顶替父物体", calls: () => [{ name: "selection.replace_parent", args: { scene, active_path: lp, ...(lp.length ? {} : { new_part: fresh }) } }] };
 }
 
 /** 分离成同级（2026-12-07 Claude Fable 5.2；user：「separate to sibling object」「就是做组件，但是放在同层次而不是儿子」；Blender 编辑模式的 P = Separate）：
