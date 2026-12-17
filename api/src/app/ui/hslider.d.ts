@@ -1,3 +1,4 @@
+import type { BlockKeys } from "../../user-space/input-abstraction/index.ts";
 import { type FaderRange } from "./fader-scale.ts";
 export interface HSliderOpts extends FaderRange {
     readonly ariaLabel: string;
@@ -8,7 +9,8 @@ export interface HSliderOpts extends FaderRange {
     onInput(v: number, changing: boolean): void;
 }
 export interface HSlider {
-    readonly el: HTMLElement; /** 外面来的值（没在拖的时候叫）。 */
+    readonly el: HTMLElement;
+    readonly keyboard: BlockKeys; /** 外面来的值（没在拖的时候叫）。 */
     set(v: number): void;
     dragging(): boolean;
 }

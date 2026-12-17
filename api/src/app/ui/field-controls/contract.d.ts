@@ -1,4 +1,5 @@
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
+import type { BlockKeys } from "../../../user-space/input-abstraction/index.ts";
 /** 点名用哪一块预制块，带它自己的参数（声明里的 control，或者容器换的那一块）。 */
 export interface ControlChoice {
     readonly name: string;
@@ -30,6 +31,9 @@ export interface MountedControl<D extends FieldDef = FieldDef> {
     readonly el: HTMLElement;
     /** 换声明、换值、换状态：不重建 el。手还按着、正在打字的时候来的值由这一块自己定什么时候照它画。 */
     update(def: D, value: OptionValue, state: ControlState): void;
+    /** 这一块要哪些键、收到一下做什么（没有 = 不要键）。不许自己在元素上听键盘、要焦点（打字的框除外）：键由宿主登记、输入闸定归谁——在浮窗里最后按下的是这一块才送来，
+     *  管到指针离开这扇窗；常驻的条上的不送。送过按下的一定再送一次抬起。里面的零件会换的写成 getter。 */
+    readonly keyboard?: BlockKeys | undefined;
     dispose(): void;
 }
 export interface FieldControl<K extends FieldDef["kind"] = FieldDef["kind"]> {

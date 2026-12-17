@@ -8,6 +8,7 @@
 //   ① 超然的面（face，kind = "face"：图库、对话框、闸门、忙碌、手册……）：开着时主视口和浮窗都不通电，文档的键也不听。
 //   ② 菜单（face，kind = "menu"）：输入捕获的一种，只拿走键盘。第 29 刀改成菜单和弹窗的深模块。
 //   ③ 浮窗（window）：指着它 = 键归它。窗由窗口系统（src/app/ui/float-host.ts）统一登记，加一扇窗不用想这件事。
+//   ④ 编辑器块（block；第 30 刀，2026-12-17）：浮窗里最后按下的那一块先拿它声明的键，管到指针离开这扇窗、按在块外面。预制块由它们的宿主统一登记（src/app/ui/keyed-block.ts），写块的人不用想。
 // 主视口不登记：没指着任何浮窗、或者没有指针 = 归它。别的输入捕获（手势、打字的框、填参数的弹窗）见 capture-slips.ts。
 // 全部是**声明式**的：闸手里没有「开了 / 关了」的账，每次现问 up()。漏一次释放 = 键盘永远死掉，声明式没有这种失败。
 // 无头：不认识 DOM、头显、键表。root、落点 where 都不透明，「在不在里面」归登记的人。
@@ -43,11 +44,27 @@ export interface WindowEntry {
   key?(e: KeyEvt, repeat: boolean): WindowKeyAnswer;
 }
 
+/** 一个编辑器块要的键。keys = KeyboardEvent.key 的写法；按着 Ctrl / Alt 的不算。送过 down 的一定再送一次 up。 */
+export interface BlockKeys {
+  readonly keys: readonly string[];
+  key(e: { readonly kind: "down" | "up"; readonly key: string; readonly shift: boolean }): void;
+}
+export interface BlockEntry {
+  /** 这一点落在块里吗（where 同 WindowEntry）。 */
+  contains(where: unknown): boolean;
+  /** 现在要哪些键；undefined = 不要（没有键的块、只读的时候）。每次现问。 */
+  keyboard(): BlockKeys | undefined;
+  /** 键先归它 / 不归它了。 */
+  light?(on: boolean): void;
+}
+
 export interface InputGate {
   /** 面、菜单进名册，返回退名册。 */
   face(f: FaceEntry): () => void;
   /** 浮窗进名册，返回退名册。 */
   window(w: WindowEntry): () => void;
+  /** 编辑器块进名册，返回退名册（按着的键补一次抬起）。 */
+  block(b: BlockEntry): () => void;
   /** 有超然的面开着：编辑器不通电。 */
   faceUp(): boolean;
   /** 有菜单开着：键盘归它。 */
@@ -62,10 +79,33 @@ export interface InputGate {
   point(where: unknown): void;
   /** 键盘归哪扇浮窗；null = 主视口（有超然的面开着时也是 null，那时谁都不通电）。 */
   keyboardWindow(): WindowEntry | null;
+  /** 按了一下（point 之后报）：键盘归着的那扇窗里，按中的块先拿键；按在块外面 = 谁都不先拿。交回按没按在一块上（不管在不在窗里、要不要键）。 */
+  press(where: unknown): boolean;
+  /** 一下按下给不给编辑器块：它声明了这个键 = 收下，交回 true。 */
+  blockKeyDown(e: KeyEvt): boolean;
+  /** 一下抬起：按下是块收的 = 送给收按下的那一块，交回 true。 */
+  blockKeyUp(code: string): boolean;
+  /** 窗口失焦，抬起收不到了：按着的都补上。 */
+  releaseBlockKeys(): void;
 }
 
 export function createInputGate(): InputGate {
-  const faces: FaceEntry[] = [], windows: WindowEntry[] = [];
+  const faces: FaceEntry[] = [], windows: WindowEntry[] = [], blocks: BlockEntry[] = [];
+  let armed: { readonly block: BlockEntry; readonly window: WindowEntry } | null = null;
+  /** 块收着、还没抬起的键：code → 收按下的那一份（块换了里面的零件，抬起照样回到原来那一份）。 */
+  const held = new Map<string, { readonly keys: BlockKeys; readonly key: string }>();
+  const release = (code: string): boolean => {
+    const h = held.get(code);
+    if (!h) return false;
+    held.delete(code); h.keys.key({ kind: "up", key: h.key, shift: false });
+    return true;
+  };
+  const releaseAll = (): void => { for (const code of [...held.keys()]) release(code); };
+  const arm = (next: typeof armed): void => {
+    if (next?.block === armed?.block && next?.window === armed?.window) return;
+    const was = armed; armed = next;
+    releaseAll(); was?.block.light?.(false); next?.block.light?.(true);
+  };
   let place: unknown = null, lit: WindowEntry | null = null;
   const upFaces = (): FaceEntry[] => faces.filter((f) => f.up());   // 名册按 rank 从高到低排好（face() 里插入），每次现问
   const isGuardedFace = (f: FaceEntry): boolean => f.kind === "face" && f.root !== undefined;
@@ -74,6 +114,7 @@ export function createInputGate(): InputGate {
   const pointed = (): WindowEntry | null => (place === null || faceUp() ? null : windows.find((w) => w.up() && w.contains(place)) ?? null);
   const relight = (): WindowEntry | null => {
     const w = pointed();
+    if (armed && armed.window !== w) arm(null);   // 指针离开了那扇窗、窗关了、面开了
     if (w !== lit) { const was = lit; lit = w; was?.light?.(false); w?.light?.(true); }
     return w;
   };
@@ -86,6 +127,10 @@ export function createInputGate(): InputGate {
     window(w) {
       windows.push(w);
       return () => { removeFrom(windows, w); relight(); };
+    },
+    block(b) {
+      blocks.push(b);
+      return () => { removeFrom(blocks, b); if (armed?.block === b) arm(null); };
     },
     faceUp,
     menuUp: () => faces.some((f) => f.kind === "menu" && f.up()),
@@ -109,6 +154,21 @@ export function createInputGate(): InputGate {
     },
     point(where) { place = where; relight(); },
     keyboardWindow: relight,
+    press(where) {
+      const w = relight(), b = blocks.find((x) => x.contains(where));
+      arm(b?.keyboard() && w?.contains(where) ? { block: b, window: w } : null);
+      return b !== undefined;
+    },
+    blockKeyDown(e) {
+      if (!relight() || !armed || e.ctrl || e.alt) return false;
+      const keys = armed.block.keyboard();
+      if (!keys?.keys.includes(e.key)) return false;
+      held.set(e.code, { keys, key: e.key });
+      keys.key({ kind: "down", key: e.key, shift: e.shift });
+      return true;
+    },
+    blockKeyUp: release,
+    releaseBlockKeys: releaseAll,
   };
 }
 

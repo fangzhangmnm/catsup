@@ -765,11 +765,10 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .left-dial-slot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .left-dial-label { color: var(--muted); line-height: 0; user-select: none; }
 /* 自己画的竖滑条（ui/vslider.ts）：一根细轨 + 墨色填充 + 圆钮；--p = 0..1（下 → 上） */
-.vslider { position: relative; width: 28px; height: 120px; touch-action: none; cursor: var(--cur-resize-ns, ns-resize); outline: none; --thumb: 20px; }
+.vslider { position: relative; width: 28px; height: 120px; touch-action: none; cursor: var(--cur-resize-ns, ns-resize); --thumb: 20px; }
 .vslider-track { position: absolute; left: 50%; top: calc(var(--thumb) / 2); bottom: calc(var(--thumb) / 2); width: 4px; transform: translateX(-50%); border-radius: 2px; background: var(--line); overflow: hidden; }
 .vslider-fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p) * 100%); background: var(--ink); }
 .vslider-thumb { position: absolute; left: 50%; width: var(--thumb); height: var(--thumb); transform: translateX(-50%); bottom: calc(var(--p) * (100% - var(--thumb))); border-radius: 50%; background: var(--panel); border: 2px solid var(--ink); box-sizing: border-box; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
-.vslider:focus-visible .vslider-thumb { box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 4px rgba(0,0,0,.25); }
 .vslider-bubble { position: absolute; left: calc(100% + 14px); bottom: calc(var(--p) * (100% - var(--thumb)) - 4px); white-space: nowrap; padding: 4px 8px; border-radius: 8px; background: var(--ink); color: var(--panel); font-size: var(--fs-body); font-variant-numeric: tabular-nums; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
 .vslider-bubble[hidden] { display: none; }
 #softRing { position: fixed; z-index: 5; pointer-events: none; overflow: visible; }
@@ -779,11 +778,10 @@ html.windows-hidden .float-win, html.windows-hidden .board, html.windows-hidden 
 .selgrow[hidden] { display: none; }
 .selgrow-btn { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 15px; line-height: 1; cursor: var(--cur-arrow, pointer); }
 /* 字段里的横滑条（ui/hslider.ts，2026-12-15）：--p = 钮的位置，--from / --len = 没有颜色的轨道填哪一段（都是 0..1） */
-.hslider { position: relative; flex: 1 1 auto; min-width: 72px; height: var(--row-h); touch-action: none; cursor: var(--cur-resize-ew, ew-resize); outline: none; --thumb: 16px; }
+.hslider { position: relative; flex: 1 1 auto; min-width: 72px; height: var(--row-h); touch-action: none; cursor: var(--cur-resize-ew, ew-resize); --thumb: 16px; }
 .hslider-track { position: absolute; top: 50%; left: calc(var(--thumb) / 2); right: calc(var(--thumb) / 2); height: 6px; transform: translateY(-50%); border-radius: 3px; background: var(--line); }
 .hslider-fill { position: absolute; top: 0; bottom: 0; left: calc(var(--from) * 100%); width: calc(var(--len) * 100%); border-radius: 3px; background: var(--ink); }
 .hslider-thumb { position: absolute; top: 50%; left: calc(var(--p) * (100% - var(--thumb))); width: var(--thumb); height: var(--thumb); transform: translateY(-50%); box-sizing: border-box; border-radius: 50%; background: var(--panel); border: 2px solid var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-.hslider:focus-visible .hslider-thumb { box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 3px rgba(0,0,0,.25); }
 .selgrow-track { position: relative; width: 90px; height: 22px; border-radius: 999px; background: var(--line); touch-action: none; cursor: var(--cur-resize-ew, ew-resize); }
 .selgrow-knob { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 999px; background: var(--accent, #2b6cb0); }
 .selgrow-label { min-width: 52px; text-align: center; }
@@ -986,6 +984,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 /* 预制块「分类列表」（field-controls/category-list.ts；UI 预制件工单第 7 刀）：一直铺着，定高九行半（露半行 = 看得出下面还有），换页、展开窗都不跳；矮屏跟着缩 */
 .category-list { height: min(calc(var(--row-h) * 9.5), 45vh); margin: 4px 0; border: 1px solid var(--edge); border-radius: var(--field-r); background: var(--panel, #fff); }
 .category-list > .wbe-tabs { margin: 0 0 4px; }   /* 页签的样子和弹层里的同一份（上面「页签」那一段），只是没有弹层的内边距要抵 */
+.has-keys .wbe-tree-select-at { background: var(--menu-hover); }   /* 上下键走到的那一行（分类行没有勾，靠它看得出） */
 .view-settings-pane { min-width: 240px; }
 .view-settings-pane .cu-select-field-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .is-off, .inspector-row:has(> .is-off) > .strip-label { opacity: .45; }

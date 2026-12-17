@@ -21,9 +21,8 @@ export const fader: FieldControl<"number"> = {
       const s = JSON.stringify([d.min, d.max, d.step, state.label]);
       if (!vs || s !== shape) {   // 范围、刻度变了 = 换一根
         shape = s; scale = faderScale(d); num = Number(value); vs?.el.remove();
-        vs = mountVSlider(wrap, { ariaLabel: state.label, value: () => num, toPos: (v) => scale.toPos(v), fromPos: (p) => scale.fromPos(p), step: (v, dir) => scale.step(v, dir), readout: said,
+        vs = mountVSlider(wrap, { ariaLabel: state.label, value: () => num, toPos: (v) => scale.toPos(v), fromPos: (p) => scale.fromPos(p), readout: said,
           onInput: (v) => { if (v === num) return; num = v; open = true; wrap.title = said(num); host.emit(v, true); }, onEnd: settle });
-        vs.el.addEventListener("keyup", settle);
         wrap.prepend(vs.el);
       } else if (!vs.dragging()) num = Number(value);
       wrap.title = said(num);

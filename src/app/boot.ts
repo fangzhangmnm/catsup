@@ -68,7 +68,6 @@ import { OrbitCamera } from "../view/camera.ts";
 import { Devices, OnScreenKeys, PointerIntegers, attachInput, hasTouchScreen, inputGate } from "../user-space/input-abstraction/index.ts";
 import { pressPulse, longPressRing } from "./ui/press-pulse.ts";
 import { openMenusPort } from "./ui/open-menus.ts";
-import { keepsFocus } from "./ui/self-keyed-blocks.ts";
 import { REFERENCE_WINDOW, resolveWindowKey } from "../controller/keymap.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench, type Json, type Workbench } from "../user-space/workbench/index.ts";
@@ -345,7 +344,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记；浮窗由窗口系统登记（ui/float-host.ts）。实例住输入模块（input-abstraction/input-gate.ts）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
-  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys, closeMenusOutside: (where) => { openMenusPort.closeOutside(where); }, keepsFocus });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys, closeMenusOutside: (where) => { openMenusPort.closeOutside(where); } });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
   // ☰ 下面屏幕上的 Shift 钮、「…」钮只在有触屏的设备上给（2026-12-11 晚，user：「这个和shift都是只有触屏的时候才会有的」）。

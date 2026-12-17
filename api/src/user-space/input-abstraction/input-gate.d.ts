@@ -27,11 +27,30 @@ export interface WindowEntry {
     /** 窗自己的键表。没写 = 没有自己的键。 */
     key?(e: KeyEvt, repeat: boolean): WindowKeyAnswer;
 }
+/** 一个编辑器块要的键。keys = KeyboardEvent.key 的写法；按着 Ctrl / Alt 的不算。送过 down 的一定再送一次 up。 */
+export interface BlockKeys {
+    readonly keys: readonly string[];
+    key(e: {
+        readonly kind: "down" | "up";
+        readonly key: string;
+        readonly shift: boolean;
+    }): void;
+}
+export interface BlockEntry {
+    /** 这一点落在块里吗（where 同 WindowEntry）。 */
+    contains(where: unknown): boolean;
+    /** 现在要哪些键；undefined = 不要（没有键的块、只读的时候）。每次现问。 */
+    keyboard(): BlockKeys | undefined;
+    /** 键先归它 / 不归它了。 */
+    light?(on: boolean): void;
+}
 export interface InputGate {
     /** 面、菜单进名册，返回退名册。 */
     face(f: FaceEntry): () => void;
     /** 浮窗进名册，返回退名册。 */
     window(w: WindowEntry): () => void;
+    /** 编辑器块进名册，返回退名册（按着的键补一次抬起）。 */
+    block(b: BlockEntry): () => void;
     /** 有超然的面开着：编辑器不通电。 */
     faceUp(): boolean;
     /** 有菜单开着：键盘归它。 */
@@ -46,6 +65,14 @@ export interface InputGate {
     point(where: unknown): void;
     /** 键盘归哪扇浮窗；null = 主视口（有超然的面开着时也是 null，那时谁都不通电）。 */
     keyboardWindow(): WindowEntry | null;
+    /** 按了一下（point 之后报）：键盘归着的那扇窗里，按中的块先拿键；按在块外面 = 谁都不先拿。交回按没按在一块上（不管在不在窗里、要不要键）。 */
+    press(where: unknown): boolean;
+    /** 一下按下给不给编辑器块：它声明了这个键 = 收下，交回 true。 */
+    blockKeyDown(e: KeyEvt): boolean;
+    /** 一下抬起：按下是块收的 = 送给收按下的那一块，交回 true。 */
+    blockKeyUp(code: string): boolean;
+    /** 窗口失焦，抬起收不到了：按着的都补上。 */
+    releaseBlockKeys(): void;
 }
 export declare function createInputGate(): InputGate;
 /** 整页唯一的那一个。 */

@@ -16,7 +16,7 @@ export const slider: FieldControl<"number"> = {
     box.append(face.el);
     const zero = zeroButton(box, commit);
     wrap.appendChild(box);
-    return { el: wrap, dispose() {}, update(d, value, state) {
+    return { el: wrap, get keyboard() { return hs?.keyboard; }, dispose() {}, update(d, value, state) {
       def = d; label.textContent = state.label;
       const colors = state.choice.colors, s = JSON.stringify([d.min, d.max, d.step, colors ?? null, state.label]);
       if (s !== shape || !hs) {   // 范围、刻度、轨道的颜色变了 = 换一根滑条

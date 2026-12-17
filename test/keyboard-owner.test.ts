@@ -193,6 +193,61 @@ describe("键盘照指针在哪算", () => {
   }));
 });
 
+// ---------- 编辑器块（第 30 刀） ----------
+describe("浮窗里最后按下的编辑器块先拿它声明的键", () => {
+  type Block = { el: Node_; got: string[]; lit: boolean; keys: string[] | null; off(): void };
+  const addBlock = (r: Rig, name: string, parent: Node_, keys: string[] | null): Block => {
+    const b: Block = { el: r.el(name, "DIV", parent), got: [], lit: false, keys, off: () => {} };
+    b.off = r.gate.block({ contains: (where) => Array.isArray(where) && where.includes(b.el), light: (on) => { b.lit = on; },
+      keyboard: () => (b.keys ? { keys: b.keys, key: (e) => { b.got.push(`${e.kind}:${e.shift ? "shift+" : ""}${e.key}`); } } : undefined) });
+    return b;
+  };
+  const took = (b: Block): string => { const s = b.got.join(","); b.got.length = 0; return s; };
+  it("没按过 = 归窗；按过 = 声明的归块、没声明的归窗；按另一块、按在块外面 = 换人、放手", () => withRig((r) => {
+    const w = addWindow(r, "视图设置", (k) => { r.got.push(`win:${k}`); return "taken"; }), a = addBlock(r, "曲线", w.el, ["ArrowLeft", "Delete"]), b = addBlock(r, "滑条", w.el, ["ArrowLeft"]);
+    r.hover(w.el); r.got.length = 0;
+    r.press("arrowleft"); r.release("arrowleft"); eq(took(a), ""); eq(only(r), "win:ArrowLeft");
+    r.down(a.el); r.got.length = 0; assert(a.lit);
+    assert(r.press("delete").stopped); r.release("delete"); eq(took(a), "down:Delete,up:Delete"); eq(only(r), "", "窗、主视口都没看到");
+    r.press("shift+arrowleft"); r.release("shift+arrowleft"); eq(took(a), "down:shift+ArrowLeft,up:ArrowLeft");
+    r.press("ctrl+arrowleft"); r.press("g"); eq(took(a), "", "按着 Ctrl 的、没声明的不归它"); eq(only(r), "win:ArrowLeft,win:g");
+    r.down(b.el); assert(!a.lit && b.lit); r.press("arrowleft"); eq(took(a), ""); eq(took(b), "down:ArrowLeft");
+    r.down(w.el); eq(took(b), "up:ArrowLeft", "按着的补一次抬起"); assert(!b.lit);
+  }));
+  it("指针离开这扇窗 = 放手，回来也不算，要再按一下；窗关了、面开了、块没了、只读了同样", () => withRig((r) => {
+    const w = addWindow(r, "物件设置"), a = addBlock(r, "滑条", w.el, ["ArrowLeft"]), st = { on: false };
+    r.gate.face({ kind: "face", label: "图库", rank: 30, up: () => st.on });
+    const arm = (): void => { r.hover(w.el); r.down(a.el); r.press("arrowleft"); eq(took(a), "down:ArrowLeft"); }, gone = (why: string): void => { r.press("arrowleft"); assert(!took(a).includes("down"), why); };
+    arm(); r.hover(r.canvas); eq(took(a), "up:ArrowLeft"); r.hover(w.el); gone("离开过");
+    arm(); w.open = false; gone("窗关了"); w.open = true;
+    arm(); st.on = true; gone("面开着"); st.on = false;
+    arm(); a.keys = null; gone("只读了"); a.keys = ["ArrowLeft"];
+    arm(); fire("blur", page.win, {}); eq(took(a), "up:ArrowLeft", "窗口失焦补抬起"); r.press("arrowleft"); eq(took(a), "down:ArrowLeft", "还是它的");
+    a.off(); eq(took(a), "up:ArrowLeft"); gone("退了名册");
+  }));
+  it("弹窗里的块、正按着方向键改的一格照样归块；手势、右键页开着、正在打字 = 不归块", () => withRig((r) => {
+    const w = addWindow(r, "弹窗"), a = addBlock(r, "滑条", w.el, ["ArrowLeft"]);
+    r.hover(w.el); r.down(a.el);
+    for (const k of ["dialog", "field"] as const) { r.captured = k; r.press("arrowleft"); eq(took(a), "down:ArrowLeft", k); }
+    r.captured = "dialog"; r.got.length = 0; r.press("confirm"); eq(only(r), "confirm", "回车照旧是弹窗的确定");
+    for (const k of ["gesture", "popup"] as const) { r.captured = k; r.press("arrowleft"); eq(took(a), "", k); }
+    r.captured = null; page.active = r.el("in", "INPUT", w.el); assert(!r.press("arrowleft").defaultPrevented); eq(took(a), "", "框里挪光标");
+  }));
+  it("手指按的、常驻的条上的块不拿键；按在一块上 = 别处打字的框放手，按在框自己里面不放", () => withRig((r) => {
+    const w = addWindow(r, "大纲"), a = addBlock(r, "滑条", w.el, ["ArrowLeft"]), bar = addBlock(r, "条上的", page.body, ["ArrowLeft"]);
+    r.down(a.el, "touch"); r.got.length = 0; r.press("arrowleft"); eq(took(a), ""); eq(only(r), "key:ArrowLeft");
+    r.hover(bar.el); r.down(bar.el); r.got.length = 0; r.press("arrowleft"); eq(took(bar), ""); eq(only(r), "key:ArrowLeft");
+    const box = r.el("in", "INPUT", a.el);
+    page.active = box; r.down(box); assert(page.active === box); r.down(bar.el, "touch"); assert(page.active === page.body);
+  }));
+  it("界面小部件不自己在元素上听键盘（打字的框、面板除外）；零件库的编辑器都写明键由宿主送", () => {
+    const own = new Set(["sheets.ts", "field-controls/number-face.ts", "field-controls/text.ts"]);
+    const files = fs.readdirSync("src/app/ui", { recursive: true }).map((f) => f.replace(/\\/g, "/")).filter((f) => f.endsWith(".ts"));
+    eq(files.filter((f) => !own.has(f) && /addEventListener\("key(down|up)"|\.tabIndex = 0/.test(fs.readFileSync(`src/app/ui/${f}`, "utf8"))).join(), "");
+    for (const f of files) { const s = fs.readFileSync(`src/app/ui/${f}`, "utf8"); eq((s.match(/= (?:mountSelectTree|mountCurveEditor|mountRampEditor|mount)\(\{/g) ?? []).length, (s.match(/keyboard: "host"/g) ?? []).length, f); }
+  });
+});
+
 // ---------- 文档的键、统一的键、条子 ----------
 describe("文档的键、条子", () => {
   const DOCS = Object.entries(DOCUMENT_KEY_CHORDS).flatMap(([n, cs]) => cs.map((c) => [n, c] as const));

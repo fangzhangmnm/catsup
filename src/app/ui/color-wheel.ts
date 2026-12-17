@@ -7,6 +7,7 @@
 //   ③ 颜色的值的写法 = "#rrggbb"（和工具选项里颜色那一种的值同一个写法）。
 // 吸管钮现在不画（没有递 onPickRequest）：吸管是绘制工单第 25 刀的快捷工具，到时候由叫的人递。
 import { createColorNames, mountColorWheel as mount, type ColorNames, type ColorWords, type ValueControl, type ValueControlOpts } from "@internal/workbench-elements";
+import { joinKeyedBlock } from "./keyed-block.ts";
 import WORDS from "./color-words/colors.json" with { type: "json" };
 
 let names: ColorNames | null = null;
@@ -24,9 +25,11 @@ export function colorNaming(): { readonly sets: { id: string; label: string }[];
 }
 /** 挂一个色轮（库的 value-control 那种写法；值 = "#rrggbb"），el 由叫的人放进页面。onPickRequest 给了 = 画吸管钮。 */
 export function mountColorWheel(d: ValueControlOpts<string> & { onPickRequest?(): void }): ValueControl<string> {
-  return mount({
-    value: d.value, emit: d.emit, ...(d.onPickRequest ? { onPickRequest: d.onPickRequest } : {}),
+  const w = mount({
+    value: d.value, emit: d.emit, keyboard: "host", ...(d.onPickRequest ? { onPickRequest: d.onPickRequest } : {}),
     text: { svPad: "饱和度和明度", hue: "色相", hex: "颜色：#rrggbb、色名，或者色温（5600k）", pick: "吸管" },
     names: colorNames(),
   });
+  const leave = joinKeyedBlock(w.el, () => w.keyboard);   // 不经预制块的宿主：自己登记
+  return { ...w, dispose() { leave(); w.dispose(); } };
 }

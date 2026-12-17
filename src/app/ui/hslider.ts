@@ -1,8 +1,10 @@
 // hslider.ts —— 横滑条（预制块「横滑条」field-controls/slider.ts 用）。created 2026-12-15 by Claude Opus 5.5
-// 和竖推子 vslider.ts 同一种做法（不用浏览器自带的 range，原因写在那个文件头）：按哪跳哪、拖着走、指针捕获；键盘 ← → / PageUp PageDown / Home End。
+// 和竖推子 vslider.ts 同一种做法（不用浏览器自带的 range，原因写在那个文件头）：按哪跳哪、拖着走、指针捕获；键盘 ← → ↑ ↓ / PageUp PageDown / Home End。
+// 键盘（输入模块施工单第 30 刀，2026-12-17 Claude Opus 5.5）：不在元素上听、不要焦点，要的键声明在 keyboard 里，由输入闸送（预制块的合同）。
 // 和它不一样的：横着、没有读数气泡（数值就在旁边）。
 // 交值（UI 预制件工单第 1 刀，2026-12-16 Claude Fable 5.2）：每动一下交一次、带「手还没松」；松手、松开方向键那一下再交一次「定了」。「一帧最多交一次」归预制块的宿主，这里不管。
 // 刻度 = fader-scale.ts（和推子组同一份）。轨道 = 一串颜色，或者从 0（范围里没有 0 = 最小值）填到现在的值。
+import type { BlockKeys } from "../../user-space/input-abstraction/index.ts";
 import { faderScale, type FaderRange } from "./fader-scale.ts";
 
 export interface HSliderOpts extends FaderRange {
@@ -13,12 +15,12 @@ export interface HSliderOpts extends FaderRange {
   /** 交值。changing = 手还没松（拖着、按着方向键）。 */
   onInput(v: number, changing: boolean): void;
 }
-export interface HSlider { readonly el: HTMLElement; /** 外面来的值（没在拖的时候叫）。 */ set(v: number): void; dragging(): boolean }
+export interface HSlider { readonly el: HTMLElement; readonly keyboard: BlockKeys; /** 外面来的值（没在拖的时候叫）。 */ set(v: number): void; dragging(): boolean }
 /** 拖着的滑条带这个类（样式用）。 */
 export const DRAGGING_CLASS = "is-dragging";
 
 export function createHSlider(o: HSliderOpts): HSlider {
-  const el = document.createElement("div"); el.className = "hslider"; el.tabIndex = 0;
+  const el = document.createElement("div"); el.className = "hslider";
   el.setAttribute("role", "slider"); el.setAttribute("aria-label", o.ariaLabel); el.setAttribute("aria-valuemin", String(o.min)); el.setAttribute("aria-valuemax", String(o.max));
   const track = document.createElement("div"), thumb = document.createElement("div"); track.className = "hslider-track"; thumb.className = "hslider-thumb";
   if (o.colors) track.style.background = `linear-gradient(90deg, ${o.colors.join(", ")})`;
@@ -39,22 +41,19 @@ export function createHSlider(o: HSliderOpts): HSlider {
     e.preventDefault(); e.stopPropagation();
     drag = e.pointerId; el.classList.add(DRAGGING_CLASS);
     try { el.setPointerCapture(e.pointerId); } catch { /* 指针已经没了：松手靠这根上的 pointerup */ }
-    el.focus({ preventScroll: true }); move(at(e.clientX));
+    move(at(e.clientX));
   });
   el.addEventListener("pointermove", (e) => { if (drag === e.pointerId) move(at(e.clientX)); });
   const end = (e: PointerEvent): void => { if (drag !== e.pointerId) return; drag = null; el.classList.remove(DRAGGING_CLASS); settle(); };
   for (const t of ["pointerup", "pointercancel", "lostpointercapture"] as const) el.addEventListener(t, end);
-  el.addEventListener("keydown", (e) => {
+  const keyboard: BlockKeys = { keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"], key(e) {
+    if (e.kind === "up") { if (drag === null) settle(); return; }
     const far = e.key === "PageUp" || e.key === "PageDown";
     const dir = e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "PageUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "PageDown" ? -1 : 0;
-    if (!dir && e.key !== "Home" && e.key !== "End") return;
-    e.preventDefault(); e.stopPropagation();
     let to = e.key === "Home" ? o.min : e.key === "End" ? o.max : v;
     if (dir) for (let i = 0; i < (far ? 10 : 1); i++) to = scale.step(to, dir as 1 | -1);
     move(to);
-  });
-  el.addEventListener("keyup", () => { if (drag === null) settle(); });
-  el.addEventListener("blur", () => { if (drag === null) settle(); });
+  } };
   render();
-  return { el, set(to) { if (to === v) return; v = to; render(); }, dragging: () => drag !== null };
+  return { el, keyboard, set(to) { if (to === v) return; v = to; render(); }, dragging: () => drag !== null };
 }

@@ -293,7 +293,7 @@ user 2026-11-29：「要理解元婴 派生数据 小库 系统 用户态 的关
        - **加一种盖满视野的面**：`inputGate.face({ kind: "face", … })`，并且写进 `test/keyboard-owner.test.ts` 的名单（不写 = 守卫红）。
        - **加一种输入捕获**（拿着输入到放手为止的东西）：`capture-slips.ts` 的 `CaptureKind` 加一个、写它要向文档递哪几张条子；交互内核的状态在 `captured()` 里答。
        - **加快捷键**：文档的、统一的（改名、搜索、删除、全选、拷贝、粘贴）在 `src/controller/key-names.ts` 起名字，键表里写名字，不写 `ctrl+z`；统一的键谁拿着键盘谁实现，没实现 = 不做事。
-       - 浏览器的焦点只留给打字的框（`input-devices/browser-focus.ts`），不拿 `document.activeElement` 判断键归谁。滑条、曲线这几种块还靠焦点收键 = 过渡（`src/app/ui/self-keyed-blocks.ts`，第 30 刀删）。
+       - 浏览器的焦点只留给打字的框（`input-devices/browser-focus.ts`），不拿 `document.activeElement` 判断键归谁。**一块预制块、零件库的零件要键 = 在合同的 `keyboard` 里声明（`{ keys, key }`），不在元素上听键盘、不要焦点**（第 30 刀，2026-12-17，Claude Opus 5.5）；宿主统一登记，浮窗里最后按下的那一块先拿，管到指针离开这扇窗。不经预制块宿主的块 = `src/app/ui/keyed-block.ts` 的 `joinKeyedBlock`。不声明回车、Esc（那是「确定」「取消」）。
 2. **系统层**——各家系统：编辑引擎（自由建模 `src/freeform/`；自由建模的吸附 `src/systems/snap/freeform.ts` 归它）、3d 的拾取基座（拾取 `src/systems/pick/`、光标 `src/systems/pointer-frame/`（英文 pointer；user 2026-11-30 定的名字，以前叫「指针这一帧的形状」）、吸附里两家共用的口 `src/systems/snap/` 的 cache / increments / intent、选 `src/systems/select/`；这一块没整理好，上岸表第 144 件）、显示 `src/workpiece-view/`（读数据基座又认识渲染引擎的只有它；user 2026-11-30「同意」）。硬表面的对齐 `src/systems/snap/align/` 归硬表面（新程序没接）。
    - 有的系统被别的系统当中间层用：3d 的拾取基座被自由建模的吸附、硬表面的对齐用（user 2026-11-30：「两个系统各自招安，然后共用的这一块叫做3d的拾取基座」「我说的系统之间是有些系统被其他系统当中间层用的，没关系」）。目录没搬。
    - **系统之间可以相互依赖**（user 2026-12-03，谈 selection-broadcasting 时：「selection broadcasting应该是系统层吧，系统之间是可以相互依赖的」）。【读法，Claude Fable 5.2 记】下面两条里的「互相不依赖」「互相不 import」是 11-28 说编辑引擎和读的系统（显示、吸附、拾取）时定的，那几家之间照旧；一家系统盖在别的系统上面、直接叫它们（selection-broadcasting 盖在部件引擎和自由建模上面；3d 的拾取基座被各家当中间层用）是许可的。依赖要不要有方向、守卫怎么改，做 selection-broadcasting 时报 user（上岸表第 159 件）。added by Claude Fable 5.2 2026-12-03

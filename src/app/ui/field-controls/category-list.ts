@@ -28,11 +28,11 @@ export const categoryList: FieldControl<"enum"> = {
   mount(host) {
     const el = document.createElement("div"); el.className = "strip-field strip-field-tall";
     let items: SelectItem[] = [], from: EnumOption["values"] | null = null, tree: SelectTree | null = null;
-    return { el, dispose: () => tree?.dispose(), update(d, value, { label }) {
+    return { el, get keyboard() { return tree?.keyboard; }, dispose: () => tree?.dispose(), update(d, value, { label }) {
       if (d.values !== from) { from = d.values; items = categoryTree(d.values); }
       if (tree) tree.update(String(value));
       else {
-        tree = mountSelectTree({ value: String(value), items: () => items, topTabs: { moreTitle: "别的几页" }, emit: (v, changing) => host.emit(v, changing) });
+        tree = mountSelectTree({ value: String(value), items: () => items, topTabs: { moreTitle: "别的几页" }, keyboard: "host", emit: (v, changing) => host.emit(v, changing) });
         tree.el.classList.add("category-list"); el.append(tree.el);
         requestAnimationFrame(() => el.querySelector(".wbe-tree-select-leaf.on")?.scrollIntoView({ block: "nearest" }));   // 放进页面之后：选着的那一行露出来
       }

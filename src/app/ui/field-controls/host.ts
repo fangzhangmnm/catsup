@@ -9,6 +9,7 @@
 //   ⑤ 交过「手还没松」的，一定再交一次「定了」（值和上一次一样也交；这一格半路被收掉也交）。交完等两帧照外面的值再画一次：
 //      拖到一半按了 Esc，外面的值已经回到拖之前，手上那一块还画着拖到的地方。
 // 2026-12-16 Claude Opus 5.5（第 2 刀）：「手还没松」经容器一路交到交互接口的 set。
+import { joinKeyedBlock } from "../keyed-block.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
 import type { ControlChoice, ControlOverride, FieldControl, MountedControl } from "./contract.ts";
 
@@ -35,8 +36,8 @@ export interface FieldHost {
   clear(): void;
 }
 
-interface Cell { readonly id: string; f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; offTitle?: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; /** 交过「手还没松」、还没交「定了」。 */ changing: boolean; readOnly: boolean; /** 还没说出去的 follow。 */ follow: { readonly path: readonly (string | number)[] | null } | null }
-const BLOCKED = ["click", "pointerdown", "mousedown", "keydown"] as const;
+interface Cell { /** 从编辑器块的名册里退出（../keyed-block.ts）。 */ leave?: () => void; readonly id: string; f: HostField; readonly control: FieldControl; choice: ControlChoice; readonly mounted: MountedControl; used: boolean; offTitle?: boolean; sent: OptionValue; frame: number; waiting: OptionValue | undefined; /** 交过「手还没松」、还没交「定了」。 */ changing: boolean; readOnly: boolean; /** 还没说出去的 follow。 */ follow: { readonly path: readonly (string | number)[] | null } | null }
+const BLOCKED = ["click", "pointerdown", "mousedown"] as const;
 
 export function createFieldHost(deps: FieldHostDeps): FieldHost {
   const cells = new Map<string, Cell>(), hollow = deps.hollow !== false;
@@ -76,12 +77,14 @@ export function createFieldHost(deps: FieldHostDeps): FieldHost {
           else if (!c.readOnly) deps.editPart(c.f, path, false);
         },
       }) };
-    // 只读：点、按键都到不了里面的控件（样子归样式表的 .read-only）
+    // 只读：点到不了里面的控件（样子归样式表的 .read-only），键也不要
     for (const t of BLOCKED) c.mounted.el.addEventListener(t, (e) => { if (c.readOnly) { e.stopPropagation(); e.preventDefault(); } }, true);
+    c.leave = joinKeyedBlock(c.mounted.el, () => (c.readOnly ? undefined : c.mounted.keyboard));
     cells.set(id, c);
     return c;
   };
   const drop = (id: string, c: Cell): void => {
+    c.leave?.();   // 按着的键先补抬起：这一块还活着，能交「定了」
     if (c.frame) cancelAnimationFrame(c.frame);
     c.mounted.dispose(); cells.delete(id);
     if (c.changing) { c.changing = false; deps.set(c.f, c.sent, false); }

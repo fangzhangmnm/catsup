@@ -23,7 +23,7 @@ export { isTextControl } from "../input-devices/text-control.ts";
 export { OnScreenKeys, type OnScreenModifier, type OnScreenTap, type HeldModifiers } from "../input-devices/on-screen-keys.ts";
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
-export { inputGate, createInputGate, type FaceEntry, type FaceKind, type InputGate, type Source, type WindowEntry, type WindowKeyAnswer } from "./input-gate.ts";
+export { inputGate, createInputGate, type BlockEntry, type BlockKeys, type FaceEntry, type FaceKind, type InputGate, type Source, type WindowEntry, type WindowKeyAnswer } from "./input-gate.ts";
 export { CAPTURE_SLIPS, heldBack, type CaptureKind } from "./capture-slips.ts";
 export type { DocumentKey, SharedKey } from "../../controller/key-names.ts";
 export { PHONEME_OF_KEY, confirmCancelOf, type ConfirmCancel, type ConfirmCancelInput } from "./confirm-cancel.ts";
@@ -202,8 +202,6 @@ export declare function attachInput(canvas: HTMLCanvasElement, win: Window, rece
     readonly onScreen?: OnScreenKeys;
     /** 超然的面开着时按了一下：开在面上面的菜单，按在它外面要关（平时这件事归交互内核，那时它不通电）。 */
     readonly closeMenusOutside?: (where: unknown) => void;
-    /** 按过之后浏览器的焦点可以留着的元素（过渡：自己在元素上听键盘的编辑器块，第 30 刀拿掉）。 */
-    readonly keepsFocus?: (el: Element) => boolean;
     /** 「在数长按」（笔重按之后停着；施工单第 24 刀）：画特效的那一方收，坐标 = client。 */
     readonly onLongPress?: (e: LongPressCount) => void;
 }): InputAttachment;

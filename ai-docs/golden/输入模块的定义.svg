@@ -439,7 +439,7 @@
 <text x="36.0" y="3197.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘归哪一块：12-17 重定过，见第八节。</text>
 <text x="36.0" y="3220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔的长按需要重按：轻贴着停多久都不算（留给瞄准），重按之后停住才算右键；音系里长按那一格拿掉（user 定，第 24 刀）。手指的长按处处算右键（AI 拟，照 iOS）。</text>
 <text x="24.0" y="3311.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">八、界面的分类和键盘归谁</text>
-<text x="242.0" y="3311.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">UX 范式 = 游戏：一个铺满屏幕的主视口，别的都是挂在里面的 HUD（user 12-17；讨论 = talks/20261217-focus-ownership-and-ui-taxonomy.md）。第 27、28 刀做了；没做 = 第 29、30 刀。</text>
+<text x="242.0" y="3311.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">UX 范式 = 游戏：一个铺满屏幕的主视口，别的都是挂在里面的 HUD（user 12-17；讨论 = talks/20261217-focus-ownership-and-ui-taxonomy.md）。第 27、28、30 刀做了；没做 = 第 29 刀。</text>
 <rect x="24" y="3323.0" width="1512" height="28.0" fill="#fff7e0" stroke="#b58900"/>
 <text x="32.0" y="3341.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">哪一类</text>
 <text x="366.7" y="3341.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">有哪些</text>
@@ -493,9 +493,9 @@
 <text x="36.0" y="3785.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">字，交给 ③④ 里拿着键盘的那一个。</text>
 <text x="36.0" y="3808.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘照指针在哪算（有悬停的）；浏览器的焦点架空，只留给打字的框。带位置的输入（按下、滚轮）交给位</text>
 <text x="36.0" y="3826.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">置下面的东西，不看键盘的焦点。</text>
-<text x="36.0" y="3849.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">现在：做了（第 27、28 刀）：输入闸答归谁，⓪① 在键盘路由，②③④ 在 input-abstraction/index.</text>
-<text x="36.0" y="3867.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">ts 一处，条子的表 = capture-slips.ts；漏登记一种面 = 守卫红。没做到：滑条、曲线这几种块还靠浏</text>
-<text x="36.0" y="3885.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">览器的焦点收键（第 30 刀）；菜单开着时没有动作的键吞掉，不是「关掉、照做」（第 29 刀）。</text>
+<text x="36.0" y="3849.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">现在：做了（第 27、28、30 刀）：输入闸答归谁（浮窗、编辑器块各一本名册），⓪① 在键盘路由，②③</text>
+<text x="36.0" y="3867.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">④ 在 input-abstraction/index.ts 一处，条子的表 = capture-slips.ts；漏登记一种面 = 守卫红。</text>
+<text x="36.0" y="3885.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">没做到：菜单开着时没有动作的键吞掉，不是「关掉、照做」（第 29 刀）。</text>
 <rect x="674.6" y="3595.0" width="468.6" height="307.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="686.6" y="3617.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">菜单和弹窗的深模块（第 29 刀）</text>
 <text x="686.6" y="3639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个模块管全部：现在开着哪几层、钉在哪（三维里一点、一颗钮、清单的一行</text>

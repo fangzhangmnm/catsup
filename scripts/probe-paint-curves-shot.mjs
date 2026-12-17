@@ -28,7 +28,7 @@ try {
   await drag(`${CE} .wbe-ce-key.selected`, -20, -50, "curves-3-dragging.png");
   const v0 = Number(await attr(`${CE} .wbe-ce-key.selected`, "data-v")); check(v0 > 0.7 && v0 < 0.8, `拖点：v = ${v0}`);
   await drag(`${CE} .wbe-ce-knob[data-side="out"]`, 0, 40); check((await attr(`${CE} .wbe-ce-key.selected`, "data-out-mode")) === "free", "拖把手 = 自由");
-  await page.focus(CE); for (let i = 0; i < 3; i++) { await page.keyboard.press("Shift+ArrowDown"); await wait(100); }
+  check((await count(`${DLG} .has-keys .wbe-curve-editor`)) === 1, "按过它 = 键先归它（第 30 刀）"); for (let i = 0; i < 3; i++) { await page.keyboard.press("Shift+ArrowDown"); await wait(100); }
   const v1 = Number(await attr(`${CE} .wbe-ce-key.selected`, "data-v")); check(Math.abs(v0 - v1 - 30 / 255) < 1e-3, `方向键连按三下都收到：${v0} → ${v1}`);
   await page.click(`${CE} [data-act="weighted"]`); await wait(); check((await count(`${CE} .wbe-ce-knob.weighted`)) === 2, "加权");
   await page.click(`${CE} .wbe-ce-mode`); await wait(); await shot("curves-4-modes.png"); await page.getByText("阶跃").last().click(); await wait();
