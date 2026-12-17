@@ -4,10 +4,12 @@
 import { mountColorWheel, mountRampEditor, mountCurveEditor, identityCurve, rampCssGradient, bakeRampLut, setStopColor, hexToRgba8, type ColorRamp } from "@internal/workbench-elements";
 import { swatchesOf, lab, labHex, type Swatch, type V3 } from "./palette.ts";
 import { flatTones } from "./flat.ts";
-import { bake, contactOf, groupTones, makeGroup, moveTogether, nearestTone, touched, LUT, MAX, RECOLOR_FS, type Group } from "./materials.ts";
+import { autoAt, balancer, balanceTouched, noBalance, oldWeights, weights, type Balance, type Cell } from "./balance.ts";
+import { enc, toLin } from "./gamut.ts";
+import { bake, cellsOf, contactOf, grader, groupTones, makeGroup, moveTogether, nearestTone, touched, LUT, MAX, RECOLOR_FS, type Group } from "./materials.ts";
 
-/** try = AI 试调的一版：把离 from 最近的色块换成 to；balance = 那一组的色彩平衡。 */
-interface Try { from: string; to: string; balance?: number[] }
+/** try = AI 试调的一版：把离 from 最近的色块换成 to。 */
+interface Try { from: string; to: string }
 declare const MODELS: { id: string; name: string; swatches: number; glb?: string; image?: string; try?: Try[] }[];
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("view"), gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true })!;
@@ -66,20 +68,29 @@ function upload(bmp: ImageBitmap, pos: number[], nrm: number[], uv: number[], id
 }
 
 // ---- 状态：改过的东西只记在每个色组的调法（Group.grade）里 ----
-interface Open { model: Model; swatches: Swatch[]; groups: Group[]; picked: number; stop: number; lut: WebGLTexture; baked: string[]; yaw: number; pitch: number; dist: number; pan: [number, number] }
+interface Open { model: Model; swatches: Swatch[]; groups: Group[]; picked: number; stop: number; cells: Cell[]; whole: Balance; keepInk: boolean; lut: WebGLTexture; baked: string[]; yaw: number; pitch: number; dist: number; pan: [number, number] }
 const opened = new Map<string, Open>(); let cur: Open, curId = "", lit = true, peek = false, together = true, joining = false, dirty = true, stale = true;
 const byShare = (o: Open, tones: number[]) => tones.reduce((a, i) => a + o.swatches[i]!.share, 0);
 function regroup(o: Open, sets: number[][]): void { const keep = new Map(o.groups.map((g) => [[...g.tones].sort().join(), g])); o.groups = sets.map((t) => keep.get([...t].sort().join()) ?? makeGroup(o.swatches, t)).sort((a, b) => byShare(o, b.tones) - byShare(o, a.tones)); o.baked = []; }
 function take(o: Open, k: number): void {
-  const { model: m } = o; o.swatches = m.flat ? m.flat.swatches : swatchesOf(m.rgba, k); o.groups = []; regroup(o, groupTones(o.swatches, m.flat ? m.flat.contact : contactOf(m.rgba, m.w, m.h, o.swatches))); const vivid = (g: Group) => Math.max(...g.tones.map((i) => Math.hypot(o.swatches[i]!.center[1], o.swatches[i]!.center[2]))) * g.tones.length; o.picked = o.groups.reduce((a, g, i) => (vivid(g) > vivid(o.groups[a]!) ? i : a), 0);
+  const { model: m } = o; o.swatches = m.flat ? m.flat.swatches : swatchesOf(m.rgba, k); o.cells = cellsOf(m.rgba, o.swatches, m.flat?.own ?? null); o.groups = []; regroup(o, groupTones(o.swatches, m.flat ? m.flat.contact : contactOf(m.rgba, m.w, m.h, o.swatches))); const vivid = (g: Group) => Math.max(...g.tones.map((i) => Math.hypot(o.swatches[i]!.center[1], o.swatches[i]!.center[2]))) * g.tones.length; o.picked = o.groups.reduce((a, g, i) => (vivid(g) > vivid(o.groups[a]!) ? i : a), 0);
 }
 async function open(id: string): Promise<void> {
-  if (!opened.has(id)) { const m = MODELS.find((x) => x.id === id)!, lut = gl.createTexture()!, o: Open = { model: await (m.image ? loadImage(m.image) : load(m.glb!)), swatches: [], groups: [], picked: 0, stop: 0, lut, baked: [], yaw: m.image ? 0 : 0.45, pitch: m.image ? 0 : 0.12, dist: 1, pan: [0, 0] };
+  if (!opened.has(id)) { const m = MODELS.find((x) => x.id === id)!, lut = gl.createTexture()!, o: Open = { model: await (m.image ? loadImage(m.image) : load(m.glb!)), swatches: [], groups: [], picked: 0, stop: 0, cells: [], whole: noBalance(), keepInk: true, lut, baked: [], yaw: m.image ? 0 : 0.45, pitch: m.image ? 0 : 0.12, dist: 1, pan: [0, 0] };
     gl.bindTexture(gl.TEXTURE_3D, lut); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, LUT, LUT, LUT * MAX); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
     take(o, m.swatches); opened.set(id, o); }
   cur = opened.get(id)!; curId = id; joining = false; panel();
 }
 const group = () => cur.groups[cur.picked]!;
+/** 只是对黑色的规矩（明度 < 0.2），不是真的认出了线：黑头发也算，彩色的描线不算。 */
+const isInk = (g: Group) => !!cur.model.flat && g.tones.every((i) => cur.swatches[i]!.center[0] < 0.2);
+type Spot = { n: number; lab: V3 };
+/** 这一组到色彩平衡之前是什么颜色。 */
+const before_ = (g: Group): Spot[] => { const f = touched(g) ? grader(g) : null; return cur.cells.filter((c) => g.tones.includes(c.tone)).map((c) => ({ n: c.n, lab: f ? f(...c.lab) : c.lab })); };
+const atOf = (b: Balance, spots: () => Spot[]): V3 => b.at ?? autoAt(spots());
+/** 整张画的色彩平衡之前：每一组都过完自己的。描线和白纸不参加自动摆把手。 */
+function beforeWhole(): Spot[] { return cur.groups.filter((g) => !isInk(g)).flatMap((g) => { const s = before_(g), f = balancer(g.grade.balance, atOf(g.grade.balance, () => s)); return s.map((c) => ({ n: c.n, lab: f(c.lab) })); }); }
+const notPaper = (s: Spot[]) => { const r = s.filter((c) => c.lab[0] < 0.995); return r.length ? r : s; };
 
 // ---- 画 ----
 const FOV = 30 * Math.PI / 180;
@@ -93,9 +104,10 @@ function camera(): { V: number[]; P: number[]; eye: number[]; right: number[]; u
 const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n);
 const LIGHT = ((az, el) => [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)])(-30 * Math.PI / 180, 55 * Math.PI / 180);
 function recolorPass(): void {
-  const { model: m, swatches: s, groups } = cur, of = s.map((_, i) => groups.findIndex((g) => g.tones.includes(i))), on = groups.map((g) => !peek && touched(g));
+  const { model: m, swatches: s, groups } = cur, of = s.map((_, i) => groups.findIndex((g) => g.tones.includes(i))), whole = balanceTouched(cur.whole), on = groups.map((g) => !peek && (touched(g) || whole && !(cur.keepInk && isInk(g))));
+  const wholeAt = whole ? atOf(cur.whole, () => notPaper(beforeWhole())) : null;
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_3D, cur.lut);
-  groups.forEach((g, i) => { if (!on[i]) return; const key = JSON.stringify(g.grade); if (cur.baked[i] === key) return; cur.baked[i] = key; gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, i * LUT, LUT, LUT, LUT, gl.RGBA, gl.UNSIGNED_BYTE, bake(g)); });
+  groups.forEach((g, i) => { if (!on[i]) return; const at = atOf(g.grade.balance, () => before_(g)), w = wholeAt && !(cur.keepInk && isInk(g)) ? wholeAt : null, key = JSON.stringify([g.grade, at, w && [cur.whole, w]]); if (cur.baked[i] === key) return; cur.baked[i] = key; gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, i * LUT, LUT, LUT, LUT, gl.RGBA, gl.UNSIGNED_BYTE, bake(g, [balancer(g.grade.balance, at), ...(w ? [balancer(cur.whole, w)] : [])])); });
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, m.own); gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo); gl.viewport(0, 0, m.w, m.h); gl.disable(gl.DEPTH_TEST); gl.useProgram(recolor); gl.bindVertexArray(emptyVao); gl.bindTexture(gl.TEXTURE_2D, m.src);
   gl.disable(gl.BLEND); gl.uniform1i(u(recolor, "uOwn"), 1); gl.uniform1i(u(recolor, "uLut"), 2); gl.uniform1i(u(recolor, "uFlat"), m.flat ? 1 : 0); gl.uniform1i(u(recolor, "uN"), s.length); gl.uniform1f(u(recolor, "uGroups"), MAX);
   gl.uniform3fv(u(recolor, "uFeat"), s.flatMap((x) => x.feat)); gl.uniform3fv(u(recolor, "uTone"), s.flatMap((x) => { const h = labHex(x.center); return [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255); })); gl.uniform1iv(u(recolor, "uGroup"), of); gl.uniform1iv(u(recolor, "uTouched"), of.map((g) => (on[g] ? 1 : 0)));
@@ -147,15 +159,38 @@ for (const el of ramp.el.querySelectorAll<HTMLElement>("*")) if (!el.children.le
 const curve = mountCurveEditor({ value: identityCurve(), lockEndpointsT: true, selectClass: "strip-select", ariaLabel: "明度曲线", fmt: (t, v) => `${Math.round(t * 100)} → ${Math.round(v * 100)}`,
   text: { tangent: "切线", modes: { clampedAuto: "自动（不过冲）", auto: "自动", free: "自由", flat: "水平", linear: "直线", constant: "阶跃" }, broken: "断开", weighted: "加权", reset: "复位", addKey: "加点", removeKey: "删点" }, emit: (c) => { group().grade.curve = c; changed(); } });
 $("curve").append(curve.el);
-["暗部", "中间", "亮部"].forEach((zone, z) => { const box = document.createElement("div"); box.className = "zone"; box.innerHTML = `<h4>${zone}</h4>`; [["青", "红"], ["品红", "绿"], ["黄", "蓝"]].forEach(([a, b], k) => { const row = document.createElement("label"); row.innerHTML = `<span>${a}</span><input type="range" min="-100" max="100" value="0"><span>${b}</span>`; const el = row.querySelector("input")!; el.dataset.i = String(z * 3 + k); el.oninput = () => { group().grade.balance[z * 3 + k] = +el.value; changed(); }; box.append(row); }); $("balance").append(box); });
-const sliders = [...$("balance").querySelectorAll("input")];
+// ---- 色彩平衡 ----
+let scope: "group" | "whole" = "group", zone = 0;
+const bal = () => (scope === "whole" ? cur.whole : group().grade.balance), spots = () => (scope === "whole" ? beforeWhole() : before_(group())), autoSpots = (s: Spot[]) => (scope === "whole" ? notPaper(s) : s);
+[["青", "红"], ["品红", "绿"], ["黄", "蓝"]].forEach(([a, b], k) => { const row = document.createElement("label"); row.innerHTML = `<span>${a}</span><input type="range" min="-100" max="100" value="0"><span>${b}</span>`; const el = row.querySelector("input")!; el.oninput = () => { bal().v[zone * 3 + k] = +el.value; changed(); }; $("axes").append(row); });
+const sliders = [...$("axes").querySelectorAll("input")], hist = $<HTMLCanvasElement>("hist"), PAD = 9;
+const css = (l: V3) => { const c = toLin(...l).map((x) => Math.round(enc(x) * 255)); return `rgb(${c.join()})`; };
+/** 直方图：横 = 明度，柱子 = 画里真有的颜色；三条线 = 每个明度各听多少；三个把手。 */
+function drawHist(): void {
+  if (!$<HTMLDetailsElement>("balance").open) return; const s = spots(), b = bal(), at = atOf(b, () => autoSpots(s)), r = devicePixelRatio, W = hist.clientWidth, H = hist.clientHeight, plot = H - 18, g = hist.getContext("2d")!, N = 80, X = (x: number) => PAD + x * (W - 2 * PAD);
+  hist.width = W * r; hist.height = H * r; g.scale(r, r); const f = balancer(b, at), bins = Array.from({ length: N }, () => [0, 0, 0, 0]); for (const c of s) { const q = bins[Math.min(N - 1, Math.max(0, Math.floor(c.lab[0] * N)))]!, l = f(c.lab); q[0]! += c.n; for (let k = 0; k < 3; k++) q[k + 1]! += l[k]! * c.n; }
+  const top = Math.max(1, ...bins.map((q) => q[0]!)); g.fillStyle = "#e9e6de"; g.fillRect(PAD, 0, W - 2 * PAD, plot);
+  bins.forEach((q, i) => { if (!q[0]) return; const h = Math.max(3, (q[0] / top) ** 0.4 * (plot - 4)); g.fillStyle = css([q[1]! / q[0], q[2]! / q[0], q[3]! / q[0]]); g.fillRect(X(i / N), plot - h, (W - 2 * PAD) / N + 0.5, h); });
+  const ink = ["#3b4a8f", "#6b6b6b", "#c9822b"]; for (let z = 0; z < 3; z++) { g.beginPath(); for (let i = 0; i <= 120; i++) { const x = i / 120, y = b.old ? oldWeights(enc(x ** 3))[z]! : weights(x, at)[z]!; g[i ? "lineTo" : "moveTo"](X(x), plot - 2 - y * (plot - 6)); } g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = ink[z]!; g.lineWidth = z === zone ? 2.2 : 1; g.stroke(); }
+  if (!b.old) at.forEach((x, z) => { g.beginPath(); g.moveTo(X(x), plot + 1); g.lineTo(X(x) - 7, plot + 12); g.lineTo(X(x) + 7, plot + 12); g.closePath(); g.fillStyle = ink[z]!; g.fill(); if (z === zone) { g.strokeStyle = "#2b6cb0"; g.lineWidth = 2; g.stroke(); } });
+  sliders.forEach((el, k) => { el.value = String(b.v[zone * 3 + k]); }); for (const [box, on] of [["scope", scope], ["zone", String(zone)], ["formula", b.old ? "old" : "new"]] as const) for (const x of $(box).querySelectorAll("button")) x.classList.toggle("on", x.dataset.id === on);
+  $<HTMLButtonElement>("auto").disabled = !b.at || b.old; $("ink-row").hidden = scope !== "whole" || !cur.model.flat; $<HTMLInputElement>("keep-ink").checked = cur.keepInk;
+}
+let held = -1; const histX = (e: PointerEvent) => { const q = hist.getBoundingClientRect(); return (e.clientX - q.left - PAD) / (q.width - 2 * PAD); };
+hist.addEventListener("pointerdown", (e) => { if (bal().old) return; const at = atOf(bal(), () => autoSpots(spots())), x = histX(e); held = at.reduce((a, v, i) => (Math.abs(v - x) < Math.abs(at[a]! - x) ? i : a), 0); zone = held; hist.setPointerCapture(e.pointerId); drawHist(); });
+hist.addEventListener("pointermove", (e) => { if (held < 0) return; const at = [...atOf(bal(), () => autoSpots(spots()))] as V3, gap = 0.02; at[held] = Math.min(held < 2 ? at[held + 1]! - gap : 1, Math.max(held > 0 ? at[held - 1]! + gap : 0, histX(e))); bal().at = at; changed(); });
+for (const t of ["pointerup", "pointercancel"]) hist.addEventListener(t, () => { held = -1; });
+for (const b of $("scope").querySelectorAll("button")) b.onclick = () => { scope = b.dataset.id as typeof scope; paint(); };
+for (const b of $("zone").querySelectorAll("button")) b.onclick = () => { zone = +b.dataset.id!; paint(); };
+for (const b of $("formula").querySelectorAll("button")) b.onclick = () => { bal().old = b.dataset.id === "old"; changed(); };
+$("auto").onclick = () => { bal().at = null; changed(); }; $("zero").onclick = () => { bal().v.fill(0); changed(); }; $("keep-ink").onchange = () => { cur.keepInk = $<HTMLInputElement>("keep-ink").checked; changed(); }; $("balance").addEventListener("toggle", () => paint());
 
 function pickGroup(i: number, stop = group().grade.ramp.stops.length - 1): void {
   if (joining && i !== cur.picked) { const a = cur.groups[cur.picked]!, b = cur.groups[i]!, all = [...a.tones, ...b.tones]; regroup(cur, [...cur.groups.filter((g) => g !== a && g !== b).map((g) => g.tones), all]); joining = false; cur.picked = cur.groups.findIndex((g) => g.tones.includes(all[0]!)); panel(); return; }
   joining = false; cur.picked = i; cur.stop = Math.max(0, Math.min(group().grade.ramp.stops.length - 1, stop)); sync(); paint();
 }
 /** 编辑器照现在这一组画。 */
-function sync(): void { const g = group(); ramp.update(g.grade.ramp); ramp.select(cur.stop); wheel.update(hexOf(g.grade.ramp.stops[cur.stop]!.rgba)); curve.update(g.grade.curve); sliders.forEach((el, i) => { el.value = String(g.grade.balance[i]); el.disabled = g.tones.length < 2 && (i < 3 || i > 5); }); }
+function sync(): void { const g = group(); ramp.update(g.grade.ramp); ramp.select(cur.stop); wheel.update(hexOf(g.grade.ramp.stops[cur.stop]!.rgba)); curve.update(g.grade.curve); }
 function panel(): void {
   for (const [box, on] of [["models", curId], ["shading", lit ? "lit" : "flat"], ["link", together ? "all" : "one"]] as const) for (const b of $(box).querySelectorAll("button")) b.classList.toggle("on", b.dataset.id === on);
   const flat = !!cur.model.flat; $("shading").hidden = flat; $("tones").hidden = flat; $("try").hidden = !MODELS.find((m) => m.id === curId)!.try; $("count").textContent = String(cur.swatches.length);
@@ -165,7 +200,7 @@ function panel(): void {
 const strip = (r: ColorRamp) => { const n = r.stops.length; return n === 1 ? hexOf(r.stops[0]!.rgba) : `linear-gradient(to right, ${r.stops.map((s, i) => `${hexOf(s.rgba)} ${i / n * 100}% ${(i + 1) / n * 100}%`).join()})`; };
 function paint(): void {
   [...$("groups").children].forEach((el, i) => { const g = cur.groups[i]!; (el.children[0] as HTMLElement).style.background = strip(g.source); (el.children[1] as HTMLElement).style.background = strip(g.grade.ramp); el.classList.toggle("on", i === cur.picked); });
-  const g = group(); $("was").style.background = rampCssGradient(bakeRampLut(g.source)); $("join").textContent = joining ? "点要并进来的那一组" : "并入另一组…"; $("join").classList.toggle("on", joining); $<HTMLButtonElement>("split").disabled = g.tones.length < 2; $<HTMLButtonElement>("reset-one").disabled = !touched(g); $<HTMLButtonElement>("reset-all").disabled = !cur.groups.some(touched);
+  const g = group(); $("was").style.background = rampCssGradient(bakeRampLut(g.source)); $("join").textContent = joining ? "点要并进来的那一组" : "并入另一组…"; $("join").classList.toggle("on", joining); $<HTMLButtonElement>("split").disabled = g.tones.length < 2; $<HTMLButtonElement>("reset-one").disabled = !touched(g); $<HTMLButtonElement>("reset-all").disabled = !cur.groups.some(touched) && !balanceTouched(cur.whole); drawHist();
 }
 for (const m of MODELS) { const b = document.createElement("button"); b.textContent = m.name; b.dataset.id = m.id; b.onclick = () => void open(m.id); $("models").append(b); }
 for (const b of $("shading").querySelectorAll("button")) b.onclick = () => { lit = b.dataset.id === "lit"; dirty = true; panel(); };
@@ -175,13 +210,13 @@ $("join").onclick = () => { joining = !joining; paint(); };
 $("split").onclick = () => { const g = group(); regroup(cur, [...cur.groups.filter((x) => x !== g).map((x) => x.tones), ...g.tones.map((t) => [t])]); panel(); };
 const reset = (g: Group) => { g.grade = makeGroup(cur.swatches, g.tones).grade; };
 $("reset-one").onclick = () => { reset(group()); cur.stop = 0; sync(); changed(); };
-$("reset-all").onclick = () => { cur.groups.forEach(reset); cur.stop = 0; sync(); changed(); };
-function tryIt(list: Try[]): void { cur.groups.forEach(reset); for (const t of list) { const i = nearestTone(cur.swatches, lab(...([1, 3, 5].map((k) => parseInt(t.from.slice(k, k + 2), 16)) as V3)), 1), g = cur.groups.find((x) => x.tones.includes(i))!; setStopColor(g.grade.ramp, g.tones.indexOf(i), hexToRgba8(t.to)!); if (t.balance) g.grade.balance = [...t.balance]; } cur.stop = 0; sync(); changed(); }
+$("reset-all").onclick = () => { cur.groups.forEach(reset); cur.whole = noBalance(); cur.stop = 0; sync(); changed(); };
+function tryIt(list: Try[]): void { cur.groups.forEach(reset); cur.whole = noBalance(); for (const t of list) { const i = nearestTone(cur.swatches, lab(...([1, 3, 5].map((k) => parseInt(t.from.slice(k, k + 2), 16)) as V3)), 1), g = cur.groups.find((x) => x.tones.includes(i))!; setStopColor(g.grade.ramp, g.tones.indexOf(i), hexToRgba8(t.to)!); } cur.stop = 0; sync(); changed(); }
 $("try").onclick = () => tryIt(MODELS.find((m) => m.id === curId)!.try!);
 const hold = (on: boolean) => () => { peek = on; stale = true; }; $("peek").addEventListener("pointerdown", (e) => { $("peek").setPointerCapture(e.pointerId); hold(true)(); }); for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) $("peek").addEventListener(t, hold(false));
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /** 测试用（run.mjs）。 */
-(window as any).__probe = { state: () => ({ id: curId, tones: cur.swatches.map((s) => labHex(s.center)), groups: cur.groups.map((g) => ({ source: g.source.stops.map((s) => hexOf(s.rgba)), now: g.grade.ramp.stops.map((s) => hexOf(s.rgba)) })), picked: cur.picked }), tryIt,
+(window as any).__probe = { state: () => ({ id: curId, tones: cur.swatches.map((s) => labHex(s.center)), groups: cur.groups.map((g) => ({ source: g.source.stops.map((s) => hexOf(s.rgba)), now: g.grade.ramp.stops.map((s) => hexOf(s.rgba)) })), picked: cur.picked, at: atOf(bal(), () => autoSpots(spots())) }), tryIt,
   texture() { recolorPass(); const { w, h, rgba, fbo } = cur.model, o = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, o); stale = true; let worst = 0; for (let i = 0; i < o.length; i += 4) if (rgba[i + 3]) for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(o[i + c]! - rgba[i + c]!)); let b = ""; for (let i = 0; i < o.length; i += 32768) b += String.fromCharCode(...o.subarray(i, i + 32768)); return { w, h, worst, rgba: btoa(b) }; } };
 void open(MODELS[0]!.id).then(() => frame(), (e) => { document.body.append(Object.assign(document.createElement("pre"), { textContent: "打不开：" + e })); });
