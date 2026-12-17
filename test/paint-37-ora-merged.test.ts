@@ -1,7 +1,7 @@
 // test/paint-37-ora-merged.test.ts —— 绘制工单第 37 刀的验收：存进 ORA 的合成图（mergedimage.png）是真的字节，不是全透明的占位。
 // created 2026-12-14 by Claude Opus 5.5。开发时用的测试（Node，画画内核自带的软件的显卡接口）；对照是算出来的：
 //   · 画一笔、存包，解开那张图的 ORA：mergedimage.png = 存之前 picture() 的字节（逐字节），不是全 0；缩略图也不是全透明。
-//   · 抄一份（clone）再存：抄的那一刻的合成图跟着走（折回、抄一份走的是同一个 _foldMerged）。
+//   · 抄一份（clone）再存：抄的那一刻的合成图跟着走（折回、抄一份走的都是装配根的 frozen()）。
 //   没测的：折回那一处（文档的历史里有这张画的步时折不回去，Node 里不好造）；浏览器里显卡丢了时的占位（第 38 刀）。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";

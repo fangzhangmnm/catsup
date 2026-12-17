@@ -4,7 +4,13 @@
 //   ③ 伸出画布的范围裁掉；整个在外面 = 什么都不做
 //   ④ 显卡接口写成函数：第一次要用时才问，没有 = 合成交 null、落层交 ok: false，之后有了照常
 //   ⑤ 一份画在显卡上只有一套图块；放掉 = 还清；画面丢了又恢复 = 从内存重建
+//   第 24 刀（2026-12-17）：⑥ 拷出冻结的一份、编成 .ora（画放掉了也行）= encodeOra，逐字节；open 只收 .ora
+//   ⑦ 新建放在最上面；拆图层一块一块交像素 = 整块交
+//   ⑧ 图块池的接线口：压了之后像素逐字节不变
+import "./kernel-shim.mjs";
+import { installDomParserShim } from "./xml-shim.mjs";
 import { describe, it, assert, eq } from "./runner.mjs";
+installDomParserShim();
 
 const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts");
 const { SoftGl2Port } = await import("../src/backend/soft-gl2-port.ts");
@@ -107,5 +113,51 @@ describe("装配根的宿主面：合成一帧、落一张图", () => {
     assert(same(read(port, be.compositeFrame()), was), "重建");
     be.dispose();
     eq(port.arenaStats.count, 0, "放掉之后");
+  });
+});
+
+const rejects = async (p) => { try { await p; return ""; } catch (e) { return String(e.message); } };
+describe("装配根的宿主面：拷出来、存和开、放在最上面、一块一块拆、图块池", () => {
+  it("冻结的一份编出来 = encodeOra，逐字节；之后改画、放掉画都不影响它；fromData、open 都建得回来", async () => {
+    const self = {}, { be } = mk({ color: "#336699", visible: true }, { appVersion: "t", compositorBytes: (n, w, h, b) => self.be.compositeToBytes(n, w, h, b) }); self.be = be;
+    const frozen = be.frozen(), ora = await be.encodeOra(), opts = { wroteWith: "t" };
+    assert(frozen.merged && frozen.merged.w === W, "有合成图");
+    be.layerClear(leafIds(be)[0]); be.dispose();
+    assert(same(await WeebPaintBackend.encodeFrozen(frozen, opts), ora), "画放掉之后编");
+    const none = { compositorBytes: () => null }, back = WeebPaintBackend.fromData(frozen.data, none), opened = (await WeebPaintBackend.open(ora, none, { only: "ora" })).backend;
+    for (const x of [back, opened]) { assert(same(await WeebPaintBackend.encodeFrozen({ data: x.frozen().data, merged: frozen.merged }, opts), ora)); x.dispose(); }
+  });
+  it("没有合成面：merged 是 null，不明写占位 = 抛；only ora 不收一张 png", async () => {
+    const be = WeebPaintBackend.fromData(data(), { compositorBytes: () => null }), f = be.frozen(); be.dispose();
+    eq(f.merged, null);
+    assert((await rejects(WeebPaintBackend.encodeFrozen(f, { wroteWith: "t" }))).includes("whenNoMergedImage"));
+    assert((await WeebPaintBackend.encodeFrozen(f, { wroteWith: "t", whenNoMergedImage: "write-transparent-placeholder" })).length > 0);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert((await rejects(WeebPaintBackend.open(png, {}, { only: "ora" }))).includes("not an .ora"));
+  });
+  it("放在最上面：不看现在的那个在哪；一步；到了上限 = maxLayers", () => {
+    const be = WeebPaintBackend.fromData(data(), { maxLayers: 4 }), [a] = leafIds(be), tree0 = JSON.stringify(be.layerTree());
+    be.layerSetActive(a);
+    const r = be.layerAdd("顶", "top"); assert(r.ok);
+    eq(be.layerTree().at(-1).id, r.id); eq(be.layerAdd("再来", "top").msg, "maxLayers");
+    be.undo(); eq(JSON.stringify(be.layerTree()), tree0); be.dispose();
+  });
+  it("拆图层一块一块交像素 = 整块交；一步，撤销还原", () => {
+    const rect = { x: 0, y: 0, w: W, h: H }, px = solid(W, H, [0, 0, 0, 0]);
+    for (let y = 100; y < 140; y++) for (let x = 200; x < 290; x++) px.set([x & 255, y, 7, 200], 4 * (y * W + x));
+    const cut = (x, y, w, h) => { const d = new Uint8ClampedArray(4 * w * h); for (let j = 0; j < h; j++) d.set(px.subarray(4 * ((y + j) * W + x), 4 * ((y + j) * W + x + w)), 4 * w * j); return { x, y, w, h, data: d }; };
+    const one = WeebPaintBackend.fromData(data()), two = WeebPaintBackend.fromData(data()), id = leafIds(one)[0], before = layer(two, leafIds(two)[0]);
+    const r1 = one.layerExplode(id, [{ name: "p", data: px }, { name: "q", data: solid(W, H, [0, 0, 0, 0]) }], rect);
+    const r2 = two.layerExplode(leafIds(two)[0], [{ name: "p", tiles: [cut(0, 0, 250, 256), cut(250, 90, 50, 60)] }, { name: "q", tiles: [] }], { x: 0, y: 0, w: 0, h: 0 });
+    assert(r1.ok && r2.ok);
+    for (const k of [0, 1]) assert(same(layer(one, r1.ids[k]), layer(two, r2.ids[k])), `第 ${k} 份`);
+    two.undo(); assert(same(layer(two, leafIds(two)[0]), before), "撤销"); one.dispose(); two.dispose();
+  });
+  it("图块池的接线口：压一遍，像素逐字节不变，占的字节从没压的挪到压着的", async () => {
+    const { openHostTilePool } = await import("../src/backend/plugins/host-tile-pool.ts");
+    const pool = openHostTilePool({ rawQuotaBytes: 128 * 1024 * 1024, onLeak: () => {} }), be = WeebPaintBackend.fromData(data()), was = layer(be, leafIds(be)[0]);
+    const s0 = pool.stats(); while (pool.compactOldest(50) === "more");
+    const s1 = pool.stats(); assert(s1.compressed > s0.compressed && s1.raw < s0.raw);
+    assert(same(layer(be, leafIds(be)[0]), was)); be.dispose();
   });
 });

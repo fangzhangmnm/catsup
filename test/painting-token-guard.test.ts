@@ -17,9 +17,9 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
     eq(all(/_kernel!?\.begin\(/g).length, 1, "kernel.begin(");
     eq(all(/(?<!private )\b_openToken\(/g).length, 1, "_openToken( 的调用");
   });
-  it("画画的真相、视图、历史、图层操作不自己建：都从装配根拿，装配根只在一处建（第 19 刀，2026-12-17）", () => {
+  it("画画的真相、视图、历史、图层操作不自己建：都从装配根拿，装配根只在两处建（第 19 刀，2026-12-17；从字节开 = 第 24 刀）", () => {
     eq(all(/\bnew (?:PaintingWorkpiece|PaintingView|History|LayersFace)\b/g).join("\n"), "");
-    eq(all(/\bWeebPaintBackend\.\w+\(/g).join("\n"), "painting.ts: WeebPaintBackend.fromData(");
+    eq(all(/\bWeebPaintBackend\.(?!encodeFrozen\b)\w+\(/g).join("\n"), "painting.ts: WeebPaintBackend.open(\npainting.ts: WeebPaintBackend.fromData(");   // 从字节开一处、照数据建一处
   });
   it("画的底座不建画画的画板、不装档口：合成、落层叫装配根的方法，一张画在显卡上只有一套图块（第 21 刀，2026-12-17）", () => {
     eq(all(/\b(?:GLBoard|GlRoom|RenderTree|RasterService|StrokeSession)\b/g).join("\n"), "");
@@ -29,12 +29,14 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
     const left = new Map<string, number>();
     for (const x of all(WRITES)) left.set(x, (left.get(x) ?? 0) + 1);
     eq([...left].map(([k, n]) => `${k} ${n}`).sort().join("\n"), [
-      "painting.ts: addLayerTop( 2",       // 新图层放在最上面：装配根没有这个口（layer_add 不给 above；从另一份画搬 texel 时新建）
-      "painting.ts: setActive( 1",         // 从另一份画搬 texel 时新建图层（和搬同一个令牌；第 24 刀）
+      "painting.ts: addLayerTop( 1",       // 从另一份画搬 texel 时新建图层（和搬同一个令牌；第 16 刀连同搬 texel 一起换掉）
+      "painting.ts: setActive( 1",         // 同上
       "painting.ts: setLayerProp( 5",      // 同上
-      "painting.ts: warpByTable( 2",       // 照表搬 texel（第 24 刀）
-      "painting.ts: applyRegionDiff( 2",   // 按颜色拆时的像素（第 24 刀）；还有一处是类型
+      "painting.ts: warpByTable( 2",       // 照表搬 texel（第 16 刀）
     ].sort().join("\n"));
+  });
+  it("存和开叫装配根的 open、frozen、encodeFrozen：画的底座不碰 ORA 的编解码、不自己从真相拷数据（第 24 刀，2026-12-17）", () => {
+    eq(all(/\b(?:encodeDocToOra|decodeOraToPainting|paintingDataToEncodeDoc|exportData)\b/g).join("\n"), "");
   });
   it("不直接碰 HostedSteps 的账（封、翻、丢都经内核的子步）", () => {
     eq(all(/\bnew HostedSteps\b|\.steps\.(?:flip|drop|push|joinTail|directionOf)\(/g).join("\n"), "");

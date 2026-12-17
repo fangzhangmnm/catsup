@@ -7,9 +7,10 @@
 //   · 一张画只拿画画的一个装配根 WeebPaintBackend（绘制返工工单第 19 刀，2026-12-17，Claude Opus 5.5；user 12-17：「画的底座一张画只拿一个装配根 必须」）：_build 里照画的数据建一个、_teardown 里放掉。
 //       真相（PaintingWorkpiece，树模式）和 PaintingView 都从它那里读，这个文件不自己建。图层数的上限、画布一边的上限建的时候递给它。
 //       图层和背景的改法叫装配根的方法（第 18 刀，2026-12-17，Claude Opus 5.5；转手的口 = _ask）：能不能做、做完什么样都是画画的规矩，这里只查参数、转手。
-//       画布换大小、调色同样叫它（第 20 刀，2026-12-17，Claude Opus 5.5）。还直接写真相的（只许减；守卫 test/painting-token-guard.test.ts 里有名单）：搬 texel、按颜色拆时的像素、「放在最上面」的新图层。
+//       画布换大小、调色同样叫它（第 20 刀，2026-12-17，Claude Opus 5.5）。还直接写真相的（只许减；守卫 test/painting-token-guard.test.ts 里有名单）：只剩搬 texel（连同从另一份画搬时新建的图层），第 16 刀换掉。
+//       存和开同样叫它（第 24 刀，2026-12-17，Claude Opus 5.5）：从字节开 = open（只收 ORA；ORA 的主版本比这一版的画画新 = 它拒开），拷出一份 = frozen()，编成 ORA = encodeFrozen()；这个文件不碰编解码。
 //       合成、落层同样叫它（第 21 刀，2026-12-17，Claude Opus 5.5）：一张画在显卡上只有一套图块，住装配根里；这个文件不建画板、不装档口。显卡接口写成函数递给它，第一次要用时才问。
-//       另拿画画的几样零件（ORA、搬 texel、图块的压缩……）：后面几刀改成叫装配根的方法（工单 34.3）。新的能力先看装配根上有没有，不在这里再接零件。
+//       另拿画画的几样零件（搬 texel、子步、图块池的接线口、算法和常数；工单三十五节）。新的能力先看装配根上有没有，不在这里再接零件。
 //   · 步的去处 = 内核的 HostedSubsteps（绘制返工工单第 8 刀，2026-12-16，Claude Opus 5.5）；步的账是装配根建的那一份，HostedSubsteps 认它。元婴那份合同里和撤销有关的八个口
 //       （立记号、回到记号、落定、对调、多大、不要了、变了什么）由它答，这个文件只转手。一步里封过哪几步、记号立在哪、两个位置之间走过什么，这里都不记。
 //       元婴说的记号 = 它说的子步。落定时一步里的小份并成一份：同一个图块只留最早的那一块。内核自己的 History 不用。
@@ -89,8 +90,8 @@
 //   · 和渲染引擎共用一块显卡画面（绘制工单第 14 刀，2026-12-10，Claude Fable 5.2）：递进来的显卡接口带着 textureOf = 它建在别人的显卡画面上。
 //       pictureOnGraphics() 交合成好的那张图在那块画面上的贴图：只合成，不读回，手上不留字节。没带 textureOf（Node 里软件的那一个）= null，照旧用 picture()。
 //       合成和读回分开记：合成好的那一份的号（serial）两个口共用；字节那一份只在有人叫 picture() 时才重读。
-//   · 存成 ORA 时 mergedimage.png（和从它缩的缩略图）= 编的那一刻 picture() 的字节（绘制工单第 37 刀，2026-12-14，Claude Opus 5.5）：摊开着存、折回、抄一份三处
-//       都在内核还在手上时抄一份（_mergedNow），和拷出的数据一起拿着。不 defringe（内核的编码器写之前自己填）；没有显卡接口 = 明写占位那一项、说一句（第 58 刀）。
+//   · 存成 ORA 时 mergedimage.png（和从它缩的缩略图）= 编的那一刻合成好的整张，和没有盖着伪图层时的 picture() 逐字节一样（绘制工单第 37 刀，2026-12-14，Claude Opus 5.5）：摊开着存、折回、抄一份三处
+//       都叫装配根的 frozen()：图层的数据和合成图是同一刻的，一起拿着（_frozen）。不 defringe（内核的编码器写之前自己填）；没有显卡接口 = 明写占位那一项、说一句（第 58 刀）。
 //       显卡画面丢了又恢复：内核的显卡接口广播（onInvalidated），这里把合成好的那一份记成整张要重合成；内核自己从内存里的图块重建。
 //   · 图层栈里可以有这一版的画画内核读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2；内核 v0.15.0 的 ORA 4）：别的程序、更新的版本写的图层和元素。
 //       「哪些节点是图层」只问内核的 PaintingView（_viewNow / _readable）：layers()、合成、落层都只走读得了的；这个文件不自己走内核的图层树。
@@ -110,9 +111,6 @@ import type { PaintingWorkpiece, PaintingData } from "../paint/kernel/src/backen
 import { HostedSubsteps, type SubstepChanges } from "../paint/kernel/src/backend/plugins/hosted-substeps.ts";
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
-import { encodeDocToOra, paintingDataToEncodeDoc, decodeOraToPainting } from "../paint/kernel/src/backend/ora.ts";
-/** 交给 ORA 编码器的合成好的字节（编码器的 mergedBytes 那一格的样子）。 */
-type OraMerged = { readonly data: Uint8ClampedArray; readonly w: number; readonly h: number };
 import type { PaintingView } from "../paint/kernel/src/backend/workpiece/painting-view.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { BrowserGl2Port } from "../paint/kernel/src/shell/browser-gl2-port.ts";
@@ -124,8 +122,7 @@ import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { BLEND_MODES } from "../paint/kernel/src/common/blend-modes.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
 import { STAMP_FALLOFF_GLSL } from "../paint/kernel/src/backend/gl/stamp-falloff.ts";
-import { appTilePool, setTilePoolCodec, setTilePoolLeakReporter } from "../paint/kernel/src/backend/tiles/app-tile-pool.ts";
-import { deflateTileCodec } from "../paint/kernel/src/backend/tiles/cpu-tile-compression.ts";
+import { openHostTilePool } from "../paint/kernel/src/backend/plugins/host-tile-pool.ts";
 import { PseudoLayers, onCanvas, unionRect, type PseudoLayer, type WrappedPseudoLayer } from "./pseudo-layer.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
@@ -148,14 +145,7 @@ const RAW_TILES_MAX = 128 * 1024 * 1024;
 /** 给图块池装上压缩（绘制返工工单第 5 刀；画画软件同一个编码器）。开机叫一次；什么时候压归 app 壳（src/app/painting-tile-compaction.ts）。
  *  没叫过 = 一块都不压、也没有上限。warn = 内核发现一块图块没人还（漏了）时往哪说。 */
 export function openPaintingTiles(warn: (msg: string) => void): PaintingTiles {
-  setTilePoolCodec(deflateTileCodec);
-  setTilePoolLeakReporter((info) => warn(`painting tiles: ${info}`));
-  const pool = appTilePool();
-  pool.setRawQuotaBytes(RAW_TILES_MAX);
-  return Object.freeze({
-    compactOldest: (budgetMs: number) => pool.compactOldest(budgetMs),
-    stats: () => { const s = pool.stats(); return { count: s.count, raw: s.rawBytes, compressed: s.compressedBytes }; },
-  });
+  return openHostTilePool({ rawQuotaBytes: RAW_TILES_MAX, onLeak: (info) => warn(`painting tiles: ${info}`) });
 }
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
@@ -264,6 +254,9 @@ interface Held { readonly bytes: Uint8Array; readonly pos: number }
 
 /** 盖在一个图层上的一张图（装配根的 compositeFrame、layerLand 收的那一种）。 */
 type Cover = Parameters<WeebPaintBackend["layerLand"]>[0];
+/** 拷出来的一份画（装配根的 frozen()）：图层的数据，和同一刻合成好的整张（没有显卡接口、画面丢着 = null）。和画没有牵连，只读。 */
+type Frozen = ReturnType<WeebPaintBackend["frozen"]>;
+type RootInject = NonNullable<Parameters<typeof WeebPaintBackend.fromData>[1]>;
 /** 内核的 PaintingView 交的节点（只用到的那几样）。view.layers = 这一版读得了的图层和组；view.stackNodes、locateNode 的 siblings = 整个图层栈，
  *  里面多一种「读不了的节点」（内核的 ViewUnreadable：isUnreadable = true，不是图层，不合成、不能画、不能改）。 */
 type ViewShape = { readonly id: number; readonly guid: string; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha?: boolean;
@@ -271,7 +264,7 @@ type ViewShape = { readonly id: number; readonly guid: string; readonly isGroup:
 type StackShape = { readonly id: number; readonly guid: string; readonly isUnreadable?: true; readonly isGroup?: boolean; readonly stackChildren?: readonly StackShape[];
   readonly unreadable?: { readonly tag: string; readonly why: string; readonly name?: string } };
 /** 一个图层（内核的 ViewLeaf，只用到的那几样）。 */
-type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels: { readonly docW: number; readonly docH: number; forEachTile(cb: (tx: number, ty: number, pixels: Uint8ClampedArray) => void): void }; applyRegionDiff(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): { tx: number; ty: number }[] };
+type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels: { readonly docW: number; readonly docH: number; forEachTile(cb: (tx: number, ty: number, pixels: Uint8ClampedArray) => void): void } };
 
 /** 合并要的一个图层（内核的 ViewLeaf，只用到的那几样）。bbox = 不是空白的 texel 的范围，内核照改动缓存着。 */
 type MergeLeaf = ViewShape & { readonly isUnreadable?: true; readonly bboxX: number; readonly bboxY: number; readonly bboxW: number; readonly bboxH: number };
@@ -288,10 +281,8 @@ export class Painting implements WorkpieceBlob {
   private readonly _opts: PaintingOpts;
   /** 收着时的字节（折回时还在编 = 那个 Promise）。 */
   private _folded: Uint8Array | Promise<Uint8Array> | null;
-  /** 折回时编还没好 / 编失败：拿着定好的样子，再摊开直接用它。 */
-  private _foldData: PaintingData | null = null;
-  /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
-  private _foldMerged: OraMerged | null = null;
+  /** 折回时编还没好 / 编失败、从摊开着的画抄来的：拿着拷出来的那一份，再摊开直接用它，要字节时从它编。 */
+  private _frozen: Frozen | null = null;
   private _unfolding: Promise<void> | null = null;
   /** 画画的装配根：摊开着才有（文件头）。 */
   private _root: WeebPaintBackend | null = null;
@@ -312,8 +303,6 @@ export class Painting implements WorkpieceBlob {
   private _epoch = 0;
   /** 显卡接口：第一次要用时才问（_graphicsNow）。 */
   private _graphics: PaintingGraphics | null = null;
-  /** 这一次合成不盖伪图层（_mergedNow）。 */
-  private _bare = false;
   /** 合成好的那一份：在显卡上的那张图（归内核，下一次合成之前有效）和它的号；画面上还没重新合成的那一块（"all" = 整张）。 */
   private _frame: { readonly f: Composited; readonly width: number; readonly height: number } | null = null;
   private _picSerial = 0;
@@ -416,7 +405,7 @@ export class Painting implements WorkpieceBlob {
 
   /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
    *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
-   *  合成是画画内核的事（装配根的 compositeFrame）。serial = 这一份的号：像素每变一次换一个。 */
+   *  合成是画画内核的事（装配根的 compositeFrame）。存进 ORA 的合成图不从这里拿（装配根的 frozen() 自己合，不盖伪图层）。serial = 这一份的号：像素每变一次换一个。 */
   picture(): { readonly width: number; readonly height: number; readonly rgba: Uint8Array; readonly serial: number } | null {
     const frame = this._composited();
     if (!frame) return null;
@@ -456,7 +445,7 @@ export class Painting implements WorkpieceBlob {
     const dirty = this._picDirty;
     if (dirty !== null || !this._frame) {
       root.compositeInvalidate();
-      const f = root.compositeFrame(this._bare ? [] : this._covers(graphics));
+      const f = root.compositeFrame(this._covers(graphics));
       if (!f) return null;
       this._frame = { f, width, height }; this._frameBases = bases;
       this._picDirty = null;
@@ -492,20 +481,22 @@ export class Painting implements WorkpieceBlob {
     if (this._unfolding) return this._unfolding;
     this._state = "unfolding";
     const run = (async () => {
-      let data = this._foldData, bytes: Uint8Array | null = null;
-      if (!data) {
-        try {
-          bytes = await this._folded!;
-          const d = await decodeOraToPainting(new Blob([bytes as BlobPart]));
-          data = (d as { data?: PaintingData }).data ?? (d as unknown as PaintingData);
-        } catch (e) {
-          if (this._state === "unfolding") this._state = "folded";
-          throw new Error(`painting: cannot unfold (${msgOf(e)})`, { cause: e });
-        }
-      }
-      if (this._state !== "unfolding") throw new Error(`painting: ${this._state} while unfolding`);
-      this._build(data);
-      if (bytes) this._origin = { bytes, pos: 0 };
+      const frozen = this._frozen;
+      if (frozen) { this._build(frozen.data); return; }
+      const sub = this._newSub();
+      let bytes: Uint8Array, root: WeebPaintBackend;
+      this._allow = true; this._loading = true;   // 装配根建的时候就把画装载进去；这时还没摊开，别的写进不来
+      try {
+        bytes = await this._folded!;
+        root = (await WeebPaintBackend.open(bytes, this._injectFor(sub), { only: "ora" })).backend;
+        if (this._state !== "unfolding") { root.dispose(); throw new Error(`painting: ${this._state} while unfolding`); }
+      } catch (e) {
+        if (this._state !== "unfolding") throw e;
+        this._state = "folded";
+        throw new Error(`painting: cannot unfold (${msgOf(e)})`, { cause: e });
+      } finally { this._allow = false; this._loading = false; }
+      this._adopt(root, sub);
+      this._origin = { bytes, pos: 0 };
     })();
     this._unfolding = run;
     run.then(() => { this._unfolding = null; }, () => { this._unfolding = null; });
@@ -532,13 +523,12 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "folded") return;
     const held = this._heldAt(this._kernel!.stateVersion);
     const carry = contentIn(this._sub!.changes("asked"));
-    if (held) { this._folded = held.bytes; this._foldData = null; this._foldMerged = null; }
+    if (held) { this._folded = held.bytes; this._frozen = null; }
     else {
-      const data = this._kernel!.exportData(), merged = this._mergedNow();
-      this._foldData = data; this._foldMerged = merged;
-      const p = this._encode(data, merged);
+      const frozen = this._frozen = this._root!.frozen();
+      const p = this._encode(frozen);
       this._folded = p;
-      p.then((b) => { if (this._folded === p) { this._folded = b; this._foldData = null; this._foldMerged = null; } }, (e) => this._opts.warn(`painting: encoding on fold failed, keeping the pixels in memory (${msgOf(e)})`));
+      p.then((b) => { if (this._folded === p) { this._folded = b; this._frozen = null; } }, (e) => this._opts.warn(`painting: encoding on fold failed, keeping the pixels in memory (${msgOf(e)})`));
     }
     this._pubCarry = carry === null ? this._pubCarry : (this._pubCarry ?? false) || carry;
     this._teardown();
@@ -582,21 +572,21 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "released") return Promise.reject(new Error("painting: toBytes after release"));
     if (this._state !== "unfolded") {
       if (this._folded) return Promise.resolve(this._folded);
-      return this._encode(this._foldData!, this._foldMerged);
+      return this._encode(this._frozen!);
     }
     if (this._kernel!.tokenOpen) return Promise.reject(new Error("painting: toBytes in the middle of a write"));
     const pos = this._kernel!.stateVersion;
     const held = this._heldAt(pos);
     if (held) return Promise.resolve(held.bytes);
     const epoch = this._epoch;
-    return this._encode(this._kernel!.exportData(), this._mergedNow()).then((b) => {
+    return this._encode(this._root!.frozen()).then((b) => {
       if (this._epoch === epoch) this._latest = { bytes: b, pos };
       return b;
     });
   }
 
   /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
-   *  摊开着 = 照内核现在的样子拷出一份只读数据（exportData 当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
+   *  摊开着 = 照现在的样子拷出一份只读数据（装配根的 frozen()，当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
    *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；还在编的那份数据只读，摊开时内核把像素抄进自己的图块）。
    *  抄不了 = 抛：正写到一半、已经放掉了。 */
   clone(): Painting {
@@ -604,10 +594,10 @@ export class Painting implements WorkpieceBlob {
     const p = new Painting(NO_BYTES, this._opts);
     if (this._state === "unfolded") {
       if (this._kernel!.tokenOpen) throw new Error("painting: clone in the middle of a write");
-      p._foldData = this._kernel!.exportData(); p._foldMerged = this._mergedNow();
+      p._frozen = this._root!.frozen();
       return p;
     }
-    if (this._foldData) { p._foldData = this._foldData; p._foldMerged = this._foldMerged; }
+    if (this._frozen) p._frozen = this._frozen;
     else if (this._folded instanceof Uint8Array) p._folded = this._folded;
     else throw new Error("painting: clone of a painting with nothing folded");
     return p;
@@ -615,7 +605,7 @@ export class Painting implements WorkpieceBlob {
 
   memoryBytes(): number {
     const f = this._folded instanceof Uint8Array ? this._folded.byteLength : 0;
-    if (this._state !== "unfolded") return f + (this._foldData ? this._foldData.width * this._foldData.height * 4 * this._foldData.nodes.length : 0);
+    if (this._state !== "unfolded") { const d = this._frozen?.data; return f + (d ? d.width * d.height * 4 * d.nodes.length : 0); }
     const k = this._kernel!, v = k.layerTree!.view();
     return f + (this._latest?.bytes.byteLength ?? 0) + v.width * v.height * 4 * k.layerTree!.countLeaves();
   }
@@ -624,7 +614,7 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "released") throw new Error("painting: released twice");
     if (this._state === "unfolded") this._teardown();
     this._state = "released";
-    this._folded = null; this._foldData = null; this._foldMerged = null; this._origin = null; this._latest = null;
+    this._folded = null; this._frozen = null; this._origin = null; this._latest = null;
   }
 
   // ---- 内部 ----
@@ -682,12 +672,6 @@ export class Painting implements WorkpieceBlob {
     if (typeof id !== "number" || !this._kernel!.layerTree!.leafById(id)) throw new Error(`painting: ${what}.layer ${String(id)} is not a layer of this painting`);
     return id;
   }
-  /** 一个令牌里做一件事；抛了 = 令牌取消、再抛。picture = 合成好的图变没变。 */
-  private _inToken<T>(pass: WritePass, label: string, picture: boolean, fn: () => T): T {
-    const out = this.write(pass, label, fn);
-    if (picture) this._picDirty = "all";
-    return out;
-  }
   /** 叫装配根的一个改画的方法：令牌由它自己开、自己封。它说做不了 = 抛（带上它说的原因）。一条改法可以叫几次（落定时并成一份）。 */
   private _ask<R extends { readonly ok: boolean; readonly msg?: string }>(pass: WritePass, label: string, picture: boolean, fn: (root: WeebPaintBackend) => R): Extract<R, { readonly ok: true }> {
     this._enter(pass, AREA_PICTURE, label);
@@ -710,12 +694,8 @@ export class Painting implements WorkpieceBlob {
     const tree = this._kernel!.layerTree!, name = e.name, above = e.above;
     if (above !== undefined && (typeof above !== "number" || !tree.nodeById(above))) throw new Error(`painting: layer_add.above ${String(above)} is not a layer or a group of this painting`);
     return this._keepingActive(() => {
-      if (above !== undefined) return { layer: this._ask(pass, "layer_add", false, (root) => { root.layerSetActive(above); return root.layerAdd(name); }).id };   // 画画的新建插在「现在的那个」的同一级、正上面
-      return this._inToken(pass, "layer_add", false, () => {   // 装配根没有「放在最上面」的口：还直接写图层树（欠账表）
-        const leaf = tree.addLayerTop(name);
-        if (!leaf) throw new Error("painting: this painting cannot hold another layer");
-        return { layer: leaf.id };
-      });
+      if (above === undefined) return { layer: this._ask(pass, "layer_add", false, (root) => root.layerAdd(name, "top")).id };
+      return { layer: this._ask(pass, "layer_add", false, (root) => { root.layerSetActive(above); return root.layerAdd(name); }).id };   // 画画的新建插在「现在的那个」的同一级、正上面
     });
   }
   private _layerRemove(pass: WritePass, e: Dict): void {
@@ -804,7 +784,7 @@ export class Painting implements WorkpieceBlob {
     });
     return { texels };
   }
-  /** 把一个图层按颜色拆成几个（文件头 layer_split）：先分好，再换图层、写像素。 */
+  /** 把一个图层按颜色拆成几个（文件头 layer_split）：先一个图块一个图块地分好，再交给装配根换图层（一步）。 */
   private _layerSplit(pass: WritePass, e: Dict): { readonly layers: readonly PaintingSplitLayer[] } {
     const says = "painting: layer_split is { op, layer, parts: [{ color: \"#rrggbb\", name (not empty) }, …] }";
     if (Object.keys(e).some((k) => !["op", "layer", "parts"].includes(k)) || !Array.isArray(e.parts) || !e.parts.length) throw new Error(says);
@@ -813,16 +793,12 @@ export class Painting implements WorkpieceBlob {
       return { color: rgbOfHex(p.color), name: p.name };
     });
     const id = this._layerIn("layer_split", e);
-    const tiles: { readonly part: number; readonly tx: number; readonly ty: number; readonly side: number; readonly px: Uint8ClampedArray }[] = [];
-    const { texels } = this._partition(id, parts.map((p) => p.color), (part, tx, ty, side, px) => tiles.push({ part, tx, ty, side, px }));
+    const tiles = parts.map((): { x: number; y: number; w: number; h: number; data: Uint8ClampedArray }[] => []);
+    const { texels } = this._partition(id, parts.map((p) => p.color), (part, tx, ty, side, px) => tiles[part].push({ x: tx * side, y: ty * side, w: side, h: side, data: px }));
     const used = parts.map((_, i) => i).filter((i) => texels[i] > 0);
     if (used.length < 2) return { layers: [] };
     return this._keepingActive(() => {
-      const { ids } = this._ask(pass, "layer_split", true, (root) => root.layerExplode(id, used.map((i) => ({ data: new Uint8ClampedArray(0), name: parts[i].name })), { x: 0, y: 0, w: 0, h: 0 }));   // 先换成几个空的图层，像素下面一块一块写
-      this._inToken(pass, "layer_split", true, () => {
-        const leaves = ids.map((x) => this._leaf(x));
-        for (const t of tiles) leaves[used.indexOf(t.part)].applyRegionDiff(t.tx * t.side, t.ty * t.side, t.side, t.side, t.px);
-      });
+      const { ids } = this._ask(pass, "layer_split", true, (root) => root.layerExplode(id, used.map((i) => ({ name: parts[i].name, tiles: tiles[i] })), { x: 0, y: 0, w: 0, h: 0 }));
       return { layers: used.map((part, i) => ({ part, layer: ids[i], texels: texels[part] })) };
     });
   }
@@ -998,43 +974,43 @@ export class Painting implements WorkpieceBlob {
     return out;
   }
 
-  /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和没有盖着伪图层时的 picture() 逐字节一样（存的是真相），不 defringe。
-   *  没有显卡接口、显卡画面丢了 = null：_encode 明写占位那一项、说一句（绘制工单第 58 刀）。 */
-  private _mergedNow(): OraMerged | null {
-    const covered = this._pseudo.shown().length > 0;
-    if (covered) { this._bare = true; this._picDirty = "all"; }
-    try {
-      const pic = this.picture();
-      return pic ? { data: new Uint8ClampedArray(pic.rgba), w: pic.width, h: pic.height } : null;
-    } finally { if (covered) { this._bare = false; this._picDirty = "all"; } }
-  }
-  private _encode(data: PaintingData, merged: OraMerged | null): Promise<Uint8Array> {
-    // 没有合成好的字节（没有显卡接口、显卡画面丢了）= 图层照存，合成图和缩略图明写成透明的占位、说一句；不因此存不上（绘制工单第 58 刀）。
-    if (!merged) this._opts.warn("painting: no graphics to composite with, so this painting is saved with a transparent placeholder as its merged image and thumbnail; the layers are saved in full");
-    return encodeDocToOra(paintingDataToEncodeDoc(data), { wroteWith: this._opts.wroteWith, warn: this._opts.warn, mergedBytes: merged, ...(merged ? {} : { whenNoMergedImage: "write-transparent-placeholder" as const }) })
-      .then(async (x: Blob | Uint8Array) => (x instanceof Uint8Array ? x : new Uint8Array(await x.arrayBuffer())));
+  /** 把拷出来的一份编成 ORA（装配根的 encodeFrozen）。合成图 = 拷的那一刻的真相合成的，不盖伪图层。
+   *  没有合成好的字节（没有显卡接口、显卡画面丢了）= 图层照存，合成图和缩略图明写成透明的占位、说一句；不因此存不上（绘制工单第 58 刀）。 */
+  private _encode(frozen: Frozen): Promise<Uint8Array> {
+    if (!frozen.merged) this._opts.warn("painting: no graphics to composite with, so this painting is saved with a transparent placeholder as its merged image and thumbnail; the layers are saved in full");
+    return WeebPaintBackend.encodeFrozen(frozen, { wroteWith: this._opts.wroteWith, warn: this._opts.warn, ...(frozen.merged ? {} : { whenNoMergedImage: "write-transparent-placeholder" as const }) });
   }
 
-  private _build(data: PaintingData): void {
-    const sub = new HostedSubsteps({
+  private _newSub(): HostedSubsteps {
+    return new HostedSubsteps({
       // 声明了只动看法的写改了内容 = 不收：翻回去、丢掉、抛（画和没画一样）
       refuse: (step) => (!this._loading && this._viewOnly && step.entries.some((e) => e.c.kind !== "selection") ? `painting: a view-only token (${step.label ?? "?"}) changed content; undone` : null),
       onReset: () => this._onReset(),
       onUnrecoverable: (e) => this.distrust(`painting: the kernel failed to flip a step (${msgOf(e)})`),
     });
+  }
+  /** 建装配根时递给它的（照数据建、从字节开都是这一份）。 */
+  private _injectFor(sub: HostedSubsteps): RootInject {
+    return {
+      stepHost: sub.host, maxLayers: PAINTING_MAX_LAYERS, maxSide: PAINTING_MAX_SIDE,
+      gl: () => this._graphicsNow()?.port ?? null,
+      compositorBytes: (nodes, w, h, background) => this._root!.compositeToBytes(nodes, w, h, background),   // 向下合并、存的时候要的合成：用它自己的栅格（和显示同一套）；没有显卡接口 = null
+      hooks: {
+        writeGate: () => (this._allow ? null : "only through Painting.begin"),
+        onUnrecoverable: (e) => this.distrust(`painting: the kernel could not undo a failed write (${msgOf(e)})`),
+      },
+    };
+  }
+  /** 照现成的画的数据摊开。 */
+  private _build(data: PaintingData): void {
+    const sub = this._newSub();
     this._allow = true; this._loading = true;   // 装配根建的时候就把 data 装载进去
     let root: WeebPaintBackend;
-    try {
-      root = WeebPaintBackend.fromData(data, {
-        stepHost: sub.host, maxLayers: PAINTING_MAX_LAYERS, maxSide: PAINTING_MAX_SIDE,
-        gl: () => this._graphicsNow()?.port ?? null,
-        compositorBytes: (nodes, w, h, background) => this._root!.compositeToBytes(nodes, w, h, background),   // 向下合并要的合成：用它自己的栅格（和显示同一套）；没有显卡接口 = null，画画自己说 no-gl
-        hooks: {
-          writeGate: () => (this._allow ? null : "only through Painting.begin"),
-          onUnrecoverable: (e) => this.distrust(`painting: the kernel could not undo a failed write (${msgOf(e)})`),
-        },
-      });
-    } finally { this._allow = false; this._loading = false; }
+    try { root = WeebPaintBackend.fromData(data, this._injectFor(sub)); } finally { this._allow = false; this._loading = false; }
+    this._adopt(root, sub);
+  }
+  /** 接上建好的装配根：从这里起是摊开的。 */
+  private _adopt(root: WeebPaintBackend, sub: HostedSubsteps): void {
     sub.attach(root.wp2, root.hostedSteps!);
     this._root = root; this._sub = sub;
     this._epoch++;

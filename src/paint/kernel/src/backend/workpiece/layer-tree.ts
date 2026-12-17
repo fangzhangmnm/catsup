@@ -114,6 +114,9 @@ interface TreeRecord { json: TreeJson }
 /** _locate 的返回：节点所在的 children 数组 + 同级 index + 根到该节点的 index 路径。 */
 interface Loc { parentArr: TreeNode[]; parentGroup: TreeGroup | null; index: number; path: number[] }
 
+/** 拆图层时一张新叶的像素：整块的（data，占 rect 那个矩形），或者一块一块的（tiles，各写各的位置；没写到的地方是空白）。 */
+export type ExplodePart = { name: string; data: Uint8ClampedArray } | { name: string; tiles: readonly { x: number; y: number; w: number; h: number; data: Uint8ClampedArray }[] };
+
 export class LayerTree implements CollectorComponent {
   readonly kind = "layerTree";
   private _wp: Workpiece;
@@ -256,7 +259,7 @@ export class LayerTree implements CollectorComponent {
   /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶（parts[0] 最底），props 全继承
    *  （分片互斥 → 逐像素等价，视觉不变）。active = 最上分片。null = 非叶/超 maxLeaves。
    *  每一张都是新节点：各发新的 GUID（源图层的 GUID 随它一起没）。 */
-  explodeLeaf(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: Rect): TreeLeaf[] | null {
+  explodeLeaf(id: number, parts: readonly ExplodePart[], rect: Rect): TreeLeaf[] | null {
     const src = this.leafById(id);
     if (!src || parts.length === 0) return null;
     if (this.countLeaves() - 1 + parts.length > this._maxLeaves()) return null;
@@ -264,7 +267,8 @@ export class LayerTree implements CollectorComponent {
     const leaves: TreeLeaf[] = parts.map((p) => {
       const lp = new LayerPixels(this._json.width, this._json.height);
       // applyRegionDiff 而非 putRegion：分片大多稀疏，diff 只物化非全透明 tile（沿 v0.7.9 取舍）。
-      if (rect.w > 0 && rect.h > 0) lp.applyRegionDiff(rect.x, rect.y, rect.w, rect.h, p.data);
+      if ("tiles" in p) { for (const t of p.tiles) lp.applyRegionDiff(t.x, t.y, t.w, t.h, t.data); }
+      else if (rect.w > 0 && rect.h > 0) lp.applyRegionDiff(rect.x, rect.y, rect.w, rect.h, p.data);
       const ref = this._tiles.createTileset(lp);
       refs.push(ref);
       const nid = this._nextId++;

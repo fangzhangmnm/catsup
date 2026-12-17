@@ -67,7 +67,6 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/plugins/hosted-substeps.ts": ["HostedSubsteps", "SubstepChanges"],   // 宿主管撤销，一步里能退回子步，落定时并成一份（绘制返工工单第 8 刀，user 2026-12-16 批；替掉直接用 HostedSteps）
     "src/backend/workpiece/workpiece.ts": ["WriteToken"],   // 写的令牌
     "src/backend/workpiece/undo-stack.ts": ["UndoStep"],   // 画收到的每一步的类型
-    "src/backend/ora.ts": ["encodeDocToOra", "paintingDataToEncodeDoc", "decodeOraToPainting"],   // ORA 的读写
     "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 只当类型用（第 19 刀起由装配根建）：哪些节点是图层、档口要的那一层
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
     "src/backend/plugins/warp-by-table.ts": ["warpByTable", "WarpFilter"],   // 照表搬 texel（绘制工单第 13 刀的动词，user 12-12 批的就是这一刀本身；第 16 刀接上：uv 变了画跟着走）
@@ -80,9 +79,8 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/stroke-core.ts": ["StrokeCore"],   // 一笔的手感：平滑、间距、压感、起笔收笔的渐细（和画画软件同一套）
     "src/common/resolved-brush.ts": ["resolveBrush"],   // 笔的预设 → 一笔用的设置
     "src/common/smooth-defaults.ts": ["resolveSmooth"],   // 跟手、防抖 → 平滑器的参数
-    // 绘制返工工单第 5 刀（2026-12-16）：图块的压缩，四个名字 user 12-16 批了（老目录那张表上本来就有）
-    "src/backend/tiles/app-tile-pool.ts": ["appTilePool", "setTilePoolCodec", "setTilePoolLeakReporter"],   // 图块池：没压的最多占多少、压最老的；装编码器；漏了往哪说
-    "src/backend/tiles/cpu-tile-compression.ts": ["deflateTileCodec"],   // 压缩用的编码器，和画画软件同一个
+    // 图块池：整页一份，不属于哪一张画，所以不在装配根上。一个接线口替掉原来的四个零件（绘制返工工单第 24 刀，2026-12-17；34.11 定的，user 批了）
+    "src/backend/plugins/host-tile-pool.ts": ["openHostTilePool"],   // 装压缩、定没压的上限、报漏了的；交回压一点、占了多少
   },
 };
 /** 待定：src 里现在用着、统筹还没裁定的（照样放行，跑的时候点名）。11-11 起清空：以后再出现表外的名字，照规矩先红、去问统筹。 */

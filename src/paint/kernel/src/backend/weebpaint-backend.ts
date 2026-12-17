@@ -50,7 +50,7 @@ import { isGroupNode, isUnreadableNode, type TreeNode } from "./workpiece/layer-
 import { backgroundRgba, shownBackgroundColor, type PaintingBackground } from "../common/painting-background.ts";
 import type {
   WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent,
-  BackendOpResult, BackendAddResult, BackendExplodeResult, BackendPixels, BackendMergeDownRefusal, ResolvedBrushSnapshot, StrokeId, FilterSessionId,
+  BackendOpResult, BackendAddResult, BackendExplodeResult, BackendPixels, BackendMergeDownRefusal, BackendExplodePart, ResolvedBrushSnapshot, StrokeId, FilterSessionId,
 } from "./weebpaint-backend-interface.ts";
 
 const UNDO_QUOTA_BYTES = 128 * 1024 * 1024;   // app.ts 同款配额
@@ -124,6 +124,24 @@ interface FilterWhole {
   src: Uint8ClampedArray;          // begin 冻结源（bake 永远从它算——重算不累积）
   out: Uint8ClampedArray;          // 当前预览字节（commit 落层的最终结果）
   mask: Uint8Array | null;         // begin 时物化的选区 gray8（<128 = passthrough）
+}
+
+/** 编成 .ora 时跟着写进去的别家的东西（encodeOra、encodeFrozen）。 */
+export interface BackendEncodeOpts {
+  editorSidecar?: object | Uint8Array;
+  referenceFiles?: { path: string; bytes: Uint8Array }[];
+  timelapse?: { json: string; mp4: Uint8Array } | null;
+  extraEntries?: { path: string; bytes: Uint8Array }[];
+  /** 合成面缺席（没有 GL、也没注入软合成）时写全透明的占位合成图；不写这一项 = 抛（见 ora.ts EncodeOpts）。 */
+  whenNoMergedImage?: "write-transparent-placeholder";
+}
+
+/** 一份画拷出来的样子（frozen()）：全部是数据，和画没有牵连了——画之后怎么改、放没放掉都不影响它。只读。 */
+export interface BackendFrozen {
+  /** 图层、像素、背景。拿它再建一份画 = WeebPaintBackend.fromData(data)。 */
+  readonly data: PaintingData;
+  /** 同一刻合成好的整张（直值 RGBA；背景显示着 = 垫着背景）。合成面缺席（没有显卡接口、画面丢着）= null。 */
+  readonly merged: BackendPixelsPlane | null;
 }
 
 export interface BackendOpenResult {
@@ -248,9 +266,11 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     return new WeebPaintBackend(data, inject);
   }
 
-  /** 魔数嗅探：zip→ora、8BPS→psd（后棒）、png→UPNG 单图成层、其余→注入解码器单图成层。 */
-  static async open(bytes: Uint8Array, inject: BackendInject = {}): Promise<BackendOpenResult> {
+  /** 魔数嗅探：zip→ora、8BPS→psd（后棒）、png→UPNG 单图成层、其余→注入解码器单图成层。
+   *  opts.only = "ora"：宿主已经知道这些字节该是一份 .ora，不是 = 抛，不当成一张图打开（三维绘制返工工单第 24 刀，2026-12-17）。 */
+  static async open(bytes: Uint8Array, inject: BackendInject = {}, opts: { only?: "ora" } = {}): Promise<BackendOpenResult> {
     const fmt = sniffFormat(bytes);
+    if (opts.only === "ora" && fmt !== "ora-zip") throw new Error("WeebPaintBackend.open: these bytes are not an .ora (no zip signature)");
     if (fmt === "ora-zip") {
       const dec: DecodedPainting = await decodeOraToPainting(new Blob([bytes as unknown as BlobPart]));
       // 格式版本纪律：ora 的 major 比本版新 = 图层结构可能读错 → 拒开（无头没有「只读」这种态；壳层是整张只读，见 session-state）。
@@ -308,19 +328,26 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   // ── 字节面 ──
 
-  async encodeOra(opts: { editorSidecar?: object | Uint8Array; referenceFiles?: { path: string; bytes: Uint8Array }[];
-                          timelapse?: { json: string; mp4: Uint8Array } | null; extraEntries?: { path: string; bytes: Uint8Array }[];
-                          /** 合成面缺席（没有 GL、也没注入软合成）时写全透明的占位合成图；不写这一项 = 抛（见 ora.ts EncodeOpts）。 */
-                          whenNoMergedImage?: "write-transparent-placeholder" } = {}): Promise<Uint8Array> {
+  async encodeOra(opts: BackendEncodeOpts = {}): Promise<Uint8Array> {
     this._guard();
     // merged 合成（mergedimage/缩略图）：合成面可用则渲（per-tenant 注入，缺省全局接缝）；合成面缺席 →
     // null → 编码器抛，除非调用方明写 whenNoMergedImage（透明占位；层数据完整，mergedimage 只是预览件）。
     //   背景显示着 = 最底下垫背景色，合成图不透明（和显示、导出图同一张图）；不显示 = 保留 alpha。
-    const merged = this._compositor(this._view.layers, this._view.width, this._view.height, shownBackgroundColor(this._view.background));
-    const frozen = paintingDataToEncodeDoc(this._wp2.exportData());
-    const blob = await encodeDocToOra(frozen, {
-      wroteWith: this._inject.appVersion ?? "",
-      mergedBytes: merged,
+    return WeebPaintBackend.encodeFrozen(this.frozen(), { ...opts, wroteWith: this._inject.appVersion ?? "" });
+  }
+
+  /** 拷出这份画现在的样子（图层和合成图是同一刻的，当场拷完）。宿主要先把画放掉、以后再编，或者抄一份出去时用。 */
+  frozen(): BackendFrozen {
+    this._guard();
+    return { data: this._wp2.exportData(), merged: this._compositor(this._view.layers, this._view.width, this._view.height, shownBackgroundColor(this._view.background)) };
+  }
+
+  /** 把拷出来的一份编成 .ora；画已经放掉了也行。encodeOra 就是「拷出来、编」，走的是这同一个。
+   *  wroteWith = 写进文件的「谁写的」；warn = 编码器有话说时往哪说。 */
+  static async encodeFrozen(frozen: BackendFrozen, opts: BackendEncodeOpts & { wroteWith: string; warn?: (msg: string) => void }): Promise<Uint8Array> {
+    const blob = await encodeDocToOra(paintingDataToEncodeDoc(frozen.data), {
+      wroteWith: opts.wroteWith, warn: opts.warn,
+      mergedBytes: frozen.merged,
       whenNoMergedImage: opts.whenNoMergedImage,
       desk: opts.editorSidecar,
       referenceFiles: opts.referenceFiles ? new Map(opts.referenceFiles.map((f) => [f.path, f.bytes])) : undefined,
@@ -383,9 +410,9 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   // ── 层结构 verbs（LayersFace 穿接口衣：ViewLeaf → id 投影，其余原样）──
 
-  layerAdd(name?: string): BackendAddResult {
+  layerAdd(name?: string, at?: "top"): BackendAddResult {
     this._guard();
-    const r = this._layers.addLayer(name);
+    const r = at === "top" ? this._layers.addLayerTop(name) : this._layers.addLayer(name);
     return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
   }
   layerDuplicate(id: number): BackendAddResult {
@@ -403,7 +430,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     const r = this._layers.stampAll(name, merged);
     return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
   }
-  layerExplode(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: BackendPixels["rect"]): BackendExplodeResult {
+  layerExplode(id: number, parts: readonly BackendExplodePart[], rect: BackendPixels["rect"]): BackendExplodeResult {
     this._guard();
     return this._layers.explodeLayer(id, parts, rect, {});
   }

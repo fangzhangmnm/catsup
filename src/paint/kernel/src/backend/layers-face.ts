@@ -10,7 +10,7 @@
 // mergeDown 的合成字节在此烤（renderNodesToBytes 纯函数面）——v2 verb 收字节不碰 GL（T3a 定形）。
 
 import type { History } from "./workpiece/history.ts";
-import { isUnreadableNode, type LayerTree, type LayerPropKey } from "./workpiece/layer-tree.ts";
+import { isUnreadableNode, type ExplodePart, type LayerTree, type LayerPropKey } from "./workpiece/layer-tree.ts";
 import type { LayerTiles, Rect } from "./workpiece/layer-tiles.ts";
 import { isViewUnreadable, type PaintingView, type ViewLeaf, type ViewNode } from "./workpiece/painting-view.ts";
 import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
@@ -68,6 +68,14 @@ export class LayersFace {
   /** 新建空层（active 同级之上 / active 是组则组内顶；active=新层）。失败：msg="maxLayers"。 */
   addLayer(name?: string, o?: RunOpts): AddLayerResult {
     const r = this._point("addLayer", o, () => this._tree.addLayer(name));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    if (!r.value) return { ok: false, msg: "maxLayers" };
+    return { ok: true, layer: this._port.findLayer(r.value.id) as ViewLeaf };
+  }
+
+  /** 新建空层，放在整个图层栈的最上面（不看 active 在哪；active=新层）。失败：msg="maxLayers"。 */
+  addLayerTop(name?: string, o?: RunOpts): AddLayerResult {
+    const r = this._point("addLayer", o, () => this._tree.addLayerTop(name));
     if (!r.ok) return { ok: false, msg: r.msg };
     if (!r.value) return { ok: false, msg: "maxLayers" };
     return { ok: true, layer: this._port.findLayer(r.value.id) as ViewLeaf };
@@ -264,7 +272,7 @@ export class LayersFace {
   }
 
   /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶。ids = 新叶的 id，照 parts 的先后（从下往上）。 */
-  explodeLayer(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: Rect, statuses: TreeStatuses, o?: RunOpts): { ok: true; ids: number[] } | { ok: false; msg?: string } {
+  explodeLayer(id: number, parts: readonly ExplodePart[], rect: Rect, statuses: TreeStatuses, o?: RunOpts): { ok: true; ids: number[] } | { ok: false; msg?: string } {
     const r = this._point("explodeLayer", { ...o, statuses }, () => this._tree.explodeLeaf(id, parts, rect));
     if (!r.ok) return { ok: false, msg: r.msg };
     return r.value ? { ok: true, ids: r.value.map((l) => l.id) } : { ok: false, msg: "maxLayers" };

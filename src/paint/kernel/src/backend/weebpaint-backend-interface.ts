@@ -46,6 +46,8 @@ export interface BackendChangeEvent {
 // ---- 指令面返回形（标量版 OpStatus/AddLayerResult）----
 export type BackendOpResult = { ok: true } | { ok: false; msg?: string };
 export type BackendAddResult = { ok: true; id: number } | { ok: false; msg?: string };
+/** 拆图层时一份的像素：data = 占 rect 那个矩形的整块；tiles = 一块一块的（各写各的位置，没写到的地方是空白，这时 rect 不看），大画不用为每一份摊开整个矩形。 */
+export type BackendExplodePart = { name: string; data: Uint8ClampedArray } | { name: string; tiles: readonly { x: number; y: number; w: number; h: number; data: Uint8ClampedArray }[] };
 export type BackendExplodeResult = { ok: true; ids: number[] } | { ok: false; msg?: string };
 /** 画布上一个矩形里的像素：sRGB、不预乘、照行排。 */
 export interface BackendPixels { bytes: Uint8ClampedArray; rect: { x: number; y: number; w: number; h: number } }
@@ -97,7 +99,7 @@ export interface WeebPaintBackendInterface {
 
   // ── 指令面：只收终值 verb；交互/手柄/多步输入 backend 绝不碰 ──
   // 层结构（LayersFace 现有面 api 化第一批；返回即入栈一步，no-op 不占步）
-  layerAdd(name?: string): BackendAddResult;
+  layerAdd(name?: string, at?: "top"): BackendAddResult;   // 缺省 = 现在的那个节点的同一级、正上面；"top" = 整个图层栈的最上面
   layerDuplicate(id: number): BackendAddResult;
   layerRemove(id: number): BackendOpResult;
   unreadableRemove(id: number): BackendOpResult;          // 删掉一个读不了的节点（一步撤销）
@@ -106,8 +108,8 @@ export interface WeebPaintBackendInterface {
   layerMergeDownRefusal(id: number): BackendMergeDownRefusal | null;   // 只问不做：能向下合并 = null；不查合成面在不在
   /** 合并全部为新层：新图层放在最上面，原来看得见的根级节点都藏起来；一步。合成由叫的人做好递进来（null = 合成出来是空的）。 */
   layerStampAll(name: string, merged: BackendPixels | null): BackendAddResult;
-  /** 把一个图层原地换成几个（按颜色拆；parts 的先后 = 从下往上，像素都在同一个矩形 rect 里）；设置照抄原来的，一步。超过图层数的上限 = msg "maxLayers"。 */
-  layerExplode(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: BackendPixels["rect"]): BackendExplodeResult;
+  /** 把一个图层原地换成几个（按颜色拆；parts 的先后 = 从下往上，一份的像素是 rect 那个矩形里整块的，或者一块一块的 tiles）；设置照抄原来的，一步。超过图层数的上限 = msg "maxLayers"。 */
+  layerExplode(id: number, parts: readonly BackendExplodePart[], rect: BackendPixels["rect"]): BackendExplodeResult;
   layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult;
   layerSetActive(id: number): boolean;
   layerClear(id: number): BackendOpResult;
