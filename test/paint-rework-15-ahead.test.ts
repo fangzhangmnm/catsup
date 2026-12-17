@@ -1,9 +1,10 @@
-// test/paint-rework-15-ahead.test.ts —— 绘制模式里先替第一笔备好（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 15 刀）：什么时候说、说的是哪张图多大。
+// test/paint-rework-15-ahead.test.ts —— 绘制模式里先替第一笔备好（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 15、17 刀）：什么时候说、说的是哪张图多大、「每一格归谁」先算好。
 // created 2026-12-16 by Claude Opus 5.5。显卡那一头（备好之后第一笔多少毫秒、画布长大照搬过去）在 experiments/20261216-paint-rework-4-graphics。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { describe, it, eq } from "./runner.mjs";
 import { APIRegistry } from "../src/systems/api/index.ts";
-import { configureStrokeCoverage } from "../src/systems/paint/index.ts";
+import { configureStrokeCoverage, paintTargetState } from "../src/systems/paint/index.ts";
+import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { openPaintAhead } from "../src/user-space/interaction/periphery/paint-ahead.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
@@ -35,6 +36,30 @@ describe("绘制模式里先替第一笔备好", () => {
     apiHandOf(api).beginGesture("长大"); apiHandOf(api).appendCall({ name: "document.asset.edit_blob", args: { asset: IMAGE, edit: { op: "resize", width: 300, height: 310 } } }); eq(heard(), "[]", "手势开着");
     apiHandOf(api).commitGesture(); eq(heard(), J(["300x310"]), "落定了，画布大了");
     wb.view.set(PAINT_TARGET, "nothing", SCENE); eq(heard(), "[]", "这个 target 没有图"); wb.view.set(PAINT_TARGET, "color", SCENE); eq(heard(), J(["300x310"]), "换回来");
+    a.close();
+  });
+  it("「每一格归谁」也先算好：手上没有那一份时进绘制模式算一次，之后头一次碰没有位置的面只补、不再从头算（第 17 刀）", () => {
+    const d = withGeometryReadings(productDocument([], () => GRAPHICS)), api = new APIRegistry(d, PRODUCT_API_MODULES), wb = openWorkbench(WORKBENCH_KEYS);
+    const box = (x: number) => ({ name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [x, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }) as const;
+    api.runGesture([
+      { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
+      { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
+      box(0),
+    ]);
+    api.runGesture([{ name: "paint.add_image", args: { asset: ROOT, new_image: IMAGE, texel_density: 32 } }]);
+    api.runGesture([box(3)]);   // 旁边六张没有位置的面
+    const owners = texelOwnersOf(d) as unknown as { compute(...a: unknown[]): unknown; releaseUnless(keep: () => boolean): void }, compute = owners.compute.bind(owners);
+    let fromScratch = 0;
+    owners.compute = (...a) => { fromScratch++; return compute(...a); };
+    owners.releaseUnless(() => false);   // 和刚重开文件一样：手上没有
+    const a = openPaintAhead({ doc: d, wb, scene: SCENE, layerPath: () => [] });
+    a.sync(); eq(fromScratch, 0, "不在绘制模式不算");
+    wb.appState.set(MODE, "paint", SCENE); a.sync(); a.sync(); eq(fromScratch, 1, "进来算一次");
+    const uv = (paintTargetState(d.reader, ROOT, "color") as { uv: string }).uv, placed = (): number => texelOwnersOf(d).of(ROOT, uv)!.blockFaces.filter((b) => b.length > 0).length;
+    eq(placed(), 6, "画之前有位置的面");
+    api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips: Float64Array.from([3.5, 0.5, 1, 0.2, 1]), brush: { color: [1, 0, 0], hardness: 1, accumulate: "max" } } }]);
+    eq(placed() > 6, true, "这一笔真的给新的面铺了位置");
+    eq(fromScratch, 1, "头一笔碰到没有位置的面：不再从头算");
     a.close();
   });
 });

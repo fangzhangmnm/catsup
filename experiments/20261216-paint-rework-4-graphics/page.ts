@@ -210,7 +210,7 @@ async function main(): Promise<void> {
   result["第一笔"] = [false, true].map((ahead) => {
     const f = scene(false, 4, false, 2500), maker = strokeCoverageGraphics(() => shared, warn), p = pointOn(f);
     configureStrokeCoverage(f.d, maker); f.painting.pictureOnGraphics();
-    const t0 = performance.now(); if (ahead) { prepareToPaint(f.d, IMAGE); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+    const t0 = performance.now(); if (ahead) { prepareToPaint(f.d, { asset: A, uv: COL, image: IMAGE }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
     const t1 = performance.now();
     apiHandOf(f.api).beginGesture("first");
     apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: Float64Array.from([p[0], p[1], p[2], 0.02, 0.7]), unfinished: true, brush: { color: [1, 0, 0], hardness: 0.3, accumulate: "max" } } });

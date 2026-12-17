@@ -24,7 +24,7 @@
 // 第 61 刀（2026-12-15，Claude Fable 5.2）加的：画的背景——paint.set_background，读法 paintBackground（./layers.ts）；paint.add_image 新建的画带背景的初值（白、显示着）。
 // 第 64 刀（2026-12-15，Claude Opus 5.5）加的：paint.split_layer_by_color —— 把一个图层按颜色拆成几个，读法 paintLayerColors（./split.ts）。
 // 绘制返工工单第 4 刀（2026-12-16，Claude Opus 5.5）加的：configureStrokeCoverage —— 总接线递「圆笔的笔迹缓冲由谁开」（显卡的那一份 = strokeCoverageGraphics，./base/stroke-coverage-graphics.ts，第 14 刀从 app 壳搬来；不递 = CPU 的）。
-// 第 15 刀（2026-12-16，Claude Opus 5.5）加的：prepareToPaint —— 用户态说「接下来要画这张图」，第一笔要用的先开好；不是命令。
+// 第 15 刀（2026-12-16，Claude Opus 5.5）加的：prepareToPaint —— 用户态说「接下来要画这张图」，第一笔要用的先开好；不是命令。第 17 刀起连「每一格归谁」也先算好（替财政部暂放）。
 // 接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节（一笔的手感和它不一样的地方写在 ./stroke-feel.ts 文件头）。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, COLOR_SETTINGS, COLOR_SETTINGS_VERSION, isReadableColor, readImageMapping, readColorSettings, type ImageMappingRow, type ColorSettings } from "./properties.ts";
