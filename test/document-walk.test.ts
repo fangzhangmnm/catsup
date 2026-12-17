@@ -11,7 +11,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
-import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, REPLACE_PARENT_ACTION, REPLACE_PARENT_SEEN, REPLACE_PARENT_WRONG, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
+import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, REPLACE_PARENT_ACTION, REPLACE_PARENT_SEEN, REPLACE_PARENT_WRONG, WRAP_ROOT_ACTION, WRAP_ROOT_SEEN, WRAP_ROOT_WRONG, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -94,6 +94,16 @@ describe("顶替父物体（selection.replace_parent，2026-12-17）经 APIRegis
     for (const k of ["root", "inner"]) covered(did(k), `selection.replace_parent 在 ${k} 做成过：${J(REPLACE_PARENT_SEEN)}`);
     covered(Object.keys(REPLACE_PARENT_SEEN).some((k) => /cannotKeepPlace|wouldLoop/.test(k)), `说过「做不了」：${J(REPLACE_PARENT_SEEN)}`);
     console.log(`    selection.replace_parent 走到的：${J(REPLACE_PARENT_SEEN)}`);
+  });
+});
+
+describe("给根包一层（selection.create_parent 对根，2026-12-17）经 APIRegistry 进公共随机走", () => {
+  it("8 组 × 150 下全绿；包过、顶替回去过；旧的根世界里不动、选着的路跟着走", () => {
+    const r = walkDocument({ make: (x) => maker(x), seeds: walkSeeds([91, 92, 93, 94, 95, 96, 97, 98], 2), steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 3 }, () => WRAP_ROOT_ACTION), ...Array.from({ length: 3 }, () => SELECTION_ACTION)] });
+    eq(r.steps, walkSeeds([1, 2, 3, 4, 5, 6, 7, 8], 2).length * 150, "每组 150 下都走完");
+    eq(J(WRAP_ROOT_WRONG), "[]", "做成了的都对");
+    for (const k of ["wrap", "wrap:badArgs", "wrap:guidAlreadyUsed", "back"]) covered((WRAP_ROOT_SEEN[k] ?? 0) > 0, `${k} 走到过：${J(WRAP_ROOT_SEEN)}`);
+    console.log(`    给根包一层走到的：${J(WRAP_ROOT_SEEN)}`);
   });
 });
 

@@ -20,7 +20,7 @@ API 总的号：2.2.0
 - `modifier` 2.3.0（系统层）
 - `paint` 3.8.0（系统层）
 - `part` 2.3.0（系统层）
-- `selection` 2.4.0（系统层）
+- `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
 - `doc` 2.0.0（在文档外面）
 
@@ -1682,14 +1682,14 @@ Moves, rotates and scales the given parts in their owner, like Blender's object 
 
 ### selection.create_parent
 
-Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.
+Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part. With nothing selected and active_path the root: the root itself gets a parent. A new empty definition becomes the scene's root and new_part is the part in it that places the old root; nothing moves in the world, and what is selected in other layers stays selected (placement, dest_path, before and arrival_options are not for this). selection.replace_parent on that part goes back to the old root.
 
 - 模块：selection
 - 参数：
   - `scene`（必有）：guid — The editor scene whose view_layer holds the selection.
   - `active_path`（必有）：list of string（可以空） — The path of the layer being edited (part guids from the scene's root; empty = the root).
   - `new_asset`（必有）：guid — The new definition's guid (not in this file yet).
-  - `new_part`（必有）：string — The new part's guid (not in the layer's parts yet).
+  - `new_part`（必有）：string — The new part's guid (not in the layer's parts yet). When the root gets a parent: the part that places the old root.
   - `name`（可省）：string — The new definition's name (default: it has no name property).
   - `placement`（可省）：record { position?, rotation?, scale? } — Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world.
     - `position`（可省）：tuple [number, number, number]

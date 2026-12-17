@@ -15,7 +15,7 @@ import { CommandCanceled } from "../../document-model/command-registry/index.ts"
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { CommandComment, Json } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../api/index.ts";
-import { standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
+import { EMPTY_GEOMETRY_TYPE, standardGeometryTypes } from "../../document-model/geometry-type/index.ts";
 import { defineCommand, type CallResult, type CommandContext, type CommandMapOf, type GeometryCommandName, type GeometryElements, type GeometryInstruction, type GeometryInstructionArgsMap } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { PLACEMENT_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type PlacementArg, type RouteArg, type TransformArg } from "../api/transform-schema.ts";
@@ -198,13 +198,24 @@ const HIDE_CMD = defineCommand({
 //     （2026-12-06 Claude Fable 5.2；user：「整张被围住才带上」。原来是 duplicateElements 再 deleteElements：删除菜单的删法删边会带走旁边没选着的面，只选着边、点时面就没了）。
 //   · 选区：这一层选着的直接部件换成新的那一份（图元在新的定义里选着，是管几何的那一家在 dest 里选上的）。
 // 这种几何没有 separateElements = 图元不动、说一句 notSupported；部件也没选着 = 整条不做。
+// 对根（顶替父物体工单第 2 刀，2026-12-17 Claude Opus 5.5；user：「给根包一层 这个就是创建父物体啊」）：在根这一层、什么都没选着 = 根外面包一层：
+//   新建一个 empty 的定义，它的清单里一行摆着旧的根，场景的 root 改指到它（changeRootCalls）；Selection 里每条路前面加上新的那一行。
+//   新的那一行不写摆放：旧的根自己有 transform 的话照旧用它自己的，世界里不动。再顶替父物体 = 回到原来的根。
+function wrapRoot(cmd: string, ctx: CommandContext, scene: Guid, root: Guid, a: { readonly new_asset: Guid; readonly new_part: string; readonly name?: string }): void {
+  const { new_asset: asset, new_part: part, name } = a;
+  if (ctx.reader.has(asset)) cancel(cmd, "guidAlreadyUsed", { guid: asset }, `guid ${asset} is already there`);
+  const view = changeRootCalls(ctx.reader, scene, asset, (p) => [part, ...p]);
+  call(ctx, { name: "document.asset.add", args: { asset, type: "definitions", properties: { geometry_type: { value: EMPTY_GEOMETRY_TYPE.name }, ...(name !== undefined ? { name: { value: name } } : {}) } } });
+  call(ctx, { name: "document.part.add", args: { owner: asset, entry: { guid: part, asset: root } } });
+  for (const c of view) call(ctx, c);
+}
 const CREATE_PARENT_CMD = defineCommand({
   name: "selection.create_parent",
-  doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part.",
+  doc: "Makes what is selected in this layer a component (SketchUp's Make Component; with only parts selected: Unity's create empty parent): a new definition is made and placed in this layer; the selected parts are moved into it (part.create_parent: they keep their guids and stay where they are in the world); the selected points / edges / faces are separated into it (the separate command of the layer's geometry type: what comes along and what stays is that geometry's rule; for a mesh, Blender's Separate). With elements selected the new definition is of the layer's geometry type, otherwise empty. Afterwards the new part is the layer's selected part. With nothing selected and active_path the root: the root itself gets a parent. A new empty definition becomes the scene's root and new_part is the part in it that places the old root; nothing moves in the world, and what is selected in other layers stays selected (placement, dest_path, before and arrival_options are not for this). selection.replace_parent on that part goes back to the old root.",
   params: {
     scene: SCENE, active_path: LAYER,
     new_asset: { schema: { kind: "guid" }, doc: "The new definition's guid (not in this file yet)." },
-    new_part: { schema: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet)." },
+    new_part: { schema: { kind: "string" }, doc: "The new part's guid (not in the layer's parts yet). When the root gets a parent: the part that places the old root." },
     name: { schema: { kind: "string" }, optional: true, doc: "The new definition's name (default: it has no name property)." },
     placement: { schema: PLACEMENT_SCHEMA, optional: true, doc: "Where the new part is placed in this layer (default: at the layer's origin, not rotated or scaled). What goes into it stays where it was in the world." },
     dest_path: { schema: { kind: "list", of: { kind: "string" }, allowEmpty: true }, optional: true, doc: "The path of the layer that gets the new part instead of this layer (part guids from the scene's root; empty = the root); the new part stays where it is in the world (part.set_parent). With the layer's own owner as dest_path: Blender's Separate (the new part is a sibling of the object being edited). Afterwards the new part is selected in dest_path and this layer has no selected parts. Default: this layer." },
@@ -212,7 +223,14 @@ const CREATE_PARENT_CMD = defineCommand({
     arrival_options: { ...ARRIVAL_OPTIONS, doc: `Only when points / edges / faces are separated. ${ARRIVAL_OPTIONS.doc} Here: modifier: { new_modifiers } = the new definition gets copies of this layer's definition's modifiers (Blender's Separate keeps the modifiers); paint: { new_images } = the paint of the separated faces goes into new images of the new definition, and this layer's definition is repacked.` },
   },
   run(ctx, a, comment) {
-    const C = "selection.create_parent", scene = a.scene, layer = a.active_path, h = held(C, ctx, scene, layer), parts = h.sel.parts;
+    const C = "selection.create_parent", scene = a.scene, layer = a.active_path;
+    const top = layer.length ? null : selectionAt(ctx.reader, scene, layer);
+    if (top && !top.parts.length && !(top.point.length + top.edge.length + top.face.length)) {
+      if (a.placement !== undefined || a.dest_path !== undefined || a.before !== undefined || a.arrival_options !== undefined) cancel(C, "badArgs", {}, "nothing is selected in the root layer, so the root itself gets a parent; placement, dest_path, before and arrival_options are not for that");
+      wrapRoot(C, ctx, scene, top.owner, a);
+      return;
+    }
+    const h = held(C, ctx, scene, layer), parts = h.sel.parts;
     const dest = a.dest_path;
     checkArrivalOptions(ctx, C, a.arrival_options);
     if (dest === undefined && a.before !== undefined) cancel(C, "badArgs", {}, "before is only for dest_path");

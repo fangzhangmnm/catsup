@@ -116,6 +116,7 @@ export function hierarchyItems(ctx: ToolCtx, at: PointerSample, pop: ContextPopu
   const owner = ctx.layer, scene = ctx.sceneGuid;
   const out: SelectionWindowItem[] = [];
   if (pop.on === "self" && types.length) out.push(newChildItem(ctx, owner, types));
+  if (pop.on === "self" && ctx.layerPath.length === 0 && !ctx.selection.parts.length && !heldElements(ctx)) out.push(rootParentItem(scene));
   if (pop.on === "child") {
     const parts = partsAfterFirst(ctx, at, pop);
     if (parts.length) out.push(createParentItem(ctx, scene, owner, parts.length === 1 && !heldElements(ctx), elementPoints));
@@ -271,6 +272,13 @@ function createParentItem(ctx: ToolCtx, scene: Guid, owner: Guid, one: boolean, 
       return originLastStepEdit(label, "新父亲摆在", ran.choices, ran.origin, {}, callsOf);
     },
   };
+}
+
+/** 创建父物体，对着场景的根（顶替父物体工单第 2 刀，2026-12-17 Claude Opus 5.5）：在根这一层、什么都没选着时点空处，根外面包一层空的定义，原来的根是它里面的一个部件。
+ *  选着东西时点空处出的是上面那一项（收选着的）。没有量，不出马后炮；不写键（G 要先选着东西）。做完之后人站在新的根这一层，视图不用写。 */
+function rootParentItem(scene: Guid): SelectionWindowItem {
+  const asset = crypto.randomUUID(), part = crypto.randomUUID();
+  return { id: "createParent", label: "创建父物体", calls: () => [{ name: "selection.create_parent", args: { scene, active_path: [], new_asset: asset, new_part: part } }] };
 }
 
 /** 顶替父物体（顶替父物体工单第 1 刀，2026-12-17 Claude Opus 5.5）：选着的那一个部件和这一层的定义换位置，这一层变成它的孩子；这一层是场景的根也行（它成了新的根）。

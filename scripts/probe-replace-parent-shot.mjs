@@ -1,5 +1,5 @@
 // scripts/probe-replace-parent-shot.mjs —— 无头拍「顶替父物体」（顶替父物体工单第 1 刀）：场景的根改指之后画面、点选、大纲窗跟不跟得上。
-//   开局站在根这一层 → 顶面做成组件 → 右键它 › 顶替父物体（它成了根）→ 右键原来的根 › 顶替父物体（换回来）→ 撤销三步。
+//   开局站在根这一层 → 顶面做成组件 → 右键它 › 顶替父物体（它成了根）→ 右键原来的根 › 顶替父物体（换回来）→ 撤销三步 → 右键空处 › 创建父物体（根外面包一层，第 2 刀）→ 再顶替回去。
 // created 2026-12-17 by Claude Opus 5.5。照 scripts/probe-component-explode-shot.mjs 的做法（shot-kit.mjs，只走无头）。
 // 用法：node scripts/probe-replace-parent-shot.mjs <输出文件夹>
 import { openShot } from "./shot-kit.mjs";
@@ -42,6 +42,20 @@ try {
   for (let k = 0; k < 2; k++) { await page.keyboard.press("Control+z"); await page.waitForTimeout(300); }   // 右键点中没选着的也是一步
   await rclick(top);
   check(await pick("顶替父物体"), "撤销三步之后顶面又是孩子，点得中");
+  // 第 2 刀：根外面包一层（右键空处 › 创建父物体），再顶替回去。先撤销到顶面是孩子，清空选区
+  await page.keyboard.press("Control+z"); await page.waitForTimeout(300);
+  const empty = { x: 620, y: 420 };
+  await click(empty);
+  await rclick(empty);
+  await shot("r2-1-popup-empty.png");
+  check(await pick("创建父物体"), "什么都没选着，空处出「创建父物体」");
+  console.log("   提示行：", (await st()).line);
+  await shot("r2-2-wrapped.png");
+  await rclick(front);
+  await shot("r2-3-popup-on-old-root.png");
+  check(await pick("顶替父物体"), "原来的根现在是孩子，点得中、能顶替回去");
+  console.log("   提示行：", (await st()).line);
+  await shot("r2-4-back.png");
 } finally {
   await close();
 }

@@ -578,6 +578,40 @@ export const REPLACE_PARENT_ACTION: WalkAction = Object.freeze({ name: "replaceP
   else if (!layer.length && !near(C1, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])) REPLACE_PARENT_WRONG.push(`${key}: the new root has a placement`);
 } });
 
+/** 给根包一层（顶替父物体工单第 2 刀，2026-12-17 Claude Opus 5.5）：跑了几次、说了什么；WRONG = 做成了、却不对的。
+ *  根这一层先清空选区（少数不清：那是做成组件的那一支），再叫 selection.create_parent。做成了就比：旧的根在世界里不动、别的层选着的路前面多一段；
+ *  接着有一半顶替回去：根又是原来的那一个，每条选着的路和包之前一样。 */
+export const WRAP_ROOT_SEEN: Record<string, number> = {};
+export const WRAP_ROOT_WRONG: string[] = [];
+let wrapRootFresh = 0;
+export const WRAP_ROOT_ACTION: WalkAction = Object.freeze({ name: "wrapRoot", run: (x: Document, r: () => number) => {
+  if (!x.reader.has(SCENE)) { runCalls(x, viewLayerCalls(x, r)); return; }
+  const api = walkApiOf(x), rootNow = (): string | undefined => x.reader.find(SCENE, ["root", "value", "ref"]) as string | undefined;
+  const picked = (): string[][] => ((x.reader.find(SCENE, ["view_layer", "selected"]) as readonly (readonly string[])[] | undefined) ?? []).map((p) => [...p]);
+  const bare = (): boolean => { const s = selectionAt(x.reader, SCENE, []); return !!s && !s.parts.length && !(s.point.length + s.edge.length + s.face.length); };
+  if (r() < 0.9) { try { for (const c of wholeLayerCalls(x.reader, SCENE, [], "none", () => true)) runApiCall(x, api, c); } catch { /* 场景读不出：下面那一条自己会说 */ } }
+  const root = rootNow(), before = picked(), wraps = bare(), n = ++wrapRootFresh, asset = r() < 0.05 && root ? root : gid(0x720000 + n), part = `00000000-0000-4000-9400-${n.toString(16).padStart(12, "0")}`;
+  const M = (rt: string, path: readonly string[]): string | null => { const t = x.occurrences(rt), id = t.occurrence(path); return id === undefined ? null : JSON.stringify(Array.from(t.matrix(id))); };
+  const at = root && wraps ? M(root, []) : null;
+  const step = (c: ApiCall): string[] => { runApiCall(x, api, c); return api.lastComments().map((q) => String(q.code)); };
+  const said = step({ name: "selection.create_parent", args: { scene: SCENE, active_path: [], new_asset: asset, new_part: part, ...(r() < 0.2 ? { placement: { position: [1, 0, 0] } } : {}) } });
+  const key = `${wraps ? "wrap" : "other"}${said.length ? `:${said[0]}` : ""}`;
+  WRAP_ROOT_SEEN[key] = (WRAP_ROOT_SEEN[key] ?? 0) + 1;
+  if (!wraps || said.length || !root) return;
+  if (rootNow() !== asset) WRAP_ROOT_WRONG.push("the scene does not point at the new root");
+  if (M(asset, [part]) !== at) WRAP_ROOT_WRONG.push("the old root moved in the world");
+  if (JSON.stringify(picked()) !== JSON.stringify(before.map((p) => [part, ...p]))) WRAP_ROOT_WRONG.push("the selected paths did not follow");
+  if (r() < 0.5) return;
+  const wrapped = picked();
+  for (const c of replacePartsCalls(x.reader, SCENE, [], [part], part)) runApiCall(x, api, c);
+  const back = step({ name: "selection.replace_parent", args: { scene: SCENE, active_path: [], new_part: part.replace("-9400-", "-9500-") } });
+  const k2 = `back${back.length ? `:${back[0]}` : ""}`;
+  WRAP_ROOT_SEEN[k2] = (WRAP_ROOT_SEEN[k2] ?? 0) + 1;
+  if (!back.every((c) => c === "sharedDefinitionsChanged")) return;
+  if (rootNow() !== root) WRAP_ROOT_WRONG.push("going back did not give the old root");
+  if (JSON.stringify(picked()) !== JSON.stringify(wrapped.map((p) => p.slice(1)).filter((p) => p.length))) WRAP_ROOT_WRONG.push("going back did not give the old paths");   // 乱造的选区里有空的路（指着根自己）：根不是部件，回去之后拿掉
+} });
+
 /** part.set_parent 跑了几次、说了什么（键 = "done" 或者说的那一句的代号）。 */
 export const SET_PARENT_SEEN: Record<string, number> = {};
 export const SET_PARENT_ACTION: WalkAction = Object.freeze({ name: "setParent", run: (x: Document, r: () => number) => {

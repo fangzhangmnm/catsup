@@ -33,7 +33,7 @@ BANDS = [
     dict(name="不进 API 的", note="崩溃影子是附加层，钟和开机的提示归装它的那一方", items=plain("崩溃影子的拍和恢复")),
   ]),
   dict(title="对选区下指令", sub=["系统层。selection-broadcasting", "（user 12-03：「应该是系统层吧，", "系统之间是可以相互依赖的」）。", "对着 Blender 的 bpy.ops.transform.*。"], groups=[
-    dict(name="selection-broadcasting src/systems/selection-broadcasting/", note="四条 2026-12-05 做了（部件引擎工单第 5 刀），做成组件、炸开 2026-12-06（第 10 刀），顶替父物体 2026-12-17（对根也生效：改指编辑器场景的 root）：问「选」这一层选着什么，部件交给 part.* / document.part.*，图元照几何类型交给管它的引擎声明的命令（问 APIRegistry；现在 = mesh.*）；对别家只照名字叫命令", items=cmd("selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.create_parent", "selection.explode", "selection.replace_parent")),
+    dict(name="selection-broadcasting src/systems/selection-broadcasting/", note="四条 2026-12-05 做了（部件引擎工单第 5 刀），做成组件、炸开 2026-12-06（第 10 刀），顶替父物体、给根包一层（create_parent 在根这一层、什么都没选着时）2026-12-17（都改指编辑器场景的 root）：问「选」这一层选着什么，部件交给 part.* / document.part.*，图元照几何类型交给管它的引擎声明的命令（问 APIRegistry；现在 = mesh.*）；对别家只照名字叫命令", items=cmd("selection.transform", "selection.duplicate", "selection.delete", "selection.hide", "selection.create_parent", "selection.explode", "selection.replace_parent")),
   ]),
   dict(title="（虚框）插件的系统层那一段", dashed=True, sub=["系统层。现在是空的，可能会空很久。", "插件是竖着的一包，三段：小库、系统层、", "用户态。这一段是命令和问法。", "头一条设计思想（user 12-04，试行、", "可以挑战）：官方的和插件没有本质的不同。"], groups=[
     dict(name="现在是空的", note="mesh 是官方第一方，不是插件（user 12-04）；这一轮只定设计、不做", items=todo("以后的插件交来的命令和问法")),

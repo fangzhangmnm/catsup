@@ -249,7 +249,7 @@ export declare const SELECTION_COMMANDS: readonly [import("../api/registry.ts").
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "The new part's guid (not in the layer's parts yet).";
+        readonly doc: "The new part's guid (not in the layer's parts yet). When the root gets a parent: the part that places the old root.";
     };
     readonly name: {
         readonly schema: {
