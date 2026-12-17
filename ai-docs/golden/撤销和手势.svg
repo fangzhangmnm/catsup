@@ -111,7 +111,8 @@
 <text x="984.0" y="685.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工具交命令是 fire and forget，不回头合并，所以不合并的话，撤销记录会随着手势的长度线</text>
 <text x="984.0" y="703.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">性涨。</text>
 <text x="984.0" y="725.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势开着时的堆积不归它管：靠系统的底座自己攒着，少写作品。画笔就是这样。</text>
-<text x="984.0" y="747.0" font-size="12.5" fill="#b3261e" font-weight="normal" text-anchor="start">画的底座还没有合并，交的是一串小份。</text>
+<text x="984.0" y="747.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">子步越少越好：能随手合并的就合并，不做极限操作（user 2026-12-16）。</text>
+<text x="984.0" y="769.0" font-size="12.5" fill="#b3261e" font-weight="normal" text-anchor="start">画的底座还没有合并，交的是一串小份。</text>
 <text x="24.0" y="837.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、谁知道什么</text>
 <text x="157.0" y="837.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">从上到下，上面的叫下面的。</text>
 <rect x="24" y="849" width="1512" height="30" fill="#37474f"/>
