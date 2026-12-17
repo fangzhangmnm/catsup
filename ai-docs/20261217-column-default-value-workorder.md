@@ -150,7 +150,7 @@
 
 ### 第 4 刀（2026-12-17，Claude Opus 5.5；分支 `column-default-value-4`）
 
-类型检查过；`npm test`（平时那一档，140 个文件）1466 过、0 红（红线守卫过，画画内核 726 过），在这一条记录所在的提交上。没跑探针、没推开发版。
+类型检查过；`npm test`（平时那一档，140 个文件）1466 过、0 红（红线守卫过，画画内核 726 过），在 `e1e6eca6f` 上。合进 main 之后在同一个提交上跑了完整的乱走（`node test/par.mjs --full`）：38 过、0 红。没跑探针、没推开发版。
 
 做出来的样子：
 - 修改器交的一列 = `ModifierColumn`（`src/systems/modifiers/modifier.ts`），多可以省的 `declaration`（`inheritance`、`default_value`）。查只在 `carry.ts` 的 `checkColumns`：新造的没交、样子不对，已经有的又交 = 抛，说是哪个修改器、哪一列。行不动的那一种写法（`sameRows`）同一条。
