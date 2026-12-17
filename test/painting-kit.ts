@@ -1,5 +1,5 @@
 // test/painting-kit.ts —— 测试里画画内核的显卡接口：内核自带的软件的那一个（不带浏览器）。画的包装的 PaintingGraphics 的 Node 版。
-// created 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀）。产品里浏览器的那一个 = src/app/painting-graphics.ts。
+// created 2026-12-10 by Claude Fable 5.2（绘制工单第 11 刀）。产品里浏览器的那一个 = src/paint-blob/painting-graphics.ts。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { SoftGl2Port } from "../src/paint/kernel/src/backend/soft-gl2-port.ts";
 import type { PaintingGraphics, PaintingRect } from "../src/paint-blob/painting.ts";

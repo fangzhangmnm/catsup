@@ -373,6 +373,45 @@ describe("守卫：UV 系统（src/systems/uv）不碰浏览器、不 import 用
   });
 });
 
+/** 绘制这一摊（绘制返工工单第 14 刀，2026-12-16 Claude Opus 5.5；ai-docs/20261216-paint-rework-workorder.md 25.1、25.3）：
+ *  ① 在显卡上算的东西住系统这一侧（显卡画面递进来），照旧无头：不碰浏览器的全局、不听事件、运行时不认 WebGL2RenderingContext 这个类（当类型用可以）。
+ *  ② app 壳里不写 shader、不写怎么在显卡上算、怎么传。
+ *  ③ 绘制对修改器无知：只认识 derived attributes 交的东西，不 import 修改器系统，代码里不出现哪一种修改器的名字（注释、命令给人看的说明不算）。 */
+const PAINT_DIRS = ["src/systems/paint", "src/paint-blob", "src/derived-data/texel-owners", "src/derived-data/final-surface-hit", "src/user-space/tools/paint"];
+const paintCode = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1").replace(/\bdoc: "(?:[^"\\]|\\.)*"/g, 'doc: ""');
+function graphicsHeadlessBad(f: string, src: string): string[] {
+  return [...partEngineBad(f, src), ...[...paintCode(src).matchAll(/\binstanceof\s+WebGL\w*|\btypeof\s+WebGL\w*|\baddEventListener\b|\bOffscreenCanvas\b/g)].map((m) => `${f}: ${m[0]}`)];
+}
+function shellGraphicsBad(f: string, src: string): string[] {
+  return [...paintCode(src).matchAll(/#version\s+300|\bgl_(?:Position|FragCoord|FragColor)\b|\.(?:createProgram|createShader|shaderSource|linkProgram|drawArrays|drawElements|drawArraysInstanced|drawElementsInstanced|texImage2D|texSubImage2D|texStorage2D|readPixels)\s*\(/g)].map((m) => `${f}: ${m[0]}`);
+}
+function modifierNamesBad(f: string, src: string, names: readonly string[]): string[] {
+  const code = paintCode(src), out = [...code.matchAll(/\bfrom\s*"([^"]*\/modifiers\/[^"]*)"/g)].map((m) => `${f} → ${m[1]}`);
+  for (const n of names) if (new RegExp(`(?<![A-Za-z])${n}`, "i").test(code)) out.push(`${f}: ${n}`);
+  return out;
+}
+describe("守卫：绘制这一摊无头；app 壳里不写在显卡上怎么算；绘制不认识哪一种修改器（带对照）", () => {
+  const read = (f: string): string => fs.readFileSync(f, "utf8");
+  it("绘制系统和画的底座（在显卡上算的也在里面）不碰浏览器、不 import 用户态和 app 壳", () => {
+    const files = [...walk("src/systems/paint"), ...walk("src/paint-blob")];
+    for (const f of ["src/systems/paint/base/stroke-coverage-graphics.ts", "src/paint-blob/painting-graphics.ts"]) assert(files.includes(f), `${f} 扫到了`);
+    eq(files.flatMap((f) => graphicsHeadlessBad(f, read(f))).join("\n"), "", "显卡画面由渲染引擎交、总接线递进来");
+    eq(graphicsHeadlessBad("x.ts", 'const a = gl instanceof WebGL2RenderingContext; canvas.addEventListener("webglcontextlost", f);').length, 2, "对照：点得出来");
+    eq(graphicsHeadlessBad("x.ts", "let gl: WebGL2RenderingContext; // gl instanceof WebGL2RenderingContext").length, 0, "对照：当类型用、注释不算");
+  });
+  it("src/app 里没有 shader，不直接建程序、画、传像素", () => {
+    eq([...walk("src/app")].filter((f) => f !== "src/app/main.ts" /* 老程序的总接线，不进编译 */).flatMap((f) => shellGraphicsBad(f, read(f))).join("\n"), "", "算法和知识住它那一家系统（或者系统的底座）");
+    eq(shellGraphicsBad("x.ts", "const V = `#version 300 es\nvoid main() { gl_Position = p; }`; gl.drawArrays(gl.TRIANGLES, 0, 3);").length, 3, "对照：点得出来");
+  });
+  it("绘制这一摊不 import 修改器系统、代码里没有修改器的名字", () => {
+    const names = [...walk("src/systems/modifiers")].flatMap((f) => [...read(f).matchAll(/^\s*readonly type = "(\w+)"/gm)].map((m) => m[1]));
+    for (const n of ["mirror", "subdivision"]) assert(names.includes(n), `修改器的名单里有 ${n}`);
+    eq(PAINT_DIRS.flatMap((d) => [...walk(d)]).flatMap((f) => modifierNamesBad(f, read(f), names)).join("\n"), "", "只认识 derived attributes 交的表和来历");
+    eq(modifierNamesBad("x.ts", 'import { mirror } from "../modifiers/mirror.ts";\nif (type === "mirror") {}', ["mirror"]).length, 2, "对照：点得出来");
+    eq(modifierNamesBad("x.ts", '// mirror 的两半\nconst c = { doc: "mirrored faces included" };', ["mirror"]).length, 0, "对照：注释、命令的说明不算");
+  });
+});
+
 /** auto uv（绘制工单第 26 刀，2026-12-13 Claude Fable 5.2）：系统层，无头——同一条规矩；不 import 绘制系统、画的包装（它不认识像素、图），也不 import UV 系统（照名字叫）。
  *  UV 系统不 import auto uv、源码里不出现 uv_policy 这个名字的读写（参数都是叫的人明写的）。 */
 describe("守卫：auto uv（src/systems/auto-uv）不碰浏览器、不 import 用户态、绘制系统、UV 系统；UV 系统不读 uv_policy", () => {

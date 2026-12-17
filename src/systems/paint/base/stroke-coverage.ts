@@ -6,7 +6,7 @@
 //
 // 两份实现，同一份合同，拿着它的人（./open-stroke.ts）不知道手上是哪一份：
 //   · CPU 的（这个文件）：整数小库 src/utilities/tip-coverage。慢、精确、在 Node 里能跑；像素笔、油漆桶（照一批 face 的一笔）只有它。
-//   · 显卡的（src/app/stroke-coverage-graphics.ts，app 壳建、总接线照 configureStrokeCoverage 递）：圆笔（max、over、橡皮）。没递、这块显卡不行 = 用 CPU 的。
+//   · 显卡的（./stroke-coverage-graphics.ts；总接线递显卡画面、照 configureStrokeCoverage 递给每份文档）：圆笔（max、over、橡皮）。没递、这块显卡不行 = 用 CPU 的。
 //   以后要一份慢一点、逐位可复现的显卡版 = 再写一份照这个合同的，换递进来的那一个。
 // 两份对得上的容差 = ai-docs/20261216-render-correctness-and-precision.md 第五节；对照 = experiments/20261216-paint-rework-4-graphics/。
 // 它是缓存：扔了只会慢。和源头对不对得上归拿着它的人管；这里只答一句「攒着的还在不在」（lost：画布换了大小、显卡画面丢了 = 不在了，照源头重画）。

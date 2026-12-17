@@ -5,9 +5,8 @@
 //   「离笔的边线多远」：每一颗笔尖单独看（over 的笔每一颗都有自己的边线）：把它的半径加减 k 格各画一遍 CPU 的，一格在两遍里一样是画上或者没画上 = 离这一颗的边线超过 k 格。
 import { apiHandOf } from "../../test/step-hand.ts";
 import { Renderer3 } from "../../src/minccino/providers/three/render3.ts";
-import { configureStrokeCoverage } from "../../src/systems/paint/index.ts";
-import { sharedPaintingGraphics } from "../../src/app/painting-graphics.ts";
-import { strokeCoverageGraphics } from "../../src/app/stroke-coverage-graphics.ts";
+import { configureStrokeCoverage, strokeCoverageGraphics } from "../../src/systems/paint/index.ts";
+import { sharedPaintingGraphics } from "../../src/paint-blob/painting-graphics.ts";
 import type { Painting } from "../../src/paint-blob/painting.ts";
 import { withGeometryReadings } from "../../src/app/geometry-readings.ts";
 import { APIRegistry, type ApiCommandMap } from "../../src/systems/api/registry.ts";
@@ -27,7 +26,7 @@ const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; ret
 const canvas = document.getElementById("view") as HTMLCanvasElement;
 canvas.width = 64; canvas.height = 64;
 const renderer = new Renderer3(canvas);
-const gl = renderer.sharedGraphics() as WebGL2RenderingContext;
+const shared = renderer.sharedGraphics()!, gl = shared.gl, warn = (m: string): void => console.warn(m);
 /** 收笔里落层那一条花了多少毫秒。 */
 let landMs = 0;
 /** 删了不是这块画面上的东西的：谁删的。 */
@@ -36,7 +35,7 @@ for (const n of ["deleteTexture", "deleteFramebuffer", "deleteBuffer", "deleteVe
   const orig = (gl[n] as (x: unknown) => void).bind(gl);
   (gl as unknown as Record<string, unknown>)[n] = (x: unknown): void => { gl.getError(); orig(x); if (gl.getError()) wrongDeletes.add(`${n} ${(new Error().stack ?? "").split("\n").slice(2, 6).map((l) => l.trim().split(" (")[0]).join(" < ")}`); };
 }
-const graphics = sharedPaintingGraphics(() => gl), coverage = strokeCoverageGraphics(() => gl);
+const graphics = sharedPaintingGraphics(() => shared, warn), coverage = strokeCoverageGraphics(() => shared, warn);
 
 interface Scene { readonly d: ReturnType<typeof productDocument>; readonly api: APIRegistry; readonly painting: Painting }
 /** 六张面的 UV 叠在一起、错开半格（第 13 刀：够得着就画，两份同一条规矩）。 */
@@ -161,7 +160,7 @@ async function main(): Promise<void> {
 
   // 很淡的长笔（over，400 颗、浓度 2%）；显卡画不进浮点贴图时的 R8；一笔当中铺新面、画布长大
   const sharedScene = (maker: typeof coverage | null): Scene => { const f = scene(false, 2, true, 60); if (maker) configureStrokeCoverage(f.d, maker); return f; };
-  const r8: typeof coverage = strokeCoverageGraphics(() => gl), status = gl.checkFramebufferStatus.bind(gl), storage = gl.texStorage2D.bind(gl), patched = gl as unknown as Record<string, unknown>;
+  const r8: typeof coverage = strokeCoverageGraphics(() => shared, warn), status = gl.checkFramebufferStatus.bind(gl), storage = gl.texStorage2D.bind(gl), patched = gl as unknown as Record<string, unknown>;
   let format = 0;
   patched.texStorage2D = (...a: Parameters<typeof storage>): void => { format = a[2]; storage(...a); };
   patched.checkFramebufferStatus = (t: number): number => (format === gl.R16F ? 0 : status(t));   // 这台显卡装作画不进 R16F，直到那一份开过

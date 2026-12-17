@@ -50,9 +50,6 @@ const LINE = ["src/systems/document-lifecycle",   /* 文档的生命周期这一
   "src/app/passwords.ts", "src/app/reset-to-factory.ts",
   // ☰ 照老程序补齐（2026-12-10 Claude Fable 5.2）：新写的使用手册面板；调试日志面板转正（复现包改成由老的总接线递进来，面板自己不再连着老内核）；md-lite（什么都不 import）
   "src/app/help-sheet.ts", "src/app/debug-log-sheet.ts", "src/app/ui/md-lite.ts",
-  // 绘制工单第 11 刀（2026-12-10 Claude Fable 5.2）：浏览器里画画内核的显卡接口（app 壳建，照口递给画的包装；只 import 画的包装）
-  "src/app/painting-graphics.ts",
-  "src/app/stroke-coverage-graphics.ts",   // 绘制返工工单第 4 刀（2026-12-16）：笔迹缓冲在显卡上的那一份
   // 绘制返工工单第 5 刀（2026-12-16 Claude Opus 5.5）：画的旧图块什么时候压（只 import 画的包装）
   "src/app/painting-tile-compaction.ts",
   // 上岸表第 164、165、171 件「文件协议落实」（2026-12-03 Claude Fable 5.2）：文件协议里所有和版本有关的判断（纯模块，什么都不 import）。新的线里新写的，不是翻译层

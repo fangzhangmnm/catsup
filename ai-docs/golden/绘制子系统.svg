@@ -207,15 +207,15 @@
 <text x="132.0" y="2606.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">号照它自己的账退。两条命令之间</text>
 <text x="132.0" y="2624.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核的令牌不开着，所以一笔当中</text>
 <text x="132.0" y="2642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画布可以长大、可以清 texel。</text>
-<text x="132.0" y="2665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核的显卡接口由 app 壳照口递</text>
-<text x="132.0" y="2683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">进来（浏览器里 = src/app/pain</text>
-<text x="132.0" y="2701.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ting-graphics.ts，建在渲染引</text>
-<text x="132.0" y="2719.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">擎交出来的那块显卡画面上，第 14</text>
-<text x="132.0" y="2737.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 刀；Node 里 = 内核自带的软件</text>
-<text x="132.0" y="2755.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的那一个）。共用时交给显示的是</text>
-<text x="132.0" y="2773.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">合成好的那张图在显卡上的贴图，</text>
-<text x="132.0" y="2791.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不读回。新程序里 import 画画内</text>
-<text x="132.0" y="2809.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">核的只有它。</text>
+<text x="132.0" y="2665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">内核的显卡接口照口递进来（浏览</text>
+<text x="132.0" y="2683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">器里 = src/paint-blob/painti</text>
+<text x="132.0" y="2701.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ng-graphics.ts，建在渲染引擎</text>
+<text x="132.0" y="2719.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交出来、总接线递的那块显卡画面</text>
+<text x="132.0" y="2737.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">上；Node 里 = 内核自带的软件的</text>
+<text x="132.0" y="2755.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">那一个）。共用时交给显示的是合</text>
+<text x="132.0" y="2773.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">成好的那张图在显卡上的贴图，不</text>
+<text x="132.0" y="2791.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">读回。新程序里 import 画画内核</text>
+<text x="132.0" y="2809.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的只有它。</text>
 <rect x="359.0" y="1888.0" width="221.0" height="938.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="371.0" y="1910.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">小库：铺法</text>
 <text x="371.0" y="1930.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/utilities/uv-packing/ · 第</text>

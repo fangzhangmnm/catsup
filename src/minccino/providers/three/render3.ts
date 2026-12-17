@@ -44,7 +44,7 @@ import { Residency, type ResidentId, residentsOf, pixelSky as isPixelSky } from 
 import { OverlayMarksDrawer } from "./overlay-marks.ts";
 import { PlacementOverlayDrawer } from "./placement-overlay.ts";
 import type { OverlayCtx, OverlayItem, OverlayLines, OverlayOfPlacement } from "../../overlay/index.ts";
-import type { RenderProvider, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
+import type { RenderProvider, SharedGraphics, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
 import { DEFAULT_VIEW_BUDGET, GRID_FINEST_PX, ladderWindow, WORLD_FRAME3, planFrame, checkBudget, type BudgetReport, type CameraSource, type Frame3, type Measurement, type PassDecl, type Vec3, type View, type ViewportSize, type Xform12 } from "../../index.ts";   // 视图 + frame graph（步 4）；相机来源 / 视口 / 坐标架（6c）
 import { bevelColumns, type BevelColumns } from "./bevel-edges.ts";
 import { geometryDigest, placementsDigest, LINE_FLAG, type Held, type HeldJson, type SceneSource, type SceneCursor, type PoolId, type PoolGeometry, type TextureId } from "../../contract/scene-source.ts";   // 内容那一道：开账、取账、逐份拿（大刀第三十三刀）
@@ -287,6 +287,8 @@ export class Renderer3 implements RenderProvider {
   private textures = new Map<TextureId, { tex: any; w: number; h: number; own: boolean } | null>();
   /** 显卡画面交出去过没有（sharedGraphics）。交出去过 = 别人会在这块画面上画，引擎每次自己碰显卡之前把 three 记着的状态作废。 */
   private graphicsShared = false;
+  /** 显卡画面丢过几次（SharedGraphics.generation）。 */
+  private graphicsLosses = 0;
   private readonly noMap = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; })();
   private readonly mapU: { value: any } = { value: this.noMap };
   private readonly mapSizeU = { value: new THREE.Vector2(0, 0) };
@@ -381,6 +383,7 @@ export class Renderer3 implements RenderProvider {
   readonly xr: XRFacade;
 
   constructor(canvas: HTMLCanvasElement, perf: PerfSink = NOOP_PERF) {
+    canvas.addEventListener?.("webglcontextlost", () => { this.graphicsLosses++; });
     canvas.addEventListener?.("webglcontextrestored", () => { this.refetchAll = true; });   // 显卡画面丢了又回来：顶点数组早放了，全部重拿（第三十三刀）
     this.perf = perf;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -506,11 +509,11 @@ export class Renderer3 implements RenderProvider {
   }
   dispose(): void { this.renderer.setAnimationLoop(null); this.dropTextures(); this.renderer.dispose(); }
   /** 共用显卡画面（绘制工单第 14 刀）：交出 three 画画用的那一个 WebGL2 上下文。不是 WebGL2 = null。 */
-  sharedGraphics(): unknown {
+  sharedGraphics(): SharedGraphics | null {
     const gl = this.renderer.getContext();
     if (typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) return null;
     this.graphicsShared = true;
-    return gl;
+    return { gl, generation: () => (gl.isContextLost() ? null : this.graphicsLosses) };
   }
   /** 引擎要碰显卡了：画面交出去过 = 别人可能动过显卡的状态，three 记着的那一份不作数，作废（three 把状态设回它的缺省、之后照常设）。 */
   // 作废之后把画到哪一张（render target）接回去：three 的 resetState 连「现在画到哪」一起清回画布。

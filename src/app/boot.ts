@@ -88,10 +88,9 @@ import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
 import { withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
-import { PAINT_API, PAINT_REGISTRATION, configureStrokeCoverage, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
+import { PAINT_API, PAINT_REGISTRATION, configureStrokeCoverage, openPaintImagePixels, strokeCoverageGraphics } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
 import { Painting, openPaintingTiles, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
-import { sharedPaintingGraphics } from "./painting-graphics.ts";
-import { strokeCoverageGraphics } from "./stroke-coverage-graphics.ts";
+import { sharedPaintingGraphics } from "../paint-blob/painting-graphics.ts";
 import { openTileCompaction } from "./painting-tile-compaction.ts";
 import { showNotice } from "./ui/notice.ts";
 import { firstSpot, joinWindowStack, windowTopFloor } from "./ui/float-host.ts";
@@ -234,11 +233,11 @@ function documentOptions(): DocumentOptions {
 }
 /** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
 /** 包里格式是 ora 的内容 = 一张画（画的包装）；别的格式照旧是一段字节（绘制工单第 4 刀）。编、解时的警告进控制台。 */
-/** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口由 app 壳建（整页一份、第一次要用才建），照口递给画的包装。
+/** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口整页一份、第一次要用才建（src/paint-blob/painting-graphics.ts）；总接线只递渲染引擎交的显卡画面。
  *  第 14 刀：建在渲染引擎交出来的那块显卡画面上——画一笔时渲染引擎不上传贴图，显存里一张图只有内核合成的那一份。 */
-const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics()) });
+const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics(), (msg) => console.warn(msg)) });
 /** 圆笔的笔迹缓冲在显卡上的那一份（绘制返工工单第 4 刀）：同一块画面，整页一份，每份文档建好就递。 */
-const STROKE_COVERAGE = strokeCoverageGraphics(() => renderer.sharedGraphics());
+const STROKE_COVERAGE = strokeCoverageGraphics(() => renderer.sharedGraphics(), (msg) => console.warn(msg));
 /** 画的旧图块的压缩（绘制返工工单第 5 刀）：整页一份，在第一张画之前装好。手停着 = 每帧画之前问一次（draw）；到后台 = 一段一段压完。 */
 const tileCompaction = openTileCompaction(openPaintingTiles((msg) => note("paint", msg)), { now: performance.now(), later: (fn) => { setTimeout(fn, 0); }, warn: (msg) => { console.warn(msg); note("paint", msg); } });
 document.addEventListener("visibilitychange", () => tileCompaction.setHidden(document.visibilityState === "hidden"));

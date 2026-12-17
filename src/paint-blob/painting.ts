@@ -68,7 +68,7 @@
 //       pseudoLayer(图层) 交那一格的把手（show、clear），不过元婴；格和包显卡的事都在 ./pseudo-layer.ts，这里只做两件要叫内核的：合成时照每一格盖（_overlays），land_pseudo_layer 落层。
 //       它不是真相：changes()、记号、落定都不看它；存、抄一份只含图层里的。别的改法照常读写图层，不管上面盖着什么。
 //       一笔是什么、盖着的图怎么算出来 = 绘制系统的 src/systems/paint/base/open-stroke.ts，这个文件不知道。
-//   · 落层和合成要画画内核的显卡接口：建的时候照口递进来（PaintingOpts.graphics；浏览器里的那一个由 app 壳建，Node 里 = 内核自带的软件的那一个）。这个文件不碰浏览器的全局。
+//   · 落层和合成要画画内核的显卡接口：建的时候照口递进来（PaintingOpts.graphics；浏览器里的那一个 = ./painting-graphics.ts，Node 里 = 内核自带的软件的那一个）。这个文件不碰浏览器的全局。
 //       没递 = 落不了层（抛）、交不出合成好的图（picture() = null）。
 //   · picture() = 内核合成的那一份（只合成、不上屏的 GLBoard），不再是「只认一层、抄那一层」的过渡做法。合成好的像素在手上留一份，只重读变了的那一块；
 //       pictureChangedSince(serial) 答「从那一份到现在画面上变了的矩形」（给显示：只重传改到的那一块）。撤销、重做、画布长大 = 整张。
@@ -122,7 +122,7 @@ export function sharedPaintingPort(gl: WebGL2RenderingContext): { readonly port:
   const port = BrowserGl2Port.fromContext(gl);
   return { port, textureOf: (composited) => port.glTextureOf(composited) };
 }
-/** 笔尖边缘的曲线的 GLSL（和画画软件的笔同一条，全仓一份）：在显卡上算笔迹缓冲的那一份（src/app/stroke-coverage-graphics.ts）用。 */
+/** 笔尖边缘的曲线的 GLSL（和画画软件的笔同一条，全仓一份）：在显卡上算笔迹缓冲的那一份（src/systems/paint/base/stroke-coverage-graphics.ts）用。 */
 export { STAMP_FALLOFF_GLSL };
 /** 全部的画在内存里的图块（图层现在的、撤销记录里旧的；画画内核的一个图块池，整页一份）。raw = 没压的，compressed = 压着的，字节。 */
 export interface PaintingTiles {

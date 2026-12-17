@@ -67,6 +67,13 @@ export type LineStyle = "pixel" | "thick";
  * 画的供货商：编辑器 / app 用到的全部（= 现状 three 那份的公开面；加一个供货商 = 实现这张脸）。
  * 分组：画一帧 / 内容流 / 视图设定（线稿 / 风格）/ XR / 回执。什么都不认识编辑器（守卫 ③）。
  */
+/** 共用的显卡画面（RenderProvider.sharedGraphics()）。 */
+export interface SharedGraphics {
+  readonly gl: WebGL2RenderingContext;
+  /** 这块画面是第几次活过来的：丢过一次，数就换一个（在上面建的东西跟着没了）；现在正丢着 = null（绘制返工工单第 14 刀）。 */
+  generation(): number | null;
+}
+
 /** 大刀第四十五刀：引擎也给名单用（HeldSource：取账 / 全部重拿 / 手里每份形状的摘要）。 */
 export interface RenderProvider extends HeldSource {
   readonly name: string;
@@ -82,10 +89,10 @@ export interface RenderProvider extends HeldSource {
   // ---- 内容（引擎开账、每帧取；null = 不画内容）----
   setSource(src: SceneSource | null): void;
   /** 共用显卡画面（绘制工单第 14 刀；user 2026-12-10：「可以开」）：交出引擎画画用的那块显卡画面，上游在上面画自己的贴图，再经 SceneSource.texture 交回来（TextureOnGraphics）。
-   *  three 那一家 = WebGL2RenderingContext；这一家没有这样的画面 = null。
+   *  three 那一家 = 它的 WebGL2 上下文；这一家没有这样的画面 = null。
    *  交出去之后的分工：引擎每次自己碰显卡之前，把自己记着的显卡状态作废（上游用完不用通知）；上游每次碰之前把自己依赖的状态设好（上游不知道引擎留下了什么）。
-   *  上游只许画进自己的帧缓冲、只许删自己建的对象。显卡画面丢了又恢复：两边各听各的（同一块画布上的事件）、各自重建，引擎全部重拿贴图。 */
-  sharedGraphics(): unknown;
+   *  上游只许画进自己的帧缓冲、只许删自己建的对象。显卡画面丢了又恢复：只有引擎听画布上的事件，上游问 generation()；各自重建，引擎全部重拿贴图。 */
+  sharedGraphics(): SharedGraphics | null;
   // ---- 视图设定 ----
   setLineStyle(style: LineStyle): void;
   getLineStyle(): LineStyle;

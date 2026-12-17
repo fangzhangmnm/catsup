@@ -1,6 +1,7 @@
-// src/app/stroke-coverage-graphics.ts —— 笔迹缓冲在显卡上的那一份（合同 = src/systems/paint/base/stroke-coverage.ts 的 StrokeCoverage）：圆笔（max、over、橡皮）。
+// src/systems/paint/base/stroke-coverage-graphics.ts —— 笔迹缓冲在显卡上的那一份（合同 = ./stroke-coverage.ts 的 StrokeCoverage）：圆笔（max、over、橡皮）。
 // created 2026-12-16 by Claude Opus 5.5（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 4 刀；做法 = 那一页第十五节，user 12-17 批；做出来的样子 = 第十七节）。
-// 系统层不碰浏览器的全局，所以由 app 壳建：和画画内核、渲染引擎共用一块显卡画面（整页一份，第一次有人画圆笔才建），总接线照 configureStrokeCoverage 递给每份文档。
+// edited 2026-12-16 by Claude Opus 5.5（同一页第 14 刀）：从 src/app/ 搬来。怎么算是绘制的底座的知识；显卡画面由渲染引擎交、总接线递进来，这里不碰浏览器的全局、不听事件。
+// 和画画内核、渲染引擎共用一块显卡画面（整页一份，第一次有人画圆笔才建），总接线照 configureStrokeCoverage 递给每份文档。
 //
 // 手上的图（和画布一样大的两张，照画布留着一对给下一笔用）：
 //   · 笔迹缓冲 = R16F 一个通道：定了的笔尖攒到现在的量（0–1）。显卡画不进浮点贴图 = 换成 R8，别的都不变（淡的 over 笔会有台阶）。
@@ -15,11 +16,12 @@
 // 收笔（finish）：伪图层的 alpha 就是「落成每通道 8 位」之后的样子，把碰过的小块拼成一张读回一次，不读浮点贴图。
 // 画面丢了、画布换了大小 = lost()，一笔扔掉这一份、另开一份照笔尖的单子重画。画面正丢着的时候开不了 = null（一笔改用 CPU 的那一份）。
 // 共用的画面：碰显卡之前自己把依赖的状态设好（begin），完了放掉自己绑的（end）；渲染引擎、画画内核各自也这么做。
-import { STAMP_FALLOFF_GLSL, type PaintingRect } from "../paint-blob/painting.ts";
-import { unionRect } from "../paint-blob/pseudo-layer.ts";
-import type { StrokeCoverage, StrokeCoverageBrush, StrokeCoverageEnd, StrokeCoverageMaker, StrokeSurface } from "../systems/paint/base/stroke-coverage.ts";
-import { facesNotPainted, tipsOnTriangles, type TipOnTriangle } from "../systems/paint/base/tips-on-triangles.ts";
-import { TIP_STRIDE } from "../utilities/tip-coverage/index.ts";
+import { STAMP_FALLOFF_GLSL, type PaintingRect } from "../../../paint-blob/painting.ts";
+import type { GraphicsSurface } from "../../../paint-blob/painting-graphics.ts";
+import { unionRect } from "../../../paint-blob/pseudo-layer.ts";
+import type { StrokeCoverage, StrokeCoverageBrush, StrokeCoverageEnd, StrokeCoverageMaker, StrokeSurface } from "./stroke-coverage.ts";
+import { facesNotPainted, tipsOnTriangles, type TipOnTriangle } from "./tips-on-triangles.ts";
+import { TIP_STRIDE } from "../../../utilities/tip-coverage/index.ts";
 
 /** 小块多大（texel）；临时图一边几格。 */
 const CELL = 64, SLOTS = 16, SCRATCH = CELL * SLOTS;
@@ -390,24 +392,22 @@ class GraphicsCoverage implements StrokeCoverage {
   }
 }
 
-/** 整页一份的做法：context = 向渲染引擎要它的显卡画面（WebGL2；没有 = null）。开不了（没有 WebGL2、画面正丢着、画布比贴图的上限大）= 交回 null，一笔用 CPU 的那一份。 */
-export function strokeCoverageGraphics(context: () => unknown): StrokeCoverageMaker {
-  let gl: WebGL2RenderingContext | null | undefined, device: Device | null = null, generation = 0;
-  const ready = (): Device | null => {
-    if (gl === undefined) {
-      const got = context();
-      gl = typeof WebGL2RenderingContext !== "undefined" && got instanceof WebGL2RenderingContext ? got : null;
-      if (!gl) console.warn("stroke coverage: the renderer has no WebGL2 to share, strokes are worked out on the CPU");
-      (gl?.canvas as EventTarget | undefined)?.addEventListener("webglcontextlost", () => { generation++; device = null; });
+/** 整页一份的做法：surface = 要那块共用的显卡画面（没有 = null），warn = 用不了时往哪说。开不了（没有显卡画面、画面正丢着、画布比贴图的上限大）= 交回 null，一笔用 CPU 的那一份。 */
+export function strokeCoverageGraphics(surface: () => GraphicsSurface | null, warn: (msg: string) => void): StrokeCoverageMaker {
+  let on: GraphicsSurface | null | undefined, device: { readonly made: Device; readonly born: number } | null = null;
+  const ready = (): typeof device => {
+    if (on === undefined && !(on = surface())) warn("stroke coverage: the renderer has no WebGL2 to share, strokes are worked out on the CPU");
+    const now = on ? on.generation() : null;
+    if (!on || now === null) return null;
+    if (device?.born !== now) {   // 画面丢过：上面的东西都没了，换一套
+      device = null;
+      try { device = { made: new Device(on.gl), born: now }; } catch (e) { warn(`${e instanceof Error ? e.message : String(e)}; strokes are worked out on the CPU`); on = null; }
     }
-    if (!gl || gl.isContextLost()) return null;
-    if (!device) { try { device = new Device(gl); } catch (e) { console.warn(`${e instanceof Error ? e.message : String(e)}; strokes are worked out on the CPU`); gl = null; } }
     return device;
   };
   return (brush, canvas) => {
-    const d = ready(), { width, height } = canvas();
-    if (!d || Math.max(width, height) > (d.gl.getParameter(d.gl.MAX_TEXTURE_SIZE) as number)) return null;
-    const born = generation;
-    return new GraphicsCoverage(d, () => generation === born && !d.gl.isContextLost(), brush, canvas);
+    const d = ready(), s = on, { width, height } = canvas();
+    if (!d || !s || Math.max(width, height) > (s.gl.getParameter(s.gl.MAX_TEXTURE_SIZE) as number)) return null;
+    return new GraphicsCoverage(d.made, () => s.generation() === d.born, brush, canvas);
   };
 }
