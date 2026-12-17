@@ -5,7 +5,7 @@
 //   「离笔的边线多远」：每一颗笔尖单独看（over 的笔每一颗都有自己的边线）：把它的半径加减 k 格各画一遍 CPU 的，一格在两遍里一样是画上或者没画上 = 离这一颗的边线超过 k 格。
 import { apiHandOf } from "../../test/step-hand.ts";
 import { Renderer3 } from "../../src/minccino/providers/three/render3.ts";
-import { configureStrokeCoverage, strokeCoverageGraphics } from "../../src/systems/paint/index.ts";
+import { configureStrokeCoverage, prepareToPaint, strokeCoverageGraphics } from "../../src/systems/paint/index.ts";
 import { sharedPaintingGraphics } from "../../src/paint-blob/painting-graphics.ts";
 import type { Painting } from "../../src/paint-blob/painting.ts";
 import { withGeometryReadings } from "../../src/app/geometry-readings.ts";
@@ -164,7 +164,7 @@ async function main(): Promise<void> {
   let format = 0;
   patched.texStorage2D = (...a: Parameters<typeof storage>): void => { format = a[2]; storage(...a); };
   patched.checkFramebufferStatus = (t: number): number => (format === gl.R16F ? 0 : status(t));   // 这台显卡装作画不进 R16F，直到那一份开过
-  const opened = r8({ shape: { hardness: 1, accumulate: "max", pixel: false, pixelSize: null }, color: [0, 0, 0] }, () => ({ width: 8, height: 8 }));
+  const opened = r8.open({ shape: { hardness: 1, accumulate: "max", pixel: false, pixelSize: null }, color: [0, 0, 0] }, () => ({ width: 8, height: 8 }));
   patched.texStorage2D = storage; patched.checkFramebufferStatus = status;
   result["R8 那一份一格几个字节（应该 5）"] = opened!.bytes / 64; opened!.release();
   const eight = sharedScene(r8), sixteen = sharedScene(coverage), cpu = sharedScene(null), from = pointOn(cpu);
@@ -186,6 +186,39 @@ async function main(): Promise<void> {
     return { a: alphaOf(f).a, grew: now.width * now.height > was.width * was.height, blocks: o.blockFaces.length, cells: out.cells };
   });
   result["一笔当中铺新面、画布长大"] = { ...diff(fresh[0].a, fresh[1].a), 显卡: { ...fresh[0], a: 0 }, CPU: { ...fresh[1], a: 0 } };
+
+  // 一笔当中撑画布（绘制返工工单第 15 刀）：4K 上先画 6000 颗大笔尖，再一张一张地碰没有位置的小方块的面；撑了画布的那几条、没撑的那几条各多少毫秒
+  result["一笔当中碰新面"] = ["max", "over"].map((how) => {
+    const f = scene(true, 4, false, 2500), BOXES = 12, SIDE = 0.05, size = () => f.painting.size()!, same: number[] = [], grew: number[] = [];
+    for (let i = 0; i < BOXES; i++) f.api.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [2 + 0.2 * i, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [SIDE, SIDE, SIDE] } }]);
+    const brush: Brush = { color: [1, 0, 0], hardness: 0.3, accumulate: how as "max" | "over" }, p = pointOn(f), many = new Float64Array(6000 * TIP_STRIDE);
+    for (let i = 0; i < 6000; i++) many.set([p[0] + 0.3 * Math.sin(i / 700), p[1] + 0.3 * Math.sin(i / 900), p[2], 0.1, 0.7], i * TIP_STRIDE);
+    const timed = (tips: Float64Array): number => { const t0 = performance.now(); apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips, unfinished: true, brush } }); f.painting.pictureOnGraphics(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now() - t0; };
+    apiHandOf(f.api).beginGesture("grow");
+    const first = timed(many);
+    for (let i = 0; i < BOXES; i++) for (const c of [[0.5, 0.5, 0], [0.5, 0.5, 1], [0.5, 0, 0.5], [0.5, 1, 0.5], [0, 0.5, 0.5], [1, 0.5, 0.5]]) {
+      const was = size(), ms = timed(Float64Array.from([2 + 0.2 * i + (c[0] - 0.5) * SIDE, (c[1] - 0.5) * SIDE, c[2] * SIDE, 0.004, 0.8])), now = size();
+      (now.width !== was.width || now.height !== was.height ? grew : same).push(ms);
+    }
+    const end = size();
+    apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush } }); apiHandOf(f.api).commitGesture();
+    const mid = (xs: number[]): string => { xs.sort((x, y) => x - y); return `${xs.length} 次，中位 ${(xs[xs.length >> 1] ?? 0).toFixed(1)} ms（最慢 ${(xs[xs.length - 1] ?? 0).toFixed(1)}）`; };
+    return `${how}：画布到 ${end.width}×${end.height}；开头 6000 颗 ${first.toFixed(1)} ms；没撑画布 ${mid(same)}；撑了 ${mid(grew)}`;
+  });
+
+  // 下第一笔（第 15 刀）：一块从没用过的笔迹缓冲，4K 上头一条 paint.stroke 多少毫秒；先备好过 / 没备过
+  result["第一笔"] = [false, true].map((ahead) => {
+    const f = scene(false, 4, false, 2500), maker = strokeCoverageGraphics(() => shared, warn), p = pointOn(f);
+    configureStrokeCoverage(f.d, maker); f.painting.pictureOnGraphics();
+    const t0 = performance.now(); if (ahead) { prepareToPaint(f.d, IMAGE); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+    const t1 = performance.now();
+    apiHandOf(f.api).beginGesture("first");
+    apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: Float64Array.from([p[0], p[1], p[2], 0.02, 0.7]), unfinished: true, brush: { color: [1, 0, 0], hardness: 0.3, accumulate: "max" } } });
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    const t2 = performance.now();
+    apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush: { color: [1, 0, 0], hardness: 0.3, accumulate: "max" } } }); apiHandOf(f.api).commitGesture();
+    return `${ahead ? `先备好（${(t1 - t0).toFixed(1)} ms）` : "没备"}：第一条 ${(t2 - t1).toFixed(1)} ms（毫秒）`;
+  });
 
   // 一帧多少毫秒：照 experiments/20261215-paint-stroke-speed 的样子（1536 张面、每帧 2 颗定了的 + 2 颗尾巴），加上合成；gl.finish 等显卡做完
   const speed: string[] = [];

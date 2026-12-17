@@ -9,8 +9,9 @@
 //   · 显卡的（./stroke-coverage-graphics.ts；总接线递显卡画面、照 configureStrokeCoverage 递给每份文档）：圆笔（max、over、橡皮）。没递、这块显卡不行 = 用 CPU 的。
 //   以后要一份慢一点、逐位可复现的显卡版 = 再写一份照这个合同的，换递进来的那一个。
 // 两份对得上的容差 = ai-docs/20261216-render-correctness-and-precision.md 第五节；对照 = experiments/20261216-paint-rework-4-graphics/。
-// 它是缓存：扔了只会慢。和源头对不对得上归拿着它的人管；这里只答一句「攒着的还在不在」（lost：画布换了大小、显卡画面丢了 = 不在了，照源头重画）。
-import type { PaintingRect } from "../../../paint-blob/painting.ts";
+// 它是缓存：扔了只会慢。和源头对不对得上归拿着它的人管；这里只答一句「攒着的还在不在」（lost：画布变小了、显卡画面丢了 = 不在了，照源头重画；画布长大了 = 还在，接着攒，第 15 刀）。
+import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
+import { Painting, type PaintingRect } from "../../../paint-blob/painting.ts";
 import { unionRect } from "../../../paint-blob/pseudo-layer.ts";
 import type { TexelOwnersOf } from "../../../derived-data/texel-owners/index.ts";
 import { COVERAGE_ONE } from "../../../utilities/tip-coverage/index.ts";
@@ -43,8 +44,12 @@ export interface StrokeCoverage {
   /** 不用了。 */
   release(): void;
 }
-/** 开一份笔迹缓冲；canvas = 画布现在多大（随时问）。开不了 = null。 */
-export type StrokeCoverageMaker = (brush: StrokeCoverageBrush, canvas: () => { readonly width: number; readonly height: number }) => StrokeCoverage | null;
+export interface StrokeCoverageMaker {
+  /** 开一份笔迹缓冲；canvas = 画布现在多大（随时问）。开不了 = null。 */
+  open(brush: StrokeCoverageBrush, canvas: () => { readonly width: number; readonly height: number }): StrokeCoverage | null;
+  /** 接下来要在这么大的画布上下笔：要先开的现在开好。叫几遍都一样；没叫过只是第一笔慢一点。 */
+  prepare(canvas: { readonly width: number; readonly height: number }): void;
+}
 
 const MAKERS = new WeakMap<object, StrokeCoverageMaker>();
 /** 总接线在建文档时递：这份文档上圆笔的笔迹缓冲由谁开（显卡的那一份）。不递 = 都用 CPU 的。一份文档递一次。 */
@@ -55,7 +60,12 @@ export function configureStrokeCoverage(src: Pick<DerivedDataSource, "derived">,
 
 /** 照笔尖的一笔用哪一份。像素笔 = CPU 的（user 12-17：「像素笔 油漆桶可以CPU版，好写」）。 */
 export function openTipCoverage(src: Pick<DerivedDataSource, "derived">, brush: StrokeCoverageBrush, canvas: () => { readonly width: number; readonly height: number }): StrokeCoverage {
-  return (brush.shape.pixel ? null : MAKERS.get(src.derived)?.(brush, canvas)) ?? new CpuCoverage(brush, null);
+  return (brush.shape.pixel ? null : MAKERS.get(src.derived)?.open(brush, canvas)) ?? new CpuCoverage(brush, null);
+}
+/** 接下来要画这张图（进绘制模式、换 paint target 时用户态说一声；不是命令，什么都不写）：第一笔要用的先开好，开什么、开多大归这里。图不在、还没摊开 = 什么都不做。 */
+export function prepareToPaint(src: Pick<DerivedDataSource, "derived" | "reader">, image: Guid): void {
+  const blob = src.reader.has(image) ? src.reader.blob(image) : undefined;
+  if (blob instanceof Painting && blob.state === "unfolded") MAKERS.get(src.derived)?.prepare(blob.size()!);
 }
 /** 照一批存着的 face 的一笔（归它们的每个 texel 吃满）：只有 CPU 的。 */
 export const openFaceCoverage = (brush: StrokeCoverageBrush, faces: ReadonlySet<number>): StrokeCoverage => new CpuCoverage(brush, faces);

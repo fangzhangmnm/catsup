@@ -290,8 +290,9 @@ class Owners implements TexelOwnersOf {
     const rects = boxes.map((b): Box => [Math.max(0, Math.floor(b[0])), Math.max(0, Math.floor(b[1])), Math.min(width, Math.ceil(b[2])), Math.min(height, Math.ceil(b[3]))]).filter((r) => r[0] < r[2] && r[1] < r[3]);
     if (rects.reduce((sum, r) => sum + (r[2] - r[0]) * (r[3] - r[1]), 0) > width * height) return false;
     if (width !== this.width || height !== this.height) {
-      const owner = new Int32Array(width * height).fill(-1), w = Math.min(width, this.width);
-      for (let y = 0, h = Math.min(height, this.height); y < h; y++) owner.set(this.owner.subarray(y * this.width, y * this.width + w), y * width);
+      const owner = new Int32Array(width * height), w = Math.min(width, this.width), h = Math.min(height, this.height);
+      for (let y = 0; y < h; y++) { owner.set(this.owner.subarray(y * this.width, y * this.width + w), y * width); owner.fill(-1, y * width + w, (y + 1) * width); }
+      owner.fill(-1, h * width);
       this.owner = owner; this.width = width; this.height = height;
     }
     for (const r of rects) this.#fill(...r);

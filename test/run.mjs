@@ -64,6 +64,7 @@ import "./paint-23-stroke-gesture.test.ts";   // 一笔（绘制返工工单第 
 import "./tool-base-append.test.ts";   // 工具的底座：累加的手势（ToolGesture.append；每一帧只退掉上一帧的 tail、落定一步、Esc 回到开头；绘制工单第 23 刀，2026-12-12 Fable）
 import "./paint-rework-3-brush.test.ts";   // 画笔工具经底座画一笔：每帧一条、不回到记号、收尾；显示听发布的第二栏（绘制返工工单第 3 刀）
 import "./paint-rework-5-tile-compaction.test.ts";   // 绘制返工工单第 5 刀：画的旧图块的压缩
+import "./paint-rework-15-ahead.test.ts";   // 绘制返工工单第 15 刀：进绘制模式先替第一笔备好，什么时候说
 import "./tool-leaves-open-guard.test.ts";   // 守卫：交「后面还有」的工具必须写收尾的口（绘制返工工单第 3 刀）
 import "./painting-token-guard.test.ts";   // 守卫：画的底座里画画的写令牌不留着、撤销的账不另记（绘制返工工单第 8 刀）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）

@@ -14,7 +14,10 @@
 //     一颗笔尖碰到的每个小块在临时图上占一格；一批笔尖一起画进临时图，再照笔尖的先后一格一格盖到目标上（实例的先后 = 混合的先后，WebGL 保证）。一批两次 draw。
 // 片元里不用插值出来的 uv 和位置（正中在三角形外面时插值给的是延出去的数）：三个角当 flat 的数交进去，格号从 gl_FragCoord 来。行的方向：贴图第 0 行 = 图最上面一行，gl_FragCoord.y = 行号 + 0.5，不翻。
 // 收笔（finish）：伪图层的 alpha 就是「落成每通道 8 位」之后的样子，把碰过的小块拼成一张读回一次，不读浮点贴图。
-// 画面丢了、画布换了大小 = lost()，一笔扔掉这一份、另开一份照笔尖的单子重画。画面正丢着的时候开不了 = null（一笔改用 CPU 的那一份）。
+// 画布长大（只往右、往下长，左上角不动）= 开一对大的，画过的那一块在显卡上照搬过去，接着攒，不重画（第 15 刀，2026-12-16 Claude Opus 5.5）。
+//   那一对图和画布一样大、不多留一圈：画画内核只收和画布一样大的图（HOST_OVERLAY_SIZE）。
+// 下第一笔之前先开好（prepare）：编好程序、开好那一对图。
+// 画面丢了、画布变小了、比贴图的上限还大 = lost()，一笔扔掉这一份、另开一份照笔尖的单子重画。画面正丢着的时候开不了 = null（一笔改用 CPU 的那一份）。
 // 共用的画面：碰显卡之前自己把依赖的状态设好（begin），完了放掉自己绑的（end）；渲染引擎、画画内核各自也这么做。
 import { STAMP_FALLOFF_GLSL, type PaintingRect } from "../../../paint-blob/painting.ts";
 import type { GraphicsSurface } from "../../../paint-blob/painting-graphics.ts";
@@ -145,6 +148,8 @@ class Device {
   readonly gl: WebGL2RenderingContext;
   readonly #dab: Program; readonly #tile: Program;
   readonly #coverageFormat: "r16f" | "r8";
+  /** 一张图一边最多多少格。 */
+  readonly maxSide: number;
   #scratch: Target | null = null;
   /** 留给下一笔用的一对（清干净了的）。 */
   #spare: Pair | null = null;
@@ -152,6 +157,7 @@ class Device {
     this.gl = gl;
     this.#dab = this.#program(DAB_VERT, DAB_FRAG, ["uTarget", "uColor"], [4, 4, 4, 4, 4, 4, 1, 4, 2]);
     this.#tile = this.#program(TILE_VERT, TILE_FRAG, ["uTarget", "uColor", "uPick", "uSource"], [4, 2]);
+    this.maxSide = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     // 画得进 R16F 就画得进 blend（WebGL2 的浮点扩展里，只有 32 位的要另一个扩展才许混合）
     gl.getExtension("EXT_color_buffer_float"); gl.getExtension("EXT_color_buffer_half_float");
     this.begin();
@@ -248,6 +254,20 @@ class Device {
     if (had) { if (had.coverage.w === w && had.coverage.h === h) return had; this.#drop(had.coverage); this.#drop(had.picture); }
     return { coverage: need(this.#target(w, h, this.#coverageFormat), "the coverage image"), picture: need(this.#target(w, h, "rgba8"), "the picture image") };
   }
+  /** 下一笔要这么大的一对：手上没有就开好。 */
+  prepare(w: number, h: number): void { this.giveBack(this.pair(w, h), null); if (!this.#scratch) this.scratch(); }
+  /** 画布长大了：换一对 w × h 的，used 这一块照搬过去（外面两边都是 0），旧的删掉。 */
+  grown(p: Pair, w: number, h: number, used: PaintingRect | null): Pair {
+    const gl = this.gl, next = this.pair(w, h);
+    for (const k of ["coverage", "picture"] as const) {
+      if (used) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, p[k].fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, next[k].fbo);
+        gl.blitFramebuffer(used.x, used.y, used.x + used.w, used.y + used.h, used.x, used.y, used.x + used.w, used.y + used.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      }
+      this.#drop(p[k]);
+    }
+    return next;
+  }
   /** 用完还回来；used = 画过的矩形。手上已经留着一对 = 删掉这一对。 */
   giveBack(p: Pair, used: PaintingRect | null): void {
     if (this.#spare) { this.#drop(p.coverage); this.#drop(p.picture); return; }
@@ -299,7 +319,7 @@ class GraphicsCoverage implements StrokeCoverage {
   readonly #alive: () => boolean;
   readonly #brush: StrokeCoverageBrush;
   readonly #canvas: () => { readonly width: number; readonly height: number };
-  readonly #pair: Pair;
+  #pair: Pair;
   readonly #settled = new Touched();
   #tail = new Touched();
   #released = false;
@@ -309,13 +329,21 @@ class GraphicsCoverage implements StrokeCoverage {
     const { width, height } = canvas();
     device.begin();
     try { this.#pair = device.pair(width, height); } finally { device.end(); }
-    this.picture = { texture: () => (this.lost() ? null : this.#pair.picture.tex) };
+    this.picture = { texture: () => { if (this.lost()) return null; this.#fit(); return this.#pair.picture.tex; } };
   }
-  lost(): boolean { const { width, height } = this.#canvas(), { w, h } = this.#pair.coverage; return this.#released || !this.#alive() || w !== width || h !== height; }
+  lost(): boolean { const { width, height } = this.#canvas(), { w, h } = this.#pair.coverage; return this.#released || !this.#alive() || width < w || height < h || Math.max(width, height) > this.#device.maxSide; }
+  /** 画布长大了 = 换一对大的。 */
+  #fit(): void {
+    const { width, height } = this.#canvas(), { w, h } = this.#pair.coverage;
+    if (w === width && h === height) return;
+    this.#device.begin();
+    try { this.#pair = this.#device.grown(this.#pair, width, height, this.box); } finally { this.#device.end(); }
+  }
   get box(): PaintingRect | null { const a = this.#settled.box, b = this.#tail.box; return a && b ? unionRect(a, b) : a ?? b; }
   get bytes(): number { const { w, h } = this.#pair.coverage; return w * h * (4 + this.#device.coverageBytes); }
 
   add(on: StrokeSurface, settled: Float64Array, tail: Float64Array): PaintingRect | null {
+    this.#fit();
     const { coverage, picture } = this.#pair, [r, g, b] = this.#brush.color, color: Rgba = [r, g, b, 1], before = this.#tail, now = new Touched();
     this.#tail = new Touched();
     this.#device.begin();
@@ -405,9 +433,17 @@ export function strokeCoverageGraphics(surface: () => GraphicsSurface | null, wa
     }
     return device;
   };
-  return (brush, canvas) => {
-    const d = ready(), s = on, { width, height } = canvas();
-    if (!d || !s || Math.max(width, height) > (s.gl.getParameter(s.gl.MAX_TEXTURE_SIZE) as number)) return null;
-    return new GraphicsCoverage(d.made, () => s.generation() === d.born, brush, canvas);
-  };
+  const fits = (d: Device, { width, height }: { readonly width: number; readonly height: number }): boolean => Math.max(width, height) <= d.maxSide;
+  return Object.freeze({
+    open: (brush, canvas) => {
+      const d = ready(), s = on;
+      return d && s && fits(d.made, canvas()) ? new GraphicsCoverage(d.made, () => s.generation() === d.born, brush, canvas) : null;
+    },
+    prepare: (canvas) => {
+      const d = ready();
+      if (!d || !fits(d.made, canvas)) return;
+      d.made.begin();
+      try { d.made.prepare(canvas.width, canvas.height); } finally { d.made.end(); }
+    },
+  } satisfies StrokeCoverageMaker);
 }

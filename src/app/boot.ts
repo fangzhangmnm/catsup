@@ -433,7 +433,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
     };
   };
   dirty = true;
-  const loop = startUiLoop([...uiParts, resourcePart(), drawPart(), imagesPart()], draw);
+  const loop = startUiLoop([...uiParts, resourcePart(), { sync: () => interaction.paintAhead.sync(), close() {} }, drawPart(), imagesPart()], draw);
 
   opened = {
     wb,
