@@ -118,9 +118,9 @@
 <text x="132.0" y="1024.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张画的唯一写手。一张画 = 元婴里的一个 blob；里面是画画的</text>
 <text x="132.0" y="1042.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一份作品，存盘时编成 ORA。三维里只有它和画画那一半打交道。</text>
 <text x="132.0" y="1065.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">怎么新建、怎么改里面的词是它自己的，元婴原样转手：换大小、</text>
-<text x="132.0" y="1083.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落伪图层、照表搬 texel（也可以从另一份画搬）、图层的几种改</text>
-<text x="132.0" y="1101.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">法、背景、调色、按颜色拆。大块的数走并行的 buffers（类型化</text>
-<text x="132.0" y="1119.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">数组）。</text>
+<text x="132.0" y="1083.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落伪图层、照区号图搬 texel（也可以从另一份画搬）、图层的几</text>
+<text x="132.0" y="1101.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">种改法、背景、调色、按颜色拆。大块的数走并行的 buffers（类</text>
+<text x="132.0" y="1119.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">型化数组）。</text>
 <text x="132.0" y="1142.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销不记账：立子步、退回子步、落定、对调、变了什么都由画画</text>
 <text x="132.0" y="1160.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的子步模块 HostedSubsteps 答。令牌只在一个函数里开和关，</text>
 <text x="132.0" y="1178.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不留着（守卫）。</text>
