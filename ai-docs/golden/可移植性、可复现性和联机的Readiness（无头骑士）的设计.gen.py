@@ -2,7 +2,8 @@
 # 改图改这个脚本，再跑 python3 本文件。不手改 svg。
 # created 2026-12-15 by Claude Fable 5.2（user 12-15，家族根开的三维会话：「我建议你在golden里立个SVG，叫做可移植性，可复现性和联机的Readiness（无头骑士）的设计」）。
 # 这张是定义（和《输入模块的定义》一样）：框里是 user 12-15 讲的设计；红框 = 现在的程序和定义不一样的地方；标【AI 读代码】的是 Claude Fable 5.2 对着代码填的，user 没逐条看过。
-# 原话和经过 = ai-docs/talks/20261215-core-mantle-crust.md。地核 / 地幔 / 地壳是 user 这一轮先用的比喻；官方词 = 元婴、系统、API、用户态。「内核」不是官方词，这张图里不用。
+# 原话和经过 = ai-docs/talks/20261215-core-mantle-crust.md。地核 / 地幔 / 地壳是 user 这一轮先用的比喻；官方词 = 真相、系统、系统的底座、API、用户态。「内核」不是官方词，这张图里不用。
+# 2026-12-16 更新 by Claude Opus 5.5（user：「尽量只做改，增，勘误更新，你不要做大的重构」「不要用昵称」）：动机分两层、系统的底座、派生数据、元婴的来历、第五节照绘制返工第 1–3、10 刀更新。词照词典（ai-docs/20261119-two-kinds-of-data-definition.md 第〇节）。
 import html, os
 
 W = 1560
@@ -13,13 +14,23 @@ def esc(s): return html.escape(s, quote=True)
 def text(x, y, s, size=13, fill="#222", weight="normal", anchor="start"):
     out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" font-weight="{weight}" text-anchor="{anchor}">{esc(s)}</text>')
 def wrap(s, width_px, size):
-    lines, cur, w = [], "", 0.0
+    """折行：标点不放行首，英文词不从中间断（一个词比一行还长才断）。"""
+    import re
     limit = width_px / size
-    for ch in s:
-        cw = 0.56 if ord(ch) < 128 else 1.0
-        if w + cw > limit and cur:
-            lines.append(cur); cur, w = "", 0.0
-        cur += ch; w += cw
+    wid = lambda t: sum(0.56 if ord(c) < 128 else 1.0 for c in t)
+    toks = re.findall(r"[!-~]+|.", s)
+    units = []
+    for t in toks:
+        if units and t[0] in "，。；：、！？）」』】…": units[-1] += t
+        else: units.append(t)
+    lines, cur = [], ""
+    for u in units:
+        if cur and wid(cur) + wid(u) > limit: lines.append(cur); cur = ""
+        while wid(u) > limit:
+            k = len(u)
+            while wid(u[:k]) > limit: k -= 1
+            lines.append(u[:k]); u = u[k:]
+        if cur or u != " ": cur += u
     if cur: lines.append(cur)
     return lines
 TITLE, WHERE, BODY, LH = 15.5, 11.5, 12.5, 18
@@ -57,7 +68,7 @@ def layer(y, name, boxes):
     LW = 96
     h = row(boxes, y, PAD + LW, W - 2 * PAD - LW)
     out.append(f'<rect x="{PAD}" y="{y}" width="{LW - 10}" height="{h}" rx="6" fill="#37474f"/>')
-    for i, ln in enumerate(wrap(name, LW - 26, 14)):
+    for i, ln in enumerate(name.split("|")):
         text(PAD + (LW - 10) / 2, y + 26 + i * 20, ln, 14, "#fff", "bold", "middle")
     return h
 def band(y, name, note=""):
@@ -98,31 +109,45 @@ def line(y, name, note):
 
 y = 34
 text(PAD, y, "可移植性、可复现性和联机的 Readiness（无头骑士）的设计", 24, "#111", "bold"); y += 24
-text(PAD, y, "user 2026-12-15 讲的设计。地核 / 地幔 / 地壳是这一轮先用的比喻（user：「比喻不是特别好，但先用这个」）；官方词 = 元婴、系统、API、用户态。「内核」不是官方词，有歧义，这张图不用。", 13, GRAY); y += 18
-text(PAD, y, "这张是定义：红框 = 现在的程序和定义不一样的地方（user：「如果现状有漂移，是我们漂了，不是我的设计漂了」）。标【AI 读代码】的 user 没逐条看过。", 13, GRAY); y += 30
+text(PAD, y, "user 2026-12-15 讲的设计，12-16 又定了几处。词照词典：用户态、系统、系统的底座、真相；括号里是 user 先用的比喻（「比喻不是特别好，但先用这个」）。「内核」不是官方词，有歧义，这张图不用。", 13, GRAY); y += 18
+text(PAD, y, "这张是定义：红框 = 现在的程序和定义不一样的地方（user：「如果现状有漂移，是我们漂了，不是我的设计漂了」）。标【AI 读代码】的 user 没逐条看过。as-of 2026-12-16。", 13, GRAY); y += 30
 
-y = band(y, "一、动机：这个分法是被三个需求逼出来的")
+y = band(y, "一、动机：这个分法是被需求逼出来的", "四件要做到的事")
 y += row([
-    dict(title="持久化：文件模型跨版本稳定", body=["存进文件的是地核。", "地幔会拼命吃书、拼命改，不会毁存档。", "真正重要的东西下沉到地核。"]),
-    dict(title="撤销", body=["地核不知道算符，但是知道怎么回退。", "对地核的每一个改变都可回滚。"]),
-    dict(title="lockstep 联机的确定性", body=["平时发的是指令，所以是地幔这一层。", "地幔尽量用确定性的东西（浮点数、随机数），但是太复杂，没法数学上保证每一步都确定——和 Factorio、环世界的联机 mod 一样，大部分时候能 lockstep，偶尔 desync。", "desync 了 = 重新传地核。地核是第二道保障。"]),
+    dict(title="持久化：文件模型跨版本稳定", body=["存进文件的是真相。", "系统会拼命吃书、拼命改，不会毁存档。", "真正重要的东西下沉到真相。"]),
+    dict(title="撤销", body=["真相不知道算符，但是知道怎么回退。", "对真相的每一个改变都可回滚。"]),
+    dict(title="成长性", body=["算法、手感、功能一直长、一直改，旧作品不坏，也不用重写。"]),
+    dict(title="lockstep 联机的确定性", span=1.6, body=["平时发的是指令，所以是系统这一层。", "系统尽量用确定性的东西（浮点数、随机数），但是太复杂，没法数学上保证每一步都确定——和 Factorio、环世界的联机 mod 一样，大部分时候能 lockstep，偶尔 desync。", "desync 了 = 重新传真相。真相是第二道保障。"]),
+], y) + 14
+text(PAD, y + 12, "为了做到上面四件，要追求的性质：", 14, "#111", "bold"); y += 22
+y += row([
+    dict(title="可回退性", fill="#eaf5ea", stroke="#2e7d32", body=["每一个改变都退得回去。怎么做 = 《撤销系统》那张图。"]),
+    dict(title="持久化格式稳定性", fill="#eaf5ea", stroke="#2e7d32", body=["存档的样子尽量不动，和算法怎么改没有关系。"]),
+    dict(title="可移植性", fill="#eaf5ea", stroke="#2e7d32", body=["不依赖特定的硬件、操作系统、框架，甚至语言。换容器只重做用户态。"]),
+    dict(title="可复现性", fill="#eaf5ea", stroke="#2e7d32", body=["同样的作品、同样的指令，算出同样的结果。"]),
 ], y) + 26
 
-y = band(y, "二、三层", "从上到下；MVC 里：地核 = 数据的 M，地幔 = 动词的 M，地壳 = V + C")
-y += layer(y, "地壳 = 用户态", [
-    dict(title="V + C", body=["UX、VR、不同的操作系统。怎么舒服怎么写。"]),
+y = band(y, "二、三层", "从上到下；MVC 里：真相 = 数据的 M，系统 = 动词的 M，用户态 = V + C。无头骑士 = 真相 + 系统，没有头 = 没有用户态")
+y += layer(y, "用户态|（地壳）", [
+    dict(title="V + C", body=["UX、VR、不同的操作系统。", "由专门负责交互的架构师设计架构，无头骑士原则不对它提任何约束。换框架、换容器（操作系统、浏览器、VR），只需要重做这一层。"]),
     dict(title="改它的代价", body=["无所谓。"]),
 ]) + 8
 y += line(y, "API = 无头骑士的脖子（被砍掉的那一刀）", "数据进、数据出。只认识二进制、电脑语言，不认识交互。尽量在 Node.js 里能无头地跑；能嵌进别的软件，当成一个函数。") + 8
-y += layer(y, "地幔 = 系统", [
-    dict(title="动词的 M；算符", body=["承载所有的复杂性：手感、参数、调参、性能。", "说「画画软件的核心」的时候，说的是地核加地幔。"]),
+y += layer(y, "系统|（地幔）", [
+    dict(title="动词的 M；算符", body=["承载所有的复杂性：手感、参数、调参、性能。", "说「画画软件的核心」的时候，说的是真相加系统。"]),
     dict(title="不被平台绑死", body=["不被浏览器、操作系统绑死，方便写成别的语言。", "不绝对：为了效率会递东西进来——显卡、canvas、管不了的第三方的库。"]),
-    dict(title="确定性", body=["尽量：浮点数、随机数都用确定性的。", "保证不了：太复杂。所以要地核做第二道保障。"]),
+    dict(title="确定性", body=["尽量：浮点数、随机数都用确定性的。", "保证不了：太复杂。所以要真相做第二道保障。"]),
     dict(title="改它的代价", body=["一直长，乱动，会吃书。熵多、不好控制；尽量让它好控制、好预测。"]),
 ]) + 8
-y += line(y, "窄接口", "对地核的改变只走有限的、人审过的规则，不能随便改。") + 8
-y += layer(y, "地核 = 元婴", [
-    dict(title="数据的 M；场、态", fill="#eceff1", body=["三维 = 元婴；画画 = workpiece。", "一个数据结构、数据容器；静态的数据模型，像宿主、字典。", "对算法、对应用尽量无知。不知道算符。"]),
+y += layer(y, "系统的|底座|（地幔）", [
+    dict(title="系统里带状态的那一层", body=["上面一排的系统 = 不带状态的函数；状态放这里。", "它懂业务，装得下复杂的东西，但是不负责持久化：丢了只丢手上这一下，存档没事。", "不是工具的底座（那个管手势，在用户态）。"]),
+    dict(title="放什么", body=["还没有提交的真相，和由它算出来的缓存。例：画到一半的一笔，笔尖的单子是前者，笔迹缓冲是后者。"]),
+    dict(title="管写，不管读", body=["已经提交的真相谁都可以直接读；还没提交的只有它手上有。", "哪些数据必须经它写：没想好（账单第 1 条）。不是每种内容都有底座。"]),
+    dict(title="派生数据", fill="#e8f0fb", stroke="#1f5fbf", body=["用真相算出来的缓存，扔了只会慢，不会错。不进存档，不进撤销。", "贴着真相，和系统的底座在一层。它算不算系统这一层的：以后专门谈（账单第 11 条）。"]),
+]) + 8
+y += line(y, "窄接口", "对真相的改变只走有限的、人审过的规则，不能随便改。") + 8
+y += layer(y, "真相|（地核）", [
+    dict(title="数据的 M；场、态", fill="#eceff1", body=["三维 = 元婴里的真相；画画 = workpiece。", "一个数据结构、数据容器；静态的数据模型，像宿主、字典。", "对算法、对应用尽量无知。不知道算符。"]),
     dict(title="对它的每一个改变", fill="#eceff1", body=["① 确定性的。", "② 可回滚的（知道怎么回退）。", "③ 走窄接口。"]),
     dict(title="简单到鲁棒", fill="#eceff1", body=["联机 desync 时拿它重传；存档存的是它。所以要简单到不会错。"]),
     dict(title="改它的代价", fill="#eceff1", body=["尽量不动。动的代价大。"]),
@@ -133,36 +158,45 @@ y += row([
     dict(title="约束在数据结构里", body=["三维的元婴比较特殊：数据结构里带了约束。", "规范场要把希尔伯特空间挖掉一块；用朴素的存法，状态空间里有一块是不合法的。"]),
     dict(title="所以多了规矩和免疫边界", body=["理论物理里是鬼，三维这里是元婴的制度：规则、免疫边界。", "加这些代码是为了保护状态空间的正确性。"]),
     dict(title="它们不是算符", body=["看上去是动力学的东西、是算符，但不是。", "描述的还是一个静态的位形，是一份数据：纤维丛上的一个点的位置。只是这个状态空间长得怪。"]),
+], y) + 12
+GOLD, GFILL = "#c79100", "#fffaf0"
+y += row([
+    dict(title="具体是怎么逼出来的", stroke=GOLD, fill=GFILL, span=1.5, body=["① 三维的网格存成一条条数组，互相用下标指，比互相拿指针高效。", "② 下标会指错：角 7 写着「在第 5 个点上」，第 5 个点删了，它就指着空处。", "③ 检查没有统一的去处，每一层都自己查一遍，又重复又臃肿。", "④ 冲突：真相要越无知越好，查错需要知识。", "⑤ 折中：从建模的海量知识里，只取最基本、最要命、相对不变的一小块放进来。所以元婴是真相里有意破的一个例，不是每个无头骑士都有。"]),
+    dict(title="放进来了哪些知识", stroke=GOLD, fill=GFILL, span=1.3, body=["下标：每个都指着活着的一行。", "网格的骨架：一张面的角连得成一圈；一条边两个不同的端点，两点之间只有一条边。", "引用：谁指着谁随时答得出；部件不许自己套自己。", "新陈代谢：删出来的空位自己填，指着被搬动的行的下标一起改。", "不管的：面积是零、流形不流形、数值合不合理。没人用的整份 asset 也不自动删，由人清。"]),
+    dict(title="它是一个迷你的无头骑士", stroke=GOLD, fill=GFILL, span=1.2, body=["小的真相 = 数组；小的系统 = 查规则、反查谁指着谁、填空位；脖子 = 文件模型 API。", "没有头：它不记「现在在弄哪个」，每条命令自己写明白。", "像编程语言的托管运行时（越界了它报错，删了它填空位）和数据库的外键（写的号必须真有那一行）。"]),
+    dict(title="它保证什么", stroke=GOLD, fill=GFILL, body=["真相永远合法，派生数据永远跟得上真相。边界外面怎么折腾，作品都不会坏。", "元婴 = 真相 + 派生数据。和三层是两种切法：三层按能不能改切，它按谁保证正确切。"]),
 ], y) + 26
 
 y = band(y, "四、联机：desync 之后怎么接回来", "user：「这个只是一个比较初级的思路，到时候好好设计」")
 y += row([
-    dict(title="① 平时", body=["各端互相发指令（地幔层），各自算。"]),
-    dict(title="② 碰到哪份对哪份", body=["一条指令碰到哪几份 asset（地核的原子），就给改了之后的 hash，对一下。"]),
-    dict(title="③ 对不上 = desync", body=["只把现在碰到的那几份地核的原子重新传一遍。"]),
-    dict(title="④ 别处也不一样怎么办", body=["地核别的部分这时也许也不一样，但是不威胁现在这个局部的操作。", "下一次碰到、对不上的时候再传。网络传输的成本降到最低。", "以后做游戏也照这个设计。"]),
+    dict(title="① 平时", body=["各端互相发指令（系统层），各自算。"]),
+    dict(title="② 碰到哪份对哪份", body=["一条指令碰到哪几份 asset，就给改了之后的 hash，对一下。"]),
+    dict(title="③ 对不上 = desync", body=["只把现在碰到的那几份 asset 重新传一遍。"]),
+    dict(title="④ 别处也不一样怎么办", body=["真相别的部分这时也许也不一样，但是不威胁现在这个局部的操作。", "下一次碰到、对不上的时候再传。网络传输的成本降到最低。", "以后做游戏也照这个设计。"]),
 ], y) + 26
 
-y = band(y, "五、两个产品里各层现在是什么", "【AI 读代码，2026-12-15；画画 = 三维里的拷贝 v0.15.0】")
+y = band(y, "五、两个产品里各层现在是什么", "【AI 读代码，2026-12-16，绘制返工第 1–3、10 刀之后；画画 = 三维里的拷贝 v0.15.0】")
 y = table(PAD, y, [("层", 150), ("三维", 640), ("画画", 722)], [
-    ["地壳", "用户态 src/user-space/、app 壳 src/app/", "画画的 app 壳：图层面板、调色面板、裁切条、按颜色拆的面板……"],
+    ["用户态", "用户态 src/user-space/、app 壳 src/app/", "画画的 app 壳：图层面板、调色面板、裁切条、按颜色拆的面板……"],
     ["API", "APIRegistry（src/systems/api/）：命令的名字、参数的 schema、每个模块的号。用户态叫命令只经它。", "WeebPaintBackendInterface（src/backend/weebpaint-backend-interface.ts）：只收、只吐标量、JSON、类型化数组。文件头写着它同时是进程内的 api、postMessage 协议、MCP 的 tool schema、multiplayer 的序列化面。"],
-    ["地幔", "各家系统 src/systems/（绘制、UV、部件引擎、修改器……）、自由建模 src/freeform/。", "图层操作 LayersFace、落一笔的档口 StrokeSession、滤镜、算法、合成、ORA 的编解码。装起来 = WeebPaintBackend。"],
+    ["系统", "各家系统 src/systems/（绘制、UV、部件引擎、修改器……）、自由建模 src/freeform/。", "图层操作 LayersFace、落一笔的档口 StrokeSession、滤镜、算法、合成、ORA 的编解码。装起来 = WeebPaintBackend。"],
+    ["系统的底座", "自由建模的底座 src/freeform/kernel/（网格）；画的底座 src/paint-blob/（一张画，以前叫画的包装；伪图层也在这里）；开着的一笔 src/systems/paint/base/。一笔当中像素不写进真相，抬笔才写一次。", "没有单独立这一层。带状态的是落一笔的档口 StrokeSession。"],
+    ["派生数据", "src/derived-data/：三角形、吸附对象、每一格归谁……", "没有单独立这一层。合成好的图在显卡的画板里。"],
     ["窄接口", "文件模型 API（document.*）。每条命令之后元婴查规矩。", "写令牌（一次只开一个）加各个组件自己的写法：图层树、图块、选区、背景。"],
-    ["地核", "元婴 src/document-model/：asset、property、attribute、blob；撤销记录；规矩。", "workpiece（src/backend/workpiece/）和图块（src/backend/tiles/）：图层树、图块、选区、背景；撤销记录。"],
+    ["真相", "元婴 src/document-model/：asset、property、attribute、blob；撤销记录；规矩。", "workpiece（src/backend/workpiece/）和图块（src/backend/tiles/）：图层树、图块、选区、背景；撤销记录。"],
 ]) + 8
-text(PAD, y + 10, "派生数据（三维）放在这三层的哪里，user 这一轮没有说，这张表没有填。", 12.5, GRAY); y += 36
+y += 18
 
 y = band(y, "六、现在和定义不一样的地方", "红框；前两处是 user 12-15 自己说的；第三处 AI 读代码、user 12-15 确认；后两处【AI 读代码】")
 y += row([
-    dict(title="两个撤销系统", stroke=RED, fill=REDFILL, body=["user：「我们有两个撤销系统这个东西确实是我没好好设计，这就是我们这个画画软件嵌入的问题。」", "画画的地核整个住在三维的元婴里（一张 image 的内容）；画画封的每一步交给三维的撤销栈存。"]),
+    dict(title="两个撤销系统", stroke=RED, fill=REDFILL, body=["user：「我们有两个撤销系统这个东西确实是我没好好设计，这就是我们这个画画软件嵌入的问题。」", "画画的真相整个住在三维的元婴里（一张 image 的内容）；画画封的每一步交给三维的撤销栈存。"]),
     dict(title="显卡画大笔刷的效率", stroke=RED, fill=REDFILL, body=["user：「之前那个显卡的画大笔刷的效率也是这个问题。」", "user：「以后要思考下怎么做双黄蛋，这个也归那一轮。」"]),
-    dict(title="三维绕过了画画的地幔", stroke=RED, fill=REDFILL, body=["user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有界定的特别清楚吧。」", "三维的画的包装（src/paint-blob/painting.ts）拿着画画的地核，自己开令牌，直接叫图层树的写法；没有经画画的图层操作、画画的 API。", "所以画画地幔里的规矩，三维要么没有（向下合并），要么另写了一份（调色的落法、裁画布、按颜色拆的收尾）。"]),
+    dict(title="三维绕过了画画的系统", stroke=RED, fill=REDFILL, body=["user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有界定的特别清楚吧。」", "三维的画的底座（src/paint-blob/painting.ts，以前叫画的包装）拿着画画的真相，自己开令牌，直接叫图层树的写法；没有经画画的图层操作、画画的 API。", "所以画画系统里的规矩，三维要么没有（向下合并），要么另写了一份（调色的落法、裁画布、按颜色拆的收尾）。"]),
 ], y) + 12
 y += row([
     dict(title="画画的 API 早就能把撤销交给宿主", stroke=RED, fill=REDFILL, body=["【AI 读代码】WeebPaintBackend 的注入口 stepHost（2026-11-10 为三维加的）：给了 = 封好的步交给宿主的栈。", "三维 11-22 接的时候没有用它，直接拿了 workpiece。"]),
-    dict(title="画画自己的地壳里也有地幔的东西", stroke=RED, fill=REDFILL, body=["【AI 读代码】盖印、把图层组烤成一层：合成是画画的 app 壳做的。按颜色拆图层：丢掉空的、排先后、重名加序号在 app 壳里。", "画画的 app 壳自己也没有全经画画的 API（WeebPaintBackend 文件头：app.ts 还自己装同一套零件）。"]),
-    dict(title="三维的地幔还不是无头的地方", body=["这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑士」：线以下碰浏览器的只有渲染引擎和 PWA 容器；往上 import 的只有两处。"]),
+    dict(title="画画自己的用户态里也有系统的东西", stroke=RED, fill=REDFILL, body=["【AI 读代码】盖印、把图层组烤成一层：合成是画画的 app 壳做的。按颜色拆图层：丢掉空的、排先后、重名加序号在 app 壳里。", "画画的 app 壳自己也没有全经画画的 API（WeebPaintBackend 文件头：app.ts 还自己装同一套零件）。"]),
+    dict(title="三维的系统还不是无头的地方", body=["这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑士」：线以下碰浏览器的只有渲染引擎和 PWA 容器；往上 import 的只有两处。"]),
 ], y) + 12
 
 H = int(y + 8)
