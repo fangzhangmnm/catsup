@@ -64,8 +64,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
   "src/paint-blob/painting.ts": {
     "src/backend/weebpaint-backend.ts": ["WeebPaintBackend"],   // 一张画只拿这一个：画画给无头、MCP、嵌入用的装配根（绘制返工工单第 19 刀，user 2026-12-17 批）
     "src/backend/workpiece/painting-workpiece.ts": ["PaintingWorkpiece", "PaintingData"],   // 两个都只当类型用（第 19 刀起真相由装配根建）：画画的真相；建一张画、拷一份出来的数据
-    "src/backend/plugins/hosted-substeps.ts": ["HostedSubsteps", "SubstepChanges"],   // 宿主管撤销，一步里能退回子步，落定时并成一份（绘制返工工单第 8 刀，user 2026-12-16 批；替掉直接用 HostedSteps）
-    "src/backend/workpiece/workpiece.ts": ["WriteToken"],   // 写的令牌
+    "src/backend/plugins/hosted-substeps.ts": ["HostedSubsteps"],   // 宿主管撤销，一步里能退回子步，落定时并成一份（绘制返工工单第 8 刀，user 2026-12-16 批；替掉直接用 HostedSteps）
     "src/backend/workpiece/undo-stack.ts": ["UndoStep"],   // 画收到的每一步的类型
     "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 只当类型用（第 19 刀起由装配根建）：哪些节点是图层、档口要的那一层
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层

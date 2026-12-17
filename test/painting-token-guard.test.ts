@@ -1,6 +1,6 @@
 // test/painting-token-guard.test.ts —— 画的底座里，画画的写令牌不活过开它的那个函数；撤销的账只有内核的子步那一份。created 2026-12-16 by Claude Opus 5.5（绘制返工工单第 8 刀；user 12-16：「12最好能上守卫」）
 // 为什么：令牌留着 = 三维拿着画画的令牌跨命令，绕过画画自己的系统；账再记一份 = 两份会对不上（工单第二十一节 21.1 第 1、2、5 条）。
-// 扫 src/paint-blob/ 的源码（剥掉注释）。跑起来的那一半在 undo.test.ts「令牌只活在 write 里面」。
+// 扫 src/paint-blob/ 的源码（剥掉注释）。跑起来的那一半在 undo.test.ts「令牌不活过一次改法」。
 import { describe, it, eq } from "./runner.mjs";
 const fs = (await import("node:fs" as string)) as { readdirSync(u: URL): string[]; readFileSync(u: URL, enc: string): string };
 const DIR = new URL("../src/paint-blob/", import.meta.url);
@@ -9,13 +9,8 @@ const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".ts")).map((f) => ({
 const all = (re: RegExp): string[] => files.flatMap(({ f, src }) => [...src.matchAll(re)].map((m) => `${f}: ${m[0].trim()}`));
 
 describe("画的底座：写令牌不留着，撤销的账不另记", () => {
-  it("令牌不存成字段", () => {
-    eq(all(/^\s*(?:private|protected|public|readonly|static|#)[^=;(]*:\s*[^=;(]*\bWriteToken\b.*$/gm).join("\n"), "", "类型是 WriteToken 的字段");
-    eq(all(/this\.[#\w]+\s*=[^=\n]*(?:\.begin\(|_openToken\()/g).join("\n"), "", "把开出来的令牌存到 this 上");
-  });
-  it("开内核的令牌只有一处；叫它的只有 write", () => {
-    eq(all(/_kernel!?\.begin\(/g).length, 1, "kernel.begin(");
-    eq(all(/(?<!private )\b_openToken\(/g).length, 1, "_openToken( 的调用");
+  it("画的底座不开令牌、不认识令牌：改法都经 _ask 叫装配根，令牌由它开、由它关（第 30 刀，2026-12-17；之前许开一处）", () => {
+    eq(all(/\bWriteToken\b|\.begin\(/g).join("\n"), "");
   });
   it("画画的真相、视图、历史、图层操作不自己建：都从装配根拿，装配根只在三处建（第 19 刀，2026-12-17；从字节开 = 第 24 刀，照拿着的图块建 = 第 25 刀）", () => {
     eq(all(/\bnew (?:PaintingWorkpiece|PaintingView|History|LayersFace)\b/g).join("\n"), "");

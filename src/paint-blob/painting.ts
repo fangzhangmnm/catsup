@@ -16,12 +16,10 @@
 //   · 步的去处 = 内核的 HostedSubsteps（绘制返工工单第 8 刀，2026-12-16，Claude Opus 5.5）；步的账是装配根建的那一份，HostedSubsteps 认它。元婴那份合同里和撤销有关的八个口
 //       （立记号、回到记号、落定、对调、多大、不要了、变了什么）由它答，这个文件只转手。一步里封过哪几步、记号立在哪、两个位置之间走过什么，这里都不记。
 //       元婴说的记号 = 它说的子步。落定时一步里的小份并成一份：同一个图块只留最早的那一块。内核自己的 History 不用。
-//   · 令牌只在这个文件的一个函数里开、在同一个函数里关（write；叫装配根的改法都走 _ask，令牌由装配根自己开关，出来之前再看一眼），不存成字段。外面要写 = write(通行证, 标签, 写的函数)：
-//       函数抛了 = 令牌取消、再抛。所以立记号、落定的时候画画的令牌一定是关着的；一条命令跑完令牌还开着 = 抛。守卫 test/painting-token-guard.test.ts。
-//   · 后门：内核的写门只在包装自己开令牌、装载（摊开 / 放掉）的那一下放行；别人直接 kernel.begin() = 内核抛 WriteRefusedError。
-//   · 一步算不算内容，看内核封的那一步碰了哪些组件：只碰了选区 = 看法，别的 = 内容。
-//   · 对撤销库说的只有「写在哪一块」（大刀第八刀第 2 节，edited 2026-11-23 by Claude Opus 5.5）：两块，"selection" 和 "picture"。
-//     看法的令牌写之前报 "selection"，别的报 "picture"；变了的：只有选区 = ["selection"]，别的 = ["picture", "selection"]（分不清选区动没动，多报）。
+//   · 写令牌全由装配根自己开、自己关：改法都走 _ask（叫装配根的方法，或者叫插件、递装配根），出来之前看一眼令牌关了没有；这个文件不开令牌、拿不到令牌（绘制返工工单第 30 刀，2026-12-17，Claude Opus 5.5：
+//       自己开令牌的那个写的口 write 产品里没人叫，删了）。所以立记号、落定的时候画画的令牌一定是关着的；一条命令跑完令牌还开着 = 抛。守卫 test/painting-token-guard.test.ts。
+//   · 后门：内核的写门只在 _ask 里面、装载（摊开 / 放掉）的那一下放行；别人直接 kernel.begin() = 内核抛 WriteRefusedError。
+//   · 对撤销库说的「写在哪一块」「变了的是哪几块」只有一块 "picture"（三维不写画画的选区，所以不分「只动了选区」；第 30 刀之前分两块）。
 // 字节：手上留两份 = 打开（或折回）时那份 + 最近编的那份，各记着是哪个位置的（撤销回到打开时的位置 = 原来那个对象，不再编）。只比位置：中间只动过选区也算换了位置、重编一次（三维现在不写画画的选区）。
 //
 // 绘制工单第 11 刀（edited 2026-12-10 by Claude Fable 5.2；接口提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第六节，user 12-09 批）：
@@ -117,8 +115,7 @@
 import type { WorkpieceBlob, BlobInside, BlobHost, BlobKind, WritePass, Numbers } from "../document-model/undo/index.ts";
 import { WeebPaintBackend } from "../paint/kernel/src/backend/weebpaint-backend.ts";
 import type { PaintingWorkpiece, PaintingData } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
-import { HostedSubsteps, type SubstepChanges } from "../paint/kernel/src/backend/plugins/hosted-substeps.ts";
-import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
+import { HostedSubsteps } from "../paint/kernel/src/backend/plugins/hosted-substeps.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { PaintingView } from "../paint/kernel/src/backend/workpiece/painting-view.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
@@ -278,13 +275,9 @@ export function paintingKind(opts: PaintingOpts): BlobKind {
   });
 }
 
-/** 两块的名字，和变了的两种报法。 */
-const AREA_SELECTION = "selection", AREA_PICTURE = "picture";
-const ONLY_SELECTION: readonly string[] = Object.freeze([AREA_SELECTION]);
-const PICTURE_TOO: readonly string[] = Object.freeze([AREA_PICTURE, AREA_SELECTION]);
-const areasOf = (content: boolean) => ({ areas: content ? PICTURE_TOO : ONLY_SELECTION });
-/** 碰过的组件里有没有选区之外的（= 画面）；没变 = null。 */
-const contentIn = (c: SubstepChanges): boolean | null => (c === null ? null : c === "all" || [...c].some((kind) => kind !== "selection"));
+/** 对撤销库说的「哪一块」：只有这一块（文件头）。 */
+const AREA_PICTURE = "picture";
+const PICTURE_CHANGED = Object.freeze({ areas: Object.freeze([AREA_PICTURE]) });
 
 /** 手上的一份字节：是哪个位置的。 */
 interface Held { readonly bytes: Uint8Array; readonly pos: number }
@@ -327,14 +320,12 @@ export class Painting implements WorkpieceBlob {
   /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _root 同生同灭。 */
   private _sub: HostedSubsteps | null = null;
   private _host: BlobHost | null = null;
-  /** 正在写的那一下声明了只动看法。 */
-  private _viewOnly = false;
   private _allow = false;
   private _loading = false;
   /** 伪图层的格（文件头「伪图层」）。盖着的样子变了 = 那一块要重新合成。 */
   private readonly _pseudo = new PseudoLayers((rect) => this._redraw(rect));
-  /** 折回之前没发布的那一段：有没有动过画面；没有 = null。（折回之后账跟着内核一起没了。） */
-  private _pubCarry: boolean | null = null;
+  /** 折回之前没发布的那一段里变过没有。（折回之后账跟着内核一起没了。） */
+  private _pubCarry = false;
   private _origin: Held | null = null;
   private _latest: Held | null = null;
   /** 位置的账换了一代（作废 / 折回 / 放掉）：编到一半的那份不记。 */
@@ -582,43 +573,25 @@ export class Painting implements WorkpieceBlob {
     if (why) throw new Error(why);
     if (this._state === "folded") return;
     const held = this._heldAt(this._kernel!.stateVersion);
-    const carry = contentIn(this._sub!.changes("asked"));
+    if (this._sub!.changes("asked") !== null) this._pubCarry = true;
     if (held) this._folded = held.bytes;
     else {
       const frozen = this._frozen = this._root!.frozen();
       this._encodeFolded(frozen, this._root).then(() => { if (this._frozen === frozen) this._dropFrozen(); }, (e) => this._opts.warn(`painting: encoding on fold failed, keeping the pixels in memory (${msgOf(e)})`));
     }
-    this._pubCarry = carry === null ? this._pubCarry : (this._pubCarry ?? false) || carry;
     this._teardown();
     this._state = "folded";
   }
 
-  /** 写的面：这一步里要改里面。开画画内核的令牌、跑 fn（在里面写内核的组件）、关掉；一次 = 内核封的一步。fn 抛了 = 令牌取消（和没写一样），再抛。
-   *  view = 声明只动看法（选区）：动了别的 = 翻回去、抛。交回 fn 交的。 */
-  write<T>(pass: WritePass, label: string, fn: () => T, opts?: { view?: boolean }): T {
-    const token = this._openToken(pass, label, opts?.view === true);
-    try {
-      const out = fn();
-      token.commit();
-      return out;
-    } finally { if (token.open) token.cancel(); }
-  }
-  /** 写之前：现在能不能写；能 = 告诉元婴要写哪一块。 */
-  private _enter(pass: WritePass, area: string, label: string): void {
+  /** 写之前：现在能不能写；能 = 告诉元婴要写。 */
+  private _enter(pass: WritePass, label: string): void {
     if (this._state !== "unfolded") throw new Error(`painting: write while ${this._state}`);
     if (this._kernel!.tokenOpen) throw new Error("painting: a write is already going on (writes do not nest)");
     if (!this._host) throw new Error("painting: not in any blobs");
-    this._host.beforeWrite(pass, area, label);
-  }
-  /** 开内核的令牌。只有 write 叫，在同一个函数里关，不留着。 */
-  private _openToken(pass: WritePass, label: string, view: boolean): WriteToken {
-    this._enter(pass, view ? AREA_SELECTION : AREA_PICTURE, label);
-    this._viewOnly = view;
-    this._allow = true;
-    try { return this._kernel!.begin(label); } finally { this._allow = false; }
+    this._host.beforeWrite(pass, AREA_PICTURE, label);
   }
 
-  /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（write 的函数里）不许叫。 */
+  /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（令牌开着）不许叫。 */
   distrust(why: string): void {
     if (this._state === "released") throw new Error("painting: distrust after release");
     if (this._kernel?.tokenOpen) throw new Error("painting: distrust in the middle of a write");
@@ -719,7 +692,7 @@ export class Painting implements WorkpieceBlob {
     throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "fill", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all", "group_add", "group_ungroup", "group_merge", "group_move_in", "group_move_out" or "background_set"`);
   }
 
-  // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
+  // ---- 图层的四种改法（文件头）：都是经 _ask 叫装配根的一个方法。
 
   /** 树上 id 这个节点在哪一级、那一级里第几个（从下往上）；没有 = null。
    *  siblings、index 只数这一版读得了的图层和组（给外面看的位置）；stack = 同一级在整个图层栈里的位置，连读不了的节点在内（内核挪图层用的是这一套）。 */
@@ -754,8 +727,7 @@ export class Painting implements WorkpieceBlob {
   }
   /** 叫装配根的一个改画的方法：令牌由它自己开、自己封。它说做不了 = 抛（带上它说的原因）。一条改法可以叫几次（落定时并成一份）。 */
   private _ask<R extends { readonly ok: boolean; readonly msg?: string }>(pass: WritePass, label: string, picture: boolean, fn: (root: WeebPaintBackend) => R): Extract<R, { readonly ok: true }> {
-    this._enter(pass, AREA_PICTURE, label);
-    this._viewOnly = false;
+    this._enter(pass, label);
     this._allow = true;
     let r: R;
     try { r = fn(this._root!); } finally { this._allow = false; }
@@ -1038,8 +1010,6 @@ export class Painting implements WorkpieceBlob {
 
   private _newSub(): HostedSubsteps {
     return new HostedSubsteps({
-      // 声明了只动看法的写改了内容 = 不收：翻回去、丢掉、抛（画和没画一样）
-      refuse: (step) => (!this._loading && this._viewOnly && step.entries.some((e) => e.c.kind !== "selection") ? `painting: a view-only token (${step.label ?? "?"}) changed content; undone` : null),
       onReset: () => this._onReset(),
       onUnrecoverable: (e) => this.distrust(`painting: the kernel failed to flip a step (${msgOf(e)})`),
     });
@@ -1051,7 +1021,7 @@ export class Painting implements WorkpieceBlob {
       gl: () => this._graphicsNow()?.port ?? null,
       compositorBytes: (nodes, w, h, background, rect) => this._root!.compositeToBytes(nodes, w, h, background, rect),   // 向下合并、存的时候要的合成：用它自己的栅格（和显示同一套）；没有显卡接口 = null
       hooks: {
-        writeGate: () => (this._allow ? null : "only through Painting.begin"),
+        writeGate: () => (this._allow ? null : "only through document.asset.edit_blob"),
         onUnrecoverable: (e) => this.distrust(`painting: the kernel could not undo a failed write (${msgOf(e)})`),
       },
     };
@@ -1105,10 +1075,10 @@ export class Painting implements WorkpieceBlob {
 
   /** 不许漏报，可以多报（大刀第四刀第 2 节）。上一次发布到现在 = 折回之前没发布的那一段 + 内核这边的。 */
   private _changes(since: "step" | "publish" | "mark"): { areas: readonly string[] } | null {
-    const now = contentIn(this._sub?.changes(since === "publish" ? "asked" : since === "mark" ? "substep" : "step") ?? null);
-    const carry = since === "publish" ? this._pubCarry : null;
-    if (since === "publish") this._pubCarry = null;
-    return now === null && carry === null ? null : areasOf((now ?? false) || (carry ?? false));
+    const now = (this._sub?.changes(since === "publish" ? "asked" : since === "mark" ? "substep" : "step") ?? null) !== null;
+    const carry = since === "publish" && this._pubCarry;
+    if (since === "publish") this._pubCarry = false;
+    return now || carry ? PICTURE_CHANGED : null;
   }
 }
 

@@ -1,16 +1,15 @@
 // test/undo-painting-kit.ts —— 画（src/paint-blob/painting.ts）给合同测试用的 subject（大刀第二刀第 5 节；不叫 .test.ts 的工具文件）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。
-// 只经 src/document-model/undo/index.ts 和 src/paint-blob/painting.ts；写明的例外两处：① node 里的 zip / XML 垫片（照 test/paint-save-kit.ts）；
-//   ② 造选区要内核的 Selection 类（内核的选区组件只收现成的 Selection，没有别的公开造法）。
-// 随机写 = 放一张空画、放一份原样字节、拿掉、放回同一个、加删图层、往一层里写一块像素（可选：写一块和原来一模一样的）、改选区（一半用只动看法的令牌）、
-//   只动看法的令牌改了像素（预期抛、画没变）、绕过包装直接开内核的令牌（预期抛）。用内核公开的写口，不用笔刷引擎。
-// 照片 = 名字那一半（[名字, 编号]）+ 每张还活着的画：[编号, 每层（id、名字、整层像素的指纹）, 选区的范围]。只有选区不一样 = 只报 "selection"（第八刀第 2 节）。
+// 只经 src/document-model/undo/index.ts 和 src/paint-blob/painting.ts；写明的例外：node 里的 zip / XML 垫片（照 test/paint-save-kit.ts）。
+// 写画的里面 = 产品走的那个口（inside.edit，就是 document.asset.edit_blob 转进来的；绘制返工工单第 30 刀起，之前用画的底座自己的 write）。
+// 随机写 = 放一张空画、放一份原样字节、拿掉、放回同一个、加删图层、往一层里填一块颜色或者清一块（可选：填成原来一模一样的）、样子不对的改法（预期抛、画没变）、
+//   绕过画的底座直接开内核的令牌（预期抛）。
+// 照片 = 名字那一半（[名字, 编号]）+ 每张还活着的画：[编号, 每层（id、名字、整层像素的指纹）]。
 // 影子：写成功之后，被写的那张画的那一份照内核现在的样子重拍（写本身对不对是内核的事；这里验的是历史）；别的画的影子不动。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import * as U from "../src/document-model/undo/index.ts";
 import { Painting, type PaintingOpts } from "../src/paint-blob/painting.ts";
-import { Selection } from "../src/paint/kernel/src/backend/selection.ts";
 import type { Subject } from "./undo-contract.ts";
 import { CountingBlobs, TrackedRaw } from "./undo-blobs-kit.ts";
 installDomParserShim();
@@ -20,8 +19,16 @@ export const warnings: string[] = [];
 export const OPTS: PaintingOpts = { wroteWith: "catsup undo test", warn: (m) => { warnings.push(m); } };
 const hash = (u: Uint8ClampedArray | Uint8Array): string => { let x = 2166136261; for (let i = 0; i < u.length; i++) { x ^= u[i]; x = Math.imul(x, 16777619); } return (x >>> 0).toString(16); };
 
-/** 一张摊开的画的样子：[[层 id, 名字, 像素指纹]...], 选区范围。 */
-export function printOf(p: Painting): [unknown[], unknown] {
+/** 改画的里面（产品的口）。 */
+export const editPainting = (p: Painting, pass: U.WritePass, edit: object, buffers: { readonly [name: string]: U.Numbers } = {}): unknown => p.inside.edit!(pass, edit, [], buffers);
+/** 往一层里的一个矩形填一种颜色；color = null = 清成空白。 */
+export const fillRect = (p: Painting, pass: U.WritePass, layer: number, x: number, y: number, w: number, h: number, color: string | null): unknown =>
+  editPainting(p, pass, { op: "fill", layer, color, to: [{ x, y, w, h, offset: 0, stride: w }] }, { to: new Int32Array(w * h), regions: Int32Array.of(0) });
+/** 一个 0–255 的数 → 灰色。 */
+export const gray = (v: number): string => `#${v.toString(16).padStart(2, "0").repeat(3)}`;
+
+/** 一张摊开的画的样子：[[层 id, 名字, 像素指纹]...]。 */
+export function printOf(p: Painting): unknown[] {
   const k = p.kernel!;
   const leaves: unknown[] = [];
   const walk = (ns: readonly { id: number; name: string; children?: unknown }[]) => {
@@ -32,8 +39,7 @@ export function printOf(p: Painting): [unknown[], unknown] {
     }
   };
   walk(k.layerTree!.view().nodes as never);
-  const s = k.selection.view();
-  return [leaves, s ? [s.bboxX, s.bboxY, s.bboxW, s.bboxH] : null];
+  return leaves;
 }
 
 export interface PaintH {
@@ -42,7 +48,7 @@ export interface PaintH {
   readonly ids: Map<U.WorkpieceBlob, number>;
   readonly all: U.WorkpieceBlob[];
   names: Map<string, number>;
-  /** 影子：画的编号 → [层, 选区] 的 JSON。 */
+  /** 影子：画的编号 → 每层的 JSON。 */
   looks: Map<number, string>;
   /** 画出生时的样子（回到它出生之前的照片时，它里面就是这个样子）。 */
   readonly born: Map<number, string>;
@@ -84,20 +90,16 @@ export function paintingsSubject(name: string, made: PaintH[] = [], opts: { same
         const q = rnd();
         if (q < 0.4) {
           const id = pick(leaves, rnd), x = Math.floor(rnd() * W), y = Math.floor(rnd() * H), w = 1 + Math.floor(rnd() * (W - x)), hh = 1 + Math.floor(rnd() * (H - y));
-          const same = opts.samePixels && rnd() < 0.3;
-          const bytes = same ? k.layerTiles.getRegion(id, x, y, w, hh) : new Uint8ClampedArray(w * hh * 4).map(() => Math.floor(rnd() * 3) * 120);
-          p.write(pass, "pixels", () => k.layerTiles.putRegion(id, x, y, w, hh, bytes));
-        } else if (q < 0.55) p.write(pass, "add layer", () => k.layerTree!.addLayer());
-        else if (q < 0.65) { const id = pick(leaves, rnd); p.write(pass, "remove layer", () => k.layerTree!.removeLayer(id)); }
-        else if (q < 0.88) {
-          const view = rnd() < 0.5, x = Math.floor(rnd() * W), y = Math.floor(rnd() * H), none = rnd() < 0.3;
-          p.write(pass, "select", () => k.selection.set(none ? null : Selection.fromGray8Region(x, y, 2, 2, new Uint8Array(4).fill(255))), { view });
-        } else if (q < 0.95) {
-          // 只动看法的令牌却改了像素：抛，画没变
-          try { p.write(pass, "sneaky", () => k.layerTiles.putRegion(leaves[0], 0, 0, 1, 1, Uint8ClampedArray.of(7, 7, 7, 255)), { view: true }); } catch { return "threw"; }
-          throw new Error("a view-only token that changed pixels did not throw");
+          if (opts.samePixels && rnd() < 0.3) { const at = k.layerTiles.getRegion(id, x, y, 1, 1); fillRect(p, pass, id, x, y, 1, 1, at[3] ? `#${[at[0], at[1], at[2]].map((v) => v.toString(16).padStart(2, "0")).join("")}` : null); }
+          else fillRect(p, pass, id, x, y, w, hh, pick([null, gray(0), gray(120), gray(240)], rnd));
+        } else if (q < 0.65 || leaves.length < 2) editPainting(p, pass, { op: "layer_add", name: "add" });
+        else if (q < 0.8) editPainting(p, pass, { op: "layer_remove", layer: pick(leaves, rnd) });
+        else if (q < 0.9) {
+          // 样子不对的改法：抛，画没变
+          try { fillRect(p, pass, leaves[0], W - 1, 0, 2, 1, gray(7)); } catch { return "threw"; }
+          throw new Error("a fill that sticks out of the canvas did not throw");
         } else {
-          // 后门：绕过包装直接开内核的令牌
+          // 后门：绕过画的底座直接开内核的令牌
           try { k.begin("back door"); } catch { return "threw"; }
           throw new Error("kernel.begin() outside the wrapper did not throw");
         }
@@ -129,8 +131,7 @@ export function paintingsSubject(name: string, made: PaintH[] = [], opts: { same
         const x = na.get(k) ?? null, y = nb.get(k) ?? null;
         if (x !== y) { out.push([k, x, y]); continue; }
         const p = va.get(x!), q = vb.get(x!);
-        // 里面变了：画面也变了 = 两块都报（分不清选区动没动，多报）；只有选区变了 = 只报选区（第八刀第 2 节）
-        if (p !== undefined && q !== undefined && p !== q) out.push([k, x, JSON.stringify(JSON.parse(p)[0]) !== JSON.stringify(JSON.parse(q)[0]) ? "picture,selection" : "selection"]);
+        if (p !== undefined && q !== undefined && p !== q) out.push([k, x, "picture"]);
       }
       return out.length ? { key: JSON.stringify(out) } : null;
     },
