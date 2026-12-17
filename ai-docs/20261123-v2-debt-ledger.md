@@ -323,6 +323,6 @@
 
 - **绘制返工第 6 刀验收时要审的一条：命令跑完，留下来的 `ctx.call`、`ctx.participants` 作废**（2026-12-16，Claude Opus 5.5；user：「ctx.call记账，到时候验收的时候审」）：工单里没有，施工时加的。理由、做法、会挡住什么 = `20261216-paint-rework-workorder.md` 第二十二节第 5 条。审过就划掉。
 
-- **图层的合并、复制、清空在画的底座里是第二份**（绘制工单第 88 刀，2026-12-17，Claude Opus 5.5；user 12-15 定的过渡做法：「先ad hoc的做，我能用」）：`src/paint-blob/painting.ts` 的 `layer_merge_down`、`mergeDownRefusal`（能不能合的几条规矩、合成的输入）照画画内核的 `src/backend/layers-face.ts` 抄的，真相 = 那一份；`layer_merge_all` 照同一个文件的 `stampAll`。什么时候还：三维改成经画画的 API 做图层操作时，这几样删掉、改成叫那一头。
+- **图层的合并、复制、清空在画的底座里是第二份**（绘制工单第 88 刀，2026-12-17，Claude Opus 5.5；user 12-15 定的过渡做法：「先ad hoc的做，我能用」）：`src/paint-blob/painting.ts` 的 `layer_merge_down`、`mergeDownRefusal`（能不能合的几条规矩、合成的输入）照画画内核的 `src/backend/layers-face.ts` 抄的，真相 = 那一份；`layer_merge_all` 照同一个文件的 `stampAll`。什么时候还：三维改成经画画的 API 做图层操作时，这几样删掉、改成叫那一头。 〔2026-12-17，Claude Fable 5.2：删掉重接的那一刀 = 绘制返工工单第 18 刀（画的底座改成叫画画的图层操作 `LayersFace`）。〕
 
 - **读不了的图层搬不动**（绘制工单第 90 刀时查到，第 58 刀起就有；2026-12-17，Claude Opus 5.5；user：「记进欠账表，不进这一刀」）：重排、重新展开、改分辨率、跨定义搬画会搬每个图层的像素，但别的程序或者更新的版本写的图层（`Painting.unreadableNodes()`）内核不认识里面的像素，只原样带着，留在原来的位置，和新的 UV 对不上，也没有提示。要还的时候：至少在做之前说一声；真的搬要先读得懂它。
