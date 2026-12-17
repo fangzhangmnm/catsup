@@ -1,0 +1,99 @@
+# 列的默认值工单
+
+> created 2026-12-17 by Claude Fable 5.2（家族根开的设计会话；只读代码、写工单，没有施工）。as-of 三维仓本地 main `51e2cddcf`，几何类型 mesh 2.0.0，内核 22.0.0。
+> 讨论和考古 = `talks/20261217-column-default-value.md`。带【AI 定的】【AI 提的】的 user 没有逐字点头；user 改口以 user 为准。
+> 三刀。第 1、2 刀互不相干，可以同时做；第 3 刀等这两刀。绘制工单第 66 刀（面上的密度倍数）排在这三刀后面，它的名字和数据契约另谈。
+
+## 一、定了的（user 2026-12-17）
+
+- 列的声明多一格 `default_value`（「default_value 同意」）= 一格是凭空来的、没有人给值时填什么。值照这一列的宽度明写（「可以」）。和 `inheritance` 并排，不放在 `inheritance` 里面。
+- 文件里永远写着（「可以」）。读的时候没有「没写 = 0」。
+- 行号列固定 −1，不许配（「可以」）。
+- 只许常数，不许函数（「同意，而且慢，而且你说的，可以指令注入。不好」）。
+- 声明住的地方照旧（「同意」）：内存里 = 容器的 `ColumnSpec`；文件里 = `geometry.safetensors` 文件头的 `attributes`，一列一条；加列 = `document.asset.add_attribute` 的 `spec`；内置列、真相列 = 几何类型的登记。
+- `grown` 的词 `nan` 是历史遗留，一起收（「如果这个是没有default的痛点的话，可以一起收一下历史遗留问题。如果可以少一个attribute列甚至可以跳一个major」）。
+- 升 major，老文件用「读旧 major」的代码读、打开时弹一次框（「可以，我们现在内核是慢慢稳定了。major拒开这个制度可以下线」）。
+  - 【读法，Claude Fable 5.2】从这一次起，升 major 都配「读旧 major」的代码和弹框，不再把老文件整份拒开、拒读。不追溯：这之前已经拒开的（mesh 1.x、内核 21 以前、整数的契约号）照旧。文件比程序新的 major 照旧读不了。「升 major 先得 user 批」照旧。
+
+## 二、语义（施工照这一节）
+
+1. **`default_value` 只在一格出生、没有人给值的那一下用一次**：加列时已经在的每一行；加行时没给值的列；继承规则说「填默认值」的时候。之后格子里存的就是那个数。改声明里的 `default_value` 不改已有的格（现在也没有改声明的口）。
+2. **样子**：一个数组，长度 = 这一列的宽度（宽 1 也写成一个数的数组）。每个分量和格子里存的是同一种数：小数、整数照写；bool 写 0 / 1；enum 写第几个名字的号；行号列每个分量都是 −1。
+3. **NaN 写成 `null`**【AI 定的】：声明是普通 JSON（内存里、文件头、命令的 `spec` 三处一样），分量是有限的数或者 `null`；`null` = 这一格凭空时是 NaN（「没有」）。只许写在存小数的两种列上。和 `src/utilities/attribute-tables/` 写表的 JSON 是同一个写法。`ColumnSpec` 里不放真的 NaN（两份声明要能照普通 JSON 比）。
+4. **许不许出现 NaN = `default_value` 里有没有 `null`**【AI 提的，user 批了方向】：不另立一格。有 `null` 的列，格里可以写 NaN；别的列照旧只收有限的数；无穷大哪一列都不许。
+5. **没写 `default_value` 的声明进门时照类型补上、说一声**：行号列 −1，别的 0。补完写在这一列自己的声明里，和继承规则表同一个做法。程序里自己建列（测试、系统层的命令）没写的，容器整理声明时照同一条补，交出来的 `ColumnSpec` 一定带着。
+6. **`grown` 收成两个词**【AI 提的，user 批了方向；第二个词的名字 user 没定】：
+   - `neighbour` = 抄挨着的那一个（照旧）。
+   - `default_value` = 填这一列的 `default_value`（原来的 `empty`；`empty` 是有 has 的时候留下的词）。
+   - `nan` 没有了：`grown: "nan"` = `grown: "default_value"` 加 `default_value` 全是 `null`。
+7. **从老面的一条边上长出来的面（挤出的侧面、内插的那一圈）的角，照 `grown` 办**【AI 提的，user 批了方向】：这种面的角算「挨着老角新长出来的」。写了 `neighbour` 的角上的列 = 抄老角；写了 `default_value` 的 = 填 `default_value`。原来的写法是「声明了 `nan` 的列填 NaN，别的列照抄」，行为对上：UV 列（`default_value`）照旧填 NaN；别的角上的列要写 `neighbour` 才照抄。所以 **attributes 列默认的继承规则表里，角上不是行号、不是不认识的种类的列，`grown` 从填默认值改成 `neighbour`**（改这张表的一格，随这一张工单报过）。
+8. **不归元婴的照旧不归**：一列不存在时怎么算 = 指派角色的那一家；值合不合理 = 元婴对用户的列不查，读的那一家读到不合理的不做、说一句；抄旁边、夹在中间怎么混 = 继承规则，系统层执行。
+
+## 三、刀表
+
+| 刀 | 做完是什么样 | 等谁 | 谁做 |
+|---|---|---|---|
+| 1 | **声明多 `default_value`；凡是填空格的地方都读它。行为不变。** | — | Opus |
+| 2 | **「读旧 major」的路接通到弹框。没有登记任何转换。** | — | Opus |
+| 3 | **`nan` 拆掉；mesh 3.0.0；登记 mesh 2 → 3 这一条转换；账。** | 1、2 | Opus |
+
+三刀都是筑基和文件格式：开 worktree 做、做好合回 main；不跑无头浏览器的探针（第 2 刀的弹框拍一次看一眼可以）；不为它单独推开发版。提交之前类型检查 + `npm test` 一次；改了元婴、文件库，合进 main 之后后台跑一次完整的乱走。**收工时在这一页末尾写一行：跑了哪一档、结果、在哪个提交上。**
+施工时发现要改这一页第二节的语义、要开这一页没写的口 = 停下来报，不绕着接。
+
+### 第 1 刀：声明多 `default_value`（加法）
+
+做完：
+- 容器 `src/document-model/undo/arrays.ts`：`ColumnSpec` 多 `default_value`；整理声明的那一处（`inheritance` 也在那里查）查样子（第二节 2、3；行号列必须全是 −1；`null` 只许在存小数的两种列上）、没写的照类型补上。`defaultOf`、`fromNothingOf` 换成读声明里那一格的一个函数，容器对外交它。
+- 这一刀 `nan` 这个词还在：写了 `grown: "nan"` 的列，`default_value` 必须全是 `null`（没写 = 补成全是 `null`）；`default_value` 有 `null` 而 `grown` 不是 `nan` 的，这一刀先拒（第 3 刀放开）。`nanAllowed` 这一刀不动。
+- 另外两处「空格填什么」改成读同一格：自由建模的底座和中层（`src/freeform/kernel/base.ts` 的列的 `default`、`edit-mesh-core.ts`）、修改器带列 `src/systems/modifiers/carry.ts`。守卫：`src` 里（容器之外）不再出现「行号列 −1、别的 0」的手写判断【AI 提的，写得出就写】。
+- 文件库 `src/catsup-file/format.ts`、`shapes.ts`：声明读、写 `default_value`（现在会被当成不认识的键带着，改成认识的一栏）；存的时候每一列都写。
+- 进门：几何类型的 `tablesAtDoor`（`src/document-model/geometry-type/index.ts`）遇到没写 `default_value` 的列，补上、交一条 `defaultValueDefaulted`；`document.asset.add_attribute` 的 `spec` 没写 = 同一条命令里补、经 `comment` 说一句。怎么对人说 = 文档的生命周期的 `columnNotesSaid` 和 `command-say.ts`（打开时合成一句）。
+- 内置列、真相列的声明（`src/document-model/geometry-type/mesh.ts`、Active Selection 的表）明写 `default_value`。
+- API：`document.asset.add_attribute` 的 `spec` 多一个可以省的键（`document-model-api.ts` 的参数 schema、说明）。API 的改名那一轮 major 还开着（`api/open-major-round.txt`），号怎么动照 `scripts/api-out-the-door.mts` 说的办。
+- 号：mesh 的号这一刀不动（开发版只有 major 动）。
+- 账：元婴的契约页开头加一条；不变量登记处「小数列里的数都是有限的数」那一条的例外先不改字（第 3 刀改）。
+
+验法：现成的测试不改期望值全绿（只许改测试里对声明的逐字比较）；存了再开，每一列的 `default_value` 在文件头里；一份没有 `default_value` 的文件（这一刀之前存的）打开 = 补上、提示行一句、存的时候写进去。
+
+### 第 2 刀：「读旧 major」的路接通到弹框
+
+现状：`src/backward-compatibility/tree.ts` 的 `open` 已经有 `conversions: "ask" | "allowed" | "declined"`，有要转的就交 `needs-consent` 和一张单子（`Conversion[]`）；`src/catsup-file/read.ts` 的 `readPackage` 遇到 `needs-consent` 直接抛（「no such conversion is wired」）；登记处 `old-major-readers.ts` 是空的。
+
+做完：
+- `readPackage` 多一个可以省的参数（人同意了没有），遇到 `needs-consent` 交回单子、不抛。
+- `src/systems/document-lifecycle/document-file.ts`、文档的生命周期：打开一份文件遇到单子 = 经问人的口问一次（一次打开合成一个框）；同意 = 带着「同意了」重读；不同意 = 这一份不打开，文件一个字节不动。硬盘上的文件、图库里的一份、崩溃影子恢复、回到文件的样子、开机回到上次那一份都走这一条。没有人可问的入口（开机自动打开、API 的 `doc.open` 不带回答）= 不打开、说一句【AI 定的】。
+- 弹框：两颗钮「转换并打开」「不打开」。正文 = 单子上每一条转换一句人话；这句话由登记转换的那一方交（`OldMajorReader` 多一栏给人看的说明）【AI 提的；这是给 `src/backward-compatibility/` 的登记多一栏，做完披露】。界面照 `ai-docs/20261215-ui-panel-conventions.md`，用现成的对话框。
+- 转换只在内存里做。打开之后不算改过；存的时候照现在的样子写（修改锁照旧：锁着不写）。
+- 这一刀不登记任何转换。测试里用假的客户和假的转换走通三条路：没有要转的（和现在一样）、同意、不同意。
+- 账：三维仓 `CLAUDE.md` 第五节文件协议那几条、文件契约图第二组（判断表里「major 不一样」那两格的做法没变，变的是「以后升 major 都配」）。
+
+验法：`test/backward-compatibility.test.ts`、`test/document-lifecycle.test.ts` 加的几条；现成的全绿。
+
+### 第 3 刀：`nan` 拆掉；mesh 3.0.0；登记转换
+
+做完：
+- 容器：`grown` 的词 = `default_value`、`neighbour`（`INHERIT_VALUES`、`inheritanceProblem`）；`nanAllowed` = `default_value` 里有 `null`；第 1 刀留的那条过渡的检查拿掉。
+- 文件库：放行 NaN 那一处（`format.ts`）改成看 `default_value`。
+- 自由建模的中层 `src/freeform/kernel/edit-mesh-core.ts`：`cellsFor` 里 `fromEdge` 的那几行照第二节 7（`neighbour` = 抄老角，别的 = 填 `default_value`）；`finish` 里收尾的那一段（现在按 `grown !== "nan"` 跳过）照同一条。修改器带列 `carry.ts` 里的 `nan` 同样换掉。
+- attributes 列默认的继承规则表（`mesh.ts` 的 `defaultGrown`）：角上的列照第二节 7 改；面上照旧 `neighbour`；别的 = `default_value`。
+- 写 UV 列的那一处（`src/systems/paint/commands.ts` 建列）：`grown: "default_value"`、`default_value: [null, null]`。文档、注释里的 `grown: "nan"` 跟着改（`document-model-api.ts` 的说明、`place-on-canvas`、`attribute-tables`、`shapes.ts`）。
+- 几何类型 mesh 2.0.0 → 3.0.0（`mesh.ts` 的 `version`；user 12-17 批的 major）。
+- 登记一条转换 `src/backward-compatibility/mesh/`：`who` = mesh、`fromMajor` = 2。只改文件头里的声明，数组一个字节不动：
+  - 每一列没有 `default_value` 的补上：`grown` 是 `nan` 的 = 全是 `null`；行号列 = −1；别的 = 0。
+  - `grown`：`nan` → `default_value`；`empty` → 角上的列 `neighbour`（老的意思 = 侧面的角照抄，换成新的词照旧是这个意思）、别的图元的列 `default_value`；`neighbour` 不动。
+  - 给人看的说明【AI 拟的，施工时可以顺字句】：「这份文件是上一版格式存的。打开要改每一列的声明的写法：补上『凭空的值』；『凭空』那一栏的词换成新的。表里的数一个不改。」
+- 测试里的声明照新的词改（二十几个文件用到 `grown`）；`test/user-columns-kit.ts` 这类自己建的角上的列，照它原来的行为写 `neighbour` 或者 `default_value`。**除了声明的写法，哪条测试要改期望的行为 = 停下来报。**
+- 一份冻住的 mesh 2 的样本文件进测试（带一列 UV、画过、有 NaN）：同意 = 打开之后和照新程序存的那一份逐列一样；不同意 = 不打开。
+- 账：文件契约图第 5 组（列的声明的样子）和同名的 `.gen.py`；元婴的契约页；不变量登记处那一条例外的字句；`20261209-paint-data-contract.md` 第二、五节标一句「`grown: "nan"` 2026-12-17 起 = `default_value` 是 `null`」；用语规范的 tsv 加 `default_value`；三维仓 `CLAUDE.md` 第五节（每一格永远有值那一条、列的继承规则那一条）；上岸表第 184 件记做完。
+- 名字的登记：`grown` 的词不在「出过门的名字」那张登记里（它是值、不是字段名），不走改名表。
+
+验法：全套绿；公共乱走绿；`node experiments/20261216-paint-rework-4-graphics/run.mjs` 不用跑（没动「一格够不够得着」）；user 手上画过的文件打开弹一次框、同意之后画和 UV 都在（这一条施工的会话用冻住的样本验，不等 user）。
+
+## 四、知道的边角
+
+- 没有说几何是哪一种的定义（没有号）带着表、表里又有 `grown: "nan"` 的列：没有号的客户挂不了「读旧 major」的代码。照现成的做法 = 继承规则的词不认识，整本带着、照默认表办、说一句；这一列里的 NaN 这时不合法 = 这份几何读不懂。现在没有程序会写出这种文件（UV 列只建在 mesh 上）。碰到了报，不为它写东西。
+- 老的开发版（mesh 2）打开新存的文件：mesh 的 major 比它新 = 那几个定义的几何拒读、原样带着。
+
+## 五、施工记录
+
+（每刀收工写一行：谁、哪天、跑了哪一档、结果、在哪个提交上。）
