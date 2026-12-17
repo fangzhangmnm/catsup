@@ -10,6 +10,7 @@ import { APIRegistry, DOCUMENT_MODEL_API, commandsThroughApi } from "../src/syst
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";
 import { HIDDEN, LOCKED, effectiveProperty, hiddenOf, lockedOf, partsOf } from "../src/document-model/expansion/index.ts";
+import { readEditorScene } from "../lib/editor-scene/index.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
@@ -99,5 +100,28 @@ describe("大纲窗层级页：行尾的状态和「…」", () => {
     eq(r.order().join(), "1,2,0");
     r.act({ kind: "menu", row: r.row(2).id, item: "flag:lock" });
     assert(lockedOf(r.flag(2, LOCKED)), "「…」里锁上");
+  });
+  it("「…」：移到最上、移到最下 = 一步（层次控件工单第 1 刀）", () => {
+    const r = rig();
+    r.act({ kind: "menu", row: r.row(2).id, item: "top" });
+    eq(r.order().join(), "2,0,1");
+    r.act({ kind: "menu", row: r.row(0).id, item: "bottom" });
+    eq(r.order().join(), "2,1,0");
+    r.d.undo();
+    eq(r.order().join(), "2,0,1", "一步");
+    assert(r.row(2).menu?.find((m) => m.id === "top")?.disabled !== undefined, "最上面的灰着");
+  });
+  it("选着的几行一起划成藏起 = 都从选区里拿掉（以前只拿掉最后一个）", () => {
+    const r = rig();
+    for (const i of [0, 1, 2]) r.act({ kind: "tap", row: r.row(i).id, clicks: 1, shift: i > 0, ctrl: false });
+    eq(readEditorScene(r.d.reader, SCENE)?.selected.length, 3);
+    r.act({ kind: "status", rows: [r.row(0).id, r.row(1).id], alt: false });
+    eq(JSON.stringify(readEditorScene(r.d.reader, SCENE)?.selected), JSON.stringify([[PARTS[2]]]));
+  });
+  it("人在一个部件里面、把它拖到别的父亲底下 = 人还在它里面", () => {
+    const r = rig();
+    r.act({ kind: "tap", row: r.row(0).id, clicks: 2, shift: false, ctrl: false });
+    r.act({ kind: "drop", row: r.row(0).id, parent: r.row(1).id, before: null });
+    eq(r.page().rows.find((x) => x.marks.includes("here"))?.id, `p:${PARTS[1]}/${PARTS[0]}`);
   });
 });

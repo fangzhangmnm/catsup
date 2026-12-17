@@ -6,6 +6,7 @@
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { valueIn } from "../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
+import { renameStep } from "./rename-step.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 
 const NAME = "name";
@@ -16,12 +17,11 @@ export function assetName(reader: AssetReader, asset: Guid): string | null {
 }
 /** 给人看的叫法：没起名 = 定义的 GUID 的头四位（随手的标签，不是身份）。 */
 export const assetLabel = (reader: AssetReader, asset: Guid): string => assetName(reader, asset) ?? asset.slice(0, 4);
-/** 把这个定义改名成 to（两头的空白去掉）：是一步、进撤销。空的 = 不改、说一句；和现在一样 = 什么都不做。 */
+/** 把这个定义的名字写成 name 要跑的命令。 */
+export const assetNameCalls = (asset: Guid, name: string): readonly ApiCall[] => [{ name: "document.asset.set_property_values", args: { asset, at: [], ids: [NAME], value: { value: name } } }];
+/** 把这个定义改名成 to：是一步、进撤销（空的、没变的怎么办 = rename-step.ts）。 */
 export function renameAsset(reader: AssetReader, asset: Guid, to: string, d: { step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean; refuse(text: string): void }): void {
-  const name = to.trim();
-  if (name === "") { d.refuse("改名：名字是空的，没改"); return; }
-  if (name === assetName(reader, asset)) return;
-  d.step([{ name: "document.asset.set_property_values", args: { asset: asset, at: [], ids: [NAME], value: { value: name } } }], "改名", { done: `改名：「${name}」` });
+  renameStep(to, assetName(reader, asset), (name) => assetNameCalls(asset, name), d);
 }
 
 const KIND_ICON: Readonly<Record<string, string>> = { mesh: "kind-mesh", brep: "kind-brep", empty: "axes" };

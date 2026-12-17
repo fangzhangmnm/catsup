@@ -274,9 +274,13 @@ export function rootOf(reader: AssetReader, scene: Guid): Guid {
 
 /** 从 Selection 里拿掉这一层的这几个直接部件 → 要跑的命令（没有一个选着 = 空）。active 是其中一个 = 清空。 */
 export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[]): readonly ApiCall[] {
+  return dropGroupsCalls(reader, scene, [{ layerPath, guids }]);
+}
+/** 同上，几层的一起拿掉：写 Selection 只写一次（一层一条的话，后一条是照没拿掉之前的选区算的，会把前一条拿掉的放回去）。 */
+function dropGroupsCalls(reader: AssetReader, scene: Guid, groups: readonly { readonly layerPath: readonly string[]; readonly guids: readonly string[] }[]): readonly ApiCall[] {
   const sc = readEditorScene(reader, scene);
   if (!sc) throw new Error(`dropPartsCalls: ${scene} is not an editor scene this program can read`);
-  const gone = (p: readonly string[]) => directPart(p, layerPath) && guids.includes(p[p.length - 1]);
+  const gone = (p: readonly string[]) => groups.some((g) => directPart(p, g.layerPath) && g.guids.includes(p[p.length - 1]));
   const kept = sc.selected.filter((p) => !gone(p));
   return kept.length === sc.selected.length ? [] : [viewCall(scene, kept, sc.active && gone(sc.active) ? null : sc.active)];
 }
@@ -286,8 +290,12 @@ export function dropPartsCalls(reader: AssetReader, scene: Guid, layerPath: read
  *  这一件事只有这一份（2026-12-07 Claude Opus 5.5，UX 表第 102 件）：层级窗口行尾的眼睛和两格锁、H / Shift+H / Alt+H、selection.hide、以后的物件设置窗口都叫它，不各写一遍。
  *  flag = 那个 property 的名字（文件模型交出来的常量）。 */
 export function partFlagCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], owner: Guid, guids: readonly string[], flag: string, on: boolean): readonly ApiCall[] {
-  const drops = on && (flag === HIDDEN || flag === SELECT_LOCKED) ? dropPartsCalls(reader, scene, layerPath, guids) : [];
-  return [...drops, { name: "document.part.set_property", args: { owner, parts: [...guids], property: flag, value: { value: on } } }];
+  return partGroupsFlagCalls(reader, scene, [{ layerPath, owner, guids }], flag, on);
+}
+/** 同上，几层的部件一起写（大纲窗里按住划过几行）：从 Selection 拿掉只写一次。groups = 一层一格，同一层的不许分成两格。 */
+export function partGroupsFlagCalls(reader: AssetReader, scene: Guid, groups: readonly { readonly layerPath: readonly string[]; readonly owner: Guid; readonly guids: readonly string[] }[], flag: string, on: boolean): readonly ApiCall[] {
+  const drops = on && (flag === HIDDEN || flag === SELECT_LOCKED) ? dropGroupsCalls(reader, scene, groups) : [];
+  return [...drops, ...groups.map((g): ApiCall => ({ name: "document.part.set_property", args: { owner: g.owner, parts: [...g.guids], property: flag, value: { value: on } } }))];
 }
 
 /** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */
