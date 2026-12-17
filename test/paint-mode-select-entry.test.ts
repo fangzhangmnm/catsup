@@ -9,7 +9,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
-import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
+import type { DocumentPort, PageWindowsPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { ACTIVE_PATH, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { MODE_ITEM } from "../src/user-space/interaction/ui-interface.ts";
@@ -22,12 +22,18 @@ installDomParserShim();
 
 const ROOT = gid(1), IMAGE = gid(2), SCENE = gid(3), GRAPHICS = softPaintingGraphics();
 const VP = { w: 800, h: 600 };
+/** 一页上有一扇能取色的浮窗（假的）。 */
+function fakeWindows() {
+  const w = { sampling: false, color: null as ((c: string | null, done: boolean) => void) | null };
+  const port: PageWindowsPort = { items: () => [], cursor: () => ({ take: () => false, close() {} }), act() {}, state: () => ({ open: false }), restore() {}, sampling(on) { w.sampling = on; }, onColor(fn) { w.color = fn; } };
+  return { w, port };
+}
 const documentPort: DocumentPort = {
   state: () => ({ name: "t.catsup", home: "none", library: "off", pushed: null, dirty: false, blank: false, note: null, lock: "none", lockFlash: 0, carried: false, revertable: false, crypt: "off", versions: false }),
   cursor: () => ({ take: () => false, close() {} }), act() {}, carried: () => [], carriedToggle() {},
 };
 /** 根 = 一个方块，现在在根这一层；canvas = 开始画过没有。 */
-function rig(canvas: boolean) {
+function rig(canvas: boolean, windows?: PageWindowsPort) {
   const d = withGeometryReadings(productDocument([], () => GRAPHICS)), api = new APIRegistry(d, PRODUCT_API_MODULES);
   api.runGesture([
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
@@ -40,7 +46,7 @@ function rig(canvas: boolean) {
   wb.view.set(ACTIVE_PATH, [], SCENE);
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;
   const k = assembleInteraction({ doc: doc as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
-    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort });
+    keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: VP, screen: PLAIN_SCREEN, document: documentPort, ...(windows ? { windows } : {}) });
   const ch = openToolChannel<InputSample>({ phonology: () => k.input.phonology(), sink: (e) => k.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };
@@ -140,5 +146,28 @@ describe("绘制工单第 60 刀：吸管在左栏", () => {
     eq(railItem(r)!.state, "shortcut", "进了快捷工具");
     r.click(r.top.x + 10, r.top.y);
     eq(r.color(), "#c02010"); eq(r.tool(), "paint_eraser"); eq(r.k.ui.display.shortcutTool, null);
+  });
+});
+
+describe("吸管吸浮窗（参考窗）里的颜色", () => {
+  it("拿着吸管 = 窗切到取色；按住挪跟着变，松手写定、退出吸管、手上那把不动", () => {
+    const { w, port } = fakeWindows(), r = rig(true, port), ui = r.k.ui;
+    ui.act(MODE_ITEM + "paint"); void ui.display;
+    eq(w.sampling, false);
+    ui.act("tool:paint_eraser"); ui.act("rail.shortcut:eyedropper"); void ui.display;
+    eq(w.sampling, true);
+    w.color!("#112233", false); eq(r.color(), "#112233");
+    w.color!("#445566", false); w.color!("#445566", true); void ui.display;
+    eq(r.color(), "#445566"); eq(w.sampling, false, "退出了"); eq(r.tool(), "paint_eraser");
+    assert(ui.display.status.text.includes("#445566"), ui.display.status.text);
+  });
+  it("没拿吸管（手指长按）也收；透明的地方不换颜色、吸管留着；自由建模里不收；收掉之后不再接", () => {
+    const { w, port } = fakeWindows(), r = rig(true, port), ui = r.k.ui, was = r.color();
+    w.color!("#112233", false); w.color!("#112233", true); eq(r.color(), was, "自由建模");
+    ui.act(MODE_ITEM + "paint");
+    w.color!("#112233", false); w.color!("#112233", true); eq(r.color(), "#112233"); eq(r.tool(), "paint_pen");
+    ui.act("rail.shortcut:eyedropper"); w.color!(null, false); w.color!(null, true); void ui.display;
+    eq(r.color(), "#112233"); eq(w.sampling, true, "还拿着");
+    r.k.close(); eq(w.color, null); eq(w.sampling, false);
   });
 });

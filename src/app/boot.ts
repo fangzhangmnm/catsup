@@ -192,6 +192,8 @@ const pageWindows = {
   items: () => { const n = referenceHost.count(); return [{ id: REFERENCE_WINDOW_ACTION, label: "参考小窗", icon: "picture-in-picture", hint: n ? `这份文档带着 ${n} 张` : "空的", ...(referenceHost.isOpen() ? { state: "on" as const } : {}) }]; },
   cursor() { let seen = referenceVersion; return { take: () => { if (seen === referenceVersion) return false; seen = referenceVersion; return true; }, close() {} }; },
   act: (id: string) => { if (id === REFERENCE_WINDOW_ACTION) referenceHost.toggle(); },
+  sampling: (on: boolean) => referenceHost.sampling(on),   // 吸管在窗里取色（2026-12-17）
+  onColor: (fn: ((color: string | null, done: boolean) => void) | null) => referenceHost.onColor(fn),
   // 参考窗的样子 ↔ 工作台视图里那一格（2026-12-09）：参考窗自己的几样记在 own 里（minimized、lowRes、lowResMode 三样都明写）。宿主不认识工作台，换算只在这里。
   state: (id: string): FloatWindowState => {
     if (id !== REFERENCE_WINDOW_ACTION) throw new Error(`pageWindows: no window ${id}`);

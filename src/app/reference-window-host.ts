@@ -69,6 +69,10 @@ export interface ReferenceWindowHost {
   look(): ReferenceWindowLook;
   /** 照存着的样子开、摆（文档装上时；不算人动的）。摆完钳回视口（库的 reclamp）。rect = null = 位置不动；lowResMode 不是库认得的样子 = 不动。 */
   restore(s: { readonly open: boolean; readonly rect: Partial<RefPanelRect> | null; readonly minimized: boolean; readonly lowRes: number; readonly lowResMode: unknown }): void;
+  /** 拿着吸管没有：true = 笔、鼠标、手指在窗里按下就取色（库的 pick 属性）；false = 照平常（按住 = 平移；手指长按照样取色，归库）。 */
+  sampling(on: boolean): void;
+  /** 取到颜色时叫谁（只接一个；null = 不接）："#rrggbb" 或者 null（那里是透明的）；done = 松手了。取的是窗里看到的像素（打着码 = 打码之后的）。 */
+  onColor(fn: ((color: string | null, done: boolean) => void) | null): void;
   /** 显示着的牌组有几张（带着没显示的 = 0）。 */
   count(): number;
   /** 导入（菜单、拖放、粘贴的文件都走这一条）。 */
@@ -146,6 +150,12 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
   el.addEventListener("openchange", () => { if (el.open) { placed = true; syncFloor(); } else { setWanted(false); d.focusCanvas(); } changed(); });
   // 挪了、改了大小、收起 / 恢复、换了打码：窗的样子变了（存进视图；不动 rev，不算改过文档。2026-12-09）
   for (const ev of ["rectchange", "minimizechange", "lowreschange"]) el.addEventListener(ev, () => changed());
+
+  // 取色：库读自己画布上的像素、发事件；颜色写到哪归接的人（2026-12-17）
+  let onColor: ((color: string | null, done: boolean) => void) | null = null, picked: string | null = null;
+  el.addEventListener("colorpickstart", () => { picked = null; });
+  el.addEventListener("colorpick", (e) => { picked = ((e as CustomEvent).detail as { hex: string | null }).hex; onColor?.(picked, false); });
+  el.addEventListener("colorpickend", () => onColor?.(picked, true));
 
   // ＋ 菜单、粘贴、拖放
   el.addEventListener("requestload", () => { fileInput.value = ""; fileInput.click(); });
@@ -270,6 +280,8 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
       el.stepFrame(action === "reference.nextFrame" ? 1 : -1);
       return "taken";
     },
+    sampling(on) { el.toggleAttribute("pick", on); },
+    onColor(fn) { onColor = fn; },
     count: () => (carried ? 0 : el.deck.size),
     importFiles,
     el,

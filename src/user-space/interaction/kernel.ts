@@ -87,7 +87,7 @@ import { partSections } from "./object-sections/part.ts";
 import { modifierSections } from "./object-sections/modifiers.ts";
 import { paintSections } from "./object-sections/paint.ts";
 import { openModeBar, toolOnEntering } from "./mode-bar.ts";
-import { PAINT_ERASER, PAINT_PEN, PAINT_TOGGLE_ERASER } from "../tools/paint/brush.ts";
+import { EYEDROPPER, PAINT_ERASER, PAINT_PEN, PAINT_TOGGLE_ERASER } from "../tools/paint/brush.ts";
 import { PAINT_MERGE_DOWN, PAINT_SIZE_BIGGER, PAINT_SIZE_SMALLER } from "../../controller/keymap.ts";
 import { COLOR_PANEL_FOLLOW_KEY, COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, LIST_PAGES, PAINT_LAYERS_LIST, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
@@ -112,6 +112,10 @@ export interface PageWindowsPort {
   state(id: string): FloatWindowState;
   /** 照存着的样子开、摆（文档装上时；不算人动的，不叫变了）。 */
   restore(id: string, s: FloatWindowState): void;
+  /** 吸管（2026-12-17）：true = 正拿着吸管，窗里按下就取色；false = 窗照平常。 */
+  sampling(on: boolean): void;
+  /** 窗里取到颜色时叫谁（只接一个；null = 不接）。color = "#rrggbb"，null = 那里没有颜色；done = 松手了（按住挪的时候每挪一下叫一次，最后一次 done）。 */
+  onColor(fn: ((color: string | null, done: boolean) => void) | null): void;
 }
 export interface DocumentPort {
   state(): {
@@ -271,6 +275,20 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     stale = true;
   };
 
+
+  /** 拿着吸管没有（告诉浮窗的那一份）。 */
+  let sampling = false;
+  /** 浮窗里取到的颜色（拿着吸管按在窗里，或者手指长按）：写进画笔的颜色，和在模型上吸是同一格；松手 = 说一句、退出吸管。吸管只在绘制模式里有，别的模式不收。 */
+  const colorFromWindow = (color: string | null, done: boolean): void => {
+    if (!open || dialog.now() || base.state.gesture) return;   // 一笔没画完、弹窗开着：不换颜色
+    if (modeNow() !== "paint") { if (done) say("绘制模式里才能取颜色"); return; }
+    if (color) { const g = optionGroup(PAINT_PEN, "color")!; wb.config.set(g, storedKey(g, "color"), color); stale = true; }
+    if (!done) return;
+    if (!color) { say("这里没有颜色"); return; }
+    if (base.state.shortcutTool === EYEDROPPER) base.exitShortcutTool();
+    say(`取了颜色 ${color}`);
+  };
+  deps.windows?.onColor(colorFromWindow);
 
   /** 开一扇弹窗：照这一份先填参数。开不了 = 提示行说为什么。 */
   const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
@@ -657,6 +675,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (p) { const n = deps.document.state().note; if (n && n.n !== noteSeen) { noteSeen = n.n; say(n.text); } }   // 文档那边说的一句进提示行
     if (!stale && !(f && f.size) && !w && !v && !k && d === null && !p) return;
     stale = false;
+    { const on = (base.state.shortcutTool ?? base.state.tool) === EYEDROPPER; if (on !== sampling) { sampling = on; deps.windows?.sampling(on); } }
     places.follow();   // 眼前的窗和视图里的不一样 = 写视图（开关窗、换页、参考窗挪了都会让上面某一样变）
     const next = compute();
     const sameLists = (a: InteractionDisplay["lists"], b: InteractionDisplay["lists"]): boolean => Object.keys(a).every((k) => a[k] === b[k]);   // 清单没变 = 交回的是同一个对象，不用逐行比
@@ -900,6 +919,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     ui,
     input,
     close() { if (!open) return; setPopup(null); fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
+      deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
       open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }
