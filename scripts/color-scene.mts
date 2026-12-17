@@ -95,7 +95,7 @@ for (let f = 0; f < face.end; f++) {
   ring.forEach((c, i) => { const t = 2 * Math.PI * i / ring.length; values[2 * c] = u + 2 * Math.cos(t); values[2 * c + 1] = v + 2 * Math.sin(t); });
 }
 d.runGesture([
-  { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet" } }, values } },
+  { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet" }, default_value: [null, null] }, values } },
   { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
 ], { label: "uv" });
 writeFileSync(out, await packageBytes(file.copy(), streamZipCodec));

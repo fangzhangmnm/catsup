@@ -1,4 +1,4 @@
-// test/paint-3-interpolation.test.ts —— 绘制工单第 3 刀：列属性继承规则的「夹在几个之间」（interpolation）和 grown 的 nan，从 API 这一层走（照产品的登记）。
+// test/paint-3-interpolation.test.ts —— 绘制工单第 3 刀：列属性继承规则的「夹在几个之间」（interpolation）和 NaN = 「没有」的列，从 API 这一层走（照产品的登记）。
 // created 2026-12-09 by Claude Fable 5.2。
 // 核的（都是算出来的对照，不抄期望值）：
 //   · 方块的角上一列连续的量（UVMap，linear），值 = 这个角的点的位置的一个仿射函数。刀（落在边上、落在面里）、环切、倒角之后，
@@ -44,9 +44,9 @@ const WELD: Registration = Object.freeze({
 }) as Registration;
 
 const G = "00000000-0000-4000-8000-0000000000a1", SD = "00000000-0000-4000-8000-0000000000b2";
-const UV = { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
-const TAG = { name: "tag", type: "generic_int", inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } };
-const UVN = { name: "uvn", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } };
+const UV = { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] };
+const TAG = { name: "tag", type: "generic_int", inheritance: { merge: "first", grown: "neighbour", differ: "quiet", interpolation: "nearest" } };
+const UVN = { name: "uvn", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "neighbour", differ: "quiet", interpolation: "nearest" } };
 /** 位置（表里存的数）→ UV：一个仿射的函数。 */
 const uvAt = (x: number, y: number, z: number): [number, number] => [10 * x + 3 * y - 2 * z + 5e6, -4 * x + 7 * y + 6 * z + 1e6];
 

@@ -15,7 +15,7 @@ import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mt
 import { gid } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), COL = "UVMap", GAP = 1;
-const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" }, default_value: [null, null] };
+const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] };
 
 /** 包围盒往外取整。 */
 function box(p: ArrayLike<number>): [number, number, number, number] {
@@ -82,7 +82,7 @@ function scene(size: readonly [number, number, number] = [1, 1, 1]): Scene {
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: UV_SPEC } },
   ]);
   const n = d.reader.table(ROOT, "corner")!.end;
-  // NaN 直接对着文档写（API 的参数的 schema只收有限的数；容器对声明了 grown: "nan" 的列放开 NaN）
+  // NaN 直接对着文档写（API 的参数的 schema只收有限的数；容器对 default_value 里有 null 的列放开 NaN）
   d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n).fill(NaN) } }], { label: "no place" });
   return { d, api };
 }
@@ -243,7 +243,7 @@ describe("uv.layout", () => {
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
       { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: UV_SPEC } },
     ]);
-    // 第 8 刀：声明了 grown: "nan" 的列一加出来每一格就是 NaN（元婴照声明的「凭空」填）
+    // 第 8 刀：default_value 是 null 的列一加出来每一格就是 NaN（元婴照声明填）
     { const c = d.reader.table(ROOT, "corner")!.column(COL); assert(c.length > 0 && Array.from(c).every((x) => Number.isNaN(x)), "刚加的列全是 NaN"); }
     // 第二层：把每个角写成 0（命令的参数收 0、不收 NaN）——挤在 (0, 0) 的面照样读成没有位置
     { const n = d.reader.table(ROOT, "corner")!.end; api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: n }, (_, i) => i), values: new Float64Array(2 * n) } }]); }
@@ -260,13 +260,13 @@ describe("uv.layout", () => {
     for (const [k, face] of F) assert(isometric(face, 16), `面 ${k}`);
     eq(crowded([...F.values()].map(flatUv), GAP), "");
   });
-  it("乙：挤出的侧面、内插的那一圈在这一列上是 NaN（没有位置）；没写「凭空 = NaN」的列照旧照抄", () => {
+  it("乙：挤出的侧面、内插的那一圈在这一列上是 NaN（没有位置）；grown 是 neighbour 的列照抄老角", () => {
     const ops: ApiCall[] = [{ name: "mesh.extrude_faces", args: { asset: ROOT, faces: [1], along: 0.25 } }, { name: "mesh.inset_faces", args: { asset: ROOT, faces: [1], distance: 0.15, correct_face_attributes: false } }];
     for (const op of ops) {   // 内插默认开着 correctFaceAttributes（第 12 刀）：那一圈有值；这一条核的是关着的样子
       const { d, api } = scene();
       api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 16 } }]);
-      // 另一列：一样的小数、一样夹在几个之间，凭空 = 填默认；每个角的值 = 它在 UVMap 上的值
-      api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "twin", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }]);
+      // 另一列：一样的小数、一样夹在几个之间，挨着长出来 = 抄旁边；每个角的值 = 它在 UVMap 上的值
+      api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "twin", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "neighbour", differ: "quiet", interpolation: "linear" } } } }]);
       const C0 = d.reader.table(ROOT, "corner")!, n0 = C0.end, uv0 = C0.column(COL);
       api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: "twin", indices: Int32Array.from({ length: n0 }, (_, i) => i), values: Float64Array.from({ length: 2 * n0 }, (_, i) => uv0[i]) } }]);
       const before = facesOf(d).size;
@@ -292,8 +292,8 @@ describe("uv.layout", () => {
     const { d, api } = scene(), before = column(d), E = gid(9);
     api.runGesture([
       { name: "document.asset.add", args: { asset: E, type: "definitions", properties: { name: { value: "empty" }, geometry_type: { value: "empty" } } } },
-      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "one", type: "generic_float", tuple_size: 1, default_value: [0], inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } },
-      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, default_value: [0, 0], inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "one", type: "generic_float", tuple_size: 1, default_value: [0], inheritance: { merge: "first", grown: "neighbour", differ: "quiet", interpolation: "linear" } } } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, default_value: [0, 0], inheritance: { merge: "first", grown: "neighbour", differ: "quiet", interpolation: "nearest" } } } },
     ]);
     eq(said(api), "", "对照：两列加上了");
     const M = { method: "per_face", margin: 1 };   // 这一组查的是 UV 系统的原子自己把的关（第 26 刀：参数明写）

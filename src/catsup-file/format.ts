@@ -194,8 +194,8 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     e.rows = n;
     const d = t.data as ArrayLike<number>;
     // 认识的种类查数；不认识的种类不查数的意思（BOOL 的数组本身只许 0 / 1）
-    //   声明里写了 grown: "nan" 的列，NaN = 「没有」，放行（绘制工单第 3 刀；容器同一条）；无穷大照旧拒。
-    const nan = dec.inheritance?.grown === "nan";
+    //   default_value 里有 null 的列，NaN = 「没有」，放行（列的默认值工单第 3 刀；容器同一条）；无穷大照旧拒。
+    const nan = dec.default_value?.includes(null) === true;
     if (t.dtype === "F64" && type !== "unknown") for (let i = 0; i < d.length; i++) if (!Number.isFinite(d[i]) && !(nan && d[i] !== d[i])) return `column ${full}: [${i}] ${d[i]} is not a finite number`;
     if (t.dtype === "BOOL") for (let i = 0; i < d.length; i++) if (d[i] !== 0 && d[i] !== 1) return `column ${full}: [${i}] ${d[i]} is not 0 or 1`;
     if (type === "enum") { const m = dec.names!.length; for (let i = 0; i < d.length; i++) if (d[i] >= m) return `column ${full}: [${i}] ${d[i]} is not one of its ${m} enum values`; }

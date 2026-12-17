@@ -171,7 +171,7 @@ describe("绘制工单第 16 刀：重新 unwrap（paint.unwrap_pack_remap）、
     it(`paint.remap 换到另一个 UV map（filter ${filter}）：每张 face 的颜色跟到新的 UV map 上；image_mapping 那一行改写成新的；两个 UV map 都不变`, async () => {
       const s0 = scene(), o0 = ownersOf(s0.d);
       const s = await reopenWith(s0, o0.width, o0.height, perFace(s0.d, o0.width, o0.height));
-      run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: OTHER, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } });
+      run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: OTHER, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } });
       run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: OTHER, method: "per_face", texel_density: DENSITY * 3 } });
       const a = uvOf(s.d, COL), b = uvOf(s.d, OTHER);
       const out = run(s, { name: "paint.remap", args: { asset: ROOT, uv_map: COL, to_uv_map: OTHER, filter } }) as { resampled: number } | undefined;
@@ -208,7 +208,7 @@ describe("绘制工单第 16 刀：重新 unwrap（paint.unwrap_pack_remap）、
 describe("绘制工单第 16 刀：filter 必须填", () => {
   it("paint.remap、paint.unwrap_pack_remap 不填 filter = 不做，文档不变；填别的 = filterNotRight；paint.pack_remap 没有 filter 这个参数", async () => {
     const s = scene();
-    run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: OTHER, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } });
+    run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: OTHER, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } });
     run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: OTHER, method: "per_face", texel_density: DENSITY } });
     const look = (): string => JSON.stringify([(s.d.reader.find(ROOT, []) as Record<string, unknown>)[IMAGE_MAPPING], Array.from(uvOf(s.d)), Array.from(layersOf(s.d).layers[0])]);
     const was = look();

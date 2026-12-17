@@ -2,7 +2,7 @@
 // created 2026-12-10 by Claude Fable 5.2。开发时用的测试；对照都是算出来的：
 //   · 小库的问法和笨办法（有没有 NaN、鞋带公式的面积和门槛比）在随机的圈上一样。
 //   · 三家（UV 系统、每一格归谁、交给显示的三角形和线）对同一张面答的一样：一列刚加出来、全写成 0、挤在一条线上、面积夹在 0 和门槛之间，都是没有位置；铺了之后都有位置。
-//   · 元婴：声明了 grown: "nan" 的列，加列时已经在的行、加行时没给值的格都是 NaN；别的列照旧是默认值；撤销回到加之前。
+//   · 元婴：default_value 是 null 的列，加列时已经在的行、加行时没给值的格都是 NaN；别的列照旧是默认值；撤销回到加之前。
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document } from "../src/document-model/document/index.ts";
@@ -16,7 +16,7 @@ import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mt
 import { gid } from "./document-walk-kit.ts";
 
 const ROOT = gid(1) as Guid, COL = "UVMap";
-const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
+const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] };
 function rng(seed: number): () => number { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 function scene(): { d: Document; api: APIRegistry } {
@@ -122,13 +122,13 @@ describe("三家答的一样", () => {
   });
 });
 
-describe("元婴：一格是凭空来的，照这一列声明的「凭空」填", () => {
-  it("加列：grown: nan 的列每一格 NaN；别的列照旧是默认值；撤销、重做对", () => {
+describe("元婴：一格是凭空来的，照这一列声明的 default_value 填", () => {
+  it("加列：default_value 是 null 的列每一格 NaN；别的列照旧是默认值；撤销、重做对", () => {
     const { d, api } = scene();
-    api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "plain", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } }]);
+    api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "plain", type: "generic_float", tuple_size: 2, inheritance: { merge: "first", grown: "neighbour", differ: "quiet", interpolation: "linear" } } } }]);
     const t = d.reader.table(ROOT, "corner")!;
-    assert(t.end > 0 && Array.from(t.column(COL)).every((x) => Number.isNaN(x)), "写了 nan 的列");
-    assert(Array.from(t.column("plain")).every((x) => x === 0), "没写 nan 的列");
+    assert(t.end > 0 && Array.from(t.column(COL)).every((x) => Number.isNaN(x)), "写了 null 的列");
+    assert(Array.from(t.column("plain")).every((x) => x === 0), "没写 null 的列");
     d.undo();
     assert(!d.reader.table(ROOT, "corner")!.columns().some((c) => c.name === "plain"), "撤销一步，后加的那一列不在了");
     d.undo();   // 建东西、加方块、加 UVMap 是同一步
@@ -136,10 +136,10 @@ describe("元婴：一格是凭空来的，照这一列声明的「凭空」填"
     d.redo();
     assert(Array.from(d.reader.table(ROOT, "corner")!.column(COL)).every((x) => Number.isNaN(x)), "重做回来还是 NaN");
   });
-  it("加行没给这一列的值（挤出长出新的角；点表上加一列 nan 的再加点）：新的格是 NaN", () => {
+  it("加行没给这一列的值（挤出长出新的角；点表上加一列 null 的再加点）：新的格是 NaN", () => {
     const { d, api } = scene();
     api.runGesture([{ name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "per_face", texel_density: 8 } }]);
-    api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "point", spec: { name: "weight", type: "generic_float", inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }]);
+    api.runGesture([{ name: "document.asset.add_attribute", args: { asset: ROOT, domain: "point", spec: { name: "weight", type: "generic_float", inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null] } } }]);
     const before = d.reader.table(ROOT, "point")!.end;
     api.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "point", attribute: "weight", indices: Int32Array.from({ length: before }, (_, i) => i), values: new Float64Array(before).fill(0.5) } }]);
     api.runGesture([{ name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);

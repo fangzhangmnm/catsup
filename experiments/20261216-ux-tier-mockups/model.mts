@@ -77,7 +77,7 @@ async function packageOf(): Promise<Uint8Array> {
     cs.forEach((k, i) => { values[2 * k] = x0 + 0.5 + (U[i]! - u0) * s; values[2 * k + 1] = y0 + 0.5 + (V[i]! - v0) * s; });
   }
   d.runGesture([
-    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet" } }, values } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet" }, default_value: [null, null] }, values } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
   if (process.env.DUMP) {   // DUMP=1 = 打印点、边、面各在哪（挑选区用）

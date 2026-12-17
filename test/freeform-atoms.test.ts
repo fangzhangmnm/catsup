@@ -35,7 +35,7 @@ import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS } from "../src/document-model/geometry-type/index.ts";
 import type { ColumnSpec } from "../src/document-model/undo/index.ts";
 /** 测试自己加的一列（用户以后自己加的那一类）：声明照「一样才留」。 */
-const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", inheritance: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } };
+const ATOMTEST_MARK: ColumnSpec = { name: "atomtest_mark", type: "bool", inheritance: { merge: "same", grown: "default_value", differ: "say", interpolation: "nearest" } };
 
 const J = (v: unknown) => JSON.stringify(v);
 const GEO = ["point", "corner", "face", "edge"] as const;
@@ -257,7 +257,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   if (!gs.length) return;
   const g = gs[Math.floor(rnd() * gs.length)], fs = liveRows(d.reader, g, "face"), pickF = [...new Set(Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => fs[Math.floor(rnd() * fs.length)]))];
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flip_faces", args: { asset: g, faces: pickF } as never };
-  d.runGesture([{ name: "document.asset.add_attribute", args: { asset: g, domain: "corner", spec: { name: "flipcheck", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } }]);
+  d.runGesture([{ name: "document.asset.add_attribute", args: { asset: g, domain: "corner", spec: { name: "flipcheck", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "neighbour", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } }]);
   const before = snap(d.reader, g);
   try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);

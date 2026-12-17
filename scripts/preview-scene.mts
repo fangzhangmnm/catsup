@@ -54,10 +54,10 @@ export async function packageOf(workbench?: (wb: Workbench, scene: Guid) => void
   const r = d.reader, corner = r.table(ROOT, "corner")!, cp = corner.column("point"), pos = r.table(ROOT, "point")!.column("position"), per = unitEntry(POINT_POSITION_UNIT)!.perSI, values: number[] = [];
   for (let c = 0; c < corner.end; c++) { const p = 3 * cp[c], x = pos[p] / per, y = pos[p + 1] / per, z = pos[p + 2] / per; values.push(32 + 24 * x + 10 * z, 32 + 24 * y + 10 * z); }
   d.runGesture([
-    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet" } }, values } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet" }, default_value: [null, null] }, values } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
-  // 没画过的小圆柱：UV 那一列之后才加，新的角照 grown: "nan" 填 = 在图上没有位置 = 露出画风自己的表面（颜色、金属、粗糙）。2026-12-16 加（屏幕和画风工单第 67 件）：
+  // 没画过的小圆柱：UV 那一列之后才加，新的角照 default_value 的 null 填 = 在图上没有位置 = 露出画风自己的表面（颜色、金属、粗糙）。2026-12-16 加（屏幕和画风工单第 67 件）：
   //   透明的斜带从绘制工单第 61 刀起是洞，不露底色了；没有这一个，写实、白模、铸铜、铸铁、钢铁几片拍出来几乎一样，表面改坏了对图也看不出来。
   d.runGesture([{ name: "mesh.add_primitive", args: { asset: ROOT, kind: "cylinder", frame: { o: [0.1, -0.9, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [0.6, 0.6, 0.7], segments: 24 } }], { label: "unpainted" });
   const extras: WriteExtras = {};

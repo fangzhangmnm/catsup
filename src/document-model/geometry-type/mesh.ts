@@ -69,16 +69,16 @@ const TRUTH: readonly TruthColumn[] = Object.freeze([
 // 内置列（上岸表第 114 件，user 2026-11-30：声明放进几何类型的登记）。继承规则和原来 src/freeform/kernel/provenance.ts 那张表一样
 //   （第 115 件 user 同日选了不简化）：并成一条时和 Blender 4.5 焊点、溶解点一致——BM_elem_flag_merge_ex：选中、接缝、平滑「有一个就算」，藏「都有才算」；
 //   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、auxiliary 是本仓自己的列（2026-12-14 平滑工单第 1 刀：soft 拿掉、意思并进平滑，老文件里的 soft 列当成不认识的列原样带着）。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
-const builtin = (name: string, type: "bool" | "generic_int", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
+const builtin = (name: string, type: "bool" | "generic_int", merge: "all" | "any" | "first", grown: "default_value" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
   Object.freeze({ name, type, inheritance: Object.freeze({ merge, grown, differ, interpolation: "nearest" as const }), default_value: Object.freeze([0]) });   // 内置列都是离散的：夹在几个之间 = 取占得最多的（绘制工单第 3 刀）
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
 export const MESH_BUILTIN_COLUMNS = Object.freeze({
-  selected: builtin("selected", "bool", "any", "empty", "quiet"),                     // 选中（点、边、面）
-  sharp_edge: builtin("sharp_edge", "bool", "all", "empty", "say"),         // 硬边（Blender sharp_edge；2026-12-15 由 sharp 改回，user：「还是和blender对齐吧，叫sharp_edge」）
-  smooth: builtin("smooth", "bool", "all", "empty", "say"),                           // 平滑：曲面在这条边上没有断、也没有结束（挨着两张面 = 光滑接过去；只挨着一张 = 后面省略、不画轮廓线；用语规范 D07，user 12-15）
-  auxiliary: builtin("auxiliary", "bool", "all", "empty", "say"),                     // 只为定义洞而存在的边（刀补的桥）；带标记的普通边，只是转回 brep 的提示（平滑工单第 1 刀，user 12-14）
-  uv_seam: builtin("uv_seam", "bool", "any", "empty", "say"),                         // 接缝
-  hidden: builtin("hidden", "bool", "all", "empty", "say"),                           // 隐藏（边、面；attribute 名不写 domain，2026-12-11 改名施工：原来是 hide_edge、hide_poly）
+  selected: builtin("selected", "bool", "any", "default_value", "quiet"),                     // 选中（点、边、面）
+  sharp_edge: builtin("sharp_edge", "bool", "all", "default_value", "say"),         // 硬边（Blender sharp_edge；2026-12-15 由 sharp 改回，user：「还是和blender对齐吧，叫sharp_edge」）
+  smooth: builtin("smooth", "bool", "all", "default_value", "say"),                           // 平滑：曲面在这条边上没有断、也没有结束（挨着两张面 = 光滑接过去；只挨着一张 = 后面省略、不画轮廓线；用语规范 D07，user 12-15）
+  auxiliary: builtin("auxiliary", "bool", "all", "default_value", "say"),                     // 只为定义洞而存在的边（刀补的桥）；带标记的普通边，只是转回 brep 的提示（平滑工单第 1 刀，user 12-14）
+  uv_seam: builtin("uv_seam", "bool", "any", "default_value", "say"),                         // 接缝
+  hidden: builtin("hidden", "bool", "all", "default_value", "say"),                           // 隐藏（边、面；attribute 名不写 domain，2026-12-11 改名施工：原来是 hide_edge、hide_poly）
   material_slot: builtin("material_slot", "generic_int", "first", "neighbour", "say"), // 材质槽
 } satisfies Record<string, ColumnSpec>);
 export type MeshBuiltinName = keyof typeof MESH_BUILTIN_COLUMNS;
@@ -96,12 +96,13 @@ const BUILTIN = Object.freeze([
 //   两维：图元 × 列的种类。
 //   · 并成一行（merge）只看种类：布尔 = 有一个就算（Blender 并旗标是「或」）；别的 = 取第一个（离散的值不能混；小数 Blender 是取平均，现在的词里没有「平均」）。
 //   · 凭空挨着长出来（grown）：面上的值跟旁边（Blender 建新面时照着旁边那张面抄它的属性；挤出的侧面就是这样）；行号列和不认识的种类不猜，填默认值。
-//     点、边、角填默认值（中层现在只给新面递「挨着谁」）。
+//     角上的值也跟旁边：从老面的一条边上长出来的面（挤出的侧面、内插的那一圈），它的角照抄老角（列的默认值工单第二节第 7 条，2026-12-17；以前词写的是「填默认值」、做的也是照抄）。
+//     点、边填默认值（中层现在不给它们递「挨着谁」）。
 //   · 值不一样（differ）：一律说一声。
 //   · 夹在几个之间（interpolation；绘制工单第 3 刀，2026-12-09，user 批）：只看种类，图元四种都一样——存小数的两种 = 按各占多少混，别的 = 取占得最多的那一个。
 const DEFAULT_MERGE: Readonly<Record<ColumnType, ColumnInheritance["merge"]>> = Object.freeze({ bool: "any", enum: "first", index: "first", float_with_unit: "first", int_with_unit: "first", generic_float: "first", generic_int: "first", unknown: "first" });
 const DEFAULT_INTERPOLATION: Readonly<Record<ColumnType, ColumnInheritance["interpolation"]>> = Object.freeze({ bool: "nearest", enum: "nearest", index: "nearest", float_with_unit: "linear", int_with_unit: "nearest", generic_float: "linear", generic_int: "nearest", unknown: "nearest" });
-const defaultGrown = (domain: MeshDomain, type: ColumnType): ColumnInheritance["grown"] => (domain === "face" && type !== "index" && type !== "unknown" ? "neighbour" : "empty");
+const defaultGrown = (domain: MeshDomain, type: ColumnType): ColumnInheritance["grown"] => ((domain === "face" || domain === "corner") && type !== "index" && type !== "unknown" ? "neighbour" : "default_value");
 /** mesh 的四张表上一列没写继承规则时补什么；不是这四张表（active、用户自己的表）= null（规矩不要求，不补）。 */
 export function meshDefaultInheritance(domain: string, spec: ColumnSpec): ColumnInheritance | null {
   const d = DOMAINS.find((x) => x === domain);
@@ -353,7 +354,8 @@ function inheritProblem(r: AssetReader, g: Guid, a: AssetChange | null): string 
 /** 几何类型 mesh 的登记。 */
 export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   name: "mesh",
-  version: version(2, 0, 0),   // 2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：内置 attribute selected、sharp、hidden；attribute 定义的键 tuple_size、inheritance；类型 float_with_unit……
+  version: version(3, 0, 0),   // 3.0.0（2026-12-17，列的默认值工单第 3 刀；user 12-17 批的 major）：每一列的声明都写 default_value；inheritance.grown 剩 default_value、neighbour 两个词。第 2 版的文件有转换（src/backward-compatibility/mesh/from-2.ts）
+  //   2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：内置 attribute selected、sharp、hidden；attribute 定义的键 tuple_size、inheritance；类型 float_with_unit……
   truthColumns: TRUTH,
   builtinColumns: BUILTIN,
   builtinTables: Object.freeze([MESH_ACTIVE_TABLE]),

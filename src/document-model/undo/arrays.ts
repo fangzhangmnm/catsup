@@ -29,7 +29,8 @@
 // 每一格永远有值（上岸表第 127 件，2026-12-02，Claude Fable 5.2；user 11-30：「has建议拿掉，太浪费空间了，照着blender来」）：
 //   没有「可以空着」的列，没有「写了没有」那一排（原来第二十六刀的 optional / has / setHas 都拿掉了）。
 //   加行、加列时没给值的格填这一列自己的声明里写着的 default_value（cellFromNothing；列的默认值工单第 1 刀，2026-12-17 Claude Opus 5.5）。
-//   声明没写 default_value = checkSpec 照类型补上（defaultValueByType）：行号列 −1，声明里写了 grown: "nan" 的列 null（= NaN），别的 0。「照类型补什么」只写在那一个函数里。
+//   声明没写 default_value = checkSpec 照类型补上（defaultValueByType）：行号列 −1，别的 0。「照类型补什么」只写在那一个函数里。
+//   一格能不能是 NaN（「没有」）也只看这一格：default_value 里有 null 的列放开 NaN，别的列只收有限的数（nanAllowed；列的默认值工单第 3 刀，2026-12-17 Claude Opus 5.5：grown 的词 nan 拆掉了）。
 // 行号的反查和落定时填洞（2026-11-28 Claude Fable 5.2；user 11-28「最底下那一层自己记『谁指着这一行』」「O(n) 的 compact」）：
 //   · 这一层认识的只有：表、列、行、「这一列的数是那张表的行号」。行号列指着哪张表 = 建 Arrays 时给的一句命名规则（indexTarget：所在的表名 + of → 表名；
 //     没给 = of 就是表名）。之后谁指着谁全在这里记，没有人要来报「哪些列跟着改」。
@@ -89,16 +90,15 @@ export interface ColumnSpec {
 }
 /** 声明里的 default_value：普通 JSON，一个分量一个有限的数，或者 null（= NaN）。 */
 export type DefaultValue = readonly (number | null)[];
-/** 列的继承规则的四栏（上岸表第 114 件；第四栏和 grown 的 nan = 绘制工单第 3 刀，2026-12-09，user 批；样子 = 绘制工单第 1 刀的数据契约那一页第二、五节）。
+/** 列的继承规则的四栏（上岸表第 114 件；第四栏 = 绘制工单第 3 刀，2026-12-09，user 批；grown 收成两个词 = 列的默认值工单第 3 刀，2026-12-17，user 批；样子 = 绘制工单第 1 刀的数据契约那一页第二、五节）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
- *  grown：凭空挨着长出来时——empty = 填这一列的 default_value（这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）/ nan = 填 NaN（「没有」；只许写在存小数的两种列上，
- *    写了这个词的列容器放开 NaN，无穷大照旧拒）。
+ *  grown：凭空挨着长出来时——default_value = 填这一列的 default_value / neighbour = 跟旁边（照抄挨着的那一个；没有旁边 = 填 default_value）。
  *  differ：并的时候几行的值不一样要不要说一声——say / quiet。
  *  interpolation：夹在几个之间时——linear = 按各占多少混（只许写在存小数的两种列上）/ nearest = 取占得最多的那一个（一样多 = 先写的）。 */
-export interface ColumnInheritance { readonly merge: "all" | "any" | "first" | "same"; readonly grown: "empty" | "neighbour" | "nan"; readonly differ: "say" | "quiet"; readonly interpolation: "linear" | "nearest" }
-const INHERIT_VALUES = { merge: ["all", "any", "first", "same"], grown: ["empty", "neighbour", "nan"], differ: ["say", "quiet"], interpolation: ["linear", "nearest"] } as const;
+export interface ColumnInheritance { readonly merge: "all" | "any" | "first" | "same"; readonly grown: "default_value" | "neighbour"; readonly differ: "say" | "quiet"; readonly interpolation: "linear" | "nearest" }
+const INHERIT_VALUES = { merge: ["all", "any", "first", "same"], grown: ["default_value", "neighbour"], differ: ["say", "quiet"], interpolation: ["linear", "nearest"] } as const;
 const isFloatType = (t: unknown): boolean => t === "float_with_unit" || t === "generic_float";
-/** 继承规则的样子对不对：对 = null，不对 = 原因。type = 这一列的种类（给了才查「只许写在存小数的两种列上」的两个词）。几何类型整理进门的表时也问它。 */
+/** 继承规则的样子对不对：对 = null，不对 = 原因。type = 这一列的种类（给了才查「只许写在存小数的两种列上」的 linear）。几何类型整理进门的表时也问它。 */
 export function inheritanceProblem(x: unknown, type?: ColumnType): string | null {
   if (typeof x !== "object" || x === null || Array.isArray(x)) return "inheritance is not a dictionary";
   const keys = Object.keys(x);
@@ -108,9 +108,7 @@ export function inheritanceProblem(x: unknown, type?: ColumnType): string | null
     if (!(vs as readonly unknown[]).includes(v)) return `inheritance.${k} ${show(v as never)} is not one of ${vs.join(", ")}`;
   }
   if (type !== undefined && !isFloatType(type)) {
-    const i = x as { grown?: unknown; interpolation?: unknown };
-    if (i.grown === "nan") return `inheritance.grown "nan" is only for float_with_unit / generic_float columns (this one is ${type})`;
-    if (i.interpolation === "linear") return `inheritance.interpolation "linear" is only for float_with_unit / generic_float columns (this one is ${type})`;
+    if ((x as { interpolation?: unknown }).interpolation === "linear") return `inheritance.interpolation "linear" is only for float_with_unit / generic_float columns (this one is ${type})`;
   }
   return null;
 }
@@ -118,28 +116,24 @@ export function inheritanceProblem(x: unknown, type?: ColumnType): string | null
 export interface ArraysWriteSite { readonly table: string; readonly column: string | null }
 export interface ReadonlyNumbers { readonly length: number; readonly [i: number]: number }
 export interface ColumnInit { readonly spec: ColumnSpec; readonly data: ArrayLike<number> }
-/** 声明没写 default_value 时照类型补什么：行号列 −1（不指着任何一行），声明里写了 grown: "nan" 的列 null（= NaN），别的 0。
+/** 声明没写 default_value 时照类型补什么：行号列 −1（不指着任何一行），别的 0。凭空时是「没有」（null）的列得自己写，不从别的栏里猜。
  *  「补什么」全仓只写在这里：容器整理声明、打开文件进门、加列的命令都问它。宽不是 1..64 的整数 = null（声明本身不对，留给容器拒）。 */
-export function defaultValueByType(spec: Pick<ColumnSpec, "type" | "tuple_size" | "inheritance">): DefaultValue | null {
+export function defaultValueByType(spec: Pick<ColumnSpec, "type" | "tuple_size">): DefaultValue | null {
   const w = spec.tuple_size ?? 1;
   if (!Number.isInteger(w) || w < 1 || w > 64) return null;
-  return Object.freeze(new Array<number | null>(w).fill(spec.inheritance?.grown === "nan" ? null : spec.type === "index" ? -1 : 0));
+  return Object.freeze(new Array<number | null>(w).fill(spec.type === "index" ? -1 : 0));
 }
-/** default_value 的样子对不对：对 = null，不对 = 原因。spec 别的几栏先查过是对的。几何类型整理进门的表时也问它。
- *  grown: "nan" 和「全是 null」这一刀绑在一起（写了一个必须有另一个）；第 3 刀拆掉 nan 这个词时放开。 */
+/** default_value 的样子对不对：对 = null，不对 = 原因。spec 别的几栏先查过是对的。几何类型整理进门的表时也问它。 */
 export function defaultValueProblem(x: unknown, spec: ColumnSpec): string | null {
   const w = spec.tuple_size ?? 1;
   if (!Array.isArray(x) || x.length !== w) return `default_value ${show(x as never)} is not a list of ${w} number${w === 1 ? "" : "s"} (one per number of an element)`;
-  const nan = spec.inheritance?.grown === "nan";
   for (let i = 0; i < w; i++) {
     const v: unknown = x[i], at = `default_value[${i}]`;
     if (v === null) {
       if (!isFloatType(spec.type)) return `${at}: null (no value) is only for float_with_unit / generic_float columns (this one is ${spec.type})`;
-      if (!nan) return `${at}: null (no value) goes with inheritance.grown "nan"`;
       continue;
     }
     if (typeof v !== "number" || !Number.isFinite(v)) return `${at} ${show(v as never)} is not a finite number or null`;
-    if (nan) return `${at} ${v}: a column with inheritance.grown "nan" has null everywhere`;
     if (spec.type === "index" && v !== -1) return `${at} ${v}: an index column has -1 (it points at no row)`;
     if (spec.type === "enum" && !(Number.isInteger(v) && v >= 0 && v < spec.names!.length)) return `${at} ${v} is not one of its ${spec.names!.length} enum values`;
     const why = TYPES[storeOf(spec)].problem(v);
@@ -150,7 +144,7 @@ export function defaultValueProblem(x: unknown, spec: ColumnSpec): string | null
 /** 一格是凭空来的（加列时已经在的每一行；加行时没给值的列；继承规则说「填默认值」的时候）填什么：这一列的 default_value，宽度个数（null = NaN）。
  *  要知道空格填什么的都问它，不自己照类型判。声明没写（还没进过容器的）= 照类型补的那一份。
  *  （grown: "neighbour" 的列容器照旧填它：「旁边」是谁容器不知道，跟旁边由知道的那一层给值。） */
-export function cellFromNothing(spec: Pick<ColumnSpec, "type" | "tuple_size" | "inheritance" | "default_value">): readonly number[] {
+export function cellFromNothing(spec: Pick<ColumnSpec, "type" | "tuple_size" | "default_value">): readonly number[] {
   return (spec.default_value ?? defaultValueByType(spec)!).map((x) => (x === null ? NaN : x));
 }
 /** 一列里被动过的格原来的值（Arrays.cellsBefore 交的；上岸表第 112 件）。rows 照行号排；values 一行 width 个数。 */
@@ -205,8 +199,8 @@ const STORE = { bool: "bool", enum: "u8", index: "index", float_with_unit: "f64"
 const STORES: readonly ColumnStore[] = ["f64", "i32", "u8", "bool"];
 /** 这一列一格怎么存：认识的种类由种类定；不认识的种类看声明里的 store。 */
 const storeOf = (s: ColumnSpec): keyof typeof TYPES => (s.type === "unknown" ? s.store! : STORE[s.type]);
-/** 这一列放不放开 NaN：只有声明里写了 grown: "nan" 的（绘制工单第 3 刀，user 2026-12-09「可以」）。 */
-const nanAllowed = (s: ColumnSpec): boolean => s.inheritance?.grown === "nan";
+/** 这一列放不放开 NaN（「没有」）：default_value 里有 null 的（列的默认值工单第二节第 4 条，user 2026-12-17）。 */
+const nanAllowed = (s: ColumnSpec): boolean => s.default_value?.includes(null) === true;
 /** 每种列一个数占几个字节（rowBytes 查它，不现造数组）。 */
 const ELEM_BYTES = { f64: 8, i32: 4, u8: 1, bool: 1, index: 4 } as const satisfies Record<keyof typeof TYPES, number>;
 
@@ -273,7 +267,7 @@ function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where
     if (!(vals instanceof Float64Array)) for (let i = 0; i < n; i++) if (typeof vals[i] !== "number") throw new Error(`${where}: [${i}] ${show(vals[i] as never)} is not a number`);
     return;
   }
-  if (st === "f64" && nanAllowed(spec)) {   // 声明里写了 grown: "nan" 的列：NaN = 「没有」，放行；无穷大照旧拒
+  if (st === "f64" && nanAllowed(spec)) {   // default_value 里有 null 的列：NaN = 「没有」，放行；无穷大照旧拒
     for (let i = 0; i < n; i++) { const x = vals[i]; if (typeof x !== "number" || x === Infinity || x === -Infinity) throw new Error(`${where}: [${i}] ${show(x as never)} is not a finite number or NaN`); }
     return;
   }

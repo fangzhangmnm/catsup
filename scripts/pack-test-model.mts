@@ -84,7 +84,7 @@ api.runGesture([
   { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: ex.object }, geometry_type: { value: "mesh" } } } },
   { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
-  { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: UV, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+  { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: UV, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } },
 ], { label: "test model" });
 // 方块的表照着改：同样的列，换成这份网格（位置的数照方块那一列的样子写：方块 0.5 米 = 500000，所以是微米）
 const box = tablesToJson(attributeTablesOf(doc.reader, ROOT)), scale = 500000 / 0.5;

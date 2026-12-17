@@ -210,7 +210,7 @@ function selectCalls(d: Document, r: () => number): Call[] {
   for (const g of d.reader.guids()) for (const dom of SEL_DOMAINS) { const t = d.reader.table(g, dom); if (t && t.end > 0) cands.push([g, dom, t.end]); }
   if (!cands.length) return [];
   const [g, dom, end] = cands[Math.floor(r() * cands.length)], t = d.reader.table(g, dom)!, out: Call[] = [];
-  if (!t.columns().some((c) => c.name === "selected")) out.push({ name: "document.asset.add_attribute", args: { asset: g, domain: dom, spec: { name: "selected", type: "bool", inheritance: { merge: "any", grown: "empty", differ: "quiet" } } } });
+  if (!t.columns().some((c) => c.name === "selected")) out.push({ name: "document.asset.add_attribute", args: { asset: g, domain: dom, spec: { name: "selected", type: "bool", inheritance: { merge: "any", grown: "default_value", differ: "quiet" } } } });
   const alive: number[] = []; for (let i = 0; i < end; i++) if (t.alive(i)) alive.push(i);
   const rows = r() < 0.1 ? [end + 3] : alive.filter(() => r() < 0.4), on = rows.filter(() => r() < 0.7), off = rows.filter((x) => !on.includes(x));
   if (on.length) out.push({ name: "document.asset.set_attribute_values", args: { asset: g, domain: dom, attribute: "selected", indices: on, values: on.map(() => 1) } });
@@ -605,7 +605,7 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
   const some = (): Int32Array => Int32Array.from(new Set(Array.from({ length: 1 + Math.floor(r() * 4) }, () => (live.length && r() < 0.93 ? pick(live) : faces + Math.floor(r() * 3)))));
   const k = Math.floor(r() * 10);
   const c: ApiCall = corner && !has
-    ? { name: "document.asset.add_attribute", args: { asset: guid, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } }
+    ? { name: "document.asset.add_attribute", args: { asset: guid, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } }
     : k < 2 ? ((): ApiCall => {   // UV 系统的原子：参数明写（绘制工单第 26 刀）；少数乱写
         const UVMap = r() < 0.08 ? "NoSuchColumn" : "UVMap", method = r() < 0.06 ? "sideways" : "per_face", texel_density = r() < 0.05 ? -1 : 4 + Math.floor(r() * 28), margin = r() < 0.05 ? -1 : Math.floor(r() * 3), more = r() < 0.5 ? { faces: some() } : {};
         const m = r();

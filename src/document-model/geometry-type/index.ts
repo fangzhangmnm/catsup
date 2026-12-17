@@ -175,7 +175,7 @@ export class GeometryTypes {
         }
         const fill = this.defaultInheritance(typeName, domain, spec);
         if (fill) { spec = { ...spec, inheritance: fill }; notes.push({ code: "inheritDefaulted", ...at, merge: fill.merge, grown: fill.grown, differ: fill.differ, interpolation: fill.interpolation }); }
-        // 继承规则定了再看 default_value（补 null 还是 0 要看 grown）
+        // default_value：写着、不对 = 原样带着；没写 = 照类型补
         if (spec.default_value !== undefined && defaultValueProblem(spec.default_value, spec) !== null) {
           const { default_value, ...rest } = spec;
           spec = { ...rest, unknown_fields: { ...(spec.unknown_fields ?? {}), default_value: default_value as unknown as Json } };

@@ -5,7 +5,7 @@
 //   存了再开：拿现在的程序写出来的包，把里面的名字改成编出来的老名字，递一张「老名字 → 现在的名字」的表打开，再存：
 //         存出来的和原来的包逐字节一样（对照是算出来的，不是手抄的）。经真的客户走（内核、asset 类型、工作台、配置、配置组）。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { NAME_CHANGES, listCarried, open, save, namesUsedAgain, namesWithoutDestination, frozenProblems, type NameChanges } from "../src/backward-compatibility/index.ts";
+import { NAME_CHANGES, listCarried, open, save, namesUsedAgain, namesWithoutDestination, frozenProblems, recordNames, type NameChanges } from "../src/backward-compatibility/index.ts";
 import { containerOf } from "../src/catsup-file/read.ts";
 import { isGuid } from "../src/document-model/asset-workpiece/index.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
@@ -28,7 +28,7 @@ describe("出过门的名字：守卫", () => {
     eq(problems().join("\n"), "", "不过的地方");
   });
   it("故意拿掉一个登记过的字段、一个租客，改一列真相列：守卫说得出是哪一个；表里给了去向就过", () => {
-    const recorded = recordedNames(), now = productNames();
+    const now = productNames(), recorded = recordNames(recordedNames(), now.declared, now.frozen).next;   // 照升号那一下先登记一遍：刚升了 major、还没推出去的那几种几何类型也在里面
     const kernel = now.declared["catsup_kernel"], gone = { field: kernel.fields[0], tenant: kernel.tenants[0] };
     const declared = { ...now.declared, "catsup_kernel": { fields: kernel.fields.slice(1), tenants: kernel.tenants.slice(1) } };
     // 从产品现在的表起（2026-12-11 起是空的），再故意拿掉两样

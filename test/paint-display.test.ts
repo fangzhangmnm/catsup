@@ -58,7 +58,7 @@ function scene(ora: Uint8Array, mapping: Json | undefined): Document {
   ], { label: "scene" });
   // 角上的 UV 列（值由 writeUvs 另写）
   d.runGesture([
-    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } },
     ...(mapping === undefined ? [] : [setProperty(ROOT, "image_mapping", mapping)]),
   ], { label: "uv" });
   return d;
@@ -144,7 +144,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
       { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
       { name: "testkit.painting", args: { guid: IMAGE } },
-      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } },
       setProperty(ROOT, "image_mapping", MAPPING),
     ], { label: "scene" });
     let wrote = false;
@@ -159,7 +159,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
       return out;
     };
     await look(d);   // 这一下把 UV 写上
-    // 有角是 NaN 的面（绘制工单第 3 刀合了之后补的，2026-12-09）：倒角带是凭空长出来的面，UV 列写了 grown: "nan"，它的角没有位置
+    // 有角是 NaN 的面（绘制工单第 3 刀合了之后补的，2026-12-09）：倒角带是凭空长出来的面，UV 列的 default_value 是 null，它的角没有位置
     d.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.2 } }], { label: "bevel" });
     const before = await look(d);
     assert(before.includes("null"), "倒角带的顶点的 UV 是 NaN（拍成 JSON 是 null），原样交给渲染引擎");

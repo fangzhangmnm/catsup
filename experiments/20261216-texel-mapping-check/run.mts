@@ -69,7 +69,7 @@ async function packageOf(cam: { yaw: number; pitch: number }, pixel: number, mod
   const MAPS: ((a: number, b: number, i: number) => [number, number])[] = [(a, b) => [a, b], (a, b) => [1.3 + a * 0.937, 0.6 + b * 1.031], (a, b) => R(20 + (a - 20) * 0.8, 20 + (b - 20) * 0.8, Math.PI / 6), (a, b) => [40 - a, b], (a, b) => [a, 40 - b], (a, b, i) => [a + [0, -9.4, 0, 6.3][i], b + [3.7, 0, -8.2, 0][i]]];
   for (let f = 0; f < 6; f++) for (let i = 0, k = fc[f]; i < 4; i++, k = next[k]) { const [a, b] = MAPS[f](...Q[i], i); uv[2 * k] = a + 40 * (f % 3); uv[2 * k + 1] = b + 40 * Math.floor(f / 3); }
   d.runGesture([
-    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } }, values: [...uv] } },
+    { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] }, values: [...uv] } },
     { name: "document.asset.set_property_values", args: { asset: ROOT, at: [], ids: ["image_mapping"], values: [{ items: { color: { image: { own: IMAGE }, uv: "UVMap" } } }] } },
   ], { label: "uv" });
   if (mod.mirror) api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: "00000000-0000-4000-8000-0000000000a1", params: { axis: "x" } } }]);

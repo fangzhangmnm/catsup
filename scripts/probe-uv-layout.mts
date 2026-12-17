@@ -19,7 +19,7 @@ const d: Document = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODU
 api.runGesture([
   { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
   { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 1, 0.5] } },
-  { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } },
+  { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } },
 ]);
 // 加的列默认填 0；「开始画」那一步会把现有的角全部写成 NaN（数据契约第二节）。这里照它做一遍：直接对着文档写（API 的参数的 schema只收有限的数）。
 const corners = d.reader.table(ROOT, "corner")!.end;

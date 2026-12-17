@@ -14,12 +14,12 @@
 //   · 夹在几个之间（绘制工单第 3 刀，2026-12-09 Claude Fable 5.2）：三处——分边切出来的点和它在挨着的面上的角（两头照 t 分）；换圈、照着建面时既不在老圈上、也不是老圈上的点的拷贝的新角
 //       （到老面上按这个点的位置取：权重 = 几何小库的 ringWeights；老圈的点用这条命令开始时的位置）；焊点带权重时的点和挤成一个的角（照组里的权重）。
 //       每一列照自己的声明取：interpolation 是 linear = 按权重混，nearest = 取占得最多的那一个（一样多 = 先写的）。这里照旧不认识任何列名。
-//   · 从老面的一条边上长出来的面（照着一张面建、每个角都照抄老角、抄来的老角不超过两个：挤出的侧面、内插的那一圈；2026-12-09）：声明了 grown 是 nan 的列在它的角上填 NaN，别的列照抄。
+//   · 从老面的一条边上长出来的面（照着一张面建、每个角都照抄老角、抄来的老角不超过两个：挤出的侧面、内插的那一圈；2026-12-09）：它的角算「挨着老角新长出来的」，照每一列自己声明的 grown 办——neighbour = 抄老角，default_value = 填那一列的 default_value（列的默认值工单第二节第 7 条，2026-12-17；以前只有写了 nan 的列不抄）。
 //   · correctFaceAttributes（绘制工单第 12 刀，2026-12-10 Claude Fable 5.2；Blender 的 Correct Face Attributes；讨论 ai-docs/talks/20261210-paint-12-correct-face-attributes-and-remap.md）：
 //       开这一份时递的选项。开着 = 命令做完那一下（finish，命令层的 def 叫），每个被挪过的 point 上的 corner 在声明了 linear 的 attribute 上照三句规矩重新取值（finish 的注释）。
 //       关着 = 值留在 corner 上（这一刀之前的样子）。操作的代码不知道这个选项；这里照旧不认识任何 attribute 的名字。
 //       新记的一样 = 这条命令里新建的 face 照着哪张老 face 建的（bornFrom）。
-//       开着时，上一条「从一条 edge 上长出来的 face 填 NaN」判的时刻从建 face 那一下挪到命令做完那一下：有 corner 被按位置重新取了值的 face 不算（它的 corner 不都是照抄的）。
+//       开着时，上一条「从一条 edge 上长出来的 face 填 default_value」判的时刻从建 face 那一下挪到命令做完那一下：有 corner 被按位置重新取了值的 face 不算（它的 corner 不都是照抄的）。
 //   · 「谁是谁的拷贝」只在这一份里记（这一条命令开一份）。换过圈的老面原来那一圈角也只记在这里（照着它建面时，第 1、2 条要对着开始时的那一圈，先换圈后建面才和先建面后换圈一样）。
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
@@ -45,7 +45,7 @@ export interface EditMeshOptions {
 export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptions = {}): { readonly mesh: EditMesh; readonly comments: readonly MeshComment[]; finish(): void } {
   const correcting = options.correctFaceAttributes === true;
   const bornFrom = new Map<number, number>();        // 这条命令里新建的 face → 它照着的那张老 face（照着的也是新建的 = 接着往回找；只在 correcting 时记）
-  const grownFromEdge = new Set<number>();           // correcting 时：从老 face 的一条 edge 上长出来的 face，填不填 NaN 留到 finish 判
+  const grownFromEdge = new Set<number>();           // correcting 时：从老 face 的一条 edge 上长出来的 face，填不填 default_value 留到 finish 判
   const copyOf = new Map<number, number>();          // 新点 → 它接替的老点（这一条命令里）
   // 这一条命令里换过圈、翻过、删掉的老面：开始时那一圈——每个角连同它当时指着的点（角后来可能删了、改指了，所以点要当时记下，不回头问）
   const startRing = new Map<number, readonly Was[]>();
@@ -100,7 +100,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
   };
   /** 新行的别的列：每一新行一个来处（Source）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个、别的填那一列的 default_value；
    *  夹在几个之间 = 这一列写了 linear 的按权重混，nearest 的抄占得最多的那一行。 */
-  /** fromEdge（可以不给）= 这几个新行是照着一张面、从它的一条边上长出来的面的角（下面 build 里判）：声明了「凭空 = 填 NaN」的列在这几行上照凭空办，别的列照抄。 */
+  /** fromEdge（可以不给）= 这几个新行是照着一张面、从它的一条边上长出来的面的角（下面 build 里判）：挨着老角新长出来的——grown 是 neighbour 的列抄老角，是 default_value 的列在这几行上照凭空办。 */
   const cellsFor = (d: BaseDomain, from: readonly Source[], near: readonly number[], fromEdge?: ReadonlySet<number>): Cells | undefined => {
     const cols = b.columnsOf(d);
     if (!cols.length || !from.length) return undefined;
@@ -108,7 +108,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     for (const col of cols) {
       const rule = col.inheritance, linear = rule.interpolation === "linear";
       // 每一新行在这一列上：一行的行号（照抄）/ −1（凭空）/ Blend（要混）
-      const src = from.map((s, i): Source => (rule.grown === "nan" && fromEdge?.has(i) ? -1 : typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
+      const src = from.map((s, i): Source => (rule.grown === "default_value" && fromEdge?.has(i) ? -1 : typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
       const want = new Set<number>();
       for (const s of src) { if (typeof s === "number") { if (s >= 0) want.add(s); } else s.rows.forEach((r, i) => { if (s.weights[i] !== 0) want.add(r); }); }
       const rows = [...want], got = new Map<number, Cell>();
@@ -236,8 +236,8 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
       const copied = cornerSources(oldRing, ring).src;
       // 从老面的一条边上长出来的面（挤出的侧面、内插的那一圈；绘制工单第 5 刀之后，2026-12-09 Claude Fable 5.2；user 12-09「甲乙都要」）：
       //   每个角都是照抄老面的角、抄来的老角不超过两个 = 这张面在老面上没有地方（它的角全落在老面的一条边上）。
-      //   说「这个角在哪」的列（声明了凭空 = 填 NaN 的）在这张面上照凭空办：填 NaN，不抄出一张没有面积的面；别的列照抄。
-      //   correcting 时这里先照抄，记下这张 face，填不填 NaN 留到命令做完那一下判（finish）。
+      //   grown 是 default_value 的列在这张面上照凭空办（UV：填「没有」，不抄出一张没有面积的面）；是 neighbour 的照抄老角。
+      //   correcting 时这里先照抄，记下这张 face，填不填 default_value 留到命令做完那一下判（finish）。
       if (copied.every((c) => c >= 0) && new Set(copied).size <= 2) { if (correcting) deferred.push(i); else for (let k = 0; k < ring.length; k++) fromEdge.add(cSrc.length + k); }
       cSrc.push(...byPlace(f0, oldRing, ring, copied));
     });
@@ -401,7 +401,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
   //   · 值一样（第 2 句）= 这一个 attribute 上、重新取值之前的值一样（没有拓扑改动的命令里就是开始时的值；这条命令里新加的 point 没有「开始时」）。
   //   · 权重 = 小库 ringWeights（mean value coordinates：值是位置的线性函数时结果精确）。
   //   · 值先全算好再写：圈上的 corner 自己也可能要重新取值，读到的都是重新取值之前的。
-  //   · 从老 face 的一条 edge 上长出来的 face（grownFromEdge）：声明了 grown 是 nan 的 attribute 上，没有一个 corner 被按位置重新取值的 = 整张填 NaN；有的 = 照抄的留着、重新取的写上。
+  //   · 从老 face 的一条 edge 上长出来的 face（grownFromEdge）：grown 是 default_value 的 attribute 上，没有一个 corner 被按位置重新取值的 = 整张填 default_value；有的 = 照抄的留着、重新取的写上。
   const finish = (): void => {
     if (!correcting || !hasCornerColumns()) return;
     const cols = b.columnsOf("corner");
@@ -471,7 +471,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     }
     // 从老 face 的一条 edge 上长出来的 face：现在判
     for (const col of cols) {
-      if (col.inheritance.grown !== "nan") continue;
+      if (col.inheritance.grown !== "default_value") continue;
       const done = corrected.get(col.name);
       for (const f of grownFromEdge) {
         if (!b.faceAlive(f)) continue;

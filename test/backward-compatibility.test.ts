@@ -393,7 +393,7 @@ describe("守卫：src/backward-compatibility 是纯模块", () => {
     const bad: string[] = [];
     for (const f of files) {
       const text = fs.readFileSync(f, "utf8");
-      for (const m of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) if (!m[1].startsWith("./")) bad.push(`${f} → ${m[1]}`);
+      for (const m of text.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) if (!m[1].startsWith(".") || !new URL(m[1], `file:///${f}`).pathname.startsWith(`/${DIR}/`)) bad.push(`${f} → ${m[1]}`);   // 客户的子文件夹（mesh/）里用 ../ 指回来的算自己文件夹里的
       for (const word of ["document.", "window.", "localStorage", "indexedDB", "fetch(", "node:"]) if (text.includes(word)) bad.push(`${f}: 出现了「${word}」`);
     }
     same(bad, [], "纯模块");

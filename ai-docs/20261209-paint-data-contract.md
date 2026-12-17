@@ -37,6 +37,8 @@
 
 ## 二、「没有位置」= UV 那一格是 NaN
 
+> 2026-12-17（列的默认值工单第 3 刀，Claude Opus 5.5）：`grown: "nan"` 从这一天起 = `default_value` 是 `null`（UV 列写 `"grown": "default_value"`、`"default_value": [null, null]`）。这一页里写着 `grown: "nan"` 的地方都照这一句读。
+
 - **读法**：一个角的 (u, v) 是 NaN = 这个角没有位置。一张面只要有一个角是 NaN，这张面就算没有位置（碰到时整张重铺）。写的人两个数一起写成 NaN。
 - **2026-12-10 补（绘制工单第 8 刀；user：「需要好好处理，但是没有面积这个是我特批的，瑞士奶酪」「没有位置里面你的做法可以」）**：一张面「没有位置」程序里只有一处读法 = 小库 `src/utilities/place-on-canvas` 的 `ringHasPlace`：有一个角是 NaN，**或者这一圈角在画布上围着的面积不到十亿分之一格的平方**（`NO_AREA`；角挤在一个点、一条线上）。UV 系统、「每一格归谁」、交给显示的三角形和线都问它；渲染引擎照旧只认 NaN，由交给显示的三角形和线把没有位置的面整张交成 NaN。文件里写「没有位置」照旧写 NaN；面积那一条是第二层，兜的是 NaN 没写上的（全是 0 的列、被写成挤在一点上的面）。edited by Claude Fable 5.2
 - **为什么够用**：
@@ -124,6 +126,8 @@
 - 这种 asset 类型的号不动（1.0.0）：改名走改名表，主 JSON 多一个 property 不算它变了。
 
 ## 五、继承规则多的那一栏 `interpolation`
+
+> 2026-12-17（列的默认值工单第 3 刀，Claude Opus 5.5）：`grown: "nan"` 从这一天起 = `default_value` 是 `null`；「声明里不另加一栏默认值」那一句以 `default_value` 为准。
 
 ```
 inherit: { merge, grown, differ, interpolation }

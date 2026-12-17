@@ -36,7 +36,7 @@ import os
 from xml.sax.saxutils import escape
 
 PROPS_H = 398
-SHAPES_H = 620 + PROPS_H
+SHAPES_H = 742 + PROPS_H
 W, H = 1800, 2424 + 198 + 26 + SHAPES_H
 INK, SUB, BG = "#1f2328", "#57606a", "#ffffff"
 MONO = "'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace"
@@ -516,7 +516,7 @@ def shapes(X, Y):
         '  "_etag": "…", "_timestamp": "…",',
         ('  "name": { "value": "house" },', "没有定义的：没有号"),
         ('  "geometry_type": { "_version": "1.0.0",', "有定义的：号在值里"),
-        ('                     "_geometry_version": "1.0.0",', "有几何文件的才有"),
+        ('                     "_geometry_version": "3.0.0",', "有几何文件的才有"),
         '                     "value": "mesh" },',
         '  "parts": { "_version": "1.0.0",',
         '             "items": [ { "guid": "<部件的 GUID>",',
@@ -546,16 +546,21 @@ def shapes(X, Y):
     T(x, y, "attributes：每一列一条声明", 13, 700)
     y = code(x, y + 20, [
         '{ "domain": "point", "name": "position",',
-        '  "type": "float_with_unit", "unit": "1e-6 m", "array": "0" }',
+        '  "type": "float_with_unit", "unit": "1e-6 m",',
+        '  "default_value": [0, 0, 0], "array": "0" }',
         '{ "domain": "corner", "name": "next",',
-        '  "type": "index", "of": "corner", "array": "1" }',
-        '{ "domain": "point", "name": "select", "type": "bool",',
-        '  "inherit": { "merge": "any", "grown": "empty", "differ": "quiet" },',
-        '  "array": "2" }'])
+        '  "type": "index", "of": "corner",',
+        '  "default_value": [-1], "array": "1" }',
+        '{ "domain": "corner", "name": "UVMap",',
+        '  "type": "float_with_unit", "unit": "px",',
+        '  "inheritance": { "merge": "first", "grown": "default_value",',
+        '    "differ": "quiet", "interpolation": "linear" },',
+        '  "default_value": [null, null], "array": "2" }'])
     y += 6
     for t in ["domain = 哪张表（point、corner、face、edge、active……），name = 列名（任何不空的字符串），array = 数在哪个数组。这三样加数组的 dtype 和 shape 是声明的骨架。",
               "type = 列的种类，七个词：bool、enum、index、float_with_unit、int_with_unit、generic_float、generic_int。别的词 = attributes 块里面不认识或者读不了的列种类，照数组的 dtype 当成普通的数带着。",
-              "of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inherit（继承规则四栏）跟着种类走；别的键程序不读、原样带着。",
+              "of（行号列指着哪张表）、unit（单位那句话）、names（enum 的名字）、inheritance（继承规则四栏；grown = default_value 或者 neighbour）跟着种类走；别的键程序不读、原样带着。",
+              "default_value = 一格凭空来、没有人给值时填什么：每一列都写，一个分量一个数；行号列是 -1；null = NaN（「没有」），只有写了 null 的列里许有 NaN。",
               "读的时候只照声明认，不从数组的名字里拆任何东西。"]:
         T(x, y + 14, "·", 13, 700)
         y = para(x + 14, y + 14, t, cw[2] - 46, 12, SUB, lh=17) - 14 + 4

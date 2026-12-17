@@ -48,6 +48,7 @@ D13	attribute 定义的键	width	一个元素有几个分量（position 是 3）
 D14	attribute 定义的键	of	index 类型的 attribute 指向哪个 domain	—	—	—	保留	—	—	
 D15	attribute 定义的键	names	enum 类型的取值名单	enumerators	—	enum items	保留	—	—	
 D16	attribute 定义的键	inherit{merge, grown, differ, interpolation}	拓扑变了之后新元素的值怎么来：合并、凭空长出来、两边不一样、夹在几个之间	attribute interpolation / propagation	—	CustomData 的 merge、interp；Houdini = attribute promotion	user定	attribute inheritance policy（键名 = inheritance，user 12-11「可以」）	merge、grown、differ、interpolation 是给拓扑变化这套机制选做法，是 policy 不是 rule（guidance）。interpolation 只是四种情况之一，不能当整组的名字；propagation 太宽	12-10：rule / policy 的界定同意，这一组用 policy
+D16a	attribute 定义的键	default_value	一格是凭空来的、没有人给值时填什么；一个分量一个数，null = NaN（「没有」）	default value	default value	default_value（Geometry Nodes 的 socket、RNA property 都是这个词）	user定	default_value	三个圈子同名。同一个词也是 inheritance.grown 的一个取值（= 填这一列的 default_value；另一个取值 neighbour），取值的叫法是 AI 定的，user 没定	12-17：default_value 同意
 D17	attribute 定义的键	carried	这个程序不认识而原样保留的键	unknown fields	—	—	user定	unknown_fields	protobuf 的原词	12-10：carried 叫 unknown fields
 D18	mesh 的 domain	domain（概念）	一份几何里同一类元素的集合；attribute 住在某个 domain 上，每个元素一个值	attribute domain（Blender 的全称）	—	AttrDomain；Houdini = attribute class；USD = interpolation	user定	domain；缺上下文时写 attribute domain	Houdini 的 class 撞 OOP，USD 的 interpolation 偏到插值；element domain 不是英语里的固定说法	12-10：代码里叫 domain，文档缺上下文写 attribute domain
 D19	mesh 的 domain	element（概念）	domain 里的一个，用 index 指	element	—	element	user定	element	中文的「图元」退役：说类别用 domain，说其中一个用 element	12-10：element = domain 里的一个，用 index 指

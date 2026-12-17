@@ -90,7 +90,7 @@ const ADD_IMAGE = defineCommand({
     const have = pixelColumn(r, guid, column);
     if (have === "notPixels") cancel(C, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
     if (have === null) {
-      call(ctx, "document.asset.add_attribute", { asset: guid, domain: "corner", spec: { name: column, type: "float_with_unit", unit: PIXEL_UNIT, tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } });
+      call(ctx, "document.asset.add_attribute", { asset: guid, domain: "corner", spec: { name: column, type: "float_with_unit", unit: PIXEL_UNIT, tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } });
       made = true;
     }
     // 铺：方法和密度递给 auto uv（它记着）。它说这个 UV map 不归它铺 = 转述，图照建

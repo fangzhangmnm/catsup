@@ -206,7 +206,7 @@ describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（�
 });
 
 describe("document.asset.set_attribute_values 的 NaN（绘制返工工单第 10 刀）", () => {
-  it("声明了 grown: nan 的列（UV）收；点的位置、无穷大不收，什么都没变", () => {
+  it("default_value 里有 null 的列（UV）收；点的位置、无穷大不收，什么都没变", () => {
     const s = scene(), set = (domain: string, attribute: string, values: number[] | Float64Array): ApiCall => ({ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain, attribute, indices: Int32Array.of(0), values } });
     const start = truth(s.d), points = (): Float64Array => Float64Array.from(attributeTablesOf(s.d.reader, ROOT).column("point", "position") as Float64Array), at = points();
     for (const v of [[NaN, NaN, NaN], Float64Array.of(NaN, NaN, NaN)]) { let threw = ""; try { s.api.runGesture([set("point", "position", v)]); } catch (e) { threw = String(e); } assert(/not a finite number/.test(threw), threw || "没有拒"); }

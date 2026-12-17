@@ -128,7 +128,7 @@ describe("绘制工单第 29 刀：auto uv 收下搬来的 chart（auto_uv.recei
     const s = scene();
     run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "manual" } });
     eq(run(s, { name: "auto_uv.receive", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(0) } }), undefined); eq(said(s), "uvPolicyManual");
-    run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "Other", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } } } });
+    run(s, { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "Other", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } });
     eq(run(s, { name: "auto_uv.receive", args: { asset: ROOT, uv_map: "Other", faces: Int32Array.of(0) } }), undefined); eq(said(s), "uvPolicyNotAssigned");
   });
 });

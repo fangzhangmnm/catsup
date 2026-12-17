@@ -389,7 +389,7 @@ export function conversionsSaid(conversions: readonly Conversion[]): string[] {
 }
 /** 列进门时说的事（元婴交的代号 → 一句话）。同一张表的同一列在好几样东西上都有 = 合成一句、写明几样。 */
 const MERGE_SAID: Readonly<Record<string, string>> = { all: "都有才算", any: "有一个就算", first: "取第一个", same: "一样才留" };
-const GROWN_SAID: Readonly<Record<string, string>> = { empty: "填默认值", neighbour: "跟旁边", nan: "填 NaN" };
+const GROWN_SAID: Readonly<Record<string, string>> = { default_value: "填默认值", neighbour: "跟旁边" };
 const INTERPOLATION_SAID: Readonly<Record<string, string>> = { linear: "按各占多少混", nearest: "取占得最多的" };
 const DIFFER_SAID: Readonly<Record<string, string>> = { say: "说一声", quiet: "不说" };
 /** 修改器的清单里没算的条目为什么没算（修改器系统交的代号 → 一句话；修改器工单第 2 刀，2026-12-07 Claude Fable 5.2）。 */
@@ -419,7 +419,7 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
     if (g) g.n++; else groups.set(key, { n: 1, text: `列 ${col}：${text}` });
   }
   const said = [...groups.values()].map((g) => (g.n <= 1 ? g.text : g.text.startsWith("修改器") ? `${g.n} 处${g.text}` : `${g.n} 样东西的${g.text}`));
-  if (noDefault) said.push(`${noDefault} 列没写 default_value（一格凭空来时填什么），照类型补上了（行号列 −1，继承规则写了填 NaN 的列 null，别的 0），存的时候写进文件`);
+  if (noDefault) said.push(`${noDefault} 列没写 default_value（一格凭空来时填什么），照类型补上了（行号列 −1，别的 0），存的时候写进文件`);
   return said;
 }
 /** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */

@@ -46,7 +46,7 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
 //     给的那一份的行号列已经指着它自己的行，照原来的行号写回去就还对；所以只认「存着的行在前、加的在末尾」这一种（表加行从末尾往后发）。
 
 /** 一份表的 JSON：每种图元的行数、死的行号、每一列的宽和数（行数 × 宽，死的行也占位）。
- *  数里的 NaN 写成 null（JSON 里没有 NaN；JSON.stringify 自己也是这么写的），读回来是 NaN（绘制工单第 3 刀，2026-12-09：声明了 grown: "nan" 的列里 NaN = 「没有」）。 */
+ *  数里的 NaN 写成 null（JSON 里没有 NaN；JSON.stringify 自己也是这么写的），读回来是 NaN（绘制工单第 3 刀，2026-12-09：default_value 里有 null 的列里 NaN = 「没有」）。 */
 export type AttributeTablesJson = { readonly [domain: string]: { readonly rows: number; readonly dead: readonly number[]; readonly columns: { readonly [name: string]: { readonly tuple_size: number; readonly values: readonly (number | null)[] } } } };
 
 export function tablesToJson(t: AttributeTables): AttributeTablesJson {

@@ -56,10 +56,10 @@ Adds an attribute to one domain of an asset; if the asset has no such domain yet
     - `names`（可省）：list of string（不许重） — For type enum: the name of each value (value i is names[i]).
     - `inheritance`（可省）：record { merge, grown, differ, interpolation? } — How its values are inherited. Left out on a mesh's point / corner / face / edge domain = filled in from the mesh's defaults (by domain and type), and the command says so.
       - `merge`（必有）：string — When several elements merge into one: all, any, first or same.
-      - `grown`（必有）：string — When an element grows next to another out of nothing: empty, neighbour, or nan (float_with_unit / generic_float only: filled with NaN, meaning none; such an attribute may hold NaN).
+      - `grown`（必有）：string — When an element grows next to another out of nothing: default_value (filled with the attribute's default_value) or neighbour (copied from the element next to it).
       - `differ`（必有）：string — When the merged values differ: say or quiet.
       - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; float_with_unit / generic_float only) or nearest (the one with the most weight). Left out = filled in from the mesh's defaults, and said.
-    - `default_value`（可省）：list of json — What an element gets when it comes from nothing and no value is given: tuple_size entries, each a number of the attribute's type (bool 0 / 1, enum the index of the name, index always -1) or null (NaN, meaning none; float_with_unit / generic_float only, and it goes with inheritance.grown nan). Left out = filled in by type (-1 for index, null with grown nan, otherwise 0), and the command says so.
+    - `default_value`（可省）：list of json — What an element gets when it comes from nothing and no value is given: tuple_size entries, each a number of the attribute's type (bool 0 / 1, enum the index of the name, index always -1) or null (NaN, meaning none; float_with_unit / generic_float only; an attribute with a null here may hold NaN). Left out = filled in by type (-1 for index, otherwise 0), and the command says so.
     - `unknown_fields`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
   - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (elements x tuple_size); left out = every element gets the attribute's default_value.
 
@@ -201,7 +201,7 @@ Sets one attribute's values on the given elements (indices x tuple_size numbers,
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
   - `attribute`（必有）：string — The attribute name.
   - `indices`（必有）：numbers<i32> — Element indices in that domain.
-  - `values`（必有）：numbers<f64> — indices x tuple_size numbers. NaN (no value) is accepted only in a Float64Array and only by an attribute whose inheritance.grown is nan.
+  - `values`（必有）：numbers<f64> — indices x tuple_size numbers. NaN (no value) is accepted only in a Float64Array and only by an attribute whose default_value has a null.
 
 ### document.asset.set_blob
 

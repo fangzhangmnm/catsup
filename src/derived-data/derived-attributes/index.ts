@@ -54,7 +54,7 @@ function tablesPhoto(t: AttributeTables): Json {
     const columns: Record<string, Json> = {};
     for (const c of t.columns(d)) {
       const v = t.column(d, c.name), n = rows * c.tuple_size, a: (number | string)[] = new Array(n);
-      for (let i = 0; i < n; i++) { const x = v[i]; a[i] = x !== x ? "nan" : x; }   // NaN（声明了 grown: "nan" 的列里 = 「没有」）拍成一个词：普通 JSON 里没有 NaN，两张照片也比不出一样（同 display-geometry 的照片）
+      for (let i = 0; i < n; i++) { const x = v[i]; a[i] = x !== x ? "nan" : x; }   // NaN（default_value 里有 null 的列里 = 「没有」）拍成一个词：普通 JSON 里没有 NaN，两张照片也比不出一样（同 display-geometry 的照片）
       columns[c.name] = { width: c.tuple_size, unit: c.unit ?? null, values: a };
     }
     out[d] = { rows, alive, columns };

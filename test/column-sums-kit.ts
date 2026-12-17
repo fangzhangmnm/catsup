@@ -157,7 +157,7 @@ function lowCommands(freshNow: () => void) {
         for (const r of v.rows) for (let k = 0; k < v.width; k++) v.data[r * v.width + k] = Number(a.value) + k;   // 再写
       } },
     { name: "test_cols.add_column", tier: "low", doc: "Test only: adds a column.", params: { guid: G_, kind: J_, column: J_ },
-      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say", interpolation: "nearest" } }, new Array<number>(t.end).fill(5)); } },
+      run(w, p, a) { const t = tab(w, a as A); t.addColumn(p, { name: a.column as string, type: "generic_float", inheritance: { merge: "same", grown: "default_value", differ: "say", interpolation: "nearest" } }, new Array<number>(t.end).fill(5)); } },
     { name: "test_cols.remove_column", tier: "low", doc: "Test only: removes a column.", params: { guid: G_, kind: J_, column: J_ },
       run(w, p, a) { tab(w, a as A).removeColumn(p, a.column as string); } },
     { name: "test_cols.put_bytes", tier: "low", doc: "Test only: puts a ranged-bytes blob.", params: { guid: G_, length: J_ },
@@ -232,7 +232,7 @@ export function lowCall(d: Document, rnd: () => number): Call {
         const d0 = t.columns().some((c) => c.name === "o") ? t.column("o") : null;   // 打开 = 把那几格现在的数照原样写回去
         return { name: "document.asset.set_attribute_values", args: { asset: tg, domain: kind, attribute: "o", indices: rs, values: rs.map((r) => (d0 && r < t.end ? d0[r] : 0)) } }; }
       case 5: case 6: return { name: "test_cols.touch", args: { guid: tg, kind, column: pick(f64.length ? f64 : ["p"]), rows: [row(), row()], value: Math.floor(rnd() * 50) } };
-      case 7: return { name: "document.asset.add_attribute", args: { asset: tg, domain: kind, spec: { name: "q", type: "generic_float", inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: new Array<number>(t.end).fill(5) } };
+      case 7: return { name: "document.asset.add_attribute", args: { asset: tg, domain: kind, spec: { name: "q", type: "generic_float", inheritance: { merge: "same", grown: "default_value", differ: "say" } }, values: new Array<number>(t.end).fill(5) } };
       case 8: return { name: "document.asset.delete_attribute", args: { asset: tg, domain: kind, attribute: pick(["q", "o"]) } };
       default: {
         if (rnd() >= 0.3) return { name: "document.asset.copy", args: { from: tg, new_asset: to() } };
@@ -320,7 +320,7 @@ export function indexCall(d: Document, rnd: () => number): Call {
   switch (Math.floor(rnd() * 7)) {
     case 0: case 1: {
       const of = rnd() < 0.85 ? pick(kinds) : "zz", honest = rnd() < 0.85;
-      return { name: "document.asset.add_attribute", args: { asset: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, inheritance: { merge: "same", grown: "empty", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
+      return { name: "document.asset.add_attribute", args: { asset: g, domain: kind, spec: { name: pick(["x", "y"]), type: "index", of, inheritance: { merge: "same", grown: "default_value", differ: "say" } }, values: Array.from({ length: t.end }, (_, r) => (t.alive(r) ? value(of, honest) : 0)) } };
     }
     case 2: {
       const mine = ixHere.filter((x) => x[0] === kind);

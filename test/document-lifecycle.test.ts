@@ -24,6 +24,7 @@ import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/cra
 import { packageThumbnail } from "../src/app/package-thumbnail.ts";
 import { SHADOW_IDLE_MS, type ShadowPorts } from "../src/systems/document-lifecycle/crash-shadow.ts";
 
+const { readFile } = (await import("node:fs/promises" as string)) as { readFile(p: URL): Promise<Uint8Array> };
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const BOX = gid(2), ROOT = gid(1), SCENE = gid(0xe5), PART = gid(0x99);
 function options(): DocumentOptions {
@@ -1152,6 +1153,15 @@ describe("「读旧 major」的路接通到弹框：同意才转、才打开；�
       q.st.answer = false; eq((await e.life.recover(l))!.k, "cancelled"); eq(kv.size, 1, "放回去了");
       q.st.answer = true; eq((await e.life.recover((await e.life.leftovers())[0]))!.k, "opened"); eq(await lookOf(e.doc().reader), want); eq(e.life.state().dirty, true, "恢复出来的还没存");
     });
+  });
+  it("真的一份上一版存的文件（冻住的样本，mesh 2.0.0）：不同意 = 不打开、文件不动；同意 = 打开，不算改过", async () => {
+    const d = disk(), q = asker(false), old = new Uint8Array(await readFile(new URL("./fixtures/catsup-file/mesh-2-painted.catsup", import.meta.url)));
+    d.files.set("painted.catsup", { bytes: old, mtime: 1 });
+    const b = shell(d, script(), undefined, undefined, { ask: q.ask }); b.life.start(); const mine = b.doc();
+    eq((await b.life.openPicked(d.picked("painted.catsup")))!.k, "cancelled"); assert(b.doc() === mine, "开着的不动"); assert(d.files.get("painted.catsup")!.bytes === old, "文件不动");
+    eq(q.st.asked.length, 1); eq(q.st.asked[0].length, 1); assert(q.st.asked[0][0].startsWith("mesh（2.0.0 → 3.0.0）：") && q.st.asked[0][0].includes("数一个不改"), q.st.asked[0][0]);
+    q.st.answer = true;
+    eq((await b.life.openPicked(d.picked("painted.catsup")))!.k, "opened"); eq(q.st.asked.length, 2); eq(b.life.state().dirty, false); assert(d.files.get("painted.catsup")!.bytes === old);
   });
   it("好几样东西要做同一种转换 = 合成一段、写明几处", () => {
     const at = (who: string, n: number): Conversion => ({ where: [String(n)], who, from: version(2, 0, 0), to: version(3, 0, 0), said: `改 ${who}` });

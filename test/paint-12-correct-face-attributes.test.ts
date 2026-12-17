@@ -19,8 +19,8 @@ import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modif
 import type { ApiCall } from "../src/systems/api/registry.ts";
 
 const G = "00000000-0000-4000-8000-0000000000a1";
-const UV = { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
-const TAG = { name: "tag", type: "generic_int", inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } };
+const UV = { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] };
+const TAG = { name: "tag", type: "generic_int", inheritance: { merge: "first", grown: "neighbour", differ: "quiet", interpolation: "nearest" } };
 /** 位置（表里存的数）→ UV：一个仿射的函数。 */
 const uvAt = (x: number, y: number, z: number): [number, number] => [10 * x + 3 * y - 2 * z + 5e6, -4 * x + 7 * y + 6 * z + 1e6];
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-3;
