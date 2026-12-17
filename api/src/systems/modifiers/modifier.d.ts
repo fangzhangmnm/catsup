@@ -80,7 +80,8 @@ export declare abstract class Modifier<P extends ModifierParamValues = ModifierP
     abstract readonly geometryTypes: readonly string[];
     /** 参数的 schema：查参数、界面、默认值。 */
     abstract readonly params: ModifierParams<P>;
-    /** 来历到哪一档。 */
+    /** 来历到哪一档。
+     *  凭空造出来的面（来历是 −1、又没有 blend）在上面画不了：绘制靠来历回到存着的面去铺 UV（绘制返工工单 24.3）。要能画 = 交来历，或者自己带 UV 那一列，或者人先应用。 */
     abstract readonly origin: OriginGrade;
     /** 排在清单最后（可以不写；平滑工单第 2 刀，2026-12-15）：写了 = modifier.add 把它加在最后，别的修改器加在它前面，modifier.move 不把它挪离最后、不把别的挪到它后面。
      *  这是这一种修改器自己的意思（按角度平滑写的是最后那份表的 sharp）；读的时候照文件里写的先后算，不替人重排。 */
