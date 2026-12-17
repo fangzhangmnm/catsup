@@ -115,7 +115,8 @@ y2 = y + gh + 34
 text(gx + 20 + cw / 2 + 10, y + gh + 21, "一条命令留下一个子步", 12, GRAY)
 text(PAD, y2 + 52, "程序里", 13, GREEN, "bold")
 rect(gx, y2, gw, gh, "#eaf5ea", GREEN, 2)
-text(gx + 14, y2 + 22, "一步：开着时能往回倒", 13.5, GREEN, "bold")
+text(gx + 14, y2 + 22, "一步", 13.5, GREEN, "bold")
+text(gx + 20 + cw / 2 + 14, y2 + 22, "开着时能往回倒", 13, GREEN)
 for i in range(3):
     bx = gx + 20 + i * (cw + 14)
     rect(bx, y2 + 36, cw, 42, "#fff", GREEN, 1.4, 8, "5 4")
