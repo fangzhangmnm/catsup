@@ -192,7 +192,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         { id: M_DRAWER, label: open.drawers.has(id) ? "收起设置" : "设置（混合模式、剪贴蒙版…）", icon: "settings" },
       ],
       menu: [
-        ...LAYER_ADJUSTMENTS.map((a, k) => ({ id: M_ADJUST + a.id, label: `${a.title}…`, ...(k === 0 ? { icon: "sliders", sectionBefore: "" } : {}) })),
+        ...LAYER_ADJUSTMENTS.map((a, k) => ({ id: M_ADJUST + a.id, label: `${a.title}…`, ...(state?.blank ? { disabled: "这个图层是空白的" } : {}), ...(k === 0 ? { icon: "sliders", sectionBefore: "" } : {}) })),
         { id: M_MERGE_DOWN, label: "向下合并", icon: "merge-layer-down", sectionBefore: "", ...(state?.mergeDown ? { disabled: MERGE_DOWN_WHY[state.mergeDown] } : {}) },
         { id: M_MERGE_ALL, label: "合并全部为新层", icon: "merge-layers", ...(full ? { disabled: full } : {}) },
         { id: M_SPLIT, label: "按颜色拆分…", icon: "separate-colors", ...(full ? { disabled: full } : {}) },

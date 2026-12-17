@@ -57,9 +57,9 @@ describe("绘制工单第 63 刀：调色", () => {
     const s = scene(), before = s.pixels(s.bottom), other = s.pixels(s.top).px;
     assert(before.w > 256 || before.h > 256, `画布不止一个图块（${before.w} × ${before.h}）`);
     const want = whole("hsb", { hue: 40, saturation: -30, brightness: 10, contrast: -50 }, before);
-    const out = s.run({ name: "paint.hue_saturation", args: { asset: ROOT, layer: s.bottom, hue: 40, saturation: -30, brightness: 10, contrast: -50 } }) as { texels: number };
+    const out = s.run({ name: "paint.hue_saturation", args: { asset: ROOT, layer: s.bottom, hue: 40, saturation: -30, brightness: 10, contrast: -50 } }) as { changed: boolean };
     const after = s.pixels(s.bottom).px;
-    eq(differences(after, want), 0); eq(out.texels, differences(after, before.px)); assert(out.texels > 0, "变了");
+    eq(differences(after, want), 0); eq(out.changed, true); assert(differences(after, before.px) > 0, "变了");
     eq(differences(s.pixels(s.top).px, other), 0, "别的图层不动");
     s.d.undo(); eq(differences(s.pixels(s.bottom).px, before.px), 0, "撤一步回去");
     s.d.redo(); eq(differences(s.pixels(s.bottom).px, want), 0, "重做");
@@ -76,8 +76,10 @@ describe("绘制工单第 63 刀：调色", () => {
   });
   it("都是 0 = 一个 texel 都不变", () => {
     const s = scene();
-    eq((s.run({ name: "paint.hue_saturation", args: { asset: ROOT, layer: s.bottom } }) as { texels: number }).texels, 0);
-    eq((s.run({ name: "paint.color_balance", args: { asset: ROOT, layer: s.bottom } }) as { texels: number }).texels, 0);
+    const step = s.d.topHistoryStep();
+    eq((s.run({ name: "paint.hue_saturation", args: { asset: ROOT, layer: s.bottom } }) as { changed: boolean }).changed, false);
+    eq((s.run({ name: "paint.color_balance", args: { asset: ROOT, layer: s.bottom } }) as { changed: boolean }).changed, false);
+    eq(s.d.topHistoryStep(), step, "没变 = 不占撤销的一步");
   });
   it("做不了的说一句、不写", () => {
     const s = scene(), before = s.pixels(s.bottom).px;
@@ -88,6 +90,8 @@ describe("绘制工单第 63 刀：调色", () => {
     refused({ name: "paint.color_balance", args: { asset: ROOT, layer: s.bottom, shadows: [0, -200, 0] } }, "amountNotRight");
     refused({ name: "paint.color_balance", args: { asset: ROOT, layer: 9999 } }, "layerNotFound");
     eq(differences(s.pixels(s.bottom).px, before), 0);
+    s.run({ name: "paint.clear_layer", args: { asset: ROOT, layer: s.top } });
+    refused({ name: "paint.hue_saturation", args: { asset: ROOT, layer: s.top, hue: 30 } }, "layerBlank");
   });
   it("同一步里先填再调：调的是填过的样子", () => {
     const s = scene();

@@ -30,9 +30,7 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
       "painting.ts: setActive( 1",         // 从另一份画搬 texel 时新建图层（和搬同一个令牌；第 21 刀）
       "painting.ts: setLayerProp( 5",      // 同上
       "painting.ts: warpByTable( 2",       // 照表搬 texel（第 21 刀）
-      "painting.ts: applyRegionDiff( 4",   // 落层、按颜色拆时的像素、调色（第 20、21 刀）；还有一处是类型
-      "painting.ts: resizeAllLeaves( 1",   // 画布换大小（第 20 刀）
-      "painting.ts: setTreeProp( 2",       // 同上
+      "painting.ts: applyRegionDiff( 3",   // 落层、按颜色拆时的像素（第 21 刀）；还有一处是类型
     ].sort().join("\n"));
   });
   it("不直接碰 HostedSteps 的账（封、翻、丢都经内核的子步）", () => {

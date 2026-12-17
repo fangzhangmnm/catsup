@@ -2,11 +2,12 @@
 // created 2026-12-15 by Claude Opus 5.5（绘制工单 ai-docs/20261209-paint-workorder.md 第 63 刀）。
 //
 // 这个文件只做转手：照「定义 + 语义 + 图层」找到那张画，查参数的范围，把 API 的参数名换成画画内核滤镜的键名，
-//   叫 document.asset.edit_blob 的 filter（画的包装）。怎么算 = 画画内核的 backend/filters（和画画软件的调色同一份），这里没有颜色的算式。
+//   叫 document.asset.edit_blob 的 filter（画的底座 → 画画的装配根的滤镜档口，绘制返工工单第 20 刀）。怎么算 = 画画的 backend/filters（和画画软件的调色同一份），这里没有颜色的算式。
 // 参数都是几个数，走 edit 的 JSON，不要 buffers（大块的数才走 buffers，绘制工单第 82 刀）。
 // 调的是整个图层：有颜色的 texel 各看自己的旧颜色；空白的和 alpha 不动。每条都是从图层现在的样子调一次，不记「调过多少」。
 // 第 76 刀（2026-12-15，Claude Opus 5.5）加的：paint.curves、paint.gradient_map。点和色标的先后、范围在这里查，不对 = 不做；不替人排序、不夹。
-// 往这里加一种 = 加一条命令，内核滤镜的 id 放进画的包装的 TEXEL_FILTERS。
+// 往这里加一种 = 加一条命令；能不能用看画画那边的滤镜有没有声明 perPixel（一个 texel 的新值只看它自己的旧值），没声明的画的底座不收。
+// 空白的图层 = 不做、说 layerBlank。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { defineCommand, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { InferSchema, Param } from "../api/parameter-schema.ts";
@@ -23,18 +24,19 @@ const P_SEMANTIC = { schema: { kind: "string" }, optional: true, doc: `The name 
 const P_LAYER = { schema: { kind: "number" }, doc: "The layer to change (its id, as paintLayers / paint.add_layer gave it)." } as const satisfies Param;
 const percent = (what: string) => ({ schema: { kind: "number" }, optional: true, doc: `${what} -100 to 100. Default: 0 (no change).` }) as const satisfies Param;
 const tone = (what: string) => ({ schema: { kind: "tuple", of: [{ kind: "number" }, { kind: "number" }, { kind: "number" }] }, optional: true, doc: `${what}: [cyan to red, magenta to green, yellow to blue], each -100 to 100. Default: [0, 0, 0] (no change).` }) as const satisfies Param;
-const SAME = "Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, or a number is out of range. Returns { texels: how many texels changed }.";
+const SAME = "Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, the layer is blank (layerBlank), or a number is out of range. Returns { changed: whether any texel changed }.";
 
 /** v 在 −most 到 most 之间；不是 = 这条命令不做。 */
 function inRange(cmd: string, name: string, v: number, most: number): number {
   if (!(v >= -most && v <= most)) cancel(cmd, "amountNotRight", { name, value: v, most }, `${name} is from ${-most} to ${most}`);
   return v;
 }
-function filterLayer(ctx: CommandContext, cmd: string, args: { readonly asset: Guid; readonly semantic?: string; readonly layer: number }, filter: string, params: { readonly [key: string]: Json }): { texels: number } {
+function filterLayer(ctx: CommandContext, cmd: string, args: { readonly asset: Guid; readonly semantic?: string; readonly layer: number }, filter: string, params: { readonly [key: string]: Json }): { changed: boolean } {
   const { image, painting } = imageToPaint(cmd, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC);
   layerOf(cmd, painting, image, args.layer);
-  const out = call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "filter", layer: args.layer, filter, params } }) as unknown as { readonly texels: number };
-  return { texels: out.texels };
+  if (painting.layerIsBlank(args.layer)) cancel(cmd, "layerBlank", { image, layer: args.layer }, `layer ${args.layer} is blank: there is nothing to change`);
+  const out = call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "filter", layer: args.layer, filter, params } }) as unknown as { readonly changed: boolean };
+  return { changed: out.changed };
 }
 
 const HUE_SATURATION = defineCommand({

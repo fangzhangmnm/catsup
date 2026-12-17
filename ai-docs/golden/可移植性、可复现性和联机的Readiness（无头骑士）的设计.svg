@@ -254,9 +254,9 @@
 <text x="940.2" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有界定的特别清楚吧。」</text>
 <text x="940.2" y="2107.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了：① 一笔——三维的系统算出伪图层，直接递给画画的系统去合成、落层，不经过两边的真相。② </text>
 <text x="940.2" y="2125.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销——左边两格。</text>
-<text x="940.2" y="2148.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 图层的操作做了一半（2026-12-17）：加、删、改、换先后、复制、清空、合并、按颜色拆、背景都</text>
-<text x="940.2" y="2166.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">叫画画的装配根，能不能做、做完什么样只有画画那一份规矩。没做：裁画布、调色落到图层上、照表搬 </text>
-<text x="940.2" y="2184.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">texel、合成和落层、存取，画的底座还自己拿画画的零件做；新图层「放在最上面」还直接写图层树。</text>
+<text x="940.2" y="2148.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 图层的操作做了一半（2026-12-17）：加、删、改、换先后、复制、清空、合并、按颜色拆、背景、</text>
+<text x="940.2" y="2166.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">裁画布、调色都叫画画的装配根，能不能做、做完什么样只有画画那一份规矩。没做：照表搬 texel、合</text>
+<text x="940.2" y="2184.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">成和落层、存取，画的底座还自己拿画画的零件做；新图层「放在最上面」还直接写图层树。</text>
 <rect x="24.0" y="2213.0" width="747.0" height="102.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
 <text x="36.0" y="2235.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画自己的用户态里也有系统的东西</text>
 <text x="36.0" y="2257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码】盖印、把图层组烤成一层：合成是画画的 app 壳做的。按颜色拆图层：丢掉空的、排先后、重名加序号在 app 壳</text>

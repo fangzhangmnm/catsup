@@ -18,6 +18,7 @@ export const ColorBalanceKernel: FilterKernel = {
   },
 
   bleedRadius() { return 0; },
+  perPixel: true,
 
   bake(srcData, dstData, params, mask) {
     const p = params as ColorBalanceParams;

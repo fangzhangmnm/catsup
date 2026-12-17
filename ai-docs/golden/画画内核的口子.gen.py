@@ -111,7 +111,7 @@ part("一、在用的", "", [
     ["存和开", "一份画；合成好的字节", "一个 ORA 文件；读回来一份画", "encodeDocToOra、paintingDataToEncodeDoc、decodeOraToPainting", "存包、开包"],
     ["显卡的接口", "一块显卡画面", "内核在上面画", "Gl2Port、ExternalTexture、BrowserGl2Port", "画的底座建在渲染引擎交的画面上"],
     ["背景", "一个颜色；看不看得见", "合成图垫着颜色，或者透明；一步撤销", "作品上的 background", "图层页的「背景」"],
-    ["调色", "一块字节、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）、参数、蒙版", "同样大的一块字节", "getFilterKernel", "图层的调色"],
+    ["调色", "哪个图层、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）、参数", "这个图层调好，一步撤销；变没变", "装配根的 filterBegin / filterSetParams / filterCommit；getFilterKernel（只问有哪些参数）", "图层的调色"],
     ["聚颜色", "一块字节、要几种颜色", "几种颜色、各占多少", "clusterColors", "按颜色拆图层"],
     ["按颜色拆成几层", "一块字节、几种颜色；拆出来的几块字节和名字", "原来那一层换成几层，一步撤销", "partitionByNearest；作品上的 layerTree.explodeLeaf", "按颜色拆图层"],
 ])

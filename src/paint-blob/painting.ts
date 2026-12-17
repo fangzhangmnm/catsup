@@ -7,7 +7,7 @@
 //   · 一张画只拿画画的一个装配根 WeebPaintBackend（绘制返工工单第 19 刀，2026-12-17，Claude Opus 5.5；user 12-17：「画的底座一张画只拿一个装配根 必须」）：_build 里照画的数据建一个、_teardown 里放掉。
 //       真相（PaintingWorkpiece，树模式）和 PaintingView 都从它那里读，这个文件不自己建。图层数的上限、画布一边的上限建的时候递给它。
 //       图层和背景的改法叫装配根的方法（第 18 刀，2026-12-17，Claude Opus 5.5；转手的口 = _ask）：能不能做、做完什么样都是画画的规矩，这里只查参数、转手。
-//       还直接写真相的（只许减；守卫 test/painting-token-guard.test.ts 里有名单）：画布换大小、调色、搬 texel、按颜色拆时的像素、「放在最上面」的新图层。
+//       画布换大小、调色同样叫它（第 20 刀，2026-12-17，Claude Opus 5.5）。还直接写真相的（只许减；守卫 test/painting-token-guard.test.ts 里有名单）：搬 texel、按颜色拆时的像素、「放在最上面」的新图层。
 //       另拿画画的几样零件（合成、落层、ORA、搬 texel……）：后面几刀改成叫装配根的方法（工单 34.3）。新的能力先看装配根上有没有，不在这里再接零件。
 //   · 步的去处 = 内核的 HostedSubsteps（绘制返工工单第 8 刀，2026-12-16，Claude Opus 5.5）；步的账是装配根建的那一份，HostedSubsteps 认它。元婴那份合同里和撤销有关的八个口
 //       （立记号、回到记号、落定、对调、多大、不要了、变了什么）由它答，这个文件只转手。一步里封过哪几步、记号立在哪、两个位置之间走过什么，这里都不记。
@@ -27,7 +27,7 @@
 //       改里面的 edit：
 //         { op: "resize", width, height } —— 画布换大小，左上角不动：长大 = 多出来的是空白；裁小 = 右边、下面裁掉的 texel 丢掉（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5：
 //             重排压紧之后画布裁到占着的范围；原来只许往大长）。和现在一样大 = 什么都不做。
-//             这张画现在不拿选区（三维里没有写画画选区的地方）；以后有了，裁小要像画画软件的 crop 一样把选区一起裁（selection.croppedTo）。
+//             落法 = 装配根的 crop（选区、透视辅助线它一起裁；三维的画里现在没有这两样）。
 //       大块的数不在 edit 里（绘制工单第 82 刀，2026-12-15，Claude Fable 5.2；user 12-15 定）：edit 是纯 JSON，只写小的、结构化的那一半；大块的数走那条命令并行的 buffers
 //         （名字 → 类型化数组），下面每种改法写明它要哪几个名字、各是哪一种。只收类型化数组，种类要对；多出来的名字、少了的名字、长度对不上 = 抛。
 //         buffers 只读、只在这一次调用里用：这个文件不写它们、不留着它们的引用（要留的抄一份）。没写要 buffers 的改法 = buffers 得是空的。
@@ -65,10 +65,10 @@
 //         两种合并都要画画内核的显卡接口（和屏幕上同一套混合的算式）；没有 = 抛。
 //         第一期不露：剪贴蒙版、锁透明、图层组（内核都有；老的 ORA 里带着的照原样合成、原样存）。
 //         { op: "filter", layer, filter, params } —— 调一个图层的颜色（绘制工单第 63 刀，2026-12-15 Claude Opus 5.5；算法 = 画画内核的 backend/filters，和画画软件的调色同一份）：
-//             filter = 内核滤镜的 id，只收 TEXEL_FILTERS 里的（一个 texel 的新值只看它自己的旧值，所以能一个图块一个图块地算，手上不拿整张画布）；
+//             filter = 内核滤镜的 id，只收内核自己声明了 perPixel 的（一个 texel 的新值只看它自己的旧值，所以能一个图块一个图块地算，手上不拿整张画布）；怎么算、怎么落 = 装配根的滤镜档口（绘制返工工单第 20 刀）；
 //             params = 那个滤镜自己的参数（内核的键名），没写的 = 内核的缺省；多出来的键、类型不对 = 抛。参数只有几个数、几个点，所以不要 buffers。
 //             曲线、色带这两种参数是一个对象（第 76 刀），里面的样子由绘制系统的命令查：内核碰到读不懂的会当成不变，这里不重查一遍。
-//             空白的 texel（alpha 0）一个字节不动；alpha 都不动。交回 { texels: 变了的 texel 有几个 }；一个都没变 = 什么也没记。
+//             空白的 texel（alpha 0）一个字节不动（画画的规矩，在档口里）。交回 { changed: 有没有变 }；一个都没变 = 什么也没记。空白的图层 = 抛。
 //             留下来的东西 = 变了的图块的旧样子（最多这一层有的图块，不比画布大）。
 //         { op: "layer_split", layer, parts: [{ color: "#rrggbb", name }, …] } —— 把一个图层按颜色拆成几个（绘制工单第 64 刀，2026-12-15 Claude Opus 5.5）：
 //             原来的那个图层没有了，原地换成几个新的图层（parts 的先后 = 从下往上），看不看得见、不透明度、混合模式照抄原来的。每个不是空白的 texel 整个（RGBA 一个字节不改）
@@ -237,9 +237,6 @@ function buffersOf<T extends { readonly [name: string]: BufferKind }>(what: stri
   return buffers as unknown as { readonly [K in keyof T]: InstanceType<T[K]> };
 }
 const NO_BUFFERS: Buffers = Object.freeze({});
-/** 改法 filter 收的内核滤镜：都是一个 texel 的新值只看它自己的旧值（一个图块一个图块地算，结果和整张一起算一样）。
- *  往这里加一种之前先看它的 bake 是不是这样：马赛克、网点的格子是照整块区域的左上角排的，不能按图块算，不许直接加。 */
-const TEXEL_FILTERS: ReadonlySet<string> = new Set(["hsb", "colorBalance", "curves", "gradientMap"]);
 const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= PAINTING_MAX_SIDE;
 
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob 照格式名找到这里）。建文档的地方放进 registrations。 */
@@ -658,7 +655,7 @@ export class Painting implements WorkpieceBlob {
   private _readable(): readonly ViewShape[] { return this._viewNow().layers as unknown as readonly ViewShape[]; }
 
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
-  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number } | { readonly layers: readonly PaintingSplitLayer[] } {
+  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly changed: boolean } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
     if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
@@ -856,30 +853,23 @@ export class Painting implements WorkpieceBlob {
     if (visible !== undefined && visible !== now.visible) this._ask(pass, "background_set", true, (root) => root.backgroundSetVisible(visible));
   }
 
-  /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */
-  private _filter(pass: WritePass, e: Dict): { readonly texels: number } {
+  /** 调一个图层的颜色（文件头 filter）：这里只查样子，怎么算、怎么落都是装配根的滤镜档口。样子不对、空白的图层 = 抛，一个字节都没写。 */
+  private _filter(pass: WritePass, e: Dict): { readonly changed: boolean } {
     if (Object.keys(e).some((k) => !["op", "layer", "filter", "params"].includes(k)) || typeof e.filter !== "string" || !isDict(e.params)) throw new Error("painting: filter is { op, layer, filter, params }");
-    if (!TEXEL_FILTERS.has(e.filter)) throw new Error(`painting: filter.filter ${JSON.stringify(e.filter)} is not one of ${[...TEXEL_FILTERS].join(", ")}`);
     const id = this._layerIn("filter", e), kernel = getFilterKernel(e.filter), defaults = kernel.defaults();
+    if (!kernel.perPixel) throw new Error(`painting: filter ${e.filter} is not one that changes each texel on its own`);
+    if (this.layerIsBlank(id)) throw new Error(`painting: filter: layer ${id} is blank`);
     for (const [k, v] of Object.entries(e.params)) {
       if (!Object.prototype.hasOwnProperty.call(defaults, k)) throw new Error(`painting: filter ${e.filter} has no parameter ${JSON.stringify(k)}`);
       if (typeof v !== typeof defaults[k] || v === null || (typeof v === "number" && !Number.isFinite(v))) throw new Error(`painting: filter ${e.filter}: ${k} is a ${typeof defaults[k]}`);
     }
-    const params = { ...defaults, ...e.params };
-    const leaf = this._leaf(id), changed: { readonly tx: number; readonly ty: number; readonly side: number; readonly out: Uint8ClampedArray }[] = [];
-    let texels = 0, mask: Uint8Array | null = null, out: Uint8ClampedArray | null = null;
-    leaf.pixels.forEachTile((tx, ty, px) => {
-      const n = px.length >> 2, side = Math.sqrt(n);
-      if (!mask) mask = new Uint8Array(n);
-      if (!out) out = new Uint8ClampedArray(px.length);
-      for (let i = 0; i < n; i++) mask[i] = px[4 * i + 3] ? 255 : 0;   // 空白的 texel 不碰：不然调对比会往空白里写颜色
-      kernel.bake(px, out, params, mask, side, side);
-      let m = 0;
-      for (let o = 0; o < px.length; o += 4) if (out[o] !== px[o] || out[o + 1] !== px[o + 1] || out[o + 2] !== px[o + 2] || out[o + 3] !== px[o + 3]) m++;
-      if (m) { changed.push({ tx, ty, side, out }); out = null; texels += m; }
-    });
-    if (changed.length) this._inToken(pass, "filter", true, () => { for (const t of changed) leaf.applyRegionDiff(t.tx * t.side, t.ty * t.side, t.side, t.side, t.out); });
-    return { texels };
+    const changed = this._ask(pass, "filter", false, (root) => {
+      const session = root.filterBegin(id, kernel.id);
+      root.filterSetParams(session, e.params as Dict);
+      return { ok: true as const, changed: root.filterCommit(session) };
+    }).changed;
+    if (changed) this._picDirty = "all";
+    return { changed };
   }
 
   /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
@@ -976,17 +966,12 @@ export class Painting implements WorkpieceBlob {
     this._picDirty = rows.some((r) => r.to === null) ? "all" : this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }) : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
-  /** 画布换大小（左上角不动）：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
+  /** 画布换大小（左上角不动）：叫装配根的裁剪。 */
   private _resize(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => k !== "op" && k !== "width" && k !== "height") || !isSide(e.width) || !isSide(e.height)) throw new Error(`painting: resize is { op, width, height } of whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
-    const k = this._kernel!, v = k.layerTree!.view(), w = e.width, h = e.height;
+    const v = this._kernel!.layerTree!.view(), w = e.width, h = e.height;
     if (w === v.width && h === v.height) return;
-    this.write(pass, "resize", () => {
-      k.layerTiles.resizeAllLeaves((_id, lp) => lp.cropped(0, 0, w, h));
-      if (w !== v.width) k.layerTree!.setTreeProp("width", w);
-      if (h !== v.height) k.layerTree!.setTreeProp("height", h);
-    });
-    this._picDirty = "all";
+    this._ask(pass, "resize", true, (root) => root.crop(0, 0, w, h));
   }
 
   /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */

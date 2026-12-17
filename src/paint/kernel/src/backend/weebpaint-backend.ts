@@ -33,6 +33,7 @@ import { GlRoom, poolCapacityForBudget } from "./gl/gl-room.ts";
 import { RasterService } from "./gl/raster-service.ts";
 import { RegionStroke } from "./gl/region-stroke.ts";
 import type { LayerPixels } from "./tiles/tile-layer.ts";
+import { TILE_SIZE } from "../common/tile-geometry.ts";
 import type { Gl2Port } from "../common/gl2-port.ts";
 import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
 import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, type DecodedPainting } from "./ora.ts";
@@ -91,6 +92,14 @@ export interface BackendInject {
   maxLayers?: number;
   /** 画布一边最多多少像素（crop 查它），由宿主定。不给 = 8192。 */
   maxSide?: number;
+}
+
+/** 整块算的滤镜（kernel 没写 perPixel）在档口里留的东西。 */
+interface FilterWhole {
+  bx: number; by: number; bw: number; bh: number;
+  src: Uint8ClampedArray;          // begin 冻结源（bake 永远从它算——重算不累积）
+  out: Uint8ClampedArray;          // 当前预览字节（commit 落层的最终结果）
+  mask: Uint8Array | null;         // begin 时物化的选区 gray8（<128 = passthrough）
 }
 
 export interface BackendOpenResult {
@@ -159,11 +168,9 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   // ---- filter 档口状态（参数重算事务；与 stroke 同一面单令牌墙——同时最多一个 open transaction）----
   private _filter: {
     id: FilterSessionId; kernel: FilterKernel; leaf: ViewLeaf; token: WriteToken;
-    bx: number; by: number; bw: number; bh: number;
-    src: Uint8ClampedArray;          // begin 冻结源（bake 永远从它算——重算不累积）
-    out: Uint8ClampedArray;          // 当前预览字节（commit 落层的最终结果）
-    mask: Uint8Array | null;         // begin 时物化的选区 gray8（<128 = passthrough）
     params: FilterParams;
+    touched: boolean;                // setParams 叫过没有（没叫过 = commit 什么都不做）
+    whole: FilterWhole | null;       // 整块算的滤镜才有；perPixel 的 = null（commit 时一个图块一个图块地算）
   } | null = null;
   private _filterSeq = 0;
   private _histRev = 0;   // History onChange 计数（strokeEnd/filterCommit 判「真落了一步」用；no-op 不 push 不动它）
@@ -567,7 +574,11 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   }
   // ── 多步事务档口 · filter 档（C8 接通：filters-adjust surrogate 的 headless 升格——
   //    begin 冻结源 + 开令牌；setParams 纯函数从冻结源重 bake（不累积）；commit 落层一步；
-  //    cancel 无痕（真层零写，预览全在 out buffer）。kernel 清单 = backend/filters/index.ts）──
+  //    cancel 无痕（真层零写，预览全在 out buffer）。kernel 清单 = backend/filters/index.ts）
+  // 两条路（2026-12-17，三维绘制返工工单第 20 刀）：
+  //    kernel.perPixel = setParams 只记参数，commit 时一个图块一个图块地算、变了的当场写回，手上只有一个图块大的缓冲；
+  //      alpha 是 0 的像素不碰（和选区的遮罩并在一起）：图层里空白的地方调完还是原样，不白占图块和撤销记录。
+  //    别的（马赛克、网点、彩色玻璃）= 整块算，行为和以前一样；它们会改空白处的 alpha，所以「不碰空白」不管它们。──
 
   private _requireFilter(id: FilterSessionId) {
     const fs = this._filter;
@@ -583,15 +594,17 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     const node = findViewNodeById(this._view.layers, leafId);
     if (!node || node.isGroup) throw new Error(`filterBegin: leaf missing or is a group (id=${leafId})`);
     const leaf = node as ViewLeaf;
-    const bx = leaf.bboxX, by = leaf.bboxY, bw = leaf.bboxW, bh = leaf.bboxH;
+    const bw = leaf.bboxW, bh = leaf.bboxH;
     if (bw <= 0 || bh <= 0) throw new Error(`filterBegin: layer has no pixels (id=${leafId}) — region filter is meaningless on an empty layer`);
     // begin 即开令牌（adjust surrogate 同语义：预览期真层零写，collector 空 → cancel 无痕）。
     const token = this._wp2.begin("adjust");
-    const src = leaf.pixels.getRegion(bx, by, bw, bh);
-    const sel = this._view.selection;
-    const mask = sel ? sel.materializeMaskRegion(bx, by, bw, bh) : null;
+    let whole: FilterWhole | null = null;
+    if (!kernel.perPixel) {
+      const bx = leaf.bboxX, by = leaf.bboxY, src = leaf.pixels.getRegion(bx, by, bw, bh);
+      whole = { bx, by, bw, bh, src, out: src.slice(), mask: this._view.selection?.materializeMaskRegion(bx, by, bw, bh) ?? null };
+    }
     const id = ++this._filterSeq;
-    this._filter = { id, kernel, leaf, token, bx, by, bw, bh, src, out: src.slice(), mask, params: kernel.defaults() };
+    this._filter = { id, kernel, leaf, token, params: kernel.defaults(), touched: false, whole };
     return id;
   }
 
@@ -600,7 +613,25 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     const fs = this._requireFilter(id);
     // 部分参数合并到 defaults 底座（MCP 只传 {brightness:50} 也是完整参数集）；重算永远从冻结源起。
     fs.params = { ...fs.params, ...params };
-    fs.kernel.bake(fs.src, fs.out, fs.params, fs.mask, fs.bw, fs.bh);
+    fs.touched = true;
+    const w = fs.whole;
+    if (w) fs.kernel.bake(w.src, w.out, fs.params, w.mask, w.bw, w.bh);
+  }
+
+  /** perPixel 的滤镜落层：只走这个图层真有的图块。令牌开着，读到的就是 begin 时的样子。 */
+  private _bakeTiles(kernel: FilterKernel, leaf: ViewLeaf, params: FilterParams): void {
+    const S = TILE_SIZE, sel = this._view.selection, mask = new Uint8Array(S * S), out = new Uint8ClampedArray(4 * S * S);
+    leaf.pixels.forEachTile((tx, ty, px) => {
+      const chosen = sel ? sel.materializeMaskRegion(tx * S, ty * S, S, S) : null;
+      let any = false;
+      for (let i = 0; i < mask.length; i++) {
+        mask[i] = px[4 * i + 3] === 0 ? 0 : chosen ? chosen[i] : 255;
+        if (mask[i] >= 128) any = true;
+      }
+      if (!any) return;
+      kernel.bake(px, out, params, mask, S, S);
+      leaf.applyRegionDiff(tx * S, ty * S, S, S, out);   // 和旧的一样 = 不换；换的是新的一块，旧的归撤销记录
+    });
   }
 
   filterCommit(id: FilterSessionId): boolean {
@@ -609,8 +640,12 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     this._filter = null;
     const before = this._histRev;
     // 逐 tile memcmp 只封真变 tile（adjust C6 顺手账同款）——identity bake → 零扣押 → 不占步。
-    fs.leaf.applyRegionDiff(fs.bx, fs.by, fs.bw, fs.bh, fs.out);
-    fs.token.commit();
+    try {
+      const w = fs.whole;
+      if (w) fs.leaf.applyRegionDiff(w.bx, w.by, w.bw, w.bh, w.out);
+      else if (fs.touched) this._bakeTiles(fs.kernel, fs.leaf, fs.params);
+      fs.token.commit();
+    } finally { if (fs.token.open) fs.token.cancel(); }   // 算到一半抛了 = 写过的图块放回去
     return this._histRev > before;
   }
 

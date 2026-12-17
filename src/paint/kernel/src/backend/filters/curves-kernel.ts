@@ -41,6 +41,7 @@ export const CurvesKernel: FilterKernel = {
   },
 
   bleedRadius() { return 0; },
+  perPixel: true,
 
   bake(srcData, dstData, params, mask) {
     const p = params as Partial<CurvesParams>;

@@ -110,10 +110,11 @@
 <text x="1354.0" y="726.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图层页的「背景」</text>
 <rect x="24" y="737" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">调色</text>
-<text x="222.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一块字节、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）</text>
-<text x="222.0" y="772.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">、参数、蒙版</text>
-<text x="622.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同样大的一块字节</text>
-<text x="982.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">getFilterKernel</text>
+<text x="222.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">哪个图层、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）</text>
+<text x="222.0" y="772.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">、参数</text>
+<text x="622.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这个图层调好，一步撤销；变没变</text>
+<text x="982.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">装配根的 filterBegin / filterSetParams / filterComm</text>
+<text x="982.0" y="772.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">it；getFilterKernel（只问有哪些参数）</text>
 <text x="1354.0" y="755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图层的调色</text>
 <rect x="24" y="783" width="1512" height="29" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="801.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">聚颜色</text>

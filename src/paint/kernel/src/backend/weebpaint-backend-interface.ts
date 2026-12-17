@@ -137,6 +137,7 @@ export interface WeebPaintBackendInterface {
   //   单令牌墙，租户即独立 doc，跨租户互斥结构上不存在（多 tab 各锁各的）。②session 超时：进程内壳
   //   无超时（收口权在 UI，挂任意长人类时间 = adjust 现语义）；远程面（MCP/Worker）断联 = cancel
   //   （interrupt=cancel 家规）——具体心跳/超时值随 C8 transport 一起定，此处只 pin 语义不 pin 数值。
+  // 调色这几种（kernel.perPixel）不碰 alpha 是 0 的像素；马赛克、网点、彩色玻璃照整块算。空的图层 = throw。
   filterBegin(leafId: number, filterId: string): FilterSessionId;
   filterSetParams(id: FilterSessionId, params: Record<string, unknown>): void;
   filterCommit(id: FilterSessionId): boolean;               // false = no-op

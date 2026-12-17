@@ -42,7 +42,7 @@ function scene() {
     const k = (d.reader.blob(IMAGE) as Painting).kernel!, v = k.layerTree!.view();
     return k.layerTiles.tilesetPixels(k.layerTree!.leafById(layer)!.pixelsRef)!.getRegion(0, 0, v.width, v.height);
   };
-  return { d, api, layer, pixels, run: (c: ApiCall) => api.runGesture([c])[0] as { texels: number } };
+  return { d, api, layer, pixels, run: (c: ApiCall) => api.runGesture([c])[0] as { changed: boolean } };
 }
 /** 每个有颜色的 texel 换成 f(旧颜色)；空白的、alpha 不动。 */
 const mapped = (px: Px, f: (r: number, g: number, b: number) => readonly number[]): Px => { const out = px.slice(); for (let o = 0; o < px.length; o += 4) if (px[o + 3]) out.set(f(px[o]!, px[o + 1]!, px[o + 2]!), o); return out; };
@@ -58,9 +58,9 @@ describe("绘制工单第 76 刀：曲线、渐变映射", () => {
     const all = bakeCurveLut8(makeCurve([{ t: 0, v: 0.1 }, { t: 0.4, v: 0.7 }, { t: 1, v: 0.9 }])), red = bakeCurveLut8(makeCurve([{ t: 0, v: 1, inMode: "linear", outMode: "linear" }, { t: 1, v: 0, inMode: "linear", outMode: "linear" }]));
     const want = mapped(before, (r, g, b) => [red[all[r]!]!, all[g]!, all[b]!]);
     const out = s.run({ name: "paint.curves", args: { asset: ROOT, layer: s.layer, rgb: [{ t: 0, v: 0.1 }, { t: 0.4, v: 0.7 }, { t: 1, v: 0.9 }], red: [{ t: 0, v: 1, in_mode: "linear", out_mode: "linear" }, { t: 1, v: 0, in_mode: "linear", out_mode: "linear" }] } });
-    assert(out.texels > 0, "变了"); same(s.pixels(), want, "照表");
+    eq(out.changed, true, "变了"); same(s.pixels(), want, "照表");
     s.d.undo(); same(s.pixels(), before, "撤一步回去");
-    eq(s.run({ name: "paint.curves", args: { asset: ROOT, layer: s.layer } }).texels, 0, "都省掉 = 不变");
+    eq(s.run({ name: "paint.curves", args: { asset: ROOT, layer: s.layer } }).changed, false, "都省掉 = 不变");
   });
   it("渐变映射：照亮度查色带；三种插值、两种色彩空间", () => {
     const s = scene(), before = s.pixels();

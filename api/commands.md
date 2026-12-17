@@ -18,7 +18,7 @@ API 总的号：2.2.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.8.0（系统层）
+- `paint` 3.9.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1222,7 +1222,7 @@ Makes every texel of one layer of the image of one entry of image_mapping blank.
 
 ### paint.color_balance
 
-Shifts the color of the dark, middle and light parts of one layer of the image of one entry of image_mapping, each on its own. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, or a number is out of range. Returns { texels: how many texels changed }.
+Shifts the color of the dark, middle and light parts of one layer of the image of one entry of image_mapping, each on its own. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, the layer is blank (layerBlank), or a number is out of range. Returns { changed: whether any texel changed }.
 
 - 模块：paint
 - 参数：
@@ -1235,7 +1235,7 @@ Shifts the color of the dark, middle and light parts of one layer of the image o
 
 ### paint.curves
 
-Maps the old channel values of one layer of the image of one entry of image_mapping to new ones through curves: first rgb on all three channels, then red, green and blue each on its own. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, or a curve is not right. Returns { texels: how many texels changed }.
+Maps the old channel values of one layer of the image of one entry of image_mapping to new ones through curves: first rgb on all three channels, then red, green and blue each on its own. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, the layer is blank (layerBlank), or a curve is not right. Returns { changed: whether any texel changed }.
 
 - 模块：paint
 - 参数：
@@ -1283,7 +1283,7 @@ Fills every texel of the given faces with one opaque color, in one layer of the 
 
 ### paint.gradient_map
 
-Replaces every color of one layer of the image of one entry of image_mapping by the color of a ramp at its brightness (Rec. 709 luma, 0 to 1). Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, or the ramp is not right. Returns { texels: how many texels changed }.
+Replaces every color of one layer of the image of one entry of image_mapping by the color of a ramp at its brightness (Rec. 709 luma, 0 to 1). Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, the layer is blank (layerBlank), or the ramp is not right. Returns { changed: whether any texel changed }.
 
 - 模块：paint
 - 参数：
@@ -1296,7 +1296,7 @@ Replaces every color of one layer of the image of one entry of image_mapping by 
 
 ### paint.hue_saturation
 
-Changes the hue, saturation, brightness and contrast of one layer of the image of one entry of image_mapping. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, or a number is out of range. Returns { texels: how many texels changed }.
+Changes the hue, saturation, brightness and contrast of one layer of the image of one entry of image_mapping. Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, the layer is blank (layerBlank), or a number is out of range. Returns { changed: whether any texel changed }.
 
 - 模块：paint
 - 参数：

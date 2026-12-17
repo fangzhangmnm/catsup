@@ -8,6 +8,7 @@
 //   ⑥ 单令牌墙（filter open 期间 filterBegin/strokeBegin/undo → throw；stroke open 期间 filterBegin → throw）
 //   ⑦ 选区 mask（左半选区 → 左半变右半逐位不变；mask 经 materializeMaskRegion 同一窄读口）
 //   ⑧ kernel 清单完整性（六 region filter 全注册；defaults JSON-able——MCP schema 前提）
+//   ⑩ perPixel 的滤镜：一个图块一个图块地算 = 整块算逐字节一样（跨几个图块、带选区）；alpha 是 0 的像素一个字节不动；参数没给过 = 不落
 //   ⑨ dispose 时 open filter → cancel 收口不 throw（interrupt=cancel 家规）
 import { describe, it, assert, eq } from "./runner.mjs";
 
@@ -136,6 +137,65 @@ describe("filter-gate · 选区 mask", () => {
     assert(!bytesEq(expected, src), "参考值确实动了（测试自证非空转）");
     be.view.selection.dispose();   // 直接赋在 view 上的选区绕过了组件所有权——测试是持有者，自己收
     be.view.selection = null;
+    be.dispose();
+  });
+});
+
+describe("filter-gate · 按图块算（kernel.perPixel）", () => {
+  const PARAMS = {
+    hsb: { hue: 40, saturation: -30, brightness: 25, contrast: -50 },
+    colorBalance: { shR: 60, mG: -40, hiB: 80 },
+    curves: { comp: [[0, 40], [128, 90], [255, 220]], a: [[0, 60], [255, 200]] },
+    gradientMap: { ramp: { stops: [{ t: 0.1, rgba: [80, 0, 120, 255] }, { t: 0.8, rgba: [255, 220, 90, 255] }], interp: "linear", space: "srgb" } },
+  };
+  // 600 × 300（3 × 2 个图块，右、下不满）；确定性的杂色；每隔几个像素一个 alpha 0、带着颜色的；右上那个图块整个空着
+  const BW = 600, BH = 300;
+  function noisy() {
+    const be = WeebPaintBackend.blank({ width: BW, height: BH }), px = new Uint8ClampedArray(BW * BH * 4);
+    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+      if (x >= 512 && y < 256) continue;
+      const i = 4 * (y * BW + x), n = (x * 73 + y * 151 + ((x * y) % 97) * 31) >>> 0;
+      px[i] = n % 256; px[i + 1] = (n * 7) % 256; px[i + 2] = (n * 13) % 256; px[i + 3] = n % 5 === 0 ? 0 : 1 + (n % 255);
+    }
+    be.history.withPoint("stroke", {}, () => { leafOf(be).pixels.putRegion(0, 0, BW, BH, px); });
+    return be;
+  }
+  const all = (be) => leafOf(be).pixels.getRegion(0, 0, BW, BH);
+  it("写了 perPixel 的正好是四种调色", () => {
+    eq(Object.values(FILTER_KERNELS).filter((k) => k.perPixel).map((k) => k.id).sort().join(), "colorBalance,curves,gradientMap,hsb");
+  });
+  it("四种 × 有没有选区：= 整块一起算；空白的像素一个字节不动；undo 回原", () => {
+    for (const [id, params] of Object.entries(PARAMS)) for (const withSel of [false, true]) {
+      const be = noisy(), before = all(be), K = FILTER_KERNELS[id];
+      if (withSel) be.view.selection = Selection.fromGray8Region(100, 50, 300, 230, new Uint8Array(300 * 230).map((_, i) => (i % 7) * 40));
+      const mask = withSel ? be.view.selection.materializeMaskRegion(0, 0, BW, BH) : new Uint8Array(BW * BH).fill(255);
+      let blank = 0;
+      for (let i = 0; i < mask.length; i++) if (before[4 * i + 3] === 0) { mask[i] = 0; if (before[4 * i]) blank++; }
+      assert(blank > 1000, "空白里带着颜色的像素够多");
+      const want = before.slice();
+      K.bake(before, want, { ...K.defaults(), ...params }, mask, BW, BH);
+      assert(!bytesEq(want, before), `${id} 参考值动了`);
+      const fid = be.filterBegin(1, id);
+      be.filterSetParams(fid, params);
+      assert(bytesEq(all(be), before), "commit 之前真层不写");
+      eq(be.filterCommit(fid), true);
+      assert(bytesEq(all(be), want), `${id} 选区 ${withSel}：和整块算一样`);
+      assert(!leafOf(be).pixels.getTile(2, 0), "没有图块的地方不长出图块");
+      if (withSel) { be.view.selection.dispose(); be.view.selection = null; }
+      assert(be.undo()); assert(bytesEq(all(be), before), "undo");
+      be.dispose();
+    }
+  });
+  it("没给过参数 = 不落（渐变映射的缺省不是「不变」）；算到一半抛 = 写过的放回去、令牌收口", () => {
+    const be = noisy(), before = all(be);
+    eq(be.filterCommit(be.filterBegin(1, "gradientMap")), false);
+    const fid = be.filterBegin(1, "hsb");
+    be.filterSetParams(fid, { brightness: 50 });
+    let n = 0;
+    be._filter.kernel = { ...HsbKernel, bake(...a) { if (++n === 3) throw new Error("boom"); HsbKernel.bake(...a); } };
+    throws(() => be.filterCommit(fid), /boom/, "抛出来");
+    assert(bytesEq(all(be), before), "写过的两块放回去");
+    eq(be.wp2.tokenOpen, false);
     be.dispose();
   });
 });
