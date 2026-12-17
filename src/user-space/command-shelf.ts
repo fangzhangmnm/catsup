@@ -59,7 +59,7 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   T("paint.fill", "油漆桶", "src/user-space/tools/paint/bucket.ts", "（绘制模式）"),   // 绘制工单第 65 刀
   { command: "paint.repack", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」", file: "src/user-space/interaction/object-sections/paint.ts" },   // 绘制工单第 29 刀
   { command: "paint.resample", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「改分辨率…」", file: "src/user-space/interaction/object-sections/resample.ts" },   // 绘制工单第 89 刀
-  { command: "paint.set_texel_density_scale", surface: "右键菜单", path: "自由建模里选着面右键（这一层有自己的画布）› 编辑 › 密度 ›（×2、÷2、还原；任意倍数、取样在马后炮里改）", file: "src/user-space/tools/paint/density-items.ts" },   // 绘制工单第 66 刀
+  { command: "paint.set_texel_density_scale", surface: "右键菜单", path: "自由建模里选着面右键（这一层有自己的画布）› 编辑 › 贴图密度 ›（×2、÷2、还原；任意倍数、取样在马后炮里改）", file: "src/user-space/tools/paint/density-items.ts" },   // 绘制工单第 66 刀
   { command: "paint.scale_atlas", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 手动的 UV map 那一节的「改分辨率…」", file: "src/user-space/interaction/object-sections/resample.ts" },
   { command: "modifier.remove", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.set_origin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },

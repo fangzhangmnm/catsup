@@ -107,7 +107,7 @@ export interface Actions {
 }
 
 /** 一项即时命令里这个文件读的几样（SelectionWindowItem、ToolPageItem 都是）。 */
-export interface ImmediateItem { readonly id: string; readonly label: string; calls?(): readonly ApiCall[]; lastStepEdit?(): LastStepEdit | null; dialog?(): LastStepEdit | null; afterDone?(): void }
+export interface ImmediateItem { readonly id: string; readonly label: string; readonly stepLabel?: string; calls?(): readonly ApiCall[]; lastStepEdit?(): LastStepEdit | null; dialog?(): LastStepEdit | null; afterDone?(): void }
 export function openActions(d: ActionDeps): Actions {
   const { doc, scene, base, wb, snap } = d;
   // 进门处查一次场景（「现在在哪一层」第二刀，2026-12-14）：run 开头场景读不出来 = 除了撤销、重做什么都不做，提示行说底座那一句（NO_SCENE）。
@@ -256,8 +256,8 @@ export function openActions(d: ActionDeps): Actions {
   function item(it: ImmediateItem): void {
     if (fillFirst(it)) return;
     let calls: readonly ApiCall[];
-    try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`item ${it.id} refused:`, err); return; }
-    if (step(calls, it.label, it.afterDone ? { afterAsked: () => it.afterDone!() } : {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
+    try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.stepLabel ?? it.label}：做不成`); console.warn(`item ${it.id} refused:`, err); return; }
+    if (step(calls, it.stepLabel ?? it.label, it.afterDone ? { afterAsked: () => it.afterDone!() } : {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
   }
 
   // ---------- 归引擎的键：M 合并（弹小菜单）、J 连线（直接做）；项由引擎交（底座 keyItems → 自由建模 freeformKeyItems），和右键菜单里的是同一份 ----------

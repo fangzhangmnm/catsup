@@ -113,8 +113,8 @@ function createCanvasDialog(ctx: ToolCtx, layer: Guid, target: string): LastStep
   const def = view.length ? `view${VIEW_STEPS[1]}` : `d${DENSITY_PRESETS[1]}`;
   const fields: LastStepEdit["fields"] = [
     { key: "method", def: { kind: "enum", label: "铺的方法", values: [{ id: "per_face", label: "每张面一块（自动）", hint: "笔碰到没有位置的面当场铺" }, { id: "manual", label: "手动", hint: "不自动铺：要人自己展 UV" }], def: "per_face", scope: "session", pinned: "bar" } as OptionDef },
-    { key: "preset", def: { kind: "enum", label: "密度（texel 每米）", values: choices, def, scope: "session", pinned: "bar" } as OptionDef },
-    { key: "custom", def: { kind: "number", label: "自己输的密度", def: view[1]?.density ?? 64, min: 1, max: 8192, step: 1, unit: "texel/米", scope: "session" } as OptionDef },
+    { key: "preset", def: { kind: "enum", label: "贴图密度（texel 每米）", values: choices, def, scope: "session", pinned: "bar" } as OptionDef },
+    { key: "custom", def: { kind: "number", label: "自己输的贴图密度", def: view[1]?.density ?? 64, min: 1, max: 8192, step: 1, unit: "texel/米", scope: "session" } as OptionDef },
   ];
   return {
     title: `创建画布（「${target}」）`,

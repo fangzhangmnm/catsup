@@ -139,7 +139,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   /** 「创建画布…」那一颗（画笔的前提给了 consent 才有）。 */
   const createCommand = (): InteractionActionItem[] => {
     const c = d.canvas()?.consent;
-    return c ? [{ id: CREATE, label: c.label, ...(c.icon ? { icon: c.icon } : {}), hint: "给这一层建一张画布（铺的方法、密度），和画笔起手时那一颗一样" }] : [];
+    return c ? [{ id: CREATE, label: c.label, ...(c.icon ? { icon: c.icon } : {}), hint: "给这一层建一张画布（铺的方法、贴图密度），和画笔起手时那一颗一样" }] : [];
   };
 
   /** 现在这一层的定义的每一项 image_mapping（没有定义 = 空）。 */

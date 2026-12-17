@@ -18,11 +18,11 @@ try {
   await mode("自由建模"); await page.locator(".tb-btn", { hasText: "选择" }).first().click(); await page.waitForTimeout(200);
   await page.mouse.click(cx - 40, cy + 30); await page.waitForTimeout(300);
   const right = async () => { await page.mouse.click(cx - 40, cy + 30, { button: "right" }); await page.waitForTimeout(400); };
-  const pick = async (t) => { await page.getByText(/^密度 /).first().click(); await page.waitForTimeout(250); if (t === "times2") await shot("2-sub.png"); await page.getByText(t === "times2" ? "密度 ×2" : t, { exact: true }).last().click(); await page.waitForTimeout(700); };
+  const pick = async (t) => { await page.locator("button", { hasText: /贴图密度/ }).last().click(); await page.waitForTimeout(250); if (t === "times2") await shot("2-sub.png"); await page.locator("button", { hasText: t === "times2" ? "×2" : t }).last().click(); await page.waitForTimeout(700); };
   await right(); await shot("1-menu.png");
   await pick("times2"); console.log((await st()).line); await shot("3-after2.png");
-  await right(); check((await page.getByText("密度 ×2").count()) > 0, "第二次右键写着 ×2"); await pick("密度 ÷2"); console.log((await st()).line); await shot("4-half.png");
-  for (let i = 0; i < 9 && !(await page.locator(".dialog-actions").isVisible().catch(() => false)); i++) { await right(); await pick("密度 ×2"); }
+  await right(); check((await page.locator("button", { hasText: /贴图密度[\s\S]*×2|×2[\s\S]*贴图密度/ }).count()) > 0, "第二次右键写着 ×2"); await pick("÷2"); console.log((await st()).line); await shot("4-half.png");
+  for (let i = 0; i < 9 && !(await page.locator(".dialog-actions").isVisible().catch(() => false)); i++) { await right(); await pick("×2"); }
   console.log((await st()).line); check(await page.locator(".dialog-actions").isVisible(), "画布太大 = 弹 yes / no"); await shot("5-ask.png");
-  const t0 = Date.now(); await page.click('.dialog-actions [data-item="confirm"]'); await page.waitForTimeout(600); console.log(`继续用了 ${Date.now() - t0} 毫秒`, (await st()).line); await shot("6-went.png");
+  const t0 = performance.now(); await page.click('.dialog-actions [data-item="confirm"]', { timeout: 60000 }); await page.waitForTimeout(600); console.log(`继续用了 ${Math.round(performance.now() - t0)} 毫秒`, (await st()).line); await shot("6-went.png");
 } catch (e) { await shot("error.png"); throw e; } finally { await close(); }

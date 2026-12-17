@@ -91,6 +91,7 @@ export interface Actions {
 export interface ImmediateItem {
     readonly id: string;
     readonly label: string;
+    readonly stepLabel?: string;
     calls?(): readonly ApiCall[];
     lastStepEdit?(): LastStepEdit | null;
     dialog?(): LastStepEdit | null;

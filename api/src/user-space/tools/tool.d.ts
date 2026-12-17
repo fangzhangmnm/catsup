@@ -180,7 +180,8 @@ export interface ToolCtx {
  *  排在哪一栏、哪一档、什么选区下推荐，不写在项上，照 id 查中心表（src/user-space/tools/context-menu.ts CONTEXT_TABLE；2026-12-02 胶囊退役）。 */
 export interface SelectionWindowItem {
     readonly id: string;
-    readonly label: string;
+    readonly label: string; /** 做的时候提示行、历史、小窗标题里的叫法；格子上的字太短、离开菜单看不懂时写（×2 → 贴图密度 ×2）。不写 = label。 */
+    readonly stepLabel?: string;
     readonly icon?: string;
     readonly hint?: string;
     readonly disabled?: boolean;

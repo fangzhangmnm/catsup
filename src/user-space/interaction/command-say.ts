@@ -61,7 +61,7 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (big) return `${label}：画布会变成 ${String(big.width)} × ${String(big.height)}，太大了`;
   const hold = comments.find((c) => c.code === "canvasCannotHold") as (Said & { readonly width?: unknown; readonly height?: unknown; readonly most?: unknown }) | undefined;
   if (hold) return `${label}：没做，画布会变成 ${String(hold.width)} × ${String(hold.height)}，一边最多 ${String(hold.most)}，存不了`;
-  if (said.includes("densityScaleNotFound") || said.includes("densityScaleNotRight")) return `${label}：没做，密度倍数那一列不在，或者有面的倍数不是正数`;
+  if (said.includes("densityScaleNotFound") || said.includes("densityScaleNotRight")) return `${label}：没做，贴图密度的倍数那一列不在，或者有面的倍数不是正数`;
   if (said.includes("densityScaleManual")) return `${label}：没做，这个 UV map 是手动的，不自动铺`;
   const coarser = comments.find((c) => c.code === "paintCoarser") as (Said & { readonly count?: unknown }) | undefined;
   if (coarser) return `${o.done ?? label}：${String(coarser.count)} 张面的画变粗了，丢了的细节撤销可以回来`;
