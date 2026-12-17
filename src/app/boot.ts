@@ -67,7 +67,7 @@ import { colorNaming } from "./ui/color-wheel.ts";
 import { OrbitCamera } from "../view/camera.ts";
 import { Devices, OnScreenKeys, PointerIntegers, attachInput, hasTouchScreen, inputGate } from "../user-space/input-abstraction/index.ts";
 import { pressPulse, longPressRing } from "./ui/press-pulse.ts";
-import { openMenusPort } from "./ui/open-menus.ts";
+import { onPopupPage } from "./ui/menu-layer.ts";
 import { REFERENCE_WINDOW, resolveWindowKey } from "../controller/keymap.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench, type Json, type Workbench } from "../user-space/workbench/index.ts";
@@ -337,14 +337,14 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, screen: screenPlacement, document: documentPort, windows: pageWindows, pageMenu, menus: openMenusPort, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.feelPerRenderPixel()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, screen: screenPlacement, document: documentPort, windows: pageWindows, pageMenu, menus: { layers: inputGate.menus, popupContains: onPopupPage }, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.feelPerRenderPixel()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
     snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记；浮窗由窗口系统登记（ui/float-host.ts）。实例住输入模块（input-abstraction/input-gate.ts）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
-  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys, closeMenusOutside: (where) => { openMenusPort.closeOutside(where); } });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
   // ☰ 下面屏幕上的 Shift 钮、「…」钮只在有触屏的设备上给（2026-12-11 晚，user：「这个和shift都是只有触屏的时候才会有的」）。

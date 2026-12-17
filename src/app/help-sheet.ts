@@ -26,6 +26,6 @@ export function initHelpSheet(): () => void {
   const close = (): void => { sheet.hidden = true; };
   closeBtn.addEventListener("click", close);
   sheet.addEventListener("click", (e) => { if (e.target === sheet) close(); });
-  inputGate.face({ kind: "face", label: "使用手册", rank: 502, root: "#helpSheet", up: () => !sheet.hidden, esc: () => { close(); return true; } });
+  inputGate.face({ label: "使用手册", rank: 502, root: "#helpSheet", up: () => !sheet.hidden, esc: () => { close(); return true; } });
   return () => { render(); sheet.hidden = false; };
 }

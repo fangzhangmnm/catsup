@@ -54,7 +54,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
-import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample, SampledView } from "../input-abstraction/index.ts";
+import { createMenuLayers, type ConfirmCancelInput, type EntryDevice, type InputReceiver, type InputSample, type MenuLayers, type MenuTicket, type SampledView } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { openLayerPath } from "./layer-path.ts";
 import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, PAINT_LAYER, PAINT_TARGET, TOOL, type EditAidTier, type FloatWindowState } from "../workbench/keys.ts";
@@ -161,17 +161,10 @@ export interface PageMenuPort {
   act(id: string): void;
 }
 /**
- * 开着的菜单的口（输入模块施工单第 17 刀，2026-12-11）：网页上弹出来的菜单（壳的弹出菜单、下拉层、多级菜单，适配器画的右键弹出那一页）开着时登记在壳那一侧的名册上
- * （src/app/ui/open-menus.ts）。按在外面关菜单只在这里定（下面 input.pressAnywhere）；落点 where 对这里不透明，只有名册看得懂。
+ * 开着的菜单（输入模块施工单第 29 刀，2026-12-17）：开着哪几层、什么时候收的规矩在输入闸那一份（input-abstraction/menu-layers.ts），这里弹出的那一页也是其中一层。
+ * popupContains = 一下按下落在画出来的那一页上吗（页由界面那一侧画；落点对这里不透明）。
  */
-export interface OpenMenusPort {
-  /** 有菜单开着。 */
-  open(): boolean;
-  /** 这一下落在哪个开着的菜单的地盘里（菜单本身、打开它的钮、从它开出来的下一层）。 */
-  inside(where: unknown): boolean;
-  /** 把这一下落在外面的开着的菜单都关掉；关了几个以上 = true。 */
-  closeOutside(where: unknown): boolean;
-}
+export interface OpenMenusPort { readonly layers: MenuLayers; popupContains(where: unknown): boolean }
 export interface InteractionKernelDeps {
   readonly doc: InteractionDoc & LastStepEditDoc & DialogDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
   readonly scene: Guid;
@@ -199,7 +192,7 @@ export interface InteractionKernelDeps {
   readonly windows?: PageWindowsPort;
   /** 页面这一级的动作（☰ 里文档那几项后面）。不给 = 没有。 */
   readonly pageMenu?: PageMenuPort;
-  /** 开着的菜单（点外面关）。不给 = 只有这里自己弹出的那一份（按下一律算在它外面）。 */
+  /** 开着的菜单（点外面关）。不给 = 自己一份，只有这里弹出的那一页（按下一律算在它外面）。 */
   readonly menus?: OpenMenusPort;
   /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
   readonly colorNaming?: ColorNaming;
@@ -283,7 +276,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
     const no = dialog.open(edit, afterDone);
     if (no !== null) { refuse(no); return; }
-    lastStep.dismiss(); popup = null;
+    lastStep.dismiss(); menus.closeAll();
     say(`${edit.title}：改参数，画面跟着变`);
   };
   /** 弹窗开着：别的交互操作项、别的字段、清单都不收，说一句。 */
@@ -312,7 +305,14 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   let screenSeen = deps.screen.rev();
   // ---------- 弹出的东西 ----------
-  const setPopup = (p: typeof popup): void => { popup = p; stale = true; };
+  const menus = deps.menus?.layers ?? createMenuLayers();
+  let popupLayer: MenuTicket | null = null;
+  /** 换一页、收掉：弹出的那一页和别的菜单一样是一层，登记在 menus 里；别处把它收了（Esc、按在外面、快捷键、开了别的菜单）= 这一份作废。 */
+  const setPopup = (p: typeof popup): void => {
+    popupLayer?.close(); popupLayer = null;
+    popup = p; stale = true;
+    if (p) popupLayer = menus.open({ label: "弹出的那一页", contains: (where) => deps.menus?.popupContains(where) ?? false, onClose: () => { popup = null; stale = true; } });
+  };
   /** 键叫出来的小菜单：弹在光标最后的位置，没有 = 画布中间。 */
   const menu = (rows: readonly MenuRow[]): void => {
     const n = ++popupN, at = cursorAt(), run = new Map<string, { go(): void; closes: boolean }>();
@@ -771,7 +771,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   // 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：照 golden《输入模块的定义》第七节的先后认——
   //   ⓪ 弹窗开着（绘制工单第 20 刀）：确定 = 落定、取消 = 像没做过，排在最前。
-  //   ①（旁边的小窗那一条第 28 刀拿掉了：指着浮窗时这两个音位到不了这里。）② 菜单开着：取消 = 关菜单。
+  //   ①（旁边的小窗那一条第 28 刀拿掉了：指着浮窗时这两个音位到不了这里。）② 菜单开着：取消 = 收最上面一层；确定 = 什么都不发生（不选高亮项，user 定）。
   //   ②½ 取消：没有手势、工具护栏亮着 = 收起工具护栏（绘制工单第 21 刀）。
   //   ③ 取消：没有手势、马后炮亮着 = 收起马后炮（第 21 刀）。
   //   ③ 手势开着：工具的 gesture.key 只认键（插入拖着时 I / B / O），不认这两个音位，直接往下。④ 马后炮亮着：确定 = 收起。
@@ -782,14 +782,16 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (dialog.now()) { const r = dialog.confirm(); if (r.said) (r.closed ? say : refuse)(r.said); stale = true; return; }   // ⓪ 弹窗开着：确定 = 落定（照这组值做不成 = 不收、说一句）
     // ④ 没有手势、马后炮亮着时 = 收起（同马后炮右边的勾：那一步已经做了，收起这一格）。user 2026-12-07：「回车是commit，以后就这个心智模型」；UX 表第 101 件。
     //    给上一步打数 = 反引号，打开第一格的输入框 = F9（键表）。
-    if (!base.state.gesture && !popup && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
-    if (!popup || popup.fromBase !== null) { const r = resolvePhoneme(keyContext(), "confirm"); if (r && r !== "swallow" && runAction(r.action, r.label)) return; }   // ⑤ 键叫出来的小菜单开着时不查键表
+    if (menus.up()) return;   // ②
+    if (!base.state.gesture && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
+    const r = resolvePhoneme(keyContext(), "confirm");   // ⑤
+    if (r && r !== "swallow" && runAction(r.action, r.label)) return;
     base.confirm();   // ⑥
   };
   const cancel = (e: ConfirmCancelInput): void => {
     if (fieldDrag.open) { fieldDrag.cancel(); say("取消了"); stale = true; return; }
     if (dialog.now()) { say(dialog.cancel()); stale = true; return; }   // ⓪ 弹窗开着：取消 = 像没做过
-    if (popup) { setPopup(null); return; }   // ② 弹出的东西开着：取消只关它
+    if (menus.escape()) { stale = true; return; }   // ②
     if (!base.state.gesture && base.state.guard) { base.dismissGuard(); stale = true; return; }   // ②½ 工具护栏亮着（绘制工单第 21 刀）：取消只收它
     // ③ 没有手势、马后炮亮着 = 收起马后炮，右下只剩工具的仪表盘（输入模块施工单第 21 刀；user 12-11「esc先后一层一层关，先右键」「马后炮esc收之后变成马前炮（仪表盘）」）。
     //    手势里不走这一条：取消照旧取消这一下。
@@ -807,20 +809,24 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (fieldDrag.open) return;   // 一格字段正拖着：别的键不接（色轮按着 Shift 细调也走到这里，不能打断）
       if (dialog.now()) return;   // 弹窗开着：别的键不接（回车、Esc 是「确定」「取消」音位，不到这里）
       // ① 回车、Esc 不到这里：它们是「确定」「取消」音位（下面 confirm / cancel）
+      // ①½ 菜单开着（右键页、键叫出来的小菜单、下拉、☰ 都一样）：键认得出动作 = 菜单全收掉、照做，快捷键就是菜单上的一颗钮（user 12-11、12-16）；认不出 = 什么都不发生。
+      //    按住不放的连发不算，不然叫出小菜单的那个键按住会把它一开一关。
+      if (menus.up()) {
+        if (e.repeat) return;
+        if (base.state.gesture && base.gestureKey(ki)) { menus.closeAll(); return; }
+        const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods, ...(e.name ? { name: e.name } : {}) });
+        if (r && r !== "swallow") { menus.closeAll(); runAction(r.action, r.label); }
+        return;
+      }
       // ② 手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
       if (base.state.gesture && !e.repeat && base.gestureKey(ki)) return;
       // ②½ PageUp / PageDown = 手上那把工具标着 wheel 的那一格（同滚轮一格；环切的几刀，照 Blender）
-      if ((e.key === "PageUp" || e.key === "PageDown") && !e.mods.ctrl && !e.mods.alt && !popup && stepWheelOption(e.key === "PageUp" ? 1 : -1)) return;
+      if ((e.key === "PageUp" || e.key === "PageDown") && !e.mods.ctrl && !e.mods.alt && stepWheelOption(e.key === "PageUp" ? 1 : -1)) return;
       // ②⅝ 正在给上一步打数时再按一次反引号 = 退出、不改（手势里键表不接键，所以在这里认；UX 表第 103 件）
       if (base.state.gesture?.again && !e.repeat && chordOf({ key: e.key, code: e.code, ...e.mods }) === "`") { base.retypeLast(); return; }
-      // ③ 键表认出的动作，和界面的 act 进同一个门。键叫出来的小菜单开着时不接（只认上面的 Esc）
-      //    右键弹出的那一页开着时认出了动作 = 先关页、再照做：快捷键就是页上的一颗钮（输入模块施工单第 21 刀；user 12-11「右键菜单开的时候快捷键，相当于这个快捷键是菜单上一个实体按钮，然后用户按了它。所以应该就是右键菜单关掉」）。
-      //    认不出动作的键（数字、修饰键）照旧往下走，没定。
+      // ③ 键表认出的动作，和界面的 act 进同一个门
       const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods, ...(e.name ? { name: e.name } : {}) });
-      if (r && r !== "swallow" && !(popup && popup.fromBase === null)) {
-        if (popup && popup.fromBase !== null) setPopup(null);
-        if (runAction(r.action, r.label)) return;
-      }
+      if (r && r !== "swallow" && runAction(r.action, r.label)) return;
       // ④ 都不接的交给底座：锁轴、打数
       base.key(ki);
     },
@@ -829,8 +835,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (!open) throw new Error("InteractionKernel: closed");
       pull();
       if (repeat && (key === "save" || key === "open")) return;
-      if (popup) setPopup(null);
-      deps.menus?.closeOutside(null);
+      menus.closeAll();
       const b = documentBinding(key);
       runAction(b.action, b.label);
     },
@@ -839,21 +844,14 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     pointer(e) { if (!open) return; last = e; if (dialog.now() || fieldDrag.open) return;   // 弹窗开着、一格字段正拖着：指针不交给底座
       base.pointer({ ...raw(e), kind: e.kind, clicks: e.clicks, motion: e.motion }); },
     cursor(at) { last = at; },
-    // 每一下指针按下（输入模块施工单第 17 刀，2026-12-11；user 12-11「点外面关菜单只留一处，归交互内核……菜单开着时，这一下只关菜单、被吃掉」）：
-    //   没有菜单开着 = 不管。落在开着的菜单的地盘里 = 不管（菜单自己处理）。不然 = 把这一下外面的菜单都关掉（这里弹出的那一份也算），
-    //   落在视口上 = 吃掉（不清选区、不起手势；以前出过「点外面关菜单的同时起了一笔」）；落在界面元素上（工具栏的钮……）= 网页照常，一下就换到那颗钮。
+    // 每一下指针按下（输入模块施工单第 17、29 刀）：落在外面的菜单收掉。收了 = 落在视口上的这一下吃掉（不清选区、不起手势；以前出过「点外面关菜单的同时起了一笔」）；
+    //   落在界面元素上（工具栏的钮……）= 网页照常，一下就换到那颗钮。
     pressAnywhere(e) {
       if (!open) return false;
       if (fieldDrag.open) stale = true;
       fieldDrag.settle();   // 另一个指针按下：拖着的那一格落定，那只手后面来的不算
-      const menus = deps.menus, held = dialog.now() !== null && e.onViewport;   // 弹窗开着：按在视口上的那一下吃掉
-      if (!popup && !(menus?.open() ?? false)) return held;
-      const inside = menus?.inside(e.where) ?? false;
-      const closed = menus?.closeOutside(e.where) ?? false;
-      const own = popup !== null && !inside;
-      if (own) setPopup(null);
-      if (!own && !closed) return held;
-      return e.onViewport;
+      const closed = menus.press(e.where);
+      return (closed || dialog.now() !== null) && e.onViewport;   // 弹窗开着：按在视口上的那一下也吃掉
     },
     rightClick(at) {   // 「右键」音位只这一个口（输入模块施工单第 16 刀）：手势开着 = 问工具（原地留下、取消）；没有 = 弹菜单
       if (!open) return;
@@ -888,7 +886,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   return {
     ui,
     input,
-    close() { if (!open) return; fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
+    close() { if (!open) return; setPopup(null); fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
       open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }

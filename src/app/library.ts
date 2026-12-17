@@ -193,7 +193,7 @@ export function mountLibrary(): LibraryHost {
   const btnCloud = $<HTMLButtonElement>("galleryCloudBtn"), btnRefresh = $<HTMLButtonElement>("galleryRefreshBtn"), btnTrash = $<HTMLButtonElement>("galleryTrashBtn"), trashBar = $("galleryTrashBar");
   let gallery: Gallery | null = null;
   const isOpen = (): boolean => !fullEl.hidden;
-  inputGate.face({ kind: "face", label: "图库", rank: 30, up: isOpen, esc: () => { closePage(); return true; } });   // 不写 root：图库的菜单带和通知在它自己的 DOM 外面，门口不吞
+  inputGate.face({ label: "图库", rank: 30, up: isOpen, esc: () => { closePage(); return true; } });   // 不写 root：图库的菜单带和通知在它自己的 DOM 外面，门口不吞
 
   function ensureGallery(): Gallery {
     if (gallery) return gallery;

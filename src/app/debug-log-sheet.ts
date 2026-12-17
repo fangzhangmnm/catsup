@@ -53,7 +53,7 @@ export function initDebugLogSheet(): void {
   function open(): void { render(); sheet.hidden = false; }
   function close(): void { sheet.hidden = true; }
   _open = open; _close = close;
-  inputGate.face({ kind: "face", label: "调试日志", rank: 503, root: "#debugLog", up: () => !sheet.hidden, esc: () => { close(); return true; } });
+  inputGate.face({ label: "调试日志", rank: 503, root: "#debugLog", up: () => !sheet.hidden, esc: () => { close(); return true; } });
 
   function copyViaTextarea(text: string): boolean {
     const ta = document.createElement("textarea");

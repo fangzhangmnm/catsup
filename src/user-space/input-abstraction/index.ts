@@ -39,6 +39,7 @@ import { attachBrowserFocus } from "../input-devices/browser-focus.ts";
 import { documentKeyOf, sharedKeyOf, type DocumentKey, type SharedKey } from "../../controller/key-names.ts";
 import { heldBack, type CaptureKind } from "./capture-slips.ts";
 import type { InputGate } from "./input-gate.ts";
+import { keptByMenu } from "./menu-layers.ts";
 import type { Devices } from "../input-devices/devices.ts";
 import type { PointerIntegers } from "../input-devices/pointer-integers.ts";
 import { attachContextMenu } from "../input-devices/context-menu.ts";
@@ -59,7 +60,8 @@ export { OnScreenKeys, type OnScreenModifier, type OnScreenTap, type HeldModifie
 // 中心化抽象层
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
-export { inputGate, createInputGate, type BlockEntry, type BlockKeys, type FaceEntry, type FaceKind, type InputGate, type Source, type WindowEntry, type WindowKeyAnswer } from "./input-gate.ts";
+export { inputGate, createInputGate, type BlockEntry, type BlockKeys, type FaceEntry, type InputGate, type Source, type WindowEntry, type WindowKeyAnswer } from "./input-gate.ts";
+export { createMenuLayers, keptByMenu, type MenuEntry, type MenuLayers, type MenuTicket } from "./menu-layers.ts";
 export { CAPTURE_SLIPS, heldBack, type CaptureKind } from "./capture-slips.ts";
 export type { DocumentKey, SharedKey } from "../../controller/key-names.ts";
 export { PHONEME_OF_KEY, confirmCancelOf, type ConfirmCancel, type ConfirmCancelInput } from "./confirm-cancel.ts";
@@ -222,8 +224,6 @@ export interface InputAttachment { dispose(): void }
  * gate = 输入闸：超然的面开着时，键盘、指针、滚轮、右键、光标的位置一样都不进 receiver；键盘归哪扇浮窗也由它答。
  */
 export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { /** 页面 ↔ 屏：窗口多大到输入设备这一层为止，往里全是屏上的手感像素。 */ readonly screen: ScreenPlacement; readonly gate?: InputGate; readonly devices?: Devices; /** 遥测：指针的坐标是不是整数（整页一份，由总接线拿着）。 */ readonly integers?: PointerIntegers; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
-  /** 超然的面开着时按了一下：开在面上面的菜单，按在它外面要关（平时这件事归交互内核，那时它不通电）。 */
-  readonly closeMenusOutside?: (where: unknown) => void;
   /** 「在数长按」（笔重按之后停着；施工单第 24 刀）：画特效的那一方收，坐标 = client。 */
   readonly onLongPress?: (e: LongPressCount) => void }): InputAttachment {
   const watch = opts.watch, onScreen = opts.onScreen;
@@ -239,26 +239,27 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   /**
    * 一下按下归谁（golden《输入模块的定义》第八节的 ②③④；⓪ 超然的面、输入法，① 容器的键在键盘路由里已经分走）。实体键盘的、屏幕上的修饰键的都走这里。
    *   ② 文档的键：归文档，除非这一刻的输入捕获递了条子。
-   *   ③ 输入捕获：打字的框、菜单自己收（答 passed）；交互内核自己的几种交给它。
+   *   ③ 输入捕获：打字的框自己收（答 passed）；菜单只留挑一项用的那几个键（keptByMenu），别的当快捷键往下分，做了 = 菜单收掉（第 29 刀）；交互内核自己的几种交给它。
    *   ④ 指着的浮窗（先问里面最后按下的编辑器块），没指着 = 主视口。
    *   填参数的弹窗里的块照样先拿自己的键；一格字段正开着（按着方向键改值就是）= 接着归那一块。
    */
   const keyDown = (e: KeyEvent, capture: DeviceCapture): KeyAnswer => {
     const raw = { key: e.key, code: e.code, ...e.mods }, doc = documentKeyOf(raw), inner = receiver.captured();
     if (doc && !heldBack(doc, [capture, inner])) { watch?.key?.(e); receiver.documentKey(doc, e.repeat); return "taken"; }
-    if (capture) return "passed";
-    if ((inner === null || inner === "dialog" || inner === "field") && gate?.blockKeyDown(raw)) { watch?.key?.(e); return "taken"; }
+    const menu = capture === "menu";
+    if (capture === "text" || (menu && keptByMenu(e))) return "passed";
+    if (!menu && (inner === null || inner === "dialog" || inner === "field") && gate?.blockKeyDown(raw)) { watch?.key?.(e); return "taken"; }
     const name = sharedKeyOf(raw), w = inner ? null : gate?.keyboardWindow() ?? null;
     if (w) {
       const answer = w.key?.(name ? { ...raw, name } : raw, e.repeat) ?? null;
-      if (answer) watch?.key?.(e);
-      return answer ?? "passed";
+      if (answer) { watch?.key?.(e); if (menu) gate?.menus.closeAll(); }
+      return answer ?? (menu ? "taken" : "passed");
     }
     watch?.key?.(e); given.add(e.code);
     const p = confirmCancelOf(e.key);   // 回车 = 确定、Esc = 取消：换成音位交，不再当键交（施工单第 15 刀）
     if (!p) receiver.key(name ? { ...e, name } : e);
     else if (!e.repeat) receiver[p]({});
-    return "passed";
+    return menu ? "taken" : "passed";   // 菜单开着：没有动作的键也不落到菜单的钮上
   };
   /** 一下抬起：编辑器不通电、或者键盘归着一扇浮窗时，按下没交过的抬起也不交。 */
   const keyUp = (e: KeyEvent): void => {
@@ -275,7 +276,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     return h.shift || h.ctrl || h.alt ? { ...e, mods: { shift: e.mods.shift || h.shift, ctrl: e.mods.ctrl || h.ctrl, alt: e.mods.alt || h.alt } } : e;
   };
   const keyboard = attachKeyboardInputRouter(win, { gate, devices: opts.devices, sink: { down: (e, capture) => keyDown(withHeld(e), capture), up: (e) => keyUp(withHeld(e)) } });
-  const focus = attachBrowserFocus(win, canvas, { skip: () => !!gate && (gate.faceUp() || gate.menuUp()) });
+  const focus = attachBrowserFocus(win, canvas, { skip: () => !!gate && (gate.faceUp() || gate.menus.up()) });
   const onWindowBlur = (): void => gate?.releaseBlockKeys();   // 抬起收不到了
   win.addEventListener("blur", onWindowBlur);
   // 屏幕上的修饰键按下、松开 = 交一下那颗键（按下时面开着、键盘不归画布 = 不交按下；松开一律交，同实体键盘）。不记成按过实体键盘。
@@ -335,11 +336,11 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
       if (!gate || receiver.captured() === "field") return;
       const was = gate.keyboardWindow();
       gate.point(where);
-      if (gate.keyboardWindow() !== was && !gate.faceUp() && !gate.menuUp()) focus.drop();
+      if (gate.keyboardWindow() !== was && !gate.faceUp() && !gate.menus.up()) focus.drop();
     },
     onAnyPress: (p) => {   // 菜单开着时按在外面：关不关、吃不吃归交互内核（施工单第 17 刀）
       if (gate?.press(p.where)) focus.letGo(p.where);   // 按在一块上：别处正在打字的框放手（块可能拦了按下的默认行为，浏览器就不替它失焦了）
-      if (gate?.faceUp()) { opts.closeMenusOutside?.(p.where); return false; }
+      if (gate?.faceUp()) { gate.menus.press(p.where); return false; }   // 面开着时交互内核不通电：开在面上面的菜单在这里收
       const eaten = receiver.pressAnywhere({ onViewport: p.onViewport, where: p.where });
       if (!eaten && p.onViewport) watch?.press?.({ device: p.device, button: p.button, mods: p.mods });   // 只看的口（第 18 刀）
       return eaten;

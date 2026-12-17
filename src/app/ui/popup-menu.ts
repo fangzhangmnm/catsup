@@ -1,12 +1,12 @@
-// popup-menu.ts —— 弹出菜单最小替身：挂 body、锚定、外点关（交互内核定，这里登记地盘：open-menus.ts）/Escape 关/栈式互斥。
+// popup-menu.ts —— 弹出菜单最小替身：一行一项的菜单画什么、点了怎么办。挂在哪、贴着谁、什么时候收 = menu-layer.ts（2026-12-17 起）。
 // 签名照抄 WeebPaint src/ui/popup-menu.ts 的消费者面（items 函数现算 / onPick 返回 "keep" 不关 / toggle）；
 // 实现是 CatsUp 自己的 80 行——等 @internal/ui 包立户后整文件删掉换 import（2026-09-06 与 WeebPaint agent 约定）。
 // created 2026-09-06 by Claude Fable 5.1
 
 import { iconHtml } from "./icon.ts";
 import { type ChoiceLayerHandle, choiceLayerOn, choiceLayerOpen, closeChoiceLayer, openSingleSelect, openSubmenu } from "./choice-layer.ts";
-import { inputGate } from "../../user-space/input-abstraction/index.ts";
-import { registerOpenMenu } from "./open-menus.ts";
+import { type MenuLayer, openMenuLayer, toggleMenuLayer } from "./menu-layer.ts";
+import type { AnchorRule } from "./anchored-placement.ts";
 
 export interface PopupMenuItem<Id extends string = string> {
   id: Id;
@@ -55,9 +55,6 @@ export interface PopupMenuOpts<Id extends string = string> {
   tab?: string;
   /** 这个菜单关掉了（任何原因：选了 / 外点 / Esc / 被别的菜单顶掉 / toggle）——调一次。参考窗库靠它清自己的菜单句柄和「再点一次删掉」（2026-10-25）。 */
   onClose?: () => void;
-  /** 按键弹出来的菜单（client 坐标，一般 = 光标）：第一项正好落在这一点下面（点一下就是它）、焦点放在第一项上（回车 = 第一项，按钮本来的回车；Esc / 点外面照旧）。
-   *  以后按键弹出来的菜单都用它（统筹 11-13，第一例 = 动作外按 X 的「删除 / 溶解」）。屏幕边上放不下 = 照常夹回屏幕里，第一项就不一定压在光标下了。 */
-  at?: { x: number; y: number };
 }
 const _lastTab = new Map<string, string>();
 /** tab 记忆交给宿主（user 2026-10-25「两个汉堡能记住选的是哪个tab吗」「不是应该跟文件吗」）：CatsUp 接 Session = 跟着文件走（WeebPaint desk.menuTab 同款）；
@@ -74,18 +71,30 @@ export interface PopupMenuHandle {
   isOpen(): boolean;
 }
 
-let _open: PopupMenuHandle | null = null;
-let _openAnchor: HTMLElement | null = null;
+const BELOW = { start: [{ side: "below", align: "start" }, { side: "above", align: "start" }], end: [{ side: "below", align: "end" }, { side: "above", align: "end" }] } as const satisfies Record<string, readonly AnchorRule[]>;
+const BESIDE: readonly AnchorRule[] = [{ side: "right", align: "start" }, { side: "left", align: "start" }];
 
+let _open: MenuLayer | null = null;
 export function closePopupMenu(): void { _open?.close(); }
-/** 开着 = 记着的那个菜单自己说开着、而且它的元素还在页面上（被别处删了 = 当它关了：闸不能因为一块不在了的菜单吞键盘；2026-11-11 名册审计，v0.19.50）。 */
-export function isPopupOpen(): boolean { return !!_open && _open.isOpen() && _open.el.isConnected; }
-// 输入闸的名册：菜单 / 下拉层 / 子菜单开着 = 键盘归它（user 11-05「吞掉」：别的快捷键不穿过去，菜单不留着）；Esc 先收最上面那层。外点关菜单归交互内核（开着的菜单登记在 open-menus.ts）。
-inputGate.face({ kind: "menu", label: "菜单", rank: 300, root: ".popup-menu", up: () => isPopupOpen() || choiceLayerOpen(), esc: () => { if (choiceLayerOpen()) closeChoiceLayer(); else closePopupMenu(); return true; } });
+export function isPopupOpen(): boolean { return _open?.isOpen() ?? false; }
 
-export function togglePopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): PopupMenuHandle | null {
-  if (isPopupOpen() && _openAnchor === opts.anchor) { _open!.close(); return null; }   // 「开着吗」只有 isPopupOpen 一个问法：元素被别处删了的那个不算开着，点 ☰ 照常开新的（openPopupMenu 先把旧的收干净）
-  return openPopupMenu(opts);
+/** 同一颗钮再点一次 = 收起（交回 null）。 */
+export const togglePopupMenu = <Id extends string>(opts: PopupMenuOpts<Id>): PopupMenuHandle | null => open(opts, toggleMenuLayer);
+export const openPopupMenu = <Id extends string>(opts: PopupMenuOpts<Id>): PopupMenuHandle => open(opts, openMenuLayer)!;
+
+function open<Id extends string>(opts: PopupMenuOpts<Id>, how: typeof toggleMenuLayer): PopupMenuHandle | null {
+  let body!: MenuBody;
+  const layer = how({
+    label: "菜单", opener: opts.anchor, className: "popup-menu", gap: 4, rules: opts.side === "right" ? BESIDE : BELOW[opts.align ?? "start"],
+    fill(l) {
+      l.el.setAttribute("role", "menu");
+      body = menuBody(l.el, opts, { done: (r) => { if (r === "keep") { if (l.isOpen()) body.render(); } else l.close(); }, isOpen: l.isOpen, rendered: l.place });
+      body.render();
+    },
+    onClose: () => { body?.closeSubs(); opts.onClose?.(); },
+  });
+  if (layer) _open = layer;
+  return layer && { el: layer.el, close: layer.close, refresh: () => { if (layer.isOpen()) body.render(); }, isOpen: layer.isOpen };
 }
 
 /** 菜单的身体（弹出菜单和常驻面板共用）：页签 + 各种行的画法 + 子菜单。点了以后怎么办由外壳给（hooks.done：弹出 = keep 重画、否则关；面板 = 永远重画）。 */
@@ -232,64 +241,6 @@ function menuBody<Id extends string>(el: HTMLElement, opts: Pick<PopupMenuOpts<I
     hooks.rendered?.();
   };
   return { render, closeSubs: () => { cancelSubClose(); if (sub?.layer.isOpen()) sub.layer.close(); sub = null; }, setTab: (t) => { if (tabs.some((x) => x.id === t)) { tab = t; if (opts.tabKey) rememberTab(opts.tabKey, t); } } };
-}
-
-export function openPopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): PopupMenuHandle {
-  _open?.close();
-  const el = document.createElement("div");
-  el.className = "popup-menu";
-  el.setAttribute("role", "menu");
-  document.body.appendChild(el);
-  let open = true;
-  const body = menuBody(el, opts, { done: (r) => { if (r === "keep") { if (open) body.render(); } else close(); }, isOpen: () => open, rendered: () => position() });
-  const render = body.render;
-  const position = (): void => {
-    const a = opts.anchor.getBoundingClientRect();
-    const vw = window.innerWidth, vh = window.innerHeight;
-    el.style.left = "0px"; el.style.top = "0px";
-    const w = el.offsetWidth, h = el.offsetHeight;
-    let left = opts.align === "end" ? a.right - w : a.left;
-    let top = a.bottom + 4;
-    const first = opts.at ? firstItem() : null;
-    if (opts.at && first) { left = opts.at.x - first.offsetLeft - Math.min(first.offsetWidth / 2, 28); top = opts.at.y - first.offsetTop - first.offsetHeight / 2; }   // 第一项压在这一点下面
-    if (opts.side === "right" && !opts.at) {
-      left = a.right + 4; top = a.top;
-      if (left + w > vw - 6) left = a.left - 4 - w;   // 右边放不下 → 摆左边
-    }
-    if (left + w > vw - 6) left = vw - 6 - w;
-    if (left < 6) left = 6;
-    if (opts.at || opts.side === "right") top = Math.min(Math.max(6, top), Math.max(6, vh - 6 - h));
-    else if (top + h > vh - 6) top = Math.max(6, a.top - 4 - h);   // 下面放不下 → 摆上面；都放不下 = 贴顶（高度被 CSS 夹在屏幕里、自己滚，不跑出屏幕）
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
-  };
-  // 按在外面关：归交互内核（输入模块施工单第 17 刀，2026-12-11）。这里只登记地盘：菜单本身、打开它的钮、从它开出来的下一层
-  //   （子弹层不算外面，同 workbench-elements 0.1.3 / WeebPaint 09-11 规则：从菜单里开出来的下拉层里点，上层菜单不关）。
-  let unlist = (): void => {};   // 画好了才登记（下面）：画抛了，名册上别留一行
-  const close = (): void => {
-    if (!open) return;
-    open = false;
-    // 先清账、退开着的菜单的名册，再做别的（2026-11-11 名册审计，v0.19.50）：以前这几步排在最后，收子菜单 / 删元素半路一抛，「开着」的账留着（键盘进不了编辑器、Esc 也救不回），
-    // 外点监听也留着、每次把按在画布上的那一下吞掉，只能刷新。
-    unlist();
-    window.removeEventListener("resize", position);
-    if (_open === handle) { _open = null; _openAnchor = null; }
-    try { body.closeSubs(); closeChoiceLayer(); }   // 从这里开出来的子菜单 / 下拉层跟着关
-    finally { el.remove(); opts.anchor.classList.remove("is-open"); opts.onClose?.(); }
-  };
-  const handle: PopupMenuHandle = { el, close, refresh: render, isOpen: () => open };
-  function firstItem(): HTMLElement | null { return el.querySelector<HTMLElement>(".menu-item:not([disabled])"); }
-  try { render(); } catch (e) { el.remove(); throw e; }   // 画抛了：元素别留在页面上（还没记成「开着」，没人会去删它）
-  if (opts.at) firstItem()?.focus({ preventScroll: true });   // 回车 = 第一项（焦点在菜单里，输入闸放行）
-  opts.anchor.classList.add("is-open");
-  window.addEventListener("resize", position);
-  unlist = registerOpenMenu({
-    contains: (path) => path.includes(el) || path.includes(opts.anchor) || path.some((n) => n instanceof HTMLElement && n.dataset.popupChild === "1"),
-    close: () => close(),
-  });
-  _open = handle;
-  _openAnchor = opts.anchor;
-  return handle;
 }
 
 /** 常驻面板（浮窗里用，ui/menu-window.ts）：和弹出菜单同一份身体，点了永远原地重画；不定位、不外点关、Esc 不关。 */

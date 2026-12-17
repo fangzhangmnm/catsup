@@ -8,7 +8,7 @@
 //        输入法正在组字          一下都不碰
 //        容器的键                全屏、刷新、开发者工具（returnedToBrowser 那张白名单）：一律放给浏览器，不再往里交
 //        超然的面开着            到它为止：Esc 给最上面肯接的那个面，地盘外面的键吞掉，地盘里面的归它自己的控件
-//        焦点在能打字的控件上 / 菜单开着   先问 sink 要不要（文档的键），不要的归控件、菜单自己
+//        焦点在能打字的控件上 / 菜单开着   先问 sink 要不要（文档的键；菜单开着时别的快捷键也要），不要的归控件、菜单自己
 //        别的                    交给 sink（它再分给指着的浮窗还是主视口）
 //   ② 给不给浏览器（叫不叫 preventDefault）：
 //        打字的控件、面、菜单    默认给（打字、方向键、回车点钮都是浏览器的默认行为）；只拦 ALWAYS_BLOCKED 那张表和 sink 要走的
@@ -34,8 +34,8 @@ export interface KeyEvent {
 /** 输入闸里键盘要问的几个口（input-abstraction/input-gate.ts 的 InputGate 满足；设备层不认识抽象层，装配时递进来）。 */
 export interface KeyGate {
   faceUp(): boolean;
-  menuUp(): boolean;
-  blocks(source: "key", inside: (root: unknown) => boolean): boolean;
+  readonly menus: { up(): boolean };
+  blocks(source: "key", inside: (root: unknown) => boolean, where?: unknown): boolean;
   escape(): "handled" | "blocked" | "none";
 }
 /** 设备层看得到的两种输入捕获：焦点在能打字的控件上、菜单开着；都没有 = null。 */
@@ -82,7 +82,7 @@ export function attachKeyboardInputRouter(win: Window, opts: { readonly gate?: K
   /** 面、菜单的地盘外面的键：吞掉（Tab 挪焦点照放）。交回吞了没有。 */
   const swallowOutside = (ev: KeyboardEvent): boolean => {
     const target = ev.target as { closest?: (sel: string) => unknown } | null;
-    if (!gate?.blocks("key", (root) => !!target?.closest?.(root as string))) return false;
+    if (!gate?.blocks("key", (root) => !!target?.closest?.(root as string), ev.composedPath())) return false;
     if (ev.key !== "Tab") swallow(ev);
     return true;
   };
@@ -104,7 +104,7 @@ export function attachKeyboardInputRouter(win: Window, opts: { readonly gate?: K
       else if (alwaysBlocked(e)) ev.preventDefault();
       return;
     }
-    if (gate?.menuUp()) {
+    if (gate?.menus.up()) {
       if (ev.key === "Escape" && gate.escape() !== "none") { swallow(ev); return; }   // Esc 只收最上面那层菜单，不往下传
       if (sink.down(e, "menu") !== "passed") { swallow(ev); return; }
       if (!swallowOutside(ev) && alwaysBlocked(e)) ev.preventDefault();

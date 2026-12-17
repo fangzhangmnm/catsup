@@ -10,14 +10,14 @@
 // 2026-12-02（UX 表第 74 件，Claude Fable 5.2）：弹出的东西 = 界面小部件「钉在三维位置上的页」（ui/pinned-page.ts）的一个子类；钉在哪 = display.popup.pin（点下去的那一点，
 //   交互内核照相机和视口算好屏幕上的位置）。摆在哪、窗口大小变了重新摆归基类（以前只在弹出那一刻摆一次，窗口变了位置就错）。同一个文件里还有跟着选区的小页那一个零件。
 // 放在光标右下方、留一点空，不盖住光标；右边 / 下边放不下就翻到光标的另一边。按在外面 = 关；按在画布上的那一下只关它、不往下走（user 11-30「退出菜单的点击不应该清空选区」）；
-//   这两样归交互内核（输入模块施工单第 17 刀，2026-12-11：设备层把每一下按下报上来，交互内核照开着的菜单的名册 src/app/ui/open-menus.ts 定关不关、吃不吃；这里只登记这一页的地盘）。
-//   Esc = 只关它（键盘不在这里听：Esc 经输入那一侧进交互内核，交互内核把这一份作废，UX 表第 36 件）；交互内核那边作废了（按在外面、起新手势、换工具、点了菜单里的一项）→ 这里也关。
+//   什么时候收的规矩 = 输入闸的 menus（input-abstraction/menu-layers.ts；输入模块施工单第 29 刀）：这一页由交互内核登记，这里只画、给元素带上记号（markPopupPage），不记它开没开。
+//   交互内核那边作废了（按在外面、起新手势、换工具、点了菜单里的一项）→ 这里也关。
 import { type InteractionActionItem, type InteractionPopup, type InteractionPopupCell, type InteractionUiInterface } from "../interaction/ui-interface.ts";
 import type { AdapterPart } from "./part.ts";
 import type { PopupMenuItem } from "../../app/ui/popup-menu.ts";
 import type { IconGridCell } from "../../app/ui/icon-grid.ts";
 import { mountNavMenu } from "../../app/ui/nav-menu.ts";
-import { registerOpenMenu } from "../../app/ui/open-menus.ts";
+import { markPopupPage } from "../../app/ui/menu-layer.ts";
 import { ActionPage, PinnedPage } from "../../app/ui/pinned-page.ts";
 import { AnchoredWindow } from "../../app/ui/anchored-window.ts";
 import type { AnchorRule } from "../../app/ui/anchored-placement.ts";
@@ -45,11 +45,11 @@ const ROW_RULES: readonly AnchorRule[] = [{ side: "right", align: "start" }, { s
 class RowPopup extends AnchoredWindow {
   constructor(anchor: HTMLElement, w: InteractionPopup, onPick: (id: string) => void) {
     super(anchor, ROW_RULES, "ctx-pop");
+    markPopupPage(this.el);
     this.el.dataset.where = w.where;
     mountNavMenu(this.el, { root: popupRoot(w), onPick });
     this.place();
   }
-  contains(path: readonly EventTarget[]): boolean { return path.includes(this.el); }
 }
 
 /** 右键弹出的那一页：钉在点下去的那一点上（基类管摆在哪、窗口变了重新摆）；先试光标的右下方，放不下换到另一边；钉子出了视口就贴在视口边上（弹着的东西不能自己不见）。 */
@@ -59,6 +59,7 @@ class ContextPopupPage extends PinnedPage {
   protected override readonly gap = 14;   // 钉子是一个点：页的角离光标斜着 14 = 横竖各约 10，不盖住光标
   constructor(frame: HTMLElement, w: InteractionPopup, onPick: (id: string) => void) {
     super(frame, "ctx-pop");
+    markPopupPage(this.el);
     this.el.dataset.where = w.where;
     // 一个窗、多级时上面带路径（ui/nav-menu.ts）
     mountNavMenu(this.el, { root: popupRoot(w), onPick });
@@ -67,10 +68,8 @@ class ContextPopupPage extends PinnedPage {
 
 export function contextPopupPart(d: { readonly ui: InteractionUiInterface; readonly canvas: HTMLElement }): AdapterPart {
   const tc = d.ui.cursor();
-  let shown = 0, page: ContextPopupPage | RowPopup | null = null, unlist = (): void => {};
-  const close = (): void => { unlist(); page?.dispose(); page = null; };
-  /** 开了一页：登记进开着的菜单的名册（地盘 = 这一页）。按在外面关、吃不吃那一下归交互内核（输入模块施工单第 17 刀），它照这一份的账作废，这里跟着关。 */
-  const opened = (p: ContextPopupPage | RowPopup): void => { page = p; unlist = registerOpenMenu({ contains: (path) => p.contains(path), close }); };
+  let shown = 0, page: ContextPopupPage | RowPopup | null = null;
+  const close = (): void => { page?.dispose(); page = null; };
   return {
     sync() {
       const f = tc.take();
@@ -80,8 +79,7 @@ export function contextPopupPart(d: { readonly ui: InteractionUiInterface; reado
       if (w.n !== shown) {
         shown = w.n; close();
         const rowEl = w.anchor ? listRowAnchor(w.anchor.row) : null;
-        const p = w.anchor ? (rowEl ? new RowPopup(rowEl, w, (id) => d.ui.act(id)) : null) : new ContextPopupPage(d.canvas, w, (id) => d.ui.act(id));
-        if (p) opened(p);
+        page = w.anchor ? (rowEl ? new RowPopup(rowEl, w, (id) => d.ui.act(id)) : null) : new ContextPopupPage(d.canvas, w, (id) => d.ui.act(id));
       }
       if (page instanceof ContextPopupPage && w.pin) page.setPin(w.pin.screen);   // 同一份、钉子在屏幕上挪了（视口大小变了、相机动了）= 只重新摆
       else if (page instanceof RowPopup) page.place();   // 行挪了（清单重排、滚了）

@@ -119,4 +119,22 @@ describe("交互内核：取消的先后、右键页开着时按快捷键（输�
     eq(r.it.ui.display.popup, null, "页关了");
     eq(r.selected(), sel, "选区不变"); eq(r.wb.view.get(ACTIVE_PATH, SCENE), layer, "还在这一层");
   });
+
+  it("右键页开着时没有动作的键、确定、连发 = 什么都不发生（第 29 刀）", () => {
+    const r = rig();
+    r.it.input.rightClick(r.S(r.top.x, r.top.y));
+    const sel = r.selected(), steps = r.steps();
+    r.key("7"); r.key("Shift"); r.it.input.confirm({});
+    r.it.input.key({ kind: "down", key: "a", code: "KeyA", mods: { shift: false, ctrl: false, alt: false }, meta: false, repeat: true, t: 0 });
+    assert(r.it.ui.display.popup !== null, "页还在"); eq(r.selected(), sel); eq(r.steps(), steps);
+  });
+
+  it("键叫出来的小菜单和右键页同一份规矩：快捷键 = 收掉、照做；按在外面 = 收掉、吃掉这一下（第 29 刀）", () => {
+    const r = rig();
+    r.click(r.top.x, r.top.y); r.feed("move", r.top.x, r.top.y);
+    r.key("x"); assert(r.it.ui.display.popup !== null && r.it.ui.display.popup.menu.length > 0, "X 叫出了小菜单");
+    r.key("a"); eq(r.it.ui.display.popup, null); eq(r.selected(), 6, "全选做了");
+    r.key("x"); eq(r.it.input.pressAnywhere({ onViewport: true, where: null }), true); eq(r.it.ui.display.popup, null); eq(r.selected(), 6, "选区没动");
+    eq(r.it.input.pressAnywhere({ onViewport: true, where: null }), false, "没有菜单开着 = 不管");
+  });
 });

@@ -5,20 +5,21 @@
 //   · 「此刻不许改模型」那一半（hold / held）拿掉了：新程序没接过，锁只管文件、不在内存里拦（user 2026-12-02）。
 //
 // 三类东西各登记各的：
-//   ① 超然的面（face，kind = "face"：图库、对话框、闸门、忙碌、手册……）：开着时主视口和浮窗都不通电，文档的键也不听。
-//   ② 菜单（face，kind = "menu"）：输入捕获的一种，只拿走键盘。第 29 刀改成菜单和弹窗的深模块。
+//   ① 超然的面（face：图库、对话框、闸门、忙碌、手册……）：开着时主视口和浮窗都不通电，文档的键也不听。
+//   ② 菜单（menus，menu-layers.ts；第 29 刀）：输入捕获的一种，只拿走键盘。开着哪几层、什么时候收都在那里。
 //   ③ 浮窗（window）：指着它 = 键归它。窗由窗口系统（src/app/ui/float-host.ts）统一登记，加一扇窗不用想这件事。
 //   ④ 编辑器块（block；第 30 刀，2026-12-17）：浮窗里最后按下的那一块先拿它声明的键，管到指针离开这扇窗、按在块外面。预制块由它们的宿主统一登记（src/app/ui/keyed-block.ts），写块的人不用想。
 // 主视口不登记：没指着任何浮窗、或者没有指针 = 归它。别的输入捕获（手势、打字的框、填参数的弹窗）见 capture-slips.ts。
 // 全部是**声明式**的：闸手里没有「开了 / 关了」的账，每次现问 up()。漏一次释放 = 键盘永远死掉，声明式没有这种失败。
 // 无头：不认识 DOM、头显、键表。root、落点 where 都不透明，「在不在里面」归登记的人。
 import type { KeyEvt } from "../../controller/key-names.ts";
+import { createMenuLayers, type MenuLayers } from "./menu-layers.ts";
 
-export type FaceKind = "face" | "menu";
+/** 菜单盖在哪一层（对齐 styles.css 的 --z-menu）：图库之上，对话框、闸门之下。 */
+const MENU_RANK = 300;
 export type Source = "key" | "pointer" | "wheel" | "touch" | "xr";
 
 export interface FaceEntry {
-  readonly kind: FaceKind;
   /** 给人和黑匣子看的名字。 */
   readonly label: string;
   /** 谁在上面（对齐 styles.css 的 z 序）：决定 Esc 先给谁。 */
@@ -59,7 +60,7 @@ export interface BlockEntry {
 }
 
 export interface InputGate {
-  /** 面、菜单进名册，返回退名册。 */
+  /** 超然的面进名册，返回退名册。 */
   face(f: FaceEntry): () => void;
   /** 浮窗进名册，返回退名册。 */
   window(w: WindowEntry): () => void;
@@ -67,12 +68,12 @@ export interface InputGate {
   block(b: BlockEntry): () => void;
   /** 有超然的面开着：编辑器不通电。 */
   faceUp(): boolean;
-  /** 有菜单开着：键盘归它。 */
-  menuUp(): boolean;
+  /** 开着的菜单。 */
+  readonly menus: MenuLayers;
   /** 这一下能不能进编辑器。 */
   admits(source: Source): boolean;
-  /** 这一下要不要在门口吞掉。inside = 宿主判断目标在不在这块地盘里。 */
-  blocks(source: Source, inside: (root: unknown) => boolean): boolean;
+  /** 这一下要不要在门口吞掉。inside = 宿主判断目标在不在这个面的地盘里；where = 目标的落点（菜单照它认）。 */
+  blocks(source: Source, inside: (root: unknown) => boolean, where?: unknown): boolean;
   /** 把 Esc 交给最上面肯接的那个：handled = 接了；blocked = 超然的面不接，吞掉；none = 没人管，照常往下走。 */
   escape(): "handled" | "blocked" | "none";
   /** 指针挪到了哪（输入模块报；没有指针、最近一下是手指 = null）。 */
@@ -90,7 +91,7 @@ export interface InputGate {
 }
 
 export function createInputGate(): InputGate {
-  const faces: FaceEntry[] = [], windows: WindowEntry[] = [], blocks: BlockEntry[] = [];
+  const faces: FaceEntry[] = [], windows: WindowEntry[] = [], blocks: BlockEntry[] = [], menus = createMenuLayers();
   let armed: { readonly block: BlockEntry; readonly window: WindowEntry } | null = null;
   /** 块收着、还没抬起的键：code → 收按下的那一份（块换了里面的零件，抬起照样回到原来那一份）。 */
   const held = new Map<string, { readonly keys: BlockKeys; readonly key: string }>();
@@ -108,9 +109,9 @@ export function createInputGate(): InputGate {
   };
   let place: unknown = null, lit: WindowEntry | null = null;
   const upFaces = (): FaceEntry[] => faces.filter((f) => f.up());   // 名册按 rank 从高到低排好（face() 里插入），每次现问
-  const isGuardedFace = (f: FaceEntry): boolean => f.kind === "face" && f.root !== undefined;
+  const isGuardedFace = (f: FaceEntry): boolean => f.root !== undefined;
   const removeFrom = <T>(list: T[], x: T): void => { const i = list.indexOf(x); if (i >= 0) list.splice(i, 1); };
-  const faceUp = (): boolean => faces.some((f) => f.kind === "face" && f.up());
+  const faceUp = (): boolean => faces.some((f) => f.up());
   const pointed = (): WindowEntry | null => (place === null || faceUp() ? null : windows.find((w) => w.up() && w.contains(place)) ?? null);
   const relight = (): WindowEntry | null => {
     const w = pointed();
@@ -133,26 +134,29 @@ export function createInputGate(): InputGate {
       return () => { removeFrom(blocks, b); if (armed?.block === b) arm(null); };
     },
     faceUp,
-    menuUp: () => faces.some((f) => f.kind === "menu" && f.up()),
+    menus,
     admits(source) {
-      const up = upFaces();
-      return up.length === 0 || (source !== "key" && !up.some((f) => f.kind === "face"));
+      return !faceUp() && (source !== "key" || !menus.up());
     },
-    blocks(source, inside) {
+    blocks(source, inside, where) {
       const up = upFaces();
-      if (up.length === 0) return false;
-      if (up.some((f) => f.root !== undefined && inside(f.root))) return false;
-      if (up.some(isGuardedFace)) return true;
-      return source === "key" && up.some((f) => f.kind === "menu");
+      if (up.some((f) => f.root !== undefined && inside(f.root)) || menus.contains(where)) return false;
+      return up.some(isGuardedFace) || (source === "key" && menus.up());
     },
     escape() {
+      let asked = false;   // 菜单问过了没有
       for (const f of upFaces()) {
+        if (!asked && f.rank < MENU_RANK) { asked = true; if (menus.escape()) return "handled"; }
         if (f.esc?.()) return "handled";
         if (isGuardedFace(f)) return "blocked";
       }
-      return "none";
+      return !asked && menus.escape() ? "handled" : "none";
     },
-    point(where) { place = where; relight(); },
+    point(where) {   // 指到菜单上 = 归打开它的那一块（窗里的下拉 = 那扇窗）；钉在主视口上的 = 不挪
+      const from = menus.contains(where) ? menus.origin(where) : where;
+      if (from !== null || where === null) place = from;
+      relight();
+    },
     keyboardWindow: relight,
     press(where) {
       const w = relight(), b = blocks.find((x) => x.contains(where));

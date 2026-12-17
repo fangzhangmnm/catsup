@@ -2,11 +2,12 @@
 // 多选：user 2026-10-25「所以我们需要一个下拉多选的ux模块哦。而不是几百个选项浪费面板空间」——钮面一句摘要（multiSummary），点开 = 可勾选的列表，点一项只勾 / 取消不关层。
 // 单选：user 2026-10-25「线稿粗细，单位都做成下拉框，整个汉堡目录排查一下，能下拉框的就做，以及也许可以做成那种可以滚动可以点开的下拉框」——
 //   菜单里一行 = 名字 + 当前值 ▾（popup-menu.ts 的 choices 行），点开 = 这一层，选了就关层；长了自己滚，开的时候滚到勾着的那项。
-// 层带 data-popup-child：上层菜单（popup-menu.ts）在它里面点不算点到外面；同一时刻只开一层，再点同一行 = 收起。
+// 挂在哪、贴着那一行的哪一边、什么时候收（在它里面点，上层菜单不收；上层收了它跟着收）= menu-layer.ts；同一时刻只开一层，再点同一行 = 收起。
 // 子菜单（2026-10-27 Opus；user「新建能不能收到一个子菜单里面…需要把菜单的深模块做成支持子菜单的，还要防止跑到屏幕外面」）：同一个壳，带图标的普通菜单项，
 //   先往右开（桌面子菜单的习惯）、右边放不下往左、两边都放不下摆下面；太高自己滚（.choice-layer 的 max-height），上下夹在屏幕里。
 // 以后和 select-field 一起抬进 @internal/workbench-elements（总账 #30）。前身 = multi-select.ts（同日，只有多选）。
-import { registerOpenMenu } from "./open-menus.ts";
+import { type MenuLayer, openMenuLayer } from "./menu-layer.ts";
+import type { AnchorRule } from "./anchored-placement.ts";
 import { iconHtml } from "./icon.ts";
 
 export interface ChoiceOption { id: string; label: string; group?: string; hint?: string; icon?: string; disabled?: boolean }
@@ -25,14 +26,19 @@ interface LayerOpts {
   /** menu = 子菜单（普通菜单项，没有勾）；缺省 listbox = 单选 / 多选。 */
   role?: "menu" | "listbox";
 }
-export interface ChoiceLayerHandle { readonly el: HTMLElement; readonly anchor: HTMLElement; close(): void; isOpen(): boolean }
+export type ChoiceLayerHandle = MenuLayer;
+/** 左右都放不下（窄屏）：摆下面。 */
+const RULES: Readonly<Record<"left" | "right", readonly AnchorRule[]>> = {
+  left: [{ side: "left", align: "start" }, { side: "right", align: "start" }, { side: "below", align: "start" }, { side: "above", align: "start" }],
+  right: [{ side: "right", align: "start" }, { side: "left", align: "start" }, { side: "below", align: "start" }, { side: "above", align: "start" }],
+};
 
 let current: ChoiceLayerHandle | null = null;
 export function closeChoiceLayer(): void { current?.close(); }
 /** 有层开着（上层菜单的 Esc 先收这一层）。 */
-export function choiceLayerOpen(): boolean { return !!current && current.isOpen() && current.el.isConnected; }
+export function choiceLayerOpen(): boolean { return current?.isOpen() ?? false; }
 /** 这一行开着的层（再点同一行 = 收起用）。 */
-export function choiceLayerOn(anchor: HTMLElement): boolean { return !!current && current.isOpen() && current.anchor === anchor; }
+export function choiceLayerOn(anchor: HTMLElement): boolean { return !!current && current.isOpen() && current.opener === anchor; }
 
 /** 钮面摘要：前 max 个名字用「、」连，多了写「等 N 项」；一个没勾 = empty。 */
 export function multiSummary(labels: readonly string[], empty = "不显示", max = 2): string {
@@ -88,16 +94,14 @@ export function openSubmenu(o: SubmenuOpts): ChoiceLayerHandle {
 }
 
 function openLayer(opts: LayerOpts): ChoiceLayerHandle {
-  current?.close();
-  const el = document.createElement("div");
-  el.className = "popup-menu choice-layer";
-  el.dataset.popupChild = "1";
+  current = openMenuLayer({ label: "下拉层", opener: opts.anchor, className: `popup-menu choice-layer${opts.role === "menu" ? " submenu" : ""}`, rules: RULES[opts.prefer ?? "left"], fill: (layer) => fillLayer(layer, opts) });
+  if (!opts.multi) current.el.querySelector<HTMLElement>(".menu-item.on")?.scrollIntoView({ block: "nearest" });   // 长列表：开的时候滚到勾着的那项
+  return current;
+}
+function fillLayer({ el, close }: MenuLayer, opts: LayerOpts): void {
   el.setAttribute("role", opts.role ?? "listbox");
-  if (opts.role === "menu") el.classList.add("submenu");
   if (opts.multi) el.setAttribute("aria-multiselectable", "true");
   if (opts.ariaLabel) el.setAttribute("aria-label", opts.ariaLabel);
-  document.body.appendChild(el);
-  let open = true;
   const row = (label: string, checked: boolean, hint?: string, icon?: string): HTMLButtonElement => {
     const b = document.createElement("button"); b.type = "button"; b.className = "menu-item";
     b.innerHTML = `${icon ? iconHtml(icon) : '<span class="ico-gap"></span>'}<span class="menu-label"></span>${hint ? '<span class="menu-hint"></span>' : ""}${checked ? iconHtml("check", { cls: "ico menu-check" }) : ""}`;
@@ -126,35 +130,5 @@ function openLayer(opts: LayerOpts): ChoiceLayerHandle {
     }
     el.scrollTop = top;
   };
-  const position = (): void => {
-    const a = opts.anchor.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
-    el.style.left = "0px"; el.style.top = "0px";
-    const w = el.offsetWidth, h = el.offsetHeight;
-    const leftSide = a.left - w - 6, rightSide = a.right + 6;
-    const fitsL = leftSide >= 6, fitsR = rightSide + w <= vw - 6;
-    let left: number, top = opts.prefer === "right" ? a.top - 6 : a.top;   // 子菜单：第一项和这一行对齐（层有 6 px 内边距）
-    if (opts.prefer === "right" ? fitsR : fitsL) left = opts.prefer === "right" ? rightSide : leftSide;
-    else if (opts.prefer === "right" ? fitsL : fitsR) left = opts.prefer === "right" ? leftSide : rightSide;
-    else { left = Math.min(Math.max(6, a.left), vw - 6 - w); top = a.bottom + 4; }   // 两边都放不下（窄屏）：摆下面
-    if (top + h > vh - 6) top = Math.max(6, vh - 6 - h);   // 夹在屏幕里（太高的层自己滚：.choice-layer max-height）
-    if (top < 6) top = 6;
-    el.style.left = `${left}px`; el.style.top = `${top}px`;
-  };
-  let unlist = (): void => {};   // 按在外面关归交互内核（输入模块施工单第 17 刀）：画好了才登记地盘（这一层、打开它的那一行），见下面
-  const close = (): void => {
-    if (!open) return;
-    open = false;   // 先清账、退名册、摘监听，再删元素（和 popup-menu.ts 一个次序；2026-11-11 名册审计）
-    unlist();
-    window.removeEventListener("resize", position);
-    if (current === handle) current = null;
-    el.remove(); opts.anchor.classList.remove("is-open");
-  };
-  const handle: ChoiceLayerHandle = { el, anchor: opts.anchor, close, isOpen: () => open };
-  try { render(); position(); } catch (e) { el.remove(); throw e; }   // 画抛了：元素别留在页面上
-  if (!opts.multi) el.querySelector<HTMLElement>(".menu-item.on")?.scrollIntoView({ block: "nearest" });   // 长列表：开的时候滚到勾着的那项
-  opts.anchor.classList.add("is-open");
-  unlist = registerOpenMenu({ contains: (path) => path.includes(el) || path.includes(opts.anchor), close: () => close() });
-  window.addEventListener("resize", position);   // Esc 归输入闸的名册（popup-menu.ts 那一行：先收这一层）
-  current = handle;
-  return handle;
+  render();
 }

@@ -115,9 +115,9 @@ export function initSheets(): void {
   if (_inited) return; _inited = true;
   g.sheet().addEventListener("click", (e) => { if (e.target === g.sheet()) _open?.(); });
   // 输入闸的名册（rank 对齐 styles.css 的 z 序）。Esc 归最上面那张面、不往下传（闸的 escape）
-  inputGate.face({ kind: "face", label: "处理中", rank: 700, root: "#busyOverlay", up: isBusyActive });
-  inputGate.face({ kind: "face", label: "面板", rank: 500, root: "#sheet", up: () => !g.sheet().hidden, esc: () => { if (!_open) return false; _open(); return true; } });
-  inputGate.face({ kind: "face", label: "同步闸门", rank: 450, root: "#syncGate", up: () => _gate.isUp(), esc: () => {   // 闸门自己声明了 Esc 的值（「稍后」）才接；没声明 = 吞掉（决策只能按钮选）
+  inputGate.face({ label: "处理中", rank: 700, root: "#busyOverlay", up: isBusyActive });
+  inputGate.face({ label: "面板", rank: 500, root: "#sheet", up: () => !g.sheet().hidden, esc: () => { if (!_open) return false; _open(); return true; } });
+  inputGate.face({ label: "同步闸门", rank: 450, root: "#syncGate", up: () => _gate.isUp(), esc: () => {   // 闸门自己声明了 Esc 的值（「稍后」）才接；没声明 = 吞掉（决策只能按钮选）
     const top = _gate.top();
     if (!top || top.escValue === undefined) return false;
     _gate.settleTop(top.escValue);

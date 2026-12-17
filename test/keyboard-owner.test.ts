@@ -51,7 +51,7 @@ function fire(type: string, target: Node_, more: object): FakeEvent {
 
 // ---------- 一套装好的输入模块 ----------
 interface Rig {
-  readonly gate: InputGate; readonly canvas: Node_; readonly got: string[]; captured: CaptureKind | null; menusClosed: number;
+  readonly gate: InputGate; readonly canvas: Node_; readonly got: string[]; captured: CaptureKind | null;
   press(chord: string): FakeEvent; release(chord: string): FakeEvent;
   hover(n: Node_): void; down(n: Node_, device?: string): FakeEvent; el(name: string, tag?: string, parent?: Node_): Node_;
 }
@@ -68,7 +68,7 @@ function withRig(fn: (r: Rig) => void): void {
   const canvas = new Node_("canvas", page.body, "CANVAS"), gate = createInputGate(), got: string[] = [];
   const log = (what: string) => (): void => { got.push(what); };
   const r: Rig = {
-    gate, canvas, got, captured: null, menusClosed: 0,
+    gate, canvas, got, captured: null,
     press: (c) => fire("keydown", page.active, keyOf(c)), release: (c) => fire("keyup", page.active, keyOf(c)),
     hover: (n) => { fire("pointermove", n, P("mouse")); }, down: (n, device = "mouse") => fire("pointerdown", n, P(device)),
     el: (name, tag, parent) => new Node_(name, parent ?? page.body, tag),
@@ -77,13 +77,20 @@ function withRig(fn: (r: Rig) => void): void {
   const receiver: InputReceiver = {
     key: (e) => { got.push(`${e.kind === "up" ? "up" : "key"}:${e.name ?? e.key}`); }, documentKey: (k) => { got.push(`doc:${k}`); },
     confirm: log("confirm"), cancel: log("cancel"), pointer: (e) => { got.push(`pointer:${e.kind}`); }, cursor: log("cursor"),
-    pressAnywhere: () => { got.push("press"); return false; }, rightClick: log("rightClick"), look: log("look"), wheel: log("wheel"),
+    pressAnywhere: (e) => { got.push("press"); return gate.menus.press(e.where) && e.onViewport; }, rightClick: log("rightClick"), look: log("look"), wheel: log("wheel"),
     gestureInProgress: () => r.captured === "gesture", captured: () => r.captured, phonology: () => ({ penLight: "press" }) as never, viewport: () => ({ pf: null, vp: { w: 800, h: 600 } }) as never,
   };
-  const input = attachInput(canvas as never, page.win as never, receiver, { screen: PLAIN_SCREEN, gate, closeMenusOutside: () => { r.menusClosed++; } });
+  const input = attachInput(canvas as never, page.win as never, receiver, { screen: PLAIN_SCREEN, gate });
   try { fn(r); } finally { input.dispose(); g.window = was.window; g.document = was.document; }
   eq(page.win.on.length + page.doc.on.length + canvas.on.length, 0, "拆干净了");
 }
+/** 开一层菜单：地盘 = el，打开它的 = opener（没有 = 钉在主视口上）。 */
+const addMenu = (r: Rig, name: string, opener?: Node_, more: { back?: () => boolean } = {}): { el: Node_; open: boolean; close(): void } => {
+  const m = { el: r.el(name), open: true, close: () => t.close() };
+  const has = (n: Node_) => (w: unknown): boolean => Array.isArray(w) && w.includes(n);
+  const t = r.gate.menus.open({ label: name, contains: has(m.el), ...(opener ? { from: opener.path(), onOpener: has(opener) } : {}), onClose: () => { assert(m.open, "只收一次"); m.open = false; }, ...more });
+  return m;
+};
 const addWindow = (r: Rig, name: string, key?: (chord: string) => WindowKeyAnswer): { el: Node_; lit: boolean; open: boolean } => {
   const w = { el: r.el(name), lit: false, open: true };
   r.gate.window({ label: name, up: () => w.open, contains: (where) => Array.isArray(where) && where.includes(w.el), light: (on) => { w.lit = on; }, ...(key ? { key: (e) => key(e.name ?? e.key) } : {}) });
@@ -110,7 +117,7 @@ describe("超然的面开着：编辑器不通电", () => {
   it("开着名单上的每一种面时，每一个键、每一下按下、挪动、右键、滚轮都到不了交互内核；关了就回来", () => {
     for (const [label, root] of Object.entries(FACES)) withRig((r) => {
       const st = { on: true }, face = r.el(root ?? "#galleryFull"), win = addWindow(r, "大纲", () => "taken");
-      r.gate.face({ kind: "face", label, rank: 100, up: () => st.on, ...(root ? { root } : {}) });
+      r.gate.face({ label, rank: 100, up: () => st.on, ...(root ? { root } : {}) });
       for (const where of [face, r.canvas, win.el]) {
         for (const k of EVERY_KEY) { r.press(k); r.release(k); }
         r.hover(where); r.down(where); r.down(where, "touch"); r.down(where, "pen");
@@ -123,11 +130,11 @@ describe("超然的面开着：编辑器不通电", () => {
     });
   });
   it("面开着时，开在面上面的菜单照样能点外面关掉", () => {
-    withRig((r) => { r.gate.face({ kind: "face", label: "图库", rank: 30, up: () => true }); r.down(r.canvas); eq(r.menusClosed, 1, "关菜单的口叫到了"); eq(only(r), "", "交互内核不知道这一下"); });
+    withRig((r) => { r.gate.face({ label: "图库", rank: 30, up: () => true }); const m = addMenu(r, "菜单", r.el("钮", "BUTTON")); r.down(r.canvas); assert(!m.open, "收了"); eq(only(r), "", "交互内核不知道这一下"); });
   });
   it("手势进行中面开了：按着的抬起照样交（不卡在半路）", () => withRig((r) => {
     const st = { on: false };
-    r.gate.face({ kind: "face", label: "同步闸门", rank: 450, root: "#syncGate", up: () => st.on });
+    r.gate.face({ label: "同步闸门", rank: 450, root: "#syncGate", up: () => st.on });
     r.press("shift"); r.down(r.canvas); r.got.length = 0;
     st.on = true;
     r.release("shift"); assert(only(r).startsWith("up:"), "按下交过的，抬起也交");
@@ -136,14 +143,14 @@ describe("超然的面开着：编辑器不通电", () => {
   }));
   it("面底下的打字的框留着焦点也收不到字；面自己的框收得到", () => withRig((r) => {
     const sheet = r.el("#sheet"), inside = r.el("in", "INPUT", sheet), below = r.el("below", "INPUT");
-    r.gate.face({ kind: "face", label: "面板", rank: 500, root: "#sheet", up: () => true });
+    r.gate.face({ label: "面板", rank: 500, root: "#sheet", up: () => true });
     page.active = below; assert(r.press("a").stopped, "底下的框：吞掉");
     page.active = inside; const e = r.press("a"); assert(!e.stopped && !e.defaultPrevented, "面自己的框：照常打字");
   }));
   it("程序里登记的超然的面和名单一字不差；页面里盖满视野的元素都登记了", () => {
     const files = fs.readdirSync("src", { recursive: true }).map((f) => `src/${f.replace(/\\/g, "/")}`).filter((f) => f.endsWith(".ts") && !/^src\/app\/(main|vr|canvas-window|reference-host)\.ts$/.test(f));
     const found: Record<string, string | null> = {};
-    for (const f of files) for (const m of fs.readFileSync(f, "utf8").matchAll(/inputGate\.face\(\{ kind: "face", label: "([^"]+)", rank: \d+,(?: root: "([^"]+)",)?/g)) found[m[1]!] = m[2] ?? null;
+    for (const f of files) for (const m of fs.readFileSync(f, "utf8").matchAll(/inputGate\.face\(\{ label: "([^"]+)", rank: \d+,(?: root: "([^"]+)",)?/g)) found[m[1]!] = m[2] ?? null;
     eq(JSON.stringify(Object.entries(found).sort()), JSON.stringify(Object.entries(FACES).sort()), "加了、拿掉了一种面 = 改上面的名单");
     const html = fs.readFileSync("index.html", "utf8");
     const full = [...html.matchAll(/<div id="([^"]+)" class="(?:sheet-backdrop|sync-gate|busy-overlay|gallery-full)"/g)].map((m) => m[1]!);
@@ -216,7 +223,7 @@ describe("浮窗里最后按下的编辑器块先拿它声明的键", () => {
   }));
   it("指针离开这扇窗 = 放手，回来也不算，要再按一下；窗关了、面开了、块没了、只读了同样", () => withRig((r) => {
     const w = addWindow(r, "物件设置"), a = addBlock(r, "滑条", w.el, ["ArrowLeft"]), st = { on: false };
-    r.gate.face({ kind: "face", label: "图库", rank: 30, up: () => st.on });
+    r.gate.face({ label: "图库", rank: 30, up: () => st.on });
     const arm = (): void => { r.hover(w.el); r.down(a.el); r.press("arrowleft"); eq(took(a), "down:ArrowLeft"); }, gone = (why: string): void => { r.press("arrowleft"); assert(!took(a).includes("down"), why); };
     arm(); r.hover(r.canvas); eq(took(a), "up:ArrowLeft"); r.hover(w.el); gone("离开过");
     arm(); w.open = false; gone("窗关了"); w.open = true;
@@ -231,6 +238,7 @@ describe("浮窗里最后按下的编辑器块先拿它声明的键", () => {
     for (const k of ["dialog", "field"] as const) { r.captured = k; r.press("arrowleft"); eq(took(a), "down:ArrowLeft", k); }
     r.captured = "dialog"; r.got.length = 0; r.press("confirm"); eq(only(r), "confirm", "回车照旧是弹窗的确定");
     for (const k of ["gesture", "popup"] as const) { r.captured = k; r.press("arrowleft"); eq(took(a), "", k); }
+    r.captured = null; a.keys = ["ArrowLeft", "Delete"]; const m = addMenu(r, "下拉", r.el("钮", "BUTTON", w.el)); r.press("arrowleft"); r.press("delete"); eq(took(a), "", "菜单"); m.close();
     r.captured = null; page.active = r.el("in", "INPUT", w.el); assert(!r.press("arrowleft").defaultPrevented); eq(took(a), "", "框里挪光标");
   }));
   it("手指按的、常驻的条上的块不拿键；按在一块上 = 别处打字的框放手，按在框自己里面不放", () => withRig((r) => {
@@ -253,12 +261,11 @@ describe("文档的键、条子", () => {
   const DOCS = Object.entries(DOCUMENT_KEY_CHORDS).flatMap(([n, cs]) => cs.map((c) => [n, c] as const));
   it("指着主视口、指着浮窗、手势里、右键页开着、菜单开着都听", () => {
     for (const [n, c] of DOCS) withRig((r) => {
-      const w = addWindow(r, "参考窗", () => "taken"), menu = { on: false };
-      r.gate.face({ kind: "menu", label: "菜单", rank: 300, root: ".popup-menu", up: () => menu.on });
+      const w = addWindow(r, "参考窗", () => "taken"), btn = r.el("钮", "BUTTON");
       const ask = (what: string): void => { r.got.length = 0; const e = r.press(c); eq(only(r), `doc:${n}`, `${c}：${what}`); assert(e.defaultPrevented, "不给浏览器"); };
       r.hover(r.canvas); ask("主视口"); r.hover(w.el); ask("浮窗");
       for (const k of ["gesture", "popup"] as const) { r.captured = k; ask(k); }
-      r.captured = null; menu.on = true; ask("菜单");
+      r.captured = null; addMenu(r, "菜单", btn); ask("菜单");
     });
   });
   it("打字的框：撤销、重做留给框，存、打开照样归文档；别的键都是框的", () => withRig((r) => {
@@ -313,23 +320,76 @@ describe("同一条链上一个键只有一个主人", () => {
   });
 });
 
-// ---------- 输入闸自己 ----------
-describe("输入闸：菜单、Esc", () => {
-  it("菜单开着：只拿走键盘；Esc 先收它，下面的面不动（菜单盖在图库上：只关菜单）", () => {
-    const g = createInputGate(), st = { menu: true, gallery: true };
-    g.face({ kind: "menu", label: "菜单", rank: 300, root: ".popup-menu", up: () => st.menu, esc: () => { st.menu = false; return true; } });
+// ---------- 菜单（第 29 刀） ----------
+describe("菜单：开着哪几层、什么时候收", () => {
+  it("只拿走键盘；Esc 先收它，下面的面不动（菜单盖在图库上：只关菜单）；盖在它上面的面先接", () => withRig((r) => {
+    const st = { gallery: true, sheet: false }, g = r.gate;
+    let m = addMenu(r, "菜单", r.el("钮"));
     assert(!g.admits("key") && g.admits("pointer") && g.admits("wheel"));
-    g.face({ kind: "face", label: "图库", rank: 30, up: () => st.gallery, esc: () => { st.gallery = false; return true; } });
-    eq(g.escape(), "handled"); eq(`${st.menu}/${st.gallery}`, "false/true"); eq(g.escape(), "handled"); eq(st.gallery, false); eq(g.escape(), "none");
+    g.face({ label: "图库", rank: 30, up: () => st.gallery, esc: () => { st.gallery = false; return true; } });
+    g.face({ label: "面板", rank: 500, root: "#sheet", up: () => st.sheet, esc: () => { st.sheet = false; return true; } });
+    r.press("cancel"); eq(`${m.open}/${st.gallery}`, "false/true"); r.press("cancel"); eq(st.gallery, false); eq(g.escape(), "none");
+    m = addMenu(r, "菜单"); st.sheet = true; r.press("cancel"); eq(`${m.open}/${st.sheet}`, "true/false"); r.press("cancel"); assert(!m.open); eq(only(r), "", "交互内核一下都没收到");
+  }));
+  it("开一层 = 不是它上一层的都收；收一层 = 从它里面开出来的跟着收；Esc 一层一层收", () => withRig((r) => {
+    const a = addMenu(r, "甲", r.el("钮甲")), a1 = addMenu(r, "甲一", r.el("行", "BUTTON", a.el));
+    assert(a.open && a1.open, "从甲里面开的，甲留着");
+    const a2 = addMenu(r, "甲二", r.el("行二", "BUTTON", a.el)), a21 = addMenu(r, "甲二一", r.el("行三", "BUTTON", a2.el));
+    eq([a.open, a1.open, a2.open, a21.open].join(), "true,false,true,true");
+    r.press("cancel"); eq([a.open, a2.open, a21.open].join(), "true,true,false");
+    addMenu(r, "甲二二", r.el("行四", "BUTTON", a2.el)); a.close(); eq([a.open, a2.open, r.gate.menus.up()].join(), "false,false,false");
+    const b = addMenu(r, "乙", r.el("钮乙")); addMenu(r, "右键页"); assert(!b.open, "右键页不是从乙里开的");
+  }));
+  it("按在外面 = 收掉这一下落在外面的；落在上一层里只收下一层；落在打开它的钮上不收；滚轮不收", () => withRig((r) => {
+    const btn = r.el("钮"), a = addMenu(r, "甲", btn), row = r.el("行", "BUTTON", a.el);
+    let k = addMenu(r, "下一层", row);
+    r.down(k.el); r.down(row); assert(a.open && k.open);
+    fire("wheel", r.canvas, { deltaY: 100, deltaMode: 0, clientX: 5, clientY: 5 }); assert(k.open, "滚轮");
+    r.down(r.el("别的行", "BUTTON", a.el)); eq(`${a.open}/${k.open}`, "true/false");
+    r.down(btn); assert(a.open, "钮自己管再点一次");
+    k = addMenu(r, "下一层", row); r.got.length = 0; r.down(r.canvas); eq(`${a.open}/${k.open}`, "false/false");
+    assert(!r.got.some((x) => x.startsWith("pointer:")), "落在画布上的这一下吃掉");
+  }));
+  it("快捷键照没有菜单时那样分；挑一项用的键留给菜单，没人要的键不落到菜单的钮上", () => withRig((r) => {
+    const m = addMenu(r, "菜单", r.el("钮"));
+    r.hover(r.canvas); r.got.length = 0;
+    const g = r.press("g"); eq(only(r), "key:g", "交给交互内核，收不收由它照有没有动作定"); assert(g.stopped && g.defaultPrevented);
+    for (const k of ["confirm", "tab", "ArrowDown"]) { page.active = r.el("项", "BUTTON", m.el); const e = r.press(k); assert(!e.stopped && !e.defaultPrevented, `${k} 归菜单`); page.active = page.body; }
+    assert(r.press("confirm").stopped, "焦点不在菜单里：回车不往下漏"); eq(only(r), ""); assert(m.open);
+  }));
+  it("从窗里开出来的下拉：快捷键归那扇窗，指到下拉上也一样；窗做了 = 菜单收掉，没有这个键 = 什么都不发生", () => withRig((r) => {
+    const w = addWindow(r, "视图设置", (k) => (k === " " ? "taken" : null)), btn = r.el("钮", "BUTTON", w.el);
+    r.hover(w.el); const m = addMenu(r, "下拉", btn);
+    r.hover(m.el); assert(w.lit, "还亮着"); r.got.length = 0;
+    r.press("g"); eq(only(r), "", "不透到主视口"); assert(m.open);
+    r.press("space"); assert(!m.open);
+    addMenu(r, "右键页"); r.captured = "popup"; r.got.length = 0; r.press("g"); eq(only(r), "key:g", "右键页开着：归交互内核，不看指着哪扇窗");
+  }));
+  it("元素被别处删了 = 当它收了；里面还有一层 = Esc 先收里面的；拆画面抛了账上也不留", () => withRig((r) => {
+    const M = r.gate.menus, st = { there: true, inner: true };
+    M.open({ label: "甲", contains: () => false, up: () => st.there, onClose() {} }); assert(M.up()); st.there = false; assert(!M.up());
+    const b = addMenu(r, "乙", undefined, { back: () => { const was = st.inner; st.inner = false; return was; } });
+    r.press("cancel"); assert(b.open); r.press("cancel"); assert(!b.open);
+    const t = M.open({ label: "丙", contains: () => false, onClose() { throw new Error("拆坏了"); } });
+    let said = ""; try { t.close(); } catch (e) { said = (e as Error).message; } eq(said, "拆坏了"); assert(!M.up() && r.gate.admits("key"));
+  }));
+  it("网页上的菜单零件只经 menu-layer.ts 登记，不自己在 document、window 上听键和按下", () => {
+    for (const f of ["popup-menu", "choice-layer", "nav-menu", "tree-select"]) { const t = fs.readFileSync(`src/app/ui/${f}.ts`, "utf8"); assert(t.includes('from "./menu-layer.ts"') && !/inputGate|(document|window)\.addEventListener/.test(t), f); }
+    const users = fs.readdirSync("src", { recursive: true }).map((f) => `src/${f.replace(/\\/g, "/")}`).filter((f) => f.endsWith(".ts") && /\bmenus\.open\(/.test(fs.readFileSync(f, "utf8")));
+    eq(users.sort().join(), "src/app/ui/menu-layer.ts,src/user-space/interaction/kernel.ts");
   });
+});
+
+// ---------- 输入闸自己 ----------
+describe("输入闸：Esc、叠着的面", () => {
   it("超然的面不接 Esc（忙碌、没声明 Esc 值的闸门）= 吞掉，不穿到下面", () => {
     const g = createInputGate(); let lower = 0;
-    g.face({ kind: "face", label: "处理中", rank: 700, root: "#busyOverlay", up: () => true }); g.face({ kind: "face", label: "面板", rank: 500, root: "#sheet", up: () => true, esc: () => { lower++; return true; } });
+    g.face({ label: "处理中", rank: 700, root: "#busyOverlay", up: () => true }); g.face({ label: "面板", rank: 500, root: "#sheet", up: () => true, esc: () => { lower++; return true; } });
     eq(g.escape(), "blocked"); eq(lower, 0);
   });
   it("叠着的两张面：在哪一张里都放；面自己关了（直接 hidden）闸当场知道；退名册后不再算", () => {
-    const g = createInputGate(), st = { on: true }, off = g.face({ kind: "face", label: "闸门", rank: 450, root: "#syncGate", up: () => st.on });
-    g.face({ kind: "face", label: "面板", rank: 500, root: "#sheet", up: () => st.on });
+    const g = createInputGate(), st = { on: true }, off = g.face({ label: "闸门", rank: 450, root: "#syncGate", up: () => st.on });
+    g.face({ label: "面板", rank: 500, root: "#sheet", up: () => st.on });
     const at = (want: string) => (root: unknown): boolean => root === want;
     assert(!g.blocks("key", at("#syncGate")) && !g.blocks("key", at("#sheet")) && g.blocks("key", at("")));
     st.on = false; assert(g.admits("key")); off(); off(); st.on = true; assert(!g.blocks("key", at("#sheet")));
