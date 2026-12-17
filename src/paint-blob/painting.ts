@@ -158,8 +158,8 @@ export function openPaintingTiles(warn: (msg: string) => void): PaintingTiles {
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
 
-/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。clippingMask = 剪贴蒙版；lockAlpha = 锁定不透明度。 */
-export interface PaintingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha: boolean }
+/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思；guid = 图层存进文件的身份（画画内核发的，撤销、重做、换先后、存了再开都不变；抄一份出来的是新的）。clippingMask = 剪贴蒙版；lockAlpha = 锁定不透明度。 */
+export interface PaintingLayer { readonly id: number; readonly guid: string; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha: boolean }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export const PAINTING_BLEND_MODES: readonly string[] = BLEND_MODES;
 /** 照表搬 texel 的几种取样（warp 的 filter；词和算式都是画画内核的 warpByTable）：最近邻、双线性、双三次、预滤波 B 样条。 */
@@ -268,7 +268,7 @@ interface Held { readonly bytes: Uint8Array; readonly pos: number }
 type Overlay = NonNullable<Parameters<GLBoard["composite"]>[3]>[number];
 /** 内核的 PaintingView 交的节点（只用到的那几样）。view.layers = 这一版读得了的图层和组；view.stackNodes、locateNode 的 siblings = 整个图层栈，
  *  里面多一种「读不了的节点」（内核的 ViewUnreadable：isUnreadable = true，不是图层，不合成、不能画、不能改）。 */
-type ViewShape = { readonly id: number; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha?: boolean;
+type ViewShape = { readonly id: number; readonly guid: string; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha?: boolean;
   readonly children?: readonly ViewShape[]; readonly pixels?: unknown };
 type StackShape = { readonly id: number; readonly guid: string; readonly isUnreadable?: true; readonly isGroup?: boolean; readonly stackChildren?: readonly StackShape[];
   readonly unreadable?: { readonly tag: string; readonly why: string; readonly name?: string } };
@@ -373,11 +373,11 @@ export class Painting implements WorkpieceBlob {
     return { width: v.width, height: v.height };
   }
 
-  /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
+  /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、GUID、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
   layers(): readonly PaintingLayer[] | null {
     if (this._state !== "unfolded") return null;
     const out: PaintingLayer[] = [];
-    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.isGroup) walk(n.children ?? []); else out.push({ id: n.id, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha === true }); } };
+    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.isGroup) walk(n.children ?? []); else out.push({ id: n.id, guid: n.guid, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha === true }); } };
     walk(this._readable());
     return out;
   }

@@ -5,9 +5,9 @@
 // 每样知识的主人：
 //   · 一个定义有哪几张 image = 绘制系统的 image_mapping（readImageMapping）；一张 image 里有哪几个图层 = 绘制系统的读法 paintLayers。这里只读。
 //   · 改图层（藏起、改名、换先后、新建、删、不透明度）= 绘制系统的命令 paint.add_layer / remove_layer / set_layer / move_layer / duplicate_layer / clear_layer / merge_layer_down / merge_all_to_new_layer，一下 = 一步、进撤销。
-//   · paint target（画笔写进哪一张）、点着的图层（画在哪一层）= 工作台的视图（PAINT_TARGET、PAINT_LAYER；不是命令、不进撤销）。点一行 = 写这两格。
-//     视图里存的是位置（从最底下往上第几个），位置 → 图层只在 ../pointed-layer.ts 换；画笔问同一个函数。
-//   · 这一页自己做的新建、删、换先后之后，「点着的」跟着那一层走（新建 = 点着新的那一个；删 = 点着它下面那一个）；撤销、脚本挪了图层不跟（位置留着，看得见点着的换了）。
+//   · paint target（画笔写进哪一张）、点着的图层（画在哪一层）= 工作台的视图（PAINT_TARGET、PAINT_LAYER_GUID；不是命令、不进撤销）。点一行 = 写这两格。
+//     视图里存的是图层的 GUID（层次控件工单第 3 刀），GUID → 图层只在 ../pointed-layer.ts 换；画笔问同一个函数。
+//   · 这一页自己做的：新建 = 点着新的那一个；删 = 点着它下面那一个。换先后、撤销、脚本挪了图层，点着的还是原来那一层；点着的那一层不在了 = 照最上面的。
 //   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（混合模式、不透明度、
 //     剪贴蒙版、锁定不透明度），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
 //   · 行尾只留「状态」（眼睛）和「…」（2026-12-14 tentative，和层级页同一套）：点眼睛 = 显示 / 藏起；按住划过几行 = 一步改完；Alt+点 = 只显示这一层（同一张画的别的都藏起，再 Alt+点 = 都显示）。
@@ -46,9 +46,9 @@ export interface PaintLayersDeps {
   /** paint target（工作台的视图）。 */
   target(): string;
   setTarget(semantic: string): void;
-  /** 点着的图层的位置（工作台的视图；从最底下往上第几个，null = 最上面）。 */
-  pointedAt(): number | null;
-  setPointedAt(at: number | null): void;
+  /** 点着的图层的 GUID（工作台的视图；null = 最上面）。 */
+  pointedGuid(): string | null;
+  setPointed(guid: string): void;
   /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。 */
   /** 画笔这一刻能不能画（画笔的前提）：能 = null；不能 = 为什么 + 可以有的一颗 consent 钮（没有画布 =「创建画布…」）。 */
   canvas(): { readonly why: string; readonly consent: { readonly label: string; readonly icon?: string } | null } | null;
@@ -125,7 +125,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   let bgDrawer: string | null = null;
   const splitChoices: SplitChoices = { count: 4, set: null };
   /** paint target 那一张的点着的图层（没有画 = null）。 */
-  const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedAt());
+  const pointedNow = (asset: Guid) => pointedLayer(reader, asset, d.target(), d.pointedGuid());
   /** 这一页叫过解开的画（一份字节一次）；解不开的记着，不再试，直到这张图的字节换过。 */
   const unfolding = new WeakSet<Painting>(), failed = new WeakSet<Painting>();
   /** 一张画还收着 = 这一页自己叫它解开（以前只有显示问到才解开，显示没画它的时候这一页一直停在「还在解开」）。交回这一行后面写什么。 */
@@ -219,12 +219,13 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     return page(rows, null, commands);
   }
 
-  /** 跑一步；之后点着的那一个图层还在 = 位置跟着它（换先后、在它下面新建、删了它下面的那一个都会挪它的位置）。 */
+  /** 点着这一个图层（不给 = 不动）。 */
+  function point(l: PaintLayer | undefined): void { if (l && l.guid !== d.pointedGuid()) d.setPointed(l.guid); }
+  /** 跑一步；之后点着的那一个图层还在 = 还点着它。视图里已经是它的 GUID 就不用写；没点过的（照最上面的）这时写明，不然换了先后之后「最上面」是另一个。 */
   function stepKeeping(asset: Guid, calls: readonly ApiCall[], label: string, done: string): boolean {
-    const before = pointedNow(asset)?.layer.id ?? null;
+    const before = pointedNow(asset)?.layer ?? null;
     if (!d.step(calls, label, { done })) return false;
-    const after = paintLayers(reader, asset, d.target()), i = before === null || !after ? -1 : after.findIndex((l) => l.id === before);
-    if (i >= 0 && i !== d.pointedAt()) d.setPointedAt(i);
+    if (before) point((paintLayers(reader, asset, d.target()) ?? []).find((l) => l.guid === before.guid));
     return true;
   }
   /** 开关一张画的背景的眼睛：一步。背景还没有颜色（这之前存的画）= 点开时明写白色一起交。 */
@@ -241,12 +242,12 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (r.kind === "background") { if (clicks === 1) bgDrawer = bgDrawer === r.semantic ? null : r.semantic; return; }   // 背景不是图层：不点着它，只展开 / 收起它的抽屉（颜色）
     if (r.semantic !== d.target()) { d.setTarget(r.semantic); drawerOpen = false; }
     if (r.kind === "image") { d.say(`画笔以后写进「${r.semantic}」这一张`); return; }
-    const layers = paintLayers(reader, asset, r.semantic) ?? [], i = layers.findIndex((l) => l.id === r.layer);
-    if (i < 0) return;
+    const layer = (paintLayers(reader, asset, r.semantic) ?? []).find((l) => l.id === r.layer);
+    if (!layer) return;
     if (pointedNow(asset)?.layer.id === r.layer && r.semantic === d.target()) { if (clicks === 1) drawerOpen = !drawerOpen; return; }   // 连点的第二下不算（不然双击 = 开了又关）   // 再点一次点着的那一个 = 展开 / 收起它的抽屉
     drawerOpen = false;
-    d.setPointedAt(i);
-    d.say(`画笔以后画在「${layers[i].name}」这一层`);
+    point(layer);
+    d.say(`画笔以后画在「${layer.name}」这一层`);
   }
   function command(id: string): void {
     if (id === CREATE) { d.runCreateCanvas(); return; }
@@ -256,8 +257,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (id === ADD) {
       const name = newName(p.layers), had = new Set(p.layers.map((l) => l.id));
       if (!d.step([{ name: "paint.add_layer", args: { asset, semantic, name, above: p.layer.id } }], "新建图层", { done: `新建了图层「${name}」` })) return;
-      const now = paintLayers(reader, asset, semantic) ?? [], i = now.findIndex((l) => !had.has(l.id));
-      if (i >= 0) d.setPointedAt(i);   // 点着新的那一个
+      point((paintLayers(reader, asset, semantic) ?? []).find((l) => !had.has(l.id)));   // 点着新的那一个
       return;
     }
     if (id === PAINT_LAYERS_MERGE_DOWN) {
@@ -268,8 +268,9 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (id === REMOVE && p.layers.length <= 1) { clearLayer(asset, { kind: "layer", semantic, layer: p.layer.id }, p.layer.name); return; }
     if (id === REMOVE) {
       if (!d.step([{ name: "paint.remove_layer", args: { asset, semantic, layer: p.layer.id } }], "删掉图层", { done: `删掉了图层「${p.layer.name}」` })) return;
-      if ((paintLayers(reader, asset, semantic) ?? []).some((l) => l.id === p.layer.id)) return;   // 命令自己说了做不了
-      d.setPointedAt(Math.max(0, p.index - 1));   // 点着它下面那一个（删的是最底下 = 新的最底下）
+      const left = paintLayers(reader, asset, semantic) ?? [];
+      if (left.some((l) => l.id === p.layer.id)) return;   // 命令自己说了做不了
+      point(left[Math.max(0, p.index - 1)]);   // 点着它下面那一个（删的是最底下 = 新的最底下）
     }
   }
   function drop(a: Extract<ListAction, { kind: "drop" }>, r: RowRef): void {
@@ -305,19 +306,20 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     const pointed = r.semantic === d.target() ? pointedNow(asset) : null;
     if (pointed && pointed.layer.id === r.layer) {
       if (!d.step([call], "删掉图层", { done })) return;
-      if ((paintLayers(reader, asset, r.semantic) ?? []).some((l) => l.id === r.layer)) return;   // 命令自己说了做不了
-      d.setPointedAt(Math.max(0, i - 1)); drawerOpen = false;
+      const left = paintLayers(reader, asset, r.semantic) ?? [];
+      if (left.some((l) => l.id === r.layer)) return;   // 命令自己说了做不了
+      point(left[Math.max(0, i - 1)]); drawerOpen = false;
       return;
     }
     if (r.semantic === d.target()) stepKeeping(asset, [call], "删掉图层", done); else d.step([call], "删掉图层", { done });
   }
-  /** 跑一条会让图层多出来、少掉的命令：一步。point = 做成之后点着谁（它的 id；null = 照旧点着原来那一层）。 */
-  function stepPointing(semantic: string, call: ApiCall, label: string, done: string, point: (had: readonly PaintLayer[], now: readonly PaintLayer[], pointedId: number | null) => number | null): void {
+  /** 跑一条会让图层多出来、少掉的命令：一步。pick = 做成之后点着谁（它的 id；null = 照旧点着原来那一层）。 */
+  function stepPointing(semantic: string, call: ApiCall, label: string, done: string, pick: (had: readonly PaintLayer[], now: readonly PaintLayer[], pointedId: number | null) => number | null): void {
     const asset = d.layerAsset()!, had = paintLayers(reader, asset, semantic) ?? [], before = semantic === d.target() ? pointedNow(asset)?.layer.id ?? null : null;
     if (!d.step([call], label, { done }) || semantic !== d.target()) return;
-    const now = paintLayers(reader, asset, semantic) ?? [], want = point(had, now, before) ?? before, i = now.findIndex((l) => l.id === want);
+    const now = paintLayers(reader, asset, semantic) ?? [], want = pick(had, now, before) ?? before;
     if (want !== before) drawerOpen = false;
-    if (i >= 0 && i !== d.pointedAt()) d.setPointedAt(i);
+    point(now.find((l) => l.id === want));
   }
   function duplicateLayer(asset: Guid, r: Extract<RowRef, { kind: "layer" }>, name: string): void {
     stepPointing(r.semantic, { name: "paint.duplicate_layer", args: { asset, semantic: r.semantic, layer: r.layer } }, "复制图层", `复制了图层「${name}」`,
@@ -345,9 +347,9 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     d.openDialog(edit, () => {
       dirty = true;
       if (!pointed) return;
-      const more = (paintLayers(reader, asset, semantic) ?? []).length - had.length;   // 多出来几个
-      if (pointed.index >= at) d.setPointedAt(pointed.index + more);
-      if (pointed.index === at) drawerOpen = false;
+      const now = paintLayers(reader, asset, semantic) ?? [];
+      if (pointed.index !== at) { point(now.find((l) => l.guid === pointed.layer.guid)); return; }
+      point(now[at + now.length - had.length]); drawerOpen = false;   // 拆出来的排在原来那一个的位置上，多出来几个就往上数几个
     });
   }
   /** 点了眼睛、划过几行的眼睛：都改成和第一行改完一样；Alt+点（单击）= 只显示这一层。一步。 */
@@ -409,7 +411,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         else if (a.item === M_BOTTOM) moveTo(asset, r, 0);
         else if (a.item === M_DRAWER) {   // 设置：这一行没点着 = 先点着它、展开它的抽屉；点着的 = 展开 / 收起
           if (pointedNow(asset)?.layer.id === r.layer && r.semantic === d.target()) drawerOpen = !drawerOpen;
-          else { if (r.semantic !== d.target()) d.setTarget(r.semantic); d.setPointedAt(i); drawerOpen = true; }
+          else { if (r.semantic !== d.target()) d.setTarget(r.semantic); point(layer); drawerOpen = true; }
         }
         else if (a.item === M_DUPLICATE) duplicateLayer(asset, r, layer.name);
         else if (a.item === M_MERGE_DOWN) mergeDown(asset, r, layer.name);

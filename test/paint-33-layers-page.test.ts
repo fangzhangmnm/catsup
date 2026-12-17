@@ -12,7 +12,7 @@ import { OrbitCamera } from "../src/view/camera.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
-import { ACTIVE_PATH, PAINT_LAYER, PAINT_TARGET, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { ACTIVE_PATH, PAINT_LAYER_GUID, PAINT_TARGET, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { exportWorkbench, importWorkbench } from "../src/user-space/workbench/files.ts";
 import { pointedLayer } from "../src/user-space/interaction/pointed-layer.ts";
 import { DIALOG_CONFIRM, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, MODE_ITEM, PAINT_LAYERS_LIST, type ListAction } from "../src/user-space/interaction/ui-interface.ts";
@@ -48,10 +48,10 @@ function rig(o: { readonly noCanvas?: boolean } = {}) {
   const page = () => k.ui.display.lists[PAINT_LAYERS_LIST]!;
   const act = (a: ListAction) => k.ui.list(PAINT_LAYERS_LIST, a);
   const layers = () => paintLayers(d.reader, ROOT)!;
-  const pointed = () => pointedLayer(d.reader, ROOT, wb.view.get(PAINT_TARGET, SCENE), wb.view.get(PAINT_LAYER, SCENE))!;
+  const pointed = () => pointedLayer(d.reader, ROOT, wb.view.get(PAINT_TARGET, SCENE), wb.view.get(PAINT_LAYER_GUID, SCENE))!;
   const rowOf = (layer: number) => page().rows.find((r) => r.id.startsWith(`l:${layer}:`))!;
   const tap = (row: string) => act({ kind: "tap", row, clicks: 1, shift: false, ctrl: false });
-  return { d, wb, k, page, act, layers, pointed, rowOf, tap };
+  return { d, api, wb, k, page, act, layers, pointed, rowOf, tap };
 }
 
 describe("绘制工单第 33 刀：图层页", () => {
@@ -62,7 +62,7 @@ describe("绘制工单第 33 刀：图层页", () => {
     eq(rows.filter((x) => x.depth === 1).map((x) => x.label).join(","), [...[...r.layers()].reverse().map((l) => l.name), "背景"].join(","));   // 最后一行 = 这张画的背景（绘制工单第 61 刀）
     assert(r.rowOf(r.pointed().layer.id).marks.includes("selected"), "点着的 = 没写过 = 最上面那一个");
   });
-  it("新建图层 = 一步，点着新的那一个；点一行 = 写视图的位置，不进撤销", () => {
+  it("新建图层 = 一步，点着新的那一个；点一行 = 写视图的 GUID，不进撤销", () => {
     const r = rig();
     const had = r.layers().map((l) => l.id);
     r.act({ kind: "command", command: "paint_layers.add" });
@@ -73,7 +73,7 @@ describe("绘制工单第 33 刀：图层页", () => {
     const bottom = r.layers()[0];
     const undoBefore = r.d.canUndo();
     r.tap(r.rowOf(bottom.id).id);
-    eq(r.wb.view.get(PAINT_LAYER, SCENE), 0);
+    eq(r.wb.view.get(PAINT_LAYER_GUID, SCENE), bottom.guid);
     eq(r.pointed().layer.id, bottom.id);
     eq(r.d.canUndo(), undoBefore, "点一行不是命令");
   });
@@ -135,7 +135,7 @@ describe("绘制工单第 33 刀：图层页", () => {
     r.act({ kind: "drop", row: r.rowOf(top.id).id, parent: "i:color", before: null });   // 排最后 = 显示里最下面 = 最底下
     eq(r.layers()[0].id, top.id, "到了最底下");
     eq(r.pointed().layer.id, top.id, "点着的跟过去");
-    eq(r.wb.view.get(PAINT_LAYER, SCENE), 0);
+    eq(r.wb.view.get(PAINT_LAYER_GUID, SCENE), top.guid);
   });
   it("抽屉：再点一次点着的那一行 = 展开（里面一格不透明度），改了 = 改那一层；再点收起；点别的图层 = 收起", () => {
     const r = rig();
@@ -202,12 +202,38 @@ describe("绘制工单第 33 刀：图层页", () => {
     r.k.ui.act(MODE_ITEM + "paint");
     assert(tabs().includes(PAINT_LAYERS_LIST), "回来了");
   });
-  it("点着的图层存进工作台、存了再开还在（视图的 paint_layer）", () => {
+  it("点着的图层存进工作台、存了再开还在（视图的 paint_layer_guid）", () => {
     const r = rig();
     r.act({ kind: "command", command: "paint_layers.add" });
     r.tap(r.rowOf(r.layers()[0].id).id);
     const wb2 = openWorkbench(WORKBENCH_KEYS);
     eq(importWorkbench(wb2, JSON.parse(JSON.stringify(exportWorkbench(r.wb)))).length, 0, "都读得懂");
-    eq(wb2.view.get(PAINT_LAYER, SCENE), 0);
+    eq(wb2.view.get(PAINT_LAYER_GUID, SCENE), r.layers()[0].guid);
+  });
+  it("撤销、脚本挪了图层，点着的还是原来那一层；它没了 = 照最上面的，回来了又是它（层次控件工单第 3 刀）", () => {
+    const r = rig(), remove = (layer: number) => r.api.runGesture([{ name: "paint.remove_layer", args: { asset: ROOT, semantic: "color", layer } }]);
+    r.act({ kind: "command", command: "paint_layers.add" }); r.act({ kind: "command", command: "paint_layers.add" });
+    const [a, b, c] = r.layers();
+    r.tap(r.rowOf(b.id).id);
+    r.api.runGesture([{ name: "paint.move_layer", args: { asset: ROOT, semantic: "color", layer: b.id, to: 2 } }]); eq(r.pointed().layer.id, b.id, "脚本挪了它"); eq(r.pointed().index, 2);
+    r.d.undo(); eq(r.pointed().layer.id, b.id, "撤销"); eq(r.pointed().index, 1);
+    remove(a.id); eq(r.pointed().layer.id, b.id, "删了下面的"); r.d.undo(); eq(r.pointed().layer.id, b.id);
+    remove(b.id); eq(r.pointed().layer.id, c.id, "它没了 = 最上面的"); r.d.undo(); eq(r.pointed().layer.id, b.id, "回来了又是它");
+  });
+  it("没点过（照最上面的）时把最上面那一个往下挪：点着的跟着它", () => {
+    const r = rig();
+    r.api.runGesture([{ name: "paint.add_layer", args: { asset: ROOT, semantic: "color", name: "上" } }]);
+    eq(r.wb.view.get(PAINT_LAYER_GUID, SCENE), null);
+    const top = r.pointed().layer.id;
+    r.act({ kind: "menu", row: r.rowOf(top).id, item: "down" });
+    eq(r.pointed().layer.id, top); eq(r.pointed().index, 0);
+  });
+  it("老文件里的 paint_layer（位置）不读：点着最上面一层，别的照读，存的时候原样写回", () => {
+    const r = rig(); r.act({ kind: "command", command: "paint_layers.add" });
+    const files = JSON.parse(JSON.stringify(exportWorkbench(r.wb))), text = JSON.stringify(files);
+    const old = JSON.parse(text.replace(/"paint_layer_guid":\{[^}]*\}/, `"paint_layer":{"${SCENE}":0}`).replace(/("paint_target":\{"version":)"1\.2\.0"/, '$1"1.1.0"'));
+    assert(JSON.stringify(old).includes('"paint_layer":') && !JSON.stringify(old).includes("paint_layer_guid"), "造出来的是老样子");
+    const wb2 = openWorkbench(WORKBENCH_KEYS); importWorkbench(wb2, old);
+    eq(wb2.view.get(PAINT_LAYER_GUID, SCENE), null); eq(wb2.view.get(PAINT_TARGET, SCENE), "color");
   });
 });

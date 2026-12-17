@@ -17,7 +17,8 @@ import { OrbitCamera } from "../src/view/camera.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
-import { ACTIVE_PATH, PAINT_LAYER, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { ACTIVE_PATH, PAINT_LAYER_GUID, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { pointedLayer } from "../src/user-space/interaction/pointed-layer.ts";
 import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, MODE_ITEM, PAINT_LAYERS_LIST } from "../src/user-space/interaction/ui-interface.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
@@ -132,7 +133,7 @@ describe("绘制工单第 90 刀：锁定不透明度", () => {
     const s = scene(); set(s, s.top, { lock_alpha: true, visible: false, clipping_mask: true });
     const n = count(s);
     s.run(C("paint.repack")); eq(count(s), n, "重排之后 texel 个数一样");
-    eq(JSON.stringify(paintLayers(s.d.reader, ROOT)![1]), JSON.stringify({ id: s.top, name: "上色", mode: "source-over", opacity: 1, visible: false, clippingMask: true, lockAlpha: true }));
+    eq(JSON.stringify(paintLayers(s.d.reader, ROOT)![1]), JSON.stringify({ id: s.top, guid: paintLayers(s.d.reader, ROOT)![1].guid, name: "上色", mode: "source-over", opacity: 1, visible: false, clippingMask: true, lockAlpha: true }));
   });
   it("存了再开两样都在；什么都不给 = 说一句", async () => {
     const s = scene(); set(s, s.top, { clipping_mask: true, lock_alpha: true });
@@ -157,7 +158,7 @@ describe("绘制工单第 90、91 刀：图层页", () => {
     k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
     const row = (layer: number) => k.ui.display.lists[PAINT_LAYERS_LIST]!.rows.find((r) => r.id.startsWith(`l:${layer}:`))!;
     const menu = (layer: number, item: string): void => k.ui.list(PAINT_LAYERS_LIST, { kind: "menu", row: row(layer).id, item });
-    const pointed = (): number => { const at = wb.view.get(PAINT_LAYER, SCENE) as number | null, l = paintLayers(s.d.reader, ROOT)!; return l[at ?? l.length - 1].id; };
+    const pointed = (): number => { return pointedLayer(s.d.reader, ROOT, "color", wb.view.get(PAINT_LAYER_GUID, SCENE))!.layer.id; };
     return { s, k, wb, row, menu, pointed, why: (layer: number, item: string) => row(layer).menu!.find((m) => m.id === item)!.disabled };
   }
   it("抽屉里两个开关：一格 = 一步；行上出角标；混合模式和不透明度不是缺省才写短字", () => {

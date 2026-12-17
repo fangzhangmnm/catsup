@@ -14,7 +14,8 @@ import { OrbitCamera } from "../src/view/camera.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
-import { ACTIVE_PATH, PAINT_LAYER, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { ACTIVE_PATH, PAINT_LAYER_GUID, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { pointedLayer } from "../src/user-space/interaction/pointed-layer.ts";
 import { DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, HIERARCHY_LIST, HIERARCHY_WINDOW, MODE_ITEM, PAINT_LAYERS_LIST } from "../src/user-space/interaction/ui-interface.ts";
 import { readPalette } from "../src/controller/palette-value.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
@@ -117,11 +118,12 @@ describe("绘制工单第 64 刀：按颜色拆图层", () => {
     k.ui.set(DIALOG_GROUP, "count", 2); eq(swatches().length, 2); eq(paintLayers(s.d.reader, ROOT)!.length, 3, "从原来的样子重拆，不叠加");
     k.ui.set(DIALOG_GROUP, "set", "b"); assert(swatches().every((w) => w.label === w.color), "换一套色名");
     k.ui.act(DIALOG_CANCEL); eq(paintLayers(s.d.reader, ROOT)!.length, 2); eq(s.d.topHistoryStep(), step);
-    wb.view.set(PAINT_LAYER, 1, SCENE);   // 点着上面那一层
+    const guidAt = (i: number): string => paintLayers(s.d.reader, ROOT)![i].guid;
+    wb.view.set(PAINT_LAYER_GUID, guidAt(1), SCENE);   // 点着上面那一层
     open(s.bottom); eq(swatches().length, 2, "记得上一次拆几个"); k.ui.set(DIALOG_GROUP, "count", 3); k.ui.act(DIALOG_CONFIRM);
-    eq(paintLayers(s.d.reader, ROOT)!.length, 4); eq(paintLayers(s.d.reader, ROOT)![wb.view.get(PAINT_LAYER, SCENE)!].id, s.top, "点着的还是原来那一层");
+    eq(paintLayers(s.d.reader, ROOT)!.length, 4); eq(pointedLayer(s.d.reader, ROOT, "color", wb.view.get(PAINT_LAYER_GUID, SCENE))!.layer.id, s.top, "点着的还是原来那一层");
     s.d.undo(); eq(paintLayers(s.d.reader, ROOT)!.length, 2, "一步"); eq(s.d.topHistoryStep(), step);
-    wb.view.set(PAINT_LAYER, 0, SCENE); open(s.bottom); k.ui.act(DIALOG_CONFIRM);
-    eq(wb.view.get(PAINT_LAYER, SCENE), 2, "拆的就是点着的 = 点着拆出来的最上面一个");
+    wb.view.set(PAINT_LAYER_GUID, guidAt(0), SCENE); open(s.bottom); k.ui.act(DIALOG_CONFIRM);
+    eq(wb.view.get(PAINT_LAYER_GUID, SCENE), guidAt(2), "拆的就是点着的 = 点着拆出来的最上面一个");
   });
 });

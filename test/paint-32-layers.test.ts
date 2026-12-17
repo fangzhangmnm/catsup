@@ -5,7 +5,7 @@
 //   · 换先后：两层在同一处各画一笔不透明的，中间那个 texel 的颜色 = 上面那一层的；换回去 = 逐字节一样。
 //   · 每条命令 = 历史里一步；撤到头 = 开头，重做到头 = 做完那一刻（逐字节、图层的单子一样，id 不变）。
 //   · 同一步里先后落在两个图层的两条 paint.stroke = 两笔，各落各的。
-//   · 存了再开：图层的名字、先后、看不看得见、不透明度、像素都在。
+//   · 存了再开：图层的 GUID、名字、先后、看不看得见、不透明度、像素都在。
 //   · 做不了的说一句：只剩一层时删、不是这张 image 的图层、名字是空的。
 import { apiHandOf } from "./step-hand.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
@@ -185,19 +185,19 @@ describe("绘制工单第 32 刀：一张 image 里的图层", () => {
     eq(listOf(s.d), before);
     assert(pictureOf(s.d).rgba.every((v) => v === 0), "撤一次 = 空白、一个图层");
   });
-  it("存了再开：图层的名字、先后、看不看得见、不透明度、像素都在", async () => {
+  it("存了再开：图层的 GUID、名字、先后、看不看得见、不透明度、像素都在", async () => {
     const { s, line, color } = twoLayers();
     run(s, { name: "paint.set_layer", args: { asset: ROOT, layer: line, opacity: 0.5 } });
     const hidden = addLayer(s, "草稿", line);
     run(s, { name: "paint.set_layer", args: { asset: ROOT, layer: hidden, visible: false } });
     void color;
-    const before = pictureOf(s.d), want = layersOf(s.d).map((l) => ({ name: l.name, opacity: l.opacity, visible: l.visible, mode: l.mode }));
+    const before = pictureOf(s.d), want = layersOf(s.d).map((l) => ({ guid: l.guid, name: l.name, opacity: l.opacity, visible: l.visible, mode: l.mode }));
     const files = await savedFiles(s.d);
     const door = await inspectPackage(memoryFiles(files), { build: documentBuild(productDocumentOptions([], graphics)), blobs: { ora: (bytes: Uint8Array) => new Painting(bytes, scriptPaintingOpts(graphics)) } });
     eq(door.blocking.length + door.droppable.length, 0, "再开：不挡、不问丢不丢");
     const d = withGeometryReadings((await door.open()).document as Document);
     await readyPaintImage(d.reader, IMAGE as Guid);
-    eq(JSON.stringify(layersOf(d).map((l) => ({ name: l.name, opacity: l.opacity, visible: l.visible, mode: l.mode }))), JSON.stringify(want), "图层的单子");
+    eq(JSON.stringify(layersOf(d).map((l) => ({ guid: l.guid, name: l.name, opacity: l.opacity, visible: l.visible, mode: l.mode }))), JSON.stringify(want), "图层的单子");
     same(pictureOf(d).rgba, before.rgba, "再开回来的像素");
     const again: Scene = { d, api: new APIRegistry(d, PRODUCT_API_MODULES) }, top = layersOf(d)[2].id;
     run(again, { name: "paint.set_layer", args: { asset: ROOT, layer: top, visible: false } });

@@ -41,6 +41,9 @@ const UV_LAYOUT_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "te
 const DEFAULT_SMOOTH_MODE_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "tenant", name: "default_smooth_mode" });
 /** 2026-12-15（绘制工单第 84 刀，Claude Opus 5.5；user：「要不要跟着界面改名 可以」）：油漆桶「停在」那两格改名，和界面上的字一个意思（「分界」user 定了不当官方词）。值的意思没变。 */
 const BUCKET_STOP_AT: readonly NameChange[] = Object.freeze([{ kind: "field", from: ["delimit_sharp"], to: ["stop_at_sharp"] }, { kind: "field", from: ["delimit_uv_seam"], to: ["stop_at_uv_seam"] }] as const);
+/** 2026-12-17（层次控件工单第 3 刀，Claude Opus 5.5）：视图的子模块 paint_target 里的 paint_layer（点着的图层的位置）退役，取代它的是 paint_layer_guid（图层的 GUID）。
+ *  不写成改名：值的意思变了。退役 = 老文件里的 paint_layer 原样带着、不读、不转换（老文件打开 = 点着最上面一层）；这个名字以后不许再声明。 */
+const PAINT_LAYER_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "field", name: "paint_layer" });
 export const NAME_CHANGES: NameChanges = Object.freeze({
   audio: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   definitions: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
@@ -51,6 +54,7 @@ export const NAME_CHANGES: NameChanges = Object.freeze({
   layers: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   materials: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   paint_bucket: BUCKET_STOP_AT,
+  paint_target: [PAINT_LAYER_RETIRED],
   texts: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
 });
 

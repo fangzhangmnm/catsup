@@ -14,7 +14,8 @@ import { OrbitCamera } from "../src/view/camera.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
-import { ACTIVE_PATH, PAINT_LAYER, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { ACTIVE_PATH, PAINT_LAYER_GUID, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { pointedLayer } from "../src/user-space/interaction/pointed-layer.ts";
 import { HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, MODE_ITEM, PAINT_LAYERS_LIST } from "../src/user-space/interaction/ui-interface.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
 import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
@@ -65,7 +66,7 @@ describe("绘制工单第 88 刀：图层的合并、复制、清空、混合模
       const before = picture(s), l0 = list(s);
       eq((s.run(C("paint.merge_layer_down", { layer: s.top })) as { layer: number }).layer, s.bottom);
       const after = picture(s), l1 = paintLayers(s.d.reader, ROOT)!;
-      eq(JSON.stringify(l1), JSON.stringify([{ id: s.bottom, name: "线稿", mode: "source-over", opacity: 1, visible: true, clippingMask: false, lockAlpha: false }]));
+      eq(JSON.stringify(l1), JSON.stringify([{ id: s.bottom, guid: l1[0].guid, name: "线稿", mode: "source-over", opacity: 1, visible: true, clippingMask: false, lockAlpha: false }]));
       assert(worst(before, after) <= 1, `${JSON.stringify(set)}：合成好的图差 ${worst(before, after)}`);
       s.d.undo(); eq(list(s), l0); assert(same(picture(s), before), "撤销");
       s.d.redo(); eq(list(s), JSON.stringify(l1)); assert(same(picture(s), after), "重做");
@@ -110,7 +111,7 @@ describe("绘制工单第 88 刀：图层的合并、复制、清空、混合模
     s.run(C("paint.set_layer", { layer: s.bottom, opacity: 0.3, mode: "overlay" }));
     const copy = (s.run(C("paint.duplicate_layer", { layer: s.bottom })) as { layer: number }).layer, ls = paintLayers(s.d.reader, ROOT)!;
     eq(ls.map((l) => l.id).join(), [s.bottom, copy, s.top].join());
-    eq(JSON.stringify({ ...ls[1], id: 0 }), JSON.stringify({ ...ls[0], id: 0 }));
+    assert(ls[1].guid !== ls[0].guid, "抄出来的是新的 GUID"); eq(JSON.stringify({ ...ls[1], id: 0, guid: "" }), JSON.stringify({ ...ls[0], id: 0, guid: "" }));
     const px = s.pixels(s.bottom).slice(); assert(same(px, s.pixels(copy)), "像素一样");
     s.run(C("paint.clear_layer", { layer: copy }));
     assert(s.pixels(copy).every((v) => v === 0), "清空了"); assert(same(px, s.pixels(s.bottom)), "原来那个不动");
@@ -145,7 +146,7 @@ describe("绘制工单第 88 刀：图层页", () => {
     k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
     const row = (layer: number) => k.ui.display.lists[PAINT_LAYERS_LIST]!.rows.find((r) => r.id.startsWith(`l:${layer}:`))!;
     const menu = (layer: number, item: string): void => k.ui.list(PAINT_LAYERS_LIST, { kind: "menu", row: row(layer).id, item });
-    const pointed = (): number => { const at = wb.view.get(PAINT_LAYER, SCENE) as number | null, l = paintLayers(s.d.reader, ROOT)!; return l[at ?? l.length - 1].id; };
+    const pointed = (): number => { return pointedLayer(s.d.reader, ROOT, "color", wb.view.get(PAINT_LAYER_GUID, SCENE))!.layer.id; };
     return { s, k, row, menu, pointed, why: (layer: number, item: string) => row(layer).menu!.find((m) => m.id === item)!.disabled };
   }
   it("「…」里的四项：合不了的灰着写原因；点着的跟着留下的、抄出来的那一个", () => {
@@ -174,7 +175,7 @@ describe("绘制工单第 88 刀：图层页", () => {
     r.k.ui.list(PAINT_LAYERS_LIST, { kind: "command", command: "paint_layers.remove" });
     assert(paintLayerState(s.d.reader, ROOT, "color", s.bottom)!.blank, "清空了、图层还在");
     s.d.undo(); s.d.undo(); eq(paintLayers(s.d.reader, ROOT)!.length, 2);
-    r.k.ui.list(PAINT_LAYERS_LIST, { kind: "tap", row: r.row(s.top).id, clicks: 1, shift: false, ctrl: false });   // 点着的是视图的位置，不跟撤销回来：重新点上面那一层
+    r.k.ui.list(PAINT_LAYERS_LIST, { kind: "tap", row: r.row(s.top).id, clicks: 1, shift: false, ctrl: false });   // 合并之后点着的是下面那一层（撤销不改视图）：重新点上面那一层
     r.k.input.key({ kind: "down", key: "e", code: "KeyE", mods: { shift: false, ctrl: true, alt: false }, meta: false, repeat: false, t: 0 });
     eq(paintLayers(s.d.reader, ROOT)!.length, 1, "Ctrl+E");
   });

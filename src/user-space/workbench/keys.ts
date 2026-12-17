@@ -154,12 +154,13 @@ export const PAINT_TARGET: WorkbenchKey<string> = Object.freeze({
   name: "paint_target", home: "file", initial: "color",
   check: (v: unknown): v is string => typeof v === "string" && v !== "",
 });
-/** 点着的图层（绘制工单第 33 刀，2026-12-14）：画笔落在 paint target 那张 image 的哪一个图层 = 从最底下往上数第几个（0 = 最底下）；null = 最上面的那一个。
- *  按编辑器场景各记一份，和 paint target 同一个子模块；跟着文件走、不进撤销。存位置不存图层的 id：id 只在这张 image 这一次打开期间有意思（第 32 刀），位置存了再开还是同一层。
- *  位置超出这张画有的图层数 = 照最上面的那一个（存着的不改）。点了哪一行、新建、删、换先后之后跟到哪一层，归大纲窗的图层页（interaction/lists/paint-layers.ts）。 */
-export const PAINT_LAYER: WorkbenchKey<number | null> = Object.freeze({
-  name: "paint_layer", home: "file", initial: null,
-  check: (v: unknown): v is number | null => v === null || (typeof v === "number" && Number.isInteger(v) && v >= 0),
+/** 点着的图层（绘制工单第 33 刀，2026-12-14）：画笔落在 paint target 那张 image 的哪一个图层 = 那个图层的 GUID（存进文件的身份，画画内核发的）；null = 最上面的那一个。
+ *  按编辑器场景各记一份，和 paint target 同一个子模块；跟着文件走、不进撤销。撤销、脚本挪了图层，点着的还是原来那一层。
+ *  这张画里没有这个图层（删了、换了一张画）= 照最上面的那一个，存着的不改（它回来了又是它）。点了哪一行、新建、删之后点着哪一层，归大纲窗的图层页（interaction/lists/paint-layers.ts）。
+ *  层次控件工单第 3 刀（2026-12-17，Claude Opus 5.5）之前存的是位置（键 paint_layer，退役了、不读、不转换）。 */
+export const PAINT_LAYER_GUID: WorkbenchKey<string | null> = Object.freeze({
+  name: "paint_layer_guid", home: "file", initial: null,
+  check: (v: unknown): v is string | null => v === null || (typeof v === "string" && v !== ""),
 });
 /** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
  *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
@@ -174,7 +175,7 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "quant_curve", version: version(1, 1, 0), keys: [QUANT_CURVE] },   // 1.1.0（2026-12-16，第 85 件）：不再有 "auto"，1.0.0 存着它的照默认 1、说一句。 2026-12-15：色阶量化曲线从画风（look 的 color.curve）搬到这里
   { name: "overlays", version: version(1, 1, 0), keys: [SHOW_OVERLAYS, GIZMO_TIER, ELEMENT_TIER, GRID_COPLANAR] },   // 1.1.0（2026-12-16，接口工单第 9 刀）：多三格——把手、点线面照哪一档画，网格贴着面时谁在前
     // 叠加层（Overlays）：和画风、模式都正交   // 全屏：和画风正交，所以不住 look 子模块   // X 光（画风工单第 3 刀）
-  { name: "paint_target", version: version(1, 1, 0), keys: [PAINT_TARGET, PAINT_LAYER] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）
+  { name: "paint_target", version: version(1, 2, 0), keys: [PAINT_TARGET, PAINT_LAYER_GUID] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）。1.2.0（2026-12-17，层次控件工单第 3 刀）：paint_layer 退役，换成 paint_layer_guid（图层的 GUID）
 ]);
 /** AppState 的子模块。 */
 const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([

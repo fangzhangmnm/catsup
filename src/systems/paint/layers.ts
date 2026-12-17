@@ -7,8 +7,8 @@
 //   · 读法 paintLayers：这张 image 现在有哪几个图层（从下到上）。给脚本和用户态（以后大纲窗的图层页）。
 //
 // 一个图层的 id：画的包装交的一个整数，只在这张 image 这一次打开期间有意思——撤销、重做之后同一个图层还是同一个 id；
-//   存了再开、抄一份（做成唯一、分出来）之后 id 重新给。ORA 里图层没有自己的身份，所以这里没有跨文件稳定的名字可用；
-//   要跨一次打开记住「哪一层」的人（视图里点着的图层）自己定记什么（第 33 刀）。
+//   存了再开、抄一份（做成唯一、分出来）之后 id 重新给。命令的参数用 id。
+// 一个图层的 guid：存进文件的身份（画画内核发的，ORA 4）。要跨一次打开记住「哪一层」的人（视图里点着的图层）记它（层次控件工单第 3 刀，2026-12-17，Claude Opus 5.5）。
 // 哪一层是「点着的」不归这一家：系统层不知道界面。paint.stroke 的 layer 不给 = 最上面的一个图层（topLayer）。
 // 第 88 刀（2026-12-17，Claude Opus 5.5）加的：paint.duplicate_layer、paint.clear_layer、paint.merge_layer_down、paint.merge_all_to_new_layer，paint.set_layer 多可以省的 mode；
 //   给用户态灰掉用的读法 paintLayerState。能不能合的规矩在画的底座（那里是第二份，真相 = 画画内核的 LayersFace），这里只问。
