@@ -182,12 +182,12 @@ const slider = (box: string, a: string, b: string, most: number, input: (v: numb
 let hsbOf: [number, number, number] = [0, 0, 0];
 const toHsb = (c: readonly number[]): [number, number, number] => { const [r, g, b] = c as [number, number, number], mx = Math.max(r, g, b), d = mx - Math.min(r, g, b), h = !d ? hsbOf[0] : mx === r ? ((g - b) / d + 6) % 6 * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60; return [h, mx ? d / mx * 100 : hsbOf[1], mx / 2.55]; };
 const ofHsb = ([h, S, B]: readonly number[]) => "#" + [5, 3, 1].map((n) => { const k = (n + h! / 60) % 6; return Math.round(B! * 2.55 * (1 - S! / 100 * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); }).join("");
-const knob = ([["色相", 360], ["饱和度", 100], ["明度", 100]] as const).map(([n, most], k) => { const row = document.createElement("label"); row.innerHTML = `<span>${n}</span><input type="range" min="0" max="${most}" step="any"><span class="num"></span>`; const el = row.querySelector("input")!; $("knob").append(row);
+const knob = ([["色相", 360], ["饱和度", 100], ["亮度", 100]] as const).map(([n, most], k) => { const row = document.createElement("label"); row.innerHTML = `<span>${n}</span><input type="range" min="0" max="${most}" step="any"><span class="num"></span>`; const el = row.querySelector("input")!; $("knob").append(row);
   el.oninput = () => { const q = step(); if (!q?.ramp) return; before ??= { ramp: structuredClone(q.ramp), i: cur.stop }; hsbOf[k] = +el.value; const v = ofHsb(hsbOf); if (together) q.ramp = moveTogether(before.ramp, before.i, v); else setStopColor(q.ramp, cur.stop, hexToRgba8(v)!); ramp.update(q.ramp); wheel.update(v); changed(); }; el.onchange = () => { before = null; }; return el; });
 
 // 四个色轮
-const wheelUi = ["全部", "暗部", "中间", "亮部"].map((n, z) => {
-  const box = document.createElement("div"); box.className = "cw"; box.innerHTML = `<h4>${n}</h4><canvas title="拖 = 往那个颜色偏；点两下 = 归零"></canvas><label><span>明度</span><input type="range" min="-100" max="100" value="0"></label><label><span>饱和</span><input type="range" min="-100" max="100" value="0"></label>`; $("wheels").append(box);
+const wheelUi = ["全局", "阴影", "中间调", "高光"].map((n, z) => {
+  const box = document.createElement("div"); box.className = "cw"; box.innerHTML = `<h4>${n}</h4><canvas title="拖 = 往那个颜色偏；点两下 = 归零"></canvas><label><span>明亮度</span><input type="range" min="-100" max="100" value="0"></label><label><span>饱和度</span><input type="range" min="-100" max="100" value="0"></label>`; $("wheels").append(box);
   const cv = box.querySelector("canvas")!, [light, sat] = [...box.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement], q = (): Wheel | null => step()?.wheels?.z[z] ?? null; let from: { x: number; y: number; px: number; py: number } | null = null;
   light.oninput = () => { q()!.light = +light.value; changed(); }; sat.oninput = () => { q()!.sat = +sat.value; changed(); };
   // 拖的是点，不是点到哪跳到哪：手指盖住也能细调。屏幕的上 = OKLab 的 +b（黄）、右 = +a（红）

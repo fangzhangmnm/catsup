@@ -37,7 +37,7 @@ export function balancer(b: Balance, at: V3): (l: V3) => V3 {
   return (l) => { const w = weights(l[0], at); return pull([l[0], l[1] + w[0] * o[0]![0]! + w[1] * o[1]![0]! + w[2] * o[2]![0]!, l[2] + w[0] * o[0]![1]! + w[1] * o[1]![1]! + w[2] * o[2]![1]!]); };
 }
 
-// ---- 四个色轮：全部、暗、中、亮（user 12-17 点头的；结构同达芬奇的调色轮、Lightroom 的颜色分级）----
+// ---- 颜色分级（Color Grading，名字照 Lightroom / Camera Raw）：全局、阴影、中间调、高光四个色轮（user 12-17 点头的；结构同达芬奇的调色轮、Lightroom 的颜色分级）----
 // 每个轮子四个数：x、y = 往哪个颜色偏、偏多少（圆盘里的一点，−1…1，方向 = OKLab 的色相）；light、sat −100…100。w = 上面那三份权重：
 //   染色  o = o全 + w₁·o暗 + w₂·o中 + w₃·o亮，o = (x, y)·WHEEL_REACH
 //   饱和  k = (1 + sat全/100) · (1 + (w₁·sat暗 + w₂·sat中 + w₃·sat亮)/100)
