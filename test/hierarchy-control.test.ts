@@ -5,6 +5,7 @@ import { openHierarchyControl, type HierarchyNode } from "../src/user-space/inte
 
 /** 东西 → 它的孩子。东西能出现在几条路上，也能绕回自己。 */
 function rig(kids: Record<string, string[]>) {
+  const about = { subject: "一" };
   let expanded: string[] = [];
   const log: string[] = [];
   const node = (path: string[], count: number, index: number): HierarchyNode<string[]> => {
@@ -15,17 +16,17 @@ function rig(kids: Record<string, string[]>) {
   const list = openHierarchyControl<string[]>({
     frame: () => ({ title: "假", minDragDepth: 0, options: [], help: null, search: null, commands: [], empty: null }),
     top: () => kids.top.map((k, i) => node([k], kids.top.length, i)),
-    changed: () => true, close() {},   // 订阅不到的页：每次现排
+    changed: () => true, close() {}, subject: () => about.subject,   // 订阅不到的页：每次现排
     expansion: { read: () => expanded, write: (x) => { expanded = [...x]; } },
     everyRow() { const all = new Map<string, string | null>(); const go = (ks: string[], up: string[]): void => { for (const k of ks) { const p = [...up, k]; all.set(p.join("/"), up.length ? up.join("/") : null); if (!up.includes(k)) go(kids[k] ?? [], p); } }; go(kids.top, []); return all; },
-    words: { noun: "", one: "这一个" }, switches: [], isOn: () => false, switchCalls: () => [], others: () => [], renameCalls: () => [],
+    words: { noun: () => "", one: "这一个" }, switches: [], isOn: () => false, switchCalls: () => [], others: () => [], renameCalls: () => [],
     moveCalls: (r, to) => { log.push(`move ${r.join("/")} ${to}`); return []; }, refuseDrop: () => null,
     reparent: (r, onto, before) => { log.push(`reparent ${r.join("/")} → ${onto.join("/")} @${before}`); },
     tap: (r, _how, open) => { open.drawers.add(r.join("/")); }, context() {}, menu() {}, step: () => true, say() {}, refuse: (t) => { log.push(t); },
   });
   list.setOpen(true);
   const rows = () => { list.changed(); return list.display()!.rows; };
-  return { list, rows, log, kids, expand: (row: string) => list.act({ kind: "expand", row, open: true }) };
+  return { list, rows, log, kids, about, expand: (row: string) => list.act({ kind: "expand", row, open: true }) };
 }
 
 describe("层次控件：几页共用的交互", () => {
@@ -52,6 +53,11 @@ describe("层次控件：几页共用的交互", () => {
     assert(r.rows() === two, "没再变 = 还是那一份");
     r.kids.top.push("z");
     eq(r.rows().filter((x) => x.marks.includes("fresh")).map((x) => x.id).join(), "z");
+  });
+  it("整页换了一样东西 = 只记、不闪；之后新出来的照样闪", () => {
+    const r = rig({ top: ["a"], a: ["c"] }), fresh = () => r.rows().filter((x) => x.marks.includes("fresh")).map((x) => x.id).join();
+    r.rows(); r.about.subject = "二"; r.kids.top = ["d", "e"];
+    eq(fresh(), ""); r.kids.top.push("f"); eq(fresh(), "f");
   });
   it("抽屉开在那一行下面", () => {
     const r = rig({ top: ["a", "b"] });

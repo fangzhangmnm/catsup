@@ -57,7 +57,7 @@ import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, 
 import { createMenuLayers, type ConfirmCancelInput, type EntryDevice, type InputReceiver, type InputSample, type MenuLayers, type MenuTicket, type SampledView } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { openLayerPath } from "./layer-path.ts";
-import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, PAINT_LAYER_GUID, PAINT_TARGET, TOOL, type EditAidTier, type FloatWindowState } from "../workbench/keys.ts";
+import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, PAINT_LAYER_GUID, PAINT_LAYERS_COLLAPSED, PAINT_TARGET, TOOL, type EditAidTier, type FloatWindowState } from "../workbench/keys.ts";
 import { activePath, readActivePath } from "./active-path.ts";
 import { openWindowPlaces } from "./window-places.ts";
 import { openColorPanel } from "./color-panel.ts";
@@ -373,6 +373,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     [PAINT_LAYERS_LIST, openPaintLayersList({ reader: doc.reader, layerAsset: () => actions.layerAsset(),   // 图层页（绘制工单第 33 刀）：点一行 = 写视图的 paint target 和点着的图层
       target: () => wb.view.get(PAINT_TARGET, scene), setTarget: (t) => { wb.view.set(PAINT_TARGET, t, scene); },
       pointedGuid: () => wb.view.get(PAINT_LAYER_GUID, scene), setPointed: (guid) => { wb.view.set(PAINT_LAYER_GUID, guid, scene); },
+      collapsed: () => wb.view.get(PAINT_LAYERS_COLLAPSED, scene), setCollapsed: (guids) => { wb.view.set(PAINT_LAYERS_COLLAPSED, [...guids], scene); },
       canvas: () => { const p = base.premise(PAINT_PEN), c = p?.consent; return p ? { why: p.why, consent: c ? { label: c.label, ...(c.icon ? { icon: c.icon } : {}) } : null } : null; },   // 画笔这一刻的前提：没有画布 = 放它的那一颗 consent 钮（「创建画布…」），点了和工具护栏上那一颗同一条路
       runCreateCanvas: () => { const c = base.premise(PAINT_PEN)?.consent; if (!c) return; actions.item({ id: TOOL_GUARD_CONSENT, label: c.label, ...(c.calls ? { calls: () => c.calls!() } : {}), ...(c.dialog ? { dialog: () => c.dialog!() } : {}), ...(c.lastStepEdit ? { lastStepEdit: () => c.lastStepEdit!() } : {}), ...(c.afterDone ? { afterDone: () => c.afterDone!() } : {}) }); stale = true; },
       openDialog: (edit, afterDone) => { openDialog(edit, afterDone); stale = true; },

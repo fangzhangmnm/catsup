@@ -226,7 +226,7 @@ export function openHierarchyList(d: HierarchyDeps): InteractionList {
       const asset = tree.t.asset(id);
       if (tree.t.children(up).filter((c) => tree.t.asset(c) === asset).length > 1) openCopies(copiesRow(parent, asset), open);
     },
-    words: { noun: "", one: "这一份" },
+    words: { noun: () => "", one: "这一份" },
     switches: SWITCHES,
     isOn,
     switchCalls(refs, id, on) {

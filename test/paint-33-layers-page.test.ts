@@ -12,7 +12,7 @@ import { OrbitCamera } from "../src/view/camera.ts";
 import { assembleInteraction } from "../src/user-space/interaction/assembly.ts";
 import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
-import { ACTIVE_PATH, PAINT_LAYER_GUID, PAINT_TARGET, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
+import { ACTIVE_PATH, PAINT_LAYER_GUID, PAINT_LAYERS_COLLAPSED, PAINT_TARGET, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { exportWorkbench, importWorkbench } from "../src/user-space/workbench/files.ts";
 import { pointedLayer } from "../src/user-space/interaction/pointed-layer.ts";
 import { DIALOG_CONFIRM, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, MODE_ITEM, PAINT_LAYERS_LIST, type ListAction } from "../src/user-space/interaction/ui-interface.ts";
@@ -227,6 +227,27 @@ describe("绘制工单第 33 刀：图层页", () => {
     const top = r.pointed().layer.id;
     r.act({ kind: "menu", row: r.rowOf(top).id, item: "down" });
     eq(r.pointed().layer.id, top); eq(r.pointed().index, 0);
+  });
+  it("画那一行能折，收着的住视图、跟着文件走；收着时新出来的图层 = 展开、闪；开窗那一次不闪（层次控件工单第 2 刀）", () => {
+    const r = rig(), fresh = () => r.page().rows.filter((x) => x.marks.includes("fresh")).map((x) => x.id).join();
+    eq(r.page().rows[0].caret, "open"); eq(fresh(), "");
+    r.act({ kind: "expand", row: "i:color", open: false });
+    eq(r.page().rows.length, 1); eq(r.page().rows[0].caret, "closed");
+    eq(r.wb.view.get(PAINT_LAYERS_COLLAPSED, SCENE).join(), IMAGE);
+    const wb2 = openWorkbench(WORKBENCH_KEYS); importWorkbench(wb2, JSON.parse(JSON.stringify(exportWorkbench(r.wb)))); eq(wb2.view.get(PAINT_LAYERS_COLLAPSED, SCENE).join(), IMAGE);
+    r.act({ kind: "command", command: "paint_layers.add" });
+    eq(fresh(), r.rowOf(r.pointed().layer.id).id); eq(r.wb.view.get(PAINT_LAYERS_COLLAPSED, SCENE).length, 0);
+  });
+  it("右键一行 = 界面照 contextMenu 弹那一行的「…」；层级页照旧交回交互", () => {
+    const r = rig();
+    eq(r.page().contextMenu, true);
+    r.k.ui.list(PAINT_LAYERS_LIST, { kind: "page", page: HIERARCHY_LIST });
+    eq(r.k.ui.display.lists[HIERARCHY_LIST]!.contextMenu, undefined);
+  });
+  it("从背景那一行的眼睛起手往上划 = 只开关背景；从图层起手划到背景 = 背景不跟", () => {
+    const r = rig(), bg = () => r.page().rows.find((x) => x.id === "b:color")!.marks.includes("hidden"), l = r.rowOf(r.layers()[0].id).id, was = bg();
+    r.act({ kind: "status", rows: ["b:color", l], alt: false }); eq(bg(), !was); eq(r.layers()[0].visible, true);
+    r.act({ kind: "status", rows: [l, "b:color"], alt: false }); eq(bg(), !was); eq(r.layers()[0].visible, false);
   });
   it("老文件里的 paint_layer（位置）不读：点着最上面一层，别的照读，存的时候原样写回", () => {
     const r = rig(); r.act({ kind: "command", command: "paint_layers.add" });

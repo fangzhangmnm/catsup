@@ -22,7 +22,7 @@ type Pos = Parameters<Parameters<typeof createFloatWin>[0]["store"]["set"]>[1];
 /** 整页一扇：窗、标题栏上的开关钮、里面的树形列表、现在接着的那一份（换一份文档 = 换掉）。 */
 let page: { readonly fw: FloatWin; readonly tree: TreeList; readonly head: HTMLElement; readonly empty: HTMLElement; cur: Current | null; onClosed: (() => void) | null } | null = null;
 /** 现在接着的那一份适配器：回调、现在开着哪一页、开关。 */
-interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; rows: readonly ListRow[]; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
+interface Current { readonly cb: TreeListCallbacks; list: string; options: readonly ListOption[]; contextMenu: boolean; rows: readonly ListRow[]; statusMode(mode: string): void; option(id: string): void; command(id: string): void; pick(page: string): void; place(): Pos | null; moved(p: Pos): void }
 function windowOnce(): NonNullable<typeof page> {
   if (page) return page;
   const fw = createFloatWin({ id: "hierarchy", title: "大纲", bodyClass: "tree-body", store: { get: () => page?.cur?.place() ?? null, set: (_id, p) => page?.cur?.moved(p) }, onUserClose: () => page?.onClosed?.(),
@@ -77,18 +77,14 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
   btn.addEventListener("click", () => ui.act(HIERARCHY_WINDOW));
   d.before.before(btn);
   const cur: Current = {
-    list: LIST_PAGES[0].id, options: [], rows: [],
+    list: LIST_PAGES[0].id, options: [], contextMenu: false, rows: [],
     cb: {
       tap: (row, how) => act({ kind: "tap", row, ...how }), expand: (row, open) => act({ kind: "expand", row, open }), count: (row) => act({ kind: "count", row }),
       cell: (row, cell) => act({ kind: "cell", row, cell }), rename: (row, name) => act({ kind: "rename", row, name }), drop: (row, parent, before) => act({ kind: "drop", row, parent, before }),
-      context: (row) => act({ kind: "context", row }),
+      context: (row) => { if (cur.contextMenu) { const pin = listRowAnchor(row); if (pin) rowMenu(row, pin); } else act({ kind: "context", row }); },   // 右键 = 这一行的「…」，或者交给交互（层级页：画布上那一份右键）
       drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) el.append(drawers.rows(r.drawer, row)); },   // 什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里
       status: (rows, how) => act({ kind: "status", rows, alt: how.alt }),
-      menu: (row, anchor) => {   // 「…」：贴着那颗钮弹一层；改名 = 直接在行上改（不交回）
-        const items = cur.rows.find((x) => x.id === row)?.menu ?? [];
-        togglePopupMenu<string>({ anchor, align: "end", items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.sectionBefore === "" ? { separatorBefore: true } : it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}), ...(it.disabled ? { disabled: true, tip: it.disabled } : it.hint ? { tip: it.hint } : {}) })),
-          onPick: (id) => { if (id === LIST_RENAME) page?.tree.startRename(row); else act({ kind: "menu", row, item: id }); } });
-      },
+      menu: (row, anchor) => rowMenu(row, anchor),
     },
     statusMode: (mode) => act({ kind: "statusMode", mode }),
     option: (id) => act({ kind: "option", option: id }),
@@ -99,6 +95,13 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
   };
   /** 抽屉里的几格（预制块经宿主挂）：值变了只更新；抽屉长什么样变了（记号）树形列表才叫 drawer 重填。 */
   const drawers = createFieldRows(ui);
+  /** 一行的「…」：贴着那颗钮（右键 = 钉在那一行上）弹一层；改名 = 直接在行上改（不交回）。 */
+  function rowMenu(row: string, anchor: HTMLElement): void {
+    const items = cur.rows.find((x) => x.id === row)?.menu ?? [];
+    if (!items.length) return;
+    togglePopupMenu<string>({ anchor, align: "end", items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.sectionBefore === "" ? { separatorBefore: true } : it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}), ...(it.disabled ? { disabled: true, tip: it.disabled } : it.hint ? { tip: it.hint } : {}) })),
+      onPick: (id) => { if (id === LIST_RENAME) page?.tree.startRename(row); else act({ kind: "menu", row, item: id }); } });
+  }
   function act(a: Parameters<InteractionUiInterface["list"]>[1]): void { ui.list(cur.list, a); }
   return {
     sync() {
@@ -112,7 +115,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
         return;
       }
       const w = windowOnce();
-      cur.list = open; cur.options = list.options;
+      cur.list = open; cur.options = list.options; cur.contextMenu = list.contextMenu === true;
       w.cur = cur; w.onClosed = () => { if (LIST_PAGES.some((p) => ui.display.lists[p.id])) ui.act(HIERARCHY_WINDOW); };   // 人点了窗上的 × = 交回开关这扇窗的动作
       w.fw.setTabs(list.pages.map((p) => ({ id: p.id, label: p.title })), open);
       drawHead(w.head, list);

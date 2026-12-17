@@ -1,9 +1,9 @@
-// src/user-space/interaction/lists/hierarchy-control.ts —— 层次控件（hierarchy control）：大纲窗的几页（层级，以后的图层、资源）共用的一套交互。
+// src/user-space/interaction/lists/hierarchy-control.ts —— 层次控件（hierarchy control）：大纲窗的几页（层级、图层，以后的资源）共用的一套交互。
 // created 2026-12-17 by Claude Opus 5.5（层次控件工单第 1 刀，ai-docs/20261217-hierarchy-control-workorder.md；user 12-17：「图层 层次，以及以后的资源，几个tab尽量复用」「交互什么我改一个都一起改」）。
 // 每样知识的主人：
 //   · 这里：展开和折叠、划状态（按住划过几行 = 一步、Alt+点 = 只显示这一个）、页头「点状态改哪一样」、改名、上移下移和移到最上最下、拖的落点换算成「排第几」或者「换父亲」、
 //     「…」里先后怎么排、抽屉开在哪几行下面、新出来的行闪一下并且一路展开到它、排出来和上次一样 = 交回同一个对象。
-//   · 那一页（HierarchyControlPage）：有哪些行、谁是谁的孩子、每个动作落成哪几条命令、点一行做什么、右键一行做什么、自己特有的菜单项。
+//   · 那一页（HierarchyControlPage）：有哪些行、谁是谁的孩子、每个动作落成哪几条命令、点一行做什么、自己特有的菜单项；右键一行 = 那一行的「…」，要做别的（层级 = 画布上那一份右键）才自己写 context。
 // 这里不认识部件、图层、资源，不 import 任何一家系统的程序（只拿 ApiCall 这个类型转手）；守卫在 test/hierarchy-control.test.ts。
 // 行和东西分开：一行 = 从根走到它的一条路（行的 id）；同一样东西（thing）可以出现在几行上。展开着哪些照行记；改名、开关改的是东西，怎么改归那一页。
 //   一样东西已经在自己的祖先里 = 这一行不再展开。
@@ -46,12 +46,14 @@ export interface HierarchyNode<R> {
   children(): readonly HierarchyNode<R>[];
   readonly rename: boolean;
   readonly drag: boolean;
-  /** 在父亲的孩子里排第几、一共几个（照显示的先后，最上面 = 0）；读不出来 = null。 */
+  /** 在父亲的孩子里排第几、一共几个（照显示的先后，最上面 = 0）；读不出来 = null。自己不排的行（图层页读不了的节点）= 拖到它前面算第几个。 */
   readonly place: { readonly index: number; readonly count: number } | null;
   /** 「…」里有没有上移、下移、移到最上、移到最下。 */
   readonly reorder: boolean;
   /** 行尾的状态（图标、角标；now = 现在是什么样，点了做什么由这里接着写）。没有 = 这一行没有状态，划过它不算。 */
   readonly status?: Omit<ListStatus, "label"> & { readonly now: string };
+  /** false = 这一行没有「Alt+点 = 只显示这一个」，Alt+点和平常点一样（图层页的背景）。 */
+  readonly solo?: false;
   /** 「…」里这一页特有的项：menuTop 排在改名后面，menu 排在最后。 */
   readonly menuTop?: readonly InteractionActionItem[];
   readonly menu: readonly InteractionActionItem[];
@@ -66,7 +68,7 @@ export interface HierarchyOpenRows { readonly expanded: Set<string>; readonly dr
 
 export interface HierarchyControlPage<R> {
   /** 一页自己的：标题、开关、说明、搜索、命令钮、没有行时的话。 */
-  frame(): Omit<ListDisplay, "pages" | "rows" | "statusModes">;
+  frame(): Omit<ListDisplay, "pages" | "rows" | "statusModes" | "contextMenu">;
   /** 最上面一层的行；读不出来 = null。 */
   top(open: HierarchyOpenRows): readonly HierarchyNode<R>[] | null;
   /** 上游从上次问过以后变过没有（展开着哪些、here 不算，这里自己看）。订阅不到的页一直答 true：这里每次现排、和上次比。 */
@@ -76,17 +78,23 @@ export interface HierarchyControlPage<R> {
   readonly expansion: { read(): readonly string[]; write(rows: readonly string[]): void };
   /** 整棵树的每一行 → 它的父亲那一行（最上面的 = null），不管展没展开：比出哪些是新出来的。读不出来 = null。 */
   everyRow(): ReadonlyMap<string, string | null> | null;
+  /** 这一页现在说的是哪一样（图层页 = 现在这一层的定义）：换了 = 整页都是新的行，只记、不闪。不写 = 一直是同一样。 */
+  subject?(): string;
   /** 现在在的那一行：换了 = 一路展开到它。 */
   here?(): string | null;
   /** 父亲都展开了，这一行还被别的盖着（合成一行的「×N」）= 在 open 里掀开。 */
   uncover?(row: string, open: HierarchyOpenRows): void;
 
-  /** 说话用的：noun = 名字前面的词（「图层」；没有 = 空）；one = 一行叫什么（「这一份」）。 */
-  readonly words: { readonly noun: string; readonly one: string };
+  /** 说话用的：noun = 这一行的名字前面的词（「图层」；没有 = 空）；one = 一行叫什么（「这一份」）。 */
+  readonly words: { noun(ref: R): string; readonly one: string };
   readonly switches: readonly HierarchySwitch[];
   isOn(ref: R, id: string): boolean;
   /** 把这几行的这一样都改成 on。 */
   switchCalls(refs: readonly R[], id: string, on: boolean): readonly ApiCall[];
+  /** 从 first 起手划过 ref：跟不跟着一起改（不跟的不算进「等 N 行」）。不写 = 都跟。 */
+  follows?(first: R, ref: R): boolean;
+  /** 开关做完说的那一句后面再接什么（图层页的背景：没画的地方变成什么）。不写 = 不接。 */
+  switched?(ref: R, id: string, on: boolean): string;
   /** 同一个父亲底下、不是它的那些（只显示这一个的时候藏起的）。 */
   others(ref: R): readonly R[];
   renameCalls(ref: R, name: string): readonly ApiCall[];
@@ -98,7 +106,8 @@ export interface HierarchyControlPage<R> {
   reparent(ref: R, onto: R, before: number | null, open: HierarchyOpenRows): void;
 
   tap(ref: R, how: Extract<ListAction, { kind: "tap" }>, open: HierarchyOpenRows): void;
-  context(ref: R, row: string): void;
+  /** 右键一行。不写 = 界面在那一行上弹它的「…」（ListDisplay.contextMenu），不经这里。 */
+  context?(ref: R, row: string): void;
   /** 点了「×N」。 */
   count?(ref: R, open: HierarchyOpenRows): void;
   /** 点了「…」里这一页特有的一项。 */
@@ -106,7 +115,7 @@ export interface HierarchyControlPage<R> {
   option?(id: string): void;
   command?(id: string): void;
   /** 抽屉里改了一格。 */
-  set?(key: string, value: OptionValue): void;
+  set?(key: string, value: OptionValue, open: HierarchyOpenRows): void;
 
   step(calls: readonly ApiCall[], label: string, o?: { readonly done?: string }): boolean;
   say(text: string): void;
@@ -132,7 +141,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
   let mode = page.switches[0]?.id ?? "";
   /** stale = 要重排；news = 交出去的那一份换过、还没人问过。shownPlain = 那一份不算闪的记号的样子。 */
   let stale = true, news = true, shown: Omit<ListDisplay, "pages"> | null = null, shownPlain = "";
-  let expansionSeen = "", hereSeen: string | null | undefined;
+  let expansionSeen = "", hereSeen: string | null | undefined, subjectSeen = page.subject?.();
   /** 上次看到的每一行；null = 还没记（窗关着、刚开）。 */
   let known: ReadonlySet<string> | null = null;
   let fresh = new Set<string>();
@@ -140,7 +149,8 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
   /** 上游变了先跟一遍：换了现在在的那一行 = 一路展开到它（之后人可以自己收起）；新出来的行 = 一路展开到它、闪。写回展开着哪些只在这里和动作里，排行只读。 */
   function follow(): void {
     fresh = new Set();
-    const all = page.everyRow();
+    const all = page.everyRow(), subject = page.subject?.();
+    if (subject !== subjectSeen) { subjectSeen = subject; known = null; }
     if (!all) return;
     load();
     const reveal = (row: string): void => {
@@ -170,7 +180,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
     go(page.top(open) ?? [], 0, null, new Set());
   }
   const modeNow = (): HierarchySwitch | undefined => page.switches.find((s) => s.id === mode);
-  const named = (n: HierarchyNode<R>): string => `${page.words.noun}「${n.row.label}」`;
+  const named = (n: HierarchyNode<R>): string => `${page.words.noun(n.ref)}「${n.row.label}」`;
   function menuOf(n: HierarchyNode<R>): InteractionActionItem[] {
     const items: InteractionActionItem[] = [...(n.rename ? [{ id: LIST_RENAME, label: "改名", icon: "rename" }] : []), ...(n.menuTop ?? [])];
     if (n.reorder) MOVES.forEach((m, k) => {
@@ -184,7 +194,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
     const s = modeNow();
     if (!n.status || !s) return undefined;
     const { now, ...look } = n.status, will = s.step[page.isOn(n.ref, s.id) ? 1 : 0];
-    return { ...look, label: `${now}；点了 = ${will}${s.solo ? `（Alt+点 = 只显示${page.words.one}）` : ""}；按住往上下划 = 划过的都一样` };
+    return { ...look, label: `${now}；点了 = ${will}${s.solo && n.solo !== false ? `（Alt+点 = 只显示${page.words.one}）` : ""}${page.follows?.(n.ref, n.ref) ?? true ? "；按住往上下划 = 划过的都一样" : ""}` };
   }
   function refresh(): void {
     stale = false;
@@ -196,7 +206,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
       rows.push({ id: n.id, depth, ...n.row, caret, marks: n.marks, cells: [], rename: n.rename, drag: n.drag, ...(status ? { status } : {}), ...(menu.length ? { menu } : {}), ...(drawer ? { drawer } : {}) });
       if (fresh.size && (fresh.has(n.id) || n.covers?.some((x) => fresh.has(x)))) { flash = true; const r = rows[rows.length - 1]; rows[rows.length - 1] = { ...r, marks: [...r.marks, "fresh"] }; }
     });
-    const next = { ...page.frame(), rows, statusModes: rows.length && page.switches.length > 1 ? { items: page.switches.map((s) => ({ id: s.id, ...s.mode })), current: mode } : null };
+    const next = { ...page.frame(), rows, ...(page.context ? {} : { contextMenu: true as const }), statusModes: rows.length && page.switches.length > 1 ? { items: page.switches.map((s) => ({ id: s.id, ...s.mode })), current: mode } : null };
     const plain = JSON.stringify(flash ? { ...next, rows: rows.map((r) => ({ ...r, marks: r.marks.filter((m) => m !== "fresh") })) } : next);
     fresh = new Set();   // 闪只标在出现后的那一份清单上
     if (shown && plain === shownPlain && !flash) return;   // 排出来和上次一样 = 交回同一个对象
@@ -206,22 +216,22 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
   // ---------- 行上的动作 ----------
   interface At { readonly node: HierarchyNode<R>; readonly up: string | null }
   function status(rows: readonly string[], alt: boolean, at: ReadonlyMap<string, At>): void {
-    const s = modeNow(), nodes = rows.map((r) => at.get(r)?.node).filter((n): n is HierarchyNode<R> => n?.status !== undefined);
-    if (!s || !nodes.length) return;
-    const first = nodes[0];
-    if (alt && s.solo && nodes.length === 1) {   // 同一个父亲底下的别的都藏起；已经是只显示它 = 都显示
+    const s = modeNow(), all = rows.map((r) => at.get(r)?.node).filter((n): n is HierarchyNode<R> => n?.status !== undefined), first = all[0];
+    if (!s || !first) return;
+    const nodes = all.filter((n) => n === first || (page.follows?.(first.ref, n.ref) ?? true));
+    if (alt && s.solo && first.solo !== false && nodes.length === 1) {   // 同一个父亲底下的别的都藏起；已经是只显示它 = 都显示
       const others = page.others(first.ref);
       if (!others.length) return;
       const solo = !page.isOn(first.ref, s.id) && others.every((x) => page.isOn(x, s.id));
       page.step(solo ? page.switchCalls(others, s.id, false) : [...page.switchCalls(others, s.id, true), ...page.switchCalls([first.ref], s.id, false)], solo ? "都显示" : `只显示${page.words.one}`,
-        { done: solo ? "旁边的都显示了" : `只显示${named(first)}（同一层的别的都藏起了；再 Alt+点 = 都显示）` });
+        { done: solo ? "旁边的都显示了" : `只显示${named(first)}（旁边的都藏起了；再 Alt+点 = 都显示）` });
       return;
     }
     flip(s, nodes, nodes.length > 1 ? `等 ${nodes.length} 行` : "");   // 照第一行改完的样子，一步
   }
   function flip(s: HierarchySwitch, nodes: readonly HierarchyNode<R>[], more: string): void {
     const on = !page.isOn(nodes[0].ref, s.id), k = on ? 0 : 1, calls = page.switchCalls(nodes.map((n) => n.ref), s.id, on);
-    if (calls.length) page.step(calls, s.step[k], { done: `${s.did[k]}${named(nodes[0])}${more}` });
+    if (calls.length) page.step(calls, s.step[k], { done: `${s.did[k]}${named(nodes[0])}${more}${page.switched?.(nodes[0].ref, s.id, on) ?? ""}` });
   }
   function move(n: HierarchyNode<R>, to: number, label: string, done: string): void {
     if (!n.place || to < 0 || to >= n.place.count || to === n.place.index) return;
@@ -265,7 +275,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
       case "count": page.count?.(n.ref, open); save(); return;
       case "drop": drop(a, me, at); save(); return;
       case "tap": page.tap(n.ref, a, open); return;
-      case "context": page.context(n.ref, n.id); return;
+      case "context": page.context?.(n.ref, n.id); return;
       case "menu": menu(n, a.item); return;
       case "rename": if (n.rename) renameStep(a.name, n.row.unnamed ? null : n.row.label, (name) => page.renameCalls(n.ref, name), page); return;
     }
@@ -289,7 +299,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
       return shown;
     },
     act(a) { try { act(a); } finally { stale = true; } },
-    set(key, value) { page.set?.(key, value); stale = true; },
+    set(key, value) { try { page.set?.(key, value, open); } finally { stale = true; } },
     close() { page.close(); },
   };
   return list;

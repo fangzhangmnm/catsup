@@ -162,6 +162,13 @@ export const PAINT_LAYER_GUID: WorkbenchKey<string | null> = Object.freeze({
   name: "paint_layer_guid", home: "file", initial: null,
   check: (v: unknown): v is string | null => v === null || (typeof v === "string" && v !== ""),
 });
+/** 大纲窗的图层页里收着哪几张画（image 的 GUID；一张 image 只归一个定义，所以不用另记是哪个物体的）。没写着的 = 展开着，新的画一开始就展开。
+ *  按编辑器场景各记一份，跟着文件走、不进撤销，同层级窗口的「展开着哪些行」。画没了 = 存着的不改，用不上就不用。图层组（层次控件工单第 4 刀）折没折也记在这里（组的 GUID）。
+ *  2026-12-17，Claude Opus 5.5，层次控件工单第 2 刀。 */
+export const PAINT_LAYERS_COLLAPSED: WorkbenchKey<readonly string[]> = Object.freeze({
+  name: "paint_layers_collapsed", home: "file", initial: Object.freeze([]) as readonly string[],
+  check: (v: unknown): v is readonly string[] => Array.isArray(v) && v.every((x) => typeof x === "string" && x !== ""),
+});
 /** 视图的子模块（画风工单第 1 刀，2026-12-10，Claude Fable 5.2）：一组一起升号的键，每个子模块自己的号。
  *  往视图加键 = 加进一个子模块、升那个子模块的 minor；互不相干、会各自变样子的东西各开一个子模块（一个子模块的版本不对只拒读这一个）。 */
 const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
@@ -176,6 +183,7 @@ const VIEW_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
   { name: "overlays", version: version(1, 1, 0), keys: [SHOW_OVERLAYS, GIZMO_TIER, ELEMENT_TIER, GRID_COPLANAR] },   // 1.1.0（2026-12-16，接口工单第 9 刀）：多三格——把手、点线面照哪一档画，网格贴着面时谁在前
     // 叠加层（Overlays）：和画风、模式都正交   // 全屏：和画风正交，所以不住 look 子模块   // X 光（画风工单第 3 刀）
   { name: "paint_target", version: version(1, 2, 0), keys: [PAINT_TARGET, PAINT_LAYER_GUID] },   // paint target（绘制工单第 22 刀）：和「现在在哪一层」互不相干、各自变样子，所以自己一个子模块。1.1.0（2026-12-14，绘制工单第 33 刀）：多一个键 paint_layer（点着的图层）。1.2.0（2026-12-17，层次控件工单第 3 刀）：paint_layer 退役，换成 paint_layer_guid（图层的 GUID）
+  { name: "paint_layers", version: version(1, 0, 0), keys: [PAINT_LAYERS_COLLAPSED] },   // 大纲窗的图层页：收着哪几张画（层次控件工单第 2 刀）；点着哪一层在 paint_target 里
 ]);
 /** AppState 的子模块。 */
 const APP_STATE_SUBMODULES: readonly WorkbenchSubmodule[] = Object.freeze([
