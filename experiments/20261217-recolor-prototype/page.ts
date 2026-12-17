@@ -3,10 +3,10 @@
 // 打包和跑 = run.mjs。着色两种：无明暗；固定管线光照 = 三维 render-strategies.ts 的 smooth(0.9, "#5a5a5a")、灯跟着相机 (-30, 55)，式子同 paper-shader.ts。不做像素化。
 import { mountColorWheel, mountRampEditor, mountCurveEditor, rampCssGradient, bakeRampLut, setStopColor, hexToRgba8, type ColorRamp } from "@internal/workbench-elements";
 import { swatchesOf, lab, labHex, type Swatch, type V3 } from "./palette.ts";
-import { flatTones } from "./flat.ts";
+import { flatTones, FLAT_DEFAULTS, type FlatParams } from "./flat.ts";
 import { noBalance, oldWeights, weights, WHEEL_REACH, type Wheel } from "./balance.ts";
 import { enc } from "./gamut.ts";
-import { bake, cellsOf, contactOf, groupTones, makeGroup, moveTogether, nearestTone, LUT, MAX, RECOLOR_FS, type Group } from "./materials.ts";
+import { bake, cellsOf, contactOf, groupTones, makeGroup, moveTogether, nearestTone, rampFn, GROUP_DEFAULTS, LUT, MAX, RECOLOR_FS, type Group, type GroupParams } from "./materials.ts";
 import { active, placeHandles, CHANNELS, KINDS, makeStep, walk, type Batch, type Kind, type Spots, type Step } from "./stack.ts";
 import type { Cell } from "./balance.ts";
 
@@ -37,8 +37,8 @@ function loadPicture(px: ImageData): Model {
   const x = px.width / px.height, m = upload(px, [-x, -1, 0, x, -1, 0, x, 1, 0, -x, 1, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3], false); m.radius = 1.05; m.picture = true; return m;
 }
 /** 平涂 = 先算好每个 texel 是哪两种颜色；厚涂 = 没有这张归属图，照颜色远近算。 */
-function readAsFlat(m: Model, yes: boolean): void {
-  if (!yes) { m.flat = null; return; } m.flat = flatTones(m.rgba, m.w, m.h); m.own ??= gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, m.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.flat.own); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+function readAsFlat(m: Model, yes: boolean, q?: FlatParams): void {
+  if (!yes) { m.flat = null; return; } m.flat = flatTones(m.rgba, m.w, m.h, q); m.own ??= gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, m.own); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, m.w, m.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, m.flat.own); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
 }
 const MOST = 1024;
 /** 图片文件 → 长边不超过 1024 的像素。在 2D 画布里缩：透明的边不会渗出底下的颜色。 */
@@ -80,19 +80,38 @@ function upload(bmp: ImageBitmap | ImageData, pos: number[], nrm: number[], uv: 
 
 // ---- 状态：改过的东西只记在每个色组的那一串和整张画的那一串（steps）里 ----
 interface Set { g: Group; steps: Step[] }
-interface Open { model: Model; swatches: Swatch[]; groups: Set[]; picked: number; stop: number; cells: Cell[]; whole: Step[]; lut: WebGLTexture; baked: string[]; yaw: number; pitch: number; dist: number; pan: [number, number] }
-const opened = new Map<string, Open>(); let cur: Open, curId = "", lit = true, peek = false, together = false, joining = false, dirty = true, stale = true;
+type Params = FlatParams & GroupParams;
+/** 缺省值。色相差分两种：平涂有描线帮着分开不相干的东西，放宽；厚涂、贴图没有线，只能靠色相，收紧（小红帽的皮肤和红衣服只差 17°）。 */
+const defaults = (flat: boolean): Params => ({ ...FLAT_DEFAULTS, ...GROUP_DEFAULTS, hue: flat ? 35 : 15 });
+interface Open { model: Model; params: Params; contact: Float64Array; swatches: Swatch[]; groups: Set[]; picked: number; stop: number; cells: Cell[]; whole: Step[]; lut: WebGLTexture; baked: string[]; yaw: number; pitch: number; dist: number; pan: [number, number] }
+const opened = new Map<string, Open>(); let cur: Open, curId = "", lit = true, peek = false, together = false, preview: ReadonlySet<number> | null = null, dirty = true, stale = true;
 const byShare = (o: Open, tones: number[]) => tones.reduce((a, i) => a + o.swatches[i]!.share, 0);
 const fresh = (g: Group): Set => ({ g, steps: [makeStep("ramp", g)] });
-function regroup(o: Open, sets: number[][]): void { const keep = new Map(o.groups.map((x) => [[...x.g.tones].sort().join(), x])); o.groups = sets.map((t) => keep.get([...t].sort().join()) ?? fresh(makeGroup(o.swatches, t))).sort((a, b) => byShare(o, b.g.tones) - byShare(o, a.g.tones)); o.baked = []; }
+const regroup = (o: Open, sets: number[][]): void => { o.groups = sets.map((t) => fresh(makeGroup(o.swatches, t))).sort((a, b) => byShare(o, b.g.tones) - byShare(o, a.g.tones)); o.baked = []; };
+/** 一种颜色在这条色带上现在变成什么。 */
+function targetOf(g: Group, r: ColorRamp, tone: number): ColorRamp["stops"][number]["rgba"] {
+  const at = g.source.stops[g.tones.indexOf(tone)]!, hit = r.stops.find((x) => Math.abs(x.t - at.t) < 1e-6); if (hit) return [...hit.rgba]; return hexToRgba8(labHex(rampFn(g, r)(lab(at.rgba[0], at.rgba[1], at.rgba[2]))))!;
+}
+/** 照这几种颜色重新拼一组。base = 接着用谁的那一串调色（null = 只有色带）；每种颜色已经调成什么，跟着它走。 */
+function remake(o: Open, base: Set | null, tones: readonly number[]): Set {
+  const g = makeGroup(o.swatches, tones), home = (t: number) => o.groups.find((x) => x.g.tones.includes(t))!, steps = base ? structuredClone(base.steps) : [makeStep("ramp", g)]; let first = true;
+  for (const s of steps) { if (!s.ramp) continue; const lead = first; first = false; s.ramp = { ...s.ramp, stops: g.source.stops.map((x, i) => { const t = g.tones[i]!, from = home(t), src = from === base ? base.steps.find((q) => q.id === s.id) : lead ? from.steps.find((q) => q.ramp && q.on) : undefined; return { t: x.t, rgba: src?.ramp ? targetOf(from.g, src.ramp, t) : x.rgba }; }) }; }
+  return { g, steps };
+}
+/** 把几种颜色挪进一组（to = null：自成一组）。别的组的位置不动。 */
+function moveTones(o: Open, tones: readonly number[], to: Set | null): void {
+  if (to && tones.every((t) => to.g.tones.includes(t)) || !to && o.groups.some((x) => x.g.tones.length === tones.length && tones.every((t) => x.g.tones.includes(t)))) return;
+  const next = o.groups.flatMap((x) => { if (x === to) return [remake(o, x, [...x.g.tones, ...tones.filter((t) => !x.g.tones.includes(t))])]; const left = x.g.tones.filter((t) => !tones.includes(t)); return left.length === x.g.tones.length ? [x] : left.length ? [remake(o, x, left)] : []; });
+  if (!to) next.push(remake(o, null, tones)); o.groups = next; o.baked = []; o.picked = next.findIndex((x) => x.g.tones.includes(tones[0]!)); o.stop = next[o.picked]!.g.tones.indexOf(tones[0]!);
+}
 function take(o: Open, k: number): void {
-  const { model: m } = o; o.swatches = m.flat ? m.flat.swatches : swatchesOf(m.rgba, k); o.cells = cellsOf(m.rgba, o.swatches, m.flat?.own ?? null); o.groups = []; regroup(o, groupTones(o.swatches, m.flat ? m.flat.contact : contactOf(m.rgba, m.w, m.h, o.swatches))); const vivid = (g: Group) => Math.max(...g.tones.map((i) => Math.hypot(o.swatches[i]!.center[1], o.swatches[i]!.center[2]))) * g.tones.length; o.picked = o.groups.reduce((a, g, i) => (vivid(g.g) > vivid(o.groups[a]!.g) ? i : a), 0);
+  const { model: m } = o; o.swatches = m.flat ? m.flat.swatches : swatchesOf(m.rgba, k); o.cells = cellsOf(m.rgba, o.swatches, m.flat?.own ?? null); o.groups = []; o.contact = m.flat ? m.flat.contact : contactOf(m.rgba, m.w, m.h, o.swatches); regroup(o, groupTones(o.swatches, o.contact, o.params)); const vivid = (g: Group) => Math.max(...g.tones.map((i) => Math.hypot(o.swatches[i]!.center[1], o.swatches[i]!.center[2]))) * g.tones.length; o.picked = o.groups.reduce((a, g, i) => (vivid(g.g) > vivid(o.groups[a]!.g) ? i : a), 0);
 }
 async function open(id: string): Promise<void> {
-  if (!opened.has(id)) { const m = MODELS.find((x) => x.id === id)!; if (m.image) m.picture ??= await readPicture(new Blob([Uint8Array.from(atob(m.image), (c) => c.charCodeAt(0))])); const lut = gl.createTexture()!, o: Open = { model: m.picture ? loadPicture(m.picture) : await load(m.glb!), swatches: [], groups: [], picked: 0, stop: 0, cells: [], whole: [], lut, baked: [], yaw: m.picture ? 0 : 0.45, pitch: m.picture ? 0 : 0.12, dist: 1, pan: [0, 0] };
+  if (!opened.has(id)) { const m = MODELS.find((x) => x.id === id)!; if (m.image) m.picture ??= await readPicture(new Blob([Uint8Array.from(atob(m.image), (c) => c.charCodeAt(0))])); const lut = gl.createTexture()!, o: Open = { model: m.picture ? loadPicture(m.picture) : await load(m.glb!), params: defaults(!!m.picture), contact: new Float64Array(0), swatches: [], groups: [], picked: 0, stop: 0, cells: [], whole: [], lut, baked: [], yaw: m.picture ? 0 : 0.45, pitch: m.picture ? 0 : 0.12, dist: 1, pan: [0, 0] };
     gl.bindTexture(gl.TEXTURE_3D, lut); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, LUT, LUT, LUT * MAX); for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.CLAMP_TO_EDGE); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
     if (m.picture) readAsFlat(o.model, true); take(o, m.swatches); opened.set(id, o); }
-  cur = opened.get(id)!; curId = id; joining = false; panel();
+  cur = opened.get(id)!; curId = id; preview = null; panel();
 }
 const group = () => cur.groups[cur.picked]!;
 const spotsOf = (g: Group): Spots => { const c = cur.cells.filter((x) => g.tones.includes(x.tone)); return { px: new Uint8ClampedArray(c.flatMap((x) => [...x.rgb, 255])), n: c.map((x) => x.n) }; };
@@ -123,13 +142,13 @@ function recolorPass(): void {
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, m.own); gl.activeTexture(gl.TEXTURE0); gl.bindFramebuffer(gl.FRAMEBUFFER, m.fbo); gl.viewport(0, 0, m.w, m.h); gl.disable(gl.DEPTH_TEST); gl.useProgram(recolor); gl.bindVertexArray(emptyVao); gl.bindTexture(gl.TEXTURE_2D, m.src);
   gl.disable(gl.BLEND); gl.uniform1i(u(recolor, "uOwn"), 1); gl.uniform1i(u(recolor, "uLut"), 2); gl.uniform1i(u(recolor, "uFlat"), m.flat ? 1 : 0); gl.uniform1i(u(recolor, "uN"), s.length); gl.uniform1f(u(recolor, "uGroups"), MAX);
   gl.uniform3fv(u(recolor, "uFeat"), s.flatMap((x) => x.feat)); gl.uniform3fv(u(recolor, "uTone"), s.flatMap((x) => { const h = labHex(x.center); return [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255); })); gl.uniform1iv(u(recolor, "uGroup"), of); gl.uniform1iv(u(recolor, "uTouched"), of.map((g) => (on[g] ? 1 : 0)));
-  gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, m.out); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.uniform1i(u(recolor, "uPreview"), preview ? 1 : 0); gl.uniform1iv(u(recolor, "uShow"), s.map((_, i) => (preview?.has(i) ? 1 : 0))); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, m.out); gl.generateMipmap(gl.TEXTURE_2D);
 }
 function frame(): void {
   requestAnimationFrame(frame); if (!cur) return;
   const r = Math.min(devicePixelRatio, 3), w = Math.round(canvas.clientWidth * r), h = Math.round(canvas.clientHeight * r); if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; dirty = true; }
   if (stale) { recolorPass(); stale = false; dirty = true; } if (!dirty) return; dirty = false;
-  const { picture } = cur.model; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); if (picture) gl.clearColor(1, 1, 1, 1); else gl.clearColor(0.93, 0.925, 0.905, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); if (picture) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } gl.useProgram(draw);
+  const { picture } = cur.model; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); if (picture && preview && !compare) gl.clearColor(0.6, 0.6, 0.6, 1); else if (picture) gl.clearColor(1, 1, 1, 1); else gl.clearColor(0.93, 0.925, 0.905, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); if (picture) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); } gl.useProgram(draw);
   gl.uniform1i(u(draw, "uPicture"), picture ? 1 : 0); gl.uniform1i(u(draw, "uLit"), lit && !picture ? 1 : 0); gl.uniform3fv(u(draw, "uLight"), LIGHT); gl.bindVertexArray(cur.model.vao);
   for (const p of panes()) { const c = camera(p.w / p.h), box = [p.x * r, canvas.height - (p.y + p.h) * r, p.w * r, p.h * r].map(Math.round) as [number, number, number, number]; gl.viewport(...box);
     gl.uniformMatrix4fv(u(draw, "uV"), false, c.V); gl.uniformMatrix4fv(u(draw, "uP"), false, c.P); gl.bindTexture(gl.TEXTURE_2D, p.old ? cur.model.src : cur.model.out); gl.drawElements(gl.TRIANGLES, cur.model.idx.length, gl.UNSIGNED_INT, 0); }
@@ -254,15 +273,24 @@ function rows(): void {
   paint();
 }
 
-function pickGroup(i: number, stop = group().g.tones.length - 1): void {
-  if (joining && i !== cur.picked) { const a = cur.groups[cur.picked]!, b = cur.groups[i]!, all = [...a.g.tones, ...b.g.tones]; regroup(cur, [...cur.groups.filter((x) => x !== a && x !== b).map((x) => x.g.tones), all]); joining = false; cur.picked = cur.groups.findIndex((x) => x.g.tones.includes(all[0]!)); panel(); return; }
-  joining = false; cur.picked = i; cur.stop = Math.max(0, stop); scope = "group"; rows();
+function pickGroup(i: number, stop = group().g.tones.length - 1): void { cur.picked = i; cur.stop = Math.max(0, stop); scope = "group"; rows(); }
+const show = (tones: readonly number[] | null) => { preview = tones && new Set(tones); stale = true; };
+/** 一个能按、能拖的色块：点 = 选中；拖到别的组 = 并进去，拖到「新的一组」= 自成一组；停在上面、按着 = 画面上预览它管的那些像素。 */
+function grabbable(el: HTMLElement, tones: readonly number[], click: () => void): void {
+  let from: { x: number; y: number } | null = null, ghost: HTMLElement | null = null; const over = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(".group, #newgroup") ?? null, mark = (x: HTMLElement | null) => { for (const q of document.querySelectorAll(".target")) q.classList.remove("target"); x?.classList.add("target"); };
+  el.onpointerenter = (e) => { if (e.pointerType === "mouse" && !e.buttons) show(tones); }; el.onpointerleave = (e) => { if (e.pointerType === "mouse" && !from) show(null); };
+  el.onpointerdown = (e) => { if (e.button) return; e.stopPropagation(); el.setPointerCapture(e.pointerId); from = { x: e.clientX, y: e.clientY }; show(tones); };
+  el.onpointermove = (e) => { if (!from) return; if (!ghost && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6) { ghost = document.createElement("div"); ghost.className = "ghost"; ghost.style.background = strip(tones.map((t) => labHex(cur.swatches[t]!.center))); document.body.append(ghost); $("groups").classList.add("sorting"); } if (ghost) { ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; mark(over(e)); } };
+  const end = (e: PointerEvent, drop: boolean) => { if (!from) return; from = null; const dragged = ghost; ghost?.remove(); ghost = null; mark(null); $("groups").classList.remove("sorting"); show(null); if (!dragged) { if (drop) click(); return; }
+    const t = drop ? over(e) : null; if (!t) return; moveTones(cur, tones, t.id === "newgroup" ? null : cur.groups[+t.dataset.i!]!); scope = "group"; stale = true; panel(true); };
+  el.onpointerup = (e) => end(e, true); el.onpointercancel = (e) => end(e, false);
 }
-function panel(): void {
+function panel(keep = false): void {
   for (const [box, on] of [["models", curId], ["shading", lit ? "lit" : "flat"]] as const) for (const b of $(box).querySelectorAll("button")) b.classList.toggle("on", b.dataset.id === on);
-  const { picture, flat } = cur.model; $("shading").hidden = picture; $("kind").hidden = !picture; for (const b of $("kind").querySelectorAll("button")) b.classList.toggle("on", (b.dataset.id === "flat") === !!flat); $("tones").hidden = !!flat; $("try").hidden = !MODELS.find((m) => m.id === curId)!.try; $("count").textContent = String(cur.swatches.length);
-  $("groups").replaceChildren(...cur.groups.map((x, i) => { const b = document.createElement("button"); b.className = "group"; b.innerHTML = `<i></i><b></b><span>${Math.max(1, Math.round(byShare(cur, x.g.tones) * 100))}%</span>`; b.onclick = () => pickGroup(i); return b; }));
-  cur.picked = Math.min(cur.picked, cur.groups.length - 1); cur.stop = group().g.tones.length - 1; stale = true; rows();
+  const { picture, flat } = cur.model; $("shading").hidden = picture; $("kind").hidden = !picture; for (const b of $("kind").querySelectorAll("button")) b.classList.toggle("on", (b.dataset.id === "flat") === !!flat); $("tones").hidden = !!flat; for (const { p, el, num, row } of paramUi) { el.value = String(cur.params[p.key]); num.textContent = String(cur.params[p.key]); row.hidden = !flat && row.classList.contains("reads"); } $("try").hidden = !MODELS.find((m) => m.id === curId)!.try; $("count").textContent = String(cur.swatches.length);
+  $("groups").replaceChildren(...cur.groups.map((x, i) => { const b = document.createElement("div"); b.className = "group"; b.dataset.i = String(i); b.innerHTML = `<div class="chips"></div><span class="share">${Math.max(1, Math.round(byShare(cur, x.g.tones) * 100))}%</span>`;
+    for (const [k, t] of x.g.tones.entries()) { const c = document.createElement("div"); c.className = "chip"; c.innerHTML = "<i></i><b></b>"; c.title = "上 = 原来，下 = 现在。拖到别的组里 = 并进去"; grabbable(c, [t], () => pickGroup(i, k)); b.firstElementChild!.append(c); } grabbable(b, x.g.tones, () => pickGroup(i, x.g.tones.length - 1)); return b; }), $("newgroup"));
+  if (!keep) { cur.picked = Math.min(cur.picked, cur.groups.length - 1); cur.stop = group().g.tones.length - 1; } stale = true; rows();
 }
 const strip = (c: readonly string[]) => (c.length === 1 ? c[0]! : `linear-gradient(to right, ${c.map((x, i) => `${x} ${i / c.length * 100}% ${(i + 1) / c.length * 100}%`).join()})`);
 /** 每一组的几种颜色走完整串之后（含整张画那一串）。 */
@@ -270,15 +298,27 @@ function results(): string[][] { const w: Batch[] = cur.whole.some((s) => active
 const busy = (x: Set) => x.steps.some((s) => active(s, x.g));
 function paint(): void {
   const now = results(), s = step(), set = group();
-  [...$("groups").children].forEach((el, i) => { const x = cur.groups[i]!; (el.children[0] as HTMLElement).style.background = strip(x.g.source.stops.map((c) => hexOf(c.rgba))); (el.children[1] as HTMLElement).style.background = strip(now[i]!); el.classList.toggle("on", scope === "group" && i === cur.picked); });
+  [...$("groups").querySelectorAll(".group")].forEach((el, i) => { const x = cur.groups[i]!; [...el.querySelectorAll<HTMLElement>(".chip")].forEach((c, k) => { (c.children[0] as HTMLElement).style.background = hexOf(x.g.source.stops[k]!.rgba); (c.children[1] as HTMLElement).style.background = now[i]![k]!; }); el.classList.toggle("on", scope === "group" && i === cur.picked); });
   for (const [box, on] of [["scope", scope], ["link", together ? "all" : "one"], ["zone", String(zone)], ["formula", bal().old ? "old" : "new"], ["channel", channel]] as const) for (const x of $(box).querySelectorAll("button")) x.classList.toggle("on", x.dataset.id === on);
   for (const el of $("steps").children) { const q = steps().find((x) => x.id === +(el as HTMLElement).dataset.id!)!; el.classList.toggle("off", !q.on); el.classList.toggle("idle", !active(q, owner())); (el.querySelector(".eye") as HTMLInputElement).checked = q.on; }
-  $("was").style.background = rampCssGradient(bakeRampLut(set.g.source)); $("join").textContent = joining ? "点要并进来的那一组" : "并入另一组…"; $("join").classList.toggle("on", joining); $<HTMLButtonElement>("split").disabled = set.g.tones.length < 2;
+  $("was").style.background = rampCssGradient(bakeRampLut(set.g.source)); $<HTMLButtonElement>("split").disabled = set.g.tones.length < 2;
   const fixed = set.steps.length === 1 && set.steps[0]!.kind === "ramp"; $<HTMLButtonElement>("reset-one").disabled = scope === "whole" ? !cur.whole.length : !busy(set) && fixed; $<HTMLButtonElement>("reset-all").disabled = !cur.whole.length && cur.groups.every((x) => !busy(x) && x.steps.length === 1);
   if (s?.hsb) hsb.forEach((el, k) => { el.value = String(s.hsb![k]); }); if (s?.balance) { sliders.forEach((el, k) => { el.value = String(s.balance!.v[zone * 3 + k]); }); $<HTMLInputElement>("keep").checked = s.balance.keep; $<HTMLInputElement>("keep").disabled = s.balance.old; }
   if (s?.ramp) { hsbOf = before ? hsbOf : toHsb(s.ramp.stops[cur.stop]!.rgba); knob.forEach((el, k) => { el.value = String(hsbOf[k]); el.nextElementSibling!.textContent = String(Math.round(hsbOf[k]!)); }); } if (s?.wheels) wheelUi.forEach((f) => f()); if (s?.wheels || s?.balance) { $<HTMLButtonElement>("auto").disabled = !!zoned().old || placeHandles(inputOf(s)).every((x, i) => Math.abs(x - zoned().at[i]!) < 1e-6); drawHist(s); }
 }
 for (const b of $("scope").querySelectorAll("button")) b.onclick = () => { scope = b.dataset.id as typeof scope; rows(); };
+// 认颜色、分组的参数
+const PARAMS: { key: keyof Params; name: string; min: number; max: number; step: number; say: string }[] = [
+  { key: "noise", name: "平整容差", min: 0, max: 40, step: 1, say: "和旁边差几级以内算平整。图有噪点、JPEG 压过、有渐变，就调大" }, { key: "near", name: "合并相近色", min: 0.005, max: 0.12, step: 0.001, say: "多接近算同一种颜色。认出一大排差不多的颜色，就调大；两种颜色被当成一种，就调小" }, { key: "least", name: "忽略小块", min: 0, max: 1, step: 0.01, say: "占画面平整处百分之几以下的颜色不要。眼睛、饰品没认出来，就调小" },
+  { key: "hue", name: "色相差", min: 0, max: 90, step: 1, say: "同一组里，直接相接的两种颜色色相最多差几度。亮部暗部被分成两组，就调大" }, { key: "vivid", name: "鲜艳差", min: 1, max: 10, step: 0.1, say: "鲜艳程度最多差几倍。暗部比亮部鲜艳很多却没进同一组，就调大" }, { key: "touch", name: "相接程度", min: 0, max: 50, step: 1, say: "直接挨着、中间没有描线的边至少占百分之几。不相干的东西被并成一组，就调大" }, { key: "ink", name: "黑色分界", min: 0, max: 0.6, step: 0.01, say: "比这个还暗的不和别的成组（描线）。黑头发、黑衣服的暗部被单独分开，就调小" } ];
+const paramUi = PARAMS.map((p) => { const row = document.createElement("div"); row.className = "param"; row.innerHTML = `<label><span>${p.name}</span><input type="range" min="${p.min}" max="${p.max}" step="${p.step}"><span class="num"></span></label><div class="small">${p.say}</div>`; $("params").append(row); const el = row.querySelector("input")!, reads = p.key in FLAT_DEFAULTS, num = row.querySelector(".num")!; if (reads) row.classList.add("reads");
+  el.oninput = () => { cur.params[p.key] = +el.value; num.textContent = el.value; if (!reads) again(false); }; el.onchange = () => { if (reads) again(true); }; return { p, el, num, row }; });
+/** 重新分组：每种颜色已经调成什么留着，组上别的调色、手动拖过的分组不留。reads = 连颜色也重新认：全部重来。 */
+function again(reads: boolean): void {
+  if (!reads) { const sets = groupTones(cur.swatches, cur.contact, cur.params).map((t) => remake(cur, null, t)).sort((a, b) => byShare(cur, b.g.tones) - byShare(cur, a.g.tones)); cur.groups = sets; cur.baked = []; panel(); return; }
+  say("正在认颜色…"); setTimeout(() => { readAsFlat(cur.model, true, cur.params); cur.whole = []; take(cur, 0); say(""); panel(); }, 30);
+}
+$("defaults").onclick = () => { const reads = !!cur.model.flat && (Object.keys(FLAT_DEFAULTS) as (keyof FlatParams)[]).some((k) => cur.params[k] !== FLAT_DEFAULTS[k]); cur.params = defaults(!!cur.model.flat); again(reads); };
 const tab = (m: (typeof MODELS)[number]) => { const b = document.createElement("button"); b.textContent = m.name; b.dataset.id = m.id; b.onclick = () => void open(m.id); $("models").append(b); };
 MODELS.forEach(tab);
 // 打开自己的图：选、拖进来、粘贴。只在这一页里处理，不往外传
@@ -292,12 +332,11 @@ $("compare").onclick = () => { compare = !compare; $("compare").classList.toggle
 $("pick").onclick = () => $("file").click(); $<HTMLInputElement>("file").onchange = (e) => { const el = e.target as HTMLInputElement; void openFile(el.files?.[0]); el.value = ""; };
 addEventListener("dragover", (e) => { if (!e.dataTransfer?.types.includes("Files")) return; e.preventDefault(); $("drop").hidden = false; }); addEventListener("dragleave", (e) => { if (!e.relatedTarget) $("drop").hidden = true; });
 addEventListener("drop", (e) => { e.preventDefault(); $("drop").hidden = true; void openFile(e.dataTransfer?.files[0]); }); addEventListener("paste", (e) => { const f = [...(e.clipboardData?.files ?? [])][0]; if (f) { e.preventDefault(); void openFile(f); } });
-for (const b of $("kind").querySelectorAll("button")) b.onclick = () => { const flat = b.dataset.id === "flat"; if (flat === !!cur.model.flat) return; say("正在认颜色…"); setTimeout(() => { readAsFlat(cur.model, flat); cur.whole = []; take(cur, MODELS.find((m) => m.id === curId)!.swatches || 8); say(""); panel(); }, 30); };
+for (const b of $("kind").querySelectorAll("button")) b.onclick = () => { const flat = b.dataset.id === "flat"; if (flat === !!cur.model.flat) return; say("正在认颜色…"); setTimeout(() => { cur.params = defaults(flat); readAsFlat(cur.model, flat, cur.params); cur.whole = []; take(cur, MODELS.find((m) => m.id === curId)!.swatches || 8); say(""); panel(); }, 30); };
 for (const b of $("shading").querySelectorAll("button")) b.onclick = () => { lit = b.dataset.id === "lit"; dirty = true; panel(); };
 for (const b of $("link").querySelectorAll("button")) b.onclick = () => { together = b.dataset.id === "all"; for (const x of $("link").querySelectorAll("button")) x.classList.toggle("on", x === b); };
 for (const [id, d] of [["less", -1], ["more", 1]] as const) $(id).onclick = () => { const k = cur.swatches.length + d; if (k < 2 || k > 12) return; take(cur, k); panel(); };
-$("join").onclick = () => { joining = !joining; paint(); };
-$("split").onclick = () => { const x = group(); regroup(cur, [...cur.groups.filter((q) => q !== x).map((q) => q.g.tones), ...x.g.tones.map((t) => [t])]); panel(); };
+$("split").onclick = () => { const x = group(); cur.groups = cur.groups.flatMap((q) => (q === x ? x.g.tones.map((t) => remake(cur, null, [t])) : [q])); cur.baked = []; panel(); };
 const clear = () => { cur.groups = cur.groups.map((x) => fresh(x.g)); cur.whole = []; };
 $("reset-one").onclick = () => { if (scope === "whole") cur.whole = []; else cur.groups[cur.picked] = fresh(group().g); stale = true; rows(); };
 $("reset-all").onclick = () => { clear(); stale = true; rows(); };

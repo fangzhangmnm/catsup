@@ -3,15 +3,18 @@
 //   所以边上的 texel 只在旁边几格真有的颜色里挑两种来解。
 import { lab, type V3, type Swatch } from "./palette.ts";
 export const MAX_TONES = 24;
+/** 认颜色的三个数（页面上能调）：noise = 和上下左右差几级以内算平整；near = OKLab 里多近算同一种颜色；least = 占平整处的百分之几以下就不要了。 */
+export interface FlatParams { noise: number; near: number; least: number }
+export const FLAT_DEFAULTS: FlatParams = { noise: 5, near: 0.018, least: 0.06 };
 export interface Flat { readonly swatches: Swatch[]; /** 每个 texel 四个字节：色块 a、色块 b、a 占多少（0–255）、255。 */ readonly own: Uint8Array; /** 两种色块直接混在一起（中间没有线）的 texel 有几个，n × n。 */ readonly contact: Float64Array }
 const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-export function flatTones(px: Uint8ClampedArray, w: number, h: number): Flat {
+export function flatTones(px: Uint8ClampedArray, w: number, h: number, q: FlatParams = FLAT_DEFAULTS): Flat {
   const n = w * h, inside = new Uint8Array(n), bins = new Map<number, number[]>();   // 格 → [几个, r, g, b 的和]
   let total = 0;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const i = y * w + x; if (px[i * 4 + 3]! < 250) continue; let flat = true;
-    for (const k of [i - 1, i + 1, i - w, i + w]) for (let c = 0; c < 4; c++) if (Math.abs(px[k * 4 + c]! - px[i * 4 + c]!) > 5) flat = false;
+    for (const k of [i - 1, i + 1, i - w, i + w]) for (let c = 0; c < 4; c++) if (Math.abs(px[k * 4 + c]! - px[i * 4 + c]!) > q.noise) flat = false;
     if (!flat) continue; inside[i] = 1; total++;
     const key = (px[i * 4]! >> 2 << 12) | (px[i * 4 + 1]! >> 2 << 6) | (px[i * 4 + 2]! >> 2), b = bins.get(key) ?? [0, 0, 0, 0]; b[0]!++; for (let c = 0; c < 3; c++) b[c + 1]! += px[i * 4 + c]!; bins.set(key, b);
   }
@@ -19,10 +22,10 @@ export function flatTones(px: Uint8ClampedArray, w: number, h: number): Flat {
   let rest = [...bins.values()].map((b) => ({ n: b[0]!, rgb: [b[1]! / b[0]!, b[2]! / b[0]!, b[3]! / b[0]!] as V3 })).map((b) => ({ ...b, lab: lab(...b.rgb) }));
   const tones: { rgb: V3; lab: V3; n: number }[] = [];
   while (rest.length && tones.length < MAX_TONES) {
-    const top = rest.reduce((a, b) => { const near = (q: typeof a) => q.n; return near(b) > near(a) ? b : a; }), body = rest.filter((b) => dist(b.lab, top.lab) < 0.018).reduce((a, b) => a + b.n, 0),
-      mine = rest.filter((b) => { const d = dist(b.lab, top.lab); return d < 0.018 || d < 0.04 && b.n < body * 0.01; }), sum = mine.reduce((a, b) => a + b.n, 0);
+    const top = rest.reduce((a, b) => { const near = (q: typeof a) => q.n; return near(b) > near(a) ? b : a; }), body = rest.filter((b) => dist(b.lab, top.lab) < q.near).reduce((a, b) => a + b.n, 0),
+      mine = rest.filter((b) => { const d = dist(b.lab, top.lab); return d < q.near || d < q.near * 2.2 && b.n < body * 0.01; }), sum = mine.reduce((a, b) => a + b.n, 0);
     const gone = new Set(mine); rest = rest.filter((b) => !gone.has(b));   // 很近又很少的 = 同一种颜色的零头；很近但自己就有一大片的（白和肤色）各算各的
-    if (sum < total * 0.0006) { if (top.n < total * 0.0002) break; continue; }
+    if (sum < total * q.least / 100) { if (top.n < total * q.least / 300) break; continue; }
     tones.push({ rgb: top.rgb, lab: top.lab, n: sum });
   }
   const black = tones.findIndex((t) => t.lab[0] < 0.2); if (black < 0) tones.push({ rgb: [0, 0, 0], lab: [0, 0, 0], n: 1 });

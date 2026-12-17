@@ -13,13 +13,16 @@ const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const rgba = (l: V3): [number, number, number, number] => { const h = labHex(l); return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16), 255]; };
 const ofRgba = (c: readonly number[]): V3 => lab(c[0]!, c[1]!, c[2]!);
 
+/** 分组的四个数（页面上能调）：hue = 色相最多差几度；vivid = 鲜艳程度最多差几倍；touch = 直接相接的至少占百分之几；ink = 明度低于这个的不和别的成组。 */
+export interface GroupParams { hue: number; vivid: number; touch: number; ink: number }
+export const GROUP_DEFAULTS: GroupParams = { hue: 35, vivid: 2.9, touch: 6, ink: 0.2 };
 /** 哪几个色块是同一样东西：色相近、鲜艳程度差得不太多（都没什么颜色的算近），并且直接相接、中间没有线。contact = 两种色块直接相接的 texel 数。 */
-export function groupTones(s: readonly Swatch[], contact: Float64Array): number[][] {
+export function groupTones(s: readonly Swatch[], contact: Float64Array, q: GroupParams = GROUP_DEFAULTS): number[][] {
   const n = s.length, at = s.map((_, i) => i), root = (i: number): number => (at[i] === i ? i : root(at[i]!)), all = s.map((_, i) => { let v = 0; for (let j = 0; j < n; j++) v += contact[i * n + j]!; return v; });
   for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
-    const a = s[i]!.center, b = s[j]!.center, ca = chroma(a), cb = chroma(b); if (a[0] < 0.2 || b[0] < 0.2) continue;   // 描线的黑不和别的成组
-    const grey = ca < 0.012 && cb < 0.012, alike = ca > 0.018 && cb > 0.018 && Math.min(ca, cb) > 0.35 * Math.max(ca, cb) && Math.abs(turn(hue(a) - hue(b))) < 15 * Math.PI / 180;
-    if ((grey || alike) && contact[i * n + j]! > 0.06 * Math.min(all[i]!, all[j]!)) at[root(i)] = root(j);
+    const a = s[i]!.center, b = s[j]!.center, ca = chroma(a), cb = chroma(b); if (a[0] < q.ink || b[0] < q.ink) continue;   // 描线的黑不和别的成组
+    const grey = ca < 0.015 && cb < 0.015, alike = !grey && Math.min(ca, cb) > 0.004 && Math.max(ca, cb) <= q.vivid * Math.min(ca, cb) && Math.abs(turn(hue(a) - hue(b))) <= q.hue * Math.PI / 180;   // 两个都几乎没颜色 = 不看色相；只有完全没颜色的（色相没有意义）和有颜色的不成组
+    if ((grey || alike) && contact[i * n + j]! > 0 && contact[i * n + j]! >= q.touch / 100 * Math.min(all[i]!, all[j]!)) at[root(i)] = root(j);
   }
   const out = new Map<number, number[]>(); s.forEach((_, i) => { const r = root(i); out.set(r, [...(out.get(r) ?? []), i]); });
   return [...out.values()];
@@ -34,8 +37,9 @@ export function contactOf(px: Uint8ClampedArray, w: number, h: number, s: readon
 export const nearestTone = (s: readonly Swatch[], l: V3, wl = WL) => { let m = 0, best = Infinity; s.forEach((t, i) => { const d = ((l[0] - t.center[0]) * wl) ** 2 + (l[1] - t.center[1]) ** 2 + (l[2] - t.center[2]) ** 2; if (d < best) { best = d; m = i; } }); return m; };
 
 export function makeGroup(s: readonly Swatch[], tones: readonly number[]): Group {
-  const order = [...tones].sort((a, b) => s[a]!.center[0] - s[b]!.center[0]), L = order.map((i) => s[i]!.center[0]), lo = Math.max(0, L[0]! - 0.1), hi = Math.min(1, L.at(-1)! + 0.1);
-  const source: ColorRamp = { stops: order.map((i) => ({ t: (s[i]!.center[0] - lo) / (hi - lo), rgba: rgba(s[i]!.center) })), interp: "linear", space: "oklab" };
+  // 位置照取整成 8 位之后的颜色算：和画里真的那个颜色差一点点，色标就压不准它
+  const order = [...tones].sort((a, b) => s[a]!.center[0] - s[b]!.center[0]), color = order.map((i) => rgba(s[i]!.center)), L = color.map((c) => ofRgba(c)[0]), lo = Math.max(0, Math.min(...L) - 0.1), hi = Math.min(1, Math.max(...L) + 0.1);
+  const source: ColorRamp = { stops: color.map((c, i) => ({ t: (L[i]! - lo) / (hi - lo), rgba: c })), interp: "linear", space: "oklab" };
   return { tones: order, lo, hi, source };
 }
 export const rampTouched = (g: Group, r: ColorRamp) => JSON.stringify(r.stops) !== JSON.stringify(g.source.stops) || r.interp !== "linear";
@@ -86,19 +90,21 @@ export const MAX = 24;
 /** 换颜色的那一遍。uFlat：归属是现成的一张图（哪两种颜色、各占多少）；不是 = 照离各个色块的远近软归属（同 experiments/20261215-recolor/recolor.py 的 groups）。没改过的组原样过。 */
 export const RECOLOR_FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
-uniform sampler2D uSrc, uOwn; uniform sampler3D uLut; uniform bool uFlat; uniform int uN; uniform float uGroups; uniform vec3 uFeat[${MAX}], uTone[${MAX}]; uniform int uGroup[${MAX}]; uniform bool uTouched[${MAX}];
+uniform sampler2D uSrc, uOwn; uniform sampler3D uLut; uniform bool uFlat; uniform int uN; uniform float uGroups; uniform vec3 uFeat[${MAX}], uTone[${MAX}]; uniform int uGroup[${MAX}]; uniform bool uTouched[${MAX}], uShow[${MAX}], uPreview;
 out vec4 o;
 vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c)); }
 vec3 toLab(vec3 s) { vec3 c = lin(s);
   vec3 q = pow(max(vec3(dot(c, vec3(.4122214708, .5363325363, .0514459929)), dot(c, vec3(.2119034982, .6806995451, .1073969566)), dot(c, vec3(.0883024619, .2817188376, .6299787005))), 0.), vec3(1. / 3.));
   return vec3(dot(q, vec3(.2104542553, .7936177850, -.0040720468)), dot(q, vec3(1.9779984951, -2.4285922050, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.8086757660))); }
 vec3 graded(vec3 c, int tone) { if (!uTouched[tone]) return c; vec3 p = (clamp(c, 0., 1.) * ${LUT - 1}. + .5) / ${LUT}.; p.z = (p.z + float(uGroup[tone])) / uGroups; return texture(uLut, p).rgb; }
+/** 预览选区：m = 这个 texel 有多少归选着的颜色；不归的变成差不多一样的灰，白的、黑的选中了都看得出来。 */
+vec3 shown(vec3 c, float m) { return uPreview ? mix(vec3(mix(dot(c, vec3(.2126, .7152, .0722)), .6, .8)), c, m) : c; }
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy); vec4 t = texelFetch(uSrc, at, 0); vec3 c = t.rgb;
   if (uFlat) { vec4 w = texelFetch(uOwn, at, 0); int a = int(w.x * 255. + .5), b = int(w.y * 255. + .5);
     if (uTouched[a] || uTouched[b]) { vec3 r = c - mix(uTone[b], uTone[a], w.z); c = mix(graded(uTone[b] + r, b), graded(uTone[a] + r, a), w.z); }
-    o = vec4(c, t.a); return; }
-  vec3 f = toLab(c) * vec3(${WL}, 1., 1.), d = vec3(0.); float sum = 0.;
-  for (int i = 0; i < uN; i++) { vec3 e = f - uFeat[i]; float q = dot(e, e) + 1e-6; q = 1. / (q * q); sum += q; if (uTouched[i]) d += (graded(c, i) - c) * q; }
-  o = vec4(clamp(c + d / sum, 0., 1.), t.a);
+    o = vec4(shown(c, w.z * float(uShow[a]) + (1. - w.z) * float(uShow[b])), t.a); return; }
+  vec3 f = toLab(c) * vec3(${WL}, 1., 1.), d = vec3(0.); float sum = 0., m = 0.;
+  for (int i = 0; i < uN; i++) { vec3 e = f - uFeat[i]; float q = dot(e, e) + 1e-6; q = 1. / (q * q); sum += q; if (uShow[i]) m += q; if (uTouched[i]) d += (graded(c, i) - c) * q; }
+  o = vec4(shown(clamp(c + d / sum, 0., 1.), m / sum), t.a);
 }`;
