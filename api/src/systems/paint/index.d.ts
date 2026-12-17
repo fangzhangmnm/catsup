@@ -8,7 +8,7 @@ export { ADJUST_COMMANDS } from "./adjust.ts";
 export { SPLIT_COMMANDS, paintLayerColors, type PaintLayerColor } from "./split.ts";
 export { readyPaintImage } from "./image-pixels.ts";
 export { openStrokeFeel, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample, type KernelBrushPreset } from "./stroke-feel.ts";
-export { REMAP_COMMANDS, RESAMPLE_MOST_TEXELS } from "./remap.ts";
+export { REMAP_COMMANDS, RESAMPLE_FILTERS, RESAMPLE_MOST_TEXELS } from "./remap.ts";
 export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingRow, type PairingLayer } from "./layer-pairing.ts";
 export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
 export { paintTargetState, sampleImageColor, surfaceTexelAt, surfaceTexelLength, uvMapCanvas, type PaintTargetState } from "./brush-reads.ts";
@@ -283,7 +283,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: "How texels are read: area (averages when shrinking; bilinear when enlarging), bilinear (the 2 × 2 texels around the point, weighted) or nearest. Required. A face only reads its own texels.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.scale_atlas", {
     readonly asset: {
@@ -298,17 +298,17 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly doc: "The UV map (a corner attribute in px).";
     };
-    readonly scale: {
+    readonly width: {
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The factor: 2 = twice as many texels along each side. A positive number, not 1.";
+        readonly doc: "The new width of the canvas, a whole number of texels.";
     };
     readonly filter: {
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: `How texels are read: one of ${string} (area averages, for shrinking). Required.`;
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.faces_arrived", {
     readonly from: {

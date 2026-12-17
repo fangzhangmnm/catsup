@@ -68,6 +68,8 @@ export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid
 export declare const NO_FACES: ReadonlySet<number>;
 /** 改分辨率之后一张画布最多多少 texel（4096 × 4096）：再大 = 整条不做。【AI 定的】搬 texel 的表照格子数占内存，再大 iPad 上会被系统关掉。 */
 export declare const RESAMPLE_MOST_TEXELS: number;
+/** paint.resample 的几种取样。 */
+export declare const RESAMPLE_FILTERS: readonly ["area", "bilinear", "nearest"];
 /** 绘制系统搬 texel 的六条命令。 */
 export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.remap", {
     readonly asset: {
@@ -200,7 +202,7 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: "How texels are read: area (averages when shrinking; bilinear when enlarging), bilinear (the 2 × 2 texels around the point, weighted) or nearest. Required. A face only reads its own texels.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.scale_atlas", {
     readonly asset: {
@@ -215,17 +217,17 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
         };
         readonly doc: "The UV map (a corner attribute in px).";
     };
-    readonly scale: {
+    readonly width: {
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The factor: 2 = twice as many texels along each side. A positive number, not 1.";
+        readonly doc: "The new width of the canvas, a whole number of texels.";
     };
     readonly filter: {
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: `How texels are read: one of ${string} (area averages, for shrinking). Required.`;
     };
 }>];
 declare module "../api/registry.ts" {
