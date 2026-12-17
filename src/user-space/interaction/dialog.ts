@@ -6,9 +6,12 @@
 //   · 打开 = beginGesture + insertMark + 照声明里现在的值跑一遍、发布一帧。
 //   · 改一格 = rollbackToMark → 换参数重跑 → publishFrame。声明的 changed 每次都是在「回到打开那一刻的样子」之后叫的，读到的是打开之前的文档。
 //   · 确定 = 票的 commit（历史里一步）；取消 = 票的 cancel（像没做过）。
-//   · 这组值做不成（changed 交回空、命令拒了）= 回到记号、弹窗照旧开着、note 写为什么；这时按确定 = 不收，说一句。
+//   · 这组值做不成（changed 交回空、命令拒了、命令自己说做不了）= 回到记号、弹窗照旧开着、note 写为什么；这时按确定 = 不收，说一句。
+//     （「命令自己说做不了」= 一条命令没交回东西、说的话里带「没做」的记号；2026-12-17 之前漏了这一种：什么都没变，按确定才说「什么都没变」。绘制工单第 89 刀，Claude Opus 5.5。）
 // 它开着时别的手势起不了、别的命令跑不了：由交互内核在输入和 act / set 的入口拦，这个模块不管。
-import type { ApiCall, ApiGesture } from "../../systems/api/index.ts";
+import { isCanceledComment, type ApiCall, type ApiGesture } from "../../systems/api/index.ts";
+import type { CommandComment } from "../../document-model/undo/index.ts";
+import { sayAfterCommands } from "./command-say.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import type { ComputedField, LastStepEdit } from "../tools/tool.ts";
 
@@ -17,6 +20,8 @@ export interface DialogDoc {
   readonly gestureOpen: boolean;
   /** 开一步，交回票：之后往里加命令、落定、取消都经它。 */
   beginGesture(label: string): ApiGesture;
+  /** 上一条命令说的话。 */
+  lastComments(): readonly CommandComment[];
 }
 /** 弹窗这一刻的样子（交互内核照它拼 display.dialog）。 */
 export interface DialogNow {
@@ -57,7 +62,12 @@ export function openDialogModule(doc: DialogDoc): DialogModule {
     try { calls = c.edit.changed(c.values); } catch (e) { c.note = `按这组值做不成：${why(e)}`; }
     if (c.note === null && (!calls || !calls.length)) c.note = "按这组值做不成";
     if (c.note === null) {
-      try { for (const call of calls!) c.step.appendCall(call); }
+      try {
+        for (const call of calls!) {
+          const out = c.step.appendCall(call), said = doc.lastComments();
+          if (out === undefined && said.some(isCanceledComment)) { c.step.rollbackToMark(c.mark); c.note = sayAfterCommands("按这组值做不成", said); break; }
+        }
+      }
       catch (e) { c.step.rollbackToMark(c.mark); c.note = `按这组值做不成：${why(e)}`; }   // 一串里有一条被拒 = 整串不算（前面几条也退掉）
     }
     c.step.publishFrame();

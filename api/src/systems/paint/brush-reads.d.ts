@@ -22,6 +22,11 @@ export type PaintTargetState =
     readonly image: Guid;
 };
 export declare function paintTargetState(reader: AssetReader, asset: Guid, target: string): PaintTargetState;
+/** 照一个 UV map 画的图这一刻多大（绘制工单第 89 刀：改分辨率的弹窗给人看）：几张图 = 最大的那一张。没有图 = "none"；有一张还没解开 = "folded"。 */
+export declare function uvMapCanvas(reader: AssetReader, asset: Guid, column: string): {
+    readonly width: number;
+    readonly height: number;
+} | "none" | "folded";
 /** 一张图合成好的那一份里 texel (x, y)（整数的格号）的颜色（sRGB 0–255，带 alpha）。图不在、还没解开、出了画布 = null。 */
 export declare function sampleImageColor(reader: AssetReader, image: Guid, x: number, y: number): readonly [number, number, number, number] | null;
 /** 最后那一份上的一个落点（derived query「最后那一份上的落点」交的）在 column 这一列上取哪个 texel（整数的格号）。列不在、有角没有值 = null。 */

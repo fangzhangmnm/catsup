@@ -8,6 +8,7 @@
 import type { AssetDoc, AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import { IMAGE_MAPPING, readImageMapping } from "./properties.ts";
+import { imagesOn } from "./remap.ts";
 import { finalSurface, texelInTriangle, texelLengthInTriangle } from "./reads.ts";
 import type { DerivedDataSource } from "../api/registry.ts";
 import type { FinalSurfaceHit } from "../../derived-data/final-surface-hit/index.ts";
@@ -29,6 +30,17 @@ export function paintTargetState(reader: AssetReader, asset: Guid, target: strin
   const image = row.image as Guid, blob = reader.has(image) ? reader.blob(image) : undefined;
   if (!(blob instanceof Painting) || blob.state !== "unfolded") return { kind: "folded", uv: row.uv, image };
   return { kind: "ready", uv: row.uv, image };
+}
+
+/** 照一个 UV map 画的图这一刻多大（绘制工单第 89 刀：改分辨率的弹窗给人看）：几张图 = 最大的那一张。没有图 = "none"；有一张还没解开 = "folded"。 */
+export function uvMapCanvas(reader: AssetReader, asset: Guid, column: string): { readonly width: number; readonly height: number } | "none" | "folded" {
+  let width = 0, height = 0;
+  for (const image of imagesOn(reader, asset, column)) {
+    const blob = reader.has(image) ? reader.blob(image) : undefined, size = blob instanceof Painting ? blob.size() : null;
+    if (!size) return "folded";
+    width = Math.max(width, size.width); height = Math.max(height, size.height);
+  }
+  return width ? { width, height } : "none";
 }
 
 /** 一张图合成好的那一份里 texel (x, y)（整数的格号）的颜色（sRGB 0–255，带 alpha）。图不在、还没解开、出了画布 = null。 */

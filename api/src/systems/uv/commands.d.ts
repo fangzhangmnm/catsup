@@ -144,6 +144,25 @@ export declare const UV_COMMANDS: readonly [import("../api/registry.ts").ApiComm
         };
         readonly doc: "The faces whose UVs to delete (element indices).";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"uv.scale", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.";
+    };
+    readonly scale: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The factor, a positive number.";
+    };
 }>];
 declare module "../api/registry.ts" {
     interface ApiCommandMap extends CommandMapOf<typeof UV_COMMANDS> {

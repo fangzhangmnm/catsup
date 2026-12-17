@@ -58,6 +58,8 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "paint.clear_layer", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 清空内容", file: "src/user-space/interaction/lists/paint-layers.ts" },
   T("paint.fill", "油漆桶", "src/user-space/tools/paint/bucket.ts", "（绘制模式）"),   // 绘制工单第 65 刀
   { command: "paint.repack", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」", file: "src/user-space/interaction/object-sections/paint.ts" },   // 绘制工单第 29 刀
+  { command: "paint.resample", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「改分辨率…」", file: "src/user-space/interaction/object-sections/resample.ts" },   // 绘制工单第 89 刀
+  { command: "paint.scale_atlas", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 手动的 UV map 那一节的「改分辨率…」", file: "src/user-space/interaction/object-sections/resample.ts" },
   { command: "modifier.remove", surface: "右键菜单", path: "右键点在一个部件上、点在点边面上、空处（那个定义有修改器）› 层次编辑 › 拿掉修改器", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.set_origin", surface: "右键菜单", path: "进到一个部件里 › 右键 › 层次编辑 › 设置原点", file: "src/user-space/tools/hierarchy-items.ts" },
   { command: "part.reset_origin", surface: "右键菜单", path: "只选着一个部件（位置不是 0），右键点在它上 › 层次编辑 › 原点复位", file: "src/user-space/tools/hierarchy-items.ts" },   // 2026-12-06

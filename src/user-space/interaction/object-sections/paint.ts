@@ -8,6 +8,7 @@
 //   这里只把它们排成节、把一格的改动落成那一条命令。两个 property 都只住定义：盯着一份部件时改的是它摆的定义（同一个定义的每一份一起变）。
 // 第 29 刀（2026-12-13，Claude Opus 5.5）：自动的 UV map 那一节多一颗「重排」钮 = paint.repack（全部 chart 重排压紧、画跟着走、画布裁小；一步、能撤销）。
 //   人点的重排只在这里；auto uv 自己不在删面之后重排（尽量懒：空出来的位置下次铺的时候用上）。
+// 第 89 刀（2026-12-17，Claude Opus 5.5）：「重排」旁边多一颗「改分辨率…」，开弹窗（./resample.ts）。texel density 那一格只管以后新铺的面，标签写明。
 // 没写的数不替人编一个默认：texel_density、margin 没写 = 格子上 0，下面一句说「没写」（0 本身不合法，填 0 = 不改、说一句）。
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../../document-model/undo/index.ts";
@@ -15,6 +16,7 @@ import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } fro
 import { PACK_KEY, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, readUvPolicyEntry, uvPolicyWrites } from "../../../systems/auto-uv/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
+import { resampleEdit, type ResampleChoices } from "./resample.ts";
 import { OBJECT_GROUP, type InteractionField, type InteractionSection } from "../ui-interface.ts";
 import type { ObjectSectionSourceOf } from "./source.ts";
 
@@ -23,6 +25,8 @@ export const PAINT_PAGE = "paint";
 const MAP = "paint/map/", POLICY = "paint/policy/";
 /** 「重排」钮的 id：paint/repack/<UV map>（名字用 encodeURIComponent 包着）。 */
 const REPACK = "paint/repack/", REPACK_OFF = "这个 UV map 不归自动管";
+/** 「改分辨率…」钮的 id：paint/resample/<UV map>。 */
+const RESAMPLE = "paint/resample/";
 const enc = encodeURIComponent, dec = decodeURIComponent;
 const UNASSIGNED = "";
 
@@ -34,11 +38,13 @@ const METHOD_DEF = (assigned: boolean): FieldDef => ({ kind: "enum", label: "UV 
   { id: UNWRAP_METHOD.manual, label: "手动", hint: "UV 系统不动这个 UV map；笔碰到没有位置的面画不上，要人先铺" },
   ...(assigned ? [] : [{ id: UNASSIGNED, label: "没有指派（当成手动）", disabled: "选上面两种之一 = 交给 UV 系统管" }]),
 ] });
-const DENSITY_DEF: FieldDef = { kind: "number", label: "texel density（每米多少 texel）", def: 0, min: 0, max: 1e6, step: 1, scope: "session" };
+const DENSITY_DEF: FieldDef = { kind: "number", label: "新铺的 texel / 米", def: 0, min: 0, max: 1e6, step: 1, scope: "session" };
 const MARGIN_DEF: FieldDef = { kind: "number", label: "UV pack margin（texel）", def: 0, min: 0, max: 4096, step: 1, scope: "session" };
 const UV_DEF: FieldDef = { kind: "text", label: "UV map", placeholder: "角上一列的名字" };
 
 export const paintSections: ObjectSectionSourceOf = (d) => {
+  /** 上一次选的取样：这一份文档开着时记着，不进文件。 */
+  const choices: ResampleChoices = { filter: "linear" };
   const reader = d.doc.reader;
   const propsOf = (asset: Guid): AssetDoc | undefined => reader.find(asset, []) as AssetDoc | undefined;
   const field = (key: string, def: FieldDef, value: OptionValue): InteractionField => ({ group: OBJECT_GROUP, key, def, value });
@@ -67,7 +73,8 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
     const fields: InteractionField[] = [field(k("method"), METHOD_DEF(methodKnown), methodKnown ? e!.method! : UNASSIGNED)];
     const off = e === null ? { disabled: "没有指派：先选上面的方法" } : {};
     fields.push({ ...field(k("texel_density"), DENSITY_DEF, e?.density ?? 0), ...off }, { ...field(k("margin"), MARGIN_DEF, e?.margin ?? 0), ...off });
-    const items = [{ id: `${REPACK}${enc(column)}`, label: "重排", tip: "全部 chart 从空的 atlas 重新排、压紧；画跟着整格平移，画布裁到占着的范围", ...(e?.method === UNWRAP_METHOD.perFace ? {} : { disabled: REPACK_OFF }) }];   // 一直在，不是自动的灰着：换方法时下面不跳
+    const items = [{ id: `${REPACK}${enc(column)}`, label: "重排", tip: "全部 chart 从空的 atlas 重新排、压紧；画跟着整格平移，画布裁到占着的范围", ...(e?.method === UNWRAP_METHOD.perFace ? {} : { disabled: REPACK_OFF }) },
+      { id: `${RESAMPLE}${enc(column)}`, label: "改分辨率…", tip: "整张画变细或者变粗，画跟着缩放", ...(used ? {} : { disabled: "没有图照这个 UV map 画" }) }];   // 一直在，不是自动的灰着：换方法时下面不跳
     return { id, title, icon: "grid", fields, items, note: notes.length ? notes.join("；") : null };
   }
 
@@ -136,6 +143,11 @@ export const paintSections: ObjectSectionSourceOf = (d) => {
       return false;
     },
     act(s, id) {
+      if (id.startsWith(RESAMPLE)) {
+        const edit = resampleEdit(d.doc.reader, s.asset, dec(id.slice(RESAMPLE.length)), choices);
+        if (typeof edit === "string") d.refuse(`改分辨率：${edit}`); else d.openDialog(edit);
+        return true;
+      }
       if (!id.startsWith(REPACK)) return false;
       const column = dec(id.slice(REPACK.length));
       const read = readUvPolicyEntry(propsOf(s.asset)?.[UV_POLICY], column);

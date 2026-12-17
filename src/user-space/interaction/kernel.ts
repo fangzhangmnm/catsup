@@ -408,7 +408,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const viewSettings = openViewSettings({ wb, scene, say, ...(deps.autoTier ? { autoTier: deps.autoTier } : {}) });
   const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath, setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
   const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); }, premise: (id) => base.premise(id) });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
-  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: fieldStep, say, refuse });
+  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: fieldStep, openDialog: (edit) => { openDialog(edit); stale = true; }, say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
   const colorPanel = openColorPanel();
   /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。大纲窗自己的一样 = 开着哪一页。 */

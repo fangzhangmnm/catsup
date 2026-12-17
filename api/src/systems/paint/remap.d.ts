@@ -66,7 +66,9 @@ export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid
 };
 /** 一张面都不点。 */
 export declare const NO_FACES: ReadonlySet<number>;
-/** 绘制系统搬 texel 的四条命令。 */
+/** 改分辨率之后一张画布最多多少 texel（4096 × 4096）：再大 = 整条不做。【AI 定的】搬 texel 的表照格子数占内存，再大 iPad 上会被系统关掉。 */
+export declare const RESAMPLE_MOST_TEXELS: number;
+/** 绘制系统搬 texel 的六条命令。 */
 export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.remap", {
     readonly asset: {
         readonly schema: {
@@ -174,6 +176,56 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
             readonly kind: "string";
         };
         readonly doc: "The UV map (a corner attribute in px).";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.resample", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute in px).";
+    };
+    readonly texel_density: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The new density, texels per meter of surface. A positive number.";
+    };
+    readonly filter: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.scale_atlas", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute in px).";
+    };
+    readonly scale: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The factor: 2 = twice as many texels along each side. A positive number, not 1.";
+    };
+    readonly filter: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
     };
 }>];
 declare module "../api/registry.ts" {
