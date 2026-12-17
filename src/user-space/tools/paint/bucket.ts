@@ -15,8 +15,8 @@ import { brushPremise, canvasGrewTooBig, hexToRgb, lockedSaid, paintPremise, see
 export const PAINT_BUCKET = "paint_bucket";
 
 type Values = Readonly<Record<string, OptionValue | undefined>>;
-/** 马后炮里改得到的几格：就是工具的这几格选项。颜色、清空、容隙露在条上，别的收进「…」。 */
-const EDITABLE = ["color", "erase", "closeGaps", "gapWidth", "stopAtSharp", "stopAtUvSeam", "tolerance"] as const, EDIT_BAR: ReadonlySet<string> = new Set(["color", "erase", "closeGaps", "gapWidth"]);
+/** 马后炮里改得到的几格：就是工具的这几格选项。颜色、清空、容隙、自动扩张露在条上，别的收进「…」。 */
+const EDITABLE = ["color", "erase", "closeGaps", "gapWidth", "autoExpand", "expandWidth", "stopAtSharp", "stopAtUvSeam", "tolerance"] as const, EDIT_BAR: ReadonlySet<string> = new Set(["color", "erase", "closeGaps", "gapWidth", "autoExpand", "expandWidth"]);
 
 function bucketBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const layer = ctx.layer, target = ctx.paintTarget, state = paintTargetState(ctx.reader, layer, target);
@@ -27,7 +27,7 @@ function bucketBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const face = hit.storedFace, texel = hit.texel ?? null, paintLayer = ctx.paintLayer, defs = TOOL_OPTIONS.paint_bucket, o = ctx.config.options;
   const values = Object.fromEntries(EDITABLE.map((k): [string, OptionValue] => [k, (o as Values)[k] ?? defs[k].def]));
   const callOf = (v: Values): ApiCall => ({ name: "paint.flood_fill", args: { asset: layer, semantic: target, face, ...(texel ? { texel: [texel[0], texel[1]] as [number, number] } : {}), ...(v.erase === true ? { erase: true } : { color: hexToRgb(v.color!) }),
-    tolerance: Number(v.tolerance), gap: v.closeGaps === true ? Math.round(Number(v.gapWidth)) : 0, stop_at_sharp: v.stopAtSharp === true, stop_at_uv_seam: v.stopAtUvSeam === true, ...(paintLayer !== null ? { layer: paintLayer } : {}) } });
+    tolerance: Number(v.tolerance), gap: v.closeGaps === true ? Math.round(Number(v.gapWidth)) : 0, expand: v.autoExpand === true ? Math.round(Number(v.expandWidth)) : 0, stop_at_sharp: v.stopAtSharp === true, stop_at_uv_seam: v.stopAtUvSeam === true, ...(paintLayer !== null ? { layer: paintLayer } : {}) } });
   const first = callOf(values), tooBig = canvasGrewTooBig(ctx, layer, target), erase = values.erase === true;
   return {
     label: erase ? "清空" : "填色",

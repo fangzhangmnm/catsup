@@ -28,6 +28,9 @@ try {
   await strip.getByText("容隙").first().click(); await page.waitForTimeout(500);
   check(/缺口宽/.test(await strip.innerText()) , `容隙开着 = 多一格缺口宽：${(await strip.innerText()).replace(/\s+/g, " ")}`);
   await shot("bucket-2-gap.png");
+  await strip.getByText("自动扩张").first().click(); await page.waitForTimeout(500);
+  check(/扩张\s*−/.test((await strip.innerText()).replace(/\s+/g, " ")), `自动扩张开着：${(await strip.innerText()).replace(/\s+/g, " ")}`);
+  await shot("bucket-2b-expand.png");
   await page.keyboard.press("Control+z"); await page.waitForTimeout(500);
   check(!(await strip.isVisible()), "撤销 = 马后炮收起");
   await shot("bucket-3-undone.png");

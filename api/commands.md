@@ -19,7 +19,7 @@ API 总的号：2.3.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.12.0（系统层）
+- `paint` 3.13.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1317,6 +1317,7 @@ Paint bucket: starting from one texel, fills the connected texels of similar col
   - `erase`（可省）：boolean — true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.
   - `tolerance`（可省）：number — 0 to 100: how far a texel's color may be from the starting texel's and still be filled (OKLab distance; alpha counts too). Default: 20.
   - `gap`（可省）：number — A whole number of texels, 0 to 64: the flood does not pass through openings narrower than this, counted in the texels of the face the opening is on. 0 = off. Default: 0.
+  - `expand`（可省）：number — A whole number of texels, 0 to 32: after the flood, grow the area by this many texels whatever their colors, diagonals included, so the half-transparent edge of a line gets covered. It grows across UV seams but not past the edges the flood stops at. It also covers a line in the same layer that is no wider than this. Default: 0.
   - `stop_at_sharp`（可省）：boolean — Stop at sharp edges, as evaluated. Default: true.
   - `stop_at_uv_seam`（可省）：boolean — Stop at edges marked as UV seams. Default: true.
 

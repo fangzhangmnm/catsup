@@ -71,7 +71,7 @@ describe("油漆桶：一下做完、马后炮（绘制返工工单第 26 刀）
     const f = r.faces().split(" ").indexOf(RED);
     assert(f >= 0); eq(r.faces(), only(RED, f), "停在棱 = 只有点中的那一张");
     eq(r.d.gestureOpen, false); assert(r.d.topHistoryStep() !== h0);
-    eq(r.k.ui.display.lastStepEdit!.bar.map((x) => x.key).join(), "color,erase,closeGaps");
+    eq(r.k.ui.display.lastStepEdit!.bar.map((x) => x.key).join(), "color,erase,closeGaps,autoExpand");
     r.edit("color", "#10a020"); eq(r.faces(), only(GREEN, f));
     r.edit("closeGaps", true); eq(r.faces(), only(GREEN, f), "容隙开着，空白的一张面照样填满"); r.edit("closeGaps", false);
     r.edit("stopAtSharp", false); eq(r.faces(), every(GREEN), "棱不停、没有接缝 = 整个方块");

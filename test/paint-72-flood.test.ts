@@ -84,6 +84,15 @@ describe("paint.flood_fill：颜色连着的一片", () => {
     if (name === "细分") return;   // 圆的：缺口的位置照方块写的，只查不漏
     for (const open of [face, seam]) { check(open, 0, true); check(open, 10, false); }
   });
+  it("扩张：线朝着填的那一边往里盖一圈，跨接缝也一样；不越过要停的棱；不为它铺新的面", () => {
+    const s = scene(["smooth_by_angle"], 40), { lo, hi } = measure(s), z0 = (lo[2] + hi[2]) / 2, one = 1 / 40, up = faceAt(s.d, (p) => p[2] > hi[2] - 1e-9);
+    ink(s, (p) => Math.abs(p[2] - z0) < 2.4 * one);
+    const eaten = (more: object): number[] => { run(s, bucket(up, more)); const px = pixels(s.d), zs = texels(s.d).filter((t) => Math.abs(t.p[2] - z0) < 2.4 * one && px.at(t.x, t.y) === RED).map((t) => t.p[2]); s.d.undo(); return zs; };
+    eq(eaten({}).length, 0); for (const expand of [1, 2]) { const zs = eaten({ expand }); assert(zs.length >= 4 * 38 * expand, `${zs.length}`); assert(zs.every((z) => z > z0 + 2.4 * one - (expand + 0.6) * one), "只盖上边那几圈"); }
+    run(s, bucket(up, { expand: 3, stop_at_sharp: true })); { const px = pixels(s.d); assert(texels(s.d).every((t) => (px.at(t.x, t.y) === RED) === (t.face === up.face)), "停在棱：不长到旁边的面上"); } s.d.undo();
+    const down = faceAt(s.d, (p) => p[2] < lo[2] + 1e-9).face; run(s, { name: "auto_uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(down) } }); ink(s, (p) => p[2] < lo[2] + 1.2 * one);
+    run(s, bucket(faceAt(s.d, (p) => p[2] < z0 - 6 * one && p[2] > lo[2] + 6 * one), { expand: 4 })); assert(!texels(s.d).some((t) => t.face === down), "底下那张不铺");
+  });
   it("没有 uv 的面：漫延到了才铺，线挡住的那一边不铺；清空不铺", () => {
     const s = scene(), { lo, hi } = measure(s), up = faceAt(s.d, (p) => p[2] > hi[2] - 1e-9), down = faceAt(s.d, (p) => p[2] < lo[2] + 1e-9).face, side = [0, 1, 2, 3, 4, 5].filter((f) => f !== up.face && f !== down);
     const placed = (): string => [...new Set(texels(s.d).map((t) => t.face))].sort().join(), drop = (faces: number[]): void => { run(s, { name: "auto_uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.from(faces) } }); };
@@ -105,7 +114,7 @@ describe("paint.flood_fill：颜色连着的一片", () => {
   });
   it("样子不对、做不了的说一句，不写", () => {
     const s = scene(), up = { face: 0 }, h = s.d.topHistoryStep(), tried = (more: object): string => { run(s, bucket(up, more)); return said(s); };
-    assert(tried({ face: 99 }).includes("rowNotFound")); assert(tried({ gap: 1.5 }).includes("gapNotRight")); assert(tried({ tolerance: 101 }).includes("toleranceNotRight")); assert(tried({ erase: true }).includes("colorNotRight")); eq(s.d.topHistoryStep(), h);
+    assert(tried({ face: 99 }).includes("rowNotFound")); assert(tried({ gap: 1.5 }).includes("gapNotRight")); assert(tried({ expand: 33 }).includes("expandNotRight")); assert(tried({ tolerance: 101 }).includes("toleranceNotRight")); assert(tried({ erase: true }).includes("colorNotRight")); eq(s.d.topHistoryStep(), h);
   });
 });
 

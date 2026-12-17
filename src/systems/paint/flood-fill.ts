@@ -3,6 +3,7 @@
 //
 // 怎么做：① 起点的面没有 uv = 先铺（连着的、没有 uv 的面一起）→ ② 漫延（画画的 floodAcrossPieces，经画的底座；另外挨着谁、哪里停 = ./flood-pieces.ts）
 //   → ③ 漫延到了没有 uv 的面的边上、空白又走得过去 = 那一片也铺上，再漫延一次，直到没有新的（没画过的面就是空白的，不铺就填不过去）
+//   → 要扩张 = 最后再漫延一次、往外长几圈（长出来的这几圈不算「漫延到了」，不为它铺新的面）
 //   → ④ 一条 document.asset.edit_blob { op: "fill" }：漫延交回的蒙版原样当区号图 → ⑤ 这一下铺过、最后一个 texel 都没填到的面，删掉 uv（和 paint.stroke 收笔时同一句）。
 // 照哪个图层的像素判：画里设了参考层 = 它，没有 = 要填的那一层（画画软件的规矩，getFloodSourceLayer）。
 // 颜色差多少算连着：画画的容差，度量 = oklab（画画软件的缺省）。
@@ -10,7 +11,7 @@
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
-import { PAINTING_MAX_FLOOD_GAP, type PaintingFlood } from "../../paint-blob/painting.ts";
+import { PAINTING_MAX_FLOOD_EXPAND, PAINTING_MAX_FLOOD_GAP, type PaintingFlood } from "../../paint-blob/painting.ts";
 import { defineCommand, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { openStrokeOn } from "./base/open-stroke.ts";
@@ -37,15 +38,17 @@ const FLOOD_FILL = defineCommand({
     erase: { schema: { kind: "boolean" }, optional: true, doc: "true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false." } as const satisfies Param,
     tolerance: { schema: { kind: "number" }, optional: true, doc: "0 to 100: how far a texel's color may be from the starting texel's and still be filled (OKLab distance; alpha counts too). Default: 20." } as const satisfies Param,
     gap: { schema: { kind: "number" }, optional: true, doc: `A whole number of texels, 0 to ${PAINTING_MAX_FLOOD_GAP}: the flood does not pass through openings narrower than this, counted in the texels of the face the opening is on. 0 = off. Default: 0.` } as const satisfies Param,
+    expand: { schema: { kind: "number" }, optional: true, doc: `A whole number of texels, 0 to ${PAINTING_MAX_FLOOD_EXPAND}: after the flood, grow the area by this many texels whatever their colors, diagonals included, so the half-transparent edge of a line gets covered. It grows across UV seams but not past the edges the flood stops at. It also covers a line in the same layer that is no wider than this. Default: 0.` } as const satisfies Param,
     stop_at_sharp: { schema: { kind: "boolean" }, optional: true, doc: "Stop at sharp edges, as evaluated. Default: true." } as const satisfies Param,
     stop_at_uv_seam: { schema: { kind: "boolean" }, optional: true, doc: "Stop at edges marked as UV seams. Default: true." } as const satisfies Param,
   },
   run(ctx, args, comment): { readonly texels: number } {
-    const C = "paint.flood_fill", r = ctx.reader, guid: Guid = args.asset, semantic = args.semantic ?? COLOR_SEMANTIC, color = args.color, erase = args.erase === true, tolerance = args.tolerance ?? 20, gap = args.gap ?? 0;
+    const C = "paint.flood_fill", r = ctx.reader, guid: Guid = args.asset, semantic = args.semantic ?? COLOR_SEMANTIC, color = args.color, erase = args.erase === true, tolerance = args.tolerance ?? 20, gap = args.gap ?? 0, expand = args.expand ?? 0;
     if (erase === (color !== undefined)) cancel(C, "colorNotRight", {}, "give either color or erase: true");
     if (color?.some((c) => !(c >= 0 && c <= 1))) cancel(C, "colorNotRight", {}, "each of color is from 0 to 1");
     if (!(tolerance >= 0 && tolerance <= 100)) cancel(C, "toleranceNotRight", { tolerance }, "tolerance is from 0 to 100");
     if (!Number.isInteger(gap) || gap < 0 || gap > PAINTING_MAX_FLOOD_GAP) cancel(C, "gapNotRight", { gap }, `gap is a whole number from 0 to ${PAINTING_MAX_FLOOD_GAP}`);
+    if (!Number.isInteger(expand) || expand < 0 || expand > PAINTING_MAX_FLOOD_EXPAND) cancel(C, "expandNotRight", { expand }, `expand is a whole number from 0 to ${PAINTING_MAX_FLOOD_EXPAND}`);
     const { image, painting } = imageToPaint(C, r, guid, semantic);
     const column = readImageMapping((r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING]).find((x) => x.name === semantic)!.uv, have = pixelColumn(r, guid, column);
     if (have === null) cancel(C, "uvColumnNotFound", { guid, column }, `corner column ${JSON.stringify(column)} of the row ${JSON.stringify(semantic)} is not there`);
@@ -85,6 +88,7 @@ const FLOOD_FILL = defineCommand({
       if (!got.blankPasses || erase || !lay(unplacedFrom(now.edges, now.surface, now.owners, { reached }))) break;
       now = look();
     }
+    if (expand) { got = painting.flood({ layer: source, x: start[0], y: start[1], tolerance, gap, expand, pieces: floodPieces(now.edges, now.surface, now.owners) }); reached = maskReader(got!); }
     growToUvMap(ctx, image, painting, now.owners);
     call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "fill", layer, color: color ? hexOf(color) : null, to: got!.to.map((q) => ({ ...q })) }, buffers: { to: got!.ids, regions: Int32Array.of(1) } });
     // 铺过、没填到的

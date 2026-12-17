@@ -125,7 +125,7 @@ import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
 import { fillByRegions } from "../paint/kernel/src/backend/plugins/fill-by-regions.ts";
-import { floodAcrossPieces, FLOOD_MAX_GAP, type FloodPieces } from "../paint/kernel/src/backend/plugins/flood-across-pieces.ts";
+import { floodAcrossPieces, FLOOD_MAX_EXPAND, FLOOD_MAX_GAP, type FloodPieces } from "../paint/kernel/src/backend/plugins/flood-across-pieces.ts";
 import { warpByRegions, REGION_WARP_FILTERS, REGION_WARP_KIND, type RegionWarpFilter, type RegionWarpLayer } from "../paint/kernel/src/backend/plugins/warp-by-regions.ts";
 import type { RegionRect } from "../paint/kernel/src/common/region-map.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
@@ -201,6 +201,8 @@ export interface PaintingSplitLayer { readonly part: number; readonly layer: num
 export type PaintingFloodPieces = FloodPieces;
 /** 容隙最宽几个 texel。 */
 export const PAINTING_MAX_FLOOD_GAP = FLOOD_MAX_GAP;
+/** 漫延做完之后最多往外长几圈。 */
+export const PAINTING_MAX_FLOOD_EXPAND = FLOOD_MAX_EXPAND;
 /** 漫延交回的蒙版：ids 里 1 = 在这一片里；to、ids 原样能当 fill 的 to、buffers.to。blankPasses = 空白的 texel 走得过去。 */
 export interface PaintingFlood { readonly to: readonly PaintingRegionRect[]; readonly ids: PaintingRegionIds; readonly texels: number; readonly blankPasses: boolean; readonly distanceBytes: number }
 export interface PaintingRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
@@ -442,9 +444,9 @@ export class Painting implements WorkpieceBlob {
   /** 参考层的 id；没有、没摊开、设的是图层组 = null。只读。 */
   referenceLayer(): number | null { const id = this._state === "unfolded" ? this._viewNow().referenceLayerId : null; return id !== null && this._kernel!.layerTree!.leafById(id) ? id : null; }
   /** 从一个 texel 出发，颜色连着的一片（画画的 floodAcrossPieces）。只读，不过 edit 那道门：在进程里递函数。起点不在任何一块里 = null。 */
-  flood(o: { readonly layer: number; readonly x: number; readonly y: number; readonly tolerance: number; readonly gap: number; readonly pieces: PaintingFloodPieces | null }): PaintingFlood | null {
+  flood(o: { readonly layer: number; readonly x: number; readonly y: number; readonly tolerance: number; readonly gap: number; readonly expand?: number; readonly pieces: PaintingFloodPieces | null }): PaintingFlood | null {
     if (this._state !== "unfolded") throw new Error(`painting: flood while ${this._state}`);
-    const got = floodAcrossPieces(this._root!, { layerId: o.layer, start: { x: o.x, y: o.y }, tolerance: o.tolerance, metric: "oklab", gapPx: o.gap, pieces: o.pieces });
+    const got = floodAcrossPieces(this._root!, { layerId: o.layer, start: { x: o.x, y: o.y }, tolerance: o.tolerance, metric: "oklab", gapPx: o.gap, expandPx: o.expand ?? 0, pieces: o.pieces });
     return got && { to: got.map.rects, ids: got.map.ids, texels: got.texels, blankPasses: got.blankPasses, distanceBytes: got.distanceBytes };
   }
 

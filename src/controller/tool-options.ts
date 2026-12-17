@@ -534,6 +534,9 @@ export const TOOL_OPTIONS = {
     stopAtUvSeam: { stored: "stop_at_uv_seam", kind: "bool", label: "停在 UV 接缝", def: true, scope: "doc", pinned: "bar" },
     closeGaps: { stored: "close_gaps", kind: "bool", label: "容隙", def: false, scope: "doc", pinned: "bar" },   // 绘制工单第 72 刀；user 12-17：「容隙是可选项」
     gapWidth: { stored: "gap_width", kind: "number", label: "缺口宽", def: 4, min: 1, max: 32, step: 1, unit: "texel", scope: "doc", pinned: "bar", shownWhen: { key: "closeGaps", in: ["true"] } },
+    // 自动扩张：名字、规矩、缺省（关、1）都照画画软件的魔棒（user 12-17：「加」）。开着会盖住同一层上不比它宽的线，所以缺省关
+    autoExpand: { stored: "auto_expand", kind: "bool", label: "自动扩张", def: false, scope: "doc", pinned: "bar" },
+    expandWidth: { stored: "expand_width", kind: "number", label: "扩张", def: 1, min: 1, max: 32, step: 1, unit: "texel", scope: "doc", pinned: "bar", shownWhen: { key: "autoExpand", in: ["true"] } },
     tolerance: { kind: "number", label: "容差", def: 20, min: 0, max: 100, step: 1, scope: "doc" },   // 缺省和画画软件的魔棒一样
   },
   /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */

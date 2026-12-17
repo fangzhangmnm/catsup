@@ -4,7 +4,8 @@ import "./kernel-shim.mjs";
 import { describe, it, assert, eq } from "./runner.mjs";
 import { WeebPaintBackend } from "../src/backend/weebpaint-backend.ts";
 import { floodRegionFrom } from "../src/backend/algorithms/magic-wand.ts";
-import { floodAcrossPieces, FLOOD_MAX_GAP } from "../src/backend/plugins/flood-across-pieces.ts";
+import { Selection } from "../src/backend/selection.ts";
+import { floodAcrossPieces, FLOOD_MAX_GAP, FLOOD_MAX_EXPAND } from "../src/backend/plugins/flood-across-pieces.ts";
 
 const W = 64, GAPS = [0, 2, 3, 5, 8, 12], DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -42,6 +43,14 @@ describe("floodAcrossPieces", () => {
       got.forEach((v, k) => { if (v) m[c.back[k]] = 1; });
       assert(same(m, want), `第 ${i} 张，容隙 ${gap}`); }
   });
+  it("扩张 = Selection.morphed，逐 texel 一样，开不开容隙都一样；切开再接回去也一样", () => {
+    for (let i = 0; i < 36; i++) { const r = rng(300 + i), px = art(r), gap = [0, 5][i % 2], expandPx = [1, 2, 5][i % 3]; let p; do p = Math.floor(r() * W * W); while (px[4 * p + 3]);
+      const base = oracle(px, W, p, 20, gap), sel = Selection.fromGray8Region(0, 0, W, W, base.map((v) => 255 * v)), fat = sel.morphed(expandPx, W, W), want = Uint8Array.from({ length: W * W }, (_, k) => (fat.sampleAt(k % W, Math.floor(k / W)) > 0 ? 1 : 0)); sel.dispose(); fat.dispose();
+      { const { be, id } = backend(px, W, W), got = floodAcrossPieces(be, { layerId: id, start: { x: p % W, y: Math.floor(p / W) }, tolerance: 20, metric: "rgb", gapPx: gap, expandPx, pieces: null }); assert(same(flat(got, W, W), want), `第 ${i} 张`); eq(got.texels, want.reduce((a, b) => a + b, 0)); }
+      const c = cut(r, [32, 8, 4][i % 3]), moved = new Uint8ClampedArray(c.A * c.A * 4); for (let f = 0; f < W * W; f++) moved.set(px.subarray(4 * f, 4 * f + 4), 4 * c.to[f]);
+      const { be, id } = backend(moved, c.A, c.A), q = c.to[p], got = flat(floodAcrossPieces(be, { layerId: id, start: { x: q % c.A, y: Math.floor(q / c.A) }, tolerance: 20, metric: "rgb", gapPx: gap, expandPx, pieces: c.pieces }), c.A, c.A), m = new Uint8Array(W * W);
+      got.forEach((v, k) => { if (v) m[c.back[k]] = 1; }); assert(same(m, want), `切开，第 ${i} 张`); }
+  });
   it("两块隔开、谁也不答谁 = 过不去；块比画布大 = 外面当透明；一步可以到好几格", () => {
     const ids = new Uint8Array(20 * 10).fill(9); for (let y = 0; y < 10; y++) for (let x = 0; x < 20; x++) if (x < 8 || x > 11) ids[y * 20 + x] = x < 8 ? 0 : 1;
     const { be, id } = backend(null, 16, 10), map = { ids, rects: [{ x: 0, y: 0, w: 20, h: 10, offset: 0, stride: 20 }] }, run = (next) => floodAcrossPieces(be, { layerId: id, start: { x: 2, y: 2 }, tolerance: 0, metric: "rgb", gapPx: 0, pieces: { map, nobody: 9, next } });
@@ -58,6 +67,6 @@ describe("floodAcrossPieces", () => {
   });
   it("样子不对 = 抛", () => {
     const { be, id } = backend(null, 8, 8), bad = (o) => { let threw = false; try { floodAcrossPieces(be, { layerId: id, start: { x: 1, y: 1 }, tolerance: 0, metric: "rgb", gapPx: 0, pieces: null, ...o }); } catch { threw = true; } assert(threw, JSON.stringify(o)); };
-    bad({ layerId: 999 }); bad({ gapPx: -1 }); bad({ gapPx: 1.5 }); bad({ gapPx: FLOOD_MAX_GAP + 1 }); bad({ tolerance: 101 });
+    bad({ layerId: 999 }); bad({ gapPx: -1 }); bad({ gapPx: 1.5 }); bad({ gapPx: FLOOD_MAX_GAP + 1 }); bad({ tolerance: 101 }); bad({ expandPx: -1 }); bad({ expandPx: FLOOD_MAX_EXPAND + 1 });
   });
 });
