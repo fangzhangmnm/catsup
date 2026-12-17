@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Recolor</title>
+<style>/*LIB*/
+:root{--bg:#f2f0ea;--bg-soft:#f7f5f0;--panel:#fff;--ink:#2a2a2a;--muted:#8a8780;--line:#ddd9d0;--accent:#2b6cb0;--accent-soft:#e3edf9}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}body{display:flex;background:var(--bg);color:var(--ink);font:13px/1.3 system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#stage{position:relative;flex:1;min-width:0;min-height:0}#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#bar{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));display:flex;gap:8px;flex-wrap:wrap}.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;padding:0 12px;height:34px;touch-action:manipulation}.seg button.on{background:var(--accent);color:#fff}
+aside{width:272px;flex:none;background:var(--panel);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.row{display:flex;align-items:center;gap:8px}.row>span:first-child{flex:1}.btn{border:1px solid var(--line);border-radius:8px;flex:1;padding:0 4px;white-space:nowrap}.btn:disabled{opacity:.4}.step{flex:none;width:34px}
+#swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.swatch{position:relative;height:58px;padding:0;border-radius:8px;border:1px solid var(--line);overflow:hidden}.swatch.on{outline:2px solid var(--accent);outline-offset:1px}
+.swatch b{position:absolute;inset:0 0 18px}.swatch i{position:absolute;z-index:1;left:4px;top:4px;width:12px;height:12px;border-radius:3px;border:1px solid #fff}.swatch span{position:absolute;bottom:1px;left:0;right:0;font-size:11px;color:var(--muted);text-align:center}
+@media (orientation:portrait){body{flex-direction:column}aside{width:auto;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;align-content:start;padding-bottom:calc(12px + env(safe-area-inset-bottom))}#wheel{grid-column:2;grid-row:1/5}}
+</style><body><div id="stage"><canvas id="view"></canvas><div id="bar"><div class="seg" id="models"></div><div class="seg" id="shading"><button data-id="flat">无明暗</button><button data-id="lit">固定管线</button></div></div></div>
+<aside><div class="row"><span>色块</span><button class="btn step" id="less">−</button><span id="count"></span><button class="btn step" id="more">+</button></div><div id="swatches"></div><div id="wheel"></div>
+<div class="row"><button class="btn" id="reset-one">还原这个</button><button class="btn" id="reset-all">全部还原</button></div><div class="row"><button class="btn" id="peek">按住看原来的</button></div></aside>
+<script type="module">/*JS*/</script></body></html>
