@@ -46,6 +46,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "loop_cut", band: "edit", tier: "cell", icon: "loop-cut", rec: { edge: 2 } },
   { id: "connect", band: "edit", tier: "cell", icon: "connect", rec: { point: 1 } },
   { id: "makeFace", band: "edit", tier: "cell", icon: "fill-hole", rec: { point: 2, edge: 3 } },
+  { id: "bridge", band: "edit", tier: "cell", icon: "bridge", rec: { face: 4, edge: 4 } },   // 2026-12-16：选区里有两圈以上才交
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 1 } },
   // ---- 编辑：只在「更多编辑」里
   // ---- 层次编辑 2026-12-11 拆成三栏（user：「层次的拆法同意」）：部件、父子和原点、修改器。项照旧由 hierarchy-items.ts / 上面的 baseContextItems 交

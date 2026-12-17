@@ -6,6 +6,8 @@
 //   · 切几刀 = 同一个函数里接着叫的 subdivide_edgering（./subdivide-edgering.ts）。
 // 和 Blender 不一样的地方：
 //   · Blender 选了面、桥接又失败时，面已经挖掉了（源码注释 #123405 认了这个毛病，要人撤销）；这里整条命令不做，什么都不变（命令层说一句）。
+//   · 圈不干净整条不做（2026-12-16，Claude Opus 5.5；user 12-16：「圈不干净就整个不做 可以」）：外沿上有分叉（一个点上三条以上的边）、开口的和闭合的混着。
+//     Blender 把分叉的那一串悄悄扔掉、别的照连——选了面时那一串的面已经挖掉，留下一个洞；开闭混着连出来带破口和三张面以上的边。
 //   · 「这张新面照着哪张面」：Blender 是 e->l->f（边上径向环的第一张）；这里取这条边上行号最小的面；边上没有面时，取这个点上第一个角的面（Blender 同，「随便一个」）。
 //   · 角上的值：Blender 从四个现成的角逐个抄（BM_elem_attrs_copy）；这里只说「照着那张面」，角上的值照几何引擎的继承规则（设计第二节第 3 条）。
 //   · 点数不一样时 Blender 先切三角再翻边整理（./beautify.ts 里写了各自和 Blender 的出入）。
@@ -41,7 +43,7 @@ export interface BridgeResult {
 }
 
 /** 做不了：说一句的代号（Blender 的报错原样）。 */
-export type BridgeRefusal = "needTwoLoops" | "pairsNeedEven" | "mergeNeedsEqualCounts";
+export type BridgeRefusal = "needTwoLoops" | "pairsNeedEven" | "mergeNeedsEqualCounts" | "forkedLoop" | "mixedOpenClosed";
 export class BridgeRefused extends Error {
   readonly code: BridgeRefusal;
   readonly loops: number;
@@ -227,6 +229,33 @@ export function loopInput(A: MeshView, edges: readonly number[], faces: readonly
   return { tagged, kill };
 }
 
+/** 选着的边和面说的是几圈、干不干净（只读）。命令和右键菜单都问这一处。 */
+export interface LoopSurvey {
+  /** 找到几圈（分叉的那一串不在里面）。 */
+  readonly count: number;
+  /** 外沿上有分叉：一个点上有三条以上的边。 */
+  readonly forked: boolean;
+  /** 开口的和闭合的混着。 */
+  readonly mixed: boolean;
+  /** 每一圈都闭合。 */
+  readonly closed: boolean;
+  /** 有一圈旁边有挖完还在的面：一圈接一圈地连，夹在中间的圈上会挤三张面以上。 */
+  readonly besideFaces: boolean;
+}
+function surveyLoops(A: MeshView, tagged: readonly number[], kill: ReadonlySet<number>, loops: readonly EdgeLoop[]): LoopSurvey {
+  const degree = new Map<number, number>();
+  for (const e of tagged) for (const p of A.edgePoints(e)) degree.set(p, (degree.get(p) ?? 0) + 1);
+  const closedN = loops.filter((L) => L.closed).length;
+  return {
+    count: loops.length, forked: [...degree.values()].some((n) => n > 2), mixed: closedN > 0 && closedN < loops.length, closed: loops.length > 0 && closedN === loops.length,
+    besideFaces: tagged.some((e) => { const [p, q] = A.edgePoints(e); return A.facesOnPair(p, q).some((f) => !kill.has(f)); }),
+  };
+}
+export function bridgeSurvey(A: MeshView, edges: readonly number[], faces: readonly number[]): LoopSurvey {
+  const { tagged, kill } = loopInput(A, edges, faces);
+  return surveyLoops(A, tagged, kill, findEdgeLoops(A, tagged));
+}
+
 /** 挖掉 kill 里的面（DEL_FACES_KEEP_BOUNDARY）：面去掉；只被这些面用着、又不在 tagged 里的边和点一起去掉，外沿留着。 */
 export function removeInside(A: EditMesh, kill: ReadonlySet<number>, tagged: readonly number[]): void {
   if (!kill.size) return;
@@ -248,8 +277,10 @@ export function bridgeEdgeLoops(A: EditMesh, edges: readonly number[], faces: re
   // 先在挖之前把边环找出来、查一遍能不能做（Blender 是挖了再找；挖只去掉不在 tagged 里的边，找出来的一样）
   let loops = findEdgeLoops(A, tagged);
   for (const L of loops) calcCenter(A, L);
-  const count = loops.length;
+  const count = loops.length, seen = surveyLoops(A, tagged, kill, loops);
+  if (seen.forked) throw new BridgeRefused("forkedLoop", count);
   if (count < 2) throw new BridgeRefused("needTwoLoops", count);
+  if (seen.mixed) throw new BridgeRefused("mixedOpenClosed", count);
   if (type === "pairs" && count % 2) throw new BridgeRefused("pairsNeedEven", count);
   if (merge && loops.some((L) => L.verts.length !== loops[0].verts.length)) throw new BridgeRefused("mergeNeedsEqualCounts", count);
 

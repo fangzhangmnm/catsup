@@ -170,6 +170,7 @@ export function meshCall(d: Document, rnd: () => number, only?: string): Call {
       if (rnd() < 0.15) { o.merge = true; if (rnd() < 0.5) o.merge_factor = wild ? 2 : rnd(); }
       if (rnd() < 0.2) o.twist = Math.floor(rnd() * 5) - 2;
       if (rnd() < 0.4) { o.cuts = 1 + Math.floor(rnd() * 3); if (rnd() < 0.5) o.interpolation = pick(["linear", "path", "surface"]); if (rnd() < 0.3) o.profile_factor = rnd() * 2 - 1; if (rnd() < 0.3) o.smoothness = rnd() * 2; if (rnd() < 0.2) o.profile_shape = pick(["smooth", "sphere", "root", "inverse_square", "sharp", "linear"]); }
+      if (rnd() < 0.5) return { name, args: { asset: g, faces: uniq(rows("face", 2)), ...o } };   // 2026-12-16：分叉的整条不做之后，整份的边多半被拒；两张面才常连得上
       const es = rnd() < 0.6 ? live(g, "edge") : uniq(rows("edge", 8));
       return { name, args: { asset: g, edges: es, ...(rnd() < 0.2 ? { faces: uniq(rows("face", 2)) } : {}), ...o } };
     }

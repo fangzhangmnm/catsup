@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 134 条命令：上架了 44 条，没上架 90 条，不上架 0 条。
+一共 134 条命令：上架了 45 条，没上架 89 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -13,12 +13,13 @@
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 - `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
-## 上架了（44 条）
+## 上架了（45 条）
 
 | 命令 | 入口 |
 | --- | --- |
 | `document.part.reorder` | 层级窗口：左上「层级」› 在同一个父亲底下把一行拖到两行之间（排序） |
 | `mesh.add_primitive` | 工具栏：工具栏 › 创建 |
+| `mesh.bridge_edge_loops` | 右键菜单：右键点在这一层的点、边、面上 › 桥接（选着两圈边或者两片面） |
 | `mesh.delete_elements` | 工具栏：工具栏 › 橡皮 |
 | `mesh.extrude_faces` | 工具条：工具栏 › 挤出 › 工具条的挤法「各自的面」 |
 | `mesh.extrude_region` | 工具栏：工具栏 › 挤出 |
@@ -62,7 +63,7 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（90 条）
+## 没上架：还没有不靠键盘的入口（89 条）
 
 | 命令 | 做什么 |
 | --- | --- |
@@ -101,7 +102,6 @@
 | `mesh.bevel_edges` | Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. |
 | `mesh.bevel_points` | Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. |
 | `mesh.bisect` | Cuts the whole geometry along one coordinate plane of its own frame (Blender Bisect): edges and faces that cross the plane are split there, the new points lie exactly on it. |
-| `mesh.bridge_edge_loops` | Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. |
 | `mesh.curve` | Turns loops into smooth curves (LoopTools Curve): along each loop through a given point, the given points are the knots and the other points move onto a spline through them. |
 | `mesh.delete_loose` | Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. |
 | `mesh.dissolve` | Dissolves points / edges / faces the way Blender's Dissolve Vertices / Edges / Faces do (bmo_dissolve.cc): removes them and joins what was around them, without leaving a hole. |

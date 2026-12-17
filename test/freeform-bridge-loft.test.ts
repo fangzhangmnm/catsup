@@ -142,6 +142,13 @@ describe("桥接：好几圈（bmo_bridge_loops_exec）", () => {
     const mids = alive(A, m).points.filter((p) => p >= 16);
     ok(mids.length === 8 && mids.every((p) => { const q = A.pointAt(p); return Math.abs(Math.hypot(q[0], q[1]) - 1) < 1e-9 && Math.abs(q[2] - 1) < 1e-9; }), "r = 1、z = 1");
   });
+  it("圈不干净整条不做、一格不动（2026-12-16）：分叉 = forkedLoop；开口的和闭合的混着 = mixedOpenClosed", () => {
+    const m = empty(), A = m.mesh, a = square(A, 0), b = square(A, 1), far = A.addPoints([5, 5, 0, 6, 5, 0, 2, 2, 0]);
+    const loose = A.addEdges([[far[0], far[1]]]).rows, spur = A.addEdges([[a.p[2], far[2]]]).rows, before = census(A, m);
+    ok(refusedWith(() => bridgeEdgeLoops(A, [...a.e, ...b.e, ...loose], []), "mixedOpenClosed"), "多选一条不相干的边");
+    ok(refusedWith(() => bridgeEdgeLoops(A, [...a.e, ...b.e, ...spur], []), "forkedLoop"), "多选的边接在圈上");
+    eq(census(A, m), before, "一格没动");
+  });
   it("一圈 = needTwoLoops", () => {
     const m = empty(), A = m.mesh, a = square(A, 0);
     ok(refusedWith(() => bridgeEdgeLoops(A, a.e, []), "needTwoLoops"), "拒");

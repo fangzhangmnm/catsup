@@ -988,7 +988,7 @@ const selectOnly = (w: AssetWriter, g: Guid, mesh: EditMesh, glue: MeshGlue, fac
 const BRIDGE_TYPES: readonly BridgeType[] = ["single", "closed", "pairs"];
 const EDGERING_INTERPS: readonly EdgeringInterp[] = ["linear", "path", "surface"];
 const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
-  defineFreeformCommand("mesh.bridge_edge_loops", "Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.", {
+  defineFreeformCommand("mesh.bridge_edge_loops", "Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Does nothing when a loop forks or open and closed loops are mixed (Blender skips or joins those). Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.", {
     asset: GUID, edges: ROWS("the selected edges", true), faces: ROWS("the selected faces (removed, and their boundary used; their edges count as selected)", true),
     type: { schema: { kind: "string" }, optional: true, doc: "How several loops connect: single (default; one after another, Blender's Open Loop) | closed (last back to first, three loops or more) | pairs (two by two)." },
     merge: { schema: { kind: "boolean" }, optional: true, doc: "Merge each pair of loops into one instead of making faces (default false; loops need the same number of points)." },
@@ -1026,6 +1026,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
       if (e instanceof EdgeringRefused) cancel(C, `bridge.${e.code}`, {}, e.message);
       return refuse(C, msg(e));
     }
+    if (!merge && !r.faces.length) mesh.comment({ code: "bridgeNoNewFaces", removed: r.removedFaces });   // 两圈对着的点之间本来就有面（方块的上下两面）：同 Blender，不重建；选着的面照样挖掉
     if (!merge) atomic(C, () => selectOnly(w, g, mesh, glue, r.faces));
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   }),
@@ -1703,6 +1704,6 @@ export const freeformRegistration = (clip: ClipSource): { readonly name: "freefo
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.merge", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
 export const FREEFORM_API_MODULE: ApiModule<CommandNamesOf<typeof FREEFORM_COMMANDS>> = Object.freeze({
-  prefix: "mesh", version: version(2, 1, 0), layer: "adapter" as const, geometry: GEOMETRY,
+  prefix: "mesh", version: version(2, 1, 1), layer: "adapter" as const, geometry: GEOMETRY,
   commands: Object.freeze(FREEFORM_COMMANDS.map(({ name, doc, params }): ApiCommandSpec<CommandNamesOf<typeof FREEFORM_COMMANDS>> => Object.freeze({ name, doc, params }))),
 });

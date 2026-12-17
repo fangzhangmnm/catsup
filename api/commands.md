@@ -16,7 +16,7 @@ API 总的号：2.1.0
 - `document.asset` 2.3.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 2.1.0（adapter）
+- `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
 - `paint` 3.3.0（系统层）
 - `part` 2.2.0（系统层）
@@ -415,7 +415,7 @@ Cuts the whole geometry along one coordinate plane of its own frame (Blender Bis
 
 ### mesh.bridge_edge_loops
 
-Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.
+Bridges two or more edge loops with faces, the way Blender's Bridge Edge Loops does (bmo_bridge.cc): loops are ordered and paired as Blender does; loops of different lengths are joined with triangles, then beautified; with faces given, they are removed and their boundary loops are bridged. Does nothing when a loop forks or open and closed loops are mixed (Blender skips or joins those). Can merge the loops instead, and cut the bridge like Subdivide Edge-Ring.
 
 - 模块：mesh
 - 参数：
