@@ -4,6 +4,7 @@
 // 给人看的话：
 //   · 拿不到句柄时的下载面板照写歌的做法（提案第三节）：一行「文件名 · 大小。下载或分享到『文件』里；以后从菜单『打开』」，钮 = 分享（触屏设备、能分享文件时才有）、下载、关。
 //   · 整份拒开、丢掉就能开的：先一段人话，下面照原样列每一条（包里的路径：原因）。
+//   · 上一个大版本存的：说明要转换什么，「转换并打开」「不打开」。
 //   · 带着的单子（读不了的数据）2026-12-10 搬进大纲窗的一页（src/user-space/interaction/lists/carried.ts），这里不再有面板。
 //   · 关页：改过没存 = 浏览器的挽留框。不写家。
 //   · 崩溃影子（上岸表第 135 件）：规矩在 src/systems/document-lifecycle/crash-shadow.ts，这里只接三样浏览器的东西——
@@ -59,6 +60,8 @@ const ask: LifecycleDeps<LifecycleDocument>["ask"] = {
   download: offerDownload,
   droppable: (fileName, problems) => openConfirmSheet(`${fileName} 里有读不懂的东西`,
     `下面这些读不懂。丢掉它们就能打开；丢掉的东西在下次存的时候才从文件里拿掉，不存 = 文件不变。\n\n${listOf(problems)}`, { okLabel: "丢掉这些，打开", cancelLabel: "不打开", warning: true }),
+  // 上一个大版本存的（列的默认值工单第 2 刀，2026-12-17 Claude Opus 5.5）：一次打开合成一个框
+  convert: (fileName, says) => openConfirmSheet("打开要先转换格式", `${fileName} 是上一个大版本存的，打开要把它转换成这一版的格式：\n\n${says.join("\n\n")}\n\n转换只在内存里做，文件现在不动；打开之后存的时候，才照新的格式写回去（写成新的之后，旧版的程序读不全它）。`, { okLabel: "转换并打开", cancelLabel: "不打开" }),
   refused: async (fileName, why, problems) => { await openConfirmSheet(`打不开 ${fileName}`, `${why}\n\n${listOf(problems)}`, { okLabel: "知道了", noCancel: true }); },
   rename: (now) => openInputSheet("改名", { message: "下次存的时候用这个名字。", defaultValue: now, okLabel: "改" }),
   // 回到文件的样子（上岸表第 154 件；user 12-09「先做能做的，不说谎」）：三个钮；这一下不能反悔，面板上不写「可以反悔」

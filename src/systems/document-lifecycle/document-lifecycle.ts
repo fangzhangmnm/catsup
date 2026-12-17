@@ -8,6 +8,10 @@
 //   · 存 = 回家，每次整份写。一步（手势）开着不存：说一句。
 //   · 打开：读包 → 进门检查。有「不开的」= 整份拒开，说每一条为什么，开着的那一份不动；只有「丢掉就能开的」= 问人，人同意了才开（家族硬规则 #9）。
 //     契约号不对的、老程序存的文件 = 整份拒开，不转换。
+//   · 上一个大版本存的、有「读旧 major」的代码的（列的默认值工单第 2 刀，2026-12-17 Claude Opus 5.5）：打开之前问人一次（ask.convert，一次打开合成一个框）。
+//     同意 = 转了再开：只在内存里转，不算改过，存的时候才照现在的样子写（锁着照旧不写）。不同意 = 这一份不打开，文件一个字节不动。
+//     硬盘上的文件、图库里的一份、崩溃影子恢复、回到文件的样子、换成云端的那一版都走 openBytes 里的这一处。
+//     没有人可问（开机回到上次那一份；没递 ask.convert 的宿主，比如 Node.js 里）= 不打开，说一句。
 //   · 新建之后一笔没动 = 没什么可存、离开不问。做法：新文档里的那一个方块放好之后，把检查点挪到这一刻。
 //   · 导出一份副本：家不变，不清「改过没存」。
 //   · 工作台（上岸表第 133、165 件）：容器转租给它的一个客户（d.workbenchTenant）。存、导出的时候向装着的那一份要它的值（d.workbench()），顺手带进包；
@@ -53,7 +57,7 @@
 //     开机回到上次开着的那一份：开着的换成图库里的一份 = 告诉同步库那一侧记下身份（d.library.remember），换成别的 = 记 null；只记图库里的，新建的空文档不记。
 //       开机挂上图库之后 reopenLast 照记下的打开（开着的还是那一份一笔没动的新文档才开；加密的、手上没口令 = 不问人，说一句）。
 // 「文档」在这里是一个窄的样子（LifecycleDocument：文件那一侧要的三样 + 一步开着没有）；怎么建由总接线递（build）。这个文件不 import document（document 只由总接线装配）。
-import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type BlobFactories, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
+import { DirectoryClient, DocumentFile, OpenRefusedError, inspectPackage, newDocumentFile, packageBytes, packageSource, type BlobFactories, type Build, type CarriedEntry, type CarriedItem, type ContainerTenant, type Conversion, type FileSide, type Json, type Notice, type PackageDoor, type Problem, type TenantValues, type Thumbnail, type ZipCodec } from "./document-file.ts";
 import type { ApiCall } from "../api/index.ts";
 import { formatVersion } from "../../backward-compatibility/index.ts";
 import { createHome, type Home, type HomePorts, type LibraryPorts, type SaveOutcome } from "./home.ts";
@@ -211,6 +215,8 @@ export interface LifecycleDeps<Document extends LifecycleDocument> {
   readonly ask: HomePorts["ask"] & {
     /** 包里有丢掉就能开的：列给人看。true = 丢掉这些、打开。 */
     droppable(fileName: string, problems: readonly Problem[]): Promise<boolean>;
+    /** 文件是上一个大版本存的，打开要转换：says = 要转的每一种，一种一段话。true = 转换并打开。不给 = 没有人可问：不打开。 */
+    convert?(fileName: string, says: readonly string[]): Promise<boolean>;
     /** 整份拒开：说为什么（why = 给人的一段话，problems = 每一条）。 */
     refused(fileName: string, why: string, problems: readonly Problem[]): Promise<void>;
     /** 改名：问新的名字（now = 现在不带后缀的名字）。null = 取消。 */
@@ -372,7 +378,15 @@ function carriedRow(x: CarriedItem): CarriedRow {
 const carriedSaid = (e: CarriedEntry): string => `${placeSaid([...e.where, e.name])}：${CARRIED_WHY[e.why]}，没读、原样写回`;
 /** 文件比程序新（minor）的一句。 */
 const newerSaid = (n: Notice): string => `${placeSaid(n.where) || "zip 容器"}：是更新的一版存的（${n.file ? formatVersion(n.file) : "?"}，这个程序是 ${n.program ? formatVersion(n.program) : "?"}），读了看得懂的`;
-/** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */
+/** 要转的旧 major，一种一段话：哪一种从哪一版到哪一版、改什么（登记转换的那一方写的）。好几样东西要做同一种 = 合成一段、写明几处。 */
+export function conversionsSaid(conversions: readonly Conversion[]): string[] {
+  const kinds = new Map<string, { n: number; c: Conversion; from: Set<string> }>();
+  for (const c of conversions) {
+    const key = JSON.stringify([c.who, c.said]), k = kinds.get(key) ?? { n: 0, c, from: new Set<string>() };
+    k.n++; k.from.add(formatVersion(c.from)); kinds.set(key, k);
+  }
+  return [...kinds.values()].map(({ n, c, from }) => `${c.who}（${[...from].join("、")} → ${formatVersion(c.to)}${n > 1 ? `，${n} 处` : ""}）：${c.said}`);
+}
 /** 列进门时说的事（元婴交的代号 → 一句话）。同一张表的同一列在好几样东西上都有 = 合成一句、写明几样。 */
 const MERGE_SAID: Readonly<Record<string, string>> = { all: "都有才算", any: "有一个就算", first: "取第一个", same: "一样才留" };
 const GROWN_SAID: Readonly<Record<string, string>> = { empty: "填默认值", neighbour: "跟旁边", nan: "填 NaN" };
@@ -403,6 +417,7 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
   }
   return [...groups.values()].map((g) => (g.n <= 1 ? g.text : g.text.startsWith("修改器") ? `${g.n} 处${g.text}` : `${g.n} 样东西的${g.text}`));
 }
+/** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */
 const damagedSaid = (p: Problem): string => `${p.at}：读不懂（${p.reason}），没读、照默认，存的时候换成这一版的`;
 
 export function openDocumentLifecycle<Document extends LifecycleDocument>(d: LifecycleDeps<Document>): DocumentLifecycle {
@@ -605,7 +620,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     return { k: "refused", name, problems };
   }
   /** how = "restored"：p 是崩溃影子的一帧（没有句柄），装上之后算改过没存。 */
-  async function openBytes(p: Picked, how: "opened" | "restored" = "opened", library: string | null = null, asked = false, o: { readonly keepLock?: boolean } = {}): Promise<OpenOutcome> {
+  async function openBytes(p: Picked, how: "opened" | "restored" = "opened", library: string | null = null, asked = false, o: { readonly keepLock?: boolean; readonly quiet?: boolean } = {}): Promise<OpenOutcome> {
     if (!asked && !(await home.leave(`打开「${p.name}」`))) return { k: "cancelled" };
     if (looksOldProgram(p.bytes)) return refuse(p.name, [{ at: p.name, reason: `${OLD_PROGRAM_REASON} (a glb container, not a zip package)` }]);
     // 加密的容器（硬盘上的、崩溃影子的那一帧）：先解开（手上的口令不对就问人）；图库里的由同步库解开、交来的是明文，问同步库它是不是加密的
@@ -617,8 +632,14 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
       p = { ...p, bytes: plain }; isSealed = true;
     }
     let door: Awaited<ReturnType<typeof inspectPackage<Document>>>;
-    try { door = await inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), tenants, ...(d.blobs ? { blobs: d.blobs } : {}) }); }
-    catch (e) { return refuse(p.name, [{ at: p.name, reason: `not a readable package: ${messageOf(e)}` }]); }
+    const inspect = async (consented: boolean): Promise<typeof door> => inspectPackage(await packageSource(p.bytes, d.codec), { build: d.build(), tenants, ...(d.blobs ? { blobs: d.blobs } : {}) }, { consented });
+    const notPackage = (e: unknown): Promise<OpenOutcome> => refuse(p.name, [{ at: p.name, reason: `not a readable package: ${messageOf(e)}` }]);
+    try { door = await inspect(false); } catch (e) { return notPackage(e); }
+    if (door.needsConsent.length) {
+      if (o.quiet || !d.ask.convert) { say(`没打开 ${p.name}：它是上一个大版本存的，打开要先转换，得有人点头${o.quiet ? "；从图库里点开它会问" : ""}`); return { k: "cancelled" }; }
+      if (!(await d.ask.convert(p.name, conversionsSaid(door.needsConsent)))) { say(`没打开 ${p.name}：没有转换，文件没动`); return { k: "cancelled" }; }
+      try { door = await inspect(true); } catch (e) { return notPackage(e); }
+    }
     if (door.blocking.length) return refuse(p.name, door.blocking, door.cannotOpen);
     const drop = [...new Set(door.droppable.map((x) => x.at))];
     if (drop.length && !(await d.ask.droppable(p.name, door.droppable))) return { k: "cancelled" };
@@ -633,7 +654,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     for (const c of columns) console.info(`column at the door: ${c}`);
     logUnread(outside);
     const unread = [...outside, ...install(file, library !== null ? { kind: "library", identifier: library } : p.handle ? { kind: "file", handle: p.handle, mtime: p.mtime } : { kind: "none" }, bare(p.name.replace(/\.zip$/i, "")), how, { workbench: door.tenants.get(d.workbenchTenant.client.who) }, door.tenants, { ...o, sealed: isSealed })];
-    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${isSealed ? "（加密的）" : ""}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，大纲「资源」页的「读不了的数据」那一页看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
+    say(`${how === "restored" ? "恢复了" : "打开了"} ${p.name}${isSealed ? "（加密的）" : ""}${how === "restored" ? "：还没有家、还没存" : ""}${library !== null ? "：图库里的，改了停一会儿会自己存" : ""}${lock.state() === "locked" ? "：锁着，在这里改了不会存回文件；点「接着改」之后才存得回去" : ""}${drop.length ? `：丢掉了 ${drop.length} 处读不懂的（下次存的时候才从文件里拿掉）` : ""}${door.converted.length ? "：转换成了这一版的格式（文件还是原来的样子，下次存的时候才写成新的）" : ""}${unread.length ? `；${unreadSaid(unread)}${door.carried.length ? "；没读的存的时候原样写回，大纲「资源」页的「读不了的数据」那一页看得到、清得掉" : ""}` : ""}${columns.length ? `；${columns.slice(0, 2).join("；")}${columns.length > 2 ? `……（共 ${columns.length} 条，都在控制台）` : ""}` : ""}`);
     return { k: "opened", name: p.name, dropped: drop, unread };
   }
 
@@ -651,8 +672,10 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     try { bytes = await lib!.read(identifier, o.quiet ? { quiet: true } : {}); }
     catch (e) { say(`没打开 ${fileName}：${messageOf(e)}`); return { k: "cancelled" }; }
     if (!bytes) { say(`没打开 ${fileName}：这台设备上没有这一份，云端现在也拿不到`); return { k: "cancelled" }; }
-    return openBytes({ name: fileName, bytes, handle: null, mtime: null }, "opened", identifier, true);
+    return openBytes({ name: fileName, bytes, handle: null, mtime: null }, "opened", identifier, true, o);
   }
+  /** 图库里本机的那一份已经换成了云端的，却没打开（转换没点头、打不开）：手上还是换之前的那一份。如实说。 */
+  const keptOld = (name: string): void => say(`${name}：这台设备的图库里已经是云端的那一版，但是没打开它；手上这一份还是之前的，存的时候会盖掉云端那一版`);
   /** 导出一份副本；交回交出去了没有（人取消了 = false）。加密的先问要加密的还是明文的。 */
   async function exportInner(): Promise<boolean> {
     const f = need();
@@ -674,7 +697,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
     const h = home.home;
     if (h.kind !== "library") return;
     const out = await openLibraryBytes(h.identifier, name);
-    if (out.k === "opened") say(`${name}：换成了云端的那一版（这台的那一份在图库的备份箱里）`);
+    if (out.k === "opened") say(`${name}：换成了云端的那一版（这台的那一份在图库的备份箱里）`); else keptOld(name);
   }
   function afterStore(r: SaveOutcome, silent = false): SaveOutcome {
     if (r.k === "stored") { pushed = r.pushed; if (!silent || r.born) say(sayOfSave(r)); else bump(); }
@@ -791,7 +814,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         if (home.home !== h) return;
         if (unsaved()) { say(`${home.fileName()}：云端更新的一版拉到这台设备了，手上这一份是在旧的一版上改的、没有换；存的时候会盖掉云端那一版`); return; }   // 换字节的那一瞬间落了笔（窗口很窄）：如实说
         const out = await openLibraryBytes(h.identifier, home.fileName());
-        if (out.k === "opened") say(`${home.fileName()}：换成了云端更新的一版`);
+        if (out.k === "opened") say(`${home.fileName()}：换成了云端更新的一版`); else keptOld(home.fileName());
       });
     },
     async libraryResolve() {
@@ -801,7 +824,7 @@ export function openDocumentLifecycle<Document extends LifecycleDocument>(d: Lif
         if (need().document.gestureOpen) { say("手上的这一步做完再处理"); return; }
         if (unsaved()) { const r = await home.save({ implicit: true, push: false }); if (r.k !== "stored") { say(`没处理：手上的改动没落进本机（${sayOfSave(r)}）`); return; } }   // 先把手上的落进本机：面里比的是本机那一份
         const r = await lib.resolve(h.identifier);
-        if (r.tookCloud) { await openLibraryBytes(h.identifier, home.fileName()); say(r.said); }
+        if (r.tookCloud) { const out = await openLibraryBytes(h.identifier, home.fileName()); if (out.k === "opened") say(r.said); else keptOld(home.fileName()); }
         else { say(r.said); }
         pushed = null; bump();
       });

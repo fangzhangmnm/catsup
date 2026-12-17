@@ -27,7 +27,7 @@
 // 「文档」在这里是一个窄的样子（FileSide：读法、检查点、问规矩），怎么建由调的人递（build）：产品递 documentBuild(选项)，测试可以递自己的。
 // 家的三种（库、硬盘上的文件、还没有家）、按部署方式开关、文件模式的界面不在这里：上岸表第 129–137 件（先无地、后接库）。
 import { DirectoryClient, KERNEL, TYPES, blobSource, folderOf, hasType, memorySink, memorySource, readPackage, readThumbnail, snapshot, writeZip, zipFiles, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type MainDoc, type NotReadAsset, type PackageFormat, type PackageRead, type Problem, type ReadAsset, type Snapshot, type Thumbnail, type ZipCodec } from "../../catsup-file/index.ts";
-import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Notice } from "../../backward-compatibility/index.ts";
+import { listCarried, withoutCarried, type Carried, type CarriedEntry, type Conversion, type Notice } from "../../backward-compatibility/index.ts";
 import { isGuid, notReadOf, type AssetDoc, type AssetReader, type NotRead, type RuleProblem } from "../../document-model/asset-workpiece/index.ts";
 import { RawBytes, type ColumnInit, type WorkpieceBlob } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../api/index.ts";
@@ -35,7 +35,7 @@ import { GEOMETRY_TYPE_KEY, geometryTypeNameIn } from "../../document-model/geom
 import { DocumentLoadError, createDocument, type CheckpointPin, type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../../document-model/document/index.ts";
 
 export { DirectoryClient };
-export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
+export type { CarriedEntry, Conversion, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
 
 /** 一份要写的（Snapshot）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。 */
 export async function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array> {
@@ -102,6 +102,10 @@ export class OpenRefusedError extends Error {
 export interface Difference { readonly at: string; readonly guid: string | null; readonly how: "added" | "changed" | "removed" | "dropped" }
 /** 进门检查的结果。读只读这一遍。 */
 export interface PackageDoor<D extends FileSide> {
+  /** 有要转的旧 major、还没有人同意：要转的每一处。不是空的 = 什么都没读，这扇门打不开（blocking 里也有）；问过人、同意了 = 带着 consented 再叫一次 inspectPackage。 */
+  readonly needsConsent: readonly Conversion[];
+  /** 人同意了、这一次做了的转换。只在内存里：打开之后不算改过，存的时候照现在的样子写。 */
+  readonly converted: readonly Conversion[];
   /** 不开的。 */
   readonly blocking: readonly Problem[];
   /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
@@ -215,11 +219,11 @@ export function newDocumentFile<D extends FileSide>(opts: DocumentFileOptions<D>
   return new DocumentFile(opts.build([]), manifest, opts.tenants);
 }
 
-/** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。 */
-export async function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>): Promise<PackageDoor<D>> {
+/** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。consented = 人同意了做「读旧 major」的转换（不给 = 没问过，有要转的就交 needsConsent）。 */
+export async function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>, o: { readonly consented?: boolean } = {}): Promise<PackageDoor<D>> {
   checkOptions(opts, "inspectPackage");
   const empty = opts.build([]);   // 建文档的选项不对 = 当场抛（还没读）；各家交的定义的表也从这一份拿
-  const read = await readPackage(source, formatOf(empty.definitions, opts.tenants));
+  const read = await readPackage(source, formatOf(empty.definitions, opts.tenants), o);
   // 坏了的：作品里的 = 丢掉就能开的（问人）；别的客户里的 = 说一句，存的时候换成这一版的
   const blocking: Problem[] = [...read.blocking], droppable: Problem[] = read.damaged.filter((p) => p.at.startsWith(KERNEL.place)), elsewhere = read.damaged.filter((p) => !p.at.startsWith(KERNEL.place));
   const usable = [...read.assets], notRead = [...read.notReadAssets];
@@ -254,7 +258,7 @@ export async function inspectPackage<D extends FileSide>(source: FileSource, opt
   ];
   let opened = false;
   return Object.freeze({
-    blocking: B, droppable: D, cannotOpen: read.cannotOpen, tenants: read.tenants, carried: carriedList, notices: read.notices, damagedElsewhere: sortP(elsewhere),
+    needsConsent: read.needsConsent, converted: read.converted, blocking: B, droppable: D, cannotOpen: read.cannotOpen, tenants: read.tenants, carried: carriedList, notices: read.notices, damagedElsewhere: sortP(elsewhere),
     columnNotes: Object.freeze((trial.doorNotes ?? []).map((n) => Object.freeze({ ...n, at: folderOfGuid.get(n.guid) ?? KERNEL.place }))),
     open: (drop: readonly string[] = []): DocumentFile<D> => {
       if (opened) throw new Error("door: already opened once");

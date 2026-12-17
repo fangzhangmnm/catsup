@@ -6,7 +6,7 @@
 //   judge.ts              判断的函数：文件里一个客户的号 × 程序里这个客户现在的号 → 怎么办（大局图第二组那张表）
 //   client.ts             客户的抽象类：占哪块地方、现在的号、有哪些字段、读和写；转租；离不了谁；号归客户自己管；成员（member）
 //   tree.ts               照客户的声明读进来（open）、写出去（save）；带着的东西和它的单子
-//   old-major-readers.ts  「读旧 major」的代码的登记处（现在是空的；代码按客户分子文件夹 <客户>/）
+//   old-major-readers.ts  「读旧 major」的代码的登记处（现在是空的；代码按客户分子文件夹 <客户>/；登记一行就会弹框问人）
 // 纯模块：不 import 这个文件夹外面的任何东西，不碰 DOM、不碰文件。别处不许出现版本的比较。
 // 接到这里的客户（上岸表第 165 件，2026-12-03）：zip 容器、三维内核、每种 asset 类型、每种 property、每种几何类型（src/catsup-file/）；
 //   工作台、工作台的三个模块、每个配置组（src/user-space/workbench/files.ts）；参考窗（src/app/reference-window-host.ts 交是谁和号）。

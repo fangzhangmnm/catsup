@@ -119,6 +119,8 @@ export interface Conversion {
   readonly who: string;
   readonly from: Version;
   readonly to: Version;
+  /** 给人看的说明：登记这条转换的那一方写的（OldMajorReader.said）。 */
+  readonly said: string;
 }
 
 export interface OpenOptions {
@@ -249,11 +251,12 @@ function openOne(client: AnyClient, lease: Lease, where: readonly string[], esse
     if (j.kind === "not-read" || j.kind === "cannot-open") return notRead(j.why);
     if (j.kind === "read-with-notice") notices.push({ where, who: client.who, kind: "newer-minor", file, program: client.version });
     if (j.kind === "read-old-major") {
-      const conversion: Conversion = { where, who: client.who, from: file, to: client.version };
+      const reader = readers.find((r) => r.fromMajor === file!.major)!;
+      const conversion: Conversion = { where, who: client.who, from: file, to: client.version, said: reader.said };
       if (ctx.conversions === "ask") return { kind: "not-read", why: "conversion-declined", notices: [], pending: [conversion], provisional: true };
       if (ctx.conversions === "declined") return notRead("conversion-declined");
-      const reader = readers.find((r) => r.fromMajor === file!.major)!;
-      const out = reader.convert(raw);
+      let out: ReturnType<OldMajorReader["convert"]>;
+      try { out = reader.convert(raw); } catch (e) { if (e instanceof Unreadable) return unreadable(e.message); throw e; }
       const again = judge(out.version, client.version, traits);
       if (again.kind !== "read") throw new Error(`backward-compatibility: old-major reader of "${client.who}" (from major ${reader.fromMajor}) produced ${formatVersion(out.version)}, which the current ${formatVersion(client.version)} cannot read silently`);
       raw = out.raw;

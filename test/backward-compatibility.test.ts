@@ -211,9 +211,9 @@ describe("客户和转租：读进来、写出去", () => {
 
 describe("「读旧 major」的代码：弹框，同意了才转；一次打开合成一个框", () => {
   const readers: OldMajorReader[] = [
-    { who: "transform", fromMajor: 1, convert: (raw) => ({ raw: { fields: { matrix: (raw as Raw).fields.m }, leases: [] }, version: v("2.0.0") }) },
-    { who: "workbench", fromMajor: 0, convert: (raw) => ({ raw: { fields: { tool: (raw as Raw).fields.hand }, leases: [] }, version: v("1.0.0") }) },
-    { who: "kernel", fromMajor: 20, convert: (raw) => ({ raw, version: v("21.0.0") }) },
+    { who: "transform", fromMajor: 1, said: "m 改叫 matrix", convert: (raw) => ({ raw: { fields: { matrix: (raw as Raw).fields.m }, leases: [] }, version: v("2.0.0") }) },
+    { who: "workbench", fromMajor: 0, said: "hand 改叫 tool", convert: (raw) => ({ raw: { fields: { tool: (raw as Raw).fields.hand }, leases: [] }, version: v("1.0.0") }) },
+    { who: "kernel", fromMajor: 20, said: "只换号", convert: (raw) => ({ raw, version: v("21.0.0") }) },
   ];
   const oldFile = () => {
     const file = plainFile();

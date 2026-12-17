@@ -7,7 +7,7 @@ import { DOC_SURFACE, docModule } from "../src/systems/document-lifecycle/index.
 import { describe, it, eq, assert } from "./runner.mjs";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../src/document-model/document/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
-import { LIBRARY_AUTOSAVE_IDLE_MS, openDocumentLifecycle, type CarriedRow, type LibraryDeps, type LifecycleDeps, type RegisteredDirectory } from "../src/systems/document-lifecycle/document-lifecycle.ts";
+import { LIBRARY_AUTOSAVE_IDLE_MS, conversionsSaid, openDocumentLifecycle, type CarriedRow, type LibraryDeps, type LifecycleDeps, type RegisteredDirectory } from "../src/systems/document-lifecycle/document-lifecycle.ts";
 import { documentBuild } from "../src/systems/document-lifecycle/document-file.ts";
 import { streamZipCodec } from "../src/app/zip-codec.ts";
 import type { FileHandle, Picked } from "../src/app/local-file.ts";
@@ -16,8 +16,8 @@ import { openWorkbench, type Json, type Workbench } from "../src/user-space/work
 import { EDITOR_CAMERA, TOOL, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { SNAP_GROUP, SNAP_LOCK } from "../src/user-space/workbench/config-groups.ts";
 import { WORKBENCH_PLACE, exportWorkbench, importWorkbench, workbenchClient, type WorkbenchStored } from "../src/user-space/workbench/files.ts";
-import { badPlaces } from "../src/catsup-file/types.ts";
-import { version } from "../src/backward-compatibility/index.ts";
+import { TYPES, badPlaces } from "../src/catsup-file/types.ts";
+import { OLD_MAJOR_READERS, Unreadable, parseVersion, version, type Conversion, type OldMajorReader } from "../src/backward-compatibility/index.ts";
 import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
 import { packageThumbnail } from "../src/app/package-thumbnail.ts";
@@ -1021,5 +1021,121 @@ describe("接线的一摊：加密不写明文（上岸表第 139 件）", () =>
     eq(b.life.state().crypt, "sealed");
     edit(b.doc(), "more"); await b.life.libraryTick(); c.t += LIBRARY_AUTOSAVE_IDLE_MS * 2; await b.life.libraryTick();
     eq(await b.life.save(), null); eq(await b.life.intoGallery(), null); eq(lib.files.size, 0, "图库里一份都没有");
+  });
+});
+
+// ---------- 列的默认值工单第 2 刀（2026-12-17 Claude Opus 5.5）：上一个大版本存的文件，打开时问一次 ----------
+describe("「读旧 major」的路接通到弹框：同意才转、才打开；不同意 = 不打开，文件不动", () => {
+  const scramble = (b: Uint8Array): Uint8Array => b.map((x) => x ^ 0x5a);
+  async function unpack(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+    const z = await zipFiles(memorySource(bytes), streamZipCodec), out = new Map<string, Uint8Array>();
+    for (const p of z.paths()) out.set(p, await z.read(p));
+    return out;
+  }
+  type Main = { geometry_type: { _geometry_version: string } };
+  const MAIN = `workpiece/definitions/${BOX}/${TYPES.definitions.main}`, GEO = `workpiece/definitions/${BOX}/geometry.safetensors`;
+  /** 造一份「mesh 第 1 版」的文件：几何的号改成 1.0.0，字节打乱（只有真的转过才读得懂）。 */
+  async function toOld(bytes: Uint8Array): Promise<{ old: Uint8Array; now: string }> {
+    const m = await unpack(bytes), main = JSON.parse(new TextDecoder().decode(m.get(MAIN)!)) as Main, now = main.geometry_type._geometry_version;
+    main.geometry_type._geometry_version = "1.0.0";
+    m.set(MAIN, new TextEncoder().encode(JSON.stringify(main))); m.set(GEO, scramble(m.get(GEO)!));
+    const sink = memorySink(); await writeZip(m, sink, streamZipCodec);
+    return { old: sink.bytes(), now };
+  }
+  /** 假的转换登记进真的登记处，跑完拿掉。 */
+  async function withReader(now: string, fn: () => Promise<void>, convert?: OldMajorReader["convert"]): Promise<void> {
+    const table = OLD_MAJOR_READERS as OldMajorReader[], r: OldMajorReader = { who: "mesh", fromMajor: 1, said: "假的转换：把打乱的字节还原", convert: convert ?? ((raw) => ({ raw: scramble(raw as Uint8Array), version: parseVersion(now)! })) };
+    table.push(r);
+    try { await fn(); } finally { table.splice(table.indexOf(r), 1); }
+  }
+  /** 一份存好的新文件、它的旧样子、内存里的样子。 */
+  async function sample() {
+    const d = disk(), a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house"); await a.life.save();
+    const { old, now } = await toOld(d.files.get("house.catsup")!.bytes);
+    d.files.set("old.catsup", { bytes: old, mtime: 1 });
+    return { d, old, now, want: await lookOf(a.doc().reader) };
+  }
+  /** 记下问了什么、照 answer 回答的问人的口。 */
+  function asker(answer: boolean) { const asked: string[][] = []; const st = { asked, answer }; return { st, ask: { convert: async (_n: string, says: readonly string[]) => { asked.push([...says]); return st.answer; } } }; }
+
+  it("没有要转的：不问", async () => {
+    const { d, now, want } = await sample(), q = asker(true);
+    await withReader(now, async () => {
+      const b = shell(d, script(), undefined, undefined, { ask: q.ask }); b.life.start();
+      eq((await b.life.openPicked(d.picked("house.catsup")))!.k, "opened"); eq(q.st.asked.length, 0); eq(await lookOf(b.doc().reader), want);
+    });
+  });
+  it("同意：问一次，打开的和新文件一样；不算改过，文件没动；存了才是新的样子，再开不问", async () => {
+    const { d, old, now, want } = await sample(), q = asker(true);
+    await withReader(now, async () => {
+      const b = shell(d, script(), undefined, undefined, { ask: q.ask }); b.life.start();
+      eq((await b.life.openPicked(d.picked("old.catsup")))!.k, "opened");
+      eq(q.st.asked.length, 1, "问了一次"); eq(q.st.asked[0].length, 1); assert(q.st.asked[0][0].includes("假的转换") && q.st.asked[0][0].includes("1.0.0"), q.st.asked[0][0]);
+      eq(await lookOf(b.doc().reader), want); eq(b.life.state().dirty, false, "转换不算改过"); assert(d.files.get("old.catsup")!.bytes === old, "文件没动");
+      eq((await b.life.save())!.k, "locked", "锁着照旧不写"); assert(d.files.get("old.catsup")!.bytes === old);
+      await b.life.unlock(); edit(b.doc(), "house 2"); eq((await b.life.save())!.k, "written");
+      const main = JSON.parse(new TextDecoder().decode((await unpack(d.files.get("old.catsup")!.bytes)).get(MAIN)!)) as Main;
+      eq(main.geometry_type._geometry_version, now, "存的是现在的号");
+      eq((await b.life.openPicked(d.picked("old.catsup")))!.k, "opened"); eq(q.st.asked.length, 1, "再开不问");
+    });
+  });
+  it("不同意、没有人可问：不打开，开着的那一份和文件都不动", async () => {
+    const { d, old, now } = await sample(), q = asker(false);
+    await withReader(now, async () => {
+      for (const ask of [q.ask, {}]) {
+        const b = shell(d, script(), undefined, undefined, { ask }); b.life.start(); const mine = b.doc();
+        eq((await b.life.openPicked(d.picked("old.catsup")))!.k, "cancelled");
+        assert(b.doc() === mine, "开着的不动"); assert(d.files.get("old.catsup")!.bytes === old, "文件不动");
+        assert(b.life.state().note!.text.startsWith("没打开 old.catsup"), b.life.state().note!.text); assert(!b.log.some((l) => l.startsWith("refused")), "不是拒开");
+      }
+      eq(q.st.asked.length, 1);
+    });
+  });
+  it("转换的代码读不懂旧内容 = 坏了：和别的坏了的一样问丢不丢，不是整份打不开", async () => {
+    const { d, now } = await sample(), q = asker(true);
+    await withReader(now, async () => {
+      const b = shell(d, script({ droppable: false }), undefined, undefined, { ask: q.ask }); b.life.start();
+      eq((await b.life.openPicked(d.picked("old.catsup")))!.k, "cancelled"); assert(b.log.some((l) => l.startsWith("droppable? old.catsup")), b.log.join(" | "));
+    }, () => { throw new Unreadable("cannot read the old content"); });
+  });
+  it("图库里的一份：点开 = 问；开机回到上次那一份 = 不问、不打开；换成云端的那一版时不同意 = 说手上的还是之前的", async () => {
+    const { old, now, want } = await sample(), q = asker(true), lib = fakeLibrary();
+    lib.files.set("old.catsup", old);
+    await withReader(now, async () => {
+      const b = shell(disk(), script(), undefined, undefined, { library: lib.deps, ask: q.ask }); b.life.start();
+      await b.life.reopenLast("old.catsup");
+      eq(q.st.asked.length, 0, "开机不问"); eq(b.life.state().home, "none"); assert(b.life.state().note!.text.startsWith("没打开 old.catsup"), "说一句");
+      eq((await b.life.openFromLibrary("old.catsup"))!.k, "opened"); eq(q.st.asked.length, 1); eq(await lookOf(b.doc().reader), want);
+      eq(lib.writes.length, 0, "打开不写图库"); assert(lib.files.get("old.catsup") === old);
+      q.st.answer = false; lib.st.newer = old; const mine = b.doc();
+      await b.life.libraryRefresh();
+      eq(q.st.asked.length, 2); assert(b.doc() === mine, "没换"); assert(b.life.state().note!.text.includes("手上这一份还是之前的"), b.life.state().note!.text);
+    });
+  });
+  it("回到文件的样子、崩溃影子恢复：同意才换；恢复时不同意 = 那一帧放回去", async () => {
+    const { d, old, now, want } = await sample(), q = asker(false), c = clockAt(), kv = new Map<string, CrashRecord>();
+    const crashKV: CrashKV = { put: async (r) => { kv.set(r.tag, r); }, get: async (t) => kv.get(t) ?? null, take: async (t) => { const r = kv.get(t) ?? null; kv.delete(t); return r; }, delete: async (t) => { kv.delete(t); }, list: async () => [...kv.values()] };
+    let tag = 0;
+    const ports = (): ShadowPorts => ({ store: createCrashStore(crashKV), mintTag: () => `tag${++tag}` as never, now: c.now, report: () => {} });
+    await withReader(now, async () => {
+      const b = shell(d, script(), undefined, undefined, { ask: q.ask }); b.life.start();
+      await b.life.openPicked(d.picked("house.catsup")); edit(b.doc(), "demo"); const mine = b.doc();
+      d.files.set("house.catsup", { bytes: old, mtime: 2 });   // 文件在外面被换成了旧版存的
+      await b.life.revert(); assert(b.doc() === mine, "没同意：没回");
+      q.st.answer = true; await b.life.revert(); eq(await lookOf(b.doc().reader), want); eq(b.life.state().lock, "locked");
+      // 一帧留在库里的、旧版程序拍的
+      const w = shell(disk(), script(), ports(), undefined, { now: c.now }); w.life.start(); edit(w.doc(), "x");
+      await w.life.shadowTick(); c.t += SHADOW_IDLE_MS * 2; await w.life.shadowTick(); eq(kv.size, 1);
+      const [k, rec] = [...kv][0]; kv.set(k, { ...rec, bytes: new Blob([old as unknown as BlobPart]) as typeof rec.bytes });
+      const e = shell(disk(), script(), ports(), undefined, { now: c.now, ask: q.ask }); e.life.start();
+      const [l] = await e.life.leftovers();
+      q.st.answer = false; eq((await e.life.recover(l))!.k, "cancelled"); eq(kv.size, 1, "放回去了");
+      q.st.answer = true; eq((await e.life.recover((await e.life.leftovers())[0]))!.k, "opened"); eq(await lookOf(e.doc().reader), want); eq(e.life.state().dirty, true, "恢复出来的还没存");
+    });
+  });
+  it("好几样东西要做同一种转换 = 合成一段、写明几处", () => {
+    const at = (who: string, n: number): Conversion => ({ where: [String(n)], who, from: version(2, 0, 0), to: version(3, 0, 0), said: `改 ${who}` });
+    eq(conversionsSaid([at("mesh", 1), at("images", 2), at("mesh", 3)]).join("|"), "mesh（2.0.0 → 3.0.0，2 处）：改 mesh|images（2.0.0 → 3.0.0）：改 images");
   });
 });

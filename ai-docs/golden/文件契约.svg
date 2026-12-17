@@ -266,9 +266,9 @@
 <text x="1052" y="1328" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">（别的客户）</text>
 <rect x="1204" y="1262" width="268" height="104" rx="8" fill="#f6f1fe" stroke="#8250df" stroke-width="1.2"/>
 <text x="1216" y="1288" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">客户声明了「老的可以直接读」：照读。</text>
-<text x="1216" y="1308" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">有「读旧 major」的代码：弹框，同意了</text>
-<text x="1216" y="1328" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">才转。都没有：拒读，原样带着，提示一</text>
-<text x="1216" y="1348" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">句。</text>
+<text x="1216" y="1308" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">有「读旧 major」的代码：弹框，同意才</text>
+<text x="1216" y="1328" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">转；不同意 = 整份不打开。都没有：拒读，</text>
+<text x="1216" y="1348" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">原样带着，提示一句。</text>
 <rect x="1486" y="1262" width="268" height="104" rx="8" fill="#f6f1fe" stroke="#8250df" stroke-width="1.2"/>
 <text x="1498" y="1288" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">拒读，原样带着，一个字节不动。提示一</text>
 <text x="1498" y="1308" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">句。</text>
@@ -285,7 +285,8 @@
 <rect x="1034" y="1602" width="738" height="134" rx="14" fill="#ffffff" stroke="#6e7781" stroke-width="1.8"/>
 <text x="1052" y="1632" font-size="19" font-weight="700" fill="#1f2328" text-anchor="start">号什么时候动</text>
 <text x="1052" y="1664" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">开发版</text>
-<text x="1126" y="1664" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">只有 major 会动，要 user 批。同一个会话里改多少次主意，号都不动。开发版不承诺稳定。</text>
+<text x="1126" y="1664" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">只有 major 会动，要 user 批，并且配「读旧 major」的代码（2026-12-17 起）。同一个会话里改多少</text>
+<text x="1126" y="1684" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">次主意，号都不动。开发版不承诺稳定。</text>
 <text x="1052" y="1712" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">发正式版</text>
 <text x="1126" y="1712" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">拿前后两次的登记比：该告诉人的算 minor，别的算 patch。</text>
 <rect x="1034" y="1752" width="738" height="92" rx="12" fill="#ffffff" stroke="#6e7781" stroke-width="1.4"/>

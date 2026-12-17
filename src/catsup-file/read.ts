@@ -8,8 +8,10 @@
 //     别的由读这一份的人带着（carried），存的时候原样递回来。
 //   · 坏了的（号对得上、内容读不懂）：不带着，交一张单子（damaged），怎么办由叫的人定。
 //   · 一个 GUID 不止一个文件夹 = 不开（blocking）。
+//   · 有要转的旧 major（edited 2026-12-17 by Claude Opus 5.5，列的默认值工单第 2 刀）：叫的人没说人同意了 = 什么都没读，交回单子（needsConsent），
+//     叫的人问过人再来一次（consented）。blocking 里同时有一条，所以不看单子的人照旧开不了。
 // 读只读一遍：每个文件至多读一次。读盘本身失败（read rejected）= readPackage rejected。
-import { listCarried, open, type Carried, type CarriedEntry, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
+import { formatVersion, listCarried, open, type Carried, type CarriedEntry, type Conversion, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
 import { ContainerClient, oldContractOf, type ContainerTenant, type ContainerValue, type Files, type Thumbnail } from "./container.ts";
 import { KernelClient, type KernelValue } from "./kernel.ts";
 import type { Json, Manifest, ReadAsset } from "./shapes.ts";
@@ -44,7 +46,11 @@ export interface NotReadAsset { readonly folder: string; readonly guid: string; 
 export interface PackageRead {
   /** 整份不开：起头的那一格（是谁、在哪、为什么）。开了 = null。 */
   readonly cannotOpen: (Notice & { /** 清单里是以前那个整数的契约号 = 那个数。 */ readonly oldContract: number | null }) | null;
-  /** 不开的（文件本身的）。at 是包里的路径。整份不开时也有一条（英文的原因）。 */
+  /** 有要转的旧 major、还没有人同意：要转的每一处。不是空的 = 这一次什么都没读，别的各栏都是空的。 */
+  readonly needsConsent: readonly Conversion[];
+  /** 人同意了、这一次做了的转换（只在内存里做，包不动）。 */
+  readonly converted: readonly Conversion[];
+  /** 不开的（文件本身的）。at 是包里的路径。整份不开、等人同意时也有一条（英文的原因）。 */
   readonly blocking: readonly Problem[];
   /** 内核的头读出来的；整份不开 = null。 */
   readonly manifest: Manifest | null;
@@ -68,16 +74,19 @@ export interface PackageRead {
 
 const reasonOf = (n: Notice): string => `${n.who}${n.where.length ? ` at ${n.where.join("")}` : ""}: ${n.kind}${n.detail !== undefined ? ` (${n.detail})` : ""}`;
 const NOTHING: Carried = { fields: [], leases: [], tenants: new Map() };
+/** 什么都没读。 */
+const UNREAD: Omit<PackageRead, "blocking"> = { cannotOpen: null, needsConsent: [], converted: [], manifest: null, assets: [], notReadAssets: [], damaged: [], tenants: new Map(), thumbnail: null, carried: NOTHING, carriedList: [], notices: [] };
 
-export async function readPackage(source: FileSource, format: PackageFormat): Promise<PackageRead> {
+/** consented = 人同意了做「读旧 major」的转换。不给 = 没问过：有要转的就交回单子（needsConsent），不读。 */
+export async function readPackage(source: FileSource, format: PackageFormat, o: { readonly consented?: boolean } = {}): Promise<PackageRead> {
   if (!source || typeof source.paths !== "function" || typeof source.read !== "function") throw new Error("readPackage: source is a FileSource { paths(), read() }");
   const container = containerOf(format);
   const raw = new Map<string, Uint8Array>();
   for (const p of [...new Set(source.paths())].sort()) raw.set(p, await source.read(p));
-  const r = open(container, { raw });
-  if (r.kind === "needs-consent") throw new Error("readPackage: a conversion from an old major needs consent, and no such conversion is wired");
+  const r = open(container, { raw }, { conversions: o.consented ? "allowed" : "ask" });
+  if (r.kind === "needs-consent") return { ...UNREAD, needsConsent: r.conversions, blocking: r.conversions.map((c) => ({ at: c.where.join("") || "manifest.json", reason: `${c.who}: needs a conversion from ${formatVersion(c.from)} to ${formatVersion(c.to)}, and nobody has agreed to it` })) };
   if (r.kind === "cannot-open") {
-    return { cannotOpen: { ...r.cause, oldContract: oldContractOf(raw) }, blocking: [{ at: r.cause.where.join("") || "manifest.json", reason: reasonOf(r.cause) }], manifest: null, assets: [], notReadAssets: [], damaged: [], tenants: new Map(), thumbnail: null, carried: NOTHING, carriedList: [], notices: [r.cause] };
+    return { ...UNREAD, cannotOpen: { ...r.cause, oldContract: oldContractOf(raw) }, blocking: [{ at: r.cause.where.join("") || "manifest.json", reason: reasonOf(r.cause) }], notices: [r.cause] };
   }
   const value = r.value as ContainerValue, kernel = value.tenants.get(KERNEL.who) as KernelValue;
   const blocking: Problem[] = [], byGuid = new Map<string, string[]>();
@@ -96,5 +105,5 @@ export async function readPackage(source: FileSource, format: PackageFormat): Pr
   const damaged = r.damaged.map((d): Problem => ({ at: d.where.join(""), reason: d.detail }));
   const tenants = new Map(value.tenants);
   tenants.delete(KERNEL.who);
-  return { cannotOpen: null, blocking, manifest: { conventions: kernel.conventions, writtenBy: kernel.writtenBy }, assets, notReadAssets, damaged, tenants, thumbnail: value.thumbnail, carried: r.carried, carriedList: listCarried(r.carried), notices: r.notices };
+  return { cannotOpen: null, needsConsent: [], converted: r.converted, blocking, manifest: { conventions: kernel.conventions, writtenBy: kernel.writtenBy }, assets, notReadAssets, damaged, tenants, thumbnail: value.thumbnail, carried: r.carried, carriedList: listCarried(r.carried), notices: r.notices };
 }
