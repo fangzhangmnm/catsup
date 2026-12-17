@@ -8,7 +8,8 @@
 //   · 像素笔：只有 0 和浓度两种值；
 //   · 不算的笔尖、不算的位置不影响别的。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { COVERAGE_ONE, TIP_STRIDE, coverageUnits, groupCells, prepareTips, tipCoverage, type CoverageCells, type TipShape } from "../src/utilities/tip-coverage/index.ts";
+import { COVERAGE_ONE, TIP_STRIDE, prepareTips, type TipShape } from "../src/utilities/tip-coverage/index.ts";
+import { coverageUnits, groupCells, tipCoverage, type CoverageCells } from "./tip-coverage-kit.ts";
 import { stampFalloff } from "../src/paint/kernel/src/backend/gl/stamp-falloff.ts";
 
 function rng(seed: number): () => number { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }

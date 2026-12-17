@@ -2,7 +2,9 @@
 // created 2026-12-16 by Claude Opus 5.5（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 2 刀）：从 ../commands.ts 第 ④ 段原样搬来的算法（第 11、59、86 刀写的），
 //   只有进出换了——原来交回一串总数，现在照着一块缓冲读、写（TexelCoverage）。
 // 算「一段笔尖吃到哪些 texel、各吃多少」全仓只有这一份：整笔一次算、一段一段接着算、尾巴、从头重算，都叫 coverTips。
-// 分几段算和一次算逐位一样：一段只看自己的笔尖碰到的 texel，已经攒了多少从缓冲里读出来当小库 tip-coverage 的 from。
+// 一颗笔尖一颗笔尖来，不拼「一批格」的单子（绘制返工工单第 27 刀，2026-12-17 Claude Opus 5.5）：这颗笔尖够得着的每张面，照它在画布上的方框一格一格走，当场算这一格吃多少（小库 tip-coverage 的 tipEats），
+//   放进这颗笔尖自己的暂存里取大的（OneTip）；这颗走完再并进缓冲（max 或者 over）。所以分几段算和一次算逐位一样：一颗的结果只看它自己和已经攒了多少。
+//   1 格宽的像素笔没有球：落着的那一格直接并进缓冲，不经暂存。
 // 像素笔（texel 的映射第 6 刀，2026-12-16 Claude Opus 5.5；ai-docs/20261216-render-correctness-and-precision.md「第 6 刀的工单」）：
 //   · 笔尖落在哪一格，那一格一定画上：离笔尖最近的那个三角形上最近的一点取的格（texelInTriangle，和画面上取的是同一格）。不经过空间里的球。
 //   · pixelSize = 笔几格宽。1 格 = 只有那一格。比 1 格大 = 再加空间里的一个球，半径 = 格数的一半 × 落点那里一个 texel 实际多长（texelLengthInTriangle）；单子里写的半径只用来找落点。
@@ -11,7 +13,7 @@
 // 够得着就画（绘制返工工单第 13 刀，2026-12-16 Claude Opus 5.5；user 12-17：「同意」）：一张面够得着、又在笔里面的格就画，几张面够得着同一格 = 取大的。不问「每一格归谁」，和显卡的那一份同一条规矩。
 //   够不够得着、取样点在哪 = src/derived-data/texel-owners 文件头 ②③，叫它导出的纯函数。这之前只画归这张面的格：两张面共用一格时，不是主人的那张面上看得到、画不进。
 // 纯函数：不认识一笔的开和收、命令、画、图层。表面由叫的人递，只在这一次调用里用。
-import { TIP_STRIDE, coverageUnits, groupCells, prepareTips, type TipShape } from "../../../utilities/tip-coverage/index.ts";
+import { TIP_STRIDE, accumulate, prepareTips, tipEats, type TipShape } from "../../../utilities/tip-coverage/index.ts";
 import { ringHasPlace } from "../../../utilities/place-on-canvas/index.ts";
 import type { DerivedTriMesh } from "../../../derived-data/tri-mesh/index.ts";
 import { positionOnFace, sampleOnPolygon } from "../../../derived-data/texel-owners/index.ts";
@@ -71,16 +73,27 @@ export function touchedFaces(mesh: DerivedTriMesh, tips: Float64Array, live: rea
   // 全部笔尖的外框：先筛掉离得远的面
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
   for (const i of live) { const r = tips[i + 3]; x0 = Math.min(x0, tips[i] - r); y0 = Math.min(y0, tips[i + 1] - r); z0 = Math.min(z0, tips[i + 2] - r); x1 = Math.max(x1, tips[i] + r); y1 = Math.max(y1, tips[i + 1] + r); z1 = Math.max(z1, tips[i + 2] + r); }
+  // 剩下的：笔尖照 x 排好，一张面只和外框碰得到它的那几颗笔尖量距离，不是每张面 × 每颗笔尖
+  const byX = [...live].sort((a, b) => tips[a] - tips[b]), widest = live.reduce((r, i) => Math.max(r, tips[i + 3]), 0), close: number[] = [];
+  /** 头一颗 x 不小于 v 的笔尖在 byX 里的位置。 */
+  const firstFrom = (v: number): number => { let lo = 0, hi = byX.length; while (lo < hi) { const mid = (lo + hi) >>> 1; if (tips[byX[mid]] < v) lo = mid + 1; else hi = mid; } return lo; };
   for (let f = 0; f < mesh.faceRows; f++) {
     const s = mesh.ringStart[f], e = mesh.ringStart[f + 1];
     if (e - s < 3 || mesh.triCount[f] === 0) continue;
     let fx0 = Infinity, fy0 = Infinity, fz0 = Infinity, fx1 = -Infinity, fy1 = -Infinity, fz1 = -Infinity;
     for (let j = s; j < e; j++) { const p = 3 * mesh.ringPoint[j]; fx0 = Math.min(fx0, P[p]); fy0 = Math.min(fy0, P[p + 1]); fz0 = Math.min(fz0, P[p + 2]); fx1 = Math.max(fx1, P[p]); fy1 = Math.max(fy1, P[p + 1]); fz1 = Math.max(fz1, P[p + 2]); }
     if (fx0 > x1 || fx1 < x0 || fy0 > y1 || fy1 < y0 || fz0 > z1 || fz1 < z0) continue;
+    close.length = 0;
+    for (let q = firstFrom(fx0 - widest); q < byX.length && tips[byX[q]] - widest <= fx1; q++) {
+      const i = byX[q], r = tips[i + 3], x = tips[i], y = tips[i + 1], z = tips[i + 2];
+      if (!(fx0 > x + r || fx1 < x - r || fy0 > y + r || fy1 < y - r || fz0 > z + r || fz1 < z - r)) close.push(i);
+    }
+    if (!close.length) continue;
+    close.sort((a, b) => a - b);   // 交出去的先后 = 单子的先后
     let pairs: number[] | undefined;
     for (let k = mesh.triStart[f], ke = k + mesh.triCount[f]; k < ke; k++) {
       const a = 3 * mesh.ringPoint[s + mesh.tri[3 * k]], b = 3 * mesh.ringPoint[s + mesh.tri[3 * k + 1]], c = 3 * mesh.ringPoint[s + mesh.tri[3 * k + 2]];
-      for (const i of live) {
+      for (const i of close) {
         const r = tips[i + 3];
         if (distance2ToTriangle(tips[i], tips[i + 1], tips[i + 2], P, a, b, c) < r * r) (pairs ??= []).push(i, k);
       }
@@ -150,60 +163,74 @@ export function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: nu
   return [Math.floor(cu - ru) - 1, Math.floor(cv - rv) - 1, Math.floor(cu + ru) + 1, Math.floor(cv + rv) + 1];
 }
 
-/** 一张面够得着的格里，落在这些方框（x0、y0、x1、y1 四个一组，含两头）里的，每个交一次，带上取样点（绘制工单第 59 刀；第 13 刀起一张面问一次）。polygon = 这张面的一圈在画布上的位置。
- *  方框有整支笔那么大，一张 face 一个 chart 时里面绝大部分是别的 face 的 texel，所以先裁到这张面占着的范围；
- *  几个方框叠在一起的地方只扫一遍：先在一张和它们的外框一样大的标记上并起来。（不拿外框当方框用：一条斜的长线在一张大 face 上，外框里绝大部分是空的。） */
-function texelsNear(polygon: Float64Array, boxes: readonly number[], each: (x: number, y: number, u: number, v: number) => void): void {
-  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
-  for (let i = 0; i < polygon.length; i += 2) { u0 = Math.min(u0, polygon[i]); v0 = Math.min(v0, polygon[i + 1]); u1 = Math.max(u1, polygon[i]); v1 = Math.max(v1, polygon[i + 1]); }
-  const cx0 = Math.max(0, Math.floor(u0)), cy0 = Math.max(0, Math.floor(v0)), cx1 = Math.ceil(u1) - 1, cy1 = Math.ceil(v1) - 1;
-  const clipped: number[] = [];
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < boxes.length; i += 4) {
-    const ax = Math.max(cx0, boxes[i]), ay = Math.max(cy0, boxes[i + 1]), bx = Math.min(cx1, boxes[i + 2]), by = Math.min(cy1, boxes[i + 3]);
-    if (ax > bx || ay > by) continue;
-    clipped.push(ax, ay, bx, by);
-    x0 = Math.min(x0, ax); y0 = Math.min(y0, ay); x1 = Math.max(x1, bx); y1 = Math.max(y1, by);
+/** 一颗笔尖自己的暂存：它在每一格上吃多少（几张面够得着同一格 = 留大的）。一块一块按需要开，并走之后清成 0、留着给下一颗用。 */
+export class OneTip {
+  readonly #used = new Map<number, Patch>();
+  readonly #spare: Patch[] = [];
+  /** 这一格吃这么多（eaten > 0）。 */
+  keep(x: number, y: number, eaten: number): void {
+    const px = x >> PATCH_BITS, py = y >> PATCH_BITS, key = py * 65536 + px, cx = x & PATCH_MASK, cy = y & PATCH_MASK;
+    let p = this.#used.get(key);
+    if (!p) { this.#used.set(key, p = this.#spare.pop() ?? { units: new Uint16Array(PATCH * PATCH), x: 0, y: 0, x0: 0, y0: 0, x1: 0, y1: 0 }); p.x = px * PATCH; p.y = py * PATCH; p.x0 = p.x1 = cx; p.y0 = p.y1 = cy; }
+    const o = (cy << PATCH_BITS) | cx;
+    if (eaten > p.units[o]) p.units[o] = eaten;
+    if (cx < p.x0) p.x0 = cx; else if (cx > p.x1) p.x1 = cx;
+    if (cy < p.y0) p.y0 = cy; else if (cy > p.y1) p.y1 = cy;
   }
-  if (!clipped.length) return;
-  const w = x1 - x0 + 1, marked = new Uint8Array(w * (y1 - y0 + 1));
-  for (let i = 0; i < clipped.length; i += 4) for (let y = clipped[i + 1]; y <= clipped[i + 3]; y++) marked.fill(1, (y - y0) * w + clipped[i] - x0, (y - y0) * w + clipped[i + 2] - x0 + 1);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (marked[(y - y0) * w + x - x0]) { const at = sampleOnPolygon(polygon, x, y); if (at) each(x, y, at[0], at[1]); }
+  /** 吃到的每一格交一次，交完是空的。 */
+  drain(each: (x: number, y: number, eaten: number) => void): void {
+    for (const p of this.#used.values()) {
+      for (let cy = p.y0; cy <= p.y1; cy++) for (let cx = p.x0; cx <= p.x1; cx++) { const o = (cy << PATCH_BITS) | cx, v = p.units[o]; if (v) { p.units[o] = 0; each(p.x + cx, p.y + cy, v); } }
+      this.#spare.push(p);
+    }
+    this.#used.clear();
+  }
+  get bytes(): number { return (this.#used.size + this.#spare.length) * PATCH * PATCH * 2; }
+}
+const PATCH_BITS = 6, PATCH = 1 << PATCH_BITS, PATCH_MASK = PATCH - 1;
+/** 暂存的一块：左上角在画布上的哪一格，写过的格在块里的范围（含两头）。 */
+interface Patch { readonly units: Uint16Array; x: number; y: number; x0: number; y0: number; x1: number; y1: number }
+
+/** 一颗笔尖在一张面上要走的格：面的行号、它的一圈在画布上的位置（这张面的几颗笔尖共用）、方框（格，含两头，裁在这张面占着的范围里）。 */
+interface TipOnFace { readonly f: number; readonly polygon: Float64Array; x0: number; y0: number; x1: number; y1: number }
+/** 每颗笔尖（单子里的下标）够得着的、有位置的面。方框 = 它碰到的这张面的几个三角形各自的方框并起来。 */
+function facesOfTips({ mesh, uv }: PaintFinalSurface, tips: Float64Array, touched: ReadonlyMap<number, readonly number[]>): Map<number, TipOnFace[]> {
+  const out = new Map<number, TipOnFace[]>();
+  for (const [f, pairs] of touched) {
+    const s = mesh.ringStart[f], n = mesh.ringStart[f + 1] - s;
+    if (!ringHasPlace(uv!, mesh.ringCorner, s, n)) continue;   // 没铺成的
+    const polygon = new Float64Array(2 * n), mine = new Map<number, TipOnFace>();
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (let j = 0; j < n; j++) { const c = 2 * mesh.ringCorner[s + j], u = polygon[2 * j] = uv![c], v = polygon[2 * j + 1] = uv![c + 1]; u0 = Math.min(u0, u); v0 = Math.min(v0, v); u1 = Math.max(u1, u); v1 = Math.max(v1, v); }
+    const fx0 = Math.max(0, Math.floor(u0)), fy0 = Math.max(0, Math.floor(v0)), fx1 = Math.ceil(u1) - 1, fy1 = Math.ceil(v1) - 1;
+    for (let q = 0; q < pairs.length; q += 2) {
+      const i = pairs[q], box = reachOnCanvas(mesh, uv!, f, pairs[q + 1], tips[i], tips[i + 1], tips[i + 2], tips[i + 3]);
+      if (!box) continue;
+      const x0 = Math.max(fx0, box[0]), y0 = Math.max(fy0, box[1]), x1 = Math.min(fx1, box[2]), y1 = Math.min(fy1, box[3]), had = mine.get(i);
+      if (x0 > x1 || y0 > y1) continue;
+      if (had) { had.x0 = Math.min(had.x0, x0); had.y0 = Math.min(had.y0, y0); had.x1 = Math.max(had.x1, x1); had.y1 = Math.max(had.y1, y1); }
+      else mine.set(i, { f, polygon, x0, y0, x1, y1 });
+    }
+    for (const [i, on] of mine) { const had = out.get(i); if (had) had.push(on); else out.set(i, [on]); }
+  }
+  return out;
 }
 
-/** 这一段笔尖接着 from 攒，攒出来的总数写进 into（from 和 into 可以是同一块）。吃到的每个 texel 写一次，没吃到的不碰。 */
-export function coverTips(surface: PaintFinalSurface, given: Float64Array, shape: StrokeTipShape, from: Pick<TexelCoverage, "at">, into: Pick<TexelCoverage, "put">): void {
+/** 这一段笔尖接着攒进 into：at 答一格攒到现在多少，put 换成新的总数（只叫变多了的格）。scratch = 一颗笔尖的暂存（来回用；进来、出去都是空的）。 */
+export function coverTips(surface: PaintFinalSurface, given: Float64Array, shape: StrokeTipShape, into: TexelCoverage, scratch: OneTip): void {
   if (!surface.uv || !liveTips(given).length) return;
-  const { mesh, uv } = surface, { tips, touched, landings } = reachOf(surface, given, shape);
-  // 笔尖附近的格：每张碰到的、有位置的面各问各的；一格在空间里有几处（几张面都够得着、mirror 的两半共用）= 小库对每一处各算一次、取吃得多的
-  const cell: number[] = [], position: number[] = [];
-  for (const [f, pairs] of touched) {
-    const s = mesh.ringStart[f], n = mesh.ringStart[f + 1] - s, boxes: number[] = [];
-    if (!ringHasPlace(uv, mesh.ringCorner, s, n)) continue;   // 没铺成的
-    for (let q = 0; q < pairs.length; q += 2) {
-      const i = pairs[q], box = reachOnCanvas(mesh, uv, f, pairs[q + 1], tips[i], tips[i + 1], tips[i + 2], tips[i + 3]);
-      if (box) boxes.push(...box);
+  const { mesh, uv } = surface, { tips, touched, landings } = reachOf(surface, given, shape), faces = facesOfTips(surface, tips, touched), prepared = prepareTips(tips, shape);
+  const add = (x: number, y: number, eaten: number): void => { const had = into.at(x, y), now = accumulate(had, eaten, shape.accumulate); if (now > had) into.put(x, y, now); };
+  for (let k = 0; k < prepared.count; k++) {
+    const i = prepared.source[k] * TIP_STRIDE, on = faces.get(i), at = landings.get(i)?.at, sits = at && at[0] >= 0 && at[1] >= 0 ? at : null;   // sits = 像素笔落着的那一格：球照不到它也算
+    if (!on) { if (sits) add(sits[0], sits[1], prepared.alpha[k]); continue; }
+    for (const { f, polygon, x0, y0, x1, y1 } of on) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const sample = sampleOnPolygon(polygon, x, y), where = sample && positionOnFace(mesh, uv, f, sample[0], sample[1]);
+      if (!where) continue;
+      const eaten = tipEats(prepared, k, shape.pixel, where[0], where[1], where[2]);
+      if (eaten) scratch.keep(x, y, eaten);
     }
-    const polygon = new Float64Array(2 * n);
-    for (let j = 0; j < n; j++) { const c = 2 * mesh.ringCorner[s + j]; polygon[2 * j] = uv[c]; polygon[2 * j + 1] = uv[c + 1]; }
-    texelsNear(polygon, boxes, (x, y, u, v) => { const where = positionOnFace(mesh, uv, f, u, v); if (where) { cell.push(x, y); position.push(where[0], where[1], where[2]); } });
+    if (sits) scratch.keep(sits[0], sits[1], prepared.alpha[k]);
+    scratch.drain(add);
   }
-  // 像素笔落着的那一格：不带位置（球照不到它也算），由 sits 点名
-  const keyOf = (x: number, y: number): number => y * 65536 + x, sitsAt = new Map<number, number>();   // 第几颗笔尖 → 格的名字
-  for (const [i, { at }] of landings) {
-    if (!at || at[0] < 0 || at[1] < 0) continue;
-    cell.push(at[0], at[1]); position.push(NaN, NaN, NaN); sitsAt.set(i / TIP_STRIDE, keyOf(at[0], at[1]));
-  }
-  if (!cell.length) return;
-  const grouped = groupCells({ count: cell.length / 2, cell: Int32Array.from(cell), position: Float64Array.from(position) }), had = new Uint16Array(grouped.count);
-  for (let g = 0; g < grouped.count; g++) had[g] = from.at(grouped.cell[2 * g], grouped.cell[2 * g + 1]);
-  let sits: Int32Array | undefined;
-  if (sitsAt.size) {
-    const index = new Map<number, number>();
-    for (let g = 0; g < grouped.count; g++) index.set(keyOf(grouped.cell[2 * g], grouped.cell[2 * g + 1]), g);
-    sits = new Int32Array(tips.length / TIP_STRIDE).fill(-1);
-    for (const [i, id] of sitsAt) sits[i] = index.get(id)!;
-  }
-  const units = coverageUnits(grouped, prepareTips(tips, shape), shape, had, sits);
-  for (let g = 0; g < grouped.count; g++) if (units[g] > had[g]) into.put(grouped.cell[2 * g], grouped.cell[2 * g + 1], units[g]);
 }

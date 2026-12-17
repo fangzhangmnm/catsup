@@ -626,7 +626,7 @@ LIBS = [
     G("green", "铺法", "src/utilities/uv-packing", "已经占着的多边形和要铺的多边形进，位置出（每个多边形只平移整数格）。不认识元婴、面、UV 的意思（绘制工单第 5 刀，12-09）。"),
     G("green", "画布上有没有位置", "src/utilities/place-on-canvas", "一圈角在一列 UV 上有没有位置的唯一一处读法：有角是 NaN、或者围着的面积不到门槛 = 没有位置。UV 系统、每一格归谁、交给显示的三角形和线都问它（绘制工单第 8 刀，12-10）。"),
     G("green", "三角形占着哪些 texel", "src/utilities/texel-range", "三个角的 uv 进，占着的 texel 的范围出；里面一点取哪个 texel（floor 之后夹在范围里，没有容差的数）。显示和笔都用它（texel 的映射第 1 刀，12-16）。"),
-    G("green", "笔尖的标准答案", "src/utilities/tip-coverage/", "笔尖和每一格的空间位置进，每一格吃多少出。全程整数的定义。不认识元婴、UV、图。笔迹缓冲 CPU 的那一份用它；显卡的那一份照登记的容差和它对。"),
+    G("green", "笔尖的标准答案", "src/utilities/tip-coverage/", "一格的空间位置和一颗笔尖进，这一格吃多少出。全程整数的定义。不认识元婴、UV、图。笔迹缓冲 CPU 的那一份用它；显卡的那一份照登记的容差和它对。"),
     G("none", "（虚框）插件自己的小库", "没做（user 2026-12-04）", "插件竖着三段里最下面一段：它自己的纯算法。放什么是插件作者的事。", tag="还没有"),
 ]
 PAINT_KERNEL = dict(status="green", title="画画那一半（画画内核）", tag="画画软件的真相加系统，一份拷贝", where="src/paint/kernel（正本在画画仓的 catsup-version 分支，这里不改）",

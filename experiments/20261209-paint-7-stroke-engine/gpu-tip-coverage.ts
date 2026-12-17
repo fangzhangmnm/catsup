@@ -4,7 +4,8 @@
 // 每一格一个片段：格的位置、笔尖的那几个数从三张小数的数据贴图里按下标取（texelFetch，不插值）；吃多少写进一张无符号整数的离屏图，读回。
 // 笔尖一批最多 TIPS_PER_PASS 颗；多了分几遍画，上一遍的结果当这一遍的起点（over 要照先后接着盖）。
 // 产品里这一份住用户态哪里、格的位置贴图怎么留着不每次重传，是第 10、11 刀的事；这里每叫一次整份重传。
-import { COVERAGE_ONE, type GroupedCells, type PreparedTips, type TipShape } from "../../src/utilities/tip-coverage/index.ts";
+import { COVERAGE_ONE, type PreparedTips, type TipShape } from "../../src/utilities/tip-coverage/index.ts";
+import type { GroupedCells } from "../../test/tip-coverage-kit.ts";
 
 const TIPS_PER_PASS = 128;
 const VERT = `#version 300 es

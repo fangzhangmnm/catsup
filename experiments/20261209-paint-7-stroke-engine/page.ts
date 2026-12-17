@@ -6,7 +6,8 @@
 //   T3  画画内核和 three 共用一个显卡画面：内核落层、合成之后 three 照常画（状态没被弄坏）；three 直接拿内核合成的那张图当贴图（不读回、不重传）；
 //       再落一笔，three 不做任何上传就看到新的；另试：照字节走时只重传改到的那一块。
 import * as THREE from "three";
-import { TIP_STRIDE, coverageUnits, groupCells, prepareTips, COVERAGE_ONE, type CoverageCells, type TipShape } from "../../src/utilities/tip-coverage/index.ts";
+import { TIP_STRIDE, prepareTips, COVERAGE_ONE, type TipShape } from "../../src/utilities/tip-coverage/index.ts";
+import { coverageUnits, groupCells, type CoverageCells } from "../../test/tip-coverage-kit.ts";
 import { openGpuTipCoverage, floatGpu, floatCpu } from "./gpu-tip-coverage.ts";
 import { SoftGl2Port } from "../../src/paint/kernel/src/backend/soft-gl2-port.ts";
 import { BrowserGl2Port } from "../../src/paint/kernel/src/shell/browser-gl2-port.ts";

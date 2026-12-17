@@ -21,6 +21,15 @@ export declare function facesUnderTips(surface: PaintFinalSurface, tips: Float64
  *  三角形所在的平面上，空间里的位置 → 画布上的位置是一个仿射的对应；球和平面相交的那个圆盘（半径不超过笔尖的半径）在画布上落在
  *  「球心投到平面上的那一点在画布上的位置 ± 半径 × 这个对应每一行的长度」这个方框里。再往外放一格。 */
 export declare function reachOnCanvas(mesh: DerivedTriMesh, uv: ArrayLike<number>, f: number, k: number, cx: number, cy: number, cz: number, radius: number): [number, number, number, number] | null;
-/** 这一段笔尖接着 from 攒，攒出来的总数写进 into（from 和 into 可以是同一块）。吃到的每个 texel 写一次，没吃到的不碰。 */
-export declare function coverTips(surface: PaintFinalSurface, given: Float64Array, shape: StrokeTipShape, from: Pick<TexelCoverage, "at">, into: Pick<TexelCoverage, "put">): void;
+/** 一颗笔尖自己的暂存：它在每一格上吃多少（几张面够得着同一格 = 留大的）。一块一块按需要开，并走之后清成 0、留着给下一颗用。 */
+export declare class OneTip {
+    #private;
+    /** 这一格吃这么多（eaten > 0）。 */
+    keep(x: number, y: number, eaten: number): void;
+    /** 吃到的每一格交一次，交完是空的。 */
+    drain(each: (x: number, y: number, eaten: number) => void): void;
+    get bytes(): number;
+}
+/** 这一段笔尖接着攒进 into：at 答一格攒到现在多少，put 换成新的总数（只叫变多了的格）。scratch = 一颗笔尖的暂存（来回用；进来、出去都是空的）。 */
+export declare function coverTips(surface: PaintFinalSurface, given: Float64Array, shape: StrokeTipShape, into: TexelCoverage, scratch: OneTip): void;
 export {};

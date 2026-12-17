@@ -16,7 +16,7 @@ import { unionRect } from "../../../paint-blob/pseudo-layer.ts";
 import { COVERAGE_ONE } from "../../../utilities/tip-coverage/index.ts";
 import type { DerivedDataSource } from "../../api/registry.ts";
 import { texelOwners, type PaintFinalSurface } from "../reads.ts";
-import { coverTips, type StrokeTipShape, type TexelCoverage } from "./tips-on-surface.ts";
+import { OneTip, coverTips, type StrokeTipShape, type TexelCoverage } from "./tips-on-surface.ts";
 import { facesNotPainted } from "./tips-on-triangles.ts";
 
 /** 画在哪份表面上。 */
@@ -105,15 +105,17 @@ const either = (a: PaintingRect | null, b: PaintingRect | null): PaintingRect | 
 class CpuCoverage implements StrokeCoverage {
   readonly #settled = new Tiles();
   readonly #tail = new Tiles();
+  readonly #scratch = new OneTip();
   readonly #brush: StrokeCoverageBrush;
   constructor(brush: StrokeCoverageBrush) { this.#brush = brush; }
   lost(): boolean { return false; }
   add(on: StrokeSurface, settled: Float64Array, tail: Float64Array): PaintingRect | null | false {
     let changed = this.#tail.box;
-    const into = (tiles: Tiles): Pick<TexelCoverage, "put"> => ({ put: (x, y, units) => { tiles.put(x, y, units); changed = grown(changed, x, y); } });
+    const settledNow = this.#settled, tailNow = this.#tail;
+    const into = (tiles: Tiles, at: TexelCoverage["at"]): TexelCoverage => ({ at, put: (x, y, units) => { tiles.put(x, y, units); changed = grown(changed, x, y); } });
     this.#tail.clear();
-    if (settled.length) coverTips(on.surface, settled, this.#brush.shape, this.#settled, into(this.#settled));
-    if (tail.length) coverTips(on.surface, tail, this.#brush.shape, this.#settled, into(this.#tail));
+    if (settled.length) coverTips(on.surface, settled, this.#brush.shape, into(settledNow, (x, y) => settledNow.at(x, y)), this.#scratch);
+    if (tail.length) coverTips(on.surface, tail, this.#brush.shape, into(tailNow, (x, y) => tailNow.at(x, y) || settledNow.at(x, y)), this.#scratch);   // 尾巴以定了的为底：尾巴写过的格比定了的多，从不更少
     return changed;
   }
   get box(): PaintingRect | null { return either(this.#settled.box, this.#tail.box); }
@@ -129,6 +131,6 @@ class CpuCoverage implements StrokeCoverage {
   finish(on: StrokeSurface, laid: ReadonlySet<number>): StrokeCoverageEnd {
     return { cells: this.#settled.count(), box: this.#settled.box, unpainted: facesNotPainted(on.surface, laid, (x, y) => visible(this.#settled.at(x, y))) };
   }
-  get bytes(): number { return this.#settled.bytes + this.#tail.bytes; }
+  get bytes(): number { return this.#settled.bytes + this.#tail.bytes + this.#scratch.bytes; }
   release(): void { this.#settled.clear(); this.#tail.clear(); }
 }

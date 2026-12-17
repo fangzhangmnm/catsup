@@ -231,13 +231,14 @@
 <rect x="980.4" y="1573.0" width="268.8" height="378.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="992.4" y="1595.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">小库：笔尖的标准答案</text>
 <text x="992.4" y="1615.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/utilities/tip-coverage/</text>
-<text x="992.4" y="1636.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一格的空间位置和笔尖的单子进，每一格</text>
-<text x="992.4" y="1654.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">吃多少出。笔迹缓冲 CPU 的那一份用它，</text>
-<text x="992.4" y="1672.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Node.js 里能跑。</text>
-<text x="992.4" y="1695.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">定义全程是整数，所以在哪台机器上都逐位</text>
-<text x="992.4" y="1713.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一样；可以接着上一次的结果往下攒。显卡</text>
-<text x="992.4" y="1731.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的那一份不和它逐位一样，照登记的容差</text>
-<text x="992.4" y="1749.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">对。</text>
+<text x="992.4" y="1636.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一格的一个空间位置和一颗笔尖进，这一格</text>
+<text x="992.4" y="1654.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">吃多少出；再一条 = 一笔之内怎么攒（</text>
+<text x="992.4" y="1672.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">max、over）。不收一批格的单子。笔迹缓</text>
+<text x="992.4" y="1690.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">冲 CPU 的那一份用它，Node.js 里能跑。</text>
+<text x="992.4" y="1713.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">定义全程是整数，所以在哪台机器上都逐位</text>
+<text x="992.4" y="1731.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一样；从哪一颗笔尖断开、分几次攒都一</text>
+<text x="992.4" y="1749.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">样。显卡的那一份不和它逐位一样，照登记</text>
+<text x="992.4" y="1767.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的容差对。</text>
 <rect x="1267.2" y="1573.0" width="268.8" height="378.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1279.2" y="1595.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">渲染引擎</text>
 <text x="1279.2" y="1615.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/minccino/</text>
