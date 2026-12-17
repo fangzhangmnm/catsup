@@ -1,7 +1,7 @@
 // src/systems/paint/layer-pairing.ts —— 两张 image 的图层怎么配（best effort）：一张 image 的 texel 搬进另一张时，源的哪一层进目的的哪一层。
 // created 2026-12-13 by Claude Fable 5.2（绘制工单 ai-docs/20261209-paint-workorder.md 第 28 刀；规矩 = 工单第四节「图层 best effort」，user 12-13 定）。
 //
-// 这是三维这个产品的规矩，所以住绘制系统：画画内核只收明写的配对表（warpByTable 的 source.layers），画的包装只交图层的单子（Painting.layers()）、原样转手。
+// 这是三维这个产品的规矩，所以住绘制系统：画画内核只收明写的配对表（warpByRegions 的 source.layers），画的包装只交图层的单子（Painting.layers()）、原样转手。
 // 纯函数，不读文档、不碰像素。规矩：
 //   1. 两边都只有一层 = 并进那一层（名字不看）。
 //   2. 别的 = 照名字配：源的图层从下到上，各找目的里头一个同名、还没配出去的图层；没找到 = 在目的最上面新建一层，名字、混合模式、不透明度、看不看得见、剪贴蒙版、锁定不透明度照源的那一层（后两样绘制工单第 90 刀，2026-12-17 Claude Opus 5.5）。

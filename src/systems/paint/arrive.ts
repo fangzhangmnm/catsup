@@ -126,7 +126,7 @@ const FACES_ARRIVED = defineCommand({
       }
       let images = imagesOn(r, dest, column);
       for (const image of images) paintingOf(C, r, dest, "", image);
-      const set = new Set(placed), before = remapBefore(ctx, dest, column, set);
+      const set = new Set(placed), before = remapBefore(ctx, dest, column, set, "whole_texels");
       const received = ctx.call("auto_uv.receive", { asset: dest, uv_map: column, faces: Int32Array.from(placed), from });
       if (!received.done) {
         const code = String((received.said as Dict).code);

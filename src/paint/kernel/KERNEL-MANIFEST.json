@@ -2,7 +2,7 @@
   "about": "Paint kernel copied verbatim from WeebPaint by scripts/pull-paint-kernel.sh. Do not edit here: change it in WeebPaint, then pull again. test/paint-kernel-guard.test.ts checks every hash.",
   "source": {
     "repo": "WeebPaint",
-    "commit": "f524009802e8ad40744165d06ed50944e155d8fe",
+    "commit": "f110cd7aaf14b4f97a0a06b1e97c4ad05645fed3",
     "version": "v0.15.0-2026-12-15"
   },
   "files": {
@@ -54,7 +54,7 @@
     "src/backend/ora.ts": "54e9ad4746c4051ad94fdcc528adb76b089346d828ce0765f7119aa4b0ee917c",
     "src/backend/plugins/host-tile-pool.ts": "442520f9e1641bf211a96c8ce74cbb01d22161c558fe2a150ff9208877147501",
     "src/backend/plugins/hosted-substeps.ts": "c55f9311e7911980ca7b889cdef8d3b40363b5b821878b01c0ab5f096125f22b",
-    "src/backend/plugins/warp-by-table.ts": "14e2b519868219f57d03d2e6334c019587fa6e27dcb126a49ae74a826e5b63cb",
+    "src/backend/plugins/warp-by-regions.ts": "0f195b782d5a781e3a27c81a0e5be1af2740ac7e3ba2e92aca018e27cc6a9c67",
     "src/backend/png-codec.ts": "f13056cc3d87a5b0fdfdb33e57de804457b28556df77f338ae50e1616c38772b",
     "src/backend/psd.ts": "2d9031f6ec16b17b0d8cac8ed06a83a245d3fcf68384a749b3d3a8714b55ba06",
     "src/backend/selection.ts": "05dddfe16276823f083087d50c564bf1497fb103b0e30d23072218191339a4aa",
@@ -97,6 +97,7 @@
     "src/common/pointer-gesture.ts": "6fb4ef2e24c75a4c021ba20beb636ce09f4bf22d73c46f13ff35e79f38738ab1",
     "src/common/pressure-curve.ts": "3544755decb4cb5873f34a95c82dd74518a901e7c45f8af217c70605cfe2859c",
     "src/common/pressure-level.ts": "2497073dc801cf0b25f6d891dd965858786228a2259be4f2b73d462185b9757e",
+    "src/common/region-map.ts": "111152c414e6ffa151bac8e96188be376fd43af7d98595ac4e0ae1bf1740d230",
     "src/common/resolved-brush.ts": "35d35b25d9c13293a9f2ddde3490e779495d4c9fb3f6cdec405e8bd881e95a22",
     "src/common/settle-hold.ts": "064940226b593d53731d70ae27124282566a5557ecd7664faf01cfdf7a9881e9",
     "src/common/smooth-defaults.ts": "a7047028eef2951682eb27b046a2a1b60f3018a0796a9133143b00f0f2ac8706",
@@ -150,7 +151,7 @@
     "test/hosted-substeps.test.mjs": "5a37dba2614a6dff93ec63b7341fe5ce671176039f3db54f0230813201efb5cb",
     "test/incremental-composite.test.mjs": "14a333bd116fdc9c14d6e6fd553c7ff02b4b8e43afecc316002be8555894969f",
     "test/kernel-shim.mjs": "dcf663ec7e7cebcc1c07e5f3d8002b12baf04b615de90c0d7600b8c119d46f19",
-    "test/kernel-tests.json": "d972288d2695d13c50af07f15efba4f5f53d1f1948aa4da7d3cba7d38c946d6a",
+    "test/kernel-tests.json": "5c1bed12b340e9a3a92e981ee339f9d7063ba865bf7d1fd11f29a1efa0f9ed90",
     "test/layer-cap-budget.test.mjs": "71050c769b32c2895933fc0c7dc0757ef37277d7c96fe62be599dc47f833fc7a",
     "test/layer-ops-undo-fuzz.test.mjs": "b30dc705c6a85f31a24da0de01e0fd6cac522741b06c2f14891488a2d37fc59f",
     "test/layer-tiles.test.mjs": "1fc2781d69ed76472a30c783001ff097a37e0b58f981bb1610eef107e67d09ad",
@@ -186,7 +187,7 @@
     "test/tile-geometry.test.mjs": "d3f492be6de0b3dfc4a14fe5e654572ac9a849bfb5147175e5e905596c66e315",
     "test/tile-pixels.test.mjs": "9a242c4fb945e4d43352c2978949087508efaf79fd1e20ef7141342b431f7e59",
     "test/undo-stack.test.mjs": "76c85e3f958dbca93140dc487125def74de6dd83d2576b87d38e279e29bd7e6d",
-    "test/warp-by-table.test.mjs": "0d79382516f659ee1e1fe47cc887052087d84cb6c81b7baea83aa8f122e98552",
+    "test/warp-by-regions.test.mjs": "4f1221e81832afb7bd94dabcbb800987e28a70ec5f81ea4e4889b36f1e79dbd3",
     "test/workpiece-layer-tree.test.mjs": "f5748a59c9375526da4a8baea7e260af5678cc343801b1c8470599457b4a5317",
     "test/xml-shim.mjs": "f6385b55e579e3e0a945644f2533e45550ec40578d88fe6f9cfc92908c40b85c",
     "vendor/fflate/LICENSE": "805f6cb28bb8b6d3a0badd83c93bccd9671fa01a3b4b92b7042b0743325ac243",

@@ -24,16 +24,9 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
   it("画的底座不建画画的画板、不装档口：合成、落层叫装配根的方法，一张画在显卡上只有一套图块（第 21 刀，2026-12-17）", () => {
     eq(all(/\b(?:GLBoard|GlRoom|RenderTree|RasterService|StrokeSession)\b/g).join("\n"), "");
   });
-  it("直接写画画的图层树、图块、背景的地方只剩这几处，只许减：新的改法叫装配根的方法（第 18 刀，2026-12-17）", () => {
-    const WRITES = /\b(?:addLayer|addLayerTop|addGroup|duplicateNode|removeLayer|removeUnreadable|removeGroupAndFillEmpty|moveLayer|moveIntoGroup|moveOutOfGroup|explodeGroupInPlace|collapseGroupToLeaf|explodeLeaf|mergeDown|setLayerProp|setTreeProp|setActive|loadRoot|replaceLayer|clearLayer|resizeAllLeaves|setColor|setVisible|applyRegionDiff|warpByTable)\(/g;
-    const left = new Map<string, number>();
-    for (const x of all(WRITES)) left.set(x, (left.get(x) ?? 0) + 1);
-    eq([...left].map(([k, n]) => `${k} ${n}`).sort().join("\n"), [
-      "painting.ts: addLayerTop( 1",       // 从另一份画搬 texel 时新建图层（和搬同一个令牌；第 16 刀连同搬 texel 一起换掉）
-      "painting.ts: setActive( 1",         // 同上
-      "painting.ts: setLayerProp( 5",      // 同上
-      "painting.ts: warpByTable( 2",       // 照表搬 texel（第 16 刀）
-    ].sort().join("\n"));
+  it("没有一处直接写画画的图层树、图块、背景：改法叫装配根的方法，或者叫插件、递装配根（第 18 刀起只许减，第 16 刀减到零，2026-12-17）", () => {
+    const WRITES = /\b(?:addLayer|addLayerTop|addGroup|duplicateNode|removeLayer|removeUnreadable|removeGroupAndFillEmpty|moveLayer|moveIntoGroup|moveOutOfGroup|explodeGroupInPlace|collapseGroupToLeaf|explodeLeaf|mergeDown|setLayerProp|setTreeProp|setActive|loadRoot|replaceLayer|clearLayer|resizeAllLeaves|setColor|setVisible|applyRegionDiff|putTile|putRegion)\(/g;
+    eq(all(WRITES).join("\n"), "");
   });
   it("存和开叫装配根的 open、frozen、encodeFrozen：画的底座不碰 ORA 的编解码、不自己从真相拷数据（第 24 刀，2026-12-17）", () => {
     eq(all(/\b(?:encodeDocToOra|decodeOraToPainting|paintingDataToEncodeDoc|exportData)\b/g).join("\n"), "");

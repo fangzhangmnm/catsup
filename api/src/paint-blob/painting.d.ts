@@ -3,6 +3,7 @@ import type { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/pa
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
+import type { RegionRect } from "../paint/kernel/src/common/region-map.ts";
 import { STAMP_FALLOFF_GLSL } from "../paint/kernel/src/backend/gl/stamp-falloff.ts";
 import { type PseudoLayer } from "./pseudo-layer.ts";
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
@@ -42,8 +43,17 @@ export interface PaintingLayer {
 }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export declare const PAINTING_BLEND_MODES: readonly string[];
-/** 照表搬 texel 的几种取样（warp 的 filter；词和算式都是画画内核的 warpByTable）：最近邻、双线性、双三次、预滤波 B 样条。 */
+/** 搬 texel 的几种取样（warp 的 filter；词和算式都是画画的 warpByRegions）：最近邻、双线性、双三次、预滤波 B 样条。 */
 export declare const PAINTING_WARP_FILTERS: readonly ["nearest", "linear", "bicubic", "spline"];
+/** 搬 texel 时一个区怎么办（warp 的 buffers.kind 里的数）：不动、清空、整格平移、仿射。 */
+export declare const PAINTING_WARP_KIND: Readonly<{
+    keep: 0;
+    clear: 1;
+    shift: 2;
+    affine: 3;
+}>;
+/** warp 的 to、readable 里的一个矩形。 */
+export type PaintingRegionRect = RegionRect;
 /** 一个图层为什么不能向下合并（mergeDownRefusal；规矩是画画的，这里只换成三维的词）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
  *  belowClipped = 下面那个开着剪贴蒙版、这个没开；blank = 这个图层是空白的。 */
 export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped" | "blank";
@@ -102,6 +112,8 @@ export interface PaintingOpts {
     readonly wroteWith: string;
     /** 编、解时的警告往哪说。不许吞。 */
     readonly warn: (msg: string) => void;
+    /** 往诊断日志（黑匣子）记一句，不打扰人：一次改法交来的数很大时叫。 */
+    readonly note?: (msg: string) => void;
     /** 画画内核的显卡接口（第一次要用时才叫）。没给、交回 null = 落不了层、交不出合成好的图。 */
     readonly graphics?: () => PaintingGraphics | null;
 }
@@ -110,6 +122,14 @@ export interface PaintingOpts {
 export declare const PAINTING_MAX_LAYERS = 64;
 /** 画布一边最多多少格。 */
 export declare const PAINTING_MAX_SIDE = 16384;
+/** buffers 里许有的名字，各是哪一种：一张图（每格一个数，不带坐标），或者每个区一行。没有第三种：一个 texel 一行的表不收（文件头）。加一个名字先在这里登记。 */
+export declare const PAINTING_BUFFERS: Readonly<{
+    readonly to: "map";
+    readonly readable: "map";
+    readonly kind: "row per region";
+    readonly read: "row per region";
+    readonly by: "row per region";
+}>;
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob 照格式名找到这里）。建文档的地方放进 registrations。 */
 export declare function paintingRegistration(opts: PaintingOpts): {
     readonly name: string;
@@ -124,10 +144,8 @@ export declare class Painting implements WorkpieceBlob {
     private readonly _opts;
     /** 收着时的字节（折回时还在编 = 那个 Promise）。 */
     private _folded;
-    /** 折回时编还没好 / 编失败：拿着定好的样子，再摊开直接用它。 */
-    private _foldData;
-    /** 和 _foldData 同一刻合成好的字节（编进 ORA 的 mergedimage.png；绘制工单第 37 刀）。那一刻没有显卡接口 = null。 */
-    private _foldMerged;
+    /** 折回时编还没好 / 编失败、从摊开着的画抄来的：拿着拷出来的那一份，再摊开直接用它，要字节时从它编。 */
+    private _frozen;
     private _unfolding;
     /** 画画的装配根：摊开着才有（文件头）。 */
     private _root;
@@ -146,11 +164,8 @@ export declare class Painting implements WorkpieceBlob {
     private _latest;
     /** 位置的账换了一代（作废 / 折回 / 放掉）：编到一半的那份不记。 */
     private _epoch;
-    /** 只合成、不上屏的画板（第一次落层、第一次要合成好的图时才建；放掉内核时拆）。 */
-    private _board;
+    /** 显卡接口：第一次要用时才问（_graphicsNow）。 */
     private _graphics;
-    /** 这一次合成不盖伪图层（_mergedNow）。 */
-    private _bare;
     /** 合成好的那一份：在显卡上的那张图（归内核，下一次合成之前有效）和它的号；画面上还没重新合成的那一块（"all" = 整张）。 */
     private _frame;
     private _picSerial;
@@ -196,7 +211,7 @@ export declare class Painting implements WorkpieceBlob {
     siblingCount(id: number): number;
     /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
      *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
-     *  合成是画画内核的事（只合成、不上屏的 GLBoard；绘制工单第 11 刀接上）。serial = 这一份的号：像素每变一次换一个。 */
+     *  合成是画画内核的事（装配根的 compositeFrame）。存进 ORA 的合成图不从这里拿（装配根的 frozen() 自己合，不盖伪图层）。serial = 这一份的号：像素每变一次换一个。 */
     picture(): {
         readonly width: number;
         readonly height: number;
@@ -232,22 +247,20 @@ export declare class Painting implements WorkpieceBlob {
     }): T;
     /** 写之前：现在能不能写；能 = 告诉元婴要写哪一块。 */
     private _enter;
-    /** 开内核的令牌。只有 write 和 _bake 叫：谁叫谁在同一个函数里关，不留着。 */
+    /** 开内核的令牌。只有 write 叫，在同一个函数里关，不留着。 */
     private _openToken;
     /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（write 的函数里）不许叫。 */
     distrust(why: string): void;
     toBytes(): Promise<Uint8Array>;
     /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
-     *  摊开着 = 照内核现在的样子拷出一份只读数据（exportData 当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
+     *  摊开着 = 照现在的样子拷出一份只读数据（装配根的 frozen()，当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
      *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；还在编的那份数据只读，摊开时内核把像素抄进自己的图块）。
      *  抄不了 = 抛：正写到一半、已经放掉了。 */
     clone(): Painting;
     memoryBytes(): number;
     release(): void;
-    /** 只合成、不上屏的画板：第一次要用时建。没有显卡接口 = null。 */
-    private _boardOf;
-    /** 内核的图层树 → 合成的输入（每个图层带它现在的像素）。 */
-    private _docNodes;
+    /** 显卡接口：第一次要用时才问，之后留着。没有 = null（下次再问）。装配根要用时也问这里。 */
+    private _graphicsNow;
     /** 装配根手上的 PaintingView（它自己跟着真相的每次改动更新）。画的底座里「哪些节点是图层」只问它，不自己走内核的图层树。 */
     private _viewNow;
     /** 这一版读得了的图层和组（读不了的节点不在里面）。 */
@@ -259,8 +272,6 @@ export declare class Painting implements WorkpieceBlob {
     private _placeOf;
     /** edit.layer 是这张画的一个图层（叶）：交回它的 id；不是 = 抛。 */
     private _layerIn;
-    /** 一个令牌里做一件事；抛了 = 令牌取消、再抛。picture = 合成好的图变没变。 */
-    private _inToken;
     /** 叫装配根的一个改画的方法：令牌由它自己开、自己封。它说做不了 = 抛（带上它说的原因）。一条改法可以叫几次（落定时并成一份）。 */
     private _ask;
     /** 做一件会换掉内核「现在的那个图层」的事，做完照原样放回去（它还在的话）：那一格不归这个文件用。 */
@@ -271,7 +282,7 @@ export declare class Painting implements WorkpieceBlob {
     private _layerMove;
     private _layerDuplicate;
     private _layerClear;
-    /** 把几个节点合成一张（不带背景），切出 leaves 不是空白的范围；都是空白 = 空的矩形。 */
+    /** 看得见的图层合成一张（不带背景），切出图层不是空白的范围；都是空白 = 空的矩形。 */
     private _flatten;
     private _layerMergeDown;
     private _layerMergeAll;
@@ -280,19 +291,19 @@ export declare class Painting implements WorkpieceBlob {
     layerColors(layer: number, count: number): readonly PaintingLayerColor[];
     /** 一个图层的每个 texel 归哪一种颜色，一个图块一个图块地分：texels = 每种几个；keep 收有 texel 的那几块。 */
     private _partition;
-    /** 把一个图层按颜色拆成几个（文件头 layer_split）：先分好，再换图层、写像素。 */
+    /** 把一个图层按颜色拆成几个（文件头 layer_split）：先一个图块一个图块地分好，再交给装配根换图层（一步）。 */
     private _layerSplit;
     /** 改背景（文件头「画的背景」）。 */
     private _backgroundSet;
     /** 调一个图层的颜色（文件头 filter）：这里只查样子，怎么算、怎么落都是装配根的滤镜档口。样子不对、空白的图层 = 抛，一个字节都没写。 */
     private _filter;
-    /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
+    /** 照区号图搬 texel（文件头的 warp）：这里只查 JSON 的样子，区号图、行、图层的号由画画的 warpByRegions 查。样子不对 = 抛，一个字节都没写。 */
     private _warp;
-    /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */
-    private _warpFrom;
+    /** warp 的 from：源那一份画的装配根，和图层的配对表。只在这一次调用里用，不留着。 */
+    private _warpSource;
     /** 画布换大小（左上角不动）：叫装配根的裁剪。 */
     private _resize;
-    /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
+    /** id 这个图层。不是这张画的图层 = 抛。 */
     private _leaf;
     /** 画面上这一块要重新合成。 */
     private _redraw;
@@ -300,15 +311,18 @@ export declare class Painting implements WorkpieceBlob {
     pseudoLayer(layer: number): PseudoLayer;
     /** 伪图层那一格现在的图落进图层（文件头 land_pseudo_layer）。落不成 = 抛，那一格照旧盖着。 */
     private _landPseudoLayer;
-    /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。 */
-    private _bake;
-    /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给内核的是同一张、同一种输入）。图层这一刻不在了的那一格 = 不盖。 */
-    private _overlays;
-    /** 现在合成好的样子，抄一份交给 ORA 的 mergedimage.png（绘制工单第 37 刀）：和没有盖着伪图层时的 picture() 逐字节一样（存的是真相），不 defringe。
-     *  没有显卡接口、显卡画面丢了 = null：_encode 明写占位那一项、说一句（绘制工单第 58 刀）。 */
-    private _mergedNow;
+    /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给装配根的是同一张）。图层这一刻不在了的那一格 = 不盖。 */
+    private _covers;
+    /** 把拷出来的一份编成 ORA（装配根的 encodeFrozen）。合成图 = 拷的那一刻的真相合成的，不盖伪图层。
+     *  没有合成好的字节（没有显卡接口、显卡画面丢了）= 图层照存，合成图和缩略图明写成透明的占位、说一句；不因此存不上（绘制工单第 58 刀）。 */
     private _encode;
+    private _newSub;
+    /** 建装配根时递给它的（照数据建、从字节开都是这一份）。 */
+    private _injectFor;
+    /** 照现成的画的数据摊开。 */
     private _build;
+    /** 接上建好的装配根：从这里起是摊开的。 */
+    private _adopt;
     /** 放掉装配根：图块还给图块池。 */
     private _teardown;
     /** 内核那边以前的步全部作废了：手上的字节都不认了（位置从头数起）。 */

@@ -14,7 +14,7 @@
   "plugins": [
     "src/backend/plugins/host-tile-pool.ts",
     "src/backend/plugins/hosted-substeps.ts",
-    "src/backend/plugins/warp-by-table.ts"
+    "src/backend/plugins/warp-by-regions.ts"
   ],
   "vendor": [
     "vendor/fflate/LICENSE",
@@ -117,6 +117,6 @@
     "test/tile-pixels.test.mjs",
     "test/undo-stack.test.mjs",
     "test/workpiece-layer-tree.test.mjs",
-    "test/warp-by-table.test.mjs"
+    "test/warp-by-regions.test.mjs"
   ]
 }

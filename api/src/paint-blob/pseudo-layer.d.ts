@@ -29,6 +29,8 @@ export interface WrappedPseudoLayer {
     readonly wrap: Pick<WrappedThinLayer, "tex">;
 }
 export declare const unionRect: (a: PaintingRect, b: PaintingRect) => PaintingRect;
+/** 裁在画布里的那一块；没有 = null。 */
+export declare const onCanvas: (r: PaintingRect, width: number, height: number) => PaintingRect | null;
 /** 一张画的全部的格。changed = 盖着的样子变了哪一块（画的底座拿它记「要重新合成」）。 */
 export declare class PseudoLayers {
     private readonly _slots;

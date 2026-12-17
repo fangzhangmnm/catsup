@@ -7,7 +7,7 @@
 //   · 一张画只拿画画的一个装配根 WeebPaintBackend（绘制返工工单第 19 刀，2026-12-17，Claude Opus 5.5；user 12-17：「画的底座一张画只拿一个装配根 必须」）：_build 里照画的数据建一个、_teardown 里放掉。
 //       真相（PaintingWorkpiece，树模式）和 PaintingView 都从它那里读，这个文件不自己建。图层数的上限、画布一边的上限建的时候递给它。
 //       图层和背景的改法叫装配根的方法（第 18 刀，2026-12-17，Claude Opus 5.5；转手的口 = _ask）：能不能做、做完什么样都是画画的规矩，这里只查参数、转手。
-//       画布换大小、调色同样叫它（第 20 刀，2026-12-17，Claude Opus 5.5）。还直接写真相的（只许减；守卫 test/painting-token-guard.test.ts 里有名单）：只剩搬 texel（连同从另一份画搬时新建的图层），第 16 刀换掉。
+//       画布换大小、调色同样叫它（第 20 刀，2026-12-17，Claude Opus 5.5）。搬 texel 叫插件 warpByRegions，递的是装配根（第 16 刀，2026-12-17，Claude Opus 5.5）。这个文件里没有直接写画画真相的地方了（守卫 test/painting-token-guard.test.ts）。
 //       存和开同样叫它（第 24 刀，2026-12-17，Claude Opus 5.5）：从字节开 = open（只收 ORA；ORA 的主版本比这一版的画画新 = 它拒开），拷出一份 = frozen()，编成 ORA = encodeFrozen()；这个文件不碰编解码。
 //       合成、落层同样叫它（第 21 刀，2026-12-17，Claude Opus 5.5）：一张画在显卡上只有一套图块，住装配根里；这个文件不建画板、不装档口。显卡接口写成函数递给它，第一次要用时才问。
 //       另拿画画的几样零件（搬 texel、子步、图块池的接线口、算法和常数；工单三十五节）。新的能力先看装配根上有没有，不在这里再接零件。
@@ -33,22 +33,20 @@
 //       大块的数不在 edit 里（绘制工单第 82 刀，2026-12-15，Claude Fable 5.2；user 12-15 定）：edit 是纯 JSON，只写小的、结构化的那一半；大块的数走那条命令并行的 buffers
 //         （名字 → 类型化数组），下面每种改法写明它要哪几个名字、各是哪一种。只收类型化数组，种类要对；多出来的名字、少了的名字、长度对不上 = 抛。
 //         buffers 只读、只在这一次调用里用：这个文件不写它们、不留着它们的引用（要留的抄一份）。没写要 buffers 的改法 = buffers 得是空的。
-//         稀疏的一批 texel 的地址一律 = (x, y) 两个一行的 Int32Array（画布坐标：列、行）。不用「y × 画布宽 + x」的一维序号过口：一笔当中画布可以长大，
-//         长大之后同一个 texel 的序号就变了。一维序号只留在这个文件交给内核的 warpByTable 的那一步里面。整张画布的一张图（ofTexel）照行排，不算稀疏的一批。
+//         往画上交一批 texel = 交一张图（或者几个矩形的图），不交带坐标的、一个 texel 一行的表（user 2026-12-17；绘制返工工单 34.15、34.17）。
+//         每个名字是哪一种（一张图、每个区一行）登记在 PAINTING_BUFFERS；没有「每个 texel 一行」这一种，守卫 = test/painting-buffers-guard.test.ts。交来的超过 1 MB = 往 PaintingOpts.note 记一句。
 //         { op: "land_pseudo_layer", layer } —— 把这个图层的伪图层那一格现在的图落进图层（绘制返工工单第 2 刀；下面「伪图层」），落完那一格是空的。一次 = 内核封的一步。
 //             layer = layers() 交的 id。那一格是空的 = 抛。图整个在画布外面 = 只清空，什么也没记。
-//         { op: "warp", filter } + buffers { dst: Int32Array, src: Float64Array, ofRow: Int32Array, clear: Int32Array, ofTexel: Int32Array } —— 照表搬 texel
-//             （绘制工单第 16 刀，2026-12-12 Claude Opus 5.5；转给画画内核的 warpByTable，规矩在它的文件头）：
-//             dst = 目的 texel，两个一行；src = 每一行的源坐标 (x, y)，两个一行，texel 中心 = 整数 + 0.5；ofRow = 每一行的区号；
-//             clear = 清成空白的目的 texel，两个一行；ofTexel = 画布上每个 texel 的区号（长度 = 宽 × 高，照行排；dst 是空的 = 也是空的，只清不读分区，绘制返工工单第 12 刀）；filter = PAINTING_WARP_FILTERS 里的词。
-//             一行只读区号和它一样的 texel。画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。表是空的 = 什么都不做。
-//         { op: "warp", filter, from } + buffers { dst: Int32Array, src: Float64Array } —— 从另一份画照表搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2；画画内核 warpByTable 的 source，规矩在它的文件头）：
-//             from = { read, layers }：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
-//             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible, clipping_mask?, lock_alpha? } } = 在这份画最上面新建一层再搬进去
-//             （新建和搬是同一个令牌 = 内核封的一步；现在的那个图层不换）。图层 id = layers() 交的那个 id。照什么规矩配不归这里（绘制系统的 layer-pairing.ts）。
-//             dst（两个一行）照这份画的画布，src（两个一行）照源那份画的画布（两份的大小可以不一样）；源坐标落在源的画布外面 = 那个目的 texel 成空白。没有 ofRow / ofTexel / clear：
-//             要清别的图层上的这些 texel，叫的人先叫一次只有清的 warp。只写配对表里列的目的图层；目的 texel 的新值换掉原来的（不是叠上去）。
-//             源那份画只读：不开它的令牌、不写它；搬走的是值，这次调用之后这份画不留着它的任何引用。
+//         { op: "warp", filter, to, readable, from? } + buffers { to: Int32Array, kind: Uint8Array, read: Int32Array, by: Float64Array, readable: Int32Array } —— 照区号图搬 texel
+//             （绘制返工工单第 16 刀，2026-12-17 Claude Opus 5.5；叫画画的 warpByRegions，规矩在它的文件头；替掉一个 texel 一行的表）：
+//             to = 目的的区号图：edit.to 是几个矩形 { x, y, w, h, offset, stride }（互相不叠、不伸出画布），buffers.to 是它们指着的那张整数的图；区号 < 0 = 不动。
+//             每个区号一行：kind = PAINTING_WARP_KIND 里的数（不动、清空、整格平移、仿射），read = 仿射读源的哪个区号（−1 = 画布里都可读），by = 六个数（平移 dx, dy；仿射 a … f）。
+//             readable = 源的区号图，样子同 to；没有要重采样的区 = 空的（矩形一个没有、数组长度 0）。filter = PAINTING_WARP_FILTERS 里的词，只有仿射用。
+//             画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。
+//             from = { read, layers } = 从另一份画搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2）：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
+//             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible, clipping_mask?, lock_alpha? } } = 在这份画最上面新建一层再搬进去（同一步；现在的那个图层不换）。
+//             图层 id = layers() 交的那个 id。照什么规矩配不归这里（绘制系统的 layer-pairing.ts）。readable 照源那份画的画布。只写配对表里列的目的图层；新值换掉原来的（不是叠上去）。
+//             源那份画只读：不开它的令牌、不写它；这次调用之后这份画不留着它的任何引用。
 //         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；叫装配根的方法，内核封几步都行，落定时并成一份；图层 = 树上的一叶，id = layers() 交的那个）：
 //         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
 //             内核有图层数的上限（64）；到了 = 抛。
@@ -117,7 +115,8 @@ import { BrowserGl2Port } from "../paint/kernel/src/shell/browser-gl2-port.ts";
 import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
-import { warpByTable, type WarpFilter } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
+import { warpByRegions, REGION_WARP_FILTERS, REGION_WARP_KIND, type RegionWarpFilter, type RegionWarpLayer } from "../paint/kernel/src/backend/plugins/warp-by-regions.ts";
+import type { RegionRect } from "../paint/kernel/src/common/region-map.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { BLEND_MODES } from "../paint/kernel/src/common/blend-modes.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
@@ -154,9 +153,13 @@ type Composited = Parameters<Gl2Port["readPixels"]>[0];
 export interface PaintingLayer { readonly id: number; readonly guid: string; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha: boolean }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export const PAINTING_BLEND_MODES: readonly string[] = BLEND_MODES;
-/** 照表搬 texel 的几种取样（warp 的 filter；词和算式都是画画内核的 warpByTable）：最近邻、双线性、双三次、预滤波 B 样条。 */
-export const PAINTING_WARP_FILTERS = ["nearest", "linear", "bicubic", "spline"] as const satisfies readonly WarpFilter[];
-const isWarpFilter = (v: unknown): v is WarpFilter => (PAINTING_WARP_FILTERS as readonly unknown[]).includes(v);
+/** 搬 texel 的几种取样（warp 的 filter；词和算式都是画画的 warpByRegions）：最近邻、双线性、双三次、预滤波 B 样条。 */
+export const PAINTING_WARP_FILTERS = REGION_WARP_FILTERS;
+/** 搬 texel 时一个区怎么办（warp 的 buffers.kind 里的数）：不动、清空、整格平移、仿射。 */
+export const PAINTING_WARP_KIND = REGION_WARP_KIND;
+/** warp 的 to、readable 里的一个矩形。 */
+export type PaintingRegionRect = RegionRect;
+const isWarpFilter = (v: unknown): v is RegionWarpFilter => (PAINTING_WARP_FILTERS as readonly unknown[]).includes(v);
 const SAYS_WARP_FILTER = `painting: warp.filter is one of ${PAINTING_WARP_FILTERS.join(", ")}`;
 /** 一个图层为什么不能向下合并（mergeDownRefusal；规矩是画画的，这里只换成三维的词）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
  *  belowClipped = 下面那个开着剪贴蒙版、这个没开；blank = 这个图层是空白的。 */
@@ -198,6 +201,8 @@ export interface PaintingOpts {
   readonly wroteWith: string;
   /** 编、解时的警告往哪说。不许吞。 */
   readonly warn: (msg: string) => void;
+  /** 往诊断日志（黑匣子）记一句，不打扰人：一次改法交来的数很大时叫。 */
+  readonly note?: (msg: string) => void;
   /** 画画内核的显卡接口（第一次要用时才叫）。没给、交回 null = 落不了层、交不出合成好的图。 */
   readonly graphics?: () => PaintingGraphics | null;
 }
@@ -214,7 +219,12 @@ type Dict = { readonly [k: string]: unknown };
 const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array.isArray(v);
 /** 改里面时并行递进来的大块的数（文件头）。 */
 type Buffers = { readonly [name: string]: Numbers };
-type BufferKind = Int32ArrayConstructor | Float32ArrayConstructor | Float64ArrayConstructor;
+/** buffers 里许有的名字，各是哪一种：一张图（每格一个数，不带坐标），或者每个区一行。没有第三种：一个 texel 一行的表不收（文件头）。加一个名字先在这里登记。 */
+export const PAINTING_BUFFERS = Object.freeze({ to: "map", readable: "map", kind: "row per region", read: "row per region", by: "row per region" } as const);
+const WARP_BUFFERS = { to: Int32Array, kind: Uint8Array, read: Int32Array, by: Float64Array, readable: Int32Array } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]: BufferKind };
+/** 一次改法交来的数超过这么多字节 = 记一句。 */
+const NOTE_BUFFERS_OVER = 1 << 20;
+type BufferKind = Float64ArrayConstructor | Float32ArrayConstructor | Int32ArrayConstructor | Uint8ArrayConstructor;
 /** buffers 里恰好是 kinds 点名的这几个名字、各是点名的那一种类型化数组；多了、少了、种类不对 = 抛。 */
 function buffersOf<T extends { readonly [name: string]: BufferKind }>(what: string, buffers: Buffers, kinds: T): { readonly [K in keyof T]: InstanceType<T[K]> } {
   const says = () => `painting: ${what} takes buffers { ${Object.keys(kinds).map((k) => `${k}: ${kinds[k].name}`).join(", ")} }`;
@@ -635,7 +645,7 @@ export class Painting implements WorkpieceBlob {
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly changed: boolean } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
     if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
-    if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
+    if (edit.op === "warp") { this._warp(pass, edit, read, buffers); return null; }
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
     if (edit.op === "land_pseudo_layer") { this._landPseudoLayer(pass, edit); return null; }
@@ -833,98 +843,40 @@ export class Painting implements WorkpieceBlob {
     return { changed };
   }
 
-  /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
-  private _warp(pass: WritePass, e: Dict, buffers: Buffers): void {
-    const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height, N = W * H;
-    if (Object.keys(e).some((key) => key !== "op" && key !== "filter")) throw new Error("painting: warp is { op, filter } with buffers { dst, src, ofRow, clear, ofTexel }");
-    const filter = e.filter;
-    if (!isWarpFilter(filter)) throw new Error(SAYS_WARP_FILTER);
-    const { dst, src, ofRow, clear, ofTexel } = buffersOf("warp", buffers, { dst: Int32Array, src: Float64Array, ofRow: Int32Array, clear: Int32Array, ofTexel: Int32Array });
-    if (dst.length & 1 || clear.length & 1) throw new Error("painting: warp's dst and clear are two whole numbers (x, y) per texel");
-    const moved = dst.length >> 1, cleared = clear.length >> 1, rows = moved + cleared;
-    if (src.length !== dst.length) throw new Error("painting: warp's src is two finite numbers per row of dst");
-    if (ofRow.length !== moved) throw new Error("painting: warp's ofRow is one region per row of dst");
-    if (ofTexel.length !== (moved ? N : 0)) throw new Error(`painting: warp's ofTexel is one region per texel of the canvas (${W} x ${H}), and empty when dst is empty`);
-    if (rows === 0) return;
-    // 交给内核的那一份表（一维序号只在这里）：搬的行在前，清的行在后（源坐标 NaN、区号 −1）。范围的检查折在这一个循环里；这时还没开令牌，抛了 = 一个字节都没写。
-    const D = new Int32Array(rows), S = new Float64Array(2 * rows), R = new Int32Array(rows);
-    let x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for (let i = 0; i < rows; i++) {
-      const from = i < moved ? dst : clear, j = i < moved ? i : i - moved, x = from[2 * j], y = from[2 * j + 1];
-      if (x < 0 || y < 0 || x >= W || y >= H) throw new Error(`painting: warp row ${i}: texel (${x}, ${y}) is outside the canvas (${W} x ${H})`);
-      D[i] = y * W + x;
-      if (i < moved) {
-        const sx = src[2 * i], sy = src[2 * i + 1];
-        if (sx - sx !== 0 || sy - sy !== 0) throw new Error(`painting: warp row ${i}: the source (${sx}, ${sy}) is not two finite numbers`);
-        S[2 * i] = sx; S[2 * i + 1] = sy; R[i] = ofRow[i];
-      } else { S[2 * i] = NaN; S[2 * i + 1] = NaN; R[i] = -1; }
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    }
-    this.write(pass, "warp", () => warpByTable(k, { dst: D, src: S, ...(moved ? { regions: { ofTexel, ofRow: R } } : {}) }, filter));   // ofTexel 原样递：内核只在这一次调用里读它
-    const rect: PaintingRect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
-    this._redraw(rect);
+  /** 照区号图搬 texel（文件头的 warp）：这里只查 JSON 的样子，区号图、行、图层的号由画画的 warpByRegions 查。样子不对 = 抛，一个字节都没写。 */
+  private _warp(pass: WritePass, e: Dict, read: readonly WorkpieceBlob[], buffers: Buffers): void {
+    if (Object.keys(e).some((key) => !["op", "filter", "to", "readable", "from"].includes(key))) throw new Error("painting: warp is { op, filter, to, readable, from? }");
+    if (!isWarpFilter(e.filter)) throw new Error(SAYS_WARP_FILTER);
+    const filter = e.filter, b = buffersOf("warp", buffers, WARP_BUFFERS);
+    const rectsIn = (name: "to" | "readable"): readonly RegionRect[] => {
+      const rects = e[name];
+      if (!Array.isArray(rects) || !rects.every((r) => isDict(r) && Object.keys(r).length === 6 && ["x", "y", "w", "h", "offset", "stride"].every((k) => typeof r[k] === "number"))) throw new Error(`painting: warp.${name} is a list of { x, y, w, h, offset, stride }`);
+      return rects as unknown as readonly RegionRect[];
+    };
+    const to = { ids: b.to, rects: rectsIn("to") }, readable = { ids: b.readable, rects: rectsIn("readable") };
+    const source = "from" in e ? this._warpSource(e.from, read) : undefined;
+    // 图只数矩形指着的那几截：原样递来的大图没有另开内存
+    const { width, height } = this.size()!, bytes = [...to.rects, ...readable.rects].reduce((sum, r) => sum + 4 * r.w * r.h, 0) + b.kind.byteLength + b.read.byteLength + b.by.byteLength;
+    if (bytes > NOTE_BUFFERS_OVER) this._opts.note?.(`warp ${(bytes / NOTE_BUFFERS_OVER).toFixed(1)} MB, ${b.kind.length} regions, canvas ${width} x ${height}`);
+    const { rect } = this._ask(pass, "warp", false, (root) => warpByRegions(root, { to, rows: { kind: b.kind, read: b.read, by: b.by }, filter, readable, ...(source ? { source } : {}) }));
+    if (source?.layers.some((l) => "create" in l)) this._picDirty = "all";
+    else if (rect) this._redraw(rect);
   }
-
-  /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */
-  private _warpFrom(pass: WritePass, e: Dict, read: readonly WorkpieceBlob[], buffers: Buffers): void {
-    const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height;
-    if (Object.keys(e).some((key) => !["op", "filter", "from"].includes(key))) throw new Error("painting: warp from another painting is { op, filter, from } with buffers { dst, src }");
-    const { filter, from } = e;
-    if (!isWarpFilter(filter)) throw new Error(SAYS_WARP_FILTER);
-    const { dst, src } = buffersOf("warp from another painting", buffers, { dst: Int32Array, src: Float64Array });
-    if (dst.length & 1) throw new Error("painting: warp's dst is two whole numbers (x, y) per texel");
-    if (src.length !== dst.length) throw new Error("painting: warp's src is two finite numbers per row of dst");
-    const moved = dst.length >> 1, D = new Int32Array(moved);   // 交给内核的一维序号只在这里
-    let x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for (let i = 0; i < moved; i++) {
-      const x = dst[2 * i], y = dst[2 * i + 1], sx = src[2 * i], sy = src[2 * i + 1];
-      if (x < 0 || y < 0 || x >= W || y >= H) throw new Error(`painting: warp row ${i}: texel (${x}, ${y}) is outside the canvas (${W} x ${H})`);
-      if (sx - sx !== 0 || sy - sy !== 0) throw new Error(`painting: warp row ${i}: the source (${sx}, ${sy}) is not two finite numbers`);
-      D[i] = y * W + x;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    }
+  /** warp 的 from：源那一份画的装配根，和图层的配对表。只在这一次调用里用，不留着。 */
+  private _warpSource(from: unknown, read: readonly WorkpieceBlob[]): { readonly root: WeebPaintBackend; readonly layers: readonly RegionWarpLayer[] } {
     if (!isDict(from) || Object.keys(from).some((key) => key !== "read" && key !== "layers") || typeof from.read !== "number" || !Number.isInteger(from.read) || !Array.isArray(from.layers)) throw new Error("painting: warp.from is { read, layers }");
     const other = from.read >= 0 && from.read < read.length ? read[from.read] : undefined;
     if (!(other instanceof Painting)) throw new Error(`painting: warp.from.read ${from.read} is not a painting handed in with this edit`);
     if (other === this) throw new Error("painting: warp.from.read is this painting");
     if (other._state !== "unfolded") throw new Error(`painting: the painting to read from is ${other._state}`);
-    if (other._kernel!.tokenOpen) throw new Error("painting: the painting to read from is being written");
-    const sourceLeaves = new Set(other.layers()!.map((l) => l.id)), ownLeaves = new Set(this.layers()!.map((l) => l.id)), taken = new Set<number>();
-    type Row = { readonly from: number; readonly to: number | null; readonly fresh: { readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clip: boolean; readonly lock: boolean } | null };
-    const rows: Row[] = [];
-    for (const row of from.layers as readonly unknown[]) {
-      if (!isDict(row) || Object.keys(row).some((key) => key !== "from" && key !== "to" && key !== "new") || ("to" in row) === ("new" in row)) throw new Error("painting: a row of warp.from.layers is { from, to } or { from, new }");
-      if (typeof row.from !== "number" || !sourceLeaves.has(row.from)) throw new Error(`painting: warp.from.layers: ${String(row.from)} is not a layer of the painting to read from`);
-      if ("to" in row) {
-        if (typeof row.to !== "number" || !ownLeaves.has(row.to)) throw new Error(`painting: warp.from.layers: ${String(row.to)} is not a layer of this painting`);
-        if (taken.has(row.to)) throw new Error(`painting: warp.from.layers: layer ${row.to} of this painting is listed twice`);
-        taken.add(row.to); rows.push({ from: row.from, to: row.to, fresh: null });
-      } else {
-        const n = row.new;
-        if (!isDict(n) || Object.keys(n).some((key) => !["name", "mode", "opacity", "visible", "clipping_mask", "lock_alpha"].includes(key)) || [n.clipping_mask, n.lock_alpha].some((x) => x !== undefined && typeof x !== "boolean") || typeof n.name !== "string" || typeof n.mode !== "string" || typeof n.opacity !== "number" || !(n.opacity >= 0 && n.opacity <= 1) || typeof n.visible !== "boolean") throw new Error("painting: warp.from.layers: new is { name, mode, opacity (0 to 1), visible, clipping_mask?, lock_alpha? }");
-        rows.push({ from: row.from, to: null, fresh: { name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clip: n.clipping_mask === true, lock: n.lock_alpha === true } });
-      }
-    }
-    if (moved === 0 || rows.length === 0) return;
-    if (new Set(D).size !== moved) throw new Error("painting: warp's dst lists a texel twice");
-    const tree = k.layerTree!, active = v.activeId;
-    this.write(pass, "warp", () => {
-      const pairs: { from: number; to: number }[] = [];
-      for (const row of rows) {
-        if (row.to !== null) { pairs.push({ from: row.from, to: row.to }); continue; }
-        const leaf = tree.addLayerTop(row.fresh!.name);
-        if (!leaf) throw new Error("painting: this painting cannot hold another layer");
-        if (row.fresh!.mode !== leaf.mode) tree.setLayerProp(leaf.id, "mode", row.fresh!.mode);
-        if (row.fresh!.opacity !== leaf.opacity) tree.setLayerProp(leaf.id, "opacity", row.fresh!.opacity);
-        if (row.fresh!.visible !== leaf.visible) tree.setLayerProp(leaf.id, "visible", row.fresh!.visible);
-        if (row.fresh!.clip !== leaf.clippingMask) tree.setLayerProp(leaf.id, "clippingMask", row.fresh!.clip);
-        if (row.fresh!.lock !== leaf.lockAlpha) tree.setLayerProp(leaf.id, "lockAlpha", row.fresh!.lock);
-        pairs.push({ from: row.from, to: leaf.id });
-      }
-      if (active !== null && tree.view().activeId !== active) tree.setActive(active);   // 新建图层会把「现在的那个图层」换成新的那一层：换回去（笔照旧画在原来那一层）
-      warpByTable(k, { dst: D, src }, filter, { painting: other._kernel!, layers: pairs });   // src 原样递：内核只在这一次调用里读它
+    const layers = (from.layers as readonly unknown[]).map((row): RegionWarpLayer => {
+      if (!isDict(row) || typeof row.from !== "number" || Object.keys(row).some((key) => key !== "from" && key !== "to" && key !== "new") || ("to" in row) === ("new" in row)) throw new Error("painting: a row of warp.from.layers is { from, to } or { from, new }");
+      if ("to" in row) { if (typeof row.to !== "number") throw new Error("painting: warp.from.layers: to is a layer id"); return { from: row.from, to: row.to }; }
+      const n = row.new;
+      if (!isDict(n) || Object.keys(n).some((key) => !["name", "mode", "opacity", "visible", "clipping_mask", "lock_alpha"].includes(key)) || [n.clipping_mask, n.lock_alpha].some((x) => x !== undefined && typeof x !== "boolean") || typeof n.name !== "string" || typeof n.mode !== "string" || typeof n.opacity !== "number" || !(n.opacity >= 0 && n.opacity <= 1) || typeof n.visible !== "boolean") throw new Error("painting: warp.from.layers: new is { name, mode, opacity (0 to 1), visible, clipping_mask?, lock_alpha? }");
+      return { from: row.from, create: { name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clippingMask: n.clipping_mask === true, lockAlpha: n.lock_alpha === true } };
     });
-    this._picDirty = rows.some((r) => r.to === null) ? "all" : this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }) : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    return { root: other._root!, layers };
   }
 
   /** 画布换大小（左上角不动）：叫装配根的裁剪。 */

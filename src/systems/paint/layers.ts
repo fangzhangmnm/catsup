@@ -13,7 +13,7 @@
 // 第 88 刀（2026-12-17，Claude Opus 5.5）加的：paint.duplicate_layer、paint.clear_layer、paint.merge_layer_down、paint.merge_all_to_new_layer，paint.set_layer 多可以省的 mode；
 //   给用户态灰掉用的读法 paintLayerState。能不能合是画画的规矩，经画的底座问，这里不另写。
 // 第 90 刀（2026-12-17，Claude Opus 5.5）加的：paint.set_layer 多可以省的 clipping_mask（剪贴蒙版）、lock_alpha（锁定不透明度）。
-//   锁只管往图层上画的（paint.stroke、paint.fill）；搬 texel、改分辨率、清空、合并不看锁、不看眼睛（对整张画做的几何搬运，定义在画画内核的 warp-by-table.ts）。
+//   锁只管往图层上画的（paint.stroke、paint.fill）；搬 texel、改分辨率、清空、合并不看锁、不看眼睛（对整张画做的几何搬运，定义在画画内核的 warp-by-regions.ts）。
 // 还不露：图层组（内核有；带着组的画照原样合成、原样存）。
 //
 // 背景（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：一张画 = 一个不是像素的背景（一个颜色、一个眼睛）+ 图层；背景住画里（画画内核，进文件、进撤销）。

@@ -73,6 +73,7 @@ import "./paint-rework-5-tile-compaction.test.ts";   // 绘制返工工单第 5 
 import "./paint-rework-15-ahead.test.ts";   // 绘制返工工单第 15 刀：进绘制模式先替第一笔备好，什么时候说
 import "./tool-leaves-open-guard.test.ts";   // 守卫：交「后面还有」的工具必须写收尾的口（绘制返工工单第 3 刀）
 import "./painting-token-guard.test.ts";   // 守卫：画的底座里画画的写令牌不留着、撤销的账不另记（绘制返工工单第 8 刀）
+import "./painting-buffers-guard.test.ts";   // 往画上交的 buffers 只有图和每个区一行，没有一个 texel 一行的表；一个还是两个矩形（绘制返工工单第 16 刀，2026-12-17）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
 import "./freeform-delete-more.test.ts";   // 删除剩下的：只删不清、删松散的、并到没给的点上、有限溶解、溶解退化的（2026-11-28 Fable，上岸表第 14 件剩下的）

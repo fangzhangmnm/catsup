@@ -17,7 +17,7 @@ import { APIRegistry, defineCommand, type ApiCommandMap, type ApiModule, type Ca
 import { version } from "../src/backward-compatibility/index.ts";
 import { pairLayers, readyPaintImage } from "../src/systems/paint/index.ts";
 import { imagesOn, remapBefore, remapShiftsOf, remapTexels } from "../src/systems/paint/remap.ts";
-import { Painting } from "../src/paint-blob/painting.ts";
+import { PAINTING_WARP_KIND, Painting } from "../src/paint-blob/painting.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
@@ -207,9 +207,10 @@ describe("绘制工单第 28 刀：document.asset.edit_blob 的 read", () => {
   it("read 里的东西不在、没有内容、就是被改的那一样、写了两遍 = 拒；画的包装：不是画、图层 id 不对 = 拒；拒了文档不变", async () => {
     const s = await scene([{ name: "A" }], [{ name: "B" }]);
     const T0 = J(layersOf(s.d, TARGET)), tid = painting(s.d, TARGET).layers()![0].id, sid = painting(s.d, SOURCE).layers()![0].id;
-    // 大块的数走 buffers（绘制工单第 82 刀）：目的 texel (x, y) 两个一行、源坐标两个一行，类型化数组
-    const edit = (layers: unknown, read = 0) => ({ op: "warp", filter: "nearest", from: { read, layers } }) as never;
-    const table = () => ({ dst: new Int32Array([0, 0]), src: new Float64Array([0.5, 0.5]) });
+    // 大块的数走 buffers（绘制工单第 82 刀）；(0, 0) 那一格是 0 号区，原样抄（绘制返工工单第 16 刀：目的的区号图加每个区一行）
+    const rect = { x: 0, y: 0, w: 1, h: 1, offset: 0, stride: 1 };
+    const edit = (layers: unknown, read = 0, more: object = {}) => ({ op: "warp", filter: "nearest", to: [rect], readable: [], from: { read, layers }, ...more }) as never;
+    const table = () => ({ to: new Int32Array([0]), kind: new Uint8Array([PAINTING_WARP_KIND.shift]), read: new Int32Array([-1]), by: new Float64Array(6), readable: new Int32Array(0) });
     const refused = (what: string, args: { asset: Guid; edit: never; read?: Guid[]; buffers?: unknown }): void => {
       let threw = false;
       try { run(s, { name: "document.asset.edit_blob", args: { buffers: table(), ...args } as never }); } catch { threw = true; }
@@ -226,13 +227,15 @@ describe("绘制工单第 28 刀：document.asset.edit_blob 的 read", () => {
     refused("源的图层 id 不对", { asset: TARGET, edit: edit([{ from: 999, to: tid }]), read: [SOURCE] });
     refused("目的的图层 id 不对", { asset: TARGET, edit: edit([{ from: sid, to: 999 }]), read: [SOURCE] });
     refused("一个目的图层配了两次", { asset: TARGET, edit: edit([{ from: sid, to: tid }, { from: sid, to: tid }]), read: [SOURCE] });
-    // buffers 的样子不对（绘制工单第 82 刀）：普通的数的清单、种类不对、少一个名字、多一个名字、长度对不上、texel 在画布外面
-    refused("buffers 里是普通的数的清单", { asset: TARGET, edit: edit(good), read: [SOURCE], buffers: { dst: [0, 0], src: [0.5, 0.5] } });
-    refused("dst 的种类不对", { asset: TARGET, edit: edit(good), read: [SOURCE], buffers: { dst: new Float64Array([0, 0]), src: new Float64Array([0.5, 0.5]) } });
-    refused("少了 src", { asset: TARGET, edit: edit(good), read: [SOURCE], buffers: { dst: new Int32Array([0, 0]) } });
-    refused("多了一个名字", { asset: TARGET, edit: edit(good), read: [SOURCE], buffers: { ...table(), extra: new Uint8Array(1) } });
-    refused("src 的长度对不上", { asset: TARGET, edit: edit(good), read: [SOURCE], buffers: { dst: new Int32Array([0, 0]), src: new Float64Array([0.5]) } });
-    refused("texel 在画布外面", { asset: TARGET, edit: edit(good), read: [SOURCE], buffers: { dst: new Int32Array([-1, 0]), src: new Float64Array([0.5, 0.5]) } });
+    // buffers 的样子不对：普通的数的清单、种类不对、少一个名字、多一个名字（一个 texel 一行的表收不进来）、长度对不上、矩形伸出画布、区号没有这一行
+    const bad = (what: string, over: object, more: object = {}): void => { refused(what, { asset: TARGET, edit: edit(good, 0, more), read: [SOURCE], buffers: { ...table(), ...over } }); };
+    bad("buffers 里是普通的数的清单", { by: [0, 0, 0, 0, 0, 0] });
+    bad("to 的种类不对", { to: new Float64Array([0]) });
+    bad("少了 by", { by: undefined });
+    bad("多了一个名字：一个 texel 一行的表", { dst: new Int32Array([0, 0]) });
+    bad("by 的长度对不上", { by: new Float64Array(2) });
+    bad("矩形伸出画布", {}, { to: [{ ...rect, x: 100000 }] });
+    bad("区号没有这一行", { to: new Int32Array([1]) });
     refused("不要 buffers 的改法给了 buffers", { asset: TARGET, edit: { op: "layer_set", layer: tid, name: "x" } as never, buffers: { extra: new Uint8Array(1) } });
     // 对的：一格搬过来
     run(s, { name: "document.asset.edit_blob", args: { asset: TARGET, edit: edit(good), read: [SOURCE], buffers: table() } });

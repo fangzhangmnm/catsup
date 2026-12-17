@@ -227,7 +227,7 @@ function documentOptions(): DocumentOptions {
 /** 包里格式是 ora 的内容 = 一张画（画的包装）；别的格式照旧是一段字节（绘制工单第 4 刀）。编、解时的警告进控制台。 */
 /** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口整页一份、第一次要用才建（src/paint-blob/painting-graphics.ts）；总接线只递渲染引擎交的显卡画面。
  *  第 14 刀：建在渲染引擎交出来的那块显卡画面上——画一笔时渲染引擎不上传贴图，显存里一张图只有内核合成的那一份。 */
-const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics(), (msg) => console.warn(msg)) });
+const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), note: (msg: string) => note("paint", msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics(), (msg) => console.warn(msg)) });
 /** 圆笔的笔迹缓冲在显卡上的那一份（绘制返工工单第 4 刀）：同一块画面，整页一份，每份文档建好就递。 */
 const STROKE_COVERAGE = strokeCoverageGraphics(() => renderer.sharedGraphics(), (msg) => console.warn(msg));
 /** 画的旧图块的压缩（绘制返工工单第 5 刀）：整页一份，在第一张画之前装好。手停着 = 每帧画之前问一次（draw）；到后台 = 一段一段压完。 */

@@ -1,6 +1,6 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type CommandContext } from "../api/registry.ts";
-import { PAINTING_WARP_FILTERS } from "../../paint-blob/painting.ts";
+import { PAINTING_WARP_FILTERS, type PaintingRegionRect } from "../../paint-blob/painting.ts";
 import { type Dict } from "./reads.ts";
 import { type LayerPairingHow } from "./layer-pairing.ts";
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
@@ -11,27 +11,26 @@ export interface RemapShifts {
 }
 /** auto_uv.pack、auto_uv.receive 交回的 moved、shifts → 搬 texel 用的样子。 */
 export declare function remapShiftsOf(out: Dict): RemapShifts;
-/** 一条命令开头记下的 before：点了名的面在最后那一份上的这一列，和它们的「每一格归谁」。只拷这几张面的（绘制返工工单第 12 刀，2026-12-16）。 */
+/** 一张区号图：几个矩形，各指着 ids 里的一截（样子 = 画的底座的 warp 的 to、readable）。 */
+interface Regions {
+    readonly ids: Int32Array;
+    readonly rects: readonly PaintingRegionRect[];
+}
+/** 一条命令开头记下的 before：点了名的面在最后那一份上的这一列；要重采样的再加它们的 texel 归谁。只拷这几张面的（绘制返工工单第 12 刀，2026-12-16）。 */
 export interface RemapBefore {
     readonly faceRows: number;
-    /** 点了名的、有位置的小面（最后那一份的行号）→ 它在哪一块、它那一圈角的值（照圈的先后，u、v 两个一组）。不在里面 = before 里没有位置，或者没有点名。 */
+    /** 点了名的、有位置的小面（最后那一份的行号）→ 它在哪一块（how 是 "whole_texels" = 没问，都是 0）、它那一圈角的值（照圈的先后，u、v 两个一组）。不在里面 = before 里没有位置，或者没有点名。 */
     readonly faces: ReadonlyMap<number, {
         readonly block: number;
         readonly uv: Float64Array;
     }>;
     /** 每张小面在 before 里有没有位置（1 = 有），不管点没点名：搬的时候碰到有位置、却没有点名的 = 抛，不当成没画过的去清。 */
     readonly placed: Uint8Array;
-    /** 这几块各自的外框里，before 的每一格归哪一块（−1 = 没人）。 */
-    readonly windows: ReadonlyMap<number, OwnerWindow>;
+    /** 源的区号图：盖住这几块的矩形里，before 的每一格归哪一块（−1 = 没人）。how 是 "whole_texels" = null。 */
+    readonly regions: Regions | null;
 }
-/** 一块外框里的归属：[x, x + w) × [y, y + h)，照行排。 */
-interface OwnerWindow {
-    readonly x: number;
-    readonly y: number;
-    readonly w: number;
-    readonly h: number;
-    readonly owner: Int32Array;
-}
+/** 之后这几张面会怎么变："whole_texels" = 只会平移整数格、或者本来没有位置（不用抄 before 的归属）；"any" = 说不准，可能要重采样。 */
+export type RemapHow = "whole_texels" | "any";
 /** 搬了几张存着的面：原样拷贝、重采样、清成空白。 */
 export interface RemapCounts {
     readonly copied: number;
@@ -39,8 +38,9 @@ export interface RemapCounts {
     readonly cleared: number;
 }
 /** 这个定义的这一列现在的样子，拷下 faces（存着的面；null = 全部）的那几块：之后 remapTexels 点名的面、在这里有位置的，都要在 faces 里。
+ *  how = 之后这几张面会怎么变；说 "whole_texels" 而碰到要重采样的 = remapTexels 抛。
  *  这几张面现在都没有位置 = 没有要拷的，也不去问「每一格归谁」。这一列不在、读不出 = null（这时每张面都算 before 里没有 uv）。 */
-export declare function remapBefore(ctx: CommandContext, guid: Guid, column: string, faces?: ReadonlySet<number> | null): RemapBefore | null;
+export declare function remapBefore(ctx: CommandContext, guid: Guid, column: string, faces?: ReadonlySet<number> | null, how?: RemapHow): RemapBefore | null;
 /** image_mapping 里照这一列画的每一张 image（去重，照行的先后）。 */
 export declare function imagesOn(r: AssetReader, guid: Guid, column: string): Guid[];
 /** 有几张面的 texel 在搬之前住在另一张 image 里（绘制工单第 28 刀）：这些面是从别的定义搬进这个定义的，uv 的数照抄过来、还没有 texel 跟着。
@@ -68,7 +68,7 @@ export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid
 /** 一张面都不点。 */
 export declare const NO_FACES: ReadonlySet<number>;
 /** 改分辨率、改密度倍数之后画布超过这么多 texel（4096 × 4096）= 先不做、说 canvasTooBig，叫的人问过人再带着 allow_large_canvas 叫一次（user 2026-12-17：「需要和其他的护栏对齐，其他的都是yes no的」）。
- *  数是【AI 定的】：搬 texel 的表照格子数占内存，再大 iPad 上可能被系统关掉。一边超过 PAINTING_MAX_SIDE = 存不了，问也没用，说 canvasCannotHold。 */
+ *  数是【AI 定的】：重采样另拼的区号图、新的图块照格子数占内存，再大 iPad 上可能被系统关掉。一边超过 PAINTING_MAX_SIDE = 存不了，问也没用，说 canvasCannotHold。 */
 export declare const RESAMPLE_MOST_TEXELS: number;
 /** 改分辨率的几种取样，照画画软件「画布重采样」的先后，第一个 = 默认。 */
 export declare const RESAMPLE_FILTERS: readonly ["bicubic", "area", "linear", "spline", "nearest"];
