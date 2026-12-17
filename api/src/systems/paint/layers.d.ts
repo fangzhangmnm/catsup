@@ -1,5 +1,5 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { Painting, type MergeDownRefusal, type MergeVisibleRefusal, type PaintingBackgroundView, type PaintingLayer, type PaintingUnreadableNode } from "../../paint-blob/painting.ts";
+import { Painting, type MergeDownRefusal, type PaintingBackgroundView, type PaintingLayer, type PaintingUnreadableNode } from "../../paint-blob/painting.ts";
 /** 一个图层给外面看的几样（= 画的包装 Painting.layers() 的一行）。 */
 export type PaintLayer = PaintingLayer;
 /** 一个定义的一个语义的 image 现在有哪几个图层，从最底下到最上面。这个语义没有 image、image 的内容不是一张画、画还收着 = null。只读。 */
@@ -11,8 +11,6 @@ export declare function paintLayerState(reader: AssetReader, asset: Guid, semant
     readonly blank: boolean;
     readonly mergeDown: MergeDownRefusal | null;
 } | null;
-/** 看得见的图层为什么不能并成一个（能 = null；没有能读的画 = oneVisible）。只读。 */
-export declare const paintMergeVisibleRefusal: (reader: AssetReader, asset: Guid, semantic: string) => MergeVisibleRefusal | null;
 /** 图层栈里这一版的画画内核读不了的一个节点（= 画的包装 Painting.unreadableNodes() 的一行）：不是图层，命令不认它；above = 排在它下面的图层有几个。 */
 export type PaintUnreadableNode = PaintingUnreadableNode;
 /** 一个定义的一个语义的 image 的图层栈里读不了的节点（没有 = 空；绘制工单第 58 刀）。和 paintLayers 同样的时候交 null。只读。 */
@@ -221,7 +219,7 @@ export declare const LAYER_COMMANDS: readonly [import("../api/registry.ts").ApiC
         };
         readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
     };
-}>, import("../api/registry.ts").ApiCommandSpec<"paint.merge_visible_layers", {
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.merge_all_to_new_layer", {
     readonly asset: {
         readonly schema: {
             readonly kind: "guid";
@@ -234,6 +232,12 @@ export declare const LAYER_COMMANDS: readonly [import("../api/registry.ts").ApiC
         };
         readonly optional: true;
         readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly name: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The name of the new layer (not empty; names need not be unique).";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.set_background", {
     readonly asset: {

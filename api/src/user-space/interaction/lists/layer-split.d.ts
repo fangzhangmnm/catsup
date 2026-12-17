@@ -19,7 +19,7 @@ export interface SplitChoices {
     count: number;
     set: string | null;
 }
-/** 对着一个图层的「按颜色拆开」要开的弹窗。colorsOf(几种) = 这个图层拆之前的代表色；room = 这张画还放得下拆成几个。拆不了 = 交回一句为什么。 */
+/** 对着一个图层的「按颜色拆分」要开的弹窗。colorsOf(几种) = 这个图层拆之前的代表色；room = 这张画还放得下拆成几个。拆不了 = 交回一句为什么。 */
 export declare function layerSplitEdit(d: {
     readonly asset: Guid;
     readonly semantic: string;

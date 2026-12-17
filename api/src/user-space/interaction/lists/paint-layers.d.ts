@@ -26,7 +26,7 @@ export interface PaintLayersDeps {
     runCreateCanvas(): void;
     /** 开一扇弹窗：先填参数，确定了才算一步。afterDone = 确定并且真的落定了一步之后叫一次。 */
     openDialog(edit: LastStepEdit, afterDone?: () => void): void;
-    /** 给颜色起名（按颜色拆开）；不给 = 名字写 #rrggbb。 */
+    /** 给颜色起名（按颜色拆分）；不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: ColorNaming;
     /** 这一页叫解开的一张画解开好了（或者解不开）：要重排。 */
     unfolded(): void;
@@ -36,4 +36,6 @@ export interface PaintLayersDeps {
     say(text: string): void;
     refuse(text: string): void;
 }
+/** 页头的「向下合并」；Ctrl+E 也走它（窗开没开都行）。 */
+export declare const PAINT_LAYERS_MERGE_DOWN = "paint_layers.merge_down";
 export declare function openPaintLayersList(d: PaintLayersDeps): InteractionList;
