@@ -7,12 +7,12 @@
 //
 // undo/redo 状态栏文案：经 o.statuses 由调用方传入（本门面不碰 i18n），落 step.hint
 // （非权威附注——文案丢了不影响状态正确性，符合 hint 三纪律）。
-// mergeDown 的合成字节在此烤（renderNodesToBytes 纯函数面）——v2 verb 收字节不碰 GL（T3a 定形）。
+// 合并的合成字节都在此烤（_bake：向下合并、组合成一层、合并全部为新层；2026-12-17 三维层次控件工单第 4 刀起面板和宿主都不自己合成）——v2 verb 收字节不碰 GL（T3a 定形）。
 
 import type { History } from "./workpiece/history.ts";
 import { isUnreadableNode, type ExplodePart, type LayerTree, type LayerPropKey } from "./workpiece/layer-tree.ts";
 import type { LayerTiles, Rect } from "./workpiece/layer-tiles.ts";
-import { isViewUnreadable, type PaintingView, type ViewLeaf, type ViewNode } from "./workpiece/painting-view.ts";
+import { flattenViewLeaves, isViewUnreadable, type PaintingView, type ViewLeaf, type ViewNode } from "./workpiece/painting-view.ts";
 import { renderNodesToBytes, type DocCompositorBytesFn } from "./doc-render.ts";
 import type { BackgroundComponent } from "./workpiece/background-component.ts";
 import { isBackgroundColor } from "../common/painting-background.ts";
@@ -143,35 +143,42 @@ export class LayersFace {
     return typeof got === "string" ? got : null;
   }
 
-  /** 向下合并：合成字节在此烤（renderNodesToBytes，与 display 同一套混合数学——v0.6.39 拍板），
+  /** 把几个节点合成成一块像素（背景不合进去），只留 leaves 里不是空白的那个范围；全是空白 = null，不用合成面；要合成而合成面不在 = "no-gl"。 */
+  private _bake(nodes: readonly unknown[], leaves: readonly ViewLeaf[]): { bytes: Uint8ClampedArray; rect: Rect } | null | "no-gl" {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const l of leaves) {
+      if (!(l.bboxW > 0 && l.bboxH > 0)) continue;
+      x0 = Math.min(x0, l.bboxX); y0 = Math.min(y0, l.bboxY);
+      x1 = Math.max(x1, l.bboxX + l.bboxW); y1 = Math.max(y1, l.bboxY + l.bboxH);
+    }
+    if (x1 <= x0) return null;
+    const docW = this._port.width, comp = this._compositor(nodes, docW, this._port.height);
+    if (!comp) return "no-gl";
+    const w = x1 - x0, h = y1 - y0, bytes = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const from = ((y0 + y) * docW + x0) * 4;
+      bytes.set(comp.data.subarray(from, from + w * 4), y * w * 4);
+    }
+    return { bytes, rect: { x: x0, y: y0, w, h } };
+  }
+
+  /** 向下合并：合成字节在此烤（_bake，与 display 同一套混合数学——v0.6.39 拍板），
    *  verb 只收字节。msg = MergeDownRefusal 的四种 | no-gl。 */
   mergeDown(id: number, o?: RunOpts): OpStatus {
-    const port = this._port;
     const got = this._mergeDownPair(id);
     if (typeof got === "string") return { ok: false, msg: got };
     const { top: L, under } = got;
-    const uHasPx = under.bboxW > 0 && under.bboxH > 0;
 
     // 剪裁语义沿 v258/doc.mergeDownLayer：active 剪裁+under 基底 → dst-in 裁进；链内合并保持剪裁。
     const clipActiveToUnder = L.clippingMask && !under.clippingMask;
     const resultClipping = L.clippingMask && under.clippingMask;
-    const x0 = uHasPx ? Math.min(under.bboxX, L.bboxX) : L.bboxX;
-    const y0 = uHasPx ? Math.min(under.bboxY, L.bboxY) : L.bboxY;
-    const x1 = uHasPx ? Math.max(under.bboxX + under.bboxW, L.bboxX + L.bboxW) : L.bboxX + L.bboxW;
-    const y1 = uHasPx ? Math.max(under.bboxY + under.bboxH, L.bboxY + L.bboxH) : L.bboxY + L.bboxH;
-    const newW = x1 - x0, newH = y1 - y0;
-    const comp = this._compositor([
+    const baked = this._bake([
       { isGroup: false, id: under.id, opacity: under.opacity, mode: "source-over", clippingMask: false, visible: true, pixels: under.pixels },
       { isGroup: false, id: L.id, opacity: L.opacity, mode: L.mode || "source-over", clippingMask: clipActiveToUnder, visible: true, pixels: L.pixels },
-    ], port.width, port.height) as { data: Uint8ClampedArray } | null;
-    if (!comp) return { ok: false, msg: "no-gl" };
-    const out = new Uint8ClampedArray(newW * newH * 4);
-    for (let y = 0; y < newH; y++) {
-      const srcOff = ((y0 + y) * port.width + x0) * 4;
-      out.set(comp.data.subarray(srcOff, srcOff + newW * 4), y * newW * 4);
-    }
+    ], [under, L]);
+    if (baked === "no-gl") return { ok: false, msg: "no-gl" };
     const r = this._point("mergeDown", o, () =>
-      this._tree.mergeDown(id, { bytes: out, rect: { x: x0, y: y0, w: newW, h: newH }, resultClipping }));
+      this._tree.mergeDown(id, { ...baked!, resultClipping }));
     if (!r.ok) return { ok: false, msg: r.msg };
     return r.value ? { ok: true } : { ok: false, msg: "bottom" };
   }
@@ -250,11 +257,16 @@ export class LayersFace {
     return r.value ? { ok: true } : { ok: false, msg: "not-group" };
   }
 
-  /** 组烤成单叶同位替换（#25 collapse）；merged=null = 空组 → 空叶。 */
-  collapseGroup(id: number, merged: { bytes: Uint8ClampedArray; rect: Rect } | null, statuses: TreeStatuses, o?: RunOpts): OpStatus {
+  /** 把组合成一层，放在组原来的位置，名字和设置照组的（看上去不变）；空的组 = 空的图层。msg="not-group" | "no-gl"。 */
+  collapseGroup(id: number, statuses?: TreeStatuses, o?: RunOpts): AddLayerResult {
+    const g = this._port.findLayer(id);
+    if (!g || !g.isGroup) return { ok: false, msg: "not-group" };
+    const merged = this._bake(g.children, flattenViewLeaves(g.children));
+    if (merged === "no-gl") return { ok: false, msg: "no-gl" };
     const r = this._point("collapseGroup", { ...o, statuses }, () => this._tree.collapseGroupToLeaf(id, merged));
     if (!r.ok) return { ok: false, msg: r.msg };
-    return r.value ? { ok: true } : { ok: false, msg: "not-group" };
+    if (!r.value) return { ok: false, msg: "not-group" };
+    return { ok: true, layer: this._port.findLayer(r.value.id) as ViewLeaf };
   }
 
   /** 移入组（保持相对上下：原在组下方→组内底、在组上方→组内顶；跨级按树路径判，见 LayerTree.moveIntoGroup）。 */
@@ -271,6 +283,14 @@ export class LayersFace {
     return r.value ? { ok: true } : { ok: false, msg: "cannot move" };
   }
 
+  /** 放到某一级的第几个（拖用）：parentId = 组的 id，null = 最外面一级；index = 放好之后在那一级里从下往上数第几个（连读不了的节点在内）。
+   *  规矩见 LayerTree.moveNodeTo。本来就在那里 = ok，不占撤销的步。msg="cannot move"。 */
+  moveNodeTo(id: number, parentId: number | null, index: number, statuses?: TreeStatuses, o?: RunOpts): OpStatus {
+    const r = this._point("moveNodeTo", { ...o, statuses }, () => this._tree.moveNodeTo(id, parentId, index));
+    if (!r.ok) return { ok: false, msg: r.msg };
+    return r.value ? { ok: true } : { ok: false, msg: "cannot move" };
+  }
+
   /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶。ids = 新叶的 id，照 parts 的先后（从下往上）。 */
   explodeLayer(id: number, parts: readonly ExplodePart[], rect: Rect, statuses: TreeStatuses, o?: RunOpts): { ok: true; ids: number[] } | { ok: false; msg?: string } {
     const r = this._point("explodeLayer", { ...o, statuses }, () => this._tree.explodeLeaf(id, parts, rect));
@@ -278,15 +298,15 @@ export class LayersFace {
     return r.value ? { ok: true, ids: r.value.map((l) => l.id) } : { ok: false, msg: "maxLayers" };
   }
 
-  /** 盖印全部可见层 → 新叶置顶 + 其余**根级节点**隐藏（组作为组藏，沿旧行为；一个整点）。
-   *  merged=null = 空合成 → 空叶。 */
-  stampAll(name: string, merged: { bytes: Uint8ClampedArray; rect: Rect } | null, statuses?: TreeStatuses, o?: RunOpts): AddLayerResult {
+  /** 盖印全部可见层 → 新叶置顶 + 其余**根级节点**隐藏（组作为组藏，沿旧行为；一个整点）。背景不合进去。
+   *  全是空白 = 空叶。msg="maxLayers" | "no-gl"。 */
+  stampAll(name: string, statuses?: TreeStatuses, o?: RunOpts): AddLayerResult {
+    const merged = this._bake(this._port.layers, flattenViewLeaves(this._port.layers));
+    if (merged === "no-gl") return { ok: false, msg: "no-gl" };
     const r = this._point("stampAll", { ...o, statuses }, () => {
       const leaf = this._tree.addLayerTop(name);
       if (!leaf) return null;
-      if (merged && merged.rect.w > 0 && merged.rect.h > 0) {
-        this._tiles.replaceLayer(leaf.id, merged.bytes, merged.rect);
-      }
+      if (merged) this._tiles.replaceLayer(leaf.id, merged.bytes, merged.rect);
       for (const n of this._port.layers) {
         if (n.id !== leaf.id && n.visible) this._tree.setLayerProp(n.id, "visible", false);
       }

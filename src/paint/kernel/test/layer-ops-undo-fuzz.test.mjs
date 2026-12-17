@@ -10,7 +10,7 @@
 //
 // 问题陈述：
 //   输入 = 固定种子生成的结构/像素操作序列（画一块 / 加层 / 加组 / 复制 / 删 / 上下移 / 向下合并 / 剪切开关 /
-//          清空 / 解组 / 组合并为图层 / 移入组 / 移出组 / 按颜色拆分 / 换活动层 / 两种混序聚合步）。
+//          清空 / 解组 / 组合并为图层 / 移入组 / 移出组 / 放到某一级的第几个 / 合并全部为新层 / 按颜色拆分 / 换活动层 / 两种混序聚合步）。
 //   输出 = 全撤到底 → 结构 + 每叶像素回到初态；全重做到底 → 与操作完的终态逐字节一致；来回两轮；全程零不可恢复。
 //   修前同一套 94/100 组失败，修后 0。
 import { describe, it, assert } from "./runner.mjs";
@@ -35,7 +35,7 @@ function trial(seed, nOps) {
   const wp2 = new PaintingWorkpiece({ undo: h.stack, tree: { width: W, height: H }, onTokenLeak: () => {} });
   const doc = new PaintingView(wp2);
   h.attach(wp2);
-  const lt = new LayersFace({ history: h, tree: wp2.layerTree, tiles: wp2.layerTiles, port: doc, status: () => {} });
+  const lt = new LayersFace({ history: h, tree: wp2.layerTree, tiles: wp2.layerTiles, port: doc, status: () => {}, compositorBytes: (_n, w, hh) => ({ data: solid(w, hh, [9, 9, 9, 255]), w, h: hh }) });
   const hash = (n) => { const d = n.pixels.getRegion(0, 0, W, H); let x = 0; for (let i = 0; i < d.length; i++) x = (x * 31 + d[i]) | 0; return x; };
   const sig = () => walk(doc.layers).map((n) => n.isGroup ? `g${n.id}[${n.children.length}]${n.clippingMask ? "c" : ""}` : `${n.id}${n.clippingMask ? "c" : ""}:${hash(n)}`).join(",");
   const leaves = () => walk(doc.layers).filter((n) => !n.isGroup);
@@ -51,8 +51,10 @@ function trial(seed, nOps) {
     clip() { const n = pick(walk(doc.layers)); if (n) lt.setLayerProp(n.id, "clippingMask", !n.clippingMask); return `clip ${n?.id}`; },
     clear() { const n = pick(leaves()); if (n) lt.clearLayer(n.id); return `clear ${n?.id}`; },
     ungroup() { const g = pick(groups()); if (g) lt.ungroup(g.id, ST); return `ungroup ${g?.id}`; },
-    collapse() { const g = pick(groups()); if (g) lt.collapseGroup(g.id, { bytes: solid(8, 8, [9, 9, 9, 255]), rect: { x: 2, y: 2, w: 8, h: 8 } }, ST); return `collapse ${g?.id}`; },
+    collapse() { const g = pick(groups()); if (g) lt.collapseGroup(g.id, ST); return `collapse ${g?.id}`; },
     into() { const g = pick(groups()); const n = pick(walk(doc.layers)); if (g && n && n.id !== g.id) lt.moveIntoGroup(n.id, g.id, ST); return `into ${n?.id}->${g?.id}`; },
+    to() { const all = walk(doc.layers), n = pick(all), g = rnd() < 0.3 ? null : pick(groups()); if (n) lt.moveNodeTo(n.id, g?.id ?? null, Math.floor(rnd() * 4), ST); return `to ${n?.id}->${g?.id}`; },
+    stamp() { lt.stampAll("s", ST); return "stamp"; },
     out() { const n = pick(walk(doc.layers)); if (n) lt.moveOutOfGroup(n.id, ST); return `out ${n?.id}`; },
     explode() { const n = pick(leaves()); if (n) lt.explodeLayer(n.id, [{ data: solid(8, 8, [255, 0, 0, 255]), name: "a" }, { data: solid(8, 8, [0, 0, 255, 255]), name: "b" }], { x: 4, y: 4, w: 8, h: 8 }, ST); return `explode ${n?.id}`; },
     active() { const n = pick(walk(doc.layers)); if (n) lt.setActive(n.id); return `active ${n?.id}`; },

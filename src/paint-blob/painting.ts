@@ -771,17 +771,6 @@ export class Painting implements WorkpieceBlob {
     if (this.layerIsBlank(id)) return;
     this._ask(pass, "layer_clear", true, (root) => root.layerClear(id));
   }
-  /** 看得见的图层合成一张（不带背景），切出图层不是空白的范围；都是空白 = 空的矩形。 */
-  private _flatten(): { readonly bytes: Uint8ClampedArray; readonly rect: PaintingRect } {
-    let rect: PaintingRect | null = null;
-    for (const { id } of this.layers()!) { const l = this._leaf(id) as unknown as MergeLeaf; if (l.bboxW > 0) { const b = { x: l.bboxX, y: l.bboxY, w: l.bboxW, h: l.bboxH }; rect = rect ? unionRect(rect, b) : b; } }
-    if (!rect) return { bytes: new Uint8ClampedArray(0), rect: { x: 0, y: 0, w: 0, h: 0 } };
-    const v = this._kernel!.layerTree!.view(), all = this._root!.compositeToBytes(this._viewNow().layers, v.width, v.height);
-    if (!all) throw new Error("painting: no graphics to merge layers with (the painting was made without one, or the graphics context is lost)");
-    const bytes = new Uint8ClampedArray(4 * rect.w * rect.h);
-    for (let y = 0; y < rect.h; y++) { const from = 4 * ((rect.y + y) * v.width + rect.x); bytes.set(all.data.subarray(from, from + 4 * rect.w), 4 * y * rect.w); }
-    return { bytes, rect };
-  }
   private _layerMergeDown(pass: WritePass, e: Dict): { readonly layer: number } {
     if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: layer_merge_down is { op, layer }");
     const id = this._layerIn("layer_merge_down", e), place = this._placeOf(id)!, under = place.siblings[place.index - 1];   // 留下的是正下方那个；合不了由装配根说
@@ -790,8 +779,8 @@ export class Painting implements WorkpieceBlob {
   }
   private _layerMergeAll(pass: WritePass, e: Dict): { readonly layer: number } {
     if (Object.keys(e).some((k) => k !== "op" && k !== "name") || typeof e.name !== "string" || e.name === "") throw new Error("painting: layer_merge_all is { op, name (not empty) }");
-    const name = e.name, merged = this._flatten();
-    return this._keepingActive(() => ({ layer: this._ask(pass, "layer_merge_all", true, (root) => root.layerStampAll(name, merged)).id }));
+    const name = e.name;
+    return this._keepingActive(() => ({ layer: this._ask(pass, "layer_merge_all", true, (root) => root.layerStampAll(name)).id }));
   }
   /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读图层里的：上面盖着的伪图层不算。
    *  颜色 = 内核的 k-means（从不是空白的 texel 里取样，同样的像素、同样的 count 每次一样）；texels 是照 layer_split 同一个分法把每个 texel 都数过的，没有 texel 归它的不交。 */

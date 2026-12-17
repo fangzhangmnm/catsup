@@ -242,7 +242,7 @@ export class LayerTree implements CollectorComponent {
     const loc = this._locate(next.nodes, id)!;
     const g = loc.parentArr[loc.index] as TreeGroup;
     const leaf: TreeLeaf = {
-      id: nid, guid: newGuid(), name: g.name, visible: g.visible, opacity: g.opacity, mode: g.mode,
+      id: nid, guid: newGuid(), name: g.name, visible: g.visible, opacity: g.opacity, mode: g.mode === "pass-through" ? "source-over" : g.mode,   // 穿透只有组有；图层上写着它，合成本来就当正常
       clippingMask: g.clippingMask, lockAlpha: false, pixelsRef: ref,
       ...(g.unknownCompositeOp !== undefined ? { unknownCompositeOp: g.unknownCompositeOp } : {}),   // mode 是继承的，不认识的原文跟着
     };
@@ -449,6 +449,27 @@ export class LayerTree implements CollectorComponent {
     const [n] = loc.parentArr.splice(loc.index, 1);
     const gloc = this._locate(next.nodes, loc.parentGroup.id)!;
     gloc.parentArr.splice(wasBottom ? gloc.index : gloc.index + 1, 0, n);
+    this._swapRoot(next);
+    return true;
+  }
+
+  /** 放到某一级的第几个：gid = 组的 id，null = 最外面一级；index = 放好之后在那一级里从下往上数第几个（连读不了的节点在内）。
+   *  本来就在那里 → true，什么都不写。不行（false）：节点或者组不在、读不了的节点自己不挪、组不能进自己或者自己的后代、index 出了范围。 */
+  moveNodeTo(id: number, gid: number | null, index: number): boolean {
+    const n0 = this.nodeById(id);
+    if (!n0 || isUnreadableNode(n0)) return false;
+    if (gid !== null) {
+      const g0 = this.nodeById(gid);
+      if (!g0 || !isGroupNode(g0) || this._contains([n0], gid)) return false;
+    }
+    const next = this._clone(this._json);
+    const loc = this._locate(next.nodes, id)!;
+    const [n] = loc.parentArr.splice(loc.index, 1);
+    let into = next.nodes;
+    if (gid !== null) { const g = this._locate(next.nodes, gid)!; into = (g.parentArr[g.index] as TreeGroup).children; }
+    if (!Number.isInteger(index) || index < 0 || index > into.length) return false;
+    if (into === loc.parentArr && index === loc.index) return true;
+    into.splice(index, 0, n);
     this._swapRoot(next);
     return true;
   }

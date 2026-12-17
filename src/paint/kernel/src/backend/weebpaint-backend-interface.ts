@@ -106,8 +106,19 @@ export interface WeebPaintBackendInterface {
   layerMove(id: number, delta: number): BackendOpResult;
   layerMergeDown(id: number): BackendOpResult;            // 需合成注入（GL/软合成）；缺席响亮失败
   layerMergeDownRefusal(id: number): BackendMergeDownRefusal | null;   // 只问不做：能向下合并 = null；不查合成面在不在
-  /** 合并全部为新层：新图层放在最上面，原来看得见的根级节点都藏起来；一步。合成由叫的人做好递进来（null = 合成出来是空的）。 */
-  layerStampAll(name: string, merged: BackendPixels | null): BackendAddResult;
+  /** 合并全部为新层：新图层放在最上面，原来看得见的根级节点都藏起来；一步。背景不合进去；全是空白 = 空的图层。
+   *  合成用注入的 compositorBytes；不在 = msg "no-gl"。图层满了 = msg "maxLayers"。 */
+  layerStampAll(name: string): BackendAddResult;
+  /** 一个节点（图层、组）放到某一级的第几个：parentId = 组的 id，null = 最外面一级；index = 放好之后从下往上数第几个（连读不了的节点在内）。
+   *  本来就在那里 = ok，不占步；组进自己的后代、读不了的节点、出了范围 = msg "cannot move"。 */
+  layerMoveTo(id: number, parentId: number | null, index: number): BackendOpResult;
+  // 图层组。改组的名字、眼睛、不透明度、混合模式、剪贴蒙版 = layerSetProp；复制、同级上下移 = layerDuplicate、layerMove（图层和组都收）
+  groupAdd(name?: string): BackendAddResult;                          // 空的组，放在现在的那个节点的同一级、正上面
+  groupUngroup(id: number): BackendOpResult;                          // 组里的东西提到组原来的位置，组没了
+  groupRemove(id: number): BackendOpResult;                           // 连里面的一起删；一个图层都不剩 = 补一个空的
+  groupMoveInto(id: number, groupId: number): BackendOpResult;        // 原来在组下面的进去在最下，在上面的在最上
+  groupMoveOut(id: number): BackendOpResult;                          // 组里最下面的出来在组下面，别的在组上面
+  groupCollapse(id: number): BackendAddResult;                        // 把组合成一层，原地、名字和设置照组的；交回新图层的 id；合成面不在 = msg "no-gl"
   /** 把一个图层原地换成几个（按颜色拆；parts 的先后 = 从下往上，一份的像素是 rect 那个矩形里整块的，或者一块一块的 tiles）；设置照抄原来的，一步。超过图层数的上限 = msg "maxLayers"。 */
   layerExplode(id: number, parts: readonly BackendExplodePart[], rect: BackendPixels["rect"]): BackendExplodeResult;
   layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult;

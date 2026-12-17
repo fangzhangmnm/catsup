@@ -470,9 +470,24 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   layerMove(id: number, delta: number): BackendOpResult { this._guard(); return this._layers.moveLayer(id, delta); }
   layerMergeDown(id: number): BackendOpResult { this._guard(); return this._layers.mergeDown(id); }
   layerMergeDownRefusal(id: number): BackendMergeDownRefusal | null { this._guard(); return this._layers.mergeDownRefusal(id); }
-  layerStampAll(name: string, merged: BackendPixels | null): BackendAddResult {
+  layerStampAll(name: string): BackendAddResult {
     this._guard();
-    const r = this._layers.stampAll(name, merged);
+    const r = this._layers.stampAll(name);
+    return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
+  }
+  layerMoveTo(id: number, parentId: number | null, index: number): BackendOpResult { this._guard(); return this._layers.moveNodeTo(id, parentId, index); }
+  groupAdd(name?: string): BackendAddResult {
+    this._guard();
+    const r = this._layers.addGroup(name);
+    return r.ok ? { ok: true, id: r.groupId! } : { ok: false, msg: r.msg };
+  }
+  groupUngroup(id: number): BackendOpResult { this._guard(); return this._layers.ungroup(id, {}); }
+  groupRemove(id: number): BackendOpResult { this._guard(); return this._layers.deleteGroup(id, {}); }
+  groupMoveInto(id: number, groupId: number): BackendOpResult { this._guard(); return this._layers.moveIntoGroup(id, groupId, {}); }
+  groupMoveOut(id: number): BackendOpResult { this._guard(); return this._layers.moveOutOfGroup(id, {}); }
+  groupCollapse(id: number): BackendAddResult {
+    this._guard();
+    const r = this._layers.collapseGroup(id);
     return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
   }
   layerExplode(id: number, parts: readonly BackendExplodePart[], rect: BackendPixels["rect"]): BackendExplodeResult {

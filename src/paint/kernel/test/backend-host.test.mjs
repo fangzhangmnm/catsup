@@ -7,6 +7,7 @@
 //   第 24 刀（2026-12-17）：⑥ 拷出冻结的一份、编成 .ora（画放掉了也行）= encodeOra，逐字节；open 只收 .ora
 //   第 25 刀（2026-12-17）：拷出来、抄一份都共用图块，不拷像素；没动过的图层不重编，存出来和从头编的逐字节一样
 //   ⑦ 新建放在最上面；拆图层一块一块交像素 = 整块交
+//   三维层次控件工单第 4 刀（2026-12-17）：⑨ 合并全部、把组合成一层 = 装配根自己合成，和整张画布合成了写进去逐字节一样；图层组的方法；放到某一级的第几个
 //   ⑧ 图块池的接线口：压了之后像素逐字节不变
 import "./kernel-shim.mjs";
 import { installDomParserShim } from "./xml-shim.mjs";
@@ -195,5 +196,79 @@ describe("装配根的宿主面：拷出来、存和开、放在最上面、一�
     const s0 = pool.stats(); while (pool.compactOldest(50) === "more");
     const s1 = pool.stats(); assert(s1.compressed > s0.compressed && s1.raw < s0.raw);
     assert(same(layer(be, leafIds(be)[0]), was)); be.dispose();
+  });
+});
+
+describe("装配根：图层组、自己合成的两种合并", () => {
+  /** 用它自己的栅格合成的一份。 */
+  const own = (bg) => { const self = {}, r = mk(bg, { compositorBytes: (n, w, h, b) => self.be.compositeToBytes(n, w, h, b) }); self.be = r.be; return r; };
+  const tree = (be) => JSON.stringify(be.layerTree());
+  const shape = (be) => { const f = (ns) => ns.map((n) => n.children ? `${n.name}[${f(n.children)}]` : n.name).join(); return f(be.layerTree()); };
+  const shown = (port, be) => { be.compositeInvalidate(); return read(port, be.compositeFrame()); };
+  const off = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
+  const undoRedo = (be, t0, t1) => { assert(be.undo()); eq(tree(be), t0); assert(be.redo()); eq(tree(be), t1); };
+
+  it("把组合成一层：原地、名字和设置照组的，画面不变；像素 = 整张画布合成了写进去；一步", () => {
+    for (const clip of [false, true]) {
+      const { port, be } = own({ color: "#336699", visible: true }), t0 = () => tree(be);
+      const g = be.layerTree()[1]; be.layerSetActive(g.children[0].id); be.layerAdd("空"); be.layerSetProp(g.id, "clippingMask", clip);
+      const before = t0(), pic = shown(port, be), want = be.compositeToBytes(be.view.findLayer(g.id).children, W, H).data;
+      const r = be.groupCollapse(g.id); assert(r.ok);
+      const made = be.layerTree()[1]; eq(made.id, r.id); eq(made.children, undefined);
+      eq([made.name, made.visible, made.opacity, made.mode, made.clippingMask].join(), ["g", true, 0.7, "multiply", clip].join());
+      assert(same(layer(be, r.id), want), "逐字节"); assert(off(pic, shown(port, be)) <= 2, "画面");
+      undoRedo(be, before, tree(be)); assert(same(layer(be, r.id), want), "重做");
+      be.dispose();
+    }
+  });
+  it("合并全部为新层：像素 = 整张画布合成了写进去；背景不合进去；原来的藏起来；一步", () => {
+    const { be } = own({ color: "#336699", visible: true }), before = tree(be), want = be.compositeToBytes(be.view.layers, W, H).data;
+    const r = be.layerStampAll("合并"); assert(r.ok);
+    assert(same(layer(be, r.id), want), "逐字节"); eq(layer(be, r.id)[3], 0);
+    eq(be.layerTree().map((n) => `${n.name}:${n.visible}`).join(), "a:false,g:false,c:false,合并:true");
+    undoRedo(be, before, tree(be)); be.dispose();
+  });
+  it("没有合成面：要合成的说 no-gl、什么都不变；全是空白的不用合成，照做", () => {
+    const { be } = mk(undefined, { compositorBytes: () => null }), t0 = tree(be), g = be.layerTree()[1];
+    eq(be.groupCollapse(g.id).msg, "no-gl"); eq(be.layerStampAll("x").msg, "no-gl"); eq(tree(be), t0); eq(be.canUndo(), false);
+    eq(be.groupCollapse(g.children[0].id).msg, "not-group"); eq(be.groupCollapse(999).msg, "not-group");
+    const e = be.groupAdd("空组"); assert(be.groupCollapse(e.id).ok); eq(shape(be), "a,空组,g[b],c");
+    for (const id of leafIds(be)) be.layerClear(id);
+    assert(be.groupCollapse(g.id).ok); assert(be.layerStampAll("x").ok); be.dispose();
+  });
+  it("穿透的组合成一层：图层没有穿透，变成正常，画面不变", () => {
+    const { port, be } = own({ color: "#336699", visible: true }), g = be.layerTree()[1];
+    be.layerSetProp(g.id, "mode", "pass-through"); be.layerSetProp(g.id, "opacity", 1);
+    const pic = shown(port, be), r = be.groupCollapse(g.id); eq(be.layerTree()[1].mode, "source-over"); eq(be.layerTree()[1].id, r.id);
+    assert(off(pic, shown(port, be)) <= 2); be.dispose();
+  });
+  it("新建、移进、移出、解开、删组：各一步", () => {
+    const { be } = mk(), [a, , c] = be.layerTree().map((n) => n.id), step = (fn, want) => { const t0 = tree(be), r = fn(); assert(r.ok, r.msg); eq(shape(be), want); undoRedo(be, t0, tree(be)); return r; };
+    be.layerSetActive(a);
+    const n = step(() => be.groupAdd("n"), "a,n[],g[b],c").id;
+    step(() => be.groupMoveInto(a, n), "n[a],g[b],c"); step(() => be.groupMoveInto(c, n), "n[a,c],g[b]");
+    step(() => be.groupMoveOut(c), "n[a],c,g[b]"); step(() => be.groupUngroup(n), "a,c,g[b]");
+    step(() => be.groupRemove(be.layerTree()[2].id), "a,c"); eq(be.groupMoveOut(a).ok, false); eq(be.groupUngroup(a).ok, false); be.dispose();
+  });
+  it("放到某一级的第几个：每个节点、每一级、每个位置都和笨办法一样；不行的不动；原地不占步", () => {
+    const { be } = mk(), [a, g] = be.layerTree().map((n) => n.id);
+    be.layerSetActive(be.layerTree()[1].children[0].id); const inner = be.groupAdd("内").id; be.layerSetActive(inner); be.layerAdd("d"); be.layerAdd("e"); be.groupMoveInto(be.docInfo().activeId, inner);
+    eq(shape(be), "a,g[b,内[e],d],c");
+    const all = []; const walk = (ns, p) => ns.forEach((x, i) => { all.push({ id: x.id, p, i, x }); if (x.children) walk(x.children, x.id); }); walk(be.layerTree(), null);
+    const has = (x, id) => x.id === id || (x.children ?? []).some((y) => has(y, id));
+    let moved = 0, refused = 0, still = 0;
+    for (const { id, p, i, x } of all) for (const to of [null, g, inner, a]) for (let at = -1; at <= 4; at++) {
+      const t0 = tree(be), want = JSON.parse(t0), find = (ns) => { for (const y of ns) { if (y.id === to) return y; const r = y.children && find(y.children); if (r) return r; } return null; };
+      const drop = (ns) => { const k = ns.findIndex((y) => y.id === id); if (k >= 0) return ns.splice(k, 1)[0]; for (const y of ns) { const r = y.children && drop(y.children); if (r) return r; } return null; };
+      const node = drop(want), into = to === null ? want : has(x, to) ? null : find(want)?.children;
+      const ok = !!into && at >= 0 && at <= into.length, r = be.layerMoveTo(id, to, at);
+      eq(r.ok, ok, `${id} → ${to}:${at}`);
+      if (!ok) { refused++; eq(tree(be), t0); continue; }
+      into.splice(at, 0, node); eq(tree(be), JSON.stringify(want));
+      if (to === p && at === i) { still++; continue; }
+      moved++; assert(be.undo()); eq(tree(be), t0);
+    }
+    eq(still, all.length); assert(moved > 20 && refused > 20);
+    eq(be.layerMoveTo(999, null, 0).ok, false); be.dispose();
   });
 });

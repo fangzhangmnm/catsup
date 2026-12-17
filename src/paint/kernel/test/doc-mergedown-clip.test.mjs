@@ -173,6 +173,7 @@ describe("WeebPaintBackend · 能不能向下合并、合并全部为新层、�
     be.dispose();
   });
   it("换成几个：原地、从下往上、交回新的 id，一步；超过上限 = maxLayers。合并全部为新层：最上面，别的藏起来，一步", () => {
+    useStub();
     const be = WeebPaintBackend.blank({ width: 4, height: 2 }, { maxLayers: 4 });
     const bottom = be.docInfo().activeId, top = be.layerAdd("上").id;
     be.layerSetProp(bottom, "opacity", 0.5);
@@ -183,9 +184,9 @@ describe("WeebPaintBackend · 能不能向下合并、合并全部为新层、�
     eq(be.layerTree().map((n) => `${n.id}:${n.name}:${n.opacity}`).join(), `${r.ids[0]}:p0:0.5,${r.ids[1]}:p1:0.5,${top}:上:1`);
     eq(alphaAt(be, r.ids[0]), 255); eq(alphaAt(be, r.ids[1]), 0);
     const tree1 = JSON.stringify(be.layerTree());
-    const st = be.layerStampAll("合并", { bytes: solid(4, 2, [9, 9, 9, 255]), rect }); assert(st.ok);
-    eq(be.layerTree().map((n) => `${n.id}:${n.visible}`).join(), `${r.ids[0]}:false,${r.ids[1]}:false,${top}:false,${st.id}:true`); eq(alphaAt(be, st.id), 255);
-    eq(be.layerStampAll("再一个", null).msg, "maxLayers");
+    const st = be.layerStampAll("合并"); assert(st.ok);
+    eq(be.layerTree().map((n) => `${n.id}:${n.visible}`).join(), `${r.ids[0]}:false,${r.ids[1]}:false,${top}:false,${st.id}:true`); eq(alphaAt(be, st.id), 128);
+    eq(be.layerStampAll("再一个").msg, "maxLayers");
     be.undo(); eq(JSON.stringify(be.layerTree()), tree1); be.undo(); eq(JSON.stringify(be.layerTree()), tree0);
     be.dispose();
   });

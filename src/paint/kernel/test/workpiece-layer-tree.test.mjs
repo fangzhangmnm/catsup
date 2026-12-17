@@ -27,7 +27,8 @@ function mk() {
   const wp2 = new PaintingWorkpiece({ undo: h.stack, tree: { width: 128, height: 128 } });
   const doc = new PaintingView(wp2);
   h.attach(wp2);
-  const lt = new LayersFace({ history: h, tree: wp2.layerTree, tiles: wp2.layerTiles, port: doc, status: (m) => statuses.push(m) });
+  const lt = new LayersFace({ history: h, tree: wp2.layerTree, tiles: wp2.layerTiles, port: doc, status: (m) => statuses.push(m),
+    compositorBytes: (_n, w, hh) => { const data = new Uint8ClampedArray(4 * w * hh); for (let i = 0; i < data.length; i += 4) data.set([9, 8, 7, 255], i); return { data, w, h: hh }; } });   // 假的合成面：整张一个颜色
   _ctxs.push({ h });
   return { doc, wp2, h, lt, unrec: () => unrec, statuses };
 }
@@ -288,11 +289,13 @@ describe("workpiece-layer-tree · 组合动词 + hint 文案", () => {
   it("collapseGroup（有合成字节）：组烤成单叶，undo 组回来、redo 单叶像素在", () => {
     const { doc, h, lt } = mk();
     const leafId = doc.activeLayer.id;
+    seedWrite(doc.activeLayer, () => doc.activeLayer.putImageData(0, 0, { width: 1, height: 1, data: px(1, 2, 3, 255) }));
     const g = lt.addGroup("组");
     assert(lt.moveIntoGroup(leafId, g.groupId, {}).ok, "移入");
-    assert(lt.collapseGroup(g.groupId, { bytes: px(9, 8, 7, 255), rect: { x: 0, y: 0, w: 1, h: 1 } }, {}).ok, "合并为图层 ok");
+    assert(lt.collapseGroup(g.groupId).ok, "合并为图层 ok");
     assert(!doc.layers.some((n) => n.isGroup), "组烤成叶");
     eq(readPx(doc.activeLayer, 0, 0), "9,8,7,255", "合成字节落进新叶");
+    eq(readPx(doc.activeLayer, 1, 0), "0,0,0,0", "只写不空白的那个范围");
     h.undo();
     assert(doc.layers.some((n) => n.isGroup && n.id === g.groupId), "undo 组回来");
     h.redo();
@@ -302,7 +305,7 @@ describe("workpiece-layer-tree · 组合动词 + hint 文案", () => {
   it("stampAll：新叶置顶 + 其余根级节点隐藏，一次 undo 全撤", () => {
     const { doc, h, lt } = mk();
     lt.addLayer("下层");
-    const st = lt.stampAll("盖印 1", { bytes: px(7, 7, 7, 255), rect: { x: 0, y: 0, w: 1, h: 1 } }, {});
+    const st = lt.stampAll("盖印 1");
     assert(st.ok, "stamp ok");
     eq(doc.layers[doc.layers.length - 1].id, st.layer.id, "置顶");
     assert(doc.layers.filter((n) => n.id !== st.layer.id).every((n) => !n.visible), "其余全隐藏");
@@ -425,7 +428,7 @@ describe("workpiece-layer-tree · 节点带着的（stack.xml 里这一版不读
     const parts = wp2.exportData().nodes.filter((n) => n.name === "p0" || n.name === "p1");
     eq(parts.length, 2);
     for (const p of parts) { eq(J(p.carried), J(bagA)); eq(p.unknownCompositeOp, "svg:hue"); }
-    assert(lt.collapseGroup(2, null, { undoStatus: "", redoStatus: "" }).ok);
+    assert(lt.collapseGroup(2, { undoStatus: "", redoStatus: "" }).ok);
     const flat = wp2.exportData().nodes.find((n) => n.name === "g");
     assert(flat && !("children" in flat)); eq(flat.carried, undefined);
   });
@@ -498,7 +501,7 @@ describe("workpiece-layer-tree · 节点的 GUID（ORA 4 工单第 3 刀）：�
     const parts = distinct(wp2);
     eq(parts.length, 2); assert(!parts.includes(gs), "拆出来的每一张都是新的，源图层的 GUID 没了");
     const g = lt.addGroup("组"), gg = lt.guidOf(g.groupId);
-    assert(lt.collapseGroup(g.groupId, null, {}).ok);
+    assert(lt.collapseGroup(g.groupId).ok);
     assert(!distinct(wp2).includes(gg), "组烤成的图层是新节点，不沿用组的 GUID");
     const g2 = lt.addGroup("组2");
     for (const l of flattenViewLeaves(doc.layers)) assert(lt.moveIntoGroup(l.id, g2.groupId, {}).ok);
