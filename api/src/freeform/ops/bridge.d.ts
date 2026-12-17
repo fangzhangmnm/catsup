@@ -23,7 +23,7 @@ export interface BridgeResult {
     readonly removedFaces: number;
 }
 /** 做不了：说一句的代号（Blender 的报错原样）。 */
-export type BridgeRefusal = "needTwoLoops" | "pairsNeedEven" | "mergeNeedsEqualCounts";
+export type BridgeRefusal = "needTwoLoops" | "pairsNeedEven" | "mergeNeedsEqualCounts" | "forkedLoop" | "mixedOpenClosed";
 export declare class BridgeRefused extends Error {
     readonly code: BridgeRefusal;
     readonly loops: number;
@@ -44,6 +44,20 @@ export declare function loopInput(A: MeshView, edges: readonly number[], faces: 
     readonly tagged: number[];
     readonly kill: Set<number>;
 };
+/** 选着的边和面说的是几圈、干不干净（只读）。命令和右键菜单都问这一处。 */
+export interface LoopSurvey {
+    /** 找到几圈（分叉的那一串不在里面）。 */
+    readonly count: number;
+    /** 外沿上有分叉：一个点上有三条以上的边。 */
+    readonly forked: boolean;
+    /** 开口的和闭合的混着。 */
+    readonly mixed: boolean;
+    /** 每一圈都闭合。 */
+    readonly closed: boolean;
+    /** 有一圈旁边有挖完还在的面：一圈接一圈地连，夹在中间的圈上会挤三张面以上。 */
+    readonly besideFaces: boolean;
+}
+export declare function bridgeSurvey(A: MeshView, edges: readonly number[], faces: readonly number[]): LoopSurvey;
 /** 挖掉 kill 里的面（DEL_FACES_KEEP_BOUNDARY）：面去掉；只被这些面用着、又不在 tagged 里的边和点一起去掉，外沿留着。 */
 export declare function removeInside(A: EditMesh, kill: ReadonlySet<number>, tagged: readonly number[]): void;
 /**

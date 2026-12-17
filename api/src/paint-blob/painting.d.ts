@@ -15,6 +15,19 @@ export declare function sharedPaintingPort(gl: WebGL2RenderingContext): {
 };
 /** 笔尖边缘的曲线的 GLSL（和画画软件的笔同一条，全仓一份）：在显卡上算笔迹缓冲的那一份（src/app/stroke-coverage-graphics.ts）用。 */
 export { STAMP_FALLOFF_GLSL };
+/** 全部的画在内存里的图块（图层现在的、撤销记录里旧的；画画内核的一个图块池，整页一份）。raw = 没压的，compressed = 压着的，字节。 */
+export interface PaintingTiles {
+    /** 照建出来的先后压没压的，最多做 budgetMs 毫秒；"more" = 还有没压的。压着的要读时内核自己解开，像素逐字节不变。 */
+    compactOldest(budgetMs: number): "done" | "more";
+    stats(): {
+        readonly count: number;
+        readonly raw: number;
+        readonly compressed: number;
+    };
+}
+/** 给图块池装上压缩（绘制返工工单第 5 刀；画画软件同一个编码器）。开机叫一次；什么时候压归 app 壳（src/app/painting-tile-compaction.ts）。
+ *  没叫过 = 一块都不压、也没有上限。warn = 内核发现一块图块没人还（漏了）时往哪说。 */
+export declare function openPaintingTiles(warn: (msg: string) => void): PaintingTiles;
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
 /** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。 */
