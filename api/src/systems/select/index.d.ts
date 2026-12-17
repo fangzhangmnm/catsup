@@ -59,6 +59,12 @@ export declare function dropPartsCalls(reader: AssetReader, scene: Guid, layerPa
  *  这一件事只有这一份（2026-12-07 Claude Opus 5.5，UX 表第 102 件）：层级窗口行尾的眼睛和两格锁、H / Shift+H / Alt+H、selection.hide、以后的物件设置窗口都叫它，不各写一遍。
  *  flag = 那个 property 的名字（文件模型交出来的常量）。 */
 export declare function partFlagCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], owner: Guid, guids: readonly string[], flag: string, on: boolean): readonly ApiCall[];
+/** 同上，几层的部件一起写（大纲窗里按住划过几行）：从 Selection 拿掉只写一次。groups = 一层一格，同一层的不许分成两格。 */
+export declare function partGroupsFlagCalls(reader: AssetReader, scene: Guid, groups: readonly {
+    readonly layerPath: readonly string[];
+    readonly owner: Guid;
+    readonly guids: readonly string[];
+}[], flag: string, on: boolean): readonly ApiCall[];
 /** 把这一层选着的直接部件换成另外几个 → 要跑的命令。别的层的选区不碰。active：给了 guid = 它（要在 guids 里）；null = 原来的 active 是这一层的直接部件就清空，不是就不动。 */
 export declare function replacePartsCalls(reader: AssetReader, scene: Guid, layerPath: readonly string[], guids: readonly string[], active: string | null): readonly ApiCall[];
 /** 一个部件换了地方（路径从 from 变成 to：换了主人，或者上面哪一层换了主人）→ 要跑的命令：Selection 里从 from 开头的路径都换成从 to 开头（它自己和它里面选着的），
