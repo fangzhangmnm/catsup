@@ -97,7 +97,7 @@
 <text x="1354.0" y="668.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">笔迹缓冲显卡的那一份</text>
 <rect x="24" y="679" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">存和开</text>
-<text x="222.0" y="697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一份画；合成好的字节</text>
+<text x="222.0" y="697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一份画（拿着图块，不拷像素）</text>
 <text x="622.0" y="697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 ORA 文件；读回来一份画</text>
 <text x="982.0" y="697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">装配根的 open、frozen、encodeFrozen</text>
 <text x="1354.0" y="697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">存包、开包</text>

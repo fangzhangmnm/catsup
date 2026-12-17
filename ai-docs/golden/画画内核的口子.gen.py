@@ -109,7 +109,7 @@ part("一、在用的", "", [
     ["撤销归三维管", "一步开始了、立子步、退回子步、落定、对调", "退好了；落定时并成一条的撤销记录；变了什么、多大", "HostedSubsteps、SubstepChanges、UndoStep、WriteToken", "三维的 undo history"],
     ["图块的内存", "没压的最多占多少、编码器、漏了往哪说", "压最老的；占了多少", "openHostTilePool（整页一份）", "app 壳：手停着、到后台时压"],
     ["笔尖边缘的曲线", "—", "一段 GLSL，和画画的笔同一条", "STAMP_FALLOFF_GLSL", "笔迹缓冲显卡的那一份"],
-    ["存和开", "一份画；合成好的字节", "一个 ORA 文件；读回来一份画", "装配根的 open、frozen、encodeFrozen", "存包、开包"],
+    ["存和开", "一份画（拿着图块，不拷像素）", "一个 ORA 文件；读回来一份画", "装配根的 open、frozen、encodeFrozen", "存包、开包"],
     ["显卡的接口", "一块显卡画面", "内核在上面画", "Gl2Port、ExternalTexture、BrowserGl2Port", "画的底座建在渲染引擎交的画面上"],
     ["背景", "一个颜色；看不看得见", "合成图垫着颜色，或者透明；一步撤销", "作品上的 background", "图层页的「背景」"],
     ["调色", "哪个图层、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）、参数", "这个图层调好，一步撤销；变没变", "装配根的 filterBegin / filterSetParams / filterCommit；getFilterKernel（只问有哪些参数）", "图层的调色"],
