@@ -7,5 +7,5 @@ export interface PointedLayer {
     readonly index: number;
     readonly layer: PaintLayer;
 }
-/** 这个定义的这个语义的 image 里点着的图层。位置是 null 或者超出这张画有的图层数 = 最上面的那一个。没有画（没有 image、还收着）= null。 */
-export declare function pointedLayer(reader: AssetReader, asset: Guid | null, semantic: string, at: number | null): PointedLayer | null;
+/** 这个定义的这个语义的 image 里点着的图层。guid 是 null 或者这张画里没有这个图层 = 最上面的那一个。没有画（没有 image、还收着）= null。 */
+export declare function pointedLayer(reader: AssetReader, asset: Guid | null, semantic: string, guid: string | null): PointedLayer | null;

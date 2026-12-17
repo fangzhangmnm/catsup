@@ -194,7 +194,7 @@
       "tenants": []
     },
     "paint_target": {
-      "fields": ["paint_layer", "paint_target"],
+      "fields": ["paint_layer", "paint_layer_guid", "paint_target"],
       "tenants": []
     },
     "parts": {

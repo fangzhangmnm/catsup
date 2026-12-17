@@ -75,10 +75,11 @@ export declare const XRAY: WorkbenchKey<boolean>;
  *  按编辑器场景各记一份（像「现在在哪一层」）；跟着文件走。一开始 = color（第一期唯一的语义）。这一层的定义里没有这一项 = 存着的不改，顶栏照「没有这一项」说。
  *  名字的规矩照 image_mapping 的项：不空的字符串（项的名字里能写什么归绘制系统，这里不多查）。 */
 export declare const PAINT_TARGET: WorkbenchKey<string>;
-/** 点着的图层（绘制工单第 33 刀，2026-12-14）：画笔落在 paint target 那张 image 的哪一个图层 = 从最底下往上数第几个（0 = 最底下）；null = 最上面的那一个。
- *  按编辑器场景各记一份，和 paint target 同一个子模块；跟着文件走、不进撤销。存位置不存图层的 id：id 只在这张 image 这一次打开期间有意思（第 32 刀），位置存了再开还是同一层。
- *  位置超出这张画有的图层数 = 照最上面的那一个（存着的不改）。点了哪一行、新建、删、换先后之后跟到哪一层，归大纲窗的图层页（interaction/lists/paint-layers.ts）。 */
-export declare const PAINT_LAYER: WorkbenchKey<number | null>;
+/** 点着的图层（绘制工单第 33 刀，2026-12-14）：画笔落在 paint target 那张 image 的哪一个图层 = 那个图层的 GUID（存进文件的身份，画画内核发的）；null = 最上面的那一个。
+ *  按编辑器场景各记一份，和 paint target 同一个子模块；跟着文件走、不进撤销。撤销、脚本挪了图层，点着的还是原来那一层。
+ *  这张画里没有这个图层（删了、换了一张画）= 照最上面的那一个，存着的不改（它回来了又是它）。点了哪一行、新建、删之后点着哪一层，归大纲窗的图层页（interaction/lists/paint-layers.ts）。
+ *  层次控件工单第 3 刀（2026-12-17，Claude Opus 5.5）之前存的是位置（键 paint_layer，退役了、不读、不转换）。 */
+export declare const PAINT_LAYER_GUID: WorkbenchKey<string | null>;
 /** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光、paint target 和点着的图层；AppState = 手上的工具、模式。 */
 export declare const WORKBENCH_KEYS: Readonly<{
     config: readonly import("./config.ts").ConfigGroupDecl[];

@@ -29,9 +29,10 @@ export interface PaintingTiles {
 export declare function openPaintingTiles(warn: (msg: string) => void): PaintingTiles;
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
-/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。clippingMask = 剪贴蒙版；lockAlpha = 锁定不透明度。 */
+/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思；guid = 图层存进文件的身份（画画内核发的，撤销、重做、换先后、存了再开都不变；抄一份出来的是新的）。clippingMask = 剪贴蒙版；lockAlpha = 锁定不透明度。 */
 export interface PaintingLayer {
     readonly id: number;
+    readonly guid: string;
     readonly name: string;
     readonly mode: string;
     readonly opacity: number;
@@ -180,7 +181,7 @@ export declare class Painting implements WorkpieceBlob {
         readonly width: number;
         readonly height: number;
     } | null;
-    /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
+    /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、GUID、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
     layers(): readonly PaintingLayer[] | null;
     /** 图层栈里这一版读不了的节点（没有 = 空）。没摊开 = null。只读。 */
     unreadableNodes(): readonly PaintingUnreadableNode[] | null;

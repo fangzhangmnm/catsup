@@ -10,9 +10,9 @@ export interface PaintLayersDeps {
     /** paint target（工作台的视图）。 */
     target(): string;
     setTarget(semantic: string): void;
-    /** 点着的图层的位置（工作台的视图；从最底下往上第几个，null = 最上面）。 */
-    pointedAt(): number | null;
-    setPointedAt(at: number | null): void;
+    /** 点着的图层的 GUID（工作台的视图；null = 最上面）。 */
+    pointedGuid(): string | null;
+    setPointed(guid: string): void;
     /** 跑一串调用 = 一步；交回跑没跑（被拒 = false）。 */
     /** 画笔这一刻能不能画（画笔的前提）：能 = null；不能 = 为什么 + 可以有的一颗 consent 钮（没有画布 =「创建画布…」）。 */
     canvas(): {
