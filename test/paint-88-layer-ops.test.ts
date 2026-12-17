@@ -72,17 +72,15 @@ describe("绘制工单第 88 刀：图层的合并、复制、清空、混合模
       s.d.redo(); eq(list(s), JSON.stringify(l1)); assert(same(picture(s), after), "重做");
     }
   });
-  it("向下合并：最底下的不做、说为什么；空白的 = 只删掉它，下面那个的设置不动", () => {
+  it("向下合并：最底下的不做、说为什么；空白的也不做、说它是空白的（和画画软件一样）", () => {
     const s = scene(), l0 = list(s);
     eq(paintLayerState(s.d.reader, ROOT, "color", s.bottom)!.mergeDown, "bottom");
     s.run(C("paint.merge_layer_down", { layer: s.bottom })); eq(said(s), "cannotMergeDown:bottom"); eq(list(s), l0);
     const blank = (s.run(C("paint.add_layer", { name: "空" })) as { layer: number }).layer;
-    eq(JSON.stringify(paintLayerState(s.d.reader, ROOT, "color", blank)), JSON.stringify({ blank: true, mergeDown: null }));
+    eq(JSON.stringify(paintLayerState(s.d.reader, ROOT, "color", blank)), JSON.stringify({ blank: true, mergeDown: "blank" }));
     s.run(C("paint.set_layer", { layer: s.top, mode: "multiply", opacity: 0.5 }));
     const l1 = list(s), pic = picture(s);
-    eq((s.run(C("paint.merge_layer_down", { layer: blank })) as { layer: number }).layer, s.top);
-    eq(paintLayers(s.d.reader, ROOT)!.map((l) => `${l.id}:${l.mode}:${l.opacity}`).join(), `${s.bottom}:source-over:1,${s.top}:multiply:0.5`); assert(same(pic, picture(s)), "画面不变");
-    s.d.undo(); eq(list(s), l1);
+    s.run(C("paint.merge_layer_down", { layer: blank })); eq(said(s), "cannotMergeDown:blank"); eq(list(s), l1); assert(same(pic, picture(s)), "画面不变");
     eq(paintLayerState(s.d.reader, ROOT, "color", s.top)!.mergeDown, null);
   });
   it("背景不合进去：背景显示着时合并，图层里没画的地方还是空白", () => {
@@ -118,6 +116,13 @@ describe("绘制工单第 88 刀：图层的合并、复制、清空、混合模
     eq(paintLayers(s.d.reader, ROOT)![1].mode, "overlay");
     s.run(C("paint.clear_layer", { layer: copy })); eq(said(s), "layerBlank");
     s.d.undo(); assert(same(px, s.pixels(copy)), "撤销清空");
+  });
+  it("一条命令改几样 = 一步：撤销一次全退、重做一次全回", () => {
+    const s = scene(), l0 = list(s), pic = picture(s);
+    s.run(C("paint.set_layer", { layer: s.top, name: "新名", opacity: 0.5, mode: "multiply", clipping_mask: true, lock_alpha: true }));
+    const l1 = list(s), after = picture(s); assert(l1 !== l0);
+    s.d.undo(); eq(list(s), l0); assert(same(pic, picture(s)), "撤销一次");
+    s.d.redo(); eq(list(s), l1); assert(same(after, picture(s)), "重做一次");
   });
   it("混合模式：名单里的每一种都收；不在名单里的说一句；存了再开还在", async () => {
     const s = scene();

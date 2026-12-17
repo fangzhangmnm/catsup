@@ -21,6 +21,20 @@ describe("画的底座：写令牌不留着，撤销的账不另记", () => {
     eq(all(/\bnew (?:PaintingWorkpiece|PaintingView|History|LayersFace)\b/g).join("\n"), "");
     eq(all(/\bWeebPaintBackend\.\w+\(/g).join("\n"), "painting.ts: WeebPaintBackend.fromData(");
   });
+  it("直接写画画的图层树、图块、背景的地方只剩这几处，只许减：新的改法叫装配根的方法（第 18 刀，2026-12-17）", () => {
+    const WRITES = /\b(?:addLayer|addLayerTop|addGroup|duplicateNode|removeLayer|removeUnreadable|removeGroupAndFillEmpty|moveLayer|moveIntoGroup|moveOutOfGroup|explodeGroupInPlace|collapseGroupToLeaf|explodeLeaf|mergeDown|setLayerProp|setTreeProp|setActive|loadRoot|replaceLayer|clearLayer|resizeAllLeaves|setColor|setVisible|applyRegionDiff|warpByTable)\(/g;
+    const left = new Map<string, number>();
+    for (const x of all(WRITES)) left.set(x, (left.get(x) ?? 0) + 1);
+    eq([...left].map(([k, n]) => `${k} ${n}`).sort().join("\n"), [
+      "painting.ts: addLayerTop( 2",       // 新图层放在最上面：装配根没有这个口（layer_add 不给 above；从另一份画搬 texel 时新建）
+      "painting.ts: setActive( 1",         // 从另一份画搬 texel 时新建图层（和搬同一个令牌；第 21 刀）
+      "painting.ts: setLayerProp( 5",      // 同上
+      "painting.ts: warpByTable( 2",       // 照表搬 texel（第 21 刀）
+      "painting.ts: applyRegionDiff( 4",   // 落层、按颜色拆时的像素、调色（第 20、21 刀）；还有一处是类型
+      "painting.ts: resizeAllLeaves( 1",   // 画布换大小（第 20 刀）
+      "painting.ts: setTreeProp( 2",       // 同上
+    ].sort().join("\n"));
+  });
   it("不直接碰 HostedSteps 的账（封、翻、丢都经内核的子步）", () => {
     eq(all(/\bnew HostedSteps\b|\.steps\.(?:flip|drop|push|joinTail|directionOf)\(/g).join("\n"), "");
   });

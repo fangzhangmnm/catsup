@@ -21,6 +21,9 @@ export type OpStatus = { ok: true } | { ok: false; msg?: string };
 export interface TreeStatuses { undoStatus?: string; redoStatus?: string }
 export interface RunOpts { checkpoint?: boolean; label?: string; statuses?: TreeStatuses }
 export type AddLayerResult = { ok: true; layer: ViewLeaf } | { ok: false; msg?: string };
+/** 一个图层为什么不能向下合并：bottom = 它下面没有东西（或者它不是图层）；merge-into-group = 正下方是组、或者是读不了的节点；
+ *  clipping-under = 下面那个开着剪贴蒙版、这个没开；empty-active = 这个图层是空的。 */
+export type MergeDownRefusal = "bottom" | "merge-into-group" | "clipping-under" | "empty-active";
 export type AddNodeResult = { ok: true; layer: ViewNode } | { ok: false; msg?: string };
 
 export class LayersFace {
@@ -110,23 +113,36 @@ export class LayersFace {
     return r.value ? { ok: true } : { ok: false, msg: "cannot move" };
   }
 
-  /** 向下合并：合成字节在此烤（renderNodesToBytes，与 display 同一套混合数学——v0.6.39 拍板），
-   *  verb 只收字节。msg = bottom | merge-into-group | clipping-under | empty-active | no-gl。 */
-  mergeDown(id: number, o?: RunOpts): OpStatus {
+  /** 向下合并的那两个图层；合不了 = 为什么。规矩只有这一份：mergeDown 和 mergeDownRefusal 都问它。 */
+  private _mergeDownPair(id: number): MergeDownRefusal | { top: ViewLeaf; under: ViewLeaf } {
     const port = this._port;
     const top = port.findLayer(id);
-    if (!top || top.isGroup) return { ok: false, msg: "bottom" };
+    if (!top || top.isGroup) return "bottom";
     const loc = port.locateNode(id);
-    if (!loc || loc.index <= 0) return { ok: false, msg: "bottom" };
+    if (!loc || loc.index <= 0) return "bottom";
     // 正下方 = 整个图层栈里的正下方（连读不了的节点在内）：是组、或者是读不了的节点，都不能合进去。
-    const underNode = loc.siblings[loc.index - 1];
-    if (!underNode || isViewUnreadable(underNode) || underNode.isGroup) return { ok: false, msg: "merge-into-group" };
-    const under = underNode;
-    if (under.clippingMask && !top.clippingMask) return { ok: false, msg: "clipping-under" };
-    const L = top as ViewLeaf;
-    const aHasPx = L.bboxW > 0 && L.bboxH > 0;
+    const under = loc.siblings[loc.index - 1];
+    if (!under || isViewUnreadable(under) || under.isGroup) return "merge-into-group";
+    if (under.clippingMask && !top.clippingMask) return "clipping-under";
+    if (!(top.bboxW > 0 && top.bboxH > 0)) return "empty-active";
+    return { top, under };
+  }
+
+  /** 这个图层能不能向下合并：能 = null，不能 = 为什么。只问不做，不要令牌（三维绘制返工工单第 18 刀，2026-12-17 Claude Opus 5.5）。
+   *  不查合成面在不在（mergeDown 的 no-gl）。 */
+  mergeDownRefusal(id: number): MergeDownRefusal | null {
+    const got = this._mergeDownPair(id);
+    return typeof got === "string" ? got : null;
+  }
+
+  /** 向下合并：合成字节在此烤（renderNodesToBytes，与 display 同一套混合数学——v0.6.39 拍板），
+   *  verb 只收字节。msg = MergeDownRefusal 的四种 | no-gl。 */
+  mergeDown(id: number, o?: RunOpts): OpStatus {
+    const port = this._port;
+    const got = this._mergeDownPair(id);
+    if (typeof got === "string") return { ok: false, msg: got };
+    const { top: L, under } = got;
     const uHasPx = under.bboxW > 0 && under.bboxH > 0;
-    if (!aHasPx) return { ok: false, msg: "empty-active" };
 
     // 剪裁语义沿 v258/doc.mergeDownLayer：active 剪裁+under 基底 → dst-in 裁进；链内合并保持剪裁。
     const clipActiveToUnder = L.clippingMask && !under.clippingMask;
@@ -247,11 +263,11 @@ export class LayersFace {
     return r.value ? { ok: true } : { ok: false, msg: "cannot move" };
   }
 
-  /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶。 */
-  explodeLayer(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: Rect, statuses: TreeStatuses, o?: RunOpts): OpStatus {
+  /** 按颜色拆分（v0.7.9 explode）：叶同位替换成 n 张新叶。ids = 新叶的 id，照 parts 的先后（从下往上）。 */
+  explodeLayer(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: Rect, statuses: TreeStatuses, o?: RunOpts): { ok: true; ids: number[] } | { ok: false; msg?: string } {
     const r = this._point("explodeLayer", { ...o, statuses }, () => this._tree.explodeLeaf(id, parts, rect));
     if (!r.ok) return { ok: false, msg: r.msg };
-    return r.value ? { ok: true } : { ok: false, msg: "maxLayers" };
+    return r.value ? { ok: true, ids: r.value.map((l) => l.id) } : { ok: false, msg: "maxLayers" };
   }
 
   /** 盖印全部可见层 → 新叶置顶 + 其余**根级节点**隐藏（组作为组藏，沿旧行为；一个整点）。

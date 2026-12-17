@@ -42,7 +42,7 @@ import { isGroupNode, isUnreadableNode, type TreeNode } from "./workpiece/layer-
 import { shownBackgroundColor, type PaintingBackground } from "../common/painting-background.ts";
 import type {
   WeebPaintBackendInterface, BackendLayerNode, BackendUnreadableNode, BackendDocInfo, BackendChangeEvent,
-  BackendOpResult, BackendAddResult, ResolvedBrushSnapshot, StrokeId, FilterSessionId,
+  BackendOpResult, BackendAddResult, BackendExplodeResult, BackendPixels, BackendMergeDownRefusal, ResolvedBrushSnapshot, StrokeId, FilterSessionId,
 } from "./weebpaint-backend-interface.ts";
 
 const UNDO_QUOTA_BYTES = 128 * 1024 * 1024;   // app.ts 同款配额
@@ -354,6 +354,16 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   unreadableRemove(id: number): BackendOpResult { this._guard(); return this._layers.removeUnreadable(id); }
   layerMove(id: number, delta: number): BackendOpResult { this._guard(); return this._layers.moveLayer(id, delta); }
   layerMergeDown(id: number): BackendOpResult { this._guard(); return this._layers.mergeDown(id); }
+  layerMergeDownRefusal(id: number): BackendMergeDownRefusal | null { this._guard(); return this._layers.mergeDownRefusal(id); }
+  layerStampAll(name: string, merged: BackendPixels | null): BackendAddResult {
+    this._guard();
+    const r = this._layers.stampAll(name, merged);
+    return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
+  }
+  layerExplode(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: BackendPixels["rect"]): BackendExplodeResult {
+    this._guard();
+    return this._layers.explodeLayer(id, parts, rect, {});
+  }
   layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult {
     this._guard();
     return this._layers.setLayerProp(id, prop, value);

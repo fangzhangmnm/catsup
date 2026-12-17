@@ -46,6 +46,11 @@ export interface BackendChangeEvent {
 // ---- 指令面返回形（标量版 OpStatus/AddLayerResult）----
 export type BackendOpResult = { ok: true } | { ok: false; msg?: string };
 export type BackendAddResult = { ok: true; id: number } | { ok: false; msg?: string };
+export type BackendExplodeResult = { ok: true; ids: number[] } | { ok: false; msg?: string };
+/** 画布上一个矩形里的像素：sRGB、不预乘、照行排。 */
+export interface BackendPixels { bytes: Uint8ClampedArray; rect: { x: number; y: number; w: number; h: number } }
+/** 一个图层为什么不能向下合并：bottom = 下面没有图层；merge-into-group = 正下方是组、或者读不了的节点；clipping-under = 下面那个开着剪贴蒙版而这个没开；empty-active = 这个图层是空的。 */
+export type BackendMergeDownRefusal = "bottom" | "merge-into-group" | "clipping-under" | "empty-active";
 
 // ---- 多步事务句柄（≈ WriteToken 的远程化身）----
 export type StrokeId = number;
@@ -98,6 +103,11 @@ export interface WeebPaintBackendInterface {
   unreadableRemove(id: number): BackendOpResult;          // 删掉一个读不了的节点（一步撤销）
   layerMove(id: number, delta: number): BackendOpResult;
   layerMergeDown(id: number): BackendOpResult;            // 需合成注入（GL/软合成）；缺席响亮失败
+  layerMergeDownRefusal(id: number): BackendMergeDownRefusal | null;   // 只问不做：能向下合并 = null；不查合成面在不在
+  /** 合并全部为新层：新图层放在最上面，原来看得见的根级节点都藏起来；一步。合成由叫的人做好递进来（null = 合成出来是空的）。 */
+  layerStampAll(name: string, merged: BackendPixels | null): BackendAddResult;
+  /** 把一个图层原地换成几个（按颜色拆；parts 的先后 = 从下往上，像素都在同一个矩形 rect 里）；设置照抄原来的，一步。超过图层数的上限 = msg "maxLayers"。 */
+  layerExplode(id: number, parts: { data: Uint8ClampedArray; name: string }[], rect: BackendPixels["rect"]): BackendExplodeResult;
   layerSetProp(id: number, prop: "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", value: string | number | boolean): BackendOpResult;
   layerSetActive(id: number): boolean;
   layerClear(id: number): BackendOpResult;

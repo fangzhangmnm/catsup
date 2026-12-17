@@ -101,7 +101,7 @@ const SWITCHES: readonly { readonly key: "clipping_mask" | "lock_alpha"; readonl
   { key: "clipping_mask", of: "clippingMask", def: { kind: "bool", label: "剪贴蒙版", def: false, scope: "session" } },
   { key: "lock_alpha", of: "lockAlpha", def: { kind: "bool", label: "锁定不透明度", def: false, scope: "session" } },
 ];
-const MERGE_DOWN_WHY = { bottom: "下面没有图层了", belowNotLayer: "正下方不是图层", belowClipped: "下面的图层开着剪贴蒙版" } as const;
+const MERGE_DOWN_WHY = { bottom: "下面没有图层了", belowNotLayer: "正下方不是图层", belowClipped: "下面的图层开着剪贴蒙版", blank: "这个图层是空白的" } as const;
 const imageRow = (semantic: string): string => `i:${semantic}`;
 const backgroundRow = (semantic: string): string => `b:${semantic}`;
 const layerRow = (semantic: string, layer: number): string => `l:${layer}:${semantic}`;

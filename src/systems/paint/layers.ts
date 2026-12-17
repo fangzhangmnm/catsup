@@ -11,7 +11,7 @@
 // 一个图层的 guid：存进文件的身份（画画内核发的，ORA 4）。要跨一次打开记住「哪一层」的人（视图里点着的图层）记它（层次控件工单第 3 刀，2026-12-17，Claude Opus 5.5）。
 // 哪一层是「点着的」不归这一家：系统层不知道界面。paint.stroke 的 layer 不给 = 最上面的一个图层（topLayer）。
 // 第 88 刀（2026-12-17，Claude Opus 5.5）加的：paint.duplicate_layer、paint.clear_layer、paint.merge_layer_down、paint.merge_all_to_new_layer，paint.set_layer 多可以省的 mode；
-//   给用户态灰掉用的读法 paintLayerState。能不能合的规矩在画的底座（那里是第二份，真相 = 画画内核的 LayersFace），这里只问。
+//   给用户态灰掉用的读法 paintLayerState。能不能合是画画的规矩，经画的底座问，这里不另写。
 // 第 90 刀（2026-12-17，Claude Opus 5.5）加的：paint.set_layer 多可以省的 clipping_mask（剪贴蒙版）、lock_alpha（锁定不透明度）。
 //   锁只管往图层上画的（paint.stroke、paint.fill）；搬 texel、改分辨率、清空、合并不看锁、不看眼睛（对整张画做的几何搬运，定义在画画内核的 warp-by-table.ts）。
 // 还不露：图层组（内核有；带着组的画照原样合成、原样存）。
@@ -199,7 +199,7 @@ const CLEAR_LAYER = defineCommand({
 
 const MERGE_LAYER_DOWN = defineCommand({
   name: "paint.merge_layer_down",
-  doc: "Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. A blank upper layer is just removed and the lower one is left as it is. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below) or belowClipped (the one below has a clipping mask and this one does not). Returns { layer }: the id of the layer that stays.",
+  doc: "Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below), belowClipped (the one below has a clipping mask and this one does not) or blank (this layer is blank: there is nothing to merge). Returns { layer }: the id of the layer that stays.",
   params: { asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER },
   run(ctx, args) {
     const C = "paint.merge_layer_down", { image, painting } = imageToPaint(C, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC);

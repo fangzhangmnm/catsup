@@ -10,6 +10,7 @@ import { PaintingWorkpiece } from "../src/backend/workpiece/painting-workpiece.t
 import { PaintingView, flattenViewLeaves, countViewLeaves } from "../src/backend/workpiece/painting-view.ts";
 import { History } from "../src/backend/workpiece/history.ts";
 import { LayersFace } from "../src/backend/layers-face.ts";
+import { WeebPaintBackend } from "../src/backend/weebpaint-backend.ts";
 const { setDocCompositorBytes } = await import("../src/backend/doc-render.ts");
 
 // 参照合成器：nodes（结构化叶）自底向上 source-over；clippingMask 叶的 as 乘最近非剪裁基底的 alpha。
@@ -144,6 +145,49 @@ describe("LayersFace.mergeDown · 剪裁层向下合并到基底（v2 真路径�
     eq(m.clippingMask, false, "普通合并非剪裁");
     const p = px(m, 0, 0);
     assert(p[0] === 255 && p[1] === 0 && p[2] === 0, `上层红盖下层绿，实得 ${p}`);
+  });
+});
+
+// 装配根给嵌入的宿主补的三个方法（三维绘制返工工单第 18 刀，2026-12-17 Claude Opus 5.5）
+describe("WeebPaintBackend · 能不能向下合并、合并全部为新层、把一个图层换成几个", () => {
+  const solid = (w, h, c) => { const d = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < d.length; i += 4) d.set(c, i); return d; };
+  const rect = { x: 0, y: 0, w: 4, h: 2 };
+  const alphaAt = (be, id) => be.wp2.layerTiles.getRegion(id, 0, 0, 4, 2)[3];
+  it("能不能合：四种原因和 layerMergeDown 说的一样，问了什么都不变；能 = null", () => {
+    useStub();
+    const be = WeebPaintBackend.blank({ width: 4, height: 2 });
+    const bottom = be.docInfo().activeId, add = (name) => { const r = be.layerAdd(name); assert(r.ok); return r.id; };
+    const a = add("a"), b = add("b");
+    const same = (id, why) => {
+      const before = JSON.stringify(be.layerTree());
+      eq(be.layerMergeDownRefusal(id), why);
+      const r = be.layerMergeDown(id);
+      eq(r.ok, false); eq(r.msg, why); eq(JSON.stringify(be.layerTree()), before, "没变");
+    };
+    same(bottom, "bottom"); same(a, "empty-active");
+    be.layerSetProp(a, "clippingMask", true); same(b, "clipping-under"); be.layerSetProp(a, "clippingMask", false);
+    const g = be.layersFace.addGroup("组"); assert(g.ok);
+    be.layerSetActive(g.groupId); same(add("c"), "merge-into-group");
+    const r = be.layerExplode(a, [{ data: solid(4, 2, [255, 0, 0, 255]), name: "红" }], rect); assert(r.ok);
+    eq(be.layerMergeDownRefusal(r.ids[0]), null); eq(be.layerMergeDown(r.ids[0]).ok, true); eq(alphaAt(be, bottom), 255);
+    be.dispose();
+  });
+  it("换成几个：原地、从下往上、交回新的 id，一步；超过上限 = maxLayers。合并全部为新层：最上面，别的藏起来，一步", () => {
+    const be = WeebPaintBackend.blank({ width: 4, height: 2 }, { maxLayers: 4 });
+    const bottom = be.docInfo().activeId, top = be.layerAdd("上").id;
+    be.layerSetProp(bottom, "opacity", 0.5);
+    const tree0 = JSON.stringify(be.layerTree());
+    const parts = [{ data: solid(4, 2, [1, 2, 3, 255]), name: "p0" }, { data: solid(4, 2, [0, 0, 0, 0]), name: "p1" }];
+    eq(be.layerExplode(bottom, [...parts, ...parts], rect).msg, "maxLayers"); eq(JSON.stringify(be.layerTree()), tree0);
+    const r = be.layerExplode(bottom, parts, rect); assert(r.ok);
+    eq(be.layerTree().map((n) => `${n.id}:${n.name}:${n.opacity}`).join(), `${r.ids[0]}:p0:0.5,${r.ids[1]}:p1:0.5,${top}:上:1`);
+    eq(alphaAt(be, r.ids[0]), 255); eq(alphaAt(be, r.ids[1]), 0);
+    const tree1 = JSON.stringify(be.layerTree());
+    const st = be.layerStampAll("合并", { bytes: solid(4, 2, [9, 9, 9, 255]), rect }); assert(st.ok);
+    eq(be.layerTree().map((n) => `${n.id}:${n.visible}`).join(), `${r.ids[0]}:false,${r.ids[1]}:false,${top}:false,${st.id}:true`); eq(alphaAt(be, st.id), 255);
+    eq(be.layerStampAll("再一个", null).msg, "maxLayers");
+    be.undo(); eq(JSON.stringify(be.layerTree()), tree1); be.undo(); eq(JSON.stringify(be.layerTree()), tree0);
+    be.dispose();
   });
 });
 

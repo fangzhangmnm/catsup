@@ -18,7 +18,7 @@ API 总的号：2.2.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.7.0（系统层）
+- `paint` 3.8.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.4.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1321,7 +1321,7 @@ Composites everything visible in the image of one entry of image_mapping into a 
 
 ### paint.merge_layer_down
 
-Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. A blank upper layer is just removed and the lower one is left as it is. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below) or belowClipped (the one below has a clipping mask and this one does not). Returns { layer }: the id of the layer that stays.
+Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below), belowClipped (the one below has a clipping mask and this one does not) or blank (this layer is blank: there is nothing to merge). Returns { layer }: the id of the layer that stays.
 
 - 模块：paint
 - 参数：
