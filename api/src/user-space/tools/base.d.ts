@@ -230,7 +230,8 @@ export interface ToolDoc {
     };
 }
 export declare function openToolBase(deps: {
-    readonly doc: ToolDoc; /** 从一张面出发的一片面（组装的那一处把引擎的走法和算过之后的边的标记接起来；绘制工单第 65 刀）。不递 = 说不出。 */
+    readonly doc: ToolDoc; /** 现在的相机和视口（ctx.lastPointer 配现在的视角用）。不递 = 照那一下自己带的。 */
+    readonly viewNow?: () => Pick<PointerSample, "pf" | "vp">; /** 从一张面出发的一片面（组装的那一处把引擎的走法和算过之后的边的标记接起来；绘制工单第 65 刀）。不递 = 说不出。 */
     readonly faceRegion?: (asset: Guid, face: number, range: FaceRange) => readonly number[] | null;
     readonly scene: Guid; /** 现在在哪一层（工作台的视图）：读和写。 */
     readonly layerPath: () => readonly string[];

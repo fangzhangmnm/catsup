@@ -17,6 +17,8 @@ export declare class OrbitCamera implements PointerFrame {
     projection: Projection;
     fovY: number;
     nearMin: number;
+    /** 拍一份快照：之后这台相机再转再挪，快照不变（target 每次换的是整个对象，不原地改）。一下指针带着的相机就是它（输入模块施工单第 31 刀）。 */
+    snapshot(): OrbitCamera;
     /** target→eye 方向（单位）。 */
     eyeDir(): Pt3;
     /** 眼到 target 的距离（透视=由 halfH 与 fov 推出；正交=常数）。 */

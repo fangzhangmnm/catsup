@@ -1,4 +1,4 @@
-import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
+import type { PointerFrame, ScreenPlacement, Viewport } from "../../systems/pointer-frame/index.ts";
 import { type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
 import { type ConfirmCancelInput } from "./confirm-cancel.ts";
@@ -47,8 +47,17 @@ export declare function openToolChannel<S extends DeviceSample>(opts: {
         now(): number;
     };
 }): ToolChannel<S>;
-/** 交出去的一下指针：画布本地 CSS px、事件时间 ms、设备、压力 0..1、按着的修饰键、这一刻的视口（换算点按容差用）。 */
-export interface InputSample {
+/** 某一刻的视角：相机和视口的快照，之后相机再动、屏再变都不改它。输入模块只转手，不看相机里面（视口的高换算点按容差用）。 */
+export interface SampledView {
+    readonly pf: PointerFrame;
+    readonly vp: Viewport;
+}
+/**
+ * 交出去的一下指针：屏上的位置、事件时间 ms、设备、压力 0..1、按着的修饰键、采到这一下那一刻的相机和视口（SampledView）。
+ * 相机和视口在采到的那一刻就定了，之后谁也不再补、不再换（施工单第 31 刀，2026-12-17）：按下那一下可以隔一会儿才交出去（分出点还是拖之后），
+ *   中间转了视角，它指着的仍然是按下时指着的地方。相机动了、指针没动 = 新采的一下。
+ */
+export interface InputSample extends SampledView {
     readonly x: number;
     readonly y: number;
     readonly t: number;
@@ -58,10 +67,6 @@ export interface InputSample {
         readonly shift: boolean;
         readonly ctrl: boolean;
         readonly alt: boolean;
-    };
-    readonly vp: {
-        readonly w: number;
-        readonly h: number;
     };
 }
 /**
@@ -134,11 +139,8 @@ export interface InputReceiver {
     /** 问：这一刻的音系（phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
      *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */
     phonology(): Phonology;
-    /** 问：这一刻的视口（CSS px）。 */
-    viewport(): {
-        readonly w: number;
-        readonly h: number;
-    };
+    /** 问：这一刻的相机和视口（快照；收的那一方保证交出来的之后不变）。采一下指针问一次。 */
+    viewport(): SampledView;
 }
 /**
  * 一下指针按下，不管落在哪（施工单第 17 刀）。onViewport = 落在视口（画布）上；where = 落点，对收的那一方不透明
