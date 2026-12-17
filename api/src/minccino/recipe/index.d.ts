@@ -127,7 +127,7 @@ export interface ScreenRecipe {
         readonly aspect: number;
         readonly fit: boolean;
         readonly cropped_from?: number;
-        readonly pointer_pixels?: number;
+        readonly pointer_subpixels?: number;
     } | null;
     /** 只定比例（像素轴的 ratio）：屏 = 放得下的最大的 aspect（宽 ÷ 高）矩形，pixelate 照常是一个画面像素几个 CSS 像素；null = 不是这一种。每帧照画布换成固定屏（render3 的 fixedNow）。 */
     readonly ratio: {

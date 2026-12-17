@@ -1,4 +1,5 @@
-import type { PaintingRect } from "../../../paint-blob/painting.ts";
+import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
+import { type PaintingRect } from "../../../paint-blob/painting.ts";
 import type { TexelOwnersOf } from "../../../derived-data/texel-owners/index.ts";
 import type { DerivedDataSource } from "../../api/registry.ts";
 import type { PaintFinalSurface } from "../reads.ts";
@@ -40,11 +41,18 @@ export interface StrokeCoverage {
     /** 不用了。 */
     release(): void;
 }
-/** 开一份笔迹缓冲；canvas = 画布现在多大（随时问）。开不了 = null。 */
-export type StrokeCoverageMaker = (brush: StrokeCoverageBrush, canvas: () => {
-    readonly width: number;
-    readonly height: number;
-}) => StrokeCoverage | null;
+export interface StrokeCoverageMaker {
+    /** 开一份笔迹缓冲；canvas = 画布现在多大（随时问）。开不了 = null。 */
+    open(brush: StrokeCoverageBrush, canvas: () => {
+        readonly width: number;
+        readonly height: number;
+    }): StrokeCoverage | null;
+    /** 接下来要在这么大的画布上下笔：要先开的现在开好。叫几遍都一样；没叫过只是第一笔慢一点。 */
+    prepare(canvas: {
+        readonly width: number;
+        readonly height: number;
+    }): void;
+}
 /** 总接线在建文档时递：这份文档上圆笔的笔迹缓冲由谁开（显卡的那一份）。不递 = 都用 CPU 的。一份文档递一次。 */
 export declare function configureStrokeCoverage(src: Pick<DerivedDataSource, "derived">, maker: StrokeCoverageMaker): void;
 /** 照笔尖的一笔用哪一份。像素笔 = CPU 的（user 12-17：「像素笔 油漆桶可以CPU版，好写」）。 */
@@ -52,5 +60,7 @@ export declare function openTipCoverage(src: Pick<DerivedDataSource, "derived">,
     readonly width: number;
     readonly height: number;
 }): StrokeCoverage;
+/** 接下来要画这张图（进绘制模式、换 paint target 时用户态说一声；不是命令，什么都不写）：第一笔要用的先开好，开什么、开多大归这里。图不在、还没摊开 = 什么都不做。 */
+export declare function prepareToPaint(src: Pick<DerivedDataSource, "derived" | "reader">, image: Guid): void;
 /** 照一批存着的 face 的一笔（归它们的每个 texel 吃满）：只有 CPU 的。 */
 export declare const openFaceCoverage: (brush: StrokeCoverageBrush, faces: ReadonlySet<number>) => StrokeCoverage;

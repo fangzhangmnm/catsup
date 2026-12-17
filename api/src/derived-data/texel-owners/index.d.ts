@@ -6,7 +6,7 @@ import type { DerivedAttributes } from "../derived-attributes/index.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 /** 一份最多多少格（宽 × 高）；再大 = 不算，说原因。 */
 export declare const TEXEL_OWNERS_MAX_CELLS: number;
-/** 一格的一个取样点：在最后那一份的哪张面上、平面上的位置。 */
+/** 一格的取样点：在最后那一份的哪张面上、平面上的位置。 */
 export interface TexelSample {
     readonly face: number;
     readonly u: number;
@@ -17,23 +17,23 @@ export interface TexelOwnersOf {
     /** 这一列占着的范围（从这一列的数算的；不是画布多大）。 */
     readonly width: number;
     readonly height: number;
-    /** 每一块有哪几张小面（最后那一份的面的行号，从小到大）。一块 = 存着的一张面的全部小面（定义 ①）。 */
+    /** 每一块有哪几张有位置的小面（最后那一份的面的行号，从小到大；一张都没有 = 空的）。一块 = 存着的一张面的全部小面（定义 ①）。 */
     readonly blockFaces: readonly (readonly number[])[];
     /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；−1 = 没人。 */
     readonly owner: Int32Array;
     /** 最后那一份的这张面在哪一块里；没有位置 = −1。 */
     blockOf(face: number): number;
-    /** 一块在平面上的外框：[u0, v0, u1, v1]。 */
+    /** 一块在平面上的外框：[u0, v0, u1, v1]。没有小面的块 = [0, 0, 0, 0]。 */
     boundsOf(block: number): readonly [number, number, number, number];
     /** 最后那一份的这张面的多边形（u、v 两个一组，从最小的角起、面积为正的方向）；没有位置 = null。 */
     polygonOn(face: number): Float64Array | null;
-    /** 这一格的取样点：镜出来的每一份一个（定义 ③）；没人、不在范围里 = 空。 */
-    samples(x: number, y: number): readonly TexelSample[];
+    /** 这一格的取样点（定义 ③）；没人、不在范围里 = null。 */
+    sample(x: number, y: number): TexelSample | null;
     /** 平面上这一点在这张面上的空间位置（定义自己的坐标，米）；这张面没有多边形 = null。 */
     positionOn(face: number, u: number, v: number): readonly [number, number, number] | null;
 }
 /** 一种几何交的做法：递进来的表上，角上的那一列（照角的行号排，两个一组）；不在、不是宽 2 的小数 = null。
- *  touched：账上这样东西写过的这些地方，这一列的那一份的格子还对不对（true = 得从头算）。只挪了点不用报（三角形的缓存会报，这里只补）。可以多报，不许漏。 */
+ *  touched：账上这样东西写过的这些地方，这一列的那一份的格子还对不对（true = 要补）。只挪了点不用报（三角形的缓存会报）。可以多报，不许漏。 */
 export interface TexelOwnersKind {
     column(tables: AttributeTables, name: string): ArrayLike<number> | null;
     touched(a: AssetTouched, name: string): boolean;

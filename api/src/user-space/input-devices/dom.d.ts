@@ -2,6 +2,7 @@ import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import { type LongPressCount } from "./long-press.ts";
 import type { Devices } from "./devices.ts";
 import type { Device } from "./device-model.ts";
+import type { PointerIntegers } from "./pointer-integers.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
     x: number;
@@ -110,6 +111,8 @@ export interface GestureOpts {
     onLongPress?(e: LongPressCount): void;
     /** 认设备（devices.ts）：每一下指针记一笔。 */
     devices?: Devices;
+    /** 遥测：指针的坐标是不是整数（pointer-integers.ts）。页面上每一下按下、挪动各记一次，记的是换算之前的 clientX / clientY。 */
+    integers?: PointerIntegers;
     /** 页面上每一下指针按下（不管落在画布上还是界面元素上，AnyPress）：答 true = 吃掉。document 捕获阶段问，排在画布自己的监听前面。 */
     onAnyPress?(p: AnyPress): boolean;
     /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */

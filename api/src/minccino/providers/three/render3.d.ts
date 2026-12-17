@@ -1,4 +1,4 @@
-import type { RenderProvider, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
+import type { RenderProvider, SharedGraphics, XRFacade, XRHand, XRRigPose, XRRay, LineStyle, ProviderCaps, FrameInput } from "../../index.ts";
 import { type BudgetReport, type Measurement, type Vec3, type View, type ViewportSize } from "../../index.ts";
 import { type Held, type SceneSource } from "../../contract/scene-source.ts";
 import { type PerfSink } from "../../perf.ts";
@@ -25,6 +25,8 @@ export declare class Renderer3 implements RenderProvider {
     private textures;
     /** 显卡画面交出去过没有（sharedGraphics）。交出去过 = 别人会在这块画面上画，引擎每次自己碰显卡之前把 three 记着的状态作废。 */
     private graphicsShared;
+    /** 显卡画面丢过几次（SharedGraphics.generation）。 */
+    private graphicsLosses;
     private readonly noMap;
     private readonly mapU;
     private readonly mapSizeU;
@@ -129,7 +131,7 @@ export declare class Renderer3 implements RenderProvider {
     caps(): ProviderCaps;
     dispose(): void;
     /** 共用显卡画面（绘制工单第 14 刀）：交出 three 画画用的那一个 WebGL2 上下文。不是 WebGL2 = null。 */
-    sharedGraphics(): unknown;
+    sharedGraphics(): SharedGraphics | null;
     /** 引擎要碰显卡了：画面交出去过 = 别人可能动过显卡的状态，three 记着的那一份不作数，作废（three 把状态设回它的缺省、之后照常设）。 */
     private ownGraphics;
     /** XR 画质（会话开始前设才生效；dev A/B 用）。foveation 0=全分辨率…1=周边最低；framebufferScale 相对设备推荐值。 */
@@ -196,13 +198,7 @@ export declare class Renderer3 implements RenderProvider {
      * （拖着改的时候影子停在上一份，停手后跟上；第一次立刻烘）；烘的时间记在 perf.last["aoBake"]。场景是空的（没有包围球）= 不烘、不遮。
      */
     private syncPaper;
-    /**
-     * 风格那条路（Tron 第 1 步：像素描边）：① 模型画进小图（画布设备像素 ÷ k，k = 像素化 × 设备像素比取整，整数倍）——相机用 view offset 让小图恰好盖住
-     * 「k × 小图」那么大一块，画布外多出来的那一点裁掉，叠加层和小图逐像素对齐；② 描边（后处理挂点）③ 最近邻放大回画布并写回深度 ④ 叠加层那一层
-     * （网格、三轴、选中边、吸附、gizmo、文字、X 光线）按原分辨率画在上面，被写回的深度挡。选中 / 悬停的面是槽里的节点，跟着模型一起像素化。
-     */
-    /** 像素天每弧度几格：画面中心一个屏幕像素 = 一格。相机的竖直视野盖住整块画布，走屏幕那条路时一个屏幕像素 = ky 个设备像素
-     *  （固定屏、全屏、铺满都一样算：全屏改的是 ky，所以换全屏会按新的密度重烘）；不走屏幕那条路 = 一个设备像素一格。正交相机没有视野角，照 45° 算。 */
+    /** 像素天每弧度几格：画面中心一个渲染像素 = 一格。视口 = 屏，所以只看屏有几行和相机的竖直视场角，和窗口多大、放大几倍无关（铺满的屏行数跟着窗口变，那时按新的行数重烘）。 */
     private pixelSkyDensity;
     /** 天照哪个竖直视场角画（弧度）= 相机的（视口 = 屏，所以就是屏里看到的）；正交相机没有视野角，照 45° 算。 */
     private skyFovY;
@@ -212,6 +208,11 @@ export declare class Renderer3 implements RenderProvider {
     screenOnPage(): ScreenOnPage;
     /** 一个渲染像素有多少个手感像素（看得清看不清照它判）。辅助几何的量尺（OverlayCtx）里是同一个数。 */
     feelPerRenderPixel(): number;
+    /**
+     * 走屏幕的那条路：屏就是视口，相机的画面正好是整块屏，窗口和画布多大不进相机。屏有几格、摆在画布哪里、放大几倍都由 layout() 给。
+     * ① 内容、网格、三轴、辅助几何画进小图（一格 = 一个渲染像素，cols × rows）② 后处理（描边、量化，或者辉光）；排在后处理之后的辅助几何接着画进同一张小图
+     * ③ 整数倍放大到画布上屏的那一块，屏外是壳或者黑边 ④ 有原分辨率的辅助几何才多一遍：照画布的分辨率画在屏里，拿画布分辨率的深度挡。
+     */
     private renderStyled;
     /** 这一遍画线之前：面的平面画进 w × h。这一帧没有线、没有网格和坐标轴 = 不画。VR 还没接（要两只眼睛各画一张）= 当作没有面、线全露。 */
     private prepareLines;

@@ -15,7 +15,7 @@ export interface ScreenSpec {
         readonly aspect: number;
         readonly fit: boolean;
         readonly cropped_from?: number;
-        readonly pointer_pixels?: number;
+        readonly pointer_subpixels?: number;
     } | null;
     readonly ratio: {
         readonly aspect: number;
@@ -32,8 +32,8 @@ export interface ScreenLayout {
     readonly y: number;
     readonly w: number;
     readonly h: number;
-    /** 一个渲染像素横竖各分成几个鼠标位置的像素（正整数）。 */
-    readonly pointerPixels: number;
+    /** 一个渲染像素横竖各分成几个鼠标位置的子像素（正整数）。 */
+    readonly pointerSubpixels: number;
     /** 外面有壳或者黑边（不是铺满）。 */
     readonly inset: boolean;
     readonly viewport: ScreenViewport;
@@ -52,10 +52,10 @@ export interface ScreenOnPage {
     readonly viewport: ScreenViewport & {
         readonly cells: ScreenCellLookup;
     };
-    /** 画面几格（渲染像素）、一格横竖各分成几个鼠标位置的像素。 */
+    /** 画面几格（渲染像素）、一格横竖各分成几个鼠标位置的子像素。 */
     readonly cols: number;
     readonly rows: number;
-    readonly pointerPixels: number;
+    readonly pointerSubpixels: number;
     /** 画布上的一点（CSS 像素）→ 屏上的一点（手感像素，屏的左上角起）。 */
     toScreen(x: number, y: number): {
         x: number;
@@ -74,9 +74,9 @@ export interface ScreenOnPage {
  *  null = 这一点在屏外。「在不在屏里」全程序只在这里判，别处问它，不自己和视口的宽高比。
  *  格 = 左闭右开、上闭下开。格线照 toScreen 同一句算，再用比较号比：指针正好压在格线上（鼠标的坐标是整数，常有）也不会因为小数的尾巴落到隔壁一格。不加容差。 */
 export interface ScreenCellLookup {
-    /** 真相只有一个 = 鼠标位置的像素；它的格号 ÷ 份数往下取整 = 它所在的渲染像素。两个正中都是手感像素。 */
+    /** 真相只有一个 = 鼠标位置的子像素；它的格号 ÷ 份数往下取整 = 它所在的渲染像素。两个正中都是手感像素。 */
     cellAt(x: number, y: number): {
-        readonly pointerPixelCenter: {
+        readonly pointerSubpixelCenter: {
             x: number;
             y: number;
         };

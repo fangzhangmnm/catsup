@@ -6,11 +6,13 @@ import type { Device, RawKind, DeviceSample } from "../input-devices/device-mode
 import type { LongPressCount } from "../input-devices/long-press.ts";
 import { type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 import type { Devices } from "../input-devices/devices.ts";
+import type { PointerIntegers } from "../input-devices/pointer-integers.ts";
 import { type OnScreenKeys } from "../input-devices/on-screen-keys.ts";
 export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "../input-devices/device-model.ts";
 export { PenDriver } from "../input-devices/pen.ts";
 export { Devices, hasTouchScreen, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
 export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { PointerIntegers } from "../input-devices/pointer-integers.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { LongPressTimer, type LongPressCount, type LongPressAt, type LongPressDeps } from "../input-devices/long-press.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
@@ -187,7 +189,8 @@ export interface InputGateLike extends KeyGate {
 export declare function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: {
     readonly screen: ScreenPlacement;
     readonly gate?: InputGateLike;
-    readonly devices?: Devices;
+    readonly devices?: Devices; /** 遥测：指针的坐标是不是整数（整页一份，由总接线拿着）。 */
+    readonly integers?: PointerIntegers;
     readonly onHardPress?: (clientX: number, clientY: number) => void;
     readonly watch?: InputWatch;
     readonly onScreen?: OnScreenKeys;

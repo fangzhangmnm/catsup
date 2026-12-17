@@ -12,7 +12,7 @@ export declare function sharedPaintingPort(gl: WebGL2RenderingContext): {
     readonly port: Gl2Port;
     readonly textureOf: (composited: Composited) => unknown;
 };
-/** 笔尖边缘的曲线的 GLSL（和画画软件的笔同一条，全仓一份）：在显卡上算笔迹缓冲的那一份（src/app/stroke-coverage-graphics.ts）用。 */
+/** 笔尖边缘的曲线的 GLSL（和画画软件的笔同一条，全仓一份）：在显卡上算笔迹缓冲的那一份（src/systems/paint/base/stroke-coverage-graphics.ts）用。 */
 export { STAMP_FALLOFF_GLSL };
 /** 全部的画在内存里的图块（图层现在的、撤销记录里旧的；画画内核的一个图块池，整页一份）。raw = 没压的，compressed = 压着的，字节。 */
 export interface PaintingTiles {

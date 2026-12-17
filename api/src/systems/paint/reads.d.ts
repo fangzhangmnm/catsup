@@ -18,8 +18,10 @@ export declare const texelOwners: (C: Pick<CommandContext, "derivedData">, asset
 export declare function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid, column: string): PaintFinalSurface | null;
 /** 账上这样东西写过的这些地方，它的表面（点的位置、面的圈、这一列 UV）动没动过。可以多报，不漏。 */
 export declare const surfaceTouched: (a: AssetTouched, column: string) => boolean;
+/** 最后那一份的这张面在这一列上有没有多边形（有位置、切得出三角形；和「每一格归谁」的定义 ① 同一句，不为它去算那一份）。 */
+export declare function hasPolygon({ mesh, uv }: PaintFinalSurface, face: number): boolean;
 /** 这一列占着的范围（格）：有位置、切得出三角形的面的 u、v 的最大值往上取整（和「每一格归谁」的定义 ⑤ 同一句，不为它去算那一份）。 */
-export declare function uvExtent({ mesh, uv }: PaintFinalSurface): {
+export declare function uvExtent(surface: PaintFinalSurface): {
     readonly width: number;
     readonly height: number;
 };

@@ -1,5 +1,7 @@
 import type { StoredLook, StoredPixel } from "./stored.ts";
 export type { StoredLook };
+/** 摄像机那一格是 2.23.0 存的老名字 fov_y（2026-12-17 改名）：退役，读的时候不理、存的时候不写，整份画风照样合法。 */
+export declare const hasRetiredFovY: (camera: unknown) => boolean;
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。
  *  模板、屏幕模板的名字只要是一个不空的词：这个程序不认识的照样合法（填的时候照「线稿」/「不模拟」、说一句）。 */
 /** 画风模板、环境预设填的几格各自的检查（叠上改了的参数之后查；src/look/stored.ts 的 fillTemplate 用）。 */

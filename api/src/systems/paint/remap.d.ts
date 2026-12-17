@@ -10,16 +10,26 @@ export interface RemapShifts {
 }
 /** auto_uv.pack、auto_uv.receive 交回的 moved、shifts → 搬 texel 用的样子。 */
 export declare function remapShiftsOf(out: Dict): RemapShifts;
-/** 一条命令开头记下的 before：最后那一份的这一列（拷贝）和它的「每一格归谁」里要用的几样（拷贝）。 */
+/** 一条命令开头记下的 before：点了名的面在最后那一份上的这一列，和它们的「每一格归谁」。只拷这几张面的（绘制返工工单第 12 刀，2026-12-16）。 */
 export interface RemapBefore {
     readonly faceRows: number;
-    readonly uv: Float64Array;
-    readonly width: number;
-    readonly height: number;
-    /** before 的每一格归哪一块（−1 = 没人）。 */
+    /** 点了名的、有位置的小面（最后那一份的行号）→ 它在哪一块、它那一圈角的值（照圈的先后，u、v 两个一组）。不在里面 = before 里没有位置，或者没有点名。 */
+    readonly faces: ReadonlyMap<number, {
+        readonly block: number;
+        readonly uv: Float64Array;
+    }>;
+    /** 每张小面在 before 里有没有位置（1 = 有），不管点没点名：搬的时候碰到有位置、却没有点名的 = 抛，不当成没画过的去清。 */
+    readonly placed: Uint8Array;
+    /** 这几块各自的外框里，before 的每一格归哪一块（−1 = 没人）。 */
+    readonly windows: ReadonlyMap<number, OwnerWindow>;
+}
+/** 一块外框里的归属：[x, x + w) × [y, y + h)，照行排。 */
+interface OwnerWindow {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
     readonly owner: Int32Array;
-    /** 最后那一份的面 → before 里它在哪一块；没有位置 = −1。 */
-    readonly blockOfFace: Int32Array;
 }
 /** 搬了几张存着的面：原样拷贝、重采样、清成空白。 */
 export interface RemapCounts {
@@ -27,8 +37,9 @@ export interface RemapCounts {
     readonly resampled: number;
     readonly cleared: number;
 }
-/** 这个定义的这一列现在的样子，拷一份。这一列不在、读不出 = null（这时每张面都算 before 里没有 uv）。 */
-export declare function remapBefore(ctx: CommandContext, guid: Guid, column: string): RemapBefore | null;
+/** 这个定义的这一列现在的样子，拷下 faces（存着的面；null = 全部）的那几块：之后 remapTexels 点名的面、在这里有位置的，都要在 faces 里。
+ *  这几张面现在都没有位置 = 没有要拷的，也不去问「每一格归谁」。这一列不在、读不出 = null（这时每张面都算 before 里没有 uv）。 */
+export declare function remapBefore(ctx: CommandContext, guid: Guid, column: string, faces?: ReadonlySet<number> | null): RemapBefore | null;
 /** image_mapping 里照这一列画的每一张 image（去重，照行的先后）。 */
 export declare function imagesOn(r: AssetReader, guid: Guid, column: string): Guid[];
 /** 有几张面的 texel 在搬之前住在另一张 image 里（绘制工单第 28 刀）：这些面是从别的定义搬进这个定义的，uv 的数照抄过来、还没有 texel 跟着。
@@ -53,6 +64,8 @@ export interface RemapLayers {
 export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter | RemapShifts, from?: RemapFrom): RemapCounts & {
     readonly layers?: readonly RemapLayers[];
 };
+/** 一张面都不点。 */
+export declare const NO_FACES: ReadonlySet<number>;
 /** 绘制系统搬 texel 的四条命令。 */
 export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.remap", {
     readonly asset: {
@@ -167,3 +180,4 @@ declare module "../api/registry.ts" {
     interface ApiCommandMap extends CommandMapOf<typeof REMAP_COMMANDS> {
     }
 }
+export {};

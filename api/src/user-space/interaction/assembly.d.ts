@@ -13,11 +13,14 @@ import type { OrbitCamera, Viewport } from "../../view/camera.ts";
 import { type InteractionKernelDeps } from "./kernel.ts";
 import type { InteractionUiInterface } from "./ui-interface.ts";
 import { type InteractionMarks } from "./periphery/marks.ts";
+import { type PaintAhead } from "./periphery/paint-ahead.ts";
 type ToolContext = NonNullable<ModeToolVariant["context"]>;
 export interface Interaction {
     readonly ui: InteractionUiInterface;
     readonly input: InputReceiver;
     readonly marks: InteractionMarks;
+    /** 绘制模式里先替第一笔备好（./periphery/paint-ahead.ts）：总接线的循环每次同步叫 sync；跟着这一份交互一起收。 */
+    readonly paintAhead: Pick<PaintAhead, "sync">;
     /** 现在在哪一层（active-path.ts 的读法；总接线读选区、判断「现在在哪一层变了」用）。 */
     layerPath(): readonly string[];
     /** 现在在哪一层变了（视图那一格被写了，或者文档变了、存着的路走得通的那一段变了）：总接线的同步点叫一次。 */

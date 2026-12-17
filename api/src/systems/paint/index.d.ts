@@ -1,7 +1,8 @@
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, COLOR_SETTINGS, COLOR_SETTINGS_VERSION, isReadableColor, readImageMapping, readColorSettings, type ImageMappingRow, type ColorSettings } from "./properties.ts";
 export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
-export { configureStrokeCoverage, type StrokeCoverageMaker } from "./base/stroke-coverage.ts";
+export { configureStrokeCoverage, prepareToPaint, type StrokeCoverageMaker } from "./base/stroke-coverage.ts";
+export { strokeCoverageGraphics } from "./base/stroke-coverage-graphics.ts";
 export { FILL_COMMANDS } from "./fill.ts";
 export { ADJUST_COMMANDS } from "./adjust.ts";
 export { SPLIT_COMMANDS, paintLayerColors, type PaintLayerColor } from "./split.ts";

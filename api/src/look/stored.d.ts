@@ -45,7 +45,7 @@ export interface StoredTones {
 }
 /** 画风的摄像机那一格：竖直视场角（弧度）。 */
 export interface LookCamera {
-    readonly fov_y: number;
+    readonly fov_y_recommendation: number;
 }
 /** 文件里的一份画风。 */
 export interface StoredLook {
@@ -69,8 +69,9 @@ export interface StoredLook {
     readonly color?: {
         readonly dither: LookColorAxis["dither"];
     };
-    /** 摄像机（look 子模块 2.23.0；user 2026-12-16「推荐fov属于画风，相机跟着动……画风里面专门开一个摄像机的」）：竖直视场角，弧度。不写 = 照屏幕推荐的（设备表的 fov_y）。
-     *  相机跟着画风走（src/user-space/interaction/look-camera.ts）；引擎不从画风里读它。 */
+    /** 摄像机（look 子模块 2.23.0；user 2026-12-16「推荐fov属于画风，相机跟着动……画风里面专门开一个摄像机的」）：推荐的竖直视场角，弧度。不写 = 照屏幕推荐的（设备表的 fov_y_recommendation）。
+     *  真相是相机的 fov_y（user 2026-12-17：「画风是视场角推荐，相机是真相」）：人动了画风，相机换成推荐的（src/user-space/interaction/look-camera.ts）；引擎不从画风里读它。
+     *  2.24.0（2026-12-17）由 fov_y 改名。 */
     readonly camera?: LookCamera;
     /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
     readonly device?: string;
@@ -167,9 +168,11 @@ export declare function resolvedLook(s: StoredLook): Look;
 /** 这一份画风里引擎画不出来、照最近的画了的几样，加上填的时候要说的（不认识的设备）。每样一句话；空 = 都照着画。文件里的值不动。 */
 export declare function lookGaps(s: StoredLook): readonly string[];
 /** 屏幕推荐的竖直视场角（弧度）；屏不认识 = 缺省。 */
-export declare const screenFovY: (s: StoredLook) => number;
-/** 这一份画风的竖直视场角（弧度）：自己写了的 → 屏幕推荐的。相机照它走。 */
-export declare const lookFovY: (s: StoredLook) => number;
+export declare const screenFovYRecommendation: (s: StoredLook) => number;
+/** 这一份画风推荐的竖直视场角（弧度）：自己写了的 → 屏幕推荐的。只是推荐，真相是相机的 fov_y（src/user-space/interaction/look-camera.ts）。 */
+export declare const lookFovYRecommendation: (s: StoredLook) => number;
+/** 画风自己写的摄像机那一格；没写、写的是退役的老名字 = undefined（跟屏幕推荐的）。 */
+export declare const ownCamera: (s: StoredLook) => LookCamera | undefined;
 /** 全屏（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 SCREEN_FILL）：模拟屏幕的固定分辨率换成铺满，一个画面像素照屏幕自己的大小（pixel_size），壳画成窗口四边的一圈框。
  *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，放大照旧是整数倍，壳的框收到最窄。 */
 export declare function withScreenFill(look: Look, fill: boolean): Look;

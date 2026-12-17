@@ -1,6 +1,6 @@
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "./index.ts";
-/** 屏上一点（手感像素）→ 它所在的鼠标位置的像素的正中；屏外 = null（没有格）。视口没带格（VR、没有屏）= 原样。 */
+/** 屏上一点（手感像素）→ 它所在的鼠标位置的子像素的正中；屏外 = null（没有格）。视口没带格（VR、没有屏）= 原样。 */
 export declare const aimAt: (vp: Viewport, x: number, y: number) => {
     x: number;
     y: number;
