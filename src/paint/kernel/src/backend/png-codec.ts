@@ -76,8 +76,9 @@ function hasChunk(png: Uint8Array, name: string): boolean {
 
 /** straight RGBA 字节 → PNG（无损，逐字节保真）。opts.dpi → 写 pHYs（导出打印文件用；ora 不传）。 */
 export async function encodePngFromBytes(data: Uint8ClampedArray, w: number, h: number, opts: { dpi?: number } = {}): Promise<Uint8Array> {
-  // UPNG 需要独立 ArrayBuffer（防 subarray 偏移）
-  const buf = new Uint8Array(data).buffer;
+  // UPNG 需要独立 ArrayBuffer（防 subarray 偏移）。本来就占满自己的 buffer = 直接交，不再拷一份（UPNG 的 encode 不改输入，它自己先拷）。
+  const whole = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength;
+  const buf = whole ? data.buffer as ArrayBuffer : new Uint8Array(data).buffer;
   let png = new Uint8Array(UPNG.encode([buf], w, h, 0));
   if (opts.dpi) png = insertPhys(png, opts.dpi);
   return png;

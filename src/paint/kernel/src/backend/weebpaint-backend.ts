@@ -25,7 +25,8 @@ import { HostedSteps, type StepHost } from "./workpiece/hosted-steps.ts";
 import type { WriteToken } from "./workpiece/workpiece.ts";
 import { getFilterKernel } from "./filters/index.ts";
 import type { FilterKernel, FilterParams } from "./filters/kernel.ts";
-import { PaintingWorkpiece, type PaintingData, type PaintingDataNode } from "./workpiece/painting-workpiece.ts";
+import { PaintingWorkpiece, leavesOf, releaseShared, type PaintingData, type PaintingDataNode } from "./workpiece/painting-workpiece.ts";
+import { LayerPngs } from "./workpiece/frozen-painting.ts";
 import { PaintingView, findViewNodeById, type ViewLeaf } from "./workpiece/painting-view.ts";
 import type { PerspHost } from "./workpiece/persp-component.ts";
 import { LayersFace } from "./layers-face.ts";
@@ -136,12 +137,22 @@ export interface BackendEncodeOpts {
   whenNoMergedImage?: "write-transparent-placeholder";
 }
 
-/** 一份画拷出来的样子（frozen()）：全部是数据，和画没有牵连了——画之后怎么改、放没放掉都不影响它。只读。 */
-export interface BackendFrozen {
-  /** 图层、像素、背景。拿它再建一份画 = WeebPaintBackend.fromData(data)。 */
+/** 一份画拷出来的样子（frozen()）：画之后怎么改、放没放掉都不影响它。只读。
+ *  像素不拷，拿着图块（三维绘制返工工单第 25 刀，2026-12-17）：拿着的人用完 release()，漏了 = 图块一直占着。
+ *  合成图不在里面：谁要编谁当场合成（mergedImage()，交给 encodeFrozen）。 */
+export class BackendFrozen {
+  /** 图层、像素、背景。拿它再建一份画 = WeebPaintBackend.fromFrozen。 */
   readonly data: PaintingData;
-  /** 同一刻合成好的整张（直值 RGBA；背景显示着 = 垫着背景）。合成面缺席（没有显卡接口、画面丢着）= null。 */
-  readonly merged: BackendPixelsPlane | null;
+  /** 每个图层上次编好的 PNG：编这一份时用它、也往里记。 */
+  readonly pngs: LayerPngs;
+  private _holders = 1;
+  constructor(data: PaintingData, pngs: LayerPngs) { this.data = data; this.pngs = pngs; }
+  /** 多一个人拿着同一份；各自 release。 */
+  hold(): this { if (this._holders <= 0) throw new Error("BackendFrozen: hold after release"); this._holders++; return this; }
+  release(): void {
+    if (this._holders <= 0) throw new Error("BackendFrozen: released twice");
+    if (--this._holders === 0) releaseShared(this.data);
+  }
 }
 
 export interface BackendOpenResult {
@@ -195,6 +206,8 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   private _compositor: DocCompositorBytesFn;
   private _hostedSteps: HostedSteps | null;
   private _disposed = false;
+  /** 每个图层上次编好的 PNG：没动过的图层存的时候不重编。 */
+  private _pngs = new LayerPngs();
   private _listeners = new Set<(ev: BackendChangeEvent) => void>();
   // ---- 栅格域（C8 档口）：懒建——纯结构/codec 用途的 backend 不付 GL/软 arena 钱 ----
   private _room: GlRoom | null = null;
@@ -266,6 +279,13 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     return new WeebPaintBackend(data, inject);
   }
 
+  /** 照拷出来的一份建：图块直接共用（谁先改谁那一块才另开），编好的 PNG 也带过来。frozen 照旧归叫的人放。 */
+  static fromFrozen(frozen: BackendFrozen, inject: BackendInject = {}): WeebPaintBackend {
+    const be = new WeebPaintBackend(frozen.data, inject);
+    be._pngs = frozen.pngs.copy();
+    return be;
+  }
+
   /** 魔数嗅探：zip→ora、8BPS→psd（后棒）、png→UPNG 单图成层、其余→注入解码器单图成层。
    *  opts.only = "ora"：宿主已经知道这些字节该是一份 .ora，不是 = 抛，不当成一张图打开（三维绘制返工工单第 24 刀，2026-12-17）。 */
   static async open(bytes: Uint8Array, inject: BackendInject = {}, opts: { only?: "ora" } = {}): Promise<BackendOpenResult> {
@@ -333,21 +353,46 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     // merged 合成（mergedimage/缩略图）：合成面可用则渲（per-tenant 注入，缺省全局接缝）；合成面缺席 →
     // null → 编码器抛，除非调用方明写 whenNoMergedImage（透明占位；层数据完整，mergedimage 只是预览件）。
     //   背景显示着 = 最底下垫背景色，合成图不透明（和显示、导出图同一张图）；不显示 = 保留 alpha。
-    return WeebPaintBackend.encodeFrozen(this.frozen(), { ...opts, wroteWith: this._inject.appVersion ?? "" });
+    const frozen = this.frozen();
+    try { return await WeebPaintBackend.encodeFrozen(frozen, { ...opts, merged: () => this.mergedImage(), wroteWith: this._inject.appVersion ?? "" }); }
+    finally { frozen.release(); }
   }
 
-  /** 拷出这份画现在的样子（图层和合成图是同一刻的，当场拷完）。宿主要先把画放掉、以后再编，或者抄一份出去时用。 */
-  frozen(): BackendFrozen {
+  /** 拷出这份画现在的样子（像素共用图块，不拷）。宿主要先把画放掉、以后再编，或者抄一份出去时用。用完 release()。
+   *  apart = 给另一份画用：编好的 PNG 各记各的。 */
+  frozen(opts: { apart?: boolean } = {}): BackendFrozen {
     this._guard();
-    return { data: this._wp2.exportData(), merged: this._compositor(this._view.layers, this._view.width, this._view.height, shownBackgroundColor(this._view.background)) };
+    return new BackendFrozen(this._wp2.exportShared(), opts.apart ? this._pngs.copy() : this._pngs);
+  }
+
+  /** 现在合成好的整张（直值 RGBA；背景显示着 = 垫着背景）。合成面缺席（没有显卡接口、画面丢着）= null。 */
+  mergedImage(): BackendPixelsPlane | null {
+    this._guard();
+    return this._compositor(this._view.layers, this._view.width, this._view.height, shownBackgroundColor(this._view.background));
+  }
+
+  /** 拷出来的一份合成好的整张，画已经不在手上时用：临时建一份（图块共用）、合成、放掉。和当时那份画的 mergedImage() 逐字节一样。画面丢着 = null。 */
+  static mergedImageOf(frozen: BackendFrozen, gl: Gl2Port): BackendPixelsPlane | null {
+    const be: WeebPaintBackend = WeebPaintBackend.fromFrozen(frozen, { gl, compositorBytes: (nodes, w, h, background) => be.compositeToBytes(nodes, w, h, background) });
+    try { return be.mergedImage(); } finally { be.dispose(); }
   }
 
   /** 把拷出来的一份编成 .ora；画已经放掉了也行。encodeOra 就是「拷出来、编」，走的是这同一个。
+   *  没动过的图层用上次编好的 PNG；要编的一层一层摊开，编完就放。编的时候自己拿着 frozen，叫完就可以 release。
+   *  merged = 同一刻合成好的整张；写成函数 = 叫这里的那一下当场叫一次，编完预览图就放掉。
    *  wroteWith = 写进文件的「谁写的」；warn = 编码器有话说时往哪说。 */
-  static async encodeFrozen(frozen: BackendFrozen, opts: BackendEncodeOpts & { wroteWith: string; warn?: (msg: string) => void }): Promise<Uint8Array> {
-    const blob = await encodeDocToOra(paintingDataToEncodeDoc(frozen.data), {
+  static async encodeFrozen(frozen: BackendFrozen, opts: BackendEncodeOpts & { merged: BackendPixelsPlane | null | (() => BackendPixelsPlane | null); wroteWith: string; warn?: (msg: string) => void }): Promise<Uint8Array> {
+    frozen.hold();
+    try {
+      const bytes = await WeebPaintBackend._encode(frozen, opts);
+      frozen.pngs.keepOnly(new Set([...leavesOf(frozen.data.nodes)].map((n) => n.id!)));
+      return bytes;
+    } finally { frozen.release(); }
+  }
+  private static async _encode(frozen: BackendFrozen, opts: Parameters<typeof WeebPaintBackend.encodeFrozen>[1]): Promise<Uint8Array> {
+    const blob = await encodeDocToOra(paintingDataToEncodeDoc(frozen.data, frozen.pngs), {
       wroteWith: opts.wroteWith, warn: opts.warn,
-      mergedBytes: frozen.merged,
+      mergedBytes: opts.merged,
       whenNoMergedImage: opts.whenNoMergedImage,
       desk: opts.editorSidecar,
       referenceFiles: opts.referenceFiles ? new Map(opts.referenceFiles.map((f) => [f.path, f.bytes])) : undefined,
@@ -359,7 +404,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   async exportImage(fmt: "png" | "jpg"): Promise<Uint8Array> {
     this._guard();
-    const merged = this._compositor(this._view.layers, this._view.width, this._view.height, shownBackgroundColor(this._view.background));
+    const merged = this.mergedImage();
     if (!merged) throw new Error("exportImage: no compositor available (no GL/soft inject) — failing loudly, no placeholder output");
     if (fmt === "png") return encodePngFromBytes(merged.data, merged.w, merged.h);
     const enc = this._inject.jpgEncoder;

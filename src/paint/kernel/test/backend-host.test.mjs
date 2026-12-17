@@ -5,6 +5,7 @@
 //   ④ 显卡接口写成函数：第一次要用时才问，没有 = 合成交 null、落层交 ok: false，之后有了照常
 //   ⑤ 一份画在显卡上只有一套图块；放掉 = 还清；画面丢了又恢复 = 从内存重建
 //   第 24 刀（2026-12-17）：⑥ 拷出冻结的一份、编成 .ora（画放掉了也行）= encodeOra，逐字节；open 只收 .ora
+//   第 25 刀（2026-12-17）：拷出来、抄一份都共用图块，不拷像素；没动过的图层不重编，存出来和从头编的逐字节一样
 //   ⑦ 新建放在最上面；拆图层一块一块交像素 = 整块交
 //   ⑧ 图块池的接线口：压了之后像素逐字节不变
 import "./kernel-shim.mjs";
@@ -14,6 +15,8 @@ installDomParserShim();
 
 const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts");
 const { SoftGl2Port } = await import("../src/backend/soft-gl2-port.ts");
+const { appTilePool } = await import("../src/backend/tiles/app-tile-pool.ts");
+const { LayerPngs } = await import("../src/backend/workpiece/frozen-painting.ts");
 const { GLBoard } = await import("../src/shell/gl-board.ts");
 
 const W = 300, H = 270;
@@ -118,20 +121,53 @@ describe("装配根的宿主面：合成一帧、落一张图", () => {
 
 const rejects = async (p) => { try { await p; return ""; } catch (e) { return String(e.message); } };
 describe("装配根的宿主面：拷出来、存和开、放在最上面、一块一块拆、图块池", () => {
-  it("冻结的一份编出来 = encodeOra，逐字节；之后改画、放掉画都不影响它；fromData、open 都建得回来", async () => {
+  it("冻结的一份编出来 = encodeOra，逐字节；之后改画、放掉画都不影响它；fromFrozen、open 都建得回来", async () => {
     const self = {}, { be } = mk({ color: "#336699", visible: true }, { appVersion: "t", compositorBytes: (n, w, h, b) => self.be.compositeToBytes(n, w, h, b) }); self.be = be;
-    const frozen = be.frozen(), ora = await be.encodeOra(), opts = { wroteWith: "t" };
-    assert(frozen.merged && frozen.merged.w === W, "有合成图");
+    const frozen = be.frozen(), merged = be.mergedImage(), ora = await be.encodeOra(), opts = { wroteWith: "t", merged };
+    assert(merged && merged.w === W, "有合成图");
+    const port2 = new SoftGl2Port(); assert(same(WeebPaintBackend.mergedImageOf(frozen, port2).data, merged.data), "画不在手上也合得出同一张"); eq(port2.arenaStats.count, 0, "临时的放掉了");
     be.layerClear(leafIds(be)[0]); be.dispose();
     assert(same(await WeebPaintBackend.encodeFrozen(frozen, opts), ora), "画放掉之后编");
-    const none = { compositorBytes: () => null }, back = WeebPaintBackend.fromData(frozen.data, none), opened = (await WeebPaintBackend.open(ora, none, { only: "ora" })).backend;
-    for (const x of [back, opened]) { assert(same(await WeebPaintBackend.encodeFrozen({ data: x.frozen().data, merged: frozen.merged }, opts), ora)); x.dispose(); }
+    const none = { compositorBytes: () => null }, back = WeebPaintBackend.fromFrozen(frozen, none), opened = (await WeebPaintBackend.open(ora, none, { only: "ora" })).backend;
+    frozen.release();
+    for (const x of [back, opened]) { const f = x.frozen(); assert(same(await WeebPaintBackend.encodeFrozen(f, opts), ora)); f.release(); x.dispose(); }
   });
-  it("没有合成面：merged 是 null，不明写占位 = 抛；only ora 不收一张 png", async () => {
-    const be = WeebPaintBackend.fromData(data(), { compositorBytes: () => null }), f = be.frozen(); be.dispose();
-    eq(f.merged, null);
-    assert((await rejects(WeebPaintBackend.encodeFrozen(f, { wroteWith: "t" }))).includes("whenNoMergedImage"));
-    assert((await WeebPaintBackend.encodeFrozen(f, { wroteWith: "t", whenNoMergedImage: "write-transparent-placeholder" })).length > 0);
+  it("拷出来不拷像素、抄一份共用图块：谁先改谁那一块才另开，另一边一个字节不变；都放掉 = 图块还清", async () => {
+    const pool = appTilePool(), count0 = pool.stats().count, be = WeebPaintBackend.fromData(data()), count = pool.stats().count;
+    const frozen = be.frozen({ apart: true }), two = WeebPaintBackend.fromFrozen(frozen); frozen.release();
+    eq(pool.stats().count, count, "没有新图块");
+    const ids = leafIds(be), was = ids.map((id) => layer(be, id)); eq(JSON.stringify(leafIds(two)), JSON.stringify(ids));
+    two.layerClear(ids[0]); ids.forEach((id, i) => assert(same(layer(be, id), was[i]), "改抄的，原来的不变")); two.undo();
+    be.layerClear(ids[0]); ids.forEach((id, i) => assert(same(layer(two, id), was[i]), "改原来的，抄的不变"));
+    be.dispose(); ids.forEach((id, i) => assert(same(layer(two, id), was[i]), "放掉原来的，抄的不变"));
+    two.dispose(); eq(pool.stats().count, count0, "还清");
+    assert((() => { try { frozen.hold(); return ""; } catch (e) { return e.message; } })().includes("after release"));
+  });
+  it("没动过的图层不重编；动过的、撤销的、删了又撤回的，存出来都和从头编的逐字节一样", async () => {
+    const none = { compositorBytes: () => null }, merged = { data: solid(W, H, [0, 0, 0, 0]), w: W, h: H }, be = WeebPaintBackend.fromData(data(), none), ids = leafIds(be);
+    const puts = [], put = LayerPngs.prototype.put;
+    LayerPngs.prototype.put = function (id, ...r) { puts.push(id); return put.call(this, id, ...r); };
+    const save = async (x) => { const f = x.frozen(); try { return await WeebPaintBackend.encodeFrozen(f, { wroteWith: "t", merged }); } finally { f.release(); } };
+    const fresh = async () => { const x = WeebPaintBackend.fromData(be.wp2.exportData(), none), out = await save(x); x.dispose(); return out; };
+    const check = async (want, why) => { puts.length = 0; const got = await save(be); eq(JSON.stringify(puts), JSON.stringify(want), why); assert(same(got, await fresh()), why); };
+    try {
+      const drawn = ids.filter((id) => be.wp2.layerTiles.contentBounds(id, true)), first = drawn[0];
+      await check(drawn, "第一次全编"); await check([], "没动过");
+      be.layerSetProp(first, "opacity", 0.25); await check([], "只改了设置");
+      const t = be.wp2.begin("x"); be.wp2.layerTiles.putRegion(first, 3, 3, 2, 2, solid(2, 2, [1, 2, 3, 255])); t.commit();
+      await check([first], "改了一层"); be.undo(); await check([first], "撤销");
+      const was = be.frozen({ apart: true }), two = WeebPaintBackend.fromFrozen(was, none); was.release();
+      puts.length = 0; assert(same(await save(two), await save(be))); eq(puts.length, 0, "抄的那一份带着编好的"); two.dispose();
+      be.layerRemove(first); await check([], "删了一层"); be.undo(); await check([first], "撤回来");
+    } finally { LayerPngs.prototype.put = put; be.dispose(); }
+  });
+  it("没有合成面：mergedImage 是 null，不明写占位 = 抛；合成图的函数当场叫一次；only ora 不收一张 png", async () => {
+    const be = WeebPaintBackend.fromData(data(), { compositorBytes: () => null }), f = be.frozen();
+    eq(be.mergedImage(), null); be.dispose();
+    assert((await rejects(WeebPaintBackend.encodeFrozen(f, { wroteWith: "t", merged: null }))).includes("whenNoMergedImage"));
+    let asked = 0;
+    const p = WeebPaintBackend.encodeFrozen(f, { wroteWith: "t", merged: () => { asked++; return null; }, whenNoMergedImage: "write-transparent-placeholder" });
+    f.release(); eq(asked, 1, "没等就叫了"); assert((await p).length > 0); eq(asked, 1);
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     assert((await rejects(WeebPaintBackend.open(png, {}, { only: "ora" }))).includes("not an .ora"));
   });

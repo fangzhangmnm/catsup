@@ -21,6 +21,7 @@ import { PendingFill } from "./pending-fill.ts";
 import { PerspComponent, type PerspHost } from "./persp-component.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
 import { isGuid, newGuid } from "../../common/guid.ts";
+import { SharedPixels } from "./frozen-painting.ts";
 import { BackgroundComponent } from "./background-component.ts";
 import { isBackgroundColor, type PaintingBackground } from "../../common/painting-background.ts";
 
@@ -35,7 +36,8 @@ interface PaintingDataIdentity { id?: number; guid?: string }
 export interface PaintingDataLeaf extends PaintingDataCarried, PaintingDataIdentity {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
   clippingMask: boolean; lockAlpha: boolean;
-  pixels: { rect: Rect; bytes: Uint8ClampedArray } | null;
+  /** 是 SharedPixels = 拿着图块的一份（exportShared）：装载时直接共用图块，不拷。 */
+  pixels: { readonly rect: Rect; readonly bytes: Uint8ClampedArray } | null;
 }
 export interface PaintingDataGroup extends PaintingDataCarried, PaintingDataIdentity {
   id?: number; name: string; visible: boolean; opacity: number; mode: string;
@@ -57,6 +59,12 @@ export interface PaintingData {
   /** 背景（ORA 4 工单第 4 刀）：一个颜色、一个眼睛。没有这个键 = 文件里没有背景 = 不显示、没有颜色（load 不猜、不补白）。exportData 交出来的一定有。 */
   background?: PaintingBackground;
 }
+/** 图层（组里的也算）。 */
+export function* leavesOf(nodes: readonly PaintingDataNode[]): Iterable<PaintingDataLeaf> {
+  for (const n of nodes) { if ("unreadable" in n) continue; if ("children" in n) yield* leavesOf(n.children); else yield n; }
+}
+/** 还掉 exportShared 拿着的图块。 */
+export function releaseShared(data: PaintingData): void { for (const n of leavesOf(data.nodes)) if (n.pixels instanceof SharedPixels) n.pixels.release(); }
 const carriedOf = (n: { carried?: CarriedXml; unknownCompositeOp?: string }): PaintingDataCarried => ({
   ...(n.carried ? { carried: n.carried } : {}),
   ...(n.unknownCompositeOp !== undefined ? { unknownCompositeOp: n.unknownCompositeOp } : {}),
@@ -178,6 +186,16 @@ export class PaintingWorkpiece extends Workpiece {
 
   /** 编码器读口：冻结快照（bytes 当场拷出；空叶 pixels=null）。 */
   exportData(): PaintingData {
+    return this._export((n) => {
+      const b = this.layerTiles.contentBounds(n.id, true);
+      return b ? { rect: b, bytes: this.layerTiles.getRegion(n.id, b.x, b.y, b.w, b.h) } : null;
+    });
+  }
+  /** 同一份数据，像素不拷：每个图层拿着这一刻的图块（SharedPixels）。用完 releaseShared。 */
+  exportShared(): PaintingData {
+    return this._export((n) => { const lp = this.layerTiles.tilesetPixels(n.pixelsRef); return lp && SharedPixels.of(lp); });
+  }
+  private _export(pixelsOf: (n: TreeLeaf) => PaintingDataLeaf["pixels"]): PaintingData {
     const tree = this._requireTree();
     const v = tree.view();
     const walk = (ns: readonly TreeNode[]): PaintingDataNode[] => ns.map((n): PaintingDataNode => {
@@ -185,11 +203,10 @@ export class PaintingWorkpiece extends Workpiece {
       if (isGroupNode(n)) {
         return { id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
-      const b = this.layerTiles.contentBounds(n.id, true);
       return {
         id: n.id, guid: n.guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
         clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n),
-        pixels: b ? { rect: b, bytes: this.layerTiles.getRegion(n.id, b.x, b.y, b.w, b.h) } : null,
+        pixels: pixelsOf(n),
       };
     });
     return {
@@ -233,7 +250,8 @@ export class PaintingWorkpiece extends Workpiece {
         return { id, guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, ...carriedOf(n), children: walk(n.children) };
       }
       const lp = new LayerPixels(docW, docH);
-      if (n.pixels) lp.putRegion(n.pixels.rect.x, n.pixels.rect.y, n.pixels.rect.w, n.pixels.rect.h, n.pixels.bytes);
+      if (n.pixels instanceof SharedPixels && n.pixels.docW === docW && n.pixels.docH === docH) lp.restore(n.pixels.tiles);   // 共用图块：谁先改谁那一块才另开
+      else if (n.pixels) lp.putRegion(n.pixels.rect.x, n.pixels.rect.y, n.pixels.rect.w, n.pixels.rect.h, n.pixels.bytes);
       const ref = this.layerTiles.createTileset(lp);
       refs.push(ref);
       return { id, guid, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...carriedOf(n), pixelsRef: ref } satisfies TreeLeaf;

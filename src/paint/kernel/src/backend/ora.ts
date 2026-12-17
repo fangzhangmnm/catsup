@@ -41,6 +41,7 @@ import { encodePngFromBytes, decodePngToBytes } from "./png-codec.ts";
 import { buildStackXml, layerWritePlan, parseStackXml } from "./ora-stack-xml.ts";
 import type { ParsedNode, CarriedXml, StackXmlCarried, UnreadableStackNode } from "./ora-stack-xml.ts";
 import type { PaintingData, PaintingDataNode, PaintingDataLeaf } from "./workpiece/painting-workpiece.ts";
+import { SharedPixels, type LayerPngs } from "./workpiece/frozen-painting.ts";
 import type { PaintingBackground } from "../common/painting-background.ts";
 
 // encode 消费面（T3b-2 起纯结构 duck-type）：叶必须带 getImageData（v0.6.44 真机教训——unsafe cast
@@ -56,6 +57,8 @@ export interface EncodeLeaf extends EncodeCarried {
   clippingMask: boolean; lockAlpha: boolean;
   bboxX: number; bboxY: number; bboxW: number; bboxH: number;
   getImageData(x: number, y: number, w: number, h: number): ImageData;
+  /** 这个图层编好的 PNG 留在哪：get 交回的 = 同样的像素上次编的，原样用、不再编；编了新的交给 put。没有 = 每次都编。 */
+  encoded?: { get(): Uint8Array | null; put(png: Uint8Array): void };
 }
 export interface EncodeGroup extends EncodeCarried {
   isGroup: true; id: number; guid?: string; name: string; visible: boolean; opacity: number; mode: string;
@@ -98,17 +101,20 @@ function unreadableFiles(nodes: readonly EncodeNode[]): { path: string; bytes: U
 }
 
 /** exportData 冻结快照 → encode 消费面（保存路径的 freezeDocForEncode 后继；bytes 已当场拷出，
- *  getImageData = 纯切片，无 canvas、无追写风险）。 */
-export function paintingDataToEncodeDoc(data: PaintingData): EncodeDoc {
+ *  getImageData = 纯切片，无 canvas、无追写风险）。要的正好是整块 = 直接交那一块，不再拷（只读）。
+ *  pngs = 每个图层上次编好的 PNG（只对拿着图块的图层有用：认得出像素变没变）。 */
+export function paintingDataToEncodeDoc(data: PaintingData, pngs?: LayerPngs): EncodeDoc {
   const leafView = (n: PaintingDataLeaf): EncodeLeaf => {
     const px = n.pixels;
     return {
       isGroup: false, id: n.id!, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode,
       clippingMask: n.clippingMask, lockAlpha: n.lockAlpha, ...encodeCarriedOf(n),
       bboxX: px?.rect.x ?? 0, bboxY: px?.rect.y ?? 0, bboxW: px?.rect.w ?? 0, bboxH: px?.rect.h ?? 0,
+      ...(pngs && px instanceof SharedPixels ? { encoded: { get: () => pngs.get(n.id!, px), put: (png: Uint8Array) => pngs.put(n.id!, px, png) } } : {}),
       getImageData(x: number, y: number, w: number, h: number): ImageData {
-        const out = new Uint8ClampedArray(w * h * 4);
-        if (px) {
+        const whole = px !== null && x === px.rect.x && y === px.rect.y && w === px.rect.w && h === px.rect.h;
+        const out = (whole ? px.bytes : new Uint8ClampedArray(w * h * 4)) as Uint8ClampedArray<ArrayBuffer>;
+        if (px && !whole) {
           const { rect, bytes } = px;
           for (let row = 0; row < h; row++) {
             const sy = y + row - rect.y;
@@ -165,8 +171,9 @@ interface EncodeOpts {
   wroteWith: string;   // stack.xml weebpaint:wrote-with 版本戳（壳传 WEEBPAINT_VERSION；backend 装配传注入的 appVersion）
   /** 报一句的口（有节点没有能写的 GUID：不写 weebpaint:guid、读回来发新的）。不给 = 不报。 */
   warn?: (msg: string) => void;
-  /** 合成图（调用方渲好的 straight RGBA 字节）：`mergedimage.png` 和缩略图从它出（编码器写之前自己 defringe，交没填过的；交来的字节不会被改）。没交（缺 / null）= 抛，除非明写了 `whenNoMergedImage`。 */
-  mergedBytes?: { data: Uint8ClampedArray; w: number; h: number } | null;
+  /** 合成图（调用方渲好的 straight RGBA 字节）：`mergedimage.png` 和缩略图从它出（编码器写之前自己 defringe，交没填过的；交来的字节不会被改）。没交（缺 / null）= 抛，除非明写了 `whenNoMergedImage`。
+   *  可以写成函数：叫编码器的那一下（第一次 await 之前）当场叫一次，编完两张预览图就放掉，不和图层的像素一起占着内存。 */
+  mergedBytes?: MergedImage | null | (() => MergedImage | null);
   /** 明写「这一次可能交不出合成图，交不出时写一张全透明的占位图」（2026-12-15，三维绘制第 38 刀）。
    *  不写这一项又没交 `mergedBytes` = 抛 —— 编码器不替调用方静默写空的预览图。交了 `mergedBytes` 时这一项不起作用。 */
   whenNoMergedImage?: "write-transparent-placeholder";
@@ -263,6 +270,22 @@ async function renderThumbnailAdaptive(merged: MergedImage, filled: MergedImage,
   return lastPng!;
 }
 
+/** 合成图和缩略图的 PNG。单独一个函数：出去之后合成图那几份整张的字节就没有人拿着了。 */
+async function encodePreviews(doc: EncodeDoc, opts: EncodeOpts): Promise<{ mergedPng: Uint8Array; thumbPng: Uint8Array }> {
+  const given = typeof opts.mergedBytes === "function" ? opts.mergedBytes() : opts.mergedBytes;
+  if (!given && opts.whenNoMergedImage !== "write-transparent-placeholder") {
+    throw new Error("encodeDocToOra: no merged image given (opts.mergedBytes). Pass the composited bytes, or state whenNoMergedImage: \"write-transparent-placeholder\" explicitly to write a fully transparent mergedimage.png and thumbnail.");
+  }
+  const merged = given
+    ?? { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
+  // 预览图写出去之前 defringe（alpha 为 0 的 texel 的 RGB 填成最近的不透明颜色）：ORA 的两张预览图只在这里填，调用方交没填过的合成图。
+  const filled = withAlphaZeroFilled(merged);
+  const mergedPng = await encodePngFromBytes(filled.data, filled.w, filled.h);
+  // thumb：自适应尺寸 256→192→128，目标 ≤ 80KB（让云端 48KB suffix 大概率命中）
+  const thumbPng = await renderThumbnailAdaptive(merged, filled);
+  return { mergedPng, thumbPng };
+}
+
 /** doc → Blob (.ora)
  *
  * ══ zip 布局契约（format 4，2026-12-15 ORA 4 工单；format 3 = 2026-09-29 持久化立宪；format 2 = 2026-08-30 user 拍板；动布局必须上报+附目录表 = CLAUDE.md 纪律）══
@@ -285,16 +308,7 @@ async function renderThumbnailAdaptive(merged: MergedImage, filled: MergedImage,
 export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
   // S9：merged 由调用方渲入（opts.mergedBytes，GL 合成字节、与 display 同源；v134 约定保 alpha 不涂底）。
   //   没交 = 抛；调用方明写 whenNoMergedImage 才写全透明的占位图（层数据完整，mergedimage 只是预览件）。
-  if (!opts.mergedBytes && opts.whenNoMergedImage !== "write-transparent-placeholder") {
-    throw new Error("encodeDocToOra: no merged image given (opts.mergedBytes). Pass the composited bytes, or state whenNoMergedImage: \"write-transparent-placeholder\" explicitly to write a fully transparent mergedimage.png and thumbnail.");
-  }
-  const merged = opts.mergedBytes
-    ?? { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
-  // 预览图写出去之前 defringe（alpha 为 0 的 texel 的 RGB 填成最近的不透明颜色）：ORA 的两张预览图只在这里填，调用方交没填过的合成图。
-  const filled = withAlphaZeroFilled(merged);
-  const mergedPng = await encodePngFromBytes(filled.data, filled.w, filled.h);
-  // thumb：自适应尺寸 256→192→128，目标 ≤ 80KB（让云端 48KB suffix 大概率命中）
-  const thumbPng = await renderThumbnailAdaptive(merged, filled);
+  const { mergedPng, thumbPng } = await encodePreviews(doc, opts);
 
   // entry 顺序很重要：
   //   1. spec 强制 mimetype 第一
@@ -312,10 +326,12 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
   // 只有叶有像素；组无 PNG，结构全在 stack.xml。
   const paths = layerWritePlan(doc, reservedPaths).paths;
   for (const L of flattenEncodeLeaves(doc.layers)) {
-    let png;
-    if (L.bboxW > 0 && L.bboxH > 0) {
+    let png = L.encoded?.get() ?? null;
+    if (png) { /* 像素没变过：上次编好的原样用 */ }
+    else if (L.bboxW > 0 && L.bboxH > 0) {
       // v0.6.42：tiles 字节直读进 codec facade（不再经 L.canvas 物化）
       png = await encodePngFromBytes(L.getImageData(L.bboxX, L.bboxY, L.bboxW, L.bboxH).data, L.bboxW, L.bboxH);
+      L.encoded?.put(png);
     } else {
       // 空层 → 1×1 透明 png（C3：直接字节编码；旧 makeBitmap+getContext 的 Chromium 空 canvas 坑随之蒸发）。
       png = await encodePngFromBytes(new Uint8ClampedArray(4), 1, 1);
