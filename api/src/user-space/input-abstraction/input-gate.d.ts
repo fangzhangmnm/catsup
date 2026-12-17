@@ -1,8 +1,7 @@
 import type { KeyEvt } from "../../controller/key-names.ts";
-export type FaceKind = "face" | "menu";
+import { type MenuLayers } from "./menu-layers.ts";
 export type Source = "key" | "pointer" | "wheel" | "touch" | "xr";
 export interface FaceEntry {
-    readonly kind: FaceKind;
     /** 给人和黑匣子看的名字。 */
     readonly label: string;
     /** 谁在上面（对齐 styles.css 的 z 序）：决定 Esc 先给谁。 */
@@ -45,7 +44,7 @@ export interface BlockEntry {
     light?(on: boolean): void;
 }
 export interface InputGate {
-    /** 面、菜单进名册，返回退名册。 */
+    /** 超然的面进名册，返回退名册。 */
     face(f: FaceEntry): () => void;
     /** 浮窗进名册，返回退名册。 */
     window(w: WindowEntry): () => void;
@@ -53,12 +52,12 @@ export interface InputGate {
     block(b: BlockEntry): () => void;
     /** 有超然的面开着：编辑器不通电。 */
     faceUp(): boolean;
-    /** 有菜单开着：键盘归它。 */
-    menuUp(): boolean;
+    /** 开着的菜单。 */
+    readonly menus: MenuLayers;
     /** 这一下能不能进编辑器。 */
     admits(source: Source): boolean;
-    /** 这一下要不要在门口吞掉。inside = 宿主判断目标在不在这块地盘里。 */
-    blocks(source: Source, inside: (root: unknown) => boolean): boolean;
+    /** 这一下要不要在门口吞掉。inside = 宿主判断目标在不在这个面的地盘里；where = 目标的落点（菜单照它认）。 */
+    blocks(source: Source, inside: (root: unknown) => boolean, where?: unknown): boolean;
     /** 把 Esc 交给最上面肯接的那个：handled = 接了；blocked = 超然的面不接，吞掉；none = 没人管，照常往下走。 */
     escape(): "handled" | "blocked" | "none";
     /** 指针挪到了哪（输入模块报；没有指针、最近一下是手指 = null）。 */

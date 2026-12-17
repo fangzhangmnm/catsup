@@ -16,8 +16,8 @@ export declare function mountNavMenu(host: HTMLElement, spec: {
 }): NavMenuHandle;
 export declare function closeNavMenuPopup(): void;
 /**
- * 贴着一个钮弹出一份多级菜单（最外面一层 = 几栏格子）。整页同时只开一个；同一个钮再点一次 = 收起。
- * 点了一格（没有下一层的）= onPick(那一格的 id)，然后收起；按在外面 = 收起（按在画布上的那一下只收它，不往下走）；Esc = 收起。
+ * 贴着一个钮弹出一份多级菜单（最外面一层 = 几栏格子）。同一个钮再点一次 = 收起。
+ * 点了一格（没有下一层的）= onPick(那一格的 id)，然后收起。
  */
 export declare function toggleNavMenuPopup(opts: {
     readonly anchor: HTMLElement;

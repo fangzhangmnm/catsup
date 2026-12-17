@@ -57,12 +57,6 @@ export interface PopupMenuOpts<Id extends string = string> {
     tab?: string;
     /** 这个菜单关掉了（任何原因：选了 / 外点 / Esc / 被别的菜单顶掉 / toggle）——调一次。参考窗库靠它清自己的菜单句柄和「再点一次删掉」（2026-10-25）。 */
     onClose?: () => void;
-    /** 按键弹出来的菜单（client 坐标，一般 = 光标）：第一项正好落在这一点下面（点一下就是它）、焦点放在第一项上（回车 = 第一项，按钮本来的回车；Esc / 点外面照旧）。
-     *  以后按键弹出来的菜单都用它（统筹 11-13，第一例 = 动作外按 X 的「删除 / 溶解」）。屏幕边上放不下 = 照常夹回屏幕里，第一项就不一定压在光标下了。 */
-    at?: {
-        x: number;
-        y: number;
-    };
 }
 /** tab 记忆交给宿主（user 2026-10-25「两个汉堡能记住选的是哪个tab吗」「不是应该跟文件吗」）：CatsUp 接 Session = 跟着文件走（WeebPaint desk.menuTab 同款）；
  *  接了就只问宿主（换文件 = 换一套记忆，本模块不另留缓存）；没接 = 只记本次会话。 */
@@ -78,10 +72,10 @@ export interface PopupMenuHandle {
     isOpen(): boolean;
 }
 export declare function closePopupMenu(): void;
-/** 开着 = 记着的那个菜单自己说开着、而且它的元素还在页面上（被别处删了 = 当它关了：闸不能因为一块不在了的菜单吞键盘；2026-11-11 名册审计，v0.19.50）。 */
 export declare function isPopupOpen(): boolean;
-export declare function togglePopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): PopupMenuHandle | null;
-export declare function openPopupMenu<Id extends string>(opts: PopupMenuOpts<Id>): PopupMenuHandle;
+/** 同一颗钮再点一次 = 收起（交回 null）。 */
+export declare const togglePopupMenu: <Id extends string>(opts: PopupMenuOpts<Id>) => PopupMenuHandle | null;
+export declare const openPopupMenu: <Id extends string>(opts: PopupMenuOpts<Id>) => PopupMenuHandle;
 /** 常驻面板（浮窗里用，ui/menu-window.ts）：和弹出菜单同一份身体，点了永远原地重画；不定位、不外点关、Esc 不关。 */
 export interface MenuPanelHandle {
     refresh(): void;

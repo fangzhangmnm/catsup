@@ -2,7 +2,7 @@ import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
-import type { InputReceiver } from "../input-abstraction/index.ts";
+import { type InputReceiver, type MenuLayers } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { type EditAidTier, type FloatWindowState } from "../workbench/keys.ts";
 import { type OrbitCamera, type Viewport } from "../../view/camera.ts";
@@ -97,16 +97,12 @@ export interface PageMenuPort {
     act(id: string): void;
 }
 /**
- * 开着的菜单的口（输入模块施工单第 17 刀，2026-12-11）：网页上弹出来的菜单（壳的弹出菜单、下拉层、多级菜单，适配器画的右键弹出那一页）开着时登记在壳那一侧的名册上
- * （src/app/ui/open-menus.ts）。按在外面关菜单只在这里定（下面 input.pressAnywhere）；落点 where 对这里不透明，只有名册看得懂。
+ * 开着的菜单（输入模块施工单第 29 刀，2026-12-17）：开着哪几层、什么时候收的规矩在输入闸那一份（input-abstraction/menu-layers.ts），这里弹出的那一页也是其中一层。
+ * popupContains = 一下按下落在画出来的那一页上吗（页由界面那一侧画；落点对这里不透明）。
  */
 export interface OpenMenusPort {
-    /** 有菜单开着。 */
-    open(): boolean;
-    /** 这一下落在哪个开着的菜单的地盘里（菜单本身、打开它的钮、从它开出来的下一层）。 */
-    inside(where: unknown): boolean;
-    /** 把这一下落在外面的开着的菜单都关掉；关了几个以上 = true。 */
-    closeOutside(where: unknown): boolean;
+    readonly layers: MenuLayers;
+    popupContains(where: unknown): boolean;
 }
 export interface InteractionKernelDeps {
     readonly doc: InteractionDoc & LastStepEditDoc & DialogDoc & HierarchyDeps["doc"] & ObjectWindowDeps["doc"];
@@ -135,7 +131,7 @@ export interface InteractionKernelDeps {
     readonly windows?: PageWindowsPort;
     /** 页面这一级的动作（☰ 里文档那几项后面）。不给 = 没有。 */
     readonly pageMenu?: PageMenuPort;
-    /** 开着的菜单（点外面关）。不给 = 只有这里自己弹出的那一份（按下一律算在它外面）。 */
+    /** 开着的菜单（点外面关）。不给 = 自己一份，只有这里弹出的那一页（按下一律算在它外面）。 */
     readonly menus?: OpenMenusPort;
     /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: ColorNaming;

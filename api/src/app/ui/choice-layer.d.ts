@@ -1,3 +1,4 @@
+import { type MenuLayer } from "./menu-layer.ts";
 export interface ChoiceOption {
     id: string;
     label: string;
@@ -6,12 +7,7 @@ export interface ChoiceOption {
     icon?: string;
     disabled?: boolean;
 }
-export interface ChoiceLayerHandle {
-    readonly el: HTMLElement;
-    readonly anchor: HTMLElement;
-    close(): void;
-    isOpen(): boolean;
-}
+export type ChoiceLayerHandle = MenuLayer;
 export declare function closeChoiceLayer(): void;
 /** 有层开着（上层菜单的 Esc 先收这一层）。 */
 export declare function choiceLayerOpen(): boolean;

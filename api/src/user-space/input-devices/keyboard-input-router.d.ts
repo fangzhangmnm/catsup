@@ -18,8 +18,10 @@ export interface KeyEvent {
 /** 输入闸里键盘要问的几个口（input-abstraction/input-gate.ts 的 InputGate 满足；设备层不认识抽象层，装配时递进来）。 */
 export interface KeyGate {
     faceUp(): boolean;
-    menuUp(): boolean;
-    blocks(source: "key", inside: (root: unknown) => boolean): boolean;
+    readonly menus: {
+        up(): boolean;
+    };
+    blocks(source: "key", inside: (root: unknown) => boolean, where?: unknown): boolean;
     escape(): "handled" | "blocked" | "none";
 }
 /** 设备层看得到的两种输入捕获：焦点在能打字的控件上、菜单开着；都没有 = null。 */
