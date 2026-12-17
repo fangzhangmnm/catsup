@@ -1,12 +1,8 @@
 import type { ModeId } from "./ids.ts";
 import type { Tool } from "./ids.ts";
-export interface KeyEvt {
-    readonly key: string;
-    readonly code: string;
-    readonly shift: boolean;
-    readonly ctrl: boolean;
-    readonly alt: boolean;
-}
+import { type Chord, type DocumentKey, type KeyEvt } from "./key-names.ts";
+export type { Chord, KeyEvt } from "./key-names.ts";
+export { chordsOf } from "./key-names.ts";
 /** 查表要看的现状（app 层每次按键现算；全是只读）。 */
 export interface KeyContext {
     readonly mode: ModeId;
@@ -29,7 +25,6 @@ export interface KeyContext {
     /** 正在打字（缓冲里有字）：自由建模的 1 / 2 / 3 只在没在打的时候归拾取。缺 = 没在打。 */
     readonly typing?: boolean;
 }
-export type Chord = string;
 export interface Binding {
     readonly chord: Chord;
     readonly action: string;
@@ -47,9 +42,24 @@ export interface Resolved {
     readonly layer: string;
     readonly chord: Chord;
 }
-/** 按键 → 和弦：修饰键按 ctrl+ / alt+ / shift+ 的固定顺序；字母按物理键（code：Mac 上 Alt+字母打出别的字）；别的按 key 小写（space / tab / escape / enter / delete / backspace / arrowright / "."）。 */
+/** 按键 → 查键表用的和弦：抽象层认出了名字（统一的键：全选、删除、拷贝……）= 名字，不然照 key-names.ts 的写法拼。 */
 export declare function chordOf(e: KeyEvt): Chord;
-/** 全局层（最底）。 */
+/**
+ * 文档那一层（输入模块施工单第 28 刀，2026-12-17）：文件在就听，不在主视口的键表里（layersOf 不压它）。
+ * 和弦写名字（key-names.ts 的 DOCUMENT_KEY_CHORDS）；哪一下算、要不要先给打字的框归输入模块，交互内核只收到名字、照这张表做（documentBinding）。
+ */
+export declare const DOCUMENT: Layer;
+export declare const documentBinding: (key: DocumentKey) => Binding;
+/**
+ * 参考窗自己的键表（第 28 刀）：指着它的时候键归它。空格 = 播放 / 暂停（音视频的卡），← → 、, . = 上一帧 / 下一帧（视频的卡），粘贴 = 贴进窗。
+ * 动作由它的宿主做（src/app/reference-window-host.ts）。
+ */
+export declare const REFERENCE_WINDOW: Layer;
+/** 浮窗的键表（每扇窗一张；没有自己的键的窗不写）。 */
+export declare const WINDOW_LAYERS: readonly Layer[];
+/** 一扇浮窗的键表里这一下是哪个动作；没有 = null。 */
+export declare const resolveWindowKey: (layer: Layer, e: KeyEvt) => string | null;
+/** 全局层（主视口的键表里最底的一层）。 */
 export declare const GLOBAL: Layer;
 /** 自由建模工作台层（Blender 键位；user 10-27「能不能blender 快捷键无缝接上」）。 */
 export declare const FREEFORM: Layer;

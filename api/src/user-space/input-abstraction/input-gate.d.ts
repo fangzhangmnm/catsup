@@ -1,0 +1,52 @@
+import type { KeyEvt } from "../../controller/key-names.ts";
+export type FaceKind = "face" | "menu";
+export type Source = "key" | "pointer" | "wheel" | "touch" | "xr";
+export interface FaceEntry {
+    readonly kind: FaceKind;
+    /** 给人和黑匣子看的名字。 */
+    readonly label: string;
+    /** 谁在上面（对齐 styles.css 的 z 序）：决定 Esc 先给谁。 */
+    readonly rank: number;
+    /** 现在开着吗。每次都现问，所以不会过期。 */
+    up(): boolean;
+    /** 这个面的地盘：写了 = 键盘路由可以吞地盘外面的键；没写 = 不吞，只是不放进编辑器（图库：菜单带和通知都在它自己的 DOM 外面）。 */
+    readonly root?: unknown;
+    /** 接 Esc：true = 接了。没有这一项或返回 false = 这次不接（超然的面照样把 Esc 吞掉，不许穿到下面）。 */
+    esc?(): boolean;
+}
+/** 一扇浮窗对一下键的回答：taken = 我做了；browser = 归我，而且要浏览器接着给事件（粘贴）；null = 我没有这个键（没人做，也不给主视口）。 */
+export type WindowKeyAnswer = "taken" | "browser" | null;
+export interface WindowEntry {
+    readonly label: string;
+    /** 现在露着吗。 */
+    up(): boolean;
+    /** 这一点落在窗里吗（where 不透明；网页上 = 那一下的 composedPath）。 */
+    contains(where: unknown): boolean;
+    /** 键盘归了它 / 不归它了：标题栏亮、灭。 */
+    light?(on: boolean): void;
+    /** 窗自己的键表。没写 = 没有自己的键。 */
+    key?(e: KeyEvt, repeat: boolean): WindowKeyAnswer;
+}
+export interface InputGate {
+    /** 面、菜单进名册，返回退名册。 */
+    face(f: FaceEntry): () => void;
+    /** 浮窗进名册，返回退名册。 */
+    window(w: WindowEntry): () => void;
+    /** 有超然的面开着：编辑器不通电。 */
+    faceUp(): boolean;
+    /** 有菜单开着：键盘归它。 */
+    menuUp(): boolean;
+    /** 这一下能不能进编辑器。 */
+    admits(source: Source): boolean;
+    /** 这一下要不要在门口吞掉。inside = 宿主判断目标在不在这块地盘里。 */
+    blocks(source: Source, inside: (root: unknown) => boolean): boolean;
+    /** 把 Esc 交给最上面肯接的那个：handled = 接了；blocked = 超然的面不接，吞掉；none = 没人管，照常往下走。 */
+    escape(): "handled" | "blocked" | "none";
+    /** 指针挪到了哪（输入模块报；没有指针、最近一下是手指 = null）。 */
+    point(where: unknown): void;
+    /** 键盘归哪扇浮窗；null = 主视口（有超然的面开着时也是 null，那时谁都不通电）。 */
+    keyboardWindow(): WindowEntry | null;
+}
+export declare function createInputGate(): InputGate;
+/** 整页唯一的那一个。 */
+export declare const inputGate: InputGate;

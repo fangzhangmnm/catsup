@@ -37,7 +37,7 @@ export interface ReferenceWindowHost {
     rev(): number;
     /** 牌组变了（rev 换了）、窗开了关了、卡的张数变了的时候叫（只接一个）。 */
     onChange(fn: () => void): void;
-    /** 开 = 顺手给焦点（开窗 → Ctrl+V 一步到位）；关 = 焦点回画布。 */
+    /** 开着 = 关，关着 = 开。 */
     toggle(): void;
     /** 要开着没有（宿主记着的；不是「现在显示着没有」：弹窗开着时被窗口系统先藏起，照旧答 true）。 */
     isOpen(): boolean;
@@ -45,7 +45,8 @@ export interface ReferenceWindowHost {
     show(on: boolean): void;
     /** 「要不要开着」变了告诉谁（总接线接到窗口系统的 setWanted）。没接 = 宿主自己直接设开关。 */
     bindSwitch(set: (wanted: boolean) => void): void;
-    hasFocus(): boolean;
+    /** 键表里的一个动作（reference.play / prevFrame / nextFrame / paste）。taken = 做了；browser = 要浏览器接着给 paste 事件；null = 这张卡上没有这件事。 */
+    act(action: string, repeat: boolean): "taken" | "browser" | null;
     /** 窗眼前的样子（2026-12-09；总接线把它存进工作台的视图，宿主不认识工作台）。 */
     look(): ReferenceWindowLook;
     /** 照存着的样子开、摆（文档装上时；不算人动的）。摆完钳回视口（库的 reclamp）。rect = null = 位置不动；lowResMode 不是库认得的样子 = 不动。 */
