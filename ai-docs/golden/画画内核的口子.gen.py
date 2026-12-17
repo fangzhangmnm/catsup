@@ -2,6 +2,7 @@
 # 改图改这个脚本，再跑 python3 本文件。不手改 svg。
 # created 2026-12-15 by Claude Opus 5.5（user 12-15：「我们专门golden里面放一个svg就是画画内核的口子，写的就是画画是一个黑盒，我们向她要什么功能。反正就是写好接口」）。
 # 内核里面长什么样、谁叫谁 = 《绘制子系统》。机器查的名单 = test/paint-kernel-surface.test.ts 的 NEW_LINE；两边对不上时信那个测试，再改这张图。
+# 2026-12-16 照绘制返工之后的样子改 by Claude Opus 5.5（绘制返工工单第 9 刀）：撤销走子步，落层收伪图层，批了的四样接上了。
 import html, os
 
 W = 1560
@@ -86,11 +87,11 @@ def table(x, y, cols, rows, size=12.5):
 
 y = 34
 text(PAD, y, "三维 · 画画内核的口子", 24, "#111", "bold"); y += 24
-text(PAD, y, "画画内核是一个黑盒。三维只说要什么，不看里面。as-of 2026-12-15，三维里的拷贝 = 画画仓 v0.15.0。", 13, GRAY); y += 30
+text(PAD, y, "「画画内核」= 画画那一半的无头骑士（真相加系统）在三维里的拷贝，当一个黑盒：三维只说要什么，不看里面。as-of 2026-12-16，拷的是画画仓 catsup-version 分支的 3da5c366（v0.15.0 加子步）。", 13, GRAY); y += 30
 row_h = row([
-    dict(title="三维这边：只有一个文件叫它", where="src/paint-blob/painting.ts（画的包装）", body=["绘制系统把 face、UV、点击的位置翻译成画画的词（texel、矩形、蒙版、一张坐标的表），再交给画的包装。别的文件 import 内核 = 测试红。"]),
+    dict(title="三维这边：只有一个文件叫它", where="src/paint-blob/painting.ts（画的底座）", body=["绘制系统把 face、UV、点击的位置翻译成画画的词（texel、矩形、蒙版、一张坐标的表），再交给画的底座。别的文件 import 内核 = 测试红。"]),
     dict(title="画画内核：黑盒", where="src/paint/kernel/ · 正本在画画仓，这里逐字节拷贝、不改", fill="#eceff1", body=["只认识：图层、像素、蒙版、矩形、颜色、一步撤销。", "不认识：face、UV、mesh、相机、笔在空间里的位置。这些词不许出现在口子上。"]),
-    dict(title="加一个口子", body=["① 用画画的词说得完才加。② 加名字要 user 批。③ 内核里没有的，在画画仓加，再拉过来。④ 同一个提交改这张图和测试里的名单。"]),
+    dict(title="加一个口子", body=["① 用画画的词说得完才加。② 加名字要 user 批。③ 内核里没有的，在画画仓的常驻分支 catsup-version 上加（不进画画的 main），再照提交拉过来。④ 同一个提交改这张图和测试里的名单。"]),
 ], y); y += row_h + 26
 COLS = [("要什么", 190), ("交进去", 400), ("拿回来", 360), ("内核里的名字", 372), ("谁在用", 190)]
 def part(name, note, rows):
@@ -100,23 +101,24 @@ part("一、在用的", "", [
     ["一张画", "宽、高、图层（或者一份读出来的画）", "一份作品；可以交出整份数据", "PaintingWorkpiece、PaintingData", "每张 image 一份"],
     ["改图层", "哪一层；名字、看不看得见、不透明度、先后；新建、删掉", "改好的图层树，一步撤销", "作品上的 layerTree（不另 import）", "图层页"],
     ["画布改大小", "新的宽、高（左上角不动）", "每层都改好，一步撤销", "作品上的 layerTiles（不另 import）", "笔碰到新的面、重排"],
-    ["把一片颜色落进图层", "哪一层、矩形、每个 texel 吃多少、颜色、是不是橡皮", "混好的图层，一步撤销", "StrokeSession、StrokeSessionDeps、PaintingView", "画笔、橡皮；油漆桶也用这一个"],
+    ["把一张伪图层落进图层", "哪一层、矩形、一张上好色的图（像素，或者已经在显卡上的贴图）、是不是橡皮", "混好的图层，一步撤销", "StrokeSession、StrokeSessionDeps、PaintingView", "画笔、橡皮；油漆桶也用这一个"],
     ["一笔的手感", "屏幕上的输入点、笔的设置", "一颗一颗笔尖（位置、大小、浓度）", "StrokeCore、resolveBrush、resolveSmooth", "画笔、橡皮"],
     ["照表搬 texel", "一张表：目的 texel → 源坐标；取样方式；可以从另一张画读", "每层都搬好，一步撤销", "warpByTable", "uv 变了、合并、分出来"],
     ["合成一张图", "图层、正开着的一笔", "显卡上的一张贴图，或者字节", "GLBoard、DocNode", "显示、吸管、存盘的预览图"],
-    ["撤销归三维管", "一个收步的地方", "内核封好的每一步；三维叫它翻过去、翻回来", "HostedSteps、UndoStep、StepOrderError、WriteToken", "三维的撤销历史"],
+    ["撤销归三维管", "一步开始了、立子步、退回子步、落定、对调", "退好了；落定时并成一条的撤销记录；变了什么、多大", "HostedSubsteps、SubstepChanges、UndoStep、WriteToken", "三维的 undo history"],
+    ["图块的内存", "没压的最多占多少、编码器、漏了往哪说", "压最老的；占了多少", "appTilePool、setTilePoolCodec、setTilePoolLeakReporter、deflateTileCodec", "app 壳：手停着、到后台时压"],
+    ["笔尖边缘的曲线", "—", "一段 GLSL，和画画的笔同一条", "STAMP_FALLOFF_GLSL", "笔迹缓冲显卡的那一份"],
     ["存和开", "一份画；合成好的字节", "一个 ORA 文件；读回来一份画", "encodeDocToOra、paintingDataToEncodeDoc、decodeOraToPainting", "存包、开包"],
-    ["显卡的接口", "一块显卡画面", "内核在上面画", "Gl2Port、ExternalTexture、BrowserGl2Port", "app 壳建好递进来"],
+    ["显卡的接口", "一块显卡画面", "内核在上面画", "Gl2Port、ExternalTexture、BrowserGl2Port", "画的底座建在渲染引擎交的画面上"],
+    ["背景", "一个颜色；看不看得见", "合成图垫着颜色，或者透明；一步撤销", "作品上的 background", "图层页的「背景」"],
+    ["调色", "一块字节、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）、参数、蒙版", "同样大的一块字节", "getFilterKernel", "图层的调色"],
+    ["聚颜色", "一块字节、要几种颜色", "几种颜色、各占多少", "clusterColors", "按颜色拆图层"],
+    ["按颜色拆成几层", "一块字节、几种颜色；拆出来的几块字节和名字", "原来那一层换成几层，一步撤销", "partitionByNearest；作品上的 layerTree.explodeLeaf", "按颜色拆图层"],
 ])
-part("二、批了、还没接的", "user 2026-12-15 批了后三样的名字；背景随第 58 刀拉内核进来", [
-    ["背景", "一个颜色；看不看得见", "合成图垫着颜色，或者透明；一步撤销", "作品上的 background", "第 61 刀"],
-    ["调色", "一块字节、哪种调法（色相饱和亮度、色彩平衡、曲线、渐变映射）、参数、蒙版", "同样大的一块字节", "getFilterKernel", "第 63、76 刀"],
-    ["聚颜色", "一块字节、要几种颜色", "几种颜色、各占多少", "clusterColors", "第 64 刀"],
-    ["按颜色拆成几层", "一块字节、几种颜色；拆出来的几块字节和名字", "原来那一层换成几层，一步撤销", "partitionByNearest；作品上的 layerTree.explodeLeaf", "第 64 刀"],
-])
-part("三、想要、还没批的", "内核里现成的，加名字要批；标「画画仓」的要先在画画仓加", [
+part("二、想要、还没批的", "内核里现成的，加名字要批；标「画画仓」的要先在画画仓加", [
     ["漫延", "哪一层、从哪个 texel 起、容差、挡住的蒙版、容隙", "一张蒙版（点一下就交，不经过选区）", "floodRegionFrom", "第 73 刀"],
     ["漫延认邻居", "漫延再加一张表：这个 texel 和那个 texel 也算挨着", "一张蒙版", "画画仓加（第 72 刀）", "第 73 刀"],
+    ["搬 texel 时不要整张画布大的区号表", "只交要搬的那几块的外框", "同「照表搬 texel」", "画画仓加（绘制返工工单第 16 刀）", "重排、重新展开"],
     ["整数倍缩小", "一张图、倍数、平均还是最近邻", "小图", "CPU 的现成：areaResampleBytes、nearestResampleBytes；显卡的由画画仓加（第 80 刀）", "第 78 刀"],
     ["色块（recolor）", "一块字节、要几块、可以省的分区号（哪些 texel 是一片）", "几个色块；每个 texel 归哪几块、各占多少", "研发中（第 77 刀）", "第 77 刀；画画软件同用"],
 ])

@@ -4,6 +4,7 @@
 #   （ai-docs/20261119-two-kinds-of-data-definition.md 第〇节：手势、一步、子步、子步合并、落定、取消、undo history、撤销记录、WorkpieceComponent）。
 # 每一格对过的：src/document-model/undo/（core.ts、gestures.ts）、src/document-model/document/index.ts（手势的口）、src/systems/api/registry.ts（一条命令做不成怎么退）、
 #   src/user-space/tools/base.ts、interaction/dialog.ts、field-drag.ts（谁开手势）、绘制返工工单第 1–3 刀做出来的样子（参与者、画笔）。
+# 2026-12-16 又改 by Claude Opus 5.5（绘制返工工单第 9 刀）：只改和程序对不上的两处——第六节的口在票上，第八节「别人往里插命令」由票守着。
 import html, os
 
 W = 1560
@@ -217,7 +218,7 @@ B = dict(title="参与者：还没有提交的真相，不交记录", where="cor
 h = row([A, B], y); y += h + 30
 
 # ── 六、工具怎么用
-y = band(y, "六、工具怎么用", "同一组口：beginGesture、appendCommand、rollbackToMark、commitGesture、cancelGesture。")
+y = band(y, "六、工具怎么用", "开手势 = beginGesture，交回一张票；往里加命令、退回、落定、取消（appendCommand、rollbackToMark、commit、cancel）都在票上。一口气做完的 = runGesture。")
 cols = [("样子", 190), ("例子", 300), ("每一下做什么", 722), ("撤销一次退掉", 300)]
 rows = [
     ["一次做完", "删除、合并、右键里的项", "开手势、跑完、落定，一口气（runGesture）", "这一下"],
@@ -238,14 +239,14 @@ SEP = dict(title="另外两件事，别混", span=1.5, body=["改过没存（检
 h = row([IN, OUT, SEP], y); y += h + 30
 
 # ── 八、账
-y = band(y, "八、对不上的、弃用的")
+y = band(y, "八、对不上的、守着的、弃用的")
 N1 = dict(title="现在和定义对不上的", body=["代码里子步还叫 mark（insertMark、rollbackToMark）。",
-                              "手势开着时别人还能往里插命令，没有查是不是开手势的那一个（第 6 刀）。",
                               "并进上一步（joinTopHistoryStep）、会话记号：口在，没有工具在用。"], fill="#fff", stroke=RED)
+N3 = dict(title="守着的：手势开着时别人往里插命令", body=["这是威胁模型，原则上不行。", "由票守着（绘制返工工单第 6 刀）：一步开着时，只有手上有票的人能往里加命令、退回、落定、取消；文档和 API 登记处上没有这些口。一步结束了，旧票再用 = 报错。系统层的命令跑完，它手上「叫一条命令」的口也关了，留着也插不进来。"], fill="#eaf5ea", stroke=GREEN)
 N2 = dict(title="弃用的说法", body=["microstep：以前画画软件里落定后还留在历史里的小步。子步不留。",
                           "历史里记命令：以前给马后炮用，2026-12-15 拿掉。",
                           "记号：改说子步。时间线：改说 undo history。捕获：WorkpieceComponent 自己的实现，不另起名。"], fill="#f4f4f4")
-h = row([N1, N2], y); y += h + 26
+h = row([N1, N3, N2], y); y += h + 26
 text(PAD, y, "生成脚本 = 同名的 .gen.py。2026-12-16 Claude Opus 5.5 重画；上一版 2026-12-06 Claude Fable 5.2。没想清楚的 = ai-docs/20261216-dictionary-round-ledger.md。", 12.5, GRAY)
 H = int(y + 26)
 

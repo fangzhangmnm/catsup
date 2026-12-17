@@ -1,4 +1,4 @@
-// src/paint-blob/painting.ts —— 画的包装：一张画 = 一个 blob（大刀第二刀第 4 节）。
+// src/paint-blob/painting.ts —— 画的底座（系统的底座之一；以前叫画的包装）：一张画 = 一个 blob，这个文件是它的唯一写手（大刀第二刀第 4 节）。
 // created 2026-11-22 by Claude Opus 5.5（Catsup小弟，大刀第二刀）。
 // 新线里唯一 import 画画内核的文件（统筹批过的跨世界 import）；出去的 import 只指向 src/document-model/undo/index.ts 和 src/paint/kernel/（守卫在户口名单里）。
 //   用内核的哪几个口 = test/paint-kernel-surface.test.ts 里新的线的那张表（绘制工单第 11 刀起两张表：老目录一张冻住，新的线一张）。

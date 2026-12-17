@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2267" viewBox="0 0 1560 2267" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="2267" fill="#fcfcfa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2401" viewBox="0 0 1560 2401" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="2401" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">可移植性、可复现性和联机的 Readiness（无头骑士）的设计</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">user 2026-12-15 讲的设计，12-16 又定了几处。词照词典：用户态、系统、系统的底座、真相；括号里是 user 先用的比喻（「比喻不是特别好，但先用这个」）。「内核」不是官方词，有歧义，这张图不用。</text>
 <text x="24.0" y="76.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">这张是定义：红框 = 现在的程序和定义不一样的地方（user：「如果现状有漂移，是我们漂了，不是我的设计漂了」）。标【AI 读代码】的 user 没逐条看过。as-of 2026-12-16。</text>
@@ -55,211 +55,218 @@
 <rect x="120" y="556" width="1416" height="34" rx="4" fill="#fff8e1" stroke="#c79100" stroke-width="1.5"/>
 <text x="132.0" y="578.0" font-size="14" fill="#5d4200" font-weight="bold" text-anchor="start">API = 无头骑士的脖子（被砍掉的那一刀）</text>
 <text x="417.0" y="578.0" font-size="12.5" fill="#5d4200" font-weight="normal" text-anchor="start">数据进、数据出。只认识二进制、电脑语言，不认识交互。尽量在 Node.js 里能无头地跑；能嵌进别的软件，当成一个函数。</text>
-<rect x="120.0" y="598.0" width="340.5" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<rect x="120.0" y="598.0" width="340.5" height="120.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="132.0" y="620.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">动词的 M；算符</text>
 <text x="132.0" y="642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">承载所有的复杂性：手感、参数、调参、性能。</text>
 <text x="132.0" y="665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">说「画画软件的核心」的时候，说的是真相加系统。</text>
-<rect x="478.5" y="598.0" width="340.5" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<rect x="478.5" y="598.0" width="340.5" height="120.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="490.5" y="620.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">不被平台绑死</text>
 <text x="490.5" y="642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不被浏览器、操作系统绑死，方便写成别的语言。</text>
 <text x="490.5" y="665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不绝对：为了效率会递东西进来——显卡、canvas、管</text>
-<text x="490.5" y="683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不了的第三方的库。</text>
-<rect x="837.0" y="598.0" width="340.5" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="490.5" y="683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不了的第三方的库。显卡画面由基础设施交，在显卡上算</text>
+<text x="490.5" y="701.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的知识住系统。</text>
+<rect x="837.0" y="598.0" width="340.5" height="120.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="849.0" y="620.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">确定性</text>
 <text x="849.0" y="642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">尽量：浮点数、随机数都用确定性的。</text>
 <text x="849.0" y="665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">保证不了：太复杂。所以要真相做第二道保障。</text>
-<rect x="1195.5" y="598.0" width="340.5" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<rect x="1195.5" y="598.0" width="340.5" height="120.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1207.5" y="620.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">改它的代价</text>
 <text x="1207.5" y="642.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一直长，乱动，会吃书。熵多、不好控制；尽量让它好控</text>
 <text x="1207.5" y="660.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">制、好预测。</text>
-<rect x="24" y="598" width="86" height="102" rx="6" fill="#37474f"/>
+<rect x="24" y="598" width="86" height="120" rx="6" fill="#37474f"/>
 <text x="67.0" y="624.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">系统</text>
 <text x="67.0" y="644.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">（地幔）</text>
-<rect x="120.0" y="708.0" width="340.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="132.0" y="730.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">系统里带状态的那一层</text>
-<text x="132.0" y="752.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">上面一排的系统 = 不带状态的函数；状态放这里。</text>
-<text x="132.0" y="775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它懂业务，装得下复杂的东西，但是不负责持久化：丢了</text>
-<text x="132.0" y="793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">只丢手上这一下，存档没事。</text>
-<text x="132.0" y="816.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不是工具的底座（那个管手势，在用户态）。</text>
-<rect x="478.5" y="708.0" width="340.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="490.5" y="730.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">放什么</text>
-<text x="490.5" y="752.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有提交的真相，和由它算出来的缓存。例：画到一半</text>
-<text x="490.5" y="770.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的一笔，笔尖的单子是前者，笔迹缓冲是后者。</text>
-<rect x="837.0" y="708.0" width="340.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="849.0" y="730.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">管写，不管读</text>
-<text x="849.0" y="752.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">已经提交的真相谁都可以直接读；还没提交的只有它手上</text>
-<text x="849.0" y="770.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有。</text>
-<text x="849.0" y="793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">哪些数据必须经它写：没想好（账单第 1 条）。不是每</text>
-<text x="849.0" y="811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">种内容都有底座。</text>
-<rect x="1195.5" y="708.0" width="340.5" height="125.0" rx="8" fill="#e8f0fb" stroke="#1f5fbf" stroke-width="1.5"/>
-<text x="1207.5" y="730.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">派生数据</text>
-<text x="1207.5" y="752.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用真相算出来的缓存，扔了只会慢，不会错。不进存档，</text>
-<text x="1207.5" y="770.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不进撤销。</text>
-<text x="1207.5" y="793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">贴着真相，和系统的底座在一层。它算不算系统这一层</text>
-<text x="1207.5" y="811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的：以后专门谈（账单第 11 条）。</text>
-<rect x="24" y="708" width="86" height="125" rx="6" fill="#37474f"/>
-<text x="67.0" y="734.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">系统的</text>
-<text x="67.0" y="754.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">底座</text>
-<text x="67.0" y="774.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">（地幔）</text>
-<rect x="120" y="841" width="1416" height="34" rx="4" fill="#fff8e1" stroke="#c79100" stroke-width="1.5"/>
-<text x="132.0" y="863.0" font-size="14" fill="#5d4200" font-weight="bold" text-anchor="start">窄接口</text>
-<text x="188.0" y="863.0" font-size="12.5" fill="#5d4200" font-weight="normal" text-anchor="start">对真相的改变只走有限的、人审过的规则，不能随便改。</text>
-<rect x="120.0" y="883.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
-<text x="132.0" y="905.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">数据的 M；场、态</text>
-<text x="132.0" y="927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维 = 元婴里的真相；画画 = workpiece。</text>
-<text x="132.0" y="950.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个数据结构、数据容器；静态的数据模型，像宿主、字</text>
-<text x="132.0" y="968.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">典。</text>
-<text x="132.0" y="991.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">对算法、对应用尽量无知。不知道算符。</text>
-<rect x="478.5" y="883.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
-<text x="490.5" y="905.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">对它的每一个改变</text>
-<text x="490.5" y="927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 确定性的。</text>
-<text x="490.5" y="950.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">② 可回滚的（知道怎么回退）。</text>
-<text x="490.5" y="973.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 走窄接口。</text>
-<rect x="837.0" y="883.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
-<text x="849.0" y="905.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">简单到鲁棒</text>
-<text x="849.0" y="927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">联机 desync 时拿它重传；存档存的是它。所以要简单</text>
-<text x="849.0" y="945.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">到不会错。</text>
-<rect x="1195.5" y="883.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
-<text x="1207.5" y="905.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">改它的代价</text>
-<text x="1207.5" y="927.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">尽量不动。动的代价大。</text>
-<rect x="24" y="883" width="86" height="125" rx="6" fill="#37474f"/>
-<text x="67.0" y="909.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">真相</text>
-<text x="67.0" y="929.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">（地核）</text>
-<text x="24.0" y="1050.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、三维的元婴为什么带着规矩</text>
-<text x="276.0" y="1050.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">user 的类比：普通的场和规范场</text>
-<rect x="24.0" y="1062.0" width="492.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="1084.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">约束在数据结构里</text>
-<text x="36.0" y="1106.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维的元婴比较特殊：数据结构里带了约束。</text>
-<text x="36.0" y="1129.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">规范场要把希尔伯特空间挖掉一块；用朴素的存法，状态空间里有一块是不合法的。</text>
-<rect x="534.0" y="1062.0" width="492.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="546.0" y="1084.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">所以多了规矩和免疫边界</text>
-<text x="546.0" y="1106.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">理论物理里是鬼，三维这里是元婴的制度：规则、免疫边界。</text>
-<text x="546.0" y="1129.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">加这些代码是为了保护状态空间的正确性。</text>
-<rect x="1044.0" y="1062.0" width="492.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1056.0" y="1084.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">它们不是算符</text>
-<text x="1056.0" y="1106.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">看上去是动力学的东西、是算符，但不是。</text>
-<text x="1056.0" y="1129.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">描述的还是一个静态的位形，是一份数据：纤维丛上的一个点的位置。只是这个状态</text>
-<text x="1056.0" y="1147.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">空间长得怪。</text>
-<rect x="24.0" y="1176.0" width="437.4" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
-<text x="36.0" y="1198.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">具体是怎么逼出来的</text>
-<text x="36.0" y="1220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 三维的网格存成一条条数组，互相用下标指，比互相拿指针高效。</text>
-<text x="36.0" y="1243.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">② 下标会指错：角 7 写着「在第 5 个点上」，第 5 个点删了，它就指</text>
-<text x="36.0" y="1261.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">着空处。</text>
-<text x="36.0" y="1284.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 检查没有统一的去处，每一层都自己查一遍，又重复又臃肿。</text>
-<text x="36.0" y="1307.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">④ 冲突：真相要越无知越好，查错需要知识。</text>
-<text x="36.0" y="1330.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">⑤ 折中：从建模的海量知识里，只取最基本、最要命、相对不变的一小块</text>
-<text x="36.0" y="1348.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">放进来。所以元婴是真相里有意破的一个例，不是每个无头骑士都有。</text>
-<rect x="479.4" y="1176.0" width="379.1" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
-<text x="491.4" y="1198.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">放进来了哪些知识</text>
-<text x="491.4" y="1220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下标：每个都指着活着的一行。</text>
-<text x="491.4" y="1243.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">网格的骨架：一张面的角连得成一圈；一条边两个不同的端点，</text>
-<text x="491.4" y="1261.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">两点之间只有一条边。</text>
-<text x="491.4" y="1284.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">引用：谁指着谁随时答得出；部件不许自己套自己。</text>
-<text x="491.4" y="1307.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">新陈代谢：删出来的空位自己填，指着被搬动的行的下标一起</text>
-<text x="491.4" y="1325.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改。</text>
-<text x="491.4" y="1348.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不管的：面积是零、流形不流形、数值合不合理。没人用的整份</text>
-<text x="491.4" y="1366.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">asset 也不自动删，由人清。</text>
-<rect x="876.5" y="1176.0" width="349.9" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
-<text x="888.5" y="1198.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">它是一个迷你的无头骑士</text>
-<text x="888.5" y="1220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">小的真相 = 数组；小的系统 = 查规则、反查谁指着谁、</text>
-<text x="888.5" y="1238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填空位；脖子 = 文件模型 API。</text>
-<text x="888.5" y="1261.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">没有头：它不记「现在在弄哪个」，每条命令自己写明白。</text>
-<text x="888.5" y="1284.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">像编程语言的托管运行时（越界了它报错，删了它填空位）</text>
-<text x="888.5" y="1302.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">和数据库的外键（写的号必须真有那一行）。</text>
-<rect x="1244.4" y="1176.0" width="291.6" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
-<text x="1256.4" y="1198.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">它保证什么</text>
-<text x="1256.4" y="1220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">真相永远合法，派生数据永远跟得上真相。边界</text>
-<text x="1256.4" y="1238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">外面怎么折腾，作品都不会坏。</text>
-<text x="1256.4" y="1261.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">元婴 = 真相 + 派生数据。和三层是两种切法：</text>
-<text x="1256.4" y="1279.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三层按能不能改切，它按谁保证正确切。</text>
-<text x="24.0" y="1425.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、联机：desync 之后怎么接回来</text>
-<text x="308.6" y="1425.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">user：「这个只是一个比较初级的思路，到时候好好设计」</text>
-<rect x="24.0" y="1437.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="1459.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">① 平时</text>
-<text x="36.0" y="1481.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">各端互相发指令（系统层），各自算。</text>
-<rect x="406.5" y="1437.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="418.5" y="1459.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">② 碰到哪份对哪份</text>
-<text x="418.5" y="1481.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条指令碰到哪几份 asset，就给改了之后的 hash，对一</text>
-<text x="418.5" y="1499.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下。</text>
-<rect x="789.0" y="1437.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="801.0" y="1459.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">③ 对不上 = desync</text>
-<text x="801.0" y="1481.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">只把现在碰到的那几份 asset 重新传一遍。</text>
-<rect x="1171.5" y="1437.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1183.5" y="1459.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">④ 别处也不一样怎么办</text>
-<text x="1183.5" y="1481.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">真相别的部分这时也许也不一样，但是不威胁现在这个局部的</text>
-<text x="1183.5" y="1499.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">操作。</text>
-<text x="1183.5" y="1522.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下一次碰到、对不上的时候再传。网络传输的成本降到最低。</text>
-<text x="1183.5" y="1545.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">以后做游戏也照这个设计。</text>
-<text x="24.0" y="1604.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、两个产品里各层现在是什么</text>
-<text x="276.0" y="1604.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">【AI 读代码，2026-12-16，绘制返工第 1–3、10 刀之后；画画 = 三维里的拷贝 v0.15.0】</text>
-<rect x="24" y="1616" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="1636.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">层</text>
-<text x="182.0" y="1636.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">三维</text>
-<text x="822.0" y="1636.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">画画</text>
-<rect x="24" y="1646" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1664.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">用户态</text>
-<text x="182.0" y="1664.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">用户态 src/user-space/、app 壳 src/app/</text>
-<text x="822.0" y="1664.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画画的 app 壳：图层面板、调色面板、裁切条、按颜色拆的面板……</text>
-<rect x="24" y="1675" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1693.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">API</text>
-<text x="182.0" y="1693.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">APIRegistry（src/systems/api/）：命令的名字、参数的 schema、每个模块的号。用户态叫命令只经它。</text>
-<text x="822.0" y="1693.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">WeebPaintBackendInterface（src/backend/weebpaint-backend-interface.ts）：只收、只吐标量、JSON、类型化数</text>
-<text x="822.0" y="1710.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组。文件头写着它同时是进程内的 api、postMessage 协议、MCP 的 tool schema、multiplayer 的序列化面。</text>
-<rect x="24" y="1721" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1739.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">系统</text>
-<text x="182.0" y="1739.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">各家系统 src/systems/（绘制、UV、部件引擎、修改器……）、自由建模 src/freeform/。</text>
-<text x="822.0" y="1739.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图层操作 LayersFace、落一笔的档口 StrokeSession、滤镜、算法、合成、ORA 的编解码。装起来 = </text>
-<text x="822.0" y="1756.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">WeebPaintBackend。</text>
-<rect x="24" y="1767" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1785.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">系统的底座</text>
-<text x="182.0" y="1785.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自由建模的底座 src/freeform/kernel/（网格）；画的底座 src/paint-blob/（一张画，以前叫画的包装；</text>
-<text x="182.0" y="1802.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">伪图层也在这里）；开着的一笔 src/systems/paint/base/。一笔当中像素不写进真相，抬笔才写一次。</text>
-<text x="822.0" y="1785.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有单独立这一层。带状态的是落一笔的档口 StrokeSession。</text>
-<rect x="24" y="1813" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1831.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">派生数据</text>
-<text x="182.0" y="1831.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/derived-data/：三角形、吸附对象、每一格归谁……</text>
-<text x="822.0" y="1831.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有单独立这一层。合成好的图在显卡的画板里。</text>
-<rect x="24" y="1842" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1860.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">窄接口</text>
-<text x="182.0" y="1860.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件模型 API（document.*）。每条命令之后元婴查规矩。</text>
-<text x="822.0" y="1860.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">写令牌（一次只开一个）加各个组件自己的写法：图层树、图块、选区、背景。</text>
-<rect x="24" y="1871" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1889.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">真相</text>
-<text x="182.0" y="1889.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴 src/document-model/：asset、property、attribute、blob；撤销记录；规矩。</text>
-<text x="822.0" y="1889.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">workpiece（src/backend/workpiece/）和图块（src/backend/tiles/）：图层树、图块、选区、背景；撤销记录。</text>
-<text x="24.0" y="1942.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、现在和定义不一样的地方</text>
-<text x="259.0" y="1942.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">红框；前两处是 user 12-15 自己说的；第三处 AI 读代码、user 12-15 确认；后两处【AI 读代码】</text>
-<rect x="24.0" y="1954.0" width="492.0" height="161.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
-<text x="36.0" y="1976.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">两个撤销系统</text>
-<text x="36.0" y="1998.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user：「我们有两个撤销系统这个东西确实是我没好好设计，这就是我们这个画画软</text>
-<text x="36.0" y="2016.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">件嵌入的问题。」</text>
-<text x="36.0" y="2039.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画画的真相整个住在三维的元婴里（一张 image 的内容）；画画封的每一步交给三</text>
-<text x="36.0" y="2057.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">维的撤销栈存。</text>
-<rect x="534.0" y="1954.0" width="492.0" height="161.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
-<text x="546.0" y="1976.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">显卡画大笔刷的效率</text>
-<text x="546.0" y="1998.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user：「之前那个显卡的画大笔刷的效率也是这个问题。」</text>
-<text x="546.0" y="2021.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user：「以后要思考下怎么做双黄蛋，这个也归那一轮。」</text>
-<rect x="1044.0" y="1954.0" width="492.0" height="161.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
-<text x="1056.0" y="1976.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维绕过了画画的系统</text>
-<text x="1056.0" y="1998.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有</text>
-<text x="1056.0" y="2016.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">界定的特别清楚吧。」</text>
-<text x="1056.0" y="2039.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维的画的底座（src/paint-blob/painting.ts，以前叫画的包装）拿着画画的</text>
-<text x="1056.0" y="2057.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">真相，自己开令牌，直接叫图层树的写法；没有经画画的图层操作、画画的 API。</text>
-<text x="1056.0" y="2080.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">所以画画系统里的规矩，三维要么没有（向下合并），要么另写了一份（调色的落</text>
-<text x="1056.0" y="2098.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">法、裁画布、按颜色拆的收尾）。</text>
-<rect x="24.0" y="2127.0" width="492.0" height="120.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
-<text x="36.0" y="2149.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画的 API 早就能把撤销交给宿主</text>
-<text x="36.0" y="2171.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码】WeebPaintBackend 的注入口 stepHost（2026-11-10 为三维加</text>
-<text x="36.0" y="2189.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的）：给了 = 封好的步交给宿主的栈。</text>
-<text x="36.0" y="2212.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维 11-22 接的时候没有用它，直接拿了 workpiece。</text>
-<rect x="534.0" y="2127.0" width="492.0" height="120.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
-<text x="546.0" y="2149.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画自己的用户态里也有系统的东西</text>
-<text x="546.0" y="2171.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码】盖印、把图层组烤成一层：合成是画画的 app 壳做的。按颜色拆图</text>
-<text x="546.0" y="2189.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">层：丢掉空的、排先后、重名加序号在 app 壳里。</text>
-<text x="546.0" y="2212.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画画的 app 壳自己也没有全经画画的 API（WeebPaintBackend 文件头：app.ts</text>
-<text x="546.0" y="2230.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还自己装同一套零件）。</text>
-<rect x="1044.0" y="2127.0" width="492.0" height="120.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="1056.0" y="2149.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维的系统还不是无头的地方</text>
-<text x="1056.0" y="2171.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑</text>
-<text x="1056.0" y="2189.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">士」：线以下碰浏览器的只有渲染引擎和 PWA 容器；往上 import 的只有两处。</text>
+<rect x="120.0" y="726.0" width="340.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="132.0" y="748.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">系统里带状态的那一层</text>
+<text x="132.0" y="770.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">上面一排的系统 = 不带状态的函数；状态放这里。</text>
+<text x="132.0" y="793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它懂业务，装得下复杂的东西，但是不负责持久化：丢了</text>
+<text x="132.0" y="811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">只丢手上这一下，存档没事。</text>
+<text x="132.0" y="834.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不是工具的底座（那个管手势，在用户态）。</text>
+<rect x="478.5" y="726.0" width="340.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="490.5" y="748.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">放什么</text>
+<text x="490.5" y="770.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还没有提交的真相，和由它算出来的缓存。例：画到一半</text>
+<text x="490.5" y="788.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的一笔，笔尖的单子是前者，笔迹缓冲是后者。</text>
+<rect x="837.0" y="726.0" width="340.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="849.0" y="748.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">管写，不管读</text>
+<text x="849.0" y="770.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">已经提交的真相谁都可以直接读；还没提交的只有它手上</text>
+<text x="849.0" y="788.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有。</text>
+<text x="849.0" y="811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">哪些数据必须经它写：没想好（账单第 1 条）。不是每</text>
+<text x="849.0" y="829.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">种内容都有底座。</text>
+<rect x="1195.5" y="726.0" width="340.5" height="125.0" rx="8" fill="#e8f0fb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="1207.5" y="748.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">派生数据</text>
+<text x="1207.5" y="770.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用真相算出来的缓存，扔了只会慢，不会错。不进存档，</text>
+<text x="1207.5" y="788.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不进撤销。</text>
+<text x="1207.5" y="811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">贴着真相，和系统的底座在一层。它算不算系统这一层</text>
+<text x="1207.5" y="829.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的：以后专门谈（账单第 11 条）。</text>
+<rect x="24" y="726" width="86" height="125" rx="6" fill="#37474f"/>
+<text x="67.0" y="752.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">系统的</text>
+<text x="67.0" y="772.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">底座</text>
+<text x="67.0" y="792.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">（地幔）</text>
+<rect x="120" y="859" width="1416" height="34" rx="4" fill="#fff8e1" stroke="#c79100" stroke-width="1.5"/>
+<text x="132.0" y="881.0" font-size="14" fill="#5d4200" font-weight="bold" text-anchor="start">窄接口</text>
+<text x="188.0" y="881.0" font-size="12.5" fill="#5d4200" font-weight="normal" text-anchor="start">对真相的改变只走有限的、人审过的规则，不能随便改。</text>
+<rect x="120.0" y="901.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
+<text x="132.0" y="923.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">数据的 M；场、态</text>
+<text x="132.0" y="945.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维 = 元婴里的真相；画画 = workpiece。</text>
+<text x="132.0" y="968.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个数据结构、数据容器；静态的数据模型，像宿主、字</text>
+<text x="132.0" y="986.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">典。</text>
+<text x="132.0" y="1009.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">对算法、对应用尽量无知。不知道算符。</text>
+<rect x="478.5" y="901.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
+<text x="490.5" y="923.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">对它的每一个改变</text>
+<text x="490.5" y="945.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 确定性的。</text>
+<text x="490.5" y="968.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">② 可回滚的（知道怎么回退）。</text>
+<text x="490.5" y="991.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 走窄接口。</text>
+<rect x="837.0" y="901.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
+<text x="849.0" y="923.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">简单到鲁棒</text>
+<text x="849.0" y="945.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">联机 desync 时拿它重传；存档存的是它。所以要简单</text>
+<text x="849.0" y="963.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">到不会错。</text>
+<rect x="1195.5" y="901.0" width="340.5" height="125.0" rx="8" fill="#eceff1" stroke="#555" stroke-width="1.5"/>
+<text x="1207.5" y="923.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">改它的代价</text>
+<text x="1207.5" y="945.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">尽量不动。动的代价大。</text>
+<rect x="24" y="901" width="86" height="125" rx="6" fill="#37474f"/>
+<text x="67.0" y="927.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">真相</text>
+<text x="67.0" y="947.0" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">（地核）</text>
+<text x="24.0" y="1068.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、三维的元婴为什么带着规矩</text>
+<text x="276.0" y="1068.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">user 的类比：普通的场和规范场</text>
+<rect x="24.0" y="1080.0" width="492.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="1102.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">约束在数据结构里</text>
+<text x="36.0" y="1124.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维的元婴比较特殊：数据结构里带了约束。</text>
+<text x="36.0" y="1147.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">规范场要把希尔伯特空间挖掉一块；用朴素的存法，状态空间里有一块是不合法的。</text>
+<rect x="534.0" y="1080.0" width="492.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="546.0" y="1102.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">所以多了规矩和免疫边界</text>
+<text x="546.0" y="1124.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">理论物理里是鬼，三维这里是元婴的制度：规则、免疫边界。</text>
+<text x="546.0" y="1147.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">加这些代码是为了保护状态空间的正确性。</text>
+<rect x="1044.0" y="1080.0" width="492.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1056.0" y="1102.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">它们不是算符</text>
+<text x="1056.0" y="1124.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">看上去是动力学的东西、是算符，但不是。</text>
+<text x="1056.0" y="1147.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">描述的还是一个静态的位形，是一份数据：纤维丛上的一个点的位置。只是这个状态</text>
+<text x="1056.0" y="1165.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">空间长得怪。</text>
+<rect x="24.0" y="1194.0" width="437.4" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
+<text x="36.0" y="1216.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">具体是怎么逼出来的</text>
+<text x="36.0" y="1238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 三维的网格存成一条条数组，互相用下标指，比互相拿指针高效。</text>
+<text x="36.0" y="1261.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">② 下标会指错：角 7 写着「在第 5 个点上」，第 5 个点删了，它就指</text>
+<text x="36.0" y="1279.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">着空处。</text>
+<text x="36.0" y="1302.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 检查没有统一的去处，每一层都自己查一遍，又重复又臃肿。</text>
+<text x="36.0" y="1325.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">④ 冲突：真相要越无知越好，查错需要知识。</text>
+<text x="36.0" y="1348.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">⑤ 折中：从建模的海量知识里，只取最基本、最要命、相对不变的一小块</text>
+<text x="36.0" y="1366.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">放进来。所以元婴是真相里有意破的一个例，不是每个无头骑士都有。</text>
+<rect x="479.4" y="1194.0" width="379.1" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
+<text x="491.4" y="1216.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">放进来了哪些知识</text>
+<text x="491.4" y="1238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下标：每个都指着活着的一行。</text>
+<text x="491.4" y="1261.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">网格的骨架：一张面的角连得成一圈；一条边两个不同的端点，</text>
+<text x="491.4" y="1279.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">两点之间只有一条边。</text>
+<text x="491.4" y="1302.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">引用：谁指着谁随时答得出；部件不许自己套自己。</text>
+<text x="491.4" y="1325.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">新陈代谢：删出来的空位自己填，指着被搬动的行的下标一起</text>
+<text x="491.4" y="1343.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改。</text>
+<text x="491.4" y="1366.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不管的：面积是零、流形不流形、数值合不合理。没人用的整份</text>
+<text x="491.4" y="1384.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">asset 也不自动删，由人清。</text>
+<rect x="876.5" y="1194.0" width="349.9" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
+<text x="888.5" y="1216.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">它是一个迷你的无头骑士</text>
+<text x="888.5" y="1238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">小的真相 = 数组；小的系统 = 查规则、反查谁指着谁、</text>
+<text x="888.5" y="1256.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填空位；脖子 = 文件模型 API。</text>
+<text x="888.5" y="1279.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">没有头：它不记「现在在弄哪个」，每条命令自己写明白。</text>
+<text x="888.5" y="1302.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">像编程语言的托管运行时（越界了它报错，删了它填空位）</text>
+<text x="888.5" y="1320.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">和数据库的外键（写的号必须真有那一行）。</text>
+<rect x="1244.4" y="1194.0" width="291.6" height="207.0" rx="8" fill="#fffaf0" stroke="#c79100" stroke-width="1.5"/>
+<text x="1256.4" y="1216.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">它保证什么</text>
+<text x="1256.4" y="1238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">真相永远合法，派生数据永远跟得上真相。边界</text>
+<text x="1256.4" y="1256.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">外面怎么折腾，作品都不会坏。</text>
+<text x="1256.4" y="1279.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">元婴 = 真相 + 派生数据。和三层是两种切法：</text>
+<text x="1256.4" y="1297.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三层按能不能改切，它按谁保证正确切。</text>
+<text x="24.0" y="1443.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、联机：desync 之后怎么接回来</text>
+<text x="308.6" y="1443.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">user：「这个只是一个比较初级的思路，到时候好好设计」</text>
+<rect x="24.0" y="1455.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="1477.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">① 平时</text>
+<text x="36.0" y="1499.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">各端互相发指令（系统层），各自算。</text>
+<rect x="406.5" y="1455.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="418.5" y="1477.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">② 碰到哪份对哪份</text>
+<text x="418.5" y="1499.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条指令碰到哪几份 asset，就给改了之后的 hash，对一</text>
+<text x="418.5" y="1517.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下。</text>
+<rect x="789.0" y="1455.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="801.0" y="1477.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">③ 对不上 = desync</text>
+<text x="801.0" y="1499.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">只把现在碰到的那几份 asset 重新传一遍。</text>
+<rect x="1171.5" y="1455.0" width="364.5" height="125.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="1183.5" y="1477.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">④ 别处也不一样怎么办</text>
+<text x="1183.5" y="1499.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">真相别的部分这时也许也不一样，但是不威胁现在这个局部的</text>
+<text x="1183.5" y="1517.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">操作。</text>
+<text x="1183.5" y="1540.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下一次碰到、对不上的时候再传。网络传输的成本降到最低。</text>
+<text x="1183.5" y="1563.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">以后做游戏也照这个设计。</text>
+<text x="24.0" y="1622.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、两个产品里各层现在是什么</text>
+<text x="276.0" y="1622.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">【AI 读代码，2026-12-16，绘制返工第 1–8、10、12–15、17 刀之后；画画 = 三维里的拷贝：画画仓的 catsup-version 分支，v0.15.0 加子步】</text>
+<rect x="24" y="1634" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="1654.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">层</text>
+<text x="182.0" y="1654.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">三维</text>
+<text x="822.0" y="1654.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">画画</text>
+<rect x="24" y="1664" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1682.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">用户态</text>
+<text x="182.0" y="1682.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">用户态 src/user-space/、app 壳 src/app/</text>
+<text x="822.0" y="1682.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画画的 app 壳：图层面板、调色面板、裁切条、按颜色拆的面板……</text>
+<rect x="24" y="1693" width="1512" height="46" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1711.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">API</text>
+<text x="182.0" y="1711.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">APIRegistry（src/systems/api/）：命令的名字、参数的 schema、每个模块的号。用户态叫命令只经它。</text>
+<text x="822.0" y="1711.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">WeebPaintBackendInterface（src/backend/weebpaint-backend-interface.ts）：只收、只吐标量、JSON、类型化数</text>
+<text x="822.0" y="1728.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组。文件头写着它同时是进程内的 api、postMessage 协议、MCP 的 tool schema、multiplayer 的序列化面。</text>
+<rect x="24" y="1739" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1757.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">系统</text>
+<text x="182.0" y="1757.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">各家系统 src/systems/（绘制、UV、部件引擎、修改器……）、自由建模 src/freeform/。</text>
+<text x="822.0" y="1757.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">图层操作 LayersFace、落一笔的档口 StrokeSession、滤镜、算法、合成、ORA 的编解码。装起来 = </text>
+<text x="822.0" y="1774.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">WeebPaintBackend。</text>
+<rect x="24" y="1785" width="1512" height="114" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1803.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">系统的底座</text>
+<text x="182.0" y="1803.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自由建模的底座 src/freeform/kernel/（网格）。绘制的底座四样：画的底座 </text>
+<text x="182.0" y="1820.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/paint-blob/painting.ts（一张画的唯一写手，以前叫画的包装）；伪图层 </text>
+<text x="182.0" y="1837.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/paint-blob/pseudo-layer.ts（一个图层上这一刻盖着哪张图）；一笔 </text>
+<text x="182.0" y="1854.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/systems/paint/base/open-stroke.ts（笔尖的单子，跟着这一步走）；笔迹缓冲 </text>
+<text x="182.0" y="1871.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/systems/paint/base/stroke-coverage.ts（每个 texel 攒到现在的量；圆笔在显卡上算，像素笔、油</text>
+<text x="182.0" y="1888.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">漆桶和 Node.js 里在 CPU 上算）。一笔当中像素不写进真相，抬笔才写一次。</text>
+<text x="822.0" y="1803.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有单独立这一层。带状态的是落一笔的档口 StrokeSession；给三维用的子步 HostedSubsteps 也带状态。</text>
+<rect x="24" y="1899" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1917.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">派生数据</text>
+<text x="182.0" y="1917.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/derived-data/：三角形、吸附对象、每一格归谁……</text>
+<text x="822.0" y="1917.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有单独立这一层。合成好的图在显卡的画板里。</text>
+<rect x="24" y="1928" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1946.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">窄接口</text>
+<text x="182.0" y="1946.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件模型 API（document.*）。每条命令之后元婴查规矩。</text>
+<text x="822.0" y="1946.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">写令牌（一次只开一个）加各个组件自己的写法：图层树、图块、选区、背景。</text>
+<rect x="24" y="1957" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1975.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">真相</text>
+<text x="182.0" y="1975.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴 src/document-model/：asset、property、attribute、blob；撤销记录；规矩。</text>
+<text x="822.0" y="1975.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">workpiece（src/backend/workpiece/）和图块（src/backend/tiles/）：图层树、图块、选区、背景；撤销记录。</text>
+<text x="24.0" y="2028.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、现在和定义不一样的地方</text>
+<text x="259.0" y="2028.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">红框 = 还不一样；绿框 = 绘制返工里改好了的（2026-12-16）</text>
+<rect x="24.0" y="2040.0" width="434.1" height="161.0" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="2062.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">两个撤销系统：undo history 只剩一条</text>
+<text x="36.0" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-15：「我们有两个撤销系统这个东西确实是我没好好设计，这就</text>
+<text x="36.0" y="2102.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">是我们这个画画软件嵌入的问题。」</text>
+<text x="36.0" y="2125.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在：undo history 只有三维的一条。画画的真相整个住在三维的元婴</text>
+<text x="36.0" y="2143.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">里（一张 image 的内容）；画画封的每一步经子步的口交进来，退到哪</text>
+<text x="36.0" y="2161.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">个子步、落定时怎么合并由画画自己答，三维不替它记账。</text>
+<text x="36.0" y="2184.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user：「以后要思考下怎么做双黄蛋，这个也归那一轮。」</text>
+<rect x="476.1" y="2040.0" width="434.1" height="161.0" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="488.1" y="2062.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画把撤销交给宿主的那个口，用上了</text>
+<text x="488.1" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码】画画给三维留的口 = 封好的步交给宿主存（2026-11-10 </text>
+<text x="488.1" y="2102.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">加的；画画的 API 上叫 stepHost，里面是 HostedSteps）。</text>
+<text x="488.1" y="2125.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在三维用的是它：画的底座建一张画时，经子步的模块 </text>
+<text x="488.1" y="2143.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">HostedSubsteps 把 HostedSteps 递进去。直接递给画画的真相，没有</text>
+<text x="488.1" y="2161.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">经画画的 API（WeebPaintBackend）那一层。</text>
+<rect x="928.2" y="2040.0" width="607.8" height="161.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
+<text x="940.2" y="2062.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维绕过了画画的系统：三样做了两样</text>
+<text x="940.2" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有界定的特别清楚吧。」</text>
+<text x="940.2" y="2107.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了：① 一笔——三维的系统算出伪图层，直接递给画画的系统去合成、落层，不经过两边的真相。② </text>
+<text x="940.2" y="2125.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销——左边两格。</text>
+<text x="940.2" y="2148.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">没做：③ 图层的操作（加、删、改、换先后、裁画布、按颜色拆、调色落到图层上、背景）。画的底座还</text>
+<text x="940.2" y="2166.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">是自己开写令牌、直接叫图层树的写法，没有经画画的图层操作。所以画画系统里的规矩，三维要么没有</text>
+<text x="940.2" y="2184.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（向下合并），要么另写了一份。经到多深还没谈。</text>
+<rect x="24.0" y="2213.0" width="747.0" height="102.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
+<text x="36.0" y="2235.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画自己的用户态里也有系统的东西</text>
+<text x="36.0" y="2257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码】盖印、把图层组烤成一层：合成是画画的 app 壳做的。按颜色拆图层：丢掉空的、排先后、重名加序号在 app 壳</text>
+<text x="36.0" y="2275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">里。</text>
+<text x="36.0" y="2298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画画的 app 壳自己也没有全经画画的 API（WeebPaintBackend 文件头：app.ts 还自己装同一套零件）。</text>
+<rect x="789.0" y="2213.0" width="747.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="801.0" y="2235.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维的系统还不是无头的地方</text>
+<text x="801.0" y="2257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑士」：线以下碰浏览器的只有渲染引擎和 PWA</text>
+<text x="801.0" y="2275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">容器；往上 import 的只有两处。</text>
+<text x="801.0" y="2298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">绘制这一摊查过、有守卫：绘制系统、画的底座不碰浏览器的全局，app 壳里没有 shader。</text>
+<text x="24.0" y="2357.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、双黄蛋：系统叫系统</text>
+<text x="24.0" y="2381.0" font-size="13" fill="#333" font-weight="normal" text-anchor="start">找时间专门写。</text>
 </svg>

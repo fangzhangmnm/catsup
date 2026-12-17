@@ -4,6 +4,7 @@
 # 这张是定义（和《输入模块的定义》一样）：框里是 user 12-15 讲的设计；红框 = 现在的程序和定义不一样的地方；标【AI 读代码】的是 Claude Fable 5.2 对着代码填的，user 没逐条看过。
 # 原话和经过 = ai-docs/talks/20261215-core-mantle-crust.md。地核 / 地幔 / 地壳是 user 这一轮先用的比喻；官方词 = 真相、系统、系统的底座、API、用户态。「内核」不是官方词，这张图里不用。
 # 2026-12-16 更新 by Claude Opus 5.5（user：「尽量只做改，增，勘误更新，你不要做大的重构」「不要用昵称」）：动机分两层、系统的底座、派生数据、元婴的来历、第五节照绘制返工第 1–3、10 刀更新。词照词典（ai-docs/20261119-two-kinds-of-data-definition.md 第〇节）。
+# 2026-12-16 又更新 by Claude Opus 5.5（绘制返工工单第 9 刀；user 逐句回过的 = 那一页 29.2 第 3 条、29.4）：第五节的表、第六节改成现状和进度、系统那一格补半句、第七节只占个位置。
 import html, os
 
 W = 1560
@@ -98,6 +99,7 @@ def table(x, y, cols, rows, size=12.5):
 
 
 RED, REDFILL = "#b3261e", "#fdf3f2"
+GREEN, GREENFILL = "#2e7d32", "#f1f8f1"
 def line(y, name, note):
     """两层之间的一条边界。"""
     LW = 96
@@ -135,7 +137,7 @@ y += layer(y, "用户态|（地壳）", [
 y += line(y, "API = 无头骑士的脖子（被砍掉的那一刀）", "数据进、数据出。只认识二进制、电脑语言，不认识交互。尽量在 Node.js 里能无头地跑；能嵌进别的软件，当成一个函数。") + 8
 y += layer(y, "系统|（地幔）", [
     dict(title="动词的 M；算符", body=["承载所有的复杂性：手感、参数、调参、性能。", "说「画画软件的核心」的时候，说的是真相加系统。"]),
-    dict(title="不被平台绑死", body=["不被浏览器、操作系统绑死，方便写成别的语言。", "不绝对：为了效率会递东西进来——显卡、canvas、管不了的第三方的库。"]),
+    dict(title="不被平台绑死", body=["不被浏览器、操作系统绑死，方便写成别的语言。", "不绝对：为了效率会递东西进来——显卡、canvas、管不了的第三方的库。显卡画面由基础设施交，在显卡上算的知识住系统。"]),
     dict(title="确定性", body=["尽量：浮点数、随机数都用确定性的。", "保证不了：太复杂。所以要真相做第二道保障。"]),
     dict(title="改它的代价", body=["一直长，乱动，会吃书。熵多、不好控制；尽量让它好控制、好预测。"]),
 ]) + 8
@@ -175,29 +177,31 @@ y += row([
     dict(title="④ 别处也不一样怎么办", body=["真相别的部分这时也许也不一样，但是不威胁现在这个局部的操作。", "下一次碰到、对不上的时候再传。网络传输的成本降到最低。", "以后做游戏也照这个设计。"]),
 ], y) + 26
 
-y = band(y, "五、两个产品里各层现在是什么", "【AI 读代码，2026-12-16，绘制返工第 1–3、10 刀之后；画画 = 三维里的拷贝 v0.15.0】")
+y = band(y, "五、两个产品里各层现在是什么", "【AI 读代码，2026-12-16，绘制返工第 1–8、10、12–15、17 刀之后；画画 = 三维里的拷贝：画画仓的 catsup-version 分支，v0.15.0 加子步】")
 y = table(PAD, y, [("层", 150), ("三维", 640), ("画画", 722)], [
     ["用户态", "用户态 src/user-space/、app 壳 src/app/", "画画的 app 壳：图层面板、调色面板、裁切条、按颜色拆的面板……"],
     ["API", "APIRegistry（src/systems/api/）：命令的名字、参数的 schema、每个模块的号。用户态叫命令只经它。", "WeebPaintBackendInterface（src/backend/weebpaint-backend-interface.ts）：只收、只吐标量、JSON、类型化数组。文件头写着它同时是进程内的 api、postMessage 协议、MCP 的 tool schema、multiplayer 的序列化面。"],
     ["系统", "各家系统 src/systems/（绘制、UV、部件引擎、修改器……）、自由建模 src/freeform/。", "图层操作 LayersFace、落一笔的档口 StrokeSession、滤镜、算法、合成、ORA 的编解码。装起来 = WeebPaintBackend。"],
-    ["系统的底座", "自由建模的底座 src/freeform/kernel/（网格）；画的底座 src/paint-blob/（一张画，以前叫画的包装；伪图层也在这里）；开着的一笔 src/systems/paint/base/。一笔当中像素不写进真相，抬笔才写一次。", "没有单独立这一层。带状态的是落一笔的档口 StrokeSession。"],
+    ["系统的底座", "自由建模的底座 src/freeform/kernel/（网格）。绘制的底座四样：画的底座 src/paint-blob/painting.ts（一张画的唯一写手，以前叫画的包装）；伪图层 src/paint-blob/pseudo-layer.ts（一个图层上这一刻盖着哪张图）；一笔 src/systems/paint/base/open-stroke.ts（笔尖的单子，跟着这一步走）；笔迹缓冲 src/systems/paint/base/stroke-coverage.ts（每个 texel 攒到现在的量；圆笔在显卡上算，像素笔、油漆桶和 Node.js 里在 CPU 上算）。一笔当中像素不写进真相，抬笔才写一次。", "没有单独立这一层。带状态的是落一笔的档口 StrokeSession；给三维用的子步 HostedSubsteps 也带状态。"],
     ["派生数据", "src/derived-data/：三角形、吸附对象、每一格归谁……", "没有单独立这一层。合成好的图在显卡的画板里。"],
     ["窄接口", "文件模型 API（document.*）。每条命令之后元婴查规矩。", "写令牌（一次只开一个）加各个组件自己的写法：图层树、图块、选区、背景。"],
     ["真相", "元婴 src/document-model/：asset、property、attribute、blob；撤销记录；规矩。", "workpiece（src/backend/workpiece/）和图块（src/backend/tiles/）：图层树、图块、选区、背景；撤销记录。"],
 ]) + 8
 y += 18
 
-y = band(y, "六、现在和定义不一样的地方", "红框；前两处是 user 12-15 自己说的；第三处 AI 读代码、user 12-15 确认；后两处【AI 读代码】")
+y = band(y, "六、现在和定义不一样的地方", "红框 = 还不一样；绿框 = 绘制返工里改好了的（2026-12-16）")
 y += row([
-    dict(title="两个撤销系统", stroke=RED, fill=REDFILL, body=["user：「我们有两个撤销系统这个东西确实是我没好好设计，这就是我们这个画画软件嵌入的问题。」", "画画的真相整个住在三维的元婴里（一张 image 的内容）；画画封的每一步交给三维的撤销栈存。"]),
-    dict(title="显卡画大笔刷的效率", stroke=RED, fill=REDFILL, body=["user：「之前那个显卡的画大笔刷的效率也是这个问题。」", "user：「以后要思考下怎么做双黄蛋，这个也归那一轮。」"]),
-    dict(title="三维绕过了画画的系统", stroke=RED, fill=REDFILL, body=["user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有界定的特别清楚吧。」", "三维的画的底座（src/paint-blob/painting.ts，以前叫画的包装）拿着画画的真相，自己开令牌，直接叫图层树的写法；没有经画画的图层操作、画画的 API。", "所以画画系统里的规矩，三维要么没有（向下合并），要么另写了一份（调色的落法、裁画布、按颜色拆的收尾）。"]),
+    dict(title="两个撤销系统：undo history 只剩一条", stroke=GREEN, fill=GREENFILL, body=["user 12-15：「我们有两个撤销系统这个东西确实是我没好好设计，这就是我们这个画画软件嵌入的问题。」", "现在：undo history 只有三维的一条。画画的真相整个住在三维的元婴里（一张 image 的内容）；画画封的每一步经子步的口交进来，退到哪个子步、落定时怎么合并由画画自己答，三维不替它记账。", "user：「以后要思考下怎么做双黄蛋，这个也归那一轮。」"]),
+    dict(title="画画把撤销交给宿主的那个口，用上了", stroke=GREEN, fill=GREENFILL, body=["【AI 读代码】画画给三维留的口 = 封好的步交给宿主存（2026-11-10 加的；画画的 API 上叫 stepHost，里面是 HostedSteps）。", "现在三维用的是它：画的底座建一张画时，经子步的模块 HostedSubsteps 把 HostedSteps 递进去。直接递给画画的真相，没有经画画的 API（WeebPaintBackend）那一层。"]),
+    dict(title="三维绕过了画画的系统：三样做了两样", stroke=RED, fill=REDFILL, span=1.4, body=["user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有界定的特别清楚吧。」", "做了：① 一笔——三维的系统算出伪图层，直接递给画画的系统去合成、落层，不经过两边的真相。② 撤销——左边两格。", "没做：③ 图层的操作（加、删、改、换先后、裁画布、按颜色拆、调色落到图层上、背景）。画的底座还是自己开写令牌、直接叫图层树的写法，没有经画画的图层操作。所以画画系统里的规矩，三维要么没有（向下合并），要么另写了一份。经到多深还没谈。"]),
 ], y) + 12
 y += row([
-    dict(title="画画的 API 早就能把撤销交给宿主", stroke=RED, fill=REDFILL, body=["【AI 读代码】WeebPaintBackend 的注入口 stepHost（2026-11-10 为三维加的）：给了 = 封好的步交给宿主的栈。", "三维 11-22 接的时候没有用它，直接拿了 workpiece。"]),
     dict(title="画画自己的用户态里也有系统的东西", stroke=RED, fill=REDFILL, body=["【AI 读代码】盖印、把图层组烤成一层：合成是画画的 app 壳做的。按颜色拆图层：丢掉空的、排先后、重名加序号在 app 壳里。", "画画的 app 壳自己也没有全经画画的 API（WeebPaintBackend 文件头：app.ts 还自己装同一套零件）。"]),
-    dict(title="三维的系统还不是无头的地方", body=["这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑士」：线以下碰浏览器的只有渲染引擎和 PWA 容器；往上 import 的只有两处。"]),
-], y) + 12
+    dict(title="三维的系统还不是无头的地方", body=["这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑士」：线以下碰浏览器的只有渲染引擎和 PWA 容器；往上 import 的只有两处。", "绘制这一摊查过、有守卫：绘制系统、画的底座不碰浏览器的全局，app 壳里没有 shader。"]),
+], y) + 26
+
+y = band(y, "七、双黄蛋：系统叫系统")
+text(PAD, y + 12, "找时间专门写。", 13, "#333"); y += 24
 
 H = int(y + 8)
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="system-ui, \'PingFang SC\', \'Noto Sans CJK SC\', \'Microsoft YaHei\', sans-serif">\n'
