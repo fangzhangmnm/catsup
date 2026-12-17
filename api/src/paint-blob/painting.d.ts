@@ -39,8 +39,8 @@ export interface PaintingLayer {
 }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export declare const PAINTING_BLEND_MODES: readonly string[];
-/** 整张缩放的几种方式，照画画软件「画布重采样」的先后（第一个 = 默认）：双三次、缩小优化（面积平均）、双线性、最近邻。 */
-export declare const PAINTING_SCALE_FILTERS: readonly ["bicubic", "area", "bilinear", "nearest"];
+/** 照表搬 texel 的几种取样（warp 的 filter；词和算式都是画画内核的 warpByTable）：最近邻、双线性、双三次、预滤波 B 样条。 */
+export declare const PAINTING_WARP_FILTERS: readonly ["nearest", "linear", "bicubic", "spline"];
 /** 一个图层为什么不能向下合并（mergeDownRefusal）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
  *  belowClipped = 下面那个开着剪贴蒙版、这个没开。 */
 export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped";
@@ -277,14 +277,8 @@ export declare class Painting implements WorkpieceBlob {
     private _warp;
     /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */
     private _warpFrom;
-    /** 画布换大小（文件头 resize）。 */
+    /** 画布换大小（左上角不动）：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
     private _resize;
-    /** 整张画缩放（文件头 scale）。 */
-    private _scale;
-    /** 画布换大小，左上角不动。和现在一样大 = 什么都不做。 */
-    private _canvasTo;
-    /** 每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪、重采样同一批动词）。 */
-    private _newCanvas;
     /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
     private _leaf;
     /** 画面上这一块要重新合成。 */

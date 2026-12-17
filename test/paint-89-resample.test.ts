@@ -11,10 +11,8 @@ import { canvasGrewTooBig } from "../src/user-space/tools/paint/brush.ts";
 import { openDialogModule } from "../src/user-space/interaction/dialog.ts";
 import type { LastStepEdit } from "../src/user-space/tools/tool.ts";
 import { resampleEdit, type ResampleChoices } from "../src/user-space/interaction/object-sections/resample.ts";
-import { readyPaintImage } from "../src/systems/paint/index.ts";
+import { readyPaintImage, RESAMPLE_FILTERS } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
-import { PAINTING_SCALE_FILTERS } from "../src/paint-blob/painting.ts";
-import { resampleBytes } from "../src/paint/kernel/src/backend/algorithms/resample-bytes.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
@@ -90,6 +88,8 @@ const corner = (d: Document, f: number): [number, number, number, number] => {
   const uv = uvOf(d), r = ringOf(d, f), us = r.map((c) => uv[2 * c]), vs = r.map((c) => uv[2 * c + 1]), x = Math.round(Math.min(...us)), y = Math.round(Math.min(...vs));
   return [x, y, Math.round(Math.max(...us)) - x, Math.round(Math.max(...vs)) - y];
 };
+/** 现在每一格归谁，抄下来；画布外面 = −1。 */
+const snapOwner = (d: Document): ((x: number, y: number) => number) => { const o = ownersOf(d), w = o.width, h = o.height, a = o.owner.slice(); return (x, y) => (x < w && y < h ? a[y * w + x] : -1); };
 /** 几个 texel 照 alpha 加权平均。 */
 function mean(px: number[][]): number[] {
   const a = px.reduce((s, p) => s + p[3], 0);
@@ -134,10 +134,10 @@ describe("绘制工单第 89 刀：改分辨率，自动的 UV map（paint.resam
   it("没有位置的面照旧没有位置；一张都没有 = 不做、说一句", async () => {
     const s = await painted();
     run(s, { name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(2, 5) } });
-    eq(resample(s, 2 * DENSITY, "bilinear")!.faces, 4);
+    eq(resample(s, 2 * DENSITY, "linear")!.faces, 4);
     const uv = uvOf(s.d); for (const f of [2, 5]) assert(ringOf(s.d, f).every((c) => Number.isNaN(uv[2 * c])), `面 ${f}`);
     run(s, { name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(0, 1, 3, 4) } });
-    eq(resample(s, DENSITY, "bilinear"), undefined); eq(said(s), "noFacesWithUvs");
+    eq(resample(s, DENSITY, "linear"), undefined); eq(said(s), "noFacesWithUvs");
   });
   it("太大、手动的 UV map：不做、说一句，文档不变", async () => {
     const s = await painted(), was = J([uvOf(s.d), paintingOf(s.d).size(), entry(s.d)]);
@@ -147,32 +147,43 @@ describe("绘制工单第 89 刀：改分辨率，自动的 UV map（paint.resam
 });
 
 describe("绘制工单第 89 刀：改分辨率，手动的 UV map（paint.scale_atlas）", () => {
-  it("uv 只乘倍数；图整张缩放（跨图块）：像素放大 = 一格变几格，再缩回来逐字节一样；一步撤销逐字节回来", async () => {
-    const W = 300, H = 270, s = manual(await reopenWith(scene(), W, H, coords(W, H))), before = layersOf(s.d), uv0 = uvOf(s.d);
+  it("uv 只乘倍数；像素放大 = 一格变几格，面外面的清空，画布照给的宽；再缩回来面里逐字节一样；一步撤销逐字节回来", async () => {
+    const W = 300, H = 270, s = manual(await reopenWith(scene(), W, H, coords(W, H))), before = layersOf(s.d), uv0 = uvOf(s.d), o0 = snapOwner(s.d);
     eq(J(scaleAtlas(s, 2 * W, "nearest")), J({ faces: 6, width: 2 * W, height: 2 * H }));
     uvOf(s.d).forEach((v, i) => eq(v, 2 * uv0[i]));
-    const big = layersOf(s.d);
-    for (let layer = 0; layer < 2; layer++) for (let y = 0; y < 2 * H; y++) for (let x = 0; x < 2 * W; x++) for (let c = 0; c < 4; c++) if (big.layers[layer][4 * (y * 2 * W + x) + c] !== before.layers[layer][4 * ((y >> 1) * W + (x >> 1)) + c]) throw new Error(`放大：(${x}, ${y})`);
+    const big = layersOf(s.d); eq(J([big.width, big.height]), J([2 * W, 2 * H]));
+    for (let layer = 0; layer < 2; layer++) for (let y = 0; y < 2 * H; y++) for (let x = 0; x < 2 * W; x++) { const g = at(big, layer, x, y), want = o0(x >> 1, y >> 1) < 0 ? [0, 0, 0, 0] : at(before, layer, x >> 1, y >> 1); if (J(g) !== J(want)) throw new Error(`放大：(${x}, ${y}) ${g} ≠ ${want}`); }
     scaleAtlas(s, W, "nearest");
-    const back = layersOf(s.d); eq(J([back.width, back.height]), J([W, H])); back.layers.forEach((L, i) => assert(J(L) === J(before.layers[i]), `缩回来：图层 ${i}`)); eq(J(uvOf(s.d)), J(uv0));
-    s.d.undo(); assert(J(layersOf(s.d).layers) === J(big.layers), "撤销缩小"); s.d.undo();
+    const back = layersOf(s.d); eq(J([back.width, back.height]), J([W, H])); eq(J(uvOf(s.d)), J(uv0));
+    for (let layer = 0; layer < 2; layer++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (o0(x, y) >= 0 && J(at(back, layer, x, y)) !== J(at(before, layer, x, y))) throw new Error(`缩回来：(${x}, ${y})`);
+    s.d.undo(); s.d.undo();
     const b0 = layersOf(s.d); eq(b0.width, W); assert(J(b0.layers) === J(before.layers), "撤销放大"); eq(J(uvOf(s.d)), J(uv0));
-  });
-  it("四种方式都 = 画画内核的 resampleBytes 整张缩一次；宽高取整之后 uv 照真的宽高乘；一样大 = 不做", async () => {
-    const W = 301, H = 270, s = manual(await reopenWith(scene(), W, H, coords(W, H))), before = layersOf(s.d), uv0 = uvOf(s.d);
-    for (const filter of PAINTING_SCALE_FILTERS) for (const w of [100, 452]) {
-      const h = Math.round((H * w) / W);
-      eq(J(scaleAtlas(s, w, filter)), J({ faces: 6, width: w, height: h }));
-      uvOf(s.d).forEach((v, i) => eq(v, uv0[i] * (i & 1 ? h / H : w / W)));
-      layersOf(s.d).layers.forEach((L, i) => assert(J(L) === J(resampleBytes(before.layers[i], W, H, w, h, filter)), `${filter} ${w} 图层 ${i}`));
-      s.d.undo(); assert(J(layersOf(s.d).layers) === J(before.layers), "撤销");
-    }
     eq(scaleAtlas(s, W, "bicubic"), undefined); eq(said(s), "sameSize");
   });
 });
 
+describe("绘制工单第 89 刀：每种取样、两种 UV 都一样", () => {
+  it("一张面一个颜色（半透明）、有斜边、转过的 chart：放大缩小之后归它的每一格还是那个颜色——边上不掺空白、不掺旁边的", async () => {
+    for (const hand of [false, true]) for (const filter of RESAMPLE_FILTERS) for (const k of [0.25, 0.4, 0.5, 1.5, 2]) {
+      const s0 = scene();
+      // 四个角的点挪歪：六张面都成了斜边的四边形
+      run(s0, { name: "mesh.move_points", args: { asset: ROOT, points: Int32Array.of(0, 2, 5, 7), new_positions: Float64Array.of(0.2, 0.1, 0, 0.8, 1.3, 0.1, 0.7, 0.2, 1.4, -0.3, 0.9, 1.1) } });
+      eq(said(s0), "", "挪歪");
+      run(s0, { name: "paint.unwrap_pack_remap", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(0, 1, 2, 3, 4, 5), filter: "nearest" } });
+      const o0 = ownersOf(s0.d), colors = o0.blockFaces.map((_, p) => [40 * p + 10, 250 - 30 * p, 17 * p, 128]), faceOf = o0.blockFaces.map((f) => f[0]), owner = o0.owner.slice(), w0 = o0.width, h0 = o0.height;
+      const s = await reopenWith(s0, w0, h0, () => { const b = new Uint8ClampedArray(4 * w0 * h0); owner.forEach((p, i) => { if (p >= 0) b.set(colors[p], 4 * i); }); return b; });
+      if (hand) manual(s);
+      const out = hand ? scaleAtlas(s, Math.round(w0 * k), filter) : resample(s, DENSITY * k, filter);
+      assert(out !== undefined, said(s));
+      const L = layersOf(s.d), o = ownersOf(s.d); let bad = 0, n = 0, first = "";
+      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) { const p = o.owner[y * o.width + x]; if (p < 0) continue; n++; const g = at(L, 0, x, y), want = colors[faceOf.indexOf(o.blockFaces[p][0])]; if (!near(g, want, 1.01)) { bad++; first ||= `(${x}, ${y}) ${g} ≠ ${want}`; } }
+      eq(bad, 0, `${hand ? "手动" : "自动"} ${filter} ×${k}：${bad} / ${n} 格不对，${first}`);
+    }
+  });
+});
+
 describe("绘制工单第 89 刀：弹窗", () => {
-  const choices = (): ResampleChoices => ({ filter: null });
+  const choices = (): ResampleChoices => ({ filter: RESAMPLE_FILTERS[0] });
   it("改一格从原来的样子重做、确定是一步、取消像没做过；命令说做不了 = 弹窗里写为什么、按确定不收", async () => {
     const s = await painted(), was = J([uvOf(s.d), paintingOf(s.d).size()]), dialog = openDialogModule(commandsThroughApi(s.d, s.api) as never), open = () => { const e = resampleEdit(s.d.reader, ROOT, COL, choices()); if (typeof e === "string") throw new Error(e); eq(dialog.open(e), null); };
     open(); dialog.change("times", "4"); dialog.change("times", "2");
@@ -181,7 +192,7 @@ describe("绘制工单第 89 刀：弹窗", () => {
     dialog.change("size", 9000); assert(dialog.now()!.note?.includes("太大了") === true, String(dialog.now()!.note)); eq(dialog.confirm().closed, false);
     dialog.cancel(); eq(J([uvOf(s.d), paintingOf(s.d).size()]), was);
     open(); dialog.change("times", "2"); eq(dialog.confirm().closed, true); s.d.undo(); eq(J([uvOf(s.d), paintingOf(s.d).size()]), was);
-    eq(resampleEdit(s.d.reader, ROOT, COL, choices()) instanceof Object && (resampleEdit(s.d.reader, ROOT, COL, choices()) as LastStepEdit).values.filter, "area", "自动的默认");
+    eq(resampleEdit(s.d.reader, ROOT, COL, choices()) instanceof Object && (resampleEdit(s.d.reader, ROOT, COL, choices()) as LastStepEdit).values.filter, "bicubic", "自动的默认");
     manual(s); open(); eq(dialog.now()!.values.filter, "bicubic", "手动的默认 = 画画软件的默认"); assert(dialog.now()!.note !== null, "手动、没改 = 没有要做的"); dialog.change("times", "2"); eq(dialog.now()!.note, null);
     const W = paintingOf(s.d).size()!.width; dialog.cancel(); eq(W, 2 * paintingOf(s.d).size()!.width);
   });

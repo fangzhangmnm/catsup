@@ -157,17 +157,11 @@ export declare const UV_COMMANDS: readonly [import("../api/registry.ts").ApiComm
         };
         readonly doc: "The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.";
     };
-    readonly scale_u: {
+    readonly scale: {
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The factor for u, a positive number.";
-    };
-    readonly scale_v: {
-        readonly schema: {
-            readonly kind: "number";
-        };
-        readonly doc: "The factor for v, a positive number.";
+        readonly doc: "The factor, a positive number.";
     };
 }>];
 declare module "../api/registry.ts" {

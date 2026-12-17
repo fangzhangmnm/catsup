@@ -18,7 +18,7 @@
 //         源坐标 = 目的 texel 的中心 − (dx, dy)，正好在一个 texel 的中心，内核逐字节抄。
 //         位移是 (0, 0) 的面不出行（抄到自己身上，什么都不变），也不算进交回的数。
 //       重采样 —— 别的：目的 texel 的中心在 after 里落在这一块的哪张小面（「每一格归谁」的取样点那一张）的哪个三角形（和它的 positionOn 同一种找法：三个权重里最小的那个最大的三角形；
-//         中心在面外一点点 = 照最接近盖着的那个三角形往外延），同样的权重混 before 里那三个角的值 = 源坐标。
+//         中心在面外 = 收回到最接近盖着的那个三角形的边上），同样的权重混 before 里那三个角的值 = 源坐标。
 //   · 读哪些 texel（交给内核的分区）：一行只读 before 里归给这张面那一块的 texel（区号 = before 的块的号）。现在 per_face 一张面 = 一个 chart 所以对；
 //     有了跨几张面的 chart 之后改成按 chart 分（标准做法是 chart 里面连续地读；工单第五节第 11 条）。原样拷贝的行读的就是一格，它的区号 = 那一格在 before 里归谁的区号
 //     （没人的格 = 记成头一个来抄它的那一块的），所以抄的那一格一定可读：贴边的 texel 在 before、after 里归属可能不一样；几张面的 uv 叠在一起时，它们抄的是同一格。
@@ -32,11 +32,12 @@
 // paint.repack（绘制工单第 29 刀，2026-12-13 Claude Opus 5.5；user 12-13：「重排本来就是包括压缩的，就是你说的裁小」）= 全部重排压紧：
 //   auto_uv.pack 不点名（全部 chart 从空的 atlas 排）→ 画照整数平移跟着走（remapTexels）→ 照这个 UV map 画的每张 image 裁到它新的范围（右边、下面；
 //   范围 = 「每一格归谁」的宽高，和长大用的是同一个数）。裁掉的只有哪张 face 都不占的 texel（删掉的面留下的像素）。人点的「重排」叫它。
-// 改分辨率（绘制工单第 89 刀，2026-12-17 Claude Opus 5.5；user 12-17：「有一个更大的乌龟痛点我们都忘了，resample」）= 整张画变细、变粗，画跟着缩放。两条：
-//   · paint.resample（归 auto uv 管的 UV map）：已经有位置的面照新的 texel density 重新 unwrap、pack，画重采样过去，画布裁到新的范围，哪张面都不占的 texel 清空。
-//     取样 = bilinear / area / nearest。area（缩小优化）缩小超过一半 = 分几次：先铺到新密度的 2ⁿ 倍，再一半一半地缩——2 × 2 的取样一次缩过一半会漏掉细线。每一次都是真的 unwrap + pack + 搬，没有另一套算法。
-//   · paint.scale_atlas（手动的 UV map）：排法是人的，不重新铺。uv 整个乘一个倍数（uv.scale），照它画的每张图整张缩放（画的底座的 scale = 画画软件的「画布重采样」，四种方式都有）。
-//   自动的还没有双三次：它一张面一张面地搬、只许读自己那块，走内核的 warpByTable，那里只有最近邻和双线性；要有就得往画画内核里加。
+// 改分辨率（绘制工单第 89 刀，2026-12-17 Claude Opus 5.5；user 12-17：「有一个更大的乌龟痛点我们都忘了，resample」）= 整张画变细、变粗，画跟着缩放。
+//   两条命令，搬画的只有一份（resampleAlong），差别只在 uv 怎么变：
+//     paint.resample（归 auto uv 管的 UV map）：已经有位置的面照新的 texel density 重新 unwrap、pack。画布 = 新的范围。
+//     paint.scale_atlas（手动的 UV map）：排法是人的，uv 整个乘一个倍数（uv.scale）。画布 = 给的宽，高照比例。
+//   两种都是每张面只读自己那一块；搬完哪张面都不占的 texel 清空。
+//   取样 = 画画内核的四种（PAINTING_WARP_FILTERS），再加 area（缩小优化）= 缩小超过一半时分几次、一半一半地缩，每次 2 × 2 平均：一次缩过一半会漏掉细线。
 // 「整格平移可以静默，重采样必须用户手动」落在结构上（设计第四节）：paint.pack_remap 前面是 auto_uv.pack（它下面是 uv.pack，只平移整数个 texel），所以只有原样拷贝，没有 filter 参数；
 //   paint.remap、paint.unwrap_pack_remap 的 filter 必须填（没有默认）。程序自己叫的地方（paint.stroke、paint.add_image）只对没有 uv 的面 unwrap，那里只有「清」。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
@@ -44,14 +45,13 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PAINTING_MAX_SIDE, PAINTING_SCALE_FILTERS } from "../../paint-blob/painting.ts";
+import { PAINTING_MAX_SIDE, PAINTING_WARP_FILTERS } from "../../paint-blob/painting.ts";
 import { storedFacesWithPlace, uvExtent, PIXEL_UNIT, call, cancel, finalSurface, hasPolygon, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
 import { pairLayers, type LayerPairingHow } from "./layer-pairing.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
-export type RemapFilter = "nearest" | "linear";
-const FILTERS: readonly RemapFilter[] = ["nearest", "linear"];
+export type RemapFilter = (typeof PAINTING_WARP_FILTERS)[number];
 /** 整格平移：存着的面 → 平移了几格；不在里面的点了名的面 = 没有平移。 */
 export interface RemapShifts { readonly shifts: ReadonlyMap<number, readonly [number, number]> }
 /** auto_uv.pack、auto_uv.receive 交回的 moved、shifts → 搬 texel 用的样子。 */
@@ -235,6 +235,7 @@ function sourceOf(mesh: { readonly ringStart: Int32Array; readonly ringCorner: I
     if (low >= 0) break;
   }
   if (best === -Infinity) return null;
+  if (best < 0) { w0 = Math.max(0, w0); w1 = Math.max(0, w1); w2 = Math.max(0, w2); const sum = w0 + w1 + w2; w0 /= sum; w1 /= sum; w2 /= sum; }   // 中心在面外：收回到三角形的边上。往外延的话，缩小时会读到这张面够不着的 texel，斜边上变空白（绘制工单第 89 刀）
   const sx = w0 * B[2 * c0] + w1 * B[2 * c1] + w2 * B[2 * c2], sy = w0 * B[2 * c0 + 1] + w1 * B[2 * c1 + 1] + w2 * B[2 * c2 + 1];
   return Number.isFinite(sx) && Number.isFinite(sy) ? [sx, sy] : null;
 }
@@ -242,7 +243,7 @@ function sourceOf(mesh: { readonly ringStart: Int32Array; readonly ringCorner: I
 // ───── 三条命令
 
 const P_GUID = { schema: { kind: "guid" }, doc: "The definition (a mesh)." } as const satisfies Param;
-const P_FILTER = { schema: { kind: "string" }, doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default." } as const satisfies Param;
+const P_FILTER = { schema: { kind: "string" }, doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in), linear (the 2 × 2 texels around it, weighted), bicubic, or spline (prefiltered cubic B-spline; stays sharpest when resampled again and again). A face only reads its own texels. Required; there is no default." } as const satisfies Param;
 const COUNTS_DOC = "Returns { copied: stored faces whose texels moved by whole texels, copied byte for byte; resampled: stored faces resampled with filter; cleared: stored faces that had no UVs before, whose texels were cleared }.";
 
 /** 这一列是一张图的像素坐标：在、宽 2 的小数、单位 px。 */
@@ -252,7 +253,7 @@ function pixelColumnHere(cmd: string, r: AssetReader, guid: Guid, column: string
   if (have === "notPixels") cancel(cmd, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
 }
 function filterOf(cmd: string, filter: string): RemapFilter {
-  if (!(FILTERS as readonly string[]).includes(filter)) cancel(cmd, "filterNotRight", { filter }, "filter is nearest or linear");
+  if (!(PAINTING_WARP_FILTERS as readonly string[]).includes(filter)) cancel(cmd, "filterNotRight", { filter }, `filter is one of ${PAINTING_WARP_FILTERS.join(", ")}`);
   return filter as RemapFilter;
 }
 /** 一张面都不点。 */
@@ -358,13 +359,6 @@ export const RESAMPLE_MOST_TEXELS = 4096 * 4096;
 function checkCanvas(cmd: string, guid: Guid, width: number, height: number): void {
   if (width > PAINTING_MAX_SIDE || height > PAINTING_MAX_SIDE || width * height > RESAMPLE_MOST_TEXELS) cancel(cmd, "canvasTooBig", { guid, width, height }, `the canvas would be ${width} x ${height}; at most ${RESAMPLE_MOST_TEXELS} texels, ${PAINTING_MAX_SIDE} on a side`);
 }
-/** 照这一列画的每张 image，都读得出、摊开着；一张都没有 = 不做。 */
-function imagesToFollow(cmd: string, r: AssetReader, guid: Guid, column: string): readonly Guid[] {
-  const images = imagesOn(r, guid, column);
-  if (!images.length) cancel(cmd, "uvMapNotPainted", { guid, column }, `no image is painted along UV map ${JSON.stringify(column)}`);
-  for (const image of images) paintingOf(cmd, r, guid, "", image);
-  return images;
-}
 /** 有位置的面从 before 到现在，长度上缩到了几分之一（> 1 = 变粗了；看缩得最多的那一张）。 */
 function shrinkSince(ctx: CommandContext, guid: Guid, column: string, before: RemapBefore): number {
   const surface = finalSurface(ctx, guid, column);
@@ -391,79 +385,80 @@ function clearUnowned(ctx: CommandContext, guid: Guid, column: string, images: r
   for (const image of images) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "warp", filter: "nearest" }, buffers: { dst: new Int32Array(0), src: new Float64Array(0), ofRow: new Int32Array(0), ofTexel: new Int32Array(0), clear } });
 }
 
-/** paint.resample 的几种取样。 */
-export const RESAMPLE_FILTERS = ["area", "bilinear", "nearest"] as const;
+/** 改分辨率的几种取样，照画画软件「画布重采样」的先后，第一个 = 默认。 */
+export const RESAMPLE_FILTERS = ["bicubic", "area", "linear", "spline", "nearest"] as const satisfies readonly (RemapFilter | "area")[];
+const P_RESAMPLE_FILTER = { schema: { kind: "string" }, doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required." } as const satisfies Param;
+interface CanvasSize { readonly width: number; readonly height: number }
+
+/** 改分辨率里搬画的那一份：uv 变 → 画跟着 → 画布换成 canvas 说的大小 → 哪张面都不占的 texel 清空。
+ *  place(faces, times) = 把这些面的 uv 摆成「要的分辨率的 times 倍」，交回摆了的面；area 缩小时会叫几次（先 2 倍、4 倍……再一半一半地回到 1）。
+ *  canvas(范围) = 搬完之后画布多大，不比范围小。 */
+function resampleAlong(ctx: CommandContext, C: string, guid: Guid, column: string, how: string, place: (faces: ReadonlySet<number>, times: number) => ReadonlySet<number>, canvas: (extent: CanvasSize) => CanvasSize): { readonly faces: number } & CanvasSize {
+  if (!(RESAMPLE_FILTERS as readonly string[]).includes(how)) cancel(C, "filterNotRight", { filter: how }, `filter is one of ${RESAMPLE_FILTERS.join(", ")}`);
+  const r = ctx.reader, images = imagesOn(r, guid, column), filter = how === "area" ? "linear" : how as RemapFilter;
+  if (!images.length) cancel(C, "uvMapNotPainted", { guid, column }, `no image is painted along UV map ${JSON.stringify(column)}`);
+  for (const image of images) paintingOf(C, r, guid, "", image);
+  const faces = storedFacesWithPlace(ctx, guid, column);
+  if (!faces.size) cancel(C, "noFacesWithUvs", { guid, column }, `no face has UVs in UV map ${JSON.stringify(column)}`);
+  const extent = (): CanvasSize => uvExtent(finalSurface(ctx, guid, column)!);
+  let before = remapBefore(ctx, guid, column, faces), laid = place(faces, 1), times = 1;
+  const size = canvas(extent());
+  checkCanvas(C, guid, size.width, size.height);   // 只查要的大小：原来就太大的画布要能缩下来
+  // 要分几次：上面已经照要的分辨率摆过一遍，量出缩了多少倍。fround = 面积开方的尾数不算多缩一次
+  if (how === "area" && before) for (let k = Math.fround(shrinkSince(ctx, guid, column, before)); k > 2; k /= 2) times *= 2;
+  if (times > 1) laid = place(faces, times);
+  for (;;) {
+    remapTexels(ctx, C, guid, before, column, laid, images, filter);
+    if (times === 1) break;
+    before = remapBefore(ctx, guid, column, faces);
+    laid = place(faces, times /= 2);
+  }
+  // 先裁到占着的范围、清掉没人占的，再长到要的大小：长出来的本来就是空白
+  for (const image of images) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", ...extent() } });
+  clearUnowned(ctx, guid, column, images);
+  for (const image of images) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", ...size } });
+  return { faces: laid.size, ...size };
+}
+
 const RESAMPLE = defineCommand({
   name: "paint.resample",
-  doc: `Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density. With filter area, shrinking by more than half is done in steps of half, so thin lines are averaged and not skipped. Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.`,
+  doc: `Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density. Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.`,
   params: {
     asset: P_GUID,
     uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
     texel_density: { schema: { kind: "number" }, doc: "The new density, texels per meter of surface. A positive number." },
-    filter: { schema: { kind: "string" }, doc: "How texels are read: area (averages when shrinking; bilinear when enlarging), bilinear (the 2 × 2 texels around the point, weighted) or nearest. Required. A face only reads its own texels." },
+    filter: P_RESAMPLE_FILTER,
   },
-  run(ctx, args) {
-    const C = "paint.resample", r = ctx.reader, guid = args.asset, column = args.uv_map, how = args.filter, density = args.texel_density;
-    meshOf(C, r, guid); pixelColumnHere(C, r, guid, column);
-    if (!(RESAMPLE_FILTERS as readonly string[]).includes(how)) cancel(C, "filterNotRight", { filter: how }, `filter is one of ${RESAMPLE_FILTERS.join(", ")}`);
-    const filter: RemapFilter = how === "nearest" ? "nearest" : "linear";
+  run(ctx, args): { readonly faces: number } & CanvasSize {
+    const C = "paint.resample", guid = args.asset, column = args.uv_map, density = args.texel_density;
+    meshOf(C, ctx.reader, guid); pixelColumnHere(C, ctx.reader, guid, column);
     if (!(density > 0) || !Number.isFinite(density)) cancel(C, "densityNotRight", { density }, "texel_density is a positive number of texels per meter");
-    const images = imagesToFollow(C, r, guid, column), placed = storedFacesWithPlace(ctx, guid, column), faces = Int32Array.from(placed);
-    if (!faces.length) cancel(C, "noFacesWithUvs", { guid, column }, `no face has UVs in UV map ${JSON.stringify(column)}`);
-    const layOut = (d: number): ReadonlySet<number> => {
-      const out = uvStep(ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, faces, texel_density: d }));
-      const { width, height } = uvExtent(finalSurface(ctx, guid, column)!);
-      checkCanvas(C, guid, width, height);
-      return new Set(out.placed as readonly number[]);
-    };
-    let before = remapBefore(ctx, guid, column, placed), laid = layOut(density);
-    // 要分几次：先照新密度铺一遍，量出缩了多少倍；超过 2 倍 = 先铺到 2 倍、4 倍……的密度，再一半一半地缩。fround = 面积开方的尾数不算多缩一次
-    let d = density;
-    if (how === "area" && before) for (let k = Math.fround(shrinkSince(ctx, guid, column, before)); k > 2; k /= 2) d *= 2;
-    if (d > density) laid = layOut(d);
-    for (;;) {
-      remapTexels(ctx, C, guid, before, column, laid, images, filter);
-      if (d <= density) break;
-      before = remapBefore(ctx, guid, column, placed);
-      laid = layOut(d /= 2);
-    }
-    const { width, height } = uvExtent(finalSurface(ctx, guid, column)!);
-    for (const image of images) {
-      const now = paintingOf(C, r, guid, "", image).size()!;
-      if (now.width !== width || now.height !== height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width, height } });
-    }
-    clearUnowned(ctx, guid, column, images);
-    return { faces: laid.size, width, height };
+    return resampleAlong(ctx, C, guid, column, args.filter,
+      (faces, times) => new Set(uvStep(ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from(faces), texel_density: density * times })).placed as readonly number[]),
+      (extent) => extent);
   },
 });
 
 const SCALE_ATLAS = defineCommand({
   name: "paint.scale_atlas",
-  doc: `Changes the resolution of a UV map whose arrangement is kept, paint included: every image painted along the UV map is scaled as a whole to width (the height follows, rounded), every layer, also the texels no face covers, and the UVs are multiplied by the same factors (uv.scale). Meant for UV maps edited by hand; for one auto uv manages use paint.resample, which keeps charts on whole texels. Charts can end up between texels, and the gaps between charts scale too. Images of different sizes along the same UV map are first extended to the largest. Returns { faces: how many stored faces' UVs changed; width, height: the canvas }.`,
+  doc: `Changes the resolution of a UV map whose arrangement is kept, paint included: the UVs are multiplied (uv.scale) so that the canvas becomes width texels wide (the height follows), every image painted along the UV map is resampled with filter, and texels no face covers are cleared. Meant for UV maps edited by hand; for one auto uv manages use paint.resample, which keeps charts on whole texels. Charts can end up between texels, and the gaps between charts scale too. Returns { faces: how many stored faces' UVs changed; width, height: the canvas }.`,
   params: {
     asset: P_GUID,
     uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
     width: { schema: { kind: "number" }, doc: "The new width of the canvas, a whole number of texels." },
-    filter: { schema: { kind: "string" }, doc: `How texels are read: one of ${PAINTING_SCALE_FILTERS.join(", ")} (area averages, for shrinking). Required.` },
+    filter: P_RESAMPLE_FILTER,
   },
-  run(ctx, args) {
-    const C = "paint.scale_atlas", r = ctx.reader, guid = args.asset, column = args.uv_map, filter = args.filter, width = args.width;
+  run(ctx, args): { readonly faces: number } & CanvasSize {
+    const C = "paint.scale_atlas", r = ctx.reader, guid = args.asset, column = args.uv_map, width = args.width;
     meshOf(C, r, guid); pixelColumnHere(C, r, guid, column);
-    if (!(PAINTING_SCALE_FILTERS as readonly string[]).includes(filter)) cancel(C, "filterNotRight", { filter }, `filter is one of ${PAINTING_SCALE_FILTERS.join(", ")}`);
     if (!(Number.isInteger(width) && width >= 1)) cancel(C, "widthNotRight", { width }, "width is a whole number of texels, at least 1");
-    const images = imagesToFollow(C, r, guid, column);
-    if (!storedFacesWithPlace(ctx, guid, column).size) cancel(C, "noFacesWithUvs", { guid, column }, `no face has UVs in UV map ${JSON.stringify(column)}`);
-    // 几张图先一样大，uv 和每张图才对得上同一个倍数
-    const sizes = images.map((image) => paintingOf(C, r, guid, "", image).size()!), W = Math.max(...sizes.map((s) => s.width)), H = Math.max(...sizes.map((s) => s.height));
-    const height = Math.max(1, Math.round((H * width) / W));
-    if (width === W) cancel(C, "sameSize", { guid, width }, "the canvas already has this width");
-    checkCanvas(C, guid, width, height);
-    const { scaled } = call(ctx, "uv.scale", { asset: guid, uv_map: column, scale_u: width / W, scale_v: height / H }) as { readonly scaled: readonly number[] };
-    for (const image of images) {
-      call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width: W, height: H } });
-      call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "scale", width, height, filter } });
-    }
-    return { faces: scaled.length, width, height };
+    const sizes = imagesOn(r, guid, column).map((image) => paintingOf(C, r, guid, "", image).size()!), W = Math.max(1, ...sizes.map((x) => x.width)), H = Math.max(1, ...sizes.map((x) => x.height));
+    if (sizes.length && width === W) cancel(C, "sameSize", { guid, width }, "the canvas already has this width");
+    const scale = width / W;
+    let now = 1;   // uv 已经乘了多少
+    return resampleAlong(ctx, C, guid, column, args.filter,
+      (_faces, times) => { const by = (scale * times) / now; now = scale * times; return new Set((call(ctx, "uv.scale", { asset: guid, uv_map: column, scale: by }) as { readonly scaled: readonly number[] }).scaled); },
+      (extent) => ({ width: Math.max(width, extent.width), height: Math.max(1, Math.round(H * scale), extent.height) }));
   },
 });
 

@@ -183,7 +183,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in), linear (the 2 × 2 texels around it, weighted), bicubic, or spline (prefiltered cubic B-spline; stays sharpest when resampled again and again). A face only reads its own texels. Required; there is no default.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.pack_remap", {
     readonly asset: {
@@ -245,7 +245,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in), linear (the 2 × 2 texels around it, weighted), bicubic, or spline (prefiltered cubic B-spline; stays sharpest when resampled again and again). A face only reads its own texels. Required; there is no default.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.repack", {
     readonly asset: {
@@ -283,7 +283,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How texels are read: area (averages when shrinking; bilinear when enlarging), bilinear (the 2 × 2 texels around the point, weighted) or nearest. Required. A face only reads its own texels.";
+        readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.scale_atlas", {
     readonly asset: {
@@ -308,7 +308,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: `How texels are read: one of ${string} (area averages, for shrinking). Required.`;
+        readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.faces_arrived", {
     readonly from: {

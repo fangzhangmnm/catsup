@@ -33,7 +33,7 @@
 //         { op: "warp", filter } + buffers { dst: Int32Array, src: Float64Array, ofRow: Int32Array, clear: Int32Array, ofTexel: Int32Array } —— 照表搬 texel
 //             （绘制工单第 16 刀，2026-12-12 Claude Opus 5.5；转给画画内核的 warpByTable，规矩在它的文件头）：
 //             dst = 目的 texel，两个一行；src = 每一行的源坐标 (x, y)，两个一行，texel 中心 = 整数 + 0.5；ofRow = 每一行的区号；
-//             clear = 清成空白的目的 texel，两个一行；ofTexel = 画布上每个 texel 的区号（长度 = 宽 × 高，照行排；dst 是空的 = 也是空的，只清不读分区，绘制返工工单第 12 刀）；filter = "nearest" / "linear"。
+//             clear = 清成空白的目的 texel，两个一行；ofTexel = 画布上每个 texel 的区号（长度 = 宽 × 高，照行排；dst 是空的 = 也是空的，只清不读分区，绘制返工工单第 12 刀）；filter = PAINTING_WARP_FILTERS 里的词。
 //             一行只读区号和它一样的 texel。画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。表是空的 = 什么都不做。
 //         { op: "warp", filter, from } + buffers { dst: Int32Array, src: Float64Array } —— 从另一份画照表搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2；画画内核 warpByTable 的 source，规矩在它的文件头）：
 //             from = { read, layers }：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
@@ -42,9 +42,6 @@
 //             dst（两个一行）照这份画的画布，src（两个一行）照源那份画的画布（两份的大小可以不一样）；源坐标落在源的画布外面 = 那个目的 texel 成空白。没有 ofRow / ofTexel / clear：
 //             要清别的图层上的这些 texel，叫的人先叫一次只有清的 warp。只写配对表里列的目的图层；目的 texel 的新值换掉原来的（不是叠上去）。
 //             源那份画只读：不开它的令牌、不写它；搬走的是值，这次调用之后这份画不留着它的任何引用。
-//         { op: "scale", width, height, filter } —— 整张画缩放成 width × height（绘制工单第 89 刀，2026-12-17 Claude Opus 5.5）：每个图层各缩一次，一次 = 内核封的一步。
-//             算法 = 画画内核的 resampleBytes，和画画软件的「画布重采样」同一份；filter = PAINTING_SCALE_FILTERS 里的词。和现在一样大 = 什么都不做。
-//             和画画软件不一样的一处：整张画布一起缩，不先裁到有内容的范围再取整——uv 照画布的宽高算，裁了取整会差开半格。
 //         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；转给画画内核图层树现成的写法，一次 = 内核封的一步；图层 = 树上的一叶，id = layers() 交的那个）：
 //         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
 //             内核有图层数的上限（64）；到了 = 抛。
@@ -120,8 +117,7 @@ import { BrowserGl2Port } from "../paint/kernel/src/shell/browser-gl2-port.ts";
 import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
-import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
-import { resampleBytes } from "../paint/kernel/src/backend/algorithms/resample-bytes.ts";
+import { warpByTable, type WarpFilter } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { BLEND_MODES } from "../paint/kernel/src/common/blend-modes.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
@@ -166,8 +162,10 @@ type Composited = Parameters<Gl2Port["readPixels"]>[0];
 export interface PaintingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export const PAINTING_BLEND_MODES: readonly string[] = BLEND_MODES;
-/** 整张缩放的几种方式，照画画软件「画布重采样」的先后（第一个 = 默认）：双三次、缩小优化（面积平均）、双线性、最近邻。 */
-export const PAINTING_SCALE_FILTERS = ["bicubic", "area", "bilinear", "nearest"] as const;
+/** 照表搬 texel 的几种取样（warp 的 filter；词和算式都是画画内核的 warpByTable）：最近邻、双线性、双三次、预滤波 B 样条。 */
+export const PAINTING_WARP_FILTERS = ["nearest", "linear", "bicubic", "spline"] as const satisfies readonly WarpFilter[];
+const isWarpFilter = (v: unknown): v is WarpFilter => (PAINTING_WARP_FILTERS as readonly unknown[]).includes(v);
+const SAYS_WARP_FILTER = `painting: warp.filter is one of ${PAINTING_WARP_FILTERS.join(", ")}`;
 /** 一个图层为什么不能向下合并（mergeDownRefusal）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
  *  belowClipped = 下面那个开着剪贴蒙版、这个没开。 */
 export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped";
@@ -280,8 +278,6 @@ type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels:
 /** 合并要的一个图层（内核的 ViewLeaf，只用到的那几样）。bbox = 不是空白的 texel 的范围，内核照改动缓存着。 */
 type MergeLeaf = ViewShape & { readonly isUnreadable?: true; readonly bboxX: number; readonly bboxY: number; readonly bboxW: number; readonly bboxH: number };
 
-/** 内核一个图层的像素（换画布大小时递进来、交出去的那一种）。 */
-type LeafPixels = Parameters<Parameters<PaintingWorkpiece["layerTiles"]["resizeAllLeaves"]>[0]>[1];
 const BLANK_1x1: PaintingData = { width: 1, height: 1, nodes: [{ name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }] };
 const NO_BYTES = new Uint8Array(0);
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -647,11 +643,10 @@ export class Painting implements WorkpieceBlob {
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "scale" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
-    if (edit.op === "scale") { this._scale(pass, edit); return null; }
     if (edit.op === "land_pseudo_layer") { this._landPseudoLayer(pass, edit); return null; }
     if (edit.op === "filter") return this._filter(pass, edit);
     if (edit.op === "layer_add") return this._layerAdd(pass, edit);
@@ -664,7 +659,7 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_merge_down") return this._layerMergeDown(pass, edit);
     if (edit.op === "layer_merge_all") return this._layerMergeAll(pass, edit);
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "scale", "land_pseudo_layer", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -900,7 +895,7 @@ export class Painting implements WorkpieceBlob {
     const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height, N = W * H;
     if (Object.keys(e).some((key) => key !== "op" && key !== "filter")) throw new Error("painting: warp is { op, filter } with buffers { dst, src, ofRow, clear, ofTexel }");
     const filter = e.filter;
-    if (filter !== "nearest" && filter !== "linear") throw new Error('painting: warp.filter is "nearest" or "linear"');
+    if (!isWarpFilter(filter)) throw new Error(SAYS_WARP_FILTER);
     const { dst, src, ofRow, clear, ofTexel } = buffersOf("warp", buffers, { dst: Int32Array, src: Float64Array, ofRow: Int32Array, clear: Int32Array, ofTexel: Int32Array });
     if (dst.length & 1 || clear.length & 1) throw new Error("painting: warp's dst and clear are two whole numbers (x, y) per texel");
     const moved = dst.length >> 1, cleared = clear.length >> 1, rows = moved + cleared;
@@ -932,7 +927,7 @@ export class Painting implements WorkpieceBlob {
     const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height;
     if (Object.keys(e).some((key) => !["op", "filter", "from"].includes(key))) throw new Error("painting: warp from another painting is { op, filter, from } with buffers { dst, src }");
     const { filter, from } = e;
-    if (filter !== "nearest" && filter !== "linear") throw new Error('painting: warp.filter is "nearest" or "linear"');
+    if (!isWarpFilter(filter)) throw new Error(SAYS_WARP_FILTER);
     const { dst, src } = buffersOf("warp from another painting", buffers, { dst: Int32Array, src: Float64Array });
     if (dst.length & 1) throw new Error("painting: warp's dst is two whole numbers (x, y) per texel");
     if (src.length !== dst.length) throw new Error("painting: warp's src is two finite numbers per row of dst");
@@ -987,35 +982,13 @@ export class Painting implements WorkpieceBlob {
     this._picDirty = rows.some((r) => r.to === null) ? "all" : this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }) : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
-  /** 画布换大小（文件头 resize）。 */
+  /** 画布换大小（左上角不动）：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
   private _resize(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => k !== "op" && k !== "width" && k !== "height") || !isSide(e.width) || !isSide(e.height)) throw new Error(`painting: resize is { op, width, height } of whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
-    this._canvasTo(pass, e.width, e.height);
-  }
-
-  /** 整张画缩放（文件头 scale）。 */
-  private _scale(pass: WritePass, e: Dict): void {
-    const { width, height, filter } = e;
-    if (Object.keys(e).some((k) => !["op", "width", "height", "filter"].includes(k)) || !isSide(width) || !isSide(height)) throw new Error(`painting: scale is { op, width, height, filter }, width and height whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
-    if (typeof filter !== "string" || !(PAINTING_SCALE_FILTERS as readonly string[]).includes(filter)) throw new Error(`painting: scale.filter is one of ${PAINTING_SCALE_FILTERS.join(", ")}`);
-    const now = this.size()!;
-    if (width === now.width && height === now.height) return;
-    this._newCanvas(pass, "scale", width, height, (lp) => {
-      const out = lp.cropped(0, 0, width, height);   // 新尺寸的一份；下面整张换掉
-      if (lp.contentBounds()) out.putRegion(0, 0, width, height, resampleBytes(lp.getRegion(0, 0, now.width, now.height), now.width, now.height, width, height, filter));
-      return out;
-    });
-  }
-  /** 画布换大小，左上角不动。和现在一样大 = 什么都不做。 */
-  private _canvasTo(pass: WritePass, w: number, h: number): void {
-    const v = this.size()!;
-    if (w !== v.width || h !== v.height) this._newCanvas(pass, "resize", w, h, (lp) => lp.cropped(0, 0, w, h));
-  }
-  /** 每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪、重采样同一批动词）。 */
-  private _newCanvas(pass: WritePass, label: string, w: number, h: number, map: (lp: LeafPixels) => LeafPixels): void {
-    const k = this._kernel!, v = k.layerTree!.view();
-    this.write(pass, label, () => {
-      k.layerTiles.resizeAllLeaves((_id, lp) => map(lp));
+    const k = this._kernel!, v = k.layerTree!.view(), w = e.width, h = e.height;
+    if (w === v.width && h === v.height) return;
+    this.write(pass, "resize", () => {
+      k.layerTiles.resizeAllLeaves((_id, lp) => lp.cropped(0, 0, w, h));
       if (w !== v.width) k.layerTree!.setTreeProp("width", w);
       if (h !== v.height) k.layerTree!.setTreeProp("height", h);
     });

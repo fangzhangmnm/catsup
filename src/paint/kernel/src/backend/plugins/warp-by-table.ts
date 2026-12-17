@@ -19,7 +19,11 @@
 //     抄中心离源坐标最近的那个可读的（一样近：行在前、列在前的先）；一个可读的都没有 = 空白。
 //   · "linear"：围着源坐标的 2×2 个 texel 照双线性的权重混（按 alpha 加权，同 algorithms/resample-bytes.ts 的口径）；
 //     不可读的 texel 不参加混合，权重在可读的里面重新归一；只剩一个参加 = 抄它的四个字节；一个都没有 = 空白。
-//   · 两种方式下，源坐标正好在一个可读 texel 的中心 = 逐字节抄那个 texel（alpha 是 0 的 texel 的 rgb 也原样）。
+//   · "bicubic"、"spline"（added 2026-12-17 by Claude Opus 5.5，三维绘制第 89 刀，user 12-17 批；只在 catsup-version 分支）：双三次、预滤波三次 B 样条。
+//     算式不在这里：bicubicSamplePremult（algorithms/resample-bytes.ts）、prefilterToSplinePlane + sampleSplinePremult（algorithms/bspline.ts），和液化、自由变换同一份。
+//     它们只认一整块长方形，所以这里先把一个区号的 texel 连同一圈边距取成一块，不可读的填成离它最近的可读 texel（defringeAlphaZero 的填法，颜色和 alpha 各一次），
+//     再交给它们——块的边上不掺进空白，也不掺进别的块。源坐标超出画布 = 照画布边上算。这个区号一个可读的 texel 都没有 = 空白。
+//   · 哪一种方式下，源坐标正好在一个可读 texel 的中心 = 逐字节抄那个 texel（alpha 是 0 的 texel 的 rgb 也原样）。
 //
 // 哪些 texel 可读：画布外面的一律不可读。表里可以再交一张分区（regions）：画布上每个 texel 一个区号、表里每一行一个区号，
 //   一行只读区号和它一样的 texel。没交分区 = 画布里面的都可读。
@@ -41,10 +45,13 @@
 
 import type { PaintingWorkpiece } from "../workpiece/painting-workpiece.ts";
 import type { LayerPixels } from "../tiles/tile-layer.ts";
+import { bicubicSamplePremult } from "../algorithms/resample-bytes.ts";
+import { BSPLINE_PAD, prefilterToSplinePlane, sampleSplinePremult } from "../algorithms/bspline.ts";
+import { defringeAlphaZero } from "../algorithms/defringe.ts";
 import { TILE_SIZE, tilesAcross, tilesDown } from "../../common/tile-geometry.ts";
 
-/** 取样方式（名字照 glTF 的 filter mode）。 */
-export type WarpFilter = "nearest" | "linear";
+/** 取样方式（前两个的名字照 glTF 的 filter mode，后两个照自由变换的采样方式）。 */
+export type WarpFilter = "nearest" | "linear" | "bicubic" | "spline";
 
 /** 整数的数组（区号、texel 序号用）。 */
 export type WarpIntArray = Int32Array | Uint32Array | Uint16Array | Uint8Array;
@@ -86,13 +93,24 @@ export interface WarpResult {
   readonly changedLayers: number;
 }
 
+/** 在一块长方形上取样的方式：margin = 源坐标四周要多取几个 texel；open = 拿一块（straight RGBA），交回「在 (x, y) 取样、写四个字节」（x、y 的整数在 texel 中心）。 */
+interface PatchFilter { readonly margin: number; open(bytes: Uint8ClampedArray, w: number, h: number): (x: number, y: number, out: Uint8ClampedArray, o: number) => void }
+const PATCH_FILTERS: Readonly<Partial<Record<WarpFilter, PatchFilter>>> = {
+  bicubic: { margin: 3, open: (bytes, w, h) => (x, y, out, o) => bicubicSamplePremult(bytes, w, h, x, y, out, o) },
+  // 样条的预滤波会从块的边往里传，传过 BSPLINE_PAD 个 texel 就看不见了
+  spline: { margin: 3 + BSPLINE_PAD, open: (bytes, w, h) => { const plane = prefilterToSplinePlane(bytes, w, h); return (x, y, out, o) => sampleSplinePremult(plane, x, y, out, o); } },
+};
+/** 一个区号要取的一块：源的画布上的矩形（可以伸到画布外面）、里面哪些 texel 可读、哪几行读它。 */
+interface Patch { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly readable: Uint8Array; readonly rows: readonly number[] }
+
 const TILE_TEXELS = TILE_SIZE * TILE_SIZE;
 const TILE_BYTES = TILE_TEXELS * 4;
 
 /** 照表搬 texel。调之前先开令牌；树模式的画才行（内建图层树）。表、filter、配对表的样子不对 = 抛，这时一个字节都还没写。
  *  source 没给 = 每个图层读自己；给了 = 读 source.painting，照 source.layers 配对（见文件头）。 */
 export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: WarpFilter, source?: WarpSource): WarpResult {
-  if (filter !== "nearest" && filter !== "linear") throw new Error(`warpByTable: filter must be "nearest" or "linear" (got ${String(filter)})`);
+  const patchFilter = PATCH_FILTERS[filter];
+  if (filter !== "nearest" && filter !== "linear" && !patchFilter) throw new Error(`warpByTable: filter must be "nearest", "linear", "bicubic" or "spline" (got ${String(filter)})`);
   const tree = wp.layerTree;
   if (!tree) throw new Error("warpByTable: needs a tree-mode workpiece (built-in layer tree)");
   if (!wp.tokenOpen) throw new Error("warpByTable: no open write token (call wp.begin() first; one token = one undo step)");
@@ -171,6 +189,33 @@ export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: War
   }
 
   const linear = filter === "linear";
+  const clampX = (v: number): number => Math.max(0, Math.min(SW, v)), clampY = (v: number): number => Math.max(0, Math.min(SH, v));
+  /** 照区号分好的块（bicubic、spline 用；几个图层共用）。 */
+  const patches: readonly Patch[] = patchFilter ? patchesOf(patchFilter.margin) : [];
+  function patchesOf(margin: number): Patch[] {
+    const rowsOf = new Map<number, number[]>();
+    for (let r = 0; r < n; r++) {
+      if (src[r * 2] !== src[r * 2] || src[r * 2 + 1] !== src[r * 2 + 1]) continue;
+      const reg = regRow ? regRow[r] : 0, rows = rowsOf.get(reg);
+      if (rows) rows.push(r); else rowsOf.set(reg, [r]);
+    }
+    return [...rowsOf].map(([reg, rows]) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const r of rows) { const sx = clampX(src[r * 2]), sy = clampY(src[r * 2 + 1]); if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy; }
+      const x = Math.floor(x0) - margin, y = Math.floor(y0) - margin, w = Math.ceil(x1) + margin - x, h = Math.ceil(y1) + margin - y, readable = new Uint8Array(w * h);
+      for (let j = Math.max(0, -y); j < h && y + j < SH; j++) for (let i = Math.max(0, -x); i < w && x + i < SW; i++) if (!regTexel || regTexel[(y + j) * SW + x + i] === reg) readable[j * w + i] = 1;
+      return { x, y, w, h, readable, rows };
+    });
+  }
+  /** 一块的像素：可读的照抄，不可读的 = 离它最近的可读 texel 的颜色和 alpha。一个可读的都没有 = null。 */
+  const patchBytes = (lp: LayerPixels, p: Patch): Uint8ClampedArray | null => {
+    if (!p.readable.includes(1)) return null;
+    const color = lp.getRegion(p.x, p.y, p.w, p.h), alpha = new Uint8ClampedArray(color.length);
+    for (let i = 0, o = 0; i < p.readable.length; i++, o += 4) { alpha[o] = color[o + 3]; alpha[o + 3] = color[o + 3] = p.readable[i] ? 255 : 0; }
+    defringeAlphaZero(color, p.w, p.h); defringeAlphaZero(alpha, p.w, p.h);   // 借它的填法：第四个字节在这里是「可读」，不是 alpha
+    for (let o = 0; o < color.length; o += 4) color[o + 3] = alpha[o];
+    return color;
+  };
   const sAcross = tilesAcross(SW), sTileN = sAcross * tilesDown(SH);
   // 源一个图层的 tile 视图（做之前的样子）：undefined = 还没取，null = 这一格是空的。
   const views: (Uint8ClampedArray | null | undefined)[] = new Array(sTileN);
@@ -192,6 +237,20 @@ export function warpByTable(wp: PaintingWorkpiece, table: WarpTable, filter: War
       out[o] = v[p]; out[o + 1] = v[p + 1]; out[o + 2] = v[p + 2]; out[o + 3] = v[p + 3];
     };
 
+    if (patchFilter) {
+      out.fill(0);   // NaN 的行、没有可读 texel 的区号 = 空白
+      for (const p of patches) {
+        const bytes = patchBytes(lp, p);
+        if (!bytes) continue;
+        const at = patchFilter.open(bytes, p.w, p.h);
+        for (const r of p.rows) {
+          const sx = src[r * 2], sy = src[r * 2 + 1], x = Math.floor(sx), y = Math.floor(sy);
+          if (sx === x + 0.5 && sy === y + 0.5 && x >= 0 && x < SW && y >= 0 && y < SH && p.readable[(y - p.y) * p.w + x - p.x]) copyTexel(x, y, r * 4);   // 正好在中心 = 逐字节抄
+          else at(clampX(sx) - 0.5 - p.x, clampY(sy) - 0.5 - p.y, out, r * 4);
+        }
+      }
+      return;
+    }
     for (let r = 0; r < n; r++) {
       const o = r * 4;
       const sx = src[r * 2], sy = src[r * 2 + 1];

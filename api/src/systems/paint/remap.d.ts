@@ -1,9 +1,10 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type CommandContext } from "../api/registry.ts";
+import { PAINTING_WARP_FILTERS } from "../../paint-blob/painting.ts";
 import { type Dict } from "./reads.ts";
 import { type LayerPairingHow } from "./layer-pairing.ts";
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
-export type RemapFilter = "nearest" | "linear";
+export type RemapFilter = (typeof PAINTING_WARP_FILTERS)[number];
 /** 整格平移：存着的面 → 平移了几格；不在里面的点了名的面 = 没有平移。 */
 export interface RemapShifts {
     readonly shifts: ReadonlyMap<number, readonly [number, number]>;
@@ -68,8 +69,8 @@ export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid
 export declare const NO_FACES: ReadonlySet<number>;
 /** 改分辨率之后一张画布最多多少 texel（4096 × 4096）：再大 = 整条不做。【AI 定的】搬 texel 的表照格子数占内存，再大 iPad 上会被系统关掉。 */
 export declare const RESAMPLE_MOST_TEXELS: number;
-/** paint.resample 的几种取样。 */
-export declare const RESAMPLE_FILTERS: readonly ["area", "bilinear", "nearest"];
+/** 改分辨率的几种取样，照画画软件「画布重采样」的先后，第一个 = 默认。 */
+export declare const RESAMPLE_FILTERS: readonly ["bicubic", "area", "linear", "spline", "nearest"];
 /** 绘制系统搬 texel 的六条命令。 */
 export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.remap", {
     readonly asset: {
@@ -102,7 +103,7 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in), linear (the 2 × 2 texels around it, weighted), bicubic, or spline (prefiltered cubic B-spline; stays sharpest when resampled again and again). A face only reads its own texels. Required; there is no default.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.pack_remap", {
     readonly asset: {
@@ -164,7 +165,7 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.";
+        readonly doc: "How a texel is read where the faces are resampled: nearest (the texel the point falls in), linear (the 2 × 2 texels around it, weighted), bicubic, or spline (prefiltered cubic B-spline; stays sharpest when resampled again and again). A face only reads its own texels. Required; there is no default.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.repack", {
     readonly asset: {
@@ -202,7 +203,7 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: "How texels are read: area (averages when shrinking; bilinear when enlarging), bilinear (the 2 × 2 texels around the point, weighted) or nearest. Required. A face only reads its own texels.";
+        readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.scale_atlas", {
     readonly asset: {
@@ -227,7 +228,7 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
         readonly schema: {
             readonly kind: "string";
         };
-        readonly doc: `How texels are read: one of ${string} (area averages, for shrinking). Required.`;
+        readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
     };
 }>];
 declare module "../api/registry.ts" {

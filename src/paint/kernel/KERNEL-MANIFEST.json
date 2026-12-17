@@ -2,7 +2,7 @@
   "about": "Paint kernel copied verbatim from WeebPaint by scripts/pull-paint-kernel.sh. Do not edit here: change it in WeebPaint, then pull again. test/paint-kernel-guard.test.ts checks every hash.",
   "source": {
     "repo": "WeebPaint",
-    "commit": "3da5c36607e2fa8fcf9d6207887dba72365921be",
+    "commit": "ad88b1d8bdc468761d47b608447107ac06b79a75",
     "version": "v0.15.0-2026-12-15"
   },
   "files": {
@@ -52,7 +52,7 @@
     "src/backend/ora-stack-xml.ts": "8d2fb444a674f075f48d921aeba301da30f168e6a0aa9ef82a97a2d71e394684",
     "src/backend/ora.ts": "54e9ad4746c4051ad94fdcc528adb76b089346d828ce0765f7119aa4b0ee917c",
     "src/backend/plugins/hosted-substeps.ts": "6d54a9af4c27793879dba792256a920e618fba31d1bd4a30212b93c6ab0f0464",
-    "src/backend/plugins/warp-by-table.ts": "9889e54f10d06d3cdc3347351bef768805c0a16a194b04132758cc0fc6bae62e",
+    "src/backend/plugins/warp-by-table.ts": "14e2b519868219f57d03d2e6334c019587fa6e27dcb126a49ae74a826e5b63cb",
     "src/backend/png-codec.ts": "f13056cc3d87a5b0fdfdb33e57de804457b28556df77f338ae50e1616c38772b",
     "src/backend/psd.ts": "2d9031f6ec16b17b0d8cac8ed06a83a245d3fcf68384a749b3d3a8714b55ba06",
     "src/backend/selection.ts": "05dddfe16276823f083087d50c564bf1497fb103b0e30d23072218191339a4aa",
@@ -183,7 +183,7 @@
     "test/tile-geometry.test.mjs": "d3f492be6de0b3dfc4a14fe5e654572ac9a849bfb5147175e5e905596c66e315",
     "test/tile-pixels.test.mjs": "9a242c4fb945e4d43352c2978949087508efaf79fd1e20ef7141342b431f7e59",
     "test/undo-stack.test.mjs": "76c85e3f958dbca93140dc487125def74de6dd83d2576b87d38e279e29bd7e6d",
-    "test/warp-by-table.test.mjs": "da46a0eb81b6ece93ec1459e80e4259ca9c4e0e671fcdb975bc84b8e1d475d0b",
+    "test/warp-by-table.test.mjs": "0d79382516f659ee1e1fe47cc887052087d84cb6c81b7baea83aa8f122e98552",
     "test/workpiece-layer-tree.test.mjs": "f5748a59c9375526da4a8baea7e260af5678cc343801b1c8470599457b4a5317",
     "test/xml-shim.mjs": "f6385b55e579e3e0a945644f2533e45550ec40578d88fe6f9cfc92908c40b85c",
     "vendor/fflate/LICENSE": "805f6cb28bb8b6d3a0badd83c93bccd9671fa01a3b4b92b7042b0743325ac243",

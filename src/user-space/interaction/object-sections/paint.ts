@@ -12,7 +12,7 @@
 // 没写的数不替人编一个默认：texel_density、margin 没写 = 格子上 0，下面一句说「没写」（0 本身不合法，填 0 = 不改、说一句）。
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../../document-model/undo/index.ts";
-import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "../../../systems/paint/index.ts";
+import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, RESAMPLE_FILTERS, readImageMapping } from "../../../systems/paint/index.ts";
 import { PACK_KEY, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, readUvPolicyEntry, uvPolicyWrites } from "../../../systems/auto-uv/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
@@ -44,7 +44,7 @@ const UV_DEF: FieldDef = { kind: "text", label: "UV map", placeholder: "角上�
 
 export const paintSections: ObjectSectionSourceOf = (d) => {
   /** 上一次选的取样：这一份文档开着时记着，不进文件。 */
-  const choices: ResampleChoices = { filter: null };
+  const choices: ResampleChoices = { filter: RESAMPLE_FILTERS[0] };
   const reader = d.doc.reader;
   const propsOf = (asset: Guid): AssetDoc | undefined => reader.find(asset, []) as AssetDoc | undefined;
   const field = (key: string, def: FieldDef, value: OptionValue): InteractionField => ({ group: OBJECT_GROUP, key, def, value });

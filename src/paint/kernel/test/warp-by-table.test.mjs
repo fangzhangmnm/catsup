@@ -7,10 +7,14 @@
 //   H 源是另一份画（added 2026-12-13 by Claude Fable 5.2，三维绘制第 27 刀）：整数位移逐字节等于源；只写配对表里的目的图层；
 //     目的图层在同一个令牌里新建；两份画的画布大小不一样；源不动；一步撤销；同一份画里两层对调（先读完再写）；
 //     配对表不对 = 抛；随机的表对笨办法
+//   I bicubic、spline（added 2026-12-17 by Claude Opus 5.5，三维绘制第 89 刀）：= 画画现成的取样函数在整张图上取的值；一块的边上不掺空白、不掺别的块；
+//     平的颜色取出来还是那个颜色；没有可读的 = 空白；画布外面 = 照边上算
 import { describe, it, assert, eq } from "./runner.mjs";
 import { UndoStack } from "../src/backend/workpiece/undo-stack.ts";
 import { PaintingWorkpiece } from "../src/backend/workpiece/painting-workpiece.ts";
 import { warpByTable } from "../src/backend/plugins/warp-by-table.ts";
+import { bicubicSamplePremult } from "../src/backend/algorithms/resample-bytes.ts";
+import { prefilterToSplinePlane, sampleSplinePremult } from "../src/backend/algorithms/bspline.ts";
 
 const W = 300, H = 280;   // 跨 tile（一格 256）
 const leaf = (name, pixels) => ({ name, visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels });
@@ -54,7 +58,7 @@ function shiftTable(x0, y0, w, h, dx, dy) {
 }
 
 describe("warpByTable · 整数平移 = 逐字节", () => {
-  for (const filter of ["nearest", "linear"]) {
+  for (const filter of ["nearest", "linear", "bicubic", "spline"]) {
     it(`${filter}：每个图层都搬、表外不动、源和目的重叠、一步撤销`, () => {
       const imgs = [noise(1), noise(2), null];
       const { undo, wp, ids, read, done } = mk(imgs, noise(3));
@@ -163,7 +167,7 @@ describe("warpByTable · 账和拒绝", () => {
     throws(() => warpByTable(wp, ok, "nearest"), /no open write token/, "没开令牌");
     const t = wp.begin("warp");
     throws(() => warpByTable(wp, ok, undefined), /filter must be/, "没给 filter");
-    throws(() => warpByTable(wp, ok, "bicubic"), /filter must be/, "不认识的 filter");
+    throws(() => warpByTable(wp, ok, "lanczos"), /filter must be/, "不认识的 filter");
     throws(() => warpByTable(wp, { dst: ok.dst, src: ok.src.subarray(2) }, "nearest"), /2 numbers per row/, "src 长度");
     throws(() => warpByTable(wp, { dst: Int32Array.of(5, 9, 5), src: new Float64Array(6) }, "nearest"), /listed twice/, "重复的目的");
     throws(() => warpByTable(wp, { dst: Int32Array.of(W * H), src: new Float64Array(2) }, "nearest"), /outside the canvas/, "画布外的目的");
@@ -411,4 +415,38 @@ describe("warpByTable · 源是另一份画", () => {
       S.done(); D.done();
     });
   }
+});
+
+describe("warpByTable · bicubic、spline", () => {
+  /** 目的 = 头 k 个 texel；src = 每一行的源坐标。 */
+  const table = (points, regions) => ({ dst: Int32Array.from(points, (_, i) => i), src: Float64Array.from(points.flat()), ...(regions ? { regions } : {}) });
+  const warp = (wp, t, filter) => { const tok = wp.begin("warp"); warpByTable(wp, t, filter); tok.commit(); };
+  it("离画布边远的地方 = 现成的取样函数在整张图上取的值（样条差不过 1：预滤波只从一块开始）", () => {
+    const img = noise(41), r = rng(42), pts = Array.from({ length: 800 }, () => [20 + r() * (W - 40), 20 + r() * (H - 40)]), plane = prefilterToSplinePlane(img, W, H);
+    for (const filter of ["bicubic", "spline"]) {
+      const { wp, ids, read, done } = mk([img]);
+      warp(wp, table(pts), filter);
+      const got = read(ids[0]), v = new Uint8ClampedArray(4);
+      pts.forEach(([x, y], i) => {
+        if (filter === "bicubic") bicubicSamplePremult(img, W, H, x - 0.5, y - 0.5, v, 0); else sampleSplinePremult(plane, x - 0.5, y - 0.5, v, 0);
+        const g = got.subarray(i % W * 4 + Math.floor(i / W) * W * 4, i % W * 4 + Math.floor(i / W) * W * 4 + 4), k = filter === "bicubic" ? 0 : 1;
+        assert(Math.abs(g[3] - v[3]) <= k && [0, 1, 2].every((c) => Math.abs(g[c] * g[3] - v[c] * v[3]) <= k * 255 * 2), `${filter} (${x}, ${y})：${[...g]} ≠ ${[...v]}`);
+      });
+      done();
+    }
+  });
+  it("两块挨着：各自的颜色一点不变；画布外面 = 边上的颜色；没有可读的 = 空白", () => {
+    const img = new Uint8ClampedArray(W * H * 4), ofTexel = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = 4 * (y * W + x), k = x < 30 ? 1 : x < 60 ? 2 : 0; ofTexel[y * W + x] = k; if (k) img.set(k === 1 ? [200, 40, 10, 255] : [10, 60, 220, 128], o); }
+    const r = rng(43), pts = [], ofRow = [];
+    for (let i = 0; i < 400; i++) { const k = 1 + (i & 1); pts.push([(k === 1 ? -3 : 28) + r() * 34, r() * (H + 6) - 3]); ofRow.push(k); }
+    pts.push([10.2, 10.2]); ofRow.push(7);
+    for (const filter of ["bicubic", "spline"]) {
+      const { wp, ids, read, done } = mk([img]);
+      warp(wp, table(pts, { ofTexel, ofRow: Uint8Array.from(ofRow) }), filter);
+      const got = read(ids[0]);
+      ofRow.forEach((k, i) => { const x = i % W, y = Math.floor(i / W), g = px(got, x, y), want = k === 1 ? [200, 40, 10, 255] : k === 2 ? [10, 60, 220, 128] : [0, 0, 0, 0]; assert(g.every((v, c) => Math.abs(v - want[c]) <= (filter === "spline" ? 1 : 0)), `${filter} 行 ${i}（块 ${k}，${pts[i]}）：${g}`); });
+      done();
+    }
+  });
 });

@@ -1335,7 +1335,7 @@ Moves the texels of every image painted along one UV map so that they follow ano
   - `uv_map`（必有）：string — The UV map the images follow now (a corner attribute in px).
   - `to_uv_map`（必有）：string — The UV map the images will follow (a corner attribute in px).
   - `faces`（可省）：numbers<i32> — The faces whose texels to move (element indices). Default: every face.
-  - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.
+  - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in), linear (the 2 × 2 texels around it, weighted), bicubic, or spline (prefiltered cubic B-spline; stays sharpest when resampled again and again). A face only reads its own texels. Required; there is no default.
 
 ### paint.remove_layer
 
@@ -1358,25 +1358,25 @@ Repacks the atlas tight: every chart of the UV map is packed again from an empty
 
 ### paint.resample
 
-Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density. With filter area, shrinking by more than half is done in steps of half, so thin lines are averaged and not skipped. Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.
+Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density. Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `uv_map`（必有）：string — The UV map (a corner attribute in px).
   - `texel_density`（必有）：number — The new density, texels per meter of surface. A positive number.
-  - `filter`（必有）：string — How texels are read: area (averages when shrinking; bilinear when enlarging), bilinear (the 2 × 2 texels around the point, weighted) or nearest. Required. A face only reads its own texels.
+  - `filter`（必有）：string — How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.
 
 ### paint.scale_atlas
 
-Changes the resolution of a UV map whose arrangement is kept, paint included: every image painted along the UV map is scaled as a whole to width (the height follows, rounded), every layer, also the texels no face covers, and the UVs are multiplied by the same factors (uv.scale). Meant for UV maps edited by hand; for one auto uv manages use paint.resample, which keeps charts on whole texels. Charts can end up between texels, and the gaps between charts scale too. Images of different sizes along the same UV map are first extended to the largest. Returns { faces: how many stored faces' UVs changed; width, height: the canvas }.
+Changes the resolution of a UV map whose arrangement is kept, paint included: the UVs are multiplied (uv.scale) so that the canvas becomes width texels wide (the height follows), every image painted along the UV map is resampled with filter, and texels no face covers are cleared. Meant for UV maps edited by hand; for one auto uv manages use paint.resample, which keeps charts on whole texels. Charts can end up between texels, and the gaps between charts scale too. Returns { faces: how many stored faces' UVs changed; width, height: the canvas }.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `uv_map`（必有）：string — The UV map (a corner attribute in px).
   - `width`（必有）：number — The new width of the canvas, a whole number of texels.
-  - `filter`（必有）：string — How texels are read: one of bicubic, area, bilinear, nearest (area averages, for shrinking). Required.
+  - `filter`（必有）：string — How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.
 
 ### paint.set_background
 
@@ -1445,7 +1445,7 @@ auto_uv.unwrap_pack (uv.unwrap_pack with the UV map's policy), then every image 
   - `faces`（可省）：numbers<i32> — The faces to unwrap and pack (auto_uv.unwrap_pack's faces). Default: every face that has no UVs in this UV map.
   - `method`（可省）：string — auto_uv.unwrap_pack's method.
   - `texel_density`（可省）：number — auto_uv.unwrap_pack's texel_density.
-  - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in) or linear (the 2 × 2 texels around it, weighted). Required; there is no default.
+  - `filter`（必有）：string — How a texel is read where the faces are resampled: nearest (the texel the point falls in), linear (the 2 × 2 texels around it, weighted), bicubic, or spline (prefiltered cubic B-spline; stays sharpest when resampled again and again). A face only reads its own texels. Required; there is no default.
 
 ### part.add_child
 
@@ -1737,14 +1737,13 @@ Packs charts: moves the charts of the given faces to free places in the atlas, e
 
 ### uv.scale
 
-Multiplies the UVs of every face that has UVs in this UV map by scale_u and scale_v, about the origin (the top left corner of the atlas): the arrangement stays, only its size changes. Charts are not kept on whole texels and the gaps between them scale too. Faces that have no UVs are left alone. Images are not touched. Returns { scaled: the faces written }.
+Multiplies the UVs of every face that has UVs in this UV map by one positive number, about the origin (the top left corner of the atlas): the arrangement stays, only its size changes. Charts are not kept on whole texels and the gaps between them scale too. Faces that have no UVs are left alone. Images are not touched. Returns { scaled: the faces written }.
 
 - 模块：uv
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
-  - `scale_u`（必有）：number — The factor for u, a positive number.
-  - `scale_v`（必有）：number — The factor for v, a positive number.
+  - `scale`（必有）：number — The factor, a positive number.
 
 ### uv.snap
 

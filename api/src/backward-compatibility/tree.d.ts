@@ -64,6 +64,8 @@ export interface Conversion {
     readonly who: string;
     readonly from: Version;
     readonly to: Version;
+    /** 给人看的说明：登记这条转换的那一方写的（OldMajorReader.said）。 */
+    readonly said: string;
 }
 export interface OpenOptions {
     /**

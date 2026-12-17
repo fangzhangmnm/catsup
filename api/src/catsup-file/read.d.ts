@@ -1,4 +1,4 @@
-import { type Carried, type CarriedEntry, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
+import { type Carried, type CarriedEntry, type Conversion, type Notice, type NotReadWhy, type Version } from "../backward-compatibility/index.ts";
 import { ContainerClient, type ContainerTenant, type Files, type Thumbnail } from "./container.ts";
 import type { Json, Manifest, ReadAsset } from "./shapes.ts";
 import type { FileSource } from "./files.ts";
@@ -39,7 +39,11 @@ export interface PackageRead {
     readonly cannotOpen: (Notice & {
         readonly oldContract: number | null;
     }) | null;
-    /** 不开的（文件本身的）。at 是包里的路径。整份不开时也有一条（英文的原因）。 */
+    /** 有要转的旧 major、还没有人同意：要转的每一处。不是空的 = 这一次什么都没读，别的各栏都是空的。 */
+    readonly needsConsent: readonly Conversion[];
+    /** 人同意了、这一次做了的转换（只在内存里做，包不动）。 */
+    readonly converted: readonly Conversion[];
+    /** 不开的（文件本身的）。at 是包里的路径。整份不开、等人同意时也有一条（英文的原因）。 */
     readonly blocking: readonly Problem[];
     /** 内核的头读出来的；整份不开 = null。 */
     readonly manifest: Manifest | null;
@@ -60,4 +64,7 @@ export interface PackageRead {
     /** 要对人说一句的事（文件比程序新、有拒读的）。 */
     readonly notices: readonly Notice[];
 }
-export declare function readPackage(source: FileSource, format: PackageFormat): Promise<PackageRead>;
+/** consented = 人同意了做「读旧 major」的转换。不给 = 没问过：有要转的就交回单子（needsConsent），不读。 */
+export declare function readPackage(source: FileSource, format: PackageFormat, o?: {
+    readonly consented?: boolean;
+}): Promise<PackageRead>;

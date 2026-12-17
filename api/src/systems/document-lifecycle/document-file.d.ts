@@ -1,11 +1,11 @@
 import { DirectoryClient, type AssetSource, type ContainerTenant, type FileSource, type Files, type Json, type PackageRead, type Problem, type Snapshot, type Thumbnail, type ZipCodec } from "../../catsup-file/index.ts";
-import { type Carried, type CarriedEntry, type Notice } from "../../backward-compatibility/index.ts";
+import { type Carried, type CarriedEntry, type Conversion, type Notice } from "../../backward-compatibility/index.ts";
 import { type AssetReader, type RuleProblem } from "../../document-model/asset-workpiece/index.ts";
 import { type WorkpieceBlob } from "../../document-model/undo/index.ts";
 import type { ApiCall } from "../api/index.ts";
 import { type Definitions, type Document, type DocumentOptions, type DoorNote, type LoadedAsset } from "../../document-model/document/index.ts";
 export { DirectoryClient };
-export type { CarriedEntry, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
+export type { CarriedEntry, Conversion, ContainerTenant, FileSource, Json, Notice, Problem, Snapshot, Thumbnail, ZipCodec };
 /** 一份要写的（Snapshot）→ 一个包的字节（zip）。上岸表第 132 件：家要的是字节。 */
 export declare function packageBytes(snap: Snapshot, codec: ZipCodec): Promise<Uint8Array>;
 /** 一个包（整份，Blob）里的缩略图：只读 zip 的目录、清单和那一张图（图库的卡片用；上岸表第 140 件）。不是 zip、没有缩略图 = null。 */
@@ -55,6 +55,10 @@ export interface Difference {
 }
 /** 进门检查的结果。读只读这一遍。 */
 export interface PackageDoor<D extends FileSide> {
+    /** 有要转的旧 major、还没有人同意：要转的每一处。不是空的 = 什么都没读，这扇门打不开（blocking 里也有）；问过人、同意了 = 带着 consented 再叫一次 inspectPackage。 */
+    readonly needsConsent: readonly Conversion[];
+    /** 人同意了、这一次做了的转换。只在内存里：打开之后不算改过，存的时候照现在的样子写。 */
+    readonly converted: readonly Conversion[];
     /** 不开的。 */
     readonly blocking: readonly Problem[];
     /** 丢掉就能开的。at 是包里的路径：一个文件夹（以 "/" 结尾）或者一个文件。 */
@@ -97,8 +101,10 @@ export declare function newDocumentFile<D extends FileSide>(opts: DocumentFileOp
     readonly conventions: Json;
     readonly writtenBy: string;
 }): DocumentFile<D>;
-/** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。 */
-export declare function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>): Promise<PackageDoor<D>>;
+/** 进门检查：读一个包，交回不开的、丢掉就能开的、和打开的口。读盘本身失败 = rejected。consented = 人同意了做「读旧 major」的转换（不给 = 没问过，有要转的就交 needsConsent）。 */
+export declare function inspectPackage<D extends FileSide>(source: FileSource, opts: DocumentFileOptions<D>, o?: {
+    readonly consented?: boolean;
+}): Promise<PackageDoor<D>>;
 /** 带着的单子上的一行（DocumentFile.carried() 现算的）。 */
 export interface CarriedItem {
     /** 这一行的身份（这一份开着的文档里不重）。 */

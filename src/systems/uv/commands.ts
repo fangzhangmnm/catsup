@@ -17,7 +17,7 @@
 //   · 这个 UV map 是哪一列由叫的人说（列的名字）。它不问这一列是不是谁的 UV，不认识像素、image、image_mapping、笔、谁叫它。
 //     像素跟不跟是叫的人的事：叫的人拿之前和之后的这一列自己比（绘制系统的 paint.remap 一族）。
 //   · 删 uv = uv.delete_uvs（绘制返工工单第 10 刀，2026-12-16，Claude Opus 5.5；名字 user 定）：点了名的就删，不问为什么、不找「没用到的」；face 不动。
-//   · 整个乘一个倍数 = uv.scale（绘制工单第 89 刀，2026-12-17，Claude Opus 5.5）：每个角的 u、v 各乘一个正数（两个数一般一样；画布的宽高取整之后差一点点的那一下分开写），原点不动；没有位置的 face 不动。排法不变，chart 可以落在半格上。
+//   · 整个乘一个倍数 = uv.scale（绘制工单第 89 刀，2026-12-17，Claude Opus 5.5）：每个角的 (u, v) 乘同一个正数，原点不动；没有位置的 face 不动。排法不变，chart 可以落在半格上。
 //   · 参数全部明写（绘制工单第 26 刀，2026-12-13，Claude Fable 5.2；user：「UV 系统的原子只收明写的参数」）：方法、texel density、margin 都由叫的人给，
 //     这一家不读 uv_policy、不记任何设置。「这个 UV map 归不归自动管、照什么设置铺」是 auto uv（src/systems/auto-uv/）的事，它查完照名字叫这里的原子。
 //     uv 模块照旧 2.0.0：改名那一轮还开着，不另升 major（user 12-13：「好，那么改回来」）。
@@ -263,14 +263,14 @@ const deleteUvs = defineCommand({
 
 const scaleCommand = defineCommand({
   name: "uv.scale",
-  doc: "Multiplies the UVs of every face that has UVs in this UV map by scale_u and scale_v, about the origin (the top left corner of the atlas): the arrangement stays, only its size changes. Charts are not kept on whole texels and the gaps between them scale too. Faces that have no UVs are left alone. Images are not touched. Returns { scaled: the faces written }.",
-  params: { asset: P.guid, uv_map: P.column, scale_u: { schema: { kind: "number" }, doc: "The factor for u, a positive number." }, scale_v: { schema: { kind: "number" }, doc: "The factor for v, a positive number." } },
+  doc: "Multiplies the UVs of every face that has UVs in this UV map by one positive number, about the origin (the top left corner of the atlas): the arrangement stays, only its size changes. Charts are not kept on whole texels and the gaps between them scale too. Faces that have no UVs are left alone. Images are not touched. Returns { scaled: the faces written }.",
+  params: { asset: P.guid, uv_map: P.column, scale: { schema: { kind: "number" }, doc: "The factor, a positive number." } },
   run(ctx, args) {
-    const C = "uv.scale", guid = args.asset, column = args.uv_map, ku = args.scale_u, kv = args.scale_v;
+    const C = "uv.scale", guid = args.asset, column = args.uv_map, k = args.scale;
     const s = sheetOf(C, ctx, guid, column);
-    for (const k of [ku, kv]) if (!(k > 0) || !Number.isFinite(k)) cancel(C, "scaleNotRight", { scale: k }, "scale_u and scale_v are positive numbers");
+    if (!(k > 0) || !Number.isFinite(k)) cancel(C, "scaleNotRight", { scale: k }, "scale is a positive number");
     const faces: number[] = [], polys: Float64Array[] = [];
-    if (ku !== 1 || kv !== 1) for (let f = 0; f < s.faces; f++) { const p = placedPolygon(s, f); if (p) { faces.push(f); polys.push(p.map((v, i) => v * (i & 1 ? kv : ku))); } }
+    if (k !== 1) for (let f = 0; f < s.faces; f++) { const p = placedPolygon(s, f); if (p) { faces.push(f); polys.push(p.map((v) => v * k)); } }
     write(ctx, s, guid, column, faces, polys);
     return { scaled: faces };
   },
