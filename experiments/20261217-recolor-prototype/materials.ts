@@ -1,14 +1,12 @@
 // experiments/20261217-recolor-prototype/materials.ts —— 色组：同一样东西的亮色和暗色，一起调。created 2026-12-17 by Claude Opus 5.5（绘制工单第 77 刀）
 // user 12-17：「如果说我们每个色块能给全量的调色，我们有曲线、有色彩平衡、有 ramp」「我们能自动识别。高光色和暗色，然后一起调」。
-// 一组一串调法：ramp（这一组从暗到亮各是什么颜色）→ 明度曲线 → 色彩平衡（balance.ts）→ 整张画的色彩平衡。烘成一张 32³ 的查找表给显卡。
-// 唯一真相 = 每组的 Grade；texel 只记归哪几个色块。
-import { evaluateRamp, evaluateCurve as evaluate, identityCurve, curveEquals, type AnimCurve, type ColorRamp } from "@internal/workbench-elements";
+// 这里只管：哪些颜色是一组、色带（一组原来从暗到亮的颜色 → 新的颜色）怎么算、怎么烘成查找表。一组依次过哪几步 = stack.ts。
+import { evaluateRamp, type ColorRamp } from "@internal/workbench-elements";
 import { enc, inGamut, toLin } from "./gamut.ts";
-import { noBalance, balanceTouched, balancer, type Balance, type Cell } from "./balance.ts";
+import type { Cell } from "./balance.ts";
 import { lab, hexLab, labHex, WL, type Swatch, type V3 } from "./palette.ts";
 
-export interface Grade { ramp: ColorRamp; balance: Balance; curve: AnimCurve }
-export interface Group { tones: number[]; lo: number; hi: number; source: ColorRamp; grade: Grade }
+export interface Group { tones: number[]; lo: number; hi: number; source: ColorRamp }
 
 const hue = (l: V3) => Math.atan2(l[2], l[1]), chroma = (l: V3) => Math.hypot(l[1], l[2]);
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -38,10 +36,9 @@ export const nearestTone = (s: readonly Swatch[], l: V3, wl = WL) => { let m = 0
 export function makeGroup(s: readonly Swatch[], tones: readonly number[]): Group {
   const order = [...tones].sort((a, b) => s[a]!.center[0] - s[b]!.center[0]), L = order.map((i) => s[i]!.center[0]), lo = Math.max(0, L[0]! - 0.1), hi = Math.min(1, L.at(-1)! + 0.1);
   const source: ColorRamp = { stops: order.map((i) => ({ t: (s[i]!.center[0] - lo) / (hi - lo), rgba: rgba(s[i]!.center) })), interp: "linear", space: "oklab" };
-  return { tones: order, lo, hi, source, grade: { ramp: structuredClone(source), balance: noBalance(), curve: identityCurve() } };
+  return { tones: order, lo, hi, source };
 }
-export const rampTouched = (g: Group) => JSON.stringify(g.grade.ramp.stops) !== JSON.stringify(g.source.stops) || g.grade.ramp.interp !== "linear";
-export const touched = (g: Group) => rampTouched(g) || balanceTouched(g.grade.balance) || !curveEquals(g.grade.curve, identityCurve());
+export const rampTouched = (g: Group, r: ColorRamp) => JSON.stringify(r.stops) !== JSON.stringify(g.source.stops) || r.interp !== "linear";
 
 /** 一起调：色标 i 从 from 变成 to，别的色标照同一个变法跟着（转同样的色相、饱和度同样的比例、明暗往同一边挪、先后不乱）。before = 开始拖那一刻的色带。 */
 export function moveTogether(before: ColorRamp, i: number, to: string): ColorRamp {
@@ -54,38 +51,35 @@ export function moveTogether(before: ColorRamp, i: number, to: string): ColorRam
 // ---- 烘成查找表 ----
 export const LUT = 32;
 /** 出了 sRGB 就收饱和度，明度和色相不动。 */
-function fit(l: V3): V3 { const L = Math.min(1, Math.max(0, l[0])); if (inGamut(toLin(L, l[1], l[2]))) return [L, l[1], l[2]]; let lo = 0, hi = 1; for (let i = 0; i < 10; i++) { const m = (lo + hi) / 2; if (inGamut(toLin(L, l[1] * m, l[2] * m))) lo = m; else hi = m; } return [L, l[1] * lo, l[2] * lo]; }
-let grid: Float32Array | null = null;
-function gridLabs(): Float32Array { if (grid) return grid; grid = new Float32Array(LUT ** 3 * 3); let o = 0; const v = (i: number) => i / (LUT - 1) * 255; for (let b = 0; b < LUT; b++) for (let g = 0; g < LUT; g++) for (let r = 0; r < LUT; r++) { grid.set(lab(v(r), v(g), v(b)), o); o += 3; } return grid; }
+export function fit(l: V3): V3 { const L = Math.min(1, Math.max(0, l[0])); if (inGamut(toLin(L, l[1], l[2]))) return [L, l[1], l[2]]; let lo = 0, hi = 1; for (let i = 0; i < 10; i++) { const m = (lo + hi) / 2; if (inGamut(toLin(L, l[1] * m, l[2] * m))) lo = m; else hi = m; } return [L, l[1] * lo, l[2] * lo]; }
+let grid: Uint8ClampedArray | null = null;
 
-/** 一组的 ramp 和曲线（色彩平衡之前）：OKLab 进、OKLab 出。 */
-export function grader(g: Group): (L: number, a: number, b: number) => V3 {
-  const span = g.hi - g.lo, stops = g.grade.ramp.stops.map((s) => { const from = ofRgba(evaluateRamp(g.source, s.t)), to = ofRgba(s.rgba); from[0] = g.lo + s.t * span;
+/** 色带那一步：OKLab 进、OKLab 出。 */
+export function rampFn(g: Group, ramp: ColorRamp): (l: V3) => V3 {
+  const span = g.hi - g.lo, stops = ramp.stops.map((s) => { const from = ofRgba(evaluateRamp(g.source, s.t)), to = ofRgba(s.rgba); from[0] = g.lo + s.t * span;
     const cf = chroma(from), ct = chroma(to), a = cf > 0.004 && ct > 0.004 ? hue(to) - hue(from) : 0, k = Math.min(ct / Math.max(cf, 0.02), 3); return { from, to, m: [Math.cos(a) * k, Math.sin(a) * k] as const }; });
-  const n = stops.length, first = stops[0]!, last = stops[n - 1]!, { interp } = g.grade.ramp, hasCurve = !curveEquals(g.grade.curve, identityCurve());
+  const n = stops.length, first = stops[0]!, last = stops[n - 1]!, { interp } = ramp;
   const ab = (s: typeof first, a: number, b: number): [number, number] => { const x = a - s.from[1], y = b - s.from[2]; return [s.to[1] + x * s.m[0] - y * s.m[1], s.to[2] + x * s.m[1] + y * s.m[0]]; };
-  return (L, a, b) => {
+  return ([L, a, b]) => {
     let nL: number, na: number, nb: number;
     if (L <= first.from[0] || n === 1 && L < first.from[0]) { const s = first.from[0], t = first.to[0]; nL = s > 0.05 ? L * t / s : t + L - s; [na, nb] = ab(first, a, b); }
     else if (L >= last.from[0]) { const s = last.from[0], t = last.to[0]; nL = s < 0.95 ? 1 - (1 - L) * (1 - t) / (1 - s) : t + L - s; [na, nb] = ab(last, a, b); }
     else { let i = 0; while (i < n - 2 && L > stops[i + 1]!.from[0]) i++; const p = stops[i]!, q = stops[i + 1]!; let u = (L - p.from[0]) / Math.max(1e-6, q.from[0] - p.from[0]); if (interp === "ease") u = u * u * (3 - 2 * u); if (interp === "constant") u = 0;
       const x = ab(p, a, b), y = ab(q, a, b); nL = p.to[0] + (q.to[0] - p.to[0]) * u; na = x[0] + (y[0] - x[0]) * u; nb = x[1] + (y[1] - x[1]) * u; }
-    if (hasCurve) nL = evaluate(g.grade.curve, Math.min(1, Math.max(0, nL)));
     return fit([nL, na, nb]);
   };
 }
-/** stages = ramp、曲线之后依次过的（这一组的色彩平衡、整张画的）。 */
-export function bake(g: Group, stages: readonly ((l: V3) => V3)[]): Uint8Array {
-  const f = grader(g), labs = gridLabs(), out = new Uint8Array(LUT ** 3 * 4);
-  for (let i = 0; i < LUT ** 3; i++) { let l = f(labs[i * 3]!, labs[i * 3 + 1]!, labs[i * 3 + 2]!); for (const s of stages) l = s(l); const c = toLin(...l); for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(enc(c[k]!) * 255); out[i * 4 + 3] = 255; }
-  return out;
+/** 依次过 stages，烘成查找表。 */
+export function bake(stages: readonly ((px: Uint8ClampedArray) => Uint8ClampedArray)[]): Uint8Array {
+  if (!grid) { grid = new Uint8ClampedArray(LUT ** 3 * 4); const v = (i: number) => Math.round(i / (LUT - 1) * 255); let o = 0; for (let b = 0; b < LUT; b++) for (let g = 0; g < LUT; g++) for (let r = 0; r < LUT; r++) { grid.set([v(r), v(g), v(b), 255], o); o += 4; } }
+  return new Uint8Array(stages.reduce((px, f) => f(px), grid).buffer);
 }
 /** 画里的颜色归堆（直方图、把手自动摆哪用）。own = 平涂的归属；边上混出来的不算。 */
 export function cellsOf(px: Uint8ClampedArray, s: readonly Swatch[], own: Uint8Array | null): Cell[] {
   const m = new Map<number, number[]>();
   for (let i = 0; i < px.length; i += 4) { if (px[i + 3]! < 250 || own && own[i + 2] !== 255) continue;
     const k = (own ? own[i]! : 0) << 15 | px[i]! >> 3 << 10 | px[i + 1]! >> 3 << 5 | px[i + 2]! >> 3, c = m.get(k); if (c) { c[0]!++; c[1]! += px[i]!; c[2]! += px[i + 1]!; c[3]! += px[i + 2]!; } else m.set(k, [1, px[i]!, px[i + 1]!, px[i + 2]!]); }
-  return [...m].map(([k, c]) => { const l = lab(c[1]! / c[0]!, c[2]! / c[0]!, c[3]! / c[0]!); return { tone: own ? k >> 15 : nearestTone(s, l), n: c[0]!, lab: l }; });
+  return [...m].map(([k, c]) => { const rgb = [1, 2, 3].map((j) => Math.round(c[j]! / c[0]!)) as V3; return { tone: own ? k >> 15 : nearestTone(s, lab(...rgb)), n: c[0]!, rgb }; });
 }
 
 export const MAX = 24;

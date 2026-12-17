@@ -5,14 +5,14 @@
 // 公式（x = 这个颜色的 OKLab 明度 L；d < m < l = 三个把手）：
 //   权重  s(u) = 3u² − 2u³；x ≤ d：(1,0,0)；d…m：u = (x−d)/(m−d)，(1−s, s, 0)；m…l：u = (x−m)/(l−m)，(0, 1−s, s)；x ≥ l：(0,0,1)。三个加起来永远是 1。
 //   偏移  一个区三根滑条 (r, g, b)，−100…100：o = (r·A_R + g·A_G + b·A_B) / 100，A_R = 中灰 #808080 的红通道加 64 之后 OKLab 的 (a, b) 挪了多少。所以拉满 = 和老公式在中灰上一样重。
-//   结果  L 不动，(a, b) += 权重₁·o暗 + 权重₂·o中 + 权重₃·o亮。出了 sRGB = 朝 (L 0.5, 没颜色) 那一点收回来：饱和度和明度各让一点。
+//   结果  勾着「保留明度」：L 不动，(a, b) += 权重₁·o暗 + 权重₂·o中 + 权重₃·o亮。出了 sRGB = 朝 (L 0.5, 没颜色) 那一点收回来：饱和度和明度各让一点。不勾：直接加在 RGB 三个通道上，拉满 = 64 级，超了夹掉。
 // 老公式（画画内核 color-balance-kernel.ts 现在的）：y = sRGB 的亮度；权重 = 中心钉死在 0、0.5、1 的三个高斯 exp(−(y−c)²/0.125)，加起来不是 1；直接加在 RGB 三个通道上，拉满 = 64 级。
 import { lab, type V3 } from "./palette.ts";
 import { enc, inGamut, toLin } from "./gamut.ts";
 
 /** v = 暗 r g b、中 r g b、亮 r g b；at = 三个把手，null = 自动。 */
-export interface Balance { v: number[]; at: V3 | null; old: boolean }
-export const noBalance = (): Balance => ({ v: Array(9).fill(0), at: null, old: false });
+export interface Balance { v: number[]; at: V3 | null; /** 保留明度（Photoshop 的 Preserve Luminosity，缺省开） */ keep: boolean; /** 用画画内核现在的老公式 */ old: boolean }
+export const noBalance = (): Balance => ({ v: Array(9).fill(0), at: null, keep: true, old: false });
 export const balanceTouched = (b: Balance) => b.v.some((x) => x !== 0);
 
 export function weights(x: number, [d, m, l]: V3): V3 {
@@ -31,13 +31,14 @@ function pull(l: V3): V3 {
 /** OKLab 进、OKLab 出。 */
 export function balancer(b: Balance, at: V3): (l: V3) => V3 {
   if (!balanceTouched(b)) return (l) => l; const v = b.v;
-  if (b.old) return (l) => { const c = toLin(...l).map((x) => enc(x) * 255), y = Math.trunc(0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]! + 1e-6) / 255, w = oldWeights(y); return lab(...(c.map((x, k) => Math.min(255, Math.max(0, x + (v[k]! * w[0] + v[3 + k]! * w[1] + v[6 + k]! * w[2]) / 100 * 64))) as V3)); };
+  // 不保留明度 = 照老公式那样直接加在三个通道上，只是权重换成新的
+  if (!b.keep) return (l) => { const w = weights(l[0], at), c = toLin(...l).map((x) => enc(x) * 255); return lab(...(c.map((x, k) => Math.min(255, Math.max(0, x + (v[k]! * w[0] + v[3 + k]! * w[1] + v[6 + k]! * w[2]) / 100 * 64))) as V3)); };
   const o = [0, 1, 2].map((z) => [0, 1].map((i) => AXES.reduce((sum, a, k) => sum + v[z * 3 + k]! * a[i]! / 100, 0)));
   return (l) => { const w = weights(l[0], at); return pull([l[0], l[1] + w[0] * o[0]![0]! + w[1] * o[1]![0]! + w[2] * o[2]![0]!, l[2] + w[0] * o[0]![1]! + w[1] * o[1]![1]! + w[2] * o[2]![1]!]); };
 }
 
 /** 一堆颜色，各有多少个。 */
-export interface Cell { readonly tone: number; readonly n: number; readonly lab: V3 }
+export interface Cell { readonly tone: number; readonly n: number; readonly rgb: V3 }
 /** 把手自动摆在哪：照这堆颜色真有的明暗。最暗的 5%、一半、最亮的 5%；中间那个不贴着两头；几乎只有一种明暗 = 两边各留一段。 */
 export function autoAt(cells: readonly { n: number; lab: V3 }[]): V3 {
   const s = [...cells].sort((a, b) => a.lab[0] - b.lab[0]), all = s.reduce((a, c) => a + c.n, 0); if (!all) return [0.25, 0.5, 0.75];
