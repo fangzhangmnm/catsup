@@ -20,7 +20,7 @@
 | 画风的数据工单 | `20261216-look-data-workorder.md` | 2026-12-16 从上一张拆出来；把画风理成五节剩下的十一件（第 66、86–92、96、97、103、104 件），没开工；做完就关 |
 | 画风和 UX 之间的接口工单 | `20261215-look-ux-interface-workorder.md` | 11 刀；第 2 刀做了，别的没核 |
 | 天空盒工单 | `20261215-skybox-workorder.md` | 进行中 |
-| 绘制返工工单（暂名） | `20261216-paint-rework-workorder.md` | 九刀，草稿：刀的拆法和先后 user 还没定；没开工。设计 = 那一页第一节，原话 = `talks/20261216-paint-rework-design-session.md` |
+| 绘制返工工单（暂名） | `20261216-paint-rework-workorder.md` | 十二刀；第 1、2、3、10 刀做了；第 4 刀（上显卡）设计谈完、交 Opus（那一页第十五节，2026-12-17）；没做的 = 第 4–9、11、12 刀。设计 = 那一页第一节，原话 = `talks/20261216-paint-rework-design-session.md` |
 | UI 预制件工单 | `20261216-prefab-workorder.md` | 7 刀都做了（12-16） |
 | 输入模块施工单 | `20261211-input-module-workorder.md` | 剩第 26–29 刀（12-16 重排；25 光圈做了）：26 焦点的归属设计（Fable 和 user 谈）、27 焦点的模块、28 键先问控件再问窗、29 菜单和弹窗的深模块；画画小窗挪去「图片和UV编辑」 |
 | 刷选的面（单刀） | `20261211-workorder-circle-select-faces.md` | 页上没写状态，没核 |
