@@ -29,7 +29,7 @@ try {
   await color("#5a8fd0"); await click(-50, 40);
   await page.mouse.move(5, 750);
   await menu(); await shot("1-menu.png"); await page.keyboard.press("Escape");
-  await menu("设置（混合模式、不透明度…）"); await shot("2-drawer.png");
+  await menu("设置（混合模式、剪贴蒙版…）"); await shot("2-drawer.png");
   await page.locator(`${WIN} [data-field="mode"] button`).first().click(); await page.waitForTimeout(250); await shot("3-modes.png");
   await page.getByText("正片叠底", { exact: true }).last().click(); await page.waitForTimeout(500); await shot("4-multiply.png");
   const before = await px();

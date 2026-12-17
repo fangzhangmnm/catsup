@@ -37,7 +37,7 @@
 //             一行只读区号和它一样的 texel。画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。表是空的 = 什么都不做。
 //         { op: "warp", filter, from } + buffers { dst: Int32Array, src: Float64Array } —— 从另一份画照表搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2；画画内核 warpByTable 的 source，规矩在它的文件头）：
 //             from = { read, layers }：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
-//             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible } } = 在这份画最上面新建一层再搬进去
+//             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible, clipping_mask?, lock_alpha? } } = 在这份画最上面新建一层再搬进去
 //             （新建和搬是同一个令牌 = 内核封的一步；现在的那个图层不换）。图层 id = layers() 交的那个 id。照什么规矩配不归这里（绘制系统的 layer-pairing.ts）。
 //             dst（两个一行）照这份画的画布，src（两个一行）照源那份画的画布（两份的大小可以不一样）；源坐标落在源的画布外面 = 那个目的 texel 成空白。没有 ofRow / ofTexel / clear：
 //             要清别的图层上的这些 texel，叫的人先叫一次只有清的 warp。只写配对表里列的目的图层；目的 texel 的新值换掉原来的（不是叠上去）。
@@ -46,7 +46,7 @@
 //         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
 //             内核有图层数的上限（64）；到了 = 抛。
 //         { op: "layer_remove", layer } —— 删一个图层。最后一个图层不许删 = 抛。
-//         { op: "layer_set", layer, name?, visible?, opacity?, mode? } —— 改名、看不看得见、不透明度（0–1）、混合模式（BLEND_MODES 里的一个词）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
+//         { op: "layer_set", layer, name?, visible?, opacity?, mode?, clipping_mask?, lock_alpha? } —— 改名、看不看得见、不透明度（0–1）、混合模式（BLEND_MODES 里的一个词）、剪贴蒙版、锁定不透明度（后两样绘制工单第 90 刀；意思归内核：剪到哪一层 = render-plan.ts 的 resolveBases，锁着时落层不改 alpha、橡皮不受它管）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
 //         { op: "layer_move", layer, to } —— 换先后：to = 在它那一级里从下往上第几个（0 = 最底下）。已经在那里 = 什么都不做。
 //         { op: "background_set", color?, visible? } —— 改这张画的背景（绘制工单第 61 刀；下面「画的背景」）：color = "#rrggbb"，visible = 眼睛；给了哪一样改哪一样，
 //             和现在一样的不写。一样都没给 = 抛。一次 = 内核封的一步（进撤销）。
@@ -158,8 +158,8 @@ export function openPaintingTiles(warn: (msg: string) => void): PaintingTiles {
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
 
-/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。 */
-export interface PaintingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean }
+/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。clippingMask = 剪贴蒙版；lockAlpha = 锁定不透明度。 */
+export interface PaintingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha: boolean }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export const PAINTING_BLEND_MODES: readonly string[] = BLEND_MODES;
 /** 照表搬 texel 的几种取样（warp 的 filter；词和算式都是画画内核的 warpByTable）：最近邻、双线性、双三次、预滤波 B 样条。 */
@@ -268,7 +268,7 @@ interface Held { readonly bytes: Uint8Array; readonly pos: number }
 type Overlay = NonNullable<Parameters<GLBoard["composite"]>[3]>[number];
 /** 内核的 PaintingView 交的节点（只用到的那几样）。view.layers = 这一版读得了的图层和组；view.stackNodes、locateNode 的 siblings = 整个图层栈，
  *  里面多一种「读不了的节点」（内核的 ViewUnreadable：isUnreadable = true，不是图层，不合成、不能画、不能改）。 */
-type ViewShape = { readonly id: number; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean;
+type ViewShape = { readonly id: number; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha?: boolean;
   readonly children?: readonly ViewShape[]; readonly pixels?: unknown };
 type StackShape = { readonly id: number; readonly guid: string; readonly isUnreadable?: true; readonly isGroup?: boolean; readonly stackChildren?: readonly StackShape[];
   readonly unreadable?: { readonly tag: string; readonly why: string; readonly name?: string } };
@@ -321,6 +321,8 @@ export class Painting implements WorkpieceBlob {
   private _frame: { readonly f: Composited; readonly width: number; readonly height: number } | null = null;
   private _picSerial = 0;
   private _picDirty: PaintingRect | "all" | null = "all";
+  /** _frame 合成那一刻的 _clipBasesMark()。 */
+  private _frameBases = "";
   /** 读回来的字节留的那一份（不预乘、行从上到下）；合成好的那一份里还没读回来的那一块。只有 picture() 用。 */
   private _pic: { width: number; height: number; rgba: Uint8Array } | null = null;
   private _readDirty: PaintingRect | "all" | null = "all";
@@ -375,7 +377,7 @@ export class Painting implements WorkpieceBlob {
   layers(): readonly PaintingLayer[] | null {
     if (this._state !== "unfolded") return null;
     const out: PaintingLayer[] = [];
-    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.isGroup) walk(n.children ?? []); else out.push({ id: n.id, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible }); } };
+    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.isGroup) walk(n.children ?? []); else out.push({ id: n.id, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha === true }); } };
     walk(this._readable());
     return out;
   }
@@ -449,12 +451,14 @@ export class Painting implements WorkpieceBlob {
     if (!board || this._graphics!.port.isLost) return null;
     const v = this._kernel!.layerTree!.view(), width = v.width, height = v.height;
     if (this._frame && (this._frame.width !== width || this._frame.height !== height)) this._picDirty = "all";
+    const bases = this._clipBasesMark();
+    if (this._picDirty !== null && bases !== this._frameBases) this._picDirty = "all";
     const dirty = this._picDirty;
     if (dirty !== null || !this._frame) {
       board.markContentDirty();
       const f = board.composite({ layers: this._docNodes(), width, height, background: this._viewNow().background }, null, [], this._bare ? [] : this._overlays());   // 背景原样递（文件头「画的背景」）；底色不另传
       if (!f) return null;
-      this._frame = { f, width, height };
+      this._frame = { f, width, height }; this._frameBases = bases;
       this._picDirty = null;
       const rect = dirty === "all" || dirty === null ? null : dirty;
       this._readDirty = rect === null || this._readDirty === "all" ? "all" : this._readDirty ? unionRect(this._readDirty, rect) : rect;
@@ -462,6 +466,14 @@ export class Painting implements WorkpieceBlob {
       if (this._picLog.length > PICTURE_LOG_MAX) this._picLog.shift();
     }
     return this._frame;
+  }
+  /** 剪贴蒙版剪到哪一层看下面的图层空不空（内核的 render-plan.ts），所以一个图层从空白变成有画、或者反过来，变的不止画到的那一块。
+   *  这里不算剪到谁，只记「哪几个图层有图块」：开着剪贴蒙版的时候它变了 = 整张算变（绘制工单第 90 刀）。没有图层开着 = 空的字。 */
+  private _clipBasesMark(): string {
+    let clipped = false, mark = "";
+    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.clippingMask) clipped = true; if (n.isGroup) walk(n.children ?? []); else if ((n.pixels as { readonly tileCount: number }).tileCount > 0) mark += `${n.id},`; } };
+    walk(this._readable());
+    return clipped ? mark || "-" : "";
   }
   /** 从 serial 那一份到现在这一份（最近一次 picture() 交的），画面上变了的矩形。没变 = 空的矩形（w、h 是 0）；说不出来（太久以前的、中间整张变过、大小变过）= null = 整张。 */
   pictureChangedSince(serial: number): PaintingRect | null {
@@ -708,21 +720,24 @@ export class Painting implements WorkpieceBlob {
     this._inToken(pass, "layer_remove", true, () => { if (!tree.removeLayer(id)) throw new Error(`painting: layer ${id} could not be removed`); });
   }
   private _layerSet(pass: WritePass, e: Dict): void {
-    if (Object.keys(e).some((k) => !["op", "layer", "name", "visible", "opacity", "mode"].includes(k))) throw new Error("painting: layer_set is { op, layer, name?, visible?, opacity?, mode? }");
+    if (Object.keys(e).some((k) => !["op", "layer", "name", "visible", "opacity", "mode", "clipping_mask", "lock_alpha"].includes(k))) throw new Error("painting: layer_set is { op, layer, name?, visible?, opacity?, mode?, clipping_mask?, lock_alpha? }");
     const id = this._layerIn("layer_set", e), tree = this._kernel!.layerTree!, now = tree.leafById(id)!;
-    const { name, visible, opacity, mode } = e;
-    if (name === undefined && visible === undefined && opacity === undefined && mode === undefined) throw new Error("painting: layer_set gives none of name, visible, opacity, mode");
+    const { name, visible, opacity, mode, clipping_mask: clip, lock_alpha: lock } = e;
+    if ([name, visible, opacity, mode, clip, lock].every((x) => x === undefined)) throw new Error("painting: layer_set gives none of name, visible, opacity, mode, clipping_mask, lock_alpha");
     if (name !== undefined && (typeof name !== "string" || name === "")) throw new Error("painting: layer_set.name is a string that is not empty");
     if (visible !== undefined && typeof visible !== "boolean") throw new Error("painting: layer_set.visible is true or false");
+    for (const x of [clip, lock]) if (x !== undefined && typeof x !== "boolean") throw new Error("painting: layer_set.clipping_mask and lock_alpha are true or false");
     if (opacity !== undefined && (typeof opacity !== "number" || !(opacity >= 0 && opacity <= 1))) throw new Error("painting: layer_set.opacity is a number from 0 to 1");
     if (mode !== undefined && (typeof mode !== "string" || !PAINTING_BLEND_MODES.includes(mode))) throw new Error(`painting: layer_set.mode is one of ${PAINTING_BLEND_MODES.join(", ")}`);
-    const writes: (readonly ["name" | "visible" | "opacity" | "mode", unknown])[] = [];
+    const writes: (readonly ["name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", unknown])[] = [];
     if (name !== undefined && name !== now.name) writes.push(["name", name]);
     if (visible !== undefined && visible !== now.visible) writes.push(["visible", visible]);
     if (opacity !== undefined && opacity !== now.opacity) writes.push(["opacity", opacity]);
     if (mode !== undefined && mode !== now.mode) writes.push(["mode", mode]);
+    if (clip !== undefined && clip !== now.clippingMask) writes.push(["clippingMask", clip]);
+    if (lock !== undefined && lock !== now.lockAlpha) writes.push(["lockAlpha", lock]);
     if (!writes.length) return;
-    this._inToken(pass, "layer_set", writes.some(([k]) => k !== "name"), () => { for (const [k, v] of writes) if (!tree.setLayerProp(id, k, v)) throw new Error(`painting: layer ${id} could not be changed`); });
+    this._inToken(pass, "layer_set", writes.some(([k]) => k !== "name" && k !== "lockAlpha"), () => { for (const [k, v] of writes) if (!tree.setLayerProp(id, k, v)) throw new Error(`painting: layer ${id} could not be changed`); });
   }
   private _layerMove(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => k !== "op" && k !== "layer" && k !== "to")) throw new Error("painting: layer_move is { op, layer, to }");
@@ -947,7 +962,7 @@ export class Painting implements WorkpieceBlob {
     if (other._state !== "unfolded") throw new Error(`painting: the painting to read from is ${other._state}`);
     if (other._kernel!.tokenOpen) throw new Error("painting: the painting to read from is being written");
     const sourceLeaves = new Set(other.layers()!.map((l) => l.id)), ownLeaves = new Set(this.layers()!.map((l) => l.id)), taken = new Set<number>();
-    type Row = { readonly from: number; readonly to: number | null; readonly fresh: { readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean } | null };
+    type Row = { readonly from: number; readonly to: number | null; readonly fresh: { readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clip: boolean; readonly lock: boolean } | null };
     const rows: Row[] = [];
     for (const row of from.layers as readonly unknown[]) {
       if (!isDict(row) || Object.keys(row).some((key) => key !== "from" && key !== "to" && key !== "new") || ("to" in row) === ("new" in row)) throw new Error("painting: a row of warp.from.layers is { from, to } or { from, new }");
@@ -958,8 +973,8 @@ export class Painting implements WorkpieceBlob {
         taken.add(row.to); rows.push({ from: row.from, to: row.to, fresh: null });
       } else {
         const n = row.new;
-        if (!isDict(n) || Object.keys(n).some((key) => !["name", "mode", "opacity", "visible"].includes(key)) || typeof n.name !== "string" || typeof n.mode !== "string" || typeof n.opacity !== "number" || !(n.opacity >= 0 && n.opacity <= 1) || typeof n.visible !== "boolean") throw new Error("painting: warp.from.layers: new is { name, mode, opacity (0 to 1), visible }");
-        rows.push({ from: row.from, to: null, fresh: { name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible } });
+        if (!isDict(n) || Object.keys(n).some((key) => !["name", "mode", "opacity", "visible", "clipping_mask", "lock_alpha"].includes(key)) || [n.clipping_mask, n.lock_alpha].some((x) => x !== undefined && typeof x !== "boolean") || typeof n.name !== "string" || typeof n.mode !== "string" || typeof n.opacity !== "number" || !(n.opacity >= 0 && n.opacity <= 1) || typeof n.visible !== "boolean") throw new Error("painting: warp.from.layers: new is { name, mode, opacity (0 to 1), visible, clipping_mask?, lock_alpha? }");
+        rows.push({ from: row.from, to: null, fresh: { name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clip: n.clipping_mask === true, lock: n.lock_alpha === true } });
       }
     }
     if (moved === 0 || rows.length === 0) return;
@@ -974,6 +989,8 @@ export class Painting implements WorkpieceBlob {
         if (row.fresh!.mode !== leaf.mode) tree.setLayerProp(leaf.id, "mode", row.fresh!.mode);
         if (row.fresh!.opacity !== leaf.opacity) tree.setLayerProp(leaf.id, "opacity", row.fresh!.opacity);
         if (row.fresh!.visible !== leaf.visible) tree.setLayerProp(leaf.id, "visible", row.fresh!.visible);
+        if (row.fresh!.clip !== leaf.clippingMask) tree.setLayerProp(leaf.id, "clippingMask", row.fresh!.clip);
+        if (row.fresh!.lock !== leaf.lockAlpha) tree.setLayerProp(leaf.id, "lockAlpha", row.fresh!.lock);
         pairs.push({ from: row.from, to: leaf.id });
       }
       if (active !== null && tree.view().activeId !== active) tree.setActive(active);   // 新建图层会把「现在的那个图层」换成新的那一层：换回去（笔照旧画在原来那一层）

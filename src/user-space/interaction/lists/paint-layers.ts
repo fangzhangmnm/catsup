@@ -8,14 +8,16 @@
 //   · paint target（画笔写进哪一张）、点着的图层（画在哪一层）= 工作台的视图（PAINT_TARGET、PAINT_LAYER；不是命令、不进撤销）。点一行 = 写这两格。
 //     视图里存的是位置（从最底下往上第几个），位置 → 图层只在 ../pointed-layer.ts 换；画笔问同一个函数。
 //   · 这一页自己做的新建、删、换先后之后，「点着的」跟着那一层走（新建 = 点着新的那一个；删 = 点着它下面那一个）；撤销、脚本挪了图层不跟（位置留着，看得见点着的换了）。
-//   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（混合模式、不透明度；
-//     以后的锁透明进这里），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
+//   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（混合模式、不透明度、
+//     剪贴蒙版、锁定不透明度），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
 //   · 行尾只留「状态」（眼睛）和「…」（2026-12-14 tentative，和层级页同一套）：点眼睛 = 显示 / 藏起；按住划过几行 = 一步改完；Alt+点 = 只显示这一层（同一张画的别的都藏起，再 Alt+点 = 都显示）。
 //     「…」（每一行都有，界面零件库 0.9.1；user 12-14「ipad右键不方便」）= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉，都对着那一行——不拖也能排先后。
 //   · 读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2）：图层栈里这一版的画画内核读不了的东西（画画仓 ORA 4：别的程序、更新的版本写的图层）。
 //     照它在图层栈里的位置排一行、画淡，不是图层：点了只说一句，不能点着、不能画、不能改名、不能拖、没有眼睛和「…」；存的时候内核原样写回。别的图层照常能越过它换先后。
 //   · 调色（绘制工单第 63 刀，2026-12-15，Claude Opus 5.5）：「…」里的「色相 / 饱和度 / 亮度…」「色彩平衡…」= 对着那一行开弹窗；有哪几种、哪几格 = ./layer-adjust.ts。
 //   · 按颜色拆分（绘制工单第 64 刀，2026-12-15，Claude Opus 5.5）：「…」里的「按颜色拆分…」= 对着那一行开弹窗（./layer-split.ts）；拆的是点着的那一个 = 之后点着拆出来的最上面一个。
+//   · 收着时一行上看得见的设置（绘制工单第 91 刀，2026-12-17，Claude Opus 5.5）：剪贴蒙版、锁定不透明度 = 眼睛下角的两个角标（和层级页的锁、锁定选择同一个位置）；
+//     混合模式、不透明度 = 名字后面的短字，不是「正常」「100%」才写，字母照画画软件。都只是显示，改在抽屉里。
 //   · 复制、清空、向下合并、合并全部为新层（绘制工单第 88 刀，2026-12-17，Claude Opus 5.5）：都在「…」里，一下 = 一步；点着的跟着：复制 = 点着抄出来的那一个，
 //     
 //     向下合并 = 合没了的是点着的那一个就点着留下的那一个，合并全部为新层 = 点着新的那一个。能不能做问绘制系统（paintLayerState），这里只把原因写成给人看的话。混合模式 = 抽屉里的一格。
@@ -28,7 +30,7 @@ import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-
 import type { ApiCall } from "../../../systems/api/index.ts";
 import { IMAGE_MAPPING, LAYER_BLEND_MODES, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintLayerState, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
 import { Painting } from "../../../paint-blob/painting.ts";
-import type { ColorOption, EnumOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
+import type { BoolOption, ColorOption, EnumOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
 import { pointedLayer } from "../pointed-layer.ts";
 import { NO_SCENE } from "../../tools/base.ts";
@@ -79,6 +81,18 @@ const MODE_LABEL: Readonly<Record<string, string>> = { "source-over": "正常", 
   "hard-light": "强光", "soft-light": "柔光", difference: "差值", exclusion: "排除" };
 const modeLabel = (mode: string): string => MODE_LABEL[mode] ?? mode;
 const MODE: EnumOption = { kind: "enum", label: "混合模式", def: "source-over", scope: "session", values: LAYER_BLEND_MODES.map((id) => ({ id, label: modeLabel(id) })) };
+/** 一行上的短字里混合模式写几个字母，照画画软件的图层面板。 */
+const MODE_INITIAL: Readonly<Record<string, string>> = { multiply: "M", screen: "S", overlay: "O", darken: "Da", lighten: "Li", "color-dodge": "CD", "color-burn": "CB", "hard-light": "HL", "soft-light": "SL", difference: "Df", exclusion: "Ex" };
+/** 名字后面的短字：混合模式、不透明度，缺省的那一样不写；两样都是缺省 = 没有。 */
+function layerTag(l: PaintLayer): ListRow["tag"] {
+  const percent = `${Math.round(l.opacity * 100)}%`, text = [l.mode === "source-over" ? "" : MODE_INITIAL[l.mode] ?? l.mode, l.opacity === 1 ? "" : percent].filter((x) => x).join(" ");
+  return text ? { text, label: `混合模式：${modeLabel(l.mode)}；不透明度 ${percent}` } : undefined;
+}
+/** 抽屉里的两个开关：字段的 key（= 命令的参数）、图层上的哪一格、声明。 */
+const SWITCHES: readonly { readonly key: "clipping_mask" | "lock_alpha"; readonly of: "clippingMask" | "lockAlpha"; readonly def: BoolOption }[] = [
+  { key: "clipping_mask", of: "clippingMask", def: { kind: "bool", label: "剪贴蒙版", def: false, scope: "session" } },
+  { key: "lock_alpha", of: "lockAlpha", def: { kind: "bool", label: "锁定不透明度", def: false, scope: "session" } },
+];
 const MERGE_DOWN_WHY = { bottom: "下面没有图层了", belowNotLayer: "正下方不是图层", belowClipped: "下面的图层开着剪贴蒙版" } as const;
 const imageRow = (semantic: string): string => `i:${semantic}`;
 const backgroundRow = (semantic: string): string => `b:${semantic}`;
@@ -158,14 +172,15 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         const l = layers[i], lm: ListMark[] = [], here = m.name === target && pointed !== null && pointed.index === i, state = paintLayerState(reader, asset, m.name, l.id);
         if (here) lm.push("selected");
         if (!l.visible) lm.push("hidden");
-        const top = i === layers.length - 1, bottom = i === 0;
-        rows.push({ id: layerRow(m.name, l.id), depth: 1, label: l.name, caret: null, marks: lm, rename: true, drag: true, cells: [],
-          status: { icon: l.visible ? "visibility-show" : "visibility-hide", ...(l.visible ? {} : { dim: true }), badges: [],
-            label: `${l.visible ? "显示着；点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示"}；Alt+点 = 只显示这一层；按住往上下划 = 划过的都一样` },
+        const top = i === layers.length - 1, bottom = i === 0, tag = layerTag(l);
+        rows.push({ id: layerRow(m.name, l.id), depth: 1, label: l.name, caret: null, marks: lm, rename: true, drag: true, cells: [], ...(tag ? { tag } : {}),
+          status: { icon: l.visible ? "visibility-show" : "visibility-hide", ...(l.visible ? {} : { dim: true }),
+            badges: [...(l.clippingMask ? [{ icon: "badge-clip", corner: "bottom-left" as const }] : []), ...(l.lockAlpha ? [{ icon: "badge-lock", corner: "bottom-right" as const }] : [])],
+            label: `${l.clippingMask ? "剪贴到下面第一个没开剪贴、显示着、不是空白的图层；" : ""}${l.lockAlpha ? "锁着不透明度（画笔只改已有像素的颜色，橡皮照擦）；" : ""}${l.visible ? "显示着；点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示"}；Alt+点 = 只显示这一层；按住往上下划 = 划过的都一样` },
           menu: [
             { id: LIST_RENAME, label: "改名", icon: "rename" },
             { id: M_DUPLICATE, label: "复制图层", icon: "copy", ...(full ? { disabled: full } : {}) },
-            { id: M_DRAWER, label: here && drawerOpen ? "收起设置" : "设置（混合模式、不透明度…）", icon: "settings" },
+            { id: M_DRAWER, label: here && drawerOpen ? "收起设置" : "设置（混合模式、剪贴蒙版…）", icon: "settings" },
             { id: M_UP, label: "上移", icon: "chevron-up", sectionBefore: "", ...(top ? { disabled: "已经在最上面" } : {}) },
             { id: M_DOWN, label: "下移", icon: "chevron-down", ...(bottom ? { disabled: "已经在最下面" } : {}) },
             { id: M_TOP, label: "移到最上", ...(top ? { disabled: "已经在最上面" } : {}) },
@@ -177,7 +192,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
             { id: M_CLEAR, label: "清空内容", icon: "clear-document", ...(state?.blank ? { disabled: "这个图层是空白的" } : {}) },
             { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
           ],
-          ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "mode", def: MODE, value: l.mode }, { group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的锁透明也放这里）
+          ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "mode", def: MODE, value: l.mode }, { group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }, ...SWITCHES.map((w) => ({ group: LIST_GROUP, key: w.key, def: w.def, value: l[w.of] }))] } : {}) });   // 抽屉：这个图层自己的设置
         unreadableAt(i);
       }
       // 背景那一行：这张画自己的背景（不是图层）
@@ -427,6 +442,13 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
       if (key === "mode") {   // 抽屉里的混合模式
         if (asset === null || !p || typeof value !== "string" || value === p.layer.mode) return;
         d.step([{ name: "paint.set_layer", args: { asset, semantic: d.target(), layer: p.layer.id, mode: value } }], "改图层的混合模式", { done: `图层「${p.layer.name}」的混合模式：${modeLabel(value)}` });
+        return;
+      }
+      const sw = SWITCHES.find((w) => w.key === key);   // 抽屉里的两个开关
+      if (sw) {
+        if (asset === null || !p || typeof value !== "boolean" || value === p.layer[sw.of]) return;
+        const word = value ? "开" : "关";
+        d.step([{ name: "paint.set_layer", args: { asset, semantic: d.target(), layer: p.layer.id, ...(sw.key === "clipping_mask" ? { clipping_mask: value } : { lock_alpha: value }) } }], `${word}图层的${sw.def.label}`, { done: `图层「${p.layer.name}」${word}了${sw.def.label}` });
         return;
       }
       if (key !== "opacity" || asset === null || !p || typeof value !== "number") return;

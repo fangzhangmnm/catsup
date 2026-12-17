@@ -5,7 +5,7 @@
 // 一片是什么 = 选项「范围」「停在」（绘制工单第 84 刀，user 12-15：「宁漏杀不滥杀」→ 棱、UV 接缝默认都开，碰到任何一种就停），走法经 ctx.faceRegion（引擎交的）；怎么填归绘制系统。这里只把点中的那一点换成一批面。
 import type { ToolClass, ToolCtx, PointerSample, ToolGesture } from "../tool.ts";
 import { paintTargetState } from "../../../systems/paint/index.ts";
-import { brushPremise, canvasGrewTooBig, hexToRgb, seenRayOf } from "./brush.ts";
+import { canvasGrewTooBig, hexToRgb, lockedSaid, paintPremise, seenRayOf } from "./brush.ts";
 
 export const PAINT_BUCKET = "paint_bucket";
 
@@ -29,7 +29,7 @@ function bucketBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       given = true;
       return { keep: [{ name: "paint.fill", args: { asset: layer, semantic: target, faces: Int32Array.from(faces), color, ...(paintLayer !== null ? { layer: paintLayer } : {}) } }] };
     },
-    settled: (_c, comments) => (comments.some((c) => c.code === "uvPolicyManual" || c.code === "uvPolicyNotAssigned") ? "这个 UV map 是手动的：没有位置的面没填上，先展 UV" : tooBig() ?? `填了 ${faces.length} 张面`),
+    settled: (_c, comments) => lockedSaid(comments) ?? (comments.some((c) => c.code === "uvPolicyManual" || c.code === "uvPolicyNotAssigned") ? "这个 UV map 是手动的：没有位置的面没填上，先展 UV" : tooBig() ?? `填了 ${faces.length} 张面`),
   };
 }
 
@@ -43,7 +43,7 @@ function bucketHint(ctx: ToolCtx): string {
 
 export const PAINT_BUCKET_TOOL: ToolClass = {
   id: PAINT_BUCKET,
-  premise: brushPremise,
+  premise: paintPremise,
   mode: { kind: "no-selection-command", begin: bucketBegin, hover: (ctx) => ctx.hint(bucketHint(ctx)),
     keys: { any: [{ keys: "点", does: "填这一片" }, { keys: "Shift+X", does: "吸管" }, { keys: "B", does: "换成画笔" }] } },
 };

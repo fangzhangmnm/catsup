@@ -18,7 +18,7 @@ API 总的号：2.2.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.5.0（系统层）
+- `paint` 3.6.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1391,7 +1391,7 @@ Changes the background of the image of one entry of image_mapping: its color, wh
 
 ### paint.set_layer
 
-Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode. Only what is given changes. Does nothing and says nothingToSet if none of the four is given, layerNotFound if it is not a layer of the image, modeNotRight if mode is not one of the words.
+Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode, its clipping mask, its alpha lock. Only what is given changes. Does nothing and says nothingToSet if none of them is given, layerNotFound if it is not a layer of the image, modeNotRight if mode is not one of the words.
 
 - 模块：paint
 - 参数：
@@ -1402,6 +1402,8 @@ Changes one layer of the image of one entry of image_mapping: its name, whether 
   - `visible`（可省）：boolean — Whether the layer shows in the composited image.
   - `opacity`（可省）：number — 0 to 1.
   - `mode`（可省）：string — How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): source-over, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion.
+  - `clipping_mask`（可省）：boolean — true = the layer shows only where the layer it is clipped to has paint: the first one below it that has no clipping mask itself, is visible and is not blank. With no such layer it does not show at all.
+  - `lock_alpha`（可省）：boolean — true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it.
 
 ### paint.split_layer_by_color
 

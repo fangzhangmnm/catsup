@@ -908,6 +908,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 
 /* 零件库自带的字号照规范改（库的样式表是生成物，不手改；在这里盖一层）：树形列表、设置行 */
 .wbe-tree-name, .wbe-tree-rename { font-size: var(--fs-body); }
+.wbe-tree-tag { font-size: var(--fs-small); }
 .wbe-row-label { font-size: var(--fs-body); }
 .wbe-row-note { font-size: var(--fs-small); line-height: var(--lh-text); }
 

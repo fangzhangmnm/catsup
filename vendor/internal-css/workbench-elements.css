@@ -243,6 +243,8 @@ button.select-field { padding-right: 12px; }   /* 文字给角标让 12px */
 .wbe-tree-name.is-unnamed { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; opacity: .55; }
 .wbe-tree-row.is-hidden > .wbe-tree-name.is-unnamed { opacity: .3; }
 .wbe-tree-count { flex: none; font-size: 12px; color: var(--ink-soft, var(--ink)); padding: 2px 6px; font-variant-numeric: tabular-nums; border: 0; background: none; font-family: inherit; border-radius: 6px; cursor: pointer; }
+.wbe-tree-tag { flex: none; font-size: 11px; color: var(--ink-soft, var(--ink)); padding: 0 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }   /* 名字后面的短字（0.10.0）：不是钮 */
+.wbe-tree-row.is-selected .wbe-tree-tag { color: inherit; opacity: .9; }
 .wbe-tree-count:hover { background: var(--wbe-tree-hover, rgba(0,0,0,.06)); }
 .wbe-tree-cell { width: 30px; height: 30px; flex: none; border: 0; padding: 6px; border-radius: 6px; background: none; color: inherit; opacity: .55; }
 .wbe-tree-cell.is-on, .wbe-tree-cell[data-act="rename"] { opacity: 1; }

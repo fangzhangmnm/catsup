@@ -73,7 +73,7 @@ function layersOf(d: Document, image: Guid): { width: number; height: number; ac
 }
 const texel = (bytes: Uint8ClampedArray, width: number, height: number, x: number, y: number): string => (x < 0 || y < 0 || x >= width || y >= height ? "0,0,0,0" : Array.from(bytes.subarray(4 * (y * width + x), 4 * (y * width + x) + 4)).join(","));
 
-type LayerSpec = { name: string; mode?: string; opacity?: number };
+type LayerSpec = { name: string; mode?: string; opacity?: number; clip?: boolean; lock?: boolean };
 /** 两个方块各开始画；存了、把两张图换成手搭的 ORA（各自的图层、每个 texel 的字节照坐标和层号算）、再开、解开。 */
 async function scene(target: readonly LayerSpec[], source: readonly LayerSpec[]): Promise<Scene> {
   const d0 = withGeometryReadings(productDocument([], graphics)), api0 = registry(d0), box = (g: Guid, name: string): TestCall[] => [
@@ -89,7 +89,7 @@ async function scene(target: readonly LayerSpec[], source: readonly LayerSpec[])
     const nodes = specs.map((l, i) => {
       const bytes = new Uint8ClampedArray(4 * width * height);
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const o = 4 * (y * width + x); bytes[o] = (x * 7 + i * 40 + salt) & 255; bytes[o + 1] = (y * 11 + i * 90 + salt) & 255; bytes[o + 2] = (x * y + i * 13) & 255; bytes[o + 3] = 128 + ((x + y + i) & 63); }
-      return { id: i + 1, name: l.name, visible: true, opacity: l.opacity ?? 1, mode: l.mode ?? "source-over", clippingMask: false, lockAlpha: false, pixels: { rect: { x: 0, y: 0, w: width, h: height }, bytes } };
+      return { id: i + 1, name: l.name, visible: true, opacity: l.opacity ?? 1, mode: l.mode ?? "source-over", clippingMask: l.clip === true, lockAlpha: l.lock === true, pixels: { rect: { x: 0, y: 0, w: width, h: height }, bytes } };
     });
     const ora = await encodeDocToOra(paintingDataToEncodeDoc({ width, height, activeId: 1, referenceLayerId: null, nodes }), { warn: () => {}, whenNoMergedImage: "write-transparent-placeholder" } as never);
     const key = [...files.keys()].find((k) => k.includes(image) && k.endsWith(".ora"));
@@ -182,13 +182,24 @@ describe("绘制工单第 28 刀：两张 image 之间搬 texel", () => {
 });
 
 describe("绘制工单第 28 刀：图层怎么配（pairLayers）", () => {
-  const L = (id: number, name: string, mode = "source-over", opacity = 1) => ({ id, name, mode, opacity, visible: true });
+  const L = (id: number, name: string, mode = "source-over", opacity = 1) => ({ id, name, mode, opacity, visible: true, clippingMask: false, lockAlpha: false });
   it("都只有一层 = 并；重名的照先后一对一；没配上 = 新建", () => {
     eq(J(pairLayers([L(7, "x")], [L(3, "y")]).rows), J([{ from: 7, to: 3 }]));
     const p = pairLayers([L(1, "a"), L(2, "a"), L(3, "a"), L(4, "b", "screen", 0.5)], [L(10, "a"), L(11, "c"), L(12, "a", "multiply")]);
-    eq(J(p.rows), J([{ from: 1, to: 10 }, { from: 2, to: 12 }, { from: 3, new: { name: "a", mode: "source-over", opacity: 1, visible: true } }, { from: 4, new: { name: "b", mode: "screen", opacity: 0.5, visible: true } }]));
+    eq(J(p.rows), J([{ from: 1, to: 10 }, { from: 2, to: 12 }, { from: 3, new: { name: "a", mode: "source-over", opacity: 1, visible: true, clipping_mask: false, lock_alpha: false } }, { from: 4, new: { name: "b", mode: "screen", opacity: 0.5, visible: true, clipping_mask: false, lock_alpha: false } }]));
     eq(J([p.matched, p.created, p.differing.map((d) => [d.from, d.to, d.name])]), J([2, 2, [[2, 12, "a"]]]));
-    eq(J(pairLayers([L(1, "a")], [L(10, "x"), L(11, "y")]).rows), J([{ from: 1, new: { name: "a", mode: "source-over", opacity: 1, visible: true } }]), "一边一层、一边多层：照名字");
+    eq(J(pairLayers([L(1, "a")], [L(10, "x"), L(11, "y")]).rows), J([{ from: 1, new: { name: "a", mode: "source-over", opacity: 1, visible: true, clipping_mask: false, lock_alpha: false } }]), "一边一层、一边多层：照名字");
+  });
+  it("剪贴蒙版、锁定不透明度（第 90 刀）：新建的照抄；配上了而剪贴不一样 = 列出来，锁不一样不列", () => {
+    const on = { ...L(1, "a"), clippingMask: true, lockAlpha: true };
+    eq(J(pairLayers([on], [L(10, "x"), L(11, "y")]).rows), J([{ from: 1, new: { name: "a", mode: "source-over", opacity: 1, visible: true, clipping_mask: true, lock_alpha: true } }]));
+    eq(pairLayers([on], [L(10, "a")]).differing.length, 1);
+    eq(pairLayers([{ ...on, clippingMask: false }], [L(10, "a")]).differing.length, 0);
+  });
+  it("真的搬一次：新建的那一层带着剪贴蒙版和锁（第 90 刀）", async () => {
+    const s = await scene([{ name: "base" }], [{ name: "base" }, { name: "ink", clip: true, lock: true }]);
+    run(s, { name: "test.receive_from", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(3, 4), image: TARGET, from_image: SOURCE } });
+    eq(J(painting(s.d, TARGET).layers()!.map((l) => [l.name, l.clippingMask, l.lockAlpha])), J([["base", false, false], ["ink", true, true]]));
   });
 });
 

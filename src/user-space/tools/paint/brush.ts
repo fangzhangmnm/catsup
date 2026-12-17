@@ -23,7 +23,7 @@ import type { ApiCommandMap } from "../../../systems/api/registry.ts";
 import { UV_POLICY, readUvPolicyEntry } from "../../../systems/auto-uv/index.ts";
 import { cos, hypot, sin } from "../../../utilities/exact-math/index.ts";
 import type { AssetDoc } from "../../../document-model/asset-workpiece/index.ts";
-import { openStrokeFeel, paintLayers, paintTargetState, RESAMPLE_MOST_TEXELS, sampleImageColor, uvMapCanvas, type KernelBrushPreset, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
+import { openStrokeFeel, paintLayers, paintLayerState, paintTargetState, RESAMPLE_MOST_TEXELS, sampleImageColor, uvMapCanvas, type KernelBrushPreset, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
 import { TIP_STRIDE } from "../../../utilities/tip-coverage/index.ts";
 import { type Xform, applyDir, applyPt, invertXform } from "../../../utilities/exact-math/vec3.ts";
 import { ERASER_PRESETS, PEN_PRESETS, kernelPresetOf, presetOf, type BrushPresetRow } from "../../../controller/brush-presets.ts";
@@ -141,6 +141,17 @@ export function brushPremise(ctx: ToolCtx): ToolPremise | null {
   return null;
 }
 
+/** 画笔、油漆桶的前提：橡皮的那几样，加上「锁着不透明度的空白图层」——锁着只改已有像素的颜色，空白的一个都没有。橡皮不问这一条：锁不管它。 */
+export function paintPremise(ctx: ToolCtx): ToolPremise | null {
+  const no = brushPremise(ctx);
+  if (no || ctx.paintLayer === null) return no;
+  const l = paintLayers(ctx.reader, ctx.layer, ctx.paintTarget)?.find((x) => x.id === ctx.paintLayer);
+  if (!l?.lockAlpha || !paintLayerState(ctx.reader, ctx.layer, ctx.paintTarget, l.id)?.blank) return null;
+  return { why: `点着的图层「${l.name}」锁着不透明度，又是空白的：锁着只改已有像素的颜色，画不上（在大纲窗的图层页展开它，把「锁定不透明度」关掉）` };
+}
+/** 锁着的图层上跳过了没铺过的面时说的一句；没有 = undefined。 */
+export const lockedSaid = (comments: readonly { readonly code: string }[]): string | undefined => (comments.some((c) => c.code === "paintLayerLocked") ? "图层锁着不透明度：没画过的面上没有像素可以改色，跳过了" : undefined);
+
 // ───── 一笔
 
 function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetRow[], erase: boolean): ToolGesture | null {
@@ -218,6 +229,8 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
     settled: tooBig,
     said(_c, comments) {
       if (comments.some((x) => x.code === "strokeOpen")) return "这个图层上另有一笔还没画完，这一笔没画上";
+      const locked = lockedSaid(comments);
+      if (locked) return locked;
       const c = comments.find((x) => x.code === "uvPolicyManual" || x.code === "uvPolicyNotAssigned" || x.code === "paintFacesNotStored");
       if (!c) return;
       return c.code === "paintFacesNotStored" ? "有几张面算出来的、不在存着的网格里，没画上" : "这个 UV map 是手动的：笔碰到没有位置的面画不上，先展 UV";
@@ -258,7 +271,7 @@ const quickActions = (erase: boolean) => [
 
 export const PAINT_PEN_TOOL: ToolClass = {
   id: PAINT_PEN,
-  premise: brushPremise,
+  premise: paintPremise,
   mode: { kind: "no-selection-command", quickActions: quickActions(false), begin: (ctx, at) => openBrushGesture(ctx, at, PEN_PRESETS, false), hover: (ctx, at) => brushHover(ctx, at, PEN_PRESETS),
     keys: { any: [{ keys: "拖", does: "画" }, { keys: "[ ]", does: "笔小一点 / 大一点" }, { keys: "E", does: "换成橡皮" }, { keys: "Shift+X", does: "吸管" }] } },
 };

@@ -65,7 +65,7 @@ describe("绘制工单第 88 刀：图层的合并、复制、清空、混合模
       const before = picture(s), l0 = list(s);
       eq((s.run(C("paint.merge_layer_down", { layer: s.top })) as { layer: number }).layer, s.bottom);
       const after = picture(s), l1 = paintLayers(s.d.reader, ROOT)!;
-      eq(JSON.stringify(l1), JSON.stringify([{ id: s.bottom, name: "线稿", mode: "source-over", opacity: 1, visible: true }]));
+      eq(JSON.stringify(l1), JSON.stringify([{ id: s.bottom, name: "线稿", mode: "source-over", opacity: 1, visible: true, clippingMask: false, lockAlpha: false }]));
       assert(worst(before, after) <= 1, `${JSON.stringify(set)}：合成好的图差 ${worst(before, after)}`);
       s.d.undo(); eq(list(s), l0); assert(same(picture(s), before), "撤销");
       s.d.redo(); eq(list(s), JSON.stringify(l1)); assert(same(picture(s), after), "重做");
@@ -182,7 +182,7 @@ describe("绘制工单第 88 刀：图层页", () => {
     const r = rig(), { s } = r;
     r.menu(s.top, "drawer");
     const f = r.row(s.top).drawer!;
-    eq(f.map((x) => x.key).join(), "mode,opacity"); eq(f[0].value, "source-over");
+    eq(f.map((x) => x.key).join(), "mode,opacity,clipping_mask,lock_alpha"); eq(f[0].value, "source-over");
     r.k.ui.set(LIST_GROUP, "mode", "multiply");
     eq(paintLayers(s.d.reader, ROOT)![1].mode, "multiply"); eq(r.row(s.top).drawer![0].value, "multiply");
     s.d.undo(); eq(paintLayers(s.d.reader, ROOT)![1].mode, "source-over");

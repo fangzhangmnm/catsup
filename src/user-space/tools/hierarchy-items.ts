@@ -227,7 +227,7 @@ const paintOptions = (images: readonly string[], layers: PaintLayersHow): { read
 /** 做之前问一句的弹窗（user 12-13：配上了而混合模式、不透明度不一样「需要问一句 yes no」）：确定 = 做，取消 = 不做；里面一格可以改成全部新建图层。 */
 function layersDialog(label: string, differing: readonly string[], callsOf: (layers: PaintLayersHow) => readonly ApiCall[]): LastStepEdit {
   const names = differing.slice(0, 3).map((n) => `「${n}」`).join("") + (differing.length > 3 ? `等 ${differing.length} 层` : "");
-  return { title: `${label}：图层${names}两边的混合模式或不透明度不一样，照留下的那一边的设置合并？`,
+  return { title: `${label}：图层${names}两边的混合模式、不透明度或剪贴蒙版不一样，照留下的那一边的设置合并？`,
     fields: [{ key: "layers", def: { kind: "enum", label: "图层", values: PAINT_LAYERS_VALUES, def: "by_name", scope: "session" } }], values: { layers: "by_name" },
     changed: (v) => callsOf(v.layers === "all_new" ? "all_new" : "by_name") };
 }

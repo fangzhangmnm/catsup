@@ -10,7 +10,7 @@ import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { defineCommand, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { openFacesStroke } from "./base/open-stroke.ts";
-import { growToUvMap, landPseudoLayer, layFaces } from "./commands.ts";
+import { alphaLocked, growToUvMap, landPseudoLayer, layFaces, skipUnplaced } from "./commands.ts";
 import { imageToPaint, layerOf, topLayer } from "./layers.ts";
 import { PIXEL_UNIT, cancel, pixelColumn, storedFacesWithPlace, texelOwners, type Dict } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_MAPPING, readImageMapping } from "./properties.ts";
@@ -25,7 +25,7 @@ const FILL = defineCommand({
     faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces to fill (element indices of the stored mesh)." } as const satisfies Param,
     color: { schema: { kind: "tuple", of: [{ kind: "number" }, { kind: "number" }, { kind: "number" }] }, doc: "sRGB, each from 0 to 1." } as const satisfies Param,
   },
-  run(ctx, args) {
+  run(ctx, args, comment) {
     const C = "paint.fill", r = ctx.reader, guid: Guid = args.asset, semantic = args.semantic ?? COLOR_SEMANTIC, color = args.color;
     if (color.some((c) => !(c >= 0 && c <= 1))) cancel(C, "colorNotRight", {}, "each of color is from 0 to 1");
     const { image, painting } = imageToPaint(C, r, guid, semantic);
@@ -36,8 +36,9 @@ const FILL = defineCommand({
     const t = attributeTablesOf(r, guid), faces = new Set(Array.from(args.faces));
     for (const f of faces) if (!Number.isInteger(f) || f < 0 || f >= t.rows("face") || !t.alive("face", f)) cancel(C, "rowNotFound", { guid, face: f }, `there is no face ${f}`);
     if (!faces.size) return { texels: 0 };
-    const has = storedFacesWithPlace(ctx, guid, column), toLay = [...faces].filter((f) => !has.has(f));
-    if (toLay.length) layFaces(ctx, C, guid, column, toLay);
+    const has = storedFacesWithPlace(ctx, guid, column), toLay = new Set([...faces].filter((f) => !has.has(f)));
+    if (alphaLocked(painting, layer)) skipUnplaced(comment, C, guid, layer, toLay);
+    if (toLay.size) layFaces(ctx, C, guid, column, toLay);
     const owners = texelOwners(ctx, guid, column);
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
     growToUvMap(ctx, image, painting, owners);

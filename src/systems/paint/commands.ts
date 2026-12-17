@@ -31,7 +31,7 @@
 // 一笔落在点了名的那个图层（绘制工单第 32 刀，2026-12-14，Claude Fable 5.2；./layers.ts）：layer 不给 = 最上面的一个图层。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { Json } from "../../document-model/undo/index.ts";
+import type { CommandComment, Json } from "../../document-model/undo/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE } from "../../utilities/tip-coverage/index.ts";
@@ -130,6 +130,13 @@ export function layFaces(ctx: CommandContext, cmd: string, guid: Guid, column: s
   if (fresh.size) remapTexels(ctx, cmd, guid, before, column, fresh, imagesOn(ctx.reader, guid, column), "nearest");
   return [...fresh];
 }
+/** 这个图层锁着不透明度吗。锁着 = 往上画只改已有的 texel 的颜色，没有位置的面上本来就没有可以改色的，所以不替它们铺 uv（绘制工单第 90 刀）。橡皮不归这一条：锁不管它。 */
+export const alphaLocked = (painting: Painting, layer: number): boolean => painting.layers()!.find((l) => l.id === layer)!.lockAlpha;
+/** 锁着的图层上碰到了没有位置的面：一张都不铺，说一句 paintLayerLocked。toLay 就地清空。paint.stroke、paint.fill 共用。 */
+export function skipUnplaced(comment: (c: CommandComment) => void, cmd: string, guid: Guid, layer: number, toLay: Set<number>): void {
+  if (toLay.size) comment({ code: "paintLayerLocked", guid, layer, count: toLay.size, why: `${cmd}: the alpha of layer ${layer} is locked, so ${toLay.size} face(s) that have no UVs yet got none and were not painted` });
+  toLay.clear();
+}
 /** 把 layer 这一层的伪图层落进图层（收笔时叫）。paint.stroke、paint.fill 共用。 */
 export const landPseudoLayer = (ctx: CommandContext, image: Guid, layer: number) => (): void => { call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land_pseudo_layer", layer } }); };
 /** 这一列占着的范围比画布大 = 画布长大（只往大长）。 */
@@ -182,7 +189,7 @@ const STROKE = defineCommand({
     if (have === null) cancel(C, "uvColumnNotFound", { guid, column }, `corner column ${JSON.stringify(column)} of the row ${JSON.stringify(semantic)} is not there`);
     if (have === "notPixels") cancel(C, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
     const painting = paintingOf(C, r, guid, semantic, image);
-    const layer = args.layer === undefined ? topLayer(painting) : layerOf(C, painting, image, args.layer).id;
+    const layer = args.layer === undefined ? topLayer(painting) : layerOf(C, painting, image, args.layer).id, locked = brush.erase !== true && alphaLocked(painting, layer);
     const reach = tail.length ? Float64Array.from([...tips, ...tail]) : tips, live = liveTips(reach), going = openStrokeOn(ctx, image, layer);
     if (!live.length && !going) return unfinished ? {} : { cells: 0 };   // 没有算数的笔尖，也没有要收的一笔
     const surface = finalSurface(ctx, guid, column);
@@ -193,6 +200,7 @@ const STROKE = defineCommand({
     let notStored = 0;
     for (const f of facesUnderTips(surface, reach, { pixel, pixelSize })) if (!placed(surface, f)) { const stored = surface.storedFace(f); if (stored < 0) notStored++; else toLay.add(stored); }
     if (notStored) comment({ code: "paintFacesNotStored", guid, count: notStored, why: `${C}: ${notStored} face(s) under the stroke have no place in column ${JSON.stringify(column)} and are not faces of the stored mesh, so they can't be laid out; they were not painted` });
+    if (locked) skipUnplaced(comment, C, guid, layer, toLay);
     // ③ 新得到位置的面落到的格清成空白：在 layFaces 里。一笔记着自己铺过哪几张，攒着的笔迹缓冲不用从头算
     const lay = (): readonly number[] | null => layFaces(ctx, C, guid, column, toLay);
     let first: readonly number[] | null | undefined;   // 新开的一笔：先铺好，开了再告诉它

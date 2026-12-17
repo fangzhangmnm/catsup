@@ -18,7 +18,7 @@
 //   ③ moved（这几张 face 在 from 里已经没有了 = 分出来）：from 的每个画着的 UV map 重排压紧、画布裁小（paint.repack；手动的 UV map 不排）。
 //      user 12-13：「两边都各自重排一下」「重排本来就是包括压缩的」。
 // 图层（user 12-13；规矩在 layer-pairing.ts）：照名字合；options.layers = "all_new" = 全部新建图层（马后炮那一格）。
-//   配上了而混合模式、不透明度不一样 = 命令照目的那一层的设置并；「做之前问一句」是用户态的事：菜单项先叫下面的 arrivalLayerDifferences。
+//   配上了而混合模式、不透明度、剪贴蒙版不一样 = 命令照目的那一层的设置并；「做之前问一句」是用户态的事：菜单项先叫下面的 arrivalLayerDifferences。
 // 新建的 image 的 GUID 由叫的人先铸好（命令里不铸）：要几张 = arrivalNewImages（上限；实际用几张看到来的 face 有没有位置），取的是 new_images 里头几个还不在这个文件里的
 //   （炸开一次有好几份到来，各叫一次、给的是同一份 options）。不够 = 整条不做、说 needImageGuids。
 // 不做的：两个定义的 texel density 不一样 = 各是各的（不缩放）；from、dest 有一个不是 mesh = 不归这一家，什么都不做。
@@ -52,7 +52,7 @@ export function arrivalPairs(r: AssetReader, from: Guid, dest: Guid | null): rea
 export function arrivalNewImages(r: AssetReader, from: Guid, dest: Guid | null): number {
   return arrivalPairs(r, from, dest).filter((p) => p.target === null).length;
 }
-/** 给用户态「做之前问一句」：from 的画并进 dest 现成的 image 时，照名字配上了而混合模式或者不透明度不一样的图层的名字（照 dest 那一层的设置并）。
+/** 给用户态「做之前问一句」：from 的画并进 dest 现成的 image 时，照名字配上了而混合模式、不透明度或者剪贴蒙版不一样的图层的名字（照 dest 那一层的设置并）。
  *  有一张没摊开 = 那一对不算（命令自己会说 imageNotReady）。 */
 export function arrivalLayerDifferences(r: AssetReader, from: Guid, dest: Guid): readonly string[] {
   const out: string[] = [];

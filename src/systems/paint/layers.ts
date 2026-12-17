@@ -12,7 +12,9 @@
 // 哪一层是「点着的」不归这一家：系统层不知道界面。paint.stroke 的 layer 不给 = 最上面的一个图层（topLayer）。
 // 第 88 刀（2026-12-17，Claude Opus 5.5）加的：paint.duplicate_layer、paint.clear_layer、paint.merge_layer_down、paint.merge_all_to_new_layer，paint.set_layer 多可以省的 mode；
 //   给用户态灰掉用的读法 paintLayerState。能不能合的规矩在画的底座（那里是第二份，真相 = 画画内核的 LayersFace），这里只问。
-// 第一期不露：剪贴蒙版、锁透明、图层组（内核都有；带着这些的画照原样合成、原样存）。
+// 第 90 刀（2026-12-17，Claude Opus 5.5）加的：paint.set_layer 多可以省的 clipping_mask（剪贴蒙版）、lock_alpha（锁定不透明度）。
+//   锁只管往图层上画的（paint.stroke、paint.fill）；搬 texel、改分辨率、清空、合并不看锁、不看眼睛（对整张画做的几何搬运，定义在画画内核的 warp-by-table.ts）。
+// 还不露：图层组（内核有；带着组的画照原样合成、原样存）。
 //
 // 背景（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：一张画 = 一个不是像素的背景（一个颜色、一个眼睛）+ 图层；背景住画里（画画内核，进文件、进撤销）。
 //   读法 paintBackground、命令 paint.set_background 也只做转手。背景色只认画自己的（user 12-15：「以画为准，单一真相，三维不写额外的逻辑」）：
@@ -131,21 +133,24 @@ const REMOVE_LAYER = defineCommand({
 
 const SET_LAYER = defineCommand({
   name: "paint.set_layer",
-  doc: "Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode. Only what is given changes. Does nothing and says nothingToSet if none of the four is given, layerNotFound if it is not a layer of the image, modeNotRight if mode is not one of the words.",
+  doc: "Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode, its clipping mask, its alpha lock. Only what is given changes. Does nothing and says nothingToSet if none of them is given, layerNotFound if it is not a layer of the image, modeNotRight if mode is not one of the words.",
   params: {
     asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER,
     name: { schema: { kind: "string" }, optional: true, doc: "The new name (not empty)." },
     visible: { schema: { kind: "boolean" }, optional: true, doc: "Whether the layer shows in the composited image." },
     opacity: { schema: { kind: "number" }, optional: true, doc: "0 to 1." },
     mode: { schema: { kind: "string" }, optional: true, doc: `How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): ${LAYER_BLEND_MODES.join(", ")}.` },
+    clipping_mask: { schema: { kind: "boolean" }, optional: true, doc: "true = the layer shows only where the layer it is clipped to has paint: the first one below it that has no clipping mask itself, is visible and is not blank. With no such layer it does not show at all." },
+    lock_alpha: { schema: { kind: "boolean" }, optional: true, doc: "true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it." },
   },
   run(ctx, args) {
     const C = "paint.set_layer", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
     layerOf(C, painting, image, args.layer);
-    if (args.name === undefined && args.visible === undefined && args.opacity === undefined && args.mode === undefined) cancel(C, "nothingToSet", { image }, "none of name, visible, opacity, mode is given");
+    if ([args.name, args.visible, args.opacity, args.mode, args.clipping_mask, args.lock_alpha].every((x) => x === undefined)) cancel(C, "nothingToSet", { image }, "none of name, visible, opacity, mode, clipping_mask, lock_alpha is given");
     if (args.mode !== undefined && !LAYER_BLEND_MODES.includes(args.mode)) cancel(C, "modeNotRight", { image, mode: args.mode }, `mode is one of ${LAYER_BLEND_MODES.join(", ")}`);
     if (args.opacity !== undefined && !(args.opacity >= 0 && args.opacity <= 1)) cancel(C, "opacityNotRight", { image, opacity: args.opacity }, "opacity is from 0 to 1");
-    edit(ctx, image, { op: "layer_set", layer: args.layer, ...(args.name !== undefined ? { name: args.name } : {}), ...(args.visible !== undefined ? { visible: args.visible } : {}), ...(args.opacity !== undefined ? { opacity: args.opacity } : {}), ...(args.mode !== undefined ? { mode: args.mode } : {}) });
+    edit(ctx, image, { op: "layer_set", layer: args.layer, ...(args.name !== undefined ? { name: args.name } : {}), ...(args.visible !== undefined ? { visible: args.visible } : {}), ...(args.opacity !== undefined ? { opacity: args.opacity } : {}), ...(args.mode !== undefined ? { mode: args.mode } : {}),
+      ...(args.clipping_mask !== undefined ? { clipping_mask: args.clipping_mask } : {}), ...(args.lock_alpha !== undefined ? { lock_alpha: args.lock_alpha } : {}) });
     return null;
   },
 });
