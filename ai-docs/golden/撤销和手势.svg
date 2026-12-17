@@ -1,205 +1,233 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1674" viewBox="0 0 1560 1674" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="1674" fill="#fcfcfa"/>
-<text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 撤销和手势</text>
-<text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">预演、多步的手势、落定后改参数、撤销重做，都是「回到某一个点」。只画现在程序里的样子；棕字 = 文件在哪。as-of 2026-12-06。</text>
-<text x="24.0" y="77.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">这张是《整体的代码架构》里元婴的「容器和撤销」「文档的口」两格的展开。工具怎么用手势（落定、取消、多步的规矩）在《交互的规则》第四节。</text>
-<text x="24.0" y="119.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">一、undo history 和开着的手势</text>
-<text x="395.0" y="119.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">所有的「回去」都是回到线上的某一个点。写进去的就是真相，只有一份；没有另外一份预演的数据。</text>
-<rect x="54" y="173" width="128" height="44" rx="6" fill="#e9eef2" stroke="#78909c" stroke-width="1.3"/>
-<text x="118.0" y="200.0" font-size="13" fill="#37474f" font-weight="bold" text-anchor="middle">第 1 步</text>
-<rect x="194" y="173" width="128" height="44" rx="6" fill="#e9eef2" stroke="#78909c" stroke-width="1.3"/>
-<text x="258.0" y="200.0" font-size="13" fill="#37474f" font-weight="bold" text-anchor="middle">第 2 步</text>
-<rect x="334" y="173" width="128" height="44" rx="6" fill="#e9eef2" stroke="#78909c" stroke-width="1.3"/>
-<text x="398.0" y="200.0" font-size="13" fill="#37474f" font-weight="bold" text-anchor="middle">第 3 步</text>
-<rect x="474" y="173" width="128" height="44" rx="6" fill="#e9eef2" stroke="#78909c" stroke-width="1.3"/>
-<text x="538.0" y="200.0" font-size="13" fill="#37474f" font-weight="bold" text-anchor="middle">第 4 步</text>
-<text x="54.0" y="161.0" font-size="12.5" fill="#37474f" font-weight="bold" text-anchor="start">落定了的历史：一步 = 旧值 + 这一步跑过的命令和参数</text>
-<rect x="640" y="145" width="880" height="100" rx="10" fill="#fff8e6" stroke="#c8660a" stroke-width="1.6" stroke-dasharray="7 4"/>
-<text x="654.0" y="161.0" font-size="12.5" fill="#c8660a" font-weight="bold" text-anchor="start">开着的手势（还没落定）：开着的那一步 + 还算数的命令 + 记号</text>
-<line x1="674" y1="195" x2="1486" y2="195" stroke="#c8660a" stroke-width="3"/>
-<circle cx="674" cy="195" r="7" fill="#fff" stroke="#c8660a" stroke-width="2.5"/>
-<text x="674.0" y="223.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="middle">开头</text>
-<circle cx="904" cy="195" r="7" fill="#fff" stroke="#c8660a" stroke-width="2.5"/>
-<text x="904.0" y="223.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="middle">记号 1</text>
-<circle cx="1154" cy="195" r="7" fill="#fff" stroke="#c8660a" stroke-width="2.5"/>
-<text x="1154.0" y="223.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="middle">记号 2</text>
-<circle cx="1486" cy="195" r="7" fill="#fff" stroke="#c8660a" stroke-width="2.5"/>
-<text x="1486.0" y="223.0" font-size="12.5" fill="#7a4a00" font-weight="bold" text-anchor="middle">现在</text>
-<text x="789.0" y="185.0" font-size="12" fill="#7a4a00" font-weight="normal" text-anchor="middle">命令 a</text>
-<text x="1029.0" y="185.0" font-size="12" fill="#7a4a00" font-weight="normal" text-anchor="middle">命令 b</text>
-<text x="1320.0" y="185.0" font-size="12" fill="#7a4a00" font-weight="normal" text-anchor="middle">命令 c（这一帧的）</text>
-<circle cx="1154" cy="245" r="11" fill="#1f5fbf"/>
-<text x="1154.0" y="249.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
-<circle cx="904" cy="245" r="11" fill="#1f5fbf"/>
-<text x="904.0" y="249.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
-<circle cx="674" cy="245" r="11" fill="#1f5fbf"/>
-<text x="674.0" y="249.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">3</text>
-<circle cx="538" cy="237" r="11" fill="#6b4fa0"/>
-<text x="538.0" y="241.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">4</text>
-<circle cx="574" cy="237" r="11" fill="#6b4fa0"/>
-<text x="574.0" y="241.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">5</text>
-<circle cx="1486" cy="245" r="11" fill="#2e7d32"/>
-<text x="1486.0" y="249.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">6</text>
-<circle cx="35.0" cy="287" r="11" fill="#1f5fbf"/>
-<text x="35.0" y="291.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
-<text x="54.0" y="292.0" font-size="14" fill="#1f5fbf" font-weight="bold" text-anchor="start">预演的下一帧</text>
-<text x="54.0" y="313.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">rollbackToMark(最近的记号) → 换参数把命令再跑一遍（appendCommand）</text>
-<text x="54.0" y="331.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">→ publishFrame 发布这一帧。工具在每一帧里读到的永远是手势开头的样子，</text>
-<text x="54.0" y="349.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不是上一帧的预演。</text>
-<circle cx="546.3333333333333" cy="287" r="11" fill="#1f5fbf"/>
-<text x="546.3" y="291.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
-<text x="565.3" y="292.0" font-size="14" fill="#1f5fbf" font-weight="bold" text-anchor="start">回到更早的记号</text>
-<text x="565.3" y="313.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">rollbackToMark(k)：回到第 k 个记号刚立好时的样子，比它晚的记号作废。</text>
-<circle cx="1057.6666666666665" cy="287" r="11" fill="#1f5fbf"/>
-<text x="1057.7" y="291.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">3</text>
-<text x="1076.7" y="292.0" font-size="14" fill="#1f5fbf" font-weight="bold" text-anchor="start">取消</text>
-<text x="1076.7" y="313.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">cancelGesture：回到开头，像没做过。Esc、指针取消、换工具走这里；写被拒</text>
-<text x="1076.7" y="331.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（锁着、命令不收）也是取消这一下、提示行说为什么。</text>
-<circle cx="35.0" cy="391" r="11" fill="#6b4fa0"/>
-<text x="35.0" y="395.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">4</text>
-<text x="54.0" y="396.0" font-size="14" fill="#6b4fa0" font-weight="bold" text-anchor="start">撤销 / 重做</text>
-<text x="54.0" y="417.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">undo / redo：历史最上面那一步和现在对调。有手势开着时叫 = 抛，得先让手</text>
-<text x="54.0" y="435.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">势收口。</text>
-<circle cx="546.3333333333333" cy="391" r="11" fill="#6b4fa0"/>
-<text x="546.3" y="395.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">5</text>
-<text x="565.3" y="396.0" font-size="14" fill="#6b4fa0" font-weight="bold" text-anchor="start">改上一步（马后炮）</text>
-<text x="565.3" y="417.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">adjustLastGesture(那一步, 新的一串命令)：把最上面那一步换成新的一串重</text>
-<text x="565.3" y="435.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做，历史里不多出一步。元婴先撤掉那一步、从它做之前跑新的一串（不留命令、</text>
-<text x="565.3" y="453.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不重跑，2026-12-15）；跑出来什么都没变 = 原来那一步留着；中间抛了 = 回</text>
-<text x="565.3" y="471.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">到原来的样子。</text>
-<circle cx="1057.6666666666665" cy="391" r="11" fill="#2e7d32"/>
-<text x="1057.7" y="395.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="middle">6</text>
-<text x="1076.7" y="396.0" font-size="14" fill="#2e7d32" font-weight="bold" text-anchor="start">落定</text>
-<text x="1076.7" y="417.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">commitGesture：开头到现在封成一步，不重跑。真的什么都没变 = 不进历史（</text>
-<text x="1076.7" y="435.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交回 nothing）。</text>
-<text x="24.0" y="517.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、谁拿着什么</text>
-<text x="157.0" y="517.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">从上到下；上面的只认识下面那一个口。</text>
-<rect x="24.0" y="529.0" width="492.0" height="257.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
-<text x="36.0" y="551.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">用户态：工具的底座、交互内核、马后炮模块</text>
-<text x="36.0" y="571.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/tools/base.ts · src/user-space/interaction/</text>
-<text x="36.0" y="592.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">按下 = beginGesture + insertMark；每一帧 = rollbackToMark → 工具交的</text>
-<text x="36.0" y="610.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">那几条 appendCommand → publishFrame；抬起 / 回车 = commitGesture；Es</text>
-<text x="36.0" y="628.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">c = cancelGesture。</text>
-<text x="36.0" y="651.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">累加的手势（ToolGesture.append，绘制工单第 23 刀）：每一帧不回到手势开头</text>
-<text x="36.0" y="669.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，回到上一帧立的记号；工具交两截——留下的（追加之后在这里立记号）、还会变</text>
-<text x="36.0" y="687.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的（下一帧退掉重交）。</text>
-<text x="36.0" y="710.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">即时命令 = runGesture(一串命令)，一下 = 一步。马后炮 = adjustLastGestu</text>
-<text x="36.0" y="728.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">re。</text>
-<text x="36.0" y="751.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势的状态只有跑过的命令和参数、记号，都在撤销系统手里；工具想跨手势记住的</text>
-<text x="36.0" y="769.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">东西写进命令的参数里。</text>
-<rect x="534.0" y="529.0" width="492.0" height="257.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="546.0" y="551.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">APIRegistry：用户态叫命令的唯一的门</text>
-<text x="546.0" y="571.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/systems/api/ · through.ts（commandsThroughApi）</text>
-<text x="546.0" y="592.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">给的口和文档上的同名：beginGesture、appendCommand、insertMark、rollba</text>
-<text x="546.0" y="610.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ckToMark、publishFrame、commitGesture、cancelGesture、reopenGesture</text>
-<text x="546.0" y="628.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">（2026-12-07 开给用户态：工具的底座给上一步打数用）、runGesture、adjust</text>
-<text x="546.0" y="646.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">LastGesture、lastComments、undo、redo、canUndo、canRedo、topHistoryS</text>
-<text x="546.0" y="664.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">tep、gestureOpen。</text>
-<text x="546.0" y="687.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不给的：commandNames（经它碰了 = 抛）。reopenGesture 打开的样子 = 那一</text>
-<text x="546.0" y="705.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">步做之前；要落定时的样子 = 叫的人照自己留着的重跑一帧。</text>
-<text x="546.0" y="728.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一条命令 = 人叫的那一条：一条系统层的命令在元婴里展开成几条，记号数的是人</text>
-<text x="546.0" y="746.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">叫的。查参数、命令的说明在这里。</text>
-<rect x="1044.0" y="529.0" width="492.0" height="257.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="1056.0" y="551.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">文档的口</text>
-<text x="1056.0" y="571.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/document-model/document/index.ts</text>
-<text x="1056.0" y="592.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势的口（名字 user 定的）和历史的口都在这里转手。多出来的一个：clearHist</text>
-<text x="1056.0" y="610.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">ory（开机建好场景之后叫一次）。modifyPreviousCommand、gestureCommands </text>
-<text x="1056.0" y="628.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">2026-12-15 退役（手势工单）。</text>
-<text x="1056.0" y="651.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">joinTopHistoryStep：这一笔落定时接在历史最上面那一步后面，撤销一次连它一</text>
-<text x="1056.0" y="669.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">起退；站在历史中间、历史空着 = 拒。照自适应的规则办事时用。</text>
-<rect x="24.0" y="802.0" width="492.0" height="221.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="2.2"/>
-<text x="36.0" y="824.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">命令表和手势</text>
-<text x="36.0" y="844.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/document-model/undo/gestures.ts</text>
-<text x="36.0" y="865.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">命令表：名字 → 一段写法。</text>
-<text x="36.0" y="888.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销记录是「这一步做了什么」的唯一真相（2026-12-15）：手势不留跑过的命令</text>
-<text x="36.0" y="906.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，历史上不记命令，没有重跑。每条命令跑完立一个记号；命令抛了 = 回到它之前</text>
-<text x="36.0" y="924.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的记号；重新打开 = 撤掉那一步、从它做之前开。</text>
-<text x="36.0" y="947.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每条命令之后的门（user 11-30 定）：每条命令跑完，工件照这条命令碰过的查全</text>
-<text x="36.0" y="965.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">部规矩；不过 = 拒这一条、回到这一条之前、手势照旧开着。所以除了一条命令正</text>
-<text x="36.0" y="983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在跑的当中，任何时候读到的都满足不变量。</text>
-<text x="36.0" y="1006.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">命令可以说一句（comment）：做成了但有话说，或者参数不对什么都没写。</text>
-<rect x="534.0" y="802.0" width="492.0" height="221.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="546.0" y="824.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">核心：一步、记号、历史、发布</text>
-<text x="546.0" y="844.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/document-model/undo/core.ts · 不 import 任何东西</text>
-<text x="546.0" y="865.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不认识任何具体的数据。只管：一步开没开、立了几个记号、历史的游标和额度、什</text>
-<text x="546.0" y="883.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">么时候发布「变了什么」。</text>
-<text x="546.0" y="906.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">额度按字节算：超了整条丢，最老的先走，最新的一步一直在。</text>
-<text x="546.0" y="929.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">收尾的路上再出错、组件回不去 = 整条历史作废，听的人（派生数据）把留着的全</text>
-<text x="546.0" y="947.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">部扔掉。</text>
-<rect x="1044.0" y="802.0" width="492.0" height="221.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="1056.0" y="824.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">组件：数据住在这里，旧值只在这里</text>
-<text x="1056.0" y="844.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/document-model/undo/ · json.ts · arrays.ts（定宽的表）· blobs.ts ·</text>
-<text x="1056.0" y="859.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start"> ranged-bytes.ts（带范围的字节）</text>
-<text x="1056.0" y="880.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三种容器守同一份合同（WorkpieceComponent）：mark（立记号）、rewindTo(k</text>
-<text x="1056.0" y="898.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">)（回到第 k 个记号）、seal（封成一条记录，真没变 = null）、swap（记录和</text>
-<text x="1056.0" y="916.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在对调，对调两次 = 没动）、bytes（这条记录占多少）。</text>
-<text x="1056.0" y="939.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">表上的列可以标「不进撤销记录」：派生的列一步之内照常记账，撤销时卸掉、从真</text>
-<text x="1056.0" y="957.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">相重装。</text>
-<text x="24.0" y="1069.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、几种用法，同一组口</text>
-<rect x="24" y="1081" width="1512" height="30" fill="#37474f"/>
-<text x="32.0" y="1101.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">用法</text>
-<text x="222.0" y="1101.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">例子</text>
-<text x="502.0" y="1101.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">怎么用这组口</text>
-<text x="1142.0" y="1101.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">撤销键撤掉的是</text>
-<rect x="24" y="1111" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1129.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一次做完</text>
-<text x="222.0" y="1129.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">即时命令：删除、合并、造面；右键里的项</text>
-<text x="502.0" y="1129.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">runGesture(一串命令)：开、跑、落定一口气</text>
-<text x="1142.0" y="1129.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一步</text>
-<rect x="24" y="1140" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">拖着预演</text>
-<text x="222.0" y="1158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">移动、挤出、插入、倒角</text>
-<text x="502.0" y="1158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">按下立一个记号；每一帧回到记号、换参数重跑、发布一帧；松手落定，Esc 取消</text>
-<text x="1142.0" y="1158.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整个手势是一步</text>
-<rect x="24" y="1169" width="1512" height="46" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1187.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">多步的手势，落成一步</text>
-<text x="222.0" y="1187.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">刀、创建、面、环切</text>
-<text x="502.0" y="1187.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手势一直开着到最后一步才落定；中间每一帧照旧回到记号重跑。完成 = 再点一下最后那个点、回车；Esc = </text>
-<text x="502.0" y="1204.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整个取消</text>
-<text x="1142.0" y="1187.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整个手势是一步</text>
-<rect x="24" y="1215" width="1512" height="63" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">累加的手势</text>
-<text x="222.0" y="1233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画笔的一笔（工具声明 append；口第 23 刀</text>
-<text x="222.0" y="1250.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">做了，画笔工具是绘制工单第 25 刀）</text>
-<text x="502.0" y="1233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">记号跟着留下的命令往前走：每一帧回到上一帧立的记号（只退掉上一帧还会变的那一截）→ 追加定下来的命令</text>
-<text x="502.0" y="1250.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start"> → 立记号 → 追加还会变的那一截。工具读到的是留下的命令都跑过之后的样子。松手落定，Esc = 回到手势</text>
-<text x="502.0" y="1267.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">开头</text>
-<text x="1142.0" y="1233.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整个手势是一步</text>
-<rect x="24" y="1278" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1296.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">落定后改参数</text>
-<text x="222.0" y="1296.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">马后炮里改一个值</text>
-<text x="502.0" y="1296.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">adjustLastGesture：最上面那一步换参数重做，历史里不多出一步</text>
-<text x="1142.0" y="1296.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改过之后的那一步</text>
-<rect x="24" y="1307" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1325.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">再做一次上一步</text>
-<text x="222.0" y="1325.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">Shift+R</text>
-<text x="502.0" y="1325.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">对现在的选区、照现在的参数再 runGesture 一次</text>
-<text x="1142.0" y="1325.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">新的那一步</text>
-<rect x="24" y="1336" width="1512" height="29" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1354.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">接在上一步后面</text>
-<text x="222.0" y="1354.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">照自适应的规则跟着做的那一串</text>
-<text x="502.0" y="1354.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">runGesture(…, joinTopHistoryStep)：并进历史最上面那一步</text>
-<text x="1142.0" y="1354.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">连同上一步一起</text>
-<text x="24.0" y="1409.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、什么进撤销，什么不进</text>
-<rect x="24.0" y="1421.0" width="492.0" height="197.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="36.0" y="1443.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">进撤销</text>
-<text x="36.0" y="1465.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">元婴里的真相：每样东西的 JSON（property）、表（attribute）、字节。改它们</text>
-<text x="36.0" y="1483.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">只经命令；一个手势落定 = 历史里一步。</text>
-<text x="36.0" y="1506.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">元婴里清掉【版本不对拒读的东西】也是跑成一步，撤了原样回来。</text>
-<rect x="534.0" y="1421.0" width="492.0" height="197.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="546.0" y="1443.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">不进撤销</text>
-<text x="546.0" y="1465.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工作台：配置、视图（现在在哪一层、相机）、AppState（手上的工具）。进一层 </text>
-<text x="546.0" y="1483.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">/ 退一层是写视图，不是命令，不占撤销步。换层不写选区（选区进撤销，换层不进</text>
-<text x="546.0" y="1501.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">）：别的层的选区留在数据里，只画、只读现在这一层的。撤销可以把人所在的部件</text>
-<text x="546.0" y="1519.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤没：存着的那条路不改写，读的只有一处（active-path.ts）= 存着的路上走得</text>
-<text x="546.0" y="1537.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">通的最长一段，重做回来人又在里面。</text>
-<text x="546.0" y="1560.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">派生数据：不进文件、不进撤销记录；扔了只会慢，不会错。</text>
-<text x="546.0" y="1583.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">app 壳带着的东西（没人认领的路径、清单里不认识的键）：清掉不进撤销历史，它</text>
-<text x="546.0" y="1601.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">们不在元婴里。</text>
-<rect x="1044.0" y="1421.0" width="492.0" height="197.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="1056.0" y="1443.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">和撤销分开的两件事</text>
-<text x="1056.0" y="1465.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改没改过（要不要存）= 检查点 src/document-model/checkpoint，不看历史的</text>
-<text x="1056.0" y="1483.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">游标。</text>
-<text x="1056.0" y="1506.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">修改锁只管文件，不管内存：锁着时照常能改、能撤销，只是不会存。</text>
-<text x="24.0" y="1648.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">没画的：每把工具的手势细节（在程序里）；撤销额度的数。生成脚本 = 同名的 .gen.py。2026-12-06 Claude Fable 5.2 画，前身 = ai-docs/20261121-undo-system-gestures.svg。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1963" viewBox="0 0 1560 1963" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="1963" fill="#fcfcfa"/>
+<text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · 撤销系统</text>
+<text x="24.0" y="58.0" font-size="14" fill="#333" font-weight="normal" text-anchor="start">为了让人敢试：任何一个动作都能整个退掉，做到一半也能不算。</text>
+<text x="24.0" y="78.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">词照词典。只画现在程序里的样子；棕字 = 文件在哪；红字 = 和定义对不上的地方。as-of 2026-12-16。</text>
+<text x="24.0" y="118.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">一、手势和一步</text>
+<text x="157.0" y="118.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">上面一行是发生的事情，下面一行是程序里对应的对象。</text>
+<text x="24.0" y="182.0" font-size="13" fill="#6b4fa0" font-weight="bold" text-anchor="start">发生的事情</text>
+<rect x="116.0" y="130.0" width="720.0" height="92.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="2"/>
+<text x="130.0" y="152.0" font-size="13.5" fill="#6b4fa0" font-weight="bold" text-anchor="start">手势：用户的一个完整动作（拖一下、画一笔、点一条菜单命令）</text>
+<rect x="136.0" y="166.0" width="217.3" height="42.0" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="1.4"/>
+<text x="244.7" y="192.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">命令 1</text>
+<rect x="367.3" y="166.0" width="217.3" height="42.0" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="1.4"/>
+<text x="476.0" y="192.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">命令 2</text>
+<rect x="598.7" y="166.0" width="217.3" height="42.0" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="1.4"/>
+<text x="707.3" y="192.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">命令 3</text>
+<text x="254.7" y="243.0" font-size="12" fill="#666" font-weight="normal" text-anchor="start">一条命令留下一个子步</text>
+<text x="24.0" y="308.0" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">程序里</text>
+<rect x="116.0" y="256.0" width="720.0" height="92.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="2"/>
+<text x="130.0" y="278.0" font-size="13.5" fill="#2e7d32" font-weight="bold" text-anchor="start">一步：开着时能往回倒</text>
+<rect x="136.0" y="292.0" width="217.3" height="42.0" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="244.7" y="318.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">子步 1</text>
+<rect x="367.3" y="292.0" width="217.3" height="42.0" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="476.0" y="318.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">子步 2</text>
+<rect x="598.7" y="292.0" width="217.3" height="42.0" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="707.3" y="318.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">子步 3</text>
+<line x1="244.7" y1="210.0" x2="244.7" y2="290.0" stroke="#888" stroke-width="1.8"/>
+<polygon points="244.7,290.0 248.6,281.9 240.8,281.9" fill="#888"/>
+<line x1="476.0" y1="210.0" x2="476.0" y2="290.0" stroke="#888" stroke-width="1.8"/>
+<polygon points="476.0,290.0 479.9,281.9 472.1,281.9" fill="#888"/>
+<line x1="707.3" y1="210.0" x2="707.3" y2="290.0" stroke="#888" stroke-width="1.8"/>
+<polygon points="707.3,290.0 711.2,281.9 703.4,281.9" fill="#888"/>
+<line x1="840.0" y1="302.0" x2="1018.0" y2="302.0" stroke="#2e7d32" stroke-width="2.4"/>
+<polygon points="1018.0,302.0 1009.9,298.1 1009.9,305.9" fill="#2e7d32"/>
+<text x="933.0" y="292.0" font-size="14" fill="#2e7d32" font-weight="bold" text-anchor="middle">落定</text>
+<text x="933.0" y="322.0" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="middle">子步合并成一份</text>
+<rect x="1026.0" y="256.0" width="510.0" height="92.0" rx="8" fill="#e9eef2" stroke="#78909c" stroke-width="2"/>
+<text x="1040.0" y="278.0" font-size="13.5" fill="#37474f" font-weight="bold" text-anchor="start">undo history：做过的每一步，加一个游标</text>
+<rect x="1046.0" y="292.0" width="108.5" height="42.0" rx="8" fill="#fff" stroke="#78909c" stroke-width="1.4"/>
+<text x="1100.2" y="318.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">第 1 步</text>
+<rect x="1166.5" y="292.0" width="108.5" height="42.0" rx="8" fill="#fff" stroke="#78909c" stroke-width="1.4"/>
+<text x="1220.8" y="318.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">第 2 步</text>
+<rect x="1287.0" y="292.0" width="108.5" height="42.0" rx="8" fill="#fff" stroke="#78909c" stroke-width="1.4"/>
+<text x="1341.2" y="318.0" font-size="13" fill="#222" font-weight="normal" text-anchor="middle">第 3 步</text>
+<rect x="1407.5" y="292.0" width="108.5" height="42.0" rx="8" fill="#c8e6c9" stroke="#2e7d32" stroke-width="2"/>
+<text x="1461.8" y="318.0" font-size="13" fill="#222" font-weight="bold" text-anchor="middle">这一步</text>
+<line x1="1524.0" y1="288" x2="1524.0" y2="338" stroke="#b3261e" stroke-width="3"/>
+<text x="1524.0" y="364.0" font-size="12" fill="#b3261e" font-weight="bold" text-anchor="middle">游标</text>
+<line x1="840.0" y1="176.0" x2="1018.0" y2="176.0" stroke="#b3261e" stroke-width="2.4"/>
+<polygon points="1018.0,176.0 1009.9,172.1 1009.9,179.9" fill="#b3261e"/>
+<text x="933.0" y="166.0" font-size="14" fill="#b3261e" font-weight="bold" text-anchor="middle">取消</text>
+<rect x="1026.0" y="148.0" width="510.0" height="56.0" rx="8" fill="#fff" stroke="#b3261e" stroke-width="1.6"/>
+<text x="1040.0" y="172.0" font-size="13.5" fill="#b3261e" font-weight="bold" text-anchor="start">回到手势开头，像没做过</text>
+<text x="1040.0" y="192.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">undo history 不变。Esc、换工具走这里</text>
+<text x="116.0" y="370.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">子步落定之后就没有了，按撤销退不到它：撤销一次退一整步。手势里什么都没变 = 不留一步。</text>
+<text x="24.0" y="420.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、五种「退」</text>
+<text x="157.0" y="420.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">各退各的，互相不借。</text>
+<rect x="24" y="432" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="452.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">什么时候</text>
+<text x="282.0" y="452.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">退到哪</text>
+<text x="612.0" y="452.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">undo history</text>
+<text x="872.0" y="452.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁管</text>
+<rect x="24" y="462" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="480.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一条命令做不成</text>
+<text x="282.0" y="480.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这条命令之前。前面做好的留着，手势照旧开着</text>
+<text x="612.0" y="480.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不变</text>
+<text x="872.0" y="480.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">命令的登记那一层自己退（退掉这一个子步）。子步只为这一件事存在；组合命令、一直在交命令的手势才用得上</text>
+<rect x="24" y="491" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="509.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">预演：拖着看</text>
+<text x="282.0" y="509.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手势开头，换参数重做</text>
+<text x="612.0" y="509.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不变</text>
+<text x="872.0" y="509.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">用户态：工具的底座、弹窗、拖着改一格。不靠子步</text>
+<rect x="24" y="520" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="538.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">取消</text>
+<text x="282.0" y="538.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手势开头，手势结束</text>
+<text x="612.0" y="538.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不变</text>
+<text x="872.0" y="538.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">用户态叫，一步自己退</text>
+<rect x="24" y="549" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="567.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤销、重做</text>
+<text x="282.0" y="567.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">前一步、后一步</text>
+<text x="612.0" y="567.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">游标挪一格</text>
+<text x="872.0" y="567.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">undo history 把撤销记录还给交它的 WorkpieceComponent，让它自己退</text>
+<rect x="24" y="578" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="596.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">马后炮：改刚才那一步</text>
+<text x="282.0" y="596.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">最上面那一步做之前，换参数重做</text>
+<text x="612.0" y="596.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">最上面那一步换成新的，条数不变</text>
+<text x="872.0" y="596.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">马后炮自己记着上一步的参数。不用历史里记的命令，历史里也没有命令</text>
+<text x="24.0" y="651.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">三、子步合并</text>
+<text x="140.0" y="651.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">例：一步里三条命令都改同一个数，1 → 2 → 3 → 4。</text>
+<rect x="24.0" y="663.0" width="486.0" height="128.0" rx="8" fill="#fff" stroke="#c8660a" stroke-width="1.6"/>
+<text x="38.0" y="687.0" font-size="13.5" fill="#c8660a" font-weight="bold" text-anchor="start">手势开着：每个子步留一份自己动手之前的样子</text>
+<rect x="48.0" y="703.0" width="92.0" height="36.0" rx="8" fill="#fff3e0" stroke="#c8660a" stroke-width="1.4"/>
+<text x="94.0" y="727.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">留着 1</text>
+<rect x="160.0" y="703.0" width="92.0" height="36.0" rx="8" fill="#fff3e0" stroke="#c8660a" stroke-width="1.4"/>
+<text x="206.0" y="727.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">留着 2</text>
+<rect x="272.0" y="703.0" width="92.0" height="36.0" rx="8" fill="#fff3e0" stroke="#c8660a" stroke-width="1.4"/>
+<text x="318.0" y="727.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">留着 3</text>
+<text x="392.0" y="727.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">现在是 4</text>
+<text x="38.0" y="763.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三个地方都可能要退回去，所以都得留。</text>
+<line x1="516.0" y1="721.0" x2="614.0" y2="721.0" stroke="#2e7d32" stroke-width="2.4"/>
+<polygon points="614.0,721.0 605.9,717.1 605.9,724.9" fill="#2e7d32"/>
+<text x="565.0" y="711.0" font-size="14" fill="#2e7d32" font-weight="bold" text-anchor="middle">落定</text>
+<rect x="622.0" y="663.0" width="330.0" height="128.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.6"/>
+<text x="636.0" y="687.0" font-size="13.5" fill="#2e7d32" font-weight="bold" text-anchor="start">落定之后：只会整步退</text>
+<rect x="646.0" y="703.0" width="92.0" height="36.0" rx="8" fill="#c8e6c9" stroke="#2e7d32" stroke-width="1.4"/>
+<text x="692.0" y="727.0" font-size="13.5" fill="#222" font-weight="bold" text-anchor="middle">留着 1</text>
+<text x="754.0" y="727.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">2 和 3 没人要了，扔掉</text>
+<text x="636.0" y="763.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每个 WorkpieceComponent 合并自己的。</text>
+<rect x="970.0" y="663.0" width="566.0" height="128.0" rx="8" fill="#f6f8f9" stroke="#78909c" stroke-width="1.4"/>
+<text x="984.0" y="685.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工具交命令是 fire and forget，不回头合并，所以不合并的话，撤销记录会随着手势的长度线</text>
+<text x="984.0" y="703.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">性涨。</text>
+<text x="984.0" y="725.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势开着时的堆积不归它管：靠系统的底座自己攒着，少写作品。画笔就是这样。</text>
+<text x="984.0" y="747.0" font-size="12.5" fill="#b3261e" font-weight="normal" text-anchor="start">画的底座还没有合并，交的是一串小份。</text>
+<text x="24.0" y="837.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">四、谁知道什么</text>
+<text x="157.0" y="837.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">从上到下，上面的叫下面的。</text>
+<rect x="24" y="849" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="869.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">谁</text>
+<text x="332.0" y="869.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">知道</text>
+<text x="852.0" y="869.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">不知道</text>
+<text x="1182.0" y="869.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">文件</text>
+<rect x="24" y="879" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="897.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">用户态：工具的底座、弹窗、拖着改一格、马后炮</text>
+<text x="332.0" y="897.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个动作什么时候开始、什么时候算数、什么时候不算。马后炮记着上一步的参数</text>
+<text x="852.0" y="897.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">原值、撤销记录</text>
+<text x="1182.0" y="897.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/user-space/ 的 tools/base.ts、interaction/</text>
+<rect x="24" y="908" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="926.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">API 登记处</text>
+<text x="332.0" y="926.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">命令的名字和参数。一条组合命令里面叫了哪几条，做不成就一起退</text>
+<text x="852.0" y="926.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">数据怎么存</text>
+<text x="1182.0" y="926.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/systems/api/registry.ts</text>
+<rect x="24" y="937" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="955.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">系统的底座：一步的参与者</text>
+<text x="332.0" y="955.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">还没有提交的真相（一笔的笔尖）。跟着这一步走：往回倒它也倒，没收尾就不许落定</text>
+<text x="852.0" y="955.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">undo history。它不交撤销记录，一步结束就没了</text>
+<text x="1182.0" y="955.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/systems/paint/base/open-stroke.ts</text>
+<rect x="24" y="966" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手势和命令表</text>
+<text x="332.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">命令一条一条跑；每条做完查规则，不过就退掉这一条</text>
+<text x="852.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">命令做的是什么</text>
+<text x="1182.0" y="984.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/document-model/undo/gestures.ts</text>
+<rect x="24" y="995" width="1512" height="46" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1013.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">核心：一步和 undo history</text>
+<text x="332.0" y="1013.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一步开没开，有几个子步；历史的先后、占多大，超了从最老的丢起；什么时候往外说「变</text>
+<text x="332.0" y="1030.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">了」</text>
+<text x="852.0" y="1013.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">任何数据。撤销记录里面是什么它不看</text>
+<text x="1182.0" y="1013.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/document-model/undo/core.ts</text>
+<rect x="24" y="1041" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1059.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">WorkpieceComponent：JSON、表、blob</text>
+<text x="332.0" y="1059.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">自己那一类数据，和改之前的样子</text>
+<text x="852.0" y="1059.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">undo history，别的 WorkpieceComponent</text>
+<text x="1182.0" y="1059.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/document-model/undo/（json、arrays、blobs）</text>
+<text x="24.0" y="1114.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、两份合同</text>
+<text x="140.0" y="1114.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">有了这两份合同，加一类新数据、加一个新系统，不用动撤销系统。</text>
+<rect x="24.0" y="1126.0" width="799.1" height="195.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="1148.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">WorkpieceComponent：真相，交撤销记录</text>
+<text x="36.0" y="1168.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">core.ts 的 WorkpieceComponent</text>
+<text x="36.0" y="1189.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">承诺：这类数据怎么改都退得回去，变了哪里说得出来。</text>
+<text x="36.0" y="1212.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">mark / rewindTo：记下一个子步；退回某个子步。</text>
+<text x="36.0" y="1235.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">seal：落定时交出撤销记录，真没变就不交。子步合并在这里。</text>
+<text x="36.0" y="1258.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">swap：记录和现在的数据对调。撤销调一次，重做再调一次，调两次等于没动。</text>
+<text x="36.0" y="1281.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">changes：变了哪里。可以多报，不许漏。</text>
+<text x="36.0" y="1304.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">bytes / dispose：一份记录多大；不要了就放掉。</text>
+<rect x="841.1" y="1126.0" width="694.9" height="195.0" rx="8" fill="#e0f2f1" stroke="#00695c" stroke-width="1.5"/>
+<text x="853.1" y="1148.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">参与者：还没有提交的真相，不交记录</text>
+<text x="853.1" y="1168.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">core.ts 的 StepParticipant</text>
+<text x="853.1" y="1189.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">给画笔这种「做到一半、还没写进作品」的东西用。一步当中登记，一步结束就离开。</text>
+<text x="853.1" y="1212.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">marked / rewound：记下子步；跟着退回去。</text>
+<text x="853.1" y="1235.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">unfinished：要落定了，收尾了吗。没收尾 = 整步取消，并且说出来。</text>
+<text x="853.1" y="1258.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">left：这一步没你的事了，把手上的放掉。</text>
+<text x="853.1" y="1281.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">visibleChanges：看得见的变了哪里。只给显示看，派生数据不听。</text>
+<text x="24.0" y="1367.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、工具怎么用</text>
+<text x="157.0" y="1367.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">同一组口：beginGesture、appendCommand、rollbackToMark、commitGesture、cancelGesture。</text>
+<rect x="24" y="1379" width="1512" height="30" fill="#37474f"/>
+<text x="32.0" y="1399.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">样子</text>
+<text x="222.0" y="1399.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">例子</text>
+<text x="522.0" y="1399.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">每一下做什么</text>
+<text x="1244.0" y="1399.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">撤销一次退掉</text>
+<rect x="24" y="1409" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一次做完</text>
+<text x="222.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">删除、合并、右键里的项</text>
+<text x="522.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">开手势、跑完、落定，一口气（runGesture）</text>
+<text x="1244.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一下</text>
+<rect x="24" y="1438" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">拖着预演</text>
+<text x="222.0" y="1456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">移动、挤出、插入、倒角</text>
+<text x="522.0" y="1456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一帧退到手势开头，照新的距离重做。所以拖多久都只有一份</text>
+<text x="1244.0" y="1456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整个拖动</text>
+<rect x="24" y="1467" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1485.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">好几下才做完</text>
+<text x="222.0" y="1485.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">刀、创建、面、环切</text>
+<text x="522.0" y="1485.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">手势一直开着，每一帧照样退到开头重做；最后一下或者回车才落定</text>
+<text x="1244.0" y="1485.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整个动作</text>
+<rect x="24" y="1496" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1514.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一直往前加</text>
+<text x="222.0" y="1514.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">画笔、橡皮</text>
+<text x="522.0" y="1514.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每一帧交一条命令，不退。像素先不写，底座攒着，抬笔收尾时写一次（碰到没有 UV 的面会当场铺）</text>
+<text x="1244.0" y="1514.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整笔</text>
+<rect x="24" y="1525" width="1512" height="29" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1543.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">开着小窗调</text>
+<text x="222.0" y="1543.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">弹窗；拖着改一格字段</text>
+<text x="522.0" y="1543.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改一格 = 退到开头，换参数重做；确定 = 落定，取消 = 像没做过</text>
+<text x="1244.0" y="1543.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整次调整</text>
+<rect x="24" y="1554" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1572.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改刚才那一步</text>
+<text x="222.0" y="1572.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">马后炮；给上一步打数</text>
+<text x="522.0" y="1572.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">撤掉最上面那一步，从它做之前换参数重做</text>
+<text x="1244.0" y="1572.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改过之后的那一步</text>
+<text x="24.0" y="1627.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、什么进撤销，什么不进</text>
+<rect x="24.0" y="1639.0" width="335.5" height="84.0" rx="8" fill="#eaf5ea" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="1661.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">进</text>
+<text x="36.0" y="1683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">作品：property、attribute、blob。选区也在里面。</text>
+<rect x="377.5" y="1639.0" width="637.4" height="84.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="389.5" y="1661.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">不进</text>
+<text x="389.5" y="1683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工作台：配置、相机、现在在哪一层、手上的工具。撤销把人所在的部件撤没了 = 人退到还在的最里面一层。</text>
+<text x="389.5" y="1706.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">派生数据：扔了能重算，真相变了它自己跟上。还没有提交的真相：一步结束就没了。</text>
+<rect x="1032.8" y="1639.0" width="503.2" height="84.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="1044.8" y="1661.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">另外两件事，别混</text>
+<text x="1044.8" y="1683.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改过没存（检查点）：不看 undo history。</text>
+<text x="1044.8" y="1706.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">修改锁：只管存不存，锁着时照常能改、能撤销。</text>
+<text x="24.0" y="1769.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">八、对不上的、弃用的</text>
+<rect x="24.0" y="1781.0" width="747.0" height="130.0" rx="8" fill="#fff" stroke="#b3261e" stroke-width="1.5"/>
+<text x="36.0" y="1803.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">现在和定义对不上的</text>
+<text x="36.0" y="1825.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">代码里子步还叫 mark（insertMark、rollbackToMark）。</text>
+<text x="36.0" y="1848.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画的底座没有子步合并（绘制返工工单第 7 刀）。</text>
+<text x="36.0" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势开着时别人还能往里插命令，没有查是不是开手势的那一个（第 6 刀）。</text>
+<text x="36.0" y="1894.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">并进上一步（joinTopHistoryStep）、会话记号：口在，没有工具在用。</text>
+<rect x="789.0" y="1781.0" width="747.0" height="130.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="801.0" y="1803.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">弃用的说法</text>
+<text x="801.0" y="1825.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">microstep：以前画画软件里落定后还留在历史里的小步。子步不留。</text>
+<text x="801.0" y="1848.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">历史里记命令：以前给马后炮用，2026-12-15 拿掉。</text>
+<text x="801.0" y="1871.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">记号：改说子步。时间线：改说 undo history。捕获：WorkpieceComponent 自己的实现，不另起名。</text>
+<text x="24.0" y="1937.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">生成脚本 = 同名的 .gen.py。2026-12-16 Claude Opus 5.5 重画；上一版 2026-12-06 Claude Fable 5.2。没想清楚的 = ai-docs/20261216-dictionary-round-ledger.md。</text>
 </svg>
