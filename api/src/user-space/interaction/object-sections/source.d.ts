@@ -2,7 +2,7 @@ import type { AssetReader, Guid } from "../../../document-model/asset-workpiece/
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { DepReads } from "../../../document-model/dependency/index.ts";
 import type { OptionValue } from "../../../controller/tool-options.ts";
-import type { LastStepEdit } from "../../tools/tool.ts";
+import type { LastStepEdit, YesNoQuestion } from "../../tools/tool.ts";
 import type { InteractionSection } from "../ui-interface.ts";
 /** 这一刻盯着的那一个：path = 从根下来的部件 GUID（[] = 根）；owner、part = 它是谁的哪一项部件（根 = null）；asset = 它摆的定义；layer = 指针是「现在在的这一层」。 */
 export interface ObjectSubject {
@@ -25,6 +25,8 @@ export interface ObjectSectionDeps {
     }): boolean;
     /** 开一扇弹窗：先填参数、画面跟着变（../dialog.ts）。 */
     openDialog(edit: LastStepEdit): void;
+    /** 做之前问一句 yes / no；答应了 = 叫 run。一格正拖着时不弹：只说一句，松手那一下再问。 */
+    ask(q: YesNoQuestion, run: () => void): void;
     say(text: string): void;
     refuse(text: string): void;
     /** 要一个新的 GUID；不给 = crypto.randomUUID。 */

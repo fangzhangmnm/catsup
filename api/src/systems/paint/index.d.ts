@@ -285,6 +285,13 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         };
         readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
     };
+    readonly allow_large_canvas: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.scale_atlas", {
     readonly asset: {
         readonly schema: {
@@ -309,6 +316,54 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
             readonly kind: "string";
         };
         readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
+    };
+    readonly allow_large_canvas: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.set_texel_density_scale", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly of: "i32";
+        };
+        readonly doc: "The faces (element indices).";
+    };
+    readonly times: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "Multiplies the density scale each face has now: 2 = four times the texels.";
+    };
+    readonly texel_density_scale: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The density scale every face given gets; 1 = the same density as the rest.";
+    };
+    readonly filter: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
+    };
+    readonly allow_large_canvas: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.faces_arrived", {
     readonly from: {

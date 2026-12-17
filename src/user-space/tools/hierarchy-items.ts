@@ -24,12 +24,13 @@ import type { PlacementArg } from "../../systems/api/transform-schema.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { BoolOption, EnumOption, NumberOption } from "../../controller/tool-options.ts";
 import { makeUniqueCall } from "../../systems/parts/index.ts";   // 做成唯一的调用只有那一份（绘制工单第 9 刀）
+import { subdivisionQuestion } from "./subdivision-question.ts";
 import { partsCloud } from "./parts-cloud.ts";
 import { PAINT_LAYERS_VALUES, autoWeldLastStepEdit, type PaintLayersHow } from "./auto-weld.ts";
 import { arrivalLayerDifferences, arrivalNewImages } from "../../systems/paint/index.ts";   // 绘制工单第 30 刀：画跟着 face 走要的 GUID 的个数、做之前问一句用的读法
 import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers, type ModifierSlot } from "../../systems/modifiers/index.ts";   // 修改器工单第 2 刀：最小的入口（加对称、拿掉修改器）
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
-import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SHADING_CHOICES, SUBDIVISION_ASK_FACES, addModifierCalls } from "../../controller/modifier-options.ts";
+import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SHADING_CHOICES, addModifierCalls } from "../../controller/modifier-options.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
@@ -529,17 +530,16 @@ function modifierItems(ctx: ToolCtx, asset: Guid | null, clicked: Pt3 | null): S
     });
   }
   if (!has("subdivision") && eats("subdivision")) {
-    // 加细分（工单第 6 刀）：点了分一级做完，级数在马后炮里改。马后炮那一格最多到估计的面数还不算很大的那一级；再往上在物件设置窗口的「修改器」那一页改（那里先问一句）。
+    // 加细分（工单第 6 刀）：点了分一级做完，级数在马后炮里改；改到估计的面数很大的那一级 = 先问一句（./subdivision-question.ts）。
     const guid = crypto.randomUUID();
-    let top = 1;
-    while (top < 12 && (modifierOutputRows(ctx.reader, asset, "subdivision", { levels: top + 1 })?.face ?? 0) <= SUBDIVISION_ASK_FACES) top++;
     const callsOf = (levels: number): readonly ApiCall[] => addModifierCalls(asset, "subdivision", guid, { levels });
     let ran = false;
     out.push({
       id: "addSubdivision", label: "加细分",
       calls: () => { ran = true; return callsOf(1); },
-      lastStepEdit: (): LastStepEdit | null => (ran ? { title: "加细分", fields: [{ key: "levels", def: { ...SUBDIVISION_LEVELS, max: top } }], values: { levels: 1 },
-        changed: (v) => (typeof v.levels === "number" && Number.isInteger(v.levels) && v.levels >= 1 && v.levels <= top ? callsOf(v.levels) : null) } : null),
+      lastStepEdit: (): LastStepEdit | null => (ran ? { title: "加细分", fields: [{ key: "levels", def: SUBDIVISION_LEVELS }], values: { levels: 1 },
+        changed: (v) => (typeof v.levels === "number" && Number.isInteger(v.levels) && v.levels >= 1 ? callsOf(v.levels) : null),
+        askFirst: (v) => subdivisionQuestion(ctx.reader, asset, "加细分", { levels: Number(v.levels) }) } : null),
     });
   }
   if (eats("smooth_by_angle")) out.push(shadingItem(asset, slots.find((x) => "item" in x && x.item.type === "smooth_by_angle")));

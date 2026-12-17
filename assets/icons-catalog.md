@@ -1,6 +1,6 @@
 # 本 app 的图标
 
-202 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
+204 icons · 提取自家族图标库 `../../../../20260708 SVG Icons/icons.svg` · 由 `extract-icons.py` 生成，别手改。
 
 用法：把 sprite 整段内联到 `<body>` 顶部，然后按 id 引用；
 ⚠ sprite 根自带的隐藏样式（1×1 + `opacity:0`）别换成 `display:none`——
@@ -145,6 +145,7 @@
 | `flip-horizontal` | 水平翻转(尖端朝内):左空心 右实心+圆角描边。实心那个按 0.88 缩放 —— 外轮廓一致时实心墨迹 41.4(空心 40.2), 视觉上更重, 故需略缩。此处外宽 6.4(空心 7.03) |
 | `free-transform` | 自由变换·中心加 move 四向箭头:虚框放大到 4-20(原 6-18 里十字挤成一坨)+手柄缩到 2.9 挪到框角外, 十字臂长 4.6(move 同画法 ×0.51); 20260725 甲方定稿入库(原纯虚框+四手柄版退役) |
 | `scale-uniform` | 等比缩放(正方框+小方虚线) |
+| `reset-transform` | transform 浮层复位钮(WebPaint v0.7.37:尺寸回 lift 初始+画布居中+清旋转/透视):maximize-viewport 的同形别名 id(甲方 20260819 拍板「同图不同身份」, 心智同概念; 准星+回位弧/四角向心两案落选); 改动保持与 maximize-viewport 同几何 |
 
 ## selection
 
@@ -278,6 +279,7 @@
 | `xray` 👁待过目 | X 光(看得穿):等轴测线框方盒，看得见的边实线，被挡住的背面三条边虚线 = 透过面看见、点得到被挡住的点 / 边；与 visibility-show(眼睛 = 藏 / 显)分工【CatsUp 右上角视图挂件条、吸附锁钮旁边的「X 光」开关（Alt+Z）；2026-10-29 Claude Opus 5.5 自画未过目（cairosvg 渲过 96 / 24 px）】 |
 | `zoom` 👁待过目 | 放大镜:左上圆镜片(r6) + 右下短柄(粗 2 圆帽)；与 maximize-viewport(四角取景框=缩放到全部)/ hand(平移)分工【CatsUp 右上角视图 gizmo 下的「缩放」拖柄（按住上下拖）；2026-10-21 fable 自画未过目】 |
 | `zoom-fit` 👁待过目 | 缩放到合适:maximize-viewport 的四角取景框 + 正中一个小放大镜(镜片 r3.3 + 粗 2 短柄)；与 maximize-viewport(只有四角 = 适配视口)/ zoom(只有放大镜 = 缩放拖柄)分工【CatsUp 右上角视图 gizmo 下的取景框钮：点一下缩放到选区 / 这一层，点两下缩放到整个场景；user 2026-12-11「小按钮中间加一个放大镜，画一下」；Claude Opus 5.5 2026-12-11 画（无头浏览器渲过 20 / 28 / 56 px 亮暗底）】 |
+| `pixel-grid` | 像素栅格(WeebPaint ☰「像素栅格(放大时)」): 淡细网格(4x4, sw0.55/opacity0.35, butt 端帽)+两枚内缩 0.35 的像素画——方块(2,1) + 右下角 L(1,3)-(3,3)-(3,2), 甲方读作生命游戏的 glider。⚠ L 是**合成单路径**画的(共享边相消), 不逐格 rect —— 逐格必出白缝(resample 8x8 版即因此 sunset)。20260821 甲方拍板 C 案入库; 落选: 5x5 像素空心圆 / 5x5 像素空心矩形(接近粗边框, 与 grid-border 抢语义) / 5x5 里 3x3 空心方 / 同案满格不内缩版 / 更早的 resample AA 圆盘叠网格两案(太糊)。与同族区分: grid=实线密 4x4 · grid-border=虚框+实十字 · snap-grid=实框+虚十字 · pixel-grid=淡网格+像素画 |
 
 ## ui
 

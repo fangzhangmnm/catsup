@@ -189,7 +189,7 @@ describe("绘制工单第 89 刀：弹窗", () => {
     open(); dialog.change("times", "4"); dialog.change("times", "2");
     eq(entry(s.d), 2 * DENSITY); eq(dialog.now()!.note, null);
     const { width, height } = paintingOf(s.d).size()!; assert(String(dialog.now()!.computed[0].value).endsWith(`→ ${width} × ${height}`), String(dialog.now()!.computed[0].value));
-    dialog.change("size", 9000); assert(dialog.now()!.note?.includes("太大了") === true, String(dialog.now()!.note)); eq(dialog.confirm().closed, false);
+    dialog.change("size", 1700); eq(dialog.now()!.note, null); assert(dialog.now()!.question?.text.includes("要继续吗") === true, "太大 = 问一句"); dialog.change("size", 900000); assert(dialog.now()!.note?.includes("存不了") === true, String(dialog.now()!.note)); eq(dialog.confirm().closed, false);
     dialog.cancel(); eq(J([uvOf(s.d), paintingOf(s.d).size()]), was);
     open(); dialog.change("times", "2"); eq(dialog.confirm().closed, true); s.d.undo(); eq(J([uvOf(s.d), paintingOf(s.d).size()]), was);
     eq(resampleEdit(s.d.reader, ROOT, COL, choices()) instanceof Object && (resampleEdit(s.d.reader, ROOT, COL, choices()) as LastStepEdit).values.filter, "bicubic", "自动的默认");

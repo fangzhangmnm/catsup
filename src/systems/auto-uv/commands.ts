@@ -25,6 +25,7 @@ import { defineCommand, type ApiCommandMap, type CallResult, type CommandContext
 import type { Param } from "../api/parameter-schema.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
 import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
+import { TEXEL_DENSITY_SCALE, densityScaleColumn, densityScaleSpec, isDensityScale } from "./density-scale.ts";
 import { DEFAULT_PACK_MARGIN, UNWRAP_KEY, UNWRAP_METHOD, UV_POLICY, UV_POLICY_ITEMS, readUvPolicyEntry, uvPolicyWrites } from "./property.ts";
 
 function cancel(cmd: string, code: string, fields: Readonly<Record<string, string | number>>, what: string): never {
@@ -54,7 +55,7 @@ const P = {
 
 /** 这个 UV map 的设置：方法、密度各自照「给了的 → 条目里记着的」取，margin 照条目里记着的（条目这一下新建 = DEFAULT_PACK_MARGIN）。
  *  查不过 = 抛；查过了交回设置和「把给了的写进条目」（和改这个 UV map 是同一步；后面 UV 系统没做 = 整条退掉，写进条目的也退掉）。 */
-function policyOf(C: string, ctx: CommandContext, guid: Guid, column: string, given: { readonly method?: string; readonly density?: number }): { readonly method: string; readonly methodFromEntry: boolean; readonly density: number | undefined; readonly margin: number | undefined; record(): void } {
+function policyOf(C: string, ctx: CommandContext, guid: Guid, column: string, given: { readonly method?: string; readonly density?: number }): { readonly method: string; readonly methodFromEntry: boolean; readonly density: number | undefined; readonly margin: number | undefined; readonly scaleAttribute: string | undefined; record(): void } {
   if (!ctx.reader.has(guid)) cancel(C, "assetNotFound", { guid }, `asset ${guid} is not there`);
   if (given.density !== undefined && !(given.density > 0)) cancel(C, "densityNotRight", { density: given.density }, "texel_density is a positive number of texels per meter");
   const read = readUvPolicyEntry((ctx.reader.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY], column);
@@ -73,7 +74,7 @@ function policyOf(C: string, ctx: CommandContext, guid: Guid, column: string, gi
     if (writes === "unreadable") return;   // 上面已经读过一次、读得懂；同一条命令里没人改过它
     for (const w of writes) call(ctx, "document.asset.set_property_values", { asset: guid, at: w.at, ids: w.ids, values: w.values });
   };
-  return { method, methodFromEntry: given.method === undefined, density, margin, record };
+  return { method, methodFromEntry: given.method === undefined, density, margin, scaleAttribute: e?.densityScaleAttribute, record };
 }
 function needDensity(C: string, guid: Guid, column: string, density: number | undefined): number {
   if (density === undefined) cancel(C, "noDensity", { guid, column }, "no texel_density is given and none is remembered for this UV map; give texel_density");
@@ -84,21 +85,45 @@ function needMargin(C: string, guid: Guid, column: string, margin: number | unde
   return margin;
 }
 
+/** 有密度倍数的那一种（绘制工单第 66 刀）：照倍数分组，每一组照 密度 × 倍数 摊平，最后一起找一次空地。UV 系统一次只收一个密度，不知道倍数。
+ *  只有一种倍数 = 就是一条 uv.unwrap_pack。 */
+function unwrapPackScaled(C: string, ctx: CommandContext, guid: Guid, column: string, attribute: string, given: ArrayLike<number> | undefined, o: { readonly method: string; readonly fromEntry: boolean; readonly density: number; readonly margin: number }): readonly number[] {
+  const scale = densityScaleColumn(ctx.reader, guid, attribute);
+  if (!scale) cancel(C, "densityScaleNotFound", { guid, column, attribute }, `the ${UV_POLICY} entry of UV map ${JSON.stringify(column)} reads its density scale from face attribute ${JSON.stringify(attribute)}, and there is no such attribute with one decimal number per face`);
+  const faces = given !== undefined ? Array.from(given) : facesWithoutUvs(ctx, guid, column);
+  if (!faces.length) return [];
+  const groups = new Map<number, number[]>();
+  for (const f of faces) {
+    const v = f >= 0 && f < scale.length ? scale[f] : 1;   // 不是面的行号：这里不判，UV 系统说 faceNotFound
+    if (!isDensityScale(v)) cancel(C, "densityScaleNotRight", { guid, attribute, face: f }, `face ${f} has ${v} in ${JSON.stringify(attribute)}; a density scale is a positive number`);
+    const g = groups.get(v); if (g) g.push(f); else groups.set(v, [f]);
+  }
+  const step = (r: CallResult): unknown => uvStep(C, r, guid, column, o.method, o.fromEntry), base = { asset: guid, uv_map: column, method: o.method };
+  if (groups.size === 1) return (step(ctx.call("uv.unwrap_pack", { ...base, faces: Int32Array.from(faces), texel_density: o.density * [...groups.keys()][0]!, margin: o.margin })) as { readonly placed: readonly number[] }).placed;
+  const laid: number[] = [];
+  for (const [v, fs] of groups) laid.push(...(step(ctx.call("uv.unwrap", { ...base, faces: Int32Array.from(fs), texel_density: o.density * v })) as { readonly unwrapped: readonly number[] }).unwrapped);
+  if (laid.length) step(ctx.call("uv.pack", { ...base, faces: Int32Array.from(laid), margin: o.margin }));
+  return laid;
+}
+
 const unwrapPack = defineCommand({
   name: "auto_uv.unwrap_pack",
-  doc: "Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). method and texel_density given here are used and written into the entry in the same step (the entry is made with pack.margin 1 when the UV map is first given to auto uv). A UV map with no entry is not given to auto uv: the command does nothing and says uvPolicyNotAssigned. Method manual: nothing is done (uvPolicyManual, unless manual was given just now, which records it). No texel_density: noDensity. Faces not given stay exactly where they are. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.",
+  doc: "Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). method and texel_density given here are used and written into the entry in the same step (the entry is made with pack.margin 1 when the UV map is first given to auto uv). A UV map with no entry is not given to auto uv: the command does nothing and says uvPolicyNotAssigned. Method manual: nothing is done (uvPolicyManual, unless manual was given just now, which records it). No texel_density: noDensity. When the entry has unwrap.texel_density_scale_attribute, each face is unwrapped at texel_density times its value in that face attribute (a face without a positive value there: nothing is done, densityScaleNotRight). Faces not given stay exactly where they are. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.",
   params: {
     asset: P.guid, uv_map: P.column,
     faces: { schema: { kind: "numbers", of: "i32" }, optional: true, doc: "The faces that need UVs (element indices). Default: every face that has no UVs in this UV map." },
     method: P.method, texel_density: P.density,
+    times: { schema: { kind: "number" }, optional: true, doc: "Multiplies the density for this call only; it is not remembered. Default: 1." },
   },
   run(ctx, args) {
-    const C = "auto_uv.unwrap_pack", guid = args.asset, column = args.uv_map;
+    const C = "auto_uv.unwrap_pack", guid = args.asset, column = args.uv_map, times = args.times ?? 1;
+    if (!isDensityScale(times)) cancel(C, "densityNotRight", { times }, "times is a positive number");
     const pol = policyOf(C, ctx, guid, column, { method: args.method, density: args.texel_density });
     const auto = pol.method !== UNWRAP_METHOD.manual;
-    const density = auto ? needDensity(C, guid, column, pol.density) : 0, margin = auto ? needMargin(C, guid, column, pol.margin) : 0;
+    const density = auto ? times * needDensity(C, guid, column, pol.density) : 0, margin = auto ? needMargin(C, guid, column, pol.margin) : 0;
     pol.record();
     if (!auto) return { placed: [] as number[] };
+    if (pol.scaleAttribute !== undefined) return { placed: unwrapPackScaled(C, ctx, guid, column, pol.scaleAttribute, args.faces, { method: pol.method, fromEntry: pol.methodFromEntry, density, margin }) };
     const out = uvStep(C, ctx.call("uv.unwrap_pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}), method: pol.method, texel_density: density, margin }), guid, column, pol.method, pol.methodFromEntry);
     return { placed: (out as { readonly placed: readonly number[] }).placed };
   },
@@ -133,6 +158,16 @@ function facesWithUvs(ctx: CommandContext, guid: Guid, column: string, faces: re
     for (let c0 = fc[f], c = c0; ; ) { ring.push(c); c = cn[c]; if (c === c0) break; }
     return ringHasPlace(uv, ring, 0, ring.length);
   });
+}
+
+/** 活着的面里在这个 UV map 上没有 uv 的。 */
+function facesWithoutUvs(ctx: CommandContext, guid: Guid, column: string): readonly number[] {
+  const t = attributeTablesOf(ctx.reader, guid), all: number[] = [];
+  if (!t.domains().includes("face")) return all;
+  const fc = t.column("face", "corner");
+  for (let f = 0; f < t.rows("face"); f++) if (t.alive("face", f) && fc[f] !== -1) all.push(f);
+  const has = new Set(facesWithUvs(ctx, guid, column, all));
+  return all.filter((f) => !has.has(f));
 }
 
 /** 这个 UV map 在 dest 没有条目、在 from 有 = 整个条目照抄过来（绘制工单第 30 刀：UV map 跟着 face 来的，它的政策也跟着来；连这个程序不认识的键）。
@@ -180,5 +215,86 @@ const deleteUvs = defineCommand({
   },
 });
 
-export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand, receive, deleteUvs] as const);
+const setDensityScale = defineCommand({
+  name: "auto_uv.set_texel_density_scale",
+  doc: "Sets how much finer or coarser than the rest the given faces are: a number per face in a face attribute that multiplies the texel_density of the uv_policy entry. Give times (multiplies what each face has now) or texel_density_scale (the same value for all), not both. Every UV map given that auto uv manages reads the attribute its entry names (unwrap.texel_density_scale_attribute); an entry that names none gets texel_density_scale written there, and the attribute is made with 1 on every face when it is not there. UV maps edited by hand or without an entry are left out; if none is left the command does nothing and says why. No UVs change: unwrap the faces again (auto_uv.unwrap_pack) or use paint.set_texel_density_scale. Returns { uv_maps: the UV maps that read the scale; changed: the faces whose scale changed; coarser: those that went down }.",
+  params: {
+    asset: P.guid,
+    uv_maps: { schema: { kind: "list", of: { kind: "string" }, unique: true }, doc: "The UV maps (corner attributes) whose density follows the scale." },
+    faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces (element indices)." },
+    times: { schema: { kind: "number" }, optional: true, doc: "Multiplies the scale each face has now. A positive number." },
+    texel_density_scale: { schema: { kind: "number" }, optional: true, doc: "The scale every face given gets. A positive number; 1 = the same density as the rest." },
+  },
+  run(ctx, args): { readonly uv_maps: readonly string[]; readonly changed: readonly number[]; readonly coarser: readonly number[] } {
+    const C = "auto_uv.set_texel_density_scale", guid = args.asset, r = ctx.reader, faces = [...new Set(Array.from(args.faces))];
+    const by = args.times ?? args.texel_density_scale;
+    if (by === undefined || (args.times !== undefined && args.texel_density_scale !== undefined) || !isDensityScale(by)) cancel(C, "densityScaleNotRight", { guid }, "give times or texel_density_scale, one of them, a positive number");
+    if (!r.has(guid)) cancel(C, "assetNotFound", { guid }, `asset ${guid} is not there`);
+    const t = attributeTablesOf(r, guid), mesh = t.domains().includes("face");
+    for (const f of faces) if (!mesh || f < 0 || f >= t.rows("face") || !t.alive("face", f)) cancel(C, "faceNotFound", { guid, face: f }, `face ${f} is not a face of ${guid}`);
+    // 归 auto uv 管的 UV map 各读哪一列；一张都不归它管 = 说头一张为什么
+    const reads = new Map<string, string>(), fresh: string[] = [];
+    let why: CommandCanceled | null = null;
+    for (const column of args.uv_maps) {
+      try { const name = policyOf(C, ctx, guid, column, {}).scaleAttribute; reads.set(column, name ?? TEXEL_DENSITY_SCALE); if (name === undefined) fresh.push(column); }
+      catch (e) { if (!(e instanceof CommandCanceled)) throw e; why ??= e; }
+    }
+    if (!reads.size) throw why ?? new CommandCanceled({ code: "uvPolicyNotAssigned", guid, why: `${C}: no UV map is given` });
+    const changed = new Set<number>(), coarser = new Set<number>();
+    for (const name of new Set(reads.values())) {
+      const there = mesh && t.columns("face").some((c) => c.name === name), now = densityScaleColumn(r, guid, name);
+      if (there && !now) cancel(C, "densityScaleNotFound", { guid, attribute: name }, `face attribute ${JSON.stringify(name)} does not hold one decimal number per face`);
+      const rows: number[] = [], values: number[] = [];
+      for (const f of faces) {
+        const was = now ? now[f] : 1;
+        if (args.times !== undefined && !isDensityScale(was)) cancel(C, "densityScaleNotRight", { guid, attribute: name, face: f }, `face ${f} has ${was} in ${JSON.stringify(name)}; a density scale is a positive number`);
+        const v = args.times !== undefined ? was * by : by;
+        if (!isDensityScale(v)) cancel(C, "densityScaleNotRight", { guid, attribute: name, face: f }, `the density scale of face ${f} would not be a positive number`);
+        if (v !== was) { rows.push(f); values.push(v); changed.add(f); if (v < was) coarser.add(f); }
+      }
+      if (!rows.length) continue;
+      if (!there) call(ctx, "document.asset.add_attribute", { asset: guid, domain: "face", spec: densityScaleSpec(name) });
+      call(ctx, "document.asset.set_attribute_values", { asset: guid, domain: "face", attribute: name, indices: Int32Array.from(rows), values: Float64Array.from(values) });
+    }
+    if (changed.size) for (const column of fresh) assignDensityScale(ctx, guid, column, TEXEL_DENSITY_SCALE);
+    return { uv_maps: [...reads.keys()], changed: [...changed], coarser: [...coarser] };
+  },
+});
+/** 条目里写上「密度倍数读哪一列」。读不懂的条目 = 不写。 */
+function assignDensityScale(ctx: CommandContext, guid: Guid, column: string, attribute: string): void {
+  const writes = uvPolicyWrites((ctx.reader.find(guid, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY], column, "unwrap", { [UNWRAP_KEY.densityScaleAttribute]: attribute });
+  if (writes !== "unreadable") for (const w of writes) call(ctx, "document.asset.set_property_values", { asset: guid, at: w.at, ids: w.ids, values: w.values });
+}
+
+const facesArrived = defineCommand({
+  name: "auto_uv.faces_arrived",
+  doc: "What auto uv declares for faces that arrived in another definition (called by the orchestrating commands; the face attributes were already copied as numbers): for every UV map whose uv_policy entry in the source names a density scale attribute, the entry here names it too, so the scales that came along count. A UV map with no entry here gets the source's entry; an entry here that names another attribute is left as it is. No UVs change. Takes no options.",
+  params: {
+    from: { schema: { kind: "guid" }, doc: "The definition the faces came from." },
+    dest: { schema: { kind: "guid" }, doc: "The definition they are in now." },
+    faces: { schema: { kind: "list", of: { kind: "number" }, allowEmpty: true }, doc: "The faces in dest (element indices)." },
+    moved: { schema: { kind: "boolean" }, doc: "true = the faces are gone from the source (separate); false = the source still has them. Not used." },
+    options: { schema: { kind: "json" }, optional: true, doc: "Not used." },
+  },
+  run(ctx, args) {
+    const C = "auto_uv.faces_arrived", { from, dest } = args, r = ctx.reader;
+    if (from === dest || !args.faces.length || !r.has(from) || !r.has(dest)) return { uv_maps: [] as string[] };
+    const items = r.find(from, [UV_POLICY, UV_POLICY_ITEMS]), done: string[] = [];
+    if (items === null || typeof items !== "object" || Array.isArray(items)) return { uv_maps: done };
+    const t = attributeTablesOf(r, dest), hasUvMap = (column: string): boolean => t.domains().includes("corner") && t.columns("corner").some((c) => c.name === column);
+    for (const column of Object.keys(items)) {
+      const entryOf = (g: Guid) => readUvPolicyEntry((r.find(g, []) as { readonly [k: string]: unknown } | undefined)?.[UV_POLICY], column);
+      const there = entryOf(from), name = there === "unreadable" ? undefined : there.entry?.densityScaleAttribute;
+      if (name === undefined || !densityScaleColumn(r, dest, name) || !hasUvMap(column)) continue;
+      inheritEntry(C, ctx, from, dest, column);
+      const here = entryOf(dest);
+      if (here === "unreadable" || !here.entry) continue;
+      if (here.entry.densityScaleAttribute === undefined && here.entry.method !== UNWRAP_METHOD.manual) assignDensityScale(ctx, dest, column, name);
+      done.push(column);
+    }
+    return { uv_maps: done };
+  },
+});
+
+export const AUTO_UV_COMMANDS = Object.freeze([unwrapPack, packCommand, receive, deleteUvs, setDensityScale, facesArrived] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof AUTO_UV_COMMANDS> {} }

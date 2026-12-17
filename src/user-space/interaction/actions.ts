@@ -15,7 +15,8 @@ import { pickAt } from "../../systems/pick/index.ts";
 import { DRAWN, SELECTABLE, placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import { NO_SCENE, type ToolBase, type ToolDoc } from "../tools/base.ts";
-import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
+import type { LastStepEdit, PointerSample, YesNoQuestion } from "../tools/tool.ts";
+import { consented, consentedEdit, consentQuestion } from "./consent-question.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { keyTextOf } from "../../controller/keymap.ts";   // 菜单上给人看的键从键表查，不手抄
@@ -63,6 +64,8 @@ export interface ActionDeps {
   readonly menu: (rows: readonly MenuRow[]) => void;
   /** 开一扇弹窗（绘制工单第 20 刀）：照这一份先填参数；afterDone = 确定并且落定了一步之后叫。开不了 = 那一头自己在提示行说为什么。 */
   readonly openDialog: (edit: LastStepEdit, afterDone?: () => void) => void;
+  /** 做之前问一句 yes / no（绘制工单第 66 刀）：答应了 = 叫 run。 */
+  readonly ask: (q: YesNoQuestion, run: () => void) => void;
   /** 藏起 / 叫回所有窗：现在藏着没有、改成藏着或露着。 */
   readonly chromeHidden: () => boolean;
   readonly setChrome: (hidden: boolean) => void;
@@ -121,11 +124,14 @@ export function openActions(d: ActionDeps): Actions {
   const lockedAt = (path: readonly string[]): boolean => { const w = world(), k = w.find(path); return k >= 0 && w.locked(k); };
   /** 一步：跑、照命令说的话说一句。被拒 = 什么都不变、说 refused。 */
   /** 交回跑没跑（被拒 = false；命令自己说做不了的那一句不算被拒，叫的人照文档现在的样子再看）。 */
-  const step = (calls: readonly ApiCall[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string } = {}, edit?: () => LastStepEdit | null): boolean => {
+  const step = (calls: readonly ApiCall[], label: string, o: { readonly done?: string; readonly unchanged?: string; readonly refused?: string; /** 命令要先问人、人答应了、真做了之后叫（这时 step 已经交回 false 了）。 */ readonly afterAsked?: () => void } = {}, edit?: () => LastStepEdit | null): boolean => {
     const before = doc.topHistoryStep();
     try { if (calls.length) doc.runGesture(calls, { label }); }
     catch (err) { d.refuse(o.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, err); return false; }
     const after = doc.topHistoryStep(), comments = calls.length ? doc.lastComments() : [];
+    // 命令说太大了、要做得明说 = 问一句；答应了带着「照做」重来（consent-question.ts）
+    const q = after === before ? consentQuestion(label, comments) : null;
+    if (q) { d.ask(q, () => { if (step(consented(calls), label, o, edit && (() => { const e = edit(); return e && consentedEdit(e); }))) o.afterAsked?.(); }); return false; }
     if (edit) { const e = edit(); if (e) d.offerLastStep(after !== before ? after : null, e); }   // 没多一步也出（按距离合并一个都没并上 = 正好要调大距离）：第一次改值接一步新的
     const text = sayAfterCommands(label, comments, { ran: calls.length > 0, ...(o.done !== undefined ? { done: o.done } : {}), ...(o.unchanged !== undefined ? { unchanged: o.unchanged } : {}) });
     // 命令自己说了做不了（文档没多一步、命令交了原因）= 做不了的样子（2026-12-06）
@@ -251,7 +257,7 @@ export function openActions(d: ActionDeps): Actions {
     if (fillFirst(it)) return;
     let calls: readonly ApiCall[];
     try { calls = it.calls ? it.calls() : []; } catch (err) { d.say(`${it.label}：做不成`); console.warn(`item ${it.id} refused:`, err); return; }
-    if (step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
+    if (step(calls, it.label, it.afterDone ? { afterAsked: () => it.afterDone!() } : {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
   }
 
   // ---------- 归引擎的键：M 合并（弹小菜单）、J 连线（直接做）；项由引擎交（底座 keyItems → 自由建模 freeformKeyItems），和右键菜单里的是同一份 ----------
@@ -279,7 +285,7 @@ export function openActions(d: ActionDeps): Actions {
     let calls: readonly ApiCall[];
     try { calls = it.calls ? it.calls() : []; } catch (err) { d.refuse(`${it.label}：做不成`); console.warn(`${it.label} refused:`, err); return; }
     if (!calls.length) { d.refuse(`${it.label}：没做，选着的东西读不懂`); return; }
-    if (step(calls, it.label, {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
+    if (step(calls, it.label, it.afterDone ? { afterAsked: () => it.afterDone!() } : {}, it.lastStepEdit ? () => it.lastStepEdit!() : undefined)) it.afterDone?.();
   }
 
   // ---------- 拾取范围（1 / 2 / 3，Shift 加减） ----------

@@ -67,11 +67,12 @@ export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid
 };
 /** 一张面都不点。 */
 export declare const NO_FACES: ReadonlySet<number>;
-/** 改分辨率之后一张画布最多多少 texel（4096 × 4096）：再大 = 整条不做。【AI 定的】搬 texel 的表照格子数占内存，再大 iPad 上会被系统关掉。 */
+/** 改分辨率、改密度倍数之后画布超过这么多 texel（4096 × 4096）= 先不做、说 canvasTooBig，叫的人问过人再带着 allow_large_canvas 叫一次（user 2026-12-17：「需要和其他的护栏对齐，其他的都是yes no的」）。
+ *  数是【AI 定的】：搬 texel 的表照格子数占内存，再大 iPad 上可能被系统关掉。一边超过 PAINTING_MAX_SIDE = 存不了，问也没用，说 canvasCannotHold。 */
 export declare const RESAMPLE_MOST_TEXELS: number;
 /** 改分辨率的几种取样，照画画软件「画布重采样」的先后，第一个 = 默认。 */
 export declare const RESAMPLE_FILTERS: readonly ["bicubic", "area", "linear", "spline", "nearest"];
-/** 绘制系统搬 texel 的六条命令。 */
+/** 绘制系统搬 texel 的七条命令。 */
 export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.remap", {
     readonly asset: {
         readonly schema: {
@@ -205,6 +206,13 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
         };
         readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
     };
+    readonly allow_large_canvas: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.scale_atlas", {
     readonly asset: {
         readonly schema: {
@@ -229,6 +237,54 @@ export declare const REMAP_COMMANDS: readonly [import("../api/registry.ts").ApiC
             readonly kind: "string";
         };
         readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
+    };
+    readonly allow_large_canvas: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.set_texel_density_scale", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly of: "i32";
+        };
+        readonly doc: "The faces (element indices).";
+    };
+    readonly times: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "Multiplies the density scale each face has now: 2 = four times the texels.";
+    };
+    readonly texel_density_scale: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The density scale every face given gets; 1 = the same density as the rest.";
+    };
+    readonly filter: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.";
+    };
+    readonly allow_large_canvas: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.";
     };
 }>];
 declare module "../api/registry.ts" {

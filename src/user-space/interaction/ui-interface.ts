@@ -219,6 +219,8 @@ export interface DialogDisplay {
   readonly sections: readonly InteractionSection[];
   /** 照现在这组值做不成时的一句为什么（这时确定不收）；做得成 = null。 */
   readonly note: string | null;
+  /** 要人点头的一句（「画布会变成…要继续吗？」）：画在参数下面，确定那颗钮的字就是答应的话；没有 = null。只有一句、没有参数的窗 = 做之前问 yes / no（绘制工单第 66 刀）。 */
+  readonly question: string | null;
   readonly confirm: InteractionActionItem;
   readonly cancel: InteractionActionItem;
 }

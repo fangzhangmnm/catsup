@@ -46,7 +46,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
 import { PAINTING_MAX_SIDE, PAINTING_WARP_FILTERS } from "../../paint-blob/painting.ts";
-import { storedFacesWithPlace, uvExtent, PIXEL_UNIT, call, cancel, finalSurface, hasPolygon, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
+import { LAYOUT_DECLINED, storedFacesWithPlace, uvExtent, PIXEL_UNIT, call, cancel, finalSurface, hasPolygon, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
 import { pairLayers, type LayerPairingHow } from "./layer-pairing.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
@@ -354,10 +354,12 @@ const REPACK = defineCommand({
   },
 });
 
-/** 改分辨率之后一张画布最多多少 texel（4096 × 4096）：再大 = 整条不做。【AI 定的】搬 texel 的表照格子数占内存，再大 iPad 上会被系统关掉。 */
+/** 改分辨率、改密度倍数之后画布超过这么多 texel（4096 × 4096）= 先不做、说 canvasTooBig，叫的人问过人再带着 allow_large_canvas 叫一次（user 2026-12-17：「需要和其他的护栏对齐，其他的都是yes no的」）。
+ *  数是【AI 定的】：搬 texel 的表照格子数占内存，再大 iPad 上可能被系统关掉。一边超过 PAINTING_MAX_SIDE = 存不了，问也没用，说 canvasCannotHold。 */
 export const RESAMPLE_MOST_TEXELS = 4096 * 4096;
-function checkCanvas(cmd: string, guid: Guid, width: number, height: number): void {
-  if (width > PAINTING_MAX_SIDE || height > PAINTING_MAX_SIDE || width * height > RESAMPLE_MOST_TEXELS) cancel(cmd, "canvasTooBig", { guid, width, height }, `the canvas would be ${width} x ${height}; at most ${RESAMPLE_MOST_TEXELS} texels, ${PAINTING_MAX_SIDE} on a side`);
+function checkCanvas(cmd: string, guid: Guid, width: number, height: number, large: boolean): void {
+  if (width > PAINTING_MAX_SIDE || height > PAINTING_MAX_SIDE) cancel(cmd, "canvasCannotHold", { guid, width, height, most: PAINTING_MAX_SIDE }, `the canvas would be ${width} x ${height}; an image holds at most ${PAINTING_MAX_SIDE} on a side`);
+  if (!large && width * height > RESAMPLE_MOST_TEXELS) cancel(cmd, "canvasTooBig", { guid, width, height }, `the canvas would be ${width} x ${height}, more than ${RESAMPLE_MOST_TEXELS} texels; give allow_large_canvas to do it anyway`);
 }
 /** 有位置的面从 before 到现在，长度上缩到了几分之一（> 1 = 变粗了；看缩得最多的那一张）。 */
 function shrinkSince(ctx: CommandContext, guid: Guid, column: string, before: RemapBefore): number {
@@ -388,12 +390,13 @@ function clearUnowned(ctx: CommandContext, guid: Guid, column: string, images: r
 /** 改分辨率的几种取样，照画画软件「画布重采样」的先后，第一个 = 默认。 */
 export const RESAMPLE_FILTERS = ["bicubic", "area", "linear", "spline", "nearest"] as const satisfies readonly (RemapFilter | "area")[];
 const P_RESAMPLE_FILTER = { schema: { kind: "string" }, doc: "How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required." } as const satisfies Param;
+const P_LARGE = { schema: { kind: "boolean" }, optional: true, doc: `true = do it even if the canvas becomes larger than ${RESAMPLE_MOST_TEXELS} texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.` } as const satisfies Param;
 interface CanvasSize { readonly width: number; readonly height: number }
 
 /** 改分辨率里搬画的那一份：uv 变 → 画跟着 → 画布换成 canvas 说的大小 → 哪张面都不占的 texel 清空。
  *  place(faces, times) = 把这些面的 uv 摆成「要的分辨率的 times 倍」，交回摆了的面；area 缩小时会叫几次（先 2 倍、4 倍……再一半一半地回到 1）。
  *  canvas(范围) = 搬完之后画布多大，不比范围小。 */
-function resampleAlong(ctx: CommandContext, C: string, guid: Guid, column: string, how: string, place: (faces: ReadonlySet<number>, times: number) => ReadonlySet<number>, canvas: (extent: CanvasSize) => CanvasSize): { readonly faces: number } & CanvasSize {
+function resampleAlong(ctx: CommandContext, C: string, guid: Guid, column: string, how: string, place: (faces: ReadonlySet<number>, times: number) => ReadonlySet<number>, canvas: (extent: CanvasSize) => CanvasSize, large: boolean): { readonly faces: number } & CanvasSize {
   if (!(RESAMPLE_FILTERS as readonly string[]).includes(how)) cancel(C, "filterNotRight", { filter: how }, `filter is one of ${RESAMPLE_FILTERS.join(", ")}`);
   const r = ctx.reader, images = imagesOn(r, guid, column), filter = how === "area" ? "linear" : how as RemapFilter;
   if (!images.length) cancel(C, "uvMapNotPainted", { guid, column }, `no image is painted along UV map ${JSON.stringify(column)}`);
@@ -403,7 +406,7 @@ function resampleAlong(ctx: CommandContext, C: string, guid: Guid, column: strin
   const extent = (): CanvasSize => uvExtent(finalSurface(ctx, guid, column)!);
   let before = remapBefore(ctx, guid, column, faces), laid = place(faces, 1), times = 1;
   const size = canvas(extent());
-  checkCanvas(C, guid, size.width, size.height);   // 只查要的大小：原来就太大的画布要能缩下来
+  checkCanvas(C, guid, size.width, size.height, large);   // 只查要的大小：原来就太大的画布要能缩下来
   // 要分几次：上面已经照要的分辨率摆过一遍，量出缩了多少倍。fround = 面积开方的尾数不算多缩一次
   if (how === "area" && before) for (let k = Math.fround(shrinkSince(ctx, guid, column, before)); k > 2; k /= 2) times *= 2;
   if (times > 1) laid = place(faces, times);
@@ -422,12 +425,12 @@ function resampleAlong(ctx: CommandContext, C: string, guid: Guid, column: strin
 
 const RESAMPLE = defineCommand({
   name: "paint.resample",
-  doc: `Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density. Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.`,
+  doc: `Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density, times their own density scale if they have one (auto_uv.set_texel_density_scale). Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.`,
   params: {
     asset: P_GUID,
     uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
     texel_density: { schema: { kind: "number" }, doc: "The new density, texels per meter of surface. A positive number." },
-    filter: P_RESAMPLE_FILTER,
+    filter: P_RESAMPLE_FILTER, allow_large_canvas: P_LARGE,
   },
   run(ctx, args): { readonly faces: number } & CanvasSize {
     const C = "paint.resample", guid = args.asset, column = args.uv_map, density = args.texel_density;
@@ -435,7 +438,7 @@ const RESAMPLE = defineCommand({
     if (!(density > 0) || !Number.isFinite(density)) cancel(C, "densityNotRight", { density }, "texel_density is a positive number of texels per meter");
     return resampleAlong(ctx, C, guid, column, args.filter,
       (faces, times) => new Set(uvStep(ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from(faces), texel_density: density * times })).placed as readonly number[]),
-      (extent) => extent);
+      (extent) => extent, args.allow_large_canvas === true);
   },
 });
 
@@ -446,7 +449,7 @@ const SCALE_ATLAS = defineCommand({
     asset: P_GUID,
     uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` },
     width: { schema: { kind: "number" }, doc: "The new width of the canvas, a whole number of texels." },
-    filter: P_RESAMPLE_FILTER,
+    filter: P_RESAMPLE_FILTER, allow_large_canvas: P_LARGE,
   },
   run(ctx, args): { readonly faces: number } & CanvasSize {
     const C = "paint.scale_atlas", r = ctx.reader, guid = args.asset, column = args.uv_map, width = args.width;
@@ -458,10 +461,48 @@ const SCALE_ATLAS = defineCommand({
     let now = 1;   // uv 已经乘了多少
     return resampleAlong(ctx, C, guid, column, args.filter,
       (_faces, times) => { const by = (scale * times) / now; now = scale * times; return new Set((call(ctx, "uv.scale", { asset: guid, uv_map: column, scale: by }) as { readonly scaled: readonly number[] }).scaled); },
-      (extent) => ({ width: Math.max(width, extent.width), height: Math.max(1, Math.round(H * scale), extent.height) }));
+      (extent) => ({ width: Math.max(width, extent.width), height: Math.max(1, Math.round(H * scale), extent.height) }), args.allow_large_canvas === true);
   },
 });
 
-/** 绘制系统搬 texel 的六条命令。 */
-export const REMAP_COMMANDS = Object.freeze([REMAP, PACK_REMAP, UNWRAP_PACK_REMAP, REPACK, RESAMPLE, SCALE_ATLAS] as const);
+const SET_DENSITY_SCALE = defineCommand({
+  name: "paint.set_texel_density_scale",
+  doc: "Makes the given faces finer or coarser than the rest, paint included (auto_uv.set_texel_density_scale on every UV map painted here): those of the faces that have UVs are unwrapped again at their new density, all charts are packed tight (the others move by whole texels only, so their texels are copied byte for byte), every image painted along the UV map follows and is cropped to the new extent. Faces that have no UVs only remember their scale and get UVs at it when they are painted. Give times or texel_density_scale, not both. UV maps edited by hand are left out; if there is no other, the command does nothing and says densityScaleManual. Returns { changed: how many faces got another scale; resampled: how many of them had UVs, summed over the UV maps }. Says paintCoarser when faces with paint lost resolution.",
+  params: {
+    asset: P_GUID,
+    faces: { schema: { kind: "numbers", of: "i32" }, doc: "The faces (element indices)." },
+    times: { schema: { kind: "number" }, optional: true, doc: "Multiplies the density scale each face has now: 2 = four times the texels." },
+    texel_density_scale: { schema: { kind: "number" }, optional: true, doc: "The density scale every face given gets; 1 = the same density as the rest." },
+    filter: P_RESAMPLE_FILTER, allow_large_canvas: P_LARGE,
+  },
+  run(ctx, args, comment): { readonly changed: number; readonly resampled: number } {
+    const C = "paint.set_texel_density_scale", r = ctx.reader, guid = args.asset;
+    meshOf(C, r, guid);
+    const columns = [...new Set(readImageMapping((r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING]).filter((x) => x.image).map((x) => x.uv))];
+    if (!columns.length) cancel(C, "uvMapNotPainted", { guid }, `${guid} has no image of its own to paint on`);
+    const asked = ctx.call("auto_uv.set_texel_density_scale", { asset: guid, uv_maps: columns, faces: args.faces, ...(args.times !== undefined ? { times: args.times } : {}), ...(args.texel_density_scale !== undefined ? { texel_density_scale: args.texel_density_scale } : {}) });
+    if (!asked.done && LAYOUT_DECLINED.has(String((asked.said as Dict).code))) cancel(C, "densityScaleManual", { guid }, "auto uv manages none of the UV maps painted here, so it cannot lay faces out at another density");
+    const set = uvStep(asked);
+    const changed = new Set(set.changed as readonly number[]), coarser = new Set(set.coarser as readonly number[]);
+    let resampled = 0, lost = 0;
+    for (const column of changed.size ? (set.uv_maps as readonly string[]) : []) {
+      pixelColumnHere(C, r, guid, column);
+      const laid = [...storedFacesWithPlace(ctx, guid, column)], mine = laid.filter((f) => changed.has(f));
+      if (!mine.length) continue;
+      const painted = imagesOn(r, guid, column).some((image) => { const p = paintingOf(C, r, guid, "", image); return p.layers()!.some((l) => !p.layerIsBlank(l.id)); });
+      resampleAlong(ctx, C, guid, column, args.filter, (faces, times) => {
+        uvStep(ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, faces: Int32Array.from(mine), times }));
+        uvStep(ctx.call("auto_uv.pack", { asset: guid, uv_map: column }));
+        return faces;
+      }, (extent) => extent, args.allow_large_canvas === true);
+      resampled += mine.length;
+      if (painted) lost = Math.max(lost, mine.filter((f) => coarser.has(f)).length);
+    }
+    if (lost) comment({ code: "paintCoarser", guid, count: lost, why: `${C}: the paint on ${lost} face(s) was resampled to a lower density and lost detail` });
+    return { changed: changed.size, resampled };
+  },
+});
+
+/** 绘制系统搬 texel 的七条命令。 */
+export const REMAP_COMMANDS = Object.freeze([REMAP, PACK_REMAP, UNWRAP_PACK_REMAP, REPACK, RESAMPLE, SCALE_ATLAS, SET_DENSITY_SCALE] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof REMAP_COMMANDS> {} }

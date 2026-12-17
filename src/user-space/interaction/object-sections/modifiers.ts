@@ -7,12 +7,13 @@
 //   给人看的名字、图标、每个参数是哪种格子 = src/controller/modifier-options.ts。这里只把它们排成节、把一格的改动落成命令。
 // 修改器挂在定义上：同一个定义的每一份一起变（部件的覆盖里写 modifiers 不生效）。
 // edited 2026-12-08 by Claude Fable 5.2（工单第 6 刀）：每个条目多「上移」「下移」（modifier.move；2026-12-09 换成拖着排，2026-12-10 又换回「⋯」里的上移、下移，见下面 drag）；排在「有新造的行」的修改器（细分）后面的条目写一句
-//   「算出来的那一部分点不中、吸不到」（不拦，工单第 5 节第 6 刀第 5 件）；细分的级数改到估计的面数很大时先问一句（同一个数再改一次 = 照做）。
+//   「算出来的那一部分点不中、吸不到」（不拦，工单第 5 节第 6 刀第 5 件）；细分的级数改到估计的面数很大时先问一句 yes / no（../../tools/subdivision-question.ts）。
 import type { AssetDoc, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
-import { MODIFIERS, MODIFIER_REGISTRY, modifierOutputRows, readModifiers, type ModifierSlot, type ModifierStanding } from "../../../systems/modifiers/index.ts";
+import { MODIFIERS, MODIFIER_REGISTRY, readModifiers, type ModifierSlot, type ModifierStanding } from "../../../systems/modifiers/index.ts";
 import type { FieldDef, OptionValue } from "../../../controller/tool-options.ts";
-import { MODIFIER_FACES, MODIFIER_SCOPE_FACES, SUBDIVISION_ASK_FACES, addModifierCalls, setModifierCalls } from "../../../controller/modifier-options.ts";
+import { MODIFIER_FACES, MODIFIER_SCOPE_FACES, addModifierCalls, setModifierCalls } from "../../../controller/modifier-options.ts";
+import { subdivisionQuestion } from "../../tools/subdivision-question.ts";
 import { OBJECT_GROUP, type InteractionField, type InteractionSection } from "../ui-interface.ts";
 import type { ObjectSectionSourceOf, ObjectSubject } from "./source.ts";
 
@@ -53,7 +54,6 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
   const field = (key: string, def: FieldDef, value: OptionValue): InteractionField => ({ group: OBJECT_GROUP, key, def, value });
 
   /** 上一次问过的那一下（细分的级数：估计的面数很大）：同一个条目、同一个数再改一次 = 照做。 */
-  let asked: { readonly guid: string; readonly levels: number } | null = null;
 
   function sectionOf(slot: ModifierSlot, geometry: string | null, at: number, slots: readonly ModifierSlot[]): InteractionSection {
     const guid = guidOf(slot), st = MODIFIER_REGISTRY.standing(slot, geometry);
@@ -116,17 +116,10 @@ export const modifierSections: ObjectSectionSourceOf = (d) => {
       if (what === "enabled") d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { enabled: value === true }), value === true ? "打开修改器" : "关掉修改器", { done: `${value === true ? "打开了" : "关掉了"}「${title}」` });
       else if (what === "param" && name) {
         if (slot.item.params[name] === value) return true;
-        // 细分的级数：估计的面数很大 = 先问一句、不改；同一个数再改一次 = 照做（慢的事先问，不替人决定不做）
-        if (slot.item.type === "subdivision" && name === "levels" && typeof value === "number" && Number.isInteger(value) && value > Number(slot.item.params[name])) {
-          const faces = modifierOutputRows(reader, s.asset, "subdivision", { ...slot.item.params, levels: value })?.face ?? 0;
-          if (faces > SUBDIVISION_ASK_FACES && !(asked && asked.guid === guid && asked.levels === value)) {
-            asked = { guid, levels: value };
-            d.refuse(`细分到 ${value} 级估计有 ${Math.round(faces / 10000)} 万张面以上（照存着的几何估的，每一级四倍），会很慢。还没改：真要这么细，把这一格再改成 ${value} 一次`);
-            return true;
-          }
-        }
-        asked = null;
-        d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { params: { [name]: value as string | number | boolean } }), "改修改器的参数", { done: `改了「${title}」的参数` });
+        const go = (): void => { d.step(setModifierCalls(s.asset, slot.item.type, guid, now, { params: { [name]: value as string | number | boolean } }), "改修改器的参数", { done: `改了「${title}」的参数` }); };
+        // 细分的级数：估计的面数很大 = 先问一句（慢的事先问，不替人决定不做）
+        const q = slot.item.type === "subdivision" && name === "levels" && typeof value === "number" && Number.isInteger(value) && value > Number(slot.item.params[name]) ? subdivisionQuestion(reader, s.asset, title, { ...slot.item.params, levels: value }) : null;
+        if (q) d.ask(q, go); else go();
       }
       return true;
     },

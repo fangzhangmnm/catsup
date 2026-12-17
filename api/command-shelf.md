@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 141 条命令：上架了 51 条，没上架 90 条，不上架 0 条。
+一共 144 条命令：上架了 52 条，没上架 92 条，不上架 0 条。
 
 ## 登记对不上的
 
@@ -13,7 +13,7 @@
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 - `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
-## 上架了（51 条）
+## 上架了（52 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -55,6 +55,7 @@
 | `paint.repack` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」 |
 | `paint.resample` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「改分辨率…」 |
 | `paint.scale_atlas` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 手动的 UV map 那一节的「改分辨率…」 |
+| `paint.set_texel_density_scale` | 右键菜单：自由建模里选着面右键（这一层有自己的画布）› 编辑 › 密度 ›（×2、÷2、还原；任意倍数、取样在马后炮里改） |
 | `paint.split_layer_by_color` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 按颜色拆分… |
 | `part.add_child` | 右键菜单：右键点在空处、点在点边面上 › 层次编辑 › 新建子物体 |
 | `part.apply_scale` | 右键菜单：只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放 |
@@ -69,13 +70,15 @@
 | `selection.explode` | 右键菜单：右键点在部件上 › 层次编辑 › 炸开 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（90 条）
+## 没上架：还没有不靠键盘的入口（92 条）
 
 | 命令 | 做什么 |
 | --- | --- |
 | `auto_uv.delete_uvs` | Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to auto uv: they have no UVs afterwards and get new ones when next painted. |
+| `auto_uv.faces_arrived` | What auto uv declares for faces that arrived in another definition (called by the orchestrating commands; the face attributes were already copied as numbers): for every UV map whose uv_policy entry in the source names a density scale attribute, the entry here names it too, so the scales that came along count. |
 | `auto_uv.pack` | Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. |
 | `auto_uv.receive` | Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). |
+| `auto_uv.set_texel_density_scale` | Sets how much finer or coarser than the rest the given faces are: a number per face in a face attribute that multiplies the texel_density of the uv_policy entry. |
 | `auto_uv.unwrap_pack` | Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). |
 | `document.asset.add` | Adds a new asset with the given type and properties. |
 | `document.asset.add_attribute` | Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. |
@@ -147,7 +150,7 @@
 | `paint.remap` | Moves the texels of every image painted along one UV map so that they follow another UV map of the same definition, then rewrites every entry of image_mapping that names the first UV map to name the second. |
 | `paint.remove_layer` | Removes one layer of the image of one entry of image_mapping, with what is painted on it. |
 | `paint.set_background` | Changes the background of the image of one entry of image_mapping: its color, whether it shows. |
-| `paint.set_layer` | Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode. |
+| `paint.set_layer` | Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode, its clipping mask, its alpha lock. |
 | `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
 | `paint.unwrap_pack_remap` | auto_uv.unwrap_pack (uv.unwrap_pack with the UV map's policy), then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. |
 | `part.align_axes` | Turns the axes of the asset a part places so that the part's rotation becomes zero (its axes line up with its owner's), as Blender's Apply Rotation; nothing moves in the world (part.set_origin with the rotation that does it; every other part placing the same asset is compensated by it). |

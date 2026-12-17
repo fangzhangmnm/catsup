@@ -47,6 +47,7 @@ export const CONTEXT_TABLE: readonly Row[] = [
   { id: "connect", band: "edit", tier: "cell", icon: "connect", rec: { point: 1 } },
   { id: "makeFace", band: "edit", tier: "cell", icon: "fill-hole", rec: { point: 2, edge: 3 } },
   { id: "bridge", band: "edit", tier: "cell", icon: "bridge", rec: { face: 4, edge: 4 } },   // 2026-12-16：选区里有两圈以上才交
+  { id: "texelDensity", band: "edit", tier: "cell", icon: "pixel-grid", rec: { face: 5 }, grid: true },   // 2026-12-17（绘制工单第 66 刀）：这一层有自己的画布、选着面才交；点开 ×2 / ÷2 / 还原
   { id: "hide", band: "edit", tier: "cell", icon: "visibility-hide", rec: { part: 1 } },
   // ---- 编辑：只在「更多编辑」里
   // ---- 层次编辑 2026-12-11 拆成三栏（user：「层次的拆法同意」）：部件、父子和原点、修改器。项照旧由 hierarchy-items.ts / 上面的 baseContextItems 交
@@ -160,7 +161,7 @@ export function layoutContextMenu(pop: ContextPopup): ContextBand[] {
     const rec = rest.filter((it) => rankOf(it) !== undefined).sort((a, b) => rankOf(a)! - rankOf(b)!).slice(0, COLS);
     const edit: (ContextCell | null)[] = fixed.slice(0, COLS - 1).map((it) => cell(it));
     if (rest.length) { while (edit.length < COLS - 1) edit.push(null); edit.push(cell(more("more:edit", BAND.edit.more, rest), false, true)); }
-    edit.push(...rec.map((it) => cell(it, true)));
+    edit.push(...rec.map((it) => cell(it, true, ROW.get(it.id)!.grid === true)));
     if (edit.some((c) => c)) built.set("edit", { title: BAND.edit.title, cells: edit });
   }
   // 别的栏：同一条规矩（rows 行；放不下 = 末格「更多 ›」，里面只放没摆出来的）

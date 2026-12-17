@@ -33,6 +33,13 @@ export declare const AUTO_UV_COMMANDS: readonly [import("../api/registry.ts").Ap
         readonly optional: true;
         readonly doc: "Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_policy entry (unwrap.texel_density). Default: the texel_density in the entry; if there is none, the command does nothing and says noDensity.";
     };
+    readonly times: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "Multiplies the density for this call only; it is not remembered. Default: 1.";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"auto_uv.pack", {
     readonly asset: {
         readonly schema: {
@@ -100,6 +107,80 @@ export declare const AUTO_UV_COMMANDS: readonly [import("../api/registry.ts").Ap
             readonly of: "i32";
         };
         readonly doc: "The faces whose UVs to delete (element indices).";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"auto_uv.set_texel_density_scale", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_maps: {
+        readonly schema: {
+            readonly kind: "list";
+            readonly of: {
+                readonly kind: "string";
+            };
+            readonly unique: true;
+        };
+        readonly doc: "The UV maps (corner attributes) whose density follows the scale.";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly of: "i32";
+        };
+        readonly doc: "The faces (element indices).";
+    };
+    readonly times: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "Multiplies the scale each face has now. A positive number.";
+    };
+    readonly texel_density_scale: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The scale every face given gets. A positive number; 1 = the same density as the rest.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"auto_uv.faces_arrived", {
+    readonly from: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition the faces came from.";
+    };
+    readonly dest: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition they are in now.";
+    };
+    readonly faces: {
+        readonly schema: {
+            readonly kind: "list";
+            readonly of: {
+                readonly kind: "number";
+            };
+            readonly allowEmpty: true;
+        };
+        readonly doc: "The faces in dest (element indices).";
+    };
+    readonly moved: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly doc: "true = the faces are gone from the source (separate); false = the source still has them. Not used.";
+    };
+    readonly options: {
+        readonly schema: {
+            readonly kind: "json";
+        };
+        readonly optional: true;
+        readonly doc: "Not used.";
     };
 }>];
 declare module "../api/registry.ts" {

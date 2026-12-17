@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 141 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 144 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。
 
@@ -12,13 +12,13 @@
 
 API 总的号：2.2.0
 
-- `auto_uv` 1.4.0（系统层）
+- `auto_uv` 1.5.0（系统层）
 - `document.asset` 2.3.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.6.0（系统层）
+- `paint` 3.7.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1041,7 +1041,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（60 条）
+## 系统层（63 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1054,6 +1054,18 @@ Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to 
   - `asset`（必有）：guid — The definition (a mesh).
   - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
   - `faces`（必有）：numbers<i32> — The faces whose UVs to delete (element indices).
+
+### auto_uv.faces_arrived
+
+What auto uv declares for faces that arrived in another definition (called by the orchestrating commands; the face attributes were already copied as numbers): for every UV map whose uv_policy entry in the source names a density scale attribute, the entry here names it too, so the scales that came along count. A UV map with no entry here gets the source's entry; an entry here that names another attribute is left as it is. No UVs change. Takes no options.
+
+- 模块：auto_uv
+- 参数：
+  - `from`（必有）：guid — The definition the faces came from.
+  - `dest`（必有）：guid — The definition they are in now.
+  - `faces`（必有）：list of number（可以空） — The faces in dest (element indices).
+  - `moved`（必有）：boolean — true = the faces are gone from the source (separate); false = the source still has them. Not used.
+  - `options`（可省）：json — Not used.
 
 ### auto_uv.pack
 
@@ -1076,9 +1088,21 @@ Takes in faces that came from another definition with their UVs (merge, explode,
   - `faces`（必有）：numbers<i32> — The faces that came in (element indices).
   - `from`（可省）：guid — The definition the faces came from. When this UV map has no uv_policy entry here and has one there, that entry is copied here first (the UV map came along with the faces, so its policy comes along too). An entry that is already here is never changed.
 
+### auto_uv.set_texel_density_scale
+
+Sets how much finer or coarser than the rest the given faces are: a number per face in a face attribute that multiplies the texel_density of the uv_policy entry. Give times (multiplies what each face has now) or texel_density_scale (the same value for all), not both. Every UV map given that auto uv manages reads the attribute its entry names (unwrap.texel_density_scale_attribute); an entry that names none gets texel_density_scale written there, and the attribute is made with 1 on every face when it is not there. UV maps edited by hand or without an entry are left out; if none is left the command does nothing and says why. No UVs change: unwrap the faces again (auto_uv.unwrap_pack) or use paint.set_texel_density_scale. Returns { uv_maps: the UV maps that read the scale; changed: the faces whose scale changed; coarser: those that went down }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_maps`（必有）：list of string（不许重） — The UV maps (corner attributes) whose density follows the scale.
+  - `faces`（必有）：numbers<i32> — The faces (element indices).
+  - `times`（可省）：number — Multiplies the scale each face has now. A positive number.
+  - `texel_density_scale`（可省）：number — The scale every face given gets. A positive number; 1 = the same density as the rest.
+
 ### auto_uv.unwrap_pack
 
-Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). method and texel_density given here are used and written into the entry in the same step (the entry is made with pack.margin 1 when the UV map is first given to auto uv). A UV map with no entry is not given to auto uv: the command does nothing and says uvPolicyNotAssigned. Method manual: nothing is done (uvPolicyManual, unless manual was given just now, which records it). No texel_density: noDensity. Faces not given stay exactly where they are. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.
+Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). method and texel_density given here are used and written into the entry in the same step (the entry is made with pack.margin 1 when the UV map is first given to auto uv). A UV map with no entry is not given to auto uv: the command does nothing and says uvPolicyNotAssigned. Method manual: nothing is done (uvPolicyManual, unless manual was given just now, which records it). No texel_density: noDensity. When the entry has unwrap.texel_density_scale_attribute, each face is unwrapped at texel_density times its value in that face attribute (a face without a positive value there: nothing is done, densityScaleNotRight). Faces not given stay exactly where they are. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.
 
 - 模块：auto_uv
 - 参数：
@@ -1087,6 +1111,7 @@ Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.un
   - `faces`（可省）：numbers<i32> — The faces that need UVs (element indices). Default: every face that has no UVs in this UV map.
   - `method`（可省）：string — manual: auto uv does not touch this UV map; the UVs are edited by hand. Any other word: the UV system's unwrap method (per_face: each face becomes one chart). Given = used and remembered in the UV map's uv_policy entry (unwrap.method). Default: the method in the entry.
   - `texel_density`（可省）：number — Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_policy entry (unwrap.texel_density). Default: the texel_density in the entry; if there is none, the command does nothing and says noDensity.
+  - `times`（可省）：number — Multiplies the density for this call only; it is not remembered. Default: 1.
 
 ### modifier.add
 
@@ -1358,7 +1383,7 @@ Repacks the atlas tight: every chart of the UV map is packed again from an empty
 
 ### paint.resample
 
-Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density. Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.
+Changes the resolution of a UV map that auto uv manages, paint included: every face that has UVs is unwrapped and packed again at texel_density (auto_uv.unwrap_pack, which also remembers the density for faces painted later), every image painted along the UV map is resampled with filter, then cropped to the UV map's new extent, and texels no face covers are cleared. Faces that have no UVs stay without. Faces at different densities all end up at texel_density, times their own density scale if they have one (auto_uv.set_texel_density_scale). Making it coarser loses detail. Says what auto_uv.unwrap_pack said and does nothing if it does nothing (a UV map edited by hand: use paint.scale_atlas). Returns { faces: how many stored faces were laid out again; width, height: the canvas }.
 
 - 模块：paint
 - 参数：
@@ -1366,6 +1391,7 @@ Changes the resolution of a UV map that auto uv manages, paint included: every f
   - `uv_map`（必有）：string — The UV map (a corner attribute in px).
   - `texel_density`（必有）：number — The new density, texels per meter of surface. A positive number.
   - `filter`（必有）：string — How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.
+  - `allow_large_canvas`（可省）：boolean — true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.
 
 ### paint.scale_atlas
 
@@ -1377,6 +1403,7 @@ Changes the resolution of a UV map whose arrangement is kept, paint included: th
   - `uv_map`（必有）：string — The UV map (a corner attribute in px).
   - `width`（必有）：number — The new width of the canvas, a whole number of texels.
   - `filter`（必有）：string — How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.
+  - `allow_large_canvas`（可省）：boolean — true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.
 
 ### paint.set_background
 
@@ -1404,6 +1431,19 @@ Changes one layer of the image of one entry of image_mapping: its name, whether 
   - `mode`（可省）：string — How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): source-over, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion.
   - `clipping_mask`（可省）：boolean — true = the layer shows only where the layer it is clipped to has paint: the first one below it that has no clipping mask itself, is visible and is not blank. With no such layer it does not show at all.
   - `lock_alpha`（可省）：boolean — true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it.
+
+### paint.set_texel_density_scale
+
+Makes the given faces finer or coarser than the rest, paint included (auto_uv.set_texel_density_scale on every UV map painted here): those of the faces that have UVs are unwrapped again at their new density, all charts are packed tight (the others move by whole texels only, so their texels are copied byte for byte), every image painted along the UV map follows and is cropped to the new extent. Faces that have no UVs only remember their scale and get UVs at it when they are painted. Give times or texel_density_scale, not both. UV maps edited by hand are left out; if there is no other, the command does nothing and says densityScaleManual. Returns { changed: how many faces got another scale; resampled: how many of them had UVs, summed over the UV maps }. Says paintCoarser when faces with paint lost resolution.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `faces`（必有）：numbers<i32> — The faces (element indices).
+  - `times`（可省）：number — Multiplies the density scale each face has now: 2 = four times the texels.
+  - `texel_density_scale`（可省）：number — The density scale every face given gets; 1 = the same density as the rest.
+  - `filter`（必有）：string — How texels are read: one of paint.remap's filters, or area (for shrinking: in steps of half, averaging, so thin lines are not skipped; linear when enlarging). Required.
+  - `allow_large_canvas`（可省）：boolean — true = do it even if the canvas becomes larger than 16777216 texels (slow, and it can run out of memory). Without it the command then does nothing and says canvasTooBig with the size. Default: false.
 
 ### paint.split_layer_by_color
 

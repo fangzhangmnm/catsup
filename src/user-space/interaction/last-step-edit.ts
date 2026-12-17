@@ -12,7 +12,10 @@
 //     打字框里的键归浏览器（键盘输入路由：焦点在能打字的控件上 = 给浏览器），打完回车 = 照常改值。UX 表第 44 件。
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
-import type { LastStepEdit } from "../tools/tool.ts";
+import type { LastStepEdit, YesNoQuestion } from "../tools/tool.ts";
+import { isCanceledComment } from "../../systems/api/index.ts";
+import { consentedEdit, consentQuestion } from "./consent-question.ts";
+import type { CommandComment } from "../../document-model/undo/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 
 /** 马后炮用到的文档的四个口（都是文档现成的）。 */
@@ -59,7 +62,8 @@ export interface LastStepEditModule {
   repeat(layer: Guid): string;
 }
 
-export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
+/** ask = 问人一句 yes / no，答应了叫 run（交互内核递；不给 = 要问的值当成没改成）。 */
+export function openLastStepEdit(doc: LastStepEditDoc, ask?: (q: YesNoQuestion, run: () => string | null) => void): LastStepEditModule {
   /** step = null 时 anchor = 交来那一刻历史最上面是哪一步（它变了 = 别人落定了一步）。 */
   let cur: { edit: LastStepEdit; step: number | null; anchor: number | null; values: Record<string, OptionValue>; open: boolean; typing: number; note: string | null } | null = null;
   /** 刚跑的那一串说的话 → 来路写的那一句。 */
@@ -69,6 +73,37 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
   let shown: LastStepEditNow | null = null, typingN = 0;   // typingN：回车要打字的序号，整个模块一直往上数
   const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open, typing: cur.typing, note: cur.note }) : null; };
   const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+  /** 改一个值。agreed = 人已经答应过 askFirst 那一句。 */
+  function change(key: string, value: OptionValue, agreed: boolean): string | null {
+    if (!cur || doc.gestureOpen) return null;
+    const c = cur, title = c.edit.title;
+    if (!c.edit.fields.some((f) => f.key === key)) throw new Error(`lastStepEdit.change: no field ${key}`);
+    if (c.values[key] === value) return null;
+    const next = { ...c.values, [key]: value };
+    let calls: readonly ApiCall[] | null;
+    try { calls = c.edit.changed(next); } catch (e) { return `没改成：${why(e)}`; }
+    if (!calls || !calls.length) return `${title}：按这个值做不成，没改`;
+    const first = agreed || !ask ? null : c.edit.askFirst?.(next) ?? null;
+    if (first) { ask!(first, () => { if (cur === c) return change(key, value, true); return null; }); return null; }
+    if (doc.topHistoryStep() !== (c.step ?? c.anchor)) { cur = null; reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
+    if (c.step === null) {   // 还没有那一步：接一步新的
+      try { doc.runGesture(calls, { label: title }); } catch (e) { return `${title}：没改成（${why(e)}）`; }
+      const top = doc.topHistoryStep();
+      c.values = next;
+      if (top === c.anchor) { reshow(); return `${title}：按这个值做出来还是什么都没变`; }
+      c.step = top; c.note = noteOf(c.edit); if (top !== null) rep = { edit: c.edit, values: next, step: top }; reshow(); return "";
+    }
+    let r: number | null;
+    const step = c.step;
+    try { r = doc.adjustLastGesture(step, calls); }
+    catch (e) { return `${title}：没改成，还是原来那样（${why(e)}）`; }
+    // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串每一条说的（2026-12-07 起整串）
+    const q = r === null && ask ? consentQuestion(title, (doc.lastComments() as readonly CommandComment[]).filter(isCanceledComment)) : null;
+    if (q) { ask!(q, () => { if (cur !== c) return null; c.edit = consentedEdit(c.edit); return change(key, value, true); }); return null; }   // 答应了 = 这一份之后改别的值不再问同一句
+    if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
+    c.step = r; c.values = next; c.note = noteOf(c.edit); rep = { edit: c.edit, values: next, step: r }; reshow();
+    return "";
+  }
   return {
     now: () => shown,
     offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0, note: noteOf(edit) }; rep = step === null ? null : { edit, values: { ...edit.values }, step }; reshow(); },
@@ -79,32 +114,7 @@ export function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule {
     },
     typeInto() { if (!cur || doc.gestureOpen) return false; cur.typing = ++typingN; reshow(); return true; },
     setOpen(open) { if (cur && cur.open !== open) { cur.open = open; reshow(); } },
-    change(key, value) {
-      if (!cur || doc.gestureOpen) return null;
-      const c = cur, title = c.edit.title;
-      if (!c.edit.fields.some((f) => f.key === key)) throw new Error(`lastStepEdit.change: no field ${key}`);
-      if (c.values[key] === value) return null;
-      const next = { ...c.values, [key]: value };
-      let calls: readonly ApiCall[] | null;
-      try { calls = c.edit.changed(next); } catch (e) { return `没改成：${why(e)}`; }
-      if (!calls || !calls.length) return `${title}：按这个值做不成，没改`;
-      if (doc.topHistoryStep() !== (c.step ?? c.anchor)) { cur = null; reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
-      if (c.step === null) {   // 还没有那一步：接一步新的
-        try { doc.runGesture(calls, { label: title }); } catch (e) { return `${title}：没改成（${why(e)}）`; }
-        const top = doc.topHistoryStep();
-        c.values = next;
-        if (top === c.anchor) { reshow(); return `${title}：按这个值做出来还是什么都没变`; }
-        c.step = top; c.note = noteOf(c.edit); if (top !== null) rep = { edit: c.edit, values: next, step: top }; reshow(); return "";
-      }
-      let r: number | null;
-      const step = c.step;
-      try { r = doc.adjustLastGesture(step, calls); }
-      catch (e) { return `${title}：没改成，还是原来那样（${why(e)}）`; }
-      // 重跑什么都没变（r === null）：命令说过话 = 没改成（任何代号都算，统筹 11-26：不看是不是 badArgs）；lastComments = 新那一串每一条说的（2026-12-07 起整串）
-      if (r === null) return doc.lastComments().length > 0 ? `${title}：没改成，还是原来那样` : `${title}：按这个值做出来什么都没变，刚才那一步原样留着`;
-      c.step = r; c.values = next; c.note = noteOf(c.edit); rep = { edit: c.edit, values: next, step: r }; reshow();
-      return "";
-    },
+    change: (key, value) => change(key, value, false),
     repeat(layer) {
       if (doc.gestureOpen) return "再做一次：先把手上这一下做完";
       if (!rep || doc.topHistoryStep() !== rep.step || !rep.edit.repeat) return "再做一次：上一步不能再做一次";

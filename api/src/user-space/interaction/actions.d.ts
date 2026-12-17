@@ -3,7 +3,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { placementsOf } from "../../derived-data/placements/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import { type ToolBase, type ToolDoc } from "../tools/base.ts";
-import type { LastStepEdit, PointerSample } from "../tools/tool.ts";
+import type { LastStepEdit, PointerSample, YesNoQuestion } from "../tools/tool.ts";
 import type { EntryDevice } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { type OptionContext } from "../../controller/tool-options.ts";
@@ -55,6 +55,8 @@ export interface ActionDeps {
     readonly menu: (rows: readonly MenuRow[]) => void;
     /** 开一扇弹窗（绘制工单第 20 刀）：照这一份先填参数；afterDone = 确定并且落定了一步之后叫。开不了 = 那一头自己在提示行说为什么。 */
     readonly openDialog: (edit: LastStepEdit, afterDone?: () => void) => void;
+    /** 做之前问一句 yes / no（绘制工单第 66 刀）：答应了 = 叫 run。 */
+    readonly ask: (q: YesNoQuestion, run: () => void) => void;
     /** 藏起 / 叫回所有窗：现在藏着没有、改成藏着或露着。 */
     readonly chromeHidden: () => boolean;
     readonly setChrome: (hidden: boolean) => void;

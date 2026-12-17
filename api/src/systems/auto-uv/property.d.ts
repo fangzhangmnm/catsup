@@ -14,6 +14,7 @@ export declare const POLICY_GROUP: Readonly<{
 export declare const UNWRAP_KEY: Readonly<{
     readonly method: "method";
     readonly density: "texel_density";
+    readonly densityScaleAttribute: "texel_density_scale_attribute";
 }>;
 export declare const PACK_KEY: Readonly<{
     readonly margin: "margin";
@@ -30,13 +31,15 @@ export interface UvPolicyEntry {
     readonly method: string | undefined;
     readonly density: number | undefined;
     readonly margin: number | undefined;
+    /** 密度倍数读面上的哪一列；没写 = 不乘。 */
+    readonly densityScaleAttribute: string | undefined;
     /** 条目里写着这一组没有（写的人要知道往哪一级写）。 */
     readonly hasUnwrap: boolean;
     readonly hasPack: boolean;
 }
 /** uv_policy 的值里这个 UV map 的条目。
  *  · property 没写、items 里没有这个 UV map = null（没有指派）；`written` 说 property 写着没有。
- *  · 整个值、items、条目、组不是字典，method 不是字符串，texel_density 不是正的有限的数，margin 不是不为负的整数 = "unreadable"。 */
+ *  · 整个值、items、条目、组不是字典，method 不是字符串，texel_density 不是正的有限的数，texel_density_scale_attribute 不是不空的字符串，margin 不是不为负的整数 = "unreadable"。 */
 export declare function readUvPolicyEntry(value: unknown, column: string): {
     readonly entry: UvPolicyEntry | null;
     readonly written: boolean;

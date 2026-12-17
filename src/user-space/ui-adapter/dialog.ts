@@ -50,7 +50,7 @@ export function dialogPart(d: { readonly ui: InteractionUiInterface; readonly be
       w.cur = cur; w.onClosed = () => { if (ui.display.dialog) cur.cancel(); };   // 人点了窗上的 × = 取消
       w.fw.setTitle(o.title);
       w.pane.set(o.sections, cur, { fresh: o.n !== shownN }); shownN = o.n;   // 新开的一扇：不管上一扇里正在打什么，照新的画
-      w.note.hidden = o.note === null; w.note.textContent = o.note ?? "";
+      const line = o.note ?? o.question; w.note.hidden = line === null; w.note.textContent = line ?? ""; w.note.classList.toggle("is-warn", o.note !== null);
       const [no, yes] = [...w.fw.body.querySelectorAll<HTMLButtonElement>(".dialog-actions button")];
       no!.textContent = o.cancel.label; yes!.textContent = o.confirm.label; yes!.classList.toggle("is-disabled", o.note !== null);
       holdForDialog(true);

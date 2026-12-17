@@ -20,7 +20,7 @@ import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../../document-model/geometry-type/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import type { ApiCommandMap } from "../../../systems/api/registry.ts";
-import { UV_POLICY, readUvPolicyEntry } from "../../../systems/auto-uv/index.ts";
+import { UV_POLICY, readUvPolicyEntry, texelDensityScaleOf } from "../../../systems/auto-uv/index.ts";
 import { cos, hypot, sin } from "../../../utilities/exact-math/index.ts";
 import type { AssetDoc } from "../../../document-model/asset-workpiece/index.ts";
 import { openStrokeFeel, paintLayers, paintLayerState, paintTargetState, RESAMPLE_MOST_TEXELS, sampleImageColor, uvMapCanvas, type KernelBrushPreset, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
@@ -170,11 +170,13 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   let shortest = unit, floor = unit;
   /** 这一笔在空间里的直径：第一次打中的那一点定，之后不变；null = 还没打中过（也就还没有笔尖可交）。 */
   let size: number | null = null;
-  const sizeFrom = (x: number, y: number, hitAt: readonly number[]): void => {
-    const px = pixelLengthAt(ctx, { ...view, x, y }, hitAt), s = pixelSize !== null ? pixelSize * unit : px ? Math.max(1, Number(o.size ?? row.size)) * px : 0;
+  const sizeFrom = (x: number, y: number, hitAt: readonly number[], texel: number): void => {
+    const px = pixelLengthAt(ctx, { ...view, x, y }, hitAt), s = pixelSize !== null ? pixelSize * texel : px ? Math.max(1, Number(o.size ?? row.size)) * px : 0;
     if (!(s > 0)) return;
-    size = s; floor = Math.min(unit, px ?? unit);
+    size = s; floor = Math.min(texel, px ?? texel);
   };
+  /** 还没铺过的面：照这张面铺出来会是多长（整体密度 × 它自己的密度倍数；绘制工单第 66 刀）。读不出倍数 = 照整体的。 */
+  const unitOf = (storedFace: number): number => unit / (texelDensityScaleOf(ctx.reader, layer, st.uv, storedFace) ?? 1);
   const seen = (texel: number | null | undefined): void => { if (pixelSize !== null && texel != null && texel < shortest) shortest = Math.max(texel, floor); };
   const placer: StrokeFeelPlacer = {
     dim: 3, get unit() { return shortest * (pixelSize ?? 1); },
@@ -184,8 +186,8 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
         const c = cache[i];
         if (c && c.x === cx[i] && c.y === cy[i]) { pts.push(c.hit); continue; }
         const r = seenRayOf(ctx, view, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r, pixelSize !== null ? st.uv : undefined) : null;
-        if (h && size === null) sizeFrom(cx[i], cy[i], h.at);
-        if (h) seen(h.texelLength);
+        if (h && size === null) sizeFrom(cx[i], cy[i], h.at, unitOf(h.storedFace));
+        if (h) seen(h.texelLength ?? unitOf(h.storedFace));
         cache[i] = { x: cx[i], y: cy[i], hit: h ? h.at : null };
         pts.push(cache[i].hit);
       }
@@ -256,7 +258,7 @@ function brushHover(ctx: ToolCtx, at: PointerSample, rows: readonly BrushPresetR
   let r = Math.max(1, Number(o.size ?? row.size)) / 2;
   if (row.pixel) {
     const st = paintTargetState(ctx.reader, layer, ctx.paintTarget), ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.kind === "ready" ? st.uv : undefined) : null, px = hit ? pixelLengthAt(ctx, at, hit.at) : null;
-    r = st.kind === "ready" && px ? Math.max(1, Number(o.pixelSize ?? 1)) * (hit!.texelLength ?? 1 / (densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY)) / px / 2 : 0;
+    r = st.kind === "ready" && px ? Math.max(1, Number(o.pixelSize ?? 1)) * (hit!.texelLength ?? 1 / ((densityOf(ctx, layer, st.uv) ?? FALLBACK_DENSITY) * (texelDensityScaleOf(ctx.reader, layer, st.uv, hit!.storedFace) ?? 1))) / px / 2 : 0;
   }
   if (r < 1.5) { ctx.area(null); return; }
   const mid = seenPoint(at, at.x, at.y);

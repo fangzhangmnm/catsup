@@ -1,6 +1,6 @@
 import type { ApiCall } from "../../systems/api/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
-import type { LastStepEdit } from "../tools/tool.ts";
+import type { LastStepEdit, YesNoQuestion } from "../tools/tool.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 /** 马后炮用到的文档的四个口（都是文档现成的）。 */
 export interface LastStepEditDoc {
@@ -47,4 +47,5 @@ export interface LastStepEditModule {
      *  交回要在提示行说的一句。 */
     repeat(layer: Guid): string;
 }
-export declare function openLastStepEdit(doc: LastStepEditDoc): LastStepEditModule;
+/** ask = 问人一句 yes / no，答应了叫 run（交互内核递；不给 = 要问的值当成没改成）。 */
+export declare function openLastStepEdit(doc: LastStepEditDoc, ask?: (q: YesNoQuestion, run: () => string | null) => void): LastStepEditModule;

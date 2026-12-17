@@ -53,7 +53,7 @@ import { MODIFIERS_PAGE } from "./object-sections/modifiers.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
-import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
+import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem, type YesNoQuestion } from "../tools/tool.ts";
 import { createMenuLayers, type ConfirmCancelInput, type EntryDevice, type InputReceiver, type InputSample, type MenuLayers, type MenuTicket, type SampledView } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { openLayerPath } from "./layer-path.ts";
@@ -233,7 +233,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const pc = deps.document.cursor(), wnc = deps.windows?.cursor() ?? null, pmc = deps.pageMenu?.cursor() ?? null;
   let noteSeen = deps.document.state().note?.n ?? 0;
   /** 马后炮模块（UX 表第 43 件）。 */
-  const lastStep = openLastStepEdit(doc);
+  const lastStep = openLastStepEdit(doc, (q, run) => askYesNo(q, () => { const said = run(); if (said) say(said); }));
   /** 弹窗模块（绘制工单第 20 刀）。 */
   const dialog = openDialogModule(doc);
   /** 这里刚说的那一句；底座又说话了 = null。 */
@@ -278,6 +278,16 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (no !== null) { refuse(no); return; }
     lastStep.dismiss(); menus.closeAll();
     say(`${edit.title}：改参数，画面跟着变`);
+  };
+  /** 一格字段正改着、手还没松（set 的 changing）。 */
+  let fieldChanging = false;
+  /** 做之前问一句 yes / no（绘制工单第 66 刀；一扇没有参数的弹窗）。手还没松 = 不弹，只说一句：松手那一下那一家会再问一次。 */
+  const askYesNo = (q: YesNoQuestion, run: () => void): void => {
+    if (fieldChanging) { refuse(`${q.title}：${q.text.replace(/要继续吗？$/, "松手之后问要不要继续")}`); return; }
+    const no = dialog.ask(q, run);
+    if (no !== null) { refuse(no); return; }
+    menus.closeAll(); stale = true;
+    say(q.text);
   };
   /** 弹窗开着：别的交互操作项、别的字段、清单都不收，说一句。 */
   const heldByDialog = (): boolean => { const n = dialog.now(); if (!n) return false; refuse(`先确定或者取消「${n.title}」`); return true; };
@@ -346,7 +356,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   /** 摄像机模块（施工单第 13 刀）：视角音位、没被认领的滚轮、右上角的拖柄经它转 / 平移 / 缩放。 */
   const camera = openCamera({ camAct: deps.camAct, get vp() { return deps.vp; } });
   const actions = openActions({ doc, scene, base, wb, snap: deps.snap, xray: deps.xray, registered, camAct: deps.camAct, vp: deps.vp, cursorAt, refresh,
-    say, refuse, pickTool, menu, openDialog, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
+    say, refuse, pickTool, menu, openDialog, ask: askYesNo, chromeHidden: () => chromeHidden, setChrome: (h) => { chromeHidden = h; stale = true; },
     offerLastStep: (step, edit) => { lastStep.offer(step, edit); stale = true; },
     repeatLast: (layer) => { const said = lastStep.repeat(layer); stale = true; return said; },
     typeIntoLastStep: () => { const ok = lastStep.typeInto(); if (ok) stale = true; return ok; } });
@@ -409,7 +419,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const viewSettings = openViewSettings({ wb, scene, say, ...(deps.autoTier ? { autoTier: deps.autoTier } : {}) });
   const layerPathBar = openLayerPath({ reader: doc.reader, scene, layerPath, setLayerPath: (p) => { wb.view.set(ACTIVE_PATH, [...p], scene); }, say });   // 顶栏下面那一行路径（2026-12-14）
   const modeBar = openModeBar({ wb, scene, say, pickTool: (id) => { if (modeTools.has(id)) pickTool(id); }, premise: (id) => base.premise(id) });   // 顶栏的模式下拉（绘制工单第 22 刀；paint target 那一格第 33 刀拿掉了）
-  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: fieldStep, openDialog: (edit) => { openDialog(edit); stale = true; }, say, refuse });
+  const objectWindow = openObjectWindow({ doc, scene, sources: [partSections, modifierSections, paintSections], layerPath, step: fieldStep, openDialog: (edit) => { openDialog(edit); stale = true; }, ask: askYesNo, say, refuse });
   /** 取色面板（绘制工单第 24 刀，2026-12-12）：开没开、指着哪个字段。 */
   const colorPanel = openColorPanel();
   /** 浮窗开没开、摆在哪（2026-12-09）：存在工作台的视图里，写只在 window-places.ts。大纲窗自己的一样 = 开着哪一页。 */
@@ -532,8 +542,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       sec.fields.push({ group: DIALOG_GROUP, key: f.key, def: f.def, value: n.values[f.key]!, once: true });
     }
     const computed = n.computed.map((f): InteractionField => ({ group: DISCLOSURE_GROUP, key: f.key, def: f.def, value: f.value, readOnly: true }));   // 算出来给人看的几格：自己一节，排在参数下面
-    return { n: n.n, title: n.title, sections: [...secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), ...(computed.length ? [{ id: "dialog:computed", title: null, fields: computed, items: [], note: null }] : [])], note: n.note,
-      confirm: { id: DIALOG_CONFIRM, label: "确定" }, cancel: { id: DIALOG_CANCEL, label: "取消" } };
+    return { n: n.n, title: n.title, sections: [...secs.map((x, i) => ({ id: `dialog:${i}`, title: x.title, fields: x.fields, items: [], note: null })), ...(computed.length ? [{ id: "dialog:computed", title: null, fields: computed, items: [], note: null }] : [])], note: n.note, question: n.question?.text ?? null,
+      confirm: { id: DIALOG_CONFIRM, label: n.question?.yes ?? "确定" }, cancel: { id: DIALOG_CANCEL, label: "取消" } };
   };
   /** 页面这一级递进来、要挂到文档那几项底下的（into = 那一项的 id）。 */
   const pageInto = (id: string): InteractionActionItem[] => (deps.pageMenu?.items() ?? []).filter((x) => x.into === id).map(({ into: _into, tab: _tab, ...x }) => x);
@@ -685,7 +695,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (group === WINDOW_PLACE_GROUP) { const k = windowPlaceOfKey(key); if (k && typeof value === "number") places.moved(k.window, k.field, value); stale = true; return; }   // 人挪了浮窗：不进配置；窗自己钳位置也走这里，不打断拖着的那一格
       if (group === COLOR_PANEL_GROUP && key === COLOR_PANEL_FOLLOW_KEY) { const t = colorTargetOf(value); if (t) { colorPanel.follow(t.group, t.key, t.path); stale = true; } return; }   // 取色面板指着的那一格里点着的换了：拖着那一格的时候也会来，不打断它
       stale = true;
-      fieldDrag.set(group, key, changing, () => setField(group, key, value));   // 「手还没松」和「定了」在这里并成一步（field-drag.ts）
+      fieldChanging = changing;
+      try { fieldDrag.set(group, key, changing, () => setField(group, key, value)); } finally { fieldChanging = false; }   // 「手还没松」和「定了」在这里并成一步（field-drag.ts）
     },
     act(id) {
       if (!open) throw new Error("InteractionKernel: closed");

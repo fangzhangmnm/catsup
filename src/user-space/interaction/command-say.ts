@@ -59,6 +59,12 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   // 改分辨率（paint.resample、paint.scale_atlas，绘制工单第 89 刀）
   const big = comments.find((c) => c.code === "canvasTooBig") as (Said & { readonly width?: unknown; readonly height?: unknown }) | undefined;
   if (big) return `${label}：画布会变成 ${String(big.width)} × ${String(big.height)}，太大了`;
+  const hold = comments.find((c) => c.code === "canvasCannotHold") as (Said & { readonly width?: unknown; readonly height?: unknown; readonly most?: unknown }) | undefined;
+  if (hold) return `${label}：没做，画布会变成 ${String(hold.width)} × ${String(hold.height)}，一边最多 ${String(hold.most)}，存不了`;
+  if (said.includes("densityScaleNotFound") || said.includes("densityScaleNotRight")) return `${label}：没做，密度倍数那一列不在，或者有面的倍数不是正数`;
+  if (said.includes("densityScaleManual")) return `${label}：没做，这个 UV map 是手动的，不自动铺`;
+  const coarser = comments.find((c) => c.code === "paintCoarser") as (Said & { readonly count?: unknown }) | undefined;
+  if (coarser) return `${o.done ?? label}：${String(coarser.count)} 张面的画变粗了，丢了的细节撤销可以回来`;
   if (said.includes("noFacesWithUvs")) return `${label}：没有一张面铺了 UV，没有可缩放的`;
   if (said.includes("needImageGuids")) return `${label}：没做，画要跟着面过去、那一边要新建图，新图的 GUID 没给够`;
   if (said.includes("imageNotReady")) return `${label}：没做，有一张图还没解开，画没法跟着面过去（等它解开再试）`;

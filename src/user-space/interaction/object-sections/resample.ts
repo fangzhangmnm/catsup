@@ -6,20 +6,15 @@
 // 新的大小 = 第一格 × 「再乘」那一格。两格都一直露着：选了倍数下面的钮不挪（家族根 CLAUDE.md「快毕业的界面位置要稳」）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { EnumOption, NumberOption, OptionValue, TextOption } from "../../../controller/tool-options.ts";
-import { RESAMPLE_FILTERS, uvMapCanvas } from "../../../systems/paint/index.ts";
+import { uvMapCanvas } from "../../../systems/paint/index.ts";
+import { RESAMPLE_FILTER_OPTION, type ResampleChoices } from "../../tools/paint/resample-options.ts";
+export type { ResampleChoices } from "../../tools/paint/resample-options.ts";
 import { UNWRAP_METHOD, UV_POLICY, readUvPolicyEntry } from "../../../systems/auto-uv/index.ts";
 import type { LastStepEdit } from "../../tools/tool.ts";
-
-/** 上一次选的方式。 */
-export interface ResampleChoices { filter: string }
 
 const TIMES: EnumOption = { kind: "enum", label: "再乘", def: "1", scope: "session", values: [
   { id: "0.25", label: "÷4" }, { id: "0.5", label: "÷2" }, { id: "1", label: "×1" }, { id: "2", label: "×2" }, { id: "4", label: "×4" },
 ] };
-/** 放大缩小的方式：有哪几种、先后、默认（第一个）只在绘制系统的 RESAMPLE_FILTERS；这里只写给人看的名字（照画画软件 src/frontend/resample-modes.ts）。
- *  画画的「画布重采样」没有样条，自由变换有；双三次默认、样条留作自选是 user 2026-07-29 在画画里定的。 */
-const FILTER_LABELS: Readonly<Record<(typeof RESAMPLE_FILTERS)[number], string>> = { bicubic: "双三次（高质量）", area: "缩小优化（清晰）", linear: "双线性（软）", spline: "样条（反复改不糊）", nearest: "最近邻（像素画）" };
-const FILTER: EnumOption = { kind: "enum", label: "插值", def: RESAMPLE_FILTERS[0], scope: "session", values: RESAMPLE_FILTERS.map((id) => ({ id, label: FILTER_LABELS[id] })) };
 const number = (label: string, def: number, min: number): NumberOption => ({ kind: "number", label, def, min, max: 1e6, step: 1, scope: "session" });
 const SIZE: TextOption = { kind: "text", label: "画布" };
 
@@ -36,7 +31,7 @@ export function resampleEdit(reader: AssetReader, asset: Guid, column: string, c
   const wanted = (v: Readonly<Record<string, OptionValue>>): number => Number(v.size) * Number(v.times);
   return {
     title: "改分辨率",
-    fields: [{ key: "size", def: number(auto ? "texel / 米" : "画布宽", base, auto ? 0.01 : 1) }, { key: "times", def: TIMES }, { key: "filter", def: FILTER }],
+    fields: [{ key: "size", def: number(auto ? "texel / 米" : "画布宽", base, auto ? 0.01 : 1) }, { key: "times", def: TIMES }, { key: "filter", def: RESAMPLE_FILTER_OPTION }],
     values: { size: base, times: "1", filter: choices.filter },
     changed(v) {
       const filter = choices.filter = String(v.filter);

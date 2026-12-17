@@ -1,7 +1,7 @@
 import { type ApiGesture } from "../../systems/api/index.ts";
 import type { CommandComment } from "../../document-model/undo/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
-import type { ComputedField, LastStepEdit } from "../tools/tool.ts";
+import type { ComputedField, LastStepEdit, YesNoQuestion } from "../tools/tool.ts";
 /** 弹窗用到的文档的口（都是文档现成的手势的口）。 */
 export interface DialogDoc {
     readonly gestureOpen: boolean;
@@ -19,6 +19,11 @@ export interface DialogNow {
     readonly values: Readonly<Record<string, OptionValue>>;
     /** 照现在这组值做不成时的一句为什么；做得成 = null。 */
     readonly note: string | null;
+    /** 要人点头才往下做的一句和那颗钮上的字（ask 开的；或者这组值太大）；没有 = null。有它时确定照收。 */
+    readonly question: {
+        readonly text: string;
+        readonly yes: string;
+    } | null;
     /** 照现在这组值算出来、只给人看的几格；声明没写 = 空。 */
     readonly computed: readonly ComputedField[];
 }
@@ -27,6 +32,8 @@ export interface DialogModule {
     now(): DialogNow | null;
     /** 开一扇。交回 null = 开了；开不了 = 一句为什么（已经有手势开着、已经有一扇开着）。afterDone = 确定并且真的落定了一步之后叫一次。 */
     open(edit: LastStepEdit, afterDone?: () => void): string | null;
+    /** 做之前问一句：按「继续」= 关窗、叫 run；取消 = 什么都没发生。已经有一扇开着 = 交回一句为什么。 */
+    ask(q: YesNoQuestion, run: () => void): string | null;
     /** 人改了一格：回到记号、换参数重跑、发布一帧。没开、值没变 = 什么都不做。 */
     change(key: string, value: OptionValue): void;
     /** 确定。交回 { closed, said }：closed = 弹窗关了没有；said = 要在提示行说的一句（"" = 不说）。 */

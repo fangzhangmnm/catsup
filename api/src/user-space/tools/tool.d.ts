@@ -468,6 +468,13 @@ export interface ComputedField {
 }
 /** 马后炮的一份：这一步的名字、能改的参数（带键名，键 = values 的键）、现在的值、换参数之后交哪串调用。
  *  参数的声明和工具选项同一种（OptionDef）：pinned: "bar" = 折叠时也露在条上（没有一个标 = 露第一个）；section = 「…」里归哪一节；先后 = fields 的先后（UX 表第 43 件）。 */
+/** 做之前问一句 yes / no（绘制工单第 66 刀，2026-12-17；user：「需要和其他的护栏对齐，其他的都是yes no的」）：代价大（很慢、可能撑爆内存）、但人要做就做的事。
+ *  text = 会怎样 + 要不要继续；yes = 那颗钮上的字，另一颗是「取消」。界面 = 弹窗那一扇（../interaction/dialog.ts 的 ask）。 */
+export interface YesNoQuestion {
+    readonly title: string;
+    readonly text: string;
+    readonly yes: string;
+}
 export interface LastStepEdit {
     readonly title: string;
     readonly fields: readonly {
@@ -485,6 +492,8 @@ export interface LastStepEdit {
     note?(said: readonly {
         readonly code: string;
     }[]): string | null;
+    /** 这组值做之前要先问一句的（细分级数很高）；不用问 = null；不写这个口 = 从来不问。马后炮改值时问；命令跑了才知道要问的（画布太大）不经这里，见 ../interaction/consent-question.ts。 */
+    askFirst?(values: Readonly<Record<string, OptionValue>>): YesNoQuestion | null;
     /** 照现在的值算出来、只给人看的几格（按颜色拆图层：拆出哪几种颜色、各占多少）。画在参数下面，只读，键不许和参数的重。只有弹窗画它；每改一次值问一次。不写 = 没有。 */
     computed?(values: Readonly<Record<string, OptionValue>>): readonly ComputedField[];
 }

@@ -6,6 +6,7 @@
 //   · input  输入那一侧唯一的口（给输入抽象层的 attachInput）
 //   · marks  画面的口：画面上的标记，辅助几何的清单（给画风；UX 表第 37 件）
 // 交互内核（kernel.ts、actions.ts、command-say.ts、ui-interface.ts）和交互外围（periphery/）都不 import 这个文件。
+import { densityItems } from "../tools/paint/density-items.ts";   // 密度倍数（绘制工单第 66 刀）
 import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import { openSnapCache } from "../../systems/snap/cache.ts";
@@ -114,7 +115,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   const withCommands = (f: ToolContext): ToolContext => (ctx, at) => {
     const pop = f(ctx, at);
     if (!pop) return null;
-    const seen = new Set<string>(), items = [...pop.items, ...targetsOf(ctx, pop).flatMap((t) => [...baseContextItems(ctx, t.on), ...hierarchyItems(ctx, at, t, p.newChildTypes, elementPoints), ...p.contextCommands(ctx, at, t.on)])];
+    const seen = new Set<string>(), items = [...pop.items, ...targetsOf(ctx, pop).flatMap((t) => [...baseContextItems(ctx, t.on), ...hierarchyItems(ctx, at, t, p.newChildTypes, elementPoints), ...p.contextCommands(ctx, at, t.on), ...densityItems(ctx, at, t.on)])];
     return { ...pop, items: items.filter((it) => !seen.has(it.id) && !!seen.add(it.id)) };
   };
   /** 键表认出的动作交什么项：层次编辑的键（做成组件、炸开、合并进这个；和右键那一栏同一份，2026-12-06）先问，不是 = 各家引擎的（要光标）。 */
