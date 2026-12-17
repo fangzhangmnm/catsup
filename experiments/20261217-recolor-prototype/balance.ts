@@ -37,6 +37,23 @@ export function balancer(b: Balance, at: V3): (l: V3) => V3 {
   return (l) => { const w = weights(l[0], at); return pull([l[0], l[1] + w[0] * o[0]![0]! + w[1] * o[1]![0]! + w[2] * o[2]![0]!, l[2] + w[0] * o[0]![1]! + w[1] * o[1]![1]! + w[2] * o[2]![1]!]); };
 }
 
+// ---- 四个色轮：全部、暗、中、亮（user 12-17 点头的；结构同达芬奇的调色轮、Lightroom 的颜色分级）----
+// 每个轮子四个数：x、y = 往哪个颜色偏、偏多少（圆盘里的一点，−1…1，方向 = OKLab 的色相）；light、sat −100…100。w = 上面那三份权重：
+//   染色  o = o全 + w₁·o暗 + w₂·o中 + w₃·o亮，o = (x, y)·WHEEL_REACH
+//   饱和  k = (1 + sat全/100) · (1 + (w₁·sat暗 + w₂·sat中 + w₃·sat亮)/100)
+//   明度  ΔL = (light全 + w₁·light暗 + w₂·light中 + w₃·light亮)/100 · LIGHT_REACH
+//   结果  L' = L + ΔL，(a, b)' = k·(a, b) + o；出了 sRGB 照上面那样收回来。权重照吃进来的明度算，不照调完的算。
+export interface Wheel { x: number; y: number; light: number; sat: number }
+export interface Wheels { z: [Wheel, Wheel, Wheel, Wheel]; at: V3 | null }
+export const WHEEL_REACH = 0.14, LIGHT_REACH = 0.35;
+const still = (): Wheel => ({ x: 0, y: 0, light: 0, sat: 0 });
+export const noWheels = (): Wheels => ({ z: [still(), still(), still(), still()], at: null });
+export const wheelsTouched = (w: Wheels) => w.z.some((q) => q.x !== 0 || q.y !== 0 || q.light !== 0 || q.sat !== 0);
+export function wheeler(q: Wheels, at: V3): (l: V3) => V3 {
+  const [all, ...z] = q.z; return (l) => { const w = weights(l[0], at), mix = (f: (x: Wheel) => number) => z.reduce((s, x, i) => s + w[i]! * f(x), 0), k = (1 + all.sat / 100) * (1 + mix((x) => x.sat) / 100);
+    return pull([Math.min(1, Math.max(0, l[0] + (all.light + mix((x) => x.light)) / 100 * LIGHT_REACH)), l[1] * k + (all.x + mix((x) => x.x)) * WHEEL_REACH, l[2] * k + (all.y + mix((x) => x.y)) * WHEEL_REACH]); };
+}
+
 /** 一堆颜色，各有多少个。 */
 export interface Cell { readonly tone: number; readonly n: number; readonly rgb: V3 }
 /** 把手自动摆在哪：照这堆颜色真有的明暗。最暗的 5%、一半、最亮的 5%；中间那个不贴着两头；几乎只有一种明暗 = 两边各留一段。 */

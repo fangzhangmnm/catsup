@@ -4,7 +4,7 @@
 import { mountColorWheel, mountRampEditor, mountCurveEditor, rampCssGradient, bakeRampLut, setStopColor, hexToRgba8, type ColorRamp } from "@internal/workbench-elements";
 import { swatchesOf, lab, labHex, type Swatch, type V3 } from "./palette.ts";
 import { flatTones } from "./flat.ts";
-import { noBalance, oldWeights, weights } from "./balance.ts";
+import { noBalance, oldWeights, weights, WHEEL_REACH, type Wheel } from "./balance.ts";
 import { enc } from "./gamut.ts";
 import { bake, cellsOf, contactOf, groupTones, makeGroup, moveTogether, nearestTone, LUT, MAX, RECOLOR_FS, type Group } from "./materials.ts";
 import { active, atOf, CHANNELS, KINDS, makeStep, walk, type Batch, type Kind, type Spots, type Step } from "./stack.ts";
@@ -72,7 +72,7 @@ function upload(bmp: ImageBitmap, pos: number[], nrm: number[], uv: number[], id
 // ---- 状态：改过的东西只记在每个色组的那一串和整张画的那一串（steps）里 ----
 interface Set { g: Group; steps: Step[] }
 interface Open { model: Model; swatches: Swatch[]; groups: Set[]; picked: number; stop: number; cells: Cell[]; whole: Step[]; lut: WebGLTexture; baked: string[]; yaw: number; pitch: number; dist: number; pan: [number, number] }
-const opened = new Map<string, Open>(); let cur: Open, curId = "", lit = true, peek = false, together = true, joining = false, dirty = true, stale = true;
+const opened = new Map<string, Open>(); let cur: Open, curId = "", lit = true, peek = false, together = false, joining = false, dirty = true, stale = true;
 const byShare = (o: Open, tones: number[]) => tones.reduce((a, i) => a + o.swatches[i]!.share, 0);
 const fresh = (g: Group): Set => ({ g, steps: [makeStep("ramp", g)] });
 function regroup(o: Open, sets: number[][]): void { const keep = new Map(o.groups.map((x) => [[...x.g.tones].sort().join(), x])); o.groups = sets.map((t) => keep.get([...t].sort().join()) ?? fresh(makeGroup(o.swatches, t))).sort((a, b) => byShare(o, b.g.tones) - byShare(o, a.g.tones)); o.baked = []; }
@@ -155,11 +155,14 @@ const RAMP_TEXT = { interp: "插值", interps: { linear: "线性", constant: "�
 // 亮暗一起调
 let before: { ramp: ColorRamp; i: number } | null = null;   // 按下那一刻的色带：一起调的时候从它算，来回拖不走样
 const wheel = mountColorWheel({ value: "#888888", text: { svPad: "饱和度和明度", hue: "色相", hex: "颜色：#rrggbb" }, emit: (v, changing) => {
-  const s = step(); if (!s?.ramp) return; before ??= { ramp: structuredClone(s.ramp), i: cur.stop }; if (together) s.ramp = moveTogether(before.ramp, before.i, v); else setStopColor(s.ramp, cur.stop, hexToRgba8(v)!); if (!changing) before = null; ramp.update(s.ramp); changed(); } });
+  const s = step(); if (!s?.ramp) return; hsbOf = toHsb(hexToRgba8(v)!); before ??= { ramp: structuredClone(s.ramp), i: cur.stop }; if (together) s.ramp = moveTogether(before.ramp, before.i, v); else setStopColor(s.ramp, cur.stop, hexToRgba8(v)!); if (!changing) before = null; ramp.update(s.ramp); changed(); } });   // 一起调 = 别的色标照同一个变法跟着
 $("wheel").append(wheel.el);
+/** 方块跟着真的大小画，不然上面的圈会压扁。 */
+const crisp = (w: { el: HTMLElement; update(v: string): void }, now: () => string | null) => { const pad = w.el.querySelector("canvas")!; new ResizeObserver(() => { if (!pad.clientWidth) return; pad.width = pad.clientWidth; pad.height = pad.clientHeight; const v = now(); if (v) { w.update(v === "#000000" ? "#000001" : "#000000"); w.update(v); } }).observe(pad); };
+crisp(wheel, () => { const q = step()?.ramp?.stops[cur.stop]; return q ? hexOf(q.rgba) : null; });
 const ramp = mountRampEditor({ value: { stops: [{ t: 0, rgba: [0, 0, 0, 255] }, { t: 1, rgba: [255, 255, 255, 255] }], interp: "linear", space: "oklab" }, selected: 0, ariaLabel: "这一组从暗到亮的颜色",
   text: RAMP_TEXT, selectClass: "strip-select",
-  emit: (r) => { const s = step(); if (s?.ramp) { s.ramp = r; changed(); } }, onSelect: (i) => { if (i < 0) return; cur.stop = i; const s = ramp.selectedStop(); if (s) wheel.update(hexOf(s.rgba)); } });
+  emit: (r) => { const s = step(); if (s?.ramp) { s.ramp = r; changed(); } }, onSelect: (i) => { if (i < 0) return; cur.stop = i; const s = ramp.selectedStop(); if (s) { wheel.update(hexOf(s.rgba)); paint(); } } });
 $("ramp").append(ramp.el);
 for (const el of ramp.el.querySelectorAll<HTMLElement>("*")) if (!el.children.length && el.textContent === "色彩空间") { const next = el.nextElementSibling as HTMLElement | null; el.hidden = true; if (next) next.hidden = true; }   // 这一页固定在 OKLab 里算，那一格不起作用，不露
 for (const b of $("link").querySelectorAll("button")) b.onclick = () => { together = b.dataset.id === "all"; paint(); };
@@ -172,31 +175,51 @@ for (const b of $("channel").querySelectorAll("button")) b.onclick = () => { cha
 // 渐变映射
 let mapStop = 0; const mapWheel = mountColorWheel({ value: "#000000", text: { svPad: "饱和度和明度", hue: "色相", hex: "颜色：#rrggbb" }, emit: (v) => { const s = step(); if (!s?.map) return; setStopColor(s.map, mapStop, hexToRgba8(v)!); mapRamp.update(s.map); changed(); } });
 const mapRamp = mountRampEditor({ value: makeStep("map", null).map!, selected: 0, ariaLabel: "渐变映射的色带", text: RAMP_TEXT, selectClass: "strip-select", emit: (r) => { const s = step(); if (s?.map) { s.map = r; changed(); } }, onSelect: (i) => { if (i < 0) return; mapStop = i; const q = mapRamp.selectedStop(); if (q) mapWheel.update(hexOf(q.rgba)); } });
-$("map").append(mapRamp.el, mapWheel.el);
+$("map").append(mapRamp.el, mapWheel.el); crisp(mapWheel, () => { const q = step()?.map?.stops[mapStop]; return q ? hexOf(q.rgba) : null; });
 
 const slider = (box: string, a: string, b: string, most: number, input: (v: number) => void) => { const row = document.createElement("label"); row.innerHTML = `<span>${a}</span><input type="range" min="${-most}" max="${most}" value="0"><span>${b}</span>`; const el = row.querySelector("input")!; el.oninput = () => { input(+el.value); changed(); }; $(box).append(row); return el; };
+// 色标的色相、饱和度、明度：取色板的同一个颜色（HSB，同 Photoshop 的取色器），一根只动一样
+let hsbOf: [number, number, number] = [0, 0, 0];
+const toHsb = (c: readonly number[]): [number, number, number] => { const [r, g, b] = c as [number, number, number], mx = Math.max(r, g, b), d = mx - Math.min(r, g, b), h = !d ? hsbOf[0] : mx === r ? ((g - b) / d + 6) % 6 * 60 : mx === g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60; return [h, mx ? d / mx * 100 : hsbOf[1], mx / 2.55]; };
+const ofHsb = ([h, S, B]: readonly number[]) => "#" + [5, 3, 1].map((n) => { const k = (n + h! / 60) % 6; return Math.round(B! * 2.55 * (1 - S! / 100 * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); }).join("");
+const knob = ([["色相", 360], ["饱和度", 100], ["明度", 100]] as const).map(([n, most], k) => { const row = document.createElement("label"); row.innerHTML = `<span>${n}</span><input type="range" min="0" max="${most}" step="any"><span class="num"></span>`; const el = row.querySelector("input")!; $("knob").append(row);
+  el.oninput = () => { const q = step(); if (!q?.ramp) return; before ??= { ramp: structuredClone(q.ramp), i: cur.stop }; hsbOf[k] = +el.value; const v = ofHsb(hsbOf); if (together) q.ramp = moveTogether(before.ramp, before.i, v); else setStopColor(q.ramp, cur.stop, hexToRgba8(v)!); ramp.update(q.ramp); wheel.update(v); changed(); }; el.onchange = () => { before = null; }; return el; });
+
+// 四个色轮
+const wheelUi = ["全部", "暗部", "中间", "亮部"].map((n, z) => {
+  const box = document.createElement("div"); box.className = "cw"; box.innerHTML = `<h4>${n}</h4><canvas title="拖 = 往那个颜色偏；点两下 = 归零"></canvas><label><span>明度</span><input type="range" min="-100" max="100" value="0"></label><label><span>饱和</span><input type="range" min="-100" max="100" value="0"></label>`; $("wheels").append(box);
+  const cv = box.querySelector("canvas")!, [light, sat] = [...box.querySelectorAll("input")] as [HTMLInputElement, HTMLInputElement], q = (): Wheel | null => step()?.wheels?.z[z] ?? null; let from: { x: number; y: number; px: number; py: number } | null = null;
+  light.oninput = () => { q()!.light = +light.value; changed(); }; sat.oninput = () => { q()!.sat = +sat.value; changed(); };
+  // 拖的是点，不是点到哪跳到哪：手指盖住也能细调。屏幕的上 = OKLab 的 +b（黄）、右 = +a（红）
+  cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); from = { x: q()!.x, y: q()!.y, px: e.clientX, py: e.clientY }; }; cv.onpointerup = cv.onpointercancel = () => { from = null; };
+  cv.onpointermove = (e) => { if (!from) return; const R = cv.clientWidth / 2 - 6; let x = from.x + (e.clientX - from.px) / R, y = from.y - (e.clientY - from.py) / R; const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; } Object.assign(q()!, { x, y }); changed(); };
+  cv.ondblclick = () => { Object.assign(q()!, { x: 0, y: 0 }); changed(); };
+  let disc: ImageData | null = null; return () => { const w = q(), W = Math.round(cv.clientWidth * devicePixelRatio); if (!w || !W) return; const g = cv.getContext("2d")!; if (!disc || disc.width !== W) { cv.width = cv.height = W; disc = g.createImageData(W, W); const R = W / 2 - 6 * devicePixelRatio; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const x = (i + .5 - W / 2) / R, y = (W / 2 - j - .5) / R, d = Math.hypot(x, y); if (d > 1 + 1 / R) continue; const c = hexToRgba8(labHex([0.78, x * WHEEL_REACH, y * WHEEL_REACH]))!; disc.data.set([c[0], c[1], c[2], Math.max(0, Math.min(1, (1 - d) * R + 1)) * 255], (j * W + i) * 4); } }
+    g.putImageData(disc, 0, 0); const R = W / 2 - 6 * devicePixelRatio, X = W / 2 + w.x * R, Y = W / 2 - w.y * R, p = devicePixelRatio; g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = p; g.beginPath(); g.moveTo(W / 2, W / 2); g.lineTo(X, Y); g.stroke(); g.beginPath(); g.arc(X, Y, 6 * p, 0, 7); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 2 * p; g.strokeStyle = "#222"; g.stroke(); light.value = String(w.light); sat.value = String(w.sat); };
+});
+
 // 色相 / 饱和度
 const hsb = ([["色相", 180], ["饱和度", 100], ["亮度", 100], ["对比度", 100]] as const).map(([n, most], k) => slider("hsb", n, "", most, (v) => { const s = step(); if (s?.hsb) s.hsb[k] = v; }));
 
 // 色彩平衡
-const bal = () => step()?.balance ?? noBalance();
+const bal = () => step()?.balance ?? noBalance(), zoned = (): { at: V3 | null; old?: boolean } => step()?.wheels ?? bal();   // zoned = 直方图和把手现在管着的那一份
 const sliders = [["青", "红"], ["品红", "绿"], ["黄", "蓝"]].map(([a, b], k) => slider("axes", a!, b!, 100, (v) => { bal().v[zone * 3 + k] = v; })), hist = $<HTMLCanvasElement>("hist"), PAD = 9;
 /** 直方图：横 = 明度，柱子 = 这一步吃进来、调过之后的颜色；三条线 = 每个明度各听多少；三个把手。 */
 function drawHist(s: Step): void {
-  const spots = inputOf(s), b = s.balance!, at = atOf(b, spots), r = devicePixelRatio, W = hist.clientWidth, H = hist.clientHeight, plot = H - 18, g = hist.getContext("2d")!, N = 80, X = (x: number) => PAD + x * (W - 2 * PAD);
+  const spots = inputOf(s), b = zoned(), at = atOf(b, spots), r = devicePixelRatio, W = hist.clientWidth, H = hist.clientHeight, plot = H - 18, g = hist.getContext("2d")!, N = 80, X = (x: number) => PAD + x * (W - 2 * PAD);
   hist.width = W * r; hist.height = H * r; g.scale(r, r); const after = walk([s], owner(), spots).out.px, bins = Array.from({ length: N }, () => [0, 0, 0, 0]); spots.n.forEach((n, i) => { const L = lab(spots.px[i * 4]!, spots.px[i * 4 + 1]!, spots.px[i * 4 + 2]!)[0], q = bins[Math.min(N - 1, Math.max(0, Math.floor(L * N)))]!; q[0]! += n; for (let k = 0; k < 3; k++) q[k + 1]! += after[i * 4 + k]! * n; });
   const top = Math.max(1, ...bins.map((q) => q[0]!)); g.fillStyle = "#e9e6de"; g.fillRect(PAD, 0, W - 2 * PAD, plot);
   bins.forEach((q, i) => { if (!q[0]) return; const h = Math.max(3, (q[0] / top) ** 0.4 * (plot - 4)); g.fillStyle = `rgb(${[1, 2, 3].map((k) => Math.round(q[k]! / q[0]!)).join()})`; g.fillRect(X(i / N), plot - h, (W - 2 * PAD) / N + 0.5, h); });
   const ink = ["#3b4a8f", "#6b6b6b", "#c9822b"]; for (let z = 0; z < 3; z++) { g.beginPath(); for (let i = 0; i <= 120; i++) { const x = i / 120, y = b.old ? oldWeights(enc(x ** 3))[z]! : weights(x, at)[z]!; g[i ? "lineTo" : "moveTo"](X(x), plot - 2 - y * (plot - 6)); } g.strokeStyle = "#fff"; g.lineWidth = 3.5; g.stroke(); g.strokeStyle = ink[z]!; g.lineWidth = z === zone ? 2.2 : 1; g.stroke(); }
   if (!b.old) at.forEach((x, z) => { g.beginPath(); g.moveTo(X(x), plot + 1); g.lineTo(X(x) - 7, plot + 12); g.lineTo(X(x) + 7, plot + 12); g.closePath(); g.fillStyle = ink[z]!; g.fill(); if (z === zone) { g.strokeStyle = "#2b6cb0"; g.lineWidth = 2; g.stroke(); } });
 }
-let held = -1; const histX = (e: PointerEvent) => { const q = hist.getBoundingClientRect(); return (e.clientX - q.left - PAD) / (q.width - 2 * PAD); }, handles = () => atOf(bal(), inputOf(step()!));
-hist.addEventListener("pointerdown", (e) => { if (bal().old) return; const at = handles(), x = histX(e); held = at.reduce((a, v, i) => (Math.abs(v - x) < Math.abs(at[a]! - x) ? i : a), 0); zone = held; hist.setPointerCapture(e.pointerId); paint(); });
-hist.addEventListener("pointermove", (e) => { if (held < 0) return; const at = [...handles()] as V3, gap = 0.02; at[held] = Math.min(held < 2 ? at[held + 1]! - gap : 1, Math.max(held > 0 ? at[held - 1]! + gap : 0, histX(e))); bal().at = at; changed(); });
+let held = -1; const histX = (e: PointerEvent) => { const q = hist.getBoundingClientRect(); return (e.clientX - q.left - PAD) / (q.width - 2 * PAD); }, handles = () => atOf(zoned(), inputOf(step()!));
+hist.addEventListener("pointerdown", (e) => { if (zoned().old) return; const at = handles(), x = histX(e); held = at.reduce((a, v, i) => (Math.abs(v - x) < Math.abs(at[a]! - x) ? i : a), 0); zone = held; hist.setPointerCapture(e.pointerId); paint(); });
+hist.addEventListener("pointermove", (e) => { if (held < 0) return; const at = [...handles()] as V3, gap = 0.02; at[held] = Math.min(held < 2 ? at[held + 1]! - gap : 1, Math.max(held > 0 ? at[held - 1]! + gap : 0, histX(e))); zoned().at = at; changed(); });
 for (const t of ["pointerup", "pointercancel"]) hist.addEventListener(t, () => { held = -1; });
 for (const b of $("zone").querySelectorAll("button")) b.onclick = () => { zone = +b.dataset.id!; paint(); };
 for (const b of $("formula").querySelectorAll("button")) b.onclick = () => { bal().old = b.dataset.id === "old"; changed(); };
-$("auto").onclick = () => { bal().at = null; changed(); }; $("zero").onclick = () => { bal().v.fill(0); changed(); };
+$("auto").onclick = () => { zoned().at = null; changed(); }; $("zero").onclick = () => { bal().v.fill(0); changed(); };
 $("keep").onchange = () => { bal().keep = $<HTMLInputElement>("keep").checked; changed(); };
 
 // 那一串
@@ -211,7 +234,7 @@ function rows(): void {
     grip.onpointermove = (e) => { if (!el.classList.contains("held")) return; const l = steps(), i = l.indexOf(s), up = el.previousElementSibling as HTMLElement | null, down = el.nextElementSibling as HTMLElement | null, mid = (x: HTMLElement) => { const q = x.getBoundingClientRect(); return q.top + q.height / 2; };   // 挪的是旁边那一行，手里这一行不动，按住才不会断
       if (up && e.clientY < mid(up)) { el.after(up); l.splice(i, 1); l.splice(i - 1, 0, s); changed(); } else if (down && e.clientY > mid(down)) { el.before(down); l.splice(i, 1); l.splice(i + 1, 0, s); changed(); } };
     grip.onpointerup = grip.onpointercancel = () => { $("steps").classList.remove("dragging"); el.classList.remove("held"); };
-    if (s.id === openId) { const body = $("edit-" + s.kind); el.append(body); if (s.ramp) { cur.stop = Math.max(0, Math.min(s.ramp.stops.length - 1, cur.stop)); } } return el; }));
+    if (s.id === openId) { const body = $("edit-" + s.kind); el.append(body); if (s.wheels || s.balance) body.prepend($("histbox")); if (s.ramp) { cur.stop = Math.max(0, Math.min(s.ramp.stops.length - 1, cur.stop)); } } return el; }));
   const s = step(); if (s?.ramp) { ramp.update(s.ramp); ramp.select(cur.stop); wheel.update(hexOf(s.ramp.stops[cur.stop]!.rgba)); } if (s?.curves) curve.update(s.curves[channel]); if (s?.map) { mapStop = Math.min(mapStop, s.map.stops.length - 1); mapRamp.update(s.map); mapRamp.select(mapStop); mapWheel.update(hexOf(s.map.stops[mapStop]!.rgba)); }
   $("add").replaceChildren(...KINDS.filter((k) => scope === "group" || k.kind !== "ramp").map((k) => { const b = document.createElement("button"); b.className = "btn"; b.dataset.id = k.kind; b.textContent = k.name; b.onclick = () => { const n = makeStep(k.kind, owner()); steps().push(n); openId = n.id; openKind = k.kind; rows(); }; return b; }));
   paint();
@@ -238,7 +261,8 @@ function paint(): void {
   for (const el of $("steps").children) { const q = steps().find((x) => x.id === +(el as HTMLElement).dataset.id!)!; el.classList.toggle("off", !q.on); el.classList.toggle("idle", !active(q, owner())); (el.querySelector(".eye") as HTMLInputElement).checked = q.on; }
   $("was").style.background = rampCssGradient(bakeRampLut(set.g.source)); $("join").textContent = joining ? "点要并进来的那一组" : "并入另一组…"; $("join").classList.toggle("on", joining); $<HTMLButtonElement>("split").disabled = set.g.tones.length < 2;
   const fixed = set.steps.length === 1 && set.steps[0]!.kind === "ramp"; $<HTMLButtonElement>("reset-one").disabled = scope === "whole" ? !cur.whole.length : !busy(set) && fixed; $<HTMLButtonElement>("reset-all").disabled = !cur.whole.length && cur.groups.every((x) => !busy(x) && x.steps.length === 1);
-  if (s?.hsb) hsb.forEach((el, k) => { el.value = String(s.hsb![k]); }); if (s?.balance) { sliders.forEach((el, k) => { el.value = String(s.balance!.v[zone * 3 + k]); }); $<HTMLButtonElement>("auto").disabled = !s.balance.at || s.balance.old; $<HTMLInputElement>("keep").checked = s.balance.keep; $<HTMLInputElement>("keep").disabled = s.balance.old; drawHist(s); }
+  if (s?.hsb) hsb.forEach((el, k) => { el.value = String(s.hsb![k]); }); if (s?.balance) { sliders.forEach((el, k) => { el.value = String(s.balance!.v[zone * 3 + k]); }); $<HTMLInputElement>("keep").checked = s.balance.keep; $<HTMLInputElement>("keep").disabled = s.balance.old; }
+  if (s?.ramp) { hsbOf = before ? hsbOf : toHsb(s.ramp.stops[cur.stop]!.rgba); knob.forEach((el, k) => { el.value = String(hsbOf[k]); el.nextElementSibling!.textContent = String(Math.round(hsbOf[k]!)); }); } if (s?.wheels) wheelUi.forEach((f) => f()); if (s?.wheels || s?.balance) { $<HTMLButtonElement>("auto").disabled = !zoned().at || !!zoned().old; drawHist(s); }
 }
 for (const b of $("scope").querySelectorAll("button")) b.onclick = () => { scope = b.dataset.id as typeof scope; rows(); };
 for (const m of MODELS) { const b = document.createElement("button"); b.textContent = m.name; b.dataset.id = m.id; b.onclick = () => void open(m.id); $("models").append(b); }
@@ -256,6 +280,6 @@ const hold = (on: boolean) => () => { peek = on; stale = true; }; $("peek").addE
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /** 测试用（run.mjs）。 */
-(window as any).__probe = { state: () => { const now = results(), q = step(); return { id: curId, groups: cur.groups.map((x, i) => ({ source: x.g.source.stops.map((c) => hexOf(c.rgba)), now: now[i]! })), picked: cur.picked, steps: steps().map((x) => x.kind), at: q?.balance ? handles() : null }; }, tryIt,
+(window as any).__probe = { state: () => { const now = results(), q = step(); return { id: curId, groups: cur.groups.map((x, i) => ({ source: x.g.source.stops.map((c) => hexOf(c.rgba)), now: now[i]! })), picked: cur.picked, steps: steps().map((x) => x.kind), at: q?.balance || q?.wheels ? handles() : null }; }, tryIt,
   texture() { recolorPass(); const { w, h, rgba, fbo } = cur.model, o = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, o); stale = true; let worst = 0; for (let i = 0; i < o.length; i += 4) if (rgba[i + 3]) for (let c = 0; c < 3; c++) worst = Math.max(worst, Math.abs(o[i + c]! - rgba[i + c]!)); let b = ""; for (let i = 0; i < o.length; i += 32768) b += String.fromCharCode(...o.subarray(i, i + 32768)); return { w, h, worst, rgba: btoa(b) }; } };
 void open(MODELS[0]!.id).then(() => frame(), (e) => { document.body.append(Object.assign(document.createElement("pre"), { textContent: "打不开：" + e })); });
