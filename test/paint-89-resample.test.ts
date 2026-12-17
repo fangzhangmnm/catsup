@@ -7,6 +7,7 @@ import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document } from "../src/document-model/document/index.ts";
 import type { ApiCall } from "../src/systems/api/registry.ts";
 import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
+import { canvasGrewTooBig } from "../src/user-space/tools/paint/brush.ts";
 import { openDialogModule } from "../src/user-space/interaction/dialog.ts";
 import type { LastStepEdit } from "../src/user-space/tools/tool.ts";
 import { resampleEdit, type ResampleChoices } from "../src/user-space/interaction/object-sections/resample.ts";
@@ -183,5 +184,14 @@ describe("绘制工单第 89 刀：弹窗", () => {
     eq(resampleEdit(s.d.reader, ROOT, COL, choices()) instanceof Object && (resampleEdit(s.d.reader, ROOT, COL, choices()) as LastStepEdit).values.filter, "area", "自动的默认");
     manual(s); open(); eq(dialog.now()!.values.filter, "bicubic", "手动的默认 = 画画软件的默认"); assert(dialog.now()!.note !== null, "手动、没改 = 没有要做的"); dialog.change("times", "2"); eq(dialog.now()!.note, null);
     const W = paintingOf(s.d).size()!.width; dialog.cancel(); eq(W, 2 * paintingOf(s.d).size()!.width);
+  });
+});
+
+describe("绘制工单第 89 刀：画一笔把画布撑过上限，提示一句", () => {
+  it("只在长过去的那一下说", async () => {
+    const s = await painted(), ask = () => canvasGrewTooBig({ reader: s.d.reader } as never, ROOT, "color"), grow = (width: number, height: number) => run(s, { name: "document.asset.edit_blob", args: { asset: IMAGE, edit: { op: "resize", width, height } } });
+    let after = ask(); grow(4096, 4096); eq(after(), undefined, "正好到上限");
+    after = ask(); grow(4096, 4100); assert(after()?.includes("4096 × 4100") === true, String(after()));
+    after = ask(); grow(4096, 4200); eq(after(), undefined, "已经过了，不再说");
   });
 });

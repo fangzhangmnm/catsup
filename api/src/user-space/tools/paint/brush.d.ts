@@ -1,3 +1,4 @@
+import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { OptionValue } from "../../../controller/tool-options.ts";
 import type { PointerSample, ToolClass, ToolCtx, ToolPremise } from "../tool.ts";
 export declare const PAINT_PEN = "paint_pen", PAINT_ERASER = "paint_eraser", EYEDROPPER = "eyedropper";
@@ -13,6 +14,9 @@ export declare function seenRayOf(ctx: ToolCtx, at: PointerSample, x?: number, y
 export declare const hexToRgb: (h: OptionValue) => [number, number, number];
 /** 画笔、橡皮、油漆桶（./bucket.ts）共用的前提（第 21 刀）：这一层不是网格体 / 没有画布 / 画布在解开 = 不能画。 */
 export declare function brushPremise(ctx: ToolCtx): ToolPremise | null;
+/** 这一下画完，画布刚长过改分辨率的上限（4096 × 4096 个 texel）= 提示一句，不拦（user 2026-12-17：「建议不拦笔，只提示一句……同意」；绘制工单第 89 刀）。
+ *  起手时叫，交回的函数落定之后问。只在长过去的那一下说：之后每一笔都说会盖掉别的提示。 */
+export declare function canvasGrewTooBig(ctx: ToolCtx, layer: Guid, target: string): () => string | undefined;
 export declare const PAINT_PEN_TOOL: ToolClass;
 export declare const PAINT_ERASER_TOOL: ToolClass;
 export declare const EYEDROPPER_TOOL: ToolClass;

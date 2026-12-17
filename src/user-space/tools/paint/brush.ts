@@ -23,7 +23,7 @@ import type { ApiCommandMap } from "../../../systems/api/registry.ts";
 import { UV_POLICY, readUvPolicyEntry } from "../../../systems/auto-uv/index.ts";
 import { cos, hypot, sin } from "../../../utilities/exact-math/index.ts";
 import type { AssetDoc } from "../../../document-model/asset-workpiece/index.ts";
-import { openStrokeFeel, paintLayers, paintTargetState, sampleImageColor, type KernelBrushPreset, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
+import { openStrokeFeel, paintLayers, paintTargetState, RESAMPLE_MOST_TEXELS, sampleImageColor, uvMapCanvas, type KernelBrushPreset, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
 import { TIP_STRIDE } from "../../../utilities/tip-coverage/index.ts";
 import { type Xform, applyDir, applyPt, invertXform } from "../../../utilities/exact-math/vec3.ts";
 import { ERASER_PRESETS, PEN_PRESETS, kernelPresetOf, presetOf, type BrushPresetRow } from "../../../controller/brush-presets.ts";
@@ -206,6 +206,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   const strokeOf = (tips: Float64Array, tail: Float64Array | null): ApiCall =>
     ({ name: "paint.stroke", args: { asset: layer, semantic: target, tips: faded(tips), brush, ...(paintLayer !== null ? { layer: paintLayer } : {}), ...(tail ? { unfinished: true, tail: faded(tail) } : {}) } });
   const feed = (s: PointerSample): void => { view = s; if (s === lastAdded || (s.x === lastAdded.x && s.y === lastAdded.y)) return; const q = sampleOf(s); feel.add(q); before?.push(q); lastAdded = s; };
+  const tooBig = canvasGrewTooBig(ctx, layer, target);
   let sent = false;   // 交过「后面还有」的没有：交过 = 一定要收尾；没交过、也没有笔尖 = 这一笔什么都没画
   return {
     label: erase ? "擦" : "画",
@@ -214,6 +215,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
       frame(_c, s) { feed(s); const t = take(false); if (!t || !(sent || t.keep.length || t.tail.length)) return null; sent = true; return [strokeOf(t.keep, t.tail)]; },
       finish(_c, s) { feed(s); const t = take(true); return t && (sent || t.keep.length) ? [strokeOf(t.keep, null)] : []; },
     },
+    settled: tooBig,
     said(_c, comments) {
       if (comments.some((x) => x.code === "strokeOpen")) return "这个图层上另有一笔还没画完，这一笔没画上";
       const c = comments.find((x) => x.code === "uvPolicyManual" || x.code === "uvPolicyNotAssigned" || x.code === "paintFacesNotStored");
@@ -221,6 +223,17 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
       return c.code === "paintFacesNotStored" ? "有几张面算出来的、不在存着的网格里，没画上" : "这个 UV map 是手动的：笔碰到没有位置的面画不上，先展 UV";
     },
   };
+}
+
+/** 这一下画完，画布刚长过改分辨率的上限（4096 × 4096 个 texel）= 提示一句，不拦（user 2026-12-17：「建议不拦笔，只提示一句……同意」；绘制工单第 89 刀）。
+ *  起手时叫，交回的函数落定之后问。只在长过去的那一下说：之后每一笔都说会盖掉别的提示。 */
+export function canvasGrewTooBig(ctx: ToolCtx, layer: Guid, target: string): () => string | undefined {
+  const size = (): { readonly width: number; readonly height: number } | null => {
+    const st = paintTargetState(ctx.reader, layer, target), c = st.kind === "ready" ? uvMapCanvas(ctx.reader, layer, st.uv) : "none";
+    return typeof c === "string" ? null : c;
+  };
+  const big = (c: ReturnType<typeof size>): boolean => !!c && c.width * c.height > RESAMPLE_MOST_TEXELS, was = big(size());
+  return () => { const now = size(); return !was && big(now) ? `画布很大了（${now!.width} × ${now!.height}），可以改分辨率：物件设置 › 绘制 › 改分辨率…` : undefined; };
 }
 
 /** 停着的时候：光标处画一圈笔的大小（屏幕上的圆 = 空间里那个球的轮廓；贴着表面画是另一刀，工单第五节第 13 条）。 */

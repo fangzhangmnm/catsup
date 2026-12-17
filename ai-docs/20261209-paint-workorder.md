@@ -1908,5 +1908,6 @@ user 12-14 看了第一版（「几何多交的五列……你动元婴和系统
 - **手动的 UV map** 接上了画画内核的 `resampleBytes`（白名单加了名字，user 批），四种都有。命令改成交画布宽（`paint.scale_atlas` 的 `width`），高照比例取整；`uv.scale` 分 `scale_u`、`scale_v`，取整之后 uv 照真的宽高乘，画和 uv 不差半格。
 - **自动的 UV map** 现在三种，双三次灰着，默认 = 缩小优化。它一张面一张面地搬、只许读自己那块，走内核的 `warpByTable`，那里只有最近邻和双线性。要有双三次 = 往 `warpByTable` 里加（画画仓 `catsup-version` 分支），等 user 批。
 - **手动的放大，chart 边上会掺进缝里的空白**（整张一起缩，画画软件也是这样）；`warpByTable` 有了双三次之后可以改成只读自己那块。
-- **还没做的**：画一笔撑大画布那条路没有 4096 这道上限，只有 16384。
+- **画一笔、填一片把画布撑过 4096 × 4096 = 不拦，提示一句**「画布很大了……可以改分辨率」，只在长过去的那一下说（v0.23.269；user 12-17「同意」；`brush.ts` 的 `canvasGrewTooBig`）。真正停下来的还是 16384。
+- **双三次的考古（2026-12-17）**：画画仓里现成的有三样，都能在任意一点上取样，不只是整张缩放：① 双三次 `bicubicSamplePremult`（`resample-bytes.ts`，给液化写的，带反振铃）；② 样条 `prefilterToSplinePlane` + `sampleSplinePremult`（`bspline.ts`，预滤波三次 B 样条，反复重采样最不糊）；③ 像素完美 `rotspriteUpscale`（`rotsprite.ts`，像素画旋转用）。画画 2026-07-29 真机定过：双三次默认，样条没有显著优势、还有点卡，留作自选档。三样都只认一整块长方形、块外当透明，不认「只读自己那张面」；接进 `warpByTable` 要补的就是这一半，算式不用新写。等 user 批。
 - **跑了**：类型检查过；`npm test` 全套 1418 过、0 红，v0.23.268 打包之后；无头浏览器用真显卡走了一遍 `scripts/probe-paint-resample-shot.mjs`。没在真机上跑。

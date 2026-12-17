@@ -5,7 +5,7 @@
 // 一片是什么 = 选项「范围」「停在」（绘制工单第 84 刀，user 12-15：「宁漏杀不滥杀」→ 棱、UV 接缝默认都开，碰到任何一种就停），走法经 ctx.faceRegion（引擎交的）；怎么填归绘制系统。这里只把点中的那一点换成一批面。
 import type { ToolClass, ToolCtx, PointerSample, ToolGesture } from "../tool.ts";
 import { paintTargetState } from "../../../systems/paint/index.ts";
-import { brushPremise, hexToRgb, seenRayOf } from "./brush.ts";
+import { brushPremise, canvasGrewTooBig, hexToRgb, seenRayOf } from "./brush.ts";
 
 export const PAINT_BUCKET = "paint_bucket";
 
@@ -19,6 +19,7 @@ function bucketBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   const faces = ctx.faceRegion(hit.storedFace, range === "face" ? { kind: "face" } : range === "linked" ? { kind: "all" } : { kind: "connected", stopAt: { sharp: o.stopAtSharp === true, uvSeam: o.stopAtUvSeam === true } });
   if (!faces) { ctx.hint("这一片面读不出来"); return null; }
   const paintLayer = ctx.paintLayer, color = hexToRgb(o.color ?? "#202020");
+  const tooBig = canvasGrewTooBig(ctx, layer, target);
   let given = false;   // 一下只交一次：累加的手势，后面的帧什么都不加
   return {
     label: "填色",
@@ -28,7 +29,7 @@ function bucketBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
       given = true;
       return { keep: [{ name: "paint.fill", args: { asset: layer, semantic: target, faces: Int32Array.from(faces), color, ...(paintLayer !== null ? { layer: paintLayer } : {}) } }] };
     },
-    settled: (_c, comments) => (comments.some((c) => c.code === "uvPolicyManual" || c.code === "uvPolicyNotAssigned") ? "这个 UV map 是手动的：没有位置的面没填上，先展 UV" : `填了 ${faces.length} 张面`),
+    settled: (_c, comments) => (comments.some((c) => c.code === "uvPolicyManual" || c.code === "uvPolicyNotAssigned") ? "这个 UV map 是手动的：没有位置的面没填上，先展 UV" : tooBig() ?? `填了 ${faces.length} 张面`),
   };
 }
 
