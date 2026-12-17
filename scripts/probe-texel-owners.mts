@@ -49,7 +49,7 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
   // 光标下的那一格：落点在这一列上的值 = 三个角上的值照 weights 混
   let cell: [number, number] | null = null, at: [number, number] | null = null;
   if (hit) { at = [0, 1].map((k) => hit.corners.reduce((s, c, i) => s + hit.weights[i] * uv[2 * c + k], 0)) as [number, number]; if (Number.isFinite(at[0]) && Number.isFinite(at[1])) cell = [Math.floor(at[0]), Math.floor(at[1])]; }
-  const polygon = cell && cell[0] >= 0 && cell[1] >= 0 && cell[0] < owners.width && cell[1] < owners.height ? owners.owner[cell[1] * owners.width + cell[0]] : -1;
+  const polygon = cell && cell[0] >= 0 && cell[1] >= 0 && cell[0] < owners.width && cell[1] < owners.height ? owners.blockAt(cell[0], cell[1]) : -1;
   const at = cell ? owners.sample(cell[0], cell[1]) : null, sample = at ? [at.u, at.v] as const : null;
 
   const L = 520, H = 420, S = 7, M = 24, K = 300, W = L + 2 * M + owners.width * S + M;
@@ -76,7 +76,7 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
   const cx = L / 2 + sx * K, cy = 30 + H / 2 - sy * K;
   s.push(`<path d="M${cx - 7} ${cy - 7}L${cx + 7} ${cy + 7}M${cx - 7} ${cy + 7}L${cx + 7} ${cy - 7}" stroke="#e00" stroke-width="2"/>`);
   // 右：画布
-  for (let y = 0; y < owners.height; y++) for (let x = 0; x < owners.width; x++) { const i = owners.owner[y * owners.width + x]; if (i >= 0) s.push(`<rect x="${XU(x)}" y="${YU(y)}" width="${S}" height="${S}" fill="${HUES[i % HUES.length]}"/>`); }
+  for (let y = 0; y < owners.height; y++) for (let x = 0; x < owners.width; x++) { const i = owners.blockAt(x, y); if (i >= 0) s.push(`<rect x="${XU(x)}" y="${YU(y)}" width="${S}" height="${S}" fill="${HUES[i % HUES.length]}"/>`); }
   for (let i = 0; i <= owners.width; i++) s.push(`<line x1="${XU(i)}" y1="${YU(0)}" x2="${XU(i)}" y2="${YU(owners.height)}" stroke="#fff" stroke-width="0.5"/>`);
   for (let j = 0; j <= owners.height; j++) s.push(`<line x1="${XU(0)}" y1="${YU(j)}" x2="${XU(owners.width)}" y2="${YU(j)}" stroke="#fff" stroke-width="0.5"/>`);
   for (const P of owners.blockFaces.flat().map((f) => owners.polygonOn(f)!)) { const pts: string[] = []; for (let k = 0; k < P.length; k += 2) pts.push(`${XU(P[k])},${YU(P[k + 1])}`); s.push(`<polygon points="${pts.join(" ")}" fill="none" stroke="#333" stroke-width="1"/>`); }

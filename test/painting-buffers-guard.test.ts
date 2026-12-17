@@ -11,6 +11,8 @@ import { APIRegistry } from "../src/systems/api/registry.ts";
 import { createDocument } from "../src/document-model/document/index.ts";
 import { PRODUCT_API_MODULES, productDocumentOptions, scriptPaintingOpts } from "../scripts/gen-commands.mts";
 import { gid } from "./document-walk-kit.ts";
+import { NUMBERS_KINDS, copyArgs, isNumbers, sameArgs } from "../src/document-model/undo/index.ts";
+import { compileParams } from "../src/systems/api/parameter-schema.ts";
 const fs = (await import("node:fs" as string)) as { readdirSync(u: URL, o: { recursive: true }): string[]; readFileSync(u: URL, enc: string): string };
 const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 const sources = ["../src/systems/paint/", "../src/paint-blob/"].flatMap((dir) => { const at = new URL(dir, import.meta.url); return fs.readdirSync(at, { recursive: true }).filter((f) => f.endsWith(".ts")).map((f) => ({ f: dir.slice(7) + f, src: strip(fs.readFileSync(new URL(f, at), "utf8")) })); });
@@ -32,6 +34,26 @@ describe("往画上交的 buffers：只有图，和每个区一行", () => {
     const rows = sources.find((x) => x.f.endsWith("paint/remap.ts"))!.src.match(/const rowBuffers = [^\n]*=> \(\{([^\n]*)\}\);/)![1];
     eq([...rows.matchAll(/(\w+): \w+\.from\(rows/g)].map((m) => m[1]).join(" "), "kind read by", "rowBuffers 交的三样，各从「每个区一行」来");
     eq([...new Set(sources.filter(({ src }) => /\bbuffersOf\(/.test(src)).map(({ f }) => f))].join(" "), "paint-blob/painting.ts", "buffersOf 只在这个文件里叫");
+  });
+  it("命令参数里能夹的类型化数组：8、16、32 位整数各两种、Uint8ClampedArray、两种小数；64 位整数、DataView 不收（绘制返工工单第 22 刀）", () => {
+    eq(NUMBERS_KINDS.map((k) => k.name).sort().join(), "Float32Array,Float64Array,Int16Array,Int32Array,Int8Array,Uint16Array,Uint32Array,Uint8Array,Uint8ClampedArray");
+    const schema = (of?: "f64" | "f32" | "i32" | "u8") => ({ v: { schema: { kind: "numbers", ...(of ? { of } : {}) } } }) as const, fits = (s: object, v: unknown) => compileParams(s, "t").mismatch({ v }) === null;
+    for (const K of NUMBERS_KINDS) {
+      const a = new K([1, 2]), b = copyArgs({ a }, "t") as { a: typeof a };
+      assert(isNumbers(a) && b.a !== a && b.a.constructor === K && sameArgs(a, b.a), K.name);
+      assert(fits({ v: { schema: { kind: "buffers" } } }, { a }), `buffers 收 ${K.name}`);
+      for (const kind of [undefined, "f32", "i32", "u8"] as const) assert(fits(schema(kind), a), `numbers<${kind}> 收 ${K.name}`);
+    }
+    for (const x of [new BigInt64Array(1), new BigUint64Array(1), new DataView(new ArrayBuffer(8)), [1]]) { eq(isNumbers(x), false); eq(fits({ v: { schema: { kind: "buffers" } } }, { a: x }), false); }
+    // 元婴的命令文件自己写的那一份名单：每一种都放行（轮到内容对象说「没有这个名字」），不在名单里的当场拒
+    const d = createDocument(productDocumentOptions()), asset = gid(1);
+    d.runGesture([{ name: "document.asset.add", args: { asset, type: "images", properties: { name: { value: "i" } } } }, { name: "document.asset.create_blob", args: { asset, format: "ora", spec: { width: 8, height: 8 } } }]);
+    const says = (a: unknown): string => { try {
+      // @ts-expect-error 故意交名单以外的（看元婴自己拒不拒）
+      d.runGesture([{ name: "document.asset.edit_blob", args: { asset, edit: { op: "warp", filter: "nearest", to: [], readable: [] }, buffers: { a } } }]); return ""; } catch (e) { return String((e as Error).message); } };
+    for (const K of NUMBERS_KINDS) assert(/there is no "a"/.test(says(new K(2))), `元婴放行 ${K.name}：${says(new K(2))}`);
+    for (const x of [new DataView(new ArrayBuffer(8)), [1]]) assert(/buffers\.a(: a| is one of)/.test(says(x)), says(x));
+    eq([fits(schema("i32"), new Uint32Array([4294967295])), fits(schema("u8"), new Uint16Array([256])), fits(schema("u8"), new Int8Array([-1])), fits(schema("i32"), new Float32Array([0.5])), fits(schema(), new Uint32Array([4294967295]))].join(), "false,false,false,false,true", "装得下那种数组、却放了不合的数 = 照旧查出来");
   });
   it("一次交得超过 1 MB = 记一句（哪种改法、多大、画布多大）；小的不记", () => {
     const notes: string[] = [], options = productDocumentOptions();

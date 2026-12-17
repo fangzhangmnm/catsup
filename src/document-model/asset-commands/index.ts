@@ -28,8 +28,10 @@ type WorkpieceBlob = NonNullable<Parameters<AssetWriter["setBlob"]>[2]>;
 /** 改里面时并行递过去的大块的数（名字 → 数的数组；类型从内容对象的 edit 的签名上取）。 */
 type Buffers = Parameters<NonNullable<NonNullable<WorkpieceBlob["inside"]>["edit"]>>[3];
 const NO_BUFFERS: Buffers = Object.freeze({});
-/** 是不是命令参数里可以夹的那四种数的数组之一（和撤销库的 isNumbers 同一张名单；这个文件出去的 import 只指向工件和登记册，所以自己写一遍）。 */
-const isTyped = (v: unknown): boolean => v instanceof Float64Array || v instanceof Float32Array || v instanceof Int32Array || v instanceof Uint8Array;
+/** 命令参数里可以夹的数的数组有哪几种。和撤销库的 NUMBERS_KINDS 同一张名单；这个文件出去的 import 只许是类型，所以自己写一遍：
+ *  多写一种 = 下面的类型对不上、编译不过；漏一种 = test/painting-buffers-guard.test.ts 红。 */
+const TYPED = [Float64Array, Float32Array, Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array] as const satisfies readonly (new (n: number) => Buffers[string])[];
+const isTyped = (v: unknown): boolean => TYPED.some((k) => v instanceof k);
 /** 写的面收的 JSON 值。 */
 type Json = Parameters<AssetWriter["put"]>[4][number];
 /** 一列的样子、一张表（从写的面的签名上取）。 */
@@ -212,13 +214,13 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
           read.push(other);
         }
       }
-      // buffers（绘制工单第 82 刀，2026-12-15；user 批）：大块的数走并行的这一个参数，edit 照旧是纯 JSON。这里只查是一个字典、每个值是那四种数的数组之一；
+      // buffers（绘制工单第 82 刀，2026-12-15；user 批）：大块的数走并行的这一个参数，edit 照旧是纯 JSON。这里只查是一个字典、每个值是数的数组（撤销库的 NUMBERS_KINDS）；
       //   里面的数、哪些名字、多长不看，原样递给内容对象（它只许读、只在这一次调用里用，规矩写在 BlobInside.edit）。没给 = 空的字典。
       let buffers: Buffers = NO_BUFFERS;
       if (has(a, "buffers")) {
         const bs: unknown = a.buffers;
         if (bs === null || typeof bs !== "object" || Array.isArray(bs) || ArrayBuffer.isView(bs)) bad(C, "buffers is a dictionary from name to a typed array");
-        for (const name of Object.keys(bs)) if (!isTyped((bs as { [k: string]: unknown })[name])) bad(C, `buffers.${name} is a Float64Array, Float32Array, Int32Array or Uint8Array`);
+        for (const name of Object.keys(bs)) if (!isTyped((bs as { [k: string]: unknown })[name])) bad(C, `buffers.${name} is one of ${TYPED.map((k) => k.name).join(", ")}`);
         buffers = bs as Buffers;
       }
       return inside.edit(p, a.edit, read, buffers) as never;

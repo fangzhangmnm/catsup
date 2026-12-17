@@ -73,7 +73,7 @@ const tipsAt = (points: readonly (readonly number[])[], radius: number, flow = 1
 function brute(d: Document, tips: Float64Array, shape: TipShape): Map<number, number> {
   const o = owners(d), cell: number[] = [], position: number[] = [], ids: number[] = [];
   for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-    const p = o.owner[y * o.width + x];
+    const p = o.blockAt(x, y);
     if (p < 0) continue;
     let any = false;
     for (const f of o.blockFaces[p]) { const at = sampleOnPolygon(o.polygonOn(f)!, x, y), w = at && o.positionOn(f, at[0], at[1]); if (w) { cell.push(x, y); position.push(w[0], w[1], w[2]); any = true; } }
@@ -239,7 +239,7 @@ describe("绘制返工工单第 13 刀：够得着就画（2026-12-16，Claude O
       const js = [0, 1, 2].map((i) => m.ringStart[f] + m.tri[3 * tri + i]), cs = js.map((j) => m.ringCorner[j]), P = js.map((j) => 3 * m.ringPoint[j]);
       const at = [0, 1, 2].map((i) => m.position[P[0] + i] * (1 - a - b) + m.position[P[1] + i] * a + m.position[P[2] + i] * b);
       const [x, y] = texelInTriangle(s.d.reader.table(ROOT as Guid, "corner")!.column(COL) as Float64Array, cs[0], cs[1], cs[2], a, b)!;
-      if (o.owner[y * o.width + x] !== o.blockOf(f)) notOwner++;
+      if (o.blockAt(x, y) !== o.blockOf(f)) notOwner++;
       for (const brush of [{ ...BRUSH, pixel: true, pixel_size: 1 }, { ...BRUSH, hardness: 1 }]) {
         assert(stroke(s, tipsAt([at], 0.08), brush) > 0, `第 ${k} 点画到了`);
         const p = pictureOf(s.d);

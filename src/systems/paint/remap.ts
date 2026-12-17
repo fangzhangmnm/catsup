@@ -48,7 +48,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PAINTING_MAX_SIDE, PAINTING_WARP_FILTERS, PAINTING_WARP_KIND, type PaintingRegionRect } from "../../paint-blob/painting.ts";
+import { PAINTING_MAX_SIDE, PAINTING_WARP_FILTERS, PAINTING_WARP_KIND, type PaintingRegionIds, type PaintingRegionRect } from "../../paint-blob/painting.ts";
 import { LAYOUT_DECLINED, storedFacesWithPlace, uvExtent, PIXEL_UNIT, call, cancel, finalSurface, hasPolygon, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
 import { pairLayers, type LayerPairing, type LayerPairingHow } from "./layer-pairing.ts";
 import { cellsOf, coverRects, type Rect } from "./region-rects.ts";
@@ -67,7 +67,7 @@ export function remapShiftsOf(out: Dict): RemapShifts {
 const SHIFT_EPS = 1e-6;
 
 /** 一张区号图：几个矩形，各指着 ids 里的一截（样子 = 画的底座的 warp 的 to、readable）。 */
-interface Regions { readonly ids: Int32Array; readonly rects: readonly PaintingRegionRect[] }
+interface Regions { readonly ids: PaintingRegionIds; readonly rects: readonly PaintingRegionRect[] }
 /** 一条命令开头记下的 before：点了名的面在最后那一份上的这一列；要重采样的再加它们的 texel 归谁。只拷这几张面的（绘制返工工单第 12 刀，2026-12-16）。 */
 export interface RemapBefore {
   readonly faceRows: number;
@@ -75,7 +75,7 @@ export interface RemapBefore {
   readonly faces: ReadonlyMap<number, { readonly block: number; readonly uv: Float64Array }>;
   /** 每张小面在 before 里有没有位置（1 = 有），不管点没点名：搬的时候碰到有位置、却没有点名的 = 抛，不当成没画过的去清。 */
   readonly placed: Uint8Array;
-  /** 源的区号图：盖住这几块的矩形里，before 的每一格归哪一块（−1 = 没人）。how 是 "whole_texels" = null。 */
+  /** 源的区号图：盖住这几块的矩形里，before 的每一格归哪一块（没人 = nobody 那个数，没有一行会读它）。how 是 "whole_texels" = null。 */
   readonly regions: Regions | null;
 }
 /** 之后这几张面会怎么变："whole_texels" = 只会平移整数格、或者本来没有位置（不用抄 before 的归属）；"any" = 说不准，可能要重采样。 */
@@ -84,10 +84,10 @@ export type RemapHow = "whole_texels" | "any";
 export interface RemapCounts { readonly copied: number; readonly resampled: number; readonly cleared: number }
 
 /** 几个矩形，各要一截自己的 ids，一截接一截排。 */
-function stacked(rects: readonly Rect[]): Regions {
+function stacked(rects: readonly Rect[], like: new (cells: number) => PaintingRegionIds = Int32Array): Regions {
   let size = 0;
   const out = rects.map((r) => { const offset = size; size += r.w * r.h; return { ...r, offset, stride: r.w }; });
-  return { ids: new Int32Array(size), rects: out };
+  return { ids: new like(size), rects: out };
 }
 
 /** 这个定义的这一列现在的样子，拷下 faces（存着的面；null = 全部）的那几块：之后 remapTexels 点名的面、在这里有位置的，都要在 faces 里。
@@ -108,7 +108,7 @@ export function remapBefore(ctx: CommandContext, guid: Guid, column: string, fac
   }
   let regions: Regions | null = null;
   if (owners) {
-    regions = stacked(coverRects([...blocks].map((b) => cellsOf(owners.boundsOf(b), owners.width, owners.height))));
+    regions = stacked(coverRects([...blocks].map((b) => cellsOf(owners.boundsOf(b), owners.width, owners.height))), owners.owner.constructor as new (cells: number) => PaintingRegionIds);   // 和那一份同一种整数
     for (const r of regions.rects) for (let y = 0; y < r.h; y++) { const at = (r.y + y) * owners.width + r.x; regions.ids.set(owners.owner.subarray(at, at + r.w), r.offset + y * r.stride); }
   }
   return { faceRows: mesh.faceRows, faces: kept, placed, regions };
@@ -188,12 +188,13 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
   if (!moves.some((w) => w?.kind === "resample")) {   // 区 = 块：「每一格归谁」原样递
     to = { ids: owners.owner, rects: cover.map((r) => ({ ...r, offset: r.y * W0 + r.x, stride: W0 })) };
     moves.forEach(blockRow);
+    here.push(KEEP); across.push(KEEP);   // 「没人」也是图里的一个号（owners.nobody = 块数），占最后一行
   } else {
     if (!before!.regions) throw new Error(`${cmd}: some faces have to be resampled, but remapBefore was told they only move by whole texels`);
     to = stacked(cover);
     const rowOf = new Int32Array(moves.length).fill(-1), ofTriangle = new Map<number, number>();   // 块、三角形 → 第几行
     for (const r of to.rects) for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
-      const p = owners.owner[(r.y + y) * W0 + r.x + x], w = p < 0 ? null : moves[p], at = r.offset + y * r.stride + x;
+      const p = owners.blockAt(r.x + x, r.y + y), w = p < 0 ? null : moves[p], at = r.offset + y * r.stride + x;
       if (!w) { to.ids[at] = -1; continue; }
       if (w.kind !== "resample") { if (rowOf[p] < 0) { rowOf[p] = here.length; blockRow(w, p); } to.ids[at] = rowOf[p]; continue; }
       const f = owners.sample(r.x + x, r.y + y)!.face, k = before!.faces.has(f) ? triangleAt(mesh, A, f, r.x + x + 0.5, r.y + y + 0.5) : -1;   // 这张小面在 before 里没有位置、没有一个三角形有面积 = 没有可读的，清
@@ -415,11 +416,11 @@ const CLEAR_BAND = 256;
 function clearUnowned(ctx: CommandContext, guid: Guid, column: string, images: readonly Guid[]): void {
   const owners = texelOwners(ctx, guid, column);
   if (!owners) return;
-  const { owner, width, height } = owners, rows = rowBuffers([CLEAR]);
+  const { owner, nobody, width, height } = owners, rows = rowBuffers([CLEAR, KEEP]);
   for (let y = 0; y < height; y += CLEAR_BAND) {
-    const h = Math.min(CLEAR_BAND, height - y), ids = owner.slice(y * width, (y + h) * width);
+    const h = Math.min(CLEAR_BAND, height - y), ids = new Uint8Array(width * h);   // 0 = 清、1 = 不动
     let any = false;
-    for (let i = 0; i < ids.length; i++) if (ids[i] < 0) { ids[i] = 0; any = true; } else ids[i] = -1;
+    for (let i = 0, from = y * width; i < ids.length; i++) if (owner[from + i] === nobody) any = true; else ids[i] = 1;
     if (any) for (const image of images) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "warp", filter: "nearest", to: [{ x: 0, y, w: width, h, offset: 0, stride: width }], readable: [] }, buffers: { to: ids, ...rows, readable: NO_REGIONS.ids } });
   }
 }

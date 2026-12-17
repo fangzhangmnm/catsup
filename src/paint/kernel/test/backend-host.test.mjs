@@ -201,7 +201,7 @@ describe("装配根的宿主面：拷出来、存和开、放在最上面、一�
 
 describe("装配根：图层组、自己合成的两种合并", () => {
   /** 用它自己的栅格合成的一份。 */
-  const own = (bg) => { const self = {}, r = mk(bg, { compositorBytes: (n, w, h, b) => self.be.compositeToBytes(n, w, h, b) }); self.be = r.be; return r; };
+  const own = (bg) => { const self = {}, r = mk(bg, { compositorBytes: (n, w, h, b, rect) => self.be.compositeToBytes(n, w, h, b, rect) }); self.be = r.be; return r; };
   const tree = (be) => JSON.stringify(be.layerTree());
   const shape = (be) => { const f = (ns) => ns.map((n) => n.children ? `${n.name}[${f(n.children)}]` : n.name).join(); return f(be.layerTree()); };
   const shown = (port, be) => { be.compositeInvalidate(); return read(port, be.compositeFrame()); };
@@ -227,6 +227,20 @@ describe("装配根：图层组、自己合成的两种合并", () => {
     assert(same(layer(be, r.id), want), "逐字节"); eq(layer(be, r.id)[3], 0);
     eq(be.layerTree().map((n) => `${n.name}:${n.visible}`).join(), "a:false,g:false,c:false,合并:true");
     undoRedo(be, before, tree(be)); be.dispose();
+  });
+  it("只读回有像素的那一块（三维绘制返工工单第 22 刀）：读回的 = 整张里裁出来的；合并全部只要不空白的范围，和不管 rect 的合成面写出来的一样", () => {
+    const { be } = own({ color: "#336699", visible: true }), all = be.compositeToBytes(be.view.layers, W, H).data, r = { x: 1, y: 2, w: W - 3, h: H - 4 };
+    const part = be.compositeToBytes(be.view.layers, W, H, null, r); eq([part.w, part.h].join(), [r.w, r.h].join());
+    for (let y = 0; y < r.h; y++) assert(same(part.data.subarray(4 * y * r.w, 4 * (y + 1) * r.w), all.subarray(4 * ((r.y + y) * W + r.x), 4 * ((r.y + y) * W + r.x + r.w))), `第 ${y} 行`);
+    be.dispose();
+    const made = [true, false].map((heeds) => {
+      const self = {}, asked = [], k = mk(undefined, { compositorBytes: (n, w, h, b, rect) => { asked.push(rect); return self.be.compositeToBytes(n, w, h, b, heeds ? rect : undefined); } }).be; self.be = k;
+      for (const id of leafIds(k).slice(1)) k.layerClear(id);
+      const id = leafIds(k)[0], px = new Uint8ClampedArray(4 * 5 * 3).fill(200); k.history.withPoint("t", {}, () => k.wp2.layerTiles.replaceLayer(id, px, { x: 4, y: 6, w: 5, h: 3 }));
+      const s = k.layerStampAll("x"); assert(s.ok); eq(JSON.stringify(asked), JSON.stringify([{ x: 4, y: 6, w: 5, h: 3 }]));
+      const out = layer(k, s.id); k.dispose(); return out;
+    });
+    assert(same(made[0], made[1]), "两种合成面一样"); assert(made[0].some((v) => v !== 0));
   });
   it("没有合成面：要合成的说 no-gl、什么都不变；全是空白的不用合成，照做", () => {
     const { be } = mk(undefined, { compositorBytes: () => null }), t0 = tree(be), g = be.layerTree()[1];

@@ -174,12 +174,17 @@ const copyIn = (v: unknown, where: string, label: string | null = null, i = 0): 
 export function copyJson(v: unknown, where: string): Json { return take(v, { w: where, label: null, i: 0 }, [], [], new Set(), true); }
 
 // ---- 命令的参数（大刀第二十八刀乙；统筹 11-26 批的样子）----
-/** 数的数组：命令参数里可以夹的四种（Float32Array = 绘制工单第 82 刀，2026-12-15；user 批）。 */
-export type Numbers = Float64Array | Float32Array | Int32Array | Uint8Array;
+/** 命令参数里可以夹的数的数组有哪几种：8、16、32 位的整数各有符号、无符号两种，像素用的 Uint8ClampedArray，32、64 位的小数（绘制返工工单第 22 刀，2026-12-17；user 12-17 批）。
+ *  没有 64 位整数的两种（BigInt64Array、BigUint64Array）：里面的不是普通的数。API 照这一份；元婴的命令文件只许 import 类型，自己另写了一遍，测试对着两份查。 */
+export const NUMBERS_KINDS = Object.freeze([Float64Array, Float32Array, Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array] as const);
+/** 数的数组（NUMBERS_KINDS 里的一种）。 */
+export type Numbers = InstanceType<(typeof NUMBERS_KINDS)[number]>;
+/** 「a Float64Array, …, or Uint32Array」：不是名单里的 = 报错时说的。 */
+export const NUMBERS_SAY = `one of ${NUMBERS_KINDS.map((k) => k.name).join(", ")}`;
 /** 命令的参数 = JSON，再加上任何一层可以是数的数组。组件里面照旧只放 JSON。 */
 export type Arg = null | boolean | number | string | Numbers | readonly Arg[] | { readonly [k: string]: Arg };
-/** 是不是那四种数的数组之一（别的类型化数组、DataView 都不算）。 */
-export function isNumbers(v: unknown): v is Numbers { return v instanceof Float64Array || v instanceof Float32Array || v instanceof Int32Array || v instanceof Uint8Array; }
+/** 是不是名单里的数的数组（64 位整数的两种、DataView 都不算）。 */
+export function isNumbers(v: unknown): v is Numbers { return ArrayBuffer.isView(v) && NUMBERS_KINDS.some((k) => v instanceof k); }
 /** 手势记命令参数用：JSON 的部分同 copyJson（查、深冻）；数的数组抄一份同类型的（冻不住，不冻）。命令要拿它当存储就再抄一份。 */
 export function copyArgs(v: unknown, where: string): Arg { return take(v, { w: where, label: null, i: 0 }, [], [], new Set(), true, true) as Arg; }
 /** 两份参数一不一样：JSON 同 sameJson；数的数组要类型、长度、每个数都相等。 */

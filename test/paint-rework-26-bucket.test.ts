@@ -54,7 +54,7 @@ function rig() {
   /** 每张面上的颜色（一张面一种；空白 = "-"），照面的先后。 */
   const faces = (): string => {
     const o = texelOwnersOf(d).of(ROOT, "UVMap")!, w = (d.reader.blob(IMAGE) as Painting).size()!.width, px = pixels(), seen = ALL.map(() => new Set<string>());
-    for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) { const b = o.owner[y * o.width + x], i = 4 * (y * w + x); if (b >= 0) seen[o.blockFaces[b][0]].add(px[i + 3] ? [...px.subarray(i, i + 4)].join() : "-"); }
+    for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) { const b = o.blockAt(x, y), i = 4 * (y * w + x); if (b >= 0) seen[o.blockFaces[b][0]].add(px[i + 3] ? [...px.subarray(i, i + 4)].join() : "-"); }
     return seen.map((s) => [...s].join("+")).join(" ");
   };
   const edit = (key: string, value: string | number | boolean): void => { assert(k.ui.display.lastStepEdit, "马后炮出着"); k.ui.set(LAST_STEP_EDIT_GROUP, key, value); };

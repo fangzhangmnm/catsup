@@ -42,7 +42,7 @@ function check(d: Document, want: ReadonlyMap<number, Color>): number {
   const o = texelOwnersOf(d).of(ROOT, COL)!, origin = derivedAttributesOf(d).get(ROOT).origin("final", "face"), p = pic(d);
   let n = 0;
   for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
-    const k = x < o.width && y < o.height ? o.owner[y * o.width + x] : -1, i = 4 * (y * p.width + x), got = [...p.rgba.subarray(i, i + 4)].join();
+    const k = x < o.width && y < o.height ? o.blockAt(x, y) : -1, i = 4 * (y * p.width + x), got = [...p.rgba.subarray(i, i + 4)].join();
     const c = k < 0 ? undefined : o.blockFaces[k].map((f) => want.get(origin ? origin[f] : f)).find((z) => z), w = (c ? [...c.map((v) => v * 255), 255] : [0, 0, 0, 0]).join();
     if (c) n++;
     if (got !== w) { assert(false, `texel ${x},${y}：${got} ≠ ${w}`); return n; }

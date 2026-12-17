@@ -95,7 +95,7 @@ function checkFaces(d: Document, dest: Guid, now: Pixels, layer: number, source:
   const owners = texelOwnersOf(d).of(dest, COL)!;
   let n = 0, colored = 0;
   for (let y = 0; y < owners.height; y++) for (let x = 0; x < owners.width; x++) {
-    const p = owners.owner[y * owners.width + x];
+    const p = owners.blockAt(x, y);
     if (p < 0) continue;
     const f = owners.blockFaces[p].find((g) => faces.has(g));
     if (f === undefined) continue;

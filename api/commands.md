@@ -4,7 +4,7 @@
 
 一共 151 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
-参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。
+参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组的字典，只看是哪种数组、不看里面的数。类型化数组收这几种：8、16、32 位的整数（有符号、无符号）、Uint8ClampedArray、Float32Array、Float64Array。
 
 ## 模块和号
 
@@ -13,7 +13,7 @@
 API 总的号：2.2.0
 
 - `auto_uv` 1.5.0（系统层）
-- `document.asset` 2.3.0（文件模型 API）
+- `document.asset` 2.4.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
@@ -167,7 +167,7 @@ Edits the inside of an asset's content; edit is handed to the content unread, an
 - 参数：
   - `asset`（必有）：guid — The asset whose content to edit.
   - `edit`（必有）：json — The edit; its meaning belongs to that kind of content. Plain JSON: the small, structured half. Large runs of numbers go in buffers.
-  - `buffers`（可省）：buffers — Large runs of numbers for the edit, as typed arrays by name (Float64Array, Float32Array, Int32Array or Uint8Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none.
+  - `buffers`（可省）：buffers — Large runs of numbers for the edit, as typed arrays by name (integers of 8, 16 or 32 bits, signed or unsigned, Uint8ClampedArray, Float32Array or Float64Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none.
   - `read`（可省）：list of guid（不许重） — Other assets in this file whose content is handed, read-only and for this call only, to the content being edited (in this order); each must have content and none may be the asset being edited. Whether the edit uses them belongs to that kind of content. Default: none.
 
 ### document.asset.insert_property_items

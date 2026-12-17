@@ -3,7 +3,7 @@
 //   user 2026-12-05：「我觉得元婴的正确性是对api系统无知的。api的正确性翻译元婴的panic」「参数的 schema搬到 APIRegistry 一起做」。
 //   参数的 schema回答的是「这条命令对外怎么叫」，是 API 的东西；元婴不认识它，元婴的正确性靠写的面和每条命令之后的规矩。
 // 查的结果只有一句话或者 null；说给谁、拒不拒归 APIRegistry（./registry.ts）。
-import { isNumbers, type Arg, type Json, type Numbers } from "../../document-model/undo/index.ts";
+import { isNumbers, NUMBERS_SAY, type Arg, type Json, type Numbers } from "../../document-model/undo/index.ts";
 import { isGuid, type Guid } from "../../document-model/asset-workpiece/index.ts";
 
 /** 参数的 schema：数据，能列出来给人和脚本看。十二种（第十二种 buffers 是绘制工单第 82 刀加的；统筹 11-24：第九种 record 是定义漏写、后补的；第十种 union 是第二十刀加的；第十一种 numbers 是第二十八刀加的）。 */
@@ -17,8 +17,8 @@ export type ParameterSchema =
   | { readonly kind: "tuple"; readonly of: readonly ParameterSchema[] }                                  // 定长
   | { readonly kind: "record"; readonly fields: { readonly [key: string]: Param } }            // 固定键的字典：多出来的、少了必有的 = 不对
   | { readonly kind: "union"; readonly of: readonly ParameterSchema[] }                                 // 几种里合上一种就算对
-  | { readonly kind: "numbers"; readonly of?: "f64" | "f32" | "i32" | "u8"; readonly allowEmpty?: true; readonly allowNaN?: true }   // 数的数组（Float64Array / Float32Array / Int32Array / Uint8Array 或普通的数的清单；默认非空）；of 管每个数（不写 = f64），不管是哪种数组；allowNaN = NaN 放行，能不能写进去由收它的命令判（绘制返工工单第 10 刀，2026-12-16，user 批；无穷大照旧不收）
-  | { readonly kind: "buffers" };   // 名字 → 类型化数组的字典（可以空；绘制工单第 82 刀，2026-12-15）：只看每个值是不是那四种类型化数组之一，不看里面的数（里面的数归收它的那一家查）；普通的数的清单不收
+  | { readonly kind: "numbers"; readonly of?: "f64" | "f32" | "i32" | "u8"; readonly allowEmpty?: true; readonly allowNaN?: true }   // 数的数组（撤销库的 NUMBERS_KINDS 里的一种，或者普通的数的清单；默认非空）；of 管每个数（不写 = f64），不管是哪种数组；allowNaN = NaN 放行，能不能写进去由收它的命令判（绘制返工工单第 10 刀，2026-12-16，user 批；无穷大照旧不收）
+  | { readonly kind: "buffers" };   // 名字 → 类型化数组的字典（可以空；绘制工单第 82 刀，2026-12-15）：只看每个值是不是 NUMBERS_KINDS 里的一种类型化数组，不看里面的数（里面的数归收它的那一家查）；普通的数的清单不收
 export interface Param { readonly schema: ParameterSchema; readonly optional?: true; readonly doc?: string }
 /** 一张参数表（一条命令的 params、record 的 fields）。 */
 export type Params = { readonly [key: string]: Param };
@@ -58,6 +58,9 @@ const isDictJson = (v: unknown): v is { readonly [k: string]: Arg } => v !== nul
 const hasNumbers = (v: unknown): boolean => isNumbers(v) || (v !== null && typeof v === "object" && Object.values(v as object).some(hasNumbers));
 const NUMBER_OK = { f64: Number.isFinite, f32: Number.isFinite, i32: (x: number) => Number.isInteger(x) && x >= -2147483648 && x <= 2147483647, u8: (x: number) => Number.isInteger(x) && x >= 0 && x <= 255 } as const;
 const NUMBER_SAYS = { f64: "a finite number", f32: "a finite number", i32: "a 32-bit integer", u8: "an integer from 0 to 255" } as const;
+/** 每一种 of 下，哪几种数组里放不进不合的数。 */
+const INTS_32: readonly unknown[] = [Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array], INTS: ReadonlySet<unknown> = new Set([...INTS_32, Uint32Array]);
+const FITS: Readonly<Record<keyof typeof NUMBER_OK, ReadonlySet<unknown>>> = { f64: INTS, f32: INTS, i32: new Set(INTS_32), u8: new Set([Uint8Array, Uint8ClampedArray]) };
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** 照着交来的 schema 抄一份冻住的（只收认识的键；写错 = 抛，at 说是哪一处）。 */
@@ -132,16 +135,16 @@ function mismatch(s: ParameterSchema, v: Arg | undefined, at: string): string | 
     case "json": return v === undefined ? `${at} is missing` : hasNumbers(v) ? `${at} is JSON (a number array is not)` : null;
     case "buffers": {
       if (!isDictJson(v)) return `${at} is a dictionary from name to a typed array`;
-      for (const k of Object.keys(v)) if (!isNumbers(v[k])) return `${at}.${k} is a Float64Array, Float32Array, Int32Array or Uint8Array`;
+      for (const k of Object.keys(v)) if (!isNumbers(v[k])) return `${at}.${k} is ${NUMBERS_SAY}`;
       return null;
     }
     case "numbers": {
       const of = s.of ?? "f64", ok = NUMBER_OK[of];
       if (!isNumbers(v) && !Array.isArray(v)) return `${at} is ${s.allowEmpty ? "" : "a non-empty "}array of numbers`;
       if (v.length === 0 && !s.allowEmpty) return `${at} is a non-empty array of numbers`;
-      // 写紧一刀：数组的种类本来就保证合的，整段不查（Int32Array 对 f64 / i32、Uint8Array 对三种都合）；Float64Array 对 f64 内联查有限
+      // 写紧一刀：数组的种类本来就保证合的，整段不查（FITS）；小数的数组对 f64 / f32 内联查有限
       //   （x - x 只有 NaN / ±Infinity 不是 0，和 Number.isFinite 一样）。查出来不合的那一处、那句话和一个一个查的一样。
-      if ((v instanceof Int32Array && of !== "u8") || v instanceof Uint8Array) return null;
+      if (ArrayBuffer.isView(v) && FITS[of].has(v.constructor)) return null;
       if ((v instanceof Float64Array || v instanceof Float32Array) && (of === "f64" || of === "f32")) {
         for (let i = 0; i < v.length; i++) { const x = v[i]; if (x - x !== 0 && !(s.allowNaN && x !== x)) return `${at}[${i}] ${JSON.stringify(x)} is not ${NUMBER_SAYS[of]}`; }
         return null;

@@ -1,9 +1,9 @@
 // test/paint-rework-15-ahead.test.ts —— 绘制模式里先替第一笔备好（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 15、17 刀）：什么时候说、说的是哪张图多大、「每一格归谁」先算好。
 // created 2026-12-16 by Claude Opus 5.5。显卡那一头（备好之后第一笔多少毫秒、画布长大照搬过去）在 experiments/20261216-paint-rework-4-graphics。
 import "../src/paint/kernel/test/kernel-shim.mjs";
-import { describe, it, eq } from "./runner.mjs";
+import { describe, it, eq, assert } from "./runner.mjs";
 import { APIRegistry } from "../src/systems/api/index.ts";
-import { configureStrokeCoverage, paintTargetState } from "../src/systems/paint/index.ts";
+import { configureStrokeCoverage, paintTargetState, sampleImageColor } from "../src/systems/paint/index.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { openPaintAhead } from "../src/user-space/interaction/periphery/paint-ahead.ts";
@@ -60,6 +60,15 @@ describe("绘制模式里先替第一笔备好", () => {
     api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips: Float64Array.from([3.5, 0.5, 1, 0.2, 1]), brush: { color: [1, 0, 0], hardness: 1, accumulate: "max" } } }]);
     eq(placed() > 6, true, "这一笔真的给新的面铺了位置");
     eq(fromScratch, 1, "头一笔碰到没有位置的面：不再从头算");
+    api.runGesture([{ name: "paint.stroke", args: { asset: ROOT, tips: Float64Array.from([2, 0.5, 0.5, 4, 1]), brush: { color: [0, 1, 0], hardness: 1, accumulate: "max" } } }]);   // 一颗盖住两个方块
+    eq(placed(), 12, "每张面都有位置了");
+    owners.releaseUnless(() => false); fromScratch = 0;
+    wb.appState.set(MODE, "freeform", SCENE); a.sync(); wb.appState.set(MODE, "paint", SCENE); a.sync();
+    eq(fromScratch, 0, "没有一张还没位置的面：不先算（第 22 刀）");
+    const o = texelOwnersOf(d).of(ROOT, uv)!; eq(o.owner.constructor, Uint16Array, "装得下 = 16 位"); eq(o.nobody, o.blockFaces.length);
+    const img = d.reader.blob(IMAGE) as Painting, pic = img.picture()!, seen = new Set<string>();
+    for (let y = 0; y < pic.height; y += 3) for (let x = 0; x < pic.width; x += 3) { const k = 4 * (y * pic.width + x), want = J([...pic.rgba.subarray(k, k + 4)]); seen.add(want); eq(J(sampleImageColor(d.reader, IMAGE, x, y)), want, `吸管 (${x}, ${y})`); }
+    assert(seen.size > 1, "吸到过不止一种颜色"); eq(sampleImageColor(d.reader, IMAGE, pic.width, 0), null); eq(sampleImageColor(d.reader, IMAGE, 0, -1), null);
     a.close();
   });
 });

@@ -39,7 +39,7 @@
 //         每个名字是哪一种（一张图、每个区一行）登记在 PAINTING_BUFFERS；没有「每个 texel 一行」这一种，守卫 = test/painting-buffers-guard.test.ts。交来的超过 1 MB = 往 PaintingOpts.note 记一句。
 //         { op: "land_pseudo_layer", layer } —— 把这个图层的伪图层那一格现在的图落进图层（绘制返工工单第 2 刀；下面「伪图层」），落完那一格是空的。一次 = 内核封的一步。
 //             layer = layers() 交的 id。那一格是空的 = 抛。图整个在画布外面 = 只清空，什么也没记。
-//         { op: "warp", filter, to, readable, from? } + buffers { to: Int32Array, kind: Uint8Array, read: Int32Array, by: Float64Array, readable: Int32Array } —— 照区号图搬 texel
+//         { op: "warp", filter, to, readable, from? } + buffers { to: 区号图, kind: Uint8Array, read: Int32Array, by: Float64Array, readable: 区号图 }（区号图 = Uint8Array / Uint16Array / Int32Array）—— 照区号图搬 texel
 //             （绘制返工工单第 16 刀，2026-12-17 Claude Opus 5.5；叫画画的 warpByRegions，规矩在它的文件头；替掉一个 texel 一行的表）：
 //             to = 目的的区号图：edit.to 是几个矩形 { x, y, w, h, offset, stride }（互相不叠、不伸出画布），buffers.to 是它们指着的那张整数的图；区号 < 0 = 不动。
 //             每个区号一行：kind = PAINTING_WARP_KIND 里的数（不动、清空、整格平移、仿射），read = 仿射读源的哪个区号（−1 = 画布里都可读），by = 六个数（平移 dx, dy；仿射 a … f）。
@@ -171,6 +171,9 @@ export const PAINTING_WARP_FILTERS = REGION_WARP_FILTERS;
 export const PAINTING_WARP_KIND = REGION_WARP_KIND;
 /** warp 的 to、readable 里的一个矩形。 */
 export type PaintingRegionRect = RegionRect;
+/** 一张区号图收哪几种整数（绘制返工工单第 22 刀起；以前只收 32 位）。前两种没有负数，「不属于任何区」= 一个没人点名的号。 */
+const REGION_IDS = [Uint8Array, Uint16Array, Int32Array] as const;
+export type PaintingRegionIds = InstanceType<(typeof REGION_IDS)[number]>;
 const isWarpFilter = (v: unknown): v is RegionWarpFilter => (PAINTING_WARP_FILTERS as readonly unknown[]).includes(v);
 const SAYS_WARP_FILTER = `painting: warp.filter is one of ${PAINTING_WARP_FILTERS.join(", ")}`;
 /** 一个图层为什么不能向下合并（mergeDownRefusal；规矩是画画的，这里只换成三维的词）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
@@ -237,17 +240,17 @@ const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array
 type Buffers = { readonly [name: string]: Numbers };
 /** buffers 里许有的名字，各是哪一种：一张图（每格一个数，不带坐标），或者每个区一行。没有第三种：一个 texel 一行的表不收（文件头）。加一个名字先在这里登记。 */
 export const PAINTING_BUFFERS = Object.freeze({ to: "map", readable: "map", kind: "row per region", read: "row per region", by: "row per region", regions: "row per region" } as const);
-const WARP_BUFFERS = { to: Int32Array, kind: Uint8Array, read: Int32Array, by: Float64Array, readable: Int32Array } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: BufferKind };
-const FILL_BUFFERS = { to: Int32Array, regions: Int32Array } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: BufferKind };
+const WARP_BUFFERS = { to: REGION_IDS, kind: [Uint8Array], read: [Int32Array], by: [Float64Array], readable: REGION_IDS } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: readonly BufferKind[] };
+const FILL_BUFFERS = { to: REGION_IDS, regions: [Int32Array] } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: readonly BufferKind[] };
 /** 一次改法交来的数超过这么多字节 = 记一句。 */
 const NOTE_BUFFERS_OVER = 1 << 20;
-type BufferKind = Float64ArrayConstructor | Float32ArrayConstructor | Int32ArrayConstructor | Uint8ArrayConstructor;
-/** buffers 里恰好是 kinds 点名的这几个名字、各是点名的那一种类型化数组；多了、少了、种类不对 = 抛。 */
-function buffersOf<T extends { readonly [name: string]: BufferKind }>(what: string, buffers: Buffers, kinds: T): { readonly [K in keyof T]: InstanceType<T[K]> } {
-  const says = () => `painting: ${what} takes buffers { ${Object.keys(kinds).map((k) => `${k}: ${kinds[k].name}`).join(", ")} }`;
+type BufferKind = Float64ArrayConstructor | Float32ArrayConstructor | Int32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
+/** buffers 里恰好是 kinds 点名的这几个名字、各是点名的那几种类型化数组之一；多了、少了、种类不对 = 抛。 */
+function buffersOf<T extends { readonly [name: string]: readonly BufferKind[] }>(what: string, buffers: Buffers, kinds: T): { readonly [K in keyof T]: InstanceType<T[K][number]> } {
+  const says = () => `painting: ${what} takes buffers { ${Object.keys(kinds).map((k) => `${k}: ${kinds[k].map((c) => c.name).join(" | ")}`).join(", ")} }`;
   for (const name of Object.keys(buffers)) if (!Object.prototype.hasOwnProperty.call(kinds, name)) throw new Error(`${says()}; there is no ${JSON.stringify(name)}`);
-  for (const name of Object.keys(kinds)) if (!(buffers[name] instanceof kinds[name])) throw new Error(`${says()}; ${name} is ${buffers[name] === undefined ? "missing" : `a ${buffers[name].constructor.name}`}`);
-  return buffers as unknown as { readonly [K in keyof T]: InstanceType<T[K]> };
+  for (const name of Object.keys(kinds)) if (!kinds[name].some((c) => buffers[name] instanceof c)) throw new Error(`${says()}; ${name} is ${buffers[name] === undefined ? "missing" : `a ${buffers[name].constructor.name}`}`);
+  return buffers as unknown as { readonly [K in keyof T]: InstanceType<T[K][number]> };
 }
 /** edit 里的一串矩形（区号图的那几个）。 */
 function regionRectsOf(what: string, rects: unknown): readonly RegionRect[] {
@@ -255,7 +258,7 @@ function regionRectsOf(what: string, rects: unknown): readonly RegionRect[] {
   return rects as unknown as readonly RegionRect[];
 }
 /** 区号图里矩形指着的那几截有多少字节：原样递来的大图没有另开内存，不全数。 */
-const mapBytes = (rects: readonly RegionRect[]): number => rects.reduce((sum, r) => sum + 4 * r.w * r.h, 0);
+const mapBytes = (ids: PaintingRegionIds, rects: readonly RegionRect[]): number => rects.reduce((sum, r) => sum + ids.BYTES_PER_ELEMENT * r.w * r.h, 0);
 const NO_BUFFERS: Buffers = Object.freeze({});
 const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= PAINTING_MAX_SIDE;
 
@@ -507,6 +510,13 @@ export class Painting implements WorkpieceBlob {
     const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.clippingMask) clipped = true; if (n.isGroup) walk(n.children ?? []); else if ((n.pixels as { readonly tileCount: number }).tileCount > 0) mark += `${n.id},`; } };
     walk(this._readable());
     return clipped ? mark || "-" : "";
+  }
+  /** 这张画现在合成好的样子里的一个 texel（sRGB、不预乘）：和 picture() 交的同一个数，只读回这一格，不留一份。没摊开、没有显卡接口、显卡画面丢了、出了画布 = null。 */
+  texelOfPicture(x: number, y: number): readonly [number, number, number, number] | null {
+    const frame = this._composited();
+    if (!frame || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= frame.width || y >= frame.height) return null;
+    const px = this._graphics!.port.readPixels(frame.f, x, y, 1, 1);
+    return [px[0], px[1], px[2], px[3]];
   }
   /** 从 serial 那一份到现在这一份（最近一次 picture() 交的），画面上变了的矩形。没变 = 空的矩形（w、h 是 0）；说不出来（太久以前的、中间整张变过、大小变过）= null = 整张。 */
   pictureChangedSince(serial: number): PaintingRect | null {
@@ -937,7 +947,7 @@ export class Painting implements WorkpieceBlob {
     const filter = e.filter, b = buffersOf("warp", buffers, WARP_BUFFERS);
     const to = { ids: b.to, rects: regionRectsOf("warp.to", e.to) }, readable = { ids: b.readable, rects: regionRectsOf("warp.readable", e.readable) };
     const source = "from" in e ? this._warpSource(e.from, read) : undefined;
-    const { width, height } = this.size()!, bytes = mapBytes(to.rects) + mapBytes(readable.rects) + b.kind.byteLength + b.read.byteLength + b.by.byteLength;
+    const { width, height } = this.size()!, bytes = mapBytes(to.ids, to.rects) + mapBytes(readable.ids, readable.rects) + b.kind.byteLength + b.read.byteLength + b.by.byteLength;
     if (bytes > NOTE_BUFFERS_OVER) this._opts.note?.(`warp ${(bytes / NOTE_BUFFERS_OVER).toFixed(1)} MB, ${b.kind.length} regions, canvas ${width} x ${height}`);
     const { rect } = this._ask(pass, "warp", false, (root) => warpByRegions(root, { to, rows: { kind: b.kind, read: b.read, by: b.by }, filter, readable, ...(source ? { source } : {}) }));
     if (rect) this._redraw(rect);
@@ -1039,7 +1049,7 @@ export class Painting implements WorkpieceBlob {
     return {
       stepHost: sub.host, maxLayers: PAINTING_MAX_LAYERS, maxSide: PAINTING_MAX_SIDE,
       gl: () => this._graphicsNow()?.port ?? null,
-      compositorBytes: (nodes, w, h, background) => this._root!.compositeToBytes(nodes, w, h, background),   // 向下合并、存的时候要的合成：用它自己的栅格（和显示同一套）；没有显卡接口 = null
+      compositorBytes: (nodes, w, h, background, rect) => this._root!.compositeToBytes(nodes, w, h, background, rect),   // 向下合并、存的时候要的合成：用它自己的栅格（和显示同一套）；没有显卡接口 = null
       hooks: {
         writeGate: () => (this._allow ? null : "only through Painting.begin"),
         onUnrecoverable: (e) => this.distrust(`painting: the kernel could not undo a failed write (${msgOf(e)})`),

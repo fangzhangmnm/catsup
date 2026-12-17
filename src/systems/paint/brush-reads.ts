@@ -47,11 +47,7 @@ export function uvMapCanvas(reader: AssetReader, asset: Guid, column: string): {
 export function sampleImageColor(reader: AssetReader, image: Guid, x: number, y: number): readonly [number, number, number, number] | null {
   const blob = reader.has(image) ? reader.blob(image) : undefined;
   if (!(blob instanceof Painting) || blob.state !== "unfolded") return null;
-  const p = blob.picture();
-  if (!p) return null;
-  if (x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
-  const o = 4 * (y * p.width + x);
-  return [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2], p.rgba[o + 3]];
+  return blob.texelOfPicture(x, y);
 }
 
 /** 最后那一份上的一个落点（derived query「最后那一份上的落点」交的）在 column 这一列上取哪个 texel（整数的格号）。列不在、有角没有值 = null。 */

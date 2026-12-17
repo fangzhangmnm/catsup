@@ -70,7 +70,7 @@ export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] =
     "",
     "参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；"
       + "map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；"
-      + "a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。",
+      + "a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组的字典，只看是哪种数组、不看里面的数。类型化数组收这几种：8、16、32 位的整数（有符号、无符号）、Uint8ClampedArray、Float32Array、Float64Array。",
     "",
     "## 模块和号", "",
     "号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。", "",

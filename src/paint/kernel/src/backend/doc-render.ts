@@ -10,8 +10,9 @@ type Bitmap = HTMLCanvasElement | OffscreenCanvas;
 export type DocCompositorFn = (nodes: readonly unknown[], docW: number, docH: number, background?: string | null) => Bitmap | null;
 /** background（ORA 4 工单第 4 刀）：给了 "#rrggbb" = 最底下垫这个颜色，结果不透明；不给 / null = 保留 alpha。
  *  给不给由调用方定：交出去的是「整幅画」（合成图、缩略图、导出图、镜像）= 给 shownBackgroundColor(doc.background)；
- *  要的是「这几个图层合起来的像素」（向下合并、组烤成一张图层、盖印）= 不给——背景不是图层的像素。 */
-export type DocCompositorBytesFn = (nodes: readonly unknown[], docW: number, docH: number, background?: string | null) => { data: Uint8ClampedArray; w: number; h: number } | null;
+ *  要的是「这几个图层合起来的像素」（向下合并、组烤成一张图层、盖印）= 不给——背景不是图层的像素。
+ *  rect（三维绘制返工工单第 22 刀，2026-12-17；可以不管它）：只要画布上的这一块。照办的交这一块（w、h = 它的大小），不管的照旧交整张（w、h = 画布）；收的人看 w、h。 */
+export type DocCompositorBytesFn = (nodes: readonly unknown[], docW: number, docH: number, background?: string | null, rect?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }) => { data: Uint8ClampedArray; w: number; h: number } | null;
 
 let _fn: DocCompositorFn | null = null;
 let _bytesFn: DocCompositorBytesFn | null = null;
@@ -30,6 +31,6 @@ export function renderNodesToCanvas(nodes: readonly unknown[], docW: number, doc
 
 /** nodes → 合成 straight 字节（v0.6.39：merge-down 等「字节进出」op 用——同一 GL 引擎，零 canvas）。 */
 /** background 的意思见 DocCompositorBytesFn（不给 = 保留 alpha，和以前逐字节一样）。 */
-export function renderNodesToBytes(nodes: readonly unknown[], docW: number, docH: number, background?: string | null): { data: Uint8ClampedArray; w: number; h: number } | null {
-  return _bytesFn ? _bytesFn(nodes, docW, docH, background ?? null) : null;
+export function renderNodesToBytes(nodes: readonly unknown[], docW: number, docH: number, background?: string | null, rect?: Parameters<DocCompositorBytesFn>[4]): { data: Uint8ClampedArray; w: number; h: number } | null {
+  return _bytesFn ? _bytesFn(nodes, docW, docH, background ?? null, rect) : null;
 }

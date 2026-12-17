@@ -24,7 +24,7 @@ const show = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x)
 function attack(seed: number, rounds: number) {
   const rnd = seededRandom(seed);
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
-  const GARBAGE: unknown[] = [null, 0, -1, 1.5, NaN, Infinity, 2 ** 40, "", "x", "point", true, false, [], [1, "a"], {}, { ref: gid(1) }, { a: { b: [null] } }, [[]], new Float64Array([1.5, NaN]), new Int32Array([-1, 7]), new Uint8Array([1]), new Float32Array([0.5, NaN]), { texels: new Int32Array([0, 0]) }, gid(1), gid(99), "name", ["name"], [{ by: "guid", is: 3 }]];
+  const GARBAGE: unknown[] = [null, 0, -1, 1.5, NaN, Infinity, 2 ** 40, "", "x", "point", true, false, [], [1, "a"], {}, { ref: gid(1) }, { a: { b: [null] } }, [[]], new Float64Array([1.5, NaN]), new Int32Array([-1, 7]), new Uint8Array([1]), new Float32Array([0.5, NaN]), new Uint16Array([1, 65535]), new Int8Array([-1, 2]), new Uint32Array([4294967295, 0]), { texels: new Int32Array([0, 0]) }, gid(1), gid(99), "name", ["name"], [{ by: "guid", is: 3 }]];
   function make(): Document { let n = 0; const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: STANDARD_REGISTRATIONS });
     d.runGesture(defaultOpening());
     d.runGesture([{ name: "document.asset.add_attribute", args: { asset: gid(3), domain: "s", spec: { name: "f", type: "generic_float", tuple_size: 2 } } }, { name: "document.asset.add_elements", args: { asset: gid(3), domain: "s", count: 3 } }, { name: "document.asset.set_blob", args: { asset: gid(7), format: "walk-bytes", bytes: [1, 2, 3, 4] } }, { name: "document.asset.set_geometry_metadata", args: { asset: gid(3), key: "k", value: "v" } }]);
@@ -37,7 +37,7 @@ function attack(seed: number, rounds: number) {
       case "number": return Math.floor(rnd() * 4);
       case "boolean": return rnd() < 0.5;
       case "json": return pick([null, 1, "x", { value: 1 }, { value: { ref: gid(2) } }, [1]]);
-      case "buffers": { const o: Record<string, unknown> = {}; const n = Math.floor(rnd() * 3); for (let i = 0; i < n; i++) o[pick(WORDS)] = pick([new Float64Array([0.5]), new Float32Array([1]), new Int32Array([0, 1]), new Uint8Array(2)]); return o; }
+      case "buffers": { const o: Record<string, unknown> = {}; const n = Math.floor(rnd() * 3); for (let i = 0; i < n; i++) o[pick(WORDS)] = pick([new Float64Array([0.5]), new Float32Array([1]), new Int32Array([0, 1]), new Uint8Array(2), new Uint16Array([7]), new Int16Array([-7]), new Uint32Array([9]), new Int8Array(1), new Uint8ClampedArray(3)]); return o; }
       case "numbers": return Array.from({ length: s.allowEmpty && rnd() < 0.2 ? 0 : 1 + Math.floor(rnd() * 3) }, () => Math.floor(rnd() * 3));
       case "list": return Array.from({ length: s.allowEmpty && rnd() < 0.2 ? 0 : 1 + Math.floor(rnd() * 2) }, () => valid(s.of)).filter((v, i, a) => !s.unique || a.findIndex((x) => JSON.stringify(x) === JSON.stringify(v)) === i);
       case "map": { const o: any = {}; const n = s.allowEmpty && rnd() < 0.2 ? 0 : 1 + Math.floor(rnd() * 2); for (let i = 0; i < n; i++) o[s.keys === "guid" ? gid(1 + Math.floor(rnd() * 7)) : pick(WORDS)] = valid(s.of); return o; }

@@ -23,7 +23,7 @@
 //    边正好躺在整数线上（中点的 u 或者 v 等于格的边）、只在格的角上碰一下的，不算。所以画面上取得到的格（小库 texel-range）都在够得着的里面。
 // ③ 一张小面 P 在这一格的取样点：c 在 P 里面 = c；不在 = P 的边落在这一格（含边）里的那些点当中离 c 最近的一点。不取整（2026-12-16 第 6 刀拿掉了取整到 1/1024 格）。
 //    一块在这一格的取样点只有一个 = 它的小面里离 c 最近的那一张的取样点；一样近 = 行号在前的那一张（一格在空间里有几处归笔自己算，这里不分「份」；第 12 刀拿掉的）。
-// ④ 一格归谁：够得着它的块里，c 在里面的优先；都不在里面 = 离 c 近的优先；一样 = 先后在前的那一块。没有 = −1。
+// ④ 一格归谁：够得着它的块里，c 在里面的优先；都不在里面 = 离 c 近的优先；一样 = 先后在前的那一块。没有 = 没人（blockAt 答 −1；整张的图里写的是块数那个数，这样 16 位也写得下）。
 // ⑤ 范围：width = 所有多边形的 u 的最大值往上取整，height 同（不到 0 = 0）。落在 x < 0、y < 0 的部分不占格。
 // ⑥ 平面上一点 (u, v) 在一张面上的空间位置：照这张面在三角形的缓存里的那几个三角形（和显示画的是同一份切法），找在平面上盖着这一点的三角形，
 //    照它三个角各占多少混三个点的位置。没有一个盖着（点在这张面的外面一点点）= 取最接近盖着的那一个往外延。平面上没有面积的三角形不用。
@@ -57,8 +57,12 @@ export interface TexelOwnersOf {
   readonly width: number; readonly height: number;
   /** 每一块有哪几张有位置的小面（最后那一份的面的行号，从小到大；一张都没有 = 空的）。一块 = 存着的一张面的全部小面（定义 ①）。 */
   readonly blockFaces: readonly (readonly number[])[];
-  /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；−1 = 没人。 */
-  readonly owner: Int32Array;
+  /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；没人 = nobody。块数装得下时是 16 位的。整张递给别人用的；问一格用 blockAt。 */
+  readonly owner: Uint16Array | Int32Array;
+  /** owner 里「没人」写的那个数 = 一共几块（块的号从 0 数到它减一）。 */
+  readonly nobody: number;
+  /** 这一格归哪一块；没人、不在范围里 = −1。 */
+  blockAt(x: number, y: number): number;
   /** 最后那一份的这张面在哪一块里；没有位置 = −1。 */
   blockOf(face: number): number;
   /** 一块在平面上的外框：[u0, v0, u1, v1]。没有小面的块 = [0, 0, 0, 0]。 */
@@ -205,7 +209,8 @@ const NONE: readonly number[] = Object.freeze([]);
 /** 一份（基类留着的东西）。补的时候原地改。 */
 class Owners implements TexelOwnersOf {
   width = 0; height = 0;
-  owner = new Int32Array(0);
+  owner: Uint16Array | Int32Array;
+  readonly nobody: number;
   readonly blockFaces: (readonly number[])[];
   readonly #bounds: Box[];
   /** 最后那一份的面的行号 → 它的多边形（没有 = null）、它的块的号（没有位置的也有）、它回到哪张存着的面。 */
@@ -232,12 +237,15 @@ class Owners implements TexelOwnersOf {
       if (P) { faces[b].push(f); this.#buckets.add(f, P); }
     }
     this.blockFaces = faces.map((x) => Object.freeze(x));
+    this.nobody = faces.length;
     this.#bounds = faces.map((x) => this.#boxOf(x));
     const [width, height] = this.#extent();
     if (width * height > TEXEL_OWNERS_MAX_CELLS) throw new RangeError(`texel owners: this column spans ${width} × ${height} cells (more than ${TEXEL_OWNERS_MAX_CELLS})`);
-    this.width = width; this.height = height; this.owner = new Int32Array(width * height);
+    this.width = width; this.height = height; this.owner = this.#blank(width * height);
     for (let y = 0; y < height; y += BUCKET) this.#fill(0, y, width, Math.min(height, y + BUCKET));
   }
+  /** 一张没填的图：号（连「没人」在内）装得进 16 位就用 16 位。补的时候块数不变，所以一份从头到尾是同一种。 */
+  #blank(cells: number): Uint16Array | Int32Array { return this.nobody <= 0xffff ? new Uint16Array(cells) : new Int32Array(cells); }
   /** 占着的范围（定义 ⑤）。 */
   #extent(): [number, number] {
     let u = 0, v = 0;
@@ -252,8 +260,8 @@ class Owners implements TexelOwnersOf {
   }
   /** [x0, x1) × [y0, y1) 里的格照手上的多边形从头算（定义 ④）。 */
   #fill(x0: number, y0: number, x1: number, y1: number): void {
-    const { owner, width } = this, w = x1 - x0, score = new Float64Array(w * (y1 - y0)), look = ++this.#look;
-    for (let y = y0; y < y1; y++) owner.fill(-1, y * width + x0, y * width + x1);
+    const { owner, width, nobody } = this, w = x1 - x0, score = new Float64Array(w * (y1 - y0)), look = ++this.#look;
+    for (let y = y0; y < y1; y++) owner.fill(nobody, y * width + x0, y * width + x1);
     for (let by = Math.floor(y0 / BUCKET); by * BUCKET < y1; by++) for (let bx = Math.floor(x0 / BUCKET); bx * BUCKET < x1; bx++) for (const f of this.#buckets.at(bx, by)) {
       if (this.#seen[f] === look) continue;
       this.#seen[f] = look;
@@ -262,7 +270,7 @@ class Owners implements TexelOwnersOf {
       for (let y = v0; y < v1; y++) for (let x = u0; x < u1; x++) {
         if (!reach(P.polygon, x, y)) continue;
         const at = y * width + x, s = (y - y0) * w + x - x0, had = owner[at];
-        if (had === -1 || reachD < score[s] || (reachD === score[s] && first < this.blockFaces[had][0])) { owner[at] = b; score[s] = reachD; }
+        if (had === nobody || reachD < score[s] || (reachD === score[s] && first < this.blockFaces[had][0])) { owner[at] = b; score[s] = reachD; }
       }
     }
   }
@@ -290,9 +298,9 @@ class Owners implements TexelOwnersOf {
     const rects = boxes.map((b): Box => [Math.max(0, Math.floor(b[0])), Math.max(0, Math.floor(b[1])), Math.min(width, Math.ceil(b[2])), Math.min(height, Math.ceil(b[3]))]).filter((r) => r[0] < r[2] && r[1] < r[3]);
     if (rects.reduce((sum, r) => sum + (r[2] - r[0]) * (r[3] - r[1]), 0) > width * height) return false;
     if (width !== this.width || height !== this.height) {
-      const owner = new Int32Array(width * height), w = Math.min(width, this.width), h = Math.min(height, this.height);
-      for (let y = 0; y < h; y++) { owner.set(this.owner.subarray(y * this.width, y * this.width + w), y * width); owner.fill(-1, y * width + w, (y + 1) * width); }
-      owner.fill(-1, h * width);
+      const owner = this.#blank(width * height), w = Math.min(width, this.width), h = Math.min(height, this.height);
+      for (let y = 0; y < h; y++) { owner.set(this.owner.subarray(y * this.width, y * this.width + w), y * width); owner.fill(this.nobody, y * width + w, (y + 1) * width); }
+      owner.fill(this.nobody, h * width);
       this.owner = owner; this.width = width; this.height = height;
     }
     for (const r of rects) this.#fill(...r);
@@ -301,9 +309,13 @@ class Owners implements TexelOwnersOf {
   blockOf(face: number): number { return this.#pieces[face] ? this.#blockOfFace[face] : -1; }
   boundsOf(block: number): readonly [number, number, number, number] { return this.#bounds[block]; }
   polygonOn(face: number): Float64Array | null { return this.#pieces[face]?.polygon ?? null; }
-  sample(x: number, y: number): TexelSample | null {
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= this.width || y >= this.height) return null;
+  blockAt(x: number, y: number): number {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= this.width || y >= this.height) return -1;
     const b = this.owner[y * this.width + x];
+    return b === this.nobody ? -1 : b;
+  }
+  sample(x: number, y: number): TexelSample | null {
+    const b = this.blockAt(x, y);
     if (b < 0) return null;
     let best = Infinity, face = -1, u = 0, v = 0;
     for (const f of this.blockFaces[b]) {

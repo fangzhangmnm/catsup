@@ -60,7 +60,7 @@ function distance(P: ArrayLike<number>, x: number, y: number): number {
 function checkOwners(o: TexelOwnersOf, what: string): number {
   let owned = 0;
   for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-    const i = o.owner[y * o.width + x], at = o.sample(x, y), s = at ? [at.u, at.v] : null;
+    const i = o.blockAt(x, y), at = o.sample(x, y), s = at ? [at.u, at.v] : null;
     let covered = -1, centre = -1;
     const polys = (k: number): Float64Array[] => o.blockFaces[k].map((f) => o.polygonOn(f)!);   // 一块的每张小面各一个
     for (let k = 0; k < o.blockFaces.length && covered < 0; k++) for (const P of polys(k)) for (let a = 0; a < 16 && covered < 0; a++) for (let b = 0; b < 16; b++) if (inside(P, x + (a + 0.5) / 16, y + (b + 0.5) / 16)) { covered = k; break; }
@@ -125,7 +125,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     const { d } = paintedBox(), o = ownersOf(d);
     for (let i = 0; i < o.blockFaces.length; i++) {
       const f = o.blockFaces[i][0], cells: [number, number][] = [];
-      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) if (o.owner[y * o.width + x] === i) cells.push([x + 0.5, y + 0.5]);
+      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) if (o.blockAt(x, y) === i) cells.push([x + 0.5, y + 0.5]);
       const a = cells[0], b = cells[cells.length - 1], pa = o.positionOn(f, a[0], a[1])!, pb = o.positionOn(f, b[0], b[1])!;
       assert(Math.abs(Math.hypot(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]) * DENSITY - Math.hypot(a[0] - b[0], a[1] - b[1])) < 1e-9, `块 ${i}`);
     }
@@ -144,7 +144,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     const put = (f: (k: number) => number): TexelOwnersOf => { d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: rows, values: Float64Array.from(uv0, (_, k) => f(k)) } }], { label: "uv" }); return ownersOf(d); };
     const c = d.reader.table(ROOT, "face")!.column("corner")[0], next = d.reader.table(ROOT, "corner")!.column("next"), ring = [c, next[c], next[next[c]], next[next[next[c]]]];
     /** 只留头一张面，四个角放在 pts。交回占着的格。 */
-    const one = (pts: readonly (readonly [number, number])[]): string => { const o = put((k) => { const i = ring.indexOf(k >> 1); return i < 0 ? NaN : pts[i][k & 1]; }), out: string[] = []; o.owner.forEach((v, i) => { if (v >= 0) out.push(`${i % o.width},${Math.floor(i / o.width)}`); }); return out.join(" "); };
+    const one = (pts: readonly (readonly [number, number])[]): string => { const o = put((k) => { const i = ring.indexOf(k >> 1); return i < 0 ? NaN : pts[i][k & 1]; }), out: string[] = []; o.owner.forEach((v, i) => { if (v !== o.nobody) out.push(`${i % o.width},${Math.floor(i / o.width)}`); }); return out.join(" "); };
     eq(one([[1, 1], [3, 1], [3, 2], [1, 2]]), "1,1 2,1", "边躺在整数线上");
     for (const e of [1 / 512, 1 / 4096, 1e-9]) {
       eq(one([[1, 1], [3 + e, 1], [3 + e, 2], [1, 2]]), "1,1 2,1 3,1", `往右蹭进去 ${e}`);
@@ -160,7 +160,7 @@ describe("绘制工单第 6 刀：每一格归谁、最后那一份上的落点"
     eq(o.blockFaces.length, 6, "还是六块");
     eq(J(o.blockFaces.map((x) => x.length)), J([2, 2, 2, 2, 2, 2]), "每块两张面（存着的、镜出来的）");
     checkOwners(o, "对称");
-    for (let k = 0; k < o.owner.length; k++) if (o.owner[k] >= 0) eq(o.sample(k % o.width, Math.floor(k / o.width))!.face, o.blockFaces[o.owner[k]][0], "两半一样近：在前的那一半");
+    for (let k = 0; k < o.owner.length; k++) if (o.owner[k] !== o.nobody) eq(o.sample(k % o.width, Math.floor(k / o.width))!.face, o.blockFaces[o.owner[k]][0], "两半一样近：在前的那一半");
     for (let i = 0; i < 6; i++) {
       const [a, b] = o.blockFaces[i], P = o.polygonOn(o.blockFaces[i][0])!, u = (P[0] + P[2] + P[4]) / 3, v = (P[1] + P[3] + P[5]) / 3;
       const pa = o.positionOn(a, u, v)!, pb = o.positionOn(b, u, v)!;

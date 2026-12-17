@@ -82,7 +82,7 @@ const colorOf = (face: number, layer: number): [number, number, number, number] 
 const perFace = (d: Document, width: number, height: number, column = COL) => (layer: number): Uint8ClampedArray => {
   const o = ownersOf(d, column), b = new Uint8ClampedArray(4 * width * height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-    const p = x < o.width && y < o.height ? o.owner[y * o.width + x] : -1;
+    const p = x < o.width && y < o.height ? o.blockAt(x, y) : -1;
     b.set(p < 0 ? [1, 2, 3, 255] : colorOf(o.blockFaces[p][0], layer), 4 * (y * width + x));
   }
   return b;
@@ -93,7 +93,7 @@ function checkPerFace(d: Document, what: string, column = COL): number {
   let n = 0;
   layers.forEach((L, layer) => {
     for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-      const p = o.owner[y * o.width + x];
+      const p = o.blockAt(x, y);
       if (p < 0) continue;
       const want = colorOf(o.blockFaces[p][0], layer), at = 4 * (y * width + x);
       for (let c = 0; c < 4; c++) if (L[at + c] !== want[c]) { assert(false, `${what}：图层 ${layer} texel (${x}, ${y}) 通道 ${c} = ${L[at + c]}，这张 face 的颜色 ${want[c]}`); return; }
@@ -136,7 +136,7 @@ describe("绘制工单第 16 刀：重排 atlas（paint.pack_remap）", () => {
       after.layers.forEach((L, layer) => {
         const B = before.layers[layer];
         for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-          const p = o.owner[y * o.width + x];
+          const p = o.blockAt(x, y);
           if (p < 0) continue;
           const [dx, dy] = shift.get(o.blockFaces[p][0])!;
           if (!dx && !dy) continue;
@@ -196,7 +196,7 @@ describe("绘制工单第 16 刀：重新 unwrap（paint.unwrap_pack_remap）、
     let cleared = 0;
     after.layers.forEach((L, layer) => {
       for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-        const p = o.owner[y * o.width + x], at = 4 * (y * after.width + x);
+        const p = o.blockAt(x, y), at = 4 * (y * after.width + x);
         if (p >= 0 && o.blockFaces[p][0] >= 6) { for (let c = 0; c < 4; c++) if (L[at + c] !== 0) { assert(false, `图层 ${layer} 新面的 texel (${x}, ${y}) 没清`); return; } cleared++; }
         else if (x < before.width && y < before.height) { const bt = 4 * (y * before.width + x); for (let c = 0; c < 4; c++) if (L[at + c] !== before.layers[layer][bt + c]) { assert(false, `图层 ${layer} 别的 texel (${x}, ${y}) 变了`); return; } }
       }

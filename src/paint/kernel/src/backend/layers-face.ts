@@ -152,9 +152,10 @@ export class LayersFace {
       x1 = Math.max(x1, l.bboxX + l.bboxW); y1 = Math.max(y1, l.bboxY + l.bboxH);
     }
     if (x1 <= x0) return null;
-    const docW = this._port.width, comp = this._compositor(nodes, docW, this._port.height);
+    const w = x1 - x0, h = y1 - y0, docW = this._port.width, comp = this._compositor(nodes, docW, this._port.height, null, { x: x0, y: y0, w, h });
     if (!comp) return "no-gl";
-    const w = x1 - x0, h = y1 - y0, bytes = new Uint8ClampedArray(w * h * 4);
+    if (comp.w === w && comp.h === h) return { bytes: comp.data, rect: { x: x0, y: y0, w, h } };   // 只读回了这一块（或者这一块就是整张）
+    const bytes = new Uint8ClampedArray(w * h * 4);
     for (let y = 0; y < h; y++) {
       const from = ((y0 + y) * docW + x0) * 4;
       bytes.set(comp.data.subarray(from, from + w * 4), y * w * 4);

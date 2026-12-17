@@ -15,7 +15,7 @@ import { Painting, type PaintingRect } from "../../../paint-blob/painting.ts";
 import { unionRect } from "../../../paint-blob/pseudo-layer.ts";
 import { COVERAGE_ONE } from "../../../utilities/tip-coverage/index.ts";
 import type { DerivedDataSource } from "../../api/registry.ts";
-import { texelOwners, type PaintFinalSurface } from "../reads.ts";
+import { finalSurface, hasPolygon, texelOwners, type PaintFinalSurface } from "../reads.ts";
 import { OneTip, coverTips, type StrokeTipShape, type TexelCoverage } from "./tips-on-surface.ts";
 import { facesNotPainted } from "./tips-on-triangles.ts";
 
@@ -63,12 +63,20 @@ export function openTipCoverage(src: Pick<DerivedDataSource, "derived">, brush: 
 }
 /** 接下来要在这个定义上、照这一列 UV 画这张图（进绘制模式、换 paint target 时用户态说一声；不是命令，什么都不写）：第一笔要用的先开好，开什么、开多大归这里。图不在、还没摊开 = 什么都不做。
  *  先开好的两样：① 笔迹缓冲；② 「每一格归谁」（第 17 刀，2026-12-16）：它是问到才算的派生数据，重开文件之后头一次从头算，4K 上约半秒，不先问就落在头一次碰到没有位置的面的那一笔上。
+ *    每张面都有位置了 = 不先算（第 22 刀，2026-12-17）：下一笔用不到它；油漆桶、重排要用时自己问。
  *  ② 是替财政部暂放在这里的（user 12-17：「得说好归财政部」）：派生数据什么时候先算好、什么时候放，归财政部；财政部管到「进绘制模式」这个时机之后，这一句收走（上岸表第 183 件）。 */
 export function prepareToPaint(src: DerivedDataSource, on: { readonly asset: Guid; readonly uv: string; readonly image: Guid }): void {
   const blob = src.reader.has(on.image) ? src.reader.blob(on.image) : undefined;
   if (!(blob instanceof Painting) || blob.state !== "unfolded") return;
   MAKERS.get(src.derived)?.prepare(blob.size()!);
-  texelOwners({ derivedData: src }, on.asset, on.uv);
+  if (hasUnplacedFace(src, on.asset, on.uv)) texelOwners({ derivedData: src }, on.asset, on.uv);
+}
+/** 最后那一份上有没有一张切得出三角形、在这一列上还没有位置的面。列不在 = 没有。 */
+function hasUnplacedFace(src: DerivedDataSource, asset: Guid, column: string): boolean {
+  const surface = finalSurface({ derivedData: src }, asset, column);
+  if (!surface?.uv) return false;
+  for (let f = 0; f < surface.mesh.faceRows; f++) if (surface.mesh.triCount[f] !== 0 && !hasPolygon(surface, f)) return true;
+  return false;
 }
 
 // ───── CPU 的那一份

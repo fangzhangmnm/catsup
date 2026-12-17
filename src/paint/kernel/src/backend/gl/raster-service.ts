@@ -236,12 +236,13 @@ export class RasterService {
   //   surrogates/overlay（v0.9.18 timelapse 采帧 WYSIWYG）：与 pickColor 同款待遇——调整替身/fill 预览
   //   显示什么就合成什么。**save/export 路径不传**（预览不漏进落盘物，原语义零变化）。
   //   bg（ORA 4 工单第 4 刀）：给了不透明的颜色 = 最底下垫它（混合模式照着它算，和显示同一条路），读回来的图不透明；不给 = 保留 alpha（和以前逐字节一样）。
+  //   rect = 只读回这一块（画布里面的），交回的 w、h 是它的；不给 = 整张。
   compositeToBytes(nodes: DocNode[], docW: number, docH: number,
-                   surrogates: readonly SurrogateInput[] = [], overlays: readonly OverlayInput[] = [], bg?: Background): { data: Uint8ClampedArray; w: number; h: number } {
+                   surrogates: readonly SurrogateInput[] = [], overlays: readonly OverlayInput[] = [], bg?: Background, rect = { x: 0, y: 0, w: docW, h: docH }): { data: Uint8ClampedArray; w: number; h: number } {
     const fbo = this.compositeOnce(nodes, docW, docH, bg, surrogates, overlays);
-    const px = this._room.glctx.readPixels(fbo, 0, 0, docW, docH);
+    const px = this._room.glctx.readPixels(fbo, rect.x, rect.y, rect.w, rect.h);
     this._room.glctx.returnFBO(fbo);
-    return { data: new Uint8ClampedArray(px.buffer), w: docW, h: docH };
+    return { data: new Uint8ClampedArray(px.buffer), w: rect.w, h: rect.h };
   }
 
   // S8 吸管（spec:243-244）：一次性合成 + 单像素 readPixels（合成组无 CPU tile → 必须走 GPU 读）。

@@ -18,7 +18,9 @@ const V1 = version(1, 0, 0);
 // document.asset 2.2.0（2026-12-15，绘制工单第 82 刀；user 12-15 批）：document.asset.edit_blob 多一个可以省的 buffers（大块的数走并行的类型化数组，edit 照旧是纯 JSON）。
 // document.asset 2.3.0（2026-12-16，绘制返工工单第 10 刀；user 12-16 批）：document.asset.set_attribute_values 的 values 可以有 NaN；这一列收不收由元婴照列的声明判（default_value 里有 null 的收；2026-12-17 之前是写了 grown: "nan" 的）。
 // 2026-12-17（列的默认值工单第 3 刀；user 12-17 批）：spec.inheritance.grown 的词 empty、neighbour、nan → default_value、neighbour。并进改名那一轮还开着的 major，号不另动。
-const ASSET_VERSION = version(2, 3, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/systems/api/name-changes.ts
+// document.asset 2.4.0（2026-12-17，绘制返工工单第 22 刀；user 12-17 批）：命令参数里能夹的类型化数组从四种收全（8、16、32 位整数各两种、Uint8ClampedArray、两种小数）；老的叫法照样叫得通。
+//   每个模块里收数的数组的参数都跟着多收，只是读参数的规矩变宽，别的模块的号不为它动。
+const ASSET_VERSION = version(2, 4, 0);   // 2.0.0（2026-12-11，改名施工；user 12-11 批）：命令名一律 snake_case、参数照用语规范改名；去向在 src/systems/api/name-changes.ts
 
 const DOCUMENT_ASSET_COMMANDS = [
     defineCommand({ name: "document.asset.add",
@@ -138,7 +140,7 @@ const DOCUMENT_ASSET_COMMANDS = [
       params: {
         asset: { schema: { kind: "guid" }, doc: "The asset whose content to edit." },
         edit: { schema: { kind: "json" }, doc: "The edit; its meaning belongs to that kind of content. Plain JSON: the small, structured half. Large runs of numbers go in buffers." },
-        buffers: { schema: { kind: "buffers" }, optional: true, doc: "Large runs of numbers for the edit, as typed arrays by name (Float64Array, Float32Array, Int32Array or Uint8Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none." },
+        buffers: { schema: { kind: "buffers" }, optional: true, doc: "Large runs of numbers for the edit, as typed arrays by name (integers of 8, 16 or 32 bits, signed or unsigned, Uint8ClampedArray, Float32Array or Float64Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none." },
         read: { schema: { kind: "list", of: { kind: "guid" }, unique: true }, optional: true, doc: "Other assets in this file whose content is handed, read-only and for this call only, to the content being edited (in this order); each must have content and none may be the asset being edited. Whether the edit uses them belongs to that kind of content. Default: none." },
       } }),
     defineCommand({ name: "document.asset.set_blob_length",

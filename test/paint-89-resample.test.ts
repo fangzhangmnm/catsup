@@ -89,7 +89,7 @@ const corner = (d: Document, f: number): [number, number, number, number] => {
   return [x, y, Math.round(Math.max(...us)) - x, Math.round(Math.max(...vs)) - y];
 };
 /** 现在每一格归谁，抄下来；画布外面 = −1。 */
-const snapOwner = (d: Document): ((x: number, y: number) => number) => { const o = ownersOf(d), w = o.width, h = o.height, a = o.owner.slice(); return (x, y) => (x < w && y < h ? a[y * w + x] : -1); };
+const snapOwner = (d: Document): ((x: number, y: number) => number) => { const o = ownersOf(d), w = o.width, h = o.height, a = Int32Array.from(o.owner, (b) => (b === o.nobody ? -1 : b)); return (x, y) => (x < w && y < h ? a[y * w + x] : -1); };
 /** 几个 texel 照 alpha 加权平均。 */
 function mean(px: number[][]): number[] {
   const a = px.reduce((s, p) => s + p[3], 0);
@@ -108,7 +108,7 @@ describe("绘制工单第 89 刀：改分辨率，自动的 UV map（paint.resam
     const big = layersOf(s.d), o = ownersOf(s.d);
     eq(J([big.width, big.height, up!.width, up!.height]), J([o.width, o.height, o.width, o.height]));
     big.layers.forEach((_, layer) => {
-      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) if (o.owner[y * o.width + x] < 0) eq(J(at(big, layer, x, y)), "[0,0,0,0]", `没人占的 (${x}, ${y})`);
+      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) if (o.blockAt(x, y) < 0) eq(J(at(big, layer, x, y)), "[0,0,0,0]", `没人占的 (${x}, ${y})`);
       for (let f = 0; f < 6; f++) { const [x1, y1, w, h] = corner(s.d, f), [x0, y0] = c0[f]; eq(w, 2 * DENSITY); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) eq(J(at(big, layer, x1 + x, y1 + y)), J(at(before, layer, x0 + (x >> 1), y0 + (y >> 1))), `面 ${f} (${x}, ${y})`); }
     });
     s.d.undo();
@@ -170,13 +170,13 @@ describe("绘制工单第 89 刀：每种取样、两种 UV 都一样", () => {
       run(s0, { name: "mesh.move_points", args: { asset: ROOT, points: Int32Array.of(0, 2, 5, 7), new_positions: Float64Array.of(0.2, 0.1, 0, 0.8, 1.3, 0.1, 0.7, 0.2, 1.4, -0.3, 0.9, 1.1) } });
       eq(said(s0), "", "挪歪");
       run(s0, { name: "paint.unwrap_pack_remap", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(0, 1, 2, 3, 4, 5), filter: "nearest" } });
-      const o0 = ownersOf(s0.d), colors = o0.blockFaces.map((_, p) => [40 * p + 10, 250 - 30 * p, 17 * p, 128]), faceOf = o0.blockFaces.map((f) => f[0]), owner = o0.owner.slice(), w0 = o0.width, h0 = o0.height;
+      const o0 = ownersOf(s0.d), colors = o0.blockFaces.map((_, p) => [40 * p + 10, 250 - 30 * p, 17 * p, 128]), faceOf = o0.blockFaces.map((f) => f[0]), owner = Int32Array.from(o0.owner, (b) => (b === o0.nobody ? -1 : b)), w0 = o0.width, h0 = o0.height;
       const s = await reopenWith(s0, w0, h0, () => { const b = new Uint8ClampedArray(4 * w0 * h0); owner.forEach((p, i) => { if (p >= 0) b.set(colors[p], 4 * i); }); return b; });
       if (hand) manual(s);
       const out = hand ? scaleAtlas(s, Math.round(w0 * k), filter) : resample(s, DENSITY * k, filter);
       assert(out !== undefined, said(s));
       const L = layersOf(s.d), o = ownersOf(s.d); let bad = 0, n = 0, first = "";
-      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) { const p = o.owner[y * o.width + x]; if (p < 0) continue; n++; const g = at(L, 0, x, y), want = colors[faceOf.indexOf(o.blockFaces[p][0])]; if (!near(g, want, 1.01)) { bad++; first ||= `(${x}, ${y}) ${g} ≠ ${want}`; } }
+      for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) { const p = o.blockAt(x, y); if (p < 0) continue; n++; const g = at(L, 0, x, y), want = colors[faceOf.indexOf(o.blockFaces[p][0])]; if (!near(g, want, 1.01)) { bad++; first ||= `(${x}, ${y}) ${g} ≠ ${want}`; } }
       eq(bad, 0, `${hand ? "手动" : "自动"} ${filter} ×${k}：${bad} / ${n} 格不对，${first}`);
     }
   });

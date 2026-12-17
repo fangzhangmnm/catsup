@@ -10,6 +10,8 @@
 //   clear  —— 清成空白（透明）。
 //   shift  —— 整格平移 (dx, dy)：新值 = 做之前 (x − dx, y − dy) 那个 texel 的四个字节，逐字节；不看源的区号图；那一格在画布外面 = 空白。
 //   affine —— 新值 = 做之前在 (a·X + b·Y + c, d·X + e·Y + f) 上取样，(X, Y) = 这个 texel 的中心；只读区号是 read 的 texel（read = −1：画布里面都可读）。
+// 怎么走：一行里连着同一个区号的一段一起办。清、整格平移 = 照源的图块切开整段抄；源的那个图块没有像素、目的的图块也没有 = 这一段跳过（三维绘制返工工单第 22 刀，2026-12-17；结果和一格一格抄逐字节一样）。
+//   仿射照旧一格一格取样；一个区在源里碰到的图块全没有像素 = 按清办，不取样。
 //   区号 < 0、没有矩形盖到的 texel 一个不动。读的全是做之前的样子，所以源和目的可以重叠。一次 = 一步撤销；和原来一样的图块不换、不记。
 //
 // 坐标：连续坐标，texel (i, j) 盖着 [i, i+1) × [j, j+1)，中心 = (i + 0.5, j + 0.5)；(0, 0) = 画布左上角。
@@ -218,6 +220,17 @@ export function warpByRegions(root: WeebPaintBackend, warp: RegionWarp): RegionW
         else at(Math.max(b.x0, Math.min(b.x1, sx)) - 0.5 - x0, Math.max(b.y0, Math.min(b.y1, sy)) - 0.5 - y0, px, 0);
       };
     };
+    /** 一个区在源里的外框碰到的图块是不是全没有像素：是 = 取出来的一定是空白。 */
+    const blanks = new Map<number, boolean>();
+    const isBlank = (id: number, b: Box): boolean => {
+      let blank = blanks.get(id);
+      if (blank === undefined) {
+        blank = true;
+        for (let ty = (b.y0 / TILE_SIZE) | 0; blank && ty * TILE_SIZE < b.y1; ty++) for (let tx = (b.x0 / TILE_SIZE) | 0; blank && tx * TILE_SIZE < b.x1; tx++) if (before.getTile(tx, ty)) blank = false;
+        blanks.set(id, blank);
+      }
+      return blank;
+    };
     let changed = false;
     try {
       for (let t = 0; t < tileN; t++) {
@@ -225,25 +238,46 @@ export function warpByRegions(root: WeebPaintBackend, warp: RegionWarp): RegionW
         const tx = t % across, ty = (t / across) | 0, ox = tx * TILE_SIZE, oy = ty * TILE_SIZE, old = dst.getTile(tx, ty);
         let dirty = false;
         views.clear();
-        for (const r of to.rects) for (let y = Math.max(oy, r.y), y1 = Math.min(oy + TILE_SIZE, r.y + r.h); y < y1; y++) for (let x = Math.max(ox, r.x), x1 = Math.min(ox + TILE_SIZE, r.x + r.w), p = r.offset + (y - r.y) * r.stride + x - r.x; x < x1; x++, p++) {
-          const id = to.ids[p], how = id < 0 ? K.keep : kind[id], k = 6 * id;
-          if (how === K.keep) continue;
-          px[0] = px[1] = px[2] = px[3] = 0;
-          if (how === K.shift) { const sx = x - by[k], sy = y - by[k + 1]; if (sx >= 0 && sy >= 0 && sx < SW && sy < SH) copy(sx, sy); }
-          else if (how === K.affine) {
-            const b = srcBox.get(read[id]);
-            if (b) {
-              const X = x + 0.5, Y = y + 0.5, sx = by[k] * X + by[k + 1] * Y + by[k + 2], sy = by[k + 3] * X + by[k + 4] * Y + by[k + 5];
-              if (patchFilter) { let at = patches.get(read[id]); if (!at) patches.set(read[id], at = openPatch(read[id], b)); at(sx, sy); } else sample(read[id], b, sx, sy);
-            }
-          }
-          const o = 4 * ((y - oy) * TILE_SIZE + x - ox);
+        /** 目的图块里从字节 o 起的 count 个 texel = v 里从字节 p 起的那一段（v = null：空白）。和原来一样 = 不写。 */
+        const put = (o: number, count: number, v: Uint8ClampedArray | null, p: number): void => {
+          const end = 4 * count;
           if (!dirty) {
-            if (old ? old[o] === px[0] && old[o + 1] === px[1] && old[o + 2] === px[2] && old[o + 3] === px[3] : (px[0] | px[1] | px[2] | px[3]) === 0) continue;
+            if (!old && !v) return;
+            let i = 0;
+            while (i < end && (old ? old[o + i] : 0) === (v ? v[p + i] : 0)) i++;
+            if (i === end) return;
             dirty = true;
             if (old) buf.set(old); else buf.fill(0);
           }
-          buf[o] = px[0]; buf[o + 1] = px[1]; buf[o + 2] = px[2]; buf[o + 3] = px[3];
+          if (v) buf.set(v.subarray(p, p + end), o); else buf.fill(0, o, o + end);
+        };
+        for (const r of to.rects) for (let y = Math.max(oy, r.y), y1 = Math.min(oy + TILE_SIZE, r.y + r.h); y < y1; y++) for (let x = Math.max(ox, r.x), x1 = Math.min(ox + TILE_SIZE, r.x + r.w), p = r.offset + (y - r.y) * r.stride + x - r.x; x < x1;) {
+          const id = to.ids[p], how = id < 0 ? K.keep : kind[id], k = 6 * id, start = x;
+          do { x++; p++; } while (x < x1 && to.ids[p] === id);   // [start, x) 是同一个区
+          if (how === K.keep) continue;
+          const o = 4 * ((y - oy) * TILE_SIZE + start - ox);
+          if (how === K.shift) {
+            const dx = by[k], sy = y - by[k + 1], rowIn = sy >= 0 && sy < SH;
+            for (let i = start; i < x;) {
+              const sx = i - dx;
+              // 这一截到哪为止：画布外面的到画布边，里面的到源的图块边
+              const inside = rowIn && sx >= 0 && sx < SW, end = Math.min(x, !rowIn || sx >= SW ? x : sx < 0 ? dx : dx + Math.min(SW, (((sx / TILE_SIZE) | 0) + 1) * TILE_SIZE));
+              put(o + 4 * (i - start), end - i, inside ? viewAt(sx, sy) : null, inside ? 4 * ((sy % TILE_SIZE) * TILE_SIZE + sx % TILE_SIZE) : 0);
+              i = end;
+            }
+            continue;
+          }
+          const from = how === K.affine ? read[id] : 0, b = how === K.affine ? srcBox.get(from) : undefined;
+          if (!b || isBlank(from, b)) { put(o, x - start, null, 0); continue; }
+          let at = patchFilter ? patches.get(from) : undefined;
+          if (patchFilter && !at) patches.set(from, at = openPatch(from, b));
+          for (let i = start; i < x; i++) {
+            const X = i + 0.5, Y = y + 0.5, sx = by[k] * X + by[k + 1] * Y + by[k + 2], sy = by[k + 3] * X + by[k + 4] * Y + by[k + 5];
+            if (at) at(sx, sy); else sample(from, b, sx, sy);
+            const q = o + 4 * (i - start);
+            if (!dirty) put(q, 1, px, 0);
+            else { buf[q] = px[0]; buf[q + 1] = px[1]; buf[q + 2] = px[2]; buf[q + 3] = px[3]; }
+          }
         }
         if (dirty) { dst.putTile(tx, ty, buf); changed = true; }
         for (const id of patches.keys()) if (lastTile.get(id)! <= t) patches.delete(id);

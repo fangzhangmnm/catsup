@@ -373,7 +373,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
 
   /** 拷出来的一份合成好的整张，画已经不在手上时用：临时建一份（图块共用）、合成、放掉。和当时那份画的 mergedImage() 逐字节一样。画面丢着 = null。 */
   static mergedImageOf(frozen: BackendFrozen, gl: Gl2Port): BackendPixelsPlane | null {
-    const be: WeebPaintBackend = WeebPaintBackend.fromFrozen(frozen, { gl, compositorBytes: (nodes, w, h, background) => be.compositeToBytes(nodes, w, h, background) });
+    const be: WeebPaintBackend = WeebPaintBackend.fromFrozen(frozen, { gl, compositorBytes: (nodes, w, h, background, rect) => be.compositeToBytes(nodes, w, h, background, rect) });
     try { return be.mergedImage(); } finally { be.dispose(); }
   }
 
@@ -610,10 +610,10 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   /** 画变过了（图层的像素、结构、设置、撤销）：下一次 compositeFrame 重新合成。 */
   compositeInvalidate(): void { this._guard(); this._tree?.markDirty(); }
 
-  /** 把几个节点合成成字节（直值 RGBA，整张画布）。签名就是注入里的 compositorBytes：宿主想让合并、导出用这份画自己的栅格，就把它递进去。 */
-  compositeToBytes(nodes: readonly unknown[], docW: number, docH: number, background: string | null = null): BackendPixelsPlane | null {
+  /** 把几个节点合成成字节（直值 RGBA，整张画布；给了 rect = 只有这一块）。签名就是注入里的 compositorBytes：宿主想让合并、导出用这份画自己的栅格，就把它递进去。 */
+  compositeToBytes(nodes: readonly unknown[], docW: number, docH: number, background: string | null = null, rect?: Parameters<DocCompositorBytesFn>[4]): BackendPixelsPlane | null {
     this._guard();
-    return this._hostRaster()?.compositeToBytes(nodes as DocNode[], docW, docH, [], [], background ? backgroundRgba(background) : undefined) ?? null;
+    return this._hostRaster()?.compositeToBytes(nodes as DocNode[], docW, docH, [], [], background ? backgroundRgba(background) : undefined, rect) ?? null;
   }
 
   /** 把盖着的一张图落进它的图层：和 compositeFrame 盖着它时看到的同一种叠法，一次 = 一步。整个在画布外面 = 什么都不做。 */

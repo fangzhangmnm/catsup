@@ -64,7 +64,7 @@ const C = (name: string, args: object = {}): ApiCall => ({ name, args: { asset: 
 const set = (s: S, layer: number, o: object): unknown => s.run(C("paint.set_layer", { layer, ...o }));
 const fill = (s: S, layer: number, faces: number[], color: [number, number, number]): unknown => s.run(C("paint.fill", { layer, faces: Int32Array.from(faces), color }));
 /** 每个 texel 归哪张面（没有修改器：那一块的头一张）；不归谁 = −1。 */
-function faceOf(s: S): (x: number, y: number) => number { const o = texelOwnersOf(s.d).of(ROOT, "UVMap")!; return (x, y) => (x < o.width && y < o.height && o.owner[y * o.width + x] >= 0 ? o.blockFaces[o.owner[y * o.width + x]][0] : -1); }
+function faceOf(s: S): (x: number, y: number) => number { const o = texelOwnersOf(s.d).of(ROOT, "UVMap")!; return (x, y) => (x < o.width && y < o.height && o.blockAt(x, y) >= 0 ? o.blockFaces[o.blockAt(x, y)][0] : -1); }
 /** 合成好的图里，每个归面的 texel = want 说的颜色（没说 = 空白）。 */
 function shows(s: S, want: Readonly<Record<number, [number, number, number]>>, what: string): void {
   const p = s.blob().picture()!, face = faceOf(s);

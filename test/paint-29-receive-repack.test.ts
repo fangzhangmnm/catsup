@@ -159,7 +159,7 @@ describe("绘制工单第 29 刀：全部重排压紧（paint.repack）", () => 
         assert(Number.isInteger(dx) && Number.isInteger(dy), `面 ${f} 的位移是整数（${dx}, ${dy}）`);
         if (layer === 0 && (dx || dy)) moved++;
         for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
-          if (o.owner[y * o.width + x] !== p) continue;
+          if (o.blockAt(x, y) !== p) continue;
           const a = 4 * (y * after.width + x), b = 4 * ((y - dy) * before.width + (x - dx));
           for (let c = 0; c < 4; c++) if (L[a + c] !== B[b + c]) { assert(false, `图层 ${layer} texel (${x}, ${y}) ← (${x - dx}, ${y - dy}) 通道 ${c}：${L[a + c]} ≠ ${B[b + c]}`); return; }
         }
