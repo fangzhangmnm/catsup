@@ -7,19 +7,23 @@ export interface Viewport {
     full?: number;
     cells?: ScreenCells;
 }
-/** 屏上的两种格（src/minccino/screen-layout.ts 算的；texel 的映射第 4、5 刀，定义 = ai-docs/20261216-render-correctness-and-precision.md「三样东西」）。进、出都是手感像素；不写（VR、没有屏的测试）= 不取格。
- *  谁能叫（守卫 test/screen-viewport-guard.test.ts）：pointerPixelCenter 只有拾取基座（./aim.ts），renderPixelCenter 只有 src/user-space/tools/paint/brush.ts。 */
+/** 屏上的格（src/minccino/screen-layout.ts 算的；定义 = ai-docs/20261216-render-correctness-and-precision.md「三样东西」和第六节）。进、出都是手感像素；不写（VR、没有屏的测试）= 不取格、哪里都算屏里。
+ *  一个问法：屏上一点 → 指着的格，或者没有（null = 屏外。位置定义在整个平面上，格只在屏里面）。
+ *  谁能叫（守卫 test/screen-viewport-guard.test.ts）：拾取基座 ./aim.ts 和 src/user-space/tools/paint/brush.ts；别处用 aim.ts 的 aimAt、onScreen、pointedSample。 */
+export interface ScreenCell {
+    /** 鼠标位置的像素的正中：问几何是谁（点选、吸附、把手、落点）照它。 */
+    readonly pointerPixelCenter: {
+        x: number;
+        y: number;
+    };
+    /** 它所在的渲染像素的正中：那一格显示的就是正中那一点，问显示的是什么（画、取 texel）照它。 */
+    readonly renderPixelCenter: {
+        x: number;
+        y: number;
+    };
+}
 export interface ScreenCells {
-    /** 指着的那一格（鼠标位置的像素）的正中：光标下面是谁照它问。 */
-    pointerPixelCenter(x: number, y: number): {
-        x: number;
-        y: number;
-    };
-    /** 看见的那一格（渲染像素）的正中：那一格显示的就是正中那一点，画、取 texel 照它。 */
-    renderPixelCenter(x: number, y: number): {
-        x: number;
-        y: number;
-    };
+    cellAt(x: number, y: number): ScreenCell | null;
 }
 /** 页面 ↔ 屏。换算只有两处：进来 = 输入设备（src/user-space/input-devices），出去 = 交互内核交给二维界面的那几个位置。二维界面只用窗口的 CSS 像素，3D 只用手感像素。
  *  画布上的点 = CSS 像素、画布左上角起；屏上的点 = 手感像素、屏的左上角起。 */

@@ -50,7 +50,7 @@ export interface ScreenOnPage {
     readonly height: number;
     /** 视口，带着屏上两种格的取法（cells）。 */
     readonly viewport: ScreenViewport & {
-        readonly cells: ScreenCellCenters;
+        readonly cells: ScreenCellLookup;
     };
     /** 画面几格（渲染像素）、一格横竖各分成几个鼠标位置的像素。 */
     readonly cols: number;
@@ -69,18 +69,21 @@ export interface ScreenOnPage {
     /** 一个手感像素有多少个 CSS 像素（长度换算；竖直为准）。 */
     cssPerFeelPixel(): number;
 }
-/** 屏上的一点（手感像素）→ 盖着它的那一格的正中（手感像素）。形状同 src/systems/pointer-frame 的 ScreenCells。
+/** 屏上的一点（手感像素，可以在屏外面：负的、超出屏的宽高）→ 指着的格，或者没有。形状同 src/systems/pointer-frame 的 ScreenCells。
+ *  位置定义在整个平面上，格只在屏里面存在（2026-12-17 user 定；ai-docs/20261216-render-correctness-and-precision.md 第六节）：
+ *  null = 这一点在屏外。「在不在屏里」全程序只在这里判，别处问它，不自己和视口的宽高比。
  *  格 = 左闭右开、上闭下开。格线照 toScreen 同一句算，再用比较号比：指针正好压在格线上（鼠标的坐标是整数，常有）也不会因为小数的尾巴落到隔壁一格。不加容差。 */
-export interface ScreenCellCenters {
-    /** 渲染像素：那一格显示的就是正中那一点。 */
-    renderPixelCenter(x: number, y: number): {
-        x: number;
-        y: number;
-    };
-    /** 鼠标位置的像素：指着的那一格。 */
-    pointerPixelCenter(x: number, y: number): {
-        x: number;
-        y: number;
-    };
+export interface ScreenCellLookup {
+    /** 真相只有一个 = 鼠标位置的像素；它的格号 ÷ 份数往下取整 = 它所在的渲染像素。两个正中都是手感像素。 */
+    cellAt(x: number, y: number): {
+        readonly pointerPixelCenter: {
+            x: number;
+            y: number;
+        };
+        readonly renderPixelCenter: {
+            x: number;
+            y: number;
+        };
+    } | null;
 }
 export declare function onPage(l: ScreenLayout, canvasH: number, dpr: number): ScreenOnPage;

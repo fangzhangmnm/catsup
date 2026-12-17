@@ -2,7 +2,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { type ScreenIndex } from "../../derived-data/screen-index/index.ts";
-export { pointedSample } from "../pointer-frame/aim.ts";
+export { onScreen, pointedSample } from "../pointer-frame/aim.ts";
 type Vec3 = Ray["origin"];
 /** 拾取的三级。 */
 export type PickDomain = "point" | "edge" | "face";
