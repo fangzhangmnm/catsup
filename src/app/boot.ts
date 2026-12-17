@@ -89,9 +89,10 @@ import { withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
 import { PAINT_API, PAINT_REGISTRATION, configureStrokeCoverage, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
-import { Painting, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
+import { Painting, openPaintingTiles, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
 import { sharedPaintingGraphics } from "./painting-graphics.ts";
 import { strokeCoverageGraphics } from "./stroke-coverage-graphics.ts";
+import { openTileCompaction } from "./painting-tile-compaction.ts";
 import { showNotice } from "./ui/notice.ts";
 import { firstSpot, joinWindowStack, windowTopFloor } from "./ui/float-host.ts";
 import { centerSquare, packageThumbnail, thumbnailPlan, type PackageThumbnail } from "./package-thumbnail.ts";
@@ -238,6 +239,9 @@ function documentOptions(): DocumentOptions {
 const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics()) });
 /** 圆笔的笔迹缓冲在显卡上的那一份（绘制返工工单第 4 刀）：同一块画面，整页一份，每份文档建好就递。 */
 const STROKE_COVERAGE = strokeCoverageGraphics(() => renderer.sharedGraphics());
+/** 画的旧图块的压缩（绘制返工工单第 5 刀）：整页一份，在第一张画之前装好。手停着 = 每帧画之前问一次（draw）；到后台 = 一段一段压完。 */
+const tileCompaction = openTileCompaction(openPaintingTiles((msg) => note("paint", msg)), { now: performance.now(), later: (fn) => { setTimeout(fn, 0); }, warn: (msg) => { console.warn(msg); note("paint", msg); } });
+document.addEventListener("visibilitychange", () => tileCompaction.setHidden(document.visibilityState === "hidden"));
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob；paint.add_image 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
@@ -375,6 +379,8 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const draw = (): void => {
     // 残影（屏幕轴）：画面变过之后还要接着画一会儿，等残影淡完（引擎按需画、不自己循环；它说要多久）
     const now = performance.now();
+    if (dirty || doc.gestureOpen) tileCompaction.busy(now);   // 看得见的变了、手上有一下没做完 = 手在动（排在闪之前：闪不算）
+    tileCompaction.tick(now);
     if (blinking && phaseAt(now) !== phase) dirty = true;
     phase = phaseAt(now);
     if (dirty) changedAt = now;

@@ -110,6 +110,8 @@ import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.t
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
 import { STAMP_FALLOFF_GLSL } from "../paint/kernel/src/backend/gl/stamp-falloff.ts";
+import { appTilePool, setTilePoolCodec, setTilePoolLeakReporter } from "../paint/kernel/src/backend/tiles/app-tile-pool.ts";
+import { deflateTileCodec } from "../paint/kernel/src/backend/tiles/cpu-tile-compression.ts";
 import { PseudoLayers, unionRect, type PseudoLayer } from "./pseudo-layer.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
@@ -121,6 +123,26 @@ export function sharedPaintingPort(gl: WebGL2RenderingContext): { readonly port:
 }
 /** 笔尖边缘的曲线的 GLSL（和画画软件的笔同一条，全仓一份）：在显卡上算笔迹缓冲的那一份（src/app/stroke-coverage-graphics.ts）用。 */
 export { STAMP_FALLOFF_GLSL };
+/** 全部的画在内存里的图块（图层现在的、撤销记录里旧的；画画内核的一个图块池，整页一份）。raw = 没压的，compressed = 压着的，字节。 */
+export interface PaintingTiles {
+  /** 照建出来的先后压没压的，最多做 budgetMs 毫秒；"more" = 还有没压的。压着的要读时内核自己解开，像素逐字节不变。 */
+  compactOldest(budgetMs: number): "done" | "more";
+  stats(): { readonly count: number; readonly raw: number; readonly compressed: number };
+}
+/** 没压的图块最多占多少字节：超了，内核在新建图块的那一下当场压最老的。老程序同一个数（贴图主线 0-3a）。 */
+const RAW_TILES_MAX = 128 * 1024 * 1024;
+/** 给图块池装上压缩（绘制返工工单第 5 刀；画画软件同一个编码器）。开机叫一次；什么时候压归 app 壳（src/app/painting-tile-compaction.ts）。
+ *  没叫过 = 一块都不压、也没有上限。warn = 内核发现一块图块没人还（漏了）时往哪说。 */
+export function openPaintingTiles(warn: (msg: string) => void): PaintingTiles {
+  setTilePoolCodec(deflateTileCodec);
+  setTilePoolLeakReporter((info) => warn(`painting tiles: ${info}`));
+  const pool = appTilePool();
+  pool.setRawQuotaBytes(RAW_TILES_MAX);
+  return Object.freeze({
+    compactOldest: (budgetMs: number) => pool.compactOldest(budgetMs),
+    stats: () => { const s = pool.stats(); return { count: s.count, raw: s.rawBytes, compressed: s.compressedBytes }; },
+  });
+}
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
 

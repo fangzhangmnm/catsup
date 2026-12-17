@@ -63,6 +63,7 @@ import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「
 import "./paint-23-stroke-gesture.test.ts";   // 一笔（绘制返工工单第 2 刀，重写了第 23 刀的）：参与者的合同；一条带整笔 = 分很多条发；尾巴；换了笔不许来；内存
 import "./tool-base-append.test.ts";   // 工具的底座：累加的手势（ToolGesture.append；每一帧只退掉上一帧的 tail、落定一步、Esc 回到开头；绘制工单第 23 刀，2026-12-12 Fable）
 import "./paint-rework-3-brush.test.ts";   // 画笔工具经底座画一笔：每帧一条、不回到记号、收尾；显示听发布的第二栏（绘制返工工单第 3 刀）
+import "./paint-rework-5-tile-compaction.test.ts";   // 绘制返工工单第 5 刀：画的旧图块的压缩
 import "./tool-leaves-open-guard.test.ts";   // 守卫：交「后面还有」的工具必须写收尾的口（绘制返工工单第 3 刀）
 import "./modifier-tails.test.ts";   // 修改器和对称的收尾：新造的几何落到另一侧、左手的坐标架、挤出各自的面、重切（2026-12-09 Opus，试行）
 import "./freeform-merge-dissolve.test.ts";   // 合并点、溶解：照 Blender 的 bmo_removedoubles.cc / bmo_dissolve.cc，手算的个数 + 面积守恒（2026-11-28 Fable，上岸表第 14 件前一半）
