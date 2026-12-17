@@ -15,6 +15,7 @@ import { APIRegistry } from "../src/systems/api/registry.ts";
 import { IMAGE_MAPPING, openPaintImagePixels, readImageMapping, readyPaintImage, type ImagePixels } from "../src/systems/paint/index.ts";
 import { DEFAULT_PACK_MARGIN, UV_POLICY } from "../src/systems/auto-uv/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
+import { sampleOnPolygon } from "../src/derived-data/texel-owners/index.ts";
 import { finalTriMeshOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
 import type { DerivedTriMesh } from "../src/derived-data/tri-mesh/index.ts";
 import { texelInTriangle } from "../src/systems/paint/reads.ts";
@@ -67,14 +68,14 @@ function pointOn(d: Document, k: number, which = 0): [number, number, number] {
   return [at[0], at[1], at[2]];
 }
 const tipsAt = (points: readonly (readonly number[])[], radius: number, flow = 1): Float64Array => { const t = new Float64Array(points.length * TIP_STRIDE); points.forEach((p, i) => t.set([p[0], p[1], p[2], radius, flow], i * TIP_STRIDE)); return t; };
-/** 笨办法：画布上每一格的每个取样点的空间位置都交给小库。交回每一格吃多少（照格的编号）。 */
+/** 笨办法：画布上每一格，归它的那一块里够得着的每张小面的取样点的空间位置都交给小库。交回每一格吃多少（照格的编号）。 */
 function brute(d: Document, tips: Float64Array, shape: TipShape): Map<number, number> {
   const o = owners(d), cell: number[] = [], position: number[] = [], ids: number[] = [];
   for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) {
     const p = o.owner[y * o.width + x];
     if (p < 0) continue;
     let any = false;
-    for (const { face: f, u, v } of o.samples(x, y)) { const w = o.positionOn(f, u, v); if (w) { cell.push(x, y); position.push(w[0], w[1], w[2]); any = true; } }
+    for (const f of o.blockFaces[p]) { const at = sampleOnPolygon(o.polygonOn(f)!, x, y), w = at && o.positionOn(f, at[0], at[1]); if (w) { cell.push(x, y); position.push(w[0], w[1], w[2]); any = true; } }
     if (any) ids.push(y * o.width + x);
   }
   const got = tipCoverage({ count: cell.length / 2, cell: Int32Array.from(cell), position: Float64Array.from(position) }, tips, shape), out = new Map<number, number>();
@@ -167,7 +168,7 @@ describe("绘制工单第 11 刀：一笔", () => {
     const kept = pictureOf(s.d);
     // 另一个方块：新长出来的面在这一列上没有位置
     run(s, { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [3, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } });
-    eq(owners(s.d).blockFaces.length, 6, "新面还没有位置");
+    eq(owners(s.d).blockFaces.filter((x) => x.length).length, 6, "新面还没有位置");
     const far = tipsAt([[3, 0, 0.5]], 0.6);
     const cells = stroke(s, far);
     assert(cells > 0, `新面上画到了（${cells} 格）`);
@@ -178,12 +179,12 @@ describe("绘制工单第 11 刀：一笔", () => {
     for (let y = 0; y < kept.height; y++) for (let x = 0; x < kept.width; x++) if (kept.rgba[4 * (y * kept.width + x) + 3] !== pic.rgba[4 * (y * pic.width + x) + 3]) { assert(false, `老面上的像素变了 (${x}, ${y})`); return; }
     eq(s.d.undo(), true);
     eq(JSON.stringify(paintingOf(s.d).size()), JSON.stringify(size0), "撤销：画布回到原来的大小");
-    eq(owners(s.d).blockFaces.length, 6, "撤销：新面又没有位置了");
+    eq(owners(s.d).blockFaces.filter((x) => x.length).length, 6, "撤销：新面又没有位置了");
     same(pictureOf(s.d).rgba, kept.rgba, "撤销：像素回到那一笔之前");
     // 改成手动：不铺，说一句，一格不画
     run(s, { name: "auto_uv.unwrap_pack", args: { asset: ROOT, uv_map: COL, method: "manual" } });
     eq(stroke(s, far), 0); eq(said(s), "uvPolicyManual");
-    eq(owners(s.d).blockFaces.length, 6, "手动的列上新面照旧没有位置");
+    eq(owners(s.d).blockFaces.filter((x) => x.length).length, 6, "手动的列上新面照旧没有位置");
   });
   it("这一行没有图、图还收着 = 不做，说一句", () => {
     const s = scene();

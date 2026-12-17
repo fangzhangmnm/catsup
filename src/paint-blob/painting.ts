@@ -33,7 +33,7 @@
 //         { op: "warp", filter } + buffers { dst: Int32Array, src: Float64Array, ofRow: Int32Array, clear: Int32Array, ofTexel: Int32Array } —— 照表搬 texel
 //             （绘制工单第 16 刀，2026-12-12 Claude Opus 5.5；转给画画内核的 warpByTable，规矩在它的文件头）：
 //             dst = 目的 texel，两个一行；src = 每一行的源坐标 (x, y)，两个一行，texel 中心 = 整数 + 0.5；ofRow = 每一行的区号；
-//             clear = 清成空白的目的 texel，两个一行；ofTexel = 画布上每个 texel 的区号（长度 = 宽 × 高，照行排）；filter = "nearest" / "linear"。
+//             clear = 清成空白的目的 texel，两个一行；ofTexel = 画布上每个 texel 的区号（长度 = 宽 × 高，照行排；dst 是空的 = 也是空的，只清不读分区，绘制返工工单第 12 刀）；filter = "nearest" / "linear"。
 //             一行只读区号和它一样的 texel。画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。表是空的 = 什么都不做。
 //         { op: "warp", filter, from } + buffers { dst: Int32Array, src: Float64Array } —— 从另一份画照表搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2；画画内核 warpByTable 的 source，规矩在它的文件头）：
 //             from = { read, layers }：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
@@ -792,7 +792,7 @@ export class Painting implements WorkpieceBlob {
     const moved = dst.length >> 1, cleared = clear.length >> 1, rows = moved + cleared;
     if (src.length !== dst.length) throw new Error("painting: warp's src is two finite numbers per row of dst");
     if (ofRow.length !== moved) throw new Error("painting: warp's ofRow is one region per row of dst");
-    if (ofTexel.length !== N) throw new Error(`painting: warp's ofTexel is one region per texel of the canvas (${W} x ${H})`);
+    if (ofTexel.length !== (moved ? N : 0)) throw new Error(`painting: warp's ofTexel is one region per texel of the canvas (${W} x ${H}), and empty when dst is empty`);
     if (rows === 0) return;
     // 交给内核的那一份表（一维序号只在这里）：搬的行在前，清的行在后（源坐标 NaN、区号 −1）。范围的检查折在这一个循环里；这时还没开令牌，抛了 = 一个字节都没写。
     const D = new Int32Array(rows), S = new Float64Array(2 * rows), R = new Int32Array(rows);
@@ -808,7 +808,7 @@ export class Painting implements WorkpieceBlob {
       } else { S[2 * i] = NaN; S[2 * i + 1] = NaN; R[i] = -1; }
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    this.write(pass, "warp", () => warpByTable(k, { dst: D, src: S, regions: { ofTexel, ofRow: R } }, filter));   // ofTexel 原样递：内核只在这一次调用里读它
+    this.write(pass, "warp", () => warpByTable(k, { dst: D, src: S, ...(moved ? { regions: { ofTexel, ofRow: R } } : {}) }, filter));   // ofTexel 原样递：内核只在这一次调用里读它
     const rect: PaintingRect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
     this._redraw(rect);
   }

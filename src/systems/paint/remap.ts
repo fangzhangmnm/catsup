@@ -39,7 +39,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { Json } from "../../document-model/undo/index.ts";
 import { defineCommand, type CallResult, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
+import { PIXEL_UNIT, call, cancel, finalSurface, hasPolygon, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
 import { pairLayers, type LayerPairingHow } from "./layer-pairing.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
@@ -56,25 +56,42 @@ export function remapShiftsOf(out: Dict): RemapShifts {
 /** 没有人交得出平移的整数时，判「同一个整数的位移」的容差（texel）：两份 uv 各是浮点数，平移之后差的是尾数。登记在 ai-docs/20261216-render-correctness-and-precision.md 第五节。 */
 const SHIFT_EPS = 1e-6;
 
-/** 一条命令开头记下的 before：最后那一份的这一列（拷贝）和它的「每一格归谁」里要用的几样（拷贝）。 */
+/** 一条命令开头记下的 before：点了名的面在最后那一份上的这一列，和它们的「每一格归谁」。只拷这几张面的（绘制返工工单第 12 刀，2026-12-16）。 */
 export interface RemapBefore {
   readonly faceRows: number;
-  readonly uv: Float64Array;
-  readonly width: number; readonly height: number;
-  /** before 的每一格归哪一块（−1 = 没人）。 */
-  readonly owner: Int32Array;
-  /** 最后那一份的面 → before 里它在哪一块；没有位置 = −1。 */
-  readonly blockOfFace: Int32Array;
+  /** 点了名的、有位置的小面（最后那一份的行号）→ 它在哪一块、它那一圈角的值（照圈的先后，u、v 两个一组）。不在里面 = before 里没有位置，或者没有点名。 */
+  readonly faces: ReadonlyMap<number, { readonly block: number; readonly uv: Float64Array }>;
+  /** 每张小面在 before 里有没有位置（1 = 有），不管点没点名：搬的时候碰到有位置、却没有点名的 = 抛，不当成没画过的去清。 */
+  readonly placed: Uint8Array;
+  /** 这几块各自的外框里，before 的每一格归哪一块（−1 = 没人）。 */
+  readonly windows: ReadonlyMap<number, OwnerWindow>;
 }
+/** 一块外框里的归属：[x, x + w) × [y, y + h)，照行排。 */
+interface OwnerWindow { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly owner: Int32Array }
 /** 搬了几张存着的面：原样拷贝、重采样、清成空白。 */
 export interface RemapCounts { readonly copied: number; readonly resampled: number; readonly cleared: number }
 
-/** 这个定义的这一列现在的样子，拷一份。这一列不在、读不出 = null（这时每张面都算 before 里没有 uv）。 */
-export function remapBefore(ctx: CommandContext, guid: Guid, column: string): RemapBefore | null {
-  const surface = finalSurface(ctx, guid, column), owners = texelOwners(ctx, guid, column);
-  if (!surface || !surface.uv || !owners) return null;
-  const blockOfFace = Int32Array.from({ length: surface.mesh.faceRows }, (_, f) => owners.blockOf(f));
-  return { faceRows: surface.mesh.faceRows, uv: Float64Array.from(surface.uv), width: owners.width, height: owners.height, owner: owners.owner.slice(), blockOfFace };
+/** 这个定义的这一列现在的样子，拷下 faces（存着的面；null = 全部）的那几块：之后 remapTexels 点名的面、在这里有位置的，都要在 faces 里。
+ *  这几张面现在都没有位置 = 没有要拷的，也不去问「每一格归谁」。这一列不在、读不出 = null（这时每张面都算 before 里没有 uv）。 */
+export function remapBefore(ctx: CommandContext, guid: Guid, column: string, faces: ReadonlySet<number> | null = null): RemapBefore | null {
+  const surface = finalSurface(ctx, guid, column);
+  if (!surface || !surface.uv) return null;
+  const { mesh, uv } = surface, kept = new Map<number, { readonly block: number; readonly uv: Float64Array }>(), windows = new Map<number, OwnerWindow>();
+  const named: number[] = [], placed = new Uint8Array(mesh.faceRows);
+  for (let f = 0; f < mesh.faceRows; f++) if (hasPolygon(surface, f)) { placed[f] = 1; if (faces === null || faces.has(surface.storedFace(f))) named.push(f); }
+  const owners = named.length ? texelOwners(ctx, guid, column) : null;
+  if (named.length && !owners) return null;
+  for (const f of named) {
+    const s = mesh.ringStart[f], m = mesh.ringStart[f + 1] - s, ring = new Float64Array(2 * m), block = owners!.blockOf(f);
+    for (let i = 0; i < m; i++) { const c = mesh.ringCorner[s + i]; ring[2 * i] = uv[2 * c]; ring[2 * i + 1] = uv[2 * c + 1]; }
+    kept.set(f, { block, uv: ring });
+    if (windows.has(block)) continue;
+    const b = owners!.boundsOf(block), x = Math.max(0, Math.floor(b[0])), y = Math.max(0, Math.floor(b[1])), w = Math.max(0, Math.min(owners!.width, Math.ceil(b[2])) - x), h = Math.max(0, Math.min(owners!.height, Math.ceil(b[3])) - y);
+    const owner = new Int32Array(w * h);
+    for (let k = 0; k < h; k++) { const at = (y + k) * owners!.width + x; owner.set(owners!.owner.subarray(at, at + w), k * w); }
+    windows.set(block, { x, y, w, h, owner });
+  }
+  return { faceRows: mesh.faceRows, faces: kept, placed, windows };
 }
 
 /** image_mapping 里照这一列画的每一张 image（去重，照行的先后）。 */
@@ -104,21 +121,26 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
   const surface = finalSurface(ctx, guid, column), owners = texelOwners(ctx, guid, column);
   if (!surface || !surface.uv || !owners) cancel(cmd, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
   const mesh = surface.mesh, A = surface.uv;
-  if (before && (before.faceRows !== mesh.faceRows || before.uv.length !== A.length)) cancel(cmd, "remapTopologyChanged", { guid }, `the faces of ${guid} changed between before and after; texels can only follow UVs on the same faces`);
+  const sameRing = (f: number, uv: Float64Array): boolean => uv.length === 2 * (mesh.ringStart[f + 1] - mesh.ringStart[f]);
+  if (before && (before.faceRows !== mesh.faceRows || [...before.faces].some(([f, b]) => !sameRing(f, b.uv)))) cancel(cmd, "remapTopologyChanged", { guid }, `the faces of ${guid} changed between before and after; texels can only follow UVs on the same faces`);
   const moved = (f: number): boolean => { if (faces === null) return true; const s = surface.storedFace(f); return s >= 0 && faces.has(s); };
   // 每一块（存着的一张面）属哪一种
   const ways = owners.blockFaces.map((fs): FaceWay | null => {
-    if (!moved(fs[0])) return null;
+    if (!fs.length || !moved(fs[0])) return null;   // 没有位置的面、没点名的面
+    if (before) for (const f of fs) if (before.placed[f] && !before.faces.has(f)) throw new Error(`${cmd}: face ${f} had a place before, but remapBefore was not asked to keep it`);
     let w: FaceWay;
-    const region = before ? Math.max(...fs.map((f) => before.blockOfFace[f])) : -1;   // 一张存着的面的小面在 before 里是同一块；有几张挤没了 = 看还在的
+    const region = before ? Math.max(...fs.map((f) => before.faces.get(f)?.block ?? -1)) : -1;   // 一张存着的面的小面在 before 里是同一块；有几张挤没了 = 看还在的
     if (region < 0) w = { kind: "clear" };
     else if (typeof filter !== "string") { const [dx, dy] = filter.shifts.get(surface.storedFace(fs[0])) ?? [0, 0]; w = { kind: "copy", dx, dy, region }; }
     else {
-      const B = before!.uv;
       let du = NaN, dv = NaN, shift = true;
-      for (const f of fs) for (let j = mesh.ringStart[f], e = mesh.ringStart[f + 1]; j < e && shift; j++) {
-        const c = mesh.ringCorner[j], u = A[2 * c] - B[2 * c], v = A[2 * c + 1] - B[2 * c + 1];
-        if (Number.isNaN(du)) { du = u; dv = v; } else if (!(Math.abs(u - du) <= SHIFT_EPS && Math.abs(v - dv) <= SHIFT_EPS)) shift = false;
+      for (const f of fs) {
+        const B = before!.faces.get(f)?.uv, s = mesh.ringStart[f];
+        if (!B) { shift = false; break; }   // 有几张挤没了的小面 = 不是整格平移
+        for (let j = 0, m = B.length >> 1; j < m && shift; j++) {
+          const c = mesh.ringCorner[s + j], u = A[2 * c] - B[2 * j], v = A[2 * c + 1] - B[2 * j + 1];
+          if (Number.isNaN(du)) { du = u; dv = v; } else if (!(Math.abs(u - du) <= SHIFT_EPS && Math.abs(v - dv) <= SHIFT_EPS)) shift = false;
+        }
       }
       shift = shift && Math.abs(du - Math.round(du)) <= SHIFT_EPS && Math.abs(dv - Math.round(dv)) <= SHIFT_EPS;
       w = shift ? { kind: "copy", dx: Math.round(du), dy: Math.round(dv), region } : { kind: "resample", region };
@@ -140,31 +162,33 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
   /** before 里没人的格、被原样拷贝的行读到 = 记成头一个来抄它的那一块的（[x, y, 区号]）。 */
   const claimed = new Map<string, readonly [number, number, number]>();
   const regionOfSource = (x: number, y: number, mine: number): number => {
-    const b = before!, had = x >= 0 && y >= 0 && x < b.width && y < b.height ? b.owner[y * b.width + x] : -1;
+    const b = before!.windows.get(mine)!, had = x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h ? b.owner[(y - b.y) * b.w + x - b.x] : -1;
     if (had >= 0) return had;
     const key = `${x},${y}`, c = claimed.get(key);
     if (c) return c[2];
     claimed.set(key, [x, y, mine]);
     return mine;
   };
-  for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) {
-    const p = owners.owner[y * W0 + x];
-    if (p < 0) continue;
-    const w = ways[p], cx = x + 0.5, cy = y + 0.5;
-    if (!w) continue;
-    if (w.kind === "clear") { clear.push(x, y); continue; }
-    if (w.kind === "copy" && elsewhere(owners.blockFaces[p][0])) {   // 这张面的 texel 住在另一张 image 里：位移是 (0, 0) 也要搬；这张 image 上的这一格先清（没配上的图层上不留老的 texel）
-      clear.push(x, y); fromDst.push(x, y); fromSrc.push(cx - w.dx, cy - w.dy);
-      continue;
+  // 一块一块过，只过它外框里的格（第 12 刀；之前过整张画布）
+  for (const [p, w] of ways.entries()) if (w) {
+    const b = owners.boundsOf(p), other = w.kind === "copy" && elsewhere(owners.blockFaces[p][0]);
+    if (w.kind === "copy" && !other && w.dx === 0 && w.dy === 0) continue;
+    for (let y = Math.max(0, Math.floor(b[1])), y1 = Math.min(H0, Math.ceil(b[3])); y < y1; y++) for (let x = Math.max(0, Math.floor(b[0])), x1 = Math.min(W0, Math.ceil(b[2])); x < x1; x++) {
+      if (owners.owner[y * W0 + x] !== p) continue;
+      const cx = x + 0.5, cy = y + 0.5;
+      if (w.kind === "clear") { clear.push(x, y); continue; }
+      if (w.kind === "copy" && other) {   // 这张面的 texel 住在另一张 image 里：位移是 (0, 0) 也要搬；这张 image 上的这一格先清（没配上的图层上不留老的 texel）
+        clear.push(x, y); fromDst.push(x, y); fromSrc.push(cx - w.dx, cy - w.dy);
+        continue;
+      }
+      if (w.kind === "copy") {
+        dst.push(x, y); src.push(cx - w.dx, cy - w.dy); region.push(regionOfSource(x - w.dx, y - w.dy, w.region));
+        continue;
+      }
+      const at = sourceOf(mesh, A, before!, owners.sample(x, y)!.face, cx, cy);
+      if (!at) { clear.push(x, y); continue; }
+      dst.push(x, y); src.push(at[0], at[1]); region.push(w.region);
     }
-    if (w.kind === "copy") {
-      if (w.dx === 0 && w.dy === 0) continue;
-      dst.push(x, y); src.push(cx - w.dx, cy - w.dy); region.push(regionOfSource(x - w.dx, y - w.dy, w.region));
-      continue;
-    }
-    const at = sourceOf(mesh, A, before!.uv, owners.samples(x, y)[0].face, cx, cy);
-    if (!at) { clear.push(x, y); continue; }
-    dst.push(x, y); src.push(at[0], at[1]); region.push(w.region);
   }
   // 大块的数走 edit_blob 的 buffers（类型化数组）；几张 image 交的是同一份（只读）
   const table = { dst: Int32Array.from(dst), src: Float64Array.from(src), ofRow: Int32Array.from(region), clear: Int32Array.from(clear) };
@@ -175,8 +199,9 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     const now = paintingOf(cmd, r, guid, "", image).size()!, W = Math.max(now.width, W0), H = Math.max(now.height, H0);
     if (W !== now.width || H !== now.height) call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "resize", width: W, height: H } });
     if (!dst.length && !clear.length) continue;
-    const ofTexel = new Int32Array(W * H).fill(-1);
-    if (before) for (let y = 0; y < Math.min(H, before.height); y++) for (let x = 0; x < Math.min(W, before.width); x++) ofTexel[y * W + x] = before.owner[y * before.width + x];
+    // 读的分区：内核要一张和画布一样大的。只有要搬的行才读它：一行都不搬（只清）= 不开
+    const ofTexel = new Int32Array(dst.length ? W * H : 0).fill(-1);
+    if (before && dst.length) for (const b of before.windows.values()) for (let y = b.y; y < Math.min(H, b.y + b.h); y++) for (let x = b.x; x < Math.min(W, b.x + b.w); x++) ofTexel[y * W + x] = b.owner[(y - b.y) * b.w + x - b.x];
     for (const [x, y, mine] of claimed.values()) if (x >= 0 && y >= 0 && x < W && y < H) ofTexel[y * W + x] = mine;
     call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "warp", filter: typeof filter === "string" ? filter : "nearest" }, buffers: { ...table, ofTexel } });
     // 从另一张 image 搬进来的那几张面（绘制工单第 28 刀）：上面已经把这些格在每个图层上清了；这张 image 没有对着的源 = 就停在清了的样子
@@ -190,8 +215,9 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
 }
 
 /** 目的点 (u, v) 在 after 里落在面 f 的哪个三角形、几个权重 → 同样的权重混 before 里那三个角。找法同「每一格归谁」的 positionOn。没有一个三角形有面积 = null。 */
-function sourceOf(mesh: { readonly ringStart: Int32Array; readonly ringCorner: Int32Array; readonly triStart: Int32Array; readonly triCount: Int32Array; readonly tri: Int32Array }, A: ArrayLike<number>, B: ArrayLike<number>, f: number, u: number, v: number): [number, number] | null {
-  const s = mesh.ringStart[f];
+function sourceOf(mesh: { readonly ringStart: Int32Array; readonly ringCorner: Int32Array; readonly triStart: Int32Array; readonly triCount: Int32Array; readonly tri: Int32Array }, A: ArrayLike<number>, before: RemapBefore, f: number, u: number, v: number): [number, number] | null {
+  const s = mesh.ringStart[f], B = before.faces.get(f)?.uv;
+  if (!B) return null;
   let best = -Infinity, w0 = 0, w1 = 0, w2 = 0, c0 = 0, c1 = 0, c2 = 0;
   for (let k = mesh.triStart[f], e = k + mesh.triCount[f]; k < e; k++) {
     const a = mesh.ringCorner[s + mesh.tri[3 * k]], b = mesh.ringCorner[s + mesh.tri[3 * k + 1]], c = mesh.ringCorner[s + mesh.tri[3 * k + 2]];
@@ -199,7 +225,7 @@ function sourceOf(mesh: { readonly ringStart: Int32Array; readonly ringCorner: I
     const det = bx * qy - by * qx;
     if (det === 0 || !Number.isFinite(det)) continue;
     const px = u - ax, py = v - ay, m1 = (px * qy - py * qx) / det, m2 = (bx * py - by * px) / det, m0 = 1 - m1 - m2, low = Math.min(m0, m1, m2);
-    if (low > best) { best = low; w0 = m0; w1 = m1; w2 = m2; c0 = a; c1 = b; c2 = c; }
+    if (low > best) { best = low; w0 = m0; w1 = m1; w2 = m2; c0 = mesh.tri[3 * k]; c1 = mesh.tri[3 * k + 1]; c2 = mesh.tri[3 * k + 2]; }
     if (low >= 0) break;
   }
   if (best === -Infinity) return null;
@@ -223,6 +249,8 @@ function filterOf(cmd: string, filter: string): RemapFilter {
   if (!(FILTERS as readonly string[]).includes(filter)) cancel(cmd, "filterNotRight", { filter }, "filter is nearest or linear");
   return filter as RemapFilter;
 }
+/** 一张面都不点。 */
+export const NO_FACES: ReadonlySet<number> = new Set();
 const faceSet = (faces: ArrayLike<number> | undefined): ReadonlySet<number> | null => (faces === undefined ? null : new Set(Array.from(faces)));
 /** UV 系统那一条做没做成：没做成 = 这一条也不做，原话转述（它说的那一句已经算进这一条说的话里，APIRegistry）。 */
 function uvStep(done: CallResult): Dict {
@@ -247,7 +275,7 @@ const REMAP = defineCommand({
     pixelColumnHere(C, r, guid, from); pixelColumnHere(C, r, guid, to);
     const rows = readImageMapping((r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING]).filter((x) => x.uv === from);
     if (!rows.length) cancel(C, "uvMapNotPainted", { guid, column: from }, `no entry of ${IMAGE_MAPPING} names UV map ${JSON.stringify(from)}`);
-    const counts = remapTexels(ctx, C, guid, remapBefore(ctx, guid, from), to, faceSet(args.faces), imagesOn(r, guid, from), filter);
+    const counts = remapTexels(ctx, C, guid, remapBefore(ctx, guid, from, faceSet(args.faces)), to, faceSet(args.faces), imagesOn(r, guid, from), filter);
     outOf(ctx.call("document.asset.set_property_values", { asset: guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: rows.map((x) => x.name), values: rows.map(() => to), sub: [MAPPING_ROW.uv] }));
     return counts;
   },
@@ -266,7 +294,7 @@ const PACK_REMAP = defineCommand({
     meshOf(C, r, guid); pixelColumnHere(C, r, guid, column);
     const images = imagesOn(r, guid, column);
     for (const image of images) paintingOf(C, r, guid, "", image);
-    const before = remapBefore(ctx, guid, column);
+    const before = remapBefore(ctx, guid, column, faceSet(args.faces));
     const out = uvStep(ctx.call("auto_uv.pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}) }));
     return remapTexels(ctx, C, guid, before, column, new Set(out.moved as readonly number[]), images, remapShiftsOf(out));
   },
@@ -288,7 +316,7 @@ const UNWRAP_PACK_REMAP = defineCommand({
     meshOf(C, r, guid); pixelColumnHere(C, r, guid, column);
     const images = imagesOn(r, guid, column);
     for (const image of images) paintingOf(C, r, guid, "", image);
-    const before = remapBefore(ctx, guid, column);
+    const before = remapBefore(ctx, guid, column, faceSet(args.faces) ?? NO_FACES);   // 不点名 = 只铺没有位置的面，before 里没有要拷的
     const out = uvStep(ctx.call("auto_uv.unwrap_pack", { asset: guid, uv_map: column, ...(args.faces !== undefined ? { faces: args.faces } : {}), ...(args.method !== undefined ? { method: args.method } : {}), ...(args.texel_density !== undefined ? { texel_density: args.texel_density } : {}) }));
     return remapTexels(ctx, C, guid, before, column, new Set((out.placed as readonly number[] | undefined) ?? []), images, filter);
   },

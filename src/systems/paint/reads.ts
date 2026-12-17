@@ -35,13 +35,18 @@ export function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid
 
 /** 账上这样东西写过的这些地方，它的表面（点的位置、面的圈、这一列 UV）动没动过。可以多报，不漏。 */
 export const surfaceTouched = (a: AssetTouched, column: string): boolean => MESH_TEXEL_OWNERS.touched(a, column) || (a.tables.get("point")?.columns ?? []).includes("position");
+/** 最后那一份的这张面在这一列上有没有多边形（有位置、切得出三角形；和「每一格归谁」的定义 ① 同一句，不为它去算那一份）。 */
+export function hasPolygon({ mesh, uv }: PaintFinalSurface, face: number): boolean {
+  const s = mesh.ringStart[face];
+  return !!uv && mesh.triCount[face] !== 0 && ringHasPlace(uv, mesh.ringCorner, s, mesh.ringStart[face + 1] - s);
+}
 /** 这一列占着的范围（格）：有位置、切得出三角形的面的 u、v 的最大值往上取整（和「每一格归谁」的定义 ⑤ 同一句，不为它去算那一份）。 */
-export function uvExtent({ mesh, uv }: PaintFinalSurface): { readonly width: number; readonly height: number } {
+export function uvExtent(surface: PaintFinalSurface): { readonly width: number; readonly height: number } {
+  const { mesh, uv } = surface;
   let u = 0, v = 0;
   if (uv) for (let f = 0; f < mesh.faceRows; f++) {
-    const s = mesh.ringStart[f], e = mesh.ringStart[f + 1];
-    if (mesh.triCount[f] === 0 || !ringHasPlace(uv, mesh.ringCorner, s, e - s)) continue;
-    for (let j = s; j < e; j++) { const c = 2 * mesh.ringCorner[j]; if (uv[c] > u) u = uv[c]; if (uv[c + 1] > v) v = uv[c + 1]; }
+    if (!hasPolygon(surface, f)) continue;
+    for (let j = mesh.ringStart[f], e = mesh.ringStart[f + 1]; j < e; j++) { const c = 2 * mesh.ringCorner[j]; if (uv[c] > u) u = uv[c]; if (uv[c + 1] > v) v = uv[c + 1]; }
   }
   return { width: Math.ceil(u), height: Math.ceil(v) };
 }

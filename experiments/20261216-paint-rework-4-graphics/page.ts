@@ -132,7 +132,7 @@ async function main(): Promise<void> {
       for (const k of [0, 1, 2]) tally((all[`${key} · 离边线超过 ${k} 格`] ??= blank()), pg, pc, k === 0 ? () => false : (i) => edge[k - 1][i] === 1);
       let w = 0, at = -1;
       for (let i = 0; i < pg.length; i++) if (!edge[0][i] && Math.abs(pg[i] - pc[i]) > w) { w = Math.abs(pg[i] - pc[i]); at = i; }
-      if (w > 3 && worstCase.length < 12) { const W = alphaOf(c).w, o = texelOwnersOf(c.d).of(A, COL)!; worstCase.push({ name, t, key, how, w, x: at % W, y: Math.floor(at / W), gpu: pg[at], cpu: pc[at], samples: o.samples(at % W, Math.floor(at / W)), bounds: o.boundsOf(o.owner[at]) }); }
+      if (w > 3 && worstCase.length < 12) { const W = alphaOf(c).w, o = texelOwnersOf(c.d).of(A, COL)!; worstCase.push({ name, t, key, how, w, x: at % W, y: Math.floor(at / W), gpu: pg[at], cpu: pc[at], sample: o.sample(at % W, Math.floor(at / W)), bounds: o.boundsOf(o.owner[at]) }); }
     }
     compare[name] = all;
   }

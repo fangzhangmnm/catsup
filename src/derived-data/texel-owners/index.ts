@@ -11,9 +11,10 @@
 // ───── 定义（写死；标准答案、显卡版、落点都用这一份。「画要什么数据」第八节第 1、2 条）
 // ① 一块 = 最后那一份里回到同一张存着的面的全部小面（照来历认：细分出来的、镜出来的都回到同一块）；回不到存着的面的小面各自一块。
 //    不照这一列的数比（texel 的映射第 7 刀，2026-12-16 Claude Opus 5.5；之前是「数完全一样的面并成一块」）：两张存着的面的数完全一样 = 两块，叠着的格归在前的那一块。
-//    一张小面的多边形 = 它的一圈角在这一列上的值。没有位置的面、切不出三角形的面 = 没有多边形，不占任何格、不在任何一块里。
+//    一张小面的多边形 = 它的一圈角在这一列上的值。没有位置的面、切不出三角形的面 = 没有多边形，不占任何格。
 //    有没有位置只问小库 src/utilities/place-on-canvas（绘制工单第 8 刀，2026-12-10）：有角是 NaN、或者平面上围着的面积不到门槛 = 没有位置；这个文件里不另写判法。
-//    块的先后 = 它的头一张小面的行号从小到大。
+//    块的号 = 照它的头一张小面的行号从小到大数，没有位置的小面也数进去（绘制返工工单第 12 刀，2026-12-16 Claude Opus 5.5）：一张面得到或者丢掉位置，别的块的号不变，表上别的格不用改。
+//    一张有位置的小面都没有的块 = 有号、没有小面（blockFaces 是空的一串）。块的先后（④ 里用）= 它的头一张有位置的小面的行号。
 // ② 归属按块认，不按小面、三角形认（一张面切成哪几个会变）。一块够得着一格 = 它的小面里有一张够得着；c 在一块里面 = 在其中一张里面。格 (x, y) 盖着 [x, x+1] × [y, y+1]，中心 c = (x + 0.5, y + 0.5)。
 //    一块多边形 P「够得着」这一格 = 两个重叠的面积大于零（texel 的映射第 2 刀，2026-12-16，Claude Opus 5.5；
 //    ai-docs/20261216-render-correctness-and-precision.md 第四节戊）。判法只用比较，没有容差的数，满足一条就是：
@@ -21,19 +22,20 @@
 //      · P 有一条边落在闭的方块里的那一段不是一个点，并且这一段的中点严格在方块里面。
 //    边正好躺在整数线上（中点的 u 或者 v 等于格的边）、只在格的角上碰一下的，不算。所以画面上取得到的格（小库 texel-range）都在够得着的里面。
 // ③ 一张小面 P 在这一格的取样点：c 在 P 里面 = c；不在 = P 的边落在这一格（含边）里的那些点当中离 c 最近的一点。不取整（2026-12-16 第 6 刀拿掉了取整到 1/1024 格）。
-//    一块在这一格的取样点：镜出来的每一份各一个（一格在空间里有几处，就有几个位置）= 这一份够得着这一格的小面里离 c 最近的那一张的取样点。
-//    一块里哪几张小面是「一份」：在最后那一份的网格上共用一条边、在平面上的方向（顺着圈是正是反）也一样的连成一份。镜出来的方向是反的，所以贴着镜像面共用一条边也还是两份。
+//    一块在这一格的取样点只有一个 = 它的小面里离 c 最近的那一张的取样点；一样近 = 行号在前的那一张（一格在空间里有几处归笔自己算，这里不分「份」；第 12 刀拿掉的）。
 // ④ 一格归谁：够得着它的块里，c 在里面的优先；都不在里面 = 离 c 近的优先；一样 = 先后在前的那一块。没有 = −1。
 // ⑤ 范围：width = 所有多边形的 u 的最大值往上取整，height 同（不到 0 = 0）。落在 x < 0、y < 0 的部分不占格。
 // ⑥ 平面上一点 (u, v) 在一张面上的空间位置：照这张面在三角形的缓存里的那几个三角形（和显示画的是同一份切法），找在平面上盖着这一点的三角形，
 //    照它三个角各占多少混三个点的位置。没有一个盖着（点在这张面的外面一点点）= 取最接近盖着的那一个往外延。平面上没有面积的三角形不用。
 //    （归属不看三角形；位置看：显示把图贴上去用的就是这几个三角形，画上去的地方和看到的地方因此是同一处。）
 //
-// 听谁、怎么补：
-//   · derived attributes 的账：这一列被写过、面和角加删过行、圈变了（做法的 touched 说了算）= 从头算。
-//   · 照最后那一份切的三角形的缓存：这样东西的那一份动过（只挪了点也算）= 补：格子不重算，只把手里的三角形和这一列换成现在的（positionOn 读的就是这两样）。
+// 听谁、怎么补（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 12 刀，2026-12-16 Claude Opus 5.5：只重算变了的；之前这一列一被写就整张从头算）：
+//   · derived attributes 的账（这一列被写过、面和角动过）、照最后那一份切的三角形的缓存（只挪了点也算）= 补。
+//   · 补 = 每张小面的新多边形和手上的比；变了的小面所在的块新旧两个外框里的格重算，表原地改；别的格不碰。手里的三角形和这一列换成现在的（positionOn 读的就是这两样）。
+//     一格还有谁够得着，问一张粗格子的索引（BUCKET 见方一桶，记着哪些小面的外框碰到这一桶）。占着的范围变了 = 表换一张，拷一次。
+//   · 面的行数变了、小面回到的存着的面变了、要重算的格比整张还多 = 从头算。
 //   · 东西不在了 = 放掉。
-// 代价（指导意见，没量）：从头算 = 每张小面的多边形过一遍它的外框里的格（随画布上占着的面积）；补 = 不随大小；问一格 = 这一块里盖着这一格的小面的边数。
+// 代价（指导意见，没量）：从头算 = 每张小面的多边形过一遍它的外框里的格（随画布上占着的面积），临时的只开一行桶那么大；补 = 每个角比一次 + 变了的那几块的外框里的格；问一格 = 这一块里盖着这一格的小面的边数。
 import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
@@ -46,31 +48,31 @@ import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 /** 一份最多多少格（宽 × 高）；再大 = 不算，说原因。 */
 export const TEXEL_OWNERS_MAX_CELLS = 1 << 26;
 
-/** 一格的一个取样点：在最后那一份的哪张面上、平面上的位置。 */
+/** 一格的取样点：在最后那一份的哪张面上、平面上的位置。 */
 export interface TexelSample { readonly face: number; readonly u: number; readonly v: number }
 
 /** 一个定义的一列的那一份。只读；下一次输入变了之后可能被原地补：拿到就用，不留着。 */
 export interface TexelOwnersOf {
   /** 这一列占着的范围（从这一列的数算的；不是画布多大）。 */
   readonly width: number; readonly height: number;
-  /** 每一块有哪几张小面（最后那一份的面的行号，从小到大）。一块 = 存着的一张面的全部小面（定义 ①）。 */
+  /** 每一块有哪几张有位置的小面（最后那一份的面的行号，从小到大；一张都没有 = 空的）。一块 = 存着的一张面的全部小面（定义 ①）。 */
   readonly blockFaces: readonly (readonly number[])[];
   /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；−1 = 没人。 */
   readonly owner: Int32Array;
   /** 最后那一份的这张面在哪一块里；没有位置 = −1。 */
   blockOf(face: number): number;
-  /** 一块在平面上的外框：[u0, v0, u1, v1]。 */
+  /** 一块在平面上的外框：[u0, v0, u1, v1]。没有小面的块 = [0, 0, 0, 0]。 */
   boundsOf(block: number): readonly [number, number, number, number];
   /** 最后那一份的这张面的多边形（u、v 两个一组，从最小的角起、面积为正的方向）；没有位置 = null。 */
   polygonOn(face: number): Float64Array | null;
-  /** 这一格的取样点：镜出来的每一份一个（定义 ③）；没人、不在范围里 = 空。 */
-  samples(x: number, y: number): readonly TexelSample[];
+  /** 这一格的取样点（定义 ③）；没人、不在范围里 = null。 */
+  sample(x: number, y: number): TexelSample | null;
   /** 平面上这一点在这张面上的空间位置（定义自己的坐标，米）；这张面没有多边形 = null。 */
   positionOn(face: number, u: number, v: number): readonly [number, number, number] | null;
 }
 
 /** 一种几何交的做法：递进来的表上，角上的那一列（照角的行号排，两个一组）；不在、不是宽 2 的小数 = null。
- *  touched：账上这样东西写过的这些地方，这一列的那一份的格子还对不对（true = 得从头算）。只挪了点不用报（三角形的缓存会报，这里只补）。可以多报，不许漏。 */
+ *  touched：账上这样东西写过的这些地方，这一列的那一份的格子还对不对（true = 要补）。只挪了点不用报（三角形的缓存会报）。可以多报，不许漏。 */
 export interface TexelOwnersKind {
   column(tables: AttributeTables, name: string): ArrayLike<number> | null;
   touched(a: AssetTouched, name: string): boolean;
@@ -147,8 +149,8 @@ export function positionOnFace(t: DerivedTriMesh, uv: ArrayLike<number>, face: n
 /** 一张小面的多边形（u、v 两个一组）够不够得着格 (x, y)（定义 ②）：够得着 = 取样点 [u, v]（定义 ③）；够不着 = null。纯函数，笔也叫它（绘制返工工单第 13 刀，2026-12-16）。 */
 export function sampleOnPolygon(polygon: Float64Array, x: number, y: number): readonly [number, number] | null { return reach(polygon, x, y) ? [reachX, reachY] : null; }
 
-/** 一张面的一圈在这一列上的值，摆成同一种写法（从 (u, v) 最小的角起、面积为正的方向）；flipped = 圈本来的方向面积是负的。没有多边形 = null。 */
-interface Piece { readonly polygon: Float64Array; readonly flipped: boolean; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
+/** 一张面的一圈在这一列上的值，摆成同一种写法（从 (u, v) 最小的角起、面积为正的方向）；first = 那个角是圈上的第几个，flipped = 圈本来的方向面积是负的。没有多边形 = null。 */
+interface Piece { readonly polygon: Float64Array; readonly first: number; readonly flipped: boolean; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
 function pieceOf(tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): Piece | null {
   const s = tri.ringStart[f], m = tri.ringStart[f + 1] - s;
   if (tri.triCount[f] === 0 || !ringHasPlace(uv, tri.ringCorner, s, m)) return null;
@@ -164,96 +166,158 @@ function pieceOf(tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): Piece |
   for (let i = 0, j = m - 1; i < m; j = i++) area += raw[2 * j] * raw[2 * i + 1] - raw[2 * i] * raw[2 * j + 1];
   const polygon = new Float64Array(2 * m), flipped = !(area > 0), step = flipped ? m - 1 : 1;
   for (let i = 0, k = first; i < m; i++, k = (k + step) % m) { polygon[2 * i] = raw[2 * k]; polygon[2 * i + 1] = raw[2 * k + 1]; }
-  return { polygon, flipped, x0, y0, x1, y1 };
+  return { polygon, first, flipped, x0, y0, x1, y1 };
 }
-/** 一块里的小面分成几份（定义 ③）：共用一条边、方向一样的连成一份。份的先后 = 头一张小面的先后。 */
-function sheetsOf(tri: DerivedTriMesh, faces: readonly number[], pieces: readonly (Piece | null)[]): readonly (readonly number[])[] {
-  if (faces.length === 1) return [faces];
-  const up = faces.map((_, i) => i), top = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, byEdge = new Map<string, number>();
-  faces.forEach((f, i) => {
-    for (let s = tri.ringStart[f], e = tri.ringStart[f + 1], j = s, b = e - 1; j < e; b = j++) {
-      const p = tri.ringPoint[b], q = tri.ringPoint[j], key = `${p < q ? p : q},${p < q ? q : p},${pieces[f]!.flipped ? 1 : 0}`, had = byEdge.get(key);
-      if (had === undefined) byEdge.set(key, i); else { const x = top(had), y = top(i); if (x < y) up[y] = x; else up[x] = y; }
-    }
-  });
-  const out = new Map<number, number[]>();
-  faces.forEach((f, i) => { const t = top(i), had = out.get(t); if (had) had.push(f); else out.set(t, [f]); });
-  return [...out.values()];
+/** 这张面现在的一圈和手上的 P 一模一样（P = null：现在也还是没有多边形）。不新开数组。 */
+function samePiece(P: Piece | null, tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): boolean {
+  const s = tri.ringStart[f], m = tri.ringStart[f + 1] - s, none = tri.triCount[f] === 0;
+  if (!P) return none || !ringHasPlace(uv, tri.ringCorner, s, m);
+  if (none || P.polygon.length !== 2 * m) return false;
+  const step = P.flipped ? m - 1 : 1;
+  for (let i = 0, k = P.first; i < m; i++, k = (k + step) % m) { const c = tri.ringCorner[s + k]; if (uv[2 * c] !== P.polygon[2 * i] || uv[2 * c + 1] !== P.polygon[2 * i + 1]) return false; }
+  return true;
 }
 
-/** 一份（基类留着的东西）。格子是算的时候定的；手里的三角形和这一列在补的时候换成现在的。 */
+type Box = [number, number, number, number];
+const NO_BOX: Box = [0, 0, 0, 0];
+/** 索引的一桶多大（格）；一行桶最多几个。 */
+const BUCKET = 64, BUCKETS_ACROSS = 1 << 21;
+
+/** 哪些小面的外框碰到哪一桶。 */
+class Buckets {
+  readonly #faces = new Map<number, number[]>();
+  #each(P: Piece, fn: (key: number) => void): void {
+    const x0 = Math.max(0, Math.floor(P.x0 / BUCKET)), x1 = Math.floor(P.x1 / BUCKET), y0 = Math.max(0, Math.floor(P.y0 / BUCKET)), y1 = Math.floor(P.y1 / BUCKET);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) fn(y * BUCKETS_ACROSS + x);
+  }
+  add(f: number, P: Piece): void { this.#each(P, (key) => { const had = this.#faces.get(key); if (had) had.push(f); else this.#faces.set(key, [f]); }); }
+  remove(f: number, P: Piece): void {
+    this.#each(P, (key) => {
+      const had = this.#faces.get(key)!;
+      had[had.indexOf(f)] = had[had.length - 1]; had.pop();
+      if (!had.length) this.#faces.delete(key);
+    });
+  }
+  at(bx: number, by: number): readonly number[] { return this.#faces.get(by * BUCKETS_ACROSS + bx) ?? NONE; }
+}
+const NONE: readonly number[] = Object.freeze([]);
+
+/** 一份（基类留着的东西）。补的时候原地改。 */
 class Owners implements TexelOwnersOf {
-  readonly width: number; readonly height: number;
-  readonly blockFaces: readonly (readonly number[])[];
-  readonly owner: Int32Array;
-  /** 每一块分成的几份（第一次问取样点时才分）。 */
-  readonly #sheets: ((readonly (readonly number[])[]) | undefined)[];
-  readonly #bounds: readonly (readonly [number, number, number, number])[];
-  /** 最后那一份的面的行号 → 它的多边形、它在哪一块（没有 = null、−1）。 */
-  readonly #pieces: readonly (Piece | null)[];
+  width = 0; height = 0;
+  owner = new Int32Array(0);
+  readonly blockFaces: (readonly number[])[];
+  readonly #bounds: Box[];
+  /** 最后那一份的面的行号 → 它的多边形（没有 = null）、它的块的号（没有位置的也有）、它回到哪张存着的面。 */
+  readonly #pieces: (Piece | null)[] = [];
   readonly #blockOfFace: Int32Array;
+  readonly #stored: Int32Array;
+  readonly #buckets = new Buckets();
+  /** 重算一个矩形时，一张小面看过没有（每个矩形换一个数）。 */
+  readonly #seen: Int32Array;
+  #look = 0;
   #tri: DerivedTriMesh;
   #uv: ArrayLike<number>;
   constructor(tri: DerivedTriMesh, uv: ArrayLike<number>, stored: (face: number) => number) {
-    const pieces: (Piece | null)[] = [], faces: number[][] = [], bounds: [number, number, number, number][] = [], ofStored = new Map<number, number>(), ofFace = new Int32Array(tri.faceRows).fill(-1);
-    let maxU = 0, maxV = 0;
-    for (let f = 0; f < tri.faceRows; f++) {
-      const P = pieceOf(tri, uv, f);
-      pieces.push(P);
-      if (!P) continue;
-      const from = stored(f);
-      let i = from < 0 ? undefined : ofStored.get(from);
-      if (i === undefined) { i = faces.length; if (from >= 0) ofStored.set(from, i); faces.push([]); bounds.push([P.x0, P.y0, P.x1, P.y1]); }
-      const b = bounds[i];
-      b[0] = Math.min(b[0], P.x0); b[1] = Math.min(b[1], P.y0); b[2] = Math.max(b[2], P.x1); b[3] = Math.max(b[3], P.y1);
-      if (P.x1 > maxU) maxU = P.x1; if (P.y1 > maxV) maxV = P.y1;
-      faces[i].push(f); ofFace[f] = i;
-    }
-    const width = Math.ceil(maxU), height = Math.ceil(maxV);
-    if (width * height > TEXEL_OWNERS_MAX_CELLS) throw new RangeError(`texel owners: this column spans ${width} × ${height} cells (more than ${TEXEL_OWNERS_MAX_CELLS})`);
-    const owner = new Int32Array(width * height).fill(-1), score = new Float64Array(width * height);
-    faces.forEach((fs, i) => { for (const f of fs) {
-      const P = pieces[f]!, x0 = Math.max(0, Math.floor(P.x0)), x1 = Math.min(width, Math.ceil(P.x1)), y0 = Math.max(0, Math.floor(P.y0)), y1 = Math.min(height, Math.ceil(P.y1));
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-        if (!reach(P.polygon, x, y)) continue;
-        const at = y * width + x;
-        if (owner[at] === -1 || reachD < score[at]) { owner[at] = i; score[at] = reachD; }
-      }
-    } });
-    this.width = width; this.height = height;
-    this.blockFaces = Object.freeze(faces.map((x) => Object.freeze(x)));
-    this.owner = owner; this.#sheets = new Array(faces.length); this.#bounds = bounds; this.#pieces = pieces; this.#blockOfFace = ofFace; this.#tri = tri; this.#uv = uv;
-  }
-  /** 补：三角形的缓存里这一份动过（挪了点）。面数对不上 = 补不了。 */
-  refresh(tri: DerivedTriMesh, uv: ArrayLike<number>): boolean {
-    if (tri.faceRows !== this.#blockOfFace.length) return false;
+    const n = tri.faceRows, ofStored = new Map<number, number>(), faces: number[][] = [];
     this.#tri = tri; this.#uv = uv;
+    this.#stored = new Int32Array(n); this.#blockOfFace = new Int32Array(n); this.#seen = new Int32Array(n);
+    for (let f = 0; f < n; f++) {
+      const from = this.#stored[f] = stored(f);
+      let b = from < 0 ? undefined : ofStored.get(from);
+      if (b === undefined) { b = faces.length; faces.push([]); if (from >= 0) ofStored.set(from, b); }
+      this.#blockOfFace[f] = b;
+      const P = pieceOf(tri, uv, f);
+      this.#pieces.push(P);
+      if (P) { faces[b].push(f); this.#buckets.add(f, P); }
+    }
+    this.blockFaces = faces.map((x) => Object.freeze(x));
+    this.#bounds = faces.map((x) => this.#boxOf(x));
+    const [width, height] = this.#extent();
+    if (width * height > TEXEL_OWNERS_MAX_CELLS) throw new RangeError(`texel owners: this column spans ${width} × ${height} cells (more than ${TEXEL_OWNERS_MAX_CELLS})`);
+    this.width = width; this.height = height; this.owner = new Int32Array(width * height);
+    for (let y = 0; y < height; y += BUCKET) this.#fill(0, y, width, Math.min(height, y + BUCKET));
+  }
+  /** 占着的范围（定义 ⑤）。 */
+  #extent(): [number, number] {
+    let u = 0, v = 0;
+    for (const P of this.#pieces) if (P) { if (P.x1 > u) u = P.x1; if (P.y1 > v) v = P.y1; }
+    return [Math.ceil(u), Math.ceil(v)];
+  }
+  #boxOf(faces: readonly number[]): Box {
+    if (!faces.length) return NO_BOX;
+    const b: Box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const f of faces) { const P = this.#pieces[f]!; b[0] = Math.min(b[0], P.x0); b[1] = Math.min(b[1], P.y0); b[2] = Math.max(b[2], P.x1); b[3] = Math.max(b[3], P.y1); }
+    return b;
+  }
+  /** [x0, x1) × [y0, y1) 里的格照手上的多边形从头算（定义 ④）。 */
+  #fill(x0: number, y0: number, x1: number, y1: number): void {
+    const { owner, width } = this, w = x1 - x0, score = new Float64Array(w * (y1 - y0)), look = ++this.#look;
+    for (let y = y0; y < y1; y++) owner.fill(-1, y * width + x0, y * width + x1);
+    for (let by = Math.floor(y0 / BUCKET); by * BUCKET < y1; by++) for (let bx = Math.floor(x0 / BUCKET); bx * BUCKET < x1; bx++) for (const f of this.#buckets.at(bx, by)) {
+      if (this.#seen[f] === look) continue;
+      this.#seen[f] = look;
+      const P = this.#pieces[f]!, b = this.#blockOfFace[f], first = this.blockFaces[b][0];
+      const u0 = Math.max(x0, Math.floor(P.x0)), u1 = Math.min(x1, Math.ceil(P.x1)), v0 = Math.max(y0, Math.floor(P.y0)), v1 = Math.min(y1, Math.ceil(P.y1));
+      for (let y = v0; y < v1; y++) for (let x = u0; x < u1; x++) {
+        if (!reach(P.polygon, x, y)) continue;
+        const at = y * width + x, s = (y - y0) * w + x - x0, had = owner[at];
+        if (had === -1 || reachD < score[s] || (reachD === score[s] && first < this.blockFaces[had][0])) { owner[at] = b; score[s] = reachD; }
+      }
+    }
+  }
+  /** 补（文件头「听谁、怎么补」）。补不了 = false，这一份从此不作数，基类从头算。 */
+  update(tri: DerivedTriMesh, uv: ArrayLike<number>, stored: (face: number) => number): boolean {
+    const n = this.#stored.length, changed: number[] = [], blocks = new Set<number>();
+    if (tri.faceRows !== n) return false;
+    for (let f = 0; f < n; f++) {
+      if (stored(f) !== this.#stored[f]) return false;
+      if (!samePiece(this.#pieces[f], tri, uv, f)) { changed.push(f); blocks.add(this.#blockOfFace[f]); }
+    }
+    this.#tri = tri; this.#uv = uv;
+    if (!changed.length) return true;
+    const boxes = [...blocks].map((b) => this.#bounds[b]);   // 旧的外框
+    for (const f of changed) {
+      const was = this.#pieces[f], now = this.#pieces[f] = pieceOf(tri, uv, f);
+      if (was) this.#buckets.remove(f, was);
+      if (now) this.#buckets.add(f, now);
+    }
+    const faces = new Map<number, number[]>([...blocks].map((b) => [b, []]));
+    for (let f = 0; f < n; f++) if (this.#pieces[f]) faces.get(this.#blockOfFace[f])?.push(f);
+    for (const [b, fs] of faces) { this.blockFaces[b] = Object.freeze(fs); boxes.push(this.#bounds[b] = this.#boxOf(fs)); }
+    const [width, height] = this.#extent();
+    if (width * height > TEXEL_OWNERS_MAX_CELLS) return false;
+    const rects = boxes.map((b): Box => [Math.max(0, Math.floor(b[0])), Math.max(0, Math.floor(b[1])), Math.min(width, Math.ceil(b[2])), Math.min(height, Math.ceil(b[3]))]).filter((r) => r[0] < r[2] && r[1] < r[3]);
+    if (rects.reduce((sum, r) => sum + (r[2] - r[0]) * (r[3] - r[1]), 0) > width * height) return false;
+    if (width !== this.width || height !== this.height) {
+      const owner = new Int32Array(width * height).fill(-1), w = Math.min(width, this.width);
+      for (let y = 0, h = Math.min(height, this.height); y < h; y++) owner.set(this.owner.subarray(y * this.width, y * this.width + w), y * width);
+      this.owner = owner; this.width = width; this.height = height;
+    }
+    for (const r of rects) this.#fill(...r);
     return true;
   }
-  blockOf(face: number): number { return Number.isInteger(face) && face >= 0 && face < this.#blockOfFace.length ? this.#blockOfFace[face] : -1; }
+  blockOf(face: number): number { return this.#pieces[face] ? this.#blockOfFace[face] : -1; }
   boundsOf(block: number): readonly [number, number, number, number] { return this.#bounds[block]; }
   polygonOn(face: number): Float64Array | null { return this.#pieces[face]?.polygon ?? null; }
-  samples(x: number, y: number): readonly TexelSample[] {
-    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= this.width || y >= this.height) return [];
-    const i = this.owner[y * this.width + x], out: TexelSample[] = [];
-    if (i < 0) return out;
-    for (const sheet of this.#sheets[i] ??= sheetsOf(this.#tri, this.blockFaces[i], this.#pieces)) {
-      let best = Infinity, face = -1, u = 0, v = 0;
-      for (const f of sheet) {
-        const P = this.#pieces[f]!;
-        if (P.x0 >= x + 1 || P.x1 <= x || P.y0 >= y + 1 || P.y1 <= y || !reach(P.polygon, x, y) || reachD >= best) continue;
-        best = reachD; face = f; u = reachX; v = reachY;
-        if (best < 0) break;
-      }
-      if (face >= 0) out.push({ face, u, v });
+  sample(x: number, y: number): TexelSample | null {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= this.width || y >= this.height) return null;
+    const b = this.owner[y * this.width + x];
+    if (b < 0) return null;
+    let best = Infinity, face = -1, u = 0, v = 0;
+    for (const f of this.blockFaces[b]) {
+      const P = this.#pieces[f]!;
+      if (P.x0 >= x + 1 || P.x1 <= x || P.y0 >= y + 1 || P.y1 <= y || !reach(P.polygon, x, y) || reachD >= best) continue;
+      best = reachD; face = f; u = reachX; v = reachY;
+      if (best < 0) break;
     }
-    return out;
+    return { face, u, v };
   }
   positionOn(face: number, u: number, v: number): readonly [number, number, number] | null { return this.blockOf(face) < 0 ? null : positionOnFace(this.#tri, this.#uv, face, u, v); }
 }
 
 /** 拍成普通 JSON（名单对账用）：范围、每一块的小面和它们的多边形、每一格归谁（连着一样的并成一段）、每张小面的每个角和正中的空间位置（补的那一半照这个比）。
- *  取样点不拍：它是多边形、面怎么连着和格的纯函数。 */
+ *  取样点不拍：它是多边形和格的纯函数。 */
 function photoOf(v: TexelOwnersOf | string | null): Json {
   if (v === null || typeof v === "string") return v;
   const runs: number[] = [];
@@ -297,7 +361,7 @@ export class TexelOwners extends DerivedData<string, TexelOwnersOf | string | nu
         const columns = asked.get(g);
         if (!columns) continue;
         if (!r.has(g)) { for (const c of columns) mark(keyOf(g, c), "gone"); asked.delete(g); continue; }
-        for (const c of columns) if (all.some((k) => k.kind.touched(a, c))) mark(keyOf(g, c), "rebuild");
+        for (const c of columns) if (all.some((k) => k.kind.touched(a, c))) mark(keyOf(g, c), "patch");
       }
     });
     for (const tris of new Set(all.map((k) => k.tris))) {
@@ -336,7 +400,7 @@ export class TexelOwners extends DerivedData<string, TexelOwnersOf | string | nu
   protected patch(key: string, value: TexelOwnersOf | string | null, read: DerivedDataRead): boolean {
     if (!(value instanceof Owners)) return false;
     const i = this.#inputs(key, read);
-    return !!i && typeof i.tri !== "string" && value.refresh(i.tri, i.uv);
+    return !!i && typeof i.tri !== "string" && value.update(i.tri, i.uv, i.stored);
   }
   protected photo(v: TexelOwnersOf | string | null): Json { return photoOf(v); }
 }

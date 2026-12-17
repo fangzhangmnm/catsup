@@ -30,6 +30,7 @@ const run = (s: Scene, call: ApiCall): unknown => s.api.runGesture([call])[0];
 const said = (s: Scene): string => s.api.lastComments().map((c) => c.code).join(" ");
 const paintingOf = (d: Document): Painting => d.reader.blob(IMAGE) as Painting;
 const ownersOf = (d: Document) => { const o = texelOwnersOf(d).of(ROOT, COL); if (!o) throw new Error("no texel owners"); return o; };
+const snapOwners = (d: Document) => { const o = texelOwnersOf(d).fromScratch(`${ROOT}/${COL}`); if (!o || typeof o === "string") throw new Error("no texel owners"); return o; };   // 做之前的样子：手上的那一份会原地补，要留着比的另算一份
 const uvOf = (d: Document): Float64Array => Float64Array.from(d.reader.table(ROOT, "corner")!.column(COL) as Float64Array);
 const J = (x: unknown): string => JSON.stringify(x, (_k, v) => (v instanceof Float64Array || v instanceof Int32Array || v instanceof Uint8ClampedArray ? Array.from(v) : v));
 
@@ -141,7 +142,7 @@ describe("绘制工单第 29 刀：全部重排压紧（paint.repack）", () => 
     eq(said(s0), "", "挪面 5：写进去了");
     const o0 = ownersOf(s0.d), W = o0.width + 5, H = o0.height + 5;
     const s = await reopenWith(s0, W, H, coords(W, H));
-    const before = layersOf(s.d), uvBefore = uvOf(s.d), ob = ownersOf(s.d);
+    const before = layersOf(s.d), uvBefore = uvOf(s.d), ob = snapOwners(s.d);
     const out = run(s, { name: "paint.repack", args: { asset: ROOT, uv_map: COL } }) as { copied: number; resampled: number; cleared: number; width: number; height: number } | undefined;
     assert(out !== undefined, `做了（${said(s)}）`);
     eq(out!.resampled, 0, "没有重采样"); eq(out!.cleared, 0, "没有清");

@@ -33,6 +33,7 @@ const run = (s: Scene, call: ApiCall): unknown => s.api.runGesture([call])[0];
 const said = (s: Scene): string => s.api.lastComments().map((c) => c.code).join(" ");
 const paintingOf = (d: Document): Painting => d.reader.blob(IMAGE) as Painting;
 const ownersOf = (d: Document, column = COL) => { const o = texelOwnersOf(d).of(ROOT, column); if (!o) throw new Error("no texel owners"); return o; };
+const snapOwners = (d: Document) => { const o = texelOwnersOf(d).fromScratch(`${ROOT}/${COL}`); if (!o || typeof o === "string") throw new Error("no texel owners"); return o; };   // 做之前的样子：手上的那一份会原地补，要留着比的另算一份
 const uvOf = (d: Document, column = COL): Float64Array => Float64Array.from(d.reader.table(ROOT, "corner")!.column(column) as Float64Array);
 
 /** 每个图层的字节（照树上叶子的先后），整张画布。 */
@@ -110,7 +111,7 @@ describe("绘制工单第 16 刀：重排 atlas（paint.pack_remap）", () => {
     //   搬的是摊回去之后那一刻的画（和 uv 对不对得上不要紧：这里只查「after 的每一格 = before 里减掉位移的那一格」）。
     for (const [unwrap, faces] of [[Int32Array.of(5), Int32Array.of(5)], [Int32Array.of(3, 4, 5), undefined]] as const) {
       run(s, { name: "uv.unwrap", args: { asset: ROOT, uv_map: COL, faces: unwrap, method: "per_face", texel_density: DENSITY } });
-      const before = layersOf(s.d), uvBefore = uvOf(s.d), ob = ownersOf(s.d);
+      const before = layersOf(s.d), uvBefore = uvOf(s.d), ob = snapOwners(s.d);
       const out = run(s, { name: "paint.pack_remap", args: { asset: ROOT, uv_map: COL, ...(faces ? { faces } : {}) } }) as { copied: number; resampled: number; cleared: number } | undefined;
       assert(out !== undefined, `做了（${said(s)}）`);
       eq(out!.resampled, 0, "没有重采样"); eq(out!.cleared, 0, "没有清");

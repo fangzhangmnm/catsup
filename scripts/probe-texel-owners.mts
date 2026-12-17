@@ -50,7 +50,7 @@ function draw(file: string, title: string, eye: V, look: V, sx: number, sy: numb
   let cell: [number, number] | null = null, at: [number, number] | null = null;
   if (hit) { at = [0, 1].map((k) => hit.corners.reduce((s, c, i) => s + hit.weights[i] * uv[2 * c + k], 0)) as [number, number]; if (Number.isFinite(at[0]) && Number.isFinite(at[1])) cell = [Math.floor(at[0]), Math.floor(at[1])]; }
   const polygon = cell && cell[0] >= 0 && cell[1] >= 0 && cell[0] < owners.width && cell[1] < owners.height ? owners.owner[cell[1] * owners.width + cell[0]] : -1;
-  const sample = cell ? ((s) => (s ? [s.u, s.v] as const : null))(owners.samples(cell[0], cell[1])[0]) : null;
+  const at = cell ? owners.sample(cell[0], cell[1]) : null, sample = at ? [at.u, at.v] as const : null;
 
   const L = 520, H = 420, S = 7, M = 24, K = 300, W = L + 2 * M + owners.width * S + M;
   const X3 = (p: [number, number]) => L / 2 + p[0] * K, Y3 = (p: [number, number]) => 30 + H / 2 - p[1] * K, XU = (u: number) => L + M + u * S, YU = (v: number) => 40 + v * S;
