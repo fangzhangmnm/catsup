@@ -17,6 +17,9 @@ import { readSafetensors, writeSafetensors } from "../src/utilities/binary-layou
 import { meshDefaultInheritance } from "../src/document-model/geometry-type/index.ts";
 import { parseTransform } from "../src/document-model/expansion/placement.ts";
 import { carried } from "../src/systems/modifiers/carry.ts";
+import { Modifier } from "../src/systems/modifiers/modifier.ts";
+import { SubdivisionModifier } from "../src/systems/modifiers/subdivision.ts";
+import { version } from "../src/backward-compatibility/index.ts";
 import { attributeTablesOf } from "../src/utilities/attribute-tables/index.ts";
 import { savedFiles } from "./document-file-kit.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
@@ -207,15 +210,44 @@ describe("列的默认值：default_value", () => {
     eq(values(d, "face", "density").split(",").slice(faces).join(), "1,1,1,1,1,1", "新的一个方块的六张面");
     assert(values(d, "edge", "width").split(",").every((x) => x === "7"));
   });
-  it("修改器带列：凭空的行填它；上一个修改器自己吐的、没有声明的列填 0", () => {
+  it("修改器带列：凭空的行填它；上一个修改器新造的列照它交的声明填、照它的声明混", () => {
     const { d } = started();
     add(d, "point", { name: "w", type: "generic_float", tuple_size: 2, inheritance: INH, default_value: [1, 3] });
     add(d, "point", { name: "to", type: "index", of: "face", inheritance: { ...INH, interpolation: "nearest" } });
     add(d, "point", { name: "uv", type: "generic_float", inheritance: INH, default_value: [null] });
     const rows = { rows: 2, origin: Int32Array.from([0, -1]) };
-    const t = carried(attributeTablesOf(d.reader, A), { point: { ...rows, columns: { made: { tuple_size: 1, values: [5, 6] } } } }).tables;
+    const t = carried(attributeTablesOf(d.reader, A), { point: { ...rows, columns: {
+      made: { tuple_size: 1, values: [5, 6], declaration: { inheritance: INH, default_value: [9] } },
+      picked: { tuple_size: 1, values: [5, 6], declaration: { inheritance: { ...INH, interpolation: "nearest" }, default_value: [null] } } } } }, "maker").tables;
     eq([t.column("point", "w")[2], t.column("point", "w")[3], t.column("point", "to")[1], t.column("point", "uv")[1]].map(String).join(), "1,3,-1,NaN");
-    eq(carried(t, { point: rows }).tables.column("point", "made")[1], 0);
+    const blend = { start: Int32Array.from([0, 0, 0, 2]), row: Int32Array.from([0, 1]), weight: Float64Array.from([0.25, 0.75]) };
+    const next = carried(t, { point: { rows: 3, origin: Int32Array.from([0, -1, -1]), blend } }, "next").tables;
+    eq(Array.from(next.column("point", "made") as ArrayLike<number>).join(), "5,9,5.75"); eq(Array.from(next.column("point", "picked") as ArrayLike<number>).map(String).join(), "5,NaN,6");
+  });
+  it("修改器的一列只有一份声明：新造的没交、交得不对，已经有的又交、宽对不上 = 抛，说是哪个修改器、哪一列；行不动的那一种写法一样", () => {
+    const { d } = started(), input = attributeTablesOf(d.reader, A), n = input.rows("point");
+    const decl = { inheritance: INH, default_value: [0] }, rows = (columns: Record<string, unknown>) => ({ point: { rows: n, origin: Int32Array.from({ length: n }, (_, i) => i), columns } }), same = (columns: Record<string, unknown>) => ({ point: { sameRows: true, columns } });
+    const values = new Float64Array(3 * n);
+    for (const shape of [rows, same]) {
+      const go = (name: string, c: Record<string, unknown>) => () => carried(input, shape({ [name]: { values, ...c } }) as never, "maker");
+      throws(go("made", { tuple_size: 1 }), /maker: point\.made: .*needs a declaration/, "没交");
+      throws(go("made", { tuple_size: 1, declaration: { inheritance: { ...INH, grown: "nan" }, default_value: [0] } }), /maker: point\.made: inheritance\.grown/, "继承规则的样子不对");
+      throws(go("made", { tuple_size: 1, declaration: { inheritance: INH, default_value: [0, 0] } }), /maker: point\.made: default_value/, "default_value 的长度不对");
+      throws(go("made", { tuple_size: 1, values: new Int32Array(n), declaration: { inheritance: { ...INH, interpolation: "nearest" }, default_value: [null] } }), /maker: point\.made: default_value\[0\]: null/, "整数的列写 null");
+      throws(go("position", { tuple_size: 3, declaration: decl }), /maker: point\.position: the input already has this column/, "已经有的又交");
+      throws(go("position", { tuple_size: 1 }), /maker: point\.position: it is 3 wide/, "宽对不上");
+      go("made", { tuple_size: 1, declaration: decl })(); go("position", { tuple_size: 3 })();
+    }
+  });
+  it("修改器新造一列、后面接细分：凭空的行填声明里的值", () => {
+    const d = boxed(), input = attributeTablesOf(d.reader, A), edges = input.rows("edge");
+    class Maker extends Modifier { readonly type = "maker"; readonly scope = "attributes" as const; readonly geometryTypes = ["mesh"]; readonly origin = "rows-unchanged" as const; readonly params = { version: version(1, 0, 0), schema: {}, defaults: {} };
+      evaluate(t: typeof input) { return { edge: { sameRows: true as const, columns: { made: { tuple_size: 1, values: new Float64Array(t.rows("edge")).fill(2), declaration: { inheritance: INH, default_value: [7] } } } } }; } }
+    const maker = new Maker(), sub = new SubdivisionModifier();
+    const t1 = carried(input, maker.evaluate(input), maker.type).tables, r = carried(t1, sub.evaluate(t1, { levels: 1 }), sub.type);
+    const origin = r.origin("edge")!, got = r.tables.column("edge", "made"); let grown = 0;
+    for (let e = 0; e < r.tables.rows("edge"); e++) { eq(got[e], origin[e] < 0 ? 7 : 2); if (origin[e] < 0) grown++; }
+    assert(grown > 0 && edges > 0, "有凭空长出来的边");
   });
   it("样子不对 = 当场拒，什么都没变", () => {
     const { d } = started(), before = J(columns(d, A));

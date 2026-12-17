@@ -19,7 +19,7 @@ export function runningItems(registry: ModifierRegistry, reader: AssetReader, as
     const st = registry.standing(slot, type);
     if (st.kind !== "run" || !("item" in slot)) continue;
     const m = st.modifier, params = st.params;
-    out.push({ guid: slot.item.guid, type: slot.item.type, step: { origin: m.origin, evaluate: (input) => carried(input, m.evaluate(input, params)) } });
+    out.push({ guid: slot.item.guid, type: slot.item.type, step: { origin: m.origin, evaluate: (input) => carried(input, m.evaluate(input, params), m.type) } });
   }
   return out;
 }

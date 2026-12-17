@@ -9,11 +9,16 @@
 // 只交边的 sharp 一列，行原样不动（ModifierDomainColumns）：边上别的列（smooth、auxiliary、uv_seam……）原样交出去，不抄。
 // 永远排在清单最后（Modifier.last）：它写的是最后那份表的 sharp，排在细分、mirror 后面才看得到它们造出来的边。
 // 法向 = 一圈角的 Newell 法向（多边形不平也有一个确定的朝向）。没有容差之外的猜测：判法只看两张面自己的法向。
-// 这里知道多边形网格的真相列的名字；不知道元婴、谁读结果。
+// 吃进来的表里没有 sharp_edge = 这一列是它新造的：声明拿几何类型登记着的内置列那一份，不另写（列的默认值工单第 4 刀，2026-12-17，Claude Opus 5.5）。
+// 这里知道多边形网格的真相列和内置列的名字；不知道撤销、命令、文件、谁读结果。
 import { version } from "../../backward-compatibility/index.ts";
+import { MESH_BUILTIN_COLUMNS } from "../../document-model/geometry-type/index.ts";
 import { cos as cosOf, hypot } from "../../utilities/exact-math/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
-import { Modifier, type ModifierParams, type ModifierResult } from "./modifier.ts";
+import { Modifier, type ModifierColumnDeclaration, type ModifierParams, type ModifierResult } from "./modifier.ts";
+
+const { inheritance, default_value } = MESH_BUILTIN_COLUMNS.sharp_edge;
+const SHARP_EDGE: ModifierColumnDeclaration = Object.freeze({ inheritance: inheritance!, default_value: default_value! });
 
 export type SmoothByAngleParams = { readonly angle: number };
 
@@ -33,7 +38,7 @@ export class SmoothByAngleModifier extends Modifier<SmoothByAngleParams> {
   evaluate(input: AttributeTables, params: SmoothByAngleParams): ModifierResult {
     const domains = input.domains();
     if (!["point", "corner", "face", "edge"].every((d) => domains.includes(d))) return {};
-    return { edge: { sameRows: true, columns: { sharp_edge: { tuple_size: 1, values: sharpByAngle(input, params.angle) } } } };
+    return { edge: { sameRows: true, columns: { sharp_edge: { tuple_size: 1, values: sharpByAngle(input, params.angle), ...(has(input, "edge", "sharp_edge") ? {} : { declaration: SHARP_EDGE }) } } } };
   }
 }
 
