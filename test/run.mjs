@@ -55,6 +55,7 @@ import "./paint-64-split.test.ts";   // 绘制工单第 64 刀：paint.split_lay
 import "./paint-63-adjust.test.ts";   // 绘制工单第 63 刀：paint.hue_saturation、paint.color_balance、图层行「…」里的弹窗
 import "./paint-76-curves.test.ts";   // 绘制工单第 76 刀：paint.curves、paint.gradient_map、两扇弹窗、取色面板指着色标
 import "./paint-65-bucket.test.ts";   // 绘制工单第 65 刀：paint.fill、油漆桶的一片
+import "./paint-72-flood.test.ts";   // 绘制工单第 72、73、94 刀：paint.flood_fill 颜色连着的一片、跨 UV 接缝、容隙；参考层（2026-12-17 Opus 5.5）
 import "./paint-33-layers-page.test.ts";   // 绘制工单第 33 刀：大纲窗的图层页（列出画和图层、点着哪一层、新建、删、眼睛、改名、拖着换先后、不透明度；UV 读数）
 import "./paint-58-kernel-0150.test.ts";   // 绘制工单第 58 刀：收画画内核 v0.15.0（存出来是 ORA 4；读不了的节点不当图层、列得出来、原样写回；没有显卡接口也存得上）
 import "./paint-61-background.test.ts";   // 绘制工单第 61 刀：画的背景（新建 = 白、显示着；关着 = 合成图保留 alpha；存了再开；图层页的「背景」一行）

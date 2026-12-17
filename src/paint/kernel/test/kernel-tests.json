@@ -13,6 +13,7 @@
   ],
   "plugins": [
     "src/backend/plugins/fill-by-regions.ts",
+    "src/backend/plugins/flood-across-pieces.ts",
     "src/backend/plugins/host-tile-pool.ts",
     "src/backend/plugins/hosted-substeps.ts",
     "src/backend/plugins/warp-by-regions.ts"
@@ -119,6 +120,7 @@
     "test/undo-stack.test.mjs",
     "test/workpiece-layer-tree.test.mjs",
     "test/warp-by-regions.test.mjs",
-    "test/fill-by-regions.test.mjs"
+    "test/fill-by-regions.test.mjs",
+    "test/flood-across-pieces.test.mjs"
   ]
 }

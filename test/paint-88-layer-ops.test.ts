@@ -188,7 +188,7 @@ describe("绘制工单第 88 刀：图层页", () => {
     const r = rig(), { s } = r;
     r.menu(s.top, "drawer");
     const f = r.row(s.top).drawer!;
-    eq(f.map((x) => x.key).join(), "mode,opacity,clipping_mask,lock_alpha"); eq(f[0].value, "source-over");
+    eq(f.map((x) => x.key).join(), "mode,opacity,clipping_mask,lock_alpha,reference"); eq(f[0].value, "source-over");
     r.k.ui.set(LIST_GROUP, "mode", "multiply");
     eq(paintLayers(s.d.reader, ROOT)![1].mode, "multiply"); eq(r.row(s.top).drawer![0].value, "multiply");
     s.d.undo(); eq(paintLayers(s.d.reader, ROOT)![1].mode, "source-over");

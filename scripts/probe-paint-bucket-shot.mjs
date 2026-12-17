@@ -1,4 +1,4 @@
-// scripts/probe-paint-bucket-shot.mjs —— 无头看油漆桶（绘制工单第 65 刀）：进绘制模式、左栏拿油漆桶、点模型 → 「创建画布…」、点一张面 = 填连着的一片（停在棱上）；换「连着的全部」再点一下；撤销。
+// scripts/probe-paint-bucket-shot.mjs —— 无头看油漆桶（绘制工单第 65 刀）：进绘制模式、左栏拿油漆桶、点模型 → 「创建画布…」、画笔横着画一条线、点线下面 = 只填那一半（停在棱上）；马后炮关掉「停在棱」、开容隙；清空；撤销。（2026-12-17 第 73 刀改）
 // created 2026-12-15 by Claude Opus 5.5。用法：node scripts/probe-paint-bucket-shot.mjs <输出文件夹>
 import { openShot } from "./shot-kit.mjs";
 const out = process.argv[2];
@@ -14,21 +14,21 @@ try {
   check(await page.locator(".tool-guard-consent").isVisible(), `没有画布 = 工具护栏：${(await st()).line}`);
   await page.click(".tool-guard-consent"); await page.waitForTimeout(300);
   await page.click('.dialog-actions [data-item="confirm"]'); await page.waitForTimeout(800);
-  await click();
-  check(/填了 1 张面/.test((await st()).line), `连着的一片 = 方块的一张面：${(await st()).line}`);
-  await shot("bucket-1-bounded.png");
-  // 马后炮：条上有颜色、范围、清空；勾上清空 = 换掉那一步（绘制返工工单第 26 刀）
+  // 画笔横着一条线
+  await page.keyboard.press("b"); await page.waitForTimeout(200);
+  await page.mouse.move(x - 260, y - 20); await page.mouse.down(); for (let k = 1; k <= 26; k++) await page.mouse.move(x - 260 + 20 * k, y - 20); await page.mouse.up(); await page.waitForTimeout(500);
+  await shot("bucket-0-line.png");
+  await page.locator('.tb-btn[data-tool="tool:paint_bucket"], .tb-btn[data-tool="paint_bucket"], .tb-btn:has(use[href="#paint-bucket"])').first().click(); await page.waitForTimeout(200);
+  const below = async () => { await page.mouse.move(x, y + 40); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(600); };
+  await below();
+  check(/填了颜色连着的一片/.test((await st()).line), `填：${(await st()).line}`);
+  await shot("bucket-1-half.png");
   const strip = page.locator(".fstrip-last-step");
   check(await strip.isVisible(), `马后炮出着：${(await strip.innerText()).replace(/\s+/g, " ")}`);
-  await strip.locator(".strip-select, [role=combobox]").first().click(); await page.waitForTimeout(300);
-  await page.getByText("连着的全部", { exact: true }).last().click(); await page.waitForTimeout(600);
-  await shot("bucket-2-linked.png");
-  // 清空整个方块上的一张：先拿掉马后炮，勾上工具自己的「清空」
-  await page.locator(".hud:not(.fstrip-last-step)").getByText("清空").first().click(); await page.waitForTimeout(200);
-  await click(); await shot("bucket-3-erased.png");
-  check(/清空了 1 张面/.test((await st()).line), `清空：${(await st()).line}`);
-  await page.keyboard.press("Control+z"); await page.waitForTimeout(300);
+  await strip.getByText("容隙").first().click(); await page.waitForTimeout(500);
+  check(/缺口宽/.test(await strip.innerText()) , `容隙开着 = 多一格缺口宽：${(await strip.innerText()).replace(/\s+/g, " ")}`);
+  await shot("bucket-2-gap.png");
   await page.keyboard.press("Control+z"); await page.waitForTimeout(500);
   check(!(await strip.isVisible()), "撤销 = 马后炮收起");
-  await shot("bucket-4-undone.png");
+  await shot("bucket-3-undone.png");
 } finally { await close(); }

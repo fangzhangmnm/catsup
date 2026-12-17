@@ -524,19 +524,17 @@ export const TOOL_OPTIONS = {
     opacity: { kind: "number", label: "不透明度", def: 1, min: 0.01, max: 1, step: 0.01, scope: "doc", pinned: "fader" },
     hardness: { kind: "number", label: "硬度", def: 0.5, min: 0, max: 1, step: 0.05, scope: "doc", shownWhen: { key: "brush", in: smoothIds(ERASER_PRESETS) } },
   },
-  /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下填一片。范围、停在上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
+  /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下，从点中的 texel 往外填颜色连着的一片，跨 UV 接缝（2026-12-17 第 72、73 刀；之前按面填，选项「范围」退役）。停在、容隙上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
    *  颜色 = 画笔那一格（share 指着 paint_pen 那一组：存一份，两把工具、取色面板、吸管改的是同一个颜色）。 */
   paint_bucket: {
     color: { kind: "color", label: "颜色", def: "#202020", scope: "doc", share: "paint_pen", pinned: "quick" },
     erase: { kind: "bool", label: "清空", def: false, scope: "doc", pinned: "quick" },   // 橡皮式的桶（绘制返工工单第 26 刀，2026-12-17）
-    range: { kind: "enum", label: "范围", values: [
-      { id: "face", label: "这一张面" },
-      { id: "bounded", label: "连着的一片", hint: "从点中的面往外填，碰到勾了的边就停" },
-      { id: "linked", label: "连着的全部", hint: "什么边都不停" },
-    ], def: "bounded", scope: "doc", pinned: "bar" },
-    // 两格都勾着 = 碰到任何一种就停（user 12-15「宁漏杀不滥杀。所以取并集……默认并集」）
-    stopAtSharp: { stored: "stop_at_sharp", kind: "bool", label: "停在棱", def: true, scope: "doc", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
-    stopAtUvSeam: { stored: "stop_at_uv_seam", kind: "bool", label: "停在 UV 接缝", def: true, scope: "doc", pinned: "bar", shownWhen: { key: "range", in: ["bounded"] } },
+    // 停在哪：两格都勾着 = 碰到任何一种就停（user 12-15「宁漏杀不滥杀。所以取并集……默认并集」）
+    stopAtSharp: { stored: "stop_at_sharp", kind: "bool", label: "停在棱", def: true, scope: "doc", pinned: "bar" },
+    stopAtUvSeam: { stored: "stop_at_uv_seam", kind: "bool", label: "停在 UV 接缝", def: true, scope: "doc", pinned: "bar" },
+    closeGaps: { stored: "close_gaps", kind: "bool", label: "容隙", def: false, scope: "doc", pinned: "bar" },   // 绘制工单第 72 刀；user 12-17：「容隙是可选项」
+    gapWidth: { stored: "gap_width", kind: "number", label: "缺口宽", def: 4, min: 1, max: 32, step: 1, unit: "texel", scope: "doc", pinned: "bar", shownWhen: { key: "closeGaps", in: ["true"] } },
+    tolerance: { kind: "number", label: "容差", def: 20, min: 0, max: 100, step: 1, scope: "doc" },   // 缺省和画画软件的魔棒一样
   },
   /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */
   surface: {

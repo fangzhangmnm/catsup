@@ -182,7 +182,7 @@
       "tenants": []
     },
     "paint_bucket": {
-      "fields": ["delimit_sharp", "delimit_uv_seam", "erase", "range", "stop_at_sharp", "stop_at_uv_seam"],
+      "fields": ["close_gaps", "delimit_sharp", "delimit_uv_seam", "erase", "gap_width", "range", "stop_at_sharp", "stop_at_uv_seam", "tolerance"],
       "tenants": []
     },
     "paint_eraser": {

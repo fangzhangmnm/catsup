@@ -554,7 +554,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const lastStepEdit = (): LastStepEditDisplay | null => {
     const n = lastStep.now();
     if (!n) return null;
-    const fields = n.fields.map((f): OptionField => ({ group: LAST_STEP_EDIT_GROUP, key: f.key, def: f.def as OptionDef, value: n.values[f.key]!, once: true }));
+    const shown = n.fields.filter((f) => { const on = (f.def as OptionDef).shownWhen; return !on || n.values[on.key] === undefined || on.in.includes(String(n.values[on.key])); });   // 照另一格的值露不露，和弹窗同一条（油漆桶的缺口宽，2026-12-17）
+    const fields = shown.map((f): OptionField => ({ group: LAST_STEP_EDIT_GROUP, key: f.key, def: f.def as OptionDef, value: n.values[f.key]!, once: true }));
     const marked = fields.some((f) => f.def.pinned === "bar"), onBar = (f: (typeof fields)[number], i: number): boolean => (marked ? f.def.pinned === "bar" : i === 0);
     return { title: n.title, bar: fields.filter(onBar), more: fields.filter((f, i) => !onBar(f, i)), open: n.open, typing: n.typing, note: n.note };
   };

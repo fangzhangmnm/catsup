@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 152 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 154 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组的字典，只看是哪种数组、不看里面的数。类型化数组收这几种：8、16、32 位的整数（有符号、无符号）、Uint8ClampedArray、Float32Array、Float64Array。
 
@@ -19,7 +19,7 @@ API 总的号：2.3.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.11.1（系统层）
+- `paint` 3.12.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1042,7 +1042,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（71 条）
+## 系统层（73 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1302,6 +1302,24 @@ Fills every texel of the given faces with one opaque color, or clears them (eras
   - `color`（可省）：tuple [number, number, number] — sRGB, each from 0 to 1. Not given only together with erase: true.
   - `erase`（可省）：boolean — true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.
 
+### paint.flood_fill
+
+Paint bucket: starting from one texel, fills the connected texels of similar color with one opaque color, or clears them (erase), in one layer of the image of one entry of image_mapping. The flood crosses UV seams on the surface as displayed (mirrored and subdivided faces included) and stops at edges asked for: evaluated sharp edges, edges marked as UV seams; never at auxiliary edges. Colors are read from the reference layer of the image if it has one (paint.set_reference_layer), else from the layer being filled. Faces without UVs that the flood runs into get UVs first (auto_uv.unwrap_pack); the ones that end up with nothing filled lose them again. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, the image is not unfolded yet, or a stroke is open in an image painted along the UV map. Returns { texels: how many texels are in the filled area }.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（可省）：number — The layer of the image to fill in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.
+  - `face`（必有）：number — The face to start on (element index of the stored mesh).
+  - `texel`（可省）：tuple [number, number] — The texel to start from, [x, y]: whole numbers, from the top left of the image. Not given, or the face has no UVs yet = any texel of the face.
+  - `color`（可省）：tuple [number, number, number] — sRGB, each from 0 to 1. Not given only together with erase: true.
+  - `erase`（可省）：boolean — true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.
+  - `tolerance`（可省）：number — 0 to 100: how far a texel's color may be from the starting texel's and still be filled (OKLab distance; alpha counts too). Default: 20.
+  - `gap`（可省）：number — A whole number of texels, 0 to 64: the flood does not pass through openings narrower than this, counted in the texels of the face the opening is on. 0 = off. Default: 0.
+  - `stop_at_sharp`（可省）：boolean — Stop at sharp edges, as evaluated. Default: true.
+  - `stop_at_uv_seam`（可省）：boolean — Stop at edges marked as UV seams. Default: true.
+
 ### paint.gradient_map
 
 Replaces every color of one layer of the image of one entry of image_mapping by the color of a ramp at its brightness (Rec. 709 luma, 0 to 1). Texels that are blank stay blank and no alpha changes. Does nothing and says a line if the entry has no image, the image is not unfolded yet, layer is not a layer of the image, the layer is blank (layerBlank), or the ramp is not right. Returns { changed: whether any texel changed }.
@@ -1485,6 +1503,16 @@ Changes one layer or one layer group of the image of one entry of image_mapping:
   - `mode`（可省）：string — How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): source-over, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion. A layer group also takes pass-through: what is in it mixes directly with what is below the group.
   - `clipping_mask`（可省）：boolean — true = the layer shows only where the layer it is clipped to has paint: the first one below it that has no clipping mask itself, is visible and is not blank. With no such layer it does not show at all.
   - `lock_alpha`（可省）：boolean — true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it.
+
+### paint.set_reference_layer
+
+Says which layer of the image of one entry of image_mapping is its reference layer: paint.flood_fill reads colors there instead of in the layer it fills, so lines on one layer bound what is filled on another. An image has at most one. It is saved with the image and does not change how the image looks. Does nothing and says layerNotFound if it is not a layer of the image.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（可省）：number — The layer (its id, as paintLayers / paint.add_layer gave it). Not given = no reference layer.
 
 ### paint.set_texel_density_scale
 

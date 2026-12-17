@@ -65,18 +65,18 @@ const RED = "192,32,16,255", GREEN = "16,160,32,255";
 const only = (c: string, f: number): string => ALL.map((i) => (i === f ? c : "-")).join(" "), every = (c: string): string => ALL.map(() => c).join(" ");
 
 describe("油漆桶：一下做完、马后炮（绘制返工工单第 26 刀）", () => {
-  it("点一下 = 落定一步；马后炮改颜色、范围、清空 = 换掉那一步，历史的条数不变；不写回工具的选项", () => {
+  it("点一下 = 落定一步；马后炮改颜色、停在哪、容隙、清空 = 换掉那一步，历史的条数不变；不写回工具的选项", () => {
     const r = rig(), h0 = r.d.topHistoryStep();
     r.click();
     const f = r.faces().split(" ").indexOf(RED);
     assert(f >= 0); eq(r.faces(), only(RED, f), "停在棱 = 只有点中的那一张");
     eq(r.d.gestureOpen, false); assert(r.d.topHistoryStep() !== h0);
-    eq(r.k.ui.display.lastStepEdit!.bar.map((x) => x.key).join(), "color,range,erase");
+    eq(r.k.ui.display.lastStepEdit!.bar.map((x) => x.key).join(), "color,erase,closeGaps");
     r.edit("color", "#10a020"); eq(r.faces(), only(GREEN, f));
-    r.edit("range", "linked"); eq(r.faces(), every(GREEN));
-    r.edit("range", "bounded"); r.edit("stopAtSharp", false); eq(r.faces(), every(GREEN), "棱不停、没有接缝 = 整个方块");
+    r.edit("closeGaps", true); eq(r.faces(), only(GREEN, f), "容隙开着，空白的一张面照样填满"); r.edit("closeGaps", false);
+    r.edit("stopAtSharp", false); eq(r.faces(), every(GREEN), "棱不停、没有接缝 = 整个方块");
     r.edit("stopAtSharp", true); eq(r.faces(), only(GREEN, f));
-    eq(r.wb.config.get("paint_pen", "color"), "#c02010"); eq(r.wb.config.get("paint_bucket", "range"), "bounded");
+    eq(r.wb.config.get("paint_pen", "color"), "#c02010"); eq(r.wb.config.get("paint_bucket", "stop_at_sharp"), true); eq(r.wb.config.get("paint_bucket", "close_gaps"), false);
     r.k.ui.act("undo"); eq(r.k.ui.display.lastStepEdit, null, "撤销 = 马后炮收起"); eq(r.faces(), every("-"), "改了几次也只有一步"); eq(r.d.topHistoryStep(), h0);
     r.d.redo(); eq(r.faces(), only(GREEN, f));
   });

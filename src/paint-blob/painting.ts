@@ -57,6 +57,7 @@
 //         { op: "layer_remove", layer } —— 删一个图层；最后一个图层不许删 = 抛。给的是图层组 = 连里面的一起删，一个图层都不剩 = 画画那边补一个空的。
 //         { op: "layer_set", layer, name?, visible?, opacity?, mode?, clipping_mask?, lock_alpha? } —— 改名、看不看得见、不透明度（0–1）、混合模式（BLEND_MODES 里的一个词）、剪贴蒙版、锁定不透明度（后两样绘制工单第 90 刀；意思归内核：剪到哪一层 = render-plan.ts 的 resolveBases，锁着时落层不改 alpha、橡皮不受它管）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
 //             图层组也收（层次控件工单第 5 刀）：混合模式多一个 "pass-through"（穿透），没有锁定不透明度（给了 = 抛）。
+//         { op: "layer_reference", layer } —— 哪个图层是参考层（一张画至多一个；漫延照它判颜色，见 flood）；null = 没有。规矩是画画的，叫装配根的 setReferenceLayer；进文件、进撤销。（绘制工单第 94 刀，2026-12-17，Claude Opus 5.5）
 //         { op: "layer_move", layer, to, into? } —— 换先后：to = 放好之后在那一级里从下往上第几个（0 = 最底下）；into 不给 = 它自己那一级，图层组的 id = 放进那个组，null = 最外面一级。已经在那里 = 什么都不做。组放不进自己里面 = 抛。
 //         图层组（层次控件工单第 5 刀，2026-12-17，Claude Opus 5.5；规矩全是画画的，叫装配根的方法）：layer_set、layer_move、layer_duplicate、layer_remove 的 layer 可以是图层组的 id（tree() 交的）。
 //         { op: "group_add", name, above? | into? } —— 新建一个空的图层组，排在哪同 layer_add。交回 { layer: 组的 id }。
@@ -124,6 +125,7 @@ import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
 import { fillByRegions } from "../paint/kernel/src/backend/plugins/fill-by-regions.ts";
+import { floodAcrossPieces, FLOOD_MAX_GAP, type FloodPieces } from "../paint/kernel/src/backend/plugins/flood-across-pieces.ts";
 import { warpByRegions, REGION_WARP_FILTERS, REGION_WARP_KIND, type RegionWarpFilter, type RegionWarpLayer } from "../paint/kernel/src/backend/plugins/warp-by-regions.ts";
 import type { RegionRect } from "../paint/kernel/src/common/region-map.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
@@ -195,6 +197,12 @@ export interface PaintingLayerColor { readonly color: string; readonly texels: n
 /** layer_split 建出来的一个图层：part = 叫的人给的第几个。 */
 export interface PaintingSplitLayer { readonly part: number; readonly layer: number; readonly texels: number }
 /** 画布上的一个矩形（格）。 */
+/** 漫延问的人要答的：另外挨着谁（画画的 FloodPieces，规矩在它的文件头）。 */
+export type PaintingFloodPieces = FloodPieces;
+/** 容隙最宽几个 texel。 */
+export const PAINTING_MAX_FLOOD_GAP = FLOOD_MAX_GAP;
+/** 漫延交回的蒙版：ids 里 1 = 在这一片里；to、ids 原样能当 fill 的 to、buffers.to。blankPasses = 空白的 texel 走得过去。 */
+export interface PaintingFlood { readonly to: readonly PaintingRegionRect[]; readonly ids: PaintingRegionIds; readonly texels: number; readonly blankPasses: boolean; readonly distanceBytes: number }
 export interface PaintingRect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 /** 画画内核的显卡接口，和「一张薄层怎么交给它」（真的显卡和软件的显卡各收一种形态，所以包这一步跟着接口走）。建画的人照口递进来。 */
 export interface PaintingGraphics {
@@ -429,6 +437,15 @@ export class Painting implements WorkpieceBlob {
     if (this._state !== "unfolded") return "bottom";
     const why = this._root!.layerMergeDownRefusal(layer);
     return why && MERGE_DOWN_WORDS[why];
+  }
+
+  /** 参考层的 id；没有、没摊开、设的是图层组 = null。只读。 */
+  referenceLayer(): number | null { const id = this._state === "unfolded" ? this._viewNow().referenceLayerId : null; return id !== null && this._kernel!.layerTree!.leafById(id) ? id : null; }
+  /** 从一个 texel 出发，颜色连着的一片（画画的 floodAcrossPieces）。只读，不过 edit 那道门：在进程里递函数。起点不在任何一块里 = null。 */
+  flood(o: { readonly layer: number; readonly x: number; readonly y: number; readonly tolerance: number; readonly gap: number; readonly pieces: PaintingFloodPieces | null }): PaintingFlood | null {
+    if (this._state !== "unfolded") throw new Error(`painting: flood while ${this._state}`);
+    const got = floodAcrossPieces(this._root!, { layerId: o.layer, start: { x: o.x, y: o.y }, tolerance: o.tolerance, metric: "oklab", gapPx: o.gap, pieces: o.pieces });
+    return got && { to: got.map.rects, ids: got.map.ids, texels: got.texels, blankPasses: got.blankPasses, distanceBytes: got.distanceBytes };
   }
 
   /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
@@ -668,7 +685,7 @@ export class Painting implements WorkpieceBlob {
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number; readonly changed: boolean } | { readonly changed: boolean } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "fill" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "group_add" | "group_ungroup" | "group_merge" | "group_move_in" | "group_move_out" | "background_set", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "fill" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_reference" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "group_add" | "group_ungroup" | "group_merge" | "group_move_in" | "group_move_out" | "background_set", … }');
     if (edit.op === "warp") { this._warp(pass, edit, read, buffers); return null; }
     if (edit.op === "fill") return this._fill(pass, edit, buffers);
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
@@ -678,6 +695,7 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_add") return this._layerAdd(pass, edit);
     if (edit.op === "layer_remove") { this._layerRemove(pass, edit); return null; }
     if (edit.op === "layer_set") { this._layerSet(pass, edit); return null; }
+    if (edit.op === "layer_reference") { this._layerReference(pass, edit); return null; }
     if (edit.op === "layer_move") { this._layerMove(pass, edit); return null; }
     if (edit.op === "layer_split") return this._layerSplit(pass, edit);
     if (edit.op === "layer_duplicate") return this._layerDuplicate(pass, edit);
@@ -689,7 +707,7 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "group_merge") return this._groupMerge(pass, edit);
     if (edit.op === "group_move_in" || edit.op === "group_move_out") { this._groupMove(pass, edit, edit.op); return null; }
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "fill", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all", "group_add", "group_ungroup", "group_merge", "group_move_in", "group_move_out" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "fill", "filter", "layer_add", "layer_remove", "layer_set", "layer_reference", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all", "group_add", "group_ungroup", "group_merge", "group_move_in", "group_move_out" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是经 _ask 叫装配根的一个方法。
@@ -791,6 +809,11 @@ export class Painting implements WorkpieceBlob {
     if (lock !== undefined && now.isGroup) throw new Error("painting: layer_set: a layer group has no lock_alpha");
     const asked: readonly (readonly ["name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", unknown])[] = [["name", name], ["visible", visible], ["opacity", opacity], ["mode", mode], ["clippingMask", clip], ["lockAlpha", lock]];
     for (const [k, v] of asked) if (v !== undefined && v !== now[k]) this._ask(pass, "layer_set", k !== "name" && k !== "lockAlpha", (root) => root.layerSetProp(id, k, v as string | number | boolean));
+  }
+  private _layerReference(pass: WritePass, e: Dict): void {
+    if (Object.keys(e).some((k) => !["op", "layer"].includes(k)) || !("layer" in e)) throw new Error("painting: layer_reference is { op, layer: an id | null }");
+    const id = e.layer === null ? null : this._layerIn("layer_reference", e);
+    if (id !== this._viewNow().referenceLayerId) this._ask(pass, "layer_reference", false, (root) => root.setReferenceLayer(id));
   }
   private _layerMove(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => !["op", "layer", "to", "into"].includes(k))) throw new Error("painting: layer_move is { op, layer, to, into? }");

@@ -2,7 +2,7 @@
   "about": "Paint kernel copied verbatim from WeebPaint by scripts/pull-paint-kernel.sh. Do not edit here: change it in WeebPaint, then pull again. test/paint-kernel-guard.test.ts checks every hash.",
   "source": {
     "repo": "WeebPaint",
-    "commit": "55a88801c3153b8f5d40f081817f57e34208471c",
+    "commit": "a71a4a3a69e66553531239df3636c2a3b3a33009",
     "version": "v0.15.0-2026-12-15"
   },
   "files": {
@@ -54,6 +54,7 @@
     "src/backend/ora-stack-xml.ts": "8d2fb444a674f075f48d921aeba301da30f168e6a0aa9ef82a97a2d71e394684",
     "src/backend/ora.ts": "8d040fc1583ca351987b88cf4d52e3a5be4935c1bcb68c634bd473d424df008a",
     "src/backend/plugins/fill-by-regions.ts": "20cc697fe3eabbeacb8d60504223b2e654822360bee8001e2f4cf87013876ffc",
+    "src/backend/plugins/flood-across-pieces.ts": "56dc4fcbda990d5eb285faf8186d0acb86de238472e11bf81c6f2d32e74aa6d1",
     "src/backend/plugins/host-tile-pool.ts": "442520f9e1641bf211a96c8ce74cbb01d22161c558fe2a150ff9208877147501",
     "src/backend/plugins/hosted-substeps.ts": "c55f9311e7911980ca7b889cdef8d3b40363b5b821878b01c0ab5f096125f22b",
     "src/backend/plugins/warp-by-regions.ts": "285a1ace8a4fdbb5293ad47df3283fcbade32048baeb65449d2be2cea86bde75",
@@ -134,6 +135,7 @@
     "test/fill-lockalpha.test.mjs": "f71b54af78725b94aeedb3bf66e1f08bd901783dd2cc39b233c0fc14d5ab9b1b",
     "test/filter-gate.test.mjs": "f98ad1b256ce41b23634c75beb7c92c0d3102e993a8496ad878888e35db6a884",
     "test/flat-coloring-partition.test.mjs": "2535257cc45ccf7137223746ecf784d95692edba7d240db5f3e5ceab326c7b0a",
+    "test/flood-across-pieces.test.mjs": "b7d9257a9afc1f2bce319c57f18995a78bd814d56804b6356d085ad96f482058",
     "test/format-layout.test.mjs": "01c404edf6bc3aa767845c47a0352bc8f57666794a24e51122207fd7585eddfa",
     "test/format-ora-unreadable.test.mjs": "8038f7bbf9843659ee81901f2cd1960b53992122126a0ba95edd62713f4e1cf0",
     "test/format-stack-xml-unknown.test.mjs": "a5c692c372b8c926498d05c7f8cebeced162998b08d11fc955fbdedf316c3951",
@@ -155,7 +157,7 @@
     "test/hosted-substeps.test.mjs": "5a37dba2614a6dff93ec63b7341fe5ce671176039f3db54f0230813201efb5cb",
     "test/incremental-composite.test.mjs": "14a333bd116fdc9c14d6e6fd553c7ff02b4b8e43afecc316002be8555894969f",
     "test/kernel-shim.mjs": "dcf663ec7e7cebcc1c07e5f3d8002b12baf04b615de90c0d7600b8c119d46f19",
-    "test/kernel-tests.json": "a80b07ea17b1eeeed34a6df3e0e9b3a3606ad9c65df5a8dabf12c9506936db67",
+    "test/kernel-tests.json": "a29e6424c94f229cc0df910c5cb8f3ebe6bc0ce37818884e4f830582ce674511",
     "test/layer-cap-budget.test.mjs": "71050c769b32c2895933fc0c7dc0757ef37277d7c96fe62be599dc47f833fc7a",
     "test/layer-ops-undo-fuzz.test.mjs": "1f9f1ce3c775a59f76d5ef44dd6706e591dd984700f459cb65193b4deaca0fc9",
     "test/layer-tiles.test.mjs": "1fc2781d69ed76472a30c783001ff097a37e0b58f981bb1610eef107e67d09ad",

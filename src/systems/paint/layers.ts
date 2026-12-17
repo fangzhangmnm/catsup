@@ -73,6 +73,8 @@ export function paintLayerState(reader: AssetReader, asset: Guid, semantic: stri
 }
 /** 图层栈里这一版的画画内核读不了的一个节点（= 画的包装 Painting.unreadableNodes() 的一行）：不是图层，命令不认它；group、at = 在哪个组里、那一级里排在它下面的有几个。 */
 export type PaintUnreadableNode = PaintingUnreadableNode;
+/** 一个定义的一个语义的 image 的参考层（paint.flood_fill 照它判颜色）的 id；没有、和 paintLayers 交 null 的时候 = null。只读（绘制工单第 94 刀）。 */
+export function paintReferenceLayer(reader: AssetReader, asset: Guid, semantic: string = COLOR_SEMANTIC): number | null { return readPainting(reader, asset, semantic)?.referenceLayer() ?? null; }
 /** 一个定义的一个语义的 image 的图层栈里读不了的节点（没有 = 空；绘制工单第 58 刀）。和 paintLayers 同样的时候交 null。只读。 */
 export function paintUnreadableNodes(reader: AssetReader, asset: Guid, semantic: string = COLOR_SEMANTIC): readonly PaintUnreadableNode[] | null {
   if (!reader.has(asset)) return null;
@@ -197,6 +199,17 @@ const SET_LAYER = defineCommand({
     if (args.opacity !== undefined && !(args.opacity >= 0 && args.opacity <= 1)) cancel(C, "opacityNotRight", { image, opacity: args.opacity }, "opacity is from 0 to 1");
     edit(ctx, image, { op: "layer_set", layer: args.layer, ...(args.name !== undefined ? { name: args.name } : {}), ...(args.visible !== undefined ? { visible: args.visible } : {}), ...(args.opacity !== undefined ? { opacity: args.opacity } : {}), ...(args.mode !== undefined ? { mode: args.mode } : {}),
       ...(args.clipping_mask !== undefined ? { clipping_mask: args.clipping_mask } : {}), ...(args.lock_alpha !== undefined ? { lock_alpha: args.lock_alpha } : {}) });
+    return null;
+  },
+});
+
+const SET_REFERENCE_LAYER = defineCommand({
+  name: "paint.set_reference_layer",
+  doc: "Says which layer of the image of one entry of image_mapping is its reference layer: paint.flood_fill reads colors there instead of in the layer it fills, so lines on one layer bound what is filled on another. An image has at most one. It is saved with the image and does not change how the image looks. Does nothing and says layerNotFound if it is not a layer of the image.",
+  params: { asset: P_GUID, semantic: P_SEMANTIC, layer: { schema: { kind: "number" }, optional: true, doc: "The layer (its id, as paintLayers / paint.add_layer gave it). Not given = no reference layer." } },
+  run(ctx, args) {
+    const C = "paint.set_reference_layer", { image, painting } = imageToPaint(C, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC);
+    edit(ctx, image, { op: "layer_reference", layer: args.layer === undefined ? null : layerOf(C, painting, image, args.layer).id });
     return null;
   },
 });
@@ -353,5 +366,5 @@ const SET_BACKGROUND = defineCommand({
 });
 
 /** 图层的八条命令、图层组的五条，和背景的一条。 */
-export const LAYER_COMMANDS = Object.freeze([ADD_LAYER, REMOVE_LAYER, SET_LAYER, MOVE_LAYER, DUPLICATE_LAYER, CLEAR_LAYER, MERGE_LAYER_DOWN, MERGE_ALL_TO_NEW_LAYER, ADD_GROUP, UNGROUP, MERGE_GROUP, MOVE_INTO_GROUP, MOVE_OUT_OF_GROUP, SET_BACKGROUND] as const);
+export const LAYER_COMMANDS = Object.freeze([ADD_LAYER, REMOVE_LAYER, SET_LAYER, SET_REFERENCE_LAYER, MOVE_LAYER, DUPLICATE_LAYER, CLEAR_LAYER, MERGE_LAYER_DOWN, MERGE_ALL_TO_NEW_LAYER, ADD_GROUP, UNGROUP, MERGE_GROUP, MOVE_INTO_GROUP, MOVE_OUT_OF_GROUP, SET_BACKGROUND] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof LAYER_COMMANDS> {} }

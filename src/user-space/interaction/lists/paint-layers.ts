@@ -32,7 +32,7 @@
 // 排法：一张 image 一行（第 0 层），它的图层和图层组排在下面（第 1 层），组里的再往下缩；最上面的图层排在最前（照画画软件的图层面板）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
-import { GROUP_BLEND_MODES, IMAGE_MAPPING, LAYER_BLEND_MODES, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintLayerState, paintLayerTree, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "../../../systems/paint/index.ts";
+import { GROUP_BLEND_MODES, IMAGE_MAPPING, LAYER_BLEND_MODES, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintLayerState, paintReferenceLayer, paintLayerTree, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "../../../systems/paint/index.ts";
 import { Painting } from "../../../paint-blob/painting.ts";
 import type { BoolOption, ColorOption, EnumOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, type InteractionActionItem, type InteractionField, type ListMark, type ListRow } from "../ui-interface.ts";
@@ -95,9 +95,9 @@ const MODE: EnumOption = { kind: "enum", label: "混合模式", def: "source-ove
 /** 一行上的短字里混合模式写几个字母，照画画软件的图层面板。 */
 const MODE_INITIAL: Readonly<Record<string, string>> = { "pass-through": "P", multiply: "M", screen: "S", overlay: "O", darken: "Da", lighten: "Li", "color-dodge": "CD", "color-burn": "CB", "hard-light": "HL", "soft-light": "SL", difference: "Df", exclusion: "Ex" };
 /** 名字后面的短字：混合模式、不透明度，缺省的那一样不写；两样都是缺省 = 没有。 */
-function layerTag(l: PaintLayer): ListRow["tag"] {
-  const percent = `${Math.round(l.opacity * 100)}%`, text = [l.mode === "source-over" ? "" : MODE_INITIAL[l.mode] ?? l.mode, l.opacity === 1 ? "" : percent].filter((x) => x).join(" ");
-  return text ? { text, label: `混合模式：${modeLabel(l.mode)}；不透明度 ${percent}` } : undefined;
+function layerTag(l: PaintLayer, reference: boolean): ListRow["tag"] {
+  const percent = `${Math.round(l.opacity * 100)}%`, text = [reference ? "参考" : "", l.mode === "source-over" ? "" : MODE_INITIAL[l.mode] ?? l.mode, l.opacity === 1 ? "" : percent].filter((x) => x).join(" ");
+  return text ? { text, label: `混合模式：${modeLabel(l.mode)}；不透明度 ${percent}${reference ? "；参考层：油漆桶照这一层的线停" : ""}` } : undefined;
 }
 /** 眼睛。开 = 藏起那一边（公共层的约定）。 */
 const EYE: HierarchySwitch = { id: "eye", icon: ["visibility-hide", "visibility-show"], step: ["藏起来", "显示"], did: ["藏起了", "显示了"], solo: true, mode: { icon: "visibility-show", label: "点状态 = 显示 / 藏起（Alt+点 = 只显示这一层）" } };
@@ -106,6 +106,8 @@ const SWITCHES: readonly { readonly key: "clipping_mask" | "lock_alpha"; readonl
   { key: "clipping_mask", of: "clippingMask", def: { kind: "bool", label: "剪贴蒙版", def: false, scope: "session" } },
   { key: "lock_alpha", of: "lockAlpha", def: { kind: "bool", label: "锁定不透明度", def: false, scope: "session" } },
 ];
+/** 抽屉里的「参考层」：不是图层自己的一格，是整张画指着哪一层（绘制工单第 94 刀）。 */
+const REFERENCE_KEY = "reference", REFERENCE: BoolOption = { kind: "bool", label: "参考层", def: false, scope: "session" };
 const MERGE_DOWN_WHY = { ok: null, bottom: "下面没有图层了", belowNotLayer: "正下方不是图层", belowClipped: "下面的图层开着剪贴蒙版", blank: "这个图层是空白的" } as const;
 const GROUP_NO_DOWN = "点着的是图层组：把组合成一层在它的「…」里";
 const imageRow = (semantic: string): string => `i:${semantic}`;
@@ -221,7 +223,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
   }
   function layerNode(p: Picture, siblings: readonly PaintLayerNode[], i: number, groups: readonly PaintLayerNode[]): HierarchyNode<RowRef> {
     const { asset, semantic, layers, here, open } = p, l = siblings[i], inside = l.children, noun = nounOf(l);
-    const id = layerRow(semantic, l.id), state = inside ? null : paintLayerState(reader, asset, semantic, l.id), tag = layerTag(l), marks: Exclude<ListMark, "fresh">[] = [];
+    const id = layerRow(semantic, l.id), state = inside ? null : paintLayerState(reader, asset, semantic, l.id), tag = layerTag(l, !inside && paintReferenceLayer(reader, asset, semantic) === l.id), marks: Exclude<ListMark, "fresh">[] = [];
     const room = MAX_LAYERS - layers.length, tooMany = `一张画最多 ${MAX_LAYERS} 个图层`, full = room < 1 ? tooMany : null, covered = groups.find((g) => !g.visible), into = intoItems(p, l, groups);
     const eye = `${l.visible ? "显示着" : "藏着（合成时不露）"}${covered ? `；外面的图层组「${covered.name}」藏着` : ""}`;
     const moveItems: InteractionActionItem[] = [...(into.length ? [{ id: M_MOVE_IN, label: "移入组", icon: "move-to-folder", children: into, sectionBefore: "" }] : []),
@@ -236,7 +238,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         now: `${l.clippingMask ? "剪贴到下面第一个没开剪贴、显示着、不是空白的图层；" : ""}${l.lockAlpha ? "锁着不透明度（画笔只改已有像素的颜色，橡皮照擦）；" : ""}${eye}` },
       menuTop: [
         { id: M_DUPLICATE, label: `复制${noun}`, icon: "copy", ...(layerCount(l) > room ? { disabled: tooMany } : {}) },
-        { id: M_DRAWER, label: open.drawers.has(id) ? "收起设置" : "设置（混合模式、剪贴蒙版…）", icon: "settings" },
+        { id: M_DRAWER, label: open.drawers.has(id) ? "收起设置" : "设置（混合模式、剪贴蒙版、参考层…）", icon: "settings" },
       ],
       menu: inside ? [
         ...moveItems,
@@ -252,7 +254,7 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         { id: M_CLEAR, label: "清空内容", icon: "clear-document", ...(state?.blank ? { disabled: "这个图层是空白的" } : {}) },
         { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
       ],
-      drawer: (): readonly InteractionField[] => [{ group: LIST_GROUP, key: "mode", def: inside ? GROUP_MODE : MODE, value: l.mode }, { group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }, ...SWITCHES.filter((w) => !inside || w.key !== "lock_alpha").map((w) => ({ group: LIST_GROUP, key: w.key, def: w.def, value: l[w.of] }))] };   // 抽屉：这个图层自己的设置
+      drawer: (): readonly InteractionField[] => [{ group: LIST_GROUP, key: "mode", def: inside ? GROUP_MODE : MODE, value: l.mode }, { group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }, ...SWITCHES.filter((w) => !inside || w.key !== "lock_alpha").map((w) => ({ group: LIST_GROUP, key: w.key, def: w.def, value: l[w.of] })), ...(inside ? [] : [{ group: LIST_GROUP, key: REFERENCE_KEY, def: REFERENCE, value: paintReferenceLayer(reader, asset, semantic) === l.id }])] };   // 抽屉：这个图层自己的设置
   }
   /** 没有行时的话、页头的命令钮。 */
   function head(): { readonly empty: string | null; readonly commands: readonly InteractionActionItem[] } {
@@ -431,6 +433,10 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     if (!layer) return;
     const noun = nounOf(layer);
     const change = (args: { readonly mode?: string; readonly opacity?: number; readonly clipping_mask?: boolean; readonly lock_alpha?: boolean }, label: string, done: string): void => { d.step([{ name: "paint.set_layer", args: { asset, semantic: d.target(), layer: layer.id, ...args } }], label, { done }); };
+    if (key === REFERENCE_KEY && typeof value === "boolean" && !layer.children) {
+      d.step([{ name: "paint.set_reference_layer", args: { asset, semantic: d.target(), ...(value ? { layer: layer.id } : {}) } }], value ? "设参考层" : "取消参考层", { done: value ? `「${layer.name}」是参考层了：油漆桶照这一层的线停` : "没有参考层了：油漆桶照点着的那一层停" });
+      return;
+    }
     const sw = SWITCHES.find((w) => w.key === key);
     if (key === "mode" && typeof value === "string" && value !== layer.mode) change({ mode: value }, `改${noun}的混合模式`, `${noun}「${layer.name}」的混合模式：${modeLabel(value)}`);
     else if (sw && typeof value === "boolean" && value !== layer[sw.of]) {
