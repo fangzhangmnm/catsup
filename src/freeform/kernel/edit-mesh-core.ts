@@ -98,7 +98,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     x.rows.forEach((r, i) => { const wt = x.weights[i]; if (wt === 0) return; const v = cell(r); for (let k = 0; k < width; k++) out[k] += (wt / total) * v[k]; });
     return out;
   };
-  /** 新行的别的列：每一新行一个来处（Source）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个、写了「填 NaN」的填 NaN，别的填那一列的默认值；
+  /** 新行的别的列：每一新行一个来处（Source）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个、别的填那一列的 default_value；
    *  夹在几个之间 = 这一列写了 linear 的按权重混，nearest 的抄占得最多的那一行。 */
   /** fromEdge（可以不给）= 这几个新行是照着一张面、从它的一条边上长出来的面的角（下面 build 里判）：声明了「凭空 = 填 NaN」的列在这几行上照凭空办，别的列照抄。 */
   const cellsFor = (d: BaseDomain, from: readonly Source[], near: readonly number[], fromEdge?: ReadonlySet<number>): Cells | undefined => {
@@ -113,10 +113,9 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
       for (const s of src) { if (typeof s === "number") { if (s >= 0) want.add(s); } else s.rows.forEach((r, i) => { if (s.weights[i] !== 0) want.add(r); }); }
       const rows = [...want], got = new Map<number, Cell>();
       if (rows.length) b.readCells(d, col.name, rows).forEach((v, i) => got.set(rows[i], v));
-      const dflt: Cell = new Array<number>(col.width).fill(col.default);
-      const empty: Cell = rule.grown === "nan" ? new Array<number>(col.width).fill(NaN) : dflt;
-      const cells = src.map((s) => (typeof s !== "number" ? mixed(s, (r) => got.get(r) ?? dflt, col.width) ?? empty : s >= 0 ? got.get(s) ?? dflt : empty));
-      if (cells.some((v) => v !== dflt)) out[col.name] = cells;
+      const empty = col.default;
+      const cells = src.map((s) => (typeof s !== "number" ? mixed(s, (r) => got.get(r) ?? empty, col.width) ?? empty : s >= 0 ? got.get(s) ?? empty : empty));
+      if (cells.some((v) => v !== empty)) out[col.name] = cells;
     }
     return out;
   };
@@ -270,7 +269,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
       const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : cells.find((x) => !truthy(x))!)
         : rule.merge === "any" ? cells.find(truthy) ?? cells[0]
         : rule.merge === "first" ? cells[0]
-        : differ ? new Array<number>(col.width).fill(col.default) : cells[0];
+        : differ ? col.default : cells[0];
       if (differ && rule.differ === "say") notes.push({ code: "mergedValuesDiffer", domain: d, column: col.name, into });
       if (!sameCell(b.readCells(d, col.name, [into])[0], v)) writes.push({ d, row: into, col: col.name, cell: v });
     }
@@ -473,12 +472,12 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     // 从老 face 的一条 edge 上长出来的 face：现在判
     for (const col of cols) {
       if (col.inheritance.grown !== "nan") continue;
-      const done = corrected.get(col.name), nan: Cell = new Array<number>(col.width).fill(NaN);
+      const done = corrected.get(col.name);
       for (const f of grownFromEdge) {
         if (!b.faceAlive(f)) continue;
         const ring = ringCorners(f);
         if (done && ring.some((c) => done.has(c))) continue;
-        for (const c of ring) writes.push({ d: "corner", row: c, col: col.name, cell: nan });
+        for (const c of ring) writes.push({ d: "corner", row: c, col: col.name, cell: col.default });
       }
     }
     apply(writes);

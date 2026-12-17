@@ -16,8 +16,8 @@
 //   3. 这种类型自己的规矩（GeometryTypeEntry.check）。
 // 只 import src/document-model/asset-workpiece、src/document-model/undo 的类型，src/document-model/attribute-unit，度量衡小库的类型。不 import 文档的口：交出去的登记单照它的形状写。
 import { valueIn, type AssetChange, type AssetChanges, type AssetReader, type AssetWriter, type CellsBefore, type Guid, type Rule, type RuleBefore, type RuleProblem } from "../asset-workpiece/index.ts";
-import type { ColumnInheritance, ColumnInit, ColumnSpec, ColumnType, Json, WritePass } from "../undo/index.ts";
-import { inheritanceProblem } from "../undo/index.ts";
+import type { ColumnInheritance, ColumnInit, ColumnSpec, ColumnType, DefaultValue, Json, WritePass } from "../undo/index.ts";
+import { defaultValueByType, defaultValueProblem, inheritanceProblem } from "../undo/index.ts";
 import { quantityOf } from "../attribute-unit/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 import { MESH_GEOMETRY_TYPE } from "./mesh.ts";
@@ -36,6 +36,8 @@ export interface TruthColumn {
   /** 新建定义时这一列写的单位（带 quantity 的列要给；quantity 要求的是一类量，这一句是新建时写的那一个）。上岸表第 112 件。 */
   readonly newUnit?: string;
   readonly of?: string; readonly quantity?: Quantity;
+  /** 新建时声明里写的 default_value（一格凭空来时填什么；列的默认值工单第 1 刀，2026-12-17）：宽度个数。 */
+  readonly default_value: DefaultValue;
   /** 这一列进门时不在、可以照别的真相列恢复的才写（文件协议收尾工单第 2 刀，user 2026-12-04：「我记得真相六列里面有一列是可以推导的。如果这一列丢了可以自愈。我们承诺这个」
    *  「自动做，顶多提示里说一下」）。写了 = 这一列不是必须有的：打开文件时它不在（它那张表在），登记册叫这个口恢复、放进表里、说一声。
    *  read(表, 列) = 进门的那一份里这一列的数（不在 = null；数还没有人查过，行号可能指着不在的行）；rows(表) = 那张表几行（表不在 = 0）。
@@ -44,7 +46,7 @@ export interface TruthColumn {
   readonly restore?: (read: (domain: string, column: string) => ArrayLike<number> | null, rows: (domain: string) => number) => number[] | null;
 }
 /** 一列真相列新建时的声明（建定义、进门时恢复共用）。 */
-const truthSpec = (c: TruthColumn): ColumnSpec => ({ name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}) } as unknown as ColumnSpec);
+const truthSpec = (c: TruthColumn): ColumnSpec => ({ name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}), default_value: c.default_value } as unknown as ColumnSpec);
 /** 一列内置列：在哪几张表上（domains）、完整的声明（spec；同一个名字在这几张表上是同一份声明）。 */
 export interface BuiltinColumn { readonly domains: readonly string[]; readonly spec: ColumnSpec }
 /** 一张内置的表（上岸表第 126 件，2026-12-02）：真相四张表之外、软件认得的表——表名（domain）和它每一列完整的声明。
@@ -73,7 +75,7 @@ export interface GeometryTypeEntry {
    *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
   check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
-/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在六个：interpolationDefaulted（继承规则只缺 interpolation 那一栏，照默认补上了：interpolation）、truthColumnRestored（一列真相列文件里没有，照别的真相列恢复了）、inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ / interpolation）、
+/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在八个：defaultValueDefaulted（没写 default_value，照类型补上了）、defaultValueNotRecognized（写着的 default_value 这个程序不认识，原样带着、照类型补的那一份办）、interpolationDefaulted（继承规则只缺 interpolation 那一栏，照默认补上了：interpolation）、truthColumnRestored（一列真相列文件里没有，照别的真相列恢复了）、inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ / interpolation）、
  *  inheritNotRecognized（继承规则这个程序不认识，原样带着）、columnTypeNotKnown（列的种类不认识，照存法带着：type）、columnKeysCarried（声明里带着不认识的键：keys）。 */
 export type DoorNote = { readonly code: string; readonly guid: Guid; readonly [k: string]: string | number };
 export type { MeshDomain } from "./mesh.ts";
@@ -154,6 +156,7 @@ export class GeometryTypes {
    *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inheritance（存的时候原样写回），这一列当成没写。
    *  · 没写继承规则、这种几何类型有默认表：照表补上，写进声明。
    *  · 继承规则只缺 interpolation 那一栏、这种几何类型有默认表：照表补上这一栏，写进声明，说一声（interpolationDefaulted）。
+   *  · 没写 default_value（不管哪种几何类型、哪张表）：照类型补上（defaultValueByType），写进声明，说一声。写着、样子不对：和继承规则同一个做法——那一份原样放进 unknown_fields.default_value，当成没写。
    *  · 不认识的种类、声明里带着不认识的键：不动，说一声。
    *  什么都没动、没什么可说 = null。 */
   tablesAtDoor(guid: Guid, typeName: string | null, domains: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>): { readonly domains: ReadonlyMap<string, { readonly rows: number; readonly columns: readonly ColumnInit[] }>; readonly notes: readonly DoorNote[] } | null {
@@ -172,8 +175,17 @@ export class GeometryTypes {
         }
         const fill = this.defaultInheritance(typeName, domain, spec);
         if (fill) { spec = { ...spec, inheritance: fill }; notes.push({ code: "inheritDefaulted", ...at, merge: fill.merge, grown: fill.grown, differ: fill.differ, interpolation: fill.interpolation }); }
+        // 继承规则定了再看 default_value（补 null 还是 0 要看 grown）
+        if (spec.default_value !== undefined && defaultValueProblem(spec.default_value, spec) !== null) {
+          const { default_value, ...rest } = spec;
+          spec = { ...rest, unknown_fields: { ...(spec.unknown_fields ?? {}), default_value: default_value as unknown as Json } };
+          notes.push({ code: "defaultValueNotRecognized", ...at });
+        }
+        else if (spec.default_value === undefined) notes.push({ code: Object.prototype.hasOwnProperty.call(spec.unknown_fields ?? {}, "default_value") ? "defaultValueNotRecognized" : "defaultValueDefaulted", ...at });   // 文件库读不成一张清单的已经在 unknown_fields 里
+        const byType = spec.default_value === undefined ? defaultValueByType(spec) : null;
+        if (byType) spec = { ...spec, default_value: byType };
         if (spec.type === "unknown") notes.push({ code: "columnTypeNotKnown", ...at, type: String(spec.unknown_fields?.type ?? "") });
-        const keys = Object.keys(spec.unknown_fields ?? {}).filter((k) => k !== "type" && k !== "inheritance");
+        const keys = Object.keys(spec.unknown_fields ?? {}).filter((k) => k !== "type" && k !== "inheritance" && k !== "default_value");
         if (keys.length) notes.push({ code: "columnKeysCarried", ...at, keys: keys.join(", ") });
         return spec === c.spec ? c : { spec, data: c.data };
       }) });

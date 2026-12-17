@@ -90,13 +90,13 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     eq(r.domains(gid(1)).join(","), "ed,pt");
     const pt = r.table(gid(1), "pt")!;
     eq(pt.columns().map((c) => `${c.name}:${c.type}:${c.tuple_size ?? "-"}`).join(" "), "c:enum:2 flag:bool:- p:float_with_unit:3 w:generic_float:1", "列的种类和宽度（照文件头里声明的先后 = 照列名排）");
-    eq(JSON.stringify(pt.columns().find((c) => c.name === "w")), '{"name":"w","type":"generic_float","tuple_size":1}', "二维 [4, 1] = tuple_size: 1");
-    eq(JSON.stringify(pt.columns().find((c) => c.name === "flag")), '{"name":"flag","type":"bool"}', "一维 = 没有 width");
-    eq(JSON.stringify(pt.columns().find((c) => c.name === "p")), '{"name":"p","type":"float_with_unit","unit":"1e-6 m","tuple_size":3}', "带量纲的列：单位那句话在声明里");
-    eq(JSON.stringify(pt.columns().find((c) => c.name === "c")), '{"name":"c","type":"enum","names":["red","green","blue"],"tuple_size":2}', "枚举列：名字表在声明里");
+    eq(JSON.stringify(pt.columns().find((c) => c.name === "w")), '{"name":"w","type":"generic_float","tuple_size":1,"default_value":[0]}', "二维 [4, 1] = tuple_size: 1");
+    eq(JSON.stringify(pt.columns().find((c) => c.name === "flag")), '{"name":"flag","type":"bool","default_value":[0]}', "一维 = 没有 width");
+    eq(JSON.stringify(pt.columns().find((c) => c.name === "p")), '{"name":"p","type":"float_with_unit","unit":"1e-6 m","tuple_size":3,"default_value":[0,0,0]}', "带量纲的列：单位那句话在声明里");
+    eq(JSON.stringify(pt.columns().find((c) => c.name === "c")), '{"name":"c","type":"enum","names":["red","green","blue"],"tuple_size":2,"default_value":[0,0]}', "枚举列：名字表在声明里");
     eq(Array.from(pt.column("p")).join(","), "0,0,0,1,0,0,1,1,0,0,1,0");
-    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "o")), '{"name":"o","type":"index","of":"pt"}', "声明是 index 的列 = 行号列");
-    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "v")), '{"name":"v","type":"index","of":"pt","tuple_size":2}');
+    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "o")), '{"name":"o","type":"index","of":"pt","default_value":[-1]}', "声明是 index 的列 = 行号列");
+    eq(JSON.stringify(r.table(gid(1), "ed")!.columns().find((c) => c.name === "v")), '{"name":"v","type":"index","of":"pt","tuple_size":2,"default_value":[-1,-1]}');
     eq(Array.from(r.table(gid(1), "ed")!.column("o")).join(","), "3,-1,2", "−1 原样读进来");
     eq(JSON.stringify(r.tableNotes(gid(1))), JSON.stringify(Object.fromEntries(Object.entries(notes).sort((a, b) => (a[0] < b[0] ? -1 : 1)))), "说明原样（不拆、不解；文件头里的键按名字排，读进来就是那个先后；attributes 不进说明）");
     assert(sameBytes(writeGeometry(sourceOf(r), gid(1)), bytes), "写回去逐字节一样");
@@ -139,7 +139,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
     if (typeof g === "string") throw new Error(g);
     eq(g.domains.get("pt")!.columns.map((c) => c.spec.name).sort().join(","), "c,flag,p,sel,w", "sel 照写");
     eq(g.domains.get("ed")!.columns.map((c) => c.spec.name).join(","), "o");
-    eq(JSON.stringify(g.domains.get("ed")!.columns[0].spec), '{"name":"o","type":"index","of":"pt"}', "剩下的那一列照旧是行号列");
+    eq(JSON.stringify(g.domains.get("ed")!.columns[0].spec), '{"name":"o","type":"index","of":"pt","default_value":[-1]}', "剩下的那一列照旧是行号列");
     eq(g.notes!["ed.v"], '{"index_of":"pt"}', "和删掉的列同名的那条说明还在");
   });
   it("读不懂的几何交回原因（每一种一条）", () => {
@@ -180,22 +180,22 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
   // 文件协议收尾（2026-12-04，Claude Fable 5.2；user 12-04：「你有不认识的列的时候，一定是必须得通过的」）
   it("不认识的种类照数组自己写的类型当成数读、不查数的意思；声明里不认识的键、样子不认识的继承规则带着；写回去那几样原样在", () => {
     const attributes = JSON.stringify([
-      { domain: "pt", name: "q", type: "quaternion", basis: "xyzw", array: "a" },                                   // 不认识的种类（F64，宽 4），带一个不认识的键
-      { domain: "pt", name: "tag", type: "generic_int", unit: "1", hint: { ui: ["slider", 3] }, array: "b" },        // 认识的种类：用不上的 unit、不认识的 hint 都带着
-      { domain: "pt", name: "w", type: "generic_float", inheritance: { merge: "average", weight: 2 }, array: "c" },       // 继承规则不是「三栏都是字符串的字典」：原样带着
-      { domain: "pt", name: "m", type: "mask8", array: "d" },                                                       // 不认识的种类（U8）
-      { domain: "pt", name: "on", type: "flag2", array: "e" },                                                      // 不认识的种类（BOOL，两维）
+      { domain: "pt", name: "q", type: "quaternion", basis: "xyzw", default_value: [0, 0, 0, 0], array: "a" },                                   // 不认识的种类（F64，宽 4），带一个不认识的键
+      { domain: "pt", name: "tag", type: "generic_int", unit: "1", hint: { ui: ["slider", 3] }, default_value: [0], array: "b" },        // 认识的种类：用不上的 unit、不认识的 hint 都带着
+      { domain: "pt", name: "w", type: "generic_float", inheritance: { merge: "average", weight: 2 }, default_value: [0], array: "c" },       // 继承规则不是「三栏都是字符串的字典」：原样带着
+      { domain: "pt", name: "m", type: "mask8", default_value: [0], array: "d" },                                                       // 不认识的种类（U8）
+      { domain: "pt", name: "on", type: "flag2", default_value: [0, 0], array: "e" },                                                      // 不认识的种类（BOOL，两维）
     ]);
     const bytes = st({ a: T("F64", [2, 4], [0, 0, 0, 1, NaN, Infinity, -0.5, 2]), b: T("I32", [2], [7, -3]), c: T("F64", [2], [1, 2]), d: T("U8", [2], [255, 0]), e: T("BOOL", [2, 2], [1, 0, 0, 1]) }, { attributes });
     const g = readGeometry(bytes);
     if (typeof g === "string") throw new Error(g);
     const spec = (n: string) => g.domains.get("pt")!.columns.find((c) => c.spec.name === n)!;
-    eq(JSON.stringify(spec("q").spec), '{"name":"q","type":"unknown","store":"f64","tuple_size":4,"unknown_fields":{"type":"quaternion","basis":"xyzw"}}');
+    eq(JSON.stringify(spec("q").spec), '{"name":"q","type":"unknown","store":"f64","tuple_size":4,"default_value":[0,0,0,0],"unknown_fields":{"type":"quaternion","basis":"xyzw"}}');
     assert(Number.isNaN(spec("q").data[4]) && spec("q").data[5] === Infinity, "不认识的种类：不是有限的数也读进来");
-    eq(JSON.stringify(spec("tag").spec), '{"name":"tag","type":"generic_int","unknown_fields":{"unit":"1","hint":{"ui":["slider",3]}}}');
-    eq(JSON.stringify(spec("w").spec), '{"name":"w","type":"generic_float","unknown_fields":{"inheritance":{"merge":"average","weight":2}}}');
-    eq(JSON.stringify(spec("m").spec), '{"name":"m","type":"unknown","store":"u8","unknown_fields":{"type":"mask8"}}');
-    eq(JSON.stringify(spec("on").spec), '{"name":"on","type":"unknown","store":"bool","tuple_size":2,"unknown_fields":{"type":"flag2"}}');
+    eq(JSON.stringify(spec("tag").spec), '{"name":"tag","type":"generic_int","default_value":[0],"unknown_fields":{"unit":"1","hint":{"ui":["slider",3]}}}');
+    eq(JSON.stringify(spec("w").spec), '{"name":"w","type":"generic_float","default_value":[0],"unknown_fields":{"inheritance":{"merge":"average","weight":2}}}');
+    eq(JSON.stringify(spec("m").spec), '{"name":"m","type":"unknown","store":"u8","default_value":[0],"unknown_fields":{"type":"mask8"}}');
+    eq(JSON.stringify(spec("on").spec), '{"name":"on","type":"unknown","store":"bool","tuple_size":2,"default_value":[0,0],"unknown_fields":{"type":"flag2"}}');
     // 放进元婴、再写出来、再读：声明和数都一样（数组的名字换成 "0".."4" 不算）
     const k = loadInto(bytes), back = readGeometry(writeGeometry(sourceOf(k.aw.reader), gid(1)));
     if (typeof back === "string") throw new Error(back);
@@ -216,11 +216,11 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
   it("说明里和某一列同名、长得像声明的，只是说明（那一列照 attributes 里写的读）；写出去每一列都带声明、照键排；没有列 = 不写这个键", () => {
     const g = readGeometry(st({ "pt.p": T("I32", [1], [0]) }, { "pt.p": '{"index_of":"pt"}' }));
     if (typeof g === "string") throw new Error(g);
-    eq(JSON.stringify(g.domains.get("pt")!.columns[0].spec), '{"name":"p","type":"generic_int"}', "不是行号列");
+    eq(JSON.stringify(g.domains.get("pt")!.columns[0].spec), '{"name":"p","type":"generic_int","default_value":[0]}', "不是行号列");
     eq(g.notes!["pt.p"], '{"index_of":"pt"}', "说明原样");
     const k = loadInto(st({ "a.x": T("I32", [1], [0]), "b.y": T("I32", [1], [0]), "b.z": T("F64", [1], [0]) }, {}, { "b.y": "a", "a.x": "b", "b.z": { type: "float_with_unit", unit: "1" } }));
     const meta = (bytes: Uint8Array) => JSON.parse(dec(bytes.subarray(8, 8 + Number(new DataView(bytes.buffer, bytes.byteOffset).getBigUint64(0, true)))))["__metadata__"];
-    eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).attributes, '[{"domain":"a","name":"x","type":"index","of":"b","array":"0"},{"domain":"b","name":"y","type":"index","of":"a","array":"1"},{"domain":"b","name":"z","type":"float_with_unit","unit":"1","array":"2"}]', "照图元种类、列名排；种类、of、unit 原样；数在哪个数组写明");
+    eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).attributes, '[{"domain":"a","name":"x","type":"index","of":"b","default_value":[-1],"array":"0"},{"domain":"b","name":"y","type":"index","of":"a","default_value":[-1],"array":"1"},{"domain":"b","name":"z","type":"float_with_unit","unit":"1","default_value":[0],"array":"2"}]', "照图元种类、列名排；种类、of、unit 原样；数在哪个数组写明");
     eq(meta(writeGeometry(sourceOf(k.aw.reader), gid(1))).index_of, undefined, "契约 15 起没有 index_of 这个键");
     // 删最后一列 = 连表一起拿掉，表里还有行就拒：先删行再删列
     cmds(k, "拿掉全部的列", [["document.asset.delete_attribute", { asset: gid(1), domain: "b", attribute: "y" }], ["document.asset.delete_elements", { asset: gid(1), domain: "a", indices: [0] }], ["document.asset.delete_attribute", { asset: gid(1), domain: "a", attribute: "x" }], ["document.asset.delete_elements", { asset: gid(1), domain: "b", indices: [0] }], ["document.asset.delete_attribute", { asset: gid(1), domain: "b", attribute: "z" }]]);   // 先拆掉指着别人的那一头（上岸表第 112 件：每条命令之后行号都得指得准）

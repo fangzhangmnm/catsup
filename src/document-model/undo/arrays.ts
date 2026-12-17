@@ -28,8 +28,8 @@
 //   多报的地方（可以多报，不许漏）：加列、删列那一列的名字也进 columns；对调 / 倒回去碰到的列都报，不比是不是真变了。edited 2026-11-25 by Claude Opus 5.5（大刀第二十三刀）
 // 每一格永远有值（上岸表第 127 件，2026-12-02，Claude Fable 5.2；user 11-30：「has建议拿掉，太浪费空间了，照着blender来」）：
 //   没有「可以空着」的列，没有「写了没有」那一排（原来第二十六刀的 optional / has / setHas 都拿掉了）。
-//   加行、加列时没给值的格填这一列的默认值（defaultOf）：行号列 −1，别的 0（bool = false，enum = 第 0 个名字；Blender 新属性填 0 / false）。
-//   声明里写了 grown: "nan" 的列，这样的格填 NaN（fromNothingOf；绘制工单第 8 刀，2026-12-10）。
+//   加行、加列时没给值的格填这一列自己的声明里写着的 default_value（cellFromNothing；列的默认值工单第 1 刀，2026-12-17 Claude Opus 5.5）。
+//   声明没写 default_value = checkSpec 照类型补上（defaultValueByType）：行号列 −1，声明里写了 grown: "nan" 的列 null（= NaN），别的 0。「照类型补什么」只写在那一个函数里。
 // 行号的反查和落定时填洞（2026-11-28 Claude Fable 5.2；user 11-28「最底下那一层自己记『谁指着这一行』」「O(n) 的 compact」）：
 //   · 这一层认识的只有：表、列、行、「这一列的数是那张表的行号」。行号列指着哪张表 = 建 Arrays 时给的一句命名规则（indexTarget：所在的表名 + of → 表名；
 //     没给 = of 就是表名）。之后谁指着谁全在这里记，没有人要来报「哪些列跟着改」。
@@ -79,13 +79,19 @@ export interface ColumnSpec {
   /** 列的继承规则（上岸表第 114 件，user 2026-11-30 批）：几行并成一行、凭空挨着长出来时这一列的值怎么取。哪种列都可以带；容器只查样子、原样带着，不解释。
    *  要不要必须带，由几何类型的规矩定（mesh 的四张表上除了真相列都必须带）。 */
   readonly inheritance?: ColumnInheritance;
+  /** 一格是凭空来的、没有人给值时填什么（列的默认值工单，user 2026-12-17）：一个数组，长度 = 宽。每个分量和格子里存的是同一种数（bool 写 0 / 1，enum 写第几个名字的号，行号列只许 −1）；
+   *  null = 这一格凭空时是 NaN（「没有」），只许写在存小数的两种列上。只在一格出生、没有人给值的那一下用；之后格子里存的就是那个数。
+   *  建列时可以不写 = 容器照类型补上（defaultValueByType）；容器交出来的声明（columns()）一定带着。 */
+  readonly default_value?: DefaultValue;
   /** 带着的键（2026-12-04）：这一列的声明里程序没读懂的键和值（一本 JSON 的字典），原样带着、原样交出来，容器不解释。
    *  type 是 "unknown" 时必须有 unknown_fields.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
   readonly unknown_fields?: { readonly [key: string]: Json };
 }
+/** 声明里的 default_value：普通 JSON，一个分量一个有限的数，或者 null（= NaN）。 */
+export type DefaultValue = readonly (number | null)[];
 /** 列的继承规则的四栏（上岸表第 114 件；第四栏和 grown 的 nan = 绘制工单第 3 刀，2026-12-09，user 批；样子 = 绘制工单第 1 刀的数据契约那一页第二、五节）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
- *  grown：凭空挨着长出来时——empty = 填默认值（defaultOf；这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）/ nan = 填 NaN（「没有」；只许写在存小数的两种列上，
+ *  grown：凭空挨着长出来时——empty = 填这一列的 default_value（这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）/ nan = 填 NaN（「没有」；只许写在存小数的两种列上，
  *    写了这个词的列容器放开 NaN，无穷大照旧拒）。
  *  differ：并的时候几行的值不一样要不要说一声——say / quiet。
  *  interpolation：夹在几个之间时——linear = 按各占多少混（只许写在存小数的两种列上）/ nearest = 取占得最多的那一个（一样多 = 先写的）。 */
@@ -112,12 +118,41 @@ export function inheritanceProblem(x: unknown, type?: ColumnType): string | null
 export interface ArraysWriteSite { readonly table: string; readonly column: string | null }
 export interface ReadonlyNumbers { readonly length: number; readonly [i: number]: number }
 export interface ColumnInit { readonly spec: ColumnSpec; readonly data: ArrayLike<number> }
-/** 这一列没给值的格填什么（上岸表第 127 件）：行号列 −1（不指着任何一行），别的 0。 */
-export function defaultOf(spec: ColumnSpec): number { return spec.type === "index" ? -1 : 0; }
-/** 一格是凭空来的（加列时已经在的每一行；加行时没给值的列）填什么：照这一列声明的「凭空」——写了 grown: "nan" = NaN（「没有」），别的 = defaultOf。
- *  绘制工单第 8 刀（2026-12-10；user 12-10：「改元婴加凭空同意」）：一格刚加出来、没有人给值，就是凭空的；声明已经写了凭空是什么，容器照它填，不另填一个 0。
- *  （grown: "neighbour" 的列容器照旧填 defaultOf：「旁边」是谁容器不知道，跟旁边由知道的那一层给值。） */
-function fromNothingOf(spec: ColumnSpec): number { return spec.inheritance?.grown === "nan" ? NaN : defaultOf(spec); }
+/** 声明没写 default_value 时照类型补什么：行号列 −1（不指着任何一行），声明里写了 grown: "nan" 的列 null（= NaN），别的 0。
+ *  「补什么」全仓只写在这里：容器整理声明、打开文件进门、加列的命令都问它。宽不是 1..64 的整数 = null（声明本身不对，留给容器拒）。 */
+export function defaultValueByType(spec: Pick<ColumnSpec, "type" | "tuple_size" | "inheritance">): DefaultValue | null {
+  const w = spec.tuple_size ?? 1;
+  if (!Number.isInteger(w) || w < 1 || w > 64) return null;
+  return Object.freeze(new Array<number | null>(w).fill(spec.inheritance?.grown === "nan" ? null : spec.type === "index" ? -1 : 0));
+}
+/** default_value 的样子对不对：对 = null，不对 = 原因。spec 别的几栏先查过是对的。几何类型整理进门的表时也问它。
+ *  grown: "nan" 和「全是 null」这一刀绑在一起（写了一个必须有另一个）；第 3 刀拆掉 nan 这个词时放开。 */
+export function defaultValueProblem(x: unknown, spec: ColumnSpec): string | null {
+  const w = spec.tuple_size ?? 1;
+  if (!Array.isArray(x) || x.length !== w) return `default_value ${show(x as never)} is not a list of ${w} number${w === 1 ? "" : "s"} (one per number of an element)`;
+  const nan = spec.inheritance?.grown === "nan";
+  for (let i = 0; i < w; i++) {
+    const v: unknown = x[i], at = `default_value[${i}]`;
+    if (v === null) {
+      if (!isFloatType(spec.type)) return `${at}: null (no value) is only for float_with_unit / generic_float columns (this one is ${spec.type})`;
+      if (!nan) return `${at}: null (no value) goes with inheritance.grown "nan"`;
+      continue;
+    }
+    if (typeof v !== "number" || !Number.isFinite(v)) return `${at} ${show(v as never)} is not a finite number or null`;
+    if (nan) return `${at} ${v}: a column with inheritance.grown "nan" has null everywhere`;
+    if (spec.type === "index" && v !== -1) return `${at} ${v}: an index column has -1 (it points at no row)`;
+    if (spec.type === "enum" && !(Number.isInteger(v) && v >= 0 && v < spec.names!.length)) return `${at} ${v} is not one of its ${spec.names!.length} enum values`;
+    const why = TYPES[storeOf(spec)].problem(v);
+    if (why) return `${at} ${why}`;
+  }
+  return null;
+}
+/** 一格是凭空来的（加列时已经在的每一行；加行时没给值的列；继承规则说「填默认值」的时候）填什么：这一列的 default_value，宽度个数（null = NaN）。
+ *  要知道空格填什么的都问它，不自己照类型判。声明没写（还没进过容器的）= 照类型补的那一份。
+ *  （grown: "neighbour" 的列容器照旧填它：「旁边」是谁容器不知道，跟旁边由知道的那一层给值。） */
+export function cellFromNothing(spec: Pick<ColumnSpec, "type" | "tuple_size" | "inheritance" | "default_value">): readonly number[] {
+  return (spec.default_value ?? defaultValueByType(spec)!).map((x) => (x === null ? NaN : x));
+}
 /** 一列里被动过的格原来的值（Arrays.cellsBefore 交的；上岸表第 112 件）。rows 照行号排；values 一行 width 个数。 */
 export interface CellsBefore { readonly rows: Int32Array; readonly values: ReadonlyNumbers; readonly width: number }
 export interface TableChanges {
@@ -193,7 +228,7 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
     carried = c as { readonly [key: string]: Json };
   }
   // carried 里只放程序没读懂的：声明的骨架（哪张表、叫什么、数在哪）不在里面；程序自己读了的那一栏（认识的种类的 type、of、unit、names）不在里面。
-  //   inheritance 可以两边都有：carried.inheritance = 文件里那一份这个程序不认识的，inheritance = 程序照着办的。
+  //   inheritance、default_value 可以两边都有：carried.inheritance = 文件里那一份这个程序不认识的，inheritance = 程序照着办的。
   if (carried) for (const k of Object.keys(carried)) {
     if (k === "domain" || k === "name" || k === "array") throw new Error(`${where}: column ${s.name}: unknown_fields cannot hold ${show(k)} (the declaration keeps it for itself)`);
     if (k === "type" ? !unknown : (k === "of" && s.type === "index") || (k === "unit" && (s.type === "float_with_unit" || s.type === "int_with_unit")) || (k === "names" && s.type === "enum")) throw new Error(`${where}: column ${s.name}: unknown_fields cannot hold ${show(k)} (a ${s.type} column says it itself)`);
@@ -223,8 +258,10 @@ function checkSpec(s: ColumnSpec, where: string): ColumnSpec {
     if (d) throw new Error(`${where}: column ${s.name}: ${d}`);
     inheritance = Object.freeze({ merge: s.inheritance.merge, grown: s.inheritance.grown, differ: s.inheritance.differ, interpolation: s.inheritance.interpolation });
   }
-  const out: ColumnSpec = { name: s.name, type: s.type, ...(unknown ? { store: s.store } : {}), ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.tuple_size !== undefined ? { tuple_size: w } : {}), ...(inheritance ? { inheritance } : {}), ...(carried ? { unknown_fields: carried } : {}) };
-  return Object.freeze(out);
+  const bare: ColumnSpec = { name: s.name, type: s.type, ...(unknown ? { store: s.store } : {}), ...(s.type === "index" ? { of: s.of } : {}), ...(withUnit ? { unit: s.unit } : {}), ...(names ? { names } : {}), ...(s.tuple_size !== undefined ? { tuple_size: w } : {}), ...(inheritance ? { inheritance } : {}) };
+  if (s.default_value !== undefined) { const d = defaultValueProblem(s.default_value, bare); if (d) throw new Error(`${where}: column ${s.name}: ${d}`); }
+  const default_value = s.default_value !== undefined ? Object.freeze(s.default_value.slice()) : defaultValueByType(bare)!;
+  return Object.freeze({ ...bare, default_value, ...(carried ? { unknown_fields: carried } : {}) });
 }
 function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where: string): void {
   if (vals.length !== n) throw new Error(`${where}: ${vals.length} values, expected ${n}`);
@@ -1152,12 +1189,12 @@ export interface ArrayTable {
   /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
   column(name: string): ReadonlyNumbers;
   /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
-   *  没给的列 = 填那一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf：行号列 −1，别的 0）。
+   *  没给的列 = 填那一列的 default_value（cellFromNothing）。
    *  给了不在的列、长度不对、数不合那一列的类型 = 抛，什么都没动。 */
   addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
   removeRows(pass: WritePass, rows: ArrayLike<number>): void;
   set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
-  /** 不带 data = 每一行填这一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf）；带 = end × 宽个数。 */
+  /** 不带 data = 每一行填这一列的 default_value（cellFromNothing）；带 = end × 宽个数。 */
   addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
   removeColumn(pass: WritePass, name: string): void;
   /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。
@@ -1258,7 +1295,7 @@ class Tab implements ArrayTable {
     for (const col of this._cols.values()) {
       const v = Object.prototype.hasOwnProperty.call(given, col.spec.name) ? given[col.spec.name] : null;
       if (v) rows.forEach((r, i) => writeRaw(this._a, col, r, v, i * col.w, true));
-      else { const z = new Float64Array(col.w).fill(fromNothingOf(col.spec)); for (const r of rows) writeRaw(this._a, col, r, z, 0, true); }   // 没给的列：凭空的值（声明了 grown: "nan" = NaN，别的 = 默认值）
+      else { const z = cellFromNothing(col.spec); for (const r of rows) writeRaw(this._a, col, r, z, 0, true); }   // 没给的列：这一列的 default_value
     }
     for (const x of rows) this._setAlive(x, 1);
     return rows;
@@ -1330,7 +1367,8 @@ class Tab implements ArrayTable {
     if (data !== undefined) checkValues(s, data, this._end * w, `arrays ${this._a.name}.${this.name}.${s.name}`);
     this._before(pass, Object.freeze({ table: this.name, column: s.name }), `addColumn ${s.name}`);
     this._a._dropViews(this);
-    const col = this._makeCol(s, data ?? new Float64Array(this._end * w).fill(fromNothingOf(s)));
+    const empty = cellFromNothing(s);
+    const col = this._makeCol(s, data ?? Float64Array.from({ length: this._end * w }, (_, i) => empty[i % w]));
     this._a._logPush({ t: "addCol", tab: this, col });
     this._putCol(s.name, col, null);
   }

@@ -267,7 +267,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     const d = await inspect(memoryFiles(files), opts());
     eq(d.blocking.length + d.droppable.length, 0, JSON.stringify(d));
     const f = d.open(), t = f.workpiece.reader.table(gid(1), "fc")!;
-    eq(JSON.stringify(t.columns()), '[{"name":"v","type":"generic_int"}]');
+    eq(JSON.stringify(t.columns()), '[{"name":"v","type":"generic_int","default_value":[0]}]');
     eq(f.workpiece.reader.tableNotes(gid(1))!["fc.v"], '{"index_of":"pt"}');
   });
   it("好的包没有问题；读盘本身失败 = inspect rejected", async () => {

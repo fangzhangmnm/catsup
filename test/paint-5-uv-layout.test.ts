@@ -15,7 +15,7 @@ import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mt
 import { gid } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), COL = "UVMap", GAP = 1;
-const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" } };
+const UV_SPEC = { name: COL, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "nan", differ: "quiet", interpolation: "linear" }, default_value: [null, null] };
 
 /** 包围盒往外取整。 */
 function box(p: ArrayLike<number>): [number, number, number, number] {
@@ -292,8 +292,8 @@ describe("uv.layout", () => {
     const { d, api } = scene(), before = column(d), E = gid(9);
     api.runGesture([
       { name: "document.asset.add", args: { asset: E, type: "definitions", properties: { name: { value: "empty" }, geometry_type: { value: "empty" } } } },
-      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "one", type: "generic_float", tuple_size: 1, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } },
-      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "one", type: "generic_float", tuple_size: 1, default_value: [0], inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "linear" } } } },
+      { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "ints", type: "generic_int", tuple_size: 2, default_value: [0, 0], inheritance: { merge: "first", grown: "empty", differ: "quiet", interpolation: "nearest" } } } },
     ]);
     eq(said(api), "", "对照：两列加上了");
     const M = { method: "per_face", margin: 1 };   // 这一组查的是 UV 系统的原子自己把的关（第 26 刀：参数明写）

@@ -397,7 +397,9 @@ const MODIFIER_NOT_RUN_SAID: Readonly<Record<string, string>> = { unreadable: "�
   scopeNotThisProgram: "作用域和这个程序的这一种不一样", geometryTypeNotEaten: "这种几何类型它不管", paramsNotRight: "参数不对" };
 function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: string]: string | number }[]): string[] {
   const groups = new Map<string, { n: number; text: string }>();
+  let noDefault = 0;   // 没写 default_value 的列：之前存的文件里每一列都是，整份合成一句（列的默认值工单第 1 刀，2026-12-17）
   for (const x of notes) {
+    if (x.code === "defaultValueDefaulted") { noDefault++; continue; }
     // 修改器的清单里没算的条目：带着、不算，别的照算（和列的事走同一条进门的路，话分开说）
     if (x.code === "modifierNotRun") {
       const text = `修改器${x.type ? `「${x.type}」` : ""}没算（${MODIFIER_NOT_RUN_SAID[String(x.why)] ?? x.why}），文件里原样留着`, g = groups.get(text);
@@ -409,13 +411,16 @@ function columnNotesSaid(notes: readonly { readonly code: string; readonly [k: s
       : x.code === "inheritDefaulted" ? `没写继承规则，照默认补上了（并成一行${MERGE_SAID[String(x.merge)] ?? x.merge}、凭空长出来${GROWN_SAID[String(x.grown)] ?? x.grown}、值不一样${DIFFER_SAID[String(x.differ)] ?? x.differ}、夹在几个之间${INTERPOLATION_SAID[String(x.interpolation)] ?? x.interpolation}），存的时候写进文件`
       : x.code === "interpolationDefaulted" ? `继承规则里没写夹在几个之间怎么取，照默认补上了（${INTERPOLATION_SAID[String(x.interpolation)] ?? x.interpolation}），存的时候写进文件`
       : x.code === "inheritNotRecognized" ? "继承规则这个程序不认识，文件里原样留着"
+      : x.code === "defaultValueNotRecognized" ? "default_value 这个程序不认识，照类型补的那一份办，文件里原样留着"
       : x.code === "columnTypeNotKnown" ? `列种类「${x.type}」这个程序不认识，当成普通的数读、原样写回`
       : x.code === "columnKeysCarried" ? `attributes 块里这一列的声明里有这个程序不认识或者读不了的键（${x.keys}），没读、原样写回`
       : x.code;
     const key = `${col}\u0000${text}`, g = groups.get(key);
     if (g) g.n++; else groups.set(key, { n: 1, text: `列 ${col}：${text}` });
   }
-  return [...groups.values()].map((g) => (g.n <= 1 ? g.text : g.text.startsWith("修改器") ? `${g.n} 处${g.text}` : `${g.n} 样东西的${g.text}`));
+  const said = [...groups.values()].map((g) => (g.n <= 1 ? g.text : g.text.startsWith("修改器") ? `${g.n} 处${g.text}` : `${g.n} 样东西的${g.text}`));
+  if (noDefault) said.push(`${noDefault} 列没写 default_value（一格凭空来时填什么），照类型补上了（行号列 −1，继承规则写了填 NaN 的列 null，别的 0），存的时候写进文件`);
+  return said;
 }
 /** 作品外面坏了的一样（工作台的一个模块、一个配置组）的一句。 */
 const damagedSaid = (p: Problem): string => `${p.at}：读不懂（${p.reason}），没读、照默认，存的时候换成这一版的`;

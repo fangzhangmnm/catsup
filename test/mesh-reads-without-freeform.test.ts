@@ -119,11 +119,11 @@ describe("上岸表第 97 件：列的单位（attribute-unit）", () => {
   it("带量纲的列：单位登记过、没登记过都加得上，声明原样读得到（没登记过的那句话原样带着）", () => {
     const d = scene();
     eq(add(d, { name: "radius", type: "float_with_unit", unit: "1e-6 m" }), "ok");
-    eq(col(d, "radius"), '{"name":"radius","type":"float_with_unit","unit":"1e-6 m","inheritance":{"merge":"same","grown":"empty","differ":"say","interpolation":"linear"}}');
+    eq(col(d, "radius"), '{"name":"radius","type":"float_with_unit","unit":"1e-6 m","inheritance":{"merge":"same","grown":"empty","differ":"say","interpolation":"linear"},"default_value":[0]}');
     eq(add(d, { name: "weight", type: "float_with_unit", unit: "1" }), "ok", "无量纲是明写的一句单位");
     eq(add(d, { name: "count", type: "int_with_unit", unit: "1" }), "ok");
     eq(add(d, { name: "far", type: "float_with_unit", unit: "furlong" }), "ok", "程序没登记过的单位：照收");
-    eq(col(d, "far"), '{"name":"far","type":"float_with_unit","unit":"furlong","inheritance":{"merge":"same","grown":"empty","differ":"say","interpolation":"linear"}}');
+    eq(col(d, "far"), '{"name":"far","type":"float_with_unit","unit":"furlong","inheritance":{"merge":"same","grown":"empty","differ":"say","interpolation":"linear"},"default_value":[0]}');
     eq(d.checkRules().length, 0, "规矩都过");
   });
   it("带量纲的不写单位、不带单位的种类写了单位、枚举不带名字表 = 容器当场拒；枚举的数不在名字表里 = 拒", () => {
@@ -132,14 +132,14 @@ describe("上岸表第 97 件：列的单位（attribute-unit）", () => {
     assert(/unit is only for/.test(add(d, { name: "a", type: "generic_float", unit: "1" })));
     assert(/needs names/.test(add(d, { name: "a", type: "enum" })));
     eq(add(d, { name: "kind", type: "enum", names: ["soft", "hard"] }), "ok");
-    eq(col(d, "kind"), '{"name":"kind","type":"enum","names":["soft","hard"],"inheritance":{"merge":"same","grown":"empty","differ":"say","interpolation":"nearest"}}');
+    eq(col(d, "kind"), '{"name":"kind","type":"enum","names":["soft","hard"],"inheritance":{"merge":"same","grown":"empty","differ":"say","interpolation":"nearest"},"default_value":[0]}');
     let why = "ok";
     try { d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: BOX, domain: "point", attribute: "kind", indices: [0], values: [2] } }], { label: "bad enum" }); } catch (e) { why = String(e); }
     assert(/2 is not one of its 2 enum values/.test(why), why);
   });
   it("点的位置的单位在这一列的声明里；表的说明里没有单位的键", () => {
     const d = scene();
-    eq(col(d, "position"), `{"name":"position","type":"float_with_unit","unit":"${POINT_POSITION_UNIT}","tuple_size":3}`);
+    eq(col(d, "position"), `{"name":"position","type":"float_with_unit","unit":"${POINT_POSITION_UNIT}","tuple_size":3,"default_value":[0,0,0]}`);
     eq(d.reader.tableNotes(BOX), undefined);
   });
 });

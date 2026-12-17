@@ -28,9 +28,13 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (said.includes("nothingToMerge")) return `${label}：没有能合并的点，什么都没变`;
   // 加列时没写继承规则，照默认继承规则表补上了（文件协议收尾，2026-12-04）：披露补的是什么
   const filled = comments.find((c) => c.code === "inheritDefaulted") as (Said & { readonly domain?: unknown; readonly column?: unknown; readonly merge?: unknown; readonly grown?: unknown; readonly differ?: unknown; readonly interpolation?: unknown }) | undefined;
-  if (filled) return `${label}：列 ${String(filled.domain)}.${String(filled.column)} 没写继承规则，照默认补上了（merge ${String(filled.merge)}、grown ${String(filled.grown)}、differ ${String(filled.differ)}、interpolation ${String(filled.interpolation)}）`;
+  // 没写 default_value，照类型补上了（列的默认值工单第 1 刀，2026-12-17）：接在继承规则那一句后面，只有它时自己一句
+  const empty = comments.find((c) => c.code === "defaultValueDefaulted") as (Said & { readonly domain?: unknown; readonly column?: unknown; readonly default_value?: unknown }) | undefined;
+  const emptySaid = empty ? `没写 default_value（凭空时填什么），照类型补上了（${String(empty.default_value)}）` : "";
+  if (filled) return `${label}：列 ${String(filled.domain)}.${String(filled.column)} 没写继承规则，照默认补上了（merge ${String(filled.merge)}、grown ${String(filled.grown)}、differ ${String(filled.differ)}、interpolation ${String(filled.interpolation)}）${empty ? `；${emptySaid}` : ""}`;
   const interp = comments.find((c) => c.code === "interpolationDefaulted") as (Said & { readonly domain?: unknown; readonly column?: unknown; readonly interpolation?: unknown }) | undefined;
-  if (interp) return `${label}：列 ${String(interp.domain)}.${String(interp.column)} 的继承规则没写 interpolation，照默认补上了（${String(interp.interpolation)}）`;
+  if (interp) return `${label}：列 ${String(interp.domain)}.${String(interp.column)} 的继承规则没写 interpolation，照默认补上了（${String(interp.interpolation)}）${empty ? `；${emptySaid}` : ""}`;
+  if (empty) return `${label}：列 ${String(empty.domain)}.${String(empty.column)} ${emptySaid}`;
   // 对 Selection 的指令（selection.*）：选着的图元这种几何没有这条指令，没动，别的照做了（部件引擎工单第 5 刀）
   if (said.includes("notSupported")) return `${o.done ?? label}（选着的点、边、面没有这个功能，没动）`;
   // 改原点（part.set_origin，部件引擎工单第 8 刀）：世界里不动做不到的三种，都没做

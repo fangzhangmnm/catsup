@@ -18,7 +18,7 @@
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { defaultOf, type ArrayTable, type ColumnSpec, type WritePass } from "../../document-model/undo/index.ts";
+import { cellFromNothing, type ArrayTable, type ColumnSpec, type WritePass } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver, type EditMeshOptions } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -154,7 +154,7 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
   // 继承规则读这一列自己的声明（上岸表第 114 件）；没带 = 这一列是这条命令里刚加、还没过规矩的（mesh 的规矩会拒），这里先抛。
   const others = (d: BaseDomain): OtherColumn[] => { const t = tab(d); return t ? t.columns().filter((c) => !ownCol(d, c.name)).map((c) => {
     if (!c.inheritance) throw new Error(`atoms: ${d}.${c.name} has no inheritance, so nothing says how its values are inherited`);
-    return { name: c.name, width: c.tuple_size ?? 1, default: defaultOf(c), inheritance: c.inheritance };
+    return { name: c.name, width: c.tuple_size ?? 1, default: cellFromNothing(c), inheritance: c.inheritance };
   }) : []; };
   /** 加行：六列由底座给（没给的行号列 = −1），别的列照中层给的值，没给的列 = 默认值。先查完再写。 */
   const addRows = (d: BaseDomain, count: number, structural: Record<string, number[]>, cells: Cells | undefined, who: string): number[] => {
@@ -344,8 +344,8 @@ function openTableBase(r: AssetReader, g: Guid, write: { readonly w: AssetWriter
     readCells(d, column, rows) {
       const t = tab(d), spec = t?.columns().find((c) => c.name === column);
       if (!t || !spec) throw new Error(`atoms.readCells: ${d} has no column ${column}`);
-      const w = spec.tuple_size ?? 1, data = t.column(column), dflt = defaultOf(spec);
-      return rows.map((r): Cell => Array.from({ length: w }, (_, k) => (Number.isInteger(r) && r >= 0 && r < t.end ? data[r * w + k] : dflt)));
+      const w = spec.tuple_size ?? 1, data = t.column(column), dflt = cellFromNothing(spec);
+      return rows.map((r): Cell => Array.from({ length: w }, (_, k) => (Number.isInteger(r) && r >= 0 && r < t.end ? data[r * w + k] : dflt[k])));
     },
     writeCells(d, column, rows, cells) {
       if (ownCol(d, column)) throw new Error(`atoms.writeCells: ${d}.${column} is one of the six columns`);
@@ -421,7 +421,7 @@ export function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip: rea
     if (domain === "corner") throw new Error("atoms.writeValues: corners are not done yet");
     if (values.length !== rows.length) throw new Error(`atoms.writeValues: ${values.length} values for ${rows.length} rows`);
     const tb = t(domain)!, spec = tb.columns().find((c) => c.name === column);
-    const col = spec ? tb.column(column) : null, dflt = defaultOf(declared);
+    const col = spec ? tb.column(column) : null, dflt = cellFromNothing(declared)[0];
     const setR: number[] = [], setV: number[] = [];
     rows.forEach((r, i) => {
       const v = values[i], now = col ? col[r] : dflt;   // 列不在 = 都是默认值

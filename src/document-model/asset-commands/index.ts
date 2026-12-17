@@ -35,8 +35,8 @@ type Json = Parameters<AssetWriter["put"]>[4][number];
 /** 一列的样子、一张表（从写的面的签名上取）。 */
 type ColumnSpec = Parameters<AssetWriter["addTable"]>[4][number]["spec"];
 type Table = ReturnType<AssetWriter["addTable"]>;
-/** document.asset.add_attribute 收的那一列的声明：和 ColumnSpec 一样，只是继承规则可以只写三栏、缺 interpolation（缺了照默认表补，见那条命令）。 */
-type AttributeSpecArg = Omit<ColumnSpec, "inheritance"> & { readonly inheritance?: Omit<NonNullable<ColumnSpec["inheritance"]>, "interpolation"> & { readonly interpolation?: NonNullable<ColumnSpec["inheritance"]>["interpolation"] } };
+/** document.asset.add_attribute 收的那一列的声明：和 ColumnSpec 一样，只是 default_value 写成 JSON 的清单（参数的 schema 没有「数或者 null」这一种，里面是什么由容器查）、继承规则可以只写三栏、缺 interpolation（缺了照默认表补，见那条命令）。 */
+type AttributeSpecArg = Omit<ColumnSpec, "inheritance" | "default_value"> & { readonly default_value?: readonly Json[] } & { readonly inheritance?: Omit<NonNullable<ColumnSpec["inheritance"]>, "interpolation"> & { readonly interpolation?: NonNullable<ColumnSpec["inheritance"]>["interpolation"] } };
 /** 字节：Uint8Array 原样用；别的数的数组、数的清单一个一个查——不是 0 到 255 的整数 = 抛（不靠上面有人先查过参数的 schema；
  *  Uint8Array.from 会把 256、-1、1.5 悄悄截成别的数。部件引擎工单第 2 刀，2026-12-05：参数的检查搬出元婴之后公共随机乱走掺坏数查出来的）。 */
 function bytesOf(cmd: string, v: unknown): Uint8Array {
@@ -66,7 +66,9 @@ function tableOf(w: AssetWriter, cmd: string, a: { readonly asset: Guid; readonl
  *  交回 null = 不补。标准的登记单接的是几何类型的默认继承规则表；这一层不认识几何类型。 */
 export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: {
   readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void;
-  readonly defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: Omit<ColumnSpec, "inheritance">) => ColumnSpec["inheritance"] | null;
+  /** document.asset.add_attribute 的 spec 没写 default_value 时问一次（列的默认值工单第 1 刀，2026-12-17）：交回一份 = 写进声明、并且说一声；没给这个口 = 由容器补，不说。 */
+  readonly defaultValue?: (spec: Omit<ColumnSpec, "default_value">) => ColumnSpec["default_value"] | null;
+  readonly defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: Omit<ColumnSpec, "inheritance" | "default_value">) => ColumnSpec["inheritance"] | null;
   /** 格式名 → 这种 blob 怎么新建（绘制工单第 11 刀，2026-12-10）：document.asset.create_blob 照格式名找。这一层只存这张表，不看里面。没给 = 一种都没有。 */
   readonly blobKinds?: Readonly<Record<string, BlobKind>>;
 }): void {
@@ -105,11 +107,11 @@ export function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?:
       w.copy(p, a.from, a.new_asset);
     } });
 
-  registerGeometryAndBytes(reg, hooks?.defaultInheritance, hooks?.blobKinds);
+  registerGeometryAndBytes(reg, hooks?.defaultInheritance, hooks?.defaultValue, hooks?.blobKinds);
 }
 
 /** 几何（表、表的说明）和字节的十二条（大刀第二十八刀乙）。 */
-function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: Omit<ColumnSpec, "inheritance">) => ColumnSpec["inheritance"] | null, kinds?: Readonly<Record<string, BlobKind>>): void {
+function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: Omit<ColumnSpec, "inheritance" | "default_value">) => ColumnSpec["inheritance"] | null, defaultValue?: (spec: Omit<ColumnSpec, "default_value">) => ColumnSpec["default_value"] | null, kinds?: Readonly<Record<string, BlobKind>>): void {
   reg.define({ name: "document.asset.add_elements", run(w, p, a): number[] {
       const t = tableOf(w, "document.asset.add_elements", a);
       return t.addRows(p, a.count, has(a, "values") ? a.values : undefined);
@@ -121,14 +123,20 @@ function registerGeometryAndBytes(reg: CommandRegistry<AssetWriter>, defaultInhe
       const C = "document.asset.add_attribute", g = a.asset, d = a.domain;
       let spec: AttributeSpecArg = a.spec;
       if (!w.has(g)) bad(C, `asset: ${g} is not in this file`);
+      const { default_value: _, ...undecided } = spec;
       if (spec.inheritance === undefined) {
-        const fill = defaultInheritance?.(w, g, d, spec);
+        const fill = defaultInheritance?.(w, g, d, undecided);
         if (fill) { spec = { ...spec, inheritance: fill }; comment({ code: "inheritDefaulted", domain: d, column: spec.name, merge: fill.merge, grown: fill.grown, differ: fill.differ, interpolation: fill.interpolation }); }
       }
       else if (typeof spec.inheritance === "object" && spec.inheritance !== null && spec.inheritance.interpolation === undefined) {
         // 写了继承规则、只缺 interpolation 那一栏（绘制工单第 3 刀）：这一栏照默认表补、说一声；别的三栏照写的
-        const { inheritance: given, ...bare } = spec, fill = defaultInheritance?.(w, g, d, bare);
-        if (fill) { spec = { ...spec, inheritance: { ...given, interpolation: fill.interpolation } }; comment({ code: "interpolationDefaulted", domain: d, column: spec.name, interpolation: fill.interpolation }); }
+        const { inheritance: _given, ...bare } = undecided, fill = defaultInheritance?.(w, g, d, bare);
+        if (fill) { spec = { ...spec, inheritance: { ...spec.inheritance, interpolation: fill.interpolation } }; comment({ code: "interpolationDefaulted", domain: d, column: spec.name, interpolation: fill.interpolation }); }
+      }
+      // 没写 default_value（列的默认值工单第 1 刀，2026-12-17）：照类型补、说一声。写了的对不对由容器查
+      if (spec.default_value === undefined) {
+        const byType = defaultValue?.(spec as ColumnSpec);
+        if (byType) { spec = { ...spec, default_value: byType }; comment({ code: "defaultValueDefaulted", domain: d, column: spec.name, default_value: JSON.stringify(byType) }); }
       }
       // 交给容器：只缺 interpolation、又没有默认表补（这样东西不是 mesh）的那一份照原样交过去，由容器拒（undo/arrays.ts 的 checkSpec 照任何输入查）。
       //   类型上证明不了它是一份完整的 ColumnSpec，这里放宽一次（给 API 加类型的工单第 3 刀，2026-12-12；不改行为就绕不开，写进了工单「第 3 刀做出来的样子」）。

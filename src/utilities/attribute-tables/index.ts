@@ -6,7 +6,7 @@
 // 这里不认识任何一种几何类型，不认识列的意思，不知道这份表是存着的还是算出来的。
 // 只 import 元婴读的面的类型（attributeTablesOf 把读的面拼成这个形状）。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { ColumnInheritance } from "../../document-model/undo/index.ts";
+import type { ColumnInheritance, DefaultValue } from "../../document-model/undo/index.ts";
 
 /** 读出来的一列：行号 × 宽 + 分量。只读。 */
 export interface AttributeNumbers { readonly length: number; readonly [i: number]: number }
@@ -18,8 +18,9 @@ export interface AttributeTables {
   alive(domain: string, row: number): boolean;
   /** unit = 带量纲的列写的单位那句话，别的列 = 没有。of = 这一列的数是行号：指着哪一种图元的行（不指着任何一行 = −1）；别的列 = 没有
    *  （2026-12-08 加的，修改器工单第 6 刀：凭空长出来的行在行号列里要填 −1，不是 0）。
-   *  inheritance = 这一列自己声明的继承规则，原样（2026-12-09 加的，绘制工单第 3 刀：照来历带列的人读它）；没声明的列、不是存着的表 = 没有。 */
-  columns(domain: string): readonly { readonly name: string; readonly tuple_size: number; readonly unit?: string; readonly of?: string; readonly inheritance?: ColumnInheritance }[];
+   *  inheritance = 这一列自己声明的继承规则，原样（2026-12-09 加的，绘制工单第 3 刀：照来历带列的人读它）；没声明的列、不是存着的表 = 没有。
+   *  default_value = 这一列自己声明的「一格凭空来时填什么」，原样（null = NaN；2026-12-17 加的，列的默认值工单第 1 刀）；不是存着的表 = 没有。 */
+  columns(domain: string): readonly { readonly name: string; readonly tuple_size: number; readonly unit?: string; readonly of?: string; readonly inheritance?: ColumnInheritance; readonly default_value?: DefaultValue }[];
   /** 整列（行号 × 宽 + 分量）；长度可能比行数 × 宽长，多出来的没有意义。 */
   column(domain: string, name: string): AttributeNumbers;
 }
@@ -33,7 +34,7 @@ export function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables {
     domains: () => r.domains(g),
     rows: (k) => tab(k)?.end ?? 0,
     alive: (k, row) => tab(k)?.alive(row) ?? false,
-    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, tuple_size: c.tuple_size ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}), ...(c.inheritance !== undefined ? { inheritance: c.inheritance } : {}) })),
+    columns: (k) => (tab(k)?.columns() ?? []).map((c) => ({ name: c.name, tuple_size: c.tuple_size ?? 1, ...(c.unit !== undefined ? { unit: c.unit } : {}), ...(c.type === "index" && c.of !== undefined ? { of: c.of } : {}), ...(c.inheritance !== undefined ? { inheritance: c.inheritance } : {}), ...(c.default_value !== undefined ? { default_value: c.default_value } : {}) })),
     column: (k, n) => { const t = tab(k); if (!t) throw new Error(`attributeTablesOf: ${g} has no ${k} table`); return t.column(n); },
   };
 }

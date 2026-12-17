@@ -4,6 +4,7 @@
 import { registerAssetCommands } from "../asset-commands/index.ts";
 import { DependencyGraph, ownRules, registerDependencyCommands } from "../dependency/index.ts";
 import { OccurrenceTables, PART_PROPERTY_DEFINITIONS, PartGraph, partRules, registerPartCommands } from "../expansion/index.ts";
+import { defaultValueByType } from "../undo/index.ts";
 import { geometryTypeRegistration, standardGeometryTypes } from "../geometry-type/index.ts";
 import type { AssetTypeSpec } from "../asset-workpiece/index.ts";
 import type { Registration } from "./index.ts";
@@ -16,6 +17,7 @@ const LIST: Registration[] = [
   { name: "asset-commands", commands: (reg, definitions) => registerAssetCommands(reg, {
     blobKinds: definitions.blobKinds,   // 各家交的「格式名 → 这种 blob 怎么新建」（绘制工单第 11 刀）
     afterAdd: (w, pass, guid) => GEOMETRY_TYPES.addTruthColumns(w, pass, guid),
+    defaultValue: (spec) => defaultValueByType(spec),   // 没写 default_value 的列照类型补（列的默认值工单第 1 刀）
     defaultInheritance: (w, guid, domain, spec) => { const t = GEOMETRY_TYPES.of(w, guid); return t === undefined || t === "unknown" ? null : GEOMETRY_TYPES.defaultInheritance(t.name, domain, spec); },
   }) },
   { name: "dependency", commands: registerDependencyCommands, rules: (derived) => ownRules(() => derived().dependency), derived: (src) => ({ dependency: new DependencyGraph(src) }) },

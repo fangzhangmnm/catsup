@@ -9,6 +9,7 @@
 //   文件头里保留的键 attributes = JSON 清单，一列一条声明（照图元种类、列名排好）：
 //     { "domain": 图元种类, "name": 列名, "type": 列的种类, 这一种带的那一栏（index 带 "of"、float_with_unit / int_with_unit 带 "unit"、enum 带 "names"）,
 //       可以有 "inheritance": { "merge", "grown", "differ", "interpolation" }（上岸表第 114 件；第四栏 = 绘制工单第 3 刀；文件库只查是一本三栏或者四栏都是字符串的字典，各栏许哪几个词由元婴放进去的时候查）,
+//       "default_value": 一格凭空来时填什么，一个分量一个数或者 null（= NaN）（列的默认值工单第 1 刀，2026-12-17：写的时候每一列都写；没有 = 之前写的文件，进门时由元婴照类型补）,
 //       "array": 这一列的数在哪个数组 }
 //   数组的名字只是标签：读的时候只照声明认，不从名字里拆任何东西；列名可以是任何不空的字符串。写的时候数组照声明的先后叫 "0"、"1"……。
 //   每个数组都得被正好一条声明点到，没被点到 = 读不懂；同一种图元里列名不许重。一种图元在不在只看有没有它的声明（元婴的规矩：一张表至少有一列）。
@@ -21,6 +22,7 @@
 //   · type 不是认识的七个词 = 不认识的种类（type "unknown"）：照那个数组自己写的类型定存法（F64 / I32 / U8 / BOOL → store），数不查意思；
 //     那个词和这一条声明里别的键都进 unknown_fields。写的时候 type 写回原来那个词，数组的类型照 store。
 //   · inheritance 不是「三栏或者四栏都是字符串的字典」：原样进 unknown_fields.inheritance（三栏各许哪几个词由 app 壳照元婴的说法再筛一遍）。写的时候 unknown_fields 里有 inheritance 就写它，不写程序自己的那一份。
+//   · default_value 不是「一张清单，每个是有限的数或者 null」：原样进 unknown_fields.default_value，写的时候先写它（和 inheritance 同一个做法）。
 //   认识的种类照旧查类型（数组的类型对不对、bool 是 0 / 1、enum 在名字表里、行号列不小于 −1）。
 import type { AssetSource, ColumnDeclaration, ColumnStore, ColumnType, Json, ReadColumn } from "./shapes.ts";
 import { parseHeader, readSafetensors, writeSafetensors, type Dtype, type Tensor } from "../utilities/binary-layout/index.ts";
@@ -88,7 +90,7 @@ const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** 文件头里保留的键（上岸表第 97 件，契约 15）：每一列的声明。契约 17 起是一张清单（一列一条，图元种类和列名各一栏）。 */
 export const ATTRIBUTES_KEY = "attributes";
 /** 文件头里一列的声明：图元种类、列名、种类和这一种带的那几栏、数在哪个数组；unknown_fields = 这一条里没读懂的键和值。 */
-interface Declared { readonly domain: string; readonly name: string; readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[]; readonly inheritance?: ColumnDeclaration["inheritance"]; readonly unknown_fields?: { readonly [key: string]: Json }; readonly array: string }
+interface Declared { readonly domain: string; readonly name: string; readonly type: ColType; readonly of?: string; readonly unit?: string; readonly names?: readonly string[]; readonly inheritance?: ColumnDeclaration["inheritance"]; readonly default_value?: ColumnDeclaration["default_value"]; readonly unknown_fields?: { readonly [key: string]: Json }; readonly array: string }
 /** 声明的骨架的三个键：不进 unknown_fields。 */
 const SKELETON_KEYS: ReadonlySet<string> = new Set(["domain", "name", "array"]);
 /** 文件头里的 attributes → 一列一条声明（照文件里的先后）。没有这个键 = 空的；骨架不对、认识的种类自己那一栏不对 = 原因。
@@ -118,7 +120,7 @@ function parseAttributes(meta: Readonly<Record<string, string>>): Declared[] | s
     const want = type === "index" ? "of" : type === "float_with_unit" || type === "int_with_unit" ? "unit" : type === "enum" ? "names" : null;
     const unknown_fields: Record<string, Json> = {};
     if (type === "unknown") unknown_fields.type = word;
-    let inheritance: ColumnDeclaration["inheritance"] | undefined;
+    let inheritance: ColumnDeclaration["inheritance"] | undefined, default_value: ColumnDeclaration["default_value"] | undefined;
     for (const [f, val] of Object.entries(x)) {
       if (SKELETON_KEYS.has(f) || f === "type" || f === want) continue;
       // inheritance：文件库只认「一本三栏都是字符串的字典」；别的样子原样带着
@@ -127,9 +129,10 @@ function parseAttributes(meta: Readonly<Record<string, string>>): Declared[] | s
         inheritance = { merge: val.merge as string, grown: val.grown as string, differ: val.differ as string, ...(typeof val.interpolation === "string" ? { interpolation: val.interpolation } : {}) };
         continue;
       }
+      if (f === "default_value" && Array.isArray(val) && val.every((n) => n === null || (typeof n === "number" && Number.isFinite(n)))) { default_value = val as (number | null)[]; continue; }
       unknown_fields[f] = val;
     }
-    const more = { ...(inheritance ? { inheritance } : {}), ...(Object.keys(unknown_fields).length ? { unknown_fields } : {}), array: x.array };
+    const more = { ...(inheritance ? { inheritance } : {}), ...(default_value ? { default_value } : {}), ...(Object.keys(unknown_fields).length ? { unknown_fields } : {}), array: x.array };
     if (want === null) { out.push({ domain, name, type, ...more }); continue; }
     const w = x[want];
     if (want === "names") {
@@ -197,7 +200,7 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     if (t.dtype === "BOOL") for (let i = 0; i < d.length; i++) if (d[i] !== 0 && d[i] !== 1) return `column ${full}: [${i}] ${d[i]} is not 0 or 1`;
     if (type === "enum") { const m = dec.names!.length; for (let i = 0; i < d.length; i++) if (d[i] >= m) return `column ${full}: [${i}] ${d[i]} is not one of its ${m} enum values`; }
     if (type === "index") for (let i = 0; i < d.length; i++) if (d[i] < -1) return `column ${full}: [${i}] ${d[i]} is not a row number (or -1 for none)`;
-    const spec: ColumnDeclaration = { name: dec.name, type, ...(store !== undefined ? { store } : {}), ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(dec.inheritance !== undefined ? { inheritance: dec.inheritance } : {}), ...(t.shape.length === 2 ? { tuple_size: w } : {}), ...(dec.unknown_fields !== undefined ? { unknown_fields: dec.unknown_fields } : {}) };
+    const spec: ColumnDeclaration = { name: dec.name, type, ...(store !== undefined ? { store } : {}), ...(dec.of !== undefined ? { of: dec.of } : {}), ...(dec.unit !== undefined ? { unit: dec.unit } : {}), ...(dec.names !== undefined ? { names: dec.names } : {}), ...(dec.inheritance !== undefined ? { inheritance: dec.inheritance } : {}), ...(t.shape.length === 2 ? { tuple_size: w } : {}), ...(dec.default_value !== undefined ? { default_value: dec.default_value } : {}), ...(dec.unknown_fields !== undefined ? { unknown_fields: dec.unknown_fields } : {}) };
     e.columns.push({ spec, data: d });
   }
   return { notes: Object.keys(notes).length ? notes : null, domains };
@@ -245,9 +248,10 @@ export function writeGeometry(r: AssetSource, guid: string): Uint8Array {
     const unknown_fields = spec.unknown_fields ?? {}, own = (key: string) => Object.prototype.hasOwnProperty.call(unknown_fields, key);
     for (const key of SKELETON_KEYS) if (own(key)) throw new CannotWriteError(`${guid}: column ${full} carries the key ${JSON.stringify(key)}, which the declaration keeps for itself`);
     if ((spec.type === "unknown") !== own("type")) throw new CannotWriteError(`${guid}: column ${full}: unknown_fields.type goes with an unknown-type column, and only with it`);
+    if (spec.default_value === undefined) throw new CannotWriteError(`${guid}: column ${full} does not say its default_value`);
     const rest: Record<string, Json> = {};
     for (const [key, val] of Object.entries(unknown_fields)) if (key !== "type") rest[key] = val;
-    declared.push({ domain: k, name: spec.name, type: spec.type === "unknown" ? unknown_fields.type : spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inheritance !== undefined ? { inheritance: { merge: spec.inheritance.merge, grown: spec.inheritance.grown, differ: spec.inheritance.differ, ...(spec.inheritance.interpolation !== undefined ? { interpolation: spec.inheritance.interpolation } : {}) } } : {}), ...rest, array });
+    declared.push({ domain: k, name: spec.name, type: spec.type === "unknown" ? unknown_fields.type : spec.type, ...(spec.of !== undefined ? { of: spec.of } : {}), ...(spec.unit !== undefined ? { unit: spec.unit } : {}), ...(spec.names !== undefined ? { names: spec.names.slice() } : {}), ...(spec.inheritance !== undefined ? { inheritance: { merge: spec.inheritance.merge, grown: spec.inheritance.grown, differ: spec.inheritance.differ, ...(spec.inheritance.interpolation !== undefined ? { interpolation: spec.inheritance.interpolation } : {}) } } : {}), default_value: spec.default_value.slice(), ...rest, array });
     const data = layoutOf(spec).make(n * w);
     for (let row = 0; row < n; row++) {
       for (let j = 0; j < w; j++) {

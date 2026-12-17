@@ -4,7 +4,7 @@
 //   · 照着一行（origin ≥ 0）：没点名的列整行照抄（UV 照抄 = mirror 的两半共用同一块像素）。活不活跟着那一行。
 //   · 夹在几行之间（origin −1，有 blend；第 6 刀，2026-12-08）：照这一列自己声明的继承规则的 interpolation——linear = 按权重混（细分：UV 的区域照样一分四）；
 //     nearest = 取占得最多的那一行的（一样多 = 先写的）。
-//   · 凭空（origin −1，没有 blend）：声明里 grown 写了 nan = 填 NaN；别的填默认值——行号列 −1，别的 0（和容器加行没给值时填的一样）。
+//   · 凭空（origin −1，没有 blend）：填这一列自己声明的 default_value（null = NaN；和容器加行没给值时填的一样）。没有声明的列（上一个修改器自己吐的）= 0。
 //   读声明 = 绘制工单第 3 刀（2026-12-09，Claude Fable 5.2）：和自由建模的中层读的是同一份声明、同一对词（以前这里照一列存成什么数判）。
 //   没有声明的列（真相列；上一个修改器自己吐的列）照默认继承规则表的那一栏：存小数的 = linear，别的 = nearest——这里看不到列的种类，只看得到存成什么数。
 // 行原样不动、只换几列的那一种（ModifierDomainColumns，平滑工单第 2 刀，2026-12-15）：没点名的列原样交出吃进来的那一份，一格都不抄；来历 = null。
@@ -49,7 +49,7 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
       let cols = columnsOf.get(d);
       if (!cols) {
         const mine = (Object.hasOwn(result, d) ? result[d].columns : undefined) ?? {}, base = input.columns(d);
-        cols = [...base.map((c) => (Object.hasOwn(mine, c.name) ? { ...c, tuple_size: mine[c.name].tuple_size, ...(mine[c.name].unit !== undefined ? { unit: mine[c.name].unit } : {}) } : c)),
+        cols = [...base.map((c) => (Object.hasOwn(mine, c.name) ? { ...(c.tuple_size === mine[c.name].tuple_size ? c : { ...c, default_value: undefined }), tuple_size: mine[c.name].tuple_size, ...(mine[c.name].unit !== undefined ? { unit: mine[c.name].unit } : {}) } : c)),
           ...Object.keys(mine).filter((n) => !base.some((c) => c.name === n)).map((n) => ({ name: n, tuple_size: mine[n].tuple_size, ...(mine[n].unit !== undefined ? { unit: mine[n].unit } : {}) }))];
         columnsOf.set(d, cols);
       }
@@ -69,12 +69,12 @@ export function carried(input: AttributeTables, result: ModifierResult): StepRes
         const src = input.column(d, name), w = spec.tuple_size, out = new (ctorOf(src))(r.rows * w);
         const rule = spec.inheritance, b = r.blend;
         const mixes = rule ? rule.interpolation === "linear" : !ArrayBuffer.isView(src) || src instanceof Float64Array || src instanceof Float32Array;
-        const empty = rule?.grown === "nan" ? NaN : spec.of !== undefined ? -1 : 0;
+        const empty = spec.default_value?.map((x) => (x === null ? NaN : x)) ?? null;   // null = 没有声明，留着 0
         for (let i = 0; i < r.rows; i++) {
           const o = r.origin[i];
           if (o >= 0) { for (let k = 0; k < w; k++) out[i * w + k] = src[o * w + k]; continue; }
           const from = b ? b.start[i] : 0, to = b ? b.start[i + 1] : 0;
-          if (from === to) { if (empty !== 0) for (let k = 0; k < w; k++) out[i * w + k] = empty; continue; }
+          if (from === to) { if (empty) for (let k = 0; k < w; k++) out[i * w + k] = empty[k]; continue; }
           if (mixes) { for (let j = from; j < to; j++) { const s = b!.row[j] * w, wt = b!.weight[j]; if (wt === 0) continue; for (let k = 0; k < w; k++) out[i * w + k] += wt * src[s + k]; } continue; }   // 占 0 的不算（它是 NaN 也不带进来）
           let most = from;
           for (let j = from + 1; j < to; j++) if (b!.weight[j] > b!.weight[most]) most = j;

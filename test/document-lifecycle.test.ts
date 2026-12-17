@@ -18,6 +18,7 @@ import { SNAP_GROUP, SNAP_LOCK } from "../src/user-space/workbench/config-groups
 import { WORKBENCH_PLACE, exportWorkbench, importWorkbench, workbenchClient, type WorkbenchStored } from "../src/user-space/workbench/files.ts";
 import { TYPES, badPlaces } from "../src/catsup-file/types.ts";
 import { OLD_MAJOR_READERS, Unreadable, parseVersion, version, type Conversion, type OldMajorReader } from "../src/backward-compatibility/index.ts";
+import { readSafetensors, writeSafetensors } from "../src/utilities/binary-layout/index.ts";
 import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file/index.ts";
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
 import { packageThumbnail } from "../src/app/package-thumbnail.ts";
@@ -254,6 +255,24 @@ describe("上岸表第 133 件：工作台的三个文件存进文件（从 app 
     assert(w.config.set(SNAP_GROUP, SNAP_LOCK, true), "吸附锁收下了");
   };
 
+  it("之前存的文件（列没写 default_value）：打开时整份合成一句，不算改过（列的默认值工单第 1 刀，2026-12-17）", async () => {
+    const d = disk(), a = shell(d, script());
+    a.life.start(); edit(a.doc(), "house"); eq((await a.life.save())!.k, "written");
+    let columns = 0;
+    d.files.get("house.catsup")!.bytes = await repack(d.files.get("house.catsup")!.bytes, (m) => {
+      for (const [p, b] of m) {
+        if (!p.endsWith("/geometry.safetensors")) continue;
+        const { header, tensors } = readSafetensors(b), list = JSON.parse(header.meta.attributes) as Record<string, unknown>[];
+        for (const x of list) { columns++; delete x.default_value; }
+        m.set(p, writeSafetensors(tensors, { ...header.meta, attributes: JSON.stringify(list) }));
+      }
+    });
+    const b = shell(d, script()); b.life.start();
+    eq((await b.life.openPicked(d.picked("house.catsup")))!.k, "opened");
+    const said = b.life.state().note!.text;
+    assert(columns > 1 && said.includes(`${columns} 列没写 default_value`), said); eq(said.split("default_value").length, 2, "只有一句");
+    eq(b.life.state().dirty, false);
+  });
   it("动了相机、工具、配置 → 存 → 另一处打开 = 工作台的三份和存之前一样；只动工作台不算改过，存的时候顺手带上；导出的副本里也带着", async () => {
     const d = disk(), a = shell(d, script());
     a.life.start(); edit(a.doc(), "house");

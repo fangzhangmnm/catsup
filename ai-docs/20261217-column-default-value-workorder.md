@@ -33,8 +33,8 @@
 
 | 刀 | 做完是什么样 | 等谁 | 谁做 |
 |---|---|---|---|
-| 1 | **声明多 `default_value`；凡是填空格的地方都读它。行为不变。** | — | Opus |
-| 2 | **「读旧 major」的路接通到弹框。没有登记任何转换。** | — | Opus |
+| 1 | **声明多 `default_value`；凡是填空格的地方都读它。行为不变。**（2026-12-17 做了） | — | Opus |
+| 2 | **「读旧 major」的路接通到弹框。没有登记任何转换。**（2026-12-17 做了） | — | Opus |
 | 3 | **`nan` 拆掉；mesh 3.0.0；登记 mesh 2 → 3 这一条转换；账。** | 1、2 | Opus |
 
 三刀都是筑基和文件格式：开 worktree 做、做好合回 main；不跑无头浏览器的探针（第 2 刀的弹框拍一次看一眼可以）；不为它单独推开发版。提交之前类型检查 + `npm test` 一次；改了元婴、文件库，合进 main 之后后台跑一次完整的乱走。**收工时在这一页末尾写一行：跑了哪一档、结果、在哪个提交上。**
@@ -97,6 +97,22 @@
 ## 五、施工记录
 
 （每刀收工写一行：谁、哪天、跑了哪一档、结果、在哪个提交上。）
+
+### 第 1 刀（2026-12-17，Claude Opus 5.5；分支 `column-default-value-1`）
+
+类型检查过；`npm test`（平时那一档，137 个文件）1435 过、0 红，接在第 2 刀后面跑的，在这一条记录所在的提交上。没跑探针、没推开发版。
+
+做出来的样子：
+- 「没写时照类型补什么」只写在容器的 `defaultValueByType`；「空格填什么」都问 `cellFromNothing`（`defaultOf`、`fromNothingOf` 没有了）。自由建模的 `OtherColumn.default` 从一个数换成一格。修改器带列从 `AttributeTables.columns()` 的 `default_value` 读；没有声明的列（上一个修改器自己吐的）填 0。守卫在 `test/file-protocol-columns.test.ts` 末尾。
+- 打开之前存的文件：每一列一条 `defaultValueDefaulted`，文档的生命周期合成一句「N 列没写 default_value……」。
+
+工单没写到、施工时定的三处：
+1. 文件里写着、这个程序不认识的 `default_value`（长度不对、不是数的清单……）：照 `inheritance` 现成的做法，原样带进 `unknown_fields.default_value`、照类型补的那一份办、说一句（`defaultValueNotRecognized`），存的时候原样写回；不当成这份几何读不懂。命令里写错的照旧当场拒。
+2. 建 UV 列的那一处（`src/systems/paint/commands.ts`）这一刀就明写了 `default_value: [null, null]`（第 3 刀的单子上有）：不写的话每次新建 UV 列，命令都多说一句 `defaultValueDefaulted`。`grown: "nan"` 没动。
+3. 一处行为变了：继承规则写着 `merge: "same"` 又写着 `grown: "nan"` 的列，几行并成一行、值不一样时，以前填 0，现在填 NaN（第二节第 1 条：继承规则说「填默认值」就填 `default_value`）。程序自己没有这样的列（UV 列是 `merge: "first"`）。
+
+测试改了期望值的：列的声明的逐字比较；一条逐字比较「加列时命令说了什么」的（多了 `defaultValueDefaulted`）。手写包的测试辅助 `st` 跟着每一列写 `default_value`。
+文件契约图第 5 组没改（第 3 刀的账里一起改）。
 
 ### 第 2 刀（2026-12-17，Claude Opus 5.5，分支 `old-major-consent`）
 

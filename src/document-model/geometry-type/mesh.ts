@@ -58,19 +58,19 @@ function restoreCornerEdge(read: (domain: string, column: string) => ArrayLike<n
 }
 // 六列都是内核（在的时候元婴照规矩查）。必须有的是五列；角的 edge 推得回来，不是必须有的（restore）。user 2026-12-04：「可以没有，但是有了一定得对，算内核」「内核和必须有是两个正交的概念」。
 const TRUTH: readonly TruthColumn[] = Object.freeze([
-  Object.freeze({ domain: "point", column: "position", type: "float_with_unit", tuple_size: 3, quantity: "length", newUnit: POINT_POSITION_UNIT } as const),
-  Object.freeze({ domain: "corner", column: "point", type: "index", tuple_size: 1, of: "point" } as const),
-  Object.freeze({ domain: "corner", column: "next", type: "index", tuple_size: 1, of: "corner" } as const),
-  Object.freeze({ domain: "corner", column: "edge", type: "index", tuple_size: 1, of: "edge", restore: restoreCornerEdge } as const),
-  Object.freeze({ domain: "face", column: "corner", type: "index", tuple_size: 1, of: "corner" } as const),
-  Object.freeze({ domain: "edge", column: "point", type: "index", tuple_size: 2, of: "point" } as const),
+  Object.freeze({ domain: "point", column: "position", type: "float_with_unit", tuple_size: 3, quantity: "length", newUnit: POINT_POSITION_UNIT, default_value: [0, 0, 0] } as const),
+  Object.freeze({ domain: "corner", column: "point", type: "index", tuple_size: 1, of: "point", default_value: [-1] } as const),
+  Object.freeze({ domain: "corner", column: "next", type: "index", tuple_size: 1, of: "corner", default_value: [-1] } as const),
+  Object.freeze({ domain: "corner", column: "edge", type: "index", tuple_size: 1, of: "edge", default_value: [-1], restore: restoreCornerEdge } as const),
+  Object.freeze({ domain: "face", column: "corner", type: "index", tuple_size: 1, of: "corner", default_value: [-1] } as const),
+  Object.freeze({ domain: "edge", column: "point", type: "index", tuple_size: 2, of: "point", default_value: [-1, -1] } as const),
 ]);
 
 // 内置列（上岸表第 114 件，user 2026-11-30：声明放进几何类型的登记）。继承规则和原来 src/freeform/kernel/provenance.ts 那张表一样
 //   （第 115 件 user 同日选了不简化）：并成一条时和 Blender 4.5 焊点、溶解点一致——BM_elem_flag_merge_ex：选中、接缝、平滑「有一个就算」，藏「都有才算」；
 //   Blender 的棱 = 不平滑，所以棱「都有才算」。平滑、auxiliary 是本仓自己的列（2026-12-14 平滑工单第 1 刀：soft 拿掉、意思并进平滑，老文件里的 soft 列当成不认识的列原样带着）。材质槽凭空挨着长出来时跟旁边。选中并的时候不一样不说（统筹 11-27）。
 const builtin = (name: string, type: "bool" | "generic_int", merge: "all" | "any" | "first", grown: "empty" | "neighbour", differ: "say" | "quiet"): ColumnSpec =>
-  Object.freeze({ name, type, inheritance: Object.freeze({ merge, grown, differ, interpolation: "nearest" as const }) });   // 内置列都是离散的：夹在几个之间 = 取占得最多的（绘制工单第 3 刀）
+  Object.freeze({ name, type, inheritance: Object.freeze({ merge, grown, differ, interpolation: "nearest" as const }), default_value: Object.freeze([0]) });   // 内置列都是离散的：夹在几个之间 = 取占得最多的（绘制工单第 3 刀）
 /** 内置列的声明，按名字（自由建模照名字拿；别的系统经 builtinColumnOf 按几何类型问）。 */
 export const MESH_BUILTIN_COLUMNS = Object.freeze({
   selected: builtin("selected", "bool", "any", "empty", "quiet"),                     // 选中（点、边、面）
@@ -109,7 +109,7 @@ export function meshDefaultInheritance(domain: string, spec: ColumnSpec): Column
 }
 
 /** Active Selection 的住处（上岸表第 126 件）：内置的表 active，三列各指着点、边、面。声明只在这里；建表的人（选择系统、自由建模的胶水）来拿。 */
-const activeColumn = (of: "point" | "edge" | "face"): ColumnSpec => Object.freeze({ name: of, type: "index", of });
+const activeColumn = (of: "point" | "edge" | "face"): ColumnSpec => Object.freeze({ name: of, type: "index", of, default_value: Object.freeze([-1]) });
 export const MESH_ACTIVE_TABLE = Object.freeze({ domain: "active", columns: Object.freeze([activeColumn("point"), activeColumn("edge"), activeColumn("face")]), rows: 1 });
 const ACTIVE = MESH_ACTIVE_TABLE.domain, ACTIVE_KINDS = ["point", "edge", "face"] as const;
 /** Active Selection 指着的那一个：哪一种图元、哪一行。 */

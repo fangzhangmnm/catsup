@@ -16,9 +16,13 @@ import { memoryFiles } from "../src/catsup-file/index.ts";
 import { readSafetensors, writeSafetensors } from "../src/utilities/binary-layout/index.ts";
 import { meshDefaultInheritance } from "../src/document-model/geometry-type/index.ts";
 import { parseTransform } from "../src/document-model/expansion/placement.ts";
+import { carried } from "../src/systems/modifiers/carry.ts";
+import { attributeTablesOf } from "../src/utilities/attribute-tables/index.ts";
 import { savedFiles } from "./document-file-kit.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
 
+const { readdirSync, readFileSync } = (await import("node:fs" as string)) as { readdirSync(p: URL, o: { recursive: true }): string[]; readFileSync(p: URL, enc: string): string };
+const throws = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}: ${String(e)}`); };
 const J = (v: unknown) => JSON.stringify(v);
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const A = gid(1);
@@ -72,15 +76,15 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
   });
   it("命令加列没写继承规则 = 照表补进声明；不认识的种类、带着的键照收", () => {
     const { d } = started(), c = columns(d, A);
-    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"float_with_unit","unit":"spawns/min","inheritance":{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"}}');
-    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inheritance":{"merge":"any","grown":"neighbour","differ":"say","interpolation":"nearest"}}');
-    eq(J(c["point.weight"][0]), '{"name":"weight","type":"generic_float","inheritance":{"merge":"first","grown":"empty","differ":"say","interpolation":"linear"},"unknown_fields":{"ui":{"widget":"slider"}}}');
-    eq(J(c["point.q"][0]), '{"name":"q","type":"unknown","store":"f64","tuple_size":4,"inheritance":{"merge":"first","grown":"empty","differ":"say","interpolation":"nearest"},"unknown_fields":{"type":"quaternion"}}');
-    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"generic_float","inheritance":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"}}', "自己写了的照写的（只缺 interpolation 那一栏 = 照表补这一栏）");
+    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"float_with_unit","unit":"spawns/min","inheritance":{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"},"default_value":[0]}');
+    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inheritance":{"merge":"any","grown":"neighbour","differ":"say","interpolation":"nearest"},"default_value":[0]}');
+    eq(J(c["point.weight"][0]), '{"name":"weight","type":"generic_float","inheritance":{"merge":"first","grown":"empty","differ":"say","interpolation":"linear"},"default_value":[0],"unknown_fields":{"ui":{"widget":"slider"}}}');
+    eq(J(c["point.q"][0]), '{"name":"q","type":"unknown","store":"f64","tuple_size":4,"inheritance":{"merge":"first","grown":"empty","differ":"say","interpolation":"nearest"},"default_value":[0,0,0,0],"unknown_fields":{"type":"quaternion"}}');
+    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"generic_float","inheritance":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"},"default_value":[0]}', "自己写了的照写的（只缺 interpolation 那一栏 = 照表补这一栏）");
     eq(d.checkRules().length, 0, "规矩都过");
     // 补了什么，命令说一声
     d.runGesture([{ name: "document.asset.add_attribute", args: { asset: A, domain: "corner", spec: { name: "uv_island", type: "generic_int" } } }]);
-    eq(J(d.lastComments()), '[{"code":"inheritDefaulted","domain":"corner","column":"uv_island","merge":"first","grown":"empty","differ":"say","interpolation":"nearest"}]');
+    eq(J(d.lastComments()), '[{"code":"inheritDefaulted","domain":"corner","column":"uv_island","merge":"first","grown":"empty","differ":"say","interpolation":"nearest"},{"code":"defaultValueDefaulted","domain":"corner","column":"uv_island","default_value":"[0]"}]');
   });
   it("存了再开：每一列的声明和数一样；进门没有要说的事", async () => {
     const { d } = started(), before = columns(d, A);
@@ -103,7 +107,7 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
     eq(J([door.blocking, door.droppable]), "[[],[]]", "不挡、不问丢不丢");
     eq(J(door.columnNotes.filter((n) => n.code === "interpolationDefaulted").map((n) => [`${n.domain}.${n.column}`, n.interpolation])), '[["edge.crease","linear"]]');
     const d2 = door.open().document;
-    eq(J(columns(d2, A)["edge.crease"][0]), '{"name":"crease","type":"generic_float","inheritance":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"}}', "别的三栏照文件里写的");
+    eq(J(columns(d2, A)["edge.crease"][0]), '{"name":"crease","type":"generic_float","inheritance":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"},"default_value":[0]}', "别的三栏照文件里写的");
     eq(J(dec(declarationsOf(await savedFiles(d2)), "edge", "crease").inheritance), '{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"}', "补上的这一栏存进了文件");
   });
   it("包里一列没写继承规则、一列的继承规则是不认识的词、一列多一个不认识的键：照开；没写的照表补上、不认识的原样带着，各说一句；再存，补上的写进文件、带着的原样在", async () => {
@@ -121,9 +125,9 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
       J(["inheritDefaulted", "face.is_trigger", "any"]), J(["inheritDefaulted", "face.spawn_rate", "first"]), J(["inheritNotRecognized", "face.is_trigger", ""]),
     ].sort()));
     const d2 = door.open().document, c = columns(d2, A);
-    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"float_with_unit","unit":"spawns/min","inheritance":{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"}}', "照表补上了");
-    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inheritance":{"merge":"any","grown":"neighbour","differ":"say","interpolation":"nearest"},"unknown_fields":{"inheritance":{"merge":"majority","grown":"empty","differ":"say"}}}', "不认识的那一份带着，程序照默认办");
-    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"generic_float","inheritance":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"},"unknown_fields":{"plugin_version":"2.1"}}');
+    eq(J(c["face.spawn_rate"][0]), '{"name":"spawn_rate","type":"float_with_unit","unit":"spawns/min","inheritance":{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"},"default_value":[0]}', "照表补上了");
+    eq(J(c["face.is_trigger"][0]), '{"name":"is_trigger","type":"bool","inheritance":{"merge":"any","grown":"neighbour","differ":"say","interpolation":"nearest"},"default_value":[0],"unknown_fields":{"inheritance":{"merge":"majority","grown":"empty","differ":"say"}}}', "不认识的那一份带着，程序照默认办");
+    eq(J(c["edge.crease"][0]), '{"name":"crease","type":"generic_float","inheritance":{"merge":"same","grown":"empty","differ":"quiet","interpolation":"linear"},"default_value":[0],"unknown_fields":{"plugin_version":"2.1"}}');
     eq(d2.checkRules().length, 0);
     const again = declarationsOf(await savedFiles(d2));
     eq(J(dec(again, "face", "spawn_rate").inheritance), '{"merge":"first","grown":"neighbour","differ":"say","interpolation":"linear"}', "补上的这一次存进了文件");
@@ -162,5 +166,104 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
   it("内核的块 transform 里多出不认识的键：照读认识的那几样（rotation 里面同样）", () => {
     eq(J(parseTransform({ position: [1, 2, 3], pivot: [0, 0, 0], rotation: { axis: [0, 0, 1], angle: 90, order: "xyz" } })), '{"position":[1,2,3],"rotation":{"axis":[0,0,1],"angle":90}}');
     eq(parseTransform({ position: [1, 2] }), null, "认识的键的值样子不对 = 认不出");
+  });
+});
+
+// 列的默认值工单第 1 刀（2026-12-17，Claude Opus 5.5）：一格凭空来时填什么 = 这一列自己声明的 default_value。
+describe("列的默认值：default_value", () => {
+  const INH = { merge: "same", grown: "empty", differ: "quiet", interpolation: "linear" } as const, NAN = { ...INH, grown: "nan" } as const;
+  type Spec = Extract<Parameters<Document["runGesture"]>[0][number], { readonly name: "document.asset.add_attribute" }>["args"]["spec"];
+  const add = (d: Document, domain: string, spec: Record<string, unknown>) => { const loose = spec as unknown as Spec; d.runGesture([{ name: "document.asset.add_attribute", args: { asset: A, domain, spec: loose } }]); };
+  const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] });
+  const boxed = (): Document => {
+    const d = createDocument(opts());
+    d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
+    d.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
+    return d;
+  };
+  const values = (d: Document, domain: string, name: string): string => columns(d, A)[`${domain}.${name}`][1];
+
+  it("加列时已经在的行、加行时没给值的格都填它（每个分量各填各的，null = NaN）；撤销、重做对；明写了 = 命令不说", () => {
+    const { d } = started();
+    add(d, "point", { name: "w3", type: "generic_float", tuple_size: 3, inheritance: INH, default_value: [1, -2.5, 0] });
+    eq(J(d.lastComments()), "[]");
+    add(d, "point", { name: "uv", type: "generic_float", tuple_size: 2, inheritance: NAN, default_value: [null, null] });
+    eq(values(d, "point", "w3"), "1,-2.5,0,1,-2.5,0"); eq(values(d, "point", "uv"), "NaN,NaN,NaN,NaN");
+    const before = J(columns(d, A));
+    d.runGesture([{ name: "document.asset.add_elements", args: { asset: A, domain: "point", count: 1 } }]);
+    eq(values(d, "point", "w3"), "1,-2.5,0,1,-2.5,0,1,-2.5,0"); eq(values(d, "point", "position").split(",").slice(6).join(), "0,0,0");
+    const after = J(columns(d, A));
+    d.undo(); eq(J(columns(d, A)), before); d.redo(); eq(J(columns(d, A)), after);
+  });
+  it("自由建模：凭空长出来的行、并到一起值不一样（same）填的都是它", () => {
+    const d = boxed();
+    add(d, "face", { name: "density", type: "generic_float", inheritance: INH, default_value: [1] });
+    add(d, "edge", { name: "width", type: "generic_float", inheritance: INH, default_value: [7] });
+    const faces = d.reader.table(A, "face")!.end;
+    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: A, domain: "face", attribute: "density", indices: Array.from({ length: faces }, (_, i) => i), values: Array.from({ length: faces }, (_, i) => 2 + i) } }]);
+    d.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [9, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    eq(values(d, "face", "density").split(",").slice(faces).join(), "1,1,1,1,1,1", "新的一个方块的六张面");
+    assert(values(d, "edge", "width").split(",").every((x) => x === "7"));
+  });
+  it("修改器带列：凭空的行填它；上一个修改器自己吐的、没有声明的列填 0", () => {
+    const { d } = started();
+    add(d, "point", { name: "w", type: "generic_float", tuple_size: 2, inheritance: INH, default_value: [1, 3] });
+    add(d, "point", { name: "to", type: "index", of: "face", inheritance: { ...INH, interpolation: "nearest" } });
+    add(d, "point", { name: "uv", type: "generic_float", inheritance: NAN });
+    const rows = { rows: 2, origin: Int32Array.from([0, -1]) };
+    const t = carried(attributeTablesOf(d.reader, A), { point: { ...rows, columns: { made: { tuple_size: 1, values: [5, 6] } } } }).tables;
+    eq([t.column("point", "w")[2], t.column("point", "w")[3], t.column("point", "to")[1], t.column("point", "uv")[1]].map(String).join(), "1,3,-1,NaN");
+    eq(carried(t, { point: rows }).tables.column("point", "made")[1], 0);
+  });
+  it("样子不对 = 当场拒，什么都没变", () => {
+    const { d } = started(), before = J(columns(d, A));
+    const bad: [string, Record<string, unknown>, RegExp][] = [
+      ["长度和宽对不上", { type: "generic_float", tuple_size: 2, default_value: [1] }, /not a list of 2 numbers/], ["不是清单", { type: "generic_float", default_value: 1 }, /not a list/],
+      ["行号列只许 −1", { type: "index", of: "face", default_value: [0] }, /an index column has -1/], ["布尔", { type: "bool", default_value: [2] }, /not 0 or 1/],
+      ["枚举", { type: "enum", names: ["a", "b"], default_value: [2] }, /not one of its 2 enum values/], ["整数", { type: "generic_int", default_value: [0.5] }, /not an integer/],
+      ["无穷大", { type: "generic_float", default_value: [Infinity] }, /finite/], ["真的 NaN", { type: "generic_float", inheritance: NAN, default_value: [NaN] }, /finite/], ["字符串", { type: "generic_float", default_value: ["1"] }, /not a finite number or null/],
+      ["整数列写 null", { type: "generic_int", default_value: [null] }, /only for float_with_unit/], ["null 没配 nan", { type: "generic_float", inheritance: INH, default_value: [null] }, /goes with/], ["nan 没配 null", { type: "generic_float", inheritance: NAN, default_value: [0] }, /has null everywhere/],
+    ];
+    for (const [what, spec, why] of bad) { throws(() => add(d, "point", { name: "x", ...spec }), why, what); eq(J(columns(d, A)), before, what); }
+  });
+  it("存：每一列的 default_value 都在文件头里；开回来一样，不说", async () => {
+    const d = boxed();
+    add(d, "face", { name: "density", type: "generic_float", inheritance: INH, default_value: [1] });
+    add(d, "corner", { name: "uv", type: "generic_float", tuple_size: 2, inheritance: NAN });
+    const files = await savedFiles(d), list = declarationsOf(files);
+    for (const x of list) assert(Array.isArray(x.default_value), `${x.domain}.${x.name}`);
+    eq(J([dec(list, "face", "density").default_value, dec(list, "corner", "uv").default_value, dec(list, "edge", "point").default_value]), "[[1],[null,null],[-1,-1]]");
+    const door = await inspectPackage(memoryFiles(files), { build: documentBuild(opts()) });
+    eq(door.columnNotes.length, 0); eq(J(columns(door.open().document, A)), J(columns(d, A)));
+  });
+  it("之前存的文件（没有 default_value）：照开，照类型补上、每一列一条，数不动，不算改过；再存写进文件", async () => {
+    const d = boxed();
+    add(d, "corner", { name: "uv", type: "generic_float", tuple_size: 2, inheritance: NAN });
+    const saved = await savedFiles(d), n = declarationsOf(saved).length;
+    const door = await inspectPackage(memoryFiles(editDeclarations(saved, (list) => { for (const x of list) delete x.default_value; })), { build: documentBuild(opts()) });
+    eq(J([door.blocking, door.droppable]), "[[],[]]"); eq(door.columnNotes.length, n); assert(door.columnNotes.every((x) => x.code === "defaultValueDefaulted"));
+    const d2 = door.open().document;
+    eq(J(columns(d2, A)), J(columns(d, A))); eq(d2.checkpoint.dirty, false);
+    eq(J(declarationsOf(await savedFiles(d2))), J(declarationsOf(saved)));
+  });
+  it("文件里写着、这个程序不认识的 default_value：照开，照类型补的办，说一句；再存原样写回", async () => {
+    const { d } = started();
+    const odd: [string, string, unknown][] = [["face", "spawn_rate", "half"], ["point", "weight", [1, 2]]];
+    const files = editDeclarations(await savedFiles(d), (list) => { for (const [dom, name, v] of odd) dec(list, dom, name).default_value = v; });
+    const door = await inspectPackage(memoryFiles(files), { build: documentBuild(OPTS()) });
+    eq(J([door.blocking, door.droppable]), "[[],[]]");
+    eq(J(door.columnNotes.filter((x) => x.code === "defaultValueNotRecognized").map((x) => `${x.domain}.${x.column}`).sort()), '["face.spawn_rate","point.weight"]');
+    const d2 = door.open().document, again = declarationsOf(await savedFiles(d2));
+    for (const [dom, name, v] of odd) { eq(J((columns(d2, A)[`${dom}.${name}`][0] as { default_value: unknown }).default_value), "[0]"); eq(J(dec(again, dom, name).default_value), J(v)); }
+  });
+  it("守卫：空格填什么只问 cellFromNothing，容器之外不手写「行号列 −1、别的 0」", () => {
+    const hits: string[] = [];
+    for (const top of ["document-model", "systems", "freeform", "derived-data", "catsup-file", "user-space", "workpiece-view", "utilities"])
+      for (const f of readdirSync(new URL(`../src/${top}/`, import.meta.url), { recursive: true })) {
+        if (!f.endsWith(".ts") || (top === "document-model" && f.replaceAll("\\", "/") === "undo/arrays.ts")) continue;
+        const text = readFileSync(new URL(`../src/${top}/${f}`, import.meta.url), "utf8");
+        if (/(===\s*"index"|\.of\s*!==\s*undefined)\s*\?\s*-1\b/.test(text)) hits.push(`${top}/${f}`);
+      }
+    eq(hits.join(), "");
   });
 });

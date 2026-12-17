@@ -40,13 +40,13 @@ Adds a new asset with the given type and properties. A definition whose geometry
 
 ### document.asset.add_attribute
 
-Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. Every element already in the domain gets the value the attribute declares for an element that comes from nothing: NaN if spec.inheritance.grown is nan, otherwise the default (0, false, the first name; -1 for type index).
+Adds an attribute to one domain of an asset; if the asset has no such domain yet, makes it with no elements. Every element already in the domain gets the value the attribute declares for an element that comes from nothing (spec.default_value).
 
 - 模块：document.asset
 - 参数：
   - `asset`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
-  - `spec`（必有）：record { name, type, store?, tuple_size?, of?, unit?, names?, inheritance?, unknown_fields? } — The attribute.
+  - `spec`（必有）：record { name, type, store?, tuple_size?, of?, unit?, names?, inheritance?, default_value?, unknown_fields? } — The attribute.
     - `name`（必有）：string
     - `type`（必有）：string — bool, enum, index, float_with_unit, int_with_unit, generic_float or generic_int; or unknown for a type this program does not know (then give store, and the type word in unknown_fields.type).
     - `store`（可省）：string — For type unknown: how each number is stored: f64, i32, u8 or bool.
@@ -59,8 +59,9 @@ Adds an attribute to one domain of an asset; if the asset has no such domain yet
       - `grown`（必有）：string — When an element grows next to another out of nothing: empty, neighbour, or nan (float_with_unit / generic_float only: filled with NaN, meaning none; such an attribute may hold NaN).
       - `differ`（必有）：string — When the merged values differ: say or quiet.
       - `interpolation`（可省）：string — When an element lies between several: linear (mixed by weight; float_with_unit / generic_float only) or nearest (the one with the most weight). Left out = filled in from the mesh's defaults, and said.
+    - `default_value`（可省）：list of json — What an element gets when it comes from nothing and no value is given: tuple_size entries, each a number of the attribute's type (bool 0 / 1, enum the index of the name, index always -1) or null (NaN, meaning none; float_with_unit / generic_float only, and it goes with inheritance.grown nan). Left out = filled in by type (-1 for index, null with grown nan, otherwise 0), and the command says so.
     - `unknown_fields`（可省）：map string → json（可以空） — Keys of its declaration this program does not read; kept as they are and written back to the file.
-  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (elements x tuple_size); left out = every element gets the default (0 / false; -1 for an index attribute).
+  - `values`（可省）：numbers<f64>（可以空） — Its values for the elements already there (elements x tuple_size); left out = every element gets the attribute's default_value.
 
 ### document.asset.add_elements
 
@@ -71,7 +72,7 @@ Adds elements to one domain of an asset; gives back their indices. The domain mu
   - `asset`（必有）：guid — The asset to write.
   - `domain`（必有）：string — The kind of element (point, corner, face, edge, ...): which domain of the asset.
   - `count`（必有）：number — How many elements to add.
-  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new elements (count x that attribute's tuple_size); an attribute that is not given gets its default (0 / false; -1 for an index attribute).
+  - `values`（可省）：map string → numbers<f64>（可以空） — Attribute name to values for the new elements (count x that attribute's tuple_size); an attribute that is not given gets its default_value.
 
 ### document.asset.copy
 

@@ -72,6 +72,7 @@ export type Declare = Record<string, string | { type: string; of?: string; unit?
 /** 造一份几何的字节（契约 18，上岸表第 127 件：一列一个数组）。ts 的键照旧写成「图元种类.列名」（在第一个点断开）；
  *  这里把它们翻成文件里的样子：数组照图元种类、列名排好叫 "0"、"1"……，文件头的 attributes = 一列一条声明的清单（和文件库写出去的一样）。
  *  列的种类照数组自己造：F64 = generic_float、I32 = generic_int、BOOL = bool；declare 里点到的列照 declare（U8 的列要自己写成 enum）。
+ *  default_value 照类型写（行号列 −1，别的 0），和文件库写出去的一样（列的默认值工单第 1 刀，2026-12-17）。
  *  键里没有点的数组、declare 点到却不在的列：原样带着（造坏的文件用）。meta 里自己带了 attributes = 数组和文件头都原样用，不翻（造坏的文件头用）。 */
 export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}, declare: Declare = {}): Uint8Array => {
   if (Object.prototype.hasOwnProperty.call(meta, "attributes")) return writeSafetensors(new Map(Object.entries(ts)), meta);
@@ -83,7 +84,8 @@ export const st = (ts: Record<string, Tensor>, meta: Record<string, string> = {}
   cols.forEach((c, i) => {
     const t = ts[c.key], d = declare[c.key];
     const dec = typeof d === "string" ? { type: "index", of: d } : d ?? { type: t.dtype === "F64" ? "generic_float" : t.dtype === "I32" ? "generic_int" : t.dtype === "BOOL" ? "bool" : "enum" };
-    list.push({ domain: c.domain, name: c.name, ...dec, array: String(i) });
+    const empty = (dec as { default_value?: unknown }).default_value ?? new Array((t.shape[1] as number | undefined) ?? 1).fill(dec.type === "index" ? -1 : 0);
+    list.push({ domain: c.domain, name: c.name, ...dec, default_value: empty, array: String(i) });
     out.set(String(i), t);
   });
   for (const k of Object.keys(ts)) if (!cut(k)) out.set(k, ts[k]);   // 没人点到的数组：原样（造坏的用）
