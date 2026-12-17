@@ -152,14 +152,15 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   const pixelSize = row.pixel ? Math.max(1, Number(o.pixelSize ?? 1)) : null;   // 几格宽
   const brush: ApiCommandMap["paint.stroke"]["brush"] = { color: erase ? [0, 0, 0] : hexToRgb(o.color ?? "#202020"), hardness, accumulate: row.composite === "buildup" ? "over" : "max", ...(erase ? { erase: true } : {}), ...(pixelSize !== null ? { pixel: true, pixel_size: pixelSize } : {}) };
   // 屏幕上的中心线 → 表面上的路。定了型的点（frozenCount 之前）不再变，算过的留着
-  const pf = at.pf, vp = at.vp, sample = at, paintLayer = ctx.paintLayer;   // 这一笔落在起笔那一刻点着的图层（一笔当中换了点着的也不换）
+  let view: PointerSample = at;   // 最新一下的视角：一笔当中转了视角，新的落点照新的（每一下带着自己那一刻的相机，不会自己变）
+  const paintLayer = ctx.paintLayer;   // 这一笔落在起笔那一刻点着的图层（一笔当中换了点着的也不换）
   const cache: { x: number; y: number; hit: readonly number[] | null }[] = [];
   // 像素笔：碰到过的最短的 texel（文件头）。只会变短；已经定型的笔尖不受影响
   let shortest = unit, floor = unit;
   /** 这一笔在空间里的直径：第一次打中的那一点定，之后不变；null = 还没打中过（也就还没有笔尖可交）。 */
   let size: number | null = null;
   const sizeFrom = (x: number, y: number, hitAt: readonly number[]): void => {
-    const px = pixelLengthAt(ctx, { ...sample, x, y }, hitAt), s = pixelSize !== null ? pixelSize * unit : px ? Math.max(1, Number(o.size ?? row.size)) * px : 0;
+    const px = pixelLengthAt(ctx, { ...view, x, y }, hitAt), s = pixelSize !== null ? pixelSize * unit : px ? Math.max(1, Number(o.size ?? row.size)) * px : 0;
     if (!(s > 0)) return;
     size = s; floor = Math.min(unit, px ?? unit);
   };
@@ -171,7 +172,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
       for (let i = 0; i < count; i++) {
         const c = cache[i];
         if (c && c.x === cx[i] && c.y === cy[i]) { pts.push(c.hit); continue; }
-        const r = seenRayOf(ctx, { ...sample, pf, vp }, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r, pixelSize !== null ? st.uv : undefined) : null;
+        const r = seenRayOf(ctx, view, cx[i], cy[i]), h = r ? ctx.surfaceHit(layer, r, pixelSize !== null ? st.uv : undefined) : null;
         if (h && size === null) sizeFrom(cx[i], cy[i], h.at);
         if (h) seen(h.texelLength);
         cache[i] = { x: cx[i], y: cy[i], hit: h ? h.at : null };
@@ -204,7 +205,7 @@ function openBrushGesture(ctx: ToolCtx, at: PointerSample, rows: readonly BrushP
   /** tail 给了 = 这一笔后面还有；null = 收笔。 */
   const strokeOf = (tips: Float64Array, tail: Float64Array | null): ApiCall =>
     ({ name: "paint.stroke", args: { asset: layer, semantic: target, tips: faded(tips), brush, ...(paintLayer !== null ? { layer: paintLayer } : {}), ...(tail ? { unfinished: true, tail: faded(tail) } : {}) } });
-  const feed = (s: PointerSample): void => { if (s === lastAdded || (s.x === lastAdded.x && s.y === lastAdded.y)) return; const q = sampleOf(s); feel.add(q); before?.push(q); lastAdded = s; };
+  const feed = (s: PointerSample): void => { view = s; if (s === lastAdded || (s.x === lastAdded.x && s.y === lastAdded.y)) return; const q = sampleOf(s); feel.add(q); before?.push(q); lastAdded = s; };
   let sent = false;   // 交过「后面还有」的没有：交过 = 一定要收尾；没交过、也没有笔尖 = 这一笔什么都没画
   return {
     label: erase ? "擦" : "画",

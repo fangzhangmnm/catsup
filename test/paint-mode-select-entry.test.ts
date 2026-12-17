@@ -44,7 +44,7 @@ function rig(canvas: boolean) {
   const ch = openToolChannel<InputSample>({ phonology: () => k.input.phonology(), sink: (e) => k.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };
-  const feed = (kind: RawKind, x: number, y: number) => { const s: InputSample = { x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, vp: VP }; if (kind === "move") k.input.cursor(s); ch.feed(kind, s); };
+  const feed = (kind: RawKind, x: number, y: number) => { const s: InputSample = { x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, ...k.input.viewport() }; if (kind === "move") k.input.cursor(s); ch.feed(kind, s); };
   const click = (x: number, y: number) => { feed("move", x, y); feed("down", x, y); feed("up", x, y); t += 1000; };
   const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;
   const selectedFaces = () => { const tb = d.reader.table(ROOT, "face")!; if (!tb.columns().some((c) => c.name === "selected")) return 0; const c = tb.column("selected"); let n = 0; for (let i = 0; i < tb.end; i++) if (tb.alive(i) && c[i] === 1) n++; return n; };

@@ -41,6 +41,9 @@ export class OrbitCamera implements PointerFrame {
   fovY = (50 * Math.PI) / 180; // 透视竖直视场角（SU 默认 35° 偏窄；50° 更像 Blender 默认镜头）
   nearMin = NEAR_MIN;          // 眼前钳位深度（步行模式 0.05：贴墙的吸附目标也要投得准）
 
+  /** 拍一份快照：之后这台相机再转再挪，快照不变（target 每次换的是整个对象，不原地改）。一下指针带着的相机就是它（输入模块施工单第 31 刀）。 */
+  snapshot(): OrbitCamera { return Object.assign(new OrbitCamera(), this); }
+
   /** target→eye 方向（单位）。 */
   eyeDir(): Pt3 {
     const cp = cos(this.pitch);

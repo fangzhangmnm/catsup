@@ -48,7 +48,7 @@ function rig(dev: "mouse" | "pen" | "touch") {
   const ch = openToolChannel<InputSample>({ phonology: () => it.input.phonology(), sink: (e) => it.input.pointer(e) });
   let t = 0, p = 0.5;
   const mods = { shift: false, ctrl: false, alt: false };
-  const S = (x: number, y: number): InputSample => ({ x, y, t: (t += 16), device: dev, pressure: p, mods, vp: VP });
+  const S = (x: number, y: number): InputSample => ({ x, y, t: (t += 16), device: dev, pressure: p, mods, ...it.input.viewport() });
   const feed = (kind: RawKind, x: number, y: number) => { const s = S(x, y); if (kind === "move") it.input.cursor(s); ch.feed(kind, s); };
   const click = (x: number, y: number) => { feed("down", x, y); feed("up", x, y); };
   const key = (k: string) => it.input.key({ kind: "down", key: k, code: k.length === 1 ? `Key${k.toUpperCase()}` : k, mods, meta: false, repeat: false, t: 0 });
@@ -118,5 +118,25 @@ describe("桥接工具：点第一头、转视角、点第二头", () => {
     const b = at(s.bottom);
     for (let k = 1; k <= 10; k++) r.feed("move", a.x + (b.x - a.x) * k / 10, a.y + (b.y - a.y) * k / 10);
     hard(r, b.x, b.y); joined(s, "笔");
+  });
+  // 输入模块施工单第 31 刀（UX 表第 139 件）：按下那一下带着按下时的相机，分出点还是拖之后才交，中间转了视角也不落错
+  it("笔：重按第一头之后一点不动就转视角", () => {
+    const s = setup("pen"), { r, at } = s, a = at(s.top);
+    r.press(0.15); r.feed("down", a.x, a.y); hard(r, a.x, a.y);
+    r.cam.pitch = -0.5; r.feed("move", a.x, a.y);   // 相机动了 = 设备层照原位置补一下
+    const b = at(s.bottom);
+    for (let k = 1; k <= 10; k++) r.feed("move", a.x + (b.x - a.x) * k / 10, a.y + (b.y - a.y) * k / 10);
+    hard(r, b.x, b.y); joined(s, "笔，没挪过");
+  });
+  it("按着不动转视角、再抬起（点）：点中的是按下时指着的", () => {
+    const s = setup("mouse"), { r, at } = s, a = at(s.top);
+    r.feed("down", a.x, a.y); r.cam.pitch = -0.5; r.feed("up", a.x, a.y);
+    eq(r.it.input.gestureInProgress(), true, "第一头定了");
+    const b = at(s.bottom); r.feed("move", b.x, b.y); r.click(b.x, b.y); joined(s, "点");
+  });
+  it("交出来的相机和视口是快照：之后相机再转也不变", () => {
+    const { r } = setup("mouse"), v = r.it.input.viewport(), before = JSON.stringify(v.pf.ray(100, 100, v.vp));
+    r.cam.orbit(50, 20); r.cam.zoomBy(2);
+    eq(JSON.stringify(v.pf.ray(100, 100, v.vp)), before); eq(JSON.stringify(r.it.input.viewport().pf.ray(100, 100, v.vp)) === before, false);
   });
 });

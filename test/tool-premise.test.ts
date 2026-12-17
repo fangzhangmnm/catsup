@@ -58,7 +58,7 @@ function rig(how: "calls" | "dialog" | "none" = "calls") {
   const ch = openToolChannel<InputSample>({ phonology: () => it.input.phonology(), sink: (e) => it.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };
-  const S = (x: number, y: number): InputSample => ({ x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, vp: VP });
+  const S = (x: number, y: number): InputSample => ({ x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, ...it.input.viewport() });
   const feed = (kind: RawKind, x: number, y: number) => { const s = S(x, y); if (kind === "move") it.input.cursor(s); ch.feed(kind, s); };
   const click = (x: number, y: number) => { feed("down", x, y); feed("up", x, y); };
   const key = (k: string) => it.input.key({ kind: "down", key: k, code: k.length === 1 ? `Key${k.toUpperCase()}` : k, mods, meta: false, repeat: false, t: 0 });

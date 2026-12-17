@@ -54,7 +54,7 @@ import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { openSnapCache } from "../../systems/snap/cache.ts";
 import type { ToolBase } from "../tools/base.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, GESTURE_SECONDARY, type PointerSample, type RawPointerSample, type SelectionWindowItem } from "../tools/tool.ts";
-import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample } from "../input-abstraction/index.ts";
+import type { ConfirmCancelInput, EntryDevice, InputReceiver, InputSample, SampledView } from "../input-abstraction/index.ts";
 import type { Workbench } from "../workbench/index.ts";
 import { openLayerPath } from "./layer-path.ts";
 import { ACTIVE_PATH, HIERARCHY_EXPANDED, HIERARCHY_MERGED, MODE, PAINT_LAYER, PAINT_TARGET, TOOL, type EditAidTier, type FloatWindowState } from "../workbench/keys.ts";
@@ -325,18 +325,23 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   // ---------- 光标最后的位置（输入那一侧递进来的最后一下：工具指针、右键、整个窗口上的挪动） ----------
   let last: InputSample | null = null;
-  /** 补上这一刻的相机和视口。 */
-  const raw = (s: InputSample): RawPointerSample => ({ x: s.x, y: s.y, pf: deps.camera(), vp: deps.vp, device: s.device, pressure: s.pressure, t: s.t, mods: s.mods });
+  /** 现在的相机和视口，拍成快照（相机、视口在壳里都是原地改的同一个对象，不拍就会跟着变）。 */
+  const viewNow = (): SampledView => ({ pf: deps.camera().snapshot(), vp: { ...deps.vp } });
+  /** 交给底座的一下：相机和视口是采到这一下那一刻的，这里不补、不换（输入模块施工单第 31 刀）。 */
+  const raw = (s: InputSample): RawPointerSample => ({ x: s.x, y: s.y, pf: s.pf, vp: s.vp, device: s.device, pressure: s.pressure, t: s.t, mods: s.mods });
+  /** 光标停着的那个位置照现在的视角新采一下（光标的位置是真相，视角跟着现在走）。 */
+  const resampled = (s: InputSample): InputSample => ({ ...s, ...viewNow() });
   /** 不是点也不是拖的一下（键盘起手的起点、右键菜单的位置）。 */
   const still = (s: InputSample): PointerSample => ({ ...raw(s), clicks: 1, motion: null });
-  const cursorAt = (): PointerSample | null => (last ? still(last) : null);
+  const cursorAt = (): PointerSample | null => (last ? still(resampled(last)) : null);
   /** 照光标最后的位置补一帧（软选择半径、滚轮改了工具的一格之后）：拖着 = 一下「拖」，等着 = 一下「悬停」；
    *  没有手势 = 一下「悬停」（2026-12-02：环切切之前滚轮改了几刀，悬停的预览要跟着重画）。 */
   const refresh = (): void => {
     const g = base.state.gesture;
     if (!last) return;
-    if (!g) { base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); return; }
-    if (g.phase === "wait") base.pointer({ ...raw(last), kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...raw(last), kind: "drag", clicks: 1, motion: "drag" });
+    const now = raw(resampled(last));
+    if (!g) { base.pointer({ ...now, kind: "hover", clicks: 1, motion: null }); return; }
+    if (g.phase === "wait") base.pointer({ ...now, kind: "hover", clicks: 1, motion: null }); else base.pointer({ ...now, kind: "drag", clicks: 1, motion: "drag" });
   };
   /** 摄像机模块（施工单第 13 刀）：视角音位、没被认领的滚轮、右上角的拖柄经它转 / 平移 / 缩放。 */
   const camera = openCamera({ camAct: deps.camAct, get vp() { return deps.vp; } });
@@ -354,7 +359,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (base.state.gesture) return;
     const before = base.state.selectionWindow?.n ?? null;
     contextDevice = "mouse";
-    base.context(cursorAt() ?? still({ x: deps.vp.w / 2, y: deps.vp.h / 2, t: performance.now(), device: "mouse", pressure: 0, mods: { shift: false, ctrl: false, alt: false }, vp: deps.vp }), { hit });
+    base.context(cursorAt() ?? still({ x: deps.vp.w / 2, y: deps.vp.h / 2, t: performance.now(), device: "mouse", pressure: 0, mods: { shift: false, ctrl: false, alt: false }, ...viewNow() }), { hit });
     if ((base.state.selectionWindow?.n ?? null) !== before) popupFromBase({ list, row });
   };
   /** 清单（2026-12-06）：一种视图一份，都是 lists/list.ts 那一个形状；这里只照名字接，不认识里面是什么。现在只有层级。
@@ -711,7 +716,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       if (id.startsWith(RAIL_SHORTCUT_ITEM)) {   // 左栏上叫快捷工具的变体的那一格（UX 表第 131 件）：进着它 = 退出；不然进它（④ 进来不起手，所以光标在哪不要紧：没进过画布就拿视口正中）
         const t = id.slice(RAIL_SHORTCUT_ITEM.length);
         if (base.state.shortcutTool === t) base.exitShortcutTool();
-        else if (!base.state.gesture && registered.has(t)) base.enterShortcutTool(t, cursorAt() ?? still({ x: deps.vp.w / 2, y: deps.vp.h / 2, t: performance.now(), device: "mouse", pressure: 0, mods: { shift: false, ctrl: false, alt: false }, vp: deps.vp }), undefined, "mouse");
+        else if (!base.state.gesture && registered.has(t)) base.enterShortcutTool(t, cursorAt() ?? still({ x: deps.vp.w / 2, y: deps.vp.h / 2, t: performance.now(), device: "mouse", pressure: 0, mods: { shift: false, ctrl: false, alt: false }, ...viewNow() }), undefined, "mouse");
         stale = true; return; }
       if (id.startsWith("tool:")) { pickTool(id.slice(5)); return; }
       if (id === SHORTCUT_TOOL_EXIT) { base.exitShortcutTool(); stale = true; return; }
@@ -876,7 +881,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
         penLight: ph.penLight,   // 刀、环切、面、拉出、移动、旋转、缩放、复制声明了「hover」：笔轻按是悬停、重按才算点选
       };
     },
-    viewport: () => deps.vp,
+    viewport: viewNow,
   };
   return {
     ui,

@@ -25,7 +25,7 @@
 // 笔重按那一刻笔尖闪一圈：硬件驱动层的事（user 12-11「重按的闪烁应该是设备驱动层的事情」）——接线里笔的驱动交回的特征带 hardAt（这支笔报压感）就当场报（openToolChannel 的 onHard），
 //   不问音系、不问工具，所以哪把工具里按重了都闪；attachInput 换成 client 坐标交 opts.onHardPress。圈是界面层画的（src/app/ui/press-pulse.ts，盖在画布上的网页元素，不进渲染、不跟画风像素化）。
 // 没做的：虚拟鼠标（屏幕上的小控件，单键鼠标）、VR 手柄——来了都从 openToolChannel 的 feed 进来，device 用它们自己的词；VR 直接触碰要的抓住 / 抓拽 / 放开、球形 query（施工单第 7 刀）。
-import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
+import type { PointerFrame, ScreenPlacement, Viewport } from "../../systems/pointer-frame/index.ts";
 import { PressClassifier, type Classified } from "./press.ts";
 import type { Phonology } from "./phonology.ts";
 import { confirmCancelOf, type ConfirmCancelInput } from "./confirm-cancel.ts";
@@ -108,12 +108,17 @@ export function openToolChannel<S extends DeviceSample>(opts: {
   };
 }
 
-/** 交出去的一下指针：画布本地 CSS px、事件时间 ms、设备、压力 0..1、按着的修饰键、这一刻的视口（换算点按容差用）。 */
-export interface InputSample {
+/** 某一刻的视角：相机和视口的快照，之后相机再动、屏再变都不改它。输入模块只转手，不看相机里面（视口的高换算点按容差用）。 */
+export interface SampledView { readonly pf: PointerFrame; readonly vp: Viewport }
+/**
+ * 交出去的一下指针：屏上的位置、事件时间 ms、设备、压力 0..1、按着的修饰键、采到这一下那一刻的相机和视口（SampledView）。
+ * 相机和视口在采到的那一刻就定了，之后谁也不再补、不再换（施工单第 31 刀，2026-12-17）：按下那一下可以隔一会儿才交出去（分出点还是拖之后），
+ *   中间转了视角，它指着的仍然是按下时指着的地方。相机动了、指针没动 = 新采的一下。
+ */
+export interface InputSample extends SampledView {
   readonly x: number; readonly y: number; readonly t: number;
   readonly device: Device; readonly pressure: number;
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean };
-  readonly vp: { readonly w: number; readonly h: number };
 }
 /**
  * 滚了一下滚轮（2026-12-02）：x / y = 光标那一点（画布本地 CSS px），mods = 按着的修饰键；dyPx = 往下滚为正的 CSS px（缩放照它的方向走）；
@@ -174,8 +179,8 @@ export interface InputReceiver {
   /** 问：这一刻的音系（phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
    *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */
   phonology(): Phonology;
-  /** 问：这一刻的视口（CSS px）。 */
-  viewport(): { readonly w: number; readonly h: number };
+  /** 问：这一刻的相机和视口（快照；收的那一方保证交出来的之后不变）。采一下指针问一次。 */
+  viewport(): SampledView;
 }
 /**
  * 一下指针按下，不管落在哪（施工单第 17 刀）。onViewport = 落在视口（画布）上；where = 落点，对收的那一方不透明
@@ -220,7 +225,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     x: p.x, y: p.y, t: p.at ?? performance.now(),
     device: p.pointerType === "pen" || p.pointerType === "touch" ? p.pointerType : "mouse", pressure: p.pressure ?? 0.5,
     mods: { shift: p.shiftKey, ctrl: p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey, alt: !!p.altKey },   // Ctrl 单独一位（按着 Alt 也分得出；2026-11-28）
-    vp: receiver.viewport(),
+    ...receiver.viewport(),
   });
   /** 一下键交出去（实体键盘的、屏幕上的修饰键的都走这里）。 */
   const keySink = (e: KeyEvent): void => {
@@ -245,8 +250,8 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   // 屏幕上的「…」钮点了一下 = 右键音位（2026-12-11）：位置 = 工具指针最后的一下（还没有 = 视口正中），修饰键带上屏幕上按着的；面开着时不交（同指针按下）。
   const offScreenTaps = onScreen?.listenTap(() => {
     if (opts.gate && !opts.gate.admits("pointer")) return;
-    const vp = receiver.viewport(), h = onScreen.held();
-    const at: InputSample = last ? { ...last, t: performance.now(), vp } : { x: vp.w / 2, y: vp.h / 2, t: performance.now(), device: "touch", pressure: 0.5, mods: h, vp };
+    const view = receiver.viewport(), h = onScreen.held();   // 点这颗钮 = 在那个位置新采一下，带现在的视角
+    const at: InputSample = last ? { ...last, t: performance.now(), ...view } : { x: view.vp.w / 2, y: view.vp.h / 2, t: performance.now(), device: "touch", pressure: 0.5, mods: h, ...view };
     receiver.rightClick({ ...at, mods: { shift: at.mods.shift || h.shift, ctrl: at.mods.ctrl || h.ctrl, alt: at.mods.alt || h.alt } });
   });
   // 屏幕上的修饰键失焦、到后台不放开：它是切换的（锁住是一个状态，同 Caps Lock；user 12-11「把shift换成切换的」），钮上一直亮着，放开只由人再点一下。
@@ -277,7 +282,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     hierarchyTapAt: () => {},     // 手指双击进出一层：没接
     draw: () => {},               // 画不画由读相机和底座状态的那一方自己看账
     look: (l: LookPointer) => receiver.look({ how: l.how, button: l.button, mods: { shift: l.shiftKey, ctrl: l.ctrlKey, alt: l.altKey }, dxPx: l.dx, dyPx: l.dy, pinch: l.pinch, x: l.x, y: l.y, toolHeld: l.toolHeld }),
-    vp: () => receiver.viewport(),
+    vp: () => receiver.viewport().vp,
     wheel: (w) => receiver.wheel({ x: w.x, y: w.y, mods: { shift: w.shiftKey, ctrl: w.ctrlKey, alt: w.altKey }, dyPx: w.dyPx, notches: notches.feed(w.dyPx) }),
   };
   const gate = opts.gate;
@@ -294,7 +299,8 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
       if (!eaten && p.onViewport) watch?.press?.({ device: p.device, button: p.button, mods: p.mods });   // 只看的口（第 18 刀）
       return eaten;
     },
-    onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y }; receiver.rightClick(last); },   // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
+    onRightClick: (x, y) => { if (!last) return; last = { ...last, x, y, ...receiver.viewport() }; receiver.rightClick(last); },   // 位置是这一刻的，视角也是这一刻的（last 可以是转视角之前的一下）
+      // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
   penHard = (at) => route.penHard(at);
   return { keyboardPlace: () => place, dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); offScreenTaps?.(); onScreen?.releaseAll(); } };

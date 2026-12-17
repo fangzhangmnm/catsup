@@ -104,7 +104,7 @@ describe("软选择的不透明度（2026-12-12）", () => {
       const VPx = VP;
       const ch = openToolChannel<never>({ phonology: () => k.input.phonology(), sink: (e) => k.input.pointer(e) });
       let t = 0; const mods = { shift: false, ctrl: false, alt: false };
-      const S = (x: number, y: number) => ({ x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, vp: VPx }) as never;
+      const S = (x: number, y: number) => ({ x, y, t: (t += 16), device: "mouse", pressure: 0.5, mods, ...k.input.viewport() }) as never;
       const feed = (kind: "down" | "up" | "move", x: number, y: number) => { const s = S(x, y); if (kind === "move") k.input.cursor(s); ch.feed(kind, s); };
       const top = cam.project({ x: 0, y: 0, z: 1 }, VPx)!;
       const c0 = d.reader.table(BOX, "point")!.column("position"); let z1 = -Infinity, z0 = Infinity;

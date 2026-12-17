@@ -43,7 +43,7 @@ function rig() {
   const ch = openToolChannel<InputSample>({ phonology: () => k.input.phonology(), sink: (e) => k.input.pointer(e) });
   let t = 0;
   const mods = { shift: false, ctrl: false, alt: false };
-  const S = (x: number, y: number): InputSample => ({ x, y, t, device: "mouse", pressure: 0.5, mods, vp: VP });
+  const S = (x: number, y: number): InputSample => ({ x, y, t, device: "mouse", pressure: 0.5, mods, ...k.input.viewport() });
   /** 单击（和上一下隔开，不连成双击）。 */
   const click = (x: number, y: number) => { t += 2000; k.input.cursor(S(x, y)); ch.feed("move", S(x, y)); ch.feed("down", S(x, y)); t += 16; ch.feed("up", S(x, y)); };
   const top = cam.project({ x: 0, y: 0, z: 1 }, VP)!;

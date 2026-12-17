@@ -54,10 +54,10 @@ function rig(options: Readonly<Record<string, string | number | boolean>> = {}, 
     options: (t) => ({ ...defaultRow(t), ...options }), surfaceHit: (asset, ray, column) => { const h = finalSurfaceHit(d, asset, ray); return h && column !== undefined ? { ...h, texel: surfaceTexelAt(d, asset, column, h), texelLength: surfaceTexelLength(d, asset, column, h) } : h; } });
   base.setTool(PAINT_PEN);
   const ch = openToolChannel<RawPointerSample>({ phonology: () => ({ penLight: "press" }), sink: (e) => base.pointer(e) });
-  let t = 0;
-  const P = (kind: RawKind, x: number, y: number): void => ch.feed(kind, { x, y, pf: cam, vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } });
+  let t = 0, live = false;   // live = 每一下交同一个会原地变的相机（对照用）；平时照输入模块的样子，每一下各带一份快照
+  const P = (kind: RawKind, x: number, y: number): void => ch.feed(kind, { x, y, pf: live ? cam : cam.snapshot(), vp: VP, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } });
   const picture = (): Uint8Array => (d.reader.blob(IMAGE) as Painting).picture()!.rgba.slice();
-  return { d, api, base, cam, P, strokes, rollbacks: () => rollbacks, picture };
+  return { live: () => { live = true; }, d, api, base, cam, P, strokes, rollbacks: () => rollbacks, picture };
 }
 const drag = (r: ReturnType<typeof rig>, n = 14): void => { r.P("down", 340, 290); for (let i = 1; i <= n; i++) r.P("move", 340 + i * 9, 290 + 12 * Math.sin(i / 2)); };
 const END: readonly [number, number] = [340 + 14 * 9, 290 + 12 * Math.sin(7)];
@@ -98,6 +98,18 @@ describe("画笔经底座画一笔", () => {
       for (const [key, long] of walked) { cells++; const [x, y] = key.split(",").map(Number); if (!pic.rgba[4 * (y * pic.width + x) + 3]) longest = Math.max(longest, long); }
       assert(cells > 10, `线走过 ${cells} 格`); assert(longest < 0.5, `细分 ${levels} 级：漏了一格，线在里面走过 ${longest.toFixed(2)} 格`);
     }
+  });
+  it("一笔当中转视角：转了之后的落点照新的视角（输入模块施工单第 31 刀：每一下带着自己那一刻的相机）", () => {
+    const tips = (how: "live" | "each" | "still"): Float64Array => {
+      const r = rig(); if (how === "live") r.live();
+      r.P("down", 340, 290); for (let i = 1; i <= 7; i++) r.P("move", 340 + i * 9, 290);
+      if (how !== "still") r.cam.yaw -= 0.15;
+      for (let i = 8; i <= 14; i++) r.P("move", 340 + i * 9, 290);
+      r.P("up", 340 + 14 * 9, 290);
+      return joined(r.strokes.map((s) => s.tips));
+    };
+    const each = tips("each"); same(each, tips("live"), "和现看相机一样");
+    const still = tips("still"); assert(each.length !== still.length || each.some((v, i) => v !== still[i]), "转了和没转不一样");
   });
   it("回车 = 在最后的位置收尾落定；之后抬手不再起一笔", () => {
     const r = rig(), steps = historyLength(r.d);
