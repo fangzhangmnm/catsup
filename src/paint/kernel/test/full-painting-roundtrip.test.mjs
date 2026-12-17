@@ -5,6 +5,7 @@
 import { describe, it, assert, eq } from "./runner.mjs";
 
 const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts");
+const { headlessInject } = await import("../src/backend/headless-inject.ts");
 const { SoftGl2Port } = await import("../src/backend/soft-gl2-port.ts");
 const { GlRoom, poolCapacityForBudget } = await import("../src/backend/gl/gl-room.ts");
 const { RasterService } = await import("../src/backend/gl/raster-service.ts");
@@ -21,7 +22,7 @@ const bytesEq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
 function mkInject() {
   const port = new SoftGl2Port();
   const raster = new RasterService(new GlRoom(port, poolCapacityForBudget(256 * 1024 * 1024)));
-  return { appVersion: "v0.0.0-full", gl: port, compositorBytes: (n, w, h) => raster.compositeToBytes(n, w, h) };
+  return headlessInject({ appVersion: "v0.0.0-full", gl: port, compositorBytes: (n, w, h) => raster.compositeToBytes(n, w, h) });
 }
 
 const pts = (n, x0, y0, dx, dy, p = 0.8) => {

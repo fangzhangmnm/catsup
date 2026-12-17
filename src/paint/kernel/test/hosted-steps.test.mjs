@@ -164,8 +164,9 @@ describe("画画内核的撤销出口（0-2）", () => {
 
   it("后端注入口：给了 stepHost = 画一笔落一步交给宿主、宿主翻得回去；backend.undo 抛；不给 = 和以前一样", async () => {
     const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts");
+    const { headlessInject } = await import("../src/backend/headless-inject.ts");
     const host = new Host(), art = {};   // 后端建的时候装载会清一次步（宿主先收到一次 onReset），那时 art 还空着
-    const be = WeebPaintBackend.blank({ width: 64, height: 64 }, { appVersion: "v0.0.0-test", stepHost: host.stepHost(() => ({ hs: art.hs, hist: art.hist })) });
+    const be = WeebPaintBackend.blank({ width: 64, height: 64 }, headlessInject({ appVersion: "v0.0.0-test", stepHost: host.stepHost(() => ({ hs: art.hs, hist: art.hist })) }));
     art.hs = be.history.steps; art.hist = be.history;
     const before = be.wp2.layerTiles.getRegion(be.docInfo().activeId, 0, 0, 64, 64).slice();
     const pts = new Float32Array([10, 10, 0.8, 0, 30, 20, 0.8, 16, 50, 40, 0.8, 32]);

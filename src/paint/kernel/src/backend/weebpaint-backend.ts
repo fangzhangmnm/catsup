@@ -11,6 +11,8 @@
 //   jpgEncoder   —— exportImage("jpg") 的编码器（壳 = canvas toBlob 域；headless 缺席响亮失败）
 //   imageDecoder —— open() png 之外的位图解码（jpg/webp…；headless 缺席响亮失败）
 //   stepHost / maxLayers / maxSide —— 嵌进别的程序时由宿主递（三维绘制返工工单第 19 刀，2026-12-17 Claude Opus 5.5）；都可以省，省了和以前一样
+//   gl / brush   —— 显卡接口、画画的二维笔：**没有自带的缺省**（2026-12-17，三维绘制返工工单第 23 刀）。要用到而没递 = 抛，说要递什么。
+//                   没有浏览器时的那一份 = ./headless-inject.ts；本文件不许引用它，也不许引用 soft-gl2-port、brush（引用了就跟进每个嵌入方的包）
 // 合成面（mergedimage/exportImage/mergeDown）走 doc-render 全局接缝（setDocCompositorBytes）——
 // per-tenant 合成注入 + GPU tile arena 归 Port 记账排 C7 后棒（handoff §1 C7 行）。
 
@@ -24,11 +26,9 @@ import { PaintingView, findViewNodeById, type ViewLeaf } from "./workpiece/paint
 import type { PerspHost } from "./workpiece/persp-component.ts";
 import { LayersFace } from "./layers-face.ts";
 import { StrokeSession, type StampCollect, type StrokeSessionDeps } from "./stroke-session.ts";
-import { BrushEngine } from "./brush.ts";
-import { DEFAULT_CONFIG } from "../common/current-brush-config.ts";
+import type { BrushEngine } from "./brush.ts";   // 只当类型：引擎由外面递（inject.brush）
 import type { ResolvedBrush } from "../common/resolved-brush.ts";
 import { resolveSmooth } from "../common/smooth-defaults.ts";
-import { SoftGl2Port } from "./soft-gl2-port.ts";
 import { GlRoom, poolCapacityForBudget } from "./gl/gl-room.ts";
 import { RasterService } from "./gl/raster-service.ts";
 import { RegionStroke } from "./gl/region-stroke.ts";
@@ -63,13 +63,21 @@ export interface BackendShellHooks {
   writeGate?: (label?: string) => string | null;
 }
 
+/** 画画的二维笔（strokeBegin 那一组用）：怎么新建一个引擎；笔的快照没写的字段用什么。 */
+export interface BackendBrush {
+  createEngine(): BrushEngine;
+  defaults: ResolvedBrush;
+}
+
 export interface BackendInject {
   appVersion?: string;
   jpgEncoder?: (plane: RgbaPlane) => Promise<Uint8Array>;
   imageDecoder?: (bytes: Uint8Array) => Promise<RgbaPlane>;
-  /** 栅格域 Port（C8 档口）：stroke 档的 bake/merge 走它。缺省懒建 SoftGl2Port（提案 §3 注入清单
-   *  ——headless/MCP 无参即跑）；壳/embedding 可注入 BrowserGl2Port 共享真 GPU。 */
+  /** 栅格域 Port（C8 档口）：stroke 档的 bake/merge 走它。没有缺省：要栅格而没递 = 抛（2026-12-17）。
+   *  headless / MCP / 测试递 headless-inject.ts 的软件那一份；壳 / embedding 递 BrowserGl2Port 共享真 GPU。 */
   gl?: Gl2Port;
+  /** 画画的二维笔。没有缺省：strokeBegin 而没递 = 抛（2026-12-17）。不用画画的笔的宿主不递，包里就不带它。 */
+  brush?: BackendBrush;
   /** desk persp 配置读写口（壳接 workbench-state；缺省内存 host——headless/测试）。 */
   persp?: PerspHost;
   /** per-tenant 合成注入（C7）：本 backend 的 merged 合成面（encodeOra/exportImage/mergeDown）。
@@ -417,13 +425,23 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
   canUndo(): boolean { this._guard(); return this._history.canUndo(); }
   canRedo(): boolean { this._guard(); return this._history.canRedo(); }
 
-  // ── 多步事务档口 · stroke 档（C8 接通：StrokeSession 进程内升格，栅格域 = inject.gl 缺省 SoftGl2Port）──
+  // ── 多步事务档口 · stroke 档（C8 接通：StrokeSession 进程内升格，栅格域 = inject.gl，笔 = inject.brush）──
+
+  private _requireGl(op: string): Gl2Port {
+    const gl = this._inject.gl;
+    if (!gl) throw new Error(`${op}: no GL port injected — pass inject.gl (a BrowserGl2Port in a browser; headlessInject() from headless-inject.ts without one)`);
+    return gl;
+  }
+  private _requireBrush(op: string): BackendBrush {
+    const brush = this._inject.brush;
+    if (!brush) throw new Error(`${op}: no brush injected — pass inject.brush (TWO_D_BRUSH or headlessInject() from headless-inject.ts)`);
+    return brush;
+  }
 
   // 栅格域懒建：预算与浏览器壳同款 256MB（软 arena 初始 64 slice 按需长，闲置 backend 零付费）。
   private _ensureRaster(): RasterService {
     if (!this._raster) {
-      const port = this._inject.gl ?? new SoftGl2Port();
-      this._room = new GlRoom(port, poolCapacityForBudget(256 * 1024 * 1024));
+      this._room = new GlRoom(this._requireGl("raster"), poolCapacityForBudget(256 * 1024 * 1024));
       this._raster = new RasterService(this._room);
     }
     return this._raster;
@@ -440,7 +458,7 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
       commitStamps: (cs) => this._commitStamps(cs),
       invalidate: () => {},
       setShadows: () => {},
-      // 2026-09-18 区域程序（手指 / 模糊 / 锐化）：headless 也真做——栅格域同一个 GlRoom（缺省 SoftGl2Port 的 CPU 孪生跑）。
+      // 2026-09-18 区域程序（手指 / 模糊 / 锐化）：headless 也真做——栅格域同一个 GlRoom（递的是 SoftGl2Port = CPU 孪生跑）。
       openRegion: (leaf, opts) => this._openRegion(leaf, opts),
       setRegions: () => {},   // 无屏：不挂 overlay
       commitRegion: (region) => this._commitRegion(region),
@@ -496,14 +514,16 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     const node = findViewNodeById(this._view.layers, leafId);
     if (!node || node.isGroup) throw new Error(`strokeBegin: leaf missing or is a group (id=${leafId})`);
     const layer = node as ViewLeaf;
-    // 快照钉细（接口文件 §snapshot）：扁平 ResolvedBrush 字段 + 可选 mode；缺字段 DEFAULT_CONFIG 兜底
+    const twoD = this._requireBrush("strokeBegin");
+    // 快照钉细（接口文件 §snapshot）：扁平 ResolvedBrush 字段 + 可选 mode；缺字段用递进来的笔自己的 defaults 兜底
     //（user mental model：console 设一下工具也能画——MCP 只传 {size,color} 也出完整可画的笔）。
-    const settings = Object.freeze({ ...DEFAULT_CONFIG, ...brush }) as ResolvedBrush;
+    const settings = Object.freeze({ ...twoD.defaults, ...brush }) as ResolvedBrush;
+    if (!settings.pixelMode) this._requireGl("strokeBegin");   // 落层要栅格：开令牌之前就说，不等到抬笔（像素笔直接写图层，用不到）
     const mode = (brush as { mode?: unknown }).mode === "erase" ? "erase" : "brush";
     // 平滑推导 = common/smooth-defaults.ts resolveSmooth（三维那边也调它）：常数吃出厂表（headless 无 prefs，
     // 决定论要求常数固定）；deadzone 单位 = doc px（无 viewport，scale = 1）。pixelMode 无平滑（同壳）。
     const smooth = settings.pixelMode ? {} : resolveSmooth(settings.streamline, settings.stabilization, 1);
-    const engine = new BrushEngine();
+    const engine = twoD.createEngine();
     // 预览宿（census §3.4）：buffered=overlay（headless 下即「无」——描边活在 smoother，零 substrate 写）；
     // pixelMode=livesync（stroke 档合法的令牌内真层写）。session 构造即 wp2.begin 开令牌（fail-loud）。
     const session = new StrokeSession(this._strokeSessionDeps(), engine, [layer],

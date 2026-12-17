@@ -12,6 +12,7 @@
 import { describe, it, assert, eq } from "./runner.mjs";
 
 const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts");
+const { headlessInject } = await import("../src/backend/headless-inject.ts");
 const { findViewNodeById } = await import("../src/backend/workpiece/painting-view.ts");
 const { FILTER_KERNELS, getFilterKernel } = await import("../src/backend/filters/index.ts");
 const { HsbKernel } = await import("../src/backend/filters/hsb-kernel.ts");
@@ -27,7 +28,7 @@ function throws(fn, re, msg) {
 
 // 铺一笔确定性底色（stroke 档自产——两个 fresh backend 同图，backend-stroke ⑤ 已锚）
 function mkPainted() {
-  const be = WeebPaintBackend.blank({ width: W, height: H }, { appVersion: "v0.0.0-test" });
+  const be = WeebPaintBackend.blank({ width: W, height: H }, headlessInject({ appVersion: "v0.0.0-test" }));
   const id = be.strokeBegin(1, BRUSH);
   const n = 8;
   const pts = new Float32Array(n * 4);

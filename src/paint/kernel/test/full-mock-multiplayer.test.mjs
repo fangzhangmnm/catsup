@@ -8,6 +8,7 @@
 import { describe, it, assert, eq } from "./runner.mjs";
 
 const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts");
+const { headlessInject } = await import("../src/backend/headless-inject.ts");
 const { SoftGl2Port } = await import("../src/backend/soft-gl2-port.ts");
 
 const bytesEq = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -47,19 +48,19 @@ function scriptB(be) {
 describe("full · mock multiplayer（共享 SoftGl2Port 双租户）", () => {
   it("交错作画字节 = 各自 solo 参考逐位；per-backend 令牌墙；dispose A 不拖累 B", async () => {
     // ── solo 参考（各自独享 Port）──
-    const ref1 = WeebPaintBackend.blank({ width: W, height: H }, { gl: new SoftGl2Port() });
+    const ref1 = WeebPaintBackend.blank({ width: W, height: H }, headlessInject());
     scriptA(ref1);
     const soloA = layerBytes(ref1, W, H);
     ref1.dispose();
-    const ref2 = WeebPaintBackend.blank({ width: W, height: H }, { gl: new SoftGl2Port() });
+    const ref2 = WeebPaintBackend.blank({ width: W, height: H }, headlessInject());
     scriptB(ref2);
     const soloB = layerBytes(ref2, W, H);
     ref2.dispose();
 
     // ── 共享 Port 交错跑（步级穿插：A begin→B 整笔→A append/end→B filter 期间 A 画……）──
     const port = new SoftGl2Port();
-    const A = WeebPaintBackend.blank({ width: W, height: H }, { gl: port });
-    const B = WeebPaintBackend.blank({ width: W, height: H }, { gl: port });
+    const A = WeebPaintBackend.blank({ width: W, height: H }, headlessInject({ gl: port }));
+    const B = WeebPaintBackend.blank({ width: W, height: H }, headlessInject({ gl: port }));
     // A 的第一笔拆开，中间塞 B 的整笔（②：A open stroke 期间 B 照画不误 = 跨租户互斥不存在）
     const a1 = A.strokeBegin(1, BRUSH_A);
     A.strokeAppend(a1, pts(4, 20, 20, 12, 9));

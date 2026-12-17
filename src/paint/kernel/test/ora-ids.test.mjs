@@ -15,6 +15,7 @@ const { parseStackXml, buildStackXml, usableLayerId } = await import("../src/bac
 const { isGuid } = await import("../src/common/guid.ts");
 const { zipReadEntry, zipUnpack, zipPack } = await import("../src/backend/zip.ts");
 const { WeebPaintBackend } = await import("../src/backend/weebpaint-backend.ts");
+const { headlessInject } = await import("../src/backend/headless-inject.ts");
 
 /** CatsUp v0.19.60 写的「开始画了一笔没画就存」的空白画（64 × 64，一层，没有 id）。生成：画画仓 v0.14.88（3c3fe37）的 encodeDocToOra(paintingDataToEncodeDoc(
  *  { width: 64, height: 64, nodes: [{ name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }] }))，
@@ -36,7 +37,7 @@ describe(".ora 里图层的 id（CatsUp 统筹 11-12）", () => {
     eq(d.activeId, L[0].id, "选中指着它");
   });
   it("样本：打开后在当前图层落一笔，像素变了（以前当前图层是 NaN，一笔都画不上）", async () => {
-    const { backend: be } = await WeebPaintBackend.open(CATSUP_V0_19_60_BLANK, { appVersion: "v0.0.0-test" });
+    const { backend: be } = await WeebPaintBackend.open(CATSUP_V0_19_60_BLANK, headlessInject({ appVersion: "v0.0.0-test" }));
     const id = be.docInfo().activeId;
     assert(usableLayerId(id), `当前图层是正常的数（${id}）`);
     const sid = be.strokeBegin(id, { size: 8, color: "#e04020", opacity: 1, mode: "brush" });

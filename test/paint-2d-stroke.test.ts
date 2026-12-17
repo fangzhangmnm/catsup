@@ -9,6 +9,7 @@ import { PaintBoard } from "../src/paint/board.ts";
 import { PaintLockedError } from "../src/paint/paint-limit.ts";
 import { SoftGl2Port } from "../src/paint/kernel/src/backend/soft-gl2-port.ts";
 import { WeebPaintBackend } from "../src/paint/kernel/src/backend/weebpaint-backend.ts";
+import { headlessInject } from "../src/paint/kernel/src/backend/headless-inject.ts";
 import { resolvedBrushOf, strokeSmoothOf, type BrushId } from "../src/paint/brush-records.ts";
 import { rig, rng, hash } from "./paint-undo-kit.ts";
 import { PAINT_UNDO_KIND } from "../src/paint/boards.ts";
@@ -33,7 +34,7 @@ const draw = (b: PaintBoard, s: StrokeSpec): boolean => {
 };
 /** 画画仓后端画同样几笔（内核自己那套）：返回后端（拿图层 / 导出数据）。 */
 const viaBackend = (strokes: readonly StrokeSpec[]): WeebPaintBackend => {
-  const be = WeebPaintBackend.blank({ width: W, height: H }, { appVersion: "v0.0.0-test" }), leaf = be.docInfo().activeId!;
+  const be = WeebPaintBackend.blank({ width: W, height: H }, headlessInject({ appVersion: "v0.0.0-test" })), leaf = be.docInfo().activeId!;
   for (const s of strokes) {
     const id = be.strokeBegin(leaf, { ...brushOf(s), mode: s.erase ? "erase" : "brush" } as never), a = new Float32Array(s.pts.length * 4);
     s.pts.forEach((p, i) => a.set(p, i * 4));
