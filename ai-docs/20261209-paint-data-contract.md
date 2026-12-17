@@ -101,7 +101,7 @@
   - `mag_filter`：`nearest` / `linear`。`min_filter`：`nearest` / `linear` / `nearest_mipmap_nearest` / `linear_mipmap_nearest` / `nearest_mipmap_linear` / `linear_mipmap_linear`。`wrap_s`、`wrap_t`：`clamp_to_edge` / `repeat` / `mirrored_repeat`。词照 glTF 的 sampler、转成 snake_case。
   - 新建一行的那一下全部明写：`1`、`box`、`linear`、`linear_mipmap_linear`、`clamp_to_edge`、`clamp_to_edge`。这之前存的行没有这几格 = 照这几个值补、提示行说一句。不带图的行不写这六格。
   - **图上不加东西**：图只有自己的像素和 `color_settings`，不知道自己被降成了多少。一行的输出贴图（图 → 降采样）是这一行的 derived data，不进文件。导出给别的程序 = 输出贴图 → defringe（家规）。
-  - **不动的**：`uv_policy` 的 `texel_density`、`pack.margin` 的数和意思（单位照旧是 texel）；UV 系统、auto uv 不知道降采样。知道「图的像素 = texel × 倍数」的只有绘制系统和画的包装；渲染引擎拿到的是输出贴图和四个 sampler 键。
+  - **不动的**：`uv_policy` 的 `texel_density`、`pack.margin` 的数和意思（单位照旧是 texel）；UV 系统、auto uv 不知道降采样。知道「图的像素 = texel × 倍数」的只有绘制系统和画的包装；渲染引擎拿到的是输出贴图和四个 sampler 键。〔2026-12-17 照现在的接法改，Claude Opus 5.5：画的包装 = 画的底座。输出贴图由画画的一个只读插件缩（绘制工单第 80 刀），画的底座递、绘制系统照这一行问；显示只转手。做法 = 绘制工单页末「第 78、80 刀：照现在的接法重写」。〕
   - 要知道的两处：图集上开 mipmap，往下几级相邻的 chart 会互相渗色（margin 大约要 2 的级数次方个 texel 才挡得住，默认值照旧 1）；`repeat`、`mirrored_repeat` 只在 uv 跑出整张图时起作用，图集（auto uv pack 的）上看不出效果，在 repeat 的图上画一笔一格会归几个 face，这一条是欠账。
 
 ## 四、图这样东西的 JSON（asset 类型 `textures` 改叫 `images`）
