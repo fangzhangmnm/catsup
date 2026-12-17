@@ -531,6 +531,12 @@ export class LayerTree implements CollectorComponent {
   disposeRecord(data: RecordData): void {
     this._releaseRoot((data as TreeRecord).json);
   }
+  /** 子步合并（undo-stack.ts 的 mergeRecords）：留最早的那一棵，中间的放掉。 */
+  mergeRecords(older: RecordData | null, newer: RecordData): RecordData {
+    if (older === null) return newer;
+    this._releaseRoot((newer as TreeRecord).json);
+    return older;
+  }
 
   // ── 内部 ──
 

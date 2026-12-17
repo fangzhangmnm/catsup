@@ -86,19 +86,15 @@ export function paintingsSubject(name: string, made: PaintH[] = [], opts: { same
           const id = pick(leaves, rnd), x = Math.floor(rnd() * W), y = Math.floor(rnd() * H), w = 1 + Math.floor(rnd() * (W - x)), hh = 1 + Math.floor(rnd() * (H - y));
           const same = opts.samePixels && rnd() < 0.3;
           const bytes = same ? k.layerTiles.getRegion(id, x, y, w, hh) : new Uint8ClampedArray(w * hh * 4).map(() => Math.floor(rnd() * 3) * 120);
-          const t = p.begin(pass, "pixels"); k.layerTiles.putRegion(id, x, y, w, hh, bytes); t.commit();
-        } else if (q < 0.55) { const t = p.begin(pass, "add layer"); k.layerTree!.addLayer(); t.commit(); }
-        else if (q < 0.65) { const t = p.begin(pass, "remove layer"); k.layerTree!.removeLayer(pick(leaves, rnd)); t.commit(); }
+          p.write(pass, "pixels", () => k.layerTiles.putRegion(id, x, y, w, hh, bytes));
+        } else if (q < 0.55) p.write(pass, "add layer", () => k.layerTree!.addLayer());
+        else if (q < 0.65) { const id = pick(leaves, rnd); p.write(pass, "remove layer", () => k.layerTree!.removeLayer(id)); }
         else if (q < 0.88) {
-          const t = p.begin(pass, "select", { view: rnd() < 0.5 });
-          const x = Math.floor(rnd() * W), y = Math.floor(rnd() * H);
-          k.selection.set(rnd() < 0.3 ? null : Selection.fromGray8Region(x, y, 2, 2, new Uint8Array(4).fill(255)));
-          t.commit();
+          const view = rnd() < 0.5, x = Math.floor(rnd() * W), y = Math.floor(rnd() * H), none = rnd() < 0.3;
+          p.write(pass, "select", () => k.selection.set(none ? null : Selection.fromGray8Region(x, y, 2, 2, new Uint8Array(4).fill(255))), { view });
         } else if (q < 0.95) {
           // 只动看法的令牌却改了像素：抛，画没变
-          const t = p.begin(pass, "sneaky", { view: true });
-          k.layerTiles.putRegion(leaves[0], 0, 0, 1, 1, Uint8ClampedArray.of(7, 7, 7, 255));
-          try { t.commit(); } catch { return "threw"; }
+          try { p.write(pass, "sneaky", () => k.layerTiles.putRegion(leaves[0], 0, 0, 1, 1, Uint8ClampedArray.of(7, 7, 7, 255)), { view: true }); } catch { return "threw"; }
           throw new Error("a view-only token that changed pixels did not throw");
         } else {
           // 后门：绕过包装直接开内核的令牌

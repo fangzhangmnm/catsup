@@ -4,15 +4,16 @@
 //   用内核的哪几个口 = test/paint-kernel-surface.test.ts 里新的线的那张表（绘制工单第 11 刀起两张表：老目录一张冻住，新的线一张）。
 //
 // 怎么接内核：
-//   · 内核的工件 = PaintingWorkpiece（树模式）；步的去处 = HostedSteps（内核封好的一步交给我们，我们记成这一步里这张画封过的一步）。内核自己的 History 不用。
-//   · 令牌由包装开、包装手里拿着一份：取消 = 令牌自己 cancel。
+//   · 内核的工件 = PaintingWorkpiece（树模式）；步的去处 = 内核的 HostedSubsteps（绘制返工工单第 8 刀，2026-12-16，Claude Opus 5.5）：元婴那份合同里和撤销有关的八个口
+//       （立记号、回到记号、落定、对调、多大、不要了、变了什么）由它答，这个文件只转手。一步里封过哪几步、记号立在哪、两个位置之间走过什么，这里都不记。
+//       元婴说的记号 = 它说的子步。落定时一步里的小份并成一份：同一个图块只留最早的那一块。内核自己的 History 不用。
+//   · 令牌只在这个文件的一个函数里开、在同一个函数里关（_write；落层的 _bake 交给档口开关，出来之前再看一眼），不存成字段。外面要写 = write(通行证, 标签, 写的函数)：
+//       函数抛了 = 令牌取消、再抛。所以立记号、落定的时候画画的令牌一定是关着的；一条命令跑完令牌还开着 = 抛。守卫 test/painting-token-guard.test.ts。
 //   · 后门：内核的写门只在包装自己开令牌、装载（摊开 / 放掉）的那一下放行；别人直接 kernel.begin() = 内核抛 WriteRefusedError。
 //   · 一步算不算内容，看内核封的那一步碰了哪些组件：只碰了选区 = 看法，别的 = 内容。
 //   · 对撤销库说的只有「写在哪一块」（大刀第八刀第 2 节，edited 2026-11-23 by Claude Opus 5.5）：两块，"selection" 和 "picture"。
 //     看法的令牌写之前报 "selection"，别的报 "picture"；变了的：只有选区 = ["selection"]，别的 = ["picture", "selection"]（分不清选区动没动，多报）。
-//   · 变没变按位置算：内核现在停着的那一步，和这一步开头（或上一次发布）停着的是不是同一步；两个位置之间有没有内容的步。
-//     位置之间的路要知道每一步的前一步和它是不是内容：自己记一张（_meta，摊开以来每封一步一行；作废 / 折回 / 放掉时清）。
-// 字节：手上留两份 = 打开（或折回）时那份 + 最近编的那份，各记着是哪个位置的（撤销回到打开时的位置 = 原来那个对象，不再编）。
+// 字节：手上留两份 = 打开（或折回）时那份 + 最近编的那份，各记着是哪个位置的（撤销回到打开时的位置 = 原来那个对象，不再编）。只比位置：中间只动过选区也算换了位置、重编一次（三维现在不写画画的选区）。
 //
 // 绘制工单第 11 刀（edited 2026-12-10 by Claude Fable 5.2；接口提案 ai-docs/20261209-paint-kernel-architecture-proposal.md 第六节，user 12-09 批）：
 //   · 这种 blob 怎么新建、怎么改里面，词是它自己的（元婴的 document.asset.create_blob / editBlob 原样转手，不看）：
@@ -91,7 +92,7 @@
 
 import type { WorkpieceBlob, BlobInside, BlobHost, BlobKind, WritePass, Numbers } from "../document-model/undo/index.ts";
 import { PaintingWorkpiece, type PaintingData } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
-import { HostedSteps, StepOrderError } from "../paint/kernel/src/backend/workpiece/hosted-steps.ts";
+import { HostedSubsteps, type SubstepChanges } from "../paint/kernel/src/backend/plugins/hosted-substeps.ts";
 import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc, decodeOraToPainting } from "../paint/kernel/src/backend/ora.ts";
@@ -237,11 +238,9 @@ const AREA_SELECTION = "selection", AREA_PICTURE = "picture";
 const ONLY_SELECTION: readonly string[] = Object.freeze([AREA_SELECTION]);
 const PICTURE_TOO: readonly string[] = Object.freeze([AREA_PICTURE, AREA_SELECTION]);
 const areasOf = (content: boolean) => ({ areas: content ? PICTURE_TOO : ONLY_SELECTION });
+/** 碰过的组件里有没有选区之外的（= 画面）；没变 = null。 */
+const contentIn = (c: SubstepChanges): boolean | null => (c === null ? null : c === "all" || [...c].some((kind) => kind !== "selection"));
 
-/** 这一步里这张画封过的一步。 */
-interface Seen { readonly step: UndoStep; readonly content: boolean }
-/** 一份记录 = 这一步里封过、还在的那几步打成一捆（旧到新）。 */
-interface Bundle { readonly steps: readonly UndoStep[] }
 /** 手上的一份字节：是哪个位置的。 */
 interface Held { readonly bytes: Uint8Array; readonly pos: number }
 
@@ -275,27 +274,17 @@ export class Painting implements WorkpieceBlob {
   private _view: { readonly k: PaintingWorkpiece; readonly view: PaintingView } | null = null;
   private _unfolding: Promise<void> | null = null;
   private _kernel: PaintingWorkpiece | null = null;
-  private _steps: HostedSteps | null = null;
+  /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _kernel 同生同灭。 */
+  private _sub: HostedSubsteps | null = null;
   private _host: BlobHost | null = null;
-  private _tok: WriteToken | null = null;
-  private _tokView = false;
+  /** 正在写的那一下声明了只动看法。 */
+  private _viewOnly = false;
   private _allow = false;
   private _loading = false;
-  /** 内核现在停在哪一步（每次挪完照抄 HostedSteps.cursorStepId；封新的一步时它是那一步的前一步）。 */
-  private _pos = 0;
-  /** 摊开以来每封一步一行：前一步是谁、是不是内容。 */
-  private _meta = new Map<number, { readonly prev: number; readonly content: boolean }>();
-  private _open: Seen[] = [];
-  private _marks: number[] = [];
   /** 伪图层的格（文件头「伪图层」）。盖着的样子变了 = 那一块要重新合成。 */
   private readonly _pseudo = new PseudoLayers((rect) => this._redraw(rect));
-  /** 上一次发布时停在哪；作废过 = 位置的账断了，下一次发布照「内容变了」报。 */
-  private _pubPos = 0;
-  private _pubUnknown = false;
-  /** 折回之前没发布的那一段（折回清了位置的账）。 */
+  /** 折回之前没发布的那一段：有没有动过画面；没有 = null。（折回之后账跟着内核一起没了。） */
   private _pubCarry: boolean | null = null;
-  /** 这一步里作废过：这一步的账断了，照「内容变了」报。 */
-  private _stepUnknown = false;
   private _origin: Held | null = null;
   private _latest: Held | null = null;
   /** 位置的账换了一代（作废 / 折回 / 放掉）：编到一半的那份不记。 */
@@ -316,7 +305,7 @@ export class Painting implements WorkpieceBlob {
   private _unInvalidated: (() => void) | null = null;
   /** 每重读一次记一条：这一次之后是第几份、重读的是哪一块（null = 整张）。 */
   private _picLog: { readonly serial: number; readonly rect: PaintingRect | null }[] = [];
-  readonly inside: BlobInside<Bundle>;
+  readonly inside: BlobInside<UndoStep>;
 
   /** 从字节建回来：收着的，不解码。 */
   constructor(ora: Uint8Array, opts: PaintingOpts) {
@@ -325,15 +314,19 @@ export class Painting implements WorkpieceBlob {
     const self = this;
     this.inside = {
       bind(h) { if (self._host) throw new Error("painting: bound to a blobs twice"); self._host = h; },
-      markRefusal: () => (this._tok?.open ? "painting: a stroke is still open (lift the pen first)" : null),
-      mark: () => { this._marks.push(this._open.length); },
-      rewindTo: (k) => this._rewindTo(k),
-      seal: () => this._seal(),
-      swap: (rec) => this._swap(rec),
-      bytes: (rec) => { let n = 32; if (this._steps) for (const s of rec.steps) n += this._steps.bytes(s); return n; },
-      dispose: (rec) => { if (this._steps) for (const s of rec.steps) this._steps.drop(s); },
-      changes: (since) => this._changes(since === "mark" ? "step" : since),   // 最近一个记号到现在：照这一步开头到现在答（多报，不漏；上岸表第 112 件）
-      edit: (pass, edit, read, buffers) => this._edit(pass, edit, read, buffers),
+      markRefusal: () => this._sub?.refusal() ?? null,
+      mark: () => { this._sub?.mark(); },
+      rewindTo: (k) => { this._sub?.rewindTo(k); this._picDirty = "all"; },
+      seal: () => { const rec = this._sub?.seal() ?? null; return rec && { rec }; },
+      swap: (rec) => { this._unfoldedSub("swap").swap(rec); this._picDirty = "all"; return rec; },
+      bytes: (rec) => 32 + (this._sub?.bytes(rec) ?? 0),
+      dispose: (rec) => { this._sub?.dispose(rec); },
+      changes: (since) => this._changes(since),
+      edit: (pass, edit, read, buffers) => {
+        const out = this._edit(pass, edit, read, buffers);
+        if (this._kernel?.tokenOpen) throw new Error("painting: an edit left the kernel's write token open");   // 令牌不许活过一条命令（文件头）
+        return out;
+      },
     };
   }
 
@@ -480,9 +473,10 @@ export class Painting implements WorkpieceBlob {
     if (this._state === "released") return "painting: released";
     if (this._state === "unfolding") return "painting: still unfolding";
     if (this._state === "folded") return null;
-    if (this._tok?.open) return "painting: a stroke is still open";
+    if (this._kernel!.tokenOpen) return "painting: a write is still going on";
+    if (this._sub!.inStep) return "painting: a step is still open on it";
     if (this._pseudo.shown().length) return "painting: a pseudo-layer is still shown";
-    const live = this._steps!.liveCount();
+    const live = this._sub!.steps.liveCount();
     if (live > 0) return `painting: the history still holds ${live} of its steps`;
     return null;
   }
@@ -492,8 +486,8 @@ export class Painting implements WorkpieceBlob {
     const why = this.foldRefusal();
     if (why) throw new Error(why);
     if (this._state === "folded") return;
-    const held = this._heldAt(this._steps!.cursorStepId());
-    const carry = this._pubDiff();
+    const held = this._heldAt(this._kernel!.stateVersion);
+    const carry = contentIn(this._sub!.changes("asked"));
     if (held) { this._folded = held.bytes; this._foldData = null; this._foldMerged = null; }
     else {
       const data = this._kernel!.exportData(), merged = this._mergedNow();
@@ -507,28 +501,32 @@ export class Painting implements WorkpieceBlob {
     this._state = "folded";
   }
 
-  /** 写的面：这一步里要改里面。交回画画内核的令牌；拿着它写内核的组件，画完自己 commit 或 cancel。 */
-  begin(pass: WritePass, label: string, opts?: { view?: boolean }): WriteToken {
-    if (this._state !== "unfolded") throw new Error(`painting: begin while ${this._state}`);
-    if (this._kernel!.tokenOpen) throw new Error("painting: a token is already open (commit or cancel it first)");
+  /** 写的面：这一步里要改里面。开画画内核的令牌、跑 fn（在里面写内核的组件）、关掉；一次 = 内核封的一步。fn 抛了 = 令牌取消（和没写一样），再抛。
+   *  view = 声明只动看法（选区）：动了别的 = 翻回去、抛。交回 fn 交的。 */
+  write<T>(pass: WritePass, label: string, fn: () => T, opts?: { view?: boolean }): T {
+    const token = this._openToken(pass, label, opts?.view === true);
+    try {
+      const out = fn();
+      token.commit();
+      return out;
+    } finally { if (token.open) token.cancel(); }
+  }
+  /** 开内核的令牌。只有 write 和 _bake 叫：谁叫谁在同一个函数里关，不留着。 */
+  private _openToken(pass: WritePass, label: string, view: boolean): WriteToken {
+    if (this._state !== "unfolded") throw new Error(`painting: write while ${this._state}`);
+    if (this._kernel!.tokenOpen) throw new Error("painting: a write is already going on (writes do not nest)");
     if (!this._host) throw new Error("painting: not in any blobs");
-    const view = opts?.view === true;
     this._host.beforeWrite(pass, view ? AREA_SELECTION : AREA_PICTURE, label);
-    let t: WriteToken;
+    this._viewOnly = view;
     this._allow = true;
-    try { t = this._kernel!.begin(label); } finally { this._allow = false; }
-    this._tok = t; this._tokView = view;
-    return t;
+    try { return this._kernel!.begin(label); } finally { this._allow = false; }
   }
 
-  /** 这张画的状态不可信：里面的步全部作废，整条历史作废。 */
+  /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（write 的函数里）不许叫。 */
   distrust(why: string): void {
     if (this._state === "released") throw new Error("painting: distrust after release");
-    const inStep = !!this._tok?.open || this._open.length > 0 || this._marks.length > 0;
-    if (this._tok?.open) this._tok.abandon();
-    this._tok = null;
-    if (this._steps) this._steps.clear();   // → _onReset
-    if (inStep) this._stepUnknown = true;
+    if (this._kernel?.tokenOpen) throw new Error("painting: distrust in the middle of a write");
+    this._sub?.steps.clear();   // → _onReset
     this._host?.voidHistory(why);
   }
 
@@ -538,8 +536,8 @@ export class Painting implements WorkpieceBlob {
       if (this._folded) return Promise.resolve(this._folded);
       return this._encode(this._foldData!, this._foldMerged);
     }
-    if (this._tok?.open) return Promise.reject(new Error("painting: toBytes while a stroke is open"));
-    const pos = this._steps!.cursorStepId();
+    if (this._kernel!.tokenOpen) return Promise.reject(new Error("painting: toBytes in the middle of a write"));
+    const pos = this._kernel!.stateVersion;
     const held = this._heldAt(pos);
     if (held) return Promise.resolve(held.bytes);
     const epoch = this._epoch;
@@ -552,12 +550,12 @@ export class Painting implements WorkpieceBlob {
   /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
    *  摊开着 = 照内核现在的样子拷出一份只读数据（exportData 当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
    *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；还在编的那份数据只读，摊开时内核把像素抄进自己的图块）。
-   *  抄不了 = 抛：笔没抬（令牌开着）、已经放掉了。 */
+   *  抄不了 = 抛：正写到一半、已经放掉了。 */
   clone(): Painting {
     if (this._state === "released") throw new Error("painting: clone after release");
     const p = new Painting(NO_BYTES, this._opts);
     if (this._state === "unfolded") {
-      if (this._tok?.open) throw new Error("painting: clone while a stroke is open (lift the pen first)");
+      if (this._kernel!.tokenOpen) throw new Error("painting: clone in the middle of a write");
       p._foldData = this._kernel!.exportData(); p._foldMerged = this._mergedNow();
       return p;
     }
@@ -649,10 +647,7 @@ export class Painting implements WorkpieceBlob {
   }
   /** 一个令牌里做一件事；抛了 = 令牌取消、再抛。picture = 合成好的图变没变。 */
   private _inToken<T>(pass: WritePass, label: string, picture: boolean, fn: () => T): T {
-    const token = this.begin(pass, label);
-    let out: T;
-    try { out = fn(); } catch (err) { token.cancel(); throw err; }
-    token.commit();
+    const out = this.write(pass, label, fn);
     if (picture) this._picDirty = "all";
     return out;
   }
@@ -813,10 +808,7 @@ export class Painting implements WorkpieceBlob {
       } else { S[2 * i] = NaN; S[2 * i + 1] = NaN; R[i] = -1; }
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    const token = this.begin(pass, "warp");
-    try { warpByTable(k, { dst: D, src: S, regions: { ofTexel, ofRow: R } }, filter); }   // ofTexel 原样递：内核只在这一次调用里读它
-    catch (err) { token.cancel(); throw err; }
-    token.commit();
+    this.write(pass, "warp", () => warpByTable(k, { dst: D, src: S, regions: { ofTexel, ofRow: R } }, filter));   // ofTexel 原样递：内核只在这一次调用里读它
     const rect: PaintingRect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
     this._redraw(rect);
   }
@@ -844,7 +836,7 @@ export class Painting implements WorkpieceBlob {
     if (!(other instanceof Painting)) throw new Error(`painting: warp.from.read ${from.read} is not a painting handed in with this edit`);
     if (other === this) throw new Error("painting: warp.from.read is this painting");
     if (other._state !== "unfolded") throw new Error(`painting: the painting to read from is ${other._state}`);
-    if (other._tok?.open) throw new Error("painting: the painting to read from has a stroke open");
+    if (other._kernel!.tokenOpen) throw new Error("painting: the painting to read from is being written");
     const sourceLeaves = new Set(other.layers()!.map((l) => l.id)), ownLeaves = new Set(this.layers()!.map((l) => l.id)), taken = new Set<number>();
     type Row = { readonly from: number; readonly to: number | null; readonly fresh: { readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean } | null };
     const rows: Row[] = [];
@@ -864,8 +856,7 @@ export class Painting implements WorkpieceBlob {
     if (moved === 0 || rows.length === 0) return;
     if (new Set(D).size !== moved) throw new Error("painting: warp's dst lists a texel twice");
     const tree = k.layerTree!, active = v.activeId;
-    const token = this.begin(pass, "warp");
-    try {
+    this.write(pass, "warp", () => {
       const pairs: { from: number; to: number }[] = [];
       for (const row of rows) {
         if (row.to !== null) { pairs.push({ from: row.from, to: row.to }); continue; }
@@ -878,8 +869,7 @@ export class Painting implements WorkpieceBlob {
       }
       if (active !== null && tree.view().activeId !== active) tree.setActive(active);   // 新建图层会把「现在的那个图层」换成新的那一层：换回去（笔照旧画在原来那一层）
       warpByTable(k, { dst: D, src }, filter, { painting: other._kernel!, layers: pairs });   // src 原样递：内核只在这一次调用里读它
-    } catch (err) { token.cancel(); throw err; }
-    token.commit();
+    });
     this._picDirty = rows.some((r) => r.to === null) ? "all" : this._picDirty === "all" ? "all" : this._picDirty ? unionRect(this._picDirty, { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }) : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
@@ -888,13 +878,11 @@ export class Painting implements WorkpieceBlob {
     if (Object.keys(e).some((k) => k !== "op" && k !== "width" && k !== "height") || !isSide(e.width) || !isSide(e.height)) throw new Error(`painting: resize is { op, width, height } of whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
     const k = this._kernel!, v = k.layerTree!.view(), w = e.width, h = e.height;
     if (w === v.width && h === v.height) return;
-    const token = this.begin(pass, "resize");
-    try {
+    this.write(pass, "resize", () => {
       k.layerTiles.resizeAllLeaves((_id, lp) => lp.cropped(0, 0, w, h));
       if (w !== v.width) k.layerTree!.setTreeProp("width", w);
       if (h !== v.height) k.layerTree!.setTreeProp("height", h);
-    } catch (err) { token.cancel(); throw err; }
-    token.commit();
+    });
     this._picDirty = "all";
   }
 
@@ -922,18 +910,19 @@ export class Painting implements WorkpieceBlob {
     if (!this._pseudo.shown().includes(layer)) throw new Error(`painting: land_pseudo_layer: nothing is shown on layer ${layer}`);
     if (!this._boardOf()) throw new Error("painting: no graphics to land a pseudo-layer with (the painting was made without one, or the graphics context is lost)");
     const v = this._kernel!.layerTree!.view(), w = this._pseudo.wrapped(layer, this._graphics!, v.width, v.height);
-    if (w) this._bake(w.wrap.tex, w.box, w.erase, layer, (label) => this.begin(pass, label));
+    if (w) this._bake(pass, w.wrap.tex, w.box, w.erase, layer);
     this._pseudo.of(layer).clear();
   }
 
-  /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
-  private _bake(tex: ExternalTexture, rect: PaintingRect, erase: boolean, layer: number, begin: (label: string) => WriteToken): void {
+  /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。 */
+  private _bake(pass: WritePass, tex: ExternalTexture, rect: PaintingRect, erase: boolean, layer: number): void {
     const k = this._kernel!, v = k.layerTree!.view(), W = v.width, H = v.height;
     const board = this._boardOf();
     if (!board) throw new Error("painting: no graphics to land a stroke with (the painting was made without one, or the graphics context is lost)");
     const leaf = this._leaf(layer);
+    let token: WriteToken | null = null;   // 档口自己开、自己关；这里拿着一份，出去之前再看一眼
     const deps: StrokeSessionDeps = {
-      begin,
+      begin: (label) => (token = this._openToken(pass, label, false)),
       tokenChanged: (lid) => k.layerTiles.tokenChanged(lid),
       tokenBeforeImage: (lid) => k.layerTiles.tokenBeforeImage(lid),
       getSelection: () => null,
@@ -947,9 +936,11 @@ export class Painting implements WorkpieceBlob {
       commitHost: (ov) => board.commitBrushStroke(ov.layerId, leaf.pixels as never, ov, W, H, (bytes, bx, by, bwid, bhei) => leaf.applyRegionDiff(bx, by, bwid, bhei, bytes)),
     };
     const engine = { extendStroke() {}, endStroke() { return null; }, cancelStroke() {}, flushDirty() { return null; } };
-    const session = new StrokeSession(deps, engine as never, [leaf as never], { historyType: "stroke", finalize: true }, "host");
-    try { session.setHostLayers([{ tex, bx: rect.x, by: rect.y, bw: rect.w, bh: rect.h, layerId: leaf.id, opacity: 1, erase, blendMode: "source-over" }]); session.end(); }
-    catch (err) { session.cancel(); throw err; }
+    try {
+      const session = new StrokeSession(deps, engine as never, [leaf as never], { historyType: "stroke", finalize: true }, "host");
+      try { session.setHostLayers([{ tex, bx: rect.x, by: rect.y, bw: rect.w, bh: rect.h, layerId: leaf.id, opacity: 1, erase, blendMode: "source-over" }]); session.end(); }
+      catch (err) { session.cancel(); throw err; }
+    } finally { const t = token as WriteToken | null; if (t?.open) t.cancel(); }
     this._redraw(rect);
   }
 
@@ -982,14 +973,18 @@ export class Painting implements WorkpieceBlob {
   }
 
   private _build(data: PaintingData): void {
-    const steps = new HostedSteps({ onStep: (s) => this._onStep(s), onReset: () => this._onReset() });
-    const k = new PaintingWorkpiece({ undo: steps, tree: { width: data.width, height: data.height, maxLeaves: () => PAINTING_MAX_LAYERS } });
+    const sub = new HostedSubsteps({
+      // 声明了只动看法的写改了内容 = 不收：翻回去、丢掉、抛（画和没画一样）
+      refuse: (step) => (!this._loading && this._viewOnly && step.entries.some((e) => e.c.kind !== "selection") ? `painting: a view-only token (${step.label ?? "?"}) changed content; undone` : null),
+      onReset: () => this._onReset(),
+      onUnrecoverable: (e) => this.distrust(`painting: the kernel failed to flip a step (${msgOf(e)})`),
+    });
+    const k = new PaintingWorkpiece({ undo: sub.steps, tree: { width: data.width, height: data.height, maxLeaves: () => PAINTING_MAX_LAYERS } });
     k.writeGate = () => (this._allow ? null : "only through Painting.begin");
     this._allow = true; this._loading = true;
     try { k.load(data); } finally { this._allow = false; this._loading = false; }
-    this._kernel = k; this._steps = steps;
-    this._pos = this._pubPos = steps.cursorStepId();
-    this._meta = new Map(); this._open = []; this._marks = [];
+    sub.attach(k);
+    this._kernel = k; this._sub = sub;
     this._epoch++;
     this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
     this._state = "unfolded";
@@ -998,8 +993,6 @@ export class Painting implements WorkpieceBlob {
   /** 放掉内核：图块还给图块池（照 src/paint/board.ts 的 dispose：换 1×1 空根 + 清栈 + 图块账退租）。 */
   private _teardown(): void {
     const k = this._kernel!;
-    if (this._tok?.open) this._tok.abandon();
-    this._tok = null;
     this._pseudo.clear();
     this._allow = true; this._loading = true;
     try { k.load(BLANK_1x1); } finally { this._allow = false; this._loading = false; }
@@ -1007,118 +1000,35 @@ export class Painting implements WorkpieceBlob {
     this._unInvalidated?.(); this._unInvalidated = null;
     if (this._board) { if (!this._board.disposed) this._board.dispose(); this._board = null; }
     this._pic = null; this._frame = null; this._picDirty = "all"; this._readDirty = "all"; this._picLog = [];
-    this._kernel = null; this._steps = null; this._view = null;
-    this._meta = new Map(); this._open = []; this._marks = [];
+    this._kernel = null; this._sub = null; this._view = null;
     this._epoch++;
     this._origin = null; this._latest = null;
   }
 
-  private _onStep(step: UndoStep): void {
-    if (this._loading) return;
-    const content = step.entries.some((e) => e.c.kind !== "selection");
-    if (this._tokView && content) {
-      // 声明了只动看法的令牌改了内容：翻回去、丢掉、抛（画和没画一样）
-      this._steps!.flip(step); this._steps!.drop(step);
-      throw new Error(`painting: a view-only token (${step.label ?? "?"}) changed content; undone`);
-    }
-    this._meta.set(step.id, { prev: this._pos, content });
-    this._pos = step.id;
-    this._open.push({ step, content });
-  }
-
+  /** 内核那边以前的步全部作废了：手上的字节都不认了（位置从头数起）。 */
   private _onReset(): void {
     if (this._loading) return;
-    // 作废：位置的账从这一下重新算起；这一步里之前的改动回不去了
-    this._open = [];
-    this._marks = this._marks.map(() => 0);
-    this._meta = new Map();
-    this._pos = 0; this._pubPos = 0; this._pubUnknown = true;
     this._origin = null; this._latest = null;
     this._epoch++;
     this._picDirty = "all";
   }
 
-  /** 翻内核的一步。内核抛（不是我们弄错顺序）= 状态不可信：作废，再抛。 */
-  private _flip(step: UndoStep, want: "undo" | "redo"): void {
-    let dir: "undo" | "redo";
-    try { dir = this._steps!.flip(step); }
-    catch (e) {
-      if (e instanceof StepOrderError) throw e;
-      this.distrust(`painting: the kernel failed to flip a step (${msgOf(e)})`);
-      throw e;
-    }
-    this._pos = this._steps!.cursorStepId();
-    this._picDirty = "all";
-    if (dir !== want) throw new Error(`painting: flipped a step the wrong way (${dir}, wanted ${want})`);
-  }
-
-  private _rewindTo(k: number): void {
-    if (this._tok?.open) this._tok.cancel();
-    const to = k === 0 ? 0 : this._marks[k - 1];
-    if (to === undefined) throw new Error(`painting: no mark ${k}`);
-    while (this._open.length > to) { const s = this._open.pop()!; this._flip(s.step, "undo"); this._steps!.drop(s.step); }
-    this._marks.length = k;
-    this._picDirty = "all";
-  }
-
-  private _seal(): { rec: Bundle } | null {
-    if (this._tok?.open) this._tok.commit();   // 收口：开着的令牌落定进这一步
-    const open = this._open;
-    this._open = []; this._marks = []; this._stepUnknown = false;
-    if (!open.length) return null;
-    return { rec: { steps: open.map((s) => s.step) } };
-  }
-
-  private _swap(rec: Bundle): Bundle {
-    const s = rec.steps, last = s[s.length - 1];
-    const undo = this._steps!.cursorStepId() === last.id;
-    if (!undo && this._steps!.directionOf(s[0]) !== "redo") throw new StepOrderError(`painting: bundle is neither at the cursor nor right after it`);
-    if (undo) for (let i = s.length - 1; i >= 0; i--) this._flip(s[i], "undo");
-    else for (const st of s) this._flip(st, "redo");
-    return rec;
-  }
-
-  /** 两个位置之间有没有内容的步；账断了（找不到前一步）= 当有。 */
-  private _contentBetween(a: number, b: number): boolean {
-    if (a === b) return false;
-    const up = new Map<number, boolean>();   // a 往上每个位置 → 从 a 到它这一段有没有内容
-    let x = a, c = false;
-    up.set(x, false);
-    while (x !== 0) { const m = this._meta.get(x); if (!m) return true; c = c || m.content; x = m.prev; up.set(x, c); }
-    let y = b, d = false;
-    while (!up.has(y)) { const m = this._meta.get(y); if (!m) return true; d = d || m.content; y = m.prev; }
-    return d || up.get(y)!;
+  private _unfoldedSub(what: string): HostedSubsteps {
+    if (!this._sub) throw new Error(`painting: ${what} while ${this._state}`);
+    return this._sub;
   }
 
   private _heldAt(pos: number): Held | null {
-    for (const h of [this._latest, this._origin]) if (h && !this._contentBetween(h.pos, pos)) return h;
+    for (const h of [this._latest, this._origin]) if (h?.pos === pos) return h;
     return null;
   }
 
-  /** 上一次发布以来：null = 没变；不然 = 有没有内容的步。 */
-  private _pubDiff(): boolean | null {
-    if (!this._steps) return null;
-    const cur = this._steps.cursorStepId();
-    if (this._pubUnknown) return true;
-    if (cur === this._pubPos) return null;
-    return this._contentBetween(this._pubPos, cur);
-  }
-
-  /** 不许漏报，可以多报（大刀第四刀第 2 节）：令牌开着（笔没抬）= 两种问法都报变了，算不算画面看这个令牌是不是内容的。 */
-  private _changes(since: "step" | "publish"): { areas: readonly string[] } | null {
-    const tok = this._tok?.open ? !this._tokView : null;
-    if (since === "step") {
-      if (this._stepUnknown) return areasOf(true);
-      if (tok !== null) return areasOf(tok || this._open.some((s) => s.content));
-      return this._open.length ? areasOf(this._open.some((s) => s.content)) : null;
-    }
-    const d = this._pubDiff(), carry = this._pubCarry;
-    if (since === "publish") {
-      this._pubCarry = null; this._pubUnknown = false;
-      if (this._steps) this._pubPos = this._steps.cursorStepId();
-    }
-    if (d === null && carry === null && tok === null) return null;
-    return areasOf((d ?? false) || (carry ?? false) || (tok ?? false));
+  /** 不许漏报，可以多报（大刀第四刀第 2 节）。上一次发布到现在 = 折回之前没发布的那一段 + 内核这边的。 */
+  private _changes(since: "step" | "publish" | "mark"): { areas: readonly string[] } | null {
+    const now = contentIn(this._sub?.changes(since === "publish" ? "asked" : since === "mark" ? "substep" : "step") ?? null);
+    const carry = since === "publish" ? this._pubCarry : null;
+    if (since === "publish") this._pubCarry = null;
+    return now === null && carry === null ? null : areasOf((now ?? false) || (carry ?? false));
   }
 }
 

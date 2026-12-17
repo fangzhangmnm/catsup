@@ -12,6 +12,7 @@
     "src/backend/timelapse"
   ],
   "plugins": [
+    "src/backend/plugins/hosted-substeps.ts",
     "src/backend/plugins/warp-by-table.ts"
   ],
   "vendor": [
@@ -75,6 +76,7 @@
     "test/gl-board-dispose.test.mjs",
     "test/gl-board-sleep.test.mjs",
     "test/hosted-steps.test.mjs",
+    "test/hosted-substeps.test.mjs",
     "test/layer-cap-budget.test.mjs",
     "test/layer-ops-undo-fuzz.test.mjs",
     "test/layer-tiles.test.mjs",

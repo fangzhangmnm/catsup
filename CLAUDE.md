@@ -93,6 +93,7 @@ SketchUp 开源 PWA 平替。**MVP = SketchUp clone；proposal「我会加的东
     - 命令替开着的一笔铺新 face = 包在 `OpenStroke.laying(…)` 里（只许给没有位置的 face 位置）：攒着的笔迹缓冲接着算，不从头算。
     - **收笔时删一次**（第 10 刀，2026-12-16，Claude Opus 5.5；user：「落定的时候收一次」）：这一笔自己铺过（`laying` 记下的）、最后一个看得见的 texel 都没画到的 face，名单交给 `auto_uv.delete_uvs`。「没画到」归绘制系统判，删不删归 auto uv 的政策；命令是点名制，不找「没用到的」。**替一笔铺面的新路也经 `laying`，不然收笔时不知道。**
     - 一笔的手感 = `openStrokeFeel`（`src/systems/paint/stroke-feel.ts`）：屏幕上的输入点进，`paint.stroke` 的笔尖出（新定型的、还会变的尾巴两截）；平滑在屏幕上做，中心线怎么落到表面上由叫的人给 `placer`。画笔工具（第 25 刀）接它。
+  - **画的底座不记撤销的账，令牌不留着**（绘制返工工单第 7、8 刀，2026-12-16，Claude Opus 5.5；做出来的样子 = 那一页第二十三节）：立记号、回到记号、落定、对调、变了什么都由画画内核的子步（`HostedSubsteps`，插件）答；落定时同一个图块只留最早的那一块。**往画的底座加一种改法 = 在 `write(pass, 标签, () => …)` 里写内核的组件**，不自己开令牌、不把令牌存成字段（守卫 `test/painting-token-guard.test.ts`）。**画画内核照画画仓的常驻分支 `catsup-version` 上的提交拉**（`scripts/pull-paint-kernel.sh catsup-version`），不照 main；给三维加的内核改动只进那条分支，不进画画的 main 和 prod。
   - **画的旧图块的压缩**（绘制返工工单第 5 刀，2026-12-16，Claude Opus 5.5；做出来的样子 = 那一页第十九节）：怎么压 = 画的底座的 `openPaintingTiles`，什么时候压 = `src/app/painting-tile-compaction.ts`（手停着每帧问一次，到后台一段一段压完）。以后归财政部中心化地管（user 12-16；上岸表第 183 件）。撤销历史的配额看不到压过的图块：历史只在落定、撤销、重做的那一刻问字节。
   - **画画内核缺的能力 = 给内核加（在画画仓做、user 批），不在画的包装里绕着内核逐层读写像素**（user 2026-12-12）；规矩全文 = 家族根 `CLAUDE.md`「画画内核是画画和三维共用的」。三维的词（face、chart、UV map）不进内核，由绘制系统翻译成表或者蒙版。
   - **画画内核的 `warpByTable` 可以从另一份画读**（绘制工单第 27 刀，2026-12-13，Claude Fable 5.2；画画仓 v0.14.96）：第四个参数 `source = { painting, layers }`，图层照叫的人交的配对表（源的叶 id → 目的的叶 id）读写；目的图层要新建 = 叫的人在同一个令牌里先建。画的包装、绘制系统还没接（第 28 刀）。做出来的样子 = 工单第三十节。

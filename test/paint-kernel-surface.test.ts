@@ -62,7 +62,7 @@ const OLD_DIR = "src/paint/";
 const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   "src/paint-blob/painting.ts": {
     "src/backend/workpiece/painting-workpiece.ts": ["PaintingWorkpiece", "PaintingData"],   // 一张画 = 内核的一份作品
-    "src/backend/workpiece/hosted-steps.ts": ["HostedSteps", "StepOrderError"],   // 宿主管撤销：内核封的每一步交给三维的撤销
+    "src/backend/plugins/hosted-substeps.ts": ["HostedSubsteps", "SubstepChanges"],   // 宿主管撤销，一步里能退回子步，落定时并成一份（绘制返工工单第 8 刀，user 2026-12-16 批；替掉直接用 HostedSteps）
     "src/backend/workpiece/workpiece.ts": ["WriteToken"],   // 写的令牌
     "src/backend/workpiece/undo-stack.ts": ["UndoStep"],   // 画收到的每一步的类型
     "src/backend/ora.ts": ["encodeDocToOra", "paintingDataToEncodeDoc", "decodeOraToPainting"],   // ORA 的读写

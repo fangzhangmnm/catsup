@@ -6,6 +6,7 @@ import { walk, counterSubject, Counter } from "./undo-contract.ts";
 import { jsonSubject } from "./undo-json-kit.ts";
 import { arraysSubject } from "./undo-arrays-kit.ts";
 import { blobsSubject, TinyBlob, type BlobsH } from "./undo-blobs-kit.ts";
+import { appTilePool } from "../src/paint/kernel/src/backend/tiles/app-tile-pool.ts";
 import { paintingsSubject, paintEndCheck, printOf, OPTS, W, H, warnings, type PaintH } from "./undo-painting-kit.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 
@@ -560,14 +561,12 @@ describe("src/document-model/undo 第二刀：画的合同测试（摊开着的�
 describe("src/document-model/undo 第二刀：画的定点（摊开着的那一半）", () => {
   const setup = () => { const wp = new U.Workpiece(), bl = new U.Blobs(wp, "bl"), p = Painting.blank(W, H, OPTS); bl.load("a", p); return { wp, bl, p, k: p.kernel! }; };
   const leaf0 = (p: Painting) => p.kernel!.layerTree!.view().activeId!;
-  const paint = (p: Painting, pass: U.WritePass, v = 200) => { const t = p.begin(pass, "pixels"); p.kernel!.layerTiles.putRegion(leaf0(p), 1, 1, 2, 2, new Uint8ClampedArray(16).fill(v)); t.commit(); };
+  const paint = (p: Painting, pass: U.WritePass, v = 200) => { p.write(pass, "pixels", () => p.kernel!.layerTiles.putRegion(leaf0(p), 1, 1, 2, 2, new Uint8ClampedArray(16).fill(v))); };
   it("往一张空画（还没有图块）里写一块和原来一模一样的像素：内核不封步、不报", () => {
     const { wp, p, k } = setup();
     const before = JSON.stringify(printOf(p));
     const s = wp.begin();
-    const t = p.begin(s.pass, "same");
-    k.layerTiles.putRegion(leaf0(p), 0, 0, 2, 2, k.layerTiles.getRegion(leaf0(p), 0, 0, 2, 2));
-    t.commit();
+    p.write(s.pass, "same", () => k.layerTiles.putRegion(leaf0(p), 0, 0, 2, 2, k.layerTiles.getRegion(leaf0(p), 0, 0, 2, 2)));
     const c = s.commit();
     eq(JSON.stringify(printOf(p)), before, "像素没变");
     const rep = c.reports.get("bl") as U.BlobsChanges | undefined;
@@ -582,14 +581,14 @@ describe("src/document-model/undo 第二刀：画的定点（摊开着的那一�
     throws(() => k.layerTiles.putRegion(leaf0(p), 0, 0, 1, 1, Uint8ClampedArray.of(1, 2, 3, 255)), /tokenless write/);
     const other = new U.Workpiece();
     const so = other.begin();
-    throws(() => p.begin(so.pass, "wrong pass"));
+    throws(() => p.write(so.pass, "wrong pass", () => {}));
     so.cancel();
     let s = wp.begin(); bl.set(s.pass, "a", undefined);
-    throws(() => p.begin(s.pass, "out"), /not in blobs/);
+    throws(() => p.write(s.pass, "out", () => {}), /not in blobs/);
     s.cancel();
     const folded = new Painting(new Uint8Array(4), OPTS);
     bl.load("f", folded);
-    s = wp.begin(); throws(() => folded.begin(s.pass, "folded"), /begin while folded/); s.cancel();
+    s = wp.begin(); throws(() => folded.write(s.pass, "folded", () => {}), /write while folded/); s.cancel();
     eq(JSON.stringify(printOf(p)), before); eq(wp.history.entries().length, 0);
   });
   it("写之前的口：画面的令牌报 \"picture\"、view: true 的报 \"selection\"（第八刀第 2 节）；口不让时 begin 抛 RefusedError、令牌没开；声明了 view 却改了图层 = 抛，画没变", () => {
@@ -597,32 +596,45 @@ describe("src/document-model/undo 第二刀：画的定点（摊开着的那一�
     const areas: string[] = [];
     wp.writeHook = (_name, where, what) => { const w = where as U.BlobsWriteSite; areas.push(String(w.area)); if (w.area === "picture") throw new U.RefusedError(what, "锁着"); };
     const s = wp.begin();
-    throws(() => p.begin(s.pass, "pixels"), /锁着/);
+    throws(() => p.write(s.pass, "pixels", () => {}), /锁着/);
     eq(k.tokenOpen, false);
-    const t = p.begin(s.pass, "select", { view: true }); t.commit();
+    p.write(s.pass, "select", () => {}, { view: true });
     const before = JSON.stringify(printOf(p));
-    const t2 = p.begin(s.pass, "sneaky layer", { view: true }); k.layerTree!.addLayer();
-    throws(() => t2.commit(), /view-only token/);
+    throws(() => p.write(s.pass, "sneaky layer", () => k.layerTree!.addLayer(), { view: true }), /view-only token/);
     eq(JSON.stringify(printOf(p)), before);
     eq(areas.join(","), "picture,selection,selection", "报的块");
     wp.writeHook = null; s.cancel();
   });
-  it("笔没抬：令牌开着时立记号抛、什么都没动；令牌开着时落定 = 那一笔进了这一条历史；令牌开着时取消 = 不留痕", () => {
+  it("令牌只活在 write 里面：写到一半立记号、再写一层、存、抄都拒；写的函数抛了 = 和没写一样；一步里写几次再退回记号、落定、取消都对（绘制返工工单第 8 刀）", async () => {
     const { wp, p, k } = setup();
+    const put = (x: number, v: number) => k.layerTiles.putRegion(leaf0(p), x, 0, 1, 1, Uint8ClampedArray.of(v, v, v, 255));
     const before = JSON.stringify(printOf(p));
-    let s = wp.begin();
-    const t = p.begin(s.pass, "pixels"); k.layerTiles.putRegion(leaf0(p), 0, 0, 1, 1, Uint8ClampedArray.of(9, 9, 9, 255));
-    throws(() => s.mark());
-    eq(t.open, true, "令牌还开着");
+    let s = wp.begin(), saving: Promise<unknown> = Promise.resolve();
+    throws(() => p.write(s.pass, "boom", () => {
+      put(0, 9);
+      throws(() => s.mark()); throws(() => p.write(s.pass, "inner", () => {}), /already going on/); throws(() => p.clone(), /middle of a write/);
+      saving = p.toBytes().then(() => "saved", () => "refused");
+      throw new Error("boom");
+    }), /boom/);
+    eq(await saving, "refused"); eq(k.tokenOpen, false); eq(JSON.stringify(printOf(p)), before, "抛了 = 没写");
+    p.write(s.pass, "pixels", () => put(0, 9)); const k1 = s.mark(), at1 = JSON.stringify(printOf(p));
+    p.write(s.pass, "pixels", () => put(1, 8)); s.rewindTo(k1); eq(JSON.stringify(printOf(p)), at1);
+    p.write(s.pass, "pixels", () => put(2, 7)); const after = JSON.stringify(printOf(p));
     s.commit();
-    eq(t.open, false); assert(JSON.stringify(printOf(p)) !== before, "那一笔在");
     wp.history.undo(); eq(JSON.stringify(printOf(p)), before, "撤销 = 回到没画");
-    wp.history.redo();
-    const mid = JSON.stringify(printOf(p));
-    s = wp.begin();
-    const t3 = p.begin(s.pass, "pixels"); k.layerTiles.putRegion(leaf0(p), 3, 3, 1, 1, Uint8ClampedArray.of(5, 5, 5, 255));
-    s.cancel();
-    eq(t3.open, false); eq(JSON.stringify(printOf(p)), mid, "取消不留痕"); eq(wp.history.entries().length, 1);
+    wp.history.redo(); eq(JSON.stringify(printOf(p)), after);
+    s = wp.begin(); p.write(s.pass, "pixels", () => put(3, 5)); s.cancel();
+    eq(JSON.stringify(printOf(p)), after, "取消不留痕"); eq(wp.history.entries().length, 1);
+  });
+  it("一步里往同一个图块写 6 次：落定之后历史里只留最早换下来的那一块；撤销、重做照样对（绘制返工工单第 8 刀：子步合并）", () => {
+    const { wp, p } = setup();
+    let s = wp.begin(); paint(p, s.pass, 10); s.commit();
+    const before = JSON.stringify(printOf(p)), tiles = () => appTilePool().stats().count, n0 = tiles();
+    s = wp.begin(); for (let i = 1; i <= 6; i++) { paint(p, s.pass, 10 + 20 * i); s.mark(); }
+    eq(tiles(), n0 + 6, "没落定：每个子步都退得回去"); s.commit();
+    const after = JSON.stringify(printOf(p));
+    eq(tiles(), n0 + 1, "落定：中间的还了");
+    wp.history.undo(); eq(JSON.stringify(printOf(p)), before); wp.history.redo(); eq(JSON.stringify(printOf(p)), after);
   });
   it("作废：让内核翻步时抛 → 撤销抛 FlipError 且 voided；历史空；onVoided 听到一次；别的组件回到撤销之前；之后能落定新的、能撤销新的", () => {
     const { wp, p, k } = setup();
@@ -658,7 +670,7 @@ describe("src/document-model/undo 第二刀：画的定点（摊开着的那一�
   it("只碰了选区的步 = 看法；撤销又重做回来 = 同一步 = 没变", () => {
     const { wp, p, k } = setup();
     let s = wp.begin();
-    const t = p.begin(s.pass, "select", { view: true }); k.selection.set(null); t.commit();
+    p.write(s.pass, "select", () => k.selection.set(null), { view: true });
     eq(s.commit().reports.get("bl"), undefined, "选区本来就空：内核没封步");
     s = wp.begin(); paint(p, s.pass); const c = s.commit();
     eq((c.reports.get("bl") as U.BlobsChanges).changed[0].inside!.areas.join(","), "picture,selection");
@@ -674,8 +686,8 @@ describe("src/document-model/undo 第二刀：画的定点（字节那一半）"
   const leavesOf = (p: Painting) => JSON.stringify((printOf(p)[0] as unknown[][]).map((l) => [l[1], l[2]]));   // 名字 + 像素（读回来层的 id 可能重编）
   const mk = (quota?: number) => { const wp = new U.Workpiece(quota ? { quotaBytes: quota } : {}), bl = new U.Blobs(wp, "bl"), p = Painting.blank(W, H, OPTS); bl.load("a", p); return { wp, bl, p }; };
   const leaf = (p: Painting) => p.kernel!.layerTree!.view().activeId!;
-  const paint = (p: Painting, pass: U.WritePass, v: number, x = 1) => { const t = p.begin(pass, "pixels"); p.kernel!.layerTiles.putRegion(leaf(p), x, 1, 2, 2, new Uint8ClampedArray(16).fill(v)); t.commit(); };
-  const addLayer = (p: Painting, pass: U.WritePass) => { const t = p.begin(pass, "add"); p.kernel!.layerTree!.addLayer(); t.commit(); };
+  const paint = (p: Painting, pass: U.WritePass, v: number, x = 1) => { p.write(pass, "pixels", () => p.kernel!.layerTiles.putRegion(leaf(p), x, 1, 2, 2, new Uint8ClampedArray(16).fill(v))); };
+  const addLayer = (p: Painting, pass: U.WritePass) => { p.write(pass, "add", () => p.kernel!.layerTree!.addLayer()); };
   const reopen = async (bytes: Uint8Array) => { const q = new Painting(bytes, OPTS); await q.unfold(); return q; };
   it("1. 真的 ora 来回：toBytes → new Painting → unfold → 照片一样（两层、画过）", async () => {
     const { wp, p } = mk();

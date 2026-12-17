@@ -85,7 +85,7 @@ const OUT: Record<string, readonly string[]> = {
   ],
   "#5 画进撤销库 · 画（src/paint-blob/painting.ts）↔ 画画内核的拷贝（它的工件、封步、令牌、撤销步、ora 编解码）· 去向：施工单第二刀批的这一处，去向等统筹定": [
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/ora.ts",
-    "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/hosted-steps.ts",
+    "src/paint-blob/painting.ts → src/paint/kernel/src/backend/plugins/hosted-substeps.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/painting-workpiece.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/undo-stack.ts",
     "src/paint-blob/painting.ts → src/paint/kernel/src/backend/workpiece/workpiece.ts",

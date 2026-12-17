@@ -27,6 +27,11 @@ export interface WorkpieceComponent {
   recordBytes(data: RecordData): number;
   /** 驱逐/清栈/cancel 释放 record 持有的资源（tile 句柄引用计数 −1 等）。 */
   disposeRecord(data: RecordData): void;
+  /** 子步合并（可以不写；2026-12-16 Claude Opus 5.5，三维绘制返工工单第 7 刀；只有 plugins/hosted-substeps.ts 叫）：把这个组件先后挨着的两条记录并成一条。
+   *  两条都是「放回去 = 往回退」的那一面；交回的那一条放回去 = 先放 newer 再放 older。两条手上的资源从此归交回的那一条（多出来的在这里放掉）。
+   *  older = null：前面没有自己的记录，交回 newer 本身 = 以后的可以往它里面并。
+   *  交回 null = 并不了，两条都没动；而且别的组件的记录也不许越过 newer 去并——记录要照别的组件那一刻的样子走的（不守 ADR-0008 第 6 节），必须答 null。 */
+  mergeRecords?(older: RecordData | null, newer: RecordData): RecordData | null;
 }
 
 export interface UndoStep {

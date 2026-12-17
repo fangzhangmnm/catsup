@@ -391,6 +391,29 @@ export class LayerTiles implements CollectorComponent {
     r.layers = [];
   }
 
+  /** 子步合并（undo-stack.ts 的 mergeRecords）：逐格的账并进前一条，同一格留最早换下来的那一块，后来的放掉。
+   *  翻转 / 旋转 / 整幅平移 = null：照那一刻树上的叶走，别人也不许越过。整份对换前面有自己的账 = 也不并。 */
+  mergeRecords(older: RecordData | null, newer: RecordData): RecordData | null {
+    const n = newer as TilesRecord, o = older as TilesRecord | null;
+    if (n.t !== "tiles" && n.t !== "exchange") return null;
+    if (o === null) return n;
+    if (o.t !== "tiles" || n.t !== "tiles") return null;
+    const byId = new Map(o.layers.map((l) => [l.tilesetId, l]));
+    if (n.layers.some((l) => { const at = byId.get(l.tilesetId); return at !== undefined && at.across !== l.across; })) return null;
+    for (const l of n.layers) {
+      const at = byId.get(l.tilesetId);
+      if (!at) { o.layers.push(l); continue; }   // 这个 tileset 前一条没碰过：整条搬过去，连同它持的引用
+      const have = new Set(at.tiles.map(([key]) => key));
+      for (const [key, h] of l.tiles) {
+        if (!have.has(key)) at.tiles.push([key, h]);
+        else if (h && !h.released) h.release();
+      }
+      this.releaseTileset(l.tilesetId);   // 两条各持一个引用，并完只要一个
+    }
+    n.layers = [];
+    return o;
+  }
+
   // ── 内部 ──
 
   private _onTileSwap(lp: LayerPixels, key: number, old: TileHandle | null): void {

@@ -69,4 +69,6 @@ export class BackgroundComponent implements CollectorComponent {
 
   recordBytes(): number { return 96; }
   disposeRecord(): void { /* 纯字符串，没有资源 */ }
+  /** 子步合并（undo-stack.ts 的 mergeRecords）：留最早的那一份。 */
+  mergeRecords(older: RecordData | null, newer: RecordData): RecordData { return older ?? newer; }
 }
