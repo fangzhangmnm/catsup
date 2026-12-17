@@ -80,7 +80,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/stroke-core.ts": ["StrokeCore"],   // 一笔的手感：平滑、间距、压感、起笔收笔的渐细（和画画软件同一套）
     "src/common/resolved-brush.ts": ["resolveBrush"],   // 笔的预设 → 一笔用的设置
     "src/common/smooth-defaults.ts": ["resolveSmooth"],   // 跟手、防抖 → 平滑器的参数
-    // 绘制返工工单第 5 刀（2026-12-16）：图块的压缩（老目录那张表上本来就有的四个名字）
+    // 绘制返工工单第 5 刀（2026-12-16）：图块的压缩，四个名字 user 12-16 批了（老目录那张表上本来就有）
     "src/backend/tiles/app-tile-pool.ts": ["appTilePool", "setTilePoolCodec", "setTilePoolLeakReporter"],   // 图块池：没压的最多占多少、压最老的；装编码器；漏了往哪说
     "src/backend/tiles/cpu-tile-compression.ts": ["deflateTileCodec"],   // 压缩用的编码器，和画画软件同一个
   },
