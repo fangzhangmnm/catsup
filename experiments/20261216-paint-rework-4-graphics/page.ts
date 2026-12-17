@@ -3,6 +3,7 @@
 // 两份文档、同一块显卡画面：一份递了显卡的笔迹缓冲，一份没递（= CPU 的）；同样的笔触各画一遍，逐格比落进图层的 alpha（0–255）。每一笔画完撤销，下一笔从空白开始。
 //   对照：max、over、橡皮；方块、mirror、细分；一条带整笔、分很多条带尾巴、回到记号再接着画、一笔当中画面丢了。
 //   「离笔的边线多远」：每一颗笔尖单独看（over 的笔每一颗都有自己的边线）：把它的半径加减 k 格各画一遍 CPU 的，一格在两遍里一样是画上或者没画上 = 离这一颗的边线超过 k 格。
+import { apiHandOf } from "../../test/step-hand.ts";
 import { Renderer3 } from "../../src/minccino/providers/three/render3.ts";
 import { configureStrokeCoverage } from "../../src/systems/paint/index.ts";
 import { sharedPaintingGraphics } from "../../src/app/painting-graphics.ts";
@@ -76,16 +77,16 @@ const grow = (t: Float64Array, by: number): Float64Array => { const g = t.slice(
 type How = "once" | "parts" | "rewind";
 function paint(s: Scene, tips: Float64Array, brush: Brush, how: How): Uint8Array {
   const call = (t: Float64Array, more: { unfinished?: true; tail?: Float64Array } = {}) => ({ name: "paint.stroke" as const, args: { asset: A, tips: t, ...more, brush } });
-  s.api.beginGesture("t");
-  if (how === "once") s.api.appendCall(call(tips));
+  apiHandOf(s.api).beginGesture("t");
+  if (how === "once") apiHandOf(s.api).appendCall(call(tips));
   else {
     const n = tips.length / TIP_STRIDE, half = Math.floor(n / 2) * TIP_STRIDE;
-    s.api.appendCall(call(tips.slice(0, half), { unfinished: true, tail: grow(tips.slice(half), 0.05) }));
-    if (how === "rewind") { s.api.appendCall(call(grow(tips, 0.1), { unfinished: true })); s.api.rollbackToMark(1); }
-    for (let i = half; i < tips.length; i += TIP_STRIDE) s.api.appendCall(call(tips.slice(i, i + TIP_STRIDE), { unfinished: true, tail: grow(tips.slice(i, i + TIP_STRIDE), 0.03) }));
-    s.api.appendCall(call(new Float64Array(0)));
+    apiHandOf(s.api).appendCall(call(tips.slice(0, half), { unfinished: true, tail: grow(tips.slice(half), 0.05) }));
+    if (how === "rewind") { apiHandOf(s.api).appendCall(call(grow(tips, 0.1), { unfinished: true })); apiHandOf(s.api).rollbackToMark(1); }
+    for (let i = half; i < tips.length; i += TIP_STRIDE) apiHandOf(s.api).appendCall(call(tips.slice(i, i + TIP_STRIDE), { unfinished: true, tail: grow(tips.slice(i, i + TIP_STRIDE), 0.03) }));
+    apiHandOf(s.api).appendCall(call(new Float64Array(0)));
   }
-  landed = s.api.commitGesture() === "committed";
+  landed = apiHandOf(s.api).commitGesture() === "committed";
   return alphaOf(s).a;
 }
 /** 上一笔落成了一步没有（一个 texel 都没画到 = 没有，不许撤）。 */
@@ -147,15 +148,15 @@ async function main(): Promise<void> {
   const rub = grow(tips, -0.12);
   result["橡皮"] = diff(paint(s, rub, { ...red, erase: true }, "parts"), paint(c, rub, { ...red, erase: true }, "parts"));
   const before = alphaOf(s).a;
-  s.api.beginGesture("esc"); s.api.appendCall({ name: "paint.stroke", args: { asset: A, tips: grow(tips, 0.1), unfinished: true, brush: red } });
-  const during = alphaOf(s).a; s.api.cancelGesture();
+  apiHandOf(s.api).beginGesture("esc"); apiHandOf(s.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: grow(tips, 0.1), unfinished: true, brush: red } });
+  const during = alphaOf(s).a; apiHandOf(s.api).cancelGesture();
   result["一笔当中看得见（变了几格）"] = diff(during, before).differ; result["Esc 零痕迹（变了几格，应该 0）"] = diff(alphaOf(s).a, before).differ;
   const lose = gl.getExtension("WEBGL_lose_context")!, wait = (n: string) => new Promise<void>((ok) => canvas.addEventListener(n, () => setTimeout(ok, 50), { once: true }));
-  s.api.beginGesture("lost"); s.api.appendCall({ name: "paint.stroke", args: { asset: A, tips: grow(tips, 0.1), unfinished: true, brush: red } });
+  apiHandOf(s.api).beginGesture("lost"); apiHandOf(s.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: grow(tips, 0.1), unfinished: true, brush: red } });
   const seen = alphaOf(s).a, gone = wait("webglcontextlost"); lose.loseContext(); await gone;
   const back = wait("webglcontextrestored"); lose.restoreContext(); await back;
   result["画面丢了又回来，这一笔还在画面上（和丢之前差几格，应该 0）"] = diff(alphaOf(s).a, seen).differ;
-  s.api.appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush: red } }); s.api.commitGesture();
+  apiHandOf(s.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush: red } }); apiHandOf(s.api).commitGesture();
   result["丢过的那一笔落下来（和丢之前差几格，应该 0）"] = diff(alphaOf(s).a, seen).differ;
 
   // 很淡的长笔（over，400 颗、浓度 2%）；显卡画不进浮点贴图时的 R8；一笔当中铺新面、画布长大
@@ -177,11 +178,11 @@ async function main(): Promise<void> {
   const fresh = [true, false].map((onG) => {
     const f = scene(onG, 0, false, 60), was = f.painting.size()!;
     f.api.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [1.1, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
-    f.api.beginGesture("fresh");
+    apiHandOf(f.api).beginGesture("fresh");
     const walk = (i: number): Float64Array => Float64Array.from([0.2 + 0.1 * i, 0.5, 1, 0.16, 0.9]), b: Brush = { color: [1, 0, 0], hardness: 0.5, accumulate: "max" };
-    for (let i = 0; i < 18; i++) f.api.appendCall({ name: "paint.stroke", args: { asset: A, tips: walk(i), tail: Float64Array.from([0.3 + 0.1 * i, 0.5 + (i === 9 ? 0.5 : 0), 1, 0.16, 0.9]), unfinished: true, brush: b } });
-    const out = f.api.appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush: b } }) as { cells: number };
-    f.api.commitGesture();
+    for (let i = 0; i < 18; i++) apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: walk(i), tail: Float64Array.from([0.3 + 0.1 * i, 0.5 + (i === 9 ? 0.5 : 0), 1, 0.16, 0.9]), unfinished: true, brush: b } });
+    const out = apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush: b } }) as { cells: number };
+    apiHandOf(f.api).commitGesture();
     const o = texelOwnersOf(f.d).of(A, COL)!, now = f.painting.size()!;
     return { a: alphaOf(f).a, grew: now.width * now.height > was.width * was.height, blocks: o.blockFaces.length, cells: out.cells };
   });
@@ -199,16 +200,16 @@ async function main(): Promise<void> {
       const radius = texels / density, ms: number[] = [], ends: number[] = [], brush: Brush = { color: [1, 0, 0], hardness: 0.3, accumulate: how };
       const ax = p[0] - 0.5, ay = p[1] - 0.5, turn = (0.1 * radius) / Math.max(0.1, Math.hypot(ax, ay));
       const some = (from: number): Float64Array => { const t = new Float64Array(2 * TIP_STRIDE); for (let i = 0; i < 2; i++) { const cs = Math.cos((from + i) * turn), sn = Math.sin((from + i) * turn); t.set([...on([0.5 + ax * cs - ay * sn, 0.5 + ax * sn + ay * cs, p[2]]), radius, 0.7], i * TIP_STRIDE); } return t; };
-      f.api.beginGesture("s");
+      apiHandOf(f.api).beginGesture("s");
       for (let k = 0; k < 24; k++) {
         const a = some(2 * k), b = some(2 * k + 2), t0 = performance.now();
-        f.api.appendCall({ name: "paint.stroke", args: { asset: A, tips: a, tail: b, unfinished: true, brush } });
+        apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: a, tail: b, unfinished: true, brush } });
         f.painting.pictureOnGraphics(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
         if (k >= 6) ms.push(performance.now() - t0);
         await new Promise((r) => setTimeout(r, 0));
       }
-      const t1 = performance.now(); landMs = 0; f.api.appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush } }); ends.push(performance.now() - t1);
-      f.api.commitGesture(); f.d.undo();
+      const t1 = performance.now(); landMs = 0; apiHandOf(f.api).appendCall({ name: "paint.stroke", args: { asset: A, tips: new Float64Array(0), brush } }); ends.push(performance.now() - t1);
+      apiHandOf(f.api).commitGesture(); f.d.undo();
       ms.sort((x, y) => x - y);
       speed.push(`${onG ? "显卡" : "CPU "} ${label}（${size.width}×${size.height}）${how} 半径 ${texels} 格：一帧中位 ${ms[ms.length >> 1].toFixed(1)} ms（最慢 ${ms[ms.length - 1].toFixed(1)}），收笔 ${ends[0].toFixed(1)} ms（其中落层 ${landMs.toFixed(1)}）`);
     }

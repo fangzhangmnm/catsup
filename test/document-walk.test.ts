@@ -1,6 +1,7 @@
 // test/document-walk.test.ts —— 大刀第二十二刀测试第 3、4、5 条：公共的对拍底座（test/document-walk-kit.ts）和开发检查。
 // 施工单 ai-docs/20261121-big-knife-workorder.md「第二十二刀」第 3、5 节和「补」第 5 件。
 // created 2026-11-25 by Claude Opus 5.5（Catsup小弟，大刀第二十二刀第 3 段）。只经 document 的口；测试自己登记一张表（照账补），故意写错一处看抓不抓得到。
+import { handOf } from "./step-hand.ts";
 import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { Json } from "../src/document-model/undo/index.ts";
@@ -129,14 +130,14 @@ describe("第二十二刀第 3 节：checkRules() 和 tables.photos() 两个新�
     const A = gid(1), B = gid(2);
     d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: {} } }, { name: "document.asset.add", args: { asset: B, type: "definitions", properties: {} } }, { name: "document.part.add", args: { owner: A, entry: { guid: `00000000-0000-4000-9000-000000000001`, asset: B } } }]);
     eq(J(d.checkRules()), "[]", "落定的样子合规矩");
-    d.beginGesture("loop");
+    handOf(d).beginGesture("loop");
     let why = "";
-    try { d.appendCommand("document.part.add", { owner: B, entry: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
+    try { handOf(d).appendCommand("document.part.add", { owner: B, entry: { guid: `00000000-0000-4000-9000-000000000002`, asset: A } }); } catch (e) { why = String((e as Error).message); }
     assert(/no-place-loop/.test(why), `摆出圈的那一条被拒：${why}`);
     eq(d.gestureOpen, true, "手势照旧开着");
-    eq(d.insertMark(), 0, "那一条没加上");
+    eq(handOf(d).insertMark(), 0, "那一条没加上");
     eq(J(d.checkRules()), "[]", "手势里的样子合规矩");
-    d.cancelGesture();
+    handOf(d).cancelGesture();
     eq(J(d.checkRules()), "[]", "取消之后");
     const ph = d.derived.photos();
     eq(J(ph.map((p) => [p.name, p.error])), J([["DependencyGraph", null], ["Instances", null], ["PartGraph", null], ["UnsavedAssets", null]]), "（上岸表第 96 件：三角形的缓存、吸附对象不再由自由建模的注册单在建文档时开，第一次有人问才开，这里没人问过）每一行（上岸表第 95 件：编辑态的列那一行没有了；第 93 件：承重、什么时候扔两栏拿掉；行号反查由 document 另外拿着，照片里照旧有；之前：2026-11-28：多了三角形的缓存那一行 DerivedTriMesh:mesh〔上岸表第 10 件〕；多了容器的行号反查那一行 RowReferrers，和每行的 discard）；之前：名单上七张（第 62 刀：多了derivedEditTime 列那一行，承重）；原来六张（大刀第四十七刀：自由建模的注册单在建文档那一下登 MeshRead〔第六十一刀丙换的名字〕/ SnapTarget）");
@@ -163,7 +164,7 @@ describe("第二十二刀测试第 5 条：devChecks 开着，写错的表在发
     const off = maker([assetSet("TestAssetSet", true)], false);
     eq(threw(() => { off.runGesture([add]); off.runGesture([del]); off.undo(); off.redo(); }), null, "关着不报");
     const ok = maker([assetSet("TestAssetSet", false)], true);
-    eq(threw(() => { ok.runGesture([add]); ok.runGesture([del]); ok.undo(); ok.redo(); ok.beginGesture("g"); ok.appendCommand("document.asset.add", { asset: gid(0x11), type: "definitions", properties: {} }); ok.publishFrame(); ok.cancelGesture(); }), null, "写对的表开着也不报");
+    eq(threw(() => { ok.runGesture([add]); ok.runGesture([del]); ok.undo(); ok.redo(); handOf(ok).beginGesture("g"); handOf(ok).appendCommand("document.asset.add", { asset: gid(0x11), type: "definitions", properties: {} }); handOf(ok).publishFrame(); handOf(ok).cancelGesture(); }), null, "写对的表开着也不报");
   });
 });
 const J = (v: unknown) => JSON.stringify(v);

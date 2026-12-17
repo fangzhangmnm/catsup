@@ -5,7 +5,7 @@
 //   · 显示那一头：一笔当中每一帧只经发布的第二栏知道哪张图要重拿。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
-import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
+import type { ApiCall, ApiGesture, ApiCommandMap } from "../src/systems/api/registry.ts";
 import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
 import { openPaintImagePixels, surfaceTexelAt, surfaceTexelLength } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
@@ -42,8 +42,11 @@ function rig(options: Readonly<Record<string, string | number | boolean>> = {}, 
   const seen = new Proxy(doc, { get(t, k) {
     const v = Reflect.get(t, k, t) as unknown;
     if (typeof v !== "function") return v;
-    if (k === "appendCall") return (c: ApiCall) => { if (c.name === "paint.stroke") strokes.push(c.args as Stroke); return doc.appendCall(c); };
-    if (k === "rollbackToMark") return (m: number) => { rollbacks++; doc.rollbackToMark(m); };
+    if (k === "beginGesture") return (label: string): ApiGesture => {
+      const g = doc.beginGesture(label);
+      return { get open() { return g.open; }, appendCommand: g.appendCommand, insertMark: g.insertMark, publishFrame: g.publishFrame, commit: g.commit, cancel: g.cancel,
+        appendCall: (c) => { if (c.name === "paint.stroke") strokes.push(c.args as Stroke); return g.appendCall(c); }, rollbackToMark: (m) => { rollbacks++; g.rollbackToMark(m); } };
+    };
     return (v as (...a: unknown[]) => unknown).bind(t);
   } });
   const cam = new OrbitCamera(); cam.projection = "persp"; cam.target = { x: 0, y: 0, z: 0.5 }; cam.halfH = Math.tan(cam.fovY / 2) * 3; cam.yaw = -0.8; cam.pitch = 0.5;

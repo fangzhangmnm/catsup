@@ -8,6 +8,7 @@
 //   · 一笔当中点被别的命令挪了（派生数据是原地补的）= 照新的表面从头算。
 //   · 内存：同一块地方来回画，笔迹缓冲不随条数涨。
 //   · 一笔的手感：keep 接起来 = 整份笔尖；keep 当 tips、tail 当 tail 画出来 = 一条命令交整份。
+import { apiHandOf } from "./step-hand.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -84,21 +85,21 @@ for (const [name, brush, fresh, withTail] of [["max", MAX, false, false], ["over
     if (fresh) s.api.runGesture([FAR_BOX]);
     const tips = fresh ? across(18) : path(pointOn(s.d, 0), 18, 0.03, 0.2, 0.55), parts = split(tips, [3, 6, 9, 12, 15]);
     return { ...s, name: `paint.stroke:${IMAGE}:${layerOf(s.d)}`, look: () => truth(s.d), ...(withTail ? { momentary: true as const } : {}),
-      step: (i) => { s.api.appendCall(strokeCall(parts[i], brush, { unfinished: true, ...(withTail && i < 5 ? { tail: parts[i + 1].slice(0, TIP_STRIDE) } : {}) })); },
-      finish: () => { s.api.appendCall(strokeCall(NONE, brush)); } };
+      step: (i) => { apiHandOf(s.api).appendCall(strokeCall(parts[i], brush, { unfinished: true, ...(withTail && i < 5 ? { tail: parts[i + 1].slice(0, TIP_STRIDE) } : {}) })); },
+      finish: () => { apiHandOf(s.api).appendCall(strokeCall(NONE, brush)); } };
   });
 });
 describe("回到记号之后的尾巴", () => {
   it("是空的：样子 = 只画到那个记号为止的定了的笔尖；退到收笔之前 = 又盖在图层上、没落进去", () => {
     const s = scene(), tips = path(pointOn(s.d, 0), 12, 0.03, 0.2, 0.55), [a, b] = split(tips, [6]), want = scene();
     want.api.runGesture([strokeCall(a, OVER)]);
-    s.api.beginGesture("画");
-    s.api.appendCall(strokeCall(a, OVER, { unfinished: true, tail: b })); const m = s.api.insertMark();
-    s.api.appendCall(strokeCall(b, OVER)); s.api.publishFrame();
-    s.api.rollbackToMark(m); s.api.publishFrame();
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(strokeCall(a, OVER, { unfinished: true, tail: b })); const m = apiHandOf(s.api).insertMark();
+    apiHandOf(s.api).appendCall(strokeCall(b, OVER)); apiHandOf(s.api).publishFrame();
+    apiHandOf(s.api).rollbackToMark(m); apiHandOf(s.api).publishFrame();
     same(pictureOf(s.d).rgba, pictureOf(want.d).rgba, "退到收笔之前");
     assert(blank(layerPixels(s.d)), "图层里还是空的");
-    s.api.appendCall(strokeCall(NONE, OVER)); eq(s.api.commitGesture(), "committed");
+    apiHandOf(s.api).appendCall(strokeCall(NONE, OVER)); eq(apiHandOf(s.api).commitGesture(), "committed");
     same(pictureOf(s.d).rgba, pictureOf(want.d).rgba, "从那里收笔"); assert(!blank(layerPixels(s.d)), "收笔之后图层里有了");
   });
 });
@@ -108,22 +109,22 @@ describe("一条带整笔 = 分很多条发", () => {
   for (const [name, brush] of [["max", MAX], ["over", OVER], ["像素笔", PIXEL], ["橡皮", eraser]] as const) it(`只碰到已有位置的面（${name}）：落进图层逐字节一样；cells 一样；最后一帧看到的 = 落定之后的`, () => {
     const start = (): Scene => { const s = scene(); if (brush.erase) s.api.runGesture([{ name: "paint.fill", args: { asset: ROOT, faces: Int32Array.of(0, 1, 2, 3, 4, 5), color: [0.2, 0.5, 0.7] } }]); return s; };
     const one = start(), before = pictureOf(one.d).rgba, tips = path(pointOn(one.d, 0), 24, 0.03, 0.2, 0.55), got: unknown[] = [];
-    one.api.beginGesture("画"); got.push(one.api.appendCall(strokeCall(tips, brush))); one.api.commitGesture();
+    apiHandOf(one.api).beginGesture("画"); got.push(apiHandOf(one.api).appendCall(strokeCall(tips, brush))); apiHandOf(one.api).commitGesture();
     const want = pictureOf(one.d).rgba;
     assert(want.some((v, i) => v !== before[i]), "画到了");
     for (const seed of [1, 2, 3, 4]) {
       const s = start(), rnd = seeded(seed), withTail = seed % 2 === 0;
-      s.api.beginGesture("画");
+      apiHandOf(s.api).beginGesture("画");
       let out: unknown;
       for (let i = 0; i < 24; ) {
         const n = Math.min(24 - i, 1 + Math.floor(rnd() * 5)), last = i + n === 24;
         const wild = path(pointOn(s.d, 0), 1 + Math.floor(rnd() * 3), 0.1, 0.35, 1);   // 尾巴画到别处、画得更浓：退掉之后不留痕迹
-        out = s.api.appendCall(strokeCall(tips.slice(i * TIP_STRIDE, (i + n) * TIP_STRIDE), brush, last ? {} : { unfinished: true, ...(withTail ? { tail: wild } : {}) }));
-        s.api.publishFrame(); i += n;
+        out = apiHandOf(s.api).appendCall(strokeCall(tips.slice(i * TIP_STRIDE, (i + n) * TIP_STRIDE), brush, last ? {} : { unfinished: true, ...(withTail ? { tail: wild } : {}) }));
+        apiHandOf(s.api).publishFrame(); i += n;
       }
       same(pictureOf(s.d).rgba, want, `种子 ${seed}：手势当中`);
       eq(JSON.stringify(out), JSON.stringify(got[0]), "cells");
-      eq(s.api.commitGesture(), "committed");
+      eq(apiHandOf(s.api).commitGesture(), "committed");
       same(pictureOf(s.d).rgba, want, `种子 ${seed}：落定`);
     }
   });
@@ -131,9 +132,9 @@ describe("一条带整笔 = 分很多条发", () => {
     const run = (cuts: readonly number[] | null, brush: Brush): { s: Scene; after: number[] } => {
       const s = scene(); s.api.runGesture([FAR_BOX]);
       const start = truth(s.d), tips = across(20), parts = cuts ? split(tips, cuts) : [tips];
-      s.api.beginGesture("画");
-      parts.forEach((p, i) => { s.api.appendCall(strokeCall(p, brush, i + 1 < parts.length ? { unfinished: true, tail: parts[i + 1] } : {})); s.api.publishFrame(); });
-      eq(s.api.commitGesture(), "committed");
+      apiHandOf(s.api).beginGesture("画");
+      parts.forEach((p, i) => { apiHandOf(s.api).appendCall(strokeCall(p, brush, i + 1 < parts.length ? { unfinished: true, tail: parts[i + 1] } : {})); apiHandOf(s.api).publishFrame(); });
+      eq(apiHandOf(s.api).commitGesture(), "committed");
       const landed = truth(s.d);
       eq(s.d.undo(), true); same(truth(s.d), start, "撤"); eq(s.d.redo(), true); same(truth(s.d), landed, "重做");
       s.api.runGesture([{ name: "paint.repack", args: { asset: ROOT, uv_map: COL } }]);
@@ -157,12 +158,12 @@ describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（�
   it("尾巴扫过的新面：一笔当中有 uv，收笔之后整列 uv 逐个数和画之前一样；撤销、重做、回到记号都跟着", () => {
     const s = far(), start = uv(s.d), had = placed(s.d), steps = historyLength(s.d), plain = far();
     plain.api.runGesture([strokeCall(dab, MAX)]);
-    s.api.beginGesture("画");
-    s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: onFar })); s.api.publishFrame();
-    assert(placed(s.d).size > had.size, "尾巴碰到的铺上了"); const m = s.api.insertMark();
-    s.api.appendCall(strokeCall(NONE, MAX)); same(uv(s.d), start, "收笔");
-    s.api.rollbackToMark(m); s.api.publishFrame(); assert(placed(s.d).size > had.size, "退到收笔之前：uv 又在");
-    s.api.appendCall(strokeCall(NONE, MAX)); eq(s.api.commitGesture(), "committed"); eq(s.api.lastComments().length, 0);
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(strokeCall(dab, MAX, { unfinished: true, tail: onFar })); apiHandOf(s.api).publishFrame();
+    assert(placed(s.d).size > had.size, "尾巴碰到的铺上了"); const m = apiHandOf(s.api).insertMark();
+    apiHandOf(s.api).appendCall(strokeCall(NONE, MAX)); same(uv(s.d), start, "收笔");
+    apiHandOf(s.api).rollbackToMark(m); apiHandOf(s.api).publishFrame(); assert(placed(s.d).size > had.size, "退到收笔之前：uv 又在");
+    apiHandOf(s.api).appendCall(strokeCall(NONE, MAX)); eq(apiHandOf(s.api).commitGesture(), "committed"); eq(s.api.lastComments().length, 0);
     same(uv(s.d), start, "落定"); const p = plain.d, w = pictureOf(p), g = pictureOf(s.d);
     for (let y = 0; y < w.height; y++) same(g.rgba.subarray(4 * y * g.width, 4 * (y * g.width + w.width)), w.rgba.subarray(4 * y * w.width, 4 * (y + 1) * w.width), `像素第 ${y} 行`);
     eq(historyLength(s.d), steps + 1); s.d.undo(); same(uv(s.d), start, "撤"); s.d.redo(); same(uv(s.d), start, "重做");
@@ -173,9 +174,9 @@ describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（�
       const s = far();
       if (mirror) s.api.runGesture([{ name: "modifier.add", args: { asset: ROOT, type: "mirror", new_modifier: gid(9), params: { axis: "x" } } }]);
       const had = placed(s.d);
-      s.api.beginGesture("画");
-      s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: Float64Array.of(1.7, 0, 0.5, 0.2, 1) }));   // 尾巴在远处那个方块的侧面
-      s.api.appendCall(strokeCall(mirror ? Float64Array.of(-1.2, 0, 1, 0.2, 1) : onFar, MAX)); eq(s.api.commitGesture(), "committed");
+      apiHandOf(s.api).beginGesture("画");
+      apiHandOf(s.api).appendCall(strokeCall(dab, MAX, { unfinished: true, tail: Float64Array.of(1.7, 0, 0.5, 0.2, 1) }));   // 尾巴在远处那个方块的侧面
+      apiHandOf(s.api).appendCall(strokeCall(mirror ? Float64Array.of(-1.2, 0, 1, 0.2, 1) : onFar, MAX)); eq(apiHandOf(s.api).commitGesture(), "committed");
       const now = [...placed(s.d)].filter((f) => !had.has(f));
       assert(now.length >= 1, `mirror ${mirror}：画到的留着`);
       for (const f of now) assert(painted(s.d, f), `mirror ${mirror}：留着的第 ${f} 张画到了`);
@@ -185,13 +186,13 @@ describe("收笔时删一次：自己铺过、最后没画到的 face 的 uv（�
     const s = far();
     s.api.runGesture([strokeCall(onFar, MAX), { name: "paint.add_layer", args: { asset: ROOT, name: "上" } }]);
     const start = uv(s.d), [low, top] = paintingOf(s.d).layers()!.map((l) => l.id), side = Float64Array.of(1.7, 0, 0.5, 0.2, 1);
-    s.api.beginGesture("画"); s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: onFar })); s.api.appendCall(strokeCall(NONE, MAX)); s.api.commitGesture();
+    apiHandOf(s.api).beginGesture("画"); apiHandOf(s.api).appendCall(strokeCall(dab, MAX, { unfinished: true, tail: onFar })); apiHandOf(s.api).appendCall(strokeCall(NONE, MAX)); apiHandOf(s.api).commitGesture();
     same(uv(s.d), start, "以前铺的");
-    s.api.beginGesture("两层");
-    s.api.appendCall(strokeCall(dab, MAX, { unfinished: true, tail: side, layer: low })); const laid = uv(s.d);
+    apiHandOf(s.api).beginGesture("两层");
+    apiHandOf(s.api).appendCall(strokeCall(dab, MAX, { unfinished: true, tail: side, layer: low })); const laid = uv(s.d);
     assert(laid.some((v, i) => !Object.is(v, start[i])), "侧面铺上了");
-    s.api.appendCall(strokeCall(side, MAX, { layer: top })); s.api.appendCall(strokeCall(NONE, MAX, { layer: low }));
-    eq(s.api.commitGesture(), "committed"); same(uv(s.d), laid, "上面那一层画在侧面上：留着");
+    apiHandOf(s.api).appendCall(strokeCall(side, MAX, { layer: top })); apiHandOf(s.api).appendCall(strokeCall(NONE, MAX, { layer: low }));
+    eq(apiHandOf(s.api).commitGesture(), "committed"); same(uv(s.d), laid, "上面那一层画在侧面上：留着");
   });
   it("auto_uv.delete_uvs：点名的删、别的不动；手动的不做、说 uvPolicyManual；uv.delete_uvs 不看政策；不在的 face = 不做", () => {
     const s = scene(), start = uv(s.d), one = Int32Array.of(2);
@@ -229,43 +230,43 @@ describe("paint.stroke 的 unfinished、tail", () => {
     const s = scene(), a = path(pointOn(s.d, 0), 8, 0.03, 0.2, 0.6), [p, q] = split(a, [4]);
     const top = (s.api.runGesture([{ name: "paint.add_layer", args: { asset: ROOT, name: "上" } }]), paintingOf(s.d).layers()![1].id), low = layerOf(s.d);
     const plain = scene(); plain.api.runGesture([{ name: "paint.add_layer", args: { asset: ROOT, name: "上" } }, strokeCall(a, MAX, { layer: low }), strokeCall(a, OVER, { layer: top })]);
-    s.api.beginGesture("画");
-    s.api.appendCall(strokeCall(p, MAX, { ...MORE, layer: low }));
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(strokeCall(p, MAX, { ...MORE, layer: low }));
     const fill: ApiCall = { name: "paint.fill", args: { asset: ROOT, layer: low, faces: Int32Array.of(0), color: [0, 0, 1] } };
     for (const c of [strokeCall(q, OVER, { layer: low }), strokeCall(q, OVER, { ...MORE, layer: low }), fill]) {
-      eq(s.api.appendCall(c), undefined); eq(s.api.lastComments().map((x) => x.code).join(), "strokeOpen");
+      eq(apiHandOf(s.api).appendCall(c), undefined); eq(s.api.lastComments().map((x) => x.code).join(), "strokeOpen");
     }
-    s.api.appendCall(strokeCall(p, OVER, { ...MORE, layer: top }));
-    s.api.appendCall(strokeCall(q, MAX, { layer: low })); s.api.appendCall(strokeCall(q, OVER, { layer: top }));
-    eq(s.api.commitGesture(), "committed");
+    apiHandOf(s.api).appendCall(strokeCall(p, OVER, { ...MORE, layer: top }));
+    apiHandOf(s.api).appendCall(strokeCall(q, MAX, { layer: low })); apiHandOf(s.api).appendCall(strokeCall(q, OVER, { layer: top }));
+    eq(apiHandOf(s.api).commitGesture(), "committed");
     same(pictureOf(s.d).rgba, pictureOf(plain.d).rgba, "两层各一笔");
   });
   it("tail 不写 unfinished = 不做；空的一条收得了笔；一个 texel 都没画到的一笔 = 没有这一步", () => {
     const s = scene(), tips = path(pointOn(s.d, 0), 6, 0.03, 0.2, 0.6), steps = historyLength(s.d), one = scene(); one.api.runGesture([strokeCall(tips, MAX)]);
-    s.api.beginGesture("画");
-    s.api.appendCall(strokeCall(tips, MAX, { tail: tips })); eq(s.api.lastComments().map((x) => x.code).join(), "tailNeedsUnfinished");
-    s.api.appendCall(strokeCall(NONE, MAX, { unfinished: true, tail: tips }));
-    s.api.publishFrame(); same(pictureOf(s.d).rgba, pictureOf(one.d).rgba, "只有尾巴也看得见");
-    s.api.appendCall(strokeCall(tips, MAX, MORE)); s.api.appendCall(strokeCall(NONE, MAX));
-    eq(s.api.commitGesture(), "committed"); same(pictureOf(s.d).rgba, pictureOf(one.d).rgba, "空的一条收笔");
-    s.api.beginGesture("空处"); const off = Float64Array.of(50, 50, 50, 0.1, 1);
-    s.api.appendCall(strokeCall(off, MAX, MORE)); s.api.appendCall(strokeCall(off, MAX));
-    eq(s.api.commitGesture(), "nothing"); eq(historyLength(s.d), steps + 1);
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(strokeCall(tips, MAX, { tail: tips })); eq(s.api.lastComments().map((x) => x.code).join(), "tailNeedsUnfinished");
+    apiHandOf(s.api).appendCall(strokeCall(NONE, MAX, { unfinished: true, tail: tips }));
+    apiHandOf(s.api).publishFrame(); same(pictureOf(s.d).rgba, pictureOf(one.d).rgba, "只有尾巴也看得见");
+    apiHandOf(s.api).appendCall(strokeCall(tips, MAX, MORE)); apiHandOf(s.api).appendCall(strokeCall(NONE, MAX));
+    eq(apiHandOf(s.api).commitGesture(), "committed"); same(pictureOf(s.d).rgba, pictureOf(one.d).rgba, "空的一条收笔");
+    apiHandOf(s.api).beginGesture("空处"); const off = Float64Array.of(50, 50, 50, 0.1, 1);
+    apiHandOf(s.api).appendCall(strokeCall(off, MAX, MORE)); apiHandOf(s.api).appendCall(strokeCall(off, MAX));
+    eq(apiHandOf(s.api).commitGesture(), "nothing"); eq(historyLength(s.d), steps + 1);
   });
   it("一笔开着时：发布报在第二栏、真相那一栏是空的；抄一份、存的字节里没有盖着的这一笔", async () => {
     const s = scene(), before = pictureOf(s.d), seen: string[] = [];
     let truthChanged = 0;
     s.d.onChanges(() => { truthChanged++; }); s.d.onVisibleChanges((c: { participants: ReadonlyMap<string, object> }) => { seen.push([...c.participants.keys()].join()); });
-    s.api.beginGesture("画");
-    s.api.appendCall(strokeCall(path(pointOn(s.d, 0), 4, 0.03, 0.2, 1), MAX, MORE)); s.api.publishFrame();
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(strokeCall(path(pointOn(s.d, 0), 4, 0.03, 0.2, 1), MAX, MORE)); apiHandOf(s.api).publishFrame();
     eq(truthChanged, 0); eq(seen.join("|"), `paint.stroke:${IMAGE}:${layerOf(s.d)}`);
-    s.api.publishFrame(); eq(seen.length, 1, "没变 = 不再报");
+    apiHandOf(s.api).publishFrame(); eq(seen.length, 1, "没变 = 不再报");
     const covered = pictureOf(s.d).rgba, copy = paintingOf(s.d).clone(), bytes = await paintingOf(s.d).toBytes();
     await copy.unfold(); same(copy.picture()!.rgba, before.rgba, "抄的那一份");
     const reopened = new Painting(bytes, { wroteWith: "test", warn: () => {}, graphics }); await reopened.unfold();
     same(reopened.picture()!.rgba, before.rgba, "存的字节");
     same(pictureOf(s.d).rgba, covered, "存过之后照旧盖着");
-    s.api.cancelGesture(); same(pictureOf(s.d).rgba, before.rgba, "取消");
+    apiHandOf(s.api).cancelGesture(); same(pictureOf(s.d).rgba, before.rgba, "取消");
   });
   it("一笔当中点被别的命令挪了 = 照新的表面从头算，和挪好了再画整笔一样", () => {
     const s = scene(), want = scene(), tips = path(pointOn(s.d, 0), 10, 0.03, 0.2, 0.6), [p, q] = split(tips, [5]);
@@ -273,11 +274,11 @@ describe("paint.stroke 的 unfinished、tail", () => {
     want.api.runGesture([move]); want.api.runGesture([strokeCall(tips, OVER)]);
     const still = scene(); still.api.runGesture([strokeCall(tips, OVER)]);
     assert(pictureOf(still.d).rgba.some((v, i) => v !== pictureOf(want.d).rgba[i]), "挪了和没挪画出来不一样");
-    s.api.beginGesture("画");
-    s.api.appendCall(strokeCall(p, OVER, MORE)); s.api.publishFrame(); eq((s.api.appendCall(move), s.api.lastComments().length), 0);
-    s.api.appendCall(strokeCall(q, OVER, MORE)); s.api.publishFrame();
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(strokeCall(p, OVER, MORE)); apiHandOf(s.api).publishFrame(); eq((apiHandOf(s.api).appendCall(move), s.api.lastComments().length), 0);
+    apiHandOf(s.api).appendCall(strokeCall(q, OVER, MORE)); apiHandOf(s.api).publishFrame();
     same(pictureOf(s.d).rgba, pictureOf(want.d).rgba, "手势当中");
-    s.api.appendCall(strokeCall(NONE, OVER)); s.api.commitGesture();
+    apiHandOf(s.api).appendCall(strokeCall(NONE, OVER)); apiHandOf(s.api).commitGesture();
     same(pictureOf(s.d).rgba, pictureOf(want.d).rgba, "落定");
   });
   it("一笔自己铺了新面 = 攒着的不从头算（报出来的只有这一条改到的那一块）；别人动过的照旧从头算", () => {
@@ -285,27 +286,27 @@ describe("paint.stroke 的 unfinished、tail", () => {
     const name = `paint.stroke:${IMAGE}:${layerOf(s.d)}`, rects: { w: number; h: number }[] = [];
     s.d.onVisibleChanges((c: { participants: ReadonlyMap<string, object> }) => { const x = c.participants.get(name) as { rect: { w: number; h: number } } | undefined; if (x) rects.push(x.rect); });
     const dab = (x: number, y: number, r: number): Float64Array => Float64Array.of(x, y, 1, r, 1), laid = (): number => owners(s.d).blockFaces.length;
-    s.api.beginGesture("画");
-    s.api.appendCall(strokeCall(Float64Array.of(...dab(0, 0, 0.3), ...dab(-0.3, 0.3, 0.1)), MAX, MORE)); s.api.publishFrame();
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(strokeCall(Float64Array.of(...dab(0, 0, 0.3), ...dab(-0.3, 0.3, 0.1)), MAX, MORE)); apiHandOf(s.api).publishFrame();
     const had = laid(); rects.length = 0;
-    s.api.appendCall(strokeCall(dab(1.2, 0, 0.05), MAX, MORE)); s.api.publishFrame();
+    apiHandOf(s.api).appendCall(strokeCall(dab(1.2, 0, 0.05), MAX, MORE)); apiHandOf(s.api).publishFrame();
     assert(laid() > had, "铺了新面"); eq(rects.length, 1);
     assert(rects[0].w <= 8 && rects[0].h <= 8, `只报了新画到的那一块（${rects[0].w} × ${rects[0].h}）`);
     rects.length = 0;
-    s.api.appendCall({ name: "mesh.transform_all", args: { asset: ROOT, transform: { translation: [0.01, 0, 0] } } });
-    s.api.appendCall(strokeCall(dab(1.2, 0, 0.05), MAX, MORE)); s.api.publishFrame();
-    assert(rects[0].w > 20, "别人挪了点 = 整块重算"); s.api.cancelGesture();
+    apiHandOf(s.api).appendCall({ name: "mesh.transform_all", args: { asset: ROOT, transform: { translation: [0.01, 0, 0] } } });
+    apiHandOf(s.api).appendCall(strokeCall(dab(1.2, 0, 0.05), MAX, MORE)); apiHandOf(s.api).publishFrame();
+    assert(rects[0].w > 20, "别人挪了点 = 整块重算"); apiHandOf(s.api).cancelGesture();
   });
   it("内存：同一块地方来回画四百条，笔迹缓冲不涨，单子照笔尖的颗数", () => {
     const s = scene(), tips = path(pointOn(s.d, 0), 5, 0.02, 0.15, 0.3);
-    s.api.beginGesture("画");
+    apiHandOf(s.api).beginGesture("画");
     const bytes = () => (s.d.stepParticipant(`paint.stroke:${IMAGE}:${layerOf(s.d)}`) as OpenStroke).bytes;
-    s.api.appendCall(strokeCall(tips, OVER, { unfinished: true, tail: tips })); const first = bytes().coverage;
-    for (let i = 1; i < 400; i++) s.api.appendCall(strokeCall(tips, OVER, { unfinished: true, tail: tips }));
+    apiHandOf(s.api).appendCall(strokeCall(tips, OVER, { unfinished: true, tail: tips })); const first = bytes().coverage;
+    for (let i = 1; i < 400; i++) apiHandOf(s.api).appendCall(strokeCall(tips, OVER, { unfinished: true, tail: tips }));
     const end = bytes();
     console.log(`  一笔开着（400 条、2000 颗）：笔迹缓冲 ${end.coverage} 字节（第一条之后 ${first}），单子 ${end.tips} 字节`);
     eq(end.coverage, first); assert(end.tips <= 2 * 400 * tips.byteLength + tips.byteLength, "单子最多两倍");
-    s.api.cancelGesture();
+    apiHandOf(s.api).cancelGesture();
   });
 });
 
@@ -359,21 +360,21 @@ describe("绘制工单第 23 刀：一笔的手感", () => {
     assert(!blank(want), "一条命令画到了");
 
     const s = scene(), steps = historyLength(s.d), live = openStrokeFeel({ preset: PRESET, size: 0.12, placer: TOP, first });
-    s.api.beginGesture("画");
+    apiHandOf(s.api).beginGesture("画");
     let kept = 0;
     /** 一帧一条：定了的当 tips，还会变的当 tail；抬笔那一条收笔。 */
     const frame = (last = false): void => {
       const t = live.take();
       if (t.keep.length) kept++;
-      s.api.appendCall(strokeCall(t.keep, brush, last ? {} : { unfinished: true, tail: t.tail }));
-      s.api.publishFrame();
+      apiHandOf(s.api).appendCall(strokeCall(t.keep, brush, last ? {} : { unfinished: true, tail: t.tail }));
+      apiHandOf(s.api).publishFrame();
     };
     frame();
     rest.forEach((p, i) => { live.add(p); if (i % 4 === 3) frame(); });   // 几个输入点一帧
     live.finish(); frame(true);
     assert(kept > 3, `留下了 ${kept} 条 paint.stroke`);
     same(pictureOf(s.d).rgba, want, "手势当中（最后一帧）");
-    eq(s.api.commitGesture(), "committed");
+    eq(apiHandOf(s.api).commitGesture(), "committed");
     same(pictureOf(s.d).rgba, want, "落定之后");
     eq(historyLength(s.d), steps + 1, "一步");
     eq(s.d.undo(), true); assert(blank(pictureOf(s.d).rgba), "撤一步 = 空白");

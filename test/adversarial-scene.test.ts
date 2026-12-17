@@ -2,6 +2,7 @@
 // created 2026-11-27 by Claude Opus 5.5（Catsup小弟）。不随机：一份写死的场景 + 一份攻击清单，照剧本走公共底座（test/document-walk-kit.ts 的 script）。
 // 每一下之后跑底座现成的通用检查（名单上每一行留着的 = 从头算的；抛了 = 落定的东西和撤销历史没变；撤到头 = 开头、重做到底 = 刚才；规矩从头查是空的），
 // 每一笔另外「退回开头、照原参数再跑一遍 = 连行号一样」（读的人看不见的状态抓得住）；再跑这一条自己的查法。收尾：名单上每一行这一趟里变过。
+import { handOf } from "./step-hand.ts";
 import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { describe, it, eq, todo } from "./runner.mjs";
 import type { Call } from "../src/document-model/undo/index.ts";
@@ -179,14 +180,14 @@ const ATTACKS: readonly ScriptStep[] = [
   { name: "7 one stroke: add, mark, add, back to the mark, add, show a frame, cancel",
     run: (d) => {
       base7 = deepLook(d);
-      d.beginGesture("attack 7");
-      d.appendCommand(setK(31).name, setK(31).args);
-      const m = d.insertMark();
-      d.appendCommand(setK(32).name, setK(32).args);
-      d.rollbackToMark(m);
-      d.appendCommand(setK(33).name, setK(33).args);
-      d.publishFrame();
-      d.cancelGesture();
+      handOf(d).beginGesture("attack 7");
+      handOf(d).appendCommand(setK(31).name, setK(31).args);
+      const m = handOf(d).insertMark();
+      handOf(d).appendCommand(setK(32).name, setK(32).args);
+      handOf(d).rollbackToMark(m);
+      handOf(d).appendCommand(setK(33).name, setK(33).args);
+      handOf(d).publishFrame();
+      handOf(d).cancelGesture();
     },
     check: (d) => (deepLook(d) === base7 ? null : `after the cancel the document or its history is not as it was: ${where(base7, deepLook(d))}`) },
   // 9. 自由建模删一个点（留洞）、落定、再加一个点（填洞）、撤销两步——行和内容回到原样

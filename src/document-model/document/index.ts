@@ -17,6 +17,7 @@
 // 手势的口建在 src/document-model/undo 现成的手势上：加一条 = 现成的 run（跑完自己立一个记号），所以第 k 个记号 = 跑完第 k 条之后；退到 m = 回到第 m 个记号。
 //   撤销记录是「这一步做了什么」的唯一真相（手势工单，2026-12-15，Claude Fable 5.2；user 12-15 批）：文档不留跑过的命令、历史上不记命令、没有重跑。
 //   modifyPreviousCommand、gestureCommands 同一刀退役。
+// 票（绘制返工工单第 6 刀，2026-12-16 Claude Opus 5.5）：开一步交回 DocumentGesture，往这一步里加命令、落定、取消都只在它身上；文档上只剩「有没有一步开着」。整步跑的（runGesture、adjustLastGesture）自己开自己关。
 import { AssetWorkpiece, type AssetChanges, type VisibleChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
 import { sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type BlobKind, type StepParticipant, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry } from "../command-registry/index.ts";
@@ -107,46 +108,54 @@ export type HistoryStepId = number;
 
 /** 接在最上面那一条后面被拒的两种（第五十九刀转手 src/document-model/undo 现成的；名字暂定）：站在历史中间 / 历史空着。 */
 export type JoinRefused = { readonly refused: "notAtHistoryTop" | "historyEmpty" };
-export interface Document {
-  // ---- 手势（名字 user 定的）----
-  /** joinTopHistoryStep: true（第五十九刀，转手 src/document-model/undo 的同名选项，名字暂定）= 这一笔落定时接在历史最上面那一条后面（topHistoryStep 不变，撤销一次连它一起退）；
-   *  站在历史中间 / 历史空着 = 交回 { refused }，不开、什么都没跑、不抛。接着的那一笔不许改内容（改了 = 落定时抛、退回去）。 */
-  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
-  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
+/** 票：开着的这一步（绘制返工工单第 6 刀，2026-12-16 Claude Opus 5.5；user 12-16：「那我们也加上去」「票也批」）。
+ *  往这一步里加命令、立记号、退回、发布一帧、落定、取消的口只长在它身上，文档上没有：一步开着时，只有拿着票的人（开这一步的人）插得进来。
+ *  beginGesture / reopenGesture 交给开的人。这一步结束之后（落定、取消、没收尾整步取消）再用 = 抛，什么都没动，碰不到后来开的那一步。 */
+export interface DocumentGesture {
+  /** 这一步还开着。落定被门拒了 = 照旧开着。 */
+  readonly open: boolean;
   appendCommand(name: string, args?: Arg): unknown;
   insertMark(): number;
   rollbackToMark(mark: number): void;
   publishFrame(): void;
-  commitGesture(): "committed" | "nothing";
-  cancelGesture(): void;
+  /** 向这一步登记一个不交记录的参与者（合同 = src/document-model/undo 的 StepParticipant；绘制返工工单第 1 刀）：它不是真相，不进历史；
+   *  跟着这一步的记号走（立了记号、回到记号时被叫），落定之前被问「收尾了吗」，这一步结束时离开名册。名字重了 = 抛。
+   *  有参与者没收尾就落定 = 这一步不落定、整步取消，commit 抛 UnfinishedParticipantError。 */
+  registerParticipant(p: StepParticipant): void;
+  /** 不跑命令，立一个记号（之后 insertMark() 多一）。参与者的样子是照记号记的：
+   *  两条命令之间只有参与者变了时，叫的人立这个记号，之后才退得回这一刻。 */
+  mark(): number;
+  commit(): "committed" | "nothing";
+  cancel(): void;
+}
+export interface Document {
+  // ---- 手势（名字 user 定的）----
+  /** 开一步，交回票。joinTopHistoryStep: true（第五十九刀，转手 src/document-model/undo 的同名选项，名字暂定）= 这一笔落定时接在历史最上面那一条后面（topHistoryStep 不变，撤销一次连它一起退）；
+   *  站在历史中间 / 历史空着 = 交回 { refused }，不开、什么都没跑、不抛。接着的那一笔不许改内容（改了 = 落定时抛、退回去）。 */
+  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): DocumentGesture | JoinRefused;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): DocumentGesture;
   /** joinTopHistoryStep 同 beginGesture：被拒 = 交回 { refused }，一条命令都没跑。 */
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | JoinRefused;
   runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: false }): unknown[];
   readonly gestureOpen: boolean;
   // ---- 开着的这一步的参与者（绘制返工工单第 1 刀，2026-12-16；user 12-16：「让钟来管」「加一个口同意」） ----
-  /** 向开着的这一步登记一个不交记录的参与者（合同 = src/document-model/undo 的 StepParticipant）：它不是真相，不进历史；
-   *  跟着这一步的记号走（立了记号、回到记号时被叫），落定之前被问「收尾了吗」，这一步结束时离开名册。没有手势开着、名字重了 = 抛。
-   *  有参与者没收尾就落定 = 这一步不落定、整步取消，commitGesture 抛 UnfinishedParticipantError。 */
-  registerStepParticipant(p: StepParticipant): void;
   /** 照名字查开着的这一步的名册。没有这个名字、没有手势开着 = undefined。 */
   stepParticipant(name: string): StepParticipant | undefined;
-  /** 不跑命令，在开着的这一步上立一个记号（之后 insertMark() 多一）。参与者的样子是照记号记的：
-   *  两条命令之间只有参与者变了时，叫的人立这个记号，之后才退得回这一刻。没有手势开着 = 抛。 */
-  markGesture(): number;
   /** 最近一次叫命令（appendCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
    *  下一次叫命令就换掉；那一次叫抛了 = 空；退回不碰它；不进历史、不进文件、不留清单。 */
   lastComments(): readonly CommandComment[];
   /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它，开一个空的手势——
    *  样子 = 那一步做之前，insertMark() = 0；不重跑任何东西（手势工单，2026-12-15）。
-   *  打开了 = true：之后照平常用（加命令、回到记号、落定、取消）。取消、落定出来没有换成新的一步 = 原来那一条原样回来（还是原来的号）。
-   *  打不开 = false，什么都没动（没有历史、最上面那一条不是手势落定的、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。 */
-  reopenGesture(): boolean;
+   *  打开了 = 交回票：之后照平常用（加命令、回到记号、落定、取消）。取消、落定出来没有换成新的一步 = 原来那一条原样回来（还是原来的号）。
+   *  打不开 = null，什么都没动（没有历史、最上面那一条不是手势落定的、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛；
+   *  抛的时候手势已经开了（撤的那一下订阅的人抛了）= 票交不出去，所以先取消（原来那一条回来）再抛，不留一步没有主人的。 */
+  reopenGesture(): DocumentGesture | null;
   // ---- 行号反查的放法（上岸表第 95 件；工件那两个口转出来，说明在 AssetWorkpiece.thingsWithRowReferrers） ----
   thingsWithRowReferrers(): Guid[];
   releaseRowReferrers(guid: Guid): void;
   // ---- 历史 ----
   undo(): boolean; redo(): boolean; canUndo(): boolean; canRedo(): boolean;
-  /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commitGesture 的返回不改）。 */
+  /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commit 的返回不改）。 */
   topHistoryStep(): HistoryStepId | null;
   /** 清空撤销、重做两头（第五十一刀；开机建好场景之后叫一次）。数据不动、不发布、不算作废（不叫 onBroken）。
    *  有手势开着 = 抛。之后 canUndo / canRedo = false、topHistoryStep = null；清空前的号不会再出现。 */
@@ -406,41 +415,49 @@ class Doc implements Document {
   lastComments(): readonly CommandComment[] { return this.#aw.gestures.lastComments; }
   /** 叫命令的口抛了 = 当它没说。 */
   #saying<T>(fn: () => T): T { try { return fn(); } catch (e) { this.#aw.gestures._forgetComments(); throw e; } }
-  #open(what: string): Gesture {
-    const g = this.#aw.gestures.open;
-    if (!g) throw new Error(`${what}: no gesture is open`);
-    return g;
+  /** 把手势那一层的手势包成交出去的票。关了之后每个口都抛（手势自己查）。 */
+  #ticket(g: Gesture): DocumentGesture {
+    const live = (what: string): Gesture => { if (g.closed) throw new Error(`${what}: this gesture is closed`); return g; };
+    return Object.freeze({
+      get open() { return !g.closed; },
+      appendCommand: (name: string, args?: Arg) => this.#saying(() => live("appendCommand").run(callOf(name, args))),
+      insertMark: () => live("insertMark").count,
+      rollbackToMark: (mark: number) => {
+        const n = live("rollbackToMark").count;
+        if (!Number.isInteger(mark) || mark < 0 || mark > n) throw new Error(`rollbackToMark: there is no mark ${String(mark)} (the gesture has ${n} commands)`);
+        g.backTo(mark);
+      },
+      publishFrame: () => { live("publishFrame").flush(); },
+      registerParticipant: (p: StepParticipant) => { live("registerParticipant").register(p); },
+      mark: () => live("mark").mark(),
+      commit: () => live("commit").commit(),
+      cancel: () => { live("cancel").cancel(); },
+    });
   }
-  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): void | JoinRefused;
-  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): void;
-  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: boolean }): void | JoinRefused {
+  beginGesture(label: string, opts: { readonly joinTopHistoryStep: true }): DocumentGesture | JoinRefused;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: false }): DocumentGesture;
+  beginGesture(label: string, opts?: { readonly joinTopHistoryStep?: boolean }): DocumentGesture | JoinRefused {
     if (typeof label !== "string" || !label) throw new Error("beginGesture: label is a non-empty string");
     if (opts !== undefined && (!isPlain(opts) || (opts.joinTopHistoryStep !== undefined && typeof opts.joinTopHistoryStep !== "boolean"))) throw new Error("beginGesture: opts is { joinTopHistoryStep?: boolean }");
     const g = this.#aw.gestures.open;
     if (g) throw new Error(`beginGesture: the gesture ${g.label} is still open`);
-    if (opts?.joinTopHistoryStep === true) { const r = this.#aw.gestures.begin({ label, joinTopHistoryStep: true }); return "refused" in r ? r : undefined; }
-    this.#aw.gestures.begin({ label });
+    if (opts?.joinTopHistoryStep === true) { const r = this.#aw.gestures.begin({ label, joinTopHistoryStep: true }); return "refused" in r ? r : this.#ticket(r); }
+    return this.#ticket(this.#aw.gestures.begin({ label }));
   }
-  appendCommand(name: string, args?: Arg): unknown {
-    return this.#saying(() => this.#open("appendCommand").run(callOf(name, args)));
-  }
-  insertMark(): number { return this.#open("insertMark").count; }
-  rollbackToMark(mark: number): void {
-    const g = this.#open("rollbackToMark"), n = g.count;
-    if (!Number.isInteger(mark) || mark < 0 || mark > n) throw new Error(`rollbackToMark: there is no mark ${String(mark)} (the gesture has ${n} commands)`);
-    g.backTo(mark);
-  }
-  publishFrame(): void { this.#open("publishFrame").flush(); }
-  registerStepParticipant(p: StepParticipant): void { this.#open("registerStepParticipant").register(p); }
   stepParticipant(name: string): StepParticipant | undefined { return this.#aw.gestures.open?.participant(name); }
-  markGesture(): number { return this.#open("markGesture").mark(); }
-  commitGesture(): "committed" | "nothing" {
-    return this.#open("commitGesture").commit();
+  reopenGesture(): DocumentGesture | null {
+    if (this.#aw.gestures.open) return null;
+    const g = this.#reopen();
+    return g && this.#ticket(g);
   }
-  cancelGesture(): void { this.#open("cancelGesture").cancel(); }
-  reopenGesture(): boolean {
-    if (this.#aw.gestures.open) return false;
-    return this.#aw.gestures.reopen() !== null;
+  /** 打开最上面那一条。抛了而手势已经开着 = 取消（原来那一条回来）再抛；取消的路上又抛了 = 一起抛。 */
+  #reopen(): Gesture | null {
+    try { return this.#aw.gestures.reopen(); }
+    catch (e) {
+      const g = this.#aw.gestures.open;
+      if (g) try { g.cancel(); } catch (e2) { throw new AggregateError([e, e2], "reopenGesture: undoing the top step threw, and putting it back threw too"); }
+      throw e;
+    }
   }
   runGesture(commands: readonly Call[], opts: { readonly label?: string; readonly joinTopHistoryStep: true }): unknown[] | JoinRefused;
   runGesture(commands: readonly Call[], opts?: { readonly label?: string; readonly joinTopHistoryStep?: false }): unknown[];
@@ -452,9 +469,8 @@ class Doc implements Document {
     for (const c of commands as readonly unknown[]) if (!isPlain(c) || typeof c.name !== "string" || !c.name) throw new Error("runGesture: a command is { name, args? }");
     if (opts !== undefined && (!isPlain(opts) || (opts.label !== undefined && (typeof opts.label !== "string" || !opts.label)) || (opts.joinTopHistoryStep !== undefined && typeof opts.joinTopHistoryStep !== "boolean"))) throw new Error("runGesture: opts is { label?: non-empty string, joinTopHistoryStep?: boolean }");
     const label = opts?.label ?? commands[0].name;
-    if (opts?.joinTopHistoryStep === true) { const r = this.beginGesture(label, { joinTopHistoryStep: true }); if (r) return r; }
-    else this.beginGesture(label);
-    const g = this.#aw.gestures.open!;
+    const g = opts?.joinTopHistoryStep === true ? this.#aw.gestures.begin({ label, joinTopHistoryStep: true }) : this.#aw.gestures.begin({ label });
+    if ("refused" in g) return g;
     try {
       const outs = commands.map((c) => g.run(c));
       g.commit();
@@ -485,14 +501,14 @@ class Doc implements Document {
     const top = this.topHistoryStep();
     if (top === null || step !== top) throw new Error(`adjustLastGesture: step ${String(step)} is not the top of the history (the top is ${String(top)})`);
     return this.#saying(() => {
-      if (!this.#aw.gestures.reopen()) throw new Error("adjustLastGesture: the top step is not a gesture of commands that can be reopened");
+      const g = this.#reopen();
+      if (!g) throw new Error("adjustLastGesture: the top step is not a gesture of commands that can be reopened");
       // 打开了：原来那一步已经撤掉，样子 = 它做之前。取消、落定出来没有换成新的一步 = 它原样回来（还是原来的号；手势自己重做回来）
       let r: "committed" | "nothing";
       try {
-        const g = this.#open("adjustLastGesture");
         for (const c of commands) g.run(callOf(c.name, c.args));
         r = g.commit();
-      } catch (e) { if (this.#aw.gestures.open) this.cancelGesture(); throw e; }
+      } catch (e) { if (!g.closed) g.cancel(); throw e; }
       if (r === "committed") return this.topHistoryStep();
       if (this.topHistoryStep() !== step) throw new Error(`adjustLastGesture: after a run that changed nothing, step ${String(step)} did not come back`);
       return null;

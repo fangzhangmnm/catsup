@@ -5,6 +5,7 @@
 //   没写继承规则的（小数一列、布尔一列；进门时照默认的继承规则表补）、不认识的种类的（照 f64 存、一行两个数的一列；照 i32 存的一列）、声明里带着不认识的键的（一列）。
 // 对照是算出来的：同一组种子再走一遍「孪生」的——同名的列，种类换成认识的普通种类、继承规则明写、不带任何带着的东西；
 //   走完两边的每一张表逐格一样（userLook）。孪生那一边的继承规则是照默认的继承规则表的定义手写的，不问程序里那张表。
+import { handOf } from "./step-hand.ts";
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
 import type { ColumnSpec } from "../src/document-model/undo/index.ts";
@@ -68,7 +69,7 @@ export const USER_VALUES: WalkAction = Object.freeze({ name: "userColumnValues",
   for (let i = 0; i < t.end; i++) if (t.alive(i) && rnd() < 0.5) rows.push(i);
   if (!rows.length) return;
   const calls = COLUMNS.map((col): Call => ({ name: "document.asset.set_attribute_values", args: { asset: g, domain, attribute: col.name, indices: rows, values: Array.from({ length: rows.length * (t.columns().find((c) => c.name === col.name)!.tuple_size ?? 1) }, () => col.value(rnd)) } }));
-  if (d.gestureOpen) for (const c of calls) d.appendCommand(c.name, c.args); else d.runGesture(calls);
+  if (d.gestureOpen) for (const c of calls) handOf(d).appendCommand(c.name, c.args); else d.runGesture(calls);
   for (const c of calls) if ((c.args as { values: number[] }).values.some((v) => v !== 0)) { const k = `${domain}.${(c.args as { attribute: string }).attribute}`; USER_WRITES[k] = (USER_WRITES[k] ?? 0) + 1; }
 } });
 

@@ -111,21 +111,35 @@ export type HistoryStepId = number;
 export type JoinRefused = {
     readonly refused: "notAtHistoryTop" | "historyEmpty";
 };
-export interface Document {
-    /** joinTopHistoryStep: true（第五十九刀，转手 src/document-model/undo 的同名选项，名字暂定）= 这一笔落定时接在历史最上面那一条后面（topHistoryStep 不变，撤销一次连它一起退）；
-     *  站在历史中间 / 历史空着 = 交回 { refused }，不开、什么都没跑、不抛。接着的那一笔不许改内容（改了 = 落定时抛、退回去）。 */
-    beginGesture(label: string, opts: {
-        readonly joinTopHistoryStep: true;
-    }): void | JoinRefused;
-    beginGesture(label: string, opts?: {
-        readonly joinTopHistoryStep?: false;
-    }): void;
+/** 票：开着的这一步（绘制返工工单第 6 刀，2026-12-16 Claude Opus 5.5；user 12-16：「那我们也加上去」「票也批」）。
+ *  往这一步里加命令、立记号、退回、发布一帧、落定、取消的口只长在它身上，文档上没有：一步开着时，只有拿着票的人（开这一步的人）插得进来。
+ *  beginGesture / reopenGesture 交给开的人。这一步结束之后（落定、取消、没收尾整步取消）再用 = 抛，什么都没动，碰不到后来开的那一步。 */
+export interface DocumentGesture {
+    /** 这一步还开着。落定被门拒了 = 照旧开着。 */
+    readonly open: boolean;
     appendCommand(name: string, args?: Arg): unknown;
     insertMark(): number;
     rollbackToMark(mark: number): void;
     publishFrame(): void;
-    commitGesture(): "committed" | "nothing";
-    cancelGesture(): void;
+    /** 向这一步登记一个不交记录的参与者（合同 = src/document-model/undo 的 StepParticipant；绘制返工工单第 1 刀）：它不是真相，不进历史；
+     *  跟着这一步的记号走（立了记号、回到记号时被叫），落定之前被问「收尾了吗」，这一步结束时离开名册。名字重了 = 抛。
+     *  有参与者没收尾就落定 = 这一步不落定、整步取消，commit 抛 UnfinishedParticipantError。 */
+    registerParticipant(p: StepParticipant): void;
+    /** 不跑命令，立一个记号（之后 insertMark() 多一）。参与者的样子是照记号记的：
+     *  两条命令之间只有参与者变了时，叫的人立这个记号，之后才退得回这一刻。 */
+    mark(): number;
+    commit(): "committed" | "nothing";
+    cancel(): void;
+}
+export interface Document {
+    /** 开一步，交回票。joinTopHistoryStep: true（第五十九刀，转手 src/document-model/undo 的同名选项，名字暂定）= 这一笔落定时接在历史最上面那一条后面（topHistoryStep 不变，撤销一次连它一起退）；
+     *  站在历史中间 / 历史空着 = 交回 { refused }，不开、什么都没跑、不抛。接着的那一笔不许改内容（改了 = 落定时抛、退回去）。 */
+    beginGesture(label: string, opts: {
+        readonly joinTopHistoryStep: true;
+    }): DocumentGesture | JoinRefused;
+    beginGesture(label: string, opts?: {
+        readonly joinTopHistoryStep?: false;
+    }): DocumentGesture;
     /** joinTopHistoryStep 同 beginGesture：被拒 = 交回 { refused }，一条命令都没跑。 */
     runGesture(commands: readonly Call[], opts: {
         readonly label?: string;
@@ -136,30 +150,24 @@ export interface Document {
         readonly joinTopHistoryStep?: false;
     }): unknown[];
     readonly gestureOpen: boolean;
-    /** 向开着的这一步登记一个不交记录的参与者（合同 = src/document-model/undo 的 StepParticipant）：它不是真相，不进历史；
-     *  跟着这一步的记号走（立了记号、回到记号时被叫），落定之前被问「收尾了吗」，这一步结束时离开名册。没有手势开着、名字重了 = 抛。
-     *  有参与者没收尾就落定 = 这一步不落定、整步取消，commitGesture 抛 UnfinishedParticipantError。 */
-    registerStepParticipant(p: StepParticipant): void;
     /** 照名字查开着的这一步的名册。没有这个名字、没有手势开着 = undefined。 */
     stepParticipant(name: string): StepParticipant | undefined;
-    /** 不跑命令，在开着的这一步上立一个记号（之后 insertMark() 多一）。参与者的样子是照记号记的：
-     *  两条命令之间只有参与者变了时，叫的人立这个记号，之后才退得回这一刻。没有手势开着 = 抛。 */
-    markGesture(): number;
     /** 最近一次叫命令（appendCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
      *  下一次叫命令就换掉；那一次叫抛了 = 空；退回不碰它；不进历史、不进文件、不留清单。 */
     lastComments(): readonly CommandComment[];
     /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它，开一个空的手势——
      *  样子 = 那一步做之前，insertMark() = 0；不重跑任何东西（手势工单，2026-12-15）。
-     *  打开了 = true：之后照平常用（加命令、回到记号、落定、取消）。取消、落定出来没有换成新的一步 = 原来那一条原样回来（还是原来的号）。
-     *  打不开 = false，什么都没动（没有历史、最上面那一条不是手势落定的、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛。 */
-    reopenGesture(): boolean;
+     *  打开了 = 交回票：之后照平常用（加命令、回到记号、落定、取消）。取消、落定出来没有换成新的一步 = 原来那一条原样回来（还是原来的号）。
+     *  打不开 = null，什么都没动（没有历史、最上面那一条不是手势落定的、有手势开着、被门拒了）。src/document-model/undo 抛的原样抛；
+     *  抛的时候手势已经开了（撤的那一下订阅的人抛了）= 票交不出去，所以先取消（原来那一条回来）再抛，不留一步没有主人的。 */
+    reopenGesture(): DocumentGesture | null;
     thingsWithRowReferrers(): Guid[];
     releaseRowReferrers(guid: Guid): void;
     undo(): boolean;
     redo(): boolean;
     canUndo(): boolean;
     canRedo(): boolean;
-    /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commitGesture 的返回不改）。 */
+    /** 撤销历史最上面是哪一步；没有 = null（第五十刀）。落定之后要这一步的身份就问它（commit 的返回不改）。 */
     topHistoryStep(): HistoryStepId | null;
     /** 清空撤销、重做两头（第五十一刀；开机建好场景之后叫一次）。数据不动、不发布、不算作废（不叫 onBroken）。
      *  有手势开着 = 抛。之后 canUndo / canRedo = false、topHistoryStep = null；清空前的号不会再出现。 */

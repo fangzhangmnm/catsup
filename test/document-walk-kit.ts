@@ -18,6 +18,7 @@
 // 四样解释的对照（小刀「四样解释各挂一处对照」，Claude Opus 5.5，Catsup小弟）：每一下之后，eachRefIn / partsOf / effectiveProperty / walk 各和
 //   test/naive-explanations.ts 里照契约页的话写的笨办法比一次。见 explainCheck。
 // 掺坏数（写紧一刀之后补的红线，统筹 2026-11-26；Claude Opus 5.5，Catsup小弟）：偶尔往一条正式命令的参数里掺一个坏数——见 badNumbers。
+import { handOf } from "./step-hand.ts";
 import { finalTriMeshOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { finalSurfaceHit } from "../src/derived-data/final-surface-hit/index.ts";
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
@@ -226,7 +227,7 @@ function viewLayerCalls(d: Document, r: () => number): Call[] {
   const [id, value]: [string, Json] = k === 0 ? ["selected", [path()]] : k === 1 ? ["selected", [path(), path()].slice(0, Math.floor(r() * 3))] : k === 2 ? ["active", r() < 0.5 ? null : path()] : ["selected", "nonsense"];
   return [{ name: "document.asset.set_property_values", args: { asset: SCENE, at: ["view_layer"], ids: [id], values: [value] } }];
 }
-const runCalls = (x: Document, cs: readonly Call[]): void => { if (!cs.length) return; if (x.gestureOpen) for (const c of cs) x.appendCommand(c.name, c.args); else x.runGesture(cs); };
+const runCalls = (x: Document, cs: readonly Call[]): void => { if (!cs.length) return; if (x.gestureOpen) for (const c of cs) handOf(x).appendCommand(c.name, c.args); else x.runGesture(cs); };
 
 /** 一条随机的命令：对的、乱写的都有。 */
 function baseCommand(rnd: () => number, d?: Document): Call {
@@ -284,7 +285,7 @@ export function look(d: Pick<Document, "reader">): string {
 /** 比 look 更细的样子：再加上每张表的每一格（含哪几行活着、哪几格有）、每样东西的字节、手势（开着没、跑了几条命令）、能不能撤销 / 重做。 */
 /** withHistory = false（第四十九刀）：只看数据，不看手势的命令清单、能不能撤 / 重做。 */
 export function deepLook(d: Document, withHistory = true): string {
-  const r = d.reader, out: unknown[] = withHistory ? [look(d), d.gestureOpen, d.gestureOpen ? d.insertMark() : null, d.canUndo(), d.canRedo()] : [look(d), d.gestureOpen];
+  const r = d.reader, out: unknown[] = withHistory ? [look(d), d.gestureOpen, d.gestureOpen ? handOf(d).insertMark() : null, d.canUndo(), d.canRedo()] : [look(d), d.gestureOpen];
   for (const g of [...r.guids()].sort()) {
     for (const k of r.domains(g)) {
       const t = r.table(g, k)!, alive: number[] = [];
@@ -366,14 +367,14 @@ function badNumbers(report: (why: string) => void): WalkAction {
           : { name: "document.asset.set_blob", args: { asset: bg, format: "walk-bytes", bytes: enc(spoil([5, 6, 7, 8], BAD.u8), true) } };
       }
     }
-    const before = deepLook(d), dataBefore = deepLook(d, false), cmdsBefore = d.gestureOpen ? d.insertMark() : 0;
+    const before = deepLook(d), dataBefore = deepLook(d, false), cmdsBefore = d.gestureOpen ? handOf(d).insertMark() : 0;
     let refused = false, said = false, way = "run" as "run" | "runPre" | "append";
     try {
       if (!d.gestureOpen) {
         const pre: Call[] = rows.length && rnd() < 0.3 ? [{ name: "document.asset.set_attribute_values", args: { asset: g, domain: SAMPLE, attribute: "u", indices: [rows[0]], values: [7] } }] : [];
         way = pre.length ? "runPre" : "run";
         d.runGesture([...pre, call]);
-      } else { way = "append"; d.appendCommand(call.name, call.args); }
+      } else { way = "append"; handOf(d).appendCommand(call.name, call.args); }
     } catch { refused = true; }
     // 大刀第四十九刀 ②：查参数不过不再抛，改成说一句 badArgs（不叫 run、一格不写）——说了这一句也算拒。
     //   抛 = 整个回到这一下之前（照旧逐样比）；说了一句 = 坏的那一条一格没写，各条路这样查：
@@ -385,7 +386,7 @@ function badNumbers(report: (why: string) => void): WalkAction {
     if (way === "runPre" && deepLook(d, false) !== dataBefore) d.undo();   // 前面那条什么都没写 = 这一步不进历史，不撤
     const dataAfter = deepLook(d, false);
     if (dataAfter !== dataBefore) report(`refusing ${call.name} (said badArgs, ${way}) changed the data: ${firstChange(dataBefore, dataAfter)}`);
-    const cmdsAfter = d.gestureOpen ? d.insertMark() : 0, want = way === "append" ? cmdsBefore + 1 : 0;   // runPre：落定了、手势关着
+    const cmdsAfter = d.gestureOpen ? handOf(d).insertMark() : 0, want = way === "append" ? cmdsBefore + 1 : 0;   // runPre：落定了、手势关着
     if (cmdsAfter !== want) report(`refusing ${call.name} (said badArgs, ${way}): the gesture has ${cmdsAfter} commands, expected ${want}`);
   } });
 }
@@ -412,12 +413,16 @@ export function walkApiOf(d: Document): APIRegistry {
   const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
   const known = new Set(mods.flatMap((m) => m.commands.map((c) => c.name)));
   const view = new Proxy(d, { get(t, k) {
+    // 一步已经由这只手开着（runApiCall）：登记处从这里「开」到的就是那张票，不另开一步
+    if (k === "beginGesture" && t.gestureOpen) return () => handOf(t).ticket;
     if (k === "commandNames") return () => t.commandNames().filter((n) => known.has(n));
     const v = Reflect.get(t, k, t) as unknown;
     return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
   } });
   return new APIRegistry(view as unknown as ApiDocument, mods);
 }
+/** 走一条系统层的命令：一步开着 = 追加进去；没开 = 一条一步。 */
+function runApiCall(x: Document, api: APIRegistry, c: ApiCall): void { if (x.gestureOpen) api.beginGesture("walk").appendCall(c); else api.runGesture([c]); }
 let partEngineFresh = 0;
 /** 一条随机的部件引擎命令：九成挑文档里真有的主人和它的部件，参数多半对，少数乱写（转轴是 0、缩放是 0、新的 GUID 撞了、份数对不上）。 */
 type Vec3 = [number, number, number];
@@ -528,7 +533,7 @@ function setPlacementCall(rnd: () => number, d: Document): ApiCall {
 export const SET_PLACEMENT_SEEN: Record<string, number> = {};
 export const SET_PLACEMENT_ACTION: WalkAction = Object.freeze({ name: "setPlacement", run: (x: Document, r: () => number) => {
   const api = walkApiOf(x), c = setPlacementCall(r, x);
-  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
+  runApiCall(x, api, c);
   const key = api.lastComments().length ? api.lastComments()[0].code : "done";
   SET_PLACEMENT_SEEN[key] = (SET_PLACEMENT_SEEN[key] ?? 0) + 1;
 } });
@@ -537,7 +542,7 @@ export const SET_PLACEMENT_ACTION: WalkAction = Object.freeze({ name: "setPlacem
 export const SET_PARENT_SEEN: Record<string, number> = {};
 export const SET_PARENT_ACTION: WalkAction = Object.freeze({ name: "setParent", run: (x: Document, r: () => number) => {
   const api = walkApiOf(x), c = setParentCall(r, x);
-  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
+  runApiCall(x, api, c);
   const key = api.lastComments().length ? api.lastComments()[0].code : "done";
   SET_PARENT_SEEN[key] = (SET_PARENT_SEEN[key] ?? 0) + 1;
 } });
@@ -547,7 +552,7 @@ export const PART_ENGINE_SEEN: Record<string, number> = {};
 /** 部件引擎的命令经 APIRegistry 走的动作（一步开着 = 追加进去；没开 = 一条一步）。不在底座自带的那一组里（加进去会改掉别的乱走的随机序列），要走的人放进 opts.actions。 */
 export const PART_ENGINE_ACTION: WalkAction = Object.freeze({ name: "partEngine", run: (x: Document, r: () => number) => {
   const api = walkApiOf(x), c = partEngineCall(r, x);
-  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
+  runApiCall(x, api, c);
   const key = `${c.name}${(c.args as { dest?: unknown }).dest !== undefined ? "+dest" : ""}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   PART_ENGINE_SEEN[key] = (PART_ENGINE_SEEN[key] ?? 0) + 1;
 } });
@@ -580,7 +585,7 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
     : k < 10 ? { name: "modifier.move", args: { asset, modifier: item, ...(ids.length && r() < 0.6 ? { before: pick(ids) } : {}) } }   // 修改器工单第 6 刀（2026-12-08）
     : { name: "modifier.remove", args: { asset, modifier: item } };
   const api = walkApiOf(x);
-  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
+  runApiCall(x, api, c);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   MODIFIER_SEEN[key] = (MODIFIER_SEEN[key] ?? 0) + 1;
 } });
@@ -614,7 +619,7 @@ export const UV_ACTION: WalkAction = Object.freeze({ name: "uv", run: (x: Docume
     : r() < 0.25 ? { name: r() < 0.5 ? "uv.delete_uvs" : "auto_uv.delete_uvs", args: { asset: guid, uv_map: "UVMap", faces: some() } }   // 绘制返工工单第 10 刀
     : { name: "uv.snap", args: { asset: guid, uv_map: "UVMap", ...(r() < 0.5 ? { faces: some() } : {}) } };
   const api = walkApiOf(x);
-  if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]);
+  runApiCall(x, api, c);
   const key = `${c.name}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   UV_SEEN[key] = (UV_SEEN[key] ?? 0) + 1;
   // 绘制工单第 6 刀（2026-12-09）：问一句「每一格归谁」才留着一份，每一下之后名单上「留着的 = 从头算的」才比得到它（挪点 = 补，改 UV、长面 = 从头算）；
@@ -645,7 +650,7 @@ export const SELECTION_ACTION: WalkAction = Object.freeze({ name: "selection", r
     layer.push(p.guid); at = p.asset.ref;
   }
   if (r() < 0.05) layer.push(pid(9));   // 走不通的路
-  const run = (c: ApiCall): void => { if (x.gestureOpen) api.appendCall(c); else api.runGesture([c]); };
+  const run = (c: ApiCall): void => { runApiCall(x, api, c); };
   if (r() < 0.5) { try { for (const c of wholeLayerCalls(x.reader, SCENE, layer, "all", () => true)) run(c); } catch { /* 场景读不出、路走不通：下面那一条自己会说 */ } }
   const sel = selectionAt(x.reader, SCENE, layer), n = sel ? sel.parts.length : 0;
   const num = () => Math.round((r() * 4 - 2) * 4) / 4, v3 = (): Vec3 => [num(), num(), num()];
@@ -740,15 +745,15 @@ export function walkDocument(opts: WalkOptions): WalkReport {
     d.runGesture(defaultOpening());
     const fail = (i: number, what: string, why: string): never => { throw new Error(`walk seed ${seed} step ${i} (${what}): ${why}`); };
     const own: WalkAction[] = [
-      { name: "beginGesture", run: (x) => { x.beginGesture("walk"); marks = []; } },
-      { name: "appendCommand", run: (x, r) => { const c = command(r); x.appendCommand(c.name, c.args); } },
+      { name: "beginGesture", run: (x) => { handOf(x).beginGesture("walk"); marks = []; } },
+      { name: "appendCommand", run: (x, r) => { const c = command(r); handOf(x).appendCommand(c.name, c.args); } },
       // 这一格原来是 modifyPreviousCommand（手势工单 2026-12-15 退役）：留一格同样取随机数的「再加一条」，别的测试里「某条命令真做成过几回」的计数靠的随机序列才不至于整个换掉
-      { name: "appendCommand", run: (x, r) => { const c = command(r); x.appendCommand(c.name, c.args); } },
-      { name: "insertMark", run: (x) => { marks.push(x.insertMark()); } },
-      { name: "rollbackToMark", run: (x, r) => { const m = marks.length && r() < 0.8 ? marks[Math.floor(r() * marks.length)] : Math.floor(r() * 6) - 1; x.rollbackToMark(m); } },
-      { name: "publishFrame", run: (x) => { x.publishFrame(); } },
-      { name: "commitGesture", run: (x) => { x.commitGesture(); } },
-      { name: "cancelGesture", run: (x) => { x.cancelGesture(); } },
+      { name: "appendCommand", run: (x, r) => { const c = command(r); handOf(x).appendCommand(c.name, c.args); } },
+      { name: "insertMark", run: (x) => { marks.push(handOf(x).insertMark()); } },
+      { name: "rollbackToMark", run: (x, r) => { const m = marks.length && r() < 0.8 ? marks[Math.floor(r() * marks.length)] : Math.floor(r() * 6) - 1; handOf(x).rollbackToMark(m); } },
+      { name: "publishFrame", run: (x) => { handOf(x).publishFrame(); } },
+      { name: "commitGesture", run: (x) => { handOf(x).commitGesture(); } },
+      { name: "cancelGesture", run: (x) => { handOf(x).cancelGesture(); } },
       { name: "runGesture", run: (x, r) => { const n = 1 + Math.floor(r() * 3), cs: Call[] = []; for (let k = 0; k < n; k++) cs.push(command(r)); x.runGesture(cs); } },
       { name: "undo", run: (x) => { x.undo(); } },
       { name: "redo", run: (x) => { x.redo(); } },
@@ -757,15 +762,15 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         const t0 = x.topHistoryStep(), full0 = t0 === null || x.gestureOpen ? null : deepLook(x, false);
         let under: string | null = null;
         if (full0 !== null) { x.undo(); under = deepLook(x, false); x.redo(); }
-        if (!x.reopenGesture()) return;
+        if (!handOf(x).reopenGesture()) return;
         marks = [0];
         if (under !== null && sansOpen(deepLook(x, false)) !== sansOpen(under)) spoiled = "reopenGesture: the gesture did not open on what was there before the step";
       } },
       // 第五十刀：换参数重做上一步。跑出来没变 / 中间抛了 = 文档连历史一格不变；顶替 = 新号在最上面、撤销一次落在撤销原来那一步的地方、重做回来
       { name: "adjustLastGesture", run: (x, r) => {
         const t0 = x.topHistoryStep();
-        if (t0 === null || x.gestureOpen || !x.reopenGesture()) return;
-        x.cancelGesture();
+        if (t0 === null || x.gestureOpen || !handOf(x).reopenGesture()) return;
+        handOf(x).cancelGesture();
         if (x.topHistoryStep() !== t0) { spoiled = `adjustLastGesture: reopen + cancel moved the top step ${t0} → ${x.topHistoryStep()}`; return; }
         const full0 = deepLook(x);
         x.undo(); const under = deepLook(x, false); x.redo();
@@ -808,19 +813,19 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       const cs = typeof s.calls === "function" ? s.calls(x) : s.calls ?? [];
       const before = deepLook(x), msg = (e: unknown) => String((e as Error)?.message ?? e);
       let refused: unknown = null;
-      x.beginGesture(`script ${s.name}`);
+      handOf(x).beginGesture(`script ${s.name}`);
       const outs1: unknown[] = [];
-      try { for (const c of cs) { outs1.push(x.appendCommand(c.name, c.args)); outs1.push(x.lastComments()); } } catch (e) { refused = e; }
+      try { for (const c of cs) { outs1.push(handOf(x).appendCommand(c.name, c.args)); outs1.push(x.lastComments()); } } catch (e) { refused = e; }
       if (refused === null) {
         const look1 = deepLook(x, false);
-        x.rollbackToMark(0);
+        handOf(x).rollbackToMark(0);
         const outs2: unknown[] = [];
-        try { for (const c of cs) { outs2.push(x.appendCommand(c.name, c.args)); outs2.push(x.lastComments()); } } catch (e) { spoiled = `${s.name}: running the same commands again after going back to the start threw ${msg(e)}`; }
+        try { for (const c of cs) { outs2.push(handOf(x).appendCommand(c.name, c.args)); outs2.push(x.lastComments()); } } catch (e) { spoiled = `${s.name}: running the same commands again after going back to the start threw ${msg(e)}`; }
         if (spoiled === null && J(outs2) !== J(outs1)) spoiled = `${s.name}: going back to the start and running the same commands again gave ${J(outs2)}, the first time ${J(outs1)}`;
         else if (spoiled === null && deepLook(x, false) !== look1) spoiled = `${s.name}: going back to the start and running the same commands again left a different document (rows included): ${firstDiff(look1, deepLook(x, false))}`;
-        if (spoiled === null) try { x.commitGesture(); } catch (e) { refused = e; }
+        if (spoiled === null) try { handOf(x).commitGesture(); } catch (e) { refused = e; }
       }
-      if (x.gestureOpen) x.cancelGesture();
+      if (x.gestureOpen) handOf(x).cancelGesture();
       if (spoiled !== null) return;
       if (refused !== null) {
         if (deepLook(x) !== before) spoiled = `${s.name}: refused (${msg(refused)}) but the document or its history changed: ${firstDiff(before, deepLook(x))}`;
@@ -904,7 +909,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
         if (sc.cache.world(sc.root, ap) !== w1) fail(i, a.name, `snap cache from ${sc.root} at [${ap.join(",")}]: asking again with nothing written gave a different object`);
       }
       // ① 照片：比之前，有手势开着就先发布一帧（听发布的表才跟得上）
-      if (d.gestureOpen) d.publishFrame();
+      if (d.gestureOpen) handOf(d).publishFrame();
       for (const sc of scenes) selectionMarksOf(d, sc.root).selection.set(selectionView(d.reader, SCENE, ap));
       for (const sc of scenes) { selectionMarksOf(d, sc.root).current(); for (const pool of sc.src.pools()) geometryBoundsOf(d).get(pool); }   // 问一句才留、照片里才比得到（几何的外框只有选中了部件才会被问到）
       for (const p of d.derived.photos()) {

@@ -2,6 +2,7 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第二十四刀第 4 段）。只经 document 的口（+ 两个测试工具箱）。
 // 每一下底座照旧查（照片 / 没手势开着时 checkRules() 是空的 / 撤到头重做到底）；这里再查三样：拒了之后表的样子和之前一样、
 // 笨办法（不经规矩）从头数每个行号格都指着活着的行、行号命令真的落定过也真的被规矩 index 拒过。
+import { handOf } from "./step-hand.ts";
 import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document, type Registration } from "../src/document-model/document/index.ts";
@@ -54,9 +55,9 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
     eq(d.checkRules().length, 0, "放了之后填洞照样把行号改对");
     assert(d.undo(), "撤得掉"); eq(tablesLook(d), mid, "撤销回到上一步");
     let e: unknown = null;
-    d.beginGesture("open");
+    handOf(d).beginGesture("open");
     try { d.releaseRowReferrers(G); } catch (x) { e = x; }
-    d.cancelGesture();
+    handOf(d).cancelGesture();
     assert(/a step is open/.test(String(e)), `有手势开着时不许放：${String(e)}`);
   });
   it("上岸表第 99 件（原来的「内置列删不掉」）：mesh 的真相列删掉、整张表拿掉 = 落定时被几何类型的规矩拒，什么都没变；自己加的列照删", () => {

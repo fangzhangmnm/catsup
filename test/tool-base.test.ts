@@ -13,7 +13,7 @@ import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
-import type { ApiCall } from "../src/systems/api/index.ts";
+import type { ApiCall, ApiGesture } from "../src/systems/api/index.ts";
 import type { ThroughApi } from "../src/systems/api/through.ts";
 import { selectedElements } from "../lib/editor-scene/index.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
@@ -89,8 +89,11 @@ function recording(tools: readonly ToolClass[], log: { last: readonly ApiCall[] 
 function recordingDoc(d: Doc, log: { last: readonly ApiCall[] | null }): Doc {
   let cur: ApiCall[] = [];
   return new Proxy(d, { get(t, k) {
-    if (k === "rollbackToMark") return (m: number) => { cur = []; log.last = null; t.rollbackToMark(m); };
-    if (k === "appendCall") return (c: ApiCall) => { const out = t.appendCall(c); cur.push(c); log.last = cur.slice(); return out; };
+    // 票也包一层：记的是票上的加命令、退回记号
+    const ticket = (g: ApiGesture): ApiGesture => ({ get open() { return g.open; }, appendCommand: g.appendCommand, insertMark: g.insertMark, publishFrame: g.publishFrame, commit: g.commit, cancel: g.cancel,
+      rollbackToMark: (m) => { cur = []; log.last = null; g.rollbackToMark(m); }, appendCall: (c) => { const out = g.appendCall(c); cur.push(c); log.last = cur.slice(); return out; } });
+    if (k === "beginGesture") return (label: string) => ticket(t.beginGesture(label));
+    if (k === "reopenGesture") return () => { const g = t.reopenGesture(); return g && ticket(g); };
     const v = Reflect.get(t, k, t) as unknown;
     return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
   } });

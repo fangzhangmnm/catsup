@@ -2,6 +2,7 @@
 // created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。替掉 test/command-registry.test.ts：查参数的 schema从元婴搬到了 API，
 //   那个文件里各种样子的用例（CASES）和「只有登记册叫底下那张表的 define」的守卫原样搬过来。
 // 产品的登记从 scripts/gen-commands.mts 拿（文件模型 API + 自由建模）；系统层的命令现在产品里一条都没有，这里用一个测试的模块 test.* 验。
+import { apiHandOf, type ApiHand } from "./step-hand.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { APIRegistry, CommandCanceled, commandsThroughApi, compileParams, defineCommand, type ApiCommandMap, type ApiModule, type CallResult, type CommandContext, type InferArgs, type ParameterSchema } from "../src/systems/api/index.ts";
 import { version } from "../src/backward-compatibility/index.ts";
@@ -95,14 +96,15 @@ const TEST_COMMANDS = [
 const TEST: ApiModule = { prefix: "test", version: version(1, 0, 0), layer: "system", commands: TEST_COMMANDS };
 type TestCall = { [N in keyof TestCommandMap]: { readonly name: N; readonly args?: TestCommandMap[N] } }[keyof TestCommandMap];
 /** 装着 test.* 的登记处：叫命令的四个入口照 TestCommandMap 收，别的口原样。 */
-interface TestRegistry extends Omit<APIRegistry, "appendCommand" | "runGesture" | "adjustLastGesture"> {
-  appendCommand<N extends keyof TestCommandMap>(name: N, args: TestCommandMap[N]): unknown;
+interface TestRegistry extends Omit<APIRegistry, "runGesture" | "adjustLastGesture"> {
   runGesture(commands: readonly TestCall[]): unknown[];
   adjustLastGesture(step: number, commands: readonly TestCall[]): number | null;
 }
+/** 拿着票的手（step-hand.ts），叫命令照 TestCommandMap 收。 */
+interface TestHand extends Omit<ApiHand, "appendCommand"> { appendCommand<N extends keyof TestCommandMap>(name: N, args: TestCommandMap[N]): unknown }
 function testContext(ctx: CommandContext): { call<N extends keyof TestCommandMap>(name: N, args: TestCommandMap[N]): CallResult } { return ctx as unknown as ReturnType<typeof testContext>; }
 const A = gid(0xa1), B = gid(0xa2), C = gid(0xa3), D = gid(0xa4);
-function fresh(): { doc: ReturnType<typeof productDocument>; api: TestRegistry; raw: APIRegistry } { const doc = productDocument(), raw = new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]); return { doc, raw, api: raw as unknown as TestRegistry }; }
+function fresh(): { doc: ReturnType<typeof productDocument>; api: TestRegistry; raw: APIRegistry; hand: TestHand } { const doc = productDocument(), raw = new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]); return { doc, raw, api: raw as unknown as TestRegistry, hand: apiHandOf(raw) as unknown as TestHand }; }
 const there = (doc: { reader: { has(g: string): boolean } }, ...gs: string[]) => gs.map((g) => (doc.reader.has(g) ? "1" : "0")).join("");
 
 describe("APIRegistry：登记", () => {
@@ -111,7 +113,7 @@ describe("APIRegistry：登记", () => {
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
     eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 3, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(2, 1, 1))], ["modifier", "system", J(version(2, 3, 0))], ["paint", "system", J(version(3, 3, 0))], ["part", "system", J(version(2, 2, 0))], ["selection", "system", J(version(2, 3, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(2, 2, 0))]].concat([["auto_uv", "system", J(version(1, 4, 0))]]).sort((a, b) => (a[0] < b[0] ? -1 : 1))));   // auto_uv 1.0.0 = 绘制第 26 刀（uv 照旧 2.0.0）、1.1.0 = 第 29 刀加 auto_uv.receive；paint 2.3.0 = 第 29 刀加 paint.repack（2026-12-13）   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0；paint：绘制第 16 刀加三条 = 2.1.0；selection 2.2.0 = selection.transform 加 correct_face_attributes（绘制第 25 刀）   // document.asset 2.1.0 = 绘制第 28 刀：edit_blob 多可以省的 read（2026-12-13）   // modifier 2.3.0 = 平滑工单第 2 刀：多一种修改器 smooth_by_angle（2026-12-15）
-    eq(J(api.version), J(version(2, 1, 0)), "API 总的号（多了 auto_uv 这个模块 = 2.1.0，绘制工单第 26 刀；多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
+    eq(J(api.version), J(version(2, 2, 0)), "API 总的号（开一步交回票 = 2.2.0，绘制返工工单第 6 刀；多了 auto_uv 这个模块 = 2.1.0，绘制工单第 26 刀；多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
     eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
   });
   it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
@@ -130,84 +132,84 @@ describe("APIRegistry：登记", () => {
 
 describe("APIRegistry：查参数的 schema，交给该跑的那一家", () => {
   it("每条命令：参数多一个不认识的键 = 说一句 badArgs、什么都没写、不抛", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
     const before = [...doc.reader.guids()].length;
     for (const c of api.commands()) {
       // @ts-expect-error 名字是变量、参数故意多一个不认识的键：每条命令都要在运行时说 badArgs
-      eq(api.appendCommand(c.name, { zzzNotAParam: 1 }), undefined, `${c.name} 交回 undefined`);
+      eq(hand.appendCommand(c.name, { zzzNotAParam: 1 }), undefined, `${c.name} 交回 undefined`);
       const said = api.lastComments();
       assert(said.length === 1 && said[0].code === "badArgs" && String(said[0].why).startsWith(`${c.name}: `), `${c.name} 说一句 badArgs，实得 ${J(said)}`);
     }
     eq([...doc.reader.guids()].length, before, "什么都没写");
-    eq(api.commitGesture(), "nothing", "落定 = 什么都没变");
+    eq(hand.commitGesture(), "nothing", "落定 = 什么都没变");
   });
   it("没登记的名字 = 抛，什么都没变；元婴拒了（同一个 GUID 加两次）= 抛，这一条之前的还在", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    api.appendCommand("document.asset.add", LAYER(A));
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    hand.appendCommand("document.asset.add", LAYER(A));
     // @ts-expect-error 故意叫没登记的名字：编译器拦，运行时抛
-    throwsRe(() => api.appendCommand("nope.nope", {}), /no command named nope\.nope/, "没登记的名字");
-    throwsRe(() => api.appendCommand("document.asset.add", LAYER(A)), /./, "元婴拒了");
+    throwsRe(() => hand.appendCommand("nope.nope", {}), /no command named nope\.nope/, "没登记的名字");
+    throwsRe(() => hand.appendCommand("document.asset.add", LAYER(A)), /./, "元婴拒了");
     eq(J(api.lastComments()), "[]", "抛了 = 没说话");
-    eq(there(doc, A), "1"); eq(api.insertMark(), 1, "人叫成了 1 条");
-    api.commitGesture();
+    eq(there(doc, A), "1"); eq(hand.insertMark(), 1, "人叫成了 1 条");
+    hand.commitGesture();
   });
 });
 
 describe("APIRegistry：系统层的命令", () => {
   it("一条系统层的命令算一条：记号数的是人叫的那一条；退回、撤销整条走", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    eq(api.appendCommand("test.add_two", { a: A, b: B }), 2, "交回程序交回的");
-    eq(api.insertMark(), 1, "叫了 1 条（元婴里是 2 条）");
-    api.appendCommand("document.asset.add", LAYER(C));
-    eq(api.insertMark(), 2); eq(there(doc, A, B, C), "111");
-    api.rollbackToMark(1); eq(there(doc, A, B, C), "110", "退回到第 2 条之前");
-    api.appendCommand("document.asset.add", LAYER(D));
-    api.rollbackToMark(0); eq(there(doc, A, B, C, D), "0000", "退回到开头");
-    throwsRe(() => api.rollbackToMark(1), /there is no mark 1/, "没有这个记号");
-    eq(api.commitGesture(), "nothing");
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    eq(hand.appendCommand("test.add_two", { a: A, b: B }), 2, "交回程序交回的");
+    eq(hand.insertMark(), 1, "叫了 1 条（元婴里是 2 条）");
+    hand.appendCommand("document.asset.add", LAYER(C));
+    eq(hand.insertMark(), 2); eq(there(doc, A, B, C), "111");
+    hand.rollbackToMark(1); eq(there(doc, A, B, C), "110", "退回到第 2 条之前");
+    hand.appendCommand("document.asset.add", LAYER(D));
+    hand.rollbackToMark(0); eq(there(doc, A, B, C, D), "0000", "退回到开头");
+    throwsRe(() => hand.rollbackToMark(1), /there is no mark 1/, "没有这个记号");
+    eq(hand.commitGesture(), "nothing");
     eq(J(api.runGesture([{ name: "test.add_two", args: { a: A, b: B } }])), "[2]");
     eq(there(doc, A, B), "11"); api.undo(); eq(there(doc, A, B), "00", "撤销一次整条走"); api.redo(); eq(there(doc, A, B), "11");
   });
   it("程序抛了、它叫的命令被元婴拒了 = 文档回到这一条之前，原样往外抛，这一步照旧开着", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    api.appendCommand("document.asset.add", LAYER(C));
-    throwsRe(() => api.appendCommand("test.add_then_throw", { a: A }), /^test\.addThenThrow: not now$/, "程序抛了");
-    eq(there(doc, A, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
-    throwsRe(() => api.appendCommand("test.add_then_refused", { a: B }), /./, "元婴拒了里面那一条");
-    eq(there(doc, B, C), "01"); eq(api.gestureOpen, true); eq(api.insertMark(), 1);
-    eq(api.commitGesture(), "committed");
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    hand.appendCommand("document.asset.add", LAYER(C));
+    throwsRe(() => hand.appendCommand("test.add_then_throw", { a: A }), /^test\.addThenThrow: not now$/, "程序抛了");
+    eq(there(doc, A, C), "01"); eq(api.gestureOpen, true); eq(hand.insertMark(), 1);
+    throwsRe(() => hand.appendCommand("test.add_then_refused", { a: B }), /./, "元婴拒了里面那一条");
+    eq(there(doc, B, C), "01"); eq(api.gestureOpen, true); eq(hand.insertMark(), 1);
+    eq(hand.commitGesture(), "committed");
   });
   it("call 交回做没做成：做成了 = { done: true, out }；那一条没做（元婴说做不了、参数的 schema不对、系统层的命令自己说做不了）= { done: false, said }，文档和叫之前一样", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    const r = api.appendCommand("test.results", { a: A, b: B }) as { done: boolean; out?: unknown; said?: { code: string; outcome?: string } }[];
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    const r = hand.appendCommand("test.results", { a: A, b: B }) as { done: boolean; out?: unknown; said?: { code: string; outcome?: string } }[];
     eq(J(r.map((x) => x.done)), "[true,false,false,false]");
     eq(J(r.map((x) => x.said?.code ?? null)), J([null, "assetNotFound", "badArgs", "cannotGoOn"]), "各自说的那一句");
     eq(r.slice(1).every((x) => x.said?.outcome === "canceled"), true, "没做的那一句都带着记号");
     eq(there(doc, A, B), "10", "做成的那一条留着；没做的三条什么都没留下");
     eq(api.lastComments().filter((c) => c.outcome === "canceled").length, 3, "说的话都算进外面那一条");
-    api.cancelGesture();
+    hand.cancelGesture();
   });
   it("自己说做不了（CommandCanceled）= 这一条退掉、说那一句、交回 undefined、不抛（试行）", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    eq(api.appendCommand("test.add_then_cancel", { a: A }), undefined);
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    eq(hand.appendCommand("test.add_then_cancel", { a: A }), undefined);
     eq(J(api.lastComments()), J([{ code: "cannotGoOn", guid: A, outcome: "canceled" }]), "只说它带的那一句（退掉的那一段里说的不算），带着「没做」的记号");
     eq(there(doc, A), "0"); eq(api.gestureOpen, true);
-    eq(api.commitGesture(), "nothing");
+    eq(hand.commitGesture(), "nothing");
   });
   it("被叫的命令说的话算进外面那一条说的话里（试行）；系统层的命令可以叫系统层的命令、可以读", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    eq(api.appendCommand("test.nest", { a: A, b: B }), true, "读得到自己刚写的");
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    eq(hand.appendCommand("test.nest", { a: A, b: B }), true, "读得到自己刚写的");
     const said = api.lastComments();
     eq(J(said.map((c) => c.code)), J(["badArgs", "nested"]), "里面那条的 badArgs + 它自己的");
-    eq(there(doc, A, B), "11"); eq(api.insertMark(), 1);
-    api.commitGesture();
+    eq(there(doc, A, B), "11"); eq(hand.insertMark(), 1);
+    hand.commitGesture();
   });
   it("马后炮（adjustLastGesture）：同样的一串 = 照做一遍、新的号、样子一样（元婴不留命令，没有东西可比）；换一串 = 顶替、历史不多一步；跑出来没变 = null、原来那一步留着；中间抛了 = 原样回来", () => {
     const { doc, api } = fresh();
@@ -247,7 +249,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
-    eq(J(s.api), J(version(2, 1, 0))); eq(s.modules.size, 11); eq(s.commands.size, 148, "2026-12-16 绘制返工第 10 刀多了 uv.delete_uvs、auto_uv.delete_uvs；2026-12-15 绘制第 76 刀多了 paint.curves、paint.gradient_map；2026-12-15 绘制第 64 刀多了 paint.split_layer_by_color；2026-12-15 绘制第 61 刀多了 paint.set_background；2026-12-15 绘制第 63 刀多了 paint.hue_saturation、paint.color_balance；2026-12-15 绘制第 65 刀多了 paint.fill；2026-12-14 绘制第 32 刀多了 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer；2026-12-13 绘制第 30 刀多了 paint.faces_arrived、modifier.faces_arrived；2026-12-13 绘制第 29 刀多了 auto_uv.receive、paint.repack；2026-12-13 绘制第 26 刀多了 auto_uv.unwrap_pack、auto_uv.pack；126 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算（2026-12-11 多了 modifier.copy_all、part.align_axes；2026-12-12 uv.layout 拆成 uv.unwrap、uv.pack、uv.unwrap_pack；2026-12-12 绘制第 16 刀多了 paint.remap、paint.pack_remap、paint.unwrap_pack_remap）");
+    eq(J(s.api), J(version(2, 2, 0))); eq(s.modules.size, 11); eq(s.commands.size, 148, "2026-12-16 绘制返工第 10 刀多了 uv.delete_uvs、auto_uv.delete_uvs；2026-12-15 绘制第 76 刀多了 paint.curves、paint.gradient_map；2026-12-15 绘制第 64 刀多了 paint.split_layer_by_color；2026-12-15 绘制第 61 刀多了 paint.set_background；2026-12-15 绘制第 63 刀多了 paint.hue_saturation、paint.color_balance；2026-12-15 绘制第 65 刀多了 paint.fill；2026-12-14 绘制第 32 刀多了 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer；2026-12-13 绘制第 30 刀多了 paint.faces_arrived、modifier.faces_arrived；2026-12-13 绘制第 29 刀多了 auto_uv.receive、paint.repack；2026-12-13 绘制第 26 刀多了 auto_uv.unwrap_pack、auto_uv.pack；126 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算（2026-12-11 多了 modifier.copy_all、part.align_axes；2026-12-12 uv.layout 拆成 uv.unwrap、uv.pack、uv.unwrap_pack；2026-12-12 绘制第 16 刀多了 paint.remap、paint.pack_remap、paint.unwrap_pack_remap）");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["asset", false], ["type", false], ["properties", true]]));
     assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的 schema");
   });
@@ -284,8 +286,8 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     assert(noMesh !== page, "对照：模块那一行在");
     assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
     assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
-    assert(page.includes("API 总的号：2.1.0"), "对照：总的号那一行在（号升了这里跟着改）");
-    eq(J(apiProblems(noMesh, page.replace("API 总的号：2.1.0", "API 总的号：2.2.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
+    assert(page.includes("API 总的号：2.2.0"), "对照：总的号那一行在（号升了这里跟着改）");
+    eq(J(apiProblems(noMesh, page.replace("API 总的号：2.2.0", "API 总的号：2.3.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
   });
 });
 

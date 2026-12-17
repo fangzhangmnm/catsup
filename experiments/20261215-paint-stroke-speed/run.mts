@@ -3,6 +3,7 @@
 //   node run.mts frame [仓的根]    照界面的样子一帧两条 paint.stroke，每种笔大小量一帧多少毫秒
 //   node run.mts hash  [仓的根]    固定种子的 240 笔随机笔触，每一笔之后打印合成好的图的哈希
 // 仓的根不给 = 这个文件所在的仓。
+import { apiHandOf } from "../../test/step-hand.ts";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -55,16 +56,16 @@ if (mode === "frame") {
     const call = (t: Float64Array, more: { unfinished?: true; tail?: Float64Array }) => ({ name: "paint.stroke", args: { asset: A, tips: t, ...more, brush: { color: [1, 0, 0], hardness: 0.3, accumulate: "max" } } });
     const ms: number[] = [];
     let texels = 0;
-    s.api.beginGesture("画");
+    apiHandOf(s.api).beginGesture("画");
     for (let k = 0; k < FRAMES; k++) {
       const frame = call(tips(2, 2 * k), { unfinished: true, tail: tips(2, 2 * k + 2) }), t0 = performance.now();
-      s.api.appendCall(frame);
+      apiHandOf(s.api).appendCall(frame);
       const t = performance.now() - t0;
       if (k >= WARM) ms.push(t);
     }
     ms.sort((x, y) => x - y);
-    texels = s.api.appendCall(call(new Float64Array(0), {})).cells;   // 收笔
-    s.api.commitGesture();
+    texels = apiHandOf(s.api).appendCall(call(new Float64Array(0), {})).cells;   // 收笔
+    apiHandOf(s.api).commitGesture();
     const pic = picture(s.d);
     console.log(`半径 ${String(Math.round(radius * DENSITY)).padStart(3)} texel · paint.stroke 交回 ${String(texels).padStart(6)} 个 · 一帧中位 ${ms[ms.length >> 1].toFixed(1).padStart(6)} ms（最快 ${ms[0].toFixed(1)}，最慢 ${ms[ms.length - 1].toFixed(1)}）· ${s.owners.blockFaces.length} 张 face、画布 ${pic.width} × ${pic.height}`);
   }

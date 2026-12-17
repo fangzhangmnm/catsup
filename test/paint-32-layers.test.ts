@@ -7,6 +7,7 @@
 //   · 同一步里先后落在两个图层的两条 paint.stroke = 两笔，各落各的。
 //   · 存了再开：图层的名字、先后、看不看得见、不透明度、像素都在。
 //   · 做不了的说一句：只剩一层时删、不是这张 image 的图层、名字是空的。
+import { apiHandOf } from "./step-hand.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -158,11 +159,11 @@ describe("绘制工单第 32 刀：一张 image 里的图层", () => {
     const s = scene(), red = tipsAt(middleOf(s.d, 0).at, 0.2), blue = tipsAt(middleOf(s.d, 2).at, 0.2), line = layersOf(s.d)[0].id;
     run(s, { name: "paint.set_layer", args: { asset: ROOT, layer: line, name: "线稿" } });
     const color = addLayer(s, "上色"), steps = historyLength(s.d), blank = pictureOf(s.d).rgba;
-    s.api.beginGesture("画");
-    s.api.appendCall(stroke(red, RED, line)); s.api.publishFrame();
-    s.api.appendCall(stroke(blue, BLUE, color)); s.api.publishFrame();
+    apiHandOf(s.api).beginGesture("画");
+    apiHandOf(s.api).appendCall(stroke(red, RED, line)); apiHandOf(s.api).publishFrame();
+    apiHandOf(s.api).appendCall(stroke(blue, BLUE, color)); apiHandOf(s.api).publishFrame();
     same(pictureOf(s.d).rgba, pictureOf(want.d).rgba, "手势当中");
-    s.api.cancelGesture();
+    apiHandOf(s.api).cancelGesture();
     same(pictureOf(s.d).rgba, blank, "取消");
     eq(historyLength(s.d), steps);
     s.api.runGesture([stroke(red, RED, line), stroke(blue, BLUE, color)]);
@@ -174,10 +175,10 @@ describe("绘制工单第 32 刀：一张 image 里的图层", () => {
   });
   it("同一步里新建图层、在它上面画：一步；撤一次都没了", () => {
     const s = scene(), tips = tipsAt(middleOf(s.d, 3).at, 0.2), steps = historyLength(s.d), before = listOf(s.d);
-    s.api.beginGesture("新建图层并画");
-    const made = (s.api.appendCall({ name: "paint.add_layer", args: { asset: ROOT, name: "上色" } }) as { layer: number }).layer;
-    s.api.appendCall(stroke(tips, RED, made));
-    eq(s.api.commitGesture(), "committed");
+    apiHandOf(s.api).beginGesture("新建图层并画");
+    const made = (apiHandOf(s.api).appendCall({ name: "paint.add_layer", args: { asset: ROOT, name: "上色" } }) as { layer: number }).layer;
+    apiHandOf(s.api).appendCall(stroke(tips, RED, made));
+    eq(apiHandOf(s.api).commitGesture(), "committed");
     eq(historyLength(s.d), steps + 1);
     assert(!pictureOf(s.d).rgba.every((v) => v === 0), "画到了");
     eq(s.d.undo(), true);

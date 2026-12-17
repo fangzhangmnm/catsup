@@ -13,4 +13,6 @@ import { version } from "../../backward-compatibility/index.ts";
 // 1.5.0（2026-12-10，绘制工单第 11 刀）：多了一个模块 paint（绘制系统的两条命令）。
 // 2.0.0（2026-12-11，改名施工；user 12-11 批）：九个模块都升了 major（命令名和参数照用语规范改名）。
 // 2.1.0（2026-12-13，绘制工单第 26 刀）：多了一个模块 auto_uv（auto uv 的两条命令）。
-export const API_VERSION = version(2, 1, 0);
+// 2.2.0（2026-12-16，绘制返工工单第 6 刀；user 批）：开一步交回票（ApiGesture），往里加命令、退回、落定、取消的口从登记处搬到票上。
+//   叫法变了，照上面的规矩是 major；改名的那一轮 major 还没收口（api/open-major-round.txt），这一轮里不另升。
+export const API_VERSION = version(2, 2, 0);

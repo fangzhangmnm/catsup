@@ -1,16 +1,11 @@
-import type { ApiCall } from "../../systems/api/index.ts";
+import type { ApiGesture } from "../../systems/api/index.ts";
 import type { OptionValue } from "../../controller/tool-options.ts";
 import type { ComputedField, LastStepEdit } from "../tools/tool.ts";
 /** 弹窗用到的文档的口（都是文档现成的手势的口）。 */
 export interface DialogDoc {
     readonly gestureOpen: boolean;
-    beginGesture(label: string): void;
-    insertMark(): number;
-    rollbackToMark(mark: number): void;
-    appendCall(call: ApiCall): unknown;
-    publishFrame(): void;
-    commitGesture(): "committed" | "nothing";
-    cancelGesture(): void;
+    /** 开一步，交回票：之后往里加命令、落定、取消都经它。 */
+    beginGesture(label: string): ApiGesture;
 }
 /** 弹窗这一刻的样子（交互内核照它拼 display.dialog）。 */
 export interface DialogNow {

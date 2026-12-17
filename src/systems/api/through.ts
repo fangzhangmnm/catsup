@@ -2,12 +2,13 @@
 // created 2026-12-05 by Claude Fable 5.2（部件引擎工单第 2 刀）。
 // 用户态的零件（工具的底座、交互内核、马后炮模块）收的是一个结构类型的文档：读、听变动、手势的口都在一个对象上。
 // 总接线把文档递给它们之前过这一下：手势和历史的那几个口换成 APIRegistry 上同名的；文档上别的叫命令的口（APIRegistry 上没有的）碰了就抛，
+// 往开着的一步里加命令、落定、取消的口不在这个对象上，在开一步交回的票（ApiGesture）上（绘制返工工单第 6 刀，2026-12-16 Claude Opus 5.5）。
 // 所以拿到这个对象的人叫命令只有 APIRegistry 这一个门。读的面、听变动、检查点、修改门原样是文档的。
 import type { APIRegistry } from "./registry.ts";
 
-const THROUGH = ["beginGesture", "appendCommand", "appendCall", "insertMark", "rollbackToMark", "publishFrame", "commitGesture", "cancelGesture", "reopenGesture", "runGesture", "adjustLastGesture", "lastComments", "undo", "redo", "canUndo", "canRedo", "topHistoryStep", "gestureOpen"] as const;
+const THROUGH = ["beginGesture", "reopenGesture", "runGesture", "adjustLastGesture", "lastComments", "undo", "redo", "canUndo", "canRedo", "topHistoryStep", "gestureOpen"] as const;
 /** 文档上叫命令、看命令的口里 APIRegistry 不给的：经这个对象碰了 = 抛。 */
-const CLOSED = ["commandNames", "registerStepParticipant", "markGesture"] as const;   // 后两样（绘制返工工单第 1 刀）：登记参与者只经命令的上下文；立记号是 APIRegistry 自己的事
+const CLOSED = ["commandNames"] as const;
 
 /** 包出来的对象：手势和历史的那几个口是 APIRegistry 的（名字只收表里的、参数照名字取类型），APIRegistry 不给的那几个没有，别的是文档的。 */
 export type ThroughApi<D> = Omit<D, (typeof THROUGH)[number] | (typeof CLOSED)[number]> & Pick<APIRegistry, (typeof THROUGH)[number]>;

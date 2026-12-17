@@ -1,6 +1,6 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type CommandComment } from "../../document-model/undo/index.ts";
-import type { ApiCall } from "../../systems/api/index.ts";
+import type { ApiCall, ApiGesture } from "../../systems/api/index.ts";
 import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import type { FaceRange } from "./face-region.ts";
@@ -198,16 +198,10 @@ export interface ToolDoc {
     /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */
     occurrences(root: Guid): Occurrences;
     readonly gestureOpen: boolean;
-    beginGesture(label: string): void;
-    insertMark(): number;
-    rollbackToMark(mark: number): void;
-    /** 跑一条（APIRegistry 的同名口）：整条递，名字和参数的对应在类型上不丢。 */
-    appendCall(call: ApiCall): unknown;
-    publishFrame(): void;
-    commitGesture(): "committed" | "nothing";
-    cancelGesture(): void;
+    /** 开一步，交回票（APIRegistry 的同名口）：往这一步里加命令、退回、发布一帧、落定、取消都经它，底座把它记在这一下手势上（LiveGesture.step）。 */
+    beginGesture(label: string): ApiGesture;
     /** 把历史最上面那一步重新变成开着的手势（APIRegistry 的同名口；给上一步打数用，UX 表第 103 件）。 */
-    reopenGesture(): boolean;
+    reopenGesture(): ApiGesture | null;
     /** 最近一次叫命令时它说了什么（第四十九刀；文档的 lastComments）。 */
     lastComments(): readonly CommandComment[];
     /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */

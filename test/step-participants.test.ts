@@ -2,6 +2,7 @@
 // created 2026-12-16 by Claude Fable 5.2。
 // 两层：撤销核心（src/document-model/undo：名册、四个回调、落定前问收尾、发布的两栏）；API 登记处（命令的上下文登记、照名字查；碰过参与者之后在元婴里立记号）。
 // 对照都是算出来的：参与者是一张单子，记号时记下单子的长度；笨办法 = 测试自己另记一份「每个记号时单子是什么」。
+import { apiHandOf, type ApiHand } from "./step-hand.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import * as U from "../src/document-model/undo/index.ts";
 import { APIRegistry, CommandCanceled, commandsThroughApi, defineCommand, type ApiCommandMap, type ApiModule, type InferArgs } from "../src/systems/api/index.ts";
@@ -163,46 +164,47 @@ const TP_COMMANDS = [
 ] as const;
 const TP: ApiModule = { prefix: "tp", version: version(1, 0, 0), layer: "system", commands: TP_COMMANDS };
 type TpCall = { [N in keyof TpMap]: { readonly name: N; readonly args?: TpMap[N] } }[keyof TpMap];
-interface TpRegistry extends Omit<APIRegistry, "appendCommand" | "runGesture"> {
-  appendCommand<N extends keyof TpMap>(name: N, args: TpMap[N]): unknown;
+interface TpRegistry extends Omit<APIRegistry, "runGesture"> {
   runGesture(commands: readonly TpCall[]): unknown[];
 }
-function fresh(): { doc: ReturnType<typeof productDocument>; api: TpRegistry; raw: APIRegistry } { const doc = productDocument(), raw = new APIRegistry(doc, [...PRODUCT_API_MODULES, TP]); return { doc, raw, api: raw as unknown as TpRegistry }; }
+/** 拿着票的手（step-hand.ts），叫命令照 TpMap 收。 */
+interface TpHand extends Omit<ApiHand, "appendCommand"> { appendCommand<N extends keyof TpMap>(name: N, args: TpMap[N]): unknown }
+function fresh(): { doc: ReturnType<typeof productDocument>; api: TpRegistry; raw: APIRegistry; hand: TpHand } { const doc = productDocument(), raw = new APIRegistry(doc, [...PRODUCT_API_MODULES, TP]); return { doc, raw, api: raw as unknown as TpRegistry, hand: apiHandOf(raw) as unknown as TpHand }; }
 const A = gid(0xb1), B = gid(0xb2);
 const items = (doc: ReturnType<typeof productDocument>, name: string): string => { const p = doc.stepParticipant(name); return p instanceof ListParticipant ? J(p.items) : "gone"; };
 
 describe("APIRegistry：命令的上下文登记参与者、照名字查", () => {
   it("几条命令之间照名字接着用；一条没做成（抛了、说做不了）= 参与者回到这一条之前；回到人叫的第 k 条 = 回到那一刻", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    api.appendCommand("tp.open", { name: "s" }); api.appendCommand("tp.push", { name: "s", n: 1 }); api.appendCommand("tp.push", { name: "s", n: 2 });
-    eq(items(doc, "s"), "[1,2]"); eq(api.insertMark(), 3, "人叫了 3 条");
-    assert(/tp: not now/.test(String(caught(() => api.appendCommand("tp.push_then_throw", { name: "s", n: 9 })))), "抛了原样出来");
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    hand.appendCommand("tp.open", { name: "s" }); hand.appendCommand("tp.push", { name: "s", n: 1 }); hand.appendCommand("tp.push", { name: "s", n: 2 });
+    eq(items(doc, "s"), "[1,2]"); eq(hand.insertMark(), 3, "人叫了 3 条");
+    assert(/tp: not now/.test(String(caught(() => hand.appendCommand("tp.push_then_throw", { name: "s", n: 9 })))), "抛了原样出来");
     eq(items(doc, "s"), "[1,2]", "抛了的那一条加的退掉了");
-    eq(api.appendCommand("tp.push_then_cancel", { name: "s", n: 9 }), undefined); eq(api.lastComments()[0]?.code, "cannotGoOn");
+    eq(hand.appendCommand("tp.push_then_cancel", { name: "s", n: 9 }), undefined); eq(api.lastComments()[0]?.code, "cannotGoOn");
     eq(items(doc, "s"), "[1,2]", "说做不了的那一条加的退掉了");
-    api.appendCommand("tp.nested_cancel", { name: "s", n: 5 });
+    hand.appendCommand("tp.nested_cancel", { name: "s", n: 5 });
     eq(items(doc, "s"), "[1,2,5]", "里面那一条说做不了：它加的退掉，外面那一条自己加的留着");
-    api.appendCommand("tp.push_add_push", { name: "s", n: 7, asset: A });
+    hand.appendCommand("tp.push_add_push", { name: "s", n: 7, asset: A });
     eq(items(doc, "s"), "[1,2,5,7,8]"); eq(doc.reader.has(A), true);
-    eq(api.insertMark(), 6, "没做成的那一条（说做不了）也算人叫的一条；抛了的不算"); api.rollbackToMark(5); eq(items(doc, "s"), "[1,2,5]"); eq(doc.reader.has(A), false, "真相和参与者一起回到那一刻");
-    api.rollbackToMark(2); eq(items(doc, "s"), "[1]");
-    api.appendCommand("tp.push", { name: "s", n: 3 }); eq(items(doc, "s"), "[1,3]", "退过之后接着走");
-    api.rollbackToMark(0); eq(items(doc, "s"), "gone", "回到登记它之前 = 不在名册里了");
-    eq(api.appendCommand("tp.push", { name: "s", n: 1 }), undefined); eq(api.lastComments()[0]?.code, "notOpen");
-    api.cancelGesture();
+    eq(hand.insertMark(), 6, "没做成的那一条（说做不了）也算人叫的一条；抛了的不算"); hand.rollbackToMark(5); eq(items(doc, "s"), "[1,2,5]"); eq(doc.reader.has(A), false, "真相和参与者一起回到那一刻");
+    hand.rollbackToMark(2); eq(items(doc, "s"), "[1]");
+    hand.appendCommand("tp.push", { name: "s", n: 3 }); eq(items(doc, "s"), "[1,3]", "退过之后接着走");
+    hand.rollbackToMark(0); eq(items(doc, "s"), "gone", "回到登记它之前 = 不在名册里了");
+    eq(hand.appendCommand("tp.push", { name: "s", n: 1 }), undefined); eq(api.lastComments()[0]?.code, "notOpen");
+    hand.cancelGesture();
   });
   it("没收尾就落定 = 整步取消并说出来，同一步里写的真相一起退掉，之后照常能开新的一步；收尾了 = 一步，撤销一次退干净", () => {
-    const { doc, api } = fresh();
-    api.beginGesture("t");
-    api.appendCommand("tp.open", { name: "s" }); api.appendCommand("document.asset.add", LAYER(A)); api.appendCommand("tp.push", { name: "s", n: 1 });
-    const e = caught(() => api.commitGesture());
+    const { doc, api, hand } = fresh();
+    hand.beginGesture("t");
+    hand.appendCommand("tp.open", { name: "s" }); hand.appendCommand("document.asset.add", LAYER(A)); hand.appendCommand("tp.push", { name: "s", n: 1 });
+    const e = caught(() => hand.commitGesture());
     assert(e instanceof U.UnfinishedParticipantError && /s is not finished/.test(String(e)), String(e));
     eq(api.gestureOpen, false); eq(doc.reader.has(A), false); eq(api.canUndo(), false); eq(items(doc, "s"), "gone");
 
-    api.beginGesture("t"); eq(api.insertMark(), 0, "新的一步从头数");
-    api.appendCommand("tp.open", { name: "s" }); api.appendCommand("document.asset.add", LAYER(B)); api.appendCommand("tp.push", { name: "s", n: 1 }); api.appendCommand("tp.finish", { name: "s" });
-    eq(api.commitGesture(), "committed"); eq(items(doc, "s"), "gone", "一步结束名册清空");
+    hand.beginGesture("t"); eq(hand.insertMark(), 0, "新的一步从头数");
+    hand.appendCommand("tp.open", { name: "s" }); hand.appendCommand("document.asset.add", LAYER(B)); hand.appendCommand("tp.push", { name: "s", n: 1 }); hand.appendCommand("tp.finish", { name: "s" });
+    eq(hand.commitGesture(), "committed"); eq(items(doc, "s"), "gone", "一步结束名册清空");
     eq(doc.reader.has(B), true); api.undo(); eq(doc.reader.has(B), false); eq(api.canUndo(), false, "是一步");
 
     // 整步跑的入口同样：只动了参与者、收尾了 = 什么都没变，不进历史
@@ -212,18 +214,19 @@ describe("APIRegistry：命令的上下文登记参与者、照名字查", () =>
     eq(api.gestureOpen, false);
   });
   it("文档的「看得见的变了」：只动了参与者的一帧 = truth 是 false、带着参与者报的；用户态拿到的文档上登记和立记号的口是关着的", () => {
-    const { doc, raw, api } = fresh();
+    const { doc, raw, api, hand } = fresh();
     const truth: string[] = [], visible: string[] = [];
     doc.onChanges((c) => truth.push(c.why)); doc.onVisibleChanges((c) => visible.push(`${c.why} ${c.truth} ${J([...c.participants])}`));
-    api.beginGesture("t");
-    api.appendCommand("tp.open", { name: "s" }); api.appendCommand("tp.push", { name: "s", n: 1 }); api.publishFrame();
-    api.appendCommand("document.asset.add", LAYER(A)); api.publishFrame();
-    api.cancelGesture();
+    hand.beginGesture("t");
+    hand.appendCommand("tp.open", { name: "s" }); hand.appendCommand("tp.push", { name: "s", n: 1 }); hand.publishFrame();
+    hand.appendCommand("document.asset.add", LAYER(A)); hand.publishFrame();
+    hand.cancelGesture();
     eq(J(truth), J(["frame", "cancel"]));
     eq(J(visible), J([`frame false [["s",{"length":1}]]`, "frame true []", `cancel true [["s",{"length":0}]]`]));
-    const through = commandsThroughApi(doc, raw) as unknown as { registerStepParticipant(p: U.StepParticipant): void; markGesture(): number; stepParticipant(name: string): unknown };
-    assert(/commands go through the APIRegistry/.test(String(caught(() => through.registerStepParticipant(new ListParticipant("x"))))), "登记只经命令的上下文");
-    assert(/commands go through the APIRegistry/.test(String(caught(() => through.markGesture()))), "立记号是 APIRegistry 的事");
+    const through = commandsThroughApi(doc, raw) as unknown as Record<string, unknown> & { stepParticipant(name: string): unknown };
+    const t = through as unknown as Pick<APIRegistry, "beginGesture">, step = t.beginGesture("t") as unknown as Record<string, unknown>;
+    for (const k of ["registerParticipant", "registerStepParticipant", "mark", "markGesture"]) { eq(step[k], undefined, `用户态拿到的票上没有 ${k}（登记只经命令的上下文，立记号是 APIRegistry 的事）`); eq(through[k], undefined, `文档上没有 ${k}`); }
+    (step.cancel as () => void)();
     eq(through.stepParticipant("s"), undefined, "照名字查是读，照旧问文档");
   });
 });

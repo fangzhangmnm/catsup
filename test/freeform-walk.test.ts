@@ -1,6 +1,7 @@
 // test/freeform-walk.test.ts —— 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（常驻，公共乱走那一样）。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十刀）。edited 同日（大刀第三十六刀）：查吸附那一道真问过几次。只经 document 的口。底座每一下查的三样照旧（照片、规矩、撤到头再重做），
 // 这里多查一样（规矩 ⑥）：没有手势开着时，每样有几何的东西 lib/mesh 都认得出。
+import { handOf } from "./step-hand.ts";
 import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
@@ -369,7 +370,7 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     walkDocument({ make: userMaker(true, twins), seeds: SEEDS.slice(0, TWINS), steps: 150, actions: ACTIONS, calls: meshCall, opening: userOpening(true) });
     eq(unreadable.join("\n"), "", "孪生那一遍：认不出的");
     eq(crossBad.slice(0, 5).join("\n"), "", "孪生那一遍：和内存版不一样的");
-    for (const d of [...given, ...twins]) if (d.gestureOpen) d.cancelGesture();
+    for (const d of [...given, ...twins]) if (d.gestureOpen) handOf(d).cancelGesture();
     for (let i = 0; i < TWINS; i++) eq(userLook(given[i]), userLook(twins[i]), `第 ${SEEDS[i]} 组：带着用户挂的列走完，和孪生的不一样`);
     for (const domain of USER_DOMAINS) for (const name of USER_COLUMN_NAMES) covered((USER_WRITES[`${domain}.${name}`] ?? 0) >= 5, `${domain}.${name} 真写过不是 0 的值：${J(USER_WRITES)}`);
   });
@@ -396,7 +397,7 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     const full = (d: Document) => J([...d.reader.guids()].sort().map((g) => [g, [...d.reader.domains(g)].sort().map((domain) => { const t = d.reader.table(g, domain)!; return [domain, t.end, [...t.columns()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((c) => [c, Array.from(t.column(c.name), String).join()])]; })]));
     for (let i = 0; i < given.length; i++) {
       const d = given[i];
-      if (d.gestureOpen) d.cancelGesture();
+      if (d.gestureOpen) handOf(d).cancelGesture();
       const saved = await savedFiles(d);
       const door = await inspectPackage(memoryFiles(saved), { build: documentBuild(opts) });
       eq(J([door.blocking, door.droppable]), "[[],[]]", `第 ${SEEDS[i]} 组：存了再开`);
@@ -442,7 +443,7 @@ describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再�
     const look = (d: Document) => J([...d.reader.guids()].sort().map((g) => [g, d.reader.find(g, ["modifiers"]) ?? null]));
     for (let i = 0; i < walked.length; i++) {
       const d = walked[i];
-      if (d.gestureOpen) d.cancelGesture();
+      if (d.gestureOpen) handOf(d).cancelGesture();
       if (look(d).includes('"items":[{')) withItems++;
       const door = await inspectPackage(memoryFiles(await savedFiles(d)), { build: documentBuild(opts) });
       eq(J([door.blocking, door.droppable]), "[[],[]]", `第 ${SEEDS[i]} 组：存了再开`);

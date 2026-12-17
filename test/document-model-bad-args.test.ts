@@ -5,6 +5,7 @@
 // 写进去了的只许是下面 ALLOWED 那几种——元婴自己的定义本来就收、API 比它严的（元婴的引用 = 值是字符串的 ref，不要求是 GUID 的样子；部件的身份 = 非空的字符串；表的说明可以是空的）。
 // 第一次跑查出来、当时补在元婴里的五处：字节不是 0 到 255 的整数（setBlob / setBlobRange）；摆的不是引用、覆盖不是字典、覆盖里夹着数的数组（document.part.add）；
 //   摆的不是字符串（document.part.set_asset）；property 的名字不是字符串（document.part.set_property / revertProperty）。
+import { handOf } from "./step-hand.ts";
 import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { DOCUMENT_MODEL_API, compileParams, type ApiCommandSpec, type ApiModule, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
@@ -66,12 +67,12 @@ function attack(seed: number, rounds: number) {
     const why = mismatch(args);
     if (why === null || /unknown (arg|key)/.test(why)) continue;   // 样子其实对的、只是多了不认识的键的：不算
     const d = make(), before = look(d); tried++;
-    d.beginGesture("bad-args");
+    handOf(d).beginGesture("bad-args");
     let thrown = false;
     // @ts-expect-error 故意把垃圾直接交给元婴（这个测试要看的就是元婴自己拒不拒）
-    try { d.appendCommand(c.name, args); } catch { thrown = true; }
+    try { handOf(d).appendCommand(c.name, args); } catch { thrown = true; }
     const comments = thrown ? [] : d.lastComments();
-    if (d.gestureOpen) { try { d.commitGesture(); } catch { thrown = true; if (d.gestureOpen) d.cancelGesture(); } }
+    if (d.gestureOpen) { try { handOf(d).commitGesture(); } catch { thrown = true; if (d.gestureOpen) handOf(d).cancelGesture(); } }
     const after = look(d);
     if (thrown) { threw++; if (after !== before) bad.push(`${c.name} threw but the document changed: ${show(args)}`); continue; }
     if (d.checkRules().length) bad.push(`${c.name} left the rules broken: ${show(args)}`);

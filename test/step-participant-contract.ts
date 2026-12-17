@@ -7,6 +7,7 @@
 //   · 收尾了落定 = 历史里一步；撤一次回到开头，重做逐个数一样。
 //   · 没收尾就落定 = 整步取消，说出是谁。
 // 拿来用：写一个 ParticipantSubject 的造法（每次交一份全新的），在 describe 里叫 checkParticipantContract。
+import { apiHandOf } from "./step-hand.ts";
 import { it, eq, assert } from "./runner.mjs";
 import type { Document } from "../src/document-model/document/index.ts";
 import type { APIRegistry } from "../src/systems/api/registry.ts";
@@ -40,10 +41,10 @@ export function checkParticipantContract(what: string, steps: number, make: () =
   /** 一步不退地走完：开头的样子、每走一步之后的样子、落定之后的样子。 */
   const straight = () => {
     const s = make(), start = Array.from(s.look()), at: number[][] = [start];
-    s.api.beginGesture(what);
-    for (let i = 0; i < steps; i++) { s.step(i); s.api.publishFrame(); at.push(Array.from(s.look())); }
+    apiHandOf(s.api).beginGesture(what);
+    for (let i = 0; i < steps; i++) { s.step(i); apiHandOf(s.api).publishFrame(); at.push(Array.from(s.look())); }
     s.finish();
-    eq(s.api.commitGesture(), "committed");
+    eq(apiHandOf(s.api).commitGesture(), "committed");
     return { s, start, at, end: Array.from(s.look()) };
   };
   it(`${what}：收尾了落定 = 历史里一步；撤一次回到开头，重做一样`, () => {
@@ -57,20 +58,20 @@ export function checkParticipantContract(what: string, steps: number, make: () =
     const want = straight();
     for (const seed of seeds) {
       const s = make(), rnd = seeded(seed), marks: number[] = [];
-      s.api.beginGesture(what);
+      apiHandOf(s.api).beginGesture(what);
       let i = 0, back = 0;
       while (i < steps || back < 4) {
         if (i > 0 && (i === steps || rnd() < 0.35)) {   // 退：有时先收了尾再退
           if (rnd() < 0.3) s.finish();
           const to = Math.floor(rnd() * (i + 1));
-          s.api.rollbackToMark(to === 0 ? 0 : marks[to - 1]);
+          apiHandOf(s.api).rollbackToMark(to === 0 ? 0 : marks[to - 1]);
           i = to; back++; marks.length = to;
-          if (rnd() < 0.7) { s.api.publishFrame(); if (!s.momentary) sameNumbers(s.look(), want.at[i], `种子 ${seed}：退到第 ${i} 步之后`); }
-        } else { s.step(i); i++; marks.push(s.api.insertMark()); if (rnd() < 0.5) { s.api.publishFrame(); sameNumbers(s.look(), want.at[i], `种子 ${seed}：走到第 ${i} 步`); } }
+          if (rnd() < 0.7) { apiHandOf(s.api).publishFrame(); if (!s.momentary) sameNumbers(s.look(), want.at[i], `种子 ${seed}：退到第 ${i} 步之后`); }
+        } else { s.step(i); i++; marks.push(apiHandOf(s.api).insertMark()); if (rnd() < 0.5) { apiHandOf(s.api).publishFrame(); sameNumbers(s.look(), want.at[i], `种子 ${seed}：走到第 ${i} 步`); } }
       }
       while (i < steps) s.step(i++);
       s.finish();
-      eq(s.api.commitGesture(), "committed");
+      eq(apiHandOf(s.api).commitGesture(), "committed");
       sameNumbers(s.look(), want.end, `种子 ${seed}：落定`);
       eq(s.d.undo(), true); sameNumbers(s.look(), want.start, `种子 ${seed}：撤`);
     }
@@ -78,15 +79,15 @@ export function checkParticipantContract(what: string, steps: number, make: () =
   it(`${what}：取消 = 零痕迹；没收尾就落定 = 整步取消，说出是谁`, () => {
     for (const how of ["cancel", "commit", "finish then cancel"] as const) {
       const s = make(), start = Array.from(s.look()), before = historyLength(s.d);
-      s.api.beginGesture(what);
-      for (let i = 0; i < steps; i++) { s.step(i); if (i % 2) s.api.publishFrame(); }
+      apiHandOf(s.api).beginGesture(what);
+      for (let i = 0; i < steps; i++) { s.step(i); if (i % 2) apiHandOf(s.api).publishFrame(); }
       assert(!!s.d.stepParticipant(s.name), "在名册上");
       if (how === "commit") {
         let got: unknown;
-        try { s.api.commitGesture(); } catch (e) { got = e; }
+        try { apiHandOf(s.api).commitGesture(); } catch (e) { got = e; }
         assert(got instanceof UnfinishedParticipantError, `落定抛的是 ${String(got)}`);
         eq((got as UnfinishedParticipantError).who.map((w) => w.name).join(), s.name);
-      } else { if (how !== "cancel") s.finish(); s.api.cancelGesture(); }
+      } else { if (how !== "cancel") s.finish(); apiHandOf(s.api).cancelGesture(); }
       eq(s.api.gestureOpen, false); eq(s.d.stepParticipant(s.name), undefined);
       sameNumbers(s.look(), start, how); eq(historyLength(s.d), before, `${how}：历史`);
     }

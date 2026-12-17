@@ -250,6 +250,18 @@ export interface ApiModuleInfo {
 export type JoinRefused = {
     readonly refused: "notAtHistoryTop" | "historyEmpty";
 };
+/** 文档开一步交回的票里 APIRegistry 用到的口（文档的 DocumentGesture；文档在最上面，这里照它写成结构类型，不 import）。 */
+interface DocumentGesture {
+    readonly open: boolean;
+    appendCommand(name: string, args?: Arg): unknown;
+    insertMark(): number;
+    rollbackToMark(mark: number): void;
+    publishFrame(): void;
+    registerParticipant(p: StepParticipant): void;
+    mark(): number;
+    commit(): "committed" | "nothing";
+    cancel(): void;
+}
 /** APIRegistry 用到的文档的口（文档现成的，一个没加）。subscribeChanges、derived、instances 三样只是原样转给命令的上下文的 derivedData。 */
 export interface ApiDocument {
     readonly reader: AssetReader;
@@ -264,20 +276,12 @@ export interface ApiDocument {
     commandNames(): readonly string[];
     beginGesture(label: string, opts: {
         readonly joinTopHistoryStep: true;
-    }): void | JoinRefused;
+    }): DocumentGesture | JoinRefused;
     beginGesture(label: string, opts?: {
         readonly joinTopHistoryStep?: false;
-    }): void;
-    appendCommand(name: string, args?: Arg): unknown;
-    registerStepParticipant(p: StepParticipant): void;
+    }): DocumentGesture;
+    reopenGesture(): DocumentGesture | null;
     stepParticipant(name: string): StepParticipant | undefined;
-    markGesture(): number;
-    insertMark(): number;
-    rollbackToMark(mark: number): void;
-    publishFrame(): void;
-    commitGesture(): "committed" | "nothing";
-    cancelGesture(): void;
-    reopenGesture(): boolean;
     readonly gestureOpen: boolean;
     lastComments(): readonly CommandComment[];
     undo(): boolean;
@@ -285,6 +289,24 @@ export interface ApiDocument {
     canUndo(): boolean;
     canRedo(): boolean;
     topHistoryStep(): number | null;
+}
+/** 票：经 API 开着的这一步（绘制返工工单第 6 刀，2026-12-16 Claude Opus 5.5；user 12-16：「票也批」）。beginGesture / reopenGesture 交给开的人；
+ *  加命令、立记号、退回、发布一帧、落定、取消的口只长在它身上，登记处上没有。这一步结束之后再用 = 抛，碰不到后来开的那一步。
+ *  「一条命令」= 人叫的那一条（一条系统层的命令在元婴里展开成几条，记号数的是人叫的）。 */
+export interface ApiGesture {
+    /** 这一步还开着。 */
+    readonly open: boolean;
+    /** 跑一条。抛了（没登记的名字、元婴拒了、程序抛了）= 文档回到这一条之前，原样往外抛。说了什么 = 登记处的 lastComments()。
+     *  名字只收表里的（ApiCommandMap），参数照名字取类型（给 API 加类型的工单第 4 刀，2026-12-12）。运行时照旧查：从没查过类型的地方来的名字、参数，没登记 = 抛，参数的 schema 不对 = badArgs。 */
+    appendCommand<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): unknown;
+    /** 同 appendCommand，收整条：转手的代码（手上是一条 ApiCall，不知道是哪一条）整条递，名字和参数之间的对应在类型上不丢。 */
+    appendCall(call: ApiCall): unknown;
+    /** = 这一步里人已经叫了几条命令。 */
+    insertMark(): number;
+    rollbackToMark(mark: number): void;
+    publishFrame(): void;
+    commit(): "committed" | "nothing";
+    cancel(): void;
 }
 export declare class APIRegistry {
     #private;
@@ -309,28 +331,18 @@ export declare class APIRegistry {
     get gestureOpen(): boolean;
     /** 最近一次叫命令时说了什么（连同里面叫的那几条说的）：appendCommand = 那一条说的；runGesture / adjustLastGesture = 那一串每一条说的、照先后接起来（2026-12-07 改：以前只算最后一条，一步交好几条时前面说的丢了——合并进这个的自动焊接马后炮读不到并掉了几个点）。抛了 = 空。 */
     lastComments(): readonly CommandComment[];
+    /** 开一步，交回票。joinTopHistoryStep 被拒 = 交回 { refused }，没开。 */
     beginGesture(label: string, opts: {
         readonly joinTopHistoryStep: true;
-    }): void | JoinRefused;
+    }): ApiGesture | JoinRefused;
     beginGesture(label: string, opts?: {
         readonly joinTopHistoryStep?: false;
-    }): void;
-    /** 跑一条。抛了（没登记的名字、元婴拒了、程序抛了）= 文档回到这一条之前，原样往外抛。
-     *  名字只收表里的（ApiCommandMap），参数照名字取类型（给 API 加类型的工单第 4 刀，2026-12-12）。运行时照旧查：从没查过类型的地方来的名字、参数，没登记 = 抛，参数的 schema 不对 = badArgs。 */
-    appendCommand<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): unknown;
-    /** 同 appendCommand，收整条：转手的代码（手上是一条 ApiCall，不知道是哪一条）整条递，名字和参数之间的对应在类型上不丢。 */
-    appendCall(call: ApiCall): unknown;
-    /** = 这一步里人已经叫了几条命令。 */
-    insertMark(): number;
-    rollbackToMark(mark: number): void;
-    publishFrame(): void;
-    commitGesture(): "committed" | "nothing";
-    cancelGesture(): void;
+    }): ApiGesture;
     /** 把历史最上面那一步重新变成开着的手势（user 2026-12-07 批开给用户态：工具的底座「给上一步打数」用，UX 表第 103 件）。名字和文档的口一样。
-     *  打开了 = true：样子 = 这一步做之前，insertMark() = 0（手势工单，2026-12-15：元婴不留命令、不重跑；要落定时的样子 = 叫的人照自己留着的重跑一遍），之后照常 appendCommand / publishFrame。
-     *  cancelGesture = 原来那一步原样回来（号不变）；commitGesture 交 "committed" = 新的一步顶替原来那一步（历史里不多一步），
-     *  交 "nothing" = 一条都没跑或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = false，什么都没变。 */
-    reopenGesture(): boolean;
+     *  打开了 = 交回票：样子 = 这一步做之前，insertMark() = 0（手势工单，2026-12-15：元婴不留命令、不重跑；要落定时的样子 = 叫的人照自己留着的重跑一遍），之后照常用。
+     *  票的 cancel = 原来那一步原样回来（号不变）；commit 交 "committed" = 新的一步顶替原来那一步（历史里不多一步），
+     *  交 "nothing" = 一条都没跑或者什么都没变，原来那一步原样留在最上面。有手势开着、没有历史、最上面那一步打不开 = null，什么都没变。 */
+    reopenGesture(): ApiGesture | null;
     /** 开一步、照先后跑、落定；中途抛了 = 取消这一步，原样往外抛。joinTopHistoryStep 被拒 = 交回 { refused }，一条都没跑。 */
     runGesture(commands: readonly ApiCall[], opts: {
         readonly label?: string;

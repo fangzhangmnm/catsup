@@ -4,6 +4,7 @@
 // 一、打开 → 跑新的 → 落定：历史还是那么多条，样子是新的；二、打开 → 取消：和打开之前一样，能撤能重做的条数不变；
 // 三、打不开的几种 = false、什么都没动（没有历史、有手势开着、被门拒了）；四、打开了一条没跑就落定 = 原来那一条回来。
 // 「最上面那一条不是命令的手势」经 document 的口造不出来（document 只开命令的手势），这一种只在 src/document-model/undo 的测试里有。
+import { handOf } from "./step-hand.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
 import type { Call, Json } from "../src/document-model/undo/index.ts";
@@ -43,13 +44,13 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
   it("打开 → 跑新的 → 落定：历史还是那么多条，样子是新的；撤一下 = 回到最上面那一条之前", () => {
     const d = started(), [u0, r0] = counts(d);
     d.undo(); const under = look(d); d.redo();
-    eq(d.reopenGesture(), true, "打开了");
+    eq(handOf(d).reopenGesture(), true, "打开了");
     eq(d.gestureOpen, true);
-    eq(d.insertMark(), 0, "空的手势：一条命令都没有");
+    eq(handOf(d).insertMark(), 0, "空的手势：一条命令都没有");
     eq(look(d), under, "样子 = 那一步做之前（没有重跑）");
-    d.appendCommand(add(B, "b").name, add(B, "b").args);
-    d.appendCommand("document.asset.set_property_values", set(B, "name", "b2").args);
-    eq(d.commitGesture(), "committed");
+    handOf(d).appendCommand(add(B, "b").name, add(B, "b").args);
+    handOf(d).appendCommand("document.asset.set_property_values", set(B, "name", "b2").args);
+    eq(handOf(d).commitGesture(), "committed");
     eq(d.reader.find(B, ["name", "value"]), "b2", "样子是新的");
     eq(J(counts(d)), J([u0, r0]), "能撤能重做的条数不变");
     d.undo();
@@ -58,20 +59,20 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
   });
   it("打开 → 取消：和打开之前一样，能撤能重做的条数不变；重做照样到不了（没有可以重做的）", () => {
     const d = started(), start = look(d), [u0, r0] = counts(d);
-    eq(d.reopenGesture(), true);
-    d.appendCommand("document.asset.set_property_values", set(A, "name", "zz").args);
-    d.cancelGesture();
+    eq(handOf(d).reopenGesture(), true);
+    handOf(d).appendCommand("document.asset.set_property_values", set(A, "name", "zz").args);
+    handOf(d).cancelGesture();
     eq(d.gestureOpen, false); eq(look(d), start, "原来那一条回来");
     eq(J(counts(d)), J([u0, r0]), "条数不变"); eq(d.canRedo(), false);
   });
   it("落定的那一步历史上不带命令：打开之后回到记号 0 和刚打开一样；adjustLastGesture 换一串、跑出来没变 = 原来那一步留着", () => {
     const d = started(), start = look(d), top = d.topHistoryStep()!;
-    eq(d.reopenGesture(), true);
+    eq(handOf(d).reopenGesture(), true);
     const opened = look(d);
-    d.appendCommand("document.asset.set_property_values", set(A, "name", "zz").args);
-    eq(d.insertMark(), 1);
-    d.rollbackToMark(0); eq(look(d), opened, "回到记号 0 = 那一步做之前");
-    d.cancelGesture(); eq(look(d), start); eq(d.topHistoryStep(), top, "取消 = 原来的号");
+    handOf(d).appendCommand("document.asset.set_property_values", set(A, "name", "zz").args);
+    eq(handOf(d).insertMark(), 1);
+    handOf(d).rollbackToMark(0); eq(look(d), opened, "回到记号 0 = 那一步做之前");
+    handOf(d).cancelGesture(); eq(look(d), start); eq(d.topHistoryStep(), top, "取消 = 原来的号");
     const tmp = gid(0x99);
     eq(d.adjustLastGesture(top, [add(tmp, "t"), { name: "document.asset.delete", args: { assets: [tmp] } }]), null, "跑出来什么都没变 = null");
     eq(look(d), start, "原来那一步原样留着"); eq(d.topHistoryStep(), top); eq(d.canRedo(), false);
@@ -81,25 +82,25 @@ describe("第二十四刀第 0 节：reopenGesture", () => {
   });
   it("打不开 = false、什么都没动：没有历史；有手势开着；被门拒了；撤到底之后", () => {
     const d0 = make();
-    eq(d0.reopenGesture(), false, "没有历史"); eq(d0.gestureOpen, false);
+    eq(handOf(d0).reopenGesture(), false, "没有历史"); eq(d0.gestureOpen, false);
     const d = started(), start = look(d);
-    d.beginGesture("open");
-    eq(d.reopenGesture(), false, "有手势开着"); eq(d.gestureOpen, true, "开着的那个照旧开着");
-    d.cancelGesture();
+    handOf(d).beginGesture("open");
+    eq(handOf(d).reopenGesture(), false, "有手势开着"); eq(d.gestureOpen, true, "开着的那个照旧开着");
+    handOf(d).cancelGesture();
     d.setWriteLock((what) => `locked (${what})`);
-    eq(d.reopenGesture(), false, "被门拒了"); eq(d.gestureOpen, false); eq(look(d), start, "样子没变"); eq(d.canUndo(), true, "历史还在");
+    eq(handOf(d).reopenGesture(), false, "被门拒了"); eq(d.gestureOpen, false); eq(look(d), start, "样子没变"); eq(d.canUndo(), true, "历史还在");
     d.setWriteLock(null);
     d.undo(); d.undo();
-    eq(d.reopenGesture(), false, "撤到底 = 没有可以打开的"); eq(d.canRedo(), true, "能重做的还在");
+    eq(handOf(d).reopenGesture(), false, "撤到底 = 没有可以打开的"); eq(d.canRedo(), true, "能重做的还在");
     d.redo(); d.redo(); eq(look(d), start);
   });
   it("打开了一条没跑就落定 = 原来那一条回来（连戳一起），交 nothing；之后再打开照样行", () => {
     const d = started(), start = look(d);
-    for (let k = 0; k < 3; k++) { eq(d.reopenGesture(), true, `第 ${k + 1} 次`); eq(d.commitGesture(), "nothing", "没跑 = 没有新的一条"); }
+    for (let k = 0; k < 3; k++) { eq(handOf(d).reopenGesture(), true, `第 ${k + 1} 次`); eq(handOf(d).commitGesture(), "nothing", "没跑 = 没有新的一条"); }
     eq(look(d), start, "原来那一条回来，戳也是原来的");
     eq(J(counts(d)), J([2, 0]));
-    eq(d.reopenGesture(), true); d.appendCommand(add(B, "b").name, add(B, "b").args); d.appendCommand("document.asset.set_property_values", set(B, "name", "b9").args);
-    eq(d.commitGesture(), "committed", "跑了新的 = 落定新的一条"); eq(d.reader.find(B, ["name", "value"]), "b9");
+    eq(handOf(d).reopenGesture(), true); handOf(d).appendCommand(add(B, "b").name, add(B, "b").args); handOf(d).appendCommand("document.asset.set_property_values", set(B, "name", "b9").args);
+    eq(handOf(d).commitGesture(), "committed", "跑了新的 = 落定新的一条"); eq(d.reader.find(B, ["name", "value"]), "b9");
   });
 });
 

@@ -7,6 +7,7 @@
 //   拆法：这个脚本自己包一层 src/document-model/undo 的 Gestures.begin 交出来的手势，给 backTo / run 计时（只在这个脚本里，产品代码不动）。
 // 参数默认交 Float64Array / Int32Array（拖动的工具该交的样子：手势记参数时整块抄一份）；第三个参数写 plain = 交普通的数的清单（记参数时一个一个查、一个一个抄，慢很多，只当对照）。
 // 用法：node scripts/document-drag-measure.mts [行数=10000] [帧数=60] [typed|plain]
+import { handOf } from "../test/step-hand.ts";
 import { createDocument, STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts";
 import * as U from "../src/document-model/undo/index.ts";
 
@@ -35,22 +36,22 @@ const rows: Int32Array | number[] = PLAIN ? Array.from({ length: N }, (_, i) => 
 const values = (f: number): Float64Array | number[] => { const v = PLAIN ? new Array<number>(3 * N) : new Float64Array(3 * N); for (let i = 0; i < N; i++) { v[3 * i] = 0.001 * (f + 1); v[3 * i + 1] = i; v[3 * i + 2] = 0; } return v; };
 const args = (f: number) => ({ guid: G, domain: "point", name: "position", rows, values: values(f) }) as never;
 
-d.beginGesture("drag");
-d.appendCommand("document.asset.set_attribute_values", args(0));
+handOf(d).beginGesture("drag");
+handOf(d).appendCommand("document.asset.set_attribute_values", args(0));
 const back: number[] = [], rerun: number[] = [], pub: number[] = [], all: number[] = [];
 for (let f = 1; f <= FRAMES + WARM; f++) {
   const a = args(f);
   tBack = 0; tRun = 0;
   const t0 = performance.now();
-  d.rollbackToMark(0); d.appendCommand("document.asset.set_attribute_values", a);   // modifyPreviousCommand 2026-12-15 退役（手势工单）
+  handOf(d).rollbackToMark(0); handOf(d).appendCommand("document.asset.set_attribute_values", a);   // modifyPreviousCommand 2026-12-15 退役（手势工单）
   const t1 = performance.now();
-  d.publishFrame();
+  handOf(d).publishFrame();
   const t2 = performance.now();
   if (f <= WARM) continue;
   if (tRun === 0) throw new Error("document-drag-measure: the wrapped run was never called (the split is wrong)");
   back.push(tBack); rerun.push(t1 - t0 - tBack); pub.push(t2 - t1); all.push(t2 - t0);
 }
-const c0 = performance.now(); const got = d.commitGesture(); const c1 = performance.now(); d.undo(); const c2 = performance.now();
+const c0 = performance.now(); const got = handOf(d).commitGesture(); const c1 = performance.now(); d.undo(); const c2 = performance.now();
 if (got !== "committed") throw new Error(`document-drag-measure: commitGesture said ${got}`);
 const p = d.reader.table(G, "point")!.column("position");
 if (p[0] !== 0) throw new Error("document-drag-measure: undo did not bring the first row back to 0");

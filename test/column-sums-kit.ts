@@ -4,6 +4,7 @@
 // 假表记：每样东西每张表——活着几行、每一列在活着的行上加起来是多少（另记活着的行数）；每样东西的字节——格式、多长、加起来是多少。
 // 照账补：subscribeChanges({ tables: true, blob: true })，只重算账上报到的：表报到整张 / 行 / 列变了 = 那张整张重算；只报到几列 = 只重算那几列（所以漏报一列就对不上）。
 // scratch 从读的面从头算。字节只认 RangedBytes（read）和 RawBytes（bytes）这两种当场读得出来的；别的记 [格式, "?"]。
+import { handOf } from "./step-hand.ts";
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { TestTable } from "./derived-kit.ts";
 import { RangedBytes, RawBytes, type ArrayTable, type Call, type ColumnSpec, type Json, type WorkpieceBlob } from "../src/document-model/undo/index.ts";
@@ -263,7 +264,7 @@ export function lowCall(d: Document, rnd: () => number): Call {
 }
 /** 掺进随机走的动作：手势开着就往里加一条，关着就 runGesture 一到三条。放三十份 = 随机走挑「所有动作」时多半挑到它（底座自己有十二个）。 */
 const ONE: WalkAction = Object.freeze({ name: "testCols", run: (d: Document, rnd: () => number) => {
-  if (d.gestureOpen) { const c = lowCall(d, rnd); d.appendCommand(c.name, c.args); return; }
+  if (d.gestureOpen) { const c = lowCall(d, rnd); handOf(d).appendCommand(c.name, c.args); return; }
   const n = 1 + Math.floor(rnd() * 3), cs = [];
   for (let k = 0; k < n; k++) cs.push(lowCall(d, rnd));
   d.runGesture(cs);
@@ -378,7 +379,7 @@ export function indexActions(): { actions: readonly WalkAction[]; stats: { refus
   const IDX = new Set(["test_cols.delete_then_add", "test_cols.replace_table"]);
   const withIndex = (c: Call) => IDX.has(c.name) || (c.name === "document.asset.add_attribute" && (c.args as { spec?: { type?: string } }).spec?.type === "index");
   const one: WalkAction = Object.freeze({ name: "testIdx", run: (d: Document, rnd: () => number) => {
-    if (d.gestureOpen) { const c = indexCall(d, rnd); d.appendCommand(c.name, c.args); return; }
+    if (d.gestureOpen) { const c = indexCall(d, rnd); handOf(d).appendCommand(c.name, c.args); return; }
     const dead = deadIndexCell(d);
     if (dead) stats.deadCells.push(dead);
     const n = 1 + Math.floor(rnd() * 3), cs: Call[] = [];

@@ -1,7 +1,7 @@
 // src/user-space/tools/base.ts —— 工具的底座（大刀第三十八刀，施工单「第三十八刀」）：指针和键进来，命令调用出去。自己不存模型的任何东西。
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟）。
-// 手势的一生只走 document 现成的口（第三十二刀写紧过的拖动那条路）：按下 = beginGesture + insertMark；每一帧 = rollbackToMark → 工具交的那几条
-//   appendCommand → publishFrame；抬起 / 回车 = commitGesture；Esc / 指针取消 / 换工具 = cancelGesture。写被拒（锁着、命令不收）= 取消这一下、提示行说为什么。
+// 手势的一生只走 document 现成的口（第三十二刀写紧过的拖动那条路）：按下 = beginGesture（交回票，记在 g.step）+ 票的 insertMark；每一帧 = rollbackToMark → 工具交的那几条
+//   appendCall → publishFrame；抬起 / 回车 = commit；Esc / 指针取消 / 换工具 = cancel（都是票上的口，绘制返工工单第 6 刀）。写被拒（锁着、命令不收）= 取消这一下、提示行说为什么。
 // 每一帧先退回记号、再问工具（统筹 11-26 批）。全部工具一个规矩：
 //   · 工具在 frame / typed 里读到的，永远是这个手势开头的样子（真身），不是上一帧的预演。
 //   · 没在手势里的时候（hover、begin）读到的是现在的样子。
@@ -68,7 +68,7 @@
 //     有变才重算（撤销、重做、马后炮改值、工作台在外面改都这样接住）；写的时候什么都不做。拖着的时候轴是按下那一刻的、原点跟着预演走。
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { UnfinishedParticipantError, type CommandComment } from "../../document-model/undo/index.ts";
-import type { ApiCall } from "../../systems/api/index.ts";
+import type { ApiCall, ApiGesture } from "../../systems/api/index.ts";
 import type { Occurrences } from "../../document-model/expansion/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
 import { assetAtPath, readEditorScene, selectedElements } from "../../../lib/editor-scene/index.ts";
@@ -234,16 +234,10 @@ export interface ToolDoc {
   /** 这个根的实例化物体的表（document.instances；第五十三刀：ctx.activeMatrix 直接问它）。 */
   occurrences(root: Guid): Occurrences;
   readonly gestureOpen: boolean;
-  beginGesture(label: string): void;
-  insertMark(): number;
-  rollbackToMark(mark: number): void;
-  /** 跑一条（APIRegistry 的同名口）：整条递，名字和参数的对应在类型上不丢。 */
-  appendCall(call: ApiCall): unknown;
-  publishFrame(): void;
-  commitGesture(): "committed" | "nothing";
-  cancelGesture(): void;
+  /** 开一步，交回票（APIRegistry 的同名口）：往这一步里加命令、退回、发布一帧、落定、取消都经它，底座把它记在这一下手势上（LiveGesture.step）。 */
+  beginGesture(label: string): ApiGesture;
   /** 把历史最上面那一步重新变成开着的手势（APIRegistry 的同名口；给上一步打数用，UX 表第 103 件）。 */
-  reopenGesture(): boolean;
+  reopenGesture(): ApiGesture | null;
   /** 最近一次叫命令时它说了什么（第四十九刀；文档的 lastComments）。 */
   lastComments(): readonly CommandComment[];
   /** 撤销历史最上面是哪一步（文档现成的）：落定时连同马后炮的那一份交出去。 */
@@ -284,7 +278,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   const layerPath = deps.layerPath;
   const follow = followEditLayer(doc, scene, layerPath);   // 行号反查只给「当前编辑到哪一层」留着：落定 / 撤销 / 重做之后对齐，和手势无关
   // 这一下手势的（手势完了全丢：不留跨两次手势的东西）
-  type LiveGesture = { /** 重新打开的上一步（给上一步打数）：原来那一步的号。光标冻在落定那一刻；按下 = 确定。 */ again?: number; /** 重新打开时带回来的那串字还没动过：打的第一个字顶替它（像全选着）。 */ fresh?: boolean; /** 重新打开之后动过没有（打数、换轴、改选项……重跑过一帧）：没动过就确定 = 当取消办。 */ changed?: boolean; gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null }; /** 起手那一下点中的那一次出现的位移换算（拾取交的 PickHit.motion）：有 = 这一下手势里 ctx.activeMatrix() 交乘过它的那一个（src/systems/to-stored）。点中的是存着的那一行、键盘起手、按在把手上 = null。 */ motion: Float64Array | null };
+  type LiveGesture = { /** 重新打开的上一步（给上一步打数）：原来那一步的号。光标冻在落定那一刻；按下 = 确定。 */ again?: number; /** 重新打开时带回来的那串字还没动过：打的第一个字顶替它（像全选着）。 */ fresh?: boolean; /** 重新打开之后动过没有（打数、换轴、改选项……重跑过一帧）：没动过就确定 = 当取消办。 */ changed?: boolean; /** 开着的这一步的票。 */ step: ApiGesture; gesture: ToolGesture; tool: string; mark: number; last: PointerSample; /** lift 交了 true、还没再按下。 */ waiting: boolean; /** 最近一次交出去的那串调用说的话（每条叫完读 doc.lastComments()，照先后攒起来；落定时给 settled；第四十九刀）。 */ comments: CommandComment[]; /** 这一下按在哪个手柄把手上。 */ grip: Grip | null; /** 有手柄的工具按下的这一下（点还是拖、按在哪）；键盘起手的 = null。 */ tap: TapRec | null; /** 键盘起手的：等着的时候按下 = 落定。 */ keyed: boolean; /** 这一下归了默认选择行为（底座判的）：点一下照它落定，不按手柄那一套解释（不出手柄）。 */ bySelection: boolean; /** 上一下按下的那一点（再点一下它 = 完成）。 */ pressAt: PointerSample; /** 起手那一刻的三根轴（X / Y / Z 键锁的就是它们）。 */ axes: Readonly<Record<"x" | "y" | "z", Pt3>>; /** 改轴的那一拖：开手势前的改过的轴（Esc = 退回它）。不是改轴 = undefined。 */ axisBefore?: { readonly frame: CustomFrame | null }; /** 起手那一下点中的那一次出现的位移换算（拾取交的 PickHit.motion）：有 = 这一下手势里 ctx.activeMatrix() 交乘过它的那一个（src/systems/to-stored）。点中的是存着的那一行、键盘起手、按在把手上 = null。 */ motion: Float64Array | null };
   let g = null as LiveGesture | null;
   /** 正在问工具 begin 的那一下的位移换算（手势还没开，g 还没有）；开了手势就记在 g.motion 上。 */
   let startMotion: Float64Array | null = null;
@@ -561,9 +555,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   const flushMarks = (): void => { set({ snap: marks.m ? { at: marks.m.at, kind: marks.m.kind, on: marks.m.on ?? null } : null, guides: marks.gs, area: marks.area ?? null, preselect: marks.pre ?? null, ...(marks.hint !== null ? { hint: marks.hint } : {}) }); marks = { m: null, gs: [], hint: null }; set({ keys: keysNow() }); };
   const endGesture = (how: "commit" | "cancel", why?: string): void => {
     if (!g) return;
-    if (how === "commit" && g.gesture.leavesOpen && doc.gestureOpen) {   // 收尾：落定之前跑工具交的最后几条（GestureLeavesOpen.finish）
+    if (how === "commit" && g.gesture.leavesOpen && g.step.open) {   // 收尾：落定之前跑工具交的最后几条（GestureLeavesOpen.finish）
       const said: CommandComment[] = [];
-      try { for (const c of g.gesture.leavesOpen.finish(ctxOf(), g.last)) { doc.appendCall(c); said.push(...doc.lastComments()); } }
+      try { for (const c of g.gesture.leavesOpen.finish(ctxOf(), g.last)) { g.step.appendCall(c); said.push(...doc.lastComments()); } }
       catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
       g.comments = said;
       why = g.gesture.said?.(ctxOf(), said) || why;
@@ -572,10 +566,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     const again = g.again, gKeep = g, axisKeep = axis, typedKeep = st.typing, onceKeep = st.once;
     let committed = false;
     // 给上一步打数：重新打开之后什么都没动就确定 = 当取消办（原来那一步原样回来、号不变）
-    if (doc.gestureOpen) { if (how === "commit" && !(g.again !== undefined && !g.changed)) {
-      try { committed = doc.commitGesture() === "committed"; }
+    if (g.step.open) { if (how === "commit" && !(g.again !== undefined && !g.changed)) {
+      try { committed = g.step.commit() === "committed"; }
       catch (e) { if (!(e instanceof UnfinishedParticipantError)) throw e; how = "cancel"; why = `没做成，这一下整个取消了：${e.message}`; }   // 有东西没收尾：元婴已经整步取消
-    } else doc.cancelGesture(); }   // 重新打开的：取消 / 没换成新的一步 = 原来那一步原样回来（APIRegistry 管）
+    } else g.step.cancel(); }   // 重新打开的：取消 / 没换成新的一步 = 原来那一步原样回来（APIRegistry 管）
     if (again !== undefined && !committed && !why) why = how === "commit" ? "上一步没变" : "没改上一步";
     g = null; assist = null; axis = axisBegin(1); hDirty = true; ctrlHeld = false; altHeld = false;
     if (axisDrag) setAxisEditing(false);   // 改轴的那一拖完了：回到变换的样子（一下就完）
@@ -607,23 +601,23 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     if (!g) return;
     if (g.again !== undefined) g.changed = true;
     const open = g.gesture.leavesOpen;   // 开着一样要收尾的东西的手势（画笔的一笔）：不回到记号，每一帧只往后追加
-    if (!open) try { doc.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
+    if (!open) try { g.step.rollbackToMark(g.mark); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     const ctx = ctxOf();
     const comments: CommandComment[] = [];
     try {
-      if (open) { for (const c of open.frame(ctx, g.last) ?? []) { doc.appendCall(c); comments.push(...doc.lastComments()); } }
+      if (open) { for (const c of open.frame(ctx, g.last) ?? []) { g.step.appendCall(c); comments.push(...doc.lastComments()); } }
       else if (g.gesture.append) {   // 累加的手势（绘制工单第 23 刀）：g.mark 跟着留下的调用往前走——上面退回的是上一帧立的记号，只退掉上一帧的 tail
         const a = g.gesture.append(ctx, g.last);
         if (a) {
-          for (const c of a.keep) { doc.appendCall(c); comments.push(...doc.lastComments()); }
-          if (a.keep.length) g.mark = doc.insertMark();
-          if (a.tail) for (const c of a.tail) { doc.appendCall(c); comments.push(...doc.lastComments()); }
+          for (const c of a.keep) { g.step.appendCall(c); comments.push(...doc.lastComments()); }
+          if (a.keep.length) g.mark = g.step.insertMark();
+          if (a.tail) for (const c of a.tail) { g.step.appendCall(c); comments.push(...doc.lastComments()); }
         }
       } else {
         const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing, g.last) : g.gesture.frame(ctx, g.last);
-        if (calls) for (const c of calls) { doc.appendCall(c); comments.push(...doc.lastComments()); }
+        if (calls) for (const c of calls) { g.step.appendCall(c); comments.push(...doc.lastComments()); }
       }
-      doc.publishFrame();
+      g.step.publishFrame();
     } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     g.comments = comments;
     const frameSay = g.gesture.said?.(ctx, comments);   // 这一帧的命令说了什么（有一条说做不了）：工具把原因说进提示行（部件引擎工单第 6 刀）
@@ -637,8 +631,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     dropGuard(); if (st.blocked) set({ blocked: false });   // 起了手势 = 工具护栏收
     if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
     const axes = tap?.axes ?? toolAxes(tool, ctxOf(grip, tool));   // 开手势之前算：读的是起手时的选区
-    doc.beginGesture(gesture.label);
-    g = { gesture, tool, mark: doc.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed, bySelection, pressAt: at, axes, motion: bySelection ? null : startMotion };
+    const step = doc.beginGesture(gesture.label);
+    g = { step, gesture, tool, mark: step.insertMark(), last: at, waiting: keyed, comments: [], grip, tap, keyed, bySelection, pressAt: at, axes, motion: bySelection ? null : startMotion };
     hDirty = true;
     set({ gesture: { tool, phase: keyed ? "wait" : "drag", keyed, usesLock: false } });
     rerun();
@@ -765,7 +759,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
   /** 退回记号再问工具的一个口（lift / press 读到的也是手势开头的样子）。写被拒 = 取消这一下；交 false = 手势已经没了。 */
   const atMark = (ask: () => void): boolean => {
     if (!g) return false;
-    try { doc.rollbackToMark(g.mark); ask(); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return false; }
+    try { g.step.rollbackToMark(g.mark); ask(); } catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return false; }
     return true;
   };
   /** 再点一下最后那个点：这一下点在上一下按下那一点的点按容差以内（同一种设备；容差照手感表 TAP_RULES，和输入抽象层分点 / 拖的同一个数）。 */
@@ -795,7 +789,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     const calls = got.calls;
     if (!calls) { endGesture("cancel", "取消了这一下"); return; }
     const comments: CommandComment[] = [];
-    try { for (const c of calls) { doc.appendCall(c); comments.push(...doc.lastComments()); } doc.publishFrame(); }
+    try { for (const c of calls) { g.step.appendCall(c); comments.push(...doc.lastComments()); } g.step.publishFrame(); }
     catch (e) { endGesture("cancel", `没做成：${(e as Error).message}`); return; }
     g.comments = comments;
     flushMarks();
@@ -959,8 +953,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
       const k = kept;
       if (k && (doc.gestureOpen || doc.topHistoryStep() !== k.step || layerPath().join("/") !== k.layer)) kept = null;
       if (!kept || !k) { set({ hint: "给上一步打数：上一步不是拖出来的（或者那把工具不收打数），没有可改的" }); return; }
-      if (!doc.reopenGesture()) { set({ hint: "给上一步打数：这一步打不开，没改" }); return; }
-      g = { ...k.g, mark: 0, waiting: true, keyed: true, comments: [], again: k.step, fresh: k.typing !== null, changed: false };
+      const step = doc.reopenGesture();
+      if (!step) { set({ hint: "给上一步打数：这一步打不开，没改" }); return; }
+      g = { ...k.g, step, mark: 0, waiting: true, keyed: true, comments: [], again: k.step, fresh: k.typing !== null, changed: false };
       axis = k.axis; hDirty = true; ctrlHeld = false; altHeld = false;
       set({ once: k.once });
       set({ gesture: { tool: g.tool, phase: "wait", keyed: true, usesLock: false, again: true }, typing: k.typing, locks: locksOf(), snap: null, guides: [], preselect: null });
@@ -1074,8 +1069,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
       const r = f ? f(ctx, at) : null;
       flushMarks();
       if (r?.first?.length) {   // 弹之前先跑的一步（先只选点中的那一个）：一步、进撤销；被拒 = 不弹、提示行说为什么
-        try { doc.beginGesture("选"); for (const c of r.first) doc.appendCall(c); doc.publishFrame(); doc.commitGesture(); }
-        catch (e) { if (doc.gestureOpen) doc.cancelGesture(); set({ hint: `没做成：${(e as Error).message}` }); return; }
+        const step = doc.beginGesture("选");
+        try { for (const c of r.first) step.appendCall(c); step.publishFrame(); step.commit(); }
+        catch (e) { if (step.open) step.cancel(); set({ hint: `没做成：${(e as Error).message}` }); return; }
       }
       const bands = r ? layoutContextMenu(r) : [];   // 排成几栏归中心表（context-menu.ts；2026-12-02 胶囊退役）
       set({ selectionWindow: r && bands.length ? { n: ++windowN, x: at.x, y: at.y, where: r.where, on: r.on, bands } : null });

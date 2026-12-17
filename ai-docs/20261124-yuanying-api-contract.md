@@ -452,3 +452,20 @@ user 2026-11-30 定：「2 说的是 挂在每条指令之后 现在决定这个
 - `onVisibleChanges(fn)`：一次发布里真相变了、或者有参与者报了看得见的变化，就叫一次，交 `{ why, truth, participants }`。给显示用；`onChanges` 照旧只看真相。
 - `commitGesture()`：有参与者没收尾 = 这一步不落定、整步取消，抛 `UnfinishedParticipantError`。
 - 做出来的样子 = `20261216-paint-rework-workorder.md` 第七节。
+
+## 追记 2026-12-16（绘制返工工单第 6 刀，Claude Opus 5.5；user 12-16：「那我们也加上去」「票也批」）：票
+
+- 开一步交回一张票（`DocumentGesture`）；往这一步里插的口都长在票上，文档上没有了。上面表里的口照这张对照读：
+
+| 以前（文档上） | 现在 |
+|---|---|
+| `beginGesture(label)` 什么都不交回 | 交回票；接在上一步后面被拒照旧交回 `{ refused }` |
+| `appendCommand`、`insertMark`、`rollbackToMark`、`publishFrame` | 票上同名的口 |
+| `commitGesture()`、`cancelGesture()` | 票的 `commit()`、`cancel()` |
+| `registerStepParticipant(p)`、`markGesture()` | 票的 `registerParticipant(p)`、`mark()` |
+| `reopenGesture()` 交回 true / false | 交回票 / null |
+
+- 票多一个读的口 `open`：这一步还开着没有。落定被门拒了 = 照旧开着、票照旧能用。
+- 这一步结束之后（落定、取消、没收尾整步取消）票作废：再用哪个口都抛，碰不到后来开的那一步。
+- 留在文档上的：`gestureOpen`、`runGesture`、`adjustLastGesture`（自己开自己关）、`lastComments`、`stepParticipant`（读）、历史的口。
+- 重新打开上一步时听的人抛了：票交不出去，所以文档先取消（原来那一步回来）再抛，不留一步没有主人的。以前是手势开着、再抛。

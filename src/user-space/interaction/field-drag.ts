@@ -7,7 +7,7 @@
 //   · 没等到松手就要收口：Esc、关文档 = 取消，像没拖过；别的（点了别处、别的动作、改了别的格、回车）= 照最后的样子落定。
 //     收口之后手可能还按着：这一格后面来的不算，直到它交「定了」（预制块和宿主保证一定交）。页面上新的一下按下不算松手：手指拖着滑条、笔又落在画布上时，
 //     滑条后面来的值再开一个手势，笔那一下就被挡住了（Fable 12-16 审出来的）。
-import type { ApiCall } from "../../systems/api/index.ts";
+import type { ApiCall, ApiGesture } from "../../systems/api/index.ts";
 import type { CommandComment } from "../../document-model/undo/index.ts";
 import { isCanceledComment } from "../../systems/api/index.ts";
 import type { DialogDoc } from "./dialog.ts";
@@ -35,7 +35,7 @@ export interface FieldDrag {
 export function openFieldDrag(d: FieldDragDeps): FieldDrag {
   const { doc } = d;
   /** label = 刚跑的那一步的名字（落定出错时说）。 */
-  let cur: { readonly id: string; readonly mark: number; readonly label: string } | null = null;
+  let cur: { readonly id: string; readonly step: ApiGesture; readonly mark: number; readonly label: string } | null = null;
   /** 正在走 go 的那一格（拖着的才记）。 */
   let running: string | null = null;
   /** 已经收口、手可能还按着的那一格。 */
@@ -44,8 +44,8 @@ export function openFieldDrag(d: FieldDragDeps): FieldDrag {
     const c = cur;
     if (!c) return;
     cur = null;
-    try { doc.commitGesture(); }
-    catch (e) { if (doc.gestureOpen) doc.cancelGesture(); d.refuse(`${c.label}：做不成`); console.warn(`${c.label} refused:`, e); }
+    try { c.step.commit(); }
+    catch (e) { if (c.step.open) c.step.cancel(); d.refuse(`${c.label}：做不成`); console.warn(`${c.label} refused:`, e); }
   };
   const settle = (): void => { if (cur) { ended = cur.id; commit(); } };
   return {
@@ -55,23 +55,23 @@ export function openFieldDrag(d: FieldDragDeps): FieldDrag {
       if (ended === id) { if (!changing) ended = null; return; }
       if (cur && cur.id !== id) settle();
       if (!cur && !changing) { go(); return; }
-      if (cur) doc.rollbackToMark(cur.mark);
+      if (cur) cur.step.rollbackToMark(cur.mark);
       running = id;
       try { go(); } finally { running = null; }
       if (!cur) return;
-      if (changing) doc.publishFrame(); else commit();
+      if (changing) cur.step.publishFrame(); else commit();
     },
     step(calls, label, said = {}) {
       if (running === null || (cur === null && doc.gestureOpen)) return null;   // 别人的手势开着：照旧走，由文档拒
-      if (!cur) { doc.beginGesture(label); cur = { id: running, mark: doc.insertMark(), label }; }
+      if (!cur) { const step = doc.beginGesture(label); cur = { id: running, step, mark: step.insertMark(), label }; }
       const comments: CommandComment[] = [];
-      try { for (const c of calls) { doc.appendCall(c); comments.push(...doc.lastComments()); } }
-      catch (e) { doc.rollbackToMark(cur.mark); d.refuse(said.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, e); return false; }
+      try { for (const c of calls) { cur.step.appendCall(c); comments.push(...doc.lastComments()); } }
+      catch (e) { cur.step.rollbackToMark(cur.mark); d.refuse(said.refused ?? `${label}：做不成`); console.warn(`${label} refused:`, e); return false; }
       const text = sayAfterCommands(label, comments, { ran: calls.length > 0, ...(said.done !== undefined ? { done: said.done } : {}), ...(said.unchanged !== undefined ? { unchanged: said.unchanged } : {}) });
       (comments.some(isCanceledComment) ? d.refuse : d.say)(text);
       return true;
     },
     settle,
-    cancel() { if (!cur) return; ended = cur.id; cur = null; doc.cancelGesture(); },
+    cancel() { if (!cur) return; const c = cur; ended = c.id; cur = null; c.step.cancel(); },
   };
 }
