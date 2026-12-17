@@ -979,3 +979,56 @@ user：「如果这么说的话不还是会卡吗。撑的时候也是可以多�
 - **「经画画的 API 还是直接组装零件」user 没有逐字回过**：12-16 第十七轮 user 回的是「细讲」，Fable 建议「一笔的返工先照现状（组装零件）做」。之后 user 12-17 04:2x：「我们的aha就是三维的地幔调用画画的地幔」「应该是地核里面包地核，地幔 并列的放」。
 - **`History` 没装的原因**：第 7 刀把子步加在「步交给宿主」的那一侧（`HostedSteps`），画的底座照旧自己开令牌，没有谁要 `History`；它是画画的系统里替图层操作开令牌、封令牌的模块（177 行），「步归宿主管」时不建栈。核过：它封的步进的是子步模块手上的同一个 `HostedSteps`，退回、对调照旧由子步模块做，不经它；不冲突（读代码，没试）。
 - 未核实、仍未知：无。
+
+### 33.2 第 18 刀的施工设计（2026-12-17，Claude Fable 5.2；家族根开的设计会话，只读代码、没有施工；等 user 回三处，见末尾）
+
+> as-of main `7e157934c`；画画那一份 = `catsup-version`。对过 golden《撤销和手势》《无头骑士》：undo history、WorkpieceComponent 的合同、子步都不动；这一刀治的是《无头骑士》第六节红框里「没做：③」的图层和背景那一部分。
+
+**一句话**：接线。画的底座（`src/paint-blob/painting.ts`）建画的时候多装画画的两样零件，图层和背景的改法换成转手。改的程序只有这一个文件。不动画画仓、元婴、API、绘制系统的命令、界面。
+
+**路**（user 12-16）：工具的底座 → 绘制系统（经 `document.asset.edit_blob` 到画的底座）→ 画画的系统 → 画画的真相。现在断在最后一段：画的底座跳过画画的系统、直接写图层树、图块、背景部件。
+
+**装什么**（`_build` 里，和 `PaintingWorkpiece`、`HostedSubsteps` 同生同灭）：
+1. 画画的 `History`（`src/paint/kernel/src/backend/workpiece/history.ts`）：它不是 undo history，是画画的系统里开写令牌、封一步的模块。装成「步归宿主管」：`hosted` = 子步模块手上的那个 `HostedSteps`（`sub.steps`，不新建），`onUnrecoverable` = 现成的 `distrust`；`attach` 到这张画的真相。它封的步进的是同一份账，退回、对调照旧由 `HostedSubsteps` 做，不经它的 `flip`。
+2. 画画的 `LayersFace`（`layers-face.ts`）：`history`、图层树、图块、`PaintingView`（和 `_viewNow` 用同一个，跟着真相换）、背景部件、`compositorBytes` = 只合成不上屏的画板的 `compositeToBytes`（画板没有 = 交回 null，`LayersFace` 自己说 `no-gl`）。不递 `status`、不给 `statuses`（那是画画软件状态栏的话）。
+
+**一个转手的口**（画的底座里新写的只有它）：告诉元婴要写画面了（现成的 `_host.beforeWrite`）→ 放行写门（`_allow`）→ 叫 `LayersFace` 的一个操作 → 收回放行 → 查画画的令牌关了没有 → 交回的是 `{ ok: false, msg }` = 抛（带上画画说的原因）。令牌由 `LayersFace` 经 `History` 自己开、自己封；画的底座不开。先例 = 落层的档口（`_bake`）。操作没开令牌就拒了的时候 `beforeWrite` 已经叫过：施工时核一下元婴那一侧有没有副作用（读 `src/document-model/undo/blobs.ts` 的 `_beforeInner`），有 = 停下来报。
+
+**每种改法换成什么**（参数的检查、对外的词、交回的东西都不变）：
+
+| 改法 | 换成 |
+|---|---|
+| `layer_add`（给了 `above`） | 照旧先把画画的「现在的那个图层」指到 `above`、做完放回；中间 = `addLayer` |
+| `layer_add`（没给 `above`）、从另一份画搬 texel 时新建图层 | **不换**：`LayersFace` 没有「放在最上面」的口（它的新建照「现在的那个图层」放）。照旧直接叫图层树的 `addLayerTop`，进留着的名单 |
+| `layer_remove` | `removeLayer` |
+| `layer_set` | 改了几样叫几次 `setLayerProp`（一条三维的命令里画画封几步都行，落定时子步合并） |
+| `layer_move` | `moveLayer(id, 差几格)`，差几格的算法不变 |
+| `layer_duplicate` | `duplicateNode` |
+| `layer_clear` | `clearLayer` |
+| `layer_merge_down` | `mergeDown`；`mergeDownRefusal`、`_mergeDownPair`、`_layerMergeDown` 里抄的规矩和合成的输入删掉 |
+| `layer_merge_all` | 合成照旧由画的底座做（`_flatten`），换图层 = `stampAll(name, merged)` |
+| `layer_split` | 换图层 = `explodeLayer`（每一份先给空的）；像素照旧一个图块一个图块地写（现成的 `write`）。画画封两步，落定时并 |
+| `background_set` | `setBackgroundColor`、`setBackgroundVisible` |
+| `resize`、`filter`、`warp`、`land_pseudo_layer` | 不动（裁剪和滤镜档口在画画那边焊在 `WeebPaintBackend` 上、不是单独能叫的零件；以后单独谈） |
+
+**行为**：除了下面等 user 回的第 2 处，对外逐字节不变。现成的图层测试、存了再开、随机乱走不改一条。
+
+**守卫和账**（同一个提交）：
+- `test/paint-kernel-surface.test.ts` 的白名单加 `LayersFace`、`History`（等 user 批）。
+- `test/painting-token-guard.test.ts`：现有三条照旧（`kernel.begin(` 还是只有一处）。加一条：`src/paint-blob/` 里直接叫图层树、图块、背景部件的写法只许出现在一张留着的名单里（`addLayerTop` 两处、`resize` 的三句、`filter` 和 `layer_split` 的逐块写、`warp`）；名单只许减。
+- 欠账表「图层的合并、复制、清空在画的底座里是第二份」那一行划掉；加一行「没有『放在最上面』的口，两处还直接写图层树；图层组那一刀定」。
+- 三维仓 `CLAUDE.md` 里写「第 18 刀做完之前先问 user」「照画画的 `LayersFace` 抄的第二份」的三处照做完的样子改；golden《无头骑士》第六节第三格的「没做：③」改成进度（图层和背景做了；裁画布、调色的落法、「放在最上面」没做），跑同名的 `.gen.py`。
+- 画的底座文件头的词表照改。
+
+**验收线**：现成的测试全绿（`npm test`；合进 main 之后后台跑一次完整的随机乱走）；随机的一串图层操作，换之前、换之后对同一串命令存出来的 ORA 逐字节一样（写一个开发时用的对照，不留进常驻）；一条命令里改三样设置，撤销一次全退、重做一次全回；合并时画板没有 = 抛、一个字节没写。不改手感，不用推开发版。
+
+**施工时碰到就停下来报的**：要改 `src/paint/kernel/` 里的任何一个字节；`LayersFace` 的某个操作和现在的行为不一样、又不在下面第 2 处里；`History` 封的步子步模块收不到。
+
+**没定、不在这一刀里的**：图层组的操作（层次控件工单第 4 刀；到时候每样多一种转手的改法）；画画的「现在的那个图层」和三维「点着哪一层」是两处；`History` 改不改名；裁剪和滤镜档口做成单独能叫的零件。
+
+**等 user 回的三处**：
+1. 白名单加 `LayersFace`、`History`。
+2. 空白图层向下合并：现在三维 = 删掉这一层；画画 = 不做、说这一层是空的。Fable 推荐跟画画。
+3. 图层「…」菜单里「向下合并」出不出，现在靠抄的那一份先问（`mergeDownRefusal`）。Fable 推荐这一刀先一直出、点了做不成再说原因（不动画画仓）；要先灰 = 另排一件给 `LayersFace` 加只问不做的读法。
+
+**收工时写一行**：跑了哪一档、结果、在哪个提交上。
