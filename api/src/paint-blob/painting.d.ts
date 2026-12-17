@@ -44,9 +44,9 @@ export interface PaintingLayer {
 export declare const PAINTING_BLEND_MODES: readonly string[];
 /** 照表搬 texel 的几种取样（warp 的 filter；词和算式都是画画内核的 warpByTable）：最近邻、双线性、双三次、预滤波 B 样条。 */
 export declare const PAINTING_WARP_FILTERS: readonly ["nearest", "linear", "bicubic", "spline"];
-/** 一个图层为什么不能向下合并（mergeDownRefusal）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
- *  belowClipped = 下面那个开着剪贴蒙版、这个没开。 */
-export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped";
+/** 一个图层为什么不能向下合并（mergeDownRefusal；规矩是画画的，这里只换成三维的词）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
+ *  belowClipped = 下面那个开着剪贴蒙版、这个没开；blank = 这个图层是空白的。 */
+export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped" | "blank";
 /** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
  *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
 export interface PaintingUnreadableNode {
@@ -188,7 +188,7 @@ export declare class Painting implements WorkpieceBlob {
     unreadableNodes(): readonly PaintingUnreadableNode[] | null;
     /** 这个图层是不是空白的（一个有颜色的 texel 都没有）。没摊开、不是这张画的图层 = true。只读。 */
     layerIsBlank(layer: number): boolean;
-    /** 这个图层能不能向下合并（文件头 layer_merge_down）：能 = null。只读。规矩照画画的 LayersFace.mergeDown，这里是第二份。 */
+    /** 这个图层能不能向下合并（文件头 layer_merge_down）：能 = null。只读。 */
     mergeDownRefusal(layer: number): MergeDownRefusal | null;
     /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
     background(): PaintingBackgroundView | null;
@@ -230,6 +230,8 @@ export declare class Painting implements WorkpieceBlob {
     write<T>(pass: WritePass, label: string, fn: () => T, opts?: {
         view?: boolean;
     }): T;
+    /** 写之前：现在能不能写；能 = 告诉元婴要写哪一块。 */
+    private _enter;
     /** 开内核的令牌。只有 write 和 _bake 叫：谁叫谁在同一个函数里关，不留着。 */
     private _openToken;
     /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（write 的函数里）不许叫。 */
@@ -259,14 +261,16 @@ export declare class Painting implements WorkpieceBlob {
     private _layerIn;
     /** 一个令牌里做一件事；抛了 = 令牌取消、再抛。picture = 合成好的图变没变。 */
     private _inToken;
+    /** 叫装配根的一个改画的方法：令牌由它自己开、自己封。它说做不了 = 抛（带上它说的原因）。一条改法可以叫几次（落定时并成一份）。 */
+    private _ask;
+    /** 做一件会换掉内核「现在的那个图层」的事，做完照原样放回去（它还在的话）：那一格不归这个文件用。 */
+    private _keepingActive;
     private _layerAdd;
     private _layerRemove;
     private _layerSet;
     private _layerMove;
     private _layerDuplicate;
     private _layerClear;
-    /** 向下合并的那两个图层；合不了 = 为什么。 */
-    private _mergeDownPair;
     /** 把几个节点合成一张（不带背景），切出 leaves 不是空白的范围；都是空白 = 空的矩形。 */
     private _flatten;
     private _layerMergeDown;
@@ -276,9 +280,9 @@ export declare class Painting implements WorkpieceBlob {
     layerColors(layer: number, count: number): readonly PaintingLayerColor[];
     /** 一个图层的每个 texel 归哪一种颜色，一个图块一个图块地分：texels = 每种几个；keep 收有 texel 的那几块。 */
     private _partition;
-    /** 把一个图层按颜色拆成几个（文件头 layer_split）：先分好，再一个令牌里换图层、写像素。 */
+    /** 把一个图层按颜色拆成几个（文件头 layer_split）：先分好，再换图层、写像素。 */
     private _layerSplit;
-    /** 改背景（文件头「画的背景」）：一个令牌里写内核的背景部件。 */
+    /** 改背景（文件头「画的背景」）。 */
     private _backgroundSet;
     /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */
     private _filter;
