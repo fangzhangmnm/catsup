@@ -74,6 +74,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/plugins/warp-by-table.ts": ["warpByTable"],   // 照表搬 texel（绘制工单第 13 刀的动词，user 12-12 批的就是这一刀本身；第 16 刀接上：uv 变了画跟着走）
     "src/backend/filters/index.ts": ["getFilterKernel"],   // 调色的算法（绘制工单第 63 刀，user 2026-12-15 批）：色相 / 饱和度 / 亮度 / 对比、色彩平衡，和画画软件同一份
     "src/backend/algorithms/color-cluster.ts": ["clusterColors", "partitionByNearest"],   // 按颜色拆图层（绘制工单第 64 刀，user 2026-12-15 批）：挑几种代表色、每个 texel 归最近的一种，和画画软件同一份
+    "src/backend/gl/stamp-falloff.ts": ["STAMP_FALLOFF_GLSL"],   // 笔尖边缘的曲线的 GLSL（绘制返工工单第 4 刀，user 2026-12-17 批）：在显卡上算笔迹缓冲用，和画画软件的笔同一条
     "src/shell/browser-gl2-port.ts": ["BrowserGl2Port"],   // 浏览器里的显卡接口：建在 app 壳递进来的画面上（系统层以下的白名单里那一样浏览器的东西，user 12-09 批）
     // 绘制工单第 23 刀（2026-12-12）：一笔的手感经画的包装过手（文件末尾的 openKernelStrokeFeel）。三个名字 user 12-12 批了（「想拿就拿」；老目录那张表上本来就有）
     "src/backend/stroke-core.ts": ["StrokeCore"],   // 一笔的手感：平滑、间距、压感、起笔收笔的渐细（和画画软件同一套）

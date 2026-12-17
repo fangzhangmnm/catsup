@@ -109,6 +109,7 @@ import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
 import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
+import { STAMP_FALLOFF_GLSL } from "../paint/kernel/src/backend/gl/stamp-falloff.ts";
 import { PseudoLayers, unionRect, type PseudoLayer } from "./pseudo-layer.ts";
 
 /** 在别人的显卡画面上建画画内核的显卡接口（绘制工单第 14 刀：和渲染引擎共用一块画面）。gl 由叫的人给（app 壳从渲染引擎拿：这个文件不碰浏览器的全局）；
@@ -118,6 +119,8 @@ export function sharedPaintingPort(gl: WebGL2RenderingContext): { readonly port:
   const port = BrowserGl2Port.fromContext(gl);
   return { port, textureOf: (composited) => port.glTextureOf(composited) };
 }
+/** 笔尖边缘的曲线的 GLSL（和画画软件的笔同一条，全仓一份）：在显卡上算笔迹缓冲的那一份（src/app/stroke-coverage-graphics.ts）用。 */
+export { STAMP_FALLOFF_GLSL };
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
 
@@ -145,6 +148,8 @@ export interface PaintingGraphics {
    *  交回的图只在 free() 之前有效；可以同时包着几张（一格伪图层一张）。
    *  put = 把这张图上的一个矩形换成给的像素（同一种格式；伪图层每次只传变了的那一块）。 */
   wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number): WrappedThinLayer;
+  /** 把一张已经在这块显卡画面上的贴图（和画布一样大，预乘 RGBA、每通道 8 位）包成同一种图，不抄。贴图归叫的人。收不了贴图的显卡接口（软件的那一个）没有这一样。 */
+  readonly wrapTexture?: (texture: unknown, canvasWidth: number, canvasHeight: number) => ExternalTexture;
   /** 这个显卡接口建在别人的显卡画面上（和渲染引擎共用）才有：内核合成好的一张图在那块画面上的贴图对象。有它 = pictureOnGraphics() 交得出东西。 */
   readonly textureOf?: (composited: Composited) => unknown;
 }

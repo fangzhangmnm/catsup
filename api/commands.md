@@ -18,7 +18,7 @@ API 总的号：2.1.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.0（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.2.0（系统层）
+- `paint` 3.3.0（系统层）
 - `part` 2.2.0（系统层）
 - `selection` 2.3.0（系统层）
 - `uv` 2.2.0（系统层）
@@ -1352,7 +1352,7 @@ Splits one layer of the image of one entry of image_mapping into one layer per c
 
 ### paint.stroke
 
-One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. When the stroke ends, faces that got UVs for it but ended up with no paint from it lose them again (auto_uv.delete_uvs), unless another layer along the same UV map was also painted in this step. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels this stroke has put paint on so far, tail included }.
+One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. When the stroke ends, faces that got UVs for it but ended up with no paint from it lose them again (auto_uv.delete_uvs), unless another layer along the same UV map was also painted in this step. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels the stroke put paint on } when the stroke ends, and an empty record while it is unfinished.
 
 - 模块：paint
 - 参数：

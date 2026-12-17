@@ -23,11 +23,13 @@
 // 第 76 刀（2026-12-15，Claude Opus 5.5）加的：paint.curves、paint.gradient_map —— 调一个图层的颜色的第二批（./adjust.ts）。
 // 第 61 刀（2026-12-15，Claude Fable 5.2）加的：画的背景——paint.set_background，读法 paintBackground（./layers.ts）；paint.add_image 新建的画带背景的初值（白、显示着）。
 // 第 64 刀（2026-12-15，Claude Opus 5.5）加的：paint.split_layer_by_color —— 把一个图层按颜色拆成几个，读法 paintLayerColors（./split.ts）。
+// 绘制返工工单第 4 刀（2026-12-16，Claude Opus 5.5）加的：configureStrokeCoverage —— 总接线递「圆笔的笔迹缓冲由谁开」（显卡的那一份 = src/app/stroke-coverage-graphics.ts；不递 = CPU 的）。
 // 接口的全貌 = ai-docs/20261209-paint-kernel-architecture-proposal.md 第二节（一笔的手感和它不一样的地方写在 ./stroke-feel.ts 文件头）。
 // 这一家不碰浏览器，不 import 用户态，不认识显示、渲染引擎、UV 系统是怎么铺的、修改器、材质。
 export { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, IMAGE_MAPPING_VERSION, MAPPING_ROW, PAINT_IMAGE_MAPPING, PAINT_REGISTRATION, COLOR_SETTINGS, COLOR_SETTINGS_VERSION, isReadableColor, readImageMapping, readColorSettings, type ImageMappingRow, type ColorSettings } from "./properties.ts";
 export { openPaintImagePixels, type ImagePixels, type ImageOnGraphics, type PaintImagePixels } from "./image-pixels.ts";
 export { PAINT_COMMANDS } from "./commands.ts";
+export { configureStrokeCoverage, type StrokeCoverageMaker } from "./base/stroke-coverage.ts";
 export { FILL_COMMANDS } from "./fill.ts";
 export { ADJUST_COMMANDS } from "./adjust.ts";
 export { SPLIT_COMMANDS, paintLayerColors, type PaintLayerColor } from "./split.ts";
@@ -50,5 +52,5 @@ export { LAYER_COMMANDS, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, pain
 
 const ALL = [...PAINT_COMMANDS, ...REMAP_COMMANDS, ...ARRIVE_COMMANDS, ...LAYER_COMMANDS, ...FILL_COMMANDS, ...ADJUST_COMMANDS, ...SPLIT_COMMANDS] as const;
 /** paint 这个模块。号从 1.0.0 起：paint.add_image、paint.stroke。2.1.0（2026-12-12，绘制工单第 16 刀）：多 paint.remap、paint.pack_remap、paint.unwrap_pack_remap（./remap.ts）。2.2.0（2026-12-12，绘制工单第 23 刀）：paint.stroke 的行为变了——同一步里同一张图、同一支笔的几条续成一笔（./commands.ts 文件头）。2.3.0（2026-12-13，绘制工单第 29 刀）：多 paint.repack。 2.5.0（2026-12-14，绘制工单第 32 刀）：多 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer，paint.stroke 多可以省的 layer。2.6.0（2026-12-15，绘制工单第 65 刀）：多 paint.fill。2.7.0（2026-12-15，绘制工单第 63 刀）：多 paint.hue_saturation、paint.color_balance。2.8.0（2026-12-15，绘制工单第 61 刀）：多 paint.set_background；paint.add_image 新建的画带背景的初值。2.9.0（2026-12-15，绘制工单第 64 刀）：多 paint.split_layer_by_color。 2.10.0（2026-12-15，绘制工单第 76 刀）：多 paint.curves、paint.gradient_map（./adjust.ts）。
- *  3.0.0（2026-12-16，绘制返工工单第 2 刀，user 批）：paint.stroke 一条就是完整的一笔（同一步里的几条不再自己续成一笔）；笔尖分几次给 = 写 unfinished、可以带 tail。 3.1.0（2026-12-16，绘制返工工单第 10 刀）：paint.stroke 收笔时把自己铺过、最后没画到的 face 的 uv 删掉。 3.2.0（2026-12-16，texel 的映射第 6 刀）：paint.stroke 的 brush 多可以省的 pixel_size（像素笔几格宽）。 */
-export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(3, 2, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });
+ *  3.0.0（2026-12-16，绘制返工工单第 2 刀，user 批）：paint.stroke 一条就是完整的一笔（同一步里的几条不再自己续成一笔）；笔尖分几次给 = 写 unfinished、可以带 tail。 3.1.0（2026-12-16，绘制返工工单第 10 刀）：paint.stroke 收笔时把自己铺过、最后没画到的 face 的 uv 删掉。 3.2.0（2026-12-16，texel 的映射第 6 刀）：paint.stroke 的 brush 多可以省的 pixel_size（像素笔几格宽）。 3.3.0（2026-12-16，绘制返工工单第 4 刀，user 批）：paint.stroke 的 cells 只在收笔那一条交；写了 unfinished 的交空的。 */
+export const PAINT_API: ApiModule<CommandNamesOf<typeof ALL>> = Object.freeze({ prefix: "paint", version: version(3, 3, 0), layer: "system", commands: ALL, facesArrived: "paint.faces_arrived" });

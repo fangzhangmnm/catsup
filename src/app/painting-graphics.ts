@@ -10,6 +10,7 @@
 //   用完把传过的那一块清回透明（下一张薄层的矩形外面要是透明的）。
 //   留着的那一张正被包着（一格伪图层从第一次盖上包到清空；两个图层上可以同时各盖着一张）= 这一次另建一张，用完删。
 // 显卡画面丢了又恢复：薄层的那一张贴图跟着没了，下一次要用时发现它不是这块画面上的贴图了（isTexture），重建；内核自己的东西由内核的显卡接口重建。
+// 笔迹缓冲在显卡上的那一份（./stroke-coverage-graphics.ts；绘制返工工单第 4 刀）交的是已经画好的贴图：不传，wrapTexture 包一层就交给内核。像素笔、油漆桶照旧走上面那条传像素的路。
 //   丢着的那一刻落层会抛，那一步被元婴退掉。
 import { sharedPaintingPort, type PaintingGraphics, type PaintingRect } from "../paint-blob/painting.ts";
 
@@ -61,6 +62,7 @@ export function sharedPaintingGraphics(context: () => unknown): () => PaintingGr
     return (made = Object.freeze({
       port,
       textureOf: shared.textureOf,
+      wrapTexture: (texture: unknown, w: number, h: number) => port.wrapExternal({ gl: texture as WebGLTexture, w, h, prec: "u8" }),
       wrap(pixels: Uint8Array, rect: PaintingRect, canvasWidth: number, canvasHeight: number) {
         const own = layerBusy, tex = own ? blank(canvasWidth, canvasHeight) : layerOf(canvasWidth, canvasHeight);
         if (!own) layerBusy = true;

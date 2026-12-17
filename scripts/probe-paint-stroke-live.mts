@@ -67,9 +67,12 @@ try {
   await page.getByText("自由建模", { exact: false }).first().click(); await page.waitForTimeout(300);
   await page.getByText("绘制", { exact: true }).last().click(); await page.waitForTimeout(500);
   await away();
+  // 数这一页开过几张 R16F 的图：圆笔的笔迹缓冲在显卡上才有（绘制返工工单第 4 刀，2026-12-16 Claude Opus 5.5）
+  await page.evaluate(() => { const P = WebGL2RenderingContext.prototype, orig = P.texStorage2D, w = window as unknown as { __r16f: number }; w.__r16f = 0; P.texStorage2D = function (...a: Parameters<typeof orig>): void { if (a[2] === 0x822d) w.__r16f++; orig.apply(this, a); }; });
   const before = await shot("0-before.png");
   await draw(330, false); const during = await shot("1-during.png");
   check((await differ(before, during)) > 300, `一笔当中就看得见（差 ${await differ(before, during)} 个像素）`);
+  check((await page.evaluate(() => (window as unknown as { __r16f: number }).__r16f)) > 0, "笔迹缓冲在显卡上（开过 R16F 的图）");
   await page.mouse.up(); await away(); const after = await shot("2-after.png");
   check((await differ(before, after)) > 300, `抬手之后留着（差 ${await differ(before, after)}）`);
   check((await differ(during, after)) < 300, `抬手前后差不多（差 ${await differ(during, after)}：收笔渐细、光标那一圈）`);

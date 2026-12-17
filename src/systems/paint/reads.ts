@@ -1,13 +1,14 @@
 // src/systems/paint/reads.ts —— 绘制系统几条命令共用的读法和两句话（从 ./commands.ts 搬出来的，绘制工单第 16 刀 2026-12-12 Claude Opus 5.5；
 //   搬之前写在 commands.ts 里，第 16 刀的三条命令（./remap.ts）也要用）。只读：元婴、派生数据；写只有 call 转给已登记的命令。
 import { CommandCanceled } from "../../document-model/command-registry/index.ts";
-import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import { derivedAttributesOf, finalTriMeshOf, texelOwnersOf } from "../../derived-data/of-document.ts";
 import { MESH_TEXEL_OWNERS } from "../../derived-data/texel-owners/from-mesh.ts";
 import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
 import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import { attributeTablesOf } from "../../utilities/attribute-tables/index.ts";
+import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { texelInRange, triangleTexelRange } from "../../utilities/texel-range/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import type { ApiCommandMap, CallResult, CommandContext } from "../api/registry.ts";
@@ -30,6 +31,19 @@ export function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid
   if (mesh === null || typeof mesh === "string") return null;
   const d = derivedAttributesOf(C.derivedData).get(asset), origin = d.origin("final", "face");
   return { mesh, uv: MESH_TEXEL_OWNERS.column(d.final, column), storedFace: (face: number) => (origin ? (face < origin.length ? origin[face] : -1) : face) };
+}
+
+/** 账上这样东西写过的这些地方，它的表面（点的位置、面的圈、这一列 UV）动没动过。可以多报，不漏。 */
+export const surfaceTouched = (a: AssetTouched, column: string): boolean => MESH_TEXEL_OWNERS.touched(a, column) || (a.tables.get("point")?.columns ?? []).includes("position");
+/** 这一列占着的范围（格）：有位置、切得出三角形的面的 u、v 的最大值往上取整（和「每一格归谁」的定义 ⑤ 同一句，不为它去算那一份）。 */
+export function uvExtent({ mesh, uv }: PaintFinalSurface): { readonly width: number; readonly height: number } {
+  let u = 0, v = 0;
+  if (uv) for (let f = 0; f < mesh.faceRows; f++) {
+    const s = mesh.ringStart[f], e = mesh.ringStart[f + 1];
+    if (mesh.triCount[f] === 0 || !ringHasPlace(uv, mesh.ringCorner, s, e - s)) continue;
+    for (let j = s; j < e; j++) { const c = 2 * mesh.ringCorner[j]; if (uv[c] > u) u = uv[c]; if (uv[c + 1] > v) v = uv[c + 1]; }
+  }
+  return { width: Math.ceil(u), height: Math.ceil(v) };
 }
 
 /** 三角形里的一点（第二、第三个角各占 w1、w2）在一列 UV 上取哪个 texel：三个角的 uv 照权重混，floor 之后夹在这个三角形占着的格里。

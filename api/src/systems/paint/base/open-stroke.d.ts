@@ -12,13 +12,17 @@ export interface StrokeBrush {
     /** 像素笔几格宽；不是像素笔、没给（照单子里的球）= null。 */
     readonly pixelSize: number | null;
 }
-/** 画在哪：哪个定义、照哪一列 UV、哪张图的哪个图层、那个图层的伪图层。 */
+/** 画在哪：哪个定义、照哪一列 UV、哪张图的哪个图层、那个图层的伪图层；canvas = 那张图现在多大（随时问，原样递给笔迹缓冲）。 */
 export interface StrokePlace {
     readonly asset: Guid;
     readonly column: string;
     readonly image: Guid;
     readonly layer: number;
     readonly pseudoLayer: PseudoLayer;
+    canvas(): {
+        readonly width: number;
+        readonly height: number;
+    };
 }
 /** 参与者报的「看得见的变了」：哪张图的哪个图层、画布上哪一块。 */
 export interface StrokeVisibleChange {
@@ -57,15 +61,15 @@ export declare class OpenStroke implements StepParticipant {
     /** 叫的人替这一笔铺新 face（在 extend 之前）。lay 只许给还没有位置的 face 位置，有位置的一格不挪；交回铺上了哪几张存着的面（null = 没铺，这个 UV map 不归 auto uv 管）。
      *  先看一遍账（别人动过 = 照旧从头算），铺完把自己这一下从账上划掉。没铺上过 = 不划（见 #passedOver）。 */
     laying(lay: () => readonly number[] | null): void;
-    /** 单子后面接上定了的笔尖，尾巴换成给的这一串。交回这一笔到现在画到的 texel 有几个（尾巴也算）；表面读不出来 = null。 */
-    extend(tips: Float64Array, tail: Float64Array): number | null;
+    /** 单子后面接上定了的笔尖，尾巴换成给的这一串。表面读不出来 = false。 */
+    extend(tips: Float64Array, tail: Float64Array): boolean;
     /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面。表面读不出来 = null（没有收）。
      *  land 抛了 = 这一条命令整条退掉，源头跟着回到记号。 */
     finish(land: () => void): {
         readonly cells: number;
         readonly unpainted: readonly number[];
     } | null;
-    /** 手上各占多少字节（量内存用）：单子、笔迹缓冲（定了的加尾巴）。 */
+    /** 手上各占多少字节（量内存用）：单子、笔迹缓冲。 */
     get bytes(): {
         readonly tips: number;
         readonly coverage: number;

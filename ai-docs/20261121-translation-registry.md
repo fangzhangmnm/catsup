@@ -75,3 +75,5 @@
 - 2026-12-14：带分类、能展开收起的下拉进界面零件库 `@internal/workbench-elements` 0.9.2（模拟屏幕工单；user 12-14「收分类下拉要在导入守卫名单上多加一条 src/app/ui/field-control.ts 可以」；Claude Opus 5.5）。第 11 处加 1 条：`src/app/ui/field-control.ts → @internal/workbench-elements`（视图设置的「画风」「模拟屏幕」两格用）。往外的 import 39 → 40。
 - 2026-12-15：曲线编辑器、色带编辑器进界面零件库 `@internal/workbench-elements` 0.9.6（绘制工单第 76 刀；加这一条 user 12-15「同意」；Claude Opus 5.5）。新的线里新写一个界面小部件 `src/app/ui/curve-ramp-field.ts`（只配字、值的写法、攒帧）；第 11 处加 1 条：`src/app/ui/curve-ramp-field.ts → @internal/workbench-elements`。往外的 import 42 → 43。
 - 2026-12-16：第 11 处那一条 `src/app/ui/field-control.ts → @internal/workbench-elements` 换成 `src/app/ui/tree-select.ts → @internal/workbench-elements`（UI 预制件工单第 7 刀；Claude Opus 5.5）：分类下拉原来是 `field-control.ts` 里的一行转出，现在自己一个文件，多了「开着的菜单」的登记；新的预制块「分类列表」也经它取零件库的列表。条数不变。
+
+> 追记 2026-12-16（绘制返工工单第 4 刀，Claude Opus 5.5）：#5「画进撤销库」多一条——画的底座多 import 内核的 `src/backend/gl/stamp-falloff.ts`（`STAMP_FALLOFF_GLSL`，笔尖边缘的曲线的 GLSL，原样转出给 app 壳的 `src/app/stroke-coverage-graphics.ts`）。这个名字 user 2026-12-17 批了（绘制返工工单 15.10 第 8 条）。往外 42 → 43。新的线里新写一个 app 壳的文件 `src/app/stroke-coverage-graphics.ts`（笔迹缓冲在显卡上的那一份，不认识老内核）。

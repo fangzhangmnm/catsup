@@ -1,13 +1,14 @@
 // src/systems/paint/base/open-stroke.ts —— 一笔：笔尖的单子、笔迹缓冲、跟着这一步走。
 // created 2026-12-16 by Claude Opus 5.5（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 2 刀；归属 = 那一页 8.1、8.3，user 12-16 定）。
 //
-// 知道：这一步里在一张图的一个图层上画过的每一笔从哪来（笔尖的单子，或者一批 face）；照现在的表面算出笔迹缓冲；上了色交给那个图层的伪图层；什么时候开着、收了没有。
-// 不知道：画画内核、怎么合成、图层里面、伪图层怎么落进图层（收笔时叫的人落）、UV 怎么铺、画布多大、命令的参数。
+// 知道：这一步里在一张图的一个图层上画过的每一笔从哪来（笔尖的单子，或者一批 face）；什么时候让笔迹缓冲跟上现在的表面；把它上了色的图交给那个图层的伪图层；什么时候开着、收了没有。
+// 不知道：笔迹缓冲在 CPU 上还是显卡上、怎么攒（./stroke-coverage.ts；绘制返工工单第 4 刀）、画画内核、怎么合成、图层里面、伪图层怎么落进图层（收笔时叫的人落）、UV 怎么铺、画布多大（原样递给笔迹缓冲）、命令的参数。
 //
 // 两样东西分开：
 //   · 源头 =【还没有提交的真相】（用语规范 H42）：每一笔的笔尖（只追加）和笔，加上「开着没有」。每个记号记下那一刻的长度；回到记号 = 截短。
-//   · 缓存 = 定了的笔迹缓冲，和尾巴的那一层。照派生数据的规矩管：扔了只会慢。源头变短了、表面或者「每一格归谁」动过 = 照源头从头重算；只是笔尖多了 = 接着算。
-//     表面动没动过 = 自己在派生数据「每一格归谁」上订阅一本账（它听三角形和那一列 UV）。只比对象不够：只挪了点时那一份是原地补的，对象不换。
+//   · 缓存 = 笔迹缓冲（./stroke-coverage.ts）。照派生数据的规矩管：扔了只会慢。源头变短了、表面动过、缓冲自己说不在了（显卡画面丢了、画布换了大小）= 扔掉、另开一份、照源头从头重算，只有这一条路；只是笔尖多了 = 接着算。
+//     表面动没动过 = 自己在 derived attributes 上订阅一本账（reads.ts 的 surfaceTouched：点的位置、面的圈、那一列 UV）。只比对象不够：只挪了点时派生数据是原地补的，对象不换。
+//     （第 4 刀以前听的是「每一格归谁」：没人问过它时它不报，而显卡的那一份从不问它。）
 //     这一笔自己要来的新位置不算动过（laying）：铺只给没有位置的 face 位置，已经攒着的 texel 一格不挪，接着算。
 // 尾巴 = 还会变的那几颗笔尖：每次 extend 整个换掉，以定了的为底重算，从不进源头、不落进图层；回到记号之后尾巴是空的。
 //
@@ -19,12 +20,10 @@
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { PaintingRect } from "../../../paint-blob/painting.ts";
 import { unionRect, type PseudoLayer } from "../../../paint-blob/pseudo-layer.ts";
-import { texelOwnersOf } from "../../../derived-data/of-document.ts";
-import { texelOwnersKeyAsset, type TexelOwnersOf } from "../../../derived-data/texel-owners/index.ts";
-import { COVERAGE_ONE } from "../../../utilities/tip-coverage/index.ts";
+import { derivedAttributesOf } from "../../../derived-data/of-document.ts";
 import type { CommandContext, StepParticipant } from "../../api/registry.ts";
-import { cancel, finalSurface, texelOwners } from "../reads.ts";
-import { coverFaces, coverTips, type TexelCoverage } from "./tips-on-surface.ts";
+import { cancel, finalSurface, surfaceTouched, texelOwners } from "../reads.ts";
+import { openFaceCoverage, openTipCoverage, type StrokeCoverage, type StrokeSurface } from "./stroke-coverage.ts";
 
 export interface StrokeBrush {
   /** sRGB，0–1。 */
@@ -36,51 +35,10 @@ export interface StrokeBrush {
   /** 像素笔几格宽；不是像素笔、没给（照单子里的球）= null。 */
   readonly pixelSize: number | null;
 }
-/** 画在哪：哪个定义、照哪一列 UV、哪张图的哪个图层、那个图层的伪图层。 */
-export interface StrokePlace { readonly asset: Guid; readonly column: string; readonly image: Guid; readonly layer: number; readonly pseudoLayer: PseudoLayer }
+/** 画在哪：哪个定义、照哪一列 UV、哪张图的哪个图层、那个图层的伪图层；canvas = 那张图现在多大（随时问，原样递给笔迹缓冲）。 */
+export interface StrokePlace { readonly asset: Guid; readonly column: string; readonly image: Guid; readonly layer: number; readonly pseudoLayer: PseudoLayer; canvas(): { readonly width: number; readonly height: number } }
 /** 参与者报的「看得见的变了」：哪张图的哪个图层、画布上哪一块。 */
 export interface StrokeVisibleChange { readonly image: Guid; readonly layer: number; readonly rect: PaintingRect }
-
-/** 笔迹缓冲一块多大（texel）；一块的名字 = 行 × TILE_KEY + 列。 */
-const TILE = 256, TILE_KEY = 65536;
-/** 落成每通道 8 位之后看得见（四舍五入不是 0）。 */
-const visible = (units: number): boolean => Math.round((units / COVERAGE_ONE) * 255) > 0;
-
-/** 矩形长到含 (x, y) 这个 texel。 */
-const grown = (b: PaintingRect | null, x: number, y: number): PaintingRect => (b && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h ? b : b ? unionRect(b, { x, y, w: 1, h: 1 }) : { x, y, w: 1, h: 1 });
-
-/** 一块笔迹缓冲：一格一个 0–32768 的整数，一块一块按需要开。 */
-class CoverageBuffer implements TexelCoverage {
-  #tiles = new Map<number, Uint16Array>();
-  /** 写过的 texel 围着的矩形。 */
-  box: PaintingRect | null = null;
-  at(x: number, y: number): number {
-    const t = this.#tiles.get(Math.floor(y / TILE) * TILE_KEY + Math.floor(x / TILE));
-    return t ? t[(y % TILE) * TILE + (x % TILE)] : 0;
-  }
-  put(x: number, y: number, units: number): void {
-    const key = Math.floor(y / TILE) * TILE_KEY + Math.floor(x / TILE);
-    let t = this.#tiles.get(key);
-    if (!t) this.#tiles.set(key, t = new Uint16Array(TILE * TILE));
-    t[(y % TILE) * TILE + (x % TILE)] = units;
-    this.box = grown(this.box, x, y);
-  }
-  clear(): void { if (this.#tiles.size) this.#tiles = new Map(); this.box = null; }
-  get bytes(): number { return this.#tiles.size * TILE * TILE * 2; }
-}
-
-/** 这一遍写进 into 的：围着的矩形；比 before 多出来几个看得见的 texel。 */
-class Written {
-  box: PaintingRect | null = null;
-  gained = 0;
-  readonly #before: CoverageBuffer; readonly #into: CoverageBuffer;
-  constructor(before: CoverageBuffer, into: CoverageBuffer) { this.#before = before; this.#into = into; }
-  put(x: number, y: number, units: number): void {
-    if (visible(units) && !visible(this.#before.at(x, y))) this.gained++;
-    this.#into.put(x, y, units);
-    this.box = grown(this.box, x, y);
-  }
-}
 
 /** 一串只追加、能截短的数。 */
 class Growing {
@@ -110,32 +68,30 @@ export class OpenStroke implements StepParticipant {
   readonly records = false;
   readonly #image: Guid; readonly #layer: number;
   readonly #slot: PseudoLayer;
+  readonly #canvas: StrokePlace["canvas"];
   /** 命令的上下文里活得和文档一样久的那一样（不留 call）。 */
   readonly #ctx: Pick<CommandContext, "derivedData">;
-  readonly #surfaceTouched: ReturnType<ReturnType<typeof texelOwnersOf>["subscribe"]>;
+  readonly #surfaceTouched: ReturnType<ReturnType<typeof derivedAttributesOf>["tablesTouched"]["subscribe"]>;
   // 源头
   readonly #strokes: Source[] = [];
   readonly #marks: Mark[] = [];
   #open = false;
   #tail: Float64Array = NO_TIPS;
-  // 缓存：#settled 算到了单子的第几个数（faces：1 = 算过了）；#fresh = 尾巴也是照现在的源头算的
-  readonly #settled = new CoverageBuffer();
-  readonly #tailOver = new CoverageBuffer();
+  // 缓存：笔迹缓冲（没开 = null）；#done = 它攒到了单子的第几个数；#fresh = 尾巴也是照现在的源头算的
+  #coverage: StrokeCoverage | null = null;
   #done = 0;
   #fresh = false;
   /** 这一笔碰到过没铺上的 face（手动的 UV map）：以后铺上了，前面的笔尖在那上面也要算，所以不接着算、从头算。 */
   #passedOver = false;
-  /** 画到的（落成每通道 8 位看得见的）texel 有几个：定了的、只在尾巴里的。 */
-  #settledCells = 0; #tailCells = 0;
   // 交出去的
   #shown: PaintingRect | null = null;
   #said: PaintingRect | null = null;
   #left = false;
 
   constructor(ctx: CommandContext, place: StrokePlace) {
-    this.name = nameOf(place.image, place.layer); this.#image = place.image; this.#layer = place.layer; this.#slot = place.pseudoLayer;
+    this.name = nameOf(place.image, place.layer); this.#image = place.image; this.#layer = place.layer; this.#slot = place.pseudoLayer; this.#canvas = place.canvas;
     this.#ctx = Object.freeze({ derivedData: ctx.derivedData });
-    this.#surfaceTouched = texelOwnersOf(ctx.derivedData).subscribe();
+    this.#surfaceTouched = derivedAttributesOf(ctx.derivedData).tablesTouched.subscribe();
   }
 
   // ───── 对命令
@@ -157,27 +113,28 @@ export class OpenStroke implements StepParticipant {
     if (!placed) this.#passedOver = true;
     else if (!this.#passedOver) this.#surfaceTouched.take();
   }
-  /** 单子后面接上定了的笔尖，尾巴换成给的这一串。交回这一笔到现在画到的 texel 有几个（尾巴也算）；表面读不出来 = null。 */
-  extend(tips: Float64Array, tail: Float64Array): number | null {
+  /** 单子后面接上定了的笔尖，尾巴换成给的这一串。表面读不出来 = false。 */
+  extend(tips: Float64Array, tail: Float64Array): boolean {
     if (!this.#open) throw new Error(`${this.name}: no stroke is open`);
     this.#strokes[this.#strokes.length - 1].tips.push(tips); this.#tail = tail.length ? tail.slice() : NO_TIPS;
     this.#fresh = false;
-    return this.#refresh() ? this.#settledCells + this.#tailCells : null;
+    return this.#refresh();
   }
   /** 收笔：land = 把伪图层这一格落进图层（落完格是空的）；一个 texel 都没画到 = 不叫它。cells = 画到的 texel 有几个；unpainted = 这一笔铺过、一个看得见的 texel 都没画到的存着的面。表面读不出来 = null（没有收）。
    *  land 抛了 = 这一条命令整条退掉，源头跟着回到记号。 */
   finish(land: () => void): { readonly cells: number; readonly unpainted: readonly number[] } | null {
     if (!this.#open) throw new Error(`${this.name}: no stroke is open`);
-    this.#tail = NO_TIPS; this.#fresh = this.#fresh && !this.#tailOver.box;
+    this.#fresh = this.#fresh && !this.#tail.length; this.#tail = NO_TIPS;
     if (!this.#refresh()) return null;
-    const cells = this.#settledCells, unpainted = this.#unpainted();   // 笔迹缓冲扔掉之前问
+    const s = this.#strokes[this.#strokes.length - 1], on = this.#on(s), end = on && this.#coverage!.finish(on, new Set(s.laid));   // 笔迹缓冲扔掉之前问
+    if (!end) return null;
     this.#open = false;   // 先记成收了：land 是一条命令，它做完时元婴会立记号
-    if (this.#shown) { land(); this.#shown = null; }
+    if (end.box) { this.#show(end.box, null); land(); this.#shown = null; } else this.#hide();
     this.#forget();
-    return { cells, unpainted };
+    return { cells: end.cells, unpainted: end.unpainted };
   }
-  /** 手上各占多少字节（量内存用）：单子、笔迹缓冲（定了的加尾巴）。 */
-  get bytes(): { readonly tips: number; readonly coverage: number } { return { tips: this.#strokes.reduce((n, s) => n + s.tips.bytes, this.#tail.byteLength), coverage: this.#settled.bytes + this.#tailOver.bytes }; }
+  /** 手上各占多少字节（量内存用）：单子、笔迹缓冲。 */
+  get bytes(): { readonly tips: number; readonly coverage: number } { return { tips: this.#strokes.reduce((n, s) => n + s.tips.bytes, this.#tail.byteLength), coverage: this.#coverage?.bytes ?? 0 }; }
 
   // ───── 参与者的五个回调
   marked(k: number): void { const n = this.#strokes.length; this.#marks[k] = { strokes: n, length: n ? this.#strokes[n - 1].tips.length : 0, laid: n ? this.#strokes[n - 1].laid.length : 0, open: this.#open }; }
@@ -207,69 +164,46 @@ export class OpenStroke implements StepParticipant {
   }
 
   // ───── 里面
-  /** 这一笔铺过的面里，归它的 texel（mirror、细分出来的也算它的）一个看得见的都没画到的几张。笔迹缓冲要是跟上了的。 */
-  #unpainted(): number[] {
-    const s = this.#strokes[this.#strokes.length - 1];
-    if (!s.laid.length) return [];
-    const surface = finalSurface(this.#ctx, s.asset, s.column), owners = texelOwners(this.#ctx, s.asset, s.column);
-    if (!surface || !owners) return [];
-    const laid = new Set(s.laid), painted = new Set<number>(), placed = new Set<number>();
-    owners.blockFaces.forEach((faces, i) => {
-      const mine = faces.map((f) => surface.storedFace(f)).filter((f) => laid.has(f));
-      if (!mine.length) return;
-      for (const f of mine) placed.add(f);
-      if (mine.some((f) => !painted.has(f)) && this.#paintedIn(owners, i)) for (const f of mine) painted.add(f);
-    });
-    return [...placed].filter((f) => !painted.has(f)).sort((a, b) => a - b);
-  }
-  /** 归第 i 块（存着的一张面的全部小面；texel 的映射第 7 刀）的 texel 里有没有看得见的笔迹。 */
-  #paintedIn(owners: TexelOwnersOf, i: number): boolean {
-    const [u0, v0, u1, v1] = owners.boundsOf(i);
-    const x1 = Math.min(owners.width, Math.ceil(u1)), y1 = Math.min(owners.height, Math.ceil(v1));
-    for (let y = Math.max(0, Math.floor(v0)); y < y1; y++) for (let x = Math.max(0, Math.floor(u0)); x < x1; x++) if (owners.owner[y * owners.width + x] === i && visible(this.#settled.at(x, y))) return true;
-    return false;
-  }
   #say(rect: PaintingRect | null): void { if (rect) this.#said = this.#said ? unionRect(this.#said, rect) : rect; }
   #hide(): void { this.#say(this.#shown); this.#shown = null; this.#slot.clear(); }
-  /** 缓存扔掉：下一次照源头从头算。伪图层那一格不动（它要像素时先有下一次 #refresh 换上新的）。 */
-  #forget(): void { this.#settled.clear(); this.#tailOver.clear(); this.#done = 0; this.#settledCells = 0; this.#tailCells = 0; this.#fresh = false; }
+  /** 把笔迹缓冲现在的图放进那一格。贴图那一种：画面丢了又回来时，合成的人来要贴图的那一下先跟上（重画）再交。 */
+  #show(box: PaintingRect, changed: PaintingRect | null): void {
+    this.#shown = box; this.#say(changed);
+    const erase = this.#strokes[this.#strokes.length - 1].brush.erase, picture = this.#coverage!.picture;
+    if ("pixels" in picture) this.#slot.show({ erase, box, pixels: picture.pixels }, changed);
+    else this.#slot.show({ erase, box, texture: () => {
+      if (this.#open && !this.#left) this.#refresh();
+      const now = this.#coverage?.picture;
+      return now && "texture" in now ? now.texture() : null;
+    } }, changed);
+  }
+  /** 缓存扔掉：下一次照源头从头算。伪图层那一格不动（它要图时先有下一次 #refresh 换上新的）。 */
+  #forget(): void { this.#coverage?.release(); this.#coverage = null; this.#done = 0; this.#fresh = false; }
 
-  /** 表面或者「每一格归谁」动过 = 缓存扔掉。 */
+  /** 这一笔现在的表面；读不出来 = null。 */
+  #on(s: Source): StrokeSurface | null {
+    const surface = finalSurface(this.#ctx, s.asset, s.column);
+    return surface?.uv ? { surface, owners: () => texelOwners(this.#ctx, s.asset, s.column) } : null;
+  }
+  /** 表面动过 = 缓存扔掉。 */
   #lookAtSurface(): void {
-    const s = this.#strokes[this.#strokes.length - 1], touched = this.#surfaceTouched.take();
-    if (touched && (touched === "all" || [...touched].some((key) => texelOwnersKeyAsset(key) === s.asset))) this.#forget();
+    const s = this.#strokes[this.#strokes.length - 1], touched = this.#surfaceTouched.take()?.get(s.asset);
+    if (touched && surfaceTouched(touched, s.column)) this.#forget();
   }
   /** 让笔迹缓冲和伪图层跟上源头和表面。已经跟上 = 什么都不做。表面读不出来 = false，格清空。 */
   #refresh(): boolean {
     const s = this.#strokes[this.#strokes.length - 1];
     this.#lookAtSurface();
+    if (this.#coverage?.lost()) this.#forget();
     if (this.#fresh) return true;
-    const surface = finalSurface(this.#ctx, s.asset, s.column), owners = texelOwners(this.#ctx, s.asset, s.column);
-    if (!surface || !surface.uv || !owners) { this.#forget(); this.#hide(); return false; }
-    // 变了的那一块：从头算 = 原来盖着的整块加新的整块；接着算 = 换下来的尾巴加这一次写到的
-    let changed = this.#done === 0 ? this.#shown : this.#tailOver.box;
-    const settled = this.#settled, over = this.#tailOver, written = new Written(settled, settled), tail = new Written(settled, over);
-    over.clear();
-    const shape = { hardness: s.brush.hardness, accumulate: s.brush.accumulate, pixel: s.brush.pixel, pixelSize: s.brush.pixelSize };
-    if (s.faces) { if (this.#done === 0) coverFaces(surface, owners, s.faces, COVERAGE_ONE, written); this.#done = 1; }
-    else if (s.tips.length > this.#done) { coverTips(surface, owners, s.tips.from(this.#done), shape, settled, written); this.#done = s.tips.length; }
-    if (this.#tail.length) coverTips(surface, owners, this.#tail, shape, settled, tail);
-    this.#settledCells += written.gained; this.#tailCells = tail.gained;
-    for (const r of [written.box, tail.box]) if (r) changed = changed ? unionRect(changed, r) : r;
-    this.#fresh = true;
-    const box = settled.box && over.box ? unionRect(settled.box, over.box) : settled.box ?? over.box;
-    if (!box) { this.#hide(); return true; }
-    this.#shown = box; this.#say(changed);
-    const [r, g, b] = s.brush.color;
-    this.#slot.show({ erase: s.brush.erase, box, pixels: (rect) => {
-      const px = new Uint8Array(4 * rect.w * rect.h);
-      for (let cy = 0, o = 0; cy < rect.h; cy++) for (let cx = 0; cx < rect.w; cx++, o += 4) {
-        const x = rect.x + cx, y = rect.y + cy, c = Math.max(settled.at(x, y), over.at(x, y)) / COVERAGE_ONE;
-        if (c === 0) continue;
-        px[o] = Math.round(r * c * 255); px[o + 1] = Math.round(g * c * 255); px[o + 2] = Math.round(b * c * 255); px[o + 3] = Math.round(c * 255);
-      }
-      return px;
-    } }, changed);
+    const on = this.#on(s), anew = this.#coverage === null, brush = { shape: { hardness: s.brush.hardness, accumulate: s.brush.accumulate, pixel: s.brush.pixel, pixelSize: s.brush.pixelSize }, color: s.brush.color };
+    const coverage = this.#coverage ??= s.faces ? openFaceCoverage(brush, s.faces) : openTipCoverage(this.#ctx.derivedData, brush, this.#canvas);
+    const wrote = on ? coverage.add(on, s.tips.from(this.#done), this.#tail) : false;
+    if (wrote === false) { this.#forget(); this.#hide(); return false; }
+    this.#done = s.tips.length; this.#fresh = true;
+    // 变了的那一块：从头算 = 原来盖着的整块也算变了
+    const changed = anew && this.#shown ? (wrote ? unionRect(this.#shown, wrote) : this.#shown) : wrote;
+    if (coverage.box) this.#show(coverage.box, changed); else this.#hide();
     return true;
   }
 }

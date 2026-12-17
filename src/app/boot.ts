@@ -88,9 +88,10 @@ import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
 import { withGeometryReadings } from "./geometry-readings.ts";
 import { REFERENCE_CLIENT, REFERENCE_DIRECTORY, createReferenceWindowHost } from "./reference-window-host.ts";
 import { EDITOR_SCENE_REGISTRATION } from "../../lib/editor-scene/index.ts";
-import { PAINT_API, PAINT_REGISTRATION, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
+import { PAINT_API, PAINT_REGISTRATION, configureStrokeCoverage, openPaintImagePixels } from "../systems/paint/index.ts";   // 绘制工单第 4 刀：两个 property 的定义、图的像素的读法
 import { Painting, paintingRegistration, type PaintingOpts } from "../paint-blob/painting.ts";
 import { sharedPaintingGraphics } from "./painting-graphics.ts";
+import { strokeCoverageGraphics } from "./stroke-coverage-graphics.ts";
 import { showNotice } from "./ui/notice.ts";
 import { firstSpot, joinWindowStack, windowTopFloor } from "./ui/float-host.ts";
 import { centerSquare, packageThumbnail, thumbnailPlan, type PackageThumbnail } from "./package-thumbnail.ts";
@@ -235,6 +236,8 @@ function documentOptions(): DocumentOptions {
 /** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口由 app 壳建（整页一份、第一次要用才建），照口递给画的包装。
  *  第 14 刀：建在渲染引擎交出来的那块显卡画面上——画一笔时渲染引擎不上传贴图，显存里一张图只有内核合成的那一份。 */
 const PAINTING_OPTS: PaintingOpts = Object.freeze({ wroteWith: `CatsUp ${APP_VERSION}`, warn: (msg: string) => console.warn(msg), graphics: sharedPaintingGraphics(() => renderer.sharedGraphics()) });
+/** 圆笔的笔迹缓冲在显卡上的那一份（绘制返工工单第 4 刀）：同一块画面，整页一份，每份文档建好就递。 */
+const STROKE_COVERAGE = strokeCoverageGraphics(() => renderer.sharedGraphics());
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob；paint.add_image 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
@@ -492,7 +495,7 @@ const pwa = initPwaShell({
 if (new URLSearchParams(location.search).has("reset")) showNotice({ text: `已清缓存重启 · ${APP_VERSION}`, level: "info" });
 
 const libraryHost = mountLibrary();
-const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => withGeometryReadings(build(contents)); } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts });
+const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => { const doc = withGeometryReadings(build(contents)); configureStrokeCoverage(doc, STROKE_COVERAGE); return doc; }; } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts });
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。

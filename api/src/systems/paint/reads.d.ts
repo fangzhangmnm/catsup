@@ -1,4 +1,4 @@
-import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { TexelOwnersOf } from "../../derived-data/texel-owners/index.ts";
 import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
@@ -16,6 +16,13 @@ export interface PaintFinalSurface {
 export declare const texelOwners: (C: Pick<CommandContext, "derivedData">, asset: Guid, column: string) => TexelOwnersOf | null;
 /** 最后那一份的表面；这样东西不是形状、三角形读不懂 = null。 */
 export declare function finalSurface(C: Pick<CommandContext, "derivedData">, asset: Guid, column: string): PaintFinalSurface | null;
+/** 账上这样东西写过的这些地方，它的表面（点的位置、面的圈、这一列 UV）动没动过。可以多报，不漏。 */
+export declare const surfaceTouched: (a: AssetTouched, column: string) => boolean;
+/** 这一列占着的范围（格）：有位置、切得出三角形的面的 u、v 的最大值往上取整（和「每一格归谁」的定义 ⑤ 同一句，不为它去算那一份）。 */
+export declare function uvExtent({ mesh, uv }: PaintFinalSurface): {
+    readonly width: number;
+    readonly height: number;
+};
 /** 三角形里的一点（第二、第三个角各占 w1、w2）在一列 UV 上取哪个 texel：三个角的 uv 照权重混，floor 之后夹在这个三角形占着的格里。
  *  和画面上取的是同一格：范围和取法都是小库 src/utilities/texel-range 那一份（交给显示的三角形的范围也是它算的）。有角没有值 = null。 */
 export declare function texelInTriangle(uv: ArrayLike<number>, c0: number, c1: number, c2: number, w1: number, w2: number): [number, number] | null;

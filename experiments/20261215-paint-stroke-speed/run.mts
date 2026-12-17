@@ -58,12 +58,12 @@ if (mode === "frame") {
     s.api.beginGesture("画");
     for (let k = 0; k < FRAMES; k++) {
       const frame = call(tips(2, 2 * k), { unfinished: true, tail: tips(2, 2 * k + 2) }), t0 = performance.now();
-      texels = s.api.appendCall(frame).cells;
+      s.api.appendCall(frame);
       const t = performance.now() - t0;
       if (k >= WARM) ms.push(t);
     }
     ms.sort((x, y) => x - y);
-    s.api.appendCall(call(new Float64Array(0), {}));   // 收笔
+    texels = s.api.appendCall(call(new Float64Array(0), {})).cells;   // 收笔
     s.api.commitGesture();
     const pic = picture(s.d);
     console.log(`半径 ${String(Math.round(radius * DENSITY)).padStart(3)} texel · paint.stroke 交回 ${String(texels).padStart(6)} 个 · 一帧中位 ${ms[ms.length >> 1].toFixed(1).padStart(6)} ms（最快 ${ms[0].toFixed(1)}，最慢 ${ms[ms.length - 1].toFixed(1)}）· ${s.owners.blockFaces.length} 张 face、画布 ${pic.width} × ${pic.height}`);

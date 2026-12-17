@@ -37,12 +37,13 @@ import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
 import { TIP_STRIDE } from "../../utilities/tip-coverage/index.ts";
 import { defineCommand, type ApiCommandMap, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
+import { TEXEL_OWNERS_MAX_CELLS } from "../../derived-data/texel-owners/index.ts";
 import { Painting } from "../../paint-blob/painting.ts";
 import { imagesOn, remapBefore, remapTexels } from "./remap.ts";
 import { NEW_IMAGE_BACKGROUND, layerOf, topLayer } from "./layers.ts";
 import { openStrokeOn, openTipsStroke, otherStrokesOn } from "./base/open-stroke.ts";
 import { facesUnderTips, liveTips } from "./base/tips-on-surface.ts";
-import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, type Dict, type PaintFinalSurface } from "./reads.ts";
+import { LAYOUT_DECLINED, PIXEL_UNIT, call, cancel, finalSurface, isDict, meshOf, paintingOf, pixelColumn, texelOwners, uvExtent, type Dict, type PaintFinalSurface } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, COLOR_SETTINGS, isReadableColor, readImageMapping, readColorSettings } from "./properties.ts";
 
 /** 开始画时新建的列的名字（Blender 新建 UV 的默认名；撞名加 .001）。 */
@@ -144,7 +145,7 @@ function layersAlong(ctx: CommandContext, guid: Guid, column: string): { readonl
 
 const STROKE = defineCommand({
   name: "paint.stroke",
-  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. When the stroke ends, faces that got UVs for it but ended up with no paint from it lose them again (auto_uv.delete_uvs), unless another layer along the same UV map was also painted in this step. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels this stroke has put paint on so far, tail included }.",
+  doc: "One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. Faces the tips touch that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. When the stroke ends, faces that got UVs for it but ended up with no paint from it lose them again (auto_uv.delete_uvs), unless another layer along the same UV map was also painted in this step. One call is one whole stroke: within it, going over the same place again does not build up beyond what accumulate says; two calls are two strokes. To hand a stroke over in parts, give unfinished: true in every call but the last, with the same asset, semantic, layer and brush: the result is the same as one call with all the tips joined in order. Until the last call the stroke is only shown over the layer, and the step cannot end: ending it then cancels the whole step. While a stroke is open, a call with another brush in the same layer does nothing and says strokeOpen. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, or the image is not unfolded yet. Returns { cells: how many texels the stroke put paint on } when the stroke ends, and an empty record while it is unfinished.",
   params: {
     asset: P_GUID,
     semantic: P_SEMANTIC,
@@ -183,7 +184,7 @@ const STROKE = defineCommand({
     const painting = paintingOf(C, r, guid, semantic, image);
     const layer = args.layer === undefined ? topLayer(painting) : layerOf(C, painting, image, args.layer).id;
     const reach = tail.length ? Float64Array.from([...tips, ...tail]) : tips, live = liveTips(reach), going = openStrokeOn(ctx, image, layer);
-    if (!live.length && !going) return { cells: 0 };   // 没有算数的笔尖，也没有要收的一笔
+    if (!live.length && !going) return unfinished ? {} : { cells: 0 };   // 没有算数的笔尖，也没有要收的一笔
     const surface = finalSurface(ctx, guid, column);
     if (!surface || !surface.uv) cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
     const placed = (s: PaintFinalSurface, f: number): boolean => ringHasPlace(s.uv!, s.mesh.ringCorner, s.mesh.ringStart[f], s.mesh.ringStart[f + 1] - s.mesh.ringStart[f]);
@@ -196,16 +197,16 @@ const STROKE = defineCommand({
     const lay = (): readonly number[] | null => layFaces(ctx, C, guid, column, toLay);
     let first: readonly number[] | null | undefined;   // 新开的一笔：先铺好，开了再告诉它
     if (toLay.size) { if (going) going.laying(lay); else first = lay(); }
-    const owners = texelOwners(ctx, guid, column);
-    if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
-    // ③ 画布长大（上面清过的时候已经长过；没铺的时候这一列也可能比画布大）
-    growToUvMap(ctx, image, painting, owners);
+    // ③ 画布长大（上面清过的时候已经长过；没铺的时候这一列也可能比画布大）。只问这一列占多大，不问「每一格归谁」：一笔当中要不要它由笔迹缓冲定（绘制返工工单第 4 刀）
+    const now = toLay.size ? finalSurface(ctx, guid, column) : surface, extent = now && uvExtent(now);
+    if (!extent || extent.width * extent.height > TEXEL_OWNERS_MAX_CELLS) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
+    growToUvMap(ctx, image, painting, extent);
     // ④ ⑤
-    const stroke = openTipsStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer) }, { color: brush.color, hardness: brush.hardness, accumulate: brush.accumulate, erase: brush.erase === true, pixel, pixelSize });
+    const stroke = openTipsStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer), canvas: () => painting.size()! }, { color: brush.color, hardness: brush.hardness, accumulate: brush.accumulate, erase: brush.erase === true, pixel, pixelSize });
     if (first !== undefined) { const placed = first; stroke.laying(() => placed); }
     const unreadable = (): never => cancel(C, "surfaceNotReadable", { guid }, `the surface of ${guid} can't be read`);
-    const shown = stroke.extend(tips, tail) ?? unreadable();
-    if (unfinished) return { cells: shown };
+    if (!stroke.extend(tips, tail)) unreadable();
+    if (unfinished) return {};   // 画到几个 texel 只在收笔那一条说：一笔当中图在显卡上，不为它每帧读回（绘制返工工单第 4 刀）
     const { cells, unpainted } = stroke.finish(landPseudoLayer(ctx, image, layer)) ?? unreadable();
     // 铺过、最后没画到的 face：删掉 uv
     if (unpainted.length && !otherStrokesOn(ctx, layersAlong(ctx, guid, column), image, layer)) {

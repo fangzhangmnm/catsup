@@ -41,7 +41,7 @@ const FILL = defineCommand({
     const owners = texelOwners(ctx, guid, column);
     if (!owners) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
     growToUvMap(ctx, image, painting, owners);
-    const stroke = openFacesStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer) }, color, faces), texels = stroke.finish(landPseudoLayer(ctx, image, layer))?.cells ?? null;
+    const stroke = openFacesStroke(ctx, C, { asset: guid, column, image, layer, pseudoLayer: painting.pseudoLayer(layer), canvas: () => painting.size()! }, color, faces), texels = stroke.finish(landPseudoLayer(ctx, image, layer))?.cells ?? null;
     if (texels === null) cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
     return { texels };
   },
