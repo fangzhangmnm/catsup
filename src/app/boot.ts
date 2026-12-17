@@ -65,7 +65,7 @@ import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-g
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { colorNaming } from "./ui/color-wheel.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { Devices, OnScreenKeys, attachInput, hasTouchScreen, isTextControl } from "../user-space/input-abstraction/index.ts";
+import { Devices, OnScreenKeys, PointerIntegers, attachInput, hasTouchScreen, isTextControl } from "../user-space/input-abstraction/index.ts";
 import { pressPulse, longPressRing } from "./ui/press-pulse.ts";
 import { openMenusPort } from "./ui/open-menus.ts";
 import { inputGate } from "./input-dom.ts";
@@ -101,7 +101,7 @@ import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
 import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
 import type { PageMenuPort } from "../user-space/interaction/kernel.ts";
-import { initDebugLog, note } from "./debug-log.ts";
+import { flush as flushDebugLog, initDebugLog, note } from "./debug-log.ts";
 import { reportError } from "./error-funnel.ts";
 import { initDebugLogSheet, openDebugLogSheet } from "./debug-log-sheet.ts";
 import { initHelpSheet } from "./help-sheet.ts";
@@ -123,6 +123,14 @@ window.addEventListener("unhandledrejection", (ev) => reportError(ev.reason));
 const canvas = document.getElementById("board") as HTMLCanvasElement;
 const keyCast = mountKeyCast(document.getElementById("keyCast")!);   // 显示按键（UX 表第 6 件，默认开）：只从输入模块的只看的口拿（下面 attachInput 的 watch；输入模块施工单第 18 刀）
 const renderer = new Renderer3(canvas);
+/** 遥测：指针的坐标是不是整数（渲染精确性那一页第七节第 3 件）。一次开机只写一行：页面头一次到后台、并且至少一种设备看够了的那一刻，写进黑匣子。 */
+const pointerIntegers = new PointerIntegers();
+document.addEventListener("visibilitychange", function report() {
+  const line = document.visibilityState === "hidden" ? pointerIntegers.line(window.devicePixelRatio) : null;
+  if (line === null) return;
+  document.removeEventListener("visibilitychange", report);
+  note("input", line); flushDebugLog();   // 到后台之后页面可能直接被收走，当场落盘
+});
 /** 这一帧要不要画：画布大小变了、开着的那一份文档有东西变了。 */
 let dirty = true;
 // 3D 的视口 = 屏，不是窗口（user 2026-12-16：「窗口大小不得进入任何3d。屏的大小是唯一真相」；src/minccino/screen-layout.ts）。
@@ -132,7 +140,7 @@ const vp = { ...onPageNow.viewport };
 /** 画风换了、画布大小变了之后叫：屏变了 = 视口、换算跟着换。 */
 const syncScreen = (): void => {
   const s = renderer.screenOnPage(), o = onPageNow;
-  if (s.left === o.left && s.top === o.top && s.width === o.width && s.height === o.height && s.cols === o.cols && s.rows === o.rows && s.pointerPixels === o.pointerPixels && s.viewport.w === o.viewport.w && s.viewport.h === o.viewport.h) return;
+  if (s.left === o.left && s.top === o.top && s.width === o.width && s.height === o.height && s.cols === o.cols && s.rows === o.rows && s.pointerSubpixels === o.pointerSubpixels && s.viewport.w === o.viewport.w && s.viewport.h === o.viewport.h) return;
   onPageNow = s; screenRev++; Object.assign(vp, s.viewport);
 };
 const screenPlacement = { toScreen: (x: number, y: number) => onPageNow.toScreen(x, y), toCanvas: (x: number, y: number) => onPageNow.toCanvas(x, y), cssPerFeelPixel: () => onPageNow.cssPerFeelPixel(), rev: () => screenRev };
@@ -354,7 +362,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
   // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
-  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys, onKeyboardPlace: followKeyboard });   // 认设备：推可能的交互范式（眼下没有哪一处读）
+  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys, onKeyboardPlace: followKeyboard });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   keyboardPlace = input.keyboardPlace;
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。

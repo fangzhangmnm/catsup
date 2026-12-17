@@ -39,6 +39,7 @@ import { FINGER_DOUBLE_TAP_MS, FINGER_DOUBLE_TAP_PX, LONG_PRESS_MS, GESTURE_TAP_
 import { hypot } from "../../utilities/exact-math/index.ts";
 import type { Devices } from "./devices.ts";
 import type { Device } from "./device-model.ts";
+import type { PointerIntegers } from "./pointer-integers.ts";
 /** 递给工具的一下指针（老 src/editor/editor.ts ToolPointer 的字段，原样；start 只剩 pointer / keyboard 两个值）。 */
 export interface ToolPointer {
   x: number; y: number;
@@ -126,6 +127,8 @@ export interface GestureOpts {
   onLongPress?(e: LongPressCount): void;
   /** 认设备（devices.ts）：每一下指针记一笔。 */
   devices?: Devices;
+  /** 遥测：指针的坐标是不是整数（pointer-integers.ts）。页面上每一下按下、挪动各记一次，记的是换算之前的 clientX / clientY。 */
+  integers?: PointerIntegers;
   /** 页面上每一下指针按下（不管落在画布上还是界面元素上，AnyPress）：答 true = 吃掉。document 捕获阶段问，排在画布自己的监听前面。 */
   onAnyPress?(p: AnyPress): boolean;
   /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */
@@ -382,7 +385,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   //   · 键盘起手之后不按键挪光标（手势开着、没有按着的工具指针）：光标在画布上面盖着的工具条、提示行、面板上也照样递给手势（Blender 同样，整个窗口都算）。
   //     在画布上的那一下由画布自己的 onMove 递，这里不重复。
   let lastSeen: ToolPointer | null = null;
+  const deviceOf = (ev: PointerEvent): Device => (ev.pointerType === "pen" || ev.pointerType === "touch" ? ev.pointerType : "mouse");
   const onWindowMove = (ev: PointerEvent): void => {
+    opts.integers?.note(deviceOf(ev), ev.clientX, ev.clientY);
     if (ev.pointerType === "touch") return;
     if (!editor.gestureInProgress()) opts.onKeyboardPlace?.(ev.composedPath());   // 有悬停的：键盘归指针底下那一块（第 22 刀）
     lastSeen = tp(ev);
@@ -395,9 +400,10 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   //   输入闸的门口（src/app/input-dom.ts，window 捕获、开机最早装）在它前面：模态面开着时外面的按下在那里就吞了，到不了这里。
   const doc = canvas.ownerDocument;
   const onAnyDown = (ev: PointerEvent): void => {
+    opts.integers?.note(deviceOf(ev), ev.clientX, ev.clientY);
     if (!editor.gestureInProgress()) opts.onKeyboardPlace?.(ev.composedPath());   // 按在哪：手指只认这一下（第 22 刀）
     if (!opts.onAnyPress) return;
-    const device: Device = ev.pointerType === "pen" || ev.pointerType === "touch" ? ev.pointerType : "mouse";
+    const device = deviceOf(ev);
     const L = held(), mods = { shift: ev.shiftKey || L.shift, ctrl: ev.ctrlKey || L.ctrl, alt: ev.altKey || L.alt, meta: ev.metaKey };
     if (opts.onAnyPress({ onViewport: ev.target === canvas, where: ev.composedPath(), device, button: ev.button, mods })) { ev.stopPropagation(); ev.preventDefault(); }
   };

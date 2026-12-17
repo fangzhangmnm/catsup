@@ -1,4 +1,4 @@
-// src/systems/pointer-frame/aim.ts —— 3d 的拾取基座的「指着哪」：光标的位置 → 鼠标位置的像素的正中。
+// src/systems/pointer-frame/aim.ts —— 3d 的拾取基座的「指着哪」：光标的位置 → 鼠标位置的子像素的正中。
 // created 2026-12-16 by Claude Opus 5.5（texel 的映射第 5 刀，ai-docs/20261216-render-correctness-and-precision.md）。
 // 住指针帧这里：拾取和吸附互相不 import，都从这里拿。
 // 工具拿到的位置是连续的（手感像素，小数）。问「光标下面是谁、落在哪」= 先在这里取到那一格的正中；拖着挪了多少、转了多少、缩了多少 = 连续的量，不经这里
@@ -10,8 +10,8 @@
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "./index.ts";
 
-/** 屏上一点（手感像素）→ 它所在的鼠标位置的像素的正中；屏外 = null（没有格）。视口没带格（VR、没有屏）= 原样。 */
-export const aimAt = (vp: Viewport, x: number, y: number): { x: number; y: number } | null => (vp.cells ? vp.cells.cellAt(x, y)?.pointerPixelCenter ?? null : { x, y });
+/** 屏上一点（手感像素）→ 它所在的鼠标位置的子像素的正中；屏外 = null（没有格）。视口没带格（VR、没有屏）= 原样。 */
+export const aimAt = (vp: Viewport, x: number, y: number): { x: number; y: number } | null => (vp.cells ? vp.cells.cellAt(x, y)?.pointerSubpixelCenter ?? null : { x, y });
 /** 屏上一点在不在屏里（有没有格）。候选投到屏上的那一点、一下按下都问它。视口没带格 = 永远在。 */
 export const onScreen = (vp: Viewport, p: { readonly x: number; readonly y: number }): boolean => !vp.cells || vp.cells.cellAt(p.x, p.y) !== null;
 /** 世界里的一点看上去在不在屏里：投不上 = 不在。没有投影的指针（VR）、视口没带格 = 永远在。 */

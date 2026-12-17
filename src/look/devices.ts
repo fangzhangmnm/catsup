@@ -50,9 +50,9 @@ export interface DeviceFill {
   /** 这块屏是从这个宽高比的屏上裁下来的一条（user 2026-12-16：「屏幕有一个裁下来的这个属性」）：特别矮的字符屏照正常的屏算取景和手感，只露中间一段。
    *  跟着屏走，改了几字几行也在；改到比它还方 = 没有东西可裁。不写 = 不是裁下来的（带鱼屏也不是）。 */
   readonly cropped_from?: number;
-  /** 一个渲染像素横竖各分成几个鼠标位置的像素（正整数；不写 = 1）：格子很大的屏上，光标指得比画面的一格细，小东西才点得中（user 2026-12-16：「大屏的时候，鼠标位置的像素可以比渲染的像素要密。但是必须是整数倍的关系」）。
-   *  数是 tentative 的，原则 = 一个鼠标位置的像素大约 2 到 4 个手感像素。只管指着谁；画、取颜色照旧是看见的那一格。 */
-  readonly pointer_pixels?: number;
+  /** 一个渲染像素横竖各分成几个鼠标位置的子像素（正整数；不写 = 1）：格子很大的屏上，光标指得比画面的一格细，小东西才点得中（user 2026-12-16：「大屏的时候，鼠标位置的像素可以比渲染的像素要密。但是必须是整数倍的关系」）。
+   *  数是 tentative 的，原则 = 一个鼠标位置的子像素大约 2 到 4 个手感像素。只管指着谁；画、取颜色照旧是看见的那一格。 */
+  readonly pointer_subpixels?: number;
   /** 推荐的竖直视场角（弧度；裁下来的一条 = 没裁之前那块屏的）：画风的「摄像机」那一格不写 = 照它，相机跟着画风走。每块屏都明写，依据见文件头「推荐的视场角」。
    *  user 2026-12-16：「推荐fov属于画风，相机跟着动。不是写相机，而是用户自定画风的规矩，也可以一起存模版」「你把设备推荐给填了」。 */
   readonly fov_y: number;
@@ -112,28 +112,28 @@ export const DEVICES: readonly Device[] = [
   // 以前像素描边、1-bit 两个画风直接写了分辨率（和色板），越过了屏幕预设；现在画风只点名这两块屏。
   { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果", fill: { ...NO_DEVICE, fov_y: deg(45), pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "pixel8", name: "像素 ×8", note: "铺满画布，八个屏幕像素一格；不加别的屏幕效果（像素描边用的，2026-12-16 起）", fill: { ...NO_DEVICE, fov_y: deg(30), pixel: { mode: "fill", pixel_size: 8 } } },
-  { id: "lowrez64", category: "fantasy", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, fov_y: deg(25), pointer_pixels: 4, pixel: fixed(64, 64, 1) } },
+  { id: "lowrez64", category: "fantasy", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, fov_y: deg(25), pointer_subpixels: 4, pixel: fixed(64, 64, 1) } },
   { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, fov_y: deg(45), palette: { colors: ["#111111", "#f4f1e8"], shadows: [0, 0] }, pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
-    fov_y: deg(20), pointer_pixels: 12, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
+    fov_y: deg(20), pointer_subpixels: 12, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     vignette: 0, bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
   { id: "lcd1602", category: "embedded", name: "1602 液晶", note: "16 个字 × 2 行的字符液晶模块：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃；黄绿玻璃、两档", fill: {
-    fov_y: deg(25), pointer_pixels: 6, tones: { levels: 2, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
+    fov_y: deg(25), pointer_subpixels: 6, tones: { levels: 2, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
     vignette: 0, bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
   { id: "vfd", category: "embedded", name: "VFD", note: "20 个字 × 2 行的点阵荧光显示管（收银机、老音响）：黑底、青绿色的点自己发光、四档亮度；每个字 5×7 个点", fill: {
-    fov_y: deg(25), pointer_pixels: 5, tones: { levels: 4, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
+    fov_y: deg(25), pointer_subpixels: 5, tones: { levels: 4, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
     vignette: 0, bloom: null, ghost_seconds: 0.01, shell: { bezel: "#0c0c0d", body: "#26262a", depth: 0.3 } } },
   { id: "nokia5110", category: "embedded", name: "Nokia 5110", note: "84×48 的单色液晶（老诺基亚手机、单片机玩具）：灰绿底、绿色背光、两档", fill: {
-    fov_y: deg(25), pointer_pixels: 6, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(84, 48, 4), panel: { kind: "reflective_mono", off: "#a9c29a", on: "#18261a", dot: null }, cell: { shape: "square", gap: 0.08 },
+    fov_y: deg(25), pointer_subpixels: 6, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(84, 48, 4), panel: { kind: "reflective_mono", off: "#a9c29a", on: "#18261a", dot: null }, cell: { shape: "square", gap: 0.08 },
     vignette: 0, bloom: null, ghost_seconds: 0.15, shell: { bezel: "#1e232a", body: "#33465e", depth: 0.4 } } },
   { id: "casio", category: "embedded", name: "卡西欧", note: "fx-9750GII：128×64 黑白点阵液晶，没有背光、只有两档、反应很慢，屏嵌得深", fill: {
-    fov_y: deg(30), pointer_pixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective_mono", off: "#869791", on: "#152124", dot: null }, cell: { shape: "square", gap: 0.06 },
+    fov_y: deg(30), pointer_subpixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective_mono", off: "#869791", on: "#152124", dot: null }, cell: { shape: "square", gap: 0.06 },
     vignette: 0, bloom: null, ghost_seconds: 0.15, shell: { bezel: "#dddbc4", body: "#31333a", depth: 1 } } },
   { id: "lcd12864", category: "embedded", name: "12864 液晶", note: "128×64 整面点阵的液晶模块（字模台那块屏）：黄绿玻璃、没亮的点也看得见、只有两档；点距的 10% 是缝", fill: {
-    fov_y: deg(30), pointer_pixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 4), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "square", gap: 0.1 },
+    fov_y: deg(30), pointer_subpixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 4), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "square", gap: 0.1 },
     vignette: 0, bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
   { id: "oled", category: "embedded", name: "OLED 小屏", note: "0.96 寸 128×64 的单色 OLED（SSD1306）：纯黑底、点自己发光、没有残影", fill: {
-    fov_y: deg(30), pointer_pixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 2), panel: { kind: "emissive_mono", off: "#000000", on: "#f0f0f0", dot: "#070707" }, cell: { shape: "square", gap: 0.12 },
+    fov_y: deg(30), pointer_subpixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 2), panel: { kind: "emissive_mono", off: "#000000", on: "#f0f0f0", dot: "#070707" }, cell: { shape: "square", gap: 0.12 },
     vignette: 0, bloom: null, ghost_seconds: 0, shell: { bezel: "#0a0a0a", body: "#1d4f7c", depth: 0 } } },
   { id: "pico8", category: "fantasy", name: "PICO-8", note: "128×128 的 fantasy console：固定的十六个颜色，每个颜色写着影子用哪个颜色；画面是电脑上的一个窗口，不加面板的效果", fill: {
     ...NO_DEVICE, fov_y: deg(30), palette: PICO8, pixel: fixed(128, 128, 4) } },

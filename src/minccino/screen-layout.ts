@@ -4,7 +4,7 @@
 //   「手感单位我们可以吧，就叫手感像素」「屏幕有一个裁下来的这个属性」。
 // 两种格、一个长度，都只由屏决定：
 //   · 渲染像素 = 画面上的一格（cols × rows）。画面有多少格、线多粗、看不看得清，照它。
-//   · 鼠标位置的像素 = 指针指着的一格：一个渲染像素横竖各分成 pointer_pixels 份（正整数，写在屏幕表；不写 = 1）。光标下面是谁照它问（拾取基座 src/systems/pointer-frame/aim.ts）。
+//   · 鼠标位置的子像素 = 指针指着的一格：一个渲染像素横竖各分成 pointer_subpixels 份（正整数，写在屏幕表；不写 = 1）。光标下面是谁照它问（拾取基座 src/systems/pointer-frame/aim.ts）。
 //   · 手感像素 = 连续的长度，不是格：正常的屏高的 1/800（VR 是固定的角度，另一套）。把手多大、离多近算点中、挪多远算拖、视角转多快，照它。
 // 窗口只定一件事：屏摆在画布的哪里、一个渲染像素放大成几个设备像素。放大永远是整数倍。
 // 纯算术，不碰 DOM、不碰 three，node 里能跑（守卫 test/screen-viewport-guard.test.ts）。
@@ -18,7 +18,7 @@ export interface ScreenViewport { readonly w: number; readonly h: number; readon
 /** 屏的像素那一格（src/minccino/recipe 的 ScreenRecipe 里的三样）和带不带壳。 */
 export interface ScreenSpec {
   readonly pixelate: number;
-  readonly fixed: { readonly width: number; readonly height: number; readonly aspect: number; readonly fit: boolean; readonly cropped_from?: number; readonly pointer_pixels?: number } | null;
+  readonly fixed: { readonly width: number; readonly height: number; readonly aspect: number; readonly fit: boolean; readonly cropped_from?: number; readonly pointer_subpixels?: number } | null;
   readonly ratio: { readonly aspect: number } | null;
   readonly shell: boolean;
 }
@@ -27,8 +27,8 @@ export interface ScreenSpec {
 export interface ScreenLayout {
   readonly cols: number; readonly rows: number; readonly kx: number; readonly ky: number;
   readonly x: number; readonly y: number; readonly w: number; readonly h: number;
-  /** 一个渲染像素横竖各分成几个鼠标位置的像素（正整数）。 */
-  readonly pointerPixels: number;
+  /** 一个渲染像素横竖各分成几个鼠标位置的子像素（正整数）。 */
+  readonly pointerSubpixels: number;
   /** 外面有壳或者黑边（不是铺满）。 */
   readonly inset: boolean;
   readonly viewport: ScreenViewport;
@@ -72,7 +72,7 @@ export function layoutScreen(sc: ScreenSpec, W: number, H: number, dpr: number):
     viewport = viewportOf(sc.ratio ? sc.ratio.aspect : cols / rows);
   }
   const w = cols * kx, h = rows * ky;
-  return { cols, rows, kx, ky, w, h, pointerPixels: Math.max(1, Math.round(sc.fixed?.pointer_pixels ?? 1)), x: inset ? Math.floor((W - w) / 2) : 0, y: inset ? Math.floor((H - h) / 2) : 0, inset, viewport };
+  return { cols, rows, kx, ky, w, h, pointerSubpixels: Math.max(1, Math.round(sc.fixed?.pointer_subpixels ?? 1)), x: inset ? Math.floor((W - w) / 2) : 0, y: inset ? Math.floor((H - h) / 2) : 0, inset, viewport };
 }
 
 /** 屏在页面上的矩形（CSS 像素，画布左上角起）和它的视口：页面坐标 ↔ 手感像素只在这里换。 */
@@ -80,8 +80,8 @@ export interface ScreenOnPage {
   readonly left: number; readonly top: number; readonly width: number; readonly height: number;
   /** 视口，带着屏上两种格的取法（cells）。 */
   readonly viewport: ScreenViewport & { readonly cells: ScreenCellLookup };
-  /** 画面几格（渲染像素）、一格横竖各分成几个鼠标位置的像素。 */
-  readonly cols: number; readonly rows: number; readonly pointerPixels: number;
+  /** 画面几格（渲染像素）、一格横竖各分成几个鼠标位置的子像素。 */
+  readonly cols: number; readonly rows: number; readonly pointerSubpixels: number;
   /** 画布上的一点（CSS 像素）→ 屏上的一点（手感像素，屏的左上角起）。 */
   toScreen(x: number, y: number): { x: number; y: number };
   /** 屏上的一点 → 画布上的一点。 */
@@ -94,13 +94,13 @@ export interface ScreenOnPage {
  *  null = 这一点在屏外。「在不在屏里」全程序只在这里判，别处问它，不自己和视口的宽高比。
  *  格 = 左闭右开、上闭下开。格线照 toScreen 同一句算，再用比较号比：指针正好压在格线上（鼠标的坐标是整数，常有）也不会因为小数的尾巴落到隔壁一格。不加容差。 */
 export interface ScreenCellLookup {
-  /** 真相只有一个 = 鼠标位置的像素；它的格号 ÷ 份数往下取整 = 它所在的渲染像素。两个正中都是手感像素。 */
-  cellAt(x: number, y: number): { readonly pointerPixelCenter: { x: number; y: number }; readonly renderPixelCenter: { x: number; y: number } } | null;
+  /** 真相只有一个 = 鼠标位置的子像素；它的格号 ÷ 份数往下取整 = 它所在的渲染像素。两个正中都是手感像素。 */
+  cellAt(x: number, y: number): { readonly pointerSubpixelCenter: { x: number; y: number }; readonly renderPixelCenter: { x: number; y: number } } | null;
 }
 export function onPage(l: ScreenLayout, canvasH: number, dpr: number): ScreenOnPage {
   const left = l.x / dpr, top = (canvasH - l.y - l.h) / dpr, width = l.w / dpr, height = l.h / dpr, v = l.viewport;
   const toScreen = (x: number, y: number): { x: number; y: number } => ({ x: ((x - left) / width) * v.w, y: ((y - top) / height) * v.h });
-  const n = l.pointerPixels;
+  const n = l.pointerSubpixels;
   /** 一个渲染像素横竖各分成 m 份时，从左上角数第 c 列、第 r 行（可以带小数）那条线在屏上的哪里。 */
   const lineAt = (m: number, c: number, r: number): { x: number; y: number } => toScreen((l.x + (c * l.kx) / m) / dpr, (canvasH - l.y - l.h + (r * l.ky) / m) / dpr);
   const cellAt: ScreenCellLookup["cellAt"] = (x, y) => {
@@ -108,10 +108,10 @@ export function onPage(l: ScreenLayout, canvasH: number, dpr: number): ScreenOnP
     if (x < lineAt(n, c, 0).x) c--; else if (x >= lineAt(n, c + 1, 0).x) c++;
     if (y < lineAt(n, 0, r).y) r--; else if (y >= lineAt(n, 0, r + 1).y) r++;
     if (!(c >= 0 && c < l.cols * n && r >= 0 && r < l.rows * n)) return null;
-    return { pointerPixelCenter: lineAt(n, c + 0.5, r + 0.5), renderPixelCenter: lineAt(1, Math.floor(c / n) + 0.5, Math.floor(r / n) + 0.5) };
+    return { pointerSubpixelCenter: lineAt(n, c + 0.5, r + 0.5), renderPixelCenter: lineAt(1, Math.floor(c / n) + 0.5, Math.floor(r / n) + 0.5) };
   };
   return {
-    left, top, width, height, viewport: { ...v, cells: { cellAt } }, cols: l.cols, rows: l.rows, pointerPixels: l.pointerPixels,
+    left, top, width, height, viewport: { ...v, cells: { cellAt } }, cols: l.cols, rows: l.rows, pointerSubpixels: l.pointerSubpixels,
     toScreen,
     toCanvas: (x, y) => ({ x: left + (x / v.w) * width, y: top + (y / v.h) * height }),
     cssPerFeelPixel: () => height / v.h,
