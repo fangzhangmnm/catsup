@@ -51,10 +51,10 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "paint.color_balance", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 色彩平衡…", file: "src/user-space/interaction/lists/layer-adjust.ts" },
   { command: "paint.curves", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 曲线…", file: "src/user-space/interaction/lists/layer-adjust.ts" },   // 绘制工单第 76 刀
   { command: "paint.gradient_map", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 渐变映射…", file: "src/user-space/interaction/lists/layer-adjust.ts" },
-  { command: "paint.split_layer_by_color", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 按颜色拆开…", file: "src/user-space/interaction/lists/layer-split.ts" },   // 绘制工单第 64 刀
+  { command: "paint.split_layer_by_color", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 按颜色拆分…", file: "src/user-space/interaction/lists/layer-split.ts" },   // 绘制工单第 64 刀
   { command: "paint.duplicate_layer", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 复制图层", file: "src/user-space/interaction/lists/paint-layers.ts" },   // 绘制工单第 88 刀
   { command: "paint.merge_layer_down", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 向下合并", file: "src/user-space/interaction/lists/paint-layers.ts" },
-  { command: "paint.merge_visible_layers", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 合并看得见的", file: "src/user-space/interaction/lists/paint-layers.ts" },
+  { command: "paint.merge_all_to_new_layer", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 合并全部为新层", file: "src/user-space/interaction/lists/paint-layers.ts" },
   { command: "paint.clear_layer", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 清空内容", file: "src/user-space/interaction/lists/paint-layers.ts" },
   T("paint.fill", "油漆桶", "src/user-space/tools/paint/bucket.ts", "（绘制模式）"),   // 绘制工单第 65 刀
   { command: "paint.repack", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」", file: "src/user-space/interaction/object-sections/paint.ts" },   // 绘制工单第 29 刀

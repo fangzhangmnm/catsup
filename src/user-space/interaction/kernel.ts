@@ -77,7 +77,7 @@ import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openFieldDrag, type FieldStepSaid } from "./field-drag.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
 import { openResourcesList } from "./lists/resources.ts";
-import { openPaintLayersList } from "./lists/paint-layers.ts";
+import { PAINT_LAYERS_MERGE_DOWN, openPaintLayersList } from "./lists/paint-layers.ts";
 import type { ColorNaming } from "./lists/layer-split.ts";
 import { paintUvReadout } from "./paint-uv-readout.ts";
 import type { InteractionList } from "./lists/list.ts";
@@ -88,7 +88,7 @@ import { modifierSections } from "./object-sections/modifiers.ts";
 import { paintSections } from "./object-sections/paint.ts";
 import { openModeBar, toolOnEntering } from "./mode-bar.ts";
 import { PAINT_ERASER, PAINT_PEN, PAINT_TOGGLE_ERASER } from "../tools/paint/brush.ts";
-import { PAINT_SIZE_BIGGER, PAINT_SIZE_SMALLER } from "../../controller/keymap.ts";
+import { PAINT_MERGE_DOWN, PAINT_SIZE_BIGGER, PAINT_SIZE_SMALLER } from "../../controller/keymap.ts";
 import { COLOR_PANEL_FOLLOW_KEY, COLOR_PANEL_GROUP, COLOR_PANEL_TARGET_KEY, COLOR_WINDOW, colorTargetOf, EXPORT_MENU, HIERARCHY_LIST, HIERARCHY_WINDOW, LIST_GROUP, LIST_PAGES, PAINT_LAYERS_LIST, RESOURCES_LIST, type ListDisplay, OBJECT_GROUP, OBJECT_WINDOW, WINDOW_PLACE_GROUP, windowPlaceOfKey, AXIS_EDIT_GROUP, DISCLOSURE_GROUP, LAST_STEP_EDIT_DISMISS, LAST_STEP_EDIT_FOLD, LAST_STEP_EDIT_GROUP, LAST_STEP_EDIT_OPEN, DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_GROUP, TOOL_GUARD_CONSENT, type DialogDisplay, type DocumentDisplay, type InteractionActionItem, type LastStepEditDisplay, type ToolConfigDisplay, type InteractionField, type InteractionDisplay, type InteractionDisplayColumn, type InteractionPopup, type PagePin, type InteractionUiInterface, type RailGroup } from "./ui-interface.ts";
 import type { PickHit } from "../../systems/pick/index.ts";
 
@@ -460,6 +460,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (action === OBJECT_POINT_LAYER) { objectWindow.pointLayer(); stale = true; return true; }   // 右键空处「物件设置」：盯着现在在的这一层，开窗
     if (objectWindow.act(action)) { stale = true; return true; }   // 物件设置窗口里的钮（做成唯一）
     if (action === PAINT_TOGGLE_ERASER) { pickTool(base.state.tool === PAINT_ERASER ? PAINT_PEN : PAINT_ERASER); return true; }   // 画笔 / 橡皮切换（E、快捷按键面板最左边那颗；绘制工单第 25 刀）
+    if (action === PAINT_MERGE_DOWN) { lists.get(PAINT_LAYERS_LIST)!.act({ kind: "command", command: PAINT_LAYERS_MERGE_DOWN }); stale = true; return true; }   // Ctrl+E = 图层页页头那一颗（WeebPaint）
     if (action === PAINT_SIZE_SMALLER || action === PAINT_SIZE_BIGGER) { stepBrushSize(action === PAINT_SIZE_BIGGER ? 1 : -1); return true; }   // [ ] = 笔小一点 / 大一点（WeebPaint 同款）
     if (action.startsWith("tool:")) { pickTool(action.slice(5)); return true; }   // 拿起一把模式工具（和左栏点的同一个口；右键「原点 › 用把手调…」用，2026-12-11）
     const done = actions.run(action, label, entry);

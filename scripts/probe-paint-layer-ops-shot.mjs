@@ -38,5 +38,5 @@ try {
   await menu("复制图层"); console.log(await rows(), (await st()).line);
   await menu("清空内容"); console.log(await rows(), (await st()).line);
   await page.keyboard.press("Control+z"); await page.waitForTimeout(300);
-  await menu("合并看得见的"); console.log(await rows(), (await st()).line); await shot("6-visible.png");
+  await menu("合并全部为新层"); console.log(await rows(), (await st()).line); await shot("6-merge-all.png");
 } finally { await close(); }

@@ -1,4 +1,4 @@
-// scripts/probe-paint-split-shot.mjs —— 无头看图层行「…」里的「按颜色拆开…」（绘制工单第 64 刀）：油漆桶给三张面填三种颜色 → 图层页「…」→ 弹窗看色块 → 改拆几个 → 确定 → 撤销。
+// scripts/probe-paint-split-shot.mjs —— 无头看图层行「…」里的「按颜色拆分…」（绘制工单第 64 刀）：油漆桶给三张面填三种颜色 → 图层页「…」→ 弹窗看色块 → 改拆几个 → 确定 → 撤销。
 // created 2026-12-15 by Claude Opus 5.5。用法：node scripts/probe-paint-split-shot.mjs <输出文件夹>
 import { openShot } from "./shot-kit.mjs";
 const out = process.argv[2];
@@ -25,7 +25,7 @@ try {
   await page.click(".gizmo-hier"); await page.waitForTimeout(250);
   await page.locator(WIN).getByText("图层", { exact: true }).first().click(); await page.waitForTimeout(300);
   await page.locator(`${WIN} .wbe-tree-row.is-selected .wbe-tree-menu`).click(); await page.waitForTimeout(250);
-  await page.getByText("按颜色拆开…").last().click(); await page.waitForTimeout(500);
+  await page.getByText("按颜色拆分…").last().click(); await page.waitForTimeout(500);
   check(await page.locator(DLG).isVisible(), "弹窗开了");
   const sw = async () => page.locator(`${DLG} .color-chip`).evaluateAll((a) => a.map((x) => x.title).join(" | "));
   console.log(await sw()); await shot("split-1-dialog.png");

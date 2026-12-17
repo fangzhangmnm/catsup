@@ -1283,24 +1283,25 @@ Changes the hue, saturation, brightness and contrast of one layer of the image o
   - `contrast`（可省）：number — Contrast around middle gray; -100 = all middle gray. -100 to 100. Default: 0 (no change).
   - `saturation_method`（可省）：string — linear (every texel by the same factor) or vibrance (texels that are already saturated change less). Default: linear.
 
+### paint.merge_all_to_new_layer
+
+Composites everything visible in the image of one entry of image_mapping into a new layer on top of all layers (opacity 1, normal blending) and hides the layers it came from; they all stay. The background of the image is not merged in. Does nothing and says tooManyLayers if the image already holds as many layers as it can. Returns { layer }: the id of the new layer.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `name`（必有）：string — The name of the new layer (not empty; names need not be unique).
+
 ### paint.merge_layer_down
 
-Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below), belowClipped (the one below has a clipping mask and this one does not) or empty (this layer is blank). Returns { layer }: the id of the layer that stays.
+Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. A blank upper layer is just removed and the lower one is left as it is. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below) or belowClipped (the one below has a clipping mask and this one does not). Returns { layer }: the id of the layer that stays.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
-
-### paint.merge_visible_layers
-
-Merges all visible layers of the image of one entry of image_mapping into the lowest of them, which keeps its id, name and place and gets opacity 1 and normal blending. Hidden layers stay as they are. The background of the image is not merged in. Does nothing and says cannotMergeVisible with why_not = oneVisible (fewer than two layers are visible) or groups (the image has layer groups). Returns { layer }: the id of the layer that stays.
-
-- 模块：paint
-- 参数：
-  - `asset`（必有）：guid — The definition (a mesh).
-  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
 
 ### paint.move_layer
 

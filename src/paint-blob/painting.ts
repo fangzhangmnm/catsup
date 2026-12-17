@@ -60,8 +60,9 @@
 //         { op: "layer_clear", layer } —— 这个图层的 texel 全清成空白，图层和设置留着。本来就是空白 = 什么都不做。
 //         { op: "layer_merge_down", layer } —— 合进正下方那个图层：留下的是下面那个（id、名字、看不看得见都是它的），不透明度变成 1、混合模式变成正常；
 //             两层原来的不透明度、上面那层的混合模式算进像素；背景不合进去。藏着的也照看得见的合。交回 { layer: 留下的那个的 id }。合不了（mergeDownRefusal 不是 null）= 抛。
-//         { op: "layer_merge_visible" } —— 看得见的图层并成一个：留下的是其中最下面那个（位置、id、名字），不透明度 1、混合模式正常；藏着的留着不动；背景不合进去。
-//             画画没有这个操作，这一条是三维写的。交回 { layer }。合不了（mergeVisibleRefusal 不是 null）= 抛。
+//             上面那个是空白的 = 只把它删掉，下面那个原样不动（照画画软件）。
+//         { op: "layer_merge_all", name } —— 看得见的合成一张、放进一个新的图层，排在最上面（不透明度 1、正常）；原来的图层和组都留着，藏起来。背景不合进去。
+//             照画画的 LayersFace.stampAll（界面上叫「合并全部为新层」）。交回 { layer: 新图层的 id }。到了图层数的上限 = 抛。
 //         两种合并都要画画内核的显卡接口（和屏幕上同一套混合的算式）；没有 = 抛。
 //         第一期不露：剪贴蒙版、锁透明、图层组（内核都有；老的 ORA 里带着的照原样合成、原样存）。
 //         { op: "filter", layer, filter, params } —— 调一个图层的颜色（绘制工单第 63 刀，2026-12-15 Claude Opus 5.5；算法 = 画画内核的 backend/filters，和画画软件的调色同一份）：
@@ -166,10 +167,8 @@ export interface PaintingLayer { readonly id: number; readonly name: string; rea
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export const PAINTING_BLEND_MODES: readonly string[] = BLEND_MODES;
 /** 一个图层为什么不能向下合并（mergeDownRefusal）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
- *  belowClipped = 下面那个开着剪贴蒙版、这个没开；empty = 这个图层是空白的。 */
-export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped" | "empty";
-/** 看得见的图层为什么不能并成一个（mergeVisibleRefusal）：oneVisible = 看得见的不到两个；groups = 这张画里有图层组（三维还不管图层组）。 */
-export type MergeVisibleRefusal = "oneVisible" | "groups";
+ *  belowClipped = 下面那个开着剪贴蒙版、这个没开。 */
+export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped";
 /** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
  *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
 export interface PaintingUnreadableNode { readonly guid: string; readonly tag: string; readonly name: string; readonly why: string; readonly above: number }
@@ -404,12 +403,6 @@ export class Painting implements WorkpieceBlob {
     if (this._state !== "unfolded" || !this._kernel!.layerTree!.leafById(layer)) return "bottom";
     const got = this._mergeDownPair(layer);
     return typeof got === "string" ? got : null;
-  }
-  /** 看得见的图层能不能并成一个（文件头 layer_merge_visible）：能 = null。只读。 */
-  mergeVisibleRefusal(): MergeVisibleRefusal | null {
-    if (this._state !== "unfolded") return "oneVisible";
-    const all = this._readable();
-    return all.some((n) => n.isGroup) ? "groups" : all.filter((n) => n.visible).length < 2 ? "oneVisible" : null;
   }
 
   /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
@@ -652,7 +645,7 @@ export class Painting implements WorkpieceBlob {
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "scale" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_visible" | "background_set", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "scale" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
     if (edit.op === "warp") { if ("from" in edit) this._warpFrom(pass, edit, read, buffers); else this._warp(pass, edit, buffers); return null; }
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
@@ -667,9 +660,9 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_duplicate") return this._layerDuplicate(pass, edit);
     if (edit.op === "layer_clear") { this._layerClear(pass, edit); return null; }
     if (edit.op === "layer_merge_down") return this._layerMergeDown(pass, edit);
-    if (edit.op === "layer_merge_visible") return this._layerMergeVisible(pass, edit);
+    if (edit.op === "layer_merge_all") return this._layerMergeAll(pass, edit);
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "scale", "land_pseudo_layer", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_visible" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "scale", "land_pseudo_layer", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -766,18 +759,16 @@ export class Painting implements WorkpieceBlob {
     const siblings = loc.siblings as unknown as readonly MergeLeaf[], top = siblings[loc.index], under = siblings[loc.index - 1];   // 正下方 = 整个图层栈里的，连读不了的节点在内
     if (under.isUnreadable || under.isGroup) return "belowNotLayer";
     if (under.clippingMask && !top.clippingMask) return "belowClipped";
-    if (top.bboxW <= 0) return "empty";
     return { top, under };
   }
-  /** 把几个图层照给的设置合成一张（不带背景），切出它们不是空白的范围；都是空白 = 空的矩形。 */
-  private _flatten(nodes: readonly { readonly leaf: MergeLeaf; readonly mode: string; readonly clippingMask: boolean; readonly visible: boolean }[]): { readonly bytes: Uint8ClampedArray; readonly rect: PaintingRect } {
+  /** 把几个节点合成一张（不带背景），切出 leaves 不是空白的范围；都是空白 = 空的矩形。 */
+  private _flatten(nodes: DocNode[], leaves: readonly MergeLeaf[]): { readonly bytes: Uint8ClampedArray; readonly rect: PaintingRect } {
     let rect: PaintingRect | null = null;
-    for (const { leaf: l, visible } of nodes) if (visible && l.bboxW > 0) { const b = { x: l.bboxX, y: l.bboxY, w: l.bboxW, h: l.bboxH }; rect = rect ? unionRect(rect, b) : b; }
+    for (const l of leaves) if (l.bboxW > 0) { const b = { x: l.bboxX, y: l.bboxY, w: l.bboxW, h: l.bboxH }; rect = rect ? unionRect(rect, b) : b; }
     if (!rect) return { bytes: new Uint8ClampedArray(0), rect: { x: 0, y: 0, w: 0, h: 0 } };
     const board = this._boardOf();
     if (!board) throw new Error("painting: no graphics to merge layers with (the painting was made without one, or the graphics context is lost)");
-    const v = this._kernel!.layerTree!.view();
-    const all = board.compositeToBytes(nodes.map(({ leaf, mode, clippingMask, visible }): DocNode => ({ isGroup: false, id: leaf.id, opacity: leaf.opacity, mode, clippingMask, visible, pixels: leaf.pixels }) as DocNode), v.width, v.height);
+    const v = this._kernel!.layerTree!.view(), all = board.compositeToBytes(nodes, v.width, v.height);
     if (!all) throw new Error("painting: the layers could not be composited (the graphics context is lost)");
     const bytes = new Uint8ClampedArray(4 * rect.w * rect.h);
     for (let y = 0; y < rect.h; y++) { const from = 4 * ((rect.y + y) * v.width + rect.x); bytes.set(all.data.subarray(from, from + 4 * rect.w), 4 * y * rect.w); }
@@ -788,26 +779,31 @@ export class Painting implements WorkpieceBlob {
     const id = this._layerIn("layer_merge_down", e), got = this._mergeDownPair(id);
     if (typeof got === "string") throw new Error(`painting: layer ${id} cannot be merged down: ${got}`);
     const { top, under } = got;
-    const merged = this._flatten([{ leaf: under, mode: "source-over", clippingMask: false, visible: true }, { leaf: top, mode: top.mode, clippingMask: top.clippingMask && !under.clippingMask, visible: true }]);
+    if (top.bboxW <= 0) {   // 空白的：没有像素要合，删掉它，下面那个的设置不动
+      this._inToken(pass, "layer_merge_down", true, () => { if (!this._kernel!.layerTree!.removeLayer(id)) throw new Error(`painting: layer ${id} could not be merged down`); });
+      return { layer: under.id };
+    }
+    const node = (l: MergeLeaf, mode: string, clippingMask: boolean): DocNode => ({ isGroup: false, id: l.id, opacity: l.opacity, mode, clippingMask, visible: true, pixels: l.pixels }) as DocNode;
+    const merged = this._flatten([node(under, "source-over", false), node(top, top.mode, top.clippingMask && !under.clippingMask)], [under, top]);
     const resultClipping = top.clippingMask && under.clippingMask, layer = under.id;
     return this._inToken(pass, "layer_merge_down", true, () => {
       if (!this._kernel!.layerTree!.mergeDown(id, { ...merged, resultClipping })) throw new Error(`painting: layer ${id} could not be merged down`);
       return { layer };
     });
   }
-  private _layerMergeVisible(pass: WritePass, e: Dict): { readonly layer: number } {
-    if (Object.keys(e).some((k) => k !== "op")) throw new Error("painting: layer_merge_visible is { op }");
-    const no = this.mergeVisibleRefusal();
-    if (no) throw new Error(`painting: the visible layers cannot be merged: ${no}`);
-    const all = this._readable() as readonly MergeLeaf[], leaves = all.filter((l) => l.visible), keep = leaves[0].id, k = this._kernel!, tree = k.layerTree!;
-    const { bytes, rect } = this._flatten(all.map((leaf) => ({ leaf, mode: leaf.mode, clippingMask: leaf.clippingMask, visible: leaf.visible })));   // 藏着的也递、照藏着的算（剪贴蒙版照着它们找下面那一层）
-    const gone = leaves.slice(1).map((l) => l.id);
-    return this._inToken(pass, "layer_merge_visible", true, () => {
-      k.layerTiles.replaceLayer(keep, bytes, rect);
-      for (const [key, value] of [["opacity", 1], ["mode", "source-over"], ["clippingMask", false]] as const) tree.setLayerProp(keep, key, value);
-      for (const id of gone) if (!tree.removeLayer(id)) throw new Error(`painting: layer ${id} could not be merged`);
-      return { layer: keep };
-    });
+  private _layerMergeAll(pass: WritePass, e: Dict): { readonly layer: number } {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "name") || typeof e.name !== "string" || e.name === "") throw new Error("painting: layer_merge_all is { op, name (not empty) }");
+    const name = e.name, k = this._kernel!, tree = k.layerTree!, roots = [...this._readable()], active = tree.view().activeId;
+    const { bytes, rect } = this._flatten(this._docNodes(), this.layers()!.map((l) => this._leaf(l.id) as unknown as MergeLeaf));
+    try {
+      return this._inToken(pass, "layer_merge_all", true, () => {
+        const leaf = tree.addLayerTop(name);
+        if (!leaf) throw new Error("painting: this painting cannot hold another layer");
+        if (rect.w > 0) k.layerTiles.replaceLayer(leaf.id, bytes, rect);
+        for (const n of roots) if (n.visible) tree.setLayerProp(n.id, "visible", false);   // 组作为组藏，里面的不动
+        return { layer: leaf.id };
+      });
+    } finally { if (active !== null && tree.nodeById(active)) tree.setActive(active); }
   }
 
   /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读图层里的：上面盖着的伪图层不算。

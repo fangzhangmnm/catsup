@@ -1,4 +1,4 @@
-// test/paint-88-layer-ops.test.ts —— 绘制工单第 88 刀：图层的向下合并、合并看得见的、复制、清空、混合模式；图层页「…」里的四项和抽屉里的一格。
+// test/paint-88-layer-ops.test.ts —— 绘制工单第 88 刀：图层的向下合并、合并全部为新层、复制、清空、混合模式；图层页「…」里的四项和抽屉里的一格。
 // created 2026-12-17 by Claude Opus 5.5。对照都是算出来的：合并前后合成好的图比（8 位的合成结果再合成一次，一个通道最多差 1），撤销、重做逐字节比。
 import { PLAIN_SCREEN } from "./plain-screen.ts";
 import "../src/paint/kernel/test/kernel-shim.mjs";
@@ -6,7 +6,7 @@ import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
 import { describe, it, eq, assert } from "./runner.mjs";
 import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
 import type { ApiCall } from "../src/systems/api/registry.ts";
-import { LAYER_BLEND_MODES, paintLayers, paintLayerState, paintMergeVisibleRefusal } from "../src/systems/paint/index.ts";
+import { LAYER_BLEND_MODES, paintLayers, paintLayerState } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
@@ -71,13 +71,17 @@ describe("绘制工单第 88 刀：图层的合并、复制、清空、混合模
       s.d.redo(); eq(list(s), JSON.stringify(l1)); assert(same(picture(s), after), "重做");
     }
   });
-  it("向下合并合不了的：最底下、空白的；命令不做、说为什么，图层不变", () => {
+  it("向下合并：最底下的不做、说为什么；空白的 = 只删掉它，下面那个的设置不动", () => {
     const s = scene(), l0 = list(s);
     eq(paintLayerState(s.d.reader, ROOT, "color", s.bottom)!.mergeDown, "bottom");
     s.run(C("paint.merge_layer_down", { layer: s.bottom })); eq(said(s), "cannotMergeDown:bottom"); eq(list(s), l0);
     const blank = (s.run(C("paint.add_layer", { name: "空" })) as { layer: number }).layer;
-    eq(JSON.stringify(paintLayerState(s.d.reader, ROOT, "color", blank)), JSON.stringify({ blank: true, mergeDown: "empty" }));
-    s.run(C("paint.merge_layer_down", { layer: blank })); eq(said(s), "cannotMergeDown:empty");
+    eq(JSON.stringify(paintLayerState(s.d.reader, ROOT, "color", blank)), JSON.stringify({ blank: true, mergeDown: null }));
+    s.run(C("paint.set_layer", { layer: s.top, mode: "multiply", opacity: 0.5 }));
+    const l1 = list(s), pic = picture(s);
+    eq((s.run(C("paint.merge_layer_down", { layer: blank })) as { layer: number }).layer, s.top);
+    eq(paintLayers(s.d.reader, ROOT)!.map((l) => `${l.id}:${l.mode}:${l.opacity}`).join(), `${s.bottom}:source-over:1,${s.top}:multiply:0.5`); assert(same(pic, picture(s)), "画面不变");
+    s.d.undo(); eq(list(s), l1);
     eq(paintLayerState(s.d.reader, ROOT, "color", s.top)!.mergeDown, null);
   });
   it("背景不合进去：背景显示着时合并，图层里没画的地方还是空白", () => {
@@ -89,18 +93,17 @@ describe("绘制工单第 88 刀：图层的合并、复制、清空、混合模
     s.run(C("paint.merge_layer_down", { layer: s.top }));
     eq(blank(), had); assert(worst(picture(s), pic) <= 1, "看上去不变");
   });
-  it("合并看得见的：留下最下面看得见的那个；藏着的一个字节不动；看得见的不到两个 = 不做", () => {
+  it("合并全部为新层：新的在最上面、原来的都留着藏起来、像素一个字节不动；看上去不变；一步", () => {
     const s = scene();
-    const mid = (s.run(C("paint.duplicate_layer", { layer: s.bottom })) as { layer: number }).layer;   // 底、抄的底、上色
-    s.run(C("paint.set_layer", { layer: mid, visible: false, name: "藏着" }));
+    const mid = (s.run(C("paint.duplicate_layer", { layer: s.bottom })) as { layer: number }).layer;
+    s.run(C("paint.set_layer", { layer: mid, visible: false }));
     s.run(C("paint.set_layer", { layer: s.top, opacity: 0.5, mode: "multiply" }));
-    const before = picture(s), hidden = s.pixels(mid).slice(), l0 = list(s);
-    eq((s.run(C("paint.merge_visible_layers")) as { layer: number }).layer, s.bottom);
-    eq(paintLayers(s.d.reader, ROOT)!.map((l) => `${l.id}:${l.visible}:${l.mode}:${l.opacity}`).join(), `${s.bottom}:true:source-over:1,${mid}:false:source-over:1`);
-    assert(worst(before, picture(s)) <= 1, "看上去不变"); assert(same(hidden, s.pixels(mid)), "藏着的不动");
-    eq(paintMergeVisibleRefusal(s.d.reader, ROOT, "color"), "oneVisible");
-    s.run(C("paint.merge_visible_layers")); eq(said(s), "cannotMergeVisible:oneVisible");
-    s.d.undo(); eq(list(s), l0); assert(same(picture(s), before), "一步：撤销一次");
+    const before = picture(s), px = [s.bottom, mid, s.top].map((l) => s.pixels(l).slice()), l0 = list(s);
+    const made = (s.run(C("paint.merge_all_to_new_layer", { name: "合并 4" })) as { layer: number }).layer;
+    eq(paintLayers(s.d.reader, ROOT)!.map((l) => `${l.id}:${l.visible}:${l.mode}:${l.opacity}`).join(), `${s.bottom}:false:source-over:1,${mid}:false:source-over:1,${s.top}:false:multiply:0.5,${made}:true:source-over:1`);
+    assert(worst(before, picture(s)) <= 1, "看上去不变");
+    [s.bottom, mid, s.top].forEach((l, i) => assert(same(px[i], s.pixels(l)), "原来的不动"));
+    s.d.undo(); eq(list(s), l0); assert(same(picture(s), before), "撤销一次");
   });
   it("复制：在原来那个的正上面，设置和像素一样，之后互不相干；清空：texel 没了、图层和设置还在；清过的再清 = 说一句", () => {
     const s = scene();
@@ -147,21 +150,33 @@ describe("绘制工单第 88 刀：图层页", () => {
   }
   it("「…」里的四项：合不了的灰着写原因；点着的跟着留下的、抄出来的那一个", () => {
     const r = rig(), { s } = r;
-    eq(r.why(s.bottom, "merge_down"), "下面没有图层了"); eq(r.why(s.top, "merge_down"), undefined); eq(r.why(s.top, "merge_visible"), undefined);
+    eq(r.why(s.bottom, "merge_down"), "下面没有图层了"); eq(r.why(s.top, "merge_down"), undefined); eq(r.why(s.top, "merge_all"), undefined);
     r.menu(s.bottom, "duplicate");
     const copy = paintLayers(s.d.reader, ROOT)![1].id;
     eq(r.pointed(), copy, "点着抄出来的");
-    r.menu(copy, "clear"); eq(r.why(copy, "clear"), "这个图层是空白的"); eq(r.why(copy, "merge_down"), "这个图层是空白的");
+    r.menu(copy, "clear"); eq(r.why(copy, "clear"), "这个图层是空白的");
     s.d.undo();
     r.menu(copy, "merge_down"); eq(r.pointed(), s.bottom, "点着的合没了 = 点着留下的");
-    r.menu(s.top, "merge_visible"); eq(paintLayers(s.d.reader, ROOT)!.length, 1); eq(r.pointed(), s.bottom);
-    eq(r.why(s.bottom, "merge_visible"), "看得见的图层不到两个");
+    r.menu(s.top, "merge_all"); const now = paintLayers(s.d.reader, ROOT)!;
+    eq(now.map((l) => l.visible).join(), "false,false,true"); eq(now[2].name, "合并 3"); eq(r.pointed(), now[2].id, "点着新的");
   });
   it("合并的不是点着的那一个 = 点着的还是原来那一层", () => {
     const r = rig(), { s } = r;
     r.menu(s.top, "duplicate"); const copy = r.pointed();
     r.menu(s.top, "merge_down");
     eq(r.pointed(), copy);
+  });
+  it("页头和 Ctrl+E：向下合并点着的那一个；只剩一个图层时「删掉」变成「清空」", () => {
+    const r = rig(), { s } = r, head = () => r.k.ui.display.lists[PAINT_LAYERS_LIST]!.commands.map((c) => c.label).join();
+    eq(head(), "新建图层,向下合并,删掉");
+    r.k.ui.list(PAINT_LAYERS_LIST, { kind: "command", command: "paint_layers.merge_down" });
+    eq(paintLayers(s.d.reader, ROOT)!.length, 1); eq(head(), "新建图层,向下合并,清空");
+    r.k.ui.list(PAINT_LAYERS_LIST, { kind: "command", command: "paint_layers.remove" });
+    assert(paintLayerState(s.d.reader, ROOT, "color", s.bottom)!.blank, "清空了、图层还在");
+    s.d.undo(); s.d.undo(); eq(paintLayers(s.d.reader, ROOT)!.length, 2);
+    r.k.ui.list(PAINT_LAYERS_LIST, { kind: "tap", row: r.row(s.top).id, clicks: 1, shift: false, ctrl: false });   // 点着的是视图的位置，不跟撤销回来：重新点上面那一层
+    r.k.input.key({ kind: "down", key: "e", code: "KeyE", mods: { shift: false, ctrl: true, alt: false }, meta: false, repeat: false, t: 0 });
+    eq(paintLayers(s.d.reader, ROOT)!.length, 1, "Ctrl+E");
   });
   it("抽屉里的混合模式：改一格 = 一步", () => {
     const r = rig(), { s } = r;

@@ -161,6 +161,8 @@ export const WALK_PLACE: Layer = { id: "walk:place", bindings: [B("cancel", "wal
 export const WALK_FPS: Layer = { id: "walk:fps", exclusive: true, bindings: [B("tab", "walk.editInPlace", "原地编辑"), B("cancel", "walk.exit", "离开步行")] };
 
 /** [ ] = 画笔、橡皮小一点 / 大一点（WeebPaint 同款；交互内核照手上那把工具露着的那一格大小改）。 */
+/** Ctrl+E = 点着的图层向下合并（WeebPaint 同款；交互内核转给图层页的那一颗钮）。 */
+export const PAINT_MERGE_DOWN = "paint.merge_down";
 export const PAINT_SIZE_SMALLER = "paint.size_smaller", PAINT_SIZE_BIGGER = "paint.size_bigger";
 /** 绘制模式（绘制工单第 25 刀，2026-12-13；键 user 12-13 定 = 讨论日记 talks/20261213-paint-knife25-layout.md，tentative）：
  *  B = 画笔、E = 画笔 / 橡皮切换（WeebPaint 的键；这两条是 user 12-13 点名的，盖过 12-02「模式工具不配快捷键」——那一条说的是建模）；
@@ -174,6 +176,7 @@ export const PAINT: Layer = {
     B("shift+x", "modal:eyedropper", "吸管：下一下点哪里取哪里的颜色（Blender Shift+X）", (c) => !c.gesture),
     B("i", "modal:eyedropper", "吸管（WeebPaint I）", (c) => !c.gesture),
     B("[", PAINT_SIZE_SMALLER, "笔小一点（WeebPaint [）"), B("]", PAINT_SIZE_BIGGER, "笔大一点（WeebPaint ]）"),
+    B("ctrl+e", PAINT_MERGE_DOWN, "点着的图层向下合并（WeebPaint Ctrl+E）", (c) => !c.gesture),
   ],
 };
 

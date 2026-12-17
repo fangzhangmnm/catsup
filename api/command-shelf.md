@@ -50,12 +50,12 @@
 | `paint.fill` | 工具栏：工具栏 › 油漆桶（绘制模式） |
 | `paint.gradient_map` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 渐变映射… |
 | `paint.hue_saturation` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 色相 / 饱和度 / 亮度… |
+| `paint.merge_all_to_new_layer` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 合并全部为新层 |
 | `paint.merge_layer_down` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 向下合并 |
-| `paint.merge_visible_layers` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 合并看得见的 |
 | `paint.repack` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」 |
 | `paint.resample` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「改分辨率…」 |
 | `paint.scale_atlas` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 手动的 UV map 那一节的「改分辨率…」 |
-| `paint.split_layer_by_color` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 按颜色拆开… |
+| `paint.split_layer_by_color` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 按颜色拆分… |
 | `part.add_child` | 右键菜单：右键点在空处、点在点边面上 › 层次编辑 › 新建子物体 |
 | `part.apply_scale` | 右键菜单：只选着一个部件（缩放不是 1），右键点在它上 › 层次编辑 › 应用缩放 |
 | `part.join` | 右键菜单：选着几个部件，右键点在其中一个上 › 层次编辑 › 合并进这个 |

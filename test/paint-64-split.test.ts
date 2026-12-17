@@ -106,7 +106,7 @@ describe("绘制工单第 64 刀：按颜色拆图层", () => {
     const k = assembleInteraction({ doc: commandsThroughApi(s.d, s.api) as never, scene: SCENE, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, FREEFORM.newChild],
       keyItems: FREEFORM.keyItems, snapName: "Snap", camAct: (f) => f(cam), camera: () => cam, vp: { w: 800, h: 600 }, screen: PLAIN_SCREEN, document: port, colorNaming });
     k.ui.act(MODE_ITEM + "paint"); k.ui.act(HIERARCHY_WINDOW); k.ui.list(HIERARCHY_LIST, { kind: "page", page: PAINT_LAYERS_LIST });
-    const open = (layer: number): void => { const row = k.ui.display.lists[PAINT_LAYERS_LIST]!.rows.find((r) => r.id.startsWith(`l:${layer}:`))!; k.ui.list(PAINT_LAYERS_LIST, { kind: "menu", row: row.id, item: row.menu!.find((m) => m.label.startsWith("按颜色拆开"))!.id }); };
+    const open = (layer: number): void => { const row = k.ui.display.lists[PAINT_LAYERS_LIST]!.rows.find((r) => r.id.startsWith(`l:${layer}:`))!; k.ui.list(PAINT_LAYERS_LIST, { kind: "menu", row: row.id, item: row.menu!.find((m) => m.label.startsWith("按颜色拆分"))!.id }); };
     const chips = () => k.ui.display.dialog!.sections.flatMap((x) => x.fields).filter((f) => f.def.kind === "palette"), swatches = () => readPalette(chips()[0].value)!, step = s.d.topHistoryStep();
     for (const bad of ["", "{}", '[{"color":"red","label":"","note":""}]', '[{"color":"#ff0000"}]', 3]) eq(readPalette(bad), null); eq(readPalette("[]")!.length, 0);
     open(s.top); eq(k.ui.display.dialog, null, "只有一种颜色 = 不开弹窗，说一句");
