@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2401" viewBox="0 0 1560 2401" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="2401" fill="#fcfcfa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2442" viewBox="0 0 1560 2442" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="2442" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">可移植性、可复现性和联机的 Readiness（无头骑士）的设计</text>
 <text x="24.0" y="58.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">user 2026-12-15 讲的设计，12-16 又定了几处。词照词典：用户态、系统、系统的底座、真相；括号里是 user 先用的比喻（「比喻不是特别好，但先用这个」）。「内核」不是官方词，有歧义，这张图不用。</text>
 <text x="24.0" y="76.0" font-size="13" fill="#666" font-weight="normal" text-anchor="start">这张是定义：红框 = 现在的程序和定义不一样的地方（user：「如果现状有漂移，是我们漂了，不是我的设计漂了」）。标【AI 读代码】的 user 没逐条看过。as-of 2026-12-16。</text>
@@ -192,7 +192,7 @@
 <text x="1183.5" y="1540.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下一次碰到、对不上的时候再传。网络传输的成本降到最低。</text>
 <text x="1183.5" y="1563.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">以后做游戏也照这个设计。</text>
 <text x="24.0" y="1622.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">五、两个产品里各层现在是什么</text>
-<text x="276.0" y="1622.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">【AI 读代码，2026-12-16，绘制返工第 1–8、10、12–15、17 刀之后；画画 = 三维里的拷贝：画画仓的 catsup-version 分支，v0.15.0 加子步】</text>
+<text x="276.0" y="1622.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">【AI 读代码，2026-12-17，绘制返工第 30 刀；画画 = 三维里的拷贝：画画仓的 catsup-version 分支】</text>
 <rect x="24" y="1634" width="1512" height="30" fill="#37474f"/>
 <text x="32.0" y="1654.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">层</text>
 <text x="182.0" y="1654.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">三维</text>
@@ -233,8 +233,8 @@
 <text x="182.0" y="1975.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">元婴 src/document-model/：asset、property、attribute、blob；撤销记录；规矩。</text>
 <text x="822.0" y="1975.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">workpiece（src/backend/workpiece/）和图块（src/backend/tiles/）：图层树、图块、选区、背景；撤销记录。</text>
 <text x="24.0" y="2028.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">六、现在和定义不一样的地方</text>
-<text x="259.0" y="2028.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">红框 = 还不一样；绿框 = 绘制返工里改好了的（2026-12-16）</text>
-<rect x="24.0" y="2040.0" width="434.1" height="161.0" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="259.0" y="2028.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">红框 = 还不一样；绿框 = 绘制返工里改好了的（2026-12-17）</text>
+<rect x="24.0" y="2040.0" width="434.1" height="202.0" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="36.0" y="2062.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">两个撤销系统：undo history 只剩一条</text>
 <text x="36.0" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-15：「我们有两个撤销系统这个东西确实是我没好好设计，这就</text>
 <text x="36.0" y="2102.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">是我们这个画画软件嵌入的问题。」</text>
@@ -242,31 +242,33 @@
 <text x="36.0" y="2143.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">里（一张 image 的内容）；画画封的每一步经子步的口交进来，退到哪</text>
 <text x="36.0" y="2161.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">个子步、落定时怎么合并由画画自己答，三维不替它记账。</text>
 <text x="36.0" y="2184.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user：「以后要思考下怎么做双黄蛋，这个也归那一轮。」</text>
-<rect x="476.1" y="2040.0" width="434.1" height="161.0" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
+<rect x="476.1" y="2040.0" width="434.1" height="202.0" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
 <text x="488.1" y="2062.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画把撤销交给宿主的那个口，用上了</text>
 <text x="488.1" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码】画画给三维留的口 = 封好的步交给宿主存（2026-11-10 </text>
 <text x="488.1" y="2102.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">加的；画画的 API 上叫 stepHost，里面是 HostedSteps）。</text>
 <text x="488.1" y="2125.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在三维用的是它：画的底座建一张画时，经子步的模块 </text>
 <text x="488.1" y="2143.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">HostedSubsteps 把 HostedSteps 递进去。一张画只拿画画的一个装配</text>
 <text x="488.1" y="2161.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">根 WeebPaintBackend，步的账是装配根建的那一份（2026-12-17）。</text>
-<rect x="928.2" y="2040.0" width="607.8" height="161.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
-<text x="940.2" y="2062.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维绕过了画画的系统：三样做了两样</text>
+<rect x="928.2" y="2040.0" width="607.8" height="202.0" rx="8" fill="#f1f8f1" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="940.2" y="2062.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维绕过了画画的系统：三样都改好了</text>
 <text x="940.2" y="2084.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">user 12-15：「对，这错了，地核加地幔才是无头骑士，可能画画那时候我也没有界定的特别清楚吧。」</text>
 <text x="940.2" y="2107.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了：① 一笔——三维的系统算出伪图层，直接递给画画的系统去合成、落层，不经过两边的真相。② </text>
 <text x="940.2" y="2125.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销——左边两格。</text>
-<text x="940.2" y="2148.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 图层的操作做了一半（2026-12-17）：加、删、改、换先后、复制、清空、合并、按颜色拆、背景、</text>
-<text x="940.2" y="2166.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">裁画布、调色都叫画画的装配根，能不能做、做完什么样只有画画那一份规矩。没做：照表搬 texel、合</text>
-<text x="940.2" y="2184.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">成和落层、存取，画的底座还自己拿画画的零件做；新图层「放在最上面」还直接写图层树。</text>
-<rect x="24.0" y="2213.0" width="747.0" height="102.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
-<text x="36.0" y="2235.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画自己的用户态里也有系统的东西</text>
-<text x="36.0" y="2257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码】盖印、把图层组烤成一层：合成是画画的 app 壳做的。按颜色拆图层：丢掉空的、排先后、重名加序号在 app 壳</text>
-<text x="36.0" y="2275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">里。</text>
-<text x="36.0" y="2298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画画的 app 壳自己也没有全经画画的 API（WeebPaintBackend 文件头：app.ts 还自己装同一套零件）。</text>
-<rect x="789.0" y="2213.0" width="747.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
-<text x="801.0" y="2235.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维的系统还不是无头的地方</text>
-<text x="801.0" y="2257.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑士」：线以下碰浏览器的只有渲染引擎和 PWA</text>
-<text x="801.0" y="2275.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">容器；往上 import 的只有两处。</text>
-<text x="801.0" y="2298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">绘制这一摊查过、有守卫：绘制系统、画的底座不碰浏览器的全局，app 壳里没有 shader。</text>
-<text x="24.0" y="2357.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、双黄蛋：系统叫系统</text>
-<text x="24.0" y="2381.0" font-size="13" fill="#333" font-weight="normal" text-anchor="start">找时间专门写。</text>
+<text x="940.2" y="2148.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 图层的操作、合成和落层、存和开都叫画画的装配根；搬 texel、填色叫画画的插件、递装配根。能</text>
+<text x="940.2" y="2166.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不能做、做完什么样只有画画那一份规矩。画的底座不开写令牌，没有直接写画画真相的地方。</text>
+<text x="940.2" y="2189.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">守着它的：画的底座拿内核的每个模块要说得出是哪一种（装配根、插件、类型、算法和常数、显卡接</text>
+<text x="940.2" y="2207.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">口），画画的零件不许有（test/paint-kernel-surface.test.ts、</text>
+<text x="940.2" y="2225.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">painting-token-guard.test.ts）。</text>
+<rect x="24.0" y="2254.0" width="747.0" height="102.0" rx="8" fill="#fdf3f2" stroke="#b3261e" stroke-width="1.5"/>
+<text x="36.0" y="2276.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">画画自己的用户态里也有系统的东西</text>
+<text x="36.0" y="2298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">【AI 读代码，2026-12-16，没有重查画画的 main】盖印、把图层组烤成一层：合成是画画的 app 壳做的（三维用的 </text>
+<text x="36.0" y="2316.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">catsup-version 分支上已经收进装配根）。按颜色拆图层：丢掉空的、排先后、重名加序号在 app 壳里。</text>
+<text x="36.0" y="2339.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画画的 app 壳自己也没有全经画画的 API（WeebPaintBackend 文件头：app.ts 还自己装同一套零件）。</text>
+<rect x="789.0" y="2254.0" width="747.0" height="102.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
+<text x="801.0" y="2276.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">三维的系统还不是无头的地方</text>
+<text x="801.0" y="2298.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这张图没有重查。现在的名单在三维仓 CLAUDE.md 第五节「系统层和以下是无头骑士」：线以下碰浏览器的只有渲染引擎和 PWA</text>
+<text x="801.0" y="2316.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">容器；往上 import 的只有两处。</text>
+<text x="801.0" y="2339.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">绘制这一摊查过、有守卫：绘制系统、画的底座不碰浏览器的全局，app 壳里没有 shader。</text>
+<text x="24.0" y="2398.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">七、双黄蛋：系统叫系统</text>
+<text x="24.0" y="2422.0" font-size="13" fill="#333" font-weight="normal" text-anchor="start">找时间专门写。</text>
 </svg>
