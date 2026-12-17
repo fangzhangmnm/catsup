@@ -24,7 +24,7 @@
 //   文件里每一格要么不写（= 跟填它的那个预设，表改了跟着变），要么写自己的值（= 覆盖）。
 // 引擎不认识这个文件里的任何东西：它只收 resolveLook 交出去的 Look（src/minccino/contract/look.ts，每一格都明写）。
 import type { Look, LookCell, LookColor, LookColorAxis, LookEnvironment, LookGlow, LookLight, LookLine, LookMarks, LookPalette, LookPanel, LookPixel, LookShading, LookShell, LookSurface } from "./render-engine.ts";
-import { CELL_CHECKS } from "./check.ts";
+import { CELL_CHECKS, hasRetiredFovY } from "./check.ts";
 import { ENGINE_PLAIN_LOOK, lookGapsOf } from "./render-engine.ts";
 import { DEFAULT_FOV_Y, DEVICES, NO_DEVICE, type DeviceFill, type DeviceShell } from "./devices.ts";
 import { RENDER_BLOCKS, renderFill, type RenderFill } from "./render-strategies.ts";
@@ -52,7 +52,7 @@ const lineOf = (l: StoredLine): LookLine => (l.edge_style.kind === "pixel_outlin
 export interface StoredTones { readonly levels: number | null; readonly bits_per_channel: number | null }
 
 /** 画风的摄像机那一格：竖直视场角（弧度）。 */
-export interface LookCamera { readonly fov_y: number }
+export interface LookCamera { readonly fov_y_recommendation: number }
 
 /** 文件里的一份画风。 */
 export interface StoredLook {
@@ -75,8 +75,9 @@ export interface StoredLook {
   readonly render_strategy?: string;
   /** 颜色轴里画风自己的那一半：抖动（怎么画）。色板 2.19.0 搬到屏幕（下面的 palette）；老文件这一格里的 palette 读的时候不理、存的时候不写（lookGaps 说一句）。 */
   readonly color?: { readonly dither: LookColorAxis["dither"] };
-  /** 摄像机（look 子模块 2.23.0；user 2026-12-16「推荐fov属于画风，相机跟着动……画风里面专门开一个摄像机的」）：竖直视场角，弧度。不写 = 照屏幕推荐的（设备表的 fov_y）。
-   *  相机跟着画风走（src/user-space/interaction/look-camera.ts）；引擎不从画风里读它。 */
+  /** 摄像机（look 子模块 2.23.0；user 2026-12-16「推荐fov属于画风，相机跟着动……画风里面专门开一个摄像机的」）：推荐的竖直视场角，弧度。不写 = 照屏幕推荐的（设备表的 fov_y_recommendation）。
+   *  真相是相机的 fov_y（user 2026-12-17：「画风是视场角推荐，相机是真相」）：人动了画风，相机换成推荐的（src/user-space/interaction/look-camera.ts）；引擎不从画风里读它。
+   *  2.24.0（2026-12-17）由 fov_y 改名。 */
   readonly camera?: LookCamera;
   /** 屏幕模板（设备表里的 id；「无」也是一台）。 */
   readonly device?: string;
@@ -117,7 +118,7 @@ export type FilledLook = StoredLook & { readonly [K in Exclude<TemplateSlot, "en
 const has = (s: StoredLook, k: string): boolean => (s as unknown as Record<string, unknown>)[k] !== undefined;
 /** 这一份画风里写了自己的值、不跟画风模板的是哪几格（没有模板 = 空：每一格都是它自己的）。子预设下面改过的格也算（屏幕的块、配色）：
  *  画风点名的子预设不再是原样了，画风就是「自定义」（user 12-15「换了子预设当然要变」）。 */
-export const overriddenSlots = (s: StoredLook): string[] => (s.preset === undefined ? [] : [...TEMPLATE_SLOTS, ...DEVICE_BLOCKS, "panel_palette"].filter((k) => has(s, k)));
+export const overriddenSlots = (s: StoredLook): string[] => (s.preset === undefined ? [] : [...TEMPLATE_SLOTS, ...DEVICE_BLOCKS, "panel_palette"].filter((k) => has(s, k) && !(k === "camera" && hasRetiredFovY(s.camera))));
 /** 去掉画风模板那几格、子预设下面改过的格（= 整份重新跟模板）；别的格（含程序不认识的）原样留着。 */
 export function followTemplate(s: StoredLook): StoredLook {
   const o: Record<string, unknown> = { ...s };
@@ -233,6 +234,7 @@ export function resolveLook(stored: StoredLook): { readonly look: Look; readonly
   const { filled: s, notes: templateNotes } = fillTemplate(stored), notes = [...templateNotes];
   if (hasRetiredPalette(stored)) notes.push("画风颜色那一格里的色板这一版搬到了屏幕：文件里那一份不读，存的时候不写（在屏幕 › 颜色里重新选）");
   if (hasRetiredLighting(stored)) notes.push("画风的「光照」那一格这一版拆成了光源和面的着色：文件里那一份不读，存的时候不写（在环境 › 光源、渲染 › 面的着色里重新选）");
+  if (hasRetiredFovY(stored.camera)) notes.push("画风推荐的视场角这一版改了名字：文件里那一份不读，存的时候不写（相机的视场角没动；要画风自己推荐一个，在摄像机里重新选）");
   let d = deviceFill(s.device);
   if (!d) { notes.push(`模拟屏幕「${s.device}」这个程序不认识：跟屏幕的几块照「不模拟」画`); d = NO_DEVICE; }
   const tones = s.tones ?? d.tones;
@@ -274,9 +276,11 @@ export function lookGaps(s: StoredLook): readonly string[] {
 }
 
 /** 屏幕推荐的竖直视场角（弧度）；屏不认识 = 缺省。 */
-export const screenFovY = (s: StoredLook): number => deviceFill(fillTemplate(s).filled.device)?.fov_y ?? DEFAULT_FOV_Y;
-/** 这一份画风的竖直视场角（弧度）：自己写了的 → 屏幕推荐的。相机照它走。 */
-export const lookFovY = (s: StoredLook): number => fillTemplate(s).filled.camera?.fov_y ?? screenFovY(s);
+export const screenFovYRecommendation = (s: StoredLook): number => deviceFill(fillTemplate(s).filled.device)?.fov_y_recommendation ?? DEFAULT_FOV_Y;
+/** 这一份画风推荐的竖直视场角（弧度）：自己写了的 → 屏幕推荐的。只是推荐，真相是相机的 fov_y（src/user-space/interaction/look-camera.ts）。 */
+export const lookFovYRecommendation = (s: StoredLook): number => fillTemplate(s).filled.camera?.fov_y_recommendation ?? screenFovYRecommendation(s);
+/** 画风自己写的摄像机那一格；没写、写的是退役的老名字 = undefined（跟屏幕推荐的）。 */
+export const ownCamera = (s: StoredLook): LookCamera | undefined => (hasRetiredFovY(s.camera) ? undefined : s.camera);
 
 /** 全屏（视图里和画风正交的一格，src/user-space/workbench/keys.ts 的 SCREEN_FILL）：模拟屏幕的固定分辨率换成铺满，一个画面像素照屏幕自己的大小（pixel_size），壳画成窗口四边的一圈框。
  *  「不模拟」（没有面板、没有壳）和本来就铺满的不动。分辨率、像素高宽比都不变，放大照旧是整数倍，壳的框收到最窄。 */
@@ -309,6 +313,7 @@ const hasRetiredLighting = (s: StoredLook): boolean => "lighting" in s;
 function withoutRetired(s0: StoredLook): StoredLook {
   let s = s0;
   if (hasRetiredLighting(s)) { const { lighting: _, ...rest } = s as unknown as Record<string, unknown>; s = rest as unknown as StoredLook; }
+  if (hasRetiredFovY(s.camera)) { const { camera: _, ...rest } = s; s = rest; }
   if (!hasRetiredPalette(s)) return s;
   const { palette: _, ...color } = s.color as Record<string, unknown>;
   return { ...s, color } as unknown as StoredLook;

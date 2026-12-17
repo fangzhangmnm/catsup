@@ -9,7 +9,7 @@ import { describe, it, assert, eq } from "./runner.mjs";
 import { FEEL_PIXELS_HIGH, layoutScreen, onPage, viewportOf, type ScreenSpec } from "../src/minccino/screen-layout.ts";
 import { compileLook } from "../src/minccino/recipe/compile.ts";
 import { DEVICES } from "../src/look/devices.ts";
-import { lookFovY, resolveLook, withScreenFill } from "../src/look/stored.ts";
+import { lookFovYRecommendation, resolveLook, withScreenFill } from "../src/look/stored.ts";
 import { LOOK_TREE, lookLeaves } from "../src/look/tree.ts";
 import { REF_VP_H, XG_RING_PX } from "../src/controller/feel.ts";
 import { EDITOR_CAMERA } from "../src/user-space/workbench/keys.ts";
@@ -83,13 +83,13 @@ describe("屏是 3D 的唯一视口", () => {
     eq(own.cropped_from, 16 / 9, "改了宽高，裁下来的属性丢了");
   });
 
-  it("视场角归画风：不写 = 屏幕推荐的，写了 = 自己的；「不模拟」= 新文档那台相机的", () => {
+  it("画风推荐的视场角：不写 = 屏幕推荐的，写了 = 自己的；「不模拟」= 新文档那台相机的", () => {
     for (const d of DEVICES) {
-      eq(lookFovY({ ...base, device: d.id } as typeof base), d.fill.fov_y, d.id);
-      assert(d.fill.fov_y > 0.2 && d.fill.fov_y < 1.5, d.id);
-      eq(lookFovY({ ...base, device: d.id, camera: { fov_y: 1 } } as typeof base), 1, d.id);
+      eq(lookFovYRecommendation({ ...base, device: d.id } as typeof base), d.fill.fov_y_recommendation, d.id);
+      assert(d.fill.fov_y_recommendation > 0.2 && d.fill.fov_y_recommendation < 1.5, d.id);
+      eq(lookFovYRecommendation({ ...base, device: d.id, camera: { fov_y_recommendation: 1 } } as typeof base), 1, d.id);
     }
-    eq(lookFovY({ ...base, device: "none" } as typeof base), EDITOR_CAMERA.initial.fov_y);
+    eq(lookFovYRecommendation({ ...base, device: "none" } as typeof base), EDITOR_CAMERA.initial.fov_y);
   });
 
   it("页面 ↔ 屏来回对得上；屏的左上角 = (0, 0)", () => {

@@ -79,7 +79,9 @@ const opt = (v: unknown, f: (x: unknown) => boolean): boolean => v === undefined
 const marks = (v: unknown): boolean => obj(v) && colors(v, "face_selected", "face_active", "face_hover", "edge_selected", "edge_active", "point_selected", "point_active", "warn") && bool(v.keep);   // faces（选中的面怎么画）look 子模块 2.22.0 退役：老文件里写着的不理
 
 /** 摄像机（look 子模块 2.23.0）：竖直视场角，弧度，0 到 π 之间。 */
-const camera = (v: unknown): boolean => obj(v) && num(v.fov_y) && v.fov_y > 0 && v.fov_y < Math.PI;
+const camera = (v: unknown): boolean => obj(v) && (hasRetiredFovY(v) || (num(v.fov_y_recommendation) && v.fov_y_recommendation > 0 && v.fov_y_recommendation < Math.PI));
+/** 摄像机那一格是 2.23.0 存的老名字 fov_y（2026-12-17 改名）：退役，读的时候不理、存的时候不写，整份画风照样合法。 */
+export const hasRetiredFovY = (camera: unknown): boolean => obj(camera) && "fov_y" in camera && !("fov_y_recommendation" in camera);
 const word = (v: unknown): boolean => typeof v === "string" && v.length > 0;
 /** 文件里的一份画风（src/look/stored.ts 的 StoredLook）：写了画风模板（preset）= 模板填的几格写了的都对、没写的跟模板；没写模板 = 那几格都得在。屏幕的七块写了的都对。
  *  模板、屏幕模板的名字只要是一个不空的词：这个程序不认识的照样合法（填的时候照「线稿」/「不模拟」、说一句）。 */

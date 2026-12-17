@@ -76,7 +76,6 @@ import type { ConfigDevicePort } from "../user-space/workbench/config.ts";
 import { deviceKvGetJson, deviceKvPersistent, deviceKvSetJson } from "./device-kv.ts";
 import { deployment } from "../deployment.ts";
 import { showHintLines } from "./site-hint.ts";
-import { cameraFollowsLook } from "../user-space/interaction/look-camera.ts";
 import { ACTIVE_PATH, EDITOR_CAMERA, LOOK, MODE, QUANT_CURVE, SCREEN_FILL, WORKBENCH_KEYS, type EditorCamera, type FloatWindowState } from "../user-space/workbench/keys.ts";
 import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { readEditAids, type EditAids } from "../user-space/interaction/edit-aids.ts";
@@ -335,7 +334,6 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   if (start.workbench) for (const u of importWorkbench(wb, start.workbench as WorkbenchStored)) unread.push(`${u.at}：${u.why}`);
   if (start.activePath) wb.view.set(ACTIVE_PATH, [...start.activePath], scene);
 
-  cameraFollowsLook(wb, scene);   // 视场角跟着画风走（打开时对齐一次；之后写画风的那一处叫它）
   // 相机归工作台（按编辑器场景各记一份）：画和指针用的 OrbitCamera 是从工作台的值照出来的。
   const cam = new OrbitCamera();
   let camValue: EditorCamera | null = null;

@@ -3,7 +3,7 @@
 // 用法：node scripts/look-values.mts [提交] [--out=<文件夹>]
 //   提交 = 和谁比；不写 = 上一个提交（src、lib 里有没提交的改动 = 和 HEAD 比；没有 = 和 HEAD~1 比）。
 //   --out = 两边的值留一份：before / after 各一份 look.json（交给引擎的画风的值）、knobs.json（翻成的引擎旋钮）。不写 = 不留。
-// 一片叶子比三样：look = resolveLook 填满的画风（引擎的 setLook 收的就是它）；knobs = compileLook 翻成的旋钮和画不出来的几样；fov_y = 画风给相机的视场角（不在 look 里）。
+// 一片叶子比三样：look = resolveLook 填满的画风（引擎的 setLook 收的就是它）；knobs = compileLook 翻成的旋钮和画不出来的几样；fov_y = 画风推荐给相机的视场角（不在 look 里）。
 // 看不见的：引擎里面和 shader 的改动、把手和叠加层的颜色、环境和表面的配方里面的数（look 里只有配方的名字）。动了那几样 = 拍牵到的那几片看：node scripts/probe-screen-preview.mts --compare <画风> …
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -18,7 +18,7 @@ export interface ValueChange { readonly at: string; readonly was: string; readon
 /** 现在这份源码里每片叶子的值。源码在这里面才载：比的时候这个文件也在要比的那个提交里跑。 */
 export async function lookValues(): Promise<LookValues> {
   const { lookLeaves } = await import("../src/look/tree.ts"), stored = await import("../src/look/stored.ts"), { compileLook } = await import("../src/minccino/recipe/compile.ts");
-  const fov = (stored as { lookFovY?: typeof stored.lookFovY }).lookFovY;   // 2026-12-16 之前没有这一样
+  const fov = stored.lookFovYRecommendation ?? (stored as { lookFovY?: typeof stored.lookFovYRecommendation }).lookFovY;   // 2026-12-17 之前叫 lookFovY，2026-12-16 之前没有这一样
   return Object.fromEntries(lookLeaves().map((l) => {
     const r = stored.resolveLook(l.look);
     return [l.id, { name: l.name, look: { ...r.look, notes: r.notes }, knobs: compileLook(r.look), fov_y: fov ? fov(l.look) : null }];
