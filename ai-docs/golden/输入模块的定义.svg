@@ -48,8 +48,8 @@
 <rect x="24.0" y="390.0" width="353.2" height="386.0" rx="8" fill="#f1f1f8" stroke="#555" stroke-width="1.5"/>
 <text x="36.0" y="412.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">接线</text>
 <text x="36.0" y="432.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">input-devices/：dom.ts · keyboard-input-router.ts </text>
-<text x="36.0" y="447.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· context-menu.ts · text-control.ts · controller</text>
-<text x="36.0" y="462.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">/input-gate.ts（输入闸）</text>
+<text x="36.0" y="447.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">· context-menu.ts · text-control.ts · input-abst</text>
+<text x="36.0" y="462.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">raction/input-gate.ts（输入闸）</text>
 <text x="36.0" y="483.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">浏览器的指针、触摸、键盘、滚轮、WebXR 事件接进来；</text>
 <text x="36.0" y="501.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">指针捕获；键盘、浏览器的右键菜单给不给浏览器（焦点在</text>
 <text x="36.0" y="519.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">能打字的控件上、输入法组字）；开着的面拿走输入。滚轮</text>
@@ -360,18 +360,16 @@
 <rect x="24" y="2539.0" width="1512" height="136.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="2557.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一下键</text>
 <text x="214.2" y="2557.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">焦点在能打字的控件上（输入框、输入法组字）= 给浏览器</text>
-<text x="214.2" y="2575.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，不交；开着的面（图库页、对话框）= 输入闸拦下；落在</text>
-<text x="214.2" y="2593.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">旁边的小窗（参考窗、画布小窗）= 交，标「旁边」；别的</text>
-<text x="214.2" y="2611.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> = 画布的</text>
+<text x="214.2" y="2575.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">，不交；开着的面（图库页、对话框）= 输入闸拦下；指着</text>
+<text x="214.2" y="2593.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">浮窗 = 浮窗的；别的 = 主视口的。先后的全文在第八节</text>
 <text x="560.3" y="2557.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">回车 = 确定；Esc = 取消；别的 = </text>
 <text x="560.3" y="2575.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键（带修饰键）</text>
 <text x="797.1" y="2557.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">⓪ 弹窗开着：确定 = 落定、取消 = 像没做过；别的键不接，按在视口上的那一</text>
-<text x="797.1" y="2575.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下吃掉。① 旁边的小窗：只认文档的动作（Ctrl+S、Ctrl+O）。② 菜单开着：</text>
-<text x="797.1" y="2593.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取消 = 关菜单；右键页开着、键表认出了动作 = 先关页、再照做（user 定）。</text>
-<text x="797.1" y="2611.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 手势开着：先问这把工具认不认（插入拖着时 I / B / O）。④ 马后炮亮着</text>
-<text x="797.1" y="2629.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">：确定 = 收起；没有手势时取消也 = 收起，右下只剩仪表盘（user 定）。⑤ </text>
-<text x="797.1" y="2647.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键表 + 上下文认成动作。⑥ 都不认：交工具的底座（锁轴、打数、确定 = 落定</text>
-<text x="797.1" y="2665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、取消 = 取消这一下）</text>
+<text x="797.1" y="2575.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">下吃掉。② 菜单开着：取消 = 关菜单；右键页开着、键表认出了动作 = 先关页</text>
+<text x="797.1" y="2593.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、再照做（user 定）。③ 手势开着：先问这把工具认不认（插入拖着时 I / B </text>
+<text x="797.1" y="2611.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">/ O）。④ 马后炮亮着：确定 = 收起；没有手势时取消也 = 收起，右下只剩仪表</text>
+<text x="797.1" y="2629.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">盘（user 定）。⑤ 键表 + 上下文认成动作。⑥ 都不认：交工具的底座（锁轴、</text>
+<text x="797.1" y="2647.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">打数、确定 = 落定、取消 = 取消这一下）</text>
 <text x="1270.7" y="2557.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 15、21 刀）：回车、Esc 交成 co</text>
 <text x="1270.7" y="2575.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">nfirm() / cancel()，不再当键交；取消先</text>
 <text x="1270.7" y="2593.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">关弹出、再收马后炮；右键页开着时快捷键先</text>
@@ -379,138 +377,138 @@
 <text x="1270.7" y="2629.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">还登记在输入闸上、把键盘拿走，Esc 是设备</text>
 <text x="1270.7" y="2647.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">层的键盘路由问输入闸、由菜单自己关的，没</text>
 <text x="1270.7" y="2665.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">经过交互内核的「取消」（第 29 刀）</text>
-<rect x="24" y="2675.0" width="1512" height="82.0" fill="#fff" stroke="#ccc"/>
+<rect x="24" y="2675.0" width="1512" height="64.0" fill="#fff" stroke="#ccc"/>
 <text x="32.0" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘归哪一块</text>
-<text x="214.2" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有悬停的设备（鼠标、近屏的笔）= 指针底下那一块；没有</text>
-<text x="214.2" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">悬停的（手指）= 最后按在哪一块；手势开着时不挪。焦点</text>
-<text x="214.2" y="2729.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在能打字的控件上照旧先给浏览器</text>
-<text x="560.3" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（交出 keyboardPlace：那一下的</text>
-<text x="560.3" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落点，不透明）</text>
-<text x="797.1" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（不归交互内核：地盘是宿主认的；输入闸照它登记「键盘归参考窗」，键带「</text>
-<text x="797.1" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">旁边」交进来）</text>
-<text x="1270.7" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 22 刀，暂定）：参考窗照它判，浏</text>
-<text x="1270.7" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">览器的焦点跟过去。以前看焦点：点过窗身再</text>
-<text x="1270.7" y="2729.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点视口，键留在窗上进不了三维。画布小窗只</text>
-<text x="1270.7" y="2747.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">在老程序里，没换</text>
-<rect x="24" y="2757.0" width="1512" height="82.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">指针按下</text>
-<text x="214.2" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一下按下都先报上去，带落在哪（画布上没有、落点）；</text>
-<text x="214.2" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落在界面元素上（菜单、小窗、工具栏）= 报完网页自己处</text>
-<text x="214.2" y="2811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">理；落在视口上 = 报完没被吃掉再交</text>
-<text x="560.3" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">按下（pressAnywhere，不管落在哪）</text>
-<text x="560.3" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；落在视口上的再交点选（或者悬停、</text>
-<text x="560.3" y="2811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拖……照第六节）</text>
-<text x="797.1" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 菜单开着、按在它外面：关菜单；落在视口上 = 被吃掉，不交给工具（以前出</text>
-<text x="797.1" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">过「点外面关菜单的同时起了一笔」），落在别的钮上 = 钮照常。② 手势开着：</text>
-<text x="797.1" y="2811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交工具。③ 别的：交工具的底座</text>
-<text x="1270.7" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 17 刀）：四个菜单零件不再自己在</text>
-<text x="1270.7" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> document 上听，登记进开着的菜单的名册</text>
-<text x="1270.7" y="2811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；输入闸本来就不挡菜单外的指针，菜单那一</text>
-<text x="1270.7" y="2829.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">类只拿键盘</text>
-<rect x="24" y="2839.0" width="1512" height="64.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="2857.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键</text>
-<text x="214.2" y="2857.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标右键（没拖成视角）；手指长按；笔重按之后停住（不</text>
-<text x="214.2" y="2875.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">分工具，手势开着不起算；第 24 刀）</text>
-<text x="560.3" y="2857.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键</text>
-<text x="797.1" y="2857.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势外 = 弹菜单；手势里 = 问工具（原地留下这一步，或者取消）</text>
-<text x="1270.7" y="2857.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 16 刀）：只交 rightClick() 一</text>
-<text x="1270.7" y="2875.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">次，交互内核分（手势里 base.secondary、</text>
-<text x="1270.7" y="2893.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势外 base.context）</text>
-<rect x="24" y="2903.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="2921.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">界面上的「完成」「取消」钮</text>
-<text x="214.2" y="2921.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（网页的钮）</text>
-<text x="560.3" y="2921.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（不经输入模块）</text>
-<text x="797.1" y="2921.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">直接是确定、取消，走和回车、Esc 同一条路</text>
-<text x="1270.7" y="2921.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 15 刀）：钮直接叫交互内核的确定</text>
-<text x="1270.7" y="2939.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、取消</text>
-<rect x="24.0" y="2963.0" width="649.6" height="102.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="36.0" y="2985.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">键鼠快捷 = 一门语言，不是新的输入</text>
-<text x="36.0" y="3007.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用的就是第六节的音位：按 G / R / S = 键，挪鼠标定量 = 悬停，点一下或回车落定 = 点选或确定，Esc = </text>
-<text x="36.0" y="3025.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取消（user 12-11「键鼠快捷就是音位啊，就是相当于更像一个语言」）。</text>
-<text x="36.0" y="3048.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入模块不为它加东西；要谈的是这门语言的语法（《交互的规则》那一边）。</text>
-<rect x="691.6" y="2963.0" width="844.4" height="102.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="703.6" y="2985.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">菜单、小窗是交互内核的子状态</text>
-<text x="703.6" y="3007.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">菜单开着、手势开着、马后炮亮着、键落在旁边的小窗：都是交互内核里的状态，它们决定同一个音位此刻是什么意思。输入模块不知道它们。</text>
-<text x="703.6" y="3030.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入闸只留给不归交互内核的面（图库页、对话框）：那些面开着时，键盘和指针整个不进来。（现在：弹出菜单、多级菜单还在输入闸上，见上表</text>
-<text x="703.6" y="3048.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「一下键」那一行。）</text>
-<rect x="24.0" y="3079.0" width="1512.0" height="176.0" rx="8" fill="#eef6ee" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="36.0" y="3101.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">user 12-11 晚定的（第 20、24 刀写进这张图）</text>
-<text x="36.0" y="3123.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Esc 先后一层一层关，先右键（user 定）：取消 = 关弹出 → 收马后炮 → 键表（退一层）→ 工具。</text>
-<text x="36.0" y="3146.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">马后炮 Esc 收起之后变成马前炮，右下只剩工具仪表盘（user 定）。</text>
-<text x="36.0" y="3169.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键菜单开着时按快捷键 = 按了菜单上的一颗实体钮：菜单关掉、照做；回车不选高亮项，没有摇杆导航（user 定）。</text>
-<text x="36.0" y="3192.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Ctrl+Z 全局共通；画画和三维共用一本撤销（user 定）。窗吃哪些键 12-16 定了，见第八节。</text>
-<text x="36.0" y="3215.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘归哪一块：有悬停的看指针在哪，没有悬停的看最后按在哪（user 暂定：「先这样tentative吧，以后再改」）。</text>
-<text x="36.0" y="3238.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔的长按需要重按：轻贴着停多久都不算（留给瞄准），重按之后停住才算右键；音系里长按那一格拿掉（user 定，第 24 刀）。手指的长按处处算右键（AI 拟，照 iOS）。</text>
-<text x="24.0" y="3329.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">八、界面的分类和键盘归谁</text>
-<text x="242.0" y="3329.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">2026-12-17 重谈过（讨论 = ai-docs/talks/20261217-focus-ownership-and-ui-taxonomy.md）。UX 范式 = 游戏：一个铺满屏幕的主视口，别的都是挂在里面的 HUD；世界外面是超然的面（user 12-17）。标〔user 定〕的定了。灰字 = 程序里还没做到（施工单第 27–30 刀）。</text>
-<rect x="24" y="3341.0" width="1512" height="28.0" fill="#fff7e0" stroke="#b58900"/>
-<text x="32.0" y="3359.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">哪一类</text>
-<text x="366.7" y="3359.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">有哪些</text>
-<text x="736.1" y="3359.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">键盘</text>
-<text x="1267.0" y="3359.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">什么时候在</text>
-<rect x="24" y="3369.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">超然的面：世界外面（像 VRChat 的登录、报错）〔use</text>
-<text x="32.0" y="3405.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">r 定〕</text>
-<text x="366.7" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">登录、同步冲突、问口令、致命报错、图库；盖满整个视野的东</text>
-<text x="366.7" y="3405.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">西（全屏的手册）照它办</text>
-<text x="736.1" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它在的时候主视口和浮窗都不通电，文档的键也不听。忘了登记的面 = 它自己收不到键，不</text>
-<text x="736.1" y="3405.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">是编辑器被静默改了</text>
-<text x="1267.0" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它们给编辑器容器，不是编辑器放行它们；交</text>
-<text x="1267.0" y="3405.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">互内核不知道它们</text>
-<rect x="24" y="3415.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="3433.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">主视口：地面〔user 定〕</text>
-<text x="366.7" y="3433.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维，铺满屏幕；壳、黑边、工具栏、工具仪表盘、提示行、把</text>
-<text x="366.7" y="3451.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手、跟着选区的小页算它的</text>
-<text x="736.1" y="3433.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">没指着任何浮窗、或者没有指针（手指）= 键归它。在场景里走 = 它自己换一层键表</text>
-<text x="1267.0" y="3433.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有文档开着就在</text>
-<rect x="24" y="3461.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="3479.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">浮窗：挂在主视口里的 HUD〔user 定〕</text>
-<text x="366.7" y="3479.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">大纲、物件设置、视图设置、取色、参考窗；以后能在上面画画</text>
-<text x="366.7" y="3497.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的窗</text>
-<text x="736.1" y="3479.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">指针指着它 = 键归它自己的键表，不透传给主视口；这时标题栏亮着</text>
-<text x="1267.0" y="3479.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">人自己开关</text>
-<rect x="24" y="3507.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="3525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入捕获：这一刻拿着输入、到放手为止〔user 定名〕</text>
-<text x="366.7" y="3525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">开着的手势、正在打字的框、弹出的菜单、填参数的弹窗（模态</text>
-<text x="366.7" y="3543.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的）、以后的游戏窗</text>
-<text x="736.1" y="3525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它在的时候焦点不挪。默认只拿自己那一层以内的键；要文档的键 = 向文档那一层递条子（</text>
-<text x="736.1" y="3543.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">打字的框：撤销、重做；游戏窗：全要）。容器的键要不走</text>
-<text x="1267.0" y="3525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">各有固定的出口：落定、取消、点外面、出口</text>
-<text x="1267.0" y="3543.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键</text>
-<rect x="24" y="3553.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
-<text x="32.0" y="3571.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">编辑器块：窗里面管一个数值进出的单元〔user 定名〕</text>
-<text x="366.7" y="3571.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">色轮、滑条、曲线、色带是块；块可以拼成块（物件设置里的一</text>
-<text x="366.7" y="3589.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">节）。工具栏的分区不是</text>
-<text x="736.1" y="3571.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">浮窗里最后按下的那一块先拿它声明的键（滑条的方向键，曲线的 Delete）；管到指针离开</text>
-<text x="736.1" y="3589.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这扇窗</text>
-<text x="1267.0" y="3571.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">跟着它所在的窗</text>
-<rect x="24.0" y="3613.0" width="632.6" height="289.0" rx="8" fill="#eef6ee" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="36.0" y="3635.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">一下键先问谁（拦截，从外往里；同一条链上一个键只有一个主人）〔user 定〕</text>
-<text x="36.0" y="3657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">⓪ 超然的面开着：到它为止。输入法组字：归浏览器。</text>
-<text x="36.0" y="3680.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 容器的键（比文件还大）：全屏 F11、刷新、开发者工具。</text>
-<text x="36.0" y="3703.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">② 文档的键（文件在就听）：撤销、重做、存、打开；新建、另存为归这一层，现在没有键。输入捕获递了条</text>
-<text x="36.0" y="3721.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">子要走的那几个除外。</text>
-<text x="36.0" y="3744.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 输入捕获。④ 指着的浮窗（先问里面的编辑器块，再问窗的键表）；没指着 = 主视口：手势里的工具 →</text>
-<text x="36.0" y="3762.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 键表 → 工具的底座。没人要 = 丢掉。</text>
-<text x="36.0" y="3785.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键统一、各自实现、忘了接就是没做：改名、搜索、删除、全选、拷贝、粘贴、确定、取消，在抽象层换成名</text>
-<text x="36.0" y="3803.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">字，交给 ③④ 里拿着键盘的那一个。</text>
-<text x="36.0" y="3826.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘照指针在哪算（有悬停的）；浏览器的焦点架空，只留给打字的框。带位置的输入（按下、滚轮）交给位</text>
-<text x="36.0" y="3844.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">置下面的东西，不看键盘的焦点。</text>
-<text x="36.0" y="3867.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">现在：焦点归谁分在五处答；键先交给三维、控件自己再收一遍；参考窗只放文档的动作（beside）；面是各</text>
-<text x="36.0" y="3885.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">自登记的，漏登记就漏进编辑器。</text>
-<rect x="674.6" y="3613.0" width="468.6" height="289.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="686.6" y="3635.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">菜单和弹窗的深模块（第 29 刀）</text>
-<text x="686.6" y="3657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个模块管全部：现在开着哪几层、钉在哪（三维里一点、一颗钮、清单的一行</text>
-<text x="686.6" y="3675.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">）、什么时候收。规矩只写一份，写控件的人不用自己登记。</text>
-<text x="686.6" y="3698.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">从哪弹出来不是分类：顶栏的右键钮弹出来的也是上下文菜单，等于在最后一次</text>
-<text x="686.6" y="3716.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点的位置按右键〔user 定，现状〕。</text>
-<rect x="1161.1" y="3613.0" width="374.9" height="289.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
-<text x="1173.1" y="3635.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">不在这里的</text>
-<text x="1173.1" y="3657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画画小窗、UV 编辑窗的输入：归「图片和UV编辑」工单（user</text>
-<text x="1173.1" y="3675.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 12-16）。</text>
-<text x="1173.1" y="3698.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">二维的小按钮怎么和三维的把手收成一套：UX 表第 135 件。</text>
-<text x="1173.1" y="3721.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工具栏、快捷栏、微调栏、工具仪表盘：常驻的条，不是窗也不</text>
-<text x="1173.1" y="3739.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">是菜单，不拿键。</text>
+<text x="214.2" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标、近屏的笔 = 指针底下那一块；最近一下是手指 = 主</text>
+<text x="214.2" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">视口；触控板的光标自己消失 = 留在最后停的那一块；输</text>
+<text x="214.2" y="2729.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">入捕获在的时候不挪</text>
+<text x="560.3" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（落点报给输入闸，不透明；输入闸</text>
+<text x="560.3" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">答哪扇浮窗，或者主视口）</text>
+<text x="797.1" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（不归交互内核；它只答自己有没有输入捕获：手势、弹窗、拖着的字段、弹出</text>
+<text x="797.1" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的那一页）</text>
+<text x="1270.7" y="2693.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 22、27、28 刀）：所有浮窗都照它</text>
+<text x="1270.7" y="2711.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">判，窗由窗口系统统一登记，标题栏亮；浏览</text>
+<text x="1270.7" y="2729.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">器的焦点只留给打字的框</text>
+<rect x="24" y="2739.0" width="1512" height="82.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="2757.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">指针按下</text>
+<text x="214.2" y="2757.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">每一下按下都先报上去，带落在哪（画布上没有、落点）；</text>
+<text x="214.2" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落在界面元素上（菜单、小窗、工具栏）= 报完网页自己处</text>
+<text x="214.2" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">理；落在视口上 = 报完没被吃掉再交</text>
+<text x="560.3" y="2757.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">按下（pressAnywhere，不管落在哪）</text>
+<text x="560.3" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；落在视口上的再交点选（或者悬停、</text>
+<text x="560.3" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">拖……照第六节）</text>
+<text x="797.1" y="2757.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 菜单开着、按在它外面：关菜单；落在视口上 = 被吃掉，不交给工具（以前出</text>
+<text x="797.1" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">过「点外面关菜单的同时起了一笔」），落在别的钮上 = 钮照常。② 手势开着：</text>
+<text x="797.1" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">交工具。③ 别的：交工具的底座</text>
+<text x="1270.7" y="2757.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 17 刀）：四个菜单零件不再自己在</text>
+<text x="1270.7" y="2775.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> document 上听，登记进开着的菜单的名册</text>
+<text x="1270.7" y="2793.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">；输入闸本来就不挡菜单外的指针，菜单那一</text>
+<text x="1270.7" y="2811.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">类只拿键盘</text>
+<rect x="24" y="2821.0" width="1512" height="64.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="2839.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键</text>
+<text x="214.2" y="2839.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">鼠标右键（没拖成视角）；手指长按；笔重按之后停住（不</text>
+<text x="214.2" y="2857.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">分工具，手势开着不起算；第 24 刀）</text>
+<text x="560.3" y="2839.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键</text>
+<text x="797.1" y="2839.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势外 = 弹菜单；手势里 = 问工具（原地留下这一步，或者取消）</text>
+<text x="1270.7" y="2839.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 16 刀）：只交 rightClick() 一</text>
+<text x="1270.7" y="2857.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">次，交互内核分（手势里 base.secondary、</text>
+<text x="1270.7" y="2875.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手势外 base.context）</text>
+<rect x="24" y="2885.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="2903.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">界面上的「完成」「取消」钮</text>
+<text x="214.2" y="2903.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（网页的钮）</text>
+<text x="560.3" y="2903.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">—（不经输入模块）</text>
+<text x="797.1" y="2903.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">直接是确定、取消，走和回车、Esc 同一条路</text>
+<text x="1270.7" y="2903.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">做了（第 15 刀）：钮直接叫交互内核的确定</text>
+<text x="1270.7" y="2921.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、取消</text>
+<rect x="24.0" y="2945.0" width="649.6" height="102.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="36.0" y="2967.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">键鼠快捷 = 一门语言，不是新的输入</text>
+<text x="36.0" y="2989.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">用的就是第六节的音位：按 G / R / S = 键，挪鼠标定量 = 悬停，点一下或回车落定 = 点选或确定，Esc = </text>
+<text x="36.0" y="3007.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">取消（user 12-11「键鼠快捷就是音位啊，就是相当于更像一个语言」）。</text>
+<text x="36.0" y="3030.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入模块不为它加东西；要谈的是这门语言的语法（《交互的规则》那一边）。</text>
+<rect x="691.6" y="2945.0" width="844.4" height="102.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="703.6" y="2967.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">菜单、手势是交互内核的子状态</text>
+<text x="703.6" y="2989.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">菜单开着、手势开着、马后炮亮着：都是交互内核里的状态，它们决定同一个音位此刻是什么意思。输入模块不知道它们。</text>
+<text x="703.6" y="3012.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入闸只留给不归交互内核的面（图库页、对话框）：那些面开着时，键盘和指针整个不进来。（现在：弹出菜单、多级菜单还在输入闸上，见上表</text>
+<text x="703.6" y="3030.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「一下键」那一行。）</text>
+<rect x="24.0" y="3061.0" width="1512.0" height="176.0" rx="8" fill="#eef6ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="3083.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">user 12-11 晚定的（第 20、24 刀写进这张图）</text>
+<text x="36.0" y="3105.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Esc 先后一层一层关，先右键（user 定）：取消 = 关弹出 → 收马后炮 → 键表（退一层）→ 工具。</text>
+<text x="36.0" y="3128.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">马后炮 Esc 收起之后变成马前炮，右下只剩工具仪表盘（user 定）。</text>
+<text x="36.0" y="3151.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键菜单开着时按快捷键 = 按了菜单上的一颗实体钮：菜单关掉、照做；回车不选高亮项，没有摇杆导航（user 定）。</text>
+<text x="36.0" y="3174.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">Ctrl+Z 全局共通；画画和三维共用一本撤销（user 定）。窗吃哪些键 12-16 定了，见第八节。</text>
+<text x="36.0" y="3197.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘归哪一块：12-17 重定过，见第八节。</text>
+<text x="36.0" y="3220.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">笔的长按需要重按：轻贴着停多久都不算（留给瞄准），重按之后停住才算右键；音系里长按那一格拿掉（user 定，第 24 刀）。手指的长按处处算右键（AI 拟，照 iOS）。</text>
+<text x="24.0" y="3311.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">八、界面的分类和键盘归谁</text>
+<text x="242.0" y="3311.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">UX 范式 = 游戏：一个铺满屏幕的主视口，别的都是挂在里面的 HUD（user 12-17；讨论 = talks/20261217-focus-ownership-and-ui-taxonomy.md）。第 27、28 刀做了；没做 = 第 29、30 刀。</text>
+<rect x="24" y="3323.0" width="1512" height="28.0" fill="#fff7e0" stroke="#b58900"/>
+<text x="32.0" y="3341.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">哪一类</text>
+<text x="366.7" y="3341.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">有哪些</text>
+<text x="736.1" y="3341.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">键盘</text>
+<text x="1267.0" y="3341.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">什么时候在</text>
+<rect x="24" y="3351.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="3369.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">超然的面：世界外面（像 VRChat 的登录、报错）〔use</text>
+<text x="32.0" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">r 定〕</text>
+<text x="366.7" y="3369.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">登录、同步冲突、问口令、致命报错、图库；盖满整个视野的东</text>
+<text x="366.7" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">西（全屏的手册）照它办</text>
+<text x="736.1" y="3369.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它在的时候主视口和浮窗都不通电，文档的键也不听。忘了登记的面 = 它自己收不到键，不</text>
+<text x="736.1" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">是编辑器被静默改了</text>
+<text x="1267.0" y="3369.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它们给编辑器容器，不是编辑器放行它们；交</text>
+<text x="1267.0" y="3387.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">互内核不知道它们</text>
+<rect x="24" y="3397.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="3415.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">主视口：地面〔user 定〕</text>
+<text x="366.7" y="3415.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三维，铺满屏幕；壳、黑边、工具栏、工具仪表盘、提示行、把</text>
+<text x="366.7" y="3433.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">手、跟着选区的小页算它的</text>
+<text x="736.1" y="3415.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">没指着任何浮窗、或者没有指针（手指）= 键归它。在场景里走 = 它自己换一层键表</text>
+<text x="1267.0" y="3415.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">有文档开着就在</text>
+<rect x="24" y="3443.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="3461.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">浮窗：挂在主视口里的 HUD〔user 定〕</text>
+<text x="366.7" y="3461.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">大纲、物件设置、视图设置、取色、参考窗；以后能在上面画画</text>
+<text x="366.7" y="3479.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的窗</text>
+<text x="736.1" y="3461.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">指针指着它 = 键归它自己的键表，不透传给主视口；这时标题栏亮着</text>
+<text x="1267.0" y="3461.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">人自己开关</text>
+<rect x="24" y="3489.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="3507.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">输入捕获：这一刻拿着输入、到放手为止〔user 定名〕</text>
+<text x="366.7" y="3507.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">开着的手势、正在打字的框、弹出的菜单、填参数的弹窗（模态</text>
+<text x="366.7" y="3525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的）、以后的游戏窗</text>
+<text x="736.1" y="3507.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">它在的时候焦点不挪。默认只拿自己那一层以内的键；要文档的键 = 向文档那一层递条子（</text>
+<text x="736.1" y="3525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">打字的框：撤销、重做；游戏窗：全要）。容器的键要不走</text>
+<text x="1267.0" y="3507.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">各有固定的出口：落定、取消、点外面、出口</text>
+<text x="1267.0" y="3525.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键</text>
+<rect x="24" y="3535.0" width="1512" height="46.0" fill="#fff" stroke="#ccc"/>
+<text x="32.0" y="3553.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">编辑器块：窗里面管一个数值进出的单元〔user 定名〕</text>
+<text x="366.7" y="3553.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">色轮、滑条、曲线、色带是块；块可以拼成块（物件设置里的一</text>
+<text x="366.7" y="3571.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">节）。工具栏的分区不是</text>
+<text x="736.1" y="3553.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">浮窗里最后按下的那一块先拿它声明的键（滑条的方向键，曲线的 Delete）；管到指针离开</text>
+<text x="736.1" y="3571.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">这扇窗</text>
+<text x="1267.0" y="3553.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">跟着它所在的窗</text>
+<rect x="24.0" y="3595.0" width="632.6" height="307.0" rx="8" fill="#eef6ee" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="3617.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">一下键先问谁（拦截，从外往里；同一条链上一个键只有一个主人）〔user 定〕</text>
+<text x="36.0" y="3639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">⓪ 超然的面开着：到它为止。输入法组字：归浏览器。</text>
+<text x="36.0" y="3662.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">① 容器的键（比文件还大）：全屏 F11、刷新、开发者工具。</text>
+<text x="36.0" y="3685.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">② 文档的键（文件在就听）：撤销、重做、存、打开；新建、另存为归这一层，现在没有键。输入捕获递了条</text>
+<text x="36.0" y="3703.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">子要走的那几个除外。</text>
+<text x="36.0" y="3726.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">③ 输入捕获。④ 指着的浮窗（先问里面的编辑器块，再问窗的键表）；没指着 = 主视口：手势里的工具 →</text>
+<text x="36.0" y="3744.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 键表 → 工具的底座。没人要 = 丢掉。</text>
+<text x="36.0" y="3767.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键统一、各自实现、忘了接就是没做：改名、搜索、删除、全选、拷贝、粘贴、确定、取消，在抽象层换成名</text>
+<text x="36.0" y="3785.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">字，交给 ③④ 里拿着键盘的那一个。</text>
+<text x="36.0" y="3808.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘照指针在哪算（有悬停的）；浏览器的焦点架空，只留给打字的框。带位置的输入（按下、滚轮）交给位</text>
+<text x="36.0" y="3826.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">置下面的东西，不看键盘的焦点。</text>
+<text x="36.0" y="3849.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">现在：做了（第 27、28 刀）：输入闸答归谁，⓪① 在键盘路由，②③④ 在 input-abstraction/index.</text>
+<text x="36.0" y="3867.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">ts 一处，条子的表 = capture-slips.ts；漏登记一种面 = 守卫红。没做到：滑条、曲线这几种块还靠浏</text>
+<text x="36.0" y="3885.0" font-size="12.5" fill="#b03030" font-weight="normal" text-anchor="start">览器的焦点收键（第 30 刀）；菜单开着时没有动作的键吞掉，不是「关掉、照做」（第 29 刀）。</text>
+<rect x="674.6" y="3595.0" width="468.6" height="307.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="686.6" y="3617.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">菜单和弹窗的深模块（第 29 刀）</text>
+<text x="686.6" y="3639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个模块管全部：现在开着哪几层、钉在哪（三维里一点、一颗钮、清单的一行</text>
+<text x="686.6" y="3657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">）、什么时候收。规矩只写一份，写控件的人不用自己登记。</text>
+<text x="686.6" y="3680.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">从哪弹出来不是分类：顶栏的右键钮弹出来的也是上下文菜单，等于在最后一次</text>
+<text x="686.6" y="3698.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点的位置按右键〔user 定，现状〕。</text>
+<rect x="1161.1" y="3595.0" width="374.9" height="307.0" rx="8" fill="#f4f4f4" stroke="#555" stroke-width="1.5"/>
+<text x="1173.1" y="3617.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">不在这里的</text>
+<text x="1173.1" y="3639.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">画画小窗、UV 编辑窗的输入：归「图片和UV编辑」工单（user</text>
+<text x="1173.1" y="3657.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start"> 12-16）。</text>
+<text x="1173.1" y="3680.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">二维的小按钮怎么和三维的把手收成一套：UX 表第 135 件。</text>
+<text x="1173.1" y="3703.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">工具栏、快捷栏、微调栏、工具仪表盘：常驻的条，不是窗也不</text>
+<text x="1173.1" y="3721.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">是菜单，不拿键。</text>
 <text x="24.0" y="3976.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">九、VR 怎么接</text>
 <text x="174.0" y="3976.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">一条语义路径，物理指针 N 个适配器（20260907-vr-input-reflection.md 第 3.6 节，没拍）。工具一行不改。</text>
 <rect x="24.0" y="3988.0" width="492.0" height="138.0" rx="8" fill="#fff" stroke="#1f5fbf" stroke-width="1.5" stroke-dasharray="7 5"/>

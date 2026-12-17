@@ -12,7 +12,7 @@ import { renderIconBands, type IconGridBand, type IconGridCell } from "./icon-gr
 import type { PopupMenuItem } from "./popup-menu.ts";
 import { AnchoredWindow } from "./anchored-window.ts";
 import type { AnchorRule } from "./anchored-placement.ts";
-import { inputGate } from "../input-dom.ts";
+import { inputGate } from "../../user-space/input-abstraction/index.ts";
 import { registerOpenMenu } from "./open-menus.ts";
 
 /** 一层：标题（路径上那一段的字；最外面那一层可以空着）+ 几栏格子或者几行文字。 */

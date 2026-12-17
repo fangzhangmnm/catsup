@@ -14,8 +14,8 @@ import { resolvedBrushOf, strokeSmoothOf, brushUnusableWhy, CANVAS_HOST, BRUSHES
 import { StrokeClock } from "../controller/stroke-clock.ts";
 import { createPaintBrushes } from "./paint-brushes.ts";
 import { CHECK_EVERY, displayDiag, DISPLAY_PATHS, DISPLAY_PATH_LABELS, MIPS_OF } from "../paint/display-diag.ts";
-import { inputGate } from "./input-dom.ts";
-import type { Source } from "../controller/input-gate.ts";
+import { inputGate } from "../user-space/input-abstraction/index.ts";
+import type { Source } from "../user-space/input-abstraction/index.ts";
 import { planeLockLabel } from "../editor/locks.ts";
 import { snapSwitchLook, snapSwitchSay } from "../editor/grid-state.ts";
 import { PICK_KINDS, pickAfter, pickSay, type PickKind, type PickSet } from "../controller/pick-kinds.ts";

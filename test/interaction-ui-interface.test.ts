@@ -22,9 +22,9 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     const fs = await import("node:fs" as string) as { readdirSync(p: string | URL): string[]; readFileSync(p: string | URL, e: string): string };
     const path = await import("node:path" as string) as { posix: { join(...p: string[]): string; dirname(p: string): string; normalize(p: string): string } };
     const ADAPTER = "src/user-space/ui-adapter";
-    const allowed = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f === "src/user-space/interaction/ui-interface.ts" || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts" || f.startsWith("src/controller/") || f.startsWith("src/utilities/");
-    /** 这两类文件的 import 都要查：适配器自己的、从适配器够得着的界面小部件（src/app/ui/、src/app/input-dom.ts）。 */
-    const checked = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f.startsWith("src/app/ui/") || f === "src/app/input-dom.ts";
+    const allowed = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f === "src/user-space/interaction/ui-interface.ts" || f.startsWith("src/app/ui/") || f === "src/user-space/input-abstraction/index.ts" || f.startsWith("src/controller/") || f.startsWith("src/utilities/");
+    /** 这两类文件的 import 都要查：适配器自己的、从适配器够得着的界面小部件（src/app/ui/）。 */
+    const checked = (f: string): boolean => f.startsWith(`${ADAPTER}/`) || f.startsWith("src/app/ui/");
     const queue = fs.readdirSync(new URL(`../${ADAPTER}`, import.meta.url)).filter((n) => n.endsWith(".ts")).map((n) => `${ADAPTER}/${n}`), seen = new Set(queue);
     assert(queue.length > 0, "适配器的目录是空的");
     while (queue.length) {
@@ -57,12 +57,12 @@ describe("interaction-ui-interface: 交互内核和界面之间的抽象接口",
     assert(!/\b0x[0-9a-fA-F]{6}\b|Px\b/.test(marks), "翻译里不出现颜色值和像素数（归画风的函数 src/look/ux/answer.ts）");
   });
   // UX 表第 36 件「键盘只在输入抽象层听」（2026-12-02 Claude Fable 5.2）2026-12-11 并进了 test/input-listen-guard.test.ts（输入模块施工单第 19 刀：从 boot.ts 走得到的代码，输入模块以外不在整页、画布上听输入）。
-  it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是十三个成员（2026-12-02 加 wheel，user「同意」；12-11 输入模块施工单第 15 刀加 confirm、cancel，第 17 刀加 pressAnywhere）", async () => {
+  it("总接线不直接叫底座收输入的口；输入抽象层交出去的那一个接口是十四个成员（2026-12-02 加 wheel，user「同意」；12-11 输入模块施工单第 15 刀加 confirm、cancel，第 17 刀加 pressAnywhere；12-17 第 28 刀 multiFingerTap 换成 documentKey、加 captured）", async () => {
     const boot = await read("src/app/boot.ts");
     assert(!/\bbase\.(pointer|key|gestureKey|context|keyboardStart|borrow|putBack|gestureWheel)\(/.test(boot), "boot.ts 直接叫了底座收输入的口（输入只进 kernel.input）");
     assert(/attachInput\(/.test(boot) && !/attachGestures|openToolChannel|attachKeyboardInputRouter/.test(boot), "boot.ts 接输入只叫 attachInput 一处");
     const members = [...body(await read("src/user-space/input-abstraction/index.ts"), "InputReceiver").matchAll(/^\s*(?:readonly )?(\w+)/gm)].map((m) => m[1]);
-    assert(members.join(",") === "key,confirm,cancel,pointer,cursor,pressAnywhere,rightClick,look,wheel,multiFingerTap,gestureInProgress,phonology,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
+    assert(members.join(",") === "key,documentKey,confirm,cancel,pointer,cursor,pressAnywhere,rightClick,look,wheel,gestureInProgress,captured,phonology,viewport", `InputReceiver 现在是 ${members.join(",")}（加一个成员 = 输入那一侧开口子，先报 user）`);
   });
   // UX 表第 38 件（2026-12-02 Claude Fable 5.2）：默认选择行为只有一份，一下按下归不归它只由底座照工具声明的「和选区的关系」判。
   it("各把工具不 import 默认选择行为、「选」那把工具、框选的手势；src 里 import 默认选择行为的只有底座和交互的组装", async () => {

@@ -34,7 +34,11 @@ import { PenDriver } from "../input-devices/pen.ts";
 import type { LongPressCount } from "../input-devices/long-press.ts";
 import { attachGestures, type LookPointer, type RouteTarget, type ToolPointer } from "../input-devices/dom.ts";
 import { WheelNotches } from "../input-devices/wheel.ts";
-import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
+import { attachKeyboardInputRouter, type DeviceCapture, type KeyAnswer, type KeyEvent } from "../input-devices/keyboard-input-router.ts";
+import { attachBrowserFocus } from "../input-devices/browser-focus.ts";
+import { documentKeyOf, sharedKeyOf, type DocumentKey, type SharedKey } from "../../controller/key-names.ts";
+import { heldBack, type CaptureKind } from "./capture-slips.ts";
+import type { InputGate } from "./input-gate.ts";
 import type { Devices } from "../input-devices/devices.ts";
 import type { PointerIntegers } from "../input-devices/pointer-integers.ts";
 import { attachContextMenu } from "../input-devices/context-menu.ts";
@@ -49,12 +53,15 @@ export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type
 export { PointerIntegers } from "../input-devices/pointer-integers.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { LongPressTimer, type LongPressCount, type LongPressAt, type LongPressDeps } from "../input-devices/long-press.ts";
-export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
+export { alwaysBlocked, attachKeyboardInputRouter, returnedToBrowser, type KeyboardInputRouter, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 export { isTextControl } from "../input-devices/text-control.ts";
 export { OnScreenKeys, type OnScreenModifier, type OnScreenTap, type HeldModifiers } from "../input-devices/on-screen-keys.ts";
 // 中心化抽象层
 export { PressClassifier, type Classified, type InputKind, type Motion } from "./press.ts";
 export { DEFAULT_PHONOLOGY, type Phonology } from "./phonology.ts";
+export { inputGate, createInputGate, type FaceEntry, type FaceKind, type InputGate, type Source, type WindowEntry, type WindowKeyAnswer } from "./input-gate.ts";
+export { CAPTURE_SLIPS, heldBack, type CaptureKind } from "./capture-slips.ts";
+export type { DocumentKey, SharedKey } from "../../controller/key-names.ts";
 export { PHONEME_OF_KEY, confirmCancelOf, type ConfirmCancel, type ConfirmCancelInput } from "./confirm-cancel.ts";
 
 export interface ToolChannel<S extends DeviceSample> {
@@ -147,13 +154,18 @@ export interface LookInput {
   readonly x: number; readonly y: number;
   readonly toolHeld: boolean;
 }
+/** 交给交互内核的一下键：认得出是统一的键（全选、删除、拷贝、粘贴、改名、搜索；第 28 刀）的带上名字，查键表照名字。 */
+export interface KeyInput extends KeyEvent { readonly name?: SharedKey }
 /**
- * 输入抽象层交出去的全部，和它要问收的那一方的三件事（UX 表第 36 件，2026-12-02）。交互内核实现这一个接口；这里不认识交互内核。
+ * 输入抽象层交出去的全部，和它要问收的那一方的几件事（UX 表第 36 件，2026-12-02）。交互内核实现这一个接口；这里不认识交互内核。
  * 加一个成员 = 输入那一侧开口子，先报 user。
  */
 export interface InputReceiver {
-  /** 键盘归画布时的一下键（按下）；抬起的键一律交。回车、Esc 不从这里交（下面两个音位）。 */
-  key(e: KeyEvent): void;
+  /** 键盘归主视口（或者归交互内核自己的输入捕获）时的一下键。回车、Esc 不从这里交（下面两个音位），文档的键也不（下面 documentKey）。 */
+  key(e: KeyInput): void;
+  /** 文档的一个键：撤销、重做、存、打开（键盘的，和两指、三指轻点）。文件在就听，指着浮窗、焦点在打字的框里也交；输入捕获递条子要走的不交（capture-slips.ts）。
+   *  2026-12-17 第 28 刀由 multiFingerTap 换来。 */
+  documentKey(key: DocumentKey, repeat: boolean): void;
   /** 「确定」音位（回车；confirm-cancel.ts）：一下只交一次，连发不交。2026-12-11 施工单第 15 刀加的。 */
   confirm(e: ConfirmCancelInput): void;
   /** 「取消」音位（Esc）：一下只交一次，连发不交。面开着时 Esc 先给最上面的面（设备层的键盘路由），面不接的才到这里。 */
@@ -172,10 +184,10 @@ export interface InputReceiver {
   look(e: LookInput): void;
   /** 滚了一下滚轮（2026-12-02 加的第十个成员）：做什么（缩放、手势里改几刀）归收的那一方；这里只把单位折好、数好格。 */
   wheel(e: WheelInput): void;
-  /** 几根手指一起轻点了一下（2 或者 3）。 */
-  multiFingerTap(fingers: 2 | 3): void;
   /** 问：手势开着没有（开着时相机动了要补一帧、取消要不要发、光标在画布外面也照样递）。 */
   gestureInProgress(): boolean;
+  /** 问：交互内核现在有没有一样输入捕获（手势、填参数的弹窗、拖着的一格字段、弹出的那一页）。有 = 键盘归它，不看指针指着哪扇窗（第 28 刀加的）。 */
+  captured(): CaptureKind | null;
   /** 问：这一刻的音系（phonology.ts）——笔的轻按是点选还是悬停、长按算不算右键（只在选择工具里、没有手势开着时算；别的工具里笔停住是在瞄准，2026-12-11 修 iPad 笔停半秒被菜单截走）。
    *  2026-12-11 由 penPress()、longPressMenu() 两个口并成一个（施工单第 3 刀）。 */
   phonology(): Phonology;
@@ -202,22 +214,18 @@ export interface WatchedPress {
   readonly device: Device; readonly button: number;
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly meta: boolean };
 }
-/**
- * attachInput 交回的（施工单第 22 刀，2026-12-11）：keyboardPlace = 键盘现在归哪一块的那一点（不透明；网页上 = 那一下的 composedPath；还没有 = null）。
- * 规矩（user 12-11 暂定）：有悬停的设备（鼠标、近屏的笔）= 指针底下那一块；没有悬停的（手指）= 最后按在哪一块；手势开着时不挪。
- * 焦点在能打字的控件上照旧先给浏览器（键盘路由在这之前就分走了）。「这一点在不在我的地盘里」由宿主认，输入闸和这里都不看里面。
- */
-export interface InputAttachment { dispose(): void; keyboardPlace(): unknown }
-/** 输入闸里输入抽象层要问的口（src/controller/input-gate.ts 的 InputGate 满足；装配时递进来）。 */
-export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer" | "touch" | "wheel"): boolean }
+/** attachInput 交回的：拆掉。「键盘归谁」问输入闸（input-gate.ts 的 keyboardWindow）。 */
+export interface InputAttachment { dispose(): void }
 
 /**
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
- * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
+ * gate = 输入闸：超然的面开着时，键盘、指针、滚轮、右键、光标的位置一样都不进 receiver；键盘归哪扇浮窗也由它答。
  */
-export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { /** 页面 ↔ 屏：窗口多大到输入设备这一层为止，往里全是屏上的手感像素。 */ readonly screen: ScreenPlacement; readonly gate?: InputGateLike; readonly devices?: Devices; /** 遥测：指针的坐标是不是整数（整页一份，由总接线拿着）。 */ readonly integers?: PointerIntegers; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
-  /** 「键盘归哪一块」的那一点挪了（施工单第 22 刀）：where 不透明（网页上 = composedPath），在不在自己的地盘里由宿主认。 */
-  readonly onKeyboardPlace?: (where: unknown) => void;
+export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { /** 页面 ↔ 屏：窗口多大到输入设备这一层为止，往里全是屏上的手感像素。 */ readonly screen: ScreenPlacement; readonly gate?: InputGate; readonly devices?: Devices; /** 遥测：指针的坐标是不是整数（整页一份，由总接线拿着）。 */ readonly integers?: PointerIntegers; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
+  /** 超然的面开着时按了一下：开在面上面的菜单，按在它外面要关（平时这件事归交互内核，那时它不通电）。 */
+  readonly closeMenusOutside?: (where: unknown) => void;
+  /** 按过之后浏览器的焦点可以留着的元素（过渡：自己在元素上听键盘的编辑器块，第 30 刀拿掉）。 */
+  readonly keepsFocus?: (el: Element) => boolean;
   /** 「在数长按」（笔重按之后停着；施工单第 24 刀）：画特效的那一方收，坐标 = client。 */
   readonly onLongPress?: (e: LongPressCount) => void }): InputAttachment {
   const watch = opts.watch, onScreen = opts.onScreen;
@@ -227,12 +235,37 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     mods: { shift: p.shiftKey, ctrl: p.ctrlKey !== undefined ? p.ctrlKey : !!p.copy && !p.altKey, alt: !!p.altKey },   // Ctrl 单独一位（按着 Alt 也分得出；2026-11-28）
     ...receiver.viewport(),
   });
-  /** 一下键交出去（实体键盘的、屏幕上的修饰键的都走这里）。 */
-  const keySink = (e: KeyEvent): void => {
-    watch?.key?.(e);
+  const gate = opts.gate;
+  /** 按下交给过交互内核的键：它们的抬起一定交（按住的状态不能卡住）。 */
+  const given = new Set<string>();
+  /**
+   * 一下按下归谁（golden《输入模块的定义》第八节的 ②③④；⓪ 超然的面、输入法，① 容器的键在键盘路由里已经分走）。实体键盘的、屏幕上的修饰键的都走这里。
+   *   ② 文档的键：归文档，除非这一刻的输入捕获递了条子。
+   *   ③ 输入捕获：打字的框、菜单自己收（答 passed）；交互内核自己的几种交给它。
+   *   ④ 指着的浮窗，没指着 = 主视口。
+   */
+  const keyDown = (e: KeyEvent, capture: DeviceCapture): KeyAnswer => {
+    const raw = { key: e.key, code: e.code, ...e.mods }, doc = documentKeyOf(raw), inner = receiver.captured();
+    if (doc && !heldBack(doc, [capture, inner])) { watch?.key?.(e); receiver.documentKey(doc, e.repeat); return "taken"; }
+    if (capture) return "passed";
+    const name = sharedKeyOf(raw), w = inner ? null : gate?.keyboardWindow() ?? null;
+    if (w) {
+      const answer = w.key?.(name ? { ...raw, name } : raw, e.repeat) ?? null;
+      if (answer) watch?.key?.(e);
+      return answer ?? "passed";
+    }
+    watch?.key?.(e); given.add(e.code);
     const p = confirmCancelOf(e.key);   // 回车 = 确定、Esc = 取消：换成音位交，不再当键交（施工单第 15 刀）
-    if (!p) { receiver.key(e); return; }
-    if (e.kind === "down" && !e.repeat) receiver[p](e.beside ? { beside: true } : {});
+    if (!p) receiver.key(name ? { ...e, name } : e);
+    else if (!e.repeat) receiver[p]({});
+    return "passed";
+  };
+  /** 一下抬起：编辑器不通电、或者键盘归着一扇浮窗时，按下没交过的抬起也不交。 */
+  const keyUp = (e: KeyEvent): void => {
+    const was = given.delete(e.code);
+    if (!was && (gate?.faceUp() || gate?.keyboardWindow())) return;
+    watch?.key?.(e);
+    if (!confirmCancelOf(e.key)) receiver.key(e);
   };
   /** 实体键盘的一下键：屏幕上按着的修饰键并进它的修饰键（按住屏幕上的 Shift 再按 X = Shift+X）。 */
   const withHeld = (e: KeyEvent): KeyEvent => {
@@ -240,16 +273,18 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     const h = onScreen.held();
     return h.shift || h.ctrl || h.alt ? { ...e, mods: { shift: e.mods.shift || h.shift, ctrl: e.mods.ctrl || h.ctrl, alt: e.mods.alt || h.alt } } : e;
   };
-  const keyboard = attachKeyboardInputRouter(win, { gate: opts.gate, devices: opts.devices, sink: (e) => keySink(withHeld(e)) });
+  const keyboard = attachKeyboardInputRouter(win, { gate, devices: opts.devices, sink: { down: (e, capture) => keyDown(withHeld(e), capture), up: (e) => keyUp(withHeld(e)) } });
+  const focus = attachBrowserFocus(win, canvas, { skip: () => !!gate && (gate.faceUp() || gate.menuUp()), ...(opts.keepsFocus ? { keeps: opts.keepsFocus } : {}) });
   // 屏幕上的修饰键按下、松开 = 交一下那颗键（按下时面开着、键盘不归画布 = 不交按下；松开一律交，同实体键盘）。不记成按过实体键盘。
   const offScreenKeys = onScreen?.listen((key, down) => {
-    if (down && opts.gate && !opts.gate.admits("key")) return;
+    if (down && gate && !gate.admits("key")) return;
     const h = onScreen.held(), k = MODIFIER_KEY[key];
-    keySink({ kind: down ? "down" : "up", key: k.key, code: k.code, mods: { shift: h.shift, ctrl: h.ctrl, alt: h.alt }, meta: false, repeat: false, t: performance.now() });
+    const e: KeyEvent = { kind: down ? "down" : "up", key: k.key, code: k.code, mods: { shift: h.shift, ctrl: h.ctrl, alt: h.alt }, meta: false, repeat: false, t: performance.now() };
+    watch?.key?.(e); receiver.key(e);   // 这颗钮在主视口上：只给交互内核，不看指着哪扇窗
   });
   // 屏幕上的「…」钮点了一下 = 右键音位（2026-12-11）：位置 = 工具指针最后的一下（还没有 = 视口正中），修饰键带上屏幕上按着的；面开着时不交（同指针按下）。
   const offScreenTaps = onScreen?.listenTap(() => {
-    if (opts.gate && !opts.gate.admits("pointer")) return;
+    if (gate && !gate.admits("pointer")) return;
     const view = receiver.viewport(), h = onScreen.held();   // 点这颗钮 = 在那个位置新采一下，带现在的视角
     const at: InputSample = last ? { ...last, t: performance.now(), ...view } : { x: view.vp.w / 2, y: view.vp.h / 2, t: performance.now(), device: "touch", pressure: 0.5, mods: h, ...view };
     receiver.rightClick({ ...at, mods: { shift: at.mods.shift || h.shift, ctrl: at.mods.ctrl || h.ctrl, alt: at.mods.alt || h.alt } });
@@ -270,7 +305,8 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   const feed = (kind: RawKind, p: ToolPointer): void => { last = sampleOf(p); channel.feed(kind, last); };
   const cancel = (): void => { if (last && (receiver.gestureInProgress() || channel.contact)) channel.feed("cancel", last); };
   const notches = new WheelNotches();
-  let place: unknown = null;   // 键盘归哪一块的那一点（第 22 刀）
+  /** 两指、三指轻点 = 撤销、重做，归文档那一层（第 28 刀），同键盘的那两个键过同一张条子的表。 */
+  const tapDocumentKey = (key: DocumentKey): void => { if (!heldBack(key, [receiver.captured()])) receiver.documentKey(key, false); };
   const target: RouteTarget = {
     pointerDown: (p) => feed("down", p),
     pointerMove: (p) => feed("move", p),
@@ -285,16 +321,21 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
     vp: () => receiver.viewport().vp,
     wheel: (w) => receiver.wheel({ x: w.x, y: w.y, mods: { shift: w.shiftKey, ctrl: w.ctrlKey, alt: w.altKey }, dyPx: w.dyPx, notches: notches.feed(w.dyPx) }),
   };
-  const gate = opts.gate;
   const route = attachGestures(canvas, target, {
     screen: opts.screen, fingerDraws: () => false, devices: opts.devices, integers: opts.integers,
     ...(onScreen ? { heldKeys: () => onScreen.held() } : {}),
     ...(opts.onLongPress ? { onLongPress: opts.onLongPress } : {}),   // 笔、手指长按 = 右键：不分工具（第 24 刀；笔要先重按，input-devices/long-press.ts）
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),
-    onUndo: () => receiver.multiFingerTap(2), onRedo: () => receiver.multiFingerTap(3),
+    onUndo: () => tapDocumentKey("undo"), onRedo: () => tapDocumentKey("redo"),
     onCursor: (p) => receiver.cursor(sampleOf(p)),
-    onKeyboardPlace: (where) => { if (where === place) return; place = where; opts.onKeyboardPlace?.(where); },
+    onKeyboardPlace: (where) => {   // 键盘照指针在哪算（第 22、27 刀）：输入捕获在的时候不挪；换了主人 = 浏览器的焦点摘掉（打字的框不动）
+      if (!gate || receiver.captured() === "field") return;
+      const was = gate.keyboardWindow();
+      gate.point(where);
+      if (gate.keyboardWindow() !== was && !gate.faceUp() && !gate.menuUp()) focus.drop();
+    },
     onAnyPress: (p) => {   // 菜单开着时按在外面：关不关、吃不吃归交互内核（施工单第 17 刀）
+      if (gate?.faceUp()) { opts.closeMenusOutside?.(p.where); return false; }
       const eaten = receiver.pressAnywhere({ onViewport: p.onViewport, where: p.where });
       if (!eaten && p.onViewport) watch?.press?.({ device: p.device, button: p.button, mods: p.mods });   // 只看的口（第 18 刀）
       return eaten;
@@ -303,5 +344,5 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
       // 右键只交这一次：弹菜单还是问工具归交互内核（施工单第 16 刀）
   });
   penHard = (at) => route.penHard(at);
-  return { keyboardPlace: () => place, dispose() { keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); offScreenTaps?.(); onScreen?.releaseAll(); } };
+  return { dispose() { gate?.point(null); focus.dispose(); keyboard.dispose(); menuGuard.dispose(); route.dispose(); channel.close(); offScreenKeys?.(); offScreenTaps?.(); onScreen?.releaseAll(); } };
 }

@@ -65,10 +65,11 @@ import { DISPLAY_GROUP, SELECTION_COLOR } from "../user-space/workbench/config-g
 import { mountKeyCast } from "./ui/key-cast.ts";
 import { colorNaming } from "./ui/color-wheel.ts";
 import { OrbitCamera } from "../view/camera.ts";
-import { Devices, OnScreenKeys, PointerIntegers, attachInput, hasTouchScreen, isTextControl } from "../user-space/input-abstraction/index.ts";
+import { Devices, OnScreenKeys, PointerIntegers, attachInput, hasTouchScreen, inputGate } from "../user-space/input-abstraction/index.ts";
 import { pressPulse, longPressRing } from "./ui/press-pulse.ts";
 import { openMenusPort } from "./ui/open-menus.ts";
-import { inputGate } from "./input-dom.ts";
+import { keepsFocus } from "./ui/self-keyed-blocks.ts";
+import { REFERENCE_WINDOW, resolveWindowKey } from "../controller/keymap.ts";
 import { startUiLoop, type UiPart } from "./ui-sync.ts";
 import { openWorkbench, type Json, type Workbench } from "../user-space/workbench/index.ts";
 import { WORKBENCH_PLACE, deviceConfigPort, exportWorkbench, importWorkbench, workbenchClient, type WorkbenchStored } from "../user-space/workbench/files.ts";
@@ -178,7 +179,7 @@ const referenceHost = createReferenceWindowHost({
 let referenceVersion = 0, referenceDirectoryChanged: () => void = () => {};
 referenceHost.onChange(() => { referenceVersion++; referenceDirectoryChanged(); });
 // 参考窗和别的浮窗排同一个前后、开关也交给窗口系统拨（规矩在 ui/float-host.ts）：按在它上面 = 到最前；它露出来的那一下也到最前；宿主只说要不要开着。
-{ const sw = joinWindowStack(referenceHost.el, "reference", (on) => referenceHost.show(on)); referenceHost.bindSwitch((wanted) => sw.setWanted(wanted)); }
+{ const sw = joinWindowStack(referenceHost.el, "reference", (on) => referenceHost.show(on), { key: (e, repeat) => { const a = resolveWindowKey(REFERENCE_WINDOW, e); return a === null ? null : referenceHost.act(a, repeat); } }); referenceHost.bindSwitch((wanted) => sw.setWanted(wanted)); }
 /** 注册的目录：给文档的生命周期（它不认识参考窗）。 */
 const referenceDirectory = {
   dir: REFERENCE_DIRECTORY, who: REFERENCE_CLIENT.who,
@@ -210,21 +211,6 @@ const pageWindows = {
     });
   },
 };
-// 键盘归哪一块（输入模块施工单第 22 刀，2026-12-11；user 12-11 暂定：「有悬停的（鼠标、近屏的笔）看指针在哪，没有悬停的（手指）看最后按在哪」）：
-//   那一点由输入模块答（attachInput 交回的 keyboardPlace；网页上 = 那一下的 composedPath），在不在参考窗的地盘里在这里认。
-//   以前看浏览器的焦点：点过窗身再点视口，按在画布上不挪焦点（画布的按下 preventDefault），键一直留在窗上、进不了三维。
-let keyboardPlace: () => unknown = () => null;
-const inReferenceWindow = (where: unknown): boolean => referenceHost.isOpen() && Array.isArray(where) && where.includes(referenceHost.el);
-// 输入闸的名册：键盘归参考窗 = 键（空格、← →、逗号句号 = 播放、逐帧）给它，不进交互内核。
-inputGate.face({ kind: "refwin", label: "参考窗", rank: 20, up: () => inReferenceWindow(keyboardPlace()) });
-/** 浏览器的焦点跟着键盘归的那一块走（库自己的键、粘贴照焦点认；焦点留在窗上而键归三维 = 一下键两边都收）。焦点在能打字的控件上不动（打字不跟着指针走）。 */
-const followKeyboard = (where: unknown): void => {
-  const on = inReferenceWindow(where);
-  if (isTextControl(document.activeElement)) return;
-  if (on) { if (!referenceHost.hasFocus()) referenceHost.el.focus({ preventScroll: true }); }
-  else if (referenceHost.hasFocus()) referenceHost.el.blur();
-};
-
 // ---------- 相机：工作台的值 ↔ OrbitCamera ----------
 const applyCam = (c: OrbitCamera, v: EditorCamera): OrbitCamera => {
   c.target = { x: v.target[0], y: v.target[1], z: v.target[2] }; c.yaw = v.yaw; c.pitch = v.pitch; c.halfH = v.half_h; c.projection = v.projection; c.fovY = v.fov_y;
@@ -357,10 +343,9 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
   selMarks.selection.set(selectionView(doc.reader, scene, layerSeen));
-  // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记（弹出菜单自己登了一行；以后的库界面、对话框在这里登）。实例还住 src/app/input-dom.ts（界面小部件直接引着它）。
+  // 输入闸（面的名册）：哪个面开着要拿走输入，由装这个面的地方登记；浮窗由窗口系统登记（ui/float-host.ts）。实例住输入模块（input-abstraction/input-gate.ts）。
   const onScreenKeys = new OnScreenKeys();   // 屏幕上的修饰键（工具栏上的 Shift 钮，2026-12-11）：界面按住 → 输入模块当实体键交出去
-  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys, onKeyboardPlace: followKeyboard });   // 认设备：推可能的交互范式（眼下没有哪一处读）
-  keyboardPlace = input.keyboardPlace;
+  const input = attachInput(canvas, window, interaction.input, { screen: screenPlacement, gate: inputGate, devices: new Devices(), integers: pointerIntegers, onHardPress: pressPulse, onLongPress: longPressRing, watch: keyCast.watch, onScreen: onScreenKeys, closeMenusOutside: (where) => { openMenusPort.closeOutside(where); }, keepsFocus });   // 认设备：推可能的交互范式（眼下没有哪一处读）
   // 界面零件：全部在适配器里（src/user-space/ui-adapter；UX 表第 34 件），壳只把接口和页面上的位置递进去。
   // 适配器只认识 ui 这五个成员（右上角拖着动相机 = 接口的 drag，交互内核经 camAct 写回工作台）。
   // ☰ 下面屏幕上的 Shift 钮、「…」钮只在有触屏的设备上给（2026-12-11 晚，user：「这个和shift都是只有触屏的时候才会有的」）。

@@ -16,7 +16,7 @@ import type { HudModel } from "./ui/hud-model.ts";
 import { WristPanel, WRIST_M } from "./ui/wrist-panel.ts";
 import { bakeToast, TOAST_M } from "./ui/vr-toast.ts";
 import type { NoticeLevel } from "./ui/notice.ts";
-import { inputGate } from "./input-dom.ts";
+import { inputGate } from "../user-space/input-abstraction/index.ts";
 
 export interface VROpts {
   editor: Editor;

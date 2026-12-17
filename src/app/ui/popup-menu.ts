@@ -5,7 +5,7 @@
 
 import { iconHtml } from "./icon.ts";
 import { type ChoiceLayerHandle, choiceLayerOn, choiceLayerOpen, closeChoiceLayer, openSingleSelect, openSubmenu } from "./choice-layer.ts";
-import { inputGate } from "../input-dom.ts";
+import { inputGate } from "../../user-space/input-abstraction/index.ts";
 import { registerOpenMenu } from "./open-menus.ts";
 
 export interface PopupMenuItem<Id extends string = string> {

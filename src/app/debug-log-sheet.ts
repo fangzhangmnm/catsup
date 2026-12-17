@@ -6,7 +6,7 @@
 import { deliverFile, preferShare } from "./share-or-download.ts";
 import { entries, toText, clear } from "./debug-log.ts";
 import { reportError } from "./error-funnel.ts";
-import { inputGate } from "./input-dom.ts";
+import { inputGate } from "../user-space/input-abstraction/index.ts";
 
 /** 老程序的复现包（src/app/repro-box.ts，连着老内核）：老的总接线递进来；没递（新程序）= 那两颗钮不露。2026-12-10 从静态 import 改成递进来，面板自己不认识老内核。 */
 export interface ReproBox {

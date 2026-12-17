@@ -10,8 +10,9 @@
 //   · 字节原样存（没有转码器）。单张超过 ASK_ABOVE 先问「存进文件 / 只放内存 / 不要」；音频、视频照库的默认只放内存（存的时候不带字节，下次是空位，同名文件拖回来补上）。
 //   · 修改锁：三维的锁只管文件、不管内存（user 2026-12-02），所以不接库的 canEdit——锁着时窗里照常加卡、删卡，存不存由文档的生命周期定。
 //   · 窗开没开、摆在哪：这一页上的状态，换文档不动；现在不存（存在哪 user 没定）。打码也不存。
-//   · 粘贴看焦点：窗有焦点 = 贴进窗；没有 = 不管。键盘的去向不在这里定：键盘归哪一块由输入模块答（有悬停的看指针在哪、手指看最后按在哪；输入模块施工单第 22 刀），
-//     总接线照它在输入闸的名册上登记「键盘归参考窗」、让浏览器的焦点跟过去，键盘输入路由照名册办。
+//   · 键不看浏览器的焦点（输入模块施工单第 28 刀，2026-12-17）：指着这扇窗时键归它，总接线照键表 REFERENCE_WINDOW 认成动作、交给 act()（播放、逐帧、粘贴）。宿主不认识键表、输入闸。
+//     库自己在元素上也听这几个键（照焦点认）；按过之后焦点会被摘掉，而且 act() 做了的那一下不再往元素上传，所以不会做两遍。
+//     粘贴要浏览器给 paste 事件：认出「粘贴」的那一下放给浏览器、记下来，紧跟着的那个 paste 事件归这扇窗。
 import { REF_LOW_RES_MODES } from "@internal/reference-window";
 import type { WpReferenceWindow, RefMenuPort, RefMenuOpts, RefPanelRect, RefImportQuestion, RefImportChoice, RefLowResMode } from "@internal/reference-window";
 import { encodeDeck, decodeDeck, deckDir, mimeForName, DeckManifestTooNewError } from "@internal/reference-window/deck";
@@ -24,6 +25,8 @@ export const REFERENCE_DIRECTORY = `${deckDir(APP)}/`.replace(/\/+$/, "/");
  *  牌组的格式和号归参考窗的库，读不读得了由库说（见上面「读不了的」）。 */
 export const REFERENCE_CLIENT = Object.freeze({ who: "reference_window" });
 const KINDS = ["image", "text", "audio", "video"] as const;
+/** 认出「粘贴」那一下键之后，等浏览器的 paste 事件最多等多久（它在另一个任务里来）。 */
+const PASTE_WAIT_MS = 500;
 /** 单张超过这么多字节先问（家族的提醒线）。 */
 export const ASK_ABOVE = 4 * 1024 * 1024;
 
@@ -52,7 +55,7 @@ export interface ReferenceWindowHost {
   rev(): number;
   /** 牌组变了（rev 换了）、窗开了关了、卡的张数变了的时候叫（只接一个）。 */
   onChange(fn: () => void): void;
-  /** 开 = 顺手给焦点（开窗 → Ctrl+V 一步到位）；关 = 焦点回画布。 */
+  /** 开着 = 关，关着 = 开。 */
   toggle(): void;
   /** 要开着没有（宿主记着的；不是「现在显示着没有」：弹窗开着时被窗口系统先藏起，照旧答 true）。 */
   isOpen(): boolean;
@@ -60,7 +63,8 @@ export interface ReferenceWindowHost {
   show(on: boolean): void;
   /** 「要不要开着」变了告诉谁（总接线接到窗口系统的 setWanted）。没接 = 宿主自己直接设开关。 */
   bindSwitch(set: (wanted: boolean) => void): void;
-  hasFocus(): boolean;
+  /** 键表里的一个动作（reference.play / prevFrame / nextFrame / paste）。taken = 做了；browser = 要浏览器接着给 paste 事件；null = 这张卡上没有这件事。 */
+  act(action: string, repeat: boolean): "taken" | "browser" | null;
   /** 窗眼前的样子（2026-12-09；总接线把它存进工作台的视图，宿主不认识工作台）。 */
   look(): ReferenceWindowLook;
   /** 照存着的样子开、摆（文档装上时；不算人动的）。摆完钳回视口（库的 reclamp）。rect = null = 位置不动；lowResMode 不是库认得的样子 = 不动。 */
@@ -147,8 +151,11 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
   el.addEventListener("requestload", () => { fileInput.value = ""; fileInput.click(); });
   fileInput.addEventListener("change", () => { const files = [...(fileInput.files ?? [])]; if (files.length) void importFiles(files); });
   el.addEventListener("requestpaste", () => { void pasteFromClipboard(); });
+  /** 刚认出「粘贴」那一下键：紧跟着的 paste 事件归这扇窗。 */
+  let pasteMine = false;
   window.addEventListener("paste", (e) => {
-    if (!el.hasFocus) return;
+    if (!pasteMine) return;
+    pasteMine = false;
     const cd = e.clipboardData; if (!cd) return;
     e.preventDefault(); e.stopPropagation();
     const files = [...cd.files];
@@ -164,7 +171,6 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
     const n = (e as CustomEvent).detail as { level: string; code: string; name?: string; message: string };
     d.error(n.code === "decode-failed" ? `这个浏览器打不开这张${n.name ? `：${n.name}` : ""}` : `参考窗：${n.message}`);
   });
-  el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); el.blur(); d.focusCanvas(); } });   // Esc = 焦点回画布（窗留着）
 
   async function importFiles(files: File[]): Promise<void> {
     await loading;
@@ -193,13 +199,12 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
       d.error("剪贴板里没有图片或文字");
     } catch {
       try { const text = await navigator.clipboard.readText(); if (text.trim()) { await addText(text); return; } } catch { /* 浏览器不给读 */ }
-      d.error("读不了剪贴板：点一下参考窗，再按 Ctrl / ⌘+V");
+      d.error("读不了剪贴板：鼠标停在参考窗上，再按 Ctrl / ⌘+V");
     }
   }
-  /** 开窗（已经开着 = 只给焦点）。 */
+  /** 开窗（已经开着 = 不动）。 */
   function open(): void {
     if (!wanted) setWanted(true);
-    el.focus({ preventScroll: true });
   }
 
   return {
@@ -255,7 +260,16 @@ export function createReferenceWindowHost(d: ReferenceWindowHostDeps): Reference
     isOpen: () => wanted,
     show,
     bindSwitch(set) { tell = set; },
-    hasFocus: () => el.hasFocus,
+    act(action, repeat) {
+      const cur = el.deck.current;
+      if (action === "reference.paste") { pasteMine = true; setTimeout(() => { pasteMine = false; }, PASTE_WAIT_MS); return "browser"; }
+      if (carried || !cur) return null;
+      if (action === "reference.play") { if (cur.kind !== "audio" && cur.kind !== "video") return null; if (!repeat) el.togglePlay(); return "taken"; }
+      if (cur.kind !== "video") return null;
+      if (action !== "reference.nextFrame" && action !== "reference.prevFrame") throw new Error(`reference window: no action ${action}`);
+      el.stepFrame(action === "reference.nextFrame" ? 1 : -1);
+      return "taken";
+    },
     count: () => (carried ? 0 : el.deck.size),
     importFiles,
     el,

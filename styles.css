@@ -1023,3 +1023,6 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .color-panel-body .wbe-cw-input { height: 28px; box-sizing: border-box; padding: 0 8px; border-color: var(--edge, var(--line)); border-radius: var(--field-r); background: var(--field, var(--bg-soft)); font-size: var(--fs-body); cursor: var(--cur-text, text); }
 .color-panel-body .wbe-cw-input:focus { outline: none; border-color: var(--accent); }
 .wbe-input-sense-item { font-size: var(--fs-body); cursor: var(--cur-arrow, pointer); }
+/* 键盘归这扇窗（指针指着它；src/app/ui/float-host.ts ⑤）：标题栏亮。参考窗没有标题栏，亮一圈细边。 */
+.float-win.has-keyboard > .float-head { box-shadow: inset 0 2px 0 var(--accent); }
+wp-reference-window.has-keyboard { box-shadow: 0 8px 24px rgba(0,0,0,.4), inset 0 0 0 2px var(--accent); }

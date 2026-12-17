@@ -134,9 +134,8 @@ export interface GestureOpts {
   /** 鼠标 / 笔在整个窗口上挪了一下（不分在不在画布上；画布本地坐标）：键盘起手在这一点起手（UX 表第 36 件，2026-12-02：从「问 lastPointer」改成递出去）。 */
   onCursor?(p: ToolPointer): void;
   /**
-   * 「键盘归哪一块」的那一点挪了（输入模块施工单第 22 刀，2026-12-11）：where = 这一下的 composedPath，不透明。
-   * 有悬停的设备（鼠标、近屏的笔）每挪一下、每按一下都报；手指只在按下时报（user 12-11 暂定：「有悬停的看指针在哪，没有悬停的看最后按在哪」）。
-   * 手势开着时不报：键盘跟着手势走（G 拖着经过别的窗，打数、回车照旧进这一下）。
+   * 指针在哪（键盘照它归谁；输入模块施工单第 22、27 刀）：where = 这一下的 composedPath，不透明；null = 没有指针（最近一下是手指）= 归主视口。
+   * 鼠标、近屏的笔每挪一下、每按一下都报；触控板的光标自己消失（妙控键盘）= 没有事件 = 留在最后停的那一块。手势开着时不报：键盘跟着手势走。
    */
   onKeyboardPlace?(where: unknown): void;
 }
@@ -266,6 +265,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     { const q = local(ev); longPress.move(ev.pointerId, q.x, q.y); }
     const t = pointers.get(ev.pointerId);
     const s = local(ev);
+    if (opts.admits && !opts.admits("pointer")) return;   // 超然的面开着：按着的那一下停在原地，等抬起（第 27 刀）
     if (!t) {
       // 悬停（mouse / Pencil hover）：吸附预告
       if (ev.pointerType !== "touch" && !toolPointerActive()) { if (opts.toolBlocked?.()) editor.pointerLeave(); else { lastTool = tp(ev); editor.pointerMove(lastTool); } }
@@ -353,6 +353,11 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     }
   }
 
+  /** 手势开着时，滚轮在界面元素上面也归手势（第 28 刀：滚轮照指针下面是谁，手势开着归手势）；平时界面上的滚轮归那个元素自己（滚列表）。 */
+  const onWindowWheel = (ev: WheelEvent): void => {
+    if (ev.target === canvas || !editor.gestureInProgress()) return;
+    ev.stopPropagation(); onWheel(ev);
+  };
   const onWheel = (ev: WheelEvent): void => {
     ev.preventDefault();
     if (opts.admits && !opts.admits("wheel")) return;
@@ -373,7 +378,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     if ((me as PointerEvent).pointerType === "touch") return;
     // 施工单第 16 刀（2026-12-11）：右键只交这一次，不再先问手势开着没有。手势里问工具（原地留下、取消）、手势外弹菜单，归交互内核分
     //   （以前这里先问 editor.rightClickInGesture()，手势里经工具指针的通道交 secondary，手势外才交 onContext）。
-    if (!opts.onRightClick) return;
+    if (!opts.onRightClick || (opts.admits && !opts.admits("pointer"))) return;
     const at = local(me);
     opts.onRightClick(at.x, at.y, me.clientX, me.clientY);
   };
@@ -390,6 +395,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     opts.integers?.note(deviceOf(ev), ev.clientX, ev.clientY);
     if (ev.pointerType === "touch") return;
     if (!editor.gestureInProgress()) opts.onKeyboardPlace?.(ev.composedPath());   // 有悬停的：键盘归指针底下那一块（第 22 刀）
+    if (opts.admits && !opts.admits("pointer")) return;
     lastSeen = tp(ev);
     opts.onCursor?.(lastSeen);
     if (ev.target === canvas || pointers.size > 0 || !editor.gestureInProgress() || opts.toolBlocked?.()) return;
@@ -397,11 +403,11 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     editor.pointerMove(lastSeen);
   };
   // 每一下按下先报上去（施工单第 17 刀）：document 的捕获阶段，在画布自己的 onDown 之前；吃掉 = 停住，画布收不到。
-  //   输入闸的门口（src/app/input-dom.ts，window 捕获、开机最早装）在它前面：模态面开着时外面的按下在那里就吞了，到不了这里。
+  //   超然的面开着时这一下照报，交不交给交互内核归抽象层（index.ts 的 onAnyPress）。
   const doc = canvas.ownerDocument;
   const onAnyDown = (ev: PointerEvent): void => {
     opts.integers?.note(deviceOf(ev), ev.clientX, ev.clientY);
-    if (!editor.gestureInProgress()) opts.onKeyboardPlace?.(ev.composedPath());   // 按在哪：手指只认这一下（第 22 刀）
+    if (!editor.gestureInProgress()) opts.onKeyboardPlace?.(ev.pointerType === "touch" ? null : ev.composedPath());   // 手指按了一下 = 没有指针，键盘归主视口（第 27 刀）
     if (!opts.onAnyPress) return;
     const device = deviceOf(ev);
     const L = held(), mods = { shift: ev.shiftKey || L.shift, ctrl: ev.ctrlKey || L.ctrl, alt: ev.altKey || L.alt, meta: ev.metaKey };
@@ -409,6 +415,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   };
   doc.addEventListener("pointerdown", onAnyDown, true);
   window.addEventListener("pointermove", onWindowMove);
+  window.addEventListener("wheel", onWindowWheel, { capture: true, passive: false });
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", up);
@@ -428,6 +435,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       longPress.clear();
       doc.removeEventListener("pointerdown", onAnyDown, true);
       window.removeEventListener("pointermove", onWindowMove);
+      window.removeEventListener("wheel", onWindowWheel, true);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", up);

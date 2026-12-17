@@ -43,7 +43,7 @@ import { deviceKvGet, deviceKvSet } from "./device-kv.ts";
 import { bareName } from "./doc-names.ts";
 import { reportError } from "./error-funnel.ts";
 import { note } from "./debug-log.ts";
-import { inputGate } from "./input-dom.ts";
+import { inputGate } from "../user-space/input-abstraction/index.ts";
 import { closeNotice, showNotice } from "./ui/notice.ts";
 import { lockSyncGate, openChoiceSheet, openConfirmSheet, openInputSheet, openSyncGate, withBusy } from "./ui/sheets.ts";
 import type { GateHandle } from "./ui/gate-stack.ts";

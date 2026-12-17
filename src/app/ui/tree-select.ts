@@ -3,7 +3,7 @@
 //   选了不关之后，收弹层主要就靠点外面，所以照别的菜单登记：点外面归交互内核（落在画布上的那一下吃掉），开着时键盘归弹层、Esc 收最上面一层。
 // 视图设置里每一节的选择器用（section-pane.ts）。画法、选了不关、上下键都在库里（select-field.ts、select-tree.ts）。
 import { createSelectField, currentPopupMenu, type SelectField, type SelectFieldOpts, type SelectItem } from "@internal/workbench-elements";
-import { inputGate } from "../input-dom.ts";
+import { inputGate } from "../../user-space/input-abstraction/index.ts";
 import { registerOpenMenu } from "./open-menus.ts";
 
 /** 弹层里的那张列表单独铺着用（预制块「分类列表」field-controls/category-list.ts）。 */

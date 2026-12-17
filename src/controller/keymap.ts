@@ -11,8 +11,10 @@
 // 另一处有意的清理：按着 Shift 的字母键不再误触工具键（以前 Shift+L 也会切到画线）。
 import type { ModeId } from "./ids.ts";
 import type { Tool } from "./ids.ts";
+import { chordsOf, rawChordOf, type Chord, type DocumentKey, type KeyEvt } from "./key-names.ts";
+export type { Chord, KeyEvt } from "./key-names.ts";
+export { chordsOf } from "./key-names.ts";
 
-export interface KeyEvt { readonly key: string; readonly code: string; readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean }
 /** 查表要看的现状（app 层每次按键现算；全是只读）。 */
 export interface KeyContext {
   readonly mode: ModeId;
@@ -35,22 +37,12 @@ export interface KeyContext {
   /** 正在打字（缓冲里有字）：自由建模的 1 / 2 / 3 只在没在打的时候归拾取。缺 = 没在打。 */
   readonly typing?: boolean;
 }
-export type Chord = string;
 export interface Binding { readonly chord: Chord; readonly action: string; readonly label: string; readonly when?: (c: KeyContext, e: KeyEvt) => boolean }
 export interface Layer { readonly id: string; readonly bindings: readonly Binding[]; /** 独占：没绑的键也吞掉、不往下传（FPS 里键盘归走路）。 */ readonly exclusive?: boolean }
 export interface Resolved { readonly action: string; readonly label: string; readonly layer: string; readonly chord: Chord }
 
-/** 按键 → 和弦：修饰键按 ctrl+ / alt+ / shift+ 的固定顺序；字母按物理键（code：Mac 上 Alt+字母打出别的字）；别的按 key 小写（space / tab / escape / enter / delete / backspace / arrowright / "."）。 */
-export function chordOf(e: KeyEvt): Chord {
-  let name: string;
-  if (e.code.startsWith("Key")) name = e.code.slice(3).toLowerCase();
-  else if (e.code.startsWith("Digit")) name = e.code.slice(5);
-  else if (e.code === "NumpadAdd") name = "numpadplus";          // 小键盘的加 / 减：key 是「+」「-」，「+」又是和弦的分隔号（2026-11-28：Blender 的扩选 / 缩选 = Ctrl+小键盘加 / 减）
-  else if (e.code === "NumpadSubtract") name = "numpadminus";
-  else if (e.code === "Backquote") name = "`";                   // 反引号按物理键：按着 Shift 时 key 是「~」，有的布局上是死键（2026-12-07，给上一步打数）
-  else name = e.key === " " ? "space" : e.key.toLowerCase();
-  return (e.ctrl ? "ctrl+" : "") + (e.alt ? "alt+" : "") + (e.shift ? "shift+" : "") + name;
-}
+/** 按键 → 查键表用的和弦：抽象层认出了名字（统一的键：全选、删除、拷贝……）= 名字，不然照 key-names.ts 的写法拼。 */
+export function chordOf(e: KeyEvt): Chord { return e.name ?? rawChordOf(e); }
 
 const B = (chord: Chord, action: string, label: string, when?: Binding["when"]): Binding => (when ? { chord, action, label, when } : { chord, action, label });
 const notWalking = (c: KeyContext): boolean => !c.walking;
@@ -59,7 +51,35 @@ const notWalking = (c: KeyContext): boolean => !c.walking;
 //   快捷键只发起快捷工具（modal:…）和即时命令；拿起模式工具（tool.key:…）只有 W = 选择一条。原来照 SketchUp 的那张工具键表（空格 / Tab = 选择、P = 推拉、M、Q、R、C、A、T、W、B……）
 //   和硬表面里 E = 推拉、K = 画线那两条一起删了；硬表面接回新程序时照同一条规矩重新定。空格留给空格搜索（UX 表第 50 件）。
 
-/** 全局层（最底）。 */
+/**
+ * 文档那一层（输入模块施工单第 28 刀，2026-12-17）：文件在就听，不在主视口的键表里（layersOf 不压它）。
+ * 和弦写名字（key-names.ts 的 DOCUMENT_KEY_CHORDS）；哪一下算、要不要先给打字的框归输入模块，交互内核只收到名字、照这张表做（documentBinding）。
+ */
+export const DOCUMENT: Layer = {
+  id: "document",
+  bindings: [B("undo", "undo", "撤销"), B("redo", "redo", "重做"), B("save", "doc.save", "保存"), B("open", "doc.open", "打开本地文件…")],
+};
+export const documentBinding = (key: DocumentKey): Binding => DOCUMENT.bindings.find((b) => b.chord === key)!;
+
+/**
+ * 参考窗自己的键表（第 28 刀）：指着它的时候键归它。空格 = 播放 / 暂停（音视频的卡），← → 、, . = 上一帧 / 下一帧（视频的卡），粘贴 = 贴进窗。
+ * 动作由它的宿主做（src/app/reference-window-host.ts）。
+ */
+export const REFERENCE_WINDOW: Layer = {
+  id: "window:reference",
+  bindings: [
+    B("space", "reference.play", "播放 / 暂停"),
+    B("arrowleft", "reference.prevFrame", "上一帧"), B(",", "reference.prevFrame", "上一帧"),
+    B("arrowright", "reference.nextFrame", "下一帧"), B(".", "reference.nextFrame", "下一帧"),
+    B("paste", "reference.paste", "把剪贴板里的图、文字贴进参考窗"),
+  ],
+};
+/** 浮窗的键表（每扇窗一张；没有自己的键的窗不写）。 */
+export const WINDOW_LAYERS: readonly Layer[] = [REFERENCE_WINDOW];
+/** 一扇浮窗的键表里这一下是哪个动作；没有 = null。 */
+export const resolveWindowKey = (layer: Layer, e: KeyEvt): string | null => { const ch = chordOf(e); return layer.bindings.find((b) => b.chord === ch)?.action ?? null; };
+
+/** 全局层（主视口的键表里最底的一层）。 */
 export const GLOBAL: Layer = {
   id: "global",
   bindings: [
@@ -77,14 +97,12 @@ export const GLOBAL: Layer = {
     // L / Shift+L = 选连着的一块 / 拿掉（Blender；user 11-13 批：两个建模工作台都是，硬表面画线只剩 K）；手势进行中、步行、画画里不响应
     B("l", "select.linked", "选连着的一块（光标下打中的那一块加进选区；Blender L）", (c) => (c.mode === "geometry" || c.mode === "freeform") && !c.gesture && !c.walking),
     B("shift+l", "select.linked:remove", "从选区拿掉光标下连着的那一块（Blender Shift+L）", (c) => (c.mode === "geometry" || c.mode === "freeform") && !c.gesture && !c.walking),
-    B("ctrl+a", "select.all", "全选"), B("ctrl+i", "select.invert", "反选"), B("alt+a", "select.none", "全不选"),
-    B("ctrl+x", "edit.cut", "剪切", (c) => c.actableSelection), B("ctrl+c", "edit.copy", "拷贝", (c) => c.actableSelection), B("ctrl+v", "edit.paste", "粘贴（原位）"),
-    B("ctrl+s", "doc.save", "保存"), B("ctrl+o", "doc.open", "打开本地文件…"),   // 以前直接写在 main.ts 的文档级 keydown 里、不在键表（帮助页不列、冲突守卫看不见；user 10-30「ctrl o ctrl s 修」）
+    B("select_all", "select.all", "全选"), B("ctrl+i", "select.invert", "反选"), B("alt+a", "select.none", "全不选"),
+    B("ctrl+x", "edit.cut", "剪切", (c) => c.actableSelection), B("copy", "edit.copy", "拷贝", (c) => c.actableSelection), B("paste", "edit.paste", "粘贴（原位）"),
     B("alt+h", "show.all", "全部显示"), B("alt+z", "view.xray", "X 光"),
     B("ctrl+g", "component.make", "做成组件"), B("ctrl+j", "component.mergeInto", "合并进这个（选着的别的部件合并进光标下那一个；Blender Ctrl+J）", (c) => c.actableSelection), B("ctrl+shift+g", "component.explode", "炸开（选着的部件）"),
     B("p", "component.separate", "分离成同级（选着的点、边、面做成一个新的物体，和正在编辑的这一个同级；Blender P）"),
-    B("ctrl+z", "undo", "撤销"), B("ctrl+shift+z", "redo", "重做"), B("ctrl+y", "redo", "重做"),
-    B("delete", "delete", "删除", (c) => c.anySelection), B("backspace", "delete", "删除", (c) => c.anySelection),
+    B("delete", "delete", "删除", (c) => c.anySelection),   // 统一的键「删除」= Delete、退格（key-names.ts）
     B("x", "delete.menu", "删除（光标处弹小菜单；硬表面没有现成的溶解）", (c) => c.mode === "geometry" && !c.walking),   // 动作外 X（统筹 11-13 第 1 条，两个工作台都是；动作里 = 手势层的轴键）
     B("cancel", "cancel", "取消 / 退一层", (c) => !c.gesture),   // 「取消」音位（Esc）；手势里 = 交给底座取消这一下（以前靠打数层的「*」先吃掉 Esc）
     // 方向键锁（A9）2026-11-13 退掉：user「锁xyz就xyz，不用方向键」（锁的一轮第三步）；方向键空出来先不绑别的
@@ -215,6 +233,8 @@ export function explainKey(c: KeyContext, e: KeyEvt): { layer: string; label: st
 // ---------- 披露：按住一个修饰键时这一层有什么（接线清单第 5 条；2026-10-28 Claude Opus 5.5）----------
 /** 和弦 → 一下假的按键（判 when 用）：字母 / 数字按物理键还原。 */
 const evtOfChord = (ch: Chord): KeyEvt => {
+  const real = chordsOf(ch)[0];
+  if (real !== ch) return { ...evtOfChord(real), name: ch as never };   // 写名字的和弦
   const parts = ch.split("+"), name = parts[parts.length - 1];
   const code = /^[a-z]$/.test(name) ? `Key${name.toUpperCase()}` : /^[0-9]$/.test(name) ? `Digit${name}` : name;
   return { key: name === "space" ? " " : name, code, shift: parts.includes("shift"), ctrl: parts.includes("ctrl"), alt: parts.includes("alt") };
@@ -225,11 +245,11 @@ const evtOfChord = (ch: Chord): KeyEvt => {
  */
 export function modifierChords(c: KeyContext, mod: "shift" | "ctrl" | "alt"): { chord: Chord; label: string; layer: string }[] {
   const seen = new Set<Chord>(), out: { chord: Chord; label: string; layer: string }[] = [];
-  for (const L of [...layersOf(c)].reverse()) {
-    for (const b of L.bindings) {
-      if (b.chord === "*" || seen.has(b.chord) || !b.chord.split("+").slice(0, -1).includes(mod)) continue;
+  for (const L of [...layersOf(c)].reverse().concat(DOCUMENT)) {
+    for (const b of L.bindings) for (const ch of chordsOf(b.chord)) {
+      if (ch === "*" || seen.has(ch) || !ch.split("+").slice(0, -1).includes(mod)) continue;
       if (b.when && !b.when(c, evtOfChord(b.chord))) continue;
-      seen.add(b.chord); out.push({ chord: b.chord, label: b.label, layer: L.id });
+      seen.add(ch); out.push({ chord: ch, label: b.label, layer: L.id });
     }
     if (L.exclusive) break;
   }
@@ -257,6 +277,8 @@ export function chordLabel(ch: Chord, short = false): string {
 // ---------- 快捷键表（帮助页从这里生成，不手抄；账本 UX40 / 接线清单第 11 条，user 10-28「快捷键用数据生成，然后使用手册到时候得好好写归，和快捷键分开来是两个东西宣发纪元」）----------
 /** 每一层给人看的名字 + 什么时候压上来（层的 id → 一节）。加一层 = 这里一行（守卫：每层都得有）。 */
 export const LAYER_DOCS: Readonly<Record<string, { title: string; when: string }>> = {
+  document: { title: "文件", when: "文件开着就听：鼠标停在窗上、正在打字时也管用（打字时的撤销、重做归打字的框）" },
+  "window:reference": { title: "参考窗", when: "鼠标停在参考窗上" },
   global: { title: "到处都在", when: "" },
   "workbench:freeform": { title: "自由建模", when: "在网格体里" },
   gesture: { title: "建模 · 手势进行中（硬表面 / 自由建模）", when: "按下了还没落定（轴键只管这一下：落定 / 取消就没了；同一个键再按 = 取消它）" },
@@ -267,13 +289,13 @@ export const LAYER_DOCS: Readonly<Record<string, { title: string; when: string }
   "walk:place": { title: "步行 · 放置", when: "点地面落人之前" },
   "walk:fps": { title: "步行", when: "键盘归走路：WASD 走、空格跳，别的只认下面这几个" },
 };
-export const ALL_LAYERS: readonly Layer[] = [GLOBAL, FREEFORM, PAINT, GESTURE, TYPING, PICK, MIRROR, WALK_EDIT, WALK_PLACE, WALK_FPS];
+export const ALL_LAYERS: readonly Layer[] = [DOCUMENT, GLOBAL, FREEFORM, PAINT, GESTURE, TYPING, PICK, MIRROR, WALK_EDIT, WALK_PLACE, WALK_FPS, ...WINDOW_LAYERS];
 /** 菜单、胶囊上给人看的键（UX 表第 42 件，2026-12-02 Claude Opus 5.5：键的主人只有这张键表，界面上不手抄）：这个动作在自由建模层、全局层绑的键里取最短的那个。
  *  一个都没绑 = undefined（菜单上就不写键）。 */
 export function keyTextOf(action: string): string | undefined {
   let best: string | undefined;
   const shadowed = new Set(FREEFORM.bindings.map((b) => b.chord));   // 全局层里被自由建模层盖住的键不写（全局的 G = 做成组件，自由建模里 G 归移动：写 G 就是谎报；2026-12-06）
-  for (const L of [FREEFORM, GLOBAL]) for (const b of L.bindings) if (b.action === action && b.chord !== "*" && !(L === GLOBAL && shadowed.has(b.chord))) { const t = chordLabel(b.chord, true); if (best === undefined || t.length < best.length) best = t; }
+  for (const L of [FREEFORM, GLOBAL, DOCUMENT]) for (const b of L.bindings) if (b.action === action && b.chord !== "*" && !(L === GLOBAL && shadowed.has(b.chord))) for (const ch of chordsOf(b.chord)) { const t = chordLabel(ch, true); if (best === undefined || t.length < best.length) best = t; }
   return best;
 }
 /** 一个工具类型的键（给人看的写法）：拿起它的键（tool.key:…:<工具类型>）或者进它的快捷工具的键（modal:<工具类型>，不带起法的那一条）；没有 = undefined。 */
@@ -300,7 +322,7 @@ export function keyDocs(toolLabel: (t: Tool) => string): { title: string; when: 
       const list = by.get(b.chord) ?? by.set(b.chord, []).get(b.chord)!;
       if (!list.includes(label)) list.push(label);
     }
-    return { title: doc.title, when: doc.when, rows: [...by].map(([ch, labels]) => ({ keys: ch === "*" ? "数字 / 运算符" : chordLabel(ch), does: labels.join(" / ") })) };
+    return { title: doc.title, when: doc.when, rows: [...by].map(([ch, labels]) => ({ keys: ch === "*" ? "数字 / 运算符" : chordsOf(ch).map((c) => chordLabel(c)).join(" / "), does: labels.join(" / ") })) };
   });
 }
 

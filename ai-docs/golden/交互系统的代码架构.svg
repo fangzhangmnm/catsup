@@ -43,8 +43,8 @@
 <text x="980.3" y="224.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">设备事件进来（鼠标、笔、手指、键盘、滚轮），悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / </text>
 <text x="980.3" y="242.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">右键 / 重按出去。点和拖只在这里分；认设备、推范式（shortcutParadigmOf）。</text>
 <text x="980.3" y="265.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">整页只在这里听键盘和右键：键给不给浏览器只看键盘现在归谁（白名单），不看键表。</text>
-<text x="980.3" y="288.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">面的名册 = 输入闸 src/controller/input-gate.ts：盖在画布上的东西开着时，键盘、按下</text>
-<text x="980.3" y="306.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">、滚轮不进交互内核。</text>
+<text x="980.3" y="288.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">键盘归谁 = 输入闸 input-abstraction/input-gate.ts：超然的面开着时什么都不进交互内</text>
+<text x="980.3" y="306.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">核；指着浮窗时键归浮窗。</text>
 <text x="24.0" y="519.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">二、交互对外的口</text>
 <text x="174.0" y="519.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">接口上只过数据，不过函数。改成员先报 user。</text>
 <rect x="24.0" y="531.0" width="694.6" height="283.0" rx="8" fill="#fff7e0" stroke="#b58900" stroke-width="2.2"/>
@@ -63,7 +63,7 @@
 <text x="36.0" y="779.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面、右键；窗上的：标题栏的开关、换页；202</text>
 <text x="36.0" y="797.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">6-12-06 加的，12-07 补）。</text>
 <rect x="736.6" y="531.0" width="434.1" height="283.0" rx="8" fill="#fff7e0" stroke="#b58900" stroke-width="2.2"/>
-<text x="748.6" y="553.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">输入的口（十个成员）</text>
+<text x="748.6" y="553.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">输入的口（十四个成员）</text>
 <text x="748.6" y="573.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/input-abstraction/index.ts · InputReceiver；交互</text>
 <text x="748.6" y="588.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">内核的 kernel.input 实现它</text>
 <text x="748.6" y="609.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">key、pointer、cursor、context（右键）、camera（转 / 平移 / 缩</text>

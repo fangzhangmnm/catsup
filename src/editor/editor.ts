@@ -167,7 +167,7 @@ export interface EditorHost {
   readout?(text: string): void;
   /** 工具选项的 device 持久化接缝（app 的 device-kv）；不给 = 只活这一次。 */
   optionKv?: OptionKv;
-  /** 输入闸（controller/input-gate.ts）：此刻不许改模型的第一条理由（演示锁排最前）；空 / 缺 = 能改。 */ editHold?(): import("../controller/input-gate.ts").EditHold | null;
+  /** 输入闸（老程序的那一半，2026-12-17 起输入闸里没有了）：此刻不许改模型的第一条理由（演示锁排最前）；空 / 缺 = 能改。 */ editHold?(): { readonly kind: "lock" | "asking"; readonly why: string } | null;
   /** 问一句「做 / 不做」（应用内确认框，不用系统弹窗）。慢的事先问、不替 user 决定不做（user 10-26「不要因为性能静默不做，宁愿弹警告问yes no。诚实性问题」）。不给 = 直接做。 */
   confirm?(title: string, message: string, okLabel: string): Promise<boolean>;
   resolvePaste?(rows: readonly ConflictRow[], ways: PasteWays): Promise<Decision | null>;   // 粘贴撞上两边内容不一样：问一次（app/paste-actions.ts）；null = 不贴；不给 = 不贴并说明，不替人选（设计书 §8）

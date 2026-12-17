@@ -24,7 +24,7 @@ import { ID_STRIDE } from "../scene/world-view.ts";
 
 import { PALETTE } from "../minccino/index.ts";
 import { cellSay } from "./canvas-size-picker.ts";
-import { inputGate } from "./input-dom.ts";
+import { inputGate } from "../user-space/input-abstraction/index.ts";
 import { mountImageView } from "./ui/image-view.ts";
 import { createBareFloatWin } from "./ui/bare-float-win.ts";
 import type { PopupMenuItem } from "./ui/popup-menu.ts";

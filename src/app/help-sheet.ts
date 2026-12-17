@@ -6,10 +6,10 @@
 import { keyDocs } from "../controller/keymap.ts";
 import { RAIL_LABELS } from "../controller/placement.ts";
 import { escapeHtml, renderMdLite } from "./ui/md-lite.ts";
-import { inputGate } from "./input-dom.ts";
+import { inputGate } from "../user-space/input-abstraction/index.ts";
 
 /** 键表里新程序接着的那几层的标题（LAYER_DOCS 的 title）；别的层不出。 */
-const SHOWN = new Set(["到处都在", "自由建模", "建模 · 手势进行中（硬表面 / 自由建模）", "打数", "自由建模 · 拾取范围"]);
+const SHOWN = new Set(["文件", "参考窗", "到处都在", "自由建模", "建模 · 手势进行中（硬表面 / 自由建模）", "打数", "自由建模 · 拾取范围"]);
 
 /** md-lite 的加粗记号（两个星号）。拼出来写：数学小库的开关那条守卫在新程序的源码里搜乘方的写法，连着写两个星号会撞上。 */
 const BOLD = "*".repeat(2);

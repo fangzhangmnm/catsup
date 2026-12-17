@@ -132,6 +132,7 @@ import "./paint-22-mode.test.ts";   // 绘制工单第 22 刀：模式、paint t
 import "./press-pulse-flag.test.ts";   // 笔尖闪一圈：输入抽象层只在判到的重按上带 hard（2026-12-11 Opus）
 import "./interaction-ui-interface.test.ts";   // UX 表第 33 件：交互内核和界面之间的抽象接口只过数据、界面零件只用接口（2026-12-01 Fable）
 import "./cursor-images.test.ts";   // 鼠标光标全部自己画：热点表、styles.css 不写裸关键字、零件库的光标都盖了（2026-12-10 Opus）
+import "./keyboard-owner.test.ts";   // 一下键、一下按下归谁：超然的面开着什么都漏不进来、指着浮窗归浮窗、文档的键、条子、一条链上一个键一个主人（输入模块施工单第 27、28 刀，2026-12-17 Opus）
 import "./keyboard-whitelist-vs-keymap.test.ts";   // 放回浏览器的白名单不和键表撞（2026-12-02 Opus；Ctrl+R = 环切被刷新拿走过）
 import "./context-menu-layout.test.ts";   // 右键弹出的统一排法：点在哪哪一栏在最上、每栏行数封顶、「更多」只放没摆出来的（2026-12-11 Opus）
 import "./bridge-tool.test.ts";   // 左栏的桥接工具：点两下、中间转视角，三种设备（2026-12-16 Opus）

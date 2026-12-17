@@ -66,7 +66,7 @@ import { MENU_TABS, RAIL_FIXED, RAIL_FIXED_FOLD, RAIL_GROUPED, RAIL_LABELS, RAIL
 import { toolFace } from "../../controller/tool-faces.ts";
 import type { ModeId, Tool as ToolId } from "../../controller/ids.ts";
 import { AXIS_EDIT_TOGGLE, AXIS_LOCK_DISCLOSURE, optionEntries, optionGroup, storedKey, toolRow, wheelOption, type OptionDef, type OptionPinned, type OptionValue } from "../../controller/tool-options.ts";
-import { chordOf, keyTextOf, resolveKey, resolvePhoneme, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
+import { chordOf, documentBinding, keyTextOf, resolveKey, resolvePhoneme, toolKeyTextOf, type KeyContext } from "../../controller/keymap.ts";
 import { openCamera } from "../camera/index.ts";
 import { worldPerPx, type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
@@ -771,7 +771,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   };
   // 「确定」「取消」两个音位（输入模块施工单第 15 刀，2026-12-11）：照 golden《输入模块的定义》第七节的先后认——
   //   ⓪ 弹窗开着（绘制工单第 20 刀）：确定 = 落定、取消 = 像没做过，排在最前。
-//   ① 旁边的小窗（beside）：只认文档的动作，确定、取消都不是 → 不接。② 菜单开着：取消 = 关菜单。
+  //   ①（旁边的小窗那一条第 28 刀拿掉了：指着浮窗时这两个音位到不了这里。）② 菜单开着：取消 = 关菜单。
   //   ②½ 取消：没有手势、工具护栏亮着 = 收起工具护栏（绘制工单第 21 刀）。
   //   ③ 取消：没有手势、马后炮亮着 = 收起马后炮（第 21 刀）。
   //   ③ 手势开着：工具的 gesture.key 只认键（插入拖着时 I / B / O），不认这两个音位，直接往下。④ 马后炮亮着：确定 = 收起。
@@ -780,7 +780,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const confirm = (e: ConfirmCancelInput): void => {
     if (fieldDrag.open) { fieldDrag.settle(); stale = true; return; }   // 一格字段正拖着：确定 = 照现在的样子落定，取消 = 像没拖过
     if (dialog.now()) { const r = dialog.confirm(); if (r.said) (r.closed ? say : refuse)(r.said); stale = true; return; }   // ⓪ 弹窗开着：确定 = 落定（照这组值做不成 = 不收、说一句）
-    if (e.beside) return;
     // ④ 没有手势、马后炮亮着时 = 收起（同马后炮右边的勾：那一步已经做了，收起这一格）。user 2026-12-07：「回车是commit，以后就这个心智模型」；UX 表第 101 件。
     //    给上一步打数 = 反引号，打开第一格的输入框 = F9（键表）。
     if (!base.state.gesture && !popup && lastStep.now()) { lastStep.dismiss(); stale = true; return; }
@@ -790,7 +789,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
   const cancel = (e: ConfirmCancelInput): void => {
     if (fieldDrag.open) { fieldDrag.cancel(); say("取消了"); stale = true; return; }
     if (dialog.now()) { say(dialog.cancel()); stale = true; return; }   // ⓪ 弹窗开着：取消 = 像没做过
-    if (e.beside) return;
     if (popup) { setPopup(null); return; }   // ② 弹出的东西开着：取消只关它
     if (!base.state.gesture && base.state.guard) { base.dismissGuard(); stale = true; return; }   // ②½ 工具护栏亮着（绘制工单第 21 刀）：取消只收它
     // ③ 没有手势、马后炮亮着 = 收起马后炮，右下只剩工具的仪表盘（输入模块施工单第 21 刀；user 12-11「esc先后一层一层关，先右键」「马后炮esc收之后变成马前炮（仪表盘）」）。
@@ -808,12 +806,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       pull();
       if (fieldDrag.open) return;   // 一格字段正拖着：别的键不接（色轮按着 Shift 细调也走到这里，不能打断）
       if (dialog.now()) return;   // 弹窗开着：别的键不接（回车、Esc 是「确定」「取消」音位，不到这里）
-      // ⓪ 键盘归旁边一个不模态的窗（参考窗、画布小窗）：只认键表里查出来的文档的动作（Ctrl+S、Ctrl+O），别的不接、不进底座（2026-12-09）
-      if (e.beside) {
-        const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
-        if (r && r !== "swallow" && DOCUMENT_ACTIONS.has(r.action) && !e.repeat) runAction(r.action, r.label);
-        return;
-      }
       // ① 回车、Esc 不到这里：它们是「确定」「取消」音位（下面 confirm / cancel）
       // ② 手势里先问这一下的工具认不认这个键（插入拖着时 I / B / O 换开关，照 Blender），认了就不再查键表
       if (base.state.gesture && !e.repeat && base.gestureKey(ki)) return;
@@ -824,13 +816,23 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       // ③ 键表认出的动作，和界面的 act 进同一个门。键叫出来的小菜单开着时不接（只认上面的 Esc）
       //    右键弹出的那一页开着时认出了动作 = 先关页、再照做：快捷键就是页上的一颗钮（输入模块施工单第 21 刀；user 12-11「右键菜单开的时候快捷键，相当于这个快捷键是菜单上一个实体按钮，然后用户按了它。所以应该就是右键菜单关掉」）。
       //    认不出动作的键（数字、修饰键）照旧往下走，没定。
-      const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods });
+      const r = resolveKey(keyContext(), { key: e.key, code: e.code, ...e.mods, ...(e.name ? { name: e.name } : {}) });
       if (r && r !== "swallow" && !(popup && popup.fromBase === null)) {
         if (popup && popup.fromBase !== null) setPopup(null);
         if (runAction(r.action, r.label)) return;
       }
       // ④ 都不接的交给底座：锁轴、打数
       base.key(ki);
+    },
+    // 文档的键（撤销、重做、存、打开；输入模块施工单第 28 刀）：先关掉开着的菜单和弹出的那一页，再照做（快捷键 = 菜单上的一颗钮）。
+    documentKey(key, repeat) {
+      if (!open) throw new Error("InteractionKernel: closed");
+      pull();
+      if (repeat && (key === "save" || key === "open")) return;
+      if (popup) setPopup(null);
+      deps.menus?.closeOutside(null);
+      const b = documentBinding(key);
+      runAction(b.action, b.label);
     },
     confirm(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); confirm(e); },
     cancel(e) { if (!open) throw new Error("InteractionKernel: closed"); pull(); cancel(e); },
@@ -873,8 +875,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       }
       camera.wheel(e.dyPx, e.x, e.y);
     },
-    multiFingerTap(fingers) { ui.act(fingers === 2 ? "undo" : "redo"); },   // 双指轻点 = 撤销、三指轻点 = 重做
     gestureInProgress: () => base.state.gesture !== null,
+    captured: () => (fieldDrag.open ? "field" : dialog.now() ? "dialog" : base.state.gesture ? "gesture" : popup ? "popup" : null),
     phonology: () => {   // 音系（输入模块 input-abstraction/phonology.ts；2026-12-11 由 penPress、longPressMenu 两个口并成一个；第 14 刀起照手上那把工具自己的声明 ToolClass.phonology，不再查立场表）
       const st = base.state, ph = base.phonologyOf(st.gesture?.tool ?? st.shortcutTool ?? st.tool);
       return {

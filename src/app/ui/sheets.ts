@@ -3,7 +3,7 @@
 // busy/sheet 互斥护栏（WeebPaint 2026-06-12 死锁修复）：busy 遮罩盖住输入框 → await 永不 resolve → 交互 sheet 在 busy 中响亮 throw。
 
 import { createGateStack, type GateHandle, type GateView } from "./gate-stack.ts";
-import { inputGate } from "../input-dom.ts";
+import { inputGate } from "../../user-space/input-abstraction/index.ts";
 
 const $ = (id: string): HTMLElement => {
   const el = document.getElementById(id);
@@ -42,7 +42,7 @@ export async function openGateChoiceSheet<T>(title: string, message: string, cho
 
 // ---------- 同步闸门：库替换本机字节 / 开机醒来核对网盘时罩住画面 + 锁输入（工单 C，2026-11-03 Claude Opus 5.5；形状照 WeebPaint src/sheets.ts lockSyncGate / settleSyncGate）----------
 //   不可点外面关（决策只能按钮选）；能叠（核对中 → 发现要拉 → 拉取罩子顶上来；收掉上面那张，下面那张还在）。纯逻辑在 gate-stack.ts。
-//   输入锁 = 输入闸的门口（app/input-dom.ts，2026-11-05 搬过去、推广到所有模态面）；闸门在下面 initSheets 里进名册，只放行闸门自己和叠在上面的面（#sheet，库的冲突面）。
+//   输入锁 = 输入闸（src/user-space/input-abstraction/input-gate.ts）；闸门在下面 initSheets 里进名册，只放行闸门自己和叠在上面的面（#sheet，库的冲突面）。
 let _faceGen = 0;
 const _gate = createGateStack((top) => {
   const root = $("syncGate");
@@ -114,7 +114,7 @@ let _inited = false;
 export function initSheets(): void {
   if (_inited) return; _inited = true;
   g.sheet().addEventListener("click", (e) => { if (e.target === g.sheet()) _open?.(); });
-  // 输入闸的名册（rank 对齐 styles.css 的 z 序）。Esc 归最上面那张面、不往下传（闸的 escape，app/input-dom.ts）
+  // 输入闸的名册（rank 对齐 styles.css 的 z 序）。Esc 归最上面那张面、不往下传（闸的 escape）
   inputGate.face({ kind: "face", label: "处理中", rank: 700, root: "#busyOverlay", up: isBusyActive });
   inputGate.face({ kind: "face", label: "面板", rank: 500, root: "#sheet", up: () => !g.sheet().hidden, esc: () => { if (!_open) return false; _open(); return true; } });
   inputGate.face({ kind: "face", label: "同步闸门", rank: 450, root: "#syncGate", up: () => _gate.isUp(), esc: () => {   // 闸门自己声明了 Esc 的值（「稍后」）才接；没声明 = 吞掉（决策只能按钮选）

@@ -92,7 +92,7 @@ ADAPTER = dict(title="适配器", where="src/user-space/ui-adapter/ · toolbar �
 INPUT = dict(title="输入抽象层", where="src/user-space/input-abstraction/ · dom · press · devices · wheel · keyboard-input-router（键盘输入路由）· context-menu（右键那一半）· text-control；入口 attachInput", span=1.25,
              body=["设备事件进来（鼠标、笔、手指、键盘、滚轮），悬停 / 按下 / 点 / 开始拖 / 拖 / 松手 / 右键 / 重按出去。点和拖只在这里分；认设备、推范式（shortcutParadigmOf）。",
                    "整页只在这里听键盘和右键：键给不给浏览器只看键盘现在归谁（白名单），不看键表。",
-                   "面的名册 = 输入闸 src/controller/input-gate.ts：盖在画布上的东西开着时，键盘、按下、滚轮不进交互内核。"],
+                   "键盘归谁 = 输入闸 input-abstraction/input-gate.ts：超然的面开着时什么都不进交互内核；指着浮窗时键归浮窗。"],
              fill="#e8f0fb", stroke=BLUE)
 h1, p1 = row([UI_WIDGETS, ADAPTER, INPUT], y)
 y1_bottom = y + h1
@@ -105,7 +105,7 @@ UI_IF = dict(title="交互内核和界面之间的抽象接口（六个成员）
              body=["display：界面要显示的状态，一份算出来的只读数据，十六栏——rail（左栏）、shortcutTool（进着的快捷工具）、fixed（撤销、重做）、popup（右键弹出）、page（跟着选区的小页）、pointerIcon、pointerBlocked（光标打叉）、toolGuard（工具护栏：一句为什么 + 一颗 consent 钮；没有 = null）、status（提示行）、chrome（窗藏没藏）、viewNavigation（右上角）、toolConfig（工具仪表盘）、lastStepEdit（马后炮）、dialog（弹窗：一条即时命令跑之前先填参数；没开 = null）、document（开着的文档）、windows（浮窗的钮）、refused（做不了）、lists（清单：一张一格，窗没开 = null；现在只有层级）、object（物件设置窗口：盯着的是谁、一节一节的字段；窗没开 = null）。",
                    "cursor()：开一本账，问哪几栏变了。set(配置组, 键, 值, 手还没松)：改一个用户配置字段，拖着时带「手还没松」、松手交一次定了；配置组写保留的名字 = 马后炮的一个参数、物件设置窗口的一格（落成一条命令，不进配置）。act(id)：点了一个交互操作项。drag(id, 挪了多少)：拖了一个可以拖动的控件。list(哪张清单, 动作)：清单里一行上的动作，带参数（点、展开、点「×N」、点行尾的格子、改名、拖到谁下面、右键；窗上的：标题栏的开关、换页；2026-12-06 加的，12-07 补）。"],
              fill="#fff7e0", stroke="#b58900", sw=2.2)
-IN_IF = dict(title="输入的口（十个成员）", where="src/user-space/input-abstraction/index.ts · InputReceiver；交互内核的 kernel.input 实现它", span=1.0,
+IN_IF = dict(title="输入的口（十四个成员）", where="src/user-space/input-abstraction/index.ts · InputReceiver；交互内核的 kernel.input 实现它", span=1.0,
              body=["key、pointer、cursor、context（右键）、camera（转 / 平移 / 缩放）、wheel、multiFingerTap。",
                    "输入抽象层要问的三件事：gestureInProgress、penPress（笔在这把工具里要不要重按）、viewport。"],
              fill="#fff7e0", stroke="#b58900", sw=2.2)
