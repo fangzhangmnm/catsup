@@ -37,6 +37,13 @@ export interface PaintingLayer {
     readonly opacity: number;
     readonly visible: boolean;
 }
+/** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
+export declare const PAINTING_BLEND_MODES: readonly string[];
+/** 一个图层为什么不能向下合并（mergeDownRefusal）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
+ *  belowClipped = 下面那个开着剪贴蒙版、这个没开；empty = 这个图层是空白的。 */
+export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped" | "empty";
+/** 看得见的图层为什么不能并成一个（mergeVisibleRefusal）：oneVisible = 看得见的不到两个；groups = 这张画里有图层组（三维还不管图层组）。 */
+export type MergeVisibleRefusal = "oneVisible" | "groups";
 /** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
  *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
 export interface PaintingUnreadableNode {
@@ -173,6 +180,12 @@ export declare class Painting implements WorkpieceBlob {
     layers(): readonly PaintingLayer[] | null;
     /** 图层栈里这一版读不了的节点（没有 = 空）。没摊开 = null。只读。 */
     unreadableNodes(): readonly PaintingUnreadableNode[] | null;
+    /** 这个图层是不是空白的（一个有颜色的 texel 都没有）。没摊开、不是这张画的图层 = true。只读。 */
+    layerIsBlank(layer: number): boolean;
+    /** 这个图层能不能向下合并（文件头 layer_merge_down）：能 = null。只读。规矩照画画的 LayersFace.mergeDown，这里是第二份。 */
+    mergeDownRefusal(layer: number): MergeDownRefusal | null;
+    /** 看得见的图层能不能并成一个（文件头 layer_merge_visible）：能 = null。只读。 */
+    mergeVisibleRefusal(): MergeVisibleRefusal | null;
     /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
     background(): PaintingBackgroundView | null;
     /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
@@ -243,6 +256,14 @@ export declare class Painting implements WorkpieceBlob {
     private _layerRemove;
     private _layerSet;
     private _layerMove;
+    private _layerDuplicate;
+    private _layerClear;
+    /** 向下合并的那两个图层；合不了 = 为什么。 */
+    private _mergeDownPair;
+    /** 把几个图层照给的设置合成一张（不带背景），切出它们不是空白的范围；都是空白 = 空的矩形。 */
+    private _flatten;
+    private _layerMergeDown;
+    private _layerMergeVisible;
     /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读图层里的：上面盖着的伪图层不算。
      *  颜色 = 内核的 k-means（从不是空白的 texel 里取样，同样的像素、同样的 count 每次一样）；texels 是照 layer_split 同一个分法把每个 texel 都数过的，没有 texel 归它的不交。 */
     layerColors(layer: number, count: number): readonly PaintingLayerColor[];
