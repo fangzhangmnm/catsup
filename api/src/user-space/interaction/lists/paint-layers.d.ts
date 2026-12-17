@@ -13,7 +13,7 @@ export interface PaintLayersDeps {
     /** 点着的图层的 GUID（工作台的视图；null = 最上面）。 */
     pointedGuid(): string | null;
     setPointed(guid: string): void;
-    /** 收着哪几张画（工作台的视图；image 的 GUID）。 */
+    /** 收着哪几张画、哪几个图层组（工作台的视图；image 的、组的 GUID）。 */
     collapsed(): readonly string[];
     setCollapsed(guids: readonly string[]): void;
     /** 画笔这一刻能不能画（画笔的前提）：能 = null；不能 = 为什么 + 可以有的一颗 consent 钮（没有画布 =「创建画布…」）。 */

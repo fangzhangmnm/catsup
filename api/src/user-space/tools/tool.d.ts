@@ -42,6 +42,9 @@ export interface RawPointerSample {
 export interface PointerSample extends RawPointerSample {
     readonly clicks: number;
     readonly motion: Motion;
+    /** 写了 = 这一下指在页面的一扇浮窗里（参考窗），值 = 指着的颜色 "#rrggbb"，null = 那里是透明的；位置（x、y）这时没有意思，底座当它在屏外。
+     *  只递给吸管（交互内核的 colorFromWindow）；怎么取、松手之后怎么样归吸管，和指在模型上同一个手势。 */
+    readonly windowColor?: string | null;
 }
 /** 吸附 / 拾取的标记：at = 那一点（世界坐标）；kind = 吸到哪一类（标记的颜色）；on = 这一下吸到 / 拾到的是这一层的哪个点、边、面（拾取高亮画它；UX 表第 6 件）。 */
 export interface SnapMark {

@@ -14,7 +14,7 @@ import { type ContextPopup, type ContextBand, type LastStepEdit, type KeyHint, t
 import type { ElementRef } from "../../derived-data/snap-target/index.ts";
 import { type EntryDevice, type Phonology } from "../input-abstraction/index.ts";
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
-export type PointerInput = Classified<RawPointerSample>;
+export type PointerInput = Classified<RawPointerSample> & Pick<PointerSample, "windowColor">;
 export interface KeyInput {
     readonly kind: "down" | "up";
     readonly key: string;

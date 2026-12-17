@@ -81,7 +81,7 @@ export declare const PAINT_TARGET: WorkbenchKey<string>;
  *  层次控件工单第 3 刀（2026-12-17，Claude Opus 5.5）之前存的是位置（键 paint_layer，退役了、不读、不转换）。 */
 export declare const PAINT_LAYER_GUID: WorkbenchKey<string | null>;
 /** 大纲窗的图层页里收着哪几张画（image 的 GUID；一张 image 只归一个定义，所以不用另记是哪个物体的）。没写着的 = 展开着，新的画一开始就展开。
- *  按编辑器场景各记一份，跟着文件走、不进撤销，同层级窗口的「展开着哪些行」。画没了 = 存着的不改，用不上就不用。图层组（层次控件工单第 4 刀）折没折也记在这里（组的 GUID）。
+ *  按编辑器场景各记一份，跟着文件走、不进撤销，同层级窗口的「展开着哪些行」。画没了 = 存着的不改，用不上就不用。图层组折没折也记在这里（组的 GUID；层次控件工单第 5 刀）。
  *  2026-12-17，Claude Opus 5.5，层次控件工单第 2 刀。 */
 export declare const PAINT_LAYERS_COLLAPSED: WorkbenchKey<readonly string[]>;
 /** 工作台的三个顶层对象各登记什么（user 2026-12-01）：配置 = settings 语义的；视图 = 相机、现在在哪一层、层级窗口展开着哪些、合不合成一行、浮窗、画风和存的画风、X 光、paint target 和点着的图层；AppState = 手上的工具、模式。 */

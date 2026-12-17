@@ -57,6 +57,10 @@ export interface ReferenceWindowHost {
         readonly lowRes: number;
         readonly lowResMode: unknown;
     }): void;
+    /** 拿着吸管没有：true = 笔、鼠标、手指在窗里按下就取色（库的 pick 属性）；false = 照平常（按住 = 平移；手指长按照样取色，归库）。 */
+    sampling(on: boolean): void;
+    /** 取到颜色时叫谁（只接一个；null = 不接）："#rrggbb" 或者 null（那里是透明的）；done = 松手了。取的是窗里看到的像素（打着码 = 打码之后的）。 */
+    onColor(fn: ((color: string | null, done: boolean) => void) | null): void;
     /** 显示着的牌组有几张（带着没显示的 = 0）。 */
     count(): number;
     /** 导入（菜单、拖放、粘贴的文件都走这一条）。 */

@@ -58,19 +58,26 @@ export type PaintingRegionRect = RegionRect;
  *  belowClipped = 下面那个开着剪贴蒙版、这个没开；blank = 这个图层是空白的。 */
 export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped" | "blank";
 /** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
- *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
+ *  group = 它在哪个图层组里（null = 最外面一级）；at = 那一级里排在它下面的图层和组有几个。tag = 文件里那个元素的名字；why = 内核说的原因。 */
 export interface PaintingUnreadableNode {
     readonly guid: string;
     readonly tag: string;
     readonly name: string;
     readonly why: string;
-    readonly above: number;
+    readonly group: number | null;
+    readonly at: number;
 }
 /** 一张画的背景给外面看的两样（background()）：color = "#rrggbb"，没有颜色 = null（这时眼睛开着也垫不出东西）；visible = 眼睛。 */
 export interface PaintingBackgroundView {
     readonly color: string | null;
     readonly visible: boolean;
 }
+/** 图层树的一个节点（tree()）：有 children = 图层组（lockAlpha 一直是 false），没有 = 图层。孩子从最底下到最上面。 */
+export interface PaintingNode extends PaintingLayer {
+    readonly children?: readonly PaintingNode[];
+}
+/** 图层组的混合模式：比图层多一个「穿透」（里面的直接和组下面的混，不先合成一张）。 */
+export declare const PAINTING_GROUP_BLEND_MODES: readonly string[];
 /** 一个图层里的一种代表色（layerColors()）：texels = 不是空白的 texel 里归它的有几个。 */
 export interface PaintingLayerColor {
     readonly color: string;
@@ -143,9 +150,9 @@ export declare class Painting implements WorkpieceBlob {
     readonly format = "ora";
     private _state;
     private readonly _opts;
-    /** 收着时的字节（折回时还在编 = 那个 Promise）。 */
+    /** 收着时的字节（还在编 = 那个 Promise）。 */
     private _folded;
-    /** 折回时编还没好 / 编失败、从摊开着的画抄来的：拿着拷出来的那一份，再摊开直接用它，要字节时从它编。 */
+    /** 折回时编还没好 / 编失败、从摊开着的画抄来的：拿着拷出来的那一份，再摊开直接用它，要字节时从它编。只在收着时有；放手只走 _dropFrozen。 */
     private _frozen;
     private _unfolding;
     /** 画画的装配根：摊开着才有（文件头）。 */
@@ -200,6 +207,8 @@ export declare class Painting implements WorkpieceBlob {
     } | null;
     /** 这张画的图层（树上的每一叶，从最底下到最上面）：id、GUID、名字、混合模式、不透明度、看不看得见。没摊开 = null。只读（绘制工单第 28 刀：绘制系统照它配两份画的图层）。 */
     layers(): readonly PaintingLayer[] | null;
+    /** 这张画的图层树：最外面一级的图层和组，从最底下到最上面；组里的在 children。没摊开 = null。只读。 */
+    tree(): readonly PaintingNode[] | null;
     /** 图层栈里这一版读不了的节点（没有 = 空）。没摊开 = null。只读。 */
     unreadableNodes(): readonly PaintingUnreadableNode[] | null;
     /** 这个图层是不是空白的（一个有颜色的 texel 都没有）。没摊开、不是这张画的图层 = true。只读。 */
@@ -208,11 +217,11 @@ export declare class Painting implements WorkpieceBlob {
     mergeDownRefusal(layer: number): MergeDownRefusal | null;
     /** 这张画的背景（文件头「画的背景」）。没摊开 = null。只读。 */
     background(): PaintingBackgroundView | null;
-    /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
+    /** id 这个图层（或者组）所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
     siblingCount(id: number): number;
     /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
      *  没摊开、没有显卡接口、显卡画面丢了 = null。一步开着时 = 含这一步写的。
-     *  合成是画画内核的事（装配根的 compositeFrame）。存进 ORA 的合成图不从这里拿（装配根的 frozen() 自己合，不盖伪图层）。serial = 这一份的号：像素每变一次换一个。 */
+     *  合成是画画内核的事（装配根的 compositeFrame）。存进 ORA 的合成图不从这里拿（装配根的 mergedImage()，不盖伪图层）。serial = 这一份的号：像素每变一次换一个。 */
     picture(): {
         readonly width: number;
         readonly height: number;
@@ -254,8 +263,8 @@ export declare class Painting implements WorkpieceBlob {
     distrust(why: string): void;
     toBytes(): Promise<Uint8Array>;
     /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
-     *  摊开着 = 照现在的样子拷出一份只读数据（装配根的 frozen()，当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
-     *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；还在编的那份数据只读，摊开时内核把像素抄进自己的图块）。
+     *  摊开着 = 拿住现在的图块（装配根的 frozen()，不拷像素、不合成），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
+     *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；拿着图块的那一份只读，两边各自放手）。
      *  抄不了 = 抛：正写到一半、已经放掉了。 */
     clone(): Painting;
     memoryBytes(): number;
@@ -273,18 +282,24 @@ export declare class Painting implements WorkpieceBlob {
     private _placeOf;
     /** edit.layer 是这张画的一个图层（叶）：交回它的 id；不是 = 抛。 */
     private _layerIn;
+    /** edit 的 key 那一格是这张画的一个图层或者图层组：交回它；不是 = 抛。group = 只收组。 */
+    private _nodeIn;
+    /** 那一级（group = null 是最外面）里除了 id 之外的节点，从下往上第 to 个位置（只数读得了的）→ 内核的位置（连读不了的节点在内）。位置不对 = 抛。 */
+    private _stackPlace;
     /** 叫装配根的一个改画的方法：令牌由它自己开、自己封。它说做不了 = 抛（带上它说的原因）。一条改法可以叫几次（落定时并成一份）。 */
     private _ask;
     /** 做一件会换掉内核「现在的那个图层」的事，做完照原样放回去（它还在的话）：那一格不归这个文件用。 */
     private _keepingActive;
+    /** layer_add、group_add。 */
     private _layerAdd;
     private _layerRemove;
+    private _groupUngroup;
+    private _groupMerge;
+    private _groupMove;
     private _layerSet;
     private _layerMove;
     private _layerDuplicate;
     private _layerClear;
-    /** 看得见的图层合成一张（不带背景），切出图层不是空白的范围；都是空白 = 空的矩形。 */
-    private _flatten;
     private _layerMergeDown;
     private _layerMergeAll;
     /** 一个图层里最有代表的几种颜色（最多 count 种），占的 texel 多的在前；空的图层 = 空。只读图层里的：上面盖着的伪图层不算。
@@ -316,13 +331,18 @@ export declare class Painting implements WorkpieceBlob {
     private _landPseudoLayer;
     /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给装配根的是同一张）。图层这一刻不在了的那一格 = 不盖。 */
     private _covers;
-    /** 把拷出来的一份编成 ORA（装配根的 encodeFrozen）。合成图 = 拷的那一刻的真相合成的，不盖伪图层。
+    /** 把拷出来的一份编成 ORA（装配根的 encodeFrozen）。合成图 = 同一刻的真相合成的，不盖伪图层，当场合成（root = 拷出它的那个装配根，现在的样子就是它；null = 手上没有）。
      *  没有合成好的字节（没有显卡接口、显卡画面丢了）= 图层照存，合成图和缩略图明写成透明的占位、说一句；不因此存不上（绘制工单第 58 刀）。 */
     private _encode;
+    /** 收着的时候从拿着的那一份编：编好了字节留在 _folded，编不成 = 下次要字节再编。 */
+    private _encodeFolded;
+    /** 手上没有装配根时的合成图：照拿着的那一份合成（装配根的 mergedImageOf）。没有显卡接口、画面丢着 = null。 */
+    private _mergedOf;
+    private _dropFrozen;
     private _newSub;
     /** 建装配根时递给它的（照数据建、从字节开都是这一份）。 */
     private _injectFor;
-    /** 照现成的画的数据摊开。 */
+    /** 当场摊开：make 照递给它的建一个装配根。 */
     private _build;
     /** 接上建好的装配根：从这里起是摊开的。 */
     private _adopt;

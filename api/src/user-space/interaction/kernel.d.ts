@@ -36,6 +36,10 @@ export interface PageWindowsPort {
     state(id: string): FloatWindowState;
     /** 照存着的样子开、摆（文档装上时；不算人动的，不叫变了）。 */
     restore(id: string, s: FloatWindowState): void;
+    /** 吸管（2026-12-17）：true = 正拿着吸管，窗里按下就取色；false = 窗照平常。 */
+    sampling(on: boolean): void;
+    /** 窗里取到颜色时叫谁（只接一个；null = 不接）。color = "#rrggbb"，null = 那里没有颜色；done = 松手了（按住挪的时候每挪一下叫一次，最后一次 done）。 */
+    onColor(fn: ((color: string | null, done: boolean) => void) | null): void;
 }
 export interface DocumentPort {
     state(): {

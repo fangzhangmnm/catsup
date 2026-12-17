@@ -13,7 +13,7 @@ export { pairLayers, type LayerPairing, type LayerPairingHow, type LayerPairingR
 export { ARRIVE_COMMANDS, arrivalLayerDifferences, arrivalNewImages, arrivalPairs, type ArrivalPair } from "./arrive.ts";
 export { paintTargetState, sampleImageColor, surfaceTexelAt, surfaceTexelLength, uvMapCanvas, type PaintTargetState } from "./brush-reads.ts";
 import type { ApiModule, CommandNamesOf } from "../api/registry.ts";
-export { LAYER_BLEND_MODES, LAYER_COMMANDS, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayers, paintLayerState, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintUnreadableNode } from "./layers.ts";
+export { GROUP_BLEND_MODES, LAYER_BLEND_MODES, LAYER_COMMANDS, layerCount, layerPath, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerPath, paintLayers, paintLayerState, paintLayerTree, paintUnreadableNodes, type PaintBackground, type PaintLayer, type PaintLayerNode, type PaintUnreadableNode } from "./layers.ts";
 declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
     readonly asset: {
         readonly schema: {
@@ -426,7 +426,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
             readonly kind: "number";
         };
         readonly optional: true;
-        readonly doc: "Put the new layer right above this layer. Default: on top of all layers.";
+        readonly doc: "Put the new layer right above this layer or layer group, in the group that one is in. Default: on top of all layers.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.remove_layer", {
     readonly asset: {
@@ -446,7 +446,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
+        readonly doc: "The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.set_layer", {
     readonly asset: {
@@ -466,7 +466,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
+        readonly doc: "The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.";
     };
     readonly name: {
         readonly schema: {
@@ -494,7 +494,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
             readonly kind: "string";
         };
         readonly optional: true;
-        readonly doc: `How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): ${string}.`;
+        readonly doc: `How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): ${string}. A layer group also takes pass-through: what is in it mixes directly with what is below the group.`;
     };
     readonly clipping_mask: {
         readonly schema: {
@@ -528,13 +528,27 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
+        readonly doc: "The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.";
     };
     readonly to: {
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The place it ends up at, counted from the bottom: 0 = the bottom layer, (number of layers − 1) = the top layer. (In an image that has layer groups: the place among the layers of its own group.)";
+        readonly doc: "The place it ends up at among its siblings, counted from the bottom: 0 = the bottom, (number of siblings, itself included, − 1) = the top.";
+    };
+    readonly into_group: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "Put it into this layer group. Default: it stays in the group it is in.";
+    };
+    readonly to_outermost: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = put it on the outermost level, in no group. Not together with into_group.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.duplicate_layer", {
     readonly asset: {
@@ -554,7 +568,7 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
         readonly schema: {
             readonly kind: "number";
         };
-        readonly doc: "The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).";
+        readonly doc: "The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.clear_layer", {
     readonly asset: {
@@ -615,6 +629,119 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
             readonly kind: "string";
         };
         readonly doc: "The name of the new layer (not empty; names need not be unique).";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.add_group", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly name: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The name of the new group (not empty; names need not be unique).";
+    };
+    readonly above: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "Put the new group right above this layer or layer group, in the group that one is in. Default: on top of all layers.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.ungroup", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly group: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer group: its id as paintLayerTree / paint.add_group gave it. An id means something only while this image stays open.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.merge_group", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly group: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer group: its id as paintLayerTree / paint.add_group gave it. An id means something only while this image stays open.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.move_into_group", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.";
+    };
+    readonly group: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer group: its id as paintLayerTree / paint.add_group gave it. An id means something only while this image stays open.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.move_out_of_group", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly doc: "The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.set_background", {
     readonly asset: {
