@@ -12,8 +12,10 @@ type Buffers = Parameters<NonNullable<NonNullable<WorkpieceBlob["inside"]>["edit
 type Json = Parameters<AssetWriter["put"]>[4][number];
 /** 一列的样子、一张表（从写的面的签名上取）。 */
 type ColumnSpec = Parameters<AssetWriter["addTable"]>[4][number]["spec"];
-/** document.asset.add_attribute 收的那一列的声明：和 ColumnSpec 一样，只是继承规则可以只写三栏、缺 interpolation（缺了照默认表补，见那条命令）。 */
-type AttributeSpecArg = Omit<ColumnSpec, "inheritance"> & {
+/** document.asset.add_attribute 收的那一列的声明：和 ColumnSpec 一样，只是 default_value 写成 JSON 的清单（参数的 schema 没有「数或者 null」这一种，里面是什么由容器查）、继承规则可以只写三栏、缺 interpolation（缺了照默认表补，见那条命令）。 */
+type AttributeSpecArg = Omit<ColumnSpec, "inheritance" | "default_value"> & {
+    readonly default_value?: readonly Json[];
+} & {
     readonly inheritance?: Omit<NonNullable<ColumnSpec["inheritance"]>, "interpolation"> & {
         readonly interpolation?: NonNullable<ColumnSpec["inheritance"]>["interpolation"];
     };
@@ -24,7 +26,9 @@ type AttributeSpecArg = Omit<ColumnSpec, "inheritance"> & {
  *  交回 null = 不补。标准的登记单接的是几何类型的默认继承规则表；这一层不认识几何类型。 */
 export declare function registerAssetCommands(reg: CommandRegistry<AssetWriter>, hooks?: {
     readonly afterAdd?: (w: AssetWriter, pass: Parameters<AssetWriter["add"]>[0], guid: Guid) => void;
-    readonly defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: Omit<ColumnSpec, "inheritance">) => ColumnSpec["inheritance"] | null;
+    /** document.asset.add_attribute 的 spec 没写 default_value 时问一次（列的默认值工单第 1 刀，2026-12-17）：交回一份 = 写进声明、并且说一声；没给这个口 = 由容器补，不说。 */
+    readonly defaultValue?: (spec: Omit<ColumnSpec, "default_value">) => ColumnSpec["default_value"] | null;
+    readonly defaultInheritance?: (w: AssetWriter, guid: Guid, domain: string, spec: Omit<ColumnSpec, "inheritance" | "default_value">) => ColumnSpec["inheritance"] | null;
     /** 格式名 → 这种 blob 怎么新建（绘制工单第 11 刀，2026-12-10）：document.asset.create_blob 照格式名找。这一层只存这张表，不看里面。没给 = 一种都没有。 */
     readonly blobKinds?: Readonly<Record<string, BlobKind>>;
 }): void;

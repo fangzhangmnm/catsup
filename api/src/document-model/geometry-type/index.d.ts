@@ -1,5 +1,5 @@
 import { type AssetChange, type AssetReader, type AssetWriter, type CellsBefore, type Guid, type Rule } from "../asset-workpiece/index.ts";
-import type { ColumnInheritance, ColumnInit, ColumnSpec, ColumnType, WritePass } from "../undo/index.ts";
+import type { ColumnInheritance, ColumnInit, ColumnSpec, ColumnType, DefaultValue, WritePass } from "../undo/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 import { type Version } from "../../backward-compatibility/index.ts";
 /** 定义的 property：这个定义是哪一种几何类型。 */
@@ -17,6 +17,8 @@ export interface TruthColumn {
     readonly newUnit?: string;
     readonly of?: string;
     readonly quantity?: Quantity;
+    /** 新建时声明里写的 default_value（一格凭空来时填什么；列的默认值工单第 1 刀，2026-12-17）：宽度个数。 */
+    readonly default_value: DefaultValue;
     /** 这一列进门时不在、可以照别的真相列恢复的才写（文件协议收尾工单第 2 刀，user 2026-12-04：「我记得真相六列里面有一列是可以推导的。如果这一列丢了可以自愈。我们承诺这个」
      *  「自动做，顶多提示里说一下」）。写了 = 这一列不是必须有的：打开文件时它不在（它那张表在），登记册叫这个口恢复、放进表里、说一声。
      *  read(表, 列) = 进门的那一份里这一列的数（不在 = null；数还没有人查过，行号可能指着不在的行）；rows(表) = 那张表几行（表不在 = 0）。
@@ -56,7 +58,7 @@ export interface GeometryTypeEntry {
      *  交回第一处毛病（一句话），都成立 = null。不抛、不写。 */
     check?(reader: AssetReader, guid: Guid, change: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null;
 }
-/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在六个：interpolationDefaulted（继承规则只缺 interpolation 那一栏，照默认补上了：interpolation）、truthColumnRestored（一列真相列文件里没有，照别的真相列恢复了）、inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ / interpolation）、
+/** 进门时要对人说的一件事（一小块普通数据：代号、哪样东西、几个字段）。代号现在八个：defaultValueDefaulted（没写 default_value，照类型补上了）、defaultValueNotRecognized（写着的 default_value 这个程序不认识，原样带着、照类型补的那一份办）、interpolationDefaulted（继承规则只缺 interpolation 那一栏，照默认补上了：interpolation）、truthColumnRestored（一列真相列文件里没有，照别的真相列恢复了）、inheritDefaulted（没写继承规则，照默认补上了：merge / grown / differ / interpolation）、
  *  inheritNotRecognized（继承规则这个程序不认识，原样带着）、columnTypeNotKnown（列的种类不认识，照存法带着：type）、columnKeysCarried（声明里带着不认识的键：keys）。 */
 export type DoorNote = {
     readonly code: string;
@@ -99,6 +101,7 @@ export declare class GeometryTypes {
      *  · 继承规则的词容器不认识：那一份原样放进这一列的 carried.inheritance（存的时候原样写回），这一列当成没写。
      *  · 没写继承规则、这种几何类型有默认表：照表补上，写进声明。
      *  · 继承规则只缺 interpolation 那一栏、这种几何类型有默认表：照表补上这一栏，写进声明，说一声（interpolationDefaulted）。
+     *  · 没写 default_value（不管哪种几何类型、哪张表）：照类型补上（defaultValueByType），写进声明，说一声。写着、样子不对：和继承规则同一个做法——那一份原样放进 unknown_fields.default_value，当成没写。
      *  · 不认识的种类、声明里带着不认识的键：不动，说一声。
      *  什么都没动、没什么可说 = null。 */
     tablesAtDoor(guid: Guid, typeName: string | null, domains: ReadonlyMap<string, {

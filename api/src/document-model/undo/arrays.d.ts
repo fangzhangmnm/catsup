@@ -29,15 +29,21 @@ export interface ColumnSpec {
     /** 列的继承规则（上岸表第 114 件，user 2026-11-30 批）：几行并成一行、凭空挨着长出来时这一列的值怎么取。哪种列都可以带；容器只查样子、原样带着，不解释。
      *  要不要必须带，由几何类型的规矩定（mesh 的四张表上除了真相列都必须带）。 */
     readonly inheritance?: ColumnInheritance;
+    /** 一格是凭空来的、没有人给值时填什么（列的默认值工单，user 2026-12-17）：一个数组，长度 = 宽。每个分量和格子里存的是同一种数（bool 写 0 / 1，enum 写第几个名字的号，行号列只许 −1）；
+     *  null = 这一格凭空时是 NaN（「没有」），只许写在存小数的两种列上。只在一格出生、没有人给值的那一下用；之后格子里存的就是那个数。
+     *  建列时可以不写 = 容器照类型补上（defaultValueByType）；容器交出来的声明（columns()）一定带着。 */
+    readonly default_value?: DefaultValue;
     /** 带着的键（2026-12-04）：这一列的声明里程序没读懂的键和值（一本 JSON 的字典），原样带着、原样交出来，容器不解释。
      *  type 是 "unknown" 时必须有 unknown_fields.type = 文件里写的那个种类的词（非空的字符串，不是认识的七种之一）。 */
     readonly unknown_fields?: {
         readonly [key: string]: Json;
     };
 }
+/** 声明里的 default_value：普通 JSON，一个分量一个有限的数，或者 null（= NaN）。 */
+export type DefaultValue = readonly (number | null)[];
 /** 列的继承规则的四栏（上岸表第 114 件；第四栏和 grown 的 nan = 绘制工单第 3 刀，2026-12-09，user 批；样子 = 绘制工单第 1 刀的数据契约那一页第二、五节）。
  *  merge：几行并成一行时取谁——all = 都有才算（都不是 0 才留第一个，不然取头一个是 0 的）/ any = 有一个就算 / first = 取第一个 / same = 一样才留、不一样填默认值。
- *  grown：凭空挨着长出来时——empty = 填默认值（defaultOf；这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）/ nan = 填 NaN（「没有」；只许写在存小数的两种列上，
+ *  grown：凭空挨着长出来时——empty = 填这一列的 default_value（这个词是文件里写着的，没改）/ neighbour = 跟旁边（照抄挨着的那一个）/ nan = 填 NaN（「没有」；只许写在存小数的两种列上，
  *    写了这个词的列容器放开 NaN，无穷大照旧拒）。
  *  differ：并的时候几行的值不一样要不要说一声——say / quiet。
  *  interpolation：夹在几个之间时——linear = 按各占多少混（只许写在存小数的两种列上）/ nearest = 取占得最多的那一个（一样多 = 先写的）。 */
@@ -62,8 +68,16 @@ export interface ColumnInit {
     readonly spec: ColumnSpec;
     readonly data: ArrayLike<number>;
 }
-/** 这一列没给值的格填什么（上岸表第 127 件）：行号列 −1（不指着任何一行），别的 0。 */
-export declare function defaultOf(spec: ColumnSpec): number;
+/** 声明没写 default_value 时照类型补什么：行号列 −1（不指着任何一行），声明里写了 grown: "nan" 的列 null（= NaN），别的 0。
+ *  「补什么」全仓只写在这里：容器整理声明、打开文件进门、加列的命令都问它。宽不是 1..64 的整数 = null（声明本身不对，留给容器拒）。 */
+export declare function defaultValueByType(spec: Pick<ColumnSpec, "type" | "tuple_size" | "inheritance">): DefaultValue | null;
+/** default_value 的样子对不对：对 = null，不对 = 原因。spec 别的几栏先查过是对的。几何类型整理进门的表时也问它。
+ *  grown: "nan" 和「全是 null」这一刀绑在一起（写了一个必须有另一个）；第 3 刀拆掉 nan 这个词时放开。 */
+export declare function defaultValueProblem(x: unknown, spec: ColumnSpec): string | null;
+/** 一格是凭空来的（加列时已经在的每一行；加行时没给值的列；继承规则说「填默认值」的时候）填什么：这一列的 default_value，宽度个数（null = NaN）。
+ *  要知道空格填什么的都问它，不自己照类型判。声明没写（还没进过容器的）= 照类型补的那一份。
+ *  （grown: "neighbour" 的列容器照旧填它：「旁边」是谁容器不知道，跟旁边由知道的那一层给值。） */
+export declare function cellFromNothing(spec: Pick<ColumnSpec, "type" | "tuple_size" | "inheritance" | "default_value">): readonly number[];
 /** 一列里被动过的格原来的值（Arrays.cellsBefore 交的；上岸表第 112 件）。rows 照行号排；values 一行 width 个数。 */
 export interface CellsBefore {
     readonly rows: Int32Array;
@@ -333,12 +347,12 @@ export interface ArrayTable {
     /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
     column(name: string): ReadonlyNumbers;
     /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
-     *  没给的列 = 填那一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf：行号列 −1，别的 0）。
+     *  没给的列 = 填那一列的 default_value（cellFromNothing）。
      *  给了不在的列、长度不对、数不合那一列的类型 = 抛，什么都没动。 */
     addRows(pass: WritePass, count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
     removeRows(pass: WritePass, rows: ArrayLike<number>): void;
     set(pass: WritePass, column: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
-    /** 不带 data = 每一行填这一列凭空的值（声明里写了 grown: "nan" = NaN；别的 = 默认值 defaultOf）；带 = end × 宽个数。 */
+    /** 不带 data = 每一行填这一列的 default_value（cellFromNothing）；带 = end × 宽个数。 */
     addColumn(pass: WritePass, spec: ColumnSpec, data?: ArrayLike<number>): void;
     removeColumn(pass: WritePass, name: string): void;
     /** 成批直接改：先说要碰哪些行，表把这些行现在的值记进账，交出可以直接写的整列。只给 f64 的列。

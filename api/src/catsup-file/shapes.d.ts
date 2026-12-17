@@ -34,6 +34,8 @@ export interface ColumnDeclaration {
         readonly differ: string;
         readonly interpolation?: string;
     };
+    /** 一格凭空来时填什么：一个分量一个数或者 null（= NaN）。没有 = 这一栏出来之前写的文件（列的默认值工单第 1 刀，2026-12-17）；写的时候必须有。文件库只查是不是这样一张清单，不解释。 */
+    readonly default_value?: readonly (number | null)[];
 }
 /** 读出来的一列：声明、数。 */
 export interface ReadColumn {

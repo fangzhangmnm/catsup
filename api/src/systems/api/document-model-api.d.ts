@@ -125,6 +125,16 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
                     readonly optional: true;
                     readonly doc: "How its values are inherited. Left out on a mesh's point / corner / face / edge domain = filled in from the mesh's defaults (by domain and type), and the command says so.";
                 };
+                readonly default_value: {
+                    readonly schema: {
+                        readonly kind: "list";
+                        readonly of: {
+                            readonly kind: "json";
+                        };
+                    };
+                    readonly optional: true;
+                    readonly doc: "What an element gets when it comes from nothing and no value is given: tuple_size entries, each a number of the attribute's type (bool 0 / 1, enum the index of the name, index always -1) or null (NaN, meaning none; float_with_unit / generic_float only, and it goes with inheritance.grown nan). Left out = filled in by type (-1 for index, null with grown nan, otherwise 0), and the command says so.";
+                };
                 readonly unknown_fields: {
                     readonly schema: {
                         readonly kind: "map";
@@ -147,7 +157,7 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
             readonly allowEmpty: true;
         };
         readonly optional: true;
-        readonly doc: "Its values for the elements already there (elements x tuple_size); left out = every element gets the default (0 / false; -1 for an index attribute).";
+        readonly doc: "Its values for the elements already there (elements x tuple_size); left out = every element gets the attribute's default_value.";
     };
 }>, ApiCommandSpec<"document.asset.add_elements", {
     readonly asset: {
@@ -178,7 +188,7 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
             };
         };
         readonly optional: true;
-        readonly doc: "Attribute name to values for the new elements (count x that attribute's tuple_size); an attribute that is not given gets its default (0 / false; -1 for an index attribute).";
+        readonly doc: "Attribute name to values for the new elements (count x that attribute's tuple_size); an attribute that is not given gets its default_value.";
     };
 }>, ApiCommandSpec<"document.asset.copy", {
     readonly from: {
