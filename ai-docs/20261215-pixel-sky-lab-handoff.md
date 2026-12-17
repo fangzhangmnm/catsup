@@ -25,7 +25,7 @@
 - **配方**：`src/minccino/paintshop/pixel-sky.ts`。海的天 = `oceanRecipe(花纹, 图块大小, 函数名, mip, 调色板, 名字)`；云 = `oceanCloudsGlsl(cloudShape)`（生长链、砧、球面光照都在里面）；航迹云 = `contrailGlsl`。配方是一段 GLSL 字符串，`fn(vec3 dir, vec3 sunDir)` 交显示用的 sRGB。
 - **烘和看**：`experiments/20261215-pixel-sky/run.mjs`（Playwright 无头；把配方按引擎的映射烘成全景，再按屏幕切视角）。实验室页面就是把它的两段着色器（烘全景 `bakeFs`、切视角 `viewFs`）搬进浏览器页面、加交互。和引擎对齐的地方写在它的文件头，别改出偏差。`SCREEN=nds` 是 NDS 视口；`HEADINGS=1`、`PITCH=` 是转一圈。
 - **几版并排**：`experiments/20261215-pixel-sky/ocean-tiles.mjs`（`ONLY=`）；整屏拼图 `experiments/20261215-pixel-sky/headcmp.py`（方位 45、90、225、270 四格一行）。
-- **推 TinyLili**：天空盒工单第四节（12-17 起推到 Space「20261026 Shader实验室 网页版」的 `pixel-sky/` 子文件夹，走 Shader 实验室的 `node tools/pixel_sky.mjs … --push`；不用 `--replace`）；规矩见记忆「推 tinylili」：只走这个脚本、不往公开平台发。页面要单文件（GLSL、JS 全内联），iPad 上能开。
+- **推 TinyLili**：天空盒工单第四节（12-17 起推到 `Spaces/20260912 工具/20261026 Shader实验室 网页版` 的 `pixel-sky/` 子文件夹，走 Shader 实验室的 `node tools/pixel_sky.mjs … --push`；不用 `--replace`）；规矩见记忆「推 tinylili」：只走这个脚本、不往公开平台发。页面要单文件（GLSL、JS 全内联），iPad 上能开。
 
 ## 二½、先把所有天统一成一个能配置的生成器（全量）
 
