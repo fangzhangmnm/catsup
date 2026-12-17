@@ -84,6 +84,16 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/plugins/host-tile-pool.ts": ["openHostTilePool"],   // 装压缩、定没压的上限、报漏了的；交回压一点、占了多少
   },
 };
+/** 画的底座拿内核的东西只许这五种（绘制返工工单第 30 刀，2026-12-17）。加一个模块 = 说得出它是哪一种；说不出 = 画画的零件，去叫装配根，装配根上没有就在画画仓 catsup-version 补。
+ *  root = 装配根；plugin = 给嵌入的宿主写的插件（src/backend/plugins/）；type = 只当类型用（守卫查写的是 import type）；algorithm = 算法和常数，不拿着画、不写画的真相；graphics = 浏览器里的显卡接口。 */
+const NEW_LINE_KIND: Readonly<Record<string, "root" | "plugin" | "type" | "algorithm" | "graphics">> = {
+  "src/backend/weebpaint-backend.ts": "root",
+  "src/backend/plugins/hosted-substeps.ts": "plugin", "src/backend/plugins/fill-by-regions.ts": "plugin", "src/backend/plugins/warp-by-regions.ts": "plugin", "src/backend/plugins/host-tile-pool.ts": "plugin",
+  "src/backend/workpiece/painting-workpiece.ts": "type", "src/backend/workpiece/undo-stack.ts": "type", "src/backend/workpiece/painting-view.ts": "type", "src/common/gl2-port.ts": "type", "src/common/region-map.ts": "type",
+  "src/backend/filters/index.ts": "algorithm", "src/common/blend-modes.ts": "algorithm", "src/backend/algorithms/color-cluster.ts": "algorithm", "src/backend/gl/stamp-falloff.ts": "algorithm",
+  "src/backend/stroke-core.ts": "algorithm", "src/common/resolved-brush.ts": "algorithm", "src/common/smooth-defaults.ts": "algorithm",
+  "src/shell/browser-gl2-port.ts": "graphics",
+};
 /** 待定：src 里现在用着、统筹还没裁定的（照样放行，跑的时候点名）。11-11 起清空：以后再出现表外的名字，照规矩先红、去问统筹。 */
 const PENDING: Readonly<Record<string, readonly string[]>> = {};
 /** 只是说明（不查）：测试里用到、src 里不用的内核名字。 */
@@ -97,8 +107,8 @@ const walk = (dir: string): string[] => fs.readdirSync(dir).flatMap((n) => { con
 const strip = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
 /** 每一处从内核 import 的：文件、模块（相对 src/paint/kernel/）、名字。 */
-function kernelImports(): { file: string; mod: string; names: string[] }[] {
-  const out: { file: string; mod: string; names: string[] }[] = [];
+function kernelImports(): { file: string; mod: string; names: string[]; typeOnly?: boolean }[] {
+  const out: { file: string; mod: string; names: string[]; typeOnly?: boolean }[] = [];
   for (const f of walk("src")) {   // 只管 src（测试不受限，见头注释）
     const src = strip(fs.readFileSync(f, "utf8"));
     for (const m of src.matchAll(/import\(\s*["']([^"']+)["']\s*\)/g)) { const abs = path.relative(".", path.resolve(path.dirname(f), m[1])).replace(/\\/g, "/"); if (abs.startsWith(KERNEL)) out.push({ file: f.replace(/\\/g, "/"), mod: abs.slice(KERNEL.length), names: ["import(…)"] }); }   // 写在类型里的 import("…") 也算：表里没有「import(…)」这个名字 = 红
@@ -108,7 +118,7 @@ function kernelImports(): { file: string; mod: string; names: string[] }[] {
       const abs = path.relative(".", path.resolve(path.dirname(f), spec)).replace(/\\/g, "/");
       if (!abs.startsWith(KERNEL)) continue;
       const names = [m[2], m[3]].filter(Boolean).flatMap((g) => (g!.startsWith("{") ? g!.slice(1, -1).split(",").map((x) => x.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]).filter(Boolean) : [g!.trim()]));
-      out.push({ file: f.replace(/\\/g, "/"), mod: abs.slice(KERNEL.length), names });
+      out.push({ file: f.replace(/\\/g, "/"), mod: abs.slice(KERNEL.length), names, typeOnly: !!m[1] });
     }
   }
   return out;
@@ -135,6 +145,18 @@ describe("三维能碰画画内核的哪些口（白名单）", () => {
     }
     for (const [mod, names] of Object.entries(PENDING)) if (ALLOWED[mod]) for (const n of names) if (ALLOWED[mod].includes(n)) missing.push(`${mod} ${n}（两张表都有）`);
     eq(missing.join("；"), "");
+  });
+  it("画的底座拿的每个模块说得出是哪一种：装配根只有一个、插件住 plugins、类型只 import type；画画的零件不许有（第 30 刀）", () => {
+    const bad: string[] = [], mods = new Set(Object.values(NEW_LINE).flatMap((t) => Object.keys(t)));
+    for (const { file, mod, typeOnly } of kernelImports()) {
+      if (file.startsWith(OLD_DIR)) continue;
+      const kind = NEW_LINE_KIND[mod];
+      if (!kind) bad.push(`${file}: ${mod} 没写是哪一种`);
+      else if (kind === "type" && !typeOnly) bad.push(`${file}: ${mod} 只许 import type`);
+      else if ((kind === "plugin") !== mod.startsWith("src/backend/plugins/")) bad.push(`${file}: ${mod} 写的是 ${kind}`);
+    }
+    for (const mod of Object.keys(NEW_LINE_KIND)) if (!mods.has(mod)) bad.push(`${mod}：白名单里没有了，从这张表里也拿掉`);
+    eq(bad.join("\n"), ""); eq(Object.values(NEW_LINE_KIND).filter((k) => k === "root").length, 1);
   });
   it("新的线的那一张表里的每个名字都还用着（不用了的拿掉：表不许比代码宽）", () => {
     const used = new Set(kernelImports().filter((x) => !x.file.startsWith(OLD_DIR)).flatMap((x) => x.names.map((n) => `${x.file} ${x.mod} ${n}`))), idle: string[] = [];
