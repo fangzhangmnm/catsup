@@ -16,7 +16,7 @@ const phonologyOf = (id: string) => ({ ...DEFAULT_PHONOLOGY, ...tools.find((t) =
 describe("每把工具自己声明音系（输入模块第 14 刀）", () => {
   it("笔的轻按：声明了悬停的，正好是改之前立场表里的那几把", () => {
     for (const t of tools) eq(phonologyOf(t.id).penLight, penPressOf("freeform", t.id as Tool) ? "hover" : "press", t.id);
-    eq(tools.filter((t) => phonologyOf(t.id).penLight === "hover").map((t) => t.id).sort().join(" "), "copy create knife loop_cut move poly_build rotate scale");
+    eq(tools.filter((t) => phonologyOf(t.id).penLight === "hover").map((t) => t.id).sort().join(" "), "bridge copy create knife loop_cut move poly_build rotate scale");
   });
   it("长按不在音系里（第 24 刀）：音系只有笔的轻按一格", () => {
     eq(Object.keys(DEFAULT_PHONOLOGY).join(" "), "penLight");

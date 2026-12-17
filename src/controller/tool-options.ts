@@ -396,6 +396,14 @@ export const TOOL_OPTIONS = {
   loop_cut: {
     cuts: { kind: "number", label: "几刀", def: 1, min: 1, max: 64, step: 1, scope: "session", wheel: true },
   },
+  /** 桥接（2026-12-16 Claude Opus 5.5；user「现在开始做工具吧」）：连上时在桥上切几刀、切出来怎么弯；缺省同 Blender。扭转、三圈以上怎么连只对那一次有意思，只在马后炮里。马后炮也照这几格的声明。 */
+  bridge: {
+    cuts: { kind: "number", label: "切几刀", def: 0, min: 0, max: 64, step: 1, scope: "session", pinned: "bar", wheel: true },
+    interpolation: { kind: "enum", label: "中间怎么弯", values: [{ id: "linear", label: "直线" }, { id: "path", label: "沿路径" }, { id: "surface", label: "顺着两头的面" }], def: "path", scope: "session", section: "切了几刀之后" },
+    smoothness: { kind: "number", label: "弯多少", def: 1, min: 0, max: 1000, step: 0.1, scope: "session", section: "切了几刀之后" },
+    profile_factor: { kind: "number", label: "中间胀缩", def: 0, min: -1000, max: 1000, step: 0.1, scope: "session", section: "切了几刀之后" },
+    profile_shape: { kind: "enum", label: "胀缩的形状", values: [{ id: "smooth", label: "平滑" }, { id: "sphere", label: "球" }, { id: "root", label: "平方根" }, { id: "inverse_square", label: "反平方" }, { id: "sharp", label: "尖" }, { id: "linear", label: "直线" }], def: "smooth", scope: "session", section: "切了几刀之后" },
+  },
   // 软选择（2026-11-28 Claude Opus 5.5，上岸表第 14 件剩下的；user 11-28「catsup: 加上选成环、扩选、软选择」）：Blender 的比例编辑那一组工具设置，
   //   移动 / 旋转 / 缩放共用一份（share）；默认值同 Blender（关、半径 1 m、平滑）。O = 开关、[ ] = 半径（键在 src/app/boot.ts）。算法在 src/freeform/ops/proportional.ts。
   /** 选择怎么合进已有选区。2026-10-28 收成两档（纪元账本 FM158；user「我觉得四个模式太麻烦了……就是两个模式，非shift模式是替换。shift模式是 拖动是加选，然后点击是xor」

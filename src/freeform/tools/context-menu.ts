@@ -33,7 +33,7 @@ import type { ShelfEntry } from "../../user-space/command-shelf.ts";
 import { keyTextOf } from "../../controller/keymap.ts";
 import { selectedElements } from "../../../lib/editor-scene/index.ts";
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
-import { bridgeSurvey } from "../ops/bridge.ts";
+import { bridgeItem } from "./bridge.ts";
 import { layerGeom, pointsOf } from "./layer-points.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格（同倒角、插入工具）
 import { clickCalls } from "../../systems/select/index.ts";
@@ -150,41 +150,6 @@ function instantItems(ctx: ToolCtx, g: Guid, at: PointerSample): SelectionWindow
         (v) => { const c = Math.round(Number(v.cuts)), f = Number(v.factor); return c >= 1 && c <= 64 && f >= -1 && f <= 1 ? [...clear(), call(c, f)] : null; }) });
   }
   return out;
-}
-/** 桥接（Blender 的 Bridge Edge Loops / Bridge Faces；2026-12-16 Claude Opus 5.5，user「做一下」「我一般用右键」）：两圈以上、或者外沿有分叉（点了说为什么做不了）才出。
- *  面和边可以混选：选着的面夹着的边不算，剩下面的外沿和另外选的边一起找圈（user 12-16）。点一下 = 直接连，量在马后炮里改。
- *  三圈以上的缺省：旁边没有面 = 一圈接一圈（同 Blender）；旁边有面 = 两两成对（一圈接一圈会在中间的圈上挤三张面），单数 = 命令不做、说一句。 */
-function bridgeItem(ctx: ToolCtx, g: Guid, atOpen: Sel): SelectionWindowItem | null {
-  const surveyOf = (s: Sel) => { const v = meshViewOf(ctx.reader, g); return v ? bridgeSurvey(v, s.edge, s.face) : null; };
-  const first = surveyOf(atOpen);
-  if (!first || (first.count < 2 && !first.forked)) return null;
-  const S = "session" as const;
-  type Values = Parameters<LastStepEdit["changed"]>[0];
-  const call = (s: Sel, v: Values): ApiCall => {
-    const cuts = Math.round(Number(v.cuts)), twist = Math.round(Number(v.twist ?? 0));
-    return { name: "mesh.bridge_edge_loops", args: { asset: g, edges: s.edge, faces: s.face, ...(v.type !== undefined ? { type: String(v.type) } : {}), ...(twist ? { twist } : {}),
-      ...(cuts > 0 ? { cuts, interpolation: String(v.interpolation), smoothness: Number(v.smoothness), profile_shape: String(v.profile_shape), profile_factor: Number(v.profile_factor) } : {}) } };
-  };
-  let ran: Sel | null = null, edit: LastStepEdit | null = null;
-  return { id: "bridge", label: "桥接",
-    calls: () => {
-      const s = liveSel(ctx, g), n = surveyOf(s);
-      ran = s; edit = null;
-      if (!n || n.forked || n.mixed || n.count < 2) return [{ name: "mesh.bridge_edge_loops", args: { asset: g, edges: s.edge, faces: s.face } }];   // 命令不做，说为什么；没有马后炮
-      const fields: { key: string; def: OptionDef }[] = [
-        ...(n.count > 2 ? [{ key: "type", def: { kind: "enum", label: "怎么连", values: [{ id: "single", label: "一圈接一圈" }, { id: "closed", label: "首尾也接上" }, { id: "pairs", label: "两两成对" }], def: n.besideFaces ? "pairs" : "single", scope: S, pinned: "bar" } as OptionDef }] : []),
-        { key: "cuts", def: { kind: "number", label: "切几刀", def: 0, min: 0, max: 64, step: 1, scope: S, pinned: "bar" } },
-        ...(n.closed ? [{ key: "twist", def: { kind: "number", label: "扭转", def: 0, min: -1000, max: 1000, step: 1, scope: S, pinned: "bar" } as OptionDef }] : []),
-        { key: "interpolation", def: { kind: "enum", label: "中间怎么弯", values: [{ id: "linear", label: "直线" }, { id: "path", label: "沿路径" }, { id: "surface", label: "顺着两头的面" }], def: "path", scope: S, section: "切了几刀之后" } },
-        { key: "smoothness", def: { kind: "number", label: "弯多少", def: 1, min: 0, max: 1000, step: 0.1, scope: S, section: "切了几刀之后" } },
-        { key: "profile_factor", def: { kind: "number", label: "中间胀缩", def: 0, min: -1000, max: 1000, step: 0.1, scope: S, section: "切了几刀之后" } },
-        { key: "profile_shape", def: { kind: "enum", label: "胀缩的形状", values: [{ id: "smooth", label: "平滑" }, { id: "sphere", label: "球" }, { id: "root", label: "平方根" }, { id: "inverse_square", label: "反平方" }, { id: "sharp", label: "尖" }, { id: "linear", label: "直线" }], def: "smooth", scope: S, section: "切了几刀之后" } },
-      ];
-      edit = editOf("桥接", fields, (v) => [call(ran!, v)],
-        (v, now) => { const s2 = now === g ? liveSel(ctx, g) : null, n2 = s2 && surveyOf(s2); return s2 && n2 && n2.count > 1 && !n2.forked && !n2.mixed ? [call(s2, v)] : null; });
-      return [call(s, edit.values)];
-    },
-    lastStepEdit: () => edit };
 }
 /** 马后炮：照字段的缺省起头。 */
 function editOf(title: string, fields: readonly { key: string; def: OptionDef }[], changed: LastStepEdit["changed"], repeat?: LastStepEdit["repeat"]): LastStepEdit {
