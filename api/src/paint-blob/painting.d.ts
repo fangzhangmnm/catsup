@@ -284,13 +284,13 @@ export declare class Painting implements WorkpieceBlob {
     private _layerSplit;
     /** 改背景（文件头「画的背景」）。 */
     private _backgroundSet;
-    /** 调一个图层的颜色（文件头 filter）：先逐个图块算好，有变了的才开令牌写。样子不对 = 抛，一个字节都没写。 */
+    /** 调一个图层的颜色（文件头 filter）：这里只查样子，怎么算、怎么落都是装配根的滤镜档口。样子不对、空白的图层 = 抛，一个字节都没写。 */
     private _filter;
     /** 照表搬 texel：一个令牌里叫画画内核的 warpByTable。样子不对 = 抛，一个字节都没写。 */
     private _warp;
     /** 从另一份画照表搬进来（文件头 warp 的 from）。样子不对 = 抛，一个字节都没写。源那份画只在这个函数里用，不留着。 */
     private _warpFrom;
-    /** 画布换大小（左上角不动）：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。 */
+    /** 画布换大小（左上角不动）：叫装配根的裁剪。 */
     private _resize;
     /** id 这个图层（档口要的那一层）。不是这张画的图层 = 抛。 */
     private _leaf;
