@@ -249,6 +249,11 @@ export interface ListRow {
         readonly n: number;
         readonly open: boolean;
     };
+    /** 名字后面的短字（图层的混合模式、不透明度；绘制工单第 91 刀）：text = 几个字，label = 悬停提示说清是什么。只是显示，不是钮。没有 = 不画。 */
+    readonly tag?: {
+        readonly text: string;
+        readonly label: string;
+    };
     /** 行尾的格子（眼睛）：点了 = list(…, { kind: "cell", cell: 这一格的 id })。 */
     readonly cells: readonly ListCell[];
     /** 这一行能不能在行上改名、能不能拖走。 */

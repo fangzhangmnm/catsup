@@ -30,7 +30,7 @@ export interface AttributeTables {
  *  拼出来的东西只在表没被写过的这一段里用（写过之后重新拼）。 */
 export declare function attributeTablesOf(r: AssetReader, g: Guid): AttributeTables;
 /** 一份表的 JSON：每种图元的行数、死的行号、每一列的宽和数（行数 × 宽，死的行也占位）。
- *  数里的 NaN 写成 null（JSON 里没有 NaN；JSON.stringify 自己也是这么写的），读回来是 NaN（绘制工单第 3 刀，2026-12-09：声明了 grown: "nan" 的列里 NaN = 「没有」）。 */
+ *  数里的 NaN 写成 null（JSON 里没有 NaN；JSON.stringify 自己也是这么写的），读回来是 NaN（绘制工单第 3 刀，2026-12-09：default_value 里有 null 的列里 NaN = 「没有」）。 */
 export type AttributeTablesJson = {
     readonly [domain: string]: {
         readonly rows: number;

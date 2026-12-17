@@ -5,6 +5,8 @@ export interface PairingLayer {
     readonly mode: string;
     readonly opacity: number;
     readonly visible: boolean;
+    readonly clippingMask: boolean;
+    readonly lockAlpha: boolean;
 }
 /** 配对表的一行：进目的现成的一层，或者在目的最上面新建一层。样子 = 画的包装 warp 的 from.layers 的一行。 */
 export type LayerPairingRow = {
@@ -17,6 +19,8 @@ export type LayerPairingRow = {
         readonly mode: string;
         readonly opacity: number;
         readonly visible: boolean;
+        readonly clipping_mask: boolean;
+        readonly lock_alpha: boolean;
     };
 };
 export interface LayerPairing {
@@ -25,7 +29,7 @@ export interface LayerPairing {
     /** 进了目的现成的图层的有几层、新建的有几层。 */
     readonly matched: number;
     readonly created: number;
-    /** 配上了而混合模式或者不透明度不一样的几对（照目的那一层的设置并）。 */
+    /** 配上了而混合模式、不透明度或者剪贴蒙版不一样的几对（照目的那一层的设置并）。 */
     readonly differing: readonly {
         readonly from: number;
         readonly to: number;
@@ -33,10 +37,12 @@ export interface LayerPairing {
         readonly source: {
             readonly mode: string;
             readonly opacity: number;
+            readonly clippingMask: boolean;
         };
         readonly target: {
             readonly mode: string;
             readonly opacity: number;
+            readonly clippingMask: boolean;
         };
     }[];
 }

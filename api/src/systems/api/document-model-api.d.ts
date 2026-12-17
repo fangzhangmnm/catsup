@@ -105,7 +105,7 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
                                 readonly schema: {
                                     readonly kind: "string";
                                 };
-                                readonly doc: "When an element grows next to another out of nothing: empty, neighbour, or nan (float_with_unit / generic_float only: filled with NaN, meaning none; such an attribute may hold NaN).";
+                                readonly doc: "When an element grows next to another out of nothing: default_value (filled with the attribute's default_value) or neighbour (copied from the element next to it).";
                             };
                             readonly differ: {
                                 readonly schema: {
@@ -133,7 +133,7 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
                         };
                     };
                     readonly optional: true;
-                    readonly doc: "What an element gets when it comes from nothing and no value is given: tuple_size entries, each a number of the attribute's type (bool 0 / 1, enum the index of the name, index always -1) or null (NaN, meaning none; float_with_unit / generic_float only, and it goes with inheritance.grown nan). Left out = filled in by type (-1 for index, null with grown nan, otherwise 0), and the command says so.";
+                    readonly doc: "What an element gets when it comes from nothing and no value is given: tuple_size entries, each a number of the attribute's type (bool 0 / 1, enum the index of the name, index always -1) or null (NaN, meaning none; float_with_unit / generic_float only; an attribute with a null here may hold NaN). Left out = filled in by type (-1 for index, otherwise 0), and the command says so.";
                 };
                 readonly unknown_fields: {
                     readonly schema: {
@@ -502,7 +502,7 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
             readonly kind: "numbers";
             readonly allowNaN: true;
         };
-        readonly doc: "indices x tuple_size numbers. NaN (no value) is accepted only in a Float64Array and only by an attribute whose inheritance.grown is nan.";
+        readonly doc: "indices x tuple_size numbers. NaN (no value) is accepted only in a Float64Array and only by an attribute whose default_value has a null.";
     };
 }>, ApiCommandSpec<"document.asset.set_blob", {
     readonly asset: {

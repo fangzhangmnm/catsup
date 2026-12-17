@@ -310,7 +310,8 @@
       "1": []
     },
     "truth columns of geometry type mesh": {
-      "2": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "point.position: float_with_unit x3"]
+      "2": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "point.position: float_with_unit x3"],
+      "3": ["corner.edge: index x1 -> edge", "corner.next: index x1 -> corner", "corner.point: index x1 -> point", "edge.point: index x2 -> point", "face.corner: index x1 -> corner", "point.position: float_with_unit x3"]
     }
   }
 }

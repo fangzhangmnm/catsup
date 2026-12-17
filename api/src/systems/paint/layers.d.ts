@@ -133,6 +133,20 @@ export declare const LAYER_COMMANDS: readonly [import("../api/registry.ts").ApiC
         readonly optional: true;
         readonly doc: `How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): ${string}.`;
     };
+    readonly clipping_mask: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = the layer shows only where the layer it is clipped to has paint: the first one below it that has no clipping mask itself, is visible and is not blank. With no such layer it does not show at all.";
+    };
+    readonly lock_alpha: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it.";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.move_layer", {
     readonly asset: {
         readonly schema: {

@@ -10,7 +10,7 @@ export interface ArrivalPair {
 export declare function arrivalPairs(r: AssetReader, from: Guid, dest: Guid | null): readonly ArrivalPair[];
 /** 给用户态数 GUID：from 的 face 到了 dest，最多要新建几张 image（options.new_images 给这么多个就够；到来的 face 没有位置的那几张不建，多的不用）。 */
 export declare function arrivalNewImages(r: AssetReader, from: Guid, dest: Guid | null): number;
-/** 给用户态「做之前问一句」：from 的画并进 dest 现成的 image 时，照名字配上了而混合模式或者不透明度不一样的图层的名字（照 dest 那一层的设置并）。
+/** 给用户态「做之前问一句」：from 的画并进 dest 现成的 image 时，照名字配上了而混合模式、不透明度或者剪贴蒙版不一样的图层的名字（照 dest 那一层的设置并）。
  *  有一张没摊开 = 那一对不算（命令自己会说 imageNotReady）。 */
 export declare function arrivalLayerDifferences(r: AssetReader, from: Guid, dest: Guid): readonly string[];
 /** face 到了另一个定义之后画跟过去的那一条命令。 */

@@ -29,13 +29,15 @@ export interface PaintingTiles {
 export declare function openPaintingTiles(warn: (msg: string) => void): PaintingTiles;
 /** 内核合成好的一张图（显卡接口上的一个帧缓冲；只在这个文件和显卡接口之间过手）。 */
 type Composited = Parameters<Gl2Port["readPixels"]>[0];
-/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。 */
+/** 一个图层给外面看的几样（layers()）。id 只在这一份画里有意思。clippingMask = 剪贴蒙版；lockAlpha = 锁定不透明度。 */
 export interface PaintingLayer {
     readonly id: number;
     readonly name: string;
     readonly mode: string;
     readonly opacity: number;
     readonly visible: boolean;
+    readonly clippingMask: boolean;
+    readonly lockAlpha: boolean;
 }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export declare const PAINTING_BLEND_MODES: readonly string[];
@@ -153,6 +155,8 @@ export declare class Painting implements WorkpieceBlob {
     private _frame;
     private _picSerial;
     private _picDirty;
+    /** _frame 合成那一刻的 _clipBasesMark()。 */
+    private _frameBases;
     /** 读回来的字节留的那一份（不预乘、行从上到下）；合成好的那一份里还没读回来的那一块。只有 picture() 用。 */
     private _pic;
     private _readDirty;
@@ -208,6 +212,9 @@ export declare class Painting implements WorkpieceBlob {
     } | null;
     /** 合成好的那一份：有没重新合成的那一块 = 现在合成，换一个号、记进账。没摊开、没有显卡接口、显卡画面丢了 = null。 */
     private _composited;
+    /** 剪贴蒙版剪到哪一层看下面的图层空不空（内核的 render-plan.ts），所以一个图层从空白变成有画、或者反过来，变的不止画到的那一块。
+     *  这里不算剪到谁，只记「哪几个图层有图块」：开着剪贴蒙版的时候它变了 = 整张算变（绘制工单第 90 刀）。没有图层开着 = 空的字。 */
+    private _clipBasesMark;
     /** 从 serial 那一份到现在这一份（最近一次 picture() 交的），画面上变了的矩形。没变 = 空的矩形（w、h 是 0）；说不出来（太久以前的、中间整张变过、大小变过）= null = 整张。 */
     pictureChangedSince(serial: number): PaintingRect | null;
     /** 摊开：解码，建起画画内核的工件。不是改动，不进历史。已经摊开 = 什么都不做。读不了 = rejected，回到 folded。 */
