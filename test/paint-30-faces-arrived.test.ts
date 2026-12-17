@@ -7,7 +7,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Document } from "../src/document-model/document/index.ts";
 import { APIRegistry, type ApiCall } from "../src/systems/api/index.ts";
-import { arrivalLayerDifferences, arrivalNewImages, pairLayers, readImageMapping } from "../src/systems/paint/index.ts";
+import { arrivalLayerDifferences, arrivalNewImages, pairLayers, paintLayers, paintReferenceLayer, readImageMapping } from "../src/systems/paint/index.ts";
 import { readUvPolicyEntry } from "../src/systems/auto-uv/index.ts";
 import { readModifiers } from "../src/systems/modifiers/index.ts";
 import { addModifierCalls } from "../src/controller/modifier-options.ts";
@@ -165,6 +165,23 @@ describe("face 到了另一个定义之后画跟过去（绘制工单第 30 刀�
     came.forEach((f, i) => moved.set(f, shiftOf(b0, src[i], a1, f)));
     checkFaces(s.d, A, pa1, 0, pb0, 0, moved);
     for (const f of old) assert(a1.ring.get(f)!.every((c) => Number.isNaN(a1.uv[2 * c])), `A 原来没画过的面 ${f} 照旧没有 uv（尽量懒）`);
+  });
+
+  it("参考层：那边新建的画照源的设上（配到哪一层就是哪一层）；并进已经画过的 = 照那一张自己的，不动（绘制工单第 94 刀重新打开的第 1 处）", () => {
+    const s = fresh(); box(s, A, PA, 0, null, 0); box(s, B, PB, 3, IMG_B, 100);
+    const line = (run(s, { name: "paint.add_layer", args: { asset: B, name: "线" } })[0] as { layer: number }).layer;
+    run(s, { name: "paint.set_reference_layer", args: { asset: B, layer: line } }); eq(paintReferenceLayer(s.d.reader, B), line);
+    run(s, { name: "part.join", args: { owner: ROOT, into: PA, parts: [PB], new_parts: [], arrival_options: { paint: { new_images: [NEW_IMG] } } } });
+    eq(imageOf(s.d, A), NEW_IMG, `新建了（${said(s)}）`);
+    const ref = paintReferenceLayer(s.d.reader, A);
+    eq(paintLayers(s.d.reader, A)!.find((l) => l.id === ref)?.name, "线", "新建的画的参考层 = 配到「线」的那一层");
+    assert(s.api.undo()); eq(paintReferenceLayer(s.d.reader, B), line, "撤销：源的照旧");
+    // 并进已经画过的：A 自己没设参考层，进来之后照旧没有
+    const t = fresh(); box(t, A, PA, 0, IMG_A, 0); box(t, B, PB, 3, IMG_B, 100);
+    const l2 = (run(t, { name: "paint.add_layer", args: { asset: B, name: "线" } })[0] as { layer: number }).layer;
+    run(t, { name: "paint.set_reference_layer", args: { asset: B, layer: l2 } });
+    run(t, { name: "part.join", args: { owner: ROOT, into: PA, parts: [PB], new_parts: [] } });
+    eq(imageOf(t.d, A), IMG_A); eq(paintReferenceLayer(t.d.reader, A), null, "并进已有的画：照它自己的（没设）");
   });
 
   it("炸开进放不下几何的一层（根是 empty）：几何进新建的子物体，画进它的新 image", () => {

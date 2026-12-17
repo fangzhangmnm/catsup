@@ -63,7 +63,10 @@ const FLOOD_FILL = defineCommand({
     const look = () => {
       const surface = finalSurface(ctx, guid, column), owners = texelOwners(ctx, guid, column);
       if (!surface?.uv || !owners) return cancel(C, "surfaceNotReadable", { guid }, `the canvas positions of ${guid} in column ${JSON.stringify(column)} can't be read`);
-      return { surface, owners, edges: surfaceEdges(ctx, guid, surface, stopAt) };
+      // 存着的面 → 它的几块：一次做好，不每问一张面就把全部块翻一遍（面多时是面数的平方；第 73 刀重新打开的第 2 处）
+      const blocks = new Map<number, number[]>();
+      owners.blockFaces.forEach((fs, k) => { if (!fs.length) return; const f = surface.storedFace(fs[0]), had = blocks.get(f); if (had) had.push(k); else blocks.set(f, [k]); });
+      return { surface, owners, edges: surfaceEdges(ctx, guid, surface, stopAt), blocks };
     };
     const laid = new Set<number>();
     /** 铺这几张；一张都没铺上 = false。 */
@@ -75,7 +78,7 @@ const FLOOD_FILL = defineCommand({
       return !!placed?.length;
     };
     let now = look();
-    const own = (f: number): number[] => now.owners.blockFaces.flatMap((fs, b) => (fs.length && now.surface.storedFace(fs[0]) === f ? [b] : []));
+    const own = (f: number): readonly number[] => now.blocks.get(f) ?? [];
     if (!own(args.face).length) { if (!lay(unplacedFrom(now.edges, now.surface, now.owners, { storedFace: args.face }))) return { texels: 0 }; now = look(); }
     const start = startTexel(now.owners, new Set(own(args.face)), args.texel);
     if (!start) return { texels: 0 };   // 这张面小到一个 texel 都没分到

@@ -4,7 +4,9 @@
 // 一块 = 「每一格归谁」里的一块（一张存着的面）。一块里面画画自己走；走到块的边上才问这里（FloodPieces.next）。答的照最后那一份（镜出来的、细分出来的都在里面）：
 //   · 两张面共用的边在 UV 上是同一条 = 平的：旁边那一格就是旁边那一格。
 //   · 在 UV 上是两条（UV 接缝）= 这一格压着这条边的哪一截，对面压着同一截的每一格都挨着（0 格、1 格、好几格）。两侧同一个判法：重叠的长度大于零；只碰到端点不算。
-//     过去之后坐标怎么转 = 沿边的方向对沿边的方向、出去对进来；大小不换算：容隙照当地的 texel 数（user 12-17）。
+//     过去之后坐标怎么转 = 沿边的方向对沿边的方向、出去对进来，再乘两段边在 UV 上的长度比（对面 ÷ 这边）：向量一直是用当地的 texel 写的同一处，绕一圈回来不变。
+//     容隙照当地的 texel 数（user 12-17）：和 r 比的是当地的长度。同一片里大小最多差几倍交给画画（stretch），向量传到 r × stretch 才停。
+//     （2026-12-17 Claude Opus 5.5，第 73 刀重新打开的第 1 处：之前只转不缩，密度不一样的接缝上绕几圈向量短到 0，容隙开着时漏填一大块。）
 //   · 要停的边 = 过不去，容隙把它当成外面贴着一格墙。没有对面的边（开口）= 过不去，不是墙，和画布的边一样。
 // 要停的边只有这里一处判（StopAt）：棱（evaluated sharp_edge）、标了的 UV 接缝（uv_seam），碰到任何一种就停；auxiliary 永远不停（ai-docs/talks/20261215-bucket-stop-edges-and-auxiliary.md）。
 // 内存：一条边几个数，加一张粗格子的索引。没有一格一行的表：接缝对面是哪几格走到的时候当场算，用完就丢。
@@ -104,10 +106,10 @@ export function floodPieces(edges: readonly Edge[], surface: PaintFinalSurface, 
       else { const k = add(a), m = add(b); segs[k].link = m; segs[m].link = k; }   // 接缝；镜像面两边叠在同一批 texel 上的也走这一条（过去 = 折回来）
     }
   }
-  const chartOf = Int32Array.from({ length: n }, (_, i) => chart.find(i)), regionOf = Int32Array.from({ length: n }, (_, i) => region.find(i));
+  const chartOf = Int32Array.from({ length: n }, (_, i) => chart.find(i)), stretch = stretchOf(segs, chartOf), regionOf = Int32Array.from({ length: n }, (_, i) => region.find(i));
   const centred = (x: number, y: number): boolean => { const s = owners.sample(x, y); return s !== null && s.u === x + 0.5 && s.v === y + 0.5; };
   return {
-    map: { ids: owners.owner, rects: [{ x: 0, y: 0, w: owners.width, h: owners.height, offset: 0, stride: owners.width }] }, nobody: owners.nobody,
+    map: { ids: owners.owner, rects: [{ x: 0, y: 0, w: owners.width, h: owners.height, offset: 0, stride: owners.width }] }, nobody: owners.nobody, stretch,
     next(x, y, to, wall) {
       const me = owners.blockAt(x, y), here = buckets.get(Math.floor(y / BUCKET) * across + Math.floor(x / BUCKET)) ?? [];
       for (let k = 0; k < 4; k++) {
@@ -125,7 +127,7 @@ export function floodPieces(edges: readonly Edge[], surface: PaintFinalSurface, 
         if (s.kind === "wall") { const t = (a[0] + a[1]) / 2; wall(s.ax + t * (s.bx - s.ax) - x - 0.5 - s.nx / 2, s.ay + t * (s.by - s.ay) - y - 0.5 - s.ny / 2); continue; }
         const o = segs[s.link], ox = o.bx - o.ax, oy = o.by - o.ay, u0 = o.ax + a[0] * ox, u1 = o.ax + a[1] * ox, v0 = o.ay + a[0] * oy, v1 = o.ay + a[1] * oy;
         const ls = hypot(s.bx - s.ax, s.by - s.ay), lo = hypot(ox, oy), sx = (s.bx - s.ax) / ls, sy = (s.by - s.ay) / ls, tx = ox / lo, ty = oy / lo;
-        const A = tx * sx - o.nx * s.nx, B = tx * sy - o.nx * s.ny, C = ty * sx - o.ny * s.nx, D = ty * sy - o.ny * s.ny;   // 沿边 → 沿边，出去 → 进来
+        const k = lo / ls, A = k * (tx * sx - o.nx * s.nx), B = k * (tx * sy - o.nx * s.ny), C = k * (ty * sx - o.ny * s.nx), D = k * (ty * sy - o.ny * s.ny);   // 沿边 → 沿边，出去 → 进来，大小照两段边的长度比
         for (let Y = Math.max(0, Math.ceil(Math.min(v0, v1)) - 1); Y <= Math.max(v0, v1); Y++) for (let X = Math.max(0, Math.ceil(Math.min(u0, u1)) - 1); X <= Math.max(u0, u1); X++) {
           const q = owners.blockAt(X, Y), c = q < 0 || chartOf[q] !== chartOf[o.block] ? null : within(o, X, Y), t0 = c && Math.max(a[0], c[0]), t1 = c && Math.min(a[1], c[1]);
           if (c === null || !(t0! < t1!)) continue;
@@ -135,6 +137,24 @@ export function floodPieces(edges: readonly Edge[], surface: PaintFinalSurface, 
       }
     },
   };
+}
+
+/** 一片里 chart 和 chart 的 texel 大小最多差几倍：沿接缝把相对大小推过去（第一次推到的为准），每一片取最大 ÷ 最小。 */
+function stretchOf(segs: readonly Seg[], chartOf: Int32Array): number {
+  const next = new Map<number, [number, number][]>(), scale = new Map<number, number>();
+  for (const s of segs) if (s.kind === "link") {
+    const o = segs[s.link], a = chartOf[s.block], b = chartOf[o.block], k = hypot(o.bx - o.ax, o.by - o.ay) / hypot(s.bx - s.ax, s.by - s.ay), had = next.get(a);
+    if (a !== b) { if (had) had.push([b, k]); else next.set(a, [[b, k]]); }
+  }
+  let most = 1;
+  for (const from of next.keys()) {
+    if (scale.has(from)) continue;
+    let lo = 1, hi = 1;
+    const stack = [from]; scale.set(from, 1);
+    for (let c = stack.pop(); c !== undefined; c = stack.pop()) for (const [d, k] of next.get(c) ?? []) if (!scale.has(d)) { const v = scale.get(c)! * k; scale.set(d, v); lo = Math.min(lo, v); hi = Math.max(hi, v); stack.push(d); }
+    most = Math.max(most, hi / lo);
+  }
+  return most;
 }
 
 /** 漫延到了一张面的边上、对面那张还没有位置：从这几张起，没有位置的面隔着不停的边连着的一片，换成存着的面。reached(x, y) = 这一格在漫延的那一片里。 */

@@ -9,23 +9,26 @@
 //   pieces 不给 = 整张画布是一块，结果和 floodRegionFrom 逐 texel 一样（有没有容隙都一样；守卫 = 本插件的测试）。
 //   pieces 给了 = 一块里面照上下左右走；一个 texel 周围八格里有别的块（或者不属于任何块的）= 叫一次 next，由叫的人答它另外还挨着谁。
 //     一步可以挨着好几个 texel。两头要答得一样：甲答乙，乙也得答甲。
+//     过去时坐标的变换可以转、翻，也可以放大缩小（两块的 texel 不一样大）；往回换算一律用它的逆，不拿转置当逆。
 //
 // 容隙（gapPx > 0；0 = 关）：规矩照 magic-wand.ts 的 _gapFloodMask（离墙 ≥ r 的 E，E 往外 < r 的 O，O 里自由走、窄处只进不出；r = gapPx / 2；种子附近没有 O = 当普通漫延）。
 //   换掉的只有量距离：每个 texel 记着到最近那一格墙的向量，一格一格传；过到另一块时照 next 答的那个变换转过去。宽度 = 当地的 texel 数。
+//   两块大小不一样（pieces.stretch > 1）：一处的墙在这一块里还远过 r、换到小的那一块里可能就不到 r 了，所以向量传到 r × stretch 才停；算「离墙不到 r」只看当地的长度。
+//   （2026-12-17 Claude Opus 5.5，三维绘制工单第 73 刀重新打开的第 1 处：之前只转不缩、传到 r 就停，密度不一样的接缝上绕几圈向量就短到 0，整条接缝成了窄处。）
 //   每格留两个候选：只留一个，随机线稿里有百分之一二和精确的距离差几格（三维仓 experiments/20261217-flood-gap-across-seams）。
 //   容隙的结果一定在普通漫延的那一片里面，所以只在那一片里量。
 //
 // 扩张（expandPx > 0；0 = 关）：漫延（和容隙）做完之后，这一片往外长几圈，不看颜色；盖住线边上半透明的 texel 用。一圈 = 上下左右加四个斜的，和 Selection.morphed 一样。
 //   过到另一块照 next 答的走；next 说过不去的地方长不过去。斜的一格 = 先走一步、再拐直角走一步。
 //
-// 临时的内存：走过没有 = 每格 1 字节，按 256 见方的块、走到才开（交回去的蒙版就是它）。容隙开着才有：到墙的向量 = 每格 8 字节，按 64 见方的块、只在离墙不到 r 的地方开，同一时刻只有一张。
+// 临时的内存：走过没有 = 每格 1 字节，按 256 见方的块、走到才开（交回去的蒙版就是它）。容隙开着才有：到墙的向量 = 每格 12 字节（两个候选，各带半径），按 64 见方的块、只在离墙不到 r × stretch 的地方开，同一时刻只有一张。
 //   栈、队列用完就丢。图层的像素按图块读，不拼成整张。
 import type { WeebPaintBackend } from "../weebpaint-backend.ts";
 import { makeSeedDist, type ColorMetric } from "../../common/color-dist.ts";
 import { checkRegionMap, regionAt, type RegionMap, type RegionRect } from "../../common/region-map.ts";
 import { TILE_SIZE } from "../../common/tile-geometry.ts";
 
-/** 挨着 texel (x, y)。v = 这一格的坐标里从格中心出发的向量；同一处从那一格的中心看 = [a b; c d]·v − (sx, sy)。平的一步 = 1 0 0 1、走的方向。 */
+/** 挨着 texel (x, y)。v = 这一格的坐标里从格中心出发的向量；同一处从那一格的中心看 = [a b; c d]·v − (sx, sy)。平的一步 = 1 0 0 1、走的方向。[a b; c d] 可以带缩放，不许退化。 */
 export type FloodTo = (x: number, y: number, a: number, b: number, c: number, d: number, sx: number, sy: number) => void;
 /** 从格中心出发 (vx, vy) 那里当成有一格墙（只有容隙用得到）。 */
 export type FloodWall = (vx: number, vy: number) => void;
@@ -33,6 +36,8 @@ export interface FloodPieces {
   /** 每个 texel 是哪一块；< 0、等于 nobody、没有矩形盖到 = 不属于任何块，走不进去。 */
   readonly map: RegionMap;
   readonly nobody: number;
+  /** 过块时 [a b; c d] 把长度放大、缩小最多几倍（≥ 1；同一片里绕着走，几步叠起来的也算）。不给 = 1 = 只转不缩。 */
+  readonly stretch?: number;
   /** 这一格另外挨着谁：同一块里上下左右的不用答。 */
   next(x: number, y: number, to: FloodTo, wall: FloodWall): void;
 }
@@ -56,17 +61,19 @@ export const FLOOD_MAX_EXPAND = 32;
 
 const CELL = 1, OPEN = 2, OUT = 4;   // 走过没有的那一格上的三位：普通漫延到了、离墙够远（E）、最后的结果
 const DT = 64, UNIT = 64, NONE = -32768;   // 向量按 64 见方开；一个 texel = 64 个单位
+/** [a b; c d] 的逆乘 (x, y)：从那一格的坐标换回这一格的。 */
+const back = (a: number, b: number, c: number, d: number, x: number, y: number): readonly [number, number] => { const det = a * d - b * c; return [(d * x - b * y) / det, (a * y - c * x) / det]; };
 
-/** 能长大的先进先出的队列，三个数一条。 */
+/** 能长大的先进先出的队列，四个数一条。 */
 class Queue {
-  private data = new Float64Array(3 * 1024); private head = 0; private count = 0;
+  private data = new Float64Array(4 * 1024); private head = 0; private count = 0;
   get size(): number { return this.count; }
-  push(p: number, x: number, y: number): void {
-    const cap = this.data.length / 3;
-    if (this.count === cap) { const more = new Float64Array(6 * cap); more.set(this.data.subarray(3 * this.head)); more.set(this.data.subarray(0, 3 * this.head), 3 * (cap - this.head)); this.data = more; this.head = 0; }
-    const i = 3 * ((this.head + this.count++) % (this.data.length / 3)); this.data[i] = p; this.data[i + 1] = x; this.data[i + 2] = y;
+  push(p: number, x: number, y: number, r: number): void {
+    const cap = this.data.length / 4;
+    if (this.count === cap) { const more = new Float64Array(8 * cap); more.set(this.data.subarray(4 * this.head)); more.set(this.data.subarray(0, 4 * this.head), 4 * (cap - this.head)); this.data = more; this.head = 0; }
+    const i = 4 * ((this.head + this.count++) % (this.data.length / 4)); this.data[i] = p; this.data[i + 1] = x; this.data[i + 2] = y; this.data[i + 3] = r;
   }
-  take(): readonly [number, number, number] { const i = 3 * this.head; this.head = (this.head + 1) % (this.data.length / 3); this.count--; return [this.data[i], this.data[i + 1], this.data[i + 2]]; }
+  take(): readonly [number, number, number, number] { const i = 4 * this.head; this.head = (this.head + 1) % (this.data.length / 4); this.count--; return [this.data[i], this.data[i + 1], this.data[i + 2], this.data[i + 3]]; }
 }
 class Stack {
   private data = new Int32Array(1024); size = 0;
@@ -132,43 +139,48 @@ export function floodAcrossPieces(root: WeebPaintBackend, o: PieceFlood): PieceF
     pieces.next(x, y, (qx, qy, a, b, c, d, tx, ty) => { if (pieceAt(qx, qy) >= 0) visit(qy * W + qx, a, b, c, d, tx, ty); }, wall);
   };
 
-  // 到墙（到 E）的向量
-  const r2 = ((gapPx / 2) * UNIT) ** 2, dAcross = Math.ceil(W / DT), queue = new Queue();
-  let field = new Map<number, Int16Array>(), distanceBytes = 0;
+  // 到墙（到 E）的向量。每个候选带着自己的半径 R（同一个单位）：
+  //   ② 到墙：R = 当地的 r，不跟着走；传到 r × stretch 才停（存得进 16 位，容隙最宽时最多 16 倍），「离墙不到 r」只比当地的长度。
+  //   ③ 到 E：R = 出发的那一格 E 的 r，过块时和向量一起放大缩小；「离 E 不到 r」= 长度 < 带着的 R。先缩再胀的那个圈照 E 自己的大小画，
+  //      不照被判的那一格的：不然密的一侧的 E 更贴着线，疏的一侧拿自己更长的 r 去够，缺口在密度不一样的接缝上时就够过去了（第 73 刀重新打开，2026-12-17）。
+  //   一格留两个候选，照 长度 ÷ R 挑小的。
+  const r = (gapPx / 2) * UNIT, r2 = r * r, reach2 = gapPx ? Math.min(r2 * Math.max(1, pieces?.stretch ?? 1) ** 2, 32767 ** 2) : 0, dAcross = Math.ceil(W / DT), queue = new Queue();
+  let field = new Map<number, Int16Array>(), distanceBytes = 0, toE = false;
   const slot = (p: number, make: boolean): { readonly t: Int16Array; readonly i: number } | null => {
     const x = p % W, y = (p - x) / W, k = ((y / DT) | 0) * dAcross + ((x / DT) | 0);
     let t = field.get(k);
-    if (!t) { if (!make) return null; t = new Int16Array(4 * DT * DT).fill(NONE); field.set(k, t); distanceBytes = Math.max(distanceBytes, field.size * t.byteLength); }
-    return { t, i: 4 * ((y % DT) * DT + x % DT) };
+    if (!t) { if (!make) return null; t = new Int16Array(6 * DT * DT).fill(NONE); field.set(k, t); distanceBytes = Math.max(distanceBytes, field.size * t.byteLength); }
+    return { t, i: 6 * ((y % DT) * DT + x % DT) };
   };
-  const offer = (p: number, vx: number, vy: number): void => {   // 单位 = UNIT 分之一格
-    const x = Math.round(vx), y = Math.round(vy), d = x * x + y * y;
-    if (d >= r2) return;
-    const { t, i } = slot(p, true)!;
-    for (let k = i; k < i + 4; k += 2) {
-      if (t[k] === x && t[k + 1] === y) return;
-      if (t[k] !== NONE && t[k] * t[k] + t[k + 1] * t[k + 1] <= d) continue;
-      if (k === i) { t[i + 2] = t[i]; t[i + 3] = t[i + 1]; }
-      t[k] = x; t[k + 1] = y; queue.push(p, x, y);
+  const offer = (p: number, vx: number, vy: number, R: number): void => {   // 单位 = UNIT 分之一格
+    const x = Math.round(vx), y = Math.round(vy), d = x * x + y * y, rr = Math.min(Math.round(R), 32767);
+    if (rr <= 0 || d >= (toE ? rr * rr : reach2)) return;
+    const { t, i } = slot(p, true)!, key = d / (rr * rr);
+    for (let k = i; k < i + 6; k += 3) {
+      if (t[k] === x && t[k + 1] === y && t[k + 2] === rr) return;
+      if (t[k] !== NONE && (t[k] * t[k] + t[k + 1] * t[k + 1]) / (t[k + 2] * t[k + 2]) <= key) continue;
+      if (k === i) { t[i + 3] = t[i]; t[i + 4] = t[i + 1]; t[i + 5] = t[i + 2]; }
+      t[k] = x; t[k + 1] = y; t[k + 2] = rr; queue.push(p, x, y, rr);
       return;
     }
   };
-  const near = (p: number): boolean => { const got = slot(p, false); return got !== null && got.t[got.i] !== NONE; };   // 记着的都 < r
+  /** 第一个候选最近：② 比当地的 r，③ 比它带着的 R。 */
+  const near = (p: number): boolean => { const got = slot(p, false); if (got === null) return false; const { t, i } = got, d = t[i] * t[i] + t[i + 1] * t[i + 1]; return t[i] !== NONE && d < (toE ? t[i + 2] * t[i + 2] : r2); };
   const spread = (inside: (q: number) => boolean): void => {
-    while (queue.size) { const [p, x, y] = queue.take(); around(p, (q, a, b, c, d, tx, ty) => { if (inside(q)) offer(q, a * x + b * y - tx * UNIT, c * x + d * y - ty * UNIT); }, noWall); }
+    while (queue.size) { const [p, x, y, R] = queue.take(); around(p, (q, a, b, c, d, tx, ty) => { if (inside(q)) offer(q, a * x + b * y - tx * UNIT, c * x + d * y - ty * UNIT, toE ? R * Math.sqrt(Math.abs(a * d - b * c)) : R); }, noWall); }
   };
 
   // ① 普通漫延
   const stack = new Stack(), start = sy * W + sx;
   let here = 0, texels = 1;
-  const wall: FloodWall = gapPx ? (vx, vy) => offer(here, vx * UNIT, vy * UNIT) : noWall;
+  const wall: FloodWall = gapPx ? (vx, vy) => offer(here, vx * UNIT, vy * UNIT, r) : noWall;
   stack.push(start); put(start, CELL);
   while (stack.size) {
     here = stack.pop();
     around(here, (q, a, b, c, d, tx, ty) => {
       if (has(q, CELL)) return;
       const x = q % W;
-      if (isWall(x, (q - x) / W)) { if (gapPx) offer(here, (a * tx + c * ty) * UNIT, (b * tx + d * ty) * UNIT); return; }
+      if (isWall(x, (q - x) / W)) { if (gapPx) { const [vx, vy] = back(a, b, c, d, tx, ty); offer(here, vx * UNIT, vy * UNIT, r); } return; }
       put(q, CELL); texels++; stack.push(q);
     }, wall);
   }
@@ -192,7 +204,7 @@ export function floodAcrossPieces(root: WeebPaintBackend, o: PieceFlood): PieceF
     /** 这一格挨着的（连斜的）、还不在这一片里的，放进 grown。 */
     const reach = (p: number): void => around(p, (q, _a, _b, _c, _d, ux, uy) => {
       if (!has(q, keep)) grown.push(q);
-      around(q, (r, a, b, c, d, vx, vy) => { const wx = a * vx + c * vy, wy = b * vx + d * vy; if (4 * (ux * wx + uy * wy) ** 2 < (ux * ux + uy * uy) * (wx * wx + wy * wy) && !has(r, keep)) grown.push(r); }, noWall);   // 和上一步的夹角在 60°–120° = 拐弯
+      around(q, (r, a, b, c, d, vx, vy) => { const [wx, wy] = back(a, b, c, d, vx, vy); if (4 * (ux * wx + uy * wy) ** 2 < (ux * ux + uy * uy) * (wx * wx + wy * wy) && !has(r, keep)) grown.push(r); }, noWall);   // 和上一步的夹角在 60°–120° = 拐弯
     }, noWall);
     for (const [k, m] of marks) {   // 先找边上的：周围八格不全在这一片里
       const x0 = (k % across) * TILE_SIZE, y0 = Math.floor(k / across) * TILE_SIZE;
@@ -213,10 +225,10 @@ export function floodAcrossPieces(root: WeebPaintBackend, o: PieceFlood): PieceF
     let any = false;
     eachCell((p) => { if (!near(p)) { put(p, OPEN); any = true; } });
     if (!any) return plain();
-    // ③ O：E，和离 E < r 的
-    const tight: Map<number, Int16Array> = field; field = new Map();
-    for (const [k, t] of tight) { const x0 = (k % dAcross) * DT, y0 = Math.floor(k / dAcross) * DT; for (let i = 0; i < DT * DT; i++) { if (t[4 * i] === NONE) continue;
-      const p = (y0 + ((i / DT) | 0)) * W + x0 + i % DT; around(p, (q, a, b, c, d, tx, ty) => { if (has(q, OPEN)) offer(p, (a * tx + c * ty) * UNIT, (b * tx + d * ty) * UNIT); }, noWall); } tight.delete(k); }
+    // ③ O：E，和离 E 不到 E 的 r 的（半径照那一格 E 的大小，换算到这一格）
+    const tight: Map<number, Int16Array> = field; field = new Map(); toE = true;
+    for (const [k, t] of tight) { const x0 = (k % dAcross) * DT, y0 = Math.floor(k / dAcross) * DT; for (let i = 0; i < DT * DT; i++) { if (t[6 * i] === NONE) continue;
+      const p = (y0 + ((i / DT) | 0)) * W + x0 + i % DT; around(p, (q, a, b, c, d, tx, ty) => { if (has(q, OPEN)) { const [vx, vy] = back(a, b, c, d, tx, ty); offer(p, vx * UNIT, vy * UNIT, r / Math.sqrt(Math.abs(a * d - b * c))); } }, noWall); } tight.delete(k); }
     spread((q) => has(q, CELL) && !has(q, OPEN));
     const isO = (p: number): boolean => has(p, OPEN) || near(p);
     // ④ 种子：在 O 里直接走；在窄处 = r 步内找 O

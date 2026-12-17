@@ -2,7 +2,7 @@
   "about": "Paint kernel copied verbatim from WeebPaint by scripts/pull-paint-kernel.sh. Do not edit here: change it in WeebPaint, then pull again. test/paint-kernel-guard.test.ts checks every hash.",
   "source": {
     "repo": "WeebPaint",
-    "commit": "ae416c12ffd0bc6561bfc144eda6017dc3756fcc",
+    "commit": "d52a50ce27c2c3b9d294538cdf6de379f622c9ec",
     "version": "v0.15.0-2026-12-15"
   },
   "files": {
@@ -54,7 +54,7 @@
     "src/backend/ora-stack-xml.ts": "8d2fb444a674f075f48d921aeba301da30f168e6a0aa9ef82a97a2d71e394684",
     "src/backend/ora.ts": "8d040fc1583ca351987b88cf4d52e3a5be4935c1bcb68c634bd473d424df008a",
     "src/backend/plugins/fill-by-regions.ts": "20cc697fe3eabbeacb8d60504223b2e654822360bee8001e2f4cf87013876ffc",
-    "src/backend/plugins/flood-across-pieces.ts": "64f94a82f1d5463ba767743cf29977db5921b4d300bed8a928ef324498088b6f",
+    "src/backend/plugins/flood-across-pieces.ts": "285d6c0608f5be974c4167f80dbf444bb67160ea5d6e18fddbbf30f0f32651bb",
     "src/backend/plugins/host-tile-pool.ts": "442520f9e1641bf211a96c8ce74cbb01d22161c558fe2a150ff9208877147501",
     "src/backend/plugins/hosted-substeps.ts": "c55f9311e7911980ca7b889cdef8d3b40363b5b821878b01c0ab5f096125f22b",
     "src/backend/plugins/warp-by-regions.ts": "285a1ace8a4fdbb5293ad47df3283fcbade32048baeb65449d2be2cea86bde75",

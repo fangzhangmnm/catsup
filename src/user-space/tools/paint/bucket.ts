@@ -9,7 +9,7 @@
 import type { LastStepEdit, ToolClass, ToolCtx, PointerSample, ToolGesture } from "../tool.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
 import { TOOL_OPTIONS, type OptionDef, type OptionValue } from "../../../controller/tool-options.ts";
-import { paintTargetState } from "../../../systems/paint/index.ts";
+import { paintLayerPath, paintReferenceLayer, paintTargetState } from "../../../systems/paint/index.ts";
 import { brushPremise, canvasGrewTooBig, hexToRgb, lockedSaid, paintPremise, seenRayOf } from "./brush.ts";
 
 export const PAINT_BUCKET = "paint_bucket";
@@ -43,10 +43,17 @@ function bucketBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
   };
 }
 
-/** 悬停时说这一下会填到哪（照现在的选项）。 */
+/** 悬停时说这一下会填到哪（照现在的选项）。设了参考层 = 写明照哪一层的线停；它或者外面的组藏着也说：藏着照样起作用（画画的规矩），不说人看不出颜色为什么停在那里（第 94 刀重新打开的第 2 处）。 */
 function bucketHint(ctx: ToolCtx): string {
-  const o = ctx.config.options, stops = ["线", ...(o.stopAtSharp === true ? ["棱"] : []), ...(o.stopAtUvSeam === true ? ["标了的 UV 接缝"] : [])];
-  return `点一下 = ${o.erase === true ? "清空" : "填"}颜色连着的一片，碰到${stops.join("、")}就停${o.closeGaps === true ? `；窄过 ${Number(o.gapWidth)} 个 texel 的缺口不漏` : ""}`;
+  const o = ctx.config.options, ref = referenceSaid(ctx), stops = [ref ? `「${ref.name}」里的线` : "线", ...(o.stopAtSharp === true ? ["棱"] : []), ...(o.stopAtUvSeam === true ? ["标了的 UV 接缝"] : [])];
+  return `点一下 = ${o.erase === true ? "清空" : "填"}颜色连着的一片，碰到${stops.join("、")}就停${ref?.hidden ? `（参考层「${ref.name}」${ref.hidden === "self" ? "藏着" : "所在的组藏着"}，照样起作用）` : ""}${o.closeGaps === true ? `；窄过 ${Number(o.gapWidth)} 个 texel 的缺口不漏` : ""}`;
+}
+/** 这一层的画设了参考层 = 它的名字、藏没藏（自己藏着 / 外面的组藏着）；没设 = null。 */
+function referenceSaid(ctx: ToolCtx): { readonly name: string; readonly hidden: "self" | "group" | null } | null {
+  const id = paintReferenceLayer(ctx.reader, ctx.layer, ctx.paintTarget), path = id === null ? null : paintLayerPath(ctx.reader, ctx.layer, ctx.paintTarget, id);
+  if (!path) return null;
+  const self = path[path.length - 1];
+  return { name: self.name, hidden: !self.visible ? "self" : path.slice(0, -1).some((g) => !g.visible) ? "group" : null };
 }
 
 export const PAINT_BUCKET_TOOL: ToolClass = {

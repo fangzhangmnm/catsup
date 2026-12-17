@@ -136,7 +136,7 @@ const FACES_ARRIVED = defineCommand({
         images = fresh;
         if (!images.length) continue;
       }
-      const out = remapTexels(ctx, C, dest, before, column, set, images, received.done ? remapShiftsOf(received.out as Dict) : { shifts: new Map() }, { faces: set, images: sourceOf, layers: opts.layers });
+      const out = remapTexels(ctx, C, dest, before, column, set, images, received.done ? remapShiftsOf(received.out as Dict) : { shifts: new Map() }, { faces: set, images: sourceOf, layers: opts.layers, fresh: new Set(fresh) });
       carried += out.copied;
       for (const l of out.layers ?? []) { matched += l.matched; created += l.created; differing += l.differing.length; }
     }

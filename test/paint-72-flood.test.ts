@@ -49,7 +49,13 @@ function ink(s: Scene, on: (p: P3, face: number) => boolean, layer = paintLayers
   for (const t of texels(s.d)) if (on(t.p, t.face)) mask[t.y * width + t.x] = 1;
   run(s, { name: "document.asset.edit_blob", args: { asset: IMAGE, edit: { op: "fill", layer, color: "#000000", to: [{ x: 0, y: 0, w: width, h: height, offset: 0, stride: width }] }, buffers: { to: mask, regions: Int32Array.of(1) } } });
 }
-const faceAt = (d: Document, is: (p: P3) => boolean): { face: number; texel: [number, number] } => { const t = texels(d).find((x) => is(x.p))!; return { face: t.face, texel: [t.x, t.y] }; };
+const faceAt = (d: Document, is: (p: P3, face: number) => boolean): { face: number; texel: [number, number] } => { const t = texels(d).find((x) => is(x.p, x.face))!; return { face: t.face, texel: [t.x, t.y] }; };
+/** 底面（way = −1）、顶面（1）是存着的哪张面：取样点的 z 散得最开的四张是侧面，剩下两张照平均的 z 分上下。 */
+function capFace(s: Scene, way: number): number {
+  const by = new Map<number, number[]>(); for (const t of texels(s.d)) { const had = by.get(t.face); if (had) had.push(t.p[2]); else by.set(t.face, [t.p[2]]); }
+  const faces = [...by].map(([f, z]) => ({ f, spread: Math.max(...z) - Math.min(...z), mean: z.reduce((a, b) => a + b, 0) / z.length })).sort((a, b) => a.spread - b.spread).slice(0, 2);
+  return faces.sort((a, b) => (a.mean - b.mean) * way)[1].f;
+}
 const bucket = (at: { face: number; texel?: [number, number] }, more: object = {}): ApiCall => ({ name: "paint.flood_fill", args: { asset: ROOT, ...at, color: [1, 0, 0], stop_at_sharp: false, stop_at_uv_seam: false, ...more } as never });
 const RED = "255,0,0";
 /** 方块的中心在哪（基本体从原点往哪边长，这里不猜）。 */
@@ -118,6 +124,44 @@ describe("paint.flood_fill：颜色连着的一片", () => {
   });
 });
 
+/** 单数面（存着的面号）的 uv 放大 ratio 倍、各摆一格空地，画布放大：两侧密度不一样的接缝。slant = 每张面再斜着放（转一个角度，边不躺在格子上）。 */
+function denser(s: Scene, ratio: number, slant = false): Set<number> {
+  const t = s.d.reader.table(ROOT, "corner")!, uv = Float64Array.from(t.column(COL) as ArrayLike<number>), m = finalSurface({ derivedData: s.d }, ROOT, COL)!.mesh, dense = new Set<number>();
+  for (let f = 0; f < 6; f++) { const cs = [...m.ringCorner.subarray(m.ringStart[f], m.ringStart[f + 1])], u0 = Math.min(...cs.map((c) => uv[2 * c])), v0 = Math.min(...cs.map((c) => uv[2 * c + 1])), k = f % 2 ? ratio : 1; if (f % 2) dense.add(f); for (const c of cs) { const u = (uv[2 * c] - u0) * k, v = (uv[2 * c + 1] - v0) * k; const gap = slant ? 90 : 60; uv[2 * c] = gap * (f % 3) + (slant ? 20 + 0.9 * u - 0.3 * v : 2 + u); uv[2 * c + 1] = gap * Math.floor(f / 3) + (slant ? 2 + 0.3 * u + 0.9 * v : 2 + v); } }
+  run(s, { name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: COL, indices: Int32Array.from({ length: t.end }, (_, i) => i), values: uv } }, { name: "document.asset.edit_blob", args: { asset: IMAGE, edit: { op: "resize", width: slant ? 280 : 200, height: slant ? 280 : 200 } } });
+  return dense;
+}
+
+describe("容隙跨密度不一样的接缝（绘制工单第 73 刀重新打开的第 1 处）", () => {
+  it("绕侧面一圈封死的线、单数面密 2、2.3 倍（2.3 倍那次 UV 再斜着放）：从底面、顶面点，开不开容隙，线这一边一格不漏填、那一边一格不漏出", () => {
+    for (const ratio of [2, 2.3]) {
+      const s = scene(); denser(s, ratio, ratio === 2.3); const { lo, hi } = measure(s), mid = (lo[2] + hi[2]) / 2;
+      ink(s, (p) => Math.abs(p[2] - mid) < 0.08);
+      for (const way of [-1, 1]) for (const gap of [0, 3, 8]) {
+        const cap = capFace(s, way);
+        run(s, bucket(faceAt(s.d, (p, f) => f === cap && Math.abs(p[0] - (lo[0] + hi[0]) / 2) < 0.2 && Math.abs(p[1] - (lo[1] + hi[1]) / 2) < 0.2), { gap }));
+        const px = pixels(s.d), all = texels(s.d), red = (t: { x: number; y: number }): boolean => px.at(t.x, t.y) === RED;
+        eq(all.filter((t) => (t.p[2] - mid) * way > 0.15 && !red(t)).length, 0, `密 ${ratio} 倍、${way < 0 ? "底" : "顶"}面、容隙 ${gap}：漏填`);
+        eq(all.filter((t) => (t.p[2] - mid) * way < -0.1 && red(t)).length, 0, `密 ${ratio} 倍、${way < 0 ? "底" : "顶"}面、容隙 ${gap}：漏出`);
+        s.d.undo();
+      }
+    }
+  });
+  it("缺口正好在密度不一样的接缝上：比容隙窄 = 挡得住，比容隙宽 = 过得去", () => {
+    const s = scene(), dense = denser(s, 2), { lo, hi } = measure(s), mid = (lo[2] + hi[2]) / 2, all = texels(s.d);
+    // 找一条竖着的棱，两边一张密、一张疏
+    const corners = [[lo[0], lo[1]], [lo[0], hi[1]], [hi[0], lo[1]], [hi[0], hi[1]]], near = (p: P3, c: number[]): boolean => Math.hypot(p[0] - c[0], p[1] - c[1]) < 0.06;
+    const corner = corners.find((c) => { const fs = new Set(all.filter((t) => Math.abs(t.p[2] - mid) < 0.1 && near(t.p, c)).map((t) => dense.has(t.face))); return fs.size === 2; })!;
+    assert(corner, "有一条两边密度不一样的竖棱");
+    ink(s, (p) => Math.abs(p[2] - mid) < 0.08 && !near(p, corner));   // 缺口 0.12 米：疏的一侧约 2.9 个 texel，密的约 5.8 个
+    const bottom = capFace(s, -1), up = (gap: number): number => { run(s, bucket(faceAt(s.d, (_p, f) => f === bottom), { gap })); const px = pixels(s.d), n = texels(s.d).filter((t) => t.p[2] > mid + 0.15 && px.at(t.x, t.y) === RED).length; s.d.undo(); return n; };
+    const above = all.filter((t) => t.p[2] > mid + 0.15).length;
+    eq(up(12), 0, "缺口比容隙窄：一格都不漏到上面");
+    eq(up(2), above, "缺口比容隙宽：上面整片都填上");
+    eq(up(0), above, "不开容隙：漏过去");
+  });
+});
+
 describe("另外挨着谁（flood-pieces.ts）", () => {
   it("两头答得一样：甲答乙，乙也答甲，两个变换互为来回；挨着的两格在空间里离得近。密度不一样、镜像、细分、不照格子对齐的 UV", () => {
     for (const [modifiers, skew] of [[[], 1], [["mirror"], 1], [["subdivision"], 1], [[], 1.7], [["smooth_by_angle"], 0.6]] as const) {
@@ -136,6 +180,7 @@ describe("另外挨着谁（flood-pieces.ts）", () => {
         if (p === q) continue;
         crossing++; const [a, c, e, f, sx, sy] = m, [A, B, C, D, SX, SY] = b!;   // q 的中心从 p 看过去再看回来 = 自己
         const ux = A * 0 + B * 0 - SX, uy = C * 0 + D * 0 - SY; assert(Math.hypot(a * ux + c * uy - sx, e * ux + f * uy - sy) < 1e-6 || modifiers.includes("mirror" as never), key);
+        if (!modifiers.includes("mirror" as never)) assert(Math.hypot(A * a + B * e - 1, A * c + B * f, C * a + D * e, C * c + D * f - 1) < 1e-6, `${key}：去和回来的两个变换互逆（带着大小）`);
         const P = at.get(p)!, Q = at.get(q)!; if (!modifiers.length) assert(Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]) < 2.5 / 16 / Math.min(1, skew), `${key} 离得远`);
       }
       assert(crossing > 100, `${crossing}`); if (skew === 1.7) assert(most >= 3, `一步到几格：${most}`);

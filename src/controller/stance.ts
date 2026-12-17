@@ -221,7 +221,7 @@ const PAINT: Partial<Record<Tool, Stance>> = {
   paint_pen: S({ ...PAINT_STROKE }),
   paint_eraser: S({ ...PAINT_STROKE }),
   eyedropper: S({ ...PAINT_STROKE, grab: "none", tap: "apply" }),
-  paint_bucket: S({ ...PAINT_STROKE }),   // 油漆桶（2026-11-13）：点一下 = 填一张面，按住拖过去 = 经过的面都填（整个一拖一步）
+  paint_bucket: S({ ...PAINT_STROKE }),   // 油漆桶（2026-11-13）：点一下 = 填颜色连着的一片；按住拖 = 只填按下的那一片（2026-12-17 第 72、73 刀起；之前拖过去的面都填）
 };
 
 /** 物体工作台（选物体 / 摆放）：和硬表面同一份选择 / 移动 / 旋转 / 缩放的立场。 */

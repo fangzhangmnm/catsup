@@ -58,7 +58,7 @@ export const SHELF_ENTRIES: readonly ShelfEntry[] = [
   { command: "paint.merge_layer_down", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 向下合并", file: "src/user-space/interaction/lists/paint-layers.ts" },
   { command: "paint.merge_all_to_new_layer", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 合并全部为新层", file: "src/user-space/interaction/lists/paint-layers.ts" },
   { command: "paint.clear_layer", surface: "大纲窗", path: "大纲窗 › 图层页 › 一个图层的「…」› 清空内容", file: "src/user-space/interaction/lists/paint-layers.ts" },
-  T("paint.fill", "油漆桶", "src/user-space/tools/paint/bucket.ts", "（绘制模式）"),   // 绘制工单第 65 刀
+  T("paint.flood_fill", "油漆桶", "src/user-space/tools/paint/bucket.ts", "（绘制模式）"),   // 绘制工单第 65 刀；第 72、73 刀起叫 paint.flood_fill
   { command: "paint.repack", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「重排」", file: "src/user-space/interaction/object-sections/paint.ts" },   // 绘制工单第 29 刀
   { command: "paint.resample", surface: "物件设置窗口", path: "物件设置窗口 › 绘制那一页 › 自动的 UV map 那一节的「改分辨率…」", file: "src/user-space/interaction/object-sections/resample.ts" },   // 绘制工单第 89 刀
   { command: "paint.set_texel_density_scale", surface: "右键菜单", path: "自由建模里选着面右键（这一层有自己的画布）› 编辑 › 贴图密度 ›（×2、÷2、还原；任意倍数、取样在马后炮里改）", file: "src/user-space/tools/paint/density-items.ts" },   // 绘制工单第 66 刀
