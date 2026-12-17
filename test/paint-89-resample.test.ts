@@ -8,9 +8,12 @@ import type { Document } from "../src/document-model/document/index.ts";
 import type { ApiCall } from "../src/systems/api/registry.ts";
 import { APIRegistry, commandsThroughApi } from "../src/systems/api/index.ts";
 import { openDialogModule } from "../src/user-space/interaction/dialog.ts";
+import type { LastStepEdit } from "../src/user-space/tools/tool.ts";
 import { resampleEdit, type ResampleChoices } from "../src/user-space/interaction/object-sections/resample.ts";
 import { readyPaintImage } from "../src/systems/paint/index.ts";
 import { Painting } from "../src/paint-blob/painting.ts";
+import { PAINTING_SCALE_FILTERS } from "../src/paint-blob/painting.ts";
+import { resampleBytes } from "../src/paint/kernel/src/backend/algorithms/resample-bytes.ts";
 import { texelOwnersOf } from "../src/derived-data/of-document.ts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
@@ -80,7 +83,7 @@ const coords = (width: number, height: number) => (layer: number): Uint8ClampedA
 const at = (s: { width: number; layers: Uint8ClampedArray[] }, layer: number, x: number, y: number): number[] => Array.from(s.layers[layer].subarray(4 * (y * s.width + x), 4 * (y * s.width + x) + 4));
 const entry = (d: Document) => (d.reader.find(ROOT, ["uv_policy", "items", COL]) as { unwrap: { texel_density: number } }).unwrap.texel_density;
 const resample = (s: Scene, texel_density: number, filter: string) => run(s, { name: "paint.resample", args: { asset: ROOT, uv_map: COL, texel_density, filter } }) as { faces: number; width: number; height: number } | undefined;
-const scaleAtlas = (s: Scene, scale: number, filter: string) => run(s, { name: "paint.scale_atlas", args: { asset: ROOT, uv_map: COL, scale, filter } }) as { width: number; height: number } | undefined;
+const scaleAtlas = (s: Scene, width: number, filter: string) => run(s, { name: "paint.scale_atlas", args: { asset: ROOT, uv_map: COL, width, filter } }) as { width: number; height: number } | undefined;
 /** 面 f 的 chart 左上角（取整到格），宽高。 */
 const corner = (d: Document, f: number): [number, number, number, number] => {
   const uv = uvOf(d), r = ringOf(d, f), us = r.map((c) => uv[2 * c]), vs = r.map((c) => uv[2 * c + 1]), x = Math.round(Math.min(...us)), y = Math.round(Math.min(...vs));
@@ -119,7 +122,7 @@ describe("绘制工单第 89 刀：改分辨率，自动的 UV map（paint.resam
   it("平滑缩到四分之一、八分之一：每一格 = 原来那一块 texel 的平均（不漏）", async () => {
     for (const n of [4, 8]) {
       const s = await painted(), before = layersOf(s.d), c0 = [0, 1, 2, 3, 4, 5].map((f) => corner(s.d, f));
-      resample(s, DENSITY / n, "linear");
+      resample(s, DENSITY / n, "area");
       const now = layersOf(s.d);
       for (let f = 0; f < 6; f++) { const [x1, y1, w, h] = corner(s.d, f), [x0, y0] = c0[f]; eq(w, DENSITY / n); for (let layer = 0; layer < 2; layer++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const px: number[][] = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) px.push(at(before, layer, x0 + n * x + i, y0 + n * y + j));
@@ -130,52 +133,45 @@ describe("绘制工单第 89 刀：改分辨率，自动的 UV map（paint.resam
   it("没有位置的面照旧没有位置；一张都没有 = 不做、说一句", async () => {
     const s = await painted();
     run(s, { name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(2, 5) } });
-    eq(resample(s, 2 * DENSITY, "linear")!.faces, 4);
+    eq(resample(s, 2 * DENSITY, "bilinear")!.faces, 4);
     const uv = uvOf(s.d); for (const f of [2, 5]) assert(ringOf(s.d, f).every((c) => Number.isNaN(uv[2 * c])), `面 ${f}`);
     run(s, { name: "uv.delete_uvs", args: { asset: ROOT, uv_map: COL, faces: Int32Array.of(0, 1, 3, 4) } });
-    eq(resample(s, DENSITY, "linear"), undefined); eq(said(s), "noFacesWithUvs");
+    eq(resample(s, DENSITY, "bilinear"), undefined); eq(said(s), "noFacesWithUvs");
   });
   it("太大、手动的 UV map：不做、说一句，文档不变", async () => {
     const s = await painted(), was = J([uvOf(s.d), paintingOf(s.d).size(), entry(s.d)]);
-    eq(resample(s, 4000, "linear"), undefined); eq(said(s), "canvasTooBig"); eq(J([uvOf(s.d), paintingOf(s.d).size(), entry(s.d)]), was);
-    manual(s); eq(resample(s, 64, "linear"), undefined); assert(said(s).includes("uvPolicyManual"), said(s));
+    eq(resample(s, 4000, "area"), undefined); eq(said(s), "canvasTooBig"); eq(J([uvOf(s.d), paintingOf(s.d).size(), entry(s.d)]), was);
+    manual(s); eq(resample(s, 64, "area"), undefined); assert(said(s).includes("uvPolicyManual"), said(s));
   });
 });
 
 describe("绘制工单第 89 刀：改分辨率，手动的 UV map（paint.scale_atlas）", () => {
   it("uv 只乘倍数；图整张缩放（跨图块）：像素放大 = 一格变几格，再缩回来逐字节一样；一步撤销逐字节回来", async () => {
     const W = 300, H = 270, s = manual(await reopenWith(scene(), W, H, coords(W, H))), before = layersOf(s.d), uv0 = uvOf(s.d);
-    eq(J(scaleAtlas(s, 2, "nearest")), J({ faces: 6, width: 2 * W, height: 2 * H }));
+    eq(J(scaleAtlas(s, 2 * W, "nearest")), J({ faces: 6, width: 2 * W, height: 2 * H }));
     uvOf(s.d).forEach((v, i) => eq(v, 2 * uv0[i]));
     const big = layersOf(s.d);
     for (let layer = 0; layer < 2; layer++) for (let y = 0; y < 2 * H; y++) for (let x = 0; x < 2 * W; x++) for (let c = 0; c < 4; c++) if (big.layers[layer][4 * (y * 2 * W + x) + c] !== before.layers[layer][4 * ((y >> 1) * W + (x >> 1)) + c]) throw new Error(`放大：(${x}, ${y})`);
-    scaleAtlas(s, 0.5, "nearest");
+    scaleAtlas(s, W, "nearest");
     const back = layersOf(s.d); eq(J([back.width, back.height]), J([W, H])); back.layers.forEach((L, i) => assert(J(L) === J(before.layers[i]), `缩回来：图层 ${i}`)); eq(J(uvOf(s.d)), J(uv0));
     s.d.undo(); assert(J(layersOf(s.d).layers) === J(big.layers), "撤销缩小"); s.d.undo();
     const b0 = layersOf(s.d); eq(b0.width, W); assert(J(b0.layers) === J(before.layers), "撤销放大"); eq(J(uvOf(s.d)), J(uv0));
   });
-  it("平滑：缩到四分之一 = 4 × 4 的平均；放大 1.5 倍、缩到三分之二 = 双线性，边上不掺进空白", async () => {
-    const W = 600, H = 560, s = manual(await reopenWith(scene(), W, H, coords(W, H))), before = layersOf(s.d);
-    scaleAtlas(s, 0.25, "linear");
-    const q = layersOf(s.d); eq(J([q.width, q.height]), J([W / 4, H / 4]));
-    for (let layer = 0; layer < 2; layer++) for (let y = 0; y < q.height; y++) for (let x = 0; x < q.width; x++) { const px: number[][] = []; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) px.push(at(before, layer, 4 * x + i, 4 * y + j)); if (!near(at(q, layer, x, y), mean(px), 2.5)) throw new Error(`÷4：(${x}, ${y})`); }
-    s.d.undo();
-    for (const k of [1.5, 2 / 3]) {
-      scaleAtlas(s, k, "linear");
-      const r = layersOf(s.d); eq(J([r.width, r.height]), J([Math.round(W * k), Math.round(H * k)]));
-      for (let layer = 0; layer < 2; layer++) for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) {
-        const sx = (x + 0.5) / k - 0.5, sy = (y + 0.5) / k - 0.5, ix = Math.floor(sx), iy = Math.floor(sy), acc = [0, 0, 0, 0]; let wsum = 0;
-        for (const [i, j, w] of [[ix, iy, (ix + 1 - sx) * (iy + 1 - sy)], [ix + 1, iy, (sx - ix) * (iy + 1 - sy)], [ix, iy + 1, (ix + 1 - sx) * (sy - iy)], [ix + 1, iy + 1, (sx - ix) * (sy - iy)]]) { if (i < 0 || j < 0 || i >= W || j >= H) continue; const o = 4 * (j * W + i), L = before.layers[layer], a = L[o + 3] * w; for (let c = 0; c < 3; c++) acc[c] += L[o + c] * a; acc[3] += a; wsum += w; }
-        const want = [acc[0] / acc[3], acc[1] / acc[3], acc[2] / acc[3], acc[3] / wsum], o = 4 * (y * r.width + x);
-        for (let c = 0; c < 4; c++) if (Math.abs(r.layers[layer][o + c] - want[c]) > 0.51) throw new Error(`×${k} 图层 ${layer} (${x}, ${y})：${r.layers[layer].subarray(o, o + 4)} ≠ ${want}`);
-      }
-      s.d.undo();
+  it("四种方式都 = 画画内核的 resampleBytes 整张缩一次；宽高取整之后 uv 照真的宽高乘；一样大 = 不做", async () => {
+    const W = 301, H = 270, s = manual(await reopenWith(scene(), W, H, coords(W, H))), before = layersOf(s.d), uv0 = uvOf(s.d);
+    for (const filter of PAINTING_SCALE_FILTERS) for (const w of [100, 452]) {
+      const h = Math.round((H * w) / W);
+      eq(J(scaleAtlas(s, w, filter)), J({ faces: 6, width: w, height: h }));
+      uvOf(s.d).forEach((v, i) => eq(v, uv0[i] * (i & 1 ? h / H : w / W)));
+      layersOf(s.d).layers.forEach((L, i) => assert(J(L) === J(resampleBytes(before.layers[i], W, H, w, h, filter)), `${filter} ${w} 图层 ${i}`));
+      s.d.undo(); assert(J(layersOf(s.d).layers) === J(before.layers), "撤销");
     }
+    eq(scaleAtlas(s, W, "bicubic"), undefined); eq(said(s), "sameSize");
   });
 });
 
 describe("绘制工单第 89 刀：弹窗", () => {
-  const choices = (): ResampleChoices => ({ filter: "linear" });
+  const choices = (): ResampleChoices => ({ filter: null });
   it("改一格从原来的样子重做、确定是一步、取消像没做过；命令说做不了 = 弹窗里写为什么、按确定不收", async () => {
     const s = await painted(), was = J([uvOf(s.d), paintingOf(s.d).size()]), dialog = openDialogModule(commandsThroughApi(s.d, s.api) as never), open = () => { const e = resampleEdit(s.d.reader, ROOT, COL, choices()); if (typeof e === "string") throw new Error(e); eq(dialog.open(e), null); };
     open(); dialog.change("times", "4"); dialog.change("times", "2");
@@ -184,7 +180,8 @@ describe("绘制工单第 89 刀：弹窗", () => {
     dialog.change("size", 9000); assert(dialog.now()!.note?.includes("太大了") === true, String(dialog.now()!.note)); eq(dialog.confirm().closed, false);
     dialog.cancel(); eq(J([uvOf(s.d), paintingOf(s.d).size()]), was);
     open(); dialog.change("times", "2"); eq(dialog.confirm().closed, true); s.d.undo(); eq(J([uvOf(s.d), paintingOf(s.d).size()]), was);
-    manual(s); open(); assert(dialog.now()!.note !== null, "手动、没改 = 没有要做的"); dialog.change("times", "2"); eq(dialog.now()!.note, null);
+    eq(resampleEdit(s.d.reader, ROOT, COL, choices()) instanceof Object && (resampleEdit(s.d.reader, ROOT, COL, choices()) as LastStepEdit).values.filter, "area", "自动的默认");
+    manual(s); open(); eq(dialog.now()!.values.filter, "bicubic", "手动的默认 = 画画软件的默认"); assert(dialog.now()!.note !== null, "手动、没改 = 没有要做的"); dialog.change("times", "2"); eq(dialog.now()!.note, null);
     const W = paintingOf(s.d).size()!.width; dialog.cancel(); eq(W, 2 * paintingOf(s.d).size()!.width);
   });
 });

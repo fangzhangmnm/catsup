@@ -72,6 +72,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/gl/gl-doc-bridge.ts": ["DocNode"],   // 合成的输入
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
     "src/backend/plugins/warp-by-table.ts": ["warpByTable"],   // 照表搬 texel（绘制工单第 13 刀的动词，user 12-12 批的就是这一刀本身；第 16 刀接上：uv 变了画跟着走）
+    "src/backend/algorithms/resample-bytes.ts": ["resampleBytes"],   // 整张画缩放（绘制工单第 89 刀，user 2026-12-17 批）：和画画软件的「画布重采样」同一份
     "src/backend/filters/index.ts": ["getFilterKernel"],   // 调色的算法（绘制工单第 63 刀，user 2026-12-15 批）：色相 / 饱和度 / 亮度 / 对比、色彩平衡，和画画软件同一份
     "src/common/blend-modes.ts": ["BLEND_MODES"],   // 混合模式的名单（绘制工单第 88 刀，user 2026-12-16 听过之后照加）：图层的抽屉里几选一、命令查词；不手抄一份
     "src/backend/algorithms/color-cluster.ts": ["clusterColors", "partitionByNearest"],   // 按颜色拆图层（绘制工单第 64 刀，user 2026-12-15 批）：挑几种代表色、每个 texel 归最近的一种，和画画软件同一份

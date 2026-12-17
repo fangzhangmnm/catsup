@@ -29,7 +29,7 @@ try {
   await page.keyboard.press("Control+z"); await page.waitForTimeout(500); await shot("6-undone.png");
   // 手动的
   await page.locator(WIN).getByText("自动（每张 face 一块）").first().click(); await page.waitForTimeout(250); await page.getByText("手动", { exact: true }).last().click(); await page.waitForTimeout(400);
-  await open(); await shot("7-manual.png"); await times("÷2"); await shot("8-manual-half.png");
+  await open(); await shot("7-manual.png"); await times("×4"); await shot("8-manual-times4.png"); await times("÷2"); await page.locator(`${DLG} button`).filter({ hasText: "双三次" }).click(); await page.waitForTimeout(250); await shot("9-filters.png"); await page.getByText("缩小优化（清晰）", { exact: true }).last().click(); await page.waitForTimeout(500);
   check((await page.locator('.dialog-actions [data-item="confirm"].is-disabled').count()) === 0, "手动 ÷2 做得成");
   await page.click('.dialog-actions [data-item="confirm"]'); await page.waitForTimeout(400); console.log((await st()).line);
 } catch (e) { await shot("error.png"); throw e; } finally { await close(); }

@@ -44,7 +44,7 @@ const UV_DEF: FieldDef = { kind: "text", label: "UV map", placeholder: "角上�
 
 export const paintSections: ObjectSectionSourceOf = (d) => {
   /** 上一次选的取样：这一份文档开着时记着，不进文件。 */
-  const choices: ResampleChoices = { filter: "linear" };
+  const choices: ResampleChoices = { filter: null };
   const reader = d.doc.reader;
   const propsOf = (asset: Guid): AssetDoc | undefined => reader.find(asset, []) as AssetDoc | undefined;
   const field = (key: string, def: FieldDef, value: OptionValue): InteractionField => ({ group: OBJECT_GROUP, key, def, value });

@@ -159,7 +159,7 @@
 | `selection.hide` | Hides what is selected in this layer: selected parts are taken out of the selection and get hidden = true. |
 | `uv.delete_uvs` | Deletes the UVs of the given faces in this UV map: every corner of them becomes NaN, so they have no UVs and take no room in the atlas. |
 | `uv.pack` | Packs charts: moves the charts of the given faces to free places in the atlas, each by whole texels only (shapes do not change, so the texels under them can be copied as they are). |
-| `uv.scale` | Multiplies the UVs of every face that has UVs in this UV map by one positive number, about the origin (the top left corner of the atlas): the arrangement stays, only its size changes. |
+| `uv.scale` | Multiplies the UVs of every face that has UVs in this UV map by scale_u and scale_v, about the origin (the top left corner of the atlas): the arrangement stays, only its size changes. |
 | `uv.snap` | Snaps positions to the grid: every corner of the given faces moves to the nearest whole texel (u and v each rounded). |
 | `uv.unwrap` | Unwraps faces: gives each given face the shape of its chart in the UV map, without looking for a place (charts unwrapped alone lie on top of each other at the top-left corner of the atlas; uv.pack places them). |
 | `uv.unwrap_pack` | Unwraps and packs faces: gives each given face UVs in the atlas, its chart unwrapped (as uv.unwrap) and placed (as uv.pack) clear of every face not given, which stays exactly where it is. |

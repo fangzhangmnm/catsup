@@ -42,10 +42,9 @@
 //             dst（两个一行）照这份画的画布，src（两个一行）照源那份画的画布（两份的大小可以不一样）；源坐标落在源的画布外面 = 那个目的 texel 成空白。没有 ofRow / ofTexel / clear：
 //             要清别的图层上的这些 texel，叫的人先叫一次只有清的 warp。只写配对表里列的目的图层；目的 texel 的新值换掉原来的（不是叠上去）。
 //             源那份画只读：不开它的令牌、不写它；搬走的是值，这次调用之后这份画不留着它的任何引用。
-//         { op: "scale", scale, width, height, filter } —— 整张画缩放（绘制工单第 89 刀，2026-12-17 Claude Opus 5.5）：每个图层的 texel 绕左上角乘 scale（正数，不是 1），
-//             画布变成 width × height（叫的人算；放不满的地方是空白，装不下的裁掉）。里面是内核封的好几步，落定时并成一份。filter = "nearest"（像素画）/ "linear"（平滑）。
-//             像素全由内核的 warpByTable 取样，这里只交坐标：linear 缩小 = 一半一半地缩（每一下 2 × 2 平均），最后一下补到要的倍数；nearest 一下到位。
-//             画画软件的「调整尺寸」用的是内核的 resampleBytes（多双三次、面积平均）；要换成它 = 只改 _scale，白名单加名字先问 user。
+//         { op: "scale", width, height, filter } —— 整张画缩放成 width × height（绘制工单第 89 刀，2026-12-17 Claude Opus 5.5）：每个图层各缩一次，一次 = 内核封的一步。
+//             算法 = 画画内核的 resampleBytes，和画画软件的「画布重采样」同一份；filter = PAINTING_SCALE_FILTERS 里的词。和现在一样大 = 什么都不做。
+//             和画画软件不一样的一处：整张画布一起缩，不先裁到有内容的范围再取整——uv 照画布的宽高算，裁了取整会差开半格。
 //         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；转给画画内核图层树现成的写法，一次 = 内核封的一步；图层 = 树上的一叶，id = layers() 交的那个）：
 //         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
 //             内核有图层数的上限（64）；到了 = 抛。
@@ -122,6 +121,7 @@ import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
 import { warpByTable } from "../paint/kernel/src/backend/plugins/warp-by-table.ts";
+import { resampleBytes } from "../paint/kernel/src/backend/algorithms/resample-bytes.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
 import { BLEND_MODES } from "../paint/kernel/src/common/blend-modes.ts";
 import { clusterColors, partitionByNearest } from "../paint/kernel/src/backend/algorithms/color-cluster.ts";
@@ -166,6 +166,8 @@ type Composited = Parameters<Gl2Port["readPixels"]>[0];
 export interface PaintingLayer { readonly id: number; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean }
 /** 一个图层能用的混合模式，照画画软件的先后；名字 = 画画内核的（W3C Compositing and Blending 的词，存进 ORA 的也是它）。"source-over" = 正常。 */
 export const PAINTING_BLEND_MODES: readonly string[] = BLEND_MODES;
+/** 整张缩放的几种方式，照画画软件「画布重采样」的先后（第一个 = 默认）：双三次、缩小优化（面积平均）、双线性、最近邻。 */
+export const PAINTING_SCALE_FILTERS = ["bicubic", "area", "bilinear", "nearest"] as const;
 /** 一个图层为什么不能向下合并（mergeDownRefusal）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
  *  belowClipped = 下面那个开着剪贴蒙版、这个没开。 */
 export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped";
@@ -216,8 +218,6 @@ const BOARD_MAX_TILES = 1024;
 export const PAINTING_MAX_LAYERS = 64;
 /** 画布一边最多多少格。 */
 export const PAINTING_MAX_SIDE = 16384;
-/** 整张缩放时一次做几行（= 内核一个图块的高）。 */
-const SCALE_BAND = 256;
 /** 「从那一份到现在变了哪一块」的账最多留几条；再多 = 更早的那几份答整张。 */
 const PICTURE_LOG_MAX = 64;
 
@@ -280,6 +280,8 @@ type Leaf = { readonly id: number; readonly lockAlpha: boolean; readonly pixels:
 /** 合并要的一个图层（内核的 ViewLeaf，只用到的那几样）。bbox = 不是空白的 texel 的范围，内核照改动缓存着。 */
 type MergeLeaf = ViewShape & { readonly isUnreadable?: true; readonly bboxX: number; readonly bboxY: number; readonly bboxW: number; readonly bboxH: number };
 
+/** 内核一个图层的像素（换画布大小时递进来、交出去的那一种）。 */
+type LeafPixels = Parameters<Parameters<PaintingWorkpiece["layerTiles"]["resizeAllLeaves"]>[0]>[1];
 const BLANK_1x1: PaintingData = { width: 1, height: 1, nodes: [{ name: "Layer 1", visible: true, opacity: 1, mode: "source-over", clippingMask: false, lockAlpha: false, pixels: null }] };
 const NO_BYTES = new Uint8Array(0);
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -991,38 +993,29 @@ export class Painting implements WorkpieceBlob {
     this._canvasTo(pass, e.width, e.height);
   }
 
-  /** 整张画缩放（文件头 scale）：一下或者几下 _scaleOnce。 */
+  /** 整张画缩放（文件头 scale）。 */
   private _scale(pass: WritePass, e: Dict): void {
-    const { scale, width, height, filter } = e;
-    if (Object.keys(e).some((k) => !["op", "scale", "width", "height", "filter"].includes(k)) || typeof scale !== "number" || !Number.isFinite(scale) || !(scale > 0) || scale === 1 || !isSide(width) || !isSide(height)) throw new Error(`painting: scale is { op, scale, width, height, filter }: scale a positive number that is not 1, width and height whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
-    if (filter !== "nearest" && filter !== "linear") throw new Error('painting: scale.filter is "nearest" or "linear"');
-    let rest = scale;
-    if (filter === "linear") for (; rest < 0.5; rest *= 2) { const now = this.size()!; this._scaleOnce(pass, 0.5, Math.ceil(now.width / 2), Math.ceil(now.height / 2), filter); }
-    this._scaleOnce(pass, rest, width, height, filter);
-    this._picDirty = "all";
+    const { width, height, filter } = e;
+    if (Object.keys(e).some((k) => !["op", "width", "height", "filter"].includes(k)) || !isSide(width) || !isSide(height)) throw new Error(`painting: scale is { op, width, height, filter }, width and height whole numbers from 1 to ${PAINTING_MAX_SIDE}`);
+    if (typeof filter !== "string" || !(PAINTING_SCALE_FILTERS as readonly string[]).includes(filter)) throw new Error(`painting: scale.filter is one of ${PAINTING_SCALE_FILTERS.join(", ")}`);
+    const now = this.size()!;
+    if (width === now.width && height === now.height) return;
+    this._newCanvas(pass, "scale", width, height, (lp) => {
+      const out = lp.cropped(0, 0, width, height);   // 新尺寸的一份；下面整张换掉
+      if (lp.contentBounds()) out.putRegion(0, 0, width, height, resampleBytes(lp.getRegion(0, 0, now.width, now.height), now.width, now.height, width, height, filter));
+      return out;
+    });
   }
-  /** 一下缩放：先把画布长到两头都装得下、搬、再裁，各开各的令牌（内核不许一个令牌里又换像素的大小又写图块）。几行几行地做，手上不拿整张画布的表：warpByTable 读的是每一条做之前的样子，所以先后要让还没读的不被盖掉——放大从最下面往上，缩小从最上面往下。 */
-  private _scaleOnce(pass: WritePass, k: number, width: number, height: number, filter: "nearest" | "linear"): void {
-    const wp = this._kernel!, { width: w, height: h } = this.size()!, W = Math.max(w, width), H = Math.max(h, height);
-    this._canvasTo(pass, W, H);
-    // 只读原来画布里的 texel：长出来的空白不许混进边上
-    const ofTexel = new Uint8Array(W * H);
-    for (let y = 0; y < h; y++) ofTexel.fill(1, y * W, y * W + w);
-    const bands = Math.ceil(height / SCALE_BAND);
-    this.write(pass, "scale", () => { for (let i = 0; i < bands; i++) {
-      const y0 = (k > 1 ? bands - 1 - i : i) * SCALE_BAND, y1 = Math.min(height, y0 + SCALE_BAND), n = width * (y1 - y0);
-      const dst = new Int32Array(n), src = new Float64Array(2 * n), ofRow = new Uint8Array(n).fill(1);
-      for (let y = y0, r = 0; y < y1; y++) for (let x = 0; x < width; x++, r++) { dst[r] = y * W + x; src[2 * r] = (x + 0.5) / k; src[2 * r + 1] = (y + 0.5) / k; }
-      warpByTable(wp, { dst, src, regions: { ofTexel, ofRow } }, filter);
-    } });
-    this._canvasTo(pass, width, height);
-  }
-  /** 画布换大小，左上角不动：每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪同一批动词）。和现在一样大 = 什么都不做。 */
+  /** 画布换大小，左上角不动。和现在一样大 = 什么都不做。 */
   private _canvasTo(pass: WritePass, w: number, h: number): void {
+    const v = this.size()!;
+    if (w !== v.width || h !== v.height) this._newCanvas(pass, "resize", w, h, (lp) => lp.cropped(0, 0, w, h));
+  }
+  /** 每个图层换一份新尺寸的像素、树上的宽高，一个令牌（和画画软件的裁剪、重采样同一批动词）。 */
+  private _newCanvas(pass: WritePass, label: string, w: number, h: number, map: (lp: LeafPixels) => LeafPixels): void {
     const k = this._kernel!, v = k.layerTree!.view();
-    if (w === v.width && h === v.height) return;
-    this.write(pass, "resize", () => {
-      k.layerTiles.resizeAllLeaves((_id, lp) => lp.cropped(0, 0, w, h));
+    this.write(pass, label, () => {
+      k.layerTiles.resizeAllLeaves((_id, lp) => map(lp));
       if (w !== v.width) k.layerTree!.setTreeProp("width", w);
       if (h !== v.height) k.layerTree!.setTreeProp("height", h);
     });
