@@ -326,6 +326,8 @@ export interface ListDisplay {
         }[];
         readonly current: string;
     } | null;
+    /** 右键（手指长按）一行 = 界面在那一行上弹它的「…」（同一份 menu，点了一项照旧交 menu），不交 context。没有 = 交 context，弹什么归交互（层级页 = 画布上那一份右键）。 */
+    readonly contextMenu?: true;
 }
 /** 大纲窗一页上的字段（行下面的抽屉里的）写的配置组（保留的名字，不进配置）：交给开着的那一页（InteractionList.set）。 */
 export declare const LIST_GROUP = "list";

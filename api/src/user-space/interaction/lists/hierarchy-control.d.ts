@@ -36,7 +36,7 @@ export interface HierarchyNode<R> {
     children(): readonly HierarchyNode<R>[];
     readonly rename: boolean;
     readonly drag: boolean;
-    /** 在父亲的孩子里排第几、一共几个（照显示的先后，最上面 = 0）；读不出来 = null。 */
+    /** 在父亲的孩子里排第几、一共几个（照显示的先后，最上面 = 0）；读不出来 = null。自己不排的行（图层页读不了的节点）= 拖到它前面算第几个。 */
     readonly place: {
         readonly index: number;
         readonly count: number;
@@ -47,6 +47,8 @@ export interface HierarchyNode<R> {
     readonly status?: Omit<ListStatus, "label"> & {
         readonly now: string;
     };
+    /** false = 这一行没有「Alt+点 = 只显示这一个」，Alt+点和平常点一样（图层页的背景）。 */
+    readonly solo?: false;
     /** 「…」里这一页特有的项：menuTop 排在改名后面，menu 排在最后。 */
     readonly menuTop?: readonly InteractionActionItem[];
     readonly menu: readonly InteractionActionItem[];
@@ -62,7 +64,7 @@ export interface HierarchyOpenRows {
 }
 export interface HierarchyControlPage<R> {
     /** 一页自己的：标题、开关、说明、搜索、命令钮、没有行时的话。 */
-    frame(): Omit<ListDisplay, "pages" | "rows" | "statusModes">;
+    frame(): Omit<ListDisplay, "pages" | "rows" | "statusModes" | "contextMenu">;
     /** 最上面一层的行；读不出来 = null。 */
     top(open: HierarchyOpenRows): readonly HierarchyNode<R>[] | null;
     /** 上游从上次问过以后变过没有（展开着哪些、here 不算，这里自己看）。订阅不到的页一直答 true：这里每次现排、和上次比。 */
@@ -75,19 +77,25 @@ export interface HierarchyControlPage<R> {
     };
     /** 整棵树的每一行 → 它的父亲那一行（最上面的 = null），不管展没展开：比出哪些是新出来的。读不出来 = null。 */
     everyRow(): ReadonlyMap<string, string | null> | null;
+    /** 这一页现在说的是哪一样（图层页 = 现在这一层的定义）：换了 = 整页都是新的行，只记、不闪。不写 = 一直是同一样。 */
+    subject?(): string;
     /** 现在在的那一行：换了 = 一路展开到它。 */
     here?(): string | null;
     /** 父亲都展开了，这一行还被别的盖着（合成一行的「×N」）= 在 open 里掀开。 */
     uncover?(row: string, open: HierarchyOpenRows): void;
-    /** 说话用的：noun = 名字前面的词（「图层」；没有 = 空）；one = 一行叫什么（「这一份」）。 */
+    /** 说话用的：noun = 这一行的名字前面的词（「图层」；没有 = 空）；one = 一行叫什么（「这一份」）。 */
     readonly words: {
-        readonly noun: string;
+        noun(ref: R): string;
         readonly one: string;
     };
     readonly switches: readonly HierarchySwitch[];
     isOn(ref: R, id: string): boolean;
     /** 把这几行的这一样都改成 on。 */
     switchCalls(refs: readonly R[], id: string, on: boolean): readonly ApiCall[];
+    /** 从 first 起手划过 ref：跟不跟着一起改（不跟的不算进「等 N 行」）。不写 = 都跟。 */
+    follows?(first: R, ref: R): boolean;
+    /** 开关做完说的那一句后面再接什么（图层页的背景：没画的地方变成什么）。不写 = 不接。 */
+    switched?(ref: R, id: string, on: boolean): string;
     /** 同一个父亲底下、不是它的那些（只显示这一个的时候藏起的）。 */
     others(ref: R): readonly R[];
     renameCalls(ref: R, name: string): readonly ApiCall[];
@@ -100,7 +108,8 @@ export interface HierarchyControlPage<R> {
     tap(ref: R, how: Extract<ListAction, {
         kind: "tap";
     }>, open: HierarchyOpenRows): void;
-    context(ref: R, row: string): void;
+    /** 右键一行。不写 = 界面在那一行上弹它的「…」（ListDisplay.contextMenu），不经这里。 */
+    context?(ref: R, row: string): void;
     /** 点了「×N」。 */
     count?(ref: R, open: HierarchyOpenRows): void;
     /** 点了「…」里这一页特有的一项。 */
@@ -108,7 +117,7 @@ export interface HierarchyControlPage<R> {
     option?(id: string): void;
     command?(id: string): void;
     /** 抽屉里改了一格。 */
-    set?(key: string, value: OptionValue): void;
+    set?(key: string, value: OptionValue, open: HierarchyOpenRows): void;
     step(calls: readonly ApiCall[], label: string, o?: {
         readonly done?: string;
     }): boolean;

@@ -1,5 +1,5 @@
 import type { Version } from "../../backward-compatibility/index.ts";
-import type { Json } from "../../document-model/undo/index.ts";
+import type { ColumnInheritance, DefaultValue, Json } from "../../document-model/undo/index.ts";
 import type { OriginGrade } from "../../derived-data/derived-attributes/step.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import type { Param } from "../api/parameter-schema.ts";
@@ -20,18 +20,28 @@ export interface ModifierParams<P extends ModifierParamValues> {
     readonly defaults: P;
     problem?(params: P): string | null;
 }
+/** 修改器自己算的一列：整列（这种图元的行数 × 宽）。
+ *  declaration（列的默认值工单第 4 刀，2026-12-17，Claude Opus 5.5）：一列只有一份声明。吃进来的表里没有的名字 = 新造的一列，必须交；已经有的名字 = 不许交，声明（连宽）照吃进来的那一份。
+ *    不照办 = 抛，说是哪个修改器、哪一列（./carry.ts）。后面的修改器带这一列时读它：凭空的行填什么、夹在几行之间混不混。 */
+export interface ModifierColumn {
+    readonly tuple_size: number;
+    readonly values: AttributeNumbers;
+    readonly unit?: string;
+    readonly declaration?: ModifierColumnDeclaration;
+}
+/** 新造的一列的声明：样子就是容器的 ColumnSpec 里那两栏（几何类型登记着的内置列 = 直接拿登记的那一份）。 */
+export interface ModifierColumnDeclaration {
+    readonly inheritance: ColumnInheritance;
+    readonly default_value: DefaultValue;
+}
 /** 一种图元吐出来的样子：两种写法。行变了 = ModifierDomainRows；行原样不动、只换（或者加）几列 = ModifierDomainColumns。 */
 export type ModifierDomainResult = ModifierDomainRows | ModifierDomainColumns;
 /** 行原样不动、只换几列（平滑工单第 2 刀，2026-12-15；按角度平滑只写边的 sharp）：没点名的列原样交出去，不照来历抄；这种图元的来历 = null（行原样不动）、没有位移换算。 */
 export interface ModifierDomainColumns {
     readonly sameRows: true;
-    /** 这个修改器自己算的列：整列（吃进来的行数 × 宽）。吃进来的表里没有的名字 = 加一列。 */
+    /** 这个修改器自己算的列：整列（吃进来的行数 × 宽）。吃进来的表里没有的名字 = 加一列（必须带声明）。 */
     readonly columns: {
-        readonly [name: string]: {
-            readonly tuple_size: number;
-            readonly values: AttributeNumbers;
-            readonly unit?: string;
-        };
+        readonly [name: string]: ModifierColumn;
     };
 }
 /** 行变了的那一种写法。 */
@@ -48,13 +58,9 @@ export interface ModifierDomainRows {
         readonly row: Int32Array;
         readonly weight: Float64Array;
     };
-    /** 这个修改器自己算的列：整列（行数 × 宽）。吃进来的表里没有的名字 = 加一列。没点名的列由修改器系统照来历带（./carry.ts）。 */
+    /** 这个修改器自己算的列：整列（行数 × 宽）。吃进来的表里没有的名字 = 加一列（必须带声明）。没点名的列由修改器系统照来历带（./carry.ts）。 */
     readonly columns?: {
-        readonly [name: string]: {
-            readonly tuple_size: number;
-            readonly values: AttributeNumbers;
-            readonly unit?: string;
-        };
+        readonly [name: string]: ModifierColumn;
     };
     /** 位移换算（修改器工单第 4 刀，2026-12-07；可以不写）：吐出来的每一行 = 它照着的那一行照这个矩阵摆过去的样子。一行 12 个数，3 × 4、一行一行排，这样东西自己的坐标。
      *  不写 = 每一行都在它照着的那一行原来的地方。这是函数自己的数学：吃进来的点动一下，吐出来的点怎么动（mirror = 镜出来的行是一个固定的反射）。

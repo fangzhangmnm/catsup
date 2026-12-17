@@ -189,6 +189,10 @@
       "fields": ["brush", "hardness", "opacity", "pixel_size", "size"],
       "tenants": []
     },
+    "paint_layers": {
+      "fields": ["paint_layers_collapsed"],
+      "tenants": []
+    },
     "paint_pen": {
       "fields": ["brush", "color", "hardness", "opacity", "pixel_size", "size"],
       "tenants": []
@@ -287,7 +291,7 @@
     },
     "view": {
       "fields": [],
-      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "overlays", "paint_target", "quant_curve", "screen_fill", "xray"]
+      "tenants": ["active_path", "camera", "float_windows", "hierarchy", "look", "overlays", "paint_layers", "paint_target", "quant_curve", "screen_fill", "xray"]
     },
     "view_layer": {
       "fields": ["value"],
