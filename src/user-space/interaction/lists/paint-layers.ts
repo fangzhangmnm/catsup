@@ -9,7 +9,7 @@
 //     视图里存的是图层的 GUID（层次控件工单第 3 刀），GUID → 图层只在 ../pointed-layer.ts 换；画笔问同一个函数。
 //   · 这一页自己做的：新建 = 点着新的那一个；删 = 点着它下面那一个。换先后、撤销、脚本挪了图层，点着的还是原来那一层；点着的那一层不在了 = 照最上面的。
 //   · 图层组（层次控件工单第 5 刀，2026-12-17，Claude Opus 5.5）：和图层同一种行，孩子排在它下面，可以折（收着哪几个组和收着哪几张画记在同一格，存组的 GUID）。点着组 = 画笔不画（前提说一句），
-//     新建图层、新建组放在它的正上面。拖进组、拖出来 = paint.move_layer 带落点；「…」的移入组、移出组落在哪一头由画画定。组没有锁定不透明度，混合模式多一个「穿透」。外面的组藏着 = 里面的行也画淡。
+//     新建图层、新建组放在它的正上面。拖到缝里 = paint.move_layer 带落点；拖到组那一行上和「…」的移入组是同一条，移入组、移出组落在哪一头由画画定（user 2026-12-17：「和画画软件学」）。组没有锁定不透明度，混合模式多一个「穿透」。外面的组藏着 = 里面的行也画淡。
 //   · 交互（折叠、划眼睛和只显示这一层、改名、上移下移、拖的落点、「…」怎么排、右键 = 「…」、新出来的行闪、抽屉开在哪几行下面）= 公共层 ./hierarchy-control.ts（2026-12-17，Claude Opus 5.5，层次控件工单第 2 刀）；
 //     这里只交图层自己的：有哪些行、每个动作落成哪条命令、点一行做什么、「…」里特有的项。收着哪几张画住视图（PAINT_LAYERS_COLLAPSED，存 image 的 GUID）。
 //   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（混合模式、不透明度、
@@ -494,6 +494,14 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     renameCalls: (r, name) => (r.kind === "layer" ? [{ name: "paint.set_layer", args: { ...ofLayer(r), name } }] : []),
     moveCalls: (r, to) => (r.kind === "layer" ? [{ name: "paint.move_layer", args: { ...ofLayer(r), to: r.siblings.length - 1 - to } }] : []),   // 公共层从上往下数，命令从最底下数
     refuseDrop: (r, onto) => (onto.semantic !== r.semantic ? "图层只能在自己那张画里换位置" : onto.kind === "image" || (onto.kind === "layer" && onto.layer.children) ? null : "只有图层组里放得进东西"),
+    /** 拖到组那一行上 = 画画的「移入组」（原来在组上面的落在最上，在下面的落在最下）；拖到画那一行上 = 最外面一级的最上面。 */
+    dropOnto(r, onto, open) {
+      if (r.kind !== "layer") return;
+      if (onto.kind !== "layer") { const to = treeOf(r.asset, r.semantic).length - (r.groups.length ? 0 : 1); step([{ name: "paint.move_layer", args: { ...ofLayer(r), to, to_outermost: true } }], "移到最上", { done: `${nounOf(r.layer)}「${r.layer.name}」移到了最上` }); return; }
+      if (r.groups.at(-1)?.id === onto.layer.id) { d.say(`已经在「${onto.layer.name}」里了`); return; }
+      moveInto(r, onto.layer.id);
+      open.expanded.add(layerRow(onto.semantic, onto.layer.id));
+    },
     reparent(r, onto, before, open) { reparent(r, onto, before); if (onto.kind === "layer") open.expanded.add(layerRow(onto.semantic, onto.layer.id)); },
     tap: (r, how, open) => tap(r, how.clicks, open),
     menu, command, set,

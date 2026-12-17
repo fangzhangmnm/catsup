@@ -363,7 +363,8 @@ export type ListAction = {
     readonly kind: "drop";
     readonly row: string;
     readonly parent: string;
-    readonly before: string | null;
+    readonly before: string | null; /** 落在 parent 那一行上（不是行间的缝，这时 before = null）。 */
+    readonly onto?: boolean;
 } | {
     readonly kind: "context";
     readonly row: string;

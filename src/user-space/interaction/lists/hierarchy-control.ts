@@ -102,6 +102,8 @@ export interface HierarchyControlPage<R> {
   moveCalls(ref: R, to: number): readonly ApiCall[];
   /** 能不能拖到 onto 下面（不能 = 为什么）。放进自己里面不用答。 */
   refuseDrop(ref: R, onto: R): string | null;
+  /** 拖到 onto 那一行上（不是行间的缝）：放在里面的哪里由那一页定，本来就在它里面的也交过来。不写 = 照排到最后。 */
+  dropOnto?(ref: R, onto: R, open: HierarchyOpenRows): void;
   /** 换父亲：放进 onto，排到现在的第 before 个前面（null = 最后）。 */
   reparent(ref: R, onto: R, before: number | null, open: HierarchyOpenRows): void;
 
@@ -252,6 +254,7 @@ export function openHierarchyControl<R>(page: HierarchyControlPage<R>): Interact
     const no = page.refuseDrop(me.node.ref, onto.node.ref);
     if (no !== null) { page.refuse(no); return; }
     for (let r: string | null = a.parent; r !== null; r = at.get(r)?.up ?? null) if (r === a.row) { page.refuse("放不进自己里面"); return; }
+    if (a.onto && page.dropOnto) { page.dropOnto(me.node.ref, onto.node.ref, open); hereSeen = page.here?.() ?? null; return; }
     const before = bef && bef.up === a.parent ? bef.node.place?.index ?? null : null;   // 排到谁前面：那一行得是新父亲的孩子，不是 = 排最后
     if (me.up !== a.parent) { page.reparent(me.node.ref, onto.node.ref, before, open); hereSeen = page.here?.() ?? null; return; }   // 现在在的那一行跟着换了路：不算走到了别处
     if (!me.node.place) return;

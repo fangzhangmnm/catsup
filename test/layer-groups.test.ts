@@ -216,6 +216,13 @@ describe("层次控件工单第 5 刀：图层页的组", () => {
     const t = r.shape(); r.drop("b", "a", null); eq(r.shape(), t, "图层里放不进"); r.drop("图层组 1", "图层组 1", null); eq(r.shape(), t);
     r.tap("图层组 1"); r.command("add"); eq(r.rows().split(",").slice(0, 4).join(), `1c,1b,1${r.pointed().name},1图层组 1`, "点着组新建图层 = 组的正上面，不进组");
   });
+  it("拖到组那一行上 = 和「移入组」同一条：从上面来的在最上，从下面来的在最下；已经在里面 = 不动；拖到画那一行上 = 最外面的最上面", () => {
+    const r = rig(), onto = (n: string, parent: string): void => r.act({ kind: "drop", row: r.row(n).id, parent: parent === "" ? "i:color" : r.row(parent).id, before: null, onto: true });
+    r.tap("b"); r.command("add_group"); onto("b", "图层组 1"); eq(r.rows(), "1c,1图层组 1,2b,1a");
+    onto("c", "图层组 1"); eq(r.rows(), "1图层组 1,2c,2b,1a"); onto("a", "图层组 1"); eq(r.rows(), "1图层组 1,2c,2b,2a");
+    const t = r.shape(); onto("a", "图层组 1"); eq(r.shape(), t); onto("图层组 1", "图层组 1"); eq(r.shape(), t); onto("a", "b"); eq(r.shape(), t);
+    onto("b", ""); eq(r.rows(), "1b,1图层组 1,2c,2a"); r.drop("a", "", null); onto("a", ""); eq(r.rows(), "1a,1b,1图层组 1,2c");
+  });
   it("「移入组 ▸」列出别的组（不列自己、里面的、现在在的），移出组；收着哪几个组住视图；移进收着的组 = 展开", () => {
     const r = rig();
     r.tap("a"); r.command("add_group"); r.tap("b"); r.command("add_group");

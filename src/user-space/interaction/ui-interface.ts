@@ -320,7 +320,7 @@ export type ListAction =
   | { readonly kind: "count"; readonly row: string }
   | { readonly kind: "cell"; readonly row: string; readonly cell: string }
   | { readonly kind: "rename"; readonly row: string; readonly name: string }
-  | { readonly kind: "drop"; readonly row: string; readonly parent: string; readonly before: string | null }
+  | { readonly kind: "drop"; readonly row: string; readonly parent: string; readonly before: string | null; /** 落在 parent 那一行上（不是行间的缝，这时 before = null）。 */ readonly onto?: boolean }
   | { readonly kind: "context"; readonly row: string }
   | { readonly kind: "option"; readonly option: string }
   | { readonly kind: "page"; readonly page: string }

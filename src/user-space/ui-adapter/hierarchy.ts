@@ -44,7 +44,7 @@ function windowOnce(): NonNullable<typeof page> {
   const to = (): TreeListCallbacks | null => page?.cur?.cb ?? null;
   const tree = mountTreeList(pane, {
     tap: (row, how) => to()?.tap(row, how), expand: (row, open) => to()?.expand(row, open), count: (row) => to()?.count(row),
-    cell: (row, cell) => to()?.cell(row, cell), rename: (row, name) => to()?.rename(row, name), drop: (row, parent, before) => to()?.drop(row, parent, before),
+    cell: (row, cell) => to()?.cell(row, cell), rename: (row, name) => to()?.rename(row, name), drop: (row, parent, before, onto) => to()?.drop(row, parent, before, onto),
     context: (row) => to()?.context?.(row), drawer: (row, el) => to()?.drawer?.(row, el),
     status: (rows, how) => to()?.status?.(rows, how), menu: (row, anchor) => to()?.menu?.(row, anchor),
   }, { text: TEXT, scroller: fw.body, rowHeight: 28 });   // = 样式表的 --row-h（字体和间距规范）
@@ -80,7 +80,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
     list: LIST_PAGES[0].id, options: [], contextMenu: false, rows: [],
     cb: {
       tap: (row, how) => act({ kind: "tap", row, ...how }), expand: (row, open) => act({ kind: "expand", row, open }), count: (row) => act({ kind: "count", row }),
-      cell: (row, cell) => act({ kind: "cell", row, cell }), rename: (row, name) => act({ kind: "rename", row, name }), drop: (row, parent, before) => act({ kind: "drop", row, parent, before }),
+      cell: (row, cell) => act({ kind: "cell", row, cell }), rename: (row, name) => act({ kind: "rename", row, name }), drop: (row, parent, before, onto) => act({ kind: "drop", row, parent, before, onto }),
       context: (row) => { if (cur.contextMenu) { const pin = listRowAnchor(row); if (pin) rowMenu(row, pin); } else act({ kind: "context", row }); },   // 右键 = 这一行的「…」，或者交给交互（层级页：画布上那一份右键）
       drawer: (row, el) => { const r = cur.rows.find((x) => x.id === row); if (r?.drawer) el.append(drawers.rows(r.drawer, row)); },   // 什么时候重填归树形列表：字段变了（记号 = 字段的 JSON）才叫这里
       status: (rows, how) => act({ kind: "status", rows, alt: how.alt }),

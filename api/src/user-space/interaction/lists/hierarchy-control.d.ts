@@ -103,6 +103,8 @@ export interface HierarchyControlPage<R> {
     moveCalls(ref: R, to: number): readonly ApiCall[];
     /** 能不能拖到 onto 下面（不能 = 为什么）。放进自己里面不用答。 */
     refuseDrop(ref: R, onto: R): string | null;
+    /** 拖到 onto 那一行上（不是行间的缝）：放在里面的哪里由那一页定，本来就在它里面的也交过来。不写 = 照排到最后。 */
+    dropOnto?(ref: R, onto: R, open: HierarchyOpenRows): void;
     /** 换父亲：放进 onto，排到现在的第 before 个前面（null = 最后）。 */
     reparent(ref: R, onto: R, before: number | null, open: HierarchyOpenRows): void;
     tap(ref: R, how: Extract<ListAction, {
