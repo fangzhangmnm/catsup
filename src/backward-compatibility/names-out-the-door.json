@@ -29,6 +29,10 @@
       "fields": ["tables"],
       "tenants": []
     },
+    "bridge": {
+      "fields": ["cuts", "interpolation", "profile_factor", "profile_shape", "smoothness"],
+      "tenants": []
+    },
     "brush": {
       "fields": ["strength"],
       "tenants": []
@@ -63,7 +67,7 @@
     },
     "config": {
       "fields": [],
-      "tenants": ["arc", "axes", "bevel", "brush", "circle", "compass", "copy", "create", "extrude_freeform", "extrude_hard_surface", "inset", "loop_cut", "move", "paint_bucket", "paint_eraser", "paint_pen", "pick", "preserve_uv", "proportional", "rotate", "scale", "select", "select_drag", "shrink", "snap", "soft_erase", "transform", "weld_erase"]
+      "tenants": ["arc", "axes", "bevel", "bridge", "brush", "circle", "compass", "copy", "create", "extrude_freeform", "extrude_hard_surface", "inset", "loop_cut", "move", "paint_bucket", "paint_eraser", "paint_pen", "pick", "preserve_uv", "proportional", "rotate", "scale", "select", "select_drag", "shrink", "snap", "soft_erase", "transform", "weld_erase"]
     },
     "copy": {
       "fields": ["orientation", "pivot"],

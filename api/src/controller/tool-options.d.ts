@@ -875,6 +875,83 @@ export declare const TOOL_OPTIONS: {
             readonly wheel: true;
         };
     };
+    /** 桥接（2026-12-16 Claude Opus 5.5；user「现在开始做工具吧」）：连上时在桥上切几刀、切出来怎么弯；缺省同 Blender。扭转、三圈以上怎么连只对那一次有意思，只在马后炮里。马后炮也照这几格的声明。 */
+    readonly bridge: {
+        readonly cuts: {
+            readonly kind: "number";
+            readonly label: "切几刀";
+            readonly def: 0;
+            readonly min: 0;
+            readonly max: 64;
+            readonly step: 1;
+            readonly scope: "session";
+            readonly pinned: "bar";
+            readonly wheel: true;
+        };
+        readonly interpolation: {
+            readonly kind: "enum";
+            readonly label: "中间怎么弯";
+            readonly values: readonly [{
+                readonly id: "linear";
+                readonly label: "直线";
+            }, {
+                readonly id: "path";
+                readonly label: "沿路径";
+            }, {
+                readonly id: "surface";
+                readonly label: "顺着两头的面";
+            }];
+            readonly def: "path";
+            readonly scope: "session";
+            readonly section: "切了几刀之后";
+        };
+        readonly smoothness: {
+            readonly kind: "number";
+            readonly label: "弯多少";
+            readonly def: 1;
+            readonly min: 0;
+            readonly max: 1000;
+            readonly step: 0.1;
+            readonly scope: "session";
+            readonly section: "切了几刀之后";
+        };
+        readonly profile_factor: {
+            readonly kind: "number";
+            readonly label: "中间胀缩";
+            readonly def: 0;
+            readonly min: -1000;
+            readonly max: 1000;
+            readonly step: 0.1;
+            readonly scope: "session";
+            readonly section: "切了几刀之后";
+        };
+        readonly profile_shape: {
+            readonly kind: "enum";
+            readonly label: "胀缩的形状";
+            readonly values: readonly [{
+                readonly id: "smooth";
+                readonly label: "平滑";
+            }, {
+                readonly id: "sphere";
+                readonly label: "球";
+            }, {
+                readonly id: "root";
+                readonly label: "平方根";
+            }, {
+                readonly id: "inverse_square";
+                readonly label: "反平方";
+            }, {
+                readonly id: "sharp";
+                readonly label: "尖";
+            }, {
+                readonly id: "linear";
+                readonly label: "直线";
+            }];
+            readonly def: "smooth";
+            readonly scope: "session";
+            readonly section: "切了几刀之后";
+        };
+    };
     /** 选择怎么合进已有选区。2026-10-28 收成两档（纪元账本 FM158；user「我觉得四个模式太麻烦了……就是两个模式，非shift模式是替换。shift模式是 拖动是加选，然后点击是xor」
      *  「12同意」）：替换 / 多选（= 按住 Shift：拖 = 加选、点 = 切换）；Ctrl 照旧减选；多选里点空处 = 清空；有笔 / 触屏的设备默认多选（平板多选高频、没有 Shift）。
      *  2026-11-28：「自动」= 照这一下的设备查立场表（鼠标替换、笔 / 手指多选），规矩在 controller/stance.ts，不在这里猜设备。 */
