@@ -15,6 +15,7 @@ import { DOC_SURFACE } from "../src/systems/document-lifecycle/api.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiCommandInfo, type ModulesMatchCommandMap, type CommandLayer, type Param, type ParameterSchema } from "../src/systems/api/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
+import { ASSET_API } from "../src/systems/assets/index.ts";   // asset 系统：清理没人用的定义和图（asset.delete_orphans；2026-12-17）
 import { UV_API } from "../src/systems/uv/index.ts";
 import { AUTO_UV_API, AUTO_UV_REGISTRATION } from "../src/systems/auto-uv/index.ts";
 import { PAINT_API, PAINT_REGISTRATION } from "../src/systems/paint/index.ts";
@@ -96,7 +97,7 @@ export const PRODUCT_OUTSIDE = [DOC_SURFACE] as const satisfies readonly ApiOuts
 const PRODUCT_OUTSIDE_MATCH_COMMAND_MAP: OutsideModulesMatchCommandMap<typeof PRODUCT_OUTSIDE> = true;
 void PRODUCT_OUTSIDE_MATCH_COMMAND_MAP;
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
-export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API] as const;
+export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API, ASSET_API] as const;
 // 静态检查（同 src/app/boot.ts 的 API_MODULES 那一句）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差；差了这一行编译不过。
 const PRODUCT_API_MODULES_MATCH_COMMAND_MAP: ModulesMatchCommandMap<typeof PRODUCT_API_MODULES> = true;
 void PRODUCT_API_MODULES_MATCH_COMMAND_MAP;

@@ -112,8 +112,8 @@ describe("APIRegistry：登记", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
-    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 4, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(2, 1, 1))], ["modifier", "system", J(version(2, 3, 0))], ["paint", "system", J(version(3, 11, 0))], ["part", "system", J(version(2, 3, 0))], ["selection", "system", J(version(2, 5, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(2, 3, 0))]].concat([["auto_uv", "system", J(version(1, 5, 0))]]).sort((a, b) => (a[0] < b[0] ? -1 : 1))));   // auto_uv 1.0.0 = 绘制第 26 刀（uv 照旧 2.0.0）、1.1.0 = 第 29 刀加 auto_uv.receive；paint 2.3.0 = 第 29 刀加 paint.repack（2026-12-13）   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0；paint：绘制第 16 刀加三条 = 2.1.0；selection 2.2.0 = selection.transform 加 correct_face_attributes（绘制第 25 刀）   // document.asset 2.1.0 = 绘制第 28 刀：edit_blob 多可以省的 read（2026-12-13）   // modifier 2.3.0 = 平滑工单第 2 刀：多一种修改器 smooth_by_angle（2026-12-15）
-    eq(J(api.version), J(version(2, 2, 0)), "API 总的号（开一步交回票 = 2.2.0，绘制返工工单第 6 刀；多了 auto_uv 这个模块 = 2.1.0，绘制工单第 26 刀；多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 4, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(2, 1, 1))], ["modifier", "system", J(version(2, 3, 0))], ["paint", "system", J(version(3, 11, 0))], ["part", "system", J(version(2, 3, 0))], ["selection", "system", J(version(2, 5, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(2, 3, 0))]].concat([["auto_uv", "system", J(version(1, 5, 0))], ["asset", "system", J(version(1, 0, 0))]]).sort((a, b) => (a[0] < b[0] ? -1 : 1))));   // auto_uv 1.0.0 = 绘制第 26 刀（uv 照旧 2.0.0）、1.1.0 = 第 29 刀加 auto_uv.receive；paint 2.3.0 = 第 29 刀加 paint.repack（2026-12-13）   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0；paint：绘制第 16 刀加三条 = 2.1.0；selection 2.2.0 = selection.transform 加 correct_face_attributes（绘制第 25 刀）   // document.asset 2.1.0 = 绘制第 28 刀：edit_blob 多可以省的 read（2026-12-13）   // modifier 2.3.0 = 平滑工单第 2 刀：多一种修改器 smooth_by_angle（2026-12-15）
+    eq(J(api.version), J(version(2, 3, 0)), "API 总的号（多了 asset 这个模块 = 2.3.0；开一步交回票 = 2.2.0，绘制返工工单第 6 刀；多了 auto_uv 这个模块 = 2.1.0，绘制工单第 26 刀；多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
     eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
   });
   it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
@@ -249,7 +249,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
   const without = (p: string, name: string) => { const a = p.indexOf(`\n### ${name}\n`), b = p.indexOf("\n### ", a + 5); return p.slice(0, a) + p.slice(b); };
   it("读得出对外的样子：总的号、每个模块的号、每条命令和它的参数", () => {
     const s = surfaceOf(page);
-    eq(J(s.api), J(version(2, 2, 0))); eq(s.modules.size, 11); eq(s.commands.size, 165, "2026-12-17 层次控件第 5 刀多了 paint.add_group、paint.ungroup、paint.merge_group、paint.move_into_group、paint.move_out_of_group；2026-12-17 顶替父物体第 1 刀多了 part.replace_parent、selection.replace_parent；2026-12-17 绘制第 66 刀多了 paint.set_texel_density_scale、auto_uv.set_texel_density_scale、auto_uv.faces_arrived；2026-12-17 绘制第 89 刀多了 uv.scale、paint.resample、paint.scale_atlas；2026-12-17 绘制第 88 刀多了 paint.duplicate_layer、paint.clear_layer、paint.merge_layer_down、paint.merge_all_to_new_layer；2026-12-16 绘制返工第 10 刀多了 uv.delete_uvs、auto_uv.delete_uvs；2026-12-15 绘制第 76 刀多了 paint.curves、paint.gradient_map；2026-12-15 绘制第 64 刀多了 paint.split_layer_by_color；2026-12-15 绘制第 61 刀多了 paint.set_background；2026-12-15 绘制第 63 刀多了 paint.hue_saturation、paint.color_balance；2026-12-15 绘制第 65 刀多了 paint.fill；2026-12-14 绘制第 32 刀多了 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer；2026-12-13 绘制第 30 刀多了 paint.faces_arrived、modifier.faces_arrived；2026-12-13 绘制第 29 刀多了 auto_uv.receive、paint.repack；2026-12-13 绘制第 26 刀多了 auto_uv.unwrap_pack、auto_uv.pack；126 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算（2026-12-11 多了 modifier.copy_all、part.align_axes；2026-12-12 uv.layout 拆成 uv.unwrap、uv.pack、uv.unwrap_pack；2026-12-12 绘制第 16 刀多了 paint.remap、paint.pack_remap、paint.unwrap_pack_remap）");
+    eq(J(s.api), J(version(2, 3, 0))); eq(s.modules.size, 12); eq(s.commands.size, 166, "2026-12-17 多了 asset.delete_orphans；2026-12-17 层次控件第 5 刀多了 paint.add_group、paint.ungroup、paint.merge_group、paint.move_into_group、paint.move_out_of_group；2026-12-17 顶替父物体第 1 刀多了 part.replace_parent、selection.replace_parent；2026-12-17 绘制第 66 刀多了 paint.set_texel_density_scale、auto_uv.set_texel_density_scale、auto_uv.faces_arrived；2026-12-17 绘制第 89 刀多了 uv.scale、paint.resample、paint.scale_atlas；2026-12-17 绘制第 88 刀多了 paint.duplicate_layer、paint.clear_layer、paint.merge_layer_down、paint.merge_all_to_new_layer；2026-12-16 绘制返工第 10 刀多了 uv.delete_uvs、auto_uv.delete_uvs；2026-12-15 绘制第 76 刀多了 paint.curves、paint.gradient_map；2026-12-15 绘制第 64 刀多了 paint.split_layer_by_color；2026-12-15 绘制第 61 刀多了 paint.set_background；2026-12-15 绘制第 63 刀多了 paint.hue_saturation、paint.color_balance；2026-12-15 绘制第 65 刀多了 paint.fill；2026-12-14 绘制第 32 刀多了 paint.add_layer、paint.remove_layer、paint.set_layer、paint.move_layer；2026-12-13 绘制第 30 刀多了 paint.faces_arrived、modifier.faces_arrived；2026-12-13 绘制第 29 刀多了 auto_uv.receive、paint.repack；2026-12-13 绘制第 26 刀多了 auto_uv.unwrap_pack、auto_uv.pack；126 条命令 + 在文档外面的 14 条（doc.*）；历史的两个动作不算（2026-12-11 多了 modifier.copy_all、part.align_axes；2026-12-12 uv.layout 拆成 uv.unwrap、uv.pack、uv.unwrap_pack；2026-12-12 绘制第 16 刀多了 paint.remap、paint.pack_remap、paint.unwrap_pack_remap）");
     eq(J([...s.commands.get("document.asset.add")!.params].map(([k, v]) => [k, v.optional])), J([["asset", false], ["type", false], ["properties", true]]));
     assert(s.commands.get("document.asset.add_attribute")!.params.get("spec")!.sig.includes("`inheritance`"), "record 的键算进参数的 schema");
   });
@@ -286,8 +286,8 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     assert(noMesh !== page, "对照：模块那一行在");
     assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
     assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
-    assert(page.includes("API 总的号：2.2.0"), "对照：总的号那一行在（号升了这里跟着改）");
-    eq(J(apiProblems(noMesh, page.replace("API 总的号：2.2.0", "API 总的号：2.3.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
+    assert(page.includes("API 总的号：2.3.0"), "对照：总的号那一行在（号升了这里跟着改）");
+    eq(J(apiProblems(noMesh, page.replace("API 总的号：2.3.0", "API 总的号：2.4.0")).filter((l) => /API version/.test(l))), "[]", "总的号升了就过");
   });
 });
 
@@ -422,6 +422,16 @@ describe("守卫：auto uv（src/systems/auto-uv）不碰浏览器、不 import 
     eq(files.filter((f) => /\bfrom\s*"[^"]*\/(paint(-blob)?|uv)\//.test(fs.readFileSync(f, "utf8"))).join("\n"), "", "不 import 绘制系统、画的包装、UV 系统");
     const uv = [...walk("src/systems/uv")];
     eq(uv.filter((f) => /\bfrom\s*"[^"]*\/auto-uv\//.test(fs.readFileSync(f, "utf8")) || /^(?!\s*(\/\/|\*|\/\*)).*uv_policy/m.test(fs.readFileSync(f, "utf8").replace(/doc: "[^"]*"/g, ""))).join("\n"), "", "UV 系统不 import auto uv、代码里不碰 uv_policy");
+  });
+});
+
+/** asset 系统（2026-12-17 Claude Opus 5.5）：系统层，无头——同一条规矩；只认识元婴和 API 的登记，别的系统一家都不 import。 */
+describe("守卫：asset 系统（src/systems/assets）不碰浏览器、不 import 用户态和别的系统", () => {
+  it("扫 src/systems/assets", () => {
+    const files = [...walk("src/systems/assets")];
+    assert(files.includes("src/systems/assets/orphans.ts"), "扫到了");
+    eq(files.flatMap((f) => partEngineBad(f, fs.readFileSync(f, "utf8"))).join("\n"), "", "无头");
+    eq(files.filter((f) => /\bfrom\s*"\.\.\/(?!api\/|\.\.\/)/.test(fs.readFileSync(f, "utf8"))).join("\n"), "", "不 import 别的系统");
   });
 });
 

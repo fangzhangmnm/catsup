@@ -34,6 +34,7 @@ import { PARTS_API } from "../src/systems/parts/index.ts";
 import { MODIFIERS_API } from "../src/systems/modifiers/index.ts";
 import { UV_API } from "../src/systems/uv/index.ts";
 import { AUTO_UV_API } from "../src/systems/auto-uv/index.ts";
+import { ASSET_API, cleanableOrphans } from "../src/systems/assets/index.ts";
 import { SELECTION_API } from "../src/systems/selection-broadcasting/index.ts";   // 部件引擎工单第 5 刀：对 Selection 的四条指令
 import { AssetSceneSource, listEngineHeld } from "../src/workpiece-view/scene-source.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
@@ -410,7 +411,7 @@ export function heldChecksOf(d: Document): readonly HeldCheckLike[] { return HEL
  *  文件模型 API、adapter 的模块只留文档里真有的命令（有的文档没登记自由建模）。别的口原样转给文档。 */
 export function walkApiOf(d: Document): APIRegistry {
   const names = new Set(d.commandNames());
-  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
+  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, ASSET_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
   const known = new Set(mods.flatMap((m) => m.commands.map((c) => c.name)));
   const view = new Proxy(d, { get(t, k) {
     // 一步已经由这只手开着（runApiCall）：登记处从这里「开」到的就是那张票，不另开一步
@@ -619,6 +620,33 @@ export const SET_PARENT_ACTION: WalkAction = Object.freeze({ name: "setParent", 
   runApiCall(x, api, c);
   const key = api.lastComments().length ? api.lastComments()[0].code : "done";
   SET_PARENT_SEEN[key] = (SET_PARENT_SEEN[key] ?? 0) + 1;
+} });
+
+/** 清理没人用的（asset.delete_orphans，2026-12-17 Claude Opus 5.5）：跑了几次、说了什么；WRONG = 不对的。
+ *  多半照 cleanableOrphans 的整份或者一部分，少数混进一样在用的。对照 = 笨办法：从场景顺着引用走得到的，清之前清之后每一样的 JSON 都一样。 */
+export const ORPHANS_SEEN: Record<string, number> = {};
+export const ORPHANS_WRONG: string[] = [];
+export const ORPHANS_ACTION: WalkAction = Object.freeze({ name: "orphans", run: (x: Document, r: () => number) => {
+  if (!x.reader.has(SCENE)) { runCalls(x, viewLayerCalls(x, r)); return; }   // 没有场景 = 什么都没人用，会把文档清空
+  const api = walkApiOf(x), found = cleanableOrphans(x.reader).assets, k = r();
+  const live = (): Map<string, string> => {
+    const seen = new Map<string, string>(), go = (g: string): void => {
+      if (seen.has(g) || !x.reader.has(g)) return;
+      const s = JSON.stringify(x.reader.find(g, [])); seen.set(g, s);
+      for (const m of s.matchAll(/\{"(?:ref|own)":"([^"]*)"\}/g)) go(m[1]);
+    };
+    go(SCENE); return seen;
+  };
+  const before = live(), used = [...before.keys()], some = found.filter(() => r() < 0.5), bad = k < 0.2;
+  const assets = bad ? [...found, used[Math.floor(r() * used.length)]] : k < 0.6 || !some.length ? [...found] : some;
+  if (!assets.length) { ORPHANS_SEEN.none = (ORPHANS_SEEN.none ?? 0) + 1; return; }
+  const count = [...x.reader.guids()].length;
+  runApiCall(x, api, { name: "asset.delete_orphans", args: { assets } });
+  const said = api.lastComments()[0]?.code ?? "done";
+  ORPHANS_SEEN[said] = (ORPHANS_SEEN[said] ?? 0) + 1;
+  if (said !== (bad ? "notOrphan" : "done")) ORPHANS_WRONG.push(`said ${said}`);
+  if ([...x.reader.guids()].length !== count - (bad ? 0 : assets.length)) ORPHANS_WRONG.push("the number of assets is wrong");
+  if (JSON.stringify([...live()]) !== JSON.stringify([...before])) ORPHANS_WRONG.push("something in use changed");
 } });
 
 /** 部件引擎的命令各跑了几次、说了什么（报「碰到没有」用）：键 = 命令名，说了话的再加「:代号」。 */

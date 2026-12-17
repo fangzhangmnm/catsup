@@ -11,7 +11,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
-import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, REPLACE_PARENT_ACTION, REPLACE_PARENT_SEEN, REPLACE_PARENT_WRONG, WRAP_ROOT_ACTION, WRAP_ROOT_SEEN, WRAP_ROOT_WRONG, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
+import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, ORPHANS_ACTION, ORPHANS_SEEN, ORPHANS_WRONG, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, REPLACE_PARENT_ACTION, REPLACE_PARENT_SEEN, REPLACE_PARENT_WRONG, WRAP_ROOT_ACTION, WRAP_ROOT_SEEN, WRAP_ROOT_WRONG, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -104,6 +104,16 @@ describe("给根包一层（selection.create_parent 对根，2026-12-17）经 AP
     eq(J(WRAP_ROOT_WRONG), "[]", "做成了的都对");
     for (const k of ["wrap", "wrap:badArgs", "wrap:guidAlreadyUsed", "back"]) covered((WRAP_ROOT_SEEN[k] ?? 0) > 0, `${k} 走到过：${J(WRAP_ROOT_SEEN)}`);
     console.log(`    给根包一层走到的：${J(WRAP_ROOT_SEEN)}`);
+  });
+});
+
+describe("清理没人用的（asset.delete_orphans，2026-12-17）经 APIRegistry 进公共随机走", () => {
+  it("8 组 × 150 下全绿；清过、混进在用的被拒过；在用的一样都没变", () => {
+    const r = walkDocument({ make: (x) => maker(x), seeds: walkSeeds([101, 102, 103, 104, 105, 106, 107, 108], 2), steps: 150, actions: [...Array.from({ length: 6 }, () => PART_ENGINE_ACTION), ...Array.from({ length: 4 }, () => ORPHANS_ACTION)] });
+    eq(r.steps, walkSeeds([1, 2, 3, 4, 5, 6, 7, 8], 2).length * 150, "每组 150 下都走完");
+    eq(J(ORPHANS_WRONG), "[]", "做成了的都对");
+    for (const k of ["done", "notOrphan"]) covered((ORPHANS_SEEN[k] ?? 0) > 0, `${k} 走到过：${J(ORPHANS_SEEN)}`);
+    console.log(`    asset.delete_orphans 走到的：${J(ORPHANS_SEEN)}`);
   });
 });
 

@@ -19,8 +19,12 @@ export interface TexelOwnersOf {
     readonly height: number;
     /** 每一块有哪几张有位置的小面（最后那一份的面的行号，从小到大；一张都没有 = 空的）。一块 = 存着的一张面的全部小面（定义 ①）。 */
     readonly blockFaces: readonly (readonly number[])[];
-    /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；−1 = 没人。 */
-    readonly owner: Int32Array;
+    /** 每一格归哪一块（第 y 行第 x 格 = owner[y * width + x]）；没人 = nobody。块数装得下时是 16 位的。整张递给别人用的；问一格用 blockAt。 */
+    readonly owner: Uint16Array | Int32Array;
+    /** owner 里「没人」写的那个数 = 一共几块（块的号从 0 数到它减一）。 */
+    readonly nobody: number;
+    /** 这一格归哪一块；没人、不在范围里 = −1。 */
+    blockAt(x: number, y: number): number;
     /** 最后那一份的这张面在哪一块里；没有位置 = −1。 */
     blockOf(face: number): number;
     /** 一块在平面上的外框：[u0, v0, u1, v1]。没有小面的块 = [0, 0, 0, 0]。 */

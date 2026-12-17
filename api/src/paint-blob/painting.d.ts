@@ -54,6 +54,9 @@ export declare const PAINTING_WARP_KIND: Readonly<{
 }>;
 /** warp 的 to、readable 里的一个矩形。 */
 export type PaintingRegionRect = RegionRect;
+/** 一张区号图收哪几种整数（绘制返工工单第 22 刀起；以前只收 32 位）。前两种没有负数，「不属于任何区」= 一个没人点名的号。 */
+declare const REGION_IDS: readonly [Uint8ArrayConstructor, Uint16ArrayConstructor, Int32ArrayConstructor];
+export type PaintingRegionIds = InstanceType<(typeof REGION_IDS)[number]>;
 /** 一个图层为什么不能向下合并（mergeDownRefusal；规矩是画画的，这里只换成三维的词）：bottom = 它下面没有图层；belowNotLayer = 正下方是图层组、或者这一版读不了的节点；
  *  belowClipped = 下面那个开着剪贴蒙版、这个没开；blank = 这个图层是空白的。 */
 export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped" | "blank";
@@ -242,6 +245,8 @@ export declare class Painting implements WorkpieceBlob {
     /** 剪贴蒙版剪到哪一层看下面的图层空不空（内核的 render-plan.ts），所以一个图层从空白变成有画、或者反过来，变的不止画到的那一块。
      *  这里不算剪到谁，只记「哪几个图层有图块」：开着剪贴蒙版的时候它变了 = 整张算变（绘制工单第 90 刀）。没有图层开着 = 空的字。 */
     private _clipBasesMark;
+    /** 这张画现在合成好的样子里的一个 texel（sRGB、不预乘）：和 picture() 交的同一个数，只读回这一格，不留一份。没摊开、没有显卡接口、显卡画面丢了、出了画布 = null。 */
+    texelOfPicture(x: number, y: number): readonly [number, number, number, number] | null;
     /** 从 serial 那一份到现在这一份（最近一次 picture() 交的），画面上变了的矩形。没变 = 空的矩形（w、h 是 0）；说不出来（太久以前的、中间整张变过、大小变过）= null = 整张。 */
     pictureChangedSince(serial: number): PaintingRect | null;
     /** 摊开：解码，建起画画内核的工件。不是改动，不进历史。已经摊开 = 什么都不做。读不了 = rejected，回到 folded。 */

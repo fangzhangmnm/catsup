@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 151 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 152 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组的字典，只看是哪种数组、不看里面的数。类型化数组收这几种：8、16、32 位的整数（有符号、无符号）、Uint8ClampedArray、Float32Array、Float64Array。
 
@@ -10,8 +10,9 @@
 
 号是三个数，意思和文件协议的一样；管的是对外的样子（名字、参数）。删了、改名、参数的样子变了 = 这个模块升 major；加了命令、加了可以省的参数 = 升 minor。只在升 app 的版本号的时候对一次。
 
-API 总的号：2.2.0
+API 总的号：2.3.0
 
+- `asset` 1.0.0（系统层）
 - `auto_uv` 1.5.0（系统层）
 - `document.asset` 2.4.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
@@ -1041,9 +1042,17 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（70 条）
+## 系统层（71 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
+
+### asset.delete_orphans
+
+Delete definitions and images that nothing in use points at. The list is explicit and checked first: if one of them is in use (reachable from anything that is not a definition or an image), nothing is deleted (notOrphan). If the file holds data this version can't read, nothing is deleted (unreadableData), because that data may point at things. Returns { deleted }.
+
+- 模块：asset
+- 参数：
+  - `assets`（必有）：list of guid（不许重） — The definitions and images to delete.
 
 ### auto_uv.delete_uvs
 

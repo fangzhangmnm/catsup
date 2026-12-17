@@ -479,11 +479,14 @@
 <text x="54.0" y="4509.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">它的小库。</text>
 <text x="54.0" y="4528.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">现在是空的，可能会空很久。头一条设计思想（user 12-04，试行、可以挑战）：官方的和</text>
 <text x="54.0" y="4547.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">插件没有本质的不同——mesh 是官方第一方，不是插件。</text>
-<rect x="618.7" y="4373.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
-<text x="632.7" y="4393.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
-<text x="632.7" y="4426.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）asset 这一家系统</text>
-<text x="632.7" y="4444.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">没做（user 2026-12-04：「asset也可以有自己的系统……比如一些孤儿管理」）</text>
-<text x="632.7" y="4471.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">建在文件模型 API 的 document.asset.* 上面：清孤儿这一类资源管理的算法。</text>
+<rect x="618.7" y="4373.0" width="562.7" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="632.7" y="4393.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="632.7" y="4426.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">asset 系统</text>
+<text x="632.7" y="4444.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/assets（12-17）· 命令 asset.delete_orphans · 前缀 asset.</text>
+<text x="632.7" y="4471.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">资源的清理。政策只写在这里：只管组件定义和图；别的类型的东西都当根，从根顺着引用走</text>
+<text x="632.7" y="4490.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不到的 = 没人用；文件里有拒读的东西 = 不给清。</text>
+<text x="632.7" y="4509.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">命令收明写的名单，删之前核对，有一样在用 = 整条不做。走法和删都是元婴的（orphans</text>
+<text x="632.7" y="4528.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、document.asset.delete）。没有后台、没有自动。</text>
 <rect x="1197.3" y="4373.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="1211.3" y="4393.0" font-size="11.5" font-weight="bold" fill="#9a9a9a" text-anchor="start">还没有</text>
 <text x="1211.3" y="4426.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">（虚框）视图的数据模型</text>

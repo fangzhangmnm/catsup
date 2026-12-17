@@ -992,6 +992,7 @@ body.ui-night :is(.hud, .hud-text, .hud-gizmo, .hud-topstack, .walk-bar, .float-
 .is-off, .inspector-row:has(> .is-off) > .strip-label { opacity: .45; }
 .is-off, .is-off * { cursor: var(--cur-arrow, default) !important; }
 .object-item.is-disabled { opacity: .45; cursor: var(--cur-arrow, default); }
+.dialog-pane > .object-note { white-space: pre-line; max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }   /* 长的名单（清理没人用的）在里面滚 */
 .object-note.is-warn { color: #b45309; white-space: pre-line; }
 .inspector-head { display: flex; align-items: center; gap: 4px; min-height: var(--row-h); font-size: var(--fs-body); color: var(--ink); font-weight: 600; }
 .inspector-head .ico { width: 14px; height: 14px; }

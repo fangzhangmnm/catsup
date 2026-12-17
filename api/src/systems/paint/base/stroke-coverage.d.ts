@@ -60,6 +60,7 @@ export declare function openTipCoverage(src: Pick<DerivedDataSource, "derived">,
 }): StrokeCoverage;
 /** 接下来要在这个定义上、照这一列 UV 画这张图（进绘制模式、换 paint target 时用户态说一声；不是命令，什么都不写）：第一笔要用的先开好，开什么、开多大归这里。图不在、还没摊开 = 什么都不做。
  *  先开好的两样：① 笔迹缓冲；② 「每一格归谁」（第 17 刀，2026-12-16）：它是问到才算的派生数据，重开文件之后头一次从头算，4K 上约半秒，不先问就落在头一次碰到没有位置的面的那一笔上。
+ *    每张面都有位置了 = 不先算（第 22 刀，2026-12-17）：下一笔用不到它；油漆桶、重排要用时自己问。
  *  ② 是替财政部暂放在这里的（user 12-17：「得说好归财政部」）：派生数据什么时候先算好、什么时候放，归财政部；财政部管到「进绘制模式」这个时机之后，这一句收走（上岸表第 183 件）。 */
 export declare function prepareToPaint(src: DerivedDataSource, on: {
     readonly asset: Guid;

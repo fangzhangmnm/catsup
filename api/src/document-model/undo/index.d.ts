@@ -1,6 +1,6 @@
 export { Workpiece, Step, History, WritePass, RefusedError, FlipError, CommitError, ListenerError, UnfinishedParticipantError } from "./core.ts";
 export type { WorkpieceComponent, StepParticipant, Entry, Changes } from "./core.ts";
-export { JsonStore, copyJson, sameJson, jsonIdentityBuilds, copyArgs, sameArgs, isNumbers } from "./json.ts";
+export { JsonStore, copyJson, sameJson, jsonIdentityBuilds, copyArgs, sameArgs, isNumbers, NUMBERS_KINDS, NUMBERS_SAY } from "./json.ts";
 export type { Arg, Numbers, Json, JsonChange, JsonChanges, JsonCursor, JsonId, JsonStep, JsonPath, JsonTouched, JsonWriteSite } from "./json.ts";
 export { Arrays, inheritanceProblem } from "./arrays.ts";
 export { cellFromNothing, defaultValueByType, defaultValueProblem } from "./arrays.ts";

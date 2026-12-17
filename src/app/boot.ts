@@ -41,6 +41,7 @@ import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, OutsideDocumentRegistry, commandsThroughApi, type ModulesMatchCommandMap, type OutsideModulesMatchCommandMap } from "../systems/api/index.ts";   // 部件引擎工单第 2 刀：叫命令的唯一一个门
+import { ASSET_API } from "../systems/assets/index.ts";   // asset 系统：清理没人用的定义和图（asset.delete_orphans；2026-12-17）
 import { UV_API } from "../systems/uv/index.ts";
 import { AUTO_UV_API, AUTO_UV_REGISTRATION } from "../systems/auto-uv/index.ts";   // 绘制工单第 26 刀：auto uv（uv_policy 的定义、auto_uv.*）   // 绘制工单第 5 刀：UV 系统的命令（uv.layout、uv.snap）
 import { MODIFIERS_API, MODIFIERS_REGISTRATION, modifierClipPlanes } from "../systems/modifiers/index.ts";   // 修改器工单第 2 刀：修改器系统的命令、modifiers 这个 property 的定义
@@ -238,7 +239,7 @@ document.addEventListener("visibilitychange", () => tileCompaction.setHidden(doc
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob；paint.add_image 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
-const API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API] as const;
+const API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API, ASSET_API] as const;
 // 静态检查（给 API 加类型的工单第 4 刀，2026-12-12；user：「这个运行时要接住，然后也希望加上静态检查」）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差。
 //   名单里少一家（它的命令在表里、叫得过编译、到运行时才抛「没有这条命令」）、多一家没进表的 = 这一行编译不过，类型里写着差的是哪几条。
 const API_MODULES_MATCH_COMMAND_MAP: ModulesMatchCommandMap<typeof API_MODULES> = true;

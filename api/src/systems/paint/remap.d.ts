@@ -1,6 +1,6 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { type CommandContext } from "../api/registry.ts";
-import { PAINTING_WARP_FILTERS, type PaintingRegionRect } from "../../paint-blob/painting.ts";
+import { PAINTING_WARP_FILTERS, type PaintingRegionIds, type PaintingRegionRect } from "../../paint-blob/painting.ts";
 import { type Dict } from "./reads.ts";
 import { type LayerPairingHow } from "./layer-pairing.ts";
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
@@ -13,7 +13,7 @@ export interface RemapShifts {
 export declare function remapShiftsOf(out: Dict): RemapShifts;
 /** 一张区号图：几个矩形，各指着 ids 里的一截（样子 = 画的底座的 warp 的 to、readable）。 */
 interface Regions {
-    readonly ids: Int32Array;
+    readonly ids: PaintingRegionIds;
     readonly rects: readonly PaintingRegionRect[];
 }
 /** 一条命令开头记下的 before：点了名的面在最后那一份上的这一列；要重采样的再加它们的 texel 归谁。只拷这几张面的（绘制返工工单第 12 刀，2026-12-16）。 */
@@ -26,7 +26,7 @@ export interface RemapBefore {
     }>;
     /** 每张小面在 before 里有没有位置（1 = 有），不管点没点名：搬的时候碰到有位置、却没有点名的 = 抛，不当成没画过的去清。 */
     readonly placed: Uint8Array;
-    /** 源的区号图：盖住这几块的矩形里，before 的每一格归哪一块（−1 = 没人）。how 是 "whole_texels" = null。 */
+    /** 源的区号图：盖住这几块的矩形里，before 的每一格归哪一块（没人 = nobody 那个数，没有一行会读它）。how 是 "whole_texels" = null。 */
     readonly regions: Regions | null;
 }
 /** 之后这几张面会怎么变："whole_texels" = 只会平移整数格、或者本来没有位置（不用抄 before 的归属）；"any" = 说不准，可能要重采样。 */

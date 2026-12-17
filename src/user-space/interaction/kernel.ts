@@ -317,7 +317,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const no = dialog.ask(q, run);
     if (no !== null) { refuse(no); return; }
     menus.closeAll(); stale = true;
-    say(q.text);
+    say(q.text.split("\n", 1)[0]);   // 下面几行（清理的名单）只在弹窗里
   };
   /** 弹窗开着：别的交互操作项、别的字段、清单都不收，说一句。 */
   const heldByDialog = (): boolean => { const n = dialog.now(); if (!n) return false; refuse(`先确定或者取消「${n.title}」`); return true; };
@@ -420,7 +420,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       ...(deps.colorNaming ? { colorNaming: deps.colorNaming } : {}),
       unfolded: () => { stale = true; },
       step: fieldStep, say, refuse })],
-    [RESOURCES_LIST, openResourcesList({ carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
+    [RESOURCES_LIST, openResourcesList({ doc, ask: askYesNo, step: fieldStep, say, refuse, carried: () => deps.document.carried(), toggle: (id) => deps.document.carriedToggle(id) })]]);
   let listPage: string = LIST_PAGES[0].id;
   /** 大纲窗的几页（标题栏上的页签）。 */
   /** 图层页只在绘制模式露（user 12-14「A」）；别的模式下页签上没有它。 */

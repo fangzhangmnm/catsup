@@ -561,7 +561,7 @@ declare const DOCUMENT_ASSET_COMMANDS: readonly [ApiCommandSpec<"document.asset.
             readonly kind: "buffers";
         };
         readonly optional: true;
-        readonly doc: "Large runs of numbers for the edit, as typed arrays by name (Float64Array, Float32Array, Int32Array or Uint8Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none.";
+        readonly doc: "Large runs of numbers for the edit, as typed arrays by name (integers of 8, 16 or 32 bits, signed or unsigned, Uint8ClampedArray, Float32Array or Float64Array); handed to the content unread, read-only and for this call only. Which names, of which type and length, belongs to that kind of content. Default: none.";
     };
     readonly read: {
         readonly schema: {

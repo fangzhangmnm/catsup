@@ -65,6 +65,7 @@ import "./texel-pen.test.ts";   // texel 的映射第 6、7 刀：像素笔画�
 import "./frozen-texel-samples.test.ts";   // 常驻：冻住的样本——切三角形的算法、细分吐出来的角上的 uv；红了 = 先报 user（texel 的映射第 3 刀，2026-12-16 Opus 5.5）
 import "./paint-mode-select-entry.test.ts";   // 绘制模式里的选择；进模式时画笔的前提不满足就拿选择（2026-12-14）
 import "./hierarchy-control.test.ts";   // 层次控件（大纲窗几页共用的交互）拿一页假的跑：同一样东西出现在几行上、在自己的祖先里不再展开、新行闪一次、抽屉、不 import 系统（层次控件工单第 1 刀，2026-12-17）
+import "./orphan-cleanup.test.ts";   // 没人用的定义和图：asset.delete_orphans 和大纲窗的资源页（2026-12-17 Opus 5.5）
 import "./layer-groups.test.ts";   // 层次控件工单第 5 刀：图层组（命令、图层页、前提、合并两个带组的物体、存了再开；2026-12-17 Opus 5.5）
 import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「…」：点状态照页头选的那一样改、划过几行一步、Alt+点 solo、上移下移（2026-12-14 tentative）
 import "./paint-23-stroke-gesture.test.ts";   // 一笔（绘制返工工单第 2 刀，重写了第 23 刀的）：参与者的合同；一条带整笔 = 分很多条发；尾巴；换了笔不许来；内存

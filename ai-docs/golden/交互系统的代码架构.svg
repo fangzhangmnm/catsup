@@ -130,8 +130,8 @@
 <text x="617.3" y="1196.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">出来的钉在那一行上；改名 = 定义的 name；拖 = pa</text>
 <text x="617.3" y="1214.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">rt.set_parent（世界里不动）/ document.part.re</text>
 <text x="617.3" y="1232.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">order。</text>
-<text x="617.3" y="1255.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">以后的资源和孤儿（读依赖图）、素材架、图层各写一</text>
-<text x="617.3" y="1273.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">份，接口和树形列表不用改。</text>
+<text x="617.3" y="1255.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">资源（读依赖图和 asset 系统）、图层各写一份，以</text>
+<text x="617.3" y="1273.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">后的素材架也是，接口和树形列表不用改。</text>
 <text x="617.3" y="1296.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">物件设置窗口（2026-12-07）：一样东西的字段。盯</text>
 <text x="617.3" y="1314.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">着谁是这扇窗自己的一个显式的指针（默认 = 现在在</text>
 <text x="617.3" y="1332.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的这一层；右键「物件设置」换成点中的那一份部件）</text>

@@ -17,6 +17,9 @@ export function sayAfterCommands(label: string, comments: readonly Said[], o: { 
   if (said.includes("noActiveSelection")) return `${label}：没做，没有 Active Selection（先点选一个当起点）`;
   const few = comments.find((c) => c.code === "tooFewElements") as (Said & { readonly need?: unknown; readonly kind?: unknown }) | undefined;
   if (few) return `${label}：没做，要选至少 ${String(few.need)} 个${KIND_TEXT[String(few.kind)] ?? String(few.kind)}`;
+  // 清理没人用的（asset.delete_orphans，2026-12-17）：名单里有一样在用、或者有看不见的引用 = 整条不做
+  if (said.includes("notOrphan")) return `${label}：没做，名单里有一样现在有人用了`;
+  if (said.includes("unreadableData")) return `${label}：没做，文件里有这个程序读不了的数据，可能指着它们`;
   // 桥接（mesh.bridge_edge_loops，2026-12-16）：圈不干净整条不做
   if (said.includes("bridge.forkedLoop")) return `${label}：没做，选区的外沿有分叉（有两块只碰着一个角，或者多选了边），分不清哪一圈`;
   if (said.includes("bridge.mixedOpenClosed")) return `${label}：没做，开口的和闭合的混着选了，连不起来`;
