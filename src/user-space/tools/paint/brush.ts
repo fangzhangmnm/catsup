@@ -286,21 +286,34 @@ export const PAINT_ERASER_TOOL: ToolClass = {
 
 // ───── 吸管
 
-function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
-  const layer = ctx.layer;
-  const st = paintTargetState(ctx.reader, layer, ctx.paintTarget);
-  if (st.kind !== "ready") { ctx.hint("这一层没有能取颜色的画布"); return null; }
+/** 这一下指着什么颜色；取不到 = why（提示行说）。指着的可以是浮窗里的一点（参考窗），也可以是模型上的一点——只有这里分两种来源。 */
+function pointedColor(ctx: ToolCtx, at: PointerSample): { readonly hex: string } | { readonly why: string } {
+  if (at.windowColor !== undefined) return at.windowColor === null ? { why: "这里没有颜色" } : { hex: at.windowColor };
+  const layer = ctx.layer, st = paintTargetState(ctx.reader, layer, ctx.paintTarget);
+  if (st.kind !== "ready") return { why: "这一层没有能取颜色的画布" };
   const ray = seenRayOf(ctx, at), hit = ray ? ctx.surfaceHit(layer, ray, st.uv) : null;
-  if (!hit || !hit.texel) { ctx.hint("点在模型上取颜色"); return null; }
+  if (!hit || !hit.texel) return { why: "点在模型上取颜色" };
   const c = sampleImageColor(ctx.reader, st.image, hit.texel[0], hit.texel[1]);
-  if (!c || c[3] < 128) {   // alpha 不到一半 = 画面上是洞（face-base.ts 的 faceHole），看不到的颜色不取（第 86 刀）
-    ctx.hint("这里还没画东西"); return null; }
-  const hex = rgbToHex(c[0], c[1], c[2]);
-  return { label: "吸颜色", frame: () => null, options: () => [{ tool: PAINT_PEN, key: "color", value: hex }], settled: () => `取了颜色 ${hex}` };
+  if (!c || c[3] < 128) return { why: "这里还没画东西" };   // alpha 不到一半 = 画面上是洞（face-base.ts 的 faceHole），看不到的颜色不取（第 86 刀）
+  return { hex: rgbToHex(c[0], c[1], c[2]) };
+}
+/** 吸管的一下，不分来源（2026-12-17，user：「做成就是和我们画面的吸色统一」「如果我到时候想改画面的行为的时候，这里会一起改」）：
+ *  按下的地方取不到 = 不起手、接着等；按住拖 = 跟着取，拖到取不到的地方留着上一个；松手 = 写进画笔的颜色、说一句、退出（④，底座）。
+ *  **改吸完之后怎么样只改这里和底座的落定。** */
+function eyedropperBegin(ctx: ToolCtx, at: PointerSample): ToolGesture | null {
+  const first = pointedColor(ctx, at);
+  if ("why" in first) { ctx.hint(first.why); return null; }
+  let hex = first.hex;
+  return {
+    label: "吸颜色",
+    frame: (c, s) => { const p = pointedColor(c, s); if ("hex" in p) hex = p.hex; c.hint(`颜色 ${hex}：松手取它`); return null; },
+    options: () => [{ tool: PAINT_PEN, key: "color", value: hex }],
+    settled: () => `取了颜色 ${hex}`,
+  };
 }
 export const EYEDROPPER_TOOL: ToolClass = {
   id: EYEDROPPER,
-  mode: { kind: "no-selection-command", begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
+  mode: { kind: "no-selection-command", begin: eyedropperBegin, hover: (ctx) => ctx.hint("在模型上或者参考窗里点一下取颜色"), keys: { any: [{ keys: "点", does: "取这里的颜色" }] } },
   shortcut: { kind: "direct-command" },
 };
 

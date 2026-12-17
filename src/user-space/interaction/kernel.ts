@@ -278,15 +278,27 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
 
   /** 拿着吸管没有（告诉浮窗的那一份）。 */
   let sampling = false;
-  /** 浮窗里取到的颜色（拿着吸管按在窗里，或者手指长按）：写进画笔的颜色，和在模型上吸是同一格；松手 = 说一句、退出吸管。吸管只在绘制模式里有，别的模式不收。 */
+  /** 浮窗里正按着取色（从按下到松手）；entered = 没拿吸管（手指长按），这一下替人进的吸管。 */
+  let windowPick: { readonly entered: boolean } | null = null;
+  /** 浮窗里指着一个颜色：当成吸管的一下指针交给底座（按下、拖、松手），取什么、写到哪、说什么、退不退都归吸管，和指在模型上同一条路。这里不写颜色。 */
   const colorFromWindow = (color: string | null, done: boolean): void => {
-    if (!open || dialog.now() || base.state.gesture) return;   // 一笔没画完、弹窗开着：不换颜色
-    if (modeNow() !== "paint") { if (done) say("绘制模式里才能取颜色"); return; }
-    if (color) { const g = optionGroup(PAINT_PEN, "color")!; wb.config.set(g, storedKey(g, "color"), color); stale = true; }
-    if (!done) return;
-    if (!color) { say("这里没有颜色"); return; }
-    if (base.state.shortcutTool === EYEDROPPER) base.exitShortcutTool();
-    say(`取了颜色 ${color}`);
+    if (!open) return;
+    const at = (kind: "dragStart" | "drag" | "release"): Parameters<ToolBase["pointer"]>[0] =>
+      ({ x: -1, y: -1, t: performance.now(), device: "touch", pressure: 0, mods: { shift: false, ctrl: false, alt: false }, ...viewNow(), kind, clicks: 1, motion: "drag", windowColor: color });
+    const holding = (): boolean => (base.state.shortcutTool ?? base.state.tool) === EYEDROPPER;
+    if (!windowPick) {
+      if (done || dialog.now() || fieldDrag.open || base.state.gesture) return;   // 一笔没画完、弹窗开着：不接
+      if (modeNow() !== "paint") { say("绘制模式里才能取颜色"); return; }   // 吸管只在绘制模式里有
+      const entered = !holding();
+      if (entered) base.enterShortcutTool(EYEDROPPER, at("dragStart"), undefined, "touch");
+      windowPick = { entered };
+      base.pointer(at("dragStart"));
+    } else if (holding()) base.pointer(at(done ? "release" : "drag"));   // 中途取消了、换了工具 = 这一下余下的不算
+    if (done) {
+      if (windowPick.entered && base.state.shortcutTool === EYEDROPPER) { const why = base.state.hint; base.exitShortcutTool(); say(why); }   // 长按没取到：替人进的吸管收掉
+      windowPick = null;
+    }
+    stale = true;
   };
   deps.windows?.onColor(colorFromWindow);
 

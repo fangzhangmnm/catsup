@@ -151,12 +151,12 @@ describe("绘制工单第 60 刀：吸管在左栏", () => {
 
 describe("吸管吸浮窗（参考窗）里的颜色", () => {
   it("拿着吸管 = 窗切到取色；按住挪跟着变，松手写定、退出吸管、手上那把不动", () => {
-    const { w, port } = fakeWindows(), r = rig(true, port), ui = r.k.ui;
+    const { w, port } = fakeWindows(), r = rig(true, port), ui = r.k.ui, was = r.color();
     ui.act(MODE_ITEM + "paint"); void ui.display;
     eq(w.sampling, false);
     ui.act("tool:paint_eraser"); ui.act("rail.shortcut:eyedropper"); void ui.display;
     eq(w.sampling, true);
-    w.color!("#112233", false); eq(r.color(), "#112233");
+    w.color!("#112233", false); eq(r.color(), was, "松手才写"); assert(ui.display.status.text.includes("#112233"), ui.display.status.text);
     w.color!("#445566", false); w.color!("#445566", true); void ui.display;
     eq(r.color(), "#445566"); eq(w.sampling, false, "退出了"); eq(r.tool(), "paint_eraser");
     assert(ui.display.status.text.includes("#445566"), ui.display.status.text);
@@ -168,6 +168,25 @@ describe("吸管吸浮窗（参考窗）里的颜色", () => {
     w.color!("#112233", false); w.color!("#112233", true); eq(r.color(), "#112233"); eq(r.tool(), "paint_pen");
     ui.act("rail.shortcut:eyedropper"); w.color!(null, false); w.color!(null, true); void ui.display;
     eq(r.color(), "#112233"); eq(w.sampling, true, "还拿着");
+    ui.act("rail.shortcut:eyedropper"); w.color!(null, false); w.color!(null, true); void ui.display;
+    eq(w.sampling, false, "长按没取到：不留在吸管里"); assert(ui.display.status.text.includes("没有颜色"), ui.display.status.text);
+    ui.act("rail.shortcut:eyedropper"); w.color!("#778899", false); r.k.input.cancel({} as never); w.color!("#99aabb", false); w.color!("#99aabb", true);
+    eq(r.color(), "#112233", "按着时取消 = 不换");
+    ui.act("rail.shortcut:eyedropper"); void ui.display; eq(w.sampling, true);
     r.k.close(); eq(w.color, null); eq(w.sampling, false);
+  });
+  it("模型上和浮窗里是同一个手势：按住拖都跟着取，松手之后写的、说的、退的一样", () => {
+    const { w, port } = fakeWindows(), r = rig(true, port), ui = r.k.ui, { x, y } = r.top;
+    ui.act(MODE_ITEM + "paint");
+    const stroke = (c: string, dy: number) => { ui.set("paint_pen", "color", c); r.feed("move", x, y + dy); r.feed("down", x, y + dy); for (let i = 1; i <= 8; i++) r.feed("move", x + i * 4, y + dy); r.feed("up", x + 32, y + dy); };
+    stroke("#c02010", 0); stroke("#1040c0", 24); ui.set("paint_pen", "color", "#101010"); ui.act("tool:paint_eraser");
+    const after = () => ({ color: String(r.color()), tool: r.tool(), said: ui.display.status.text, sampling: (void ui.display, w.sampling) });
+    ui.act("rail.shortcut:eyedropper");
+    r.feed("move", x + 16, y); r.feed("down", x + 16, y); for (let i = 1; i <= 6; i++) r.feed("move", x + 16, y + i * 4);
+    eq(r.color(), "#101010", "松手才写"); r.feed("up", x + 16, y + 24);
+    const model = after(), b = parseInt(model.color.slice(5), 16), red = parseInt(model.color.slice(1, 3), 16); assert(b > red && model.color !== "#101010", `取的是松手那里的（蓝的那一笔）：${model.color}`);
+    ui.set("paint_pen", "color", "#101010"); ui.act("rail.shortcut:eyedropper");
+    w.color!("#c02010", false); w.color!(model.color, false); w.color!(model.color, true);
+    eq(JSON.stringify(after()), JSON.stringify(model));
   });
 });

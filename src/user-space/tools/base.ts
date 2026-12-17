@@ -105,7 +105,7 @@ import { composeKeys } from "./key-hints.ts";
 import { layoutContextMenu } from "./context-menu.ts";
 
 /** 输入抽象层分好的一下（kind 见 input-abstraction/press.ts InputKind）。右键不在这里：手势里 = secondary()，手势外 = context()（输入模块施工单第 16 刀）。 */
-export type PointerInput = Classified<RawPointerSample>;
+export type PointerInput = Classified<RawPointerSample> & Pick<PointerSample, "windowColor">;
 /** 按着 Shift 按下归默认选择行为时 Shift 的意思（default-selection.ts：Shift 点 = 加选 / 换 Active，Shift 拖 = 框选加上）。 */
 const SHIFT_ADDS = "加选";
 export interface KeyInput { readonly kind: "down" | "up"; readonly key: string; readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean } }
@@ -638,7 +638,9 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
     if (g) set({ gesture: { tool, phase: g.waiting ? "wait" : "drag", keyed, usesLock: used.lock } });   // 第一帧跑过才知道工具读没读锁
   };
   /** 起手要有格（文件头）：这一下指着屏里的某一格。 */
-  const hasCell = (at: PointerSample): boolean => onScreen(at.vp, at);
+  const hasCell = (at: PointerSample): boolean => !inWindow(at) && onScreen(at.vp, at);
+  /** 指在浮窗里（PointerSample.windowColor）：屏里没有格，可是起得了手——指着的是那里的颜色。 */
+  const inWindow = (at: PointerSample): boolean => at.windowColor !== undefined;
   /** 上一下点是不是点在把手上（连击里分「连点把手」和「双击、三击图元」）。 */
   let tapsOnGrip = false;
   /** 「出把手」进的 ③ 等着时按下了（文件头「两种进法」）。 */
@@ -657,7 +659,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
     } finally { startMotion = null; }
   };
   const begin = (at: PointerSample): void => {
-    if (!hasCell(at)) return;   // 屏外起不了手：什么都不变、不说话
+    if (!hasCell(at) && !inWindow(at)) return;   // 屏外起不了手：什么都不变、不说话
     {   // 工具的前提：整把工具这一刻用不了 = 这一下什么都不起（不选、不问工具），交出工具护栏的内容
       const id = st.shortcutTool ?? st.tool, no = premiseOf(id, assist ? "shortcut" : "mode");
       if (no) { marks = { m: null, gs: [], hint: null }; flushMarks(); if (!st.blocked) set({ blocked: true }); raiseGuard(id, assist ? "shortcut" : "mode", no); return; }
@@ -991,7 +993,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
       const liftIfHeld = (at: PointerSample): void => { if (g && !g.waiting) lift(at); };
       const hover = (): void => hoverAt(e);
       device = e.device;
-      if (e.kind !== "cancel" && e.kind !== "leave") lastSample = e;
+      if (e.kind !== "cancel" && e.kind !== "leave" && !inWindow(e)) lastSample = e;
       if (g && g.again !== undefined) {   // 给上一步打数：光标冻在落定那一刻，挪鼠标不重算；按下 = 确定（同手势里「点一下 = 定」，user 12-07），右键 = 不改
         if (e.kind === "press") { endGesture("commit"); spent = true; }
         return;
