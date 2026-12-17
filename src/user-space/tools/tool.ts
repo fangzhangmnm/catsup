@@ -306,15 +306,13 @@ export interface ToolClass {
 }
 /** 手势里开着一样东西（撤销核心里不交记录的参与者：没收尾就落定 = 整步取消）。交「后面还有」的命令（paint.stroke 的 unfinished）的工具写它，两个口都必须有：
  *  没有 finish 编译不过；守卫 test/tool-leaves-open-guard.test.ts 查哪些文件交了「后面还有」却没写它。
- *  底座对这种手势不回到记号：每一帧只往后追加，还会变的那一截由命令自己换掉（paint.stroke 的 tail）。所以它不许再写 append / typed / lift / press / more / secondary（开手势时查）。 */
+ *  底座对这种手势不回到记号：每一帧只往后追加，还会变的那一截由命令自己换掉（paint.stroke 的 tail）。所以它不许再写 typed / lift / press / more / secondary（开手势时查）。 */
 export interface GestureLeavesOpen {
   /** 这一帧往后追加的调用。读到的是前面的调用都跑过之后的样子。null = 这一帧没有新的。一帧里可能被问几次，交过的不再交。 */
   frame(ctx: ToolCtx, at: PointerSample): readonly ApiCall[] | null;
   /** 收尾：落定之前问一次（抬笔、松手、回车、重按都走这里；取消不问），交最后几条调用。at = 最后的位置，不另外再问一次 frame。 */
   finish(ctx: ToolCtx, at: PointerSample): readonly ApiCall[];
 }
-/** 累加的手势一帧交的（ToolGesture.append）。 */
-export interface GestureAppend { readonly keep: readonly ApiCall[]; readonly tail?: readonly ApiCall[] }
 export interface ToolGesture {
   readonly label: string;
   /** 这一下手势里按着 Shift 是什么意思（屏幕上的 Shift 钮上写的；2026-12-11）。不写 = 这一下里 Shift 没有意思、钮不露。
@@ -333,12 +331,8 @@ export interface ToolGesture {
   frame(ctx: ToolCtx, at: PointerSample): readonly ApiCall[] | null;
   /** 这个手势在这一步里开着一样要收尾的东西（画笔、橡皮：开着的一笔；绘制返工工单第 3 刀，2026-12-16）。写了 = 底座每一帧问它的 frame，不问上面的 frame（照样要写，交 null）。 */
   readonly leavesOpen?: GestureLeavesOpen;
-  /** 累加的手势（绘制工单第 23 刀，2026-12-12；现在只有油漆桶用：一下只交一次。画笔改用 leavesOpen）：写了这个口 = 底座每一帧问它、不问 frame（frame 照样要写，交 null）。
-   *  别的手势每一帧退回手势开头、整份重跑；累加的手势不退回开头——每一帧：退回上一帧立的记号（上一帧的 tail 退掉）→ 追加这一帧的 keep → 在这里立记号 → 追加 tail。
-   *  keep = 定下来、以后不再变的调用（留在这一步里）；tail = 还会变的那一截（下一帧重交；落定时最后一帧的 tail 留在这一步里）。null = 这一帧没有新的（上一帧的 tail 也退掉了）。
-   *  读到的（ctx）是留下的调用都跑过之后的样子。Esc、右键 = 整个手势取消，回到手势开头。这个口每问一次，交过的 keep 不再交：一帧里被问几次（按了键、换了选项）也只留一份。
-   *  不收打数（typed 不问）。 */
-  append?(ctx: ToolCtx, at: PointerSample): GestureAppend | null;
+  /** 一次做完的手势（油漆桶；绘制返工工单第 26 刀，2026-12-17）：写了 = 起手那一下问一次 frame，跑完当场落定，不等抬起；按住拖着的后面几下不再算。所以它不许再写 leavesOpen / lift / press / more / typed（开手势时查）。 */
+  readonly atOnce?: true;
   /** 打了数：照这个数交命令调用。不收打数的工具不写。at = 这一刻的光标（打着字时挪鼠标也会再问；只打了份数「/4」「*4」时量照它算，UX 表第 44 件）。
    *  「量 /N」「量 *N」照 typed-repeat.ts 拆；各把工具里份数是什么意思自己定。 */
   typed?(ctx: ToolCtx, text: string, at: PointerSample): readonly ApiCall[] | null;

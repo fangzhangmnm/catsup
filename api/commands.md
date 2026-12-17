@@ -18,7 +18,7 @@ API 总的号：2.2.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.9.0（系统层）
+- `paint` 3.10.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1271,7 +1271,7 @@ What the paint system declares for faces that arrived in another definition (cal
 
 ### paint.fill
 
-Fills every texel of the given faces with one opaque color, in one layer of the image of one entry of image_mapping. Faces that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Mirrored and subdivided faces that come from a given face are filled with it. Texels of other faces are not touched. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, the image is not unfolded yet, or a stroke is open in the layer. Returns { texels: how many texels were filled }.
+Fills every texel of the given faces with one opaque color, or clears them (erase), in one layer of the image of one entry of image_mapping. Faces that have no UVs in the UV map get UVs first (auto_uv.unwrap_pack) and the texels they land on are cleared; the image grows if the UV map's extent outgrows it. Mirrored and subdivided faces that come from a given face are filled with it. Texels of other faces are not touched. Does nothing and says a line if the entry has no image, layer is not a layer of the image, the UV map is not there, the image is not unfolded yet, or a stroke is open in an image painted along the UV map. Faces without UVs get none when erasing. Returns { texels: how many texels belong to the given faces }.
 
 - 模块：paint
 - 参数：
@@ -1279,7 +1279,8 @@ Fills every texel of the given faces with one opaque color, in one layer of the 
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `layer`（可省）：number — The layer of the image to fill in (its id, as paintLayers / paint.add_layer gave it). Default: the top layer.
   - `faces`（必有）：numbers<i32> — The faces to fill (element indices of the stored mesh).
-  - `color`（必有）：tuple [number, number, number] — sRGB, each from 0 to 1.
+  - `color`（可省）：tuple [number, number, number] — sRGB, each from 0 to 1. Not given only together with erase: true.
+  - `erase`（可省）：boolean — true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.
 
 ### paint.gradient_map
 

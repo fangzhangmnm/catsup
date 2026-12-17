@@ -67,7 +67,7 @@ import "./paint-mode-select-entry.test.ts";   // 绘制模式里的选择；进�
 import "./hierarchy-control.test.ts";   // 层次控件（大纲窗几页共用的交互）拿一页假的跑：同一样东西出现在几行上、在自己的祖先里不再展开、新行闪一次、抽屉、不 import 系统（层次控件工单第 1 刀，2026-12-17）
 import "./outliner-status.test.ts";   // 大纲窗层级页行尾的状态和「…」：点状态照页头选的那一样改、划过几行一步、Alt+点 solo、上移下移（2026-12-14 tentative）
 import "./paint-23-stroke-gesture.test.ts";   // 一笔（绘制返工工单第 2 刀，重写了第 23 刀的）：参与者的合同；一条带整笔 = 分很多条发；尾巴；换了笔不许来；内存
-import "./tool-base-append.test.ts";   // 工具的底座：累加的手势（ToolGesture.append；每一帧只退掉上一帧的 tail、落定一步、Esc 回到开头；绘制工单第 23 刀，2026-12-12 Fable）
+import "./paint-rework-26-bucket.test.ts";   // 绘制返工工单第 26 刀：油漆桶一下做完就落定、马后炮改；清空；一笔开着时不填（2026-12-17 Opus 5.5）
 import "./paint-rework-3-brush.test.ts";   // 画笔工具经底座画一笔：每帧一条、不回到记号、收尾；显示听发布的第二栏（绘制返工工单第 3 刀）
 import "./paint-rework-5-tile-compaction.test.ts";   // 绘制返工工单第 5 刀：画的旧图块的压缩
 import "./paint-rework-15-ahead.test.ts";   // 绘制返工工单第 15 刀：进绘制模式先替第一笔备好，什么时候说

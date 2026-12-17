@@ -69,6 +69,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/backend/workpiece/undo-stack.ts": ["UndoStep"],   // 画收到的每一步的类型
     "src/backend/workpiece/painting-view.ts": ["PaintingView"],   // 只当类型用（第 19 刀起由装配根建）：哪些节点是图层、档口要的那一层
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
+    "src/backend/plugins/fill-by-regions.ts": ["fillByRegions"],   // 照区号图填色（绘制返工工单第 26 刀，2026-12-17；user 批）
     "src/backend/plugins/warp-by-regions.ts": ["warpByRegions", "REGION_WARP_FILTERS", "REGION_WARP_KIND", "RegionWarpFilter", "RegionWarpLayer"],   // 照区号图搬 texel（绘制返工工单第 16 刀，2026-12-17；替掉照表搬的 warpByTable，user 12-17 定的方向）
     "src/common/region-map.ts": ["RegionRect"],   // 只当类型用：区号图的一个矩形（同一刀）
     "src/backend/filters/index.ts": ["getFilterKernel"],   // 调色的算法（绘制工单第 63 刀，user 2026-12-15 批）：色相 / 饱和度 / 亮度 / 对比、色彩平衡，和画画软件同一份

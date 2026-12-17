@@ -10,12 +10,11 @@
 //   · 一颗一颗各算各的：一笔拆成几条命令和放在一条里一样。
 // 够得着就画（绘制返工工单第 13 刀，2026-12-16 Claude Opus 5.5；user 12-17：「同意」）：一张面够得着、又在笔里面的格就画，几张面够得着同一格 = 取大的。不问「每一格归谁」，和显卡的那一份同一条规矩。
 //   够不够得着、取样点在哪 = src/derived-data/texel-owners 文件头 ②③，叫它导出的纯函数。这之前只画归这张面的格：两张面共用一格时，不是主人的那张面上看得到、画不进。
-//   填一批 face（coverFaces）问的本来就是归属，照旧。
-// 纯函数：不认识一笔的开和收、命令、画、图层。表面由叫的人递（填一批 face 另递「每一格归谁」），只在这一次调用里用。
+// 纯函数：不认识一笔的开和收、命令、画、图层。表面由叫的人递，只在这一次调用里用。
 import { TIP_STRIDE, coverageUnits, groupCells, prepareTips, type TipShape } from "../../../utilities/tip-coverage/index.ts";
 import { ringHasPlace } from "../../../utilities/place-on-canvas/index.ts";
 import type { DerivedTriMesh } from "../../../derived-data/tri-mesh/index.ts";
-import { positionOnFace, sampleOnPolygon, type TexelOwnersOf } from "../../../derived-data/texel-owners/index.ts";
+import { positionOnFace, sampleOnPolygon } from "../../../derived-data/texel-owners/index.ts";
 import { texelInTriangle, texelLengthInTriangle, type PaintFinalSurface } from "../reads.ts";
 
 /** 一块笔迹缓冲给算的人看的两样：一个 texel 攒到现在多少（0–32768 的整数，小库的 COVERAGE_ONE = 吃满）、换成新的总数。 */
@@ -207,11 +206,4 @@ export function coverTips(surface: PaintFinalSurface, given: Float64Array, shape
   }
   const units = coverageUnits(grouped, prepareTips(tips, shape), shape, had, sits);
   for (let g = 0; g < grouped.count; g++) if (units[g] > had[g]) into.put(grouped.cell[2 * g], grouped.cell[2 * g + 1], units[g]);
-}
-
-/** 归这批存着的面的每个 texel 写成 units。一个 texel 归几张最后的面（mirror 的两半共用）= 有一张的来历在名单里就写：两半本来就是同一块画。
- *  写的是整个 texel：盖到 face 边上的 texel 只要归这张 face 也写满，没有软边。 */
-export function coverFaces(surface: PaintFinalSurface, owners: TexelOwnersOf, faces: ReadonlySet<number>, units: number, into: Pick<TexelCoverage, "put">): void {
-  const mine = owners.blockFaces.map((fs) => fs.some((f) => faces.has(surface.storedFace(f)))), W = owners.width;
-  for (let id = 0; id < owners.owner.length; id++) { const p = owners.owner[id]; if (p >= 0 && mine[p]) into.put(id % W, Math.floor(id / W), units); }
 }

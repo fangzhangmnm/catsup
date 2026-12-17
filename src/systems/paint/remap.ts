@@ -51,7 +51,7 @@ import type { Param } from "../api/parameter-schema.ts";
 import { PAINTING_MAX_SIDE, PAINTING_WARP_FILTERS, PAINTING_WARP_KIND, type PaintingRegionRect } from "../../paint-blob/painting.ts";
 import { LAYOUT_DECLINED, storedFacesWithPlace, uvExtent, PIXEL_UNIT, call, cancel, finalSurface, hasPolygon, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
 import { pairLayers, type LayerPairingHow } from "./layer-pairing.ts";
-import { coverRects, type Rect } from "./region-rects.ts";
+import { cellsOf, coverRects, type Rect } from "./region-rects.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
@@ -83,11 +83,6 @@ export type RemapHow = "whole_texels" | "any";
 /** 搬了几张存着的面：原样拷贝、重采样、清成空白。 */
 export interface RemapCounts { readonly copied: number; readonly resampled: number; readonly cleared: number }
 
-/** 一块的外框里的格（裁到 width × height 里）。 */
-function cellsOf(b: readonly [number, number, number, number], width: number, height: number): Rect {
-  const x = Math.max(0, Math.floor(b[0])), y = Math.max(0, Math.floor(b[1]));
-  return { x, y, w: Math.min(width, Math.ceil(b[2])) - x, h: Math.min(height, Math.ceil(b[3])) - y };
-}
 /** 几个矩形，各要一截自己的 ids，一截接一截排。 */
 function stacked(rects: readonly Rect[]): Regions {
   let size = 0;

@@ -9,13 +9,16 @@ export declare function layFaces(ctx: CommandContext, cmd: string, guid: Guid, c
 export declare const alphaLocked: (painting: Painting, layer: number) => boolean;
 /** 锁着的图层上碰到了没有位置的面：一张都不铺，说一句 paintLayerLocked。toLay 就地清空。paint.stroke、paint.fill 共用。 */
 export declare function skipUnplaced(comment: (c: CommandComment) => void, cmd: string, guid: Guid, layer: number, toLay: Set<number>): void;
-/** 把 layer 这一层的伪图层落进图层（收笔时叫）。paint.stroke、paint.fill 共用。 */
-export declare const landPseudoLayer: (ctx: CommandContext, image: Guid, layer: number) => () => void;
 /** 这一列占着的范围比画布大 = 画布长大（只往大长）。 */
 export declare function growToUvMap(ctx: CommandContext, image: Guid, painting: Painting, owners: {
     readonly width: number;
     readonly height: number;
 }): void;
+/** 照这个 UV map 画的每张图的每个图层。 */
+export declare function layersAlong(ctx: CommandContext, guid: Guid, column: string): {
+    readonly image: Guid;
+    readonly layer: number;
+}[];
 /** 绘制系统的命令。 */
 export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.add_image", {
     readonly asset: {

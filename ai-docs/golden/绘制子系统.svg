@@ -21,7 +21,8 @@
 <text x="876.3" y="175.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/tools/paint/bucket.ts</text>
 <text x="876.3" y="196.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点一下填一批面：这一张面、连着的一片、连着</text>
 <text x="876.3" y="214.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的全部。挑哪几张面归这里，填归绘制系统的 </text>
-<text x="876.3" y="232.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">paint.fill。</text>
+<text x="876.3" y="232.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">paint.fill。点一下就落定，不算一笔；颜</text>
+<text x="876.3" y="250.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">色、范围、清空用马后炮改。</text>
 <rect x="1172.8" y="133.0" width="363.2" height="216.0" rx="8" fill="#fff" stroke="#555" stroke-width="1.5"/>
 <text x="1184.8" y="155.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">替第一笔备好</text>
 <text x="1184.8" y="175.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/user-space/interaction/periphery/paint-ahead.ts</text>
@@ -118,9 +119,9 @@
 <text x="132.0" y="1024.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一张画的唯一写手。一张画 = 元婴里的一个 blob；里面是画画的</text>
 <text x="132.0" y="1042.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一份作品，存盘时编成 ORA。三维里只有它和画画那一半打交道。</text>
 <text x="132.0" y="1065.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">怎么新建、怎么改里面的词是它自己的，元婴原样转手：换大小、</text>
-<text x="132.0" y="1083.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落伪图层、照区号图搬 texel（也可以从另一份画搬）、图层的几</text>
-<text x="132.0" y="1101.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">种改法、背景、调色、按颜色拆。大块的数走并行的 buffers（类</text>
-<text x="132.0" y="1119.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">型化数组）。</text>
+<text x="132.0" y="1083.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">落伪图层、照区号图搬 texel（也可以从另一份画搬）、照区号图</text>
+<text x="132.0" y="1101.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">填色或者清空、图层的几种改法、背景、调色、按颜色拆。大块的</text>
+<text x="132.0" y="1119.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">数走并行的 buffers（类型化数组）。</text>
 <text x="132.0" y="1142.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">撤销不记账：立子步、退回子步、落定、对调、变了什么都由画画</text>
 <text x="132.0" y="1160.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的子步模块 HostedSubsteps 答。令牌只在一个函数里开和关，</text>
 <text x="132.0" y="1178.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不留着（守卫）。</text>
@@ -158,8 +159,8 @@
 <text x="1184.8" y="1098.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">显卡的一份：圆笔（画笔、橡皮）。手上两张和画布一样大的</text>
 <text x="1184.8" y="1116.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图：缓冲（R16F）和上了色的伪图层（RGBA8）。画布长大 </text>
 <text x="1184.8" y="1134.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">= 在显卡上照搬，不重画。</text>
-<text x="1184.8" y="1157.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">CPU 的一份：像素笔、油漆桶，和 Node.js 里的全部。算</text>
-<text x="1184.8" y="1175.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">法 = 小库「笔尖的标准答案」。</text>
+<text x="1184.8" y="1157.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">CPU 的一份：像素笔，和 Node.js 里的全部。算法 = 小库</text>
+<text x="1184.8" y="1175.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「笔尖的标准答案」。</text>
 <text x="1184.8" y="1198.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">两份对得上的容差登记在「正确性和精度」那一页第五节第 </text>
 <text x="1184.8" y="1216.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">12、13 行，tentative。改笔尖怎么吃 texel = 两份都</text>
 <text x="1184.8" y="1234.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">改，手动跑一次对照。</text>
@@ -374,7 +375,7 @@
 <rect x="24" y="2789" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2807.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑩ 传伪图层用的一张图</text>
 <text x="282.0" y="2807.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">显存（画的底座手里）</text>
-<text x="532.0" y="2807.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">像素笔、油漆桶的伪图层从 CPU 传上去用：和画布一样大，4K 上 64 MB，留着一张。</text>
+<text x="532.0" y="2807.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">像素笔的伪图层从 CPU 传上去用：和画布一样大，4K 上 64 MB，留着一张。</text>
 <text x="1092.0" y="2807.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">临时的。</text>
 <rect x="24" y="2818" width="1512" height="29" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="2836.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">⑪ 每一格归谁</text>

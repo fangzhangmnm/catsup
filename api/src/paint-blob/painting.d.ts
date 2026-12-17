@@ -129,6 +129,7 @@ export declare const PAINTING_BUFFERS: Readonly<{
     readonly kind: "row per region";
     readonly read: "row per region";
     readonly by: "row per region";
+    readonly regions: "row per region";
 }>;
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob 照格式名找到这里）。建文档的地方放进 registrations。 */
 export declare function paintingRegistration(opts: PaintingOpts): {
@@ -297,6 +298,8 @@ export declare class Painting implements WorkpieceBlob {
     private _backgroundSet;
     /** 调一个图层的颜色（文件头 filter）：这里只查样子，怎么算、怎么落都是装配根的滤镜档口。样子不对、空白的图层 = 抛，一个字节都没写。 */
     private _filter;
+    /** 照区号图填色（文件头的 fill）：这里只查 JSON 的样子。区号图是引用现成的那一份（每一格归谁），不另开内存，所以不记大小。 */
+    private _fill;
     /** 照区号图搬 texel（文件头的 warp）：这里只查 JSON 的样子，区号图、行、图层的号由画画的 warpByRegions 查。样子不对 = 抛，一个字节都没写。 */
     private _warp;
     /** warp 的 from：源那一份画的装配根，和图层的配对表。只在这一次调用里用，不留着。 */

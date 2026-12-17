@@ -683,7 +683,15 @@ declare const ALL: readonly [import("../api/registry.ts").ApiCommandSpec<"paint.
                 readonly kind: "number";
             }];
         };
-        readonly doc: "sRGB, each from 0 to 1.";
+        readonly optional: true;
+        readonly doc: "sRGB, each from 0 to 1. Not given only together with erase: true.";
+    };
+    readonly erase: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.hue_saturation", {
     readonly asset: {

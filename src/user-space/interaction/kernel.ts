@@ -639,7 +639,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const f = bc.take(), w = ac.take(), v = vc.take(), k = cc.take(), d = dc.take();
     if (w) followListMode();   // 换了模式：图层页签跟着露 / 藏
     if (f?.has("lastStepEdit")) { const o = base.state.lastStepEdit; if (o) lastStep.offer(o.step, o.edit); else lastStep.dismiss(); stale = true; }   // 底座落定时交的 / 收回的
-    if (d !== null && lastStep.check()) stale = true;   // 撤销、重做、别人落定了一步 = 马后炮收起
+    if (lastStep.check()) stale = true;   // 撤销、重做、别人落定了一步 = 马后炮收起。每次都问（比一个号）：只改了像素的一步（油漆桶）不在 d 里
     if (d !== null || v) {   // 文档变了、视图被写了：存着的那条路这一下开始有几段走不通 = 人被挪到了外面一层，说一句（撤销把所在的部件撤没了、从别处删掉了它）
       const cut = readActivePath(doc.reader, wb, scene).cut;
       if (cut && !pathCut) say("原来所在的部件不在了，回到外面一层");

@@ -182,7 +182,7 @@ y = table(PAD, y, [("层", 150), ("三维", 640), ("画画", 722)], [
     ["用户态", "用户态 src/user-space/、app 壳 src/app/", "画画的 app 壳：图层面板、调色面板、裁切条、按颜色拆的面板……"],
     ["API", "APIRegistry（src/systems/api/）：命令的名字、参数的 schema、每个模块的号。用户态叫命令只经它。", "WeebPaintBackendInterface（src/backend/weebpaint-backend-interface.ts）：只收、只吐标量、JSON、类型化数组。文件头写着它同时是进程内的 api、postMessage 协议、MCP 的 tool schema、multiplayer 的序列化面。"],
     ["系统", "各家系统 src/systems/（绘制、UV、部件引擎、修改器……）、自由建模 src/freeform/。", "图层操作 LayersFace、落一笔的档口 StrokeSession、滤镜、算法、合成、ORA 的编解码。装起来 = WeebPaintBackend。"],
-    ["系统的底座", "自由建模的底座 src/freeform/kernel/（网格）。绘制的底座四样：画的底座 src/paint-blob/painting.ts（一张画的唯一写手，以前叫画的包装）；伪图层 src/paint-blob/pseudo-layer.ts（一个图层上这一刻盖着哪张图）；一笔 src/systems/paint/base/open-stroke.ts（笔尖的单子，跟着这一步走）；笔迹缓冲 src/systems/paint/base/stroke-coverage.ts（每个 texel 攒到现在的量；圆笔在显卡上算，像素笔、油漆桶和 Node.js 里在 CPU 上算）。一笔当中像素不写进真相，抬笔才写一次。", "没有单独立这一层。带状态的是落一笔的档口 StrokeSession；给三维用的子步 HostedSubsteps 也带状态。"],
+    ["系统的底座", "自由建模的底座 src/freeform/kernel/（网格）。绘制的底座四样：画的底座 src/paint-blob/painting.ts（一张画的唯一写手，以前叫画的包装）；伪图层 src/paint-blob/pseudo-layer.ts（一个图层上这一刻盖着哪张图）；一笔 src/systems/paint/base/open-stroke.ts（笔尖的单子，跟着这一步走）；笔迹缓冲 src/systems/paint/base/stroke-coverage.ts（每个 texel 攒到现在的量；圆笔在显卡上算，像素笔和 Node.js 里在 CPU 上算）。一笔当中像素不写进真相，抬笔才写一次。", "没有单独立这一层。带状态的是落一笔的档口 StrokeSession；给三维用的子步 HostedSubsteps 也带状态。"],
     ["派生数据", "src/derived-data/：三角形、吸附对象、每一格归谁……", "没有单独立这一层。合成好的图在显卡的画板里。"],
     ["窄接口", "文件模型 API（document.*）。每条命令之后元婴查规矩。", "写令牌（一次只开一个）加各个组件自己的写法：图层树、图块、选区、背景。"],
     ["真相", "元婴 src/document-model/：asset、property、attribute、blob；撤销记录；规矩。", "workpiece（src/backend/workpiece/）和图块（src/backend/tiles/）：图层树、图块、选区、背景；撤销记录。"],

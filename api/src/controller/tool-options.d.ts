@@ -3094,6 +3094,13 @@ export declare const TOOL_OPTIONS: {
             readonly share: "paint_pen";
             readonly pinned: "quick";
         };
+        readonly erase: {
+            readonly kind: "bool";
+            readonly label: "清空";
+            readonly def: false;
+            readonly scope: "doc";
+            readonly pinned: "quick";
+        };
         readonly range: {
             readonly kind: "enum";
             readonly label: "范围";

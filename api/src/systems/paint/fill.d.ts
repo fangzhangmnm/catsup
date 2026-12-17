@@ -37,7 +37,15 @@ export declare const FILL_COMMANDS: readonly [import("../api/registry.ts").ApiCo
                 readonly kind: "number";
             }];
         };
-        readonly doc: "sRGB, each from 0 to 1.";
+        readonly optional: true;
+        readonly doc: "sRGB, each from 0 to 1. Not given only together with erase: true.";
+    };
+    readonly erase: {
+        readonly schema: {
+            readonly kind: "boolean";
+        };
+        readonly optional: true;
+        readonly doc: "true = clear the texels to blank instead (like the eraser, it does not look at lock_alpha); give no color. Default: false.";
     };
 }>];
 declare module "../api/registry.ts" {

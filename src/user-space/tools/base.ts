@@ -601,7 +601,6 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
     }
   };
   /** 一帧：退回记号 → 问工具（读到的是手势开头的样子）→ 跑它交的调用 → 发布。写被拒 / 命令抛 = 整个手势取消、提示行说为什么。 */
-  /** 累加的手势（ToolGesture.append）：记号跟着留下的调用往前走，每一帧只退掉上一帧的 tail；别的照旧。 */
   const rerun = (): void => {
     if (!g) return;
     if (g.again !== undefined) g.changed = true;
@@ -611,14 +610,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
     const comments: CommandComment[] = [];
     try {
       if (open) { for (const c of open.frame(ctx, g.last) ?? []) { g.step.appendCall(c); comments.push(...doc.lastComments()); } }
-      else if (g.gesture.append) {   // 累加的手势（绘制工单第 23 刀）：g.mark 跟着留下的调用往前走——上面退回的是上一帧立的记号，只退掉上一帧的 tail
-        const a = g.gesture.append(ctx, g.last);
-        if (a) {
-          for (const c of a.keep) { g.step.appendCall(c); comments.push(...doc.lastComments()); }
-          if (a.keep.length) g.mark = g.step.insertMark();
-          if (a.tail) for (const c of a.tail) { g.step.appendCall(c); comments.push(...doc.lastComments()); }
-        }
-      } else {
+      else {
         const calls = st.typing !== null && g.gesture.typed ? g.gesture.typed(ctx, st.typing, g.last) : g.gesture.frame(ctx, g.last);
         if (calls) for (const c of calls) { g.step.appendCall(c); comments.push(...doc.lastComments()); }
       }
@@ -631,7 +623,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
   };
   const openGesture = (gesture: ToolGesture, tool: string, at: PointerSample, keyed: boolean, grip: Grip | null = null, tap: TapRec | null = null, bySelection = false): void => {
     if (doc.gestureOpen) throw new Error("ToolBase: a gesture is open in the document that the tool base did not open");
-    if (gesture.leavesOpen) for (const k of ["append", "typed", "lift", "press", "more", "secondary"] as const) if (gesture[k]) throw new Error(`ToolBase: the gesture ${gesture.label} of ${tool} has both leavesOpen and ${k}`);
+    if (gesture.leavesOpen) for (const k of ["typed", "lift", "press", "more", "secondary"] as const) if (gesture[k]) throw new Error(`ToolBase: the gesture ${gesture.label} of ${tool} has both leavesOpen and ${k}`);
+    if (gesture.atOnce) for (const k of ["leavesOpen", "typed", "lift", "press", "more"] as const) if (gesture[k]) throw new Error(`ToolBase: the gesture ${gesture.label} of ${tool} has both atOnce and ${k}`);
     closeAfter();   // 人做了别的事（另一个手势）= 马后炮收回
     dropGuard(); if (st.blocked) set({ blocked: false });   // 起了手势 = 工具护栏收
     if (st.selectionWindow) set({ selectionWindow: null });   // 选择小窗也收起
@@ -641,6 +634,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 现在的相机�
     hDirty = true;
     set({ gesture: { tool, phase: keyed ? "wait" : "drag", keyed, usesLock: false } });
     rerun();
+    if (g && gesture.atOnce) { endGesture("commit"); return; }   // 一次做完的：起手就落定
     if (g) set({ gesture: { tool, phase: g.waiting ? "wait" : "drag", keyed, usesLock: used.lock } });   // 第一帧跑过才知道工具读没读锁
   };
   /** 起手要有格（文件头）：这一下指着屏里的某一格。 */

@@ -17,7 +17,18 @@ try {
   await click();
   check(/填了 1 张面/.test((await st()).line), `连着的一片 = 方块的一张面：${(await st()).line}`);
   await shot("bucket-1-bounded.png");
-  console.log(await page.evaluate(() => [...document.querySelectorAll("select, [role=combobox], button")].map((b) => b.textContent.trim()).filter((t) => /范围|停在/.test(t)).join(" | ")));
+  // 马后炮：条上有颜色、范围、清空；勾上清空 = 换掉那一步（绘制返工工单第 26 刀）
+  const strip = page.locator(".fstrip-last-step");
+  check(await strip.isVisible(), `马后炮出着：${(await strip.innerText()).replace(/\s+/g, " ")}`);
+  await strip.locator(".strip-select, [role=combobox]").first().click(); await page.waitForTimeout(300);
+  await page.getByText("连着的全部", { exact: true }).last().click(); await page.waitForTimeout(600);
+  await shot("bucket-2-linked.png");
+  // 清空整个方块上的一张：先拿掉马后炮，勾上工具自己的「清空」
+  await page.locator(".hud:not(.fstrip-last-step)").getByText("清空").first().click(); await page.waitForTimeout(200);
+  await click(); await shot("bucket-3-erased.png");
+  check(/清空了 1 张面/.test((await st()).line), `清空：${(await st()).line}`);
+  await page.keyboard.press("Control+z"); await page.waitForTimeout(300);
   await page.keyboard.press("Control+z"); await page.waitForTimeout(500);
-  await shot("bucket-2-undone.png");
+  check(!(await strip.isVisible()), "撤销 = 马后炮收起");
+  await shot("bucket-4-undone.png");
 } finally { await close(); }

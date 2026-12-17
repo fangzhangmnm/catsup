@@ -528,6 +528,7 @@ export const TOOL_OPTIONS = {
    *  颜色 = 画笔那一格（share 指着 paint_pen 那一组：存一份，两把工具、取色面板、吸管改的是同一个颜色）。 */
   paint_bucket: {
     color: { kind: "color", label: "颜色", def: "#202020", scope: "doc", share: "paint_pen", pinned: "quick" },
+    erase: { kind: "bool", label: "清空", def: false, scope: "doc", pinned: "quick" },   // 橡皮式的桶（绘制返工工单第 26 刀，2026-12-17）
     range: { kind: "enum", label: "范围", values: [
       { id: "face", label: "这一张面" },
       { id: "bounded", label: "连着的一片", hint: "从点中的面往外填，碰到勾了的边就停" },

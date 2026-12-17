@@ -1,4 +1,4 @@
-// src/systems/paint/region-rects.ts —— 一批要搬的块，用一个还是两个矩形框住（搬 texel 的区号图盖哪里）。纯函数，单位 = texel。
+// src/systems/paint/region-rects.ts —— 一批要搬、要填的块，用一个还是两个矩形框住（搬 texel、填色的区号图盖哪里）。纯函数，单位 = texel。
 // created 2026-12-17 by Claude Opus 5.5（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 16 刀，34.17；user 12-17：「我们可以智能判断，说是交一个矩形还是两个矩形，但是绝对不能每个三角形交一个矩形」）
 //
 // 规则（写死）：
@@ -10,6 +10,11 @@
 /** [x, x + w) × [y, y + h)。 */
 export interface Rect { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 
+/** 一块的外框里的格（裁到 width × height 里）。 */
+export function cellsOf(b: readonly [number, number, number, number], width: number, height: number): Rect {
+  const x = Math.max(0, Math.floor(b[0])), y = Math.max(0, Math.floor(b[1]));
+  return { x, y, w: Math.min(width, Math.ceil(b[2])) - x, h: Math.min(height, Math.ceil(b[3])) - y };
+}
 /** 一条线段 [lo, hi) 和另一个方向上的 [p, q)。 */
 interface Span { readonly lo: number; readonly hi: number; readonly p: number; readonly q: number }
 /** 在这个方向上切在哪最省：[切在哪, 左边 [lo, hi, p, q], 右边同]。切不了（都从同一处起）= null。 */

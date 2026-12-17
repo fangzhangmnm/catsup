@@ -179,8 +179,8 @@
 <text x="1244.0" y="1399.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">撤销一次退掉</text>
 <rect x="24" y="1409" width="1512" height="29" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一次做完</text>
-<text x="222.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">删除、合并、右键里的项</text>
-<text x="522.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">开手势、跑完、落定，一口气（runGesture）</text>
+<text x="222.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">删除、合并、右键里的项；油漆桶</text>
+<text x="522.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">开手势、跑完、落定，一口气（runGesture；工具的手势写 atOnce）</text>
 <text x="1244.0" y="1427.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一下</text>
 <rect x="24" y="1438" width="1512" height="29" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="1456.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">拖着预演</text>

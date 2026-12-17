@@ -1,7 +1,7 @@
 // src/systems/paint/base/open-stroke.ts —— 一笔：笔尖的单子、笔迹缓冲、跟着这一步走。
 // created 2026-12-16 by Claude Opus 5.5（绘制返工工单 ai-docs/20261216-paint-rework-workorder.md 第 2 刀；归属 = 那一页 8.1、8.3，user 12-16 定）。
 //
-// 知道：这一步里在一张图的一个图层上画过的每一笔从哪来（笔尖的单子，或者一批 face）；什么时候让笔迹缓冲跟上现在的表面；把它上了色的图交给那个图层的伪图层；什么时候开着、收了没有。
+// 知道：这一步里在一张图的一个图层上画过的每一笔的笔尖的单子；什么时候让笔迹缓冲跟上现在的表面；把它上了色的图交给那个图层的伪图层；什么时候开着、收了没有。
 // 不知道：笔迹缓冲在 CPU 上还是显卡上、怎么攒（./stroke-coverage.ts；绘制返工工单第 4 刀）、画画内核、怎么合成、图层里面、伪图层怎么落进图层（收笔时叫的人落）、UV 怎么铺、画布多大（原样递给笔迹缓冲）、命令的参数。
 //
 // 两样东西分开：
@@ -22,8 +22,8 @@ import type { PaintingRect } from "../../../paint-blob/painting.ts";
 import { unionRect, type PseudoLayer } from "../../../paint-blob/pseudo-layer.ts";
 import { derivedAttributesOf } from "../../../derived-data/of-document.ts";
 import type { CommandContext, StepParticipant } from "../../api/registry.ts";
-import { cancel, finalSurface, surfaceTouched, texelOwners } from "../reads.ts";
-import { openFaceCoverage, openTipCoverage, type StrokeCoverage, type StrokeSurface } from "./stroke-coverage.ts";
+import { cancel, finalSurface, surfaceTouched } from "../reads.ts";
+import { openTipCoverage, type StrokeCoverage, type StrokeSurface } from "./stroke-coverage.ts";
 
 export interface StrokeBrush {
   /** sRGB，0–1。 */
@@ -53,8 +53,8 @@ class Growing {
   get bytes(): number { return this.#data.byteLength; }
 }
 
-/** 一笔的源头：照笔尖，或者照一批存着的 face（每个 texel 吃满）。key = 续不续得成同一笔只比它。 */
-type Source = { readonly key: string; readonly asset: Guid; readonly column: string; readonly brush: StrokeBrush; readonly tips: Growing; readonly faces: ReadonlySet<number> | null; /** 为这一笔铺的存着的面，照铺的先后。 */ readonly laid: number[] };
+/** 一笔的源头。key = 续不续得成同一笔只比它。 */
+type Source = { readonly key: string; readonly asset: Guid; readonly column: string; readonly brush: StrokeBrush; readonly tips: Growing; /** 为这一笔铺的存着的面，照铺的先后。 */ readonly laid: number[] };
 /** 一个记号记下的：那时有几笔、最后一笔的单子多长、铺过几张面、它开着没有。 */
 interface Mark { readonly strokes: number; readonly length: number; readonly laid: number; readonly open: boolean }
 
@@ -184,7 +184,7 @@ export class OpenStroke implements StepParticipant {
   /** 这一笔现在的表面；读不出来 = null。 */
   #on(s: Source): StrokeSurface | null {
     const surface = finalSurface(this.#ctx, s.asset, s.column);
-    return surface?.uv ? { surface, owners: () => texelOwners(this.#ctx, s.asset, s.column) } : null;
+    return surface?.uv ? { surface } : null;
   }
   /** 表面动过 = 缓存扔掉。 */
   #lookAtSurface(): void {
@@ -198,7 +198,7 @@ export class OpenStroke implements StepParticipant {
     if (this.#coverage?.lost()) this.#forget();
     if (this.#fresh) return true;
     const on = this.#on(s), anew = this.#coverage === null, brush = { shape: { hardness: s.brush.hardness, accumulate: s.brush.accumulate, pixel: s.brush.pixel, pixelSize: s.brush.pixelSize }, color: s.brush.color };
-    const coverage = this.#coverage ??= s.faces ? openFaceCoverage(brush, s.faces) : openTipCoverage(this.#ctx.derivedData, brush, this.#canvas);
+    const coverage = this.#coverage ??= openTipCoverage(this.#ctx.derivedData, brush, this.#canvas);
     const wrote = on ? coverage.add(on, s.tips.from(this.#done), this.#tail) : false;
     if (wrote === false) { this.#forget(); this.#hide(); return false; }
     this.#done = s.tips.length; this.#fresh = true;
@@ -234,13 +234,6 @@ export function openTipsStroke(ctx: CommandContext, cmd: string, place: StrokePl
   const stroke = strokesOn(ctx, place), key = keyOf(place, brush);
   if (stroke.continues(key)) return stroke;
   if (stroke.isOpen) otherOpen(cmd, place);
-  stroke.start({ key, asset: place.asset, column: place.column, brush, tips: new Growing(), faces: null, laid: [] });
-  return stroke;
-}
-/** 照一批存着的 face 的一笔：归它们的每个 texel 吃满这个颜色。开着的是别的一笔 = 这条命令不做，说 strokeOpen。 */
-export function openFacesStroke(ctx: CommandContext, cmd: string, place: StrokePlace, color: readonly [number, number, number], faces: ReadonlySet<number>): OpenStroke {
-  const stroke = strokesOn(ctx, place);
-  if (stroke.isOpen) otherOpen(cmd, place);
-  stroke.start({ key: "faces", asset: place.asset, column: place.column, brush: { color, hardness: 1, accumulate: "max", erase: false, pixel: true, pixelSize: null }, tips: new Growing(), faces: new Set(faces), laid: [] });
+  stroke.start({ key, asset: place.asset, column: place.column, brush, tips: new Growing(), laid: [] });
   return stroke;
 }

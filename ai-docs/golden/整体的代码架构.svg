@@ -467,7 +467,7 @@
 <text x="1356.0" y="4228.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/paint/base</text>
 <text x="1356.0" y="4255.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一笔 = 笔尖的单子（还没有提交的真相），向开着的一步登记成参</text>
 <text x="1356.0" y="4274.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">与者。笔迹缓冲 = 照单子算的缓存，一份合同两份实现：圆笔在显</text>
-<text x="1356.0" y="4293.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">卡上，像素笔、油漆桶和 Node.js 里在 CPU 上。</text>
+<text x="1356.0" y="4293.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">卡上，像素笔和 Node.js 里在 CPU 上。</text>
 <text x="1356.0" y="4312.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">显卡画面由渲染引擎交、总接线递；在显卡上算的知识住系统，app</text>
 <text x="1356.0" y="4331.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start"> 壳里没有 shader（守卫）。</text>
 <rect x="40.0" y="4373.0" width="562.7" height="200.0" rx="8" fill="#ffffff" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="6 4"/>

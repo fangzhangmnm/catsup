@@ -1,13 +1,11 @@
 import type { Guid } from "../../../document-model/asset-workpiece/index.ts";
 import { type PaintingRect } from "../../../paint-blob/painting.ts";
-import type { TexelOwnersOf } from "../../../derived-data/texel-owners/index.ts";
 import type { DerivedDataSource } from "../../api/registry.ts";
 import { type PaintFinalSurface } from "../reads.ts";
 import { type StrokeTipShape } from "./tips-on-surface.ts";
-/** 画在哪份表面上。owners 叫了才去算「每一格归谁」；读不出 = null。 */
+/** 画在哪份表面上。 */
 export interface StrokeSurface {
     readonly surface: PaintFinalSurface;
-    owners(): TexelOwnersOf | null;
 }
 /** 一笔的笔：笔尖的样子、颜色（sRGB，0–1）。 */
 export interface StrokeCoverageBrush {
@@ -68,5 +66,3 @@ export declare function prepareToPaint(src: DerivedDataSource, on: {
     readonly uv: string;
     readonly image: Guid;
 }): void;
-/** 照一批存着的 face 的一笔（归它们的每个 texel 吃满）：只有 CPU 的。 */
-export declare const openFaceCoverage: (brush: StrokeCoverageBrush, faces: ReadonlySet<number>) => StrokeCoverage;

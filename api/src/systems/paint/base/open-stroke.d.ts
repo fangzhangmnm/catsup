@@ -38,14 +38,13 @@ declare class Growing {
     from(i: number): Float64Array;
     get bytes(): number;
 }
-/** 一笔的源头：照笔尖，或者照一批存着的 face（每个 texel 吃满）。key = 续不续得成同一笔只比它。 */
+/** 一笔的源头。key = 续不续得成同一笔只比它。 */
 type Source = {
     readonly key: string;
     readonly asset: Guid;
     readonly column: string;
     readonly brush: StrokeBrush;
-    readonly tips: Growing;
-    readonly faces: ReadonlySet<number> | null; /** 为这一笔铺的存着的面，照铺的先后。 */
+    readonly tips: Growing; /** 为这一笔铺的存着的面，照铺的先后。 */
     readonly laid: number[];
 };
 export declare class OpenStroke implements StepParticipant {
@@ -91,6 +90,4 @@ export declare function otherStrokesOn(ctx: CommandContext, places: Iterable<{
 export declare function strokeVisibleChanges(participants: ReadonlyMap<string, object>): StrokeVisibleChange[];
 /** 照笔尖的一笔：这支笔在这里开着 = 续它；没有开着的 = 新开；开着的是别的一笔 = 这条命令不做，说 strokeOpen。 */
 export declare function openTipsStroke(ctx: CommandContext, cmd: string, place: StrokePlace, brush: StrokeBrush): OpenStroke;
-/** 照一批存着的 face 的一笔：归它们的每个 texel 吃满这个颜色。开着的是别的一笔 = 这条命令不做，说 strokeOpen。 */
-export declare function openFacesStroke(ctx: CommandContext, cmd: string, place: StrokePlace, color: readonly [number, number, number], faces: ReadonlySet<number>): OpenStroke;
 export {};

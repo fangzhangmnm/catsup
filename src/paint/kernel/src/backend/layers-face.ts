@@ -65,7 +65,7 @@ export class LayersFace {
     return this._history.withPoint(o?.label ?? label, { checkpoint: o?.checkpoint, hint: this._hint(o) }, fn);
   }
 
-  /** 新建空层（active 同级之上 / active 是组则组内顶；active=新层）。失败：msg="maxLayers"。 */
+  /** 新建空层（active 同级之上，active 是组也一样：放在组的正上面，不进组；active=新层）。失败：msg="maxLayers"。 */
   addLayer(name?: string, o?: RunOpts): AddLayerResult {
     const r = this._point("addLayer", o, () => this._tree.addLayer(name));
     if (!r.ok) return { ok: false, msg: r.msg };

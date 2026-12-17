@@ -492,7 +492,7 @@ BASES = [
     G("green", "自由建模的底座", "src/freeform/kernel", "网格的唯一写手：「编辑网格」接口。上面自由建模那一框里的「底座」就是它。"),
     G("green", "画的底座", "src/paint-blob/painting.ts（以前叫画的包装）· painting-graphics.ts", "一张画的唯一写手，画住元婴的一个 blob 里。只有它和画画那一半打交道；撤销由画画的子步自己答，它不记账。"),
     G("green", "伪图层", "src/paint-blob/pseudo-layer.ts", "一张画的一个图层上这一刻盖着哪张图。不是真相；怎么算出来的它不知道。"),
-    G("green", "一笔、笔迹缓冲", "src/systems/paint/base", "一笔 = 笔尖的单子（还没有提交的真相），向开着的一步登记成参与者。笔迹缓冲 = 照单子算的缓存，一份合同两份实现：圆笔在显卡上，像素笔、油漆桶和 Node.js 里在 CPU 上。", "显卡画面由渲染引擎交、总接线递；在显卡上算的知识住系统，app 壳里没有 shader（守卫）。"),
+    G("green", "一笔、笔迹缓冲", "src/systems/paint/base", "一笔 = 笔尖的单子（还没有提交的真相），向开着的一步登记成参与者。笔迹缓冲 = 照单子算的缓存，一份合同两份实现：圆笔在显卡上，像素笔和 Node.js 里在 CPU 上。", "显卡画面由渲染引擎交、总接线递；在显卡上算的知识住系统，app 壳里没有 shader（守卫）。"),
 ]
 y += row(BASES, PAD, body_w, y)
 y += GAP

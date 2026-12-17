@@ -173,7 +173,7 @@ describe("绘制工单第 90、91 刀：图层页", () => {
     r.k.ui.set(LIST_GROUP, "mode", "source-over"); eq(r.row(s.top).tag!.text, "50%");
   });
   it("锁着的空白图层：画笔、油漆桶的前提不成立（光标打叉、说原因），橡皮的成立；有画的、没锁的都成立", () => {
-    const s = scene(), ask = (id: string): string | null => [...PAINT_TOOLS, PAINT_BUCKET_TOOL].find((t) => t.id === id)!.premise!({ reader: s.d.reader, layer: ROOT, paintTarget: "color", paintLayer: s.top } as never)?.why ?? null;
+    const s = scene(), ask = (id: string): string | null => [...PAINT_TOOLS, PAINT_BUCKET_TOOL].find((t) => t.id === id)!.premise!({ reader: s.d.reader, layer: ROOT, paintTarget: "color", paintLayer: s.top, config: { options: {} } } as never)?.why ?? null;
     const all = (): string => [PAINT_PEN, PAINT_BUCKET, PAINT_ERASER].map((id) => (ask(id) ? "x" : "ok")).join();
     set(s, s.top, { lock_alpha: true }); eq(all(), "ok,ok,ok", "锁着、有画");
     s.run(C("paint.clear_layer", { layer: s.top })); eq(all(), "x,x,ok", "锁着、空白");

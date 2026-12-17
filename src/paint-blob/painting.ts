@@ -47,6 +47,10 @@
 //             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible, clipping_mask?, lock_alpha? } } = 在这份画最上面新建一层再搬进去（同一步；现在的那个图层不换）。
 //             图层 id = layers() 交的那个 id。照什么规矩配不归这里（绘制系统的 layer-pairing.ts）。readable 照源那份画的画布。只写配对表里列的目的图层；新值换掉原来的（不是叠上去）。
 //             源那份画只读：不开它的令牌、不写它；这次调用之后这份画不留着它的任何引用。
+//         { op: "fill", layer, color, to } + buffers { to: Int32Array, regions: Int32Array } —— 照区号图填色（绘制返工工单第 26 刀，2026-12-17 Claude Opus 5.5；叫画画的 fillByRegions，规矩在它的文件头）：
+//             to = 区号图，样子同 warp 的 to；regions = 点名的几个区号。区号在里面的 texel 在这个图层上填成 color（"#rrggbb"，不透明），color = null = 清成空白；别的 texel 一个字节不动。
+//             锁着不透明度的图层：填色只换颜色、不写空白的 texel；清空不看锁。一次 = 内核封的一步；什么都没变 = 什么也没记。
+//             交回 { texels, changed }：点了名的区一共有几个 texel、有没有像素真的变了。不经伪图层，不用显卡。
 //         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；叫装配根的方法，内核封几步都行，落定时并成一份；图层 = 树上的一叶，id = layers() 交的那个）：
 //         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
 //             内核有图层数的上限（64）；到了 = 抛。
@@ -115,6 +119,7 @@ import { BrowserGl2Port } from "../paint/kernel/src/shell/browser-gl2-port.ts";
 import { StrokeCore } from "../paint/kernel/src/backend/stroke-core.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
 import { resolveSmooth } from "../paint/kernel/src/common/smooth-defaults.ts";
+import { fillByRegions } from "../paint/kernel/src/backend/plugins/fill-by-regions.ts";
 import { warpByRegions, REGION_WARP_FILTERS, REGION_WARP_KIND, type RegionWarpFilter, type RegionWarpLayer } from "../paint/kernel/src/backend/plugins/warp-by-regions.ts";
 import type { RegionRect } from "../paint/kernel/src/common/region-map.ts";
 import { getFilterKernel } from "../paint/kernel/src/backend/filters/index.ts";
@@ -220,8 +225,9 @@ const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array
 /** 改里面时并行递进来的大块的数（文件头）。 */
 type Buffers = { readonly [name: string]: Numbers };
 /** buffers 里许有的名字，各是哪一种：一张图（每格一个数，不带坐标），或者每个区一行。没有第三种：一个 texel 一行的表不收（文件头）。加一个名字先在这里登记。 */
-export const PAINTING_BUFFERS = Object.freeze({ to: "map", readable: "map", kind: "row per region", read: "row per region", by: "row per region" } as const);
-const WARP_BUFFERS = { to: Int32Array, kind: Uint8Array, read: Int32Array, by: Float64Array, readable: Int32Array } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]: BufferKind };
+export const PAINTING_BUFFERS = Object.freeze({ to: "map", readable: "map", kind: "row per region", read: "row per region", by: "row per region", regions: "row per region" } as const);
+const WARP_BUFFERS = { to: Int32Array, kind: Uint8Array, read: Int32Array, by: Float64Array, readable: Int32Array } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: BufferKind };
+const FILL_BUFFERS = { to: Int32Array, regions: Int32Array } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: BufferKind };
 /** 一次改法交来的数超过这么多字节 = 记一句。 */
 const NOTE_BUFFERS_OVER = 1 << 20;
 type BufferKind = Float64ArrayConstructor | Float32ArrayConstructor | Int32ArrayConstructor | Uint8ArrayConstructor;
@@ -232,6 +238,13 @@ function buffersOf<T extends { readonly [name: string]: BufferKind }>(what: stri
   for (const name of Object.keys(kinds)) if (!(buffers[name] instanceof kinds[name])) throw new Error(`${says()}; ${name} is ${buffers[name] === undefined ? "missing" : `a ${buffers[name].constructor.name}`}`);
   return buffers as unknown as { readonly [K in keyof T]: InstanceType<T[K]> };
 }
+/** edit 里的一串矩形（区号图的那几个）。 */
+function regionRectsOf(what: string, rects: unknown): readonly RegionRect[] {
+  if (!Array.isArray(rects) || !rects.every((r) => isDict(r) && Object.keys(r).length === 6 && ["x", "y", "w", "h", "offset", "stride"].every((k) => typeof r[k] === "number"))) throw new Error(`painting: ${what} is a list of { x, y, w, h, offset, stride }`);
+  return rects as unknown as readonly RegionRect[];
+}
+/** 区号图里矩形指着的那几截有多少字节：原样递来的大图没有另开内存，不全数。 */
+const mapBytes = (rects: readonly RegionRect[]): number => rects.reduce((sum, r) => sum + 4 * r.w * r.h, 0);
 const NO_BUFFERS: Buffers = Object.freeze({});
 const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= PAINTING_MAX_SIDE;
 
@@ -642,10 +655,11 @@ export class Painting implements WorkpieceBlob {
   private _readable(): readonly ViewShape[] { return this._viewNow().layers as unknown as readonly ViewShape[]; }
 
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
-  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly changed: boolean } | { readonly layers: readonly PaintingSplitLayer[] } {
+  private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number; readonly changed: boolean } | { readonly changed: boolean } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "fill" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
     if (edit.op === "warp") { this._warp(pass, edit, read, buffers); return null; }
+    if (edit.op === "fill") return this._fill(pass, edit, buffers);
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
     if (edit.op === "land_pseudo_layer") { this._landPseudoLayer(pass, edit); return null; }
@@ -660,7 +674,7 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_merge_down") return this._layerMergeDown(pass, edit);
     if (edit.op === "layer_merge_all") return this._layerMergeAll(pass, edit);
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "fill", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -843,20 +857,22 @@ export class Painting implements WorkpieceBlob {
     return { changed };
   }
 
+  /** 照区号图填色（文件头的 fill）：这里只查 JSON 的样子。区号图是引用现成的那一份（每一格归谁），不另开内存，所以不记大小。 */
+  private _fill(pass: WritePass, e: Dict, buffers: Buffers): { readonly texels: number; readonly changed: boolean } {
+    if (Object.keys(e).some((k) => !["op", "layer", "color", "to"].includes(k)) || !(e.color === null || (typeof e.color === "string" && HEX_COLOR.test(e.color)))) throw new Error('painting: fill is { op, layer, color: "#rrggbb" | null, to }');
+    const layerId = this._layerIn("fill", e), b = buffersOf("fill", buffers, FILL_BUFFERS), map = { ids: b.to, rects: regionRectsOf("fill.to", e.to) }, color = e.color === null ? null : rgbOfHex(e.color as string);
+    const { texels, changed, rect } = this._ask(pass, "fill", false, (root) => fillByRegions(root, { layerId, map, regions: b.regions, color }));
+    if (changed && rect) this._redraw(rect);
+    return { texels, changed };
+  }
   /** 照区号图搬 texel（文件头的 warp）：这里只查 JSON 的样子，区号图、行、图层的号由画画的 warpByRegions 查。样子不对 = 抛，一个字节都没写。 */
   private _warp(pass: WritePass, e: Dict, read: readonly WorkpieceBlob[], buffers: Buffers): void {
     if (Object.keys(e).some((key) => !["op", "filter", "to", "readable", "from"].includes(key))) throw new Error("painting: warp is { op, filter, to, readable, from? }");
     if (!isWarpFilter(e.filter)) throw new Error(SAYS_WARP_FILTER);
     const filter = e.filter, b = buffersOf("warp", buffers, WARP_BUFFERS);
-    const rectsIn = (name: "to" | "readable"): readonly RegionRect[] => {
-      const rects = e[name];
-      if (!Array.isArray(rects) || !rects.every((r) => isDict(r) && Object.keys(r).length === 6 && ["x", "y", "w", "h", "offset", "stride"].every((k) => typeof r[k] === "number"))) throw new Error(`painting: warp.${name} is a list of { x, y, w, h, offset, stride }`);
-      return rects as unknown as readonly RegionRect[];
-    };
-    const to = { ids: b.to, rects: rectsIn("to") }, readable = { ids: b.readable, rects: rectsIn("readable") };
+    const to = { ids: b.to, rects: regionRectsOf("warp.to", e.to) }, readable = { ids: b.readable, rects: regionRectsOf("warp.readable", e.readable) };
     const source = "from" in e ? this._warpSource(e.from, read) : undefined;
-    // 图只数矩形指着的那几截：原样递来的大图没有另开内存
-    const { width, height } = this.size()!, bytes = [...to.rects, ...readable.rects].reduce((sum, r) => sum + 4 * r.w * r.h, 0) + b.kind.byteLength + b.read.byteLength + b.by.byteLength;
+    const { width, height } = this.size()!, bytes = mapBytes(to.rects) + mapBytes(readable.rects) + b.kind.byteLength + b.read.byteLength + b.by.byteLength;
     if (bytes > NOTE_BUFFERS_OVER) this._opts.note?.(`warp ${(bytes / NOTE_BUFFERS_OVER).toFixed(1)} MB, ${b.kind.length} regions, canvas ${width} x ${height}`);
     const { rect } = this._ask(pass, "warp", false, (root) => warpByRegions(root, { to, rows: { kind: b.kind, read: b.read, by: b.by }, filter, readable, ...(source ? { source } : {}) }));
     if (source?.layers.some((l) => "create" in l)) this._picDirty = "all";

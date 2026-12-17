@@ -217,8 +217,8 @@
 <text x="182.0" y="1820.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/paint-blob/painting.ts（一张画的唯一写手，以前叫画的包装）；伪图层 </text>
 <text x="182.0" y="1837.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/paint-blob/pseudo-layer.ts（一个图层上这一刻盖着哪张图）；一笔 </text>
 <text x="182.0" y="1854.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/systems/paint/base/open-stroke.ts（笔尖的单子，跟着这一步走）；笔迹缓冲 </text>
-<text x="182.0" y="1871.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/systems/paint/base/stroke-coverage.ts（每个 texel 攒到现在的量；圆笔在显卡上算，像素笔、油</text>
-<text x="182.0" y="1888.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">漆桶和 Node.js 里在 CPU 上算）。一笔当中像素不写进真相，抬笔才写一次。</text>
+<text x="182.0" y="1871.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">src/systems/paint/base/stroke-coverage.ts（每个 texel 攒到现在的量；圆笔在显卡上算，像素笔和 </text>
+<text x="182.0" y="1888.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">Node.js 里在 CPU 上算）。一笔当中像素不写进真相，抬笔才写一次。</text>
 <text x="822.0" y="1803.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有单独立这一层。带状态的是落一笔的档口 StrokeSession；给三维用的子步 HostedSubsteps 也带状态。</text>
 <rect x="24" y="1899" width="1512" height="29" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="1917.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">派生数据</text>

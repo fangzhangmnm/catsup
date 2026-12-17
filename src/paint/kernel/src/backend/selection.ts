@@ -21,6 +21,7 @@
 //   （S7 改走 cpu-gpu-tile-bridge）。
 // - 纯 in-process：全部零 canvas 依赖，node 直测（C3 债 b：fromAlphaCanvas/materializeMaskCanvas 死口拆除）。
 
+import { overPixel } from "./algorithms/over-pixel.ts";
 import { TILE_SIZE } from "../common/tile-geometry.ts";
 import { appTilePool } from "./tiles/app-tile-pool.ts";
 import { computeBBox, type TileHandle } from "./tiles/cpu-tile-pool.ts";
@@ -425,13 +426,7 @@ export class Selection {
         for (let i = 0; i < w * h; i++) {
           const as = mask[i] / 255;
           if (as <= 0) continue;
-          const o = i * 4;
-          const ab = buf[o + 3] / 255;
-          const ao = as + ab * (1 - as);
-          buf[o]     = Math.round((cr * as + buf[o]     * ab * (1 - as)) / ao);
-          buf[o + 1] = Math.round((cg * as + buf[o + 1] * ab * (1 - as)) / ao);
-          buf[o + 2] = Math.round((cb * as + buf[o + 2] * ab * (1 - as)) / ao);
-          buf[o + 3] = Math.round(ao * 255);
+          overPixel(buf, i * 4, cr, cg, cb, as);
         }
       });
   }

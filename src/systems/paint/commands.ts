@@ -137,8 +137,8 @@ export function skipUnplaced(comment: (c: CommandComment) => void, cmd: string, 
   if (toLay.size) comment({ code: "paintLayerLocked", guid, layer, count: toLay.size, why: `${cmd}: the alpha of layer ${layer} is locked, so ${toLay.size} face(s) that have no UVs yet got none and were not painted` });
   toLay.clear();
 }
-/** 把 layer 这一层的伪图层落进图层（收笔时叫）。paint.stroke、paint.fill 共用。 */
-export const landPseudoLayer = (ctx: CommandContext, image: Guid, layer: number) => (): void => { call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land_pseudo_layer", layer } }); };
+/** 把 layer 这一层的伪图层落进图层（收笔时叫）。 */
+const landPseudoLayer = (ctx: CommandContext, image: Guid, layer: number) => (): void => { call(ctx, "document.asset.edit_blob", { asset: image, edit: { op: "land_pseudo_layer", layer } }); };
 /** 这一列占着的范围比画布大 = 画布长大（只往大长）。 */
 export function growToUvMap(ctx: CommandContext, image: Guid, painting: Painting, owners: { readonly width: number; readonly height: number }): void {
   const now = painting.size()!, width = Math.max(now.width, owners.width), height = Math.max(now.height, owners.height);
@@ -146,7 +146,7 @@ export function growToUvMap(ctx: CommandContext, image: Guid, painting: Painting
 }
 
 /** 照这个 UV map 画的每张图的每个图层。 */
-function layersAlong(ctx: CommandContext, guid: Guid, column: string): { readonly image: Guid; readonly layer: number }[] {
+export function layersAlong(ctx: CommandContext, guid: Guid, column: string): { readonly image: Guid; readonly layer: number }[] {
   return imagesOn(ctx.reader, guid, column).flatMap((image) => { const p = ctx.reader.has(image) ? ctx.reader.blob(image) : undefined; return p instanceof Painting ? (p.layers() ?? []).map((l) => ({ image, layer: l.id })) : []; });
 }
 
