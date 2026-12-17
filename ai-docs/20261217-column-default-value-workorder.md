@@ -100,7 +100,7 @@
 
 ### 第 1 刀（2026-12-17，Claude Opus 5.5；分支 `column-default-value-1`）
 
-类型检查过；`npm test`（平时那一档，137 个文件）1435 过、0 红，接在第 2 刀后面跑的，在这一条记录所在的提交上。没跑探针、没推开发版。
+类型检查过；`npm test`（平时那一档，137 个文件）1435 过、0 红，接在第 2 刀后面跑的，在这一条记录所在的提交上。没跑探针、没推开发版。合进 main 之后在 `a941cffae` 上跑了完整的乱走（`node test/par.mjs --full`）：38 过、0 红。
 
 做出来的样子：
 - 「没写时照类型补什么」只写在容器的 `defaultValueByType`；「空格填什么」都问 `cellFromNothing`（`defaultOf`、`fromNothingOf` 没有了）。自由建模的 `OtherColumn.default` 从一个数换成一格。修改器带列从 `AttributeTables.columns()` 的 `default_value` 读；没有声明的列（上一个修改器自己吐的）填 0。守卫在 `test/file-protocol-columns.test.ts` 末尾。
