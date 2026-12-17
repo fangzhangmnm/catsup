@@ -14,6 +14,7 @@
 //   ⑤ X 光 = 永远不挡；X 光时只拾点和边，不拾面。
 //   ⑥ 点 / 边 / 面三个开关，关掉的那一级不参赛，下一级顶上。点自己的半径可以单给。给了 kindsOnly = 开关只管它认的那几份，别的几份三级都参赛（2026-11-30）。
 //   ⑦ 藏着的物体（走法的 hidden）不参赛、也不挡；指着不在的（missing）同样。转圈的摆放不往下走，它自己照算（同显示那一层）。
+//   ⑧ 光标在屏外（没有格）= 没打中；候选的那一点投到屏上不在屏里 = 不参赛，哪怕在容差之内（2026-12-17 user 定；../pointer-frame/aim.ts）。框选、刷选只圈屏里的。
 // 和显示那一层一样只认登记了的几何种类；读不懂的几何不参赛、也不挡。
 // 这一刀不带：屏幕上的索引、框选、软边和折线的规矩（边一律可拾）、面心的小点、吸附、处境、层的开关（显示那一层的 eye 这里没有）。
 // 补出来的边（显示几何里 lines.edge = -1 的，边那张表里没有这一行）：没有行号可交，不参赛。
@@ -29,11 +30,11 @@ import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
 import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
-import { aimAt } from "../pointer-frame/aim.ts";
+import { aimAt, onScreen, seenOnScreen } from "../pointer-frame/aim.ts";
 import { motionAt } from "../../derived-data/snap-target/index.ts";
 import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.ts";
 
-export { pointedSample } from "../pointer-frame/aim.ts";
+export { onScreen, pointedSample } from "../pointer-frame/aim.ts";
 
 type Vec3 = Ray["origin"];
 /** 拾取的三级。 */
@@ -99,7 +100,9 @@ const SURFACE = 1e-5;
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions & { readonly extraSnapTargets: ExtraSnapTargets }): PickHit | ExtraSnapTargetHit | null;
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions): PickHit | null;
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, cx: number, cy: number, opts: PickOptions): PickHit | ExtraSnapTargetHit | null {
-  const { x, y } = aimAt(vp, cx, cy);   // 指着的那一格的正中（../pointer-frame/aim.ts）
+  const aim = aimAt(vp, cx, cy);   // 指着的那一格的正中（../pointer-frame/aim.ts）
+  if (!aim) return null;   // 屏外没有格
+  const { x, y } = aim;
   const X = opts.extraSnapTargets;
   const xray = !!opts.xray, kinds = opts.kinds ?? {};
   // ⑥ 的范围：kindsOnly 认的那几份照三个开关；别的（比如这一层下面的部件）点、边、面都参赛（user 11-30「选取孩子的时候点边面都能拾取，不看拾取对象的规则」）
@@ -131,7 +134,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       for (let n = 0, m = count(lp, 0); n < m; n++) {
         const i = at(lp, 0, n), p = lp.pt(i);
         const dd = pf.distTo(x, y, p, vp);
-        if (!(dd <= bd)) continue;
+        if (!(dd <= bd) || !seenOnScreen(pf, vp, p)) continue;
         const own = sh.points.face.subarray(sh.points.faceStart[i], sh.points.faceStart[i + 1]);
         if (occluded(p, lp, (f) => own.includes(f))) continue;
         bd = dd; pointDist = dd; best = { path: world.path(lp.k), asset: sh.asset, domain: "point", row: sh.points.row[i], at: p, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.points, i) };
@@ -140,7 +143,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
     const XP = X?.points;
     if (XP) for (let i = 0; i < XP.length; i++) {
       const p = XP[i], dd = pf.distTo(x, y, p, vp);
-      if (!(dd <= bd) || (best && dd === bd)) continue;
+      if (!(dd <= bd) || (best && dd === bd) || !seenOnScreen(pf, vp, p)) continue;
       if (occluded(p, null, () => false)) continue;
       bd = dd; pointDist = dd; best = { domain: "extra", kind: "point", index: i, at: p };
     }
@@ -159,6 +162,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const { d, t } = pf.distToSeg(x, y, a, b, vp);
         if (!(d <= bd)) continue;
         const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
+        if (!seenOnScreen(pf, vp, q)) continue;
         const own = sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);   // 这条边两侧的面（吸附对象里现成的）
         if (occluded(q, lp, (f) => own.includes(f))) continue;
         bd = d; edgeDist = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
@@ -169,7 +173,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
       const [a, b] = XS[i], { d, t } = pf.distToSeg(x, y, a, b, vp);
       if (!(d <= bd) || (best && d === bd)) continue;
       const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z) };
-      if (occluded(q, null, () => false)) continue;
+      if (!seenOnScreen(pf, vp, q) || occluded(q, null, () => false)) continue;
       bd = d; edgeDist = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { domain: "extra", kind: "segment", index: i, at: q, t };
     }
     return best;
@@ -289,7 +293,8 @@ const CROSSING_EDGE_SAMPLES_MAX = 4096;
 export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean; readonly rule?: AreaRule }): AreaHit[] {
   if (!pf.project) return [];
   const crossing = opts.rule === "crossing";
-  const inArea = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
+  const within = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
+  const inArea = (q: { x: number; y: number }): boolean => within(q) && onScreen(vp, q);   // 圈的范围和屏求交：拖出屏的框只圈屏里看得见的
   const xray = !!opts.xray;
   const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, occluded = occlusionOf(P, index, pf, vp, xray);
   const box = areaBox(area);

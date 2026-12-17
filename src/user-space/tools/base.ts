@@ -15,6 +15,11 @@
 //   等的时候没按着的移动照递 frame，再按下先退回记号递 press 再递 frame，移出画布不落定。不写 lift 的工具走老路，一步不变。
 //   进等着的那一刻清掉打的字（统筹 11-26 定）：每一步各打各的数，上一步没用上的数不留到下一步当别的量用。
 // 落定后的提示（第四十一刀）：每一帧记下各条命令交回的东西；落定成了（commitGesture 交 "committed"）再问工具的 settled，它交回的那句话进提示行。
+// 起手要有格，续手只要位置（2026-12-17，Claude Opus 5.5；屏外的输入，ai-docs/20261216-render-correctness-and-precision.md 第六节；user 12-17 倾向，tentative）：
+//   指针的位置定义在整个平面上，屏外（壳、黑边）照样有坐标，格只在屏里面。靠指着某处开始的事要有格，只在这里判（hasCell，三处）：
+//   · 没有手势开着：屏外的按下 / 点 / 拖不起手、不归默认选择行为、不出工具护栏（begin）；悬停 = 收掉预选和标记（hoverAt）；右键不弹菜单（context；进着的 ④ 快捷工具照样退出：退出不靠指着）。屏里的空处照旧。
+//   · 手势开着：位置在哪都收（键盘起手的在屏外按下 = 落定，右键 = 问 secondary，拖出屏照常挪）。键盘起手（enterShortcutTool）、视角、滚轮不问格。
+//   想翻成「屏外 = 空处」（屏外能拉框、点一下取消选择）= 让 hasCell 一律交 true。
 // 键盘起手（第四十一刀；2026-12-02 起 = 基于选区的快捷工具 ③）：enterShortcutTool(工具类型, 光标最后的位置) → 问它快捷工具的变体的 start，手势直接进「等着」（同两步手势的第二步，不另加阶段）：
 //   不按着的移动照递 frame；按下 = 在按下那一点落定（不等抬起）；Esc、右键（没有 secondary）、指针取消 = 取消。
 // 模式工具和快捷工具（UX 表第 1 件 2026-11-30、第 40 件 2026-12-02；词和结构 user 定，见 tool.ts ToolClass）：
@@ -78,7 +83,7 @@ import { followEditLayer } from "./follow-edit-layer.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
 import { gestureLayerMatrix } from "../../systems/to-stored/index.ts";   // 起手在算出来的那一行上（镜出来的那一半）：这一下手势用哪个「这一层摆在世界里的矩阵」（修改器工单第 4 刀）
-import { pickAt, pickArea, type ExtraSnapTargets, type PickHit } from "../../systems/pick/index.ts";
+import { onScreen, pickAt, pickArea, type ExtraSnapTargets, type PickHit } from "../../systems/pick/index.ts";
 import { freeformSnap } from "../../systems/snap/freeform.ts";
 import type { SnapCache } from "../../systems/snap/cache.ts";
 import { axisBegin, axisConstraint, axisPress, type AxisKey, type AxisState } from "../../controller/axis-constraint.ts";
@@ -638,6 +643,8 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     rerun();
     if (g) set({ gesture: { tool, phase: g.waiting ? "wait" : "drag", keyed, usesLock: used.lock } });   // 第一帧跑过才知道工具读没读锁
   };
+  /** 起手要有格（文件头）：这一下指着屏里的某一格。 */
+  const hasCell = (at: PointerSample): boolean => onScreen(at.vp, at);
   /** 上一下点是不是点在把手上（连击里分「连点把手」和「双击、三击图元」）。 */
   let tapsOnGrip = false;
   /** 「出把手」进的 ③ 等着时按下了（文件头「两种进法」）。 */
@@ -656,6 +663,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
     } finally { startMotion = null; }
   };
   const begin = (at: PointerSample): void => {
+    if (!hasCell(at)) return;   // 屏外起不了手：什么都不变、不说话
     {   // 工具的前提：整把工具这一刻用不了 = 这一下什么都不起（不选、不问工具），交出工具护栏的内容
       const id = st.shortcutTool ?? st.tool, no = premiseOf(id, assist ? "shortcut" : "mode");
       if (no) { marks = { m: null, gs: [], hint: null }; flushMarks(); if (!st.blocked) set({ blocked: true }); raiseGuard(id, assist ? "shortcut" : "mode", no); return; }
@@ -832,6 +840,10 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
 
   /** 悬停：问这一刻用的工具类型（④ 等着 = 快捷工具）的模式工具的变体的 hover，再看光标下是什么。 */
   const hoverAt = (at: PointerSample): void => {
+    if (!hasCell(at)) {   // 屏外没有格：光标下没有东西
+      if (hot !== null) { hot = null; hDirty = true; }
+      under = "none"; marks = { m: null, gs: [], hint: null }; flushMarks(); return;
+    }
     if (assist) {   // 「出把手」进的 ③（笔悬停）：只亮光标下的把手
       const th = assistHandlesOf(st.shortcutTool!), ho = frameOpts(st.shortcutTool!), giz = th ? withPicked("shortcut", () => th.gizmo(ctxOf(), ho.orient, ho.pivot)) : null;
       const h = th && giz ? gripAt(giz, th.family, at.pf, at.vp, at.x, at.y)?.id ?? null : null;
@@ -1063,6 +1075,7 @@ export function openToolBase(deps: { readonly doc: ToolDoc; /** 从一张面出�
       if (noScene()) return;
       if (g) return;
       if (st.shortcutTool) { exitShortcut("退出了快捷工具"); return; }   // ④ 等着时按右键 = 退出（照 Blender：右键取消），不弹
+      if (!pick && !hasCell(at)) return;   // 屏外右键：不弹（清单里右键一行不靠指着，照弹）
       const f = modeOf(st.tool).context ?? deps.context;
       // pick = 点中的是什么已经知道了（清单里右键一行；2026-12-07 UX 表第 102 件）：这一次的拾取一律交它，不在画布上拾取，菜单和画布上右键同一个部件一样
       const ctx = pick ? { ...ctxOf(), pick: () => pick.hit } : ctxOf();

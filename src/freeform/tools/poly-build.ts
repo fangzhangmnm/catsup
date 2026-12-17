@@ -15,7 +15,7 @@ import { faceBlocker } from "../ops/make-face.ts";
 import { type M34, applyM, layerGeom } from "./layer-points.ts";
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
-import { pointedSample } from "../../systems/pick/index.ts";
+import { onScreen, pointedSample } from "../../systems/pick/index.ts";
 import { HIT_PX } from "../../controller/feel.ts";
 import { GESTURE_CANCEL, GESTURE_FINISH, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 
@@ -30,7 +30,7 @@ function pointAt(ctx: ToolCtx, V: View, M: M34, layer: string, raw: PointerSampl
   const cands = hit.domain === "edge" ? [...V.edgePoints(hit.row)] : hit.domain === "face" ? [...V.ringPoints(hit.row)] : [];
   const r = s.pf.eps?.(s.vp).hit ?? HIT_PX;
   let best: number | null = null, bd = Infinity;
-  for (const p of cands) { const q = s.pf.project?.(applyM(M, toPt([...V.pointAt(p)])), s.vp); if (!q) continue; const d = hypot(q.x - s.x, q.y - s.y); if (d <= r && d < bd) { bd = d; best = p; } }
+  for (const p of cands) { const q = s.pf.project?.(applyM(M, toPt([...V.pointAt(p)])), s.vp); if (!q || !onScreen(s.vp, q)) continue; const d = hypot(q.x - s.x, q.y - s.y); if (d <= r && d < bd) { bd = d; best = p; } }
   return best;
 }
 

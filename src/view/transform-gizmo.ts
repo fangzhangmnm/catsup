@@ -7,6 +7,7 @@
 // 尺寸按屏幕像素定（不随缩放变）；坐标一律世界系。画在 src/view/handle-aux.ts（辅助几何 → 画风表 translateAux）。
 import { type Pt3, add3, cross3, dot3, normalize3, scale3, sub3 } from "../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../systems/pointer-frame/index.ts";
+import { onScreen } from "../systems/pointer-frame/aim.ts";
 import { closestOnAxis, rayPlane } from "../utilities/exact-math/vec3.ts";
 import { XG_ARROW_PX, XG_ARROW_START_PX, XG_SCALE_PX, XG_CUBE_PX, XG_RING_PX, XG_PLANE_PX, XG_PLANE_HALF_PX, XG_UNIFORM_PX } from "../controller/feel.ts";   // 像素数值住手感表
 import { atan2, cos, hypot, sin } from "../utilities/exact-math/index.ts";
@@ -139,14 +140,15 @@ export function screenDistToPolyline(pf: PointerFrame, vp: Viewport, sx: number,
   for (let i = 0; i + 1 < pts.length; i++) { const r = screenSeg(pf, vp, sx, sy, pts[i], pts[i + 1]); if (r && (best === null || r.d < best)) best = r.d; }
   return best;
 }
-/** 屏幕上点到线段的距离 + 最近点的参数 t∈[0,1]；投不出来 → null。 */
+/** 屏幕上点到线段的距离 + 最近点的参数 t∈[0,1]；投不出来、最近点在屏外 → null。 */
 function screenSeg(pf: PointerFrame, vp: Viewport, sx: number, sy: number, a: Pt3, b: Pt3): { d: number; t: number } | null {
   if (!pf.project) return null;
   const A = pf.project(a, vp), B = pf.project(b, vp);
   if (!A || !B) return null;
   const dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
   const t = L2 > 1e-12 ? Math.min(1, Math.max(0, ((sx - A.x) * dx + (sy - A.y) * dy) / L2)) : 0;
-  return { d: hypot(sx - (A.x + dx * t), sy - (A.y + dy * t)), t };
+  const q = { x: A.x + dx * t, y: A.y + dy * t };
+  return onScreen(vp, q) ? { d: hypot(sx - q.x, sy - q.y), t } : null;
 }
 
 /** 光标下每个把手的屏距（箭头 = 到箭杆、环 = 到环线）+ 离相机的深度（叠在一起时近的赢）。 */
@@ -158,7 +160,7 @@ export function hitXformGizmo(g: XformGizmo, pf: PointerFrame, vp: Viewport, sx:
     const h = screenSeg(pf, vp, sx, sy, a, b);
     if (h) out.push({ handle: `m${ax}` as XformHandle, d: h.d, z: depth(add3(a, scale3(sub3(b, a), h.t))) });
     const cp = add3(G.origin, scale3(d, G.cube));
-    if (pf.project) { const q = pf.project(cp, vp); if (q) out.push({ handle: `s${ax}` as XformHandle, d: hypot(q.x - sx, q.y - sy), z: depth(cp) }); }
+    if (pf.project) { const q = pf.project(cp, vp); if (q && onScreen(vp, q)) out.push({ handle: `s${ax}` as XformHandle, d: hypot(q.x - sx, q.y - sy), z: depth(cp) }); }
   }
   for (const ax of AXIS_NAMES) {
     const pts = ringPoints(G, ax);
@@ -169,8 +171,8 @@ export function hitXformGizmo(g: XformGizmo, pf: PointerFrame, vp: Viewport, sx:
   { const pts = screenRingPoints(G, G.ring); let best: { d: number; z: number } | null = null;   // 视线环（2026-11-30）
     for (let i = 0; i < pts.length - 1; i++) { const r = screenSeg(pf, vp, sx, sy, pts[i], pts[i + 1]); if (r && (!best || r.d < best.d)) best = { d: r.d, z: depth(add3(pts[i], scale3(sub3(pts[i + 1], pts[i]), r.t))) }; }
     if (best) out.push({ handle: "rv", d: best.d, z: best.z }); }
-  { const uc = uniformCenter(G), q = pf.project?.(uc, vp); if (q) out.push({ handle: "su", d: hypot(q.x - sx, q.y - sy), z: depth(uc) }); }   // 等比块
-  for (const h of PLANE_HANDLES) { const pc = planeCenterOf(G, h), q = pf.project?.(pc, vp); if (q) out.push({ handle: h, d: hypot(q.x - sx, q.y - sy), z: depth(pc) }); }   // 平面片：在 planeSide 那个象限
+  { const uc = uniformCenter(G), q = pf.project?.(uc, vp); if (q && onScreen(vp, q)) out.push({ handle: "su", d: hypot(q.x - sx, q.y - sy), z: depth(uc) }); }   // 等比块
+  for (const h of PLANE_HANDLES) { const pc = planeCenterOf(G, h), q = pf.project?.(pc, vp); if (q && onScreen(vp, q)) out.push({ handle: h, d: hypot(q.x - sx, q.y - sy), z: depth(pc) }); }   // 平面片：在 planeSide 那个象限
   return out;   // 中心点（= 移动，按移动工具的吸附）是屏幕把手，归工具自己拾
 }
 
