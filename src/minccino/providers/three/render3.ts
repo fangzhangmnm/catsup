@@ -189,7 +189,7 @@ const GRID_FRAG = /* glsl */`
 const GRID_PIX_FRAG = lineVisibilityFragment(/* glsl */`
   uniform float uLv[${GRID_LEVELS}], uMinPx, uStipple;
   uniform vec3 uColor, uAxX, uAxY;   // 网格两根轴（视图空间）
-  uniform mat4 uProj; uniform vec2 uRes;   // 这一遍的投影矩阵（含小图的视口偏移）/ 小图像素
+  uniform mat4 uProj; uniform vec2 uRes;   // 这一遍的投影矩阵 / 小图像素
   varying vec2 vUv; varying vec3 vView;
   vec2 jcol(vec3 a, vec4 clip, vec2 ndc) { vec4 d = uProj * vec4(a, 0.0); return (d.xy - ndc * d.w) / clip.w * uRes * 0.5; }   // 沿 a 走 1 米 → 小图上走几像素
   // 0 = 不在线上；1 = 在、线横着走（按 x 隔）；2 = 在、线竖着走（按 y 隔）。g = 这组坐标在屏幕上的梯度（每像素多少米）
@@ -756,7 +756,7 @@ export class Renderer3 implements RenderProvider {
     this.unlitU.value = this.frameRecipe.material.shade === "none";
     this.faceBaseU.uShowTexture.value = this.frameRecipe.material.showTextures;
     this.ensurePaper();
-    if (!styled && this.tron && (this.frameRecipe.material.rim || this.frameRecipe.material.glow)) this.tron.sync(this.frameRecipe.material.rim, this.frameRecipe.material.glow, 1);   // 不走屏幕那条路：线宽按画布像素（走屏幕的在 renderStyled 里按小图换算）
+    if (!styled && this.tron && (this.frameRecipe.material.rim || this.frameRecipe.material.glow)) this.tron.sync(this.frameRecipe.material.rim, this.frameRecipe.material.glow, 1);   // 不走屏幕那条路：线宽按画布像素（走屏幕的在 renderStyled 里，单位是渲染像素）
     if ((this.frameRecipe.material.rim || this.frameRecipe.material.glow) && !this.tron) this.tron = new TronMaterials(DEPTH.face, DEPTH.faceOther, this.lineEdges);
     if (this.frameRecipe.material.pbr && !this.pbr && this.aoBaker) {   // 铸铜：环境图 + 表面材质（遮蔽烘焙器 ensurePaper 已建）
       this.envSky = new EnvSky(); this.pbr = new PbrMaterials(this.aoBaker.uniforms, this.faceBaseU, this.envSky, DEPTH.face, DEPTH.faceOther);
@@ -874,13 +874,7 @@ export class Renderer3 implements RenderProvider {
       L.ao, !!sphere && this.aoBaked !== "", L.ground ? { color: L.ground.color, on: 1, grid: 0 } : null, p.colors.paper, cam3, null);
   }
 
-  /**
-   * 风格那条路（Tron 第 1 步：像素描边）：① 模型画进小图（画布设备像素 ÷ k，k = 像素化 × 设备像素比取整，整数倍）——相机用 view offset 让小图恰好盖住
-   * 「k × 小图」那么大一块，画布外多出来的那一点裁掉，叠加层和小图逐像素对齐；② 描边（后处理挂点）③ 最近邻放大回画布并写回深度 ④ 叠加层那一层
-   * （网格、三轴、选中边、吸附、gizmo、文字、X 光线）按原分辨率画在上面，被写回的深度挡。选中 / 悬停的面是槽里的节点，跟着模型一起像素化。
-   */
-  /** 像素天每弧度几格：画面中心一个屏幕像素 = 一格。相机的竖直视野盖住整块画布，走屏幕那条路时一个屏幕像素 = ky 个设备像素
-   *  （固定屏、全屏、铺满都一样算：全屏改的是 ky，所以换全屏会按新的密度重烘）；不走屏幕那条路 = 一个设备像素一格。正交相机没有视野角，照 45° 算。 */
+  /** 像素天每弧度几格：画面中心一个渲染像素 = 一格。视口 = 屏，所以只看屏有几行和相机的竖直视场角，和窗口多大、放大几倍无关（铺满的屏行数跟着窗口变，那时按新的行数重烘）。 */
   private pixelSkyDensity(cam3: any): number {
     return (this.layout().rows / 2) / Math.tan(this.skyFovY(cam3) / 2);
   }
@@ -895,6 +889,11 @@ export class Renderer3 implements RenderProvider {
   screenOnPage(): ScreenOnPage { return onPage(this.layout(this.currentRecipe()), this.flatRes.h, this.dpr); }
   /** 一个渲染像素有多少个手感像素（看得清看不清照它判）。辅助几何的量尺（OverlayCtx）里是同一个数。 */
   feelPerRenderPixel(): number { const l = this.layout(this.currentRecipe()); return l.viewport.h / l.rows; }
+  /**
+   * 走屏幕的那条路：屏就是视口，相机的画面正好是整块屏，窗口和画布多大不进相机。屏有几格、摆在画布哪里、放大几倍都由 layout() 给。
+   * ① 内容、网格、三轴、辅助几何画进小图（一格 = 一个渲染像素，cols × rows）② 后处理（描边、量化，或者辉光）；排在后处理之后的辅助几何接着画进同一张小图
+   * ③ 整数倍放大到画布上屏的那一块，屏外是壳或者黑边 ④ 有原分辨率的辅助几何才多一遍：照画布的分辨率画在屏里，拿画布分辨率的深度挡。
+   */
   private renderStyled(cam3: any): void {
     const p = this.frameRecipe, l = this.layout(), sc0 = p.screen;
     const sc = this.capturing && sc0.shell ? { ...sc0, shell: null } : sc0;   // 缩略图不带塑料壳（只拍画面）
@@ -937,7 +936,7 @@ export class Renderer3 implements RenderProvider {
       this.prepareLines(cam3, ps.w * LINE_PLANES_PER_PIXEL, ps.h * LINE_PLANES_PER_PIXEL);
       this.inkMark(true);
       try { this.renderer.setRenderTarget(low); this.renderer.render(this.scene, cam3); } finally { this.inkMark(false); }
-      if (p.post.pixelOutline?.structure && !p.post.bloom) this.renderStructure(cam3, ps);   // 结构线：同一个相机（含小图的视口偏移）
+      if (p.post.pixelOutline?.structure && !p.post.bloom) this.renderStructure(cam3, ps);   // 结构线：同一个相机
       if (p.post.bloom) {
         // 辉光那遍：同一个场景再画一遍进半精度的辉光图（面只出轮廓光、线全色、被挡的边 × 0.4、地格的光）
         const bl = (this.bloom ??= new Bloom()); bl.prepare(ps.w, ps.h);

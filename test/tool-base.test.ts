@@ -1069,14 +1069,14 @@ describe("键表和工具的 id 对得上", () => {
   });
 });
 
-// ───── texel 的映射第 5 刀（2026-12-16，Claude Opus 5.5）：指着哪 = 鼠标位置的像素的正中；拖着挪了多少 = 连续的量
+// ───── texel 的映射第 5 刀（2026-12-16，Claude Opus 5.5）：指着哪 = 鼠标位置的子像素的正中；拖着挪了多少 = 连续的量
 import { pickArea, pickAt } from "../src/systems/pick/index.ts";
 import { gripAt } from "../src/user-space/tools/handles.ts";
 import { layoutScreen, onPage } from "../src/minccino/screen-layout.ts";
-describe("鼠标位置的像素", () => {
+describe("鼠标位置的子像素", () => {
   // 一块格子很大的屏：80 × 60 个渲染像素，一格横竖各分 2 份；视口照屏自己的
-  const l = layoutScreen({ pixelate: 1, fixed: { width: 80, height: 60, aspect: 1, fit: false, pointer_pixels: 2 }, ratio: null, shell: false }, 800, 600, 1), V = onPage(l, 600, 1).viewport;
-  const PLAIN = { w: V.w, h: V.h, full: V.full }, mid = (x: number, y: number) => V.cells.cellAt(x, y)!.pointerPixelCenter;
+  const l = layoutScreen({ pixelate: 1, fixed: { width: 80, height: 60, aspect: 1, fit: false, pointer_subpixels: 2 }, ratio: null, shell: false }, 800, 600, 1), V = onPage(l, 600, 1).viewport;
+  const PLAIN = { w: V.w, h: V.h, full: V.full }, mid = (x: number, y: number) => V.cells.cellAt(x, y)!.pointerSubpixelCenter;
   const J = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? Array.from(x as Float64Array) : x));
   it("点选、吸附、把手的命中：和从那一格的正中问一样；同一格里挪光标，答案不变", () => {
     const d = makeDoc(), r = rig(d), w = r.snap.world(ROOT, [PART]), R = rnd(5); let hits = 0, grips = 0, moved = 0;

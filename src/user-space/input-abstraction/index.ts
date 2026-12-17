@@ -36,6 +36,7 @@ import { attachGestures, type LookPointer, type RouteTarget, type ToolPointer } 
 import { WheelNotches } from "../input-devices/wheel.ts";
 import { attachKeyboardInputRouter, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
 import type { Devices } from "../input-devices/devices.ts";
+import type { PointerIntegers } from "../input-devices/pointer-integers.ts";
 import { attachContextMenu } from "../input-devices/context-menu.ts";
 import { MODIFIER_KEY, type OnScreenKeys } from "../input-devices/on-screen-keys.ts";
 
@@ -45,6 +46,7 @@ export type { Device, EntryDevice, PenFeatures, RawKind, DeviceSample } from "..
 export { PenDriver } from "../input-devices/pen.ts";
 export { Devices, hasTouchScreen, isPhysicalKey, type DeviceState } from "../input-devices/devices.ts";
 export { attachGestures, type AnyPress, type GestureOpts, type LookPointer, type RouteTarget, type ToolPointer, type WheelPointer } from "../input-devices/dom.ts";
+export { PointerIntegers } from "../input-devices/pointer-integers.ts";
 export { WheelNotches } from "../input-devices/wheel.ts";
 export { LongPressTimer, type LongPressCount, type LongPressAt, type LongPressDeps } from "../input-devices/long-press.ts";
 export { alwaysBlocked, attachKeyboardInputRouter, givenToBrowser, returnedToBrowser, type KeyboardInputRouter, type KeyboardRoute, type KeyEvent, type KeyGate } from "../input-devices/keyboard-input-router.ts";
@@ -208,7 +210,7 @@ export interface InputGateLike extends KeyGate { admits(source: "key" | "pointer
  * 整个输入抽象层接到网页上：window 上的键盘、画布上的指针和滚轮，全部交给 receiver（滚轮不再在这一层直接缩放，2026-12-02）。开机时最早叫（键盘的监听要排在 window 上别的捕获监听前面）。
  * gate = 输入闸（面的名册）：面开着时键盘、按下、滚轮不进 receiver。
  */
-export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { /** 页面 ↔ 屏：窗口多大到输入设备这一层为止，往里全是屏上的手感像素。 */ readonly screen: ScreenPlacement; readonly gate?: InputGateLike; readonly devices?: Devices; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
+export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: InputReceiver, opts: { /** 页面 ↔ 屏：窗口多大到输入设备这一层为止，往里全是屏上的手感像素。 */ readonly screen: ScreenPlacement; readonly gate?: InputGateLike; readonly devices?: Devices; /** 遥测：指针的坐标是不是整数（整页一份，由总接线拿着）。 */ readonly integers?: PointerIntegers; readonly onHardPress?: (clientX: number, clientY: number) => void; readonly watch?: InputWatch; readonly onScreen?: OnScreenKeys;
   /** 「键盘归哪一块」的那一点挪了（施工单第 22 刀）：where 不透明（网页上 = composedPath），在不在自己的地盘里由宿主认。 */
   readonly onKeyboardPlace?: (where: unknown) => void;
   /** 「在数长按」（笔重按之后停着；施工单第 24 刀）：画特效的那一方收，坐标 = client。 */
@@ -280,7 +282,7 @@ export function attachInput(canvas: HTMLCanvasElement, win: Window, receiver: In
   };
   const gate = opts.gate;
   const route = attachGestures(canvas, target, {
-    screen: opts.screen, fingerDraws: () => false, devices: opts.devices,
+    screen: opts.screen, fingerDraws: () => false, devices: opts.devices, integers: opts.integers,
     ...(onScreen ? { heldKeys: () => onScreen.held() } : {}),
     ...(opts.onLongPress ? { onLongPress: opts.onLongPress } : {}),   // 笔、手指长按 = 右键：不分工具（第 24 刀；笔要先重按，input-devices/long-press.ts）
     ...(gate ? { admits: (source: "pointer" | "touch" | "wheel") => gate.admits(source) } : {}),

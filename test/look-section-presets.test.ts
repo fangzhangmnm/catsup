@@ -4,7 +4,7 @@ import { describe, it, eq, assert } from "./runner.mjs";
 /** 数组、对象比 JSON（runner 的 eq 是 ===）。 */
 const same = (a: unknown, b: unknown, msg?: string): void => eq(JSON.stringify(a), JSON.stringify(b), msg);
 import { lookLeaves } from "../src/look/tree.ts";
-import { DEVICE_BLOCKS, fillTemplate, lookGaps, minimizeLook, resolveLook, type StoredLook } from "../src/look/stored.ts";
+import { DEVICE_BLOCKS, fillTemplate, lookFovYRecommendation, lookGaps, minimizeLook, overriddenSlots, resolveLook, type StoredLook } from "../src/look/stored.ts";
 import { isStoredLook } from "../src/look/check.ts";
 import { environmentFill } from "../src/look/environments.ts";
 import { RENDER_STRATEGIES, renderFill } from "../src/look/render-strategies.ts";
@@ -119,7 +119,7 @@ describe("渲染策略（屏幕和画风工单第 82 件）", () => {
     for (const k of ["overlays", "xray", "gridCoplanar", "gizmoTier", "elementTier", "selection_color", "theme"]) assert(!look.split(",").includes(k), k);
     for (const id of ["gb", "bronze"]) { v.act(`look.leaf:${id}`); eq(keys(), edit); }
   });
-  it("摄像机：视场角写进画风、相机跟着动；存成我的一起存；换屏 = 照新屏推荐的；打开文件时对齐（屏幕和画风工单第 100 件）", () => {
+  it("摄像机：视场角写进画风、相机跟着动；存成我的一起存；换屏 = 照新屏推荐的；老名字的推荐不读、说一句（屏幕和画风工单第 100 件、渲染精确性第八节）", () => {
     const wb = openWorkbench(WORKBENCH_KEYS), v = openViewSettings({ wb, scene: "S", say: () => {} });
     const cam = () => Math.round((wb.view.get(EDITOR_CAMERA, "S").fov_y * 180) / Math.PI), section = () => v.display().window!.sections.find((x) => x.id === "camera")!;
     v.act(VIEW_SETTINGS_WINDOW); v.act(VIEW_SETTINGS_FOLD + "camera");
@@ -130,7 +130,11 @@ describe("渲染策略（屏幕和画风工单第 82 件）", () => {
     v.act("look.savePreset"); v.act("look.leaf:sketch"); eq(cam(), 45);
     assert(wb.view.get(LOOK_PRESETS)[0]!.look.camera !== undefined); v.act("look.preset:0"); eq(cam(), 52, "模板里存着视场角");
     v.act("device.pick:dos"); eq(cam(), 74, "换屏 = 新屏推荐的"); v.act("fov.pick:tele"); v.act("fov.follow"); eq(cam(), 74);
-    wb.view.set(LOOK, { preset: "sketch", camera: { fov_y: 1 } }, "S"); cameraFollowsLook(wb, "S"); eq(wb.view.get(EDITOR_CAMERA, "S").fov_y, 1);
-    assert(!isStoredLook({ preset: "sketch", camera: { fov_y: 0 } }));
+    wb.view.set(LOOK, { preset: "sketch", camera: { fov_y_recommendation: 1 } }, "S"); cameraFollowsLook(wb, "S"); eq(wb.view.get(EDITOR_CAMERA, "S").fov_y, 1);
+    assert(!isStoredLook({ preset: "sketch", camera: { fov_y_recommendation: 0 } }));
+    const old = { preset: "sketch", camera: { fov_y: 1 } } as unknown as StoredLook;
+    assert(isStoredLook(old), "老名字的那一格不连累整份画风"); eq(lookFovYRecommendation(old), lookFovYRecommendation({ preset: "sketch" } as StoredLook), "跟屏幕推荐的");
+    assert(lookGaps(old).some((x) => x.includes("推荐的视场角"))); eq(overriddenSlots(old).length, 0); assert(!("camera" in minimizeLook(old)), "存的时候不写");
+    eq(lookFovYRecommendation(LOOK.initial), EDITOR_CAMERA.initial.fov_y, "新文档一开始相机就是推荐的（打开时不再对齐）");
   });
 });

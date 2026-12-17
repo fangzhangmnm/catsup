@@ -50,12 +50,12 @@ export interface DeviceFill {
   /** 这块屏是从这个宽高比的屏上裁下来的一条（user 2026-12-16：「屏幕有一个裁下来的这个属性」）：特别矮的字符屏照正常的屏算取景和手感，只露中间一段。
    *  跟着屏走，改了几字几行也在；改到比它还方 = 没有东西可裁。不写 = 不是裁下来的（带鱼屏也不是）。 */
   readonly cropped_from?: number;
-  /** 一个渲染像素横竖各分成几个鼠标位置的像素（正整数；不写 = 1）：格子很大的屏上，光标指得比画面的一格细，小东西才点得中（user 2026-12-16：「大屏的时候，鼠标位置的像素可以比渲染的像素要密。但是必须是整数倍的关系」）。
-   *  数是 tentative 的，原则 = 一个鼠标位置的像素大约 2 到 4 个手感像素。只管指着谁；画、取颜色照旧是看见的那一格。 */
-  readonly pointer_pixels?: number;
-  /** 推荐的竖直视场角（弧度；裁下来的一条 = 没裁之前那块屏的）：画风的「摄像机」那一格不写 = 照它，相机跟着画风走。每块屏都明写，依据见文件头「推荐的视场角」。
+  /** 一个渲染像素横竖各分成几个鼠标位置的子像素（正整数；不写 = 1）：格子很大的屏上，光标指得比画面的一格细，小东西才点得中（user 2026-12-16：「大屏的时候，鼠标位置的像素可以比渲染的像素要密。但是必须是整数倍的关系」）。
+   *  数是 tentative 的，原则 = 一个鼠标位置的子像素大约 2 到 4 个手感像素。只管指着谁；画、取颜色照旧是看见的那一格。 */
+  readonly pointer_subpixels?: number;
+  /** 推荐的竖直视场角（弧度；裁下来的一条 = 没裁之前那块屏的）：画风的「摄像机」那一格不写 = 照它；人换屏、换画风时相机换成它。每块屏都明写，依据见文件头「推荐的视场角」。
    *  user 2026-12-16：「推荐fov属于画风，相机跟着动。不是写相机，而是用户自定画风的规矩，也可以一起存模版」「你把设备推荐给填了」。 */
-  readonly fov_y: number;
+  readonly fov_y_recommendation: number;
   readonly tones: { readonly levels: number | null; readonly bits_per_channel: number | null };
   /** 量化的色板（屏幕能显示哪几色）：不写 = 不限（2026-12-15 从画风搬来，屏幕和画风工单第 74 件；现在只有「1-bit 纸」「PICO-8」写了）。带影子表（第 85 件）：每个颜色的影子是第几个颜色；几档灰（tones.levels）不用写，引擎往暗走一档。 */
   readonly palette?: LookPalette | null;
@@ -85,14 +85,14 @@ const fixed = (width: number, height: number, pixel_size: number, pixel_aspect =
  *  圆角、刘海、挖孔、底部横条的数是 Opus 照常见机型的 pt 尺寸估的，没对过真机。 */
 type Cut = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly color: string };
 const ratioScreen = (aspect: number, corner: number, cutouts: readonly Cut[], body = "#2b2b2e"): DeviceFill => ({
-  fov_y: ratioFovY(aspect), tones: { levels: null, bits_per_channel: null }, pixel: { mode: "ratio", aspect, pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP,
+  fov_y_recommendation: ratioFovY(aspect), tones: { levels: null, bits_per_channel: null }, pixel: { mode: "ratio", aspect, pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP,
   vignette: 0, bloom: null, ghost_seconds: 0, shell: { bezel: "#050505", body, depth: 0, corner, cutouts } });
 const INK = "#000000", BAR = "#d0d0d0";
 /** 竖着的一块（x、y、w、h 是竖屏的比例）转成横屏（竖屏的上沿 = 横屏的左沿）。 */
 const turned = (c: Cut): Cut => ({ x: c.y, y: 1 - c.x, w: c.h, h: c.w, color: c.color });
 
 /** 「无」：现在的屏，原生像素，什么都不加。 */
-export const NO_DEVICE: DeviceFill = { fov_y: DEFAULT_FOV_Y, tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP, vignette: 0, bloom: null, ghost_seconds: 0, shell: null };
+export const NO_DEVICE: DeviceFill = { fov_y_recommendation: DEFAULT_FOV_Y, tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 1 }, panel: { kind: "none" }, cell: NO_GAP, vignette: 0, bloom: null, ghost_seconds: 0, shell: null };
 
 /** PICO-8 的十六色（官方手册的色值，0–15 的先后）和影子表（2026-12-16，屏幕和画风工单第 85 件；Claude Opus 5.5 照像素画的习惯填的，user 看图改）：
  *  每一行 = 颜色 → 影子。冷的往蓝、暖的往红和棕走；不串到相反的色相，没有合适的就往黑走。 */
@@ -110,64 +110,64 @@ export const DEVICES: readonly Device[] = [
   { id: "none", name: "无", note: "现在的屏：原生像素，不加屏幕效果", fill: NO_DEVICE },
   // 不是哪台真机的两块（2026-12-15，屏幕和画风工单第 74 件，user「像素描边和 1-bit 写的分辨率，改成点名一个屏幕预设」tentative）：
   // 以前像素描边、1-bit 两个画风直接写了分辨率（和色板），越过了屏幕预设；现在画风只点名这两块屏。
-  { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果", fill: { ...NO_DEVICE, fov_y: deg(45), pixel: { mode: "fill", pixel_size: 3 } } },
-  { id: "pixel8", name: "像素 ×8", note: "铺满画布，八个屏幕像素一格；不加别的屏幕效果（像素描边用的，2026-12-16 起）", fill: { ...NO_DEVICE, fov_y: deg(30), pixel: { mode: "fill", pixel_size: 8 } } },
-  { id: "lowrez64", category: "fantasy", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, fov_y: deg(25), pointer_pixels: 4, pixel: fixed(64, 64, 1) } },
-  { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, fov_y: deg(45), palette: { colors: ["#111111", "#f4f1e8"], shadows: [0, 0] }, pixel: { mode: "fill", pixel_size: 3 } } },
+  { id: "pixel3", name: "像素 ×3", note: "铺满画布，三个屏幕像素一格；不加别的屏幕效果", fill: { ...NO_DEVICE, fov_y_recommendation: deg(45), pixel: { mode: "fill", pixel_size: 3 } } },
+  { id: "pixel8", name: "像素 ×8", note: "铺满画布，八个屏幕像素一格；不加别的屏幕效果（像素描边用的，2026-12-16 起）", fill: { ...NO_DEVICE, fov_y_recommendation: deg(30), pixel: { mode: "fill", pixel_size: 8 } } },
+  { id: "lowrez64", category: "fantasy", name: "LowRez 64", note: "64×64 的画面（LowRezJam），不加别的屏幕效果", fill: { ...NO_DEVICE, fov_y_recommendation: deg(25), pointer_subpixels: 4, pixel: fixed(64, 64, 1) } },
+  { id: "onebit_paper", name: "1-bit 纸", note: "铺满画布、三个屏幕像素一格，只有墨和米白纸两色（1-bit 用的）", fill: { ...NO_DEVICE, fov_y_recommendation: deg(45), palette: { colors: ["#111111", "#f4f1e8"], shadows: [0, 0] }, pixel: { mode: "fill", pixel_size: 3 } } },
   { id: "brick", category: "retro", name: "俄罗斯方块机", note: "10×20 个回字格的单色液晶，只有两档；一格很大", fill: {
-    fov_y: deg(20), pointer_pixels: 12, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
+    fov_y_recommendation: deg(20), pointer_subpixels: 12, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(10, 20, 36), panel: { kind: "reflective_mono", off: "#99a38a", on: "#1f241f", dot: null }, cell: { shape: "ring", gap: 0 },
     vignette: 0, bloom: null, ghost_seconds: 0.1, shell: { bezel: "#262626", body: "#d9b23c", depth: 0.45 } } },
   { id: "lcd1602", category: "embedded", name: "1602 液晶", note: "16 个字 × 2 行的字符液晶模块：每个字 5×8 个点，字和字之间、行和行之间是不显示的空玻璃；黄绿玻璃、两档", fill: {
-    fov_y: deg(25), pointer_pixels: 6, tones: { levels: 2, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
+    fov_y_recommendation: deg(25), pointer_subpixels: 6, tones: { levels: 2, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(95, 17, 4, 7 / 6), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "char", gap: 0.1, char_w: 5, char_h: 8 },
     vignette: 0, bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
   { id: "vfd", category: "embedded", name: "VFD", note: "20 个字 × 2 行的点阵荧光显示管（收银机、老音响）：黑底、青绿色的点自己发光、四档亮度；每个字 5×7 个点", fill: {
-    fov_y: deg(25), pointer_pixels: 5, tones: { levels: 4, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
+    fov_y_recommendation: deg(25), pointer_subpixels: 5, tones: { levels: 4, bits_per_channel: null }, cropped_from: 16 / 9, pixel: fixed(119, 15, 4, 1.3), panel: { kind: "emissive_mono", off: "#060b0a", on: "#6ef2d2", dot: "#0d1a17" }, cell: { shape: "char", gap: 0.15, char_w: 5, char_h: 7 },
     vignette: 0, bloom: null, ghost_seconds: 0.01, shell: { bezel: "#0c0c0d", body: "#26262a", depth: 0.3 } } },
   { id: "nokia5110", category: "embedded", name: "Nokia 5110", note: "84×48 的单色液晶（老诺基亚手机、单片机玩具）：灰绿底、绿色背光、两档", fill: {
-    fov_y: deg(25), pointer_pixels: 6, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(84, 48, 4), panel: { kind: "reflective_mono", off: "#a9c29a", on: "#18261a", dot: null }, cell: { shape: "square", gap: 0.08 },
+    fov_y_recommendation: deg(25), pointer_subpixels: 6, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(84, 48, 4), panel: { kind: "reflective_mono", off: "#a9c29a", on: "#18261a", dot: null }, cell: { shape: "square", gap: 0.08 },
     vignette: 0, bloom: null, ghost_seconds: 0.15, shell: { bezel: "#1e232a", body: "#33465e", depth: 0.4 } } },
   { id: "casio", category: "embedded", name: "卡西欧", note: "fx-9750GII：128×64 黑白点阵液晶，没有背光、只有两档、反应很慢，屏嵌得深", fill: {
-    fov_y: deg(30), pointer_pixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective_mono", off: "#869791", on: "#152124", dot: null }, cell: { shape: "square", gap: 0.06 },
+    fov_y_recommendation: deg(30), pointer_subpixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 3), panel: { kind: "reflective_mono", off: "#869791", on: "#152124", dot: null }, cell: { shape: "square", gap: 0.06 },
     vignette: 0, bloom: null, ghost_seconds: 0.15, shell: { bezel: "#dddbc4", body: "#31333a", depth: 1 } } },
   { id: "lcd12864", category: "embedded", name: "12864 液晶", note: "128×64 整面点阵的液晶模块（字模台那块屏）：黄绿玻璃、没亮的点也看得见、只有两档；点距的 10% 是缝", fill: {
-    fov_y: deg(30), pointer_pixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 4), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "square", gap: 0.1 },
+    fov_y_recommendation: deg(30), pointer_subpixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 4), panel: { kind: "reflective_mono", off: "#b9c98a", on: "#1d2a12", dot: "#adbe7e" }, cell: { shape: "square", gap: 0.1 },
     vignette: 0, bloom: null, ghost_seconds: 0.12, shell: { bezel: "#4f524c", body: "#dad7ce", depth: 0.5 } } },
   { id: "oled", category: "embedded", name: "OLED 小屏", note: "0.96 寸 128×64 的单色 OLED（SSD1306）：纯黑底、点自己发光、没有残影", fill: {
-    fov_y: deg(30), pointer_pixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 2), panel: { kind: "emissive_mono", off: "#000000", on: "#f0f0f0", dot: "#070707" }, cell: { shape: "square", gap: 0.12 },
+    fov_y_recommendation: deg(30), pointer_subpixels: 4, tones: { levels: 2, bits_per_channel: null }, pixel: fixed(128, 64, 2), panel: { kind: "emissive_mono", off: "#000000", on: "#f0f0f0", dot: "#070707" }, cell: { shape: "square", gap: 0.12 },
     vignette: 0, bloom: null, ghost_seconds: 0, shell: { bezel: "#0a0a0a", body: "#1d4f7c", depth: 0 } } },
   { id: "pico8", category: "fantasy", name: "PICO-8", note: "128×128 的 fantasy console：固定的十六个颜色，每个颜色写着影子用哪个颜色；画面是电脑上的一个窗口，不加面板的效果", fill: {
-    ...NO_DEVICE, fov_y: deg(30), palette: PICO8, pixel: fixed(128, 128, 4) } },
+    ...NO_DEVICE, fov_y_recommendation: deg(30), palette: PICO8, pixel: fixed(128, 128, 4) } },
   { id: "gb", category: "retro", name: "GB", note: "160×144 单色反射屏，没有背光、四档橄榄绿，像素在反光板上投影子", fill: {
-    fov_y: deg(30), tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f", dot: null }, cell: { shape: "square", gap: 0.1 },
+    fov_y_recommendation: deg(30), tones: { levels: 4, bits_per_channel: null }, pixel: fixed(160, 144, 3), panel: { kind: "reflective_mono", off: "#808a5e", on: "#212b1f", dot: null }, cell: { shape: "square", gap: 0.1 },
     vignette: 0, bloom: null, ghost_seconds: 0.06, shell: { bezel: "#4e5060", body: "#c4c1b9", depth: 0.45 } } },
   // GBA 照 SP 背光版（AGS-101）画（2026-12-14，Claude Opus 5.5；user 12-14「真机的暗、灰没必要照搬，好看优先」「背光版」）：
   // 原来照原版没有光的反射屏、在「台灯下」画，暖色偏色 #ccc9bd 是实验室 10-27 照那个设想加的，没有来源（反射屏的样子还在屏的配色「GBA 原版（台灯下）」）。
   // 黑抬 0.03 = 背光漏一点（有人说 AGS-101 的黑不够黑）；背光板不均匀没做（屏幕和画风工单第 42 件）；偏冷没做（带背光的面板没有偏色这一格）。
   { id: "gba", category: "retro", name: "GBA", note: "240×160 带背光的液晶（照 SP 背光版），15 位色", fill: {
-    fov_y: deg(30), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "backlit", saturation: 1, black: 0.03, tint: "#f0f4ff" }, cell: { shape: "square", gap: 0.12 },
+    fov_y_recommendation: deg(30), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(240, 160, 2), panel: { kind: "backlit", saturation: 1, black: 0.03, tint: "#f0f4ff" }, cell: { shape: "square", gap: 0.12 },
     vignette: 0, bloom: null, ghost_seconds: 0.04, shell: { bezel: "#1c1c22", body: "#4c3f92", depth: 0.3 } } },
   { id: "nds", category: "retro", name: "NDS", note: "256×192 带背光的液晶，18 位色", fill: {
-    fov_y: deg(30), tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, tint: "#fffaf2" }, cell: { shape: "square", gap: 0.12 },
+    fov_y_recommendation: deg(30), tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(256, 192, 2), panel: { kind: "backlit", saturation: 0.92, black: 0.025, tint: "#fffaf2" }, cell: { shape: "square", gap: 0.12 },
     vignette: 0.2, bloom: null, ghost_seconds: 0.02, shell: { bezel: "#232327", body: "#cfd0d6", depth: 0.3 } } },
   { id: "dos", category: "retro", name: "DOS", note: "VGA 的 320×200、256 色模式（DOOM）：像素拉高 1.2 倍铺成 4:3，显卡把每一行送两遍（行间一道细暗缝），CRT 显示器、不串色", fill: {
-    fov_y: deg(74), tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(320, 200, 3, 1.2), panel: { kind: "crt_pc", line_doubling: true }, cell: NO_GAP,
+    fov_y_recommendation: deg(74), tones: { levels: null, bits_per_channel: 6 }, pixel: fixed(320, 200, 3, 1.2), panel: { kind: "crt_pc", line_doubling: true }, cell: NO_GAP,
     vignette: 0.2, bloom: null, ghost_seconds: 0.008, shell: { bezel: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
   { id: "tv", category: "retro", name: "老电视游戏机", note: "320×240 接 CRT 电视：复合视频的色度横糊、扫描线、荫罩、四角暗，16 位色", fill: {
-    fov_y: deg(45), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt_tv" }, cell: NO_GAP,
+    fov_y_recommendation: deg(45), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 3), panel: { kind: "crt_tv" }, cell: NO_GAP,
     vignette: 0.6, bloom: null, ghost_seconds: 0.012, shell: { bezel: "#0c0c0e", body: "#232326", depth: 0 } } },
   { id: "wenquxing", category: "embedded", name: "文曲星彩屏", note: "文曲星（电子词典）后期的彩色 TFT：320×240、带背光、颜色鲜艳但对比低（背光很亮、黑被抬起来，千禧年的样子；user 12-14「不应该偏黄，然后平艳一点」「是不是和对比度有关，就是有一个比较亮的背屏」）", fill: {
-    fov_y: deg(35), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 2), panel: { kind: "backlit", saturation: 1.15, black: 0.12, tint: "#ffffff" }, cell: { shape: "square", gap: 0.08 },
+    fov_y_recommendation: deg(35), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(320, 240, 2), panel: { kind: "backlit", saturation: 1.15, black: 0.12, tint: "#ffffff" }, cell: { shape: "square", gap: 0.08 },
     vignette: 0.04, bloom: null, ghost_seconds: 0.03, shell: { bezel: "#1a1a1c", body: "#9aa0a8", depth: 0.3 } } },
   { id: "psp", category: "retro", name: "PSP", note: "480×272 带背光的液晶，16 位色；颜色褪一些，黑是真黑、没有缝、四角不暗", fill: {
-    fov_y: deg(35), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, tint: "#ffffff" }, cell: NO_GAP,
+    fov_y_recommendation: deg(35), tones: { levels: null, bits_per_channel: 5 }, pixel: fixed(480, 272, 2), panel: { kind: "backlit", saturation: 1 / 1.5, black: 0, tint: "#ffffff" }, cell: NO_GAP,
     vignette: 0, bloom: null, ghost_seconds: 0.02, shell: { bezel: "#08080a", body: "#17171b", depth: 0 } } },
   { id: "vga", category: "retro", name: "VGA 显示器", note: "800×600 的 CRT 显示器（红警、CS 那一代；严格说是 SVGA）：看不见扫描线和栅格，只有柔边和亮处一圈晕", fill: {
-    fov_y: deg(20), tones: { levels: null, bits_per_channel: null }, pixel: fixed(800, 600, 2), panel: { kind: "crt_pc", line_doubling: false }, cell: NO_GAP,
+    fov_y_recommendation: deg(20), tones: { levels: null, bits_per_channel: null }, pixel: fixed(800, 600, 2), panel: { kind: "crt_pc", line_doubling: false }, cell: NO_GAP,
     vignette: 0.2, bloom: null, ghost_seconds: 0.008, shell: { bezel: "#1a1a18", body: "#cfc9b8", depth: 0 } } },
   // Tron 的那台：实验室「青 Tron · 复古」= 320×240 + CRT 电视 + 街机显示器的框；三维用铺满 ×3（user 10 月 T85「tron的分辨率能不能别那么拉跨」），铺满没有地方画壳。
   // 辉光 1.8 / 1.2（2026-12-10 Opus 从 1 / 0.7 调的，待 user 调）。
   { id: "tron", category: "retro", name: "街机 CRT", note: "街机的显示器：接红绿蓝信号、不串色，扫描线重、荫罩，亮的线发光、四角压暗；按 1/3 分辨率铺满", fill: {
-    fov_y: deg(60), tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 3 }, panel: { kind: "crt_rgb" }, cell: NO_GAP,
+    fov_y_recommendation: deg(60), tones: { levels: null, bits_per_channel: null }, pixel: { mode: "fill", pixel_size: 3 }, panel: { kind: "crt_rgb" }, cell: NO_GAP,
     vignette: 1, bloom: { amount: 1.8, radius: 1.2, cap: 1.8 }, ghost_seconds: 0.012, shell: { bezel: "#050506", body: "#121214", depth: 0 } } },
   // ---- 只定比例的屏（屏幕和画风工单第 27 件）：手机、平板和折叠屏、手表、掌机、宽屏 ----
   { id: "phone_16_9_portrait", category: "mobile", name: "16:9 手机 · 竖", note: "方角、没有刘海的老式手机（例：iPhone SE）；原生像素，只定比例", fill: ratioScreen(9 / 16, 0, []) },

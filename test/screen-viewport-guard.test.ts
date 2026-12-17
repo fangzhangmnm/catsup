@@ -9,7 +9,7 @@ import { describe, it, assert, eq } from "./runner.mjs";
 import { FEEL_PIXELS_HIGH, layoutScreen, onPage, viewportOf, type ScreenSpec } from "../src/minccino/screen-layout.ts";
 import { compileLook } from "../src/minccino/recipe/compile.ts";
 import { DEVICES } from "../src/look/devices.ts";
-import { lookFovY, resolveLook, withScreenFill } from "../src/look/stored.ts";
+import { lookFovYRecommendation, resolveLook, withScreenFill } from "../src/look/stored.ts";
 import { LOOK_TREE, lookLeaves } from "../src/look/tree.ts";
 import { REF_VP_H, XG_RING_PX } from "../src/controller/feel.ts";
 import { EDITOR_CAMERA } from "../src/user-space/workbench/keys.ts";
@@ -83,13 +83,13 @@ describe("屏是 3D 的唯一视口", () => {
     eq(own.cropped_from, 16 / 9, "改了宽高，裁下来的属性丢了");
   });
 
-  it("视场角归画风：不写 = 屏幕推荐的，写了 = 自己的；「不模拟」= 新文档那台相机的", () => {
+  it("画风推荐的视场角：不写 = 屏幕推荐的，写了 = 自己的；「不模拟」= 新文档那台相机的", () => {
     for (const d of DEVICES) {
-      eq(lookFovY({ ...base, device: d.id } as typeof base), d.fill.fov_y, d.id);
-      assert(d.fill.fov_y > 0.2 && d.fill.fov_y < 1.5, d.id);
-      eq(lookFovY({ ...base, device: d.id, camera: { fov_y: 1 } } as typeof base), 1, d.id);
+      eq(lookFovYRecommendation({ ...base, device: d.id } as typeof base), d.fill.fov_y_recommendation, d.id);
+      assert(d.fill.fov_y_recommendation > 0.2 && d.fill.fov_y_recommendation < 1.5, d.id);
+      eq(lookFovYRecommendation({ ...base, device: d.id, camera: { fov_y_recommendation: 1 } } as typeof base), 1, d.id);
     }
-    eq(lookFovY({ ...base, device: "none" } as typeof base), EDITOR_CAMERA.initial.fov_y);
+    eq(lookFovYRecommendation({ ...base, device: "none" } as typeof base), EDITOR_CAMERA.initial.fov_y);
   });
 
   it("页面 ↔ 屏来回对得上；屏的左上角 = (0, 0)", () => {
@@ -99,17 +99,17 @@ describe("屏是 3D 的唯一视口", () => {
     assert(Math.abs(s.cssPerFeelPixel() * 800 - s.height) < 1e-9, "长度");
   });
 
-  it("鼠标位置的像素：一个渲染像素横竖各分成正整数份；写了的屏一份大约 2 到 4 个手感像素", () => {
-    const withN = DEVICES.filter((d) => d.fill.pointer_pixels !== undefined);
+  it("鼠标位置的子像素：一个渲染像素横竖各分成正整数份；写了的屏一份大约 2 到 4 个手感像素", () => {
+    const withN = DEVICES.filter((d) => d.fill.pointer_subpixels !== undefined);
     eq(withN.map((d) => d.id).sort().join(","), "brick,casio,lcd12864,lcd1602,lowrez64,nokia5110,oled,vfd");
     for (const d of DEVICES) {
-      const n = d.fill.pointer_pixels ?? 1, { l, H, dpr } = at(specOf(d.id, false), WINDOWS[0]), s = onPage(l, H, dpr), px = l.viewport.h / l.rows / n;
-      assert(Number.isInteger(n) && n >= 1 && l.pointerPixels === n, d.id);
-      if (d.fill.pointer_pixels !== undefined) assert(px >= 2 && px <= 4, `${d.id}：${px.toFixed(2)} 个手感像素`);
+      const n = d.fill.pointer_subpixels ?? 1, { l, H, dpr } = at(specOf(d.id, false), WINDOWS[0]), s = onPage(l, H, dpr), px = l.viewport.h / l.rows / n;
+      assert(Number.isInteger(n) && n >= 1 && l.pointerSubpixels === n, d.id);
+      if (d.fill.pointer_subpixels !== undefined) assert(px >= 2 && px <= 4, `${d.id}：${px.toFixed(2)} 个手感像素`);
       // 指着的那一格 ÷ n 往下取整 = 看见的那一格：先指再看 = 直接看；取两遍 = 取一遍
       for (let i = 0; i < 400; i++) {
-        const x = (i * 37.31) % l.viewport.w, y = (i * 19.7) % l.viewport.h, c = s.viewport.cells, { pointerPixelCenter: p, renderPixelCenter: r } = c.cellAt(x, y)!;
-        eq(JSON.stringify(c.cellAt(p.x, p.y)), JSON.stringify({ pointerPixelCenter: p, renderPixelCenter: r }), d.id); eq(JSON.stringify(c.cellAt(r.x, r.y)!.renderPixelCenter), JSON.stringify(r), d.id);
+        const x = (i * 37.31) % l.viewport.w, y = (i * 19.7) % l.viewport.h, c = s.viewport.cells, { pointerSubpixelCenter: p, renderPixelCenter: r } = c.cellAt(x, y)!;
+        eq(JSON.stringify(c.cellAt(p.x, p.y)), JSON.stringify({ pointerSubpixelCenter: p, renderPixelCenter: r }), d.id); eq(JSON.stringify(c.cellAt(r.x, r.y)!.renderPixelCenter), JSON.stringify(r), d.id);
         if (n === 1) eq(JSON.stringify(p), JSON.stringify(r), d.id);
       }
     }
@@ -127,7 +127,7 @@ describe("屏是 3D 的唯一视口", () => {
 
   it("源码：取格只在该取的地方——指着哪归拾取基座，看见的那一格归绘制的 seenRayOf；在不在屏里只在 screen-layout 判", () => {
     const files = reachable("src/app/boot.ts"), who = (re: RegExp): string => files.filter((f) => re.test(code(read(f)).replace(/^import[^\n]*$/gm, ""))).sort().join("、");
-    eq(who(/\?\.pointerPixelCenter\b/), "src/systems/pointer-frame/aim.ts", "取到鼠标位置的像素只在拾取基座");
+    eq(who(/\?\.pointerSubpixelCenter\b/), "src/systems/pointer-frame/aim.ts", "取到鼠标位置的子像素只在拾取基座");
     eq(who(/\?\.renderPixelCenter\b/), "src/user-space/tools/paint/brush.ts", "取到渲染像素的正中只在 seenRayOf 那个文件");
     eq(who(/\.cellAt\(/), ["src/systems/pointer-frame/aim.ts", "src/user-space/tools/paint/brush.ts"].join("、"), "问格只有这两个文件；别处用 aimAt、onScreen、pointedSample");
     const COMPARES = /[<>]=?\s*[\w.()]*\b(vp|viewport|v)(\(\))?\.(w|h|full)\b|\b(vp|viewport|v)(\(\))?\.(w|h|full)\s*[<>]/, IN_OR_OUT = /^src\/(user-space\/(input-devices|input-abstraction|tools|interaction)|systems|freeform)\//;

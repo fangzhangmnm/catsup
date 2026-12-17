@@ -33,8 +33,8 @@ export interface Viewport { w: number; h: number; full?: number; cells?: ScreenC
  *  一个问法：屏上一点 → 指着的格，或者没有（null = 屏外。位置定义在整个平面上，格只在屏里面）。
  *  谁能叫（守卫 test/screen-viewport-guard.test.ts）：拾取基座 ./aim.ts 和 src/user-space/tools/paint/brush.ts；别处用 aim.ts 的 aimAt、onScreen、pointedSample。 */
 export interface ScreenCell {
-  /** 鼠标位置的像素的正中：问几何是谁（点选、吸附、把手、落点）照它。 */
-  readonly pointerPixelCenter: { x: number; y: number };
+  /** 鼠标位置的子像素的正中：问几何是谁（点选、吸附、把手、落点）照它。 */
+  readonly pointerSubpixelCenter: { x: number; y: number };
   /** 它所在的渲染像素的正中：那一格显示的就是正中那一点，问显示的是什么（画、取 texel）照它。 */
   readonly renderPixelCenter: { x: number; y: number };
 }
