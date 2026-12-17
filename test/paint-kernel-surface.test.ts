@@ -73,6 +73,7 @@ const NEW_LINE: Readonly<Record<string, Readonly<Record<string, readonly string[
     "src/common/gl2-port.ts": ["Gl2Port", "ExternalTexture"],   // 内核的显卡接口的类型；ExternalTexture = 包进来的薄层
     "src/backend/plugins/warp-by-table.ts": ["warpByTable"],   // 照表搬 texel（绘制工单第 13 刀的动词，user 12-12 批的就是这一刀本身；第 16 刀接上：uv 变了画跟着走）
     "src/backend/filters/index.ts": ["getFilterKernel"],   // 调色的算法（绘制工单第 63 刀，user 2026-12-15 批）：色相 / 饱和度 / 亮度 / 对比、色彩平衡，和画画软件同一份
+    "src/common/blend-modes.ts": ["BLEND_MODES"],   // 混合模式的名单（绘制工单第 88 刀，user 2026-12-16 听过之后照加）：图层的抽屉里几选一、命令查词；不手抄一份
     "src/backend/algorithms/color-cluster.ts": ["clusterColors", "partitionByNearest"],   // 按颜色拆图层（绘制工单第 64 刀，user 2026-12-15 批）：挑几种代表色、每个 texel 归最近的一种，和画画软件同一份
     "src/backend/gl/stamp-falloff.ts": ["STAMP_FALLOFF_GLSL"],   // 笔尖边缘的曲线的 GLSL（绘制返工工单第 4 刀，user 2026-12-17 批）：在显卡上算笔迹缓冲用，和画画软件的笔同一条
     "src/shell/browser-gl2-port.ts": ["BrowserGl2Port"],   // 浏览器里的显卡接口：建在 app 壳递进来的画面上（系统层以下的白名单里那一样浏览器的东西，user 12-09 批）

@@ -322,3 +322,5 @@
 - **「写一种有底座的内容必须经它的底座」这条规矩还没想好；UV 系统、「选」现在没照它做**（2026-12-16，Claude Opus 5.5）：正文和 user 的猜想 = `20261216-dictionary-round-ledger.md` 第 1 条。
 
 - **绘制返工第 6 刀验收时要审的一条：命令跑完，留下来的 `ctx.call`、`ctx.participants` 作废**（2026-12-16，Claude Opus 5.5；user：「ctx.call记账，到时候验收的时候审」）：工单里没有，施工时加的。理由、做法、会挡住什么 = `20261216-paint-rework-workorder.md` 第二十二节第 5 条。审过就划掉。
+
+- **图层的合并、复制、清空在画的底座里是第二份**（绘制工单第 88 刀，2026-12-17，Claude Opus 5.5；user 12-15 定的过渡做法：「先ad hoc的做，我能用」）：`src/paint-blob/painting.ts` 的 `layer_merge_down`、`mergeDownRefusal`（能不能合的几条规矩、合成的输入）照画画内核的 `src/backend/layers-face.ts` 抄的，真相 = 那一份；`layer_merge_visible` 画画没有，是三维写的。什么时候还：三维改成经画画的 API 做图层操作时，这几样删掉、改成叫那一头，合并看得见的在画画的 API 上补。

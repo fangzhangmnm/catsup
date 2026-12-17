@@ -4,18 +4,20 @@
 //   没有画布 = 放画笔前提给的那一颗「创建画布…」（同一个弹窗，交互内核照工具护栏那一颗的路走）；还收着的画这一页自己叫解开。
 // 每样知识的主人：
 //   · 一个定义有哪几张 image = 绘制系统的 image_mapping（readImageMapping）；一张 image 里有哪几个图层 = 绘制系统的读法 paintLayers。这里只读。
-//   · 改图层（藏起、改名、换先后、新建、删、不透明度）= 绘制系统的四条命令 paint.add_layer / remove_layer / set_layer / move_layer，一下 = 一步、进撤销。
+//   · 改图层（藏起、改名、换先后、新建、删、不透明度）= 绘制系统的命令 paint.add_layer / remove_layer / set_layer / move_layer / duplicate_layer / clear_layer / merge_layer_down / merge_visible_layers，一下 = 一步、进撤销。
 //   · paint target（画笔写进哪一张）、点着的图层（画在哪一层）= 工作台的视图（PAINT_TARGET、PAINT_LAYER；不是命令、不进撤销）。点一行 = 写这两格。
 //     视图里存的是位置（从最底下往上第几个），位置 → 图层只在 ../pointed-layer.ts 换；画笔问同一个函数。
 //   · 这一页自己做的新建、删、换先后之后，「点着的」跟着那一层走（新建 = 点着新的那一个；删 = 点着它下面那一个）；撤销、脚本挪了图层不跟（位置留着，看得见点着的换了）。
-//   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（现在只有不透明度；
-//     以后的混合模式、锁透明进这里），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
+//   · 抽屉（同一天第二轮；user：「不透明度之类的东西能不能是点开图层之后的抽屉」）：再点一次点着的那一个图层 = 在它下面展开这个图层自己的设置（混合模式、不透明度；
+//     以后的锁透明进这里），再点收起；点着别的、换了一张画 = 收起。开没开只在这扇窗里记着。抽屉里的一格 = 行的 drawer 里的字段，改了走 set(LIST_GROUP, …)。
 //   · 行尾只留「状态」（眼睛）和「…」（2026-12-14 tentative，和层级页同一套）：点眼睛 = 显示 / 藏起；按住划过几行 = 一步改完；Alt+点 = 只显示这一层（同一张画的别的都藏起，再 Alt+点 = 都显示）。
 //     「…」（每一行都有，界面零件库 0.9.1；user 12-14「ipad右键不方便」）= 改名、上移、下移、移到最上、移到最下、设置（抽屉）、删掉，都对着那一行——不拖也能排先后。
 //   · 读不了的节点（绘制工单第 58 刀，2026-12-15，Claude Fable 5.2）：图层栈里这一版的画画内核读不了的东西（画画仓 ORA 4：别的程序、更新的版本写的图层）。
 //     照它在图层栈里的位置排一行、画淡，不是图层：点了只说一句，不能点着、不能画、不能改名、不能拖、没有眼睛和「…」；存的时候内核原样写回。别的图层照常能越过它换先后。
 //   · 调色（绘制工单第 63 刀，2026-12-15，Claude Opus 5.5）：「…」里的「色相 / 饱和度 / 亮度…」「色彩平衡…」= 对着那一行开弹窗；有哪几种、哪几格 = ./layer-adjust.ts。
 //   · 按颜色拆开（绘制工单第 64 刀，2026-12-15，Claude Opus 5.5）：「…」里的「按颜色拆开…」= 对着那一行开弹窗（./layer-split.ts）；拆的是点着的那一个 = 之后点着拆出来的最上面一个。
+//   · 复制、清空、向下合并、合并看得见的（绘制工单第 88 刀，2026-12-17，Claude Opus 5.5）：都在「…」里，一下 = 一步；点着的跟着：复制 = 点着抄出来的那一个，
+//     合并 = 合没了的是点着的那一个就点着留下的那一个。能不能做问绘制系统（paintLayerState、paintMergeVisibleRefusal），这里只把原因写成给人看的话。混合模式 = 抽屉里的一格。
 //   · 背景那一行（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：每张画的图层下面最后一行「背景」= 这张画自己的背景（一个颜色、一个眼睛；住画里，读法 paintBackground、
 //     改 = paint.set_background，一下 = 一步）。它不是图层：不能点着、不能画、不能改名、不能拖。眼睛开着 = 没画的地方是这个颜色；关着 = 没画的地方是洞。
 //     点这一行（或者它的「…」› 颜色）= 在它下面展开抽屉，里面一格颜色（色块点了 = 取色面板指着它）。这之前存的画没有背景色：第一次点开眼睛时这里明写白色一起交。
@@ -23,9 +25,9 @@
 // 排法：一张 image 一行（第 0 层），它的图层排在下面（第 1 层），最上面的图层排在最前（照画画软件的图层面板）。图层不分组（第一期不露图层组）。
 import type { AssetDoc, AssetReader, Guid } from "../../../document-model/asset-workpiece/index.ts";
 import type { ApiCall } from "../../../systems/api/index.ts";
-import { IMAGE_MAPPING, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
+import { IMAGE_MAPPING, LAYER_BLEND_MODES, MAX_LAYERS, NEW_IMAGE_BACKGROUND, paintBackground, paintLayerColors, paintLayers, paintLayerState, paintMergeVisibleRefusal, paintUnreadableNodes, readImageMapping, readyPaintImage, type PaintLayer } from "../../../systems/paint/index.ts";
 import { Painting } from "../../../paint-blob/painting.ts";
-import type { ColorOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
+import type { ColorOption, EnumOption, NumberOption, OptionValue } from "../../../controller/tool-options.ts";
 import { LIST_GROUP, LIST_RENAME, type InteractionActionItem, type ListAction, type ListDisplay, type ListMark, type ListRow } from "../ui-interface.ts";
 import { pointedLayer } from "../pointed-layer.ts";
 import { NO_SCENE } from "../../tools/base.ts";
@@ -60,15 +62,22 @@ export interface PaintLayersDeps {
   refuse(text: string): void;
 }
 const TITLE = "图层";
-const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名、调色、按颜色拆开。";
+const HELP = "每张画最下面一行「背景」= 这张画自己的底：眼睛开着，没画的地方是背景色；关着，没画的地方是洞。点「背景」= 展开它的颜色。\n只在绘制模式里有这一页。现在这一层的定义里的每张画（image_mapping 的每一项）和它的图层；上面的图层盖在下面的上面。\n点一个图层 = 之后的笔画在这一层；再点一次 = 在它下面展开设置（混合模式、不透明度），再点收起。点一张画 = 画笔写进这一张。眼睛 = 合成的时候露不露（按住往上下划 = 一次改几个；Alt+点 = 只显示这一层）；拖着、或者点着的那一行的「…」= 换先后、改名、复制、合并、调色、按颜色拆开、清空。";
 const ADD = "paint_layers.add", REMOVE = "paint_layers.remove", CREATE = "paint_layers.create_canvas";
 /** 「…」里的几项的 id。 */
-const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER = "drawer", M_REMOVE = "remove";
+const M_UP = "up", M_DOWN = "down", M_TOP = "top", M_BOTTOM = "bottom", M_DRAWER = "drawer", M_REMOVE = "remove", M_DUPLICATE = "duplicate", M_CLEAR = "clear", M_MERGE_DOWN = "merge_down", M_MERGE_VISIBLE = "merge_visible";
 /** 调色的几项：M_ADJUST + 那一种的 id。 */
 const M_ADJUST = "adjust:", M_SPLIT = "split";
 const BG_COLOR: ColorOption = { kind: "color", label: "背景色", def: NEW_IMAGE_BACKGROUND.color, scope: "session" };
 const BG_COLOR_KEY = "background_color", M_BG_COLOR = "background_color";
 const OPACITY: NumberOption = { kind: "number", label: "不透明度", def: 1, min: 0, max: 1, step: 0.01, scope: "session", control: { name: "slider" } };
+/** 混合模式给人看的名字，照画画软件。哪几种、什么先后 = 绘制系统的 LAYER_BLEND_MODES（这里没写到的露它自己的词）。 */
+const MODE_LABEL: Readonly<Record<string, string>> = { "source-over": "正常", multiply: "正片叠底", screen: "滤色", overlay: "叠加", darken: "变暗", lighten: "变亮", "color-dodge": "颜色减淡", "color-burn": "颜色加深",
+  "hard-light": "强光", "soft-light": "柔光", difference: "差值", exclusion: "排除" };
+const modeLabel = (mode: string): string => MODE_LABEL[mode] ?? mode;
+const MODE: EnumOption = { kind: "enum", label: "混合模式", def: "source-over", scope: "session", values: LAYER_BLEND_MODES.map((id) => ({ id, label: modeLabel(id) })) };
+const MERGE_DOWN_WHY = { bottom: "下面没有图层了", belowNotLayer: "正下方不是图层", belowClipped: "下面的图层开着剪贴蒙版", empty: "这个图层是空白的" } as const;
+const MERGE_VISIBLE_WHY = { oneVisible: "看得见的图层不到两个", groups: "这张画里有图层组" } as const;
 const imageRow = (semantic: string): string => `i:${semantic}`;
 const backgroundRow = (semantic: string): string => `b:${semantic}`;
 const layerRow = (semantic: string, layer: number): string => `l:${layer}:${semantic}`;
@@ -141,9 +150,10 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         const n = unreadable[u];
         rows.push({ id: unreadableRow(m.name, n.guid), depth: 1, label: `读不了的节点（${n.name || n.tag || "没有名字"}）`, icon: "help", caret: null, marks: ["hidden"], cells: [], rename: false, drag: false });
       } };
+      const full = layers.length >= MAX_LAYERS ? `一张画最多 ${MAX_LAYERS} 个图层` : null, noMergeVisible = paintMergeVisibleRefusal(reader, asset, m.name);
       unreadableAt(layers.length);
       for (let i = layers.length - 1; i >= 0; i--) {
-        const l = layers[i], lm: ListMark[] = [], here = m.name === target && pointed !== null && pointed.index === i;
+        const l = layers[i], lm: ListMark[] = [], here = m.name === target && pointed !== null && pointed.index === i, state = paintLayerState(reader, asset, m.name, l.id);
         if (here) lm.push("selected");
         if (!l.visible) lm.push("hidden");
         const top = i === layers.length - 1, bottom = i === 0;
@@ -152,16 +162,20 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
             label: `${l.visible ? "显示着；点了 = 藏起来（合成时不露）" : "藏着；点了 = 显示"}；Alt+点 = 只显示这一层；按住往上下划 = 划过的都一样` },
           menu: [
             { id: LIST_RENAME, label: "改名", icon: "rename" },
-            { id: M_UP, label: "上移", icon: "chevron-up", ...(top ? { disabled: "已经在最上面" } : {}) },
+            { id: M_DUPLICATE, label: "复制图层", icon: "copy", ...(full ? { disabled: full } : {}) },
+            { id: M_DRAWER, label: here && drawerOpen ? "收起设置" : "设置（混合模式、不透明度…）", icon: "settings" },
+            { id: M_UP, label: "上移", icon: "chevron-up", sectionBefore: "", ...(top ? { disabled: "已经在最上面" } : {}) },
             { id: M_DOWN, label: "下移", icon: "chevron-down", ...(bottom ? { disabled: "已经在最下面" } : {}) },
             { id: M_TOP, label: "移到最上", ...(top ? { disabled: "已经在最上面" } : {}) },
             { id: M_BOTTOM, label: "移到最下", ...(bottom ? { disabled: "已经在最下面" } : {}) },
-            { id: M_DRAWER, label: here && drawerOpen ? "收起设置" : "设置（不透明度…）", icon: "settings" },
-            ...LAYER_ADJUSTMENTS.map((a, k) => ({ id: M_ADJUST + a.id, label: `${a.title}…`, ...(k === 0 ? { icon: "sliders" } : {}) })),
-            { id: M_SPLIT, label: "按颜色拆开…", ...(layers.length >= MAX_LAYERS ? { disabled: `一张画最多 ${MAX_LAYERS} 个图层` } : {}) },
+            ...LAYER_ADJUSTMENTS.map((a, k) => ({ id: M_ADJUST + a.id, label: `${a.title}…`, ...(k === 0 ? { icon: "sliders", sectionBefore: "" } : {}) })),
+            { id: M_MERGE_DOWN, label: "向下合并", icon: "merge-layer-down", sectionBefore: "", ...(state?.mergeDown ? { disabled: MERGE_DOWN_WHY[state.mergeDown] } : {}) },
+            { id: M_MERGE_VISIBLE, label: "合并看得见的", icon: "merge-layers", ...(noMergeVisible ? { disabled: MERGE_VISIBLE_WHY[noMergeVisible] } : {}) },
+            { id: M_SPLIT, label: "按颜色拆开…", icon: "separate-colors", ...(full ? { disabled: full } : {}) },
+            { id: M_CLEAR, label: "清空内容", icon: "clear-document", ...(state?.blank ? { disabled: "这个图层是空白的" } : {}) },
             { id: M_REMOVE, label: "删掉", icon: "trash-can", ...(layers.length <= 1 ? { disabled: "一张画至少留一个图层" } : {}) },
           ],
-          ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的混合模式、锁透明也放这里）
+          ...(here && drawerOpen ? { drawer: [{ group: LIST_GROUP, key: "mode", def: MODE, value: l.mode }, { group: LIST_GROUP, key: "opacity", def: OPACITY, value: l.opacity }] } : {}) });   // 抽屉：这个图层自己的设置（以后的锁透明也放这里）
         unreadableAt(i);
       }
       // 背景那一行：这张画自己的背景（不是图层）
@@ -270,6 +284,28 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
     }
     if (r.semantic === d.target()) stepKeeping(asset, [call], "删掉图层", done); else d.step([call], "删掉图层", { done });
   }
+  /** 跑一条会让图层多出来、少掉的命令：一步。point = 做成之后点着谁（它的 id；null = 照旧点着原来那一层）。 */
+  function stepPointing(semantic: string, call: ApiCall, label: string, done: string, point: (had: readonly PaintLayer[], now: readonly PaintLayer[], pointedId: number | null) => number | null): void {
+    const asset = d.layerAsset()!, had = paintLayers(reader, asset, semantic) ?? [], before = semantic === d.target() ? pointedNow(asset)?.layer.id ?? null : null;
+    if (!d.step([call], label, { done }) || semantic !== d.target()) return;
+    const now = paintLayers(reader, asset, semantic) ?? [], want = point(had, now, before) ?? before, i = now.findIndex((l) => l.id === want);
+    if (want !== before) drawerOpen = false;
+    if (i >= 0 && i !== d.pointedAt()) d.setPointedAt(i);
+  }
+  function duplicateLayer(asset: Guid, r: Extract<RowRef, { kind: "layer" }>, name: string): void {
+    stepPointing(r.semantic, { name: "paint.duplicate_layer", args: { asset, semantic: r.semantic, layer: r.layer } }, "复制图层", `复制了图层「${name}」`,
+      (had, now) => now.find((l) => !had.some((x) => x.id === l.id))?.id ?? null);
+  }
+  function mergeDown(asset: Guid, r: Extract<RowRef, { kind: "layer" }>, name: string): void {
+    const all = paintLayers(reader, asset, r.semantic) ?? [], under = all[all.findIndex((l) => l.id === r.layer) - 1];
+    if (!under) return;
+    stepPointing(r.semantic, { name: "paint.merge_layer_down", args: { asset, semantic: r.semantic, layer: r.layer } }, "向下合并", `图层「${name}」合进了「${under.name}」`, (_had, _now, pointed) => (pointed === r.layer ? under.id : null));
+  }
+  function mergeVisible(asset: Guid, semantic: string): void {
+    const seen = (paintLayers(reader, asset, semantic) ?? []).filter((l) => l.visible);
+    if (!seen.length) return;
+    stepPointing(semantic, { name: "paint.merge_visible_layers", args: { asset, semantic } }, "合并看得见的图层", `${seen.length} 个看得见的图层合进了「${seen[0].name}」`, (_had, now, pointed) => (now.some((l) => l.id === pointed) ? null : seen[0].id));
+  }
   /** 按颜色拆开一个图层：开弹窗。确定之后点着的跟着：拆的就是点着的那一个 = 拆出来的最上面一个；不是 = 还是原来那一层。 */
   function splitLayer(asset: Guid, r: Extract<RowRef, { kind: "layer" }>, layerName: string): void {
     const { semantic, layer } = r, had = paintLayers(reader, asset, semantic) ?? [], at = had.findIndex((l) => l.id === layer);
@@ -345,6 +381,10 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
           if (pointedNow(asset)?.layer.id === r.layer && r.semantic === d.target()) drawerOpen = !drawerOpen;
           else { if (r.semantic !== d.target()) d.setTarget(r.semantic); d.setPointedAt(i); drawerOpen = true; }
         }
+        else if (a.item === M_DUPLICATE) duplicateLayer(asset, r, layer.name);
+        else if (a.item === M_MERGE_DOWN) mergeDown(asset, r, layer.name);
+        else if (a.item === M_MERGE_VISIBLE) mergeVisible(asset, r.semantic);
+        else if (a.item === M_CLEAR) d.step([{ name: "paint.clear_layer", args: { asset, semantic: r.semantic, layer: r.layer } }], "清空图层", { done: `清空了图层「${layer.name}」` });
         else if (a.item === M_SPLIT) splitLayer(asset, r, layer.name);
         else if (a.item.startsWith(M_ADJUST)) {
           const kind = LAYER_ADJUSTMENTS.find((x) => M_ADJUST + x.id === a.item);
@@ -367,6 +407,11 @@ export function openPaintLayersList(d: PaintLayersDeps): InteractionList {
         const bg = paintBackground(reader, asset, bgDrawer);
         if (!bg || value === bg.color) return;
         d.step([{ name: "paint.set_background", args: { asset, semantic: bgDrawer, color: value } }], "改背景色", { done: `背景色 ${value}` });
+        return;
+      }
+      if (key === "mode") {   // 抽屉里的混合模式
+        if (asset === null || !p || typeof value !== "string" || value === p.layer.mode) return;
+        d.step([{ name: "paint.set_layer", args: { asset, semantic: d.target(), layer: p.layer.id, mode: value } }], "改图层的混合模式", { done: `图层「${p.layer.name}」的混合模式：${modeLabel(value)}` });
         return;
       }
       if (key !== "opacity" || asset === null || !p || typeof value !== "number") return;

@@ -77,3 +77,5 @@
 - 2026-12-16：第 11 处那一条 `src/app/ui/field-control.ts → @internal/workbench-elements` 换成 `src/app/ui/tree-select.ts → @internal/workbench-elements`（UI 预制件工单第 7 刀；Claude Opus 5.5）：分类下拉原来是 `field-control.ts` 里的一行转出，现在自己一个文件，多了「开着的菜单」的登记；新的预制块「分类列表」也经它取零件库的列表。条数不变。
 
 > 追记 2026-12-16（绘制返工工单第 4 刀，Claude Opus 5.5）：#5「画进撤销库」多一条——画的底座多 import 内核的 `src/backend/gl/stamp-falloff.ts`（`STAMP_FALLOFF_GLSL`，笔尖边缘的曲线的 GLSL，原样转出给 app 壳的 `src/app/stroke-coverage-graphics.ts`）。这个名字 user 2026-12-17 批了（绘制返工工单 15.10 第 8 条）。往外 42 → 43。新的线里新写一个 app 壳的文件 `src/app/stroke-coverage-graphics.ts`（笔迹缓冲在显卡上的那一份，不认识老内核）。
+
+> 追记 2026-12-17（绘制工单第 88 刀，Claude Opus 5.5）：#5「画进撤销库」多一条——画的底座多 import 内核的 `src/common/blend-modes.ts`（`BLEND_MODES`，混合模式的名单：命令查词、图层的抽屉几选一）。这个名字写在工单第 88 刀里，user 2026-12-16 听过「不加就得手抄一份」之后照加。往外 45 → 46。

@@ -86,7 +86,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
       status: (rows, how) => act({ kind: "status", rows, alt: how.alt }),
       menu: (row, anchor) => {   // 「…」：贴着那颗钮弹一层；改名 = 直接在行上改（不交回）
         const items = cur.rows.find((x) => x.id === row)?.menu ?? [];
-        togglePopupMenu<string>({ anchor, align: "end", items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.disabled ? { disabled: true, tip: it.disabled } : it.hint ? { tip: it.hint } : {}) })),
+        togglePopupMenu<string>({ anchor, align: "end", items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.sectionBefore === "" ? { separatorBefore: true } : it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}), ...(it.disabled ? { disabled: true, tip: it.disabled } : it.hint ? { tip: it.hint } : {}) })),
           onPick: (id) => { if (id === LIST_RENAME) page?.tree.startRename(row); else act({ kind: "menu", row, item: id }); } });
       },
     },

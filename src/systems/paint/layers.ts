@@ -10,7 +10,9 @@
 //   存了再开、抄一份（做成唯一、分出来）之后 id 重新给。ORA 里图层没有自己的身份，所以这里没有跨文件稳定的名字可用；
 //   要跨一次打开记住「哪一层」的人（视图里点着的图层）自己定记什么（第 33 刀）。
 // 哪一层是「点着的」不归这一家：系统层不知道界面。paint.stroke 的 layer 不给 = 最上面的一个图层（topLayer）。
-// 第一期不露：混合模式、剪贴蒙版、锁透明、图层组（内核都有；带着这些的画照原样合成、原样存）。
+// 第 88 刀（2026-12-17，Claude Opus 5.5）加的：paint.duplicate_layer、paint.clear_layer、paint.merge_layer_down、paint.merge_visible_layers，paint.set_layer 多可以省的 mode；
+//   给用户态灰掉用的读法 paintLayerState、paintMergeVisibleRefusal。能不能合的规矩在画的底座（那里是第二份，真相 = 画画内核的 LayersFace），这里只问。
+// 第一期不露：剪贴蒙版、锁透明、图层组（内核都有；带着这些的画照原样合成、原样存）。
 //
 // 背景（绘制工单第 61 刀，2026-12-15，Claude Fable 5.2）：一张画 = 一个不是像素的背景（一个颜色、一个眼睛）+ 图层；背景住画里（画画内核，进文件、进撤销）。
 //   读法 paintBackground、命令 paint.set_background 也只做转手。背景色只认画自己的（user 12-15：「以画为准，单一真相，三维不写额外的逻辑」）：
@@ -20,7 +22,7 @@
 import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { defineCommand, type CommandContext, type CommandMapOf } from "../api/registry.ts";
 import type { Param } from "../api/parameter-schema.ts";
-import { PAINTING_MAX_LAYERS, Painting, type PaintingBackgroundView, type PaintingLayer, type PaintingUnreadableNode } from "../../paint-blob/painting.ts";
+import { PAINTING_BLEND_MODES, PAINTING_MAX_LAYERS, Painting, type MergeDownRefusal, type MergeVisibleRefusal, type PaintingBackgroundView, type PaintingLayer, type PaintingUnreadableNode } from "../../paint-blob/painting.ts";
 import { call, cancel, meshOf, paintingOf, type Dict } from "./reads.ts";
 import { COLOR_SEMANTIC, IMAGE_ASSET_TYPE, IMAGE_MAPPING, readImageMapping } from "./properties.ts";
 
@@ -35,6 +37,20 @@ export function paintLayers(reader: AssetReader, asset: Guid, semantic: string =
   const blob = reader.blob(row.image as Guid);
   return blob instanceof Painting ? blob.layers() : null;
 }
+const readPainting = (reader: AssetReader, asset: Guid, semantic: string): Painting | null => {
+  if (!paintLayers(reader, asset, semantic)) return null;
+  const row = readImageMapping((reader.find(asset, []) as Dict)[IMAGE_MAPPING]).find((x) => x.name === semantic)!;
+  return reader.blob(row.image as Guid) as Painting;
+};
+/** 图层能用的混合模式，照画画软件的先后（"source-over" = 正常）；paintLayers 的 mode、paint.set_layer 的 mode 都是这里的词。 */
+export const LAYER_BLEND_MODES = PAINTING_BLEND_MODES;
+/** 一个图层是不是空白的、能不能向下合并（能 = null）。没有这个图层 = null。只读。 */
+export function paintLayerState(reader: AssetReader, asset: Guid, semantic: string, layer: number): { readonly blank: boolean; readonly mergeDown: MergeDownRefusal | null } | null {
+  const p = readPainting(reader, asset, semantic);
+  return p?.layers()!.some((l) => l.id === layer) ? { blank: p.layerIsBlank(layer), mergeDown: p.mergeDownRefusal(layer) } : null;
+}
+/** 看得见的图层为什么不能并成一个（能 = null；没有能读的画 = oneVisible）。只读。 */
+export const paintMergeVisibleRefusal = (reader: AssetReader, asset: Guid, semantic: string): MergeVisibleRefusal | null => { const p = readPainting(reader, asset, semantic); return p ? p.mergeVisibleRefusal() : "oneVisible"; };
 /** 图层栈里这一版的画画内核读不了的一个节点（= 画的包装 Painting.unreadableNodes() 的一行）：不是图层，命令不认它；above = 排在它下面的图层有几个。 */
 export type PaintUnreadableNode = PaintingUnreadableNode;
 /** 一个定义的一个语义的 image 的图层栈里读不了的节点（没有 = 空；绘制工单第 58 刀）。和 paintLayers 同样的时候交 null。只读。 */
@@ -117,19 +133,21 @@ const REMOVE_LAYER = defineCommand({
 
 const SET_LAYER = defineCommand({
   name: "paint.set_layer",
-  doc: "Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity. Only what is given changes. Does nothing and says nothingToSet if none of the three is given, layerNotFound if it is not a layer of the image.",
+  doc: "Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode. Only what is given changes. Does nothing and says nothingToSet if none of the four is given, layerNotFound if it is not a layer of the image, modeNotRight if mode is not one of the words.",
   params: {
     asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER,
     name: { schema: { kind: "string" }, optional: true, doc: "The new name (not empty)." },
     visible: { schema: { kind: "boolean" }, optional: true, doc: "Whether the layer shows in the composited image." },
     opacity: { schema: { kind: "number" }, optional: true, doc: "0 to 1." },
+    mode: { schema: { kind: "string" }, optional: true, doc: `How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): ${LAYER_BLEND_MODES.join(", ")}.` },
   },
   run(ctx, args) {
     const C = "paint.set_layer", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
     layerOf(C, painting, image, args.layer);
-    if (args.name === undefined && args.visible === undefined && args.opacity === undefined) cancel(C, "nothingToSet", { image }, "none of name, visible, opacity is given");
+    if (args.name === undefined && args.visible === undefined && args.opacity === undefined && args.mode === undefined) cancel(C, "nothingToSet", { image }, "none of name, visible, opacity, mode is given");
+    if (args.mode !== undefined && !LAYER_BLEND_MODES.includes(args.mode)) cancel(C, "modeNotRight", { image, mode: args.mode }, `mode is one of ${LAYER_BLEND_MODES.join(", ")}`);
     if (args.opacity !== undefined && !(args.opacity >= 0 && args.opacity <= 1)) cancel(C, "opacityNotRight", { image, opacity: args.opacity }, "opacity is from 0 to 1");
-    edit(ctx, image, { op: "layer_set", layer: args.layer, ...(args.name !== undefined ? { name: args.name } : {}), ...(args.visible !== undefined ? { visible: args.visible } : {}), ...(args.opacity !== undefined ? { opacity: args.opacity } : {}) });
+    edit(ctx, image, { op: "layer_set", layer: args.layer, ...(args.name !== undefined ? { name: args.name } : {}), ...(args.visible !== undefined ? { visible: args.visible } : {}), ...(args.opacity !== undefined ? { opacity: args.opacity } : {}), ...(args.mode !== undefined ? { mode: args.mode } : {}) });
     return null;
   },
 });
@@ -151,6 +169,55 @@ const MOVE_LAYER = defineCommand({
   },
 });
 
+const DUPLICATE_LAYER = defineCommand({
+  name: "paint.duplicate_layer",
+  doc: "Puts a copy of one layer of the image of one entry of image_mapping right above it: same pixels, name, visibility, opacity and blend mode. Does nothing and says layerNotFound if it is not a layer of the image, tooManyLayers if the image already holds as many layers as it can. Returns { layer }: the id of the copy.",
+  params: { asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER },
+  run(ctx, args) {
+    const C = "paint.duplicate_layer", { image, painting } = imageToPaint(C, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC);
+    layerOf(C, painting, image, args.layer);
+    if (painting.layers()!.length >= PAINTING_MAX_LAYERS) cancel(C, "tooManyLayers", { image, most: PAINTING_MAX_LAYERS }, `image ${image} already has ${PAINTING_MAX_LAYERS} layers`);
+    return { layer: (edit(ctx, image, { op: "layer_duplicate", layer: args.layer }) as { readonly layer: number }).layer };
+  },
+});
+
+const CLEAR_LAYER = defineCommand({
+  name: "paint.clear_layer",
+  doc: "Makes every texel of one layer of the image of one entry of image_mapping blank. The layer stays, with its name, visibility, opacity and blend mode. Does nothing and says layerNotFound if it is not a layer of the image, layerBlank if it is blank already.",
+  params: { asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER },
+  run(ctx, args) {
+    const C = "paint.clear_layer", { image, painting } = imageToPaint(C, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC);
+    layerOf(C, painting, image, args.layer);
+    if (painting.layerIsBlank(args.layer)) cancel(C, "layerBlank", { image, layer: args.layer }, `layer ${args.layer} is blank already`);
+    edit(ctx, image, { op: "layer_clear", layer: args.layer });
+    return null;
+  },
+});
+
+const MERGE_LAYER_DOWN = defineCommand({
+  name: "paint.merge_layer_down",
+  doc: "Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below), belowClipped (the one below has a clipping mask and this one does not) or empty (this layer is blank). Returns { layer }: the id of the layer that stays.",
+  params: { asset: P_GUID, semantic: P_SEMANTIC, layer: P_LAYER },
+  run(ctx, args) {
+    const C = "paint.merge_layer_down", { image, painting } = imageToPaint(C, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC);
+    layerOf(C, painting, image, args.layer);
+    const no = painting.mergeDownRefusal(args.layer);
+    if (no) cancel(C, "cannotMergeDown", { image, layer: args.layer, why_not: no }, `layer ${args.layer} cannot be merged down: ${no}`);
+    return { layer: (edit(ctx, image, { op: "layer_merge_down", layer: args.layer }) as { readonly layer: number }).layer };
+  },
+});
+
+const MERGE_VISIBLE_LAYERS = defineCommand({
+  name: "paint.merge_visible_layers",
+  doc: "Merges all visible layers of the image of one entry of image_mapping into the lowest of them, which keeps its id, name and place and gets opacity 1 and normal blending. Hidden layers stay as they are. The background of the image is not merged in. Does nothing and says cannotMergeVisible with why_not = oneVisible (fewer than two layers are visible) or groups (the image has layer groups). Returns { layer }: the id of the layer that stays.",
+  params: { asset: P_GUID, semantic: P_SEMANTIC },
+  run(ctx, args) {
+    const C = "paint.merge_visible_layers", { image, painting } = imageToPaint(C, ctx.reader, args.asset, args.semantic ?? COLOR_SEMANTIC), no = painting.mergeVisibleRefusal();
+    if (no) cancel(C, "cannotMergeVisible", { image, why_not: no }, `the visible layers of image ${image} cannot be merged: ${no}`);
+    return { layer: (edit(ctx, image, { op: "layer_merge_visible" }) as { readonly layer: number }).layer };
+  },
+});
+
 const SET_BACKGROUND = defineCommand({
   name: "paint.set_background",
   doc: "Changes the background of the image of one entry of image_mapping: its color, whether it shows. An image is a background (one color and one switch, not pixels) under its layers. Showing with a color = the composited image is opaque (that color wherever nothing is painted); otherwise the composited image keeps its alpha, and the display draws a hole wherever alpha is under one half. Only what is given changes. Does nothing and says nothingToSet if neither is given, colorNotRight if color is not \"#rrggbb\", backgroundHasNoColor if visible is true while the background has no color and none is given (an image saved before backgrounds existed has none).",
@@ -169,6 +236,6 @@ const SET_BACKGROUND = defineCommand({
   },
 });
 
-/** 图层的四条命令，和背景的一条。 */
-export const LAYER_COMMANDS = Object.freeze([ADD_LAYER, REMOVE_LAYER, SET_LAYER, MOVE_LAYER, SET_BACKGROUND] as const);
+/** 图层的八条命令，和背景的一条。 */
+export const LAYER_COMMANDS = Object.freeze([ADD_LAYER, REMOVE_LAYER, SET_LAYER, MOVE_LAYER, DUPLICATE_LAYER, CLEAR_LAYER, MERGE_LAYER_DOWN, MERGE_VISIBLE_LAYERS, SET_BACKGROUND] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof LAYER_COMMANDS> {} }
