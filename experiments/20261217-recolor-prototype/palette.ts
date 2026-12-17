@@ -1,8 +1,8 @@
 // experiments/20261217-recolor-prototype/palette.ts —— 从一张画里取出几个色块、每个 texel 归哪几个色块、改一个色块画怎么变。
 // created 2026-12-17 by Claude Opus 5.5（绘制工单第 77 刀）。算法 = experiments/20261215-recolor/recolor.py 照搬（OKLab、明度的权重压到 0.35）；改了一头要改另一头，对拍 = run.mjs。
-// 不认识模型、不认识界面：进来的是字节，出去的是色块的中心和一段 GLSL。
+// 不认识模型、不认识界面：进来的是字节，出去的是色块。哪几个色块是同一样东西、怎么调 = materials.ts；平涂的画怎么取色块 = flat.ts。
 export type V3 = [number, number, number];
-const WL = 0.35;
+export const WL = 0.35;
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 /** sRGB 的三个字节 → OKLab。 */
 export function lab(r: number, g: number, b: number): V3 {
@@ -43,33 +43,3 @@ export function swatchesOf(rgba: Uint8ClampedArray, k: number): Swatch[] {
   return c.map((feat, i) => ({ feat, share: members[i]!.length / labs.length, center: [0, 1, 2].map((j) => median(members[i]!.map((l) => l[j]!))) as V3 }))
     .filter((s) => s.share > 0).sort((a, b) => b.share - a.share);
 }
-/** 一个颜色主要归哪个色块。 */
-export const ownerOf = (s: readonly Swatch[], r: number, g: number, b: number) => { const l = lab(r, g, b); return nearest(s.map((x) => x.feat), [l[0] * WL, l[1], l[2]]); };
-
-export const MAX_SWATCHES = 12;
-/** 换颜色的那一遍：每个 texel 照离各个色块的远近软归属（和 recolor.py 的 groups / change / rgb 同式）。 */
-export const RECOLOR_FS = `#version 300 es
-precision highp float; precision highp int;
-uniform sampler2D uSrc; uniform int uN; uniform vec3 uFeat[${MAX_SWATCHES}], uFrom[${MAX_SWATCHES}], uTo[${MAX_SWATCHES}]; uniform bool uEdited[${MAX_SWATCHES}];
-out vec4 o;
-vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(vec3(.04045), c)); }
-vec3 enc(vec3 c) { c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(vec3(.0031308), c)); }
-vec3 toLab(vec3 s) { vec3 c = lin(s);
-  vec3 q = pow(max(vec3(dot(c, vec3(.4122214708, .5363325363, .0514459929)), dot(c, vec3(.2119034982, .6806995451, .1073969566)), dot(c, vec3(.0883024619, .2817188376, .6299787005))), 0.), vec3(1. / 3.));
-  return vec3(dot(q, vec3(.2104542553, .7936177850, -.0040720468)), dot(q, vec3(1.9779984951, -2.4285922050, .4505937099)), dot(q, vec3(.0259040371, .7827717662, -.8086757660))); }
-vec3 toLin(vec3 l) { vec3 q = vec3(l.x + .3963377774 * l.y + .2158037573 * l.z, l.x - .1055613458 * l.y - .0638541728 * l.z, l.x - .0894841775 * l.y - 1.2914855480 * l.z); q = q * q * q;
-  return vec3(dot(q, vec3(4.0767416621, -3.3077115913, .2309699292)), dot(q, vec3(-1.2684380046, 2.6097574011, -.3413193965)), dot(q, vec3(-.0041960863, -.7034186147, 1.7076147010))); }
-bool inside(vec3 l) { vec3 r = toLin(l); return all(greaterThanEqual(r, vec3(-1e-4))) && all(lessThanEqual(r, vec3(1.0001))); }
-void main() {
-  vec4 t = texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0); vec3 l = toLab(t.rgb), f = l * vec3(${WL}, 1., 1.), n = l; float sum = 0.; float w[${MAX_SWATCHES}]; bool any = false;
-  for (int i = 0; i < uN; i++) { vec3 d = f - uFeat[i]; float q = dot(d, d) + 1e-6; w[i] = 1. / (q * q); sum += w[i]; }
-  for (int i = 0; i < uN; i++) if (uEdited[i]) { any = true;
-    vec3 s = uFrom[i], g = uTo[i]; float cs = length(s.yz), ct = length(g.yz), a = (ct > 1e-6 ? atan(g.z, g.y) : 0.) - (cs > 1e-6 ? atan(s.z, s.y) : 0.), k = min(ct / max(cs, .02), 3.);
-    float s0 = clamp(s.x, .05, .95), L = l.x < s0 ? l.x * g.x / s0 : 1. - (1. - l.x) * (1. - g.x) / (1. - s0);
-    vec2 ab = mat2(cos(a), sin(a), -sin(a), cos(a)) * l.yz * k;
-    n += (vec3(L, ab) - l) * w[i] / sum; }
-  if (!any) { o = vec4(t.rgb, 1.); return; }
-  n.x = clamp(n.x, 0., 1.);
-  if (!inside(n)) { float lo = 0., hi = 1.; for (int i = 0; i < 14; i++) { float m = (lo + hi) * .5; if (inside(vec3(n.x, n.yz * m))) lo = m; else hi = m; } n.yz *= lo; }   // 出了 sRGB 就收饱和度
-  o = vec4(enc(toLin(n)), 1.);
-}`;
