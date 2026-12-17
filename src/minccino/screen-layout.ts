@@ -79,7 +79,7 @@ export function layoutScreen(sc: ScreenSpec, W: number, H: number, dpr: number):
 export interface ScreenOnPage {
   readonly left: number; readonly top: number; readonly width: number; readonly height: number;
   /** 视口，带着屏上两种格的取法（cells）。 */
-  readonly viewport: ScreenViewport & { readonly cells: ScreenCellCenters };
+  readonly viewport: ScreenViewport & { readonly cells: ScreenCellLookup };
   /** 画面几格（渲染像素）、一格横竖各分成几个鼠标位置的像素。 */
   readonly cols: number; readonly rows: number; readonly pointerPixels: number;
   /** 画布上的一点（CSS 像素）→ 屏上的一点（手感像素，屏的左上角起）。 */
@@ -89,30 +89,29 @@ export interface ScreenOnPage {
   /** 一个手感像素有多少个 CSS 像素（长度换算；竖直为准）。 */
   cssPerFeelPixel(): number;
 }
-/** 屏上的一点（手感像素）→ 盖着它的那一格的正中（手感像素）。形状同 src/systems/pointer-frame 的 ScreenCells。
+/** 屏上的一点（手感像素，可以在屏外面：负的、超出屏的宽高）→ 指着的格，或者没有。形状同 src/systems/pointer-frame 的 ScreenCells。
+ *  位置定义在整个平面上，格只在屏里面存在（2026-12-17 user 定；ai-docs/20261216-render-correctness-and-precision.md 第六节）：
+ *  null = 这一点在屏外。「在不在屏里」全程序只在这里判，别处问它，不自己和视口的宽高比。
  *  格 = 左闭右开、上闭下开。格线照 toScreen 同一句算，再用比较号比：指针正好压在格线上（鼠标的坐标是整数，常有）也不会因为小数的尾巴落到隔壁一格。不加容差。 */
-export interface ScreenCellCenters {
-  /** 渲染像素：那一格显示的就是正中那一点。 */
-  renderPixelCenter(x: number, y: number): { x: number; y: number };
-  /** 鼠标位置的像素：指着的那一格。 */
-  pointerPixelCenter(x: number, y: number): { x: number; y: number };
+export interface ScreenCellLookup {
+  /** 真相只有一个 = 鼠标位置的像素；它的格号 ÷ 份数往下取整 = 它所在的渲染像素。两个正中都是手感像素。 */
+  cellAt(x: number, y: number): { readonly pointerPixelCenter: { x: number; y: number }; readonly renderPixelCenter: { x: number; y: number } } | null;
 }
 export function onPage(l: ScreenLayout, canvasH: number, dpr: number): ScreenOnPage {
   const left = l.x / dpr, top = (canvasH - l.y - l.h) / dpr, width = l.w / dpr, height = l.h / dpr, v = l.viewport;
   const toScreen = (x: number, y: number): { x: number; y: number } => ({ x: ((x - left) / width) * v.w, y: ((y - top) / height) * v.h });
-  /** 一个渲染像素横竖各分成 n 份：屏上一点落在哪一份里，交它的正中。 */
-  const centerIn = (n: number) => {
-    /** 从左上角数第 c 列、第 r 行（可以带小数）那条线在屏上的哪里。 */
-    const lineAt = (c: number, r: number): { x: number; y: number } => toScreen((l.x + (c * l.kx) / n) / dpr, (canvasH - l.y - l.h + (r * l.ky) / n) / dpr);
-    return (x: number, y: number): { x: number; y: number } => {
-      let c = Math.floor((x / v.w) * l.cols * n), r = Math.floor((y / v.h) * l.rows * n);
-      if (x < lineAt(c, 0).x) c--; else if (x >= lineAt(c + 1, 0).x) c++;
-      if (y < lineAt(0, r).y) r--; else if (y >= lineAt(0, r + 1).y) r++;
-      return lineAt(c + 0.5, r + 0.5);
-    };
+  const n = l.pointerPixels;
+  /** 一个渲染像素横竖各分成 m 份时，从左上角数第 c 列、第 r 行（可以带小数）那条线在屏上的哪里。 */
+  const lineAt = (m: number, c: number, r: number): { x: number; y: number } => toScreen((l.x + (c * l.kx) / m) / dpr, (canvasH - l.y - l.h + (r * l.ky) / m) / dpr);
+  const cellAt: ScreenCellLookup["cellAt"] = (x, y) => {
+    let c = Math.floor((x / v.w) * l.cols * n), r = Math.floor((y / v.h) * l.rows * n);
+    if (x < lineAt(n, c, 0).x) c--; else if (x >= lineAt(n, c + 1, 0).x) c++;
+    if (y < lineAt(n, 0, r).y) r--; else if (y >= lineAt(n, 0, r + 1).y) r++;
+    if (!(c >= 0 && c < l.cols * n && r >= 0 && r < l.rows * n)) return null;
+    return { pointerPixelCenter: lineAt(n, c + 0.5, r + 0.5), renderPixelCenter: lineAt(1, Math.floor(c / n) + 0.5, Math.floor(r / n) + 0.5) };
   };
   return {
-    left, top, width, height, viewport: { ...v, cells: { renderPixelCenter: centerIn(1), pointerPixelCenter: centerIn(l.pointerPixels) } }, cols: l.cols, rows: l.rows, pointerPixels: l.pointerPixels,
+    left, top, width, height, viewport: { ...v, cells: { cellAt } }, cols: l.cols, rows: l.rows, pointerPixels: l.pointerPixels,
     toScreen,
     toCanvas: (x, y) => ({ x: left + (x / v.w) * width, y: top + (y / v.h) * height }),
     cssPerFeelPixel: () => height / v.h,

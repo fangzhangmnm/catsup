@@ -108,22 +108,35 @@ describe("屏是 3D 的唯一视口", () => {
       if (d.fill.pointer_pixels !== undefined) assert(px >= 2 && px <= 4, `${d.id}：${px.toFixed(2)} 个手感像素`);
       // 指着的那一格 ÷ n 往下取整 = 看见的那一格：先指再看 = 直接看；取两遍 = 取一遍
       for (let i = 0; i < 400; i++) {
-        const x = (i * 37.31) % l.viewport.w, y = (i * 19.7) % l.viewport.h, c = s.viewport.cells, p = c.pointerPixelCenter(x, y), r = c.renderPixelCenter(x, y);
-        eq(JSON.stringify(c.renderPixelCenter(p.x, p.y)), JSON.stringify(r), d.id); eq(JSON.stringify(c.pointerPixelCenter(p.x, p.y)), JSON.stringify(p), d.id);
+        const x = (i * 37.31) % l.viewport.w, y = (i * 19.7) % l.viewport.h, c = s.viewport.cells, { pointerPixelCenter: p, renderPixelCenter: r } = c.cellAt(x, y)!;
+        eq(JSON.stringify(c.cellAt(p.x, p.y)), JSON.stringify({ pointerPixelCenter: p, renderPixelCenter: r }), d.id); eq(JSON.stringify(c.cellAt(r.x, r.y)!.renderPixelCenter), JSON.stringify(r), d.id);
         if (n === 1) eq(JSON.stringify(p), JSON.stringify(r), d.id);
       }
     }
   });
 
-  it("源码：取格只在该取的地方——指着哪归拾取基座，看见的那一格归绘制的 seenRayOf", () => {
+  it("格只在屏里面：左上的边算屏里、右下的边不算；外面一个都没有（2026-12-17，渲染精确性那一页第六节）", () => {
+    for (const { id, spec } of SCREENS) for (const win of WINDOWS) {
+      const { l, H, dpr } = at(spec, win), s = onPage(l, H, dpr), v = l.viewport, has = (x: number, y: number): boolean => s.viewport.cells.cellAt(x, y) !== null, e = 1e-6;
+      // 屏的四条边照设备像素算出来的那条线问（指针正好压在上面）
+      const a = s.toScreen(l.x / dpr, (H - l.y - l.h) / dpr), b = s.toScreen((l.x + l.w) / dpr, (H - l.y) / dpr), who = `${id} @ ${win.join("×")}`;
+      assert(has(a.x, a.y) && has(b.x - e, b.y - e) && has(v.w / 2, v.h / 2), `${who}：屏里`);
+      for (const [x, y] of [[a.x - e, v.h / 2], [v.w / 2, a.y - e], [b.x, v.h / 2], [v.w / 2, b.y], [-300, -300], [v.w + 300, v.h / 2], [NaN, 1]] as const) assert(!has(x, y), `${who}：屏外 ${x}, ${y}`);
+    }
+  });
+
+  it("源码：取格只在该取的地方——指着哪归拾取基座，看见的那一格归绘制的 seenRayOf；在不在屏里只在 screen-layout 判", () => {
     const files = reachable("src/app/boot.ts"), who = (re: RegExp): string => files.filter((f) => re.test(code(read(f)).replace(/^import[^\n]*$/gm, ""))).sort().join("、");
-    eq(who(/\bpointerPixelCenter\(x, y\)(?!:)/), "src/systems/pointer-frame/aim.ts", "取到鼠标位置的像素只在拾取基座");
-    eq(who(/\brenderPixelCenter\(x, y\)(?!:)/), "src/user-space/tools/paint/brush.ts", "取到渲染像素的正中只在 seenRayOf 那个文件");
+    eq(who(/\?\.pointerPixelCenter\b/), "src/systems/pointer-frame/aim.ts", "取到鼠标位置的像素只在拾取基座");
+    eq(who(/\?\.renderPixelCenter\b/), "src/user-space/tools/paint/brush.ts", "取到渲染像素的正中只在 seenRayOf 那个文件");
+    eq(who(/\.cellAt\(/), ["src/systems/pointer-frame/aim.ts", "src/user-space/tools/paint/brush.ts"].join("、"), "问格只有这两个文件；别处用 aimAt、onScreen、pointedSample");
+    const COMPARES = /[<>]=?\s*[\w.()]*\b(vp|viewport|v)(\(\))?\.(w|h|full)\b|\b(vp|viewport|v)(\(\))?\.(w|h|full)\s*[<>]/, IN_OR_OUT = /^src\/(user-space\/(input-devices|input-abstraction|tools|interaction)|systems|freeform)\//;
+    eq(files.filter((f) => IN_OR_OUT.test(f) && COMPARES.test(code(read(f)))).join("、"), "", "这几个文件自己拿视口的宽高比大小：在不在屏里问 onScreen（屏的边界只有 screen-layout 知道）");
     eq(who(/\baimAt\(vp, cx, cy\)/), ["src/systems/pick/index.ts", "src/systems/snap/freeform.ts", "src/user-space/tools/handles.ts"].join("、"), "点选、吸附、把手的命中自己取");
     eq(who(/\bpointedSample\(/), ["src/freeform/tools/create.ts", "src/freeform/tools/knife.ts", "src/freeform/tools/poly-build.ts", "src/freeform/tools/target-weld.ts", "src/user-space/tools/area-select.ts", "src/user-space/tools/default-selection.ts"].join("、"),
       "自己拿光标算落点的只有这几处（框选、选成环的射线、创建的落点、刀点、环切找边、焊接和补面找点）。拖着挪、转、缩是连续的量，不取格；新写一把工具先用 ctx.pick、ctx.snapFreeform");
     const all = files.map((f) => [f, code(read(f))] as const);
-    for (const [f, t] of all) if (!["src/minccino/screen-layout.ts", "src/systems/pointer-frame/index.ts", "src/systems/pointer-frame/aim.ts", "src/user-space/tools/paint/brush.ts"].includes(f)) assert(!/(pointer|render)PixelCenter/.test(t), `${f} 自己取格了`);
+    for (const [f, t] of all) if (!["src/minccino/screen-layout.ts", "src/systems/pointer-frame/index.ts", "src/systems/pointer-frame/aim.ts", "src/user-space/tools/paint/brush.ts"].includes(f)) assert(!/(pointer|render)PixelCenter|\bcellAt\b/.test(t), `${f} 自己取格了`);
   });
 
   it("源码：3D 这边不读页面、窗口、画布的尺寸，也没有「先取整窗再裁」", () => {

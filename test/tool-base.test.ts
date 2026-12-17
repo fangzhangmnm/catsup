@@ -1070,13 +1070,13 @@ describe("键表和工具的 id 对得上", () => {
 });
 
 // ───── texel 的映射第 5 刀（2026-12-16，Claude Opus 5.5）：指着哪 = 鼠标位置的像素的正中；拖着挪了多少 = 连续的量
-import { pickAt } from "../src/systems/pick/index.ts";
+import { pickArea, pickAt } from "../src/systems/pick/index.ts";
 import { gripAt } from "../src/user-space/tools/handles.ts";
 import { layoutScreen, onPage } from "../src/minccino/screen-layout.ts";
 describe("鼠标位置的像素", () => {
   // 一块格子很大的屏：80 × 60 个渲染像素，一格横竖各分 2 份；视口照屏自己的
   const l = layoutScreen({ pixelate: 1, fixed: { width: 80, height: 60, aspect: 1, fit: false, pointer_pixels: 2 }, ratio: null, shell: false }, 800, 600, 1), V = onPage(l, 600, 1).viewport;
-  const PLAIN = { w: V.w, h: V.h, full: V.full }, mid = (x: number, y: number) => V.cells.pointerPixelCenter(x, y);
+  const PLAIN = { w: V.w, h: V.h, full: V.full }, mid = (x: number, y: number) => V.cells.cellAt(x, y)!.pointerPixelCenter;
   const J = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? Array.from(x as Float64Array) : x));
   it("点选、吸附、把手的命中：和从那一格的正中问一样；同一格里挪光标，答案不变", () => {
     const d = makeDoc(), r = rig(d), w = r.snap.world(ROOT, [PART]), R = rnd(5); let hits = 0, grips = 0, moved = 0;
@@ -1098,7 +1098,7 @@ describe("鼠标位置的像素", () => {
       r.base.setTool("create"); r.pointer({ kind: "down", s: q }); r.pointer({ kind: "up", s: { ...q, t: q.t + 16 } });
       const c = log.last; r.base.close(); r.snap.close(); return c;
     };
-    const s = camera().project({ x: 1.1, y: -1.3, z: 0 }, PLAIN)!, m = mid(s.x, s.y), a = at(V, s.x, s.y);
+    const s = camera().project({ x: 0.9, y: -0.7, z: 0 }, PLAIN)!, m = mid(s.x, s.y), a = at(V, s.x, s.y);
     assert(a !== null && J(a).includes("mesh.add_primitive"), J(a)); eq(J(a), J(at(PLAIN, m.x, m.y))); assert(J(a) !== J(at(PLAIN, s.x, s.y)), "这一点不在格的正中");
   });
   it("拖着移动、旋转、缩放：带不带格，挪的量一位不差，不是一格一格", () => {
@@ -1114,5 +1114,107 @@ describe("鼠标位置的像素", () => {
       const a = run(V), b = run(PLAIN);
       eq(a.join("\n"), b.join("\n"), tool); eq(new Set(a).size, 12, `${tool}：每一步都动了一点`);
     }
+  });
+});
+
+// ───── 屏外的输入（2026-12-17，Claude Opus 5.5；ai-docs/20261216-render-correctness-and-precision.md 第六节）：位置定义在整个平面上，格只在屏里；起手要有格，续手只要位置
+describe("屏外的输入", () => {
+  // 一块四面有黑边的屏：80 × 60 格放大 8 倍，摆在 800 × 600 的画布上
+  const l = layoutScreen({ pixelate: 1, fixed: { width: 80, height: 60, aspect: 1, fit: false }, ratio: null, shell: true }, 800, 600, 1), V = onPage(l, 600, 1).viewport;
+  const J = (v: unknown) => JSON.stringify(v, (_k, x) => (ArrayBuffer.isView(x) ? Array.from(x as Float64Array) : x));
+  const table = (d: Doc, k: string) => d.reader.table(BOX, k)!;
+  const chosen = (d: Doc) => (["point", "edge", "face"] as const).map((k) => selectedElements(d.reader, BOX, k).length);
+  /** 相机、底座、指针；target 挪相机，把方块的某一处推到屏的边上。 */
+  function stage(target = { x: 0, y: 0, z: 0 }, snapLock = true) {
+    const d = makeDoc(), cam = camera(); cam.target = target;
+    const snap = openSnapCache(d, "Snap"), base = openToolBase({ doc: d, scene: SCENE, ...layerDeps(), snap, tools: ALL, snapLock: () => snapLock, context: () => ({ where: "empty", on: null, items: [{ id: "test", label: "测试", calls: () => [] }] }) as never }), ptr = feeder(base); let t = 0;
+    const S = (x: number, y: number): RawPointerSample => ({ x, y, pf: cam, vp: V, device: "mouse", pressure: 0.5, t: (t += 16), mods: { shift: false, ctrl: false, alt: false } });
+    const P = (kind: Evt["kind"], x: number, y: number): void => ptr({ kind, s: S(x, y) });
+    const at = (x: number, y: number) => ({ ...S(x, y), clicks: 1, motion: null });
+    return { d, cam, base, snap, P, at, tap: (x: number, y: number) => { P("down", x, y); P("up", x, y); }, q: (x: number, y: number, z: number) => cam.project({ x, y, z }, V)!, close() { base.close(); snap.close(); } };
+  }
+  const OUT: readonly (readonly [number, number])[] = [[-20, 300], [V.w + 20, 300], [400, -20], [400, V.h + 20]];
+
+  it("没有手势：屏外的点、拖、悬停、右键什么都不变；屏里的空处照旧", () => {
+    const r = stage(), top = r.q(0.2, 0.15, 1), n0 = steps(r.d);
+    r.base.setTool("select"); r.tap(top.x, top.y); eq(chosen(r.d)[2], 1, "选着顶面"); eq(steps(r.d), n0 + 1);
+    const was = look(r.d);
+    for (const [x, y] of OUT) {
+      r.P("move", top.x, top.y); r.P("move", x, y); eq(r.base.marks.preselect, null); eq(r.base.marks.snap, null);
+      r.tap(x, y); r.P("down", x, y); eq(r.base.state.gesture, null, "按下不起手"); r.P("move", top.x, top.y); r.P("move", 500, 400); eq(r.base.marks.area, null, "从屏外拖进来不拉框"); r.P("up", 500, 400);
+      r.base.context(r.at(x, y)); eq(r.base.state.selectionWindow, null, "不弹菜单");
+    }
+    eq(look(r.d), was); eq(steps(r.d), n0 + 1);
+    for (const tool of ["create", "knife", "paint_pen"]) { r.base.setTool(tool); for (const [x, y] of OUT) r.tap(x, y); eq(r.base.state.guard, null, tool); eq(r.base.state.gesture, null, tool); }
+    eq(look(r.d), was, "别的工具也起不了手");
+    r.base.setTool("select"); r.base.context(r.at(30, 30)); assert(r.base.state.selectionWindow !== null, "屏里空处右键 = 弹");
+    r.tap(30, 30); eq(chosen(r.d).join(), "0,0,0", "屏里空处点 = 取消选择");
+    r.close();
+  });
+  it("G 起手：在屏外按下 = 落定，右键 = 取消；光标在屏外按 G 照样起手，挪的量一样", () => {
+    const run = (from: readonly [number, number], to: readonly [number, number], end: "press" | "right"): { pts: string; steps: number } => {
+      const r = stage(undefined, false), top = r.q(0.2, 0.15, 1);
+      r.base.setTool("select"); r.tap(top.x, top.y); const n0 = steps(r.d);
+      r.base.enterShortcutTool("move", r.at(...from), undefined, "keyboard"); assert(r.base.state.gesture !== null, "起手了");
+      r.P("move", ...to);
+      if (end === "press") r.P("down", ...to); else r.base.secondary(r.at(...to));
+      eq(r.base.state.gesture, null); if (end === "press") r.P("up", ...to);
+      const out = { pts: J(pointsFrom(r.d, 0)), steps: steps(r.d) - n0 }; r.close(); return out;
+    };
+    const still = J(pointsFrom(makeDoc(), 0));
+    const a = run([400, 300], [400, -60], "press"); eq(a.steps, 1, "屏外按下 = 落定"); assert(a.pts !== still);
+    const b = run([400, 300], [400, -60], "right"); eq(b.steps, 0, "屏外右键 = 取消"); eq(b.pts, still);
+    eq(run([-40, 300], [-40, -60], "press").steps, 1, "起点也在屏外");
+  });
+  it("拖着点出屏：位置连续（和没有边界的屏挪得一样），出屏之后不吸附", () => {
+    const run = (vp: object, lock: boolean): string[] => {
+      const r = stage(undefined, lock), p = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]].map(([x, y]) => r.q(x!, y!, 1)).reduce((a, b) => (b.x < a.x ? b : a)), out: string[] = [];
+      r.base.setTool("select"); r.tap(p.x, p.y); eq(chosen(r.d)[0], 1, "选着一个点");
+      r.base.enterShortcutTool("move", { ...r.at(p.x, p.y), vp } as never, undefined, "keyboard");
+      for (let i = 1; i <= 12; i++) { r.base.pointer({ ...r.at(p.x - i * 60, p.y + i * 3.3), vp, kind: "hover" } as never); out.push(J(pointsFrom(r.d, 0)) + J(r.base.marks.snap?.kind ?? null)); }
+      r.base.cancel(); r.close(); return out;
+    };
+    const { cells: _c, ...plain } = V;
+    const a = run(V, false); eq(a.join("\n"), run(plain, false).join("\n"), "挪的量"); eq(new Set(a).size, 12, "每一步都动");
+    const r = stage(), w = r.snap.world(ROOT, [PART]); let inside = 0;
+    for (let x = -300; x < V.w + 300; x += 23) for (let y = -300; y < V.h + 300; y += 23) {
+      const s = freeformSnap(w, r.cam, V, x, y, 12, { has: () => false });
+      if (x < 0 || y < 0 || x >= V.w || y >= V.h) eq(s, null, `屏外 ${x}, ${y}`); else if (s) inside++;
+    }
+    assert(inside > 50, `屏里吸到 ${inside}`); r.close();
+  });
+  it("光标在屏里边上、顶点在屏外、在容差之内 = 点不中、吸不到；把手伸到屏外的那一头抓不到", () => {
+    // 挪相机，让方块顶面的一个角刚好在屏的左边外面 4 个手感像素
+    const tops = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]] as const, cam = camera();
+    const leftmost = (t: number): number => { cam.target = { x: t, y: 0, z: 0 }; return Math.min(...tops.map(([x, y]) => cam.project({ x, y, z: 1 }, V)!.x)); };
+    const s0 = Math.sign(leftmost(0) + 4); let hi = leftmost(1) < leftmost(0) ? 0.1 : -0.1; while (Math.sign(leftmost(hi) + 4) === s0) hi *= 1.3;
+    let lo = 0; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (Math.sign(leftmost(m) + 4) === s0) lo = m; else hi = m; }
+    const r = stage({ x: hi, y: 0, z: 0 }), c = tops.map(([x, y]) => r.q(x, y, 1));
+    const { cells: _c, ...plain } = V; let seen = 0;
+    const w = r.snap.world(ROOT, [PART]);
+    for (const q of c) for (let dx = 0.5; dx < 9; dx++) {
+      if (!(q.x < 0 && q.x > -8)) continue;
+      const o = { tolerance: 6, pointTolerance: 14 }, x = dx, free = pickAt(w, null, r.cam, plain, x, q.y, o), here = pickAt(w, null, r.cam, V, x, q.y, o);
+      if (free?.domain === "point") seen++;
+      assert(here?.domain !== "point", "点不中屏外的点"); const s = freeformSnap(w, r.cam, V, x, q.y, 14, { has: () => false }); assert(s?.kind !== "endpoint", "吸不到屏外的点");
+      const g = { origin: { x: 0, y: 0, z: 0 }, axes: { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } } } as never; eq(gripAt(g, "transform", r.cam, V, -dx, q.y), null, "屏外抓不到把手");
+    }
+    assert(seen > 3, `对照：没有边界时点得中 ${seen} 次`); r.close();
+  });
+  it("框选、刷选拖出屏：只圈屏里看得见的", () => {
+    const r = stage({ x: 1.6, y: 0.6, z: 0 }); r.base.setTool("select");
+    const pts = pointsFrom(r.d, 0).map((p) => r.q(p.x, p.y, p.z)), on = (q: { x: number; y: number }) => q.x >= 0 && q.y >= 0 && q.x < V.w && q.y < V.h;
+    const some = pts.filter(on).length; assert(some > 0 && some < pts.length, `一部分在屏外（${some} / ${pts.length}）`);
+    // 从右下角拉到屏外的左上：框盖住了屏外的那几个点
+    const far = [-900, -900] as const, start = [V.w - 8, V.h - 8] as const, box = { minX: far[0], minY: far[1], maxX: start[0], maxY: start[1] };
+    r.P("down", ...start); r.P("move", 400, 300); r.P("move", ...far); r.P("up", ...far);
+    const got = selectedElements(r.d.reader, BOX, "point"), w = r.snap.world(ROOT, [PART]), { cells: _c, ...plain } = V;
+    const free = pickArea(w, null, r.cam, plain, box, {})[0]!, here = pickArea(w, null, r.cam, V, box, {})[0]!, off = (rows: readonly number[]) => rows.filter((i) => !on(pts[i]!));
+    assert(got.length > 0 && off(got).length === 0, `屏外的点圈不进：${got}`); eq(got.join(), here.point.join()); assert(off(free.point).length > 0, "对照：没有边界时圈得到");
+    assert(here.edge.length < free.edge.length, "有一头在屏外的边也不算");
+    // 刷选：圈心在屏外面一点，只刷到屏里的
+    const at = pts[off(free.point)[0]!]!, brush = { minX: at.x - 5, minY: at.y - 5, maxX: at.x + 5, maxY: at.y + 5 };
+    assert(pickArea(w, null, r.cam, plain, brush, { rule: "crossing" }).some((h) => h.point.length > 0)); assert(pickArea(w, null, r.cam, V, brush, { rule: "crossing" }).every((h) => h.point.length === 0), "刷不到屏外的点");
+    r.close();
   });
 });

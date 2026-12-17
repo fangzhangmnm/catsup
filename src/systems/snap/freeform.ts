@@ -12,7 +12,7 @@ import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
 import { motionAt, type ElementRef } from "../../derived-data/snap-target/index.ts";
 import { liveOf } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
-import { aimAt } from "../pointer-frame/aim.ts";
+import { aimAt, onScreen } from "../pointer-frame/aim.ts";
 import type { SnapKind } from "./align/solve.ts";
 import { hitTri } from "./align/occlusion.ts";
 import type { ScreenIndex } from "../../derived-data/screen-index/index.ts";
@@ -32,7 +32,9 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
   /** 镜像面（世界坐标的一点和法向；2026-12-09，修改器收尾，试行）：给了 = 光标射线打到镜像面、落点在这一层看得见的几何（两半）的外框里，算一个目标「在镜像面上」，
    *  和面同一档（点、线都没吸到时，和光标射线打到的面比谁近）。不给 = 没有。拿着部件挪的时候（held）不看。 */
   planes?: readonly { readonly origin: Pt3; readonly normal: Pt3 }[]): FreeformSnap | null {
-  const { x, y } = aimAt(vp, cx, cy);   // 指着的那一格的正中（拾取基座 src/systems/pointer-frame/aim.ts）
+  const aim = aimAt(vp, cx, cy);   // 指着的那一格的正中（拾取基座 src/systems/pointer-frame/aim.ts）
+  if (!aim) return null;   // 光标在屏外：没有格 = 没有吸附的候选。下面每个候选投到屏上的那一点也得在屏里（onScreen）
+  const { x, y } = aim;
   const own: number[] = [];
   const under = (p: readonly string[]) => held!.some((h) => h.length <= p.length && h.every((x, i) => p[i] === x));
   for (let k = 0; k < world.count; k++) if (held ? !under(world.path(k)) : world.tier(k) === 0) own.push(k);
@@ -54,11 +56,11 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
       if (mov[k][i]) continue;
       const q = lp.screen(i); if (!q) continue;
       const d = hypot(q.x - x, q.y - y);
-      if (d <= bd) { bd = d; bestPoint = { k, i }; best = { p: lp.pt(i), kind: "endpoint", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "point" as const, row: lp.shape.points.row[i], ...motionAt(lp.shape.motion.points, i) } } : {}) }; }
+      if (d <= bd && onScreen(vp, q)) { bd = d; bestPoint = { k, i }; best = { p: lp.pt(i), kind: "endpoint", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "point" as const, row: lp.shape.points.row[i], ...motionAt(lp.shape.motion.points, i) } } : {}) }; }
     }
   });
   const F = world.frame, qo = pf.project?.(F.origin, vp);   // 原点也是「点」
-  if (qo) { const d = hypot(qo.x - x, qo.y - y); if (d <= bd) { bd = d; bestPoint = null; best = { p: F.origin, kind: "origin" }; } }
+  if (qo) { const d = hypot(qo.x - x, qo.y - y); if (d <= bd && onScreen(vp, qo)) { bd = d; bestPoint = null; best = { p: F.origin, kind: "origin" }; } }
   // 点的圈不超过它连着的线在屏幕上长度的三分之一（2026-12-07 Claude Fable 5.2；user：「吸附的时候点的优先级太高导致缩小的时候线点不中」）：
   //   吸到的点在屏幕上是一条线的端点（同一处没焊在一起的另一个点也算）、光标在这条线上的落点在中间三分之一、离线在吸附圈里 = 交回线（几条都是 = 离光标最近的那一条）。
   //   线在屏幕上长过三个吸附圈时落点在中间三分之一就已经出了点的圈，这一段不起作用；缩小了才生效。
@@ -77,7 +79,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
         const u = ((x - qa.x) * ux + (y - qa.y) * uy) / L2;
         if (u < 1 / 3 || u > 2 / 3) continue;
         const d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
-        if (d <= md) { md = d; const pa = lp.pt(a), pb = lp.pt(b); mid = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[sg], ...motionAt(lp.shape.motion.segments, sg) } } : {}) }; }
+        if (d <= md && onScreen(vp, { x: qa.x + ux * u, y: qa.y + uy * u })) { md = d; const pa = lp.pt(a), pb = lp.pt(b); mid = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[sg], ...motionAt(lp.shape.motion.segments, sg) } } : {}) }; }
       }
     });
     if (mid) return mid;
@@ -92,7 +94,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
       const t = (b * ee - cc * dd) / den, p = add3(F.origin, scale3(u, t)), q = pf.project?.(p, vp);
       if (!q) continue;
       const d = hypot(q.x - x, q.y - y);
-      if (d <= bd) { bd = d; best = { p, kind }; }
+      if (d <= bd && onScreen(vp, q)) { bd = d; best = { p, kind }; }
     }
   }
   // 线：线段（两头都不在 moving 里），屏幕上的最近点
@@ -107,7 +109,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
       const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
       const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
       const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
-      if (d <= bd) { bd = d; bestSeg = { k, s }; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[s], ...motionAt(lp.shape.motion.segments, s) } } : {}) }; }
+      if (d <= bd && onScreen(vp, { x: qa.x + ux * u, y: qa.y + uy * u })) { bd = d; bestSeg = { k, s }; const pa = lp.pt(a), pb = lp.pt(b); best = { p: add3(pa, scale3(sub3(pb, pa), u)), kind: "on-edge", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "edge" as const, row: S.row[s], ...motionAt(lp.shape.motion.segments, s) } } : {}) }; }
     }
   });
   if (best && bestSeg) {

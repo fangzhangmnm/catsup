@@ -15,7 +15,7 @@ import type { HandleDraw, HandlePart } from "../../view/handle-aux.ts";
 import { HIT_PX, XG_ARROW_PX, XG_COMPACT_ARROW_PX, XG_COMPACT_ARROW_START_PX, XG_CUBE_PX } from "../../controller/feel.ts";
 import type { PointerSample, ToolCtx } from "./tool.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
-import { aimAt } from "../../systems/pointer-frame/aim.ts";
+import { aimAt, onScreen } from "../../systems/pointer-frame/aim.ts";
 
 /** 哪一家：移动 / 旋转 / 缩放 / 挤出（箭头 + 中心）/ 变换（三家合租）。 */
 /** plus = 只有一个圆圈加号（UX 表第 75 件，2026-12-02；user「环切如果有选择边的话是有一个小加号的圆钮，按一下切，或者是一个可以拖动的东西」「圆圈里一个加号你做一下，全家统一」）：
@@ -92,7 +92,9 @@ const OP_SAY: Readonly<Record<HandleOp, string>> = { move: "挪", rotate: "转",
 
 /** 按下处抓到哪个把手（按 TIER 一档一档比，档里屏距最近）；没抓到 = null。 */
 export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, vp: Viewport, cx: number, cy: number): Grip | null {
-  const { x: sx, y: sy } = aimAt(vp, cx, cy);   // 指着的那一格的正中（拾取基座 src/systems/pointer-frame/aim.ts）
+  const aim = aimAt(vp, cx, cy);   // 指着的那一格的正中（拾取基座 src/systems/pointer-frame/aim.ts）
+  if (!aim) return null;   // 屏外没有格；把手伸到屏外的那一截也抓不到（onScreen、src/view/transform-gizmo.ts 的 screenSeg）
+  const { x: sx, y: sy } = aim;
   if (family === "ring") {   // 环那一家：只有那一圈环（世界里的大小），离它够近就抓到
     const d = screenDistToPolyline(pf, vp, sx, sy, planeRingPoints(g, g.radius ?? ringRadius(g, pf, vp)));   // 没给半径 = 屏幕上固定大小（和变换把手的环一样大）
     return d !== null && d <= (pf.eps?.(vp).hit ?? HIT_PX) ? { id: "rv", axis: null, plane: null, say: "往里拖 / 往外拖" } : null;
@@ -111,14 +113,14 @@ export function gripAt(g: HandleGizmo, family: HandleFamily, pf: PointerFrame, v
   }
   if (family === "plusSlide") {   // 圆圈加号 + 两根滑动箭头：先看加号，再看箭头
     const hitPx = pf.eps?.(vp).hit ?? HIT_PX, q = pf.project?.(g.origin, vp);
-    if (q && hypot(q.x - sx, q.y - sy) <= hitPx) return { id: "mc", axis: null, plane: null, say: CENTER_SAY[family] };
+    if (q && onScreen(vp, q) && hypot(q.x - sx, q.y - sy) <= hitPx) return { id: "mc", axis: null, plane: null, say: CENTER_SAY[family] };
     const G = xformGizmoGeom(g, pf, vp);
     for (const [a, b] of slideArrowSegs(G)) { const d = screenDistToPolyline(pf, vp, sx, sy, [a, b]); if (d !== null && d <= hitPx) return { id: "mx", axis: g.axes.x, plane: null, say: "拖 = 沿边滑（预览），点加号 = 落定" }; }
     return null;
   }
   const parts = partsOf(family, g.ops), tiers: { id: XformHandle | "mc"; d: number; z: number }[][] = [[], [], [], []];
   const q = parts.includes("center") ? pf.project?.(g.origin, vp) : null;
-  if (q) tiers[0].push({ id: "mc", d: hypot(q.x - sx, q.y - sy), z: -1 });
+  if (q && onScreen(vp, q)) tiers[0].push({ id: "mc", d: hypot(q.x - sx, q.y - sy), z: -1 });
   for (const c of hitXformGizmo(g, pf, vp, sx, sy, layoutOf(family, parts))) if (grabbable(family, parts, c.handle)) tiers[TIER(c.handle)].push({ id: c.handle, d: c.d, z: c.z });
   const hit = pf.eps?.(vp).hit ?? HIT_PX;
   let p: { id: XformHandle | "mc"; d: number; z: number } | null = null;

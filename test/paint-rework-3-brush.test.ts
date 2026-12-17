@@ -146,3 +146,32 @@ describe("显示听发布的第二栏", () => {
     images.close(); writes.close();
   });
 });
+
+// 2026-12-17（屏外的输入，Claude Opus 5.5；ai-docs/20261216-render-correctness-and-precision.md 第六节）：一笔的起点没有特权
+describe("从空处起笔", () => {
+  for (const [name, options] of [["平涂", { brush: "default-brush-fill" }], ["铅笔", {}], ["像素笔", { brush: "default-brush-pixel", pixelSize: 3 }]] as const)
+    it(`${name}：从空处划进模型 = 画上，一步；大小照第一次打中的那一点`, () => {
+      const r = rig(options), steps = historyLength(r.d);
+      r.P("down", 20, 300); r.P("move", 60, 300); eq(r.strokes.length, 0, "没打中之前不交命令"); assert(r.d.gestureOpen, "手势开着");
+      for (let x = 80; x <= 400; x += 8) r.P("move", x, 300); r.P("up", 408, 300);
+      assert(!blank(r.picture()), "画上了"); eq(historyLength(r.d), steps + 1); eq(r.strokes.filter((s) => s.unfinished !== true).length, 1);
+      const tips = joined(r.strokes.map((s) => s.tips)); assert(tips.length >= 10 && tips.every(Number.isFinite));
+      // 大小：和从模型的边上起笔的那一笔一样（那里一个屏幕像素在空间里一样长）
+      const hits = (x: number): boolean => { const q = r.cam.ray(x, 300, VP); return finalSurfaceHit(r.d, ROOT, { origin: [q.origin.x, q.origin.y, q.origin.z], dir: [q.dir.x, q.dir.y, q.dir.z] }) !== null; };
+      let edge = 20; while (!hits(edge)) edge++;
+      const o = rig(options); o.P("down", edge, 300); for (let x = edge + 8; x <= 400; x += 8) o.P("move", x, 300); o.P("up", 408, 300);
+      const widest = (t: Float64Array): number => { let m = 0; for (let i = 3; i < t.length; i += 5) m = Math.max(m, t[i]); return m; }, A = widest(tips), B = widest(joined(o.strokes.map((s) => s.tips)));
+      assert(Math.abs(A / B - 1) < 0.03, `半径 ${A}，从边上起笔 ${B}`);
+    });
+  it("快速一划横穿模型、两个输入点都在空处：中间的线照样画上", () => {
+    const r = rig({ brush: "default-brush-fill" }), steps = historyLength(r.d);
+    r.P("down", 20, 300); r.P("move", 780, 300); r.P("up", 780, 300);
+    assert(!blank(r.picture())); eq(historyLength(r.d), steps + 1);
+  });
+  it("整笔没打中 = 什么都没画、历史不多一步，底座接着能用", () => {
+    const r = rig(), steps = historyLength(r.d), before = r.picture();
+    r.P("down", 20, 20); for (let x = 30; x < 200; x += 10) r.P("move", x, 20); r.P("up", 200, 20);
+    eq(r.strokes.length, 0); eq(historyLength(r.d), steps); same(r.picture(), before, "没画"); eq(r.d.gestureOpen, false); eq(r.base.state.gesture, null);
+    drag(r); r.P("up", ...END); eq(historyLength(r.d), steps + 1);
+  });
+});

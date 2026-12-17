@@ -9,6 +9,8 @@
 //   相机手势也改成交出去——这里只交「视角」音位（RouteTarget.look：怎么按的、按下那一刻的修饰键、挪了多少、捏、那一点、这一刻有没有工具指针按着），
 //   转 / 平移 / 缩放由摄像机模块 src/user-space/camera/ 定；交不交给它由交互内核定。原来问交互内核的三个口（look 步行、walking、cameraLocked 画画的一笔）拿掉了：
 //   新程序没有递，要的时候在交互内核里认领视角音位。下面老文件原文里「Shift+中/右=平移」「双指=平移+捏合缩放」这些是摄像机模块现在的翻法，不再是这里做的事。
+// 2026-12-17（Claude Opus 5.5，屏外的输入；ai-docs/20261216-render-correctness-and-precision.md 第六节）：位置定义在整个平面上，这一层不知道屏的边界——落在屏外（壳、黑边）的按下、悬停、右键
+//   一律照屏的坐标往上交（可以是负的、超出屏的宽高），算不算数归工具的底座（src/user-space/tools/base.ts「起手要有格」）。
 // 下面从「// gestures.ts ——」起是老文件的原文（改过的地方各自标了）。
 // gestures.ts —— 指针路由：mouse / pen / touch 谁是「工具指针」、谁是「相机手势」。
 // created 2026-09-06 by Claude Fable 5.1（user：「iPad as first class citizen」）；同日按 WeebPaint input.ts 的坑重写多指 tap（user：「undo redo 的手势，这个参考 weebpaint 的坑」）
@@ -155,8 +157,6 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     const r = canvas.getBoundingClientRect();
     return opts.screen.toScreen(ev.clientX - r.left, ev.clientY - r.top);
   };
-  /** 落在屏里（不是外面的壳、黑边）。 */
-  const inside = (p: { readonly x: number; readonly y: number }): boolean => { const v = editor.vp(); return p.x >= 0 && p.y >= 0 && p.x <= v.w && p.y <= v.h; };
   const tp = (ev: PointerEvent): ToolPointer => {
     const s = local(ev), L = held();   // 屏幕上按着的修饰键 = 实体键盘上按着
     opts.devices?.notePointer(ev.pointerType === "pen" ? "pen" : ev.pointerType === "touch" ? "touch" : "mouse");
@@ -239,7 +239,6 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       else if (!penEverSeen && opts.fingerDraws() && touches().length === 0 && !toolPointerActive()) base.role = "tool";
       else base.role = "look";
     }
-    if (base.role === "tool" && !inside(s)) base.role = "hold";   // 按在屏外面的壳、黑边上：工具不起手
     pointers.set(ev.pointerId, base);
     if (ev.pointerType === "mouse" && ev.button === 2) rightDown = { x: s.x, y: s.y, moved: false };
     armLongPress(ev, base);
@@ -266,7 +265,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     const s = local(ev);
     if (!t) {
       // 悬停（mouse / Pencil hover）：吸附预告
-      if (ev.pointerType !== "touch" && !toolPointerActive()) { if (opts.toolBlocked?.() || (!inside(s) && !editor.gestureInProgress())) editor.pointerLeave(); else { lastTool = tp(ev); editor.pointerMove(lastTool); } }
+      if (ev.pointerType !== "touch" && !toolPointerActive()) { if (opts.toolBlocked?.()) editor.pointerLeave(); else { lastTool = tp(ev); editor.pointerMove(lastTool); } }
       return;
     }
     const dx = s.x - t.x, dy = s.y - t.y;
@@ -373,7 +372,6 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     //   （以前这里先问 editor.rightClickInGesture()，手势里经工具指针的通道交 secondary，手势外才交 onContext）。
     if (!opts.onRightClick) return;
     const at = local(me);
-    if (!inside(at)) return;   // 壳上右键：不进 3D
     opts.onRightClick(at.x, at.y, me.clientX, me.clientY);
   };
   const up = (ev: PointerEvent): void => onUp(ev, false);

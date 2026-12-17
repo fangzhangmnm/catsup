@@ -1,6 +1,5 @@
 import type { WorkpieceBlob, BlobInside, BlobKind, WritePass } from "../document-model/undo/index.ts";
 import { PaintingWorkpiece } from "../paint/kernel/src/backend/workpiece/painting-workpiece.ts";
-import type { WriteToken } from "../paint/kernel/src/backend/workpiece/workpiece.ts";
 import type { UndoStep } from "../paint/kernel/src/backend/workpiece/undo-stack.ts";
 import type { Gl2Port, ExternalTexture } from "../paint/kernel/src/common/gl2-port.ts";
 import { resolveBrush } from "../paint/kernel/src/common/resolved-brush.ts";
@@ -108,10 +107,6 @@ export declare function paintingRegistration(opts: PaintingOpts): {
 };
 /** 这种 blob 怎么新建（交给文档的登记单的 blobKinds.ora）：spec = { width, height }。 */
 export declare function paintingKind(opts: PaintingOpts): BlobKind;
-/** 一份记录 = 这一步里封过、还在的那几步打成一捆（旧到新）。 */
-interface Bundle {
-    readonly steps: readonly UndoStep[];
-}
 export declare class Painting implements WorkpieceBlob {
     /** 格式名恒为 ora（大刀第五刀第 1 节）。 */
     readonly format = "ora";
@@ -127,27 +122,17 @@ export declare class Painting implements WorkpieceBlob {
     private _view;
     private _unfolding;
     private _kernel;
-    private _steps;
+    /** 这张画在元婴的一步里、在历史里的账：全在这里（内核的子步，文件头）。和 _kernel 同生同灭。 */
+    private _sub;
     private _host;
-    private _tok;
-    private _tokView;
+    /** 正在写的那一下声明了只动看法。 */
+    private _viewOnly;
     private _allow;
     private _loading;
-    /** 内核现在停在哪一步（每次挪完照抄 HostedSteps.cursorStepId；封新的一步时它是那一步的前一步）。 */
-    private _pos;
-    /** 摊开以来每封一步一行：前一步是谁、是不是内容。 */
-    private _meta;
-    private _open;
-    private _marks;
     /** 伪图层的格（文件头「伪图层」）。盖着的样子变了 = 那一块要重新合成。 */
     private readonly _pseudo;
-    /** 上一次发布时停在哪；作废过 = 位置的账断了，下一次发布照「内容变了」报。 */
-    private _pubPos;
-    private _pubUnknown;
-    /** 折回之前没发布的那一段（折回清了位置的账）。 */
+    /** 折回之前没发布的那一段：有没有动过画面；没有 = null。（折回之后账跟着内核一起没了。） */
     private _pubCarry;
-    /** 这一步里作废过：这一步的账断了，照「内容变了」报。 */
-    private _stepUnknown;
     private _origin;
     private _latest;
     /** 位置的账换了一代（作废 / 折回 / 放掉）：编到一半的那份不记。 */
@@ -168,7 +153,7 @@ export declare class Painting implements WorkpieceBlob {
     private _unInvalidated;
     /** 每重读一次记一条：这一次之后是第几份、重读的是哪一块（null = 整张）。 */
     private _picLog;
-    readonly inside: BlobInside<Bundle>;
+    readonly inside: BlobInside<UndoStep>;
     /** 从字节建回来：收着的，不解码。 */
     constructor(ora: Uint8Array, opts: PaintingOpts);
     /** 新的一张空画，已经摊开。background = 背景的初值（不给 = 没有背景：不显示、没有颜色）。 */
@@ -220,17 +205,20 @@ export declare class Painting implements WorkpieceBlob {
     foldRefusal(): string | null;
     /** 折回。不能 = 抛，什么都没动。 */
     fold(): void;
-    /** 写的面：这一步里要改里面。交回画画内核的令牌；拿着它写内核的组件，画完自己 commit 或 cancel。 */
-    begin(pass: WritePass, label: string, opts?: {
+    /** 写的面：这一步里要改里面。开画画内核的令牌、跑 fn（在里面写内核的组件）、关掉；一次 = 内核封的一步。fn 抛了 = 令牌取消（和没写一样），再抛。
+     *  view = 声明只动看法（选区）：动了别的 = 翻回去、抛。交回 fn 交的。 */
+    write<T>(pass: WritePass, label: string, fn: () => T, opts?: {
         view?: boolean;
-    }): WriteToken;
-    /** 这张画的状态不可信：里面的步全部作废，整条历史作废。 */
+    }): T;
+    /** 开内核的令牌。只有 write 和 _bake 叫：谁叫谁在同一个函数里关，不留着。 */
+    private _openToken;
+    /** 这张画的状态不可信：里面的步全部作废，整条历史作废。写到一半（write 的函数里）不许叫。 */
     distrust(why: string): void;
     toBytes(): Promise<Uint8Array>;
     /** 抄一份（大刀第二十三刀第 4 节）：样子 = 调的那一下的样子，格式名一样，新的没有历史、没放进任何 Blobs，新的那一份一律收着。
      *  摊开着 = 照内核现在的样子拷出一份只读数据（exportData 当场拷出像素），新的那一份拿着它收着、不当场建内核（第二十四刀第 0 节）；
      *  收着 / 正在摊开 = 共用收着的那一份（ora 字节交进来之后不再改；还在编的那份数据只读，摊开时内核把像素抄进自己的图块）。
-     *  抄不了 = 抛：笔没抬（令牌开着）、已经放掉了。 */
+     *  抄不了 = 抛：正写到一半、已经放掉了。 */
     clone(): Painting;
     memoryBytes(): number;
     release(): void;
@@ -280,7 +268,7 @@ export declare class Painting implements WorkpieceBlob {
     pseudoLayer(layer: number): PseudoLayer;
     /** 伪图层那一格现在的图落进图层（文件头 land_pseudo_layer）。落不成 = 抛，那一格照旧盖着。 */
     private _landPseudoLayer;
-    /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。begin = 令牌怎么开。 */
+    /** 把一张包好的薄层落进 layer 这个图层：档口的 host 方式，一次 = 内核封的一步。 */
     private _bake;
     /** 合成时盖在图层上的：每一格伪图层（和它落进图层时交给内核的是同一张、同一种输入）。图层这一刻不在了的那一格 = 不盖。 */
     private _overlays;
@@ -291,19 +279,11 @@ export declare class Painting implements WorkpieceBlob {
     private _build;
     /** 放掉内核：图块还给图块池（照 src/paint/board.ts 的 dispose：换 1×1 空根 + 清栈 + 图块账退租）。 */
     private _teardown;
-    private _onStep;
+    /** 内核那边以前的步全部作废了：手上的字节都不认了（位置从头数起）。 */
     private _onReset;
-    /** 翻内核的一步。内核抛（不是我们弄错顺序）= 状态不可信：作废，再抛。 */
-    private _flip;
-    private _rewindTo;
-    private _seal;
-    private _swap;
-    /** 两个位置之间有没有内容的步；账断了（找不到前一步）= 当有。 */
-    private _contentBetween;
+    private _unfoldedSub;
     private _heldAt;
-    /** 上一次发布以来：null = 没变；不然 = 有没有内容的步。 */
-    private _pubDiff;
-    /** 不许漏报，可以多报（大刀第四刀第 2 节）：令牌开着（笔没抬）= 两种问法都报变了，算不算画面看这个令牌是不是内容的。 */
+    /** 不许漏报，可以多报（大刀第四刀第 2 节）。上一次发布到现在 = 折回之前没发布的那一段 + 内核这边的。 */
     private _changes;
 }
 /** 画画内核的一支笔的预设（和画画软件笔架上的一支是同一种记录：spacing、sizeCoeff、flowCoeff、opaCoeff、pressureGamma、pressureCurve、pressureLPF、taper、smooth……）。

@@ -30,7 +30,7 @@ import { worldPoints } from "../../derived-data/snap-world/live.ts";
 import { occurrenceIn, type ElementRef, type SnapTarget } from "../../derived-data/snap-target/index.ts";
 import { GESTURE_CANCEL, GESTURE_SECONDARY, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
-import { pointedSample } from "../../systems/pick/index.ts";
+import { onScreen, pointedSample } from "../../systems/pick/index.ts";
 
 // ---------- 基本体（照老的 src/mesh/ops/primitives.ts 原样拷来：人话名字、有没有段数、尺寸怎么量；老程序清掉时删老的那一份）----------
 type PrimitiveKind = "circle_loop" | "square_loop" | "box" | "cylinder" | "cone" | "sphere" | "plane";
@@ -165,7 +165,7 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
     }
   }
   const F = world.frame, os = at.pf.project?.(F.origin, at.vp);
-  if (os && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
+  if (os && onScreen(at.vp, os) && hypot(os.x - at.x, os.y - at.y) <= SNAP_PX) return { p: F.origin, n: null, on: "原点" };
   const zN = normalize3(F.z), g = rayPlane(ray.origin, ray.dir, zN, dot3(zN, F.origin));
   if (g && dot3(sub3(g, ray.origin), ray.dir) > 0) return { p: g, n: null, on: "地面" };
   return null;
