@@ -67,7 +67,7 @@ describe("绘制工单第 58 刀：三维收画画内核 v0.15.0", () => {
     eq(names(d2), names(d), "图层还是原来的两个");
     const u = paintUnreadableNodes(d2.reader, ROOT)!;
     eq(u.length, 1, "读不了的节点一个");
-    eq(u[0].above, 1, "排在两个图层之间");
+    eq(u[0].group, null); eq(u[0].at, 1, "排在两个图层之间");
     eq(u[0].tag, "weebpaint:future-layer");
     const after = (d2.reader.blob(IMAGE) as Painting).picture()!.rgba;
     eq(after.length, before.length);

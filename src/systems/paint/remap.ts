@@ -50,7 +50,7 @@ import { defineCommand, type CallResult, type CommandContext, type CommandMapOf 
 import type { Param } from "../api/parameter-schema.ts";
 import { PAINTING_MAX_SIDE, PAINTING_WARP_FILTERS, PAINTING_WARP_KIND, type PaintingRegionRect } from "../../paint-blob/painting.ts";
 import { LAYOUT_DECLINED, storedFacesWithPlace, uvExtent, PIXEL_UNIT, call, cancel, finalSurface, hasPolygon, isDict, meshOf, outOf, paintingOf, pixelColumn, texelOwners, type Dict } from "./reads.ts";
-import { pairLayers, type LayerPairingHow } from "./layer-pairing.ts";
+import { pairLayers, type LayerPairing, type LayerPairingHow } from "./layer-pairing.ts";
 import { cellsOf, coverRects, type Rect } from "./region-rects.ts";
 import { IMAGE_MAPPING, IMAGE_MAPPING_ITEMS, MAPPING_ROW, readImageMapping } from "./properties.ts";
 
@@ -218,11 +218,29 @@ export function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before
     // 从另一张 image 搬进来的那几张面：上面已经把这些格在每个图层上清了；这张 image 没有对着的源 = 就停在清了的样子
     const source = from?.images.get(image);
     if (!foreign || source === undefined) continue;
-    const pairing = pairLayers(paintingOf(cmd, r, guid, "", source).layers()!, paintingOf(cmd, r, guid, "", image).layers()!, from!.layers);
+    const pairing = pairLayers(paintingOf(cmd, r, guid, "", source).tree()!, paintingOf(cmd, r, guid, "", image).tree()!, from!.layers);
     layers.push({ image, from: source, matched: pairing.matched, created: pairing.created, differing: pairing.differing.map((d) => d.name) });
-    call(ctx, "document.asset.edit_blob", { asset: image, read: [source], edit: { ...foreign.edit, from: { read: 0, layers: pairing.rows } } as unknown as Json, buffers: foreign.buffers });
+    call(ctx, "document.asset.edit_blob", { asset: image, read: [source], edit: { ...foreign.edit, from: { read: 0, layers: makeMissing(ctx, image, pairing) } } as unknown as Json, buffers: foreign.buffers });
   }
   return from ? { copied, resampled, cleared, layers } : { copied, resampled, cleared };
+}
+
+/** 配对表里要新建的图层和组先在 image 里建好（照表的先后，所以上下和源一样）；交回 warp 收的那张：源的图层 → image 现成的图层。 */
+function makeMissing(ctx: CommandContext, image: Guid, pairing: LayerPairing): { readonly from: number; readonly to: number }[] {
+  const edit = (e: Json): unknown => call(ctx, "document.asset.edit_blob", { asset: image, edit: e });
+  const here = new Map<number, number>(), layers: { readonly from: number; readonly to: number }[] = [];
+  for (const row of pairing.rows) {
+    let to: number;
+    if ("to" in row) to = row.to;
+    else {
+      const { name, ...set } = row.new;
+      to = (edit({ op: row.group ? "group_add" : "layer_add", name, ...(row.into !== undefined ? { into: here.get(row.into)! } : {}) }) as { readonly layer: number }).layer;
+      edit({ op: "layer_set", layer: to, ...set });
+    }
+    here.set(row.from, to);
+    if (!row.group) layers.push({ from: row.from, to });
+  }
+  return layers;
 }
 
 /** 一个区怎么搬：哪一种、读源的哪个区（−1 = 不看）、六个数。 */

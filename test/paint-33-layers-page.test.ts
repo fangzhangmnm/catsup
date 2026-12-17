@@ -215,8 +215,8 @@ describe("绘制工单第 33 刀：图层页", () => {
     r.act({ kind: "command", command: "paint_layers.add" }); r.act({ kind: "command", command: "paint_layers.add" });
     const [a, b, c] = r.layers();
     r.tap(r.rowOf(b.id).id);
-    r.api.runGesture([{ name: "paint.move_layer", args: { asset: ROOT, semantic: "color", layer: b.id, to: 2 } }]); eq(r.pointed().layer.id, b.id, "脚本挪了它"); eq(r.pointed().index, 2);
-    r.d.undo(); eq(r.pointed().layer.id, b.id, "撤销"); eq(r.pointed().index, 1);
+    r.api.runGesture([{ name: "paint.move_layer", args: { asset: ROOT, semantic: "color", layer: b.id, to: 2 } }]); eq(r.pointed().layer.id, b.id, "脚本挪了它"); eq(r.layers()[2].id, b.id);
+    r.d.undo(); eq(r.pointed().layer.id, b.id, "撤销"); eq(r.layers()[1].id, b.id);
     remove(a.id); eq(r.pointed().layer.id, b.id, "删了下面的"); r.d.undo(); eq(r.pointed().layer.id, b.id);
     remove(b.id); eq(r.pointed().layer.id, c.id, "它没了 = 最上面的"); r.d.undo(); eq(r.pointed().layer.id, b.id, "回来了又是它");
   });
@@ -226,7 +226,7 @@ describe("绘制工单第 33 刀：图层页", () => {
     eq(r.wb.view.get(PAINT_LAYER_GUID, SCENE), null);
     const top = r.pointed().layer.id;
     r.act({ kind: "menu", row: r.rowOf(top).id, item: "down" });
-    eq(r.pointed().layer.id, top); eq(r.pointed().index, 0);
+    eq(r.pointed().layer.id, top); eq(r.layers()[0].id, top);
   });
   it("画那一行能折，收着的住视图、跟着文件走；收着时新出来的图层 = 展开、闪；开窗那一次不闪（层次控件工单第 2 刀）", () => {
     const r = rig(), fresh = () => r.page().rows.filter((x) => x.marks.includes("fresh")).map((x) => x.id).join();

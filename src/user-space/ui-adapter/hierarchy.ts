@@ -8,7 +8,7 @@
 //   标题栏上的开关（display 里清单的 options）；右键一行 = list(…, context)，右键弹出来的窗钉在那一行上 —— 钉子 = listRowAnchor（右键弹出那一块来问）。
 // 浮窗整页只有一扇，换一份文档接着用（位置只在这一次开页面期间记着，不写设备、不写文件）；钮跟着这一份适配器装、拆。
 import { mountTreeList, settingRowHtml, wireSettingRows, type TreeList, type TreeListCallbacks, type TreeListText } from "@internal/workbench-elements";
-import { togglePopupMenu } from "../../app/ui/popup-menu.ts";
+import { togglePopupMenu, type PopupMenuItem } from "../../app/ui/popup-menu.ts";
 import { HIERARCHY_WINDOW, LIST_PAGES, WINDOW_PLACE_GROUP, windowPlaceKey, LIST_RENAME, type InteractionUiInterface, type ListDisplay, type ListOption, type ListRow } from "../interaction/ui-interface.ts";
 import { createFieldRows } from "./section-pane.ts";
 import { iconHtml } from "../../app/ui/icon.ts";
@@ -99,7 +99,7 @@ export function hierarchyPart(d: { readonly ui: InteractionUiInterface; readonly
   function rowMenu(row: string, anchor: HTMLElement): void {
     const items = cur.rows.find((x) => x.id === row)?.menu ?? [];
     if (!items.length) return;
-    togglePopupMenu<string>({ anchor, align: "end", items: () => items.map((it) => ({ id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.sectionBefore === "" ? { separatorBefore: true } : it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}), ...(it.disabled ? { disabled: true, tip: it.disabled } : it.hint ? { tip: it.hint } : {}) })),
+    togglePopupMenu<string>({ anchor, align: "end", items: () => items.map(function row(it): PopupMenuItem { return { id: it.id, label: it.label, ...(it.icon ? { icon: it.icon } : {}), ...(it.sectionBefore === "" ? { separatorBefore: true } : it.sectionBefore ? { sectionBefore: it.sectionBefore } : {}), ...(it.disabled ? { disabled: true, tip: it.disabled } : it.hint ? { tip: it.hint } : {}), ...(it.children?.length ? { children: it.children.map(row) } : {}) }; }),
       onPick: (id) => { if (id === LIST_RENAME) page?.tree.startRename(row); else act({ kind: "menu", row, item: id }); } });
   }
   function act(a: Parameters<InteractionUiInterface["list"]>[1]): void { ui.list(cur.list, a); }

@@ -46,7 +46,7 @@
 //             readable = 源的区号图，样子同 to；没有要重采样的区 = 空的（矩形一个没有、数组长度 0）。filter = PAINTING_WARP_FILTERS 里的词，只有仿射用。
 //             画的每个图层各做一遍，读的都是做之前的样子；一次 = 内核封的一步。
 //             from = { read, layers } = 从另一份画搬进来（绘制工单第 28 刀，2026-12-13 Claude Fable 5.2）：read = 源是那条命令的 read 点名的第几样（document.asset.edit_blob 的 read；元婴递来的内容对象，这里认它是不是一份摊开着的画）；
-//             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，或者 { from, new: { name, mode, opacity, visible, clipping_mask?, lock_alpha? } } = 在这份画最上面新建一层再搬进去（同一步；现在的那个图层不换）。
+//             layers = 图层的配对表，一行 { from: 源的图层 id, to: 这份画的图层 id }，都是现成的图层（要新建的由叫的人先用 layer_add、group_add 建好；层次控件工单第 5 刀，2026-12-17，Claude Opus 5.5，这之前 warp 自己能在最上面新建）。
 //             图层 id = layers() 交的那个 id。照什么规矩配不归这里（绘制系统的 layer-pairing.ts）。readable 照源那份画的画布。只写配对表里列的目的图层；新值换掉原来的（不是叠上去）。
 //             源那份画只读：不开它的令牌、不写它；这次调用之后这份画不留着它的任何引用。
 //         { op: "fill", layer, color, to } + buffers { to: Int32Array, regions: Int32Array } —— 照区号图填色（绘制返工工单第 26 刀，2026-12-17 Claude Opus 5.5；叫画画的 fillByRegions，规矩在它的文件头）：
@@ -54,11 +54,17 @@
 //             锁着不透明度的图层：填色只换颜色、不写空白的 texel；清空不看锁。一次 = 内核封的一步；什么都没变 = 什么也没记。
 //             交回 { texels, changed }：点了名的区一共有几个 texel、有没有像素真的变了。不经伪图层，不用显卡。
 //         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；叫装配根的方法，内核封几步都行，落定时并成一份；图层 = 树上的一叶，id = layers() 交的那个）：
-//         { op: "layer_add", name, above? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
-//             内核有图层数的上限（64）；到了 = 抛。
-//         { op: "layer_remove", layer } —— 删一个图层。最后一个图层不许删 = 抛。
+//         { op: "layer_add", name, above? | into? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；into = 放进哪个图层组、排在组里最上面；都不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
+//             内核有图层数的上限（64，只数图层、不数组）；到了 = 抛。
+//         { op: "layer_remove", layer } —— 删一个图层；最后一个图层不许删 = 抛。给的是图层组 = 连里面的一起删，一个图层都不剩 = 画画那边补一个空的。
 //         { op: "layer_set", layer, name?, visible?, opacity?, mode?, clipping_mask?, lock_alpha? } —— 改名、看不看得见、不透明度（0–1）、混合模式（BLEND_MODES 里的一个词）、剪贴蒙版、锁定不透明度（后两样绘制工单第 90 刀；意思归内核：剪到哪一层 = render-plan.ts 的 resolveBases，锁着时落层不改 alpha、橡皮不受它管）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
-//         { op: "layer_move", layer, to } —— 换先后：to = 在它那一级里从下往上第几个（0 = 最底下）。已经在那里 = 什么都不做。
+//             图层组也收（层次控件工单第 5 刀）：混合模式多一个 "pass-through"（穿透），没有锁定不透明度（给了 = 抛）。
+//         { op: "layer_move", layer, to, into? } —— 换先后：to = 放好之后在那一级里从下往上第几个（0 = 最底下）；into 不给 = 它自己那一级，图层组的 id = 放进那个组，null = 最外面一级。已经在那里 = 什么都不做。组放不进自己里面 = 抛。
+//         图层组（层次控件工单第 5 刀，2026-12-17，Claude Opus 5.5；规矩全是画画的，叫装配根的方法）：layer_set、layer_move、layer_duplicate、layer_remove 的 layer 可以是图层组的 id（tree() 交的）。
+//         { op: "group_add", name, above? | into? } —— 新建一个空的图层组，排在哪同 layer_add。交回 { layer: 组的 id }。
+//         { op: "group_ungroup", group } —— 解组：里面的提到组原来的位置，组没了。
+//         { op: "group_merge", group } —— 把组合成一层：原地换成一个图层，名字和设置照组的，看上去不变。交回 { layer: 新图层的 id }。要显卡接口。
+//         { op: "group_move_in", layer, group } / { op: "group_move_out", layer } —— 移入组、移出组：落在组里（外）的哪一头由画画定，保持原来的上下。
 //         { op: "background_set", color?, visible? } —— 改这张画的背景（绘制工单第 61 刀；下面「画的背景」）：color = "#rrggbb"，visible = 眼睛；给了哪一样改哪一样，
 //             和现在一样的不写。一样都没给 = 抛。
 //         图层的合并、复制、清空（绘制工单第 88 刀，2026-12-17 Claude Opus 5.5；同一天绘制返工工单第 18 刀起都叫装配根的方法，能不能合、合完什么样 = 画画的规矩）：
@@ -69,7 +75,6 @@
 //         { op: "layer_merge_all", name } —— 看得见的合成一张、放进一个新的图层，排在最上面（不透明度 1、正常）；原来的图层和组都留着，藏起来。背景不合进去。
 //             画画软件界面上叫「合并全部为新层」；合成由这里做（画画那边写在它的界面那一层，欠账表有一行）。交回 { layer: 新图层的 id }。到了图层数的上限 = 抛。
 //         两种合并都要画画内核的显卡接口（和屏幕上同一套混合的算式）；没有 = 抛。
-//         第一期不露：剪贴蒙版、锁透明、图层组（内核都有；老的 ORA 里带着的照原样合成、原样存）。
 //         { op: "filter", layer, filter, params } —— 调一个图层的颜色（绘制工单第 63 刀，2026-12-15 Claude Opus 5.5；算法 = 画画内核的 backend/filters，和画画软件的调色同一份）：
 //             filter = 内核滤镜的 id，只收内核自己声明了 perPixel 的（一个 texel 的新值只看它自己的旧值，所以能一个图块一个图块地算，手上不拿整张画布）；怎么算、怎么落 = 装配根的滤镜档口（绘制返工工单第 20 刀）；
 //             params = 那个滤镜自己的参数（内核的键名），没写的 = 内核的缺省；多出来的键、类型不对 = 抛。参数只有几个数、几个点，所以不要 buffers。
@@ -173,10 +178,14 @@ const SAYS_WARP_FILTER = `painting: warp.filter is one of ${PAINTING_WARP_FILTER
 export type MergeDownRefusal = "bottom" | "belowNotLayer" | "belowClipped" | "blank";
 const MERGE_DOWN_WORDS: Readonly<Record<NonNullable<ReturnType<WeebPaintBackend["layerMergeDownRefusal"]>>, MergeDownRefusal>> = { bottom: "bottom", "merge-into-group": "belowNotLayer", "clipping-under": "belowClipped", "empty-active": "blank" };
 /** 图层栈里这一版的画画内核读不了的一个节点（绘制工单第 58 刀；内核的 ORA 4）：不是图层，不合成、不能画、不能改；存的时候内核原样写回。
- *  above = 整个图层栈照合成的先后摊平之后，排在它下面的图层有几个（0 = 在所有图层下面）。tag = 文件里那个元素的名字；why = 内核说的原因。 */
-export interface PaintingUnreadableNode { readonly guid: string; readonly tag: string; readonly name: string; readonly why: string; readonly above: number }
+ *  group = 它在哪个图层组里（null = 最外面一级）；at = 那一级里排在它下面的图层和组有几个。tag = 文件里那个元素的名字；why = 内核说的原因。 */
+export interface PaintingUnreadableNode { readonly guid: string; readonly tag: string; readonly name: string; readonly why: string; readonly group: number | null; readonly at: number }
 /** 一张画的背景给外面看的两样（background()）：color = "#rrggbb"，没有颜色 = null（这时眼睛开着也垫不出东西）；visible = 眼睛。 */
 export interface PaintingBackgroundView { readonly color: string | null; readonly visible: boolean }
+/** 图层树的一个节点（tree()）：有 children = 图层组（lockAlpha 一直是 false），没有 = 图层。孩子从最底下到最上面。 */
+export interface PaintingNode extends PaintingLayer { readonly children?: readonly PaintingNode[] }
+/** 图层组的混合模式：比图层多一个「穿透」（里面的直接和组下面的混，不先合成一张）。 */
+export const PAINTING_GROUP_BLEND_MODES: readonly string[] = ["pass-through", ...BLEND_MODES];
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 type Rgb = [number, number, number];
 const rgbOfHex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -286,6 +295,7 @@ type RootInject = NonNullable<Parameters<typeof WeebPaintBackend.fromData>[1]>;
  *  里面多一种「读不了的节点」（内核的 ViewUnreadable：isUnreadable = true，不是图层，不合成、不能画、不能改）。 */
 type ViewShape = { readonly id: number; readonly guid: string; readonly isGroup: boolean; readonly name: string; readonly mode: string; readonly opacity: number; readonly visible: boolean; readonly clippingMask: boolean; readonly lockAlpha?: boolean;
   readonly children?: readonly ViewShape[]; readonly pixels?: unknown };
+const layerOfShape = (n: ViewShape): PaintingLayer => ({ id: n.id, guid: n.guid, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha === true });
 type StackShape = { readonly id: number; readonly guid: string; readonly isUnreadable?: true; readonly isGroup?: boolean; readonly stackChildren?: readonly StackShape[];
   readonly unreadable?: { readonly tag: string; readonly why: string; readonly name?: string } };
 /** 一个图层（内核的 ViewLeaf，只用到的那几样）。 */
@@ -391,22 +401,30 @@ export class Painting implements WorkpieceBlob {
   layers(): readonly PaintingLayer[] | null {
     if (this._state !== "unfolded") return null;
     const out: PaintingLayer[] = [];
-    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.isGroup) walk(n.children ?? []); else out.push({ id: n.id, guid: n.guid, name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clippingMask: n.clippingMask, lockAlpha: n.lockAlpha === true }); } };
+    const walk = (ns: readonly ViewShape[]): void => { for (const n of ns) { if (n.isGroup) walk(n.children ?? []); else out.push(layerOfShape(n)); } };
     walk(this._readable());
     return out;
+  }
+  /** 这张画的图层树：最外面一级的图层和组，从最底下到最上面；组里的在 children。没摊开 = null。只读。 */
+  tree(): readonly PaintingNode[] | null {
+    if (this._state !== "unfolded") return null;
+    const node = (n: ViewShape): PaintingNode => (n.isGroup ? { ...layerOfShape(n), children: (n.children ?? []).map(node) } : layerOfShape(n));
+    return this._readable().map(node);
   }
 
   /** 图层栈里这一版读不了的节点（没有 = 空）。没摊开 = null。只读。 */
   unreadableNodes(): readonly PaintingUnreadableNode[] | null {
     if (this._state !== "unfolded") return null;
     const out: PaintingUnreadableNode[] = [];
-    let below = 0;
-    const walk = (ns: readonly StackShape[]): void => { for (const n of ns) {
-      if (n.isUnreadable) out.push({ guid: n.guid, tag: n.unreadable?.tag ?? "", name: n.unreadable?.name ?? "", why: n.unreadable?.why ?? "", above: below });
-      else if (n.isGroup) walk(n.stackChildren ?? []);
-      else below++;
-    } };
-    walk(this._viewNow().stackNodes as unknown as readonly StackShape[]);
+    const walk = (ns: readonly StackShape[], group: number | null): void => {
+      let at = 0;
+      for (const n of ns) {
+        if (n.isUnreadable) { out.push({ guid: n.guid, tag: n.unreadable?.tag ?? "", name: n.unreadable?.name ?? "", why: n.unreadable?.why ?? "", group, at }); continue; }
+        if (n.isGroup) walk(n.stackChildren ?? [], n.id);
+        at++;
+      }
+    };
+    walk(this._viewNow().stackNodes as unknown as readonly StackShape[], null);
     return out;
   }
 
@@ -426,7 +444,7 @@ export class Painting implements WorkpieceBlob {
     return { color: b.color ?? null, visible: b.visible };
   }
 
-  /** id 这个图层所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
+  /** id 这个图层（或者组）所在的那一级有几个节点（layer_move 的 to 从 0 到这个数减一）。没摊开、不是这张画的图层 = 0。只读。 */
   siblingCount(id: number): number { return this._state === "unfolded" ? this._placeOf(id)?.siblings.length ?? 0 : 0; }
 
   /** 这张画现在合成好的样子（给显示用）：整张画布，sRGB、不预乘、行从上到下。只读，不是改动。交回的那一份像素是手上留着的，下一次问之前有效，不许改。
@@ -667,7 +685,7 @@ export class Painting implements WorkpieceBlob {
   /** 改里面（document.asset.edit_blob 转进来的）。词见文件头。 */
   private _edit(pass: WritePass, edit: unknown, read: readonly WorkpieceBlob[] = [], buffers: Buffers = NO_BUFFERS): null | { readonly layer: number } | { readonly texels: number; readonly changed: boolean } | { readonly changed: boolean } | { readonly layers: readonly PaintingSplitLayer[] } {
     if (this._state !== "unfolded") throw new Error(`painting: edit while ${this._state}`);
-    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "fill" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "background_set", … }');
+    if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "fill" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "group_add" | "group_ungroup" | "group_merge" | "group_move_in" | "group_move_out" | "background_set", … }');
     if (edit.op === "warp") { this._warp(pass, edit, read, buffers); return null; }
     if (edit.op === "fill") return this._fill(pass, edit, buffers);
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
@@ -683,8 +701,12 @@ export class Painting implements WorkpieceBlob {
     if (edit.op === "layer_clear") { this._layerClear(pass, edit); return null; }
     if (edit.op === "layer_merge_down") return this._layerMergeDown(pass, edit);
     if (edit.op === "layer_merge_all") return this._layerMergeAll(pass, edit);
+    if (edit.op === "group_add") return this._layerAdd(pass, edit);
+    if (edit.op === "group_ungroup") { this._groupUngroup(pass, edit); return null; }
+    if (edit.op === "group_merge") return this._groupMerge(pass, edit);
+    if (edit.op === "group_move_in" || edit.op === "group_move_out") { this._groupMove(pass, edit, edit.op); return null; }
     if (edit.op === "background_set") { this._backgroundSet(pass, edit); return null; }
-    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "fill", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all" or "background_set"`);
+    throw new Error(`painting: edit.op ${JSON.stringify(edit.op)} is not "resize", "land_pseudo_layer", "warp", "fill", "filter", "layer_add", "layer_remove", "layer_set", "layer_move", "layer_split", "layer_duplicate", "layer_clear", "layer_merge_down", "layer_merge_all", "group_add", "group_ungroup", "group_merge", "group_move_in", "group_move_out" or "background_set"`);
   }
 
   // ---- 图层的四种改法（文件头）：都是「开一个令牌、叫内核图层树的一个写法、收口」。
@@ -706,6 +728,20 @@ export class Painting implements WorkpieceBlob {
     if (typeof id !== "number" || !this._kernel!.layerTree!.leafById(id)) throw new Error(`painting: ${what}.layer ${String(id)} is not a layer of this painting`);
     return id;
   }
+  /** edit 的 key 那一格是这张画的一个图层或者图层组：交回它；不是 = 抛。group = 只收组。 */
+  private _nodeIn(what: string, e: Dict, key: "layer" | "group" = "layer", group = false): ViewShape {
+    const id = e[key], at = typeof id === "number" ? this._placeOf(id) : null, n = at && (at.siblings[at.index] as unknown as ViewShape);
+    if (!n || (group && !n.isGroup)) throw new Error(`painting: ${what}.${key} ${String(id)} is not a layer ${group ? "group" : "or a layer group"} of this painting`);
+    return n;
+  }
+  /** 那一级（group = null 是最外面）里除了 id 之外的节点，从下往上第 to 个位置（只数读得了的）→ 内核的位置（连读不了的节点在内）。位置不对 = 抛。 */
+  private _stackPlace(what: string, id: number, group: number | null, to: unknown): number {
+    const at = group === null ? null : this._placeOf(group)!;
+    const all = (at ? at.siblings[at.index].stackChildren ?? [] : (this._viewNow().stackNodes as unknown as readonly StackShape[])).filter((n) => n.id !== id);
+    const stack = all.flatMap((n, i) => (n.isUnreadable ? [] : [i]));
+    if (typeof to !== "number" || !Number.isInteger(to) || to < 0 || to > stack.length) throw new Error(`painting: ${what}.to is a whole number from 0 to ${stack.length} (the place among its siblings, from the bottom)`);
+    return stack.length === 0 ? all.length : to === 0 ? stack[0] : stack[to - 1] + 1;
+  }
   /** 叫装配根的一个改画的方法：令牌由它自己开、自己封。它说做不了 = 抛（带上它说的原因）。一条改法可以叫几次（落定时并成一份）。 */
   private _ask<R extends { readonly ok: boolean; readonly msg?: string }>(pass: WritePass, label: string, picture: boolean, fn: (root: WeebPaintBackend) => R): Extract<R, { readonly ok: true }> {
     this._enter(pass, AREA_PICTURE, label);
@@ -723,36 +759,66 @@ export class Painting implements WorkpieceBlob {
     const active = this._viewNow().activeId;
     try { return fn(); } finally { if (active !== null) this._root!.layerSetActive(active); }
   }
+  /** layer_add、group_add。 */
   private _layerAdd(pass: WritePass, e: Dict): { readonly layer: number } {
-    if (Object.keys(e).some((k) => k !== "op" && k !== "name" && k !== "above") || typeof e.name !== "string" || e.name === "") throw new Error("painting: layer_add is { op, name (not empty), above? }");
-    const tree = this._kernel!.layerTree!, name = e.name, above = e.above;
-    if (above !== undefined && (typeof above !== "number" || !tree.nodeById(above))) throw new Error(`painting: layer_add.above ${String(above)} is not a layer or a group of this painting`);
+    const what = e.op as "layer_add" | "group_add", { name, above, into } = e;
+    if (Object.keys(e).some((k) => !["op", "name", "above", "into"].includes(k)) || typeof name !== "string" || name === "" || (above !== undefined && into !== undefined)) throw new Error(`painting: ${what} is { op, name (not empty), above? | into? }`);
+    const under = above === undefined ? null : this._nodeIn(what, { layer: above }).id, group = into === undefined ? null : this._nodeIn(what, { group: into }, "group", true).id;
+    const add = (root: WeebPaintBackend) => (what === "layer_add" ? root.layerAdd(name) : root.groupAdd(name));
     return this._keepingActive(() => {
-      if (above === undefined) return { layer: this._ask(pass, "layer_add", false, (root) => root.layerAdd(name, "top")).id };
-      return { layer: this._ask(pass, "layer_add", false, (root) => { root.layerSetActive(above); return root.layerAdd(name); }).id };   // 画画的新建插在「现在的那个」的同一级、正上面
+      if (under !== null) return { layer: this._ask(pass, what, false, (root) => { root.layerSetActive(under); return add(root); }).id };   // 画画的新建插在「现在的那个」的同一级、正上面
+      if (group === null && what === "layer_add") return { layer: this._ask(pass, what, false, (root) => root.layerAdd(name, "top")).id };
+      const { id } = this._ask(pass, what, false, add);
+      const stack = group === null ? this._viewNow().stackNodes : (this._nodeIn(what, { group }, "group", true) as unknown as StackShape).stackChildren ?? [];
+      const top = (stack as unknown as readonly StackShape[]).filter((n) => n.id !== id).length;
+      this._ask(pass, what, false, (root) => root.layerMoveTo(id, group, top));
+      return { layer: id };
     });
   }
   private _layerRemove(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: layer_remove is { op, layer }");
-    const id = this._layerIn("layer_remove", e);
-    this._ask(pass, "layer_remove", true, (root) => root.layerRemove(id));
+    const { id, isGroup } = this._nodeIn("layer_remove", e);
+    this._ask(pass, "layer_remove", true, (root) => (isGroup ? root.groupRemove(id) : root.layerRemove(id)));
+  }
+  private _groupUngroup(pass: WritePass, e: Dict): void {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "group")) throw new Error("painting: group_ungroup is { op, group }");
+    const { id } = this._nodeIn("group_ungroup", e, "group", true);
+    this._ask(pass, "group_ungroup", true, (root) => root.groupUngroup(id));
+  }
+  private _groupMerge(pass: WritePass, e: Dict): { readonly layer: number } {
+    if (Object.keys(e).some((k) => k !== "op" && k !== "group")) throw new Error("painting: group_merge is { op, group }");
+    const { id } = this._nodeIn("group_merge", e, "group", true);
+    return this._keepingActive(() => ({ layer: this._ask(pass, "group_merge", true, (root) => root.groupCollapse(id)).id }));
+  }
+  private _groupMove(pass: WritePass, e: Dict, what: "group_move_in" | "group_move_out"): void {
+    const into = what === "group_move_in";
+    if (Object.keys(e).some((k) => k !== "op" && k !== "layer" && !(into && k === "group"))) throw new Error(`painting: ${what} is { op, layer${into ? ", group" : ""} }`);
+    const { id } = this._nodeIn(what, e), group = into ? this._nodeIn(what, e, "group", true).id : 0;
+    this._ask(pass, what, true, (root) => (into ? root.groupMoveInto(id, group) : root.groupMoveOut(id)));
   }
   private _layerSet(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => !["op", "layer", "name", "visible", "opacity", "mode", "clipping_mask", "lock_alpha"].includes(k))) throw new Error("painting: layer_set is { op, layer, name?, visible?, opacity?, mode?, clipping_mask?, lock_alpha? }");
-    const id = this._layerIn("layer_set", e), now = this._kernel!.layerTree!.leafById(id)!;
+    const now = this._nodeIn("layer_set", e), id = now.id;
     const { name, visible, opacity, mode, clipping_mask: clip, lock_alpha: lock } = e;
     if ([name, visible, opacity, mode, clip, lock].every((x) => x === undefined)) throw new Error("painting: layer_set gives none of name, visible, opacity, mode, clipping_mask, lock_alpha");
     if (name !== undefined && (typeof name !== "string" || name === "")) throw new Error("painting: layer_set.name is a string that is not empty");
     if (visible !== undefined && typeof visible !== "boolean") throw new Error("painting: layer_set.visible is true or false");
     for (const x of [clip, lock]) if (x !== undefined && typeof x !== "boolean") throw new Error("painting: layer_set.clipping_mask and lock_alpha are true or false");
     if (opacity !== undefined && (typeof opacity !== "number" || !(opacity >= 0 && opacity <= 1))) throw new Error("painting: layer_set.opacity is a number from 0 to 1");
-    if (mode !== undefined && (typeof mode !== "string" || !PAINTING_BLEND_MODES.includes(mode))) throw new Error(`painting: layer_set.mode is one of ${PAINTING_BLEND_MODES.join(", ")}`);
+    if (mode !== undefined && (typeof mode !== "string" || !(now.isGroup ? PAINTING_GROUP_BLEND_MODES : PAINTING_BLEND_MODES).includes(mode))) throw new Error(`painting: layer_set.mode is one of ${PAINTING_BLEND_MODES.join(", ")} (a layer group also takes pass-through)`);
+    if (lock !== undefined && now.isGroup) throw new Error("painting: layer_set: a layer group has no lock_alpha");
     const asked: readonly (readonly ["name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha", unknown])[] = [["name", name], ["visible", visible], ["opacity", opacity], ["mode", mode], ["clippingMask", clip], ["lockAlpha", lock]];
     for (const [k, v] of asked) if (v !== undefined && v !== now[k]) this._ask(pass, "layer_set", k !== "name" && k !== "lockAlpha", (root) => root.layerSetProp(id, k, v as string | number | boolean));
   }
   private _layerMove(pass: WritePass, e: Dict): void {
-    if (Object.keys(e).some((k) => k !== "op" && k !== "layer" && k !== "to")) throw new Error("painting: layer_move is { op, layer, to }");
-    const id = this._layerIn("layer_move", e), place = this._placeOf(id)!, to = e.to;
+    if (Object.keys(e).some((k) => !["op", "layer", "to", "into"].includes(k))) throw new Error("painting: layer_move is { op, layer, to, into? }");
+    const { id } = this._nodeIn("layer_move", e), to = e.to;
+    if (e.into !== undefined) {
+      const group = e.into === null ? null : this._nodeIn("layer_move", { group: e.into }, "group", true).id, at = this._stackPlace("layer_move", id, group, to);
+      this._ask(pass, "layer_move", true, (root) => root.layerMoveTo(id, group, at));
+      return;
+    }
+    const place = this._placeOf(id)!;
     if (typeof to !== "number" || !Number.isInteger(to) || to < 0 || to >= place.siblings.length) throw new Error(`painting: layer_move.to is a whole number from 0 to ${place.siblings.length - 1} (the place among its siblings, from the bottom)`);
     if (to === place.index) return;
     this._ask(pass, "layer_move", true, (root) => root.layerMove(id, place.stack[to] - place.stack[place.index]));
@@ -762,7 +828,7 @@ export class Painting implements WorkpieceBlob {
 
   private _layerDuplicate(pass: WritePass, e: Dict): { readonly layer: number } {
     if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: layer_duplicate is { op, layer }");
-    const id = this._layerIn("layer_duplicate", e);
+    const { id } = this._nodeIn("layer_duplicate", e);
     return { layer: this._ask(pass, "layer_duplicate", true, (root) => root.layerDuplicate(id)).id };
   }
   private _layerClear(pass: WritePass, e: Dict): void {
@@ -874,8 +940,7 @@ export class Painting implements WorkpieceBlob {
     const { width, height } = this.size()!, bytes = mapBytes(to.rects) + mapBytes(readable.rects) + b.kind.byteLength + b.read.byteLength + b.by.byteLength;
     if (bytes > NOTE_BUFFERS_OVER) this._opts.note?.(`warp ${(bytes / NOTE_BUFFERS_OVER).toFixed(1)} MB, ${b.kind.length} regions, canvas ${width} x ${height}`);
     const { rect } = this._ask(pass, "warp", false, (root) => warpByRegions(root, { to, rows: { kind: b.kind, read: b.read, by: b.by }, filter, readable, ...(source ? { source } : {}) }));
-    if (source?.layers.some((l) => "create" in l)) this._picDirty = "all";
-    else if (rect) this._redraw(rect);
+    if (rect) this._redraw(rect);
   }
   /** warp 的 from：源那一份画的装配根，和图层的配对表。只在这一次调用里用，不留着。 */
   private _warpSource(from: unknown, read: readonly WorkpieceBlob[]): { readonly root: WeebPaintBackend; readonly layers: readonly RegionWarpLayer[] } {
@@ -885,11 +950,8 @@ export class Painting implements WorkpieceBlob {
     if (other === this) throw new Error("painting: warp.from.read is this painting");
     if (other._state !== "unfolded") throw new Error(`painting: the painting to read from is ${other._state}`);
     const layers = (from.layers as readonly unknown[]).map((row): RegionWarpLayer => {
-      if (!isDict(row) || typeof row.from !== "number" || Object.keys(row).some((key) => key !== "from" && key !== "to" && key !== "new") || ("to" in row) === ("new" in row)) throw new Error("painting: a row of warp.from.layers is { from, to } or { from, new }");
-      if ("to" in row) { if (typeof row.to !== "number") throw new Error("painting: warp.from.layers: to is a layer id"); return { from: row.from, to: row.to }; }
-      const n = row.new;
-      if (!isDict(n) || Object.keys(n).some((key) => !["name", "mode", "opacity", "visible", "clipping_mask", "lock_alpha"].includes(key)) || [n.clipping_mask, n.lock_alpha].some((x) => x !== undefined && typeof x !== "boolean") || typeof n.name !== "string" || typeof n.mode !== "string" || typeof n.opacity !== "number" || !(n.opacity >= 0 && n.opacity <= 1) || typeof n.visible !== "boolean") throw new Error("painting: warp.from.layers: new is { name, mode, opacity (0 to 1), visible, clipping_mask?, lock_alpha? }");
-      return { from: row.from, create: { name: n.name, mode: n.mode, opacity: n.opacity, visible: n.visible, clippingMask: n.clipping_mask === true, lockAlpha: n.lock_alpha === true } };
+      if (!isDict(row) || typeof row.from !== "number" || typeof row.to !== "number" || Object.keys(row).length !== 2) throw new Error("painting: a row of warp.from.layers is { from, to } of layer ids");
+      return { from: row.from, to: row.to };
     });
     return { root: other._root!, layers };
   }

@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 146 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 151 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组（Float64Array / Float32Array / Int32Array / Uint8Array）的字典，只看是不是这四种、不看里面的数。
 
@@ -18,7 +18,7 @@ API 总的号：2.2.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.10.0（系统层）
+- `paint` 3.11.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1041,7 +1041,7 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
 
-## 系统层（65 条）
+## 系统层（70 条）
 
 一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
 
@@ -1186,6 +1186,17 @@ Changes one modifier item: its params (the given ones replace the written ones, 
   - `params`（可省）：json — The params to change (a dictionary).
   - `enabled`（可省）：boolean — Whether the modifier is on.
 
+### paint.add_group
+
+Adds an empty layer group to the image of one entry of image_mapping (opacity 1, normal blending). What is in a group is composited together first, then mixed with what is below the group. Does nothing and says layerNotFound if above is not a layer or a group of the image. Returns { layer }: the id of the group.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `name`（必有）：string — The name of the new group (not empty; names need not be unique).
+  - `above`（可省）：number — Put the new group right above this layer or layer group, in the group that one is in. Default: on top of all layers.
+
 ### paint.add_image
 
 Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (auto_uv.unwrap_pack, with the method and texel_density given here, which auto uv then remembers for the UV map). The image starts as large as the UV map's extent. Does nothing and says semanticTaken if the entry already has an image. Returns { image, uv, width, height }.
@@ -1208,7 +1219,7 @@ Adds an empty layer to the image of one entry of image_mapping. Layers are compo
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `name`（必有）：string — The name of the new layer (not empty; names need not be unique).
-  - `above`（可省）：number — Put the new layer right above this layer. Default: on top of all layers.
+  - `above`（可省）：number — Put the new layer right above this layer or layer group, in the group that one is in. Default: on top of all layers.
 
 ### paint.clear_layer
 
@@ -1249,13 +1260,13 @@ Maps the old channel values of one layer of the image of one entry of image_mapp
 
 ### paint.duplicate_layer
 
-Puts a copy of one layer of the image of one entry of image_mapping right above it: same pixels, name, visibility, opacity and blend mode. Does nothing and says layerNotFound if it is not a layer of the image, tooManyLayers if the image already holds as many layers as it can. Returns { layer }: the id of the copy.
+Puts a copy of one layer, or of one layer group with everything in it, of the image of one entry of image_mapping right above it: same pixels, name, visibility, opacity and blend mode. Does nothing and says layerNotFound if it is not a layer or a group of the image, tooManyLayers if the image already holds as many layers as it can. Returns { layer }: the id of the copy.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
-  - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
+  - `layer`（必有）：number — The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.
 
 ### paint.faces_arrived
 
@@ -1320,6 +1331,16 @@ Composites everything visible in the image of one entry of image_mapping into a 
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `name`（必有）：string — The name of the new layer (not empty; names need not be unique).
 
+### paint.merge_group
+
+Composites one layer group of the image of one entry of image_mapping into one layer that takes its place, its name and its settings (pass-through becomes normal); the group and the layers in it are gone. The image looks the same as with the group blended as normal. Does nothing and says groupNotFound if it is not a layer group of the image, tooManyLayers if the group holds no layer and the image already holds as many layers as it can. Returns { layer }: the id of the new layer.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `group`（必有）：number — The layer group: its id as paintLayerTree / paint.add_group gave it. An id means something only while this image stays open.
+
 ### paint.merge_layer_down
 
 Merges one layer of the image of one entry of image_mapping into the layer right below it. The lower layer stays (its id, name and visibility) with opacity 1 and normal blending; the opacities of both and the blend mode of the upper one go into the pixels. The background of the image is not merged in. Does nothing and says layerNotFound if it is not a layer of the image, cannotMergeDown with why_not = bottom (no layer below), belowNotLayer (a group or an unreadable node is right below), belowClipped (the one below has a clipping mask and this one does not) or blank (this layer is blank: there is nothing to merge). Returns { layer }: the id of the layer that stays.
@@ -1330,16 +1351,39 @@ Merges one layer of the image of one entry of image_mapping into the layer right
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
 
-### paint.move_layer
+### paint.move_into_group
 
-Moves one layer of the image of one entry of image_mapping to another place in the order layers are composited in. Does nothing and says layerNotFound if it is not a layer of the image, placeNotRight if to is not a place.
+Moves one layer or one layer group of the image of one entry of image_mapping into a layer group, keeping what is above what: coming from below the group it lands at the bottom of the group, coming from above it lands on top. To choose the place, use paint.move_layer. Does nothing and says layerNotFound, groupNotFound, or groupInsideItself if a group would go into itself.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
-  - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
-  - `to`（必有）：number — The place it ends up at, counted from the bottom: 0 = the bottom layer, (number of layers − 1) = the top layer. (In an image that has layer groups: the place among the layers of its own group.)
+  - `layer`（必有）：number — The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.
+  - `group`（必有）：number — The layer group: its id as paintLayerTree / paint.add_group gave it. An id means something only while this image stays open.
+
+### paint.move_layer
+
+Moves one layer or one layer group of the image of one entry of image_mapping to another place in the order layers are composited in: within the group it is in (or the outermost level), into another group, or out to the outermost level. Does nothing and says layerNotFound if it is not a layer or a group of the image, groupNotFound if into_group is not a group of the image, groupInsideItself if a group would go into itself, placeNotRight if to is not a place.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.
+  - `to`（必有）：number — The place it ends up at among its siblings, counted from the bottom: 0 = the bottom, (number of siblings, itself included, − 1) = the top.
+  - `into_group`（可省）：number — Put it into this layer group. Default: it stays in the group it is in.
+  - `to_outermost`（可省）：boolean — true = put it on the outermost level, in no group. Not together with into_group.
+
+### paint.move_out_of_group
+
+Moves one layer or one layer group of the image of one entry of image_mapping out of the layer group it is in, next to that group: right below it if it was at the bottom of the group, right above it otherwise. Does nothing and says layerNotFound if it is not a layer or a group of the image, notInGroup if it is in no group.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `layer`（必有）：number — The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.
 
 ### paint.pack_remap
 
@@ -1365,13 +1409,13 @@ Moves the texels of every image painted along one UV map so that they follow ano
 
 ### paint.remove_layer
 
-Removes one layer of the image of one entry of image_mapping, with what is painted on it. Does nothing and says lastLayer if it is the only layer (an image always has at least one), layerNotFound if it is not a layer of the image.
+Removes one layer of the image of one entry of image_mapping, with what is painted on it; or one layer group, with everything in it (if no layer is left, the image gets one blank layer). Does nothing and says lastLayer if it is the only layer (an image always has at least one), layerNotFound if it is not a layer or a group of the image.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
-  - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
+  - `layer`（必有）：number — The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.
 
 ### paint.repack
 
@@ -1419,17 +1463,17 @@ Changes the background of the image of one entry of image_mapping: its color, wh
 
 ### paint.set_layer
 
-Changes one layer of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode, its clipping mask, its alpha lock. Only what is given changes. Does nothing and says nothingToSet if none of them is given, layerNotFound if it is not a layer of the image, modeNotRight if mode is not one of the words.
+Changes one layer or one layer group of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode, its clipping mask, its alpha lock. Only what is given changes. Does nothing and says nothingToSet if none of them is given, layerNotFound if it is not a layer or a group of the image, modeNotRight if mode is not one of the words, groupHasNoAlphaLock if lock_alpha is given for a group.
 
 - 模块：paint
 - 参数：
   - `asset`（必有）：guid — The definition (a mesh).
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
-  - `layer`（必有）：number — The layer: its id as paintLayers / paint.add_layer gave it. An id means something only while this image stays open (undo and redo keep it; saving and reopening, or copying the image, gives new ids).
+  - `layer`（必有）：number — The layer or the layer group: its id as paintLayerTree / paint.add_layer / paint.add_group gave it. An id means something only while this image stays open.
   - `name`（可省）：string — The new name (not empty).
   - `visible`（可省）：boolean — Whether the layer shows in the composited image.
   - `opacity`（可省）：number — 0 to 1.
-  - `mode`（可省）：string — How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): source-over, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion.
+  - `mode`（可省）：string — How its colors mix with what is below it in the same image (the words of W3C Compositing and Blending; source-over = normal): source-over, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion. A layer group also takes pass-through: what is in it mixes directly with what is below the group.
   - `clipping_mask`（可省）：boolean — true = the layer shows only where the layer it is clipped to has paint: the first one below it that has no clipping mask itself, is visible and is not blank. With no such layer it does not show at all.
   - `lock_alpha`（可省）：boolean — true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it.
 
@@ -1476,6 +1520,16 @@ One stroke: the tips (spheres in the definition's own space) leave paint on the 
     - `erase`（可省）：boolean — Eraser.
     - `pixel`（可省）：boolean — Pixel pen: a texel is either fully inside a tip or not at all; the texel a tip sits on is always inside.
     - `pixel_size`（可省）：number — Pixel pen only: how many texels wide. 1 = just the texel each tip sits on. More = also a sphere around the tip whose radius is worked out where the tip lands, from how long a texel really is there (the shorter way); the radius in tips is then only used to find the surface. Not given = the spheres in tips as they are.
+
+### paint.ungroup
+
+Takes one layer group of the image of one entry of image_mapping apart: what is in it moves to where the group was, in the same order, and the group is gone, with its opacity, blend mode, visibility and clipping mask. Does nothing and says groupNotFound if it is not a layer group of the image.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
+  - `group`（必有）：number — The layer group: its id as paintLayerTree / paint.add_group gave it. An id means something only while this image stays open.
 
 ### paint.unwrap_pack_remap
 

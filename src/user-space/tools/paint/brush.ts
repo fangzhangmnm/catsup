@@ -23,7 +23,7 @@ import type { ApiCommandMap } from "../../../systems/api/registry.ts";
 import { UV_POLICY, readUvPolicyEntry, texelDensityScaleOf } from "../../../systems/auto-uv/index.ts";
 import { cos, hypot, sin } from "../../../utilities/exact-math/index.ts";
 import type { AssetDoc } from "../../../document-model/asset-workpiece/index.ts";
-import { openStrokeFeel, paintLayers, paintLayerState, paintTargetState, RESAMPLE_MOST_TEXELS, sampleImageColor, uvMapCanvas, type KernelBrushPreset, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
+import { openStrokeFeel, paintLayerPath, paintLayers, paintLayerState, paintTargetState, RESAMPLE_MOST_TEXELS, sampleImageColor, uvMapCanvas, type KernelBrushPreset, type StrokeFeel, type StrokeFeelPath, type StrokeFeelPlacer, type StrokeFeelSample } from "../../../systems/paint/index.ts";
 import { TIP_STRIDE } from "../../../utilities/tip-coverage/index.ts";
 import { type Xform, applyDir, applyPt, invertXform } from "../../../utilities/exact-math/vec3.ts";
 import { ERASER_PRESETS, PEN_PRESETS, kernelPresetOf, presetOf, type BrushPresetRow } from "../../../controller/brush-presets.ts";
@@ -136,7 +136,10 @@ export function brushPremise(ctx: ToolCtx): ToolPremise | null {
   if (st.kind === "noRow") return { why: `这一层还没有画布（「${target}」）`, consent: { label: "创建画布…", icon: "image", dialog: () => createCanvasDialog(ctx, layer, target) } };
   if (st.kind === "noImage") return { why: `「${target}」这一项没有自己的画布（图由材质带来）：这一期画笔不画这种` };
   if (st.kind === "folded") return { why: "画布还在解开，稍等" };
-  const pointed = ctx.paintLayer === null ? null : paintLayers(ctx.reader, layer, target)?.find((l) => l.id === ctx.paintLayer);
+  const path = ctx.paintLayer === null ? null : paintLayerPath(ctx.reader, layer, target, ctx.paintLayer), pointed = path?.at(-1);
+  if (pointed?.children) return { why: `点着的「${pointed.name}」是图层组：画在图层上，在大纲窗的图层页点组里的一个图层` };
+  const outside = path?.slice(0, -1).find((g) => !g.visible);
+  if (pointed && outside) return { why: `点着的图层「${pointed.name}」外面的图层组「${outside.name}」藏着：画了看不见（在大纲窗的图层页把组的眼睛打开，或者点别的图层）` };
   if (pointed && !pointed.visible) return { why: `点着的图层「${pointed.name}」藏着：画了看不见（在大纲窗的图层页把它的眼睛打开，或者点别的图层）` };
   return null;
 }

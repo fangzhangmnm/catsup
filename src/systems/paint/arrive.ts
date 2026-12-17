@@ -59,7 +59,7 @@ export function arrivalLayerDifferences(r: AssetReader, from: Guid, dest: Guid):
   for (const p of arrivalPairs(r, from, dest)) {
     if (p.target === null || p.target === "otherUvMap") continue;
     const a = r.has(p.source) ? r.blob(p.source) : undefined, b = r.has(p.target) ? r.blob(p.target) : undefined;
-    const la = a instanceof Painting ? a.layers() : null, lb = b instanceof Painting ? b.layers() : null;
+    const la = a instanceof Painting ? a.tree() : null, lb = b instanceof Painting ? b.tree() : null;
     if (la && lb) for (const d of pairLayers(la, lb).differing) if (!out.includes(d.name)) out.push(d.name);
   }
   return out;

@@ -174,9 +174,9 @@ describe("绘制工单第 88 刀：图层页", () => {
   });
   it("页头和 Ctrl+E：向下合并点着的那一个；只剩一个图层时「删掉」变成「清空」", () => {
     const r = rig(), { s } = r, head = () => r.k.ui.display.lists[PAINT_LAYERS_LIST]!.commands.map((c) => c.label).join();
-    eq(head(), "新建图层,向下合并,删掉");
+    eq(head(), "新建图层,新建组,向下合并,删掉");
     r.k.ui.list(PAINT_LAYERS_LIST, { kind: "command", command: "paint_layers.merge_down" });
-    eq(paintLayers(s.d.reader, ROOT)!.length, 1); eq(head(), "新建图层,向下合并,清空");
+    eq(paintLayers(s.d.reader, ROOT)!.length, 1); eq(head(), "新建图层,新建组,向下合并,清空");
     r.k.ui.list(PAINT_LAYERS_LIST, { kind: "command", command: "paint_layers.remove" });
     assert(paintLayerState(s.d.reader, ROOT, "color", s.bottom)!.blank, "清空了、图层还在");
     s.d.undo(); s.d.undo(); eq(paintLayers(s.d.reader, ROOT)!.length, 2);
