@@ -673,6 +673,13 @@ export const OPEN_COMMAND_ACTION: WalkAction = Object.freeze({ name: "openComman
     const pt = tables.table(g, "point")!;
     if (!pt.end || r() < 0.15) pt.addRows(1 + Math.floor(r() * 3), {});
     const pos = pt.column("position");
+    // 第 4 刀：三成的开着的命令里位置那一列走整列那一条（writable，原生地写，关的时候比）；一列在一段里只走一条
+    const whole = r() < 0.35;
+    const put = (row: number, v: readonly number[], part?: number): void => {
+      if (!whole) { if (part === undefined) pos.setRow(row, v); else pos.set(row, v[0], part); return; }
+      const d = pos.writable();
+      if (part === undefined) for (let j = 0; j < 3; j++) d[row * 3 + j] = v[j]; else d[row * 3 + part] = v[0];
+    };
     const n = 1 + Math.floor(r() * 20);
     for (let k = 0; k < n; k++) {
       const domain = ["point", "edge", "face"][Math.floor(r() * 3)], t = tables.table(g, domain)!;
@@ -680,9 +687,9 @@ export const OPEN_COMMAND_ACTION: WalkAction = Object.freeze({ name: "openComman
       const row = Math.floor(r() * t.end);
       if (!t.alive(row)) continue;
       const u = r();
-      if (u < 0.5 && t === pt) pos.setRow(row, [Math.round(r() * 8e6) - 4e6, Math.round(r() * 8e6) - 4e6, r() < 0.02 ? Infinity : Math.round(r() * 8e6) - 4e6]);
+      if (u < 0.5 && t === pt) put(row, [Math.round(r() * 8e6) - 4e6, Math.round(r() * 8e6) - 4e6, r() < 0.02 ? Infinity : Math.round(r() * 8e6) - 4e6]);
       else if (x.reader.table(g, domain)!.columns().some((c) => c.name === "select")) t.column("select").set(row, r() < 0.02 ? 2 : Math.floor(r() * 2));
-      else if (t === pt) pos.set(row, Math.round(r() * 8e6) - 4e6, Math.floor(r() * 3));
+      else if (t === pt) put(row, [Math.round(r() * 8e6) - 4e6], Math.floor(r() * 3));
     }
     const cr = tables.table(g, "corner");
     if (cr && cr.end && r() < 0.05) { const row = Math.floor(r() * cr.end); if (cr.alive(row)) cr.column("point").set(row, Math.floor(r() * (pt.end + 3)) - 1); }

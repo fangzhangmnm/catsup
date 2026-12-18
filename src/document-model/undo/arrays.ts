@@ -187,6 +187,8 @@ export interface ArraysChanges {
 }
 
 type Typed = Float64Array | Int32Array | Uint8Array;
+/** devChecks：表长大时换下来的旧数组每格填的毒值（整列那一条路关的时候也拿它认「往过期的数组里写了」）。 */
+function poisonOf(spec: ColumnSpec): number { const st = storeOf(spec); return st === "f64" ? NaN : st === "i32" ? 2147483647 : st === "index" ? -1 : 255; }
 const TYPES = {
   f64: { make: (n: number): Typed => new Float64Array(n), maxWidth: 64, problem: (x: number) => (Number.isFinite(x) ? null : `${x} is not a finite number`) },
   i32: { make: (n: number): Typed => new Int32Array(n), maxWidth: 64, problem: (x: number) => (!Number.isInteger(x) ? `${x} is not an integer` : x >= -2147483648 && x <= 2147483647 ? null : `${x} is out of i32 range`) },
@@ -1482,7 +1484,7 @@ class Tab implements ArrayTable {
     if (c.data.length >= this._cap * c.w) return;
     c.rev = null;   // 反查的数组和列等长：列长大了就扔掉，下次问到重建
     const d = TYPES[storeOf(c.spec)].make(this._cap * c.w); d.set(c.data);
-    if (this._a._devChecks) c.data.fill(storeOf(c.spec) === "f64" ? NaN : storeOf(c.spec) === "i32" ? 2147483647 : storeOf(c.spec) === "index" ? -1 : 255);   // 换下来的旧数组填毒值
+    if (this._a._devChecks) c.data.fill(poisonOf(c.spec));   // 换下来的旧数组填毒值
     c.data = d;
   }
   /** @internal */ _bytes(): number { let n = this._alive.byteLength; for (const c of this._cols.values()) n += c.data.byteLength; return n; }
@@ -1490,12 +1492,18 @@ class Tab implements ArrayTable {
 
 // —— 开着的一段（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；设计 = ai-docs/20261218-yuanying-rework-workorder.md 第十一节、提案的接口 20261218-yuanying-open-command-proposal.d.ts） ——
 // 一段 = 手势上「跑一段递进来的程序」（gestures.ts 的 runOpen）那一次调用里，程序拿到的把手。open(pass) 开、close() 关；关了之后它和从它拿到的表、列、反查都失效（再用 = 抛）。
-// 这里只有第一条写的路：逐格记账。写和记是同一个函数——先比这一行在三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）里记过没有，没记过抄旧值，再写；
+// 两条写的路（一列在一段里只走一条；先走了哪条，另一条 = 抛）。
+// 第一条：逐格记账。写和记是同一个函数——先比这一行在三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）里记过没有，没记过抄旧值，再写；
 //   类型、有限的数、行活不活当场查，查不过 = 抛，这一格没动。比号用把手手上拿着的号的数组：一格三次整数比较，第一次碰到时抄一次旧值（第九节「丁」的做法）。
 //   写的口（工件的门）和「哪张表的哪一列写过」的账每一列在这一段里第一次写时各走一次，之后不再走（门的答案在一次同步的调用里不变；通行证的 editVersionCounter 只加那一次）。
 // 一段里面立不了记号（markRefusal）、发布不了；所以同一格在一段里写多少遍，每本账只记一次：写一千遍和写一遍一样大。
 // 加行、删行、加列、加表、先留够地方照旧走表的口（每一下过门、进日志）；这几下之后把手重新取号的数组（容量可能长了）。
 // 开发检查（devChecks）：一张表第一次被这一段拿到时整张拍照；关的时候，前后都活着、数变了、却不在这一段回到记号用的账上的格 = 有人绕过把手写了读出来的数组，抛（这一段不算）。
+// 第二条：整列抄和比（第 4 刀，2026-12-18 Claude Opus 5.5）。writable() = 说「这一列要整列写」：过门，当场整列抄一份（整个数组，到容量），交回可写的数组，之后原生地写。
+//   什么时候比：这一段关的时候，和这张表那一级每动一下（加行、删行、先留够地方）之前。比出来变了的格先全部查（行活着、种类装得下），过了才照抄的那一份的值记进三本账——
+//   和逐格那一条写同样的格记下的东西一样，所以之后的落定、退回、发布不知道是哪一条路写的。查不过 = 抛，没记进账的格照抄的那一份放回去（这一段要整个退回，退回只认账）。
+//   程序抛了（close(false)）= 同样放回去。表那一级动过之后重新抄（那一下之后的写照新抄的比）。行号列走整列 = 这一段里它的反查不许问（关上之前是旧的），比完的那一下把反查对上。
+//   开发检查：容量长了、旧数组换下来时整条填毒值；比的时候交出去过、已经过期的数组里有不是毒值的格 = 有人往过期的数组里写了，抛（那些写丢了）。
 // 读出来的整列（data）= 这一列现在的整个数组（长度 ≥ end × 宽；末尾以后的数没有意思），类型上只读；加行、先留够地方让容量长了之后过期（重新拿）。
 /** 一段的把手：只绑着这一段。 */
 export interface OpenArrays {
@@ -1530,6 +1538,10 @@ export interface OpenColumn {
   setRow(row: number, values: ArrayLike<number>, offset?: number): void;
   /** 写一批行：values 一行 width 个数，照 rows 的先后。先全部查过再写：有一个不对 = 抛，一格都没写。 */
   setMany(rows: ArrayLike<number>, values: ArrayLike<number>): void;
+  /** 第二条写的路：这一列整列写。第一次叫 = 过门、整列抄一份；交回这一列现在的数组，原生地写（写和记分开：关的时候、表那一级动之前比出来进账）。
+   *  这一段里叫过 set / setRow / setMany 的列 = 抛；叫过之后再叫那三个 = 抛。加行、先留够地方让容量长了之后过期，重新叫（不重抄）。
+   *  是行号列的话，之后这一段里 referrers = 抛（反查要到比完才对）。 */
+  writable(): Float64Array | Int32Array | Uint8Array;
   /** 只有行号列有：谁指着它指着的那张表的这一行，只看这一列。 */
   readonly referrers: BoundReferrers | undefined;
 }
@@ -1572,6 +1584,8 @@ class OpenArraysImpl implements OpenArraysSession {
   /** @internal 表那一级动过一下（加行、删行、加列、先留够地方）加一：柄照它重新取号的数组。 */
   _epoch = 0;
   readonly #tabs = new Map<Tab, OpenTableImpl>();
+  /** 走整列那一条路的列（叫过 writable 的）。 */
+  readonly _whole = new Set<OpenColumnImpl>();
   /** 开发检查：每张拿到过的表，拿到那一刻的样子。 */
   readonly #photos = new Map<Tab, { end: number; alive: Uint8Array; cols: Map<Col, Typed> }>();
   constructor(a: Arrays, pass: WritePass) { this._a = a; this._pass = pass; }
@@ -1592,8 +1606,17 @@ class OpenArraysImpl implements OpenArraysSession {
     if (!this._live) return;
     this._live = false;
     this._a._openClosed(this);
+    let err: unknown = null;
+    if (check) { try { for (const c of this._whole) c._flush(); } catch (e) { err = e; } }
+    if (!check || err !== null) { for (const c of this._whole) c._restore(); if (err !== null) throw err; }
     if (check && this._a._devChecks) this.#audit();
   }
+  /** @internal 表那一级要动这张表了：它上面走整列的列先比、进账。查不过 = 这一段要退回，没进账的放回去、抛（之后程序抛出去，close(false)）。 */
+  _beforeTableOp(tab: Tab): void {
+    for (const c of this._whole) if (c._tab === tab) { try { c._flush(); } catch (e) { for (const x of this._whole) x._restore(); throw e; } }
+  }
+  /** @internal 表那一级动完了：它上面走整列的列重新抄。 */
+  _afterTableOp(tab: Tab): void { for (const c of this._whole) if (c._tab === tab) c._resnap(); }
   /** 前后都活着、数变了、却不在这一段回到记号用的账上的格 = 有人绕过把手写了：这些格照照片放回去（它们不在账上，退回记号退不回它们），再抛。 */
   #audit(): void {
     let first: string | null = null;
@@ -1642,20 +1665,23 @@ class OpenTableImpl implements OpenTable {
   addRows(count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number {
     this.#s._check("addRows");
     const first = this._tab.end;
-    this._tab.addRows(this.#s._pass, count, values);
-    this.#s._epoch++;
+    this.#s._beforeTableOp(this._tab);
+    try { this._tab.addRows(this.#s._pass, count, values); }
+    finally { this.#s._epoch++; this.#s._afterTableOp(this._tab); }
     return first;
   }
   removeRows(rows: ArrayLike<number>): void {
     this.#s._check("removeRows");
-    this._tab.removeRows(this.#s._pass, rows);
-    this.#s._epoch++;
+    this.#s._beforeTableOp(this._tab);
+    try { this._tab.removeRows(this.#s._pass, rows); }
+    finally { this.#s._epoch++; this.#s._afterTableOp(this._tab); }
   }
   reserve(extraRows: number): void {
     this.#s._check("reserve");
     if (!Number.isInteger(extraRows) || extraRows < 0) throw new Error(`arrays ${this.#s._a.name}.${this._tab.name} reserve: ${extraRows} is not a non-negative integer`);
-    this._tab._fit(this._tab.end + extraRows);
-    this.#s._epoch++;
+    this.#s._beforeTableOp(this._tab);
+    try { this._tab._fit(this._tab.end + extraRows); }
+    finally { this.#s._epoch++; this.#s._afterTableOp(this._tab); }
   }
 }
 
@@ -1668,6 +1694,12 @@ class OpenColumnImpl implements OpenColumn {
   readonly #m: number;
   /** 这一列在这一段里写过没有（门、「哪一列写过」的账只走一次）。 */
   #gated = false;
+  /** 走哪一条写的路：0 还没写，1 逐格，2 整列。 */
+  #path = 0;
+  /** 整列那一条：上一次比完（或者开头）时整个数组的样子。 */
+  #snap: Typed | null = null;
+  /** 整列那一条：交出去过的数组（开发检查认过期的数组里写没写）。 */
+  #handed: Typed[] = [];
   /** 三本账和它们的号（#ep = 取的时候是第几次表那一级的改动；对不上 = 重新取）。 */
   #ep = -1;
   #b0!: CellBook; #b1!: CellBook; #b2!: CellBook;
@@ -1682,14 +1714,21 @@ class OpenColumnImpl implements OpenColumn {
   get width(): number { return this.#w; }
   get data(): ReadonlyNumbers { this.#s._check("data"); return this.#col.data; }
   #where(): string { return `arrays ${this.#s._a.name}.${this.#col.tab.name}.${this.#col.spec.name}`; }
+  /** @internal */ get _tab(): Tab { return this.#col.tab; }
   /** 头一次写、或者表那一级动过之后：过门（只头一次）、取三本账和号。 */
   #prepare(): void {
+    this.#passWrite();
+    this.#books();
+  }
+  #passWrite(): void {
     const s = this.#s, col = this.#col, a = s._a;
-    if (!this.#gated) {
-      a._wp.beforeWrite(a, s._pass, col.site, `${this.#where()} write (open command)`);
-      a._noteCur(col.tab.name, "col", col.spec.name);
-      this.#gated = true;
-    }
+    if (this.#gated) return;
+    a._wp.beforeWrite(a, s._pass, col.site, `${this.#where()} write (open command)`);
+    a._noteCur(col.tab.name, "col", col.spec.name);
+    this.#gated = true;
+  }
+  #books(): void {
+    const s = this.#s, col = this.#col, a = s._a;
     const [b0, b1, b2] = a._openBooks(col);
     this.#b0 = b0; this.#b1 = b1; this.#b2 = b2;
     this.#s0 = b0.stampsNow(); this.#s1 = b1.stampsNow(); this.#s2 = b2.stampsNow();
@@ -1708,10 +1747,73 @@ class OpenColumnImpl implements OpenColumn {
   #row(r: number, what: string): void {
     if (this.#alive[r] !== 1) throw new Error(`${this.#where()} ${what}: row ${r} is not alive`);
   }
-  /** 写之前：一段还开着、表那一级没动过（动过 = 重新取）。 */
+  /** 写之前：一段还开着、这一列走的是逐格那一条、表那一级没动过（动过 = 重新取）。 */
   #ready(what: string): void {
     if (!this.#s._live) this.#s._check(what);
+    if (this.#path !== 1) {
+      if (this.#path === 2) throw new Error(`${this.#where()} ${what}: this column was opened for whole-column writing in this open command (one column takes one way of writing)`);
+      this.#path = 1;
+    }
     if (this.#ep !== this.#s._epoch) this.#prepare();
+  }
+  writable(): Float64Array | Int32Array | Uint8Array {
+    this.#s._check("writable");
+    if (this.#path === 1) throw new Error(`${this.#where()} writable: this column was already written cell by cell in this open command (one column takes one way of writing)`);
+    if (this.#path === 0) {
+      this.#passWrite();
+      this.#path = 2;
+      this.#snap = this.#col.data.slice();
+      this.#s._whole.add(this);
+    }
+    const d = this.#col.data;
+    if (this.#s._a._devChecks && this.#handed[this.#handed.length - 1] !== d) this.#handed.push(d);
+    return d;
+  }
+  /** @internal 整列那一条：和抄的那一份比，变了的格先全部查，过了照抄的值记进三本账、抄的那一份跟上现在的样子。查不过 = 抛，什么都没记（放回去归叫的人）。 */
+  _flush(): void {
+    const col = this.#col, d = col.data, snap = this.#snap!, w = this.#w, k = this.#kind, m = this.#m, alive = col.tab._alive;
+    if (this.#s._a._devChecks) this.#checkHanded();
+    const n = Math.min(d.length, snap.length) / w;
+    let rows = new Int32Array(64), c = 0;
+    for (let r = 0; r < n; r++) {
+      const o = r * w;
+      let changed = false;
+      for (let j = 0; j < w; j++) { const x = snap[o + j], y = d[o + j]; if (x !== y && (x === x || y === y)) { changed = true; break; } }
+      if (!changed) continue;
+      if (alive[r] !== 1) throw new Error(`${this.#where()} (whole-column write): row ${r} is not alive but its cells changed`);
+      for (let j = 0; j < w; j++) { const y = d[o + j]; if (k === C_FINITE ? y - y !== 0 : !cellOk(k, y, m)) this.#bad(y, `(whole-column write) row ${r}`); }
+      if (c === rows.length) { const g = new Int32Array(c * 2); g.set(rows); rows = g; }
+      rows[c++] = r;
+    }
+    if (!c) return;
+    this.#books();
+    const a = this.#s._a;
+    for (let i = 0; i < c; i++) {
+      const r = rows[i];
+      this.#note(r, snap);
+      for (let j = 0, o = r * w; j < w; j++) snap[o + j] = d[o + j];
+      if (col.rev) a._sync(col, r);
+    }
+  }
+  /** @internal 整列那一条：没进账的格照抄的那一份放回去（这一段要整个退回；退回只认账）。 */
+  _restore(): void {
+    const col = this.#col, d = col.data, snap = this.#snap!, w = this.#w, a = this.#s._a;
+    const n = Math.min(d.length, snap.length);
+    for (let i = 0; i < n; i++) {
+      const x = snap[i], y = d[i];
+      if (x !== y && (x === x || y === y)) { d[i] = x; if (col.rev) a._sync(col, (i / w) | 0); }
+    }
+  }
+  /** @internal 表那一级动完了：重新抄（容量可能长了、新行有了默认值）。 */
+  _resnap(): void { this.#snap = this.#col.data.slice(); }
+  /** 开发检查：交出去过、已经过期的数组每格都还是毒值（不是 = 有人往过期的数组里写了，那些写丢了）。 */
+  #checkHanded(): void {
+    const d = this.#col.data, p = poisonOf(this.#col.spec);
+    for (const h of this.#handed) {
+      if (h === d) continue;
+      for (let i = 0; i < h.length; i++) { const x = h[i]; if (x !== p && (x === x || p === p)) throw new Error(`${this.#where()} (whole-column write): a writable array handed out before the column grew was written after it went stale (those writes are lost; take writable() again after adding rows or reserving)`); }
+    }
+    this.#handed = this.#handed.filter((h) => h === d);
   }
   #bad(x: unknown, what: string): never {
     const why = this.#kind === C_ENUM ? `is not one of its ${this.#m} enum values` : `does not go into a ${this.#col.spec.type} column`;
@@ -1754,9 +1856,12 @@ class OpenColumnImpl implements OpenColumn {
       if (col.rev) a._sync(col, r);
     }
   }
+  /** @internal 这一列走的是整列那一条（反查要到比完才对）。 */
+  get _whole(): boolean { return this.#path === 2; }
   get referrers(): BoundReferrers | undefined {
     this.#s._check("referrers");
-    if (this.#ref === null) this.#ref = this.#col.to === null ? undefined : new BoundReferrersImpl(this.#s, this.#col);
+    if (this.#path === 2) throw new Error(`${this.#where()} referrers: this column is being written whole in this open command (its reverse lookup is stale until the command closes)`);
+    if (this.#ref === null) this.#ref = this.#col.to === null ? undefined : new BoundReferrersImpl(this.#s, this.#col, this);
     return this.#ref;
   }
 }
@@ -1767,9 +1872,11 @@ class BoundReferrersImpl implements BoundReferrers {
   readonly #w: number;
   /** first() 那一下的反查（走一串的当中不换）。 */
   #rv: Rev | null = null;
-  constructor(s: OpenArraysImpl, col: Col) { this.#s = s; this.#col = col; this.#w = col.w; }
+  readonly #owner: OpenColumnImpl;
+  constructor(s: OpenArraysImpl, col: Col, owner: OpenColumnImpl) { this.#s = s; this.#col = col; this.#w = col.w; this.#owner = owner; }
   first(targetRow: number): number {
     if (!this.#s._live) this.#s._check("referrers.first");
+    if (this.#owner._whole) throw new Error(`arrays ${this.#s._a.name}.${this.#col.tab.name}.${this.#col.spec.name} referrers: this column is being written whole in this open command (its reverse lookup is stale until the command closes)`);
     const rv = (this.#rv = this.#s._a._revFor(this.#col));
     return targetRow >= 0 && targetRow < rv.head.length ? rv.head[targetRow] | 0 : 0;
   }

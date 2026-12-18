@@ -145,7 +145,7 @@ export interface Document {
   // ---- 开着的这一步的参与者（绘制返工工单第 1 刀，2026-12-16；user 12-16：「让钟来管」「加一个口同意」） ----
   /** 照名字查开着的这一步的名册。没有这个名字、没有手势开着 = undefined。 */
   stepParticipant(name: string): StepParticipant | undefined;
-  /** 最近一次叫命令（appendCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
+  /** 最近一次叫命令（appendCommand / runGesture 里的每一条、runOpen，谁最后跑算谁；runOpen 什么都不说）时它说了什么（第四十九刀；runOpen 那一句 = 元婴返工工单第 4 刀）：冻住的，没说 = 空。
    *  下一次叫命令就换掉；那一次叫抛了 = 空；退回不碰它；不进历史、不进文件、不留清单。 */
   lastComments(): readonly CommandComment[];
   /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它，开一个空的手势——

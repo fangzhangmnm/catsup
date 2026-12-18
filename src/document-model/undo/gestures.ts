@@ -12,7 +12,7 @@
 //   命令真把这一步落定了 = 历史里多出半截的一条（没有手势的记录）；防它靠的是写的面上摸不到核心（第四刀第 5 节），不靠这里。
 // 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）（忙不忙 busy 第三十一刀删了，没人用）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
 // 开着的命令（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；设计 = ai-docs/20261218-yuanying-rework-workorder.md 第十一节）：runOpen = 跑一段递进来的程序，
-//   别的和 run 一模一样（跑完过每条命令之后的门、立一个记号；抛了 = 回到跑之前、原样往外抛；越权照旧）。元婴不知道这段程序是谁的、叫什么；不碰 lastComments。
+//   别的和 run 一模一样（跑完过每条命令之后的门、立一个记号；抛了 = 回到跑之前、原样往外抛；越权照旧）。元婴不知道这段程序是谁的、叫什么；它什么都不说，跑过之后 lastComments 是空的（第 4 刀）。
 //   程序交回一个 thenable = 抛（开和关在同一次同步的调用里）。
 //   不套：一条命令（run 或者 runOpen）的程序跑着的时候，这个手势的每个口（run、runOpen、backTo、mark、register、flush、commit、cancel）都抛，什么都没动。
 // 越权的收尾路上订阅的人又抛 = 照抛 CommandMisuseError、那几个挂在 suppressed；重新打开时撤销那一下订阅的人抛了 = 手势照开、再抛（第五刀之二第 5 节）。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
@@ -186,8 +186,10 @@ class GestureImpl<W> implements Gesture<W> {
     if (typeof program !== "function") throw new Error("runOpen: program is a function");
     const before = this.#step.marks;
     let out: T;
+    // 开着的命令什么都不说：跑过之后「上一条命令说了什么」是空的（和 run 一样，谁最后跑算谁；第 4 刀定）。
     try { out = this.#rawOpen(program); this.#h.afterCommand?.(this.#step); this.#step.mark(); }
-    catch (e) { if (!this.#closed && this.#step.state === "open") this.#step.rewindTo(before); throw e; }
+    catch (e) { this.#h.said(NO_COMMENTS); if (!this.#closed && this.#step.state === "open") this.#step.rewindTo(before); throw e; }
+    this.#h.said(NO_COMMENTS);
     return out;
   }
   /** 跑递进来的程序。越权 = #misuse；交回 thenable = 当它抛了；别的抛了原样往外抛，由调的人回去。 */

@@ -24,8 +24,9 @@
 ## 2026-12-18 元婴返工工单第 3 刀加的口（做了，在本地 main；设计 = `20261218-yuanying-rework-workorder.md` 第十一节，user 12-18「先按你定的这个落账」；做出来的样子 = 同一页第十二节）
 
 - 开着的命令：手势上 `runOpen`（跑一段递进来的程序，算一条命令）；文档的票上 `runOpen(assets, program)`；系统层的命令上下文 `openCommand(assets, program)`。名字是工作叫法。
-- 程序拿到的把手 `OpenTables`：只绑着点名的 asset 的表；表上加行、删行、加列、先留够地方；列的柄上逐格写（`set` / `setRow` / `setMany`，写和记是同一个函数）、只读的整列 `data`、行号列上绑定的反查。整列写（`writable`）是第 4 刀，没做。
+- 程序拿到的把手 `OpenTables`：只绑着点名的 asset 的表；表上加行、删行、加列、先留够地方；列的柄上逐格写（`set` / `setRow` / `setMany`，写和记是同一个函数）、只读的整列 `data`、行号列上绑定的反查。整列写（`writable`）第 4 刀做了（下一条）。
 - 程序跑着时：手势的每个口都抛（不套）；派生数据的账取不了；表拒立记号、拒发布。
+- 第 4 刀（2026-12-18，Claude Opus 5.5；做出来的样子 = 同一页第十四节）：列的柄上 `writable()` = 整列写：过门、整列抄一份、交回可写的数组，关的时候和表那一级动之前比出来进同一套账；一列在一段里只走一条路；行号列走整列时这一段里反查抛。`runOpen` 之后 `lastComments` 是空的。
 
 ## 2026-12-04 晚 文件协议收尾工单第 2 刀（做了，在本地 main；讨论 = `talks/20261204-remaining-three-file-protocol-workorders.md` 第七、八轮）
 

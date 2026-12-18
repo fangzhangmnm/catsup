@@ -102,6 +102,7 @@ import "./edit-lock.test.ts";   // 上岸表第 134 件：修改锁（无地的�
 import "./undo-touch-reference.test.ts";
 import "./open-command.test.ts";
 import "./open-command-document.test.ts";
+import "./open-command-whole.test.ts";   // 元婴返工工单第 4 刀：整列抄和比那一条路（2026-12-18 Opus）
 import "./open-command-guard.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 src/utilities/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
 import "./binary-layout.test.ts";   // 数据层 src/utilities/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
