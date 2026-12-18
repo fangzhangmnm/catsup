@@ -299,6 +299,26 @@ export class LayersFace {
     return r.value ? { ok: true, ids: r.value.map((l) => l.id) } : { ok: false, msg: "maxLayers" };
   }
 
+  /** 新建一个图层，像素照给的那一块：rect 是画布坐标里的矩形，bytes 是这个矩形里逐行的 RGBA（4 × w × h 个字节）；
+   *  矩形外面是空白。插在哪同 addLayer / addLayerTop（at = "top"）；active = 新层；一步。
+   *  rect 不是整数、有一边是负的、伸出了画布 = msg "bad-rect"；字节数对不上 = msg "bad-bytes"（都不占步、什么都不写；
+   *  不替人裁到画布里，裁归叫的人）。图层满了 = msg "maxLayers"。w 或 h 是 0 = 空的图层。 */
+  addLayerWithPixels(name: string | undefined, pixels: { bytes: Uint8ClampedArray; rect: Rect }, at?: "top", o?: RunOpts): AddLayerResult {
+    const { bytes, rect } = pixels, W = this._port.width, H = this._port.height;
+    const whole = [rect.x, rect.y, rect.w, rect.h].every((v) => Number.isInteger(v) && v >= 0);
+    if (!whole || rect.x + rect.w > W || rect.y + rect.h > H) return { ok: false, msg: "bad-rect" };
+    if (bytes.length !== 4 * rect.w * rect.h) return { ok: false, msg: "bad-bytes" };
+    const r = this._point("addLayerWithPixels", o, () => {
+      const leaf = at === "top" ? this._tree.addLayerTop(name) : this._tree.addLayer(name);
+      if (!leaf) return null;
+      if (rect.w > 0 && rect.h > 0) this._tiles.replaceLayer(leaf.id, bytes, rect);
+      return leaf;
+    });
+    if (!r.ok) return { ok: false, msg: r.msg };
+    if (!r.value) return { ok: false, msg: "maxLayers" };
+    return { ok: true, layer: this._port.findLayer(r.value.id) as ViewLeaf };
+  }
+
   /** 盖印全部可见层 → 新叶置顶 + 其余**根级节点**隐藏（组作为组藏，沿旧行为；一个整点）。背景不合进去。
    *  全是空白 = 空叶。msg="maxLayers" | "no-gl"。 */
   stampAll(name: string, statuses?: TreeStatuses, o?: RunOpts): AddLayerResult {

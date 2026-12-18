@@ -19,7 +19,7 @@ const sources = ["../src/systems/paint/", "../src/paint-blob/"].flatMap((dir) =>
 
 describe("往画上交的 buffers：只有图，和每个区一行", () => {
   it("登记的名单。加一个名字 = 想清楚它是一张图还是每个区一行，写进 PAINTING_BUFFERS 和这里；一个 texel 一行的不许加", () => {
-    eq(JSON.stringify(PAINTING_BUFFERS), JSON.stringify({ to: "map", readable: "map", kind: "row per region", read: "row per region", by: "row per region", regions: "row per region" }));
+    eq(JSON.stringify(PAINTING_BUFFERS), JSON.stringify({ to: "map", readable: "map", pixels: "map", kind: "row per region", read: "row per region", by: "row per region", regions: "row per region" }));
   });
   it("绘制系统、画的底座往 buffers 写的名字都登记过；收的那一头只有一处", () => {
     const names = new Set(Object.keys(PAINTING_BUFFERS)), bad: string[] = [];

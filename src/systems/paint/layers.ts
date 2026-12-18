@@ -149,18 +149,30 @@ const edit = (ctx: CommandContext, image: Guid, e: { readonly [k: string]: strin
 
 const ADD_LAYER = defineCommand({
   name: "paint.add_layer",
-  doc: "Adds an empty layer to the image of one entry of image_mapping. Layers are composited from the bottom up; a stroke lands in the one layer paint.stroke names. Does nothing and says a line if the entry has no image, the image is not unfolded yet, above is not a layer of the image, or the image already holds as many layers as it can (tooManyLayers). Returns { layer }: the id of the new layer.",
+  doc: "Adds a layer to the image of one entry of image_mapping: empty, or (pixels and rect given) with these pixels. Layers are composited from the bottom up; a stroke lands in the one layer paint.stroke names. Does nothing and says a line if the entry has no image, the image is not unfolded yet, above is not a layer of the image, the image already holds as many layers as it can (tooManyLayers), only one of pixels and rect is given (pixelsNeedRect), rect is not inside the image (rectOutsideImage) or pixels is not 4 × w × h numbers (pixelsNotRect). Returns { layer }: the id of the new layer.",
   params: {
     asset: P_GUID,
     semantic: P_SEMANTIC,
     name: { schema: { kind: "string" }, doc: "The name of the new layer (not empty; names need not be unique)." },
     above: { schema: { kind: "number" }, optional: true, doc: "Put the new layer right above this layer or layer group, in the group that one is in. Default: on top of all layers." },
+    pixels: { schema: { kind: "numbers", of: "u8" }, optional: true, doc: "What is on the new layer: a decoded bitmap, not a PNG or JPEG file (decoding is the caller's). RGBA row by row, straight (not premultiplied) alpha, 4 × rect.w × rect.h numbers from 0 to 255; a Uint8ClampedArray or Uint8Array goes in as it is. Outside rect the layer is blank. Goes with rect." },
+    rect: { schema: { kind: "record", fields: { x: { schema: { kind: "number" } }, y: { schema: { kind: "number" } }, w: { schema: { kind: "number" } }, h: { schema: { kind: "number" } } } }, optional: true, doc: "Where pixels goes, in texels of the image: x, y = its top left corner (0, 0 = the top left of the image), w, h = its size. Whole numbers, w and h at least 1, all inside the image; nothing is cropped for you. Goes with pixels." },
   },
   run(ctx, args) {
     const C = "paint.add_layer", semantic = args.semantic ?? COLOR_SEMANTIC, { image, painting } = imageToPaint(C, ctx.reader, args.asset, semantic);
     if (args.above !== undefined) nodeOf(C, painting, image, args.above);
+    if ((args.pixels === undefined) !== (args.rect === undefined)) cancel(C, "pixelsNeedRect", { image }, "pixels and rect go together: give both or neither");
+    let pixels: Uint8ClampedArray | Uint8Array | null = null;
+    if (args.pixels !== undefined && args.rect !== undefined) {
+      const { x, y, w, h } = args.rect, size = painting.size()!;
+      if (![x, y, w, h].every((v) => Number.isInteger(v) && v >= 0) || w === 0 || h === 0 || x + w > size.width || y + h > size.height) cancel(C, "rectOutsideImage", { image, x, y, w, h, width: size.width, height: size.height }, `rect is whole numbers, w and h at least 1, inside the ${size.width} × ${size.height} image`);
+      if (args.pixels.length !== 4 * w * h) cancel(C, "pixelsNotRect", { image, numbers: args.pixels.length, want: 4 * w * h }, `pixels has ${args.pixels.length} numbers; a ${w} × ${h} rect takes ${4 * w * h} (RGBA)`);
+      const p = args.pixels;
+      pixels = p instanceof Uint8ClampedArray || p instanceof Uint8Array ? p : Uint8ClampedArray.from(p as ArrayLike<number>);
+    }
     roomFor(C, painting, image, 1);
-    const out = edit(ctx, image, { op: "layer_add", name: args.name, ...(args.above !== undefined ? { above: args.above } : {}) }) as { readonly layer: number };
+    const e = { op: "layer_add", name: args.name, ...(args.above !== undefined ? { above: args.above } : {}) };
+    const out = (pixels ? call(ctx, "document.asset.edit_blob", { asset: image, edit: { ...e, rect: { ...args.rect! } }, buffers: { pixels } }) : edit(ctx, image, e)) as { readonly layer: number };
     return { layer: out.layer };
   },
 });

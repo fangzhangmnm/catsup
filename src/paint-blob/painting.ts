@@ -54,6 +54,8 @@
 //         图层的四种改法（绘制工单第 32 刀，2026-12-14 Claude Fable 5.2；叫装配根的方法，内核封几步都行，落定时并成一份；图层 = 树上的一叶，id = layers() 交的那个）：
 //         { op: "layer_add", name, above? | into? } —— 新建一个空的图层：above = 排在哪个图层（或者图层组）的正上面、和它同一级；into = 放进哪个图层组、排在组里最上面；都不给 = 整张画的最上面。交回 { layer: 新图层的 id }。
 //             内核有图层数的上限（64，只数图层、不数组）；到了 = 抛。
+//             带 rect = { x, y, w, h } + buffers { pixels: Uint8ClampedArray | Uint8Array } = 新图层的像素照给的（解好码的位图，矩形里逐行的 RGBA；矩形外空白；
+//             矩形整个在画布里、w、h 至少 1，长度 = 4 × w × h，不对 = 抛，不替人裁）。叫画画的 layerAddWithPixels（三维导入工单第一期第 1 刀，2026-12-18 Claude Opus 5.5）。group_add 不收。
 //         { op: "layer_remove", layer } —— 删一个图层；最后一个图层不许删 = 抛。给的是图层组 = 连里面的一起删，一个图层都不剩 = 画画那边补一个空的。
 //         { op: "layer_set", layer, name?, visible?, opacity?, mode?, clipping_mask?, lock_alpha? } —— 改名、看不看得见、不透明度（0–1）、混合模式（BLEND_MODES 里的一个词）、剪贴蒙版、锁定不透明度（后两样绘制工单第 90 刀；意思归内核：剪到哪一层 = render-plan.ts 的 resolveBases，锁着时落层不改 alpha、橡皮不受它管）：给了哪一样改哪一样；和现在一样的不写。一样都没给 = 抛。
 //             图层组也收（层次控件工单第 5 刀）：混合模式多一个 "pass-through"（穿透），没有锁定不透明度（给了 = 抛）。
@@ -246,12 +248,13 @@ const isDict = (v: unknown): v is Dict => !!v && typeof v === "object" && !Array
 /** 改里面时并行递进来的大块的数（文件头）。 */
 type Buffers = { readonly [name: string]: Numbers };
 /** buffers 里许有的名字，各是哪一种：一张图（每格一个数，不带坐标），或者每个区一行。没有第三种：一个 texel 一行的表不收（文件头）。加一个名字先在这里登记。 */
-export const PAINTING_BUFFERS = Object.freeze({ to: "map", readable: "map", kind: "row per region", read: "row per region", by: "row per region", regions: "row per region" } as const);
+export const PAINTING_BUFFERS = Object.freeze({ to: "map", readable: "map", pixels: "map", kind: "row per region", read: "row per region", by: "row per region", regions: "row per region" } as const);
 const WARP_BUFFERS = { to: REGION_IDS, kind: [Uint8Array], read: [Int32Array], by: [Float64Array], readable: REGION_IDS } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: readonly BufferKind[] };
 const FILL_BUFFERS = { to: REGION_IDS, regions: [Int32Array] } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: readonly BufferKind[] };
+const LAYER_ADD_BUFFERS = { pixels: [Uint8ClampedArray, Uint8Array] } as const satisfies { readonly [K in keyof typeof PAINTING_BUFFERS]?: readonly BufferKind[] };
 /** 一次改法交来的数超过这么多字节 = 记一句。 */
 const NOTE_BUFFERS_OVER = 1 << 20;
-type BufferKind = Float64ArrayConstructor | Float32ArrayConstructor | Int32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor;
+type BufferKind = Float64ArrayConstructor | Float32ArrayConstructor | Int32ArrayConstructor | Uint16ArrayConstructor | Uint8ArrayConstructor | Uint8ClampedArrayConstructor;
 /** buffers 里恰好是 kinds 点名的这几个名字、各是点名的那几种类型化数组之一；多了、少了、种类不对 = 抛。 */
 function buffersOf<T extends { readonly [name: string]: readonly BufferKind[] }>(what: string, buffers: Buffers, kinds: T): { readonly [K in keyof T]: InstanceType<T[K][number]> } {
   const says = () => `painting: ${what} takes buffers { ${Object.keys(kinds).map((k) => `${k}: ${kinds[k].map((c) => c.name).join(" | ")}`).join(", ")} }`;
@@ -690,11 +693,11 @@ export class Painting implements WorkpieceBlob {
     if (!isDict(edit)) throw new Error('painting: edit is { op: "resize" | "land_pseudo_layer" | "warp" | "fill" | "filter" | "layer_add" | "layer_remove" | "layer_set" | "layer_reference" | "layer_move" | "layer_split" | "layer_duplicate" | "layer_clear" | "layer_merge_down" | "layer_merge_all" | "group_add" | "group_ungroup" | "group_merge" | "group_move_in" | "group_move_out" | "background_set", … }');
     if (edit.op === "warp") { this._warp(pass, edit, read, buffers); return null; }
     if (edit.op === "fill") return this._fill(pass, edit, buffers);
+    if (edit.op === "layer_add") return this._layerAdd(pass, edit, buffers);
     if (Object.keys(buffers).length) throw new Error(`painting: ${String(edit.op)} takes no buffers`);
     if (edit.op === "resize") { this._resize(pass, edit); return null; }
     if (edit.op === "land_pseudo_layer") { this._landPseudoLayer(pass, edit); return null; }
     if (edit.op === "filter") return this._filter(pass, edit);
-    if (edit.op === "layer_add") return this._layerAdd(pass, edit);
     if (edit.op === "layer_remove") { this._layerRemove(pass, edit); return null; }
     if (edit.op === "layer_set") { this._layerSet(pass, edit); return null; }
     if (edit.op === "layer_reference") { this._layerReference(pass, edit); return null; }
@@ -761,21 +764,34 @@ export class Painting implements WorkpieceBlob {
     const active = this._viewNow().activeId;
     try { return fn(); } finally { if (active !== null) this._root!.layerSetActive(active); }
   }
-  /** layer_add、group_add。 */
-  private _layerAdd(pass: WritePass, e: Dict): { readonly layer: number } {
-    const what = e.op as "layer_add" | "group_add", { name, above, into } = e;
-    if (Object.keys(e).some((k) => !["op", "name", "above", "into"].includes(k)) || typeof name !== "string" || name === "" || (above !== undefined && into !== undefined)) throw new Error(`painting: ${what} is { op, name (not empty), above? | into? }`);
+  /** layer_add、group_add。layer_add 带 rect + buffers.pixels = 新图层的像素照给的（画画的 layerAddWithPixels；三维导入工单第一期第 1 刀）。 */
+  private _layerAdd(pass: WritePass, e: Dict, buffers: Buffers = NO_BUFFERS): { readonly layer: number } {
+    const what = e.op as "layer_add" | "group_add", { name, above, into, rect } = e;
+    if (Object.keys(e).some((k) => !["op", "name", "above", "into", ...(what === "layer_add" ? ["rect"] : [])].includes(k)) || typeof name !== "string" || name === "" || (above !== undefined && into !== undefined)) throw new Error(`painting: ${what} is { op, name (not empty), above? | into?${what === "layer_add" ? ", rect?" : ""} }`);
+    const pixels = rect === undefined ? null : this._pixelsIn(rect, buffers);
+    if (pixels === null && Object.keys(buffers).length) throw new Error(`painting: ${what} without rect takes no buffers`);
+    const seen = pixels !== null;   // 带像素 = 合成好的图变了；空的图层、组不变
+    const add = (root: WeebPaintBackend, at?: "top") => (what === "group_add" ? root.groupAdd(name) : pixels ? root.layerAddWithPixels(pixels, name, at) : root.layerAdd(name, at));
     const under = above === undefined ? null : this._nodeIn(what, { layer: above }).id, group = into === undefined ? null : this._nodeIn(what, { group: into }, "group", true).id;
-    const add = (root: WeebPaintBackend) => (what === "layer_add" ? root.layerAdd(name) : root.groupAdd(name));
     return this._keepingActive(() => {
-      if (under !== null) return { layer: this._ask(pass, what, false, (root) => { root.layerSetActive(under); return add(root); }).id };   // 画画的新建插在「现在的那个」的同一级、正上面
-      if (group === null && what === "layer_add") return { layer: this._ask(pass, what, false, (root) => root.layerAdd(name, "top")).id };
-      const { id } = this._ask(pass, what, false, add);
+      if (under !== null) return { layer: this._ask(pass, what, seen, (root) => { root.layerSetActive(under); return add(root); }).id };   // 画画的新建插在「现在的那个」的同一级、正上面
+      if (group === null && what === "layer_add") return { layer: this._ask(pass, what, seen, (root) => add(root, "top")).id };
+      const { id } = this._ask(pass, what, seen, (root) => add(root));
       const stack = group === null ? this._viewNow().stackNodes : (this._nodeIn(what, { group }, "group", true) as unknown as StackShape).stackChildren ?? [];
       const top = (stack as unknown as readonly StackShape[]).filter((n) => n.id !== id).length;
       this._ask(pass, what, false, (root) => root.layerMoveTo(id, group, top));
       return { layer: id };
     });
+  }
+  /** layer_add 的 rect（画布坐标里整个在画布上的矩形）和 buffers.pixels（矩形里逐行的 RGBA）。不对 = 抛（命令先查过、说过一句）。 */
+  private _pixelsIn(rect: unknown, buffers: Buffers): { readonly bytes: Uint8ClampedArray; readonly rect: { x: number; y: number; w: number; h: number } } {
+    const { pixels } = buffersOf("layer_add with rect", buffers, LAYER_ADD_BUFFERS), size = this.size()!;
+    const r = isDict(rect) ? rect : {}, [x, y, w, h] = [r.x, r.y, r.w, r.h];
+    const whole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+    if (!isDict(rect) || Object.keys(rect).length !== 4 || !whole(x) || !whole(y) || !whole(w) || !whole(h) || w === 0 || h === 0 || x + w > size.width || y + h > size.height) throw new Error(`painting: layer_add rect is { x, y, w, h }, whole numbers, w and h at least 1, inside the ${size.width} × ${size.height} picture`);
+    if (pixels.length !== 4 * w * h) throw new Error(`painting: layer_add pixels has ${pixels.length} numbers; rect ${w} × ${h} takes ${4 * w * h} (RGBA, row by row)`);
+    const bytes = pixels instanceof Uint8ClampedArray ? pixels : new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.length);
+    return { bytes, rect: { x, y, w, h } };
   }
   private _layerRemove(pass: WritePass, e: Dict): void {
     if (Object.keys(e).some((k) => k !== "op" && k !== "layer")) throw new Error("painting: layer_remove is { op, layer }");

@@ -19,7 +19,7 @@ API 总的号：2.3.0
 - `history` 1.0.0（文件模型 API）
 - `mesh` 2.1.1（adapter）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.13.0（系统层）
+- `paint` 3.14.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -1221,7 +1221,7 @@ Starts painting: adds a blank image owned by one entry of the definition's image
 
 ### paint.add_layer
 
-Adds an empty layer to the image of one entry of image_mapping. Layers are composited from the bottom up; a stroke lands in the one layer paint.stroke names. Does nothing and says a line if the entry has no image, the image is not unfolded yet, above is not a layer of the image, or the image already holds as many layers as it can (tooManyLayers). Returns { layer }: the id of the new layer.
+Adds a layer to the image of one entry of image_mapping: empty, or (pixels and rect given) with these pixels. Layers are composited from the bottom up; a stroke lands in the one layer paint.stroke names. Does nothing and says a line if the entry has no image, the image is not unfolded yet, above is not a layer of the image, the image already holds as many layers as it can (tooManyLayers), only one of pixels and rect is given (pixelsNeedRect), rect is not inside the image (rectOutsideImage) or pixels is not 4 × w × h numbers (pixelsNotRect). Returns { layer }: the id of the new layer.
 
 - 模块：paint
 - 参数：
@@ -1229,6 +1229,12 @@ Adds an empty layer to the image of one entry of image_mapping. Layers are compo
   - `semantic`（可省）：string — The name of the semantic (an entry of image_mapping). Default: color.
   - `name`（必有）：string — The name of the new layer (not empty; names need not be unique).
   - `above`（可省）：number — Put the new layer right above this layer or layer group, in the group that one is in. Default: on top of all layers.
+  - `pixels`（可省）：numbers<u8> — What is on the new layer: a decoded bitmap, not a PNG or JPEG file (decoding is the caller's). RGBA row by row, straight (not premultiplied) alpha, 4 × rect.w × rect.h numbers from 0 to 255; a Uint8ClampedArray or Uint8Array goes in as it is. Outside rect the layer is blank. Goes with rect.
+  - `rect`（可省）：record { x, y, w, h } — Where pixels goes, in texels of the image: x, y = its top left corner (0, 0 = the top left of the image), w, h = its size. Whole numbers, w and h at least 1, all inside the image; nothing is cropped for you. Goes with pixels.
+    - `x`（必有）：number
+    - `y`（必有）：number
+    - `w`（必有）：number
+    - `h`（必有）：number
 
 ### paint.clear_layer
 

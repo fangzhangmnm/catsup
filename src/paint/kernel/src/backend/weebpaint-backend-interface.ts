@@ -100,6 +100,10 @@ export interface WeebPaintBackendInterface {
   // ── 指令面：只收终值 verb；交互/手柄/多步输入 backend 绝不碰 ──
   // 层结构（LayersFace 现有面 api 化第一批；返回即入栈一步，no-op 不占步）
   layerAdd(name?: string, at?: "top"): BackendAddResult;   // 缺省 = 现在的那个节点的同一级、正上面；"top" = 整个图层栈的最上面
+  /** 新建一个图层，像素照给的：rect 是画布坐标里的矩形，bytes 是矩形里逐行的 RGBA；矩形外面是空白。插在哪同 layerAdd；一步。
+   *  收的是解好码的位图，不收 PNG、JPEG（解码归叫的人）。矩形不是整数、负的、伸出画布 = msg "bad-rect"；字节数不是 4 × w × h = msg "bad-bytes"
+   *  （不占步、什么都不写，不替人裁）；图层满了 = msg "maxLayers"。 */
+  layerAddWithPixels(pixels: BackendPixels, name?: string, at?: "top"): BackendAddResult;
   layerDuplicate(id: number): BackendAddResult;
   layerRemove(id: number): BackendOpResult;
   unreadableRemove(id: number): BackendOpResult;          // 删掉一个读不了的节点（一步撤销）

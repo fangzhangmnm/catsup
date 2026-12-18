@@ -285,4 +285,24 @@ describe("装配根：图层组、自己合成的两种合并", () => {
     eq(still, all.length); assert(moved > 20 && refused > 20);
     eq(be.layerMoveTo(999, null, 0).ok, false); be.dispose();
   });
+  it("拿一批像素新建图层（三维导入工单第一期第 1 刀）：像素逐字节照给的、矩形外空白；插在哪同 layerAdd；一步；不对的什么都不写", () => {
+    const { be } = mk(), t0 = tree(be), rect = { x: 7, y: 11, w: 23, h: 5 }, px = new Uint8ClampedArray(4 * rect.w * rect.h);
+    for (let i = 0; i < px.length; i++) px[i] = (i * 37 + 5) & 255;
+    const want = new Uint8ClampedArray(4 * W * H);
+    for (let y = 0; y < rect.h; y++) want.set(px.subarray(4 * y * rect.w, 4 * (y + 1) * rect.w), 4 * ((rect.y + y) * W + rect.x));
+    be.layerSetActive(be.layerTree()[0].id);
+    const r = be.layerAddWithPixels({ bytes: px, rect }, "图"); assert(r.ok, r.msg);
+    eq(shape(be), "a,图,g[b],c"); eq(be.docInfo().activeId, r.id); assert(same(layer(be, r.id), want), "逐字节");
+    undoRedo(be, t0, tree(be)); assert(same(layer(be, r.id), want), "重做之后");
+    const top = be.layerAddWithPixels({ bytes: px, rect }, "顶", "top"); assert(top.ok); eq(shape(be), "a,图,g[b],c,顶");
+    const empty = be.layerAddWithPixels({ bytes: new Uint8ClampedArray(0), rect: { x: 0, y: 0, w: 0, h: 0 } }, "空"); assert(empty.ok); eq(layer(be, empty.id).some((v) => v !== 0), false);
+    const t1 = tree(be), steps = () => [be.canUndo(), be.canRedo()].join();
+    const s1 = steps();
+    for (const [bad, msg] of [
+      [{ bytes: px, rect: { ...rect, x: W - 22 } }, "bad-rect"], [{ bytes: px, rect: { ...rect, y: -1 } }, "bad-rect"], [{ bytes: px, rect: { ...rect, x: 1.5 } }, "bad-rect"],
+      [{ bytes: px.subarray(4), rect }, "bad-bytes"], [{ bytes: px, rect: { ...rect, w: 22 } }, "bad-bytes"],
+    ]) { eq(be.layerAddWithPixels(bad, "x").msg, msg); eq(tree(be), t1); eq(steps(), s1); }
+    const edge = be.layerAddWithPixels({ bytes: new Uint8ClampedArray(4 * W * H).fill(9), rect: { x: 0, y: 0, w: W, h: H } }, "满"); assert(edge.ok, "正好铺满画布");
+    be.dispose();
+  });
 });

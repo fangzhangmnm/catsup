@@ -460,6 +460,11 @@ export class WeebPaintBackend implements WeebPaintBackendInterface {
     const r = at === "top" ? this._layers.addLayerTop(name) : this._layers.addLayer(name);
     return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
   }
+  layerAddWithPixels(pixels: BackendPixels, name?: string, at?: "top"): BackendAddResult {
+    this._guard();
+    const r = this._layers.addLayerWithPixels(name, pixels, at);
+    return r.ok ? { ok: true, id: r.layer.id } : { ok: false, msg: r.msg };
+  }
   layerDuplicate(id: number): BackendAddResult {
     this._guard();
     const r = this._layers.duplicateNode(id);   // 叶或组皆可（组=递归深拷）
