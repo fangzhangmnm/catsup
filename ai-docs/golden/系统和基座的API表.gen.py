@@ -168,9 +168,10 @@ for bi, b in enumerate(BANDS):
 out.extend(x for x in body if x)
 fy = y + 6
 notes = [
-  f"现在的样子：{len([n for n in existing if n.startswith('mesh.')])} 条 mesh.* 写数据时都是直接拿元婴的写入口，没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。",
+  f"现在的样子：{len([n for n in existing if n.startswith('mesh.')])} 条 mesh.* 写数据时都在开着的命令里经把手写（元婴返工工单第 6 刀起；之前直接拿元婴的写入口），没有一条是叫文件模型 API 写的。单靠文件模型 API 做不出所有的事：加一张面要几张表一起变，一条一条加会被规矩拒。",
   "照「只能用 API 写」（上岸表第 160 件）：部件引擎的新命令从第一天起只叫文件模型 API；自由建模的底座是要收进 adapter 的那一处。",
   "2026-12-05（部件引擎工单第 2 刀）：登记和叫命令的门 = APIRegistry（src/systems/api）；mesh.* 圈成了 adapter（命令清单上单独一段）；每个模块和 API 总的号都从 1.0.0 起，印在 api/commands.md 页首。",
+  "2026-12-18（元婴返工工单第 6 刀）：adapter 没有了——mesh.* 是系统层的命令，每条经 ctx.openCommand 开一段、底座在把手上写（逐格记账），元婴外面没有人拿元婴的写入口；mesh 模块 2.1.2。",
   "2026-12-05（部件引擎工单第 3 刀）：部件引擎的四条（挪转缩、多摆一份、创建父物体、做成唯一）登记在 APIRegistry 的系统层，part 模块 1.1.0；界面上还没有入口。",
   "2026-12-05（部件引擎工单第 5 刀）：selection-broadcasting 的四条（变换、多来一份、删除、藏）登记在 APIRegistry 的系统层，selection 模块 1.0.0；mesh 多了 mesh.transform（1.1.0）；API 总的号 1.1.0。删除、藏起选中的已经走它；变换、多来一份界面上的入口是工单第 6 刀。",
   "2026-12-06（部件引擎工单第 8 刀）：照几何类型找命令的声明放进 APIRegistry（管几何的那一家在自己的模块上声明，统筹的系统来问）；部件引擎多 part.set_origin（1.4.0），mesh 多 mesh.transform_all（1.3.0）。",
