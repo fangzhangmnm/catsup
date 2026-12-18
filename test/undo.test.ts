@@ -1048,6 +1048,43 @@ describe("第五刀之二第 5 段：收尾的路上再出错（第 21 条）和
     for (const seed of [801, 802]) walk([bumped], seed, 400);
     assert(made.length > 0 && made.every((h) => h.a._gen >= 1), `每个都换过一轮：${made.map((h) => h.a._gen).join(",")}`);
   });
+  it("元婴返工第 8 刀：换一轮号落在每一次立账上（含落定当中另立一段、正在用的那一份底账不是当前这一段），行为不变", () => {
+    // 写明的例外同上。号拨到还剩 k 个，k 从 1 起：换一轮依次落在随机走前面的每一次立账上。随机走自带影子对照（表的样子、每份变动）。
+    const base = arraysSubject("a"), gens: number[] = [];
+    for (let k = 1; k <= 80; k++) {
+      const bumped: typeof base = { ...base, make: (wp, rnd) => { const h = base.make(wp, rnd); h.a._setBookSeqForTest(0x7fffffff - k); return h; }, snap: (h) => { gens[k] = Math.max(gens[k] ?? 0, h.a._gen); return base.snap(h); } };
+      for (const seed of [811, 812, 813]) walk([bumped], seed, 300);
+    }
+    assert(gens.slice(1).every((g) => g >= 1), `每个都换过一轮：${gens.slice(1).join(",")}`);
+  });
+  it("元婴返工第 8 刀：落定当中换一轮号（底账是几段合起来抄的那一份、或者直接交出去的旧的一段），撤销重做照样对", () => {
+    // 写明的例外同上。第 5 刀换一轮只盖当前这一段和只给发布看的段：落定时另立一段正好换一轮，拿着的底账「那时活不活」答错，
+    // 这一步拿掉的列里这一步才加的行没清成 0——重做之后新加的那一行的值丢了、再撤销抛 failed to swap（第 5 刀的代码上「还剩 1 个号、立过记号」这样红）。
+    const LIMIT = 0x7fffffff;
+    const run = (k: number | null, mark: boolean) => {
+      const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
+      a.loadTable("t", 3, [{ spec: { name: "p", type: "generic_float", tuple_size: 1 }, data: [1, 2, 3] }, { spec: { name: "q", type: "generic_float", tuple_size: 1 }, data: [4, 5, 6] }]);
+      const t = a.table("t")!, out: string[] = [];
+      const snap = () => `${t.count}:${t.columns().map((c) => c.name + "=" + Array.from(t.column(c.name)).slice(0, t.end).join(",")).join(";")}`;
+      const s = wp.begin();
+      t.addRows(s.pass, 1, { p: [9], q: [8] });
+      if (mark) s.mark();
+      t.set(s.pass, "p", [0], [5]); t.removeColumn(s.pass, "q");
+      if (k !== null) a._setBookSeqForTest(LIMIT - k);
+      s.commit(); out.push(snap());
+      wp.history.undo(); out.push(snap());
+      wp.history.redo(); out.push(snap());
+      wp.history.undo(); out.push(snap());
+      return { out: out.join(" | "), gen: a._gen };
+    };
+    for (const mark of [false, true]) {
+      const plain = run(null, mark);
+      eq(plain.out, "4:p=5,2,3,9 | 3:p=1,2,3;q=4,5,6 | 4:p=5,2,3,9 | 3:p=1,2,3;q=4,5,6", "不拨的");
+      let rolled = 0;
+      for (let k = 0; k <= 10; k++) { const r = run(k, mark); rolled += r.gen; eq(r.out, plain.out, `还剩 ${k} 个号${mark ? "（立过记号）" : ""}`); }
+      assert(rolled >= 3, `有几次在落定当中换了一轮：${rolled}`);
+    }
+  });
   it("第 22 条 S3：devChecks 开着时 loadTable 放进来就有照片，绕过表改数组在第一次发布就抓到", () => {
     const wp = new U.Workpiece(), a = new U.Arrays(wp, "a", { devChecks: true });
     a.loadTable("t", 3, [{ spec: { name: "p", type: "generic_float", tuple_size: 2 }, data: [0, 0, 1, 1, 2, 2] }]);

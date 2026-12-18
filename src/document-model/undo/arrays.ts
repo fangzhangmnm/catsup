@@ -368,15 +368,35 @@ class CellBook {
     this.n = n;
   }
   noted(r: number): boolean { const st = stampsNow(this.col.stamps, this.col.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
-  /** 合起来看用：别的一段第 i 格记着的旧值，这一本里没记过 = 抄进来（早的段先合，所以先到的为准）。 */
-  take(r: number, src: Typed, i: number): void {
-    const c = this.col, st = stampsFor(c.stamps, c.tab._gen(), this.kind, r, c.tab._capacity());
-    if (st[r] === this.id) return;
-    st[r] = this.id;
-    if (this.n === this.rows.length) this.grow();
-    const k = this.n++, w = c.w;
-    this.rows[k] = r;
-    for (let j = 0; j < w; j++) this.vals[k * w + j] = src[i * w + j];
+  /** 合起来看用：别的一段这一列记着的全部（不许重复）照 take 一格一格抄进来的结果，号的数组只取一次、账的数组一次长够（第 8 刀）。 */
+  takeAll(src: CellBook): void {
+    const k = src.n;
+    if (!k) return;
+    const c = this.col, rows = src.rows, sv = src.vals, w = c.w;
+    let maxR = 0;
+    for (let i = 0; i < k; i++) if (rows[i] > maxR) maxR = rows[i];
+    const st = stampsFor(c.stamps, c.tab._gen(), this.kind, maxR, c.tab._capacity()), id = this.id;
+    let fresh = 0;
+    for (let i = 0; i < k; i++) if (st[rows[i]] !== id) fresh++;
+    if (!fresh) return;
+    const need = this.n + fresh;
+    let m = this.rows.length;
+    while (m < need) m *= 2;
+    if (m !== this.rows.length) {
+      const rr = new Int32Array(m); rr.set(this.rows); this.rows = rr;
+      const v = TYPES[storeOf(c.spec)].make(m * w); v.set(this.vals); this.vals = v;
+    }
+    const out = this.rows, vals = this.vals;
+    let n = this.n;
+    for (let i = 0; i < k; i++) {
+      const r = rows[i];
+      if (st[r] === id) continue;
+      st[r] = id; out[n] = r;
+      if (w === 1) vals[n] = sv[i];
+      else for (let j = 0; j < w; j++) vals[n * w + j] = sv[i * w + j];
+      n++;
+    }
+    this.n = n;
   }
   /** 换一轮号：换成新号，记过的行重新盖上。 */
   restamp(id: number): void {
@@ -470,6 +490,8 @@ class Base {
   outside = false;
   /** 落定时填洞的写：算这一步的，退回记号不照它放回去。 */
   keep = false;
+  /** 后来被截掉的段（退回记号时）盖过它的号：noted / before 不能再问，不能直接交出去当底账（第 8 刀）。换一轮号、被重新当成当前这一段时清掉。 */
+  stale = false;
   /** 合起来看：src 里记着、这一本里还没有的抄进来（先合早的段，先到的为准）。only 给了 = 只合这张表（和这一列）的。 */
   merge(src: Base, only?: { tab: Tab; col: Col | undefined }): void {
     for (const [name, t] of src.tables) if ((!only || name === only.tab.name) && !this.tables.has(name)) this.tables.set(name, t);
@@ -489,7 +511,7 @@ class Base {
       if (only && col !== only.col) continue;
       if (!sb.n) continue;
       let b = this.cells.get(col); if (!b) this.cells.set(col, (b = new CellBook(col, this.kind, this.id)));
-      for (let i = 0; i < sb.n; i++) b.take(sb.rows[i], sb.vals, i);
+      b.takeAll(sb);
     }
   }
 }
@@ -692,18 +714,30 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** 当前这一段空着（不是只给发布看的那种）= 就用它，不然另立一段。 */
   private _fresh(outside: boolean): void {
     const ch = this._chain, c = ch[ch.length - 1];
-    if (c && !c.gap && c.empty()) { c.outside = outside; c.keep = false; return; }
+    if (c && !c.gap && c.empty()) { c.outside = outside; c.keep = false; c.stale = false; return; }
     const b = this._book(K_CUR); b.outside = outside; ch.push(b);
   }
   /** 一个边界（记号、发布）：从这里起另一段。交回那一段在第几个。 */
   private _boundary(): number { const inStep = this._inStep(); this._cur(); this._fresh(!inStep); return this._chain.length - 1; }
   /** 从第 from 段起合起来看：每样东西照最早记着它的那一段。gaps = 只给发布看的段算不算。
-   *  只有一段、而且是当前这一段 = 就交它（不抄；它的号是新的）；不然抄进一本新的（号 K_VIEW，只在这一次问的当中用）。only = 只合这张表（和这一列）。 */
+   *  不抄的两种（第 8 刀，2026-12-18）：
+   *  ① 只有一段记着东西、它后面的段（整串里）都空着、它的号没被截掉的段盖过（!stale）= 它的号还是好的，就交它；
+   *  ② 发布问的、最早的一段就是只给发布看的那一段 = 后面的合进它自己（它记的本来就是「发布那一刻的值」，早的为准；发布完就清空）。
+   *  别的抄进一本新的（号 K_VIEW，只在这一次问的当中用）。only = 只合这张表（和这一列）。 */
   private _view(from: number, all: boolean, only?: { tab: Tab; col: Col | undefined }): Base {
     const ch = this._chain, skip = (s: Base) => s.empty() || (!all && (s.gap || s.outside));
-    let one: Base | null = null, n = 0;
-    if (from >= 0) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (skip(s)) continue; one = s; n++; }
-    if (n === 1 && one === ch[ch.length - 1]) return one;
+    let one: Base | null = null, n = 0, oneAt = -1, firstAt = -1;
+    if (from >= 0) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (skip(s)) continue; if (firstAt < 0) firstAt = i; one = s; oneAt = i; n++; }
+    if (n === 1 && one && !one.stale) {
+      let clean = true;
+      for (let i = oneAt + 1; i < ch.length; i++) if (!ch[i].empty()) { clean = false; break; }
+      if (clean) return one;
+    }
+    if (all && !only && n > 1 && ch[firstAt].gap) {
+      const g = ch[firstAt];
+      for (let i = firstAt + 1; i < ch.length; i++) { const s = ch[i]; if (!skip(s)) g.merge(s); }
+      return g;
+    }
     const v = this._book(K_VIEW);
     if (n) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (!skip(s)) v.merge(s, only); }
     return v;
@@ -744,18 +778,23 @@ export class Arrays implements WorkpieceComponent<Rec> {
     return g.empty() ? null : g;
   }
 
-  /** 换一轮号：代数加一、号从头数；还开着的几本账换新号、把记过的行重新盖上（别的按行的号代数对不上，下次被碰到时清掉）。行为不变。
-   *  开着的 = 当前这一段、只给发布看的段（别的段只读行和值）。 */
+  /** 换一轮号：代数加一、号从头数；整串段照先后换新号、把记过的行重新盖上（晚的段后盖，和平常一样晚的盖住早的），
+   *  再盖落定当中拿着的那一份底账（_held）。别的按行的号代数对不上，下次被碰到时清掉。行为不变。
+   *  第 8 刀（2026-12-18）：不是当前的那一段也会被直接交出去当底账（_view），所以每一段都要盖；第 5 刀只盖当前这一段和只给发布看的段，
+   *  落定当中另立一段时正好换一轮 = 正在用的那一份「记过没有」「那时活不活」答错。被截掉的段已经不在了，重新盖过之后号又能问（stale 清掉）。 */
   private _rollover(): void {
     this._gen++; this._seq = 0;
     const ch = this._chain ?? [];
-    const live = new Set<Base>([ch[ch.length - 1], ...ch.filter((s) => s.gap)].filter((b) => b !== undefined));
-    for (const b of live) {
+    const restamp = (b: Base) => {
       b.id = ++this._seq;
       for (const cb of b.cells.values()) cb.restamp(b.id);
       for (const ab of b.alive.values()) ab.restamp(b.id);
-    }
+    };
+    for (const b of ch) { restamp(b); b.stale = false; }
+    if (this._held && !ch.includes(this._held)) restamp(this._held);
   }
+  /** 落定当中拿着的底账（seal 到 _sealTail 之间会另立段，可能正好换一轮号）。 */
+  private _held: Base | null = null;
   /** @internal 测试用（写明的例外，第五刀之二第 5 节）：把账的号拨到 n，好在测试里走到「快用完」那一下。 */
   _setBookSeqForTest(n: number): void {
     if (!Number.isInteger(n) || n < this._seq || n > BOOK_LIMIT) throw new Error(`_setBookSeqForTest: ${n} is not between ${this._seq} and ${BOOK_LIMIT}`);
@@ -1032,6 +1071,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
     this._rewinding = true;
     try { this._rewindSegs(k); } finally { this._rewinding = false; }
     const ch = this._chain;
+    // 截掉的段里有记着东西的 = 它们盖过的号留在号的数组里，留下来的段不能再直接交出去当底账（_view 的 ①）
+    let cut = false;
+    for (let i = T; i < ch.length; i++) if (!ch[i].gap && !ch[i].empty()) { cut = true; break; }
+    if (cut) for (let i = 0; i < T; i++) ch[i].stale = true;
     ch.length = T;
     // 只给发布看的那一段放在第 T 个，这个记号（或者这一步开头）从它后面那一段起：下次退回到这里不会把它截掉
     let at = T;
@@ -1082,10 +1125,13 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
 
   seal(): { readonly rec: Rec } | null {
+    try { return this._seal(); } finally { this._held = null; }
+  }
+  private _seal(): { readonly rec: Rec } | null {
     this._dropViews();
     // 成批改写进去的不是有限的数 = 落定失败（核心取消整步：回到开头之后这里再被叫一次，那时都回到原值了）。
     // 照这一步旧值的账查：碰过的 f64 格每格只记一次；经表写的进门就查过，再查一遍也过。
-    let base = this._stepView();
+    let base = (this._held = this._stepView());
     for (const b of base.cells.values()) {
       const col = b.col;
       if (storeOf(col.spec) !== "f64" || col.spec.type === "unknown" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;   // 不认识的种类不查有限
@@ -1099,7 +1145,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 填洞（见文件头）：在比对之前做，搬的、改的都进这一步的账，下面照常封进记录
     // 填洞的写记进自己的一段（算这一步的、退回记号不放回去：和第 5 刀之前一样，填洞不进回到记号用的账）；填了洞就重新合一次
     this._cur(); this._fresh(false); this._chain[this._chain.length - 1].keep = true;
-    if (this._compact(base)) base = this._stepView();
+    if (this._compact(base)) base = this._held = this._stepView();
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
     this._sealing = true;
