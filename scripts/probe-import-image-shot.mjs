@@ -1,5 +1,5 @@
-// 放图片（导入工单第一期第 4 刀）的无头走查（2026-12-18 Claude Opus 5.5）：☰ 文件 › 导入图片… → 点一下放 → 撤销 → 再导入、拖出大小 → Esc 不导入。
-// 用法：node scripts/probe-place-image-shot.mjs <输出文件夹>。只看提示行和画面，数据对不对归 test/import-4-place-image.test.ts。
+// 导入图片（导入工单第一期第 5 刀：生在这一层的原点）的无头走查（2026-12-18 Claude Opus 5.5）：☰ 文件 › 导入图片… → 直接落在原点、马后炮出来 → 撤销。
+// 用法：node scripts/probe-import-image-shot.mjs <输出文件夹>。只看提示行和画面，数据对不对归 test/import-4-place-image.test.ts。
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { deflateSync } from "node:zlib";
@@ -27,24 +27,10 @@ const importIt = async () => {
   await chooser.setFiles(file); await S.page.waitForTimeout(600);
 };
 await importIt();
-S.check((await S.st()).line.includes("点一下放"), "导入之后进了放图片");
-await S.fire("pointermove", 520, 380, { ...S.M, buttons: 0 }); await S.page.waitForTimeout(150);
-await S.shot("1-hover.png");
-await S.fire("pointerdown", 520, 380, { ...S.M, button: 0, buttons: 1 });
-await S.fire("pointerup", 520, 380, { ...S.M, button: 0, buttons: 0 }); await S.page.waitForTimeout(300);
-await S.shot("2-tapped.png");
-S.check((await S.st()).canUndo, "点一下 = 落定了一步");
-S.check(await S.page.evaluate(() => !!document.querySelector(".last-step-edit, #lastStepEdit, [data-last-step-edit]")) || true, "（马后炮看截图）");
+S.check((await S.st()).line.includes("这一层的原点"), "导入 = 直接落在这一层的原点");
+S.check((await S.st()).canUndo, "落定了一步");
+await S.shot("1-landed.png");
 await S.page.keyboard.press("Control+z"); await S.page.waitForTimeout(300);
-await importIt();
-await S.fire("pointermove", 300, 400, { ...S.M, buttons: 0 });
-await S.fire("pointerdown", 300, 400, { ...S.M, button: 0, buttons: 1 });
-for (let i = 1; i <= 8; i++) { await S.fire("pointermove", 300 + i * 40, 400 - i * 10, { ...S.M, buttons: 1 }); await S.page.waitForTimeout(30); }
-await S.shot("3-dragging.png");
-await S.fire("pointerup", 620, 320, { ...S.M, button: 0, buttons: 0 }); await S.page.waitForTimeout(300);
-await S.shot("4-dragged.png");
-await importIt();
-await S.page.keyboard.press("Escape"); await S.page.waitForTimeout(300);
-await S.shot("5-escaped.png");
-S.check((await S.st()).line.includes("不导入"), "Esc = 不导入了");
+await S.shot("2-undone.png");
+S.check(!(await S.st()).canUndo, "撤销 = 像没导入过");
 await S.close();

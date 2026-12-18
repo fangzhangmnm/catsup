@@ -2,8 +2,9 @@
 // created 2026-12-18 by Claude Opus 5.5。设计 = ai-docs/20261217-import-workorder.md 第二节第 5、6、9、10、11、16 条。
 //
 // 交出去的是一份 ImageImportStep（= 一份 LastStepEdit，多一个口 place）：
-//   · 「放图片」这把工具（../tools/place-image.ts）在手势的每一帧叫 place(摆在哪、宽多少)，拿这一帧的调用；落定之后同一份交给马后炮接着改（第 4 刀）。
-//   · 弹窗（./dialog.ts）也认它（第 3 刀的样子：没摆过 = 摆在这一层的原点、长边 1 米）；现在的入口走工具，测试里还走弹窗。
+//   · 交互内核一拿到图就叫 place(这一层的原点、照视口合适的宽)、落定成一步，同一份交给马后炮接着改（第 5 刀，user 12-18：生在这一层的原点，大小在马后炮里调；
+//     第 4 刀的「放图片」那把工具拿掉了）。默认的宽和立着朝哪边 = 下面的 defaultImagePlace。
+//   · 弹窗（./dialog.ts）也认它（第 3 刀的样子），产品里不走，测试里还走。
 // 拼法写在这里（用户态），不立新的系统：几条现成的命令拼成一步——
 //   part.add_child（新的 mesh 定义，摆在 at，轴照这一层）→ mesh.add_primitive（一张平面：平放在 xy 面上 / 立着朝 facing）
 //   → document.asset.add_attribute + set_attribute_values（手动的 UV：画布的左上 = 图的左上那一角，一格 texel 对一个像素）
@@ -15,7 +16,7 @@
 //
 // 原图由谁拿着、什么时候放（导入工单第二节第 6 条：原图不进历史）：
 //   · 原图只住导入模块的这一次导入里（ImageImport；这个文件拿着它）。过门进文档的只有照配方算出来的那张图（paint.add_layer 的 pixels）。
-//   · 最后一个拿着这一份的放手时叫 release（= 这一次导入 close，原图放掉）：放图片的工具没落定就退出、弹窗取消 = 交互内核叫；落定了 = 交给马后炮，马后炮收起时叫。
+//   · 最后一个拿着这一份的放手时叫 release（= 这一次导入 close，原图放掉）：落定了 = 交给马后炮，马后炮收起（撤销、做了别的、关掉）时叫；没落定成 = 交互内核当场叫。
 //   · release 之后再改值 = 抛（导入模块的 closed），马后炮说「没改成」；要重调 = 重新导入。
 // 三维的词（mesh、UV、图层）不进导入模块；导入模块的词（配方、取样）只在这里翻成三维的命令。
 
@@ -26,11 +27,17 @@ import type { BoolOption, EnumOption, NumberOption, OptionValue } from "../../co
 import type { LastStepEdit } from "../tools/tool.ts";
 import { asOriginHorizontal, asOriginVertical, originBy, originHorizontalOption, originVerticalOption, type OriginHorizontal, type OriginVertical } from "../tools/origin-rule.ts";
 import { SAMPLINGS, type ImageImport, type Sampling } from "../../image-import/index.ts";
+import type { PointerFrame, Viewport } from "../../systems/pointer-frame/index.ts";
+import { worldPerPx } from "../../view/camera.ts";
+import { hypot } from "../../utilities/exact-math/index.ts";
+import { onScreen } from "../../systems/pick/index.ts";
 
 /** 一开始的最长边上限（像素）：源图更大 = 先缩到这么大（马后炮里改得回去，最大到源图的大小）。 */
 export const IMPORT_DEFAULT_LONGEST_EDGE = 2048;
-/** 没摆过（弹窗直接开）时平面的宽（米）。 */
+/** 没摆过（弹窗直接开）、视口里量不出来（原点在镜头后面）时平面的宽（米）。 */
 const UNPLACED_WIDTH = 1;
+/** 默认的大小：长边 = 视口短边的这么多份，在这一层的原点那里的长度。 */
+const FIT_SHARE = 0.5;
 /** 新的画照的 UV map（corner 列）的名字。 */
 const UV_COLUMN = "UVMap";
 
@@ -157,4 +164,18 @@ function planeUvCalls(asset: Guid, w: number, h: number): readonly ApiCall[] {
     { name: "document.asset.add_attribute", args: { asset, domain: "corner", spec: { name: UV_COLUMN, type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } },
     { name: "document.asset.set_attribute_values", args: { asset, domain: "corner", attribute: UV_COLUMN, indices: Int32Array.of(0, 1, 2, 3), values: Float64Array.of(0, h, w, h, w, 0, 0, 0) } },
   ];
+}
+
+/** 生在这一层的原点时的默认（第 5 刀）：宽 = 长边照视口短边的一半在原点那里的长度（这一层的长度）；立着朝哪边 = 这一层四根水平轴里最朝着镜头的那一根。
+ *  layer = 这一层摆在世界里的矩阵（3 × 4 行优先）；aspect = 图的宽 ÷ 高。onScreen = 原点在不在视口里（不在 = 交互内核说一句）。 */
+export function defaultImagePlace(pf: PointerFrame, vp: Viewport, layer: ArrayLike<number>, aspect: number): { readonly place: ImagePlace; readonly width: number; readonly onScreen: boolean } {
+  const m = layer, o = { x: m[3], y: m[7], z: m[11] }, f = pf.forward();
+  // 视线换进这一层：只看方向，用矩阵的转置乘（轴不正交时近似，够挑朝向）
+  const d = { x: m[0] * f.x + m[4] * f.y + m[8] * f.z, y: m[1] * f.x + m[5] * f.y + m[9] * f.z };
+  const facing: ImageFacing = Math.abs(d.x) >= Math.abs(d.y) ? (d.x > 0 ? "-x" : "+x") : (d.y > 0 ? "-y" : "+y");   // 面朝镜头
+  const wpp = worldPerPx(pf, vp, o), scale = hypot(m[0], m[4], m[8]) || 1;
+  const long = wpp ? FIT_SHARE * Math.min(vp.w, vp.h) * wpp / scale : null;
+  const width = long && long > 0 && Number.isFinite(long) ? (aspect >= 1 ? long : long * aspect) : UNPLACED_WIDTH;
+  const s = pf.project?.(o, vp);
+  return { place: { at: [0, 0, 0], facing }, width, onScreen: !!s && onScreen(vp, s) };
 }

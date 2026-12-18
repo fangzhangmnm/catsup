@@ -1,4 +1,4 @@
-// test/import-4-place-image.test.ts —— 导入工单第一期第 4 刀的验收：摆平面（「一次导入」的 place 和马后炮的几格）、原点的规则。
+// test/import-4-place-image.test.ts —— 导入工单第一期第 4、5 刀的验收：摆平面（「一次导入」的 place 和马后炮的几格）、原点的规则、生在这一层的原点时的默认（第 5 刀）。
 // created 2026-12-18 by Claude Opus 5.5。开发时用的测试；对照都是算出来的（宽、高、原点照规则推出来的四个角），不抄期望的几何。
 import "../src/paint/kernel/test/kernel-shim.mjs";
 import { installDomParserShim } from "../src/paint/kernel/test/xml-shim.mjs";
@@ -16,7 +16,9 @@ import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mt
 import { gid } from "./document-walk-kit.ts";
 import { softPaintingGraphics } from "./painting-kit.ts";
 import { openFromBitmap, type ImageImport } from "../src/image-import/index.ts";
-import { imageImportStep } from "../src/user-space/interaction/image-import-step.ts";
+import { defaultImagePlace, imageImportStep } from "../src/user-space/interaction/image-import-step.ts";
+import { OrbitCamera, worldPerPx } from "../src/view/camera.ts";
+import { EDITOR_CAMERA } from "../src/user-space/workbench/keys.ts";
 import { openLastStepEdit } from "../src/user-space/interaction/last-step-edit.ts";
 import { originBy } from "../src/user-space/tools/origin-rule.ts";
 import { POINT_POSITION_UNIT } from "../src/utilities/units/index.ts";
@@ -104,5 +106,27 @@ describe("导入工单第一期第 4 刀：摆平面", () => {
     assert(steps !== null, "一直只有那一步被换掉");
     last.dismiss();
     assert(w.closed(), "马后炮收起 = 原图放掉");
+  });
+});
+
+describe("导入工单第一期第 5 刀：生在这一层的原点", () => {
+  const cam = (yaw: number): OrbitCamera => { const c = new OrbitCamera(), c0 = EDITOR_CAMERA.initial; c.target = { x: c0.target[0], y: c0.target[1], z: c0.target[2] }; c.yaw = yaw; c.pitch = c0.pitch; c.halfH = c0.half_h; c.projection = c0.projection; c.fovY = c0.fov_y; return c; };
+  const vp = { w: 800, h: 600 }, I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  const axis = (f: string) => ({ "+x": [1, 0], "-x": [-1, 0], "+y": [0, 1], "-y": [0, -1] } as Record<string, number[]>)[f]!;
+  it("原点在这一层的原点；立着朝最朝着镜头的那根水平轴；宽 = 视口短边一半在原点那里的长度", () => {
+    for (const yaw of [0, 0.7, 1.9, 3.5, -2.2]) {
+      const pf = cam(yaw).snapshot(), d = defaultImagePlace(pf, vp, I, 2), fw = pf.forward();
+      eq(d.place.at.join(","), "0,0,0", "原点");
+      const score = (f: string) => axis(f)[0]! * fw.x + axis(f)[1]! * fw.y;   // 越负 = 越朝着镜头
+      for (const other of ["+x", "-x", "+y", "-y"]) assert(score(d.place.facing) <= score(other) + 1e-12, `yaw ${yaw}：${d.place.facing} 比 ${other} 更朝着镜头`);
+      const wpp = worldPerPx(pf, vp, { x: 0, y: 0, z: 0 })!;
+      assert(near(d.width, 0.5 * 600 * wpp), `yaw ${yaw}：宽 = 长边（图横着）`);
+    }
+  });
+  it("这一层放大了 2 倍：这一层里的宽减半（世界里一样大）；竖的图：长边是高", () => {
+    const pf = cam(0.3).snapshot(), S2 = [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0];
+    const a = defaultImagePlace(pf, vp, I, 0.5), b = defaultImagePlace(pf, vp, S2, 0.5);
+    assert(near(b.width * 2, a.width), "减半");
+    assert(near(a.width / 0.5, 0.5 * 600 * worldPerPx(pf, vp, { x: 0, y: 0, z: 0 })!), "高 = 长边");
   });
 });

@@ -6,7 +6,6 @@
 //   · input  输入那一侧唯一的口（给输入抽象层的 attachInput）
 //   · marks  画面的口：画面上的标记，辅助几何的清单（给画风；UX 表第 37 件）
 // 交互内核（kernel.ts、actions.ts、command-say.ts、ui-interface.ts）和交互外围（periphery/）都不 import 这个文件。
-import { openImagePlacing } from "../tools/place-image.ts";
 import { densityItems } from "../tools/paint/density-items.ts";   // 密度倍数（绘制工单第 66 刀）
 import type { ScreenPlacement } from "../../systems/pointer-frame/index.ts";
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
@@ -122,8 +121,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   };
   /** 键表认出的动作交什么项：层次编辑的键（做成组件、炸开、合并进这个；和右键那一栏同一份，2026-12-06）先问，不是 = 各家引擎的（要光标）。 */
   const keyItems = (ctx: Parameters<ToolContext>[0], at: Parameters<ToolContext>[1] | null, action: string): ContextPopup["items"] | null => hierarchyKeyItems(ctx, at, action, elementPoints) ?? (at ? p.keyItems(ctx, at, action) : null);
-  const placing = openImagePlacing();   // 放图片（导入工单第一期第 4 刀）：工具和它拿着的那一次导入，交互内核递导入进来
-  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...PAINT_TOOLS, PAINT_BUCKET_TOOL, placing.tool, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
+  const tools = [...BASE_TOOLS, ...makeTransformTools(p.transformElements), ORIGIN_TOOL, ...PAINT_TOOLS, PAINT_BUCKET_TOOL, ...p.tools].map((t): ToolClass => (t.mode?.context ? { ...t, mode: { ...t.mode, context: withCommands(t.mode.context) } } : t));
   const snap = openSnapCache(doc, p.snapName);
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
   /** 被挡住的拾不拾得到（X 光；编辑辅助的表 ./edit-aids.ts）：用户态里拾取要问的只有这一个口，底座和动作门拿的是同一个。 */
@@ -135,7 +133,7 @@ export function assembleInteraction(p: InteractionParts): Interaction {
     ...(p.snapPlanes ? { snapPlanes: p.snapPlanes } : {}) });
   const modeTools = new Set(tools.filter((t) => t.mode).map((t) => t.id));
   if (modeTools.has(wb.appState.get(TOOL, scene))) base.setTool(wb.appState.get(TOOL, scene));   // 记着的那一把没有模式工具的变体 = 留在底座开头的那一把
-  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, xray, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, screen: p.screen, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.imageImports ? { imageImports: p.imageImports, imagePlacing: placing } : {}), ...(p.menus ? { menus: p.menus } : {}), ...(p.colorNaming ? { colorNaming: p.colorNaming } : {}), ...(p.autoTier ? { autoTier: p.autoTier } : {}) });
+  const kernel = openInteractionKernel({ doc, scene, base, wb, snap, xray, registered: new Set(tools.map((t) => t.id)), modeTools, cursorTools: new Set(tools.filter((t) => !t.mode || (t.mode.kind !== "select-and-gizmos" && t.mode.kind !== "locked-selection-gizmos")).map((t) => t.id)), camAct: p.camAct, camera: p.camera, vp: p.vp, screen: p.screen, document: p.document, ...(p.windows ? { windows: p.windows } : {}), ...(p.pageMenu ? { pageMenu: p.pageMenu } : {}), ...(p.imageImports ? { imageImports: p.imageImports, imageLandsAtOrigin: true } : {}), ...(p.menus ? { menus: p.menus } : {}), ...(p.colorNaming ? { colorNaming: p.colorNaming } : {}), ...(p.autoTier ? { autoTier: p.autoTier } : {}) });
   const marks = openInteractionMarks({ base, doc, scene, layerPath, snap, camera: p.camera, vp: p.vp });
   // 画出来的全部东西的点（世界坐标；整个场景，不管在哪一层）：拍缩略图时裁切用（src/view/thumbnail-crop.ts，2026-12-14）。读的是吸附的世界（画出来的才在里面）。
   const drawnPoints = (): Pt3[] => {
