@@ -86,7 +86,7 @@ export function openLastStepEdit(doc: LastStepEditDoc, ask?: (q: YesNoQuestion, 
     const c = cur, title = c.edit.title;
     if (!c.edit.fields.some((f) => f.key === key)) throw new Error(`lastStepEdit.change: no field ${key}`);
     if (c.values[key] === value) return null;
-    const next = { ...c.values, [key]: value };
+    const raw = { ...c.values, [key]: value }, next = c.edit.follow ? { ...c.edit.follow(raw, key) } : raw;   // 别的格跟着变（宽高锁比例）
     let calls: readonly ApiCall[] | null;
     try { calls = c.edit.changed(next); } catch (e) { return `没改成：${why(e)}`; }
     if (!calls || !calls.length) return `${title}：按这个值做不成，没改`;

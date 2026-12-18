@@ -34,6 +34,7 @@ import { MIRROR_CLEAR, MODIFIER_FACES, MIRROR_KEEP, SHADING_CHOICES, addModifier
 import { keyTextOf } from "../../controller/keymap.ts";   // 格子上给人看的键从键表查，不手抄
 import type { ContextPopup, LastStepEdit, PointerSample, SelectionWindowItem, ToolCtx } from "./tool.ts";
 import type { TransformElements } from "./transform-elements.ts";
+import { asOriginHorizontal, asOriginVertical, originBy, originHorizontalOption, originVerticalOption, type OriginHorizontal, type OriginVertical } from "./origin-rule.ts";
 
 /** 选着的点、边、面带着哪些点（这份几何自己的坐标）：管这一层的图元的那一家交的那一个口（TransformElements.points）。 */
 export type ElementPoints = TransformElements["points"];
@@ -81,12 +82,9 @@ function originChoices(ctx: ToolCtx, owner: Guid, parts: readonly string[], elem
   }
   const M = ctx.activeMatrix() ?? (ctx.layerPath.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null), Minv = M ? inverse34(M) : null;
   const pts: (readonly number[])[] = [...elements, ...(Minv ? partsCloud(ctx, parts).flatMap((p) => p.points.map((q) => apply(Minv, q))) : [])];   // 选着的图元的点本来就在这一层的坐标里
-  if (pts.length) {
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const p of pts) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
-    const cx = (lo[0] + hi[0]) / 2, cy = (lo[1] + hi[1]) / 2;
-    out.bottom = { position: [cx, cy, lo[2]] };
-    out.center = { position: [cx, cy, (lo[2] + hi[2]) / 2] };
+  if (pts.length) {   // 底面中间、中间 = 原点的规则（./origin-rule.ts）里「水平居中 + 竖直底 / 中」，朝上 = z
+    out.bottom = { position: originBy(pts, 2, "center", "bottom") };
+    out.center = { position: originBy(pts, 2, "center", "middle") };
   }
   return out;
 }
@@ -291,13 +289,16 @@ function replaceParentItem(ctx: ToolCtx, scene: Guid): SelectionWindowItem {
 /** 分离成同级（2026-12-07 Claude Fable 5.2；user：「separate to sibling object」「就是做组件，但是放在同层次而不是儿子」；Blender 编辑模式的 P = Separate）：
  *  这一层选着的点、边、面做成一个新的物体，放在这一层的主人那一层、排在这一层自己那一份的后面，世界里不动。同一条 selection.create_parent，多给一个 dest。
  *  只在这一层不是场景的根（根没有同级）、选着点、边、面时交。做完人还在这一层里，新的那一份在外面那一层选着。
- *  新物体的原点（2026-12-11，user：「都默认不动原点，安全」）：默认 = 跟原来的物体（原点、轴、缩放都一样，同 Blender 的 Separate）；马后炮里换中间、底面中间（只挪位置，轴照旧）。修改器跟着抄过去。 */
+ *  新物体的原点（2026-12-11，user：「都默认不动原点，安全」）：默认 = 跟原来的物体（原点、轴、缩放都一样，同 Blender 的 Separate）；修改器跟着抄过去。
+ *  马后炮里是原点的两格（水平：跟原来的物体 / 居中；竖直：跟原来的物体 / 底 / 中；只挪位置，轴照旧；规则 = ./origin-rule.ts，导入工单第一期第 4 刀，2026-12-18 由一格三档改成两格）。 */
 function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPoints): SelectionWindowItem {
   const asset = crypto.randomUUID(), part = crypto.randomUUID(), lp = [...ctx.layerPath], dest = lp.slice(0, -1);
-  let ran: { choices: Partial<Record<Origin, PlacementArg>>; base: ApiCommandMap["selection.create_parent"] } | null = null;
-  const callsOf = (t: PlacementArg): readonly ApiCall[] => {
+  let ran: { points: readonly (readonly number[])[]; base: ApiCommandMap["selection.create_parent"] } | null = null;
+  /** 原点两格（./origin-rule.ts）：照原来的 = 跟原来的物体（不给 placement）；别的 = 只挪位置，轴照旧。 */
+  const callsOf = (h: OriginHorizontal, v: OriginVertical): readonly ApiCall[] => {
     if (!ran) return [];
-    return [{ name: "selection.create_parent", args: { ...ran.base, ...(t.position || t.rotation || t.scale ? { placement: t } : {}) } }];
+    const at = originBy(ran.points, 2, h, v), moved = at.some((x) => x !== 0);
+    return [{ name: "selection.create_parent", args: { ...ran.base, ...(moved ? { placement: { position: at } } : {}) } }];
   };
   return { id: "separateSibling", label: "分离成同级", ...(KEY.separate ? { hint: KEY.separate } : {}), calls: () => {
     const sel = selectionAt(ctx.reader, scene, lp), up = selectionAt(ctx.reader, scene, dest);
@@ -305,12 +306,16 @@ function separateSiblingItem(ctx: ToolCtx, scene: Guid, elementPoints: ElementPo
     const L = partsOf(ctx.reader, up.owner);
     if (L === "unreadable") return [];
     const next = L[L.findIndex((x) => x.guid === lp[lp.length - 1]) + 1]?.guid;
-    const e = elementPoints(ctx, sel.owner, sel), choices = originChoices(ctx, sel.owner, [], (e?.local ?? []).map((p) => [p.x, p.y, p.z]));
+    const e = elementPoints(ctx, sel.owner, sel);
     const arrival = separateArrival(ctx, sel.owner);
-    ran = { choices, base: { scene, active_path: lp, new_asset: asset, new_part: part, dest_path: dest, ...(next !== undefined ? { before: next } : {}), ...(arrival !== undefined ? { arrival_options: arrival } : {}) } };
-    return callsOf({});
+    ran = { points: (e?.local ?? []).map((p) => [p.x, p.y, p.z]), base: { scene, active_path: lp, new_asset: asset, new_part: part, dest_path: dest, ...(next !== undefined ? { before: next } : {}), ...(arrival !== undefined ? { arrival_options: arrival } : {}) } };
+    return callsOf("keep", "keep");
   },
-  lastStepEdit: (): LastStepEdit | null => ran ? originLastStepEdit("分离成同级", "新物体的原点", ran.choices, "layer", { layer: "跟原来的物体" }, callsOf) : null };
+  lastStepEdit: (): LastStepEdit | null => {
+    if (!ran || !ran.points.length) return null;
+    return { title: "分离成同级", fields: [{ key: "origin_h", def: originHorizontalOption("keep", "跟原来的物体") }, { key: "origin_v", def: originVerticalOption("keep", "跟原来的物体") }],
+      values: { origin_h: "keep", origin_v: "keep" }, changed: (v) => callsOf(asOriginHorizontal(v.origin_h), asOriginVertical(v.origin_v)) };
+  } };
 }
 
 /** 炸开：选着的每一份部件摆着的定义里的东西放到这一层、这一份删掉（selection.explode）。出来的部件、放不下几何时装几何的新子物体的 GUID 在这里铸。 */
