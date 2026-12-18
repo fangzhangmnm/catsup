@@ -1,7 +1,7 @@
 # 元婴返工工单（给建模系统的口；先在自由建模上练手）
 
 > created 2026-12-18 by Claude Fable 5.2（家族根开的设计会话；只读了代码、定了刀表，没有施工、没有量）
-> as-of v0.24.0 / main / 2026-12-18（第十二节 = 第 3 刀，第十四节 = 第 4 刀，第十五节 = 第 5 刀，同日）
+> as-of v0.24.0 / main / 2026-12-18（第十二节 = 第 3 刀，第十四节 = 第 4 刀，第十五节 = 第 5 刀，第二十节 = 第 6 刀，同日）
 > **这一页是什么**：一张小工单。起因和口的形状 = `20261218-brep-workorder.md` 第四节（元婴外面拿写入口的那个例外）。BRep 工单的第 5、6 刀就是这一张；brep 的底座等它做完，照新的口写。
 > 带引号的是 user 的原话；标【判断】的是 Claude Fable 5.2 的，user 没逐条回过。
 
@@ -81,7 +81,7 @@
 | 4 | 做了（2026-12-18，Claude Opus 5.5）：第十四节 |
 | 5 | 做了（2026-12-18，Claude Opus 5.5）：第十五节；验收过（Claude Fable 5.2，第十六节：没有漂移；整步没有变快、拖动每帧在 100 万行时变慢，加了第 8 刀） |
 | 8 | 做了（2026-12-18，Claude Opus 5.5）：第十七节；验收过（Claude Fable 5.2，第十八节：没有漂移，第 6 刀可以开） |
-| 6 | 没做 |
+| 6 | 做了（2026-12-18，Claude Opus 5.5）：第二十节 |
 | 9 | 没做（范围 = 第十九节） |
 | 7 | 没做 |
 
@@ -626,3 +626,61 @@ user 12-18（等第 6 刀的时候问的）：「你是不是只audit了性能�
 
 这张工单是 user 点名的查性能，所以每刀都量。**第 6 刀末尾的「再量」是这张工单最后一次量。** 结案（第 7 刀做完）之后：验收不量；刀表的验法里不写量；`experiments/20261218-yuanying-*` 的脚本留着，只在专门查性能的时候用。BRep 工单的刀照基线走。
 
+
+## 二十、第 6 刀做出来的样子（2026-12-18，Claude Opus 5.5）
+
+user：「Catsup 元婴返工 第六刀 做」。做的是刀表第 6 行：自由建模换到新的口、`mesh.*` 搬成普通的系统层命令、例外名单清空、API 登记里 adapter 这一层拿掉。
+
+### 改了什么
+
+- **`mesh.*`（51 条）是普通的系统层命令**：登记在 APIRegistry 的 `mesh` 模块（layer = system，号 2.1.1 → 2.1.2），文档里不再登记自由建模的任何东西。`FREEFORM.registration`、`registrationWith` 没有了，换成 `FREEFORM.api`（不夹）、`FREEFORM.apiWith(clip)`（`src/freeform/commands.ts` 的 `freeformApiModule`）。
+- **一条命令怎么跑**：`run` = `ctx.openCommand(点名的, 程序)`。点名的 = 参数表里 GUID 那几格（`asset`、`dest`），由声明自己算（`FreeformCommandSpec.guids`）。收尾（新造的几何落到夹住的面不留的那一侧、Correct Face Attributes、夹住了几下、Active Selection、中间层的话）也在那一段里。查参数归 APIRegistry，自由建模自己那一道（`mismatch`）拿掉了。
+- **底座**（`src/freeform/kernel/edit-mesh-on-asset.ts`）不拿元婴的写入口和通行证。一张表经 `BaseTable` 看：写的一份 = 把手上的表，走逐格记账那一条路（`setMany`）；读的一份（`meshViewOf`）= 元婴的读的面。反查：写的一份问绑在那一列上的反查（`BoundReferrers`），读的一份问元婴。抄到另一个定义（`copyRowsAcross`）、Active Selection 的表、`mesh.replace_all` 都经它。整列抄和比那一条路这一刀没有用上：`mesh.replace_all` 照旧一批一批写。
+- **行为上变了的一处**：命令里说做不了（`CommandCanceled`）时，写过的也退回、说那一句。以前在元婴里是：一格没写 = 说一句；写过了 = 抛。mesh 模块的号因此升补丁号。
+- APIRegistry 的 `CommandLayer` 只剩 `document-model`、`system`；命令清单少了 adapter 那一段。
+- 守卫：元婴外面拿写入口（`AssetWriter`、`CommandRegistry`）的例外名单是空的（`test/api-registry.test.ts`）。第十九节要查的「第 6 刀之后元婴外面还有没有谁拿着元婴的写入口」：src、lib 里没有。
+
+### 要报的两处
+
+1. **把手上没有「这张表有哪几列」**（第十二节记下的「用到再加」）。底座加行要逐列给值，读继承规则要用列的声明。现在在开着的命令里经元婴的读的面问（`openTable` 的 `columns`），程序里有这一处读不走把手。在把手上加一个 `columns()` 是元婴加口，等 user 定。
+2. 刀表写的「底座那 33 处直接写」没有逐处数。底座里写表的地方都改走 `BaseTable`，写只剩 `set`、`addRows`、`removeRows`、`addColumn` 四种。
+
+### 测试和脚本怎么跟
+
+- 测试里的文档不再登记自由建模。叫 `mesh.*` 照名字分路：`test/document-walk-kit.ts` 的 `runAny`、`appendAny`、`adjustAny`、`lastSaidOf`。文档有的命令经文档（和以前逐字一样），别的经这份文档的 APIRegistry（`walkApiOf`，每份文档一个、留着）。夹不夹 = `withWalkClip`；测试自己的系统层模块 = `withWalkModules`。乱走交的命令是随机出的，登记处照一个松的样子看（`LooseRegistry`），不强转成 `ApiCall`。
+- 测试里自己开底座的三条测试命令（`atomtest.step`、`atomscript.run`、`testkit.weld_between`）改成测试的系统层模块，在 `ctx.openCommand` 里开底座。
+- `test/catsup-file-save.test.ts` 的一条龙改成产品的文档加 APIRegistry，存了经文档那一层再开。`test/tool-base.test.ts` 开局经 APIRegistry 放方块；两组带镜像的照以前用 `apiWith(modifierClipPlanes)`。
+- 总接线、`scripts/gen-commands.mts`、`scripts/names-out-the-door.mts` 换到 `FREEFORM.apiWith(modifierClipPlanes)`。`scripts/engine-view/main.ts`（开发页，不进编译）照着改了，没有跑。
+- 命令清单（`api/commands.md`）、接口头文件（`api/`）重新生成。
+
+### 验法和结果
+
+- 类型检查过。全套 `npm test` 一次：1597 过、0 红、3 待办（施工的提交 4ff25fe29、b1c6d7609 上）。完整的乱走（`node test/par.mjs --full`）合进 main 之后在后台跑，结果补在这一行下面。
+
+### 量的数（这张工单最后一次量，第十九节）
+
+第 1 刀的脚本（`node --expose-gc experiments/20261218-yuanying-1-measure/run.ts 乙`，同一台机器、同一时刻在本地 main 和这一刀上各跑三次；毫秒）：
+
+| | main（第 6 刀之前） | 第 6 刀 |
+|---|---|---|
+| 100×100 整个物体挤出 | 826 | 705 |
+| 100×100 倒角 2020 条边 | 1054 | 973 |
+| 300×300 整个物体挤出 | 5980 | 5436 |
+| 300×300 倒角 18060 条边 | 8626 | 7991 |
+| 过门 × 1000（每条挪 1 点），每条 | 0.05–0.08 | 0.05–0.09 |
+| 同上，落定（300×300） | 5.4–5.7 | 12–13 |
+| 拖着挪全部点，10 帧平均（100×100 / 300×300） | 5.1–6.2 / 27–28 | 7.1–7.6 / 33–36 |
+| 拖着挪一成的点，10 帧平均（100×100 / 300×300） | 0.61–0.63 / 3.0–3.3 | 0.95–0.98 / 5.6–5.9 |
+
+拖着挪点那两行，那个脚本每种只跑 10 帧，新的路还没有热身。另写了一个只量拖动的脚本（`experiments/20261218-yuanying-6-drag/run.ts`，每种 200 帧、去掉前 20 帧），两边各跑一次：
+
+| 拖着挪点，热身之后每帧（毫秒） | main | 第 6 刀 |
+|---|---|---|
+| 100×100 全部点（10201） | 2.18 | 1.98 |
+| 300×300 全部点（90601） | 18.9 | 15.9 |
+| 100×100 一成的点（1020） | 0.33 | 0.39 |
+| 300×300 一成的点（9060） | 2.03 | 1.96 |
+
+- 挤出、倒角快了一成上下：底座不再每次照 GUID 去元婴拿表、每个反查都问一遍元婴。
+- 拖动热身之后持平或者快一点。只有挪得很少的那一种（1020 点）多 0.06 毫秒，是每条命令开一段、关一段的固定开销。
+- 一步里 1000 条命令的落定从 5.5 毫秒涨到 12–13 毫秒。没有追：每条开着的命令也立一个记号，按说和以前一样多，原因没查。
