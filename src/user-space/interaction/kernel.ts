@@ -73,8 +73,8 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
-import { imageImportStep } from "./image-import-step.ts";
-import { PLACE_IMAGE, type ImagePlacing } from "../tools/place-image.ts";
+import { readEditorScene } from "../../../lib/editor-scene/index.ts";
+import { defaultImagePlace, imageImportStep } from "./image-import-step.ts";
 import type { ImageImport } from "../../image-import/index.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openFieldDrag, type FieldStepSaid } from "./field-drag.ts";
@@ -211,8 +211,8 @@ export interface InteractionKernelDeps {
   readonly menus?: OpenMenusPort;
   /** 导入图片（导入工单第一期第 3 刀）。不给 = 粘贴照旧说还没做。 */
   readonly imageImports?: ImageImportPort;
-  /** 放图片这把工具拿着的那一次导入（../tools/place-image.ts；导入工单第一期第 4 刀）。给了 = 导入到了进放图片，落定之后马后炮里改；不给 = 照第 3 刀开弹窗。 */
-  readonly imagePlacing?: ImagePlacing;
+  /** 导入的图生在这一层的原点、直接落定、马后炮里改（导入工单第一期第 5 刀）。不给 = 照第 3 刀开弹窗（测试用）。 */
+  readonly imageLandsAtOrigin?: true;
   /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
   readonly colorNaming?: ColorNaming;
   /** 编辑辅助的「自动」在现在的画风里是哪一档；null = 画面没有像素化，几档一个样子。规矩归画风的函数，总接线递。不给 = 只写「自动」。 */
@@ -325,15 +325,19 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     const owner = open ? actions.layerAsset() : null;
     if (!owner) { imp.close(); if (open) refuse("导入图片：现在没有能放进去的一层"); return; }
     const edit = imageImportStep({ imp, owner, mint: () => crypto.randomUUID() });
-    const placing = deps.imagePlacing;
-    if (placing) {   // 第 4 刀：进放图片（④ 快捷工具），点一下 / 拖出大小落定；没落定就退出 = 下面 pull 里放掉
+    if (deps.imageLandsAtOrigin) {   // 第 5 刀（user 12-18：生在这一层的原点，大小在马后炮里调）：直接落定一步，交给马后炮
       if (base.state.gesture || dialog.now() || fieldDrag.open) { edit.release?.(); refuse("导入图片：手上一下没做完"); return; }
-      placing.take()?.release?.();   // 上一张还没摆 = 那一张不要了
-      placing.hold(edit);
-      lastStep.dismiss(); menus.closeAll(); setPopup(null);
-      base.enterShortcutTool(PLACE_IMAGE, cursorAt() ?? still({ x: deps.vp.w / 2, y: deps.vp.h / 2, t: performance.now(), device: "mouse", pressure: 0, mods: { shift: false, ctrl: false, alt: false }, ...viewNow() }), undefined, "mouse");
-      if (base.state.shortcutTool !== PLACE_IMAGE) { placing.take()?.release?.(); refuse(base.state.hint || "导入图片：进不了放图片"); return; }
-      say("导入图片：点一下放，按下拖出大小；Esc = 不导入了");
+      const sc = readEditorScene(doc.reader, scene), lp = layerPath(), t = sc ? doc.occurrences(sc.root) : null, id = t ? t.occurrence(lp) : undefined;
+      const M = t && id !== undefined ? t.matrix(id) : lp.length === 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : null;
+      if (!M) { edit.release?.(); refuse("导入图片：现在这一层读不出摆在哪"); return; }
+      const d0 = defaultImagePlace(deps.camera().snapshot(), deps.vp, M, edit.aspect);
+      const before = doc.topHistoryStep();
+      try { doc.runGesture(edit.place(d0.place, d0.width), { label: edit.title }); }
+      catch (e) { edit.release?.(); refuse(`导入图片：没做成（${e instanceof Error ? e.message : String(e)}）`); return; }
+      if (doc.topHistoryStep() === before) { edit.release?.(); refuse("导入图片：没做成"); return; }
+      menus.closeAll(); setPopup(null);
+      lastStep.offer(doc.topHistoryStep(), edit);
+      say(d0.onScreen ? "导入了图片，在这一层的原点：马后炮里改摆法、原点、大小" : "导入了图片，在这一层的原点（现在不在视野里）：马后炮里改摆法、原点、大小");
       stale = true;
       return;
     }
@@ -721,7 +725,6 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
       pathCut = cut;
     }
     if (f && (f.has("hint") || f.has("locks") || f.has("typing") || f.has("gesture"))) note = null;   // 底座又说话了 = 这里那句让位
-    if (deps.imagePlacing?.holding() && base.state.shortcutTool !== PLACE_IMAGE && !base.state.gesture) { deps.imagePlacing.take()?.release?.(); say("导入图片：没摆，不导入了"); stale = true; }   // 放图片没落定就退出了（Esc、换工具）= 原图放掉   // 撤销、重做、别人落定了一步 = 马后炮收起。每次都问（比一个号）：只改了像素的一步（油漆桶）不在 d 里
     if (f?.has("selectionWindow")) popupFromBase();
     if (f && (f.has("gesture") || f.has("tool")) && popup && popup.fromBase === null) setPopup(null);   // 起了手势、换了工具 = 键叫出来的小菜单作废（右键弹出的那一份底座自己清）
     const p = pc.take();
@@ -978,7 +981,7 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     input,
     close() { if (!open) return; setPopup(null); fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
       lastStep.dismiss();   // 马后炮拿着的那一份（导入的原图）放掉
-      deps.imageImports?.onImport(null); deps.imagePlacing?.take()?.release?.(); deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
+      deps.imageImports?.onImport(null); deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
       open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }
