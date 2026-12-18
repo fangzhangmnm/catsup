@@ -73,6 +73,8 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import type { ApiCall } from "../../systems/api/index.ts";
 import { openActions, type InteractionDoc, type MenuRow } from "./actions.ts";
 import { openLastStepEdit, type LastStepEditDoc } from "./last-step-edit.ts";
+import { imageImportStep } from "./image-import-step.ts";
+import type { ImageImport } from "../../image-import/index.ts";
 import { openDialogModule, type DialogDoc } from "./dialog.ts";
 import { openFieldDrag, type FieldStepSaid } from "./field-drag.ts";
 import { openHierarchyList, type HierarchyDeps } from "./lists/hierarchy.ts";
@@ -116,6 +118,14 @@ export interface PageWindowsPort {
   sampling(on: boolean): void;
   /** 窗里取到颜色时叫谁（只接一个；null = 不接）。color = "#rrggbb"，null = 那里没有颜色；done = 松手了（按住挪的时候每挪一下叫一次，最后一次 done）。 */
   onColor(fn: ((color: string | null, done: boolean) => void) | null): void;
+}
+/** 导入图片的口（导入工单第一期第 3 刀，2026-12-18）：三个入口（选文件、粘贴、拖进来）住 app 壳，读字节、解码都在那边；
+ *  一张图解好码、开成一次导入（导入模块的 ImageImport）之后交给这里注册的那一个，这里开弹窗。换一份文档 = 这个内核关掉时注销，下一个内核再注册。 */
+export interface ImageImportPort {
+  /** 粘贴（统一的键 paste 落在主视口上 = edit.paste）：读剪贴板里的图。读到了经 onImport 交回来；没有图、读不了 = 那一头自己说。 */
+  paste(): void;
+  /** 一次导入到了交给谁（只接一个；null = 不接，到了的那一头自己 close）。 */
+  onImport(fn: ((imp: ImageImport) => void) | null): void;
 }
 export interface DocumentPort {
   state(): {
@@ -198,6 +208,8 @@ export interface InteractionKernelDeps {
   readonly pageMenu?: PageMenuPort;
   /** 开着的菜单（点外面关）。不给 = 自己一份，只有这里弹出的那一页（按下一律算在它外面）。 */
   readonly menus?: OpenMenusPort;
+  /** 导入图片（导入工单第一期第 3 刀）。不给 = 粘贴照旧说还没做。 */
+  readonly imageImports?: ImageImportPort;
   /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
   readonly colorNaming?: ColorNaming;
   /** 编辑辅助的「自动」在现在的画风里是哪一档；null = 画面没有像素化，几档一个样子。规矩归画风的函数，总接线递。不给 = 只写「自动」。 */
@@ -221,6 +233,8 @@ const PAGE_ITEM = "page:";
 const DIALOG_KEYS = [{ keys: "回车", does: "确定" }, { keys: "Esc", does: "取消" }] as const;
 /** 工具交的项灰着但没说为什么时写的那一句。 */
 const DISABLED_NO_REASON = "现在用不了";
+/** 键表里「粘贴」落在主视口上的动作名（src/controller/keymap.ts）。 */
+const EDIT_PASTE = "edit.paste";
 
 export function openInteractionKernel(deps: InteractionKernelDeps): InteractionKernel {
   const { doc, scene, base, wb, registered, modeTools, cursorTools } = deps;
@@ -301,6 +315,20 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     stale = true;
   };
   deps.windows?.onColor(colorFromWindow);
+
+  /** 一次导入到了（导入工单第一期第 3 刀）：照它开一份「一次导入」（./image-import-step.ts）、开弹窗；确定落定了 = 同一份交给马后炮接着改。
+   *  原图跟着那一份走：弹窗、马后炮放手时叫它的 release。开不了（弹窗开着、手上一下没做完、场景读不出来）= 当场放掉、说为什么。 */
+  const startImport = (imp: ImageImport): void => {
+    const owner = open ? actions.layerAsset() : null;
+    if (!owner) { imp.close(); if (open) refuse("导入图片：现在没有能放进去的一层"); return; }
+    const edit = imageImportStep({ imp, owner, mint: () => crypto.randomUUID() });
+    const no = dialog.open(edit, () => { lastStep.offer(doc.topHistoryStep(), edit); stale = true; });
+    if (no !== null) { edit.release?.(); refuse(no); return; }
+    lastStep.dismiss(); menus.closeAll(); setPopup(null);
+    say("导入图片：改参数，画面跟着变；回车确定，Esc 取消");
+    stale = true;
+  };
+  deps.imageImports?.onImport(startImport);
 
   /** 开一扇弹窗：照这一份先填参数。开不了 = 提示行说为什么。 */
   const openDialog = (edit: Parameters<typeof dialog.open>[0], afterDone?: () => void): void => {
@@ -503,7 +531,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     if (action === PAINT_TOGGLE_ERASER) { pickTool(base.state.tool === PAINT_ERASER ? PAINT_PEN : PAINT_ERASER); return true; }   // 画笔 / 橡皮切换（E、快捷按键面板最左边那颗；绘制工单第 25 刀）
     if (action === PAINT_MERGE_DOWN) { lists.get(PAINT_LAYERS_LIST)!.act({ kind: "command", command: PAINT_LAYERS_MERGE_DOWN }); stale = true; return true; }   // Ctrl+E = 图层页页头那一颗（WeebPaint）
     if (action === PAINT_SIZE_SMALLER || action === PAINT_SIZE_BIGGER) { stepBrushSize(action === PAINT_SIZE_BIGGER ? 1 : -1); return true; }   // [ ] = 笔小一点 / 大一点（WeebPaint 同款）
-    if (action.startsWith("tool:")) { pickTool(action.slice(5)); return true; }   // 拿起一把模式工具（和左栏点的同一个口；右键「原点 › 用把手调…」用，2026-12-11）
+    if (action.startsWith("tool:")) { pickTool(action.slice(5)); return true; }
+    if (action === EDIT_PASTE && deps.imageImports) { deps.imageImports.paste(); return true; }   // 粘贴：现在只有剪贴板里的图（导入工单第一期第 3 刀）；原位粘贴几何还没做   // 拿起一把模式工具（和左栏点的同一个口；右键「原点 › 用把手调…」用，2026-12-11）
     const done = actions.run(action, label, entry);
     if (done) stale = true;
     return done;
@@ -932,7 +961,8 @@ export function openInteractionKernel(deps: InteractionKernelDeps): InteractionK
     ui,
     input,
     close() { if (!open) return; setPopup(null); fieldDrag.cancel(); if (dialog.now()) dialog.cancel();   // 弹窗开着就换文档 / 关页：像没做过
-      deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
+      lastStep.dismiss();   // 马后炮拿着的那一份（导入的原图）放掉
+      deps.imageImports?.onImport(null); deps.windows?.onColor(null); if (sampling) deps.windows?.sampling(false);
       open = false; bc.close(); ac.close(); vc.close(); cc.close(); dc.close(); pc.close(); wnc?.close(); pmc?.close(); for (const l of lists.values()) l.close(); objectWindow.close(); cursors.clear(); },
   };
 }

@@ -397,4 +397,7 @@ export interface LastStepEdit {
   askFirst?(values: Readonly<Record<string, OptionValue>>): YesNoQuestion | null;
   /** 照现在的值算出来、只给人看的几格（按颜色拆图层：拆出哪几种颜色、各占多少）。画在参数下面，只读，键不许和参数的重。只有弹窗画它；每改一次值问一次。不写 = 没有。 */
   computed?(values: Readonly<Record<string, OptionValue>>): readonly ComputedField[];
+  /** 这一份不再有人拿着时叫一次（导入工单第一期第 3 刀，2026-12-18）：手里拿着大块的、不进历史的东西（导入的原图）在这里放掉。
+   *  弹窗取消、确定了没落定 = 弹窗叫；确定落定了交给马后炮（afterDone 里 offer）之后，马后炮收起、换成别的一份 = 马后炮叫。不写 = 没有要放的。 */
+  release?(): void;
 }

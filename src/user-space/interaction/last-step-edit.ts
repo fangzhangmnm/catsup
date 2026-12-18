@@ -6,6 +6,7 @@
 // 规矩：
 //   · 人改一个值 = 历史最上面那一步还是记下的那一步 → 文档把它换成 changed 交回的那串重做（历史条数不变）；命令拒了 = 原来那一步原样回来、说一句为什么。
 //   · 最上面不是记下的那一步了（撤销、重做、别人落定了一步）= 收起。交互内核在文档变了的时候叫 check()。
+//   · 收起、换成别的一份 = 那一份不再有人拿着：叫它的 release（导入的原图在这里放；导入工单第一期第 3 刀，2026-12-18）。
 //   · 开没开（展开「…」）住这里：马后炮的参数是 transient 的（user 12-01），不进配置。
 //   · 落定后数字不自动进马后炮（user 11-30：「只有马中和回车马后才会override键盘」）：按 F9 = typeInto()，要界面打开条上第一格的输入框（11-30 定的是回车；12-07 user 定回车 = 确定，没有手势时回车 = dismiss）；
 //     给上一步打数（反引号）不归这里：那是工具的底座把刚落定的手势重新打开（base.retypeLast），这个模块不认识打数；
@@ -71,6 +72,12 @@ export function openLastStepEdit(doc: LastStepEditDoc, ask?: (q: YesNoQuestion, 
   /** 再做一次上一步要的那一份：和 cur 分开记——马后炮收起了（人点了关、起了新手势又取消）它还在；作不作数只看历史最上面还是不是 step。 */
   let rep: { edit: LastStepEdit; values: Readonly<Record<string, OptionValue>>; step: number } | null = null;
   let shown: LastStepEditNow | null = null, typingN = 0;   // typingN：回车要打字的序号，整个模块一直往上数
+  /** 换掉 / 收起这一份：不再有人拿着的那一份叫 release（LastStepEdit.release；导入的原图在这里放）。rep 也拿着同一份时一起放掉（它只为「再做一次」留着，放了的那一份不能再做）。 */
+  const drop = (next: typeof cur): void => {
+    const old = cur?.edit;
+    cur = next;
+    if (old?.release && old !== next?.edit) { if (rep?.edit === old) rep = null; old.release(); }
+  };
   const reshow = (): void => { shown = cur ? Object.freeze({ title: cur.edit.title, fields: cur.edit.fields, values: Object.freeze({ ...cur.values }), open: cur.open, typing: cur.typing, note: cur.note }) : null; };
   const why = (e: unknown): string => (e instanceof Error ? e.message : String(e));
   /** 改一个值。agreed = 人已经答应过 askFirst 那一句。 */
@@ -85,7 +92,7 @@ export function openLastStepEdit(doc: LastStepEditDoc, ask?: (q: YesNoQuestion, 
     if (!calls || !calls.length) return `${title}：按这个值做不成，没改`;
     const first = agreed || !ask ? null : c.edit.askFirst?.(next) ?? null;
     if (first) { ask!(first, () => { if (cur === c) return change(key, value, true); return null; }); return null; }
-    if (doc.topHistoryStep() !== (c.step ?? c.anchor)) { cur = null; reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
+    if (doc.topHistoryStep() !== (c.step ?? c.anchor)) { drop(null); reshow(); return `${title}：刚才那一步已经不在历史最上面了，没改`; }
     if (c.step === null) {   // 还没有那一步：接一步新的
       try { doc.runGesture(calls, { label: title }); } catch (e) { return `${title}：没改成（${why(e)}）`; }
       const top = doc.topHistoryStep();
@@ -106,11 +113,11 @@ export function openLastStepEdit(doc: LastStepEditDoc, ask?: (q: YesNoQuestion, 
   }
   return {
     now: () => shown,
-    offer(step, edit) { cur = { edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0, note: noteOf(edit) }; rep = step === null ? null : { edit, values: { ...edit.values }, step }; reshow(); },
-    dismiss() { if (cur) { cur = null; reshow(); } },
+    offer(step, edit) { drop({ edit, step, anchor: step === null ? doc.topHistoryStep() : null, values: { ...edit.values }, open: false, typing: 0, note: noteOf(edit) }); rep = step === null ? null : { edit, values: { ...edit.values }, step }; reshow(); },
+    dismiss() { if (cur) { drop(null); reshow(); } },
     check() {
       if (!cur || doc.gestureOpen || doc.topHistoryStep() === (cur.step ?? cur.anchor)) return false;
-      cur = null; reshow(); return true;
+      drop(null); reshow(); return true;
     },
     typeInto() { if (!cur || doc.gestureOpen) return false; cur.typing = ++typingN; reshow(); return true; },
     setOpen(open) { if (cur && cur.open !== open) { cur.open = open; reshow(); } },
@@ -125,7 +132,7 @@ export function openLastStepEdit(doc: LastStepEditDoc, ask?: (q: YesNoQuestion, 
       try { doc.runGesture(calls, { label: title }); } catch (e) { return `再做一次（${title}）：没做成（${why(e)}）`; }
       const top = doc.topHistoryStep();
       if (top === r.step || top === null) return `再做一次（${title}）：什么都没变`;
-      rep = { ...r, step: top }; cur = null; reshow();
+      rep = { ...r, step: top }; drop(null); reshow();
       return `又做了一次：${title}`;
     },
   };

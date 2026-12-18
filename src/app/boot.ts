@@ -82,6 +82,7 @@ import { assembleInteraction } from "../user-space/interaction/assembly.ts";
 import { readEditAids, type EditAids } from "../user-space/interaction/edit-aids.ts";
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
+import { openImageImportEntries } from "./image-import-entry.ts";
 import { docModule } from "../systems/document-lifecycle/index.ts";
 import { mountLibrary } from "./library.ts";   // 图库（上岸表第 137 件）：同步库的口递给文档的生命周期，图库页、登录、闸门都在那一个文件里
 import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
@@ -347,7 +348,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
 
   // 交互：组装在 src/user-space/interaction/assembly.ts（底座、交互内核、交互外围），这里只递零件、拿回三个口。
   //   ui = 给适配器；input = 输入抽象层交出来的全部只进这一个口（UX 表第 36 件）；marks = 画面的口（下面的 overlay 读）。
-  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, screen: screenPlacement, document: documentPort, windows: pageWindows, pageMenu, menus: { layers: inputGate.menus, popupContains: onPopupPage }, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.feelPerRenderPixel()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
+  const interaction = assembleInteraction({ doc: commandsThroughApi(doc, apiOf(doc)), scene, wb, tools: FREEFORM.tools, transformElements: FREEFORM.transformElements, faceRegion: FREEFORM.faceRegion, contextCommands: FREEFORM.contextMenu, newChildTypes: [EMPTY_CHILD, { ...FREEFORM.newChild, seed: (asset) => newObjectSeed(FREEFORM.newChild.geometryType, asset) }], keyItems: FREEFORM.keyItems, snapName: "Snap", camAct, camera: liveCam, vp, screen: screenPlacement, document: documentPort, windows: pageWindows, pageMenu, imageImports: imageImports.port, menus: { layers: inputGate.menus, popupContains: onPopupPage }, colorNaming: colorNaming(), autoTier: () => { const u = uxNow(); renderer.setLook(u.look); return u.ux.auto_tier(renderer.feelPerRenderPixel()); },   // 先把现在的画风交给引擎再问一格多大：人刚换了画风、下一帧还没画的时候也对
     snapPlanes: (asset) => modifierClipPlanes(doc.reader, asset) });   // 吸附对象照名字拿（自由建模的注册单登的）
   /** 上一次同步点看到的「现在在哪一层」（交互交的，active-path.ts 的读法）。 */
   let layerSeen = interaction.layerPath();
@@ -481,9 +482,15 @@ function closeDocument(): void {
  *  设置页：手指也能画、抬笔宽限（灰着：user 12-10「笔和手指和 VR 我以后有会专门花时间头疼，你现在先灰着」）；「口令」一段；「开发者」一段（还原出厂设置；家族规则第 2½ 条）。
  *  帮助页：使用手册、调试日志、强制更新（行尾 = 版本号；清自家前缀的缓存再重启，家族规则：这颗钮留在普通菜单）。 */
 const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page.debugLog", FORCE_UPDATE = "page.forceUpdate";
+/** 导入图片的两项（导入工单第一期第 3 刀）：选文件、读剪贴板；拖进来在文档页（mountDocumentPage 的 dropOther）。三处都进 imageImports。 */
+const IMPORT_IMAGE = "page.importImage", PASTE_IMAGE = "page.pasteImage";
 const NOT_YET_IO = "新程序里还没有做", NOT_YET_INPUT = "还没有接到新程序";
+/** 导入图片的三个入口（src/app/image-import-entry.ts）：做不了的事进一条通知。 */
+const imageImports = openImageImportEntries({ say: (text) => showNotice({ text, level: "error" }) });
 const pageMenu: PageMenuPort = {
   items: () => [
+    { id: IMPORT_IMAGE, label: "导入图片…", icon: "image", tab: "file", tip: "也可以拖进来、粘贴（Ctrl+V）" },
+    { id: PASTE_IMAGE, label: "粘贴图片", icon: "paste", tab: "file", tip: "剪贴板里的图" },
     { id: "page.import", label: "导入…", icon: "import", tab: "file", tip: "glb / OBJ", disabled: NOT_YET_IO },
     { id: "page.exportModel", label: "模型（glb / obj）", tab: "file", into: EXPORT_MENU, disabled: NOT_YET_IO },
     { id: "page.finger", label: "手指也能画", tab: "settings", disabled: NOT_YET_INPUT },
@@ -497,6 +504,8 @@ const pageMenu: PageMenuPort = {
   cursor() { let seen = passwordMenuVersion(); return { take: () => { const v = passwordMenuVersion(); if (v === seen) return false; seen = v; return true; }, close() {} }; },
   act(id) {
     if (passwordMenuAct(id)) return;
+    if (id === IMPORT_IMAGE) { imageImports.pick(); return; }
+    if (id === PASTE_IMAGE) { imageImports.port.paste(); return; }
     if (id === FACTORY_RESET) void resetToFactory({ beforeWipe: () => lifecycle.libraryFlush() });
     else if (id === HELP) openHelp();
     else if (id === DEBUG_LOG) openDebugLogSheet();
@@ -516,7 +525,7 @@ const pwa = initPwaShell({
 if (new URLSearchParams(location.search).has("reset")) showNotice({ text: `已清缓存重启 · ${APP_VERSION}`, level: "info" });
 
 const libraryHost = mountLibrary();
-const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => { const doc = withGeometryReadings(build(contents)); configureStrokeCoverage(doc, STROKE_COVERAGE); return doc; }; } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts });
+const lifecycle = mountDocumentPage({ library: libraryHost.deps, blobs: PAINTING_BLOBS, build: () => { const build = documentBuild(documentOptions()); return (contents) => { const doc = withGeometryReadings(build(contents)); configureStrokeCoverage(doc, STROKE_COVERAGE); return doc; }; } /* 每份文档建好就递「几何类型 → 读法」（修改器工单第 1 刀） */, seed: seedNewDocument, runStep: (doc, commands, label) => { apiOf(doc).runGesture(commands, { label }); }, fits, show: openDocument, hide: closeDocument, workbench: workbenchStored, workbenchTenant: { place: WORKBENCH_PLACE, client: workbenchClient(WORKBENCH_KEYS) }, directories: [referenceDirectory], thumbnail: thumbnailNow, seal: sealPorts }, (files) => imageImports.fromFiles(files));
 // 开局照部署方式说的话（官网在哪；这个浏览器存不住东西）：上岸表第 136 件，src/app/site-hint.ts
 showHintLines(deployment(), deviceKvPersistent());
 // API 里在文档外面的那一类（上岸表第 168 件）：整页一个登记处，现在只有文档的生命周期的 doc 模块。

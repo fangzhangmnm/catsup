@@ -52,6 +52,7 @@ import "./paint-30-faces-arrived.test.ts";   // 绘制工单第 30 刀：face �
 import "./paint-32-layers.test.ts";   // 绘制工单第 32 刀：一张 image 里的图层（新建、删、改名、换先后、可见性、不透明度；一笔落在点了名的那一层；撤销、存了再开）
 import "./import-1-layer-pixels.test.ts";   // 导入工单第一期第 1 刀（= 绘制工单第 93 刀）：paint.add_layer 带 pixels、rect = 新图层的像素照给的位图（撤销、存了再开、做不了的说一句）
 import "./import-2-image-import.test.ts";   // 导入工单第一期第 2 刀：导入模块的第一天（配方 → 像素、四个口）
+import "./import-3-one-import.test.ts";   // 导入工单第一期第 3 刀：一次导入（弹窗、马后炮、原图什么时候放）
 import "./image-import-guard.test.ts";   // 导入模块是另一个星球：只 import 自己、不碰浏览器、别处只从入口拿
 import "./paint-37-ora-merged.test.ts";   // 绘制工单第 37 刀：存进 ORA 的合成图（mergedimage.png）= picture() 的字节，不是透明的占位
 import "./paint-64-split.test.ts";   // 绘制工单第 64 刀：paint.split_layer_by_color、图层行「…」里的「按颜色拆分…」

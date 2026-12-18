@@ -43,7 +43,8 @@ export interface DialogNow {
 export interface DialogModule {
   /** 现在的样子；没开 = null。 */
   now(): DialogNow | null;
-  /** 开一扇。交回 null = 开了；开不了 = 一句为什么（已经有手势开着、已经有一扇开着）。afterDone = 确定并且真的落定了一步之后叫一次。 */
+  /** 开一扇。交回 null = 开了；开不了 = 一句为什么（已经有手势开着、已经有一扇开着；这时 edit.release 不叫，归叫的人）。afterDone = 确定并且真的落定了一步之后叫一次。
+   *  edit.release（LastStepEdit）：取消、确定了没落定、落定了但没给 afterDone = 这里叫；落定了又给了 afterDone = 这一份归 afterDone 接着拿（交给马后炮）。 */
   open(edit: LastStepEdit, afterDone?: () => void): string | null;
   /** 做之前问一句：按「继续」= 关窗、叫 run；取消 = 什么都没发生。已经有一扇开着 = 交回一句为什么。 */
   ask(q: YesNoQuestion, run: () => void): string | null;
@@ -111,17 +112,19 @@ export function openDialogModule(doc: DialogDoc): DialogModule {
       if (c.note !== null) return { closed: false, said: `${c.edit.title}：${c.note}，没有落定` };
       let r: "committed" | "nothing";
       try { r = c.step.commit(); }
-      catch (e) { if (c.step.open) c.step.cancel(); cur = null; reshow(); return { closed: true, said: `${c.edit.title}：没做成（${why(e)}）` }; }
+      catch (e) { if (c.step.open) c.step.cancel(); cur = null; reshow(); c.edit.release?.(); return { closed: true, said: `${c.edit.title}：没做成（${why(e)}）` }; }
       cur = null; reshow();
-      if (r === "committed") c.afterDone?.();
+      if (r === "committed" && c.afterDone) c.afterDone();   // 落定了：这一份交给 afterDone（马后炮接着拿）
+      else c.edit.release?.();
       return { closed: true, said: r === "committed" ? `${c.edit.title}：做了` : `${c.edit.title}：什么都没变` };
     },
     cancel() {
       if (asking) { const { title } = asking.q; asking = null; reshow(); return `${title}：没做`; }
       if (!cur) return "";
-      const title = cur.edit.title;
+      const { title } = cur.edit, edit = cur.edit;
       cur.step.cancel();
       cur = null; reshow();
+      edit.release?.();
       return `${title}：取消了`;
     },
   };

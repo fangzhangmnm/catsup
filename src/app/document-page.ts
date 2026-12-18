@@ -129,7 +129,8 @@ async function askLeftovers(lifecycle: DocumentLifecycle): Promise<void> {
 /** 只有总接线知道的几样（workbench = 装着的那一份的工作台的值，workbenchTenant = 工作台的客户：上岸表第 133、165 件）。 */
 export type DocumentPageParts<D extends LifecycleDocument> = Pick<LifecycleDeps<D>, "build" | "blobs" | "seed" | "runStep" | "fits" | "show" | "hide" | "workbench" | "workbenchTenant" | "directories" | "library" | "thumbnail" | "seal">;
 
-export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPageParts<D>): DocumentLifecycle {
+/** dropOther = 拖进来的不是 .catsup 时交给谁（导入图片；导入工单第一期第 3 刀）：交回 true = 接了。不给 = 不接。 */
+export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPageParts<D>, dropOther?: (files: readonly File[]) => boolean): DocumentLifecycle {
   initSheets();
   const lifecycle = openDocumentLifecycle({
     ...parts,
@@ -149,7 +150,7 @@ export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPa
   void askLeftovers(lifecycle);
   // 关页：改过没存 = 浏览器的挽留框
   window.addEventListener("beforeunload", (e) => { if (lifecycle.state().dirty) { e.preventDefault(); e.returnValue = ""; } });
-  // 拖进来：只认第一个 .catsup（加密的副本是 .catsup.zip）；别的东西不拦
+  // 拖进来：先认第一个 .catsup（加密的副本是 .catsup.zip）；没有 = 交给 dropOther（图片 = 导入）；都不认 = 不做事
   const hasFiles = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
   window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener("drop", (e) => {
@@ -157,6 +158,7 @@ export function mountDocumentPage<D extends LifecycleDocument>(parts: DocumentPa
     e.preventDefault();   // 不认的文件也不让浏览器把页面换成它
     const grab = localFile.grabDrop(e.dataTransfer);
     if (grab) void localFile.fromGrab(grab).then((p) => lifecycle.openPicked(p));
+    else dropOther?.([...e.dataTransfer.files]);
   });
   // 装成 PWA 之后双击 .catsup
   localFile.consumeLaunchFiles((h) => { void localFile.readHandle(h).then((p) => lifecycle.openPicked(p)); });
