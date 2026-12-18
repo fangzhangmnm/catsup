@@ -144,11 +144,11 @@ function register(h: ArraysH, name: string, st: STab): void {
   h.shadow.set(name, st);
 }
 
-export function arraysSubject(name: string, Ctor: new (wp: U.Workpiece, name: string, opts: { devChecks: boolean }) => U.Arrays = U.Arrays): Subject<ArraysH> {
+export function arraysSubject(name: string): Subject<ArraysH> {
   return {
     name,
     make: (wp, rnd) => {
-      const h: ArraysH = { a: new Ctor(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0 };
+      const h: ArraysH = { a: new U.Arrays(wp, name, { devChecks: true }), shadow: new Map(), tabUid: new WeakMap(), colUid: new WeakMap(), next: 0 };
       const { rows, cols, st } = makeTable(h, "t1", rnd);
       h.a.loadTable("t1", rows, cols);
       register(h, "t1", st);
