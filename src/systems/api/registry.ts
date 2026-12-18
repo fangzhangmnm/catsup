@@ -26,7 +26,7 @@
 //   · 系统层的命令拿到的读法 = reader、dependency、parts 三样（元婴的），加 derivedData（这份文档的派生数据；2026-12-10 补的，见 CommandContext）。
 //   · 被叫的命令说的话算进外面那一条说的话里。被叫的那一条没做 = call 交回 { done: false, said }（2026-12-05 user 批；没做的那一句带 outcome: "canceled"）。
 //   · 系统层的命令自己说「做不了」（抛 CommandCanceled）= 一律把这一条退掉、说那一句、交回 undefined、这一步照旧开着（元婴那边是「写过了就往外抛」；这里退得回去，不分）。
-import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, DocumentChangeSubscription, Guid, OpenTables } from "../../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { Occurrences } from "../../derived-data/occurrences/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
@@ -65,6 +65,11 @@ export interface CommandContext {
    *  register = 向这一步登记（名字重了 = 抛）；get = 照名字查（没有 = undefined）。命令不带状态：要跨几条命令留着的东西登记在这里，下一条照名字要回来。
    *  登记的东西没收尾就落定 = 这一步不落定、整步取消。 */
   readonly participants: { register(p: StepParticipant): void; get(name: string): StepParticipant | undefined };
+  /** 开着的命令（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；名字是工作叫法，出门的名字 user 定）：在元婴里跑 program，program 拿到只绑着点名的那几样东西的表的把手，
+   *  在里面像数组一样读、逐格写（写和记是同一个函数）。在元婴里算一条命令：跑完查规矩；抛了 = 回到 program 之前、原样往外抛。
+   *  一条命令里可以先后开几次，中间照常 call 别的命令；program 里面不许 call、不许读 derivedData、不许再开（抛）。program 交回 thenable = 抛。
+   *  加删 asset、写 property、写 blob 不在把手上：照旧 call 文件模型 API。 */
+  openCommand<T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T;
   /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
    *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
    *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
@@ -199,6 +204,7 @@ export type JoinRefused = { readonly refused: "notAtHistoryTop" | "historyEmpty"
 interface DocumentGesture {
   readonly open: boolean;
   appendCommand(name: string, args?: Arg): unknown;
+  runOpen<T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T;
   insertMark(): number;
   rollbackToMark(mark: number): void;
   publishFrame(): void;
@@ -357,7 +363,12 @@ export class APIRegistry {
       get: (n: string): StepParticipant | undefined => { during("ctx.participants.get"); const p = this.#doc.stepParticipant(n); if (p) s.participantsTouched = true; return p; },
     });
     const call = (n: string | ApiCall, x?: unknown): CallResult => { during("ctx.call"); return typeof n === "string" ? this.#call(s, n, x as Arg | undefined, said) : this.#call(s, n.name, n.args, said); };
-    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, participants, call, geometryCommand: (t, w) => this.geometryCommand(t, w), facesArrivedCommands: () => this.facesArrivedCommands() };
+    const openCommand = <T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T => {
+      during("ctx.openCommand");
+      this.#markAfterParticipants(s);   // 同 call：碰过参与者先立一个记号
+      return s.g.runOpen(assets, program);
+    };
+    const ctx: CommandContext = { reader: this.#doc.reader, dependency: this.#doc.dependency, parts: this.#doc.parts, derivedData: this.#derivedData, participants, openCommand, call, geometryCommand: (t, w) => this.geometryCommand(t, w), facesArrivedCommands: () => this.facesArrivedCommands() };
     const comment = (c: CommandComment): void => {
       if (!isPlain(c) || typeof c.code !== "string" || !c.code) throw new Error(`${name}: a comment is { code: non-empty string, … }`);
       said.push(Object.freeze({ ...c }));

@@ -1,7 +1,7 @@
 // test/step-hand.ts —— 测试里「拿着票的那只手」（绘制返工工单第 6 刀，2026-12-16 Claude Opus 5.5）。
 // 开一步交回票（DocumentGesture / ApiGesture），往里加命令、落定、取消都要它。乱走这类测试在一个地方开、在另一个地方加，
 // 所以替每份文档（或者登记处）记着它最近开的那张票：handOf(x) 开、之后照名字转给票。只给测试用；产品的代码自己拿着票。
-import type { Document, DocumentGesture, JoinRefused } from "../src/document-model/document/index.ts";
+import type { Document, DocumentGesture, JoinRefused, OpenTables } from "../src/document-model/document/index.ts";
 import type { ApiCall, ApiCommandMap, ApiGesture, APIRegistry } from "../src/systems/api/index.ts";
 import type { Arg, StepParticipant } from "../src/document-model/undo/index.ts";
 
@@ -26,6 +26,7 @@ export class DocumentHand extends Hand<DocumentGesture> {
   appendCommand(name: string, args?: Arg): unknown { return this.ticket.appendCommand(name, args); }
   registerStepParticipant(p: StepParticipant): void { this.ticket.registerParticipant(p); }
   markGesture(): number { return this.ticket.mark(); }
+  runOpen<T>(assets: readonly string[], program: (tables: OpenTables) => T): T { return this.ticket.runOpen(assets, program); }
 }
 export class ApiHand extends Hand<ApiGesture> {
   appendCommand<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): unknown { return this.ticket.appendCommand(name, args); }

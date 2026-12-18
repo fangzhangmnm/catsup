@@ -11,7 +11,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";   // 命令归它的注册单（显示、吸附读的派生数据不经它：上岸表第 96 件）
-import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, ORPHANS_ACTION, ORPHANS_SEEN, ORPHANS_WRONG, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, REPLACE_PARENT_ACTION, REPLACE_PARENT_SEEN, REPLACE_PARENT_WRONG, WRAP_ROOT_ACTION, WRAP_ROOT_SEEN, WRAP_ROOT_WRONG, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN } from "./document-walk-kit.ts";
+import { walkDocument, ADJUST_SEEN, PART_ENGINE_ACTION, ORPHANS_ACTION, ORPHANS_SEEN, ORPHANS_WRONG, SET_PARENT_ACTION, SET_PARENT_SEEN, SET_PLACEMENT_ACTION, SET_PLACEMENT_SEEN, REPLACE_PARENT_ACTION, REPLACE_PARENT_SEEN, REPLACE_PARENT_WRONG, WRAP_ROOT_ACTION, WRAP_ROOT_SEEN, WRAP_ROOT_WRONG, PART_ENGINE_SEEN, SELECTION_ACTION, SELECTION_SEEN, OPEN_COMMAND_ACTION, OPEN_COMMAND_SEEN, OPEN_COMMAND_WRONG } from "./document-walk-kit.ts";
 
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const byStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -72,6 +72,18 @@ describe("第二十二刀测试第 4 条：底座在自带的文档上，10 组 
       covered((r.done[k] ?? 0) > 0, `做过 ${k}：${J(r.done)}`);
     // 第五十刀：换参数重做上一步三条路都走过（跑出来没变 / 中间抛了 / 顶替）
     for (const k of ["nothing", "threw", "replaced", "redoEndBusy"] as const) covered(ADJUST_SEEN[k] > 0, `adjustLastGesture 走过 ${k}：${J(ADJUST_SEEN)}`);
+  });
+});
+
+describe("开着的命令（元婴返工工单第 3 刀，2026-12-18）经文档的票进公共随机走", () => {
+  it("8 组 × 150 下全绿；做成过、被拒过；绑定的反查一直和读的面一样", () => {
+    const seeds = walkSeeds([91, 92, 93, 94, 95, 96, 97, 98], 2);
+    const r = walkDocument({ make: (x) => maker(x, true), seeds, steps: 150, actions: [...Array.from({ length: 8 }, () => OPEN_COMMAND_ACTION), ...Array.from({ length: 2 }, () => PART_ENGINE_ACTION)] });
+    eq(r.steps, seeds.length * 150, "每组 150 下都走完");
+    eq(J(OPEN_COMMAND_WRONG), "[]", "绑定的反查和读的面对得上");
+    assert((OPEN_COMMAND_SEEN.done ?? 0) > 0, `开着的命令做成过：${J(OPEN_COMMAND_SEEN)}`);
+    covered(Object.keys(OPEN_COMMAND_SEEN).some((k) => k.startsWith("refused:")), `开着的命令被拒过：${J(OPEN_COMMAND_SEEN)}`);
+    console.log(`    开着的命令走到的：${J(OPEN_COMMAND_SEEN)}`);
   });
 });
 

@@ -18,7 +18,7 @@
 //   撤销记录是「这一步做了什么」的唯一真相（手势工单，2026-12-15，Claude Fable 5.2；user 12-15 批）：文档不留跑过的命令、历史上不记命令、没有重跑。
 //   modifyPreviousCommand、gestureCommands 同一刀退役。
 // 票（绘制返工工单第 6 刀，2026-12-16 Claude Opus 5.5）：开一步交回 DocumentGesture，往这一步里加命令、落定、取消都只在它身上；文档上只剩「有没有一步开着」。整步跑的（runGesture、adjustLastGesture）自己开自己关。
-import { AssetWorkpiece, type AssetChanges, type VisibleChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
+import { AssetWorkpiece, type OpenTables, type AssetChanges, type VisibleChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
 import { sameJson, type Arg, type Call, type ColumnInit, type CommandComment, type Gesture, type Json, type BlobKind, type StepParticipant, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry } from "../command-registry/index.ts";
 import { Checkpoint, type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
@@ -115,6 +115,10 @@ export interface DocumentGesture {
   /** 这一步还开着。落定被门拒了 = 照旧开着。 */
   readonly open: boolean;
   appendCommand(name: string, args?: Arg): unknown;
+  /** 开着的命令（元婴返工工单第 3 刀，2026-12-18；名字是工作叫法）：跑一段递进来的程序，程序拿到点名的那几样东西的表的把手（OpenTables）。
+   *  别的和 appendCommand 一样：跑完查规矩、算一条命令（insertMark() 多一）；抛了 = 回到这一条之前、原样往外抛。
+   *  程序里面不许再叫命令、不许动这一步、不许读派生数据（抛）；交回 thenable = 抛。 */
+  runOpen<T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T;
   insertMark(): number;
   rollbackToMark(mark: number): void;
   publishFrame(): void;
@@ -421,6 +425,17 @@ class Doc implements Document {
     return Object.freeze({
       get open() { return !g.closed; },
       appendCommand: (name: string, args?: Arg) => this.#saying(() => live("appendCommand").run(callOf(name, args))),
+      runOpen: <T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T => {
+        if (typeof program !== "function") throw new Error("runOpen: program is a function");
+        const aw = this.#aw;
+        return live("runOpen").runOpen((_w, pass) => {
+          const s = aw._openTables(pass, assets);
+          let out: T;
+          try { out = program(s.tables); } catch (e) { s.close(false); throw e; }
+          s.close(true);
+          return out;
+        });
+      },
       insertMark: () => live("insertMark").count,
       rollbackToMark: (mark: number) => {
         const n = live("rollbackToMark").count;
@@ -543,4 +558,5 @@ class Doc implements Document {
 }
 
 export { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "./standard.ts";
+export type { OpenTables, OpenTable, OpenColumn, BoundReferrers } from "../asset-workpiece/index.ts";
 export type { CheckpointDifference, CheckpointPin } from "../checkpoint/index.ts";

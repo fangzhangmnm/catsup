@@ -11,6 +11,10 @@
 // 越权（第三刀第 3 节；第四刀第 4 节拿掉了临时换门）：命令跑完，这一步关了、或者记号的个数变了 = 手势关掉、抛 CommandMisuseError。
 //   命令真把这一步落定了 = 历史里多出半截的一条（没有手势的记录）；防它靠的是写的面上摸不到核心（第四刀第 5 节），不靠这里。
 // 手势不把核心的工件露出来：外面要的只有命令表（table）、历史（history）（忙不忙 busy 第三十一刀删了，没人用）。edited 2026-11-22 by Claude Opus 5.5（大刀第四刀）
+// 开着的命令（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；设计 = ai-docs/20261218-yuanying-rework-workorder.md 第十一节）：runOpen = 跑一段递进来的程序，
+//   别的和 run 一模一样（跑完过每条命令之后的门、立一个记号；抛了 = 回到跑之前、原样往外抛；越权照旧）。元婴不知道这段程序是谁的、叫什么；不碰 lastComments。
+//   程序交回一个 thenable = 抛（开和关在同一次同步的调用里）。
+//   不套：一条命令（run 或者 runOpen）的程序跑着的时候，这个手势的每个口（run、runOpen、backTo、mark、register、flush、commit、cancel）都抛，什么都没动。
 // 越权的收尾路上订阅的人又抛 = 照抛 CommandMisuseError、那几个挂在 suppressed；重新打开时撤销那一下订阅的人抛了 = 手势照开、再抛（第五刀之二第 5 节）。edited 2026-11-22 by Claude Opus 5.5（大刀第五刀之二）
 
 import { ListenerError, RefusedError, type Changes, type Entry, type History, type Step, type StepParticipant, type Workpiece, type WritePass } from "./core.ts";
@@ -72,7 +76,7 @@ export class CommandMisuseError extends Error {
   }
 }
 
-export interface Gesture {
+export interface Gesture<W = unknown> {
   readonly label: string;
   readonly session: string | undefined;
   readonly closed: boolean;
@@ -81,6 +85,8 @@ export interface Gesture {
 
   /** 跑一条，跑完立一个记号。抛了（命令、它后面的门、立记号被拒）= 回到这一条之前，原样往外抛。 */
   run(call: Call): unknown;
+  /** 跑一段递进来的程序（开着的命令）：别的和 run 一样。程序交回 thenable = 抛（回到跑之前）。一条命令的程序跑着时再叫 = 抛。 */
+  runOpen<T>(program: (w: W, pass: WritePass) => T): T;
   /** 回到第 k 个记号刚立好时的样子（0 = 手势开头）。 */
   backTo(k: number): void;
   /** 不跑命令，立一个记号，交回它是第几个（绘制返工工单第 1 刀）。有组件说不能立 = 抛，什么都没动。 */
@@ -111,10 +117,12 @@ interface Host<W> {
   readonly afterCommand: ((step: Step) => void) | undefined;
 }
 
-class GestureImpl<W> implements Gesture {
+class GestureImpl<W> implements Gesture<W> {
   readonly label: string; readonly session: string | undefined;
   readonly #h: Host<W>; readonly #step: Step; readonly #reopened: Reopened | null;
   #closed = false;
+  /** 一条命令的程序正跑着（run、runOpen）：这时手势的每个口都抛。 */
+  #running = false;
   constructor(h: Host<W>, step: Step, label: string, session: string | undefined, reopened: Reopened | null) {
     this.#h = h; this.#step = step; this.label = label; this.session = session; this.#reopened = reopened;
   }
@@ -123,6 +131,7 @@ class GestureImpl<W> implements Gesture {
   get count(): number { return this.#step.marks; }
 
   #live(what: string): void {
+    if (this.#running) throw new Error(`${what}: a command is running on this gesture (commands do not nest; the open command's program has no step operations)`);
     if (this.#closed) throw new Error(`${what}: this gesture is closed`);
     if (this.#step.state !== "open") { this.#close(); throw new Error(`${what}: the step was closed outside this gesture`); }
   }
@@ -150,8 +159,10 @@ class GestureImpl<W> implements Gesture {
       if (!live) throw new Error(`${name}: comment after the command returned`);
       said.push(commentOf(c, name));
     };
+    this.#running = true;
     try { out = a.def.run(this.#h.w, this.#step.pass, a.call.args, comment); }
     catch (e) { err = e; threw = true; }
+    finally { this.#running = false; }
     live = false;
     if (this.#step.state !== "open") this.#misuse(`${a.call.name} closed the step (${this.#step.state})`);
     if (this.#step.marks !== before) this.#misuse(`${a.call.name} changed the marks (${before} → ${this.#step.marks})`);
@@ -170,10 +181,35 @@ class GestureImpl<W> implements Gesture {
     this.#h.said(said.length ? Object.freeze(said) : NO_COMMENTS);
     return out;
   }
+  runOpen<T>(program: (w: W, pass: WritePass) => T): T {
+    this.#live("runOpen");
+    if (typeof program !== "function") throw new Error("runOpen: program is a function");
+    const before = this.#step.marks;
+    let out: T;
+    try { out = this.#rawOpen(program); this.#h.afterCommand?.(this.#step); this.#step.mark(); }
+    catch (e) { if (!this.#closed && this.#step.state === "open") this.#step.rewindTo(before); throw e; }
+    return out;
+  }
+  /** 跑递进来的程序。越权 = #misuse；交回 thenable = 当它抛了；别的抛了原样往外抛，由调的人回去。 */
+  #rawOpen<T>(program: (w: W, pass: WritePass) => T): T {
+    const before = this.#step.marks;
+    let out: T | undefined, err: unknown = null, threw = false;
+    this.#running = true;
+    try { out = program(this.#h.w, this.#step.pass); }
+    catch (e) { err = e; threw = true; }
+    finally { this.#running = false; }
+    if (this.#step.state !== "open") this.#misuse(`an open command closed the step (${this.#step.state})`);
+    if (this.#step.marks !== before) this.#misuse(`an open command changed the marks (${before} → ${this.#step.marks})`);
+    if (threw) throw err;
+    if (out !== null && (typeof out === "object" || typeof out === "function") && typeof (out as { then?: unknown }).then === "function") throw new Error("runOpen: the program returned a thenable (an open command opens and closes within one synchronous call)");
+    return out as T;
+  }
   backTo(k: number): void { this.#live("backTo"); this.#step.rewindTo(k); }   // k 不对 = 核心抛，什么都没动
   mark(): number { this.#live("mark"); return this.#step.mark(); }
   register(p: StepParticipant): void { this.#live("register"); this.#step.register(p); }
   participant(name: string): StepParticipant | undefined { return this.#closed ? undefined : this.#step.participant(name); }
+  /** @internal 一条命令的程序正跑着。 */
+  get _running(): boolean { return this.#running; }
   flush(): Changes { this.#live("flush"); return this.#step.flush(); }
 
   commit(): "committed" | "nothing" {
@@ -223,7 +259,9 @@ export class Gestures<W> {
   get lastComments(): readonly CommandComment[] { return this.#last; }
   /** @internal 调的人那一头抛了：当它没说。 */
   _forgetComments(): void { this.#last = NO_COMMENTS; }
-  get open(): Gesture | null { const g = this.#open; return g && !g.closed ? g : null; }
+  get open(): Gesture<W> | null { const g = this.#open; return g && !g.closed ? g : null; }
+  /** 开着的手势上有一条命令的程序正跑着。 */
+  get running(): boolean { return this.#open?._running === true; }
   /** 撤销、重做、历史的条目从这里走。 */
   get history(): History { return this.#wp.history; }
 
@@ -251,9 +289,9 @@ export class Gestures<W> {
 
   /** joinTopHistoryStep: true（丙，名字暂定）= 落定时接在最上面那一条后面：topHistoryStep 不变，撤销一次连它一起退。
    *  不在历史最上面 / 历史空着 = 交回 { refused }，不开、什么都没跑、不抛。接着的那一笔不许改内容（工件查，改了 = 抛、退回去）。 */
-  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep: true }): Gesture | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
-  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep?: false }): Gesture;
-  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep?: boolean }): Gesture | { readonly refused: "notAtHistoryTop" | "historyEmpty" } {
+  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep: true }): Gesture<W> | { readonly refused: "notAtHistoryTop" | "historyEmpty" };
+  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep?: false }): Gesture<W>;
+  begin(opts: { readonly label: string; readonly session?: string; readonly joinTopHistoryStep?: boolean }): Gesture<W> | { readonly refused: "notAtHistoryTop" | "historyEmpty" } {
     this.#free("begin");
     if (!opts || typeof opts.label !== "string" || !opts.label) throw new Error("begin: a gesture has a non-empty label");
     if (opts.session !== undefined && (typeof opts.session !== "string" || !opts.session)) throw new Error("begin: session, when given, is a non-empty string");
@@ -268,7 +306,7 @@ export class Gestures<W> {
   /** 把最上面那一条历史重新变成开着的手势（马后炮、给上一步打数）：撤掉它，开一个空的手势——样子 = 那一步做之前，count = 0。不重跑任何东西（手势工单，2026-12-15）。
    *  取消、落定出来没有换成新的一步 = 原来那一条重做回来（还是原来的 id）。
    *  打不开 = null，什么都没动（有手势或者一步开着、历史空着、最上面那一条不是手势落定的、撤的那一下被口拒了）；撤的时候对调抛了（FlipError）= 原样抛。 */
-  reopen(): Gesture | null {
+  reopen(): Gesture<W> | null {
     if (this.open !== null || this.#wp.open !== null) return null;
     const h = this.#wp.history, top = h.peek("undo"), m = gestureMeta(top);
     if (!top || !m) return null;

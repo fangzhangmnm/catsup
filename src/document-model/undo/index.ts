@@ -8,6 +8,7 @@ export { JsonStore, copyJson, sameJson, jsonIdentityBuilds, copyArgs, sameArgs, 
 export type { Arg, Numbers, Json, JsonChange, JsonChanges, JsonCursor, JsonId, JsonStep, JsonPath, JsonTouched, JsonWriteSite } from "./json.ts";
 export { Arrays, inheritanceProblem } from "./arrays.ts";
 export { cellFromNothing, defaultValueByType, defaultValueProblem } from "./arrays.ts";
+export type { OpenArrays, OpenArraysSession, OpenTable, OpenColumn, BoundReferrers } from "./arrays.ts";
 export type { ArrayTable, ArraysCursor, CellsBefore, ColumnInheritance, ColumnSpec, DefaultValue, ColumnStore, ColumnType, KnownColumnType, ColumnInit, ReadonlyNumbers, TableChanges, TableTouched, ArraysChanges, TouchView, ArraysWriteSite } from "./arrays.ts";
 export { Blobs, RawBytes } from "./blobs.ts";
 export type { WorkpieceBlob, BlobInside, BlobHost, BlobKind, BlobChange, BlobsChanges, BlobsCursor, BlobsWriteSite } from "./blobs.ts";

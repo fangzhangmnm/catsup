@@ -27,7 +27,7 @@ import type { Call, Json } from "../src/document-model/undo/index.ts";
 import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
 import type { PlacementArg, RouteArg, TransformArg } from "../src/systems/api/transform-schema.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
-import type { Document, Registration } from "../src/document-model/document/index.ts";
+import type { Document, OpenTables, Registration } from "../src/document-model/document/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiDocument, type ApiModule } from "../src/systems/api/index.ts";   // 部件引擎工单第 3 刀：系统层的命令经 APIRegistry 走
 import { FREEFORM as FREEFORM_FOR_API } from "../src/freeform/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
@@ -657,6 +657,54 @@ export const PART_ENGINE_ACTION: WalkAction = Object.freeze({ name: "partEngine"
   runApiCall(x, api, c);
   const key = `${c.name}${(c.args as { dest?: unknown }).dest !== undefined ? "+dest" : ""}${api.lastComments().length ? `:${api.lastComments()[0].code}` : ""}`;
   PART_ENGINE_SEEN[key] = (PART_ENGINE_SEEN[key] ?? 0) + 1;
+} });
+
+/** 开着的命令（元婴返工工单第 3 刀）：做成了几次、被拒了几次（键 = done / refused:<错的名字>）；绑定的反查和读的面对不上的（应该一直是空的）。 */
+export const OPEN_COMMAND_SEEN: Record<string, number> = {};
+export const OPEN_COMMAND_WRONG: string[] = [];
+/** 元婴返工工单第 3 刀（2026-12-18，Claude Opus 5.5）：经文档的票跑一段开着的命令（一步开着 = 追加进去；没开 = 开一步、多半落定、少数取消）。
+ *  挑一个带点的定义：点的位置、点边面的 select 逐格写（同一行常常写好几遍）；少数加几个点、少数往 corner.point 里写一个随便的行号（规矩会拒）、
+ *  少数写一个坏数（当场抛）；每一段里随机问几行「谁指着它」，绑定的反查和读的面对不上 = 记进 OPEN_COMMAND_WRONG。不在底座自带的那一组里，要走的人放进 opts.actions。 */
+export const OPEN_COMMAND_ACTION: WalkAction = Object.freeze({ name: "openCommand", run: (x: Document, r: () => number) => {
+  const defs = [...x.reader.guids()].filter((g) => x.reader.table(g, "point") !== undefined);
+  if (!defs.length) return;
+  const g = defs[Math.floor(r() * defs.length)];
+  const program = (tables: OpenTables): null => {
+    const pt = tables.table(g, "point")!;
+    if (!pt.end || r() < 0.15) pt.addRows(1 + Math.floor(r() * 3), {});
+    const pos = pt.column("position");
+    const n = 1 + Math.floor(r() * 20);
+    for (let k = 0; k < n; k++) {
+      const domain = ["point", "edge", "face"][Math.floor(r() * 3)], t = tables.table(g, domain)!;
+      if (!t.end) continue;
+      const row = Math.floor(r() * t.end);
+      if (!t.alive(row)) continue;
+      const u = r();
+      if (u < 0.5 && t === pt) pos.setRow(row, [Math.round(r() * 8e6) - 4e6, Math.round(r() * 8e6) - 4e6, r() < 0.02 ? Infinity : Math.round(r() * 8e6) - 4e6]);
+      else if (x.reader.table(g, domain)!.columns().some((c) => c.name === "select")) t.column("select").set(row, r() < 0.02 ? 2 : Math.floor(r() * 2));
+      else if (t === pt) pos.set(row, Math.round(r() * 8e6) - 4e6, Math.floor(r() * 3));
+    }
+    const cr = tables.table(g, "corner");
+    if (cr && cr.end && r() < 0.05) { const row = Math.floor(r() * cr.end); if (cr.alive(row)) cr.column("point").set(row, Math.floor(r() * (pt.end + 3)) - 1); }
+    // 绑定的反查 = 读的面的反查
+    if (cr) {
+      const ref = cr.column("point").referrers!;
+      for (let k = 0; k < 3 && pt.end; k++) {
+        const target = Math.floor(r() * pt.end), mine: number[] = [], theirs: number[] = [];
+        for (let c = ref.first(target); c !== 0; c = ref.next(c)) mine.push(ref.row(c));
+        x.reader.referrers(g, "point", target, (domain, column, row) => { if (domain === "corner" && column === "point") theirs.push(row); });
+        if (mine.sort((a, b) => a - b).join() !== theirs.sort((a, b) => a - b).join()) OPEN_COMMAND_WRONG.push(`${g} point ${target}: bound [${mine.join()}] vs reader [${theirs.join()}]`);
+      }
+    }
+    return null;
+  };
+  const h = handOf(x), mine = !x.gestureOpen;
+  if (mine) h.beginGesture("walk open command");
+  try { h.runOpen([g], program); OPEN_COMMAND_SEEN.done = (OPEN_COMMAND_SEEN.done ?? 0) + 1; }
+  catch (e) { const k = `refused:${(e as Error)?.name ?? "?"}`; OPEN_COMMAND_SEEN[k] = (OPEN_COMMAND_SEEN[k] ?? 0) + 1; }
+  if (!mine) return;
+  if (r() < 0.85) { try { h.commitGesture(); } catch { if (h.ticket.open) h.cancelGesture(); } }
+  else h.cancelGesture();
 } });
 
 /** 修改器的命令各跑了几次、说了什么（键 = 命令名，说了话的再加「:代号」）。 */

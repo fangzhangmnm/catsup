@@ -367,6 +367,24 @@ class CellBook {
     const c = this.col, g = c.tab._gen(), cap = c.tab._capacity();
     for (let i = 0; i < this.n; i++) { const r = this.rows[i]; stampsFor(c.stamps, g, this.kind, r, cap)[r] = id; }
   }
+  /** 这一本的号的数组（够装到容量）。开着的一段的把手拿着它，自己比号（第 3 刀）。 */
+  stampsNow(): Int32Array { const c = this.col; return stampsFor(c.stamps, c.tab._gen(), this.kind, 0, c.tab._capacity()); }
+  /** 记下第 r 行现在的值：调的人已经比过号、这一行在这本账里没记过，并且已经把号盖上。d、w = 这一列现在的数组和宽（调的人手上有，省两次取）。 */
+  push(r: number, d: Typed, w: number): void {
+    let i = this.n;
+    if (i === this.rows.length) this.grow();
+    this.n = i + 1;
+    this.rows[i] = r;
+    const vals = this.vals;
+    if (w === 1) vals[i] = d[r];
+    else if (w === 3) { const o = r * 3, p = i * 3; vals[p] = d[o]; vals[p + 1] = d[o + 1]; vals[p + 2] = d[o + 2]; }
+    else for (let j = 0, o = r * w, p = i * w; j < w; j++) vals[p + j] = d[o + j];
+  }
+  /** 账的两个数组长一倍。 */
+  grow(): void {
+    const m = this.n * 2, rows = new Int32Array(m); rows.set(this.rows); this.rows = rows;
+    const v = TYPES[storeOf(this.col.spec)].make(m * this.col.w); v.set(this.vals); this.vals = v;
+  }
 }
 /** 一张表的活不活在一本账里。 */
 class AliveBook {
@@ -834,6 +852,36 @@ export class Arrays implements WorkpieceComponent<Rec> {
     for (const b of this._bases()) b.noteCells(col, rows);
     this._segs[this._segs.length - 1].noteCells(col, rows);
   }
+  // —— 开着的一段（元婴返工工单第 3 刀；见文件末尾「开着的一段」） ——
+  /** 开着的一段（还没关的那一个；一次只有一个）。 */
+  private _open: OpenArraysImpl | null = null;
+  /** 开一段：交回绑在这张通行证上的把手，关了之后它和从它拿到的每样东西都失效。已经有一段开着、通行证不是开着那一步的 = 抛。 */
+  open(pass: WritePass): OpenArraysSession {
+    if (!this._wp.open || this._wp.open.pass !== pass) throw new Error(`arrays ${this.name}: open: ${this._wp.open ? "this pass is not the open step's" : "no step is open"}`);
+    if (this._open) throw new Error(`arrays ${this.name}: open: an open stretch is already running (they do not nest)`);
+    this._dropViews();
+    const s = new OpenArraysImpl(this, pass);
+    this._open = s;
+    return s;
+  }
+  /** @internal 一段关了。 */
+  _openClosed(s: OpenArraysImpl): void { if (this._open === s) this._open = null; }
+  /** @internal 一列在三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）里各自那一本，没有就开。只在一步开着时叫。 */
+  _openBooks(col: Col): [CellBook, CellBook, CellBook] {
+    const get = (b: Base): CellBook => { let k = b.cells.get(col); if (!k) b.cells.set(col, (k = new CellBook(col, b.kind, b.id))); return k; };
+    return [get(this._step), get(this._pub), get(this._segs[this._segs.length - 1])];
+  }
+  /** @internal 这一段回到记号用的账里这一列的那一本（没有 = undefined）。开发时对账用。 */
+  _segBook(col: Col): CellBook | undefined { return this._segs[this._segs.length - 1].cells.get(col); }
+  /** @internal 一列的反查（没建就建）。 */
+  _revFor(col: Col): Rev { return this._revOf(col); }
+  /** @internal 测试用（写明的例外）：三本账里一共记着几格（每本每列记过的行数加起来）。看「写一千遍和写一遍一样大」。 */
+  _bookedRowsForTest(): number {
+    let n = 0;
+    for (const b of [this._step, this._pub, ...this._segs]) for (const k of b.cells.values()) n += k.n;
+    return n;
+  }
+
   /** @internal 视图失效：tab 给了 = 只是那张表的，没给 = 全部。 */
   _dropViews(tab?: Tab): void {
     if (!this._views.length) return;
@@ -842,7 +890,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
     this._views = keep;
   }
 
-  markRefusal(): string | null { return null; }
+  markRefusal(): string | null { return this._open ? "an open stretch is running (no marks inside it)" : null; }
   mark(): void { this._dropViews(); this._marks.push(this._log.length); this._segs.push(this._book(K_SEG)); }
   rewindTo(k: number): void {
     this._dropViews();
@@ -1010,6 +1058,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
   changes(since: "step" | "publish" | "mark"): ArraysChanges | null {
     if (since === "mark") return diff(this, this._segs[this._segs.length - 1]);
+    if (since === "publish" && this._open) throw new Error(`arrays ${this.name}: publishing while an open stretch is running`);
     const base = since === "step" ? this._step : this._pub;
     if (since === "publish" && this._devChecks) { this._checkPhoto(); for (const t of this._tables.values()) t._checkZerosAtTail(); }
     let ch = diff(this, base);
@@ -1437,4 +1486,294 @@ class Tab implements ArrayTable {
     c.data = d;
   }
   /** @internal */ _bytes(): number { let n = this._alive.byteLength; for (const c of this._cols.values()) n += c.data.byteLength; return n; }
+}
+
+// —— 开着的一段（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；设计 = ai-docs/20261218-yuanying-rework-workorder.md 第十一节、提案的接口 20261218-yuanying-open-command-proposal.d.ts） ——
+// 一段 = 手势上「跑一段递进来的程序」（gestures.ts 的 runOpen）那一次调用里，程序拿到的把手。open(pass) 开、close() 关；关了之后它和从它拿到的表、列、反查都失效（再用 = 抛）。
+// 这里只有第一条写的路：逐格记账。写和记是同一个函数——先比这一行在三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）里记过没有，没记过抄旧值，再写；
+//   类型、有限的数、行活不活当场查，查不过 = 抛，这一格没动。比号用把手手上拿着的号的数组：一格三次整数比较，第一次碰到时抄一次旧值（第九节「丁」的做法）。
+//   写的口（工件的门）和「哪张表的哪一列写过」的账每一列在这一段里第一次写时各走一次，之后不再走（门的答案在一次同步的调用里不变；通行证的 editVersionCounter 只加那一次）。
+// 一段里面立不了记号（markRefusal）、发布不了；所以同一格在一段里写多少遍，每本账只记一次：写一千遍和写一遍一样大。
+// 加行、删行、加列、加表、先留够地方照旧走表的口（每一下过门、进日志）；这几下之后把手重新取号的数组（容量可能长了）。
+// 开发检查（devChecks）：一张表第一次被这一段拿到时整张拍照；关的时候，前后都活着、数变了、却不在这一段回到记号用的账上的格 = 有人绕过把手写了读出来的数组，抛（这一段不算）。
+// 读出来的整列（data）= 这一列现在的整个数组（长度 ≥ end × 宽；末尾以后的数没有意思），类型上只读；加行、先留够地方让容量长了之后过期（重新拿）。
+/** 一段的把手：只绑着这一段。 */
+export interface OpenArrays {
+  /** 这张表；没有 = undefined。 */
+  table(name: string): OpenTable | undefined;
+}
+/** 开的人手上的那一份：多一个关。check = 开发检查开着时对账（程序抛了的那一次不对账）；对不上 = 抛。关两次 = 第二次什么都不做。 */
+export interface OpenArraysSession extends OpenArrays { close(check: boolean): void }
+export interface OpenTable {
+  /** 行数的上界（最大的活行 + 1）；这一条命令里删掉的行号还占着。 */
+  readonly end: number;
+  alive(row: number): boolean;
+  /** 一列的柄（同一列交同一个）。没有这一列 = 抛。拿一次，之后读写不再查名字。 */
+  column(name: string): OpenColumn;
+  /** 加一列（每一行填这一列的 default_value），交回它的柄。 */
+  addColumn(spec: ColumnSpec): OpenColumn;
+  /** 加 count 行，交回第一行的号（连着发，从 end 往后，不找洞）。values 同 ArrayTable.addRows；没给的列 = default_value。 */
+  addRows(count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number;
+  removeRows(rows: ArrayLike<number>): void;
+  /** 先留够地方：之后再加不超过 extraRows 行，各列的数组不换内存，已经拿到手的 data 不过期。 */
+  reserve(extraRows: number): void;
+}
+export interface OpenColumn {
+  readonly spec: ColumnSpec;
+  /** 一格几个数。 */
+  readonly width: number;
+  /** 读：这一列现在的整个数组（长度 ≥ end × width，第 r 行在 [r × width, (r + 1) × width)）。类型是只读的，不许写。加行、先留够地方让容量长了之后过期，重新拿。 */
+  readonly data: ReadonlyNumbers;
+  /** 写一行的一格（宽 1 的列），或者一行的第 part 个数。 */
+  set(row: number, value: number, part?: number): void;
+  /** 写一行的全部 width 个数，从 values 的 offset 起读。 */
+  setRow(row: number, values: ArrayLike<number>, offset?: number): void;
+  /** 写一批行：values 一行 width 个数，照 rows 的先后。先全部查过再写：有一个不对 = 抛，一格都没写。 */
+  setMany(rows: ArrayLike<number>, values: ArrayLike<number>): void;
+  /** 只有行号列有：谁指着它指着的那张表的这一行，只看这一列。 */
+  readonly referrers: BoundReferrers | undefined;
+}
+/** 绑在一个行号列上的反查。用法：for (let c = r.first(t); c !== 0; c = r.next(c)) { 行 = r.row(c) }。先后没有意思；不分配、不回调。
+ *  走一串的当中不许写这一列、不许加行（串会变）：先收完再写。 */
+export interface BoundReferrers {
+  first(targetRow: number): number;
+  next(cursor: number): number;
+  /** 这个游标是这一列的哪一行、那一行的第几个数。 */
+  row(cursor: number): number;
+  part(cursor: number): number;
+}
+
+// 一格怎么查（建柄时照这一列的种类选一种，写的时候一个 switch）。
+const C_FINITE = 0, C_NAN = 1, C_ANY = 2, C_I32 = 3, C_U8 = 4, C_BOOL = 5, C_INDEX = 6, C_ENUM = 7;
+function checkKindOf(spec: ColumnSpec): number {
+  const st = storeOf(spec);
+  if (st === "f64") return spec.type === "unknown" ? C_ANY : nanAllowed(spec) ? C_NAN : C_FINITE;
+  if (spec.type === "enum") return C_ENUM;
+  return st === "i32" ? C_I32 : st === "u8" ? C_U8 : st === "bool" ? C_BOOL : C_INDEX;
+}
+/** 这个数能不能进这一格。 */
+function cellOk(kind: number, x: number, m: number): boolean {
+  switch (kind) {
+    case C_FINITE: return x - x === 0;
+    case C_NAN: return typeof x === "number" && x !== Infinity && x !== -Infinity;
+    case C_ANY: return typeof x === "number";
+    case C_I32: return (x | 0) === x;
+    case C_U8: return (x & 255) === x;
+    case C_BOOL: return x === 0 || x === 1;
+    case C_INDEX: return (x | 0) === x && x >= -1;
+    default: return (x | 0) === x && x >= 0 && x < m;
+  }
+}
+
+class OpenArraysImpl implements OpenArraysSession {
+  /** @internal */ readonly _a: Arrays;
+  /** @internal */ readonly _pass: WritePass;
+  /** @internal */ _live = true;
+  /** @internal 表那一级动过一下（加行、删行、加列、先留够地方）加一：柄照它重新取号的数组。 */
+  _epoch = 0;
+  readonly #tabs = new Map<Tab, OpenTableImpl>();
+  /** 开发检查：每张拿到过的表，拿到那一刻的样子。 */
+  readonly #photos = new Map<Tab, { end: number; alive: Uint8Array; cols: Map<Col, Typed> }>();
+  constructor(a: Arrays, pass: WritePass) { this._a = a; this._pass = pass; }
+  /** @internal */ _check(what: string): void { if (!this._live) throw new Error(`arrays ${this._a.name}: ${what}: this open stretch has ended`); }
+  table(name: string): OpenTable | undefined {
+    this._check("table");
+    const tab = this._a._tables.get(name);
+    if (!tab) return undefined;
+    let t = this.#tabs.get(tab);
+    if (!t) {
+      if (this._a._devChecks) { const cols = new Map<Col, Typed>(); for (const c of tab._cols.values()) cols.set(c, c.data.slice(0, tab.end * c.w)); this.#photos.set(tab, { end: tab.end, alive: tab._alive.slice(0, tab.end), cols }); }
+      this.#tabs.set(tab, (t = new OpenTableImpl(this, tab)));
+    }
+    return t;
+  }
+  /** 关：之后每样东西都失效。check = 开发检查开着时对账（程序抛了的那一次不对账：这一段整个要退回去）。对不上 = 抛。 */
+  close(check: boolean): void {
+    if (!this._live) return;
+    this._live = false;
+    this._a._openClosed(this);
+    if (check && this._a._devChecks) this.#audit();
+  }
+  /** 前后都活着、数变了、却不在这一段回到记号用的账上的格 = 有人绕过把手写了：这些格照照片放回去（它们不在账上，退回记号退不回它们），再抛。 */
+  #audit(): void {
+    let first: string | null = null;
+    for (const [tab, ph] of this.#photos) {
+      if (this._a._tables.get(tab.name) !== tab) continue;
+      const n = Math.min(ph.end, tab.end);
+      for (const [col, before] of ph.cols) {
+        if (tab._cols.get(col.spec.name) !== col) continue;
+        const bk = this._a._segBook(col), w = col.w, d = col.data;
+        for (let r = 0; r < n; r++) {
+          if (ph.alive[r] !== 1 || tab._alive[r] !== 1) continue;
+          let differs = false;
+          for (let j = 0; j < w; j++) { const x = before[r * w + j], y = d[r * w + j]; if (x !== y && (x === x || y === y)) { differs = true; break; } }
+          if (!differs || (bk && bk.noted(r))) continue;
+          first ??= `arrays ${this._a.name}.${tab.name}.${col.spec.name}: row ${r} changed inside an open command without going through its handle (someone wrote into a read-out column)`;
+          for (let j = 0; j < w; j++) d[r * w + j] = before[r * w + j];
+          if (col.rev) this._a._sync(col, r);
+        }
+      }
+    }
+    if (first !== null) throw new Error(first);
+  }
+}
+
+class OpenTableImpl implements OpenTable {
+  readonly #s: OpenArraysImpl;
+  /** @internal */ readonly _tab: Tab;
+  readonly #cols = new Map<Col, OpenColumnImpl>();
+  constructor(s: OpenArraysImpl, tab: Tab) { this.#s = s; this._tab = tab; }
+  get end(): number { this.#s._check("end"); return this._tab.end; }
+  alive(row: number): boolean { this.#s._check("alive"); return this._tab.alive(row); }
+  column(name: string): OpenColumn {
+    this.#s._check("column");
+    const col = this._tab._cols.get(name);
+    if (!col) throw new Error(`arrays ${this.#s._a.name}.${this._tab.name}: no column ${name}`);
+    let c = this.#cols.get(col);
+    if (!c) this.#cols.set(col, (c = new OpenColumnImpl(this.#s, col)));
+    return c;
+  }
+  addColumn(spec: ColumnSpec): OpenColumn {
+    this.#s._check("addColumn");
+    this._tab.addColumn(this.#s._pass, spec);
+    this.#s._epoch++;
+    return this.column(spec.name);
+  }
+  addRows(count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number {
+    this.#s._check("addRows");
+    const first = this._tab.end;
+    this._tab.addRows(this.#s._pass, count, values);
+    this.#s._epoch++;
+    return first;
+  }
+  removeRows(rows: ArrayLike<number>): void {
+    this.#s._check("removeRows");
+    this._tab.removeRows(this.#s._pass, rows);
+    this.#s._epoch++;
+  }
+  reserve(extraRows: number): void {
+    this.#s._check("reserve");
+    if (!Number.isInteger(extraRows) || extraRows < 0) throw new Error(`arrays ${this.#s._a.name}.${this._tab.name} reserve: ${extraRows} is not a non-negative integer`);
+    this._tab._fit(this._tab.end + extraRows);
+    this.#s._epoch++;
+  }
+}
+
+class OpenColumnImpl implements OpenColumn {
+  readonly #s: OpenArraysImpl;
+  readonly #col: Col;
+  readonly #w: number;
+  readonly #kind: number;
+  /** enum 的名字有几个（别的种类不用）。 */
+  readonly #m: number;
+  /** 这一列在这一段里写过没有（门、「哪一列写过」的账只走一次）。 */
+  #gated = false;
+  /** 三本账和它们的号（#ep = 取的时候是第几次表那一级的改动；对不上 = 重新取）。 */
+  #ep = -1;
+  #b0!: CellBook; #b1!: CellBook; #b2!: CellBook;
+  #s0!: Int32Array; #s1!: Int32Array; #s2!: Int32Array;
+  #i0 = 0; #i1 = 0; #i2 = 0;
+  #alive!: Uint8Array;
+  #ref: BoundReferrers | undefined | null = null;
+  constructor(s: OpenArraysImpl, col: Col) {
+    this.#s = s; this.#col = col; this.#w = col.w; this.#kind = checkKindOf(col.spec); this.#m = col.spec.names?.length ?? 0;
+  }
+  get spec(): ColumnSpec { return this.#col.spec; }
+  get width(): number { return this.#w; }
+  get data(): ReadonlyNumbers { this.#s._check("data"); return this.#col.data; }
+  #where(): string { return `arrays ${this.#s._a.name}.${this.#col.tab.name}.${this.#col.spec.name}`; }
+  /** 头一次写、或者表那一级动过之后：过门（只头一次）、取三本账和号。 */
+  #prepare(): void {
+    const s = this.#s, col = this.#col, a = s._a;
+    if (!this.#gated) {
+      a._wp.beforeWrite(a, s._pass, col.site, `${this.#where()} write (open command)`);
+      a._noteCur(col.tab.name, "col", col.spec.name);
+      this.#gated = true;
+    }
+    const [b0, b1, b2] = a._openBooks(col);
+    this.#b0 = b0; this.#b1 = b1; this.#b2 = b2;
+    this.#s0 = b0.stampsNow(); this.#s1 = b1.stampsNow(); this.#s2 = b2.stampsNow();
+    this.#i0 = b0.id; this.#i1 = b1.id; this.#i2 = b2.id;
+    this.#alive = col.tab._alive;
+    this.#ep = s._epoch;
+  }
+  /** 这一行要写了：三本账里没记过的先记下旧值（#prepare 过了）。 */
+  #note(r: number, d: Typed): void {
+    const w = this.#w;
+    if (this.#s0[r] !== this.#i0) { this.#s0[r] = this.#i0; this.#b0.push(r, d, w); }
+    if (this.#s1[r] !== this.#i1) { this.#s1[r] = this.#i1; this.#b1.push(r, d, w); }
+    if (this.#s2[r] !== this.#i2) { this.#s2[r] = this.#i2; this.#b2.push(r, d, w); }
+  }
+  /** 行活着吗（#prepare 过了：#alive 是表现在的那一条）。 */
+  #row(r: number, what: string): void {
+    if (this.#alive[r] !== 1) throw new Error(`${this.#where()} ${what}: row ${r} is not alive`);
+  }
+  /** 写之前：一段还开着、表那一级没动过（动过 = 重新取）。 */
+  #ready(what: string): void {
+    if (!this.#s._live) this.#s._check(what);
+    if (this.#ep !== this.#s._epoch) this.#prepare();
+  }
+  #bad(x: unknown, what: string): never {
+    const why = this.#kind === C_ENUM ? `is not one of its ${this.#m} enum values` : `does not go into a ${this.#col.spec.type} column`;
+    throw new Error(`${this.#where()} ${what}: ${show(x as never)} ${why}`);
+  }
+  set(row: number, value: number, part = 0): void {
+    this.#ready("set");
+    this.#row(row, "set");
+    if (part !== 0 && !(Number.isInteger(part) && part > 0 && part < this.#w)) throw new Error(`${this.#where()} set: part ${part} is not 0..${this.#w - 1}`);
+    if (this.#kind === C_FINITE ? value - value !== 0 : !cellOk(this.#kind, value, this.#m)) this.#bad(value, "set");
+    const col = this.#col, d = col.data;
+    this.#note(row, d);
+    d[row * this.#w + part] = value;
+    if (col.rev) this.#s._a._sync(col, row);
+  }
+  setRow(row: number, values: ArrayLike<number>, offset = 0): void {
+    this.#ready("setRow");
+    this.#row(row, "setRow");
+    const w = this.#w, k = this.#kind;
+    if (!(offset >= 0 && (offset | 0) === offset && offset + w <= values.length)) throw new Error(`${this.#where()} setRow: ${values.length} values from offset ${offset} do not hold a row of ${w}`);
+    if (k === C_FINITE) { for (let j = 0; j < w; j++) { const x = values[offset + j]; if (x - x !== 0) this.#bad(x, "setRow"); } }
+    else for (let j = 0; j < w; j++) if (!cellOk(k, values[offset + j], this.#m)) this.#bad(values[offset + j], "setRow");
+    const col = this.#col, d = col.data;
+    this.#note(row, d);
+    for (let j = 0, o = row * w; j < w; j++) d[o + j] = values[offset + j];
+    if (col.rev) this.#s._a._sync(col, row);
+  }
+  setMany(rows: ArrayLike<number>, values: ArrayLike<number>): void {
+    this.#ready("setMany");
+    const w = this.#w, k = this.#kind, m = this.#m, n = rows.length;
+    if (values.length !== n * w) throw new Error(`${this.#where()} setMany: ${values.length} values, expected ${n * w}`);
+    for (let i = 0; i < n; i++) this.#row(rows[i], "setMany");
+    for (let i = 0; i < n * w; i++) if (!cellOk(k, values[i], m)) this.#bad(values[i], "setMany");
+    if (!n) return;
+    const col = this.#col, a = this.#s._a, d = col.data;
+    for (let i = 0; i < n; i++) {
+      const r = rows[i];
+      this.#note(r, d);
+      for (let j = 0, o = r * w, p = i * w; j < w; j++) d[o + j] = values[p + j];
+      if (col.rev) a._sync(col, r);
+    }
+  }
+  get referrers(): BoundReferrers | undefined {
+    this.#s._check("referrers");
+    if (this.#ref === null) this.#ref = this.#col.to === null ? undefined : new BoundReferrersImpl(this.#s, this.#col);
+    return this.#ref;
+  }
+}
+
+class BoundReferrersImpl implements BoundReferrers {
+  readonly #s: OpenArraysImpl;
+  readonly #col: Col;
+  readonly #w: number;
+  /** first() 那一下的反查（走一串的当中不换）。 */
+  #rv: Rev | null = null;
+  constructor(s: OpenArraysImpl, col: Col) { this.#s = s; this.#col = col; this.#w = col.w; }
+  first(targetRow: number): number {
+    if (!this.#s._live) this.#s._check("referrers.first");
+    const rv = (this.#rv = this.#s._a._revFor(this.#col));
+    return targetRow >= 0 && targetRow < rv.head.length ? rv.head[targetRow] | 0 : 0;
+  }
+  next(cursor: number): number { return this.#rv!.next[cursor - 1]; }
+  row(cursor: number): number { return ((cursor - 1) / this.#w) | 0; }
+  part(cursor: number): number { return (cursor - 1) % this.#w; }
 }

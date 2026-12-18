@@ -21,6 +21,12 @@
 > **上岸表第 114、115 件之后（2026-11-30，Claude Opus 5.5；user 当天批）**：① 列的声明（容器的 `ColumnSpec`）多一栏 `inherit`：几行并成一行时取谁（`merge`：all / any / first / same）、凭空挨着长出来时跟不跟旁边（`grown`：empty / neighbour）、并的时候值不一样要不要说（`differ`：say / quiet）。哪种列都可以带，容器只查样子、不解释；跟着声明进文件（文件头 attributes 里多一栏，契约号 15 → 16，15 的整份拒开）。底层命令 `document.asset.addAttribute` 的 spec 跟着多这一栏。② 几何类型的登记多一栏「内置列的声明」`builtinColumns`，加一个读法 `builtinColumnOf(登记, 表, 列名)`；mesh 登记了选中、棱、平滑、不画线、藏（边、面）、接缝、材质槽（`MESH_BUILTIN_COLUMNS`）。加这些列的人都从这里拿声明（user 选的放法：「A」）。③ mesh 的规矩多一条：四张表上除了真相六列，每一列都带 `inherit`（user：「只对自由建模」；别的几何类型不要求，硬表面以后再想怎么对应，原则上尽量无损来回转）。④ 边的规则不照第 115 件原文简化（user 选「A」）：现在的规则就是 Blender 4.5 焊点、溶解点的做法（`BM_elem_flag_merge_ex`）。
 > **绘制工单第 3 刀之后（2026-12-09，Claude Fable 5.2；三处 user 12-09 批）**：列的继承规则从三栏变四栏——多 `interpolation`（夹在几个之间时：`linear` 按各占多少混 / `nearest` 取占得最多的那一个）；`grown` 多一个词 `nan`（凭空时填 NaN）。`linear`、`nan` 只许写在 floatWithUnit、genericFloat 两种列上。容器的「小数必须是有限的数」只对声明里写了 `grown: "nan"` 的列放开 NaN，无穷大照旧拒。`inheritanceProblem(继承规则, 列的种类?)` 多一个可以不给的参数。几何类型多一个口 `withInterpolation`（继承规则只缺这一栏的声明进门时照默认表补）。做出来的样子 = `ai-docs/20261209-paint-workorder.md` 第八节。
 
+## 2026-12-18 元婴返工工单第 3 刀加的口（做了，在本地 main；设计 = `20261218-yuanying-rework-workorder.md` 第十一节，user 12-18「先按你定的这个落账」；做出来的样子 = 同一页第十二节）
+
+- 开着的命令：手势上 `runOpen`（跑一段递进来的程序，算一条命令）；文档的票上 `runOpen(assets, program)`；系统层的命令上下文 `openCommand(assets, program)`。名字是工作叫法。
+- 程序拿到的把手 `OpenTables`：只绑着点名的 asset 的表；表上加行、删行、加列、先留够地方；列的柄上逐格写（`set` / `setRow` / `setMany`，写和记是同一个函数）、只读的整列 `data`、行号列上绑定的反查。整列写（`writable`）是第 4 刀，没做。
+- 程序跑着时：手势的每个口都抛（不套）；派生数据的账取不了；表拒立记号、拒发布。
+
 ## 2026-12-04 晚 文件协议收尾工单第 2 刀（做了，在本地 main；讨论 = `talks/20261204-remaining-three-file-protocol-workorders.md` 第七、八轮）
 
 - **几何类型的登记里，一列真相列多一个可以不写的口 `restore(read, rows)`**（`TruthColumn`）：写了 = 这一列不是必须有的。打开文件时这一列不在、它那张表在，登记册（`GeometryTypes.tablesAtDoor`）叫它照别的真相列恢复，放进表里，进门说的事多一个代号 `truthColumnRestored`（domain、column）。恢复不了 = 不放，照旧算缺了这一列。mesh 只有角的 `edge` 写了。行为是 user 12-04 定的（「如果这一列丢了可以自愈。我们承诺这个」「自动做，顶多提示里说一下」）；这个口的样子做完报给 user、等 user 回。

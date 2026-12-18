@@ -99,7 +99,10 @@ import "./reference-window-guard.test.ts";   // 参考窗的接缝：只有宿�
 import "./typed-api-guard.test.ts";   // 叫命令的名字和参数不绕过类型：不强转成 ApiCall、叫命令的括号里没有 as any / as never（给 API 加类型的工单第 5 刀，2026-12-12 Fable）
 import "./deployment-guard.test.ts";   // 上岸表第 136 件：部署方式只认一次、开关表逐格、浏览器里存的东西全带自家前缀（2026-12-02 Fable）
 import "./edit-lock.test.ts";   // 上岸表第 134 件：修改锁（无地的一半）的「一处回答」和守卫（2026-12-02 Fable）
-import "./undo-touch-reference.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）
+import "./undo-touch-reference.test.ts";
+import "./open-command.test.ts";
+import "./open-command-document.test.ts";
+import "./open-command-guard.test.ts";   // 大刀第二十五刀：成批直接改写紧之后和最笨的参照逐样一样（2026-11-26 Opus）
 import "./binary-layout-guard.test.ts";   // 数据层 src/utilities/binary-layout 的边界 + tools/ 没有自己的读写 + component 退役 + 清路（原 file-format-guard；大刀第零刀改名，2026-11-21 Opus）
 import "./binary-layout.test.ts";   // 数据层 src/utilities/binary-layout：按范围读 / 一段一段写的 zip、来源 / 去处、I64、垫齐（第二段乙，2026-11-17 Opus）
 import "./binary-layout-zip64.test.ts";   // 数据层 src/utilities/binary-layout 的 zip64（常驻，一秒以内）：大数编解码、调小门槛的一组 + 默认门槛、同样内容同样字节、读的一头该拒的都拒、名字像定位记录、从本地头走（施工单第三十七节，2026-11-18 Opus；七万条目 / 真过 4 GB 是一次性验收、不在套里）

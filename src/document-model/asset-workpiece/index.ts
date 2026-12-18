@@ -36,6 +36,7 @@
 
 import { Arrays, Blobs, Gestures, JsonStore, RangedBytes, RefusedError, Workpiece, show } from "../undo/index.ts";
 import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
+import type { BoundReferrers, OpenColumn, OpenTable } from "../undo/index.ts";
 import type { ArraysChanges, ArraysWriteSite, CellsBefore, ArrayTable, BlobsChanges, BlobsWriteSite, Changes, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonChanges, JsonId, JsonPath, JsonStep, JsonTouched, JsonWriteSite, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 
 /** 保留的键（这一层自己写：类型、戳、版本不对拒读的东西）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
@@ -175,6 +176,17 @@ export interface AssetWriter extends AssetReader {
   /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
   copy(pass: WritePass, from: Guid, to: Guid): void;
 }
+
+/** 开着的命令拿到的把手（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；提案 = ai-docs/20261218-yuanying-open-command-proposal.d.ts ②）：
+ *  只绑着开的时候点名的那几样东西的表。程序返回（或者抛）之后它和从它拿到的每样东西都失效，再用 = 抛。
+ *  没有：加删 asset、写 property、写 blob、写表的说明（那些照旧走文件模型 API 的命令，在开着的命令外面叫）。 */
+export interface OpenTables {
+  /** 这样东西的这张表；没有 = undefined。asset 不在点名的里面 = 抛。 */
+  table(asset: Guid, domain: string): OpenTable | undefined;
+  /** 加一张空表（0 行），交回它。asset 不在点名的里面、这种类型不带表、已经有这张表 = 抛。 */
+  addTable(asset: Guid, domain: string, columns: readonly ColumnSpec[]): OpenTable;
+}
+export type { OpenTable, OpenColumn, BoundReferrers };
 
 /** 一样东西在这一段里变了什么（第九刀）。可以多报，不许漏。 */
 export interface AssetChange {
@@ -951,7 +963,9 @@ export class AssetWorkpiece {
     const cj = want.json ? inn.assets.openCursor() : null, ct = want.tables ? inn.tables.openCursor() : null;
     const cn = want.tables ? inn.notes.openCursor() : null, cb = want.blob ? inn.blobs.openCursor() : null;
     return Object.freeze({
-      take(): ReadonlyMap<Guid, AssetTouched> | null {
+      take: (): ReadonlyMap<Guid, AssetTouched> | null => {
+        // 开着的命令里不许读派生数据（第 3 刀）：它的账要到这条命令跑完、查过规矩之后才对得上
+        if (this.#openRunning) throw new Error("derived data cannot be read inside an open command (read it before opening, or after the open command returns)");
         const mj = cj?.take() ?? null, mt = ct?.take() ?? null, mn = cn?.take() ?? null, mb = cb?.take() ?? null;
         if (mj === null && mt === null && mn === null && mb === null) return null;   // 账是空的：什么都不建（每个读派生数据的口都先取一次账，这一句在最热的路上；上岸表第 93 件，2026-11-29 Claude Fable 5.2）
         const acc = new Map<Guid, { json: readonly JsonTouched[]; tables: Map<string, TableTouched> | null; notes: boolean; blob: boolean }>();
@@ -973,6 +987,33 @@ export class AssetWorkpiece {
   }
   /** 从头查全部规矩（打开文件之后用）。 */
   problems(): readonly RuleProblem[] { return this.#check(null, null); }
+
+  // ---- 开着的命令（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5） ----
+  /** 一条开着的命令正跑着（这时派生数据的账取不了）。 */
+  #openRunning = false;
+  /** @internal 开着的命令的程序开头叫（document 的票的 runOpen 里，在手势的 runOpen 跑着时）：交回点名的那几样东西的表的把手。
+   *  close(check) 在程序返回或者抛了之后叫，check = 程序没抛（开发检查对账；对不上 = 抛）。assets 不是一串 GUID = 抛。 */
+  _openTables(pass: WritePass, assets: readonly Guid[]): { readonly tables: OpenTables; close(check: boolean): void } {
+    if (!Array.isArray(assets)) throw new Error("open command: assets is a list of GUIDs");
+    for (const g of assets) needGuid(g, "open command");
+    const named = new Set<Guid>(assets), inner = this.#in, writer = this.writer;
+    const s = inner.tables.open(pass);
+    this.#openRunning = true;
+    const mine = (guid: Guid, what: string): void => { if (!named.has(guid)) throw new Error(`open command ${what}: ${String(guid)} is not one of the assets this open command was opened on`); };
+    const tables: OpenTables = Object.freeze({
+      table: (asset: Guid, domain: string): OpenTable | undefined => {
+        mine(asset, "table");
+        return isDomain(domain) ? s.table(`${asset}/${domain}`) : undefined;
+      },
+      addTable: (asset: Guid, domain: string, columns: readonly ColumnSpec[]): OpenTable => {
+        mine(asset, "addTable");
+        if (!Array.isArray(columns)) throw new Error("open command addTable: columns is a list of column declarations");
+        writer.addTable(pass, asset, domain, 0, columns.map((spec) => ({ spec, data: [] })));
+        return s.table(`${asset}/${domain}`)!;
+      },
+    });
+    return Object.freeze({ tables, close: (check: boolean): void => { this.#openRunning = false; s.close(check); } });
+  }
   /** since = ch 是哪一段的（"mark" = 最近一个记号到现在，"step" = 这一步开头到现在）；ch 是 null（从头查）时没有。 */
   #check(ch: AssetChanges | null, since: "step" | "mark" | null): readonly RuleProblem[] {
     const out: RuleProblem[] = [];
