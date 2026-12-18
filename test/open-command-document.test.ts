@@ -55,6 +55,17 @@ describe("元婴返工工单第 3 刀：开着的命令经文档和 APIRegistry�
     assert(doc.redo(), "重做得了"); eq(points(doc, G), done, "重做 = 回来");
   });
 
+  it("把手上的 columns() 和读的面上那张表的同一份；这一段里加的列当场就在（第 10 刀）", () => {
+    const { doc, run } = fresh();
+    run((ctx) => ctx.openCommand([G], (tables) => {
+      const t = tables.table(G, "point")!;
+      eq(JSON.stringify(t.columns()), JSON.stringify(doc.reader.table(G, "point")!.columns()), "开头一样");
+      t.addColumn(W_SPEC);
+      assert(t.columns().some((c) => c.name === "w"), "加的列在里面");
+      eq(JSON.stringify(t.columns()), JSON.stringify(doc.reader.table(G, "point")!.columns()), "加了之后也一样");
+    }));
+  });
+
   it("把手只绑着点名的东西：拿没点名的 = 抛、整条命令不做", () => {
     const { doc, run } = fresh();
     const before = points(doc, OTHER);

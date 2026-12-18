@@ -82,7 +82,7 @@
 | 5 | 做了（2026-12-18，Claude Opus 5.5）：第十五节；验收过（Claude Fable 5.2，第十六节：没有漂移；整步没有变快、拖动每帧在 100 万行时变慢，加了第 8 刀） |
 | 8 | 做了（2026-12-18，Claude Opus 5.5）：第十七节；验收过（Claude Fable 5.2，第十八节：没有漂移，第 6 刀可以开） |
 | 6 | 做了（2026-12-18，Claude Opus 5.5）：第二十节；验收过（Claude Fable 5.2，第二十一节：没有漂移；完整乱走那一条红查清了，是测试工具换了路，不是数据） |
-| 10 | 没做（第二十一节末尾：把手上加「这张表有哪几列」——user 12-18 批了；乱走里 `modifier.move` 的门槛不靠运气） |
+| 10 | 做了（2026-12-18，Claude Opus 5.5）：第二十二节 |
 | 9 | 没做（范围 = 第十九节） |
 | 7 | 没做 |
 
@@ -735,4 +735,13 @@ user：「Catsup 元婴返工 第六刀 做」。做的是刀表第 6 行：自�
 
 - 公共乱走现在跨着两层：手势、记号、退回、发布、落定经文档那一层的票，`mesh.*` 和混着 `mesh.*` 的一串经 APIRegistry。混着的一串里的 `document.*` 因此先被 APIRegistry 的参数表筛过，带坏参数直接打到元婴的机会少了。体检时看「元婴的命令不靠上面有人先查过参数」这一条现在靠哪些测试走到（红线测试 `test/document-model-bad-args.test.ts` 在）。
 - 一步里 1000 条命令的落定 5.5 → 12–13 ms（第二十节末尾，没追）。【判断】不追：每条 12 微秒，绝对值小；这是这张工单最后一次量。可能的原因是一条系统层的命令在元婴里立的记号比元婴自己的命令多，没有查实。
+
+## 二十二、第 10 刀做出来的样子（2026-12-18，Claude Opus 5.5；user：「Catsup 元婴返工 第十刀」）
+
+- **把手上的 `columns()`**：表的把手（`src/document-model/undo/arrays.ts` 的 `OpenTable`）多一个读法 `columns()`，交这张表现在挂着的列的声明，和读的面上那张表的 `columns()` 是同一份（直接问同一张表，先后同）；这一段里加的列当场在里面。只读声明，没有新的写的口。
+- **底座写的一份改问把手**：`src/freeform/kernel/edit-mesh-on-asset.ts` 的 `openTable` 里 `columns` 问把手，不再问元婴的读的面；`BaseTable` 的注释跟着改。`openTable` 因此不再要 `MeshTables`，参数只剩表名和把手。读的一份照旧问读的面。
+- 提案的接口文件（`20261218-yuanying-open-command-proposal.d.ts`）、元婴的契约页（第 3 刀那一节末尾）各加一行。没升号：把手不是 API 的一部分，`mesh` 模块的号不动。
+- **乱走里的 `modifier.move`**（`test/document-walk-kit.ts` 的 `MODIFIER_ACTION`）：挑中「换先后」时，清单里有两个以上条目的 mesh 有的话在那里面挑（原来挑的那一份就是 = 照用，不多抽随机数），`modifier` 照旧一成乱写，`before` 在另外的条目里挑、四成不给。种子没动，`freeform-walk.test.ts` 的门槛没动。
+- 加了一条测试：`test/open-command-document.test.ts`「把手上的 columns() 和读的面上那张表的同一份」。
+- **跑了**：类型检查；全套 `npm test` 1598 过、0 红（3 条待办是早就有的）；完整乱走 `node test/par.mjs --full` 42 过、0 红、1 待办（吸附那一条，早就有的）；都在合进 main 的那个提交之前的工作树上。不量（第十九节）。
 

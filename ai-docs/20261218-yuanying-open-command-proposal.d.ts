@@ -22,6 +22,8 @@ interface OpenTable {
   /** 行数的上界（最大的活行 + 1）；这一条命令里删掉的行号还占着。 */
   readonly end: number;
   alive(row: number): boolean;
+  /** 这张表现在挂着的列的声明（和读的面上那张表的 columns() 同一份）。第 2 刀漏了，第 10 刀加的（2026-12-18，Claude Opus 5.5；user 12-18 批）。 */
+  columns(): readonly ColumnSpec[];
   /** 一列的柄。拿一次，之后读写不再查名字。 */
   column(name: string): OpenColumn;
   addColumn(spec: ColumnSpec): OpenColumn;

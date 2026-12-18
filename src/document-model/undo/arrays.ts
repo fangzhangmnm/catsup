@@ -1727,6 +1727,8 @@ export interface OpenTable {
   /** 行数的上界（最大的活行 + 1）；这一条命令里删掉的行号还占着。 */
   readonly end: number;
   alive(row: number): boolean;
+  /** 这张表现在挂着的列的声明（和读的面上那张表的 columns() 同一份；先后同）。这一段里加的列也在里面。 */
+  columns(): readonly ColumnSpec[];
   /** 一列的柄（同一列交同一个）。没有这一列 = 抛。拿一次，之后读写不再查名字。 */
   column(name: string): OpenColumn;
   /** 加一列（每一行填这一列的 default_value），交回它的柄。 */
@@ -1859,6 +1861,7 @@ class OpenTableImpl implements OpenTable {
   constructor(s: OpenArraysImpl, tab: Tab) { this.#s = s; this._tab = tab; }
   get end(): number { this.#s._check("end"); return this._tab.end; }
   alive(row: number): boolean { this.#s._check("alive"); return this._tab.alive(row); }
+  columns(): readonly ColumnSpec[] { this.#s._check("columns"); return this._tab.columns(); }
   column(name: string): OpenColumn {
     this.#s._check("column");
     const col = this._tab._cols.get(name);

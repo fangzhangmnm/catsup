@@ -774,8 +774,9 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
   const meshes = [...x.reader.guids()].filter((g) => { const t = x.reader.find(g, ["geometry_type", "value"]) as Json | undefined; return t === "mesh"; });
   const asset = meshes.length && r() < 0.9 ? pick(meshes) : gid(1 + Math.floor(r() * 6));
+  const itemsOf = (g: string): string[] => { const l = x.reader.find(g, ["modifiers", "items"]) as Json | undefined; return Array.isArray(l) ? l.flatMap((it) => (it && typeof it === "object" && !Array.isArray(it) && typeof it.guid === "string" ? [it.guid] : [])) : []; };
   const L = x.reader.find(asset, ["modifiers", "items"]) as Json | undefined;
-  const ids = Array.isArray(L) ? L.flatMap((it) => (it && typeof it === "object" && !Array.isArray(it) && typeof it.guid === "string" ? [it.guid] : [])) : [];
+  const ids = itemsOf(asset);
   const item = ids.length && r() < 0.9 ? pick(ids) : gid(0x720000 + 1 + Math.floor(r() * 3));
   const axis = r() < 0.1 ? "w" : pick(["x", "y", "z"]);
   const k = Math.floor(r() * 12);
@@ -786,11 +787,21 @@ export const MODIFIER_ACTION: WalkAction = Object.freeze({ name: "modifier", run
   // 按角度平滑（平滑工单第 2 刀，2026-12-15）：永远排在最后；角度偶尔乱写。不另抽随机数（不挪别的动作的那一串），照新铸的号挑
   const smooth = !sub && (modifierFresh + 1) % 4 === 0, angle = [0, 30, 60, 180, 200][(modifierFresh + 1) % 5];
   const addParams: Json | undefined = sub ? (r() < 0.7 ? { levels } : undefined) : smooth ? (r() < 0.7 ? { angle } : undefined) : r() < 0.7 ? { axis } : undefined;
+  // 换先后（元婴返工工单第 10 刀，2026-12-18）：清单里有两个以上条目的 mesh 有的话在那里面挑，before 挑另一条；做得成不再靠碰上。
+  //   挑中的那一份不是原来的 asset 才多抽随机数（别的动作那一串不挪）；条目一成乱写照旧。
+  function moveCall(): ApiCall {
+    const many = meshes.filter((g) => itemsOf(g).length >= 2);
+    const a = many.length && !many.includes(asset) ? pick(many) : asset;
+    const own = a === asset ? ids : itemsOf(a);
+    const m = a === asset ? item : pick(own);
+    const others = own.filter((g) => g !== m);
+    return { name: "modifier.move", args: { asset: a, modifier: m, ...(others.length && r() < 0.6 ? { before: pick(others) } : {}) } };
+  }
   const c: ApiCall = k < 5 || !ids.length
     ? { name: "modifier.add", args: { asset, type: r() < 0.1 ? "no-such-modifier" : sub ? "subdivision" : smooth ? "smooth_by_angle" : "mirror", new_modifier: ids.length && r() < 0.1 ? pick(ids) : gid(0x720000 + 16 + ++modifierFresh), ...(addParams !== undefined ? { params: addParams } : {}), ...(r() < 0.2 ? { enabled: false } : {}) } }
     : k < 8 ? { name: "modifier.set", args: { asset, modifier: item, ...(r() < 0.7 ? { params: smooth ? { angle } : { axis } } : {}), ...(r() < 0.5 ? { enabled: r() < 0.8 } : {}) } }
     : k < 9 ? { name: "modifier.apply", args: { asset, modifier: item } }   // 修改器工单第 5 刀（2026-12-08）
-    : k < 10 ? { name: "modifier.move", args: { asset, modifier: item, ...(ids.length && r() < 0.6 ? { before: pick(ids) } : {}) } }   // 修改器工单第 6 刀（2026-12-08）
+    : k < 10 ? moveCall()   // 修改器工单第 6 刀（2026-12-08）
     : { name: "modifier.remove", args: { asset, modifier: item } };
   const api = walkApiOf(x);
   runApiCall(x, api, c);

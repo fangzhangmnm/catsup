@@ -84,7 +84,7 @@ export interface MeshGlue {
 /** 一条命令写一份 mesh 时手上的两样（元婴返工工单第 6 刀）：元婴的读的面、开着的命令给的把手（只绑着这条命令点名的那几样东西）。 */
 export interface MeshTables { readonly reader: AssetReader; readonly tables: OpenTables }
 /** 底座、胶水、抄到另一个定义看一张表的样子：读的一份（元婴的读的面）、写的一份（开着的命令的把手）照同一个样子交。
- *  有哪几列（columns）两份都问元婴的读的面：把手上没有这一样（第 3 刀记下的「用到再加」；要不要在把手上加由 user 定）。 */
+ *  有哪几列（columns）各问各的：读的一份问元婴的读的面，写的一份问把手（元婴返工工单第 10 刀）。 */
 export interface BaseTable {
   readonly end: number;
   alive(row: number): boolean;
@@ -125,11 +125,11 @@ function readTable(r: AssetReader, g: Guid, d: string): BaseTable | undefined {
   };
 }
 /** 写的一份：开着的命令的把手上的一张表（逐格记账那一条路）。 */
-function openTable(S: MeshTables, g: Guid, d: string, t: OpenTable): BaseTable {
+function openTable(d: string, t: OpenTable): BaseTable {
   return {
     get end() { return t.end; },
     alive: (x) => t.alive(x),
-    columns: () => S.reader.table(g, d)!.columns(),
+    columns: () => t.columns(),
     column: (name) => t.column(name).data,
     set: (name, rows, values) => { t.column(name).setMany(rows, values); },
     addRows(count, values) { if (!count) return []; const first = t.addRows(count, values), out = new Array<number>(count); for (let i = 0; i < count; i++) out[i] = first + i; return out; },
@@ -148,7 +148,7 @@ function openTable(S: MeshTables, g: Guid, d: string, t: OpenTable): BaseTable {
 export function meshTable(r: AssetReader, S: MeshTables | null, g: Guid, d: string): BaseTable | undefined {
   if (!S) return readTable(r, g, d);
   const t = S.tables.table(g, d);
-  return t ? openTable(S, g, d, t) : undefined;
+  return t ? openTable(d, t) : undefined;
 }
 
 /** 开写在表上的底座（几何类型是 mesh 的定义）。S 不给 = 只读（写的口调了抛）。 */
