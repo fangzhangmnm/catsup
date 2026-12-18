@@ -101,7 +101,8 @@ export function openDialogModule(doc: DialogDoc): DialogModule {
       if (!cur) return;
       if (!cur.edit.fields.some((f) => f.key === key)) throw new Error(`dialog.change: no field ${key}`);
       if (cur.values[key] === value) return;
-      cur.values = { ...cur.values, [key]: value };
+      const next = { ...cur.values, [key]: value };
+      cur.values = cur.edit.follow ? { ...cur.edit.follow(next, key) } : next;   // 别的格跟着变（宽高锁比例）
       rerun();
     },
     confirm() {
