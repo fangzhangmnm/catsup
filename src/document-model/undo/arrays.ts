@@ -5,10 +5,10 @@
 // 状态 = 每张表：活着哪几行（end = 最大的活行 + 1，是活行算出来的）、有哪些列（按对象认：删了又加回一个同名的 = 新的列）、每一格的数。
 // 账：
 //   · 写的日志（回到记号用）：每一下记反过来怎么做；加行记被填掉的洞原来的原始值，所以取消之后连死行里的数都回到原样。
-//   · 两份底账（这一步的开头 / 上一次发布）：每样东西第一次被动之前的值（表对象、列对象、活不活、一格的原始值）。
+//   · 底账（一串段，第 5 刀）：每样东西在一段里第一次被动之前的值（表对象、列对象、活不活、一格的原始值）；「这一步的开头 / 上一次发布 / 最近一个记号」= 从那里起的几段合起来看。
 //   · 落定封的记录 = 和开头比真不一样的那几样；活不活换了的行，它在每一列的数都抄进记录（以后被别的死行操作盖掉也还原得回来）。
 // 死掉的行里的值没有意义：比、报都不看；记录里还是带着，好让对调能原样来回。
-// 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进三本账，之后写数组不经过表；
+// 成批直接改（touch，大刀第四刀第 1 节）：声明的那一下把这些行记进账，之后写数组不经过表；
 //   第二十五刀第 1 段：声明的行严格递增就不去重；每本账一趟记完（CellBook.noteMany，和一行一行记的结果一样）。edited 2026-11-26 by Claude Opus 5.5
 //   写紧一刀：普通的一批写（行号严格递增时）、退回记号放回格子也走 noteMany 一趟记完再整批写（_noteCells 和 _touch 共用）。edited 2026-11-26 by Claude Opus 5.5
 //   第二十五刀第 2、3 段：比对和落定攒行号用定长数组、本来有序就不排；交出去的东西不变。edited 2026-11-26 by Claude Opus 5.5
@@ -286,7 +286,7 @@ function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where
   for (let i = 0; i < n; i++) { const why = p(vals[i]); if (why) throw new Error(`${where}: [${i}] ${why}`); }
 }
 
-// 三本账：这一步开头的（K_STEP）、上一次发布以来的（K_PUB）、回到记号用的（K_SEG，两个记号之间一段一本）。
+// 账（第 5 刀之前是三本：这一步开头的、上一次发布以来的、回到记号用的；现在是一串段，见下面 K_CUR 那一段）。
 // 上岸表第 112 件（2026-11-30，Claude Fable 5.2；user 批）：最后一段的账也用来答「最近一个记号到现在变了什么」（changes("mark")）和「这一格原来的值」（cellsBefore）。
 //   为了答得出，这一段的账除了格子的旧值，也记行的死活、表和列的增减（和另外两本账记的一样）；回到记号照旧只用格子的旧值和日志，退的路上不往段的账里记。
 // 每本账记每格第一次被动之前的值，按列放进整条的数组（行号 Int32Array + 这一列自己类型的旧值），
@@ -294,7 +294,12 @@ function checkValues(spec: ColumnSpec, vals: ArrayLike<number>, n: number, where
 // 活不活的账同样按表一条。账里不为每一格分配对象，不用「行号 → 值」的字典、集合。
 // 号是每个 Arrays 自己数的只增整数，记在 32 位的数组里；快用完时换一轮（第五刀之二第 5 节，第 68 条 S2）：
 // 代数加一、号从头数，还开着的几本账换新号、把记过的行重新盖上；别的按行的号在下次被碰到时整条清掉（代数对不上 = 作废）。
-const K_STEP = 0, K_PUB = 1, K_SEG = 2;
+// 元婴返工工单第 5 刀（2026-12-18，Claude Opus 5.5；user：「3本账能并成1本最好」）：三本账并成一本——一串段（Arrays._chain）。
+//   一段 = 两个边界（这一步开头、一个记号、一次发布、这一步之外的一串写）之间的写，记每一格在这一段里第一次被动之前的值；写的时候只记当前这一段（一次比号）。
+//   「这一步开头 / 上一次发布 / 最近一个记号到现在」= 从那个边界起的几段合起来看，同一格早的那一段为准（_view）。
+//   退回记号越过一次发布：先另立一段只给发布看的（gap），记着「发布那一刻的值」，退回去的那些写不再记账（_rewindTo）。
+//   按行的号三种：当前这一段（K_CUR）、合起来看的那一份（K_VIEW，用完就扔）、只给发布看的那一段（K_GAP）。别的段的号会被后来的段盖掉，只读它们的行和值、不问 noted。
+const K_CUR = 0, K_VIEW = 1, K_GAP = 2;
 const BOOK_LIMIT = 0x7fffffff;
 /** 一样东西（一列、一张表的活不活、位置）按行的号：一种账一条，带着是哪一代的。 */
 class Stamps { gen = -1; readonly k: (Int32Array | null)[] = [null, null, null]; }
@@ -363,6 +368,16 @@ class CellBook {
     this.n = n;
   }
   noted(r: number): boolean { const st = stampsNow(this.col.stamps, this.col.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
+  /** 合起来看用：别的一段第 i 格记着的旧值，这一本里没记过 = 抄进来（早的段先合，所以先到的为准）。 */
+  take(r: number, src: Typed, i: number): void {
+    const c = this.col, st = stampsFor(c.stamps, c.tab._gen(), this.kind, r, c.tab._capacity());
+    if (st[r] === this.id) return;
+    st[r] = this.id;
+    if (this.n === this.rows.length) this.grow();
+    const k = this.n++, w = c.w;
+    this.rows[k] = r;
+    for (let j = 0; j < w; j++) this.vals[k * w + j] = src[i * w + j];
+  }
   /** 换一轮号：换成新号，记过的行重新盖上。 */
   restamp(id: number): void {
     this.id = id;
@@ -408,6 +423,19 @@ class AliveBook {
     this.rows[i] = r; this.bits[i] = t._alive[r] ?? 0; pos[r] = i;
   }
   noted(r: number): boolean { const st = stampsNow(this.tab._aliveStamps, this.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
+  /** 合起来看用：别的一段记着的「第 r 行那时活不活」，这一本里没记过 = 抄进来。 */
+  take(r: number, bit: number): void {
+    const t = this.tab, cap = t._capacity(), g = t._gen(), st = stampsFor(t._aliveStamps, g, this.kind, r, cap);
+    if (st[r] === this.id) return;
+    const pos = stampsFor(t._alivePos, g, this.kind, r, cap);
+    st[r] = this.id;
+    if (this.n === this.rows.length) {
+      const m = this.n * 2, rows = new Int32Array(m); rows.set(this.rows); this.rows = rows;
+      const b = new Uint8Array(m); b.set(this.bits); this.bits = b;
+    }
+    const i = this.n++;
+    this.rows[i] = r; this.bits[i] = bit; pos[r] = i;
+  }
   /** 这一行在这本账开头时活不活（没记过 = 现在的）。 */
   before(r: number): number { return this.noted(r) ? this.bits[this.tab._alivePos.k[this.kind]![r]] : (this.tab._alive[r] ?? 0); }
   /** 换一轮号：换成新号，记过的行重新盖上（位置也重新写）。 */
@@ -436,6 +464,34 @@ class Base {
   }
   noteAlive(tab: Tab, r: number): void { let b = this.alive.get(tab); if (!b) this.alive.set(tab, (b = new AliveBook(tab, this.kind, this.id))); b.note(r); }
   empty(): boolean { return !this.tables.size && !this.tableOrder && !this.alive.size && !this.cols.size && !this.colOrder.size && !this.cells.size; }
+  /** 只给发布看的那一段（退回记号越过一次发布时立的；「这一步开头」「最近一个记号」不看它，退回记号也不照它放回去）。 */
+  gap = false;
+  /** 这一步之外的写（对调、落定时清死行）记在这种段里；「这一步开头」「最近一个记号」不看它，退回记号也不照它放回去。 */
+  outside = false;
+  /** 落定时填洞的写：算这一步的，退回记号不照它放回去。 */
+  keep = false;
+  /** 合起来看：src 里记着、这一本里还没有的抄进来（先合早的段，先到的为准）。only 给了 = 只合这张表（和这一列）的。 */
+  merge(src: Base, only?: { tab: Tab; col: Col | undefined }): void {
+    for (const [name, t] of src.tables) if ((!only || name === only.tab.name) && !this.tables.has(name)) this.tables.set(name, t);
+    if (!only && src.tableOrder && !this.tableOrder) this.tableOrder = src.tableOrder;
+    for (const [tab, sb] of src.alive) {
+      if (only && tab !== only.tab) continue;
+      let b = this.alive.get(tab); if (!b) this.alive.set(tab, (b = new AliveBook(tab, this.kind, this.id)));
+      for (let i = 0; i < sb.n; i++) b.take(sb.rows[i], sb.bits[i]);
+    }
+    for (const [tab, m] of src.cols) {
+      if (only && tab !== only.tab) continue;
+      let d = this.cols.get(tab); if (!d) this.cols.set(tab, (d = new Map()));
+      for (const [n, c] of m) if (!d.has(n)) d.set(n, c);
+    }
+    if (!only) for (const [tab, o] of src.colOrder) if (!this.colOrder.has(tab)) this.colOrder.set(tab, o);
+    for (const [col, sb] of src.cells) {
+      if (only && col !== only.col) continue;
+      if (!sb.n) continue;
+      let b = this.cells.get(col); if (!b) this.cells.set(col, (b = new CellBook(col, this.kind, this.id)));
+      for (let i = 0; i < sb.n; i++) b.take(sb.rows[i], sb.vals, i);
+    }
+  }
 }
 
 // 回到记号用的日志只记结构上的几样（格子的旧值在那一段的账里）。
@@ -462,10 +518,16 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** @internal 按行的号这一代是第几代（换一轮加一）。 */ _gen = 0;
   /** 账的号数到哪了（每个 Arrays 自己数）。 */
   private _seq = 0;
-  private _step = this._book(K_STEP);
-  private _pub = this._book(K_PUB);
-  /** 回到记号用的账：一段一本（第 i 段 = 第 i 个记号之后）。 */
-  private _segs: Base[] = [this._book(K_SEG)];
+  /** 一串段（第 5 刀；见 K_CUR 那一段说明）：最后一段 = 当前这一段，写只记它。 */
+  private _chain: Base[] = [this._outsideSeg()];
+  /** 这一步开头那一段在第几个（这一步里还没碰过账 = −1）。 */
+  private _stepFrom = -1;
+  /** 上一次发布之后的第一段在第几个。 */
+  private _pubFrom = 0;
+  /** 第 i 个记号（从 1 数）之后的第一段在第几个：_markSeg[i - 1]。 */
+  private _markSeg: number[] = [];
+  /** 已经落定过的那一步（落定之后、核心关掉它之前，写不再算进这一步）。 */
+  private _sealedOf: object | null = null;
   /** 还有效的成批改的视图。 */
   private _views: Touch[] = [];
   /** 开着的账（第二十三刀第 1 节）。 */
@@ -571,9 +633,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
   /** 这一步里删过行的每张挂着的表：洞（号小于活行数的死行，从小到大）拿末尾的活行（从大到小）填上，指着被搬行的格照反查改过去，末尾收到活行数。
    *  全是记账的普通写。只看这一步活不活的账上的行和末尾那一截，不扫整张表。 */
-  private _compact(): void {
+  private _compact(step: Base): boolean {
     const start = (this._movedSealStart = new Map<Tab, number>());
-    for (const [tab, ab] of this._step.alive) {
+    let wrote = false;
+    for (const [tab, ab] of step.alive) {
       if (!tab.dead || this._tables.get(tab.name) !== tab) continue;
       const where = `arrays ${this.name}.${tab.name}`, L = tab.count, end = tab.end;
       const holes: number[] = [];
@@ -586,7 +649,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
       for (const h of holes) {
         while (m >= L && tab._alive[m] !== 1) m--;
         if (m < L) throw new Error(`${where}: no live row left above ${L} to fill hole ${h}`);
-        for (const col of tab._cols.values()) { writeRaw(this, col, h, col.data, m * col.w, false); this._noteCur(tab.name, "col", col.spec.name); }
+        for (const col of tab._cols.values()) { writeRaw(this, col, h, col.data, m * col.w); this._noteCur(tab.name, "col", col.spec.name); }
         tab._setAlive(h, 1); tab._setAlive(m, 0);
         if (pointing) for (const col of pointing) {
           const rv = this._revOf(col), w = col.w;
@@ -601,7 +664,9 @@ export class Arrays implements WorkpieceComponent<Rec> {
       if (tab.end !== L || tab.dead !== 0) throw new Error(`${where}: after filling the holes the end is ${tab.end} and ${tab.dead} rows are dead; expected the end ${L} and none`);
       this._noteCur(tab.name, "rows");
       if (moved.length) this._movedPub.set(tab, moved);
+      wrote = true;
     }
+    return wrote;
   }
   /** devChecks：步与步之间表里没有死行——挂着的每一张表（不只是这一下碰过的），活的行数 = 末尾。落定之后、每一次对调之后查。 */
   private _checkNoDeadRows(when: string): void {
@@ -612,10 +677,79 @@ export class Arrays implements WorkpieceComponent<Rec> {
     if (this._seq >= BOOK_LIMIT) this._rollover();
     return new Base(kind, ++this._seq);
   }
-  /** 换一轮号：代数加一、号从头数；还开着的几本账换新号、把记过的行重新盖上（别的按行的号代数对不上，下次被碰到时清掉）。行为不变。 */
+  // —— 一串段（第 5 刀） ——
+  private _outsideSeg(): Base { const b = this._book(K_CUR); b.outside = true; return b; }
+  /** 写算不算这一步里的：这一步已经碰过账，或者一步开着、还没落定。 */
+  private _inStep(): boolean { if (this._sealing) return false; if (this._stepFrom >= 0) return true; const o = this._wp.open; return o !== null && o !== this._sealedOf; }
+  /** 当前这一段（写只记它）：一步里头一次碰账 = 立这一步开头那一段；这一步之外的写接在一步里的段后面 = 另立一段。 */
+  private _cur(): Base {
+    const ch = this._chain;
+    if (this._inStep()) {
+      if (this._stepFrom < 0) { this._fresh(false); this._stepFrom = ch.length - 1; }
+    } else if (!ch[ch.length - 1].outside) this._fresh(true);
+    return ch[ch.length - 1];
+  }
+  /** 当前这一段空着（不是只给发布看的那种）= 就用它，不然另立一段。 */
+  private _fresh(outside: boolean): void {
+    const ch = this._chain, c = ch[ch.length - 1];
+    if (c && !c.gap && c.empty()) { c.outside = outside; c.keep = false; return; }
+    const b = this._book(K_CUR); b.outside = outside; ch.push(b);
+  }
+  /** 一个边界（记号、发布）：从这里起另一段。交回那一段在第几个。 */
+  private _boundary(): number { const inStep = this._inStep(); this._cur(); this._fresh(!inStep); return this._chain.length - 1; }
+  /** 从第 from 段起合起来看：每样东西照最早记着它的那一段。gaps = 只给发布看的段算不算。
+   *  只有一段、而且是当前这一段 = 就交它（不抄；它的号是新的）；不然抄进一本新的（号 K_VIEW，只在这一次问的当中用）。only = 只合这张表（和这一列）。 */
+  private _view(from: number, all: boolean, only?: { tab: Tab; col: Col | undefined }): Base {
+    const ch = this._chain, skip = (s: Base) => s.empty() || (!all && (s.gap || s.outside));
+    let one: Base | null = null, n = 0;
+    if (from >= 0) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (skip(s)) continue; one = s; n++; }
+    if (n === 1 && one === ch[ch.length - 1]) return one;
+    const v = this._book(K_VIEW);
+    if (n) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (!skip(s)) v.merge(s, only); }
+    return v;
+  }
+  private _stepView(): Base { return this._view(this._stepFrom, false); }
+  private _pubView(): Base { return this._view(this._pubFrom, true); }
+  /** 落定的后半当中：写不算这一步的。 */
+  private _sealing = false;
+  private _markFrom(): number { return this._markSeg.length ? this._markSeg[this._markSeg.length - 1] : this._stepFrom; }
+  /** 前面没人再看的段扔掉（这一步开头、上一次发布都在它们后面），记着的位置跟着挪。 */
+  private _trim(): void {
+    const lo = this._stepFrom >= 0 ? Math.min(this._stepFrom, this._pubFrom) : this._pubFrom;
+    if (lo <= 0) return;
+    this._chain.splice(0, lo);
+    this._pubFrom -= lo;
+    if (this._stepFrom >= 0) this._stepFrom -= lo;
+    for (let i = 0; i < this._markSeg.length; i++) this._markSeg[i] -= lo;
+  }
+  /** 退回到第 T 段、越过了上一次发布：只给发布看的一段——发布那一刻每样东西的值。
+   *  发布之后的段里记着的就是（早的为准，连上一个只给发布看的段）；退回去的段里发布之前碰过的 = 现在的值（发布之后没再动过）。 */
+  private _gapFor(T: number): Base | null {
+    const ch = this._chain, g = this._book(K_GAP);
+    g.gap = true;
+    for (let i = this._pubFrom; i < ch.length; i++) g.merge(ch[i]);
+    for (let i = T; i < this._pubFrom; i++) {
+      const s = ch[i];
+      if (s.gap) continue;
+      for (const name of s.tables.keys()) if (!g.tables.has(name)) g.tables.set(name, this._tables.get(name));
+      if (s.tableOrder && !g.tableOrder) g.tableOrder = this.names().slice();
+      for (const [tab, ab] of s.alive) for (let x = 0; x < ab.n; x++) g.noteAlive(tab, ab.rows[x]);
+      for (const [tab, m] of s.cols) {
+        let d = g.cols.get(tab); if (!d) g.cols.set(tab, (d = new Map()));
+        for (const n of m.keys()) if (!d.has(n)) d.set(n, tab._cols.get(n));
+      }
+      for (const tab of s.colOrder.keys()) if (!g.colOrder.has(tab)) g.colOrder.set(tab, [...tab._cols.keys()]);
+      for (const b of s.cells.values()) if (b.n) g.noteCells(b.col, b.rows.subarray(0, b.n));
+    }
+    return g.empty() ? null : g;
+  }
+
+  /** 换一轮号：代数加一、号从头数；还开着的几本账换新号、把记过的行重新盖上（别的按行的号代数对不上，下次被碰到时清掉）。行为不变。
+   *  开着的 = 当前这一段、只给发布看的段（别的段只读行和值）。 */
   private _rollover(): void {
     this._gen++; this._seq = 0;
-    const live = new Set<Base>([this._step, this._pub, ...this._segs].filter((b) => b !== undefined));
+    const ch = this._chain ?? [];
+    const live = new Set<Base>([ch[ch.length - 1], ...ch.filter((s) => s.gap)].filter((b) => b !== undefined));
     for (const b of live) {
       b.id = ++this._seq;
       for (const cb of b.cells.values()) cb.restamp(b.id);
@@ -649,12 +783,12 @@ export class Arrays implements WorkpieceComponent<Rec> {
     this._photo = new Map();
     for (const t of this._tables.values()) for (const c of t._cols.values()) this._photo.set(c, { data: c.data.slice(0, t.end * c.w) });
   }
-  /** devChecks：和上一次发布时不一样、又不在账上的格 = 有人绕过表改了数组，抛。 */
-  private _checkPhoto(): void {
+  /** devChecks：和上一次发布时不一样、又不在账上的格 = 有人绕过表改了数组，抛。pub = 上一次发布以来合起来看的那一份。 */
+  private _checkPhoto(pub: Base): void {
     for (const t of this._tables.values()) for (const c of t._cols.values()) {
       const ph = this._photo.get(c);
       if (!ph) continue;
-      const bk = this._pub.cells.get(c), rows = Math.min(t.end, ph.data.length / c.w);
+      const bk = pub.cells.get(c), rows = Math.min(t.end, ph.data.length / c.w);
       for (let r = 0; r < rows; r++) {
         let differs = false;
         for (let j = 0; !differs && j < c.w; j++) if (!Object.is(ph.data[r * c.w + j], c.data[r * c.w + j])) differs = true;
@@ -700,7 +834,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
    *  发布的账上先记下清之前的值（记过的不再记）：这几行这一段里要是又活回来（落定失败、对调回去），比的是清之前的值，不会把对调回去报成变了；
    *  发布时比的只有前后都活着的行，所以记了也不会把这一列报成变了。不记这一步的账：这一步的账在 seal 里还要读。 */
   private _zeroRows(col: Col, rows: readonly number[]): void {
-    if (rows.length) this._pub.noteCells(col, Int32Array.from(rows));
+    if (rows.length) this._cur().noteCells(col, Int32Array.from(rows));
     const w = col.w, d = col.data, ph = this._photo.get(col);
     for (const r of rows) {
       if (r * w < d.length) for (let j = 0; j < w; j++) d[r * w + j] = 0;
@@ -803,25 +937,17 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
 
   // —— 底下的几样改动：先记两份底账，再改 ——
-  /** @internal */ _noteTable(name: string): void { for (const b of this._structBases()) if (!b.tables.has(name)) b.tables.set(name, this._tables.get(name)); }
-  /** @internal */ _noteTableOrder(): void { for (const b of this._structBases()) if (!b.tableOrder) b.tableOrder = this.names().slice(); }
-  /** @internal */ _noteAlive(tab: Tab, row: number): void {
-    for (const b of this._structBases()) b.noteAlive(tab, row);
-  }
+  // 写只记当前这一段（第 5 刀）。退回记号的路上不记：放回去的就是那个记号那一刻的值，越过发布的那一份事先立好了（_gapFor）。
+  /** @internal */ _noteTable(name: string): void { if (this._rewinding) return; const b = this._cur(); if (!b.tables.has(name)) b.tables.set(name, this._tables.get(name)); }
+  /** @internal */ _noteTableOrder(): void { if (this._rewinding) return; const b = this._cur(); if (!b.tableOrder) b.tableOrder = this.names().slice(); }
+  /** @internal */ _noteAlive(tab: Tab, row: number): void { if (!this._rewinding) this._cur().noteAlive(tab, row); }
   /** @internal */ _noteCol(tab: Tab, name: string): void {
-    for (const b of this._structBases()) {
-      let m = b.cols.get(tab); if (!m) b.cols.set(tab, (m = new Map())); if (!m.has(name)) m.set(name, tab._cols.get(name));
-      if (!b.colOrder.has(tab)) b.colOrder.set(tab, [...tab._cols.keys()]);
-    }
+    if (this._rewinding) return;
+    const b = this._cur();
+    let m = b.cols.get(tab); if (!m) b.cols.set(tab, (m = new Map())); if (!m.has(name)) m.set(name, tab._cols.get(name));
+    if (!b.colOrder.has(tab)) b.colOrder.set(tab, [...tab._cols.keys()]);
   }
-  /** @internal */ _noteCell(col: Col, row: number): void {
-    for (const b of this._bases()) b.noteCell(col, row);
-  }
-  /** @internal 写进这一段回到记号用的账（只有这一步里的写才记）。 */
-  _noteSeg(col: Col, row: number): void { this._segs[this._segs.length - 1].noteCell(col, row); }
-  private _bases(): Base[] { return this._wp.open ? [this._step, this._pub] : [this._pub]; }
-  /** 行的死活、表和列的增减记进哪几本：一步开着、不在退回记号的路上 = 连最后一段的账一起记（上岸表第 112 件）。 */
-  private _structBases(): Base[] { return this._wp.open ? (this._rewinding ? [this._step, this._pub] : [this._step, this._pub, this._segs[this._segs.length - 1]]) : [this._pub]; }
+  /** @internal */ _noteCell(col: Col, row: number): void { if (!this._rewinding) this._cur().noteCell(col, row); }
   private _rewinding = false;
 
   private _setTable(name: string, tab: Tab | undefined, order: string[] | null): void {
@@ -842,18 +968,15 @@ export class Arrays implements WorkpieceComponent<Rec> {
 
   /** @internal 一下写进日志。 */
   _logPush(e: LogEntry): void { this._log.push(e); }
-  /** @internal 交出一个成批改的视图：这些行（不重复）记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的），每本账一趟。 */
+  /** @internal 交出一个成批改的视图：这些行（不重复）记进账，一趟。 */
   _touch(col: Col, rows: Int32Array): Touch {
     this._noteCells(col, rows);
     const v = new Touch(this, col, rows);
     this._views.push(v);
     return v;
   }
-  /** @internal 一批行（不重复）记进三本账，每本账一趟（成批直接改、普通的一批写都走这里；写紧一刀从 _touch 抽出来，两处共用）。 */
-  _noteCells(col: Col, rows: Int32Array): void {
-    for (const b of this._bases()) b.noteCells(col, rows);
-    this._segs[this._segs.length - 1].noteCells(col, rows);
-  }
+  /** @internal 一批行（不重复）记进账（当前这一段），一趟（成批直接改、普通的一批写都走这里）。 */
+  _noteCells(col: Col, rows: Int32Array): void { if (!this._rewinding) this._cur().noteCells(col, rows); }
   // —— 开着的一段（元婴返工工单第 3 刀；见文件末尾「开着的一段」） ——
   /** 开着的一段（还没关的那一个；一次只有一个）。 */
   private _open: OpenArraysImpl | null = null;
@@ -868,19 +991,20 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
   /** @internal 一段关了。 */
   _openClosed(s: OpenArraysImpl): void { if (this._open === s) this._open = null; }
-  /** @internal 一列在三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）里各自那一本，没有就开。只在一步开着时叫。 */
-  _openBooks(col: Col): [CellBook, CellBook, CellBook] {
-    const get = (b: Base): CellBook => { let k = b.cells.get(col); if (!k) b.cells.set(col, (k = new CellBook(col, b.kind, b.id))); return k; };
-    return [get(this._step), get(this._pub), get(this._segs[this._segs.length - 1])];
+  /** @internal 一列在当前这一段里的那一本，没有就开。只在一步开着时叫（一段开着时当前这一段不换）。 */
+  _openBook(col: Col): CellBook {
+    const b = this._cur();
+    let k = b.cells.get(col); if (!k) b.cells.set(col, (k = new CellBook(col, b.kind, b.id)));
+    return k;
   }
-  /** @internal 这一段回到记号用的账里这一列的那一本（没有 = undefined）。开发时对账用。 */
-  _segBook(col: Col): CellBook | undefined { return this._segs[this._segs.length - 1].cells.get(col); }
+  /** @internal 当前这一段里这一列的那一本（没有 = undefined）。开发时对账用。 */
+  _segBook(col: Col): CellBook | undefined { return this._chain[this._chain.length - 1].cells.get(col); }
   /** @internal 一列的反查（没建就建）。 */
   _revFor(col: Col): Rev { return this._revOf(col); }
-  /** @internal 测试用（写明的例外）：三本账里一共记着几格（每本每列记过的行数加起来）。看「写一千遍和写一遍一样大」。 */
+  /** @internal 测试用（写明的例外）：账里一共记着几格（每一段每列记过的行数加起来）。看「写一千遍和写一遍一样大」。 */
   _bookedRowsForTest(): number {
     let n = 0;
-    for (const b of [this._step, this._pub, ...this._segs]) for (const k of b.cells.values()) n += k.n;
+    for (const b of this._chain) for (const k of b.cells.values()) n += k.n;
     return n;
   }
 
@@ -893,35 +1017,55 @@ export class Arrays implements WorkpieceComponent<Rec> {
   }
 
   markRefusal(): string | null { return this._open ? "an open stretch is running (no marks inside it)" : null; }
-  mark(): void { this._dropViews(); this._marks.push(this._log.length); this._segs.push(this._book(K_SEG)); }
+  mark(): void { this._dropViews(); this._marks.push(this._log.length); this._markSeg.push(this._boundary()); }
   rewindTo(k: number): void {
     this._dropViews();
     if (k === 0) this._undoSealMoves();
     const to = k === 0 ? 0 : this._marks[k - 1];
     if (to === undefined) throw new Error(`arrays ${this.name}: no mark ${k}`);
+    if (this._stepFrom < 0) { this._marks.length = k; this._markSeg.length = k; return; }   // 这一步里还没碰过账：没什么可退
+    const T = k === 0 ? this._stepFrom : this._markSeg[k - 1];
+    // 越过了上一次发布：先立只给发布看的那一段（要用退回去之前的值）
+    // （第 T 个本身就是上一次立的只给发布看的段 = 也要重立：截到 T 会把它截掉）
+    const crosses = this._pubFrom > T || (this._pubFrom === T && this._chain[T] !== undefined && this._chain[T].gap);
+    const gap = crosses ? this._gapFor(T) : null;
     this._rewinding = true;
     try { this._rewindSegs(k); } finally { this._rewinding = false; }
-    this._segs.push(this._book(K_SEG));
+    const ch = this._chain;
+    ch.length = T;
+    // 只给发布看的那一段放在第 T 个，这个记号（或者这一步开头）从它后面那一段起：下次退回到这里不会把它截掉
+    let at = T;
+    if (gap) { ch.push(gap); this._pubFrom = T; at = T + 1; }
+    else if (this._pubFrom > T) this._pubFrom = T;
+    ch.push(this._book(K_CUR));
+    if (k === 0) this._stepFrom = at; else this._markSeg[k - 1] = at;
     this._marks.length = k;
+    this._markSeg.length = k;
   }
+  /** 从最后一组往回（一组 = 一个记号到下一个记号之间的几段）：先把这一组账上的格放回去（晚的段先放，最后剩下早的），再倒着撤这一组的结构。
+   *  只给发布看的段、这一步之外的段、填洞的段不放回去。放回去的写不记账（_rewinding）。 */
   private _rewindSegs(k: number): void {
-    // 从最后一段往回：先把这一段账上的格放回去，再倒着撤这一段的结构
-    while (this._segs.length > k) {
-      const i = this._segs.length - 1, seg = this._segs.pop()!;
-      // 写紧一刀：一本账上的行不重复 = 先把这一批在这一步、发布两本账上一趟记完，再整批写回（和一行一行 writeRaw 记成一样、写成一样）
-      for (const b of seg.cells.values()) {
-        if (!b.n) continue;
-        const col = b.col, w = col.w, rows = b.rows.subarray(0, b.n), v = b.vals;
-        this._noteCur(col.tab.name, "col", col.spec.name);
-        let max = 0;
-        for (let x = 0; x < b.n; x++) if (rows[x] > max) max = rows[x];
-        col.tab._fit(max + 1, col);
-        for (const base of this._bases()) base.noteCells(col, rows);
-        const d = col.data;
-        for (let x = 0; x < b.n; x++) { const r = rows[x]; for (let j = 0; j < w; j++) d[r * w + j] = v[x * w + j]; }
-        if (col.rev) for (let x = 0; x < b.n; x++) this._sync(col, rows[x]);
+    const ch = this._chain;
+    let end = ch.length;
+    for (let m = this._marks.length; m >= k; m--) {
+      const from = m === 0 ? this._stepFrom : this._markSeg[m - 1];
+      for (let i = end - 1; i >= from; i--) {
+        const seg = ch[i];
+        if (seg.gap || seg.outside || seg.keep) continue;
+        for (const b of seg.cells.values()) {
+          if (!b.n) continue;
+          const col = b.col, w = col.w, rows = b.rows.subarray(0, b.n), v = b.vals;
+          this._noteCur(col.tab.name, "col", col.spec.name);
+          let max = 0;
+          for (let x = 0; x < b.n; x++) if (rows[x] > max) max = rows[x];
+          col.tab._fit(max + 1, col);
+          const d = col.data;
+          for (let x = 0; x < b.n; x++) { const r = rows[x]; for (let j = 0; j < w; j++) d[r * w + j] = v[x * w + j]; }
+          if (col.rev) for (let x = 0; x < b.n; x++) this._sync(col, rows[x]);
+        }
       }
-      const start = i === 0 ? 0 : this._marks[i - 1];
+      end = from;
+      const start = m === 0 ? 0 : this._marks[m - 1];
       while (this._log.length > start) this._undoOne(this._log.pop()!);
     }
   }
@@ -941,7 +1085,8 @@ export class Arrays implements WorkpieceComponent<Rec> {
     this._dropViews();
     // 成批改写进去的不是有限的数 = 落定失败（核心取消整步：回到开头之后这里再被叫一次，那时都回到原值了）。
     // 照这一步旧值的账查：碰过的 f64 格每格只记一次；经表写的进门就查过，再查一遍也过。
-    for (const b of this._step.cells.values()) {
+    let base = this._stepView();
+    for (const b of base.cells.values()) {
       const col = b.col;
       if (storeOf(col.spec) !== "f64" || col.spec.type === "unknown" || col.tab._a_tables() !== col.tab || col.tab._cols.get(col.spec.name) !== col) continue;   // 不认识的种类不查有限
       const nan = nanAllowed(col.spec);
@@ -952,10 +1097,16 @@ export class Arrays implements WorkpieceComponent<Rec> {
       }
     }
     // 填洞（见文件头）：在比对之前做，搬的、改的都进这一步的账，下面照常封进记录
-    this._compact();
-    const base = this._step;
+    // 填洞的写记进自己的一段（算这一步的、退回记号不放回去：和第 5 刀之前一样，填洞不进回到记号用的账）；填了洞就重新合一次
+    this._cur(); this._fresh(false); this._chain[this._chain.length - 1].keep = true;
+    if (this._compact(base)) base = this._stepView();
     const ch = diff(this, base);
     const rec = ch ? buildRec(this, base) : null;
+    this._sealing = true;
+    try { return this._sealTail(base, rec); } finally { this._sealing = false; }
+  }
+  /** seal 的后半：清死行（记在这一步之外的段里，「这一步开头」看不到它）、开发检查，最后这一步才算完（只留上一次发布之后的段，发布要看）。 */
+  private _sealTail(base: Base, rec: Rec | null): { readonly rec: Rec } | null {
     // 甲（第五十八刀）：一行的数据只有一个住处——活着在表里，不活着在让它不活的那条记录里（buildRec 已经把这一步里从活变不活的行搬进记录）。
     // 这一步碰过的每张表（挂着的、被拿掉的）现在不活的行每格清 0，照片里这几行同一下清 0：是表自己搬家，不进发布的账、不报「这一列变了」。
     const zeroed = this._zeroDead(base);
@@ -965,7 +1116,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
     // 这些号这一步之外谁都没见过，收回来（标回 0、末尾退回开头）。
     if (!rec) for (const [tab, ab] of base.alive) for (let i = 0; i < ab.n; i++) if (ab.bits[i] === 0 && tab._alive[ab.rows[i]] === 2) tab._unissue(ab.rows[i]);
     if (this._devChecks) { if (!rec) this._checkAliveAsAtStart(); this._takeAlivePhoto(); this._checkNoDeadRows("after a step settled"); }
-    this._log = []; this._marks = []; this._segs = [this._book(K_SEG)]; this._step = this._book(K_STEP);
+    this._log = []; this._marks = []; this._markSeg = [];
+    this._stepFrom = -1;
+    this._sealedOf = this._wp.open;
+    this._trim();
     return rec ? { rec } : null;
   }
   swap(rec: Rec): Rec {
@@ -1008,7 +1162,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
             if (rows !== c.rows) rows[m] = r;
             m++;
           }
-          writeRaw(this, col, r, c.vals, i * w, false);
+          writeRaw(this, col, r, c.vals, i * w);
         });
         if (m) bp.cells.push({ col, rows, vals: cur });
       }
@@ -1043,8 +1197,9 @@ export class Arrays implements WorkpieceComponent<Rec> {
    *  这张表、这一列在这一段开头时不在（这一段里加的、换的），或者没有格被动过 = null。只在一步开着时问。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user 批）。 */
   cellsBefore(since: "step" | "mark", table: string, column: string): CellsBefore | null {
     if (!this._wp.open) throw new Error(`arrays ${this.name}: cellsBefore outside a step`);
-    const base = since === "step" ? this._step : this._segs[this._segs.length - 1];
     const tab = this._tables.get(table);
+    if (!tab) return null;
+    const base = this._view(since === "step" ? this._stepFrom : this._markFrom(), false, { tab, col: tab._cols.get(column) });
     if (!tab || (base.tables.has(table) && base.tables.get(table) !== tab)) return null;
     const col = tab._cols.get(column), cb = base.cols.get(tab);
     if (!col || (cb?.has(column) && cb.get(column) !== col)) return null;
@@ -1059,17 +1214,28 @@ export class Arrays implements WorkpieceComponent<Rec> {
     return Object.freeze({ rows, values, width: w });
   }
   changes(since: "step" | "publish" | "mark"): ArraysChanges | null {
-    if (since === "mark") return diff(this, this._segs[this._segs.length - 1]);
-    if (since === "publish" && this._open) throw new Error(`arrays ${this.name}: publishing while an open stretch is running`);
-    const base = since === "step" ? this._step : this._pub;
-    if (since === "publish" && this._devChecks) { this._checkPhoto(); for (const t of this._tables.values()) t._checkZerosAtTail(); }
+    if (since === "mark") return diff(this, this._view(this._markFrom(), false));
+    if (since === "step") return diff(this, this._stepView());
+    if (this._open) throw new Error(`arrays ${this.name}: publishing while an open stretch is running`);
+    const base = this._pubView();
+    if (this._devChecks) { this._checkPhoto(base); for (const t of this._tables.values()) t._checkZerosAtTail(); }
     let ch = diff(this, base);
-    if (since === "publish") { ch = withMoved(this, ch, this._movedPub); this._movedPub = new Map(); this._movedSealStart = null; if (this._devChecks) this._checkReverse(); this._dropViews(); this._pub = this._book(K_PUB); if (this._devChecks) this._takePhoto(); }
+    ch = withMoved(this, ch, this._movedPub); this._movedPub = new Map(); this._movedSealStart = null;
+    if (this._devChecks) this._checkReverse();
+    this._dropViews();
+    this._published();
+    if (this._devChecks) this._takePhoto();
     return ch;
+  }
+  /** 发布了：从这里起另一段；只给发布看的段没人看了（清空，号不再用）；前面没人看的段扔掉。 */
+  private _published(): void {
+    this._pubFrom = this._boundary();
+    for (const s of this._chain) if (s.gap && !s.empty()) { s.tables = new Map(); s.tableOrder = null; s.alive = new Map(); s.cols = new Map(); s.colOrder = new Map(); s.cells = new Map(); }
+    this._trim();
   }
 }
 
-/** 写一格：先把要写的那一格记进账（这一步开头的、上一次发布以来的；seg = 这一步里的写，再记进这一段回到记号用的账），再写。 */
+/** 写一格：先把要写的那一格记进账（当前这一段），再写。 */
 const byStr = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 function noteAcc(acc: CurAcc, table: string, what: "whole" | "rows" | "cols" | "col", column?: string): void {
   let a = acc.get(table);
@@ -1078,10 +1244,9 @@ function noteAcc(acc: CurAcc, table: string, what: "whole" | "rows" | "cols" | "
   else if (what === "rows") a.rows = true;
   else { if (what === "cols") a.cols = true; if (column !== undefined) a.names.add(column); }
 }
-function writeRaw(a: Arrays, col: Col, row: number, src: ArrayLike<number>, off: number, seg: boolean): void {
+function writeRaw(a: Arrays, col: Col, row: number, src: ArrayLike<number>, off: number): void {
   col.tab._fit(row + 1, col);
   a._noteCell(col, row);
-  if (seg) a._noteSeg(col, row);
   for (let j = 0; j < col.w; j++) col.data[row * col.w + j] = src[off + j];
   if (col.rev) a._sync(col, row);
 }
@@ -1339,8 +1504,8 @@ class Tab implements ArrayTable {
     this._a._noteCur(this.name, "rows");
     for (const col of this._cols.values()) {
       const v = Object.prototype.hasOwnProperty.call(given, col.spec.name) ? given[col.spec.name] : null;
-      if (v) rows.forEach((r, i) => writeRaw(this._a, col, r, v, i * col.w, true));
-      else { const z = cellFromNothing(col.spec); for (const r of rows) writeRaw(this._a, col, r, z, 0, true); }   // 没给的列：这一列的 default_value
+      if (v) rows.forEach((r, i) => writeRaw(this._a, col, r, v, i * col.w));
+      else { const z = cellFromNothing(col.spec); for (const r of rows) writeRaw(this._a, col, r, z, 0); }   // 没给的列：这一列的 default_value
     }
     for (const x of rows) this._setAlive(x, 1);
     return rows;
@@ -1383,10 +1548,10 @@ class Tab implements ArrayTable {
     this._a._noteCur(this.name, "col", col.spec.name);
     const buf = new Float64Array(col.w);
     const fill = (i: number): void => { for (let j = 0; j < col.w; j++) buf[j] = src[i * col.w + j]; };
-    // 写紧一刀：行号严格递增（不会重复）= 三本账一趟记完、再整批写（和一行一行 writeRaw 记成一样、写成一样）；不然照旧一行一行
+    // 写紧一刀：行号严格递增（不会重复）= 账一趟记完、再整批写（和一行一行 writeRaw 记成一样、写成一样）；不然照旧一行一行
     let up = true;
     for (let i = 1; i < rs.length; i++) if (rs[i] <= rs[i - 1]) { up = false; break; }
-    if (!up) { rs.forEach((r, i) => { fill(i); writeRaw(this._a, col, r, buf, 0, true); }); return; }
+    if (!up) { rs.forEach((r, i) => { fill(i); writeRaw(this._a, col, r, buf, 0); }); return; }
     col.tab._fit(rs[rs.length - 1] + 1, col);
     this._a._noteCells(col, rs);
     const w = col.w, d = col.data, n = rs.length;
@@ -1493,14 +1658,14 @@ class Tab implements ArrayTable {
 // —— 开着的一段（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；设计 = ai-docs/20261218-yuanying-rework-workorder.md 第十一节、提案的接口 20261218-yuanying-open-command-proposal.d.ts） ——
 // 一段 = 手势上「跑一段递进来的程序」（gestures.ts 的 runOpen）那一次调用里，程序拿到的把手。open(pass) 开、close() 关；关了之后它和从它拿到的表、列、反查都失效（再用 = 抛）。
 // 两条写的路（一列在一段里只走一条；先走了哪条，另一条 = 抛）。
-// 第一条：逐格记账。写和记是同一个函数——先比这一行在三本账（这一步开头的、上一次发布以来的、这一段回到记号用的）里记过没有，没记过抄旧值，再写；
+// 第一条：逐格记账。写和记是同一个函数——先比这一行在账（当前这一段）里记过没有，没记过抄旧值，再写；
 //   类型、有限的数、行活不活当场查，查不过 = 抛，这一格没动。比号用把手手上拿着的号的数组：一格三次整数比较，第一次碰到时抄一次旧值（第九节「丁」的做法）。
 //   写的口（工件的门）和「哪张表的哪一列写过」的账每一列在这一段里第一次写时各走一次，之后不再走（门的答案在一次同步的调用里不变；通行证的 editVersionCounter 只加那一次）。
 // 一段里面立不了记号（markRefusal）、发布不了；所以同一格在一段里写多少遍，每本账只记一次：写一千遍和写一遍一样大。
 // 加行、删行、加列、加表、先留够地方照旧走表的口（每一下过门、进日志）；这几下之后把手重新取号的数组（容量可能长了）。
 // 开发检查（devChecks）：一张表第一次被这一段拿到时整张拍照；关的时候，前后都活着、数变了、却不在这一段回到记号用的账上的格 = 有人绕过把手写了读出来的数组，抛（这一段不算）。
 // 第二条：整列抄和比（第 4 刀，2026-12-18 Claude Opus 5.5）。writable() = 说「这一列要整列写」：过门，当场整列抄一份（整个数组，到容量），交回可写的数组，之后原生地写。
-//   什么时候比：这一段关的时候，和这张表那一级每动一下（加行、删行、先留够地方）之前。比出来变了的格先全部查（行活着、种类装得下），过了才照抄的那一份的值记进三本账——
+//   什么时候比：这一段关的时候，和这张表那一级每动一下（加行、删行、先留够地方）之前。比出来变了的格先全部查（行活着、种类装得下），过了才照抄的那一份的值记进账——
 //   和逐格那一条写同样的格记下的东西一样，所以之后的落定、退回、发布不知道是哪一条路写的。查不过 = 抛，没记进账的格照抄的那一份放回去（这一段要整个退回，退回只认账）。
 //   程序抛了（close(false)）= 同样放回去。表那一级动过之后重新抄（那一下之后的写照新抄的比）。行号列走整列 = 这一段里它的反查不许问（关上之前是旧的），比完的那一下把反查对上。
 //   开发检查：容量长了、旧数组换下来时整条填毒值；比的时候交出去过、已经过期的数组里有不是毒值的格 = 有人往过期的数组里写了，抛（那些写丢了）。
@@ -1700,11 +1865,11 @@ class OpenColumnImpl implements OpenColumn {
   #snap: Typed | null = null;
   /** 整列那一条：交出去过的数组（开发检查认过期的数组里写没写）。 */
   #handed: Typed[] = [];
-  /** 三本账和它们的号（#ep = 取的时候是第几次表那一级的改动；对不上 = 重新取）。 */
+  /** 账（当前这一段里这一列的那一本）和它的号（#ep = 取的时候是第几次表那一级的改动；对不上 = 重新取）。 */
   #ep = -1;
-  #b0!: CellBook; #b1!: CellBook; #b2!: CellBook;
-  #s0!: Int32Array; #s1!: Int32Array; #s2!: Int32Array;
-  #i0 = 0; #i1 = 0; #i2 = 0;
+  #b0!: CellBook;
+  #s0!: Int32Array;
+  #i0 = 0;
   #alive!: Uint8Array;
   #ref: BoundReferrers | undefined | null = null;
   constructor(s: OpenArraysImpl, col: Col) {
@@ -1715,7 +1880,7 @@ class OpenColumnImpl implements OpenColumn {
   get data(): ReadonlyNumbers { this.#s._check("data"); return this.#col.data; }
   #where(): string { return `arrays ${this.#s._a.name}.${this.#col.tab.name}.${this.#col.spec.name}`; }
   /** @internal */ get _tab(): Tab { return this.#col.tab; }
-  /** 头一次写、或者表那一级动过之后：过门（只头一次）、取三本账和号。 */
+  /** 头一次写、或者表那一级动过之后：过门（只头一次）、取账和号。 */
   #prepare(): void {
     this.#passWrite();
     this.#books();
@@ -1729,19 +1894,14 @@ class OpenColumnImpl implements OpenColumn {
   }
   #books(): void {
     const s = this.#s, col = this.#col, a = s._a;
-    const [b0, b1, b2] = a._openBooks(col);
-    this.#b0 = b0; this.#b1 = b1; this.#b2 = b2;
-    this.#s0 = b0.stampsNow(); this.#s1 = b1.stampsNow(); this.#s2 = b2.stampsNow();
-    this.#i0 = b0.id; this.#i1 = b1.id; this.#i2 = b2.id;
+    const b0 = a._openBook(col);
+    this.#b0 = b0; this.#s0 = b0.stampsNow(); this.#i0 = b0.id;
     this.#alive = col.tab._alive;
     this.#ep = s._epoch;
   }
-  /** 这一行要写了：三本账里没记过的先记下旧值（#prepare 过了）。 */
+  /** 这一行要写了：账里没记过的先记下旧值（#prepare 过了）。 */
   #note(r: number, d: Typed): void {
-    const w = this.#w;
-    if (this.#s0[r] !== this.#i0) { this.#s0[r] = this.#i0; this.#b0.push(r, d, w); }
-    if (this.#s1[r] !== this.#i1) { this.#s1[r] = this.#i1; this.#b1.push(r, d, w); }
-    if (this.#s2[r] !== this.#i2) { this.#s2[r] = this.#i2; this.#b2.push(r, d, w); }
+    if (this.#s0[r] !== this.#i0) { this.#s0[r] = this.#i0; this.#b0.push(r, d, this.#w); }
   }
   /** 行活着吗（#prepare 过了：#alive 是表现在的那一条）。 */
   #row(r: number, what: string): void {
@@ -1769,7 +1929,7 @@ class OpenColumnImpl implements OpenColumn {
     if (this.#s._a._devChecks && this.#handed[this.#handed.length - 1] !== d) this.#handed.push(d);
     return d;
   }
-  /** @internal 整列那一条：和抄的那一份比，变了的格先全部查，过了照抄的值记进三本账、抄的那一份跟上现在的样子。查不过 = 抛，什么都没记（放回去归叫的人）。 */
+  /** @internal 整列那一条：和抄的那一份比，变了的格先全部查，过了照抄的值记进账、抄的那一份跟上现在的样子。查不过 = 抛，什么都没记（放回去归叫的人）。 */
   _flush(): void {
     const col = this.#col, d = col.data, snap = this.#snap!, w = this.#w, k = this.#kind, m = this.#m, alive = col.tab._alive;
     if (this.#s._a._devChecks) this.#checkHanded();

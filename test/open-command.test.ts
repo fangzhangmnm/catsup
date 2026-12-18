@@ -80,9 +80,9 @@ describe("元婴返工工单第 3 刀：开着的命令（逐格记账）", () =
       return { booked, bytes: wp.history.usageBytes() };
     };
     const one = run(1), many = run(1000);
-    eq(many.booked, one.booked, "一段开着时三本账记的格数");
+    eq(many.booked, one.booked, "一段开着时账记的格数");
     eq(many.bytes, one.bytes, "落定的记录的字节");
-    eq(one.booked, 3 * N, "三本账各记 N 行（并成一本是第 5 刀）");
+    eq(one.booked, N, "账（一本，第 5 刀并的）记 N 行");
   });
 
   it("把关 1：每一下写当场查（行死了、种类装不下、非有限数、part 越界、长度不对），不过 = 抛，这一格没动；程序抛了 = 整段退回", () => {
