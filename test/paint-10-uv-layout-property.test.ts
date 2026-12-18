@@ -145,7 +145,7 @@ describe("绘制工单第 10 刀（第 15 刀改成 uv_policy）：uv_policy", (
     layout(api, { method: "per_face", texel_density: 16 });
     const was = property(d), col = column(d);
     let minted = 0;
-    const door = await inspectDocument(memoryFiles(await savedFiles(d)), { sources: { mintEtag: () => `r${++minted}`, now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, AUTO_UV_REGISTRATION] as never });
+    const door = await inspectDocument(memoryFiles(await savedFiles(d)), { sources: { mintEtag: () => `r${++minted}`, now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION, AUTO_UV_REGISTRATION] as never });
     eq(JSON.stringify([door.blocking, door.droppable]), "[[],[]]", "不挡、不问丢不丢");
     const d2 = door.open();
     eq(property(d2), was); eq(column(d2), col); eq(d2.checkRules().length, 0, "规矩都过");

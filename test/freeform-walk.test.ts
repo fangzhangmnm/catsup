@@ -42,7 +42,7 @@ const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[], clipped = false): Document {
   let n = 0;
   // clipped = 和产品一样，自由建模挪点时照修改器交的坐标面夹住（2026-12-08）；和内存版对照的那几组不开（内存版不夹）
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, clipped ? FREEFORM.registrationWith(modifierClipPlanes) : FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, ], unstamped: STANDARD_UNSTAMPED, devChecks: true });
 }
 // 文件协议收尾工单第 1 刀（2026-12-04，Claude Fable 5.2）：乱走里的 mesh 带着用户挂的列（test/user-columns-kit.ts）。
 //   twin = false：没写继承规则的、不认识的种类的、声明里带着不认识的键的；twin = true：同名、认识的普通种类、继承规则明写（对照）。造出来的文档照先后记进 sink。
@@ -393,7 +393,7 @@ describe("第三十刀：mesh.* 进公共随机走", () => {
     };
     let strippedAll = 0;
     let n = 0;
-    const opts = { types: STANDARD_TYPES, sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] };
+    const opts = { types: STANDARD_TYPES, sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS] };
     const full = (d: Document) => J([...d.reader.guids()].sort().map((g) => [g, [...d.reader.domains(g)].sort().map((domain) => { const t = d.reader.table(g, domain)!; return [domain, t.end, [...t.columns()].sort((a, b) => (a.name < b.name ? -1 : 1)).map((c) => [c, Array.from(t.column(c.name), String).join()])]; })]));
     for (let i = 0; i < given.length; i++) {
       const d = given[i];
@@ -439,7 +439,7 @@ describe("修改器工单第 2 刀：modifier.* 进公共随机走；存了再�
   });
   it("每一份走完存了再开：不挡、不问丢不丢，modifiers 这个 property 和存之前的一样，进门没有「没算的条目」", async () => {
     let n = 0, withItems = 0;
-    const opts = { types: STANDARD_TYPES, sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, MODIFIERS_REGISTRATION] };
+    const opts = { types: STANDARD_TYPES, sources: { mintEtag: () => `r${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION] };
     const look = (d: Document) => J([...d.reader.guids()].sort().map((g) => [g, d.reader.find(g, ["modifiers"]) ?? null]));
     for (let i = 0; i < walked.length; i++) {
       const d = walked[i];

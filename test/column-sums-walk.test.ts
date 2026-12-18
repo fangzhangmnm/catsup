@@ -15,7 +15,7 @@ import { COLUMN_SUMS_ACTIONS, columnSums, lockLeaks, lowCall, type ColumnSumsBug
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration] });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra] });
 }
 const run = (seeds: number[], bug?: ColumnSumsBug) =>
   walkDocument({ make: (x) => maker([...x, columnSums(bug ? { bug } : {})]), seeds, steps: 150, actions: COLUMN_SUMS_ACTIONS, calls: lowCall });

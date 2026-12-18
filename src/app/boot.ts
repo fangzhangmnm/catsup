@@ -225,9 +225,9 @@ const valueOf = (c: OrbitCamera): EditorCamera => ({ target: [c.target.x, c.targ
 /** 建文档的选项。每份文档一份（各自的戳的来源）。 */
 function documentOptions(): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), EDITOR_SCENE_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, AUTO_UV_REGISTRATION, PAINTING_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // EDITOR_SCENE_REGISTRATION 只交 property 的定义（root、view_layer；显示那一份的 default_smooth_mode 平滑工单第 3 刀退役了）；PAINT_REGISTRATION = 绘制系统的两个 property 的定义（image_mapping、color_settings；绘制工单第 4 刀）
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => new Date().toISOString() }, registrations: [...STANDARD_REGISTRATIONS, EDITOR_SCENE_REGISTRATION, MODIFIERS_REGISTRATION, PAINT_REGISTRATION, AUTO_UV_REGISTRATION, PAINTING_REGISTRATION], unstamped: STANDARD_UNSTAMPED };   // EDITOR_SCENE_REGISTRATION 只交 property 的定义（root、view_layer；显示那一份的 default_smooth_mode 平滑工单第 3 刀退役了）；PAINT_REGISTRATION = 绘制系统的两个 property 的定义（image_mapping、color_settings；绘制工单第 4 刀）
 }
-/** 产品的 API 里有哪些模块：文件模型 API、自由建模（adapter）。以后每多一家系统在这里加它的模块。 */
+/** 产品的 API 里有哪些模块：文件模型 API、各家系统（自由建模、部件引擎……）。以后每多一家系统在这里加它的模块。 */
 /** 包里格式是 ora 的内容 = 一张画（画的包装）；别的格式照旧是一段字节（绘制工单第 4 刀）。编、解时的警告进控制台。 */
 /** 一张画怎么建（绘制工单第 11 刀）：画画内核的显卡接口整页一份、第一次要用才建（src/paint-blob/painting-graphics.ts）；总接线只递渲染引擎交的显卡画面。
  *  第 14 刀：建在渲染引擎交出来的那块显卡画面上——画一笔时渲染引擎不上传贴图，显存里一张图只有内核合成的那一份。 */
@@ -240,7 +240,7 @@ document.addEventListener("visibilitychange", () => tileCompaction.setHidden(doc
 const PAINTING_BLOBS = Object.freeze({ ora: (bytes: Uint8Array) => new Painting(bytes, PAINTING_OPTS) });
 /** 文档的登记单：格式是 ora 的内容怎么新建（document.asset.create_blob；paint.add_image 叫它）。 */
 const PAINTING_REGISTRATION = paintingRegistration(PAINTING_OPTS);
-const API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API, ASSET_API] as const;
+const API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.apiWith(modifierClipPlanes), PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API, ASSET_API] as const;
 // 静态检查（给 API 加类型的工单第 4 刀，2026-12-12；user：「这个运行时要接住，然后也希望加上静态检查」）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差。
 //   名单里少一家（它的命令在表里、叫得过编译、到运行时才抛「没有这条命令」）、多一家没进表的 = 这一行编译不过，类型里写着差的是哪几条。
 const API_MODULES_MATCH_COMMAND_MAP: ModulesMatchCommandMap<typeof API_MODULES> = true;

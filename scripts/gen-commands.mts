@@ -53,10 +53,9 @@ function section(c: ApiCommandInfo): string[] {
 /** 三段：程序在哪一层、标题、一句话。 */
 const LAYERS: readonly (readonly [CommandLayer, string, string])[] = [
   ["document-model", "文件模型 API", "元婴对外的一层：正确性由元婴保证（写的面当场拒、每条命令之后查规矩）。用户态、MCP 可以直接叫。"],
-  ["adapter", "adapter", "系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。"],
-  ["system", "系统层", "一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。"],
+  ["system", "系统层", "一条系统层的命令 = 一段程序：拿到的只有读的入口、「叫一条命令」和开着的命令的把手（只绑着点名的几样东西的表），拿不到元婴的写入口。"],
 ];
-const LAYER_NAME: Readonly<Record<CommandLayer, string>> = { "document-model": "文件模型 API", adapter: "adapter", system: "系统层" };
+const LAYER_NAME: Readonly<Record<CommandLayer, string>> = { "document-model": "文件模型 API", system: "系统层" };
 
 /** 整页的字。 */
 export function render(api: APIRegistry, outside: readonly ApiOutsideSurface[] = PRODUCT_OUTSIDE): string {
@@ -97,7 +96,7 @@ export const PRODUCT_OUTSIDE = [DOC_SURFACE] as const satisfies readonly ApiOuts
 const PRODUCT_OUTSIDE_MATCH_COMMAND_MAP: OutsideModulesMatchCommandMap<typeof PRODUCT_OUTSIDE> = true;
 void PRODUCT_OUTSIDE_MATCH_COMMAND_MAP;
 /** 产品的 API 里有哪些模块（和总接线 src/app/boot.ts 的 API_MODULES 一样：文件模型 API、自由建模、部件引擎）。 */
-export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API, ASSET_API] as const;
+export const PRODUCT_API_MODULES = [...DOCUMENT_MODEL_API, FREEFORM.apiWith(modifierClipPlanes), PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, PAINT_API, ASSET_API] as const;
 // 静态检查（同 src/app/boot.ts 的 API_MODULES 那一句）：这张名单里各模块的命令名并起来 = ApiCommandMap 的名字，一字不差；差了这一行编译不过。
 const PRODUCT_API_MODULES_MATCH_COMMAND_MAP: ModulesMatchCommandMap<typeof PRODUCT_API_MODULES> = true;
 void PRODUCT_API_MODULES_MATCH_COMMAND_MAP;
@@ -110,7 +109,7 @@ export function productDocument(more: readonly Registration[] = [], graphics?: (
 /** 建那一份文档的选项（存了再开时照同一份登记再建一次用）。 */
 export function productDocumentOptions(more: readonly Registration[] = [], graphics?: () => PaintingGraphics | null): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, AUTO_UV_REGISTRATION as Registration, PAINT_REGISTRATION as Registration, paintingRegistration(scriptPaintingOpts(graphics)) as Registration, ...more] };
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION, AUTO_UV_REGISTRATION as Registration, PAINT_REGISTRATION as Registration, paintingRegistration(scriptPaintingOpts(graphics)) as Registration, ...more] };
 }
 /** 照产品的登记建一份空的文档和它的 APIRegistry。 */
 export function productApi(): APIRegistry { const doc = withGeometryReadings(productDocument()); return new APIRegistry(doc, PRODUCT_API_MODULES); }

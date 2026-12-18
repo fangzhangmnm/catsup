@@ -28,7 +28,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-3;
 function fresh(kind: "box" | "plane") {
   let stamp = 0;
   const doc = withGeometryReadings(createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++stamp}`, now: () => `t${stamp}` }, unstamped: STANDARD_UNSTAMPED, devChecks: true,
-    registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION] }));
+    registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION] }));
   const api = new APIRegistry(doc, PRODUCT_API_MODULES);
   const run = (calls: readonly ApiCall[]) => { api.runGesture(calls); };
   run([...emptyMeshCalls(G), { name: "mesh.add_primitive", args: { asset: G, kind, frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, kind === "box" ? 2 : 0] } }]);

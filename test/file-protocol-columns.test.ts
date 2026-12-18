@@ -141,7 +141,7 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
     eq(dec(again, "point", "q").type, "quaternion", "不认识的种类的词原样写回");
   });
   it("角的 edge 文件里没有：打开时照别的真相列恢复，说一句，表和存之前一样，再存写进文件；边的 point 没有：不恢复，这样东西在门口列出来", async () => {
-    const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] });
+    const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS] });
     const d = createDocument(opts());
     d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
     d.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
@@ -179,7 +179,7 @@ describe("列的默认值：default_value", () => {
   const INH = { merge: "same", grown: "default_value", differ: "quiet", interpolation: "linear" } as const;
   type Spec = Extract<Parameters<Document["runGesture"]>[0][number], { readonly name: "document.asset.add_attribute" }>["args"]["spec"];
   const add = (d: Document, domain: string, spec: Record<string, unknown>) => { const loose = spec as unknown as Spec; d.runGesture([{ name: "document.asset.add_attribute", args: { asset: A, domain, spec: loose } }]); };
-  const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration] });
+  const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS] });
   const boxed = (): Document => {
     const d = createDocument(opts());
     d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);

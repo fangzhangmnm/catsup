@@ -7,7 +7,9 @@
 // edited 2026-11-28 by Claude Fable 5.2（上岸表第 14 件前一半）：最后两条借老内核的（合并点、溶解）换到新的底层动作；借老内核的转接（kernel-bridge.ts）和这里跟着它的几个小函数删掉。
 // edited 2026-12-12 by Claude Opus 5.5（给 API 加类型的工单第 2 刀）：51 处 def 从 registerFreeformCommands 的函数体搬到模块顶层的声明（defineFreeformCommand，FREEFORM_COMMANDS），登记进 ApiCommandMap；处理函数拿推出来的参数类型，不再写 a.x as T。
 // 每条都是一层薄壳：查参数 → 开这样东西的几何引擎（openEditMesh）→ 叫一个算法文件（src/freeform/ops/，照 Blender）→ 胶水写选区这类点名的列。
-// 登记 FREEFORM_REGISTRATION 只登命令，不交规矩、不建表；document 的标准登记不动。
+// 元婴返工工单第 6 刀（2026-12-18，Claude Opus 5.5）：mesh.* 是普通的系统层命令了（登记在 APIRegistry，模块 mesh，layer = system），不再登记进元婴、不拿元婴的写入口。
+//   每条命令跑的时候经 ctx.openCommand 开一段（点名的 = 参数里 GUID 那几格：asset、dest），程序在那一段里拿到 MeshTables（元婴的读的面 + 把手），几何引擎在把手上逐格写。
+//   查参数归 APIRegistry（跑之前照参数表查过）；命令里抛 CommandCanceled = 这一条退回、说那一句（系统层的规矩：写过了也退回）。
 // 每条都一样的规矩：
 //   ① 元素用这样东西自己表里的行号指；不在、死了、不是整数 = 说一句（badArgs / rowNotAlive），什么都不动。给了两遍：见 rowsOf（重复无害的口去重照做、抱怨一句；每行给一个值的口说一句、不动）。
 //      边境只有这一层：行号在这里查过，下面的接口不再成批重查，往死行里写由元婴的容器拦（那时 = 算法有毛病，照旧抛）。
@@ -16,12 +18,11 @@
 //   ④ 算法说不行（抛）= 带它的原因抛，写过的跟着这一步撤。
 //   ⑤ 交回新长出来的元素的行号 { points, edges, faces }。
 //   ⑥ 照常结束、一格没变 = 必须说一句（不许悄悄什么都没做；test/freeform-walk.test.ts 常驻查）。
-import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
-import { CommandCanceled, type CommandRegistry } from "../document-model/command-registry/index.ts";
-import { ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, compileParams, type ApiCommandSpec, type ApiModule, type CommandMapOf, type CommandNamesOf, type GeometryCommands, type InferArgs, type InferSchema, type Param, type Params, type PlacementArg, type RouteArg, type ParameterSchema, type TransformArg } from "../systems/api/index.ts";
+import type { AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
+import { CommandCanceled, ROUTE_SCHEMA, TRANSFORM_SCHEMA, VEC3_SCHEMA, type ApiCommandSpec, type CommandContext, type ApiModule, type CommandMapOf, type CommandNamesOf, type GeometryCommands, type InferArgs, type InferSchema, type Param, type Params, type PlacementArg, type RouteArg, type ParameterSchema, type TransformArg } from "../systems/api/index.ts";
 import { version } from "../backward-compatibility/index.ts";
-import type { CommandComment, WritePass } from "../document-model/undo/index.ts";
-import { copyRowsAcross, openEditMesh, type ClipPlane, type MeshGlue } from "./kernel/edit-mesh-on-asset.ts";
+import type { CommandComment } from "../document-model/undo/index.ts";
+import { copyRowsAcross, meshTable, openEditMesh, type ClipPlane, type MeshGlue, type MeshTables } from "./kernel/edit-mesh-on-asset.ts";
 import { bisectPlane, type BisectAxis } from "./ops/bisect.ts";
 import type { EditMesh, MeshComment, MeshView } from "./kernel/edit-mesh.ts";
 import { addPrimitive, isFlat, KINDS } from "./ops/add-primitive.ts";
@@ -82,7 +83,7 @@ let opened: MeshGlue[] = [];
 const meshOfGlue = new WeakMap<MeshGlue, EditMesh>();
 /** 「这样东西挪点时夹在哪几个坐标面上」从哪来（2026-12-08；夹住 = ./kernel/edit-mesh-on-asset.ts 的 ClipPlane）。
  *  总接线在登记自由建模时递（freeformRegistration）；自由建模不知道是谁交的、为什么是这几个面。没递 = 哪里都不夹。 */
-export type ClipSource = (reader: AssetWriter, asset: Guid) => readonly ClipPlane[];
+export type ClipSource = (reader: AssetReader, asset: Guid) => readonly ClipPlane[];
 /** 正在跑的这条命令用的那一份（def 进门时放上、出门时还原；和 opened 同一个做法）。 */
 let clipSource: ClipSource | null = null;
 function fail(cmd: string, what: string): never { throw new CommandCanceled({ code: "badArgs", why: `${cmd}: ${what}` }); }
@@ -109,17 +110,17 @@ const vec = (cmd: string, field: string, v: unknown): Pt => {
 };
 /** 开实现一（几何引擎写在这样东西的表上）：交给算法的 mesh、留给胶水的 glue（写列的口、这条命令的账）。东西不在 / 认不出 = 抛。 */
 /** correct = 这条命令的 correctFaceAttributes（绘制工单第 12 刀）：命令做完那一下，被挪过的 point 上的 corner 照位置重新取值；怎么取在中层（./kernel/edit-mesh-core.ts），这里只把开关递进去。 */
-function meshOf(cmd: string, w: AssetWriter, p: WritePass, g: Guid, clip = true, correct = false): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
-  if (!w.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `asset: ${g} is not in this file`);
+function meshOf(cmd: string, S: MeshTables, g: Guid, clip = true, correct = false): { readonly mesh: EditMesh; readonly glue: MeshGlue } {
+  if (!S.reader.has(g)) cancel(cmd, "assetNotFound", { guid: g }, `asset: ${g} is not in this file`);
   // clip = false：这条命令是把整份几何换一个坐标架摆（mesh.transform_all：改原点、应用缩放、炸开），不是在这个坐标架里挪点，不夹
-  const r = openEditMesh(w, p, g, clip && clipSource ? clipSource(w, g) : [], { correctFaceAttributes: correct });
+  const r = openEditMesh(S, g, clip && clipSource ? clipSource(S.reader, g) : [], { correctFaceAttributes: correct });
   if (r.kind !== "ok") refuse(cmd, `${g} is not freeform geometry: ${r.detail}`);   // 同上：读不出来 = 照旧抛
   opened.push(r.glue); meshOfGlue.set(r.glue, r.mesh);
   return r;
 }
 /** 区域挤出时不长侧面的边（Blender 的 edbm_extrude_edge_exclude_mirror）：要挤的面上、只有这一张面走、两头都躺在同一个夹住的坐标面上（恰好是 0）的边。
  *  在那里长出来的侧面躺在坐标面上，夹在两半中间。没有夹住的面 = 空。 */
-function onClipPlanes(w: AssetWriter, g: Guid, A: EditMesh, faces: readonly number[]): ReadonlySet<number> {
+function onClipPlanes(w: AssetReader, g: Guid, A: EditMesh, faces: readonly number[]): ReadonlySet<number> {
   const planes = clipSource ? clipSource(w, g) : [], out = new Set<number>();
   if (!planes.length) return out;
   for (const f of faces) for (const c of A.ringCorners(f)) {
@@ -255,20 +256,19 @@ function routeMatrix(cmd: string, route: RouteArg | undefined): number[] {
 }
 
 /** 一条自由建模命令的声明（给 API 加类型的工单第 2 刀，2026-12-12）：名字、说明、参数表带着字面量类型（ApiCommandSpec<N, P>），
- *  再加跑在元婴的登记里的程序（program）和照参数的 schema 查参数的那一道（mismatch）。
- *  这一家是 adapter（部件引擎工单第 2 刀，2026-12-05）：命令是系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口。元婴不查参数的 schema，
- *  所以每条的程序开头自己照参数的 schema 查一遍（不对 = 说一句 badArgs、不跑）：不经 APIRegistry 直接对着文档叫的人（测试、公共随机乱走）得到的回答一样。消灭 adapter 时这一道一起没。 */
+ *  再加程序（program）和开着的命令要点名的那几格参数（guids = 参数表里 GUID 那几格的名字）。
+ *  元婴返工工单第 6 刀起是普通的系统层命令：APIRegistry 跑之前照参数表查过参数，run 经 ctx.openCommand 开一段、在里面跑 program（freeformApiModule）。 */
 interface FreeformCommandSpec<N extends string, P extends Params> extends ApiCommandSpec<N, P> {
   readonly program: FreeformProgram;
-  mismatch(args: unknown): string | null;
+  readonly guids: readonly string[];
 }
-type FreeformProgram = (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows;
-/** defineCommand（src/systems/api/registry.ts）的自由建模变体：程序收的是 (写入口, 通行证, 参数, 命令名)，参数拿从参数表推出来的类型（不用写 `a.x as T`）。 */
-function defineFreeformCommand<const N extends string, const P extends Params>(name: N, doc: string, params: P, program: (w: AssetWriter, p: WritePass, a: InferArgs<P>, cmd: string) => AddedRows): FreeformCommandSpec<N, P> {
-  const { mismatch } = compileParams(params, `define ${name}: params`);
-  // 类型上从「收推出来的参数类型」放宽成「收一份查过的参数」：registerFreeformCommands 叫 program 之前照这张参数表查过（mismatch），
+type FreeformProgram = (S: MeshTables, a: Args, cmd: string) => AddedRows;
+/** defineCommand（src/systems/api/registry.ts）的自由建模变体：程序收的是 (开着的那一段的读的面和把手, 参数, 命令名)，参数拿从参数表推出来的类型（不用写 `a.x as T`）。 */
+function defineFreeformCommand<const N extends string, const P extends Params>(name: N, doc: string, params: P, program: (S: MeshTables, a: InferArgs<P>, cmd: string) => AddedRows): FreeformCommandSpec<N, P> {
+  const guids = Object.freeze(Object.keys(params).filter((k) => params[k].schema.kind === "guid"));
+  // 类型上从「收推出来的参数类型」放宽成「收一份查过的参数」：APIRegistry 叫 run 之前照这张参数表查过，
   //   查过的那一份就是 InferArgs<P> 说的样子。自由建模里这一种放宽只在这一处（同 defineCommand 里的那一处）。
-  return Object.freeze({ name, doc, params, program: program as FreeformProgram, mismatch });
+  return Object.freeze({ name, doc, params, program: program as FreeformProgram, guids });
 }
 
 const ADD_MOVE_AND_PICK_COMMANDS = [
@@ -278,7 +278,7 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     frame: { schema: { kind: "record", fields: { o: { schema: VEC3 }, x: { schema: VEC3 }, y: { schema: VEC3 }, z: { schema: VEC3 } } }, doc: "Where it goes: origin o and the three axes x, y, z, in meters." },
     size: { schema: VEC3, doc: "Box: width, depth, height; cylinder / cone: radius, radius, height; sphere: radius x3; plane / square loop: width, depth, 0; circle loop: x radius, y radius, 0." },
     segments: { schema: NUM, optional: true, doc: "Segments around for round kinds (3 to 1024; default 16)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const kind = a.kind;
     if (!isOneOf(KINDS, kind)) fail(C, `kind: ${String(a.kind)} is not one of ${KINDS.join(", ")}`);
     const f = a.frame, fr = { o: vec(C, "frame.o", f.o), x: vec(C, "frame.x", f.x), y: vec(C, "frame.y", f.y), z: vec(C, "frame.z", f.z) };
@@ -288,10 +288,10 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     positive(C, "size[0]", sz.x); positive(C, "size[1]", sz.y);
     if (!flat) positive(C, "size[2]", sz.z);
     const segments = has(a, "segments") ? intIn(C, "segments", a.segments, 3, 1024) : 16;
-    const g = a.asset, { mesh, glue } = meshOf(C, w, p, g);
+    const g = a.asset, { mesh, glue } = meshOf(C, S, g);
     return atomic(C, () => {
       // 选区照 Blender（加基本体走 EDBM_op_call_and_selectf，select_extend = false：先全不选，再选上新的、带冲刷）（2026-12-02，user「三个和blender对齐」）
-      const was = { point: selectedElements(w, g, "point"), edge: selectedElements(w, g, "edge"), face: selectedElements(w, g, "face") };
+      const was = { point: selectedElements(S.reader, g, "point"), edge: selectedElements(S.reader, g, "edge"), face: selectedElements(S.reader, g, "face") };
       const born = addPrimitive(mesh, { kind, frame: fr, size: [sz.x, sz.y, flat ? 0 : sz.z], segments });
       // 坐标架是左手的（三根轴的行列式是负的：照一个镜子摆的，比如在修改器镜出来的那一半上起手；2026-12-09）= 面朝里了，翻过来朝外
       if (det < 0 && born.faces.length) mesh.flipFaces(born.faces);
@@ -308,8 +308,8 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     asset: GUID, points: ROWS("the points to move"),
     matrix: { schema: { kind: "numbers" }, doc: "12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters." },
     correct_face_attributes: CORRECT(false),
-  }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.asset, true, a.correct_face_attributes === true);   // 第四十六刀：读、挪都经接口（原来直接读写 point.position）
+  }, (S, a, C) => {
+    const { mesh } = meshOf(C, S, a.asset, true, a.correct_face_attributes === true);   // 第四十六刀：读、挪都经接口（原来直接读写 point.position）
     const x = Array.from(a.matrix);
     if (x.length !== 12) fail(C, `matrix: has ${x.length} numbers, not 12`);
     x.forEach((v, i) => finite(C, `matrix[${i}]`, v));
@@ -326,8 +326,8 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     transform: { schema: TRANSFORM_SCHEMA, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
     pivot: { schema: VEC3_SCHEMA, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
     correct_face_attributes: CORRECT(false),
-  }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.asset, true, a.correct_face_attributes === true);
+  }, (S, a, C) => {
+    const { mesh } = meshOf(C, S, a.asset, true, a.correct_face_attributes === true);
     const t = a.transform;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
     if (t.scale_axes_rotation && t.scale_axes_rotation.axis.every((x) => x === 0)) fail(C, "scale_axes_rotation.axis is zero");
@@ -346,8 +346,8 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     asset: GUID,
     transform: { schema: TRANSFORM_SCHEMA, doc: "What to do, in this geometry's own space (meters, degrees); a key left out is not done." },
     pivot: { schema: VEC3_SCHEMA, optional: true, doc: "The center for the scale and the rotation, in this geometry's own space, meters (default: the origin)." },
-  }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.asset, false);
+  }, (S, a, C) => {
+    const { mesh } = meshOf(C, S, a.asset, false);
     const t = a.transform;
     if (t.rotation && t.rotation.axis.every((x) => x === 0)) fail(C, "rotation.axis is zero");
     if (t.scale_axes_rotation && t.scale_axes_rotation.axis.every((x) => x === 0)) fail(C, "scale_axes_rotation.axis is zero");
@@ -366,22 +366,22 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
   defineFreeformCommand("mesh.replace_all", "Replaces the whole geometry of this asset with the given tables (domain -> { rows, dead, columns: name -> { tuple_size, values } }): the stored elements keep their indices, extra elements are added at the end, elements dead in the given tables are deleted, and only the values that differ are written. An attribute the stored geometry lacks is added only if it is one of the mesh's built-in attributes. The mesh rules are checked once, after everything is written.", {
     asset: GUID,
     tables: { schema: { kind: "json" }, doc: "The whole geometry, as tables (AttributeTablesJson): index attributes already point at elements of these tables." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const g = a.asset;
-    if (!w.has(g)) cancel(C, "assetNotFound", { guid: g }, `asset: ${g} is not in this file`);
+    if (!S.reader.has(g)) cancel(C, "assetNotFound", { guid: g }, `asset: ${g} is not in this file`);
     const to = tablesFromJson(a.tables);
     if (typeof to === "string") fail(C, `tables: ${to}`);
-    const edits = tableEdits(attributeTablesOf(w, g), to);
+    const edits = tableEdits(attributeTablesOf(S.reader, g), to);
     if (typeof edits === "string") cancel(C, "cannotReplace", { guid: g }, edits);
     for (const e of edits) for (const name of e.addColumns) {
       if (!builtinColumnOf(MESH_GEOMETRY_TYPE, e.domain, name)) cancel(C, "columnNotDeclared", { guid: g, table: e.domain, column: name }, `${e.domain}.${name} is not a built-in column of a mesh`);
     }
     for (const e of edits) {
-      const t = w.table(g, e.domain)!;
-      for (const name of e.addColumns) t.addColumn(p, builtinColumnOf(MESH_GEOMETRY_TYPE, e.domain, name)!);
-      if (e.addRows) t.addRows(p, e.addRows);
-      for (const s of e.set) t.set(p, s.name, s.rows, s.values);
-      if (e.removeRows.length) t.removeRows(p, e.removeRows);
+      const t = meshTable(S.reader, S, g, e.domain)!;
+      for (const name of e.addColumns) t.addColumn(builtinColumnOf(MESH_GEOMETRY_TYPE, e.domain, name)!);
+      if (e.addRows) t.addRows(e.addRows);
+      for (const s of e.set) t.set(s.name, s.rows, s.values);
+      if (e.removeRows.length) t.removeRows(e.removeRows);
     }
     return NONE;
   }),
@@ -392,8 +392,8 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     asset: GUID, points: ROWS("the points to move"),
     new_positions: { schema: { kind: "numbers", allowEmpty: true }, doc: "x y z for each point, in the same order as points, meters." },
     correct_face_attributes: CORRECT(false),
-  }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.asset, true, a.correct_face_attributes === true);
+  }, (S, a, C) => {
+    const { mesh } = meshOf(C, S, a.asset, true, a.correct_face_attributes === true);
     const rows = rowsOf(C, mesh, "point", a.points, "points", "refuse"), xyz = Array.from(a.new_positions);
     if (xyz.length !== 3 * rows.length) fail(C, `new_positions: has ${xyz.length} numbers for ${rows.length} points (need ${3 * rows.length})`);
     xyz.forEach((v, i) => finite(C, `new_positions[${i}]`, v));
@@ -408,9 +408,9 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     distance: { schema: NUM, doc: "How far each point moves along its normal, meters; > 0 = fatten (outward), < 0 = shrink." },
     even: { schema: { kind: "boolean" }, optional: true, doc: "Offset Even: scale each point by its shell factor so the thickness stays even (default false, as in Blender)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const distance = finite(C, "distance", a.distance);
-    const { mesh } = meshOf(C, w, p, a.asset);
+    const { mesh } = meshOf(C, S, a.asset);
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };   // 同一个挪法：重复无害
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     const moved = atomic(C, () => shrinkFatten(mesh, input, distance, a.even === true));
@@ -429,8 +429,8 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     ray: { schema: { kind: "numbers" }, optional: true, doc: "With point or face: the cursor ray in this geometry's own space, [ox, oy, oz, dx, dy, dz] (meters)." },
     ring: { schema: { kind: "boolean" }, optional: true, doc: "Edge ring instead of edge loop (Blender's Ctrl+Alt click; ignored for face, as in Blender). Default false." },
     mode: { schema: { kind: "string" }, optional: true, doc: "replace (default): clear this geometry's selection first, then select; toggle: deselect when the start edge is already selected, else add (Blender's Shift+Alt click); add: always add, never take out (Shift double-click); remove: always take the loop out (Ctrl double-click)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const given = (["edge", "point", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of edge, point, face");
     const target: Dom = given[0], ring = a.ring === true, mode = has(a, "mode") ? a.mode : "replace";
@@ -473,7 +473,7 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
       if (diff.length) { glue.columns.write(d, MESH_COLUMNS.selected, diff, diff.map(() => (v ? 1 : 0))); changed += diff.length; }
     };
     const wanted = new Set(target === "face" ? faces : target === "edge" ? edges : edges.flatMap((x) => mesh.edgePoints(x)));   // 点模式：选边 = 选它的两头（Blender 冲刷）
-    if (clear) for (const d of ["point", "edge", "face"] as const) put(d, selectedElements(w, a.asset, d).filter((x) => !(d === target && wanted.has(x))), false);
+    if (clear) for (const d of ["point", "edge", "face"] as const) put(d, selectedElements(S.reader, a.asset, d).filter((x) => !(d === target && wanted.has(x))), false);
     put(target, [...wanted], select);
     // Blender（mouse_mesh_loop 末尾「Sets as active, useful for other tools」）：选上的时候点中的那一个成为 Active Selection；替换时先全不选，选择清单跟着清
     if (clear) glue.active.set(null);
@@ -490,13 +490,13 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     edge: { schema: NUM, optional: true, doc: "Index of the clicked edge." },
     face: { schema: NUM, optional: true, doc: "Index of the clicked face." },
     deselect: { schema: { kind: "boolean" }, optional: true, doc: "Take the linked part out of the selection instead of adding it (default false)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d);
     const r = selectLinked(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row });
-    const off = a.deselect === true, now = new Set(selectedElements(w, a.asset, r.domain));
+    const off = a.deselect === true, now = new Set(selectedElements(S.reader, a.asset, r.domain));
     const diff = r.rows.filter((x) => now.has(x) === off);
     if (diff.length) glue.columns.write(r.domain, MESH_COLUMNS.selected, diff, diff.map(() => (off ? 0 : 1)));
     else mesh.comment({ code: "selectionUnchanged" });
@@ -510,15 +510,15 @@ const ADD_MOVE_AND_PICK_COMMANDS = [
     edge: { schema: NUM, optional: true, doc: "Index of the clicked edge." },
     face: { schema: NUM, optional: true, doc: "Index of the clicked face." },
     deselect: { schema: { kind: "boolean" }, optional: true, doc: "Take them out of the selection instead of adding (default false)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length !== 1) fail(C, "give exactly one of point, edge, face");
     const d: Dom = given[0], [row] = rowsOf(C, mesh, d, [a[d]], d), off = a.deselect === true;
     const r = selectAround(mesh, d === "point" ? { point: row } : d === "edge" ? { edge: row } : { face: row }, (e) => edgeHasMark(glue, "sharp_edge", e));
     let changed = 0;
     for (const k of ["point", "edge", "face"] as const) {
-      const now = new Set(selectedElements(w, a.asset, k)), flip = r[k].filter((x) => now.has(x) === off);
+      const now = new Set(selectedElements(S.reader, a.asset, k)), flip = r[k].filter((x) => now.has(x) === off);
       if (flip.length) { glue.columns.write(k, MESH_COLUMNS.selected, flip, flip.map(() => (off ? 0 : 1))); changed += flip.length; }
     }
     if (!changed) mesh.comment({ code: "selectionUnchanged" });
@@ -531,10 +531,10 @@ const SELECT_MORE_LESS_PARAMS = {
   asset: GUID,
   face_step: { schema: BOOL, optional: true, doc: "Blender's Face Step: step across faces sharing a point (default true); false = across edges." },
 } as const satisfies Params;
-const selectMoreOrLess = (more: boolean) => (w: AssetWriter, p: WritePass, a: InferArgs<typeof SELECT_MORE_LESS_PARAMS>, C: string): AddedRows => {
-  const { mesh, glue } = meshOf(C, w, p, a.asset);
+const selectMoreOrLess = (more: boolean) => (S: MeshTables, a: InferArgs<typeof SELECT_MORE_LESS_PARAMS>, C: string): AddedRows => {
+  const { mesh, glue } = meshOf(C, S, a.asset);
   const g = a.asset, faceStep = a.face_step !== false;
-  const now = { points: selectedElements(w, g, "point"), edges: selectedElements(w, g, "edge"), faces: selectedElements(w, g, "face") };
+  const now = { points: selectedElements(S.reader, g, "point"), edges: selectedElements(S.reader, g, "edge"), faces: selectedElements(S.reader, g, "face") };
   const r = selectMoreLess(mesh, { points: new Set(now.points), edges: new Set(now.edges), faces: new Set(now.faces) }, more, faceStep);
   let changed = 0;
   for (const [d, before, after0] of [["point", now.points, r.points], ["edge", now.edges, r.edges], ["face", now.faces, r.faces]] as const) {
@@ -559,7 +559,7 @@ const SELECT_MORE_LESS_COMMANDS = [
 const KIND_PARAM = { schema: { kind: "string" }, doc: "point, edge or face." } as const;
 const kindOf = (C: string, field: string, v: unknown): Dom => { if (v !== "point" && v !== "edge" && v !== "face") fail(C, `${field}: ${String(v)} is not point, edge or face`); return v; };
 /** 把 rows 这一种的选中设成 on（只写变了的格），交回写了几格。 */
-const putSel = (glue: MeshGlue, w: AssetWriter, g: Guid, d: Dom, rows: readonly number[], on: boolean): number => {
+const putSel = (glue: MeshGlue, w: AssetReader, g: Guid, d: Dom, rows: readonly number[], on: boolean): number => {
   const now = new Set(selectedElements(w, g, d)), diff = [...new Set(rows)].filter((x) => now.has(x) !== on);
   if (diff.length) glue.columns.write(d, MESH_COLUMNS.selected, diff, diff.map(() => (on ? 1 : 0)));
   return diff.length;
@@ -577,8 +577,8 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     skip: { schema: NUM, optional: true, doc: "Checker along the path: how many to leave out in each repeat (0 or more; default 0 = none left out). Not used with fill." },
     nth: { schema: NUM, optional: true, doc: "Checker along the path: how many to take in each repeat (1 or more; default 1)." },
     offset: { schema: NUM, optional: true, doc: "Checker along the path: shift of the repeat (whole number; default 0)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset), g = a.asset, d = kindOf(C, "domain", a.domain);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset), g = a.asset, d = kindOf(C, "domain", a.domain);
     const [to] = rowsOf(C, mesh, d, [a.to], "to");
     let from: number;
     if (has(a, "from")) [from] = rowsOf(C, mesh, d, [a.from], "from");
@@ -587,15 +587,15 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 0, 1e6) : 0, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
     let path: number[] | null = null;
     if (from !== to) path = fill ? pathRegion(mesh, d, from, to) : d === "point" ? pathPoints(mesh, from, to, params) : d === "edge" ? pathEdges(mesh, from, to, params) : pathFaces(mesh, from, to, params);
-    const now = new Set(selectedElements(w, g, d));
+    const now = new Set(selectedElements(S.reader, g, d));
     let changed = 0;
     if (path && path.length) {
       const on = !path.every((x) => now.has(x));   // 全选着 = 拿掉，不然全选上（Blender 的 all_set）
       const take = fill ? path : path.filter((_, i) => checkerTest(interval, i - 1));   // 有序的路径从 -1 数起（Blender 的 depth = -1）
-      changed = putSel(glue, w, g, d, take, on);
+      changed = putSel(glue, S.reader, g, d, take, on);
     } else {
       if (from !== to) mesh.comment({ code: "noPathHere", kind: d, from, to });
-      changed = putSel(glue, w, g, d, [to], !now.has(to));
+      changed = putSel(glue, S.reader, g, d, [to], !now.has(to));
     }
     // Blender（editmesh_path.cc，track_active）：做完之后终点选着 = 它成为 Active Selection；没选着的由收尾清
     if (glue.columns.read(d, "selected", [to])[0] === 1) glue.active.set({ domain: d, row: to });
@@ -608,20 +608,20 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     type: { schema: { kind: "string" }, doc: `One of ${SIMILAR_TYPES.join(", ")}. Lengths and areas in meters; edge_length compares squared lengths, as Blender does.` },
     compare: { schema: { kind: "string" }, optional: true, doc: "equal (default), greater or less (Blender's Compare; not used by the yes/no types, and edge_face_angle always uses equal, as in Blender)." },
     threshold: { schema: NUM, optional: true, doc: "Blender's Threshold (0 to 100000; default 0.01, Blender's tool setting default). Angles: threshold × pi radians." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset), g = a.asset;
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset), g = a.asset;
     const type = a.type;
     if (!isOneOf(SIMILAR_TYPES, type)) fail(C, `type: ${String(a.type)} is not one of ${SIMILAR_TYPES.join(", ")}`);
     const compare = a.compare ?? "equal";
     if (!isOneOf(SIMILAR_COMPARES, compare)) fail(C, `compare: ${String(a.compare)} is not equal, greater or less`);
     const threshold = has(a, "threshold") ? finite(C, "threshold", a.threshold) : 0.01;
     if (!(threshold >= 0 && threshold <= 100000)) fail(C, `threshold: ${threshold} must be from 0 to 100000`);
-    const d = kindOfSimilar(type), sel = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
+    const d = kindOfSimilar(type), sel = selectedElements(S.reader, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
     if (!sel.length) { mesh.comment({ code: "nothingSelected", kind: d }); return NONE; }
     const col = (dom: Dom, name: MeshColumnName) => (x: number) => glue.columns.read(dom, name, [x])[0] ?? null;
     const seam = col("edge", "uv_seam"), sharp = col("edge", "sharp_edge"), mat = col("face", "material_slot");
     const add = selectSimilar(mesh, type, compare, threshold, sel, allOf(mesh, d), { seam: (e) => seam(e) === 1, sharp: (e) => sharp(e) === 1, material: (f) => mat(f) as number | null });
-    if (!putSel(glue, w, g, d, add, true)) mesh.comment({ code: "selectionUnchanged" });
+    if (!putSel(glue, S.reader, g, d, add, true)) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   }),
 
@@ -633,17 +633,17 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     multi_face: { schema: { kind: "boolean" }, optional: true, doc: "Edges with more than two faces. Default true." },
     non_contiguous: { schema: { kind: "boolean" }, optional: true, doc: "Edges between two faces with opposite windings. Default true." },
     points: { schema: { kind: "boolean" }, optional: true, doc: "Points that are loose, on wire or many-face edges, or where faces around them do not form one fan. Default true." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset), g = a.asset;
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset), g = a.asset;
     const o = { wire: flagArg(C, a, "wire", true), boundary: flagArg(C, a, "boundary", true), multiFace: flagArg(C, a, "multi_face", true), nonContiguous: flagArg(C, a, "non_contiguous", true), verts: flagArg(C, a, "points", true) };
     const r = selectNonManifold(mesh, o);
     let changed = 0;
     if (!flagArg(C, a, "extend", true)) {
       glue.active.set(null);   // Blender：先全不选，选择清单跟着清
       const keep = { point: new Set(r.points), edge: new Set(r.edges), face: new Set<number>() };
-      for (const d of ["point", "edge", "face"] as const) changed += putSel(glue, w, g, d, selectedElements(w, g, d).filter((x) => !keep[d].has(x)), false);
+      for (const d of ["point", "edge", "face"] as const) changed += putSel(glue, S.reader, g, d, selectedElements(S.reader, g, d).filter((x) => !keep[d].has(x)), false);
     }
-    changed += putSel(glue, w, g, "point", r.points, true) + putSel(glue, w, g, "edge", r.edges, true);
+    changed += putSel(glue, S.reader, g, "point", r.points, true) + putSel(glue, S.reader, g, "edge", r.edges, true);
     if (!changed) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   }),
@@ -656,8 +656,8 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     skip: { schema: NUM, optional: true, doc: "How many to deselect in each repeat (1 or more; default 1). Blender's Deselected." },
     nth: { schema: NUM, optional: true, doc: "How many to keep in each repeat (1 or more; default 1). Blender's Selected." },
     offset: { schema: NUM, optional: true, doc: "Shift of the repeat (whole number; default 0)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset), g = a.asset;
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset), g = a.asset;
     const given = (["point", "edge", "face"] as const).filter((k) => has(a, k));
     if (given.length > 1) fail(C, "give at most one of point, edge, face");
     const interval = { skip: has(a, "skip") ? intIn(C, "skip", a.skip, 1, 1e6) : 1, nth: has(a, "nth") ? intIn(C, "nth", a.nth, 1, 1e6) : 1, offset: has(a, "offset") ? intIn(C, "offset", a.offset, -1e6, 1e6) : 0 };
@@ -665,20 +665,20 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     const act = given.length ? null : glue.active.get();
     if (!given.length && !act) { mesh.comment({ code: "noActiveSelection" }); return NONE; }
     const d: Dom = given.length ? given[0] : act!.domain, start = given.length ? rowsOf(C, mesh, d, [a[d]], d)[0] : act!.row;
-    const sel = new Set(selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))));
+    const sel = new Set(selectedElements(S.reader, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))));
     if (!sel.has(start)) { mesh.comment({ code: "startNotSelected", kind: d, row: start }); return NONE; }
-    if (!putSel(glue, w, g, d, checkerDeselect(mesh, d, start, sel, interval), false)) mesh.comment({ code: "selectionUnchanged" });
+    if (!putSel(glue, S.reader, g, d, checkerDeselect(mesh, d, start, sel, interval), false)) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   }),
 
   defineFreeformCommand("mesh.select_sharp_edges", "Selects edges between exactly two faces whose normals differ by more than sharpness, the way Blender's Select Sharp Edges does. Adds to the edge selection.", {
     asset: GUID,
     sharpness: { schema: NUM, optional: true, doc: "Radians (0.01 degrees to pi; default 30 degrees, as in Blender)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const sharpness = has(a, "sharpness") ? finite(C, "sharpness", a.sharpness) : (30 * Math.PI) / 180;
     if (!(sharpness >= (0.01 * Math.PI) / 180 - 1e-12 && sharpness <= Math.PI + 1e-9)) fail(C, `sharpness: ${sharpness} must be from 0.01 degrees to pi`);
-    if (!putSel(glue, w, a.asset, "edge", selectSharpEdges(mesh, sharpness), true)) mesh.comment({ code: "selectionUnchanged" });
+    if (!putSel(glue, S.reader, a.asset, "edge", selectSharpEdges(mesh, sharpness), true)) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   }),
 
@@ -687,12 +687,12 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     ratio: { schema: NUM, optional: true, doc: "Share of the elements, 0 to 1 (default 0.5)." },
     seed: { schema: NUM, optional: true, doc: "Whole number 0 or more (default 0)." },
     deselect: { schema: { kind: "boolean" }, optional: true, doc: "Deselect them instead (Blender's Action: Deselect; default false)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset), d = kindOf(C, "domain", a.domain);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset), d = kindOf(C, "domain", a.domain);
     const ratio = has(a, "ratio") ? finite(C, "ratio", a.ratio) : 0.5;
     if (!(ratio >= 0 && ratio <= 1)) fail(C, `ratio: ${ratio} must be from 0 to 1`);
     const seed = has(a, "seed") ? intIn(C, "seed", a.seed, 0, 0xffffffff) : 0;
-    if (!putSel(glue, w, a.asset, d, selectRandom(mesh, d, ratio, seed), !flagArg(C, a, "deselect", false))) mesh.comment({ code: "selectionUnchanged" });
+    if (!putSel(glue, S.reader, a.asset, d, selectRandom(mesh, d, ratio, seed), !flagArg(C, a, "deselect", false))) mesh.comment({ code: "selectionUnchanged" });
     return NONE;
   }),
 
@@ -700,8 +700,8 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     asset: GUID,
     axes: { schema: { kind: "string" }, optional: true, doc: "Letters from x, y, z (default x)." },
     extend: { schema: { kind: "boolean" }, optional: true, doc: "Keep the current selection and add the mirror (default false = the mirror replaces it)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset), g = a.asset;
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset), g = a.asset;
     const axesStr = has(a, "axes") ? String(a.axes) : "x";
     if (!/^[xyz]+$/.test(axesStr) || new Set(axesStr).size !== axesStr.length) fail(C, `axes: ${axesStr} must be letters from x, y, z, each at most once`);
     const extend = flagArg(C, a, "extend", false);
@@ -709,15 +709,15 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     let changed = 0, failed = 0;
     for (const axis of [0, 1, 2] as const) {
       if (!axesStr.includes("xyz"[axis])) continue;
-      const live = (d: Dom) => selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
+      const live = (d: Dom) => selectedElements(S.reader, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x)));
       const sel = { points: live("point"), edges: live("edge"), faces: live("face") };
       if (!sel.points.length && !sel.edges.length && !sel.faces.length) continue;
       const r = selectMirror(mesh, axis, sel);
       failed += r.failed;
       const got = { point: r.points, edge: r.edges, face: r.faces };
       for (const d of ["point", "edge", "face"] as const) {
-        if (!extend) { const keep = new Set(got[d]); changed += putSel(glue, w, g, d, selectedElements(w, g, d).filter((x) => !keep.has(x)), false); }
-        changed += putSel(glue, w, g, d, got[d], true);
+        if (!extend) { const keep = new Set(got[d]); changed += putSel(glue, S.reader, g, d, selectedElements(S.reader, g, d).filter((x) => !keep.has(x)), false); }
+        changed += putSel(glue, S.reader, g, d, got[d], true);
       }
     }
     if (failed) mesh.comment({ code: "mirrorUnmatched", count: failed });
@@ -733,19 +733,19 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     normal_flip: { schema: { kind: "boolean" }, optional: true, doc: "Flip the normals of the new side faces (Blender's Flip Normals; default false)." },
     dissolve_ortho: { schema: { kind: "boolean" }, optional: true, doc: "Extrude Manifold: side faces perpendicular to the extrusion join the face next to them (Blender's Dissolve Orthogonal Edges; default false)." },
     steps: { schema: NUM, optional: true, doc: "Extrude this many times, each time from the part the previous time made, each time moved by offset / along (Blender's Extrude Repeat; whole number 1 to 1000, default 1)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：从老内核换到新的底层动作（src/freeform/ops/extrude.ts，照 Blender）
     // 2026-11-29（Claude Opus 5.5）：加 even / normalFlip / dissolveOrtho；新侧边的接缝、棱照 Blender 的 bm_extrude_region_edge_flag 从新点上两边都有面的边带过来。
     if (has(a, "offset") && has(a, "along")) fail(C, "give offset or along, not both");
     const o = has(a, "offset") ? vec(C, "offset", a.offset) : { x: 0, y: 0, z: 0 }, along = has(a, "along") ? finite(C, "along", a.along) : null;
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     const even = a.even === true, steps = stepsOf(C, a);
     atomic(C, () => { let cur = input; for (let step = 0; step < steps; step++) {   // 2026-12-02（UX 表第 44 件，打数「量 *N」「量 /N」）：照 Blender 的 Extrude Repeat，下一次从这一次长出来的那份接着挤
       const input = cur;
       const dirs = along !== null ? extrudeDirections(mesh, input) : null;
-      const r = extrudeRegion(mesh, input, { normalFlip: a.normal_flip === true, dissolveOrtho: a.dissolve_ortho === true, edgesExclude: onClipPlanes(w, a.asset, mesh, input.faces) });
+      const r = extrudeRegion(mesh, input, { normalFlip: a.normal_flip === true, dissolveOrtho: a.dissolve_ortho === true, edgesExclude: onClipPlanes(S.reader, a.asset, mesh, input.faces) });
       const at = new Float64Array(3 * r.copies.length);
       const live = r.copies.map((c) => mesh.pointAlive(c));   // 流形挤出塌掉的点只会是原来的点，新点都还在；照样只挪活着的
       const rows = r.copies.filter((_, i) => live[i]), src = r.sources.filter((_, i) => live[i]);
@@ -777,13 +777,13 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
     asset: GUID, faces: ROWS("the faces to extrude"),
     along: { schema: NUM, optional: true, doc: "How far each face moves along its own normal, meters (default 0 = leave it in place)." },
     steps: { schema: NUM, optional: true, doc: "Extrude this many times, each time from the faces the previous time made, each time moved by along (as Blender's Extrude Repeat; whole number 1 to 1000, default 1)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const along = has(a, "along") ? finite(C, "along", a.along) : 0, steps = stepsOf(C, a);
-    const { mesh, glue } = meshOf(C, w, p, a.asset), fs0 = rowsOf(C, mesh, "face", a.faces, "faces");
+    const { mesh, glue } = meshOf(C, S, a.asset), fs0 = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs0.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     atomic(C, () => { let fs = fs0; for (let step = 0; step < steps && fs.length; step++) {   // 2026-12-02（UX 表第 44 件）：下一次从这一次复制出来的面接着挤
       const no = new Map(fs.map((f) => { const n = faceNormal(mesh, f); return [f, n] as const; }));
-      const planes = clipSource ? clipSource(w, a.asset) : [];
+      const planes = clipSource ? clipSource(S.reader, a.asset) : [];
       const r = extrudeFaces(mesh, fs, planes.length ? (x, y) => { const px = mesh.pointAt(x), py = mesh.pointAt(y); return planes.some(({ axis }) => px[axis] === 0 && py[axis] === 0); } : undefined);
       if (along !== 0) {
         const at = new Float64Array(3 * r.copies.length);
@@ -808,13 +808,13 @@ const SELECT_AND_EXTRUDE_COMMANDS = [
 //   mesh.duplicate_move = Blender 的 MESH_OT_duplicate_move（那个宏：MESH_OT_duplicate 接 TRANSFORM_OT_translate，value = 挪多少）。两条共用下面这一份。
 /** 复制几条命令共用的参数：哪样东西、点 / 边 / 面的行号（都可以不给）、路线（只有抄进 dest 时用）。 */
 interface DuplicateArgs { readonly asset: Guid; readonly points?: RowsArg; readonly edges?: RowsArg; readonly faces?: RowsArg; readonly route?: RouteArg }
-const runDuplicate = (w: AssetWriter, p: WritePass, a: DuplicateArgs, C: string, value: Pt): AddedRows => {
-  const g = a.asset, { mesh, glue } = meshOf(C, w, p, g);
+const runDuplicate = (S: MeshTables, a: DuplicateArgs, C: string, value: Pt): AddedRows => {
+  const g = a.asset, { mesh, glue } = meshOf(C, S, g);
   const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
   if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
   atomic(C, () => {
     // 选区照 Blender（edbm_duplicate_exec）：先全不选（EDBM_flag_disable_all，整份网格），再选上抄出来的全部点、边、面（geom.out）
-    const was = { point: selectedElements(w, g, "point"), edge: selectedElements(w, g, "edge"), face: selectedElements(w, g, "face") };
+    const was = { point: selectedElements(S.reader, g, "point"), edge: selectedElements(S.reader, g, "edge"), face: selectedElements(S.reader, g, "face") };
     const active = glue.active.get();
     const r = duplicate(mesh, input);
     for (const d of ["point", "edge", "face"] as const) {
@@ -841,13 +841,13 @@ const runDuplicate = (w: AssetWriter, p: WritePass, a: DuplicateArgs, C: string,
 //   （Blender 的 bmo_duplicate 的 dest：「Duplicate Geometry … optionally into a destination mesh」）。哪些行跟着走和不给 dest 时一样（duplicateClosure）；
 //   表和表之间怎么抄在 kernel/edit-mesh-on-asset.ts 的 copyRowsAcross；位置乘 route 的矩阵，经目标那一份的接口写（单位归它）。
 //   选区：源那一份不动；dest 里先全不选、再选上抄过去的（dest 的 Active Selection 指着的不再选中 = 收尾时清空）。原来的不动、不连着。
-const runDuplicateInto = (w: AssetWriter, p: WritePass, a: DuplicateArgs, dest: Guid, C: string, all = false, given?: { readonly faces: number[]; readonly edges: number[]; readonly points: number[] }): AddedRows => {
+const runDuplicateInto = (S: MeshTables, a: DuplicateArgs, dest: Guid, C: string, all = false, given?: { readonly faces: number[]; readonly edges: number[]; readonly points: number[] }): AddedRows => {
   const g = a.asset, M = routeMatrix(C, a.route);
-  const src = meshOf(C, w, p, g);
-  if (!w.has(dest)) cancel(C, "assetNotFound", { guid: dest }, `dest: ${dest} is not in this file`);
-  const destType = geometryTypeName(w, dest);
+  const src = meshOf(C, S, g);
+  if (!S.reader.has(dest)) cancel(C, "assetNotFound", { guid: dest }, `dest: ${dest} is not in this file`);
+  const destType = geometryTypeName(S.reader, dest);
   if (destType !== MESH_GEOMETRY_TYPE.name) cancel(C, "destNotThisGeometry", { guid: dest, geometryType: destType ?? "unknown" }, `dest: the geometry type of ${dest} is ${JSON.stringify(destType)}, not ${MESH_GEOMETRY_TYPE.name}`);
-  const dst = dest === g ? src : meshOf(C, w, p, dest);
+  const dst = dest === g ? src : meshOf(C, S, dest);
   // all = 整份（mesh.duplicate_all）：全部的点、边、面；一样都没有 = 没有东西可抄，什么都不做
   const input = given ? given : all ? { faces: allOf(src.mesh, "face"), edges: allOf(src.mesh, "edge"), points: src.mesh.allPoints() } : { faces: rowsOf(C, src.mesh, "face", a.faces, "faces"), edges: rowsOf(C, src.mesh, "edge", a.edges, "edges"), points: rowsOf(C, src.mesh, "point", a.points, "points") };
   if (!input.faces.length && !input.edges.length && !input.points.length) {
@@ -860,8 +860,8 @@ const runDuplicateInto = (w: AssetWriter, p: WritePass, a: DuplicateArgs, dest: 
     const x = at[3 * i], y = at[3 * i + 1], z = at[3 * i + 2];
     for (let r = 0; r < 3; r++) at[3 * i + r] = M[4 * r] * x + M[4 * r + 1] * y + M[4 * r + 2] * z + M[4 * r + 3];
   }
-  const was = { point: selectedElements(w, dest, "point"), edge: selectedElements(w, dest, "edge"), face: selectedElements(w, dest, "face") };
-  const r = copyRowsAcross(w, p, g, dest, take);
+  const was = { point: selectedElements(S.reader, dest, "point"), edge: selectedElements(S.reader, dest, "edge"), face: selectedElements(S.reader, dest, "face") };
+  const r = copyRowsAcross(S, g, dest, take);
   if (r.kind !== "ok") cancel(C, "columnMismatch", { table: r.table, column: r.column }, `${r.table}.${r.column} is declared differently in ${g} and in ${dest}; values are not converted`);
   atomic(C, () => {
     dst.mesh.movePoints(r.points, at);
@@ -878,10 +878,10 @@ const DUPLICATE_COMMANDS = [
     asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     dest: { schema: { kind: "guid" }, optional: true, doc: "The definition whose mesh gets the copies (default: the same geometry)." },
     route: { schema: ROUTE_SCHEMA, optional: true, doc: "Only with dest: the way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
-  }, (w, p, a, C) => {
-    if (a.dest !== undefined) return runDuplicateInto(w, p, a, a.dest, C);
+  }, (S, a, C) => {
+    if (a.dest !== undefined) return runDuplicateInto(S, a, a.dest, C);
     if (has(a, "route")) fail(C, "route is only for dest");
-    return runDuplicate(w, p, a, C, { x: 0, y: 0, z: 0 });
+    return runDuplicate(S, a, C, { x: 0, y: 0, z: 0 });
   }),
   // 部件引擎工单第 10 刀（2026-12-06 Claude Fable 5.2）：整份几何抄进另一个定义——统筹的系统（部件引擎的 part.explode）不认识行号，只说「这样东西的整份几何」。
   //   和 mesh.duplicate 带 dest 是同一份程序（上面的 runDuplicateInto），点名的换成全部。经 API 的登记里这一家的声明（GEOMETRY 里的 duplicateAll）被找到。
@@ -889,7 +889,7 @@ const DUPLICATE_COMMANDS = [
     asset: GUID,
     dest: { schema: { kind: "guid" }, doc: "The definition whose mesh gets the copies." },
     route: { schema: ROUTE_SCHEMA, optional: true, doc: "The way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
-  }, (w, p, a, C) => runDuplicateInto(w, p, a, a.dest, C, true)),
+  }, (S, a, C) => runDuplicateInto(S, a, a.dest, C, true)),
   // 2026-12-06（Claude Fable 5.2；user 12-06：「整张被围住才带上」「也许seprate好，更加有语义」）：分出来 = Blender 的 Separate › Selection（mesh_separate_selected）。
   //   ① 给的点、边、面往高维推：整个被围住的边、面带上（selection cohomology 往高维的那一半，拓扑小库的 containedCells；Blender 是选的时候就推好的）；
   //   ② 抄进 dest（和 mesh.duplicate 带 dest 同一份程序）；
@@ -899,8 +899,8 @@ const DUPLICATE_COMMANDS = [
     asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     dest: { schema: { kind: "guid" }, doc: "The definition whose mesh gets what is separated (not this one)." },
     route: { schema: ROUTE_SCHEMA, optional: true, doc: "The way from this geometry's layer to dest's layer (default: both have the same coordinates)." },
-  }, (w, p, a, C) => {
-    const g = a.asset, { mesh, glue } = meshOf(C, w, p, g);
+  }, (S, a, C) => {
+    const g = a.asset, { mesh, glue } = meshOf(C, S, g);
     if (a.dest === g) fail(C, "dest: separating into the same geometry does nothing; give another definition");
     const input = { faces: rowsOf(C, mesh, "face", a.faces, "faces"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), points: rowsOf(C, mesh, "point", a.points, "points") };
     if (!input.faces.length && !input.edges.length && !input.points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
@@ -910,7 +910,7 @@ const DUPLICATE_COMMANDS = [
     }, input);
     const more = { faces: up.faces.length - input.faces.length, edges: up.edges.length - input.edges.length };
     const given = { faces: up.faces, edges: up.edges, points: input.points }, take = duplicateClosure(mesh, given);
-    const out = runDuplicateInto(w, p, a, a.dest, C, false, given);
+    const out = runDuplicateInto(S, a, a.dest, C, false, given);
     atomic(C, () => {
       separateRemove(mesh, take.faces, take.edges, take.points);
       for (const d of ["point", "edge", "face"] as const) {
@@ -925,7 +925,7 @@ const DUPLICATE_COMMANDS = [
   defineFreeformCommand("mesh.duplicate_move", "Duplicate and move, the way Blender's Add Duplicate does (MESH_OT_duplicate_move = MESH_OT_duplicate, then TRANSFORM_OT_translate): duplicates as mesh.duplicate does, then moves the copies by value. Lengths in meters.", {
     asset: GUID, faces: ROWS("faces", true), edges: ROWS("edges", true), points: ROWS("points", true),
     value: { schema: VEC3, optional: true, doc: "How far the copies move, meters, in this geometry's own space (Blender's translate value; default [0, 0, 0] = leave them in place)." },
-  }, (w, p, a, C) => runDuplicate(w, p, a, C, has(a, "value") ? vec(C, "value", a.value) : { x: 0, y: 0, z: 0 })),
+  }, (S, a, C) => runDuplicate(S, a, C, has(a, "value") ? vec(C, "value", a.value) : { x: 0, y: 0, z: 0 })),
 
   // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：老内核的 mesh.cutFace（只切一张面、一条路）换成 mesh.knife（一张刀网、可以跨面），
   //   新的底层动作 src/freeform/ops/knife.ts，照 Blender 的 knife_make_cuts。刀网怎么从屏幕上来归刀那个工具。
@@ -933,8 +933,8 @@ const DUPLICATE_COMMANDS = [
     asset: GUID,
     points: { schema: { kind: "list", of: { kind: "json" } }, doc: "Knife points: {point: index} on a point; {edge: index, t} on an edge, t from the edge's first point (between 0 and 1); {face: index, at: [x, y, z]} inside a face, meters." },
     edges: { schema: { kind: "list", of: { kind: "json" } }, doc: "Knife edges {a, b, face}: a, b = indexes into points; face = index of the face this piece of the cut lies in (both ends must be on it)." },
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const obj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
     const only = (s: Record<string, unknown>, keys: readonly string[]) => Object.keys(s).length === keys.length && keys.every((k) => has(s, k));
     const one = (d: Dom, v: unknown, field: string) => rowsOf(C, mesh, d, [v], field)[0];
@@ -978,7 +978,7 @@ const DUPLICATE_COMMANDS = [
 //   桥接照 Blender 4.5 的 MESH_OT_bridge_edge_loops（bmo_bridge.cc + subdivide_edgering），算法在 ops/bridge.ts、ops/subdivide-edgering.ts；
 //   放样 = NURBS 蒙皮（src/utilities/nurbs/），截面的来源、排先后、对齐照桥接，算法在 ops/loft.ts。只有命令，界面没接。
 /** 做完选区照 Blender（edbm_bridge_edge_loops_for_single_editmesh：先全不选，再选新面，带冲刷）。 */
-const selectOnly = (w: AssetWriter, g: Guid, mesh: EditMesh, glue: MeshGlue, faces: readonly number[]) => {
+const selectOnly = (w: AssetReader, g: Guid, mesh: EditMesh, glue: MeshGlue, faces: readonly number[]) => {
   for (const d of ["point", "edge", "face"] as const) { const was = selectedElements(w, g, d).filter((x) => (d === "point" ? mesh.pointAlive(x) : d === "edge" ? mesh.edgeAlive(x) : mesh.faceAlive(x))); if (was.length) glue.columns.write(d, MESH_COLUMNS.selected, was, was.map(() => 0)); }
   const fs = faces.filter((f) => mesh.faceAlive(f)), es = new Set<number>(), ps = new Set<number>();
   for (const f of fs) for (const c of mesh.ringCorners(f)) { const e = mesh.cornerEdge(c); if (e >= 0) es.add(e); ps.add(mesh.cornerPoint(c)); }
@@ -999,7 +999,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     smoothness: { schema: NUM, optional: true, doc: "How much the cuts curve (0 to 1000; default 1)." },
     profile_shape: { schema: { kind: "string" }, optional: true, doc: "Shape of the size change along the bridge: smooth (default) | sphere | root | inverse_square | sharp | linear." },
     profile_factor: { schema: NUM, optional: true, doc: "How much the cut loops shrink (< 0) or grow (> 0) in the middle (-1000 to 1000; default 0)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const type = a.type ?? "single";
     if (!isOneOf(BRIDGE_TYPES, type)) fail(C, `type: ${String(a.type)} is not one of ${BRIDGE_TYPES.join(", ")}`);
     const merge = a.merge === true;
@@ -1015,7 +1015,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     if (!isOneOf(FALLOFFS, profileShape)) fail(C, `profile_shape: ${String(profileShape)} is not one of ${FALLOFFS.join(", ")}`);
     const profileFactor = has(a, "profile_factor") ? finite(C, "profile_factor", a.profile_factor) : 0;
     if (Math.abs(profileFactor) > 1000) fail(C, `profile_factor: ${profileFactor} must be from -1000 to 1000`);
-    const g = a.asset, { mesh, glue } = meshOf(C, w, p, g);
+    const g = a.asset, { mesh, glue } = meshOf(C, S, g);
     const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!es.length && !fs.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "give the edges (or faces) of two or more loops");
     let r: ReturnType<typeof bridgeEdgeLoops>;
@@ -1027,7 +1027,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
       return refuse(C, msg(e));
     }
     if (!merge && !r.faces.length) mesh.comment({ code: "bridgeNoNewFaces", removed: r.removedFaces });   // 两圈对着的点之间本来就有面（方块的上下两面）：同 Blender，不重建；选着的面照样挖掉
-    if (!merge) atomic(C, () => selectOnly(w, g, mesh, glue, r.faces));
+    if (!merge) atomic(C, () => selectOnly(S.reader, g, mesh, glue, r.faces));
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   }),
   defineFreeformCommand("mesh.loft", "Lofts a smooth NURBS surface through two or more edge loops (sections) and meshes it as quads: the surface goes exactly through every point of every loop (global surface interpolation / skinning, The NURBS Book 9.2.5 and 10.3), cuts rows are added between each two loops. Loops are found, ordered and aligned as Bridge Edge Loops does; every loop needs the same number of points and all open or all closed. With faces given, they are removed and their boundary loops are used.", {
@@ -1039,12 +1039,12 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     // 2026-12-03（Claude Opus 5.5）：user「放样可以做1留个口子，虽然现在用不着但是口子可以留着」——选择没记住先后，以后由交互把先后递进来
     sections: { schema: { kind: "list", of: { kind: "numbers", of: "i32" } }, optional: true, doc: "Give the sections directly instead of edges / faces: an ordered list of sections, each an ordered list of point indices (all the same length). Point i of section k connects to point i of section k + 1; nothing is reordered, flipped or rotated, and the face direction follows the given order. Needs sections_closed." },
     sections_closed: { schema: { kind: "boolean" }, optional: true, doc: "With sections: each section is closed (its last point joins its first)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 0, 1000) : 4;
     const degree = has(a, "degree") ? intIn(C, "degree", a.degree, 1, 7) : 3;
     const method = a.method ?? "chord";
     if (!isOneOf(LOFT_METHODS, method)) fail(C, `method: ${String(method)} is not one of chord, centripetal`);
-    const g = a.asset, { mesh, glue } = meshOf(C, w, p, g);
+    const g = a.asset, { mesh, glue } = meshOf(C, S, g);
     const sections = a.sections, given = sections !== undefined;
     if (given && (has(a, "edges") || has(a, "faces"))) fail(C, "sections: give either sections or edges / faces, not both");
     if (given && !has(a, "sections_closed")) fail(C, "sections_closed: say whether the given sections are closed");
@@ -1058,7 +1058,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
         if (e instanceof LoftRefused) cancel(C, `loft.${e.code}`, { loops: e.loops }, e.message);
         return refuse(C, msg(e));
       }
-      atomic(C, () => selectOnly(w, g, mesh, glue, r.faces));
+      atomic(C, () => selectOnly(S.reader, g, mesh, glue, r.faces));
       return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
     }
     const es = rowsOf(C, mesh, "edge", a.edges, "edges"), fs = rowsOf(C, mesh, "face", a.faces, "faces");
@@ -1068,7 +1068,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
       if (e instanceof LoftRefused) cancel(C, `loft.${e.code}`, { loops: e.loops }, e.message);
       return refuse(C, msg(e));
     }
-    atomic(C, () => selectOnly(w, g, mesh, glue, r.faces));
+    atomic(C, () => selectOnly(S.reader, g, mesh, glue, r.faces));
     return { points: glue.book.born("point"), edges: glue.book.born("edge"), faces: glue.book.born("face") };
   }),
 
@@ -1080,7 +1080,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     falloff: { schema: { kind: "string" }, optional: true, doc: "Smoothness falloff: inverse_square (default) | smooth | sphere | root | sharp | linear." },
     factor: { schema: NUM, optional: true, doc: "Edge slide after the cut (-1 to 1; default 0 = in the middle); positive = towards the start edge's second point." },
     correct_face_attributes: CORRECT(true),
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const cuts = has(a, "cuts") ? intIn(C, "cuts", a.cuts, 1, 64) : 1;
     const smooth = has(a, "smoothness") ? finite(C, "smoothness", a.smoothness) : 0;
     if (Math.abs(smooth) > 1000) fail(C, `smoothness: ${smooth} must be from -1000 to 1000`);
@@ -1088,7 +1088,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     if (!isOneOf(FALLOFFS, falloff)) fail(C, `falloff: ${String(falloff)} is not one of ${FALLOFFS.join(", ")}`);
     const factor = has(a, "factor") ? finite(C, "factor", a.factor) : 0;
     if (!(factor >= -1 && factor <= 1)) fail(C, `factor: ${factor} must be from -1 to 1`);
-    const { mesh, glue } = meshOf(C, w, p, a.asset, true, a.correct_face_attributes !== false), [e] = rowsOf(C, mesh, "edge", [a.edge], "edge");
+    const { mesh, glue } = meshOf(C, S, a.asset, true, a.correct_face_attributes !== false), [e] = rowsOf(C, mesh, "edge", [a.edge], "edge");
     atomic(C, () => {
       const r = loopCut(mesh, e, { cuts, smooth, falloff, factor });
       // 选区照 Blender（BM_mesh_esubdivide 的 seltype）：环切 = 碰过的先全不选、再选连出来的边（连带两头的点）；起头只有线 = 选切出来的点和边；旁边没有四边形 = 不选。
@@ -1106,9 +1106,9 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
   defineFreeformCommand("mesh.delete_elements", "Deletes points / edges / faces the way Blender's Delete menu does: a face goes with its corners, an edge no face goes along any more goes with it, and points left with no edge or face go too.", {
     asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
     only: { schema: { kind: "boolean" }, optional: true, doc: "Delete just these and leave everything else behind (default false). Faces: Blender's Only Faces (their edges and points stay). Edges: Blender's Only Edges & Faces (the faces along them go, their points stay). Points cannot be given with it." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const only = a.only === true;
-    const { mesh } = meshOf(C, w, p, a.asset);
+    const { mesh } = meshOf(C, S, a.asset);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     if (only && points.length) fail(C, "only: deleting a point always takes its edges and faces; give faces or edges");
@@ -1119,8 +1119,8 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
   // 2026-11-28（Claude Fable 5.2；user「删除相关的其他东西做完」）：删松散的（Blender 的 Clean Up › Delete Loose，edbm_delete_loose_exec）
   defineFreeformCommand("mesh.delete_loose", "Deletes the loose ones among what is given, the way Blender's Delete Loose does: faces that share no edge with another face, edges with no face, points with no edge. Faces first, then edges, then points.", {
     asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
-  }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.asset);
+  }, (S, a, C) => {
+    const { mesh } = meshOf(C, S, a.asset);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     atomic(C, () => {
@@ -1138,11 +1138,11 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     face_split: { schema: { kind: "boolean" }, optional: true, doc: "Points and edges: first split the corners off the surrounding faces, so those faces are not joined into one (default false). Blender's use_face_split." },
     boundary_tear: { schema: { kind: "boolean" }, optional: true, doc: "Points only: on an open border, remove the corner instead of joining across it (default false). Blender's use_boundary_tear." },
     angle_threshold: { schema: NUM, optional: true, doc: "Edges only: with use_points, do not dissolve a point where its two edges turn by more than this, radians (0 to pi; default pi = no limit). Blender's angle_threshold." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const flag = (k: "use_points" | "face_split" | "boundary_tear"): boolean | undefined => (has(a, k) ? a[k] === true : undefined);
     const angle = has(a, "angle_threshold") ? finite(C, "angle_threshold", a.angle_threshold) : undefined;
     if (angle !== undefined && !(angle >= 0 && angle <= Math.PI + 1e-9)) fail(C, `angle_threshold: ${angle} must be from 0 to pi`);
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const faces = rowsOf(C, mesh, "face", a.faces, "faces"), edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!faces.length && !edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     atomic(C, () => {
@@ -1169,13 +1169,13 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     angle_limit: { schema: NUM, optional: true, doc: "Max angle, radians (0 to pi; default 5 degrees; more than 90 degrees counts as 90, as in Blender). Blender's angle_limit." },
     dissolve_boundaries: { schema: { kind: "boolean" }, optional: true, doc: "Remove every given point that has exactly two edges, whatever the angle (default false). Blender's use_dissolve_boundaries." },
     delimit: { schema: { kind: "json" }, optional: true, doc: "What stops faces from joining: a list of \"normal\" (faces wound opposite ways), \"material\", \"uv_seam\", \"sharp\". Default [\"normal\"], as in Blender." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const angleLimit = has(a, "angle_limit") ? finite(C, "angle_limit", a.angle_limit) : undefined;
     if (angleLimit !== undefined && !(angleLimit >= 0 && angleLimit <= Math.PI + 1e-9)) fail(C, `angle_limit: ${angleLimit} must be from 0 to pi`);
     const delimit = a.delimit ?? ["normal"];
     if (!Array.isArray(delimit) || delimit.some((d) => typeof d !== "string" || !isOneOf(DELIMITS, d))) fail(C, `delimit: a list of ${DELIMITS.join(", ")}`);
     const by = new Set(delimit.filter((d): d is string => typeof d === "string"));
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const edges = rowsOf(C, mesh, "edge", a.edges, "edges"), points = rowsOf(C, mesh, "point", a.points, "points");
     if (!edges.length && !points.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges");
     // 分界里要读列的三种在这里包好交给算法（算法不认识列）：接缝、棱（Blender：边没有标「平滑」；我们的棱是单独一列）、两边材质不一样
@@ -1193,9 +1193,9 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
   defineFreeformCommand("mesh.dissolve_degenerate", "Dissolves degenerate geometry among the given edges, the way Blender's Degenerate Dissolve does: collapses edges shorter than the distance and clips face corners that have folded flat onto a line.", {
     asset: GUID, edges: ROWS("the edges to look among"),
     distance: { schema: NUM, optional: true, doc: "Shorter than this counts as zero, meters (more than 0; default 0.0001, as in Blender). Blender's threshold." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const dist = has(a, "distance") ? positive(C, "distance", a.distance) : 0.0001;
-    const { mesh } = meshOf(C, w, p, a.asset), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh } = meshOf(C, S, a.asset), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     atomic(C, () => {
       const r = dissolveDegenerate(mesh, es, dist);
@@ -1216,12 +1216,12 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
     select_outer: { schema: { kind: "boolean" }, optional: true, doc: "Select the new ring of faces instead of the given faces (Blender's Select Outer; default false)." },
     clamp_overlap: { schema: { kind: "boolean" }, optional: true, doc: "Stop at the smallest inner ring (just before an inner edge shrinks to nothing and the ring folds over) instead of overshooting; individual = each face stops on its own (default false, as in Blender, whose Inset has no clamp; name from Bevel's clamp_overlap). Comments inset.clamped with the width used." },
     correct_face_attributes: CORRECT(true),
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     // 2026-11-28（Claude Opus 5.5）：从老内核换到新的底层动作（src/freeform/ops/inset.ts，照 Blender）；不再按「这张面最多能收多少」停住
     const d = finite(C, "distance", a.distance);
     if (d < 0) fail(C, `distance: ${d} must be 0 or more`);
     const depth = has(a, "depth") ? finite(C, "depth", a.depth) : 0;
-    const { mesh, glue } = meshOf(C, w, p, a.asset, true, a.correct_face_attributes !== false), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+    const { mesh, glue } = meshOf(C, S, a.asset, true, a.correct_face_attributes !== false), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     const o = { thickness: d, depth, even: a.even !== false, relative: a.relative === true, clampOverlap: a.clamp_overlap === true }, report: InsetReport = { clampedTo: null };
     atomic(C, () => {
@@ -1238,7 +1238,7 @@ const BRIDGE_CUT_DELETE_INSET_COMMANDS = [
       //     夹的话内圈贴回坐标面，靠镜像面的那张外圈面躺进坐标面里。
       const rims = a.individual === true
         ? glue.clip.free(() => insetIndividual(mesh, fs, o, report))
-        : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edge_rail === true, depthFaces: fs, edgesExclude: onClipPlanes(w, a.asset, mesh, tagged) }, report);
+        : insetRegion(mesh, tagged, { ...o, boundary: !outset && a.boundary !== false, edgeRail: a.edge_rail === true, depthFaces: fs, edgesExclude: onClipPlanes(S.reader, a.asset, mesh, tagged) }, report);
       if (report.clampedTo !== null) mesh.comment({ code: "inset.clamped", width: report.clampedTo });   // 停在最小了：说一句实际多宽（同倒角的 bevel.clamped）
       // 选区照 Blender（editmesh_inset.cc：插完先全不选、再选「faces」；开了「选外圈」= 选 faces.out）：新长的外圈面照着样板面建、把「选中」也抄过来了
       const born = glue.book.born("face"), all = [...new Set([...born, ...tagged, ...fs])].filter((f) => mesh.faceAlive(f));
@@ -1343,9 +1343,9 @@ const BEVEL_COMMANDS = [
   defineFreeformCommand("mesh.bevel_edges", "Bevels edges the way Blender's Bevel (affect edges) does, ported from bmesh_bevel.cc: every width type, profile, miter, corner fill and clamp option. Width in meters (percent: 0 to 100).", {
     asset: GUID, edges: ROWS("the edges to bevel"), width: { schema: NUM, doc: "Bevel amount (more than 0): meters, or percent when offset_type is percent." },
     ...BEVEL_PARAMS,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const wd = positive(C, "width", a.width);
-    const { mesh, glue } = meshOf(C, w, p, a.asset), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh, glue } = meshOf(C, S, a.asset), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     const near = [...new Set(es.flatMap((e) => mesh.edgePoints(e)))];
     const o = bevelOptions(C, a, mesh, glue, near, wd);
@@ -1356,9 +1356,9 @@ const BEVEL_COMMANDS = [
   defineFreeformCommand("mesh.bevel_points", "Bevels points the way Blender's Bevel (affect vertices) does, ported from bmesh_bevel.cc. Width in meters (percent: 0 to 100).", {
     asset: GUID, points: ROWS("the points to bevel"), width: { schema: NUM, doc: "Bevel amount (more than 0): meters, or percent when offset_type is percent." },
     ...BEVEL_PARAMS,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const wd = positive(C, "width", a.width);
-    const { mesh, glue } = meshOf(C, w, p, a.asset), ps = rowsOf(C, mesh, "point", a.points, "points");
+    const { mesh, glue } = meshOf(C, S, a.asset), ps = rowsOf(C, mesh, "point", a.points, "points");
     if (!ps.length) cancel(C, "tooFewElements", { kind: "point", need: 1, got: 0 }, "points: give at least one point");
     const o = bevelOptions(C, a, mesh, glue, ps, wd);
     atomic(C, () => bevelGlue(C, a, mesh, glue, bevelVerts(mesh, ps, o), "point", ps.length));
@@ -1388,11 +1388,11 @@ const MERGE_FACE_MARK_COMMANDS = [
     distance: { schema: NUM, optional: true, doc: "For group by_distance: merge distance, meters (0 or more; default 0.0001, as in Blender)." },
     unselected: { schema: { kind: "boolean" }, optional: true, doc: "For group by_distance: also merge the given points onto points that are not given; those stay where they are and are never merged away (default false). Blender's use_unselected. With it one point is enough." },
     only_unselected: { schema: { kind: "boolean" }, optional: true, doc: "For group by_distance: the given points merge only onto points that are not given, never with each other (weld onto the rest of the mesh; default false). Nothing within the distance = nothing is done." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const group = a.group;
     if (group !== "all" && group !== "connected" && group !== "by_distance") fail(C, "group: \"all\", \"connected\" or \"by_distance\"");
     if (group !== "by_distance") for (const k of ["distance", "unselected", "only_unselected"]) if (has(a, k)) fail(C, `${k}: only with group by_distance`);
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+    const { mesh, glue } = meshOf(C, S, a.asset);
     if (group === "connected") {
       if (has(a, "target") && a.target !== "center") fail(C, "target: group connected merges at each group's center");
       if (rowsOf(C, mesh, "point", a.points, "points").length || rowsOf(C, mesh, "face", a.faces, "faces").length) fail(C, "group connected takes edges");
@@ -1431,8 +1431,8 @@ const MERGE_FACE_MARK_COMMANDS = [
 
   defineFreeformCommand("mesh.make_edge_face", "Makes a face from what is given, the way the F menu verb does: fill an open ring of edges, or make one face / one edge from a chain, two edges or points.", {
     asset: GUID, points: ROWS("points", true), edges: ROWS("edges", true), faces: ROWS("faces", true),
-  }, (w, p, a, C) => {
-    const { mesh, glue } = meshOf(C, w, p, a.asset);
+  }, (S, a, C) => {
+    const { mesh, glue } = meshOf(C, S, a.asset);
     const s = { points: rowsOf(C, mesh, "point", a.points, "points"), edges: rowsOf(C, mesh, "edge", a.edges, "edges"), faces: rowsOf(C, mesh, "face", a.faces, "faces") };
     if (!s.points.length && !s.edges.length && !s.faces.length) cancel(C, "tooFewElements", { kind: "element", need: 1, got: 0 }, "give at least one of points, edges, faces");
     return atomic(C, () => {
@@ -1449,10 +1449,10 @@ const MERGE_FACE_MARK_COMMANDS = [
 
   defineFreeformCommand("mesh.set_edge_marks", "Sets or clears one mark on edges: sharp / smooth (turning one on clears the other; turning one off clears only edges that have it; smooth = the surface neither breaks nor ends here: between two faces no structure line, on an edge with one face no outline), auxiliary (an edge that only exists to define a hole), hidden, uv_seam.", {
     asset: GUID, edges: ROWS("the edges"), mark: { schema: { kind: "string" }, doc: MARKS.join(" | ") }, on: { schema: { kind: "boolean" }, doc: "Set (true) or clear (false)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const mark = a.mark;
     if (!isOneOf(MARKS, mark)) fail(C, `mark: ${String(a.mark)} is not one of ${MARKS.join(", ")}`);
-    const { mesh, glue } = meshOf(C, w, p, a.asset), es = rowsOf(C, mesh, "edge", a.edges, "edges"), on = a.on === true;
+    const { mesh, glue } = meshOf(C, S, a.asset), es = rowsOf(C, mesh, "edge", a.edges, "edges"), on = a.on === true;
     if (!es.length) cancel(C, "tooFewElements", { kind: "edge", need: 1, got: 0 }, "edges: give at least one edge");
     // 没有几何的那一段（不改几何，只写边上的列）：整条是胶水，读写都经胶水的写列的口（第四十六刀）；列名在这里
     const write = (rows: readonly number[], vals: readonly (readonly [MeshColumnName, 1 | 0])[]) => { for (const [col, v] of vals) glue.columns.write("edge", MESH_COLUMNS[col], rows, rows.map(() => v)); };
@@ -1513,10 +1513,10 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     asset: GUID, points: ROWS("the points to flatten"), edges: ROWS("edges joining the points into pieces", true),
     plane: { schema: { kind: "json" }, optional: true, doc: "\"best_fit\" (default), \"normal\", or a normal [x, y, z] (S X 0 = [1, 0, 0]; the view direction for LoopTools' View)." },
     origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const pl = a.plane, plane = pl === undefined || pl === "best_fit" ? "best_fit" as const : pl === "normal" ? "normal" as const : Array.isArray(pl) ? dirOf(C, "plane", pl) : fail(C, "plane: \"best_fit\", \"normal\" or [x, y, z]");
     const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.asset), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh } = meshOf(C, S, a.asset), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     return atomic(C, () => adjusted(mesh, flatten(mesh, ps, es, { plane, ...(origin ? { origin } : {}), groups, influence })));
   }),
 
@@ -1524,10 +1524,10 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     asset: GUID, points: ROWS("the points to straighten"), edges: ROWS("edges joining the points into pieces (needed for \"ends\")", true),
     line: { schema: { kind: "json" }, optional: true, doc: "\"best_fit\" (default), \"ends\" (through the two ends of each open chain; the ends stay), or a direction [x, y, z]." },
     origin: ORIGIN, groups: GROUPS, influence: INFLUENCE,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const ln = a.line, line = ln === undefined || ln === "best_fit" ? "best_fit" as const : ln === "ends" ? "ends" as const : Array.isArray(ln) ? dirOf(C, "line", ln) : fail(C, "line: \"best_fit\", \"ends\" or [x, y, z]");
     const origin = v3Of(C, a, "origin"), groups = oneOf(C, a, "groups", ["connected", "together"] as const, "connected"), influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.asset), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
+    const { mesh } = meshOf(C, S, a.asset), ps = needPoints(C, mesh, a), es = rowsOf(C, mesh, "edge", a.edges, "edges");
     return atomic(C, () => adjusted(mesh, straighten(mesh, ps, es, { line, ...(origin ? { origin } : {}), groups, influence })));
   }),
 
@@ -1538,11 +1538,11 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     regular: { schema: { kind: "boolean" }, optional: true, doc: "Same distance between all points along the circle (default true)." },
     angle: { schema: NUM, optional: true, doc: "Turn the circle by this many radians (default 0)." },
     influence: INFLUENCE,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const fit = oneOf(C, a, "fit", ["best", "inside"] as const, "best"), radius = has(a, "radius") ? finite(C, "radius", a.radius) : undefined;
     if (radius !== undefined && radius < 0) fail(C, `radius: ${radius} must be 0 or more`);
     const angle = has(a, "angle") ? finite(C, "angle", a.angle) : 0, regular = a.regular !== false, influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.asset), s = sel3(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), s = sel3(C, mesh, a);
     return atomic(C, () => adjusted(mesh, makeCircle(mesh, s.points, s.edges, s.faces, { fit, ...(radius !== undefined ? { radius } : {}), regular, angle, influence })));
   }),
 
@@ -1550,9 +1550,9 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     asset: GUID, points: ROWS("the points"),
     factor: { schema: NUM, optional: true, doc: "0 = as they are, 1 = on the sphere (default 1)." },
     center: { schema: VEC3, optional: true, doc: "The center in meters (default: the points' median point)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const factor = unitIn(C, a, "factor", 1), center = v3Of(C, a, "center");
-    const { mesh } = meshOf(C, w, p, a.asset), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, toSphere(mesh, ps, { factor, ...(center ? { center } : {}) })));
   }),
 
@@ -1560,9 +1560,9 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     asset: GUID, edges: ROWS("the edges (chains and loops)"),
     interpolation: { schema: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\" (points stay on the edges as they are)." },
     influence: INFLUENCE,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.asset), es = needEdges(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), es = needEdges(C, mesh, a);
     return atomic(C, () => adjusted(mesh, spaceEvenly(mesh, es, { interpolation, influence })));
   }),
 
@@ -1573,10 +1573,10 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     boundaries: { schema: { kind: "boolean" }, optional: true, doc: "Only change the part of each loop between its first and last given point (default false)." },
     restriction: { schema: { kind: "string" }, optional: true, doc: "\"none\" (default), \"extrude\" (points only move out along their normal) or \"indent\" (only in)." },
     influence: INFLUENCE,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), restriction = oneOf(C, a, "restriction", ["none", "extrude", "indent"] as const, "none");
     const regular = a.regular !== false, boundaries = a.boundaries === true, influence = unitIn(C, a, "influence", 1);
-    const { mesh } = meshOf(C, w, p, a.asset), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, curve(mesh, ps, { interpolation, regular, boundaries, restriction, influence })));
   }),
 
@@ -1585,9 +1585,9 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     interpolation: { schema: { kind: "string" }, optional: true, doc: "\"cubic\" (default) or \"linear\"." },
     iterations: { schema: NUM, optional: true, doc: "How many times, 1 to 100 (default 1; LoopTools offers 1, 3, 5, 10, 25)." },
     regular: { schema: { kind: "boolean" }, optional: true, doc: "Also even out the spacing (default true)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const interpolation = oneOf(C, a, "interpolation", ["cubic", "linear"] as const, "cubic"), iterations = has(a, "iterations") ? intIn(C, "iterations", a.iterations, 1, 100) : 1, regular = a.regular !== false;
-    const { mesh } = meshOf(C, w, p, a.asset), es = needEdges(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), es = needEdges(C, mesh, a);
     return atomic(C, () => adjusted(mesh, relax(mesh, es, { interpolation, iterations, regular })));
   }),
 
@@ -1596,9 +1596,9 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     factor: { schema: NUM, optional: true, doc: "How far toward the average, -10 to 10 (default 0.5, as Blender's menu gives it)." },
     repeat: { schema: NUM, optional: true, doc: "How many times, 1 to 1000 (default 1)." },
     axes: AXES,
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const factor = unitIn(C, a, "factor", 0.5, -10, 10), repeat = has(a, "repeat") ? intIn(C, "repeat", a.repeat, 1, 1000) : 1, axes = axesOf(a);
-    const { mesh } = meshOf(C, w, p, a.asset), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, smoothPoints(mesh, ps, { factor, repeat, axes })));
   }),
 
@@ -1609,10 +1609,10 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     lambda_border: { schema: NUM, optional: true, doc: "Strength on borders, 1e-7 to 1000 (default 0.00005)." },
     axes: AXES,
     preserve_volume: { schema: { kind: "boolean" }, optional: true, doc: "Scale the points about the origin afterwards so the whole mesh keeps its volume (default true)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const repeat = has(a, "repeat") ? intIn(C, "repeat", a.repeat, 1, 1000) : 1, lambdaFactor = unitIn(C, a, "lambda_factor", 1, 1e-7, 1000), lambdaBorder = unitIn(C, a, "lambda_border", 5e-5, 1e-7, 1000);
     const axes = axesOf(a), preserveVolume = a.preserve_volume !== false;
-    const { mesh } = meshOf(C, w, p, a.asset), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), ps = needPoints(C, mesh, a);
     return atomic(C, () => {
       const r = smoothLaplacian(mesh, ps, { repeat, lambdaFactor, lambdaBorder, axes, preserveVolume });
       if (!r.solved) mesh.comment({ code: "solverFailed" });
@@ -1626,9 +1626,9 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     uniform: { schema: NUM, optional: true, doc: "0 to 1 (default 0): the least share of offset each point moves." },
     normal: { schema: NUM, optional: true, doc: "0 to 1 (default 0): how much the directions follow the point normals." },
     seed: { schema: NUM, optional: true, doc: "Whole number 0 to 10000 (default 0)." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const offset = unitIn(C, a, "offset", 0.1, -10, 10), uniform = unitIn(C, a, "uniform", 0), normal = unitIn(C, a, "normal", 0), seed = has(a, "seed") ? intIn(C, "seed", a.seed, 0, 10000) : 0;
-    const { mesh } = meshOf(C, w, p, a.asset), ps = needPoints(C, mesh, a);
+    const { mesh } = meshOf(C, S, a.asset), ps = needPoints(C, mesh, a);
     return atomic(C, () => adjusted(mesh, randomize(mesh, ps, { offset, uniform, normal, seed })));
   }),
 
@@ -1636,10 +1636,10 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     asset: GUID,
     axis: { schema: { kind: "string" }, doc: "x | y | z: the plane is where this coordinate is 0." },
     clear: { schema: { kind: "string" }, optional: true, doc: "positive | negative: also delete the faces, edges and points on that side of the plane. Left out: only cut." },
-  }, (w, p, a, C) => {
+  }, (S, a, C) => {
     const axis: BisectAxis = a.axis === "x" ? 0 : a.axis === "y" ? 1 : a.axis === "z" ? 2 : fail(C, `axis: ${String(a.axis)} is not x, y or z`);
     if (has(a, "clear") && a.clear !== "positive" && a.clear !== "negative") fail(C, `clear: ${String(a.clear)} is not positive or negative`);
-    const { mesh } = meshOf(C, w, p, a.asset);
+    const { mesh } = meshOf(C, S, a.asset);
     return atomic(C, () => {
       const r = bisectPlane(mesh, axis, !has(a, "clear") ? null : a.clear === "positive" ? 1 : -1);
       const gone = r.gone.faces + r.gone.edges + r.gone.points;
@@ -1649,8 +1649,8 @@ const POSITION_ADJUST_BISECT_FLIP_COMMANDS = [
     });
   }),
 
-  defineFreeformCommand("mesh.flip_faces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { asset: GUID, faces: ROWS("the faces to flip") }, (w, p, a, C) => {
-    const { mesh } = meshOf(C, w, p, a.asset), fs = rowsOf(C, mesh, "face", a.faces, "faces");
+  defineFreeformCommand("mesh.flip_faces", "Flips faces (reverses their corner order; each corner keeps its values, so they stay with their points).", { asset: GUID, faces: ROWS("the faces to flip") }, (S, a, C) => {
+    const { mesh } = meshOf(C, S, a.asset), fs = rowsOf(C, mesh, "face", a.faces, "faces");
     if (!fs.length) cancel(C, "tooFewElements", { kind: "face", need: 1, got: 0 }, "faces: give at least one face");
     atomic(C, () => flipFaces(mesh, fs));
     return NONE;
@@ -1664,46 +1664,46 @@ export const FREEFORM_COMMANDS = [
 ] as const;
 declare module "../systems/api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof FREEFORM_COMMANDS> {} }
 
-/** 命令（mesh.*）登记进一本登记册（元婴的登记）。clip = 「这样东西挪点时夹在哪几个坐标面上」从哪来（ClipSource；没递 = 哪里都不夹）。 */
-export function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, clip: ClipSource | null = null): void {
-  for (const c of FREEFORM_COMMANDS) reg.define({ name: c.name, run: (w, p, a, comment) => runFreeform(c, clip, w, p, a, comment) });
-}
-/** 跑一条：查参数 → 程序 → 收尾（落到夹住的面不留的那一侧、correctFaceAttributes、夹住了几下、Active Selection、中间层的话）。 */
-function runFreeform(c: FreeformCommandSpec<string, Params>, clip: ClipSource | null, w: AssetWriter, p: WritePass, a: unknown, comment: (c: CommandComment) => void): AddedRows | undefined {
-  const m = c.mismatch(a);
-  if (m) { comment({ code: "badArgs", why: `${c.name}: ${m}` }); return undefined; }
-  const outerOpened = opened, outerClip = clipSource;
-  opened = []; clipSource = clip;
-  try {
-    const out = c.program(w, p, a as Args, c.name);
-    // 新造的几何落到夹住的面不留的那一侧（2026-12-09，修改器收尾，试行；./ops/keep-side.ts）：整块在那一侧 = 翻过来；跨着面 = 沿面切开、清掉那一侧
-    for (const gl of opened) {
-      const mesh = meshOfGlue.get(gl);
-      if (!mesh || !gl.clip.planes.some((pl) => pl.keep)) continue;
-      const born = gl.book.born("point");
-      if (!born.length) continue;
-      const r = keepBornOnSide(mesh, born, gl.clip.planes, (fn) => gl.clip.free(fn));
-      if (r.mirrored || r.cut) comment({ code: "bornKeptSide", mirrored: r.mirrored, cut: r.cut, goneFaces: r.goneFaces });
-    }
-    for (const gl of opened) gl.faceAttributes.correct();   // correctFaceAttributes（绘制工单第 12 刀）：点都落定之后（上面翻、切完了）；没开的那几份什么都不做
-    for (const gl of opened) { const n = gl.book.clipped(); if (n) comment({ code: "pointsClipped", count: n }); }   // 夹住了几下（ClipPlane）：说一句
-    for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
-    for (const gl of opened) for (const x of gl.book.comments) comment(x);   // 中间层的话接到元婴的口上
-    return out;
-  } finally { opened = outerOpened; clipSource = outerClip; }
+/** 跑一条（元婴返工工单第 6 刀起是系统层的命令）：开一段（点名的 = 参数里 GUID 那几格）→ 程序 → 收尾（落到夹住的面不留的那一侧、correctFaceAttributes、夹住了几下、Active Selection、中间层的话），收尾也在那一段里。
+ *  clip = 「这样东西挪点时夹在哪几个坐标面上」从哪来（ClipSource；没递 = 哪里都不夹）。 */
+function runFreeform(c: FreeformCommandSpec<string, Params>, clip: ClipSource | null, ctx: CommandContext, a: Args, comment: (c: CommandComment) => void): AddedRows {
+  const named: Guid[] = [];
+  for (const k of c.guids) { const g = a[k]; if (typeof g === "string" && !named.includes(g)) named.push(g); }
+  return ctx.openCommand(named, (tables) => {
+    const S: MeshTables = Object.freeze({ reader: ctx.reader, tables });
+    const outerOpened = opened, outerClip = clipSource;
+    opened = []; clipSource = clip;
+    try {
+      const out = c.program(S, a, c.name);
+      // 新造的几何落到夹住的面不留的那一侧（2026-12-09，修改器收尾，试行；./ops/keep-side.ts）：整块在那一侧 = 翻过来；跨着面 = 沿面切开、清掉那一侧
+      for (const gl of opened) {
+        const mesh = meshOfGlue.get(gl);
+        if (!mesh || !gl.clip.planes.some((pl) => pl.keep)) continue;
+        const born = gl.book.born("point");
+        if (!born.length) continue;
+        const r = keepBornOnSide(mesh, born, gl.clip.planes, (fn) => gl.clip.free(fn));
+        if (r.mirrored || r.cut) comment({ code: "bornKeptSide", mirrored: r.mirrored, cut: r.cut, goneFaces: r.goneFaces });
+      }
+      for (const gl of opened) gl.faceAttributes.correct();   // correctFaceAttributes（绘制工单第 12 刀）：点都落定之后（上面翻、切完了）；没开的那几份什么都不做
+      for (const gl of opened) { const n = gl.book.clipped(); if (n) comment({ code: "pointsClipped", count: n }); }   // 夹住了几下（ClipPlane）：说一句
+      for (const gl of opened) gl.active.settle();   // Active Selection 指着的行这一条命令里没了、不再选中 = 清空（上岸表第 126 件；只在这一处，命令里不各写一遍）
+      for (const gl of opened) for (const x of gl.book.comments) comment(x);   // 中间层的话接到命令的口上
+      return out;
+    } finally { opened = outerOpened; clipSource = outerClip; }
+  });
 }
 
-/** 自由建模的登记：只登命令（mesh.*），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
-export const FREEFORM_REGISTRATION: { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } = Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg) });
-/** 同一张登记，带上「夹在哪几个坐标面上」从哪来（ClipSource）。 */
-export const freeformRegistration = (clip: ClipSource): { readonly name: "freeform"; commands(reg: CommandRegistry<AssetWriter>): void } =>
-  Object.freeze({ name: "freeform" as const, commands: (reg: CommandRegistry<AssetWriter>) => registerFreeformCommands(reg, clip) });
-
-/** 自由建模的命令在 API 里的登记：模块 mesh，adapter 这一层（程序在元婴的登记里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 ；2.1.0 = mesh.set_edge_marks 的 mark 拿掉 soft、加 auxiliary，标 sharp / smooth 不再写 soft（平滑工单第 1 刀，2026-12-14；user：「不用bump major」） */
+/** 自由建模的命令在 API 里的登记：模块 mesh，系统层（元婴返工工单第 6 刀之前是 adapter：程序登记在元婴里）。号从 1.0.0 起算（user 2026-12-05）；1.1.0 = 加了 mesh.transform（工单第 5 刀）；1.3.0 = 加了 mesh.transformAll 和下面的声明（工单第 8 刀）；1.4.0 = mesh.duplicate 加可以省的 dest、route（工单第 9 刀）；1.5.0 = 加了 mesh.duplicateAll（工单第 10 刀）；1.6.0 = 加了 mesh.separate（2026-12-06）；1.7.0 = 加了 mesh.weldOnto（2026-12-07）；1.8.0 = 加了 mesh.bisect（2026-12-08）；1.9.0 = 加了 mesh.shrinkFatten（2026-12-08）；1.10.0 = 加了 mesh.replaceAll 和声明里的 replaceAll（修改器工单第 5 刀，2026-12-08）；1.10.1 = 签名没变、意思变了（2026-12-09，修改器收尾）：新造的几何落到夹住的面不留的那一侧 = 翻过来 / 切开（ops/keep-side.ts），mesh.addPrimitive 左手的坐标架把面翻回朝外，mesh.extrudeFaces 在夹住的面上不长夹层面；1.10.2 = 同样只是意思变了（2026-12-09）：mesh.insetFaces 区域的那一种在夹住的面上的开口边不插、各自的那一种内圈不夹，都不再长躺在坐标面里的夹层面。 ；2.1.0 = mesh.set_edge_marks 的 mark 拿掉 soft、加 auxiliary，标 sharp / smooth 不再写 soft（平滑工单第 1 刀，2026-12-14；user：「不用bump major」）；2.1.2 = 签名没变（元婴返工工单第 6 刀，2026-12-18）：搬成系统层的命令，命令里说做不了（CommandCanceled）时写过的也退回、说那一句（以前写过了 = 抛） */
 /** 这一家管 mesh 这种几何类型；统筹的系统（selection-broadcasting、部件引擎）要它做的几件事各叫哪条命令（部件引擎工单第 8 刀；user 2026-12-05 批：声明放 API 的登记）。
  *  图元不能藏（没有 hideElements）。 */
 const GEOMETRY: readonly GeometryCommands[] = Object.freeze([Object.freeze({ geometryType: "mesh", commands: Object.freeze({ transformElements: "mesh.transform", duplicateElements: "mesh.duplicate", separateElements: "mesh.separate", deleteElements: "mesh.delete_elements", weldElements: "mesh.merge", transformAll: "mesh.transform_all", duplicateAll: "mesh.duplicate_all", replaceAll: "mesh.replace_all" }) })]);
-export const FREEFORM_API_MODULE: ApiModule<CommandNamesOf<typeof FREEFORM_COMMANDS>> = Object.freeze({
-  prefix: "mesh", version: version(2, 1, 1), layer: "adapter" as const, geometry: GEOMETRY,
-  commands: Object.freeze(FREEFORM_COMMANDS.map(({ name, doc, params }): ApiCommandSpec<CommandNamesOf<typeof FREEFORM_COMMANDS>> => Object.freeze({ name, doc, params }))),
-});
+type FreeformName = CommandNamesOf<typeof FREEFORM_COMMANDS>;
+/** 这一家的 API 模块：clip = 「这样东西挪点时夹在哪几个坐标面上」从哪来（总接线递修改器系统的 modifierClipPlanes；没递 = 哪里都不夹）。 */
+export function freeformApiModule(clip: ClipSource | null = null): ApiModule<FreeformName> {
+  return Object.freeze({
+    prefix: "mesh", version: version(2, 1, 2), layer: "system" as const, geometry: GEOMETRY,
+    commands: Object.freeze(FREEFORM_COMMANDS.map((c): ApiCommandSpec<FreeformName> => Object.freeze({ name: c.name, doc: c.doc, params: c.params, run: (ctx: CommandContext, a: Args, comment: (x: CommandComment) => void) => runFreeform(c, clip, ctx, a, comment) }))),
+  });
+}
+/** 不夹的那一份（测试、脚本）。 */
+export const FREEFORM_API_MODULE: ApiModule<FreeformName> = freeformApiModule(null);

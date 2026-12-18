@@ -23,7 +23,7 @@ import { finalTriMeshOf, texelOwnersOf } from "../src/derived-data/of-document.t
 import { finalSurfaceHit } from "../src/derived-data/final-surface-hit/index.ts";
 import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf } from "./document-file-kit.ts";
-import type { Call, Json } from "../src/document-model/undo/index.ts";
+import type { Call, CommandComment, Json } from "../src/document-model/undo/index.ts";
 import type { ApiCall, ApiCommandMap } from "../src/systems/api/registry.ts";
 import type { PlacementArg, RouteArg, TransformArg } from "../src/systems/api/transform-schema.ts";
 import type { AssetDoc } from "../src/document-model/asset-workpiece/index.ts";
@@ -31,7 +31,7 @@ import type { Document, OpenTables, Registration } from "../src/document-model/d
 import { APIRegistry, DOCUMENT_MODEL_API, type ApiDocument, type ApiModule } from "../src/systems/api/index.ts";   // 部件引擎工单第 3 刀：系统层的命令经 APIRegistry 走
 import { FREEFORM as FREEFORM_FOR_API } from "../src/freeform/index.ts";
 import { PARTS_API } from "../src/systems/parts/index.ts";
-import { MODIFIERS_API } from "../src/systems/modifiers/index.ts";
+import { MODIFIERS_API, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { UV_API } from "../src/systems/uv/index.ts";
 import { AUTO_UV_API } from "../src/systems/auto-uv/index.ts";
 import { ASSET_API, cleanableOrphans } from "../src/systems/assets/index.ts";
@@ -228,7 +228,7 @@ function viewLayerCalls(d: Document, r: () => number): Call[] {
   const [id, value]: [string, Json] = k === 0 ? ["selected", [path()]] : k === 1 ? ["selected", [path(), path()].slice(0, Math.floor(r() * 3))] : k === 2 ? ["active", r() < 0.5 ? null : path()] : ["selected", "nonsense"];
   return [{ name: "document.asset.set_property_values", args: { asset: SCENE, at: ["view_layer"], ids: [id], values: [value] } }];
 }
-const runCalls = (x: Document, cs: readonly Call[]): void => { if (!cs.length) return; if (x.gestureOpen) for (const c of cs) handOf(x).appendCommand(c.name, c.args); else x.runGesture(cs); };
+const runCalls = (x: Document, cs: readonly Call[]): void => { if (!cs.length) return; if (x.gestureOpen) for (const c of cs) appendAny(x, c); else runAny(x, cs); };
 
 /** 一条随机的命令：对的、乱写的都有。 */
 function baseCommand(rnd: () => number, d?: Document): Call {
@@ -406,12 +406,21 @@ export interface HeldCheckLike { readonly name: string; snapshot(): unknown; scr
 const HELD_CHECKS = new WeakMap<Document, HeldCheckLike[]>();
 export function heldChecksOf(d: Document): readonly HeldCheckLike[] { return HELD_CHECKS.get(d) ?? []; }
 
-/** 部件引擎工单第 3 刀（2026-12-05，Claude Opus 5.5）：给一份文档建一个 APIRegistry，叫系统层的命令（部件引擎的 part.*）。
+/** 部件引擎工单第 3 刀（2026-12-05，Claude Opus 5.5）：给一份文档建一个 APIRegistry，叫系统层的命令（部件引擎的 part.*；元婴返工工单第 6 刀起还有自由建模的 mesh.*）。
  *  文档里另外登记的测试命令（walkKit.halfWrite、testkit.newMesh 这类）不在任何模块里：给 APIRegistry 看的命令名单里去掉它们；
- *  文件模型 API、adapter 的模块只留文档里真有的命令（有的文档没登记自由建模）。别的口原样转给文档。 */
+ *  文件模型 API 的模块只留文档里真有的命令。别的口原样转给文档。每份文档一个（元婴返工工单第 6 刀起留着：mesh.* 每一下都经它，每次现建太贵）。
+ *  测试另有自己的系统层模块的 = 建文档之后、第一次叫之前 withWalkModules 递进来。 */
+const WALK_APIS = new WeakMap<Document, APIRegistry>();
+const WALK_EXTRA = new WeakMap<Document, readonly ApiModule[]>();
+const WALK_CLIP = new WeakSet<Document>();
+export function withWalkModules<D extends Document>(d: D, modules: readonly ApiModule[]): D { WALK_EXTRA.set(d, modules); WALK_APIS.delete(d); return d; }
+/** 自由建模挪点时照修改器的坐标面夹住（产品里总接线递的那一份 modifierClipPlanes）；不递 = 哪里都不夹（以前文档里登记 FREEFORM.registration 的那一种）。 */
+export function withWalkClip<D extends Document>(d: D): D { WALK_CLIP.add(d); WALK_APIS.delete(d); return d; }
 export function walkApiOf(d: Document): APIRegistry {
+  const had = WALK_APIS.get(d);
+  if (had) return had;
   const names = new Set(d.commandNames());
-  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, ASSET_API].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
+  const mods: ApiModule[] = [...DOCUMENT_MODEL_API, WALK_CLIP.has(d) ? FREEFORM_FOR_API.apiWith(modifierClipPlanes) : FREEFORM_FOR_API.api, PARTS_API, SELECTION_API, MODIFIERS_API, UV_API, AUTO_UV_API, ASSET_API, ...(WALK_EXTRA.get(d) ?? [])].map((m) => (m.layer === "system" ? m : { ...m, commands: m.commands.filter((c) => names.has(c.name)) }));
   const known = new Set(mods.flatMap((m) => m.commands.map((c) => c.name)));
   const view = new Proxy(d, { get(t, k) {
     // 一步已经由这只手开着（runApiCall）：登记处从这里「开」到的就是那张票，不另开一步
@@ -420,7 +429,42 @@ export function walkApiOf(d: Document): APIRegistry {
     const v = Reflect.get(t, k, t) as unknown;
     return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
   } });
-  return new APIRegistry(view as unknown as ApiDocument, mods);
+  const api = new APIRegistry(view as unknown as ApiDocument, mods);
+  WALK_APIS.set(d, api);
+  API_NAMES.set(api, known);
+  return api;
+}
+const API_NAMES = new WeakMap<APIRegistry, ReadonlySet<string>>();
+// —— 元婴返工工单第 6 刀（2026-12-18，Claude Opus 5.5）：mesh.* 不在文档里了（系统层的命令，只在 APIRegistry）。乱走里的一条命令照名字分路：
+//    文档里有的照旧经文档的口（和以前逐字一样），别的经这份文档的 APIRegistry（walkApiOf）；「刚才说了什么」问刚才答话的那一个。
+const DOC_NAMES = new WeakMap<Document, ReadonlySet<string>>();
+/** 这份文档自己登记着这条命令。 */
+export function isDocumentCommand(d: Document, name: string): boolean { let n = DOC_NAMES.get(d); if (!n) DOC_NAMES.set(d, (n = new Set(d.commandNames()))); return n.has(name); }
+const LAST_SAID = new WeakMap<Document, APIRegistry | null>();
+/** 往开着的一步里加一条：文档有的 = 手上的票，别的 = APIRegistry（拿到的还是这只手开的那一步）。 */
+export function appendAny(x: Document, c: Call): unknown {
+  // 没有开着的一步、名字哪里都没登记 = 照旧交给手上的票（抛的和以前一样：没开过 / 关了 / 没登记的名字）
+  const api = x.gestureOpen && !isDocumentCommand(x, c.name) ? walkApiOf(x) : null;
+  if (!api || !API_NAMES.get(api)!.has(c.name)) { LAST_SAID.set(x, null); return handOf(x).appendCommand(c.name, c.args); }
+  LAST_SAID.set(x, api);
+  return api.beginGesture("walk").appendCall(c as unknown as ApiCall);
+}
+/** 一口气跑一串：都是文档有的 = 文档的 runGesture；不然都交 APIRegistry（文件模型 API 的命令它也认）；里面有文档自己的测试命令又有别的 = 这只手开一步、一条一条加、落定。 */
+export function runAny(x: Document, cs: readonly Call[], opts?: { readonly label?: string }): unknown {
+  if (cs.every((c) => isDocumentCommand(x, c.name))) { LAST_SAID.set(x, null); return x.runGesture(cs, opts); }
+  const api = walkApiOf(x), known = API_NAMES.get(api)!;
+  if (cs.some((c) => !isDocumentCommand(x, c.name) && !known.has(c.name))) { LAST_SAID.set(x, null); return x.runGesture(cs, opts); }   // 有一条哪里都没登记 = 照旧交文档（它抛）
+  if (cs.every((c) => known.has(c.name))) { LAST_SAID.set(x, api); return api.runGesture(cs as unknown as readonly ApiCall[], opts); }
+  handOf(x).beginGesture(opts?.label ?? "walk");
+  try { const outs = cs.map((c) => appendAny(x, c)); handOf(x).commitGesture(); return outs; }
+  catch (e) { if (x.gestureOpen) handOf(x).cancelGesture(); throw e; }
+}
+/** 刚才那一下说了什么（appendAny / runAny 之后）：答话的是 APIRegistry 就问它，不然问文档。 */
+export function lastSaidOf(x: Document): readonly CommandComment[] { const a = LAST_SAID.get(x); return a ? a.lastComments() : x.lastComments(); }
+/** 换参数重做上一步：都是文档有的 = 文档的口，别的 = APIRegistry 的。 */
+export function adjustAny(x: Document, step: number, cs: readonly Call[]): number | null {
+  if (cs.every((c) => isDocumentCommand(x, c.name))) return x.adjustLastGesture(step, cs);
+  return walkApiOf(x).adjustLastGesture(step, cs as unknown as readonly ApiCall[]);
 }
 /** 走一条系统层的命令：一步开着 = 追加进去；没开 = 一条一步。 */
 function runApiCall(x: Document, api: APIRegistry, c: ApiCall): void { if (x.gestureOpen) api.beginGesture("walk").appendCall(c); else api.runGesture([c]); }
@@ -896,22 +940,22 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       ownLedgers = [1, 2].map((k) => { const t = ownTables.of(gid(k)), cur = t.cursor(); cur.take(); return { t, cur, alive: aliveIds(t), root: t.root }; });
     }
     const startLook = look(d);
-    if (opts.opening) { for (const cs of opts.opening) d.runGesture(cs); } else
+    if (opts.opening) { for (const cs of opts.opening) runAny(d, cs); } else
     // 开头先落定一组合法的：1 摆 2、2 摆 3、3 空的、4 空的（部件图上一开始就有东西可查）
     //   上岸表第 99 件：1、2 是 empty（可以挂自己的表）；3、4 是 mesh（真相六列在、一行都没有）。之后不再有中途改类型的动作（几何类型不能直接改写）。
     d.runGesture(defaultOpening());
     const fail = (i: number, what: string, why: string): never => { throw new Error(`walk seed ${seed} step ${i} (${what}): ${why}`); };
     const own: WalkAction[] = [
       { name: "beginGesture", run: (x) => { handOf(x).beginGesture("walk"); marks = []; } },
-      { name: "appendCommand", run: (x, r) => { const c = command(r); handOf(x).appendCommand(c.name, c.args); } },
+      { name: "appendCommand", run: (x, r) => { appendAny(x, command(r)); } },
       // 这一格原来是 modifyPreviousCommand（手势工单 2026-12-15 退役）：留一格同样取随机数的「再加一条」，别的测试里「某条命令真做成过几回」的计数靠的随机序列才不至于整个换掉
-      { name: "appendCommand", run: (x, r) => { const c = command(r); handOf(x).appendCommand(c.name, c.args); } },
+      { name: "appendCommand", run: (x, r) => { appendAny(x, command(r)); } },
       { name: "insertMark", run: (x) => { marks.push(handOf(x).insertMark()); } },
       { name: "rollbackToMark", run: (x, r) => { const m = marks.length && r() < 0.8 ? marks[Math.floor(r() * marks.length)] : Math.floor(r() * 6) - 1; handOf(x).rollbackToMark(m); } },
       { name: "publishFrame", run: (x) => { handOf(x).publishFrame(); } },
       { name: "commitGesture", run: (x) => { handOf(x).commitGesture(); } },
       { name: "cancelGesture", run: (x) => { handOf(x).cancelGesture(); } },
-      { name: "runGesture", run: (x, r) => { const n = 1 + Math.floor(r() * 3), cs: Call[] = []; for (let k = 0; k < n; k++) cs.push(command(r)); x.runGesture(cs); } },
+      { name: "runGesture", run: (x, r) => { const n = 1 + Math.floor(r() * 3), cs: Call[] = []; for (let k = 0; k < n; k++) cs.push(command(r)); runAny(x, cs); } },
       { name: "undo", run: (x) => { x.undo(); } },
       { name: "redo", run: (x) => { x.redo(); } },
       // 第二十四刀第 0 节：重新打开最上面那一条；打开了 = 一个空的手势，样子 = 那一步做之前（手势工单，2026-12-15），只有记号 0
@@ -940,7 +984,7 @@ export function walkDocument(opts: WalkOptions): WalkReport {
           : Array.from({ length: 1 + Math.floor(r() * 2) }, () => command(r));
         if (x.canRedo()) ADJUST_SEEN.redoEndBusy++;   // 没变 / 抛了两条路下面比 deepLook（含 canRedo）：重做了人家的步 = 样子变了 = 红
         let out: number | null = null, threw = false;
-        try { out = x.adjustLastGesture(t0, cs); } catch { threw = true; }
+        try { out = adjustAny(x, t0, cs); } catch { threw = true; }
         if (threw || out === null) {
           ADJUST_SEEN[threw ? "threw" : "nothing"]++;
           if (deepLook(x) !== full0) spoiled = `adjustLastGesture (${threw ? "threw" : "nothing changed"}): the document or its history changed`;
@@ -972,12 +1016,12 @@ export function walkDocument(opts: WalkOptions): WalkReport {
       let refused: unknown = null;
       handOf(x).beginGesture(`script ${s.name}`);
       const outs1: unknown[] = [];
-      try { for (const c of cs) { outs1.push(handOf(x).appendCommand(c.name, c.args)); outs1.push(x.lastComments()); } } catch (e) { refused = e; }
+      try { for (const c of cs) { outs1.push(appendAny(x, c)); outs1.push(lastSaidOf(x)); } } catch (e) { refused = e; }
       if (refused === null) {
         const look1 = deepLook(x, false);
         handOf(x).rollbackToMark(0);
         const outs2: unknown[] = [];
-        try { for (const c of cs) { outs2.push(handOf(x).appendCommand(c.name, c.args)); outs2.push(x.lastComments()); } } catch (e) { spoiled = `${s.name}: running the same commands again after going back to the start threw ${msg(e)}`; }
+        try { for (const c of cs) { outs2.push(appendAny(x, c)); outs2.push(lastSaidOf(x)); } } catch (e) { spoiled = `${s.name}: running the same commands again after going back to the start threw ${msg(e)}`; }
         if (spoiled === null && J(outs2) !== J(outs1)) spoiled = `${s.name}: going back to the start and running the same commands again gave ${J(outs2)}, the first time ${J(outs1)}`;
         else if (spoiled === null && deepLook(x, false) !== look1) spoiled = `${s.name}: going back to the start and running the same commands again left a different document (rows included): ${firstDiff(look1, deepLook(x, false))}`;
         if (spoiled === null) try { handOf(x).commitGesture(); } catch (e) { refused = e; }

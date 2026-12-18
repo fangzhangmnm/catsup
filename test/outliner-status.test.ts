@@ -29,7 +29,7 @@ const documentPort: DocumentPort = {
 /** 根（空）底下三份部件，各摆一个不同的定义（不合成一行）。大纲窗开在层级页。 */
 function rig() {
   let n = 0;
-  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
     ...DEFS.map((g, i) => ({ name: "document.asset.add" as const, args: { asset: g, type: "definitions", properties: { name: { value: `件${i + 1}` }, geometry_type: { value: "empty" } } } })),
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: PARTS.map((p, i) => ({ guid: p, asset: { ref: DEFS[i] } })) } } } },

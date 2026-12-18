@@ -226,7 +226,7 @@ const ATOM_TEST: Registration = Object.freeze({
 
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration, ATOM_TEST], unstamped: STANDARD_UNSTAMPED });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, ATOM_TEST], unstamped: STANDARD_UNSTAMPED });
 }
 const geometries = (d: Document): Guid[] => [...d.reader.guids()].filter((g) => !!d.reader.table(g, "point")).sort() as Guid[];
 function calls(d: Document, rnd: () => number): Call {
@@ -311,7 +311,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   }
   function made(kind: string, frame: Json, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
-    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
     d.runGesture([{ name: "document.asset.add", args: { asset: g, type: "definitions", properties: { name: { value: "shape" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: g, kind, frame, size, segments: 12 } }]);
     return { d, g };
   }
@@ -326,7 +326,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
     assert(Math.abs(v - box) <= 1e-9 * box, `方块：有向体积 ${v}，包围盒 ${box}`);
     // 上岸表第 95 件（edited 2026-11-29 by Claude Fable 5.2）：存出去的是真相六列，corner.edge 在文件里；重开直接读，不建任何东西
     const files = await savedFiles(d);
-    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(J([...door.blocking, ...door.droppable]), "[]", "saved box: the door raises nothing");
     const e = door.open();
     const truth = ["point", "edge", "corner", "face"].flatMap((k) => e.reader.table(g, k)!.columns().map((c) => `${k}.${c.name}`)).sort();
@@ -362,7 +362,7 @@ describe("第 65 刀：拆边、拆点", () => {
   const g = "00000000-0000-4000-8000-0000000000b1" as Guid;
   function doc(): Document {
     let n = 0;
-    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     d.runGesture(emptyMeshCalls(g, { name: { value: "shape" } }));
     return d;
   }

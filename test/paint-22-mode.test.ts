@@ -29,7 +29,7 @@ const documentPort: DocumentPort = {
 };
 function rig(boxProps: { readonly [k: string]: { readonly [k: string]: Json } } = {}) {
   let n = 0;
-  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, PAINT_REGISTRATION, AUTO_UV_REGISTRATION], unstamped: STANDARD_UNSTAMPED });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, PAINT_REGISTRATION, AUTO_UV_REGISTRATION], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
     { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" }, ...boxProps } } },
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },

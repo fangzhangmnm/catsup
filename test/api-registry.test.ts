@@ -112,13 +112,13 @@ describe("APIRegistry：登记", () => {
     const { api } = fresh(), list = api.commands();
     assert(list.length >= 75, `命令 ${list.length} 条`);
     for (const c of list) { assert(c.doc.trim().length > 0, `${c.name} 有说明`); eq(c.name.slice(0, c.name.lastIndexOf(".")), c.module, `${c.name} 在它的模块里`); }
-    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 4, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "adapter", J(version(2, 1, 1))], ["modifier", "system", J(version(2, 3, 0))], ["paint", "system", J(version(3, 14, 0))], ["part", "system", J(version(2, 3, 0))], ["selection", "system", J(version(2, 5, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(2, 3, 0))]].concat([["auto_uv", "system", J(version(1, 5, 0))], ["asset", "system", J(version(1, 0, 0))]]).sort((a, b) => (a[0] < b[0] ? -1 : 1))));   // auto_uv 1.0.0 = 绘制第 26 刀（uv 照旧 2.0.0）、1.1.0 = 第 29 刀加 auto_uv.receive；paint 2.3.0 = 第 29 刀加 paint.repack（2026-12-13）   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0；paint：绘制第 16 刀加三条 = 2.1.0；selection 2.2.0 = selection.transform 加 correct_face_attributes（绘制第 25 刀）   // document.asset 2.1.0 = 绘制第 28 刀：edit_blob 多可以省的 read（2026-12-13）   // modifier 2.3.0 = 平滑工单第 2 刀：多一种修改器 smooth_by_angle（2026-12-15）
+    eq(J(api.modules().map((m) => [m.prefix, m.layer, J(m.version)])), J([["document.asset", "document-model", J(version(2, 4, 0))], ["document.part", "document-model", J(version(2, 0, 0))], ["history", "document-model", J(version(1, 0, 0))], ["mesh", "system", J(version(2, 1, 2))], ["modifier", "system", J(version(2, 3, 0))], ["paint", "system", J(version(3, 14, 0))], ["part", "system", J(version(2, 3, 0))], ["selection", "system", J(version(2, 5, 0))], ["test", "system", J(version(1, 0, 0))], ["uv", "system", J(version(2, 3, 0))]].concat([["auto_uv", "system", J(version(1, 5, 0))], ["asset", "system", J(version(1, 0, 0))]]).sort((a, b) => (a[0] < b[0] ? -1 : 1))));   // auto_uv 1.0.0 = 绘制第 26 刀（uv 照旧 2.0.0）、1.1.0 = 第 29 刀加 auto_uv.receive；paint 2.3.0 = 第 29 刀加 paint.repack（2026-12-13）   // part：部件引擎（工单第 3 刀）搬来 makeUnique、加三条 = 1.1.0；paint：绘制第 16 刀加三条 = 2.1.0；selection 2.2.0 = selection.transform 加 correct_face_attributes（绘制第 25 刀）   // document.asset 2.1.0 = 绘制第 28 刀：edit_blob 多可以省的 read（2026-12-13）   // modifier 2.3.0 = 平滑工单第 2 刀：多一种修改器 smooth_by_angle（2026-12-15）
     eq(J(api.version), J(version(2, 3, 0)), "API 总的号（多了 asset 这个模块 = 2.3.0；开一步交回票 = 2.2.0，绘制返工工单第 6 刀；多了 auto_uv 这个模块 = 2.1.0，绘制工单第 26 刀；多了 paint 这个模块 = 1.5.0，绘制工单第 11 刀；多了 selection 这个模块 = 1.1.0，工单第 5 刀；多了 modifier 这个模块 = 1.2.0，修改器工单第 2 刀；多了在文档外面的那一类和 doc 模块 = 1.3.0，上岸表第 168 件；多了 uv 这个模块 = 1.4.0，绘制工单第 5 刀）");
-    eq(list.filter((c) => c.layer === "adapter").every((c) => c.module === "mesh"), true, "adapter 里只有 mesh");
+    eq(list.filter((c) => c.module === "mesh").every((c) => c.layer === "system"), true, "mesh 是系统层的命令（元婴返工工单第 6 刀起；之前是 adapter）");
   });
   it("拒：文档里有的命令没人登记；登记了文档里没有的；系统层的和文档的重名；不在自己的模块里；前缀重了；系统层的没有 run", () => {
     const doc = productDocument();
-    throwsRe(() => new APIRegistry(doc, PRODUCT_API_MODULES.filter((m) => m.prefix !== "mesh")), /commands no module registers: mesh\./, "少一个模块");
+    throwsRe(() => new APIRegistry(doc, PRODUCT_API_MODULES.filter((m) => m.prefix !== "document.part")), /commands no module registers: document\.part\./, "少一个模块");
     const one = (m: Partial<ApiModule>): ApiModule => ({ prefix: "t", version: version(1, 0, 0), layer: "system", commands: [], ...m });
     const cmd = (name: string, run = true) => ({ name, doc: "d.", params: {}, ...(run ? { run() { /* */ } } : {}) });
     throwsRe(() => new APIRegistry(doc, [...PRODUCT_API_MODULES, one({ layer: "document-model", commands: [cmd("t.x", false)] })]), /t\.x is not a command of the document/, "文档里没有");
@@ -282,7 +282,7 @@ describe("API 的号：升 app 的版本号时拿两页命令清单比（scripts
     assert(/needs a major bump \(document\.asset\.add_attribute: param spec changed\)/.test(apiProblems(plus("可省", "?"), page).join()), "record 里少了一个键");
   });
   it("少了一个模块 = API 总的号升 major；多了一个 = 升 minor", () => {
-    const noMesh = page.replace("- `mesh` 2.1.1（adapter）\n", "");
+    const noMesh = page.replace("- `mesh` 2.1.2（系统层）\n", "");
     assert(noMesh !== page, "对照：模块那一行在");
     assert(/module mesh is gone: the API version must go up a major/.test(apiProblems(page, noMesh).join()), J(apiProblems(page, noMesh)));
     assert(/module mesh is new: the API version must go up a minor/.test(apiProblems(noMesh, page).join()), "多了一个");
@@ -322,9 +322,10 @@ describe("守卫：lib、src 里只有 src/document-model/command-registry 叫�
   });
 });
 
-/** adapter 的圈（部件引擎工单第 2 刀）：元婴外面 import 元婴的写入口（AssetWriter）、元婴的命令登记（CommandRegistry）的，只许是自由建模那三个文件。
- *  写的通行证（WritePass）不在这条里：自己实现一种字节内容（WorkpieceBlob）的人也要它（src/paint-blob/painting.ts），光有通行证、没有写入口写不了工件。 */
-const ADAPTER = new Set(["src/freeform/index.ts", "src/freeform/commands.ts", "src/freeform/kernel/edit-mesh-on-asset.ts"]);
+/** 元婴的写入口只在元婴里（部件引擎工单第 2 刀立的 adapter 的圈；元婴返工工单第 6 刀清空，2026-12-18）：元婴外面 import 元婴的写入口（AssetWriter）、元婴的命令登记（CommandRegistry）的一个都没有。
+ *  写的通行证（WritePass）不在这条里：自己实现一种字节内容（WorkpieceBlob）的人也要它（src/paint-blob/painting.ts），光有通行证、没有写入口写不了工件。
+ *  系统层要写表 = ctx.openCommand 拿把手；例外名单是空的，往里加 = 先报 user。 */
+const ADAPTER = new Set<string>([]);
 /** 老程序（不进编译）和别人的代码不看。 */
 const NOT_LOOKED = ["src/vendor/", "src/editor/", "src/kernel/", "src/mesh/", "src/scene/", "src/format/", "src/paint/", "src/player/", "src/document-model/"];
 function writerImports(f: string, src: string): string[] {
@@ -332,12 +333,12 @@ function writerImports(f: string, src: string): string[] {
   for (const m of src.matchAll(/\bimport\b[^;]*?\bfrom\s*"([^"]*)"/g)) if (/document-model\//.test(m[1]) && /\b(AssetWriter|CommandRegistry)\b/.test(m[0])) out.push(f);
   return out;
 }
-describe("守卫：adapter 的圈——元婴外面拿元婴的写入口的只许是自由建模那三个文件（带对照）", () => {
+describe("守卫：元婴外面没有人拿元婴的写入口（adapter 的圈清空了；带对照）", () => {
   it("扫 lib、src 里不是 .test.ts 的文件", () => {
     const files = [...walk("lib"), ...walk("src")].filter((f) => !NOT_LOOKED.some((d) => f.startsWith(d)));
     const hit = new Set(files.flatMap((f) => writerImports(f, fs.readFileSync(f, "utf8"))));
     eq(J([...hit].filter((f) => !ADAPTER.has(f)).sort()), "[]", "圈外面没有人拿写入口");
-    eq(J([...hit].sort()), J([...ADAPTER].sort()), "圈里的三个文件都还拿着（哪个不拿了就从圈里去掉）");
+    eq(J([...hit].sort()), J([...ADAPTER].sort()), "例外名单和真拿着的一样（是空的）");
     eq(writerImports("x.ts", 'import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";').length, 1, "对照：点得出来");
     eq(writerImports("x.ts", 'import type { AssetReader } from "../document-model/asset-workpiece/index.ts";\nimport { CommandRegistry } from "./mine.ts";').length, 0, "对照：读的面、别处的同名不算");
     eq(files.filter((f) => f.startsWith("src/systems/")).some((f) => hit.has(f)), false, "src/systems/ 里一个都没有");

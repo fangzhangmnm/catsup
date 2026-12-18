@@ -22,7 +22,7 @@ const box = (g: string): Call => ({ name: "mesh.add_primitive", args: { asset: g
 /** 根 1 摆两份方块 5：pid 1 在原点，pid 2 在 x = 3。 */
 function scene(): Document {
   let n = 0;
-  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true });
   d.runGesture([def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, BOX)] } }), box(BOX),
     partProp(ROOT, 2, "transform", { position: [3, 0, 0] }),
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },

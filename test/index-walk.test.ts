@@ -18,7 +18,7 @@ import { gid } from "./asset-workpiece-kit.ts";
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration] });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra] });
 }
 
 describe("第二十四刀第 3 节：行号进公共随机走", () => {
@@ -97,7 +97,7 @@ describe("第二十四刀第 3 节：行号进公共随机走", () => {
   //   这一步里删出来的洞还没填就拷贝 = 新的那一份带着同样的洞，落定时两边照同一条规矩填，结果一模一样。
   it("同一步里先删行再拷贝：落定之后两份逐格一样、都没有死行、指着被搬行的格两边都改了号；撤销 = 新的那份没了、原来那份回到删之前；重做 = 回到落定后", () => {
     let n = 0;
-    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, columnSums(), FREEFORM.registration], devChecks: true });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, columnSums()], devChecks: true });
     const G = gid(1), H = gid(2);
     const look = (g: string) => J(["pt", "ed"].map((k) => { const t = d.reader.table(g, k); return t ? [t.end, t.count, ...t.columns().map((c) => [c.name, Array.from(t.column(c.name))])] : null; }));
     d.runGesture([

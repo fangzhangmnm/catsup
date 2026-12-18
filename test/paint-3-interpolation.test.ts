@@ -55,7 +55,7 @@ function fresh(weld = false) {
   // 照产品的登记建，开着开发时的对账（每一步之后每样派生数据和从头算的比：NaN 进了表，照片也要比得出一样）
   let stamp = 0;
   const doc = withGeometryReadings(createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++stamp}`, now: () => `t${stamp}` }, unstamped: STANDARD_UNSTAMPED, devChecks: true,
-    registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION, ...(weld ? [WELD] : [])] }));
+    registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION, ...(weld ? [WELD] : [])] }));
   const api = weld ? null : new APIRegistry(doc, PRODUCT_API_MODULES);
   const run = (calls: readonly ApiCall[]) => { if (api) api.runGesture(calls); else doc.runGesture(calls); };
   run([...emptyMeshCalls(G), { name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
@@ -169,7 +169,7 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     const photo = (x: AttributeTables) => Array.from({ length: 2 * x.rows("corner") }, (_, i) => { const v = x.column("corner", "UVMap")[i]; return v !== v ? "NaN" : String(v); }).join(" ");
     const was = photo(t());
     let minted = 0;
-    const door = await inspectDocument(memoryFiles(await savedFiles(doc)), { sources: { mintEtag: () => `r${++minted}`, now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION] });
+    const door = await inspectDocument(memoryFiles(await savedFiles(doc)), { sources: { mintEtag: () => `r${++minted}`, now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION] });
     eq(JSON.stringify([door.blocking, door.droppable]), "[[],[]]", "不挡、不问丢不丢");
     const d2 = door.open(), t2 = attributeTablesOf(d2.reader, G);
     eq(photo(t2), was, "存了再开 UV 一格不差（NaN 还是 NaN）");

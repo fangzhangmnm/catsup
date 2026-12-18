@@ -7,13 +7,10 @@
 // 上岸表第 96 件（edited 2026-11-29 by Claude Fable 5.2）：注册单上建派生数据的钩子拿掉了。三角形的缓存、吸附对象、交给显示的三角形和线是派生数据，
 //   不经注册单，谁要谁问文档拿（src/derived-data/of-document.ts）；不登记这张注册单的文档里，网格照样画得出、吸得到、点得中。
 // 全仓只有 boot（和测试的夹具、开发页）import 这里。
+// 元婴返工工单第 6 刀（2026-12-18，Claude Opus 5.5）：注册单（registration / registrationWith）没有了——mesh.* 是系统层的命令，只登记在 APIRegistry（api / apiWith）；文档里不登记自由建模的任何东西。
 import type { NewChildType } from "../user-space/tools/hierarchy-items.ts";
-import type { AssetWriter } from "../document-model/asset-workpiece/index.ts";
-import type { CommandRegistry } from "../document-model/command-registry/index.ts";
 import type { ToolClass } from "../user-space/tools/tool.ts";
-import { FREEFORM_API_MODULE, FREEFORM_REGISTRATION, freeformRegistration, type ClipSource } from "./commands.ts";
-import type { ApiModule } from "../systems/api/index.ts";
-import type { Rule } from "../document-model/asset-workpiece/index.ts";
+import { FREEFORM_API_MODULE, freeformApiModule, type ClipSource } from "./commands.ts";
 import { FREEFORM_TRANSFORM_ELEMENTS } from "./tools/transform-elements.ts";
 import type { TransformElements } from "../user-space/tools/transform-elements.ts";
 import { freeformFaceRegion } from "./tools/face-region.ts";
@@ -32,22 +29,9 @@ import { KNIFE_TOOL, LOOP_CUT_TOOL } from "./tools/knife.ts";
 import { freeformContextMenu, freeformKeyItems, FREEFORM_MENU_SHELF } from "./tools/context-menu.ts";
 import type { ShelfEntry } from "../user-space/command-shelf.ts";
 
-// 注册单的形状照 document 的注册单写（新的线里别处不许 import src/document-model/document，类型也不许）。
-export interface FreeformRegistration {
-  readonly name: string;
-  commands(reg: CommandRegistry<AssetWriter>): void;
-  /** 交回空的：网格的规矩（真相六列、圈、角的边、边）归元婴里的几何类型，落定前它查（上岸表第 99 件）；自由建模自己没有规矩。 */
-  rules(): readonly Rule[];
-}
-
-export const FREEFORM: { readonly registration: FreeformRegistration; /** 同一张注册单，带上「挪点时夹在哪几个坐标面上」从哪来（2026-12-08；总接线递修改器系统的 modifierClipPlanes，自由建模不认识它）。 */ readonly registrationWith: (clip: ClipSource) => FreeformRegistration; /** 这一家的命令在 API 里的登记（模块 mesh，adapter 这一层；部件引擎工单第 2 刀）。 */ readonly api: typeof FREEFORM_API_MODULE; readonly tools: readonly ToolClass[]; /** 交给变换这一族工具（用户态的 src/user-space/tools/transform.ts）的那一半：选着的点、边、面带着哪些点动、法向、软选择、沿边滑（部件引擎工单第 6 刀）。 */ readonly transformElements: TransformElements; /** 从一张面出发的一片面（绘制工单第 65 刀：油漆桶的「范围」）。 */ readonly faceRegion: FaceRegion; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[]; /** 右键「新建子物体 ›」里这一家交的那一种（部件引擎工单第 7 刀）：新建一个空的网格。 */ readonly newChild: NewChildType } = Object.freeze({
-  registration: Object.freeze({
-    name: FREEFORM_REGISTRATION.name,
-    commands: FREEFORM_REGISTRATION.commands,
-    rules: () => [],
-  }),
-  registrationWith: (clip: ClipSource): FreeformRegistration => { const r = freeformRegistration(clip); return Object.freeze({ name: r.name, commands: r.commands, rules: () => [] }); },
+export const FREEFORM: { /** 这一家的命令在 API 里的登记（模块 mesh，系统层；挪点哪里都不夹）。 */ readonly api: typeof FREEFORM_API_MODULE; /** 同一个模块，带上「挪点时夹在哪几个坐标面上」从哪来（2026-12-08；总接线递修改器系统的 modifierClipPlanes，自由建模不认识它）。 */ readonly apiWith: (clip: ClipSource) => typeof FREEFORM_API_MODULE; readonly tools: readonly ToolClass[]; /** 交给变换这一族工具（用户态的 src/user-space/tools/transform.ts）的那一半：选着的点、边、面带着哪些点动、法向、软选择、沿边滑（部件引擎工单第 6 刀）。 */ readonly transformElements: TransformElements; /** 从一张面出发的一片面（绘制工单第 65 刀：油漆桶的「范围」）。 */ readonly faceRegion: FaceRegion; readonly contextMenu: typeof freeformContextMenu; readonly keyItems: typeof freeformKeyItems; readonly shelf: readonly ShelfEntry[]; /** 右键「新建子物体 ›」里这一家交的那一种（部件引擎工单第 7 刀）：新建一个空的网格。 */ readonly newChild: NewChildType } = Object.freeze({
   api: FREEFORM_API_MODULE,
+  apiWith: (clip: ClipSource) => freeformApiModule(clip),
   transformElements: FREEFORM_TRANSFORM_ELEMENTS,
   faceRegion: freeformFaceRegion,
   tools: Object.freeze([BEVEL_TOOL, POLY_BUILD_TOOL, TARGET_WELD_TOOL, BRIDGE_TOOL, ERASE_TOOL, DISSOLVE_ERASE_TOOL, SOFT_ERASE_TOOL, CREATE_TOOL, INSET_TOOL, EXTRUDE_TOOL, SHRINK_FATTEN_TOOL, KNIFE_TOOL, LOOP_CUT_TOOL] as ToolClass[]),

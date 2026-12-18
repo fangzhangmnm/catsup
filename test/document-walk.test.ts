@@ -35,7 +35,7 @@ function assetSet(name: string, buggy: boolean): Registration {
 }
 function maker(extra: readonly Registration[], devChecks = false): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra], unstamped: STANDARD_UNSTAMPED, devChecks });
 }
 function threw(f: () => unknown): Error | null { try { f(); return null; } catch (e) { return e as Error; } }
 /** 错和它里面的原因、听的人抛的，串成一句（开发检查的错是听的人的错，包在 ListenerError 里）。 */

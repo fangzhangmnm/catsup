@@ -49,7 +49,7 @@ const VP = { w: 800, h: 600 };
 
 function makeDoc(): Doc {
   let n = 0;
-  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
   d.runGesture([
     { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
@@ -773,7 +773,7 @@ describe("根定义自己带几何（2026-12-07，user：「根可以是mesh，�
   /** 新文档开局的样子（src/app/boot.ts seedNewDocument）：根是一份 mesh，方块是它的几何，没有部件；人站在根这一层。 */
   function rootMeshDoc(): Doc {
     let n = 0;
-    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
     d.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
@@ -878,7 +878,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
   /** 根是一份 mesh：方块摆在 x = 2 那一侧，挂一个 x 的 mirror（另一半在 x = −2 那一侧）。 */
   function mirrorDoc(): Doc {
     let n = 0;
-    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
     const x = commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
     x.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
@@ -948,7 +948,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
   it("吸附「在镜像面上」（2026-12-09）：光标射线打到镜像面、落在这一层看得见的几何的外框里 = 吸上去；外框外面、没递镜像面 = 没有", () => {
     // 一张方片摆在 x 从 0.2 到 1 那一段，挂 x 的 mirror：两半中间 −0.2 到 0.2 是空的，镜像面从那里穿过
     let n = 0;
-    const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
+    const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
     const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
     d.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
@@ -1001,7 +1001,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
   it("刀在另一半上起手（2026-12-09）：刀点各自换回存着的坐标，一刀从一半划到另一半 = 两段在镜像面上接上，切的是存着的那一份", () => {
     // 一张横跨镜像面的方片，加对称之后切开、留 x ≥ 0 那一半：存着的 = x 从 0 到 1 的那一片，镜出来的 = −1 到 0
     let n = 0;
-    const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registrationWith(modifierClipPlanes), MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
+    const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
     const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
     d.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },

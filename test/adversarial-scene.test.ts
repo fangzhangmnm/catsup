@@ -26,7 +26,7 @@ import { look } from "./document-walk-kit.ts";
 const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra], unstamped: STANDARD_UNSTAMPED, devChecks: true });
 }
 const def = (k: number, properties: Record<string, unknown>): Call => ({ name: "document.asset.add", args: { asset: gid(k), type: "definitions", properties } as never });
 const part = (p: number, asset: number, more: Record<string, unknown> = {}) => ({ guid: pid(p), asset: { ref: gid(asset) }, ...more });
@@ -232,7 +232,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const d = last!;
     eq(d !== null, true, "the walk kept its document");
     const files = await savedFiles(d);
-    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+    const door = await inspectDocument(memoryFiles(files), { sources: { mintEtag: () => "r", now: () => "r" }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true });
     eq(door.blocking.length + door.droppable.length, 0, "opening the saved file raises nothing");
     const e = door.open();
     eq(look(e), look(d), "saved then opened = the same");

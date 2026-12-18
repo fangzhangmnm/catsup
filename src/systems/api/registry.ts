@@ -4,7 +4,7 @@
 //
 // 它知道三件事，别处不知道：
 //   ① 每条命令对外怎么叫：名字的规矩（"<模块>.<动作>"，模块 = 最后一个点之前）、一句说明、参数的 schema；参数的 schema在这里查（./parameter-schema.ts）。
-//   ② 一条命令归谁跑：文件模型 API（document.*）和 adapter 里的（现在只有自由建模的 mesh.*）程序在元婴的登记里，交给文档；
+//   ② 一条命令归谁跑：文件模型 API（document.*）的程序在元婴的登记里，交给文档（元婴返工工单第 6 刀之前还有 adapter 这一层：自由建模的 mesh.* 程序登记在元婴里；没有了）；
 //      系统层的命令的程序登记在这里——它拿到的只有读的入口和「叫一条已登记的命令」，没有元婴的写入口。
 //   ③ 人叫的第几条命令对着元婴的第几个记号：一条系统层的命令在元婴里展开成好几条，「退回到第 k 条之前」数的是人叫的那一条。
 //   ④ 照几何类型找到管它的那一家的命令（部件引擎工单第 8 刀，2026-12-06 Claude Fable 5.2；user 2026-12-05：「同意，用api register比自己去每个模块报道好」）：
@@ -42,8 +42,8 @@ export { CommandCanceled, isCanceledComment };
 export type { StepParticipant };
 export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
 
-/** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
-export type CommandLayer = "document-model" | "adapter" | "system";
+/** 一条命令的程序在哪：文件模型 API（元婴自己的）、系统层（登记在这里）。adapter 那一层（系统层的东西、程序登记在元婴里）元婴返工工单第 6 刀消灭了。 */
+export type CommandLayer = "document-model" | "system";
 
 /** 这份文档的派生数据从哪开：src/derived-data 里各样派生数据的「xxxOf(src)」收的就是它（读的面、订阅变动、派生数据的名单、实例表）。
  *  和拾取、吸附这些系统里不是命令的函数从总接线拿到的是同一份文档的同一份派生数据。 */
@@ -70,7 +70,7 @@ export interface CommandContext {
    *  一条命令里可以先后开几次，中间照常 call 别的命令；program 里面不许 call、不许读 derivedData、不许再开（抛）。program 交回 thenable = 抛。
    *  加删 asset、写 property、写 blob 不在把手上：照旧 call 文件模型 API。 */
   openCommand<T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T;
-  /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
+  /** 叫一条已登记的命令（文件模型 API 的、别家系统的）。没登记的名字 = 抛。
    *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
    *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
   call<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): CallResult;
@@ -138,7 +138,7 @@ export interface GeometryCommands {
 /** 系统层的命令叫一条命令交回的（2026-12-05，user：「call 把『被拒了』交回来」）。 */
 export type CallResult = { readonly done: true; readonly out: unknown } | { readonly done: false; readonly said: CommandComment };
 const canceled = (c: CommandComment): CommandComment => Object.freeze({ ...c, [CANCELED_KEY]: CANCELED });
-/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。
+/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 的不写（程序在元婴的登记里）。
  *  N、P = 名字和参数表的字面量类型（defineCommand 写的声明带着；不写 = 只知道是字符串、是一张参数表）。 */
 export interface ApiCommandSpec<N extends string = string, P extends Params = Params> {
   readonly name: N;
@@ -274,7 +274,7 @@ export class APIRegistry {
   #last: readonly CommandComment[] = NONE;
 
   /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的 schema写错 = 抛。
-   *  文件模型 API、adapter 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
+   *  文件模型 API 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
    *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的 schema）。 */
   constructor(document: ApiDocument, modules: readonly ApiModule[]) {
     this.#doc = document;
@@ -283,7 +283,7 @@ export class APIRegistry {
     for (const m of modules) {
       if (!isPlain(m) || typeof m.prefix !== "string" || !PREFIX_RE.test(m.prefix)) throw new Error(`APIRegistry: a module is { prefix, version, layer, commands } (prefix ${JSON.stringify((m as ApiModule)?.prefix)})`);
       if (this.#modules.some((x) => x.prefix === m.prefix)) throw new Error(`APIRegistry: two modules with the prefix ${m.prefix}`);
-      if (m.layer !== "document-model" && m.layer !== "adapter" && m.layer !== "system") throw new Error(`APIRegistry: module ${m.prefix}: layer is "document-model", "adapter" or "system"`);
+      if (m.layer !== "document-model" && m.layer !== "system") throw new Error(`APIRegistry: module ${m.prefix}: layer is "document-model" or "system"`);
       const actions = Object.freeze((m.actions ?? []).map((a) => {
         if (!NAME_RE.test(a.name) || a.name.slice(0, a.name.lastIndexOf(".")) !== m.prefix) throw new Error(`APIRegistry: action ${JSON.stringify(a.name)} is not "${m.prefix}.<action>"`);
         if (typeof a.doc !== "string" || !a.doc.trim()) throw new Error(`APIRegistry: action ${a.name}: doc is a non-empty sentence`);

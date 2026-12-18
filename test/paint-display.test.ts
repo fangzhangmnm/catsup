@@ -46,7 +46,7 @@ const blobRegistration = (ora: Uint8Array) => Object.freeze({
       run(w, p, a) { w.setBlob(p, a.guid as Guid, new Painting(ora, OPTS)); return null; } });
   },
 });
-const options = (ora: Uint8Array): DocumentOptions => { let n = 0; return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration, PAINT_REGISTRATION, blobRegistration(ora)], unstamped: STANDARD_UNSTAMPED, devChecks: true }; };
+const options = (ora: Uint8Array): DocumentOptions => { let n = 0; return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, PAINT_REGISTRATION, blobRegistration(ora)], unstamped: STANDARD_UNSTAMPED, devChecks: true }; };
 
 function scene(ora: Uint8Array, mapping: Json | undefined): Document {
   const d = withGeometryReadings(createDocument(options(ora)));

@@ -29,7 +29,7 @@ const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).pad
 const BOX = gid(2), ROOT = gid(1), SCENE = gid(0xe5), PART = gid(0x99);
 function options(): DocumentOptions {
   let n = 0;
-  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED };
+  return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED };
 }
 function seed(doc: Document): { activePath: readonly string[] } {
   doc.runGesture([
