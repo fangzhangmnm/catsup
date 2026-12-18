@@ -1,4 +1,4 @@
-import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, DocumentChangeSubscription, Guid, OpenTables } from "../../document-model/asset-workpiece/index.ts";
 import type { DerivedDataList } from "../../derived-data/base.ts";
 import type { Occurrences } from "../../derived-data/occurrences/index.ts";
 import type { DepReads } from "../../document-model/dependency/index.ts";
@@ -11,8 +11,8 @@ import type { RouteArg, TransformArg, Vec3Arg } from "./transform-schema.ts";
 export { CommandCanceled, isCanceledComment };
 export type { StepParticipant };
 export type { Args, InferArgs, InferSchema, Param, Params, ParameterSchema } from "./parameter-schema.ts";
-/** 一条命令的程序在哪：文件模型 API（元婴自己的）、adapter（系统层的东西、程序还登记在元婴里、拿着元婴的写入口；要慢慢消灭）、系统层（登记在这里）。 */
-export type CommandLayer = "document-model" | "adapter" | "system";
+/** 一条命令的程序在哪：文件模型 API（元婴自己的）、系统层（登记在这里）。adapter 那一层（系统层的东西、程序登记在元婴里）元婴返工工单第 6 刀消灭了。 */
+export type CommandLayer = "document-model" | "system";
 /** 这份文档的派生数据从哪开：src/derived-data 里各样派生数据的「xxxOf(src)」收的就是它（读的面、订阅变动、派生数据的名单、实例表）。
  *  和拾取、吸附这些系统里不是命令的函数从总接线拿到的是同一份文档的同一份派生数据。 */
 export interface DerivedDataSource {
@@ -39,7 +39,12 @@ export interface CommandContext {
         register(p: StepParticipant): void;
         get(name: string): StepParticipant | undefined;
     };
-    /** 叫一条已登记的命令（文件模型 API 的、adapter 里的、别家系统的）。没登记的名字 = 抛。
+    /** 开着的命令（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；名字是工作叫法，出门的名字 user 定）：在元婴里跑 program，program 拿到只绑着点名的那几样东西的表的把手，
+     *  在里面像数组一样读、逐格写（写和记是同一个函数）。在元婴里算一条命令：跑完查规矩；抛了 = 回到 program 之前、原样往外抛。
+     *  一条命令里可以先后开几次，中间照常 call 别的命令；program 里面不许 call、不许读 derivedData、不许再开（抛）。program 交回 thenable = 抛。
+     *  加删 asset、写 property、写 blob 不在把手上：照旧 call 文件模型 API。 */
+    openCommand<T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T;
+    /** 叫一条已登记的命令（文件模型 API 的、别家系统的）。没登记的名字 = 抛。
      *  做成了 = { done: true, out: 那条命令交回的东西 }；那一条没做（参数的 schema不对、它自己说做不了）= { done: false, said: 它说的那一句 }，文档和叫之前一样。
      *  它说的话都算进外面那一条说的话里。元婴的规矩拒了、程序抛了 = 照旧原样往外抛。 */
     call<N extends keyof ApiCommandMap>(name: N, args: ApiCommandMap[N]): CallResult;
@@ -160,7 +165,7 @@ export type CallResult = {
     readonly done: false;
     readonly said: CommandComment;
 };
-/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 和 adapter 里的不写（程序在元婴的登记里）。
+/** 一条命令的登记。run 只有系统层的命令写；文件模型 API 的不写（程序在元婴的登记里）。
  *  N、P = 名字和参数表的字面量类型（defineCommand 写的声明带着；不写 = 只知道是字符串、是一张参数表）。 */
 export interface ApiCommandSpec<N extends string = string, P extends Params = Params> {
     readonly name: N;
@@ -254,6 +259,7 @@ export type JoinRefused = {
 interface DocumentGesture {
     readonly open: boolean;
     appendCommand(name: string, args?: Arg): unknown;
+    runOpen<T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T;
     insertMark(): number;
     rollbackToMark(mark: number): void;
     publishFrame(): void;
@@ -313,7 +319,7 @@ export declare class APIRegistry {
     /** API 总的号：只管骨架（怎么叫、名字的规矩、有哪几个模块）。 */
     readonly version: Version;
     /** 模块的前缀重了、名字不合规矩、命令不在它的模块里、重名、说明空、参数的 schema写错 = 抛。
-     *  文件模型 API、adapter 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
+     *  文件模型 API 的模块：每条命令的程序必须已经在文档的登记里，不带 run；系统层的模块：每条带 run，名字不许和文档的登记重。
      *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的 schema）。 */
     constructor(document: ApiDocument, modules: readonly ApiModule[]);
     /** 全部模块，照前缀排。 */

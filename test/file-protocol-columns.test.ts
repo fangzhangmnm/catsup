@@ -23,6 +23,7 @@ import { version } from "../src/backward-compatibility/index.ts";
 import { attributeTablesOf } from "../src/utilities/attribute-tables/index.ts";
 import { savedFiles } from "./document-file-kit.ts";
 import { FREEFORM } from "../src/freeform/index.ts";
+import { runAny, lastSaidOf } from "./document-walk-kit.ts";   // 元婴返工工单第 6 刀：mesh.* 经 APIRegistry（照名字分路）
 
 const { readdirSync, readFileSync } = (await import("node:fs" as string)) as { readdirSync(p: URL, o: { recursive: true }): string[]; readFileSync(p: URL, enc: string): string };
 const throws = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}: ${String(e)}`); };
@@ -53,8 +54,8 @@ const dec = (list: Record<string, unknown>[], domain: string, name: string) => l
 
 function started(): { d: Document } {
   const d = createDocument(OPTS());
-  d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
-  d.runGesture([
+  runAny(d, [{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
+  runAny(d, [
     { name: "document.asset.add_elements", args: { asset: A, domain: "point", count: 2, values: { position: [0, 0, 0, 1e6, 0, 0] } } },
     { name: "document.asset.add_elements", args: { asset: A, domain: "face", count: 1 } },
     // 用户挂的列：没写继承规则。单位那句话是程序没登记过的（user 12-04：「原样带着」）。
@@ -88,8 +89,8 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
     eq(J(c["edge.crease"][0]), '{"name":"crease","type":"generic_float","inheritance":{"merge":"same","grown":"default_value","differ":"quiet","interpolation":"linear"},"default_value":[0]}', "自己写了的照写的（只缺 interpolation 那一栏 = 照表补这一栏）");
     eq(d.checkRules().length, 0, "规矩都过");
     // 补了什么，命令说一声
-    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: A, domain: "corner", spec: { name: "uv_island", type: "generic_int" } } }]);
-    eq(J(d.lastComments()), '[{"code":"inheritDefaulted","domain":"corner","column":"uv_island","merge":"first","grown":"neighbour","differ":"say","interpolation":"nearest"},{"code":"defaultValueDefaulted","domain":"corner","column":"uv_island","default_value":"[0]"}]');
+    runAny(d, [{ name: "document.asset.add_attribute", args: { asset: A, domain: "corner", spec: { name: "uv_island", type: "generic_int" } } }]);
+    eq(J(lastSaidOf(d)), '[{"code":"inheritDefaulted","domain":"corner","column":"uv_island","merge":"first","grown":"neighbour","differ":"say","interpolation":"nearest"},{"code":"defaultValueDefaulted","domain":"corner","column":"uv_island","default_value":"[0]"}]');
   });
   it("存了再开：每一列的声明和数一样；进门没有要说的事", async () => {
     const { d } = started(), before = columns(d, A);
@@ -143,11 +144,11 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
   it("角的 edge 文件里没有：打开时照别的真相列恢复，说一句，表和存之前一样，再存写进文件；边的 point 没有：不恢复，这样东西在门口列出来", async () => {
     const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS] });
     const d = createDocument(opts());
-    d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
-    d.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
+    runAny(d, [{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
+    runAny(d, [{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
     // 一条不在任何面上的边（从角推不回来的那一种）
     const n = d.reader.table(A, "point")!.end;
-    d.runGesture([{ name: "document.asset.add_elements", args: { asset: A, domain: "point", count: 2, values: { position: [5e6, 0, 0, 6e6, 0, 0] } } }, { name: "document.asset.add_elements", args: { asset: A, domain: "edge", count: 1, values: { point: [n, n + 1] } } }]);
+    runAny(d, [{ name: "document.asset.add_elements", args: { asset: A, domain: "point", count: 2, values: { position: [5e6, 0, 0, 6e6, 0, 0] } } }, { name: "document.asset.add_elements", args: { asset: A, domain: "edge", count: 1, values: { point: [n, n + 1] } } }]);
     eq(d.checkRules().length, 0);
     const before = columns(d, A), saved = await savedFiles(d);
     /** 包里那份几何去掉一列：声明和它的数组都拿走。 */
@@ -178,12 +179,12 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
 describe("列的默认值：default_value", () => {
   const INH = { merge: "same", grown: "default_value", differ: "quiet", interpolation: "linear" } as const;
   type Spec = Extract<Parameters<Document["runGesture"]>[0][number], { readonly name: "document.asset.add_attribute" }>["args"]["spec"];
-  const add = (d: Document, domain: string, spec: Record<string, unknown>) => { const loose = spec as unknown as Spec; d.runGesture([{ name: "document.asset.add_attribute", args: { asset: A, domain, spec: loose } }]); };
+  const add = (d: Document, domain: string, spec: Record<string, unknown>) => { const loose = spec as unknown as Spec; runAny(d, [{ name: "document.asset.add_attribute", args: { asset: A, domain, spec: loose } }]); };
   const opts = () => ({ types: STANDARD_TYPES, sources: sources(), registrations: [...STANDARD_REGISTRATIONS] });
   const boxed = (): Document => {
     const d = createDocument(opts());
-    d.runGesture([{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
-    d.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
+    runAny(d, [{ name: "document.asset.add", args: { asset: A, type: "definitions", properties: { name: { value: "a" }, geometry_type: { value: "mesh" } } } }]);
+    runAny(d, [{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 2, 3] } }]);
     return d;
   };
   const values = (d: Document, domain: string, name: string): string => columns(d, A)[`${domain}.${name}`][1];
@@ -191,11 +192,11 @@ describe("列的默认值：default_value", () => {
   it("加列时已经在的行、加行时没给值的格都填它（每个分量各填各的，null = NaN）；撤销、重做对；明写了 = 命令不说", () => {
     const { d } = started();
     add(d, "point", { name: "w3", type: "generic_float", tuple_size: 3, inheritance: INH, default_value: [1, -2.5, 0] });
-    eq(J(d.lastComments()), "[]");
+    eq(J(lastSaidOf(d)), "[]");
     add(d, "point", { name: "uv", type: "generic_float", tuple_size: 2, inheritance: INH, default_value: [null, null] });
     eq(values(d, "point", "w3"), "1,-2.5,0,1,-2.5,0"); eq(values(d, "point", "uv"), "NaN,NaN,NaN,NaN");
     const before = J(columns(d, A));
-    d.runGesture([{ name: "document.asset.add_elements", args: { asset: A, domain: "point", count: 1 } }]);
+    runAny(d, [{ name: "document.asset.add_elements", args: { asset: A, domain: "point", count: 1 } }]);
     eq(values(d, "point", "w3"), "1,-2.5,0,1,-2.5,0,1,-2.5,0"); eq(values(d, "point", "position").split(",").slice(6).join(), "0,0,0");
     const after = J(columns(d, A));
     d.undo(); eq(J(columns(d, A)), before); d.redo(); eq(J(columns(d, A)), after);
@@ -205,8 +206,8 @@ describe("列的默认值：default_value", () => {
     add(d, "face", { name: "density", type: "generic_float", inheritance: INH, default_value: [1] });
     add(d, "edge", { name: "width", type: "generic_float", inheritance: INH, default_value: [7] });
     const faces = d.reader.table(A, "face")!.end;
-    d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: A, domain: "face", attribute: "density", indices: Array.from({ length: faces }, (_, i) => i), values: Array.from({ length: faces }, (_, i) => 2 + i) } }]);
-    d.runGesture([{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [9, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
+    runAny(d, [{ name: "document.asset.set_attribute_values", args: { asset: A, domain: "face", attribute: "density", indices: Array.from({ length: faces }, (_, i) => i), values: Array.from({ length: faces }, (_, i) => 2 + i) } }]);
+    runAny(d, [{ name: "mesh.add_primitive", args: { asset: A, kind: "box", frame: { o: [9, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } }]);
     eq(values(d, "face", "density").split(",").slice(faces).join(), "1,1,1,1,1,1", "新的一个方块的六张面");
     assert(values(d, "edge", "width").split(",").every((x) => x === "7"));
   });

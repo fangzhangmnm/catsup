@@ -8,7 +8,7 @@
 //   · MODIFIER_STEPS —— 清单从哪来：递给 derived attributes（src/app/geometry-readings.ts）。
 //   · MODIFIERS_REGISTRATION —— modifiers 这个 property 的定义（名字 → 号），和进门时「哪些条目没算」要说的事：放进文档的登记单。
 //   · MODIFIER_REGISTRY —— 登记册本身（界面要列出有哪几种、每种的参数时读）。
-//   · modifierClipPlanes —— 一样东西挪点时夹在哪几个坐标面上（2026-12-08）：总接线递给自由建模的登记（FREEFORM.registrationWith）。
+//   · modifierClipPlanes —— 一样东西挪点时夹在哪几个坐标面上（2026-12-08）：总接线递给自由建模的 API 模块（FREEFORM.apiWith）。
 //   · modifierOutputRows —— 一种修改器用一份参数吐出来大约多少行（修改器自己估的；2026-12-08）：界面在会很大的时候先问一句用。
 // 加一种修改器 = 写一个 Modifier 的子类，放进下面那一串。现在三种：mirror（./mirror.ts）、细分（./subdivision.ts，2026-12-08）、按角度平滑（./smooth-by-angle.ts，2026-12-15）。
 import { version } from "../../backward-compatibility/index.ts";

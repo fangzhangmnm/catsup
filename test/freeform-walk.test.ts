@@ -9,7 +9,7 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { FREEFORM } from "../src/freeform/index.ts";
-import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, MODIFIER_ACTION, MODIFIER_SEEN, UV_ACTION, UV_SEEN, type WalkAction } from "./document-walk-kit.ts";
+import { walkDocument, deepLook, defaultOpening, gid, CANCEL_CODES, runAny, lastSaidOf, withWalkClip, MODIFIER_ACTION, MODIFIER_SEEN, UV_ACTION, UV_SEEN, type WalkAction } from "./document-walk-kit.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import { NEW_MESH_REGISTRATION } from "./mesh-def-kit.ts";
 import { USER_VALUES, USER_DOMAINS, USER_COLUMN_NAMES, newMeshWithUserColumns, USER_WRITES, userColumnCalls, userLook } from "./user-columns-kit.ts";
@@ -42,7 +42,9 @@ const J = (v: unknown) => JSON.stringify(v);
 function maker(extra: readonly Registration[], clipped = false): Document {
   let n = 0;
   // clipped = 和产品一样，自由建模挪点时照修改器交的坐标面夹住（2026-12-08）；和内存版对照的那几组不开（内存版不夹）
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, ], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+  // 元婴返工工单第 6 刀：mesh.* 不登记进文档了（系统层的命令，乱走经 APIRegistry 叫：document-walk-kit 的 runAny / appendAny）；夹不夹由那里的 withWalkClip 定
+  const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+  return clipped ? withWalkClip(d) : d;
 }
 // 文件协议收尾工单第 1 刀（2026-12-04，Claude Fable 5.2）：乱走里的 mesh 带着用户挂的列（test/user-columns-kit.ts）。
 //   twin = false：没写继承规则的、不认识的种类的、声明里带着不认识的键的；twin = true：同名、认识的普通种类、继承规则明写（对照）。造出来的文档照先后记进 sink。
@@ -234,7 +236,7 @@ function crossCheckInto(d: Document, c: Call): void {
   const pts: number[] = [], eds: number[] = [], seenP = new Set<number>(), seenE = new Set<number>(), up = (xs: number[]) => [...new Set(xs)].sort((x, y) => x - y);
   const takeP = (p: number) => { if (!seenP.has(p)) { seenP.add(p); pts.push(p); } }, takeE = (e: number) => { if (e >= 0 && !seenE.has(e)) { seenE.add(e); eds.push(e); } };
   const fcs = up(rowsArg(a.faces)), ok = (dom: "point" | "edge" | "face", r: number) => Number.isInteger(r) && r >= 0 && r < S0[dom].end && S0[dom].alive[r];
-  if (![...rowsArg(a.points)].every((r) => ok("point", r)) || !rowsArg(a.edges).every((r) => ok("edge", r)) || !fcs.every((r) => ok("face", r))) { try { d.runGesture([c]); } catch { /* 不认得的行：命令自己说 */ } return skip("badRows"); }
+  if (![...rowsArg(a.points)].every((r) => ok("point", r)) || !rowsArg(a.edges).every((r) => ok("edge", r)) || !fcs.every((r) => ok("face", r))) { try { runAny(d, [c]); } catch { /* 不认得的行：命令自己说 */ } return skip("badRows"); }
   const ringOf = (f: number): number[] => { const nx = S0.corner.cols.next.data, first = S0.face.cols.corner.data[f], out = [first]; for (let q = nx[first]; q !== first; q = nx[q]) out.push(q); return out; };
   for (const p of up(rowsArg(a.points))) takeP(p);
   for (const e of up(rowsArg(a.edges))) { takeP(S0.edge.cols.point.data[2 * e]); takeP(S0.edge.cols.point.data[2 * e + 1]); takeE(e); }
@@ -242,8 +244,8 @@ function crossCheckInto(d: Document, c: Call): void {
   for (const f of fcs) { const ring = ringOf(f); cns.push(...ring); for (const q of ring) takeP(S0.corner.cols.point.data[q]); for (const q of ring) takeE(S0.corner.cols.edge.data[q]); }
   const want = pts.map((p) => alongRoute(a.route as never, sv.pointAt(p)));
   let outs: unknown[];
-  try { outs = d.runGesture([c]); } catch (e) { return skip(`threw ${(e as Error).message.slice(0, 80)}`); }
-  const no = d.lastComments().find((x) => x.outcome === "canceled" || CANCEL_CODES.has(x.code));
+  try { outs = runAny(d, [c]); } catch (e) { return skip(`threw ${(e as Error).message.slice(0, 80)}`); }
+  const no = lastSaidOf(d).find((x) => x.outcome === "canceled" || CANCEL_CODES.has(x.code));
   if (no) return skip(no.code);
   const bad = (what: string): void => { crossBad.push(`${KEY} ${J(c.args)}: ${what}`); };
   const out = outs[0] as { points: number[]; edges: number[]; faces: number[] } | undefined, S1 = tablesLook(d, g), D1 = tablesLook(d, dest), dv = meshViewOf(d.reader, dest);
@@ -298,8 +300,8 @@ const CROSSCHECK: WalkAction = Object.freeze({ name: "meshCrossCheck", run: (d: 
   if (!c) return;
   const g = (c.args as Record<string, unknown>).asset as Guid, before = snapOf(d, g);
   if (!before) return;
-  try { d.runGesture([c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
-  if (d.lastComments().some((x) => CANCEL_CODES.has(x.code))) return;   // 第四十九刀：查参数不过改成说一句 badArgs（一格没写）：同样不比
+  try { runAny(d, [c]); } catch { return; }   // 文档说不行（参数不对、规矩不让）：不比
+  if (lastSaidOf(d).some((x) => CANCEL_CODES.has(x.code))) return;   // 第四十九刀：查参数不过改成说一句 badArgs（一格没写）：同样不比
   const after = snapOf(d, g);
   if (!after) { crossBad.push(`${c.name}: the document's geometry is unreadable after it`); return; }
   const mem = openInMemory(before);
@@ -337,8 +339,8 @@ const SILENT: WalkAction = Object.freeze({ name: "meshSilent", run: (d: Document
   const c = meshCall(d, rnd);
   if (!c.name.startsWith("mesh.")) return;
   const before = deepLook(d, false);
-  try { d.runGesture([c]); } catch { return; }   // 抛了 = 不认得的那一种，归别的检查
-  if (d.lastComments().length) { silentSeen.said++; return; }
+  try { runAny(d, [c]); } catch { return; }   // 抛了 = 不认得的那一种，归别的检查
+  if (lastSaidOf(d).length) { silentSeen.said++; return; }
   if (deepLook(d, false) !== before) { silentSeen.changed++; return; }
   if (Object.prototype.hasOwnProperty.call(MAY_DO_NOTHING, c.name)) { silentSeen.allowed++; return; }
   silentBad.push(`${c.name} ${J(c.args)}`);
@@ -461,37 +463,37 @@ describe("第三十刀红线：人自己加的列，mesh.* 不悄悄弄丢", () 
   const BOX = { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] };
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
+    runAny(d, [{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
     return d;
   }
   const cols = (d: Document) => J(["point", "corner", "face", "edge"].map((k) => { const t = d.reader.table(G, k)!; return [k, t.end, t.columns().map((c) => [c.name, Array.from(t.column(c.name))])]; }));
   const refuses = (d: Document, name: string, args: Record<string, unknown>, re: RegExp) => {
     const before = cols(d); let e: unknown = null;
-    try { d.runGesture([{ name, args: { asset: G, ...args } }]); } catch (x) { e = x; }
+    try { runAny(d, [{ name, args: { asset: G, ...args } }]); } catch (x) { e = x; }
     assert(e !== null && re.test(String(e)), `${name} 该拒：${String(e)}`);
     eq(cols(d), before, `${name} 拒了：一格没写`);
   };
   it("角上有 uv：挤出、环切照来历带着走；标边、挪点（环没变）照做，uv 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "corner")!.end;
-    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: { name: "uv", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "neighbour", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } }]);
+    runAny(d, [{ name: "document.asset.add_attribute", args: { asset: G, domain: "corner", spec: { name: "uv", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "neighbour", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i / 10) } }]);
     const uv = () => J(Array.from(d.reader.table(G, "corner")!.column("uv")));
     const u0 = uv();
-    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [0], mark: "sharp", on: true } }]);
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0], matrix: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } }]);
+    runAny(d, [{ name: "mesh.set_edge_marks", args: { asset: G, edges: [0], mark: "sharp", on: true } }]);
+    runAny(d, [{ name: "mesh.transform_points", args: { asset: G, points: [0], matrix: [1, 0, 0, 0.5, 0, 1, 0, 0, 0, 0, 1, 0] } }]);
     eq(uv(), u0, "uv 原样留着");
     // 2026-11-28（Claude Opus 5.5，上岸表第 12 件）：挤出换到新的底层动作后照来历带着角上的列走（以前老内核带不走只好拒）：新长的角个个有 uv
-    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } }]);
+    runAny(d, [{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } }]);
     eq(d.reader.table(G, "corner")!.count > n, true, "挤出之后角多了（uv 跟着新角走；每一格永远有值）");
     // 2026-11-28（Claude Opus 5.5，上岸表第 13 件）：环切也换到新的底层动作，照来历带着角上的列走（以前老内核带不走只好拒）
-    d.runGesture([{ name: "mesh.loop_cut", args: { asset: G, edge: 0 } }]);
+    runAny(d, [{ name: "mesh.loop_cut", args: { asset: G, edge: 0 } }]);
   });
   it("面上有不认识、又不可以空着的 weight：挤出照着原面抄；不加行的（标边、翻面）照做，weight 原样", () => {
     const d = boxDoc(), n = d.reader.table(G, "face")!.end;
-    d.runGesture([{ name: "document.asset.add_attribute", args: { asset: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "default_value", differ: "say" } }, values: new Array(n).fill(1) } }]);
-    d.runGesture([{ name: "mesh.set_edge_marks", args: { asset: G, edges: [1], mark: "uv_seam", on: true } }]);
+    runAny(d, [{ name: "document.asset.add_attribute", args: { asset: G, domain: "face", spec: { name: "weight", type: "generic_float", inheritance: { merge: "same", grown: "default_value", differ: "say" } }, values: new Array(n).fill(1) } }]);
+    runAny(d, [{ name: "mesh.set_edge_marks", args: { asset: G, edges: [1], mark: "uv_seam", on: true } }]);
     eq(J(Array.from(d.reader.table(G, "face")!.column("weight"))), J(new Array(n).fill(1)), "weight 原样留着");
     // 2026-11-28（上岸表第 12 件）：挤出照着原面建新面，weight 跟着抄（以前老内核拒）
-    d.runGesture([{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } }]);
+    runAny(d, [{ name: "mesh.extrude_region", args: { asset: G, faces: [0], offset: [0, 0, 0.5] } }]);
     const ft = d.reader.table(G, "face")!, wt = ft.column("weight");
     for (let f = 0; f < ft.end; f++) if (ft.alive(f)) eq(wt[f], 1, `挤出之后面 ${f} 的 weight`);
   });
@@ -509,38 +511,38 @@ describe("边境：行号给了两遍（2026-11-28）", () => {
   const I = [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0];   // 沿 x 挪 5 米
   function boxDoc(): Document {
     const d = maker([]);
-    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
+    runAny(d, [{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
     return d;
   }
   const xOf = (d: Document, p: number) => meshViewOf(d.reader, G as Guid)!.pointAt(p)[0];
   it("挪同一个变换：重复的点只挪一次，抱怨一句", () => {
     const d = boxDoc(), x0 = xOf(d, 0), x1 = xOf(d, 1);
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [1, 0, 1, 1], matrix: I } }]);
+    runAny(d, [{ name: "mesh.transform_points", args: { asset: G, points: [1, 0, 1, 1], matrix: I } }]);
     eq(J([xOf(d, 0) - x0, xOf(d, 1) - x1]), J([5, 5]), "两个点各挪了一次 5 米");
-    eq(J(d.lastComments().filter((c) => c.code === "rowsGivenTwice").map((c) => [c.kind, c.count])), J([["point", 2]]), "抱怨：点，多给了 2 个");
+    eq(J(lastSaidOf(d).filter((c) => c.code === "rowsGivenTwice").map((c) => [c.kind, c.count])), J([["point", 2]]), "抱怨：点，多给了 2 个");
   });
   it("行号从小到大、没有重复：什么都不说", () => {
     const d = boxDoc();
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 1, 2], matrix: I } }]);
-    eq(d.lastComments().length, 0, "照做，没有话");
+    runAny(d, [{ name: "mesh.transform_points", args: { asset: G, points: [0, 1, 2], matrix: I } }]);
+    eq(lastSaidOf(d).length, 0, "照做，没有话");
   });
   it("删面：重复的面删一次，抱怨一句", () => {
     const d = boxDoc(), n = () => d.reader.table(G as Guid, "face")!.end;   // 步与步之间表里没有死行：末尾 = 活着的面数
     const before = n();
-    d.runGesture([{ name: "mesh.delete_elements", args: { asset: G, faces: [0, 0] } }]);
+    runAny(d, [{ name: "mesh.delete_elements", args: { asset: G, faces: [0, 0] } }]);
     eq(J([before, n()]), J([6, 5]), "删掉了一张");
-    assert(d.lastComments().some((c) => c.code === "rowsGivenTwice" && c.kind === "face" && c.count === 1), "抱怨：面，多给了 1 个");
+    assert(lastSaidOf(d).some((c) => c.code === "rowsGivenTwice" && c.kind === "face" && c.count === 1), "抱怨：面，多给了 1 个");
   });
   it("每个点给一个新位置：同一个点给两遍 = 说一句 badArgs，一格不动", () => {
     const d = boxDoc(), x0 = xOf(d, 0);
-    d.runGesture([{ name: "mesh.move_points", args: { asset: G, points: [0, 0], new_positions: [1, 1, 1, 2, 2, 2] } }]);
+    runAny(d, [{ name: "mesh.move_points", args: { asset: G, points: [0, 0], new_positions: [1, 1, 1, 2, 2, 2] } }]);
     eq(xOf(d, 0), x0, "没动");
-    assert(d.lastComments().some((c) => c.code === "badArgs"), "说了一句 badArgs");
+    assert(lastSaidOf(d).some((c) => c.code === "badArgs"), "说了一句 badArgs");
   });
   it("死行：照旧说一句 rowNotAlive，一格不动", () => {
     const d = boxDoc();
-    d.runGesture([{ name: "mesh.transform_points", args: { asset: G, points: [0, 999], matrix: I } }]);
-    assert(d.lastComments().some((c) => c.code === "rowNotAlive"), "说了一句 rowNotAlive");
+    runAny(d, [{ name: "mesh.transform_points", args: { asset: G, points: [0, 999], matrix: I } }]);
+    assert(lastSaidOf(d).some((c) => c.code === "rowNotAlive"), "说了一句 rowNotAlive");
   });
 });
 

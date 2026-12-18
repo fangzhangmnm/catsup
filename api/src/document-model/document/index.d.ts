@@ -1,4 +1,4 @@
-import { AssetWorkpiece, type AssetChanges, type VisibleChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
+import { AssetWorkpiece, type OpenTables, type AssetChanges, type VisibleChanges, type AssetDoc, type DocumentChangeSubscription, type AssetReader, type AssetWorkpieceOptions, type AssetWriter, type Guid, type Rule, type RuleProblem, type Sources } from "../asset-workpiece/index.ts";
 import { type Arg, type Call, type ColumnInit, type CommandComment, type BlobKind, type StepParticipant, type WorkpieceBlob } from "../undo/index.ts";
 import { CommandRegistry } from "../command-registry/index.ts";
 import { type CheckpointDifference, type CheckpointPin } from "../checkpoint/index.ts";
@@ -118,6 +118,10 @@ export interface DocumentGesture {
     /** 这一步还开着。落定被门拒了 = 照旧开着。 */
     readonly open: boolean;
     appendCommand(name: string, args?: Arg): unknown;
+    /** 开着的命令（元婴返工工单第 3 刀，2026-12-18；名字是工作叫法）：跑一段递进来的程序，程序拿到点名的那几样东西的表的把手（OpenTables）。
+     *  别的和 appendCommand 一样：跑完查规矩、算一条命令（insertMark() 多一）；抛了 = 回到这一条之前、原样往外抛。
+     *  程序里面不许再叫命令、不许动这一步、不许读派生数据（抛）；交回 thenable = 抛。 */
+    runOpen<T>(assets: readonly Guid[], program: (tables: OpenTables) => T): T;
     insertMark(): number;
     rollbackToMark(mark: number): void;
     publishFrame(): void;
@@ -152,7 +156,7 @@ export interface Document {
     readonly gestureOpen: boolean;
     /** 照名字查开着的这一步的名册。没有这个名字、没有手势开着 = undefined。 */
     stepParticipant(name: string): StepParticipant | undefined;
-    /** 最近一次叫命令（appendCommand / runGesture 里的每一条，谁最后跑算谁）时它说了什么（第四十九刀）：冻住的，没说 = 空。
+    /** 最近一次叫命令（appendCommand / runGesture 里的每一条、runOpen，谁最后跑算谁；runOpen 什么都不说）时它说了什么（第四十九刀；runOpen 那一句 = 元婴返工工单第 4 刀）：冻住的，没说 = 空。
      *  下一次叫命令就换掉；那一次叫抛了 = 空；退回不碰它；不进历史、不进文件、不留清单。 */
     lastComments(): readonly CommandComment[];
     /** 把历史最上面那一条重新打开成手势（转手 src/document-model/undo 现成的 reopen；名字 user 定的，第二十四刀第 0 节）：撤掉它，开一个空的手势——
@@ -243,4 +247,5 @@ export interface Document {
  *  有一样东西放不进去 = 抛 DocumentLoadError（带着是哪一样），什么都没建。建完的这一刻是第一个检查点。 */
 export declare function createDocument(opts: DocumentOptions, contents?: Iterable<LoadedAsset>): Document;
 export { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED } from "./standard.ts";
+export type { OpenTables, OpenTable, OpenColumn, BoundReferrers } from "../asset-workpiece/index.ts";
 export type { CheckpointDifference, CheckpointPin } from "../checkpoint/index.ts";

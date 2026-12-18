@@ -19,6 +19,7 @@ import type { DocumentPort } from "../src/user-space/interaction/kernel.ts";
 import { openWorkbench } from "../src/user-space/workbench/index.ts";
 import { ACTIVE_PATH, WORKBENCH_KEYS } from "../src/user-space/workbench/keys.ts";
 import { EMPTY_CHILD } from "../src/user-space/tools/hierarchy-items.ts";
+import { runAny } from "./document-walk-kit.ts";   // 元婴返工工单第 6 刀：mesh.* 经 APIRegistry（照名字分路）
 
 const CTX: OptionContext = { mode: "freeform", selection: "face", layerHasImage: false };
 const B = (extra: Partial<OptionDef>): OptionDef => ({ kind: "bool", label: "x", def: false, scope: "session", ...extra } as OptionDef);
@@ -80,7 +81,7 @@ const documentPort: DocumentPort = {
 function rig() {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
-  d.runGesture([
+  runAny(d, [
     { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },

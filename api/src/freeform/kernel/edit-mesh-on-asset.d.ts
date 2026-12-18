@@ -1,5 +1,5 @@
-import type { AssetReader, AssetWriter, Guid } from "../../document-model/asset-workpiece/index.ts";
-import { type ColumnSpec, type WritePass } from "../../document-model/undo/index.ts";
+import type { AssetReader, Guid, OpenTables } from "../../document-model/asset-workpiece/index.ts";
+import { type ColumnSpec } from "../../document-model/undo/index.ts";
 import type { BaseDomain } from "./base.ts";
 import { type EditMeshOptions } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -45,6 +45,30 @@ export interface MeshGlue {
         clipped(): number;
     };
 }
+/** 一条命令写一份 mesh 时手上的两样（元婴返工工单第 6 刀）：元婴的读的面、开着的命令给的把手（只绑着这条命令点名的那几样东西）。 */
+export interface MeshTables {
+    readonly reader: AssetReader;
+    readonly tables: OpenTables;
+}
+/** 底座、胶水、抄到另一个定义看一张表的样子：读的一份（元婴的读的面）、写的一份（开着的命令的把手）照同一个样子交。
+ *  有哪几列（columns）两份都问元婴的读的面：把手上没有这一样（第 3 刀记下的「用到再加」；要不要在把手上加由 user 定）。 */
+export interface BaseTable {
+    readonly end: number;
+    alive(row: number): boolean;
+    columns(): readonly ColumnSpec[];
+    /** 读：这一列现在的整列（只保到这张表下一次加行、加列）。没有这一列 = 抛。 */
+    column(name: string): ArrayLike<number>;
+    /** 写一批行：values 一行 width 个数，照 rows 的先后。读的一份 = 抛。 */
+    set(name: string, rows: ArrayLike<number>, values: ArrayLike<number>): void;
+    /** 加 count 行，交回行号（从 end 往后连着发）。 */
+    addRows(count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number[];
+    removeRows(rows: ArrayLike<number>): void;
+    addColumn(spec: ColumnSpec): void;
+    /** 这张表的 column 那一列里指着 target 表第 row 行的那些行（照行号升序、不重），放进 out（先清空）。 */
+    referrers(column: string, target: BaseDomain, row: number, out: number[]): void;
+}
+/** 这样东西的这张表（没有 = undefined）：S 给了 = 写的一份，没给 = 读的一份。 */
+export declare function meshTable(r: AssetReader, S: MeshTables | null, g: Guid, d: string): BaseTable | undefined;
 /** 只读的一份（工具读几何的口 ToolCtx.meshView）：直接读这一刻的表；几何类型不是 mesh = null。 */
 export declare function meshViewOf(r: AssetReader, g: Guid): MeshView | null;
 /** 开一份（一条命令一份）：交给算法的 mesh、交给胶水的 glue。几何认不出 = unreadable。 */
@@ -62,7 +86,8 @@ export interface ClipPlane {
      *  给了的：这一条命令新造的几何落到另一侧，命令收尾时照 ../ops/keep-side.ts 办（整块在另一侧 = 翻过来；跨着面 = 沿面切开、清掉另一侧）。 */
     readonly keep?: 1 | -1;
 }
-export declare function openEditMesh(w: AssetWriter, pass: WritePass, g: Guid, clip?: readonly ClipPlane[], options?: EditMeshOptions): {
+/** 开一份写的（开着的命令里，S = 那一段的读的面和把手；g 得是点名的那几样之一）。 */
+export declare function openEditMesh(S: MeshTables, g: Guid, clip?: readonly ClipPlane[], options?: EditMeshOptions): {
     readonly kind: "ok";
     readonly mesh: EditMesh;
     readonly glue: MeshGlue;
@@ -80,7 +105,7 @@ export type CopiedAcross = {
     readonly table: BaseDomain;
     readonly column: string;
 };
-export declare function copyRowsAcross(w: AssetWriter, pass: WritePass, src: Guid, dst: Guid, picked: {
+export declare function copyRowsAcross(M: MeshTables, src: Guid, dst: Guid, picked: {
     readonly points: readonly number[];
     readonly edges: readonly number[];
     readonly faces: readonly number[];

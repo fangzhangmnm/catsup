@@ -147,6 +147,33 @@ declare class Stamps {
     gen: number;
     readonly k: (Int32Array | null)[];
 }
+/** 一列在一本账里。 */
+declare class CellBook {
+    readonly col: Col;
+    readonly kind: number;
+    id: number;
+    n: number;
+    rows: Int32Array<ArrayBuffer>;
+    vals: Typed;
+    constructor(col: Col, kind: number, id: number);
+    /** 这一格在这本账里还没记过 = 记下它现在的值。 */
+    note(r: number): void;
+    /** 一批行（不许重复）在这本账里还没记过的记下来（成批直接改那一下用；第二十五刀第 1 段）。和一行一行叫 note 记成一样：
+     *  同样的先后、同样的数，号的数组长成一样大，账里的数组长成一样大。号的数组只取一次；先数要记几行、数组一次长够；
+     *  连着的一段没记过的行整段抄。 */
+    noteMany(rows: Int32Array): void;
+    noted(r: number): boolean;
+    /** 合起来看用：别的一段这一列记着的全部（不许重复）照 take 一格一格抄进来的结果，号的数组只取一次、账的数组一次长够（第 8 刀）。 */
+    takeAll(src: CellBook): void;
+    /** 换一轮号：换成新号，记过的行重新盖上。 */
+    restamp(id: number): void;
+    /** 这一本的号的数组（够装到容量）。开着的一段的把手拿着它，自己比号（第 3 刀）。 */
+    stampsNow(): Int32Array;
+    /** 记下第 r 行现在的值：调的人已经比过号、这一行在这本账里没记过，并且已经把号盖上。d、w = 这一列现在的数组和宽（调的人手上有，省两次取）。 */
+    push(r: number, d: Typed, w: number): void;
+    /** 账的两个数组长一倍。 */
+    grow(): void;
+}
 type LogEntry = {
     t: "addRows";
     tab: Tab;
@@ -207,10 +234,16 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     /** @internal 按行的号这一代是第几代（换一轮加一）。 */ _gen: number;
     /** 账的号数到哪了（每个 Arrays 自己数）。 */
     private _seq;
-    private _step;
-    private _pub;
-    /** 回到记号用的账：一段一本（第 i 段 = 第 i 个记号之后）。 */
-    private _segs;
+    /** 一串段（第 5 刀；见 K_CUR 那一段说明）：最后一段 = 当前这一段，写只记它。 */
+    private _chain;
+    /** 这一步开头那一段在第几个（这一步里还没碰过账 = −1）。 */
+    private _stepFrom;
+    /** 上一次发布之后的第一段在第几个。 */
+    private _pubFrom;
+    /** 第 i 个记号（从 1 数）之后的第一段在第几个：_markSeg[i - 1]。 */
+    private _markSeg;
+    /** 已经落定过的那一步（落定之后、核心关掉它之前，写不再算进这一步）。 */
+    private _sealedOf;
     /** 还有效的成批改的视图。 */
     private _views;
     /** 开着的账（第二十三刀第 1 节）。 */
@@ -257,8 +290,38 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     private _checkNoDeadRows;
     /** 开一本新账：号快用完了先换一轮。 */
     private _book;
-    /** 换一轮号：代数加一、号从头数；还开着的几本账换新号、把记过的行重新盖上（别的按行的号代数对不上，下次被碰到时清掉）。行为不变。 */
+    private _outsideSeg;
+    /** 写算不算这一步里的：这一步已经碰过账，或者一步开着、还没落定。 */
+    private _inStep;
+    /** 当前这一段（写只记它）：一步里头一次碰账 = 立这一步开头那一段；这一步之外的写接在一步里的段后面 = 另立一段。 */
+    private _cur;
+    /** 当前这一段空着（不是只给发布看的那种）= 就用它，不然另立一段。 */
+    private _fresh;
+    /** 一个边界（记号、发布）：从这里起另一段。交回那一段在第几个。 */
+    private _boundary;
+    /** 从第 from 段起合起来看：每样东西照最早记着它的那一段。gaps = 只给发布看的段算不算。
+     *  不抄的两种（第 8 刀，2026-12-18）：
+     *  ① 只有一段记着东西、它后面的段（整串里）都空着、它的号没被截掉的段盖过（!stale）= 它的号还是好的，就交它；
+     *  ② 发布问的、最早的一段就是只给发布看的那一段 = 后面的合进它自己（它记的本来就是「发布那一刻的值」，早的为准；发布完就清空）。
+     *  别的抄进一本新的（号 K_VIEW，只在这一次问的当中用）。only = 只合这张表（和这一列）。 */
+    private _view;
+    private _stepView;
+    private _pubView;
+    /** 落定的后半当中：写不算这一步的。 */
+    private _sealing;
+    private _markFrom;
+    /** 前面没人再看的段扔掉（这一步开头、上一次发布都在它们后面），记着的位置跟着挪。 */
+    private _trim;
+    /** 退回到第 T 段、越过了上一次发布：只给发布看的一段——发布那一刻每样东西的值。
+     *  发布之后的段里记着的就是（早的为准，连上一个只给发布看的段）；退回去的段里发布之前碰过的 = 现在的值（发布之后没再动过）。 */
+    private _gapFor;
+    /** 换一轮号：代数加一、号从头数；整串段照先后换新号、把记过的行重新盖上（晚的段后盖，和平常一样晚的盖住早的），
+     *  再盖落定当中拿着的那一份底账（_held）。别的按行的号代数对不上，下次被碰到时清掉。行为不变。
+     *  第 8 刀（2026-12-18）：不是当前的那一段也会被直接交出去当底账（_view），所以每一段都要盖；第 5 刀只盖当前这一段和只给发布看的段，
+     *  落定当中另立一段时正好换一轮 = 正在用的那一份「记过没有」「那时活不活」答错。被截掉的段已经不在了，重新盖过之后号又能问（stale 清掉）。 */
     private _rollover;
+    /** 落定当中拿着的底账（seal 到 _sealTail 之间会另立段，可能正好换一轮号）。 */
+    private _held;
     /** @internal 测试用（写明的例外，第五刀之二第 5 节）：把账的号拨到 n，好在测试里走到「快用完」那一下。 */
     _setBookSeqForTest(n: number): void;
     /** devChecks：上一次发布时每一列的样子（按列对象记；之后才有的列、行不查）。 */
@@ -268,7 +331,7 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     /** 「什么都没变」的落定之后：每张表活不活那一列和这一步开始时逐字节一样，末尾也一样。 */
     private _checkAliveAsAtStart;
     private _takePhoto;
-    /** devChecks：和上一次发布时不一样、又不在账上的格 = 有人绕过表改了数组，抛。 */
+    /** devChecks：和上一次发布时不一样、又不在账上的格 = 有人绕过表改了数组，抛。pub = 上一次发布以来合起来看的那一份。 */
     private _checkPhoto;
     /** 甲（第五十八刀）：落定时，这一步碰过的每张表（挂着的、被拿掉的），这一步活不活记过账、现在不活的行，在「现在挂着的 + 这一步开头挂着的」每一列上清 0；
      *  这一步里新挂上的列，末尾以内不活的行都清（加列时给的是到末尾的每一行）；这一步里被拿掉的列，这一步里写过、开头不活的行也清。
@@ -299,30 +362,44 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     /** @internal */ _noteAlive(tab: Tab, row: number): void;
     /** @internal */ _noteCol(tab: Tab, name: string): void;
     /** @internal */ _noteCell(col: Col, row: number): void;
-    /** @internal 写进这一段回到记号用的账（只有这一步里的写才记）。 */
-    _noteSeg(col: Col, row: number): void;
-    private _bases;
-    /** 行的死活、表和列的增减记进哪几本：一步开着、不在退回记号的路上 = 连最后一段的账一起记（上岸表第 112 件）。 */
-    private _structBases;
     private _rewinding;
     private _setTable;
     private _reorderTables;
     /** @internal 一下写进日志。 */
     _logPush(e: LogEntry): void;
-    /** @internal 交出一个成批改的视图：这些行（不重复）记进三本账（这一步开头的、上一次发布以来的、这一段回到记号用的），每本账一趟。 */
+    /** @internal 交出一个成批改的视图：这些行（不重复）记进账，一趟。 */
     _touch(col: Col, rows: Int32Array): Touch;
-    /** @internal 一批行（不重复）记进三本账，每本账一趟（成批直接改、普通的一批写都走这里；写紧一刀从 _touch 抽出来，两处共用）。 */
+    /** @internal 一批行（不重复）记进账（当前这一段），一趟（成批直接改、普通的一批写都走这里）。 */
     _noteCells(col: Col, rows: Int32Array): void;
+    /** 开着的一段（还没关的那一个；一次只有一个）。 */
+    private _open;
+    /** 开一段：交回绑在这张通行证上的把手，关了之后它和从它拿到的每样东西都失效。已经有一段开着、通行证不是开着那一步的 = 抛。 */
+    open(pass: WritePass): OpenArraysSession;
+    /** @internal 一段关了。 */
+    _openClosed(s: OpenArraysImpl): void;
+    /** @internal 一列在当前这一段里的那一本，没有就开。只在一步开着时叫（一段开着时当前这一段不换）。 */
+    _openBook(col: Col): CellBook;
+    /** @internal 当前这一段里这一列的那一本（没有 = undefined）。开发时对账用。 */
+    _segBook(col: Col): CellBook | undefined;
+    /** @internal 一列的反查（没建就建）。 */
+    _revFor(col: Col): Rev;
+    /** @internal 测试用（写明的例外）：账里一共记着几格（每一段每列记过的行数加起来）。看「写一千遍和写一遍一样大」。 */
+    _bookedRowsForTest(): number;
     /** @internal 视图失效：tab 给了 = 只是那张表的，没给 = 全部。 */
     _dropViews(tab?: Tab): void;
     markRefusal(): string | null;
     mark(): void;
     rewindTo(k: number): void;
+    /** 从最后一组往回（一组 = 一个记号到下一个记号之间的几段）：先把这一组账上的格放回去（晚的段先放，最后剩下早的），再倒着撤这一组的结构。
+     *  只给发布看的段、这一步之外的段、填洞的段不放回去。放回去的写不记账（_rewinding）。 */
     private _rewindSegs;
     private _undoOne;
     seal(): {
         readonly rec: Rec;
     } | null;
+    private _seal;
+    /** seal 的后半：清死行（记在这一步之外的段里，「这一步开头」看不到它）、开发检查，最后这一步才算完（只留上一次发布之后的段，发布要看）。 */
+    private _sealTail;
     swap(rec: Rec): Rec;
     bytes(rec: Rec): number;
     dispose(_rec: Rec): void;
@@ -331,6 +408,8 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
      *  这张表、这一列在这一段开头时不在（这一段里加的、换的），或者没有格被动过 = null。只在一步开着时问。上岸表第 112 件（2026-11-30，Claude Fable 5.2；user 批）。 */
     cellsBefore(since: "step" | "mark", table: string, column: string): CellsBefore | null;
     changes(since: "step" | "publish" | "mark"): ArraysChanges | null;
+    /** 发布了：从这里起另一段；只给发布看的段没人看了（清空，号不再用）；前面没人看的段扔掉。 */
+    private _published;
 }
 export interface ArrayTable {
     readonly name: string;
@@ -428,5 +507,96 @@ declare class Tab implements ArrayTable {
     _fit(n: number, extra?: Col): void;
     private _fitCol;
     /** @internal */ _bytes(): number;
+}
+/** 一段的把手：只绑着这一段。 */
+export interface OpenArrays {
+    /** 这张表；没有 = undefined。 */
+    table(name: string): OpenTable | undefined;
+}
+/** 开的人手上的那一份：多一个关。check = 开发检查开着时对账（程序抛了的那一次不对账）；对不上 = 抛。关两次 = 第二次什么都不做。 */
+export interface OpenArraysSession extends OpenArrays {
+    close(check: boolean): void;
+}
+export interface OpenTable {
+    /** 行数的上界（最大的活行 + 1）；这一条命令里删掉的行号还占着。 */
+    readonly end: number;
+    alive(row: number): boolean;
+    /** 一列的柄（同一列交同一个）。没有这一列 = 抛。拿一次，之后读写不再查名字。 */
+    column(name: string): OpenColumn;
+    /** 加一列（每一行填这一列的 default_value），交回它的柄。 */
+    addColumn(spec: ColumnSpec): OpenColumn;
+    /** 加 count 行，交回第一行的号（连着发，从 end 往后，不找洞）。values 同 ArrayTable.addRows；没给的列 = default_value。 */
+    addRows(count: number, values?: Readonly<Record<string, ArrayLike<number>>>): number;
+    removeRows(rows: ArrayLike<number>): void;
+    /** 先留够地方：之后再加不超过 extraRows 行，各列的数组不换内存，已经拿到手的 data 不过期。 */
+    reserve(extraRows: number): void;
+}
+export interface OpenColumn {
+    readonly spec: ColumnSpec;
+    /** 一格几个数。 */
+    readonly width: number;
+    /** 读：这一列现在的整个数组（长度 ≥ end × width，第 r 行在 [r × width, (r + 1) × width)）。类型是只读的，不许写。加行、先留够地方让容量长了之后过期，重新拿。 */
+    readonly data: ReadonlyNumbers;
+    /** 写一行的一格（宽 1 的列），或者一行的第 part 个数。 */
+    set(row: number, value: number, part?: number): void;
+    /** 写一行的全部 width 个数，从 values 的 offset 起读。 */
+    setRow(row: number, values: ArrayLike<number>, offset?: number): void;
+    /** 写一批行：values 一行 width 个数，照 rows 的先后。先全部查过再写：有一个不对 = 抛，一格都没写。 */
+    setMany(rows: ArrayLike<number>, values: ArrayLike<number>): void;
+    /** 第二条写的路：这一列整列写。第一次叫 = 过门、整列抄一份；交回这一列现在的数组，原生地写（写和记分开：关的时候、表那一级动之前比出来进账）。
+     *  这一段里叫过 set / setRow / setMany 的列 = 抛；叫过之后再叫那三个 = 抛。加行、先留够地方让容量长了之后过期，重新叫（不重抄）。
+     *  是行号列的话，之后这一段里 referrers = 抛（反查要到比完才对）。 */
+    writable(): Float64Array | Int32Array | Uint8Array;
+    /** 只有行号列有：谁指着它指着的那张表的这一行，只看这一列。 */
+    readonly referrers: BoundReferrers | undefined;
+}
+/** 绑在一个行号列上的反查。用法：for (let c = r.first(t); c !== 0; c = r.next(c)) { 行 = r.row(c) }。先后没有意思；不分配、不回调。
+ *  走一串的当中不许写这一列、不许加行（串会变）：先收完再写。 */
+export interface BoundReferrers {
+    first(targetRow: number): number;
+    next(cursor: number): number;
+    /** 这个游标是这一列的哪一行、那一行的第几个数。 */
+    row(cursor: number): number;
+    part(cursor: number): number;
+}
+declare class OpenArraysImpl implements OpenArraysSession {
+    #private;
+    /** @internal */ readonly _a: Arrays;
+    /** @internal */ readonly _pass: WritePass;
+    /** @internal */ _live: boolean;
+    /** @internal 表那一级动过一下（加行、删行、加列、先留够地方）加一：柄照它重新取号的数组。 */
+    _epoch: number;
+    /** 走整列那一条路的列（叫过 writable 的）。 */
+    readonly _whole: Set<OpenColumnImpl>;
+    constructor(a: Arrays, pass: WritePass);
+    /** @internal */ _check(what: string): void;
+    table(name: string): OpenTable | undefined;
+    /** 关：之后每样东西都失效。check = 开发检查开着时对账（程序抛了的那一次不对账：这一段整个要退回去）。对不上 = 抛。 */
+    close(check: boolean): void;
+    /** @internal 表那一级要动这张表了：它上面走整列的列先比、进账。查不过 = 这一段要退回，没进账的放回去、抛（之后程序抛出去，close(false)）。 */
+    _beforeTableOp(tab: Tab): void;
+    /** @internal 表那一级动完了：它上面走整列的列重新抄。 */
+    _afterTableOp(tab: Tab): void;
+}
+declare class OpenColumnImpl implements OpenColumn {
+    #private;
+    constructor(s: OpenArraysImpl, col: Col);
+    get spec(): ColumnSpec;
+    get width(): number;
+    get data(): ReadonlyNumbers;
+    /** @internal */ get _tab(): Tab;
+    writable(): Float64Array | Int32Array | Uint8Array;
+    /** @internal 整列那一条：和抄的那一份比，变了的格先全部查，过了照抄的值记进账、抄的那一份跟上现在的样子。查不过 = 抛，什么都没记（放回去归叫的人）。 */
+    _flush(): void;
+    /** @internal 整列那一条：没进账的格照抄的那一份放回去（这一段要整个退回；退回只认账）。 */
+    _restore(): void;
+    /** @internal 表那一级动完了：重新抄（容量可能长了、新行有了默认值）。 */
+    _resnap(): void;
+    set(row: number, value: number, part?: number): void;
+    setRow(row: number, values: ArrayLike<number>, offset?: number): void;
+    setMany(rows: ArrayLike<number>, values: ArrayLike<number>): void;
+    /** @internal 这一列走的是整列那一条（反查要到比完才对）。 */
+    get _whole(): boolean;
+    get referrers(): BoundReferrers | undefined;
 }
 export {};

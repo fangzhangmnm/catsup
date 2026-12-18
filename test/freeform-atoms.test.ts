@@ -11,7 +11,6 @@
 //   第四十一刀（底座补齐）开头加一道：④ mesh.add_primitive 造出来的封闭形状每张面朝外 = 有向边两两相反（封闭、朝向一致）+ 有向体积是正的（转过的坐标架上算；方块再和包围盒的体积对一次）。
 import { WALK_FULL, covered, walkSeeds } from "./walk-share.ts";
 import type { Json } from "../src/document-model/undo/index.ts";
-import { defineChecked, type CheckedSpec } from "./checked-command-kit.ts";
 import { fileOf, inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { describe, it, eq, assert, todo } from "./runner.mjs";
 import { createDocument as createBareDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type Registration } from "../src/document-model/document/index.ts";
@@ -19,17 +18,17 @@ import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 /** 建文档，建好就递「几何类型 → 读法」（产品里是总接线递的；修改器工单第 1 刀）。 */
 const createDocument: typeof createBareDocument = (opts, contents) => withGeometryReadings(createBareDocument(opts, contents));
 import { memoryFiles } from "../src/catsup-file/index.ts";
-import type { AssetReader, AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
-import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
+import type { AssetReader, Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { Call } from "../src/document-model/undo/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
 import { emptyMeshCalls } from "./mesh-def-kit.ts";
-import { FREEFORM } from "../src/freeform/index.ts";
 import { adjacencyOf, type Adjacency } from "./freeform-adjacency-oracle.ts";
 import { openEditMesh, ATOMS, meshViewOf, type MeshGlue } from "../src/freeform/kernel/edit-mesh-on-asset.ts";   // 大刀第四十六刀：原 kernel/atoms.ts 改名、照接口收窄（写值挪到胶水的口）
 import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
-import { walkDocument, type WalkAction } from "./document-walk-kit.ts";
+import { walkDocument, runAny, withWalkModules, type WalkAction } from "./document-walk-kit.ts";
+import { defineCommand, type ApiModule } from "../src/systems/api/index.ts";
+import { version } from "../src/backward-compatibility/index.ts";
 import { meshCall } from "./freeform-walk-kit.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { MESH_BUILTIN_COLUMNS as MESH_COLUMNS } from "../src/document-model/geometry-type/index.ts";
@@ -127,7 +126,7 @@ let bothFaces = 0;
 const atomProblems: string[] = [];
 const atomSeen: Record<string, number> = {}, atomRefused: Record<string, number> = {}, ruleCaught: Record<string, number> = {};
 /** 交回 true = 这个原子留下了规矩不认的样子（照约定该由每条命令之后的门拒），这一步别再往下做。 */
-function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: () => number): boolean {
+function randomAtom(w: AssetReader, g: Guid, A: EditMesh, glue: MeshGlue, rnd: () => number): boolean {
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
   const lv = (d: "point" | "edge" | "face") => liveRows(w, g, d).filter((x) => (d === "point" ? A.pointAlive(x) : d === "edge" ? A.edgeAlive(x) : A.faceAlive(x)));
   const some = (xs: number[], k: number) => { const out = new Set<number>(); for (let i = 0; i < k && xs.length; i++) out.add(pick(xs)); return [...out]; };
@@ -205,28 +204,29 @@ function randomAtom(w: AssetWriter, g: Guid, A: EditMesh, glue: MeshGlue, rnd: (
   bothFaces += liveRows(w, g, "face").length;
   return false;
 }
-const ATOM_TEST: Registration = Object.freeze({
-  name: "atomtest",
-  commands(reg: CommandRegistry<AssetWriter>) {
-    defineChecked(reg, {
-      name: "atomtest.step", tier: "high", doc: "Test only: runs 2 to 6 random atoms and checks after each one.",
-      params: { guid: { schema: { kind: "guid" }, doc: "geometry" }, seed: { schema: { kind: "number" }, doc: "random seed" } },
-      run: (w, p, a) => {
-        const g = (a as { guid: Guid }).guid, rnd = mulberry((a as { seed: number }).seed);
-        if (!w.has(g)) throw new Error(`atomtest: ${g} is not here`);
-        const o = openEditMesh(w, p, g);
+// 元婴返工工单第 6 刀（2026-12-18）：写的底座只在开着的命令里开得出来（openEditMesh 收 MeshTables）：测试的这一条是系统层的命令，经 APIRegistry 叫（乱走里照名字分路，document-walk-kit 的 withWalkModules）。
+const ATOM_TEST: ApiModule = Object.freeze({
+  prefix: "atomtest", version: version(1, 0, 0), layer: "system",
+  commands: [defineCommand({
+    name: "atomtest.step", doc: "Test only: runs 2 to 6 random atoms and checks after each one.",
+    params: { guid: { schema: { kind: "guid" }, doc: "geometry" }, seed: { schema: { kind: "number" }, doc: "random seed" } },
+    run(ctx, a) {
+      const g = a.guid as Guid, rnd = mulberry(a.seed);
+      if (!ctx.reader.has(g)) throw new Error(`atomtest: ${g} is not here`);
+      return ctx.openCommand([g], (tables) => {
+        const o = openEditMesh({ reader: ctx.reader, tables }, g);
         if (o.kind !== "ok") throw new Error(`atomtest: unreadable ${o.detail}`);
         const n = 2 + Math.floor(rnd() * 5);
-        for (let i = 0; i < n; i++) if (randomAtom(w, g, o.mesh, o.glue, rnd)) break;
+        for (let i = 0; i < n; i++) if (randomAtom(ctx.reader, g, o.mesh, o.glue, rnd)) break;
         return {};
-      },
-    });
-  },
-}) as Registration;
+      });
+    },
+  })],
+});
 
 function maker(extra: readonly Registration[]): Document {
   let n = 0;
-  return createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra, ATOM_TEST], unstamped: STANDARD_UNSTAMPED });
+  return withWalkModules(createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, ...extra], unstamped: STANDARD_UNSTAMPED }), [ATOM_TEST]);
 }
 const geometries = (d: Document): Guid[] => [...d.reader.guids()].filter((g) => !!d.reader.table(g, "point")).sort() as Guid[];
 function calls(d: Document, rnd: () => number): Call {
@@ -259,7 +259,7 @@ const FLIP_TWICE: WalkAction = Object.freeze({ name: "flipTwice", run: (d: Docum
   const n = d.reader.table(g, "corner")!.end, flip: Call = { name: "mesh.flip_faces", args: { asset: g, faces: pickF } as never };
   d.runGesture([{ name: "document.asset.add_attribute", args: { asset: g, domain: "corner", spec: { name: "flipcheck", type: "generic_float", tuple_size: 2, inheritance: { merge: "same", grown: "neighbour", differ: "say" } }, values: Array.from({ length: 2 * n }, (_, i) => i + 0.5) } }]);
   const before = snap(d.reader, g);
-  try { d.runGesture([flip]); d.runGesture([flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
+  try { runAny(d, [flip]); runAny(d, [flip]); } catch (e) { flipProblems.push(`${g} ${J(pickF)}: flip threw ${String(e)}`); }
   if (snap(d.reader, g) !== before) flipProblems.push(`${g} ${J(pickF)}: flip twice is not the same`);
   else flipped++;
   while (d.canUndo() && d.reader.table(g, "corner")?.columns().some((c) => c.name === "flipcheck")) d.undo();
@@ -312,7 +312,7 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
   function made(kind: string, frame: Json, size: number[]): { d: Document; g: Guid } {
     const g = "00000000-0000-4000-8000-0000000000a1" as Guid;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: (() => { let n = 0; return () => `e${++n}`; })(), now: () => "t" }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
-    d.runGesture([{ name: "document.asset.add", args: { asset: g, type: "definitions", properties: { name: { value: "shape" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: g, kind, frame, size, segments: 12 } }]);
+    runAny(d, [{ name: "document.asset.add", args: { asset: g, type: "definitions", properties: { name: { value: "shape" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: g, kind, frame, size, segments: 12 } }]);
     return { d, g };
   }
   it("④ 方块 / 圆柱 / 圆锥 / 球：转过的坐标架上有向边两两相反、有向体积是正的；方块（不转）的有向体积 = 包围盒长宽高的乘积", async () => {
@@ -349,24 +349,23 @@ describe("第四十一刀：造出来的封闭形状每张面朝外", () => {
 describe("第 65 刀：拆边、拆点", () => {
   type Script = (A: EditMesh) => unknown;
   let script: Script = () => null, out: unknown = null;
-  const SCRIPT: Registration = Object.freeze({
-    name: "atomscript",
-    commands(reg: CommandRegistry<AssetWriter>) {
-      defineChecked(reg, {
-        name: "atomscript.run", tier: "high", doc: "Test only: runs one fixed script of atoms.",
-        params: { guid: { schema: { kind: "guid" }, doc: "geometry" } },
-        run: (w, p, a) => { const o = openEditMesh(w, p, (a as { guid: Guid }).guid); if (o.kind !== "ok") throw new Error(`atomscript: ${o.detail}`); out = script(o.mesh); return {}; },
-      });
-    },
-  }) as Registration;
+  const SCRIPT: ApiModule = Object.freeze({
+    prefix: "atomscript", version: version(1, 0, 0), layer: "system",
+    commands: [defineCommand({
+      name: "atomscript.run", doc: "Test only: runs one fixed script of atoms.",
+      params: { guid: { schema: { kind: "guid" }, doc: "geometry" } },
+      run(ctx, a) { const g = a.guid as Guid; return ctx.openCommand([g], (tables) => { const o = openEditMesh({ reader: ctx.reader, tables }, g); if (o.kind !== "ok") throw new Error(`atomscript: ${o.detail}`); out = script(o.mesh); return {}; }); },
+    })],
+  });
   const g = "00000000-0000-4000-8000-0000000000b1" as Guid;
   function doc(): Document {
     let n = 0;
-    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, SCRIPT], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+    const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true });
+    withWalkModules(d, [SCRIPT]);
     d.runGesture(emptyMeshCalls(g, { name: { value: "shape" } }));
     return d;
   }
-  const run = (d: Document, f: Script): unknown => { script = f; out = null; d.runGesture([{ name: "atomscript.run", args: { guid: g } }]); return out; };
+  const run = (d: Document, f: Script): unknown => { script = f; out = null; runAny(d, [{ name: "atomscript.run", args: { guid: g } }]); return out; };
   // 上岸表第 100 件：对不对问几何类型的规矩（整份从头查）
   const meshOk = (d: Document): string => { const ps = d.checkRules(); return ps.length ? ps.map((p) => p.detail).join("; ") : "mesh"; };
   const onEdge = (A: EditMesh, e: number, cs: readonly number[]): number => cs.filter((c) => A.cornerEdge(c) === e).length;

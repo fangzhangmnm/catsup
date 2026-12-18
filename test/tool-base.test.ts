@@ -50,14 +50,15 @@ const VP = { w: 800, h: 600 };
 function makeDoc(): Doc {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
-  d.runGesture([
+  const api = new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]);   // 元婴返工工单第 6 刀：mesh.* 只在 APIRegistry，开局也经它
+  api.runGesture([
     { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
     { name: "mesh.add_primitive", args: { asset: BOX, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ]);
   // 变换这一族交的是 selection.*（系统层的命令，登记在 APIRegistry）：文档照总接线那样包一层，叫命令经 APIRegistry（部件引擎工单第 6 刀）
-  return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
+  return commandsThroughApi(d, api);
 }
 function camera(): OrbitCamera {
   const c = new OrbitCamera(); c.projection = "persp"; c.target = { x: 0, y: 0, z: 0 }; c.halfH = Math.tan(c.fovY / 2) * 3; c.yaw = -0.8; c.pitch = 0.5;
@@ -774,12 +775,13 @@ describe("根定义自己带几何（2026-12-07，user：「根可以是mesh，�
   function rootMeshDoc(): Doc {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED });
-    d.runGesture([
+    const api = new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]);   // 元婴返工工单第 6 刀：mesh.* 只在 APIRegistry，开局也经它
+    api.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     ]);
-    return commandsThroughApi(d, new APIRegistry(d, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API]));
+    return commandsThroughApi(d, api);
   }
   const hasExit = (base: ToolBase): boolean => base.state.keys.some((k) => k.does === "退一层");   // 提示行那一排（光标在空处时）
   it("站在根这一层：点得中根的面、挤得出来；空处的提示里没有「退一层」，在部件里面才有", () => {
@@ -949,7 +951,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     // 一张方片摆在 x 从 0.2 到 1 那一段，挂 x 的 mirror：两半中间 −0.2 到 0.2 是空的，镜像面从那里穿过
     let n = 0;
     const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
-    const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
+    const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.apiWith(modifierClipPlanes), PARTS_API, SELECTION_API, MODIFIERS_API]));
     d.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
@@ -1002,7 +1004,7 @@ describe("在修改器算出来的那一半上起手（修改器工单第 3、4 
     // 一张横跨镜像面的方片，加对称之后切开、留 x ≥ 0 那一半：存着的 = x 从 0 到 1 的那一片，镜出来的 = −1 到 0
     let n = 0;
     const d0 = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION as never], unstamped: STANDARD_UNSTAMPED });
-    const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.api, PARTS_API, SELECTION_API, MODIFIERS_API]));
+    const d = commandsThroughApi(d0, new APIRegistry(d0, [...DOCUMENT_MODEL_API, FREEFORM.apiWith(modifierClipPlanes), PARTS_API, SELECTION_API, MODIFIERS_API]));
     d.runGesture([
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },

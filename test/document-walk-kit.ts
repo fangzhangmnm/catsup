@@ -441,20 +441,27 @@ const DOC_NAMES = new WeakMap<Document, ReadonlySet<string>>();
 /** 这份文档自己登记着这条命令。 */
 export function isDocumentCommand(d: Document, name: string): boolean { let n = DOC_NAMES.get(d); if (!n) DOC_NAMES.set(d, (n = new Set(d.commandNames()))); return n.has(name); }
 const LAST_SAID = new WeakMap<Document, APIRegistry | null>();
+/** 乱走交的命令是随机出的（名字照登记，参数多半对、少数故意乱写），类型上照不了表：登记处照这个松的样子看一眼（照 test/open-command-document.test.ts 的 TestRegistry）；运行时照旧查名字和参数。 */
+interface LooseRegistry {
+  runGesture(commands: readonly Call[], opts?: { readonly label?: string }): unknown[];
+  adjustLastGesture(step: number, commands: readonly Call[]): number | null;
+  beginGesture(label: string): { appendCall(call: Call): unknown };
+}
+const loose = (api: APIRegistry): LooseRegistry => api as unknown as LooseRegistry;
 /** 往开着的一步里加一条：文档有的 = 手上的票，别的 = APIRegistry（拿到的还是这只手开的那一步）。 */
 export function appendAny(x: Document, c: Call): unknown {
   // 没有开着的一步、名字哪里都没登记 = 照旧交给手上的票（抛的和以前一样：没开过 / 关了 / 没登记的名字）
   const api = x.gestureOpen && !isDocumentCommand(x, c.name) ? walkApiOf(x) : null;
   if (!api || !API_NAMES.get(api)!.has(c.name)) { LAST_SAID.set(x, null); return handOf(x).appendCommand(c.name, c.args); }
   LAST_SAID.set(x, api);
-  return api.beginGesture("walk").appendCall(c as unknown as ApiCall);
+  return loose(api).beginGesture("walk").appendCall(c);
 }
 /** 一口气跑一串：都是文档有的 = 文档的 runGesture；不然都交 APIRegistry（文件模型 API 的命令它也认）；里面有文档自己的测试命令又有别的 = 这只手开一步、一条一条加、落定。 */
-export function runAny(x: Document, cs: readonly Call[], opts?: { readonly label?: string }): unknown {
-  if (cs.every((c) => isDocumentCommand(x, c.name))) { LAST_SAID.set(x, null); return x.runGesture(cs, opts); }
+export function runAny(x: Document, cs: readonly Call[], opts?: { readonly label?: string }): unknown[] {
+  if (cs.every((c) => isDocumentCommand(x, c.name))) { LAST_SAID.set(x, null); return x.runGesture(cs, opts) as unknown[]; }
   const api = walkApiOf(x), known = API_NAMES.get(api)!;
-  if (cs.some((c) => !isDocumentCommand(x, c.name) && !known.has(c.name))) { LAST_SAID.set(x, null); return x.runGesture(cs, opts); }   // 有一条哪里都没登记 = 照旧交文档（它抛）
-  if (cs.every((c) => known.has(c.name))) { LAST_SAID.set(x, api); return api.runGesture(cs as unknown as readonly ApiCall[], opts); }
+  if (cs.some((c) => !isDocumentCommand(x, c.name) && !known.has(c.name))) { LAST_SAID.set(x, null); return x.runGesture(cs, opts) as unknown[]; }   // 有一条哪里都没登记 = 照旧交文档（它抛）
+  if (cs.every((c) => known.has(c.name))) { LAST_SAID.set(x, api); return loose(api).runGesture(cs, opts); }
   handOf(x).beginGesture(opts?.label ?? "walk");
   try { const outs = cs.map((c) => appendAny(x, c)); handOf(x).commitGesture(); return outs; }
   catch (e) { if (x.gestureOpen) handOf(x).cancelGesture(); throw e; }
@@ -464,7 +471,7 @@ export function lastSaidOf(x: Document): readonly CommandComment[] { const a = L
 /** 换参数重做上一步：都是文档有的 = 文档的口，别的 = APIRegistry 的。 */
 export function adjustAny(x: Document, step: number, cs: readonly Call[]): number | null {
   if (cs.every((c) => isDocumentCommand(x, c.name))) return x.adjustLastGesture(step, cs);
-  return walkApiOf(x).adjustLastGesture(step, cs as unknown as readonly ApiCall[]);
+  return loose(walkApiOf(x)).adjustLastGesture(step, cs);
 }
 /** 走一条系统层的命令：一步开着 = 追加进去；没开 = 一条一步。 */
 function runApiCall(x: Document, api: APIRegistry, c: ApiCall): void { if (x.gestureOpen) api.beginGesture("walk").appendCall(c); else api.runGesture([c]); }

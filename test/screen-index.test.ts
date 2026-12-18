@@ -11,7 +11,7 @@ const createDocument: typeof createBareDocument = (opts, contents) => withGeomet
 import { FREEFORM } from "../src/freeform/index.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { OrbitCamera } from "../src/view/camera.ts";
-import { gid, pid, SCENE } from "./document-walk-kit.ts";
+import { gid, pid, SCENE, runAny } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), BOX = gid(5);
 const def = (g: string, properties: Record<string, unknown>): Call => ({ name: "document.asset.add", args: { asset: g, type: "definitions", properties } as never });
@@ -23,7 +23,7 @@ const box = (g: string): Call => ({ name: "mesh.add_primitive", args: { asset: g
 function scene(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-  d.runGesture([def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, BOX)] } }), box(BOX),
+  runAny(d, [def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, BOX)] } }), box(BOX),
     partProp(ROOT, 2, "transform", { position: [3, 0, 0] }),
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   ], { label: "scene" });
@@ -49,7 +49,7 @@ describe("上岸表第 80 件：屏幕索引是派生数据（吸附的世界的
     const d = scene(), snap = openSnapCache(d, "Snap"), c = cam();
     const w0 = snap.world(ROOT, []), p0 = snap.index(w0, c, VP)!.prepare(0, 0, 1);
     const k1 = w0.find([pid(1)]), k2 = w0.find([pid(2)]), wp1 = p0[k1].wp, wp2 = p0[k2].wp;
-    d.runGesture([partProp(ROOT, 2, "transform", { position: [4, 0, 0] })], { label: "move" });
+    runAny(d, [partProp(ROOT, 2, "transform", { position: [4, 0, 0] })], { label: "move" });
     const w1 = snap.world(ROOT, []), p1 = snap.index(w1, c, VP)!.prepare(0, 0, 1);
     eq(p1[w1.find([pid(1)])].wp === wp1, true, "没动的那一份照旧拿");
     eq(p1[w1.find([pid(2)])].wp === wp2, false, "挪了的那一份重建");
@@ -61,7 +61,7 @@ describe("上岸表第 80 件：屏幕索引是派生数据（吸附的世界的
     const vr = { ray: c.ray.bind(c) } as unknown as OrbitCamera;
     eq(snap.index(snap.world(ROOT, []), vr, VP), null);
     const old = snap.world(ROOT, []);
-    d.runGesture([partProp(ROOT, 1, "transform", { position: [0, 1, 0] })], { label: "move" });
+    runAny(d, [partProp(ROOT, 1, "transform", { position: [0, 1, 0] })], { label: "move" });
     let threw = false;
     try { snap.index(old, c, VP); } catch { threw = true; }
     eq(threw, true, "世界过期了要说出来，不拿旧世界的下标去配新索引");

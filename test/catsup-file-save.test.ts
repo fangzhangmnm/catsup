@@ -13,7 +13,9 @@ import { CommandRegistry } from "../src/document-model/command-registry/index.ts
 import { registerAssetCommands } from "../src/document-model/asset-commands/index.ts";
 import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
 import { meshTablesOf, readMesh } from "../lib/mesh/index.ts";
-import { registerFreeformCommands } from "../src/freeform/commands.ts";
+import { APIRegistry, type ApiCall } from "../src/systems/api/index.ts";
+import { PRODUCT_API_MODULES, productDocument, productDocumentOptions } from "../scripts/gen-commands.mts";
+import { inspectDocument, savedFiles } from "./document-file-kit.ts";
 import { doCall } from "./gesture-kit.ts";
 
 const throwsLike = (f: () => unknown, re: RegExp, what: string): void => { let e: unknown = null; try { f(); } catch (x) { e = x; } assert(e !== null && re.test(String(e)), `${what}：${e === null ? "没抛" : String(e)}`); };
@@ -347,27 +349,24 @@ function geometryLook(rd: import("../src/document-model/asset-workpiece/index.ts
 
 describe("第三十刀：一条龙（mesh.* 命令一路做下来，存了再开前后一样）", () => {
   it("空定义 → 加方块 → 环切 → 挤出 → 挪点 → 删一张面；每一步都单独落定；存了再开逐样一样", async () => {
-    const reg = new CommandRegistry<AssetWriter>(); commands(reg.table); registerAssetCommands(reg, { afterAdd: (w, p, g) => standardGeometryTypes().addTruthColumns(w, p, g) });   // 上岸表第 112 件：mesh 的定义从建出来那一条命令起真相六列就在（和标准的登记单接法一样）
-     registerFreeformCommands(reg);
-    const f = create(opts({ commands: reg.table }), { conventions: { unit: "m" }, writtenBy: "catsup-file-save.test" }), r = f.workpiece.reader, G = gid(1);
-    const live = (d: string) => { const t = r.table(G, d)!, out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
-    const step = (name: string, args: Record<string, unknown>) => {
-      return doCmd(f, name, { asset: G, ...args }) as { points: number[]; edges: number[]; faces: number[] };   // 落定 = 几何类型的规矩查过（上岸表第 100 件）
-    };
-    doCmd(f, "document.asset.add", { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } });   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
-    const box = step("mesh.add_primitive", { kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] });
+    // 元婴返工工单第 6 刀（2026-12-18）：mesh.* 是系统层的命令，只在 APIRegistry 里：照产品的登记建一份文档和它的登记处，命令经它叫；存经文档那一份（savedFiles），开回来照旧是不带命令的那一层（openClean）
+    const d = productDocument(), api = new APIRegistry(d, PRODUCT_API_MODULES), r = d.reader, G = gid(1);
+    const live = (dm: string) => { const t = r.table(G, dm)!, out: number[] = []; for (let i = 0; i < t.end; i++) if (t.alive(i)) out.push(i); return out; };
+    const step = (c: ApiCall) => api.runGesture([c])[0] as { points: number[]; edges: number[]; faces: number[] };   // 落定 = 几何类型的规矩查过（上岸表第 100 件）
+    api.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }]);   // 上岸表第 99 件：自由建模只改几何类型是 mesh 的定义
+    const box = step({ name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } });
     eq(box.faces.length, live("face").length, "加进来的面就是表里全部的面");
-    const loop = step("mesh.loop_cut", { edge: box.edges[0] });
+    const loop = step({ name: "mesh.loop_cut", args: { asset: G, edge: box.edges[0] } });
     assert(live("face").length > box.faces.length && loop.points.length > 0, "环切多出面和点");
-    const up = step("mesh.extrude_region", { faces: [live("face")[0]], offset: [0, 0, 0.5] });
+    const up = step({ name: "mesh.extrude_region", args: { asset: G, faces: [live("face")[0]], offset: [0, 0, 0.5] } });
     assert(up.faces.length > 0, "挤出长出侧面");
-    step("mesh.transform_points", { points: up.points, matrix: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0] });
+    step({ name: "mesh.transform_points", args: { asset: G, points: up.points, matrix: [1, 0, 0, 0.25, 0, 1, 0, 0, 0, 0, 1, 0] } });
     const before = live("face").length;
-    step("mesh.delete_elements", { faces: [live("face")[live("face").length - 1]] });
+    step({ name: "mesh.delete_elements", args: { asset: G, faces: [live("face")[live("face").length - 1]] } });
     eq(live("face").length, before - 1, "删掉一张面");
-    const s = f.freeze(), files = await s.files(); f.confirm(s);
-    const back = await openClean(new Map(files));
-    eq(geometryLook(back.workpiece.reader, G), geometryLook(r, G), "存了再开逐样一样（按元素比：存盘压掉死行、行号会重排，列按名字排）");
+    const door = await inspectDocument(memoryFiles(await savedFiles(d)), productDocumentOptions());
+    eq(JSON.stringify([door.blocking, door.droppable]), "[[],[]]", "开得回来，不问");
+    eq(geometryLook(door.open().reader, G), geometryLook(r, G), "存了再开逐样一样（按元素比：存盘压掉死行、行号会重排，列按名字排）");
   });
 });
 

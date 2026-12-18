@@ -21,7 +21,7 @@ import { softPaintingGraphics } from "./painting-kit.ts";
 import { encodeDocToOra, paintingDataToEncodeDoc } from "../src/paint/kernel/src/backend/ora.ts";
 import { documentBuild, inspectPackage, newDocumentFile } from "../src/systems/document-lifecycle/document-file.ts";
 import { memoryFiles } from "../src/catsup-file/index.ts";
-import { gid } from "./document-walk-kit.ts";
+import { gid, runAny } from "./document-walk-kit.ts";
 installDomParserShim();
 
 const ROOT = gid(1), IMAGE = gid(2), W = 4, H = 2;
@@ -50,14 +50,14 @@ const options = (ora: Uint8Array): DocumentOptions => { let n = 0; return { type
 
 function scene(ora: Uint8Array, mapping: Json | undefined): Document {
   const d = withGeometryReadings(createDocument(options(ora)));
-  d.runGesture([
+  runAny(d, [
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
     { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
     { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
     { name: "testkit.painting", args: { guid: IMAGE } },
   ], { label: "scene" });
   // 角上的 UV 列（值由 writeUvs 另写）
-  d.runGesture([
+  runAny(d, [
     { name: "document.asset.add_attribute", args: { asset: ROOT, domain: "corner", spec: { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] } } },
     ...(mapping === undefined ? [] : [setProperty(ROOT, "image_mapping", mapping)]),
   ], { label: "uv" });
@@ -71,7 +71,7 @@ function writeUvs(d: Document, src: AssetSceneSource): void {
   for (let i = 0; i < pts.count; i++) at.set(pts.point[i], [pts.attributes.position.array[3 * i], pts.attributes.position.array[3 * i + 1], pts.attributes.position.array[3 * i + 2]]);
   const rows: number[] = [], values: number[] = [];
   for (let c = 0; c < corner.end; c++) { if (!corner.alive(c)) continue; const p = at.get(cp[c])!; rows.push(c); values.push(...uvOf(p[0], p[1], p[2])); }
-  d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: "UVMap", indices: rows, values } }], { label: "uv values" });
+  runAny(d, [{ name: "document.asset.set_attribute_values", args: { asset: ROOT, domain: "corner", attribute: "UVMap", indices: rows, values } }], { label: "uv values" });
 }
 const MAPPING = { items: { color: { image: { own: IMAGE }, uv: "UVMap" }, tile_uv: { uv: "UVMap" } } };
 /** 等摊开的那一下（它是异步的）。 */
@@ -115,9 +115,9 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
     const images = openPaintImagePixels(d, (m) => { throw new Error(m); }), src = new AssetSceneSource(d, ROOT, images);
     eq(JSON.stringify(src.geometry(ROOT)!.imageMapping), JSON.stringify([{ name: "a", uv: "uv:UVMap", texels: "texels:UVMap" }]), "只有读得懂、列在的那一行");
     eq(Object.keys(src.geometry(ROOT)!.tris.attributes).filter((k) => k.startsWith("uv:")).join(" "), "uv:UVMap");
-    d.runGesture([setProperty(ROOT, "image_mapping", { items: [] })], { label: "bad" });
+    runAny(d, [setProperty(ROOT, "image_mapping", { items: [] })], { label: "bad" });
     eq((src.geometry(ROOT)!.imageMapping ?? []).length, 0, "items 不是字典 = 一行都不交");
-    d.runGesture([setProperty(IMAGE, "color_settings", { data: "label", colorspace: "sRGB", alpha_mode: "STRAIGHT" })], { label: "label" });
+    runAny(d, [setProperty(IMAGE, "color_settings", { data: "label", colorspace: "sRGB", alpha_mode: "STRAIGHT" })], { label: "label" });
     eq(src.texture(IMAGE), null, "不认识的 data：这张图的像素这个程序读不了");
     await settle();
     eq(src.texture(IMAGE), null, "等多久都一样（没有去摊开它）");
@@ -125,9 +125,9 @@ describe("绘制工单第 4 刀：image_mapping 的每一行、UV 列、图的�
   });
   it("image_mapping 只住定义：部件的覆盖里写它，命令拒", async () => {
     const d = scene(await oraBytes(), MAPPING), PART = gid(40), HOST = gid(41);
-    d.runGesture([{ name: "document.asset.add", args: { asset: HOST, type: "definitions", properties: {} } }], { label: "host" });
+    runAny(d, [{ name: "document.asset.add", args: { asset: HOST, type: "definitions", properties: {} } }], { label: "host" });
     let threw = "";
-    try { d.runGesture([{ name: "document.part.add", args: { owner: HOST, entry: { guid: PART, asset: ROOT, override: { image_mapping: MAPPING } } } }], { label: "part" }); } catch (e) { threw = String(e); }
+    try { runAny(d, [{ name: "document.part.add", args: { owner: HOST, entry: { guid: PART, asset: ROOT, override: { image_mapping: MAPPING } } } }], { label: "part" }); } catch (e) { threw = String(e); }
     const items = d.reader.find(HOST, ["parts", "items"]);
     assert(threw !== "" || items === undefined || (Array.isArray(items) && items.length === 0), `写不进覆盖里（${threw || "没有抛、也没有加上"}）`);
   });
@@ -139,7 +139,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
     const build = (): ReturnType<typeof documentBuild> => { const b = documentBuild(options(ora)); return (contents) => withGeometryReadings(b(contents)); };
     const file = newDocumentFile({ build: build(), blobs }, { conventions: {}, writtenBy: "test" }), d = file.document;
     // 和上面同一份场景，建在这份文件的文档里
-    d.runGesture([
+    runAny(d, [
       { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "mesh" } } } },
       { name: "mesh.add_primitive", args: { asset: ROOT, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
       { name: "document.asset.add", args: { asset: IMAGE, type: "images", properties: { name: { value: "color" }, color_settings: { data: "color", colorspace: "sRGB", alpha_mode: "STRAIGHT" } } } },
@@ -160,7 +160,7 @@ describe("绘制工单第 4 刀：存了再开", () => {
     };
     await look(d);   // 这一下把 UV 写上
     // 有角是 NaN 的面（绘制工单第 3 刀合了之后补的，2026-12-09）：倒角带是凭空长出来的面，UV 列的 default_value 是 null，它的角没有位置
-    d.runGesture([{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.2 } }], { label: "bevel" });
+    runAny(d, [{ name: "mesh.bevel_edges", args: { asset: ROOT, edges: [0], width: 0.2 } }], { label: "bevel" });
     const before = await look(d);
     assert(before.includes("null"), "倒角带的顶点的 UV 是 NaN（拍成 JSON 是 null），原样交给渲染引擎");
     const files = await file.copy().files();

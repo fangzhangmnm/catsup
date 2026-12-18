@@ -478,6 +478,9 @@ export interface LastStepEdit {
     }[];
     readonly values: Readonly<Record<string, OptionValue>>;
     changed(values: Readonly<Record<string, OptionValue>>): readonly ApiCall[] | null;
+    /** 人改了 key 这一格之后，别的格跟着成什么样（导入工单第一期第 4 刀，2026-12-18：图片平面的宽、高锁着长宽比）。交回整组值，弹窗、马后炮照它显示、照它问 changed。
+     *  不写 = 别的格不动。只许改别的格的值，不许叫命令。 */
+    follow?(values: Readonly<Record<string, OptionValue>>, key: string): Readonly<Record<string, OptionValue>>;
     /** 再做一次上一步（UX 表第 68 件，2026-12-02；Blender 的 Repeat Last，Shift+R）：对现在的选区、照这些参数再做一次要交的调用。
      *  layer = 现在在哪一层的那样东西（一定有：叫的人从「现在在哪一层」的那一处读法拿，场景读不出来在入口就挡住了）。读选区要读活的（这一份是落定那一刻交的，那时的选区已经旧了）。
      *  做不了（换了一层、没有选区）= null；不写这个口 = 这一步不能再做一次。 */
@@ -491,4 +494,7 @@ export interface LastStepEdit {
     askFirst?(values: Readonly<Record<string, OptionValue>>): YesNoQuestion | null;
     /** 照现在的值算出来、只给人看的几格（按颜色拆图层：拆出哪几种颜色、各占多少）。画在参数下面，只读，键不许和参数的重。只有弹窗画它；每改一次值问一次。不写 = 没有。 */
     computed?(values: Readonly<Record<string, OptionValue>>): readonly ComputedField[];
+    /** 这一份不再有人拿着时叫一次（导入工单第一期第 3 刀，2026-12-18）：手里拿着大块的、不进历史的东西（导入的原图）在这里放掉。
+     *  弹窗取消、确定了没落定 = 弹窗叫；确定落定了交给马后炮（afterDone 里 offer）之后，马后炮收起、换成别的一份 = 马后炮叫。不写 = 没有要放的。 */
+    release?(): void;
 }

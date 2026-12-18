@@ -7,7 +7,8 @@
 //   · 细分（修改器）：写了 linear 的小数列混，写了 nearest 的小数列不混（照声明，不照存成什么数）。
 //   · NaN：凭空长出来的角是 NaN；存了再开一格不差、声明四栏都在；带着 NaN 应用修改器过得去。
 import { describe, it, eq, assert } from "./runner.mjs";
-import { APIRegistry } from "../src/systems/api/index.ts";
+import { APIRegistry, defineCommand, type ApiModule } from "../src/systems/api/index.ts";
+import { version } from "../src/backward-compatibility/index.ts";
 import { PRODUCT_API_MODULES } from "../scripts/gen-commands.mts";
 import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { derivedAttributesOf } from "../src/derived-data/of-document.ts";
@@ -21,27 +22,29 @@ import { FREEFORM } from "../src/freeform/index.ts";
 import { MODIFIERS_REGISTRATION, modifierClipPlanes } from "../src/systems/modifiers/index.ts";
 import type { ApiCall } from "../src/systems/api/registry.ts";
 import type { Registration } from "../src/document-model/document/index.ts";
-import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
-import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
-import { defineChecked } from "./checked-command-kit.ts";
+import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import { openEditMesh } from "../src/freeform/kernel/edit-mesh-on-asset.ts";
 
-/** 测试用的一条命令：直接叫中层的焊点（带权重 = 「之间」；产品里只有桥接的合并这么叫）。 */
-const WELD: Registration = Object.freeze({
-  name: "testkit-weld-between",
-  commands(reg: CommandRegistry<AssetWriter>): void {
-    defineChecked(reg, {
-      name: "testkit.weld_between", tier: "high", doc: "Test only: welds two points to a weighted place between them.",
-      params: { guid: { schema: { kind: "guid" }, doc: "the mesh" }, points: { schema: { kind: "numbers" }, doc: "two points" }, weights: { schema: { kind: "numbers" }, doc: "their weights" } },
-      run(w, p, a) {
-        const o = openEditMesh(w, p, a.guid as Guid);
+/** 测试用的一条命令：直接叫中层的焊点（带权重 = 「之间」；产品里只有桥接的合并这么叫）。
+ *  元婴返工工单第 6 刀：写的底座只在开着的命令里开得出来，所以是测试的一个系统层模块，经 APIRegistry 叫。 */
+const WELD: ApiModule = Object.freeze({
+  prefix: "testkit", version: version(1, 0, 0), layer: "system",
+  commands: [defineCommand({
+    name: "testkit.weld_between", doc: "Test only: welds two points to a weighted place between them.",
+    params: { guid: { schema: { kind: "guid" }, doc: "the mesh" }, points: { schema: { kind: "numbers" }, doc: "two points" }, weights: { schema: { kind: "numbers" }, doc: "their weights" } },
+    run(ctx, a) {
+      const g = a.guid as Guid;
+      return ctx.openCommand([g], (tables) => {
+        const o = openEditMesh({ reader: ctx.reader, tables }, g);
         if (o.kind !== "ok") throw new Error(o.detail);
-        o.mesh.weldPoints([{ points: Array.from(a.points as ArrayLike<number>), to: { weights: Array.from(a.weights as ArrayLike<number>) } }]);
+        o.mesh.weldPoints([{ points: Array.from(a.points), to: { weights: Array.from(a.weights) } }]);
         return null;
-      },
-    });
-  },
-}) as Registration;
+      });
+    },
+  })],
+});
+/** 测试的那一条不进产品的 ApiCommandMap：这个文件照名字叫它的口（照 test/open-command-document.test.ts 的做法）。 */
+interface WeldRegistry { runGesture(commands: readonly { readonly name: string; readonly args?: unknown }[]): unknown[] }
 
 const G = "00000000-0000-4000-8000-0000000000a1", SD = "00000000-0000-4000-8000-0000000000b2";
 const UV = { name: "UVMap", type: "float_with_unit", unit: "px", tuple_size: 2, inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] };
@@ -55,9 +58,9 @@ function fresh(weld = false) {
   // 照产品的登记建，开着开发时的对账（每一步之后每样派生数据和从头算的比：NaN 进了表，照片也要比得出一样）
   let stamp = 0;
   const doc = withGeometryReadings(createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++stamp}`, now: () => `t${stamp}` }, unstamped: STANDARD_UNSTAMPED, devChecks: true,
-    registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION, ...(weld ? [WELD] : [])] }));
-  const api = weld ? null : new APIRegistry(doc, PRODUCT_API_MODULES);
-  const run = (calls: readonly ApiCall[]) => { if (api) api.runGesture(calls); else doc.runGesture(calls); };
+    registrations: [...STANDARD_REGISTRATIONS, MODIFIERS_REGISTRATION] }));
+  const api = new APIRegistry(doc, weld ? [...PRODUCT_API_MODULES, WELD] : PRODUCT_API_MODULES);
+  const run = (calls: readonly ApiCall[]) => { api.runGesture(calls); };
   run([...emptyMeshCalls(G), { name: "mesh.add_primitive", args: { asset: G, kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [2, 2, 2] } }]);
   const t = () => attributeTablesOf(doc.reader, G);
   const s = t(), n = s.rows("corner"), cp = s.column("corner", "point"), pos = s.column("point", "position"), uv: number[] = [], tag: number[] = [];
@@ -128,12 +131,12 @@ describe("绘制工单第 3 刀：夹在几个之间", () => {
     checkTags(t(), tags, "倒角");
   });
   it("焊点带权重（之间）：留下的点落在加权的位置，挤成一个的角照同样的权重混", () => {
-    const { doc, t, tags } = fresh(true);
+    const { api, t, tags } = fresh(true);
     const r0 = ringOf(t(), 0), [pa, pb] = r0.points, before = count(t(), "corner");
     // 同时走这两个点的面：焊完各少一个角，那两个角挤成一个
     const both: number[] = [];
     for (let f = 0; f < t().rows("face"); f++) { const ps = ringOf(t(), f).points; if (ps.includes(pa) && ps.includes(pb)) both.push(f); }
-    doc.runGesture([{ name: "testkit.weld_between", args: { guid: G, points: [pa, pb], weights: [1, 3] } }]);
+    (api as unknown as WeldRegistry).runGesture([{ name: "testkit.weld_between", args: { guid: G, points: [pa, pb], weights: [1, 3] } }]);
     eq(count(t(), "corner"), before - both.length, "走这两个点的面各少一个角");
     const now = t(), pos = now.column("point", "position"), uv = now.column("corner", "UVMap");
     for (const f of both) {

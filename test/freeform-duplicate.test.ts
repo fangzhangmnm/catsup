@@ -9,6 +9,7 @@ import type { EditMesh } from "../src/freeform/kernel/edit-mesh.ts";
 import { duplicate } from "../src/freeform/ops/duplicate.ts";
 import { selectedElements } from "../lib/editor-scene/index.ts";
 import { activeSelectionOf } from "../src/document-model/geometry-type/index.ts";
+import { runAny, lastSaidOf } from "./document-walk-kit.ts";   // 元婴返工工单第 6 刀：mesh.* 经 APIRegistry（照名字分路）
 
 const J = (v: unknown) => JSON.stringify(v);
 const empty = () => openInMemory({ points: [], edges: [], faces: [], faceCorners: [], corners: [] });
@@ -76,10 +77,10 @@ describe("复制的命令（mesh.duplicate / mesh.duplicate_move）", () => {
   function boxDoc(): Document {
     let n = 0;
     const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-    d.runGesture([{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
+    runAny(d, [{ name: "document.asset.add", args: { asset: G, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } }, { name: "mesh.add_primitive", args: { asset: G, ...BOX } }]);
     return d;
   }
-  const run = (d: Document, name: string, args: Record<string, unknown>) => d.runGesture([{ name, args: { asset: G, ...args } }]);
+  const run = (d: Document, name: string, args: Record<string, unknown>) => runAny(d, [{ name, args: { asset: G, ...args } }]);
   const count = (d: Document) => (["point", "edge", "face"] as const).map((k) => d.reader.table(G, k)!.count).join("/");
   const sel = (d: Document) => (["point", "edge", "face"] as const).map((k) => selectedElements(d.reader, G, k).length).join("/");
 
@@ -137,7 +138,7 @@ describe("复制的命令（mesh.duplicate / mesh.duplicate_move）", () => {
   it("什么都没给 = 说一句 tooFewElements，一格不动", () => {
     const d = boxDoc();
     run(d, "mesh.duplicate", {});
-    eq(d.lastComments().map((c) => c.code).join(), "tooFewElements", "说了一句");
+    eq(lastSaidOf(d).map((c) => c.code).join(), "tooFewElements", "说了一句");
     eq(count(d), "8/12/6", "没动");
   });
 });

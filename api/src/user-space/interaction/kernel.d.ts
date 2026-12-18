@@ -8,6 +8,7 @@ import { type EditAidTier, type FloatWindowState } from "../workbench/keys.ts";
 import { type OrbitCamera, type Viewport } from "../../view/camera.ts";
 import { type InteractionDoc } from "./actions.ts";
 import { type LastStepEditDoc } from "./last-step-edit.ts";
+import type { ImageImport } from "../../image-import/index.ts";
 import { type DialogDoc } from "./dialog.ts";
 import { type HierarchyDeps } from "./lists/hierarchy.ts";
 import type { ColorNaming } from "./lists/layer-split.ts";
@@ -40,6 +41,14 @@ export interface PageWindowsPort {
     sampling(on: boolean): void;
     /** 窗里取到颜色时叫谁（只接一个；null = 不接）。color = "#rrggbb"，null = 那里没有颜色；done = 松手了（按住挪的时候每挪一下叫一次，最后一次 done）。 */
     onColor(fn: ((color: string | null, done: boolean) => void) | null): void;
+}
+/** 导入图片的口（导入工单第一期第 3 刀，2026-12-18）：三个入口（选文件、粘贴、拖进来）住 app 壳，读字节、解码都在那边；
+ *  一张图解好码、开成一次导入（导入模块的 ImageImport）之后交给这里注册的那一个，这里开弹窗。换一份文档 = 这个内核关掉时注销，下一个内核再注册。 */
+export interface ImageImportPort {
+    /** 粘贴（统一的键 paste 落在主视口上 = edit.paste）：读剪贴板里的图。读到了经 onImport 交回来；没有图、读不了 = 那一头自己说。 */
+    paste(): void;
+    /** 一次导入到了交给谁（只接一个；null = 不接，到了的那一头自己 close）。 */
+    onImport(fn: ((imp: ImageImport) => void) | null): void;
 }
 export interface DocumentPort {
     state(): {
@@ -137,6 +146,10 @@ export interface InteractionKernelDeps {
     readonly pageMenu?: PageMenuPort;
     /** 开着的菜单（点外面关）。不给 = 自己一份，只有这里弹出的那一页（按下一律算在它外面）。 */
     readonly menus?: OpenMenusPort;
+    /** 导入图片（导入工单第一期第 3 刀）。不给 = 粘贴照旧说还没做。 */
+    readonly imageImports?: ImageImportPort;
+    /** 导入的图生在这一层的原点、直接落定、马后炮里改（导入工单第一期第 5 刀）。不给 = 照第 3 刀开弹窗（测试用）。 */
+    readonly imageLandsAtOrigin?: true;
     /** 给颜色起名（按颜色拆图层：新图层的名字 = 色名）；不给 = 名字写 #rrggbb。 */
     readonly colorNaming?: ColorNaming;
     /** 编辑辅助的「自动」在现在的画风里是哪一档；null = 画面没有像素化，几档一个样子。规矩归画风的函数，总接线递。不给 = 只写「自动」。 */

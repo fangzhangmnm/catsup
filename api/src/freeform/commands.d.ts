@@ -1,8 +1,6 @@
-import type { AssetWriter, Guid } from "../document-model/asset-workpiece/index.ts";
-import { type CommandRegistry } from "../document-model/command-registry/index.ts";
+import type { AssetReader, Guid } from "../document-model/asset-workpiece/index.ts";
 import { type ApiCommandSpec, type ApiModule, type CommandNamesOf, type Params } from "../systems/api/index.ts";
-import type { WritePass } from "../document-model/undo/index.ts";
-import { type ClipPlane } from "./kernel/edit-mesh-on-asset.ts";
+import { type ClipPlane, type MeshTables } from "./kernel/edit-mesh-on-asset.ts";
 type Args = Readonly<Record<string, unknown>>;
 /** 一条命令交回的：这一次新长出来的行。 */
 interface AddedRows {
@@ -11,21 +9,20 @@ interface AddedRows {
     readonly faces: readonly number[];
 }
 /** 「这样东西挪点时夹在哪几个坐标面上」从哪来（2026-12-08；夹住 = ./kernel/edit-mesh-on-asset.ts 的 ClipPlane）。
- *  总接线在登记自由建模时递（freeformRegistration）；自由建模不知道是谁交的、为什么是这几个面。没递 = 哪里都不夹。 */
-export type ClipSource = (reader: AssetWriter, asset: Guid) => readonly ClipPlane[];
+ *  总接线建自由建模的 API 模块时递（freeformApiModule / FREEFORM.apiWith）；自由建模不知道是谁交的、为什么是这几个面。没递 = 哪里都不夹。 */
+export type ClipSource = (reader: AssetReader, asset: Guid) => readonly ClipPlane[];
 declare const ROWS_SCHEMA: {
     readonly kind: "numbers";
     readonly allowEmpty: true;
 };
 /** 一条自由建模命令的声明（给 API 加类型的工单第 2 刀，2026-12-12）：名字、说明、参数表带着字面量类型（ApiCommandSpec<N, P>），
- *  再加跑在元婴的登记里的程序（program）和照参数的 schema 查参数的那一道（mismatch）。
- *  这一家是 adapter（部件引擎工单第 2 刀，2026-12-05）：命令是系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口。元婴不查参数的 schema，
- *  所以每条的程序开头自己照参数的 schema 查一遍（不对 = 说一句 badArgs、不跑）：不经 APIRegistry 直接对着文档叫的人（测试、公共随机乱走）得到的回答一样。消灭 adapter 时这一道一起没。 */
+ *  再加程序（program）和开着的命令要点名的那几格参数（guids = 参数表里 GUID 那几格的名字）。
+ *  元婴返工工单第 6 刀起是普通的系统层命令：APIRegistry 跑之前照参数表查过参数，run 经 ctx.openCommand 开一段、在里面跑 program（freeformApiModule）。 */
 interface FreeformCommandSpec<N extends string, P extends Params> extends ApiCommandSpec<N, P> {
     readonly program: FreeformProgram;
-    mismatch(args: unknown): string | null;
+    readonly guids: readonly string[];
 }
-type FreeformProgram = (w: AssetWriter, p: WritePass, a: Args, cmd: string) => AddedRows;
+type FreeformProgram = (S: MeshTables, a: Args, cmd: string) => AddedRows;
 /** 自由建模的全部命令（mesh.*），顺序就是印在命令清单上的顺序。 */
 export declare const FREEFORM_COMMANDS: readonly [FreeformCommandSpec<"mesh.add_primitive", {
     readonly asset: {
@@ -2731,17 +2728,9 @@ declare module "../systems/api/registry.ts" {
     interface ApiCommandMap extends CommandMapOf<typeof FREEFORM_COMMANDS> {
     }
 }
-/** 命令（mesh.*）登记进一本登记册（元婴的登记）。clip = 「这样东西挪点时夹在哪几个坐标面上」从哪来（ClipSource；没递 = 哪里都不夹）。 */
-export declare function registerFreeformCommands(reg: CommandRegistry<AssetWriter>, clip?: ClipSource | null): void;
-/** 自由建模的登记：只登命令（mesh.*），不交规矩、不建表。形状就是 src/document-model/document 的 Registration（新的线里别的库不许 import src/document-model/document，这里照形状写）。 */
-export declare const FREEFORM_REGISTRATION: {
-    readonly name: "freeform";
-    commands(reg: CommandRegistry<AssetWriter>): void;
-};
-/** 同一张登记，带上「夹在哪几个坐标面上」从哪来（ClipSource）。 */
-export declare const freeformRegistration: (clip: ClipSource) => {
-    readonly name: "freeform";
-    commands(reg: CommandRegistry<AssetWriter>): void;
-};
-export declare const FREEFORM_API_MODULE: ApiModule<CommandNamesOf<typeof FREEFORM_COMMANDS>>;
+type FreeformName = CommandNamesOf<typeof FREEFORM_COMMANDS>;
+/** 这一家的 API 模块：clip = 「这样东西挪点时夹在哪几个坐标面上」从哪来（总接线递修改器系统的 modifierClipPlanes；没递 = 哪里都不夹）。 */
+export declare function freeformApiModule(clip?: ClipSource | null): ApiModule<FreeformName>;
+/** 不夹的那一份（测试、脚本）。 */
+export declare const FREEFORM_API_MODULE: ApiModule<FreeformName>;
 export {};

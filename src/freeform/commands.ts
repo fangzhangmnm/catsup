@@ -82,7 +82,7 @@ let opened: MeshGlue[] = [];
 /** 开过的胶水 → 它那一份 mesh（命令收尾时 keepBornOnSide 要）。 */
 const meshOfGlue = new WeakMap<MeshGlue, EditMesh>();
 /** 「这样东西挪点时夹在哪几个坐标面上」从哪来（2026-12-08；夹住 = ./kernel/edit-mesh-on-asset.ts 的 ClipPlane）。
- *  总接线在登记自由建模时递（freeformRegistration）；自由建模不知道是谁交的、为什么是这几个面。没递 = 哪里都不夹。 */
+ *  总接线建自由建模的 API 模块时递（freeformApiModule / FREEFORM.apiWith）；自由建模不知道是谁交的、为什么是这几个面。没递 = 哪里都不夹。 */
 export type ClipSource = (reader: AssetReader, asset: Guid) => readonly ClipPlane[];
 /** 正在跑的这条命令用的那一份（def 进门时放上、出门时还原；和 opened 同一个做法）。 */
 let clipSource: ClipSource | null = null;

@@ -12,7 +12,7 @@ import { DRAWN, SELECTABLE, placementsOf } from "../src/derived-data/placements/
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 import { clickCalls } from "../src/systems/select/index.ts";
-import { gid, pid, SCENE } from "./document-walk-kit.ts";
+import { gid, pid, SCENE, runAny } from "./document-walk-kit.ts";
 
 const ROOT = gid(1), GROUP = gid(2), LAYER = gid(4), BOX = gid(5), BOX2 = gid(6);
 const def = (g: string, properties: Record<string, unknown>): Call => ({ name: "document.asset.add", args: { asset: g, type: "definitions", properties } as never });
@@ -25,14 +25,14 @@ const box = (g: string): Call => ({ name: "mesh.add_primitive", args: { asset: g
 function scene(): Document {
   let n = 0;
   const d = createDocument({ types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED, devChecks: true });
-  d.runGesture([def(LAYER, { name: { value: "layer" } }), def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(BOX2, { name: { value: "box2" }, geometry_type: { value: "mesh" } }),
+  runAny(d, [def(LAYER, { name: { value: "layer" } }), def(BOX, { name: { value: "box" }, geometry_type: { value: "mesh" } }), def(BOX2, { name: { value: "box2" }, geometry_type: { value: "mesh" } }),
     def(GROUP, { parts: { items: [part(3, BOX)] } }), def(ROOT, { parts: { items: [part(1, BOX), part(2, GROUP)] } }),
     box(BOX), box(BOX2), partProp(ROOT, 2, "transform", { position: [5, 0, 0] }),
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
   ], { label: "scene" });
   return d;
 }
-const run = (d: Document, ...cs: Call[]): void => { d.runGesture(cs, { label: "step" }); };
+const run = (d: Document, ...cs: Call[]): void => { runAny(d, cs, { label: "step" }); };
 const P = (...ps: number[]): string => ps.map(pid).join("/");
 /** 全场：路 → 掩码。 */
 const masks = (d: Document): Record<string, number> => { const p = placementsOf(d, ROOT), s = p.scene(); return Object.fromEntries(s.rows.map((id, k) => [p.table.path(id).join("/"), s.mask[k]])); };

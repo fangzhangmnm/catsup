@@ -41,7 +41,7 @@ export declare class CommandMisuseError extends Error {
         readonly suppressed?: readonly unknown[];
     });
 }
-export interface Gesture {
+export interface Gesture<W = unknown> {
     readonly label: string;
     readonly session: string | undefined;
     readonly closed: boolean;
@@ -49,6 +49,8 @@ export interface Gesture {
     readonly count: number;
     /** 跑一条，跑完立一个记号。抛了（命令、它后面的门、立记号被拒）= 回到这一条之前，原样往外抛。 */
     run(call: Call): unknown;
+    /** 跑一段递进来的程序（开着的命令）：别的和 run 一样。程序交回 thenable = 抛（回到跑之前）。一条命令的程序跑着时再叫 = 抛。 */
+    runOpen<T>(program: (w: W, pass: WritePass) => T): T;
     /** 回到第 k 个记号刚立好时的样子（0 = 手势开头）。 */
     backTo(k: number): void;
     /** 不跑命令，立一个记号，交回它是第几个（绘制返工工单第 1 刀）。有组件说不能立 = 抛，什么都没动。 */
@@ -73,7 +75,9 @@ export declare class Gestures<W> {
     get lastComments(): readonly CommandComment[];
     /** @internal 调的人那一头抛了：当它没说。 */
     _forgetComments(): void;
-    get open(): Gesture | null;
+    get open(): Gesture<W> | null;
+    /** 开着的手势上有一条命令的程序正跑着。 */
+    get running(): boolean;
     /** 撤销、重做、历史的条目从这里走。 */
     get history(): History;
     /** joinTopHistoryStep: true（丙，名字暂定）= 落定时接在最上面那一条后面：topHistoryStep 不变，撤销一次连它一起退。
@@ -82,18 +86,18 @@ export declare class Gestures<W> {
         readonly label: string;
         readonly session?: string;
         readonly joinTopHistoryStep: true;
-    }): Gesture | {
+    }): Gesture<W> | {
         readonly refused: "notAtHistoryTop" | "historyEmpty";
     };
     begin(opts: {
         readonly label: string;
         readonly session?: string;
         readonly joinTopHistoryStep?: false;
-    }): Gesture;
+    }): Gesture<W>;
     /** 把最上面那一条历史重新变成开着的手势（马后炮、给上一步打数）：撤掉它，开一个空的手势——样子 = 那一步做之前，count = 0。不重跑任何东西（手势工单，2026-12-15）。
      *  取消、落定出来没有换成新的一步 = 原来那一条重做回来（还是原来的 id）。
      *  打不开 = null，什么都没动（有手势或者一步开着、历史空着、最上面那一条不是手势落定的、撤的那一下被口拒了）；撤的时候对调抛了（FlipError）= 原样抛。 */
-    reopen(): Gesture | null;
+    reopen(): Gesture<W> | null;
     /** 最上面那一条带会话记号 = 记号和「从最上面往下连着几条是同一个记号」；不带 = null。 */
     topSession(): {
         readonly session: string;

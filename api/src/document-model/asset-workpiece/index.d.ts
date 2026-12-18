@@ -1,5 +1,6 @@
 import { Gestures } from "../undo/index.ts";
 import { DerivedDataSubscribers } from "../../derived-data/subscribers.ts";
+import type { BoundReferrers, OpenColumn, OpenTable } from "../undo/index.ts";
 import type { CellsBefore, ArrayTable, ColumnInit, ColumnSpec, CommandTable, History, Json, JsonId, JsonPath, JsonTouched, TableChanges, TableTouched, WorkpieceBlob, WritePass } from "../undo/index.ts";
 /** 保留的键（这一层自己写：类型、戳、版本不对拒读的东西）。经放、插、删写不到；清单的 json 里写在它们上面的不列。 */
 export declare const RESERVED_KEYS: ReadonlySet<string>;
@@ -109,6 +110,16 @@ export interface AssetWriter extends AssetReader {
     /** 抄一样东西到一个新的 GUID：JSON、表、说明、字节（字节 = blob.clone()）；抄完两边互不影响。抄不了（字节不会抄）= 抛，什么都没动。 */
     copy(pass: WritePass, from: Guid, to: Guid): void;
 }
+/** 开着的命令拿到的把手（元婴返工工单第 3 刀，2026-12-18 Claude Opus 5.5；提案 = ai-docs/20261218-yuanying-open-command-proposal.d.ts ②）：
+ *  只绑着开的时候点名的那几样东西的表。程序返回（或者抛）之后它和从它拿到的每样东西都失效，再用 = 抛。
+ *  没有：加删 asset、写 property、写 blob、写表的说明（那些照旧走文件模型 API 的命令，在开着的命令外面叫）。 */
+export interface OpenTables {
+    /** 这样东西的这张表；没有 = undefined。asset 不在点名的里面 = 抛。 */
+    table(asset: Guid, domain: string): OpenTable | undefined;
+    /** 加一张空表（0 行），交回它。asset 不在点名的里面、这种类型不带表、已经有这张表 = 抛。 */
+    addTable(asset: Guid, domain: string, columns: readonly ColumnSpec[]): OpenTable;
+}
+export type { OpenTable, OpenColumn, BoundReferrers };
 /** 一样东西在这一段里变了什么（第九刀）。可以多报，不许漏。 */
 export interface AssetChange {
     /** 它那份 JSON 写过的地方，地址从这份 JSON 的根起（样子同 JsonTouched）。
@@ -246,4 +257,10 @@ export declare class AssetWorkpiece {
     }): DocumentChangeSubscription;
     /** 从头查全部规矩（打开文件之后用）。 */
     problems(): readonly RuleProblem[];
+    /** @internal 开着的命令的程序开头叫（document 的票的 runOpen 里，在手势的 runOpen 跑着时）：交回点名的那几样东西的表的把手。
+     *  close(check) 在程序返回或者抛了之后叫，check = 程序没抛（开发检查对账；对不上 = 抛）。assets 不是一串 GUID = 抛。 */
+    _openTables(pass: WritePass, assets: readonly Guid[]): {
+        readonly tables: OpenTables;
+        close(check: boolean): void;
+    };
 }

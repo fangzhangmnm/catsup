@@ -23,6 +23,7 @@ import { memorySink, memorySource, writeZip, zipFiles } from "../src/catsup-file
 import { createCrashStore, type CrashKV, type CrashRecord } from "../src/app/crash-store.ts";
 import { packageThumbnail } from "../src/app/package-thumbnail.ts";
 import { SHADOW_IDLE_MS, type ShadowPorts } from "../src/systems/document-lifecycle/crash-shadow.ts";
+import { runAny } from "./document-walk-kit.ts";   // 元婴返工工单第 6 刀：mesh.* 经 APIRegistry（照名字分路）
 
 const { readFile } = (await import("node:fs/promises" as string)) as { readFile(p: URL): Promise<Uint8Array> };
 const gid = (n: number): string => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -32,7 +33,7 @@ function options(): DocumentOptions {
   return { types: STANDARD_TYPES, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED };
 }
 function seed(doc: Document): { activePath: readonly string[] } {
-  doc.runGesture([
+  runAny(doc, [
     { name: "document.asset.add", args: { asset: BOX, type: "definitions", properties: { name: { value: "box" }, geometry_type: { value: "mesh" } } } },
     { name: "document.asset.add", args: { asset: ROOT, type: "definitions", properties: { name: { value: "root" }, geometry_type: { value: "empty" }, parts: { items: [{ guid: PART, asset: { ref: BOX } }] } } } },
     { name: "document.asset.add", args: { asset: SCENE, type: "editor_scenes", properties: { root: { value: { ref: ROOT } }, view_layer: { selected: [], active: null } } } },
@@ -68,7 +69,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
       rename: async () => null,
     });
   const deps: LifecycleDeps<Document> = {
-    codec: streamZipCodec, build: () => documentBuild(options()), seed, runStep: (doc, commands, label) => { doc.runGesture(commands, { label }); }, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
+    codec: streamZipCodec, build: () => documentBuild(options()), seed, runStep: (doc, commands, label) => { runAny(doc, commands, { label }); }, manifest: { conventions: { up: "+Z" }, writtenBy: "document-lifecycle.test" },
     fits: () => null,
     // 装的那一步照总接线的做法：一份文档一个工作台，读进文件带来的三个文件
     show: (doc, start) => {
@@ -106,7 +107,7 @@ function shell(d: ReturnType<typeof disk>, s: Script, crash?: ShadowPorts, direc
 }
 const script = (o: Partial<Script> = {}): Script => ({ canPickSave: true, saveAs: "house.catsup", discard: true, overwrite: true, download: true, droppable: true, ...o });
 /** 改一笔：把方块挪到别处的一条命令（改点的位置）。 */
-const edit = (doc: Document, name: string): void => { doc.runGesture([{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["name"], values: [{ value: name }] } }], { label: "改名字" }); };
+const edit = (doc: Document, name: string): void => { runAny(doc, [{ name: "document.asset.set_property_values", args: { asset: BOX, at: [], ids: ["name"], values: [{ value: name }] } }], { label: "改名字" }); };
 
 describe("上岸表第 168 件：doc.* 经 API 里在文档外面的那一类叫（文档的生命周期是系统层的一家）", () => {
   it("经登记处新建、改、存、解锁、再存 = 和直接叫文档的生命周期一样：字节逐个相同；交回的是文档的生命周期交回的", async () => {

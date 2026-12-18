@@ -17,7 +17,7 @@ API 总的号：2.3.0
 - `document.asset` 2.4.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 2.1.1（adapter）
+- `mesh` 2.1.2（系统层）
 - `modifier` 2.3.0（系统层）
 - `paint` 3.14.0（系统层）
 - `part` 2.3.0（系统层）
@@ -339,9 +339,85 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## adapter（52 条）
+## 系统层（125 条）
 
-系统层的东西，程序却登记在元婴的登记里、拿着元婴的写入口（现在只有自由建模的 mesh.*）。要慢慢消灭：新写的系统层的命令不许这么登记。
+一条系统层的命令 = 一段程序：拿到的只有读的入口、「叫一条命令」和开着的命令的把手（只绑着点名的几样东西的表），拿不到元婴的写入口。
+
+### asset.delete_orphans
+
+Delete definitions and images that nothing in use points at. The list is explicit and checked first: if one of them is in use (reachable from anything that is not a definition or an image), nothing is deleted (notOrphan). If the file holds data this version can't read, nothing is deleted (unreadableData), because that data may point at things. Returns { deleted }.
+
+- 模块：asset
+- 参数：
+  - `assets`（必有）：list of guid（不许重） — The definitions and images to delete.
+
+### auto_uv.delete_uvs
+
+Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to auto uv: they have no UVs afterwards and get new ones when next painted. Which faces, and why, is the caller's business; what is painted there is not looked at. The faces themselves and images stay. A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual. Returns { deleted: the given faces that had UVs }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（必有）：numbers<i32> — The faces whose UVs to delete (element indices).
+
+### auto_uv.faces_arrived
+
+What auto uv declares for faces that arrived in another definition (called by the orchestrating commands; the face attributes were already copied as numbers): for every UV map whose uv_policy entry in the source names a density scale attribute, the entry here names it too, so the scales that came along count. A UV map with no entry here gets the source's entry; an entry here that names another attribute is left as it is. No UVs change. Takes no options.
+
+- 模块：auto_uv
+- 参数：
+  - `from`（必有）：guid — The definition the faces came from.
+  - `dest`（必有）：guid — The definition they are in now.
+  - `faces`（必有）：list of number（可以空） — The faces in dest (element indices).
+  - `moved`（必有）：boolean — true = the faces are gone from the source (separate); false = the source still has them. Not used.
+  - `options`（可省）：json — Not used.
+
+### auto_uv.pack
+
+Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. With no faces given, every chart is repacked from an empty atlas (the atlas is packed tight). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; shifts: how far each moved (uv.pack's) }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（可省）：numbers<i32> — The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs.
+
+### auto_uv.receive
+
+Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; shifts: how far each moved (uv.pack's); left: the given faces that have no UVs }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（必有）：numbers<i32> — The faces that came in (element indices).
+  - `from`（可省）：guid — The definition the faces came from. When this UV map has no uv_policy entry here and has one there, that entry is copied here first (the UV map came along with the faces, so its policy comes along too). An entry that is already here is never changed.
+
+### auto_uv.set_texel_density_scale
+
+Sets how much finer or coarser than the rest the given faces are: a number per face in a face attribute that multiplies the texel_density of the uv_policy entry. Give times (multiplies what each face has now) or texel_density_scale (the same value for all), not both. Every UV map given that auto uv manages reads the attribute its entry names (unwrap.texel_density_scale_attribute); an entry that names none gets texel_density_scale written there, and the attribute is made with 1 on every face when it is not there. UV maps edited by hand or without an entry are left out; if none is left the command does nothing and says why. No UVs change: unwrap the faces again (auto_uv.unwrap_pack) or use paint.set_texel_density_scale. Returns { uv_maps: the UV maps that read the scale; changed: the faces whose scale changed; coarser: those that went down }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_maps`（必有）：list of string（不许重） — The UV maps (corner attributes) whose density follows the scale.
+  - `faces`（必有）：numbers<i32> — The faces (element indices).
+  - `times`（可省）：number — Multiplies the scale each face has now. A positive number.
+  - `texel_density_scale`（可省）：number — The scale every face given gets. A positive number; 1 = the same density as the rest.
+
+### auto_uv.unwrap_pack
+
+Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). method and texel_density given here are used and written into the entry in the same step (the entry is made with pack.margin 1 when the UV map is first given to auto uv). A UV map with no entry is not given to auto uv: the command does nothing and says uvPolicyNotAssigned. Method manual: nothing is done (uvPolicyManual, unless manual was given just now, which records it). No texel_density: noDensity. When the entry has unwrap.texel_density_scale_attribute, each face is unwrapped at texel_density times its value in that face attribute (a face without a positive value there: nothing is done, densityScaleNotRight). Faces not given stay exactly where they are. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
+  - `faces`（可省）：numbers<i32> — The faces that need UVs (element indices). Default: every face that has no UVs in this UV map.
+  - `method`（可省）：string — manual: auto uv does not touch this UV map; the UVs are edited by hand. Any other word: the UV system's unwrap method (per_face: each face becomes one chart). Given = used and remembered in the UV map's uv_policy entry (unwrap.method). Default: the method in the entry.
+  - `texel_density`（可省）：number — Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_policy entry (unwrap.texel_density). Default: the texel_density in the entry; if there is none, the command does nothing and says noDensity.
+  - `times`（可省）：number — Multiplies the density for this call only; it is not remembered. Default: 1.
 
 ### mesh.add_primitive
 
@@ -1041,86 +1117,6 @@ Moves points by an affine transform (3x4, row major, meters). Writes point.posit
   - `points`（必有）：numbers<f64>（可以空） — Indices of the points to move.
   - `matrix`（必有）：numbers<f64> — 12 numbers: [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz], translation in meters.
   - `correct_face_attributes`（可省）：boolean — Correct Face Attributes, as in Blender: when the command is done, each corner on a point that moved takes new values, in the corner attributes declared linear, from where the point now lies on the face the corner had when the command began (projected onto its plane; outside it, a face of a corner on the same point with the same value that contains the place, else the nearest place on those faces). Off = the values stay on the corners (default false).
-
-## 系统层（73 条）
-
-一条系统层的命令 = 一段只叫已登记命令的程序：拿到的只有读的入口和「叫一条命令」，拿不到元婴的写入口。
-
-### asset.delete_orphans
-
-Delete definitions and images that nothing in use points at. The list is explicit and checked first: if one of them is in use (reachable from anything that is not a definition or an image), nothing is deleted (notOrphan). If the file holds data this version can't read, nothing is deleted (unreadableData), because that data may point at things. Returns { deleted }.
-
-- 模块：asset
-- 参数：
-  - `assets`（必有）：list of guid（不许重） — The definitions and images to delete.
-
-### auto_uv.delete_uvs
-
-Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to auto uv: they have no UVs afterwards and get new ones when next painted. Which faces, and why, is the caller's business; what is painted there is not looked at. The faces themselves and images stay. A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual. Returns { deleted: the given faces that had UVs }.
-
-- 模块：auto_uv
-- 参数：
-  - `asset`（必有）：guid — The definition (a mesh).
-  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
-  - `faces`（必有）：numbers<i32> — The faces whose UVs to delete (element indices).
-
-### auto_uv.faces_arrived
-
-What auto uv declares for faces that arrived in another definition (called by the orchestrating commands; the face attributes were already copied as numbers): for every UV map whose uv_policy entry in the source names a density scale attribute, the entry here names it too, so the scales that came along count. A UV map with no entry here gets the source's entry; an entry here that names another attribute is left as it is. No UVs change. Takes no options.
-
-- 模块：auto_uv
-- 参数：
-  - `from`（必有）：guid — The definition the faces came from.
-  - `dest`（必有）：guid — The definition they are in now.
-  - `faces`（必有）：list of number（可以空） — The faces in dest (element indices).
-  - `moved`（必有）：boolean — true = the faces are gone from the source (separate); false = the source still has them. Not used.
-  - `options`（可省）：json — Not used.
-
-### auto_uv.pack
-
-Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. Faces not given stay exactly where they are. With no faces given, every chart is repacked from an empty atlas (the atlas is packed tight). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; shifts: how far each moved (uv.pack's) }.
-
-- 模块：auto_uv
-- 参数：
-  - `asset`（必有）：guid — The definition (a mesh).
-  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
-  - `faces`（可省）：numbers<i32> — The faces whose charts to pack (element indices); each must have UVs in this UV map. Default: every face that has UVs.
-
-### auto_uv.receive
-
-Takes in faces that came from another definition with their UVs (merge, explode, separate; with from given, the UV map's uv_policy entry comes along when there is none here): moves only the charts of these faces, each by whole texels only, to free places in the atlas clear of every other chart, which stays exactly where it is (uv.pack of the given faces, with the method and pack.margin of the UV map's uv_policy entry). Charts are not rescaled or unwrapped again, so the two definitions may keep different texel densities. Given faces that have no UVs in this UV map are left without UVs (auto uv is lazy: they get UVs when first painted). A UV map with no uv_policy entry: the command does nothing and says uvPolicyNotAssigned; method manual: uvPolicyManual; no pack.margin: noMargin. Returns { moved: the faces whose UVs changed; shifts: how far each moved (uv.pack's); left: the given faces that have no UVs }.
-
-- 模块：auto_uv
-- 参数：
-  - `asset`（必有）：guid — The definition (a mesh).
-  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
-  - `faces`（必有）：numbers<i32> — The faces that came in (element indices).
-  - `from`（可省）：guid — The definition the faces came from. When this UV map has no uv_policy entry here and has one there, that entry is copied here first (the UV map came along with the faces, so its policy comes along too). An entry that is already here is never changed.
-
-### auto_uv.set_texel_density_scale
-
-Sets how much finer or coarser than the rest the given faces are: a number per face in a face attribute that multiplies the texel_density of the uv_policy entry. Give times (multiplies what each face has now) or texel_density_scale (the same value for all), not both. Every UV map given that auto uv manages reads the attribute its entry names (unwrap.texel_density_scale_attribute); an entry that names none gets texel_density_scale written there, and the attribute is made with 1 on every face when it is not there. UV maps edited by hand or without an entry are left out; if none is left the command does nothing and says why. No UVs change: unwrap the faces again (auto_uv.unwrap_pack) or use paint.set_texel_density_scale. Returns { uv_maps: the UV maps that read the scale; changed: the faces whose scale changed; coarser: those that went down }.
-
-- 模块：auto_uv
-- 参数：
-  - `asset`（必有）：guid — The definition (a mesh).
-  - `uv_maps`（必有）：list of string（不许重） — The UV maps (corner attributes) whose density follows the scale.
-  - `faces`（必有）：numbers<i32> — The faces (element indices).
-  - `times`（可省）：number — Multiplies the scale each face has now. A positive number.
-  - `texel_density_scale`（可省）：number — The scale every face given gets. A positive number; 1 = the same density as the rest.
-
-### auto_uv.unwrap_pack
-
-Gives faces UVs by the UV map's policy: unwraps and packs the given faces (uv.unwrap_pack) with the method, texel_density and pack.margin of the UV map's entry in the definition's property uv_policy (one entry per UV map). method and texel_density given here are used and written into the entry in the same step (the entry is made with pack.margin 1 when the UV map is first given to auto uv). A UV map with no entry is not given to auto uv: the command does nothing and says uvPolicyNotAssigned. Method manual: nothing is done (uvPolicyManual, unless manual was given just now, which records it). No texel_density: noDensity. When the entry has unwrap.texel_density_scale_attribute, each face is unwrapped at texel_density times its value in that face attribute (a face without a positive value there: nothing is done, densityScaleNotRight). Faces not given stay exactly where they are. Pixels are not its business: the caller compares the UV map before and after. Returns { placed: the faces written }.
-
-- 模块：auto_uv
-- 参数：
-  - `asset`（必有）：guid — The definition (a mesh).
-  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
-  - `faces`（可省）：numbers<i32> — The faces that need UVs (element indices). Default: every face that has no UVs in this UV map.
-  - `method`（可省）：string — manual: auto uv does not touch this UV map; the UVs are edited by hand. Any other word: the UV system's unwrap method (per_face: each face becomes one chart). Given = used and remembered in the UV map's uv_policy entry (unwrap.method). Default: the method in the entry.
-  - `texel_density`（可省）：number — Units of this UV map per meter of surface for the faces unwrapped (texels per meter in a px UV map). Given = used and remembered in the UV map's uv_policy entry (unwrap.texel_density). Default: the texel_density in the entry; if there is none, the command does nothing and says noDensity.
-  - `times`（可省）：number — Multiplies the density for this call only; it is not remembered. Default: 1.
 
 ### modifier.add
 

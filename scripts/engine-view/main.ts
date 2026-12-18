@@ -19,6 +19,7 @@ import { readEditorScene } from "../../lib/editor-scene/index.ts";
 import { clickCalls, selectionView, type SelectMode } from "../../src/systems/select/index.ts";
 import { selectionMarks } from "../../src/workpiece-view/selection-marks.ts";
 import { FREEFORM } from "../../src/freeform/index.ts";
+import { APIRegistry, DOCUMENT_MODEL_API } from "../../src/systems/api/index.ts";
 import { makeTransformTools } from "../../src/user-space/tools/transform.ts";
 import { withGeometryReadings } from "../../src/app/geometry-readings.ts";
 import { AssetSceneSource, listEngineHeld } from "../../src/workpiece-view/scene-source.ts";
@@ -39,7 +40,7 @@ export const BOX = "00000000-0000-4000-8000-000000000002";
 export const SCENE = "00000000-0000-4000-8000-0000000000e5";
 
 let n = 0;
-const doc: Document = withGeometryReadings(createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS, FREEFORM.registration], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "engine-view" }));   // 建好就递「几何类型 → 读法」（修改器工单第 1 刀）
+const doc: Document = withGeometryReadings(createDocument({ sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` }, registrations: [...STANDARD_REGISTRATIONS], unstamped: STANDARD_UNSTAMPED }, { conventions: {}, writtenBy: "engine-view" }));   // 建好就递「几何类型 → 读法」（修改器工单第 1 刀）
 // 根 = 一个组，摆一份形状（BOX，网格体）。形状一开始是空的：几何由探针跑的命令长出来。
 // 上岸表第 99 件（edited 2026-11-29 by Claude Fable 5.2）：根和 BOX 出生时都是 mesh（探针后面给根自己也加一个方块；几何类型不能中途改写），
 //   mesh 的定义落定时真相六列都在，所以建的那一步照元婴里 mesh 的登记把六列一起建好（一行都没有）。
@@ -47,6 +48,8 @@ const emptyMesh = (guid: string, properties: Record<string, unknown>) => [
   { name: "document.asset.add", args: { asset: guid, type: "definitions", properties: { ...properties, geometry_type: { value: "mesh" } } } },
   ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => ({ name: "document.asset.add_attribute", args: { asset: guid, domain: c.domain, spec: { name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.quantity === "length" ? { unit: POINT_POSITION_UNIT } : {}) } } })),
 ];
+// 元婴返工工单第 6 刀（2026-12-18）：mesh.* 只在 APIRegistry（系统层的命令）：探针交的命令经它叫；探针的命令是 JSON，登记处照松的样子看一眼，运行时照旧查名字和参数
+const api = new APIRegistry(doc, [...DOCUMENT_MODEL_API, FREEFORM.api]) as unknown as { runGesture(commands: readonly { readonly name: string; readonly args?: unknown }[]): unknown[] };
 doc.runGesture([
   ...emptyMesh(BOX, { name: { value: "box" } }),
   ...emptyMesh(ROOT, { name: { value: "root" }, parts: { items: [{ guid: "00000000-0000-4000-9000-000000000001", asset: { ref: BOX } }] } }),
@@ -162,7 +165,7 @@ function info() {
   return { pools, skipped: source.skipped };
 }
 (globalThis as { __engineView?: unknown }).__engineView = {
-  run(commands: { name: string; args?: unknown }[]): unknown[] { return doc.runGesture(commands); },
+  run(commands: { name: string; args?: unknown }[]): unknown[] { return api.runGesture(commands); },
   draw, info,
   /** 在屏幕 (x, y)（视口的 px）点一下：交回 pickAt 的结果；面 / 边换成标记、点盖一个小方块（下一次 draw 生效）。 */
   pick(x: number, y: number, opts?: PickOptions): PickHit | null {

@@ -25,6 +25,8 @@ export declare function paintLayerState(reader: AssetReader, asset: Guid, semant
 } | null;
 /** 图层栈里这一版的画画内核读不了的一个节点（= 画的包装 Painting.unreadableNodes() 的一行）：不是图层，命令不认它；group、at = 在哪个组里、那一级里排在它下面的有几个。 */
 export type PaintUnreadableNode = PaintingUnreadableNode;
+/** 一个定义的一个语义的 image 的参考层（paint.flood_fill 照它判颜色）的 id；没有、和 paintLayers 交 null 的时候 = null。只读（绘制工单第 94 刀）。 */
+export declare function paintReferenceLayer(reader: AssetReader, asset: Guid, semantic?: string): number | null;
 /** 一个定义的一个语义的 image 的图层栈里读不了的节点（没有 = 空；绘制工单第 58 刀）。和 paintLayers 同样的时候交 null。只读。 */
 export declare function paintUnreadableNodes(reader: AssetReader, asset: Guid, semantic?: string): readonly PaintUnreadableNode[] | null;
 /** 一张画的背景给外面看的两样（= 画的包装 Painting.background()）：color = "#rrggbb"，没有颜色 = null；visible = 眼睛。 */
@@ -76,6 +78,43 @@ export declare const LAYER_COMMANDS: readonly [import("../api/registry.ts").ApiC
         };
         readonly optional: true;
         readonly doc: "Put the new layer right above this layer or layer group, in the group that one is in. Default: on top of all layers.";
+    };
+    readonly pixels: {
+        readonly schema: {
+            readonly kind: "numbers";
+            readonly of: "u8";
+        };
+        readonly optional: true;
+        readonly doc: "What is on the new layer: a decoded bitmap, not a PNG or JPEG file (decoding is the caller's). RGBA row by row, straight (not premultiplied) alpha, 4 × rect.w × rect.h numbers from 0 to 255; a Uint8ClampedArray or Uint8Array goes in as it is. Outside rect the layer is blank. Goes with rect.";
+    };
+    readonly rect: {
+        readonly schema: {
+            readonly kind: "record";
+            readonly fields: {
+                readonly x: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+                readonly y: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+                readonly w: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+                readonly h: {
+                    readonly schema: {
+                        readonly kind: "number";
+                    };
+                };
+            };
+        };
+        readonly optional: true;
+        readonly doc: "Where pixels goes, in texels of the image: x, y = its top left corner (0, 0 = the top left of the image), w, h = its size. Whole numbers, w and h at least 1, all inside the image; nothing is cropped for you. Goes with pixels.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.remove_layer", {
     readonly asset: {
@@ -158,6 +197,27 @@ export declare const LAYER_COMMANDS: readonly [import("../api/registry.ts").ApiC
         };
         readonly optional: true;
         readonly doc: "true = painting (paint.stroke, paint.fill) recolors what is already on the layer and never changes its alpha, so blank texels stay blank; the eraser still erases. Commands that move or rescale texels, clear or merge do not look at it.";
+    };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.set_reference_layer", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly semantic: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly optional: true;
+        readonly doc: "The name of the semantic (an entry of image_mapping). Default: color.";
+    };
+    readonly layer: {
+        readonly schema: {
+            readonly kind: "number";
+        };
+        readonly optional: true;
+        readonly doc: "The layer (its id, as paintLayers / paint.add_layer gave it). Not given = no reference layer.";
     };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.move_layer", {
     readonly asset: {

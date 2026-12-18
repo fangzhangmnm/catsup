@@ -3083,7 +3083,7 @@ export declare const TOOL_OPTIONS: {
             };
         };
     };
-    /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下填一片。范围、停在上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
+    /** 油漆桶（绘制工单第 65 刀，2026-12-15 Claude Opus 5.5）：点一下，从点中的 texel 往外填颜色连着的一片，跨 UV 接缝（2026-12-17 第 72、73 刀；之前按面填，选项「范围」退役）。停在、容隙上条 = 「为什么这里没涂到」那一类（user 12-02 的披露规则）。
      *  颜色 = 画笔那一格（share 指着 paint_pen 那一组：存一份，两把工具、取色面板、吸管改的是同一个颜色）。 */
     readonly paint_bucket: {
         readonly color: {
@@ -3101,25 +3101,6 @@ export declare const TOOL_OPTIONS: {
             readonly scope: "doc";
             readonly pinned: "quick";
         };
-        readonly range: {
-            readonly kind: "enum";
-            readonly label: "范围";
-            readonly values: readonly [{
-                readonly id: "face";
-                readonly label: "这一张面";
-            }, {
-                readonly id: "bounded";
-                readonly label: "连着的一片";
-                readonly hint: "从点中的面往外填，碰到勾了的边就停";
-            }, {
-                readonly id: "linked";
-                readonly label: "连着的全部";
-                readonly hint: "什么边都不停";
-            }];
-            readonly def: "bounded";
-            readonly scope: "doc";
-            readonly pinned: "bar";
-        };
         readonly stopAtSharp: {
             readonly stored: "stop_at_sharp";
             readonly kind: "bool";
@@ -3127,10 +3108,6 @@ export declare const TOOL_OPTIONS: {
             readonly def: true;
             readonly scope: "doc";
             readonly pinned: "bar";
-            readonly shownWhen: {
-                readonly key: "range";
-                readonly in: readonly ["bounded"];
-            };
         };
         readonly stopAtUvSeam: {
             readonly stored: "stop_at_uv_seam";
@@ -3139,10 +3116,63 @@ export declare const TOOL_OPTIONS: {
             readonly def: true;
             readonly scope: "doc";
             readonly pinned: "bar";
+        };
+        readonly closeGaps: {
+            readonly stored: "close_gaps";
+            readonly kind: "bool";
+            readonly label: "容隙";
+            readonly def: false;
+            readonly scope: "doc";
+            readonly pinned: "bar";
+        };
+        readonly gapWidth: {
+            readonly stored: "gap_width";
+            readonly kind: "number";
+            readonly label: "缺口宽";
+            readonly def: 4;
+            readonly min: 1;
+            readonly max: 32;
+            readonly step: 1;
+            readonly unit: "texel";
+            readonly scope: "doc";
+            readonly pinned: "bar";
             readonly shownWhen: {
-                readonly key: "range";
-                readonly in: readonly ["bounded"];
+                readonly key: "closeGaps";
+                readonly in: readonly ["true"];
             };
+        };
+        readonly autoExpand: {
+            readonly stored: "auto_expand";
+            readonly kind: "bool";
+            readonly label: "自动扩张";
+            readonly def: false;
+            readonly scope: "doc";
+            readonly pinned: "bar";
+        };
+        readonly expandWidth: {
+            readonly stored: "expand_width";
+            readonly kind: "number";
+            readonly label: "扩张";
+            readonly def: 1;
+            readonly min: 1;
+            readonly max: 32;
+            readonly step: 1;
+            readonly unit: "texel";
+            readonly scope: "doc";
+            readonly pinned: "bar";
+            readonly shownWhen: {
+                readonly key: "autoExpand";
+                readonly in: readonly ["true"];
+            };
+        };
+        readonly tolerance: {
+            readonly kind: "number";
+            readonly label: "容差";
+            readonly def: 20;
+            readonly min: 0;
+            readonly max: 100;
+            readonly step: 1;
+            readonly scope: "doc";
         };
     };
     /** 表面指派（user 2026-10-24 要的持久化 = 跟机器；scope device）：三档 = 单击 / 双击 / 三击。 */
