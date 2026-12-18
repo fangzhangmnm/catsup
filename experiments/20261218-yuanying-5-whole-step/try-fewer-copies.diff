@@ -1,0 +1,52 @@
+--- src/document-model/undo/arrays.ts
++++ src/document-model/undo/arrays.ts
+@@ -470,6 +470,8 @@
+   outside = false;
+   /** 落定时填洞的写：算这一步的，退回记号不照它放回去。 */
+   keep = false;
++  /** 试：后来被截掉的段盖过它的号（noted / before 不能再问）。 */
++  stale = false;
+   /** 合起来看：src 里记着、这一本里还没有的抄进来（先合早的段，先到的为准）。only 给了 = 只合这张表（和这一列）的。 */
+   merge(src: Base, only?: { tab: Tab; col: Col | undefined }): void {
+     for (const [name, t] of src.tables) if ((!only || name === only.tab.name) && !this.tables.has(name)) this.tables.set(name, t);
+@@ -692,7 +694,7 @@
+   /** 当前这一段空着（不是只给发布看的那种）= 就用它，不然另立一段。 */
+   private _fresh(outside: boolean): void {
+     const ch = this._chain, c = ch[ch.length - 1];
+-    if (c && !c.gap && c.empty()) { c.outside = outside; c.keep = false; return; }
++    if (c && !c.gap && c.empty()) { c.outside = outside; c.keep = false; c.stale = false; return; }
+     const b = this._book(K_CUR); b.outside = outside; ch.push(b);
+   }
+   /** 一个边界（记号、发布）：从这里起另一段。交回那一段在第几个。 */
+@@ -701,9 +703,21 @@
+    *  只有一段、而且是当前这一段 = 就交它（不抄；它的号是新的）；不然抄进一本新的（号 K_VIEW，只在这一次问的当中用）。only = 只合这张表（和这一列）。 */
+   private _view(from: number, all: boolean, only?: { tab: Tab; col: Col | undefined }): Base {
+     const ch = this._chain, skip = (s: Base) => s.empty() || (!all && (s.gap || s.outside));
+-    let one: Base | null = null, n = 0;
+-    if (from >= 0) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (skip(s)) continue; one = s; n++; }
++    let one: Base | null = null, n = 0, oneAt = -1, firstAt = -1;
++    if (from >= 0) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (skip(s)) continue; if (firstAt < 0) firstAt = i; one = s; oneAt = i; n++; }
+     if (n === 1 && one === ch[ch.length - 1]) return one;
++    // 试 1：只有一段、它后面的段（整串里）都空着、它的号没被截掉的段盖过 = 它的号还是好的，直接交
++    if (n === 1 && one && !one.stale) {
++      let clean = true;
++      for (let i = oneAt + 1; i < ch.length; i++) if (!ch[i].empty()) { clean = false; break; }
++      if (clean) return one;
++    }
++    // 试 2：发布问的、最早的一段就是只给发布看的那一段 = 后面的合进它自己（它本来就是「发布那一刻的值」，早的为准；发布完就清空）
++    if (all && !only && n > 1 && ch[firstAt].gap) {
++      const g = ch[firstAt];
++      for (let i = firstAt + 1; i < ch.length; i++) { const s = ch[i]; if (!skip(s)) g.merge(s); }
++      return g;
++    }
+     const v = this._book(K_VIEW);
+     if (n) for (let i = from; i < ch.length; i++) { const s = ch[i]; if (!skip(s)) v.merge(s, only); }
+     return v;
+@@ -1032,6 +1046,7 @@
+     this._rewinding = true;
+     try { this._rewindSegs(k); } finally { this._rewinding = false; }
+     const ch = this._chain;
++    { let cut = false; for (let i = T; i < ch.length; i++) if (!ch[i].gap && !ch[i].empty()) { cut = true; break; } if (cut) for (let i = 0; i < T; i++) ch[i].stale = true; }
+     ch.length = T;
+     // 只给发布看的那一段放在第 T 个，这个记号（或者这一步开头）从它后面那一段起：下次退回到这里不会把它截掉
+     let at = T;
