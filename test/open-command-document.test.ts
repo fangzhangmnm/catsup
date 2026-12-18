@@ -7,9 +7,11 @@ import { apiHandOf } from "./step-hand.ts";
 import { gid } from "./asset-workpiece-kit.ts";
 import { APIRegistry, defineCommand, type ApiCommandMap, type ApiModule, type CommandContext } from "../src/systems/api/index.ts";
 import { version } from "../src/backward-compatibility/index.ts";
-import { PRODUCT_API_MODULES, productDocument } from "../scripts/gen-commands.mts";
+import { PRODUCT_API_MODULES, productDocumentOptions } from "../scripts/gen-commands.mts";
+import { createDocument, type Document } from "../src/document-model/document/index.ts";
 import { emptyMeshCalls } from "./mesh-def-kit.ts";
 import type { OpenTables } from "../src/document-model/document/index.ts";
+import type { LoadedAsset } from "../src/document-model/document/index.ts";
 
 const G = gid(0xb1), OTHER = gid(0xb2);
 const W_SPEC = { name: "w", type: "generic_float", inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" } } as const;
@@ -25,14 +27,14 @@ type TestCommandMap = ApiCommandMap & { "opentest.run": Record<string, never> };
 type TestCall = { [N in keyof TestCommandMap]: { readonly name: N; readonly args?: TestCommandMap[N] } }[keyof TestCommandMap];
 interface TestRegistry extends Omit<APIRegistry, "runGesture"> { runGesture(commands: readonly TestCall[]): unknown[] }
 interface TestHand { beginGesture(label: string): void; appendCommand<N extends keyof TestCommandMap>(name: N, args: TestCommandMap[N]): unknown; insertMark(): number; cancelGesture(): void }
-function fresh() {
-  const doc = productDocument(), raw = new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]), api = raw as unknown as TestRegistry;
+function fresh(contents: readonly LoadedAsset[] = []) {
+  const doc = createDocument(productDocumentOptions(), contents), raw = new APIRegistry(doc, [...PRODUCT_API_MODULES, TEST]), api = raw as unknown as TestRegistry;
   api.runGesture([...emptyMeshCalls(G), ...emptyMeshCalls(OTHER)]);
   const run = (program: (ctx: CommandContext) => unknown): unknown => { PROGRAM = program; return api.runGesture([{ name: "opentest.run", args: {} }]); };
   return { doc, api, run, hand: apiHandOf(raw) as unknown as TestHand };
 }
 function threw(f: () => unknown): Error | null { try { f(); return null; } catch (e) { return e as Error; } }
-const points = (doc: ReturnType<typeof productDocument>, g: string) => { const t = doc.reader.table(g, "point")!; return JSON.stringify({ end: t.end, cols: t.columns().map((c) => [c.name, Array.from(t.column(c.name)).slice(0, t.end * (c.tuple_size ?? 1))]) }); };
+const points = (doc: Document, g: string) => { const t = doc.reader.table(g, "point")!; return JSON.stringify({ end: t.end, cols: t.columns().map((c) => [c.name, Array.from(t.column(c.name)).slice(0, t.end * (c.tuple_size ?? 1))]) }); };
 /** 加三个点、一列 w，写 w。 */
 const threePoints = (tables: OpenTables): void => {
   const t = tables.table(G, "point")!;
@@ -121,5 +123,50 @@ describe("元婴返工工单第 3 刀：开着的命令经文档和 APIRegistry�
     hand.appendCommand("opentest.run", {});
     eq(hand.insertMark(), 1, "票照常");
     hand.cancelGesture();
+  });
+});
+
+// 第 11 刀（元婴返工工单第二十三节缺口 3、5），2026-12-18 Claude Opus 5.5。
+const FUTURE = gid(0xb3);
+const UNREAD = { guid: FUTURE, doc: { _type: "definitions", _etag: "e", _timestamp: "t", _not_read: { asset: { version: "9.0.0" } } }, domains: new Map(), blob: null, notes: null } as unknown as LoadedAsset;
+const stamp = (doc: Document, g: string): string => JSON.stringify([doc.reader.find(g, ["_etag"]), doc.reader.find(g, ["_timestamp"])]);
+describe("元婴返工工单第 11 刀：开着的命令经文档的几条红线", () => {
+  it("经把手写之后这样东西换了戳、检查点说改过；写了又写回原值 = 不换戳、不算改过", () => {
+    const { doc, run } = fresh();
+    run((ctx) => ctx.openCommand([G], (tables) => { tables.table(G, "point")!.addRows(1); return null; }));
+    const pin = doc.checkpoint.pin(); doc.checkpoint.confirm(pin);
+    const s0 = stamp(doc, G), o0 = stamp(doc, OTHER);
+    run((ctx) => ctx.openCommand([G], (tables) => { tables.table(G, "point")!.column("position").setRow(0, [1, 2, 3]); return null; }));
+    assert(stamp(doc, G) !== s0, "写过的换了戳"); eq(stamp(doc, OTHER), o0, "没写的不换"); assert(doc.checkpoint.dirty, "改过");
+    const s1 = stamp(doc, G); doc.checkpoint.confirm(doc.checkpoint.pin());
+    for (const whole of [false, true]) {
+      run((ctx) => ctx.openCommand([G], (tables) => {
+        const c = tables.table(G, "point")!.column("position");
+        if (whole) { const d = c.writable(); d[0] = 9; d[0] = 1; } else { c.setRow(0, [9, 9, 9]); c.setRow(0, [1, 2, 3]); }
+        return null;
+      }));
+      eq(stamp(doc, G), s1, `${whole ? "整列" : "逐格"}写了又写回：不换戳`); assert(!doc.checkpoint.dirty, `${whole ? "整列" : "逐格"}写了又写回：不算改过`);
+    }
+  });
+
+  it("在版本不对拒读的东西上开把手：拿不到表、加不了表，整条命令不做", () => {
+    const { doc, run } = fresh([UNREAD]);
+    run((ctx) => ctx.openCommand([FUTURE], (tables) => { eq(tables.table(FUTURE, "point"), undefined, "拿不到表"); return null; }));
+    const e = threw(() => run((ctx) => ctx.openCommand([FUTURE], (tables) => tables.addTable(FUTURE, "point", [{ name: "w", type: "generic_float" }]))));
+    assert(/does not read|cannot be written|does not carry tables/.test(e?.message ?? ""), `加表要抛：${e?.message}`);
+    eq(doc.reader.domains(FUTURE).length, 0, "没有表");
+  });
+
+  it("整列写交出去的数组留到命令跑完之后再写：写不进文档，撤销重做照常", () => {
+    const { doc, run } = fresh();
+    run((ctx) => ctx.openCommand([G], (tables) => { tables.table(G, "point")!.addRows(2); return null; }));
+    let kept: Float64Array | null = null;
+    run((ctx) => ctx.openCommand([G], (tables) => { const d = tables.table(G, "point")!.column("position").writable() as Float64Array; d[0] = 5; kept = d; return null; }));
+    const done = points(doc, G);
+    kept![1] = 77; kept![3] = 88;
+    eq(points(doc, G), done, "写不进文档");
+    run(() => null);   // 下一条命令照常（开发检查开着也不抛）
+    assert(doc.undo(), "撤得了"); assert(doc.redo(), "重做得了");
+    eq(points(doc, G), done, "重做回来");
   });
 });

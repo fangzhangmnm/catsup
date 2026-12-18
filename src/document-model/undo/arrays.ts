@@ -600,6 +600,8 @@ export class Arrays implements WorkpieceComponent<Rec> {
   referrers(table: string, row: number, each: (table: string, column: string, row: number, part: number) => void): void {
     const set = this._ixTo.get(table);
     if (!set) return;
+    // 一段开着、指着这张表的行号列正在整列写：反查要到比完才对，和把手上绑定的那一个同一个规矩（第 11 刀缺口 1）
+    if (this._open) for (const col of set) if (this._open._wholeCol(col)) throw new Error(`arrays ${this.name}.${col.tab.name}.${col.spec.name} referrers: this column is being written whole in an open command (its reverse lookup is stale until the command closes)`);
     for (const col of set) {
       const rv = this._revOf(col), w = col.w;
       if (row < 0 || row >= rv.head.length) continue;
@@ -1442,7 +1444,7 @@ export interface ArrayTable {
   readonly rowBytes: number;
   alive(row: number): boolean;
   columns(): readonly ColumnSpec[];
-  /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
+  /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前，也只保到这一列下一次被开着的命令整列写（writable）之前；之后重新拿。只读，不许改。 */
   column(name: string): ReadonlyNumbers;
   /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
    *  没给的列 = 填那一列的 default_value（cellFromNothing）。
@@ -1715,7 +1717,9 @@ class Tab implements ArrayTable {
 //   和逐格那一条写同样的格记下的东西一样，所以之后的落定、退回、发布不知道是哪一条路写的。查不过 = 抛，没记进账的格照抄的那一份放回去（这一段要整个退回，退回只认账）。
 //   程序抛了（close(false)）= 同样放回去。表那一级动过之后重新抄（那一下之后的写照新抄的比）。行号列走整列 = 这一段里它的反查不许问（关上之前是旧的），比完的那一下把反查对上。
 //   开发检查：容量长了、旧数组换下来时整条填毒值；比的时候交出去过、已经过期的数组里有不是毒值的格 = 有人往过期的数组里写了，抛（那些写丢了）。
-// 读出来的整列（data）= 这一列现在的整个数组（长度 ≥ end × 宽；末尾以后的数没有意思），类型上只读；加行、先留够地方让容量长了之后过期（重新拿）。
+//   关的时候换内存（第 11 刀，user 12-18 批）：比完（或者放回去）之后抄的那一份和数组逐位一样，换成这一列的数组；交出去过的那一块作废（开发检查开着时填毒值）。
+//   之后有人往留着的数组里写，写的是废掉的那一块，真相、账都不受影响。比一格照位比（−0 和 0 算不一样）。整列写当中通用的反查（referrers）也抛。
+// 读出来的整列（data）= 这一列现在的整个数组（长度 ≥ end × 宽；末尾以后的数没有意思），类型上只读；加行、先留够地方让容量长了之后过期（重新拿），这一列被整列写过、这一段关了之后也过期。
 /** 一段的把手：只绑着这一段。 */
 export interface OpenArrays {
   /** 这张表；没有 = undefined。 */
@@ -1790,6 +1794,9 @@ function cellOk(kind: number, x: number, m: number): boolean {
   }
 }
 
+/** 整列那一条比一格：照位比（−0 和 0 算不一样，NaN 和 NaN 算一样；和开发检查的照片同一个比法，第 11 刀缺口 2）。 */
+const sameBits = (x: number, y: number): boolean => x === y ? x !== 0 || 1 / x === 1 / y : x !== x && y !== y;
+
 class OpenArraysImpl implements OpenArraysSession {
   /** @internal */ readonly _a: Arrays;
   /** @internal */ readonly _pass: WritePass;
@@ -1821,13 +1828,18 @@ class OpenArraysImpl implements OpenArraysSession {
     this._a._openClosed(this);
     let err: unknown = null;
     if (check) { try { for (const c of this._whole) c._flush(); } catch (e) { err = e; } }
-    if (!check || err !== null) { for (const c of this._whole) c._restore(); if (err !== null) throw err; }
+    if (!check || err !== null) for (const c of this._whole) c._restore();
+    // 比完（或者放回去）之后抄的那一份和数组逐位一样：换成这一列的数组，交出去的那一块作废（第 11 刀缺口 3，user 12-18 批）
+    for (const c of this._whole) c._swap();
+    if (err !== null) throw err;
     if (check && this._a._devChecks) this.#audit();
   }
   /** @internal 表那一级要动这张表了：它上面走整列的列先比、进账。查不过 = 这一段要退回，没进账的放回去、抛（之后程序抛出去，close(false)）。 */
   _beforeTableOp(tab: Tab): void {
     for (const c of this._whole) if (c._tab === tab) { try { c._flush(); } catch (e) { for (const x of this._whole) x._restore(); throw e; } }
   }
+  /** @internal 这一列在这一段里走的是整列那一条吗（通用的反查照它拦）。 */
+  _wholeCol(col: Col): boolean { for (const c of this._whole) if (c._isCol(col)) return true; return false; }
   /** @internal 表那一级动完了：它上面走整列的列重新抄。 */
   _afterTableOp(tab: Tab): void { for (const c of this._whole) if (c._tab === tab) c._resnap(); }
   /** 前后都活着、数变了、却不在这一段回到记号用的账上的格 = 有人绕过把手写了：这些格照照片放回去（它们不在账上，退回记号退不回它们），再抛。 */
@@ -1842,7 +1854,7 @@ class OpenArraysImpl implements OpenArraysSession {
         for (let r = 0; r < n; r++) {
           if (ph.alive[r] !== 1 || tab._alive[r] !== 1) continue;
           let differs = false;
-          for (let j = 0; j < w; j++) { const x = before[r * w + j], y = d[r * w + j]; if (x !== y && (x === x || y === y)) { differs = true; break; } }
+          for (let j = 0; j < w; j++) if (!sameBits(before[r * w + j], d[r * w + j])) { differs = true; break; }
           if (!differs || (bk && bk.noted(r))) continue;
           first ??= `arrays ${this._a.name}.${tab.name}.${col.spec.name}: row ${r} changed inside an open command without going through its handle (someone wrote into a read-out column)`;
           for (let j = 0; j < w; j++) d[r * w + j] = before[r * w + j];
@@ -1987,7 +1999,7 @@ class OpenColumnImpl implements OpenColumn {
     for (let r = 0; r < n; r++) {
       const o = r * w;
       let changed = false;
-      for (let j = 0; j < w; j++) { const x = snap[o + j], y = d[o + j]; if (x !== y && (x === x || y === y)) { changed = true; break; } }
+      for (let j = 0; j < w; j++) if (!sameBits(snap[o + j], d[o + j])) { changed = true; break; }
       if (!changed) continue;
       if (alive[r] !== 1) throw new Error(`${this.#where()} (whole-column write): row ${r} is not alive but its cells changed`);
       for (let j = 0; j < w; j++) { const y = d[o + j]; if (k === C_FINITE ? y - y !== 0 : !cellOk(k, y, m)) this.#bad(y, `(whole-column write) row ${r}`); }
@@ -2009,12 +2021,25 @@ class OpenColumnImpl implements OpenColumn {
     const col = this.#col, d = col.data, snap = this.#snap!, w = this.#w, a = this.#s._a;
     const n = Math.min(d.length, snap.length);
     for (let i = 0; i < n; i++) {
-      const x = snap[i], y = d[i];
-      if (x !== y && (x === x || y === y)) { d[i] = x; if (col.rev) a._sync(col, (i / w) | 0); }
+      const x = snap[i];
+      if (!sameBits(x, d[i])) { d[i] = x; if (col.rev) a._sync(col, (i / w) | 0); }
     }
   }
   /** @internal 表那一级动完了：重新抄（容量可能长了、新行有了默认值）。 */
   _resnap(): void { this.#snap = this.#col.data.slice(); }
+  /** @internal 是不是这一列。 */
+  _isCol(col: Col): boolean { return this.#col === col; }
+  /** @internal 一段关了（比完或者放回去之后）：抄的那一份和数组逐位一样，换成这一列的数组；交出去过的数组作废，开发检查开着时填毒值。
+   *  之后留着的数组再写，写的是废掉的那一块，真相不受影响。读的约定跟着：读出来的整列也只保到这一列下一次被整列写。 */
+  _swap(): void {
+    const col = this.#col, snap = this.#snap, old = col.data;
+    this.#snap = null;
+    if (!snap || snap.length !== old.length) return;
+    this.#s._a._dropViews(col.tab);
+    col.data = snap;
+    if (this.#s._a._devChecks) { old.fill(poisonOf(col.spec)); for (const h of this.#handed) if (h !== old) h.fill(poisonOf(col.spec)); }
+    this.#handed = [];
+  }
   /** 开发检查：交出去过、已经过期的数组每格都还是毒值（不是 = 有人往过期的数组里写了，那些写丢了）。 */
   #checkHanded(): void {
     const d = this.#col.data, p = poisonOf(this.#col.spec);

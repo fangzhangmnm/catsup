@@ -16,6 +16,7 @@ const BAD: readonly [RegExp, string][] = [
   [/\bas\s+(?:unknown\s+as\s+)?(?:Float64Array|Float32Array|Int32Array|Int16Array|Int8Array|Uint32Array|Uint16Array|Uint8Array|Uint8ClampedArray)\b/, "强转成可写的类型化数组"],
   [/\bas\s+unknown\s+as\b/, "as unknown as"],
   [/\bas\s+any\b/, "as any"],
+  [/\bas\s+(?:\w+\.)?(?:ArrayTable|ArrayTableWriter)\b/, "强转成表那一层的表（读的面交什么就用什么；第 11 刀缺口 4）"],
   [/\.data\s*\[[^\]]*\]\s*(?:[-+*/%|&^]|<<|>>>?)?=(?!=)/, "往读出来的整列里赋值"],
 ];
 
@@ -26,8 +27,8 @@ describe("开着的命令：读出来的整列不许强转成可写的（三层�
     eq(bad.join("\n"), "");
   });
   it("守卫自己抓得到（拿一段写坏的代码试）", () => {
-    const sample = strip(`function f(ctx) { ctx.openCommand([g], (t) => { const p = t.table(g, "point").column("position"); (p.data as Float64Array)[0] = 1; p.data[1] = 2; }); }`);
+    const sample = strip(`function f(ctx) { ctx.openCommand([g], (t) => { const p = t.table(g, "point").column("position"); (p.data as Float64Array)[0] = 1; p.data[1] = 2; const q = r.table(g, "edge") as ArrayTable; }); }`);
     assert(USES.test(sample), "认得出碰了开着的命令");
-    eq(BAD.filter(([re]) => re.test(sample)).map(([, what]) => what).join(" | "), "强转成可写的类型化数组 | 往读出来的整列里赋值");
+    eq(BAD.filter(([re]) => re.test(sample)).map(([, what]) => what).join(" | "), "强转成可写的类型化数组 | 强转成表那一层的表（读的面交什么就用什么；第 11 刀缺口 4） | 往读出来的整列里赋值");
   });
 });

@@ -20,7 +20,7 @@
 //   · 长度：接口收米，表里存微米（× 1e6）。
 //   · 六列之外的列只在加行时照中层算好的值原样写（底座不解释）；胶水另有点名写列的口（glue.columns），算法拿不到。
 import type { AssetReader, Guid, OpenTable, OpenTables } from "../../document-model/asset-workpiece/index.ts";
-import { cellFromNothing, type ArrayTable, type ColumnSpec } from "../../document-model/undo/index.ts";
+import { cellFromNothing, type ColumnSpec } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver, type EditMeshOptions } from "./edit-mesh-core.ts";
 import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
@@ -108,7 +108,7 @@ const sortUnique = (out: number[]): void => {
 };
 /** 读的一份：元婴的读的面上的一张表。写的口 = 抛。 */
 function readTable(r: AssetReader, g: Guid, d: string): BaseTable | undefined {
-  const t = r.table(g, d) as ArrayTable | undefined;
+  const t = r.table(g, d);
   if (!t) return undefined;
   const ro = (who: string): never => { throw new Error(`atoms.${who}: this mesh is read-only`); };
   return {

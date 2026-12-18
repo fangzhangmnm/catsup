@@ -228,3 +228,67 @@ describe("元婴返工工单第 4 刀：开着的命令的整列那一条路", (
     g.commit();
   });
 });
+
+// 第 11 刀（元婴返工工单第二十三节，第 9 刀体检出来的缺口 1、2、3），2026-12-18 Claude Opus 5.5。
+describe("元婴返工工单第 11 刀：整列那一条路的三处缺口", () => {
+  it("缺口 1：行号列正在整列写，通用的反查（Arrays.referrers）也抛；关了之后照答、和从头数的一样", () => {
+    const { a, gs } = mk(), g = gs.begin({ label: "x" });
+    a.referrers("t", 0, () => {});   // 先建好反查
+    const e = threw(() => g.runOpen(opened(a, (s) => { s.table("t")!.column("i").writable()[0] = 5; a.referrers("t", 0, () => {}); return null; })));
+    assert(e !== null && /being written whole/.test(e.message), `整列写当中问通用的反查：${e?.message}`);
+    // 别的列整列写、逐格写这一列：通用的反查照答
+    g.runOpen(opened(a, (s) => { const t = s.table("t")!; t.column("p").writable()[0] = 5; t.column("i").set(0, 4); const who: number[] = []; a.referrers("t", 4, (_t, c, r) => { if (c === "i") who.push(r); }); assert(who.includes(0), "逐格写的这一下当场就在反查里"); return null; }));
+    g.runOpen(opened(a, (s) => { s.table("t")!.column("i").writable()[1] = 7; return null; }));
+    const who: number[] = []; a.referrers("t", 7, (_t, c, r) => { if (c === "i") who.push(r); });
+    assert(who.includes(1), "关了之后照答");
+    g.commit();
+  });
+
+  it("缺口 2：整列写 0 → −0 和逐格写一样（发布、落定不抛；格里留着 −0；记录一样）", () => {
+    const run = (whole: boolean) => {
+      const { wp, a, gs, t } = mk(), g = gs.begin({ label: "x" });
+      g.runOpen(opened(a, (s) => { const c = s.table("t")!.column("n"); if (whole) c.writable()[2] = -0; else c.set(2, -0); return null; }));
+      g.flush();
+      const done = g.commit();
+      return { done, negZero: Object.is(t.column("n")[2], -0), bytes: wp.history.usageBytes() };
+    };
+    eq(JSON.stringify(run(true)), JSON.stringify(run(false)), "两条路一样");
+    // 0 → −0 又写回 0：比的时候照位比，第二下也算变了，不抛
+    const { a, gs, t } = mk(), g = gs.begin({ label: "x" });
+    g.runOpen(opened(a, (s) => { const tt = s.table("t")!, d = tt.column("n").writable(); d[0] = -0; tt.reserve(0); d[0] = 0; return null; }));
+    g.flush(); g.commit();
+    assert(Object.is(t.column("n")[0], 0), "写回 0");
+  });
+
+  it("缺口 3：整列写交出去的数组关了之后作废——再写写不进真相；开发检查开着时那一块是毒值；撤销重做照常", () => {
+    for (const dev of [true, false]) {
+      const { wp, a, gs, t } = mk(dev), g = gs.begin({ label: "x" });
+      let kept: Float64Array | null = null;
+      const readBefore = t.column("p");
+      g.runOpen(opened(a, (s) => { const d = s.table("t")!.column("p").writable() as Float64Array; d[0] = 10; kept = d; return null; }));
+      eq(t.column("p")[0], 10, `${dev}：写进去了`);
+      assert(t.column("p").buffer !== kept!.buffer, `${dev}：关了之后这一列换了一块内存`);
+      if (dev) { assert(Number.isNaN(kept![0]) && Number.isNaN(readBefore[1]), "作废的那一块是毒值（交出去的、之前读出来的）"); }
+      g.commit();
+      const done = snap(t);
+      kept![3] = 99;   // 一步之外往留着的数组里写
+      eq(snap(t), done, `${dev}：表里读不到`);
+      const g2 = gs.begin({ label: "y" }); g2.flush(); g2.cancel();   // 开发检查开着也不抛（照片对得上）
+      assert(wp.history.undo() !== undefined, `${dev}：撤得了`);
+      eq(t.column("p")[0], 0, `${dev}：撤销回到开头`);
+      wp.history.redo();
+      eq(snap(t), done, `${dev}：重做回来`);
+    }
+  });
+
+  it("缺口 3：程序抛了、关的时候查不过（放回去之后）也换内存", () => {
+    for (const bad of [false, true]) {
+      const { a, gs, t } = mk(), g = gs.begin({ label: "x" }), before = snap(t);
+      let kept: Float64Array | null = null;
+      threw(() => g.runOpen(opened(a, (s) => { const d = s.table("t")!.column("p").writable() as Float64Array; kept = d; d[0] = bad ? Infinity : 3; if (!bad) throw new Error("boom"); return null; })));
+      eq(snap(t), before, `${bad ? "查不过" : "程序抛了"}：表回到这一段之前`);
+      assert(t.column("p").buffer !== kept!.buffer, `${bad ? "查不过" : "程序抛了"}：换了一块内存`);
+      g.commit();
+    }
+  });
+});
