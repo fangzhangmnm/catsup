@@ -1,0 +1,4982 @@
+[
+ {
+  "spec": {
+   "job": "A",
+   "item": "A1",
+   "N": 1000
+  },
+  "at": "2026-12-19T03:14:41.497Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A1",
+     "N": 1000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 1002
+     },
+     {
+      "ev": "result",
+      "op": "A1",
+      "N": 1000,
+      "inputFaces": 1002,
+      "ms": 297.24986,
+      "mem": {
+       "heapUsed": 4296032,
+       "external": 116666,
+       "arrayBuffers": 30464,
+       "rss": 48746496
+      },
+      "bytesPerFace": 4287.457085828343,
+      "heapStat": {
+       "usedBefore": 11703040,
+       "usedAfter": 15993720,
+       "mallocedAfter": 1147672
+      },
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 1002,
+       "changeSeq": 4342,
+       "planesInRegistry": 34
+      },
+      "stages": {
+       "settle.identity.pre": 4.436427999999978,
+       "settle.identity.bury": 0.012877000000003136,
+       "settle.insert": 83.225732,
+       "settle.planarize": 42.371545000000026,
+       "settle.touched.planes": 8.72404899999998,
+       "settle.touched.discover": 21.424763999999982,
+       "settle.touched.scope": 55.756303,
+       "settle.touched": 28.772307000000012,
+       "regions.group": 0.31599299999999175,
+       "regions.find": 24.632059999999967,
+       "regions.planes": 34,
+       "regions.edges": 4008,
+       "settle.regions": 25.056445999999994,
+       "settle.identity.rings": 0.3008600000000001,
+       "settle.claims": 20.869084000000043,
+       "settle.decide": 2.829044999999951,
+       "settle.faceLinks": 1.1490330000000313,
+       "settle.bury": 0.1447289999999839,
+       "settle.dissolve": 0.3278169999999818,
+       "settle.layers": 1.0563400000000343
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A1",
+   "N": 10000
+  },
+  "at": "2026-12-19T03:14:42.005Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A1",
+     "N": 10000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 10002
+     },
+     {
+      "ev": "result",
+      "op": "A1",
+      "N": 10000,
+      "inputFaces": 10002,
+      "ms": 3824.366931,
+      "mem": {
+       "heapUsed": 42259576,
+       "external": 346042,
+       "arrayBuffers": 259840,
+       "rss": 273575936
+      },
+      "bytesPerFace": 4225.112577484503,
+      "heapStat": {
+       "usedBefore": 14730144,
+       "usedAfter": 56984368,
+       "mallocedAfter": 294992
+      },
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 10002,
+       "changeSeq": 43342,
+       "planesInRegistry": 72
+      },
+      "stages": {
+       "settle.identity.pre": 43.278087,
+       "settle.identity.bury": 0.01988499999998794,
+       "settle.insert": 613.760778,
+       "settle.planarize": 384.86134300000003,
+       "settle.touched.planes": 66.65648299999998,
+       "settle.touched.discover": 200.38123300000007,
+       "settle.touched.scope": 642.289509,
+       "settle.touched": 578.0542089999999,
+       "regions.group": 1.5703419999999824,
+       "regions.find": 403.71628699999974,
+       "regions.planes": 72,
+       "regions.edges": 40008,
+       "settle.regions": 405.43453100000033,
+       "settle.identity.rings": 6.629324999999881,
+       "settle.claims": 797.8702269999999,
+       "settle.decide": 29.408402000000024,
+       "settle.faceLinks": 22.707492000000002,
+       "settle.bury": 1.7426500000001397,
+       "settle.dissolve": 7.594859999999699,
+       "settle.layers": 10.422523000000183
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A1",
+   "N": 100000
+  },
+  "at": "2026-12-19T03:14:46.128Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A1",
+     "N": 100000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 100002
+     },
+     {
+      "ev": "timeout",
+      "op": "A1",
+      "spentMs": 0,
+      "calls": []
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A2",
+   "N": 1000
+  },
+  "at": "2026-12-19T03:15:45.326Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A2",
+     "N": 1000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 1024
+     },
+     {
+      "ev": "result",
+      "op": "A2",
+      "N": 1000,
+      "inputFaces": 1024,
+      "ms": 335.97566800000004,
+      "mem": {
+       "heapUsed": 4226840,
+       "external": 116666,
+       "arrayBuffers": 30464,
+       "rss": 43286528
+      },
+      "bytesPerFace": 4127.7734375,
+      "heapStat": {
+       "usedBefore": 11714088,
+       "usedAfter": 15935576,
+       "mallocedAfter": 1114896
+      },
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 1024,
+       "changeSeq": 4225,
+       "planesInRegistry": 1
+      },
+      "stages": {
+       "settle.identity.pre": 4.079042000000015,
+       "settle.identity.bury": 0.01227900000000659,
+       "settle.insert": 84.917666,
+       "settle.planarize": 41.50076100000001,
+       "settle.touched.planes": 6.7638279999999895,
+       "settle.touched.discover": 18.173868999999968,
+       "settle.touched.scope": 23.705030000000022,
+       "settle.touched": 98.88868000000002,
+       "regions.group": 0.1792120000000068,
+       "regions.find": 16.117523000000006,
+       "regions.planes": 1,
+       "regions.edges": 2112,
+       "settle.regions": 16.381507999999997,
+       "settle.identity.rings": 0.1607050000000072,
+       "settle.claims": 35.597163999999964,
+       "settle.decide": 1.8071709999999825,
+       "settle.faceLinks": 1.4261960000000045,
+       "settle.bury": 0.16613499999999704,
+       "settle.dissolve": 0.3955860000000371,
+       "settle.layers": 1.0921399999999721
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A2",
+   "N": 10000
+  },
+  "at": "2026-12-19T03:15:45.870Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A2",
+     "N": 10000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 10000
+     },
+     {
+      "ev": "result",
+      "op": "A2",
+      "N": 10000,
+      "inputFaces": 10000,
+      "ms": 11031.169052000001,
+      "mem": {
+       "heapUsed": 38637440,
+       "external": 346042,
+       "arrayBuffers": 259840,
+       "rss": 253419520
+      },
+      "bytesPerFace": 3863.744,
+      "heapStat": {
+       "usedBefore": 14730672,
+       "usedAfter": 53362776,
+       "mallocedAfter": 294992
+      },
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 10000,
+       "changeSeq": 40401,
+       "planesInRegistry": 1
+      },
+      "stages": {
+       "settle.identity.pre": 50.04671999999999,
+       "settle.identity.bury": 0.0181400000000167,
+       "settle.insert": 672.909501,
+       "settle.planarize": 330.559974,
+       "settle.touched.planes": 48.28560700000003,
+       "settle.touched.discover": 137.76767399999994,
+       "settle.touched.scope": 149.87442800000008,
+       "settle.touched": 7102.4869499999995,
+       "regions.group": 1.13993500000106,
+       "regions.find": 116.93859200000043,
+       "regions.planes": 1,
+       "regions.edges": 20200,
+       "settle.regions": 118.22334899999987,
+       "settle.identity.rings": 4.161299000001236,
+       "settle.claims": 2346.642576,
+       "settle.decide": 13.611057999998593,
+       "settle.faceLinks": 15.397815000000264,
+       "settle.bury": 1.824942999999621,
+       "settle.dissolve": 9.084995000001072,
+       "settle.layers": 16.987584000000425
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A2",
+   "N": 100000
+  },
+  "at": "2026-12-19T03:15:55.706Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A2",
+     "N": 100000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 99856
+     },
+     {
+      "ev": "timeout",
+      "op": "A2",
+      "spentMs": 0,
+      "calls": []
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A3",
+   "N": 1000
+  },
+  "at": "2026-12-19T03:16:56.600Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A3",
+     "N": 1000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 1024
+     },
+     {
+      "ev": "result",
+      "op": "A3",
+      "N": 1000,
+      "inputFaces": 1024,
+      "ms": 255.59280099999998,
+      "mem": {
+       "heapUsed": 4253704,
+       "external": 116666,
+       "arrayBuffers": 30464,
+       "rss": 30961664
+      },
+      "bytesPerFace": 4154.0078125,
+      "heapStat": {
+       "usedBefore": 11325112,
+       "usedAfter": 15572064,
+       "mallocedAfter": 938392
+      },
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 1024,
+       "changeSeq": 6271,
+       "planesInRegistry": 1
+      },
+      "stages": {
+       "settle.identity.pre": 0.0887779999999907,
+       "settle.identity.bury": 0.004087999999995873,
+       "settle.insert": 42.255803000000014,
+       "settle.planarize": 48.525108999999986,
+       "settle.touched.planes": 0.5766340000000127,
+       "settle.touched.discover": 19.31164499999997,
+       "settle.touched.scope": 24.747411,
+       "settle.touched": 95.41008200000005,
+       "regions.group": 0.17380299999996396,
+       "regions.find": 16.383057000000008,
+       "regions.planes": 1,
+       "regions.edges": 2112,
+       "settle.regions": 16.655001999999968,
+       "settle.identity.rings": 0.2358780000000138,
+       "settle.claims": 1.4711980000000153,
+       "settle.decide": 0.8907289999999648,
+       "settle.faceLinks": 1.2753150000000346,
+       "settle.bury": 0.14050199999996948,
+       "settle.dissolve": 0.5533040000000256,
+       "settle.layers": 2.7272729999999683
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A3",
+   "N": 10000
+  },
+  "at": "2026-12-19T03:16:57.045Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A3",
+     "N": 10000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 10000
+     },
+     {
+      "ev": "result",
+      "op": "A3",
+      "N": 10000,
+      "inputFaces": 10000,
+      "ms": 10066.141197,
+      "mem": {
+       "heapUsed": 36480848,
+       "external": 346042,
+       "arrayBuffers": 259840,
+       "rss": 210001920
+      },
+      "bytesPerFace": 3648.0848,
+      "heapStat": {
+       "usedBefore": 11348104,
+       "usedAfter": 48076624,
+       "mallocedAfter": 598176
+      },
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 10000,
+       "changeSeq": 60399,
+       "planesInRegistry": 1
+      },
+      "stages": {
+       "settle.identity.pre": 0.181412000000023,
+       "settle.identity.bury": 0.004486999999983254,
+       "settle.insert": 421.76932000000005,
+       "settle.planarize": 388.78779799999995,
+       "settle.touched.planes": 4.57951700000001,
+       "settle.touched.discover": 142.98209499999996,
+       "settle.touched.scope": 186.3053930000001,
+       "settle.touched": 8755.750234,
+       "regions.group": 1.160756000001129,
+       "regions.find": 116.49502199999915,
+       "regions.planes": 1,
+       "regions.edges": 20200,
+       "settle.regions": 117.7658709999996,
+       "settle.identity.rings": 1.5476350000008097,
+       "settle.claims": 14.29283899999973,
+       "settle.decide": 6.9665870000008,
+       "settle.faceLinks": 11.087431999998444,
+       "settle.bury": 1.9115020000008371,
+       "settle.dissolve": 2.9058490000006714,
+       "settle.layers": 7.5866189999997005
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A3",
+   "N": 100000
+  },
+  "at": "2026-12-19T03:17:05.838Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A3",
+     "N": 100000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 99856
+     },
+     {
+      "ev": "timeout",
+      "op": "A3",
+      "spentMs": 0,
+      "calls": []
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A1ref",
+   "N": 1000
+  },
+  "at": "2026-12-19T03:18:04.877Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A1ref",
+     "N": 1000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 1002
+     },
+     {
+      "ev": "result",
+      "op": "A1ref",
+      "N": 1000,
+      "inputFaces": 1002,
+      "ms": 27.234845999999976,
+      "mem": {
+       "heapUsed": 3914656,
+       "external": 86458,
+       "arrayBuffers": 256,
+       "rss": 13762560
+      },
+      "bytesPerFace": 3906.8423153692615,
+      "heapStat": {
+       "usedBefore": 11488616,
+       "usedAfter": 15397920,
+       "mallocedAfter": 3267688
+      },
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 0,
+       "changeSeq": 4342,
+       "planesInRegistry": 34
+      },
+      "stages": {}
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A1ref",
+   "N": 10000
+  },
+  "at": "2026-12-19T03:18:05.097Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A1ref",
+     "N": 10000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 10002
+     },
+     {
+      "ev": "result",
+      "op": "A1ref",
+      "N": 10000,
+      "inputFaces": 10002,
+      "ms": 260.261802,
+      "mem": {
+       "heapUsed": 37334232,
+       "external": 86458,
+       "arrayBuffers": 256,
+       "rss": 123486208
+      },
+      "bytesPerFace": 3732.6766646670667,
+      "heapStat": {
+       "usedBefore": 15489976,
+       "usedAfter": 52818856,
+       "mallocedAfter": 294992
+      },
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 0,
+       "changeSeq": 43342,
+       "planesInRegistry": 72
+      },
+      "stages": {}
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A1ref",
+   "N": 100000
+  },
+  "at": "2026-12-19T03:18:05.608Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A1ref",
+     "N": 100000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 100002
+     },
+     {
+      "ev": "result",
+      "op": "A1ref",
+      "N": 100000,
+      "inputFaces": 100002,
+      "ms": 2048.363155,
+      "mem": {
+       "heapUsed": 374596920,
+       "external": 86458,
+       "arrayBuffers": 256,
+       "rss": 777056256
+      },
+      "bytesPerFace": 3745.894282114358,
+      "heapStat": {
+       "usedBefore": 56907272,
+       "usedAfter": 431498840,
+       "mallocedAfter": 294992
+      },
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 0,
+       "changeSeq": 433342,
+       "planesInRegistry": 154
+      },
+      "stages": {}
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A2ref",
+   "N": 1000
+  },
+  "at": "2026-12-19T03:18:08.334Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A2ref",
+     "N": 1000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 1024
+     },
+     {
+      "ev": "result",
+      "op": "A2ref",
+      "N": 1000,
+      "inputFaces": 1024,
+      "ms": 32.933075,
+      "mem": {
+       "heapUsed": 4149520,
+       "external": 86458,
+       "arrayBuffers": 256,
+       "rss": 15990784
+      },
+      "bytesPerFace": 4052.265625,
+      "heapStat": {
+       "usedBefore": 11112056,
+       "usedAfter": 15256224,
+       "mallocedAfter": 3467896
+      },
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 4225,
+       "planesInRegistry": 1
+      },
+      "stages": {}
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A2ref",
+   "N": 10000
+  },
+  "at": "2026-12-19T03:18:08.546Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A2ref",
+     "N": 10000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 10000
+     },
+     {
+      "ev": "result",
+      "op": "A2ref",
+      "N": 10000,
+      "inputFaces": 10000,
+      "ms": 263.907666,
+      "mem": {
+       "heapUsed": 36947704,
+       "external": 86458,
+       "arrayBuffers": 256,
+       "rss": 116363264
+      },
+      "bytesPerFace": 3694.7704,
+      "heapStat": {
+       "usedBefore": 14918288,
+       "usedAfter": 51860640,
+       "mallocedAfter": 294992
+      },
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 40401,
+       "planesInRegistry": 1
+      },
+      "stages": {}
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "A",
+   "item": "A2ref",
+   "N": 100000
+  },
+  "at": "2026-12-19T03:18:09.041Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "A",
+     "item": "A2ref",
+     "N": 100000
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "inputFaces": 99856
+     },
+     {
+      "ev": "result",
+      "op": "A2ref",
+      "N": 100000,
+      "inputFaces": 99856,
+      "ms": 2194.302747,
+      "mem": {
+       "heapUsed": 361003960,
+       "external": 86458,
+       "arrayBuffers": 256,
+       "rss": 799137792
+      },
+      "bytesPerFace": 3615.24555359718,
+      "heapStat": {
+       "usedBefore": 53002944,
+       "usedAfter": 414002456,
+       "mallocedAfter": 294992
+      },
+      "stats": {
+       "verts": 100489,
+       "edges": 200344,
+       "faces": 99856,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 400689,
+       "planesInRegistry": 1
+      },
+      "stages": {}
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "D",
+   "N": 10000,
+   "snapDir": "/tmp/claude-1000/-home-fangzhangmnm-jupyter-20260601-PWAProjects/7faaa893-ffc6-520d-8299-0ac00bd0ea5e/scratchpad/snaps"
+  },
+  "at": "2026-12-19T03:21:35.636Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "D",
+     "N": 10000,
+     "snapDir": "/tmp/claude-1000/-home-fangzhangmnm-jupyter-20260601-PWAProjects/7faaa893-ffc6-520d-8299-0ac00bd0ea5e/scratchpad/snaps"
+    },
+    "events": [
+     {
+      "ev": "ready"
+     },
+     {
+      "ev": "result",
+      "op": "D",
+      "N": 10000,
+      "faces": 10000,
+      "absorbMs": 12115.082374,
+      "heapDelta": 38951816,
+      "externalDelta": 348090,
+      "snapshotBytes": 46489677,
+      "snapshotNodes": 740553,
+      "dominatorRounds": 5,
+      "snapshotDiffTotal": 39278581,
+      "top": [
+       {
+        "key": "(array) (object elements)",
+        "count": 80609,
+        "size": 12804456
+       },
+       {
+        "key": "(array) ",
+        "count": 20808,
+        "size": 10307768
+       },
+       {
+        "key": "Object",
+        "count": 140825,
+        "size": 6681232
+       },
+       {
+        "key": "(heap number)",
+        "count": 205850,
+        "size": 3293600
+       },
+       {
+        "key": "Array",
+        "count": 90606,
+        "size": 2899392
+       },
+       {
+        "key": "(object shape) system / WeakArrayList",
+        "count": 6,
+        "size": 847432
+       },
+       {
+        "key": "Set",
+        "count": 20805,
+        "size": 665760
+       },
+       {
+        "key": "(string)",
+        "count": 10483,
+        "size": 501858
+       },
+       {
+        "key": "IdSet",
+        "count": 10202,
+        "size": 489696
+       },
+       {
+        "key": "(code)",
+        "count": 1374,
+        "size": 412024
+       },
+       {
+        "key": "(native) system / JSArrayBufferData",
+        "count": 1,
+        "size": 261928
+       },
+       {
+        "key": "(hidden) system / WeakArrayList",
+        "count": 90,
+        "size": 63840
+       },
+       {
+        "key": "(closure)",
+        "count": 188,
+        "size": 11448
+       },
+       {
+        "key": "(object shape) system / Map",
+        "count": 137,
+        "size": 9864
+       },
+       {
+        "key": "(object shape) system / DescriptorArray",
+        "count": 33,
+        "size": 9408
+       },
+       {
+        "key": "(hidden) system / FunctionTemplateInfo",
+        "count": 68,
+        "size": 8160
+       },
+       {
+        "key": "(hidden) system / ProtectedFixedArray",
+        "count": 45,
+        "size": 1728
+       },
+       {
+        "key": "(hidden) system / ArrayList",
+        "count": 5,
+        "size": 1680
+       },
+       {
+        "key": "system / Context",
+        "count": 4,
+        "size": 1512
+       },
+       {
+        "key": "(hidden) system / PropertyArray",
+        "count": 13,
+        "size": 1096
+       },
+       {
+        "key": "(hidden) system / ObjectTemplateInfo",
+        "count": 13,
+        "size": 728
+       },
+       {
+        "key": "(hidden) system / FunctionTemplateRareData",
+        "count": 9,
+        "size": 720
+       },
+       {
+        "key": "(hidden) system / SharedFunctionInfoWrapper",
+        "count": 45,
+        "size": 720
+       },
+       {
+        "key": "(hidden) system / AccessorPair",
+        "count": 28,
+        "size": 672
+       },
+       {
+        "key": "(object shape) system / PrototypeInfo",
+        "count": 11,
+        "size": 616
+       },
+       {
+        "key": "Socket",
+        "count": 1,
+        "size": 528
+       },
+       {
+        "key": "(hidden) system / WeakCell",
+        "count": 7,
+        "size": 504
+       },
+       {
+        "key": "(native) Node / PipeWrap",
+        "count": 1,
+        "size": 440
+       },
+       {
+        "key": "Channel",
+        "count": 7,
+        "size": 392
+       },
+       {
+        "key": "WeakReference",
+        "count": 7,
+        "size": 336
+       }
+      ],
+      "kernelRetained": 35999936,
+      "perRoot": [
+       {
+        "label": "Kernel（别的）",
+        "found": true,
+        "retained": 35999936,
+        "ownNodes": 32,
+        "ownBytes": 6096,
+        "comp": [
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 4,
+          "size": 3744
+         },
+         {
+          "key": "(object shape) system / Map",
+          "count": 19,
+          "size": 1368
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 3,
+          "size": 528
+         },
+         {
+          "key": "Kernel",
+          "count": 1,
+          "size": 200
+         },
+         {
+          "key": "(closure)",
+          "count": 3,
+          "size": 168
+         },
+         {
+          "key": "Object",
+          "count": 1,
+          "size": 48
+         },
+         {
+          "key": "system / Context",
+          "count": 1,
+          "size": 40
+         }
+        ]
+       },
+       {
+        "label": "_graph（别的）",
+        "found": true,
+        "retained": 24543136,
+        "ownNodes": 23,
+        "ownBytes": 5392,
+        "comp": [
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 9,
+          "size": 4168
+         },
+         {
+          "key": "(object shape) system / Map",
+          "count": 10,
+          "size": 720
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 1,
+          "size": 264
+         },
+         {
+          "key": "PlanarGraph",
+          "count": 1,
+          "size": 168
+         },
+         {
+          "key": "system / Context",
+          "count": 1,
+          "size": 40
+         },
+         {
+          "key": "Array",
+          "count": 1,
+          "size": 32
+         }
+        ]
+       },
+       {
+        "label": "_graph.vertsById（点）",
+        "found": true,
+        "retained": 3593632,
+        "ownNodes": 71422,
+        "ownBytes": 3593632,
+        "comp": [
+         {
+          "key": "(array) (object elements)",
+          "count": 10202,
+          "size": 1633408
+         },
+         {
+          "key": "Object",
+          "count": 10201,
+          "size": 652864
+         },
+         {
+          "key": "(heap number)",
+          "count": 30603,
+          "size": 489648
+         },
+         {
+          "key": "IdSet",
+          "count": 10201,
+          "size": 489648
+         },
+         {
+          "key": "Array",
+          "count": 10202,
+          "size": 326464
+         },
+         {
+          "key": "(code)",
+          "count": 9,
+          "size": 1432
+         },
+         {
+          "key": "IdMap",
+          "count": 1,
+          "size": 56
+         },
+         {
+          "key": "(closure)",
+          "count": 1,
+          "size": 56
+         }
+        ]
+       },
+       {
+        "label": "_graph.edgesById（边）",
+        "found": true,
+        "retained": 5038344,
+        "ownNodes": 60615,
+        "ownBytes": 5038344,
+        "comp": [
+         {
+          "key": "(array) (object elements)",
+          "count": 20201,
+          "size": 3257152
+         },
+         {
+          "key": "Object",
+          "count": 20200,
+          "size": 1131200
+         },
+         {
+          "key": "Array",
+          "count": 20201,
+          "size": 646432
+         },
+         {
+          "key": "(code)",
+          "count": 9,
+          "size": 3384
+         },
+         {
+          "key": "IdMap",
+          "count": 1,
+          "size": 56
+         },
+         {
+          "key": "(closure)",
+          "count": 1,
+          "size": 56
+         },
+         {
+          "key": "(hidden) system / ProtectedFixedArray",
+          "count": 1,
+          "size": 48
+         },
+         {
+          "key": "(hidden) system / SharedFunctionInfoWrapper",
+          "count": 1,
+          "size": 16
+         }
+        ]
+       },
+       {
+        "label": "_graph.vertByKey（坐标字符串 → 点号）",
+        "found": true,
+        "retained": 865248,
+        "ownNodes": 10203,
+        "ownBytes": 865248,
+        "comp": [
+         {
+          "key": "(array) ",
+          "count": 1,
+          "size": 458792
+         },
+         {
+          "key": "(string)",
+          "count": 10201,
+          "size": 406424
+         },
+         {
+          "key": "Map",
+          "count": 1,
+          "size": 32
+         }
+        ]
+       },
+       {
+        "label": "_graph.levels（边的空间索引：格 → 边）",
+        "found": true,
+        "retained": 9598144,
+        "ownNodes": 41623,
+        "ownBytes": 9598144,
+        "comp": [
+         {
+          "key": "(array) ",
+          "count": 20807,
+          "size": 8931176
+         },
+         {
+          "key": "Set",
+          "count": 20805,
+          "size": 665760
+         },
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 3,
+          "size": 768
+         },
+         {
+          "key": "(object shape) system / Map",
+          "count": 3,
+          "size": 216
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 1,
+          "size": 96
+         },
+         {
+          "key": "Map",
+          "count": 2,
+          "size": 64
+         },
+         {
+          "key": "Object",
+          "count": 1,
+          "size": 48
+         },
+         {
+          "key": "(heap number)",
+          "count": 1,
+          "size": 16
+         }
+        ]
+       },
+       {
+        "label": "_graph.edgeCells（边的空间索引：边 → 格）",
+        "found": true,
+        "retained": 5442376,
+        "ownNodes": 60602,
+        "ownBytes": 5442376,
+        "comp": [
+         {
+          "key": "(array) (object elements)",
+          "count": 20200,
+          "size": 3070400
+         },
+         {
+          "key": "(array) ",
+          "count": 1,
+          "size": 917544
+         },
+         {
+          "key": "Object",
+          "count": 20200,
+          "size": 808000
+         },
+         {
+          "key": "Array",
+          "count": 20200,
+          "size": 646400
+         },
+         {
+          "key": "Map",
+          "count": 1,
+          "size": 32
+         }
+        ]
+       },
+       {
+        "label": "store（别的）",
+        "found": true,
+        "retained": 10660640,
+        "ownNodes": 13,
+        "ownBytes": 1144,
+        "comp": [
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 5,
+          "size": 480
+         },
+         {
+          "key": "(object shape) system / Map",
+          "count": 5,
+          "size": 360
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 1,
+          "size": 144
+         },
+         {
+          "key": "FaceStore",
+          "count": 1,
+          "size": 128
+         },
+         {
+          "key": "Array",
+          "count": 1,
+          "size": 32
+         }
+        ]
+       },
+       {
+        "label": "store.byId（面）",
+        "found": true,
+        "retained": 10579000,
+        "ownNodes": 210619,
+        "ownBytes": 10579000,
+        "comp": [
+         {
+          "key": "(array) (object elements)",
+          "count": 30001,
+          "size": 4642856
+         },
+         {
+          "key": "Object",
+          "count": 80201,
+          "size": 3688040
+         },
+         {
+          "key": "Array",
+          "count": 40001,
+          "size": 1280032
+         },
+         {
+          "key": "(heap number)",
+          "count": 60402,
+          "size": 966432
+         },
+         {
+          "key": "(code)",
+          "count": 9,
+          "size": 1432
+         },
+         {
+          "key": "IdMap",
+          "count": 1,
+          "size": 56
+         },
+         {
+          "key": "(closure)",
+          "count": 1,
+          "size": 56
+         },
+         {
+          "key": "system / Context",
+          "count": 1,
+          "size": 40
+         }
+        ]
+       },
+       {
+        "label": "store.byPlane（平面 → 面）",
+        "found": true,
+        "retained": 80496,
+        "ownNodes": 6,
+        "ownBytes": 80496,
+        "comp": [
+         {
+          "key": "(array) (object elements)",
+          "count": 2,
+          "size": 80328
+         },
+         {
+          "key": "Array",
+          "count": 2,
+          "size": 64
+         },
+         {
+          "key": "IdMap",
+          "count": 1,
+          "size": 56
+         },
+         {
+          "key": "IdSet",
+          "count": 1,
+          "size": 48
+         }
+        ]
+       },
+       {
+        "label": "planes（平面登记处）",
+        "found": true,
+        "retained": 4272,
+        "ownNodes": 53,
+        "ownBytes": 4272,
+        "comp": [
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 10,
+          "size": 1864
+         },
+         {
+          "key": "(object shape) system / Map",
+          "count": 11,
+          "size": 792
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 3,
+          "size": 336
+         },
+         {
+          "key": "Object",
+          "count": 6,
+          "size": 272
+         },
+         {
+          "key": "(array) ",
+          "count": 2,
+          "size": 256
+         },
+         {
+          "key": "(array) (object elements)",
+          "count": 2,
+          "size": 192
+         },
+         {
+          "key": "(heap number)",
+          "count": 11,
+          "size": 176
+         },
+         {
+          "key": "PlaneRegistry",
+          "count": 1,
+          "size": 136
+         }
+        ]
+       },
+       {
+        "label": "columns",
+        "found": true,
+        "retained": 768,
+        "ownNodes": 9,
+        "ownBytes": 768,
+        "comp": [
+         {
+          "key": "(object shape) system / Map",
+          "count": 3,
+          "size": 216
+         },
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 2,
+          "size": 152
+         },
+         {
+          "key": "(array) ",
+          "count": 1,
+          "size": 152
+         },
+         {
+          "key": "BrepColumns",
+          "count": 1,
+          "size": 120
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 1,
+          "size": 96
+         },
+         {
+          "key": "Map",
+          "count": 1,
+          "size": 32
+         }
+        ]
+       },
+       {
+        "label": "curveReg",
+        "found": true,
+        "retained": 712,
+        "ownNodes": 11,
+        "ownBytes": 712,
+        "comp": [
+         {
+          "key": "(object shape) system / Map",
+          "count": 3,
+          "size": 216
+         },
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 2,
+          "size": 112
+         },
+         {
+          "key": "CurveRegistry",
+          "count": 1,
+          "size": 112
+         },
+         {
+          "key": "IdMap",
+          "count": 2,
+          "size": 112
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 1,
+          "size": 96
+         },
+         {
+          "key": "Array",
+          "count": 2,
+          "size": 64
+         }
+        ]
+       },
+       {
+        "label": "changes（改动日志）",
+        "found": true,
+        "retained": 264136,
+        "ownNodes": 20,
+        "ownBytes": 264136,
+        "comp": [
+         {
+          "key": "(native) system / JSArrayBufferData",
+          "count": 1,
+          "size": 262144
+         },
+         {
+          "key": "(hidden) system / WeakArrayList",
+          "count": 5,
+          "size": 768
+         },
+         {
+          "key": "(object shape) system / Map",
+          "count": 7,
+          "size": 504
+         },
+         {
+          "key": "(object shape) system / DescriptorArray",
+          "count": 2,
+          "size": 216
+         },
+         {
+          "key": "LogData",
+          "count": 1,
+          "size": 152
+         },
+         {
+          "key": "ChangeLog",
+          "count": 1,
+          "size": 120
+         },
+         {
+          "key": "Int32Array",
+          "count": 1,
+          "size": 104
+         },
+         {
+          "key": "ArrayBuffer",
+          "count": 1,
+          "size": 96
+         }
+        ]
+       },
+       {
+        "label": "eventLog（面事件日志）",
+        "found": true,
+        "retained": 520176,
+        "ownNodes": 10002,
+        "ownBytes": 520176,
+        "comp": [
+         {
+          "key": "Object",
+          "count": 10000,
+          "size": 400000
+         },
+         {
+          "key": "(array) (object elements)",
+          "count": 1,
+          "size": 120144
+         },
+         {
+          "key": "Array",
+          "count": 1,
+          "size": 32
+         }
+        ]
+       }
+      ],
+      "fields": {
+       "vertices": {
+        "live": 10201,
+        "capacity": 10202,
+        "starEntries": 40400
+       },
+       "edges": {
+        "live": 20200,
+        "capacity": 20201,
+        "faceLinks": 40000
+       },
+       "vertByKey": {
+        "size": 10201,
+        "sampleKey": "1000000,0,0"
+       },
+       "spatialIndex": {
+        "levels": [
+         {
+          "level": 0,
+          "size": 1,
+          "cells": 20804,
+          "edges": 20200
+         }
+        ],
+        "cells": 20804,
+        "cellEntries": 242400,
+        "levelEdges": 20200,
+        "edgeCells": 20200,
+        "edgeCellKeys": 242400
+       },
+       "faces": {
+        "live": 10000,
+        "capacity": 10001,
+        "ringEdges": 40000,
+        "ringPts": 40000,
+        "holes": 0,
+        "byPlane": 1,
+        "byPlaneEntries": 10000,
+        "nextId": 10001
+       },
+       "planes": {
+        "recs": 1,
+        "buckets": 1,
+        "pending": 0
+       },
+       "columns": {
+        "cols": 0
+       },
+       "curves": {
+        "curves": 0,
+        "ofEdge": 0
+       },
+       "changeLog": {
+        "seq": 40401,
+        "entriesKept": 40401,
+        "bufLength": 65536,
+        "bufBytes": 262144,
+        "ancestors": 0
+       },
+       "eventLog": {
+        "length": 10000,
+        "kinds": "BIRTH×10000"
+       },
+       "removedPending": {
+        "edges": 0,
+        "faces": 0
+       }
+      },
+      "shapes": {
+       "vertex": {
+        "keys": [
+         "id",
+         "x",
+         "y",
+         "z",
+         "edges"
+        ],
+        "edgesType": "IdSet",
+        "edgesKeys": [
+         "a",
+         "onTouch"
+        ]
+       },
+       "edge": {
+        "keys": [
+         "id",
+         "a",
+         "b",
+         "faceLinks"
+        ],
+        "faceLinks": [
+         1
+        ]
+       },
+       "face": {
+        "keys": [
+         "id",
+         "planeId",
+         "outer",
+         "holes",
+         "bbox"
+        ],
+        "outerKeys": [
+         "edges",
+         "pts",
+         "vids"
+        ],
+        "dirEdge": {
+         "edge": 1,
+         "forward": true
+        },
+        "pt2": {
+         "x": 0,
+         "y": 0
+        },
+        "vidsLen": 4,
+        "bbox": {
+         "x0": 0,
+         "y0": -1,
+         "x1": 1,
+         "y1": 0
+        }
+       },
+       "planeRec": {
+        "id": 1,
+        "plane": {
+         "n": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+         },
+         "d": 0
+        },
+        "basis": {
+         "u": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+         },
+         "v": {
+          "x": -1,
+          "y": 0,
+          "z": 0
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "cubes",
+   "N": 1000,
+   "mode": "local",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "at": "2026-12-19T03:21:50.011Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 1000,
+     "mode": "local",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3",
+      "B5"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 46.69038699999999,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 0,
+       "changeSeq": 4342,
+       "planesInRegistry": 34
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.local",
+      "reps": 20,
+      "median": 1.33535049999999,
+      "min": 0.8984769999999855,
+      "max": 3.0694389999999885,
+      "totalMs": 28.922203999999965,
+      "overBudget": false,
+      "all": [
+       2.9640190000000075,
+       3.0694389999999885,
+       1.3626189999999951,
+       1.6922030000000063,
+       1.1725179999999966,
+       1.4793509999999799,
+       1.3557130000000086,
+       1.0927200000000141,
+       1.3382579999999962,
+       1.0580740000000048,
+       1.1209790000000055,
+       1.3324429999999836,
+       1.407666000000006,
+       1.0448770000000138,
+       1.1867009999999993,
+       1.1805149999999855,
+       0.9678649999999891,
+       0.8984769999999855,
+       1.6565080000000023,
+       1.5412589999999966
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube1：面 1002 → 1003；DIVIDE×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 40,
+       "changeSeq": 4626,
+       "planesInRegistry": 43
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.local",
+      "reps": 20,
+      "median": 1.5966070000000059,
+      "min": 1.169319999999999,
+      "max": 5.297329999999988,
+      "totalMs": 37.61783799999995,
+      "overBudget": false,
+      "all": [
+       5.297329999999988,
+       2.043362000000002,
+       2.698927999999995,
+       2.1790739999999857,
+       1.765137999999979,
+       1.6083380000000034,
+       2.0215120000000013,
+       1.2707989999999825,
+       1.3241920000000107,
+       1.5707040000000063,
+       1.8466200000000015,
+       1.5848760000000084,
+       1.3414040000000114,
+       1.5079589999999996,
+       1.2442029999999988,
+       1.230636000000004,
+       1.5509409999999946,
+       2.22042399999998,
+       1.169319999999999,
+       2.142077999999998
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 1003 → 1002；MERGE×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 40,
+       "changeSeq": 4626,
+       "planesInRegistry": 43
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.local",
+      "reps": 20,
+      "median": 5.139639499999987,
+      "min": 2.8014890000000037,
+      "max": 8.231088,
+      "totalMs": 108.18840800000001,
+      "overBudget": false,
+      "all": [
+       8.090958999999998,
+       4.578128000000021,
+       5.550832999999955,
+       6.495744999999999,
+       5.415850999999975,
+       6.187121999999988,
+       4.863427999999999,
+       6.898030000000006,
+       7.012421000000018,
+       8.231088,
+       6.869834999999966,
+       7.850960999999984,
+       3.3600230000000124,
+       4.718681000000004,
+       3.8075360000000273,
+       4.454799000000037,
+       3.3467830000000163,
+       2.9971820000000093,
+       4.657513999999992,
+       2.8014890000000037
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube3：面 1002 → 1003；DIVIDE×1 STRETCH×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2024,
+       "faces": 1022,
+       "planes": 74,
+       "events": 80,
+       "changeSeq": 5592,
+       "planesInRegistry": 83
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.local",
+      "reps": 20,
+      "median": 4.217844500000012,
+      "min": 2.492569000000003,
+      "max": 5.492356000000029,
+      "totalMs": 84.62042300000002,
+      "overBudget": false,
+      "all": [
+       4.237846999999988,
+       5.424313999999981,
+       4.438963000000001,
+       4.694299000000001,
+       4.107430000000022,
+       5.39214800000002,
+       4.197842000000037,
+       5.193286999999998,
+       4.110333999999966,
+       5.492356000000029,
+       4.572419000000025,
+       5.381523000000016,
+       3.5589689999999905,
+       3.299301000000014,
+       4.900604999999985,
+       3.739462000000003,
+       3.1557829999999853,
+       3.0484879999999634,
+       2.492569000000003,
+       3.182483999999988
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube5：面 1022 → 1022；STRETCH×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2024,
+       "faces": 1022,
+       "planes": 79,
+       "events": 100,
+       "changeSeq": 7204,
+       "planesInRegistry": 88
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B5",
+      "reps": 20,
+      "median": 0.3932350000000042,
+      "min": 0.29140100000000757,
+      "max": 1.1133740000000216,
+      "totalMs": 9.17034300000006,
+      "overBudget": false,
+      "all": [
+       1.1133740000000216,
+       0.491944999999987,
+       0.5867939999999976,
+       0.572654,
+       0.533929999999998,
+       0.41855400000002874,
+       0.9464580000000069,
+       0.3998070000000098,
+       0.41572700000000395,
+       0.38666299999999865,
+       0.34160499999995864,
+       0.3173400000000015,
+       0.29948199999995495,
+       0.29679100000004155,
+       0.2972260000000233,
+       0.29140100000000757,
+       0.29698200000001407,
+       0.29994800000002897,
+       0.5498179999999593,
+       0.31384400000001733
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube7：{\"face\":44}"
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "cubes",
+   "N": 1000,
+   "mode": "global",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3"
+   ]
+  },
+  "at": "2026-12-19T03:21:50.498Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 1000,
+     "mode": "global",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 52.346248999999986,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 0,
+       "changeSeq": 4342,
+       "planesInRegistry": 34
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.global",
+      "reps": 20,
+      "median": 59.22736900000007,
+      "min": 54.40989300000001,
+      "max": 102.51803100000004,
+      "totalMs": 1301.3584419999995,
+      "overBudget": false,
+      "all": [
+       102.51803100000004,
+       75.95223700000003,
+       69.05779799999993,
+       67.64123500000005,
+       89.27453000000003,
+       64.06451400000003,
+       57.682799000000045,
+       61.17602499999998,
+       58.06080900000006,
+       57.565274000000045,
+       59.255485000000135,
+       59.199253,
+       71.75119599999994,
+       64.92654500000003,
+       58.22183499999983,
+       56.38970500000005,
+       57.5961269999998,
+       58.339646999999786,
+       54.40989300000001,
+       58.27550399999973
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube1：面 1002 → 1003；DIVIDE×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 40,
+       "changeSeq": 24522,
+       "planesInRegistry": 43
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.global",
+      "reps": 20,
+      "median": 36.31111049999993,
+      "min": 33.32236000000012,
+      "max": 72.35245799999996,
+      "totalMs": 802.6583840000003,
+      "overBudget": false,
+      "all": [
+       46.557417999999984,
+       64.83700199999998,
+       41.307051,
+       40.71306500000003,
+       72.35245799999996,
+       35.95340599999997,
+       36.15008399999988,
+       36.23177799999985,
+       39.57419699999991,
+       36.390443000000005,
+       38.079775000000154,
+       35.36437699999988,
+       37.0422480000002,
+       33.99807099999998,
+       33.32236000000012,
+       35.19198399999982,
+       33.425598000000036,
+       36.081204999999954,
+       33.64663700000028,
+       36.4392270000003
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 1003 → 1002；MERGE×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 40,
+       "changeSeq": 24522,
+       "planesInRegistry": 43
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.global",
+      "reps": 20,
+      "median": 68.35640549999994,
+      "min": 62.96937899999966,
+      "max": 86.92224800000031,
+      "totalMs": 1392.302114,
+      "overBudget": false,
+      "all": [
+       74.68423500000017,
+       72.77791900000011,
+       68.97820000000002,
+       71.11327600000004,
+       62.96937899999966,
+       63.372479999999996,
+       71.13458700000001,
+       64.0160350000001,
+       64.81590499999993,
+       65.804486,
+       86.92224800000031,
+       68.23654299999998,
+       68.47626799999989,
+       68.79633900000044,
+       72.86844699999983,
+       77.32743899999969,
+       67.446324,
+       67.70862999999963,
+       66.69944600000008,
+       68.15392800000018
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube3：面 1002 → 1003；DIVIDE×1 STRETCH×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2024,
+       "faces": 1022,
+       "planes": 74,
+       "events": 80,
+       "changeSeq": 44872,
+       "planesInRegistry": 83
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.global",
+      "reps": 20,
+      "median": 69.32593249999991,
+      "min": 65.9986429999999,
+      "max": 89.30486500000006,
+      "totalMs": 1436.3872549999983,
+      "overBudget": false,
+      "all": [
+       72.76705099999981,
+       84.01914299999999,
+       83.93477900000016,
+       71.6032409999998,
+       69.18796900000007,
+       70.83067600000004,
+       68.73626400000012,
+       68.24679599999945,
+       68.19768300000032,
+       68.14110099999925,
+       89.30486500000006,
+       69.32554600000003,
+       68.89668600000005,
+       68.2863669999997,
+       71.56004800000028,
+       69.60913999999957,
+       65.9986429999999,
+       66.807906,
+       71.60703199999989,
+       69.32631899999978
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube5：面 1022 → 1022；STRETCH×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2024,
+       "faces": 1022,
+       "planes": 79,
+       "events": 100,
+       "changeSeq": 66212,
+       "planesInRegistry": 88
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "cubes",
+   "N": 10000,
+   "mode": "local",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "at": "2026-12-19T03:21:55.710Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 10000,
+     "mode": "local",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3",
+      "B5"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 307.70174000000003,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 0,
+       "changeSeq": 43342,
+       "planesInRegistry": 72
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.local",
+      "reps": 20,
+      "median": 2.8850384999999505,
+      "min": 2.3829620000000205,
+      "max": 6.390565000000038,
+      "totalMs": 65.30964399999982,
+      "overBudget": false,
+      "all": [
+       6.390565000000038,
+       4.99818300000004,
+       2.912918999999988,
+       4.764597999999978,
+       3.1524670000000015,
+       2.8099300000000085,
+       2.857157999999913,
+       2.937063999999964,
+       2.9795369999999366,
+       2.578029000000015,
+       2.5638159999999743,
+       2.8179569999999785,
+       3.0175590000000057,
+       3.1394429999999147,
+       2.6377029999999877,
+       2.6516860000000406,
+       2.3941239999999198,
+       2.3829620000000205,
+       2.6414180000000442,
+       4.682526000000053
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube10：面 10002 → 10003；DIVIDE×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 40,
+       "changeSeq": 43641,
+       "planesInRegistry": 87
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.local",
+      "reps": 20,
+      "median": 17.316652000000033,
+      "min": 13.555601000000024,
+      "max": 41.81019600000002,
+      "totalMs": 389.324396,
+      "overBudget": false,
+      "all": [
+       41.81019600000002,
+       24.978781000000026,
+       30.555064000000016,
+       24.789417999999955,
+       15.80197099999998,
+       18.639936999999918,
+       18.39134100000001,
+       14.554112999999916,
+       17.378066999999987,
+       15.366175999999996,
+       15.87658399999998,
+       18.649595999999974,
+       16.726278999999977,
+       17.27866700000004,
+       19.692391000000043,
+       16.028800000000047,
+       15.711585000000014,
+       16.18519200000003,
+       17.354637000000025,
+       13.555601000000024
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 10003 → 10002；MERGE×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 40,
+       "changeSeq": 43641,
+       "planesInRegistry": 87
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.local",
+      "reps": 20,
+      "median": 6.439544500000068,
+      "min": 5.058099999999968,
+      "max": 10.175703999999996,
+      "totalMs": 135.98707100000047,
+      "overBudget": false,
+      "all": [
+       10.092063000000053,
+       7.565384999999992,
+       8.02900800000009,
+       8.438015999999948,
+       10.175703999999996,
+       6.867726999999945,
+       6.7539650000001075,
+       6.681707999999958,
+       6.453689999999938,
+       6.425399000000198,
+       5.4853290000000925,
+       5.4952290000001085,
+       5.058099999999968,
+       6.036800000000085,
+       5.843649000000141,
+       5.851844000000028,
+       5.914064000000053,
+       8.332333999999946,
+       5.343296999999893,
+       5.143759999999929
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube31：面 10002 → 10003；DIVIDE×1 STRETCH×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20024,
+       "faces": 10022,
+       "planes": 109,
+       "events": 80,
+       "changeSeq": 44725,
+       "planesInRegistry": 127
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.local",
+      "reps": 20,
+      "median": 5.760313500000052,
+      "min": 4.895614999999907,
+      "max": 8.20921999999996,
+      "totalMs": 121.83628899999962,
+      "overBudget": false,
+      "all": [
+       6.750250999999935,
+       5.748309000000063,
+       6.825432999999975,
+       6.510522999999921,
+       8.20921999999996,
+       5.385592000000088,
+       5.0904820000000655,
+       6.029426000000058,
+       5.49375699999996,
+       6.099020999999993,
+       6.064196999999922,
+       7.503838999999971,
+       5.655672999999979,
+       5.7227949999999055,
+       5.51967999999988,
+       5.6147359999999935,
+       5.772318000000041,
+       7.7042710000000625,
+       4.895614999999907,
+       5.241150999999945
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube52：面 10022 → 10022；STRETCH×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20024,
+       "faces": 10022,
+       "planes": 121,
+       "events": 100,
+       "changeSeq": 46445,
+       "planesInRegistry": 139
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B5",
+      "reps": 20,
+      "median": 3.6399454999998397,
+      "min": 3.1384009999999307,
+      "max": 6.955555000000004,
+      "totalMs": 77.3037369999995,
+      "overBudget": false,
+      "all": [
+       6.955555000000004,
+       3.6617710000000443,
+       3.460087000000158,
+       3.735050000000001,
+       5.387463999999909,
+       3.6420449999998254,
+       3.637845999999854,
+       3.834081999999853,
+       3.8218990000000304,
+       3.884834999999839,
+       4.457421000000068,
+       3.5557739999999285,
+       3.220264000000043,
+       3.1664710000000014,
+       3.1384009999999307,
+       3.1819370000000617,
+       3.423569000000043,
+       3.2748569999998836,
+       4.651026000000002,
+       3.2133830000000216
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube72：{\"face\":434}"
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "cubes",
+   "N": 10000,
+   "mode": "global",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3"
+   ]
+  },
+  "at": "2026-12-19T03:21:57.076Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 10000,
+     "mode": "global",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 286.487271,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 0,
+       "changeSeq": 43342,
+       "planesInRegistry": 72
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.global",
+      "reps": 20,
+      "median": 1406.911940500002,
+      "min": 1328.9471940000003,
+      "max": 1591.450781,
+      "totalMs": 28360.468232,
+      "overBudget": false,
+      "all": [
+       1591.450781,
+       1536.567243,
+       1371.2215049999995,
+       1472.1081249999997,
+       1348.8001760000006,
+       1399.143242,
+       1328.9471940000003,
+       1491.8885910000008,
+       1344.3681909999978,
+       1405.0159879999992,
+       1442.0239770000007,
+       1487.285958999997,
+       1331.4536989999979,
+       1418.6472990000002,
+       1377.895586999999,
+       1427.769682000002,
+       1331.9751210000031,
+       1454.704475999999,
+       1390.3935029999993,
+       1408.8078930000047
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube10：面 10002 → 10003；DIVIDE×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 40,
+       "changeSeq": 243522,
+       "planesInRegistry": 87
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.global",
+      "reps": 20,
+      "median": 552.821222999999,
+      "min": 539.6933549999994,
+      "max": 607.8320340000002,
+      "totalMs": 11166.548778000004,
+      "overBudget": false,
+      "all": [
+       607.8320340000002,
+       550.3648450000001,
+       544.3463189999993,
+       544.1534870000005,
+       547.436361,
+       539.6933549999994,
+       549.7489989999995,
+       554.9593240000013,
+       555.3040520000031,
+       591.7817419999992,
+       548.6385960000007,
+       563.6179799999991,
+       576.4749539999975,
+       553.4395599999989,
+       556.4550960000015,
+       564.9010600000001,
+       566.0503310000058,
+       550.2985279999994,
+       548.8492689999985,
+       552.2028859999991
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 10003 → 10002；MERGE×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 40,
+       "changeSeq": 243522,
+       "planesInRegistry": 87
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.global",
+      "reps": 20,
+      "median": 1452.574690999998,
+      "min": 1365.9173070000033,
+      "max": 1512.6925420000043,
+      "totalMs": 28962.17481100002,
+      "overBudget": false,
+      "all": [
+       1453.5461799999975,
+       1402.361367999998,
+       1394.9517629999973,
+       1395.8098119999995,
+       1432.566064000006,
+       1430.7047850000017,
+       1365.9173070000033,
+       1478.5437669999956,
+       1451.6032019999984,
+       1388.2899040000048,
+       1440.1995800000004,
+       1470.4957790000044,
+       1495.0741440000056,
+       1487.4830030000012,
+       1449.2850160000016,
+       1469.2755560000005,
+       1499.5939209999997,
+       1465.9188529999956,
+       1477.8622650000034,
+       1512.6925420000043
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube31：面 10002 → 10003；DIVIDE×1 STRETCH×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20024,
+       "faces": 10022,
+       "planes": 109,
+       "events": 80,
+       "changeSeq": 443872,
+       "planesInRegistry": 127
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.global",
+      "reps": 20,
+      "median": 1533.5213294999994,
+      "min": 1471.1537269999972,
+      "max": 1689.5793949999934,
+      "totalMs": 30889.648293999984,
+      "overBudget": false,
+      "all": [
+       1689.5793949999934,
+       1609.9069339999987,
+       1539.6888299999991,
+       1577.5114489999978,
+       1518.9866350000084,
+       1485.0761379999894,
+       1592.1995660000102,
+       1493.4861519999977,
+       1471.1537269999972,
+       1471.908169000002,
+       1584.5069769999973,
+       1599.2019960000034,
+       1527.3538289999997,
+       1471.9788779999944,
+       1487.3156529999978,
+       1614.5283459999919,
+       1543.3523159999895,
+       1516.3099060000095,
+       1610.269180000003,
+       1485.3342180000036
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube52：面 10022 → 10022；STRETCH×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20024,
+       "faces": 10022,
+       "planes": 121,
+       "events": 100,
+       "changeSeq": 645212,
+       "planesInRegistry": 139
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "cubes",
+   "N": 100000,
+   "mode": "local",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "at": "2026-12-19T03:23:32.242Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 100000,
+     "mode": "local",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3",
+      "B5"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 2290.041069,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 0,
+       "changeSeq": 433342,
+       "planesInRegistry": 154
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.local",
+      "reps": 20,
+      "median": 15.782418499999721,
+      "min": 14.894179999999324,
+      "max": 24.03684499999963,
+      "totalMs": 343.19050100000004,
+      "overBudget": false,
+      "all": [
+       19.252120000000104,
+       16.285847999999987,
+       16.864594000000125,
+       16.12114799999972,
+       15.747275999999601,
+       15.956299999999828,
+       15.649068000000625,
+       24.03684499999963,
+       15.67849600000045,
+       15.989921000000322,
+       15.644549000000552,
+       23.544262999999773,
+       15.736760000000686,
+       15.617175999999745,
+       15.54380299999957,
+       15.45035899999948,
+       15.817560999999841,
+       15.35657700000047,
+       24.003657000000203,
+       14.894179999999324
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube104：面 100002 → 100003；DIVIDE×1",
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 40,
+       "changeSeq": 433653,
+       "planesInRegistry": 174
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.local",
+      "reps": 20,
+      "median": 212.85478049999938,
+      "min": 197.38800699999956,
+      "max": 251.48880399999962,
+      "totalMs": 4365.891261,
+      "overBudget": false,
+      "all": [
+       231.32689500000015,
+       251.48880399999962,
+       228.97967900000003,
+       231.91874599999983,
+       214.55828299999985,
+       212.20115400000032,
+       243.45971800000007,
+       246.44397599999957,
+       218.8019600000007,
+       212.6724749999994,
+       204.4181269999999,
+       203.0699080000004,
+       207.64848500000062,
+       215.3012120000003,
+       205.30893099999957,
+       213.03708599999936,
+       210.51244299999962,
+       197.38800699999956,
+       211.61508500000036,
+       205.74028700000054
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 100003 → 100002；MERGE×1",
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 40,
+       "changeSeq": 433653,
+       "planesInRegistry": 174
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.local",
+      "reps": 20,
+      "median": 22.426723000000038,
+      "min": 20.56829700000071,
+      "max": 34.624228000000585,
+      "totalMs": 482.74477899999874,
+      "overBudget": false,
+      "all": [
+       34.624228000000585,
+       24.67041099999915,
+       28.10803600000054,
+       28.89756800000032,
+       22.919758,
+       26.66557399999965,
+       20.934183000000303,
+       21.861872999999832,
+       25.959678999999596,
+       20.56829700000071,
+       21.344626000000062,
+       25.46330399999988,
+       21.316925999999512,
+       20.957994999999755,
+       26.45230300000003,
+       21.697532000000137,
+       20.654302999999345,
+       26.467791000000034,
+       21.933688000000075,
+       21.246703999999227
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube312：面 100002 → 100003；DIVIDE×1 STRETCH×1",
+      "stats": {
+       "verts": 133336,
+       "edges": 200024,
+       "faces": 100022,
+       "planes": 194,
+       "events": 80,
+       "changeSeq": 434797,
+       "planesInRegistry": 224
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.local",
+      "reps": 20,
+      "median": 21.282489999999598,
+      "min": 19.739424000001236,
+      "max": 30.680312000000413,
+      "totalMs": 446.0459789999986,
+      "overBudget": false,
+      "all": [
+       21.241657999999006,
+       21.694908999999825,
+       30.680312000000413,
+       21.32332200000019,
+       21.336871000001338,
+       26.702049999999872,
+       20.7609709999997,
+       22.38783400000102,
+       27.76994399999967,
+       21.373547999999573,
+       21.90247999999883,
+       19.959522999999535,
+       20.672794000000067,
+       21.084005999999135,
+       20.603277000000162,
+       20.303399000000354,
+       19.951632000000245,
+       26.50083199999972,
+       20.057192999998733,
+       19.739424000001236
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube520：面 100022 → 100022；STRETCH×1",
+      "stats": {
+       "verts": 133336,
+       "edges": 200024,
+       "faces": 100022,
+       "planes": 214,
+       "events": 100,
+       "changeSeq": 436552,
+       "planesInRegistry": 244
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B5",
+      "reps": 20,
+      "median": 45.47927900000013,
+      "min": 37.37015900000006,
+      "max": 50.59142099999917,
+      "totalMs": 898.5721869999998,
+      "overBudget": false,
+      "all": [
+       45.86514100000022,
+       43.26038100000005,
+       37.37015900000006,
+       41.9340059999995,
+       40.82829800000036,
+       38.30905999999959,
+       41.50710599999911,
+       50.301659999999174,
+       46.06662200000028,
+       44.95846900000106,
+       44.237317999999505,
+       45.093417000000045,
+       48.36954399999922,
+       50.59142099999917,
+       46.35796499999924,
+       46.03454000000056,
+       45.98817000000054,
+       48.629637,
+       43.98821300000054,
+       48.881060000001526
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "cube729：{\"face\":4376}"
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "cubes",
+   "N": 100000,
+   "mode": "global",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3"
+   ]
+  },
+  "at": "2026-12-19T03:23:40.506Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 100000,
+     "mode": "global",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 2316.525664,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 0,
+       "changeSeq": 433342,
+       "planesInRegistry": 154
+      }
+     },
+     {
+      "ev": "timeout",
+      "op": "B1.global",
+      "spentMs": 0,
+      "calls": []
+     }
+    ]
+   },
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 100000,
+     "mode": "global",
+     "ops": [
+      "B2",
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 2284.558573,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 0,
+       "changeSeq": 433342,
+       "planesInRegistry": 154
+      }
+     },
+     {
+      "ev": "timeout",
+      "op": "B2.global",
+      "spentMs": 0,
+      "calls": []
+     }
+    ]
+   },
+   {
+    "spec": {
+     "job": "B",
+     "model": "cubes",
+     "N": 100000,
+     "mode": "global",
+     "ops": [
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 2308.137972,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 0,
+       "changeSeq": 433342,
+       "planesInRegistry": 154
+      }
+     },
+     {
+      "ev": "timeout",
+      "op": "B3.global",
+      "spentMs": 0,
+      "calls": []
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "grid",
+   "N": 1000,
+   "mode": "local",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "at": "2026-12-19T03:26:45.546Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "grid",
+     "N": 1000,
+     "mode": "local",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3",
+      "B5"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 41.153784,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 4225,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.local",
+      "reps": 20,
+      "median": 1.8713289999999887,
+      "min": 1.2274869999999964,
+      "max": 4.1812730000000045,
+      "totalMs": 41.19223400000007,
+      "overBudget": false,
+      "all": [
+       4.1812730000000045,
+       2.231240999999983,
+       2.3149620000000084,
+       1.8974369999999965,
+       2.349765000000019,
+       2.0453240000000505,
+       2.0248559999999998,
+       2.3203470000000266,
+       1.5924479999999903,
+       1.7673510000000192,
+       1.845220999999981,
+       1.815856999999994,
+       1.3885609999999815,
+       2.566775000000007,
+       1.540032999999994,
+       3.486459000000025,
+       1.537871999999993,
+       1.6271679999999833,
+       1.2274869999999964,
+       1.4317970000000173
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq0,6：面 1024 → 1025；DIVIDE×1",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 4805,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.local",
+      "reps": 20,
+      "median": 9.291490500000009,
+      "min": 7.210799000000009,
+      "max": 18.171875999999997,
+      "totalMs": 220.36119000000002,
+      "overBudget": false,
+      "all": [
+       18.171875999999997,
+       12.832225999999991,
+       15.287181000000004,
+       15.06887500000002,
+       9.327617000000032,
+       8.306219999999996,
+       8.323652999999979,
+       8.209957000000031,
+       9.249789000000021,
+       9.203634000000022,
+       9.255363999999986,
+       13.986481999999967,
+       13.15292999999997,
+       11.040676000000019,
+       12.885000999999988,
+       13.627920000000017,
+       8.481142999999975,
+       8.875752999999975,
+       7.210799000000009,
+       7.864094000000023
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 1025 → 1024；MERGE×1",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 4805,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.local",
+      "reps": 20,
+      "median": 2.8047330000000272,
+      "min": 1.9504529999999818,
+      "max": 4.85626000000002,
+      "totalMs": 61.505498000000046,
+      "overBudget": false,
+      "all": [
+       4.85626000000002,
+       3.783510999999976,
+       3.746684000000016,
+       4.675244000000021,
+       3.41793899999999,
+       3.6478070000000002,
+       2.9913080000000036,
+       3.137952000000041,
+       3.930925000000002,
+       2.3480260000000044,
+       2.527238000000011,
+       2.4883459999999786,
+       2.623299999999972,
+       2.446384999999964,
+       2.8947820000000206,
+       2.4484199999999987,
+       2.714684000000034,
+       2.5028179999999907,
+       2.37341600000002,
+       1.9504529999999818
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq0,19：面 1024 → 1024；STRETCH×1",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 60,
+       "changeSeq": 5551,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.local",
+      "reps": 20,
+      "median": 3.9416595000000143,
+      "min": 2.9844249999999874,
+      "max": 6.4520279999999275,
+      "totalMs": 83.04738399999985,
+      "overBudget": false,
+      "all": [
+       6.4520279999999275,
+       4.385992999999985,
+       4.758141999999907,
+       5.051947000000041,
+       5.663978000000043,
+       3.5103970000000118,
+       3.914798000000019,
+       3.9685210000000097,
+       4.015951000000086,
+       4.924296000000027,
+       3.5865059999999858,
+       3.432841999999937,
+       3.310440999999969,
+       4.323942999999986,
+       3.331773999999996,
+       2.9844249999999874,
+       3.530010999999945,
+       3.4088330000000724,
+       4.57835,
+       3.914207999999917
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq1,0：面 1024 → 1029；BIRTH×5 STRETCH×1",
+      "stats": {
+       "verts": 1169,
+       "edges": 2272,
+       "faces": 1108,
+       "planes": 44,
+       "events": 164,
+       "changeSeq": 6385,
+       "planesInRegistry": 44
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B5",
+      "reps": 20,
+      "median": 0.7091844999999921,
+      "min": 0.4079540000000179,
+      "max": 1.479912000000013,
+      "totalMs": 14.02911700000027,
+      "overBudget": false,
+      "all": [
+       1.479912000000013,
+       0.8217580000000453,
+       0.8023110000000315,
+       0.7571579999998903,
+       0.7346760000000359,
+       0.9486919999999373,
+       0.8158549999999423,
+       0.6836929999999484,
+       0.948081000000002,
+       0.7542590000000473,
+       0.5496130000000221,
+       0.4778240000000551,
+       1.2554500000001099,
+       0.41255999999998494,
+       0.4079540000000179,
+       0.4247340000000577,
+       0.4168810000001031,
+       0.4999050000000125,
+       0.4257149999999683,
+       0.4120860000000448
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq1,12：{\"face\":45}"
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "grid",
+   "N": 1000,
+   "mode": "global",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3"
+   ]
+  },
+  "at": "2026-12-19T03:26:46.204Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "grid",
+     "N": 1000,
+     "mode": "global",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 46.12602600000001,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 4225,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.global",
+      "reps": 20,
+      "median": 57.8151335,
+      "min": 50.370060000000194,
+      "max": 93.806104,
+      "totalMs": 1229.5153480000001,
+      "overBudget": false,
+      "all": [
+       93.806104,
+       66.31192399999998,
+       88.42030999999997,
+       62.77637900000002,
+       61.19045300000005,
+       64.51855599999999,
+       83.47750399999995,
+       55.16124100000002,
+       64.73506300000008,
+       61.746891000000005,
+       60.469025999999985,
+       51.531790999999885,
+       50.370060000000194,
+       52.58574199999998,
+       51.690652,
+       51.683320000000094,
+       53.10155699999996,
+       52.2833720000001,
+       52.944638999999825,
+       50.71076399999993
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq0,6：面 1024 → 1025；DIVIDE×1",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 24845,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.global",
+      "reps": 20,
+      "median": 22.39620750000006,
+      "min": 20.165463000000045,
+      "max": 37.45216000000005,
+      "totalMs": 480.08971700000046,
+      "overBudget": false,
+      "all": [
+       29.64899700000001,
+       27.82301000000001,
+       23.898472999999967,
+       22.901121999999987,
+       23.863959000000023,
+       37.45216000000005,
+       21.409497999999985,
+       30.82908599999996,
+       22.166130000000067,
+       22.840011999999888,
+       20.91036700000018,
+       21.040860000000066,
+       21.70334300000013,
+       20.229246999999987,
+       20.165463000000045,
+       21.226916999999958,
+       27.569723000000067,
+       22.626285000000053,
+       20.403892999999925,
+       21.381172000000106
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 1025 → 1024；MERGE×1",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 24845,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.global",
+      "reps": 20,
+      "median": 57.20573649999983,
+      "min": 50.685153000000355,
+      "max": 68.21289999999999,
+      "totalMs": 1156.4089770000003,
+      "overBudget": false,
+      "all": [
+       68.21289999999999,
+       63.23526100000004,
+       59.09938000000011,
+       61.890241999999944,
+       58.2728689999999,
+       62.179037000000335,
+       57.3675189999999,
+       56.9365029999999,
+       54.15596400000004,
+       67.45762000000013,
+       63.069140999999945,
+       57.04395399999976,
+       58.403362000000016,
+       52.014725,
+       54.91036500000018,
+       52.88201799999979,
+       50.685153000000355,
+       53.367436,
+       53.54651899999999,
+       51.67900899999995
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq0,19：面 1024 → 1024；STRETCH×1",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 60,
+       "changeSeq": 45425,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.global",
+      "reps": 20,
+      "median": 69.57736250000016,
+      "min": 64.36294999999973,
+      "max": 81.91805000000022,
+      "totalMs": 1410.9018900000005,
+      "overBudget": false,
+      "all": [
+       64.36294999999973,
+       71.59469499999977,
+       72.09257000000025,
+       65.69805699999961,
+       67.46520600000031,
+       65.25620200000003,
+       65.94286800000009,
+       71.61758200000031,
+       66.664444,
+       68.19166299999961,
+       67.19184799999994,
+       69.66113000000041,
+       78.60313200000019,
+       69.75176199999987,
+       69.49359499999991,
+       81.91805000000022,
+       74.30635999999959,
+       74.17296200000055,
+       66.523776,
+       80.39303800000016
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq1,0：面 1024 → 1029；BIRTH×5 STRETCH×1",
+      "stats": {
+       "verts": 1169,
+       "edges": 2272,
+       "faces": 1108,
+       "planes": 44,
+       "events": 164,
+       "changeSeq": 67055,
+       "planesInRegistry": 44
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "grid",
+   "N": 10000,
+   "mode": "local",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "at": "2026-12-19T03:26:50.754Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "grid",
+     "N": 10000,
+     "mode": "local",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3",
+      "B5"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 291.26240900000005,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 40401,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.local",
+      "reps": 20,
+      "median": 6.181523500000139,
+      "min": 4.076143999999658,
+      "max": 11.481775999999968,
+      "totalMs": 134.24153399999955,
+      "overBudget": false,
+      "all": [
+       10.577567000000045,
+       5.89037200000007,
+       7.255856999999992,
+       11.481775999999968,
+       4.781797999999981,
+       10.829298999999992,
+       4.8650310000000445,
+       10.515517999999929,
+       5.1697169999999915,
+       4.867631000000074,
+       7.737153000000035,
+       7.539031000000023,
+       6.563842999999906,
+       6.282360000000153,
+       6.393962999999985,
+       6.080687000000125,
+       4.309840999999778,
+       4.583706999999777,
+       4.076143999999658,
+       4.44023900000002
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq0,62：面 10000 → 10001；DIVIDE×1",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 41031,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.local",
+      "reps": 20,
+      "median": 114.31377550000002,
+      "min": 108.39354400000002,
+      "max": 192.15342900000002,
+      "totalMs": 2425.3431450000003,
+      "overBudget": false,
+      "all": [
+       192.15342900000002,
+       121.798541,
+       110.09371899999996,
+       113.88344600000005,
+       109.26268699999991,
+       116.1489439999998,
+       113.84293699999989,
+       118.90620799999988,
+       121.0829040000001,
+       114.66806499999984,
+       164.558182,
+       119.1971480000002,
+       123.75737900000013,
+       110.90405499999997,
+       111.34229700000014,
+       113.34170399999994,
+       109.85990600000014,
+       118.18856400000004,
+       108.39354400000002,
+       113.9594860000002
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 10001 → 10000；MERGE×1",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 41031,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.local",
+      "reps": 20,
+      "median": 5.780075499999839,
+      "min": 4.808823999999731,
+      "max": 11.26339999999982,
+      "totalMs": 123.75473999999986,
+      "overBudget": false,
+      "all": [
+       8.199432000000343,
+       6.469844000000194,
+       11.26339999999982,
+       6.295798999999988,
+       6.173009000000093,
+       6.455124999999953,
+       6.0239730000002965,
+       6.235111999999845,
+       5.85167199999978,
+       5.7084789999998975,
+       7.576960999999756,
+       5.268080999999711,
+       5.25338499999998,
+       5.5195480000002135,
+       5.5481800000002295,
+       5.258678000000145,
+       5.461913999999979,
+       5.112948999999844,
+       5.270375000000058,
+       4.808823999999731
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq1,87：面 10000 → 10000；STRETCH×1",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 60,
+       "changeSeq": 41845,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.local",
+      "reps": 20,
+      "median": 10.550420000000031,
+      "min": 8.048631999999998,
+      "max": 23.935877999999775,
+      "totalMs": 225.12388400000054,
+      "overBudget": false,
+      "all": [
+       11.279481000000033,
+       13.642855999999938,
+       14.958958000000166,
+       11.331093000000237,
+       10.565913999999793,
+       11.448053000000073,
+       13.349793000000318,
+       12.2907909999999,
+       9.348336000000018,
+       23.935877999999775,
+       9.16783600000008,
+       9.019149000000198,
+       8.667543999999907,
+       8.048631999999998,
+       10.534926000000269,
+       8.36178000000018,
+       8.658214999999927,
+       8.662703999999849,
+       13.161845000000085,
+       8.690099999999802
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq3,12：面 10000 → 10004；BIRTH×4 STRETCH×1",
+      "stats": {
+       "verts": 10281,
+       "edges": 20360,
+       "faces": 10080,
+       "planes": 44,
+       "events": 160,
+       "changeSeq": 42718,
+       "planesInRegistry": 44
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B5",
+      "reps": 20,
+      "median": 4.984442000000172,
+      "min": 4.008198999999877,
+      "max": 8.369091000000026,
+      "totalMs": 110.3507340000001,
+      "overBudget": false,
+      "all": [
+       8.369091000000026,
+       4.401432999999997,
+       4.008198999999877,
+       6.927071999999953,
+       4.93701400000009,
+       5.865819000000101,
+       4.714390000000094,
+       4.994532000000163,
+       4.09043900000006,
+       5.923591000000215,
+       4.974352000000181,
+       4.457872999999836,
+       4.551873999999771,
+       4.776049999999941,
+       4.896357999999964,
+       6.096207999999933,
+       5.091279000000213,
+       6.253432999999859,
+       7.214281999999912,
+       7.807444999999916
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq4,37：{\"face\":438}"
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "grid",
+   "N": 100000,
+   "mode": "local",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3",
+    "B5"
+   ]
+  },
+  "at": "2026-12-19T03:29:55.951Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "grid",
+     "N": 100000,
+     "mode": "local",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3",
+      "B5"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 2534.8148739999997,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 100489,
+       "edges": 200344,
+       "faces": 99856,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 400689,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B1.local",
+      "reps": 20,
+      "median": 47.500334499998644,
+      "min": 37.85424999999668,
+      "max": 71.95501299999887,
+      "totalMs": 961.8734719999861,
+      "overBudget": false,
+      "all": [
+       49.91679400000021,
+       48.8311020000001,
+       40.66013500000008,
+       42.4201809999995,
+       41.87744700000076,
+       54.97774500000014,
+       42.81809299999804,
+       50.08508199999778,
+       51.11659999999756,
+       47.383560999998735,
+       71.95501299999887,
+       45.16997899999842,
+       45.57595600000059,
+       53.903222000000824,
+       47.61710799999855,
+       43.11891800000012,
+       51.13001300000178,
+       37.85424999999668,
+       43.267345000000205,
+       52.19492799999716
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq1,308：面 99856 → 99857；DIVIDE×1",
+      "stats": {
+       "verts": 100489,
+       "edges": 200344,
+       "faces": 99856,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 401324,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B4.local",
+      "reps": 20,
+      "median": 2126.4290855,
+      "min": 1923.6419590000005,
+      "max": 2645.047442000003,
+      "totalMs": 43363.29623200002,
+      "overBudget": false,
+      "all": [
+       2364.167598,
+       2120.1106279999995,
+       2132.7475430000004,
+       2118.7960170000006,
+       2425.9136550000003,
+       2186.4364730000016,
+       1923.6419590000005,
+       1941.1739680000028,
+       2001.671413,
+       2455.253897999999,
+       2323.675722,
+       2279.9682549999998,
+       2094.764783999999,
+       1966.4662380000045,
+       1962.8857260000004,
+       2645.047442000003,
+       2349.059979000005,
+       2170.468716000003,
+       1955.3877040000007,
+       1945.6585140000025
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "面 99857 → 99856；MERGE×1",
+      "stats": {
+       "verts": 100489,
+       "edges": 200344,
+       "faces": 99856,
+       "planes": 1,
+       "events": 40,
+       "changeSeq": 401324,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.local",
+      "reps": 20,
+      "median": 45.62676750000173,
+      "min": 41.77998899999511,
+      "max": 54.71791600000142,
+      "totalMs": 936.0291450000077,
+      "overBudget": false,
+      "all": [
+       48.19707400000334,
+       45.39915299999848,
+       45.85438200000499,
+       54.71791600000142,
+       46.66158199999336,
+       51.22177499999816,
+       44.85485400000471,
+       51.359858999996504,
+       44.733898000005865,
+       49.20099300000584,
+       43.84217699999863,
+       43.639813000001595,
+       43.48584000000119,
+       43.87407600000006,
+       52.760401999999885,
+       43.674339999997756,
+       49.85025100000348,
+       42.751649999998335,
+       48.169120999998995,
+       41.77998899999511
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq5,292：面 99856 → 99856；STRETCH×1",
+      "stats": {
+       "verts": 100489,
+       "edges": 200344,
+       "faces": 99856,
+       "planes": 1,
+       "events": 60,
+       "changeSeq": 402144,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B3.local",
+      "reps": 20,
+      "median": 57.97255049999876,
+      "min": 49.74333800000022,
+      "max": 73.5269860000044,
+      "totalMs": 1177.7754449999993,
+      "overBudget": false,
+      "all": [
+       64.99899300000106,
+       73.5269860000044,
+       58.823334999993676,
+       69.64217700000154,
+       65.3399550000031,
+       59.989879000000656,
+       58.07231299999694,
+       58.6181529999958,
+       57.87278800000058,
+       59.60696099999768,
+       57.79441799999768,
+       56.60826899999665,
+       62.77968500000134,
+       55.414574000002176,
+       54.45537399999739,
+       54.15460300000268,
+       50.32820899999933,
+       49.74333800000022,
+       56.06895000000077,
+       53.93648500000563
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq9,276：面 99856 → 99860；BIRTH×4 STRETCH×1",
+      "stats": {
+       "verts": 100569,
+       "edges": 200504,
+       "faces": 99936,
+       "planes": 52,
+       "events": 160,
+       "changeSeq": 403014,
+       "planesInRegistry": 52
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B5",
+      "reps": 20,
+      "median": 75.26400800000192,
+      "min": 54.18054999999731,
+      "max": 83.91849799999909,
+      "totalMs": 1462.7547510000077,
+      "overBudget": false,
+      "all": [
+       59.2755460000044,
+       56.879822000002605,
+       57.95648400000209,
+       54.18054999999731,
+       72.79970599999797,
+       71.45641900000192,
+       67.58309000000008,
+       70.17749600000388,
+       72.46517999999924,
+       77.26267599999846,
+       74.72011000000202,
+       75.80790600000182,
+       76.54439799999818,
+       80.14070599999832,
+       78.48784700000397,
+       83.68662100000074,
+       83.91849799999909,
+       82.6612610000011,
+       83.61143799999991,
+       83.13899699999456
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq13,260：{\"face\":4369}"
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "grid",
+   "N": 100000,
+   "mode": "global",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3"
+   ]
+  },
+  "at": "2026-12-19T03:30:44.426Z",
+  "runs": [],
+  "skipped": [
+   {
+    "op": "B1B4",
+    "deadAt": 10000
+   },
+   {
+    "op": "B2",
+    "deadAt": 10000
+   },
+   {
+    "op": "B3",
+    "deadAt": 10000
+   }
+  ]
+ },
+ {
+  "spec": {
+   "job": "C",
+   "model": "cubes",
+   "N": 1000,
+   "ops": [
+    "clone",
+    "toBrep",
+    "transformAll"
+   ]
+  },
+  "at": "2026-12-19T03:30:44.427Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "C",
+     "model": "cubes",
+     "N": 1000,
+     "ops": [
+      "clone",
+      "toBrep",
+      "transformAll"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 53.575503999999995,
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 0,
+       "changeSeq": 4342,
+       "planesInRegistry": 34
+      }
+     },
+     {
+      "ev": "result",
+      "op": "clone",
+      "reps": 1,
+      "median": 7.070175000000006,
+      "min": 7.070175000000006,
+      "max": 7.070175000000006,
+      "totalMs": 7.070175000000006,
+      "overBudget": false,
+      "all": [
+       7.070175000000006
+      ],
+      "errors": [],
+      "notes": [],
+      "cloneHeap": 3485304,
+      "cloneStats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 0,
+       "changeSeq": 4342,
+       "planesInRegistry": 34
+      }
+     },
+     {
+      "ev": "result",
+      "op": "toBrep",
+      "reps": 1,
+      "median": 1.447067000000004,
+      "min": 1.447067000000004,
+      "max": 1.447067000000004,
+      "totalMs": 1.447067000000004,
+      "overBudget": false,
+      "all": [
+       1.447067000000004
+      ],
+      "errors": [],
+      "notes": [],
+      "snapFaces": 1002,
+      "snapVerts": 1336
+     },
+     {
+      "ev": "result",
+      "op": "transformAll",
+      "reps": 1,
+      "median": 555.719241,
+      "min": 555.719241,
+      "max": 555.719241,
+      "totalMs": 555.719241,
+      "overBudget": false,
+      "all": [
+       555.719241
+      ],
+      "errors": [],
+      "notes": [],
+      "events": "STRETCH×1",
+      "stats": {
+       "verts": 1336,
+       "edges": 2004,
+       "faces": 1002,
+       "planes": 34,
+       "events": 1,
+       "changeSeq": 7682,
+       "planesInRegistry": 34
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "C",
+   "model": "cubes",
+   "N": 10000,
+   "ops": [
+    "clone",
+    "toBrep",
+    "transformAll"
+   ]
+  },
+  "at": "2026-12-19T03:30:45.229Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "C",
+     "model": "cubes",
+     "N": 10000,
+     "ops": [
+      "clone",
+      "toBrep",
+      "transformAll"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 294.99463099999997,
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 0,
+       "changeSeq": 43342,
+       "planesInRegistry": 72
+      }
+     },
+     {
+      "ev": "result",
+      "op": "clone",
+      "reps": 1,
+      "median": 63.78279100000003,
+      "min": 63.78279100000003,
+      "max": 63.78279100000003,
+      "totalMs": 63.78279100000003,
+      "overBudget": false,
+      "all": [
+       63.78279100000003
+      ],
+      "errors": [],
+      "notes": [],
+      "cloneHeap": 33943208,
+      "cloneStats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 0,
+       "changeSeq": 43342,
+       "planesInRegistry": 72
+      }
+     },
+     {
+      "ev": "result",
+      "op": "toBrep",
+      "reps": 1,
+      "median": 16.042709999999943,
+      "min": 16.042709999999943,
+      "max": 16.042709999999943,
+      "totalMs": 16.042709999999943,
+      "overBudget": false,
+      "all": [
+       16.042709999999943
+      ],
+      "errors": [],
+      "notes": [],
+      "snapFaces": 10002,
+      "snapVerts": 13336
+     },
+     {
+      "ev": "result",
+      "op": "transformAll",
+      "reps": 1,
+      "median": 20523.459104999998,
+      "min": 20523.459104999998,
+      "max": 20523.459104999998,
+      "totalMs": 20523.459104999998,
+      "overBudget": false,
+      "all": [
+       20523.459104999998
+      ],
+      "errors": [],
+      "notes": [],
+      "events": "STRETCH×1",
+      "stats": {
+       "verts": 13336,
+       "edges": 20004,
+       "faces": 10002,
+       "planes": 72,
+       "events": 1,
+       "changeSeq": 76682,
+       "planesInRegistry": 72
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "C",
+   "model": "cubes",
+   "N": 100000,
+   "ops": [
+    "clone",
+    "toBrep",
+    "transformAll"
+   ]
+  },
+  "at": "2026-12-19T03:31:06.463Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "C",
+     "model": "cubes",
+     "N": 100000,
+     "ops": [
+      "clone",
+      "toBrep",
+      "transformAll"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 2289.901323,
+      "stats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 0,
+       "changeSeq": 433342,
+       "planesInRegistry": 154
+      }
+     },
+     {
+      "ev": "result",
+      "op": "clone",
+      "reps": 1,
+      "median": 714.4200739999997,
+      "min": 714.4200739999997,
+      "max": 714.4200739999997,
+      "totalMs": 714.4200739999997,
+      "overBudget": false,
+      "all": [
+       714.4200739999997
+      ],
+      "errors": [],
+      "notes": [],
+      "cloneHeap": 346167640,
+      "cloneStats": {
+       "verts": 133336,
+       "edges": 200004,
+       "faces": 100002,
+       "planes": 154,
+       "events": 0,
+       "changeSeq": 433342,
+       "planesInRegistry": 154
+      }
+     },
+     {
+      "ev": "result",
+      "op": "toBrep",
+      "reps": 1,
+      "median": 216.52001000000018,
+      "min": 216.52001000000018,
+      "max": 216.52001000000018,
+      "totalMs": 216.52001000000018,
+      "overBudget": false,
+      "all": [
+       216.52001000000018
+      ],
+      "errors": [],
+      "notes": [],
+      "snapFaces": 100002,
+      "snapVerts": 133336
+     },
+     {
+      "ev": "timeout",
+      "op": "transformAll",
+      "spentMs": 0,
+      "calls": [
+       "clone",
+       "toBrep"
+      ]
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "C",
+   "model": "grid",
+   "N": 1000,
+   "ops": [
+    "clone",
+    "toBrep",
+    "transformAll"
+   ]
+  },
+  "at": "2026-12-19T03:32:09.722Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "C",
+     "model": "grid",
+     "N": 1000,
+     "ops": [
+      "clone",
+      "toBrep",
+      "transformAll"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 43.506225,
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 4225,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "clone",
+      "reps": 1,
+      "median": 7.687666000000007,
+      "min": 7.687666000000007,
+      "max": 7.687666000000007,
+      "totalMs": 7.687666000000007,
+      "overBudget": false,
+      "all": [
+       7.687666000000007
+      ],
+      "errors": [],
+      "notes": [],
+      "cloneHeap": 3867560,
+      "cloneStats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 4225,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "toBrep",
+      "reps": 1,
+      "median": 1.5972950000000026,
+      "min": 1.5972950000000026,
+      "max": 1.5972950000000026,
+      "totalMs": 1.5972950000000026,
+      "overBudget": false,
+      "all": [
+       1.5972950000000026
+      ],
+      "errors": [],
+      "notes": [],
+      "snapFaces": 1024,
+      "snapVerts": 1089
+     },
+     {
+      "ev": "result",
+      "op": "transformAll",
+      "reps": 1,
+      "median": 608.31436,
+      "min": 608.31436,
+      "max": 608.31436,
+      "totalMs": 608.31436,
+      "overBudget": false,
+      "all": [
+       608.31436
+      ],
+      "errors": [],
+      "notes": [],
+      "events": "STRETCH×1",
+      "stats": {
+       "verts": 1089,
+       "edges": 2112,
+       "faces": 1024,
+       "planes": 1,
+       "events": 1,
+       "changeSeq": 7362,
+       "planesInRegistry": 1
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "C",
+   "model": "grid",
+   "N": 10000,
+   "ops": [
+    "clone",
+    "toBrep",
+    "transformAll"
+   ]
+  },
+  "at": "2026-12-19T03:32:10.574Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "C",
+     "model": "grid",
+     "N": 10000,
+     "ops": [
+      "clone",
+      "toBrep",
+      "transformAll"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 288.45430600000003,
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 40401,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "clone",
+      "reps": 1,
+      "median": 65.70487199999997,
+      "min": 65.70487199999997,
+      "max": 65.70487199999997,
+      "totalMs": 65.70487199999997,
+      "overBudget": false,
+      "all": [
+       65.70487199999997
+      ],
+      "errors": [],
+      "notes": [],
+      "cloneHeap": 36789576,
+      "cloneStats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 40401,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "toBrep",
+      "reps": 1,
+      "median": 16.57204999999999,
+      "min": 16.57204999999999,
+      "max": 16.57204999999999,
+      "totalMs": 16.57204999999999,
+      "overBudget": false,
+      "all": [
+       16.57204999999999
+      ],
+      "errors": [],
+      "notes": [],
+      "snapFaces": 10000,
+      "snapVerts": 10201
+     },
+     {
+      "ev": "result",
+      "op": "transformAll",
+      "reps": 1,
+      "median": 29237.105739,
+      "min": 29237.105739,
+      "max": 29237.105739,
+      "totalMs": 29237.105739,
+      "overBudget": false,
+      "all": [
+       29237.105739
+      ],
+      "errors": [],
+      "notes": [],
+      "events": "STRETCH×1",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 1,
+       "changeSeq": 70602,
+       "planesInRegistry": 1
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "C",
+   "model": "grid",
+   "N": 100000,
+   "ops": [
+    "clone",
+    "toBrep",
+    "transformAll"
+   ]
+  },
+  "at": "2026-12-19T03:32:38.847Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "C",
+     "model": "grid",
+     "N": 100000,
+     "ops": [
+      "clone",
+      "toBrep",
+      "transformAll"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 2530.187192,
+      "stats": {
+       "verts": 100489,
+       "edges": 200344,
+       "faces": 99856,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 400689,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "clone",
+      "reps": 1,
+      "median": 711.2364500000003,
+      "min": 711.2364500000003,
+      "max": 711.2364500000003,
+      "totalMs": 711.2364500000003,
+      "overBudget": false,
+      "all": [
+       711.2364500000003
+      ],
+      "errors": [],
+      "notes": [],
+      "cloneHeap": 366344888,
+      "cloneStats": {
+       "verts": 100489,
+       "edges": 200344,
+       "faces": 99856,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 400689,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "toBrep",
+      "reps": 1,
+      "median": 246.07241500000055,
+      "min": 246.07241500000055,
+      "max": 246.07241500000055,
+      "totalMs": 246.07241500000055,
+      "overBudget": false,
+      "all": [
+       246.07241500000055
+      ],
+      "errors": [],
+      "notes": [],
+      "snapFaces": 99856,
+      "snapVerts": 100489
+     },
+     {
+      "ev": "timeout",
+      "op": "transformAll",
+      "spentMs": 0,
+      "calls": [
+       "clone",
+       "toBrep"
+      ]
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ },
+ {
+  "spec": {
+   "job": "B",
+   "model": "grid",
+   "N": 10000,
+   "mode": "global",
+   "ops": [
+    "B1B4",
+    "B2",
+    "B3"
+   ]
+  },
+  "at": "2026-12-19T03:34:34.540Z",
+  "runs": [
+   {
+    "spec": {
+     "job": "B",
+     "model": "grid",
+     "N": 10000,
+     "mode": "global",
+     "ops": [
+      "B1B4",
+      "B2",
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 289.245112,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 40401,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "timeout",
+      "op": "B1.global",
+      "spentMs": 59466.166324,
+      "doneCalls": {
+       "B1.global": [
+        3883.8611379999998,
+        3882.31931,
+        4134.39553,
+        4103.4146089999995,
+        3760.5776159999987,
+        3890.871753000003,
+        4040.287794,
+        3762.791013000002,
+        3867.6384560000006,
+        3669.339796,
+        4117.425687000003,
+        4110.443461999996,
+        4124.643218999998,
+        4147.018466000001,
+        3971.1384749999997
+       ],
+       "B4.global": [
+        274.68268999999964,
+        274.72175199999947,
+        264.66230899999937,
+        290.73397900000055,
+        285.3519359999991,
+        280.29642800000147,
+        280.4241320000001,
+        294.1833959999931,
+        316.004445999999,
+        286.65088000000105,
+        277.4075759999978,
+        300.50702699999965,
+        293.0658949999997,
+        272.73786400000245,
+        287.1309540000002
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "spec": {
+     "job": "B",
+     "model": "grid",
+     "N": 10000,
+     "mode": "global",
+     "ops": [
+      "B2",
+      "B3"
+     ]
+    },
+    "events": [
+     {
+      "ev": "ready",
+      "buildMs": 297.84480800000006,
+      "build": "fromBrep",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 0,
+       "changeSeq": 40401,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "result",
+      "op": "B2.global",
+      "reps": 15,
+      "median": 4020.607630999999,
+      "min": 3607.8179359999995,
+      "max": 4565.170183999999,
+      "totalMs": 60957.084497,
+      "overBudget": true,
+      "all": [
+       3883.760851,
+       3826.4706030000007,
+       4020.607630999999,
+       3995.874529999999,
+       4565.170183999999,
+       4289.964545999999,
+       3607.8179359999995,
+       3928.565053000002,
+       4204.845903999998,
+       3877.962053000003,
+       4139.142064,
+       3979.8958859999984,
+       4304.986070000006,
+       4211.034055999997,
+       4120.987130000001
+      ],
+      "errors": [],
+      "notes": [],
+      "first": "sq1,87：面 10000 → 10000；STRETCH×1",
+      "stats": {
+       "verts": 10201,
+       "edges": 20200,
+       "faces": 10000,
+       "planes": 1,
+       "events": 15,
+       "changeSeq": 190476,
+       "planesInRegistry": 1
+      }
+     },
+     {
+      "ev": "timeout",
+      "op": "B3.global",
+      "spentMs": 58751.02537300003,
+      "doneCalls": {
+       "B2.global": [
+        3883.760851,
+        3826.4706030000007,
+        4020.607630999999,
+        3995.874529999999,
+        4565.170183999999,
+        4289.964545999999,
+        3607.8179359999995,
+        3928.565053000002,
+        4204.845903999998,
+        3877.962053000003,
+        4139.142064,
+        3979.8958859999984,
+        4304.986070000006,
+        4211.034055999997,
+        4120.987130000001
+       ],
+       "B3.global": [
+        3785.9559630000003,
+        3763.037675000007,
+        4046.710665000006,
+        3945.2425800000055,
+        4116.72755299999,
+        4109.896046000009,
+        4286.223316999996,
+        4411.039235000004,
+        4356.886264000001,
+        4485.285621000003,
+        4418.598332000009,
+        4843.095503000004,
+        4028.7804849999957,
+        4153.546134000004
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "skipped": []
+ }
+]
