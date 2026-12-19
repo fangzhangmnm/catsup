@@ -1,337 +1,361 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2678" viewBox="0 0 1560 2678" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="2678" fill="#fcfcfa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2895" viewBox="0 0 1560 2895" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="2895" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · brep 的数学（硬表面的定义）</text>
 <text x="24.0" y="58.0" font-size="14" fill="#333" font-weight="normal" text-anchor="start">硬表面是什么：数据、不变量、容差、面的两侧。只写应然。怎么存 = 数据契约（BRep 工单第 3 刀）；引擎怎么做 = 第 7 刀。</text>
-<text x="24.0" y="78.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">带引号的是 user 的原话；【判断】= Claude Fable 5.2 照依据推的，user 没说过；【待核】= 等 BRep 工单第 2 刀读老内核的函数体。 as-of 2026-12-18。</text>
-<rect x="24.0" y="102.5" width="1512.0" height="103.0" rx="8" fill="#fff8ee" stroke="#c8660a" stroke-width="1.6"/>
+<text x="24.0" y="78.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">带引号的是 user 的原话；【判断】= Claude Fable 5.2 照依据推的，user 没说过；【试行】= user 2026-12-19 说先试、发现有坑再从头来的（回头的条件见文字版 N18）。 as-of 2026-12-19。</text>
+<rect x="24.0" y="102.5" width="1512.0" height="142.0" rx="8" fill="#fff8ee" stroke="#c8660a" stroke-width="1.6"/>
 <text x="38.0" y="124.5" font-size="14" fill="#c8660a" font-weight="bold" text-anchor="start">元要求（user 2026-12-18）</text>
 <text x="38.0" y="146.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不当权威。user 2026-12-18：「不要当权威，有错就说，勇于批判权威。尤其是brep早期开发阶段」。发现这一页错了，或者和代码、和更好的做法对不上，就说出来，改这一页。</text>
 <text x="38.0" y="167.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">图和文字对齐。user 2026-12-18：「和一个专门讲brep数学的golden svg对齐（专门开一个文件夹放这种子话题）」。这一页的图（.svg）和文字版（.md）由同一个脚本从同一份内容生成。</text>
 <text x="38.0" y="188.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不是冻住的。user 2026-12-18：「定义也可以第二刀再慢慢进化，而不是一开始做完美frozen」。BRep 工单第 2 刀起，每核出一处和这一页不一样的，回写这一页。</text>
-<text x="24.0" y="247.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D1　是什么</text>
-<text x="24.0" y="265.5" font-size="14" fill="#111" font-weight="normal" text-anchor="start">硬表面（几何类型 brep）是三维空间里的一组点、线段和平面上的区域，满足 D3。没有体：封不封闭不是数据。</text>
-<text x="24.0" y="313.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D2　数据</text>
-<rect x="24" y="327.5" width="900" height="28" fill="#37474f"/>
-<text x="32.0" y="346.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">词</text>
-<text x="168.0" y="346.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">定义</text>
-<rect x="24" y="355.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="372.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">坐标</text>
-<text x="168.0" y="372.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">定义自己的直角坐标，右手系，单位米。</text>
-<rect x="24" y="383.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="400.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">点</text>
-<text x="168.0" y="400.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">空间里的一个点。</text>
-<rect x="24" y="411.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="428.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">边</text>
-<text x="168.0" y="428.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两个不同的点之间的线段，含两个端点。</text>
-<rect x="24" y="439.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="456.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">关联、相邻</text>
-<text x="168.0" y="456.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点是边的端点，叫这个点和这条边关联；两条边有公共端点，叫这两条边相邻。</text>
-<rect x="24" y="467.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="484.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">平面</text>
-<text x="168.0" y="484.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这份 brep 里存着有限的几个平面，不分正负。每张面记着其中一个。</text>
-<rect x="24" y="495.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="512.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">共面</text>
-<text x="168.0" y="512.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两张面共面，当且仅当记着同一个平面。这是等价关系。新面归到哪个存着的平面是 operator 的规矩，用容差判（D3 第 9 条）。</text>
-<rect x="24" y="523.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="540.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">P 上的点和边</text>
-<text x="168.0" y="540.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">到 P 的距离不超过 τ 的点；两个端点都在 P 上的边。</text>
-<rect x="24" y="551.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="568.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">P 上的骨架</text>
-<text x="168.0" y="568.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">P 上的边正交投影到 P，再反复去掉有一个端点只被一条边用到的边，剩下的那些。</text>
+<text x="38.0" y="209.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">试行的三条。user 2026-12-19：「我们先 tentative 的试，等到时候发现有坑之后再从头再来。勇敢，要勇敢。」「我确实是想要数学性质更好更简单，这个大方向是没错的，我们也试试看。」三条 = D3 第 2 条用强的写法；平面是面上的一个值、平面之间不立</text>
+<text x="38.0" y="227.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">不变量；r 不小于 2τ。</text>
+<text x="24.0" y="286.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D1　是什么</text>
+<text x="24.0" y="304.5" font-size="14" fill="#111" font-weight="normal" text-anchor="start">硬表面（几何类型 brep）是三维空间里的一组点、线段和平面上的区域，满足 D3。没有体：封不封闭不是数据。</text>
+<text x="24.0" y="352.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D2　数据</text>
+<rect x="24" y="366.5" width="900" height="28" fill="#37474f"/>
+<text x="32.0" y="385.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">词</text>
+<text x="168.0" y="385.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">定义</text>
+<rect x="24" y="394.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="411.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">坐标</text>
+<text x="168.0" y="411.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">定义自己的直角坐标，右手系，单位米。</text>
+<rect x="24" y="422.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="439.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">点</text>
+<text x="168.0" y="439.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">空间里的一个点。</text>
+<rect x="24" y="450.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="467.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">边</text>
+<text x="168.0" y="467.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两个不同的点之间的线段，含两个端点。</text>
+<rect x="24" y="478.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="495.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">关联、相邻</text>
+<text x="168.0" y="495.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点是边的端点，叫这个点和这条边关联；两条边有公共端点，叫这两条边相邻。</text>
+<rect x="24" y="506.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="523.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">距离</text>
+<text x="168.0" y="523.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两个元素各取一点，这两点的距离的最小值。边取整条线段，含两个端点。</text>
+<rect x="24" y="534.5" width="900" height="45" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="551.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">平面</text>
+<text x="168.0" y="551.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每张面带着一个平面，不分正负。平面是面上的一个值，不是另外一张表里的东西，没有自己的身份。【试行】user 2026-12-19：「</text>
+<text x="168.0" y="568.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">我也喜欢平面不是特殊的几何体」。</text>
 <rect x="24" y="579.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="596.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">区域</text>
-<text x="168.0" y="596.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">从 P 里去掉骨架之后，剩下的部分的一个有界的连通分支。</text>
+<text x="32.0" y="596.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">共面</text>
+<text x="168.0" y="596.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">两张面共面，当且仅当带着的平面的值相等。这是等价关系。面出生、被切开、两张并成一张时带哪个值，是 operator 的约定（D6）。</text>
 <rect x="24" y="607.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="624.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面</text>
-<text x="168.0" y="624.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个存着的平面 P 和 P 上的一块区域 R。没有厚度，没有朝向。</text>
-<rect x="24" y="635.5" width="900" height="45" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="652.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面的 loop</text>
-<text x="168.0" y="652.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">R 的边界落在骨架上的部分的一个连通分支，写成首尾相接的一圈带方向的边。挨着 R 外面无界那一块的是外 loop，其余每个是一个</text>
-<text x="168.0" y="669.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">洞。</text>
-<rect x="24" y="680.5" width="900" height="45" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="697.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面的一侧</text>
-<text x="168.0" y="697.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">P 把空间分成两个开的半空间。面的一侧 = 这张面和其中一个半空间配成的一对。每张面恰好两侧；两侧对称，没有哪一侧叫正面。等</text>
-<text x="168.0" y="714.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">价的两种说法（右手定则对应）：P 的两个单位法向之一；沿外 loop 走的两个方向之一。【判断】</text>
-<rect x="24" y="725.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="742.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">同侧</text>
-<text x="168.0" y="742.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">同一个平面上的两张面，对着同一个半空间的两个侧。</text>
-<rect x="24" y="753.5" width="900" height="45" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="770.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">相邻的侧</text>
-<text x="168.0" y="770.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">在一条边的内部取一点，取一个足够小的球，去掉挂在这条边上的所有面，剩下几个楔形。挨着同一个楔形的两个侧，叫隔着这条边相</text>
-<text x="168.0" y="787.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">邻。边只挂一张面时，这张面的两侧互相相邻。【判断】</text>
-<rect x="24" y="798.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="815.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">侧上的值</text>
-<text x="168.0" y="815.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">「背面」、材质这一类，是全体的侧这个集合上的函数。现在没有；归 BRep 工单第 14 刀。</text>
-<rect x="24" y="826.5" width="900" height="45" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="843.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">edge_chain</text>
-<text x="168.0" y="843.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一串有先后的边，相邻两条有公共端点；首尾相接叫闭合。种类 circle、arc、polyline；circle 和 arc 带参数（圆心、半径、法</text>
-<text x="168.0" y="860.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">向、起始方向、段数；arc 另有起止）。一条边至多属于一个 edge_chain。</text>
-<rect x="24" y="871.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="888.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">标记</text>
-<text x="168.0" y="888.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边上 smooth、hidden、auxiliary，面上 hidden，意思和 mesh 的同名 attribute 相同。没有 smooth 的边是硬边。【判断】</text>
-<rect x="946.0" y="327.5" width="590.0" height="318.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
-<text x="958.0" y="347.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图一　面 = 存着的平面 P + P 上的一块区域 R；面的 loop</text>
-<path d="M 972.0,367.5 L 1512.0,367.5 L 1512.0,577.5 L 972.0,577.5 Z M 1022.0,422.5 L 1112.0,422.5 L 1112.0,497.5 L 1022.0,497.5 Z M 1202.0,462.5 L 1292.0,462.5 L 1292.0,532.5 L 1202.0,532.5 Z M 1402.0,577.5 L 1367.0,517.5 L 1437.0,517.5 Z" fill="#dcebfb" fill-rule="evenodd" stroke="none"/>
-<line x1="972.0" y1="367.5" x2="1512.0" y2="367.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1512.0" y1="367.5" x2="1512.0" y2="577.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1512.0" y1="577.5" x2="972.0" y2="577.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="972.0" y1="577.5" x2="972.0" y2="367.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<circle cx="972.0" cy="367.5" r="3.6" fill="#222"/>
-<circle cx="1512.0" cy="367.5" r="3.6" fill="#222"/>
-<circle cx="1512.0" cy="577.5" r="3.6" fill="#222"/>
-<circle cx="972.0" cy="577.5" r="3.6" fill="#222"/>
-<line x1="1022.0" y1="422.5" x2="1112.0" y2="422.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1112.0" y1="422.5" x2="1112.0" y2="497.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1112.0" y1="497.5" x2="1022.0" y2="497.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1022.0" y1="497.5" x2="1022.0" y2="422.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<circle cx="1022.0" cy="422.5" r="3.6" fill="#222"/>
-<circle cx="1112.0" cy="422.5" r="3.6" fill="#222"/>
-<circle cx="1112.0" cy="497.5" r="3.6" fill="#222"/>
-<circle cx="1022.0" cy="497.5" r="3.6" fill="#222"/>
-<line x1="1202.0" y1="462.5" x2="1292.0" y2="462.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1292.0" y1="462.5" x2="1292.0" y2="532.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1292.0" y1="532.5" x2="1202.0" y2="532.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1202.0" y1="532.5" x2="1202.0" y2="462.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<circle cx="1202.0" cy="462.5" r="3.6" fill="#222"/>
-<circle cx="1292.0" cy="462.5" r="3.6" fill="#222"/>
-<circle cx="1292.0" cy="532.5" r="3.6" fill="#222"/>
-<circle cx="1202.0" cy="532.5" r="3.6" fill="#222"/>
-<line x1="1402.0" y1="577.5" x2="1367.0" y2="517.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1367.0" y1="517.5" x2="1437.0" y2="517.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="1437.0" y1="517.5" x2="1402.0" y2="577.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
-<circle cx="1402.0" cy="577.5" r="3.6" fill="#222"/>
-<circle cx="1367.0" cy="517.5" r="3.6" fill="#222"/>
-<circle cx="1437.0" cy="517.5" r="3.6" fill="#222"/>
-<line x1="1247.0" y1="367.5" x2="1247.0" y2="462.5" stroke="#6b4fa0" stroke-width="3" stroke-linecap="round"/>
-<circle cx="1247.0" cy="367.5" r="3.6" fill="#222"/>
-<circle cx="1247.0" cy="462.5" r="3.6" fill="#222"/>
-<line x1="1512.0" y1="427.5" x2="1442.0" y2="412.5" stroke="#666" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 4"/>
-<line x1="1442.0" y1="412.5" x2="1417.0" y2="452.5" stroke="#666" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 4"/>
-<circle cx="1512.0" cy="427.5" r="3.6" fill="#222"/>
-<circle cx="1442.0" cy="412.5" r="3.6" fill="#666"/>
-<circle cx="1417.0" cy="452.5" r="3.6" fill="#666"/>
-<polygon points="1101.0,367.5 1091.9,363.4 1091.9,371.6" fill="#1f5fbf"/>
-<polygon points="1512.0,496.5 1516.1,487.4 1507.9,487.4" fill="#1f5fbf"/>
-<polygon points="1323.0,577.5 1332.1,581.6 1332.1,573.4" fill="#1f5fbf"/>
-<polygon points="972.0,448.5 967.9,457.6 976.1,457.6" fill="#1f5fbf"/>
-<text x="990.0" y="557.5" font-size="18" fill="#1f5fbf" font-weight="bold" text-anchor="start">R</text>
-<text x="1050.0" y="464.5" font-size="13" fill="#333" font-weight="normal" text-anchor="start">洞</text>
-<text x="1258.0" y="417.5" font-size="12.5" fill="#6b4fa0" font-weight="normal" text-anchor="start">桥：loop 来回各走一次</text>
-<text x="1184.0" y="563.5" font-size="12.5" fill="#b3261e" font-weight="normal" text-anchor="start">缝：这个点 loop 经过两次</text>
-<circle cx="1402.0" cy="577.5" r="5" fill="#b3261e"/>
-<text x="1324.0" y="397.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">悬着的线：不在 loop 里</text>
-<text x="958.0" y="601.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">外 loop 沿桥进去、绕洞一圈、再出来。骨架 = 去掉悬着的线之后的边；区域 = 骨架把 P 分出来</text>
-<text x="958.0" y="620.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的有界的连通分支。洞里有没有另一张面，不归这张面管。</text>
-<rect x="946.0" y="661.5" width="590.0" height="316.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
-<text x="958.0" y="681.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图二　面的两侧；隔着一条边相邻的侧（顺着边看过去）</text>
-<path d="M 1046.0,773.5 L 1108.0,773.5 A 62 62 0 0 0 1046.0,711.5 Z" fill="#ffe0b2" stroke="none"/>
-<path d="M 1046.0,773.5 L 1046.0,711.5 A 62 62 0 1 0 1108.0,773.5 Z" fill="#c8e6c9" stroke="none"/>
-<line x1="1046.0" y1="773.5" x2="1122.0" y2="773.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
-<line x1="1046.0" y1="773.5" x2="1046.0" y2="697.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
-<circle cx="1046.0" cy="773.5" r="5" fill="#b3261e"/>
-<circle cx="1241.0" cy="773.5" r="62" fill="#c8e6c9"/>
-<line x1="1241.0" y1="773.5" x2="1317.0" y2="773.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
-<circle cx="1241.0" cy="773.5" r="5" fill="#b3261e"/>
-<path d="M 1276.4,762.0 A 37.2 37.2 0 1 0 1276.4,785.0" fill="none" stroke="#00695c" stroke-width="1.8"/>
-<polygon points="1276.4,785.0 1277.2,777.0 1271.0,779.1" fill="#00695c"/>
-<path d="M 1436.0,773.5 L 1436.0,711.5 A 62 62 0 0 0 1382.3,804.5 Z" fill="#ffe0b2" stroke="none"/>
-<path d="M 1436.0,773.5 L 1382.3,804.5 A 62 62 0 0 0 1489.7,804.5 Z" fill="#c8e6c9" stroke="none"/>
-<path d="M 1436.0,773.5 L 1489.7,804.5 A 62 62 0 0 0 1436.0,711.5 Z" fill="#d1c4e9" stroke="none"/>
-<line x1="1436.0" y1="773.5" x2="1436.0" y2="697.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
-<line x1="1436.0" y1="773.5" x2="1370.2" y2="811.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
-<line x1="1436.0" y1="773.5" x2="1501.8" y2="811.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
-<circle cx="1436.0" cy="773.5" r="5" fill="#b3261e"/>
-<text x="1046.0" y="865.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="middle">边挂 2 张面：2 个楔形</text>
-<text x="1046.0" y="882.5" font-size="11.5" fill="#444" font-weight="normal" text-anchor="middle">每个楔形挨着两张面各一侧</text>
-<text x="1241.0" y="865.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="middle">边挂 1 张面：1 个楔形</text>
-<text x="1241.0" y="882.5" font-size="11.5" fill="#444" font-weight="normal" text-anchor="middle">这张面的两侧互相相邻</text>
-<text x="1436.0" y="865.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="middle">边挂 3 张面：3 个楔形</text>
-<text x="1436.0" y="882.5" font-size="11.5" fill="#444" font-weight="normal" text-anchor="middle">每个楔形挨着相邻两张面各一侧</text>
-<text x="958.0" y="905.5" font-size="12" fill="#666" font-weight="normal" text-anchor="start">红点 = 边；黑线 = 挂在边上的面；一种颜色 = 一个楔形。</text>
-<text x="958.0" y="925.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把相邻的侧连起来：封闭的方块连成 2 片（外面、里面）；一张开口的片连成 1 片；莫比乌斯带连</text>
-<text x="958.0" y="944.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">成 1 片。「背面」、材质以后是定义在侧上的值（第 14 刀）。</text>
-<text x="24.0" y="1021.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D3　不变量</text>
-<text x="127.0" y="1021.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">每条命令做完都成立；范围是同一份 brep。</text>
-<text x="24.0" y="1041.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">1.</text>
-<text x="50.0" y="1041.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">每个点的每个坐标是 Q 的整数倍，大小不超过 L。</text>
-<text x="24.0" y="1066.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">2.</text>
-<text x="50.0" y="1066.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">任意两个不同的元素（点或边）：关联或者相邻的，只在公共的点上相遇；其余的，距离大于 r。【两条不相邻的边「距离大于 r」待核】</text>
-<text x="24.0" y="1090.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">3.</text>
-<text x="50.0" y="1090.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">每个点至少和一条边关联。</text>
-<text x="24.0" y="1115.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">4.</text>
-<text x="50.0" y="1115.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">任意两个点之间至多一条边。</text>
-<text x="24.0" y="1139.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">5.</text>
-<text x="50.0" y="1139.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">对每个存着的平面 P：P 上的点和边正交投影到 P 之后，第 2 条仍然成立。</text>
-<text x="24.0" y="1164.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">6.</text>
-<text x="50.0" y="1164.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">面的 loop 上的每条边都是 P 上的边。（面是平的；τ 的规程见 D5。）</text>
-<text x="24.0" y="1188.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">7.</text>
-<text x="50.0" y="1188.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">面的 R 恰好是一块区域。</text>
-<text x="24.0" y="1213.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">8.</text>
-<text x="50.0" y="1213.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">没有两张面的 loop 完全相同。</text>
-<text x="24.0" y="1237.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">9.</text>
-<text x="50.0" y="1237.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">存着的平面两两不在彼此的容差以内。【待核：老内核用法向夹角和到原点的距离两个门槛，结果和原点、先后有关；第 2 刀争取改成只用 τ】</text>
-<rect x="24.0" y="1270.0" width="492.0" height="232.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
-<text x="36.0" y="1290.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图三　D3 第 2 条：关联或者相邻，否则距离大于 r</text>
-<rect x="44.0" y="1356.0" width="252.0" height="52" rx="26" fill="#fff3e0" stroke="#c8660a" stroke-width="1.3" stroke-dasharray="5 4"/>
-<line x1="70.0" y1="1382.0" x2="270.0" y2="1382.0" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>
-<line x1="270.0" y1="1382.0" x2="400.0" y2="1324.0" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>
-<circle cx="70.0" cy="1382.0" r="3.6" fill="#222"/>
-<circle cx="270.0" cy="1382.0" r="3.6" fill="#222"/>
-<circle cx="400.0" cy="1324.0" r="3.6" fill="#222"/>
-<text x="46.0" y="1349.0" font-size="11.5" fill="#c8660a" font-weight="normal" text-anchor="start">离这条边 r 以内</text>
-<circle cx="220.0" cy="1320.0" r="4" fill="#2e7d32"/>
-<text x="229.0" y="1324.0" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="start">距离大于 r：可以</text>
-<line x1="174.0" y1="1364.0" x2="186.0" y2="1376.0" stroke="#b3261e" stroke-width="2.2" stroke-linecap="round"/>
-<line x1="174.0" y1="1376.0" x2="186.0" y2="1364.0" stroke="#b3261e" stroke-width="2.2" stroke-linecap="round"/>
-<text x="46.0" y="1426.0" font-size="12" fill="#b3261e" font-weight="normal" text-anchor="start">✕ 不关联、又在 r 以内：不许</text>
-<text x="306.0" y="1398.0" font-size="12" fill="#333" font-weight="normal" text-anchor="start">相邻的两条边</text>
-<text x="306.0" y="1414.0" font-size="12" fill="#333" font-weight="normal" text-anchor="start">只在公共端点相遇</text>
-<text x="36.0" y="1466.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「同一个」只指存着的同一个元素；归并只发生在新元素进来的那一刻。</text>
-<rect x="534.0" y="1270.0" width="492.0" height="232.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
-<text x="546.0" y="1290.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图四　点到平面：τ 以内算在 P 上（从侧面看）</text>
-<rect x="558.0" y="1346.0" width="444.0" height="60" fill="#e8f5e9" stroke="none"/>
-<line x1="558.0" y1="1346.0" x2="1002.0" y2="1346.0" stroke="#2e7d32" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="6 4"/>
-<line x1="558.0" y1="1406.0" x2="1002.0" y2="1406.0" stroke="#2e7d32" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="6 4"/>
-<line x1="558.0" y1="1376.0" x2="1002.0" y2="1376.0" stroke="#222" stroke-width="2.4" stroke-linecap="round"/>
-<text x="998.0" y="1370.0" font-size="12" fill="#222" font-weight="normal" text-anchor="end">P（存着的平面）</text>
-<text x="562.0" y="1340.0" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">τ</text>
-<line x1="628.0" y1="1360.0" x2="628.0" y2="1376.0" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
-<circle cx="628.0" cy="1360.0" r="4" fill="#1f5fbf"/>
-<line x1="708.0" y1="1387.0" x2="708.0" y2="1376.0" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
-<circle cx="708.0" cy="1387.0" r="4" fill="#1f5fbf"/>
-<line x1="788.0" y1="1369.0" x2="788.0" y2="1376.0" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
-<circle cx="788.0" cy="1369.0" r="4" fill="#1f5fbf"/>
-<line x1="858.0" y1="1395.0" x2="858.0" y2="1376.0" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
-<circle cx="858.0" cy="1395.0" r="4" fill="#1f5fbf"/>
-<text x="870.0" y="1399.0" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">在 P 上</text>
-<circle cx="738.0" cy="1324.0" r="4" fill="#666"/>
-<text x="747.0" y="1328.0" font-size="12" fill="#666" font-weight="normal" text-anchor="start">不在 P 上</text>
-<text x="546.0" y="1448.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点在格上，没法正好落在一个斜的平面上，所以用 τ。P 上的点和边投到 P 之后，</text>
-<text x="546.0" y="1466.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">再守一遍第 2 条（第 5 条）。平面是存着的有限几个；两张面共面 = 记着同一个。</text>
-<rect x="1044.0" y="1270.0" width="492.0" height="232.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
-<text x="1056.0" y="1290.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图五　D4 的三个容差（对数的尺）</text>
-<line x1="1080.0" y1="1370.0" x2="1482.0" y2="1370.0" stroke="#222" stroke-width="1.6" stroke-linecap="round"/>
-<line x1="1110.0" y1="1360.0" x2="1110.0" y2="1380.0" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>
-<text x="1110.0" y="1352.0" font-size="12.5" fill="#222" font-weight="bold" text-anchor="middle">Q = 1 µm</text>
-<text x="1110.0" y="1398.0" font-size="12" fill="#222" font-weight="normal" text-anchor="middle">坐标的格</text>
-<line x1="1273.2" y1="1360.0" x2="1273.2" y2="1380.0" stroke="#c8660a" stroke-width="2.6" stroke-linecap="round"/>
-<text x="1273.2" y="1352.0" font-size="12.5" fill="#c8660a" font-weight="bold" text-anchor="middle">r = 3 µm</text>
-<text x="1273.2" y="1398.0" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="middle">同一个点</text>
-<line x1="1452.0" y1="1360.0" x2="1452.0" y2="1380.0" stroke="#2e7d32" stroke-width="2.6" stroke-linecap="round"/>
-<text x="1452.0" y="1352.0" font-size="12.5" fill="#2e7d32" font-weight="bold" text-anchor="middle">τ = 10 µm</text>
-<text x="1452.0" y="1398.0" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="middle">在平面上</text>
-<text x="1290.0" y="1432.0" font-size="14" fill="#111" font-weight="bold" text-anchor="middle">Q &lt; r &lt; τ</text>
-<text x="1056.0" y="1466.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">引擎里别的门槛：从这三个数推出来，或者登记进 D4。</text>
-<text x="24.0" y="1546.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D4　容差和范围</text>
-<text x="24.0" y="1562.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">brep 的这几个数只在这一节定义；总的容差表（ai-docs/20261216-render-correctness-and-precision.md 第五节）引用这一节。</text>
-<rect x="24" y="1586.5" width="1512" height="28" fill="#37474f"/>
-<text x="32.0" y="1605.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">名字</text>
-<text x="102.0" y="1605.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">值</text>
-<text x="212.0" y="1605.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">管什么</text>
-<text x="632.0" y="1605.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">出处</text>
-<rect x="24" y="1614.5" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1631.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">Q</text>
-<text x="102.0" y="1631.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">1 µm</text>
-<text x="212.0" y="1631.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标的格</text>
-<text x="632.0" y="1631.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老内核立宪页</text>
-<rect x="24" y="1642.5" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1659.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">r</text>
-<text x="102.0" y="1659.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">3 µm</text>
-<text x="212.0" y="1659.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点和点、点和边、边和边多近算碰上</text>
-<text x="632.0" y="1659.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 2026-10-24：「3um可以，确实要比最小精度要大一点」</text>
-<rect x="24" y="1670.5" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="1687.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">τ</text>
-<text x="102.0" y="1687.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">10 µm</text>
-<text x="212.0" y="1687.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点到平面多近算在平面上（规程见 D5）</text>
-<text x="632.0" y="1687.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 2026-10-24：「10um够就10um，这个比较符合我的心理预期」</text>
-<rect x="24" y="1698.5" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="1715.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">L</text>
-<text x="102.0" y="1715.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2⁵³ 格</text>
-<text x="212.0" y="1715.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标的范围：双精度能精确表示的整数</text>
-<text x="632.0" y="1715.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">【判断】出界的行为、数用什么表示归 BRep 工单第 13 刀</text>
-<text x="28.0" y="1746.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1746.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">Q 小于 r，r 小于 τ。</text>
-<text x="28.0" y="1769.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1769.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这几个数是这份 brep 的一部分，明写进文件。</text>
-<text x="28.0" y="1792.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1792.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">引擎里别的门槛，要么从这几个数推出来，要么登记进这一节，写明管什么、最坏偏多少。登记表现在是空的：老内核里三个容差之外带名字的有九个，另有平面的角度门槛和写在行内的，BRep 工单第 2 刀清点、逐个定去留。</text>
-<text x="24.0" y="1853.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D5　共面容差 τ 的规程</text>
-<text x="231.1" y="1853.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">凡是定义、读取、比较共面容差的地方，文档和程序都指到这一节。</text>
-<rect x="24.0" y="1867.5" width="492.0" height="236.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="36.0" y="1890.5" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">调法</text>
-<text x="36.0" y="1913.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="1913.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">τ 是每份 brep 自己的数，新建时是 10 µm。这一纪元没有改它的命令。</text>
-<text x="36.0" y="1937.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="1937.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后改一份 brep 的 τ，走一条专门的命令，不是视图设置、不是偏好。收紧：</text>
-<text x="50.0" y="1955.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">列出不再平的面，问折开还是取消。放宽：列出会变成同一个平面的、会并掉的点</text>
-<text x="50.0" y="1973.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">和边，问做还是取消。</text>
-<text x="36.0" y="1997.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="1997.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改出厂的 10 µm 要 user 批，改的是这一节；已有的文件用自己存的值，不跟</text>
-<text x="50.0" y="2015.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">着变。</text>
-<text x="36.0" y="2039.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="2039.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">下限：τ 至少是落格带来的偏差的三倍（点吸到面上再落格，最多偏约 2 µm）。</text>
-<text x="36.0" y="2063.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="2063.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">来历：浮点时期是 1 mm，相距 1 mm 的两堵墙被压成一堵，出过事；user </text>
-<text x="50.0" y="2081.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2026-10-24 定成 10 µm。</text>
-<rect x="534.0" y="1867.5" width="492.0" height="236.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="546.0" y="1890.5" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">上报</text>
-<text x="546.0" y="1913.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="560.0" y="1913.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 让面不平而折开了：说折了几张面。</text>
-<text x="546.0" y="1937.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="560.0" y="1937.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 因为不平而被拒绝：说哪张面、哪个点、量到的偏差、τ 的值。</text>
-<text x="546.0" y="1961.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="560.0" y="1961.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">查出一份 brep 里有不平的面（打开文件、自检）：报个数和位置；个数多的时</text>
-<text x="560.0" y="1979.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">候写「不少于 N」，不截成看不出总数的样子。</text>
-<rect x="1044.0" y="1867.5" width="492.0" height="236.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="1056.0" y="1890.5" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">处理</text>
-<text x="1056.0" y="1913.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="1913.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">operator 造成的不平，在同一条命令里解决，只有两种结果：折开（长出真的边），</text>
-<text x="1070.0" y="1931.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">或者整步拒绝。不丢面，不把点挪回平面。</text>
-<text x="1056.0" y="1955.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="1955.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把点吸到平面上是对齐那一头的事，在命令之前。</text>
-<text x="1056.0" y="1979.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="1979.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件里带来的不平不自动修。修复是人点的一条命令：把这份几何交给结算机重新</text>
-<text x="1070.0" y="1997.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">吸收一遍。</text>
-<text x="24.0" y="2147.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D6　画线这一类 operator 的约定　　D7　什么算同一份 brep</text>
-<rect x="24.0" y="2161.5" width="560.0" height="104.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
-<text x="38.0" y="2187.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">线、矩形、圆、弧：这一步画的边让骨架上多出一块没有面的区域，而且这块区域的外 loop</text>
-<text x="38.0" y="2206.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start"> 上有这一步画的边，就长出一张面。这是加边命令上明写的参数，不是 state 的规矩。别</text>
-<text x="38.0" y="2225.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的 operator 只造自己明说要的面。</text>
-<rect x="602.0" y="2161.5" width="934.0" height="104.0" rx="8" fill="#eef4fb" stroke="#1f5fbf" stroke-width="1.5"/>
-<text x="616.0" y="2187.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">算数的：点在哪；哪两个点之间有边；每张面的 P 和 R；标记；每个 edge_chain 的成员、先后、种类、参数；D4 的几个数；以后还有侧上的值。</text>
-<text x="616.0" y="2211.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">不算数的：编号和先后；一个 loop 从哪条边数起、朝哪个方向存；几个洞谁先谁后；平面的法向取正还是取反；存法里哪一侧排在前面。</text>
-<text x="616.0" y="2235.5" font-size="13" fill="#222" font-weight="normal" text-anchor="start">没定的：两份 brep 的平面只差在容差以内，算不算同一份：等第 2 刀核过平面的不变量再写。</text>
-<text x="24.0" y="2309.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D8　这一纪元进不进</text>
-<rect x="24" y="2323.5" width="1512" height="28" fill="#37474f"/>
-<text x="32.0" y="2342.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一样</text>
-<text x="652.0" y="2342.5" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">这一纪元</text>
-<rect x="24" y="2351.5" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2368.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点、边、面（带洞）、平面、面的 hidden</text>
-<text x="652.0" y="2368.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
-<rect x="24" y="2379.5" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2396.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 smooth、hidden</text>
-<text x="652.0" y="2396.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
-<rect x="24" y="2407.5" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2424.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 auxiliary</text>
-<text x="652.0" y="2424.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：共用的读法会读它；哪个 operator 写它没定</text>
-<rect x="24" y="2435.5" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2452.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edge_chain</text>
-<text x="652.0" y="2452.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：施工排在结算机和基本的 operator 之后【判断】</text>
-<rect x="24" y="2463.5" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2480.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧（定义）</text>
-<text x="652.0" y="2480.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进；侧上的值（背面、材质）归第 14 刀和材质纪元</text>
-<rect x="24" y="2491.5" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2508.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
-<text x="652.0" y="2508.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
-<rect x="24" y="2519.5" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2536.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">uv_seam</text>
-<text x="652.0" y="2536.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后</text>
-<rect x="24" y="2547.5" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2564.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组</text>
-<text x="652.0" y="2564.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后；这一纪元不想粘的各做成组件【判断】</text>
-<rect x="24" y="2575.5" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2592.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参考线、参考点、参考圆、参考球、绘图轴、「这一步动了哪些 element」</text>
-<text x="652.0" y="2592.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是 brep 的数据</text>
-<text x="24.0" y="2627.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">推论和注释（N1–N14：推论、loop 的特殊走法、谁归 author、tolerance relation 和 sorites 悖论、格的来历、缩放、面的两侧的检验和考古、词、没定的、给后面几刀的话）在同名的 .md 里，和这张图由同一个脚本生成。</text>
-<text x="24.0" y="2646.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">生成脚本 = 同一个文件夹里的 brep的数学.gen.py。2026-12-18 Claude Fable 5.2（BRep 工单第 1 刀）。依据和没读的写在脚本的文件头。</text>
+<text x="32.0" y="624.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">P 上的点和边</text>
+<text x="168.0" y="624.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">到 P 的距离不超过 τ 的点；两个端点都在 P 上的边。</text>
+<rect x="24" y="635.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="652.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">P 上的骨架</text>
+<text x="168.0" y="652.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">P 上的边正交投影到 P，再反复去掉有一个端点只被一条边用到的边，剩下的那些。</text>
+<rect x="24" y="663.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="680.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">区域</text>
+<text x="168.0" y="680.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">从 P 里去掉骨架之后，剩下的部分的一个有界的连通分支。</text>
+<rect x="24" y="691.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="708.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面</text>
+<text x="168.0" y="708.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">它带着的平面 P 和 P 上的一块区域 R。没有厚度，没有朝向。</text>
+<rect x="24" y="719.5" width="900" height="45" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="736.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面的 loop</text>
+<text x="168.0" y="736.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">R 的边界落在骨架上的部分的一个连通分支，写成首尾相接的一圈带方向的边。挨着 R 外面无界那一块的是外 loop，其余每个是一个</text>
+<text x="168.0" y="753.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">洞。</text>
+<rect x="24" y="764.5" width="900" height="45" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="781.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面的一侧</text>
+<text x="168.0" y="781.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">P 把空间分成两个开的半空间。面的一侧 = 这张面和其中一个半空间配成的一对。每张面恰好两侧；两侧对称，没有哪一侧叫正面。等</text>
+<text x="168.0" y="798.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">价的两种说法（右手定则对应）：P 的两个单位法向之一；沿外 loop 走的两个方向之一。【判断】</text>
+<rect x="24" y="809.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="826.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">同侧</text>
+<text x="168.0" y="826.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">共面的两张面，对着同一个半空间的两个侧。</text>
+<rect x="24" y="837.5" width="900" height="45" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="854.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">相邻的侧</text>
+<text x="168.0" y="854.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">在一条边的内部取一点，取一个足够小的球，去掉挂在这条边上的所有面，剩下几个楔形。挨着同一个楔形的两个侧，叫隔着这条边相</text>
+<text x="168.0" y="871.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">邻。边只挂一张面时，这张面的两侧互相相邻。【判断】</text>
+<rect x="24" y="882.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="899.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">侧上的值</text>
+<text x="168.0" y="899.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">「背面」、材质这一类，是全体的侧这个集合上的函数。现在没有；归 BRep 工单第 14 刀。</text>
+<rect x="24" y="910.5" width="900" height="45" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="927.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">edge_chain</text>
+<text x="168.0" y="927.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一串有先后的边，相邻两条有公共端点；首尾相接叫闭合。种类 circle、arc、polyline；circle 和 arc 带参数（圆心、半径、法</text>
+<text x="168.0" y="944.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">向、起始方向、段数；arc 另有起止）。一条边至多属于一个 edge_chain。</text>
+<rect x="24" y="955.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="972.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">标记</text>
+<text x="168.0" y="972.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边上 smooth、hidden、auxiliary，面上 hidden，意思和 mesh 的同名 attribute 相同。没有 smooth 的边是硬边。【判断】</text>
+<rect x="946.0" y="366.5" width="590.0" height="318.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
+<text x="958.0" y="386.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图一　面 = 存着的平面 P + P 上的一块区域 R；面的 loop</text>
+<path d="M 972.0,406.5 L 1512.0,406.5 L 1512.0,616.5 L 972.0,616.5 Z M 1022.0,461.5 L 1112.0,461.5 L 1112.0,536.5 L 1022.0,536.5 Z M 1202.0,501.5 L 1292.0,501.5 L 1292.0,571.5 L 1202.0,571.5 Z M 1402.0,616.5 L 1367.0,556.5 L 1437.0,556.5 Z" fill="#dcebfb" fill-rule="evenodd" stroke="none"/>
+<line x1="972.0" y1="406.5" x2="1512.0" y2="406.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1512.0" y1="406.5" x2="1512.0" y2="616.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1512.0" y1="616.5" x2="972.0" y2="616.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="972.0" y1="616.5" x2="972.0" y2="406.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="972.0" cy="406.5" r="3.6" fill="#222"/>
+<circle cx="1512.0" cy="406.5" r="3.6" fill="#222"/>
+<circle cx="1512.0" cy="616.5" r="3.6" fill="#222"/>
+<circle cx="972.0" cy="616.5" r="3.6" fill="#222"/>
+<line x1="1022.0" y1="461.5" x2="1112.0" y2="461.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1112.0" y1="461.5" x2="1112.0" y2="536.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1112.0" y1="536.5" x2="1022.0" y2="536.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1022.0" y1="536.5" x2="1022.0" y2="461.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="1022.0" cy="461.5" r="3.6" fill="#222"/>
+<circle cx="1112.0" cy="461.5" r="3.6" fill="#222"/>
+<circle cx="1112.0" cy="536.5" r="3.6" fill="#222"/>
+<circle cx="1022.0" cy="536.5" r="3.6" fill="#222"/>
+<line x1="1202.0" y1="501.5" x2="1292.0" y2="501.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1292.0" y1="501.5" x2="1292.0" y2="571.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1292.0" y1="571.5" x2="1202.0" y2="571.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1202.0" y1="571.5" x2="1202.0" y2="501.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="1202.0" cy="501.5" r="3.6" fill="#222"/>
+<circle cx="1292.0" cy="501.5" r="3.6" fill="#222"/>
+<circle cx="1292.0" cy="571.5" r="3.6" fill="#222"/>
+<circle cx="1202.0" cy="571.5" r="3.6" fill="#222"/>
+<line x1="1402.0" y1="616.5" x2="1367.0" y2="556.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1367.0" y1="556.5" x2="1437.0" y2="556.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="1437.0" y1="556.5" x2="1402.0" y2="616.5" stroke="#222" stroke-width="2.2" stroke-linecap="round"/>
+<circle cx="1402.0" cy="616.5" r="3.6" fill="#222"/>
+<circle cx="1367.0" cy="556.5" r="3.6" fill="#222"/>
+<circle cx="1437.0" cy="556.5" r="3.6" fill="#222"/>
+<line x1="1247.0" y1="406.5" x2="1247.0" y2="501.5" stroke="#6b4fa0" stroke-width="3" stroke-linecap="round"/>
+<circle cx="1247.0" cy="406.5" r="3.6" fill="#222"/>
+<circle cx="1247.0" cy="501.5" r="3.6" fill="#222"/>
+<line x1="1512.0" y1="466.5" x2="1442.0" y2="451.5" stroke="#666" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 4"/>
+<line x1="1442.0" y1="451.5" x2="1417.0" y2="491.5" stroke="#666" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="6 4"/>
+<circle cx="1512.0" cy="466.5" r="3.6" fill="#222"/>
+<circle cx="1442.0" cy="451.5" r="3.6" fill="#666"/>
+<circle cx="1417.0" cy="491.5" r="3.6" fill="#666"/>
+<polygon points="1101.0,406.5 1091.9,402.4 1091.9,410.6" fill="#1f5fbf"/>
+<polygon points="1512.0,535.5 1516.1,526.4 1507.9,526.4" fill="#1f5fbf"/>
+<polygon points="1323.0,616.5 1332.1,620.6 1332.1,612.4" fill="#1f5fbf"/>
+<polygon points="972.0,487.5 967.9,496.6 976.1,496.6" fill="#1f5fbf"/>
+<text x="990.0" y="596.5" font-size="18" fill="#1f5fbf" font-weight="bold" text-anchor="start">R</text>
+<text x="1050.0" y="503.5" font-size="13" fill="#333" font-weight="normal" text-anchor="start">洞</text>
+<text x="1258.0" y="456.5" font-size="12.5" fill="#6b4fa0" font-weight="normal" text-anchor="start">桥：loop 来回各走一次</text>
+<text x="1184.0" y="602.5" font-size="12.5" fill="#b3261e" font-weight="normal" text-anchor="start">缝：这个点 loop 经过两次</text>
+<circle cx="1402.0" cy="616.5" r="5" fill="#b3261e"/>
+<text x="1324.0" y="436.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">悬着的线：不在 loop 里</text>
+<text x="958.0" y="640.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">外 loop 沿桥进去、绕洞一圈、再出来。骨架 = 去掉悬着的线之后的边；区域 = 骨架把 P 分出来</text>
+<text x="958.0" y="659.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的有界的连通分支。洞里有没有另一张面，不归这张面管。</text>
+<rect x="946.0" y="700.5" width="590.0" height="316.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
+<text x="958.0" y="720.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图二　面的两侧；隔着一条边相邻的侧（顺着边看过去）</text>
+<path d="M 1046.0,812.5 L 1108.0,812.5 A 62 62 0 0 0 1046.0,750.5 Z" fill="#ffe0b2" stroke="none"/>
+<path d="M 1046.0,812.5 L 1046.0,750.5 A 62 62 0 1 0 1108.0,812.5 Z" fill="#c8e6c9" stroke="none"/>
+<line x1="1046.0" y1="812.5" x2="1122.0" y2="812.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
+<line x1="1046.0" y1="812.5" x2="1046.0" y2="736.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
+<circle cx="1046.0" cy="812.5" r="5" fill="#b3261e"/>
+<circle cx="1241.0" cy="812.5" r="62" fill="#c8e6c9"/>
+<line x1="1241.0" y1="812.5" x2="1317.0" y2="812.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
+<circle cx="1241.0" cy="812.5" r="5" fill="#b3261e"/>
+<path d="M 1276.4,801.0 A 37.2 37.2 0 1 0 1276.4,824.0" fill="none" stroke="#00695c" stroke-width="1.8"/>
+<polygon points="1276.4,824.0 1277.2,816.0 1271.0,818.1" fill="#00695c"/>
+<path d="M 1436.0,812.5 L 1436.0,750.5 A 62 62 0 0 0 1382.3,843.5 Z" fill="#ffe0b2" stroke="none"/>
+<path d="M 1436.0,812.5 L 1382.3,843.5 A 62 62 0 0 0 1489.7,843.5 Z" fill="#c8e6c9" stroke="none"/>
+<path d="M 1436.0,812.5 L 1489.7,843.5 A 62 62 0 0 0 1436.0,750.5 Z" fill="#d1c4e9" stroke="none"/>
+<line x1="1436.0" y1="812.5" x2="1436.0" y2="736.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
+<line x1="1436.0" y1="812.5" x2="1370.2" y2="850.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
+<line x1="1436.0" y1="812.5" x2="1501.8" y2="850.5" stroke="#222" stroke-width="3.2" stroke-linecap="round"/>
+<circle cx="1436.0" cy="812.5" r="5" fill="#b3261e"/>
+<text x="1046.0" y="904.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="middle">边挂 2 张面：2 个楔形</text>
+<text x="1046.0" y="921.5" font-size="11.5" fill="#444" font-weight="normal" text-anchor="middle">每个楔形挨着两张面各一侧</text>
+<text x="1241.0" y="904.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="middle">边挂 1 张面：1 个楔形</text>
+<text x="1241.0" y="921.5" font-size="11.5" fill="#444" font-weight="normal" text-anchor="middle">这张面的两侧互相相邻</text>
+<text x="1436.0" y="904.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="middle">边挂 3 张面：3 个楔形</text>
+<text x="1436.0" y="921.5" font-size="11.5" fill="#444" font-weight="normal" text-anchor="middle">每个楔形挨着相邻两张面各一侧</text>
+<text x="958.0" y="944.5" font-size="12" fill="#666" font-weight="normal" text-anchor="start">红点 = 边；黑线 = 挂在边上的面；一种颜色 = 一个楔形。</text>
+<text x="958.0" y="964.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把相邻的侧连起来：封闭的方块连成 2 片（外面、里面）；一张开口的片连成 1 片；莫比乌斯带连</text>
+<text x="958.0" y="983.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">成 1 片。「背面」、材质以后是定义在侧上的值（第 14 刀）。</text>
+<text x="24.0" y="1060.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D3　不变量</text>
+<text x="127.0" y="1060.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">每条命令做完都成立；范围是同一份 brep。</text>
+<text x="24.0" y="1080.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">1.</text>
+<text x="50.0" y="1080.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">每个点的每个坐标是 Q 的整数倍，大小不超过 L。</text>
+<text x="24.0" y="1105.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">2.</text>
+<text x="50.0" y="1105.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">任意两个不同的元素（点或边）：关联或者相邻的，只在公共的点上相遇；其余的，距离大于 r。分开说是三条：点和点；点和不以它为端点的边；没有公共端点的两条边。【试行】比老内核强（N17）。</text>
+<text x="24.0" y="1129.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">3.</text>
+<text x="50.0" y="1129.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">每个点至少和一条边关联。</text>
+<text x="24.0" y="1154.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">4.</text>
+<text x="50.0" y="1154.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">任意两个点之间至多一条边。</text>
+<text x="24.0" y="1178.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">5.</text>
+<text x="50.0" y="1178.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">（推论，不单独守）对每张面的平面 P：P 上的点和边正交投影到 P 之后，只在公共的点上相遇。由第 2 条和 r ≥ 2τ（D4）推出，证明在 N15。</text>
+<text x="24.0" y="1203.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">6.</text>
+<text x="50.0" y="1203.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">面的 loop 上的每条边都是 P 上的边。（面是平的；τ 的规程见 D5。）</text>
+<text x="24.0" y="1227.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">7.</text>
+<text x="50.0" y="1227.5" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">面的 R 恰好是一块区域。</text>
+<text x="24.0" y="1252.0" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">8.</text>
+<text x="50.0" y="1252.0" font-size="13.5" fill="#222" font-weight="normal" text-anchor="start">没有两张面的 loop 完全相同。</text>
+<rect x="24.0" y="1284.5" width="492.0" height="232.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
+<text x="36.0" y="1304.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图三　D3 第 2 条：关联或者相邻，否则距离大于 r</text>
+<rect x="44.0" y="1370.5" width="252.0" height="52" rx="26" fill="#fff3e0" stroke="#c8660a" stroke-width="1.3" stroke-dasharray="5 4"/>
+<line x1="70.0" y1="1396.5" x2="270.0" y2="1396.5" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="270.0" y1="1396.5" x2="400.0" y2="1338.5" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>
+<circle cx="70.0" cy="1396.5" r="3.6" fill="#222"/>
+<circle cx="270.0" cy="1396.5" r="3.6" fill="#222"/>
+<circle cx="400.0" cy="1338.5" r="3.6" fill="#222"/>
+<text x="46.0" y="1363.5" font-size="11.5" fill="#c8660a" font-weight="normal" text-anchor="start">离这条边 r 以内</text>
+<circle cx="220.0" cy="1334.5" r="4" fill="#2e7d32"/>
+<text x="229.0" y="1338.5" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="start">距离大于 r：可以</text>
+<line x1="174.0" y1="1378.5" x2="186.0" y2="1390.5" stroke="#b3261e" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="174.0" y1="1390.5" x2="186.0" y2="1378.5" stroke="#b3261e" stroke-width="2.2" stroke-linecap="round"/>
+<text x="46.0" y="1440.5" font-size="12" fill="#b3261e" font-weight="normal" text-anchor="start">✕ 不关联、又在 r 以内：不许</text>
+<text x="306.0" y="1412.5" font-size="12" fill="#333" font-weight="normal" text-anchor="start">相邻的两条边</text>
+<text x="306.0" y="1428.5" font-size="12" fill="#333" font-weight="normal" text-anchor="start">只在公共端点相遇</text>
+<text x="36.0" y="1480.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">「同一个」只指存着的同一个元素；归并只发生在新元素进来的那一刻。</text>
+<rect x="534.0" y="1284.5" width="492.0" height="232.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
+<text x="546.0" y="1304.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图四　点到平面：τ 以内算在 P 上（从侧面看）</text>
+<rect x="558.0" y="1360.5" width="444.0" height="60" fill="#e8f5e9" stroke="none"/>
+<line x1="558.0" y1="1360.5" x2="1002.0" y2="1360.5" stroke="#2e7d32" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="6 4"/>
+<line x1="558.0" y1="1420.5" x2="1002.0" y2="1420.5" stroke="#2e7d32" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="6 4"/>
+<line x1="558.0" y1="1390.5" x2="1002.0" y2="1390.5" stroke="#222" stroke-width="2.4" stroke-linecap="round"/>
+<text x="998.0" y="1384.5" font-size="12" fill="#222" font-weight="normal" text-anchor="end">P（一张面带着的平面）</text>
+<text x="562.0" y="1354.5" font-size="13" fill="#2e7d32" font-weight="bold" text-anchor="start">τ</text>
+<line x1="628.0" y1="1374.5" x2="628.0" y2="1390.5" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
+<circle cx="628.0" cy="1374.5" r="4" fill="#1f5fbf"/>
+<line x1="708.0" y1="1401.5" x2="708.0" y2="1390.5" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
+<circle cx="708.0" cy="1401.5" r="4" fill="#1f5fbf"/>
+<line x1="788.0" y1="1383.5" x2="788.0" y2="1390.5" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
+<circle cx="788.0" cy="1383.5" r="4" fill="#1f5fbf"/>
+<line x1="858.0" y1="1409.5" x2="858.0" y2="1390.5" stroke="#1f5fbf" stroke-width="1" stroke-linecap="round" stroke-dasharray="2 3"/>
+<circle cx="858.0" cy="1409.5" r="4" fill="#1f5fbf"/>
+<text x="870.0" y="1413.5" font-size="12" fill="#1f5fbf" font-weight="normal" text-anchor="start">在 P 上</text>
+<circle cx="738.0" cy="1338.5" r="4" fill="#666"/>
+<text x="747.0" y="1342.5" font-size="12" fill="#666" font-weight="normal" text-anchor="start">不在 P 上</text>
+<text x="546.0" y="1462.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点在格上，没法正好落在一个斜的平面上，所以用 τ。r 不小于 2τ 时，P 上的</text>
+<text x="546.0" y="1481.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点和边投到 P 之后自动互不相碰（第 5 条）。平面是面上的一个值；两张面共面 </text>
+<text x="546.0" y="1499.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">= 值相等。</text>
+<rect x="1044.0" y="1284.5" width="492.0" height="232.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
+<text x="1056.0" y="1304.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图五　D4 的三个数的关系（对数的尺；数是候选之一）</text>
+<line x1="1070.0" y1="1396.5" x2="1492.0" y2="1396.5" stroke="#222" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="1378.2" y="1391.5" width="83.8" height="10" fill="#e8f5e9" stroke="none"/>
+<line x1="1100.0" y1="1386.5" x2="1100.0" y2="1406.5" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>
+<text x="1100.0" y="1378.5" font-size="12.5" fill="#222" font-weight="bold" text-anchor="middle">Q = 1 µm</text>
+<text x="1100.0" y="1424.5" font-size="12" fill="#222" font-weight="normal" text-anchor="middle">坐标的格</text>
+<line x1="1378.2" y1="1386.5" x2="1378.2" y2="1406.5" stroke="#2e7d32" stroke-width="2.6" stroke-linecap="round"/>
+<text x="1378.2" y="1378.5" font-size="12.5" fill="#2e7d32" font-weight="bold" text-anchor="middle">τ = 10 µm</text>
+<text x="1378.2" y="1424.5" font-size="12" fill="#2e7d32" font-weight="normal" text-anchor="middle">在平面上</text>
+<line x1="1462.0" y1="1386.5" x2="1462.0" y2="1406.5" stroke="#c8660a" stroke-width="2.6" stroke-linecap="round"/>
+<text x="1462.0" y="1358.5" font-size="12.5" fill="#c8660a" font-weight="bold" text-anchor="middle">r = 20 µm</text>
+<text x="1462.0" y="1442.5" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="middle">同一个点</text>
+<text x="1060.0" y="1336.5" font-size="14" fill="#111" font-weight="bold" text-anchor="start">6Q ≤ τ ，2τ ≤ r</text>
+<text x="1056.0" y="1480.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三个数第 13 刀定。引擎里别的门槛：从这三个数推出来，或者登记进 D4。</text>
+<text x="24.0" y="1560.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D4　容差和范围</text>
+<text x="24.0" y="1576.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">brep 的这几个数只在这一节定义；总的容差表（ai-docs/20261216-render-correctness-and-precision.md 第五节）引用这一节。</text>
+<rect x="24" y="1601.0" width="1512" height="28" fill="#37474f"/>
+<text x="32.0" y="1620.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">名字</text>
+<text x="102.0" y="1620.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">值</text>
+<text x="262.0" y="1620.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">管什么</text>
+<text x="632.0" y="1620.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">出处</text>
+<rect x="24" y="1629.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1646.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">Q</text>
+<text x="102.0" y="1646.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没定（原来 1 µm）</text>
+<text x="262.0" y="1646.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标的格</text>
+<text x="632.0" y="1646.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老内核立宪页</text>
+<rect x="24" y="1657.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1674.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">r</text>
+<text x="102.0" y="1674.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没定（原来 3 µm）</text>
+<text x="262.0" y="1674.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点和点、点和边、边和边多近算碰上</text>
+<text x="632.0" y="1674.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 2026-10-24：「3um可以，确实要比最小精度要大一点」</text>
+<rect x="24" y="1685.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="1702.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">τ</text>
+<text x="102.0" y="1702.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没定（原来 10 µm）</text>
+<text x="262.0" y="1702.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点到平面多近算在平面上（规程见 D5）</text>
+<text x="632.0" y="1702.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 2026-10-24：「10um够就10um，这个比较符合我的心理预期」</text>
+<rect x="24" y="1713.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="1730.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">L</text>
+<text x="102.0" y="1730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2⁵³ 格</text>
+<text x="262.0" y="1730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标的范围：双精度能精确表示的整数</text>
+<text x="632.0" y="1730.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">【判断】出界的行为、数用什么表示归 BRep 工单第 13 刀</text>
+<text x="28.0" y="1761.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1761.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">三个数之间：τ 至少是 Q 的 6 倍（D5 的下限）；r 不小于 2τ【试行】。原来的 3 µm、10 µm 不满足，三个数要一起重定，归 BRep 工单第 13 刀。候选（Q、τ、r）：1、10、20 µm；0.25、1.5、3 µm；0.5、5、10 µm。</text>
+<text x="28.0" y="1784.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1784.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">r 不小于 2τ 的用处：同在一张平面上的两个元素，投影相交就说明它们在三维里相距不超过 2τ，也就不超过 r；所以守住 D3 第 2 条，投影自动互不相碰，不用另守一遍（N15）。老内核 r 小于 2τ，为此多做一整遍平面里的并点切边。</text>
+<text x="28.0" y="1807.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1807.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">管「碰上」的尺只有 r 一把。老内核另有半格的一把（同一格），不再用：同一格是 r 以内的特例。</text>
+<text x="28.0" y="1830.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1830.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这几个数是这份 brep 的一部分，明写进文件。</text>
+<text x="28.0" y="1853.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1853.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">引擎里别的门槛，要么从这几个数推出来，要么登记进这一节，写明管什么、最坏偏多少。清点做完了（BRep 工单第 2 刀，评估页第五节第 1 项）：老内核里带名字的十来个、行内的四十来处。去留：从 Q、r、τ 推出来的余量（2τ、3τ 这一类）到用</text>
+<text x="42.0" y="1872.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的那一刀登记进这里；平面的角度门槛、面积和共线的门槛不要（D3 第 2 条成立时任何三角形的高都大于 r，退化就是精确等于零）；operator 自己的门槛（推拉、跟随、焊成圆）第三段逐个定。登记表现在是空的。</text>
+<text x="24.0" y="1933.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D5　共面容差 τ 的规程</text>
+<text x="231.1" y="1933.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">凡是定义、读取、比较共面容差的地方，文档和程序都指到这一节。</text>
+<rect x="24.0" y="1947.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="1970.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">调法</text>
+<text x="36.0" y="1993.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="1993.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">τ 是每份 brep 自己的数，不大于 r 的一半（D4）；新建时的值第 13 刀定。</text>
+<text x="50.0" y="2011.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一纪元没有改它的命令。</text>
+<text x="36.0" y="2035.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2035.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后改一份 brep 的 τ，走一条专门的命令，不是视图设置、不是偏好。收紧：</text>
+<text x="50.0" y="2053.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">列出不再平的面，问折开还是取消。放宽：列出会变成同一个平面的、会并掉的点</text>
+<text x="50.0" y="2071.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">和边，问做还是取消。</text>
+<text x="36.0" y="2095.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2095.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改出厂的值要 user 批，改的是这一节；已有的文件用自己存的值，不跟着变。</text>
+<text x="36.0" y="2119.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2119.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">下限：τ 至少是落格带来的偏差的三倍（点吸到面上再落格，最多偏约 2 µm）。</text>
+<text x="36.0" y="2143.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2143.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">来历：浮点时期是 1 mm，相距 1 mm 的两堵墙被压成一堵，出过事；user </text>
+<text x="50.0" y="2161.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2026-10-24 定成 10 µm。</text>
+<rect x="534.0" y="1947.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="546.0" y="1970.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">上报</text>
+<text x="546.0" y="1993.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="560.0" y="1993.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 让面不平而折开了：说折了几张面。</text>
+<text x="546.0" y="2017.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="560.0" y="2017.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 因为不平而被拒绝：说哪张面、哪个点、量到的偏差、τ 的值。</text>
+<text x="546.0" y="2041.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="560.0" y="2041.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">查出一份 brep 里有不平的面（打开文件、自检）：报个数和位置；个数多的时</text>
+<text x="560.0" y="2059.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">候写「不少于 N」，不截成看不出总数的样子。</text>
+<rect x="1044.0" y="1947.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1056.0" y="1970.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">处理</text>
+<text x="1056.0" y="1993.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="1993.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">operator 造成的不平，在同一条命令里解决，只有两种结果：折开（长出真的边），</text>
+<text x="1070.0" y="2011.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">或者整步拒绝。不丢面，不把点挪回平面。</text>
+<text x="1056.0" y="2035.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2035.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把点吸到平面上是对齐那一头的事，在命令之前。</text>
+<text x="1056.0" y="2059.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2059.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件里带来的不平不自动修。修复是人点的一条命令：把这份几何交给结算机重新</text>
+<text x="1070.0" y="2077.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">吸收一遍。</text>
+<text x="1056.0" y="2101.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2101.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核不拍平。user 2026-12-19：「你拍平了的话，你点的位置挪了，你其他的</text>
+<text x="1070.0" y="2119.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面也要挪，会有多米诺骨牌的反应」。想要更平是人点的一条命令：把这张面的点</text>
+<text x="1070.0" y="2137.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">挪到离它的平面最近的格点上，再照挪点结算。</text>
+<text x="1056.0" y="2161.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2161.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核自己造的点（切点、交点）落格时，不让任何一张面的偏差变大（做法第 7 </text>
+<text x="1070.0" y="2179.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">刀定）。</text>
+<text x="24.0" y="2245.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D6　标准 operator 的约定　　D7　什么算同一份 brep</text>
+<rect x="24.0" y="2259.0" width="560.0" height="223.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
+<text x="38.0" y="2285.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">画线（线、矩形、圆、弧）：这一步画的边让骨架上多出一块没有面的区域，而且这块区域</text>
+<text x="38.0" y="2304.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的外 loop 上有这一步画的边，就长出一张面。这是加边命令上明写的参数，不是 state </text>
+<text x="38.0" y="2323.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的规矩。别的 operator 只造自己明说要的面。</text>
+<text x="38.0" y="2347.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面出生时带哪个平面：它的点全在某张挨着的面（共用边或者点的、包着它的）的平面的 τ</text>
+<text x="38.0" y="2366.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start"> 以内，就带那个值；不然照自己的点定一个。只看挨着的面，不在整份 brep 里找。【试行】</text>
+<text x="38.0" y="2390.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面被切开：每一块带着原来的值。</text>
+<text x="38.0" y="2414.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两张面并成一张：并了之后全部的点都在其中一张的平面的 τ 以内才并。沿用那一张的平</text>
+<text x="38.0" y="2433.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面，不重新优化；两张的平面都行时，取让最大偏差小的那一个。（user 2026-12-19：「</text>
+<text x="38.0" y="2452.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">赞」）</text>
+<rect x="602.0" y="2259.0" width="934.0" height="223.0" rx="8" fill="#eef4fb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="616.0" y="2285.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">算数的：点在哪；哪两个点之间有边；每张面的 P 和 R；标记；每个 edge_chain 的成员、先后、种类、参数；D4 的几个数；以后还有侧上的值。</text>
+<text x="616.0" y="2309.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">不算数的：编号和先后；一个 loop 从哪条边数起、朝哪个方向存；几个洞谁先谁后；平面的法向取正还是取反；存法里哪一侧排在前面。</text>
+<text x="616.0" y="2333.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">平面：面带着哪个平面值是算数的。两份 brep 别的都一样、平面的值只差在容差以内，不算同一份。</text>
+<text x="24.0" y="2526.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D8　这一纪元进不进</text>
+<rect x="24" y="2540.0" width="1512" height="28" fill="#37474f"/>
+<text x="32.0" y="2559.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一样</text>
+<text x="652.0" y="2559.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">这一纪元</text>
+<rect x="24" y="2568.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2585.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点、边、面（带洞，带着平面的值）、面的 hidden</text>
+<text x="652.0" y="2585.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<rect x="24" y="2596.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2613.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 smooth、hidden</text>
+<text x="652.0" y="2613.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<rect x="24" y="2624.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2641.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 auxiliary</text>
+<text x="652.0" y="2641.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：共用的读法会读它；哪个 operator 写它没定</text>
+<rect x="24" y="2652.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2669.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edge_chain</text>
+<text x="652.0" y="2669.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：施工排在结算机和基本的 operator 之后【判断】</text>
+<rect x="24" y="2680.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧（定义）</text>
+<text x="652.0" y="2697.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进；侧上的值（背面、材质）归第 14 刀和材质纪元</text>
+<rect x="24" y="2708.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2725.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
+<text x="652.0" y="2725.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<rect x="24" y="2736.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2753.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">uv_seam</text>
+<text x="652.0" y="2753.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后</text>
+<rect x="24" y="2764.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2781.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组</text>
+<text x="652.0" y="2781.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后；这一纪元不想粘的各做成组件【判断】</text>
+<rect x="24" y="2792.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2809.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参考线、参考点、参考圆、参考球、绘图轴、「这一步动了哪些 element」</text>
+<text x="652.0" y="2809.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是 brep 的数据</text>
+<text x="24.0" y="2844.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">推论和注释（N1–N19：推论、loop 的特殊走法、谁归 author、tolerance relation 和 sorites 悖论、格的来历、缩放、面的两侧的检验和考古、词、没定的、给后面几刀的话）在同名的 .md 里，和这张图由同一个脚本生成。</text>
+<text x="24.0" y="2862.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">生成脚本 = 同一个文件夹里的 brep的数学.gen.py。2026-12-19 Claude Fable 5.2（BRep 工单第 1 刀；第 2 刀回写）。依据和没读的写在脚本的文件头。</text>
 </svg>
