@@ -6,7 +6,7 @@
 
 | 主题 | 文件 | 最近一轮 |
 |---|---|---|
-| **brep 之后的 geometry type**（远景 wishlist 聊天轮：auxiliary / soft / hard 为什么是三件事；「共面」背后是余维 1；不共面的几个环、无序的点有多大歧义；「点 → 带曲线的边 → 带曲面的面 + 一致性」= BRep 的完整形态；谁是真相；体积和不可定向的曲面；BRep 各层的词——**都没定，只记账**） | `20261218-geometry-type-after-brep.md` | 12-18 |
+| **brep 之后的 geometry type**（核心 = 几个圈 + 几个无序的控制点解出世界面，12-19 收束、等专门的一局；以前提过的那一次 = 12-03 `../20261203-physics-surfaces-from-skeletons.md`；远景 wishlist 聊天轮：auxiliary / soft / hard 为什么是三件事；「共面」背后是余维 1；不共面的几个环、无序的点有多大歧义；「点 → 带曲线的边 → 带曲面的面 + 一致性」= BRep 的完整形态；谁是真相；体积和不可定向的曲面；BRep 各层的词——**都没定，只记账**） | `20261218-geometry-type-after-brep.md` | 12-19 |
 | **关卡的工作流：一级一级上投影**（sector → SketchUp → 自由建模，每一级都能玩；beautiful corner；低完成度的靠画风或 geometry node 上投影；第二个理由 = 真相决定动词的价格、逼出不同的设计脑，所以还要找第三、第四种范式；前面两轮畅想了地编的几何类型、CSG 单独一类、跨类型的吸附；**都没拍**） | `20261219-level-pipeline-up-projection.md` | 12-19 |
 | **往画里送数据的协议；手势记人叫的那一条**（`edit` 纯 JSON + 并行的 `buffers`、稀疏的 texel 用 (x, y)、加 `Float32Array`、一段一条——拍了；历史记的是展开之后的元婴命令 → 历史上不记命令、元婴恢复样子只靠撤销记录、不重跑——拍了，单开手势工单一刀；往历史上存一份顶层的 API 调用 = 重复，撤回） | `20261215-blob-edit-protocol-and-gesture-record.md` | 12-15 |
 | **新手模式和欢迎页面**（新手模式不一定是开关：一开始少，文档里有了第二个物体、层次、X 镜像才露出相应的界面，也能主动开；欢迎页配几样互相独立的：小设置（语言、新手模式、快捷键）/ 开局（Blender 的 Default Cube 可带对称、人物骨架；SketchUp 的）/ 画风；考古了写歌软件的「初始设置」卡；**都没定，只记账**） | `20261210-beginner-mode-and-welcome.md` | 12-10 |
