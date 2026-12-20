@@ -6,6 +6,8 @@
 
 | 主题 | 文件 | 最近一轮 |
 |---|---|---|
+| **planar-brep 的数据契约**（BRep 工单第 3 刀：名字、局域性、容差跟着代码走、平面存三个位置、洞的表、元婴查什么、索引和读的那一侧两处试行、刀表重排；补写的） | `20261219-planar-brep-data-contract.md` | 2026-12-20 |
+| **BRep 工单第 1、2 刀：定义页和老内核的评估**（只有 user 的原话，照会话记录补的） | `20261218-brep-definition-and-old-kernel.md` | 2026-12-19 |
 | **CAD 纪元和 p-brep 的关系；sector 的形状；几何类型多了怎么不爆炸**（AI 的判断：CAD 另立一种几何类型，超集只在读的那一侧成立；sector = 只记人能待的地方，层、区域、边、走道四样，地面是靠口粘起来的曲面；引擎各管各的，类型之间只经派生的共同形式、统筹的声明、部件的层次见面；user 对 sector 说过的话的出处——**都没定，只记账**；「p-brep」「section」两个词的读法没和 user 对过） | `20261219-cad-type-sector-shape-and-many-geometry-types.md` | 12-19 |
 | **brep 之后的 geometry type**（核心 = 几个圈 + 几个无序的控制点解出世界面，12-19 收束、等专门的一局；以前提过的那一次 = 12-03 `../20261203-physics-surfaces-from-skeletons.md`；远景 wishlist 聊天轮：auxiliary / soft / hard 为什么是三件事；「共面」背后是余维 1；不共面的几个环、无序的点有多大歧义；「点 → 带曲线的边 → 带曲面的面 + 一致性」= BRep 的完整形态；谁是真相；体积和不可定向的曲面；BRep 各层的词——**都没定，只记账**） | `20261218-geometry-type-after-brep.md` | 12-19 |
 | **关卡的工作流：一级一级上投影**（sector → SketchUp → 自由建模，每一级都能玩；beautiful corner；低完成度的靠画风或 geometry node 上投影；第二个理由 = 真相决定动词的价格、逼出不同的设计脑，所以还要找第三、第四种范式；前面两轮畅想了地编的几何类型、CSG 单独一类、跨类型的吸附；**都没拍**） | `20261219-level-pipeline-up-projection.md` | 12-19 |
