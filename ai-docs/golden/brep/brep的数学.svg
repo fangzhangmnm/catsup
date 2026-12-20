@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="2953" viewBox="0 0 1560 2953" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="2953" fill="#fcfcfa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="3035" viewBox="0 0 1560 3035" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="3035" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · planar-brep 的数学（硬表面的定义）</text>
 <text x="24.0" y="58.0" font-size="14" fill="#333" font-weight="normal" text-anchor="start">硬表面是什么：数据、不变量、容差、面的两侧。只写应然。怎么存 = 数据契约 ai-docs/20261220-planar-brep-data-contract.md（BRep 工单第 3 刀）；引擎怎么做 = 第 7 刀。</text>
 <text x="24.0" y="78.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">带引号的是 user 的原话；【判断】= Claude Fable 5.2 照依据推的，user 没说过；【试行】= user 2026-12-19 说先试、发现有坑再从头来的（每一条现在是哪一档、什么时候回头见文字版 N18）。 as-of 2026-12-20。</text>
@@ -218,7 +218,7 @@
 <text x="546.0" y="1520.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">点和边投到 P 之后自动互不相碰（第 5 条）。平面是面上的一个值；两张面共面 </text>
 <text x="546.0" y="1538.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">= 值相等。</text>
 <rect x="1044.0" y="1323.5" width="492.0" height="232.0" rx="8" fill="#fbfbf7" stroke="#bbb" stroke-width="1.2"/>
-<text x="1056.0" y="1343.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图五　D4 的三个数的关系（对数的尺；数是候选之一）</text>
+<text x="1056.0" y="1343.5" font-size="13" fill="#111" font-weight="bold" text-anchor="start">图五　D4 的三个数的关系（对数的尺；这组数是试行的）</text>
 <line x1="1070.0" y1="1435.5" x2="1492.0" y2="1435.5" stroke="#222" stroke-width="1.6" stroke-linecap="round"/>
 <rect x="1378.2" y="1430.5" width="83.8" height="10" fill="#e8f5e9" stroke="none"/>
 <line x1="1100.0" y1="1425.5" x2="1100.0" y2="1445.5" stroke="#222" stroke-width="2.6" stroke-linecap="round"/>
@@ -231,7 +231,7 @@
 <text x="1462.0" y="1397.5" font-size="12.5" fill="#c8660a" font-weight="bold" text-anchor="middle">r = 20 µm</text>
 <text x="1462.0" y="1481.5" font-size="12" fill="#c8660a" font-weight="normal" text-anchor="middle">同一个点</text>
 <text x="1060.0" y="1375.5" font-size="14" fill="#111" font-weight="bold" text-anchor="start">6Q ≤ τ ，2τ ≤ r</text>
-<text x="1056.0" y="1519.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">三个数第 13 刀定。引擎里别的门槛：从这三个数推出来，或者登记进 D4。</text>
+<text x="1056.0" y="1519.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">第 13 刀定的，试行。引擎里别的门槛：从这三个数推出来，或者登记进 D4。</text>
 <text x="24.0" y="1599.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D4　容差和范围</text>
 <text x="24.0" y="1615.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">这几个数只在这一节定义，在代码里只有一处、作为一组一起调（user 2026-12-19：「我建议容差还是一个能单独调的整体的东西，是跟着代码走的」）；总的容差表（ai-docs/20261216-render-correctness-and-precision.md 第五节）引用这一节。</text>
 <rect x="24" y="1640.0" width="1512" height="28" fill="#37474f"/>
@@ -241,125 +241,133 @@
 <text x="632.0" y="1659.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">出处</text>
 <rect x="24" y="1668.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="1685.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">Q</text>
-<text x="102.0" y="1685.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没定（原来 1 µm）</text>
+<text x="102.0" y="1685.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">1 µm</text>
 <text x="262.0" y="1685.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标的格</text>
-<text x="632.0" y="1685.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老内核立宪页</text>
+<text x="632.0" y="1685.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老内核立宪页；user 2026-12-18：「我不倾向于推翻」</text>
 <rect x="24" y="1696.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="1713.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">r</text>
-<text x="102.0" y="1713.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没定（原来 3 µm）</text>
+<text x="102.0" y="1713.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">20 µm【试行】</text>
 <text x="262.0" y="1713.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点和点、点和边、边和边多近算碰上</text>
-<text x="632.0" y="1713.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 2026-10-24：「3um可以，确实要比最小精度要大一点」</text>
+<text x="632.0" y="1713.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">BRep 工单第 13 刀；user 2026-12-20：「tentative，先尝试」。原来 3 µm（user 2026-10-24：「3um可以，确实要比最小精度要大一点」）</text>
 <rect x="24" y="1724.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="1741.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">τ</text>
-<text x="102.0" y="1741.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没定（原来 10 µm）</text>
+<text x="102.0" y="1741.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">10 µm【试行】</text>
 <text x="262.0" y="1741.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点到平面多近算在平面上（规程见 D5）</text>
-<text x="632.0" y="1741.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 2026-10-24：「10um够就10um，这个比较符合我的心理预期」</text>
-<rect x="24" y="1752.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="632.0" y="1741.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">user 2026-10-24：「10um够就10um，这个比较符合我的心理预期」；2026-12-20 和 r 一起试行</text>
+<rect x="24" y="1752.0" width="1512" height="45" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="1769.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">L</text>
-<text x="102.0" y="1769.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2⁵³ 格</text>
-<text x="262.0" y="1769.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标的范围：双精度能精确表示的整数</text>
-<text x="632.0" y="1769.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">【判断】出界的行为、数用什么表示归 BRep 工单第 13 刀</text>
-<text x="28.0" y="1800.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1800.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">三个数之间：τ 至少是 Q 的 6 倍（D5 的下限）；r 不小于 2τ【试行】。原来的 3 µm、10 µm 不满足，三个数要一起重定，归 BRep 工单第 13 刀。候选（Q、τ、r）：1、10、20 µm；0.25、1.5、3 µm；0.5、5、10 µm。</text>
-<text x="28.0" y="1823.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1823.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">r 不小于 2τ 的用处：同在一张平面上的两个元素，投影相交就说明它们在三维里相距不超过 2τ，也就不超过 r；所以守住 D3 第 2 条，投影自动互不相碰，不用另守一遍（N15）。老内核 r 小于 2τ，为此多做一整遍平面里的并点切边。</text>
-<text x="28.0" y="1846.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1846.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">管「碰上」的尺只有 r 一把。老内核另有半格的一把（同一格），不再用：同一格是 r 以内的特例。</text>
-<text x="28.0" y="1869.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1869.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这几个数跟着代码走，不是每份几何各存一份，r 和 τ 不进文件；Q 在文件里看得见（点的位置那一列的单位）。调这组数时升这种几何类型的号。它们不改变文件里任何一个数的意思：光凭文件画得出同样的形状。所有的几何用同一组数，几何在定义之间</text>
-<text x="42.0" y="1888.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">抄来抄去不用重新落格。</text>
-<text x="28.0" y="1911.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="42.0" y="1911.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">引擎里别的门槛，要么从这几个数推出来，要么登记进这一节，写明管什么、最坏偏多少。清点做完了（BRep 工单第 2 刀，评估页第五节第 1 项）：老内核里带名字的十来个、行内的四十来处。去留：从 Q、r、τ 推出来的余量（2τ、3τ 这一类）到用</text>
-<text x="42.0" y="1930.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的那一刀登记进这里；平面的角度门槛、面积和共线的门槛不要（D3 第 2 条成立时任何三角形的高都大于 r，退化就是精确等于零）；operator 自己的门槛（推拉、跟随、焊成圆）第三段逐个定。登记表现在是空的。</text>
-<text x="24.0" y="1991.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D5　共面容差 τ 的规程</text>
-<text x="231.1" y="1991.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">凡是定义、读取、比较共面容差的地方，文档和程序都指到这一节。</text>
-<rect x="24.0" y="2005.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="36.0" y="2028.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">调法</text>
-<text x="36.0" y="2051.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="2051.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">τ 和 Q、r 是代码里的一组，不大于 r 的一半（D4）；值第 13 刀定。没有改</text>
-<text x="50.0" y="2069.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一份几何的 τ 的命令。</text>
-<text x="36.0" y="2093.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="2093.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改这组数要 user 批，改的是这一节和代码里那一处；已有的文件跟着新的数走。</text>
-<text x="50.0" y="2111.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老文件里照新的数不合法的地方（面不平了、两个点比新的 r 近）照下面「处理」</text>
-<text x="50.0" y="2129.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">里「文件里带来的」那一条办：不自动修。</text>
-<text x="36.0" y="2153.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="2153.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">下限：τ 至少是落格带来的偏差的三倍（点吸到面上再落格，最多偏约 2 µm）。</text>
-<text x="36.0" y="2177.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="50.0" y="2177.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">来历：浮点时期是 1 mm，相距 1 mm 的两堵墙被压成一堵，出过事；user </text>
-<text x="50.0" y="2195.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2026-10-24 定成 10 µm。</text>
-<rect x="534.0" y="2005.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="546.0" y="2028.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">上报</text>
-<text x="546.0" y="2051.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="560.0" y="2051.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 让面不平而折开了：说折了几张面。</text>
-<text x="546.0" y="2075.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="560.0" y="2075.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 因为不平而被拒绝：说哪张面、哪个点、量到的偏差、τ 的值。</text>
-<text x="546.0" y="2099.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="560.0" y="2099.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">查出一份 brep 里有不平的面（打开文件、自检）：报个数和位置；个数多的时</text>
-<text x="560.0" y="2117.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">候写「不少于 N」，不截成看不出总数的样子。</text>
-<rect x="1044.0" y="2005.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
-<text x="1056.0" y="2028.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">处理</text>
-<text x="1056.0" y="2051.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="2051.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">operator 造成的不平，在同一条命令里解决，只有两种结果：折开（长出真的边），</text>
-<text x="1070.0" y="2069.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">或者整步拒绝。不丢面，不把点挪回平面。</text>
-<text x="1056.0" y="2093.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="2093.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把点吸到平面上是对齐那一头的事，在命令之前。</text>
-<text x="1056.0" y="2117.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="2117.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件里带来的不平不自动修。修复是人点的一条命令：把这份几何交给结算机重新</text>
-<text x="1070.0" y="2135.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">吸收一遍。</text>
-<text x="1056.0" y="2159.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="2159.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核不拍平。user 2026-12-19：「你拍平了的话，你点的位置挪了，你其他的</text>
-<text x="1070.0" y="2177.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面也要挪，会有多米诺骨牌的反应」。想要更平是人点的一条命令：把这张面的点</text>
-<text x="1070.0" y="2195.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">挪到离它的平面最近的格点上，再照挪点结算。</text>
-<text x="1056.0" y="2219.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
-<text x="1070.0" y="2219.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核自己造的点（切点、交点）落格时，不让任何一张面的偏差变大（做法第 7 </text>
-<text x="1070.0" y="2237.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">刀定）。</text>
-<text x="24.0" y="2303.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D6　标准 operator 的约定　　D7　什么算同一份 brep</text>
-<rect x="24.0" y="2317.0" width="560.0" height="223.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
-<text x="38.0" y="2343.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">画线（线、矩形、圆、弧）：这一步画的边让骨架上多出一块没有面的区域，而且这块区域</text>
-<text x="38.0" y="2362.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的外 loop 上有这一步画的边，就长出一张面。这是加边命令上明写的参数，不是 state </text>
-<text x="38.0" y="2381.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的规矩。别的 operator 只造自己明说要的面。</text>
-<text x="38.0" y="2405.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面出生时带哪个平面：它的点全在某张挨着的面（共用边或者点的、包着它的）的平面的 τ</text>
-<text x="38.0" y="2424.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start"> 以内，就带那个值；不然照自己的点定一个。只看挨着的面，不在整份 brep 里找。【试行】</text>
-<text x="38.0" y="2448.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面被切开：每一块带着原来的值。</text>
-<text x="38.0" y="2472.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两张面并成一张：并了之后全部的点都在其中一张的平面的 τ 以内才并。沿用那一张的平</text>
-<text x="38.0" y="2491.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面，不重新优化；两张的平面都行时，取让最大偏差小的那一个。（user 2026-12-19：「</text>
-<text x="38.0" y="2510.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">赞」）</text>
-<rect x="602.0" y="2317.0" width="934.0" height="223.0" rx="8" fill="#eef4fb" stroke="#1f5fbf" stroke-width="1.5"/>
-<text x="616.0" y="2343.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">算数的：点在哪；哪两个点之间有边；每张面的 P 和 R；标记；每个 edge_chain 的成员、先后、种类、参数；以后还有侧上的值。</text>
-<text x="616.0" y="2367.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">不算数的：编号和先后；一个 loop 从哪条边数起、朝哪个方向存；几个洞谁先谁后；平面的法向取正还是取反；同一张平面由哪三个位置写出；存法里哪一</text>
-<text x="616.0" y="2386.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">侧排在前面。</text>
-<text x="616.0" y="2410.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">平面：面带着哪个平面值是算数的。两份 brep 别的都一样、平面的值只差在容差以内，不算同一份。</text>
-<text x="24.0" y="2584.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D8　这一纪元进不进</text>
-<rect x="24" y="2598.0" width="1512" height="28" fill="#37474f"/>
-<text x="32.0" y="2617.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一样</text>
-<text x="652.0" y="2617.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">这一纪元</text>
-<rect x="24" y="2626.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2643.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点、边、面（带洞，带着平面的值）、面的 hidden</text>
-<text x="652.0" y="2643.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
-<rect x="24" y="2654.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2671.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 smooth、hidden</text>
-<text x="652.0" y="2671.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
-<rect x="24" y="2682.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2699.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 auxiliary</text>
-<text x="652.0" y="2699.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：共用的读法会读它；哪个 operator 写它没定</text>
-<rect x="24" y="2710.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2727.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edge_chain</text>
-<text x="652.0" y="2727.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（user 2026-12-20：「同意」；推断要圆心）：施工排在结算机和基本的 operator 之后</text>
-<rect x="24" y="2738.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧（定义）</text>
-<text x="652.0" y="2755.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进；侧上的值（背面、材质）归第 14 刀和材质纪元</text>
-<rect x="24" y="2766.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2783.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
-<text x="652.0" y="2783.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：跟着代码走，不进文件</text>
-<rect x="24" y="2794.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2811.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">uv_seam</text>
-<text x="652.0" y="2811.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后</text>
-<rect x="24" y="2822.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2839.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组</text>
-<text x="652.0" y="2839.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一纪元进，靠后做（user 2026-12-20：「组还是需要的……组和轴可以这个纪元的比较后面做」）；组是什么归 BRep 工单第 18 刀</text>
-<rect x="24" y="2850.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2867.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参考线、参考点、参考圆、参考球、绘图轴、「这一步动了哪些 element」</text>
-<text x="652.0" y="2867.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是 brep 的数据</text>
-<text x="24.0" y="2902.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">推论和注释（N1–N20：推论、loop 的特殊走法、谁归 author、tolerance relation 和 sorites 悖论、格的来历、缩放、面的两侧的检验和考古、词、没定的、给后面几刀的话）在同名的 .md 里，和这张图由同一个脚本生成。</text>
-<text x="24.0" y="2920.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">生成脚本 = 同一个文件夹里的 brep的数学.gen.py。2026-12-20 Claude Fable 5.2（BRep 工单第 1 刀；第 2 刀回写）。依据和没读的写在脚本的文件头。</text>
+<text x="102.0" y="1769.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2⁵² 格（约 45 亿米）</text>
+<text x="262.0" y="1769.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">坐标的范围：任意两个坐标相减，结果一定是精确的 float64 </text>
+<text x="262.0" y="1786.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">整数</text>
+<text x="632.0" y="1769.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">BRep 工单第 13 刀；user 2026-12-20：「好，可以」</text>
+<text x="28.0" y="1817.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1817.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">三个数之间：τ 至少是 Q 的 6 倍（D5 的下限）；r 不小于 2τ【试行】。程序里写成格数（τ = 10，r = 20），所有的比较都是整数。没选的两组（Q、τ、r）：0.25、1.5、3 µm 和 0.5、5、10 µm——都要动 Q，mesh 的位置也是 1 µm 的格，</text>
+<text x="42.0" y="1836.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">动了之后两种几何不再是同一句单位；τ 取下限 6 µm 的话，导入单精度的模型时离原点几十米外的面会因为差几微米大面积折开。</text>
+<text x="28.0" y="1859.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1859.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这组数是试行的（user 2026-12-20：「不care，tentative，先尝试，然后几何定义里面这些行为说一下。以后会卡我们的适合有推倒从来的重新评估的机会」）。它带来的行为写在 N21；什么时候回头写在 N18。</text>
+<text x="28.0" y="1882.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1882.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">L 取 2⁵² 不取 2⁵³：float64 里 2⁵³ + 1 表示不出来，读到 2⁵³ 分不清它本来是多少；2⁵² 以内任意两个坐标的差、和都是精确的。出界的行为、数的表示见 N22。</text>
+<text x="28.0" y="1905.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1905.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">r 不小于 2τ 的用处：同在一张平面上的两个元素，投影相交就说明它们在三维里相距不超过 2τ，也就不超过 r；所以守住 D3 第 2 条，投影自动互不相碰，不用另守一遍（N15）。老内核 r 小于 2τ，为此多做一整遍平面里的并点切边。</text>
+<text x="28.0" y="1928.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1928.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">管「碰上」的尺只有 r 一把。老内核另有半格的一把（同一格），不再用：同一格是 r 以内的特例。</text>
+<text x="28.0" y="1951.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1951.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">这几个数跟着代码走，不是每份几何各存一份，r 和 τ 不进文件；Q 在文件里看得见（点的位置那一列的单位）。调这组数时升这种几何类型的号。它们不改变文件里任何一个数的意思：光凭文件画得出同样的形状。所有的几何用同一组数，几何在定义之间</text>
+<text x="42.0" y="1970.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">抄来抄去不用重新落格。</text>
+<text x="28.0" y="1993.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="42.0" y="1993.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">引擎里别的门槛，要么从这几个数推出来，要么登记进这一节，写明管什么、最坏偏多少。清点做完了（BRep 工单第 2 刀，评估页第五节第 1 项）：老内核里带名字的十来个、行内的四十来处。去留：从 Q、r、τ 推出来的余量（2τ、3τ 这一类）到用</text>
+<text x="42.0" y="2012.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的那一刀登记进这里；平面的角度门槛、面积和共线的门槛不要（D3 第 2 条成立时任何三角形的高都大于 r，退化就是精确等于零）；operator 自己的门槛（推拉、跟随、焊成圆）第三段逐个定。登记表现在是空的。</text>
+<text x="24.0" y="2073.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D5　共面容差 τ 的规程</text>
+<text x="231.1" y="2073.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">凡是定义、读取、比较共面容差的地方，文档和程序都指到这一节。</text>
+<rect x="24.0" y="2087.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="36.0" y="2110.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">调法</text>
+<text x="36.0" y="2133.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2133.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">τ 和 Q、r 是代码里的一组，不大于 r 的一半（D4）。没有改一份几何的 τ </text>
+<text x="50.0" y="2151.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">的命令。</text>
+<text x="36.0" y="2175.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2175.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">改这组数要 user 批，改的是这一节和代码里那一处；已有的文件跟着新的数走。</text>
+<text x="50.0" y="2193.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">老文件里照新的数不合法的地方（面不平了、两个点比新的 r 近）照下面「处理」</text>
+<text x="50.0" y="2211.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">里「文件里带来的」那一条办：不自动修。</text>
+<text x="36.0" y="2235.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2235.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">下限：τ 至少是落格带来的偏差的三倍（点吸到面上再落格，最多偏约 2 µm）。</text>
+<text x="50.0" y="2253.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这个「约 2 µm」没有找到推导、待核：落格本身的上界是 √3/2 格，约 0.87</text>
+<text x="50.0" y="2271.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start"> µm。τ = 10 µm 照两种算法都满足。</text>
+<text x="36.0" y="2295.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="50.0" y="2295.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">来历：浮点时期是 1 mm，相距 1 mm 的两堵墙被压成一堵，出过事；user </text>
+<text x="50.0" y="2313.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">2026-10-24 定成 10 µm。</text>
+<rect x="534.0" y="2087.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="546.0" y="2110.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">上报</text>
+<text x="546.0" y="2133.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="560.0" y="2133.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 让面不平而折开了：说折了几张面。</text>
+<text x="546.0" y="2157.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="560.0" y="2157.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一个 operator 因为不平而被拒绝：说哪张面、哪个点、量到的偏差、τ 的值。</text>
+<text x="546.0" y="2181.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="560.0" y="2181.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">查出一份 brep 里有不平的面（打开文件、自检）：报个数和位置；个数多的时</text>
+<text x="560.0" y="2199.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">候写「不少于 N」，不截成看不出总数的样子。</text>
+<rect x="1044.0" y="2087.0" width="492.0" height="254.0" rx="8" fill="#f3f8f3" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1056.0" y="2110.0" font-size="15" fill="#2e7d32" font-weight="bold" text-anchor="start">处理</text>
+<text x="1056.0" y="2133.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2133.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">operator 造成的不平，在同一条命令里解决，只有两种结果：折开（长出真的边），</text>
+<text x="1070.0" y="2151.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">或者整步拒绝。不丢面，不把点挪回平面。</text>
+<text x="1056.0" y="2175.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2175.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">把点吸到平面上是对齐那一头的事，在命令之前。</text>
+<text x="1056.0" y="2199.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2199.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">文件里带来的不平不自动修。修复是人点的一条命令：把这份几何交给结算机重新</text>
+<text x="1070.0" y="2217.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">吸收一遍。</text>
+<text x="1056.0" y="2241.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2241.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核不拍平。user 2026-12-19：「你拍平了的话，你点的位置挪了，你其他的</text>
+<text x="1070.0" y="2259.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面也要挪，会有多米诺骨牌的反应」。想要更平是人点的一条命令：把这张面的点</text>
+<text x="1070.0" y="2277.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">挪到离它的平面最近的格点上，再照挪点结算。</text>
+<text x="1056.0" y="2301.0" font-size="13" fill="#111" font-weight="bold" text-anchor="start">·</text>
+<text x="1070.0" y="2301.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">内核自己造的点（切点、交点）落格时，不让任何一张面的偏差变大（做法第 7 </text>
+<text x="1070.0" y="2319.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">刀定）。</text>
+<text x="24.0" y="2385.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D6　标准 operator 的约定　　D7　什么算同一份 brep</text>
+<rect x="24.0" y="2399.0" width="560.0" height="223.0" rx="8" fill="#f3ecfa" stroke="#6b4fa0" stroke-width="1.5"/>
+<text x="38.0" y="2425.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">画线（线、矩形、圆、弧）：这一步画的边让骨架上多出一块没有面的区域，而且这块区域</text>
+<text x="38.0" y="2444.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的外 loop 上有这一步画的边，就长出一张面。这是加边命令上明写的参数，不是 state </text>
+<text x="38.0" y="2463.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">的规矩。别的 operator 只造自己明说要的面。</text>
+<text x="38.0" y="2487.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面出生时带哪个平面：它的点全在某张挨着的面（共用边或者点的、包着它的）的平面的 τ</text>
+<text x="38.0" y="2506.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start"> 以内，就带那个值；不然照自己的点定一个。只看挨着的面，不在整份 brep 里找。【试行】</text>
+<text x="38.0" y="2530.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面被切开：每一块带着原来的值。</text>
+<text x="38.0" y="2554.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">两张面并成一张：并了之后全部的点都在其中一张的平面的 τ 以内才并。沿用那一张的平</text>
+<text x="38.0" y="2573.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面，不重新优化；两张的平面都行时，取让最大偏差小的那一个。（user 2026-12-19：「</text>
+<text x="38.0" y="2592.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">赞」）</text>
+<rect x="602.0" y="2399.0" width="934.0" height="223.0" rx="8" fill="#eef4fb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="616.0" y="2425.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">算数的：点在哪；哪两个点之间有边；每张面的 P 和 R；标记；每个 edge_chain 的成员、先后、种类、参数；以后还有侧上的值。</text>
+<text x="616.0" y="2449.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">不算数的：编号和先后；一个 loop 从哪条边数起、朝哪个方向存；几个洞谁先谁后；平面的法向取正还是取反；同一张平面由哪三个位置写出；存法里哪一</text>
+<text x="616.0" y="2468.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">侧排在前面。</text>
+<text x="616.0" y="2492.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">平面：面带着哪个平面值是算数的。两份 brep 别的都一样、平面的值只差在容差以内，不算同一份。</text>
+<text x="24.0" y="2666.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D8　这一纪元进不进</text>
+<rect x="24" y="2680.0" width="1512" height="28" fill="#37474f"/>
+<text x="32.0" y="2699.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一样</text>
+<text x="652.0" y="2699.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">这一纪元</text>
+<rect x="24" y="2708.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2725.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点、边、面（带洞，带着平面的值）、面的 hidden</text>
+<text x="652.0" y="2725.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<rect x="24" y="2736.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2753.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 smooth、hidden</text>
+<text x="652.0" y="2753.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<rect x="24" y="2764.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2781.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 auxiliary</text>
+<text x="652.0" y="2781.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：共用的读法会读它；哪个 operator 写它没定</text>
+<rect x="24" y="2792.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2809.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edge_chain</text>
+<text x="652.0" y="2809.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（user 2026-12-20：「同意」；推断要圆心）：施工排在结算机和基本的 operator 之后</text>
+<rect x="24" y="2820.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2837.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧（定义）</text>
+<text x="652.0" y="2837.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进；侧上的值（背面、材质）归第 14 刀和材质纪元</text>
+<rect x="24" y="2848.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2865.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
+<text x="652.0" y="2865.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：跟着代码走，不进文件</text>
+<rect x="24" y="2876.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2893.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">uv_seam</text>
+<text x="652.0" y="2893.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后</text>
+<rect x="24" y="2904.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="2921.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组</text>
+<text x="652.0" y="2921.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">这一纪元进，靠后做（user 2026-12-20：「组还是需要的……组和轴可以这个纪元的比较后面做」）；组是什么归 BRep 工单第 18 刀</text>
+<rect x="24" y="2932.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="2949.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参考线、参考点、参考圆、参考球、绘图轴、「这一步动了哪些 element」</text>
+<text x="652.0" y="2949.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不是 brep 的数据</text>
+<text x="24.0" y="2984.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">推论和注释（N1–N22：推论、loop 的特殊走法、谁归 author、tolerance relation 和 sorites 悖论、格的来历、缩放、面的两侧的检验和考古、词、没定的、给后面几刀的话）在同名的 .md 里，和这张图由同一个脚本生成。</text>
+<text x="24.0" y="3002.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">生成脚本 = 同一个文件夹里的 brep的数学.gen.py。2026-12-20 Claude Fable 5.2（BRep 工单第 1 刀；第 2 刀回写）。依据和没读的写在脚本的文件头。</text>
 </svg>
