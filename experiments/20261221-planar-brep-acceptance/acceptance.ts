@@ -15,7 +15,7 @@ import type { PickHit } from "../../src/systems/pick/index.ts";
 import { memoryFiles } from "../../src/catsup-file/index.ts";
 import { inspectDocument, savedFiles } from "../../test/document-file-kit.ts";
 
-const DEF = "00000000-0000-4000-8000-0000000000b1" as Guid, MESH = "00000000-0000-4000-8000-0000000000b2" as Guid, SCENE = "00000000-0000-4000-8000-0000000000b3" as Guid;
+export const DEF = "00000000-0000-4000-8000-0000000000b1" as Guid, MESH = "00000000-0000-4000-8000-0000000000b2" as Guid, SCENE = "00000000-0000-4000-8000-0000000000b3" as Guid;
 const L = 2 ** 52;
 
 // ── 测试自己的一条命令：一条命令里往几张表上加行、写格、删行（契约里角要有主人、主人要有角，分几条命令搭不出来） ──
@@ -37,17 +37,17 @@ const OPS_REGISTRATION = Object.freeze({
     } });
   },
 });
-function newDocument(): Document {
+export function newDocument(): Document {
   let n = 0;
   return createDocument({ types: STANDARD_TYPES, registrations: [...STANDARD_REGISTRATIONS, OPS_REGISTRATION], sources: { mintEtag: () => `e${++n}`, now: () => "now" } });
 }
-const ops = (d: Document, list: readonly Op[]): void => { d.runGesture([{ name: "acceptance.table_ops", args: { ops: list } }]); };
+export const ops = (d: Document, list: readonly Op[]): void => { d.runGesture([{ name: "acceptance.table_ops", args: { ops: list } }]); };
 
 // ── 样本：4 × 4 的墙（面 0）开 2 × 2 的窗（洞 0），窗上装玻璃（面 1）。坐标是格数 ──
 //   点 0–3 = 墙的四角（逆时针），4–7 = 窗的四角（逆时针）。边 0–3 外框，4–7 窗框。
 //   角 0–3 墙的外圈；8–11 玻璃（逆时针走窗框）；4–7 墙的洞（顺时针走窗框）。
 const PLANE = [0, 0, 0, 1000, 0, 0, 0, 1000, 0];
-function wallWithWindow(d: Document): void {
+export function wallWithWindow(d: Document): void {
   d.runGesture([{ name: "document.asset.add", args: { asset: DEF, type: "definitions", properties: { geometry_type: { value: "planar_brep" } } } }]);
   ops(d, [
     { domain: "point", add: 8, values: { position: [0, 0, 0, 4000, 0, 0, 4000, 4000, 0, 0, 4000, 0, 1000, 1000, 0, 3000, 1000, 0, 3000, 3000, 0, 1000, 3000, 0] } },
