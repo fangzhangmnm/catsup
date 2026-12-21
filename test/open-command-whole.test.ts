@@ -267,7 +267,9 @@ describe("元婴返工工单第 11 刀：整列那一条路的三处缺口", () 
       const readBefore = t.column("p");
       g.runOpen(opened(a, (s) => { const d = s.table("t")!.column("p").writable() as Float64Array; d[0] = 10; kept = d; return null; }));
       eq(t.column("p")[0], 10, `${dev}：写进去了`);
-      assert(t.column("p").buffer !== kept!.buffer, `${dev}：关了之后这一列换了一块内存`);
+      const current = t.column("p");
+      if (!ArrayBuffer.isView(current)) throw new Error("p 列应返回带缓冲区的视图");
+      assert(current.buffer !== kept!.buffer, `${dev}：关了之后这一列换了一块内存`);
       if (dev) { assert(Number.isNaN(kept![0]) && Number.isNaN(readBefore[1]), "作废的那一块是毒值（交出去的、之前读出来的）"); }
       g.commit();
       const done = snap(t);
@@ -287,7 +289,9 @@ describe("元婴返工工单第 11 刀：整列那一条路的三处缺口", () 
       let kept: Float64Array | null = null;
       threw(() => g.runOpen(opened(a, (s) => { const d = s.table("t")!.column("p").writable() as Float64Array; kept = d; d[0] = bad ? Infinity : 3; if (!bad) throw new Error("boom"); return null; })));
       eq(snap(t), before, `${bad ? "查不过" : "程序抛了"}：表回到这一段之前`);
-      assert(t.column("p").buffer !== kept!.buffer, `${bad ? "查不过" : "程序抛了"}：换了一块内存`);
+      const current = t.column("p");
+      if (!ArrayBuffer.isView(current)) throw new Error("p 列应返回带缓冲区的视图");
+      assert(current.buffer !== kept!.buffer, `${bad ? "查不过" : "程序抛了"}：换了一块内存`);
       g.commit();
     }
   });
