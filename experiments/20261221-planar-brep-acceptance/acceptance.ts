@@ -1,18 +1,19 @@
-// test/planar-brep-acceptance.test.ts —— BRep 工单第 9、10 刀的验收测试，和施工的会话写的那一份（planar-brep-geometry-type.test.ts）互不相干。
+// experiments/20261221-planar-brep-acceptance/acceptance.ts —— BRep 工单第 9、10 刀的验收测试，和施工的会话写的那一份（test/planar-brep-geometry-type.test.ts）互不相干。
+// 开发用，不在常驻的那一套里（user 2026-12-21：测试有预算，这一类不进总的测试集）。单跑：node experiments/20261221-planar-brep-acceptance/run.mjs（约 2 秒）。
 // created 2026-12-21 by Claude Fable 5.2（user：「测试也是得用你自己的，第九刀也是你独立写测试」）。
 // 依据只有数据契约 ai-docs/20261220-planar-brep-data-contract.md 第二、四节和设计清单第 4 节；不走文件，样本全部经文档的命令搭出来。
 // 第 9 刀：算出来的对照。下面的 ORACLE 是照契约第四节从头写的整份检查（笨办法）；随机往表里改一处、几处，
 //   元婴收不收 = ORACLE 说改完合不合法。元婴那一侧每条命令之后只查碰过的行，这里拿整份查去对它。
 // 第 10 刀：经「选」的口点、换、取消、撤销、存了再开；建出来的 selected 列和 active 表的声明和登记册里的一样，和 mesh 的一样。
-import { assert, describe, eq, it } from "./runner.mjs";
-import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
-import type { AssetWriter, Guid } from "../src/document-model/asset-workpiece/index.ts";
-import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
-import { activeSelectionOf, builtinColumnOf, builtinTableOf, MESH_GEOMETRY_TYPE, PLANAR_BREP_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
-import { clickCalls, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
-import type { PickHit } from "../src/systems/pick/index.ts";
-import { memoryFiles } from "../src/catsup-file/index.ts";
-import { inspectDocument, savedFiles } from "./document-file-kit.ts";
+import { assert, describe, eq, it } from "../../test/runner.mjs";
+import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../../src/document-model/document/index.ts";
+import type { AssetWriter, Guid } from "../../src/document-model/asset-workpiece/index.ts";
+import type { CommandRegistry } from "../../src/document-model/command-registry/index.ts";
+import { activeSelectionOf, builtinColumnOf, builtinTableOf, MESH_GEOMETRY_TYPE, PLANAR_BREP_GEOMETRY_TYPE } from "../../src/document-model/geometry-type/index.ts";
+import { clickCalls, selectionView, wholeLayerCalls } from "../../src/systems/select/index.ts";
+import type { PickHit } from "../../src/systems/pick/index.ts";
+import { memoryFiles } from "../../src/catsup-file/index.ts";
+import { inspectDocument, savedFiles } from "../../test/document-file-kit.ts";
 
 const DEF = "00000000-0000-4000-8000-0000000000b1" as Guid, MESH = "00000000-0000-4000-8000-0000000000b2" as Guid, SCENE = "00000000-0000-4000-8000-0000000000b3" as Guid;
 const L = 2 ** 52;
