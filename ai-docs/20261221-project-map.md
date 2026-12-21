@@ -1,0 +1,51 @@
+# CatsUp 项目地图
+
+> Codex（GPT-6）· 2026-12-21 · 据本仓 fcf699dc9 整理。下文涉及用户早期意见均为项目记录转述。代码路径从仓根算。专题索引用于定位，进度查各工单。
+
+## 产品方向
+
+- **用它做什么**　[README 的产品简介](../README.md)（Claude Fable 5.1，2026-09-06）和 [旧入口开头](../CLAUDE.md#L3)把首要目标写成在网页和 iPad 上复现 SketchUp 的建模体验。衡量硬表面这轮工作的例子是能再次画出小房子，画线之外还需要对齐和推断。组与轴可以晚做。见 [BRep 工单](20261218-brep-workorder.md)第一节 12-18 至 12-20 的补充。小房子是目标，施工顺序另看第五节。
+- **人如何操作**　12-17 的[视口约定](../CLAUDE.md#L5)采用单一主视口，工具栏、层级窗口等作为 HUD 覆盖其上，图库、登录和错误等由世界外的界面承担。屏在画布内的位置和整数倍率由 [screen-layout](../src/minccino/screen-layout.ts) 管，三维拾取和手感跟屏走。窗口大小不能直接充当三维视口。参见[屏幕工单](20261216-screen-workorder.md)。
+- **两种建模共存**　自由建模用 mesh，硬表面引入 planar-brep。共用读法可以让拾取、显示、吸附少做两套，几何的合法条件仍有差异。旧程序能做到的操作值得对照，存法和性能另验。README 的 9 月功能清单是旧快照，当前构建看 [build.sh](../scripts/build.sh)。
+- **作品和视图**　进入或退出部件仅改变查看路径，回到该层还能看到原选区。曾尝试切层清选区，但路径不进撤销、选区进撤销，联动会干扰重做。见 [12-07 讨论](talks/20261207-cross-layer-selection.md)及 [12-14 路径读法](talks/20261214-active-path-one-reader.md)。涉及持久化先分清作品、工作台和运行期缓存，再查[文件契约](golden/文件契约.svg)。
+
+## 总体架构
+
+[整体图](golden/整体的代码架构.svg)和[系统与基座 API 表](golden/系统和基座的API表.svg)给全貌。下表综合 [11-29 至 12-03 的分层讨论记录](../CLAUDE.md#L235)和当前源码。按职责找归属，旧目录未全部迁移。
+
+| 层 | 拥有什么 | 接口与边界 |
+| --- | --- | --- |
+| 用户态 | `src/app` 装配，`src/user-space` 下的工作台、输入、工具和交互状态 | 界面从 [UI 接口](../src/user-space/interaction/ui-interface.ts) 读显示、递动作。工具把手势翻成命令。工作台区分配置、视图和 AppState。 |
+| 系统 | 自由建模、部件、选择、拾取、吸附、绘制等 | 读基座或订阅变化，编辑走命令。系统及以下能离开 DOM 工作。对外 API 见 `src/systems/api`，元婴提供的称 Kernel API。 |
+| 数据基座 | 元婴 `src/document-model` 维护工件、命令、不变量、撤销和检查点。派生数据 `src/derived-data` 从元婴、其他派生数据及壳提供的参数计算 | 元婴不理解面和工具。派生依赖构成有向无环图，丢弃后可重算，不写进作品和撤销记录。新增长期缓存先讨论内存、失效和更新成本，见[派生数据约定](../CLAUDE.md#L507)。 |
+| 基础设施 | `src/utilities` 通用算法、`src/catsup-file` 包读写、Minccino 渲染、PWA 容器、资源管理 | 小库不依赖文件契约。渲染引擎吃显示数据。资源管理虽在 `src/systems/resource-management`，按 11-30 记录归基础设施，例外地认识派生数据。 |
+
+**改接口时先问谁需要知道这件事。** 11-29 的[设计原则](../CLAUDE.md#L337)强调无知、单一职责、深模块窄接口和人能读懂。几个容易误套的边界如下。
+
+1. 11-28 希望编辑引擎和显示、吸附、拾取各自读基座。12-03 又允许系统组合。Claude Fable 5.2 在[旧入口第二节](../CLAUDE.md#L315)把前者限于这几家。具体看 [import 守卫](../test/workpiece-view-imports-guard.test.ts)和 [selection-broadcasting](../src/systems/selection-broadcasting/commands.ts)。自由建模的 tools 属用户态。
+2. 文件库与元婴各自独立，[document-file](../src/systems/document-lifecycle/document-file.ts) 连接包、类型约定与工件。加几何类型时分别检查元婴登记和包的表示。
+3. 编辑引擎写入能否绕过元婴，查 [BRep 工单](20261218-brep-workorder.md)第四节和[元婴返工](20261218-yuanying-rework-workorder.md)。放宽写入口的第一轮理由已撤回。画画独立管理内部数据，三维只看到 blob 被写，不能据此推导出几何也能直写。
+
+## BRep
+
+先看[数学定义](golden/brep/brep的数学.md)，再按问题查证。以下指路依据 [12-20 工单](20261218-brep-workorder.md)第一、三、五节及第十二至十四节（Claude Fable 5.2）。顺序只维护在工单中。
+
+- **一张面有几圈**　[平面数据契约](20261220-planar-brep-data-contract.md)第二、五、六节。用墙开窗再装玻璃区分外圈、洞与另一张面。mesh 可以不平，planar-brep 一圈可重复经过一点。比较同一读法能覆盖什么，再查工单第三节的三角形缓存和消费者。
+- **硬边**　第一节第 17 刀修订撤回了“未标 smooth 就是硬边”的说法。沿 mesh 查[平滑工单](20261214-smoothing-workorder.md)、[手标](../src/mesh/edge-mark-rules.ts)、[按角度平滑](../src/systems/modifiers/smooth-by-angle.ts)和[最终边标记](../src/derived-data/evaluated-edge-mark/index.ts)。方向仍可调整。当前纪元不让修改器处理这种新几何，谁算自动硬边留给第 4 刀。“只重算动过的面”和“把对齐与推断当一个读者”仅为观察。
+- **代价和范围**　[旧内核评估](20261218-brep-old-kernel-evaluation.md)及其[测量脚本](../experiments/20261218-brep-old-kernel-measure/)可复查。工单第一节后来的修订优先考虑小改动的局域性。精度、坐标范围和试行数值看第十三节。空间索引看数据契约第九节，算法尚可选。
+- **吸附与推断**　[对齐盘点](20261220-brep-alignment-inventory.md)第二至六节区分老求解器、新代码实际读入、尚未接线处及候选范围。结合数据契约第十节和工单第五节核对平面来源。附近有哪些几何和哪些对象应该参与推断是两个问题。
+
+## 其他专题
+
+查[现有工单索引](20261216-workorder-index.md)和 [golden 图目录](golden/README.md)。下表补充代码入口与后来的工单，尚未逐项重验历史结论。
+
+| 想改什么 | 先从哪里查 |
+| --- | --- |
+| 系统和基座待办、交互、远期设想 | [上岸表](20261128-todo-before-landing.md)、[UX 表](20261130-ux-todo.md)、[愿望单](20261130-wishlist.md) |
+| 手势、键盘、焦点、窗口 | [输入](20261211-input-module-workorder.md)、[撤销和手势](golden/撤销和手势.svg)、[层级](20261217-hierarchy-control-workorder.md)，`src/user-space/input-abstraction` |
+| 部件、实例、锁、修改器 | [部件引擎](20261204-part-engine-workorder.md)、[锁](20261218-part-lock-workorder.md)、[修改器](20261207-modifier-workorder.md)，`src/systems/parts` 和 `modifiers` |
+| 画风、画面精度、颜色 | [画风定义](golden/画风的定义.svg)、[渲染](20261216-render-epoch-ledger.md)、[各级颜色](20261217-object-face-vertex-color-workorder.md)，`src/look` 和 `src/minccino` |
+| 绘制、贴图、UV | [数据契约](20261209-paint-data-contract.md)、[绘制返工](20261216-paint-rework-workorder.md)、[图像和 UV](20261216-image-and-uv-editing-workorder.md)，`src/systems/paint` 和 `uv` |
+| 图库、导入、存储、身份与同步 | [图库](20261217-gallery-outside-editor-workorder.md)、[导入](20261217-import-workorder.md)、[持久化](20261209-persistence-remaining.md)、[身份](20261104-identity-layer-design.md)、[同步](20261112-sync-session-facts-and-borrowed-safety.md)。11 月资料需对照新程序的启动和存开路径。 |
+
+找不到理由时，按功能名查 `ai-docs/talks`、对应工单后续修订和相关路径的 Git 历史。只补影响眼前判断的缺口。新增工单在工单索引登记，模块入口改变时同步更新此页。
