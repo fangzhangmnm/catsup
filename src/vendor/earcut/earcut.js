@@ -1,5 +1,6 @@
-
-export default function earcut(data, holeIndices, dim = 2) {
+// CatsUp planar_brep uses the optional keepCorners mode to preserve collinear boundary corners.
+// GPT-6.2 Sol (Codex, model identified by the user) · 2026-12-21
+export default function earcut(data, holeIndices, dim = 2, keepCorners = false) {
 
     const hasHoles = holeIndices && holeIndices.length;
     const outerLen = hasHoles ? holeIndices[0] * dim : data.length;
@@ -10,7 +11,7 @@ export default function earcut(data, holeIndices, dim = 2) {
 
     let minX, minY, invSize;
 
-    if (hasHoles) outerNode = eliminateHoles(data, holeIndices, outerNode, dim);
+    if (hasHoles) outerNode = eliminateHoles(data, holeIndices, outerNode, dim, keepCorners);
 
     // if the shape is not too simple, we'll use z-order curve hash later; calculate polygon bbox
     if (data.length > 80 * dim) {
@@ -33,7 +34,7 @@ export default function earcut(data, holeIndices, dim = 2) {
         invSize = invSize !== 0 ? 32767 / invSize : 0;
     }
 
-    earcutLinked(outerNode, triangles, dim, minX, minY, invSize, 0);
+    earcutLinked(outerNode, triangles, dim, minX, minY, invSize, 0, keepCorners);
 
     return triangles;
 }
@@ -57,7 +58,7 @@ function linkedList(data, start, end, dim, clockwise) {
 }
 
 // eliminate colinear or duplicate points
-function filterPoints(start, end) {
+function filterPoints(start, end, keepCorners = false) {
     if (!start) return start;
     if (!end) end = start;
 
@@ -66,7 +67,7 @@ function filterPoints(start, end) {
     do {
         again = false;
 
-        if (!p.steiner && (equals(p, p.next) || area(p.prev, p, p.next) === 0)) {
+        if (!p.steiner && (equals(p, p.next) || (!keepCorners && area(p.prev, p, p.next) === 0))) {
             removeNode(p);
             p = end = p.prev;
             if (p === p.next) break;
@@ -81,7 +82,7 @@ function filterPoints(start, end) {
 }
 
 // main ear slicing loop which triangulates a polygon (given as a linked list)
-function earcutLinked(ear, triangles, dim, minX, minY, invSize, pass) {
+function earcutLinked(ear, triangles, dim, minX, minY, invSize, pass, keepCorners) {
     if (!ear) return;
 
     // interlink polygon nodes in z-order
@@ -94,7 +95,7 @@ function earcutLinked(ear, triangles, dim, minX, minY, invSize, pass) {
         const prev = ear.prev;
         const next = ear.next;
 
-        if (invSize ? isEarHashed(ear, minX, minY, invSize) : isEar(ear)) {
+        if (invSize ? isEarHashed(ear, minX, minY, invSize, keepCorners) : isEar(ear, keepCorners)) {
             triangles.push(prev.i, ear.i, next.i); // cut off the triangle
 
             removeNode(ear);
@@ -112,16 +113,16 @@ function earcutLinked(ear, triangles, dim, minX, minY, invSize, pass) {
         if (ear === stop) {
             // try filtering points and slicing again
             if (!pass) {
-                earcutLinked(filterPoints(ear), triangles, dim, minX, minY, invSize, 1);
+                earcutLinked(filterPoints(ear, undefined, keepCorners), triangles, dim, minX, minY, invSize, 1, keepCorners);
 
             // if this didn't work, try curing all small self-intersections locally
-            } else if (pass === 1) {
+            } else if (pass === 1 && !keepCorners) {
                 ear = cureLocalIntersections(filterPoints(ear), triangles);
-                earcutLinked(ear, triangles, dim, minX, minY, invSize, 2);
+                earcutLinked(ear, triangles, dim, minX, minY, invSize, 2, keepCorners);
 
             // as a last resort, try splitting the remaining polygon into two
-            } else if (pass === 2) {
-                splitEarcut(ear, triangles, dim, minX, minY, invSize);
+            } else {
+                splitEarcut(ear, triangles, dim, minX, minY, invSize, keepCorners);
             }
 
             break;
@@ -130,7 +131,12 @@ function earcutLinked(ear, triangles, dim, minX, minY, invSize, pass) {
 }
 
 // check whether a polygon node forms a valid ear with adjacent nodes
-function isEar(ear) {
+// A point inside the proposed diagonal has to keep its own triangle edges.
+function blocksEar(a, c, p, keepCorners) {
+    return area(p.prev, p, p.next) >= 0 || (keepCorners && area(a, c, p) === 0 && !equals(c, p));
+}
+
+function isEar(ear, keepCorners) {
     const a = ear.prev,
         b = ear,
         c = ear.next;
@@ -150,14 +156,14 @@ function isEar(ear) {
     while (p !== a) {
         if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 &&
             pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) &&
-            area(p.prev, p, p.next) >= 0) return false;
+            blocksEar(a, c, p, keepCorners)) return false;
         p = p.next;
     }
 
     return true;
 }
 
-function isEarHashed(ear, minX, minY, invSize) {
+function isEarHashed(ear, minX, minY, invSize, keepCorners) {
     const a = ear.prev,
         b = ear,
         c = ear.next;
@@ -182,25 +188,25 @@ function isEarHashed(ear, minX, minY, invSize) {
     // look for points inside the triangle in both directions
     while (p && p.z >= minZ && n && n.z <= maxZ) {
         if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && p !== a && p !== c &&
-            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) && area(p.prev, p, p.next) >= 0) return false;
+            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) && blocksEar(a, c, p, keepCorners)) return false;
         p = p.prevZ;
 
         if (n.x >= x0 && n.x <= x1 && n.y >= y0 && n.y <= y1 && n !== a && n !== c &&
-            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, n.x, n.y) && area(n.prev, n, n.next) >= 0) return false;
+            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, n.x, n.y) && blocksEar(a, c, n, keepCorners)) return false;
         n = n.nextZ;
     }
 
     // look for remaining points in decreasing z-order
     while (p && p.z >= minZ) {
         if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 && p !== a && p !== c &&
-            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) && area(p.prev, p, p.next) >= 0) return false;
+            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, p.x, p.y) && blocksEar(a, c, p, keepCorners)) return false;
         p = p.prevZ;
     }
 
     // look for remaining points in increasing z-order
     while (n && n.z <= maxZ) {
         if (n.x >= x0 && n.x <= x1 && n.y >= y0 && n.y <= y1 && n !== a && n !== c &&
-            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, n.x, n.y) && area(n.prev, n, n.next) >= 0) return false;
+            pointInTriangleExceptFirst(ax, ay, bx, by, cx, cy, n.x, n.y) && blocksEar(a, c, n, keepCorners)) return false;
         n = n.nextZ;
     }
 
@@ -231,7 +237,7 @@ function cureLocalIntersections(start, triangles) {
 }
 
 // try splitting polygon into two and triangulate them independently
-function splitEarcut(start, triangles, dim, minX, minY, invSize) {
+function splitEarcut(start, triangles, dim, minX, minY, invSize, keepCorners) {
     // look for a valid diagonal that divides the polygon into two
     let a = start;
     do {
@@ -242,12 +248,12 @@ function splitEarcut(start, triangles, dim, minX, minY, invSize) {
                 let c = splitPolygon(a, b);
 
                 // filter colinear points around the cuts
-                a = filterPoints(a, a.next);
-                c = filterPoints(c, c.next);
+                a = filterPoints(a, a.next, keepCorners);
+                c = filterPoints(c, c.next, keepCorners);
 
                 // run earcut on each half
-                earcutLinked(a, triangles, dim, minX, minY, invSize, 0);
-                earcutLinked(c, triangles, dim, minX, minY, invSize, 0);
+                earcutLinked(a, triangles, dim, minX, minY, invSize, 0, keepCorners);
+                earcutLinked(c, triangles, dim, minX, minY, invSize, 0, keepCorners);
                 return;
             }
             b = b.next;
@@ -257,7 +263,7 @@ function splitEarcut(start, triangles, dim, minX, minY, invSize) {
 }
 
 // link every hole into the outer loop, producing a single-ring polygon without holes
-function eliminateHoles(data, holeIndices, outerNode, dim) {
+function eliminateHoles(data, holeIndices, outerNode, dim, keepCorners) {
     const queue = [];
 
     for (let i = 0, len = holeIndices.length; i < len; i++) {
@@ -272,7 +278,7 @@ function eliminateHoles(data, holeIndices, outerNode, dim) {
 
     // process holes from left to right
     for (let i = 0; i < queue.length; i++) {
-        outerNode = eliminateHole(queue[i], outerNode);
+        outerNode = eliminateHole(queue[i], outerNode, keepCorners);
     }
 
     return outerNode;
@@ -294,7 +300,7 @@ function compareXYSlope(a, b) {
 }
 
 // find a bridge between vertices that connects hole with an outer ring and and link it
-function eliminateHole(hole, outerNode) {
+function eliminateHole(hole, outerNode, keepCorners) {
     const bridge = findHoleBridge(hole, outerNode);
     if (!bridge) {
         return outerNode;
@@ -303,8 +309,8 @@ function eliminateHole(hole, outerNode) {
     const bridgeReverse = splitPolygon(bridge, hole);
 
     // filter collinear points around the cuts
-    filterPoints(bridgeReverse, bridgeReverse.next);
-    return filterPoints(bridge, bridge.next);
+    filterPoints(bridgeReverse, bridgeReverse.next, keepCorners);
+    return filterPoints(bridge, bridge.next, keepCorners);
 }
 
 // David Eberly's algorithm for finding a bridge between hole and outer polygon

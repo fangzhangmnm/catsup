@@ -12,14 +12,14 @@
 
 - **从表读。** `corner.point / next / edge` 已经记了沿一条边走的一次。边可能挂三张面，也可能同面来回走，没有唯一的对偶角。从[当前有效表](../src/derived-data/derived-attributes/index.ts#L147)读原列。无步骤时就是存着的表，镜像或细分后用相应那份表。不要拿派生角号直接查存盘的角。
 - **共用切面结果。** [每张面一段三角形](../src/derived-data/tri-mesh/index.ts#L46)，每个顶点指向本面角序中的一个位置。`ringCorner` 从这个位置回到角行，供[绘制命中](../src/derived-data/final-surface-hit/index.ts#L68)取角属性。同一点的两次经过可有不同属性。米制位置和法向共用。`ringPoint` 等于通过角行查到的点号，暂留作连续读取的捷径。`next`、`edge` 不再抄一份。
-- **补算的临时数据。** [上次的原位置和按需建立的点到面索引](../src/derived-data/tri-mesh/from-mesh.ts#L89)归切面做法私有。显示算平滑时临时反查边到各次经过，用完即丢。没有查询需要在缓存里沿半边任意游走。
+- **补算的临时数据。** [上次的原位置和按需建立的点到面索引](../src/derived-data/tri-mesh/boundary.ts#L10)归切面做法私有。显示算平滑时临时反查边到各次经过，用完即丢。没有查询需要在缓存里沿半边任意游走。
 
 照[墙和玻璃的角表](20261220-planar-brep-data-contract.md#L113)读，墙依次是 `c0 c1 c2 c3` 和 `c4 c5 c6 c7`，玻璃是 `c8 c9 c10 c11`。沿墙走到 `c3` 回 `c0`，走到 `c7` 回 `c4`。按图中坐标，墙的面积是 16 − 4 = 12。把八个角连成一圈会算出 9，丢两段边，再凭空添两段。图中的数只示意比例，几何验收用米或等比放大到每单位 1000 格，避开试行的 20 格间距。
 
 - **读角。** 从 [`readMesh`](../lib/mesh/index.ts#L39)抽出顺 `corner.next` 回到起点的走法。每面先外圈，后接洞。活的 `hole` 行按面归一遍，面内按洞行号排。死面占空段。由登记的做法决定要不要读洞，mesh 即使有同名用户表也不读。
 - **定位。** 例中 `ringStart=[0,8,12]`。有洞时才附 `firstHole=[0,1,1]` 和 `holeAt=[4]`。面 `f` 的洞首为 `holeAt[firstHole[f]..firstHole[f+1])`，各指向整份角数组中的一格。逐圈遍历函数交每圈的左闭右开范围，只有需要相邻、绕向或闭合的代码用它。
 - **切面。** 三角形三个数仍是相对本面首角的下标。同一点在圈里出现两次，两个角各有身份。[mesh 原切法](../src/utilities/geometry/ring.ts#L51)不动。planar-brep 一圈也可能有[桥和缝](golden/brep/brep的数学.md#L135)，统一从存着的平面取基，用格数之差投影，输出绕向跟外圈，保留原点位。几何小库以现有[耳切和翻边](../src/utilities/geometry/triangulate.ts#L23)为起点，传洞首，逐圈约束真边。检查重复点、共线中间点和桥两侧的角都能追溯。切坏不能交半张面或填洞兜底。
-- **容量。** 共 `m` 个角、`h` 个独立洞，不加新点，每接入一个洞临时多走两个角，预留 `m + 2h − 2` 个三角形，空段为零。真桥来回已在 `m` 中。同步改[分配、草稿和越界检查](../src/derived-data/tri-mesh/from-mesh.ts#L51)，读取仍认 `triCount`。不把临时连线写进几何。
+- **容量。** 共 `m` 个角、`h` 个独立洞，不加新点，每接入一个洞临时多走两个角，预留 `m + 2h − 2` 个三角形，空段为零。真桥来回已在 `m` 中。同步改[分配、草稿和越界检查](../src/derived-data/tri-mesh/boundary.ts#L42)，读取仍认 `triCount`。不把临时连线写进几何。
 
 [第三刀第五节](20261220-planar-brep-data-contract.md#L111)提到用一条辅助桥表示 mesh 的洞。现有 [mesh 校验](../src/document-model/geometry-type/mesh.ts#L144)禁止同面重复点，一条边来回走通不过。这里不放宽 mesh，也不借它模拟带洞样本。
 

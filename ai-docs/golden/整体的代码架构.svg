@@ -676,18 +676,20 @@
 <text x="786.4" y="5711.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。它不认识修改器、</text>
 <text x="786.4" y="5730.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">不认识 modifiers </text>
 <text x="786.4" y="5749.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">这个名字。</text>
-<rect x="975.9" y="4887.0" width="157.5" height="257.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<rect x="975.9" y="4887.0" width="157.5" height="295.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="989.9" y="4907.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="989.9" y="4940.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">三角形的缓存</text>
 <text x="989.9" y="4958.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">tri-mesh</text>
-<text x="989.9" y="4985.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一样东西的几何切好</text>
-<text x="989.9" y="5004.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的样子。只挪点时只</text>
-<text x="989.9" y="5023.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">补碰到的面。一种几</text>
-<text x="989.9" y="5042.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">何两个缓存：照最后</text>
-<text x="989.9" y="5061.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">那一份切的、照回得</text>
-<text x="989.9" y="5080.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">到存着的那一份切的</text>
-<text x="989.9" y="5099.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">；两份表是同一个对</text>
-<text x="989.9" y="5118.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">象的定义只切一次。</text>
+<text x="989.9" y="4985.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">每面一段角和三角形</text>
+<text x="989.9" y="5004.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，有洞才附洞首。mes</text>
+<text x="989.9" y="5023.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">h 和 planar_brep </text>
+<text x="989.9" y="5042.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">共用读圈、换算和补</text>
+<text x="989.9" y="5061.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">算，切法按几何类型</text>
+<text x="989.9" y="5080.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">给。只挪点时只补碰</text>
+<text x="989.9" y="5099.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">到的面。最后和可追</text>
+<text x="989.9" y="5118.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">溯的表可各切一份，</text>
+<text x="989.9" y="5137.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">两份表相同只切一次</text>
+<text x="989.9" y="5156.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
 <rect x="772.4" y="5797.0" width="157.5" height="200.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="786.4" y="5817.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="786.4" y="5850.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">摆放表</text>
@@ -960,8 +962,10 @@
 <text x="188.3" y="7877.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/utiliti</text>
 <text x="188.3" y="7895.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">es/geometry</text>
 <text x="188.3" y="7922.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一圈点的法向</text>
-<text x="188.3" y="7941.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、切三角（吃</text>
-<text x="188.3" y="7960.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">普通数组）。</text>
+<text x="188.3" y="7941.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、单圈切面和</text>
+<text x="188.3" y="7960.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">按平面切带洞</text>
+<text x="188.3" y="7979.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的面（吃普通</text>
+<text x="188.3" y="7998.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">数组）。</text>
 <rect x="296.6" y="7806.0" width="106.3" height="453.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="310.6" y="7826.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="310.6" y="7859.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">拓扑算法</text>
@@ -1019,11 +1023,10 @@
 <text x="799.7" y="7826.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="799.7" y="7859.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">网格小库</text>
 <text x="799.7" y="7877.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">lib/mesh</text>
-<text x="799.7" y="7904.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">网格认得出 </text>
-<text x="799.7" y="7923.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">/ 认不出；</text>
-<text x="799.7" y="7942.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">真相六列的单</text>
-<text x="799.7" y="7961.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">子现在在这里</text>
-<text x="799.7" y="7980.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
+<text x="799.7" y="7904.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">按角读外圈和</text>
+<text x="799.7" y="7923.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">洞，按列的单</text>
+<text x="799.7" y="7942.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">位把格数换成</text>
+<text x="799.7" y="7961.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">米。</text>
 <rect x="908.0" y="7806.0" width="106.3" height="453.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="922.0" y="7826.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="922.0" y="7859.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">编辑器场</text>

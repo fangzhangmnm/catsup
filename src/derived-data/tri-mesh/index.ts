@@ -1,7 +1,7 @@
 // src/derived-data/tri-mesh/index.ts —— 三角形的缓存 derivedTriMesh：一项中间的服务（上岸表第 10 件；名字 user 11-27 定的，总账 1.885）。
 // created 2026-11-28 by Claude Fable 5.2（user 11-28：「三角形的缓存：显示、吸附、拾取共用一份，只挪点时只补碰到的面」；同日「搬，是一个独立的模块，你看一下大局图应该放哪里，还记得我们说的中间层和官僚吗」）。
 //
-// 这是什么：一样东西的几何「切好的样子」——点在哪（米）、每张面的一圈角、每张面的法向、每张面的三角形。从真相算出来，不进文件、不进撤销记录。
+// 这是什么：一样东西的几何「切好的样子」——点在哪（米）、每张面的一段角（外圈和洞）、每张面的法向、每张面的三角形。从真相算出来，不进文件、不进撤销记录。
 //   显示、吸附对象都从它出；拾取读的是吸附对象。清单里没有「有新造的行」的步骤的定义（没有修改器、只有 mirror）只切一份：画出来的 = 吸得到的 = 点得中的。
 //   开了细分的定义切两份（修改器工单第 6 刀，2026-12-08）：显示的三角形读照「最后那一份」切的（光滑的），吸附对象、显示的线和点读照「回得到存着的那一份」切的（粗笼子）——
 //   画的面和点得中、吸得到的不再是同一份。
@@ -9,7 +9,7 @@
 // 放在哪、为什么（照 user 11-23 的分法）：它不是哪个建模部门自己的东西，是好几家读的人共用的服务，所以单独一个目录，在大局图「读的一侧」那一排。
 //   · 服务（这里）管：交出去的样子长什么样（DerivedTriMesh）；每样东西留一份；听元婴的账；什么时候整份重算、什么时候叫部门补；登名单、拍照对账；东西不在了放掉。
 //   · 部门交一份插座（TriMeshKind，三件事）：怎么从头切；账上写过的这些算「没关系 / 能补 / 得重来」哪一种；能补时怎么原地补。
-//     多边形网格的那一份 = ./from-mesh.ts（上岸表第 63 件搬出编辑引擎；这个文件不 import 它）。硬表面接回来时交它自己的一份，样子是同一种、内容各算各的（总账 1.885「两个都用这个」）。
+//     多边形网格的那一份 = ./from-mesh.ts（上岸表第 63 件搬出编辑引擎；这个文件不 import 它）。硬表面的做法 = ./from-planar-brep.ts。两种做法共用读圈、换算和补算，按类型选切法。
 //   · 这里不认识任何一种几何：不知道表里有哪几列、不知道底座、不知道怎么切面。也不知道编辑态、手势、撤销、戳。
 //   · 没有总调度、没有登记处：哪个部门要用，就拿自己的插座开一份（名单上一种几何一行，叫 DerivedTriMesh:<种类>）。
 //     「什么时候扔」登在名单上（随时能扔）；以后管装卸和性能的那一套从名单上看得到它，不用到这里面来找。
@@ -49,18 +49,36 @@ export interface DerivedTriMesh {
   readonly faceRows: number;
   /** 点在哪（米），三个一组，照点的行号。死着的行 = 0（不许读）。 */
   readonly position: Float64Array;
-  /** 面 f 的一圈 = 第 ringStart[f] 到 ringStart[f + 1] 格（照先后，从这张面的第一个角起）：ringCorner = 角的行，ringPoint = 那个角的点的行。死着的面 = 空。 */
+  /** 面 f 的角（外圈在先）= 第 ringStart[f] 到 ringStart[f + 1] 格（照先后，从这张面的第一个角起）：ringCorner = 角的行，ringPoint = 那个角的点的行。死着的面 = 空。 */
   readonly ringStart: Int32Array;
   readonly ringCorner: Int32Array;
   readonly ringPoint: Int32Array;
-  /** 面 f 的法向（一圈点的 Newell 法向，归一），三个一组。不到三个角、面积是零 = 0 0 0。 */
+  /** 面 f 的洞首是 holeAt[firstHole[f]..firstHole[f+1])，值是整份角数组的下标。没洞的缓存省略这两列。 */
+  readonly firstHole?: Int32Array;
+  readonly holeAt?: Int32Array;
+  /** 面 f 的单位法向，朝向随外圈。三个一组。不到三个角、面积是零 = 0 0 0。 */
   readonly normal: Float64Array;
-  /** 面 f 的三角形 = 从第 triStart[f] 个起的 triCount[f] 个（位子按「角数 − 2」留，没切出来的位子不许读）。
-   *  一个三角形 = tri 里连着的三格，每格是环上的位置 j（相对这张面的第一个角）：它的角 = ringCorner[ringStart[f] + j]，它的点 = ringPoint[ringStart[f] + j]。
+  /** 面 f 的三角形 = 从第 triStart[f] 个起的 triCount[f] 个（位子按「角数 + 两倍洞数 − 2」留，没切出来的位子不许读）。
+   *  一个三角形 = tri 里连着的三格，每格是本面角序中的位置 j（相对这张面的第一个角）：它的角 = ringCorner[ringStart[f] + j]，它的点 = ringPoint[ringStart[f] + j]。
    *  绕向 = 这张面的绕向。面积是零、切不开的面 triCount = 0。 */
   readonly triStart: Int32Array;
   readonly triCount: Int32Array;
   readonly tri: Int32Array;
+}
+
+/** 依次交外圈和各洞在 ringCorner / ringPoint 中的左闭右开范围。空面不访问。 */
+export function forEachFaceRing(mesh: DerivedTriMesh, face: number, visit: (start: number, end: number) => void): void {
+  let start = mesh.ringStart[face];
+  const end = mesh.ringStart[face + 1];
+  if (start === end) return;
+  if (mesh.firstHole && mesh.holeAt) {
+    for (let i = mesh.firstHole[face]; i < mesh.firstHole[face + 1]; i++) {
+      const next = mesh.holeAt[i];
+      visit(start, next);
+      start = next;
+    }
+  }
+  visit(start, end);
 }
 
 /** 一个三角形的缓存读 derived attributes 的哪一份表。 */
@@ -90,6 +108,7 @@ function photo(v: DerivedTriMesh | string): Json {
   const a = (x: ArrayLike<number>): number[] => Array.from(x), tri: number[] = [];
   for (let f = 0; f < v.faceRows; f++) for (let i = 3 * v.triStart[f], e = i + 3 * v.triCount[f]; i < e; i++) tri.push(v.tri[i]);
   return { pointRows: v.pointRows, faceRows: v.faceRows, position: a(v.position), ringStart: a(v.ringStart), ringCorner: a(v.ringCorner), ringPoint: a(v.ringPoint),
+    ...(v.firstHole && v.holeAt ? { firstHole: a(v.firstHole), holeAt: a(v.holeAt) } : {}),
     normal: a(v.normal), triStart: a(v.triStart), triCount: a(v.triCount), tri };
 }
 

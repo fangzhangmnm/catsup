@@ -2,12 +2,18 @@
 // GPT-6.2 Sol（Codex，型号由用户在本次会话确认）· 2026-12-21
 import { assert, describe, eq, it } from "./runner.mjs";
 import { memoryFiles } from "../src/catsup-file/index.ts";
+import { DerivedAttributes } from "../src/derived-data/derived-attributes/index.ts";
+import { forEachFaceRing, openDerivedTriMeshes, type DerivedTriMesh } from "../src/derived-data/tri-mesh/index.ts";
+import { MESH_TRI_MESH } from "../src/derived-data/tri-mesh/from-mesh.ts";
+import { PLANAR_BREP_TRI_MESH } from "../src/derived-data/tri-mesh/from-planar-brep.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
 import { activeSelectionOf, builtinColumnOf, MESH_GEOMETRY_TYPE, PLANAR_BREP_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API } from "../src/systems/api/index.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
 import type { PickHit } from "../src/systems/pick/index.ts";
 import { activeCalls, areaCalls, clickCalls, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
+import { planarFaceTriangles } from "../src/utilities/geometry/index.ts";
+import { attributeTablesOf } from "../src/utilities/attribute-tables/index.ts";
 import { readSafetensors, writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
 import { savedFiles } from "./document-file-kit.ts";
 
@@ -269,5 +275,211 @@ describe("planar_brep 的选择和活动项", () => {
     eq(selection().face.length, 2);
     assert(!d.reader.table(asset, "hole")!.columns().some((c) => c.name === "selected"));
     eq(d.checkRules().length, 0);
+  });
+});
+
+
+// 第 11 刀：经过真实的存开、表账和缓存入口验切面。产品读法表的接线在第 12 刀。
+function triCache(d: Document) {
+  return openDerivedTriMeshes(d, new DerivedAttributes(d, []), "planar_brep", PLANAR_BREP_TRI_MESH);
+}
+
+function requireMesh(v: DerivedTriMesh | string | null): DerivedTriMesh {
+  if (v === null || typeof v === "string") throw new Error(String(v));
+  return v;
+}
+
+/** 手写一张墙，真桥的正反两次经过共用边行，缝上的角只共用点行。 */
+async function wallFiles(points: number[][], rings: number[][]): Promise<Map<string, Uint8Array>> {
+  const edgeByPoint = new Map<string, number>();
+  const edgePoint: number[] = [], cornerPoint: number[] = [], cornerNext: number[] = [], cornerEdge: number[] = [];
+  const starts: number[] = [];
+  for (const ring of rings) {
+    const start = cornerPoint.length;
+    starts.push(start);
+    for (let i = 0; i < ring.length; i++) {
+      const next = (i + 1) % ring.length;
+      const p = ring[i], q = ring[next];
+      const pair = p < q ? `${p}:${q}` : `${q}:${p}`;
+      let edge = edgeByPoint.get(pair);
+      if (edge === undefined) {
+        edge = edgeByPoint.size;
+        edgePoint.push(p, q);
+        edgeByPoint.set(pair, edge);
+      }
+      cornerPoint.push(p);
+      cornerNext.push(start + next);
+      cornerEdge.push(edge);
+    }
+  }
+  return rewrite(await savedFiles(blank()), (put) => {
+    put("point.position", coordinates(points.flatMap(([x, y, z = 0]) => [x * 1000, y * 1000, z]), 3));
+    put("edge.point", indexes(edgePoint, 2));
+    put("corner.point", indexes(cornerPoint));
+    put("corner.next", indexes(cornerNext));
+    put("corner.edge", indexes(cornerEdge));
+    put("face.corner", indexes([starts[0]]));
+    put("face.plane", coordinates(plane.slice(), 9));
+    put("hole.face", indexes(starts.slice(1).map(() => 0)));
+    put("hole.corner", indexes(starts.slice(1)));
+  });
+}
+
+function checkWall(m: DerivedTriMesh, area: number, voids: number[][], filled: number[][]): void {
+  const edges = new Set<string>();
+  const from = m.ringStart[0];
+  let total = 0;
+  for (let t = 0; t < m.triCount[0]; t++) {
+    const offsets = m.tri.slice(3 * t, 3 * t + 3);
+    const points = Array.from(offsets, (i) => {
+      const p = m.ringPoint[from + i];
+      return [m.position[3 * p] * 1000, m.position[3 * p + 1] * 1000];
+    });
+    const [a, b, c] = points;
+    const cross = ([px, py]: number[], [qx, qy]: number[], [rx, ry]: number[]) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+    const signed = cross(a, b, c);
+    assert(signed * m.normal[2] > 0, "每个三角形非退化且同向");
+    total += Math.abs(signed) / 2;
+    const covers = (p: number[]) => [cross(a, b, p), cross(b, c, p), cross(c, a, p)].every((n) => n * m.normal[2] >= 0);
+    assert(voids.every((p) => !covers(p)), "洞中取样点没有覆盖");
+    for (let i = filled.length - 1; i >= 0; i--) if (covers(filled[i])) filled.splice(i, 1);
+    for (let i = 0; i < 3; i++) edges.add(`${offsets[i]}:${offsets[(i + 1) % 3]}`);
+  }
+  assert(Math.abs(total - area) < 1e-10, `面积 ${total}，应是 ${area}`);
+  eq(filled.length, 0, "留下的面内取样点都有覆盖");
+  forEachFaceRing(m, 0, (start, end) => {
+    for (let i = start; i < end; i++) {
+      const j = i + 1 === end ? start : i + 1;
+      assert(edges.has(`${i - from}:${j - from}`), `边界必须使用本圈的角 ${m.ringCorner[i]} → ${m.ringCorner[j]}`);
+    }
+  });
+}
+
+describe("planar_brep 三角形缓存", () => {
+  it("经存开读空窗墙和独立玻璃，保留圈界、面积和角来历", async () => {
+    const door = await inspect(await windowFiles());
+    const d = door.open().document;
+    const m = requireMesh(triCache(d).get(asset));
+    eq(m.ringStart.join(), "0,8,12");
+    eq(m.ringCorner.join(), "0,1,2,3,4,5,6,7,8,9,10,11");
+    eq(m.ringPoint.join(), "0,1,2,3,4,7,6,5,4,5,6,7");
+    eq(m.firstHole?.join(), "0,1,1");
+    eq(m.holeAt?.join(), "4");
+    eq(m.triStart.join(), "0,8,10");
+    eq(m.triCount.join(), "8,2");
+    checkWall(m, 12, [[1.5, 2], [2, 2], [2.9, 2.9]], [[0.5, 2], [3.5, 2], [2, 3.5]]);
+    // mesh 选读法时只走外圈，即使表中出现同名的 hole。
+    const meshRead = MESH_TRI_MESH.build(attributeTablesOf(d.reader, asset));
+    if (typeof meshRead === "string") throw new Error(meshRead);
+    eq(meshRead.mesh.ringStart.join(), "0,4,8");
+    eq(meshRead.mesh.firstHole, undefined);
+  });
+
+  it("两洞的共线边和外圈中间角都保留，反向的外圈决定输出绕向", async () => {
+    const points = [
+      [0, 0], [10, 0], [10, 10], [0, 10], [0, 5],
+      [2, 2], [4, 2], [4, 4], [2, 4], [2, 6], [4, 6], [4, 8], [2, 8],
+    ];
+    const files = await wallFiles(points, [[4, 3, 2, 1, 0], [5, 6, 7, 8], [9, 10, 11, 12]]);
+    const d = (await inspect(files)).open().document;
+    const m = requireMesh(triCache(d).get(asset));
+    eq(m.holeAt?.join(), "5,9");
+    eq(m.normal[2], -1);
+    eq(m.triCount[0], 15);
+    checkWall(m, 92, [[3, 3], [3, 7]], [[3, 5], [1, 5], [9, 5]]);
+  });
+
+  it("桥正反经过和缝上两次经过各自保留角，桥上共线中间点也保留", async () => {
+    const outer = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const bridge = await wallFiles(
+      [...outer, [2, 2], [2, 6], [6, 6], [6, 2], [1, 1]],
+      [[0, 8, 4, 5, 6, 7, 4, 8, 0, 1, 2, 3]],
+    );
+    const seam = await wallFiles([...outer, [2, 3], [4, 2]], [[0, 4, 5, 0, 1, 2, 3]]);
+    for (const [files, area, count] of [[bridge, 84, 10], [seam, 96, 5]] as const) {
+      const d = (await inspect(files)).open().document;
+      const m = requireMesh(triCache(d).get(asset));
+      eq(m.firstHole, undefined);
+      eq(m.triCount[0], count);
+      checkWall(m, area, [[2.5, 2.5]], [[1, 3], [8, 4]]);
+    }
+  });
+
+  it("位置变化补算并与从头算一致，选择不重切，平面、洞和拓扑变化重建", async () => {
+    const d = (await inspect(await windowFiles())).open().document;
+    const cache = triCache(d);
+    const m = requireMesh(cache.get(asset));
+    const photo = () => JSON.stringify(cache.snapshot());
+    const before = photo();
+    patch(d, "face", "selected", [1], [1]);
+    eq(cache.get(asset), m);
+    eq(photo(), before);
+    patch(d, "point", "position", [4], [1100, 1000, 9]);
+    eq(cache.get(asset), m);
+    eq(m.position[3 * 4 + 2], 0.000009, "保留点在存着的平面外的起伏");
+    eq(m.normal.join(), "0,0,1,0,0,1");
+    eq(JSON.stringify(m), JSON.stringify(requireMesh(cache.fromScratch(asset))));
+    assert(d.undo());
+    eq(cache.get(asset), m);
+    eq(photo(), before);
+
+    patch(d, "face", "plane", [0], [0, 0, 0, 4000, 0, 0, 0, 4000, 4]);
+    const afterPlane = requireMesh(cache.get(asset));
+    assert(afterPlane !== m && afterPlane.normal[1] < 0);
+    patch(d, "hole", "corner", [0], [6]);
+    const afterHole = requireMesh(cache.get(asset));
+    assert(afterHole !== afterPlane);
+    eq(afterHole.ringCorner.slice(4, 8).join(), "6,7,4,5");
+    patch(d, "face", "corner", [1], [10]);
+    const afterTopology = requireMesh(cache.get(asset));
+    assert(afterTopology !== afterHole);
+    eq(afterTopology.ringCorner.slice(8).join(), "10,11,8,9");
+  });
+
+  it("斜面上多道共线边仍留着，覆盖等同于投影的外框减洞", () => {
+    const outer = [[0, 0], [10, 0], [30, 0], [30, 30], [0, 30]];
+    const holes = Array.from({ length: 36 }, (_, i) => {
+      const x = 2 + 4 * (i % 6), y = 2 + 4 * Math.floor(i / 6);
+      return [[x, y], [x, y + 2], [x + 2, y + 2], [x + 2, y]];
+    });
+    const starts = holes.map((_, i) => outer.length + i * 4);
+    const expected = outer.length + holes.length * 6 - 2;
+    for (const [u, v] of [[1, 0], [5, 3]]) {
+      const tilt = ([x, y]: number[]) => [1000 * (u * x - v * y), 1000 * (v * x + u * y), 1000 * (x + 2 * y)];
+      const boundary = v === 0 ? outer : [...outer.slice(2), ...outer.slice(0, 2)];
+      const xy = [...boundary, ...holes.flat()], tri = new Int32Array(3 * expected);
+      const facePlane = [outer[0], outer[2], outer[3]].flatMap(tilt);
+      eq(planarFaceTriangles(xy.flatMap(tilt), xy.length, starts, facePlane, 0, tri, new Float64Array(3)), expected);
+      let twiceArea = 0;
+      for (let t = 0; t < tri.length; t += 3) {
+        const [ax, ay] = xy[tri[t]], [bx, by] = xy[tri[t + 1]], [cx, cy] = xy[tri[t + 2]];
+        const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        assert(area > 0);
+        twiceArea += area;
+      }
+      eq(twiceArea, 2 * (900 - 36 * 4));
+    }
+  });
+
+  it("接近坐标上限的窗仍按格数之差切，坏平面不给半张墙", async () => {
+    const files = await windowFiles();
+    const far = 2 ** 52 - 4000;
+    const { header, tensors } = readSafetensors(files.get(geometry)!);
+    const declarations = JSON.parse(header.meta.attributes) as Declaration[];
+    const source = (domain: string, name: string) =>
+      Array.from(tensors.get(declarations.find((d) => d.domain === domain && d.name === name)!.array)!.data, Number);
+    const shift = (data: number[]) => data.map((v, i) => i % 3 !== 2 ? v + far : v - far);
+    const translated = rewrite(files, (put) => {
+      put("point.position", coordinates(shift(source("point", "position")), 3));
+      put("face.plane", coordinates(shift(source("face", "plane")), 9));
+    });
+    const d = (await inspect(translated)).open().document;
+    const cache = triCache(d);
+    const m = requireMesh(cache.get(asset));
+    const near = requireMesh(triCache((await inspect(files)).open().document).get(asset));
+    eq(m.tri.join(), near.tri.join());
+    eq(m.normal.join(), near.normal.join());
+    patch(d, "face", "plane", [0], Array(9).fill(0));
+    eq(requireMesh(cache.get(asset)).triCount.join(), "0,2");
   });
 });

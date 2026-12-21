@@ -23,6 +23,9 @@ export interface FaceRings {
   readonly start: Int32Array;
   /** 角的行号。一张面的第一个 = face.corner 指着的那个，后面照 corner.next 走。 */
   readonly corners: Int32Array;
+  /** 有洞才给；同一张面的洞按洞行号排列，洞首是 corners 中的绝对下标。 */
+  readonly firstHole?: Int32Array;
+  readonly holeAt?: Int32Array;
 }
 /** 点的位置那一列：一米是多少格（列里的数 ÷ 它 = 米）。照这一列自己写的单位查度量衡小库的登记册（上岸表第 97 件）。
  *  这一列在、单位是登记过的长度，由几何类型和 attribute-unit 保证；查不到 = 抛（只会是程序的毛病）。读点的位置要换成米的地方都问它，不自己写常数。 */
@@ -37,20 +40,57 @@ export function pointPositionPerMeterOf(r: AssetReader, g: Guid): number { retur
 
 /** 每张面的角，照圈的先后。几何必须是几何类型 mesh 的规矩查过的样子（见文件头）。第一个角是 −1 的面 = 没有角的面（空的一段）。 */
 export function readMesh(t: MeshTables): FaceRings {
+  return readFaceRings(t, false);
+}
+
+/** 只在认得洞表的几何上读 hole。每张面的角先排外圈，再排洞。 */
+export function readPlanarBrepRings(t: AttributeTables): FaceRings {
+  return readFaceRings(t, true);
+}
+
+function readFaceRings(t: AttributeTables, withHoles: boolean): FaceRings {
   const nF = t.rows("face");
   const cn = t.column("corner", "next"), fc = t.column("face", "corner");
   const start = new Int32Array(nF + 1), ring: number[] = [];
+  const holes = withHoles ? holesByFace(t) : null;
+  const firstHole = holes ? new Int32Array(nF + 1) : undefined;
+  const holeAt: number[] = [];
   for (let f = 0; f < nF; f++) {
     start[f] = ring.length;
+    if (firstHole) firstHole[f] = holeAt.length;
     if (!t.alive("face", f) || fc[f] === -1) continue;
-    const c0 = fc[f];
-    for (let cur = c0; ; ) {
-      ring.push(cur); cur = cn[cur];
-      if (cur === c0) break;
+    appendRing(fc[f]);
+    const faceHoles = holes?.get(f);
+    if (!faceHoles) continue;
+    for (const c of faceHoles) {
+      holeAt.push(ring.length);
+      appendRing(c);
     }
   }
   start[nF] = ring.length;
-  return { start, corners: Int32Array.from(ring) };
+  const corners = Int32Array.from(ring);
+  if (!firstHole) return { start, corners };
+  firstHole[nF] = holeAt.length;
+  return { start, corners, firstHole, holeAt: Int32Array.from(holeAt) };
+
+  function appendRing(c0: number): void {
+    let c = c0;
+    do { ring.push(c); c = cn[c]; } while (c !== c0);
+  }
+}
+
+function holesByFace(t: AttributeTables): Map<number, number[]> | null {
+  const nH = t.rows("hole");
+  if (!nH) return null;
+  const face = t.column("hole", "face"), corner = t.column("hole", "corner");
+  const holes = new Map<number, number[]>();
+  for (let h = 0; h < nH; h++) {
+    if (!t.alive("hole", h)) continue;
+    const list = holes.get(face[h]);
+    if (list) list.push(corner[h]);
+    else holes.set(face[h], [corner[h]]);
+  }
+  return holes.size ? holes : null;
 }
 
 /** 从 asset 那一层读的面和一个 GUID 拼出一份只读的图元表：老名字，实现在小库 src/utilities/attribute-tables 的 attributeTablesOf（只有一份）。 */
