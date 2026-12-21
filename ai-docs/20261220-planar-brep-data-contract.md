@@ -108,7 +108,7 @@
 
 - 〔2026-12-21，Codex（GPT-6）按[第四刀](20261221-planar-brep-reading-contract.md#L11)修订本节〕共用走圈、换米和三角形缓存。切法按几何类型选。
 - 规矩上不是：mesh 许不平的面、任意的位置、没有边的点；planar-brep 许一圈经过同一个点两次。两种几何类型照旧。
-- 原稿提议 mesh 补一条 `auxiliary` 桥连成一圈。来回走会重复经过端点，通过不了[现有 mesh 校验](../src/document-model/geometry-type/mesh.ts#L230)。这一刀保留校验，如何转成 mesh 另议。
+- 原稿提议 mesh 补一条 `auxiliary` 桥连成一圈。来回走会重复经过端点，通过不了[现有 mesh 校验](../src/document-model/geometry-type/mesh.ts#L144)。这一刀保留校验，如何转成 mesh 另议。
 
 ## 六、例子：一面墙开一扇窗，再装一块玻璃
 

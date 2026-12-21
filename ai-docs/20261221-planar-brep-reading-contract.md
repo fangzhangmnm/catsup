@@ -2,7 +2,7 @@
 
 > BRep 工单第 4 刀 · 设计清单 · Codex（GPT-6）· 2026-12-21
 >
-> 对照 CatsUp 本地 main `c30ca18dc` 的函数体。下面给[第 9–12 刀](20261218-brep-workorder.md#L185)的施工建议尚未实施。用户本轮定的原则单列原话，具体读法和验法由本文作者提出。
+> 对照 CatsUp 本地 main `c30ca18dc` 的函数体。下面给[第 9–12 刀](20261218-brep-workorder.md#L185)的施工进度见工单第八节。用户本轮定的原则单列原话，具体读法和验法由本文作者提出。
 
 **保留共用的三角形缓存，不加半边表。** 点、边、角、面、洞和平面在作品的表里，元婴守住行与引用等不变量。问「这个角走哪条边」直接读当前表。问「这一片盖住了哪里」共用切好的三角形。问「哪些东西值得吸」由吸附决定。缓存都可以丢，重算应得到同一答案。[来历、实测、其他派生数据及三道规模题](../experiments/20261221-brep-reading-cost/README.md)
 
@@ -21,7 +21,7 @@
 - **切面。** 三角形三个数仍是相对本面首角的下标。同一点在圈里出现两次，两个角各有身份。[mesh 原切法](../src/utilities/geometry/ring.ts#L51)不动。planar-brep 一圈也可能有[桥和缝](golden/brep/brep的数学.md#L135)，统一从存着的平面取基，用格数之差投影，输出绕向跟外圈，保留原点位。几何小库以现有[耳切和翻边](../src/utilities/geometry/triangulate.ts#L23)为起点，传洞首，逐圈约束真边。检查重复点、共线中间点和桥两侧的角都能追溯。切坏不能交半张面或填洞兜底。
 - **容量。** 共 `m` 个角、`h` 个独立洞，不加新点，每接入一个洞临时多走两个角，预留 `m + 2h − 2` 个三角形，空段为零。真桥来回已在 `m` 中。同步改[分配、草稿和越界检查](../src/derived-data/tri-mesh/from-mesh.ts#L51)，读取仍认 `triCount`。不把临时连线写进几何。
 
-[第三刀第五节](20261220-planar-brep-data-contract.md#L111)提到用一条辅助桥表示 mesh 的洞。现有 [mesh 校验](../src/document-model/geometry-type/mesh.ts#L230)禁止同面重复点，一条边来回走通不过。这里不放宽 mesh，也不借它模拟带洞样本。
+[第三刀第五节](20261220-planar-brep-data-contract.md#L111)提到用一条辅助桥表示 mesh 的洞。现有 [mesh 校验](../src/document-model/geometry-type/mesh.ts#L144)禁止同面重复点，一条边来回走通不过。这里不放宽 mesh，也不借它模拟带洞样本。
 
 ## 2　吸附、拾取要的面，就是一组三角形
 
@@ -74,7 +74,7 @@
 
 〔2026-12-21，Claude Fable 5.2 照 user 同日定的改〕**这一节原来写的是两列三态（`sharp_edge`、`smooth`，没标 = 自动、自动读成硬），同一天改成只留 `smooth` 一列、两态**（user 2026-12-21：「自动和手标硬确实是问题。我觉得brep不应该有自动」「只留smooth同意」「关键是brep不配自动平滑，得explicit设置，更真相吧」）。原因：手标硬和自动读出来一样；两列都是 0 在 mesh 里是照角度、在这里是硬，同一个写法两种意思。数据契约第二节、定义页 N11 跟着改了。
 
-`smooth` 沿用 mesh [同名列的声明](../src/document-model/geometry-type/mesh.ts#L75)，planar-brep 不登记 `sharp_edge`。planar-brep 由 `src/derived-data/derived-attributes/from-planar-brep.ts` 实现，在[步骤来源](../src/app/geometry-readings.ts#L27)按几何类型交一个保持行号的步骤，只覆盖最终的 `edge.sharp_edge`。活边取「未标平滑」，缺列按零，死行给零。行号、来历、位置不动，`traceable` 与 `final` 仍是同一份。显示和[最终标记查询](../src/derived-data/evaluated-edge-mark/index.ts)都读这列。文件只存 `smooth`，mesh 现有的[按角度平滑](../src/systems/modifiers/smooth-by-angle.ts)照旧。硬表面不挂修改器。
+`smooth` 沿用 mesh [同名列的声明](../src/document-model/geometry-type/mesh.ts#L82)，planar-brep 不登记 `sharp_edge`。planar-brep 由 `src/derived-data/derived-attributes/from-planar-brep.ts` 实现，在[步骤来源](../src/app/geometry-readings.ts#L27)按几何类型交一个保持行号的步骤，只覆盖最终的 `edge.sharp_edge`。活边取「未标平滑」，缺列按零，死行给零。行号、来历、位置不动，`traceable` 与 `final` 仍是同一份。显示和[最终标记查询](../src/derived-data/evaluated-edge-mark/index.ts)都读这列。文件只存 `smooth`，mesh 现有的[按角度平滑](../src/systems/modifiers/smooth-by-angle.ts)照旧。硬表面不挂修改器。
 
 须恰好走过这条边两次且分属不同面，才允许跨边平滑。真桥的两侧属于同一张面，三面共边也不满足条件。开放边单标 `smooth` 沿用[省略轮廓的意思](golden/用语规范.md#L102)。`hidden` 管隐藏，`auxiliary` 标宿主里没有的边。两列都不代替软硬。
 
@@ -102,7 +102,7 @@
 
 | 读的人 | 改动与边界 |
 | --- | --- |
-| [选](../src/systems/select/index.ts#L46) | `ensureColumn`、`setActive` 已经查登记册。把 [active 的声明、读取、校验](../src/document-model/geometry-type/mesh.ts#L112)提成共用，建缺列时带齐声明。活动项最多一个，必须已选。选择存行，整片曲面怎么扩选留给工具层 |
+| [选](../src/systems/select/index.ts#L46) | `ensureColumn`、`setActive` 已经查登记册。第 9 刀已共用 [active 的声明、读取、校验](../src/document-model/geometry-type/active-selection.ts)。第 10 刀核对建缺列时带齐声明。活动项最多一个，必须已选。选择存行，整片曲面怎么扩选留给工具层 |
 | [显示](../src/derived-data/display-geometry/from-mesh.ts#L75) | 按走边的那个角取方向、前后边、角度和法向，跨边时也定位到对应的角。真桥画一条线，两次经过各有向内方向。三角形边只有在同圈相邻才连到 `tris.line`，临时桥和对角线给 −1。`faceEdges` 列全真边即可 |
 | [拾取](../src/systems/pick/index.ts#L189)与[高亮](../src/view/highlight-aux.ts#L60) | 射线和遮挡读三角形。裁决大小时到边界的距离取各圈的最小值。高亮同圈闭合，分开验 X 光与实体 |
 | 混合场景 | [自由建模吸附的投影面积](../src/systems/snap/freeform.ts#L140)逐圈有向求和。[创建工具](../src/freeform/tools/create.ts#L84)读给出的平面、邻面和外圈最长边。[遮挡](../src/systems/snap/align/point.ts#L39)不能把第一份几何的容差用于全场。共面判定用被问面的 τ，遮挡偏移单独定，调换两种几何的摆放次序验结果 |
