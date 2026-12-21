@@ -10,7 +10,7 @@ import type { PointerFrame, Ray, Viewport } from "../../pointer-frame/index.ts";
 import { type AlignHand, type AxName, type DrawPlane, type Snap3, type ToolTarget, type SnapFeel, frameEps } from "./solve.ts";
 import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import { snapPoint } from "./point.ts";
-import { faceUnderCursor, hitUnderCursor, nearFaceContaining } from "./faces.ts";
+import { faceUnderCursor, hitUnderCursor, lockTolerance, nearFaceContaining } from "./faces.ts";
 import { cos, sin } from "../../../utilities/exact-math/index.ts";
 
 const COPLANAR = COPLANAR_TOL_DEFAULT;
@@ -113,7 +113,7 @@ export function resolvePlane(
     // 2026-09-06 修（user：「一个 cube，我从侧面的底边开始往上拖 rect，结果没有吸附在侧面上，反而一直显示边上」）——
     // 此前第二点只在过锚点的三个轴平面里挑且先按俯视偏置取地面，光标穿过侧面落到地面底边附近 → 永远「边上」。
     const under = faceUnderCursor(world, pf, vp, sx, sy, ix);
-    if (under && distToPlane(p1, under.plane) <= COPLANAR) {
+    if (under && distToPlane(p1, under.plane) <= lockTolerance(world, under, COPLANAR)) {
       const snap = snapPoint(world, pf, vp, sx, sy, tolPx, feel, { plane: under, anchor: p1, alignSources, hand, toolTargets }, ix);
       return { plane: under, fixed: false, snap };
     }
@@ -127,7 +127,7 @@ export function resolvePlane(
     const candidates = axisPlanesThrough(p1);
     const base = basePlane ?? gridDrawPlane(world, p1) ?? pickByFacing(pf, candidates);   // 网格开着：第二点默认落网格面（画立面）
     const snap = snapPoint(world, pf, vp, sx, sy, tolPx, feel, { plane: base, anchor: p1, alignSources, hand, toolTargets }, ix);
-    if (basePlane && distToPlane(snap.p, basePlane.plane) <= COPLANAR) return { plane: basePlane, fixed: false, snap };   // 黏在首点平面上
+    if (basePlane && distToPlane(snap.p, basePlane.plane) <= lockTolerance(world, basePlane, COPLANAR)) return { plane: basePlane, fixed: false, snap };   // 黏在首点平面上
     const containing = candidates.filter((c) => distToPlane(snap.p, c.plane) <= COPLANAR);
     return { plane: containing.length ? pickByFacing(pf, containing) : base, fixed: false, snap };
   }

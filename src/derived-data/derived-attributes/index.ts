@@ -9,7 +9,7 @@
 //   · 一样东西没有步骤 = 和第 1 刀一样原样递过去，账原样往下传。
 //   · 有步骤 = 每次整串从头算（照 Blender；12-02「物体这一级先照整批设计」）。每一步交整份表和来历，这里把来历合成一层（指回存着的行，照 Blender 的 CD_ORIGINDEX）。
 //     一步声明的来历的档和它交的结果对不上 = 抛。
-//   · 账：有步骤的定义、清单从哪来的那几个 property 被写过的定义，报成每张表整张换了（工单第十节第 3 点留给这一刀定的）。
+//   · 账：有步骤的定义、清单从哪来的那几个 property 被写过的定义，通常报成每张表整张换了。声明了列依赖且表的结构没动时，按列报告（BRep 第 12 刀）。
 // 这里不认识：修改器、任何一个 property 的名字、任何一种几何类型、谁读它。
 //
 // 往下游交两样：
@@ -91,6 +91,23 @@ function composedMotion(inner: Float64Array | null, outer: Float64Array | null, 
   return out;
 }
 
+function preciseTables(a: AssetTouched, steps: readonly Step[]): AssetTouched["tables"] | null {
+  if (!steps.length) return a.tables;
+  if (a.notes || [...a.tables.values()].some((t) => t.whole || t.rows || t.columnsChanged)) return null;
+  const tables = new Map(a.tables);
+  for (const step of steps) {
+    if (step.origin !== "rows-unchanged" || !step.columnDependencies) return null;
+    const input = new Map(tables);
+    for (const { output: [domain, column], inputs } of step.columnDependencies) {
+      if (!inputs.some(([d, c]) => input.get(d)?.columns.includes(c))) continue;
+      const had = tables.get(domain);
+      tables.set(domain, { whole: false, rows: false, columnsChanged: false,
+        columns: [...new Set([...(had?.columns ?? []), column])].sort() });
+    }
+  }
+  return tables;
+}
+
 /** 一份文档上的 derived attributes = 一样派生数据（名单上叫 DerivedAttributes）。一个定义一份。
  *  听谁 = 文档模型的表、清单从哪来的那几个 property；怎么派生 = 没有步骤原样递过去，有步骤照清单一步一步算。 */
 export class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
@@ -121,12 +138,14 @@ export class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
         for (const [g, a] of m) {
           const tabled = a.tables.size > 0 || a.notes;
           if (!r.has(g)) { if (tabled || a.json.length) out.set(g, a); continue; }
-          // 清单变了，或者表写过而这样东西有步骤：交出去的表整份重算过 = 每张表整张换了
-          if (stepKeyTouched(a) || (tabled && this.#steps(g).length)) {
+          const changedSteps = stepKeyTouched(a);
+          if (!changedSteps && !tabled) continue;
+          const precise = changedSteps ? null : preciseTables(a, this.#steps(g));
+          if (precise === null) {
             const tables = new Map<string, TableTouched>();
             for (const d of [...new Set([...r.domains(g), ...a.tables.keys()])].sort()) tables.set(d, WHOLE);
             out.set(g, Object.freeze({ json: NO_JSON, tables, notes: true, blob: false }));
-          } else if (tabled) out.set(g, Object.freeze({ json: NO_JSON, tables: a.tables, notes: a.notes, blob: false }));
+          } else out.set(g, Object.freeze({ json: NO_JSON, tables: precise, notes: a.notes, blob: false }));
         }
         return out.size ? out : null;
       } };

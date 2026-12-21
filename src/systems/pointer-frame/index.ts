@@ -70,6 +70,8 @@ export interface PointerFrame {
   viewDistance(p: Pt3): number;
   forward(): Pt3;
   eps?(vp: Viewport): EpsSet;
+  /** 裁到投影的近界，再交闭合多边形的屏幕坐标。 */
+  projectRing?(ring: readonly Pt3[], vp: Viewport): readonly ScreenPt[];
   /** 世界点 → 屏幕点（有则可建屏幕索引 screen-index.ts；XR 帧没有）。 */
   project?(p: Pt3, vp: Viewport): { x: number; y: number } | null;
 }

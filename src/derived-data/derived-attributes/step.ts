@@ -26,6 +26,11 @@ export interface StepResult {
 /** 一步。evaluate 是纯函数：只读吃进来的这一份。 */
 export interface Step {
   readonly origin: OriginGrade;
+  /** 行、位移和列结构固定的步骤可申报输出列依赖。未列出的列原样通过。 */
+  readonly columnDependencies?: readonly {
+    readonly output: readonly [domain: string, column: string];
+    readonly inputs: readonly (readonly [domain: string, column: string])[];
+  }[];
   evaluate(input: AttributeTables): StepResult;
 }
 

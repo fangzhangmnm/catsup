@@ -5,23 +5,19 @@
 //   · 不平的面（planar = 0）不锁面、不当含点的面、不出交线；首点裸落时光标射线先碰到它 = 「面上」，落点 = 碰到的那个三角形上的点
 //     （大刀第三十七刀照 user 1.695 改；第三十六刀连「面上」也不算，和 user 定的不一样）；
 //   · 面锁交出去的 DrawPlane.face = { 哪一份摆放（path）, 哪一张面（ElementRef）}。
-import { type Pt3, distToPlane, planeBasis } from "../../../utilities/exact-math/vec3.ts";
+import { type Pt3, distToPlane, dot3, planeBasis, pointInRing, sub3 } from "../../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../../pointer-frame/index.ts";
 import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import { liveOf } from "../../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../../derived-data/snap-world/index.ts";
 import type { ScreenIndex } from "../../../derived-data/screen-index/index.ts";
 import type { DrawPlane } from "./solve.ts";
+import { faceTriangleRange, motionAt, occurrenceIn } from "../../../derived-data/snap-target/index.ts";
 import { hypot } from "../../../utilities/exact-math/index.ts";
 
 /** 第 f 张面的三角形在 tris 里的范围 [lo, hi)（tris 按面的先后排）。 */
 export function trisOf(lp: LivePart, f: number): [number, number] {
-  const F = lp.shape.tris.face, n = F.length;
-  let lo = 0, hi = n;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (F[m] < f) lo = m + 1; else hi = m; }
-  let e = lo;
-  while (e < n && F[e] === f) e++;
-  return [lo, e];
+  return faceTriangleRange(lp.shape.tris, f);
 }
 
 /** 点 q（已在这张面的平面上，容差内）落在这张面里 = 落在它的某个三角形里（边上算在里面，容差 = 共面容差）。 */
@@ -49,7 +45,7 @@ function inTri(w: Float64Array, a: number, b: number, c: number, q: Pt3, tol: nu
 /** 第 f 张面（世界里）的绘图平面：平面 + 基（planeBasis）+ 来自哪张面。 */
 export function drawPlaneOf(world: SnapWorld, lp: LivePart, f: number): DrawPlane {
   const pl = lp.plane(f);
-  return { plane: pl, basis: planeBasis(pl), face: { path: world.path(lp.k), face: { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[f] } } };
+  return { plane: pl, basis: planeBasis(pl), face: { path: world.path(lp.k), face: { asset: lp.shape.asset, domain: "face", row: lp.shape.faces.row[f], ...motionAt(lp.shape.motion.faces, f) } } };
 }
 
 /** 平面来自一张面、而且 p 落在那张面里 → 「面上」；平面不带面或者点在面外 → false。 */
@@ -59,17 +55,15 @@ export function insideFace(L: Live, plane: DrawPlane, p: Pt3): boolean {
   const at = L.world.find(fc.path);   // 路径在这一份世界里是第几份（问表）；不在 = -1，没有哪一份对得上
   for (const lp of L.parts) {
     if (lp.shape.asset !== fc.face.asset || lp.k !== at) continue;
-    const f = faceIndex(lp, fc.face.row);
+    const f = occurrenceIn(lp.shape, fc.face);
     return f >= 0 && inFace(lp, f, p);
   }
   return false;
 }
-const samePath = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
-function faceIndex(lp: LivePart, row: number): number {
-  const R = lp.shape.faces.row;
-  let lo = 0, hi = R.length;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (R[m] < row) lo = m + 1; else hi = m; }
-  return lo < R.length && R[lo] === row ? lo : -1;
+/** 查询锁面所指向的这次出现，用它自己的容差。 */
+export function lockTolerance(world: SnapWorld, plane: DrawPlane, fallback: number): number {
+  const source = plane.face, k = source ? world.find(source.path) : -1;
+  return k >= 0 && world.shape(k).asset === source!.face.asset ? world.shape(k).coplanarTol : fallback;
 }
 
 /** 光标射线先碰到的那张面（最近的）的平面；没碰到、碰到的面不平 → null（不平的面当作没有面）。 */
@@ -105,6 +99,30 @@ function hitTriT(o: Pt3, d: Pt3, w: Float64Array, a: number, b: number, c: numbe
   return (e2x * qx + e2y * qy + e2z * qz) * inv;
 }
 
+/** 硬表面查三角形覆盖，网格沿用原有的单圈度量。 */
+export function faceDistance(lp: LivePart, f: number, pf: PointerFrame, vp: Viewport, x: number, y: number): number {
+  const F = lp.shape.faces;
+  if (!lp.shape.planarBrep) {
+    const ring: Pt3[] = [];
+    for (let j = F.loopStart[f]; j < F.loopStart[f + 1]; j++) ring.push(lp.pt(F.loop[j]));
+    return ring.length >= 3 ? pf.distToRing(x, y, ring, vp) : Infinity;
+  }
+  const [lo, hi] = trisOf(lp, f), C = lp.shape.tris.corners;
+  let d = Infinity;
+  for (let t = lo; t < hi && d > 0; t++) {
+    const tri = [lp.pt(C[3 * t]), lp.pt(C[3 * t + 1]), lp.pt(C[3 * t + 2])];
+    if (!pf.projectRing) { d = Math.min(d, pf.distToRing(x, y, tri, vp)); continue; }
+    const ring = pf.projectRing(tri, vp);
+    if (pointInRing({ x, y }, ring)) return 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[j], b = ring[i], ux = b.x - a.x, uy = b.y - a.y, len2 = ux * ux + uy * uy;
+      const s = len2 > 0 ? Math.max(0, Math.min(1, ((x - a.x) * ux + (y - a.y) * uy) / len2)) : 0;
+      d = Math.min(d, hypot(x - (a.x + s * ux), y - (a.y + s * uy)));
+    }
+  }
+  return d;
+}
+
 /** 含 p1 的平的面里，剪影（屏幕多边形）离光标 ≤ tol 的最近一张 → 它的平面；没有 → null。
  *  无历史、纯几何（老的 2026-09-06 / 09-07 两案的规矩照旧）。 */
 export function nearFaceContaining(world: SnapWorld | Live, pf: PointerFrame, vp: Viewport, sx: number, sy: number, p1: Pt3, tol: number, index?: ScreenIndex | null): DrawPlane | null {
@@ -116,11 +134,9 @@ export function nearFaceContaining(world: SnapWorld | Live, pf: PointerFrame, vp
       const f = N ? N[j] : j;
       if (!F.planar[f]) continue;
       const pl = lp.plane(f);
-      if (distToPlane(p1, pl) > lp.shape.coplanarTol) continue;
-      const ring: Pt3[] = [];
-      for (let j = F.loopStart[f]; j < F.loopStart[f + 1]; j++) ring.push(lp.pt(F.loop[j]));
-      if (ring.length < 3) continue;
-      const d = pf.distToRing(sx, sy, ring, vp);
+      const distance = pl.point ? Math.abs(dot3(pl.n, sub3(p1, pl.point))) : distToPlane(p1, pl);
+      if (distance > lp.shape.coplanarTol) continue;
+      const d = faceDistance(lp, f, pf, vp, sx, sy);
       if (d <= tol && (!best || d < best.d)) best = { d, lp, f };
     }
   }

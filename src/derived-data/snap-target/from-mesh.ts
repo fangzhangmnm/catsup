@@ -11,24 +11,25 @@ import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { markerOf } from "../../../lib/mesh/index.ts";
 import { COPLANAR_TOL_DEFAULT } from "../../utilities/exact-math/vec3.ts";
-import type { DerivedTriMesh } from "../tri-mesh/index.ts";
+import { forEachFaceRing, type DerivedTriMesh } from "../tri-mesh/index.ts";
+import { PLANAR_BREP_GRID } from "../../document-model/geometry-type/planar-brep.ts";
 import { ownFaces, type SnapTarget, type SnapTargetFrom } from "./index.ts";
 
 /** 这份做法自己直接读真相的地方（别的经三角形的缓存读，那边自己报）：点、边两张表的行（活不活）、边的两头、藏着的面 / 边那两列。 */
 const READS: ReadonlySet<string> = new Set(["edge.point", "face.hidden", "edge.hidden"]);
 const DOMAINS: ReadonlySet<string> = new Set(["point", "edge", "face"]);
 /** 账上这样东西写过的地方，这份做法读的有没有被写到（上岸表第 78 件，2026-11-29 Claude Fable 5.2）。表的说明写过、三张表整张换 / 加删行 / 列有增删也算。 */
-function meshTouched(a: AssetTouched): boolean {
+function meshTouched(a: AssetTouched, planarBrep = false): boolean {
   if (a.notes) return true;
   for (const [domain, t] of a.tables) {
     if (!DOMAINS.has(domain)) continue;
     if (t.whole || t.rows || t.columnsChanged) return true;
-    for (const c of t.columns) if (READS.has(`${domain}.${c}`)) return true;
+    for (const c of t.columns) if (READS.has(`${domain}.${c}`) || (planarBrep && domain === "edge" && c === "sharp_edge")) return true;
   }
   return false;
 }
 
-function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "asset" | "motion"> {
+function meshShape(geo: AttributeTables, tm: DerivedTriMesh, planarBrep = false): Omit<SnapTarget, "asset" | "motion"> {
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge"), P = tm.position, start = tm.ringStart, rp = tm.ringPoint, N = tm.normal;
   const hf = markerOf(geo, "face", "hidden", nF), he = markerOf(geo, "edge", "hidden", nE);
   // 点：活着的
@@ -42,9 +43,21 @@ function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "
   let ns = 0;
   for (let e = 0; e < nE; e++) if (geo.alive("edge", e) && !he(e)) ns++;
   const ends = new Int32Array(2 * ns), srow = new Int32Array(ns);
+  const soft = planarBrep ? new Uint8Array(ns) : undefined;
+  const pointKinds = planarBrep ? new Uint8Array(np) : undefined, softEnds: number[] = [];
+  const sharp = planarBrep ? markerOf(geo, "edge", "sharp_edge", nE) : null;
   for (let e = 0, s = 0; e < nE; e++) {
-    if (!geo.alive("edge", e) || he(e)) continue;
-    ends[2 * s] = idx[ep[2 * e]]; ends[2 * s + 1] = idx[ep[2 * e + 1]]; srow[s++] = e;
+    if (!geo.alive("edge", e)) continue;
+    const a = idx[ep[2 * e]], b = idx[ep[2 * e + 1]], isSoft = sharp !== null && !sharp(e);
+    if (pointKinds) {
+      pointKinds[a] |= isSoft ? 1 : 2;
+      pointKinds[b] |= isSoft ? 1 : 2;
+      if (isSoft) softEnds.push(a, b);
+    }
+    if (he(e)) continue;
+    ends[2 * s] = a; ends[2 * s + 1] = b; srow[s] = e;
+    if (soft) soft[s] = Number(isSoft);
+    s++;
   }
   // 面：画出来的（切出了三角形、没藏的）；藏不藏是这里自己读的列，三角形的缓存不认识
   const shown = (f: number): boolean => tm.triCount[f] > 0 && !hf(f);
@@ -52,25 +65,61 @@ function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "
   for (let f = 0; f < nF; f++) if (shown(f)) { nf++; nl += start[f + 1] - start[f]; triCount += tm.triCount[f]; }
   const loopStart = new Int32Array(nf + 1), loop = new Int32Array(nl), plane = new Float64Array(4 * nf), planar = new Uint8Array(nf), frow = new Int32Array(nf);
   const corners = new Int32Array(3 * triCount), tface = new Int32Array(triCount);
-  const tol = COPLANAR_TOL_DEFAULT;
+  const tol = planarBrep ? PLANAR_BREP_GRID.planeTolerance * PLANAR_BREP_GRID.metersPerGrid : COPLANAR_TOL_DEFAULT;
+  const storedPlanes = planarBrep && nf > 0 ? geo.column("face", "plane") : null;
+  const planeOrigin = storedPlanes ? new Float64Array(3 * nf) : undefined;
+  const firstHole = tm.firstHole ? new Int32Array(nf + 1) : undefined, holeAt: number[] = [];
   for (let f = 0, i = 0, at = 0, t = 0; f < nF; f++) {
     if (!shown(f)) continue;
     const s0 = start[f], m = start[f + 1] - s0, pt = (j: number): number => rp[s0 + j];
+    const nx = N[3 * f], ny = N[3 * f + 1], nz = N[3 * f + 2];
+    plane[4 * i] = nx; plane[4 * i + 1] = ny; plane[4 * i + 2] = nz;
     let cx = 0, cy = 0, cz = 0;
-    for (let j = 0; j < m; j++) { const p = 3 * pt(j); loop[at + j] = idx[pt(j)]; cx += P[p]; cy += P[p + 1]; cz += P[p + 2]; }
-    const nx = N[3 * f], ny = N[3 * f + 1], nz = N[3 * f + 2], d = (nx * cx + ny * cy + nz * cz) / m;
-    let flat = 1;
-    for (let j = 0; j < m && flat; j++) { const p = 3 * pt(j); if (Math.abs(nx * P[p] + ny * P[p + 1] + nz * P[p + 2] - d) > tol) flat = 0; }
-    plane[4 * i] = nx; plane[4 * i + 1] = ny; plane[4 * i + 2] = nz; plane[4 * i + 3] = d; planar[i] = flat; frow[i] = f;
+    for (let j = 0; j < m; j++) {
+      const row = pt(j), p = 3 * row;
+      loop[at + j] = idx[row];
+      if (!storedPlanes) { cx += P[p]; cy += P[p + 1]; cz += P[p + 2]; }
+    }
+    if (storedPlanes) {
+      const o = 9 * f;
+      const unit = PLANAR_BREP_GRID.metersPerGrid;
+      const px = planeOrigin![3 * i] = storedPlanes[o] * unit;
+      const py = planeOrigin![3 * i + 1] = storedPlanes[o + 1] * unit;
+      const pz = planeOrigin![3 * i + 2] = storedPlanes[o + 2] * unit;
+      plane[4 * i + 3] = nx * px + ny * py + nz * pz;
+      planar[i] = 1;
+    } else {
+      const d = (nx * cx + ny * cy + nz * cz) / m;
+      let flat = 1;
+      for (let j = 0; j < m && flat; j++) {
+        const p = 3 * pt(j);
+        if (Math.abs(nx * P[p] + ny * P[p + 1] + nz * P[p + 2] - d) > tol) flat = 0;
+      }
+      plane[4 * i + 3] = d;
+      planar[i] = flat;
+    }
+    frow[i] = f;
+    if (firstHole) {
+      forEachFaceRing(tm, f, (s) => { if (s !== s0) holeAt.push(at + s - s0); });
+      firstHole[i + 1] = holeAt.length;
+    }
     for (let k = 3 * tm.triStart[f], e = k + 3 * tm.triCount[f]; k < e; k += 3) { corners[3 * t] = idx[pt(tm.tri[k])]; corners[3 * t + 1] = idx[pt(tm.tri[k + 1])]; corners[3 * t + 2] = idx[pt(tm.tri[k + 2])]; tface[t++] = i; }
     at += m; loopStart[++i] = at;
   }
-  const own = ownFaces(np, ends, loopStart, loop);   // 点自己的面、线段自己的面（上岸表第 81 件）
+  const holes = firstHole && holeAt.length ? { firstHole, holeAt: Int32Array.from(holeAt) } : {};
+  const own = ownFaces(np, ends, loopStart, loop, holes);
+  const softPairs = Int32Array.from(softEnds);
+  const softBoundaries = softPairs.length
+    ? { ends: softPairs, ...ownFaces(np, softPairs, loopStart, loop, holes).segments }
+    : undefined;
   return {
     coplanarTol: tol,
-    points: { count: np, position, row: prow, ...own.points },
-    segments: { count: ns, ends, row: srow, ...own.segments },
-    faces: { count: nf, loopStart, loop, plane, planar, row: frow },
+    ...(planarBrep ? { planarBrep: true } : {}),
+    ...(softBoundaries ? { softBoundaries } : {}),
+    points: { count: np, position, row: prow, ...own.points,
+      ...(pointKinds && softPairs.length ? { snapExcluded: pointKinds.map((k) => Number(k === 1)) } : {}) },
+    segments: { count: ns, ends, row: srow, ...own.segments, ...(soft?.includes(1) ? { soft } : {}) },
+    faces: { count: nf, loopStart, loop, plane, planar, row: frow, ...(planeOrigin ? { planeOrigin } : {}), ...holes },
     tris: { count: triCount, corners, face: tface },
   };
 }
@@ -79,3 +128,6 @@ function meshShape(geo: AttributeTables, tm: DerivedTriMesh): Omit<SnapTarget, "
 export const MESH_SNAP_TARGET: SnapTargetFrom = meshShape;
 /** 多边形网格的那一份「写过的算不算数」（同上，一起交）。 */
 export const MESH_SNAP_TARGET_TOUCHED: (a: AssetTouched) => boolean = meshTouched;
+
+export const PLANAR_BREP_SNAP_TARGET: SnapTargetFrom = (geo, tris) => meshShape(geo, tris, true);
+export const PLANAR_BREP_SNAP_TARGET_TOUCHED = (a: AssetTouched): boolean => meshTouched(a, true);

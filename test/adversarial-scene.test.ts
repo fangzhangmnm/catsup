@@ -14,7 +14,7 @@ import { FREEFORM } from "../src/freeform/index.ts";
 import { AssetSceneSource } from "../src/workpiece-view/scene-source.ts";
 import { walkDocument, deepLook, gid, pid, SCENE, type ScriptStep } from "./document-walk-kit.ts";
 import { selectionMarksOf } from "../src/derived-data/selection-marks/index.ts";
-import { geometryBoundsOf } from "../src/derived-data/of-document.ts";
+import { geometryBoundsOf, snapTargetsOf } from "../src/derived-data/of-document.ts";
 import { selectionView } from "../src/systems/select/index.ts";
 import { openSnapCache } from "../src/systems/snap/cache.ts";
 
@@ -45,6 +45,9 @@ const OPENING: readonly (readonly Call[])[] = [
     def(3, { parts: { items: [part(3, 5), part(5, 5, { transform: { position: [3, 0, 0] } }), part(8, 4), part(9, 6)] } }),
     def(2, { parts: { items: [part(2, 3), part(4, 4), part(7, 8)] } }),
     def(7, { parts: { items: [part(6, 5, { transform: { position: [0, 5, 0] } })] } }),
+    // 给硬表面的两个切面缓存也留一份几何，走补算与对账。
+    def(12, { geometry_type: { value: "planar_brep" } }),
+    { name: "document.asset.add_elements", args: { asset: gid(12), domain: "point", count: 3, values: { position: [0, 0, 0, 1000, 0, 0, 0, 1000, 0] } } },
     // 上岸表第 99 件：mesh 的定义落定时真相六列都在，所以几何和定义同一步建
     { name: "mesh.add_primitive", args: { asset: gid(5), kind: "box", frame: { o: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] }, size: [1, 1, 1] } },
   ],
@@ -98,6 +101,8 @@ const ATTACKS: readonly ScriptStep[] = [
       if (J(now.get(b)) === J(was5.get(b))) return `the second placement did not move: ${J(now.get(b))}`;
       return null;
     } },
+  { name: "move a planar BRep point", calls: [{ name: "document.asset.set_attribute_values",
+    args: { asset: gid(12), domain: "point", attribute: "position", indices: [2], values: [0, 1100, 0] } }] },
   // 2. 藏起父亲那一枝再显——下面的行都在、都不画、再都画
   { name: "2 hide the father branch", before: (d) => { const src = new AssetSceneSource(d, gid(1)), pl = src.placements(gid(5)); ids5 = Array.from(pl.ids.slice(0, pl.count)); }, calls: [prop(1, 1, "hidden", { value: true })],
     check: (d) => {
@@ -215,7 +220,7 @@ describe("第五十六刀：对抗性的场景（写死的场景 + 攻击清单�
     const seen = new Map<string, Set<string>>();
     const track: ScriptStep = { name: "photos", run: () => {} };
     let doc: Document | null = null;
-    const script = [...ATTACKS].flatMap((s): ScriptStep[] => [{ ...s, check: (d) => { doc = d; d.dependency.userCount(""); d.parts.places(""); if (d.reader.has(gid(5))) geometryBoundsOf(d).get(gid(5));   /* 派生数据问到才算、才留（上岸表第 93 件）：先各问一句，照片里才有它们 */ for (const p of d.derived.photos()) { let v = seen.get(p.name); if (!v) seen.set(p.name, (v = new Set())); v.add(J(p.snapshot)); } return s.check?.(d) ?? null; } }]);
+    const script = [...ATTACKS].flatMap((s): ScriptStep[] => [{ ...s, check: (d) => { doc = d; d.dependency.userCount(""); d.parts.places(""); if (d.reader.has(gid(5))) geometryBoundsOf(d).get(gid(5)); snapTargetsOf(d).get(gid(12));   /* 派生数据问到才算、才留（上岸表第 93 件）：先各问一句，照片里才有它们 */ for (const p of d.derived.photos()) { let v = seen.get(p.name); if (!v) seen.set(p.name, (v = new Set())); v.add(J(p.snapshot)); } return s.check?.(d) ?? null; } }]);
     void track;
     walkDocument({ make: maker, seeds: [56], steps: 0, opening: OPENING, script, roundTripEvery: 4 });
     eq(doc !== null, true, "ran");

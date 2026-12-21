@@ -17,7 +17,7 @@ export interface LivePart {
   /** 第 i 个点（新对象）。 */
   pt(i: number): Pt3;
   /** 第 f 张面在世界里的平面：n 单位、n·p = d（法向照摆放的矩阵变过去，镜像的摆放翻回来）。 */
-  plane(f: number): { readonly n: Pt3; readonly d: number };
+  plane(f: number): { readonly n: Pt3; readonly d: number; readonly point?: Pt3 };
   /** 第 i 个点在屏幕上（pf.project）；投不上（VR 帧没有 project、在眼睛后面）= null。 */
   screen(i: number): { x: number; y: number } | null;
   /** screen(i) 靠不靠得住（沿那一点的射线回去正好经过这一点、在眼睛前面；判法同屏幕索引 onRay）。liveOf 没给判法 = 一律 true。
@@ -60,6 +60,7 @@ function livePart(k: number, s: SnapTarget, m: Float64Array, project?: (p: Pt3) 
   const a0 = { x: m[0], y: m[4], z: m[8] }, a1 = { x: m[1], y: m[5], z: m[9] }, a2 = { x: m[2], y: m[6], z: m[10] };
   const c0 = cr(a1, a2), c1 = cr(a2, a0), c2 = cr(a0, a1), sg = a0.x * c0.x + a0.y * c0.y + a0.z * c0.z < 0 ? -1 : 1;
   let planes: Float64Array | null = null, scr: Float64Array | null = prep ? prep.scr : null, ex: Uint8Array | null = null;
+  let origins: Float64Array | null = null;
   const self: LivePart = {
     k, shape: s, wp, near: prep ? prep.near : null,
     pt: (i) => ({ x: wp[3 * i], y: wp[3 * i + 1], z: wp[3 * i + 2] }),
@@ -69,11 +70,17 @@ function livePart(k: number, s: SnapTarget, m: Float64Array, project?: (p: Pt3) 
         const P = s.faces.plane, nx = P[4 * f], ny = P[4 * f + 1], nz = P[4 * f + 2], d = P[4 * f + 3];
         let wx = sg * (nx * c0.x + ny * c1.x + nz * c2.x), wy = sg * (nx * c0.y + ny * c1.y + nz * c2.y), wz = sg * (nx * c0.z + ny * c1.z + nz * c2.z);
         const l = hypot(wx, wy, wz) || 1; wx /= l; wy /= l; wz /= l;
-        const px = nx * d, py = ny * d, pz = nz * d;   // 平面上的一点（本地）
+        const from = s.faces.planeOrigin, at = 3 * f;
+        const px = from?.[at] ?? nx * d, py = from?.[at + 1] ?? ny * d, pz = from?.[at + 2] ?? nz * d;
         const qx = m[0] * px + m[1] * py + m[2] * pz + m[3], qy = m[4] * px + m[5] * py + m[6] * pz + m[7], qz = m[8] * px + m[9] * py + m[10] * pz + m[11];
+        if (from) {
+          origins ??= new Float64Array(3 * s.faces.count);
+          origins[at] = qx; origins[at + 1] = qy; origins[at + 2] = qz;
+        }
         planes[4 * f] = wx; planes[4 * f + 1] = wy; planes[4 * f + 2] = wz; planes[4 * f + 3] = wx * qx + wy * qy + wz * qz;
       }
-      return { n: { x: planes[4 * f], y: planes[4 * f + 1], z: planes[4 * f + 2] }, d: planes[4 * f + 3] };
+      return { n: { x: planes[4 * f], y: planes[4 * f + 1], z: planes[4 * f + 2] }, d: planes[4 * f + 3],
+        ...(origins ? { point: { x: origins[3 * f], y: origins[3 * f + 1], z: origins[3 * f + 2] } } : {}) };
     },
     screen(i) {
       if (!project) return null;

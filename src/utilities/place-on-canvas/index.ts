@@ -17,13 +17,19 @@ export const NO_AREA = 1e-9;
 /** 一圈角在画布上有没有位置。
  *  uv = 角上的那一列（照角的行号排，两个一组）；这一圈的角的行号 = corners[start] … corners[start + count − 1]，照圈的先后。 */
 export function ringHasPlace(uv: ArrayLike<number>, corners: ArrayLike<number>, start: number, count: number): boolean {
-  if (count < 3) return false;
+  const twice = ringTwiceArea(uv, corners, start, count);
+  return Math.abs(twice) / 2 >= NO_AREA;
+}
+
+/** 保留绕向，供多圈的面积相加。任一无效角返回 NaN。 */
+export function ringTwiceArea(uv: ArrayLike<number>, corners: ArrayLike<number>, start: number, count: number): number {
+  if (count < 3) return NaN;
   let twice = 0;
   for (let i = 0, j = count - 1; i < count; j = i++) {
     const a = 2 * corners[start + j], b = 2 * corners[start + i];
     const bu = uv[b], bv = uv[b + 1];
-    if (!Number.isFinite(bu) || !Number.isFinite(bv)) return false;
+    if (!Number.isFinite(bu) || !Number.isFinite(bv)) return NaN;
     twice += uv[a] * bv - bu * uv[a + 1];
   }
-  return Math.abs(twice) / 2 >= NO_AREA;   // 不是有限的数时这一句也是 false
+  return Number.isFinite(twice) ? twice : NaN;
 }

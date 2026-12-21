@@ -99,6 +99,19 @@ export class OrbitCamera implements PointerFrame {
   /** 世界 → 屏幕 px（桌面专属：框选与本类度量的内部算术；**不在 PointerFrame 契约里**——A17 后求解器只认度量）。透视：眼前 near 之内的点按 near 深度投影（有限值，不 NaN）。 */
   /** PointerFrame.project：屏幕索引用（= angularPx）。 */
   project(p: Pt3, vp: Viewport): { x: number; y: number } | null { return this.angularPx(p, vp); }
+  projectRing(ring: readonly Pt3[], vp: Viewport): ScreenPt[] {
+    if (this.projection !== "persp") return ring.map((p) => this.angularPx(p, vp));
+    const eye = this.eye(), forward = this.forward(), near = this.nearClamp();
+    const depth = (p: Pt3): number => dot3(sub3(p, eye), forward) - near;
+    const out: ScreenPt[] = [];
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[j], b = ring[i], da = depth(a), db = depth(b);
+      if ((da >= 0) !== (db >= 0)) out.push(this.angularPx(add3(a, scale3(sub3(b, a), da / (da - db))), vp));
+      if (db >= 0) out.push(this.angularPx(b, vp));
+    }
+    return out;
+  }
+
   angularPx(p: Pt3, vp: Viewport): ScreenPt {
     if (this.projection === "persp") {
       const rel = sub3(p, this.eye());

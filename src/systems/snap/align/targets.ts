@@ -18,7 +18,8 @@ import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import { type AxName, type Constraint, type ToolTarget, RANK, carrierIntersect, lineFaceIntervals } from "./solve.ts";
 import { intersect1D } from "./solve.ts";
 import type { HandView, Own } from "./occlusion.ts";
-import { inFace } from "./faces.ts";
+import { faceDistance, inFace, trisOf } from "./faces.ts";
+import { lineTriangleIntervals, type LineInterval } from "../../../utilities/geometry/index.ts";
 import { hypot } from "../../../utilities/exact-math/index.ts";
 
 export interface TargetQuery {
@@ -50,7 +51,7 @@ function chainsOf(lp: LivePart, hand: HandView): Chain[] {
   const S = lp.shape.segments, E = S.ends, out: Chain[] = [], N = lp.near?.segments;
   if (hand.empty) {
     // 有屏幕索引 = 只看指针附近的线段（一条线段一条链；离得远的反正过不了 nearSeg）
-    for (let j = 0, m = N ? N.length : S.count; j < m; j++) { const s = N ? N[j] : j; out.push({ lp, a: E[2 * s], b: E[2 * s + 1], segs: [s] }); }
+    for (let j = 0, m = N ? N.length : S.count; j < m; j++) { const s = N ? N[j] : j; if (S.soft?.[s]) continue; out.push({ lp, a: E[2 * s], b: E[2 * s + 1], segs: [s] }); }
     return out;
   }
   const par = new Int32Array(S.count);
@@ -58,7 +59,7 @@ function chainsOf(lp: LivePart, hand: HandView): Chain[] {
   const find = (s: number): number => { while (par[s] !== s) { par[s] = par[par[s]]; s = par[s]; } return s; };
   const inc = new Map<number, number[]>();
   for (let s = 0; s < S.count; s++) for (const v of [E[2 * s], E[2 * s + 1]]) {
-    if (!hand.point(lp, v)) continue;
+    if (S.soft?.[s] || !hand.point(lp, v)) continue;
     const l = inc.get(v); if (l) l.push(s); else inc.set(v, [s]);
   }
   for (const [v, ss] of inc) {
@@ -74,7 +75,7 @@ function chainsOf(lp: LivePart, hand: HandView): Chain[] {
     }
   }
   const comp = new Map<number, number[]>();
-  for (let s = 0; s < S.count; s++) { const r = find(s); const l = comp.get(r); if (l) l.push(s); else comp.set(r, [s]); }
+  for (let s = 0; s < S.count; s++) { if (S.soft?.[s]) continue; const r = find(s); const l = comp.get(r); if (l) l.push(s); else comp.set(r, [s]); }
   for (const ss of comp.values()) {
     const cnt = new Map<number, number>();
     for (const s of ss) for (const v of [E[2 * s], E[2 * s + 1]]) cnt.set(v, (cnt.get(v) ?? 0) + 1);
@@ -112,7 +113,7 @@ export function buildTargets(q: TargetQuery): Constraint[] {
     const tier = L.world.tier(lp.k), PF = lp.shape.points, N = lp.near?.points;
     for (let j = 0, m = N ? N.length : lp.shape.points.count; j < m; j++) {
       const i = N ? N[j] : j;
-      if (hand.point(lp, i)) continue;
+      if (PF.snapExcluded?.[i] || hand.point(lp, i)) continue;
       const s = lp.screen(i);
       if (s ? hypot(s.x - q.x, s.y - q.y) > R : !nearPt(lp.pt(i))) continue;
       const p = lp.pt(i);
@@ -219,18 +220,16 @@ export function buildTargets(q: TargetQuery): Constraint[] {
   // 面 × 面交线：两张面都在光标附近、都平、都不在手里；交线裁到两张面里
   {
     const ray = pf.ray(q.x, q.y, vp);
-    const near: { lp: LivePart; f: number; ring: Pt3[] }[] = [];
+    const near: FaceOccurrence[] = [];
     for (const lp of L.parts) {
       const Fc = lp.shape.faces, N = lp.near?.faces;
       for (let j = 0, m = N ? N.length : Fc.count; j < m; j++) {
         const f = N ? N[j] : j;
         if (!Fc.planar[f] || hand.face(lp, f)) continue;
         if (!faceNearCursor(q, lp, f)) continue;
-        const ring: Pt3[] = [];
-        for (let j = Fc.loopStart[f]; j < Fc.loopStart[f + 1]; j++) ring.push(lp.pt(Fc.loop[j]));
-        if (pf.distToRing(q.x, q.y, ring, vp) <= R) { near.push({ lp, f, ring }); continue; }
+        if (faceDistance(lp, f, pf, vp, q.x, q.y) <= R) { near.push({ lp, f }); continue; }
         const pl = lp.plane(f), hit = rayPlane(ray.origin, ray.dir, pl.n, pl.d);
-        if (hit && inFace(lp, f, hit)) near.push({ lp, f, ring });
+        if (hit && inFace(lp, f, hit)) near.push({ lp, f });
       }
     }
     for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
@@ -248,28 +247,80 @@ function faceNearCursor(q: TargetQuery, lp: LivePart, f: number): boolean {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let j = Fc.loopStart[f]; j < Fc.loopStart[f + 1]; j++) {
     const s = lp.screen(Fc.loop[j]);
-    if (!s) return true;
+    if (!s || (lp.shape.planarBrep && !lp.exact(Fc.loop[j]))) return true;
     if (s.x < x0) x0 = s.x; if (s.x > x1) x1 = s.x; if (s.y < y0) y0 = s.y; if (s.y > y1) y1 = s.y;
   }
   return !(x0 - R > q.x || x1 + R < q.x || y0 - R > q.y || y1 + R < q.y);
 }
 
-/** 面 × 面交线段：两张面的平面相交的直线，裁到两张面里（老的 faceCrossSegments：投到各自的基上，用 lineFaceIntervals 取区间再取交）。 */
-function faceCross(A: { lp: LivePart; f: number; ring: Pt3[] }, B: { lp: LivePart; f: number; ring: Pt3[] }): { a: Pt3; dir: Pt3; len: number }[] {
+interface FaceOccurrence { readonly lp: LivePart; readonly f: number }
+
+function coveredIntervals(A: FaceOccurrence, p0: Pt3, dir: Pt3): LineInterval[] {
+  const { lp, f } = A, basis = planeBasis(lp.plane(f)), [lo, hi] = trisOf(lp, f), C = lp.shape.tris.corners;
+  const to2 = (i: number) => {
+    const p = sub3(lp.pt(i), p0);
+    return { x: dot3(p, basis.u), y: dot3(p, basis.v) };
+  };
+  function* triangles(): Generator<readonly [ReturnType<typeof to2>, ReturnType<typeof to2>, ReturnType<typeof to2>]> {
+    for (let t = lo; t < hi; t++) yield [to2(C[3 * t]), to2(C[3 * t + 1]), to2(C[3 * t + 2])];
+  }
+  // 世界平移后，相减前的坐标已各自舍入一次。只容纳这一级误差。
+  const noise = Math.max(1e-12, 2 * Number.EPSILON * Math.max(Math.abs(p0.x), Math.abs(p0.y), Math.abs(p0.z)));
+  return lineTriangleIntervals({ x: dot3(dir, basis.u), y: dot3(dir, basis.v) }, triangles(), noise);
+}
+
+/** 同一次摆放上，两个面的共用软边不能以交线的身份重新参赛。 */
+function sharedSoftIntervals(A: FaceOccurrence, B: FaceOccurrence, p0: Pt3, dir: Pt3): LineInterval[] {
+  if (A.lp !== B.lp) return [];
+  const soft = A.lp.shape.softBoundaries;
+  if (!soft) return [];
+  const out: LineInterval[] = [], tol = A.lp.shape.coplanarTol;
+  for (let s = 0; s < soft.ends.length / 2; s++) {
+    const faces = soft.face.subarray(soft.faceStart[s], soft.faceStart[s + 1]);
+    if (!faces.includes(A.f) || !faces.includes(B.f)) continue;
+    const a = sub3(A.lp.pt(soft.ends[2 * s]), p0), b = sub3(A.lp.pt(soft.ends[2 * s + 1]), p0);
+    if (dist3(cross3(a, dir), { x: 0, y: 0, z: 0 }) > tol || dist3(cross3(b, dir), { x: 0, y: 0, z: 0 }) > tol) continue;
+    const t = dot3(a, dir), u = dot3(b, dir);
+    out.push([Math.min(t, u), Math.max(t, u)]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+function meshIntervals(A: FaceOccurrence, p0: Pt3, dir: Pt3): LineInterval[] {
+  const { lp, f } = A, b = planeBasis(lp.plane(f)), F = lp.shape.faces, ring = [];
+  const to2 = (p: Pt3) => ({ x: dot3(p, b.u), y: dot3(p, b.v) });
+  for (let j = F.loopStart[f]; j < F.loopStart[f + 1]; j++) ring.push(to2(lp.pt(F.loop[j])));
+  return lineFaceIntervals(to2(p0), to2(dir), [ring]);
+}
+
+/** 两张面的平面相交的直线，裁到各自覆盖的区间。 */
+function faceCross(A: FaceOccurrence, B: FaceOccurrence): { a: Pt3; dir: Pt3; len: number }[] {
   const r1 = A.lp.plane(A.f), r2 = B.lp.plane(B.f);
   const n3 = cross3(r1.n, r2.n), nn = dot3(n3, n3);
   if (nn < 1e-12) return [];   // 平行 / 共面
-  const p0 = scale3(add3(scale3(cross3(r2.n, n3), r1.d), scale3(cross3(n3, r1.n), r2.d)), 1 / nn);
-  const dir = scale3(n3, 1 / Math.sqrt(nn));
-  const iv = (pl: { n: Pt3; d: number }, ring: Pt3[]): [number, number][] => {
-    const b = planeBasis(pl), to2 = (p: Pt3) => ({ x: dot3(p, b.u), y: dot3(p, b.v) });
-    return lineFaceIntervals(to2(p0), { x: dot3(dir, b.u), y: dot3(dir, b.v) }, [ring.map(to2)]);
+  const brep = A.lp.shape.planarBrep || B.lp.shape.planarBrep;
+  const F = A.lp.shape.faces, origin = brep ? A.lp.pt(F.loop[F.loopStart[A.f]]) : { x: 0, y: 0, z: 0 };
+  const a = r1.point ? dot3(r1.n, sub3(r1.point, origin)) : r1.d - dot3(r1.n, origin);
+  const b = r2.point ? dot3(r2.n, sub3(r2.point, origin)) : r2.d - dot3(r2.n, origin);
+  const p0 = add3(origin, scale3(add3(scale3(cross3(r2.n, n3), a), scale3(cross3(n3, r1.n), b)), 1 / nn));
+  const dir = scale3(n3, 1 / Math.sqrt(nn)), intervals = brep ? coveredIntervals : meshIntervals;
+  const iv1 = intervals(A, p0, dir), iv2 = intervals(B, p0, dir), hidden = sharedSoftIntervals(A, B, p0, dir);
+  const segs: { a: Pt3; dir: Pt3; len: number }[] = [];
+  const append = (lo: number, hi: number): void => {
+    if (hi - lo >= 1e-9) segs.push({ a: add3(p0, scale3(dir, lo)), dir, len: hi - lo });
   };
-  const iv1 = iv(r1, A.ring), iv2 = iv(r2, B.ring), segs: { a: Pt3; dir: Pt3; len: number }[] = [];
-  for (const [a1, b1] of iv1) for (const [a2, b2] of iv2) {
-    const lo = Math.max(a1, a2), hi = Math.min(b1, b2);
-    if (hi - lo < 1e-9) continue;
-    segs.push({ a: { x: p0.x + dir.x * lo, y: p0.y + dir.y * lo, z: p0.z + dir.z * lo }, dir, len: hi - lo });
+  for (let i = 0, j = 0; i < iv1.length && j < iv2.length; ) {
+    const [a1, b1] = iv1[i], [a2, b2] = iv2[j], hi = Math.min(b1, b2);
+    let lo = Math.max(a1, a2);
+    for (const [s, e] of hidden) {
+      if (s >= hi) break;
+      if (e <= lo) continue;
+      append(lo, s);
+      lo = e;
+    }
+    append(lo, hi);
+    if (b1 <= b2) i++;
+    if (b2 <= b1) j++;
   }
   return segs;
 }

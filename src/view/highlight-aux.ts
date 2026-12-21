@@ -7,7 +7,7 @@
 // 显示的东西归画风（三维 CLAUDE.md 第七节）：不走渲染引擎的「标记」（标记只留给选中的）。几何从拾取读的那一份世界（SnapWorld）拿，世界坐标。
 //   这一层自己的点 = 一个大点；边 = 一条粗线；面 = 淡淡涂一层 + 一圈边线；这一层下面的部件 = 它底下所有几何的外框（世界坐标轴对齐），
 //   画成和选中的部件同一个八个角的形状（2026-12-07，user：「对组件来说有一个选中的框和一个拾取高亮的框，重复了，能不能拾取高亮走的是八角框？」），只是颜色照角色。
-import { occurrenceIn } from "../derived-data/snap-target/index.ts";
+import { forEachBoundaryLoop, occurrenceIn } from "../derived-data/snap-target/index.ts";
 import type { SnapWorld } from "../derived-data/snap-world/index.ts";
 import type { UxItem } from "../look/ux/words.ts";
 import { boxCornerLines } from "../look/selection-box.ts";
@@ -59,8 +59,9 @@ export function highlightAux(w: SnapWorld, hit: HighlightTarget, layerPath: read
   if (f < 0) return [];
   const tris: number[] = [], ring: number[] = [];
   for (let t = 0; t < sh.tris.count; t++) if (sh.tris.face[t] === f) for (let j = 0; j < 3; j++) tris.push(...at(sh.tris.corners[3 * t + j]));
-  const a = sh.faces.loopStart[f], b = sh.faces.loopStart[f + 1];
-  for (let j = a; j < b; j++) ring.push(...at(sh.faces.loop[j]), ...at(sh.faces.loop[j + 1 < b ? j + 1 : a]));
+  forEachBoundaryLoop(sh.faces, f, (a, b) => {
+    for (let j = a; j < b; j++) ring.push(...at(sh.faces.loop[j]), ...at(sh.faces.loop[j + 1 < b ? j + 1 : a]));
+  });
   const out: UxItem[] = [{ geometry: "lines", word: role, id: `${role}-face-ring`, key: `${id}|${ring.join(",")}`, positions: ring }];
   if (tris.length) out.push({ geometry: "faces", word: role, id: `${role}-face`, key: `${id}|${tris.join(",")}`, positions: tris });
   return out;

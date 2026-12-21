@@ -195,10 +195,10 @@
 <text x="693.6" y="1475.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一个定义的一列一份，读最后那一份表：每一格归哪一块（一块 = 回</text>
 <text x="693.6" y="1493.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">到同一张存着的面的全部小面：细分、mirror 出来的都在里面）、这</text>
 <text x="693.6" y="1511.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一格的取样点（一块一个）、平面上一点在一张面上的空间位置。</text>
-<text x="693.6" y="1534.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">归属按块认；够得着一格 = 和这一格重叠的面积大于零，没有容差的</text>
-<text x="693.6" y="1552.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">数（texel 的映射第 2 刀），取样点不取整。UV 变了、挪了点 = </text>
-<text x="693.6" y="1570.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">补：只重算变了的那几块的外框里的格（绘制返工工单第 12 刀）；长</text>
-<text x="693.6" y="1588.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">了面 = 从头算。</text>
+<text x="693.6" y="1534.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">归属按块认。多圈一起判奇偶；够得着一格 = 和这一格重叠的面积大</text>
+<text x="693.6" y="1552.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">于零，没有容差的数（texel 的映射第 2 刀），取样点不取整。UV </text>
+<text x="693.6" y="1570.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">变了、挪了点 = 补：只重算变了的那几块的外框里的格（绘制返工工</text>
+<text x="693.6" y="1588.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">单第 12 刀）；长了面 = 从头算。</text>
 <text x="693.6" y="1611.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">现在只给不能交换的写用：搬 texel（铺新面时清格也是它）、油漆</text>
 <text x="693.6" y="1629.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">桶；开始画问一次占多大。笔不问它。</text>
 <text x="693.6" y="1652.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">头一次问才从头算（4K 上约半秒），所以进绘制模式时先问一次；这</text>
@@ -223,9 +223,9 @@
 <text x="418.8" y="1744.0" font-size="15.5" fill="#111" font-weight="bold" text-anchor="start">小库：画布上有没有位置</text>
 <text x="418.8" y="1764.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">src/utilities/place-on-canvas/ · 第 8</text>
 <text x="418.8" y="1779.0" font-size="11.5" fill="#7a4a00" font-weight="normal" text-anchor="start">刀做了</text>
-<text x="418.8" y="1800.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">一圈角在一列 UV 上有没有位置，只有这一</text>
-<text x="418.8" y="1818.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">处读法：有角是 NaN、或者围着的面积不到</text>
-<text x="418.8" y="1836.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">门槛（十亿分之一格的平方）= 没有位置。</text>
+<text x="418.8" y="1800.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">角在 UV 上逐圈闭合，有向面积相加。有无</text>
+<text x="418.8" y="1818.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">效角或合计面积的绝对值不到十亿分之一格</text>
+<text x="418.8" y="1836.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的平方，整面无位置。</text>
 <text x="418.8" y="1859.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">问它的：UV 系统、每一格归谁、交给显示</text>
 <text x="418.8" y="1877.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的三角形和线（替渲染引擎判好：没有位置</text>
 <text x="418.8" y="1895.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">的面整张交 NaN）。</text>

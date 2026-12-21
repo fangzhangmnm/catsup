@@ -17,7 +17,7 @@
 //   · 三角形和显示同一份切法：都读三角形的缓存（吸得到的 = 画出来的 = 点得中的）。
 //   · 下标只在这一份里有意思；往外交的是 ElementRef（asset + domain + 行号）。
 //   · 面的平面：法向 = 环的绕向（Newell），过形心；planar = 环上每个点离这个平面都在 coplanarTol 之内。
-//   · 没有洞、没有圆心这两列（新的几何里还没有）。
+//   · 面界保留外圈和各洞。圆心以后由 edge_chain 提供。
 // 2026-11-29 edited by Claude Fable 5.2（上岸表第 81 件；user：不立「挨着的关系」这样派生数据，「这个只是用来吸附的确实可以放一起」）：多两张表——点自己的面、线段自己的面
 //   （points.faceStart / face、segments.faceStart / face）。用途只有一个：拾取和对齐吸附判遮挡时的免检名单（一个点不被它自己长在上面的面挡；一条边上的点不被这条边两侧的面挡）。
 //   它不是通用的拓扑邻接（那个问元婴的反查）：下标是这一份里的，藏着的面 / 边不在里面。每种几何的做法用 ownFaces 从面的圈填。
@@ -59,19 +59,50 @@ export function occurrenceIn(target: Pick<SnapTarget, "points" | "segments" | "f
   }
   return -1;
 }
+export interface FaceBoundary {
+  readonly loopStart: Int32Array;
+  readonly loop: Int32Array;
+  readonly firstHole?: Int32Array;
+  readonly holeAt?: Int32Array;
+}
+
+export function outerLoopEnd(b: FaceBoundary, f: number): number {
+  const h = b.firstHole;
+  return h && h[f] < h[f + 1] ? b.holeAt![h[f]] : b.loopStart[f + 1];
+}
+
+export function forEachBoundaryLoop(b: FaceBoundary, f: number, visit: (start: number, end: number) => void): void {
+  let start = b.loopStart[f];
+  const end = b.loopStart[f + 1];
+  for (let h = b.firstHole?.[f] ?? 0; h < (b.firstHole?.[f + 1] ?? 0); h++) {
+    const next = b.holeAt![h];
+    visit(start, next);
+    start = next;
+  }
+  if (start < end) visit(start, end);
+}
+
 export interface SnapTarget {
   readonly asset: Guid;
   /** 点：position = 米，xyz；row = 点那张表的行号。
    *  自己的面：第 i 个点长在 face[faceStart[i] .. faceStart[i + 1]) 这几张面的圈上（faces 里的下标，升序；一张面的圈过它两次就记两次）。 */
-  readonly points: { readonly count: number; readonly position: Float64Array; readonly row: Int32Array; readonly faceStart: Int32Array; readonly face: Int32Array };
+  readonly points: { readonly snapExcluded?: Uint8Array; readonly count: number; readonly position: Float64Array; readonly row: Int32Array; readonly faceStart: Int32Array; readonly face: Int32Array };
   /** 线段：ends = 两头在 points 里的下标；row = 边那张表的行号。
    *  自己的面：第 s 条线段两侧的面 = face[faceStart[s] .. faceStart[s + 1])（faces 里的下标，升序，一张面只记一次）；「在一侧」= 两头在这张面的圈上相邻（首尾也算）。 */
-  readonly segments: { readonly count: number; readonly ends: Int32Array; readonly row: Int32Array; readonly faceStart: Int32Array; readonly face: Int32Array };
+  readonly segments: { readonly soft?: Uint8Array; readonly count: number; readonly ends: Int32Array; readonly row: Int32Array; readonly faceStart: Int32Array; readonly face: Int32Array };
   /** 面：第 i 张的环 = loop[loopStart[i] .. loopStart[i + 1])，points 里的下标；plane = nx ny nz d（n·p = d）；planar = 1 / 0；row = 面那张表的行号。 */
-  readonly faces: { readonly count: number; readonly loopStart: Int32Array; readonly loop: Int32Array;
-                    readonly plane: Float64Array; readonly planar: Uint8Array; readonly row: Int32Array };
+  readonly faces: FaceBoundary & { readonly count: number;
+                    readonly plane: Float64Array; readonly planeOrigin?: Float64Array; readonly planar: Uint8Array; readonly row: Int32Array };
   /** 三角形：corners = 三个角在 points 里的下标；face = 在 faces 里的下标（按面的先后排，同一张面的挨着）。 */
   readonly tris: { readonly count: number; readonly corners: Int32Array; readonly face: Int32Array };
+  /** 显式软边的端点及其相邻面，含隐藏边。交线查询用它排除恰好沿软边的区间。 */
+  readonly softBoundaries?: {
+    readonly ends: Int32Array;
+    readonly faceStart: Int32Array;
+    readonly face: Int32Array;
+  };
+  /** 硬表面选面和对齐使用真实三角形覆盖。 */
+  readonly planarBrep?: true;
   /** 共面容差，米。 */
   readonly coplanarTol: number;
   /** 位移换算（修改器工单第 4 刀，2026-12-07）：points / segments / faces 里的第 i 个 = 存着的那一行（row）照这个矩阵摆过去的样子。
@@ -80,8 +111,21 @@ export interface SnapTarget {
   readonly motion: { readonly points: Float64Array | null; readonly segments: Float64Array | null; readonly faces: Float64Array | null };
 }
 
+/** 三角形按面连续排列。 */
+export function faceTriangleRange(tris: SnapTarget["tris"], face: number): [number, number] {
+  const rows = tris.face;
+  let lo = 0, hi = tris.count;
+  while (lo < hi) {
+    const m = (lo + hi) >>> 1;
+    if (rows[m] < face) lo = m + 1; else hi = m;
+  }
+  let end = lo;
+  while (end < tris.count && rows[end] === face) end++;
+  return [lo, end];
+}
+
 /** 点自己的面、线段自己的面：从面的圈数出来（两趟：先数、再填）。每种几何的做法拼吸附对象时叫它；只看下标，不认识任何一种几何。 */
-export function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32Array, loop: Int32Array): {
+export function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32Array, loop: Int32Array, holes: Pick<FaceBoundary, "firstHole" | "holeAt"> = {}): {
   readonly points: { readonly faceStart: Int32Array; readonly face: Int32Array }; readonly segments: { readonly faceStart: Int32Array; readonly face: Int32Array };
 } {
   const nF = loopStart.length - 1, nS = ends.length >> 1;
@@ -98,13 +142,13 @@ export function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32A
   const last = new Int32Array(nS).fill(-1), ss = new Int32Array(nS + 1);
   const walk = (each: (s: number, f: number) => void): void => {
     last.fill(-1);
-    for (let f = 0; f < nF; f++) {
-      const s0 = loopStart[f], m = loopStart[f + 1] - s0;
-      for (let j = 0; j < m; j++) {
-        const l = byPair.get(key(loop[s0 + j], loop[s0 + ((j + 1) % m)]));
+    const boundary = { loopStart, loop, ...holes };
+    for (let f = 0; f < nF; f++) forEachBoundaryLoop(boundary, f, (start, end) => {
+      for (let j = start; j < end; j++) {
+        const l = byPair.get(key(loop[j], loop[j + 1 < end ? j + 1 : start]));
         if (l) for (const s of l) if (last[s] !== f) { last[s] = f; each(s, f); }
       }
-    }
+    });
   };
   walk((s) => { ss[s + 1]++; });
   for (let s = 0; s < nS; s++) ss[s + 1] += ss[s];
@@ -133,7 +177,24 @@ function targetPhoto(s: SnapTarget | null): Json {
     points: { count: s.points.count, position: a(s.points.position), row: a(s.points.row), faceStart: a(s.points.faceStart), face: a(s.points.face) },
     segments: { count: s.segments.count, ends: a(s.segments.ends), row: a(s.segments.row), faceStart: a(s.segments.faceStart), face: a(s.segments.face) },
     faces: { count: s.faces.count, loopStart: a(s.faces.loopStart), loop: a(s.faces.loop), plane: a(s.faces.plane), planar: a(s.faces.planar), row: a(s.faces.row) },
-    tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) } };
+    tris: { count: s.tris.count, corners: a(s.tris.corners), face: a(s.tris.face) },
+    ...targetBoundaryPhoto(s),
+  };
+}
+
+/** 多圈与显式软边的对账照片，吸附对象和吸附世界共用。 */
+export function targetBoundaryPhoto(s: SnapTarget): Record<string, Json> {
+  const a = (x: ArrayLike<number>): number[] => Array.from(x);
+  return {
+    ...(s.planarBrep ? { planarBrep: true } : {}),
+    ...(s.faces.planeOrigin ? { planeOrigin: a(s.faces.planeOrigin) } : {}),
+    ...(s.faces.firstHole ? { firstHole: a(s.faces.firstHole), holeAt: a(s.faces.holeAt!) } : {}),
+    ...(s.points.snapExcluded ? { snapExcluded: a(s.points.snapExcluded) } : {}),
+    ...(s.segments.soft ? { soft: a(s.segments.soft) } : {}),
+    ...(s.softBoundaries ? { softBoundaries: {
+      ends: a(s.softBoundaries.ends), faceStart: a(s.softBoundaries.faceStart), face: a(s.softBoundaries.face),
+    } } : {}),
+  };
 }
 
 /** 一格一格的行号照来历翻成存着的行号（原地改；做法每次交的是新的数组）。来历 = null = 行原样不动。 */

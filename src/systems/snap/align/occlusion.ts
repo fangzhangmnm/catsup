@@ -55,11 +55,13 @@ export function handView(hand: AlignHand): HandView {
 }
 
 /** 一次问的遮挡现场。 */
+/** 沿视线这段间距内视作贴在表面上，单位米。 */
+const SURFACE_OFFSET = 1e-5;
+
 export interface Occ {
   readonly L: Live;
   readonly pf: PointerFrame;
   readonly hand: HandView;
-  readonly tol: number;
   /** 光标附近的三角形：两个一组（第几份摆放、第几个三角形）；null = 全部。 */
   readonly near: Int32Array | null;
   /** 和 near 同顺序、每个三角形在屏幕上的框（四个一组：x 最小、x 最大、y 最小、y 最大；有角投不上 = 无穷大的框）；near 是 null 时也是 null。 */
@@ -144,7 +146,7 @@ export function occludedBy(o: Occ, p: Pt3, own: Own | undefined = o.own.get(p)):
     const T = lp.shape.tris;
     if (skips(o, lp, T.face[t], own)) return;
     const s = hitTri(p.x, p.y, p.z, d.x, d.y, d.z, lp.wp, T.corners[3 * t], T.corners[3 * t + 1], T.corners[3 * t + 2]);
-    if (s > o.tol && s < lim) { hit = true; return true; }
+    if (s > SURFACE_OFFSET && s < lim) { hit = true; return true; }
   }, o.project?.(p));
   return hit;
 }
@@ -173,7 +175,7 @@ export function occludedSpansOnLine(o: Occ, a: Pt3, dir: Pt3, tMin: number, tMax
       const tm = Number.isFinite(lo) && Number.isFinite(hi) ? (lo + hi) / 2 : Number.isFinite(lo) ? lo + Math.max(1, Math.abs(lo)) : Number.isFinite(hi) ? hi - Math.max(1, Math.abs(hi)) : 0;
       const p = at(tm), e = o.pf.viewDir(p);
       const s = hitTri(p.x, p.y, p.z, e.x, e.y, e.z, lp.wp, ia, ib, ic);
-      if (s > o.tol && s < o.pf.viewDistance(p)) spans.push([lo, hi]);   // 眼睛这一侧才算（同 occludedBy）
+      if (s > SURFACE_OFFSET && s < o.pf.viewDistance(p)) spans.push([lo, hi]);   // 眼睛这一侧才算（同 occludedBy）
     }
   }, qa && qb ? { a: qa, b: qb } : null);
   spans.sort((x, y) => x[0] - y[0]);

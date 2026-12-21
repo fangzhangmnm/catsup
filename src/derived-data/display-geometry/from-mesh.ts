@@ -20,11 +20,11 @@
 // edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）和缓存本身递来的 property 的值。
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
-import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
+
 import { triangleTexelRange } from "../../utilities/texel-range/index.ts";
 import { markerOf } from "../../../lib/mesh/index.ts";
 import { MESH_GEOMETRY_TYPE } from "../../document-model/geometry-type/index.ts";
-import type { DerivedTriMesh } from "../tri-mesh/index.ts";
+import { faceHasCanvasPlace, forEachFaceRing, type DerivedTriMesh } from "../tri-mesh/index.ts";
 import { acos, hypot } from "../../utilities/exact-math/index.ts";
 import { LINE_FLAG_SMOOTH, type DisplayAttribute, type DisplayGeometryFrom, type DisplayGeometryShape } from "./index.ts";
 
@@ -55,18 +55,20 @@ const MAX_CELLS = 1 << 27;
 const FAN_STEPS = 256;
 
 /** 一样东西 → 交给显示的那一份；读不懂 = 原因那一句。不抛：什么毛病都交回原因。 */
-function meshDisplayGeometry(tables: AttributeTables, tris: DerivedTriMesh | string, _properties: Readonly<Record<string, unknown>>, uvColumns: readonly string[]): DisplayGeometryShape | string {
-  try { return compute(tables, tris, uvColumns); } catch (e) {
+function meshDisplayGeometry(tables: AttributeTables, tris: DerivedTriMesh | string, _properties: Readonly<Record<string, unknown>>, uvColumns: readonly string[], planarBrep = false): DisplayGeometryShape | string {
+  try { return compute(tables, tris, uvColumns, planarBrep); } catch (e) {
     // 程序的毛病才走到这里；不往外抛，交回读不懂、说是什么
     return `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
   }
 }
 /** 多边形网格的那一份做法、它读的表有没有被写到（和它的三角形缓存一起交给 DisplayGeometries）。 */
 export const MESH_DISPLAY_GEOMETRY: DisplayGeometryFrom = meshDisplayGeometry;
+export const PLANAR_BREP_DISPLAY_GEOMETRY: DisplayGeometryFrom =
+  (tables, tris, properties, uvColumns) => meshDisplayGeometry(tables, tris, properties, uvColumns, true);
 export const MESH_DISPLAY_GEOMETRY_TOUCHED: (a: AssetTouched) => boolean = meshTouched;
 
 const bad = (detail: string): string => detail;
-function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: readonly string[]): DisplayGeometryShape | string {
+function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: readonly string[], planarBrep = false): DisplayGeometryShape | string {
   // ---- 三角形的缓存交回原因 = 照样交回
   if (typeof tm === "string") return bad(tm);
   const domains = geo.domains();
@@ -105,55 +107,41 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   const isOmitted = (e: number): boolean => fCount(e) === 1 && smoothM(e) && !sharp(e);
 
   // ---- 扇的规矩
-  /** 面 f 沿边 e 走的方向和边的 a → b 一样 = +1，反着 = −1（取环上第一次碰到它的那一处）。 */
-  const dirAlong = (f: number, e: number): number => {
-    const s = startOf(f), m = endOf(f) - s;
-    for (let i = 0; i < m; i++) if (ringEdge[s + i] === e) return cpr[s + i] === endA(e) ? 1 : -1;
-    return 0;
-  };
-  const cornerAngle = (f: number, j: number): number => {
-    const s = startOf(f), m = endOf(f) - s, p = 3 * cpr[s + j], u = 3 * cpr[s + ((j - 1 + m) % m)], w = 3 * cpr[s + ((j + 1) % m)];
-    const ux = P[u] - P[p], uy = P[u + 1] - P[p + 1], uz = P[u + 2] - P[p + 2], wx = P[w] - P[p], wy = P[w + 1] - P[p + 1], wz = P[w + 2] - P[p + 2];
+  // 同一点可以在一张面上经过多次，平滑以角的位置为单位。
+  const ringFirst = tm.firstHole ? new Int32Array(nR) : null, ringEnd = tm.firstHole ? new Int32Array(nR) : null;
+  if (ringFirst && ringEnd) for (let f = 0; f < nF; f++) forEachFaceRing(tm, f, (a, b) => {
+    ringFirst.fill(a, a, b);
+    ringEnd.fill(b, a, b);
+  });
+  const next = (k: number): number => k + 1 < (ringEnd?.[k] ?? endOf(posFace[k])) ? k + 1 : (ringFirst?.[k] ?? startOf(posFace[k]));
+  const prev = (k: number): number => k > (ringFirst?.[k] ?? startOf(posFace[k])) ? k - 1 : (ringEnd?.[k] ?? endOf(posFace[k])) - 1;
+  const dirAlong = (k: number, e: number): number => cpr[k] === endA(e) ? 1 : -1;
+  const cornerAngle = (k: number): number => {
+    const p = 3 * cpr[k], u = 3 * cpr[prev(k)], w = 3 * cpr[next(k)];
+    const ux = P[u] - P[p], uy = P[u + 1] - P[p + 1], uz = P[u + 2] - P[p + 2];
+    const wx = P[w] - P[p], wy = P[w + 1] - P[p + 1], wz = P[w + 2] - P[p + 2];
     const lu = hypot(ux, uy, uz), lw = hypot(wx, wy, wz);
     return lu > 0 && lw > 0 ? acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / (lu * lw)))) : 0;
   };
-  /** 面 f 在点 v 上、边 e 之外的另一条环边。 */
-  const otherEdgeAt = (f: number, e: number, v: number): number => {
-    const s = startOf(f), m = endOf(f) - s;
-    for (let i = 0; i < m; i++) {
-      if (ringEdge[s + i] !== e) continue;
-      if (cpr[s + i] === v) return ringEdge[s + ((i - 1 + m) % m)];
-      if (cpr[s + ((i + 1) % m)] === v) return ringEdge[s + ((i + 1) % m)];
-    }
-    return -1;
-  };
   const seen: number[] = [];
-  const fan = (f: number, j: number, out: Float64Array): void => {
-    const s = startOf(f), m = endOf(f) - s, v = cpr[s + j], n0 = 3 * f;
-    // 自己这张面的那一份（角度 × 法向）到真跨过一条边时才算：不跨 = 直接用面的法向，角度白算（第三十六刀写紧；加的先后不变，逐位一样）
+  const fan = (k: number, out: Float64Array): void => {
+    const n0 = 3 * posFace[k], v = cpr[k];
     let ax = 0, ay = 0, az = 0, crossed = false;
-    seen.length = 0; seen.push(f);
-    for (const start of [ringEdge[s + j], ringEdge[s + ((j - 1 + m) % m)]]) {
-      let cur = f, sign = 1, e = start;
-      for (let step = 0; step < FAN_STEPS && e >= 0; step++) {
+    seen.length = 0; seen.push(k);
+    for (const start of [k, prev(k)]) {
+      let along = start, sign = 1;
+      for (let step = 0; step < FAN_STEPS; step++) {
+        const e = ringEdge[along];
         if (!isSmooth(e)) break;
-        const nfs = fCount(e);
-        let other = -1, many = false;
-        for (let i = 0; i < nfs; i++) { const x = fAt(e, i); if (x === cur) continue; if (other === -1) other = x; else if (x !== other) { many = true; break; } }
-        if (other === -1 || many) break;
-        if (seen.includes(other)) break;
-        const la = dirAlong(cur, e), lb = dirAlong(other, e);
-        if (la === 0 || lb === 0) break;
-        sign *= la * lb < 0 ? 1 : -1;
-        if (!crossed) { const w0 = cornerAngle(f, j); ax = N[n0] * w0; ay = N[n0 + 1] * w0; az = N[n0 + 2] * w0; }
-        seen.push(other); crossed = true;
-        const os = startOf(other), om = endOf(other) - os;
-        let jj = -1;
-        for (let i = 0; i < om; i++) if (cpr[os + i] === v) { jj = i; break; }
-        if (jj >= 0) { const w = cornerAngle(other, jj) * sign, o = 3 * other; ax += N[o] * w; ay += N[o + 1] * w; az += N[o + 2] * w; }
-        const ne = otherEdgeAt(other, e, v);
-        if (ne < 0) break;
-        e = ne; cur = other;
+        const a = EC[ES[e]], b = EC[ES[e] + 1], other = along === a ? b : a;
+        const at = cpr[other] === v ? other : next(other);
+        if (seen.includes(at)) break;
+        sign *= dirAlong(along, e) * dirAlong(other, e) < 0 ? 1 : -1;
+        if (!crossed) { const w0 = cornerAngle(k); ax = N[n0] * w0; ay = N[n0 + 1] * w0; az = N[n0 + 2] * w0; }
+        seen.push(at); crossed = true;
+        const w = cornerAngle(at) * sign, o = 3 * posFace[at];
+        ax += N[o] * w; ay += N[o + 1] * w; az += N[o + 2] * w;
+        along = at === other ? prev(at) : at;
       }
     }
     const l = hypot(ax, ay, az);
@@ -187,7 +175,7 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
           const p = 3 * cpr[s + j];
           triCorner[o / 3] = rc[s + j]; triRingPos[o / 3] = s + j;
           position[o] = P[p]; position[o + 1] = P[p + 1]; position[o + 2] = P[p + 2];
-          fan(f, j, nrm);
+          fan(s + j, nrm);
           normal[o] = nrm[0]; normal[o + 1] = nrm[1]; normal[o + 2] = nrm[2];
           o += 3;
         }
@@ -208,7 +196,7 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
     const v = geo.column("corner", name);
     if (!(v instanceof Float64Array) && !(v instanceof Float32Array)) continue;
     const out = new Float32Array(2 * (o / 3)), placed = new Uint8Array(nF);
-    for (let f = 0; f < nF; f++) if (drawn[f] && ringHasPlace(v, rc, startOf(f), endOf(f) - startOf(f))) placed[f] = 1;
+    for (let f = 0; f < nF; f++) if (drawn[f] && faceHasCanvasPlace(tm, v, f)) placed[f] = 1;
     for (let i = 0, n = o / 3; i < n; i++) {
       if (!placed[triFace[(i / 3) | 0]]) { out[2 * i] = NaN; out[2 * i + 1] = NaN; continue; }
       const k = 2 * triCorner[i]; out[2 * i] = v[k]; out[2 * i + 1] = v[k + 1];
@@ -226,8 +214,8 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   /** 边的行号 → 第几段线（先 lines、接着 hiddenLines；这份几何自己的下标）。死的边 = −1。 */
   const lineIndex = new Int32Array(nE).fill(-1);
   shown.forEach((e, i) => { lineIndex[e] = i; }); hiddenEdges.forEach((e, i) => { lineIndex[e] = shown.length + i; });
-  const inward = (f: number, e: number, out: Float32Array, at: number): void => {
-    const a = 3 * endA(e), b = 3 * endB(e), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], n = 3 * f, sg = dirAlong(f, e);
+  const inward = (k: number, e: number, out: Float32Array, at: number): void => {
+    const a = 3 * endA(e), b = 3 * endB(e), dx = P[b] - P[a], dy = P[b + 1] - P[a + 1], dz = P[b + 2] - P[a + 2], n = 3 * posFace[k], sg = dirAlong(k, e);
     out[at] = sg * (N[n + 1] * dz - N[n + 2] * dy); out[at + 1] = sg * (N[n + 2] * dx - N[n] * dz); out[at + 2] = sg * (N[n] * dy - N[n + 1] * dx);
   };
   const linesOf = (lineOf: readonly number[]): DisplayGeometryShape["lines"] => {
@@ -237,8 +225,8 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
       lineEdge[i] = e;   // 第三十三刀：边那张表的行号（第 62 刀起面上的每条边边表里都有一行，没有 -1 了）
       for (let k = 0; k < 3; k++) { A[3 * i + k] = P[a + k]; B[3 * i + k] = P[b + k]; }
       const nfs = fCount(e);   // 没有面的边（零面）：两侧往里的方向都是 0。w1 = 走这条边的头一个环上位置的那张面，w2 = 第二个（三角形的 line 的「哪一侧」照同一个先后）
-      if (nfs > 0) { inward(fAt(e, 0), e, W1, 3 * i); if (nfs > 1) inward(fAt(e, 1), e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
-      flag[i] = Math.min(nfs, 3) | (isSmooth(e) || isOmitted(e) ? LINE_FLAG_SMOOTH : 0);
+      if (nfs > 0) { inward(EC[ES[e]], e, W1, 3 * i); if (nfs > 1) inward(EC[ES[e] + 1], e, W2, 3 * i); else { W2[3 * i] = W1[3 * i]; W2[3 * i + 1] = W1[3 * i + 1]; W2[3 * i + 2] = W1[3 * i + 2]; } }
+      flag[i] = Math.min(nfs, 3) | ((planarBrep ? !sharp(e) : isSmooth(e) || isOmitted(e)) ? LINE_FLAG_SMOOTH : 0);
       seam[i] = seamM(e) ? 1 : 0;
     }
     return { count: L, attributes: { a: { array: A, size: 3 }, b: { array: B, size: 3 }, w1: { array: W1, size: 3 }, w2: { array: W2, size: 3 }, flag: { array: flag, size: 1 }, seam: { array: seam, size: 1 } }, edge: lineEdge };
@@ -246,10 +234,9 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   // ---- 三角形的每条边落在哪段线、哪一侧（交出去的 line）：三角形里挨着的两个顶点在面的一圈上也挨着 = 面的边，照那个环上位置起头的边查
   const triLine = new Int32Array(o / 3).fill(-1);
   for (let t = 0, T = o / 9; t < T; t++) {
-    const f = triFace[t], s = startOf(f), m = endOf(f) - s;
     for (let i = 0; i < 3; i++) {
       const ka = triRingPos[3 * t + i], kb = triRingPos[3 * t + (i + 1) % 3];
-      const k = s + (ka - s + 1) % m === kb ? ka : s + (kb - s + 1) % m === ka ? kb : -1;
+      const k = next(ka) === kb ? ka : next(kb) === ka ? kb : -1;
       if (k < 0) continue;
       const e = ringEdge[k], li = e >= 0 && e < nE ? lineIndex[e] : -1;
       if (li >= 0) triLine[3 * t + i] = 2 * li + (fCount(e) > 1 && EC[ES[e] + 1] === k ? 1 : 0);

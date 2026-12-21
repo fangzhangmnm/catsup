@@ -31,8 +31,10 @@ import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { aimAt, onScreen, seenOnScreen } from "../pointer-frame/aim.ts";
-import { motionAt } from "../../derived-data/snap-target/index.ts";
+import { faceTriangleRange, forEachBoundaryLoop, motionAt } from "../../derived-data/snap-target/index.ts";
 import { onRay, type ScreenIndex } from "../../derived-data/screen-index/index.ts";
+
+import { faceAreaTest } from "./face-area.ts";
 
 export { onScreen, pointedSample } from "../pointer-frame/aim.ts";
 
@@ -73,6 +75,8 @@ export interface PickOptions {
   /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
   readonly kindsOnly?: (path: readonly string[]) => boolean;
   readonly xray?: boolean;
+  /** 这份摆放是否画显式软边。专用工具可统一返回 true。 */
+  readonly softEdgesVisible?: (path: readonly string[]) => boolean;
   /** 调的人带来的吸附对象（2026-12-02；口和名字 user 定的）：和世界里的一起参赛，规矩见 ExtraSnapTargets。 */
   readonly extraSnapTargets?: ExtraSnapTargets;
 }
@@ -123,7 +127,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
 
   const occluded = occlusionOf(P, index, pf, vp, xray);
   // 裁决用的度量（②）：点的候选到光标的距离；边的候选到光标的距离、到它两头的距离之和；面的候选的环（世界坐标）
-  let pointDist = Infinity, edgeDist = Infinity, edgeSpan = Infinity, faceRing: readonly Vec3[] | null = null;
+  let pointDist = Infinity, edgeDist = Infinity, edgeSpan = Infinity, faceRings: readonly (readonly Vec3[])[] | null = null;
 
   // 点（世界里的点，再加调的人带来的点）
   const points = (): PickHit | ExtraSnapTargetHit | null => {
@@ -155,9 +159,11 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
     let best: PickHit | ExtraSnapTargetHit | null = null, bd = opts.tolerance;
     if (kinds.edges !== false || limited) for (const lp of P) {
       if (!on(lp, "edges")) continue;
-      const sh = lp.shape, E = sh.segments.ends;
+      const sh = lp.shape, E = sh.segments.ends, path = world.path(lp.k);
+      const softVisible = sh.segments.soft && opts.softEdgesVisible?.(path);
       for (let n = 0, m = count(lp, 1); n < m; n++) {
         const s = at(lp, 1, n), ia = E[2 * s], ib = E[2 * s + 1];
+        if (sh.segments.soft?.[s] && !softVisible) continue;
         const a = lp.pt(ia), b = lp.pt(ib);
         const { d, t } = pf.distToSeg(x, y, a, b, vp);
         if (!(d <= bd)) continue;
@@ -165,7 +171,7 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         if (!seenOnScreen(pf, vp, q)) continue;
         const own = sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);   // 这条边两侧的面（吸附对象里现成的）
         if (occluded(q, lp, (f) => own.includes(f))) continue;
-        bd = d; edgeDist = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { path: world.path(lp.k), asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
+        bd = d; edgeDist = d; edgeSpan = pf.distTo(x, y, a, vp) + pf.distTo(x, y, b, vp); best = { path, asset: sh.asset, domain: "edge", row: sh.segments.row[s], at: q, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.segments, s) };
       }
     }
     const XS = X?.segments;
@@ -192,9 +198,15 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
         if (s > 0 && s < bt) {
           bt = s;
-          const F = sh.faces, f = sh.tris.face[t], ring: Vec3[] = [];
-          for (let j = F.loopStart[f]; j < F.loopStart[f + 1]; j++) ring.push(lp.pt(F.loop[j]));
-          faceRing = ring;
+          if (opts.shares) {
+            const F = sh.faces, f = sh.tris.face[t], rings: Vec3[][] = [];
+            forEachBoundaryLoop(F, f, (a, b) => {
+              const ring: Vec3[] = [];
+              for (let j = a; j < b; j++) ring.push(lp.pt(F.loop[j]));
+              rings.push(ring);
+            });
+            faceRings = rings;
+          }
           best = { path: world.path(lp.k), asset: sh.asset, domain: "face", row: sh.faces.row[sh.tris.face[t]], at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z }, locked: world.locked(lp.k), selectLocked: world.selectLocked(lp.k), ...motionAt(sh.motion.faces, sh.tris.face[t]) };
         }
       }
@@ -206,27 +218,27 @@ export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerF
         const T = XT[i];
         for (let k = 0; k < 3; k++) { wp[3 * k] = T[k].x; wp[3 * k + 1] = T[k].y; wp[3 * k + 2] = T[k].z; }
         const s = hitTri(o.x, o.y, o.z, dv.x, dv.y, dv.z, wp, 0, 1, 2);
-        if (s > 0 && s < bt) { bt = s; faceRing = T; best = { domain: "extra", kind: "tri", index: i, at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z } }; }
+        if (s > 0 && s < bt) { bt = s; faceRings = [T]; best = { domain: "extra", kind: "tri", index: i, at: { x: o.x + s * dv.x, y: o.y + s * dv.y, z: o.z + s * dv.z } }; }
       }
     }
     return best;
   };
 
   // ② 三级各拾一个候选，再裁决
-  const hp = points(), he = edges(), hf = faces(), S = opts.shares, ring0 = faceRing as readonly Vec3[] | null;   // faceRing 是 faces() 里写的，TS 看不出来
+  const hp = points(), he = edges(), hf = faces(), S = opts.shares;
   if (!S) return hp ?? he ?? hf;
-  /** 面的大小 R（见 PickShares）：光标到环的边界 + 光标到面心。 */
-  const faceSize = (): number => {
-    const ring = ring0!;
-    let b = Infinity, cx = 0, cy = 0, cz = 0;
-    for (let k = 0; k < ring.length; k++) {
+  /** 面的大小 R（见 PickShares）：各圈的最近真边 + 光标到面心。 */
+  const faceSize = (rings: readonly (readonly Vec3[])[]): number => {
+    let b = Infinity, cx = 0, cy = 0, cz = 0, n = 0;
+    for (const ring of rings) for (let k = 0; k < ring.length; k++) {
       const a = ring[k], c = ring[(k + 1) % ring.length];
       b = Math.min(b, pf.distToSeg(x, y, a, c, vp).d);
-      cx += a.x; cy += a.y; cz += a.z;
+      cx += a.x; cy += a.y; cz += a.z; n++;
     }
-    return b + pf.distTo(x, y, { x: cx / ring.length, y: cy / ring.length, z: cz / ring.length }, vp);
+    return n >= 3 ? b + pf.distTo(x, y, { x: cx / n, y: cy / n, z: cz / n }, vp) : Infinity;
   };
-  const R = hf && ring0 && ring0.length >= 3 ? faceSize() : Infinity;
+  const rings = faceRings as readonly (readonly Vec3[])[] | null;
+  const R = hf && rings ? faceSize(rings) : Infinity;
   if (hp && (!he || pointDist <= S.pointEdge * edgeSpan) && (!hf || pointDist <= S.pointFace * R)) return hp;
   if (he && (!hf || edgeDist <= S.edgeFace * R)) return he;
   return hf ?? he ?? hp;
@@ -290,16 +302,18 @@ const CROSSING_EDGE_SAMPLES_MAX = 4096;
  * 遮挡和单击同一台（occlusionOf）；X 光 = 不看遮挡。kinds 关掉的那一种不交（点关着时边、面照样按点算，只是点不交）。
  * only = 只看哪几份（调的人按路径挑，比如只看这一层）。指针没有投影（不是桌面那种屏）= 什么都框不到。
  */
-export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean; readonly rule?: AreaRule }): AreaHit[] {
+export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, area: ScreenArea, opts: { readonly kinds?: PickOptions["kinds"]; readonly xray?: boolean; readonly only?: (path: readonly string[]) => boolean; readonly rule?: AreaRule; readonly faceRule?: AreaRule; readonly softEdgesVisible?: PickOptions["softEdgesVisible"] }): AreaHit[] {
   if (!pf.project) return [];
   const crossing = opts.rule === "crossing";
+  // faceRule 只切换硬表面框选/套索的面。刷选通过 rule 保留原判法。
+  const faceRule = opts.faceRule ?? (crossing ? null : "window");
   const within = areaTest(area), kinds = opts.kinds ?? {}, out: AreaHit[] = [];
   const inArea = (q: { x: number; y: number }): boolean => within(q) && onScreen(vp, q);   // 圈的范围和屏求交：拖出屏的框只圈屏里看得见的
   const xray = !!opts.xray;
   const P = liveOf(world, (p: Vec3) => pf.project!(p, vp), undefined).parts, occluded = occlusionOf(P, index, pf, vp, xray);
-  const box = areaBox(area);
+  const box = areaBox(area), brepTest = faceRule ? faceAreaTest(area, vp) : null;
   // 刷选、实体显示：区域里每一格最前面的是哪张面（第 k 份 → 那一份 faces 里的下标）
-  const frontFaces = crossing && !xray && kinds.faces !== false ? frontFacesIn(P, index, pf, vp, box, inArea) : null;
+  const frontFaces = crossing && !xray && kinds.faces !== false && P.some((lp) => !faceRule || !lp.shape.planarBrep) ? frontFacesIn(P, index, pf, vp, box, inArea) : null;
   for (const lp of P) {
     const path = world.path(lp.k);
     if (opts.only && !opts.only(path)) continue;
@@ -329,8 +343,9 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
       return false;
     };
     if (kinds.edges !== false) {
-      const E = sh.segments.ends;
+      const E = sh.segments.ends, softVisible = sh.segments.soft && opts.softEdgesVisible?.(path);
       for (let s = 0; s < sh.segments.count; s++) {
+        if (sh.segments.soft?.[s] && !softVisible) continue;
         const a = E[2 * s], b = E[2 * s + 1];
         if (crossing ? inside[a] || inside[b] || edgeCrossed(s, a, b) : inside[a] && inside[b]) edge.push(sh.segments.row[s]);
       }
@@ -340,6 +355,10 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
       for (let f = 0; f < F.row.length; f++) {
         const s0 = F.loopStart[f], n = F.loopStart[f + 1] - s0;
         if (n < 3) continue;
+        if (sh.planarBrep && brepTest && faceRule) {
+          if (brepFaceSelected(lp, f, pf, vp, brepTest, faceRule, xray, occluded)) face.push(F.row[f]);
+          continue;
+        }
         let all = true, x = 0, y = 0, z = 0;
         for (let j = 0; j < n; j++) { const i = F.loop[s0 + j]; if (!inside[i] && !crossing) { all = false; break; } const p = lp.pt(i); x += p.x; y += p.y; z += p.z; }
         const c = { x: x / n, y: y / n, z: z / n };
@@ -349,6 +368,46 @@ export function pickArea(world: SnapWorld, index: ScreenIndex | null, pf: Pointe
     if (point.length || edge.length || face.length) out.push({ path, asset: sh.asset, selectLocked: world.selectLocked(lp.k), point: point.sort((a, b) => a - b), edge: [...new Set(edge)].sort((a, b) => a - b), face: [...new Set(face)].sort((a, b) => a - b) });
   }
   return out;
+}
+
+/** 整面入框、实体彩边相交、X 光碰面心，共用一次面心遮挡查询。 */
+function brepFaceSelected(lp: LivePart, f: number, pf: PointerFrame, vp: Viewport,
+  test: ReturnType<typeof faceAreaTest>, rule: AreaRule, xray: boolean, occluded: ReturnType<typeof occlusionOf>): boolean {
+  const F = lp.shape.faces, start = F.loopStart[f], n = F.loopStart[f + 1] - start;
+  const center = { x: 0, y: 0, z: 0 };
+  let inRange = true;
+  forEachBoundaryLoop(F, f, (a, b) => {
+    const screen: { x: number; y: number }[] = [];
+    for (let k = a; k < b; k++) {
+      const p = lp.pt(F.loop[k]);
+      center.x += p.x; center.y += p.y; center.z += p.z;
+      if (rule === "window" && inRange) {
+        const q = pf.project!(p, vp);
+        if (!q || !onRay(pf, vp, p, q)) inRange = false;
+        else screen.push(q);
+      }
+    }
+    if (rule === "window" && inRange && !test.encloses(screen)) inRange = false;
+  });
+  if (!inRange) return false;
+  center.x /= n; center.y /= n; center.z /= n;
+  if (rule === "crossing") {
+    if (xray) {
+      const q = pf.project!(center, vp);
+      return q !== null && onRay(pf, vp, center, q) && test.contains(q);
+    }
+    const T = lp.shape.tris, [lo, hi] = faceTriangleRange(T, f);
+    inRange = false;
+    for (let t = lo; t < hi && !inRange; t++) {
+      const tri = [lp.pt(T.corners[3 * t]), lp.pt(T.corners[3 * t + 1]), lp.pt(T.corners[3 * t + 2])];
+      const q = pf.projectRing ? pf.projectRing(tri, vp) : tri.map((p) => {
+        const s = pf.project!(p, vp);
+        return s && onRay(pf, vp, p, s) ? s : null;
+      });
+      inRange = q.every((p) => p !== null) && test.crosses(q);
+    }
+  }
+  return inRange && (xray || !occluded(center, lp, (g) => g === f));
 }
 
 /** 区域的包围盒（屏幕坐标）。 */

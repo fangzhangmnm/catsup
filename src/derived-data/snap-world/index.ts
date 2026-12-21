@@ -18,7 +18,7 @@ import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
 import { DerivedData, DerivedDataInputParameter, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import { DRAWN, SCENE, SELECTABLE, type Placements, type ScenePlacements } from "../placements/index.ts";
-import type { SnapTarget, SnapTargets } from "../snap-target/index.ts";
+import { targetBoundaryPhoto, type SnapTarget, type SnapTargets } from "../snap-target/index.ts";
 
 export interface SnapWorld {
   readonly count: number;
@@ -54,7 +54,8 @@ export function worldPhoto(w: SnapWorld): Json {
     return { path: w.path(k), tier: w.tier(k), locked: w.locked(k), selectLocked: w.selectLocked(k), matrix: A(w.matrix(k)), asset: s.asset, tol: s.coplanarTol,
       points: [s.points.count, A(s.points.position), A(s.points.row)], segments: [s.segments.count, A(s.segments.ends), A(s.segments.row)],
       faces: [s.faces.count, A(s.faces.loopStart), A(s.faces.loop), A(s.faces.plane), A(s.faces.planar), A(s.faces.row)],
-      tris: [s.tris.count, A(s.tris.corners), A(s.tris.face)] };
+      tris: [s.tris.count, A(s.tris.corners), A(s.tris.face)],
+      ...targetBoundaryPhoto(s) };
   }) }));
 }
 

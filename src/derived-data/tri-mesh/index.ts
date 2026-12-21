@@ -36,6 +36,7 @@
 //
 // 读的人只有一个问法 get(g)。问到才补，不问不花。
 // 交出去的东西（DerivedTriMesh）下一次写表之后就可能被原地改掉：拿到就用，不留着。
+import { NO_AREA, ringTwiceArea } from "../../utilities/place-on-canvas/index.ts";
 import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
@@ -80,6 +81,14 @@ export function forEachFaceRing(mesh: DerivedTriMesh, face: number, visit: (star
   }
   visit(start, end);
 }
+
+/** 角的画布坐标逐圈闭合。只取合计面积的绝对值，任一无效角使整张面没有位置。 */
+export function faceHasCanvasPlace(mesh: DerivedTriMesh, uv: ArrayLike<number>, face: number): boolean {
+  let twice = 0;
+  forEachFaceRing(mesh, face, (a, b) => { twice += ringTwiceArea(uv, mesh.ringCorner, a, b - a); });
+  return Number.isFinite(twice) && Math.abs(twice) / 2 >= NO_AREA;
+}
+
 
 /** 一个三角形的缓存读 derived attributes 的哪一份表。 */
 export type TriMeshReads = "final" | "traceable";

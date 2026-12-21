@@ -9,7 +9,7 @@
 // 和硬表面那一套（align/）是两个系统（user 定），只共用「吸附对象」（shape.ts）。现算、不留。
 import { type Pt3, add3, dot3, normalize3, scale3, sub3 } from "../../utilities/exact-math/vec3.ts";
 import type { PointerFrame, Viewport } from "../pointer-frame/index.ts";
-import { motionAt, type ElementRef } from "../../derived-data/snap-target/index.ts";
+import { forEachBoundaryLoop, motionAt, type ElementRef } from "../../derived-data/snap-target/index.ts";
 import { liveOf } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { aimAt, onScreen } from "../pointer-frame/aim.ts";
@@ -53,7 +53,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
     const N = lp.near?.points;
     for (let j = 0, m = N ? N.length : lp.shape.points.count; j < m; j++) {
       const i = N ? N[j] : j;
-      if (mov[k][i]) continue;
+      if (lp.shape.points.snapExcluded?.[i] || mov[k][i]) continue;
       const q = lp.screen(i); if (!q) continue;
       const d = hypot(q.x - x, q.y - y);
       if (d <= bd && onScreen(vp, q)) { bd = d; bestPoint = { k, i }; best = { p: lp.pt(i), kind: "endpoint", ...(world.tier(lp.k) === 0 ? { on: { asset: lp.shape.asset, domain: "point" as const, row: lp.shape.points.row[i], ...motionAt(lp.shape.motion.points, i) } } : {}) }; }
@@ -71,7 +71,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
       const S = lp.shape.segments, N = lp.near?.segments;
       for (let j = 0, m = N ? N.length : S.count; j < m; j++) {
         const sg = N ? N[j] : j, a = S.ends[2 * sg], b = S.ends[2 * sg + 1];
-        if (mov[k][a] || mov[k][b]) continue;
+        if (S.soft?.[sg] || mov[k][a] || mov[k][b]) continue;
         const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
         // 这条线的一头在屏幕上就是吸到的那个点（同一个点，或者同一处没焊在一起的另一个点）
         if (hypot(qa.x - qp.x, qa.y - qp.y) > SAME_PX && hypot(qb.x - qp.x, qb.y - qp.y) > SAME_PX) continue;
@@ -105,7 +105,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
     for (let j = 0, m = N ? N.length : S.count; j < m; j++) {
       const s = N ? N[j] : j;
       const a = S.ends[2 * s], b = S.ends[2 * s + 1];
-      if (mov[k][a] || mov[k][b]) continue;
+      if (S.soft?.[s] || mov[k][a] || mov[k][b]) continue;
       const qa = lp.screen(a), qb = lp.screen(b); if (!qa || !qb) continue;
       const ux = qb.x - qa.x, uy = qb.y - qa.y, L2 = ux * ux + uy * uy; if (L2 < 1e-9) continue;
       const u = Math.max(0, Math.min(1, ((x - qa.x) * ux + (y - qa.y) * uy) / L2)), d = hypot(qa.x + ux * u - x, qa.y + uy * u - y);
@@ -129,7 +129,7 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
         const sg = FN ? FN[j] : j;
         let mine = false;
         for (let q = FS.faceStart[sg]; q < FS.faceStart[sg + 1]; q++) if (FS.face[q] === h.f) { mine = true; break; }
-        if (!mine) continue;
+        if (!mine || FS.soft?.[sg]) continue;
         if (h.k === bs.k && sg === bs.s) { edgeOfFace = true; break; }
         const ra = fp.screen(FS.ends[2 * sg]), rb = fp.screen(FS.ends[2 * sg + 1]);
         if (ra && rb && sameEnds(ra, rb)) edgeOfFace = true;
@@ -140,11 +140,12 @@ export function freeformSnap(world: SnapWorld, pf: PointerFrame, vp: Viewport, c
         //   不用「离这条线最远的点」：三角形三条边各吃掉自己那一侧高的三分之一，就只剩重心一个点归面。
         //   面积用环（一圈，带洞的面进洞出洞的两段抵消）在屏幕上的鞋带公式；环上有投不上的点 = 这一段不起作用。
         let area2 = 0, ok = true;
-        const L0 = fs.faces.loopStart[h.f], L1 = fs.faces.loopStart[h.f + 1];
-        for (let q = L0; q < L1 && ok; q++) {
-          const r0 = fp.screen(fs.faces.loop[q]), r1 = fp.screen(fs.faces.loop[q + 1 < L1 ? q + 1 : L0]);
-          if (!r0 || !r1) ok = false; else area2 += r0.x * r1.y - r1.x * r0.y;
-        }
+        forEachBoundaryLoop(fs.faces, h.f, (a, b) => {
+          for (let q = a; q < b && ok; q++) {
+            const r0 = fp.screen(fs.faces.loop[q]), r1 = fp.screen(fs.faces.loop[q + 1 < b ? q + 1 : a]);
+            if (!r0 || !r1) ok = false; else area2 += r0.x * r1.y - r1.x * r0.y;
+          }
+        });
         const w = Math.abs(area2) / 2 / len, d = Math.abs((x - qa.x) * uy - (y - qa.y) * ux) / len;
         if (ok && d >= w / 3) return h.snap;
       }

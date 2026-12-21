@@ -40,10 +40,10 @@ import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset
 import type { Json } from "../../document-model/undo/index.ts";
 import { geometryTypeName } from "../../document-model/geometry-type/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
-import { ringHasPlace } from "../../utilities/place-on-canvas/index.ts";
+import { ringTwiceArea } from "../../utilities/place-on-canvas/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
-import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
+import { faceHasCanvasPlace, forEachFaceRing, type DerivedTriMesh, type DerivedTriMeshes } from "../tri-mesh/index.ts";
 
 /** 一份最多多少格（宽 × 高）；再大 = 不算，说原因。 */
 export const TEXEL_OWNERS_MAX_CELLS = 1 << 26;
@@ -67,8 +67,8 @@ export interface TexelOwnersOf {
   blockOf(face: number): number;
   /** 一块在平面上的外框：[u0, v0, u1, v1]。没有小面的块 = [0, 0, 0, 0]。 */
   boundsOf(block: number): readonly [number, number, number, number];
-  /** 最后那一份的这张面的多边形（u、v 两个一组，从最小的角起、面积为正的方向）；没有位置 = null。 */
-  polygonOn(face: number): Float64Array | null;
+  /** 各圈依次排列（u、v 两个一组，每圈从最小的角起、面积为正的方向）；没有位置 = null。 */
+  polygonOn(face: number): CanvasPolygon | null;
   /** 这一格的取样点（定义 ③）；没人、不在范围里 = null。 */
   sample(x: number, y: number): TexelSample | null;
   /** 平面上这一点在这张面上的空间位置（定义自己的坐标，米）；这张面没有多边形 = null。 */
@@ -81,6 +81,9 @@ export interface TexelOwnersKind {
   column(tables: AttributeTables, name: string): ArrayLike<number> | null;
   touched(a: AssetTouched, name: string): boolean;
 }
+
+/** 首圈从 0 开始，有洞时 holeAt 给每个洞的首角下标。 */
+export type CanvasPolygon = Float64Array & { readonly holeAt?: Int32Array };
 
 // ───── 一格和一块多边形（纯函数；定义 ②③）
 /** 上一次 reach 的结果：取样点、它离中心多远的平方（中心在里面 = −1）。 */
@@ -102,30 +105,39 @@ function clip(ax: number, ay: number, bx: number, by: number, x0: number, y0: nu
   return true;
 }
 /** 多边形 P 够不够得着格 (x, y)。够得着 = true，取样点和远近放在 reachX / reachY / reachD。 */
-function reach(P: Float64Array, x: number, y: number): boolean {
+function reach(P: CanvasPolygon, x: number, y: number): boolean {
   const n = P.length >> 1, cx = x + 0.5, cy = y + 0.5;
   let inside = false, near = Infinity;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const ax = P[2 * j], ay = P[2 * j + 1], bx = P[2 * i], by = P[2 * i + 1];
-    if ((ay > cy) !== (by > cy) && cx < ax + ((cy - ay) / (by - ay)) * (bx - ax)) inside = !inside;
-    const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
-    let t = l > 0 ? ((cx - ax) * dx + (cy - ay) * dy) / l : 0;
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const ex = ax + t * dx - cx, ey = ay + t * dy - cy, d = ex * ex + ey * ey;
-    if (d < near) near = d;
+  const holes = P.holeAt, rings = (holes?.length ?? 0) + 1;
+  for (let r = 0, a = 0; r < rings; r++) {
+    const b = holes?.[r] ?? n;
+    for (let i = a, j = b - 1; i < b; j = i++) {
+      const ax = P[2 * j], ay = P[2 * j + 1], bx = P[2 * i], by = P[2 * i + 1];
+      if ((ay > cy) !== (by > cy) && cx < ax + ((cy - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+      const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+      let t = l > 0 ? ((cx - ax) * dx + (cy - ay) * dy) / l : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = ax + t * dx - cx, ey = ay + t * dy - cy, d = ex * ex + ey * ey;
+      if (d < near) near = d;
+    }
+    a = b;
   }
   if (inside) { reachX = cx; reachY = cy; reachD = -1; return true; }
   if (near > 1) return false;   // 最近的边离中心比 1 格还远：一定碰不到这一格（只为少算；外接圆的半径是 √0.5）
   let enters = false, best = Infinity, sx = 0, sy = 0;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const ax = P[2 * j], ay = P[2 * j + 1], bx = P[2 * i], by = P[2 * i + 1];
-    if (!clip(ax, ay, bx, by, x, y, x + 1, y + 1)) continue;
-    const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
-    let t = l > 0 ? ((cx - ax) * dx + (cy - ay) * dy) / l : clipA;
-    t = t < clipA ? clipA : t > clipB ? clipB : t;
-    const px = ax + t * dx, py = ay + t * dy, d = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-    if (d < best) { best = d; sx = px; sy = py; }
-    if (!enters && clipA < clipB) { const m = (clipA + clipB) / 2, mx = ax + m * dx, my = ay + m * dy; if (mx > x && mx < x + 1 && my > y && my < y + 1) enters = true; }
+  for (let r = 0, a = 0; r < rings; r++) {
+    const b = holes?.[r] ?? n;
+    for (let i = a, j = b - 1; i < b; j = i++) {
+      const ax = P[2 * j], ay = P[2 * j + 1], bx = P[2 * i], by = P[2 * i + 1];
+      if (!clip(ax, ay, bx, by, x, y, x + 1, y + 1)) continue;
+      const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+      let t = l > 0 ? ((cx - ax) * dx + (cy - ay) * dy) / l : clipA;
+      t = t < clipA ? clipA : t > clipB ? clipB : t;
+      const px = ax + t * dx, py = ay + t * dy, d = (px - cx) * (px - cx) + (py - cy) * (py - cy);
+      if (d < best) { best = d; sx = px; sy = py; }
+      if (!enters && clipA < clipB) { const m = (clipA + clipB) / 2, mx = ax + m * dx, my = ay + m * dy; if (mx > x && mx < x + 1 && my > y && my < y + 1) enters = true; }
+    }
+    a = b;
   }
   if (!enters) return false;
   reachX = sx; reachY = sy; reachD = best;
@@ -151,35 +163,60 @@ export function positionOnFace(t: DerivedTriMesh, uv: ArrayLike<number>, face: n
   return [b0 * p[3 * r0] + b1 * p[3 * r1] + b2 * p[3 * r2], b0 * p[3 * r0 + 1] + b1 * p[3 * r1 + 1] + b2 * p[3 * r2 + 1], b0 * p[3 * r0 + 2] + b1 * p[3 * r1 + 2] + b2 * p[3 * r2 + 2]];
 }
 /** 一张小面的多边形（u、v 两个一组）够不够得着格 (x, y)（定义 ②）：够得着 = 取样点 [u, v]（定义 ③）；够不着 = null。纯函数，笔也叫它（绘制返工工单第 13 刀，2026-12-16）。 */
-export function sampleOnPolygon(polygon: Float64Array, x: number, y: number): readonly [number, number] | null { return reach(polygon, x, y) ? [reachX, reachY] : null; }
+export function sampleOnPolygon(polygon: CanvasPolygon, x: number, y: number): readonly [number, number] | null { return reach(polygon, x, y) ? [reachX, reachY] : null; }
 
-/** 一张面的一圈在这一列上的值，摆成同一种写法（从 (u, v) 最小的角起、面积为正的方向）；first = 那个角是圈上的第几个，flipped = 圈本来的方向面积是负的。没有多边形 = null。 */
-interface Piece { readonly polygon: Float64Array; readonly first: number; readonly flipped: boolean; readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number }
-function pieceOf(tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): Piece | null {
-  const s = tri.ringStart[f], m = tri.ringStart[f + 1] - s;
-  if (tri.triCount[f] === 0 || !ringHasPlace(uv, tri.ringCorner, s, m)) return null;
-  const raw = new Float64Array(2 * m);
-  let first = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < m; i++) {
-    const c = tri.ringCorner[s + i], u = uv[2 * c], v = uv[2 * c + 1];
-    raw[2 * i] = u; raw[2 * i + 1] = v;
-    if (u < raw[2 * first] || (u === raw[2 * first] && v < raw[2 * first + 1])) first = i;
-    if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v;
-  }
-  let area = 0;
-  for (let i = 0, j = m - 1; i < m; j = i++) area += raw[2 * j] * raw[2 * i + 1] - raw[2 * i] * raw[2 * j + 1];
-  const polygon = new Float64Array(2 * m), flipped = !(area > 0), step = flipped ? m - 1 : 1;
-  for (let i = 0, k = first; i < m; i++, k = (k + step) % m) { polygon[2 * i] = raw[2 * k]; polygon[2 * i + 1] = raw[2 * k + 1]; }
-  return { polygon, first, flipped, x0, y0, x1, y1 };
+/** 记录每圈在原角序中的起点和方向，补算时可直接比值。 */
+interface RingOrder { readonly first: number; readonly step: number }
+interface Piece {
+  readonly polygon: CanvasPolygon;
+  readonly outer: RingOrder;
+  readonly holes?: readonly RingOrder[];
+  readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number;
 }
-/** 这张面现在的一圈和手上的 P 一模一样（P = null：现在也还是没有多边形）。不新开数组。 */
+function pieceOf(tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): Piece | null {
+  if (!tri.triCount[f] || !faceHasCanvasPlace(tri, uv, f)) return null;
+  const start = tri.ringStart[f], m = tri.ringStart[f + 1] - start, values = new Float64Array(2 * m);
+  const order: RingOrder[] = [], holeAt: number[] = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  forEachFaceRing(tri, f, (a, b) => {
+    if (a !== start) holeAt.push(a - start);
+    let first = a, uMin = Infinity, vMin = Infinity;
+    for (let k = a; k < b; k++) {
+      const c = 2 * tri.ringCorner[k], u = uv[c], v = uv[c + 1];
+      if (u < uMin || (u === uMin && v < vMin)) { first = k; uMin = u; vMin = v; }
+      if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v;
+    }
+    const count = b - a, step = ringTwiceArea(uv, tri.ringCorner, a, count) > 0 ? 1 : count - 1;
+    order.push({ first: first - a, step });
+    for (let i = a, k = first - a; i < b; i++, k = (k + step) % count) {
+      const c = 2 * tri.ringCorner[a + k], o = 2 * (i - start);
+      values[o] = uv[c]; values[o + 1] = uv[c + 1];
+    }
+  });
+  const polygon = holeAt.length ? Object.assign(values, { holeAt: Int32Array.from(holeAt) }) : values;
+  return { polygon, outer: order[0], ...(holeAt.length ? { holes: order.slice(1) } : {}), x0, y0, x1, y1 };
+}
+
+/** 比较圈界和角的值，无需重排数组。 */
 function samePiece(P: Piece | null, tri: DerivedTriMesh, uv: ArrayLike<number>, f: number): boolean {
-  const s = tri.ringStart[f], m = tri.ringStart[f + 1] - s, none = tri.triCount[f] === 0;
-  if (!P) return none || !ringHasPlace(uv, tri.ringCorner, s, m);
-  if (none || P.polygon.length !== 2 * m) return false;
-  const step = P.flipped ? m - 1 : 1;
-  for (let i = 0, k = P.first; i < m; i++, k = (k + step) % m) { const c = tri.ringCorner[s + k]; if (uv[2 * c] !== P.polygon[2 * i] || uv[2 * c + 1] !== P.polygon[2 * i + 1]) return false; }
-  return true;
+  if (!P) return !tri.triCount[f] || !faceHasCanvasPlace(tri, uv, f);
+  const start = tri.ringStart[f], m = tri.ringStart[f + 1] - start;
+  if (!tri.triCount[f] || P.polygon.length !== 2 * m) return false;
+  const holes = tri.firstHole ? tri.firstHole[f + 1] - tri.firstHole[f] : 0;
+  if (holes !== (P.holes?.length ?? 0)) return false;
+  let same = true, ring = 0;
+  forEachFaceRing(tri, f, (a, b) => {
+    if (!same) return;
+    if (ring > 0 && a - start !== P.polygon.holeAt![ring - 1]) { same = false; return; }
+    const { first, step } = ring === 0 ? P.outer : P.holes![ring - 1];
+    ring++;
+    const count = b - a;
+    for (let i = a, k = first; i < b; i++, k = (k + step) % count) {
+      const c = 2 * tri.ringCorner[a + k], o = 2 * (i - start);
+      if (uv[c] !== P.polygon[o] || uv[c + 1] !== P.polygon[o + 1]) { same = false; return; }
+    }
+  });
+  return same;
 }
 
 type Box = [number, number, number, number];
@@ -308,7 +345,7 @@ class Owners implements TexelOwnersOf {
   }
   blockOf(face: number): number { return this.#pieces[face] ? this.#blockOfFace[face] : -1; }
   boundsOf(block: number): readonly [number, number, number, number] { return this.#bounds[block]; }
-  polygonOn(face: number): Float64Array | null { return this.#pieces[face]?.polygon ?? null; }
+  polygonOn(face: number): CanvasPolygon | null { return this.#pieces[face]?.polygon ?? null; }
   blockAt(x: number, y: number): number {
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= this.width || y >= this.height) return -1;
     const b = this.owner[y * this.width + x];
@@ -342,7 +379,7 @@ function photoOf(v: TexelOwnersOf | string | null): Json {
     for (let k = 0; k <= m; k++) { const q = k < m ? v.positionOn(f, P[2 * k], P[2 * k + 1]) : v.positionOn(f, mu, mv); if (q) out.push(q[0], q[1], q[2]); }
     return out;
   }));
-  return { width: v.width, height: v.height, polygons: v.blockFaces.map((x) => x.map((f) => Array.from(v.polygonOn(f)!))), blockFaces: v.blockFaces.map((x) => [...x]), owner: runs, positions };
+  return { width: v.width, height: v.height, polygons: v.blockFaces.map((x) => x.map((f) => { const p = v.polygonOn(f)!; return p.holeAt ? { points: Array.from(p), holeAt: Array.from(p.holeAt) } : Array.from(p); })), blockFaces: v.blockFaces.map((x) => [...x]), owner: runs, positions };
 }
 
 type Src = { readonly reader: AssetReader; readonly derived: DerivedDataList };

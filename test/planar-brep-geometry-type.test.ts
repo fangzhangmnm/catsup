@@ -10,10 +10,25 @@ import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document }
 import { activeSelectionOf, builtinColumnOf, MESH_GEOMETRY_TYPE, PLANAR_BREP_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API } from "../src/systems/api/index.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
-import type { PickHit } from "../src/systems/pick/index.ts";
+import { pickAt, pickArea, type PickHit, type ScreenArea } from "../src/systems/pick/index.ts";
+import { GEOMETRY_READINGS, withGeometryReadings } from "../src/app/geometry-readings.ts";
+import { derivedAttributesOf, displayGeometriesOf, finalTriMeshOf, snapTargetsOf, texelOwnersOf } from "../src/derived-data/of-document.ts";
+import { LINE_FLAG_SMOOTH } from "../src/derived-data/display-geometry/index.ts";
+import { evaluatedEdgeMark } from "../src/derived-data/evaluated-edge-mark/index.ts";
+import { liveOf } from "../src/derived-data/snap-world/live.ts";
+import type { SnapWorld } from "../src/derived-data/snap-world/index.ts";
+import { openSnapCache } from "../src/systems/snap/cache.ts";
+import { faceDistance, faceUnderCursor } from "../src/systems/snap/align/faces.ts";
+import { buildTargets } from "../src/systems/snap/align/targets.ts";
+import { handView } from "../src/systems/snap/align/occlusion.ts";
+import { NO_HAND } from "../src/systems/snap/align/solve.ts";
+import { freeformSnap } from "../src/systems/snap/freeform.ts";
+import { OrbitCamera } from "../src/view/camera.ts";
+import { highlightAux } from "../src/view/highlight-aux.ts";
 import { activeCalls, areaCalls, clickCalls, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
-import { planarFaceTriangles } from "../src/utilities/geometry/index.ts";
+import { lineTriangleIntervals, planarFaceTriangles } from "../src/utilities/geometry/index.ts";
 import { attributeTablesOf } from "../src/utilities/attribute-tables/index.ts";
+import type { Json } from "../src/document-model/undo/index.ts";
 import { readSafetensors, writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
 import { savedFiles } from "./document-file-kit.ts";
 
@@ -88,7 +103,7 @@ async function windowFiles(): Promise<Map<string, Uint8Array>> {
   });
 }
 
-const patch = (d: Document, domain: string, attribute: string, indices: number[], values: number[]) =>
+const patch = (d: Document, domain: string, attribute: string, indices: number[], values: number[] | Float64Array) =>
   d.runGesture([{ name: "document.asset.set_attribute_values", args: { asset, domain, attribute, indices, values } }]);
 function refuses(action: () => unknown, reason: RegExp): void {
   let error: unknown;
@@ -481,5 +496,269 @@ describe("planar_brep 三角形缓存", () => {
     eq(m.normal.join(), near.normal.join());
     patch(d, "face", "plane", [0], Array(9).fill(0));
     eq(requireMesh(cache.get(asset)).triCount.join(), "0,2");
+  });
+});
+
+// 第 12 刀从同一份窗墙的存档走产品的显示、拾取和吸附接线。
+const viewport = { w: 800, h: 800 };
+function frontCamera(): OrbitCamera {
+  const c = new OrbitCamera();
+  c.target = { x: 0.002, y: 0.002, z: 0 };
+  c.halfH = 0.003;
+  c.pitch = Math.PI / 2;
+  c.yaw = -Math.PI / 2;
+  return c;
+}
+function boxAt(c: OrbitCamera, x: number, y: number, r: number): ScreenArea {
+  const q = c.project({ x: x / 1000, y: y / 1000, z: 0 }, viewport)!;
+  return { minX: q.x - r, maxX: q.x + r, minY: q.y - r, maxY: q.y + r };
+}
+function addBrepAttribute(d: Document, domain: string, spec: Record<string, Json>): void {
+  d.runGesture([{ name: "document.asset.add_attribute", args: { asset, domain, spec } }]);
+}
+function hideGlass(d: Document): void {
+  const { name, type, default_value, inheritance } = builtinColumnOf(PLANAR_BREP_GEOMETRY_TYPE, "face", "hidden")!;
+  addBrepAttribute(d, "face", { name, type, default_value: default_value ?? [0], inheritance: { ...inheritance! } });
+  patch(d, "face", "hidden", [1], [1]);
+}
+async function readingDocument(files?: Map<string, Uint8Array>): Promise<Document> {
+  return withGeometryReadings((await inspect(files ?? await windowFiles())).open().document);
+}
+function brepDisplay(d: Document) {
+  const show = displayGeometriesOf(d).get(asset);
+  if (!show || typeof show === "string") throw new Error(String(show));
+  return show;
+}
+const identity = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0);
+function withSecondPart(world: SnapWorld, other: SnapWorld, matrix: Float64Array, reverse = false, first = identity): SnapWorld {
+  const testPart = reverse ? 1 : 0, second = ["other"];
+  return {
+    ...world, count: 2,
+    shape: (k) => k === testPart ? world.shape(0) : other.shape(0),
+    instance: (k) => k as ReturnType<SnapWorld["instance"]>,
+    tier: () => 0,
+    locked: () => false,
+    selectLocked: () => false,
+    path: (k) => k === testPart ? [] : second,
+    find: (path) => !path.length ? testPart : path[0] === second[0] ? 1 - testPart : -1,
+    matrix: (k) => k === testPart ? first : matrix,
+    matricesInto(out) {
+      out.set(first, 12 * testPart);
+      out.set(matrix, 12 * (1 - testPart));
+    },
+  };
+}
+
+describe("BRep 第 12 刀：产品的几何读法", () => {
+  it("窗框的四边进入显示、遮挡邻面和高亮，空窗与玻璃的命中经存开保持", async () => {
+    const d = await readingDocument(), camera = frontCamera(), snap = openSnapCache(d, "brep-read");
+    const w = () => snap.world(asset, []);
+    const at = (x: number, y: number, xray = false) => {
+      const world = w(), q = camera.project({ x: x / 1000, y: y / 1000, z: 0 }, viewport)!;
+      return pickAt(world, snap.index(world, camera, viewport), camera, viewport, q.x, q.y,
+        { tolerance: 4, kinds: { points: false, edges: false }, xray });
+    };
+    const show = brepDisplay(d);
+    eq(show.tris.count, 30);
+    eq(show.lines.edge.join(), "0,1,2,3,4,5,6,7");
+    eq(show.faceEdges?.edge.join(), "0,1,2,3,7,6,5,4,4,5,6,7");
+    const wallLines = Array.from(show.tris.line!.subarray(0, 8 * 3)).filter((n) => n >= 0);
+    eq(wallLines.map((i) => show.lines.edge[i >> 1]).sort().join(), "0,1,2,3,4,5,6,7");
+    const window = w().shape(0);
+    eq(window.faces.holeAt?.join(), "4");
+    eq(window.segments.face.subarray(window.segments.faceStart[4], window.segments.faceStart[5]).join(), "0,1");
+    const hit = at(2, 2);
+    eq(hit?.row, 1);
+    eq(at(2, 2, true), null);
+    eq(at(0.5, 2)?.row, 0);
+    const halo = highlightAux(w(), at(0.5, 2)!, [], "pick");
+    if (halo[0]?.geometry !== "lines") throw new Error("墙的高亮没有边界线");
+    eq(halo[0].positions.length, 8 * 6);
+    eq(halo[0].positions.slice(18, 24).join(), "0,0.004,0,0,0,0");
+    hideGlass(d);
+    eq(at(2, 2), null);
+    eq(brepDisplay(d).tris.count, 24);
+    const empty = w().shape(0);
+    eq(empty.segments.face.subarray(empty.segments.faceStart[4], empty.segments.faceStart[5]).join(), "0");
+    const lp = liveOf(w()).parts[0], q = camera.project({ x: 0.002, y: 0.002, z: 0 }, viewport)!;
+    assert(faceDistance(lp, 0, camera, viewport, q.x, q.y) > 100);
+    eq(faceUnderCursor(w(), camera, viewport, q.x, q.y), null);
+    const back = Float64Array.from(identity);
+    back[11] = -0.001;
+    const behind = withSecondPart(w(), snap.world(asset, []), back);
+    // 平移后让后面那份墙的实体部分落在前面的窗内。
+    back[3] = 0.0016;
+    const through = pickAt(behind, null, camera, viewport, q.x, q.y, { tolerance: 0, kinds: { points: false, edges: false } });
+    eq(through?.path.join(), "other");
+    const saved = await savedFiles(d);
+    const before = requireMesh(finalTriMeshOf(d, asset));
+    assert(d.undo());
+    eq(at(2, 2)?.row, 1, "撤销隐藏重新显示玻璃");
+    eq(brepDisplay(d).tris.count, 30);
+    eq(requireMesh(finalTriMeshOf(d, asset)), before);
+    assert(d.redo());
+    eq(at(2, 2), null);
+    const reopened = await readingDocument(saved);
+    eq(brepDisplay(reopened).tris.count, 24);
+    eq(snapTargetsOf(reopened).get(asset)?.tris.count, 8);
+  });
+
+  it("驱动软边更新的只有输入列，点位仍补算、平面改动重切，最终标记不写回", async () => {
+    const d = await readingDocument(), touch = derivedAttributesOf(d).tablesTouched.subscribe();
+    const before = requireMesh(finalTriMeshOf(d, asset)), show = brepDisplay(d), snap = openSnapCache(d, "brep-soft");
+    const camera = frontCamera(), w = () => snap.world(asset, []);
+    const oldShape = w().shape(0), sharp = () => [...evaluatedEdgeMark(d, asset, "sharp_edge")];
+    eq(sharp().join(), "0,1,2,4,5,6,7");
+    // 手写旧文件的未知 sharp_edge 仍按原字节保留，且不参与最终硬边。
+    eq(d.reader.table(asset, "edge")!.column("sharp_edge")[4], 1);
+    patch(d, "edge", "smooth", [4], [1]);
+    eq(touch.take()?.get(asset)?.tables.get("edge")?.columns.join(), "sharp_edge,smooth");
+    eq(requireMesh(finalTriMeshOf(d, asset)), before);
+    eq(brepDisplay(d).lines.attributes.flag.array[4] & LINE_FLAG_SMOOTH, LINE_FLAG_SMOOTH);
+    assert(brepDisplay(d) !== show && w().shape(0) !== oldShape);
+    eq(sharp().join(), "0,1,2,5,6,7");
+    const { x, y } = camera.project({ x: 0.002, y: 0.001, z: 0 }, viewport)!;
+    const world = w(), index = snap.index(world, camera, viewport);
+    const options = { tolerance: 3, kinds: { points: false, faces: false } };
+    eq(pickAt(world, index, camera, viewport, x, y, options), null);
+    eq(pickAt(world, index, camera, viewport, x, y, { ...options, softEdgesVisible: (p) => p.length === 0 })?.row, 4);
+    const request = { kinds: { points: false, faces: false }, rule: "crossing" as const };
+    const area = boxAt(camera, 2, 1, 4);
+    eq(pickArea(world, index, camera, viewport, area, request).length, 0);
+    eq(pickArea(world, index, camera, viewport, area, { ...request, softEdgesVisible: () => true })[0]?.edge.join(), "4");
+    assert(freeformSnap(world, camera, viewport, x, y, 3, { has: () => false }, index)?.on?.domain !== "edge");
+    assert(d.undo());
+    eq(requireMesh(finalTriMeshOf(d, asset)), before);
+    eq(brepDisplay(d).lines.attributes.flag.array[4] & LINE_FLAG_SMOOTH, 0);
+    patch(d, "face", "selected", [1], [1]);
+    eq(requireMesh(finalTriMeshOf(d, asset)), before);
+    patch(d, "point", "position", [4], [1000, 1000, 9]);
+    eq(requireMesh(finalTriMeshOf(d, asset)), before);
+    const pl = liveOf(w()).parts[0].plane(0);
+    eq(pl.d, 0);
+    eq(pl.n.z, 1);
+    patch(d, "face", "plane", [0], [0, 0, 0, 4000, 0, 0, 0, 4000, 4]);
+    assert(requireMesh(finalTriMeshOf(d, asset)) !== before && liveOf(w()).parts[0].plane(0).n.y < 0);
+    touch.close();
+  });
+
+  it("整面与碰到两档区分窗洞、凹套索和面心遮挡，刷选沿用可见覆盖", async () => {
+    const d = await readingDocument();
+    hideGlass(d);
+    const snap = openSnapCache(d, "brep-area"), world = snap.world(asset, []), camera = frontCamera();
+    const kinds = { points: false, edges: false };
+    const faces = (area: ScreenArea, faceRule: "window" | "crossing", xray = false, view = world) =>
+      pickArea(view, null, camera, viewport, area, { kinds, faceRule, xray, only: (p) => p.length === 0 })[0]?.face.join() ?? "";
+    const full = boxAt(camera, 2, 2, 290), hole = boxAt(camera, 2, 2, 20), wall = boxAt(camera, 0.6, 2, 20);
+    eq(faces(full, "window"), "0");
+    eq(faces(hole, "crossing"), "");
+    eq(faces(hole, "crossing", true), "0");
+    eq(faces(wall, "crossing"), "0");
+    eq(faces(wall, "crossing", true), "");
+    const lasso = { pts: [[-1, -1], [5, -1], [5, 5], [2.3, 5], [2.3, 3.6], [1.7, 3.6], [1.7, 5], [-1, 5]]
+      .map(([x, y]) => camera.project({ x: x / 1000, y: y / 1000, z: 0 }, viewport)!) };
+    eq(faces(lasso, "window", true), "", "四角都在，墙边穿过凹口");
+    const blocker = await readingDocument(await wallFiles([[0, 0], [1, 0], [1, 1], [0, 1]], [[0, 1, 2, 3]]));
+    const other = openSnapCache(blocker, "cover").world(asset, []);
+    const placement = Float64Array.from(identity);
+    placement[3] = -0.0003; placement[7] = -0.0003; placement[11] = 0.001;
+    eq(faces(full, "window", false, withSecondPart(world, other, placement)), "0", "只挡角仍可整框选中");
+    placement[3] = 0.0017; placement[7] = 0.0017;
+    const blocked = withSecondPart(world, other, placement);
+    eq(faces(full, "window", false, blocked), "");
+    eq(faces(wall, "crossing", false, blocked), "");
+    eq(faces(full, "window", true, blocked), "0");
+    eq(pickArea(blocked, null, camera, viewport, wall, { kinds, rule: "crossing" })[0]?.face.join(), "0");
+  });
+
+  it("格心落在窗内时只取跨过窗框而有正面积的格，改洞角后补算等于从头算", async () => {
+    const d = await readingDocument(), name = "window_uv";
+    addBrepAttribute(d, "corner", { name, type: "float_with_unit", unit: "px", tuple_size: 2,
+      inheritance: { merge: "first", grown: "default_value", differ: "quiet", interpolation: "linear" }, default_value: [null, null] });
+    patch(d, "corner", name, [0, 1, 2, 3, 4, 5, 6, 7], [0, 0, 7, 0, 7, 7, 0, 7, 1.25, 1.25, 1.25, 5, 5, 5, 5, 1.25]);
+    const department = texelOwnersOf(d), get = () => department.of(asset, name)!;
+    const owners = get();
+    eq(owners.blockFaces.map((f) => f.join()).join("|"), "0|");
+    eq(owners.polygonOn(0)?.holeAt?.join(), "4");
+    eq(owners.blockAt(2, 2), -1);
+    eq(owners.blockAt(1, 2), 0);
+    eq(owners.sample(1, 2)?.u, 1.25);
+    const tm = requireMesh(finalTriMeshOf(d, asset)), attrs = derivedAttributesOf(d).get(asset).final;
+    const uvDisplay = GEOMETRY_READINGS.planar_brep.display.from(attrs, tm, {}, [name]);
+    if (typeof uvDisplay === "string") throw new Error(uvDisplay);
+    assert(Number.isFinite(uvDisplay.uvs[name].array[0]));
+    eq(Number.isNaN(uvDisplay.uvs[name].array[48]), true);
+    patch(d, "corner", name, [4, 5], [2, 1.25, 2, 5]);
+    eq(get().blockAt(1, 2), 0);
+    eq(get().sample(1, 2)?.u, 1.5);
+    const data = (v: ReturnType<typeof get>) => [Array.from(v.owner), Array.from(v.polygonOn(0)!), v.sample(2, 2)];
+    eq(JSON.stringify(data(get())), JSON.stringify(data(department.fromScratch(`${asset}/${name}`) as ReturnType<typeof get>)));
+    patch(d, "corner", name, [4], Float64Array.of(NaN, 1.25));
+    eq(get().polygonOn(0), null, "洞上一个角无效会令整张墙失去画布位置");
+  });
+
+  it("面面交线用真实切法穿窗，两种摆放顺序相同，软边不经面交线复活", async () => {
+    const d = await readingDocument(), cut = await readingDocument(await wallFiles([[0, 0], [4, 0], [4, 4], [0, 4]], [[0, 1, 2, 3]]));
+    hideGlass(d);
+    const snap = openSnapCache(d, "brep-cross"), other = openSnapCache(cut, "brep-cutter").world(asset, []), camera = frontCamera();
+    const vertical = Float64Array.of(1, 0, 0, 0, 0, 0, -1, 0.002, 0, 1, 0, -0.002);
+    const plane = { n: { x: 0, y: 0, z: 1 }, d: 0 };
+    const crosses = (world: SnapWorld) => buildTargets({ L: liveOf(world, (p) => camera.project(p, viewport)), pf: camera, vp: viewport,
+      x: 400, y: 400, radiusPx: 500, eps: { point: 10, edge: 6, line: 6 }, plane, hand: handView(NO_HAND), own: new WeakMap() })
+      .filter((t) => t.tag.kind === "cross").map((t) => {
+        if (t.locus.dim !== 1 || t.locus.len === undefined) throw new Error("面交线必须是线段");
+        const lo = t.locus.a.x, hi = lo + t.locus.dir.x * t.locus.len;
+        return [Math.round(Math.min(lo, hi) * 1000), Math.round(Math.max(lo, hi) * 1000)];
+      }).sort((a, b) => a[0] - b[0]);
+    const world = snap.world(asset, []);
+    eq(JSON.stringify(crosses(withSecondPart(world, other, vertical))), "[[0,1],[3,4]]");
+    eq(JSON.stringify(crosses(withSecondPart(world, other, vertical, true))), "[[0,1],[3,4]]");
+    vertical[7] = 0.003;
+    eq(JSON.stringify(crosses(withSecondPart(world, other, vertical))), "[[0,4]]");
+    const grazing = Float64Array.of(1, 0, 0, 0, 1, 0, 1, 0.002, 0, 1, 0, -0.002);
+    eq(JSON.stringify(crosses(withSecondPart(world, other, grazing))), "[[0,2]]", "擦窗角时墙上的区间连续");
+    const far = 2 ** 32 - 1;
+    const moved = Float64Array.from(identity), farCut = Float64Array.from(vertical);
+    for (const i of [3, 7, 11]) { moved[i] += far; farCut[i] += far; }
+    const moveBoth = withSecondPart(world, other, farCut, false, moved);
+    camera.target = { x: 0.002 + far, y: 0.002 + far, z: far };
+    const remoteRanges = crosses(moveBoth).map((interval) => interval.map((x) => x - far * 1000));
+    eq(JSON.stringify(remoteRanges), "[[0,4]]");
+    camera.target = { x: 0.002, y: 0.002, z: 0 };
+    // 两张真正共享棱边的面。沿这条线的一段有软边身份时不生成交线目标。
+    const folded = await readingDocument(await windowFiles());
+    patch(folded, "face", "plane", [1], [1000, 1000, 0, 3000, 1000, 0, 1000, 3000, 5]);
+    const fold = openSnapCache(folded, "brep-fold");
+    eq(JSON.stringify(crosses(fold.world(asset, []))), "[[1,3]]");
+    patch(folded, "edge", "smooth", [4], [1]);
+    eq(crosses(fold.world(asset, [])).length, 0);
+  });
+
+  it("同一张墙跨真桥来回两次，显示一根线，给两侧各自朝内的方向", async () => {
+    const files = await wallFiles(
+      [[0, 0], [10, 0], [10, 10], [0, 10], [2, 2], [2, 6], [6, 6], [6, 2]],
+      [[0, 4, 5, 6, 7, 4, 0, 1, 2, 3]],
+    );
+    const d = await readingDocument(files), shown = brepDisplay(d), bridge = 0;
+    const n = shown.lines.edge.indexOf(bridge);
+    const { w1, w2 } = shown.lines.attributes;
+    assert(w1.array[3 * n] !== 0);
+    eq(w1.array[3 * n] + w2.array[3 * n], 0);
+    eq(w1.array[3 * n + 1] + w2.array[3 * n + 1], 0);
+    const t = snapTargetsOf(d).get(asset)!;
+    eq(t.segments.face.subarray(t.segments.faceStart[n], t.segments.faceStart[n + 1]).join(), "0");
+  });
+
+  it("三角形区间合并共线边和接缝，滤除只接触一点与退化三角形", () => {
+    const p = (x: number, y: number) => ({ x, y });
+    for (const dy of [0, 1e-14, 1e-9]) {
+      const a = p(0, 0), b = p(2, dy), c = p(2, 1), d = p(0, 1), dir = p(1, 0);
+      const touching = [p(3, 0), p(4, 1), p(4, 2)] as const;
+      const degenerate = [p(4, 0), p(5, 0), p(6, 0)] as const;
+      const line = (tri: (readonly [typeof a, typeof a, typeof a])[]) =>
+        JSON.stringify(lineTriangleIntervals(dir, [...tri, touching, degenerate]));
+      eq(line([[a, b, c], [a, c, d]]), dy < 1e-12 ? "[[0,2]]" : "[]");
+      eq(line([[a, b, d], [b, c, d]]), dy < 1e-12 ? "[[0,2]]" : "[]");
+    }
   });
 });

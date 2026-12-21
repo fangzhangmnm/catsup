@@ -26,8 +26,8 @@ import { angleAbout, axisAlignAngle } from "../../controller/protractor-geom.ts"
 import { SNAP_PX } from "../../controller/feel.ts";
 import { fmtDeg, fmtLen, parseQuantity } from "../../controller/units.ts";
 import type { OptionDef, OptionValue } from "../../controller/tool-options.ts";
-import { worldPoints } from "../../derived-data/snap-world/live.ts";
-import { occurrenceIn, type ElementRef, type SnapTarget } from "../../derived-data/snap-target/index.ts";
+import { liveOf, worldPoints } from "../../derived-data/snap-world/live.ts";
+import { occurrenceIn, outerLoopEnd, type ElementRef, type SnapTarget } from "../../derived-data/snap-target/index.ts";
 import { GESTURE_CANCEL, GESTURE_SECONDARY, type Guide, type PointerSample, type ToolClass, type ToolCtx, type ToolGesture, type ToolKeys } from "../../user-space/tools/tool.ts";
 import { atan2, cos, hypot, sin } from "../../utilities/exact-math/index.ts";
 import { onScreen, pointedSample } from "../../systems/pick/index.ts";
@@ -96,15 +96,6 @@ function facePlaneW(shape: SnapTarget, wp: Float64Array, fi: number): { n: Pt3; 
   const n = { x: nx / L, y: ny / L, z: nz / L }, k = b - a;
   return { n, d: dot3(n, { x: cx / k, y: cy / k, z: cz / k }) };
 }
-/** 环上走过 (i, j) 这对点（不分先后）的面（吸附对象里的下标）。 */
-function facesOfPair(shape: SnapTarget, i: number, j: number): number[] {
-  const s = shape.faces, out: number[] = [];
-  for (let f = 0; f < s.count; f++) {
-    const a = s.loopStart[f], b = s.loopStart[f + 1];
-    for (let k = a; k < b; k++) { const p = s.loop[k], q = s.loop[k + 1 < b ? k + 1 : a]; if ((p === i && q === j) || (p === j && q === i)) { out.push(f); break; } }
-  }
-  return out;
-}
 const ptW = (wp: Float64Array, i: number): Pt3 => ({ x: wp[3 * i], y: wp[3 * i + 1], z: wp[3 * i + 2] });
 
 /** 落点（老的 Editor.newObjectAnchorAt 原样：点 > 边 > 面 > 原点 > 地面）。 */
@@ -116,7 +107,11 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
   // 打中的那一份：按路径问世界（世界里是 t.instance(路)；第五十五刀），而且是同一样东西
   const k = hit ? world.find(hit.path) : -1, part = k >= 0 && world.shape(k).asset === hit!.asset ? k : -1;
   if (hit && part >= 0) {
-    const sh = world.shape(part), wp = worldPoints(sh, world.matrix(part));
+    const sh = world.shape(part);
+    const live = sh.planarBrep ? liveOf(world, undefined, null, undefined, [part]).parts[0] : null;
+    const wp = live?.wp ?? worldPoints(sh, world.matrix(part));
+    const planeOf = (f: number) => live ? live.plane(f) : facePlaneW(sh, wp, f);
+    const adjacentFaces = (s: number) => sh.segments.face.subarray(sh.segments.faceStart[s], sh.segments.faceStart[s + 1]);
     if (hit.domain === "point") {
       const i = occurrenceIn(sh, hit);
       if (i >= 0) {
@@ -125,7 +120,7 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
         for (let s = 0; s < sh.segments.count; s++) {
           const a = sh.segments.ends[2 * s], b = sh.segments.ends[2 * s + 1];
           if (a !== i && b !== i) continue;
-          for (const f of facesOfPair(sh, a, b)) { const r = facePlaneW(sh, wp, f); if (r) acc = add3(acc, toward(r.n)); }
+          for (const f of adjacentFaces(s)) { const r = planeOf(f); if (r) acc = add3(acc, toward(r.n)); }
           const d = sub3(ptW(wp, a === i ? b : a), p0), L = len3(d);
           if (L > best) { best = L; e = scale3(d, 1 / L); }
         }
@@ -139,12 +134,12 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
         const A = dot3(u, u), B = dot3(u, ray.dir), C = dot3(ray.dir, ray.dir), D = dot3(u, w0), Ee = dot3(ray.dir, w0), den = A * C - B * B;
         const t = den > 1e-12 ? Math.max(0, Math.min(1, (B * Ee - C * D) / den)) : 0.5;
         let acc = { x: 0, y: 0, z: 0 };
-        for (const f of facesOfPair(sh, ia, ib)) { const r = facePlaneW(sh, wp, f); if (r) acc = add3(acc, toward(r.n)); }
+        for (const f of adjacentFaces(s)) { const r = planeOf(f); if (r) acc = add3(acc, toward(r.n)); }
         return { p: add3(a, scale3(u, t)), n: len3(acc) > 1e-9 ? normalize3(acc) : null, on: "边", ref: hit, ...(len3(u) > 1e-12 ? { e: normalize3(u) } : {}) };
       }
     }
     if (hit.domain === "face") {   // 面：光标打到的那一点——按面真正的三角形（和显示同一份切法），法向 = 打到的那个三角形的
-      const fi = occurrenceIn(sh, hit), r = fi >= 0 ? facePlaneW(sh, wp, fi) : null;
+      const fi = occurrenceIn(sh, hit), r = fi >= 0 ? planeOf(fi) : null;
       if (fi >= 0 && r) {
         let best: { t: number; n: Pt3 } | null = null;
         for (let k = 0; k < sh.tris.count; k++) {
@@ -158,8 +153,8 @@ function anchorAt(ctx: ToolCtx, raw: PointerSample): Anchor | null {
         }
         // 起始朝向：这张面外环最长的那条边
         let e: Pt3 | undefined;
-        { let bl = 1e-12; const a = sh.faces.loopStart[fi], b = sh.faces.loopStart[fi + 1]; for (let k = a; k < b; k++) { const u = sub3(ptW(wp, sh.faces.loop[k + 1 < b ? k + 1 : a]), ptW(wp, sh.faces.loop[k])), L = len3(u); if (L > bl) { bl = L; e = scale3(u, 1 / L); } } }
-        if (best) return { p: add3(ray.origin, scale3(ray.dir, best.t)), n: toward(best.n), on: "面", ref: hit, ...(e ? { e } : {}) };
+        { let bl = 1e-12; const a = sh.faces.loopStart[fi], b = outerLoopEnd(sh.faces, fi); for (let k = a; k < b; k++) { const u = sub3(ptW(wp, sh.faces.loop[k + 1 < b ? k + 1 : a]), ptW(wp, sh.faces.loop[k])), L = len3(u); if (L > bl) { bl = L; e = scale3(u, 1 / L); } } }
+        if (best) return { p: add3(ray.origin, scale3(ray.dir, best.t)), n: toward(sh.planarBrep ? r.n : best.n), on: "面", ref: hit, ...(e ? { e } : {}) };
         const p = rayPlane(ray.origin, ray.dir, r.n, r.d); if (p) return { p, n: normalize3(toward(r.n)), on: "面", ref: hit, ...(e ? { e } : {}) };
       }
     }
