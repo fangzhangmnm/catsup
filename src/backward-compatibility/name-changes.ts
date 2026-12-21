@@ -46,9 +46,11 @@ const BUCKET_STOP_AT: readonly NameChange[] = Object.freeze([{ kind: "field", fr
 /** 2026-12-17（层次控件工单第 3 刀，Claude Opus 5.5）：视图的子模块 paint_target 里的 paint_layer（点着的图层的位置）退役，取代它的是 paint_layer_guid（图层的 GUID）。
  *  不写成改名：值的意思变了。退役 = 老文件里的 paint_layer 原样带着、不读、不转换（老文件打开 = 点着最上面一层）；这个名字以后不许再声明。 */
 const PAINT_LAYER_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "field", name: "paint_layer" });
+/** 第 9 刀以 planar_brep 2.0.0 接替 brep 1.0.0 的空登记。旧值和旧几何仍按文件库的未知客户处理。 */
+const BREP_PLACEHOLDER_RETIRED: NameChange = Object.freeze({ kind: "retired", what: "tenant", name: "brep" });
 export const NAME_CHANGES: NameChanges = Object.freeze({
   audio: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
-  definitions: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
+  definitions: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED, BREP_PLACEHOLDER_RETIRED],
   editor_scenes: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   images: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],
   import_origins: [UV_LAYOUT_RETIRED, DEFAULT_SMOOTH_MODE_RETIRED],

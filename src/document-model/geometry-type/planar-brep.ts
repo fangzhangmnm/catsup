@@ -1,0 +1,211 @@
+// planar_brep 的几何类型登记（BRep 工单第 9 刀，数据契约第二、四节）。
+// GPT-6.2 Sol（Codex，型号由用户在本次会话确认）· 2026-12-21
+import { version } from "../../backward-compatibility/index.ts";
+import { unitEntry } from "../../utilities/units/index.ts";
+import type { AssetChange, AssetReader, CellsBefore, Guid } from "../asset-workpiece/index.ts";
+import type { ArrayTable } from "../undo/index.ts";
+import { ACTIVE_SELECTION_TABLE, activeProblem } from "./active-selection.ts";
+import { cornerProblem, edgeProblem, live, openBoundaryTables, touchedRows, type BoundaryTables } from "./boundary-tables.ts";
+import type { GeometryTypeEntry, TruthColumn } from "./index.ts";
+import { inheritanceProblemOf, MESH_GEOMETRY_TYPE, meshDefaultInheritance } from "./mesh.ts";
+
+/** 第 13 刀试行的格和容差。容差、范围以格为单位；文件里只写格的单位。 */
+export const PLANAR_BREP_GRID = Object.freeze({
+  metersPerGrid: 1e-6,
+  planeTolerance: 10,
+  snapRadius: 20,
+  coordinateLimit: 4_503_599_627_370_496,   // 2⁵² 格
+});
+const GRID_UNIT = `${PLANAR_BREP_GRID.metersPerGrid.toExponential()} m`;
+if (unitEntry(GRID_UNIT)?.quantity !== "length") throw new Error(`planar_brep: grid unit ${GRID_UNIT} is not registered`);
+if (PLANAR_BREP_GRID.planeTolerance < 6 || PLANAR_BREP_GRID.snapRadius < 2 * PLANAR_BREP_GRID.planeTolerance) {
+  throw new Error("planar_brep: tolerance must be at least 6 grid units and radius at least twice the tolerance");
+}
+
+const TRUTH: readonly TruthColumn[] = Object.freeze([
+  ...MESH_GEOMETRY_TYPE.truthColumns.map((c) => c.domain === "point" ? Object.freeze({ ...c, newUnit: GRID_UNIT }) : c),
+  Object.freeze({ domain: "face", column: "plane", type: "float_with_unit", tuple_size: 9, quantity: "length", newUnit: GRID_UNIT, default_value: [0, 0, 0, 0, 0, 0, 0, 0, 0] } as const),
+  Object.freeze({ domain: "hole", column: "face", type: "index", tuple_size: 1, of: "face", default_value: [-1] } as const),
+  Object.freeze({ domain: "hole", column: "corner", type: "index", tuple_size: 1, of: "corner", default_value: [-1] } as const),
+]);
+const BUILTIN_NAMES = new Set(["selected", "smooth", "auxiliary", "hidden"]);
+const BUILTIN = Object.freeze(MESH_GEOMETRY_TYPE.builtinColumns!.filter(({ spec }) => BUILTIN_NAMES.has(spec.name)));
+
+function* liveRows(t: ArrayTable): Iterable<number> {
+  for (let row = 0; row < t.end; row++) if (t.alive(row)) yield row;
+}
+
+function coordinateProblem(t: ArrayTable, domain: string, column: string, width: number, rows: Iterable<number>): string | null {
+  const values = t.column(column);
+  for (const row of rows) {
+    for (let i = 0; i < width; i++) {
+      const x = values[row * width + i];
+      if (!Number.isInteger(x)) return `${domain} ${row}: ${column}[${i}] ${x} is not an integer grid coordinate`;
+      const excess = Math.abs(x) - PLANAR_BREP_GRID.coordinateLimit;
+      if (excess > 0) return `${domain} ${row}: ${column}[${i}] ${x} exceeds the grid limit by ${excess}`;
+    }
+  }
+  return null;
+}
+
+function ownerProblem(m: BoundaryTables, holes: ArrayTable, domain: "face" | "hole", row: number, corner: number): string | null {
+  if (!live(m.C, m.nC, corner)) return `${domain} ${row}: its first corner ${corner} is not a live corner`;
+  if (domain === "hole") {
+    const face = holes.column("face")[row];
+    if (!live(m.F, m.nF, face)) return `hole ${row}: its face ${face} is not a live face`;
+  }
+  return null;
+}
+
+/** 每个活角在恰好一圈里，每圈一个主人。桥和缝允许重复经过点和边，角仍各占一行。 */
+function checkRings(m: BoundaryTables, starts: Iterable<number>, mark: (corner: number) => boolean, owners: (corner: number) => number): string | null {
+  for (const start of starts) {
+    if (mark(start)) continue;
+    let c = start, size = 0, count = 0;
+    do {
+      const problem = cornerProblem(m, c);
+      if (problem) return problem;
+      size++;
+      count += owners(c);
+      c = m.cn[c];
+      if (c !== start && mark(c)) return `corner ${start}: following next from it does not come back to it`;
+    } while (c !== start);
+    if (size < 3) return `ring from corner ${start} has ${size} corners, expected at least 3`;
+    if (count !== 1) return `ring from corner ${start} has ${count} owners, expected one`;
+  }
+  return null;
+}
+
+function checkAll(m: BoundaryTables, holes: ArrayTable): string | null {
+  const coordinates = coordinateProblem(m.P, "point", "position", 3, liveRows(m.P))
+    ?? coordinateProblem(m.F, "face", "plane", 9, liveRows(m.F));
+  if (coordinates) return coordinates;
+
+  const edges = new Map<string, number>();
+  for (const e of liveRows(m.E)) {
+    const problem = edgeProblem(m, e);
+    if (problem) return problem;
+    const p = m.ep[2 * e], q = m.ep[2 * e + 1];
+    const key = p < q ? `${p}:${q}` : `${q}:${p}`;
+    const other = edges.get(key);
+    if (other !== undefined) return `points ${p} and ${q} have two edge rows (${other} and ${e})`;
+    edges.set(key, e);
+  }
+
+  const owners = new Map<number, number>();
+  for (const [domain, table] of [["face", m.F], ["hole", holes]] as const) {
+    const corners = table.column("corner");
+    for (const row of liveRows(table)) {
+      const corner = corners[row];
+      const problem = ownerProblem(m, holes, domain, row, corner);
+      if (problem) return problem;
+      owners.set(corner, (owners.get(corner) ?? 0) + 1);
+    }
+  }
+  const visited = new Uint8Array(m.nC);
+  return checkRings(m, liveRows(m.C), (c) => {
+    if (visited[c]) return true;
+    visited[c] = 1;
+    return false;
+  }, (c) => owners.get(c) ?? 0);
+}
+
+function checkTouched(
+  r: AssetReader, g: Guid, m: BoundaryTables, holes: ArrayTable, a: AssetChange,
+  before: ((domain: string, column: string) => CellsBefore | null) | undefined,
+): string | null {
+  const points = touchedRows(m.P, m.nP, a.tables.get("point"), ["position"]);
+  const planes = touchedRows(m.F, m.nF, a.tables.get("face"), ["plane"]);
+  const coordinates = coordinateProblem(m.P, "point", "position", 3, points)
+    ?? coordinateProblem(m.F, "face", "plane", 9, planes);
+  if (coordinates) return coordinates;
+
+  const refs = (domain: string, row: number, fromDomain: string, fromColumn: string): number[] => {
+    const found: number[] = [];
+    r.referrers(g, domain, row, (d, c, from) => { if (d === fromDomain && c === fromColumn) found.push(from); });
+    return found;
+  };
+  const corners = touchedRows(m.C, m.nC, a.tables.get("corner"), ["point", "next", "edge"]);
+  const starts = new Set(corners);
+  const checkCorners = new Set(corners);
+
+  for (const e of touchedRows(m.E, m.nE, a.tables.get("edge"), ["point"])) {
+    const problem = edgeProblem(m, e);
+    if (problem) return problem;
+    const p = m.ep[2 * e], q = m.ep[2 * e + 1];
+    for (const other of refs("point", p, "edge", "point")) {
+      if (other === e) continue;
+      const x = m.ep[2 * other], y = m.ep[2 * other + 1];
+      if ((x === p && y === q) || (x === q && y === p)) return `points ${p} and ${q} have two edge rows (${other} and ${e})`;
+    }
+    for (const c of refs("edge", e, "corner", "edge")) checkCorners.add(c);
+  }
+
+  // 从已过规矩的一份出发，只有新写的 next 可能造成第二个前驱。
+  // 活角上的 next 仍是单射才会全落在环上。容器先拦指向已删行的引用。
+  for (const c of corners) {
+    const next = m.cn[c];
+    if (!live(m.C, m.nC, next)) return `corner ${c}: its next ${next} is not a live corner`;
+    const predecessors = refs("corner", next, "corner", "next");
+    if (predecessors.length !== 1) return `corner ${next} is the next of ${predecessors.length} corners`;
+    for (const prev of refs("corner", c, "corner", "next")) checkCorners.add(prev);
+  }
+  for (const c of checkCorners) {
+    const problem = cornerProblem(m, c);
+    if (problem) return problem;
+  }
+
+  for (const [domain, table] of [["face", m.F], ["hole", holes]] as const) {
+    const change = a.tables.get(domain);
+    if (!change) continue;
+    const ownerCorners = table.column("corner");
+    for (const row of touchedRows(table, table.end, change, domain === "face" ? ["corner"] : ["corner", "face"])) {
+      const c = ownerCorners[row];
+      const problem = ownerProblem(m, holes, domain, row, c);
+      if (problem) return problem;
+      starts.add(c);
+    }
+    // 主人搬走或被删除时，旧圈可能还活着。
+    if (change.columns.includes("corner") || change.removed.length) {
+      if (!before) return checkAll(m, holes);
+      const old = before(domain, "corner");
+      if (old) for (let i = 0; i < old.rows.length; i++) {
+        const c = old.values[i];
+        if (live(m.C, m.nC, c)) starts.add(c);
+      }
+    }
+    for (const row of change.removed) {
+      const c = ownerCorners[row];
+      if (live(m.C, m.nC, c)) starts.add(c);
+    }
+  }
+
+  const visited = new Set<number>();
+  return checkRings(m, starts, (c) => {
+    if (visited.has(c)) return true;
+    visited.add(c);
+    return false;
+  }, (c) => refs("corner", c, "face", "corner").length + refs("corner", c, "hole", "corner").length);
+}
+
+export const PLANAR_BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
+  name: "planar_brep",
+  version: version(2, 0, 0),
+  truthColumns: TRUTH,
+  builtinColumns: BUILTIN,
+  builtinTables: Object.freeze([ACTIVE_SELECTION_TABLE]),
+  defaultInheritance: meshDefaultInheritance,
+  check(r: AssetReader, g: Guid, a: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null {
+    const attributes = inheritanceProblemOf(r, g, a, PLANAR_BREP_GEOMETRY_TYPE) ?? activeProblem(r, g, a);
+    if (attributes) return attributes;
+    const m = openBoundaryTables(r, g), holes = r.table(g, "hole")!;
+    for (const [domain, column, table] of [["point", "position", m.P], ["face", "plane", m.F]] as const) {
+      const spec = table.columns().find((c) => c.name === column)!;
+      if (spec.unit !== GRID_UNIT) return `${domain}.${column}: expected grid unit ${GRID_UNIT}`;
+    }
+    // 整表或真相列被替换，没有可依赖的旧行账。
+    if (a === null || TRUTH.some(({ domain, column }) => a.tablesAdded.includes(domain) || a.tablesRemoved.includes(domain)
+        || a.tables.get(domain)?.columnsAdded.includes(column) || a.tables.get(domain)?.columnsRemoved.includes(column))) return checkAll(m, holes);
+    return checkTouched(r, g, m, holes, a, before);
+  },
+});

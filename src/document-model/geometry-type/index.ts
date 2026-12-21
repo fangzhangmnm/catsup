@@ -6,7 +6,7 @@
 // 还知道（上岸表第 114 件，user 2026-11-30 选的放法）：每一种的内置列（真相之外、软件认得的列：mesh 的选中、棱、接缝、藏、材质槽……）的完整声明，含继承规则。
 //   加这些列的人（自由建模的命令、选择系统）都来这里拿，声明只有这一个主人；用户自己挂的列由挂的人写声明。
 // 它不知道：怎么改几何（归自由建模）；点的位置合不合理、流形不流形；用户自己挂的列；派生数据怎么算；列的单位那句话登没登记过（attribute-unit）；行号指着活着的行（工件自带的规矩 index）。
-// 注册制（user 11-29：「可扩充，不写死，用注册制度」「注册当然geometry-type管」）：GeometryTypes 是登记册；标准的那一本登记三种——mesh（./mesh.ts）、brep（只有名字）、empty（没有真相列）。
+// 注册制（user 11-29：「可扩充，不写死，用注册制度」「注册当然geometry-type管」）：GeometryTypes 是登记册；标准的那一本登记三种——mesh（./mesh.ts）、planar_brep（./planar-brep.ts）、empty（没有真相列）。
 // unknown_type（user 11-29：「没写或者写错了自动变成unknown-type」「unknown-type attribute不能写」）：定义的 property geometry_type 没写、或者写的不是登记过的名字。
 //   它的 attribute（表、列、表的说明）不能写；不检查，不改；名字、property、被部件摆出来照常。整样东西是这一步新放进来的（新加、抄来的）可以带着表进来。
 // 维护的不变量（规矩 geometry-type；每条命令之后只查这条命令碰过的，不成立 = 拒这一条；打开文件时整份查，不成立 = 读不懂，不自愈。
@@ -21,6 +21,7 @@ import { defaultValueByType, defaultValueProblem, inheritanceProblem } from "../
 import { quantityOf } from "../attribute-unit/index.ts";
 import type { Quantity } from "../../utilities/units/index.ts";
 import { MESH_GEOMETRY_TYPE } from "./mesh.ts";
+import { PLANAR_BREP_GEOMETRY_TYPE } from "./planar-brep.ts";
 import { version, type Version } from "../../backward-compatibility/index.ts";
 
 /** 定义的 property：这个定义是哪一种几何类型。 */
@@ -80,8 +81,7 @@ export interface GeometryTypeEntry {
 export type DoorNote = { readonly code: string; readonly guid: Guid; readonly [k: string]: string | number };
 export type { MeshDomain } from "./mesh.ts";
 export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, activeSelectionOf, meshDefaultInheritance, type ActiveSelection, type MeshBuiltinName } from "./mesh.ts";
-/** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
-export const BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "brep", version: version(1, 0, 0), truthColumns: Object.freeze([]) });
+export { PLANAR_BREP_GEOMETRY_TYPE, PLANAR_BREP_GRID } from "./planar-brep.ts";
 /** empty：算一种。没有真相列。 */
 export const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "empty", version: version(1, 0, 0), truthColumns: Object.freeze([]) });
 
@@ -220,9 +220,9 @@ export class GeometryTypes {
     }
   }
 }
-/** 标准的那一本：mesh、brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
+/** 标准的那一本：mesh、planar_brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
 export function standardGeometryTypes(): GeometryTypes {
-  return new GeometryTypes().register(MESH_GEOMETRY_TYPE).register(BREP_GEOMETRY_TYPE).register(EMPTY_GEOMETRY_TYPE);
+  return new GeometryTypes().register(MESH_GEOMETRY_TYPE).register(PLANAR_BREP_GEOMETRY_TYPE).register(EMPTY_GEOMETRY_TYPE);
 }
 
 /** 真相列都在、种类都对；不是 = 第一处的说法。 */

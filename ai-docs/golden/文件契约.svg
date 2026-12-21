@@ -35,11 +35,11 @@
 <text x="124" y="260" font-size="14" font-weight="700" fill="#1a7f37" text-anchor="start">用户</text>
 <text x="158" y="260" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">= 别的全部，含各家系统、插件约定的名字。不查，只保证行号指着活着的行、引用指着在的东西；带量纲的列写的单位程序没登记过 = 照数读、那句话原样带着。</text>
 <text x="48" y="286" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">必须有</text>
-<text x="124" y="286" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">是另一件事，和是不是内核不相干。内核的东西多半可以没有：没有 = 默认，或者由程序照别的恢复。必须有的只有 mesh 的五列。</text>
+<text x="124" y="286" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">是另一件事，和是不是内核不相干。内核的东西多半可以没有：没有 = 默认，或者由程序照别的恢复。每种几何的必需列由登记册定。</text>
 <text x="48" y="312" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start">内核的名单</text>
 <text x="138" y="312" font-size="13" font-weight="700" fill="#0969da" text-anchor="start">列</text>
-<text x="158" y="312" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">mesh 的真相六列。必须有的五列：点的 position，角的 point、next，面的 corner，边的 point。角的 edge 推得回来：文件里没有 = 打开时照另外五列恢复，说一句。</text>
-<text x="158" y="332" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">点、边、面的 select 和 active 表（Active Selection 的三条规矩）：没有 = 没选。</text>
+<text x="158" y="312" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">mesh 有六列真相，角的 edge 可恢复。planar_brep 2.0.0 共用这六列，另需 face.plane、hole.face、hole.corner。点和面的平面以 1 µm 的整数格存。</text>
+<text x="158" y="332" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">点、边、面的 selected 和 active 表（Active Selection 的三条规矩）：没有 = 没选。</text>
 <text x="138" y="354" font-size="13" font-weight="700" fill="#0969da" text-anchor="start">property</text>
 <text x="204" y="354" font-size="13" font-weight="400" fill="#1f2328" text-anchor="start">parts、transform、hidden、locked、select_locked、layer、geometry_type：都可以不写（不写 = 各自的默认），写了就查。</text>
 <circle cx="43" cy="398" r="15" fill="#0969da"/>
@@ -510,7 +510,7 @@
 <text x="224" y="3457" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "value": "mesh" }</text>
 <rect x="908" y="3443" width="40" height="20" rx="10" fill="#0969da"/>
 <text x="928.0" y="3457" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">内核</text>
-<text x="1038" y="3457" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">这样东西的几何是哪一种：登记过的名字（mesh、empty、brep）。几何的号也住这里（_geometry_version）。</text>
+<text x="1038" y="3457" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">这样东西的几何是哪一种：登记过的名字（mesh、empty、planar_brep）。几何的号也住这里（_geometry_version）。</text>
 <line x1="44" y1="3465" x2="1756" y2="3465" stroke="#d0d7de" stroke-width="1"/>
 <text x="44" y="3482" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">parts</text>
 <text x="224" y="3482" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "items": [ { "guid": "&lt;部件的 GUID&gt;", "asset": { "ref": "&lt;GUID&gt;" }, "override": { "&lt;名字&gt;": { … } } } ] }</text>

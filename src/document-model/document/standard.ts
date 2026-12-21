@@ -22,7 +22,7 @@ const LIST: Registration[] = [
   }) },
   { name: "dependency", commands: registerDependencyCommands, rules: (derived) => ownRules(() => derived().dependency), derived: (src) => ({ dependency: new DependencyGraph(src) }) },
   { name: "parts", commands: registerPartCommands, rules: (derived) => partRules(() => derived().parts), derived: (src) => ({ parts: new PartGraph(src), occurrences: new OccurrenceTables(src) }), properties: PART_PROPERTY_DEFINITIONS },
-  geometryTypeRegistration(GEOMETRY_TYPES),   // 几何类型（上岸表第 99 件，added 2026-11-29 by Claude Fable 5.2）：和部件和展开并排；登记着 mesh、brep、empty
+  geometryTypeRegistration(GEOMETRY_TYPES),   // 几何类型（上岸表第 99 件，added 2026-11-29 by Claude Fable 5.2）：和部件和展开并排；登记着 mesh、planar_brep、empty
 ];
 export const STANDARD_REGISTRATIONS: readonly Registration[] = Object.freeze(LIST.map((r) => Object.freeze(r)));
 

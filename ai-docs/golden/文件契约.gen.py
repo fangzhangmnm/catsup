@@ -453,11 +453,11 @@ def promise(X, Y):
     T(X + 96, Y + 80, "用户", 14, 700, GREEN[0])
     T(X + 130, Y + 80, "= 别的全部，含各家系统、插件约定的名字。不查，只保证行号指着活着的行、引用指着在的东西；带量纲的列写的单位程序没登记过 = 照数读、那句话原样带着。", 13)
     T(X + 20, Y + 106, "必须有", 14, 700)
-    T(X + 96, Y + 106, "是另一件事，和是不是内核不相干。内核的东西多半可以没有：没有 = 默认，或者由程序照别的恢复。必须有的只有 mesh 的五列。", 13)
+    T(X + 96, Y + 106, "是另一件事，和是不是内核不相干。内核的东西多半可以没有：没有 = 默认，或者由程序照别的恢复。每种几何的必需列由登记册定。", 13)
     T(X + 20, Y + 132, "内核的名单", 14, 700)
     T(X + 110, Y + 132, "列", 13, 700, BLUE[0])
-    T(X + 130, Y + 132, "mesh 的真相六列。必须有的五列：点的 position，角的 point、next，面的 corner，边的 point。角的 edge 推得回来：文件里没有 = 打开时照另外五列恢复，说一句。", 13)
-    T(X + 130, Y + 152, "点、边、面的 select 和 active 表（Active Selection 的三条规矩）：没有 = 没选。", 13)
+    T(X + 130, Y + 132, "mesh 有六列真相，角的 edge 可恢复。planar_brep 2.0.0 共用这六列，另需 face.plane、hole.face、hole.corner。点和面的平面以 1 µm 的整数格存。", 13)
+    T(X + 130, Y + 152, "点、边、面的 selected 和 active 表（Active Selection 的三条规矩）：没有 = 没选。", 13)
     T(X + 110, Y + 174, "property", 13, 700, BLUE[0])
     T(X + 176, Y + 174, "parts、transform、hidden、locked、select_locked、layer、geometry_type：都可以不写（不写 = 各自的默认），写了就查。", 13)
 
@@ -577,7 +577,7 @@ def properties(X, Y):
     for x, h in zip(cols, ["名字", "值的样子", "内核 · 定义", "意思"]):
         T(x, y, h, 12, 700, SUB)
     rows = [
-        ("geometry_type", '{ "value": "mesh" }', "内核", "这样东西的几何是哪一种：登记过的名字（mesh、empty、brep）。几何的号也住这里（_geometry_version）。"),
+        ("geometry_type", '{ "value": "mesh" }', "内核", "这样东西的几何是哪一种：登记过的名字（mesh、empty、planar_brep）。几何的号也住这里（_geometry_version）。"),
         ("parts", '{ "items": [ { "guid": "<部件的 GUID>", "asset": { "ref": "<GUID>" }, "override": { "<名字>": { … } } } ] }', "内核", "部件清单。override 可以不写：这一个部件盖掉的 property（值和 asset 上的一样是字典，不带号），整个为单位。"),
         ("transform", '{ "position": [x, y, z], "rotation": { "axis": [x, y, z], "angle": a }, "scale": [x, y, z] }', "内核", "摆放。三样都可以不写；多出来的键留在原处、不看。"),
         ("hidden", '{ "value": true }', "内核", "藏。只有 value 是 true 算开，别的、没写 = 没藏。"),

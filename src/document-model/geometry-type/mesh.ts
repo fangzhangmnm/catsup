@@ -26,9 +26,13 @@
 // 不抛（数不对、行号指着不在的行都当毛病说）；不写。只 import 类型。
 import type { AssetChange, AssetReader, CellsBefore, Guid } from "../asset-workpiece/index.ts";
 import { version } from "../../backward-compatibility/index.ts";
-import type { ArrayTable, ColumnInheritance, ColumnSpec, ColumnType, ReadonlyNumbers, TableChanges } from "../undo/index.ts";
+import type { ColumnInheritance, ColumnSpec, ColumnType } from "../undo/index.ts";
 import type { GeometryTypeEntry, TruthColumn } from "./index.ts";
 import { POINT_POSITION_UNIT } from "../../utilities/units/index.ts";
+import { ACTIVE_SELECTION_TABLE, activeProblem } from "./active-selection.ts";
+import { cornerProblem, edgeProblem, live, openBoundaryTables, touchedRows, type BoundaryTables } from "./boundary-tables.ts";
+
+export { ACTIVE_SELECTION_TABLE as MESH_ACTIVE_TABLE, activeSelectionOf, type ActiveSelection } from "./active-selection.ts";
 
 export type MeshDomain = "point" | "corner" | "face" | "edge";
 const DOMAINS: readonly MeshDomain[] = Object.freeze(["point", "corner", "face", "edge"] as const);
@@ -109,101 +113,11 @@ export function meshDefaultInheritance(domain: string, spec: ColumnSpec): Column
   return d === undefined ? null : Object.freeze({ merge: DEFAULT_MERGE[spec.type], grown: defaultGrown(d, spec.type), differ: "say", interpolation: DEFAULT_INTERPOLATION[spec.type] });
 }
 
-/** Active Selection 的住处（上岸表第 126 件）：内置的表 active，三列各指着点、边、面。声明只在这里；建表的人（选择系统、自由建模的胶水）来拿。 */
-const activeColumn = (of: "point" | "edge" | "face"): ColumnSpec => Object.freeze({ name: of, type: "index", of, default_value: Object.freeze([-1]) });
-export const MESH_ACTIVE_TABLE = Object.freeze({ domain: "active", columns: Object.freeze([activeColumn("point"), activeColumn("edge"), activeColumn("face")]), rows: 1 });
-const ACTIVE = MESH_ACTIVE_TABLE.domain, ACTIVE_KINDS = ["point", "edge", "face"] as const;
-/** Active Selection 指着的那一个：哪一种图元、哪一行。 */
-export interface ActiveSelection { readonly domain: "point" | "edge" | "face"; readonly row: number }
-/** 读这个定义的 Active Selection；没有（没有这张表、没有行、三格都是 −1）= null。不查规矩（规矩在每条命令之后查过）；一条命令当中两格有值时交回头一格。 */
-export function activeSelectionOf(r: AssetReader, g: Guid): ActiveSelection | null {
-  const t = r.table(g, ACTIVE);
-  if (!t) return null;
-  for (let row = 0; row < t.end; row++) {
-    if (!t.alive(row)) continue;
-    for (const spec of t.columns()) {
-      const d = ACTIVE_KINDS.find((k) => k === spec.name);
-      if (!d) continue;
-      const x = t.column(d)[row];
-      if (x !== -1) return { domain: d, row: x };
-    }
-    return null;
-  }
-  return null;
-}
-/** 这一步动没动过会让 Active Selection 的三条不成立的地方：active 表、点 / 边 / 面的 selected 列。 */
-function activeTouched(a: AssetChange): boolean {
-  if (a.tables.has(ACTIVE) || a.tablesAdded.includes(ACTIVE)) return true;
-  for (const d of ACTIVE_KINDS) {
-    if (a.tablesAdded.includes(d)) return true;
-    const tc = a.tables.get(d);
-    if (tc && (tc.columns.includes("selected") || tc.columnsAdded.includes("selected") || tc.columnsRemoved.includes("selected"))) return true;
-  }
-  return false;
-}
-/** Active Selection 的三条。a = null 整份查（也只是一行一格）。 */
-function activeProblem(r: AssetReader, g: Guid, a: AssetChange | null): string | null {
-  const t = r.table(g, ACTIVE);
-  if (!t || (a !== null && !activeTouched(a))) return null;
-  for (const spec of t.columns()) {
-    const d = ACTIVE_KINDS.find((k) => k === spec.name);
-    if (d && (spec.type !== "index" || spec.of !== d || (spec.tuple_size ?? 1) !== 1)) return `${ACTIVE}.${d} is not a row-number column of ${d}`;
-  }
-  if (t.count > 1) return `${ACTIVE} has ${t.count} rows, it holds at most one`;
-  let at: string | null = null;
-  for (let row = 0; row < t.end; row++) {
-    if (!t.alive(row)) continue;
-    for (const d of ACTIVE_KINDS) {
-      if (!t.columns().some((c) => c.name === d)) continue;
-      const x = t.column(d)[row], T = r.table(g, d);
-      if (x === -1) continue;
-      if (at !== null) return `${ACTIVE} points at ${at} and at a ${d}, it points at one element at most`;
-      at = `${d} ${x}`;
-      if (!T || !live(T, T.end, x)) continue;   // 指着不在的行归工件自带的规矩 index
-      if (!T.columns().some((c) => c.name === "selected") || T.column("selected")[x] !== 1) return `${ACTIVE} points at ${d} ${x}, which is not selected`;
-    }
-  }
-  return null;
-}
-
-/** 四张表和要读的几列，读一次。 */
-interface M {
-  readonly P: ArrayTable; readonly C: ArrayTable; readonly F: ArrayTable; readonly E: ArrayTable;
-  readonly nP: number; readonly nC: number; readonly nF: number; readonly nE: number;
-  readonly cp: ReadonlyNumbers; readonly cn: ReadonlyNumbers; readonly ce: ReadonlyNumbers; readonly fc: ReadonlyNumbers; readonly ep: ReadonlyNumbers;
-}
-function open(r: AssetReader, g: Guid): M {
-  const P = r.table(g, "point")!, C = r.table(g, "corner")!, F = r.table(g, "face")!, E = r.table(g, "edge")!;
-  return {
-    P, C, F, E, nP: P.end, nC: C.end, nF: F.end, nE: E.end,
-    cp: C.column("point"), cn: C.column("next"), ce: C.column("edge"), fc: F.column("corner"), ep: E.column("point"),
-  };
-}
-const live = (t: ArrayTable, n: number, row: number): boolean => Number.isInteger(row) && row >= 0 && row < n && t.alive(row);
-
-/** 一条活着的边自己：有两头、两头是两个不同的活着的点（−1 不是活着的点）。 */
-function edgeProblem(m: M, e: number): string | null {
-  const a = m.ep[2 * e], b = m.ep[2 * e + 1];
-  if (!live(m.P, m.nP, a) || !live(m.P, m.nP, b)) return `edge ${e} has an endpoint that is not a live point`;
-  if (a === b) return `edge ${e} goes from point ${a} to itself`;
-  return null;
-}
-/** 一个活着的角自己：三格都有，点、下一个角、边都活着；边的两头正是这个角的点和下一个角的点。 */
-function cornerProblem(m: M, c: number): string | null {
-  const p = m.cp[c], n = m.cn[c], e = m.ce[c];
-  if (!live(m.P, m.nP, p)) return `corner ${c} points at point ${p}, which is not a live point`;
-  if (!live(m.C, m.nC, n)) return `corner ${c}: its next ${n} is not a live corner`;
-  if (!live(m.E, m.nE, e)) return `corner ${c}: its edge ${e} is not a live edge`;
-  const q = m.cp[n], a = m.ep[2 * e], b = m.ep[2 * e + 1];
-  if (!((a === p && b === q) || (a === q && b === p))) return `corner ${c}: its edge ${e} goes between points ${a} and ${b}, not ${p} and ${q}`;
-  return null;
-}
-
 /** 一圈走完之后：至少三个角。 */
 const ringSizeProblem = (f: number, n: number): string | null => (n >= 3 ? null : `face ${f} has ${n} corners, a face needs at least 3`);
 
 /** 整份查。一趟随点、角、面、边的个数。 */
-function checkAll(m: M): string | null {
+function checkAll(m: BoundaryTables): string | null {
   // 边：每条有两头、两头不同且活着；一对点最多一行
   const pair = new Map<number, number>();
   for (let e = 0; e < m.nE; e++) {
@@ -238,17 +152,8 @@ function checkAll(m: M): string | null {
   return null;
 }
 
-/** 这一步里这张表写过、加过的活着的行（cols = 只在这几列里有写过的、或者加过行时才算；都没有 = 空）。 */
-function touchedRows(t: ArrayTable, n: number, tc: TableChanges | undefined, cols: readonly string[]): number[] {
-  if (!tc || (!tc.added.length && !cols.some((c) => tc.columns.includes(c)))) return [];
-  const s = new Set<number>();
-  for (const r of tc.rows) if (live(t, n, r)) s.add(r);
-  for (const r of tc.added) if (live(t, n, r)) s.add(r);
-  return [...s].sort((a, b) => a - b);
-}
-
 /** 只查碰过的行。 */
-function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange, before: ((domain: string, column: string) => CellsBefore | null) | undefined): string | null {
+function checkTouched(r: AssetReader, g: Guid, m: BoundaryTables, a: AssetChange, before: ((domain: string, column: string) => CellsBefore | null) | undefined): string | null {
   const tcC = a.tables.get("corner"), tcF = a.tables.get("face"), tcE = a.tables.get("edge");
   // 已有的面的「第一个角」可能被改写了：原来那一圈从旧值找（下面 oldFirst）；没给读旧值的口 = 整份查
   let oldFirst: CellsBefore | null = null;
@@ -337,7 +242,7 @@ function checkTouched(r: AssetReader, g: Guid, m: M, a: AssetChange, before: ((d
 }
 
 /** 列的继承规则：a = null 查四张表全部的列；不是 = 只查这一步新加的表和列。 */
-function inheritProblem(r: AssetReader, g: Guid, a: AssetChange | null): string | null {
+export function inheritanceProblemOf(r: AssetReader, g: Guid, a: AssetChange | null, type: Pick<GeometryTypeEntry, "name" | "truthColumns">): string | null {
   for (const d of DOMAINS) {
     const t = r.table(g, d);
     if (!t) continue;
@@ -345,7 +250,7 @@ function inheritProblem(r: AssetReader, g: Guid, a: AssetChange | null): string 
     if (!all && !added?.length) continue;
     for (const spec of t.columns()) {
       if (!all && !added!.includes(spec.name)) continue;
-      if (spec.inheritance === undefined && !TRUTH.some((c) => c.domain === d && c.column === spec.name)) return `column ${d}.${spec.name} has no inheritance (on a mesh every column but the truth columns says how it is inherited)`;
+      if (spec.inheritance === undefined && !type.truthColumns.some((c) => c.domain === d && c.column === spec.name)) return `column ${d}.${spec.name} has no inheritance (on a ${type.name} every column but the truth columns says how it is inherited)`;
     }
   }
   return null;
@@ -358,14 +263,14 @@ export const MESH_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({
   //   2.0.0（2026-12-11，改名施工）：里面的名字照用语规范换过，没有转换（user 12-11 批的 major）：内置 attribute selected、sharp、hidden；attribute 定义的键 tuple_size、inheritance；类型 float_with_unit……
   truthColumns: TRUTH,
   builtinColumns: BUILTIN,
-  builtinTables: Object.freeze([MESH_ACTIVE_TABLE]),
+  builtinTables: Object.freeze([ACTIVE_SELECTION_TABLE]),
   defaultInheritance: meshDefaultInheritance,
   check(r: AssetReader, g: Guid, a: AssetChange | null, before?: (domain: string, column: string) => CellsBefore | null): string | null {
-    const inh = inheritProblem(r, g, a);
+    const inh = inheritanceProblemOf(r, g, a, MESH_GEOMETRY_TYPE);
     if (inh) return inh;
     const act = activeProblem(r, g, a);
     if (act) return act;
-    const m = open(r, g);
+    const m = openBoundaryTables(r, g);
     if (a === null || DOMAINS.some((d) => a.tablesAdded.includes(d) || a.tablesRemoved.includes(d))) return checkAll(m);
     return checkTouched(r, g, m, a, before);
   },
