@@ -4,7 +4,10 @@ import { assert, describe, eq, it } from "./runner.mjs";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
 import { activeSelectionOf, builtinColumnOf, MESH_GEOMETRY_TYPE, PLANAR_BREP_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
+import { APIRegistry, DOCUMENT_MODEL_API } from "../src/systems/api/index.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
+import type { PickHit } from "../src/systems/pick/index.ts";
+import { activeCalls, areaCalls, clickCalls, selectionView, wholeLayerCalls } from "../src/systems/select/index.ts";
 import { readSafetensors, writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
 import { savedFiles } from "./document-file-kit.ts";
 
@@ -185,5 +188,86 @@ describe("planar_brep 2.0.0", () => {
       put("hole.corner", indexes([]));
     });
     eq((await inspect(files)).open().document.checkRules().length, 0);
+  });
+});
+
+// 第十刀沿用第九刀写的窗洞样本。拾取结果直接交给「选」，调用照产品经 APIRegistry 落成一步。
+const scene = "00000000-0000-4000-8000-000000000002";
+const hit = (domain: PickHit["domain"], row: number): PickHit =>
+  ({ path: [], asset, domain, row, at: { x: 0, y: 0, z: 0 }, locked: false, selectLocked: false });
+
+async function selectionDocument(files: Map<string, Uint8Array>) {
+  const d = (await inspect(files)).open().document;
+  const api = new APIRegistry(d, DOCUMENT_MODEL_API);
+  api.runGesture([{
+    name: "document.asset.add", args: { asset: scene, type: "editor_scenes", properties: { root: { value: { ref: asset } }, view_layer: { selected: [], active: null } } },
+  }]);
+  return { d, api, selection: () => selectionView(d.reader, scene, [])! };
+}
+
+describe("planar_brep 的选择和活动项", () => {
+  it("从缺 selected 和 active 的窗洞文件开始，选点、窗框边、墙和玻璃，然后撤销和重开", async () => {
+    const files = rewrite(await windowFiles(), (_, drop) => {
+      for (const name of ["face.selected", "active.point", "active.edge", "active.face"]) drop(name);
+    });
+    const { d, api, selection } = await selectionDocument(files);
+    eq(d.reader.table(asset, "active"), undefined);
+    eq(selection().active, null);
+
+    for (const [domain, row] of [["point", 4], ["edge", 4], ["face", 0]] as const) {
+      api.runGesture(clickCalls(d.reader, scene, [], hit(domain, row), "replace"));
+      eq(api.lastComments().length, 0, "直接传完整声明，不依赖默认值补齐");
+      eq(selection()[domain].join(), String(row));
+      eq(selection().point.length + selection().edge.length + selection().face.length, 1);
+      eq(selection().active?.domain, domain);
+      eq(selection().active?.row, row);
+    }
+    api.runGesture(clickCalls(d.reader, scene, [], hit("face", 1), "toggle"));
+    eq(selection().face.join(), "0,1");
+    eq(selection().active?.row, 1);
+    api.runGesture(clickCalls(d.reader, scene, [], hit("face", 1), "toggle"));
+    eq(selection().face.join(), "0");
+    eq(selection().active, null);
+    assert(d.undo(), "一步撤销恢复玻璃的选中和活动项");
+    eq(selection().face.join(), "0,1");
+    eq(selection().active?.row, 1);
+
+    const reopened = await inspect(await savedFiles(d));
+    eq(reopened.droppable.length + reopened.blocking.length + reopened.columnNotes.length, 0);
+    const after = reopened.open().document;
+    eq(JSON.stringify(selectionView(after.reader, scene, [])), JSON.stringify(selection()));
+    eq(after.checkRules().length, 0);
+  });
+
+  it("补齐已有 active 行上的缺列，换活动项和框减不破坏选区，洞没有选区", async () => {
+    const files = rewrite(await windowFiles(), (_, drop) => {
+      drop("active.point");
+      drop("active.edge");
+    });
+    const { d, api, selection } = await selectionDocument(files);
+    eq(selection().active?.domain, "face");
+    const windowEdge = hit("edge", 4);
+    eq(activeCalls(d.reader, scene, [], windowEdge).length, 0, "未选中的边不能成为活动项");
+    const rows = { point: [], edge: [4], face: [] };
+    api.runGesture(areaCalls(d.reader, scene, [], rows, "add"));
+    eq(selection().edge.join(), "4");
+    eq(selection().active?.domain, "face");
+    api.runGesture(activeCalls(d.reader, scene, [], windowEdge));
+    eq(api.lastComments().length, 0);
+    eq(d.reader.table(asset, "active")!.count, 1);
+    eq(selection().active?.domain, "edge");
+    eq(selection().active?.row, 4);
+    eq(selection().face.join(), "0");
+
+    api.runGesture(areaCalls(d.reader, scene, [], rows, "subtract"));
+    eq(selection().edge.length, 0);
+    eq(selection().active, null);
+    eq(selection().face.join(), "0");
+    api.runGesture(wholeLayerCalls(d.reader, scene, [], "all", () => true));
+    eq(selection().point.length, 8);
+    eq(selection().edge.length, 8);
+    eq(selection().face.length, 2);
+    assert(!d.reader.table(asset, "hole")!.columns().some((c) => c.name === "selected"));
+    eq(d.checkRules().length, 0);
   });
 });

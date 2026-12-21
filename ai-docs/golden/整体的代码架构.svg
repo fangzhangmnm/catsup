@@ -234,11 +234,11 @@
 <text x="944.6" y="2042.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">选</text>
 <text x="944.6" y="2060.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">src/systems/select</text>
 <text x="944.6" y="2087.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">Selection 住在哪、怎么读、怎么改（selection-broadcasting 和交</text>
-<text x="944.6" y="2106.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">互的动作门读、改 Selection 都问它）。选部件这一级两种模式共用；点</text>
-<text x="944.6" y="2125.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">、边、面的选照网格的列写，只认 mesh（没整理好，上岸表第 144 件）</text>
-<text x="944.6" y="2144.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。读拾取。每一</text>
-<text x="944.6" y="2163.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">层各记各的选区；画的（selectionView）和命令读的（selectionAt）都</text>
-<text x="944.6" y="2182.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">只读现在这一层的，换层不写选区。</text>
+<text x="944.6" y="2106.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">互的动作门都问它）。选部件这一级两种模式共用。点、边、面的</text>
+<text x="944.6" y="2125.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">selected 列和 active 表按几何类型取声明，mesh 和 planar-brep </text>
+<text x="944.6" y="2144.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">共用读写。锁定了选择的东西照样吸得到、点得中，选的这一步才拒。每一</text>
+<text x="944.6" y="2163.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">层各记各的选区，显示（selectionView）和命令（selectionAt）都只读</text>
+<text x="944.6" y="2182.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">当前层，换层不写选区。</text>
 <rect x="930.6" y="2224.0" width="462.8" height="143.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="944.6" y="2244.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="944.6" y="2277.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">吸附里两家共用的口</text>

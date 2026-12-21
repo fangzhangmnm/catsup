@@ -19,7 +19,7 @@ import type { AssetReader, Guid } from "../../document-model/asset-workpiece/ind
 import type { ApiCall } from "../api/index.ts";
 import { assetAtPath, readEditorScene, selectedElements, type EditorScene } from "../../../lib/editor-scene/index.ts";
 import { HIDDEN, SELECT_LOCKED, partsOf } from "../../document-model/expansion/index.ts";
-import { activeSelectionOf, builtinColumnOf, builtinTableOf, standardGeometryTypes, type ActiveSelection } from "../../document-model/geometry-type/index.ts";
+import { ACTIVE_SELECTION_TABLE, activeSelectionOf, builtinColumnOf, builtinTableOf, standardGeometryTypes, type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 import type { PickHit } from "../pick/index.ts";
 type Vec3 = PickHit["at"];
 
@@ -49,9 +49,9 @@ function ensureColumn(reader: AssetReader, asset: Guid, domain: string, out: Api
   if (t.columns().some((c) => c.name === "selected")) return;
   const type = GEOMETRY_TYPES.of(reader, asset), spec = type && type !== "unknown" ? builtinColumnOf(type, domain, "selected") : null;
   if (!spec) throw new Error(`select: ${asset} ${domain} has no built-in select column in its geometry type`);
-  out.push({ name: "document.asset.add_attribute", args: { asset: asset, domain, spec: { ...spec, inheritance: { ...spec.inheritance! } } } });   // 声明照 lib/mesh/columns.ts（上岸表第 114 件）
+  out.push({ name: "document.asset.add_attribute", args: { asset, domain, spec } });
 }
-const ACTIVE = "active";
+const ACTIVE = ACTIVE_SELECTION_TABLE.domain;
 /** 清 Active Selection 那一格（有才清；清 = 写 −1）。排在取消选中的前面。 */
 function clearActive(reader: AssetReader, asset: Guid, out: ApiCall[]): void {
   const now = activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
@@ -68,7 +68,12 @@ function setActive(reader: AssetReader, asset: Guid, to: ActiveSelection, cleare
   const now = cleared ? null : activeSelectionOf(reader, asset), t = reader.table(asset, ACTIVE);
   if (now && now.domain === to.domain && now.row === to.row) return;
   if (now && now.domain !== to.domain) clearActive(reader, asset, out);
-  for (const spec of decl.columns) if (!t || !t.columns().some((c) => c.name === spec.name)) out.push({ name: "document.asset.add_attribute", args: { asset: asset, domain: ACTIVE, spec: { name: spec.name, type: spec.type, of: spec.of! } } });
+  const columns = t?.columns() ?? [];
+  for (const spec of decl.columns) {
+    if (!columns.some((c) => c.name === spec.name)) {
+      out.push({ name: "document.asset.add_attribute", args: { asset, domain: ACTIVE, spec } });
+    }
+  }
   let row = 0;
   if (t) while (row < t.end && !t.alive(row)) row++;
   if (!t || row >= t.end) { row = t ? t.end : 0; out.push({ name: "document.asset.add_elements", args: { asset: asset, domain: ACTIVE, count: 1 } }); }

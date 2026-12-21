@@ -80,7 +80,8 @@ export interface GeometryTypeEntry {
  *  inheritNotRecognized（继承规则这个程序不认识，原样带着）、columnTypeNotKnown（列的种类不认识，照存法带着：type）、columnKeysCarried（声明里带着不认识的键：keys）。 */
 export type DoorNote = { readonly code: string; readonly guid: Guid; readonly [k: string]: string | number };
 export type { MeshDomain } from "./mesh.ts";
-export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, activeSelectionOf, meshDefaultInheritance, type ActiveSelection, type MeshBuiltinName } from "./mesh.ts";
+export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, meshDefaultInheritance, type MeshBuiltinName } from "./mesh.ts";
+export { ACTIVE_SELECTION_TABLE, activeSelectionOf, type ActiveSelection } from "./active-selection.ts";
 export { PLANAR_BREP_GEOMETRY_TYPE, PLANAR_BREP_GRID } from "./planar-brep.ts";
 /** empty：算一种。没有真相列。 */
 export const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({ name: "empty", version: version(1, 0, 0), truthColumns: Object.freeze([]) });
