@@ -67,12 +67,14 @@
 
 | 动作 | 存着的标记 | 读出来的结果 |
 | --- | --- | --- |
-| 在墙上画一条线，或画出窗框 | 新边默认两列都为 0，表示自动 | planar-brep 的自动值为硬。玻璃和墙共面，窗框仍是结构线 |
-| 用橡皮软化一条边 | 写 `smooth`，清 `sharp_edge` | 两张不同的面沿边光滑相接，结构线消失，几何还在 |
+| 在墙上画一条线，或画出窗框 | 新边 `smooth` = 0 | 硬。玻璃和墙共面，窗框仍是结构线 |
+| 用橡皮软化一条边 | 写 `smooth` = 1 | 两张不同的面沿边光滑相接，结构线消失，几何还在 |
 | 推拉方形、圆或弧 | 帽边继承。方角的侧棱默认硬，圆和弧内部的侧棱写平滑，弧接直线处仍硬 | 圆柱顶底圈有线，侧面连成一片。按轮廓的来历决定，不能从两张面的夹角猜出画的是圆还是正多边形 |
-| 显式硬化或清除手标 | 硬化写 `sharp_edge`、清 `smooth`。清除把两列都清掉 | 两者都读成硬。保存重开，显式硬和自动仍能区分。若两列都为 1，硬优先 |
+| 硬化一条边 | 写 `smooth` = 0 | 硬。没有「清除手标」这个动作，也没有「自动」 |
 
-沿用[平滑工单](20261214-smoothing-workorder.md#L7)的三态和[同名列的声明](../src/document-model/geometry-type/mesh.ts#L75)。planar-brep 由 `src/derived-data/derived-attributes/from-planar-brep.ts` 实现，在[步骤来源](../src/app/geometry-readings.ts#L27)按几何类型交一个保持行号的步骤，只覆盖最终的 `edge.sharp_edge`。活边取「标硬或未标平滑」，缺列按零，死行给零。行号、来历、位置不动，`traceable` 与 `final` 仍是同一份。显示和[最终标记查询](../src/derived-data/evaluated-edge-mark/index.ts)都读这列。文件只存手标，mesh 现有的[按角度平滑](../src/systems/modifiers/smooth-by-angle.ts)照旧。硬表面不挂修改器。
+〔2026-12-21，Claude Fable 5.2 照 user 同日定的改〕**这一节原来写的是两列三态（`sharp_edge`、`smooth`，没标 = 自动、自动读成硬），同一天改成只留 `smooth` 一列、两态**（user 2026-12-21：「自动和手标硬确实是问题。我觉得brep不应该有自动」「只留smooth同意」「关键是brep不配自动平滑，得explicit设置，更真相吧」）。原因：手标硬和自动读出来一样；两列都是 0 在 mesh 里是照角度、在这里是硬，同一个写法两种意思。数据契约第二节、定义页 N11 跟着改了。
+
+`smooth` 沿用 mesh [同名列的声明](../src/document-model/geometry-type/mesh.ts#L75)，planar-brep 不登记 `sharp_edge`。planar-brep 由 `src/derived-data/derived-attributes/from-planar-brep.ts` 实现，在[步骤来源](../src/app/geometry-readings.ts#L27)按几何类型交一个保持行号的步骤，只覆盖最终的 `edge.sharp_edge`。活边取「未标平滑」，缺列按零，死行给零。行号、来历、位置不动，`traceable` 与 `final` 仍是同一份。显示和[最终标记查询](../src/derived-data/evaluated-edge-mark/index.ts)都读这列。文件只存 `smooth`，mesh 现有的[按角度平滑](../src/systems/modifiers/smooth-by-angle.ts)照旧。硬表面不挂修改器。
 
 须恰好走过这条边两次且分属不同面，才允许跨边平滑。真桥的两侧属于同一张面，三面共边也不满足条件。开放边单标 `smooth` 沿用[省略轮廓的意思](golden/用语规范.md#L102)。`hidden` 管隐藏，`auxiliary` 标宿主里没有的边。两列都不代替软硬。
 
@@ -93,7 +95,7 @@
 
 | 刀 | 做什么 | 做到哪一步算过 |
 | --- | --- | --- |
-| 9 | 按[数据契约第二、四节](20261220-planar-brep-data-contract.md#L35)登记 `planar_brep` 2.0.0，补上 `sharp_edge`，共用内置列和 `active` 的声明与校验 | 带洞的样本存开不变。让两个主人占同一圈或让活动项指向未选中的行，分别被拦住 |
+| 9 | 按[数据契约第二、四节](20261220-planar-brep-data-contract.md#L35)登记 `planar_brep` 2.0.0（边的标记只登记 `smooth`，不登记 `sharp_edge`），共用内置列和 `active` 的声明与校验 | 带洞的样本存开不变。让两个主人占同一圈或让活动项指向未选中的行，分别被拦住 |
 | 10 | 核对「选」首次建列、补表和读写活动项，复用按几何类型查声明的现有路径 | 点、边、面各能选、换选、取消、撤销、重开。洞没有自己的选区 |
 | 11 | 共用读圈、换算、缓存和补算。两种几何各交切法 | 空窗墙切出 8 个三角形，总面积等于外框面积减去窗洞面积，窗内无覆盖。另验两洞、桥、缝。mesh 的[冻结样本](../test/frozen-texel-samples.test.ts)逐字不变 |
 | 12 | 在[读法表](../src/app/geometry-readings.ts#L16)接上三角形、吸附、显示和每一格归谁，核对拾取、高亮及最终硬边 | 从手写文件走到视口，开窗、装玻璃两种状态都画得对、点得中、吸得到、选得中，存了再开仍然一样 |
@@ -107,7 +109,7 @@
 | [每一格归谁](../src/derived-data/texel-owners/index.ts#L105) | 每面一块的来历不变。`pieceOf` 逐圈规范化，`samePiece` 比较圈界和坐标，`polygonOn`、取样和照片带圈界。`reach` 对所有圈一起算奇偶，只在真实边界上裁剪取最近点。格心在洞内但格子跨窗框，仍按正面积相交判。空间位置照原三角形插值 |
 | [画布位置](../src/utilities/place-on-canvas/index.ts#L19) | 显示和格子逐圈闭合后合计有向面积再取绝对值，任一角无效则整面无位置。用手写角列验，不接材质、展 UV 或绘制工具 |
 
-**按列传变动。** 用户 12 月 21 日同意「让这个步骤准确报告自己改变的列」。[现在有步骤就会报整表更换](../src/derived-data/derived-attributes/index.ts#L125)。给[步骤](../src/derived-data/derived-attributes/step.ts#L28)一个可选的列依赖声明，由硬边步骤说明读 `edge.smooth` 和 `edge.sharp_edge`，只派生最终 `edge.sharp_edge`。行和列都没增删时按[写过的列](../src/document-model/undo/arrays.ts#L169)传原账，依赖列被写过才并入这列。保持行号本身不能推出列依赖。活行变化、增删列、未知步骤或步骤清单变化仍保守重建。
+**按列传变动。** 用户 12 月 21 日同意「让这个步骤准确报告自己改变的列」。[现在有步骤就会报整表更换](../src/derived-data/derived-attributes/index.ts#L125)。给[步骤](../src/derived-data/derived-attributes/step.ts#L28)一个可选的列依赖声明，由硬边步骤说明读 `edge.smooth`，只派生最终 `edge.sharp_edge`。行和列都没增删时按[写过的列](../src/document-model/undo/arrays.ts#L169)传原账，依赖列被写过才并入这列。保持行号本身不能推出列依赖。活行变化、增删列、未知步骤或步骤清单变化仍保守重建。
 
 验已有列上只改软硬，显示与吸附对象更新、切面不动。只动选择不重切，只挪点能补算。另验只改平面不挪点、隐藏再显示玻璃、撤销与补算都和从头算一致。洞、平面、拓扑和单位变化重建。拓扑变化后只算局部仍是[观察项](20261218-brep-workorder.md#L257)。
 
