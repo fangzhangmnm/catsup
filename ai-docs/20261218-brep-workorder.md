@@ -195,6 +195,8 @@
 
 ### 第三段：引擎，无头（刀表由第 8 刀写）
 
+**写这一段的刀表时先排进去的一条**（第 9 刀验收，2026-12-21，Claude Fable 5.2；user：「记」）：planar_brep 的规矩每条命令之后只查碰过的行（`src/document-model/geometry-type/planar-brep.ts` 的 `checkTouched`），现在只有 `test/planar-brep-geometry-type.test.ts` 里手写的几条坏例子在测；公共随机乱走还走不到它，因为没有写这种几何的命令。引擎的命令进了乱走之后，加一条对照：每一步「只查碰过的行」的结论和「整份查」（`checkAll`）的结论一样。
+
 现在只有大致的顺序（第 7 刀可以改）：数学小库补齐 → 照来历带列收成小库 → 底座 → 结算机 → 动词全量（加边、擦边、擦面、焊、溶解点、挪、推拉、跟随、吸收、整份变换、从三角形建）→ 声明九件事、新建子物体多一种硬表面体 → 老内核的随机操作守卫、局部和全局的对拍搬到新的线上。
 
 - 结算机那几刀的方案和验收用 Fable，施工用 Opus。
@@ -235,7 +237,7 @@
 | 4 | 做了（2026-12-21，Codex（GPT-6））。[设计清单](20261221-planar-brep-reading-contract.md)与[测量](../experiments/20261221-brep-reading-cost/README.md)，见第十五节。只动文档和实验脚本 |
 | 7、8 | 没做 |
 | 5、6 | 做完了（元婴返工工单十一刀，2026-12-18） |
-| 9 | 已施工，待 Fable 验收（GPT-6.2 Sol（Codex，型号由用户在本次会话确认）· 2026-12-21 · `7a2a03970`）。[登记与规矩](../src/document-model/geometry-type/planar-brep.ts)、[窗洞样本与损坏拒读](../test/planar-brep-geometry-type.test.ts)。`npm test` 1613 过、0 红、3 待办，红线和画画内核也过。合回本地 main 后完整随机乱走 42 过、0 红、1 待办。`npm run typecheck` 仅报 [旧的两处测试类型错误](../test/open-command-whole.test.ts#L270)，已在基线 `93837b77f` 复现。 |
+| 9 | 做了，验收过（2026-12-21，Claude Fable 5.2：对着数据契约第二、四节读了代码，没有漂移；在 `d100e21b2` 上重跑 `npm test` 1613 过、0 红，类型检查只有既有的两处；完整随机乱走没重跑。留下的一条 = 第三段开头）。施工 = （GPT-6.2 Sol（Codex，型号由用户在本次会话确认）· 2026-12-21 · `7a2a03970`）。[登记与规矩](../src/document-model/geometry-type/planar-brep.ts)、[窗洞样本与损坏拒读](../test/planar-brep-geometry-type.test.ts)。`npm test` 1613 过、0 红、3 待办，红线和画画内核也过。合回本地 main 后完整随机乱走 42 过、0 红、1 待办。`npm run typecheck` 仅报 [旧的两处测试类型错误](../test/open-command-whole.test.ts#L270)，已在基线 `93837b77f` 复现。 |
 | 10–12 | 未施工，先后见第五节 |
 | 13 | 做了（2026-12-20，Claude Fable 5.2）：只动文档，没跑测试；提交直接在本地 main 上。做出来的样子 = 第十三节 |
 | 14 | 没做（第 1 刀谈出来另加的） |
