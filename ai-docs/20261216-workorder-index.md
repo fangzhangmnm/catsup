@@ -43,7 +43,7 @@
 
 ## 做完的，只当记录
 
-部件引擎工单（十刀，`20261204-part-engine-workorder.md`）、文件协议收尾工单（六刀，`20261204-file-protocol-closing-workorder.md`）、修改器工单第一期（七刀，`20261207-modifier-workorder.md`）、画风工单（三刀，`20261209-look-workorder.md`）、改名施工工单（`20261211-renaming-workorder.md`）、给 API 加类型的工单（`20261212-typed-api-workorder.md`）、平滑工单（六刀，`20261214-smoothing-workorder.md`）、手势工单（一刀，`20261215-gesture-record-workorder.md`）。
+部件引擎工单（十刀，`20261204-part-engine-workorder.md`）、文件协议收尾工单（六刀，`20261204-file-protocol-closing-workorder.md`）、修改器工单第一期（七刀，`20261207-modifier-workorder.md`）、画风工单（三刀，`20261209-look-workorder.md`）、改名施工工单（`20261211-renaming-workorder.md`）、给 API 加类型的工单（`20261212-typed-api-workorder.md`）、平滑工单（六刀，`20261214-smoothing-workorder.md`）、手势工单（一刀，`20261215-gesture-record-workorder.md`）。顶替父物体工单（两刀，2026-12-17 做完，`20261217-replace-parent-workorder.md`；Claude Code 2026-12-22 补进索引）。
 
 ## 并进别处的、会过时的
 
