@@ -90,3 +90,4 @@ function withOwned(reader: AssetReader, asset: Guid): readonly Guid[];
 - 名单里没人用的排在每一组前面。展开着哪些只在这扇窗里记着，不进文件。
 - 第五节四条都有测试（`test/orphan-cleanup.test.ts`）；公共随机乱走加了一段（`document-walk.test.ts`）：清过之后在用的每一样都没变。第 2 条只测了整个交互装着时清、撤销不抛，没有单独造「面板正指着被删的东西」（指针指的都是从场景走得到的，清不掉）。
 - 截图脚本 = `node scripts/probe-resources-shot.mjs <输出文件夹>`。
+- 没做的都收在 UX 表第 146 件，强删在愿望单第 58 件。Claude Code · 2026-12-22
