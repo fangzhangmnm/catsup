@@ -34,6 +34,7 @@
 - **硬边**　第一节第 17 刀修订撤回了“未标 smooth 就是硬边”的说法。沿 mesh 查[平滑工单](20261214-smoothing-workorder.md)、[手标](../src/mesh/edge-mark-rules.ts)、[按角度平滑](../src/systems/modifiers/smooth-by-angle.ts)和[最终边标记](../src/derived-data/evaluated-edge-mark/index.ts)。方向仍可调整。当前纪元不让修改器处理这种新几何，谁算自动硬边留给第 4 刀。〔2026-12-21，Claude Fable 5.2 照 user 同日定的改〕12-21 定了：planar-brep 只存 `smooth` 一列，没标就是硬，没有自动，见[数据契约](20261220-planar-brep-data-contract.md)第二节。“只重算动过的面”和“把对齐与推断当一个读者”仅为观察。
 - **代价和范围**　[旧内核评估](20261218-brep-old-kernel-evaluation.md)及其[测量脚本](../experiments/20261218-brep-old-kernel-measure/)可复查。工单第一节后来的修订优先考虑小改动的局域性。精度、坐标范围和试行数值看第十三节。空间索引看数据契约第九节，算法尚可选。
 - **吸附与推断**　[对齐盘点](20261220-brep-alignment-inventory.md)第二至六节区分老求解器、新代码实际读入、尚未接线处及候选范围。结合数据契约第十节和工单第五节核对平面来源。附近有哪些几何和哪些对象应该参与推断是两个问题。
+- **派生数据怎么知道哪几行变了**　[行级订阅的设计](20261221-yuanying-row-level-subscription-design.md)（Claude Fable 5.2，2026-12-21，BRep 工单第 21 刀）。口经用户同日批准，尚未施工（第 23 刀）；死活细到行和整本账一个开关为试行。动订阅变动的口、给派生数据加按行的补法之前先读。
 
 ## 其他专题
 
