@@ -59,6 +59,11 @@ export interface EpsSet {
   hit: number; snap: number; planeNear: number; tap: number; drag: number;
 }
 
+/** 贴在面上：从一点沿视线往眼睛（viewDir）量，这么近（米）之内碰到的面不算挡住它。拾取和对齐的遮挡都用这一个。
+ *  不是共面容差：那个量的是点到平面的垂直距离。登记 = ai-docs/20261216-render-correctness-and-precision.md 第五节第 17 行。
+ *  BRep 第 25 刀（2026-12-21 Claude Code）：原来拾取的 SURFACE、对齐的 SURFACE_OFFSET 各写一份，合成这一处，数没改。 */
+export const SURFACE_OFFSET = 1e-5;
+
 export interface PointerFrame {
   ray(x: number, y: number, vp: Viewport): Ray;
   distTo(x: number, y: number, p: Pt3, vp: Viewport): number;

@@ -9,7 +9,7 @@
 //   ② 三级各拾一个候选：点、边取容差之内度量上最近的；面取沿射线最近的（两面都算）。几级都拾到了 = 交给裁决（resolve），
 //      两两一对按比例分地方（PickShares；2026-12-11，user：「对应该这么做」）。容差是上限，比例只在容差之内分；优先级只是三个比例取多少，不是谁独占。
 //   ③ 点、边只在看得见的时候参赛：从它沿 pf.viewDir 往眼睛那边，碰到别的三角形 = 被挡住，不算。
-//      贴在面上（沿视线 SURFACE 之内）不算挡。
+//      贴在面上（沿视线 SURFACE_OFFSET 之内）不算挡。
 //   ④ 一个点不被自己挨着的面挡；边上的点不被这条边两侧的面挡（按角的表判挨着，不按贴不贴在平面上判）。
 //   ⑤ X 光 = 永远不挡；X 光时只拾点和边，不拾面。
 //   ⑥ 点 / 边 / 面三个开关，关掉的那一级不参赛，下一级顶上。点自己的半径可以单给。给了 kindsOnly = 开关只管它认的那几份，别的几份三级都参赛（2026-11-30）。
@@ -26,7 +26,7 @@
 //   投影靠不住的（离眼睛比近平面还近、在背后）索引放进常驻表，候选那一点自己靠不住 = 全扫。没给索引 = 全扫。两边交回的一样。
 // 代价（指导意见）：给了索引 = 附近格子里的候选数 × 它那一格的三角形；没给 = 随全场的三角形数涨。
 import type { Guid } from "../../document-model/asset-workpiece/index.ts";
-import type { PointerFrame, Ray, Viewport } from "../pointer-frame/index.ts";
+import { SURFACE_OFFSET, type PointerFrame, type Ray, type Viewport } from "../pointer-frame/index.ts";
 import { liveOf, type LivePart } from "../../derived-data/snap-world/live.ts";
 import type { SnapWorld } from "../../derived-data/snap-world/index.ts";
 import { hypot } from "../../utilities/exact-math/index.ts";
@@ -96,9 +96,6 @@ export interface ExtraSnapTargets {
 }
 /** 点中了调的人带来的吸附对象：kind = 哪一种；index = 那一种里第几个；at = 点中的地方（世界坐标，米）；线段另交 t（从第一头量，0 到 1）。 */
 export interface ExtraSnapTargetHit { readonly domain: "extra"; readonly kind: "point" | "segment" | "tri"; readonly index: number; readonly at: Vec3; readonly t?: number }
-
-/** 贴在面上：沿视线这么近（米）之内碰到的面不算挡（意思同老的 occludedBy 用的共面容差 10 微米）。 */
-const SURFACE = 1e-5;
 
 /** world = 吸附的世界（src/derived-data/snap-world；cache.world 交的；藏着的、指着不在的、读不懂的本来就不在里面）；index = 这台相机下的屏幕索引（cache.index），不给 = 全扫。 */
 export function pickAt(world: SnapWorld, index: ScreenIndex | null, pf: PointerFrame, vp: Viewport, x: number, y: number, opts: PickOptions & { readonly extraSnapTargets: ExtraSnapTargets }): PickHit | ExtraSnapTargetHit | null;
@@ -258,7 +255,7 @@ function occlusionOf(P: readonly LivePart[], index: ScreenIndex | null, pf: Poin
         const t = N ? N[j] : j;
         if (lp === self && own(T.face[t])) continue;
         const s = hitTri(p.x, p.y, p.z, d.x, d.y, d.z, lp.wp, C[3 * t], C[3 * t + 1], C[3 * t + 2]);
-        if (s > SURFACE) return true;
+        if (s > SURFACE_OFFSET) return true;
       }
     }
     return false;

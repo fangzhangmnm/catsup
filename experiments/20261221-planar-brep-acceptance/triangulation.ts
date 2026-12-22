@@ -228,9 +228,9 @@ const shown = (r: readonly (readonly [number, number])[]) => JSON.stringify(r.ma
 describe("planar_brep 验收 · 第 12 刀：直线和覆盖的相交区间（独立写的）", () => {
   it("设计清单第 2 节的三条线：穿窗、只碰窗角、沿上框", () => {
     const cut = cutAndCheck("墙开一扇窗", [rect(0, 0, 4, 4), reversed(rect(1, 1, 3, 3))], FLAT, rng(1));
-    eq(shown(lineTriangleIntervals({ x: 1, y: 0 }, trianglesFrom(cut, [0, 2]))), "[[0,1],[3,4]]", "y = 2 穿窗");
-    eq(shown(lineTriangleIntervals({ x: 1, y: 1 }, trianglesFrom(cut, [0, 2]))), "[[0,2]]", "y = x + 2 只碰左上窗角");
-    eq(shown(lineTriangleIntervals({ x: 1, y: 0 }, trianglesFrom(cut, [0, 3]))), "[[0,4]]", "y = 3 沿上框");
+    eq(shown(lineTriangleIntervals({ x: 1, y: 0 }, trianglesFrom(cut, [0, 2]), 1e-12)), "[[0,1],[3,4]]", "y = 2 穿窗");
+    eq(shown(lineTriangleIntervals({ x: 1, y: 1 }, trianglesFrom(cut, [0, 2]), 1e-12)), "[[0,2]]", "y = x + 2 只碰左上窗角");
+    eq(shown(lineTriangleIntervals({ x: 1, y: 0 }, trianglesFrom(cut, [0, 3]), 1e-12)), "[[0,4]]", "y = 3 沿上框");
   });
   it("随机的面上随机的线（不过顶点、不平行于边）：照三角形求的区间 = 照圈的边求的区间", () => {
     const rnd = rng(77);
@@ -241,7 +241,7 @@ describe("planar_brep 验收 · 第 12 刀：直线和覆盖的相交区间（�
       for (let j = 0; j < 25; j++) {
         // 起点在半格上、方向的两个分量取大的奇数和偶数：不过整数的顶点，也不和格子上常见的边平行
         const o: P2 = [Math.floor(rnd() * 60) + 0.5, Math.floor(rnd() * 60) + 0.25], d: P2 = [2 * Math.floor(rnd() * 40) + 101, 2 * Math.floor(rnd() * 80) - 80 + (rnd() < 0.5 ? 1 : 0) * 0 + 1000 * (rnd() < 0.2 ? 1 : 0) + 7];
-        const want = intervalsByRings(rings, o, d), got = lineTriangleIntervals({ x: d[0], y: d[1] }, trianglesFrom(cut, o));
+        const want = intervalsByRings(rings, o, d), got = lineTriangleIntervals({ x: d[0], y: d[1] }, trianglesFrom(cut, o), 1e-12);
         eq(got.length, want.length, `随机 ${k} 线 ${j}：区间的个数（照三角形 ${shown(got)}，照圈 ${shown(want)}）`);
         for (let i = 0; i < want.length; i++) assert(Math.abs(got[i][0] - want[i][0]) < 1e-9 && Math.abs(got[i][1] - want[i][1]) < 1e-9, `随机 ${k} 线 ${j}：第 ${i} 段 照三角形 ${shown(got)}，照圈 ${shown(want)}`);
         compared++; pieces += want.length;
