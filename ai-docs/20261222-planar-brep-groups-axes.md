@@ -98,7 +98,7 @@
 
 **名额按工具子步在全场共用。** [老工具](../src/editor/editor.ts#L3166)最多 3 点、2 边，[悬停 300 ms](../src/controller/feel.ts#L129)，[拖动停留 120 ms](../src/editor/tools/draw.ts#L101)[只补点](../src/editor/editor.ts#L3891)。**起点和当前绘图轴的交点**不占名额。[代码里的 `O = F.origin`](../src/systems/snap/align/targets.ts#L107)指当前坐标架的交点。别组再多也不多一套常驻轴线。比如在甲充了两点，在乙充了一点，再在丙充一个新点，最早那个点退出。画完线自动充两端的 9 月做法已于 10 月撤掉。次数和时长是老实现的对照值。
 
-**零充能也可能拥挤。** [32 张板的例子](talks/20261222-brep-charge.md#L53)仍可有 496 段有限交线。三点两边只约束额外的推断来源。第 24 刀仍要决定候选拥挤、触控给边充能和其他推断。悬停、按下、拖动和落定须读到同一份来源。[取点](../src/systems/snap/align/point.ts#L40)收充能边，[选平面](../src/systems/snap/align/plane.ts#L93)还没转交边。
+**零充能也可能拥挤。** [32 张板的例子](talks/20261222-brep-charge.md#L53)仍可有 496 段有限交线。三点两边只约束额外的推断来源。〔12-22 续，GPT-6 · Codex〕[第 24 刀设计稿](20261222-brep-inference.md)记了用户选定的推断和拖动充边提案，密集处两种做法等接上工具再比。悬停、按下、拖动和落定须读到同一份来源。[取点](../src/systems/snap/align/point.ts#L40)收充能边，[选平面](../src/systems/snap/align/plane.ts#L93)还没转交边。
 
 ### 排序和接线草案
 
