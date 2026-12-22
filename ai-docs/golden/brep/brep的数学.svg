@@ -360,8 +360,8 @@
 <text x="32.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edge_chain</text>
 <text x="652.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（user 2026-12-20：「同意」；推断要圆心）：施工排在结算机和基本的 operator 之后</text>
 <rect x="24" y="2916.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧（定义）</text>
-<text x="652.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进；侧上的值（背面、材质）归第 14 刀和材质纪元</text>
+<text x="32.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧和正背标记</text>
+<text x="652.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（第 14 刀存法待审）。材质归材质纪元</text>
 <rect x="24" y="2944.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2961.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
 <text x="652.0" y="2961.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：跟着代码走，不进文件</text>
