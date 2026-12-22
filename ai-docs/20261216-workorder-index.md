@@ -22,7 +22,6 @@
 | 画风和 UX 之间的接口工单 | `20261215-look-ux-interface-workorder.md` | 11 刀；第 2 刀做了，别的没核 |
 | 天空盒工单 | `20261215-skybox-workorder.md` | 进行中 |
 | 绘制返工工单（暂名） | `20261216-paint-rework-workorder.md` | 二十四刀（第 18–24 刀 12-17 加：画的底座一张画只拿画画的一个装配根；刀表 = 那一页后一个第三十四节，第 19、18、23、20、21、24 刀 12-17 做了；剩下的和先后 = 那一页第三十五节：16 → 25 → 22，下一刀 = 第 16 刀（搬 texel 整件，34.17「第 16 刀定了」））；别的都验收过 = 第二十四、二十九、三十二节。|
-| 层次控件工单 | `20261217-hierarchy-control-workorder.md` | 2026-12-17 开：大纲窗的层级、图层、以后的资源几页共用一套交互；四刀，第 1、2、3 刀做了（12-17）；第 4 刀 = 绘制工单第 92 刀（图层组），12-17 重写（那一页第十节）、拆成第 4 刀（画画那一半）和第 5 刀（三维那一半），画画那一半 user 批了，可以开 |
 | UI 预制件工单 | `20261216-prefab-workorder.md` | 7 刀都做了（12-16） |
 | 输入模块施工单 | `20261211-input-module-workorder.md` | 编了刀的都做了：第 26 刀的设计、第 27–31 刀 12-17 做了 |
 | 刷选的面（单刀） | `20261211-workorder-circle-select-faces.md` | 页上没写状态，没核 |
@@ -43,7 +42,7 @@
 
 ## 做完的，只当记录
 
-部件引擎工单（十刀，`20261204-part-engine-workorder.md`）、文件协议收尾工单（六刀，`20261204-file-protocol-closing-workorder.md`）、修改器工单第一期（七刀，`20261207-modifier-workorder.md`）、画风工单（三刀，`20261209-look-workorder.md`）、改名施工工单（`20261211-renaming-workorder.md`）、给 API 加类型的工单（`20261212-typed-api-workorder.md`）、平滑工单（六刀，`20261214-smoothing-workorder.md`）、手势工单（一刀，`20261215-gesture-record-workorder.md`）。顶替父物体工单（两刀，2026-12-17 做完，`20261217-replace-parent-workorder.md`；Claude Code 2026-12-22 补进索引）。
+部件引擎工单（十刀，`20261204-part-engine-workorder.md`）、文件协议收尾工单（六刀，`20261204-file-protocol-closing-workorder.md`）、修改器工单第一期（七刀，`20261207-modifier-workorder.md`）、画风工单（三刀，`20261209-look-workorder.md`）、改名施工工单（`20261211-renaming-workorder.md`）、给 API 加类型的工单（`20261212-typed-api-workorder.md`）、平滑工单（六刀，`20261214-smoothing-workorder.md`）、手势工单（一刀，`20261215-gesture-record-workorder.md`）。顶替父物体工单（两刀，2026-12-17 做完，`20261217-replace-parent-workorder.md`；Claude Code 2026-12-22 补进索引）、层次控件工单（五刀，含图层组，`20261217-hierarchy-control-workorder.md`；Claude Code · 2026-12-22 挪过来）。
 
 ## 并进别处的、会过时的
 
