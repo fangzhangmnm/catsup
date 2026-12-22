@@ -52,15 +52,15 @@
 <text x="168.0" y="735.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">从 P 里去掉该归属的骨架之后，剩下的部分的一个有界的连通分支。</text>
 <rect x="24" y="746.5" width="900" height="28" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="763.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面</text>
-<text x="168.0" y="763.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">它带着的平面 P 和 P 上的一块区域 R。没有厚度，没有朝向。</text>
+<text x="168.0" y="763.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">它带着的平面 P 和 P 上的一块区域 R。没有厚度。几何本身不规定哪侧为正。</text>
 <rect x="24" y="774.5" width="900" height="45" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="791.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面的 loop</text>
 <text x="168.0" y="791.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">R 的边界落在骨架上的部分的一个连通分支，写成首尾相接的一圈带方向的边。挨着 R 外面无界那一块的是外 loop，其余每个是一个</text>
 <text x="168.0" y="808.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">洞。</text>
 <rect x="24" y="819.5" width="900" height="45" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="836.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">面的一侧</text>
-<text x="168.0" y="836.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">P 把空间分成两个开的半空间。面的一侧 = 这张面和其中一个半空间配成的一对。每张面恰好两侧；两侧对称，没有哪一侧叫正面。等</text>
-<text x="168.0" y="853.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">价的两种说法（右手定则对应）：P 的两个单位法向之一；沿外 loop 走的两个方向之一。【判断】</text>
+<text x="168.0" y="836.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">P 把空间分成两个开的半空间。面的一侧 = 这张面和其中一个半空间配成的一对。每张面恰好两侧。可以用 P 的两个单位法向或外 </text>
+<text x="168.0" y="853.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">loop 的两个走向来区分两侧，按右手定则对应。</text>
 <rect x="24" y="864.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="881.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">同侧</text>
 <text x="168.0" y="881.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">共面的两张面，对着同一个半空间的两个侧。</text>
@@ -69,8 +69,8 @@
 <text x="168.0" y="909.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">在一条边的内部取一点，取一个足够小的球，去掉挂在这条边上的所有面，剩下几个楔形。挨着同一个楔形的两个侧，叫隔着这条边相</text>
 <text x="168.0" y="926.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">邻。边只挂一张面时，这张面的两侧互相相邻。【判断】</text>
 <rect x="24" y="937.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="954.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">侧上的值</text>
-<text x="168.0" y="954.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">「背面」、材质这一类，是全体的侧这个集合上的函数。现在没有；归 BRep 工单第 14 刀。</text>
+<text x="32.0" y="954.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">正面和背面</text>
+<text x="168.0" y="954.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每张面指定一侧为正，另一侧为背。莫比乌斯带也逐面区分，不要求整片朝向一致。两侧可分别上材质（user 12-22，第 14 刀）。</text>
 <rect x="24" y="965.5" width="900" height="62" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="982.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">edge_chain</text>
 <text x="168.0" y="982.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一串有先后的边，相邻两条有公共端点；首尾相接叫闭合。种类 circle、arc、polyline；circle 和 arc 带参数（圆心、半径、法</text>
@@ -159,8 +159,7 @@
 <text x="1436.0" y="925.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="middle">边挂 3 张面：3 个楔形</text>
 <text x="1436.0" y="942.5" font-size="11.5" fill="#444" font-weight="normal" text-anchor="middle">每个楔形挨着相邻两张面各一侧</text>
 <text x="958.0" y="965.5" font-size="12" fill="#666" font-weight="normal" text-anchor="start">红点 = 边；黑线 = 挂在边上的面；一种颜色 = 一个楔形。</text>
-<text x="958.0" y="985.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">把相邻的侧连起来：封闭的方块连成 2 片（外面、里面）；一张开口的片连成 1 片；莫比乌斯带连</text>
-<text x="958.0" y="1004.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">成 1 片。「背面」、材质以后是定义在侧上的值（第 14 刀）。</text>
+<text x="958.0" y="985.5" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">沿莫比乌斯带走一圈会回到反侧，每张面仍一正一背。检查朝向时不绕开口边缘。</text>
 <text x="24.0" y="1116.5" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D3　不变量</text>
 <text x="127.0" y="1116.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">每条命令做完都成立。同一份 brep 内，散几何一起算，各组单独算。点、边、面和链不跨组共用。</text>
 <text x="24.0" y="1136.5" font-size="13.5" fill="#111" font-weight="bold" text-anchor="start">1.</text>
@@ -338,8 +337,8 @@
 <text x="38.0" y="2669.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">面，不重新优化；两张的平面都行时，取让最大偏差小的那一个。（user 2026-12-19：「</text>
 <text x="38.0" y="2688.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">赞」）</text>
 <rect x="602.0" y="2452.0" width="934.0" height="266.0" rx="8" fill="#eef4fb" stroke="#1f5fbf" stroke-width="1.5"/>
-<text x="616.0" y="2478.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">算数的：哪些点是散几何，哪些同组。点在哪；哪两个点之间有边；每张面的 P 和 R；标记；每个 edge_chain 的成员、先后、种类、参数（第 7 刀提议</text>
-<text x="616.0" y="2497.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">计入断口）；以后还有侧上的值。</text>
+<text x="616.0" y="2478.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">算数的：哪些点是散几何，哪些同组。点在哪；哪两个点之间有边；每张面的 P、R 和正侧；标记；每个 edge_chain 的成员、先后、种类、参数（第 7 刀</text>
+<text x="616.0" y="2497.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">提议计入断口）；以后还有侧上的值。</text>
 <text x="616.0" y="2521.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">不算数的：组号和绘图轴不影响几何相等。编号和先后；一个 loop 从哪条边数起、朝哪个方向存；几个洞谁先谁后；平面的法向取正还是取反；同一张平面</text>
 <text x="616.0" y="2540.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">由哪三个位置写出；存法里哪一侧排在前面。</text>
 <text x="616.0" y="2564.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">平面：面带着哪个平面值是算数的。两份 brep 别的都一样、平面的值只差在容差以内，不算同一份。</text>
@@ -361,7 +360,7 @@
 <text x="652.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（user 2026-12-20：「同意」；推断要圆心）：施工排在结算机和基本的 operator 之后</text>
 <rect x="24" y="2916.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧和正背标记</text>
-<text x="652.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（第 14 刀存法待审）。材质归材质纪元</text>
+<text x="652.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进。逐面一正一背（第 14 刀，编码待审）。材质归材质纪元</text>
 <rect x="24" y="2944.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2961.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
 <text x="652.0" y="2961.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：跟着代码走，不进文件</text>
