@@ -363,7 +363,7 @@
 <rect x="24" y="2888.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="2905.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">4　朝画它的人</text>
 <text x="186.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有可用邻面，或两边打平</text>
-<text x="491.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">朝画它的人，地面也一样。人在屋内抬头画孤立天花板，正面朝下。命令只带指向画者的方向。转到另一侧再改尺寸仍用第一次的方向。</text>
+<text x="491.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">地面也朝画它的人。VR 取落笔时双眼中点所在侧。眼睛在下方画孤立天花板，手柄伸到上方，正面仍朝下。改尺寸沿用原方向。</text>
 <rect x="24" y="2916.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="2933.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">5　无可用方向</text>
 <text x="186.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没给方向，或方向与面平行</text>
