@@ -18,7 +18,7 @@
 
 - **读角。** 从 [`readMesh`](../lib/mesh/index.ts#L39)抽出顺 `corner.next` 回到起点的走法。每面先外圈，后接洞。活的 `hole` 行按面归一遍，面内按洞行号排。死面占空段。由登记的做法决定要不要读洞，mesh 即使有同名用户表也不读。
 - **定位。** 例中 `ringStart=[0,8,12]`。有洞时才附 `firstHole=[0,1,1]` 和 `holeAt=[4]`。面 `f` 的洞首为 `holeAt[firstHole[f]..firstHole[f+1])`，各指向整份角数组中的一格。逐圈遍历函数交每圈的左闭右开范围，只有需要相邻、绕向或闭合的代码用它。
-- **切面。** 三角形三个数仍是相对本面首角的下标。同一点在圈里出现两次，两个角各有身份。[mesh 原切法](../src/utilities/geometry/ring.ts#L51)不动。planar-brep 一圈也可能有[桥和缝](golden/brep/brep的数学.md#L135)，统一从存着的平面取基，用格数之差投影，输出绕向跟外圈，保留原点位。几何小库以现有[耳切和翻边](../src/utilities/geometry/triangulate.ts#L23)为起点，传洞首，逐圈约束真边。检查重复点、共线中间点和桥两侧的角都能追溯。切坏不能交半张面或填洞兜底。
+- **切面。** 三角形三个数仍是相对本面首角的下标。同一点在圈里出现两次，两个角各有身份。[mesh 原切法](../src/utilities/geometry/ring.ts#L51)不动。planar-brep 一圈也可能有[桥和缝](golden/brep/brep的数学.md#L149)，统一从存着的平面取基，用格数之差投影，输出绕向跟外圈，保留原点位。几何小库以现有[耳切和翻边](../src/utilities/geometry/triangulate.ts#L23)为起点，传洞首，逐圈约束真边。检查重复点、共线中间点和桥两侧的角都能追溯。切坏不能交半张面或填洞兜底。
 - **容量。** 共 `m` 个角、`h` 个独立洞，不加新点，每接入一个洞临时多走两个角，预留 `m + 2h − 2` 个三角形，空段为零。真桥来回已在 `m` 中。同步改[分配、草稿和越界检查](../src/derived-data/tri-mesh/boundary.ts#L42)，读取仍认 `triCount`。不把临时连线写进几何。
 
 [第三刀第五节](20261220-planar-brep-data-contract.md#L111)提到用一条辅助桥表示 mesh 的洞。现有 [mesh 校验](../src/document-model/geometry-type/mesh.ts#L144)禁止同面重复点，一条边来回走通不过。这里不放宽 mesh，也不借它模拟带洞样本。

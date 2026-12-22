@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="3131" viewBox="0 0 1560 3131" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
-<rect width="1560" height="3131" fill="#fcfcfa"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="3353" viewBox="0 0 1560 3353" font-family="system-ui, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', sans-serif">
+<rect width="1560" height="3353" fill="#fcfcfa"/>
 <text x="24.0" y="34.0" font-size="24" fill="#111" font-weight="bold" text-anchor="start">三维 · planar-brep 的数学（硬表面的定义）</text>
 <text x="24.0" y="58.0" font-size="14" fill="#333" font-weight="normal" text-anchor="start">硬表面是什么：数据、不变量、容差、面的两侧。只写应然。怎么存 = 数据契约 ai-docs/20261220-planar-brep-data-contract.md（BRep 工单第 3 刀）；引擎怎么做 = 第 7 刀。</text>
 <text x="24.0" y="78.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">带引号的是 user 的原话；【判断】= Claude Fable 5.2 照依据推的，user 没说过；【试行】= user 2026-12-19 说先试、发现有坑再从头来的（每一条现在是哪一档、什么时候回头见文字版 N18）。 as-of 2026-12-22。</text>
@@ -70,7 +70,7 @@
 <text x="168.0" y="926.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">邻。边只挂一张面时，这张面的两侧互相相邻。【判断】</text>
 <rect x="24" y="937.5" width="900" height="28" fill="#f6f8f9" stroke="#ddd"/>
 <text x="32.0" y="954.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">正面和背面</text>
-<text x="168.0" y="954.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每张面指定一侧为正，另一侧为背。莫比乌斯带也逐面区分，不要求整片朝向一致。两侧可分别上材质（user 12-22，第 14 刀）。</text>
+<text x="168.0" y="954.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">每张面指定一侧为正，另一侧为背。莫比乌斯带也逐面区分，不要求整片朝向一致。两侧可分别上材质。新面朝向见 D6 续（第 14 刀）。</text>
 <rect x="24" y="965.5" width="900" height="62" fill="#fff" stroke="#ddd"/>
 <text x="32.0" y="982.5" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">edge_chain</text>
 <text x="168.0" y="982.5" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">一串有先后的边，相邻两条有公共端点；首尾相接叫闭合。种类 circle、arc、polyline；circle 和 arc 带参数（圆心、半径、法</text>
@@ -342,37 +342,63 @@
 <text x="616.0" y="2521.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">不算数的：组号和绘图轴不影响几何相等。编号和先后；一个 loop 从哪条边数起、朝哪个方向存；几个洞谁先谁后；平面的法向取正还是取反；同一张平面</text>
 <text x="616.0" y="2540.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">由哪三个位置写出；存法里哪一侧排在前面。</text>
 <text x="616.0" y="2564.0" font-size="13" fill="#222" font-weight="normal" text-anchor="start">平面：面带着哪个平面值是算数的。两份 brep 别的都一样、平面的值只差在容差以内，不算同一份。</text>
-<text x="24.0" y="2762.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D8　这一纪元进不进</text>
+<text x="24.0" y="2762.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D6 续　新面哪一侧为正</text>
+<text x="221.6" y="2762.0" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">在本次命令中定一次。朝向冲突也直接选出一侧，不翻旧邻面，不留待办。标「提案」的取舍待审，细则见 N8。</text>
 <rect x="24" y="2776.0" width="1512" height="28" fill="#37474f"/>
-<text x="32.0" y="2795.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一样</text>
-<text x="652.0" y="2795.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">这一纪元</text>
+<text x="32.0" y="2795.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">次序</text>
+<text x="186.0" y="2795.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">情形</text>
+<text x="491.0" y="2795.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">怎样选正面</text>
 <rect x="24" y="2804.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2821.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点、边、面（带洞，带着平面的值）、面的 hidden</text>
-<text x="652.0" y="2821.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<text x="32.0" y="2821.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">1　有原面</text>
+<text x="186.0" y="2821.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">切开、折开、复制、镜像、合并</text>
+<text x="491.0" y="2821.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">按原面两侧的对应关系继承。切开后每块都听原面。镜像时正侧跟着镜像。多来源相反时优先听命令明确的主体，未指定就取几何顺序第一张（并面取舍为提案）。</text>
 <rect x="24" y="2832.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2849.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 smooth、hidden</text>
-<text x="652.0" y="2849.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<text x="32.0" y="2849.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">2　推拉</text>
+<text x="186.0" y="2849.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">移动到新位置的面、新侧壁和新底</text>
+<text x="491.0" y="2849.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">推向哪一边都保留原面的正向。新侧壁从移过去的面接续，新底再接侧壁。孤立方片原先朝上，向上拉六面朝外，向下推六面朝里。</text>
 <rect x="24" y="2860.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2877.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 auxiliary</text>
-<text x="652.0" y="2877.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：共用的读法会读它；哪个 operator 写它没定</text>
+<text x="32.0" y="2877.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">3　接邻面</text>
+<text x="186.0" y="2877.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">其余新面有可接续的邻面</text>
+<text x="491.0" y="2877.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">从各自正面看，沿共边走向相反。提案是同次相连的新面一起选，分别加总两种选法能接上的共边长度，取总长较大的一种。相等走下一条。</text>
 <rect x="24" y="2888.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edge_chain</text>
-<text x="652.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（user 2026-12-20：「同意」；推断要圆心）：施工排在结算机和基本的 operator 之后</text>
+<text x="32.0" y="2905.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">4　朝画它的人</text>
+<text x="186.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没有可用邻面，或两边打平</text>
+<text x="491.0" y="2905.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">朝画它的人，地面也一样。人在屋内抬头画孤立天花板，正面朝下。命令只带指向画者的方向。转到另一侧再改尺寸仍用第一次的方向。</text>
 <rect x="24" y="2916.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧和正背标记</text>
-<text x="652.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进。逐面一正一背（第 14 刀，编码待审）。材质归材质纪元</text>
-<rect x="24" y="2944.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="2961.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
-<text x="652.0" y="2961.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：跟着代码走，不进文件</text>
-<rect x="24" y="2972.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="2989.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">uv_seam</text>
-<text x="652.0" y="2989.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后</text>
-<rect x="24" y="3000.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
-<text x="32.0" y="3017.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组</text>
-<text x="652.0" y="3017.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进。用户已定同一份几何里隔开粘连，不增加物体层级。第 18 刀的存法待审</text>
-<rect x="24" y="3028.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
-<text x="32.0" y="3045.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参考线、参考点、参考圆、参考球、绘图轴、「这一步动了哪些 element」</text>
-<text x="652.0" y="3045.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不参与几何定义。组自己的轴给画图用</text>
-<text x="24.0" y="3080.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">推论和注释（N1–N22：推论、loop 的特殊走法、谁归 author、tolerance relation 和 sorites 悖论、格的来历、缩放、面的两侧的检验和考古、词、没定的、给后面几刀的话）在同名的 .md 里，和这张图由同一个脚本生成。</text>
-<text x="24.0" y="3098.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">生成脚本 brep的数学.gen.py。Claude Fable 5.2（第 1 刀，2026-12-18）。GPT-6（小版本、变体未知）· Codex · 2026-12-22，第 7 刀勘误见文字版 N15。</text>
+<text x="32.0" y="2933.0" font-size="12.5" fill="#111" font-weight="bold" text-anchor="start">5　无可用方向</text>
+<text x="186.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">没给方向，或方向与面平行</text>
+<text x="491.0" y="2933.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">提案是取起始面法向按定义坐标 X、Y、Z 顺序第一个非零分量为正的一侧，其余面从它接续。</text>
+<text x="24.0" y="2984.0" font-size="17" fill="#111" font-weight="bold" text-anchor="start">D8　这一纪元进不进</text>
+<rect x="24" y="2998.0" width="1512" height="28" fill="#37474f"/>
+<text x="32.0" y="3017.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">哪一样</text>
+<text x="652.0" y="3017.0" font-size="12.5" fill="#fff" font-weight="bold" text-anchor="start">这一纪元</text>
+<rect x="24" y="3026.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3043.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">点、边、面（带洞，带着平面的值）、面的 hidden</text>
+<text x="652.0" y="3043.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<rect x="24" y="3054.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3071.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 smooth、hidden</text>
+<text x="652.0" y="3071.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进</text>
+<rect x="24" y="3082.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3099.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">边的 auxiliary</text>
+<text x="652.0" y="3099.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：共用的读法会读它；哪个 operator 写它没定</text>
+<rect x="24" y="3110.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3127.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">edge_chain</text>
+<text x="652.0" y="3127.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进（user 2026-12-20：「同意」；推断要圆心）：施工排在结算机和基本的 operator 之后</text>
+<rect x="24" y="3138.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3155.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">面的两侧和正背标记</text>
+<text x="652.0" y="3155.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进。每张面存一个 bool，翻面不动圈（第 14 刀）。材质归材质纪元</text>
+<rect x="24" y="3166.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3183.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">D4 的几个数</text>
+<text x="652.0" y="3183.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进：跟着代码走，不进文件</text>
+<rect x="24" y="3194.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3211.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">uv_seam</text>
+<text x="652.0" y="3211.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">以后</text>
+<rect x="24" y="3222.0" width="1512" height="28" fill="#f6f8f9" stroke="#ddd"/>
+<text x="32.0" y="3239.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">组</text>
+<text x="652.0" y="3239.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">进。用户已定同一份几何里隔开粘连，不增加物体层级。第 18 刀的存法待审</text>
+<rect x="24" y="3250.0" width="1512" height="28" fill="#fff" stroke="#ddd"/>
+<text x="32.0" y="3267.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">参考线、参考点、参考圆、参考球、绘图轴、「这一步动了哪些 element」</text>
+<text x="652.0" y="3267.0" font-size="12.5" fill="#222" font-weight="normal" text-anchor="start">不参与几何定义。组自己的轴给画图用</text>
+<text x="24.0" y="3302.0" font-size="12.5" fill="#333" font-weight="normal" text-anchor="start">推论和注释（N1–N22：推论、loop 的特殊走法、谁归 author、tolerance relation 和 sorites 悖论、格的来历、缩放、面的两侧的检验和考古、词、没定的、给后面几刀的话）在同名的 .md 里，和这张图由同一个脚本生成。</text>
+<text x="24.0" y="3320.5" font-size="12.5" fill="#666" font-weight="normal" text-anchor="start">生成脚本 brep的数学.gen.py。Claude Fable 5.2（第 1 刀，2026-12-18）。GPT-6（小版本、变体未知）· Codex · 2026-12-22，第 7 刀勘误见文字版 N15。</text>
 </svg>
