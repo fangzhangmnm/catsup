@@ -786,8 +786,10 @@ describe("上岸表第 96 件：编辑引擎和读的系统断开；交给显示
     eq(fs.existsSync("src/freeform/display-geometry.ts"), false); eq(fs.existsSync("src/freeform/display.ts"), false);
     const view = fs.readFileSync("src/workpiece-view/scene-source.ts", "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
     eq(/subscribeChanges\s*\(\s*\{|AssetTouched|ShapeDisplay/.test(view), false, "显示入口不在元婴上开账、不替显示的几何记「哪几份要重拿」：它订阅派生数据");
-    const mesh = fs.readFileSync("src/derived-data/display-geometry/from-mesh.ts", "utf8").replace(/^\s*\/\/.*$/gm, "");
-    eq(/freeform|MeshView|referrers/.test(mesh), false, "做法不开编辑引擎的底座、不问元婴的反查（角起头的边直接读真相那一列）");
+    // BRep 第 25 刀（2026-12-21 Claude Code）：算法搬进两种几何共用的 boundary.ts，from-*.ts 只剩出口；两边都查，算法那一份要真的是算法（不是空壳）
+    const read = (f: string): string => fs.readFileSync(`src/derived-data/display-geometry/${f}`, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    eq(/geo\.column\("corner", "edge"\)/.test(read("boundary.ts")), true, "算法在 boundary.ts（角起头的边在这里读真相那一列）；搬走了就改这一条");
+    for (const f of ["boundary.ts", "from-mesh.ts", "from-planar-brep.ts"]) eq(/freeform|MeshView|referrers/.test(read(f)), false, `${f}：做法不开编辑引擎的底座、不问元婴的反查（角起头的边直接读真相那一列）`);
   });
   it("对照：编辑引擎里面 import 派生数据、吸附、引擎的接口都点得出来；工具和入口放得过", () => {
     eq(ffInnerBad("src/freeform/kernel/x.ts", `import type { DerivedTriMesh } from "../../derived-data/tri-mesh/index.ts";`).length, 1);

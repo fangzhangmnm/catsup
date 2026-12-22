@@ -96,9 +96,9 @@ export class OrbitCamera implements PointerFrame {
 
   halfW(vp: Viewport): number { return (this.halfH * vp.w) / (vp.full ?? vp.h); }
 
-  /** 世界 → 屏幕 px（桌面专属：框选与本类度量的内部算术；**不在 PointerFrame 契约里**——A17 后求解器只认度量）。透视：眼前 near 之内的点按 near 深度投影（有限值，不 NaN）。 */
   /** PointerFrame.project：屏幕索引用（= angularPx）。 */
   project(p: Pt3, vp: Viewport): { x: number; y: number } | null { return this.angularPx(p, vp); }
+  /** PointerFrame.projectRing：一圈点裁到近界再投（透视才裁；正交逐点投）。 */
   projectRing(ring: readonly Pt3[], vp: Viewport): ScreenPt[] {
     if (this.projection !== "persp") return ring.map((p) => this.angularPx(p, vp));
     const eye = this.eye(), forward = this.forward(), near = this.nearClamp();
@@ -112,6 +112,8 @@ export class OrbitCamera implements PointerFrame {
     return out;
   }
 
+  /** 世界 → 屏幕上的点（手感像素）：project、projectRing 和本类几个度量共用的内部算术；契约里的口是 project 和 projectRing，不是它。
+   *  透视：眼前 near 之内的点按 near 深度投影（有限值，不 NaN）。 */
   angularPx(p: Pt3, vp: Viewport): ScreenPt {
     if (this.projection === "persp") {
       const rel = sub3(p, this.eye());

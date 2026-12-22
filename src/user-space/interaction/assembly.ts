@@ -126,6 +126,8 @@ export function assembleInteraction(p: InteractionParts): Interaction {
   // 工具的选项 = 配置里各组拼出来的那一行（没改过的 = 表里的默认）；写配置只有交互内核，底座只在画布上点手柄时写手柄那一组
   /** 被挡住的拾不拾得到（X 光；编辑辅助的表 ./edit-aids.ts）：用户态里拾取要问的只有这一个口，底座和动作门拿的是同一个。 */
   const xray = (): boolean => readEditAids(wb, scene).picks_occluded;
+  /** 问某一层的软边这一刻画不画出来；画出来的软边才点得中。画 = 正在编辑的就是这一层，而且编辑辅助里软边那一样开着（./edit-aids.ts）。
+   *  和 xray 一样只在这里定义一次，底座、动作门和拾取拿的是同一个。 */
   const softEdgesVisible = (path: readonly string[]): boolean => {
     const active = layerPath();
     return path.length === active.length && path.every((p, i) => p === active[i]) && readEditAids(wb, scene).draws("soft_edge");

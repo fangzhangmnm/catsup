@@ -47,6 +47,7 @@ export interface ActionDeps {
   readonly snap: ReturnType<typeof openSnapCache>;
   /** X 光开没开（拾取不判遮挡）：交互的组装递，和递给底座的是同一个口；这里不读视图那一格。 */
   readonly xray: () => boolean;
+  /** 问某一层的软边这一刻画不画出来；画出来的软边才点得中。定义 = src/user-space/interaction/assembly.ts 的 softEdgesVisible；不递 = 软边都点不中。 */
   readonly softEdgesVisible?: (path: readonly string[]) => boolean;
   readonly registered: ReadonlySet<string>;
   readonly camAct: (f: (c: OrbitCamera) => void) => void;

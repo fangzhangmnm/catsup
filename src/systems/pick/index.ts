@@ -75,7 +75,7 @@ export interface PickOptions {
   /** kinds 只管哪几份（调的人按路径挑，比如只管正在编辑的这一层）；别的几份点、边、面都参赛。不给 = kinds 管所有的。 */
   readonly kindsOnly?: (path: readonly string[]) => boolean;
   readonly xray?: boolean;
-  /** 这份摆放是否画显式软边。专用工具可统一返回 true。 */
+  /** 问某一层的软边这一刻画不画出来；画出来的软边才点得中。定义 = src/user-space/interaction/assembly.ts 的 softEdgesVisible；不递 = 软边都点不中。专用工具可以一律答 true。 */
   readonly softEdgesVisible?: (path: readonly string[]) => boolean;
   /** 调的人带来的吸附对象（2026-12-02；口和名字 user 定的）：和世界里的一起参赛，规矩见 ExtraSnapTargets。 */
   readonly extraSnapTargets?: ExtraSnapTargets;

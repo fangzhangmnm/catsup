@@ -9,7 +9,7 @@
 //   · 硬化（工具仪表盘上「动作」那一格选硬化）= 刮过的边全部标成棱（mesh.set_edge_marks sharp），不看角度。
 //   · 按住 Shift = 不管「动作」选的哪一档，刮过的边上 sharp、smooth 两样标记都清掉，回到自动（user 12-14：「橡皮的shift应该是回到3，然后想要1的话是仪表盘」）。auxiliary 不清。
 //   · 只收这一层自己的（别的部件上的、锁着的点到了不算），和删除、溶解两把橡皮同一条。
-// 不碰数据契约：只叫现成的两条命令；边上的 sharp / smooth 两列怎么读 = 交给显示的三角形和线（src/derived-data/display-geometry/from-mesh.ts）。
+// 不碰数据契约：只叫现成的两条命令；边上的 sharp / smooth 两列怎么读 = 交给显示的三角形和线（src/derived-data/display-geometry/boundary.ts）。
 import { meshViewOf } from "../kernel/edit-mesh-on-asset.ts";
 import type { MeshView } from "../kernel/edit-mesh.ts";
 import type { ApiCall } from "../../systems/api/index.ts";

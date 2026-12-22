@@ -8,17 +8,19 @@ import { configureGeometryReading, type GeometryReading } from "../derived-data/
 import { PLANAR_BREP_TRI_MESH } from "../derived-data/tri-mesh/from-planar-brep.ts";
 import { PLANAR_BREP_STEPS } from "../derived-data/derived-attributes/from-planar-brep.ts";
 import { MESH_TRI_MESH } from "../derived-data/tri-mesh/from-mesh.ts";
-import { MESH_SNAP_TARGET, MESH_SNAP_TARGET_TOUCHED, PLANAR_BREP_SNAP_TARGET, PLANAR_BREP_SNAP_TARGET_TOUCHED } from "../derived-data/snap-target/from-mesh.ts";
+import { MESH_SNAP_TARGET, MESH_SNAP_TARGET_TOUCHED } from "../derived-data/snap-target/from-mesh.ts";
+import { PLANAR_BREP_SNAP_TARGET, PLANAR_BREP_SNAP_TARGET_TOUCHED } from "../derived-data/snap-target/from-planar-brep.ts";
 import { MESH_TEXEL_OWNERS } from "../derived-data/texel-owners/from-mesh.ts";
 import { MODIFIER_STEPS } from "../systems/modifiers/index.ts";
 import { PAINT_IMAGE_MAPPING } from "../systems/paint/index.ts";
-import { MESH_DISPLAY_GEOMETRY, MESH_DISPLAY_GEOMETRY_KEYS, MESH_DISPLAY_GEOMETRY_TOUCHED, PLANAR_BREP_DISPLAY_GEOMETRY } from "../derived-data/display-geometry/from-mesh.ts";
+import { MESH_DISPLAY_GEOMETRY, MESH_DISPLAY_GEOMETRY_KEYS, MESH_DISPLAY_GEOMETRY_TOUCHED } from "../derived-data/display-geometry/from-mesh.ts";
+import { PLANAR_BREP_DISPLAY_GEOMETRY } from "../derived-data/display-geometry/from-planar-brep.ts";
 
 /** 几何类型（geometry_type 的名字）→ 读法。 */
 export const GEOMETRY_READINGS: Readonly<Record<string, GeometryReading>> = Object.freeze({
   mesh: Object.freeze({
     tris: MESH_TRI_MESH,
-    snap: Object.freeze({ from: MESH_SNAP_TARGET, touched: MESH_SNAP_TARGET_TOUCHED, PLANAR_BREP_SNAP_TARGET, PLANAR_BREP_SNAP_TARGET_TOUCHED }),
+    snap: Object.freeze({ from: MESH_SNAP_TARGET, touched: MESH_SNAP_TARGET_TOUCHED }),
     display: Object.freeze({ from: MESH_DISPLAY_GEOMETRY, touched: MESH_DISPLAY_GEOMETRY_TOUCHED, keys: MESH_DISPLAY_GEOMETRY_KEYS, imageMapping: PAINT_IMAGE_MAPPING }),
     texels: MESH_TEXEL_OWNERS,   // 「每一格归谁」的做法（绘制工单第 6 刀）   // imageMapping（绘制工单第 4 刀）：mesh 的定义上「哪个语义 → 哪张图、照哪一列 UV」的读法，绘制系统交
   }),

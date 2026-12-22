@@ -1,1 +1,2 @@
-earcut 3.0.1 (mapbox/earcut, ISC) — vendored 2026-09-20 by Claude Fable 5.1 from https://cdn.jsdelivr.net/npm/earcut@3.0.1/src/earcut.js (unmodified)
+earcut 3.0.1 (mapbox/earcut, ISC) — vendored 2026-09-20 by Claude Fable 5.1 from https://cdn.jsdelivr.net/npm/earcut@3.0.1/src/earcut.js
+MODIFIED 2026-12-21 by GPT-6.2 Sol (Codex) in commit 6d847f885: optional 4th argument keepCorners. What changed and how to re-apply it = CHANGES.md

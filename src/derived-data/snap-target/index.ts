@@ -2,16 +2,16 @@
 // created 2026-11-26 by Claude Opus 5.5（Catsup小弟，大刀第三十六刀；原来是 src/systems/snap/shape.ts）。
 // 2026-11-28 edited by Claude Fable 5.2（上岸表第 64 件，加第 66 件里属于这样东西的那一半；user：「网格怎么变成吸附对象这份做法，搬出编辑引擎」）：
 //   样子的定义（原 src/systems/snap/shape.ts）、照戳留着的那一份（原 src/systems/snap/cache.ts 的 SnapTargets + src/freeform/snap-shape.ts 的 openSnapTargets）搬到这里；
-//   「从多边形网格怎么算」的做法 = ./from-mesh.ts（原 src/freeform/snap-shape.ts 的前一半）。目录规矩 = user 11-28：src/derived-data/<一样派生数据>/，缓存本身和它的做法住一起。
+//   「怎么算」的做法 = ./from-mesh.ts、./from-planar-brep.ts，两种共用的算法 = ./boundary.ts（原 src/freeform/snap-shape.ts 的前一半）。目录规矩 = user 11-28：src/derived-data/<一样派生数据>/，缓存本身和它的做法住一起。
 //   内容一格不变。这个文件不 import 做法（不认识任何一种几何的表），不认识吸附、拾取、编辑引擎：谁读它，它不知道。
 // 2026-11-29 edited by Claude Fable 5.2（上岸表第 78 件；user：「能吸的样子 那应该叫吸附对象，叫snap-target」）：改名（目录 snap-shape → snap-target、类型 SnapShape → SnapTarget、名单上 SnapShape → SnapTarget），
 //   接上派生数据的基类（../base.ts）。它是第一样「上游是另一样派生数据」的：听两头——文档模型（它自己直接读的那几处）和三角形的缓存；三角形的缓存动了，它自己知道。
 //   移走的：照戳留一份（文档注册单上的 addPerAsset + 名单库里的 KeepByStamp，只有它在用，user 11-29 同意拿掉）、多露的 fresh（= 基类的 fromScratch）、
-//   手递的「留着的三角形 / 从头算的三角形」两个读法（= 基类交给 compute 的 read）。样子的内容、做法（./from-mesh.ts）的算法没动。
+//   手递的「留着的三角形 / 从头算的三角形」两个读法（= 基类交给 compute 的 read）。样子的内容、做法（现在在 ./boundary.ts）的算法没动。
 //   别弄混：吸附里另有一份「对齐的目标表」（src/systems/snap/align/targets.ts）——那是工具这一下候选的落点（一串约束），每次现排；
 //   这里的吸附对象是一样东西的几何本身（点、线段、面、三角形），一样东西留一份。
 // 这是什么：吸附和拾取都读的一份「点、线段、面、三角形」，从三角形的缓存和真相算出来，不进文件、不进撤销记录；名单上叫 SnapTarget，随时能扔。交出去的那一份下一次写表之后可能换成新的一份：拿到就用，不留着。
-// 规矩（做法照着交的；多边形网格那一份 = ./from-mesh.ts）：
+// 规矩（做法照着交的；算法 = ./boundary.ts）：
 //   · 藏着的图元不进：藏着的面（face.hidden）没有三角形、不进面；藏着的边（edge.hidden）不进线段。点：活着的都进。
 //   · 补出来的边（面的环上有、边那张表里没有的）不进线段：没有行号。
 //   · 三角形和显示同一份切法：都读三角形的缓存（吸得到的 = 画出来的 = 点得中的）。

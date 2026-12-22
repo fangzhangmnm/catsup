@@ -23,6 +23,7 @@
 //                                 （大刀第三十六刀加，Claude Opus 5.5 2026-11-26：老的遮挡只有下限、没有到眼睛为止的上限，相机背后的面也算挡住；统筹定 A。）
 //   forward()                     指针前向（平面挑选的「面向度」；VR = 头向）。
 //   eps?(vp)                      本帧容差集；缺省 = 桌面 px。
+//   project?(p, vp)、projectRing?(ring, vp)  投到屏幕，只有有屏幕的帧才有；说明写在下面的接口上。
 
 import type { Pt3 } from "../../utilities/exact-math/vec3.ts";
 
@@ -70,7 +71,11 @@ export interface PointerFrame {
   viewDistance(p: Pt3): number;
   forward(): Pt3;
   eps?(vp: Viewport): EpsSet;
-  /** 裁到投影的近界，再交闭合多边形的屏幕坐标。 */
+  /** 一圈世界里的点裁到投影的近界、投到屏幕，交回屏幕上的一圈（手感像素；整圈都在近界后面 = 空的）。相机的实现 = src/view/camera.ts。
+   *  谁在用：硬表面框选和套索的「碰到就选」（src/systems/pick/index.ts）、对齐量光标到硬表面的面多远（src/systems/snap/align/faces.ts）。
+   *  可以省：没有屏幕的帧（VR）没有「屏幕上的一圈」可交，同 project。没有它的时候：
+   *    框选和套索 = 三个角逐个用 project 投，有一个角投不上或者靠不住，这个三角形就不算碰到（连 project 也没有 = 什么都框不到）；
+   *    对齐 = 用本帧自己的度量 distToRing，不裁近界。 */
   projectRing?(ring: readonly Pt3[], vp: Viewport): readonly ScreenPt[];
   /** 世界点 → 屏幕点（有则可建屏幕索引 screen-index.ts；XR 帧没有）。 */
   project?(p: Pt3, vp: Viewport): { x: number; y: number } | null;

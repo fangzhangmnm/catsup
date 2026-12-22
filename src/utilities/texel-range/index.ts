@@ -8,7 +8,7 @@
 //   三角形里一点 (u, v) 取的 texel：x = clamp(floor(u), X0, X1)，y = clamp(floor(v), Y0, Y1)。
 //   所以点正好压在三角形最右、最下那条整数线上时，取的是里面那一格。按三角形夹、不按整张面夹（L 形的面中间那条边，按整张面夹不到）。
 // 谁用：
-//   · 交给显示的三角形和线（src/derived-data/display-geometry/from-mesh.ts）算好每个三角形的四个整数，随几何交给渲染引擎；
+//   · 交给显示的三角形和线（src/derived-data/display-geometry/boundary.ts）算好每个三角形的四个整数，随几何交给渲染引擎；
 //     引擎自己不算范围，只在 face-base.ts 的 faceTexel() 里照上面第三句夹（GLSL 叫不到这里，那一句是它的另一种写法，改一头要改另一头）。
 //   · 绘制系统（src/systems/paint/reads.ts 的 texelInTriangle）：像素笔、吸管。
 
