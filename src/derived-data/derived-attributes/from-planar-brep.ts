@@ -12,6 +12,7 @@ const SHARP_COLUMN = Object.freeze({ name: SHARP, tuple_size: 1, inheritance, de
 const sharpFromSmooth: Step = {
   origin: "rows-unchanged",
   columnDependencies: [{ output: ["edge", SHARP], inputs: [["edge", "smooth"]] }],
+  elementwise: true,
   evaluate(input) {
     if (!input.domains().includes("edge")) return { tables: input, origin: () => null };
     const n = input.rows("edge"), sharp = new Uint8Array(n), smooth = markerOf(input, "edge", "smooth", n);

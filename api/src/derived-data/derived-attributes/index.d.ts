@@ -1,7 +1,7 @@
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { type AttributeTables } from "../../utilities/attribute-tables/index.ts";
-import { DerivedData, type DerivedDataInput, type DerivedDataList } from "../base.ts";
+import { DerivedData, type DerivedDataInput, type DerivedDataList, type DerivedDataSubscription } from "../base.ts";
 import type { StepSource } from "./step.ts";
 export type { OriginGrade, Step, StepResult, StepSource } from "./step.ts";
 /** 一个定义的那一份。 */
@@ -21,6 +21,7 @@ type Src = {
     subscribeChanges(want: {
         readonly json?: boolean;
         readonly tables?: boolean;
+        readonly rows?: boolean;
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
 };
@@ -28,8 +29,13 @@ type Src = {
  *  听谁 = 文档模型的表、清单从哪来的那几个 property；怎么派生 = 没有步骤原样递过去，有步骤照清单一步一步算。 */
 export declare class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
     #private;
-    /** 账：交出去的表哪里写过（见文件头）。别的派生数据 listen(它, …)，拿到的是一样东西一个 AssetTouched。 */
-    readonly tablesTouched: DerivedDataInput<ReadonlyMap<Guid, AssetTouched>>;
+    /** 账：交出去的表哪里写过（见文件头）。别的派生数据 listen(它, …)，拿到的是一样东西一个 AssetTouched。
+     *  subscribe({ rows: true }) = 这一本账还要行号（TableTouched.rowsTouched）；下游各有一本，各说各的。 */
+    readonly tablesTouched: DerivedDataInput<ReadonlyMap<Guid, AssetTouched>> & {
+        subscribe(want?: {
+            readonly rows?: boolean;
+        }): DerivedDataSubscription<ReadonlyMap<Guid, AssetTouched>>;
+    };
     constructor(src: Src, sources?: readonly StepSource[]);
     protected compute(g: Guid): DerivedAttributesOf;
     protected photo(v: DerivedAttributesOf): Json;

@@ -7,8 +7,8 @@ import type { AttributeTables } from "../../utilities/attribute-tables/index.ts"
 import type { DerivedTriMesh, TriMeshDirt, TriMeshKind } from "./index.ts";
 
 /** 算的时候顺手留下的、只有补的时候用的东西。 */
-interface State {
-  /** 算的时候 point.position 那一列原样的数（只用来比哪几个点动过）。 */
+export interface State {
+  /** 算的时候 point.position 那一列原样的数（比哪几个点真的动过；格数的那一种切面也读它）。 */
   readonly raw: Float64Array;
   /** 点的位置那一列一米是多少格。 */
   readonly perMeter: number;
@@ -61,11 +61,14 @@ export function boundaryTriMesh(
     return { mesh, state: { raw, perMeter, faces: null } };
   }
 
-  /** 只挪了点（账上只有 point.position 被写过，所以行数、死活、单位都没变）：照现在的位置原地补。 */
-  function patch(geo: AttributeTables, mesh: DerivedTriMesh, state: State): boolean {
+  /** 只挪了点（账上只有 point.position 被写过，所以行数、死活、单位都没变）：照现在的位置原地补。
+   *  points = 账报来的点，只看它们；null = 说不出是哪几个，全部比一遍。报来的可能没真动、可能超出点表。 */
+  function patch(geo: AttributeTables, mesh: DerivedTriMesh, state: State, points: Int32Array | null): boolean {
     const raw = state.raw, perMeter = state.perMeter;
     const q = geo.column("point", "position"), moved: number[] = [];
-    for (let p = 0, o = 0; p < mesh.pointRows; p++, o += 3) {
+    for (let i = 0, n = points ? points.length : mesh.pointRows; i < n; i++) {
+      const p = points ? points[i] : i, o = 3 * p;
+      if (p >= mesh.pointRows) break;   // 升序：后面的都超出
       if (q[o] === raw[o] && q[o + 1] === raw[o + 1] && q[o + 2] === raw[o + 2]) continue;
       raw[o] = q[o]; raw[o + 1] = q[o + 1]; raw[o + 2] = q[o + 2];
       if (!geo.alive("point", p)) continue;
@@ -97,7 +100,9 @@ export function boundaryTriMesh(
     return d;
   }
 
-  return Object.freeze({ build, touched, patch });
+  const movedPoints = (a: AssetTouched): Int32Array | null => a.tables.get("point")?.rowsTouched?.cells("position") ?? null;
+
+  return Object.freeze({ build, touched, movedPoints, patch });
 }
 
 /** 整份算和只补几张面共用这份草稿和写回流程。 */

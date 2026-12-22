@@ -20,6 +20,7 @@ export interface DerivedDataSource {
     subscribeChanges(want: {
         readonly json?: boolean;
         readonly tables?: boolean;
+        readonly rows?: boolean;
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
     occurrences(root: Guid): Occurrences;
@@ -276,6 +277,7 @@ export interface ApiDocument {
     subscribeChanges(want: {
         readonly json?: boolean;
         readonly tables?: boolean;
+        readonly rows?: boolean;
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
     occurrences(root: Guid): Occurrences;

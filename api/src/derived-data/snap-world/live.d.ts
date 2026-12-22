@@ -14,6 +14,7 @@ export interface LivePart {
     plane(f: number): {
         readonly n: Pt3;
         readonly d: number;
+        readonly point?: Pt3;
     };
     /** 第 i 个点在屏幕上（pf.project）；投不上（VR 帧没有 project、在眼睛后面）= null。 */
     screen(i: number): {

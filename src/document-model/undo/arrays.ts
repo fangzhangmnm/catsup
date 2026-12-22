@@ -19,6 +19,12 @@
 // 账（openCursor，大刀第二十三刀第 1 节）：每本开着的账记「上一次 take 到现在哪张表的哪一列写过」——往两份底账记一笔的每一处都往账上记一笔
 //   （一下写、回到记号 / 取消倒回去的每一处、对调记录里的每一处、打开文件放进来的一整张）。不按行记：一下写记一次，不随行数涨。
 //   成批直接改的视图：从声明到失效，每一次 take 都报它那一列；失效之后的第一次 take 再报一次。没有账开着 = 一点不多花。
+// 行级的账（openCursor({ rows: true })，BRep 工单第 23 刀，2026-12-22 Claude Code；设计 = ai-docs/20261221-yuanying-row-level-subscription-design.md）：
+//   上面那一句「不按行记」说的是没订行号的账，它们一点没变。订了行号的账多知道「哪一行」：底账的每一段里「这一行头一次被写、头一次换死活」本来就有一个分支，
+//   行号在那里往订了行号的账多记一笔（RowPile）；重复写同一行的那条最热的路不加代码。不过底账的几处另记：退回记号放回去的格和死活、成批直接改的视图（每次取账、失效时报它声明的行）。
+//   不许漏报靠一条：每本订了行号的账，上一次取账都是一个段的边界（取账时当前这一段不空就立一个）——不然同一段里取完账再写同一行进不了「头一次」。
+//   开账不立边界：开的那一刻当前这一段已经写过东西 = 到第一次取账为止行号一律交 null（blind）。一段开着的命令里取不了（边界会换掉柄手上拿着的账）。
+//   落定、对调时给不活的行清 0 不报（那几行的数没有意思；再活过来时报的是死活，订的人整行重看）。
 // 行号列（大刀第二十四刀第 1 节）：type "index" + of（这一列的数是哪一种东西的行号；容器不解释 of，原样带着交出来）。存成 32 位整数，
 //   一格 = −1..2147483647 的整数；−1 = 不指着任何一行（照 Blender；上岸表第 127 件）。容器不查行号指着谁。
 //   上岸表第 97 件（attribute-unit，edited 2026-11-29 by Claude Fable 5.2）：列的 type 从存法（f64 / i32 / u8 / bool / index）换成列的种类（ColumnType 七种），存法由种类定（STORE）；见 ColumnSpec。
@@ -175,11 +181,58 @@ export interface TableTouched {
   readonly columnsChanged: boolean;
   /** 写过的列的名字：去过重、照字符串排好。 */
   readonly columns: readonly string[];
+  /** 哪几行（BRep 工单第 23 刀）。只有订了行号的账才有；whole 或 columnsChanged 是 true 时没有（整张重看）。 */
+  readonly rowsTouched?: RowsTouched;
+}
+/** 账上一张表动过的行。可以多报，不许漏；只交行号，不交旧值、新值、先后。行号可能已经不活、可能在表的末尾之外。
+ *  一个行号前后可以是两个不同的元素（填洞把末尾的行搬进洞里，删掉的号以后再发）：拿到一行 = 照现在的表把留着的、关于这一行的东西整行重看一遍。
+ *  只报这一行自己的格和死活：点挪了，指着它的边那一行没被写 = 不报。 */
+export interface RowsTouched {
+  /** 这一列可能写过的行：升序、不重。columns 里有这一列而这里交 null = 太多了（或者说不出是哪几行），整列重看。columns 里没有的列 = 空的。 */
+  cells(column: string): Int32Array | null;
+  /** 死活可能变过的行：升序、不重。rows 是 true 而这里是 null = 整张重看。rows 是 false = 空的。新活过来的行每一列都要看（不另在 cells 里报）。 */
+  readonly alive: Int32Array | null;
 }
 /** 一本账：take 交「上一次 take 到现在」写过的（没有 = null），交完清掉；close 之后不再记。 */
 export interface ArraysCursor { take(): ReadonlyMap<string, TableTouched> | null; close(): void }
 interface Acc { whole: boolean; rows: boolean; cols: boolean; names: Set<string> }
 type CurAcc = Map<string, Acc>;
+
+/** 「太多」的门槛（【试行】，全仓只写在这里）：一本账里一列（或者死活）攒的行号超过 max(least, 这张表的行数 ÷ part) 就退成 null。 */
+const TOUCHED_ROWS_LIMIT = { least: 64, part: 4 };
+const touchedRowsLimit = (end: number): number => Math.max(TOUCHED_ROWS_LIMIT.least, Math.floor(end / TOUCHED_ROWS_LIMIT.part));
+const NO_ROWS = new Int32Array(0);
+/** 一本订了行号的账里，一列（或者一张表的死活）攒的行号。可以重复，取账时才排好去重；过了门槛就停（full）。 */
+class RowPile {
+  readonly #tab: Tab;
+  #n = 0;
+  #rows = NO_ROWS;
+  #full = false;
+  constructor(tab: Tab) { this.#tab = tab; }
+  add(r: number): void {
+    if (this.#full || !this.#room(1)) return;
+    this.#rows[this.#n++] = r;
+  }
+  addMany(rows: Int32Array): void {
+    if (this.#full || !rows.length || !this.#room(rows.length)) return;
+    this.#rows.set(rows, this.#n); this.#n += rows.length;
+  }
+  /** 再放 k 个放不放得下；过门槛 = 退成 null，之后不再攒。 */
+  #room(k: number): boolean {
+    const need = this.#n + k;
+    if (need <= this.#rows.length) return true;
+    const limit = touchedRowsLimit(this.#tab.end);
+    if (need > limit) { this.#full = true; this.#rows = NO_ROWS; this.#n = 0; return false; }
+    const g = new Int32Array(Math.min(limit, Math.max(need, 8, this.#rows.length * 2))); g.set(this.#rows.subarray(0, this.#n)); this.#rows = g;
+    return true;
+  }
+  /** 升序、不重的一份；太多 = null。交出去之后这一堆不再用。 */
+  sorted(): Int32Array | null { return this.#full ? null : sortedUnique(this.#rows, this.#n); }
+}
+/** 一本订了行号的账里一张表的那几堆。 */
+interface TabPiles { alive: RowPile | null; readonly cells: Map<string, RowPile> }
+/** 一本开着的账。piles = 没订行号的是 null。blind = 开账时当前这一段已经写过东西：到第一次取账为止说不出行号。 */
+interface Cur { acc: CurAcc; piles: Map<string, TabPiles> | null; blind: boolean }
 
 export interface ArraysChanges {
   readonly tables: ReadonlyMap<string, TableChanges>;
@@ -317,8 +370,11 @@ class CellBook {
   n = 0;
   rows = new Int32Array(8);
   vals: Typed;
+  /** 头一次碰一行时还要往哪几堆记（订了行号的账，一本一堆）；没人订 = null。只有当前这一段的账有；每次取账都换段，所以这一份的一辈子里堆不会换。 */
+  readonly sinks: readonly RowPile[] | null;
   constructor(col: Col, kind: number, id: number) {
     this.col = col; this.kind = kind; this.id = id;
+    this.sinks = kind === K_CUR ? col.tab._rowSinks(col) : null;
     this.vals = TYPES[storeOf(col.spec)].make(8 * col.w);
   }
   /** 这一格在这本账里还没记过 = 记下它现在的值。 */
@@ -332,12 +388,13 @@ class CellBook {
     }
     const i = this.n++, w = c.w;
     this.rows[i] = r;
+    if (this.sinks !== null) for (const p of this.sinks) p.add(r);
     for (let j = 0; j < w; j++) this.vals[i * w + j] = c.data[r * w + j];
   }
   /** 一批行（不许重复）在这本账里还没记过的记下来（成批直接改那一下用；第二十五刀第 1 段）。和一行一行叫 note 记成一样：
    *  同样的先后、同样的数，号的数组长成一样大，账里的数组长成一样大。号的数组只取一次；先数要记几行、数组一次长够；
-   *  连着的一段没记过的行整段抄。 */
-  noteMany(rows: Int32Array): void {
+   *  连着的一段没记过的行整段抄。quiet = 不往订了行号的账记（只有给不活的行清 0 用）。 */
+  noteMany(rows: Int32Array, quiet = false): void {
     const c = this.col, k = rows.length;
     if (!k) return;
     let maxR = 0;
@@ -365,6 +422,7 @@ class CellBook {
       vals.set(data.subarray(r * w, (r + len) * w), n * w);
       n += len; i = j;
     }
+    if (this.sinks !== null && !quiet) { const fresh = out.subarray(this.n, n); for (const p of this.sinks) p.addMany(fresh); }
     this.n = n;
   }
   noted(r: number): boolean { const st = stampsNow(this.col.stamps, this.col.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
@@ -412,6 +470,7 @@ class CellBook {
     if (i === this.rows.length) this.grow();
     this.n = i + 1;
     this.rows[i] = r;
+    if (this.sinks !== null) for (const p of this.sinks) p.add(r);
     const vals = this.vals;
     if (w === 1) vals[i] = d[r];
     else if (w === 3) { const o = r * 3, p = i * 3; vals[p] = d[o]; vals[p + 1] = d[o + 1]; vals[p + 2] = d[o + 2]; }
@@ -429,7 +488,9 @@ class AliveBook {
   n = 0;
   rows = new Int32Array(8);
   bits = new Uint8Array(8);
-  constructor(tab: Tab, kind: number, id: number) { this.tab = tab; this.kind = kind; this.id = id; }
+  /** 同 CellBook.sinks：这张表的死活。 */
+  readonly sinks: readonly RowPile[] | null;
+  constructor(tab: Tab, kind: number, id: number) { this.tab = tab; this.kind = kind; this.id = id; this.sinks = kind === K_CUR ? tab._rowSinks(null) : null; }
   note(r: number): void {
     const t = this.tab, cap = t._capacity(), g = t._gen(), st = stampsFor(t._aliveStamps, g, this.kind, r, cap);
     if (st[r] === this.id) return;
@@ -441,6 +502,7 @@ class AliveBook {
     }
     const i = this.n++;
     this.rows[i] = r; this.bits[i] = t._alive[r] ?? 0; pos[r] = i;
+    if (this.sinks !== null) for (const p of this.sinks) p.add(r);
   }
   noted(r: number): boolean { const st = stampsNow(this.tab._aliveStamps, this.tab._gen(), this.kind); return !!st && r < st.length && st[r] === this.id; }
   /** 合起来看用：别的一段记着的「第 r 行那时活不活」，这一本里没记过 = 抄进来。 */
@@ -477,10 +539,10 @@ class Base {
   cells = new Map<Col, CellBook>();
   noteCell(col: Col, r: number): void { let b = this.cells.get(col); if (!b) this.cells.set(col, (b = new CellBook(col, this.kind, this.id))); b.note(r); }
   /** 一批行（不许重复）：没有行 = 不开这一列的账（和一行一行记一样）。 */
-  noteCells(col: Col, rows: Int32Array): void {
+  noteCells(col: Col, rows: Int32Array, quiet = false): void {
     if (!rows.length) return;
     let b = this.cells.get(col); if (!b) this.cells.set(col, (b = new CellBook(col, this.kind, this.id)));
-    b.noteMany(rows);
+    b.noteMany(rows, quiet);
   }
   noteAlive(tab: Tab, r: number): void { let b = this.alive.get(tab); if (!b) this.alive.set(tab, (b = new AliveBook(tab, this.kind, this.id))); b.note(r); }
   empty(): boolean { return !this.tables.size && !this.tableOrder && !this.alive.size && !this.cols.size && !this.colOrder.size && !this.cells.size; }
@@ -553,7 +615,9 @@ export class Arrays implements WorkpieceComponent<Rec> {
   /** 还有效的成批改的视图。 */
   private _views: Touch[] = [];
   /** 开着的账（第二十三刀第 1 节）。 */
-  private readonly _cursors = new Set<{ acc: CurAcc }>();
+  private readonly _cursors = new Set<Cur>();
+  /** 其中有几本订了行号（0 = 底账那几处只多问这一句）。 */
+  private _rowCursors = 0;
 
   /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
   /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
@@ -875,7 +939,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
    *  发布的账上先记下清之前的值（记过的不再记）：这几行这一段里要是又活回来（落定失败、对调回去），比的是清之前的值，不会把对调回去报成变了；
    *  发布时比的只有前后都活着的行，所以记了也不会把这一列报成变了。不记这一步的账：这一步的账在 seal 里还要读。 */
   private _zeroRows(col: Col, rows: readonly number[]): void {
-    if (rows.length) this._cur().noteCells(col, Int32Array.from(rows));
+    if (rows.length) this._cur().noteCells(col, Int32Array.from(rows), true);
     const w = col.w, d = col.data, ph = this._photo.get(col);
     for (const r of rows) {
       if (r * w < d.length) for (let j = 0; j < w; j++) d[r * w + j] = 0;
@@ -899,28 +963,50 @@ export class Arrays implements WorkpieceComponent<Rec> {
     }
   }
 
-  /** 第二十三刀第 1 节：开一本「哪张表的哪一列写过」的账。没有账开着 = 一点不多花。 */
-  openCursor(): ArraysCursor {
-    const me = { acc: new Map() as CurAcc }, all = this._cursors, views = () => this._views;
+  /** 第二十三刀第 1 节：开一本「哪张表的哪一列写过」的账。没有账开着 = 一点不多花。
+   *  want.rows = 还要知道是哪几行（BRep 工单第 23 刀；见文件头「行级的账」）。一段开着的命令里取这种账 = 抛。 */
+  openCursor(want: { readonly rows?: boolean } = {}): ArraysCursor {
+    const rows = want.rows === true;
+    const me: Cur = { acc: new Map(), piles: rows ? new Map() : null, blind: rows && !this._chain[this._chain.length - 1].empty() };
     let closed = false;
-    all.add(me);
+    this._cursors.add(me);
+    if (rows) this._rowCursors++;
     return Object.freeze({
-      take(): ReadonlyMap<string, TableTouched> | null {
+      take: (): ReadonlyMap<string, TableTouched> | null => {
         if (closed) return null;
-        const acc = me.acc;
+        if (rows && this._open) throw new Error(`arrays ${this.name}: taking a row-level account while an open stretch is running`);
+        // 还活着的视图：每一次 take 都报它那一列（和它声明的行）
+        for (const v of this._views) { noteAcc(me.acc, v._col.tab.name, "col", v._col.spec.name); if (me.piles) pileOf(me.piles, v._col.tab, v._col).addMany(v.rows); }
+        const { acc, piles, blind } = me;
         me.acc = new Map();
-        // 还活着的视图：每一次 take 都报它那一列
-        for (const v of views()) noteAcc(acc, v._col.tab.name, "col", v._col.spec.name);
+        if (rows) {
+          me.piles = new Map(); me.blind = false;
+          // 取完账之后同一行再被写要又是「头一次」：立一个段的边界（当前这一段空着就不立）
+          if (!this._chain[this._chain.length - 1].empty()) this._boundary();
+        }
         if (!acc.size) return null;
         const out = new Map<string, TableTouched>();
         for (const k of [...acc.keys()].sort(byStr)) {
           const a = acc.get(k)!;
-          out.set(k, Object.freeze({ whole: a.whole, rows: a.rows, columnsChanged: a.cols, columns: Object.freeze([...a.names].sort(byStr)) }));
+          out.set(k, Object.freeze({ whole: a.whole, rows: a.rows, columnsChanged: a.cols, columns: Object.freeze([...a.names].sort(byStr)),
+            ...(rows && !a.whole && !a.cols ? { rowsTouched: rowsTouchedOf(a, blind ? null : piles!.get(k)) } : {}) }));
         }
         return out;
       },
-      close(): void { closed = true; all.delete(me); },
+      close: (): void => { if (closed) return; closed = true; this._cursors.delete(me); if (rows) this._rowCursors--; },
     });
+  }
+  /** @internal 新开的一本底账（一列；col = null = 这张表的死活）头一次碰一行时往哪几堆记。没人订行号 = null。 */
+  _rowSinksFor(tab: Tab, col: Col | null): readonly RowPile[] | null {
+    if (!this._rowCursors) return null;
+    const out: RowPile[] = [];
+    for (const c of this._cursors) if (c.piles && !c.blind) out.push(pileOf(c.piles, tab, col));
+    return out.length ? out : null;
+  }
+  /** 不过底账的几处（退回记号放回去的、视图失效时）：直接往订了行号的账记。 */
+  private _pileRows(tab: Tab, col: Col | null, rows: Int32Array): void {
+    const sinks = this._rowSinksFor(tab, col);
+    if (sinks !== null) for (const p of sinks) p.addMany(rows);
   }
   /** @internal 往每本开着的账上记一笔：哪张表、哪一样（整张 / 活着的行 / 列加删 / 写了一列）。 */
   _noteCur(table: string, what: "whole" | "rows" | "cols" | "col", column?: string): void {
@@ -981,7 +1067,10 @@ export class Arrays implements WorkpieceComponent<Rec> {
   // 写只记当前这一段（第 5 刀）。退回记号的路上不记：放回去的就是那个记号那一刻的值，越过发布的那一份事先立好了（_gapFor）。
   /** @internal */ _noteTable(name: string): void { if (this._rewinding) return; const b = this._cur(); if (!b.tables.has(name)) b.tables.set(name, this._tables.get(name)); }
   /** @internal */ _noteTableOrder(): void { if (this._rewinding) return; const b = this._cur(); if (!b.tableOrder) b.tableOrder = this.names().slice(); }
-  /** @internal */ _noteAlive(tab: Tab, row: number): void { if (!this._rewinding) this._cur().noteAlive(tab, row); }
+  /** @internal */ _noteAlive(tab: Tab, row: number): void {
+    if (!this._rewinding) this._cur().noteAlive(tab, row);
+    else if (this._rowCursors) this._pileRows(tab, null, Int32Array.of(row));   // 退回记号撤回加删行：底账不记，订了行号的账要知道
+  }
   /** @internal */ _noteCol(tab: Tab, name: string): void {
     if (this._rewinding) return;
     const b = this._cur();
@@ -1042,6 +1131,14 @@ export class Arrays implements WorkpieceComponent<Rec> {
   _segBook(col: Col): CellBook | undefined { return this._chain[this._chain.length - 1].cells.get(col); }
   /** @internal 一列的反查（没建就建）。 */
   _revFor(col: Col): Rev { return this._revOf(col); }
+  /** @internal 测试用（写明的例外）：把「太多」的门槛调小，走到退成 null。交回放回去的函数。 */
+  static _setTouchedRowsLimitForTest(least: number, part: number): () => void {
+    const was = { ...TOUCHED_ROWS_LIMIT };
+    Object.assign(TOUCHED_ROWS_LIMIT, { least, part });
+    return () => { Object.assign(TOUCHED_ROWS_LIMIT, was); };
+  }
+  /** @internal 测试用（写明的例外）：这一串现在有几段。看「没人订行号时不多立边界」。 */
+  _segmentsForTest(): number { return this._chain.length; }
   /** @internal 测试用（写明的例外）：账里一共记着几格（每一段每列记过的行数加起来）。看「写一千遍和写一遍一样大」。 */
   _bookedRowsForTest(): number {
     let n = 0;
@@ -1053,7 +1150,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
   _dropViews(tab?: Tab): void {
     if (!this._views.length) return;
     const keep: Touch[] = [];
-    for (const v of this._views) { if (tab && v._col.tab !== tab) keep.push(v); else { v._valid = false; this._noteCur(v._col.tab.name, "col", v._col.spec.name); } }
+    for (const v of this._views) { if (tab && v._col.tab !== tab) keep.push(v); else { v._valid = false; this._noteCur(v._col.tab.name, "col", v._col.spec.name); this._pileRows(v._col.tab, v._col, v.rows); } }
     this._views = keep;
   }
 
@@ -1101,6 +1198,7 @@ export class Arrays implements WorkpieceComponent<Rec> {
           if (!b.n) continue;
           const col = b.col, w = col.w, rows = b.rows.subarray(0, b.n), v = b.vals;
           this._noteCur(col.tab.name, "col", col.spec.name);
+          this._pileRows(col.tab, col, rows);
           let max = 0;
           for (let x = 0; x < b.n; x++) if (rows[x] > max) max = rows[x];
           col.tab._fit(max + 1, col);
@@ -1285,6 +1383,22 @@ export class Arrays implements WorkpieceComponent<Rec> {
 
 /** 写一格：先把要写的那一格记进账（当前这一段），再写。 */
 const byStr = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+/** 一本订了行号的账里，这张表这一列（null = 死活）的那一堆；没有就开。 */
+function pileOf(piles: Map<string, TabPiles>, tab: Tab, col: Col | null): RowPile {
+  let t = piles.get(tab.name);
+  if (!t) piles.set(tab.name, (t = { alive: null, cells: new Map() }));
+  if (col === null) return (t.alive ??= new RowPile(tab));
+  let p = t.cells.get(col.spec.name);
+  if (!p) t.cells.set(col.spec.name, (p = new RowPile(tab)));
+  return p;
+}
+/** 账上一张表动过的行，交出去的样子。piles = null：说不出行号（写过的列、变过的死活都交 null）；undefined：一行都没记到。 */
+function rowsTouchedOf(a: Acc, piles: TabPiles | null | undefined): RowsTouched {
+  const cells = new Map<string, Int32Array | null>();
+  for (const n of a.names) { const p = piles?.cells.get(n); cells.set(n, piles === null ? null : p ? p.sorted() : NO_ROWS); }
+  const alive = !a.rows ? NO_ROWS : piles === null ? null : piles?.alive ? piles.alive.sorted() : NO_ROWS;
+  return Object.freeze({ cells: (column: string): Int32Array | null => { const x = cells.get(column); return x === undefined ? NO_ROWS : x; }, alive });
+}
 function noteAcc(acc: CurAcc, table: string, what: "whole" | "rows" | "cols" | "col", column?: string): void {
   let a = acc.get(table);
   if (!a) acc.set(table, (a = { whole: false, rows: false, cols: false, names: new Set() }));
@@ -1495,6 +1609,7 @@ class Tab implements ArrayTable {
   /** @internal */ readonly _alivePos = new Stamps();
   /** @internal 按行的号现在是哪一代。 */ _gen(): number { return this._a._gen; }
   /** @internal */ _capacity(): number { return this._cap; }
+  /** @internal 见 Arrays._rowSinksFor。 */ _rowSinks(col: Col | null): readonly RowPile[] | null { return this._a._rowSinksFor(this, col); }
   /** @internal 写之前交给核心的 where（表那一级：column = null）。 */ readonly _site: ArraysWriteSite;
   constructor(a: Arrays, name: string, rows: number) {
     this._a = a; this.name = name; this._cap = Math.max(4, rows); this._site = Object.freeze({ table: name, column: null });

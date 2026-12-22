@@ -433,6 +433,16 @@
 
 **11-29 改一个名字（user 批：「元婴那边一起改名行不行 可以」；Claude Fable 5.2，v0.19.119，上岸表第 76 件）**：开账的口 `cursor(want)` 改叫 `subscribeChanges(want)`，交回的 `AssetCursor` 改叫 `DocumentChangeSubscription`（`take()`、`close()` 不变）。纯改名，行为不变。账上最小的一笔叫 `DocumentChangeAtom`（user 起的概念名）：哪样东西 → 哪张表的哪一列 / JSON 的哪一处被写过，不到行、不带内容。没改的：实例表对外的 `cursor()` / `InstanceCursor`、撤销库里的 `JsonCursor` / `ArraysCursor`（没问过 user，没动）。
 
+**2026-12-22 订阅可以要到行（BRep 工单第 23 刀，Claude Code；口 user 2026-12-21 批，设计 = `20261221-yuanying-row-level-subscription-design.md`）**：上面那句「不到行」只管没要行号的账，它们不变。
+
+- **怎么要**：`subscribeChanges({ tables: true, rows: true })`。只要 `rows` 不要 `tables` = 抛。整本账一个开关，不点名列、不点名东西。
+- **多交什么**：每张表那一份（`TableTouched`）多一栏 `rowsTouched`：`cells(列名)` = 这一列可能写过的行，`alive` = 死活可能变过的行。都是升序、不重的行号。整张换了、列有加删时没有这一栏，整张重看。
+- **约定**：可以多报，不许漏。`columns` 里有这一列而行号是 `null` = 太多（或者说不出是哪几行），整列重看；`rows` 是 true 而 `alive` 是 `null` = 整张重看。「太多」= 超过 64 和表行数四分之一里大的那个（试行，写在 `undo/arrays.ts` 一处）。
+- **拿到一个行号怎么用**：照现在的表把留着的、关于这一行的东西整行重看。行号可能已经不活、可能在表末尾之外；填洞之后同一个号前后可以是两个元素。新活过来的行只在 `alive` 里报，每一列都要看。只报这一行自己被写过：点挪了，指着它的边不报。
+- **开账时当前这一段已经写过东西**：到第一次取账为止行号一律是 `null`，之后就说得出。一段开着的命令里取账照旧抛。
+- **derived attributes 往下传**：下游用 `tablesTouched.subscribe({ rows: true })` 要。没有步骤 = 原样；步骤声明了 `elementwise`（吐出来的每一行只看同一张表的同一行）才照列依赖传行号，没声明的那几列交 `null`。
+- **第一个用的** = 三角形缓存：只挪点时只看报来的那几个点。
+
 ## 追记 2026-11-30（Claude Fable 5.2）：规矩挂在每条指令之后（上岸表第 112 件）
 
 user 2026-11-30 定：「2 说的是 挂在每条指令之后 现在决定这个了」；开口：「那么开吧，都可以，然后做」。这一页里写「落定前过规矩」的地方照下面读。

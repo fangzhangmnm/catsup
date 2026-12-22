@@ -60,7 +60,7 @@ function photo(m: ReadonlyMap<string, Own>): Json {
 export type ColumnSumsBug = "columns" | "blob";
 
 /** 一张登记单：假表 + 测试用的底层命令。每份文档一张（命令和表共用一个「现在补一次账」）。 */
-export function columnSums(opts: { readonly name?: string; readonly bug?: ColumnSumsBug } = {}): Registration {
+export function columnSums(opts: { readonly name?: string; readonly bug?: ColumnSumsBug; readonly alsoFresh?: () => void } = {}): Registration {
   const name = opts.name ?? "TestColumnSums", bug = opts.bug;
   let freshNow: () => void = () => {};
   return {
@@ -93,7 +93,7 @@ export function columnSums(opts: { readonly name?: string; readonly bug?: Column
         photo: (): Json => photo(own),
         scratch: (): Json => { const m = new Map<string, Own>(); for (const g of src.reader.guids()) m.set(g, ownOf(src, g)); return photo(m); },
       });
-      freshNow = () => d.fresh();
+      freshNow = () => { d.fresh(); opts.alsoFresh?.(); };   // alsoFresh：别的假表也在这时补一次账（BRep 工单第 23 刀，2026-12-22 Claude Code）
       return {};
     },
   };

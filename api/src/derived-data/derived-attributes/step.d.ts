@@ -15,6 +15,14 @@ export interface StepResult {
 /** 一步。evaluate 是纯函数：只读吃进来的这一份。 */
 export interface Step {
     readonly origin: OriginGrade;
+    /** 行、位移和列结构固定的步骤可申报输出列依赖。未列出的列原样通过。 */
+    readonly columnDependencies?: readonly {
+        readonly output: readonly [domain: string, column: string];
+        readonly inputs: readonly (readonly [domain: string, column: string])[];
+    }[];
+    /** 逐行算（elementwise）：吐出来的每一行只看吃进来的同一张表的同一行（和它活不活）。声明了，上游报来的行号才照上面的列依赖往下传
+     *  （BRep 工单第 23 刀，2026-12-22 Claude Code）；没声明 = 那几列说不出是哪几行，整列重看。 */
+    readonly elementwise?: true;
     evaluate(input: AttributeTables): StepResult;
 }
 /** 一样东西的清单从哪来：读哪几个 property、怎么读成一步一步。 */

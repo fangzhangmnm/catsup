@@ -61,6 +61,10 @@ export interface EpsSet {
     tap: number;
     drag: number;
 }
+/** 贴在面上：从一点沿视线往眼睛（viewDir）量，这么近（米）之内碰到的面不算挡住它。拾取和对齐的遮挡都用这一个。
+ *  不是共面容差：那个量的是点到平面的垂直距离。登记 = ai-docs/20261216-render-correctness-and-precision.md 第五节第 17 行。
+ *  BRep 第 25 刀（2026-12-21 Claude Code）：原来拾取的 SURFACE、对齐的 SURFACE_OFFSET 各写一份，合成这一处，数没改。 */
+export declare const SURFACE_OFFSET = 0.00001;
 export interface PointerFrame {
     ray(x: number, y: number, vp: Viewport): Ray;
     distTo(x: number, y: number, p: Pt3, vp: Viewport): number;
@@ -76,6 +80,12 @@ export interface PointerFrame {
     viewDistance(p: Pt3): number;
     forward(): Pt3;
     eps?(vp: Viewport): EpsSet;
+    /** 一圈世界里的点裁到投影的近界、投到屏幕，交回屏幕上的一圈（手感像素；整圈都在近界后面 = 空的）。相机的实现 = src/view/camera.ts。
+     *  谁在用：硬表面框选和套索的「碰到就选」（src/systems/pick/index.ts）、对齐量光标到硬表面的面多远（src/systems/snap/align/faces.ts）。
+     *  可以省：没有屏幕的帧（VR）没有「屏幕上的一圈」可交，同 project。没有它的时候：
+     *    框选和套索 = 三个角逐个用 project 投，有一个角投不上或者靠不住，这个三角形就不算碰到（连 project 也没有 = 什么都框不到）；
+     *    对齐 = 用本帧自己的度量 distToRing，不裁近界。 */
+    projectRing?(ring: readonly Pt3[], vp: Viewport): readonly ScreenPt[];
     /** 世界点 → 屏幕点（有则可建屏幕索引 screen-index.ts；XR 帧没有）。 */
     project?(p: Pt3, vp: Viewport): {
         x: number;

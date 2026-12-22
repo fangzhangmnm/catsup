@@ -16,12 +16,15 @@
 //   · 表：get(定义) → DerivedAttributesOf。
 //   · 账：tablesTouched —— 交出去的表哪里写过（和元婴的账同一个形状：哪张表、哪几列、加删过行没有）。下游拿它分「没关系 / 能补 / 得重来」，
 //     所以「只挪点时只补碰到的面」这条路照旧。这一刀里它就是元婴的账原样往下传；有步骤的定义怎么报是第 2 刀的事（整份重算的 = 报成每张表整张换了）。
+//     下游订的时候可以说要行号（subscribe({ rows: true })，BRep 工单第 23 刀，2026-12-22 Claude Code）：元婴报来的行号往下传。没有步骤 = 原样；
+//     有步骤的，声明了逐行算（elementwise）的步骤才照列依赖传行号、行有加删时也照样报到行，别的步骤那几列交 null、行有加删时报成整张换了。
 //     下游听这本账，不听「哪几份动过」（那样每写一次表就只能整份重来）。
-import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid, TableTouched } from "../../document-model/asset-workpiece/index.ts";
+import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid, RowsTouched, TableTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import { attributeTablesOf, type AttributeTables } from "../../utilities/attribute-tables/index.ts";
-import { DerivedData, type DerivedDataInput, type DerivedDataList } from "../base.ts";
+import { DerivedData, type DerivedDataInput, type DerivedDataList, type DerivedDataSubscription } from "../base.ts";
 import { jsonTouched } from "../json-touched.ts";
+import { unionRows } from "../touched-rows.ts";
 import type { Step, StepSource } from "./step.ts";
 
 export type { OriginGrade, Step, StepResult, StepSource } from "./step.ts";
@@ -39,7 +42,7 @@ export interface DerivedAttributesOf {
   motion(which: "traceable" | "final", domain: string): Float64Array | null;
 }
 
-type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
+type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean; readonly rows?: boolean }): DocumentChangeSubscription; readonly derived: DerivedDataList };
 
 const NO_ORIGIN = (): null => null;
 const NO_JSON: AssetTouched["json"] = Object.freeze([]);
@@ -91,18 +94,30 @@ function composedMotion(inner: Float64Array | null, outer: Float64Array | null, 
   return out;
 }
 
-function preciseTables(a: AssetTouched, steps: readonly Step[]): AssetTouched["tables"] | null {
+const NO_ROWS = new Int32Array(0);
+/** 上游的账照步骤翻成下游的账；说不准 = null（每张表整张重看）。withRows = 下游要行号。 */
+function preciseTables(a: AssetTouched, steps: readonly Step[], withRows: boolean): AssetTouched["tables"] | null {
   if (!steps.length) return a.tables;
-  if (a.notes || [...a.tables.values()].some((t) => t.whole || t.rows || t.columnsChanged)) return null;
+  // 行有加删：下游要行号、每一步都逐行算 = 照样报到行（新活过来的行下游每一列都看，算出来的列不用另报）
+  const rowsPass = withRows && steps.every((s) => s.elementwise === true);
+  if (a.notes || [...a.tables.values()].some((t) => t.whole || (t.rows && !rowsPass) || t.columnsChanged)) return null;
   const tables = new Map(a.tables);
   for (const step of steps) {
     if (step.origin !== "rows-unchanged" || !step.columnDependencies) return null;
     const input = new Map(tables);
     for (const { output: [domain, column], inputs } of step.columnDependencies) {
-      if (!inputs.some(([d, c]) => input.get(d)?.columns.includes(c))) continue;
-      const had = tables.get(domain);
-      tables.set(domain, { whole: false, rows: false, columnsChanged: false,
-        columns: [...new Set([...(had?.columns ?? []), column])].sort() });
+      const hit = inputs.filter(([d, c]) => input.get(d)?.columns.includes(c));
+      if (!hit.length) continue;
+      const had = tables.get(domain), columns = [...new Set([...(had?.columns ?? []), column])].sort();
+      let rowsTouched: RowsTouched | undefined;
+      if (withRows) {
+        // 逐行算 = 吃进来的那几列（同一张表的）动过的行；不是 = 说不出
+        let rows: Int32Array | null = had?.rowsTouched ? had.rowsTouched.cells(column) : NO_ROWS;
+        for (const [d, c] of hit) rows = step.elementwise && d === domain ? unionRows(rows, input.get(d)!.rowsTouched?.cells(c) ?? null) : null;
+        const before = had?.rowsTouched;
+        rowsTouched = Object.freeze({ cells: (c: string): Int32Array | null => c === column ? rows : before ? before.cells(c) : NO_ROWS, alive: before ? before.alive : NO_ROWS });
+      }
+      tables.set(domain, { whole: false, rows: had?.rows ?? false, columnsChanged: false, columns, ...(rowsTouched ? { rowsTouched } : {}) });
     }
   }
   return tables;
@@ -113,8 +128,9 @@ function preciseTables(a: AssetTouched, steps: readonly Step[]): AssetTouched["t
 export class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
   readonly #r: AssetReader;
   readonly #sources: readonly StepSource[];
-  /** 账：交出去的表哪里写过（见文件头）。别的派生数据 listen(它, …)，拿到的是一样东西一个 AssetTouched。 */
-  readonly tablesTouched: DerivedDataInput<ReadonlyMap<Guid, AssetTouched>>;
+  /** 账：交出去的表哪里写过（见文件头）。别的派生数据 listen(它, …)，拿到的是一样东西一个 AssetTouched。
+   *  subscribe({ rows: true }) = 这一本账还要行号（TableTouched.rowsTouched）；下游各有一本，各说各的。 */
+  readonly tablesTouched: DerivedDataInput<ReadonlyMap<Guid, AssetTouched>> & { subscribe(want?: { readonly rows?: boolean }): DerivedDataSubscription<ReadonlyMap<Guid, AssetTouched>> };
   constructor(src: Src, sources: readonly StepSource[] = []) {
     if (!src || !src.reader || typeof src.subscribeChanges !== "function" || !src.derived) throw new Error("DerivedAttributes: src is the document (reader, subscribeChanges, derived)");
     for (const s of sources) if (!s || !(s.keys instanceof Set) || typeof s.stepsOf !== "function") throw new Error("DerivedAttributes: a step source is { keys, stepsOf }");
@@ -128,8 +144,8 @@ export class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
     };
     const want = { tables: true, json: sources.length > 0 };
     // 没有清单的来源 = 元婴的账原样往下传（第 1 刀的样子）。
-    this.tablesTouched = Object.freeze({ subscribe: () => {
-      const sub = src.subscribeChanges(want);
+    this.tablesTouched = Object.freeze({ subscribe: (ask: { readonly rows?: boolean } = {}) => {
+      const withRows = ask.rows === true, sub = src.subscribeChanges(withRows ? { ...want, rows: true } : want);
       if (!sources.length) return sub;
       return { close: () => sub.close(), take: (): ReadonlyMap<Guid, AssetTouched> | null => {
         const m = sub.take();
@@ -140,7 +156,7 @@ export class DerivedAttributes extends DerivedData<Guid, DerivedAttributesOf> {
           if (!r.has(g)) { if (tabled || a.json.length) out.set(g, a); continue; }
           const changedSteps = stepKeyTouched(a);
           if (!changedSteps && !tabled) continue;
-          const precise = changedSteps ? null : preciseTables(a, this.#steps(g));
+          const precise = changedSteps ? null : preciseTables(a, this.#steps(g), withRows);
           if (precise === null) {
             const tables = new Map<string, TableTouched>();
             for (const d of [...new Set([...r.domains(g), ...a.tables.keys()])].sort()) tables.set(d, WHOLE);

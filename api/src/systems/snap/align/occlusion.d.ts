@@ -1,5 +1,5 @@
 import { type Pt3 } from "../../../utilities/exact-math/vec3.ts";
-import type { PointerFrame } from "../../pointer-frame/index.ts";
+import { type PointerFrame } from "../../pointer-frame/index.ts";
 import type { Live, LivePart } from "../../../derived-data/snap-world/live.ts";
 import type { AlignHand } from "./solve.ts";
 /** 自己挨着的面：哪一份摆放、哪几张面（面的下标）。 */
@@ -21,7 +21,6 @@ export interface Occ {
     readonly L: Live;
     readonly pf: PointerFrame;
     readonly hand: HandView;
-    readonly tol: number;
     /** 光标附近的三角形：两个一组（第几份摆放、第几个三角形）；null = 全部。 */
     readonly near: Int32Array | null;
     /** 和 near 同顺序、每个三角形在屏幕上的框（四个一组：x 最小、x 最大、y 最小、y 最大；有角投不上 = 无穷大的框）；near 是 null 时也是 null。 */

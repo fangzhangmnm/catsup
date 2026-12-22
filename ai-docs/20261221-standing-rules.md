@@ -91,7 +91,7 @@
 | 加一条命令 | `defineCommand`，登记进表；用户态只经 `APIRegistry` 叫；系统层写表用 `ctx.openCommand`；没有不查类型的入口 | [原 455](20261221-claude-md-archive.md#L455)、[原 459](20261221-claude-md-archive.md#L459)、[原 224](20261221-claude-md-archive.md#L224) |
 | 元婴、规矩、撤销、手势 | 两条命令之间不许留着不成立的样子；只有开这一步的人能加命令。机制图 = `golden/元婴的机制.svg` | [原 504](20261221-claude-md-archive.md#L504)、[原 235](20261221-claude-md-archive.md#L235)、[原 234](20261221-claude-md-archive.md#L234)、[原 226](20261221-claude-md-archive.md#L226)、[原 506](20261221-claude-md-archive.md#L506) |
 | 列 | 每一格永远有值；建一列明写 `default_value` 和继承规则 | [原 505](20261221-claude-md-archive.md#L505)、[原 429](20261221-claude-md-archive.md#L429) |
-| 派生数据 | 继承 `DerivedData`；只保新鲜，释放归财政部；几何类型用哪份读法由总接线递 | [原 509](20261221-claude-md-archive.md#L509) |
+| 派生数据 | 继承 `DerivedData`；只保新鲜，释放归财政部；几何类型用哪份读法由总接线递。要知道哪几行变了 = 订阅时要 `rows`，拿到一行就照现在的表整行重看，`null` = 整列重看（[约定](20261124-yuanying-api-contract.md)里 2026-12-22 那一段，Claude Code） | [原 509](20261221-claude-md-archive.md#L509) |
 | 几何类型 | 加一种 = 登记册一条 + 读法表一行；`geometry_type` 不能直接改写 | [原 514](20261221-claude-md-archive.md#L514) |
 | 部件、组件、原点、对 Selection 下指令 | 几何引擎在自己的 API 模块上声明，统筹的系统里不写几何类型的名字 | [原 471](20261221-claude-md-archive.md#L471)、[原 472](20261221-claude-md-archive.md#L472)、[原 473](20261221-claude-md-archive.md#L473)、[原 482](20261221-claude-md-archive.md#L482)、[原 494](20261221-claude-md-archive.md#L494)、[原 499](20261221-claude-md-archive.md#L499) |
 | 根定义 | 根可以带几何，没有摆放；别处现读、不留着根 | [原 203](20261221-claude-md-archive.md#L203)、[原 208](20261221-claude-md-archive.md#L208) |

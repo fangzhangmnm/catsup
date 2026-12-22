@@ -1,4 +1,5 @@
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Json } from "../../document-model/undo/index.ts";
 import { DerivedData, type DerivedDataList } from "../base.ts";
 import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
@@ -18,11 +19,20 @@ export declare function motionAt(motions: Float64Array | null, i: number): {
 /** ref 说的那一次出现在这个吸附对象里是第几个（points / segments / faces 里的下标，照 ref.domain）：ref.motion 没有 = 存着的那一次。找不到 = −1。
  *  同一个行号可以出现两次（存着的和镜出来的），所以拿行号找「画在哪、落在哪」的人都经这里，不自己取第一个；叫的人只原样递拾取、吸附交的那一样，不读位移换算。 */
 export declare function occurrenceIn(target: Pick<SnapTarget, "points" | "segments" | "faces" | "motion">, ref: Pick<ElementRef, "domain" | "row" | "motion">): number;
+export interface FaceBoundary {
+    readonly loopStart: Int32Array;
+    readonly loop: Int32Array;
+    readonly firstHole?: Int32Array;
+    readonly holeAt?: Int32Array;
+}
+export declare function outerLoopEnd(b: FaceBoundary, f: number): number;
+export declare function forEachBoundaryLoop(b: FaceBoundary, f: number, visit: (start: number, end: number) => void): void;
 export interface SnapTarget {
     readonly asset: Guid;
     /** 点：position = 米，xyz；row = 点那张表的行号。
      *  自己的面：第 i 个点长在 face[faceStart[i] .. faceStart[i + 1]) 这几张面的圈上（faces 里的下标，升序；一张面的圈过它两次就记两次）。 */
     readonly points: {
+        readonly snapExcluded?: Uint8Array;
         readonly count: number;
         readonly position: Float64Array;
         readonly row: Int32Array;
@@ -32,6 +42,7 @@ export interface SnapTarget {
     /** 线段：ends = 两头在 points 里的下标；row = 边那张表的行号。
      *  自己的面：第 s 条线段两侧的面 = face[faceStart[s] .. faceStart[s + 1])（faces 里的下标，升序，一张面只记一次）；「在一侧」= 两头在这张面的圈上相邻（首尾也算）。 */
     readonly segments: {
+        readonly soft?: Uint8Array;
         readonly count: number;
         readonly ends: Int32Array;
         readonly row: Int32Array;
@@ -39,11 +50,10 @@ export interface SnapTarget {
         readonly face: Int32Array;
     };
     /** 面：第 i 张的环 = loop[loopStart[i] .. loopStart[i + 1])，points 里的下标；plane = nx ny nz d（n·p = d）；planar = 1 / 0；row = 面那张表的行号。 */
-    readonly faces: {
+    readonly faces: FaceBoundary & {
         readonly count: number;
-        readonly loopStart: Int32Array;
-        readonly loop: Int32Array;
         readonly plane: Float64Array;
+        readonly planeOrigin?: Float64Array;
         readonly planar: Uint8Array;
         readonly row: Int32Array;
     };
@@ -53,6 +63,14 @@ export interface SnapTarget {
         readonly corners: Int32Array;
         readonly face: Int32Array;
     };
+    /** 显式软边的端点及其相邻面，含隐藏边。交线查询用它排除恰好沿软边的区间。 */
+    readonly softBoundaries?: {
+        readonly ends: Int32Array;
+        readonly faceStart: Int32Array;
+        readonly face: Int32Array;
+    };
+    /** 硬表面选面和对齐使用真实三角形覆盖。 */
+    readonly planarBrep?: true;
     /** 共面容差，米。 */
     readonly coplanarTol: number;
     /** 位移换算（修改器工单第 4 刀，2026-12-07）：points / segments / faces 里的第 i 个 = 存着的那一行（row）照这个矩阵摆过去的样子。
@@ -64,8 +82,10 @@ export interface SnapTarget {
         readonly faces: Float64Array | null;
     };
 }
+/** 三角形按面连续排列。 */
+export declare function faceTriangleRange(tris: SnapTarget["tris"], face: number): [number, number];
 /** 点自己的面、线段自己的面：从面的圈数出来（两趟：先数、再填）。每种几何的做法拼吸附对象时叫它；只看下标，不认识任何一种几何。 */
-export declare function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32Array, loop: Int32Array): {
+export declare function ownFaces(pointCount: number, ends: Int32Array, loopStart: Int32Array, loop: Int32Array, holes?: Pick<FaceBoundary, "firstHole" | "holeAt">): {
     readonly points: {
         readonly faceStart: Int32Array;
         readonly face: Int32Array;
@@ -88,6 +108,8 @@ export interface SnapTargetKind {
 /** 一份 document 上的吸附对象 = 一样派生数据（基类的实例；名单上叫 SnapTarget）。get(g) = 这样东西现在的；读不出来 = null。
  *  别人拍「从头算的」照片时用 fromScratch(g)（基类的：连三角形也从头算）。 */
 export type SnapTargets = DerivedData<Guid, SnapTarget | null>;
+/** 多圈与显式软边的对账照片，吸附对象和吸附世界共用。 */
+export declare function targetBoundaryPhoto(s: SnapTarget): Record<string, Json>;
 type Src = {
     readonly reader: AssetReader;
     subscribeChanges(want: {

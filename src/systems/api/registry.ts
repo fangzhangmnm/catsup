@@ -49,7 +49,7 @@ export type CommandLayer = "document-model" | "system";
  *  和拾取、吸附这些系统里不是命令的函数从总接线拿到的是同一份文档的同一份派生数据。 */
 export interface DerivedDataSource {
   readonly reader: AssetReader;
-  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
+  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean; readonly rows?: boolean }): DocumentChangeSubscription;
   readonly derived: DerivedDataList;
   occurrences(root: Guid): Occurrences;
 }
@@ -218,7 +218,7 @@ export interface ApiDocument {
   readonly reader: AssetReader;
   readonly dependency: DepReads;
   readonly parts: PartReads;
-  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean }): DocumentChangeSubscription;
+  subscribeChanges(want: { readonly json?: boolean; readonly tables?: boolean; readonly rows?: boolean }): DocumentChangeSubscription;
   readonly derived: DerivedDataList;
   occurrences(root: Guid): Occurrences;
   commandNames(): readonly string[];
@@ -278,7 +278,7 @@ export class APIRegistry {
    *  文档的登记里有一条命令没有任何模块登记它 = 抛（每条叫得到的命令都有说明和参数的 schema）。 */
   constructor(document: ApiDocument, modules: readonly ApiModule[]) {
     this.#doc = document;
-    this.#derivedData = Object.freeze({ reader: document.reader, subscribeChanges: (want: { readonly json?: boolean; readonly tables?: boolean }) => document.subscribeChanges(want), derived: document.derived, occurrences: (root: Guid) => document.occurrences(root) });
+    this.#derivedData = Object.freeze({ reader: document.reader, subscribeChanges: (want: { readonly json?: boolean; readonly tables?: boolean; readonly rows?: boolean }) => document.subscribeChanges(want), derived: document.derived, occurrences: (root: Guid) => document.occurrences(root) });
     const inDocument = new Set(document.commandNames());
     for (const m of modules) {
       if (!isPlain(m) || typeof m.prefix !== "string" || !PREFIX_RE.test(m.prefix)) throw new Error(`APIRegistry: a module is { prefix, version, layer, commands } (prefix ${JSON.stringify((m as ApiModule)?.prefix)})`);

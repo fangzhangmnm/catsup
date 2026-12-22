@@ -39,12 +39,15 @@ export declare class OrbitCamera implements PointerFrame {
     /** 朝光标缩放：target 深度平面上光标下的世界点保持钉在光标下（两制同式）。 */
     zoomAt(f: number, sx: number, sy: number, vp: Viewport): void;
     halfW(vp: Viewport): number;
-    /** 世界 → 屏幕 px（桌面专属：框选与本类度量的内部算术；**不在 PointerFrame 契约里**——A17 后求解器只认度量）。透视：眼前 near 之内的点按 near 深度投影（有限值，不 NaN）。 */
     /** PointerFrame.project：屏幕索引用（= angularPx）。 */
     project(p: Pt3, vp: Viewport): {
         x: number;
         y: number;
     } | null;
+    /** PointerFrame.projectRing：一圈点裁到近界再投（透视才裁；正交逐点投）。 */
+    projectRing(ring: readonly Pt3[], vp: Viewport): ScreenPt[];
+    /** 世界 → 屏幕上的点（手感像素）：project、projectRing 和本类几个度量共用的内部算术；契约里的口是 project 和 projectRing，不是它。
+     *  透视：眼前 near 之内的点按 near 深度投影（有限值，不 NaN）。 */
     angularPx(p: Pt3, vp: Viewport): ScreenPt;
     distTo(x: number, y: number, p: Pt3, vp: Viewport): number;
     /**

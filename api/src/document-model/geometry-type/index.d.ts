@@ -66,9 +66,9 @@ export type DoorNote = {
     readonly [k: string]: string | number;
 };
 export type { MeshDomain } from "./mesh.ts";
-export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, activeSelectionOf, meshDefaultInheritance, type ActiveSelection, type MeshBuiltinName } from "./mesh.ts";
-/** brep：只登记名字。真相列的单子是空的，没有规矩（做 brep 的时候再填）。 */
-export declare const BREP_GEOMETRY_TYPE: GeometryTypeEntry;
+export { MESH_GEOMETRY_TYPE, MESH_BUILTIN_COLUMNS, MESH_ACTIVE_TABLE, meshDefaultInheritance, type MeshBuiltinName } from "./mesh.ts";
+export { ACTIVE_SELECTION_TABLE, activeSelectionOf, type ActiveSelection } from "./active-selection.ts";
+export { PLANAR_BREP_GEOMETRY_TYPE, PLANAR_BREP_GRID } from "./planar-brep.ts";
 /** empty：算一种。没有真相列。 */
 export declare const EMPTY_GEOMETRY_TYPE: GeometryTypeEntry;
 /** 这种类型在这张表上叫这个名字的内置列的声明；没有 = null。 */
@@ -119,7 +119,7 @@ export declare class GeometryTypes {
      *  规矩挂在每条指令之后，建定义的那条命令之后真相列就得在——document.asset.add 建完叫这个；别的会新建定义的命令（不是抄一份的）自己叫。 */
     addTruthColumns(w: AssetWriter, pass: WritePass, guid: Guid): void;
 }
-/** 标准的那一本：mesh、brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
+/** 标准的那一本：mesh、planar_brep、empty。每次叫交回新的一本（要扩充就在它上面接着登记）。 */
 export declare function standardGeometryTypes(): GeometryTypes;
 /** 这一本登记册的规矩。changes = null 从头查全部；不是 = 只查这一步碰过的东西。一样东西点名第一处。 */
 export declare function geometryTypeRule(types: GeometryTypes): Rule;

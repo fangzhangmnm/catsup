@@ -51,7 +51,7 @@ export interface MeshTables {
     readonly tables: OpenTables;
 }
 /** 底座、胶水、抄到另一个定义看一张表的样子：读的一份（元婴的读的面）、写的一份（开着的命令的把手）照同一个样子交。
- *  有哪几列（columns）两份都问元婴的读的面：把手上没有这一样（第 3 刀记下的「用到再加」；要不要在把手上加由 user 定）。 */
+ *  有哪几列（columns）各问各的：读的一份问元婴的读的面，写的一份问把手（元婴返工工单第 10 刀）。 */
 export interface BaseTable {
     readonly end: number;
     alive(row: number): boolean;

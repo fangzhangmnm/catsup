@@ -14,6 +14,7 @@ import "./backward-compatibility.test.ts";   // 上岸表第 164 件：三个数
 import "./name-changes.test.ts";   // 文件协议收尾工单第 3、4 刀：出过门的名字的守卫；改名和退役的表存了再开（2026-12-04 Fable）
 import "./undo.test.ts";   // 大刀第一刀：新的撤销库 src/document-model/undo（组件的合同、核心、JSON、稠密数组）的合同测试（2026-11-21 Opus）
 import "./column-sums-walk.test.ts";   // 大刀第二十三刀第 3 段：跟着表和字节走的假表进随机走（2026-11-25 Opus）
+import "./row-level-subscription.test.ts";   // BRep 工单第 23 刀：元婴的行级订阅，只凭行号跟着走的抄本和表对拍（2026-12-22 Claude Code）
 import "./freeform-walk.test.ts";   // 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（2026-11-26 Opus）
 import "./freeform-atoms.test.ts";   // 大刀第四十刀：新内核的原子 / 现算的邻接 / 翻两次，挂在公共随机走上（2026-11-26 Opus）
 import "./freeform-delete-blender.test.ts";   // 删边、删点照 Blender：四种情形 + 中层的跳过 / 抛（2026-11-28 Opus）

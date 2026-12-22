@@ -3,7 +3,7 @@ import type { Json } from "../../document-model/undo/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
-import type { DerivedTriMesh, DerivedTriMeshes } from "../tri-mesh/index.ts";
+import { type DerivedTriMesh, type DerivedTriMeshes } from "../tri-mesh/index.ts";
 /** 一份最多多少格（宽 × 高）；再大 = 不算，说原因。 */
 export declare const TEXEL_OWNERS_MAX_CELLS: number;
 /** 一格的取样点：在最后那一份的哪张面上、平面上的位置。 */
@@ -29,8 +29,8 @@ export interface TexelOwnersOf {
     blockOf(face: number): number;
     /** 一块在平面上的外框：[u0, v0, u1, v1]。没有小面的块 = [0, 0, 0, 0]。 */
     boundsOf(block: number): readonly [number, number, number, number];
-    /** 最后那一份的这张面的多边形（u、v 两个一组，从最小的角起、面积为正的方向）；没有位置 = null。 */
-    polygonOn(face: number): Float64Array | null;
+    /** 各圈依次排列（u、v 两个一组，每圈从最小的角起、面积为正的方向）；没有位置 = null。 */
+    polygonOn(face: number): CanvasPolygon | null;
     /** 这一格的取样点（定义 ③）；没人、不在范围里 = null。 */
     sample(x: number, y: number): TexelSample | null;
     /** 平面上这一点在这张面上的空间位置（定义自己的坐标，米）；这张面没有多边形 = null。 */
@@ -42,10 +42,14 @@ export interface TexelOwnersKind {
     column(tables: AttributeTables, name: string): ArrayLike<number> | null;
     touched(a: AssetTouched, name: string): boolean;
 }
+/** 首圈从 0 开始，有洞时 holeAt 给每个洞的首角下标。 */
+export type CanvasPolygon = Float64Array & {
+    readonly holeAt?: Int32Array;
+};
 /** 平面上的一点 (u, v) 在这张面上的空间位置（定义 ⑥）。这张面的三角形在平面上都没有面积 = null。纯函数：有没有位置由叫的人先问。 */
 export declare function positionOnFace(t: DerivedTriMesh, uv: ArrayLike<number>, face: number, u: number, v: number): readonly [number, number, number] | null;
 /** 一张小面的多边形（u、v 两个一组）够不够得着格 (x, y)（定义 ②）：够得着 = 取样点 [u, v]（定义 ③）；够不着 = null。纯函数，笔也叫它（绘制返工工单第 13 刀，2026-12-16）。 */
-export declare function sampleOnPolygon(polygon: Float64Array, x: number, y: number): readonly [number, number] | null;
+export declare function sampleOnPolygon(polygon: CanvasPolygon, x: number, y: number): readonly [number, number] | null;
 type Src = {
     readonly reader: AssetReader;
     readonly derived: DerivedDataList;

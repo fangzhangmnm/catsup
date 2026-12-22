@@ -125,6 +125,8 @@ export interface InteractionKernelDeps {
     readonly snap: ReturnType<typeof openSnapCache>;
     /** X 光开没开（拾取不判遮挡）：交互的组装递，和递给底座的是同一个口；原样转给动作门。 */
     readonly xray: () => boolean;
+    /** 问某一层的软边这一刻画不画出来；画出来的软边才点得中。定义 = src/user-space/interaction/assembly.ts 的 softEdgesVisible；不递 = 软边都点不中。 */
+    readonly softEdgesVisible?: (path: readonly string[]) => boolean;
     /** 底座里登记了的工具。 */
     readonly registered: ReadonlySet<string>;
     /** 有模式工具的变体的工具类型（上得了左栏、拿得起来的）。 */

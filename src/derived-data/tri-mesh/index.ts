@@ -34,12 +34,16 @@
 //   一样东西的两份表是同一个对象时（没有「有新造的行」的步骤：没有修改器、只有 mirror）：第二份不另切，直接交第一份留着的那一份（shareWith），只切一次，
 //   两份表不一样 = 清单里有细分（第 6 刀，2026-12-08 做了）：两个缓存各切各的。
 //
+// edited 2026-12-22 by Claude Code（BRep 工单第 23 刀）：账订到行（元婴的行级订阅的第一个用户）。只挪点时补只看报来的那几个点，不再把全部点比一遍；
+//   报不出是哪几个（太多）= 照旧全部比。取一次账到真的补之间可能又取过几次，报来的点在这里攒着（#moved）。
+//
 // 读的人只有一个问法 get(g)。问到才补，不问不花。
 // 交出去的东西（DerivedTriMesh）下一次写表之后就可能被原地改掉：拿到就用，不留着。
 import { NO_AREA, ringTwiceArea } from "../../utilities/place-on-canvas/index.ts";
 import type { AssetReader, AssetTouched, Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { unionRows } from "../touched-rows.ts";
 import { DerivedData, type DerivedDataList, type DerivedDataRead } from "../base.ts";
 import type { DerivedAttributes } from "../derived-attributes/index.ts";
 
@@ -103,8 +107,11 @@ export interface TriMeshKind<S> {
   build(tables: AttributeTables): { readonly mesh: DerivedTriMesh; readonly state: S } | string;
   /** 账上这样东西写过的这些地方，对留着的那一份算哪一种。可以往重里报，不许往轻里报。 */
   touched(a: AssetTouched): TriMeshDirt;
-  /** 照递进来的表现在的样子原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。 */
-  patch(tables: AttributeTables, mesh: DerivedTriMesh, state: S): boolean;
+  /** touched 说 patch 的那一笔账里，可能挪过的是哪几个点（点表的行号，升序、不重）。null = 说不出，补的时候全部看。 */
+  movedPoints(a: AssetTouched): Int32Array | null;
+  /** 照递进来的表现在的样子原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。
+   *  points = 上一次算好（补好）以来可能挪过的点：只会多，不会漏，可能有超出点表的行号；null = 全部看。 */
+  patch(tables: AttributeTables, mesh: DerivedTriMesh, state: S, points: Int32Array | null): boolean;
 }
 
 /** 一份文档里一种几何的三角形缓存 = 一样派生数据（基类的实例）。get(g) = 这样东西现在的（读不懂 = 原因那一句）；
@@ -123,12 +130,15 @@ function photo(v: DerivedTriMesh | string): Json {
 
 const whyOf = (e: unknown): string => `internal: ${e instanceof RangeError ? "too large" : e instanceof Error ? e.message : String(e)}`;
 
+const NO_POINTS = new Int32Array(0);
 /** 一种几何的三角形缓存 = 一样派生数据：一样东西一份。听谁 = derived attributes 的账；怎么派生 = 部门的插座吃 derived attributes 交的表。 */
 class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
   readonly #attributes: DerivedAttributes;
   readonly #kind: TriMeshKind<S>;
   /** 每份切好的样子 → 部门算它的时候顺手留下、补的时候用的东西。样子没人拿着了，这一条跟着没。 */
   readonly #state = new WeakMap<DerivedTriMesh, S>();
+  /** 记成 patch、还没补的那几份：可能挪过的点（null = 说不出）。补的时候取走；重算了没取走的留着只是多看几个点，补的那一头不认多出来的。 */
+  readonly #moved = new Map<Guid, Int32Array | null>();
   readonly #which: TriMeshReads;
   readonly #shareWith: DerivedTriMeshes | null;
   constructor(name: string, src: { readonly reader: Pick<AssetReader, "has">; readonly derived: DerivedDataList }, attributes: DerivedAttributes, kind: TriMeshKind<S>, which: TriMeshReads, shareWith: DerivedTriMeshes | null) {
@@ -143,12 +153,15 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
       if (keys === "all") { mark.all("rebuild"); return; }
       for (const g of keys) if (mark.kept(g)) mark(g, r.has(g) ? "rebuild" : "gone");
     });
-    this.listen(attributes.tablesTouched, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
+    this.listen({ subscribe: () => attributes.tablesTouched.subscribe({ rows: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
       for (const [g, a] of touched) {
-        if (!mark.kept(g)) continue;
-        if (!r.has(g)) { mark(g, "gone"); continue; }
+        if (!mark.kept(g)) { this.#moved.delete(g); continue; }
+        if (!r.has(g)) { this.#moved.delete(g); mark(g, "gone"); continue; }
         let d: TriMeshDirt;
-        try { d = kind.touched(a); } catch { d = "rebuild"; }
+        try {
+          d = kind.touched(a);
+          if (d === "patch") this.#moved.set(g, unionRows(this.#moved.has(g) ? this.#moved.get(g)! : NO_POINTS, kind.movedPoints(a)));
+        } catch { d = "rebuild"; }
         mark(g, d);
       }
     });
@@ -164,8 +177,10 @@ class TriMeshes<S> extends DerivedData<Guid, DerivedTriMesh | string> {
     } catch (e) { return whyOf(e); }
   }
   protected patch(g: Guid, mesh: DerivedTriMesh | string, read: DerivedDataRead): boolean {
+    const points = this.#moved.get(g) ?? null;
+    this.#moved.delete(g);
     if (typeof mesh === "string" || !this.#state.has(mesh)) return false;
-    try { return this.#kind.patch(read(this.#attributes, g)[this.#which], mesh, this.#state.get(mesh)!); } catch { return false; }
+    try { return this.#kind.patch(read(this.#attributes, g)[this.#which], mesh, this.#state.get(mesh)!, points); } catch { return false; }
   }
   protected photo(v: DerivedTriMesh | string): Json { return photo(v); }
 }

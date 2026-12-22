@@ -9,19 +9,26 @@ export interface DerivedTriMesh {
     readonly faceRows: number;
     /** 点在哪（米），三个一组，照点的行号。死着的行 = 0（不许读）。 */
     readonly position: Float64Array;
-    /** 面 f 的一圈 = 第 ringStart[f] 到 ringStart[f + 1] 格（照先后，从这张面的第一个角起）：ringCorner = 角的行，ringPoint = 那个角的点的行。死着的面 = 空。 */
+    /** 面 f 的角（外圈在先）= 第 ringStart[f] 到 ringStart[f + 1] 格（照先后，从这张面的第一个角起）：ringCorner = 角的行，ringPoint = 那个角的点的行。死着的面 = 空。 */
     readonly ringStart: Int32Array;
     readonly ringCorner: Int32Array;
     readonly ringPoint: Int32Array;
-    /** 面 f 的法向（一圈点的 Newell 法向，归一），三个一组。不到三个角、面积是零 = 0 0 0。 */
+    /** 面 f 的洞首是 holeAt[firstHole[f]..firstHole[f+1])，值是整份角数组的下标。没洞的缓存省略这两列。 */
+    readonly firstHole?: Int32Array;
+    readonly holeAt?: Int32Array;
+    /** 面 f 的单位法向，朝向随外圈。三个一组。不到三个角、面积是零 = 0 0 0。 */
     readonly normal: Float64Array;
-    /** 面 f 的三角形 = 从第 triStart[f] 个起的 triCount[f] 个（位子按「角数 − 2」留，没切出来的位子不许读）。
-     *  一个三角形 = tri 里连着的三格，每格是环上的位置 j（相对这张面的第一个角）：它的角 = ringCorner[ringStart[f] + j]，它的点 = ringPoint[ringStart[f] + j]。
+    /** 面 f 的三角形 = 从第 triStart[f] 个起的 triCount[f] 个（位子按「角数 + 两倍洞数 − 2」留，没切出来的位子不许读）。
+     *  一个三角形 = tri 里连着的三格，每格是本面角序中的位置 j（相对这张面的第一个角）：它的角 = ringCorner[ringStart[f] + j]，它的点 = ringPoint[ringStart[f] + j]。
      *  绕向 = 这张面的绕向。面积是零、切不开的面 triCount = 0。 */
     readonly triStart: Int32Array;
     readonly triCount: Int32Array;
     readonly tri: Int32Array;
 }
+/** 依次交外圈和各洞在 ringCorner / ringPoint 中的左闭右开范围。空面不访问。 */
+export declare function forEachFaceRing(mesh: DerivedTriMesh, face: number, visit: (start: number, end: number) => void): void;
+/** 角的画布坐标逐圈闭合。只取合计面积的绝对值，任一无效角使整张面没有位置。 */
+export declare function faceHasCanvasPlace(mesh: DerivedTriMesh, uv: ArrayLike<number>, face: number): boolean;
 /** 一个三角形的缓存读 derived attributes 的哪一份表。 */
 export type TriMeshReads = "final" | "traceable";
 /** 账上写过的东西对一份留着的三角形算哪一种：clean = 没关系；patch = 能原地补；rebuild = 得从头算。 */
@@ -36,8 +43,11 @@ export interface TriMeshKind<S> {
     } | string;
     /** 账上这样东西写过的这些地方，对留着的那一份算哪一种。可以往重里报，不许往轻里报。 */
     touched(a: AssetTouched): TriMeshDirt;
-    /** 照递进来的表现在的样子原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。 */
-    patch(tables: AttributeTables, mesh: DerivedTriMesh, state: S): boolean;
+    /** touched 说 patch 的那一笔账里，可能挪过的是哪几个点（点表的行号，升序、不重）。null = 说不出，补的时候全部看。 */
+    movedPoints(a: AssetTouched): Int32Array | null;
+    /** 照递进来的表现在的样子原地补 mesh（和 state）。补完必须和 build 从头算的一样。补不了 = false。
+     *  points = 上一次算好（补好）以来可能挪过的点：只会多，不会漏，可能有超出点表的行号；null = 全部看。 */
+    patch(tables: AttributeTables, mesh: DerivedTriMesh, state: S, points: Int32Array | null): boolean;
 }
 /** 一份文档里一种几何的三角形缓存 = 一样派生数据（基类的实例）。get(g) = 这样东西现在的（读不懂 = 原因那一句）；
  *  别的派生数据拿它当输入 = listen(它, …)，算的时候 read(它, g)；close() = 关。 */

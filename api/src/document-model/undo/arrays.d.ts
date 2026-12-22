@@ -112,11 +112,31 @@ export interface TableTouched {
     readonly columnsChanged: boolean;
     /** 写过的列的名字：去过重、照字符串排好。 */
     readonly columns: readonly string[];
+    /** 哪几行（BRep 工单第 23 刀）。只有订了行号的账才有；whole 或 columnsChanged 是 true 时没有（整张重看）。 */
+    readonly rowsTouched?: RowsTouched;
+}
+/** 账上一张表动过的行。可以多报，不许漏；只交行号，不交旧值、新值、先后。行号可能已经不活、可能在表的末尾之外。
+ *  一个行号前后可以是两个不同的元素（填洞把末尾的行搬进洞里，删掉的号以后再发）：拿到一行 = 照现在的表把留着的、关于这一行的东西整行重看一遍。
+ *  只报这一行自己的格和死活：点挪了，指着它的边那一行没被写 = 不报。 */
+export interface RowsTouched {
+    /** 这一列可能写过的行：升序、不重。columns 里有这一列而这里交 null = 太多了（或者说不出是哪几行），整列重看。columns 里没有的列 = 空的。 */
+    cells(column: string): Int32Array | null;
+    /** 死活可能变过的行：升序、不重。rows 是 true 而这里是 null = 整张重看。rows 是 false = 空的。新活过来的行每一列都要看（不另在 cells 里报）。 */
+    readonly alive: Int32Array | null;
 }
 /** 一本账：take 交「上一次 take 到现在」写过的（没有 = null），交完清掉；close 之后不再记。 */
 export interface ArraysCursor {
     take(): ReadonlyMap<string, TableTouched> | null;
     close(): void;
+}
+/** 一本订了行号的账里，一列（或者一张表的死活）攒的行号。可以重复，取账时才排好去重；过了门槛就停（full）。 */
+declare class RowPile {
+    #private;
+    constructor(tab: Tab);
+    add(r: number): void;
+    addMany(rows: Int32Array): void;
+    /** 升序、不重的一份；太多 = null。交出去之后这一堆不再用。 */
+    sorted(): Int32Array | null;
 }
 export interface ArraysChanges {
     readonly tables: ReadonlyMap<string, TableChanges>;
@@ -155,13 +175,15 @@ declare class CellBook {
     n: number;
     rows: Int32Array<ArrayBuffer>;
     vals: Typed;
+    /** 头一次碰一行时还要往哪几堆记（订了行号的账，一本一堆）；没人订 = null。只有当前这一段的账有；每次取账都换段，所以这一份的一辈子里堆不会换。 */
+    readonly sinks: readonly RowPile[] | null;
     constructor(col: Col, kind: number, id: number);
     /** 这一格在这本账里还没记过 = 记下它现在的值。 */
     note(r: number): void;
     /** 一批行（不许重复）在这本账里还没记过的记下来（成批直接改那一下用；第二十五刀第 1 段）。和一行一行叫 note 记成一样：
      *  同样的先后、同样的数，号的数组长成一样大，账里的数组长成一样大。号的数组只取一次；先数要记几行、数组一次长够；
-     *  连着的一段没记过的行整段抄。 */
-    noteMany(rows: Int32Array): void;
+     *  连着的一段没记过的行整段抄。quiet = 不往订了行号的账记（只有给不活的行清 0 用）。 */
+    noteMany(rows: Int32Array, quiet?: boolean): void;
     noted(r: number): boolean;
     /** 合起来看用：别的一段这一列记着的全部（不许重复）照 take 一格一格抄进来的结果，号的数组只取一次、账的数组一次长够（第 8 刀）。 */
     takeAll(src: CellBook): void;
@@ -248,6 +270,8 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     private _views;
     /** 开着的账（第二十三刀第 1 节）。 */
     private readonly _cursors;
+    /** 其中有几本订了行号（0 = 底账那几处只多问这一句）。 */
+    private _rowCursors;
     /** @internal 开发和测试用的自查开着没有。 */ readonly _devChecks: boolean;
     /** devChecks（开发和测试用）：每次发布之前查有没有人绕过表直接改了数组；表长大时换下来的旧数组整条填毒值。 */
     /** indexTarget：行号列指着哪张表——（这一列所在的表名, 它声明的 of）→ 表名。没给 = of 就是表名。只在造列时问一次。 */
@@ -344,8 +368,15 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     private _zeroRows;
     /** devChecks（第五十八刀甲 6）：这张表末尾以内不活的行、加上这一下碰过的行，在给的每一列上每格是 0。 */
     private _checkDeadZero;
-    /** 第二十三刀第 1 节：开一本「哪张表的哪一列写过」的账。没有账开着 = 一点不多花。 */
-    openCursor(): ArraysCursor;
+    /** 第二十三刀第 1 节：开一本「哪张表的哪一列写过」的账。没有账开着 = 一点不多花。
+     *  want.rows = 还要知道是哪几行（BRep 工单第 23 刀；见文件头「行级的账」）。一段开着的命令里取这种账 = 抛。 */
+    openCursor(want?: {
+        readonly rows?: boolean;
+    }): ArraysCursor;
+    /** @internal 新开的一本底账（一列；col = null = 这张表的死活）头一次碰一行时往哪几堆记。没人订行号 = null。 */
+    _rowSinksFor(tab: Tab, col: Col | null): readonly RowPile[] | null;
+    /** 不过底账的几处（退回记号放回去的、视图失效时）：直接往订了行号的账记。 */
+    private _pileRows;
     /** @internal 往每本开着的账上记一笔：哪张表、哪一样（整张 / 活着的行 / 列加删 / 写了一列）。 */
     _noteCur(table: string, what: "whole" | "rows" | "cols" | "col", column?: string): void;
     names(): readonly string[];
@@ -383,6 +414,10 @@ export declare class Arrays implements WorkpieceComponent<Rec> {
     _segBook(col: Col): CellBook | undefined;
     /** @internal 一列的反查（没建就建）。 */
     _revFor(col: Col): Rev;
+    /** @internal 测试用（写明的例外）：把「太多」的门槛调小，走到退成 null。交回放回去的函数。 */
+    static _setTouchedRowsLimitForTest(least: number, part: number): () => void;
+    /** @internal 测试用（写明的例外）：这一串现在有几段。看「没人订行号时不多立边界」。 */
+    _segmentsForTest(): number;
     /** @internal 测试用（写明的例外）：账里一共记着几格（每一段每列记过的行数加起来）。看「写一千遍和写一遍一样大」。 */
     _bookedRowsForTest(): number;
     /** @internal 视图失效：tab 给了 = 只是那张表的，没给 = 全部。 */
@@ -421,7 +456,7 @@ export interface ArrayTable {
     readonly rowBytes: number;
     alive(row: number): boolean;
     columns(): readonly ColumnSpec[];
-    /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
+    /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前，也只保到这一列下一次被开着的命令整列写（writable）之前；之后重新拿。只读，不许改。 */
     column(name: string): ReadonlyNumbers;
     /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
      *  没给的列 = 填那一列的 default_value（cellFromNothing）。
@@ -464,6 +499,7 @@ declare class Tab implements ArrayTable {
     /** @internal */ readonly _alivePos: Stamps;
     /** @internal 按行的号现在是哪一代。 */ _gen(): number;
     /** @internal */ _capacity(): number;
+    /** @internal 见 Arrays._rowSinksFor。 */ _rowSinks(col: Col | null): readonly RowPile[] | null;
     /** @internal 写之前交给核心的 where（表那一级：column = null）。 */ readonly _site: ArraysWriteSite;
     constructor(a: Arrays, name: string, rows: number);
     get end(): number;
@@ -521,6 +557,8 @@ export interface OpenTable {
     /** 行数的上界（最大的活行 + 1）；这一条命令里删掉的行号还占着。 */
     readonly end: number;
     alive(row: number): boolean;
+    /** 这张表现在挂着的列的声明（和读的面上那张表的 columns() 同一份；先后同）。这一段里加的列也在里面。 */
+    columns(): readonly ColumnSpec[];
     /** 一列的柄（同一列交同一个）。没有这一列 = 抛。拿一次，之后读写不再查名字。 */
     column(name: string): OpenColumn;
     /** 加一列（每一行填这一列的 default_value），交回它的柄。 */
@@ -575,6 +613,8 @@ declare class OpenArraysImpl implements OpenArraysSession {
     close(check: boolean): void;
     /** @internal 表那一级要动这张表了：它上面走整列的列先比、进账。查不过 = 这一段要退回，没进账的放回去、抛（之后程序抛出去，close(false)）。 */
     _beforeTableOp(tab: Tab): void;
+    /** @internal 这一列在这一段里走的是整列那一条吗（通用的反查照它拦）。 */
+    _wholeCol(col: Col): boolean;
     /** @internal 表那一级动完了：它上面走整列的列重新抄。 */
     _afterTableOp(tab: Tab): void;
 }
@@ -592,6 +632,11 @@ declare class OpenColumnImpl implements OpenColumn {
     _restore(): void;
     /** @internal 表那一级动完了：重新抄（容量可能长了、新行有了默认值）。 */
     _resnap(): void;
+    /** @internal 是不是这一列。 */
+    _isCol(col: Col): boolean;
+    /** @internal 一段关了（比完或者放回去之后）：抄的那一份和数组逐位一样，换成这一列的数组；交出去过的数组作废，开发检查开着时填毒值。
+     *  之后留着的数组再写，写的是废掉的那一块，真相不受影响。读的约定跟着：读出来的整列也只保到这一列下一次被整列写。 */
+    _swap(): void;
     set(row: number, value: number, part?: number): void;
     setRow(row: number, values: ArrayLike<number>, offset?: number): void;
     setMany(rows: ArrayLike<number>, values: ArrayLike<number>): void;
