@@ -2,6 +2,7 @@
 
 > Claude Opus 5.6 · Claude Code · 2026-12-21。题目 = `../20261221-sight-query-brainstorm/README.md`。开工前读过题目附的 `astra-answer.md`；没有看 Astra 这一刀的文件夹和结果。
 > 只在一台机器上量过（Ryzen 7 7840U、Node 24、单线程、`nice -n 19`），没有在浏览器和 iPad 上量。
+> 依据的代码：本地 main `8dbe33c88`（只用了产品的 `src/view/camera.ts`），题目页按 `eed6460d8`。交付 = 提交 `b09aa3cdb`，没有改产品，没跑应用测试。撤回：先 `git revert` 补这一行的提交，再 `git revert b09aa3cdb`。（2026-12-22 补）
 
 ## 结论
 
