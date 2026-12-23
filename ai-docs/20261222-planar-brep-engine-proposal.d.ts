@@ -1,6 +1,7 @@
 // planar-brep 引擎的系统底座和结算机 · BRep 第 7 刀提案，配合同名 .md。
 // GPT-6（小版本、变体未知）· Codex · 2026-12-22 · 据 acfaba115。
 // 只供讨论。内部名字，不登记命令，不给元婴加口。用现役类型检查开段和写表的边界。
+// 〔2026-12-23，Claude Fable 5.2 · Claude Code，BRep 第 8 刀验收〕user 定了结算机用一轮一段：下面 Ref 的 slot、Plan、settle 交 Plan、apply、commitGeometry 这一部分作废，由工单第 30 刀重写；Boundary、Edits、Origin、Trace、SpatialIndex、FaceCandidates 留作起点。
 import type { AssetReader, Guid, OpenTables } from "../src/document-model/asset-workpiece/index.ts";
 import type { ActiveSelection } from "../src/document-model/geometry-type/index.ts";
 import type { ColumnSpec } from "../src/document-model/undo/index.ts";
