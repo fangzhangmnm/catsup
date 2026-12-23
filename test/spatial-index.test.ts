@@ -126,7 +126,7 @@ describe("planar_brep 的文档上：随机写点和边", () => {
       let marks: number[] = [];
       for (let i = 0; i < 150; i++) {
         const at = `种子 ${seed} 第 ${i} 下`, x = rnd();
-        if (!d.gestureOpen) { if (x < 0.2) d.undo(); else if (x < 0.35) d.redo(); else { hand.beginGesture("near"); marks = []; } }
+        if (!d.gestureOpen) { if (x < 0.2) { d.undo(); if (!d.reader.has(G)) { photosAgree(d, at); d.redo(); } /* 连建它的那一步也撤了 = 重做回来 */ } else if (x < 0.35) d.redo(); else { hand.beginGesture("near"); marks = []; } }
         else if (x < 0.06) hand.cancelGesture();
         else if (x < 0.16) hand.commitGesture();
         else if (x < 0.22) marks.push(hand.insertMark());
