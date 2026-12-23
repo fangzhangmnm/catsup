@@ -6,6 +6,7 @@ import { TexelOwners, type TexelOwnersKind } from "./texel-owners/index.ts";
 import { type SnapTargetFrom, type SnapTargets } from "./snap-target/index.ts";
 import { DisplayGeometries, type DisplayGeometryFrom, type DisplayImageMapping } from "./display-geometry/index.ts";
 import { GeometryBounds } from "./geometry-bounds/index.ts";
+import { SpatialIndexes } from "./spatial-index/index.ts";
 /** 一种几何类型的读法 = 三份做法：怎么切三角形、怎么做吸附对象、怎么做交给显示的三角形和线。三份吃的都是 derived attributes 交的表。
  *  touched：表的账上写过的这些地方，这份做法自己读的有没有被写到（true = 得重算；可以多报，不许漏）。keys：显示的做法点名要读的 property。 */
 export interface GeometryReading {
@@ -28,6 +29,7 @@ type Src = {
     subscribeChanges(want: {
         readonly json?: boolean;
         readonly tables?: boolean;
+        readonly rows?: boolean;
     }): DocumentChangeSubscription;
     readonly derived: DerivedDataList;
 };
@@ -41,6 +43,8 @@ export declare function snapTargetsOf(src: Src): SnapTargets;
 export declare function displayGeometriesOf(src: Src): DisplayGeometries;
 /** 这份文档每份几何自己的外框（选中的标记读）。 */
 export declare function geometryBoundsOf(src: Src): GeometryBounds;
+/** 这份文档点边的空间索引（planar-brep 的结算机读）。 */
+export declare function spatialIndexOf(src: Src): SpatialIndexes;
 /** 这份文档的「每一格归谁」（绘制系统读：一个定义的一列一份）。 */
 export declare function texelOwnersOf(src: Src): TexelOwners;
 /** 这样东西照「最后那一份」切的三角形（和显示的三角形同一份）。读不懂 = 原因那一句；不在、不是登记了的种类 = null。拿到就用，不留着。 */
