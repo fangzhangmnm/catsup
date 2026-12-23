@@ -32,8 +32,6 @@ export declare function planeBasis(pl: PlaneParams): {
 };
 /** 点在环内（奇偶规则；跨越判定用精确 orient2dD——边界上未定义，调用方自己保证离边界有距离）。 */
 export declare function pointInRing(p: Pt, ring: readonly Pt[]): boolean;
-/** 2D 定向（任意 double 输入）：c 在有向线 a→b 的左边 +1、右边 −1、共线 0。 */
-export declare function orient2dD(a: Pt, b: Pt, c: Pt): -1 | 0 | 1;
 export type Xform = readonly [number, number, number, number, number, number, number, number, number, number, number, number];
 export declare const applyPt: (m: Xform, p: Pt3) => Pt3;
 export declare const applyDir: (m: Xform, d: Pt3) => Pt3;

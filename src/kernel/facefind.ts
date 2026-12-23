@@ -9,7 +9,7 @@
 // 「增量局部 face-finding」是 spec 点名的工程命门（SU 流畅手感的真正来源），
 // 以后在此接缝内换入最小重算，接口不变。M3 起 scope.edges/project 承载平面组投影。
 
-import { orient2dD } from "./exact/predicates.ts";
+import { orient2dD } from "../utilities/exact-math/predicates.ts";
 import { type Pt, EPS_AREA, angleOf, pointInRing, signedArea } from "./geom.ts";
 import { type EdgeId, type VertexId, PlanarGraph } from "./topology.ts";
 

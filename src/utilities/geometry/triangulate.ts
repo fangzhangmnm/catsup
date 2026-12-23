@@ -8,7 +8,9 @@
 // 2026-11-28 edited by Claude Fable 5.2（上岸表第 62 件）：从 src/freeform/kernel/triangulate.ts 原样搬来，算法没动，只改了 import 的路径。
 import earcut from "../../vendor/earcut/earcut.js";
 import { hypot } from "../exact-math/index.ts";
-import { len3, normalize3, orient2dD, planeBasis, type Pt } from "../exact-math/vec3.ts";
+import { dotGrid, gridDifference, inDouble, planeGridBasis } from "../exact-math/plane-basis.ts";
+import { orient2dD } from "../exact-math/predicates.ts";
+import { len3, normalize3, planeBasis, type Pt } from "../exact-math/vec3.ts";
 
 type Tri = [number, number, number];
 const key = (a: number, b: number): string => (a < b ? `${a}-${b}` : `${b}-${a}`);
@@ -38,27 +40,7 @@ export function triangulateRing(P: ArrayLike<number>, m: number, n: ArrayLike<nu
   return done.length;
 }
 
-type GridVector = readonly [bigint, bigint, bigint];
 type Orientation = (a: number, b: number, c: number) => number;
-
-const crossGrid = ([a, b, c]: GridVector, [x, y, z]: GridVector): GridVector =>
-  [b * z - c * y, c * x - a * z, a * y - b * x];
-const dotGrid = ([a, b, c]: GridVector, [x, y, z]: GridVector): bigint => a * x + b * y + c * z;
-const inDouble = ([x, y, z]: GridVector) => ({ x: Number(x), y: Number(y), z: Number(z) });
-
-function gcd(a: bigint, b: bigint): bigint {
-  while (b !== 0n) [a, b] = [b, a % b];
-  return a < 0n ? -a : a;
-}
-
-function primitive([x, y, z]: GridVector): GridVector {
-  const d = gcd(gcd(x, y), z);
-  return d ? [x / d, y / d, z / d] : [0n, 0n, 0n];
-}
-
-function gridDifference(p: ArrayLike<number>, to: number, from: number): GridVector {
-  return [BigInt(p[to] - p[from]), BigInt(p[to + 1] - p[from + 1]), BigInt(p[to + 2] - p[from + 2])];
-}
 
 /**
  * 按存着的平面投影、切外圈和洞。P 的前 m 个三元组和 plane 的三个三元组都是整数格。
@@ -72,15 +54,9 @@ export function planarFaceTriangles(
 ): number {
   normal.fill(0);
   if (m < 3) return 0;
-  const nGrid = primitive(crossGrid(gridDifference(plane, planeOffset + 3, planeOffset), gridDifference(plane, planeOffset + 6, planeOffset)));
-  const n = normalize3(inDouble(nGrid));
-  const [nx, ny, nz] = nGrid;
-  // 整数正交基保住斜面上的共线关系。最不平行的轴起基，与 planeBasis 取向相同。
-  const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-  const seed: GridVector = ax <= ay && ax <= az ? [1n, 0n, 0n] : ay <= az ? [0n, 1n, 0n] : [0n, 0n, 1n];
-  const u = primitive(crossGrid(nGrid, seed));
-  if (!u.some((v) => v !== 0n)) return 0;
-  const v = primitive(crossGrid(nGrid, u));
+  const basis = planeGridBasis(plane, planeOffset);
+  if (!basis) return 0;
+  const { u, v } = basis, n = normalize3(inDouble(basis.n));
   const uLen = len3(inDouble(u)), vLen = len3(inDouble(v));
   const flat: number[] = [], metric: Pt[] = [], exact: (readonly [bigint, bigint])[] = [];
   for (let i = 0; i < m; i++) {

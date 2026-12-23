@@ -1,6 +1,8 @@
-// exact/predicates3d.ts —— 3D 精确谓词（格点整数 + BigInt；EGC 期 2，设计稿 ai-docs/20261024-exact-geometry-design.md §4 期 2）。
+// src/utilities/exact-math/predicates3d.ts —— 3D 精确谓词（格点整数 + BigInt；EGC 期 2，设计稿 ai-docs/20261024-exact-geometry-design.md §4 期 2）。
 // 插边 / 自愈只问三件事，全部精确：① 点离闭线段 ≤ r（距离² 与 r² 的整数比较）；② 两段相交 / 斜交 ≤ r 时「该在哪里共一个顶点」；③ 共线重叠区。
 // 容差只剩 r（身份分辨率：≤ r 的点是一个点，subdivide.ts STICKY.r）；构造出的点一律落回格点（最近格点，精确舍入）。created 2026-10-24 by Claude Fable 5.1
+// 从老内核 src/kernel/exact/ 搬来（moved 2026-12-23 by Claude Code，BRep 工单第 28 刀）；pointNearSegment 改成叫 distance.ts，别的没动。
+import { comparePointSegment } from "./distance.ts";
 import type { IPt3 } from "./lattice.ts";
 import { floorDiv } from "./predicates.ts";
 
@@ -25,17 +27,8 @@ const boxesApart = (a1: IPt3, a2: IPt3, b1: IPt3, b2: IPt3, r: number): boolean 
   Math.max(a1.y, a2.y) + r < Math.min(b1.y, b2.y) || Math.max(b1.y, b2.y) + r < Math.min(a1.y, a2.y) ||
   Math.max(a1.z, a2.z) + r < Math.min(b1.z, b2.z) || Math.max(b1.z, b2.z) + r < Math.min(a1.z, a2.z);
 
-/** 点到闭线段 [a,b] 的距离² ≤ r²（精确）。 */
-export function pointNearSegment(p: IPt3, a: IPt3, b: IPt3, r: number): boolean {
-  if (outsideBox(p, a, b, r)) return false;
-  const d = sub(b, a), w = sub(p, a), r2 = B(r) * B(r);
-  const dd = dot(d, d);
-  if (dd === 0n) return dot(w, w) <= r2;
-  const wd = dot(w, d);
-  if (wd <= 0n) return dot(w, w) <= r2;
-  if (wd >= dd) return distSq(p, b) <= r2;
-  return dot(w, w) * dd - wd * wd <= r2 * dd;
-}
+/** 点到闭线段 [a,b] 的距离 ≤ r（精确）。 */
+export const pointNearSegment = (p: IPt3, a: IPt3, b: IPt3, r: number): boolean => comparePointSegment(p, a, b, r) <= 0;
 /** 点「骑」在线段内部：离段 ≤ r，且沿段的投影离两端都 ≥ r（贴着端点的归合并，不归切）。 */
 export function pointRidesInterior(p: IPt3, a: IPt3, b: IPt3, r: number): boolean {
   if (outsideBox(p, a, b, r)) return false;

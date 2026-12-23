@@ -13,8 +13,8 @@
 // 顶点被挪 / 边被弯 ≤ 2τ 都在 τ 语义之内（τ 说「这么近就是同一张平面」）；τ 本身多大是建模语义旋钮，不在这里定。
 
 import { type Pt3, Q, dist3, projectToPlane, quantize3 } from "./geom.ts";
-import { type IPt3 } from "./exact/lattice.ts";
-import { pointRidesInterior, segSeg3Exact, withinR } from "./exact/predicates3d.ts";
+import { type IPt3 } from "../utilities/exact-math/lattice.ts";
+import { pointRidesInterior, segSeg3Exact, withinR } from "../utilities/exact-math/predicates3d.ts";
 import { type EdgeId, type VertexId, PlanarGraph } from "./topology.ts";
 
 export interface FlattenPlane { basis: { u: Pt3; v: Pt3 }; edges: ReadonlySet<EdgeId>; }

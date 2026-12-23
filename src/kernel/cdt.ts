@@ -8,7 +8,7 @@
 // 性能：每轮扫全部内部对角线 O(E)，典型几轮收敛；上限 PASSES 轮兜底（数值退化时不死循环）。确定性：边按键排序扫。
 
 import type { Pt } from "./geom.ts";
-import { orient2dD } from "./exact/predicates.ts";
+import { orient2dD } from "../utilities/exact-math/predicates.ts";
 
 export type Tri = [number, number, number];
 

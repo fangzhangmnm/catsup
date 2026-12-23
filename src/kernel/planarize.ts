@@ -16,7 +16,7 @@
 
 import { type Pt3, Q, dist3, ptKey3, quantize3 } from "./geom.ts";
 import { fromLattice3, toLattice3 } from "./exact/lattice.ts";
-import { pointRidesInterior, segSeg3Exact } from "./exact/predicates3d.ts";
+import { pointRidesInterior, segSeg3Exact } from "../utilities/exact-math/predicates3d.ts";
 import { STICKY } from "./subdivide.ts";
 import { type EdgeId, PlanarGraph } from "./topology.ts";
 

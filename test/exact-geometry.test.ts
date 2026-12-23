@@ -1,9 +1,9 @@
 // EGC 期 1（ai-docs/20261024-exact-geometry-design.md）：精确谓词（过滤器 vs 纯 BigInt 一致）、线段关系分类、像素判定；snap rounding 的 PSLG / Hausdorff / 分离性 / 确定性不变量。
 // created 2026-10-24 by Claude Fable 5.1
 import { describe, it, eq, assert } from "./runner.mjs";
-import { PRED_STATS, cellOf, intersectParam, intersectionCell, onSegment2d, orient2d, orient2dD, orient3d, segSeg2d } from "../src/kernel/exact/predicates.ts";
-import { cellRep, pslgProblems, segPassesCell, snapRound, type ISeg } from "../src/kernel/exact/snap-round.ts";
-import type { IPt2, IPt3 } from "../src/kernel/exact/lattice.ts";
+import { intersectParam, onSegment2d, orient2d, orient2dD, orient3d, segSeg2d } from "../src/utilities/exact-math/predicates.ts";
+import { cellOf, cellRep, intersectionCell, pslgProblems, segPassesCell, snapRound, type ISeg } from "../src/kernel/exact/snap-round.ts";
+import type { IPt2, IPt3 } from "../src/utilities/exact-math/lattice.ts";
 
 const rng = (seed: number) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32; }; };
 const bigOrient2d = (a: IPt2, b: IPt2, c: IPt2): number => { const v = (BigInt(a.x) - BigInt(c.x)) * (BigInt(b.y) - BigInt(c.y)) - (BigInt(a.y) - BigInt(c.y)) * (BigInt(b.x) - BigInt(c.x)); return v > 0n ? 1 : v < 0n ? -1 : 0; };
@@ -14,9 +14,8 @@ const bigOrient3d = (a: IPt3, b: IPt3, c: IPt3, d: IPt3): number => {
 };
 
 describe("exact: 谓词", () => {
-  it("orient2d：随机大坐标（±2^31）与近共线扰动，与纯 BigInt 逐一一致；过滤器命中率有记录", () => {
-    const r = rng(7); PRED_STATS.reset();
-    let n = 0;
+  it("orient2d：随机大坐标（±2^31）与近共线扰动，与纯 BigInt 逐一一致", () => {
+    const r = rng(7);
     for (let i = 0; i < 20000; i++) {
       const big = i % 2 === 0;
       const R = big ? 2 ** 31 - 1 : 1000;
@@ -26,9 +25,8 @@ describe("exact: 谓词", () => {
       let c: IPt2;
       if (i % 4 < 2) c = { x: Math.floor((r() * 2 - 1) * R), y: Math.floor((r() * 2 - 1) * R) };
       else { const t = r(); c = { x: Math.round(a.x + (b.x - a.x) * t) + Math.floor(r() * 3) - 1, y: Math.round(a.y + (b.y - a.y) * t) + Math.floor(r() * 3) - 1 }; }
-      eq(orient2d(a, b, c), bigOrient2d(a, b, c), `orient2d ${JSON.stringify([a, b, c])}`); n++;
+      eq(orient2d(a, b, c), bigOrient2d(a, b, c), `orient2d ${JSON.stringify([a, b, c])}`);
     }
-    assert(PRED_STATS.slow > 0 && PRED_STATS.fast > PRED_STATS.slow, `过滤器统计 fast=${PRED_STATS.fast} slow=${PRED_STATS.slow}`);
     eq(orient2d({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 0 }), 0);
     eq(orient2d({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: 1 }), 1);
     eq(orient2d({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 5, y: -1 }), -1);

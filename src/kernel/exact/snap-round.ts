@@ -1,8 +1,19 @@
 // exact/snap-round.ts —— 迭代 snap rounding（Hobby 1999；Guibas–Marimont 1998；Halperin–Packer 2002 迭代版）：整数 2D 线段集 → 一致的 PSLG，
 // 顶点全在像素代表点（格点）上，每条输入段变成穿过它所经过的 hot pixel 的折线；迭代到不再出现新 hot pixel = 任何顶点离非邻接边都 ≥ 半像素（分离性）。
-// 一切判定走 exact/predicates.ts（精确），构造只有「落像素」一种。设计稿 ai-docs/20261024-exact-geometry-design.md §2–§3。created 2026-10-24 by Claude Fable 5.1
-import type { IPt2 } from "./lattice.ts";
-import { cellOf, intersectParam, intersectionCell, onSegment2d, orient2d, segSeg2d } from "./predicates.ts";
+// 一切判定走 src/utilities/exact-math/predicates.ts（精确），构造只有「落像素」一种。设计稿 ai-docs/20261024-exact-geometry-design.md §2–§3。created 2026-10-24 by Claude Fable 5.1
+// 像素的两个判定（intersectionCell、cellOf）2026-12-23 从 predicates.ts 挪来，别处不用。edited by Claude Code（BRep 工单第 28 刀）
+import type { IPt2 } from "../../utilities/exact-math/lattice.ts";
+import { floorDiv, intersectParam, onSegment2d, orient2d, segSeg2d, type Rational } from "../../utilities/exact-math/predicates.ts";
+
+/** 交点落在哪个像素（边长 P 的格；像素 k 覆盖 [kP, (k+1)P)）：floor 精确。 */
+export function intersectionCell(p1: IPt2, p2: IPt2, t: Rational, P: number): IPt2 {
+  const PB = BigInt(P);
+  const cx = floorDiv(BigInt(p1.x) * t.den + t.num * BigInt(p2.x - p1.x), t.den * PB);
+  const cy = floorDiv(BigInt(p1.y) * t.den + t.num * BigInt(p2.y - p1.y), t.den * PB);
+  return { x: Number(cx), y: Number(cy) };
+}
+/** 格点所在像素。 */
+export const cellOf = (p: IPt2, P: number): IPt2 => ({ x: Math.floor(p.x / P), y: Math.floor(p.y / P) });
 
 export interface ISeg { readonly a: IPt2; readonly b: IPt2; }
 export interface SnapRoundResult {

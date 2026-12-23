@@ -10,7 +10,7 @@
 
 import { type Pt3, Q, dist3, ptKey3, quantize3, samePt3 } from "./geom.ts";
 import { fromLattice3, toLattice3 } from "./exact/lattice.ts";
-import { pointNearSegment, segSeg3Exact } from "./exact/predicates3d.ts";
+import { pointNearSegment, segSeg3Exact } from "../utilities/exact-math/predicates3d.ts";
 import { type EdgeId, PlanarGraph } from "./topology.ts";
 
 /**
@@ -66,7 +66,7 @@ export function insertSegment(
   addCut(a); addCut(b);
 
   const pendingSplits = new Map<EdgeId, Pt3[]>(); // 既有边 → 待切点（边内部）
-  // EGC 期 2：相交 / 斜交 / 共线重叠 / 骑边全部精确判（格点整数 + BigInt，exact/predicates3d.ts）；r 是唯一容差（身份分辨率）
+  // EGC 期 2：相交 / 斜交 / 共线重叠 / 骑边全部精确判（格点整数 + BigInt，src/utilities/exact-math/predicates3d.ts）；r 是唯一容差（身份分辨率）
   const rL = Math.round(r / Q), La = toLattice3(a), Lb = toLattice3(b);
   for (const e of g.edgesNear(a, b)) {   // 空间网格：只看新段附近的边（超集，判定照旧）
     const pa = g.pt(e.a), pb = g.pt(e.b);

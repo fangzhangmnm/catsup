@@ -115,7 +115,7 @@ export function distToSegment(p: Pt, a: Pt, b: Pt): number {
 // 拓扑存 3D 点；face-finding 仍是 2D 管线——每个平面用**确定性正交基**投影下来跑。
 // coplanarity 容差 τ 只用于「平面分组/归属」判定；几何本身保持精确共面
 // （把点拍到平面上是输入侧 inference 的职责——drill L297 的结论，防 τ 松了 PSLG 被斜边打脏）。
-import { orient2dD } from "./exact/predicates.ts";
+import { orient2dD } from "../utilities/exact-math/predicates.ts";
 
 export interface Pt3 { readonly x: number; readonly y: number; readonly z: number; }
 

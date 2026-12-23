@@ -12,7 +12,7 @@
 //   凸环上折缝最少（快路保 09-01 规则）。消费方 = settle.ts planarPieces（像的平面化 ④）。
 
 import { type Pt, type Pt3, EPS, EPS_AREA, distToPlane, planeBasis, planeFromPoints, planeOfRing, pointInRing, projectToPlane, segIntersections, signedArea, type PlaneParams } from "./geom.ts";
-import { orient2dD } from "./exact/predicates.ts";
+import { orient2dD } from "../utilities/exact-math/predicates.ts";
 import { delaunayFlips } from "./cdt.ts";
 
 export interface FoldResult {

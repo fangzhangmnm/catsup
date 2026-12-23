@@ -126,6 +126,8 @@ import "./mesh-reads-without-freeform.test.ts";   // 上岸表第 96 件的验�
 import "./screen-index.test.ts";   // 上岸表第 80 件：屏幕索引进派生数据（2026-11-29 Opus）
 import "./exact-math.test.ts";   // 弥补刀第三段：处处一样的数学小库（第六节第 17–19 条；2026-11-21 Opus）
 import "./exact-math-switch.test.ts";   // 第六刀之五：数学小库的开关（施工单 ai-docs/20261121-knife6e-math-switch-boxing-workorder.md 第五节第 20–24 条；2026-11-21 Opus）
+import "./exact-lattice.test.ts";   // 格点整数的距离比较、有理数、平面的整数正交基，含 ±L 附近（BRep 工单第 28 刀，2026-12-23 Claude Code）
+import "./exact-geometry.test.ts";   // 精确谓词 + snap rounding；谓词搬进数学小库，从 run-old.mjs 挪来（2026-12-23 Claude Code）
 import "./workpiece-view-imports-guard.test.ts";   // 第六刀第五段：工件、展开、显示三个文件夹往外 import 的名单（写死、行数只许降）：施工单第七节第 17 条（2026-11-21 Opus）
 import "./minccino-guard.test.ts";  // Minccino 引擎边界：three 围栏棘轮 / 引擎零 three 零 DOM 不认识编辑器 / pass 不判设备 / frame graph 规划器（Tron 第一刀步 2，2026-10-29 Fable）
 import "./minccino-material.test.ts";  // Minccino 材质模块接口（开放槽表 / 翻译只写一次 / 管线 reads 守卫）+ 预算核对（步 7 / 8，2026-10-29 Fable）

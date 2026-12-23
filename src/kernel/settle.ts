@@ -19,8 +19,8 @@ import { type DirEdge, type Region, type Ring, representativePoint } from "./fac
 import { type PlaneId, PlaneRegistry, discoverPlanes } from "./planes.ts";
 import { INSERT_TOL, STICKY, insertSegment } from "./subdivide.ts";
 import { toLattice3 } from "./exact/lattice.ts";
-import { pointNearSegment } from "./exact/predicates3d.ts";
-import { orient2dD } from "./exact/predicates.ts";
+import { pointNearSegment } from "../utilities/exact-math/predicates3d.ts";
+import { orient2dD } from "../utilities/exact-math/predicates.ts";
 import { planarize } from "./planarize.ts";
 import { flattenPlanes } from "./tau-flatten.ts";
 import { foldDecompose } from "./autofold.ts";

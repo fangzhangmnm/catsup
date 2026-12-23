@@ -199,8 +199,22 @@ const IN: Record<string, readonly string[]> = {
     "src/app/unlock.ts",
     "src/format/write.ts",
   ],
+  "#14 老内核引接过来的精确判定 · 老的 src/kernel → 数学小库的格点整数和精确判定（src/utilities/exact-math 的 lattice、predicates、predicates3d；BRep 工单第 28 刀从 src/kernel/exact 搬来，不留第二份）· 去向：老内核删的时候一起走": [
+    "src/kernel/autofold.ts",
+    "src/kernel/cdt.ts",
+    "src/kernel/exact/lattice.ts",
+    "src/kernel/exact/snap-round.ts",
+    "src/kernel/facefind.ts",
+    "src/kernel/from-triangles.ts",
+    "src/kernel/geom.ts",
+    "src/kernel/planarize.ts",
+    "src/kernel/self-check.ts",
+    "src/kernel/settle.ts",
+    "src/kernel/subdivide.ts",
+    "src/kernel/tau-flatten.ts",
+  ],
 };
-const PIN_IN = 53;   // 2026-12-10 ☰ 补齐：调试日志面板 src/app/debug-log-sheet.ts 转正（自己不再算线外的），#8 少一个，54 → 53。 2026-12-09 接库：src/encryption.ts 转正（自己不再算线外的），#12 少一个，55 → 54。 2026-12-06 层级窗口：浮窗的壳 src/app/ui/menu-window.ts 接进新的线（自己不再算线外的），#8 少一个，56 → 55。 上岸表第 130 件「外壳文件转正」：#8 少两个（error-funnel、sheets 自己转正了，17 → 15），#12 多十五个，43 → 56。 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
+const PIN_IN = 65;   // 2026-12-23 BRep 工单第 28 刀（工单点名「老内核改成从小库引，不留第二份」；Claude Code）：精确判定搬进数学小库，老内核引它的十二个文件 = #14，53 → 65。 2026-12-10 ☰ 补齐：调试日志面板 src/app/debug-log-sheet.ts 转正（自己不再算线外的），#8 少一个，54 → 53。 2026-12-09 接库：src/encryption.ts 转正（自己不再算线外的），#12 少一个，55 → 54。 2026-12-06 层级窗口：浮窗的壳 src/app/ui/menu-window.ts 接进新的线（自己不再算线外的），#8 少一个，56 → 55。 上岸表第 130 件「外壳文件转正」：#8 少两个（error-funnel、sheets 自己转正了，17 → 15），#12 多十五个，43 → 56。 大刀第四十二刀：画风那一层（src/look）原地接进新的线，老编辑器引它的五个文件 = #9（38 → 43，统筹 11-26 同意）。 大刀第三十九刀：0 → 22（#7）。小刀「改工具选项的那一条界面」：22 → 38——input-dom 进了新的线，#7 少它一个（21）；接过来界面零件七个，老程序引它们的 17 个文件 = #8。只许降，接过来零件时的例外见文件头
 
 const onLine = (t: string) => LINE.some((x) => t === x || t.startsWith(x + "/"));
 function* files(dir: string): Generator<string> {

@@ -10,7 +10,7 @@ import { type PlaneParams, type Pt3, COPLANAR_TOL_DEFAULT, Q, cross3, dist3, dis
 import { type BrepSnapshot, type EdgeId, Kernel } from "./kernel.ts";
 import { STICKY } from "./subdivide.ts";
 import { fromLattice3, toLattice3 } from "./exact/lattice.ts";
-import { pointRidesInterior, segSeg3Exact } from "./exact/predicates3d.ts";
+import { pointRidesInterior, segSeg3Exact } from "../utilities/exact-math/predicates3d.ts";
 
 export interface TriangleCastOptions {
   /** 弯折 ≤ 这个角度（度）的边变 soft + smooth。 */

@@ -4,9 +4,9 @@
 //   每台机器每一位都一样；最后一两位可以和老的不一样，这是要的。
 // Math.abs / Math.round 照用：它们是精确的（每台机器结果一样），不是要从数学小库拿的那一类。
 // Xform / applyPt / applyDir 照老的 src/scene/xform.ts 抄（也在这一份里，老程序清掉时一起删）。
-// pointInRing 的跨越判定用精确的 orient2dD：从老内核 src/kernel/exact/predicates.ts 原样拷进来（浮点过滤 + BigInt 后备，Shewchuk），
-//   只拿掉了快慢路径的计数器（量快慢用的，不改结果）。
+// pointInRing 的跨越判定用精确的 orient2dD（./predicates.ts；原来这里另抄了一份，2026-12-23 收成一份，Claude Code）。
 import { hypot } from "./index.ts";
+import { orient2dD } from "./predicates.ts";
 
 export interface Pt { readonly x: number; readonly y: number; }
 export interface Pt3 { readonly x: number; readonly y: number; readonly z: number; }
@@ -72,53 +72,6 @@ export function pointInRing(p: Pt, ring: readonly Pt[]): boolean {
     }
   }
   return inside;
-}
-
-// ── 精确的 2D 定向（老内核 src/kernel/exact/predicates.ts 原样拷；orient2dD 对外开放，新的线切三角的翻边也用它——2026-11-28 Claude Fable 5.2） ──
-const EPS = 2 ** -53;
-const CCW_ERR_A = (3 + 16 * EPS) * EPS;        // Shewchuk orient2d 过滤界
-const sgnBig = (v: bigint): -1 | 0 | 1 => (v > 0n ? 1 : v < 0n ? -1 : 0);
-const sgn = (v: number): -1 | 0 | 1 => (v > 0 ? 1 : v < 0 ? -1 : 0);
-const F64 = new Float64Array(1), U32 = new Uint32Array(F64.buffer);
-const LITTLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
-/** double → (尾数整数 M, 指数 E)，x = M · 2^E 精确；0 → (0, 0)。 */
-function decompose(x: number): { m: bigint; e: number } {
-  if (x === 0) return { m: 0n, e: 0 };
-  F64[0] = x;
-  const hi = U32[LITTLE ? 1 : 0], lo = U32[LITTLE ? 0 : 1];
-  const sign = hi >>> 31 ? -1n : 1n;
-  const exp = (hi >>> 20) & 0x7ff;
-  const mantHi = hi & 0xfffff;
-  let m = (BigInt(mantHi) << 32n) | BigInt(lo);
-  let e: number;
-  if (exp === 0) e = -1074;                       // 次正规
-  else { m |= 1n << 52n; e = exp - 1075; }
-  return { m: sign * m, e };
-}
-/** 一组 double 放大到同一个 2 的幂上，变成精确的整数。 */
-function scaledInts(vals: number[]): bigint[] {
-  const parts = vals.map(decompose);
-  let emin = Infinity; for (const q of parts) if (q.m !== 0n && q.e < emin) emin = q.e;
-  if (!Number.isFinite(emin)) return parts.map(() => 0n);
-  return parts.map((q) => (q.m === 0n ? 0n : q.m << BigInt(q.e - emin)));
-}
-/** 2D 定向（任意 double 输入）：c 在有向线 a→b 的左边 +1、右边 −1、共线 0。 */
-export function orient2dD(a: Pt, b: Pt, c: Pt): -1 | 0 | 1 {
-  const detleft = (a.x - c.x) * (b.y - c.y), detright = (a.y - c.y) * (b.x - c.x);
-  const det = detleft - detright;
-  let detsum: number;
-  if (detleft > 0) { if (detright <= 0) return sgn(det); detsum = detleft + detright; }
-  else if (detleft < 0) { if (detright >= 0) return sgn(det); detsum = -detleft - detright; }
-  else if (detright !== 0) return sgn(det);   // detleft 恰为 0（或下溢成 0）而 detright 正常：符号由 detright 决定，可靠
-  else {
-    // 两个乘积都是 0：没有下溢时 = 某个因子恰为 0 = 真共线；因子都非零却乘出 0 = 下溢 → 精确算
-    const acx = a.x - c.x, bcy = b.y - c.y, acy = a.y - c.y, bcx = b.x - c.x;
-    if ((acx === 0 || bcy === 0) && (acy === 0 || bcx === 0)) return 0;
-    detsum = -1;
-  }
-  if (detsum >= 0 && Math.abs(det) >= CCW_ERR_A * detsum) return sgn(det);
-  const [ax, ay, bx, by, cx, cy] = scaledInts([a.x, a.y, b.x, b.y, c.x, c.y]);
-  return sgnBig((ax - cx) * (by - cy) - (ay - cy) * (bx - cx));
 }
 
 // ── 仿射变换（老的 src/scene/xform.ts 同名三样照抄：3×4，行主序 [r00 r01 r02 tx, r10 r11 r12 ty, r20 r21 r22 tz]） ──

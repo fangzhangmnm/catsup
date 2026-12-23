@@ -13,7 +13,7 @@ import { type Ring, representativePoint } from "./facefind.ts";
 import { STICKY } from "./subdivide.ts";
 import { Q } from "./geom.ts";
 import { fromLattice3, toLattice3 } from "./exact/lattice.ts";
-import { pointRidesInterior, segSeg3Exact } from "./exact/predicates3d.ts";
+import { pointRidesInterior, segSeg3Exact } from "../utilities/exact-math/predicates3d.ts";
 
 export type ViolationKind = "edgeCross" | "vertexRidesEdge" | "faceOverlap" | "faceNotPlanar" | "ringBroken" | "faceLinkMismatch" | "duplicatePoint";
 export interface Violation {

@@ -25,6 +25,7 @@
 | 8 | 老程序引接过来的界面零件 | 老的 `src/app` 里 16 个文件 + `src/store-ui.ts`，共 17 个（往里；2026-11-26 小刀「改工具选项的那一条界面」） | 老程序 → 新的线接过来的七个界面零件：`src/app/ui/` 的 field-control、select-field、notice、popup-menu、choice-layer、icon 和 `src/app/input-dom.ts`。零件原地不动、不拷，算新的线的文件（统筹 11-26 定：总账「界面零件用现成的，只换中间的编辑器」）；field-control 原来引老编辑器的两行（类型、单位）改引新的线里那一份（`src/controller/tool-config.ts`、`src/controller/units.ts`），页面上只有一份单位状态 | 17 个 | 老程序搬进新的线或删掉，降到 0 |
 | 11 | 家族的内部库 | 转正的外壳文件里的 3 条 import：黑匣子 `src/app/debug-log.ts`、图库的家 `src/app/gallery-home.ts` → `@internal/gallery`；记住口令 `src/remember-password.ts` → `@internal/encryption`（只有类型）（往外；2026-12-02 上岸表第 130 件，Claude Fable 5.2 登记，做完告诉 user）；2026-12-03 加 2 条：新程序的参考窗宿主 `src/app/reference-window-host.ts` → `@internal/reference-window`、`@internal/reference-window/deck`（新程序里唯一认识参考窗库的文件，守卫 `test/reference-window-guard.test.ts`；user 12-03「开始做」，Claude Fable 5.2 登记，做完告诉 user） | 新的线 → vendor 进仓的家族内部库 | 5 条 | 正经的接缝，留着。黑匣子的数据源（`diagLog`）住在图库库里：新程序 import 报错的入口，图库库就进新程序的包 |
 | 12 | 老程序引转正的外壳文件 | 老的 `src/app` 里 12 个文件 + `src/app-store.ts`、`src/encryption.ts`、`src/format/write.ts`，共 15 个（往里；2026-12-02 上岸表第 130 件）。#7、#8 里的老文件也引这批，一个文件只记一次 | 老程序 → 转正的十八个外壳文件（本机键值、配置常量、文档名、崩溃影子的库、对话框和闸门的栈、网盘闸门的文案和状态、搬家、图库的家、离线的开关、口令的三个文件、PWA 容器的接线、黑匣子、报错的入口、黑匣子的纯文本行、版本号） | 15 个文件 | 接线新写之后（上岸表第 132 件起）老程序删掉，降到 0 |
+| 14 | 老内核引接过来的精确判定 | 老的 `src/kernel` 里 12 个文件（往里；2026-12-23 BRep 工单第 28 刀，Claude Code 登记） | 老内核 → 数学小库 `src/utilities/exact-math/` 的 lattice、predicates、predicates3d（格点整数的点、精确判定，从 `src/kernel/exact/` 搬来；工单点名老内核改成从小库引，不留第二份） | 12 个文件 | 老内核删的时候一起走，降到 0 |
 
 不在新的线里、记一笔的：老程序里 `src/paint/`（4,521 行）是老程序和画画内核之间的那一层；测试里拿老版本当标准答案的那些。
 
@@ -79,3 +80,4 @@
 > 追记 2026-12-16（绘制返工工单第 4 刀，Claude Opus 5.5）：#5「画进撤销库」多一条——画的底座多 import 内核的 `src/backend/gl/stamp-falloff.ts`（`STAMP_FALLOFF_GLSL`，笔尖边缘的曲线的 GLSL，原样转出给 app 壳的 `src/app/stroke-coverage-graphics.ts`）。这个名字 user 2026-12-17 批了（绘制返工工单 15.10 第 8 条）。往外 42 → 43。新的线里新写一个 app 壳的文件 `src/app/stroke-coverage-graphics.ts`（笔迹缓冲在显卡上的那一份，不认识老内核）。
 
 > 追记 2026-12-17（绘制工单第 88 刀，Claude Opus 5.5）：#5「画进撤销库」多一条——画的底座多 import 内核的 `src/common/blend-modes.ts`（`BLEND_MODES`，混合模式的名单：命令查词、图层的抽屉几选一）。这个名字写在工单第 88 刀里，user 2026-12-16 听过「不加就得手抄一份」之后照加。往外 45 → 46。
+- 2026-12-23：第 14 处「老内核引接过来的精确判定」（往里；BRep 工单第 28 刀，照「接过来现成零件」的例外；Claude Code）。往里 53 → 65 个文件，往外不变。
