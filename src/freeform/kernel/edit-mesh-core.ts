@@ -24,6 +24,7 @@
 import type { BaseDomain, Cell, Cells, MeshBase, RingSlot } from "./base.ts";
 import type { EditMesh, FaceHow, GoneFace, JoinEdgesBlock, JoinFacesBlock, JoinRegionBlock, MeshComment } from "./edit-mesh.ts";
 import { ringWeights } from "../../utilities/geometry/index.ts";
+import { grownRow, heaviestRow, mergeCells, mixCells, sameCell, shares } from "../../utilities/column-inheritance/index.ts";
 import { closestOnRing, type ClosestOnRing } from "./closest-on-ring.ts";
 
 /** 一个角，连同它那一刻指着的点。 */
@@ -86,18 +87,11 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     fs.forEach((f, i) => { goneFaces.add(f); noteStart(f, was[i]); });
   };
 
-  // ---- 值：照列属性继承规则算（底座不解释）
+  // ---- 值：照列属性继承规则算（底座不解释）。取值规则本身在小库 utilities/column-inheritance（BRep 第 29 刀，2026-12-23），这里只管来历和读写。
   /** 夹在几个之间，占得最多的那一行（一样多 = 先写的）；都不占 = −1。 */
-  const most = (x: Blend): number => { let k = -1; for (let i = 0; i < x.rows.length; i++) if (x.weights[i] > 0 && (k < 0 || x.weights[i] > x.weights[k])) k = i; return k < 0 ? -1 : x.rows[k]; };
-  /** 按权重混（占 0 的不读、不算：它是 NaN 也不带进来）。都不占 = null。 */
-  const mixed = (x: Blend, cell: (row: number) => Cell, width: number): Cell | null => {
-    let total = 0;
-    for (const wt of x.weights) if (wt !== 0) total += wt;
-    if (!(total !== 0)) return null;
-    const out = new Array<number>(width).fill(0);
-    x.rows.forEach((r, i) => { const wt = x.weights[i]; if (wt === 0) return; const v = cell(r); for (let k = 0; k < width; k++) out[k] += (wt / total) * v[k]; });
-    return out;
-  };
+  const most = (x: Blend): number => heaviestRow(x.rows, x.weights);
+  /** 按权重混（这里的权重不一定加起来是 1，先换成各占多少）。都不占 = null。 */
+  const mixed = (x: Blend, cell: (row: number) => Cell, width: number): Cell | null => { const w = shares(x.weights); return w && mixCells(x.rows, w, cell, width); };
   /** 新行的别的列：每一新行一个来处（Source）和「挨着谁」（−1 = 没有）。抄 = 每一列照抄；凭空 = 规则写了「跟旁边」的列抄旁边那一个、别的填那一列的 default_value；
    *  夹在几个之间 = 这一列写了 linear 的按权重混，nearest 的抄占得最多的那一行。 */
   /** fromEdge（可以不给）= 这几个新行是照着一张面、从它的一条边上长出来的面的角（下面 build 里判）：挨着老角新长出来的——grown 是 neighbour 的列抄老角，是 default_value 的列在这几行上照凭空办。 */
@@ -108,7 +102,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     for (const col of cols) {
       const rule = col.inheritance, linear = rule.interpolation === "linear";
       // 每一新行在这一列上：一行的行号（照抄）/ −1（凭空）/ Blend（要混）
-      const src = from.map((s, i): Source => (rule.grown === "default_value" && fromEdge?.has(i) ? -1 : typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : rule.grown === "neighbour" ? near[i] : -1));
+      const src = from.map((s, i): Source => (rule.grown === "default_value" && fromEdge?.has(i) ? -1 : typeof s !== "number" ? (linear ? s : most(s)) : s >= 0 ? s : grownRow(rule.grown, near[i])));
       const want = new Set<number>();
       for (const s of src) { if (typeof s === "number") { if (s >= 0) want.add(s); } else s.rows.forEach((r, i) => { if (s.weights[i] !== 0) want.add(r); }); }
       const rows = [...want], got = new Map<number, Cell>();
@@ -255,8 +249,6 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
   };
 
   // ---- 现成动作用的（第六十一刀乙；中层自己的，不给上层）
-  const sameCell = (x: Cell, y: Cell): boolean => x === y || (x.length === y.length && x.every((v, i) => v === y[i] || (v !== v && y[i] !== y[i])));   // NaN 和 NaN 算一样
-  const truthy = (x: Cell): boolean => x.some((v) => v !== 0);
   interface Write { readonly d: BaseDomain; readonly row: number; readonly col: string; readonly cell: Cell }
   /** 几行的值并进一行：rows 照调用的人给的先后（「取第一个」取的就是 rows[0]；并面 = 留下的在前，并边 = 现有的那条在前、别的照行号，焊点 = 行号升序）；
    *  每一列照列属性继承规则「合并时取谁」（都有才算 / 有一个就算 / 取第一个 / 一样才留）。都有才算、不是都有 = 取头一个是 0 的那一格（关 = 0）；一样才留、不一样 = 那一列的默认值。
@@ -265,11 +257,7 @@ export function editMeshOver(b: MeshBase, prefix: string, options: EditMeshOptio
     const writes: Write[] = [], notes: MeshComment[] = [];
     for (const col of b.columnsOf(d)) {
       const rule = col.inheritance, cells = b.readCells(d, col.name, rows);
-      const differ = cells.some((x) => !sameCell(x, cells[0]));
-      const v: Cell = rule.merge === "all" ? (cells.every(truthy) ? cells[0] : cells.find((x) => !truthy(x))!)
-        : rule.merge === "any" ? cells.find(truthy) ?? cells[0]
-        : rule.merge === "first" ? cells[0]
-        : differ ? col.default : cells[0];
+      const { cell: v, differ } = mergeCells(rule.merge, cells, col.default);
       if (differ && rule.differ === "say") notes.push({ code: "mergedValuesDiffer", domain: d, column: col.name, into });
       if (!sameCell(b.readCells(d, col.name, [into])[0], v)) writes.push({ d, row: into, col: col.name, cell: v });
     }

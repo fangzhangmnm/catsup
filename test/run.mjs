@@ -28,6 +28,7 @@ import "./freeform-bisect.test.ts";   // 沿坐标面切开（2026-12-08）
 import "./mirror-cut-weld.test.ts";   // 对称的切开和夹住（2026-12-08）
 import "./origin-on-separate.test.ts";   // 分出去的物体的原点、修改器跟着走；原点的命令（转轴、轴对齐、逐轴归零）世界里不动（2026-12-11）
 import "./modifier-apply.test.ts";   // 应用修改器（修改器工单第 5 刀，2026-12-08）
+import "./column-inheritance.test.ts";   // 照来历带列的取值规则（BRep 工单第 29 刀，2026-12-23 Claude Code）
 import "./modifier-subdivision.test.ts";   // 细分的修改器、换先后（修改器工单第 6 刀，2026-12-08）
 import "./modifier-smooth-by-angle.test.ts";   // 按角度平滑（平滑工单第 2 刀，2026-12-15）
 import "./smooth-open-edge.test.ts";   // 开放边上标 smooth 不画轮廓（屏幕和画风工单第 72 件，2026-12-15）

@@ -1,4 +1,4 @@
-// src/systems/modifiers/carry.ts —— 照来历带列：修改器只交「吐出来有哪些行、每一行的来历、它自己算的列」，别的列在这里照来历带着走。只有这一份实现。
+// src/systems/modifiers/carry.ts —— 照来历带列：修改器只交「吐出来有哪些行、每一行的来历、它自己算的列」，别的列在这里照来历带着走。取值规则（照抄、按权重混、取占得最多的）在小库 utilities/column-inheritance，和自由建模的中层共用（BRep 第 29 刀，2026-12-23）；这里管来历、读表、哪几列要带。
 // created 2026-12-07 by Claude Fable 5.2（修改器工单第 2 刀）。
 // 一行的来历三种（ModifierDomainResult 的 origin、blend）：
 //   · 照着一行（origin ≥ 0）：没点名的列整行照抄（UV 照抄 = mirror 的两半共用同一块像素）。活不活跟着那一行。
@@ -12,6 +12,7 @@
 // 一列到有人读的时候才算，算过留着（这份表活着的这一段里）。
 import type { StepResult } from "../../derived-data/derived-attributes/step.ts";
 import type { AttributeNumbers, AttributeTables } from "../../utilities/attribute-tables/index.ts";
+import { copyRow, heaviestRow, mixRows } from "../../utilities/column-inheritance/index.ts";
 import { defaultValueProblem, inheritanceProblem } from "../../document-model/undo/index.ts";
 import type { ModifierColumn, ModifierDomainColumns, ModifierDomainRows, ModifierResult } from "./modifier.ts";
 
@@ -95,13 +96,14 @@ export function carried(input: AttributeTables, result: ModifierResult, by: stri
         const empty = spec.default_value?.map((x) => (x === null ? NaN : x));   // 存着的列、修改器新造的列都有；没有 = 用到时抛
         for (let i = 0; i < r.rows; i++) {
           const o = r.origin[i];
-          if (o >= 0) { for (let k = 0; k < w; k++) out[i * w + k] = src[o * w + k]; continue; }
-          const from = b ? b.start[i] : 0, to = b ? b.start[i + 1] : 0;
-          if (from === to) { if (!empty) throw new Error(`modifiers: ${d}.${name} has no default_value`); for (let k = 0; k < w; k++) out[i * w + k] = empty[k]; continue; }
-          if (mixes) { for (let j = from; j < to; j++) { const s = b!.row[j] * w, wt = b!.weight[j]; if (wt === 0) continue; for (let k = 0; k < w; k++) out[i * w + k] += wt * src[s + k]; } continue; }   // 占 0 的不算（它是 NaN 也不带进来）
-          let most = from;
-          for (let j = from + 1; j < to; j++) if (b!.weight[j] > b!.weight[most]) most = j;
-          for (let k = 0, s = b!.row[most] * w; k < w; k++) out[i * w + k] = src[s + k];
+          if (o >= 0) { copyRow(src, o, w, out, i * w); continue; }
+          if (b) {
+            const from = b.start[i], to = b.start[i + 1];
+            if (mixes) { if (mixRows(src, w, b.row, b.weight, from, to, out, i * w)) continue; }
+            else { const most = heaviestRow(b.row, b.weight, from, to); if (most >= 0) { copyRow(src, most, w, out, i * w); continue; } }
+          }
+          if (!empty) throw new Error(`modifiers: ${d}.${name} has no default_value`);   // 凭空：没有 blend，或者没有一行占着份
+          copyRow(empty, 0, w, out, i * w);
         }
         got.set(key, (v = out));
       }
