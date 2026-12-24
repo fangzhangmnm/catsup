@@ -163,7 +163,7 @@
 | 设计，不挡第 16、7 刀；第四段开工之前要有 | 24 | **对齐的推断：谁出线、谁参与、拥挤时怎么办**（只设计，和 user 一起谈）。[设计交审稿、老程序与 SketchUp 对照表](20261222-brep-inference.md)，[充能考古及用户原话](talks/20261222-brep-charge.md)。用户选定充边后延长、平行、垂足，明确画面另给过起点的垂线，可靠圆弧才给切线。第 18 刀已定跨组开。分档、同位来源、拖动充边及切线范围见提案。拥挤时完整查找和允许近似两种都保留，接工具后再比较，K 和小于一像素合团仍为可选。蹭线案例见表下 | GPT-6（Codex，用户 12-22 指定本会话接手，原排 Fable）和 user | 不等 |
 | 4 | 7 | [引擎的架构提案](20261222-planar-brep-engine-proposal.md)已交，待用户审阅。第 15 刀加的一问：「手里拿着什么」能不能从结算机交的来历读出来。第 16 刀加的三件：先核「一条命令里段和段之间空间索引取得到账」；定「线整个落在面里面归哪张面」怎么来；拿蹭线当整批结算的压力场景 | GPT-6（Codex，用户本轮指定本会话开工） | 不等（13、15、16 做了） |
 | 5 | 8 | 写第三段的刀表 | Fable | 7 |
-| 三·1 | 26 | **三样要进文件的列合成一页**（设计）：面的正背、组（归属、组的表、轴）、edge_chain | Fable 和 user | 不等 |
+| 做了 | 26 | **三样要进文件的列合成一页**（设计）：面的正背、组（归属、组的表、轴）、edge_chain | Fable 和 user | 不等 |
 | 三·2 | 27 | 登记面的正背和组的归属 | 施工 user 派，验收 Fable | 26 |
 | 做了 | 28 | 数学小库补齐 | 施工 user 派，验收 Fable | 不等。可以和 26、29、33 同时做 |
 | 做了 | 29 | 照来历带列收成小库 | 施工 user 派，验收 Fable | 不等 |
@@ -340,7 +340,7 @@
 | 23 | 做了，等验收（2026-12-22，Claude Code，提交 `2e4b86a90`，合进本地 main，没升版本号、没推）。口和设计页第三节一样。设计页没写、施工时补的两处：开账时当前这一段已经写过东西 = 到第一次取账为止行号交 `null`；三角形缓存从取账到真的补之间攒着报来的点。门槛照试行的数（64 和行数四分之一里大的），只写在 `undo/arrays.ts` 一处。测试 = 新文件 `test/row-level-subscription.test.ts`（只凭行号跟着走的抄本，容器一级和公共随机乱走各一份，门槛调小各再走一遍；抄本故意漏看 = 红）。没人订行号时：同一串写 20 组 × 500 下，改之前和改之后每一下的段数、账上的格数、历史的字节、订到列的账逐字一样。跑了 `npm run typecheck`（0 错）、`npm test` 全套（1649 过、0 红）。完整随机乱走 `node test/par.mjs --full`（在 `cd0035b2f` 上，这份新测试也加进了名单）：63 过、0 红。空间索引的施工等的就是这一把，现在等的只剩排期 |
 | 24 | 已交付设计稿，待用户审阅。2026-12-22 GPT-6（小版本、变体未知）· Codex 分支 `brep-24-inference`。[充能考古与性能复核](talks/20261222-brep-charge.md) `1beb6294e`，[对齐推断和对标表](20261222-brep-inference.md)，[用户选定的行为](talks/20261222-brep-charge.md#L63)。[老工具 14 项](../experiments/20261222-brep-inference/legacy.mjs)、[候选小例](../experiments/20261222-brep-inference/cases.mjs)和[前轮实验](../experiments/20261222-brep-charge/verify.mjs)已跑。拥挤规则留两种到第四段比较。只改文档和实验，没改产品、没量速度、没跑应用测试。 |
 | 25 | 做了，等验收（2026-12-21，Claude Code，提交 `fbaa3db94`，合进本地 main，没升版本号、没推）。施工单 = 第十八节。① 耳切库：`VERSION` 改了，新写 [`CHANGES.md`](../src/vendor/earcut/CHANGES.md)；不开保角参数时和原版在 13,503 个多边形、551,004 个三角形上逐个下标一样。② 读法表删了两个多写的名字。③ 容差登记在 [容差表](20261216-render-correctness-and-precision.md)第 17–21 行，数没改；对齐的 `SURFACE_OFFSET` 查过，数和 τ 一样、意思不是 τ（它沿视线量，mesh 也用），D4 不加行。收工后 user 说「顺便做一下」，又做了两件，数没改：它和拾取的 `SURFACE` 是同一个数、同一个意思，合成 `src/systems/pointer-frame/index.ts` 的一处；相交区间的 `projectionNoise` 去掉默认值，叫的人自己给。④ 新开的两个口，向 user 说明：`projectRing` = 把一圈世界里的点裁到近界、投成屏幕上的一圈，框选、套索和对齐量光标到面的距离用它，VR 没有屏幕所以可以没有；`softEdgesVisible` = 问某一层的软边这一刻画不画出来，画出来的软边才点得中。⑤ 吸附对象和显示的共用算法搬进各自目录的 `boundary.ts`，`from-mesh.ts`、`from-planar-brep.ts` 只剩出口，守卫改成查 `boundary.ts` 和两个出口。验：`npm test` 1628 过、0 红、3 待办，红线和画画内核过；类型检查 0 处；第 9–12 刀的验收脚本改之前、改之后输出一样（26 过）。合回本地 main 后在 `26f3fcb99` 上完整随机乱走 42 过、0 红、1 待办。追加的两件 = `5ad0459d3`：`npm test` 1628 过、0 红，验收脚本输出一样，合回后完整随机乱走 42 过、0 红、1 待办 |
-| 26 | 草稿交了，等 user 看（2026-12-23，Claude Fable 5.2 · Claude Code；家族根开的会话，worktree `brep-26-columns`，合进本地 main）。整页打在对话里，留底 = [`talks/20261223-brep-knife-26-three-columns.md`](talks/20261223-brep-knife-26-three-columns.md)。十列：`face.front_clockwise`、`point.group`、`group.axes`、`edge.chain` 和 `edge_chain` 的六列；建议都登记成必须有的真相列、元婴不加检查、`group.point` 不要、轴存三个位置、edge_chain 不存先后和种类（这三处和第 18 刀、提案第八节的草案不一样）。**user 一条都还没定**；看过之后回写数据契约第二、四节。只动文档，没跑测试 |
+| 26 | 做了（2026-12-23 到 12-24，Claude Fable 5.2 · Claude Code；家族根开的会话，worktree `brep-26-columns`，合进本地 main）。七列：`face.front_clockwise`、`point.group`、`group.axes`、`edge.chain`、`edge_chain` 的 `circle_radius`、`circle_center`、`circle_normal`。草稿打在对话里，八件一件一件和 user 谈过；写在[数据契约](20261220-planar-brep-data-contract.md)第二节末尾和第四节末尾，定义页 D2、D7 跟着改了、重新生成过。原话和每件定没定 = [`talks/20261223-brep-knife-26-three-columns.md`](talks/20261223-brep-knife-26-three-columns.md)。做出来的样子 = 第二十一节。只动文档，没跑测试 |
 | 27 | 没做 |
 | 28 | 做了，等验收（2026-12-23，Claude Code，提交 `4b959bae7`，合进本地 main，没升版本号、没推）。都在 `src/utilities/exact-math/`。 ① **搬**：格点的类型 [`lattice.ts`](../src/utilities/exact-math/lattice.ts)、二维和三维的判定 `predicates.ts`、`predicates3d.ts`，老内核十个文件改成从小库引；小库 `vec3.ts` 里原来另抄的一份 `orient2dD` 收成一份。米和格的换算（`toLattice3`、`fromLattice3`）要老内核的 Q，留在 `src/kernel/exact/lattice.ts`。没人用的删了：`segHitsCell`、`isLattice`、`assertLattice3`、±2³¹ 的那个范围、快慢路径的计数。 ② **补**：[`distance.ts`](../src/utilities/exact-math/distance.ts) 两个口 `comparePointSegment`、`compareSegments`，交「距离 − r」的符号（定义页 D3 第 2 条的「大于 r」= 交 +1），平行、共线、相交、退化成点都算；先走 float64 带误差界，判不出退到 BigInt；几米大的几何放在 ±L 边上也不进 BigInt。老内核的 `pointNearSegment` 改成叫它。有理数的比较 = 搬来的 `cmpRational`（分母都为正、不用约分）。[`plane-basis.ts`](../src/utilities/exact-math/plane-basis.ts) 的 `planeGridBasis` = `triangulate.ts` 里提出来的那一份，三角化改成叫它。 ③ **给后面的刀一处要知道的**：`orient3d` 的符号是「d 在 (b−a)×(c−a) 的负侧 = +1」（Shewchuk 的约定），原来的注释写反了；产品里没有人用，算法没动，改了注释、测试钉住。 ④ **`snap-round.ts` 的去留（建议，待 Fable 定）**：不搬进小库，跟老内核一起删。它按像素（半格）并点，新引擎并点只用 r 一把尺（定义页 D4），平面里也不用再并一遍（N15）；现在除了自己的测试没有人用。这一刀没删，它用的两个像素判定挪进了它自己的文件。 ⑤ 户口守卫多了第 14 处（老内核十二个文件引小库，往里 53 → 65），照「接过来现成零件」的例外登记，[登记册](20261121-translation-registry.md)加了一行。 **测试**：新文件 `test/exact-lattice.test.ts`（和有理数算的最近点对照 24,000 组，五种大小、原点和 ±L 的角上、正好等于 r 的；误差界拿掉 = 红）；`exact-geometry.test.ts` 从老程序的登记处挪回 `npm test`。类型检查过，`npm test` 接上第 29 刀之后 1670 过、0 红。老内核的对拍 `kernel-fuzz`、`settle-differential`、`erase-differential`，加 `loaded-differential`、`subdivide`、`subdivide-nearmiss`、`tau-flatten`、`cdt`、`settle-images` 单独跑，都过，条数和 main 一样；`erasers` 在 main 上就跑不起来（引了已经删掉的 `src/editor/camera.ts`），没跑。没量速度。先后表看过，不用重排 |
 | 29 | 做了，等验收（2026-12-23，Claude Code，提交 `46f93921e`，没升版本号、没推）。小库 = [`src/utilities/column-inheritance`](../src/utilities/column-inheritance/index.ts)：照抄 `copyRow`、按权重混 `mixRows` / `mixCells`、取占得最多的 `heaviestRow`、几行并成一行 `mergeCells`、凭空 `grownRow`（填什么照旧问元婴的 `cellFromNothing`）。自由建模的中层和修改器都改成叫它，来历、权重、读写表留在各家。**给第 38 刀的一条**：权重照给的数用，不归一；自由建模先过 `shares` 归一，修改器交来的约定加起来是 1、不再归一（统一归一会改掉细分出来的数的最后几位）。一处合并两家的边角：有权重但全是 0 的行，修改器原来填 0 或者抄头一行，现在照凭空填默认值；现有的修改器交不出这种行。测试：新文件 `test/column-inheritance.test.ts`；和改之前的源码随机对拍，16 万个带过去的数、120 万次规则调用逐位一样；`npm test` 1653 过、2 红（导入守卫里没登记新小库），登记后只重跑这份守卫、新测试和测试分档守卫，60 过、0 红；冻结样本绿；类型检查过。合回后的完整随机乱走 63 过、0 红、1 待办（在 `daa247297` 上）。 |
@@ -610,3 +610,23 @@
 **没有排进第三段的**：正背的显示、吸附读组和读圆心、整条链的选和擦、工具，归第四、五段。
 
 **跑了什么**：只读代码、只动文档；跑了第 7 刀的三个探针、接口头文件的类型检查和这一刀加的一个探针。没跑应用测试，没量速度。用户当轮批过一次 GPT-6.3 Astra（medium、只读）把第二轮重讲一遍，1 分钟、25,501 token。
+
+## 二十一、第 26 刀做出来的样子（2026-12-23 到 12-24，Claude Fable 5.2 · Claude Code；家族根开的会话）
+
+**产出**：[数据契约](20261220-planar-brep-data-contract.md)第二节末尾「第 26 刀定的七列」和第四节末尾「第 26 刀的七列谁来守」；定义页 D2 的 edge_chain、D7 跟着改。讨论的原话 = [`talks/20261223-brep-knife-26-three-columns.md`](talks/20261223-brep-knife-26-three-columns.md)。
+
+**和前面几页的草案不一样的地方**
+
+| 哪一处 | 原来的草案 | 现在 | 档 |
+|---|---|---|---|
+| 面的正背 | 第 14 刀：每面一个 bool，列名和指派待核，建议在 property 里指派一列 | 真相列 `face.front_clockwise`，不经 property 指派；0 = 常见的情况 | 定了（列名 `front_clockwise` 是这边照建议记的，user 说的是「0常见」） |
+| 组 | 第 18 刀：`point.group` 加 `group.point`（组指回一个成员点），两条结构检查进元婴，轴的列没定 | `point.group`（index）、`group.axes`；`group.point` 不要；元婴不多查 | 存法定了；不查是这一次照试行的指导思想判的 |
+| 轴 | 第 18 刀：交点和两个定向向量 | 三个位置，不强制整数 | 定了 |
+| edge_chain | 提案第八节：链的表存首边、出发点、断口、种类、圆心、半径、法向、起始方向、段数、弧的起止；边上存所属链和下一条边 | 边上只有 `chain`；链上只有 `circle_radius`、`circle_center`、`circle_normal` | 不存先后、段数、起始方向定了；断口不存跟着下一行 |
+| 闭合的链只接一个同平面的点 | 老程序和提案：断开，成一周的开弧 | 不断开，两个以上的接点才断 | 试行，第 44 刀可以申请改 |
+
+**user 这一轮说的、比这一刀宽的**（都是试行的指导思想，user：「我没说原则」「我也不知道这个边界是否合理」）：死循环和数组下标越界由元婴守；和这两样无关的不查；查得贵、一开始正确之后也保得住的可以不查。记在[不变量清单](20261124-invariants.md)第〇节第 6 条；现在空着的几处 = [愿望单](20261130-wishlist.md)第 61 件。
+
+**先后表**：看过，不用重排。第 27、30 刀等的就是这一刀，现在可以开。各刀要照着的写在数据契约第十二节末尾。
+
+**跑了什么**：只读代码、只动文档；定义页的图和文字版重新生成过，没有另渲。没跑测试。
