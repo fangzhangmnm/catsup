@@ -148,7 +148,7 @@ describe("第五刀第 2 段：几何的读和写（手写的 safetensors）", (
       ["有一个数组没有声明点到", st({ p: T("F64", [1], [0]) }), /array "p" is not named by any declaration/],
       ["维数是三", st({ "pt.p": T("F64", [1, 1, 1], [0]) }), /rank 3/],
       ["宽度超过上限", st({ "pt.p": T("F64", [1, 65], new Array(65).fill(0)) }), /tuple_size 65 is not 1\.\.64/],
-      ["BOOL 是二维", st({ "pt.f": T("BOOL", [1, 1], [1]) }), /BOOL with two dimensions/],
+      ["bool 宽 2", st({ "pt.f": T("BOOL", [1, 2], [1, 0]) }), /tuple_size 2 is not 1\.\.1 for bool/],
       ["同一种图元的列不一样长", st({ "pt.a": T("F64", [1], [0]), "pt.b": T("F64", [2], [0, 0]) }), /differ in length/],
       ["种类的名字是空的", st({ ".p": T("F64", [1], [0]) }), /domain "" is not a non-empty string/],
       ["文件头的 attributes 不是 JSON", st({ "pt.p": T("I32", [1], [0]) }, { attributes: "{" }), /header key attributes is not JSON/],

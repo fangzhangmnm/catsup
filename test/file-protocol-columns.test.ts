@@ -1,5 +1,5 @@
 // test/file-protocol-columns.test.ts —— 存了再开：用户挂的列一路走得通（文件协议收尾，2026-12-04）。
-// created 2026-12-04 by Claude Fable 5.2。
+// created 2026-12-04 by Claude Fable 5.2。edited 2026-12-24 by Claude Code：加「元婴收的列都存得下、打得开」那一条（bool 明写宽 1 存得下打不开，随机测试造列时宽 1 一律省略，没碰到过）。
 // user 12-04：「你有不认识的列的时候，一定是必须得通过的」「元婴开口可以」「我们需要设计不同图元的默认继承规则……没有填的自动转默认……披露」「内核里面带着不认识的键，可以」。
 // 经产品那一条路：文档的口（标准的登记单）→ app 壳的开存文件 → 文件库。对照都是算出来的：存之前的样子和开回来的样子比。
 //   一、命令加列没写继承规则 = 同一条命令里照 mesh 的默认继承规则表补进声明，命令说一声；不认识的种类、带着的键照收。
@@ -91,6 +91,27 @@ describe("文件协议收尾：用户挂的列存了再开", () => {
     // 补了什么，命令说一声
     runAny(d, [{ name: "document.asset.add_attribute", args: { asset: A, domain: "corner", spec: { name: "uv_island", type: "generic_int" } } }]);
     eq(J(lastSaidOf(d)), '[{"code":"inheritDefaulted","domain":"corner","column":"uv_island","merge":"first","grown":"neighbour","differ":"say","interpolation":"nearest"},{"code":"defaultValueDefaulted","domain":"corner","column":"uv_island","default_value":"[0]"}]');
+  });
+  it("元婴收的列都存得下、打得开、再存字节一样：每一种种类配每一种宽度的写法（没写、明写 1、2、64），空表和有行的表", async () => {
+    const extra: Record<string, object> = { bool: {}, enum: { names: ["a", "b"] }, index: { of: "point" }, float_with_unit: { unit: "m" }, int_with_unit: { unit: "1" }, generic_float: {}, generic_int: {} };
+    const kinds = [...Object.entries(extra).map(([type, more]) => ({ label: type, type, more })), ...["f64", "i32", "u8", "bool"].map((store) => ({ label: `unknown_${store}`, type: "unknown", more: { store, unknown_fields: { type: "colour" } } }))];
+    const accepted: string[] = [];
+    for (const { label, type, more } of kinds) for (const w of [undefined, 1, 2, 64, 65]) {
+      const { d } = started(), form = `${label} ${w ?? "-"}`, spec = { name: "x", type, ...more, ...(w === undefined ? {} : { tuple_size: w }) };
+      try {
+        runAny(d, [
+          { name: "document.asset.add_attribute", args: { asset: A, domain: "face", spec, values: Array.from({ length: w ?? 1 }, (_, i) => (i + 1) % 2) } },
+          { name: "document.asset.add_attribute", args: { asset: A, domain: "mine", spec } },
+        ]);
+      } catch { continue; }
+      accepted.push(form);
+      const before = columns(d, A), files = await savedFiles(d), door = await inspectPackage(memoryFiles(files), { build: documentBuild(OPTS()) });
+      eq(J([door.blocking, door.droppable]), "[[],[]]", form);
+      const again = door.open();
+      eq(J(columns(again.document, A)), J(before), form);
+      eq(J([...(await savedFiles(again.document)).get(GEOMETRY)!]), J([...files.get(GEOMETRY)!]), form);
+    }
+    eq(accepted.join(), kinds.flatMap(({ label }) => (label === "bool" ? ["-", 1] : ["-", 1, 2, 64]).map((w) => `${label} ${w}`)).join(), "收哪些：bool 只许一个数，别的 1 到 64");
   });
   it("存了再开：每一列的声明和数一样；进门没有要说的事", async () => {
     const { d } = started(), before = columns(d, A);

@@ -542,7 +542,7 @@ def shapes(X, Y):
         '  "2":  { "dtype": "BOOL", "shape": [8],     "data_offsets": [288, 296] },',
         '  …',
         '  "__metadata__": { "attributes": "<一段 JSON 文字>" } }'])
-    y = para(x, y + 4, "数组的名字只是编号。shape 的第一维 = 这张表有几行，第二维 = 这一列多宽。dtype 四种：F64、I32、U8、BOOL。", cw[2] - 32, 12, SUB, lh=17) + 10
+    y = para(x, y + 4, "数组的名字只是编号。shape 的第一维 = 这张表有几行，第二维 = 这一列多宽（宽 1 写不写第二维都行）。dtype 四种：F64、I32、U8、BOOL。", cw[2] - 32, 12, SUB, lh=17) + 10
     T(x, y, "attributes：每一列一条声明", 13, 700)
     y = code(x, y + 20, [
         '{ "domain": "point", "name": "position",',

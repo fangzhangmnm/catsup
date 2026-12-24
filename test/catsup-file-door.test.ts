@@ -242,7 +242,7 @@ describe("进门的一张表：不开、版本不对拒读带着、坏了的丢�
     ["几何本身坏", badGeo(Uint8Array.of(1, 2, 3)), /geometry: /],
     ["几何里的数组是 F32", badGeo(f32()), /geometry: .*F32/],
     ["有一个数组没有声明点到", badGeo(st({ p: T("F64", [1], [1]) })), /geometry: array "p" is not named by any declaration/],
-    ["BOOL 是二维", badGeo(st({ "pt.b": T("BOOL", [1, 1], [1]) })), /geometry: /],
+    ["bool 宽 2", badGeo(st({ "pt.b": T("BOOL", [1, 2], [1, 0]) })), /geometry: .*tuple_size 2 is not 1\.\.1 for bool/],
     ["同一种的列不一样长", badGeo(st({ "pt.a": T("F64", [2], [1, 2]), "pt.b": T("F64", [3], [1, 2, 3]) })), /geometry: /],
     ["宽度超过上限", badGeo(st({ "pt.a": T("F64", [1, 65], new Array(65).fill(0)) })), /geometry: /],
     ["文件头的 attributes 不是 JSON", badGeo(st({ "pt.a": T("I32", [1], [0]) }, { attributes: "{" })), /geometry: the header key attributes is not JSON/],

@@ -470,8 +470,8 @@
 <text x="1140" y="2837" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "2":  { "dtype": "BOOL", "shape": [8],     "data_offsets": [288, 296] },</text>
 <text x="1140" y="2854" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  …</text>
 <text x="1140" y="2871" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "__metadata__": { "attributes": "&lt;一段 JSON 文字&gt;" } }</text>
-<text x="1140" y="2892" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">数组的名字只是编号。shape 的第一维 = 这张表有几行，第二维 = 这一列多宽。dtype 四种：F64、I32、U8、</text>
-<text x="1140" y="2909" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">BOOL。</text>
+<text x="1140" y="2892" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">数组的名字只是编号。shape 的第一维 = 这张表有几行，第二维 = 这一列多宽（宽 1 写不写第二维都行）。</text>
+<text x="1140" y="2909" font-size="12" font-weight="400" fill="#57606a" text-anchor="start">dtype 四种：F64、I32、U8、BOOL。</text>
 <text x="1140" y="2936" font-size="13" font-weight="700" fill="#1f2328" text-anchor="start">attributes：每一列一条声明</text>
 <text x="1140" y="2956" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">{ "domain": "point", "name": "position",</text>
 <text x="1140" y="2973" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start" font-family="'JetBrains Mono','Noto Sans Mono CJK SC','DejaVu Sans Mono',monospace" xml:space="preserve">  "type": "float_with_unit", "unit": "1e-6 m",</text>

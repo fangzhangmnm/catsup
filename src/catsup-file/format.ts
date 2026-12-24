@@ -13,7 +13,7 @@
 //       "array": 这一列的数在哪个数组 }
 //   数组的名字只是标签：读的时候只照声明认，不从名字里拆任何东西；列名可以是任何不空的字符串。写的时候数组照声明的先后叫 "0"、"1"……。
 //   每个数组都得被正好一条声明点到，没被点到 = 读不懂；同一种图元里列名不许重。一种图元在不在只看有没有它的声明（元婴的规矩：一张表至少有一列）。
-//   一维 = 没有 tuple_size；二维 [n, w] = tuple_size: w（w 是 1 也照写）。数组的类型由种类定（bool = BOOL，enum = U8，index / int_with_unit / generic_int = I32，float_with_unit / generic_float = F64），对不上 = 读不懂。
+//   一维 = 没有 tuple_size；二维 [n, w] = tuple_size: w（w 是 1 也照写，bool 也一样）。许多宽只看种类的上限（bool = 1，别的 = 64）。数组的类型由种类定（bool = BOOL，enum = U8，index / int_with_unit / generic_int = I32，float_with_unit / generic_float = F64），对不上 = 读不懂。
 //   写：每一列都写（不算改过的列也照写）；说明原样进文件头；说明的键不许叫 attributes（写的时候拒）。文件头里别的键都是说明。
 //   行号列（声明是 index 的列）：of 说的那种图元必须是这份文件里的；一格 = −1（不指着任何一行）或者一个行号，小于 −1 = 读不懂；写的时候查每个不是 −1 的号都指着活着的行。
 // 文件协议收尾（2026-12-04，Claude Fable 5.2；user 12-04：「你有不认识的列的时候，一定是必须得通过的」「程序对不认识的列应该是不做检查的」「元婴开口可以」）：
@@ -187,7 +187,6 @@ export function readGeometry(bytes: Uint8Array): ReadGeometry | string {
     const store = type === "unknown" ? STORE_OF_DTYPE[t.dtype] : undefined, lay = layoutOf({ type, store });
     if (t.dtype !== lay.dtype) return `column ${full} is declared ${type} (${ATTRIBUTES_KEY}) but is ${t.dtype}, not ${lay.dtype}`;
     if (t.shape.length < 1 || t.shape.length > 2) return `column ${full} has rank ${t.shape.length}`;
-    if (type === "bool" && t.shape.length === 2) return `column ${full} is BOOL with two dimensions`;
     const n = t.shape[0], w = t.shape.length === 2 ? t.shape[1] : 1;
     if (w < 1 || w > lay.maxWidth) return `column ${full}: tuple_size ${w} is not 1..${lay.maxWidth} for ${type}`;
     if (e.rows >= 0 && n !== e.rows) return `${dec.domain} columns differ in length (${e.rows} vs ${n} at ${dec.name})`;
