@@ -162,3 +162,16 @@ user：「所以这次用这个判断，不查，下道题吧」。**第 2 件�
 **第 5 件：链上存不存 `segments`、`start_direction`。** 这边摆了甲（都不存：段数数边或者看相邻两点对圆心的夹角，采样点看成员点；丢的是「原来的采样是多少」）和乙（都存，老内核的做法）。user：「不存」。**定了：都不存。**
 
 **第 6 件：闭合的链上只接了一条同平面的线时断不断开。** 这边摆了甲（不断；有两个以上的接点才在接点断成几条；`seam` 不存）和乙（接一个点就断，老程序的做法，要多存 `seam`）。user：「不断，但是tentative 允许后来写着写着不对的时候申请吃书」。**【试行】不断开，`seam` 不存。** 第 44 刀写断开的规则时发现这样不行，可以向 user 申请改（改的话要加回 `seam` 一格，是动真相列）。
+
+**第 7 件：名字。** 这边列了 `front_clockwise`（备选 `flipped`）、`group`、`axes`、`chain`（备选 `edge_chain`）、`radius`、`center`、`normal`。user：
+
+> 为什么不是逆时针更conventional
+> center听不出是圆心 normal也许也有问题
+
+这边摆了 `front_counter_clockwise`（1 = 常见）、`front_clockwise`、`flipped`（0 = 常见）三种，链上三格提议加 `circle_`。user：
+
+> 0常见
+> 三个名字可以
+
+- **定了**：面的那一格 0 = 常见的情况（正面在外 loop 逆时针的那一侧）；链上三格 = `circle_center`、`circle_radius`、`circle_normal`。
+- **这边照建议记的，user 没逐个说**：面的那一格叫 `front_clockwise`（「0 常见」也对得上 `flipped`，这边告诉了 user 要换说一声）；`group`、`axes`、`chain` user 没提异议。
