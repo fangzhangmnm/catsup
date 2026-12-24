@@ -456,7 +456,7 @@ def promise(X, Y):
     T(X + 96, Y + 106, "是另一件事，和是不是内核不相干。内核的东西多半可以没有：没有 = 默认，或者由程序照别的恢复。每种几何的必需列由登记册定。", 13)
     T(X + 20, Y + 132, "内核的名单", 14, 700)
     T(X + 110, Y + 132, "列", 13, 700, BLUE[0])
-    T(X + 130, Y + 132, "mesh 有六列真相，角的 edge 可恢复。planar_brep 2.0.0 共用这六列，另需 face.plane、hole.face、hole.corner。点和面的平面以 1 µm 的整数格存。", 13)
+    T(X + 130, Y + 132, "mesh 有六列真相，角的 edge 可恢复。planar_brep 2.0.0 共用这六列，另需 face.plane、face.front_clockwise、hole.face、hole.corner、point.group、group.axes。点和面的平面以 1 µm 的整数格存。", 13)
     T(X + 130, Y + 152, "点、边、面的 selected 和 active 表（Active Selection 的三条规矩）：没有 = 没选。", 13)
     T(X + 110, Y + 174, "property", 13, 700, BLUE[0])
     T(X + 176, Y + 174, "parts、transform、hidden、locked、select_locked、layer、geometry_type：都可以不写（不写 = 各自的默认），写了就查。", 13)

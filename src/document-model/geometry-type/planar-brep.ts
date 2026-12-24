@@ -1,5 +1,6 @@
 // planar_brep 的几何类型登记（BRep 工单第 9 刀，数据契约第二、四节）。
 // GPT-6.2 Sol（Codex，型号由用户在本次会话确认）· 2026-12-21
+// edited 2026-12-24 by Claude Code（BRep 第 27 刀）：登记 face.front_clockwise、point.group、group.axes（第 26 刀定的）；多一条规矩「同一张面的不同圈不共点」。
 import { version } from "../../backward-compatibility/index.ts";
 import { unitEntry } from "../../utilities/units/index.ts";
 import type { AssetChange, AssetReader, CellsBefore, Guid } from "../asset-workpiece/index.ts";
@@ -27,6 +28,13 @@ const TRUTH: readonly TruthColumn[] = Object.freeze([
   Object.freeze({ domain: "face", column: "plane", type: "float_with_unit", tuple_size: 9, quantity: "length", newUnit: GRID_UNIT, default_value: [0, 0, 0, 0, 0, 0, 0, 0, 0] } as const),
   Object.freeze({ domain: "hole", column: "face", type: "index", tuple_size: 1, of: "face", default_value: [-1] } as const),
   Object.freeze({ domain: "hole", column: "corner", type: "index", tuple_size: 1, of: "corner", default_value: [-1] } as const),
+  // 第 26 刀定的三列，意思和谁来写 = 数据契约第二节末尾。值合不合几何（两头同组、三个位置不共线……）归结算机的自检，这里不查。
+  // 从正面看，外圈是顺时针 = 1
+  Object.freeze({ domain: "face", column: "front_clockwise", type: "bool", tuple_size: 1, default_value: [0] } as const),
+  // 属于哪个组，−1 = 散几何
+  Object.freeze({ domain: "point", column: "group", type: "index", tuple_size: 1, of: "group", default_value: [-1] } as const),
+  // 组的绘图轴：三根轴的交点、+X 轴上一点、XY 平面里 +Y 那一侧一点。不强制整数。默认 = 定义坐标轴
+  Object.freeze({ domain: "group", column: "axes", type: "float_with_unit", tuple_size: 9, quantity: "length", newUnit: GRID_UNIT, default_value: [0, 0, 0, 1, 0, 0, 0, 1, 0] } as const),
 ]);
 const BUILTIN_NAMES = new Set(["selected", "smooth", "auxiliary", "hidden"]);
 const BUILTIN = Object.freeze(MESH_GEOMETRY_TYPE.builtinColumns!.filter(({ spec }) => BUILTIN_NAMES.has(spec.name)));
@@ -76,6 +84,67 @@ function checkRings(m: BoundaryTables, starts: Iterable<number>, mark: (corner: 
   return null;
 }
 
+const sharedPoint = (face: number, point: number): string => `face ${face}: point ${point} is on two of its rings`;
+
+/** 【试行】同一张面的不同圈不共点（工单第三段第 4 条，user 2026-12-22：「先 tentative」）；共点的写成一圈，一圈经过同一个点两次照许。整份查：有洞的面逐张走完它的几圈。 */
+function sharedPointAll(m: BoundaryTables, holes: ArrayTable): string | null {
+  const faces = holes.column("face"), corners = holes.column("corner"), rings = new Map<number, number[]>();
+  for (const h of liveRows(holes)) {
+    const f = faces[h], starts = rings.get(f);
+    if (starts) starts.push(corners[h]); else rings.set(f, [m.fc[f], corners[h]]);
+  }
+  for (const [f, starts] of rings) {
+    const ringOf = new Map<number, number>();
+    for (const start of starts) {
+      let c = start;
+      do {
+        const p = m.cp[c], was = ringOf.get(p);
+        if (was !== undefined && was !== start) return sharedPoint(f, p);
+        ringOf.set(p, start);
+        c = m.cn[c];
+      } while (c !== start);
+    }
+  }
+  return null;
+}
+
+/** 同一条规矩，只看碰过的圈：圈上每个点，经过它的别的圈是不是同一张面的。不走这张面别的洞——墙上多开一扇窗，不跟着已有的窗数涨。
+ *  叫的时候每一圈都已经走得回起点、正好一个主人（starts 上的刚查过，别的是上一条命令留下的）。 */
+function sharedPointTouched(m: BoundaryTables, holes: ArrayTable, starts: Iterable<number>, refs: (domain: string, row: number, fromDomain: string, fromColumn: string) => number[]): string | null {
+  if (!holes.count) return null;
+  interface Ring { face: number; outer: boolean }
+  const faces = holes.column("face"), ringOf = new Map<number, Ring>(), done = new Set<Ring>();
+  const ringAt = (start: number): Ring => {
+    const known = ringOf.get(start);
+    if (known) return known;
+    const ring: Ring = { face: -1, outer: false };
+    let c = start;
+    do {
+      ringOf.set(c, ring);
+      for (const f of refs("corner", c, "face", "corner")) { ring.face = f; ring.outer = true; }
+      for (const h of refs("corner", c, "hole", "corner")) ring.face = faces[h];
+      c = m.cn[c];
+    } while (c !== start);
+    return ring;
+  };
+  for (const start of starts) {
+    const ring = ringAt(start);
+    if (done.has(ring)) continue;
+    done.add(ring);
+    if (ring.outer && !refs("face", ring.face, "hole", "face").length) continue;   // 没有洞的面只有一圈
+    let c = start;
+    do {
+      const p = m.cp[c];
+      for (const other of refs("point", p, "corner", "point")) {
+        const there = ringAt(other);
+        if (there !== ring && there.face === ring.face) return sharedPoint(ring.face, p);
+      }
+      c = m.cn[c];
+    } while (c !== start);
+  }
+  return null;
+}
+
 function checkAll(m: BoundaryTables, holes: ArrayTable): string | null {
   const coordinates = coordinateProblem(m.P, "point", "position", 3, liveRows(m.P))
     ?? coordinateProblem(m.F, "face", "plane", 9, liveRows(m.F));
@@ -107,7 +176,7 @@ function checkAll(m: BoundaryTables, holes: ArrayTable): string | null {
     if (visited[c]) return true;
     visited[c] = 1;
     return false;
-  }, (c) => owners.get(c) ?? 0);
+  }, (c) => owners.get(c) ?? 0) ?? sharedPointAll(m, holes);
 }
 
 function checkTouched(
@@ -185,7 +254,8 @@ function checkTouched(
     if (visited.has(c)) return true;
     visited.add(c);
     return false;
-  }, (c) => refs("corner", c, "face", "corner").length + refs("corner", c, "hole", "corner").length);
+  }, (c) => refs("corner", c, "face", "corner").length + refs("corner", c, "hole", "corner").length)
+    ?? sharedPointTouched(m, holes, starts, refs);
 }
 
 export const PLANAR_BREP_GEOMETRY_TYPE: GeometryTypeEntry = Object.freeze({

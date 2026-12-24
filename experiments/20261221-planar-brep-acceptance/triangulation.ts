@@ -194,6 +194,7 @@ describe("planar_brep 验收 · 第 11 刀：带洞的切面（独立写的）",
   });
   it("【发现，没修】同一个点由两圈各经过一次（分成两圈写）：整张面交回 0 个三角形", () => {
     // 2026-12-21 验收时查出来的：这种写法元婴的规矩不拦，切面函数按「角数 + 2 × 洞数 − 2」核个数，这种写法实际少两个，于是整张面不交。
+    // edited 2026-12-24 by Claude Code：第 27 刀起元婴【试行】拦这种写法（同一张面的不同圈不共点），文档里不会再有；这一条直接叫切面函数，照旧切不出来。
     // 这一条照现在的样子写；修了（或者元婴改成拦这种写法）之后它会红，那时改这一条。
     const hand = failures(SPLIT_CASES.map(([name, rings]) => [name, rings, FLAT] as const), rng(13)), r = randomGroup("split", 20261223);
     eq(hand.length, SPLIT_CASES.length, "手写的两种现在都切不出来");

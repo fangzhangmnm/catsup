@@ -46,8 +46,8 @@ export interface TruthColumn {
    *  「是不是必须有」和「在的时候查不查」是两件事（user 同日：「可以没有，但是有了一定得对，算内核」「内核和必须有是两个正交的概念」）：恢复出来的、文件里写着的，进门之后照同一条规矩查。 */
   readonly restore?: (read: (domain: string, column: string) => ArrayLike<number> | null, rows: (domain: string) => number) => number[] | null;
 }
-/** 一列真相列新建时的声明（建定义、进门时恢复共用）。 */
-const truthSpec = (c: TruthColumn): ColumnSpec => ({ name: c.column, type: c.type, tuple_size: c.tuple_size, ...(c.of !== undefined ? { of: c.of } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}), default_value: c.default_value } as unknown as ColumnSpec);
+/** 一列真相列新建时的声明（建定义、进门时恢复共用）。bool 不写 tuple_size：文件里 bool 列只有一维的（src/catsup-file/format.ts），写了就存得下、打不开。edited 2026-12-24 by Claude Code（BRep 第 27 刀） */
+const truthSpec = (c: TruthColumn): ColumnSpec => ({ name: c.column, type: c.type, ...(c.type === "bool" ? {} : { tuple_size: c.tuple_size }), ...(c.of !== undefined ? { of: c.of } : {}), ...(c.newUnit !== undefined ? { unit: c.newUnit } : {}), default_value: c.default_value } as unknown as ColumnSpec);
 /** 一列内置列：在哪几张表上（domains）、完整的声明（spec；同一个名字在这几张表上是同一份声明）。 */
 export interface BuiltinColumn { readonly domains: readonly string[]; readonly spec: ColumnSpec }
 /** 一张内置的表（上岸表第 126 件，2026-12-02）：真相四张表之外、软件认得的表——表名（domain）和它每一列完整的声明。

@@ -2,6 +2,7 @@
 // 开发用，不在常驻的那一套里（user 2026-12-21：测试有预算，这一类不进总的测试集）。单跑：node experiments/20261221-planar-brep-acceptance/run.mjs（约 2 秒）。
 // created 2026-12-21 by Claude Fable 5.2（user：「测试也是得用你自己的，第九刀也是你独立写测试」）。
 // 依据只有数据契约 ai-docs/20261220-planar-brep-data-contract.md 第二、四节和设计清单第 4 节；不走文件，样本全部经文档的命令搭出来。
+// edited 2026-12-24 by Claude Code（BRep 第 27 刀）：契约第二节多了 face.front_clockwise、point.group、group.axes 三列，第四节多了【试行】的「同一张面的不同圈不共点」，列名单和 ORACLE 跟着加。
 // 第 9 刀：算出来的对照。下面的 ORACLE 是照契约第四节从头写的整份检查（笨办法）；随机往表里改一处、几处，
 //   元婴收不收 = ORACLE 说改完合不合法。元婴那一侧每条命令之后只查碰过的行，这里拿整份查去对它。
 // 第 10 刀：经「选」的口点、换、取消、撤销、存了再开；建出来的 selected 列和 active 表的声明和登记册里的一样，和 mesh 的一样。
@@ -112,6 +113,12 @@ function legal(m: Model): boolean {
     for (let c = start; !seen.has(c); c = m.cNext[c]) { seen.add(c); size++; owned += owners.get(c) ?? 0; }
     if (size < 3 || owned !== 1) return false;
   }
+  // 【试行】同一张面的不同圈不共点；同一圈经过一个点两次照许
+  const pointsOf = (start: number) => { const on = new Set([m.cPoint[start]]); for (let c = m.cNext[start]; c !== start; c = m.cNext[c]) on.add(m.cPoint[c]); return on; };
+  for (const f of rows("face")) {
+    const rings = [m.fCorner[f], ...rows("hole").filter((h) => m.hFace[h] === f).map((h) => m.hCorner[h])].map(pointsOf);
+    if (rings.reduce((sum, on) => sum + on.size, 0) !== new Set(rings.flatMap((on) => [...on])).size) return false;
+  }
   return true;
 }
 /** 把一串改动照同样的意思做在模型上（加的行排在末尾，删的行变成死的）。 */
@@ -212,10 +219,10 @@ function structuralOps(m: Model, rnd: () => number): Op[] | null {
 }
 
 describe("planar_brep 验收 · 第 9 刀（独立写的）", () => {
-  it("document.asset.add 建出契约第二节的九列真相，单位是 1 µm 的格；边上登记的软硬标记只有 smooth", () => {
+  it("document.asset.add 建出契约第二节的十二列真相，单位是 1 µm 的格；边上登记的软硬标记只有 smooth", () => {
     const d = newDocument();
     d.runGesture([{ name: "document.asset.add", args: { asset: DEF, type: "definitions", properties: { geometry_type: { value: "planar_brep" } } } }]);
-    const want: Record<string, string[]> = { point: ["position"], edge: ["point"], corner: ["point", "next", "edge"], face: ["corner", "plane"], hole: ["face", "corner"] };
+    const want: Record<string, string[]> = { point: ["position", "group"], edge: ["point"], corner: ["point", "next", "edge"], face: ["corner", "plane", "front_clockwise"], hole: ["face", "corner"], group: ["axes"] };
     for (const [domain, names] of Object.entries(want)) {
       const columns = d.reader.table(DEF, domain)?.columns() ?? [];
       for (const name of names) assert(columns.some((c) => c.name === name), `${domain}.${name} 应该建好`);

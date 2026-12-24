@@ -1,5 +1,6 @@
 // 面由外圈和零到多圈洞组成的几何，共用这套三角形缓存的构建与补算。
 // GPT-6.2 Sol（Codex，型号由用户在本次会话确认）· 2026-12-21
+// edited 2026-12-24 by Claude Code（BRep 第 27 刀）：递进来的从「全部真相列」改成「切三角形要读的列」，planar_brep 有几列真相和切三角形不相干。
 import { pointPositionPerMeter, type FaceRings } from "../../../lib/mesh/index.ts";
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { TruthColumn } from "../../document-model/geometry-type/index.ts";
@@ -18,15 +19,16 @@ export interface State {
 
 type CutFace = (face: number, points: Float64Array, count: number, holes: readonly number[], out: Int32Array, normal: Float64Array) => number;
 
-/** 几何类型提供读圈、真相列和切法。坐标换算、缓存容量和补算都从这里走。 */
+/** 几何类型提供读圈、切三角形要读的真相列和切法。坐标换算、缓存容量和补算都从这里走。
+ *  columnsRead 之外的列、表被写到都不算（不重切）；漏写一列 = 那一列改了缓存还是旧的。 */
 export function boundaryTriMesh(
-  truthColumns: readonly TruthColumn[],
+  columnsRead: readonly TruthColumn[],
   readRings: (geo: AttributeTables) => FaceRings,
   cutterOf: (geo: AttributeTables) => CutFace,
   positionUnit: "meters" | "grid",
 ): TriMeshKind<State> {
-  const domains = new Set(truthColumns.map((c) => c.domain));
-  const truth = new Set(truthColumns.map((c) => `${c.domain}.${c.column}`));
+  const domains = new Set(columnsRead.map((c) => c.domain));
+  const read = new Set(columnsRead.map((c) => `${c.domain}.${c.column}`));
 
   /** 从递进来的表从头算一份。 */
   function build(geo: AttributeTables): { readonly mesh: DerivedTriMesh; readonly state: State } {
@@ -94,7 +96,7 @@ export function boundaryTriMesh(
       if (t.whole || t.rows || t.columnsChanged) return "rebuild";
       for (const c of t.columns) {
         if (domain === "point" && c === "position") d = "patch";
-        else if (truth.has(`${domain}.${c}`)) return "rebuild";
+        else if (read.has(`${domain}.${c}`)) return "rebuild";
       }
     }
     return d;

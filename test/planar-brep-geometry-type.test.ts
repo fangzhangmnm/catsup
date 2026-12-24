@@ -1,5 +1,6 @@
 // 第九刀的手写窗洞样本，走产品的存开入口和逐条命令的元婴校验。
 // GPT-6.2 Sol（Codex，型号由用户在本次会话确认）· 2026-12-21
+// edited 2026-12-24 by Claude Code（BRep 第 27 刀）：样本补上正背、归属、组的轴；加两组同位的样本、不同圈不共点、只查碰过的行和整份查对拍。
 import { assert, describe, eq, it } from "./runner.mjs";
 import { memoryFiles } from "../src/catsup-file/index.ts";
 import { DerivedAttributes } from "../src/derived-data/derived-attributes/index.ts";
@@ -7,7 +8,9 @@ import { forEachFaceRing, openDerivedTriMeshes, type DerivedTriMesh } from "../s
 import { MESH_TRI_MESH } from "../src/derived-data/tri-mesh/from-mesh.ts";
 import { PLANAR_BREP_TRI_MESH } from "../src/derived-data/tri-mesh/from-planar-brep.ts";
 import { createDocument, STANDARD_REGISTRATIONS, STANDARD_TYPES, type Document } from "../src/document-model/document/index.ts";
-import { activeSelectionOf, builtinColumnOf, MESH_GEOMETRY_TYPE, PLANAR_BREP_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
+import { activeSelectionOf, builtinColumnOf, EMPTY_GEOMETRY_TYPE, GeometryTypes, geometryTypeRegistration, MESH_GEOMETRY_TYPE, PLANAR_BREP_GEOMETRY_TYPE, type GeometryTypeEntry } from "../src/document-model/geometry-type/index.ts";
+import type { AssetWriter } from "../src/document-model/asset-workpiece/index.ts";
+import type { CommandRegistry } from "../src/document-model/command-registry/index.ts";
 import { APIRegistry, DOCUMENT_MODEL_API } from "../src/systems/api/index.ts";
 import { documentBuild, inspectPackage } from "../src/systems/document-lifecycle/document-file.ts";
 import { pickAt, pickArea, type PickHit, type ScreenArea } from "../src/systems/pick/index.ts";
@@ -30,6 +33,7 @@ import { lineTriangleIntervals, planarFaceTriangles } from "../src/utilities/geo
 import { attributeTablesOf } from "../src/utilities/attribute-tables/index.ts";
 import type { Json } from "../src/document-model/undo/index.ts";
 import { readSafetensors, writeSafetensors, type Tensor } from "../src/utilities/binary-layout/index.ts";
+import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { savedFiles } from "./document-file-kit.ts";
 
 const asset = "00000000-0000-4000-8000-000000000001";
@@ -72,6 +76,7 @@ const coordinates = (values: number[], width: number): Tensor => ({
 });
 const flags = (values: number[]): Tensor => ({ dtype: "BOOL", shape: [values.length], data: Uint8Array.from(values) });
 const plane = [0, 0, 0, 4000, 0, 0, 0, 4000, 0];
+const LOOSE = -1;
 
 async function windowFiles(): Promise<Map<string, Uint8Array>> {
   const d = blank();
@@ -94,6 +99,8 @@ async function windowFiles(): Promise<Map<string, Uint8Array>> {
     put("corner.edge", indexes([0, 1, 2, 3, 7, 6, 5, 4, 4, 5, 6, 7]));
     put("face.corner", indexes([0, 8]));
     put("face.plane", coordinates([...plane, ...plane], 9));
+    put("face.front_clockwise", flags([0, 1]));
+    put("point.group", indexes(Array(8).fill(LOOSE)));
     put("face.selected", flags([1, 0]));
     put("edge.smooth", flags([0, 0, 0, 1, 0, 0, 0, 0]));
     put("edge.sharp_edge", flags([0, 0, 0, 0, 1, 0, 0, 0]));
@@ -209,6 +216,229 @@ describe("planar_brep 2.0.0", () => {
       put("hole.corner", indexes([]));
     });
     eq((await inspect(files)).open().document.checkRules().length, 0);
+  });
+});
+
+// 第 27 刀：面的正背、点的归属、组的绘图轴（数据契约第二节末尾），和「同一张面的不同圈不共点」。
+const slanted = [1500, 1500, 0, 1500 + Math.SQRT1_2, 1500 + Math.SQRT1_2, 0, 1500 - Math.SQRT1_2, 1500 + Math.SQRT1_2, 0];
+const cells = (d: Document, domain: string, column: string): string => {
+  const t = d.reader.table(asset, domain)!, width = t.columns().find((c) => c.name === column)!.tuple_size ?? 1;
+  return Array.from(t.column(column)).slice(0, t.end * width).join();
+};
+
+/** 两面一模一样的方墙叠在同一个位置，各在一个组里；第二组的轴是斜的。 */
+async function twoGroupsFiles(): Promise<Map<string, Uint8Array>> {
+  const square = [0, 0, 0, 4000, 0, 0, 4000, 4000, 0, 0, 4000, 0];
+  const twice = (values: number[], step: number) => [...values, ...values.map((v) => v + step)];
+  return rewrite(await savedFiles(blank()), (put) => {
+    put("point.position", coordinates([...square, ...square], 3));
+    put("point.group", indexes([0, 0, 0, 0, 1, 1, 1, 1]));
+    put("edge.point", indexes(twice([0, 1, 1, 2, 2, 3, 3, 0], 4), 2));
+    put("corner.point", indexes(twice([0, 1, 2, 3], 4)));
+    put("corner.next", indexes(twice([1, 2, 3, 0], 4)));
+    put("corner.edge", indexes(twice([0, 1, 2, 3], 4)));
+    put("face.corner", indexes([0, 4]));
+    put("face.plane", coordinates([...plane, ...plane], 9));
+    put("face.front_clockwise", flags([0, 1]));
+    put("group.axes", coordinates([0, 0, 0, 1, 0, 0, 0, 1, 0, ...slanted], 9));
+  });
+}
+
+type Op =
+  | { readonly domain: string; readonly add: Readonly<Record<string, readonly number[]>> }
+  | { readonly domain: string; readonly set: string; readonly rows: readonly number[]; readonly values: readonly number[] }
+  | { readonly domain: string; readonly remove: readonly number[] };
+
+/** 产品的登记，planar_brep 的规矩每次把「只查碰过的行」和「整份查」各跑一遍、比结论；另带一条一次写几张表的命令。 */
+function comparingDocument() {
+  const seen = { compared: 0, disagreed: [] as string[], last: null as string | null };
+  const run = (check: () => string | null): string | null => { try { return check(); } catch (e) { return `threw ${String(e)}`; } };
+  const comparing: GeometryTypeEntry = {
+    ...PLANAR_BREP_GEOMETRY_TYPE,
+    check(r, g, a, before) {
+      const touched = run(() => PLANAR_BREP_GEOMETRY_TYPE.check!(r, g, a, before));
+      if (a === null) return touched;
+      const all = run(() => PLANAR_BREP_GEOMETRY_TYPE.check!(r, g, null));
+      seen.compared++;
+      seen.last = all;
+      if ((touched === null) !== (all === null)) seen.disagreed.push(`touched: ${touched} | all: ${all}`);
+      return touched ?? all;
+    },
+  };
+  const types = new GeometryTypes().register(MESH_GEOMETRY_TYPE).register(comparing).register(EMPTY_GEOMETRY_TYPE);
+  const registrations = [
+    ...STANDARD_REGISTRATIONS.map((r) => r.name === "geometry-type" ? geometryTypeRegistration(types) : r),
+    { name: "test-table-ops", commands(reg: CommandRegistry<AssetWriter>): void {
+      reg.define({ name: "test.table_ops", run(w, p, a) {
+        for (const op of (a as { ops: Op[] }).ops) {
+          const t = w.table(asset, op.domain)!;
+          if ("add" in op) t.addRows(p, 1, op.add);
+          else if ("set" in op) t.set(p, op.set, op.rows, op.values);
+          else t.removeRows(p, op.remove);
+        }
+        return null;
+      } });
+    } },
+  ];
+  const d = createDocument({ ...opts(), registrations });
+  d.runGesture([{ name: "document.asset.add", args: { asset, type: "definitions", properties: { geometry_type: { value: "planar_brep" } } } }]);
+  const write = (ops: readonly Op[]): boolean => {
+    try { d.runGesture([{ name: "test.table_ops", args: { ops } }]); return true; } catch { return false; }
+  };
+  return { d, seen, write };
+}
+
+describe("planar_brep 的正背、归属和组的轴（第 27 刀）", () => {
+  it("新建的定义带着三列和零行的组，默认是正面逆时针、散几何、定义坐标轴；mesh 没有这三列", () => {
+    const d = blank();
+    const spec = (domain: string, name: string) => d.reader.table(asset, domain)!.columns().find((c) => c.name === name)!;
+    eq(d.reader.table(asset, "group")!.count, 0);
+    eq(spec("group", "axes").unit, spec("point", "position").unit);
+    eq(spec("point", "group").of, "group");
+    eq(spec("face", "front_clockwise").type, "bool");
+    d.runGesture([
+      { name: "document.asset.add_elements", args: { asset, domain: "group", count: 1 } },
+      { name: "document.asset.add_elements", args: { asset, domain: "point", count: 1 } },
+    ]);
+    eq(cells(d, "group", "axes"), "0,0,0,1,0,0,0,1,0");
+    eq(cells(d, "point", "group"), "-1");
+    for (const c of MESH_GEOMETRY_TYPE.truthColumns) assert(!["front_clockwise", "group", "axes"].includes(c.column) && c.domain !== "group");
+  });
+
+  it("经命令新建的定义（不是手写的文件）存得下也打得开，零行、有行都一样，再存字节一致", async () => {
+    for (const add of [[], [{ name: "document.asset.add_elements", args: { asset, domain: "group", count: 2 } }, { name: "document.asset.add_elements", args: { asset, domain: "point", count: 3 } }]]) {
+      const d = blank();
+      if (add.length) d.runGesture(add);
+      const files = await savedFiles(d), door = await inspect(files);
+      eq(JSON.stringify([...door.blocking, ...door.droppable, ...door.columnNotes]), "[]");
+      const again = door.open().document;
+      eq(cells(again, "group", "axes"), cells(d, "group", "axes"));
+      sameGeometry(await savedFiles(again), files);
+    }
+  });
+
+  it("两组同位的两面墙过规矩，存了再开字节一致；斜的轴原样回来，不落格", async () => {
+    const files = await twoGroupsFiles(), door = await inspect(files);
+    eq(door.droppable.length + door.blocking.length + door.columnNotes.length, 0, JSON.stringify(door.droppable));
+    const d = door.open().document;
+    eq(cells(d, "point", "group"), "0,0,0,0,1,1,1,1");
+    eq(cells(d, "face", "front_clockwise"), "0,1");
+    eq(cells(d, "group", "axes"), ["0,0,0,1,0,0,0,1,0", ...slanted].join());
+    const again = await savedFiles(d);
+    sameGeometry(again, files);
+    eq((await inspect(again)).open().document.checkRules().length, 0);
+    eq(requireMesh(triCache(d).get(asset)).triCount.join(), "2,2");
+  });
+
+  it("少一列就读不懂；指着不在的组、不是有限数的轴进不了门", async () => {
+    const files = await twoGroupsFiles();
+    const refused = async (broken: Map<string, Uint8Array>, reason: RegExp) => {
+      const door = await inspect(broken), said = JSON.stringify([...door.droppable, ...door.blocking]);
+      assert(reason.test(said), `expected ${reason}, got ${said}`);
+    };
+    for (const name of ["face.front_clockwise", "point.group"]) await refused(rewrite(files, (_, drop) => drop(name)), new RegExp(`no ${name}`));
+    // 组只有 axes 这一列，少了它整张表就不在文件里，先读不懂的是指着组的那一列
+    await refused(rewrite(files, (_, drop) => drop("group.axes")), /point\.group: of .{0,4}group.{0,4} is not a domain/);
+    await refused(rewrite(files, (put) => put("point.group", indexes([0, 0, 0, 0, 1, 1, 1, 2]))), /point\.group row 7: 2 is not a live row of group/);
+    await refused(rewrite(files, (put) => put("group.axes", coordinates([...slanted, ...slanted.slice(1), NaN], 9))), /group\.axes: .*NaN is not a finite number/);
+    const d = (await inspect(files)).open().document;
+    refuses(() => patch(d, "point", "group", [0], [2]), /group/);
+    refuses(() => d.runGesture([{ name: "document.asset.delete_elements", args: { asset, domain: "group", indices: [0] } }]), /group/);
+    eq(d.checkRules().length, 0);
+  });
+
+  it("翻面、换组、加组、设轴都不重切三角形，撤销也不重切", async () => {
+    const d = (await inspect(await twoGroupsFiles())).open().document, cache = triCache(d), m = requireMesh(cache.get(asset));
+    const same = (at: string) => { assert(cache.get(asset) === m, at); };
+    patch(d, "face", "front_clockwise", [0], [1]); same("翻面");
+    patch(d, "point", "group", [0, 1, 2, 3], [1, 1, 1, 1]); same("换组");
+    d.runGesture([{ name: "document.asset.add_elements", args: { asset, domain: "group", count: 1 } }]); same("加组");
+    patch(d, "group", "axes", [0], slanted); same("设轴");
+    for (let i = 0; i < 4; i++) { assert(d.undo()); same("撤销"); }
+    patch(d, "face", "corner", [1], [5]);
+    assert(cache.get(asset) !== m, "换首角照旧重切");
+  });
+
+  it("同一张面的两圈共点：进门拒绝，并成一圈的写法照收", async () => {
+    const outer = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const twoHoles = [...outer, [5, 5], [2, 5], [2, 2], [8, 5], [8, 8]], cornerHole = [...outer, [2, 5], [5, 2]];
+    for (const [points, rings, point] of [
+      [twoHoles, [[0, 1, 2, 3], [4, 6, 5], [4, 8, 7]], 4],
+      [cornerHole, [[0, 1, 2, 3], [0, 4, 5]], 0],
+    ] as const) {
+      const door = await inspect(await wallFiles(points as unknown as number[][], rings as unknown as number[][]));
+      assert(door.droppable.some((p) => new RegExp(`face 0: point ${point} is on two of its rings`).test(p.reason)), JSON.stringify(door.droppable));
+    }
+    for (const [points, rings] of [[twoHoles, [[0, 1, 2, 3], [4, 6, 5, 4, 8, 7]]], [cornerHole, [[0, 4, 5, 0, 1, 2, 3]]]]) {
+      eq((await inspect(await wallFiles(points as number[][], rings as number[][]))).open().document.checkRules().length, 0);
+    }
+  });
+
+  it("洞改挂到边界和它共点的面上被拒，两张面共用边和点不拒", async () => {
+    const d = (await inspect(await windowFiles())).open().document;
+    refuses(() => patch(d, "hole", "face", [0], [1]), /face 1: point \d is on two of its rings/);
+    eq(d.checkRules().length, 0);
+    patch(d, "face", "corner", [1], [10]);
+    eq(d.checkRules().length, 0);
+  });
+
+  it("随机改圈、改主人、并点：只查碰过的行和整份查结论一样", () => {
+    let accepted = 0, shared = 0, refused = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const { d, seen, write } = comparingDocument(), rnd = seededRandom(seed);
+      const int = (n: number) => Math.floor(rnd() * n), some = (xs: readonly number[]) => xs[int(xs.length)];
+      const table = (domain: string) => d.reader.table(asset, domain)!;
+      const rows = (domain: string) => { const t = table(domain); return Array.from({ length: t.end }, (_, i) => i).filter((i) => t.alive(i)); };
+      const at = (domain: string, column: string, i: number) => table(domain).column(column)[i];
+      const ringOf = (start: number) => { const ring = [start]; for (let c = at("corner", "next", start); c !== start; c = at("corner", "next", c)) ring.push(c); return ring; };
+      // 墙开两扇窗，一扇装了玻璃，旁边另有一张不相干的面
+      const rings = [[0, 1, 2, 3], [4, 7, 6, 5], [8, 11, 10, 9], [4, 5, 6, 7], [12, 13, 14, 15]];
+      const edge = (p: number, q: number) => { const s = 4 * Math.floor(p / 4); return (q === p + 1 || (p % 4 === 3 && q === s)) ? p : q; };
+      const cp = rings.flat(), start = (r: number) => 4 * r;
+      assert(write([
+        ...Array.from({ length: 16 }, (_, p): Op => ({ domain: "point", add: { position: [p, p * p, 0], group: [-1] } })),
+        ...Array.from({ length: 16 }, (_, e): Op => ({ domain: "edge", add: { point: [e, e % 4 === 3 ? e - 3 : e + 1] } })),
+        ...cp.map((p, c): Op => { const n = c % 4 === 3 ? c - 3 : c + 1; return { domain: "corner", add: { point: [p], next: [n], edge: [edge(p, cp[n])] } }; }),
+        ...[0, 3, 4].map((r): Op => ({ domain: "face", add: { corner: [start(r)], plane, front_clockwise: [r % 2] } })),
+        ...[1, 2].map((r): Op => ({ domain: "hole", add: { face: [0], corner: [start(r)] } })),
+      ]), "样本过规矩");
+      /** 一个点的边和角全改指另一个点。 */
+      const weld = (p: number, q: number): Op[] => {
+        const ends = rows("edge").flatMap((e) => [2 * e, 2 * e + 1]).filter((i) => at("edge", "point", i) === p).map((i) => i >> 1), corners = rows("corner").filter((c) => at("corner", "point", c) === p);
+        return [
+          ...ends.map((e): Op => ({ domain: "edge", set: "point", rows: [e], values: [0, 1].map((k) => { const x = at("edge", "point", 2 * e + k); return x === p ? q : x; }) })),
+          ...(corners.length ? [{ domain: "corner", set: "point", rows: corners, values: corners.map(() => q) } as Op] : []),
+        ];
+      };
+      /** 同一个点上的两个角对换后一半的路：两圈并成一圈，或者一圈断成两圈。圈的主人跟着改。 */
+      const cross = (): Op[] => {
+        const pairs = rows("corner").flatMap((a) => rows("corner").filter((b) => b > a && at("corner", "point", a) === at("corner", "point", b)).map((b) => [a, b]));
+        if (!pairs.length) return [];
+        const [a, b] = pairs[int(pairs.length)], ring = ringOf(a), holes = rows("hole");
+        const swap: Op[] = (["next", "edge"] as const).map((column) => ({ domain: "corner", set: column, rows: [a, b], values: [at("corner", column, b), at("corner", column, a)] }));
+        if (!ring.includes(b)) {   // 并：拿掉其中一个洞
+          const gone = holes.find((h) => ring.includes(at("hole", "corner", h))) ?? holes.find((h) => ringOf(b).includes(at("hole", "corner", h)));
+          return gone === undefined ? swap : [...swap, { domain: "hole", remove: [gone] }];
+        }
+        const ab = ring.slice(1, ring.indexOf(b) + 1), owned = (c: number) => rows("face").some((f) => at("face", "corner", f) === c) || holes.some((h) => at("hole", "corner", h) === c);
+        return [...swap, { domain: "hole", add: { face: [some(rows("face"))], corner: [ab.some(owned) ? a : b] } }];   // 断：没有主人的那一圈挂成洞，挂给谁随机
+      };
+      for (let step = 0; step < 60; step++) {
+        const holes = rows("hole"), faces = rows("face"), corners = rows("corner"), points = rows("point"), kind = int(10);
+        const ops: Op[] = kind < 3 ? cross()
+          : kind < 5 ? weld(some(points), some(points))
+          : kind < 7 && holes.length ? [{ domain: "hole", set: "face", rows: [some(holes)], values: [some(faces)] }]
+          : kind === 7 && holes.length ? [{ domain: "hole", set: "corner", rows: [some(holes)], values: [some(corners)] }]
+          : kind === 8 ? (() => { const f = some(faces); return [{ domain: "face", set: "corner", rows: [f], values: [some(ringOf(at("face", "corner", f)))] } as Op]; })()
+          : [{ domain: "corner", set: "next", rows: [some(corners)], values: [some(corners)] }];
+        if (!ops.length) continue;
+        if (write(ops)) accepted++;
+        else { refused++; if (/on two of its rings/.test(String(seen.last))) shared++; }
+        eq(seen.disagreed.join("\n"), "", `seed ${seed} step ${step} ${JSON.stringify(ops)}`);
+      }
+      eq(d.checkRules().length, 0);
+    }
+    assert(accepted > 200 && refused > 200 && shared > 50, `收 ${accepted}，拒 ${refused}，其中共点 ${shared}`);
   });
 });
 
@@ -335,6 +565,8 @@ async function wallFiles(points: number[][], rings: number[][]): Promise<Map<str
     put("corner.edge", indexes(cornerEdge));
     put("face.corner", indexes([starts[0]]));
     put("face.plane", coordinates(plane.slice(), 9));
+    put("face.front_clockwise", flags([0]));
+    put("point.group", indexes(points.map(() => LOOSE)));
     put("hole.face", indexes(starts.slice(1).map(() => 0)));
     put("hole.corner", indexes(starts.slice(1)));
   });

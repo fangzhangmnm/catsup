@@ -15,6 +15,7 @@ export interface State {
     } | null;
 }
 type CutFace = (face: number, points: Float64Array, count: number, holes: readonly number[], out: Int32Array, normal: Float64Array) => number;
-/** 几何类型提供读圈、真相列和切法。坐标换算、缓存容量和补算都从这里走。 */
-export declare function boundaryTriMesh(truthColumns: readonly TruthColumn[], readRings: (geo: AttributeTables) => FaceRings, cutterOf: (geo: AttributeTables) => CutFace, positionUnit: "meters" | "grid"): TriMeshKind<State>;
+/** 几何类型提供读圈、切三角形要读的真相列和切法。坐标换算、缓存容量和补算都从这里走。
+ *  columnsRead 之外的列、表被写到都不算（不重切）；漏写一列 = 那一列改了缓存还是旧的。 */
+export declare function boundaryTriMesh(columnsRead: readonly TruthColumn[], readRings: (geo: AttributeTables) => FaceRings, cutterOf: (geo: AttributeTables) => CutFace, positionUnit: "meters" | "grid"): TriMeshKind<State>;
 export {};
