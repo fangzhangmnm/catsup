@@ -25,6 +25,8 @@
 
 ## 二、动词、结算机、底座
 
+> 〔第 32 刀，2026-12-25，Claude Code〕底座和并点做出来了，类型收成一份：以 [`src/systems/planar-brep/`](../src/systems/planar-brep/index.ts) 为准，前提和代价写在 `base.ts`、`merge-points.ts` 的注释里，接口头文件从那里引。下文说「头文件里」的原子和 `Merged`，去那边看。
+>
 > 〔第 30 刀，2026-12-24，Claude Fable 5.2 · Claude Code〕这一节和第三节照 user 2026-12-23 定的一轮一段重写，[接口头文件](20261222-planar-brep-engine-proposal.d.ts)一起改了。原来的写法（在原表加临时改动上算完、最后一段写齐，`Plan`、`apply`、临时槽号）在 git 历史里（`182eb4c9a` 及以前）。一轮一段的原话和两边的论点 = [验收记录](talks/20261222-brep-knife-8-acceptance.md)第三、四轮。user 2026-12-24 逐条谈过，原话和每条定没定 = [讨论记录](talks/20261224-brep-knife-30-engine-interface.md)；下面标「定了」「试行」的是那一轮的结果，标【判断】的 user 没回过。
 >
 > 〔返工，同日夜〕GPT-6 · Codex 回看时指出：四边形 ABCD 没有对角线，A 并进 B，照当时写的三步，换圈要用 DB 的时候 DB 还没加（[记录](talks/20261224-fire-wenhan-whistle.md)）。核过是对的，并点的先后写错了。又照同一个办法（拿具体例子逐个原子照字面走）自查，查出的几处一起改了：并点改成四步；换圈多一种位置「留着这一行、改指到另一个点」；并点的报告补全；并边交回被清掉的引用；切边一次收一串位置；代价和对拍的说法更正。user：「那么修，修好了合」。

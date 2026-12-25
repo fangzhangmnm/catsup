@@ -1,12 +1,19 @@
 // src/systems/planar-brep/base.ts —— planar-brep 这个系统的底座：读表，和写表的原子。
-// created 2026-12-25 by Claude Code（BRep 工单第 31 刀）。接口 = ai-docs/20261222-planar-brep-engine-proposal.d.ts，道理 = 同名 .md 第二节。
+// created 2026-12-25 by Claude Code（BRep 工单第 31 刀）。道理 = ai-docs/20261222-planar-brep-engine-proposal.md 第二节。
+// 底座和并点的接口以这个文件夹为准（第 32 刀收成一份，user 2026-12-25：「同意你的建议，可以并」）：同名 .d.ts 从这里引，只留还没做的。
 //
 // 全仓只有这个文件从开着的一段的把手（OpenTables）上读写 planar-brep 的表（user 2026-12-24 定；守卫 = test/planar-brep-base-guard.test.ts）。
 // 结算机和动词开一段、把把手递给 writePlanarBrep，之后只叫这里的方法。要更快 = 在这里加一样，不在外面绕。
 // 不做几何判断（距离、平、区域、相交都不看），不懂来历，不认识结构列之外任何一列的意思。
 //
 // 原子的标准：做完表过得了几何类型的规矩（planar-brep.ts 的 check）和行号列的规矩；只动自己那一样；前提不满足 = 抛，抛之前一格不写。
+//   所以一段在哪两个原子之间关都行。都是成批的：一次给一串，先全部查过再写。合不合定义页 D3（距离、平、区域）不查，那是结算机的事。
 //   所以每个写的方法分两截：先查、把要写的全部算在内存里；再写。第二截里没有会抛的判断。
+// 完备：任何一份合规矩的表都能从空的用「加点、加边、换圈、设值」建出来，照反的顺序拆到空；两份只差一小块时要叫的原子的个数只跟那一小块涨。
+// 代价：换圈要把变了的圈整圈交进来，所以干的活跟碰到的圈的长度涨，不只跟改动涨（元婴关段时本来也要把碰过的圈走一遍）。
+// 结构列之外的列：加行填 default_value，删行清引用并交回旧值。其余由 carry 最后写。
+// 加成批的原子、给复合动作写直接的实现，要带照原子写的定义和对拍，报 user。
+//   对拍比的是：做出来是不是同一份几何（定义页 D7，不看行号）、交回的来历一不一样。不是逐格：照原子做会换掉一些行，直接改指的不会。
 // 写的先后：先加行（被指着的表先长，指着它的后写），再改旧行，最后删行、清引用。
 // 靠元婴的三条（document-model/undo/arrays.ts 文件头）：一步之内行号不变；删过的号不再发，加行从 end 往后连着发；删掉的行的格还读得到。
 import type { AssetReader, Guid, OpenTable, OpenTables } from "../../document-model/asset-workpiece/index.ts";
@@ -26,8 +33,9 @@ export type Corner = { readonly point: number; readonly next: number; readonly e
 export type Owner = { readonly face: number; readonly hole: number };
 export type Active = ActiveSelection | null;
 
-/** 读到的是表现在的样子。index 只在这个定义、这一步之内有效。读不查活不活：这一步里删掉的行的格还读得到。
- *  反过来查的几样照行号从小到大交，先后没有别的意思。 */
+/** 读。不做几何判断，不懂来历。两份实现同一个样子：段外的一份读元婴的读的面，段里的一份读开着的那一段的把手。
+ *  读到的是表现在的样子。index 只在这个定义、这一步之内有效。读不查活不活：这一步里删掉的行的格还读得到（元婴的规矩，arrays.ts 文件头）。
+ *  反过来查的几样照行号从小到大交，先后没有别的意思：谁先谁后由结算机照格上的坐标定。 */
 export interface PlanarBrepRead {
   readonly asset: Guid;
   alive(domain: Domain | "group", index: number): boolean;
@@ -64,12 +72,13 @@ export interface PlanarBrepRead {
   cells(domain: Domain, column: string, indices: ArrayLike<number>): readonly number[];
 }
 
-/** 被清掉的一格行号列。domain 可以是不认识的表，of 是那一列声明指向的表。 */
+/** 被清掉的一格行号列。domain 可以是不认识的表，of 是那一列声明指向的表。只报还活着的行：和被指的行同一下删掉的行，自己的格不清也不报。 */
 export interface Reference {
   readonly domain: string; readonly column: string; readonly index: number; readonly part: number;
   readonly of: Domain | "group"; readonly was: number;
 }
-/** 新圈上的一个位置：留着一个现成的角（行不变；它的点就是这个位置的点）；留着这个角的行、改指到点 to（并点用；结构列之外的格不动）；或者在这个点上新加一个角。 */
+/** 新圈上的一个位置：留着一个现成的角（行不变；它的点就是这个位置的点）；留着这个角的行、改指到点 to（并点用；结构列之外的格不动）；或者在这个点上新加一个角。
+ *  留着的、改指的角下一个是谁、沿哪条边可以变，由底座照新圈写。 */
 export type CornerSlot = { readonly keep: number } | { readonly move: number; readonly to: number } | { readonly point: number };
 /** 一圈：整圈原样留着（给圈上任何一个角；可以是这一批里别的面的洞搬过来），或者照先后给每个位置。相邻两个位置的点之间要已经有边。
  *  留着的角、改指的角、整圈留着的圈，只能来自这一批里的面（faces 和 removeFaces）交出来的圈。 */
@@ -89,7 +98,7 @@ export interface FaceLoops {
   readonly frontClockwise?: boolean;
 }
 export interface LoopsWritten {
-  /** 和交进来的一一对上：这张面的行。 */
+  /** 和交进来的一一对上：这张面的行。首角还在新圈上就不动，不在了用给的第一个位置（整圈留着的 = 点名的那个角）。 */
   readonly faces: readonly number[];
   /** 每张面给了 corners 的每一圈（先外圈，再照 holes 的先后）各个位置上的角的行。 */
   readonly corners: readonly (readonly (readonly number[])[])[];
@@ -98,14 +107,18 @@ export interface LoopsWritten {
   /** 这一批的面原来的角、洞里没有被留着的：删了。 */
   readonly removedCorners: readonly number[];
   readonly removedHoles: readonly number[];
+  /** 删行本身的意思：结构列之外还指着被删的行的格写成了 −1（行号列的规矩）。 */
   readonly cleared: readonly Reference[];
 }
+
+/** 切边切出来的一个新点。edge = 从这个新点往 b 去的那一段；corners = 用到原来那条边的每个角各多出的一个。 */
 export interface SplitPoint {
   readonly point: number;
   readonly edge: number;
   readonly corners: readonly { readonly after: number; readonly corner: number }[];
 }
 export interface EdgesJoined {
+  /** kept = 两条边里行号小的，写着的方向不变。 */
   readonly joined: readonly { readonly kept: number; readonly removed: number; readonly corners: readonly number[] }[];
   readonly cleared: readonly Reference[];
 }
@@ -125,10 +138,11 @@ export interface PlanarBrepWrite extends PlanarBrepRead {
   addEdges(pairs: ArrayLike<number>): number;
   /** 删边。还有角用着 = 抛（先用 setLoops 把圈改掉）。 */
   removeEdges(edges: ArrayLike<number>): readonly Reference[];
-  /** 切边：一条边 edge =（a，b）照 positions 的先后（从 a 往 b；先后由叫的人定，底座不看几何）切出几个新点（归属跟 a 那一头）。
+  /** 切边：一条边 edge =（a，b）照 positions 的先后（从 a 往 b；先后由叫的人定，底座不看几何）切出几个新点（归属跟 a；同一条边两头同属一个归属由结算机保证）。
    *  原来那一行留给挨着 a 的那一段；每个新点 point 带一条新边 edge =（这个新点，下一个新点或者 b）。
-   *  用到这条边的每个角：圈上多出在每个新点上的角 corner，after = 切完后圈上排在它前面的那个角。顺着 a→b 走的角还挂在原来那一行上；
-   *  反着 b→a 走的角改挂到挨着 b 的那条新边上，新角倒序接。每次经过分别报。同一条边一批里只许出现一次。交回照 cuts 和各自 positions 的先后。 */
+   *  用到这条边的每个角：圈上多出在每个新点上的角 corner，after = 切完后圈上的直接前角（可能也是新角）。顺着 a→b 走的角还挂在原来那一行上；
+   *  反着 b→a 走的角改挂到挨着 b 的那条新边上，新角倒序接。每次经过分别报，桥的两次不合并。
+   *  同一条边一批里只许出现一次。交回照 cuts 和各自 positions 的先后。 */
   splitEdges(cuts: readonly { readonly edge: number; readonly positions: readonly Grid[] }[]): readonly (readonly SplitPoint[])[];
   /** 并边。照输入顺序预查整批，每次看前面并完的样子，全部成立才写。joined 同序。
    *  每个点正好连两条边。去掉这个点，两条边成一条：行号小的那条留着（kept，方向不变，只换掉这一头）、另一条删掉（removed）。
@@ -136,15 +150,18 @@ export interface PlanarBrepWrite extends PlanarBrepRead {
    *  点重复、邻居之间已有边（含批内形成）、哪一圈会剩不到三个角、在这个点上掉头（进出同一条边）都抛。 */
   joinEdges(points: ArrayLike<number>): EdgesJoined;
   // ---- 圈
-  /** 换圈：一批面做完之后的圈一次交齐。只写变了的格。removeFaces = 删面和未续用的角、洞，边留着。
+  /** 换圈：一批面做完之后的圈一次交齐（切开、并、搭桥、拆桥、开洞、补洞、新面、删面都是它）。只写变了的格。
+   *  removeFaces = 删面和未续用的角、洞，边留着。整批先定去处再删，各旧面在 faces 和 removeFaces 合计最多一次。
+   *  查过才写：每圈至少三个位置；相邻位置之间有边；留着的、改指的角每个只用一次，留着的点对得上，都来自这一批里的面；
+   *  同一张面的各圈不共点。没动的圈也占着角和洞行。整圈留用与逐角留用不可重复，每圈正好一个主人。
    *  续用的面、洞行原来的首角还在它的新圈上 = 首角不动；不在了 = 用第一个位置上的角（整圈留着的 = 点名的那个角）。
-   *  代价跟交进来的圈的总长涨；没动的洞不用交，也不走。 */
+   *  代价跟交进来的圈的总长涨：改一个角也要把那一圈整圈交进来（留着的写 keep）；没动的洞不用交，也不走。 */
   setLoops(faces: readonly FaceLoops[], removeFaces?: ArrayLike<number>): LoopsWritten;
   // ---- 面上的值
   /** planes = 一张面九个格数。 */
   setPlanes(faces: ArrayLike<number>, planes: ArrayLike<number>): void;
   setFrontClockwise(faces: ArrayLike<number>, values: ArrayLike<number>): void;
-  // ---- 组的行
+  // ---- 组的行（第 43 刀用）
   addGroup(axes?: Axes): number;
   /** 删组。还有点指着它就抛。其余被清掉的行号格照常交回。 */
   removeGroup(group: number): readonly Reference[];
@@ -154,8 +171,8 @@ export interface PlanarBrepWrite extends PlanarBrepRead {
   ensureColumn(domain: Domain, spec: ColumnSpec): void;
   /** 只写非结构列。行号须合法，不能取消仍活动的图元的选中（先 setActive(null)）。 */
   write(domain: Domain, column: string, indices: ArrayLike<number>, values: ArrayLike<number>): void;
-  /** 接回清过的引用：ref 那一格还是 −1、那一行还活着、它原来指的行这一步里删掉了、of 一致，to 是活行。
-   *  不接受结构列、活动项、重复位置。 */
+  /** 接回清过的引用（其他表指回几何的）：ref 那一格还是 −1、那一行还活着、它原来指的行这一步里删掉了、of 一致，to 是这个定义的活行。
+   *  不接受结构列、活动项、重复位置。只给 carry 接回这次清过的分量，不能借此写陌生表的其他格。 */
   write(relinks: readonly { readonly ref: Reference; readonly to: number }[]): void;
   /** 非空目标须活着且已选中。 */
   setActive(active: Active): void;
