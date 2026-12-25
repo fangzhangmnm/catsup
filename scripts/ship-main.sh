@@ -29,7 +29,8 @@ NONSHIP='^(ai-docs/|test/|scripts/|api/|journals?/|private/)|\.md$'
 shipping() { grep -vE "$NONSHIP" || true; }   # 读标准输入：只留随 app 发出去的路径（没有 = 空；grep 一个都没留下的退出码 1 不算失败）
 
 WT="$(git worktree list --porcelain)"
-MAIN_DIR="$(printf '%s\n' "$WT" | awk '/^worktree /{print substr($0,10); exit}')"
+# awk 读到底、不提前退出：清单比管道（64 KB）长的时候，提前退出会让 printf 收到 SIGPIPE，pipefail 让脚本一声不响地停（2026-12-25 撞到，工作树两百多个；Claude Code）
+MAIN_DIR="$(printf '%s\n' "$WT" | awk '/^worktree /&&!found{print substr($0,10); found=1}')"
 BR_DIR="$(printf '%s\n' "$WT" | awk -v b="branch refs/heads/$BR" '/^worktree /{w=substr($0,10)} $0==b{print w}')"
 [ -n "$BR_DIR" ] || die "分支 $BR 没有 checkout 在任何工作目录里（rebase 要在那里做）"
 [ "$(git -C "$MAIN_DIR" rev-parse --abbrev-ref HEAD)" = "main" ] || die "主目录 $MAIN_DIR 现在不在 main 上"
@@ -75,7 +76,7 @@ MARKED="$(git grep -l -E '^(<<<<<<< |>>>>>>> )' "$BR" -- . ':!ai-docs' ':!test' 
 [ -z "$MARKED" ] || die "随 app 发出去的文件里有合并冲突的标记：$(echo "$MARKED" | tr '\n' ' ')——解开再来"
 if [ "$CHECK" = "--check" ]; then say "核对都过了（--check：不合、不推）"; exit 0; fi
 # 这次合的碰没碰随机乱走管得着的那几层（画风、渲染引擎、界面不算）；碰了 = 合完提醒后台跑完整的乱走（2026-12-16，Claude Opus 5.5；user 12-16「可以，要」）
-DEEP="$(git diff --name-only main "$BR" -- src lib ':!src/look' ':!src/minccino' ':!src/app' ':!src/user-space' ':!src/version.ts' | head -1)"
+DEEP="$(git diff --name-only main "$BR" -- src lib ':!src/look' ':!src/minccino' ':!src/app' ':!src/user-space' ':!src/version.ts' | awk 'NR==1')"
 git -C "$MAIN_DIR" merge --ff-only --quiet "$BR"
 [ -z "$DEEP" ] || say "这次碰了 $DEEP 一带：后台跑一次完整的随机乱走 = node test/par.mjs --full（不用等；红了照红线办）"
 say "main 快进到 $(git log -1 --format='%h %s' main | cut -c1-70)"
