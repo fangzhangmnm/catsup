@@ -7,6 +7,8 @@
 //         归属（Target.group）；结算只写结构（settle），列的值最后照来历写一次（carry）；损失算在 Trace 上。
 //   user 2026-12-24 逐条谈过（ai-docs/talks/20261224-brep-knife-30-engine-interface.md）：原子、只有底座写表、损失的预演、一次结算一个归属 = 定了；
 //         列的值最后写一次、面一直留在表里 = 试行。
+//   返工（同日夜，起因 = GPT-6 · Codex 提的四边形并点；自查又查出几处，user：「那么修，修好了合」）：并点改成四步（要用的边先加）；
+//         换圈多一种位置 move；并点的报告加 replacedEdges、movedCorners；并边交回 cleared；切边一次收一串位置；对拍不看行号。
 // 内部名字，不登记命令，不给元婴加口。用现役类型严格检查过（命令在同名 .md 末尾）。
 // 圈的那一组（setLoops）和 Edits 是起点：第 36 刀（面的一层）、第 39–42 刀（动词）做的时候发现要改，改了回写这一份。
 import type { AssetReader, Guid, OpenTables } from "../src/document-model/asset-workpiece/index.ts";
@@ -73,16 +75,21 @@ export declare function readPlanarBrep(reader: AssetReader, asset: Guid): Planar
 // user 2026-12-24 定：底座 = 一份完备的原子；只有底座写 planar-brep 的表；不留越狱的口子。
 // 原子的标准三条：做完表过得了几何类型的规矩（planar-brep.ts 的 check）和行号列的规矩；只动自己那一样东西；前提不满足 = 抛，抛之前一格不写。
 // 所以一段在哪两个原子之间关都行。都是成批的：一次给一串，先全部查过再写。合不合定义页 D3（距离、平、区域）不查，那是结算机的事。
-// 完备：任何一份合规矩的表都能从空的用「加点、加边、换圈、设值」建出来，照反的顺序拆到空；两份只差一小块时要叫的原子只跟那一小块涨。
+// 完备：任何一份合规矩的表都能从空的用「加点、加边、换圈、设值」建出来，照反的顺序拆到空；两份只差一小块时要叫的原子的个数只跟那一小块涨。
+// 代价：换圈要把变了的圈整圈交进来，所以干的活跟碰到的圈的长度涨，不只跟改动涨（元婴关段时本来也要把碰过的圈走一遍）。
+// 结算机和动词开一段、把把手递给 writePlanarBrep，自己不经把手读写表。
 // 结构列之外的列：加行时填这一列的 default_value，之后不碰（值最后由 carry 照来历写）。
 // 以后要更快 = 给底座加一样（成批的原子，或者一个复合动作的直接实现），带照原子写的定义和对拍，报 user。
+// 对拍比的是：做出来是不是同一份几何（定义页 D7，不看行号）、交回的来历一不一样。不是逐格：照原子做会换掉一些行，直接改指的不会。
 
 /** 结构列之外的一格行号列（active、文件里带来的不认识的行号列）。 */
 export interface Reference { readonly domain: string; readonly column: string; readonly index: number; readonly part: number; readonly was: number }
 
-/** 新圈上的一个位置：留着一个现成的角（行不变；它的点就是这个位置的点），或者在这个点上新加一个角。 */
-export type CornerSlot = { readonly keep: number } | { readonly point: number };
-/** 一圈：整圈原样留着（给圈上任何一个角；可以是别的面的洞搬过来），或者照先后给每个位置。相邻两个位置的点之间要已经有边。 */
+/** 新圈上的一个位置：留着一个现成的角（行不变；它的点就是这个位置的点）；留着这个角的行、改指到点 to（并点用；结构列之外的格不动）；或者在这个点上新加一个角。
+ *  留着的、改指的角下一个是谁、沿哪条边可以变，由底座照新圈写。 */
+export type CornerSlot = { readonly keep: number } | { readonly move: number; readonly to: number } | { readonly point: number };
+/** 一圈：整圈原样留着（给圈上任何一个角；可以是这一批里别的面的洞搬过来），或者照先后给每个位置。相邻两个位置的点之间要已经有边。
+ *  留着的角、改指的角、整圈留着的圈，只能来自这一批里的面（faces 和 removeFaces）。 */
 export type LoopSpec = { readonly loop: number } | { readonly corners: readonly CornerSlot[] };
 /** 一张面做完之后的圈。 */
 export interface FaceLoops {
@@ -124,20 +131,27 @@ export interface PlanarBrepWrite extends PlanarBrepRead {
   addEdges(pairs: ArrayLike<number>): number;
   /** 删边。还有角用着 = 抛（先用 setLoops 把圈改掉）。 */
   removeEdges(edges: ArrayLike<number>): readonly Reference[];
-  /** 切边：每一刀在一个新的位置切出一个新点（归属跟这条边）。edge =（a，b）留给 a 那一半，新边 =（新点，b）；
-   *  用到它的每个角 after 后面多一个在新点上的角 corner。同一条边一批里只许一刀。 */
-  splitEdges(cuts: readonly { readonly edge: number; readonly position: Grid }[]): readonly {
+  /** 切边：一条边 edge =（a，b）照 positions 的先后（从 a 往 b；先后由叫的人定，底座不看几何）切出几个新点（归属跟这条边）。
+   *  原来那一行留给挨着 a 的那一段；每个新点 point 带一条新边 edge =（这个新点，下一个新点或者 b）。
+   *  用到这条边的每个角：圈上多出在每个新点上的角 corner，after = 圈上排在它前面的那个角。顺着 a→b 走的角还挂在原来那一行上；
+   *  反着 b→a 走的角改挂到挨着 b 的那条新边上。同一条边一批里只许出现一次。交回的照 cuts 的先后、每个 cut 里照 positions 的先后。 */
+  splitEdges(cuts: readonly { readonly edge: number; readonly positions: readonly Grid[] }[]): readonly (readonly {
     readonly point: number;
     readonly edge: number;
     readonly corners: readonly { readonly after: number; readonly corner: number }[];
-  }[];
-  /** 并边（切边反过来）：每个点正好连两条边，去掉这个点，两条边成一条；走过它的每一圈少一个角。
-   *  两头的邻居之间已经有边、哪一圈会剩不到三个角、有一圈在这个点上拐到别的边 = 抛。 */
-  joinEdges(points: ArrayLike<number>): readonly { readonly kept: number; readonly removed: number; readonly corners: readonly number[] }[];
+  }[])[];
+  /** 并边（切边反过来）：每个点正好连两条边，去掉这个点，两条边成一条（kept 留着、removed 删掉）；走过它的每一圈少一个角（corners）。
+   *  两头的邻居之间已经有边、哪一圈会剩不到三个角、有一圈在这个点上掉头（进来和出去是同一条边）= 抛。 */
+  joinEdges(points: ArrayLike<number>): {
+    readonly joined: readonly { readonly kept: number; readonly removed: number; readonly corners: readonly number[] }[];
+    readonly cleared: readonly Reference[];
+  };
   // ---- 圈
   /** 换圈：一批面做完之后的圈一次交齐（切开、并、搭桥、拆桥、开洞、补洞、新面、删面都是它）。只写变了的格。
    *  removeFaces = 整张删掉的面（连它的角和洞；边留着）。
-   *  查过才写：每圈至少三个位置；相邻位置之间有边；留着的角每个只用一次、点对得上；同一张面的各圈不共点；每圈正好一个主人。 */
+   *  查过才写：每圈至少三个位置；相邻位置之间有边；留着的、改指的角每个只用一次，留着的点对得上，都来自这一批里的面；
+   *  同一张面的各圈不共点（连这张面没动的洞一起算）；每圈正好一个主人。
+   *  代价跟交进来的圈的总长涨：改一个角也要把那一圈整圈交进来（留着的写 keep）；没动的洞不用交。 */
   setLoops(faces: readonly FaceLoops[], removeFaces?: ArrayLike<number>): LoopsWritten;
   // ---- 面上的值
   /** planes = 一张面九个格数。 */
@@ -157,25 +171,35 @@ export interface PlanarBrepWrite extends PlanarBrepRead {
 export declare function writePlanarBrep(tables: OpenTables, asset: Guid): PlanarBrepWrite;
 
 // ───────────── 复合动作（照原子写出来的一串） ─────────────
-// 不是原子：它会连带改别的东西。定义 = 下面写的那一串原子；先照原子实现。要快的时候在底座里加一份直接的实现，两份逐格对拍。
+// 不是原子：它会连带改别的东西。定义 = 下面写的那一串原子；先照原子实现。要快的时候在底座里加一份直接的实现，两份对拍（同一份几何、同样的来历，不看行号）。
 /** 并点连带做了什么。行号是动手之前的。结算机拿它记来历、数损失。 */
 export interface Merged {
-  /** 留下的边 kept 接替了 dead（from 上的边改接到 into 之后和已有的边是同一对点）。 */
-  readonly mergedEdges: readonly { readonly dead: number; readonly kept: number }[];
   /** from 和 into 之间那条边：没了。 */
   readonly collapsedEdges: readonly number[];
+  /** from 上的边（from，x）没了，接替它的是已经在的（into，x）= kept。 */
+  readonly mergedEdges: readonly { readonly dead: number; readonly kept: number }[];
+  /** from 上的边（from，x）没了，接替它的是为它新加的（into，x）= added。 */
+  readonly replacedEdges: readonly { readonly dead: number; readonly added: number }[];
+  /** 原来在 from 上、现在改指到 into 的角（行没变）。 */
+  readonly movedCorners: readonly number[];
+  /** 删掉的角：圈上 from 和 into 挨着的那一处 from 的角；整圈删掉的圈上的角。 */
+  readonly removedCorners: readonly number[];
   /** 【规则一】一圈会剩不到三个角：是洞 = 这一行洞删掉；是外圈 = 这张面连同它的洞删掉。 */
   readonly removedHoles: readonly number[];
   readonly removedFaces: readonly number[];
-  /** 【规则二，跟着试行的规矩「同一张面的不同圈不共点」】这张面的两圈会共点 at：先接成一圈，hole = 因此删掉的那一行洞。接法不看角度，面的那一轮重排。 */
+  /** 【规则二，跟着试行的规矩「同一张面的不同圈不共点」】这张面的两圈会共点 at：接成一圈，hole = 因此删掉的那一行洞。接法不看角度，面的那一轮重排。 */
   readonly fused: readonly { readonly face: number; readonly hole: number; readonly at: number }[];
-  readonly removedCorners: readonly number[];
-  readonly addedCorners: readonly number[];
   readonly cleared: readonly Reference[];
 }
 /** 并点：每一对里 from 并进 into（照先后做，后一对看前一对做完的样子）。不看两个点离多远、同不同归属（结算机筛过才叫）。
- *  照原子的定义：两点之间有边 → 走过它的圈改成不走它（setLoops；规则一、二在这里用），删这条边；
- *  from 上别的每条边（from，x）→ 没有（into，x）就加一条，走（from，x）的圈改走（into，x）（setLoops），删旧边；最后删点 from。 */
+ *  照原子的定义，四步（先后不能换：改道要用的边得先在）：
+ *    1. from 的每个邻居 x（into 除外）：into 和 x 之间没有边就加一条（addEdges）。
+ *    2. 换圈一次（setLoops）：所有经过 from 的圈改成经过 into——那个角改指到 into（move）；圈上 from 和 into 挨着的那一处去掉 from 的角。
+ *       规则一、规则二在这一步用：会剩不到三个角的圈连主人删掉；同一张面会共点的两圈在这同一次里接成一圈。
+ *    3. 删掉 from 上所有的边（removeEdges）：这时没有角用它们了。
+ *    4. 删点 from（removePoints）。
+ *  例（四边形 ABCD、没有对角线，A 并进 B）：加边 BD；圈 A→B→C→D 换成 B→C→D（D 的角改走 BD）；删 AB、AD；删 A。
+ *  代价跟 from 上的边数加经过它的圈的总长涨。 */
 export declare function mergePoints(write: PlanarBrepWrite, pairs: readonly { readonly from: number; readonly into: number }[]): Merged;
 
 // ───────────── 两种候选 ─────────────
