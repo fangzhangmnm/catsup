@@ -44,6 +44,8 @@ export interface PlanarBrepRead {
   position(point: number): Grid;
   /** 这个点的归属：组的行号，−1 = 散几何。边看端点，面看外圈第一个角的点。 */
   group(point: number): number;
+  /** 删掉组内最后一个点时一起撤组。段里只问反查的第一项。 */
+  groupHasPoints(group: number): boolean;
   /** 边的两头，照它自己写的先后。 */
   ends(edge: number): readonly [number, number];
   /** 这对点之间的边；没有 = −1。段里的一份从两头轮流走，活随边少的那一头涨。 */
@@ -299,6 +301,7 @@ function reading(s: Source): PlanarBrepRead {
     end: (domain) => at(domain).end,
     position: (point) => triple(at("point").data("position"), 3 * point),
     group: (point) => cell("point", "group", point),
+    groupHasPoints: (group) => one("point", "group", "group", group) >= 0,
     ends(edge) { const d = at("edge").data("point"); return [d[2 * edge], d[2 * edge + 1]]; },
     edgeBetween: (a, b) => s.edgeBetween(a, b),
     corner(index) { const t = at("corner"); return { point: t.data("point")[index], next: t.data("next")[index], edge: t.data("edge")[index] }; },

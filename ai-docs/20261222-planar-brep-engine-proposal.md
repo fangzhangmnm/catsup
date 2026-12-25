@@ -255,6 +255,10 @@ carry(ctx, [trace]);                                   // 照来历写列的值�
 
 ## 五、并点和切边只写一套
 
+> 第 35 刀施工记录，GPT-6（小版本、变体未知）· Codex · 2026-12-25。按[工单第五节](20261218-brep-workorder.md)实现了 [settle 的点边一层](../src/systems/planar-brep/settle.ts)，[接口类型](../src/systems/planar-brep/settle-types.ts)和实现一起维护。底座多了 `groupHasPoints`，在删孤点的段里用已有反查判空组。这里只写结构，区域、折面、列和产品命令见第 36 刀起的分工。
+>
+> 实际先后是点点、N17 反切、成批切边。前两类有事就先并，下一轮重问受影响的边。后一类里，点边先占要切的边，其余边同轮查内部相遇。切到已有点时先切出副本，同段再并。每次改接、合并、溶解都接回原边的有向分数区间。超出 32 轮的判断在下一轮开段前，位置和剩余数量随 `CommandCanceled` 交回。未单独存整份未决状态来识别长周期。实跑的边界和限制见工单第二十七节。
+
 依据[数学定义 D3–D5、N15、N17、N22](golden/brep/brep的数学.md)及[评估第九节](20261218-brep-old-kernel-evaluation.md)。Q = 1 µm，试行 r = 20 格、τ = 10 格。取项目集中值。格数存 Float64 整数，范围 ±2⁵²，点、平面三个位置都查。带单位输入在入口换算，几何运算选附近的格点作原点，先求差，最后落格再加回。范围外整条拒绝，报轴、量和超出多少。整数差可到 2⁵³，不能用位运算截成 32 位。点积、叉积、距离平方和有理参数的比较要有精确整数路径，浮点快判只有误差区间证明了符号才算数。候选树的宽筛也要保守。
 
 三组可复算的例子见[数例探针](../experiments/20261222-brep-command-boundary/geometry.mjs)。用现役常数在原点和接近 ±L 的地方分别核对无格点交线、正交投影和反切。只验证这些具体数值。
@@ -433,4 +437,4 @@ node experiments/20261225-brep-merge/tables.mjs
 node_modules/.bin/tsc --noEmit --strict --module preserve --moduleResolution bundler --allowImportingTsExtensions --resolveJsonModule --target es2022 --lib es2022,dom,dom.iterable --allowJs --verbatimModuleSyntax ai-docs/20261222-planar-brep-engine-proposal.d.ts src/document-model/document/index.ts
 ```
 
-探针通过只说明这些前提成立。尚未实现结算机，以上产品验收用例没有跑。
+写提案时只跑了这些探针。第 35 刀的点边自检、对照和命令回退见[回归](../test/planar-brep-settle.test.ts)。

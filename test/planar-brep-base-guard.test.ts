@@ -27,6 +27,8 @@ function offences(src: string): string[] {
   const out: string[] = [];
   const type = src.match(/\b(OpenTables|OpenTable|OpenColumn|BoundReferrers)\b/);
   if (type) out.push(`提到把手的类型 ${type[0]}`);
+  // 第 35 刀的接口头文件搬进 src。Pick 点名上下文成员没有取走函数。
+  src = src.replace(/Pick<CommandContext, "reader" \| "openCommand" \| "derivedData">/g, "");
   for (const m of src.matchAll(/\b(openCommand|runOpen)\b/g)) {
     const after = src.slice(m.index + m[0].length), call = after.match(/^\s*(?:<[^()]*>)?\s*\(/);
     if (!call) { out.push(`${m[0]} 不是当场叫`); continue; }
