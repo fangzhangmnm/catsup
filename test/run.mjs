@@ -16,6 +16,7 @@ import "./undo.test.ts";   // 大刀第一刀：新的撤销库 src/document-mod
 import "./column-sums-walk.test.ts";   // 大刀第二十三刀第 3 段：跟着表和字节走的假表进随机走（2026-11-25 Opus）
 import "./row-level-subscription.test.ts";   // BRep 工单第 23 刀：元婴的行级订阅，只凭行号跟着走的抄本和表对拍（2026-12-22 Claude Code）
 import "./spatial-index.test.ts";   // BRep 工单第 33 刀：点边的空间索引，和逐个过全部元素的笨办法对拍（2026-12-23 Claude Code）
+import "./face-boxes.test.ts";   // BRep 工单第 34 刀：面包围盒，和逐张绕外圈的全扫对拍（2026-12-25 Claude Code）
 import "./freeform-walk.test.ts";   // 大刀第三十刀：十二条 mesh.* 带着随机参数进公共随机走（2026-11-26 Opus）
 import "./freeform-atoms.test.ts";   // 大刀第四十刀：新内核的原子 / 现算的邻接 / 翻两次，挂在公共随机走上（2026-11-26 Opus）
 import "./freeform-delete-blender.test.ts";   // 删边、删点照 Blender：四种情形 + 中层的跳过 / 抛（2026-11-28 Opus）

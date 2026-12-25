@@ -855,6 +855,20 @@
 <text x="1397.0" y="6701.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">表，照报来的行补。</text>
 <text x="1397.0" y="6720.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">硬表面的结算机用，</text>
 <text x="1397.0" y="6739.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">还没有人接。</text>
+<rect x="1586.5" y="6470.0" width="157.5" height="295.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
+<text x="1600.5" y="6490.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
+<text x="1600.5" y="6523.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">面包围盒</text>
+<text x="1600.5" y="6541.0" font-size="12" font-weight="normal" fill="#555" text-anchor="start">face-boxes</text>
+<text x="1600.5" y="6568.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一个定义一份：一个</text>
+<text x="1600.5" y="6587.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">盒子可能碰到哪些面</text>
+<text x="1600.5" y="6606.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">，不漏，可以多报。</text>
+<text x="1600.5" y="6625.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">一张面的盒照外圈的</text>
+<text x="1600.5" y="6644.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">点算，洞不看。和点</text>
+<text x="1600.5" y="6663.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">边的空间索引用同一</text>
+<text x="1600.5" y="6682.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">种树、同一个按行补</text>
+<text x="1600.5" y="6701.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">的基类。硬表面的结</text>
+<text x="1600.5" y="6720.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">算机用，还没有人接</text>
+<text x="1600.5" y="6739.0" font-size="13" font-weight="normal" fill="#1b1b1b" text-anchor="start">。</text>
 <rect x="1586.5" y="5114.0" width="157.5" height="181.0" rx="8" fill="#dff1df" stroke="#3d7a3d" stroke-width="1.3"/>
 <text x="1600.5" y="5134.0" font-size="11.5" font-weight="bold" fill="#3d7a3d" text-anchor="start">新的线 · 在用</text>
 <text x="1600.5" y="5167.0" font-size="17" font-weight="bold" fill="#1b1b1b" text-anchor="start">屏幕索引</text>

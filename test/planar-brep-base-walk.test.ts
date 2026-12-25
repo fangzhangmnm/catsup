@@ -4,6 +4,7 @@
 //   · 该拒的抛、抛了每一格没变；该成的不许拒。
 //   · 每一段关的时候，几何类型的规矩「只查碰过的行」和「整份查」各跑一遍，结论要一样。
 //   · 别的列：清掉的引用照 cleared.was 填回去 = 这一下之前的样子（死行的格也算；结算机的 carry 就靠这一条）。
+//   · 面包围盒（第 34 刀）每一段之后补一次：和从头算的一样，随机问一块和全扫一样。
 //   · 撤销、重做、取消之后每一格和当时的照片一样；最后拆到空；几份存了再开。
 import { covered, walkSeeds } from "./walk-share.ts";
 import { describe, it, eq, assert } from "./runner.mjs";
@@ -13,6 +14,9 @@ import { STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts"
 import { PLANAR_BREP_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { mergePoints, readPlanarBrep, type CornerSlot, type FaceLoops, type Grid, type LoopSpec, type PlanarBrepWrite, type Reference } from "../src/systems/planar-brep/index.ts";
+import { withGeometryReadings } from "../src/app/geometry-readings.ts";
+import { faceBoxesOf } from "../src/derived-data/of-document.ts";
+import { askFaces, facesAgree, someBox } from "./face-boxes-kit.ts";
 import { addNotes, bench, DOMAINS, G, indexColumn, J, marks, photo, PLANE, rows, same, samePhoto, sameReads, up, type Bench } from "./planar-brep-base-kit.ts";
 
 // ---- 从表上扫出来的样子
@@ -335,11 +339,15 @@ function walk(b: Bench, seed: number, length: number): void {
     }
   };
 
+  // 面包围盒：自己一串随机数，不动上面那一串
+  withGeometryReadings(b.d);
+  const ask = seededRandom(1000 + seed), faceBoxes = (name: string): void => { faceBoxesOf(b.d).get(G); facesAgree(b.d, name); if (askFaces(b.d, G, someBox(b.d, G, ask), name)) tally("问到面"); };
+  faceBoxes("开头");
   const shots: string[] = [photo(b.d)];
   let at = 0;
   for (let step = 0; step < length;) {
-    if (maybe(0.12) && at > 0) { b.d.undo(); at--; samePhoto(photo(b.d), shots[at], `种子 ${seed} 第 ${step} 下撤销，照片`); step++; continue; }
-    if (maybe(0.12) && at + 1 < shots.length) { b.d.redo(); at++; samePhoto(photo(b.d), shots[at], `种子 ${seed} 第 ${step} 下重做，照片`); step++; continue; }
+    if (maybe(0.12) && at > 0) { b.d.undo(); at--; samePhoto(photo(b.d), shots[at], `种子 ${seed} 第 ${step} 下撤销，照片`); faceBoxes(`种子 ${seed} 第 ${step} 下撤销`); step++; continue; }
+    if (maybe(0.12) && at + 1 < shots.length) { b.d.redo(); at++; samePhoto(photo(b.d), shots[at], `种子 ${seed} 第 ${step} 下重做，照片`); faceBoxes(`种子 ${seed} 第 ${step} 下重做`); step++; continue; }
     const g = b.d.beginGesture("walk"), n = 1 + int(8);
     cleared = [];
     for (let i = 0; i < n; i++, step++) {
@@ -351,9 +359,11 @@ function walk(b: Bench, seed: number, length: number): void {
         if (maybe(0.15)) sameReads(readPlanarBrep(b.d.reader, G), w);
       });
       eq(b.seen.disagreed.join("\n"), "", name);
+      if (ask() < 0.7) faceBoxes(name);   // 有时候隔几段才补一次：账攒着
     }
     if (maybe(0.12)) { g.cancel(); samePhoto(photo(b.d), shots[at], `种子 ${seed} 第 ${step} 下取消，照片`); }
     else if (g.commit() === "committed") { shots.length = ++at; shots.push(photo(b.d)); }
+    faceBoxes(`种子 ${seed} 第 ${step} 下收尾`);
   }
   eq(b.d.checkRules().length, 0);
 }
@@ -375,6 +385,6 @@ describe("planar-brep 的底座：随机叫原子和并点", () => {
       done += b.seen.compared;
     }
     assert(done > 500, `规矩两种查法比过 ${done} 次`);
-    for (const what of ["加点 成", "挪点 成", "挪点 拒", "删点 成", "删点 拒", "加边 成", "加边 拒", "删边 成", "删边 拒", "切边 成", "并边 成", "并边 拒", "铺一片 成", "新面 成", "开洞 成", "开洞 拒", "切面 成", "切面 拒", "搭桥 成", "倒圈 成", "换洞 成", "拆圈 拒", "改圈 成", "改圈 拒", "并面 成", "删面 成", "并点 成", "并点 拒", "写列 成", "取消选中 拒", "设活动项 成", "接回引用 成", "删组 成", "删组 拒", "接进外圈", "两洞接成一圈", "并点删面", "并点删洞"]) covered((count[what] ?? 0) >= 5, `${what} ${count[what] ?? 0} 次`);
+    for (const what of ["加点 成", "挪点 成", "挪点 拒", "删点 成", "删点 拒", "加边 成", "加边 拒", "删边 成", "删边 拒", "切边 成", "并边 成", "并边 拒", "铺一片 成", "新面 成", "开洞 成", "开洞 拒", "切面 成", "切面 拒", "搭桥 成", "倒圈 成", "换洞 成", "拆圈 拒", "改圈 成", "改圈 拒", "并面 成", "删面 成", "并点 成", "并点 拒", "写列 成", "取消选中 拒", "设活动项 成", "接回引用 成", "删组 成", "删组 拒", "接进外圈", "两洞接成一圈", "并点删面", "并点删洞", "问到面"]) covered((count[what] ?? 0) >= 5, `${what} ${count[what] ?? 0} 次`);
   });
 });

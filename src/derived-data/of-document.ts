@@ -18,6 +18,7 @@
 // edited 2026-12-09 by Claude Fable 5.2（绘制工单第 6 刀）：多开一样「每一格归谁」（./texel-owners，名单上 TexelOwners；键 = 定义 + 列名，读照最后那一份切的三角形和 derived attributes 的最后那一份表）；
 //   一种几何类型的读法多一格可以不给的 texels（角上的一列怎么取、账上写过的算不算）。多一个问法 finalTriMeshOf：一样东西照最后那一份切的三角形（derived query「最后那一份上的落点」读）。
 // edited 2026-12-23 by Claude Code（BRep 工单第 33 刀）：多开一样点边的空间索引（./spatial-index，名单上 SpatialIndex；直接听元婴存着的表，不经 derived attributes）。
+// edited 2026-12-25 by Claude Code（BRep 工单第 34 刀）：多开一样面包围盒（./face-boxes，名单上 FaceBoxes；同样直接听存着的表）。
 import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../document-model/asset-workpiece/index.ts";
 import { geometryTypeName } from "../document-model/geometry-type/index.ts";
 import type { DerivedDataList } from "./base.ts";
@@ -28,6 +29,7 @@ import { openSnapTargets, type SnapTargetFrom, type SnapTargetKind, type SnapTar
 import { DisplayGeometries, type DisplayGeometryFrom, type DisplayGeometryKind, type DisplayImageMapping } from "./display-geometry/index.ts";
 import { GeometryBounds } from "./geometry-bounds/index.ts";
 import { SpatialIndexes } from "./spatial-index/index.ts";
+import { FaceBoxes } from "./face-boxes/index.ts";
 
 /** 一种几何类型的读法 = 三份做法：怎么切三角形、怎么做吸附对象、怎么做交给显示的三角形和线。三份吃的都是 derived attributes 交的表。
  *  touched：表的账上写过的这些地方，这份做法自己读的有没有被写到（true = 得重算；可以多报，不许漏）。keys：显示的做法点名要读的 property。 */
@@ -43,7 +45,7 @@ type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly jso
   readonly derived: DerivedDataList };
 interface Open { readonly readings: Readonly<Record<string, GeometryReading>>; readonly steps: readonly StepSource[]; attributes?: DerivedAttributes; tris?: Readonly<Record<string, DerivedTriMeshes>>;
   traceableTris?: Readonly<Record<string, DerivedTriMeshes>>;
-  snap?: SnapTargets; display?: DisplayGeometries; bounds?: GeometryBounds; texels?: TexelOwners; near?: SpatialIndexes }
+  snap?: SnapTargets; display?: DisplayGeometries; bounds?: GeometryBounds; texels?: TexelOwners; near?: SpatialIndexes; faceBoxes?: FaceBoxes }
 const OPEN = new WeakMap<object, Open>();
 const isSrc = (src: Src): boolean => !!src && !!src.reader && typeof src.subscribeChanges === "function" && !!src.derived;
 
@@ -113,6 +115,11 @@ export function spatialIndexOf(src: Src): SpatialIndexes {
   const o = openOf(src, "spatialIndexOf");
   return (o.near ??= new SpatialIndexes(src));
 }
+/** 这份文档的面包围盒（planar-brep 的结算机按包含找面时读）。 */
+export function faceBoxesOf(src: Src): FaceBoxes {
+  const o = openOf(src, "faceBoxesOf");
+  return (o.faceBoxes ??= new FaceBoxes(src));
+}
 /** 这份文档的「每一格归谁」（绘制系统读：一个定义的一列一份）。 */
 export function texelOwnersOf(src: Src): TexelOwners {
   const o = openOf(src, "texelOwnersOf");
@@ -134,7 +141,7 @@ export function releaseGeometryDerivedData(src: { readonly derived: object }, ke
   if (typeof keep !== "function") throw new Error("releaseGeometryDerivedData: keep is a function (geometry) => boolean");
   const o = OPEN.get(src.derived);
   if (!o) return;
-  o.near?.releaseUnless(keep);
+  o.near?.releaseUnless(keep); o.faceBoxes?.releaseUnless(keep);
   o.texels?.releaseUnless((key) => keep(texelOwnersKeyAsset(key)));
   o.bounds?.releaseUnless(keep); o.display?.releaseUnless(keep); o.snap?.releaseUnless(keep);
   if (o.traceableTris) for (const t of Object.values(o.traceableTris)) t.releaseUnless(keep);

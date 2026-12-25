@@ -10,6 +10,10 @@ export interface BoxQuery {
     readonly moving: boolean;
     readonly box: Float64Array;
 }
+/** 不大于 x 的最大的 float32。 */
+export declare function below(x: number): number;
+/** 不小于 x 的最小的 float32。 */
+export declare const above: (x: number) => number;
 /** 两样各自走动的盒子有没有可能碰到：每根轴上「甲的下界 ≤ 乙的上界」「乙的下界 ≤ 甲的上界」，都要在同一对参数 (t, u) 上成立。宁可多报。 */
 export declare function boxesMayMeet(a: ArrayLike<number>, at: number, aMoving: boolean, q: ArrayLike<number>, qMoving: boolean): boolean;
 export declare class TwoBoxTree {

@@ -29,7 +29,8 @@ export interface Bench {
   /** 自己开的一段的把手 → 底座。 */
   writing(tables: OpenTables): PlanarBrepWrite;
 }
-export function bench(): Bench {
+/** devChecks 关掉 = 发布之后没有人替你把派生数据问一遍：要验「攒了几次账才补」的用它（BRep 第 34 刀）。 */
+export function bench(devChecks = true): Bench {
   const seen = { compared: 0, disagreed: [] as string[] };
   const attempt = (check: () => string | null): string | null => { try { return check(); } catch (e) { return `threw ${String(e)}`; } };
   const comparing: GeometryTypeEntry = {
@@ -46,7 +47,7 @@ export function bench(): Bench {
   const types = new GeometryTypes().register(MESH_GEOMETRY_TYPE).register(comparing).register(EMPTY_GEOMETRY_TYPE);
   let n = 0;
   const d = createDocument({
-    types: STANDARD_TYPES, unstamped: STANDARD_UNSTAMPED, devChecks: true, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
+    types: STANDARD_TYPES, unstamped: STANDARD_UNSTAMPED, devChecks, sources: { mintEtag: () => `e${++n}`, now: () => `t${n}` },
     registrations: [
       ...STANDARD_REGISTRATIONS.map((r) => (r.name === "geometry-type" ? geometryTypeRegistration(types) : r)),
       { name: "test-remove-table", commands(reg: CommandRegistry<AssetWriter>): void { reg.define({ name: "test.remove_table", run(w, p, a) { w.removeTable(p, G, (a as { domain: string }).domain); return null; } }); } },

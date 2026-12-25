@@ -6,11 +6,11 @@
 // 只看点的 position 和边的 point 两列，单位就是那一列存着的单位（planar-brep = 格），不认识几何类型。归属（组）也不看：索引不按组分，候选由结算机筛。
 // 两棵树：点一棵、边一棵，同一份代码（./two-box-tree.ts）。一条边 = 从坐标字典序小的那头走到另一头。
 // 一条命令当中：段和段之间可以问；开着的一段里问 = 抛（元婴的账那时取不了）。
-import type { AssetReader, AssetTouched, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+// edited 2026-12-25 by Claude Code（BRep 工单第 34 刀）：订账、攒行、什么时候整份重建提到 ../row-patched.ts，面包围盒（../face-boxes）用同一份；行为没变。
+import type { AssetReader, Guid } from "../../document-model/asset-workpiece/index.ts";
 import { live, openBoundaryTables, type BoundaryTables } from "../../document-model/geometry-type/boundary-tables.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { DerivedData, type DerivedDataList } from "../base.ts";
-import { unionRows } from "../touched-rows.ts";
+import { RowPatchedDerivedData, type RowPatchedSource, type RowsToRevisit } from "../row-patched.ts";
 import { TwoBoxTree } from "./two-box-tree.ts";
 
 export type Position = readonly [number, number, number];
@@ -23,7 +23,7 @@ export interface SpatialIndex {
   near(what: NearTarget, d: number): { readonly points: Int32Array; readonly edges: Int32Array };
 }
 
-const isPosition = (x: unknown): x is Position => Array.isArray(x) && x.length === 3 && x.every((v) => typeof v === "number" && Number.isFinite(v));
+export const isPosition = (x: unknown): x is Position => Array.isArray(x) && x.length === 3 && x.every((v) => typeof v === "number" && Number.isFinite(v));
 
 class Index implements SpatialIndex {
   readonly #r: AssetReader;
@@ -90,50 +90,11 @@ class Index implements SpatialIndex {
   photo(): Json { this.#open(); return { points: this.points.rows(), edges: this.edges.rows(), problem: this.points.problem() ?? this.edges.problem() }; }
 }
 
-const NO_ROWS = new Int32Array(0);
-type Pending = { readonly points: Int32Array; readonly edges: Int32Array };
-/** 账上这样东西写过的，要重看的点和边；null = 说不出，整份重建。和点边都没关系 = 两份都空。 */
-function rowsOf(a: AssetTouched): Pending | null {
-  const of = (domain: string, column: string): Int32Array | null => {
-    const t = a.tables.get(domain);
-    if (!t) return NO_ROWS;
-    return t.rowsTouched ? unionRows(t.rowsTouched.cells(column), t.rowsTouched.alive) : null;
-  };
-  const points = of("point", "position"), edges = of("edge", "point");
-  return points && edges ? { points, edges } : null;
-}
-
-type Src = { readonly reader: AssetReader; subscribeChanges(want: { readonly tables: true; readonly rows: true }): DocumentChangeSubscription; readonly derived: DerivedDataList };
-
 /** 一份文档上的点边索引 = 一样派生数据（名单上叫 SpatialIndex）。get(定义) = 它现在的索引。 */
-export class SpatialIndexes extends DerivedData<Guid, SpatialIndex> {
-  readonly #r: AssetReader;
-  /** 记成 patch、还没补的：要重看哪几行。取一次账到真的补之间可能又取过几次，在这里攒着；重算了没取走的留着只是多看几行。 */
-  readonly #pending = new Map<Guid, Pending>();
-  constructor(src: Src) {
-    super("SpatialIndex", src.derived);
-    const r = this.#r = src.reader;
-    this.listen({ subscribe: () => src.subscribeChanges({ tables: true, rows: true }) }, (touched: ReadonlyMap<Guid, AssetTouched>, mark) => {
-      for (const [g, a] of touched) {
-        if (!mark.kept(g)) { this.#pending.delete(g); continue; }
-        if (!r.has(g)) { this.#pending.delete(g); mark(g, "gone"); continue; }
-        const now = rowsOf(a);
-        if (!now) { this.#pending.delete(g); mark(g, "rebuild"); continue; }
-        if (!now.points.length && !now.edges.length) continue;
-        const had = this.#pending.get(g);
-        this.#pending.set(g, had ? { points: unionRows(had.points, now.points)!, edges: unionRows(had.edges, now.edges)! } : now);
-        mark(g, "patch");
-      }
-    });
-  }
-  protected compute(g: Guid): SpatialIndex { return new Index(this.#r, g); }
-  protected patch(g: Guid, index: SpatialIndex): boolean {
-    const p = this.#pending.get(g);
-    this.#pending.delete(g);
-    if (!p) return false;
-    (index as Index).patch(p.points, p.edges);
-    return true;
-  }
+export class SpatialIndexes extends RowPatchedDerivedData<SpatialIndex, "point" | "edge"> {
+  constructor(src: RowPatchedSource) { super("SpatialIndex", src, { point: ["position"], edge: ["point"] }); }
+  protected compute(g: Guid): SpatialIndex { return new Index(this.reader, g); }
+  protected patchRows(index: SpatialIndex, rows: RowsToRevisit<"point" | "edge">): void { (index as Index).patch(rows.point, rows.edge); }
   /** 两棵树各有哪几行，加上整棵查出来的毛病（树的样子和加删的先后有关，不拍）。 */
   protected photo(index: SpatialIndex): Json { return (index as Index).photo(); }
   /** 这个定义的两棵树占多少字节、有几层；上一次 near 看了几个节点、几行（对照实验和测试读）。 */

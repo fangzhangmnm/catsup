@@ -1,5 +1,6 @@
 // src/derived-data/spatial-index/two-box-tree.ts —— 两个盒子的树：增量更新的包围盒树，一个节点可以存一个盒子，也可以存两个。
 // created 2026-12-23 by Claude Code（BRep 工单第 33 刀）。设计 = ai-docs/20261221-planar-brep-spatial-index-design.md 第三节【试行】。
+// 用它的：点边的空间索引（./index.ts，点一个盒子、边两个）、面包围盒（../face-boxes，一个盒子；BRep 工单第 34 刀）。
 //
 // 存两个盒子（moving）：一行是一样从起点走到终点的东西（一条边）。节点存下面所有行的起点的盒子 B₀ 和终点的盒子 B₁；
 //   任何一行在参数 t 处的点落在 (1−t)·B₀ + t·B₁ 里（每根轴分别成立）。又长又斜的边用一个外接盒来问，盒里哪儿都算候选；用两个盒子来问，是「穿不穿过查询的小盒子」。
@@ -25,13 +26,13 @@ const SLACK = 1e-12;
 
 const F = new Float32Array(1), B = new Int32Array(F.buffer);
 /** 不大于 x 的最大的 float32。 */
-function below(x: number): number {
+export function below(x: number): number {
   F[0] = x;
   if (F[0] > x) { if (F[0] === 0) B[0] = 0x80000001 | 0; else B[0] += F[0] > 0 ? -1 : 1; }
   return F[0];
 }
 /** 不小于 x 的最小的 float32。 */
-const above = (x: number): number => -below(-x);
+export const above = (x: number): number => -below(-x);
 
 // 裁参数方块用的（一次调用里用完）
 let pt = new Float64Array(16), pu = new Float64Array(16), qt = new Float64Array(16), qu = new Float64Array(16);

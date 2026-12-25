@@ -1,6 +1,6 @@
-import type { AssetReader, DocumentChangeSubscription, Guid } from "../../document-model/asset-workpiece/index.ts";
+import type { Guid } from "../../document-model/asset-workpiece/index.ts";
 import type { Json } from "../../document-model/undo/index.ts";
-import { DerivedData, type DerivedDataList } from "../base.ts";
+import { RowPatchedDerivedData, type RowPatchedSource, type RowsToRevisit } from "../row-patched.ts";
 export type Position = readonly [number, number, number];
 /** 问的东西：表里的一个点、一条边，或者还没写进表的一个位置、一条线段（两头）。 */
 export type NearTarget = {
@@ -16,20 +16,12 @@ export interface SpatialIndex {
         readonly edges: Int32Array;
     };
 }
-type Src = {
-    readonly reader: AssetReader;
-    subscribeChanges(want: {
-        readonly tables: true;
-        readonly rows: true;
-    }): DocumentChangeSubscription;
-    readonly derived: DerivedDataList;
-};
+export declare const isPosition: (x: unknown) => x is Position;
 /** 一份文档上的点边索引 = 一样派生数据（名单上叫 SpatialIndex）。get(定义) = 它现在的索引。 */
-export declare class SpatialIndexes extends DerivedData<Guid, SpatialIndex> {
-    #private;
-    constructor(src: Src);
+export declare class SpatialIndexes extends RowPatchedDerivedData<SpatialIndex, "point" | "edge"> {
+    constructor(src: RowPatchedSource);
     protected compute(g: Guid): SpatialIndex;
-    protected patch(g: Guid, index: SpatialIndex): boolean;
+    protected patchRows(index: SpatialIndex, rows: RowsToRevisit<"point" | "edge">): void;
     /** 两棵树各有哪几行，加上整棵查出来的毛病（树的样子和加删的先后有关，不拍）。 */
     protected photo(index: SpatialIndex): Json;
     /** 这个定义的两棵树占多少字节、有几层；上一次 near 看了几个节点、几行（对照实验和测试读）。 */
@@ -40,4 +32,3 @@ export declare class SpatialIndexes extends DerivedData<Guid, SpatialIndex> {
         readonly rows: number;
     }>;
 }
-export {};

@@ -14,10 +14,12 @@
 //   切边、并边交回的两个样子起了名字（SplitPoint、EdgesJoined）；切边新点的归属、并边留哪一条、换圈的首角、cleared 的范围写明。别的没动。
 // 第 32 刀：Claude Code · 2026-12-25。底座和并点的类型收成一份（user 同日：「同意你的建议，可以并」）：以 src/systems/planar-brep/ 为准，
 //   这里从那里引，前提和例子搬进了那边的注释；这一份只留还没做的（候选、Edits、Trace、settle、carry）。做出来一样就照样搬走一样。
+// 第 34 刀：Claude Code · 2026-12-25。面包围盒做了（src/derived-data/face-boxes/），FaceCandidates 从那里引，口没变。
 // 内部名字，不登记命令，不给元婴加口。用现役类型严格检查过（命令在同名 .md 末尾）。
 // 圈的那一组（setLoops）和 Edits 是起点：第 36 刀（面的一层）、第 39–42 刀（动词）做的时候发现要改，改了回写这一份。
 import type { Guid } from "../src/document-model/asset-workpiece/index.ts";
 import type { CommandContext } from "../src/systems/api/index.ts";
+import type { FaceCandidates } from "../src/derived-data/face-boxes/index.ts";
 import type { SpatialIndex } from "../src/derived-data/spatial-index/index.ts";
 import type { Domain, Grid, Plane, Reference, Segment } from "../src/systems/planar-brep/index.ts";
 
@@ -30,10 +32,7 @@ export type {
 export { mergePoints, readPlanarBrep, writePlanarBrep } from "../src/systems/planar-brep/index.ts";
 
 // ───────────── 两种候选 ─────────────
-/** 按定义维护的面包围盒（第 34 刀）。闭盒相交，结果是超集。 */
-export interface FaceCandidates {
-  intersecting(lower: Grid, upper: Grid): Iterable<number>;
-}
+export type { FaceCandidates };   // 按定义维护的面包围盒，第 34 刀做了
 /** 段和段之间拿，拿到就用，写过表之后重新拿。都不按归属分，候选由结算机筛。全扫的对照（第 32 刀）交同一个样子。 */
 export interface Candidates {
   points(asset: Guid): SpatialIndex;   // 第 16、33 刀的 near
