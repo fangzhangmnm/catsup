@@ -363,6 +363,149 @@ describe("BRep 第 36 刀 · 来源、整移和选侧", () => {
   });
 });
 
+describe("BRep 第 36 刀续修 · 沿路验共面", () => {
+  const m = 1000000;
+  function floor(n: number, sign = 1) {
+    const q = (x: number, y: number, z = 0) => p(sign * x * m, sign * y * m, z);
+    const grid: Segment[] = [];
+    for (let i = 0; i <= n; i++) grid.push([q(0, i), q(n, i)], [q(i, 0), q(i, n)]);
+    const b = bench();
+    draw(b, grid);
+    eq(faceCount(b), n * n);
+    return { b, q, grid };
+  }
+  it("方格两角架斜杆，逐笔和老内核对照。换起点或旋转都保留两根杆", () => {
+    for (const sign of [1, -1]) for (const reverse of [false, true]) {
+      const { b, q, grid } = floor(4, sign), old = oldKernel();
+      eq(old.run({ op: "draw", segments: grid }), null);
+      const a = q(0, 0), d = q(4, 4), top = q(2, 2, m);
+      for (const end of reverse ? [d, a] : [a, d]) {
+        const segments: Segment[] = [[end, top]];
+        draw(b, segments);
+        eq(old.run({ op: "draw", segments }), null);
+        eq(difference(old.brep(), shape(b), { without: OLD_KERNEL_LACKS }), null);
+      }
+      eq(shape(b).edges.length, 42);
+      eq(faceCount(b), 16);
+    }
+  });
+  it("单独一根悬线连到格网，两种朝向都没有回路", () => {
+    for (const sign of [1, -1]) {
+      const { b, q } = floor(4, sign), top = q(2, 2, m);
+      draw(b, [[q(2, -1, m), top]]);
+      draw(b, [[top, q(4, 4)]]);
+      eq(shape(b).edges.length, 42);
+      eq(faceCount(b), 16);
+    }
+  });
+  it("斜杆顶点在格网外高 60 微米，切出三条对角线后只分开这三格", () => {
+    const { b, q } = floor(4), top = q(-1, -1, 60);
+    draw(b, [[q(0, 0), top]]);
+    draw(b, [[top, q(4, 4)]]);
+    eq(shape(b).edges.length, 45);
+    eq(faceCount(b), 19);
+  });
+  it("格网对角已有真边时，两杆要围成三角形", () => {
+    const { b, q } = floor(4), top = q(2, 2, m);
+    draw(b, [[q(0, 0), q(4, 4)]]);
+    draw(b, [[q(0, 0), top], [top, q(4, 4)]]);
+    eq(faceCount(b), 21);
+  });
+  it("一笔画 8×8 格和贴边立墙，沿切细的直边走到转角，两张平面都要收全", () => {
+    const { grid, q } = floor(8), b = bench(), old = oldKernel();
+    const segments: Segment[] = [...grid, [q(0, 0), q(0, 0, m)], [q(0, 0, m), q(8, 0, m)], [q(8, 0, m), q(8, 0)]];
+    draw(b, segments);
+    eq(faceCount(b), 65);
+    eq(old.run({ op: "draw", segments }), null);
+    eq(difference(old.brep(), shape(b), { without: OLD_KERNEL_LACKS }), null);
+  });
+  const warped = (h: number) => [p(0), p(m), p(m, m, h), p(0, m)];
+  it("共边最后补，墙和微翘地板都长。与同时画的整份结果一致", () => {
+    for (const h of [18, 30]) {
+      const [a, d] = warped(h);
+      const outer = [...ring(warped(h)).slice(1), ...ring([a, d, p(m, 0, m), p(0, 0, m)]).slice(1)];
+      const one = bench(), two = bench();
+      draw(one, [...outer, [a, d]]);
+      draw(two, outer);
+      draw(two, [[d, a]]);
+      eq(faceCount(two), 2);
+      eq(difference(shape(one), shape(two)), null);
+    }
+  });
+  it("四角差 30 和 40 微米都能夹住，41 微米不能。散线、逆序、面图像都不挪点", () => {
+    for (const h of [30, 40, 41]) {
+      const pts = warped(h), b = bench(), c = bench(), d = bench();
+      draw(b, ring(pts));
+      for (const line of ring([...pts].reverse())) draw(c, [line]);
+      eq(faceCount(b), h <= 40 ? 1 : 0);
+      eq(difference(shape(b), shape(c)), null);
+      for (const q of pts) assert(shape(b).points.some((x) => x.at.every((v, i) => v === q[i])));
+      if (h <= 40) {
+        apply(d, { images: [image(pts)] });
+        eq(faceCount(d), 1);
+      } else refuse(d, { images: [image(pts)] }, /invalid_image/);
+    }
+  });
+  it("转角的四点都在地上，远端多出一个高点仍按全圈判断", () => {
+    const b = bench(), pts = [p(0), p(m), p(m, m), p(m / 2, 1.5 * m, 18), p(0, m)];
+    draw(b, ring(pts).slice(1));
+    draw(b, [[pts[0], pts[1]]]);
+    eq(faceCount(b), 1);
+  });
+  it("中间平面会越过一角的坐标下界，换另三个位置写。换轴、平移后偏差仍合格", () => {
+    const limit = 2 ** 52;
+    for (let k = 0; k < 3; k++) {
+      const pts = warped(30).map(([x, y, z]): Grid => {
+        const q = [x + limit - m, y - limit, z - limit];
+        return [q[k], q[(k + 1) % 3], q[(k + 2) % 3]];
+      });
+      const b = bench();
+      draw(b, ring(pts));
+      eq(faceCount(b), 1);
+      for (const q of pts) assert(shape(b).points.some((x) => x.at.every((v, i) => v === q[i])));
+    }
+  });
+  it("共边两侧都要换平面，先画哪条边都不能少面", () => {
+    const [a, d] = warped(30);
+    const lines = [...ring(warped(30)), ...ring([a, d, p(m, 18, m), p(0, 0, m)]).slice(1)];
+    const b = bench();
+    draw(b, lines);
+    eq(faceCount(b), 2);
+    for (const last of lines) {
+      const c = bench();
+      draw(c, lines.filter((s) => s !== last));
+      draw(c, [[last[1], last[0]]]);
+      eq(difference(shape(c), shape(b)), null);
+    }
+  });
+  it("斜八边形要换支撑点，按不同起点和方向交面图像都能解出同一个值", () => {
+    const xy = [[-3, -1], [-1, -3], [1, -3], [3, -1], [3, 1], [1, 3], [-1, 3], [-3, 1]];
+    for (const dz of [
+      [-7, 7, 1, -2, 7, 6, -7, 6], [1, -9, 9, 7, -9, -5, 2, 7],
+      [-3, 10, -7, 9, -1, -9, -7, 2], [6, -6, 9, -10, 3, 6, 1, 5],
+    ]) {
+      // z = y/10 是已知解，输入不给平面。
+      const pts = xy.map(([x, y], i) => p(x * 100000, y * 100000, y * 10000 + dz[i]));
+      const b = bench(), c = bench();
+      apply(b, { images: [image(pts)] });
+      apply(c, { images: [image([...pts.slice(3), ...pts.slice(0, 3)].reverse())] });
+      eq(faceCount(b), 1);
+      const s = planeValue(shape(b).faces[0].plane)!, t = planeValue(shape(c).faces[0].plane)!;
+      eq(s.n.join(), t.n.join());
+      eq(s.d, t.d);
+    }
+  });
+  it("短路走不通，长路仍能长面，保留短路上的线", () => {
+    const b = bench(), [a, d, c, e] = warped(0), high = p(.5 * m, 1.4 * m, 38);
+    const pts = [a, d, c, p(.8 * m, 1.6 * m, 18), p(.2 * m, 1.6 * m, 18), e];
+    draw(b, [...ring(pts).slice(1), [e, high], [high, c]], { growFaces: false });
+    draw(b, [[a, d]]);
+    eq(faceCount(b), 1);
+    eq(shape(b).edges.length, 8);
+    eq(shape(b).faces[0].loops[0].length, 6);
+  });
+});
+
 describe("BRep 第 36 刀 · 局部平面的取舍", () => {
   it("只在长排方格的一格里开窗，面盒和反查不向邻居的邻居扩散", () => {
     const b = bench();

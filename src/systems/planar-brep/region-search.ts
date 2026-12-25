@@ -4,7 +4,7 @@ import type { Grid, PlanarBrepRead } from "./base.ts";
 import type { Candidates } from "./settle-types.ts";
 import { segment } from "./line-events.ts";
 import { compare, L, T } from "./line-geometry.ts";
-import { bestPlane, fit, surface, type Surface } from "./region-plane.ts";
+import { bestPlane, fit, maySharePlane, surface, type Surface } from "./region-plane.ts";
 import { directed, edgeOf, projection, start, type Ring } from "./region-graph.ts";
 import type { Boundary } from "./region-boundary.ts";
 import { CommandCanceled } from "../api/index.ts";
@@ -66,8 +66,8 @@ type Collect = ReturnType<typeof patches>["collect"];
  *  来回之间有圈隔开的桥保留。走完才用外圈反查里面的线。 */
 function walker(r: PlanarBrepRead, s: Surface, retry: Set<number>) {
   const { area, turns } = projection(r, s), next = new Map<number, number>(), seen = new Set<number>();
-  const exits = new Set<number>();
-  return (first: number): Ring | undefined => {
+  const exits = new Set<number>(), outside = new Set<number>();
+  const walk = (first: number): Ring | undefined => {
     if (seen.has(first)) return;
     const path: Ring = [];
     let d = first, cut = false;
@@ -78,8 +78,12 @@ function walker(r: PlanarBrepRead, s: Surface, retry: Set<number>) {
       if (!next.has(d)) {
         const p = start(r, -d);
         const star = r.edgesAt(p);
-        const arcs = star.map((e) => directed(r, e, p)).filter((a) => s.on(r.position(start(r, -a))));
-        if (arcs.length < star.length) exits.add(p);
+        const arcs = star.map((e) => directed(r, e, p)).filter((a) => {
+          const q = start(r, -a);
+          if (s.on(r.position(q))) return true;
+          if (r.edgesAt(q).length > 1) { exits.add(p); outside.add(q); }
+          return false;
+        });
         turns(arcs, next);
       }
       touched.push(edgeOf(d));
@@ -92,6 +96,14 @@ function walker(r: PlanarBrepRead, s: Surface, retry: Set<number>) {
     const ring = path.slice(i, path.length - i);
     if (area(ring) > 0n) return ring;
   };
+  // 已经走过的每个方向都在 next 里。二者一样多，说明沿平面再走也不会
+  // 遇见没看过的岔口。只需检查离开平面的第一步，避免每个转角反查整片格网。
+  const covered = (e: number, path: readonly number[], allowed: (q: number) => boolean) => {
+    if (seen.size !== next.size || !seen.has(e + 1) || !path.every((p) => s.on(r.position(p)))) return false;
+    for (const q of outside) if (allowed(q)) return false;
+    return true;
+  };
+  return { walk, covered };
 }
 
 /** 只用于选相邻的平面值。共点已另列，其余同平面边不能从圈外穿入而没有公共点。
@@ -109,7 +121,7 @@ function contains(r: PlanarBrepRead, b: Boundary, point: Grid) {
 }
 
 export function seekGrowth(r: PlanarBrepRead, drawn: Set<number>, collect: Collect, candidates: Candidates, old: Map<number, Boundary>) {
-  const walks = new Map<string, ReturnType<typeof walker>>(), found = new Set<number>(), retry = new Set<number>();
+  const walks = new Map<string, ReturnType<typeof walker>>(), retry = new Set<number>();
   const boxes = candidates.faces(r.asset);
   const byCorner = new Map<number, Surface>();
   const atPoint = (p: number, values: Map<string, Surface>) => {
@@ -125,10 +137,10 @@ export function seekGrowth(r: PlanarBrepRead, drawn: Set<number>, collect: Colle
   };
   const attempt = (e: number, s: Surface) => {
     if (!segment(r, e).every(s.on)) return;
-    let walk = walks.get(s.key);
-    if (!walk) walks.set(s.key, walk = walker(r, s, retry));
+    let sheet = walks.get(s.key);
+    if (!sheet) walks.set(s.key, sheet = walker(r, s, retry));
     for (const first of [e + 1, -e - 1]) {
-      const ring = walk(first);
+      const ring = sheet.walk(first);
       if (!ring) continue;
       const arcs = new Set(ring);
       const fresh = ring.filter((d) => drawn.has(edgeOf(d)) && !arcs.has(-d));
@@ -148,7 +160,7 @@ export function seekGrowth(r: PlanarBrepRead, drawn: Set<number>, collect: Colle
       const chosen = bestPlane(neighbours.values(), points) ?? fit(points) ?? s;
       const job = collect(chosen, points);
       const reverse = chosen.key !== s.key && projection(r, chosen).area(ring) < 0n;
-      for (const d of fresh) { job.grow.add(reverse ? -d : d); found.add(edgeOf(d)); }
+      for (const d of fresh) job.grow.add(reverse ? -d : d);
     }
   };
   const other = (p: number, e: number) => start(r, -directed(r, e, p));
@@ -180,36 +192,113 @@ export function seekGrowth(r: PlanarBrepRead, drawn: Set<number>, collect: Colle
     }
     for (const s of planes.values()) attempt(e, s);
   }
-  // 首个转角定的平面可能在远端失配。沿尚未解出的边找实际闭路，再用全圈选平面。
-  // 一条无岔链只走一次。分叉数设显式上限，不能把没查完说成没有面。
+  // 一边能同时闭合墙和地板。已在某张平面上走通，不能据此跳过另一侧。
+  // 固定这一轮被截断的起边，避免补试时 walker 追加的边受遍历先后影响。
+  const pending = [...drawn].filter((e) => retry.has(e))
+    .map((e) => ({ e, ends: [...segment(r, e)].sort(compare) }))
+    .sort((x, y) => compare(x.ends[0], y.ends[0]) || compare(x.ends[1], y.ends[1]));
   const visited = new Set<number>();
-  for (const e of drawn) if (retry.has(e) && !found.has(e) && !visited.has(e)) {
-    const [a, b] = [...r.ends(e)].sort((x, y) => compare(r.position(x), r.position(y)));
-    if (r.edgesAt(a).length < 2 || r.edgesAt(b).length < 2) continue;
-    let forks = 0;
-    const path = [a, b], used = new Set(path), steps: number[][] = [];
-    const onward = (p: number, prev: number) => r.edgesAt(p).map((l) => other(p, l)).filter((q) => q !== prev)
-      .sort((x, y) => compare(r.position(y), r.position(x)));
-    steps.push(onward(b, a));
-    while (steps.length && !found.has(e)) {
-      const ns = steps.at(-1)!;
-      if (!ns.length) { used.delete(path.pop()!); steps.pop(); continue; }
-      const p = ns.pop()!;
-      if (p === a) {
-        const points = path.map((q) => r.position(q));
-        const s = fit(points);
-        if (s) attempt(e, s);
-        continue;
+  for (const { e } of pending) {
+    if (visited.has(e)) continue;
+    // 没有岔口的整串，任何经过其中一条边的简单圈也必经过其余各边。
+    visited.add(e);
+    for (const start of r.ends(e)) {
+      let p = start, edge = e;
+      while (r.edgesAt(p).length === 2) {
+        const [x, y] = r.edgesAt(p);
+        edge = x === edge ? y : x;
+        if (visited.has(edge)) break;
+        visited.add(edge);
+        p = other(p, edge);
       }
-      if (used.has(p)) continue;
-      const prev = path.at(-1)!, choices = onward(p, prev);
-      if (choices.length > 1 && ++forks > 4096) {
-        throw new CommandCanceled({ code: "region_search", why: "闭路分叉未解完，起边 " + segment(r, e) });
+    }
+    const checks = [...turns.get(e)!.keys()].map((key) => walks.get(key)).filter((w) => !!w);
+    retryLoops(r, e, (s) => attempt(e, s), checks);
+  }
+}
+
+/** 先固定新边 a-b 和 a 端一条回程边 c-a。问题变成从 b 走到 c，
+ *  途中不再经过 a。所有可行的点都得和 a,b,c 一起放进同一对平行板。
+ *  到 c 即停。换回程边重新试，既不漏共边的另一面，也不从终点继续绕。 */
+function retryLoops(r: PlanarBrepRead, edge: number, tryPlane: (s: Surface) => void,
+  checked: ReturnType<typeof walker>[]) {
+  const byPosition = (x: number, y: number) => compare(r.position(x), r.position(y));
+  const [a, b] = [...r.ends(edge)].sort((x, y) => r.edgesAt(x).length - r.edgesAt(y).length || byPosition(x, y));
+  if (r.edgesAt(a).length < 2) return;
+  const neighbours = (p: number) => r.edgesAt(p).map((e) => start(r, -directed(r, e, p)));
+  const A = r.position(a), B = r.position(b);
+  let forks = 0;
+  for (const c of neighbours(a).filter((q) => q !== b).sort(byPosition)) {
+    if (r.edgesAt(c).length < 2) continue;
+    const C = r.position(c), possible = new Map<number, boolean>();
+    // 两条边的中间点一旦入圈，两邻点也必在圈上。反过来用这三个点验锚点，
+    // 可以在走进格网之前排掉远处的折返。
+    const through = (q: number, x: Grid) => {
+      if (r.edgesAt(q).length !== 2) return true;
+      const [i, j] = neighbours(q);
+      return maySharePlane(r.position(i), r.position(q), r.position(j), x);
+    };
+    const fits = (q: number) => {
+      let ok = possible.get(q);
+      if (ok === undefined) {
+        const Q = r.position(q);
+        ok = r.edgesAt(q).length >= 2 && maySharePlane(A, B, C, Q) &&
+          through(q, A) && through(q, B) && through(q, C) &&
+          through(c, Q) && through(b, Q);
+        possible.set(q, ok);
       }
-      if (!forks && r.edgesAt(prev).length === 2 && choices.length === 1) visited.add(r.edgeBetween(prev, p));
-      used.add(p);
-      path.push(p);
-      steps.push(choices);
+      return ok;
+    };
+    const path = [c, a, b], used = new Set([a, b]);
+    const steps: { choices: number[]; turn?: Grid }[] = [];
+    const enter = (p: number) => {
+      // 起边可能只是长直线切细的一段。沿直线跨过去，真正的第一个转角
+      // 才能约束后续的平面。回溯换路时，转角也随路径恢复。
+      const P = r.position(p), d = steps.at(-1)?.turn ?? (p !== b && surface([A, B, P]) ? P : undefined);
+      const withTurn = (turn: Grid, q: number) => maySharePlane(A, B, turn, r.position(q)) && through(q, turn);
+      const allowed = (q: number) => !used.has(q) && fits(q) && (!d || withTurn(d, q));
+      let choices = neighbours(p).filter(allowed);
+      if (choices.length && (p === b || choices.length > 1) &&
+        checked.some((w) => w.covered(edge, path, allowed))) choices = [];
+      // 沿共边直走时墙和地板都可能。分别看下一步，能归给已经走完的平面就不再展开。
+      if (!d && choices.length > 1) {
+        choices = choices.filter((q) => !checked.some((w) =>
+          w.covered(edge, [...path, q], (v) => allowed(v) && withTurn(r.position(q), v))));
+      }
+      if (choices.length > 1) {
+        // 去掉本路径已占用的顶点，反向只问一次哪些出口还能回到 c。
+        // 剩下的网若整片同面，交给按角度走区，不在方格里枚举蛇形路径。
+        const back = new Set([c]);
+        for (const v of back) for (const q of neighbours(v)) {
+          if (!back.has(q) && allowed(q)) back.add(q);
+        }
+        choices = choices.filter((q) => back.has(q));
+        if (choices.length > 1) {
+          const area = [...path, ...back].map((v) => r.position(v));
+          const common = fit(area);
+          if (common) {
+            tryPlane(common);
+            choices = [];
+          } else if (++forks > 4096) {
+            throw new CommandCanceled({ code: "region_search", why: "闭路分叉未解完，起边 " + segment(r, edge) });
+          }
+        }
+      }
+      steps.push({ choices: choices.sort(byPosition), turn: d });
+    };
+    enter(b);
+    while (steps.length) {
+      const next = steps.at(-1)!.choices;
+      if (!next.length) { used.delete(path.pop()!); steps.pop(); continue; }
+      const q = next.pop()!;
+      if (q === c) {
+        const s = fit(path.map((p) => r.position(p)));
+        if (s) tryPlane(s);
+      } else {
+        path.push(q);
+        used.add(q);
+        enter(q);
+      }
     }
   }
 }
