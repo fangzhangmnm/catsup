@@ -216,7 +216,7 @@ describe("公共随机乱走（自由建模的命令）", () => {
     const ASK: WalkAction = { name: "faces", run: (d, rnd) => {
       for (const g of d.reader.guids()) if (d.reader.table(g, "face")?.count) { try { hits += askFaces(d, g, someBox(d, g, rnd), g); asked++; } catch (e) { WRONG.push((e as Error).message); } }
     } };
-    walkDocument({ make: (extra) => { const d = maker(extra); faceBoxesOf(d); return d; }, seeds: walkSeeds([1, 2, 3, 4, 5, 6], 1), steps: 250, calls: (d, rnd) => meshCall(d, rnd), actions: new Array(12).fill(ASK) });
+    walkDocument({ make: (extra) => { const d = maker(extra); faceBoxesOf(d); return d; }, seeds: walkSeeds([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 1), steps: 250, calls: (d, rnd) => meshCall(d, rnd), actions: new Array(12).fill(ASK) });   // 有几组种子几乎没造出过面，所以走 12 组
     eq(WRONG.slice(0, 3).join("\n"), "");
     assert(asked > 10 && hits > 5, `${asked} 次、${hits} 张`);
     covered(asked > 100 && hits > 200, `${asked} 次、${hits} 张`);
