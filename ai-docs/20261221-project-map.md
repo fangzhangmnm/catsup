@@ -28,6 +28,8 @@
 
 ## BRep
 
+〔GPT-6（小版本、变体未知）· Codex · 2026-12-25〕第 35、36 刀的 [settle](../src/systems/planar-brep/settle.ts) 已经同时用到点边索引和面包围盒。点边收敛后[按区域定面](../src/systems/planar-brep/region-settle.ts)。下文“两份都还没有命令用”仍指产品动词。测试从文档里直接叫，边界和验证见[工单第二十七、二十八节](20261218-brep-workorder.md#二十七第-35-刀做出来的样子)。
+
 先看[数学定义](golden/brep/brep的数学.md)，再按问题查证。以下指路依据 [12-20 工单](20261218-brep-workorder.md)第一、三、五节及第十二至十四节（Claude Fable 5.2）。顺序只维护在工单中。
 
 - **一张面有几圈**　[平面数据契约](20261220-planar-brep-data-contract.md)第二、五、六节。用墙开窗再装玻璃区分外圈、洞与另一张面。mesh 可以不平，planar-brep 一圈可重复经过一点。比较同一读法能覆盖什么，再查工单第三节的三角形缓存和消费者。

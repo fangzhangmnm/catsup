@@ -1,4 +1,4 @@
-// planar-brep 引擎的入口。系统的底座、并点和点边结算。
+// planar-brep 引擎的入口。系统的底座、并点、点边和区域结算。
 // created 2026-12-25 by Claude Code（BRep 工单第 31 刀）。底座和并点的接口以这里为准，还没做的 = ai-docs/20261222-planar-brep-engine-proposal.d.ts。
 export {
   readPlanarBrep, writePlanarBrep,

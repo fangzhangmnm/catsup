@@ -2,7 +2,7 @@
 // 行号在一步中不复用。每次切、并都直接接回命令开始时的行，只有那时活着的行能进 removed。
 import type { Domain, PlanarBrepRead, Reference, SplitPoint } from "./base.ts";
 import type { Merged } from "./merge-points.ts";
-import type { EdgeChange, Fraction, Origin, Source, Target, Trace } from "./settle-types.ts";
+import type { EdgeChange, FaceChange, FaceImage, Fraction, Origin, Source, Target, Trace } from "./settle-types.ts";
 import { between, fraction, ONE, order, reverse, ZERO } from "./line-geometry.ts";
 
 const inputs = (o: Origin): readonly Origin[] => o.kind === "merge" ? o.inputs.flatMap(inputs) : [o];
@@ -36,6 +36,7 @@ function blend(a: Origin, b: Origin, t: Fraction): Origin {
 
 // 一段在当前边上占 lo..hi，对应来源上的 start..end。重边可以重叠，溶解后的几段首尾相接。
 export interface Strand {
+  readonly added?: "draw" | "image" | "intersection" | "temporary";
   readonly origin: Origin;
   readonly points: readonly [Origin, Origin];
   readonly lo: Fraction; readonly hi: Fraction;
@@ -71,6 +72,11 @@ export class LineTrace {
   readonly points = new Map<number, Origin>();
   readonly edges = new Map<number, Strand[]>();
   readonly corners = new Map<number, Origin>();
+  // 临时把同点的两圈接在一起时，next 换过，入边末端仍来自换接前的那次经过。
+  readonly incoming = new Map<number, number>();
+  readonly faces = new Map<number, FaceChange>();
+  readonly holes = new Map<number, Origin>();
+  readonly images = new Map<number, FaceImage>();
   readonly removed: Record<Domain, number[]> = { point: [], edge: [], corner: [], face: [], hole: [] };
   readonly cleared: Reference[] = [];
   readonly initial: Record<Domain, number>;
@@ -97,6 +103,8 @@ export class LineTrace {
       if (d === "point") this.points.delete(i);
       if (d === "edge") this.edges.delete(i);
       if (d === "corner") this.corners.delete(i);
+      if (d === "face") { this.faces.delete(i); this.images.delete(i); }
+      if (d === "hole") this.holes.delete(i);
     }
   }
   /** 切之前取每一侧的两个角。切之后沿 next 找新角，桥的两次经过分开算。 */
@@ -104,7 +112,8 @@ export class LineTrace {
     const parts = this.line(r, e), [a] = r.ends(e);
     const sides = r.uses(e).map((c) => {
       const x = r.corner(c);
-      return { c, along: x.point === a, first: this.corners.get(c) ?? this.copy(c), last: this.corners.get(x.next) ?? this.copy(x.next) };
+      const end = this.incoming.get(x.next) ?? x.next;
+      return { c, along: x.point === a, first: this.corners.get(c) ?? this.copy(c), last: this.corners.get(end) ?? this.copy(end) };
     });
     return (w: PlanarBrepRead, cuts: readonly SplitPoint[]) => {
       const rows = [e, ...cuts.map((x) => x.edge)], ends = [ZERO, ...ts, ONE];
@@ -142,6 +151,24 @@ export class LineTrace {
     for (const { kept, corners } of m.cornerRuns) {
       this.corners.set(kept, combined([...corners].reverse().map((c) => this.corners.get(c) ?? this.copy(c))));
     }
+    if (this.incoming.size && m.removedCorners.length) {
+      const to = new Map<number, number>();
+      for (const { kept, corners } of m.cornerRuns) for (const c of corners) to.set(c, kept);
+      const was = [...this.incoming];
+      this.incoming.clear();
+      for (const [a, b] of was) {
+        const x = to.get(a) ?? a, y = to.get(b) ?? b;
+        if (x !== y && w.alive("corner", x) && w.alive("corner", y)) this.incoming.set(x, y);
+      }
+    }
+    for (const { cuts: [a, b] } of m.fused) {
+      const left = this.incoming.get(a) ?? a, right = this.incoming.get(b) ?? b;
+      this.incoming.set(a, right);
+      this.incoming.set(b, left);
+    }
+    for (const { keptHole, hole } of m.fused) if (keptHole >= 0) {
+      this.holes.set(keptHole, combined([this.holes.get(keptHole) ?? this.copy(keptHole), this.holes.get(hole) ?? this.copy(hole)]));
+    }
     this.remove("corner", m.removedCorners);
     this.remove("hole", m.removedHoles);
     this.remove("face", m.removedFaces);
@@ -153,7 +180,7 @@ export class LineTrace {
     return {
       target: this.target, rounds, removed: this.removed, cleared: this.cleared,
       points: changes(this.points), edges: Array.from(this.edges, ([e, parts]) => change(e, parts)),
-      corners: changes(this.corners), faces: [], holes: [], losses: { mergedPoints: this.mergedPoints, lostFaces: this.lostFaces },
+      corners: changes(this.corners), faces: [...this.faces.values()], holes: changes(this.holes), losses: { mergedPoints: this.mergedPoints, lostFaces: this.lostFaces },
     };
   }
 }

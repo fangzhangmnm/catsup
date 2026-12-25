@@ -31,12 +31,18 @@ export interface ImageCorner {
   readonly point: Origin;
   readonly corner: Origin;
   readonly outgoing: Origin;
+  /** 本次图像内部的分界，只用来算覆盖。重叠的真边仍保留。 */
+  readonly temporary?: boolean;
 }
 export interface FaceImage {
   readonly outer: readonly ImageCorner[];
   readonly holes: readonly (readonly ImageCorner[])[];
   readonly plane?: Plane;
   readonly origin: Origin;
+  /** 按传入外圈的走向。复制或镜像可显式交侧的对应，侧壁和新底默认接邻面。 */
+  readonly frontClockwise?: boolean;
+  readonly sides?: FaceChange["sides"];
+  readonly holeOrigins?: readonly Origin[];
   readonly role: "surface" | "cap" | "side" | "base";
   readonly fill: "union" | "xor";
   /** 同一批的几张盖着同一块区域只算一次（一串扫掠片）。原来叫 group，和归属的组不是一回事，改了名。 */
@@ -65,6 +71,10 @@ export interface Edits {
   }[];
   readonly dissolve: ReadonlySet<number>;
   readonly growFaces: boolean;
+  /** 从落笔处指向画者，定义坐标。N8 打平时才用。 */
+  readonly towardViewer?: Grid;
+  /** 明确要求合面时，擦边未能合成一张就整条拒绝。 */
+  readonly requireMerge?: boolean;
   readonly removeGeneratedWires: boolean;
 }
 

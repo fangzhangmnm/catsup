@@ -30,7 +30,8 @@ export { mergePoints, readPlanarBrep, writePlanarBrep } from "../src/systems/pla
 // ───────────── 两种候选 ─────────────
 export type { FaceCandidates } from "../src/derived-data/face-boxes/index.ts";   // 按定义维护的面包围盒，第 34 刀做了
 export type { Candidates, Change, EdgeChange, Edits, FaceChange, FaceImage, Fraction, ImageCorner, Losses, Origin, RationalPoint, SettleContext, Source, Target, Trace } from "../src/systems/planar-brep/index.ts";
-// 第 35 刀只完成点边一层，面的区域和折开在第 36、37 刀接。
+// GPT-6（小版本、变体未知）· Codex · 2026-12-25。第 36 刀已接区域。Edits 增加 towardViewer、requireMerge，
+// FaceImage 增加 frontClockwise、sides、holeOrigins，ImageCorner 增加 temporary，都是可选项。挪点折开归第 37 刀。
 export { settle } from "../src/systems/planar-brep/index.ts";
 /** 【试行，user 2026-12-24】照来历写列的值（第 38 刀）：一条命令的各次结算都做完之后叫一次。先把要读的来源行的值读齐，再开一段写齐；
  *  被清过的来源格用 cleared.was 读旧值，再照后继改指。先清会失效的活动项，选中列写好再设活动项。 */
