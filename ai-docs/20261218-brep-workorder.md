@@ -172,7 +172,7 @@
 | 做了 | 28 | 数学小库补齐 | 施工 Claude Code（已交），验收 Fable | 不等。可以和 26、29、33 同时做 |
 | 做了 | 29 | 照来历带列收成小库 | 施工 Claude Code（已交），验收 Fable | 不等 |
 | 做了 | 30 | **引擎的接口定稿**（设计，照一轮一段） | Fable 和 user；12-25 续修 GPT-6 · Codex，验收 Fable | 26 |
-| 三·6 | 31 | 底座：原子、并点这个复合动作、守卫 | 施工 Claude，验收 Fable | 27、30 |
+| 做了 | 31 | 底座：原子、并点这个复合动作、守卫 | 施工 Claude Code（已交），验收 Fable | 27、30 |
 | 三·7 | 32 | 自检和对标的台子 | 施工 Claude，验收 Fable | 31 |
 | 做了 | 33 | 点边的空间索引 | 施工 Claude Code（已交），验收 Fable | 不等。第 23 刀做了 |
 | 三·9 | 34 | 面包围盒 | 施工 Claude，验收 Fable | 31 |
@@ -354,7 +354,7 @@
 | 28 | 做了，等验收（2026-12-23，Claude Code，提交 `4b959bae7`，合进本地 main，没升版本号、没推）。都在 `src/utilities/exact-math/`。 ① **搬**：格点的类型 [`lattice.ts`](../src/utilities/exact-math/lattice.ts)、二维和三维的判定 `predicates.ts`、`predicates3d.ts`，老内核十个文件改成从小库引；小库 `vec3.ts` 里原来另抄的一份 `orient2dD` 收成一份。米和格的换算（`toLattice3`、`fromLattice3`）要老内核的 Q，留在 `src/kernel/exact/lattice.ts`。没人用的删了：`segHitsCell`、`isLattice`、`assertLattice3`、±2³¹ 的那个范围、快慢路径的计数。 ② **补**：[`distance.ts`](../src/utilities/exact-math/distance.ts) 两个口 `comparePointSegment`、`compareSegments`，交「距离 − r」的符号（定义页 D3 第 2 条的「大于 r」= 交 +1），平行、共线、相交、退化成点都算；先走 float64 带误差界，判不出退到 BigInt；几米大的几何放在 ±L 边上也不进 BigInt。老内核的 `pointNearSegment` 改成叫它。有理数的比较 = 搬来的 `cmpRational`（分母都为正、不用约分）。[`plane-basis.ts`](../src/utilities/exact-math/plane-basis.ts) 的 `planeGridBasis` = `triangulate.ts` 里提出来的那一份，三角化改成叫它。 ③ **给后面的刀一处要知道的**：`orient3d` 的符号是「d 在 (b−a)×(c−a) 的负侧 = +1」（Shewchuk 的约定），原来的注释写反了；产品里没有人用，算法没动，改了注释、测试钉住。 ④ **`snap-round.ts` 的去留（建议，待 Fable 定）**：不搬进小库，跟老内核一起删。它按像素（半格）并点，新引擎并点只用 r 一把尺（定义页 D4），平面里也不用再并一遍（N15）；现在除了自己的测试没有人用。这一刀没删，它用的两个像素判定挪进了它自己的文件。 ⑤ 户口守卫多了第 14 处（老内核十二个文件引小库，往里 53 → 65），照「接过来现成零件」的例外登记，[登记册](20261121-translation-registry.md)加了一行。 **测试**：新文件 `test/exact-lattice.test.ts`（和有理数算的最近点对照 24,000 组，五种大小、原点和 ±L 的角上、正好等于 r 的；误差界拿掉 = 红）；`exact-geometry.test.ts` 从老程序的登记处挪回 `npm test`。类型检查过，`npm test` 接上第 29 刀之后 1670 过、0 红。老内核的对拍 `kernel-fuzz`、`settle-differential`、`erase-differential`，加 `loaded-differential`、`subdivide`、`subdivide-nearmiss`、`tau-flatten`、`cdt`、`settle-images` 单独跑，都过，条数和 main 一样；`erasers` 在 main 上就跑不起来（引了已经删掉的 `src/editor/camera.ts`），没跑。没量速度。先后表看过，不用重排 |
 | 29 | 做了，等验收（2026-12-23，Claude Code，提交 `46f93921e`，没升版本号、没推）。小库 = [`src/utilities/column-inheritance`](../src/utilities/column-inheritance/index.ts)：照抄 `copyRow`、按权重混 `mixRows` / `mixCells`、取占得最多的 `heaviestRow`、几行并成一行 `mergeCells`、凭空 `grownRow`（填什么照旧问元婴的 `cellFromNothing`）。自由建模的中层和修改器都改成叫它，来历、权重、读写表留在各家。**给第 38 刀的一条**：权重照给的数用，不归一；自由建模先过 `shares` 归一，修改器交来的约定加起来是 1、不再归一（统一归一会改掉细分出来的数的最后几位）。一处合并两家的边角：有权重但全是 0 的行，修改器原来填 0 或者抄头一行，现在照凭空填默认值；现有的修改器交不出这种行。测试：新文件 `test/column-inheritance.test.ts`；和改之前的源码随机对拍，16 万个带过去的数、120 万次规则调用逐位一样；`npm test` 1653 过、2 红（导入守卫里没登记新小库），登记后只重跑这份守卫、新测试和测试分档守卫，60 过、0 红；冻结样本绿；类型检查过。合回后的完整随机乱走 63 过、0 红、1 待办（在 `daa247297` 上）。 |
 | 30 | 做了，续修验收过（2026-12-24，Claude Fable 5.2 · Claude Code；家族根开的会话，worktree `brep-30-engine-interface`，合进本地 main）。[提案](20261222-planar-brep-engine-proposal.md)第二、三节和[接口头文件](20261222-planar-brep-engine-proposal.d.ts)照一轮一段重写；定义页 D5 末条、N2 两处试行的标注回写，N18 各加一条，重新生成。草稿打在对话里，五条一条一条和 user 谈过，原话和每条定没定 = [`talks/20261224-brep-knife-30-engine-interface.md`](talks/20261224-brep-knife-30-engine-interface.md)。做出来的样子 = 第二十二节。接口头文件对现役类型严格检查过（命令在提案末尾；另拿故意写错的一份试过会报错）。只动文档，没跑测试。**同日夜返工**：GPT-6 · Codex 指出四边形并点时要用的边还没加，核过是对的；连同自查出的几处一起改了，合进本地 main，见第二十二节末尾。〔2026-12-25 GPT-6 · Codex 验收〕原例通过，连续并点还有反例，建议补清再发第 31 刀。〔同日续修〕`52bef537d` 已补，严格类型检查和两个设计探针通过，待用户另请 Claude 验收。见第二十二节末尾。〔2026-12-25 Claude Fable 5.2 · Claude Code 验收续修〕通过，没有偏离谈定的五条；记录在第二十二节末尾 |
-| 31 | 没做 |
+| 31 | 做了，等验收（2026-12-25，Claude Code，分支 `brep-31-base`，合进本地 main，没升版本号、没推）。底座 [`base.ts`](../src/systems/planar-brep/base.ts)、并点 [`merge-points.ts`](../src/systems/planar-brep/merge-points.ts)，守卫 [`planar-brep-base-guard.test.ts`](../test/planar-brep-base-guard.test.ts)。接口和头文件只差一处：`writePlanarBrep` 第一个参数多收 `reader`，头文件和提案回写了，两边的类型对过是同一个。没有命令叫它，user 看不到变化。做出来的样子、没验到的 = 第二十四节。测试（在这一刀的提交上）：`npm test` 1735 过、0 红、3 待办，其中新的四份 38 条；类型检查过；合回后的完整随机乱走见第二十四节末尾 |
 | 32 | 没做 |
 | 33 | 做了，等验收（2026-12-23，Claude Code，分支 `brep-33-spatial-index`，合进本地 main，没升版本号、没推）。[`src/derived-data/spatial-index/`](../src/derived-data/spatial-index/index.ts)：`index.ts` = 派生数据 `SpatialIndexes`（名单上 `SpatialIndex`，一个定义一份，`spatialIndexOf(文档)` 拿），`two-box-tree.ts` = 树，不认识表和几何。 ① **口**照设计页第五节：`near(什么, d)`，什么 = `{ point }`、`{ edge }`、一个位置、两头的位置；交回点和边的 index，是超集，问表里的一个元素时包含它自己；不按组分。直接听元婴存着的表，不经 derived attributes。段和段之间问得到刚写的，开着的一段里问 = 抛。 ② **更新**：点挪了，经反查把指着它的边一起重看；说不出是哪几行 = 整份重建。往点表、边表上加删任何一列也是整份重建（元婴的账这时不给行号）。 ③ **回头条件**：不退回，两个盒子留着。约 2 万条边、每种问 200 次，交回的候选（两个盒子 / 普通包围盒树）：斜的平行长边 1 / 1170（真的 1），斜格栅 1 / 248（真的 1），方向杂乱的长边 1 / 1253（真的 1），横平竖直的盒子 1 / 1，曲面上的短边 1 / 2，蹭线 2596 / 3875（真的 1763）。方向杂乱的长边上走树仍要现问一千到六千条边，逐条加出来的树约是整批建的两倍多。代价：每条边 30 字节（整批）到 37 字节（逐条），普通的 22 到 27。全部数字 = [`result.txt`](../experiments/20261223-brep-spatial-index/result.txt)。 ④ **给第 34 刀**：树的一行可以就是一个盒子（`moving: false`），面包围盒接同一份代码。 ⑤ 两处放宽的数（只会多报）登记在容差页第五节 22、23。测试 = 新文件 `test/spatial-index.test.ts`（18 条，也进了完整随机乱走的名单）：和整数精确的笨办法比、增量补的和从头建的比、planar_brep 上随机写加退回 / 撤销 / 重做 / 填洞、公共随机乱走、±L；故意弄坏两处（不看指着点的边、上界不往外取整）都会红。 跑了：`npm run typecheck` 0 错；`npm test` 全套 1688 过、0 红、3 待办（守卫和画画内核那几组也过）；在提交 f4a18c99b 的程序上（合回时接上 main 的话提交号会变，照提交标题找）。完整随机乱走 `node test/par.mjs --full` 合回之后跑了：80 过、1 红、1 待办。红的是这一刀自己的测试（种子 6 的撤销把建模型那一步也撤了，测试去读不存在的表），索引没错；测试改好后，这一份的全部种子单跑全过，其余七份没重跑。 |
 | 34 | 没做 |
@@ -749,3 +749,28 @@
 - 第 29 刀（`46f93921e`）把[列取值](../src/utilities/column-inheritance/index.ts)和认来历分开。对 `same`，默认值 0，来源 1、2、0，直接合并得到 0 且有冲突。先把 1、2 合成 0 再和 0 合，最后一次看不出冲突。第 38 刀照原约定把来源接回起点再算一次，验值也验冲突报告。
 
 点边、索引和列取值的数例用 Node 24.21.0 直接调用现役模块。其他测试结果采信施工记录，未重跑整套。
+
+## 二十四、第 31 刀做出来的样子（2026-12-25，Claude Code；家族根开的会话，worktree `brep-31-base`）
+
+照[接口头文件](20261222-planar-brep-engine-proposal.d.ts)和[提案第二节](20261222-planar-brep-engine-proposal.md)做，没有另谈设计。只加新文件，`src/` 里原有的文件一个没改。
+
+**施工时定下的小处**（头文件里写明了）
+
+- **`writePlanarBrep(reader, tables, asset)` 多收一个 `reader`。** 删一行要清掉每一张表里指着它的格，含不认识的表。把手只能照名字要一张表，问不到有哪些表；读的面的反查在段里也能问，写过马上问就对。元婴的口没动。
+- 切边的新点归属跟 a 那一头。并边留行号小的那条，写着的方向不变。换圈时旧的首角还在新圈上就不动，不在了用给的第一个位置。
+- `cleared` 只报还活着的行。和被指的行同一下删掉的行，自己的格不清也不报，它们的旧值照元婴的规矩还读得到。
+- 反过来查的几样照行号从小到大交，方便对拍。段里、段外两份因此逐个相同。
+- `ensureColumn` 遇到已经在的列，比类型、宽度、指向、单位、名字表，不同就抛；继承规则和默认值以已经在的为准。
+- 组的轴照 `group.axes` 这一列自己写的单位换算成格（第二十三节那一条）。
+
+**守卫管什么**：把手的类型只许名单上的文件提到；名单之外叫 `openCommand` 的，程序要当场写成箭头函数，把手只许原样递给 `writePlanarBrep`。第 34 刀起的代码照这个样子写：`ctx.openCommand([asset], (tables) => { const w = writePlanarBrep(ctx.reader, tables, asset); … })`。原来的「按点边面角读表归自由建模」那条守卫给 `base.ts` 这一个文件开了点名的例外，同一个文件夹里别的文件照旧不许直接读表。
+
+**怎么验的**
+
+- 点名的例子：头文件里每一种前提都有一条「抛，而且每一格没变」（单进程量过覆盖，底座里每一处抛都碰到了，只剩「轴那一列的单位不是长度」，合规矩的文档走不到）；第二十二节末尾列的验例都在。并点另把长 3 到 6 的短圈全部走一遍，和只看最初每一步的另一套算法（第 30 刀续修探针里那一份）对来历。
+- 随机乱走：每一下之前从表上扫一份样子，照定义另算该成还是该拒、做完该是什么样，再叫底座来对。引用照 `cleared` 填回去要和之前逐格一样。每一段关的时候，「只查碰过的行」和「整份查」两种查法结论都一样。撤销、重做、取消逐格一样，前三个种子存了再开也一样。
+- 故意弄坏源码 21 处，每处至少一份测试红；守卫弄坏一次也红，都改回了。
+
+**没验到的**：登记着的长度单位只有一种，正好一格，轴的换算只验过一比一。快慢没量，只照结构写。结算机真的叫起来顺不顺手，要等第 34–36 刀。
+
+**给后面的刀**：第 32 刀的台子可以接着用 [`planar-brep-base-kit.ts`](../test/planar-brep-base-kit.ts)（两种查法都跑的文档、逐格的照片、照字母建几何）。并点照原子写，同一长圈被几对点碰到就走几遍，要快时在底座里加一份直接的实现，拿现在这一份对拍。

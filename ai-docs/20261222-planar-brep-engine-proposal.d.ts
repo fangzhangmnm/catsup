@@ -10,6 +10,8 @@
 //   返工（同日夜，起因 = GPT-6 · Codex 提的四边形并点；自查又查出几处，user：「那么修，修好了合」）：并点改成四步（要用的边先加）；
 //         换圈多一种位置 move；并点的报告加 replacedEdges、movedCorners；并边交回 cleared；切边一次收一串位置；对拍不看行号。
 // 第 30 刀续修：GPT-6（小版本、变体未知）· Codex · 2026-12-25。折返、洞和成批操作，例子和来历见提案第二节。
+// 第 31 刀：Claude Code · 2026-12-25。底座和并点做出来了（src/systems/planar-brep/），照实现回写：writePlanarBrep 多收一个 reader；
+//   切边、并边交回的两个样子起了名字（SplitPoint、EdgesJoined）；切边新点的归属、并边留哪一条、换圈的首角、cleared 的范围写明。别的没动。
 // 内部名字，不登记命令，不给元婴加口。用现役类型严格检查过（命令在同名 .md 末尾）。
 // 圈的那一组（setLoops）和 Edits 是起点：第 36 刀（面的一层）、第 39–42 刀（动词）做的时候发现要改，改了回写这一份。
 import type { AssetReader, Guid, OpenTables } from "../src/document-model/asset-workpiece/index.ts";
@@ -33,7 +35,7 @@ export type Active = ActiveSelection | null;
 // ───────────── 系统的底座：读 ─────────────
 // 不做几何判断，不懂来历。两份实现同一个样子：段外的一份读元婴的读的面，段里的一份读开着的那一段的把手（照自由建模底座的先例）。
 // 读到的是表现在的样子。index 只在这个定义、这一步之内有效。读不查活不活：这一步里删掉的行的格还读得到（元婴的规矩，arrays.ts 文件头）。
-// 反过来查的几样交回的先后没有意思：谁先谁后由结算机照格上的坐标定。
+// 反过来查的几样照行号从小到大交，先后没有别的意思：谁先谁后由结算机照格上的坐标定。
 export interface PlanarBrepRead {
   readonly asset: Guid;
   alive(domain: Domain | "group", index: number): boolean;
@@ -83,7 +85,7 @@ export declare function readPlanarBrep(reader: AssetReader, asset: Guid): Planar
 // 以后要更快 = 给底座加一样（成批的原子，或者一个复合动作的直接实现），带照原子写的定义和对拍，报 user。
 // 对拍比的是：做出来是不是同一份几何（定义页 D7，不看行号）、交回的来历一不一样。不是逐格：照原子做会换掉一些行，直接改指的不会。
 
-/** 被清掉的一格行号列。domain 可以是不认识的表，of 是那一列声明指向的表。 */
+/** 被清掉的一格行号列。domain 可以是不认识的表，of 是那一列声明指向的表。只报还活着的行：和被指的行同一下删掉的行，自己的格不清也不报。 */
 export interface Reference {
   readonly domain: string; readonly column: string; readonly index: number; readonly part: number;
   readonly of: Domain | "group"; readonly was: number;
@@ -110,7 +112,7 @@ export interface FaceLoops {
   readonly frontClockwise?: boolean;
 }
 export interface LoopsWritten {
-  /** 和交进来的一一对上：这张面的行。 */
+  /** 和交进来的一一对上：这张面的行。首角还在新圈上就不动，不在了用给的第一个位置（整圈留着的 = 点名的那个角）。 */
   readonly faces: readonly number[];
   /** 每张面给了 corners 的每一圈（先外圈，再照 holes 的先后）各个位置上的角的行。 */
   readonly corners: readonly (readonly (readonly number[])[])[];
@@ -120,6 +122,18 @@ export interface LoopsWritten {
   readonly removedCorners: readonly number[];
   readonly removedHoles: readonly number[];
   /** 删行本身的意思：结构列之外还指着被删的行的格写成了 −1（行号列的规矩）。 */
+  readonly cleared: readonly Reference[];
+}
+
+/** 切边切出来的一个新点。edge = 从这个新点往 b 去的那一段；corners = 用到原来那条边的每个角各多出的一个。 */
+export interface SplitPoint {
+  readonly point: number;
+  readonly edge: number;
+  readonly corners: readonly { readonly after: number; readonly corner: number }[];
+}
+export interface EdgesJoined {
+  /** kept = 两条边里行号小的，写着的方向不变。 */
+  readonly joined: readonly { readonly kept: number; readonly removed: number; readonly corners: readonly number[] }[];
   readonly cleared: readonly Reference[];
 }
 
@@ -136,23 +150,16 @@ export interface PlanarBrepWrite extends PlanarBrepRead {
   addEdges(pairs: ArrayLike<number>): number;
   /** 删边。还有角用着 = 抛（先用 setLoops 把圈改掉）。 */
   removeEdges(edges: ArrayLike<number>): readonly Reference[];
-  /** 切边：一条边 edge =（a，b）照 positions 的先后（从 a 往 b；先后由叫的人定，底座不看几何）切出几个新点（归属跟这条边）。
+  /** 切边：一条边 edge =（a，b）照 positions 的先后（从 a 往 b；先后由叫的人定，底座不看几何）切出几个新点（归属跟 a；同一条边两头同属一个归属由结算机保证）。
    *  原来那一行留给挨着 a 的那一段；每个新点 point 带一条新边 edge =（这个新点，下一个新点或者 b）。
    *  用到这条边的每个角：圈上多出在每个新点上的角 corner，after = 圈上排在它前面的那个角。顺着 a→b 走的角还挂在原来那一行上；
    *  反着 b→a 走的角改挂到挨着 b 的那条新边上，新角倒序接。每次经过分别报，桥的两次不合并。
    *  after 是切完后圈上的直接前角（可能也是新角）。同一条边一批里只许出现一次。交回照 cuts 和各自 positions 的先后。 */
-  splitEdges(cuts: readonly { readonly edge: number; readonly positions: readonly Grid[] }[]): readonly (readonly {
-    readonly point: number;
-    readonly edge: number;
-    readonly corners: readonly { readonly after: number; readonly corner: number }[];
-  }[])[];
+  splitEdges(cuts: readonly { readonly edge: number; readonly positions: readonly Grid[] }[]): readonly (readonly SplitPoint[])[];
   /** 并边。照输入顺序预查整批，每次看前面并完的样子，全部成立才写。joined 同序。
    *  每个点正好连两条边。去掉这个点，两条边成一条（kept 留着、removed 删掉）。每次经过少一个角，首角被删则改挂到下一个留下的角。
    *  点重复、邻居之间已有边（含批内形成）、哪一圈会剩不到三个角、在这个点上掉头（进出同一条边）都抛。 */
-  joinEdges(points: ArrayLike<number>): {
-    readonly joined: readonly { readonly kept: number; readonly removed: number; readonly corners: readonly number[] }[];
-    readonly cleared: readonly Reference[];
-  };
+  joinEdges(points: ArrayLike<number>): EdgesJoined;
   // ---- 圈
   /** 换圈：一批面做完之后的圈一次交齐（切开、并、搭桥、拆桥、开洞、补洞、新面、删面都是它）。只写变了的格。
    *  removeFaces = 删面和未续用的角、洞，边留着。整批先定去处再删，各旧面在 faces 和 removeFaces 合计最多一次。
@@ -179,8 +186,9 @@ export interface PlanarBrepWrite extends PlanarBrepRead {
   /** 非空目标须活着且已选中。 */
   setActive(active: Active): void;
 }
-/** 段里的一份。这一段关了就失效。全仓只有底座从开着的一段的把手上拿 planar-brep 的表（第 31 刀配守卫）。 */
-export declare function writePlanarBrep(tables: OpenTables, asset: Guid): PlanarBrepWrite;
+/** 段里的一份。这一段关了就失效。全仓只有底座从开着的一段的把手上拿 planar-brep 的表（守卫 = test/planar-brep-base-guard.test.ts）。
+ *  reader = 这份文档的读的面（第 31 刀加）：删行要清掉每一张表里指着它的格，把手上问不到有哪些表，读的面的反查给得出来。 */
+export declare function writePlanarBrep(reader: AssetReader, tables: OpenTables, asset: Guid): PlanarBrepWrite;
 
 // ───────────── 复合动作（照原子写出来的一串） ─────────────
 // 不是原子：它会连带改别的东西。定义 = 下面写的那一串原子；先照原子实现。要快的时候在底座里加一份直接的实现，两份对拍（同一份几何、同样的来历，不看行号）。

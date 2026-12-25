@@ -161,6 +161,10 @@ import "./keyboard-owner.test.ts";   // 一下键、一下按下归谁：超然�
 import "./keyboard-whitelist-vs-keymap.test.ts";   // 放回浏览器的白名单不和键表撞（2026-12-02 Opus；Ctrl+R = 环切被刷新拿走过）
 import "./context-menu-layout.test.ts";   // 右键弹出的统一排法：点在哪哪一栏在最上、每栏行数封顶、「更多」只放没摆出来的（2026-12-11 Opus）
 import "./bridge-tool.test.ts";   // 左栏的桥接工具：点两下、中间转视角，三种设备（2026-12-16 Opus）
+import "./planar-brep-base.test.ts";   // BRep 第 31 刀：planar-brep 系统的底座，每个原子和每种拒绝（2026-12-25 Claude Code）
+import "./planar-brep-merge-points.test.ts";   // BRep 第 31 刀：并点（照原子写的复合动作）的对照例和短圈全走（2026-12-25 Claude Code）
+import "./planar-brep-base-walk.test.ts";   // BRep 第 31 刀：随机叫原子和并点，每一下照定义对做完的样子（2026-12-25 Claude Code）
+import "./planar-brep-base-guard.test.ts";   // BRep 第 31 刀：只有底座从开着的一段的把手上拿 planar-brep 的表（2026-12-25 Claude Code）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 
