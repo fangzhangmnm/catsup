@@ -14,7 +14,6 @@ import { STANDARD_REGISTRATIONS } from "../src/document-model/document/index.ts"
 import { PLANAR_BREP_GEOMETRY_TYPE } from "../src/document-model/geometry-type/index.ts";
 import { seededRandom } from "../src/utilities/exact-math/random.ts";
 import { mergePoints, readPlanarBrep, type CornerSlot, type FaceLoops, type Grid, type LoopSpec, type PlanarBrepWrite, type Reference } from "../src/systems/planar-brep/index.ts";
-import { withGeometryReadings } from "../src/app/geometry-readings.ts";
 import { faceBoxesOf } from "../src/derived-data/of-document.ts";
 import { askFaces, facesAgree, someBox } from "./face-boxes-kit.ts";
 import { addNotes, bench, DOMAINS, G, indexColumn, J, marks, photo, PLANE, rows, same, samePhoto, sameReads, up, type Bench } from "./planar-brep-base-kit.ts";
@@ -340,7 +339,6 @@ function walk(b: Bench, seed: number, length: number): void {
   };
 
   // 面包围盒：自己一串随机数，不动上面那一串
-  withGeometryReadings(b.d);
   const ask = seededRandom(1000 + seed), faceBoxes = (name: string): void => { faceBoxesOf(b.d).get(G); facesAgree(b.d, name); if (askFaces(b.d, G, someBox(b.d, G, ask), name)) tally("问到面"); };
   faceBoxes("开头");
   const shots: string[] = [photo(b.d)];

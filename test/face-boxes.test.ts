@@ -34,7 +34,7 @@ const tiles = (w: PlanarBrepWrite, n: number): { faces: number[]; points: number
   return { faces: points.map((p) => face(w, p)), points };
 };
 /** 开发检查关着：它每次发布都把派生数据问一遍，账就攒不起来，「中间没问过」就不是真的。 */
-const open = (): Bench => { const b = bench(false); withGeometryReadings(b.d); return b; };
+const open = (): Bench => bench({ devChecks: false });
 const found = (b: Bench, box: Box): number[] => up(faceBoxesOf(b.d).get(G).intersecting(...box));
 const tileBox = (i: number): Box => [[1000 * i + 50, 50, -TAU], [1000 * i + 50, 50, TAU]];
 /** 做一件事，之前先问一次（留下一份）。之后查：真是补的（patched）还是整份重建、照片、每张面自己的盒和随机几块。 */

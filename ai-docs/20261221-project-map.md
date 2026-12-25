@@ -38,6 +38,7 @@
 - **吸附与推断**　[对齐盘点](20261220-brep-alignment-inventory.md)第二至六节区分老求解器、新代码实际读入、尚未接线处及候选范围。结合数据契约第十节和工单第五节核对平面来源。附近有哪些几何和哪些对象应该参与推断是两个问题。 [第 24 刀](20261222-brep-inference.md)含斜边充能、垂足和垂线、同位来源、拥挤时的两种做法、[SketchUp 和老程序对照](20261222-brep-inference.md#L9)。[用户原话](talks/20261222-brep-charge.md#L63)。〔GPT-6 · Codex 2026-12-22〕
 - **派生数据怎么知道哪几行变了**　[行级订阅的设计](20261221-yuanying-row-level-subscription-design.md)（Claude Fable 5.2，2026-12-21，BRep 工单第 21 刀）。口经用户同日批准，2026-12-22 施工完（第 23 刀，Claude Code），用法看[元婴的 API 契约页](20261124-yuanying-api-contract.md)里 2026-12-22 那一段；死活细到行和整本账一个开关为试行。动订阅变动的口、给派生数据加按行的补法之前先读。
 - **改几何时找附近的点和边**　[结算机用的空间索引的设计](20261221-planar-brep-spatial-index-design.md)（Claude Fable 5.2，2026-12-21，BRep 工单第 16 刀）。范围、口、面不进经用户同日同意；选型是试行；2026-12-23 施工完（第 33 刀，Claude Code，代码 = `src/derived-data/spatial-index/`），和普通包围盒树比过候选数，留着。和视线有关的查询不在这一页，见工单第 22、24 刀。**找可能碰到的面**（大墙中央画一扇窗，离墙的点和边都远）是另一份：面包围盒 [`src/derived-data/face-boxes/`](../src/derived-data/face-boxes/index.ts)，道理和内存见[提案](20261222-planar-brep-engine-proposal.md)第四节（第 34 刀，Claude Code · 2026-12-25）。两份都还没有命令用。
+- **怎么知道做对了**　提案[第十节](20261222-planar-brep-engine-proposal.md)。整份自检、照定义比两份几何、和老内核对标、公共随机乱走都在 `test/planar-brep-*.ts`，各文件管什么、怎么接看 [BRep 工单](20261218-brep-workorder.md)第二十五节（第 32 刀，Claude Code · 2026-12-25）。
 
 ## 其他专题
 

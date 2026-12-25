@@ -166,6 +166,9 @@ import "./planar-brep-base.test.ts";   // BRep 第 31 刀：planar-brep 系统�
 import "./planar-brep-merge-points.test.ts";   // BRep 第 31 刀：并点（照原子写的复合动作）的对照例和短圈全走（2026-12-25 Claude Code）
 import "./planar-brep-base-walk.test.ts";   // BRep 第 31 刀：随机叫原子和并点，每一下照定义对做完的样子（2026-12-25 Claude Code）
 import "./planar-brep-base-guard.test.ts";   // BRep 第 31 刀：只有底座从开着的一段的把手上拿 planar-brep 的表（2026-12-25 Claude Code）
+import "./planar-brep-self-check.test.ts";   // BRep 第 32 刀：整份自检（定义页 D3 逐条）、照 D7 比两份几何、全扫的候选（2026-12-25 Claude Code）
+import "./planar-brep-compare.test.ts";   // BRep 第 32 刀：同一串操作喂给老内核和新 API 的驱动（2026-12-25 Claude Code）
+import "./planar-brep-walk.test.ts";   // BRep 第 32 刀：planar-brep 的公共随机乱走，和故意做错的步（2026-12-25 Claude Code）
 import { run } from "./runner.mjs";
 // 漏登记守卫挪进了 test/test-tiers-guard.test.ts（2026-11-10 Opus，测试分档：串跑和并行都当一条测试跑）。
 

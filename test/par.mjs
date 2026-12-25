@@ -21,7 +21,7 @@ const rel = (p) => path.relative(ROOT, p).split(path.sep).join("/");
 const args = process.argv.slice(2), flag = (n) => args.includes(`--${n}`), opt = (n) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3);
 const JOBS = Number(opt("jobs")) || Math.max(1, Math.min(8, os.cpus().length - 2));
 /** 随机乱走：平时只走前几组种子，--full 走全部（test/walk-share.ts）。 */
-export const WALKS = ["freeform-walk.test.ts", "document-walk.test.ts", "document-model-bad-args.test.ts", "index-walk.test.ts", "column-sums-walk.test.ts", "row-level-subscription.test.ts", "spatial-index.test.ts", "face-boxes.test.ts", "freeform-atoms.test.ts", "planar-brep-base-walk.test.ts"];
+export const WALKS = ["freeform-walk.test.ts", "document-walk.test.ts", "document-model-bad-args.test.ts", "index-walk.test.ts", "column-sums-walk.test.ts", "row-level-subscription.test.ts", "spatial-index.test.ts", "face-boxes.test.ts", "freeform-atoms.test.ts", "planar-brep-base-walk.test.ts", "planar-brep-compare.test.ts", "planar-brep-walk.test.ts"];
 const FULL = flag("full"), FILE_LIMIT = FULL ? 1800000 : 180000;   // 一份文件最多跑多久：完整的乱走在忙机器上要好几分钟
 const VERBOSE = flag("verbose"), DRY = flag("dry");
 const red = (s) => `\x1b[31m${s}\x1b[0m`, green = (s) => `\x1b[32m${s}\x1b[0m`, yellow = (s) => `\x1b[33m${s}\x1b[0m`, dim = (s) => `\x1b[90m${s}\x1b[0m`;
