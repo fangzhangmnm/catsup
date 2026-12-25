@@ -3,8 +3,10 @@
 // 第 30 刀重写：Claude Fable 5.2 · Claude Code · 2026-12-24 · 据本地 main 182eb4c9a。照 user 2026-12-23 定的「一轮一段」。
 //   作废的：Ref 的 slot（临时槽号）、Plan、settle 交 Plan、apply、Applied、commitGeometry、原来的 Writer（逐格的设值口）。
 //   留着的：动词交什么（Edits）、来历的样子（Source、Origin、Trace）、near、面包围盒。
-//   新的：读的一份和段里的一份同一个样子（PlanarBrepRead / PlanarBrepWrite）；原子动作每一下做完表都过得了几何类型的规矩；归属（Target.group）；
-//         结算只写结构（settle），列的值最后照来历写一次（carry）；损失算在 Trace 上。
+//   新的：读的一份和段里的一份同一个样子（PlanarBrepRead / PlanarBrepWrite）；底座 = 一份完备的成批原子；并点是照原子写的复合动作；
+//         归属（Target.group）；结算只写结构（settle），列的值最后照来历写一次（carry）；损失算在 Trace 上。
+//   user 2026-12-24 逐条谈过（ai-docs/talks/20261224-brep-knife-30-engine-interface.md）：原子、只有底座写表、损失的预演、一次结算一个归属 = 定了；
+//         列的值最后写一次、面一直留在表里 = 试行。
 // 内部名字，不登记命令，不给元婴加口。用现役类型严格检查过（命令在同名 .md 末尾）。
 // 圈的那一组（setLoops）和 Edits 是起点：第 36 刀（面的一层）、第 39–42 刀（动词）做的时候发现要改，改了回写这一份。
 import type { AssetReader, Guid, OpenTables } from "../src/document-model/asset-workpiece/index.ts";
@@ -67,29 +69,16 @@ export interface PlanarBrepRead {
 /** 段外的一份。开下一段之前有效。 */
 export declare function readPlanarBrep(reader: AssetReader, asset: Guid): PlanarBrepRead;
 
-// ───────────── 系统的底座：写 ─────────────
-// 每个原子动作做完，表都过得了几何类型的规矩（planar-brep.ts 的 check）和行号列的规矩，所以一段在哪两个原子动作之间关都行。
-// 前提不满足 = 抛，抛之前一格不写。坐标不是整数、超过 L = 抛。合不合定义页 D3（距离、平、区域）不查：那是结算机的事。
+// ───────────── 系统的底座：写（原子） ─────────────
+// user 2026-12-24 定：底座 = 一份完备的原子；只有底座写 planar-brep 的表；不留越狱的口子。
+// 原子的标准三条：做完表过得了几何类型的规矩（planar-brep.ts 的 check）和行号列的规矩；只动自己那一样东西；前提不满足 = 抛，抛之前一格不写。
+// 所以一段在哪两个原子之间关都行。都是成批的：一次给一串，先全部查过再写。合不合定义页 D3（距离、平、区域）不查，那是结算机的事。
+// 完备：任何一份合规矩的表都能从空的用「加点、加边、换圈、设值」建出来，照反的顺序拆到空；两份只差一小块时要叫的原子只跟那一小块涨。
 // 结构列之外的列：加行时填这一列的 default_value，之后不碰（值最后由 carry 照来历写）。
+// 以后要更快 = 给底座加一样（成批的原子，或者一个复合动作的直接实现），带照原子写的定义和对拍，报 user。
 
 /** 结构列之外的一格行号列（active、文件里带来的不认识的行号列）。 */
 export interface Reference { readonly domain: string; readonly column: string; readonly index: number; readonly part: number; readonly was: number }
-/** 一个原子动作为了过规矩顺手收拾掉的。都不靠几何判断。行号是动手之前的。结算机拿它记来历、数损失。 */
-export interface Cleanup {
-  /** 同一对点两行边并成一行：dead 上的角改挂到 kept，dead 删了。 */
-  readonly mergedEdges: readonly { readonly dead: number; readonly kept: number }[];
-  /** 两头并成了同一个点、整条删掉的边。 */
-  readonly collapsedEdges: readonly number[];
-  /** 从圈上摘掉、删了的角（它起头的那条边塌了；或者它那一圈整个删了）。 */
-  readonly removedCorners: readonly number[];
-  /** 一圈剩下不到三个角：是洞 = 这一行洞删掉；是外圈 = 这张面连同它的洞一起删掉。 */
-  readonly removedHoles: readonly number[];
-  readonly removedFaces: readonly number[];
-  /** 【跟着试行的规矩「同一张面的不同圈不共点」】这张面的两圈共了点 at，接成了一圈：hole = 因此删掉的那一行洞。接法不看角度，面的一层会重排。 */
-  readonly fused: readonly { readonly face: number; readonly hole: number; readonly at: number }[];
-  /** 还指着被删的行的格：写成了 −1。 */
-  readonly cleared: readonly Reference[];
-}
 
 /** 新圈上的一个位置：留着一个现成的角（行不变；它的点就是这个位置的点），或者在这个点上新加一个角。 */
 export type CornerSlot = { readonly keep: number } | { readonly point: number };
@@ -115,53 +104,79 @@ export interface LoopsWritten {
   readonly corners: readonly (readonly (readonly number[])[])[];
   /** 每张面 addHoles 的每一圈的洞的行。 */
   readonly holes: readonly (readonly number[])[];
-  /** 这一批的面原来的角里没有被留着的：删了。 */
+  /** 这一批的面原来的角、洞里没有被留着的：删了。 */
   readonly removedCorners: readonly number[];
+  readonly removedHoles: readonly number[];
+  /** 删行本身的意思：结构列之外还指着被删的行的格写成了 −1（行号列的规矩）。 */
   readonly cleared: readonly Reference[];
 }
 
 export interface PlanarBrepWrite extends PlanarBrepRead {
   // ---- 点
-  addPoint(position: Grid, group: number): number;
-  movePoint(point: number, position: Grid): void;
-  /** 并点：from 上每条边的那一头、每个角的点改成 into，from 删掉。两点之间的边塌掉；成了同一对点的边并成一行；
-   *  不到三个角的圈连主人删掉；同一张面共了点的两圈接成一圈。不看两个点离多远、同不同归属（结算机筛过才叫）。 */
-  mergePoint(from: number, into: number): Cleanup;
+  /** 加点。positions = 一个点三个格数。交回第一行（连着发）。 */
+  addPoints(positions: ArrayLike<number>, group: number): number;
+  movePoints(points: ArrayLike<number>, positions: ArrayLike<number>): void;
   /** 删点。还有边连着 = 抛。 */
-  removePoint(point: number): Cleanup;
+  removePoints(points: ArrayLike<number>): readonly Reference[];
   setGroup(points: ArrayLike<number>, group: number): void;
   // ---- 边
-  /** 加边。两头是同一个点、这对点已经有边 = 抛。 */
-  addEdge(a: number, b: number): number;
-  /** 切边：edge =（a，b）留给 a 那一半，新边 =（point，b）；用到它的每个角 after 后面多一个在 point 上的角 corner。
-   *  point 是它的一头 = 抛。某一半和已有的边成了同一对点 = 并成一行（记在 cleanup 里）。 */
-  splitEdge(edge: number, point: number): {
+  /** 加边。两头是同一个点、这对点已经有边（或者这一批里重了）= 抛。交回第一行。 */
+  addEdges(pairs: ArrayLike<number>): number;
+  /** 删边。还有角用着 = 抛（先用 setLoops 把圈改掉）。 */
+  removeEdges(edges: ArrayLike<number>): readonly Reference[];
+  /** 切边：每一刀在一个新的位置切出一个新点（归属跟这条边）。edge =（a，b）留给 a 那一半，新边 =（新点，b）；
+   *  用到它的每个角 after 后面多一个在新点上的角 corner。同一条边一批里只许一刀。 */
+  splitEdges(cuts: readonly { readonly edge: number; readonly position: Grid }[]): readonly {
+    readonly point: number;
     readonly edge: number;
     readonly corners: readonly { readonly after: number; readonly corner: number }[];
-    readonly cleanup: Cleanup;
-  };
-  /** 删边。还有角用着 = 抛（先用 setLoops、removeFace 把圈改掉）。 */
-  removeEdge(edge: number): Cleanup;
-  // ---- 面
-  /** 换圈：一批面做完之后的圈一次交齐（切开、并、搭桥、拆桥、开洞、补洞、新面都是它）。只写变了的格。
+  }[];
+  /** 并边（切边反过来）：每个点正好连两条边，去掉这个点，两条边成一条；走过它的每一圈少一个角。
+   *  两头的邻居之间已经有边、哪一圈会剩不到三个角、有一圈在这个点上拐到别的边 = 抛。 */
+  joinEdges(points: ArrayLike<number>): readonly { readonly kept: number; readonly removed: number; readonly corners: readonly number[] }[];
+  // ---- 圈
+  /** 换圈：一批面做完之后的圈一次交齐（切开、并、搭桥、拆桥、开洞、补洞、新面、删面都是它）。只写变了的格。
+   *  removeFaces = 整张删掉的面（连它的角和洞；边留着）。
    *  查过才写：每圈至少三个位置；相邻位置之间有边；留着的角每个只用一次、点对得上；同一张面的各圈不共点；每圈正好一个主人。 */
-  setLoops(faces: readonly FaceLoops[]): LoopsWritten;
-  /** 删面：连它的角、它的洞；边留着。 */
-  removeFace(face: number): Cleanup;
-  setPlane(face: number, plane: Plane): void;
-  setFrontClockwise(face: number, value: boolean): void;
-  // ---- 组（第 43 刀用）
+  setLoops(faces: readonly FaceLoops[], removeFaces?: ArrayLike<number>): LoopsWritten;
+  // ---- 面上的值
+  /** planes = 一张面九个格数。 */
+  setPlanes(faces: ArrayLike<number>, planes: ArrayLike<number>): void;
+  setFrontClockwise(faces: ArrayLike<number>, values: ArrayLike<number>): void;
+  // ---- 组的行（第 43 刀用）
   addGroup(axes?: Axes): number;
   /** 删组。还有点指着它 = 抛。 */
   removeGroup(group: number): void;
   setAxes(group: number, axes: Axes): void;
-  // ---- 结构列之外的列（carry 用；结算的各轮不叫）
+  // ---- 结构列之外的列（只有 carry 叫；结算的各轮不叫）
   ensureColumn(domain: Domain, spec: ColumnSpec): void;
   write(domain: Domain, column: string, indices: ArrayLike<number>, values: ArrayLike<number>): void;
   setActive(active: Active): void;
 }
-/** 段里的一份。这一段关了就失效。 */
+/** 段里的一份。这一段关了就失效。全仓只有底座从开着的一段的把手上拿 planar-brep 的表（第 31 刀配守卫）。 */
 export declare function writePlanarBrep(tables: OpenTables, asset: Guid): PlanarBrepWrite;
+
+// ───────────── 复合动作（照原子写出来的一串） ─────────────
+// 不是原子：它会连带改别的东西。定义 = 下面写的那一串原子；先照原子实现。要快的时候在底座里加一份直接的实现，两份逐格对拍。
+/** 并点连带做了什么。行号是动手之前的。结算机拿它记来历、数损失。 */
+export interface Merged {
+  /** 留下的边 kept 接替了 dead（from 上的边改接到 into 之后和已有的边是同一对点）。 */
+  readonly mergedEdges: readonly { readonly dead: number; readonly kept: number }[];
+  /** from 和 into 之间那条边：没了。 */
+  readonly collapsedEdges: readonly number[];
+  /** 【规则一】一圈会剩不到三个角：是洞 = 这一行洞删掉；是外圈 = 这张面连同它的洞删掉。 */
+  readonly removedHoles: readonly number[];
+  readonly removedFaces: readonly number[];
+  /** 【规则二，跟着试行的规矩「同一张面的不同圈不共点」】这张面的两圈会共点 at：先接成一圈，hole = 因此删掉的那一行洞。接法不看角度，面的那一轮重排。 */
+  readonly fused: readonly { readonly face: number; readonly hole: number; readonly at: number }[];
+  readonly removedCorners: readonly number[];
+  readonly addedCorners: readonly number[];
+  readonly cleared: readonly Reference[];
+}
+/** 并点：每一对里 from 并进 into（照先后做，后一对看前一对做完的样子）。不看两个点离多远、同不同归属（结算机筛过才叫）。
+ *  照原子的定义：两点之间有边 → 走过它的圈改成不走它（setLoops；规则一、二在这里用），删这条边；
+ *  from 上别的每条边（from，x）→ 没有（into，x）就加一条，走（from，x）的圈改走（into，x）（setLoops），删旧边；最后删点 from。 */
+export declare function mergePoints(write: PlanarBrepWrite, pairs: readonly { readonly from: number; readonly into: number }[]): Merged;
 
 // ───────────── 两种候选 ─────────────
 /** 按定义维护的面包围盒（第 34 刀）。闭盒相交，结果是超集。 */
@@ -175,7 +190,7 @@ export interface Candidates {
 }
 
 // ───────────── 动词交什么（第 7 刀原样留着，只改两处名字） ─────────────
-/** 写进哪里：哪个定义；散几何（−1）还是哪个组（组的行号）。一次结算只管一个归属。 */
+/** 写进哪里：哪个定义；散几何（−1）还是哪个组（组的行号）。一次结算只在一个归属里干（user 2026-12-24 定）。 */
 export interface Target { readonly asset: Guid; readonly group: number }
 
 /** 命令开始时的一行，可以在别的定义里。 */
@@ -271,6 +286,6 @@ export type SettleContext = Pick<CommandContext, "reader" | "openCommand" | "der
  *  做不出合法的结果 = 抛 CommandCanceled（带证据：哪一类、哪里、量到多少），叫它的那条命令整条退回。
  *  candidates 不给 = 这份文档的派生数据（点边的空间索引、面包围盒）。 */
 export declare function settle(ctx: SettleContext, target: Target, edit: Edits, candidates?: Candidates): Trace;
-/** 照来历写列的值（第 38 刀）：一条命令的各次结算都做完之后叫一次。先把要读的来源行的值读齐，再开一段写齐；
+/** 【试行，user 2026-12-24】照来历写列的值（第 38 刀）：一条命令的各次结算都做完之后叫一次。先把要读的来源行的值读齐，再开一段写齐；
  *  中途写成 −1 的引用、活动项在这里接回去。叫它之前，这条命令新加的行在结构列之外的列上是 default_value。 */
 export declare function carry(ctx: SettleContext, traces: readonly Trace[]): void;
