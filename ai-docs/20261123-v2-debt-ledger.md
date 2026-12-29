@@ -45,6 +45,11 @@
 - [部署开关](../src/deployment-policy.ts) 和实测一致。官网有网盘、文件夹图库入口，未登录、未验跨设备同步。itch 在本地跨域框里能下载工程，图库引导去官网。平板只模拟了触摸和笔，未验真机。手册目前是中文快捷键表。硬表面推拉、VR 不在这份预览里。
 - 部署漏件另处理，别靠隐藏功能解决。[Pages 清单](../.github/workflows/deploy.yml) 漏了 `boot-guard.js`，根路径和开发路径实测都返回 404，正常开机通过，缺主程序启动前的错误提示。[itch 打包](../scripts/pack-site.mjs) 漏了[按需加载](../src/crypto/sevenzip.ts)的 `vendor/7z-wasm/7zz.umd.js` 和 `7zz.wasm`，需补包再验加密工程。普通工程已验。〔Claude Code · 2026-12-28 补〕两处都在首发分支上补了（`launch-2` 的 `83e2da60e`），加密工程在 itch 包和备用版里都验过，随首发第 4 刀上线。
 
+**写手册时走出来的两处毛病**（Claude Code · 2026-12-28，首发工单第 3 刀，在 v0.24.0 上看到，没修）：
+
+- 右键拖转视角时会同时弹出右键菜单。Linux 上实测如此：浏览器在右键按下时就发 `contextmenu`，那时还不知道是不是拖。macOS 按同样的道理推断也会，没测。Windows 是松手才发，不会。处理的地方 = `src/app/gestures.ts` 的 `onCtx`。手册先写中键，右键只提 Windows。
+- 「改过还没存」的确认框里，「丢掉，继续」是蓝底红字，看不清。出处 = `src/app/document-page.ts` 的 `discard`（`danger: true`）配 `styles.css` 的主按钮底色。
+
 ## 二、省事的写法（V2.0 用通常的写法顶着，V3.0 要换掉）
 
 | 号 | 省事的写法 | 状态 | 在 V2.0 里的代价 | 还的时候动什么 | 到什么程度必须还 |
