@@ -1,14 +1,14 @@
 {
   "name": "CatsUp",
   "short_name": "CatsUp",
-  "description": "肥皂膜建模：画线成面，推拉成体。SketchUp 式的开源网页建模器。",
+  "description": "Free and open-source. Our goal is to bring the entire 3D game asset workflow into one browser tab, from the first sketch to playtesting.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f2f0ea",
   "theme_color": "#f2f0ea",
-  "lang": "zh-CN",
+  "lang": "en",
   "file_handlers": [
     { "action": "./", "accept": { "application/x-catsup": [".catsup"] } }
   ],

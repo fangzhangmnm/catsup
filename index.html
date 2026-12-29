@@ -9,6 +9,24 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <!-- 不写 apple-mobile-web-app-status-bar-style：iOS 26/27 上 black-translucent 让视口矮一截、状态栏底下加模糊带。见家族根 ai-docs/20261210-ios-standalone-top-blur-bottom-gap-survey.md -->
     <title>CatsUp</title>
+    <link rel="canonical" href="https://catsup.weebpaint.com/" />
+    <meta name="description" content="Free and open-source. Our goal is to bring the entire 3D game asset workflow into one browser tab, from the first sketch to playtesting." lang="en" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CatsUp" />
+    <meta property="og:url" content="https://catsup.weebpaint.com/" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="CatsUp: All-in-one 3D Modeling Software" lang="en" />
+    <meta property="og:description" content="Free and open-source. Our goal is to bring the entire 3D game asset workflow into one browser tab, from the first sketch to playtesting." lang="en" />
+    <meta property="og:image" content="https://catsup.weebpaint.com/assets/catsup-hood-20261229.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="CatsUp editing a painted 3D model of Little Red Riding Hood, with mesh edges and a transform gizmo on a selected lock of hair." lang="en" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CatsUp: All-in-one 3D Modeling Software" lang="en" />
+    <meta name="twitter:description" content="Free and open-source. Our goal is to bring the entire 3D game asset workflow into one browser tab, from the first sketch to playtesting." lang="en" />
+    <meta name="twitter:image" content="https://catsup.weebpaint.com/assets/catsup-hood-20261229.png" />
+    <meta name="twitter:image:alt" content="CatsUp editing a painted 3D model of Little Red Riding Hood, with mesh edges and a transform gizmo on a selected lock of hair." lang="en" />
     <!-- CSP（2026-10-29 周账 F-123 接密码时上，WeebPaint ADR-0015 同款；GitHub Pages 配不了响应头）：不放行内联脚本（开机兜底搬成 boot-guard.js）；
          wasm-unsafe-eval = 7z-wasm；connect-src https: = OneDrive Graph / 登录；frame-src = MSAL 静默续签 iframe；被拦的东西经 securitypolicyviolation 进黑匣子。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https: blob: data: http://127.0.0.1:* http://localhost:*; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-src 'self' https://login.microsoftonline.com https://login.live.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'" />

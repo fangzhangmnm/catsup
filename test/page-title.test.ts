@@ -16,3 +16,30 @@ describe("网页标题", () => {
     assert(hits.length === 0, `这些文件在改 document.title：${hits}`);
   });
 });
+
+// GPT-6（小版本、变体未知）· Codex · 2026-12-29。宣发账 P-7。
+describe("网页分享卡", () => {
+  const html = read("index.html");
+  const meta = (key: string) => {
+    const tags = [...html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]+)"/g)].filter(m => m[1] === key);
+    assert(tags.length === 1, key + " 必须有且仅有一项");
+    return tags[0]![2]!;
+  };
+  it("分享卡与安装描述一致，保留标签页短名", () => {
+    for (const key of ["title", "description", "image", "image:alt"]) {
+      assert(meta("og:" + key) === meta("twitter:" + key), key + " 不一致");
+    }
+    const manifest = JSON.parse(read("manifest.webmanifest"));
+    assert(meta("description") === meta("og:description") && manifest.description === meta("description"));
+    assert(meta("og:title").startsWith(manifest.name + ": "));
+    assert(meta("twitter:card") === "summary_large_image");
+  });
+  it("分享地址固定在正式站，图片随 assets 部署", () => {
+    const root = "https://catsup.weebpaint.com/";
+    assert(meta("og:url") === root && html.includes('<link rel="canonical" href="' + root + '"'));
+    const image = new URL(meta("og:image"));
+    assert(image.href === root + image.pathname.slice(1) && /^\/assets\/[a-z0-9-]+\.png$/.test(image.pathname));
+    assert(fs.readdirSync(at("assets"), { recursive: true }).includes(image.pathname.slice("/assets/".length)), image.href);
+    assert(meta("og:image:type") === "image/png");
+  });
+});
