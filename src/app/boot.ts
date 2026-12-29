@@ -36,7 +36,6 @@
 //   · 输入闸：名册上登记一行「参考窗有焦点」——键盘输入路由照名册把键留给参考窗，不进交互内核。
 // 老页面常驻的钮 2026-11-30 都摆回来了（接上的和灰着的在适配器 src/user-space/ui-adapter/index.ts 和 view-column.ts）；本来就 hidden 的（锁的牌子、面包屑、读数、框选框、套索、图库、各个 sheet）照旧藏着。
 //   右下的参数小窗这一页只装改工具选项的那一条：手上的工具有选项才出。
-import { EXPORT_MENU } from "../user-space/interaction/ui-interface.ts";
 import { APP_VERSION } from "../version.ts";
 import { STANDARD_REGISTRATIONS, STANDARD_TYPES, STANDARD_UNSTAMPED, type Document, type DocumentOptions } from "../document-model/document/index.ts";
 import { readEditorScene } from "../../lib/editor-scene/index.ts";
@@ -478,23 +477,18 @@ function closeDocument(): void {
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
 /** 页面这一级的动作（☰ 里文档那几项之外的；2026-12-10 照老程序的 ☰ 补齐、分三页，user：「我想回归的就是这个」）。在哪一页 = 放置表 MENU_TABS 的 id。
- *  文件页：导入、导出模型（灰着：新的数据结构上没有读写 glb / OBJ 的代码，归口岸那一摊）。
- *  设置页：手指也能画、抬笔宽限（灰着：user 12-10「笔和手指和 VR 我以后有会专门花时间头疼，你现在先灰着」）；「口令」一段；「开发者」一段（还原出厂设置；家族规则第 2½ 条）。
+ *  文件页：导入图片、粘贴图片。glb / OBJ 的导入导出还没做，不露（首发工单第 1 刀，2026-12-28；恢复的条件在欠账表第一节）。
+ *  设置页：「口令」一段；「开发者」一段（还原出厂设置；家族规则第 2½ 条）。
  *  帮助页：使用手册、调试日志、强制更新（行尾 = 版本号；清自家前缀的缓存再重启，家族规则：这颗钮留在普通菜单）。 */
 const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page.debugLog", FORCE_UPDATE = "page.forceUpdate";
 /** 导入图片的两项（导入工单第一期第 3 刀）：选文件、读剪贴板；拖进来在文档页（mountDocumentPage 的 dropOther）。三处都进 imageImports。 */
 const IMPORT_IMAGE = "page.importImage", PASTE_IMAGE = "page.pasteImage";
-const NOT_YET_IO = "新程序里还没有做", NOT_YET_INPUT = "还没有接到新程序";
 /** 导入图片的三个入口（src/app/image-import-entry.ts）：做不了的事进一条通知。 */
 const imageImports = openImageImportEntries({ say: (text) => showNotice({ text, level: "error" }) });
 const pageMenu: PageMenuPort = {
   items: () => [
     { id: IMPORT_IMAGE, label: "导入图片…", icon: "image", tab: "file", tip: "也可以拖进来、粘贴（Ctrl+V）" },
     { id: PASTE_IMAGE, label: "粘贴图片", icon: "paste", tab: "file", tip: "剪贴板里的图" },
-    { id: "page.import", label: "导入…", icon: "import", tab: "file", tip: "glb / OBJ", disabled: NOT_YET_IO },
-    { id: "page.exportModel", label: "模型（glb / obj）", tab: "file", into: EXPORT_MENU, disabled: NOT_YET_IO },
-    { id: "page.finger", label: "手指也能画", tab: "settings", disabled: NOT_YET_INPUT },
-    { id: "page.liftGrace", label: "抬笔宽限", tab: "settings", disabled: NOT_YET_INPUT },
     ...passwordMenuItems().map((x) => ({ ...x, tab: "settings" })),
     { id: FACTORY_RESET, label: "还原出厂设置…", icon: "trash-can", tab: "settings", sectionBefore: "开发者", hint: "这台设备上的数据清成刚装好的样子" },
     { id: HELP, label: "使用手册", icon: "help", tab: "help" },
