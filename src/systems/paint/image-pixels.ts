@@ -91,3 +91,16 @@ export function readyPaintImage(reader: AssetReader, image: Guid): Promise<void>
   if (!(blob instanceof Painting)) return Promise.reject(new Error(`readyPaintImage: ${image} is not a painting`));
   return blob.unfold();
 }
+
+/** 交给别的程序用的一张图：整张画写成的 ORA（里面的 mergedimage.png = 合成好的一张，透明的地方已经填了颜色），多大，有没有洞（alpha 不到一半的 texel）。
+ *  不是一张画、这一版读不了它的颜色 = null；解不开、现在合成不了（没有显卡接口）= rejected。模型进出工单第 2 刀（2026-12-29，Claude Code）。 */
+export async function paintImageForOthers(reader: AssetReader, image: Guid): Promise<{ readonly ora: Uint8Array; readonly width: number; readonly height: number; readonly holes: boolean } | null> {
+  const blob = reader.has(image) ? reader.blob(image) : undefined;
+  if (!(blob instanceof Painting) || !isReadableColor(readColorSettings(reader.find(image, [COLOR_SETTINGS])))) return null;
+  await blob.unfold();
+  const pic = blob.picture();   // 合成不了时在这里停下：接着编 ORA 只会得到一张透明的占位
+  if (!pic) throw new Error(`paintImageForOthers: ${image} cannot be composited now`);
+  let holes = false;
+  for (let i = 3; i < pic.rgba.length && !holes; i += 4) holes = pic.rgba[i] < 128;
+  return { ora: await blob.toBytes(), width: pic.width, height: pic.height, holes };
+}

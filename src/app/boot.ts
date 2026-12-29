@@ -83,6 +83,9 @@ import { readEditAids, type EditAids } from "../user-space/interaction/edit-aids
 import { mountUiAdapter } from "../user-space/ui-adapter/index.ts";
 import { mountDocumentPage } from "./document-page.ts";
 import { openImageImportEntries } from "./image-import-entry.ts";
+import { openModelExport } from "./model-export-entry.ts";
+import { FORMAT_WORDS } from "./model-exchange-words.ts";
+import type { FormatId } from "../model-exchange/index.ts";
 import { docModule } from "../systems/document-lifecycle/index.ts";
 import { mountLibrary } from "./library.ts";   // 图库（上岸表第 137 件）：同步库的口递给文档的生命周期，图库页、登录、闸门都在那一个文件里
 import { documentBuild } from "../systems/document-lifecycle/document-file.ts";
@@ -101,6 +104,7 @@ import { openChoiceSheet } from "./ui/sheets.ts";
 import { finishResetAtBoot, resetToFactory } from "./reset-to-factory.ts";
 import { passwordMenuAct, passwordMenuItems, passwordMenuVersion, sealPorts, wirePasswords } from "./passwords.ts";
 import type { PageMenuPort } from "../user-space/interaction/kernel.ts";
+import { EXPORT_MENU } from "../user-space/interaction/ui-interface.ts";
 import { flush as flushDebugLog, initDebugLog, note } from "./debug-log.ts";
 import { reportError } from "./error-funnel.ts";
 import { initDebugLogSheet, openDebugLogSheet } from "./debug-log-sheet.ts";
@@ -292,7 +296,7 @@ function uxFor(look: Look, accentId: string, aids: EditAids): UxFrame {
 
 // ---------- 开一份文档 / 关掉这一份 ----------
 /** 开着的那一份（没有 = null）：只记怎么收。 */
-let opened: { readonly wb: Workbench; shot(): PackageThumbnail | null; close(): void } | null = null;
+let opened: { readonly doc: Document; readonly scene: string; readonly wb: Workbench; shot(): PackageThumbnail | null; close(): void } | null = null;
 /** 配置里住本机的那一家：本机键值里的一格。 */
 const DEVICE_CONFIG_KEY = "workbench.config";
 const deviceConfig: ConfigDevicePort = deviceConfigPort(
@@ -464,7 +468,7 @@ function openDocument(doc: Document, start: { readonly activePath?: readonly str
   const loop = startUiLoop([rootPart(), ...uiParts, resourcePart(), { sync: () => interaction.paintAhead.sync(), close() {} }, drawPart(), imagesPart()], draw);
 
   opened = {
-    wb,
+    doc, scene, wb,
     // 包里的缩略图（上岸表第 140 件）：存、导出的那一下照现在的相机和画风离屏拍一张（不带网格，屏幕正中间最大的那块正方形）。画布还没摆好 = 不拍。
     shot() {
       if (canvas.width < 2 || canvas.height < 2) return null;
@@ -489,7 +493,7 @@ function closeDocument(): void {
 
 // ---------- 文档的生命周期：新建、打开、保存、开着的是哪一份（上岸表第 132 件） ----------
 /** 页面这一级的动作（☰ 里文档那几项之外的；2026-12-10 照老程序的 ☰ 补齐、分三页，user：「我想回归的就是这个」）。在哪一页 = 放置表 MENU_TABS 的 id。
- *  文件页：导入图片、粘贴图片。glb / OBJ 的导入导出还没做，不露（首发工单第 1 刀，2026-12-28；恢复的条件在欠账表第一节）。
+ *  文件页：导入图片、粘贴图片；「导出…」下面的四种模型格式（模型进出工单第 2 刀，2026-12-29）。
  *  设置页：「口令」一段；「开发者」一段（还原出厂设置；家族规则第 2½ 条）。
  *  帮助页：使用手册、调试日志、强制更新（行尾 = 版本号；清自家前缀的缓存再重启，家族规则：这颗钮留在普通菜单）。 */
 const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page.debugLog", FORCE_UPDATE = "page.forceUpdate";
@@ -497,8 +501,12 @@ const FACTORY_RESET = "page.factoryReset", HELP = "page.help", DEBUG_LOG = "page
 const IMPORT_IMAGE = "page.importImage", PASTE_IMAGE = "page.pasteImage";
 /** 导入图片的三个入口（src/app/image-import-entry.ts）：做不了的事进一条通知。 */
 const imageImports = openImageImportEntries({ say: (text) => showNotice({ text, level: "error" }) });
+/** 导出成别的软件的格式（模型进出工单第 2 刀）：挂在文件页「导出…」下面，id = 前缀 + 格式。 */
+const EXPORT_MODEL = "page.exportModel.";
+const modelExport = openModelExport(() => (opened ? { doc: opened.doc, scene: opened.scene, name: lifecycle.state().name } : null));
 const pageMenu: PageMenuPort = {
   items: () => [
+    ...FORMAT_WORDS.map((x) => ({ id: EXPORT_MODEL + x.id, label: x.label, tip: x.tip, into: EXPORT_MENU })),
     { id: IMPORT_IMAGE, label: uiText("导入图片…", "Import image…"), icon: "image", tab: "file", tip: uiText("也可以拖进来、粘贴（Ctrl+V）", "Or drop an image or paste (Ctrl+V)") },
     { id: PASTE_IMAGE, label: uiText("粘贴图片", "Paste image"), icon: "paste", tab: "file", tip: uiText("剪贴板里的图", "Clipboard image") },
     ...passwordMenuItems().map((x) => ({ ...x, tab: "settings" })),
@@ -510,6 +518,7 @@ const pageMenu: PageMenuPort = {
   cursor() { let seen = passwordMenuVersion(); return { take: () => { const v = passwordMenuVersion(); if (v === seen) return false; seen = v; return true; }, close() {} }; },
   act(id) {
     if (passwordMenuAct(id)) return;
+    if (id.startsWith(EXPORT_MODEL)) { modelExport.run(id.slice(EXPORT_MODEL.length) as FormatId); return; }
     if (id === IMPORT_IMAGE) { imageImports.pick(); return; }
     if (id === PASTE_IMAGE) { imageImports.port.paste(); return; }
     if (id === FACTORY_RESET) void resetToFactory({ beforeWipe: () => lifecycle.libraryFlush() });

@@ -19,6 +19,7 @@ export type { ExchangeImage, ExchangeMaterial, ExchangeMesh, ExchangeNode, Excha
 export { ExchangeError, IDENTITY, Notes, trianglesOf, worldMatrices } from "./scene.ts";
 export type { Axis, Convention } from "./convention.ts";
 export { AXES, HUB, convertScene } from "./convention.ts";
+export { openArchive } from "./archive.ts";
 export type { ExchangeFile, ExchangeFormat, FormatTools, Parsed } from "./format.ts";
 
 export const FORMATS = Object.freeze([GLB, FBX, THREE_MF, OBJ] as const satisfies readonly ExchangeFormat[]);
@@ -28,7 +29,7 @@ export function formatOf(id: FormatId): ExchangeFormat { return FORMATS.find((f)
 export interface WrittenModel { readonly file: ExchangeFile; readonly mimeType: string; readonly notes: readonly ExchangeNote[] }
 /** 枢纽的场景 → 一个文件。baseName = 不带扩展名的文件名。这种格式要好几个文件才完整时（OBJ 带贴图）打成一个 zip。 */
 export async function writeModel(id: FormatId, scene: ExchangeScene, baseName: string, tools: FormatTools): Promise<WrittenModel> {
-  const f = formatOf(id), { files, notes } = await f.write(convertScene(scene, HUB, f.convention), baseName, tools);
+  const f = formatOf(id), all = new Notes(), { files, notes: more } = await f.write(convertScene(withoutSkew(scene, all), HUB, f.convention), baseName, tools), notes = [...all.list(), ...more];
   if (files.length === 1) return { file: files[0]!, mimeType: f.mimeType, notes };
   const sink = memorySink(), zip = new ZipWriter(sink, tools.codec);
   for (const x of files) await zip.add(x.name, x.bytes, false);

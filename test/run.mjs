@@ -62,6 +62,7 @@ import "./import-4-place-image.test.ts";   // 导入工单第一期第 4、5 刀
 import "./image-import-guard.test.ts";   // 导入模块是另一个星球：只 import 自己、不碰浏览器、别处只从入口拿
 import "./model-exchange.test.ts";   // 模型进出工单：坐标约定、四种格式写出去再读回来、坏文件
 import "./model-exchange-guard.test.ts";   // 模型进出的枢纽是另一个星球
+import "./model-exchange-from-document.test.ts";   // 模型进出工单第 2 刀：文档 → 枢纽的场景
 import "./paint-37-ora-merged.test.ts";   // 绘制工单第 37 刀：存进 ORA 的合成图（mergedimage.png）= picture() 的字节，不是透明的占位
 import "./paint-64-split.test.ts";   // 绘制工单第 64 刀：paint.split_layer_by_color、图层行「…」里的「按颜色拆分…」
 import "./paint-63-adjust.test.ts";   // 绘制工单第 63 刀：paint.hue_saturation、paint.color_balance、图层行「…」里的弹窗

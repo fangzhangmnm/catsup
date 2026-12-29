@@ -19,14 +19,15 @@
 // edited 2026-12-15 by Claude Opus 5.5（屏幕和画风工单第 72 件，user 12-15：「就用smooth」）：只挨着一张面的边，人标了 smooth、没标 sharp = 曲面在这里没有结束、后面省略（关节上故意切开的口子）：
 //   它的线也带「平滑」那一位 = 不画轮廓线。明暗不受影响（没有另一面可以连）。smooth 列只问开放边；挨着两张面的边照旧只问 evaluated sharp_edge。
 // edited 2026-12-07 by Claude Fable 5.2（修改器工单第 1 刀）：不再拿读的面自己去读元婴，吃一份递进来的只读的表（derived attributes 交的）和缓存本身递来的 property 的值。
+// edited 2026-12-29 by Claude Code（模型进出工单第 2 刀）：扇内法向和「哪条边挨着哪几张面」原样搬去 ./corner-normals.ts，模型导出读同一份。
 import type { AssetTouched } from "../../document-model/asset-workpiece/index.ts";
 import type { AttributeTables } from "../../utilities/attribute-tables/index.ts";
 
 import { triangleTexelRange } from "../../utilities/texel-range/index.ts";
 import { markerOf } from "../../../lib/mesh/index.ts";
 import type { TruthColumn } from "../../document-model/geometry-type/index.ts";
-import { faceHasCanvasPlace, forEachFaceRing, type DerivedTriMesh } from "../tri-mesh/index.ts";
-import { acos, hypot } from "../../utilities/exact-math/index.ts";
+import { faceHasCanvasPlace, type DerivedTriMesh } from "../tri-mesh/index.ts";
+import { cornerNormalsOf } from "./corner-normals.ts";
 import { LINE_FLAG_SMOOTH, type DisplayAttribute, type DisplayGeometryShape } from "./index.ts";
 
 /** 显示几何除了真相的列之外还读的列（"<domain>.<列名>"）= 标记。 */
@@ -50,7 +51,6 @@ export function boundaryTouched(truthColumns: readonly TruthColumn[]): (a: Asset
 
 /** 一份几何交出去的数组最多这么多格（双精度位置 = 每格 8 字节；2^27 格 = 1 GiB）。超了 = 太大，读不懂。 */
 const MAX_CELLS = 1 << 27;
-const FAN_STEPS = 256;
 
 /** 一样东西 → 交给显示的那一份（planarBrep = 线是不是平滑只看派生硬边）；读不懂 = 原因那一句。不抛：什么毛病都交回原因。 */
 export function boundaryDisplayGeometry(tables: AttributeTables, tris: DerivedTriMesh | string, uvColumns: readonly string[], planarBrep: boolean): DisplayGeometryShape | string {
@@ -68,13 +68,9 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   const col = (domain: string, name: string) => (domains.includes(domain) ? geo.columns(domain).find((c) => c.name === name) : undefined);
   // ---- 点在哪、每张面的一圈、法向、三角形：都读三角形的缓存（src/derived-data/tri-mesh）
   const nP = tm.pointRows, nF = tm.faceRows, nE = geo.rows("edge");
-  const P = tm.position, st = { start: tm.ringStart }, rc = tm.ringCorner, cpr = tm.ringPoint, nR = rc.length, N = tm.normal;
-  // 每个环上位置在哪张面、起头的那条边（真相的一列 corner.edge，直接读）：这一趟的草稿
-  const posFace = new Int32Array(nR), ringEdge = new Int32Array(nR);
-  for (let f = 0; f < nF; f++) for (let k = st.start[f]; k < st.start[f + 1]; k++) posFace[k] = f;
-  const ce = geo.column("corner", "edge");
-  for (let k = 0; k < nR; k++) ringEdge[k] = ce[rc[k]];
-  const startOf = (f: number): number => st.start[f], endOf = (f: number): number => st.start[f + 1];
+  const P = tm.position, st = { start: tm.ringStart }, rc = tm.ringCorner, cpr = tm.ringPoint, N = tm.normal;
+  const { posFace, ringEdge, ES, EC, endA, endB, fCount, isSmooth, next, dirAlong, fan } = cornerNormalsOf(geo, tm);   // 每个角的法向和它牵着的边的账
+  const startOf = (f: number): number => st.start[f];
   // ---- 藏着的面不出三角形（法向照样参加平滑）；藏不藏是显示自己读的列，缓存不认识
   const hideE = new Uint8Array(nE), hf = markerOf(geo, "face", "hidden", nF), he = markerOf(geo, "edge", "hidden", nE);
   for (let e = 0; e < nE; e++) if (he(e)) hideE[e] = 1;
@@ -82,66 +78,10 @@ function compute(geo: AttributeTables, tm: DerivedTriMesh | string, uvColumns: r
   let triCount = 0;
   for (let f = 0; f < nF; f++) if (tm.triCount[f] > 0 && !hf(f)) { drawn[f] = 1; triCount += tm.triCount[f]; }
   if (9 * triCount > MAX_CELLS) return bad("too large");
-  const ep = geo.column("edge", "point");
-  const endA = (e: number): number => ep[2 * e], endB = (e: number): number => ep[2 * e + 1];
-  // 每条边挨着的面 = 「边 → 走这条边的环上位置」（同一张面走两次算两次），照环上位置升序 = 照面的行号升序；这一趟数两趟（CSR）
-  const ES = new Int32Array(nE + 1);
-  for (let k = 0; k < nR; k++) ES[ringEdge[k] + 1]++;
-  for (let e = 0; e < nE; e++) ES[e + 1] += ES[e];
-  const EC = new Int32Array(ES[nE]), fill = ES.slice(0, nE);
-  for (let k = 0; k < nR; k++) EC[fill[ringEdge[k]]++] = k;
-  const fCount = (e: number): number => ES[e + 1] - ES[e], fAt = (e: number, i: number): number => posFace[EC[ES[e] + i]];
-
   // ---- 标记（u8 或 bool，不是零就算标着；可以没有值的列，没有值当没标）
   const sharp = markerOf(geo, "edge", "sharp_edge", nE), smoothM = markerOf(geo, "edge", "smooth", nE), seamM = markerOf(geo, "edge", "uv_seam", nE);
-  /** 平滑 = 没标 sharp、挨着正好两张不同的面（文件头）。明暗跨过它连着、它不是结构线：两件事是同一个事实。 */
-  const isSmooth = (e: number): boolean => !sharp(e) && fCount(e) === 2 && fAt(e, 0) !== fAt(e, 1);
   /** 开放边上人标了 smooth（没标 sharp）= 曲面从这里延续出去、后面省略：不画轮廓线（文件头）。 */
   const isOmitted = (e: number): boolean => fCount(e) === 1 && smoothM(e) && !sharp(e);
-
-  // ---- 扇的规矩
-  // 同一点可以在一张面上经过多次，平滑以角的位置为单位。
-  const ringFirst = tm.firstHole ? new Int32Array(nR) : null, ringEnd = tm.firstHole ? new Int32Array(nR) : null;
-  if (ringFirst && ringEnd) for (let f = 0; f < nF; f++) forEachFaceRing(tm, f, (a, b) => {
-    ringFirst.fill(a, a, b);
-    ringEnd.fill(b, a, b);
-  });
-  const next = (k: number): number => k + 1 < (ringEnd?.[k] ?? endOf(posFace[k])) ? k + 1 : (ringFirst?.[k] ?? startOf(posFace[k]));
-  const prev = (k: number): number => k > (ringFirst?.[k] ?? startOf(posFace[k])) ? k - 1 : (ringEnd?.[k] ?? endOf(posFace[k])) - 1;
-  const dirAlong = (k: number, e: number): number => cpr[k] === endA(e) ? 1 : -1;
-  const cornerAngle = (k: number): number => {
-    const p = 3 * cpr[k], u = 3 * cpr[prev(k)], w = 3 * cpr[next(k)];
-    const ux = P[u] - P[p], uy = P[u + 1] - P[p + 1], uz = P[u + 2] - P[p + 2];
-    const wx = P[w] - P[p], wy = P[w + 1] - P[p + 1], wz = P[w + 2] - P[p + 2];
-    const lu = hypot(ux, uy, uz), lw = hypot(wx, wy, wz);
-    return lu > 0 && lw > 0 ? acos(Math.max(-1, Math.min(1, (ux * wx + uy * wy + uz * wz) / (lu * lw)))) : 0;
-  };
-  const seen: number[] = [];
-  const fan = (k: number, out: Float64Array): void => {
-    const n0 = 3 * posFace[k], v = cpr[k];
-    let ax = 0, ay = 0, az = 0, crossed = false;
-    seen.length = 0; seen.push(k);
-    for (const start of [k, prev(k)]) {
-      let along = start, sign = 1;
-      for (let step = 0; step < FAN_STEPS; step++) {
-        const e = ringEdge[along];
-        if (!isSmooth(e)) break;
-        const a = EC[ES[e]], b = EC[ES[e] + 1], other = along === a ? b : a;
-        const at = cpr[other] === v ? other : next(other);
-        if (seen.includes(at)) break;
-        sign *= dirAlong(along, e) * dirAlong(other, e) < 0 ? 1 : -1;
-        if (!crossed) { const w0 = cornerAngle(k); ax = N[n0] * w0; ay = N[n0 + 1] * w0; az = N[n0 + 2] * w0; }
-        seen.push(at); crossed = true;
-        const w = cornerAngle(at) * sign, o = 3 * posFace[at];
-        ax += N[o] * w; ay += N[o + 1] * w; az += N[o + 2] * w;
-        along = at === other ? prev(at) : at;
-      }
-    }
-    const l = hypot(ax, ay, az);
-    if (!crossed || l < 1e-12) { out[0] = N[n0]; out[1] = N[n0 + 1]; out[2] = N[n0 + 2]; return; }
-    const sg = ax * N[n0] + ay * N[n0 + 1] + az * N[n0 + 2] < 0 ? -1 / l : 1 / l;
-    out[0] = ax * sg; out[1] = ay * sg; out[2] = az * sg;
-  };
 
   // ---- 三角形：每张画出来的面切好（三角 = 环上的位置），照材质槽号分段
   //   每个三角形顶点在它那张面一圈上的位置（环上位置；下面换成 line 用，这一趟的草稿）、每个三角形是第几张画出来的面（交出去的 polygon；第 57 刀）
