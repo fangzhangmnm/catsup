@@ -53,6 +53,6 @@
 | 部件、实例、锁、修改器 | [部件引擎](20261204-part-engine-workorder.md)、[锁](20261218-part-lock-workorder.md)、[修改器](20261207-modifier-workorder.md)，`src/systems/parts` 和 `modifiers` |
 | 画风、画面精度、颜色 | [画风定义](golden/画风的定义.svg)、[渲染](20261216-render-epoch-ledger.md)、[各级颜色](20261217-object-face-vertex-color-workorder.md)，`src/look` 和 `src/minccino` |
 | 绘制、贴图、UV | [数据契约](20261209-paint-data-contract.md)、[绘制返工](20261216-paint-rework-workorder.md)、[图像和 UV](20261216-image-and-uv-editing-workorder.md)，`src/systems/paint` 和 `uv` |
-| 图库、导入、存储、身份与同步 | [图库](20261217-gallery-outside-editor-workorder.md)、[导入](20261217-import-workorder.md)、[持久化](20261209-persistence-remaining.md)、[身份](20261104-identity-layer-design.md)、[同步](20261112-sync-session-facts-and-borrowed-safety.md)。11 月资料需对照新程序的启动和存开路径。 |
+| 图库、导入、存储、身份与同步 | [图库](20261217-gallery-outside-editor-workorder.md)、[导入](20261217-import-workorder.md)、[模型进出](workorders/model-exchange.md)、[持久化](20261209-persistence-remaining.md)、[身份](20261104-identity-layer-design.md)、[同步](20261112-sync-session-facts-and-borrowed-safety.md)。11 月资料需对照新程序的启动和存开路径。 |
 
 找不到理由时，按功能名查 `ai-docs/talks`、对应工单后续修订和相关路径的 Git 历史。只补影响眼前判断的缺口。新增工单在工单索引登记，模块入口改变时同步更新此页。
