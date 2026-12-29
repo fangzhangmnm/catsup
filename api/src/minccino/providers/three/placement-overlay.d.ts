@@ -87,6 +87,7 @@ export declare class PlacementOverlayDrawer {
     /** 自己的几何放掉；共享的属性是源几何的，先摘下来、不跟着释放。 */
     private dropOwn;
     private drop;
+    private dropBackOwn;
     /** 这一项的节点：没有、换了一种、那份摆放的 root 换了 = 重建。 */
     private entry;
     /** @param styled 主分辨率画进小图（风格那条路）：颜色按小图的约定写
@@ -98,5 +99,7 @@ export declare class PlacementOverlayDrawer {
     private syncFaces;
     /** edges content：内容的线画着的那些，原样盖一遍。 */
     private syncLineCover;
+    /** 被挡住的点画哪一份几何：排在上面的、点了名的项画着的点踢掉（半透明的不叠着画两遍）；没有要踢的 = 和没挡住的同一份。 */
+    private backPoints;
     private syncPoints;
 }

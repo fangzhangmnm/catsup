@@ -157,6 +157,9 @@ export interface OverlayPlacementPoints extends Pick<OverlayPoints, "sizePx" | "
     readonly rows?: ArrayLike<number>;
     /** 整组一色（sRGB）。 */
     readonly color: number;
+    /** 被面挡住的点也画一遍，涂这么浓（0–1；颜色、大小、形状和没挡住的一样）。不写 = 不画。
+     *  同一份摆放上，一个点被点了名的一项（rows）画着，排在它下面的项被挡住时就不画这一个（一样高 = 后交的在上面）：半透明的不叠着画两遍。 */
+    readonly occludedAlpha?: number;
 }
 export type OverlayOfPlacement = OverlayPlacementFaces | OverlayPlacementEdges | OverlayPlacementPoints;
 export type OverlayItem = OverlayLines | OverlayPoints | OverlayMarker | OverlayTris | OverlayOfPlacement;
