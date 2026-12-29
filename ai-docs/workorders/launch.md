@@ -9,7 +9,7 @@
 | 2 | done | - | 补上部署和打包漏掉的文件 |
 | 3 | done | - | 按现在的程序写使用手册 |
 | 4 | done | 1,2,3 | 升补丁号，推开发版，走一遍首发流程 |
-| 5 | todo | 4 | 推正式版，做 GitHub release 和 itch 包 |
+| 5 | partial | 4 | 推正式版，做 GitHub release 和 itch 包 |
 | 6 | todo | 5 | 网站搬到腾讯云 EdgeOne |
 | 7 | todo | 6 | 发宣发帖 |
 <!-- /pwa-workorder -->
@@ -109,6 +109,14 @@ user 2026-12-28：「Catsup 帮我弄一个宣发工单，快，敏捷」，附�
   - 第一次推完，在后台给 `html` 那一条勾「This file will be played in the browser」；
   - 这台机器的 butler 登录若已失效，重新授权一次。
 - 验收：在 itch 草稿页里真打开一次，画一笔、下载工程；release 的 zip 下载回来双击能开。
+
+**做到哪了**（Claude Code · 2026-12-28，user 当天说「推」）：
+
+- 正式版：`prod` 从 `c9c134c32` 快进到 `605a00273`。根路径的包和仓里的逐字节一样，`boot-guard.js` 是 200。推 `prod` 本身触发的部署是失败的：Pages 的环境只许 `main` 和 `gh-pages` 部署。从 main 手动触发一次（`gh workflow run deploy.yml --ref main`）就换上了，流程本来就把两个分支一起拼。
+- GitHub release：`v0.24.1`，附件 `CatsUp-v0.24.1.zip`。下载回来和本地那份一样，解开跑备用版冒烟 19 过、0 红。
+- itch：项目 `fangzhangmnm/catsup` 已由 user 建好，没公开。`html` 和 `local` 两条都传了 v0.24.1，处理完成。传之前 itch 包冒烟 16 过、0 红。
+- 这次直接叫 butler 传的（用画画仓 `tools/butler/butler`，本机登录有效），`scripts/push-itch.sh`、`push-local.sh` 没写。
+- 还差：itch 后台给 `html` 勾「This file will be played in the browser」，这一步要用 user 的账号点；草稿页外人打不开，所以在 itch 页面里打开画一笔、下载工程这一条还没核。
 
 ## 第 6 刀：网站搬到腾讯云 EdgeOne
 
