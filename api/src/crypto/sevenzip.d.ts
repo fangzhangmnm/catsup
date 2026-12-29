@@ -6,6 +6,9 @@ interface SevenZipConfig {
 type SevenZipLoader = () => Promise<SevenZipConfig>;
 /** node 测试注入点（浏览器不调用）。 */
 export declare function setSevenZipLoader(fn: SevenZipLoader): void;
+/** 7-Zip 起不起得来（文件不在、没有网、浏览器不给跑 wasm）：起不来就抛原因。
+ *  解密的人先叫它：加密库把解密时抛的错一律当成「口令不对」，不先分开就会让人反复输一个对的口令。 */
+export declare function assertSevenZip(): Promise<void>;
 type SevenZipData = Uint8Array | ArrayBuffer | string;
 interface SevenZipEntry {
     path: string;

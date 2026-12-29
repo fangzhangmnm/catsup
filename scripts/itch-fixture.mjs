@@ -2,12 +2,13 @@
 // created 2026-12-02 by Claude Fable 5.2（上岸表第 136 件）。家族规则书第 4 节第 9 项；样板 = 写歌仓 tools/itch-fixture.mjs。
 //   外页 http://localhost:P1/ 用 iframe 套 http://127.0.0.1:P2/index.html（= scripts/pack-itch.mjs 打出来的 .itch-build/site）。
 //   核：部署标记、被套着、开局说官网在哪、改一笔、存 = 下载（文件是 .catsup）、存了之后不算改过、浏览器里存的名字全带自家前缀、没注册离线壳、没往外网发请求；
+//   加密的一份：导出、换空白浏览器在框里打开、口令错、内容一样（首发工单第 2 刀）；
 //   改过没存关页时浏览器的挽留框弹不弹，如实记（对照：同一个包不套着直接开）。
 // 用法：node scripts/pack-itch.mjs [--fresh] && node scripts/itch-fixture.mjs [--site=.itch-build/site]
 import http from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { join, extname, resolve } from "node:path";
-import { loadPlaywright, LAUNCH, PREFIX, tally, ready, notices, storageNames, editOnce, saveState, hide, repo } from "./deploy-fixture-kit.mjs";
+import { loadPlaywright, LAUNCH, PREFIX, tally, ready, notices, storageNames, editOnce, saveState, hide, repo, sealedRoundTrip } from "./deploy-fixture-kit.mjs";
 
 const SITE = resolve(repo, process.argv.find((a) => a.startsWith("--site="))?.slice(7) ?? ".itch-build/site");
 const MIME = { ".html": "text/html; charset=utf-8", ".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
@@ -64,6 +65,10 @@ try {
   t.check("浏览器里存的名字全带自家前缀（本机键值、IndexedDB、锁、缓存）", foreign.length === 0, `键 ${s.keys.length} · 库 ${JSON.stringify(s.dbs)} · 锁 ${s.locks.length} · 缓存 ${s.caches.length}${foreign.length ? ` · 不带前缀的：${foreign.join("、")}` : ""}`);
   t.check("崩溃影子的库在（被套着也存得住）", s.dbs.includes(`${PREFIX}.crash`));
   t.check("没注册离线壳", s.sw === 0, `${s.sw} 个`);
+
+  // 加密的一份（7-Zip 是包里自带的）
+  await sealedRoundTrip(t, async () => { const c = await browser.newContext({ acceptDownloads: true, viewport: { width: 1240, height: 840 } });
+    c.on("request", (r) => net.push(r.url())); const p = await c.newPage(); p.on("pageerror", (e) => errs.push(e.message)); await p.goto(`http://localhost:${P1}/`); const fr = await frameOf(p); await ready(fr); await p.waitForTimeout(500); return { page: p, f: fr, close: () => c.close() }; });
 
   // 改过没存关页：挽留框弹不弹（如实记）
   const dirty = (await saveState(f)) === "dirty";

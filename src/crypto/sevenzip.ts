@@ -3,13 +3,14 @@
 // 加密容器的 payload 用它做（AES-256 + 强 KDF + 加密头 -mhe），换来 7-Zip 输密码直接打开
 // （anti-abandonware；ADR-0012 2026-06-12「vendor 7z，兄弟项目有高安全需求」）。
 //
-// **惰性加载**：wasm 1.6MB，绝不在 boot 拉。首次加密/解密用到时才注入 vendored 脚本 + fetch wasm；
+// **惰性加载**：wasm 1.6MB，绝不在 boot 拉。首次加密/解密用到时才注入 vendored 脚本、取 wasm（src/resources.ts，核哈希）；
 //   SW 的 fetch handler 对同源 GET 运行时缓存（msal 同款）→ 用过一次即离线可用。
 //
 // HOST-SEAM：crypto-container（store 底座）调 pack7z/unpack7z；浏览器走默认 loader，
 //   node 测试经 setSevenZipLoader 注入 node 版（require + fs），不碰浏览器路径。
 
 import type { SevenZipModuleFactory } from "../../vendor/7z-wasm/index.d.ts";
+import { getBytes, loadScript } from "../resources.ts";
 
 interface SevenZipConfig {
   factory: SevenZipModuleFactory;
@@ -17,32 +18,26 @@ interface SevenZipConfig {
 }
 type SevenZipLoader = () => Promise<SevenZipConfig>;
 
-const VENDOR_JS = "./vendor/7z-wasm/7zz.umd.js";
-const VENDOR_WASM = "./vendor/7z-wasm/7zz.wasm";
+const VENDOR_JS = "vendor/7z-wasm/7zz.umd.js";
+const VENDOR_WASM = "vendor/7z-wasm/7zz.wasm";
+/** 换 vendor 里的 wasm 时一起换（守卫 test/deployment-guard.test.ts 对着文件算）。 */
+const VENDOR_WASM_SHA256 = "e16c6997e2eaa89575c0dd1f305074be629c3f4d87246244d37fd19debc8a285";
 
 // loader: async () => { factory, wasmBinary }。factory = 7z-wasm 的 SevenZip 模块工厂。
 let _loader: SevenZipLoader = _defaultBrowserLoader;
 let _cached: SevenZipConfig | null = null;   // { factory, wasmBinary }（loader 跑一次即缓存）
 
 /** node 测试注入点（浏览器不调用）。 */
-export function setSevenZipLoader(fn: SevenZipLoader) { _loader = fn; _cached = null; }
+export function setSevenZipLoader(fn: SevenZipLoader) { _loader = fn; _cached = null; _ready = false; }
 
 async function _defaultBrowserLoader(): Promise<SevenZipConfig> {
   // 注入 vendored UMD 脚本（classic script → window.SevenZip 全局工厂）。不 import，保持惰性、不进 bundle。
-  if (!(globalThis as unknown as { SevenZip?: SevenZipModuleFactory }).SevenZip) {
-    await new Promise((resolve, reject) => {
-      const s = document.createElement("script");
-      s.src = VENDOR_JS;
-      s.onload = resolve;
-      s.onerror = () => reject(new Error("7z-wasm script failed to load (offline and never cached?)"));
-      document.head.appendChild(s);
-    });
-  }
-  const factory = (globalThis as unknown as { SevenZip?: SevenZipModuleFactory }).SevenZip;
+  const mounted = () => (globalThis as unknown as { SevenZip?: SevenZipModuleFactory }).SevenZip;
+  if (!mounted()) await loadScript(VENDOR_JS);
+  const factory = mounted();
   if (!factory) throw new Error("7z-wasm factory not mounted (window.SevenZip)");
-  const resp = await fetch(VENDOR_WASM);
-  if (!resp.ok) throw new Error("7z-wasm wasm failed to load: " + resp.status);
-  const wasmBinary = await resp.arrayBuffer();
+  // wasm 从哪来（官网、itch 下载，备用版从旁边的 .data.js 取）由资源读口挑；哈希对上了才交过来
+  const wasmBinary = (await getBytes(VENDOR_WASM, VENDOR_WASM_SHA256)).buffer as ArrayBuffer;
   return { factory, wasmBinary };
 }
 
@@ -55,6 +50,15 @@ async function _config() {
 async function _instance() {
   const { factory, wasmBinary } = await _config();
   return await factory({ print: () => {}, printErr: () => {}, wasmBinary });
+}
+
+let _ready = false;
+/** 7-Zip 起不起得来（文件不在、没有网、浏览器不给跑 wasm）：起不来就抛原因。
+ *  解密的人先叫它：加密库把解密时抛的错一律当成「口令不对」，不先分开就会让人反复输一个对的口令。 */
+export async function assertSevenZip(): Promise<void> {
+  if (_ready) return;
+  try { await _instance(); } catch (e) { throw new Error(`加密用的 7-Zip 没起来：${e instanceof Error ? e.message : String(e)}`, { cause: e }); }
+  _ready = true;
 }
 
 type SevenZipData = Uint8Array | ArrayBuffer | string;

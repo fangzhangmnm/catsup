@@ -3,18 +3,23 @@
 //   · 主程序内联进 index.html（双击打开的页面载不了旁边的 module 文件，内联的可以）；同一个包，不做少功能的另一份。
 //   · 页面安全策略留着：给内联的主程序加一条它自己的哈希（script-src 'sha256-…'），别的照旧。
 //   · 烤 <meta name="deployment" content="local">（双击打开时协议就是 file:，标记是给「把这个文件夹放到别的服务器上」的情况）。
+//   · 运行时才读的 wasm 做成旁边的 <路径>.data.js，用到才载、核哈希（src/resources.ts）：双击打开的页面 fetch 不了旁边的文件。（2026-12-28 Claude Code，首发工单第 2 刀）
 //   · 去掉 manifest 那一行（双击打开用不上）。
 // 用法：node scripts/pack-local.mjs [输出目录，默认 .local-build/CatsUp] [--fresh]     → 文件夹 + 同名 .zip（解开是一个 CatsUp 文件夹）
 import { createHash } from "node:crypto";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { ROOT, MAIN_RE, copySite, bakeMarker, selfCheck, writeFile, zipDir, die } from "./pack-site.mjs";
+import { ROOT, MAIN_RE, RUNTIME_FILES, copySite, bakeMarker, selfCheck, writeFile, zipDir, die } from "./pack-site.mjs";
 
 const args = process.argv.slice(2), fresh = args.includes("--fresh");
 const out = resolve(args.find((a) => !a.startsWith("--")) ?? join(ROOT, ".local-build/CatsUp"));
 const { html, main } = copySite(out, { fresh });
 rmSync(join(out, "dist"), { recursive: true, force: true });   // 主程序内联了，dist/ 不带
 rmSync(join(out, "manifest.webmanifest"), { force: true });
+for (const f of RUNTIME_FILES.filter((x) => x.endsWith(".wasm"))) {
+  const from = join(out, f), bytes = readFileSync(from), line = `(self.__pwaData ??= {})[${JSON.stringify(f)}] = "${bytes.toString("base64")}";\n`;
+  writeFile(`${from}.data.js`, line); rmSync(from);
+}
 
 const mainJs = main.js.replace(/\n\/\/# sourceMappingURL=.*\s*$/, "\n");
 if (/\bimport\s*\(\s*["'`]\.\.?\//.test(mainJs)) die("主程序里有 import() 旁边的文件：备用版里载不到");

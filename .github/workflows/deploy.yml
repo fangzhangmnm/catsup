@@ -4,7 +4,7 @@
 # 各分支自己已经 commit 好构建产物（dist/catsup-<hash>.mjs，scripts/build.sh 产出）。
 # 本 workflow 只做「组合两分支 → upload」，不重 build。
 # prod 分支不存在时（0.3 纪元还没 push 过 prod）：根只放一张「尚未发布」占位页，/dev/ 照常。
-# ⚠ 改运行时 fetch 的根目录 asset 要同时改三处：SW 的 STATIC_PRECACHE、下面的文件清单（含 compose 的目录列表 dist/assets/vendor）、（若有）离线测试。
+# ⚠ 改运行时 fetch 的根目录 asset 要同时改三处：SW 的 STATIC_PRECACHE、下面的文件清单（含 compose 的目录列表 dist/assets/vendor）、（若有）离线测试。漏了 = 单测 test/deployment-guard.test.ts 红。
 name: Deploy Pages
 
 on:
@@ -46,7 +46,7 @@ jobs:
         run: |
           mkdir -p site/dev
           compose() {   # $1 = 源树, $2 = 目标目录
-            for f in index.html manifest.webmanifest service-worker.js styles.css \
+            for f in index.html manifest.webmanifest service-worker.js styles.css boot-guard.js \
                      icon-192.png icon-512.png apple-touch-icon-180.png; do
               cp -p "$1/$f" "$2/" 2>/dev/null || echo "::warning::$1 缺 $f —— $2 上会 404"
             done

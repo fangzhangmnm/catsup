@@ -28,7 +28,7 @@ export interface InteractionActionItem {
     readonly hint?: string;
     /** 悬停提示：这一项做什么（菜单里说明不写在行尾，行尾只放快捷键；2026-12-10）。 */
     readonly tip?: string;
-    /** 放进哪一项的子菜单（那一项的 id；页面这一级递进来的项挂到文档那几项底下用，比如「导出模型」挂在「导出…」底下；2026-12-10）。 */
+    /** 放进哪一项的子菜单（那一项的 id；页面这一级递进来的项挂到文档那几项底下用，比如导出模型挂在「导出…」底下；2026-12-10。导出模型还没做，2026-12-28 起没有项在用）。 */
     readonly into?: string;
     /** held = 手上的模式工具（实心）；shortcut = 进着的快捷工具（空心）；on = 开着。 */
     readonly state?: "held" | "shortcut" | "on";
@@ -392,7 +392,7 @@ export type ListAction = {
 /** 层级那张清单的名字（display.lists 的键、list 的第一个参数）；开关它的窗 = act(HIERARCHY_WINDOW)。 */
 export declare const HIERARCHY_LIST = "hierarchy";
 export declare const HIERARCHY_WINDOW = "window.hierarchy";
-/** ☰ 文件页「导出…」那一项（子菜单：一份副本、模型）；页面这一级的导出项写 into: EXPORT_MENU 挂进去。 */
+/** ☰ 文件页「导出…」那一项（子菜单：一份副本）；页面这一级的导出项写 into: EXPORT_MENU 挂进去。 */
 export declare const EXPORT_MENU = "doc.exportMenu";
 /** 大纲窗（Outliner；2026-12-10 user 定的叫法，之前叫大纲窗）的几页 = 标题栏上的页签（2026-12-10 起；之前是标题的下拉）：所有页同住一扇窗、一次开着一页。
  *  开关这扇窗 = act(HIERARCHY_WINDOW)（开的是上次那一页）；换页 = list(开着的那一张, { kind: "page", page })。

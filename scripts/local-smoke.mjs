@@ -2,12 +2,13 @@
 // created 2026-12-02 by Claude Fable 5.2（上岸表第 136 件）。家族规则书第 3.5 节末、第 4 节第 11 项；样板 = 写歌仓 tools/local-smoke.mjs。
 //   核：页面起得来（内联的主程序过得了页面安全策略）、认成备用版、开局说官网在哪、改一笔、存 = 下载、没存就关掉再开时问要不要恢复（崩溃影子存得住）、
 //       浏览器里存的名字全带自家前缀、存不住的浏览器多说一句「没测过、存不住」。
+//       加密的一份：导出、换空白浏览器打开、口令错、内容一样；7-Zip 的文件少了、坏了的时候说的是它，不说口令不对（首发工单第 2 刀）。
 //   没核到的：系统的保存框（无头浏览器点不了系统的框，这里把它拿掉，走下载那条路）；Safari。
 // 用法：node scripts/pack-local.mjs [--fresh] && node scripts/local-smoke.mjs [--dir=.local-build/CatsUp]
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadPlaywright, LAUNCH, PREFIX, tally, ready, notices, storageNames, editOnce, saveState, hide, repo } from "./deploy-fixture-kit.mjs";
+import { loadPlaywright, LAUNCH, PREFIX, tally, ready, notices, storageNames, editOnce, saveState, hide, repo, sealedRoundTrip, openSealed } from "./deploy-fixture-kit.mjs";
 
 const DIR = resolve(repo, process.argv.find((a) => a.startsWith("--dir="))?.slice(6) ?? ".local-build/CatsUp");
 const URL_ = pathToFileURL(join(DIR, "index.html")).href;
@@ -58,6 +59,22 @@ try {
   const off = (await notices(p2)).find((x) => x.text.includes("存不住"));
   t.check("存不住的浏览器：页面照样起来，说一句「没测过、存不住」，带「报告问题」", !!off && off.text.includes("没测过") && off.buttons.includes("报告问题"), off?.text ?? "没说");
   await ctx2.close();
+
+  // 加密的一份（7-Zip 从旁边的 .data.js 载）
+  const fresh = async () => { const c = await browser.newContext({ acceptDownloads: true, viewport: { width: 1240, height: 840 } });
+    await c.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
+    c.on("request", (r) => { if (!/^(file|data|blob):/.test(r.url())) net.push(r.url()); });
+    const p = await c.newPage(); p.on("pageerror", (e) => errs.push(e.message)); await p.goto(URL_); await ready(p); await p.waitForTimeout(500); return { page: p, f: p, close: () => c.close() }; };
+  const { sealed, pw } = await sealedRoundTrip(t, fresh);
+  const data = join(DIR, "vendor/7z-wasm/7zz.wasm.data.js"), good = readFileSync(data, "utf8");
+  try {
+    renameSync(data, `${data}.away`);
+    let x = await fresh(), s1 = (await openSealed(x.page, x.f, sealed, [pw]))[0]; await x.close();
+    t.check("7-Zip 的文件少了：说的是 7-Zip，不说口令不对", /7-Zip/.test(s1) && !/口令不对/.test(s1), s1);
+    writeFileSync(data, good.replace(/A(?=[^A]*$)/, "B"));
+    x = await fresh(); const s2 = (await openSealed(x.page, x.f, sealed, [pw]))[0]; await x.close();
+    t.check("7-Zip 的文件坏了一个字节：哈希对不上，不拿它解", /哈希对不上/.test(s2), s2);
+  } finally { writeFileSync(data, good); rmSync(`${data}.away`, { force: true }); }
 
   t.check("没往外网发请求", net.length === 0, [...new Set(net)].slice(0, 3).join("、"));
   t.check("页面没报错（页面安全策略没拦主程序）", errs.length === 0, errs.slice(0, 3).join(" | "));
