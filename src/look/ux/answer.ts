@@ -52,7 +52,7 @@ export interface UxAnswer {
 export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> { readonly scrub?: number; readonly warn?: number }
 export interface UxPreferences { readonly selection: DeviceSelection | null }
 
-/** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
+/** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线、点被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
 export interface UxSwitches {
   readonly reveals_occluded: readonly UxWord[];
   /** 这个词跟哪一组换档；null = 不分档（样子表里写着画在哪一步）。 */
@@ -147,8 +147,8 @@ const INK: readonly UxWord[] = ["edit_edge", "edit_point", "soft_edge"];
 /** 没选中的和外面变淡：不归这一套。 */
 const PLAIN: readonly UxWord[] = ["edit_edge", "edit_point", "soft_edge", "outside"];
 
-/** 被挡住的那一段也画的线，那一段涂多浓。 */
-const OCCLUDED_ALPHA = 0.35;
+/** 被挡住的也画的线、点，被挡住的那一段涂多浓。点只有几个像素大，照线那么淡就和经过它的线分不开（2026-12-28 看着图定的）。 */
+const OCCLUDED_ALPHA = { line: 0.35, point: 0.7 } as const;
 
 /** 选中的那一套最后是哪一套：画风推荐的，本机的选中色整组换（标了 keep 的不换）；将删、检查撞色时让开。 */
 function finalSelection(look: SelectionSet, device: DeviceSelection | null): Omit<SelectionSet, "keep"> & { readonly scrub: number } {
@@ -225,10 +225,10 @@ export function uxLookOf(facts: LookFacts, prefs: UxPreferences, switches: UxSwi
       if (!style) throw new Error(`画风的函数没有答「${q.word}」的 ${q.part ?? q.primitive}（src/look/ux/answer.ts 的 STYLES）`);
       if (!ring && shaped(q.word, q.feel_per_render_pixel)) return shapedAnswer(q);
       const covers = q.primitive === "face" && (q.word === "selected" || q.word === "active" || q.word === "hover");
-      const faint = q.primitive === "line" && switches.reveals_occluded.includes(q.word);
+      const faint = (q.primitive === "line" || q.primitive === "point") && switches.reveals_occluded.includes(q.word) ? OCCLUDED_ALPHA[q.primitive] : null;
       const g = switches.tier_group(q.word), tier = g && switches.tiers[g], pass = !g || !tier ? style.pass : PASS[tier === "auto" ? autoOf(g, q.feel_per_render_pixel) : tier];
       const square = pass !== "after_screen" && (q.feel_per_render_pixel ?? 0) >= SQUARE_FROM && SQUARE_PARTS.includes(q.part);
-      return { ...style, pass, color: facts.lit !== null && pass === "after_screen" && INK.includes(q.word) ? facts.lit : color(q, pass === "with_content" ? quantized : in_color), ...(covers ? { alpha: FACE_ALPHA } : {}), ...(square ? { shape: "pixel_square" as const, size_cells: SQUARE_CELLS } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint ? { occluded: "faint" as const, occluded_alpha: OCCLUDED_ALPHA } : {}) };
+      return { ...style, pass, color: facts.lit !== null && pass === "after_screen" && INK.includes(q.word) ? facts.lit : color(q, pass === "with_content" ? quantized : in_color), ...(covers ? { alpha: FACE_ALPHA } : {}), ...(square ? { shape: "pixel_square" as const, size_cells: SQUARE_CELLS } : {}), ...(ring ? { shape: "outline" as const } : {}), ...(faint !== null ? { occluded: "faint" as const, occluded_alpha: faint } : {}) };
     },
   };
 }
