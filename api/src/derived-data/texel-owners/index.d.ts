@@ -42,6 +42,8 @@ export interface TexelOwnersKind {
     column(tables: AttributeTables, name: string): ArrayLike<number> | null;
     touched(a: AssetTouched, name: string): boolean;
 }
+/** 一块多边形（一圈角，u、v 两个一组）和格 (x, y)：格的中心在里面 = "inside"，中心不在、但够得着 = "edge"，够不着 = null（定义 ②）。纯函数，不看归谁。 */
+export declare function polygonReachesCell(ring: ArrayLike<number>, x: number, y: number): "inside" | "edge" | null;
 /** 平面上的一点 (u, v) 在这张面上的空间位置（定义 ⑥）。这张面的三角形在平面上都没有面积 = null。纯函数：有没有位置由叫的人先问。 */
 export declare function positionOnFace(t: DerivedTriMesh, uv: ArrayLike<number>, face: number, u: number, v: number): readonly [number, number, number] | null;
 /** 一张小面的多边形（u、v 两个一组）够不够得着格 (x, y)（定义 ②）：够得着 = 取样点 [u, v]（定义 ③）；够不着 = null。纯函数，笔也叫它（绘制返工工单第 13 刀，2026-12-16）。 */

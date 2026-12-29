@@ -2177,3 +2177,22 @@ UX 表第 101、103 件。给上一步打数不另开一条流程，复用手势
 | 一笔当中画布长大 | 换一对大的图，画过的那一块在显卡上照搬，接着攒 | 画布的面积，不随笔尖的个数 |
 
 显卡画面：渲染引擎交 `{ gl, generation() }` → 总接线递 → 画的底座（`painting-graphics.ts`）、绘制的底座（`stroke-coverage-graphics.ts`）。
+
+## 追记 2026-12-28（Claude Code）：同一个定义里 face 换了，画跟上；删除一个 UV map
+
+起因 = user 12-28 报的「突然白一块，有时候白了之后填色也填不了」。和「face 到了另一个定义」（`src/systems/api/faces-arrived.ts`）是一对：那边 = 换了定义，这边 = 还在同一个定义里。
+要成立的一句话（每张面一块 chart 的 UV map）：一张面的 uv 是一块不折起来的 chart，一格 texel 只归一张面。
+
+| 哪个操作 | 走哪条 | 亚种参数 |
+|---|---|---|
+| 自由建模每条改 face 的命令（溶解、有限溶解、挤出带 `dissolve_ortho`、复制……）、应用修改器（`mesh.replace_all`） | `runFreeform` 做完 → `announceFacesChanged`（`src/systems/api/faces-changed.ts`）→ 照声明逐家叫，现在只有 `paint.faces_changed` | `born` = 新长的 face；`joined` = 并出来的 face 和它是哪几块并成的（命令开始时的角、位置、角上的列） |
+| 右边窗里「删除」 | `paint.delete_uv_map` → 拿掉 `image_mapping` 里照它的行 → `auto_uv.delete_policy` → `document.asset.delete_attribute` | `uv_map`；image 留着，归「清理没人用的」 |
+
+| 步（`paint.faces_changed`，每个有画的 UV map 一遍） | 干什么 | 碰多少 |
+|---|---|---|
+| 并出来的面折没折 | 几块在平面上连不连成一片（共着两个点以上、uv 一样）；连着 = 不动 | 随并掉的块 |
+| 折了的：`auto_uv.unwrap_pack` → 搬画 | 重铺一块；每个新 texel → 空间里的位置 → 最近的那一块 → 老的 uv，取最近的一格；没有 uv 的一块 = 空白 | 随这几张面的 texel；找空地随全部 chart |
+| 抄出来的面：`paint.pack_remap` | 和别的面占着同一块 uv 的，chart 整格平移到空地、texel 逐字节抄；同一张 image，画布只往大长 | 比 uv 随全部面；抄的 texel 随抄出来的面 |
+
+手动的 UV map、这个程序画不了的图 = uv 和画都不动，说 `paintNotFollowed`。图还没解开 = 整条命令不做。
+拖着复制时每一帧整条重做（手势的规矩），找空地和比 uv 那两步随全部面涨。

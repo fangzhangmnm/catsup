@@ -5,7 +5,7 @@
 每条命令从哪个不靠键盘的入口叫得到（UX 表第 5 件；user 11-30「小白模式争取可以不用键盘可以做全量操作」「做成一条能机械查的规矩 红了不拦」「先默认所有命令全部下架」）。键盘入口不在这一页。
 上架登记 = `src/user-space/command-shelf.ts`（现有入口）+ `src/freeform/tools/context-menu.ts`（自由建模的右键菜单，菜单照它生成）；不上架的组 = `asset`（只给程序和指令接口用）。
 
-一共 152 条命令：上架了 53 条，没上架 98 条，不上架 1 条。
+一共 157 条命令：上架了 54 条，没上架 102 条，不上架 1 条。
 
 ## 登记对不上的
 
@@ -13,7 +13,7 @@
 - `modifier.add`（右键点在一个部件上、点在点边面上、空处（那个定义还没有对称 / 细分）› 层次编辑 › 加对称（轴在马后炮里改）、加细分（级数在马后炮里改））：`src/user-space/tools/hierarchy-items.ts` 里没写着这条命令的名字
 - `modifier.set`（物件设置窗口 › 修改器那一页 › 一个条目的「开着」和参数的格子）：`src/user-space/interaction/object-sections/modifiers.ts` 里没写着这条命令的名字
 
-## 上架了（53 条）
+## 上架了（54 条）
 
 | 命令 | 入口 |
 | --- | --- |
@@ -46,8 +46,9 @@
 | `paint.clear_layer` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 清空内容 |
 | `paint.color_balance` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 色彩平衡… |
 | `paint.curves` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 曲线… |
+| `paint.delete_uv_map` | 物件设置窗口：物件设置窗口 › 绘制那一页 › 一个 UV map 那一节的「删除」 |
 | `paint.duplicate_layer` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 复制图层 |
-| `paint.fill` | 工具栏：工具栏 › 油漆桶（绘制模式） |
+| `paint.flood_fill` | 工具栏：工具栏 › 油漆桶（绘制模式） |
 | `paint.gradient_map` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 渐变映射… |
 | `paint.hue_saturation` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 色相 / 饱和度 / 亮度… |
 | `paint.merge_all_to_new_layer` | 大纲窗：大纲窗 › 图层页 › 一个图层的「…」› 合并全部为新层 |
@@ -71,10 +72,11 @@
 | `selection.replace_parent` | 右键菜单：只选着一个部件，右键点在它上（大纲窗里那一行的「…」同样）› 父子和原点 › 顶替父物体 |
 | `selection.transform` | 工具栏：工具栏 › 变换 |
 
-## 没上架：还没有不靠键盘的入口（98 条）
+## 没上架：还没有不靠键盘的入口（102 条）
 
 | 命令 | 做什么 |
 | --- | --- |
+| `auto_uv.delete_policy` | Forgets a UV map: removes its entry from the definition's property uv_policy (whatever its method, manual included), and the face attribute the entry reads its density scale from, unless another entry reads it too. |
 | `auto_uv.delete_uvs` | Deletes the UVs of the given faces (uv.delete_uvs) when this UV map is given to auto uv: they have no UVs afterwards and get new ones when next painted. |
 | `auto_uv.faces_arrived` | What auto uv declares for faces that arrived in another definition (called by the orchestrating commands; the face attributes were already copied as numbers): for every UV map whose uv_policy entry in the source names a density scale attribute, the entry here names it too, so the scales that came along count. |
 | `auto_uv.pack` | Packs charts by the UV map's policy: moves the charts of the given faces to free places in the atlas by whole texels (uv.pack), keeping pack.margin texels between charts, with the method and margin of the UV map's uv_policy entry. |
@@ -145,8 +147,10 @@
 | `modifier.faces_arrived` | What the modifier system declares for faces that arrived in another definition (called by the orchestrating commands; see selection.create_parent's arrival_options). |
 | `paint.add_group` | Adds an empty layer group to the image of one entry of image_mapping (opacity 1, normal blending). |
 | `paint.add_image` | Starts painting: adds a blank image owned by one entry of the definition's image_mapping, makes the UV map if it is not there, and gives every face that has no UVs in it UVs (auto_uv.unwrap_pack, with the method and texel_density given here, which auto uv then remembers for the UV map). |
-| `paint.add_layer` | Adds an empty layer to the image of one entry of image_mapping. |
+| `paint.add_layer` | Adds a layer to the image of one entry of image_mapping: empty, or (pixels and rect given) with these pixels. |
 | `paint.faces_arrived` | What the paint system declares for faces that arrived in another definition (called by the orchestrating commands: part.explode, part.join, selection.create_parent, selection.duplicate with dest_path, selection.explode; the faces' UVs were already copied as numbers): the paint follows. |
+| `paint.faces_changed` | What the paint system declares for faces that changed inside one definition (called by the geometry's own commands when they are done): the paint follows, in the same images. |
+| `paint.fill` | Fills every texel of the given faces with one opaque color, or clears them (erase), in one layer of the image of one entry of image_mapping. |
 | `paint.merge_group` | Composites one layer group of the image of one entry of image_mapping into one layer that takes its place, its name and its settings (pass-through becomes normal); the group and the layers in it are gone. |
 | `paint.move_into_group` | Moves one layer or one layer group of the image of one entry of image_mapping into a layer group, keeping what is above what: coming from below the group it lands at the bottom of the group, coming from above it lands on top. |
 | `paint.move_layer` | Moves one layer or one layer group of the image of one entry of image_mapping to another place in the order layers are composited in: within the group it is in (or the outermost level), into another group, or out to the outermost level. |
@@ -156,6 +160,7 @@
 | `paint.remove_layer` | Removes one layer of the image of one entry of image_mapping, with what is painted on it; or one layer group, with everything in it (if no layer is left, the image gets one blank layer). |
 | `paint.set_background` | Changes the background of the image of one entry of image_mapping: its color, whether it shows. |
 | `paint.set_layer` | Changes one layer or one layer group of the image of one entry of image_mapping: its name, whether it is visible, its opacity, its blend mode, its clipping mask, its alpha lock. |
+| `paint.set_reference_layer` | Says which layer of the image of one entry of image_mapping is its reference layer: paint.flood_fill reads colors there instead of in the layer it fills, so lines on one layer bound what is filled on another. |
 | `paint.stroke` | One stroke: the tips (spheres in the definition's own space) leave paint on the image of one entry of image_mapping, wherever the surface (as displayed: mirrored and subdivided faces included) lies inside them. |
 | `paint.ungroup` | Takes one layer group of the image of one entry of image_mapping apart: what is in it moves to where the group was, in the same order, and the group is gone, with its opacity, blend mode, visibility and clipping mask. |
 | `paint.unwrap_pack_remap` | auto_uv.unwrap_pack (uv.unwrap_pack with the UV map's policy), then every image painted along the UV map follows: the texels of faces that had UVs are resampled with filter (or copied byte for byte where a face only moved by whole texels), and the texels of faces that had none are cleared. |

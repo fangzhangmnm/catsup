@@ -116,6 +116,32 @@ const ADD_IMAGE = defineCommand({
   },
 });
 
+// ───── 拿掉重来
+
+/** user 12-28：「重排和改分辨率之外能不能加一个拿掉重来的，叫做删除」= 这个物体的这套 UV 和照它画的画一起拿掉，回到没开始画的样子，下一笔从头铺。
+ *  照这个 UV map 的行都拿掉。行带着的 image 不删：没人用了，归「清理没人用的」（不许哪个动词顺手删掉别的条目）。手动的 UV map 也一样。 */
+const DELETE_UV_MAP = defineCommand({
+  name: "paint.delete_uv_map",
+  doc: "Takes a UV map and the paint along it off the definition, back to before painting started: the entries of image_mapping that read this UV map, what auto uv remembers for it (auto_uv.delete_policy) and the corner attribute itself. The images of those entries stay in the document with no user (asset.delete_orphans cleans them up). The next paint.add_image starts from nothing. Returns { images }: the images no longer used here.",
+  params: { asset: P_GUID, uv_map: { schema: { kind: "string" }, doc: `The UV map (a corner attribute in ${PIXEL_UNIT}).` } },
+  run(ctx, args): { readonly images: readonly Guid[] } {
+    const C = "paint.delete_uv_map", r = ctx.reader, guid = args.asset, column = args.uv_map;
+    meshOf(C, r, guid);
+    const whole = (r.find(guid, []) as Dict | undefined)?.[IMAGE_MAPPING], along = readImageMapping(whole).filter((x) => x.uv === column), have = pixelColumn(r, guid, column);
+    if (have === "notPixels") cancel(C, "uvColumnNotPixels", { guid, column }, `corner column ${JSON.stringify(column)} is not two decimal numbers per corner in ${PIXEL_UNIT}`);
+    if (along.length) {
+      const items = (whole as Dict)[IMAGE_MAPPING_ITEMS] as Dict;
+      // 一行都不剩、也没有不认识的键 = 连 property 一起拿掉
+      if (Object.keys(items).length === along.length && Object.keys(whole as Dict).length === 1) call(ctx, "document.asset.delete_property_values", { asset: guid, at: [], ids: [IMAGE_MAPPING] });
+      else call(ctx, "document.asset.delete_property_values", { asset: guid, at: [IMAGE_MAPPING, IMAGE_MAPPING_ITEMS], ids: along.map((x) => x.name) });
+    }
+    const forgot = call(ctx, "auto_uv.delete_policy", { asset: guid, uv_map: column }) as { readonly deleted: boolean };
+    if (have === "ok") call(ctx, "document.asset.delete_attribute", { asset: guid, domain: "corner", attribute: column });
+    if (!along.length && !forgot.deleted && have !== "ok") cancel(C, "uvMapNotThere", { guid, column }, `${guid} has no UV map ${JSON.stringify(column)}`);
+    return { images: along.flatMap((x) => (x.image === null ? [] : [x.image as Guid])) };
+  },
+});
+
 // ───── 一笔
 
 /** 这几张存着的面要位置（叫 auto uv 铺），新得到位置的面落到的 texel 在照这个 UV map 画的每张图上清成空白、画布长到够大（搬 texel 的那个函数；这几张面 before 里没有位置，所以只有「清」）。
@@ -228,5 +254,5 @@ const STROKE = defineCommand({
 });
 
 /** 绘制系统的命令。 */
-export const PAINT_COMMANDS = Object.freeze([ADD_IMAGE, STROKE] as const);
+export const PAINT_COMMANDS = Object.freeze([ADD_IMAGE, DELETE_UV_MAP, STROKE] as const);
 declare module "../api/registry.ts" { interface ApiCommandMap extends CommandMapOf<typeof PAINT_COMMANDS> {} }

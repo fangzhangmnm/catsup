@@ -155,4 +155,8 @@ export type JoinRegionBlock = "notManifold" | "badBoundary";
 export type JoinEdgesBlock = "loosePoint" | "endPoint" | "junction" | "doubleEdge" | "faceOffEdges";
 
 /** 建面时说的来历（设计第二节第 1 条）：照着一张面 / 挨着一张面；不给 = 凭空。 */
-export type FaceHow = { readonly from: number } | { readonly near: number };
+export type FaceHow = { readonly from: number; /** 新面不在照着的那张面上（桥接、放样长出来的）：grown 是 default_value 的角上的列照凭空办，不拿老面上的数往外推（2026-12-28 Claude Code）。 */ readonly off?: true } | { readonly near: number };
+/** 并出来的一张面里的一块：命令开始时的一张老面（一圈点、那时的位置、角上宽 2 的 linear 的列那时的值）；这条命令里长出来的 = values 是空的。 */
+export interface JoinedPiece { readonly points: readonly number[]; readonly positions: readonly number[]; readonly values: Readonly<Record<string, readonly (readonly number[])[]>> }
+/** 这条命令里几张面并成的、现在还活着的一张面：现在这一圈角的行和位置（米，三个一组），和它是哪几块并成的（两块以上）。 */
+export interface JoinedFace { readonly face: number; readonly corners: readonly number[]; readonly positions: readonly number[]; readonly pieces: readonly JoinedPiece[] }

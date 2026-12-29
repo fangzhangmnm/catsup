@@ -23,7 +23,7 @@ import type { AssetReader, Guid, OpenTable, OpenTables } from "../../document-mo
 import { cellFromNothing, type ColumnSpec } from "../../document-model/undo/index.ts";
 import type { BaseDomain, Cell, Cells, MeshBase, OtherColumn, RingSlot } from "./base.ts";
 import { editMeshOver, type EditMeshOptions } from "./edit-mesh-core.ts";
-import type { EditMesh, MeshComment, MeshView } from "./edit-mesh.ts";
+import type { EditMesh, JoinedFace, MeshComment, MeshView } from "./edit-mesh.ts";
 
 import { MESH_ACTIVE_TABLE, MESH_GEOMETRY_TYPE, activeSelectionOf, geometryTypeName, type ActiveSelection } from "../../document-model/geometry-type/index.ts";
 import { pointPositionPerMeterOf } from "../../../lib/mesh/index.ts";   // 一米是多少格（上岸表第 97 件）
@@ -61,6 +61,8 @@ export const ATOMS: readonly { readonly name: string; readonly method: string; r
 type Domain3 = "point" | "edge" | "face";
 /** 胶水拿到的（算法拿不到）：写列的口、这条命令的账。 */
 export interface MeshGlue {
+  /** 开的是哪样东西。 */
+  readonly asset: Guid;
   readonly columns: {
     /** 读值：这几行这一列现在的值；列不在 = null（上岸表第 127 件：格没有空着的，null 只剩这一种意思）。 */
     read(domain: Domain3, column: string, rows: readonly number[]): (number | null)[];
@@ -78,7 +80,7 @@ export interface MeshGlue {
   /** 这条命令的账：新长了哪些（这一条命令里新生、现在还活着的行）、算法记下的抱怨。 */
   /** 命令做完那一下叫一次（commands.ts 的 def 叫，命令里不各写一遍）：开引擎时递了 correctFaceAttributes = 被挪过的 point 上的 corner 照位置重新取值（./edit-mesh-core.ts 的 finish）；没递 = 什么都不做。 */
   readonly faceAttributes: { correct(): void };
-  readonly book: { born(domain: Domain3): number[]; readonly comments: readonly MeshComment[]; /** 这条命令里被夹在坐标面上的挪动有几下（ClipPlane；一个点挪两回算两下）。 */ clipped(): number };
+  readonly book: { born(domain: Domain3): number[]; /** 这条命令里几张面并成的、现在还活着的面，各是哪几块并成的（./edit-mesh.ts 的 JoinedFace）。命令做完那一下问。 */ joined(): readonly JoinedFace[]; readonly comments: readonly MeshComment[]; /** 这条命令里被夹在坐标面上的挪动有几下（ClipPlane；一个点挪两回算两下）。 */ clipped(): number };
 }
 
 /** 一条命令写一份 mesh 时手上的两样（元婴返工工单第 6 刀）：元婴的读的面、开着的命令给的把手（只绑着这条命令点名的那几样东西）。 */
@@ -482,7 +484,7 @@ export function openEditMesh(S: MeshTables, g: Guid, clip: readonly ClipPlane[] 
   const o = openTableBase(w, g, S);
   const startEnd = { point: o.tab("point")?.end ?? 0, edge: o.tab("edge")?.end ?? 0, face: o.tab("face")?.end ?? 0 };
   const clipped = { n: 0, off: false };
-  const { mesh, comments, finish } = editMeshOver(clip.length ? clipping(o.base, clip, clipped) : o.base, "atoms", options);
+  const { mesh, comments, finish, joinedFaces } = editMeshOver(clip.length ? clipping(o.base, clip, clipped) : o.base, "atoms", options);
   const t = (d: BaseDomain) => o.tab(d);
   // 胶水的读、写不查活不活（第 113 件）：行号是命令层查过的、或者这条命令的账（book.born）给的；写到容器的格由容器查。有限数也归容器。
   const write: MeshGlue["columns"]["write"] = (domain, declared, rows, values) => {
@@ -532,9 +534,10 @@ export function openEditMesh(S: MeshTables, g: Guid, clip: readonly ClipPlane[] 
     if (!alive || read(now.domain, "selected", [now.row])[0] !== 1) setActive(null);
   };
   const glue: MeshGlue = {
+    asset: g,
     columns: { read, write },
     active: { get: () => activeSelectionOf(w, g), set: setActive, settle: settleActive },
-    book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments, clipped: () => clipped.n },
+    book: { born: (d) => { const tb = t(d), out: number[] = []; if (tb) for (let x = startEnd[d]; x < tb.end; x++) if (tb.alive(x)) out.push(x); return out; }, comments, clipped: () => clipped.n, joined: joinedFaces },
     faceAttributes: { correct: finish },
     clip: { planes: clip, free<T>(fn: () => T): T { const was = clipped.off; clipped.off = true; try { return fn(); } finally { clipped.off = was; } } },
   };

@@ -172,7 +172,7 @@ function bridgePair(A: EditMesh, a0: EdgeLoop, b0: EdgeLoop, merge: boolean, mer
     const ring = vb !== vbn ? [vb, vbn, van, va] : [vb, van, va];
     const dup = vb !== vbn ? (vb === van || vb === va || vbn === van || vbn === va) : (vb === van || vb === va);   // USE_DUPLICATE_FACE_VERT_CHECK
     if (!dup && !faceExists(A, ring)) {
-      const how: FaceHow | undefined = ex >= 0 ? { from: ex } : undefined;
+      const how: FaceHow | undefined = ex >= 0 ? { from: ex, off: true } : undefined;
       const r = A.buildFaces([ring], [how]);
       const f = r.faces[0];
       pairFaces.push(f);

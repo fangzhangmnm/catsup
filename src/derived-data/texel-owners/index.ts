@@ -132,6 +132,10 @@ function reach(P: Float64Array, x: number, y: number): boolean {
   return true;
 }
 
+/** 一块多边形（一圈角，u、v 两个一组）和格 (x, y)：格的中心在里面 = "inside"，中心不在、但够得着 = "edge"，够不着 = null（定义 ②）。纯函数，不看归谁。 */
+export function polygonReachesCell(ring: ArrayLike<number>, x: number, y: number): "inside" | "edge" | null {
+  return reach(ring as Float64Array, x, y) ? (reachD < 0 ? "inside" : "edge") : null;
+}
 /** 平面上的一点 (u, v) 在这张面上的空间位置（定义 ⑥）。这张面的三角形在平面上都没有面积 = null。纯函数：有没有位置由叫的人先问。 */
 export function positionOnFace(t: DerivedTriMesh, uv: ArrayLike<number>, face: number, u: number, v: number): readonly [number, number, number] | null {
   const s = t.ringStart[face];

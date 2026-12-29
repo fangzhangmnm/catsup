@@ -2,7 +2,7 @@
 
 <!-- 生成物：scripts/gen-commands.mts 照 APIRegistry 写的，不手改；过期 = test/command-replay.test.ts 红。 -->
 
-一共 154 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
+一共 157 条，按程序在哪一层分三段，段里照名字排；最后一段是历史的 2 个动作，不是命令。参数不是字典、多出来的键、少了必有的键、样子不对，APIRegistry 先拒（说一句 badArgs，「<名字>: …」），什么都没写；样子之外的检查（在不在、重没重）在各条命令自己里。
 
 参数的样子（十二种）：guid = 小写 8-4-4-4-12；string = 非空的字符串；number；boolean；json = 任何 JSON；list = 清单，默认非空（「可以空」另写；「不许重」= 里面不许有一样的）；map = 字典，键是 guid 或 string，默认非空（「可以空」另写）；tuple = 定长的清单，一格一种样子；record = 固定键的字典（多出来的键、少了必有的键都不对；带 ? 的键可省）；a | b = 几种样子里合上一种就算对；numbers<f64 / f32 / i32 / u8> = 数的数组（类型化数组或者普通的数的清单）；buffers = 名字 → 类型化数组的字典，只看是哪种数组、不看里面的数。类型化数组收这几种：8、16、32 位的整数（有符号、无符号）、Uint8ClampedArray、Float32Array、Float64Array。
 
@@ -13,13 +13,13 @@
 API 总的号：2.3.0
 
 - `asset` 1.0.0（系统层）
-- `auto_uv` 1.5.0（系统层）
+- `auto_uv` 1.6.0（系统层）
 - `document.asset` 2.4.0（文件模型 API）
 - `document.part` 2.0.0（文件模型 API）
 - `history` 1.0.0（文件模型 API）
-- `mesh` 2.1.2（系统层）
+- `mesh` 2.1.3（系统层）
 - `modifier` 2.3.0（系统层）
-- `paint` 3.14.0（系统层）
+- `paint` 3.15.0（系统层）
 - `part` 2.3.0（系统层）
 - `selection` 2.5.0（系统层）
 - `uv` 2.3.0（系统层）
@@ -339,7 +339,7 @@ Sets one property on each of the given parts: one value per part (`values`), or 
   - `values`（可省）：list of json — One value per part, in the same order.
   - `value`（可省）：json — One value for every part.
 
-## 系统层（125 条）
+## 系统层（128 条）
 
 一条系统层的命令 = 一段程序：拿到的只有读的入口、「叫一条命令」和开着的命令的把手（只绑着点名的几样东西的表），拿不到元婴的写入口。
 
@@ -350,6 +350,15 @@ Delete definitions and images that nothing in use points at. The list is explici
 - 模块：asset
 - 参数：
   - `assets`（必有）：list of guid（不许重） — The definitions and images to delete.
+
+### auto_uv.delete_policy
+
+Forgets a UV map: removes its entry from the definition's property uv_policy (whatever its method, manual included), and the face attribute the entry reads its density scale from, unless another entry reads it too. The property goes away with its last entry. The UVs themselves are not touched. No entry = nothing to do. Returns { deleted }.
+
+- 模块：auto_uv
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute) that holds the UVs: two decimal numbers (u, v) per corner, in texels.
 
 ### auto_uv.delete_uvs
 
@@ -1269,6 +1278,15 @@ Maps the old channel values of one layer of the image of one entry of image_mapp
   - `green`（可省）：list of record { t, v, in_mode?, out_mode?, in_tangent?, out_tangent?, in_weight?, out_weight? } — Green: keys in order of t. Default: no change.
   - `blue`（可省）：list of record { t, v, in_mode?, out_mode?, in_tangent?, out_tangent?, in_weight?, out_weight? } — Blue: keys in order of t. Default: no change.
 
+### paint.delete_uv_map
+
+Takes a UV map and the paint along it off the definition, back to before painting started: the entries of image_mapping that read this UV map, what auto uv remembers for it (auto_uv.delete_policy) and the corner attribute itself. The images of those entries stay in the document with no user (asset.delete_orphans cleans them up). The next paint.add_image starts from nothing. Returns { images }: the images no longer used here.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition (a mesh).
+  - `uv_map`（必有）：string — The UV map (a corner attribute in px).
+
 ### paint.duplicate_layer
 
 Puts a copy of one layer, or of one layer group with everything in it, of the image of one entry of image_mapping right above it: same pixels, name, visibility, opacity and blend mode. Does nothing and says layerNotFound if it is not a layer or a group of the image, tooManyLayers if the image already holds as many layers as it can. Returns { layer }: the id of the copy.
@@ -1290,6 +1308,16 @@ What the paint system declares for faces that arrived in another definition (cal
   - `faces`（必有）：list of number（可以空） — The faces in dest (element indices).
   - `moved`（必有）：boolean — true = the faces are gone from the source (separate); false = the source still has them (duplicate, explode).
   - `options`（可省）：json — { new_images?: guids for images that have to be made in dest; layers?: by_name (default) or all_new }.
+
+### paint.faces_changed
+
+What the paint system declares for faces that changed inside one definition (called by the geometry's own commands when they are done): the paint follows, in the same images. A face made by joining several faces whose UVs do not form one piece gets one new chart (auto_uv.unwrap_pack) and the paint of the joined faces is brought there by place on the surface (nearest texel); parts that had no UVs are blank. New faces that cover the same texels as another face (a duplicate, an applied mirror) get their own copy: their charts move to free places by whole texels and the texels are copied (paint.pack_remap). Images only grow. UV maps auto uv does not manage and images this program can't paint on are left as they are, with a comment (paintNotFollowed). Returns { joined, copied }: how many faces were done each way, over all UV maps.
+
+- 模块：paint
+- 参数：
+  - `asset`（必有）：guid — The definition.
+  - `born`（必有）：numbers<i32>（可以空） — The faces the command added (element indices); empty when it only joined faces.
+  - `joined`（必有）：json — The faces made by joining faces: a list of { face, corners, positions, pieces: [{ points, positions, values: { corner attribute: numbers } }] } (JoinedFaceJson in src/systems/api/registry.ts). Positions in meters; a piece is a face as it was when the command started.
 
 ### paint.fill
 

@@ -61,6 +61,19 @@ export declare const PAINT_COMMANDS: readonly [import("../api/registry.ts").ApiC
         readonly optional: true;
         readonly doc: "Texels per meter of surface (auto_uv.unwrap_pack's texel_density). Default: the texel_density auto uv remembers for the UV map.";
     };
+}>, import("../api/registry.ts").ApiCommandSpec<"paint.delete_uv_map", {
+    readonly asset: {
+        readonly schema: {
+            readonly kind: "guid";
+        };
+        readonly doc: "The definition (a mesh).";
+    };
+    readonly uv_map: {
+        readonly schema: {
+            readonly kind: "string";
+        };
+        readonly doc: "The UV map (a corner attribute in px).";
+    };
 }>, import("../api/registry.ts").ApiCommandSpec<"paint.stroke", {
     readonly asset: {
         readonly schema: {

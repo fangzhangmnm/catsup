@@ -421,7 +421,7 @@ export interface ArrayTable {
     readonly rowBytes: number;
     alive(row: number): boolean;
     columns(): readonly ColumnSpec[];
-    /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前；之后重新拿。只读，不许改。 */
+    /** 读出来的整列（end × width 个数）。有效期：只保到这张表下一次加行、加列之前，也只保到这一列下一次被开着的命令整列写（writable）之前；之后重新拿。只读，不许改。 */
     column(name: string): ReadonlyNumbers;
     /** 加 count 行，交回行号（从 end 往后发，不找洞；这一步里删掉的号这一步里不再发，落定时填洞）。values：列名 → 数（长度 = count × 那一列的宽，照交回的行号的先后）。
      *  没给的列 = 填那一列的 default_value（cellFromNothing）。
@@ -521,6 +521,8 @@ export interface OpenTable {
     /** 行数的上界（最大的活行 + 1）；这一条命令里删掉的行号还占着。 */
     readonly end: number;
     alive(row: number): boolean;
+    /** 这张表现在挂着的列的声明（和读的面上那张表的 columns() 同一份；先后同）。这一段里加的列也在里面。 */
+    columns(): readonly ColumnSpec[];
     /** 一列的柄（同一列交同一个）。没有这一列 = 抛。拿一次，之后读写不再查名字。 */
     column(name: string): OpenColumn;
     /** 加一列（每一行填这一列的 default_value），交回它的柄。 */
@@ -575,6 +577,8 @@ declare class OpenArraysImpl implements OpenArraysSession {
     close(check: boolean): void;
     /** @internal 表那一级要动这张表了：它上面走整列的列先比、进账。查不过 = 这一段要退回，没进账的放回去、抛（之后程序抛出去，close(false)）。 */
     _beforeTableOp(tab: Tab): void;
+    /** @internal 这一列在这一段里走的是整列那一条吗（通用的反查照它拦）。 */
+    _wholeCol(col: Col): boolean;
     /** @internal 表那一级动完了：它上面走整列的列重新抄。 */
     _afterTableOp(tab: Tab): void;
 }
@@ -592,6 +596,11 @@ declare class OpenColumnImpl implements OpenColumn {
     _restore(): void;
     /** @internal 表那一级动完了：重新抄（容量可能长了、新行有了默认值）。 */
     _resnap(): void;
+    /** @internal 是不是这一列。 */
+    _isCol(col: Col): boolean;
+    /** @internal 一段关了（比完或者放回去之后）：抄的那一份和数组逐位一样，换成这一列的数组；交出去过的数组作废，开发检查开着时填毒值。
+     *  之后留着的数组再写，写的是废掉的那一块，真相不受影响。读的约定跟着：读出来的整列也只保到这一列下一次被整列写。 */
+    _swap(): void;
     set(row: number, value: number, part?: number): void;
     setRow(row: number, values: ArrayLike<number>, offset?: number): void;
     setMany(rows: ArrayLike<number>, values: ArrayLike<number>): void;

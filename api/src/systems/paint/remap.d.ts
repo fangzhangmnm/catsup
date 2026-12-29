@@ -3,6 +3,7 @@ import { type CommandContext } from "../api/registry.ts";
 import { PAINTING_WARP_FILTERS, type PaintingRegionIds, type PaintingRegionRect } from "../../paint-blob/painting.ts";
 import { type Dict } from "./reads.ts";
 import { type LayerPairingHow } from "./layer-pairing.ts";
+import { type Rect } from "./region-rects.ts";
 /** 取样方式（名字照 glTF、gamedev 的 filter mode；不叫 interpolation——那是 attribute 继承里的另一个概念）。 */
 export type RemapFilter = (typeof PAINTING_WARP_FILTERS)[number];
 /** 整格平移：存着的面 → 平移了几格；不在里面的点了名的面 = 没有平移。 */
@@ -12,7 +13,7 @@ export interface RemapShifts {
 /** auto_uv.pack、auto_uv.receive 交回的 moved、shifts → 搬 texel 用的样子。 */
 export declare function remapShiftsOf(out: Dict): RemapShifts;
 /** 一张区号图：几个矩形，各指着 ids 里的一截（样子 = 画的底座的 warp 的 to、readable）。 */
-interface Regions {
+export interface Regions {
     readonly ids: PaintingRegionIds;
     readonly rects: readonly PaintingRegionRect[];
 }
@@ -37,6 +38,8 @@ export interface RemapCounts {
     readonly resampled: number;
     readonly cleared: number;
 }
+/** 几个矩形，各要一截自己的 ids，一截接一截排。 */
+export declare function stacked(rects: readonly Rect[], like?: new (cells: number) => PaintingRegionIds): Regions;
 /** 这个定义的这一列现在的样子，拷下 faces（存着的面；null = 全部）的那几块：之后 remapTexels 点名的面、在这里有位置的，都要在 faces 里。
  *  how = 之后这几张面会怎么变；说 "whole_texels" 而碰到要重采样的 = remapTexels 抛。
  *  这几张面现在都没有位置 = 没有要拷的，也不去问「每一格归谁」。这一列不在、读不出 = null（这时每张面都算 before 里没有 uv）。 */
@@ -65,6 +68,15 @@ export interface RemapLayers {
  *  命令的上下文里叫；写只经 document.asset.edit_blob。交回搬了几张存着的面。 */
 export declare function remapTexels(ctx: CommandContext, cmd: string, guid: Guid, before: RemapBefore | null, column: string, faces: ReadonlySet<number> | null, images: readonly Guid[], filter: RemapFilter | RemapShifts, from?: RemapFrom): RemapCounts & {
     readonly layers?: readonly RemapLayers[];
+};
+/** 一个区怎么搬：哪一种、读源的哪个区（−1 = 不看）、六个数。 */
+export type Row = readonly [kind: number, read: number, by: readonly number[]];
+export declare const KEEP: Row, CLEAR: Row;
+export declare const NO_REGIONS: Regions;
+export declare const rowBuffers: (rows: readonly Row[]) => {
+    kind: Uint8Array<ArrayBuffer>;
+    read: Int32Array<ArrayBuffer>;
+    by: Float64Array<ArrayBuffer>;
 };
 /** 一张面都不点。 */
 export declare const NO_FACES: ReadonlySet<number>;
@@ -292,4 +304,3 @@ declare module "../api/registry.ts" {
     interface ApiCommandMap extends CommandMapOf<typeof REMAP_COMMANDS> {
     }
 }
-export {};
