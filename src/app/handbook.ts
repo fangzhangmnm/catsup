@@ -13,7 +13,7 @@ const ZH: readonly HandbookSection[] = [
   { id: "what", title: "这是什么", body: `CatsUp 是在浏览器里用的三维建模软件：从一个方块开始捏形状，再直接在模型上画颜色。键盘鼠标能用，iPad 配 Apple Pencil 也能用。
 
 现在是早期版本。模型存成自己的 \`.catsup\` 文件，还不能导入、导出 glb 和 OBJ。` },
-  { id: "view", title: "转视角", body: `- **鼠标**：按住中键拖 = 转，加 Shift = 平移，滚轮 = 缩放。Windows 上按住右键拖也一样。
+  { id: "view", title: "转视角", body: `- **鼠标**：按住中键拖 = 转，加 Shift = 平移，滚轮 = 缩放。按住右键拖也一样。
 - **触屏**：一根手指拖 = 转，两根手指拖 = 平移，捏合 = 缩放。手指只管看；选东西、改形状、画画要用笔或者鼠标。
 - **笔**：和鼠标左键一样，用的是手上的工具。换手指拖就是转视角。
 - **右上角**：点彩色的轴球 = 正对那个方向，在那一圈里拖 = 转。下面三个钮是平移、缩放、把模型放回画面中间。` },
@@ -50,7 +50,7 @@ const EN: readonly HandbookSection[] = [
 This is an early version. Models are saved as \`.catsup\` files; importing and exporting glb or OBJ is not available yet.
 
 The interface is in Chinese only for now, so this manual gives the Chinese label next to each button.` },
-  { id: "view", title: "Moving the view", body: `- **Mouse**: drag with the middle button to orbit, add Shift to pan, and use the wheel to zoom. On Windows, dragging with the right button does the same.
+  { id: "view", title: "Moving the view", body: `- **Mouse**: drag with the middle button to orbit, add Shift to pan, and use the wheel to zoom. Dragging with the right button does the same.
 - **Touch**: drag one finger to orbit, drag two fingers to pan, and pinch to zoom. Fingers only move the view; to select, model or paint, use a pen or a mouse.
 - **Pen**: works like the left mouse button, using the current tool. Drag with a finger to orbit.
 - **Top right corner**: click a colored axis ball to look along that axis, or drag inside the circle to orbit. The three buttons below it pan, zoom, and bring the model back into view.` },

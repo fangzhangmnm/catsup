@@ -191,7 +191,9 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
   }
 
   // 右键 / 长按 → 右键（交一次，意思不归这里）
-  let rightDown: { x: number; y: number; moved: boolean } | null = null;
+  //   菜单事件什么时候来看系统：Windows 是松手之后，Linux（实测）和 macOS（没测）是按下的时候，那时还不知道是不是拖。
+  //   右键还按着就来的先记在 menuAt，松手时没拖过才交（首发工单第 4 刀，2026-12-28 Claude Code）。
+  let rightDown: { x: number; y: number; moved: boolean; menuAt: { clientX: number; clientY: number } | null } | null = null;
   // 长按 → 右键（输入模块施工单第 24 刀，2026-12-11）：计时在 ./long-press.ts（笔要先重按、手指按下就算、不分工具、手势开着不起算）。
   //   到点：这一下余下的都归它（角色变 hold）；工具指针上起的那一下作废（选择工具的框选起手作废，选区保留）。
   const longPress = new LongPressTimer({
@@ -242,7 +244,7 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
       else base.role = "look";
     }
     pointers.set(ev.pointerId, base);
-    if (ev.pointerType === "mouse" && ev.button === 2) rightDown = { x: s.x, y: s.y, moved: false };
+    if (ev.pointerType === "mouse" && ev.button === 2) rightDown = { x: s.x, y: s.y, moved: false, menuAt: null };
     armLongPress(ev, base);
     if (ev.pointerType === "touch") {
       const ts = touches();
@@ -314,7 +316,11 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     longPress.up(ev.pointerId);
     if (!t) return;
     pointers.delete(ev.pointerId);
-    if (ev.pointerType === "mouse" && ev.button === 2 && rightDown) rightDown.moved = hypot(t.x - rightDown.x, t.y - rightDown.y) > GESTURE_TAP_MAX_MOVE;
+    if (t.type === "mouse" && t.button === 2 && rightDown) {
+      rightDown.moved = hypot(t.x - rightDown.x, t.y - rightDown.y) > GESTURE_TAP_MAX_MOVE;
+      const { menuAt, moved } = rightDown;
+      if (menuAt) { rightDown = null; if (!moved && !cancelled) rightClick(menuAt); }   // 菜单事件已经来过，不会再来
+    }
     const now = performance.now();
     if (ev.pointerType === "pen") lastPenActivity = now;   // ③ 掌触门从抬笔起算
     if (t.role === "tool") {
@@ -373,15 +379,19 @@ export function attachGestures(canvas: HTMLCanvasElement, editor: RouteTarget, o
     e.preventDefault();
     const me = e as MouseEvent;
     // 右键拖成了视角就不交；触屏的右键只认自家的长按计时器（系统 contextmenu 事件在 iOS 上不来，安卓上和计时器各来一次）
+    if (rightDown && [...pointers.values()].some((p) => p.type === "mouse" && p.button === 2)) { rightDown.menuAt = { clientX: me.clientX, clientY: me.clientY }; return; }
     if (rightDown?.moved) { rightDown = null; return; }
     rightDown = null;
     if ((me as PointerEvent).pointerType === "touch") return;
     // 施工单第 16 刀（2026-12-11）：右键只交这一次，不再先问手势开着没有。手势里问工具（原地留下、取消）、手势外弹菜单，归交互内核分
     //   （以前这里先问 editor.rightClickInGesture()，手势里经工具指针的通道交 secondary，手势外才交 onContext）。
+    rightClick(me);
+  };
+  function rightClick(me: { readonly clientX: number; readonly clientY: number }): void {
     if (!opts.onRightClick || (opts.admits && !opts.admits("pointer"))) return;
     const at = local(me);
     opts.onRightClick(at.x, at.y, me.clientX, me.clientY);
-  };
+  }
   const up = (ev: PointerEvent): void => onUp(ev, false);
   const cancel = (ev: PointerEvent): void => onUp(ev, true);
 

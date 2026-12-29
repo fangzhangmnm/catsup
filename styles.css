@@ -494,6 +494,7 @@ body.keys-seen .tool-key:not(:empty) { display: block; }
 .sheet-choice { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--paper); color: inherit; font: inherit; text-align: left; cursor: var(--cur-arrow, pointer); }
 .sheet-choice.primary { background: var(--accent); color: #fff; border-color: transparent; }
 .sheet-choice.danger { color: var(--danger); }
+.sheet-choice.primary.danger { background: var(--danger); color: #fff; }   /* 确认框的主按钮：以前是蓝底红字，看不清 */
 .sheet-row { display: flex; flex-direction: column; gap: 2px; }
 .sheet-row-label { font-weight: 600; }
 .sheet-row-mark { font-weight: 400; font-size: var(--fs-body); opacity: 0.55; margin-left: 8px; }
