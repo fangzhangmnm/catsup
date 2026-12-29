@@ -124,3 +124,33 @@ describe("浏览器里存的东西全带自家前缀", () => {
     assert(/lockName = \(tag: string\): string => `\$\{CRASH_DB_NAME\}:\$\{tag\}`/.test(page) && /locks\.request\(lockName\(/.test(page) && (page.match(/locks\.request\(/g) ?? []).length === 1, "行李牌的锁名");
   });
 });
+
+// 首发工单第 2 刀（2026-12-28 Claude Code）。部署清单漏过两次文件：2026-09-20 漏 vendor/，2026-12-28 查出漏 boot-guard.js；itch 包漏过 7-Zip。
+describe("部署和打包的清单没有漏文件", () => {
+  const html = fs.readFileSync("index.html", "utf8").replace(/<!--[\s\S]*?-->/g, "");
+  const inHtml = [...html.matchAll(/\b(?:src|href)="\.\/([^"?#]+)/g)].map((m) => m[1]!);
+  const precache = [.../const STATIC_PRECACHE = \[([\s\S]*?)\n\];/.exec(fs.readFileSync("service-worker.js", "utf8"))![1]!.matchAll(/^\s*"\.\/([^"]+)"/gm)].map((m) => m[1]!);
+  const icons = (JSON.parse(fs.readFileSync("manifest.webmanifest", "utf8")) as { icons: { src: string }[] }).icons.map((i) => i.src.replace(/^\.\//, ""));
+  /** 程序运行时才读的旁边的文件（写在源码里的路径）。 */
+  const atRuntime = SRC.flatMap((p) => [...code(p).replace(/^\s*import\b.*$/gm, "").matchAll(/["'`](?:\.\/)?((?:vendor|assets)\/[^"'`]+)["'`]/g)].map((m) => m[1]!));
+
+  it("官网：index.html 引用的、离线壳预缓存的、图标、运行时才读的，deploy.yml 的清单都盖住，仓里都有", () => {
+    const yml = fs.readFileSync(".github/workflows/deploy.yml", "utf8");
+    const files = /for f in ([\s\S]*?); do/.exec(yml)![1]!.split(/[\s\\]+/).filter(Boolean), dirs = /for d in ([^;]+); do/.exec(yml)![1]!.trim().split(/\s+/);
+    assert(inHtml.length >= 8 && precache.length >= 8 && atRuntime.length >= 3 && files.length >= 7, "清单没读出来（写法变了，守卫要跟着改）");
+    const bad = [...new Set([...inHtml, ...precache, ...icons, ...atRuntime])].filter((f) => !files.includes(f) && !dirs.includes(f.split("/")[0]!));
+    eq(bad.join("\n"), "", "deploy.yml 的 compose 漏了这些文件，官网上会 404");
+    eq([...inHtml, ...precache, ...icons, ...atRuntime, ...files].filter((f) => !fs.existsSync(f)).join("\n"), "", "清单里写着、仓里没有");
+  });
+  it("itch 版、备用版：运行时才读的文件都在包里（网盘登录的脚本除外：这两种没有网盘）", async () => {
+    const { siteFiles } = (await import("../scripts/pack-site.mjs" as string)) as { siteFiles(html: string): string[] };
+    const packed = siteFiles(fs.readFileSync("index.html", "utf8"));
+    for (const f of ["vendor/7z-wasm/7zz.umd.js", "vendor/7z-wasm/7zz.wasm"]) assert(atRuntime.includes(f), `源码里没找到 ${f}`);
+    eq([...inHtml, ...atRuntime].filter((f) => !packed.includes(f) && f !== "vendor/msal/msal-browser.min.js").join("\n"), "", "scripts/pack-site.mjs 的 RUNTIME_FILES 漏了");
+  });
+  it("源码里钉的 7-Zip 的哈希 = vendor 里的那个文件", async () => {
+    const { readFileSync } = (await import("node:fs" as string)) as { readFileSync(p: string): Uint8Array };
+    const sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", readFileSync("vendor/7z-wasm/7zz.wasm") as unknown as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    assert(code("src/crypto/sevenzip.ts").includes(`"${sum}"`), `现在的文件是 ${sum}`);
+  });
+});
