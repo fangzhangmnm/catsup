@@ -1,7 +1,8 @@
 import type { OverlayMarker, OverlayPoints, OverlayTris } from "../../overlay/index.ts";
 import { type AuxLayers, type AuxPass } from "./overlay-lines.ts";
-/** 点的材质（自带坐标的点、照一份摆放画的点（placement-overlay.ts）共用这一份；color = null = 每点自己带颜色）。 */
-export declare function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "color">): any;
+/** 点的材质（自带坐标的点、照一份摆放画的点（placement-overlay.ts）共用这一份；color = null = 每点自己带颜色）。
+ *  occludedAlpha = 只画被挡住的那些（深度大于才画）、涂这么浓；只有整组一色的有。 */
+export declare function pointMaterial(it: Pick<OverlayPoints, "sizePx" | "shape" | "pull" | "depth" | "alpha" | "color">, occludedAlpha?: number): any;
 export declare class OverlayMarksDrawer {
     private readonly scene;
     private readonly layers;

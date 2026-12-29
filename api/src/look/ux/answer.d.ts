@@ -48,7 +48,7 @@ export interface DeviceSelection extends Omit<SelectionSet, "warn" | "keep"> {
 export interface UxPreferences {
     readonly selection: DeviceSelection | null;
 }
-/** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
+/** 视图的编辑辅助里函数要知道的：reveals_occluded = 哪些词的线、点被挡住的那一段也画（X 光；哪几族归它管在 src/user-space/interaction/edit-aids.ts 的表里）。淡成什么样在这里答。 */
 export interface UxSwitches {
     readonly reveals_occluded: readonly UxWord[];
     /** 这个词跟哪一组换档；null = 不分档（样子表里写着画在哪一步）。 */
