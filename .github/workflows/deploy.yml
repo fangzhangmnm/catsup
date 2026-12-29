@@ -70,6 +70,16 @@ jobs:
           compose main-tree site/dev
           touch site/.nojekyll
 
+      # GPT-6（小版本、变体未知）· Codex · 2026-12-29
+      # Only the documentation uses Node. The released editor stays byte-for-byte intact.
+      - uses: actions/setup-node@v4
+        if: steps.prod.outcome == 'success'
+        with:
+          node-version: 24
+      - name: Generate bilingual manual and sitemap from the production release
+        if: steps.prod.outcome == 'success'
+        run: node main-tree/scripts/manual/build.mjs prod-tree site
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 

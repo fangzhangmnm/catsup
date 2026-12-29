@@ -1,0 +1,68 @@
+/* GPT-6（小版本、变体未知）· Codex · 2026-12-29 */
+:root {
+  --ink: #30253f;
+  --paper: #fff8f5;
+  --accent: #a73557;
+  --pink: #ffd5cb;
+  --rule: #ead9d7;
+  font: 17px/1.65 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box }
+body, h1, h2, dl { margin: 0 }
+main, .bar, footer { width: min(1090px, 90%); margin: auto }
+.bar, footer, .brand { display: flex; align-items: center; gap: 1.2rem }
+header { border-bottom: 1px solid var(--rule) }
+.bar { min-height: 80px }
+.brand { font-size: 1.45rem; font-weight: 800; letter-spacing: -.04em; gap: .55rem }
+.brand img { border-radius: 10px; image-rendering: pixelated }
+a { color: var(--accent); text-underline-offset: .18em }
+.brand, h2 a, nav a, .language { text-decoration: none; color: inherit }
+.language { margin-left: auto; font-size: .9rem }
+a:hover { text-decoration: underline }
+.open { padding: .55rem 1rem; font-size: .9rem; background: var(--accent); color: white; font-weight: 650; text-decoration: none; border-radius: 9px }
+.intro {
+  display: grid; grid-template-columns: 1.4fr 1fr; gap: 5%; align-items: center;
+  margin-block: 2rem 3rem; padding: clamp(1.25rem, 4vw, 3rem);
+  background: linear-gradient(118deg, var(--pink), #ffeae1); border-radius: 24px;
+}
+.intro img { width: 100%; height: auto; border-radius: 12px; border: 1px solid #30253f29; box-shadow: 0 12px 28px #30253f12 }
+.intro p:last-child { margin-bottom: 0 }
+small { font-weight: 700; color: var(--accent) }
+h1 { font-size: clamp(2rem, 4.4vw, 3.55rem); line-height: 1.06; letter-spacing: -.045em; margin-block: .6rem 1.4rem; text-wrap: balance }
+:lang(zh-Hans) h1 { line-height: 1.25; letter-spacing: 0 }
+.layout { display: grid; grid-template-columns: 26% minmax(0,1fr); gap: 6%; padding: 0 3% }
+nav { align-self: start; position: sticky; top: 2rem; font-size: .91rem }
+nav ol { list-style-type: decimal-leading-zero; padding-left: 1.65rem }
+li { margin-bottom: .6rem }
+li::marker { color: var(--accent); font-weight: 600 }
+article { max-width: 68ch; overflow-wrap: anywhere }
+section { scroll-margin-top: 2rem; padding-bottom: 1.5rem }
+section + section { padding-top: 1.6rem; border-top: 1px solid var(--rule) }
+h2 { line-height: 1.25; letter-spacing: -.02em; margin-bottom: 1rem }
+h2 a:hover, section:target h2 { color: var(--accent) }
+article ol, article ul { padding-left: 1.35rem }
+code, kbd { font-size: .92em; background: #fff; padding: .08rem .32rem; border: 1px solid var(--rule); border-radius: 5px }
+summary { cursor: pointer; padding-block: .8rem; color: var(--accent); font-weight: bold }
+details { border-bottom: 1px solid var(--rule) }
+dl div { display: grid; grid-template-columns: 32% 1fr; gap: 1rem; padding: .55rem 0; font-size: .94rem }
+dd { margin: 0 }
+footer { font-size: .92rem; padding: 2rem 0; border-top: 1px solid var(--rule); flex-wrap: wrap }
+footer a:last-child { margin-left: auto }
+@media(max-width: 800px) {
+  :root { font-size: 16px }
+  .bar, footer { gap: .75rem }
+  .bar { min-height: 66px }
+  .bar span { display: none }
+  .brand { gap: .3rem; font-size: 1.22rem }
+  .brand img { width: 32px; height: 32px }
+  .open { padding: .5rem .6rem }
+  .intro, .layout { display: block }
+  .intro { margin-block: 1.25rem 1.8rem }
+  .intro img { display: block; max-width: 350px; margin: 1.2rem auto 0 }
+  nav { position: static; margin-bottom: 2rem }
+  nav ol { columns: 2; column-gap: 2.3rem }
+  nav li { break-inside: avoid }
+}
+@media(max-width: 370px) { .brand img { display: none } nav ol { columns: 1 } }
